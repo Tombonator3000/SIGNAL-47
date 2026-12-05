@@ -230,6 +230,13 @@ namespace S47TownAnchors
 	inline constexpr double CloseInM = 20, CloseMinM = 5, CloseUpM = 3, CloseS = 12; // stepped out: this much nearer the doors, for this long
 	// Pure: the player's road position within the cinema's footprint.
 	SIGNAL47_API bool InCinemaBox(double RoadX, double RoadZ);
+	// Review (doorway hysteresis): in when within the footprint shrunk RefugeEdgeM (x <= RefugeEnterX), or the room probe says Cinema with
+	// a roof over the player; out only once x > RefugeLeaveX (or off the footprint grown RefugeEdgeM), or, outside the shrunk footprint,
+	// the probe or the roof says out, has held RefugeLeaveS. Inside the shrunk footprint the box alone counts: the hall's ceiling may be
+	// above the roof trace's 9 m (S47FarmAnchors::IndoorsAt). Pure: bWas the state so far, OutFor the seconds the out has held (kept by the caller).
+	inline constexpr double RefugeEdgeM = .75, RefugeEnterX = CinemaMaxX - RefugeEdgeM, RefugeLeaveX = -14., RefugeLeaveS = .75;
+	SIGNAL47_API bool RefugeInside(bool bWas, double RoadX, double RoadZ, bool bProbeCinema, bool bRoof, double Dt, double& OutFor);
+	inline constexpr int32 RefugeReturnsMax = 3; // review: the act comes back for the hold at most this often a night
 	// Pure: the refuge's attention (0..1) with the player this far (flat) from the doors.
 	SIGNAL47_API double RefugeLean(double ToDoorM);
 	// Pure: the ring's distance from the marquee while held at this attention; and stepped out, from the held distance.
@@ -239,7 +246,8 @@ namespace S47TownAnchors
 	SIGNAL47_API FVector RingAtBearing(const FVector& Centre, double BaseDeg, double ArcDeg, int32 Index, int32 Count, double RadiusM, double UpY);
 	// Live: the marquee's refuge light is up (night 29, town:plaza_marquee shown tonight, the town shown).
 	SIGNAL47_API bool RefugeUp(US47Main* M);
-	// Live: the player inside the Plaza cinema (under a roof, and in its footprint or the room probe says Cinema); the roof asked at most once a second.
+	// Live: the refuge holds now, as StepFrame last found it (s47.town.Refuge29, night 29, 22:00-04:00, the marquee's light up, the player
+	// inside by RefugeInside). FS47Taken's gate reads this same state, so the gate and the lights always agree.
 	SIGNAL47_API bool InRefuge(US47Main* M);
 	// F10 ("Refuge: the cinema on night 29"): on night 29 22:00-04:00, the marquee's act counted as shown tonight (its light up), whatever
 	// was up ended; the hold begins once the player is inside. False with why.

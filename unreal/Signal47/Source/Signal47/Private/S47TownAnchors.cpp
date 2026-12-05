@@ -136,6 +136,8 @@ namespace S47TownAnchorsLocal
 		TWeakObjectPtr<UPointLightComponent> Refuge;
 		double IndoorsAt = -1e9; bool bIndoors = false; // (review: the trace up asked at most once a second)
 		int32 ForceNight = 0;       // (review: the night F10 asked on; another night drops the ask)
+		bool bInRefuge = false; double RefugeOutFor = 0; // N-52: the refuge as StepFrame found it (the gate reads it), the out's hold so far
+		int32 ReturnsNight = 0, Returns = 0; bool bReturnsSaid = false; // N-52: the act's returns for the hold this night
 		bool bForceWitness = false; // N-49: F10 asked for the witness; the gas forecourt's next act begins on the Seat whatever its rest and the book
 	};
 	FSession& Session() { static FSession S; return S; }
@@ -145,12 +147,6 @@ namespace S47TownAnchorsLocal
 		const double Now = FPlatformTime::Seconds();
 		if (Now - S.IndoorsAt >= 1.) { S.IndoorsAt = Now; S.bIndoors = M && M->Player && S47FarmAnchors::IndoorsAt(M, FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z)); }
 		return S.bIndoors;
-	}
-	// N-52: the player inside the Plaza cinema: its footprint or the room probe's Cinema, and a roof over them
-	bool InCinemaAt(US47Main* M, double Rx, double Rz)
-	{
-		if (!InCinemaBox(Rx, Rz) && S47RoomTone::ForRoom(S47IndoorAudio::LastProbe().Room) != S47RoomTone::EBuilding::Cinema) return false;
-		return IndoorsNow(M);
 	}
 	double BearingDeg(const FVector& From, const FVector& To)
 	{
@@ -1122,8 +1118,19 @@ bool S47TownAnchors::RefugeUp(US47Main* M)
 
 bool S47TownAnchors::InRefuge(US47Main* M)
 {
-	double Rx = 0, Rz = 0;
-	return S47TownAnchorsLocal::Live(M) && S47TownAnchorsLocal::PlayerRoad(M, Rx, Rz) && S47TownAnchorsLocal::InCinemaAt(M, Rx, Rz);
+	return S47TownAnchorsLocal::Live(M) && S47TownAnchorsLocal::Session().bInRefuge;
+}
+
+bool S47TownAnchors::RefugeInside(bool bWas, double RoadX, double RoadZ, bool bProbeCinema, bool bRoof, double Dt, double& OutFor)
+{
+	if (!FMath::IsFinite(Dt) || Dt < 0) Dt = 0;
+	const bool bDeep = RoadX >= CinemaMinX + RefugeEdgeM && RoadX <= RefugeEnterX && RoadZ >= CinemaMinZ + RefugeEdgeM && RoadZ <= CinemaMaxZ - RefugeEdgeM;
+	const bool bWide = RoadX >= CinemaMinX - RefugeEdgeM && RoadX <= RefugeLeaveX && RoadZ >= CinemaMinZ - RefugeEdgeM && RoadZ <= CinemaMaxZ + RefugeEdgeM;
+	const bool bIn = bDeep || (bProbeCinema && bRoof); // (deep inside, the box alone: the hall's roof may be beyond the trace)
+	if (!bWas) { OutFor = 0; return bIn; }
+	const bool bOut = !bWide || !bIn;
+	OutFor = bOut ? OutFor + Dt : 0.;
+	return OutFor < RefugeLeaveS;
 }
 
 bool S47TownAnchors::DevRefuge(US47Main* M, FString& OutWhy)
@@ -1199,6 +1206,7 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 	{
 		if (A.Phase != EPhase::None) End(M, A, !On() ? TEXT("s47.anchor.Town 0") : TEXT("not in play"));
 		Drop(Ss.Refuge);
+		Ss.bInRefuge = false; Ss.RefugeOutFor = 0; // N-52
 		return;
 	}
 	if (!FMath::IsFinite(Dt) || Dt < 0) Dt = 0;
@@ -1233,10 +1241,27 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 	const FDef& RefugeDef = Def(EAnchor::PlazaMarquee);
 	const bool bRefugeHours = NightHourOf(Hour) >= RefugeDef.FromHour && NightHourOf(Hour) < RefugeDef.UntilHour;
 	const bool bRefugeLive = Refuge29On() && Night == RefugeNight && bRefugeHours && Ss.Refuge.IsValid();
-	const bool bInRefuge = bRefugeLive && bRoad && InCinemaAt(M, Rx, Rz);
-	// the act over (or never begun this session) when the player goes in: it comes back for the hold (the same act: the book not asked)
-	if (A.Phase == EPhase::None && bInRefuge)
+	if (bRefugeLive && bRoad)
 	{
+		const bool bProbe = S47RoomTone::ForRoom(S47IndoorAudio::LastProbe().Room) == S47RoomTone::EBuilding::Cinema;
+		const bool bWas = Ss.bInRefuge;
+		Ss.bInRefuge = RefugeInside(bWas, Rx, Rz, bProbe, IndoorsNow(M), Dt, Ss.RefugeOutFor);
+		if (bWas && !Ss.bInRefuge) UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: refuge29: the player is out of the cinema (out held %.2f s)"), RefugeDef.Id, Ss.RefugeOutFor);
+		if (!Ss.bInRefuge) Ss.RefugeOutFor = 0;
+	}
+	else { Ss.bInRefuge = false; Ss.RefugeOutFor = 0; } // (04:00, the light down, the switch 0, off the road: the gate opens with the lights)
+	const bool bInRefuge = Ss.bInRefuge;
+	if (Ss.ReturnsNight != Night) { Ss.ReturnsNight = Night; Ss.Returns = 0; Ss.bReturnsSaid = false; }
+	// the act over (or never begun this session) when the player goes in: it comes back for the hold (the same act: the book not asked),
+	// at most RefugeReturnsMax times a night (the refuge itself holds on without it)
+	if (A.Phase == EPhase::None && bInRefuge && Ss.Returns >= RefugeReturnsMax && !Ss.bReturnsSaid)
+	{
+		Ss.bReturnsSaid = true;
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: refuge29: the lights do not come back again tonight (%d returns); the refuge still holds"), RefugeDef.Id, Ss.Returns);
+	}
+	if (A.Phase == EPhase::None && bInRefuge && Ss.Returns < RefugeReturnsMax)
+	{
+		++Ss.Returns;
 		A = FAct();
 		A.Kind = EAnchor::PlazaMarquee; A.Phase = EPhase::Shown; A.Night = Night;
 		const FAnchor& Ra = Get(A.Kind);
@@ -1249,8 +1274,8 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 		A.G->SetVisible(true);
 		A.W.Begin();
 		A.Gaze.Begin(RefugeDef.Id, KindOf(RefugeDef.Act), TEXT("town"), Night);
-		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: refuge29: the player is inside the cinema; its lights come back to hold outside the doors (night %d %02d:%02d)"), RefugeDef.Id, Night,
-			int32(Hour), int32(FMath::Fmod(Hour * 60., 60.)));
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: refuge29: the player is inside the cinema; its lights come back to hold outside the doors (night %d %02d:%02d, return %d of %d)"), RefugeDef.Id, Night,
+			int32(Hour), int32(FMath::Fmod(Hour * 60., 60.)), Ss.Returns, RefugeReturnsMax);
 	}
 
 	// the Seats and the Stages said once a session, the first time the player is in their area
@@ -1703,5 +1728,25 @@ bool S47TownAnchors::RefugeSelfTest(TArray<FString>& Lines)
 		}
 	Check(bSame, TEXT("the hold takes over from the round where its lights are (RingAtBearing from the Seat's bearing equals RingAt)"));
 	Check(ItsNight(D, RefugeNight), TEXT("the marquee's act plays on night 29"));
+	// review: the doorway's hysteresis (in at x <= -15.25 or the probe with a roof; out only once x > -14 or the probe or roof out has held .75 s)
+	{
+		double Of = 0;
+		const bool bEdgeNo = !RefugeInside(false, -15.0, D.StageZ, false, true, .1, Of);   // the doorway band, no probe: not in yet
+		const bool bIn = RefugeInside(false, -15.3, D.StageZ, false, false, .1, Of);       // just inside the shrunk box, no roof: in
+		const bool bProbeIn = RefugeInside(false, -14.8, D.StageZ, true, true, .1, Of);    // the probe with a roof: in
+		Of = 0;
+		bool bBrief = RefugeInside(true, -13.9, D.StageZ, false, false, .3, Of) && RefugeInside(true, -13.9, D.StageZ, false, false, .3, Of); // out .6 s: still in
+		bBrief &= RefugeInside(true, -15.5, D.StageZ, false, false, .1, Of) && Of == 0.;   // back in: the hold starts over
+		bool bSill = true;
+		for (int32 K = 0; K < 20; ++K) bSill &= RefugeInside(true, -14.3, D.StageZ, true, true, .1, Of); // on the sill, probe and roof in: stays
+		Of = 0;
+		bool bDeepHall = true;
+		for (int32 K = 0; K < 30; ++K) bDeepHall &= RefugeInside(true, -27., 2160., false, false, .1, Of); // the hall: no roof found, no probe: still in
+		Of = 0;
+		const bool bLate = RefugeInside(true, -13., D.StageZ, false, false, .3, Of) && RefugeInside(true, -13., D.StageZ, false, false, .3, Of);
+		const bool bGone = !RefugeInside(true, -13., D.StageZ, false, false, .3, Of);
+		Check(bEdgeNo && bIn && bProbeIn && bBrief && bSill && bDeepHall && bLate && bGone && RefugeEnterX == -15.25,
+			TEXT("the doorway: in at x <= -15.25 or by the probe with a roof; out only after .75 s past x -14 (or the probe or roof out); the deep hall needs no roof"));
+	}
 	return bOk;
 }

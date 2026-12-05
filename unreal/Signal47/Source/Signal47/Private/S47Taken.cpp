@@ -163,7 +163,7 @@ bool FS47Taken::Gate(bool bForced)
  {
   ++GateAsked;++GateRefused;
   const int32 Night=M&&M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):S47TownAnchors::RefugeNight;
-  if(GateRefugeNight!=Night){GateRefugeNight=Night;UE_LOG(LogTemp,Display,TEXT("S47: taken: not in the refuge (night %d, the marquee's light up); the meeting ends without it"),Night);}
+  if(GateRefugeNight!=Night){GateRefugeNight=Night;UE_LOG(LogTemp,Display,TEXT("S47: taken: no taking in the refuge (night %d, the marquee's light up); the meeting ends without it"),Night);}
   return false;
  }
  const bool bCase=!bForced&&CaseTakeHere(GateSession?GateSession:M?M->Freeform.Get():nullptr); // WEEKCASE-E-20261127
@@ -216,7 +216,7 @@ bool FS47Taken::CrewAwayRefuses(ES47Taker Who,bool bForced)
  if(RefugeHere())
  {
   ++GateRefused;
-  if(GateRefugeNight!=Night){GateRefugeNight=Night;UE_LOG(LogTemp,Display,TEXT("S47: taken: not in the refuge (night %d, the marquee's light up); the meeting ends without it"),Night);}
+  if(GateRefugeNight!=Night){GateRefugeNight=Night;UE_LOG(LogTemp,Display,TEXT("S47: taken: no taking in the refuge (night %d, the marquee's light up); the meeting ends without it"),Night);}
   return true;
  }
  if(S47AlienAgenda::IsCryptid(Who))return false;
