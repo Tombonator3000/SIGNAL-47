@@ -34,6 +34,54 @@ namespace
 	TAutoConsoleVariable<float> CvDuskSkyThin(TEXT("s47.look.DuskSkyThin"), .6f, TEXT("DUSK-SKY-20261204: the evening deck's extinction after the glow, times (with s47.look.DuskSky 1; softer edges)."));
 	// How much of the evening's deck is still up over the night's own few clouds (0 at full night and by day's clear skies under .16).
 	float DuskDeck(float Cover) { return CvDuskSkyLook.GetValueOnGameThread() != 0 ? FMath::SmoothStep(.16f, .36f, Cover) : 0.f; }
+	// N51-CLOUD-NIGHT-20261205 (clouds-ref-20261205/PLAN.md step A; pics-269/01-craft-horizon-hold.png at 22:30: flat orange blots). The
+	// cloud-only light's glow looked only at the sun's height, and the sky's sun came back to just under the horizon at 22:08 (the morning's
+	// line wrapping; s47.sky.NightSunFix fixes that at the root): the clouds were lit orange at up to 18 times the moon from 22:05 to 22:55.
+	// 1: no glow while there is no daylight, no evening and no sun (19:07 to 04:40); the dusk and the dawn keep theirs exactly. 0: as before.
+	TAutoConsoleVariable<int32> CvNightGlowFix(TEXT("s47.clouds.NightGlowFix"), 1, TEXT("N51-CLOUD-NIGHT-20261205: no set-sun glow on the clouds at night (no daylight, evening or sun; no orange clouds round 22:30). 0: as before."));
+	// N51-CLOUD-NIGHT-20261205 (PLAN.md step E, C++ only): at full night the cloud moon light (0.3 whatever the moon) follows the moon: a
+	// half moon as before, a full one up to s47.clouds.MoonNightMax as strong, a thin crescent weaker and none with the moon down or new
+	// (the clouds dark masses against the stars); the moon also gives the clouds' shadow side a faint blue-grey (at most s47.clouds.MoonAmb
+	// times the night's own ambient, in the Ambient the material has). The evening's deck keeps s47.look.DuskSky's own moon. 0: as before.
+	TAutoConsoleVariable<int32> CvMoonNight(TEXT("s47.clouds.MoonNight"), 1, TEXT("N51-CLOUD-NIGHT-20261205: the clouds' moon light at full night follows the moon's phase and height (none with no moon) and gives the shadow side a faint blue-grey. 0: as before (0.3 always, no moon ambient)."));
+	TAutoConsoleVariable<float> CvMoonNightMax(TEXT("s47.clouds.MoonNightMax"), 1.3f, TEXT("N51-CLOUD-NIGHT-20261205: the full moon's cloud light against the half moon's (with s47.clouds.MoonNight 1)."));
+	TAutoConsoleVariable<float> CvMoonAmb(TEXT("s47.clouds.MoonAmb"), 1.5f, TEXT("N51-CLOUD-NIGHT-20261205: the moon's blue-grey on the clouds' shadow side at a full moon high, times the night's own cloud ambient (with s47.clouds.MoonNight 1; a half moon its share, no moon none)."));
+}
+
+// N51-CLOUD-NIGHT-20261205: the set (or rising) sun's glow on the clouds, 0..1 (UpdateCloudLight; the self test reads it). bNightGate
+// is s47.clouds.NightGlowFix: no glow with no daylight, no evening and no sun.
+float S47CloudGlowAt(const FVector& SunDirection, float Daylight, float Evening, float Sun, bool bNightGate)
+{
+	const float El = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(float(SunDirection.Y), -1.f, 1.f)));
+	// The set (or rising) sun keeps lighting the cloud bases from below the horizon: warm orange
+	// just after sunset, deep red toward the end of civil twilight, gone by about -8 degrees.
+	float Glow = FMath::SmoothStep(-8.f, -0.8f, El) * (1.f - FMath::SmoothStep(-0.4f, 1.4f, El));
+	// Catch the low sun before the disk sets, rather than leaving the clouds grey
+	// through the 18:20 arrival. The existing dawn and full-night endpoints stay exact.
+	const float Golden = FMath::Clamp(Evening * 4.f, 0.f, 1.f) * (1.f - FMath::SmoothStep(1.5f, 6.f, El));
+	Glow = FMath::Max(Glow, Golden * .85f);
+	if (bNightGate && Daylight <= 0.f && Evening <= 0.f && Sun <= 0.f) Glow = 0.f;
+	return Glow;
+}
+
+namespace
+{
+	// N51-CLOUD-NIGHT-20261205: the moon's own strength on the clouds from its light on the land (S47Weather::MoonLight: .4 with the moon
+	// down or new, 1 a half moon, 2.4 a full one high): 0, 1 and s47.clouds.MoonNightMax, straight between.
+	float CloudMoonRaw(float SkyMoon)
+	{
+		const float Max = FMath::Max(1.f, CvMoonNightMax.GetValueOnAnyThread());
+		return SkyMoon <= 1.f ? FMath::Clamp((SkyMoon - .4f) / .6f, 0.f, 1.f) : FMath::Lerp(1.f, Max, FMath::Clamp((SkyMoon - 1.f) / 1.4f, 0.f, 1.f));
+	}
+}
+
+// N51-CLOUD-NIGHT-20261205: the cloud moon light at night against the old 0.3 (CloudMoonRaw), given over to 1 as the daylight comes
+// (dusk or dawn; Daylight .2, where the cloud moon light itself is gone), so there is no step at 19:07 with s47.look.DuskSky 0 either.
+// (Evening is kept for the callers; in the evening Daylight is the Evening, so the same ramp covers it.)
+float S47CloudMoonPhase(float SkyMoon, float Daylight, float Evening, bool bOn)
+{
+	if (!bOn) return 1.f;
+	return FMath::Lerp(CloudMoonRaw(SkyMoon), 1.f, FMath::Clamp(FMath::Max(Daylight, Evening) / 0.2f, 0.f, 1.f));
 }
 
 bool S47CloudsQualityOn() { return CvCloudQuality.GetValueOnGameThread() != 0; }
@@ -264,6 +312,16 @@ void AS47Web::SetClouds(float Cover, float Cirrus, const FVector4& Clear0, const
 	// lasts (the land's own curve), so they are lit through and the glow on their edges reads as colour, not a cut. s47.dusk.CloudAmb, 0 as before.
 	// (w2r3: with 0 the bodies were still teal-grey; .20 .14 .19 only lifted that grey. Red and blue with little green turns them lilac.)
 	Amb += FLinearColor(.22f, .05f, .20f) * (FMath::Clamp(SkyTwilight, 0.f, 1.f) * FMath::Max(0.f, CvDuskCloudAmb.GetValueOnGameThread()));
+	// N51-CLOUD-NIGHT-20261205 (s47.clouds.MoonNight, PLAN.md step E): the moon's faint blue-grey on the shadow side at night: the night's own
+	// ambient again, s47.clouds.MoonAmb times at a full moon high (1.5), a half moon's share of that, none with no moon; fading out as the
+	// daylight comes (as the cloud moon light does) and off the evening's deck
+	if (CvMoonNight.GetValueOnGameThread() != 0)
+	{
+		const float NightK = 1.f - FMath::Clamp(D / 0.2f, 0.f, 1.f);
+		const float Full = FMath::Max(1.f, CvMoonNightMax.GetValueOnGameThread());
+		const float MoonK = NightK * (CloudMoonRaw(SkyMoon) / Full) * (1.f - DuskDeck(CloudCover)) * FMath::Max(0.f, CvMoonAmb.GetValueOnGameThread());
+		Amb += FLinearColor(.0035f, .0045f, .008f) * MoonK;
+	}
 	CloudMid->SetVectorParameterValue(TEXT("Ambient"), Amb * AmbScale);
 	CloudMid->SetScalarParameterValue(TEXT("Cover"), Cover);
 	CloudMid->SetScalarParameterValue(TEXT("Cirrus"), Cirrus);
@@ -283,13 +341,21 @@ void AS47Web::UpdateCloudLight(const FVector& SunDirection, float Daylight)
 {
 	if (!CloudLight) return;
 	const float El = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(float(SunDirection.Y), -1.f, 1.f)));
-	// The set (or rising) sun keeps lighting the cloud bases from below the horizon: warm orange
-	// just after sunset, deep red toward the end of civil twilight, gone by about -8 degrees.
-	SkyGlow = FMath::SmoothStep(-8.f, -0.8f, El) * (1.f - FMath::SmoothStep(-0.4f, 1.4f, El));
-	// Catch the low sun before the disk sets, rather than leaving the clouds grey
-	// through the 18:20 arrival. The existing dawn and full-night endpoints stay exact.
-	const float Golden = FMath::Clamp(SkyEvening * 4.f, 0.f, 1.f) * (1.f - FMath::SmoothStep(1.5f, 6.f, El));
-	SkyGlow = FMath::Max(SkyGlow, Golden * .85f);
+	// (the glow itself: S47CloudGlowAt, above; N51-CLOUD-NIGHT-20261205 s47.clouds.NightGlowFix)
+	const bool bNightGate = CvNightGlowFix.GetValueOnGameThread() != 0;
+	SkyGlow = S47CloudGlowAt(SunDirection, Daylight, SkyEvening, SkySun, bNightGate);
+	{
+		static int32 LoggedGate = -1;
+		const int32 Gate = bNightGate && Daylight <= 0.f && SkyEvening <= 0.f && SkySun <= 0.f ? 1 : 0;
+		if (Gate != LoggedGate)
+		{
+			LoggedGate = Gate;
+			UE_LOG(LogTemp, Display, TEXT("S47: night clouds: set-sun glow %s (sun %.1f deg, daylight %.3f; s47.clouds.NightGlowFix %d, s47.sky.NightSunFix %d, s47.clouds.MoonNight %d, moon %.2f)"),
+				Gate ? TEXT("held off at night") : TEXT("free"), El, Daylight, CvNightGlowFix.GetValueOnGameThread(),
+				IConsoleManager::Get().FindConsoleVariable(TEXT("s47.sky.NightSunFix")) ? IConsoleManager::Get().FindConsoleVariable(TEXT("s47.sky.NightSunFix"))->GetInt() : -1,
+				CvMoonNight.GetValueOnGameThread(), SkyMoon);
+		}
+	}
 	const FLinearColor GlowColor = FMath::Lerp(FLinearColor(1.f, .20f, .07f), FLinearColor(1.f, .42f, .15f), FMath::SmoothStep(-6.f, -1.f, El));
 	FVector MoonDir = FVector::ZeroVector;
 	for (const FLightRef& R : Lights) if (const UDirectionalLightComponent* Moon = Cast<UDirectionalLightComponent>(R.L.Get()))
@@ -297,7 +363,8 @@ void AS47Web::UpdateCloudLight(const FVector& SunDirection, float Daylight)
 	const float Night = 1.f - FMath::Clamp(Daylight / 0.2f, 0.f, 1.f);
 	// DUSK-SKY-20261204: on the evening's deck the moon lights the clouds s47.look.DuskSkyMoon as strongly, with its phase (1 at full night)
 	const float Deck = DuskDeck(CloudCover);
-	const float DeckMoon = FMath::Lerp(1.f, FMath::Max(0.f, CvDuskSkyMoon.GetValueOnGameThread()) * FMath::Clamp(SkyMoon, .2f, 1.f), Deck);
+	// (N51-CLOUD-NIGHT-20261205, s47.clouds.MoonNight: at full night the moon's own phase and height, S47CloudMoonPhase; 1 with it off)
+	const float DeckMoon = FMath::Lerp(S47CloudMoonPhase(SkyMoon, Daylight, SkyEvening, CvMoonNight.GetValueOnGameThread() != 0), FMath::Max(0.f, CvDuskSkyMoon.GetValueOnGameThread()) * FMath::Clamp(SkyMoon, .2f, 1.f), Deck);
 	const float MoonI = MoonDir.IsZero() ? 0.f : 0.3f * Night * DeckMoon;
 	{
 		static int32 LoggedDeck = -1;
