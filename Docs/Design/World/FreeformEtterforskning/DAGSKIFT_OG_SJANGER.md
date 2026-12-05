@@ -1,6 +1,6 @@
 # Freeform: sjanger og dagskift
 
-**Status:** Forslag under arbeid. **Gjelder:** SIGNAL / 47, Freeform i Unreal, med d284 som prøvegrunnlag. **Sist kontrollert:** 5. desember 2026.
+**Status:** Første døgnforløp er levert i d285. Variasjon gjennom resten av måneden er et forslag. **Gjelder:** SIGNAL / 47, Freeform i Unreal. **Sist kontrollert:** 5. desember 2026.
 
 ## Førstepersons UFO-etterforskning og saktebyggende skrekk
 
@@ -25,7 +25,15 @@ En kort økt kan ende etter en dagsundersøkelse med et lagret neste steg, eller
 2. Om kvelden leverer Dale landingsryktet. D284s prioritering, kartmerking og linjehytta som betalt sidespor brukes videre. Et stabilt dagsopptak og et ekstra utslag om kvelden kan gi spilleren grunn til å undersøke forskjellen når begge er tatt med sammenlignbart mottakeroppsett. På stedet gir svidd grunn en egen observasjon. Peilingen og feltsporet gir begge spillere en vei ut.
 3. Ved retur viser OPS feltobservasjonen, eventuell sammenligning og hva Ward har mottatt. Det skal være mulig å rapportere det fysiske funnet alene, og å la årsaken stå åpen. Rapporteringsflyten og originalene hører til samme sak etter Continue. Samme handling skal kunne finnes igjen i OPS og notatboka fra en vanlig lagring midt på dagen.
 
-Dette bygger på d284s ferdige forløp fra Dale til feltfunn og Ward-kvittering, og på eksisterende dagskort, referansemåling, ventebekreftelse, arkiv og OPS. Første pass kan avgrenses til å koble én dagsmåling til én reell sammenligning i den eksisterende saken og vise den på de samme spillerflatene. Bruk gårdsområdet, mottakeren og den gjeldende betalingen. Se [natt 3-planen](PLAN_20261205.md), [gjeldende status](../../../Active/STATUS.md#installert-5-desember-kl-1251-versjon-09284-d284) og [vedtakene om dagarbeid](../../../Active/DECISIONS.md#tom-25-november-natt-originaler-regn-matboks-og-dagarbeid).
+I d285 er dagsmålingen koblet til feltfunnet ved Baca og til Wards svar. Registrert rutinearbeid åpner tilbudet. Referansemålingen er frivillig og ubetalt. [Planen for natt 3](PLAN_20261205.md), [installert versjon](../../../Active/STATUS.md#dag-3-og-natt-3-i-09285-d285) og [vedtak om dagarbeid](../../../Active/DECISIONS.md#tom-25-november-natt-originaler-regn-matboks-og-dagarbeid).
+
+## Begge rutene i Linux-pakken
+
+Begge prøvene startet på dag 3 kl. 13.00 med isolerte profiler. Det tok 35,4 sekunder fra prøvestart til operatøren hadde registrert rutinejobben og tilbudet om 3C 286 kom opp i OPS. Spilleren kunne gå rett til målevinduet kl. 17.15. Dagsoriginalen overlevde Continue, og kveldskortet viste mottakerinnstillingene fra den. Opptakene kl. 17.19 og 20.02 ga begge 100 % antennerespons ved 1419,952 MHz, avrundet til nærmeste prosent. Dette gir spilleren dekning for å skrive at mottakeren gjentok responsen på en kjent kilde. Årsaken til de fire merkene i bakken står fortsatt åpen.
+
+Fra samme start tok det 105,4 sekunder fram til skumringsvalget med dagsmålingen og 0,8 sekunder direkte. I begge forløpene kunne operatøren velge linjehytta og dokumentere brannsporet ved vindmølla. Ward kvitterte bare for originaler og feltfunn som faktisk var sendt inn.
+
+Prøvene styrte mottaker og plassering automatisk og brukte menyene, opptakene og rapportflyten i spillet. Den åpne spillerprøven er om noen på egen hånd forstår hva kveldsmålingen kan avklare og synes det er verdt tiden å gjenta den. Det avgjør om vi bør bruke samme opplegg flere netter.
 
 ## Variasjon gjennom måneden
 

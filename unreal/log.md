@@ -2542,3 +2542,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 5. desember kl. 12.51 Codex: d284 (0.9.284, `3bc8c25a4`) installert med 10570 selvtestsjekker, natt 3 og finale bestått i Linux-pakken, og begge fotoveier bestått ved full kvote i Unreal. Alle 328 lagringsfiler identiske. Tilbakeføring d281.
 
 5. desember kl. 15.27 Codex. PROOF-1 på installert d284 fullførte alle 30 netter og besto alle åtte automatkontroller. Uke 4 falt fra 8,3 til 7,9 registrerte hendelser per natt. Finalen holdt 47,054 sekunder, og alle 328 filer under Saved var byteidentiske. Lokalt bevis i `~/scratch-bm/proof30-d284-20261205-xSjgh8`.
+
+5. desember kl. 17.34 Codex. D285 installert (`538aa4485`). Begge dag 3-rutene besto i Linux-pakken. Ward tok imot de fire merkene i begge forløp og kvitterte også for begge 3C 286-originalene når de var tatt. 10570 selvtestsjekker besto, og alle 328 lagringsfiler var byteidentiske. Tilbakeføring d284.

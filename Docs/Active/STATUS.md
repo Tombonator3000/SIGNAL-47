@@ -6,6 +6,15 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Dag 3 og natt 3 i 0.9.285 (d285)
+
+Installert 5. desember kl. 17.34 fra `codex/ufo-historie-runde11-20261128` (`538aa4485`). Flettegaten besto bygg og selvtest. Begge rutene besto i isolerte profiler i Linux-pakken. Den installerte versjonen besto røyktesten med 10570 selvtestsjekker. Alle 328 filer under Saved var byteidentiske. Tilbakeføringsbygg er d284.
+
+- Etter en registrert rutinejobb kan spilleren ta en frivillig måling av 3C 286. Fra kl. 13.00 kunne operatøren velge å vente til kilden ble synlig kl. 17.15. Dagsopptaket overlevde Continue. Ved å gjenta målingen etter skumring fikk operatøren samme antennerespons i begge originaler ved 1419,952 MHz. Ward kvitterte for originalene og de fire merkene ved vindmølla på Baca.
+- Operatøren som valgte skumring direkte, kunne følge Dale til samme sted og rapportere de fire merkene. Ward kvitterte for feltfunnet alene. Årsaken sto åpen i begge rapportene.
+
+[Prøveresultater og oppfølging av tempo](../Design/World/FreeformEtterforskning/DAGSKIFT_OG_SJANGER.md#begge-rutene-i-linux-pakken).
+
 ## Installert 5. desember kl. 12.51, versjon 0.9.284 (d284)
 
 Bygggrunnlag `3bc8c25a4` på `codex/ufo-historie-runde11-20261128`. Flettegaten besto bygg, selvtest, natt 3, finale og foto. Linux-pakken besto samme natt 3- og finaleprøve, og standardinstallasjonen besto røyktesten med 10570 selvtestsjekker. Alle 328 filer under Saved var byteidentiske før og etter. Tilbakeføringsbygg er d281 (`2dae71f57`). Nye lagringer bruker formatrevisjon 2, så eldre bygg stanser før de kan forkaste finalefasen eller saksoppfølgingen.
