@@ -626,7 +626,7 @@ S47J::FObj FS47Places::WriteFix(const FBearing& B)
 }
 void FS47Places::Begin(const S47J::FObj& Saved)
 {
- Stop();Life=MakeShared<uint8>(0);HeardOf.Reset();Fixes.Reset();LastFixDay=0;NeedleIn=0;Marks.Reset();MarkNights.Reset();PencilNight=0;PencilAct.Reset();PencilPlace.Reset();
+ Stop();Life=MakeShared<uint8>(0);HeardOf.Reset();Fixes.Reset();LastFixDay=0;NeedleIn=0;Marks.Reset();MarkNights.Reset();PencilNight=0;PencilAct.Reset();PencilPlace.Reset();Reads.Reset();ReadsIn=0;SeenNight=0;
  bWideSaid=S47J::Bool(Saved,TEXT("wideSaid"));WideKey.Reset();WideIn=0; // PLAYTEST-20261115
  MissCount=FMath::Clamp(S47J::Int(Saved,TEXT("misses")),0,S47PhotoLoop::MostMisses); // PHOTO-LOOP-20261122 (an older save: none)
  bXCircled=S47J::Bool(Saved,TEXT("xcircled")); // FELT-0212 (an older save: from its bearings, below)
@@ -639,6 +639,7 @@ void FS47Places::Begin(const S47J::FObj& Saved)
   }
  }
  for(const FString& H:S47J::Strs(Saved,TEXT("heard")))if(Def(H))HeardOf.Add(H);
+ DecodeReads(S47J::Nums(Saved,TEXT("rdN")),S47J::Nums(Saved,TEXT("rdXZ")),S47J::Nums(Saved,TEXT("rdF")),Reads); // N-78 (optional)
  {
   // The player's own marks on the map: x and z, two numbers each, inside the rim.
   PencilNight=FMath::Clamp(S47J::Int(Saved,TEXT("preadN")),0,9999);PencilAct=S47J::Str(Saved,TEXT("preadA")).Left(64);PencilPlace=S47J::Str(Saved,TEXT("preadP")).Left(64);if(PencilNight<=0||PencilAct.IsEmpty()||PencilPlace.IsEmpty()){PencilNight=0;PencilAct.Reset();PencilPlace.Reset();} // N-67 (optional)
@@ -703,6 +704,7 @@ S47J::FObj FS47Places::Save() const
  if(bXCircled)S47J::Set(O,TEXT("xcircled"),true); // FELT-0212 (optional)
  if(!DeafJob.IsEmpty()){auto D=S47J::New();S47J::Set(D,TEXT("job"),DeafJob);S47J::Set(D,TEXT("branch"),DeafBranch);S47J::Set(D,TEXT("az"),FMath::RoundToDouble(DeafAz));O->SetObjectField(TEXT("deaf"),D);} // LOOP-ARRAYPULLS-20261124 (optional)
  if(DeafWeek>0)S47J::Set(O,TEXT("deafWeek"),DeafWeek);
+ if(!Reads.IsEmpty()){TArray<double> Rn,Rx,Rf;EncodeReads(Reads,Rn,Rx,Rf);S47J::Set(O,TEXT("rdN"),Rn);S47J::Set(O,TEXT("rdXZ"),Rx);S47J::Set(O,TEXT("rdF"),Rf);} // N-78 (optional)
  if(PencilNight>0){S47J::Set(O,TEXT("preadN"),PencilNight);S47J::Set(O,TEXT("preadA"),PencilAct);S47J::Set(O,TEXT("preadP"),PencilPlace);} // N-67 (optional)
  if(!Marks.IsEmpty()){TArray<double> Xz;for(const FVector2D& Mk:Marks){Xz.Add(FMath::RoundToDouble(Mk.X*10)/10);Xz.Add(FMath::RoundToDouble(Mk.Y*10)/10);}S47J::Set(O,TEXT("marks"),Xz);
   bool bAny=false;TArray<double> Nn;for(int32 I=0;I<Marks.Num();++I){const int32 N=MarkNights.IsValidIndex(I)?MarkNights[I]:0;bAny|=N>0;Nn.Add(N);}
@@ -725,6 +727,58 @@ bool FS47Places::ToggleMark(double X,double Z,double Within,bool bAuto)
  if(M)M->RequestAutosave();
  return true;
 }
+void FS47Places::EncodeReads(const TArray<FRead>& R,TArray<double>& N,TArray<double>& Xz,TArray<double>& F)
+{
+ for(const FRead& X:R){N.Add(X.Night);Xz.Add(FMath::RoundToDouble(X.At.X*10)/10);Xz.Add(FMath::RoundToDouble(X.At.Y*10)/10);F.Add((X.bVisited?1:0)|(X.bOwn?2:0));}
+}
+void FS47Places::DecodeReads(const TArray<double>& N,const TArray<double>& Xz,const TArray<double>& F,TArray<FRead>& Out)
+{
+ Out.Reset();
+ for(int32 I=0;I<N.Num()&&2*I+1<Xz.Num()&&Out.Num()<MaxReads;++I)
+ {
+  if(!FMath::IsFinite(N[I])||!FMath::IsFinite(Xz[2*I])||!FMath::IsFinite(Xz[2*I+1])||N[I]<1)continue;
+  FRead R;R.Night=int32(FMath::Clamp(N[I],1.,9999.));R.At=FVector2D(Xz[2*I],Xz[2*I+1]);
+  const int32 Fl=F.IsValidIndex(I)&&FMath::IsFinite(F[I])?int32(F[I]):0;R.bVisited=(Fl&1)!=0;R.bOwn=(Fl&2)!=0;Out.Add(R);
+ }
+}
+bool FS47Places::NoteRead(int32 Night,const FVector2D& At,bool bOwn)
+{
+ if(Night<1||!FMath::IsFinite(At.X)||!FMath::IsFinite(At.Y))return false;
+ for(const FRead& R:Reads)if(R.Night==Night&&R.bOwn==bOwn)return false;
+ FRead R;R.Night=Night;R.At=At;R.bOwn=bOwn;
+ if(!bOwn&&SeenNight==Night&&FVector2D::Distance(SeenAt,At)<1.)R.bVisited=true; // N-78: the visit came before the read was noted
+ if(Reads.Num()>=MaxReads)Reads.RemoveAt(0);
+ Reads.Add(R);
+ if(M)M->RequestAutosave();
+ return true;
+}
+void FS47Places::MarkDots(TArray<FS47MapNote>& Notes,int32 Night,double Hour) const
+{
+ for(const FRead& R:Reads)
+ {
+  if(!DotShown(R.Night,Night,Hour))continue;
+  if(R.bOwn){FS47MapNote N;N.X=R.At.X;N.Z=R.At.Y;N.N=0;N.bRead=true;Notes.Add(N);continue;}
+  for(FS47MapNote& N:Notes)if(N.N>0&&Marks.IsValidIndex(N.N-1)&&FVector2D::Distance(Marks[N.N-1],R.At)<1.)N.bRead=true;
+ }
+}
+void FS47Places::StepReads(double Dt)
+{
+ // N-78: once a second, from 19:00, the player within VisitM of a mark of tonight that is (or is to be) read: remembered as a visit, so one made before the read was noted counts
+ ReadsIn-=Dt;if(ReadsIn>0||!M||!M->Freeform||!S47Crosstalk::MapDotOn())return;ReadsIn=1.;
+ const double Clock=M->Freeform->Clock();const int32 Night=FS47FreeformSession::NightOf(Clock);
+ if(FS47Happenings::NightHour(Clock)<19.)return;
+ double Px=0,Pz=0,Hd=0;FString Area;bool bWheel=false;
+ if(!S47FieldMap::Me(M,Px,Pz,Hd,Area,bWheel))return;
+ const FVector2D Me(Px,Pz);
+ for(FRead& R:Reads)
+ {
+  if(R.bOwn||R.bVisited||R.Night!=Night)continue;
+  if(FVector2D::Distance(Me,R.At)<=VisitM){R.bVisited=true;UE_LOG(LogTemp,Display,TEXT("S47: crosstalk: the player came within %.0f m of a read mark (night %d)"),VisitM,Night);M->RequestAutosave();}
+ }
+ // a mark not yet read tonight: a visit before the read is noted is kept (Seen), applied by NoteRead
+ FVector2D Newest;int32 MarkNight=0;
+ if(LatestPencil(Newest,MarkNight)&&FVector2D::Distance(Me,Newest)<=VisitM){SeenNight=Night;SeenAt=Newest;}
+}
 bool FS47Places::LatestPencil(FVector2D& At,int32& Night) const
 {
  for(int32 I=Marks.Num()-1;I>=0;--I)if(MarkNights.IsValidIndex(I)&&MarkNights[I]>0){At=Marks[I];Night=MarkNights[I];return true;}
@@ -739,6 +793,7 @@ int32 FS47Places::NearestMark(double X,double Z) const
 bool FS47Places::MoveMark(int32 Index,FVector2D Road)
 {
  if(!Marks.IsValidIndex(Index)||!FMath::IsFinite(Road.X)||!FMath::IsFinite(Road.Y)||!S47OpenLand::InRim(Road.X,Road.Y))return false;
+ for(FRead& R:Reads)if(!R.bOwn&&FVector2D::Distance(R.At,Marks[Index])<1.)R.At=Road; // N-78: the dot follows the mark that moved
  Marks[Index]=Road;if(MarkNights.IsValidIndex(Index))MarkNights[Index]=0; // N-67: a mark carried off is no longer the player's hand
  UE_LOG(LogTemp,Display,TEXT("S47: map mark %d moved to %.0f %.0f"),Index+1,Road.X,Road.Y);
  if(M)M->RequestAutosave();
@@ -1037,6 +1092,7 @@ void FS47Places::Step(double Dt)
  StepNeedle(Dt);
  StepSlips(Dt);
  StepMemory(Dt); // FELT-0212 (s47.hive.PlaceMemory)
+ StepReads(Dt); // N-78
  StepPatch();
 }
 void FS47Places::StepSlips(double Dt)

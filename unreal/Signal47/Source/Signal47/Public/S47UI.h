@@ -91,7 +91,7 @@ struct FS47MapMark { FString Kind; double Clock = 0; FString Line; TOptional<FS4
 struct FS47MapPin { double East = 0, South = 0; FString Label; bool bHeard = false, bInSector = false; };
 struct FS47MapSector { double Az = 0, Spread = 0; FString Label; bool bFrom = false; double FromX = 0, FromZ = 0; float Fade = 1.f; };
 // Freeform's survey sheet (SS47FieldMap, MAP-20261108): a pencil mark of the player's own, road-local metres (x east, z south).
-struct FS47MapNote { double X = 0, Z = 0; int32 N = 0; };
+struct FS47MapNote { double X = 0, Z = 0; int32 N = 0; bool bRead = false; }; // N-78: bRead, the dot the hive put by the ring (N 0: a dot with no mark under it)
 // Freeform's sheet: work the player has now, written in by the place in ink ("S-05 drive fault", "fix the feeder"), road-local.
 struct FS47MapJob { double X = 0, Z = 0; FString Text; };
 struct FS47MapView
