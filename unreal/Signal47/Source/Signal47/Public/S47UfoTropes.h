@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "S47Dossier.h" // STUDY-20261205 (N-74): the study log's entries
 
 class US47Main;
 struct FS47OmenSource;
@@ -201,6 +202,9 @@ namespace S47UfoTropes
   TArray<FRoutePt> Today, Prev;
   double TodayDrove = 0, PrevDrove = 0; // game seconds at the wheel from 19:00
   TSet<int32> Watched;                  // the nights a "you are followed/measured" thing has had (see Watched)
+  TArray<S47Dossier::FStudy> Study;     // STUDY-20261205 (N-74): the log of being studied, oldest first, StudyMost at most ("study")
+  int32 YouNight=0;                     // STUDY-20261205: the night UNKNOWN 0 came into the binder (0 not yet; "you")
+  bool bYouSeen=false,bYouThought=false; // its page read at the binder; the one thought had ("youSeen", "youThought")
   void Note(bool bOn, int32 InNight, double Hour, bool bDriving, bool bHavePos, double X, double Z, double Clock, double Dt);
   S47J::FObj Save() const;
   void Load(const S47J::FObj& O);
@@ -213,6 +217,37 @@ namespace S47UfoTropes
  // asks Watched(Night) before it begins and calls NoteWatched when it has. Saved with the route book (survives Continue).
  SIGNAL47_API bool Watched(int32 Night);
  SIGNAL47_API void NoteWatched(int32 Night, const TCHAR* What);
+ // ---- STUDY-20261205 (N-74a, s47.study.OneGate; RANKING-8) ----
+ // One log of being studied and one gate across the eight: N-43 (Fix), N-58 (Report), N-65 (Notes), N-66 (Stood), N-67 (Mark),
+ // N-68 (Route), N-69 (Lamp), N-70 (Readings). Each writes one entry where it happens (once a night each kind; the newest StudyMost
+ // kept; saved in the route book, "study"; an older save has an empty log). N-65, N-66 and N-67 ask Watched(Night) first and take
+ // the night when they happen; N-70's ThemeFree asks it too and its stones take it; N-68 and N-69 asked and took it already. N-43
+ // (week 4's OPS row) and N-58 (night 10, once a game) are written in the log but neither asked nor take the night.
+ // 0: no entry is written, nothing new asks or takes the night: each of the eight as it was merged.
+ SIGNAL47_API bool OneGateOn();
+ SIGNAL47_API bool GateFree(bool bGateOn, bool bWatched);  // pure: false only with the gate on and the night had
+ SIGNAL47_API bool StudyTaken(int32 Night);                // !GateFree(OneGateOn(), Watched(Night))
+ // RoadAt null: where the player was on that hour of that night (N-43's ring), when known. Place empty: the nearest of the notebook
+ // map's places within 400 m, by its name as the player knows it (S47DreadPrinter::NotesPlaceName). bTakes: NoteWatched as well.
+ SIGNAL47_API void NoteStudy(int32 Night, S47Dossier::EStudy Kind, double Clock, const FVector2D* RoadAt = nullptr, int32 Num = 0, const FString& Place = FString(), bool bTakes = false);
+ SIGNAL47_API const TArray<S47Dossier::FStudy>& Studies();
+ // ---- STUDY-20261205 (N-74b, s47.dossier.YouFile) ----
+ // From night 15, the first return to SARO after 20 game minutes and a mile away (the night operator's own threshold), from 22:00,
+ // with the log at a stage (three entries from two nights): the binder in the records room has one file more, ahead of the player's
+ // own behind UNKNOWNS: UNKNOWN 0, typed from the log each time the binder is opened (S47Dossier::YouSheet), never as saved text. New
+ // in INDEX until its page is read; then, the binder shut, one thought (S47Dossier::YouThought). Never named, filed or counted.
+ // 0: no file (the log is kept by OneGate alone).
+ inline constexpr int32 YouFrom = 15;
+ inline constexpr double YouHour = 22, YouAwayMin = 20, YouAwayMiles = 1;
+ SIGNAL47_API bool YouOn();
+ SIGNAL47_API bool YouDue(bool bOn, int32 Night, double Hour, double Minutes, double Miles, const TArray<S47Dossier::FStudy>& Log, int32 YouNight); // pure; Hour 8..32
+ SIGNAL47_API bool YouShown();                        // in the binder now (the switch, and come)
+ SIGNAL47_API bool YouNew();                          // in the binder and its page not read yet
+ SIGNAL47_API void YouRead();                         // its page was turned to at the binder
+ SIGNAL47_API S47Dossier::EStage YouStageNow();       // the file's stage from the log now (N-75, N-77, N-79 read it); NoFile with it not come
+ // F10: a log of five entries from three nights (bLamp: the lamp among them, HABITS; else MARKS), and the next return counts at any
+ // night and hour (the 20 minutes and the mile still hold). False with s47.dossier.YouFile 0.
+ SIGNAL47_API bool YouDev(US47Main* M, bool bLamp);
  // F10: last night's route now (else tonight's so far), any night or hour; the 300 m rule holds.
  SIGNAL47_API bool RetraceNow(US47Main* M);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);

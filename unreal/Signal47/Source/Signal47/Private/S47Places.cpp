@@ -1,4 +1,5 @@
 #include "S47Places.h"
+#include "S47UfoTropes.h" // STUDY-20261205 (N-74a)
 #include "S47ReadableFar.h"
 #include "S47FieldRadio.h"
 #include "S47TextCritic.h"
@@ -1923,6 +1924,7 @@ void FS47Places::StepMemory(double Dt)
  if(StonesSign==S47Hive::SignSurvey)
  {
   S47Hive::NoteSurveySeen(StonesAt,StonesNight);
+  S47UfoTropes::NoteStudy(StonesNight,S47Dossier::EStudy::Readings,F.Clock(),&BestXZ,0,FString(),true); // STUDY-20261205 (N-74a): logged where the stones lie, and the night is had
   UE_LOG(LogTemp,Display,TEXT("S47: hive: the player's survey at %s laid out in stones (%d readings)"),*StonesAt,StonesXZ.Num());
  }
  M->UI->Thought(MemoryThought(StonesSign),5.f);

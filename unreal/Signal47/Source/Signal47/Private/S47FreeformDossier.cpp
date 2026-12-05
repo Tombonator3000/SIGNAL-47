@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47UfoTropes.h" // STUDY-20261205 (N-74b): UNKNOWN 0
 #include "S47AlienKinds.h"
 #include "S47AnimalWarn.h"
 #include "S47EarlyJN.h"
@@ -225,6 +226,20 @@ void FS47FreeformSession::BinderUnknowns(S47Binder::FSource& Src) const
  const int32 Tonight=NightOf(Clock());
  Src.bNaming=S47Dossier::NamingOn(); // DOSSIER-23-20261122: s47.dossier.Naming 0, the divider is read only at the binder too (slice 2)
  const bool bWard=S47Dossier::WardCountOn(); // DOSSIER-23-20261122: s47.dossier.WardCount 0, no sheet says a file filed goes to her review
+ // STUDY-20261205 (N-74b, s47.dossier.YouFile): UNKNOWN 0 ahead of the player's own, typed from the study log each time (never saved as text);
+ // never named, filed as one or counted (it is not one of Unknowns' files)
+ if(S47UfoTropes::YouShown())
+ {
+  const TArray<S47Dossier::FStudy>& Log=S47UfoTropes::Studies();
+  const S47Dossier::EStage Stage=S47Dossier::YouStage(Log);
+  if(Stage!=S47Dossier::EStage::NoFile)
+  {
+   S47Binder::FUnknownIn YouIn;YouIn.Number=0;YouIn.Title=S47Dossier::YouTitle();YouIn.Stage=S47Dossier::StageWord(Stage);YouIn.Body=S47Dossier::YouSheet(Log);
+   for(const S47Dossier::FStudy& One:Log)if(One.Night>0){YouIn.Opened=YouIn.Opened==0?One.Night:FMath::Min(YouIn.Opened,One.Night);YouIn.Latest=FMath::Max(YouIn.Latest,One.Night);}
+   YouIn.bAtMarks=Stage>=S47Dossier::EStage::Marks;YouIn.bNew=S47UfoTropes::YouNew();
+   Src.Unknowns.Add(MoveTemp(YouIn));
+  }
+ }
  for(const S47Dossier::FFile& File:All)
  {
   // The photographs in the file, by the print each claim stands on now (the album's own id, as the OPS receipt names it).

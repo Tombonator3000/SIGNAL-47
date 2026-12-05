@@ -1,4 +1,5 @@
 #include "S47Crosstalk.h"
+#include "S47UfoTropes.h" // STUDY-20261205 (N-74a)
 #include "S47Cryptid.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
@@ -1122,7 +1123,8 @@ bool FS47FreeformSession::CrosstalkActPlace(FName Act, int32 Night, FString& Out
 			FString Frozen;
 			if (Places && Places->PencilFrozen(Night, A, Frozen) && !Held.Contains(Frozen)) // (once chosen, a later mark never moves it)
 				if (const FS47EventPlace* Fp = EventPlaces->Find(Frozen)) { OutPlace = Fp->Id; OutX = Fp->X; OutZ = Fp->Z; return true; }
-			if (Places && Places->LatestPencil(Pen.At, Pen.MarkNight))
+			// STUDY-20261205 (N-74a, s47.study.OneGate): a night something else has already studied the player reads no new mark
+			if (Places && !S47UfoTropes::StudyTaken(Night) && Places->LatestPencil(Pen.At, Pen.MarkNight))
 			{
 				const TArray<FS47HiveEmission>& Em = S47Hive::TonightEmissions();
 				const int32 Fi = S47Crosstalk::FirstLandEmission(Em, Night, [&H, Night](FName X) { const FS47Happenings::FLead& L2 = H.Lead(); return LandHappening(X) && !(L2.IsSet() && L2.Night == Night && L2.Kind == X.ToString()); });
@@ -1133,6 +1135,7 @@ bool FS47FreeformSession::CrosstalkActPlace(FName Act, int32 Night, FString& Out
 		if (bPen && Pen.HitM >= 0.)
 		{
 			if (Places) Places->FreezePencil(Night, A, Id);
+			S47UfoTropes::NoteStudy(Night, S47Dossier::EStudy::Mark, Clock(), &Pen.At, 0, FString(), true); // STUDY-20261205 (N-74a): logged, and the night is had
 			const FString Line = FString::Printf(TEXT("S47: crosstalk: the land act goes to the player's pencil mark (night %d, %s, %.0f m from it)"), Night, *Id, Pen.HitM);
 			if (Line != S47CrosstalkLocal::PencilLogged) { S47CrosstalkLocal::PencilLogged = Line; UE_LOG(LogTemp, Display, TEXT("%s"), *Line); }
 		}
@@ -1490,6 +1493,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 			Ear.bLightLogged = true;
 			M->Story->ConsoleLog(Row, FMath::Fmod(FMath::Max(0., Now), 86400.), -1.);
 			UE_LOG(LogTemp, Display, TEXT("S47: ops: the light reported the player (%s)"), *Row);
+			{ const FVector2D SAt(Sx, Sz); S47UfoTropes::NoteStudy(Night, S47Dossier::EStudy::Report, Now, bAt ? &SAt : nullptr); } // STUDY-20261205 (N-74a): logged only (no night taken)
 			break;
 		}
 	}
@@ -1583,6 +1587,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 						if ((bAt || bPlayer) && S47HiveAuthor::OpsYouBearing(true, Yx, Yz, Dg, Mt))
 						{
 							bBrg = true; Deg = Dg; Metres = Mt; Range = S47HiveMark::RangeNow(Seed(), Night);
+							{ const FVector2D YAt(Yx, Yz); S47UfoTropes::NoteStudy(Night, S47Dossier::EStudy::Fix, Now, &YAt); } // STUDY-20261205 (N-74a): logged only (no night taken)
 							UE_LOG(LogTemp, Display, TEXT("S47: ops: the fourth's bearing is the player's at %02d:%02d (%03d, %.1f km)"), int32(S47HiveAuthor::OpsStamp(OpsMk, Now, E.ActClock, false)) / 3600, int32(S47HiveAuthor::OpsStamp(OpsMk, Now, E.ActClock, false)) / 60 % 60, S47HiveAuthor::OpsYouWhole(Deg), Mt / 1000.);
 						}
 					}

@@ -1,5 +1,6 @@
 // DREAD-SETS-20261202: see the header.
 #include "S47DreadPrinter.h"
+#include "S47UfoTropes.h" // STUDY-20261205 (N-74a)
 #include "S47Dread30.h"
 #include "S47Docs.h"
 #include "S47Freeform.h"
@@ -666,6 +667,7 @@ namespace S47DreadPrinterLocal
 		}
 		if (M->Story) M->Story->ConsoleLog(TEXT("PRINTER  OUT 1 PAGE"), FMath::Fmod(Clock, PrinterDay));
 		S47DreadPrinter::Note(M, TEXT("FIELD RECORD")); // the month's sheet on night 29 has it as a row (s47.dread.PrinterMonth)
+		S47UfoTropes::NoteStudy(Night, S47Dossier::EStudy::Notes, S.NotePrintedClock, nullptr, 0, FString(), true); // STUDY-20261205 (N-74a): logged (at the minute it was kept), and the night is had
 		UE_LOG(LogS47DreadPrinter, Display, TEXT("S47: printer: the player's own record printed back (night %d, \"%s\")%s%s"), Night,
 			*S47DreadPrinter::CleanCopy(S.NotesSheetTitle).Left(80), S.NotesNext.IsEmpty() ? TEXT("") : TEXT(", next "), *S47DreadPrinter::CleanCopy(S.NotesNext));
 		M->RequestAutosave();
@@ -696,6 +698,7 @@ namespace S47DreadPrinterLocal
 		const int32 Night = FS47FreeformSession::NightOf(Clock);
 		const bool bNew = S.NoteClock >= 0 && S.NoteClock > S.NotePrintedClock && FS47FreeformSession::NightOf(S.NoteClock) < Night;
 		if (FS47Happenings::NightHour(Clock) < S47DreadPrinter::FromHour || !S47DreadPrinter::NotesSheetDue(true, Night, S.NotesWeek, bNew) || M->Story->bDark) return;
+		if (S47UfoTropes::StudyTaken(Night)) return; // STUDY-20261205 (N-74a, s47.study.OneGate): something else studied the player tonight; another night of the week
 		// out of sight: at SARO on foot, but not by the printer (another room, the hall, the yard); it is there when they come in
 		if (M->Web->Area() != TEXT("saro") || M->World->bDriving || M->ModalOpen() || M->bPausedByMenu) return;
 		const FVector Printer = PrinterSpot(M);

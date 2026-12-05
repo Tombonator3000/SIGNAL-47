@@ -6,6 +6,7 @@
 #include "S47RecordsBinder.h"
 #include "S47StationFiles.h"
 #include "S47UI.h"
+#include "S47UfoTropes.h" // STUDY-20261205 (N-74b)
 #include "SS47Binder.h"
 
 // RECORDS-BINDER (-> M3, Tom 12 November): the session's part of the records-room binder. What is in the binder is the session's
@@ -128,6 +129,7 @@ bool FS47FreeformSession::FileAtBinder(FString& Words)
 }
 void FS47FreeformSession::BinderRead(const FString& EntryKey)
 {
+ if(EntryKey==S47Binder::UnknownKey(0)){S47UfoTropes::YouRead();return;} // STUDY-20261205 (N-74b): UNKNOWN 0's page turned to (its thought when the binder is shut)
  // A station file on the page is a file read (StationFileDue), on paper as on the glass.
  const FString Head=S47Binder::FileKey(FString());if(!EntryKey.StartsWith(Head))return;
  const FString FileId=EntryKey.Mid(Head.Len());

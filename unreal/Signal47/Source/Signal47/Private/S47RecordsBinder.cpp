@@ -316,6 +316,7 @@ FModel Build(const FSource& In)
   E.When=FString(TEXT("OPENED "))+E.DayLine+(U.Latest>U.Opened?FString(TEXT(" / LAST ENTRY "))+DateOf(In,U.Latest):FString());
   E.Status=U.Stage;E.StatusLine=U.Stage+(U.bFiled?TEXT(" / FILED UNDER ITS NAME"):TEXT(""))+(In.bAtBinder&&In.bNaming?TEXT(""):TEXT(" / READ ONLY")); // DOSSIER-23: naming off, as slice 2
   E.Tone=U.bAtMarks||U.bFiled?1:0;E.TodayGroup=U.Latest>0&&U.Latest==In.Today?2:-1;
+  if(U.Number<1){E.StatusLine=U.Stage+TEXT(" / READ ONLY");E.Tone=U.bNew?-1:E.Tone;E.bNew=U.bNew;Out.Dividers[SecUnknowns].New+=U.bNew?1:0;} // STUDY-20261205 (N-74b): UNKNOWN 0
   E.Unknown=U.Number;E.NameNow=U.Name;E.NameSuggest=U.Suggest;E.Others=U.Others;E.OthersBeside=U.OthersBeside;E.TakeOut=U.TakeOut;
   E.Pages=Paginate(U.Body,SheetWide,SheetLines);
   Out.Entries.Add(MoveTemp(E));
@@ -475,6 +476,20 @@ bool SelfTest(TArray<FString>& Lines)
   Check(Shut.Num()==2&&Shut[0].Mid==TEXT("UNKNOWN 1 (Bare feet)")&&Open.Num()==4&&Open[1].Do==TEXT("name:1")&&Open[1].Indent==1&&Open[2].Do==TEXT("merge:1:2")&&Open[2].Mid.Contains(TEXT("KEPT BESIDE"))
    &&Open[3].Mid==TEXT("UNKNOWN 2")&&Inside.Num()==4&&Second.Num()==4&&Second[2].Do==TEXT("name:2")&&Second[3].Do==TEXT("out:2:3")&&Far.Num()==2&&Far[0].Do.IsEmpty()&&At.Entries[Open[1].Entry].NameSuggest==TEXT("Big head, bare feet"),
    TEXT("slice 3: at the binder a file chosen shows its name and what it can be filed as one with, and what can come out again; away from it nothing can be done"));
+
+  // STUDY-20261205 (N-74b): UNKNOWN 0 comes first, read only even at the binder (never named or filed as one), new in INDEX until read
+  FSource Zero=Named;
+  S47Binder::FUnknownIn YouIn;YouIn.Number=0;YouIn.Title=TEXT("UNKNOWN 0");YouIn.Stage=TEXT("MARKS");YouIn.Body=TEXT("STAGE     MARKS");YouIn.Opened=1;YouIn.Latest=2;YouIn.bAtMarks=true;YouIn.bNew=true;
+  Zero.Unknowns.Insert(YouIn,0);
+  const FModel Z=Build(Zero);
+  const TArray<FRow> ZRows=Z.Rows(SecUnknowns,UnknownKey(0)),ZIndex=Z.Rows(SecIndex,FString());
+  const FRow* ZTab=ZIndex.FindByPredicate([](const FRow& R){return R.Goto==SecUnknowns;});
+  FSource Read=Zero;Read.Unknowns[0].bNew=false;
+  const TArray<FRow> RIndex=Build(Read).Rows(SecIndex,FString());
+  const FRow* RTab=RIndex.FindByPredicate([](const FRow& R){return R.Goto==SecUnknowns;});
+  Check(ZRows.Num()==3&&ZRows[0].Mid==TEXT("UNKNOWN 0")&&ZRows[0].bNew&&ZRows[1].Mid==TEXT("UNKNOWN 1 (Bare feet)")&&Z.Entries[ZRows[0].Entry].StatusLine==TEXT("MARKS / READ ONLY")&&Z.Entries[ZRows[0].Entry].Unknown==0
+   &&ZTab&&ZTab->bNew&&RTab&&!RTab->bNew&&Z.Dividers[SecUnknowns].New==1,
+   TEXT("N-74 UNKNOWN 0 is first behind UNKNOWNS, read only at the binder too (nothing to name or file as one), and new in INDEX until its page is read"));
  }
  Check(PageAfterDo(TEXT("merge:3:1"),true)==1&&PageAfterDo(TEXT("merge:1:3"),true)==1&&PageAfterDo(TEXT("merge:3:1"),false)==3&&PageAfterDo(TEXT("name:2"),true)==2&&PageAfterDo(TEXT("out:1:3"),true)==1
   &&PageAfterDo(TEXT("nothing"),true)==0,TEXT("slice 3: the slip of a filing as one goes on the page of the file that stands (the lower number), from either page; a name's on its own"));
