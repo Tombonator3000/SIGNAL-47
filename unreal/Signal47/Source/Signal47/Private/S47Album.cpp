@@ -368,7 +368,8 @@ bool FS47Album::ExposeTrail(const FVector& Eye, const FVector& Look, const FStri
 	O.W = bSmall ? 320 : 640;
 	O.Super = !bSmall && D.Negative && D.Negative() ? 2 : 1;
 	// A 1986 trail camera is a 35 mm camera with a flash and a date back: the film's own look and the date in the corner, as the
-	// player's frames have, never the trip camera's tape. Its flash lights the ground in front of the post; nobody sees it go off.
+	// player's frames have, never the trip camera's tape. Its flash lights the ground in front of the post, and it is
+	// seen: the screen's flash (US47FieldCamera::FlashScreen) goes off with it, a tell that the camera fired (kept on purpose, N-21 review).
 	O.bFlash = true;
 	const FString Imprint = D.Date ? US47FieldCamera::DataBackText(D.Date(Clock)) : FString();
 	if (!Imprint.IsEmpty()) O.Post = [Imprint](TArray<FColor>& Raw, int32 W, int32 H) { US47FieldCamera::DataBack(Raw, W, H, Imprint); };

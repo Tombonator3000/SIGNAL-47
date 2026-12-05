@@ -10,6 +10,7 @@
 #include "S47FieldRadio.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
+#include "S47HiveAuthor.h"
 #include "S47Main.h"
 #include "S47Radio.h"
 #include "S47Townsfolk.h"
@@ -125,6 +126,7 @@ void FS47Happenings::MissSpineBeat(const S47SpineBeats::FBeat& B)
   FSite P;P.Kind=S47SpineBeatsPlayLocal::MissKind;P.Variant=B.Pin?B.Pin:TEXT("lead");P.Place=E->Id;P.Title=E->Title;P.Night=B.Night;P.Serial=++Serial;P.X=E->X;P.Z=E->Z;
   P.MissedAt=Clock;P.bDone=true;P.Until=Clock+S47EventsWait::MissedKeepS;
   Sites.Add(P);
+  S47HiveAuthor::DebtNoteSpineMissed(B.Night,E->X,E->Z); // SPINE-DEBT-20261205 (s47.hive.SpineDebt): the place never gone to comes back
  }
  SpineBeats.Missed|=S47SpineBeats::Bit(B.Beat);
  UE_LOG(LogS47SpineBeats,Display,TEXT("S47: spine night %d: %s not met by %s: missed, pencilled at '%s'"),B.Night,S47SpineBeatsPlayLocal::Name(B.Beat),*S47Hap::ClockText(Clock),*Title);

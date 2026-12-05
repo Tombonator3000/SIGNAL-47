@@ -250,7 +250,7 @@ namespace S47HiveAuthor
  SIGNAL47_API bool RetreatDebtOn();
  SIGNAL47_API void SetDebtForTest(int32 On); // -1 gives the switch back
  // pure
- SIGNAL47_API const TCHAR* DebtWhy(uint8 Kind); // "lure ignored", "left the field", "stayed home"
+ SIGNAL47_API const TCHAR* DebtWhy(uint8 Kind); // "lure ignored", "left the field", "stayed home" (LureDebt: "all missed"; SpineDebt: "a place never gone to")
  SIGNAL47_API int32 DebtWeekStart(int32 Night);  // 1, 8, 15, 22
  SIGNAL47_API int32 DebtSpendsInWeek(const FBook& B,int32 Night);
  SIGNAL47_API float DebtDue(const FBook& B,int32 Night); // the debt as it stands on Night (decayed; 0 under DebtDrop)
@@ -312,4 +312,23 @@ namespace S47HiveAuthor
  SIGNAL47_API FString DebtRecordWords(bool bSaro,uint8 Why,bool bPulled);
  // pure: E is the debt's lure (its stamp): its line and its words; false otherwise (never stamped with the switch 0)
  SIGNAL47_API bool DebtToldFor(const FS47HiveEmission& E,FString* OutOps,FString* OutWords);
+
+ // SPINE-DEBT-20261205 (s47.hive.SpineDebt, RANKING-3 N-25; needs s47.hive.LureDebt): a spine row or spine beat the player never met
+ // (pencilled missed at its place: S47Happenings MissSpineRow, MissSpineBeat) is a place never gone to. 1:
+ //   Added     nights 8-26 (week 1 never), DebtSpine (.75) of kind DebtSpineBit, aimed at the missed place's bearing and distance from
+ //             SARO, the act none. A row with no place (the cow that never came down), or a place nearer SARO than a leak may be
+ //             (LeakMinM: the array, the yard, room 6) adds nothing. At most DebtNightMax a night with every other kind, never over DebtCap.
+ //   Spent     as every debt (the next night of weeks 2-4, the usual bars and weekly three); its lure on the missed place's bearing,
+ //             pulled in by the amount (never under DebtPullFloorM), OPS "RETURNED", the record "the bearing I never went to".
+ //   Not home  a debt that carries a spine miss is never spent as the craft over SARO's yard, however high the stacked debts stand:
+ //             the place comes after the player, nearer on its own bearing, not to the door (DebtSpend).
+ // 0: exactly as LureDebt alone (no spine kind added, the yard as before).
+ inline constexpr uint8 DebtSpineBit=16;
+ inline constexpr float DebtSpine=.75f;
+ SIGNAL47_API bool SpineDebtOn();
+ SIGNAL47_API void SetSpineDebtForTest(int32 On); // -1 gives the switch back
+ // pure: the spine miss at road-local X,Z added to B (0: nothing, the place too near SARO or no place, the night out of range, the switch 0)
+ SIGNAL47_API float AddSpineDebt(FBook& B,int32 Night,double X,double Z);
+ // the game's: logged and in the journal (S47Happenings::MissSpineRow, MissSpineBeat)
+ SIGNAL47_API void DebtNoteSpineMissed(int32 Night,double X,double Z);
 }

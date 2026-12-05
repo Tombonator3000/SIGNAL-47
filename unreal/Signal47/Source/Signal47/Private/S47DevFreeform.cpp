@@ -406,6 +406,11 @@ void FS47DevFreeform::AddDirector(FS47DevEvents& E)
   StartDirector(TEXT("dusk_orb"),Stage,true,Say);
  };
  AddDev(E,Orbs,TEXT("At dusk among the antennas"),TEXT("18:40, 18 m from S-02 and S-03, looking at them"),[Orb]{Orb(18.66,19.25,TEXT("One to three low lights among the antennas for up to five minutes. They flee at 7 m. The camera keeps a record."));});
+ AddDev(E,Orbs,TEXT("Dusk, out on the grounds, back to the lights"),TEXT("19:00, in the open 30 m from the antennas, turned away; s47.anchor.DuskYard: the first light waits for your gaze (log: anchor saro:grounds)"),[this]
+ {
+  FStage Stage;Stage.From=18.66;Stage.To=19.25;Stage.Area=TEXT("saro");Stage.Where=[]{return FVector2D(FS47DuskOrb::HomeX,FS47DuskOrb::HomeZ+30);};Stage.Yaw=180;
+  StartDirector(TEXT("dusk_orb"),Stage,false,TEXT("The low lights wait for your gaze from anywhere out of doors on the grounds (up to 20 s). Turn round."));
+ });
  AddDev(E,Orbs,TEXT("In the dark among the antennas"),TEXT("21:00, the same event at night"),[Orb]{Orb(21,23.2,TEXT("The low lights in the dark. They flee at 7 m."));});
  // AGENDA2-EYES-AWAY-20261124: one of them away from the station, out on the land, now, where you are (FS47SkyVisitors::DevEyesAway)
  E.AddFreeform(Orbs,TEXT("Somewhere on the land, searching"),TEXT("now, where you are: one low light sweeping over the nearest place in sight, 120 to 1400 m off"),[this]
@@ -1041,6 +1046,13 @@ void FS47DevFreeform::StartFieldTest(int32 Test)
 void FS47DevFreeform::AddAfter(FS47DevEvents& E)
 {
  static const TCHAR* const G=TEXT("Afterwards and leads");
+ E.AddFreeform(G,TEXT("The ringing comes back (N-63)"),TEXT("Taken last night, dead air now: within 3 s the high ringing again, 4 s, softer; log \"S47: body: the ringing again\""),[this]
+ {
+  auto* F=Session();if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
+  if(!S47TakenWake::RingBackOn()){Tell(false,TEXT("s47.body.RingBack is 0"));return;}
+  F->Aftermath->DevRingBack();
+  Tell(true,TEXT("Dead air for 8 s: the ringing comes back in the quiet, softer, about four seconds."),6);
+ });
  for(int32 Who=0;Who<3;++Who)
   E.AddFreeform(G,FString::Printf(TEXT("After being taken by the %s"),TakerNames[Who]),TEXT("OPS clock stuck for a day; a line in your notes you did not write (none for Roswell)"),[this,Who]
   {
