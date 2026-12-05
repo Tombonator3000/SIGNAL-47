@@ -10,6 +10,9 @@
 #include "S47Attention.h"
 #include "S47Audio.h"
 #include "S47Crosstalk.h"
+#include "S47DreadPrinter.h" // STUDY-20261205: a place's name as the player knows it
+#include "S47HiveAuthor.h" // STUDY-20261205: where the player was on an hour (N-43's ring)
+#include "S47Thoughts.h" // STUDY-20261205: the one thought at the binder
 #include "S47Dread30.h"
 #include "S47EventPlaces.h"
 #include "S47FieldQuestions.h"
@@ -59,6 +62,9 @@ namespace S47UfoTropesLocal
  TAutoConsoleVariable<int32> CvOdo(TEXT("s47.ufo.OdoMiles"),1,TEXT("UFO-TROPES-20261203 (#11): 1 (default) after a taking the odometer has miles nobody drove and a pencil line goes on the map to where the player came to. 0: as before."));
  TAutoConsoleVariable<int32> CvSleep(TEXT("s47.ufo.SleepVisit"),1,TEXT("UFO-TROPES-20261203 (#12): 1 (default) week 4, once a game, when the Hive has learned the player ignores its lures: lying down at SARO, the view will not turn, a figure in the doorway with light behind it, a hum; then morning. No taking. 0: never."));
  TAutoConsoleVariable<int32> CvRetrace(TEXT("s47.ufo.Retrace"),1,TEXT("RETRACE-20261205 (N-68): 1 (default) from night 15, the night after 20+ minutes of night driving, one low light drives yesterday's route between 21:30 and 00:30 and stands a quarter as long where the player stood longest (3 min+), always 300 m+ off; that stop is tonight's lure place. Week 3 once, week 4 every other night. 0: no route kept, no light."));
+ // STUDY-20261205 (N-74, RANKING-8): one log of being studied and one gate; and the operator's file in the binder
+ TAutoConsoleVariable<int32> CvOneGate(TEXT("s47.study.OneGate"),1,TEXT("STUDY-20261205 (N-74a): 1 (default) one log of the times the player was studied (the night sheet's light N-69, the route N-68, the pencil read N-67, the printed notes N-65, the stones N-70, the film N-66, the OPS bearing N-43, the light that logged the player N-58), saved, and one gate: N-65, N-66, N-67 and N-70's stones ask whether the night has had one and take it when they happen (N-68 and N-69 already did; N-43 and N-58 are logged only). 0: nothing logged, each of them as it was merged."));
+ TAutoConsoleVariable<int32> CvYouFile(TEXT("s47.dossier.YouFile"),1,TEXT("STUDY-20261205 (N-74b): 1 (default) from night 15 the first return to SARO after 20 game minutes and a mile away, from 22:00, with three entries from two nights in the study log: the records binder has UNKNOWN 0, a file typed in the player's own format whose case is the player (stage by the player's own rule; never named, filed or counted); new in INDEX until read, then one thought. 0: no such file."));
  TAutoConsoleVariable<int32> CvAnswer(TEXT("s47.ufo.AnswerBearing"),1,TEXT("UFO-TROPES-20261203 (#1): 1 (default) the receiver's answer plays the player's own sounds from out on the land tonight, pencils a line toward where, and leaves marks waiting there. 0: as before."));
 
  IConsoleVariable* Cv(EKind K)
@@ -126,11 +132,12 @@ namespace S47UfoTropesLocal
  };
  struct FState
  {
-  const void* Session=nullptr;int32 SessionSeed=0;const US47Main* Main=nullptr;
+  const void* Session=nullptr;int32 SessionSeed=0;US47Main* Main=nullptr;
   int32 Night=0,Spent=0,PrevTakenOn=-1,SleepOwed=0;bool bDone[int32(EKind::Count)]={};bool bOdoPending=false;
   double Look=0,CompassFeltAt=-1e9;double CompassK=0;
   FPacer Pacer;FRadio Radio;FShadow Shadow;FSleep Sleep;
   FRetrace Retrace;int32 RetracePlanned=0;bool bRetraceTonight=false;double LastLookClock=0; // RETRACE-20261205: the night it was looked at at dusk, and its answer
+  bool bYouAway=false,bYouDev=false;double YouLeftClock=0,YouOdo=0; // STUDY-20261205 (N-74b): time away from SARO, never saved (a Continue away starts it again)
  };
  FState& S(){static FState St;return St;}
 
@@ -437,6 +444,22 @@ S47J::FObj S47UfoTropes::FRouteBook::Save() const
  if(PrevNight>0){S47J::Set(O,TEXT("pn"),PrevNight);if(Prev.Num())S47J::Set(O,TEXT("prev"),PackRoute(Prev));S47J::Set(O,TEXT("pdrove"),FMath::RoundToDouble(PrevDrove));}
  if(LastRetrace>0)S47J::Set(O,TEXT("last"),LastRetrace);
  if(Watched.Num()){TArray<double> W;for(const int32 N:Watched)W.Add(N);W.Sort();S47J::Set(O,TEXT("watched"),W);}
+ // STUDY-20261205 (N-74): the study log and UNKNOWN 0 (all optional)
+ if(Study.Num())
+ {
+  TArray<TSharedPtr<FJsonValue>> List;
+  for(const S47Dossier::FStudy& One:Study)
+  {
+   const S47J::FObj E=S47J::New();
+   S47J::Set(E,TEXT("n"),One.Night);S47J::Set(E,TEXT("c"),FMath::RoundToDouble(One.Clock));S47J::Set(E,TEXT("k"),FString(S47Dossier::StudyId(One.Kind)));
+   if(One.bAt){S47J::Set(E,TEXT("x"),FMath::RoundToDouble(One.RoadX*10.)/10.);S47J::Set(E,TEXT("z"),FMath::RoundToDouble(One.RoadZ*10.)/10.);}
+   if(!One.Place.IsEmpty())S47J::Set(E,TEXT("p"),One.Place);
+   if(One.Num)S47J::Set(E,TEXT("v"),One.Num);
+   List.Add(MakeShared<FJsonValueObject>(E));
+  }
+  O->SetArrayField(TEXT("study"),List);
+ }
+ if(YouNight>0){S47J::Set(O,TEXT("you"),YouNight);if(bYouSeen)S47J::Set(O,TEXT("youSeen"),true);if(bYouThought)S47J::Set(O,TEXT("youThought"),true);}
  return O;
 }
 void S47UfoTropes::FRouteBook::Load(const S47J::FObj& O)
@@ -449,12 +472,29 @@ void S47UfoTropes::FRouteBook::Load(const S47J::FObj& O)
  Prev=UnpackRoute(S47J::Nums(O,TEXT("prev")));PrevDrove=FMath::Clamp(S47J::Num(O,TEXT("pdrove")),0.,86400.);
  LastRetrace=FMath::Clamp(S47J::Int(O,TEXT("last")),0,36500);
  for(const double W:S47J::Nums(O,TEXT("watched")))if(W>=1&&W<=36500)Watched.Add(int32(W));
+ // STUDY-20261205 (N-74): an older save has none (an empty log, no file)
+ for(const TSharedPtr<FJsonValue>& V:S47J::Arr(O,TEXT("study")))
+ {
+  const TSharedPtr<FJsonObject>* E=nullptr;
+  if(!V.IsValid()||!V->TryGetObject(E)||!E||!E->IsValid())continue;
+  S47Dossier::FStudy One;
+  One.Kind=S47Dossier::StudyOfId(S47J::Str(*E,TEXT("k")));One.Night=FMath::Clamp(S47J::Int(*E,TEXT("n")),0,36500);
+  const double C=S47J::Num(*E,TEXT("c"));One.Clock=FMath::IsFinite(C)?C:0.;
+  if(S47J::Has(*E,TEXT("x"))&&S47J::Has(*E,TEXT("z")))
+  {
+   const double X=S47J::Num(*E,TEXT("x")),Z=S47J::Num(*E,TEXT("z"));
+   if(FMath::IsFinite(X)&&FMath::IsFinite(Z)&&FMath::Abs(X)<1e6&&FMath::Abs(Z)<1e6){One.bAt=true;One.RoadX=X;One.RoadZ=Z;}
+  }
+  One.Place=S47J::Str(*E,TEXT("p")).Left(60);One.Num=FMath::Clamp(S47J::Int(*E,TEXT("v")),0,36500);
+  if(One.Kind!=S47Dossier::EStudy::None&&One.Night>0&&Study.Num()<S47Dossier::StudyMost)Study.Add(One);
+ }
+ YouNight=FMath::Clamp(S47J::Int(O,TEXT("you")),0,36500);bYouSeen=YouNight>0&&S47J::Bool(O,TEXT("youSeen"));bYouThought=YouNight>0&&S47J::Bool(O,TEXT("youThought"));
 }
 S47UfoTropes::FRouteBook& S47UfoTropes::Routes(){static FRouteBook B;return B;}
 S47J::FObj S47UfoTropes::SaveRetrace()
 {
  const FRouteBook& B=Routes();
- if(B.Night<=0&&B.PrevNight<=0&&B.LastRetrace<=0&&B.Watched.Num()==0)return S47J::FObj();
+ if(B.Night<=0&&B.PrevNight<=0&&B.LastRetrace<=0&&B.Watched.Num()==0&&B.Study.Num()==0&&B.YouNight<=0)return S47J::FObj(); // (STUDY-20261205: the log too)
  return B.Save();
 }
 void S47UfoTropes::LoadRetrace(const S47J::FObj& O){Routes().Load(O);}
@@ -464,6 +504,123 @@ void S47UfoTropes::NoteWatched(int32 Night,const TCHAR* What)
  if(Night<=0||Routes().Watched.Contains(Night))return;
  Routes().Watched.Add(Night);
  UE_LOG(LogS47UfoTropes,Display,TEXT("S47: watched: night %d is had (%s): nothing else follows or measures the player tonight"),Night,What?What:TEXT("?"));
+}
+
+// ---------------------------------------------------------------- STUDY-20261205 (N-74): one log of being studied, one gate, UNKNOWN 0
+bool S47UfoTropes::OneGateOn(){using namespace S47UfoTropesLocal;return CvOneGate.GetValueOnGameThread()!=0;}
+bool S47UfoTropes::GateFree(bool bGateOn,bool bWatched){return !(bGateOn&&bWatched);}
+bool S47UfoTropes::StudyTaken(int32 Night){return !GateFree(OneGateOn(),Watched(Night));}
+namespace S47UfoTropesLocal
+{
+ // the notebook map's nearest place within 400 m of a road-local spot, by its name as the player knows it (N-65's NotesPlaceName)
+ FString StudyPlace(double X,double Z)
+ {
+  const US47Main* M=S().Main;
+  if(!M||!M->Freeform||!M->Freeform->Places||!FMath::IsFinite(X)||!FMath::IsFinite(Z))return FString();
+  const FS47FreeformSession& F=*M->Freeform;
+  const FS47Places::FDef* Best=nullptr;double BestD=400.;
+  for(const FS47Places::FDef& D:FS47Places::Defs())
+  {
+   double Px=0,Pz=0;
+   if(FS47Places::AtSaro(D.Id)||!F.Places->Spot(D.Id,Px,Pz))continue;
+   const double Dd=FVector2D::Distance(FVector2D(X,Z),FVector2D(Px,Pz));
+   if(Dd<BestD){BestD=Dd;Best=&D;}
+  }
+  if(!Best)return FString();
+  const FS47EventPlace* E=F.EventPlaces?F.EventPlaces->Find(Best->Id):nullptr;
+  return S47DreadPrinter::NotesPlaceName(Best->Kind,E?E->Title:FString(),Best->Title);
+ }
+}
+void S47UfoTropes::NoteStudy(int32 Night,S47Dossier::EStudy Kind,double Clock,const FVector2D* RoadAt,int32 Num,const FString& Place,bool bTakes)
+{using namespace S47UfoTropesLocal;
+ if(!OneGateOn()||Night<=0||Kind<=S47Dossier::EStudy::None||Kind>=S47Dossier::EStudy::Count)return;
+ FRouteBook& B=Routes();
+ if(bTakes)NoteWatched(Night,S47Dossier::StudyId(Kind));
+ if(B.Study.ContainsByPredicate([Night,Kind](const S47Dossier::FStudy& One){return One.Night==Night&&One.Kind==Kind;}))return; // (once a night each)
+ S47Dossier::FStudy One;One.Night=Night;One.Kind=Kind;One.Clock=FMath::IsFinite(Clock)?Clock:0.;One.Num=FMath::Clamp(Num,0,36500);
+ double X=0,Z=0;
+ if(RoadAt&&FMath::IsFinite(RoadAt->X)&&FMath::IsFinite(RoadAt->Y)){X=RoadAt->X;Z=RoadAt->Y;One.bAt=true;}
+ else if(FS47FreeformSession::NightOf(One.Clock)==Night&&S47HiveAuthor::OpsYouAt(Night,One.Clock,X,Z))One.bAt=true; // (the ring knows tonight's hours only)
+ if(One.bAt){One.RoadX=X;One.RoadZ=Z;}
+ One.Place=Place.Left(60);
+ if(One.Place.IsEmpty()&&One.bAt)One.Place=StudyPlace(X,Z).Left(60);
+ B.Study.Add(One);
+ while(B.Study.Num()>S47Dossier::StudyMost)B.Study.RemoveAt(0);
+ if(US47Main* M=S().Main)if(M->Freeform)M->RequestAutosave(); // (kept at once: a Continue never loses an entry)
+ UE_LOG(LogS47UfoTropes,Display,TEXT("S47: study: night %d, %s in the log (%d entries from %d nights; the file %s)%s"),Night,S47Dossier::StudyId(Kind),B.Study.Num(),S47Dossier::StudyNights(B.Study),
+  S47Dossier::YouStage(B.Study)==S47Dossier::EStage::NoFile?TEXT("not yet"):S47Dossier::StageWord(S47Dossier::YouStage(B.Study)),bTakes?TEXT(", the night is had"):TEXT(""));
+}
+const TArray<S47Dossier::FStudy>& S47UfoTropes::Studies(){return Routes().Study;}
+bool S47UfoTropes::Studied(int32 Night,S47Dossier::EStudy Kind){return Night>0&&Routes().Study.ContainsByPredicate([Night,Kind](const S47Dossier::FStudy& One){return One.Night==Night&&One.Kind==Kind;});}
+bool S47UfoTropes::MarkMay(bool bGateOn,bool bLastNight,bool bNightBefore){return !bGateOn||!(bLastNight||bNightBefore);}
+bool S47UfoTropes::MarkSpaced(int32 Night){return MarkMay(OneGateOn(),Studied(Night-1,S47Dossier::EStudy::Mark),Studied(Night-2,S47Dossier::EStudy::Mark));}
+bool S47UfoTropes::YouOn(){using namespace S47UfoTropesLocal;return CvYouFile.GetValueOnGameThread()!=0;}
+bool S47UfoTropes::YouDue(bool bOn,int32 Night,double Hour,double Minutes,double Miles,const TArray<S47Dossier::FStudy>& Log,int32 YouNight)
+{
+ return bOn&&YouNight<=0&&Night>=YouFrom&&FMath::IsFinite(Hour)&&Hour>=YouHour&&Hour<32.&&FMath::IsFinite(Minutes)&&Minutes>=YouAwayMin&&FMath::IsFinite(Miles)&&Miles>=YouAwayMiles
+  &&S47Dossier::YouStage(Log)!=S47Dossier::EStage::NoFile;
+}
+bool S47UfoTropes::YouShown(){return YouOn()&&Routes().YouNight>0;}
+bool S47UfoTropes::YouNew(){return YouShown()&&!Routes().bYouSeen;}
+void S47UfoTropes::YouRead(){if(YouShown()&&!Routes().bYouSeen){Routes().bYouSeen=true;UE_LOG(LogS47UfoTropes,Display,TEXT("S47: study: UNKNOWN 0 read at the binder (%s)"),S47Dossier::StageWord(YouStageNow()));}}
+S47Dossier::EStage S47UfoTropes::YouStageNow(){return YouShown()?S47Dossier::YouStage(Routes().Study):S47Dossier::EStage::NoFile;}
+namespace S47UfoTropesLocal
+{
+ // every look (twice a second): time away from SARO, and the return that brings the file; the thought once its page was read
+ void StepYou(US47Main* M,const FGate& G,const FLive& L)
+ {
+  FState& St=S();FRouteBook& B=Routes();
+  if(!YouOn()){St.bYouAway=false;return;}
+  if(B.YouNight>0)
+  {
+   if(B.bYouSeen&&!B.bYouThought&&S47Thoughts::ThinkLine(M,S47Dossier::YouThought(),TEXT("study: the binder"))){B.bYouThought=true;M->RequestAutosave();}
+   return;
+  }
+  if(!G.bAtSaro)
+  {
+   if(!St.bYouAway){St.bYouAway=true;St.YouLeftClock=L.Clock;St.YouOdo=M->World?M->World->Odometer():0.;}
+   return;
+  }
+  if(!St.bYouAway)return;
+  St.bYouAway=false;
+  const double Minutes=(L.Clock-St.YouLeftClock)/60.,Miles=M->World?FMath::Max(0.,M->World->Odometer()-St.YouOdo):0.;
+  const bool bDev=St.bYouDev;
+  if(!YouDue(true,bDev?FMath::Max(G.Night,YouFrom):G.Night,bDev?FMath::Max(G.Hour,YouHour):G.Hour,Minutes,Miles,B.Study,B.YouNight))
+  {
+   if(bDev)UE_LOG(LogS47UfoTropes,Display,TEXT("S47: study: back at SARO after %.0f min, %.1f miles: not yet the file (20 min and a mile)"),Minutes,Miles);
+   return;
+  }
+  St.bYouDev=false;
+  B.YouNight=FMath::Max(1,G.Night);B.bYouSeen=false;B.bYouThought=false;
+  UE_LOG(LogS47UfoTropes,Display,TEXT("S47: study: the operator's file in the binder (UNKNOWN 0, %s, %d entries from %d nights)%s"),S47Dossier::StageWord(S47Dossier::YouStage(B.Study)),B.Study.Num(),
+   S47Dossier::StudyNights(B.Study),bDev?TEXT(" (F10)"):TEXT(""));
+  M->RequestAutosave();
+ }
+}
+bool S47UfoTropes::YouDev(US47Main* M,bool bLamp)
+{using namespace S47UfoTropesLocal;
+ if(!YouOn()||!M||!M->Freeform)return false;
+ FRouteBook& B=Routes();
+ const int32 Base=FMath::Max(3,FS47FreeformSession::NightOf(M->Freeform->Clock()));
+ // five entries from three nights: out at the windmill's line (3.2 km at 254), the road north, and the yard's own bearing once
+ const auto At=[](double Deg,double Km){return FVector2D(S47Geo::SARO_IN_ROAD.X+FMath::Sin(FMath::DegreesToRadians(Deg))*Km*1000.,S47Geo::SARO_IN_ROAD.Z-FMath::Cos(FMath::DegreesToRadians(Deg))*Km*1000.);};
+ struct FOne{S47Dossier::EStudy K;int32 N;double Deg,Km,Hour;int32 Num;};
+ const FOne Five[5]={{bLamp?S47Dossier::EStudy::Lamp:S47Dossier::EStudy::Route,Base-2,254.,3.2,25.2,11},{S47Dossier::EStudy::Mark,Base-2,254.,3.3,22.5,0},
+  {S47Dossier::EStudy::Readings,Base-1,254.,3.2,23.,0},{S47Dossier::EStudy::Route,Base-1,10.,6.,24.,0},{S47Dossier::EStudy::Fix,Base,254.,3.1,22.2,0}};
+ B.Study.RemoveAll([&Five](const S47Dossier::FStudy& Was){for(const FOne& F:Five)if(Was.Night==F.N&&Was.Kind==F.K)return true;return false;});
+ for(const FOne& F:Five)
+ {
+  S47Dossier::FStudy One;One.Night=F.N;One.Kind=F.K;One.Clock=(F.N-1)*86400.+F.Hour*3600.;One.Num=F.Num;
+  const FVector2D P=At(F.Deg,F.Km);One.bAt=true;One.RoadX=P.X;One.RoadZ=P.Y;One.Place=StudyPlace(P.X,P.Y).Left(60);
+  B.Study.Add(One);
+ }
+ B.Study.Sort([](const S47Dossier::FStudy& A,const S47Dossier::FStudy& Bb){return A.Clock<Bb.Clock;});
+ while(B.Study.Num()>S47Dossier::StudyMost)B.Study.RemoveAt(0);
+ B.YouNight=0;B.bYouSeen=B.bYouThought=false;
+ FState& St=S();St.bYouDev=true;St.bYouAway=false;
+ UE_LOG(LogS47UfoTropes,Display,TEXT("S47: study: F10 log of %d entries from %d nights (the file would be %s); leave SARO 20 min and a mile"),B.Study.Num(),S47Dossier::StudyNights(B.Study),S47Dossier::StageWord(S47Dossier::YouStage(B.Study)));
+ M->RequestAutosave();
+ return true;
 }
 
 // ---------------------------------------------------------------- the live gate
@@ -1119,6 +1276,7 @@ namespace S47UfoTropesLocal
   {
    Routes().LastRetrace=Night;
    NoteWatched(Night,TEXT("retrace"));
+   NoteStudy(Night,S47Dossier::EStudy::Route,M->Freeform->Clock(),bStop?&Stop:nullptr); // STUDY-20261205 (N-74a): in the log (it took the night above)
    M->RequestAutosave();
   }
   if(bStop){UE_LOG(LogS47UfoTropes,Display,TEXT("S47: retrace: last night's route, %.1f km, stopping %.0f s where the player stood %.0f min (night %d, lure place %.0f, %.0f)%s"),RouteKm(Route),StopS*StopScale,StopS/60.,Night,Stop.X,Stop.Y,bForced?TEXT(" (F10)"):TEXT(""));}
@@ -1238,6 +1396,7 @@ void S47UfoTropes::Step(US47Main* M,double Dt)
   RB.Note(RetraceOn(),Base.Night,Base.Hour,Base.bDriving,L.bMe,L.Px,L.Pz,L.Clock,GameDt);
   PlanRetrace(Base);
  }
+ StepYou(M,Base,L); // STUDY-20261205 (N-74b, s47.dossier.YouFile): the return that brings UNKNOWN 0, and its thought
  // #11: a taking has just ended (the dread ledger's night of it moved on; never the first look after a load)
  if(St.PrevTakenOn<0)St.PrevTakenOn=Base.TakenOn;
  else if(Base.TakenOn>St.PrevTakenOn){St.PrevTakenOn=Base.TakenOn;St.bOdoPending=Base.TakenOn>=Base.Night-1;}
@@ -1647,6 +1806,78 @@ bool S47UfoTropes::SelfTest(TArray<FString>& Lines)
   IConsoleVariable* V=CvRetrace.AsVariable();const int32 WasOn=V->GetInt();const EConsoleVariableFlags Pri=EConsoleVariableFlags(V->GetFlags()&ECVF_SetByMask);
   V->Set(0,Pri);const bool bOff=!RetraceOn();V->Set(1,Pri);const bool bOn=RetraceOn();V->Set(WasOn,Pri);
   Check(Off.Today.Num()==0&&Off.Night==0&&bOff&&bOn,TEXT("retrace part 6: with s47.ufo.Retrace 0 no route is kept and no light comes"));
+ }
+ // STUDY-20261205 (N-74): the log, the gate and UNKNOWN 0, in named parts (the game's book is kept aside and put back)
+ {
+  using S47Dossier::EStudy;
+  const FRouteBook Keep=Routes();
+  IConsoleVariable* G=CvOneGate.AsVariable();IConsoleVariable* Y=CvYouFile.AsVariable();
+  const int32 WasG=G->GetInt(),WasY=Y->GetInt();
+  const EConsoleVariableFlags PriG=EConsoleVariableFlags(G->GetFlags()&ECVF_SetByMask),PriY=EConsoleVariableFlags(Y->GetFlags()&ECVF_SetByMask);
+  G->Set(1,PriG);Y->Set(1,PriY);
+  Routes()=FRouteBook();
+  const FVector2D Wm(1000.,-1200.);
+  NoteStudy(17,EStudy::Mark,16*86400.+22*3600.,&Wm,0,TEXT("the windmill"),true);
+  NoteStudy(17,EStudy::Stood,16*86400.+23*3600.,&Wm,12,FString(),true);
+  NoteStudy(17,EStudy::Stood,16*86400.+23.5*3600.,&Wm,12,FString(),true);
+  const bool bOneNight=Watched(17)&&Routes().Watched.Num()==1&&Routes().Study.Num()==2&&StudyTaken(17)&&!StudyTaken(18);
+  Check(bOneNight,FString::Printf(TEXT("study part 1: two entries the same night give one watched night; a kind once a night (%d entries)"),Routes().Study.Num()));
+  // the asking items' gate: N-65, N-66, N-67 (and N-70's ThemeFree) are not due on a night already had, only with the gate on
+  Check(!GateFree(true,true)&&GateFree(true,false)&&GateFree(false,true)&&GateFree(false,false),TEXT("study part 2: the gate holds an asking item off a night already had, and only with s47.study.OneGate 1"));
+  // logged only: N-43 and N-58 take no night
+  NoteStudy(18,EStudy::Fix,17*86400.+23*3600.);NoteStudy(10,EStudy::Report,9*86400.+22*3600.);
+  Check(!Watched(18)&&!Watched(10)&&Routes().Study.Num()==4,TEXT("study part 3: the OPS bearing (N-43) and the light's report (N-58) are logged and take no night"));
+  // saved with the route book; an older save has an empty log and no file
+  Routes().YouNight=19;Routes().bYouSeen=true;
+  FRouteBook Back;Back.Load(Routes().Save());
+  FRouteBook Old;Old.Load(S47J::Read(TEXT("{\"n\":17,\"watched\":[17]}")));
+  const bool bSaved=Back.Study.Num()==4&&Back.Study[0].Kind==EStudy::Mark&&Back.Study[0].bAt&&FMath::IsNearlyEqual(Back.Study[0].RoadX,1000.)&&Back.Study[0].Place==TEXT("the windmill")
+   &&Back.Study[1].Num==12&&Back.YouNight==19&&Back.bYouSeen&&!Back.bYouThought&&Old.Study.Num()==0&&Old.YouNight==0&&Old.Watched.Contains(17);
+  Check(bSaved,TEXT("study part 4: the log and UNKNOWN 0 survive a Continue (\"study\", \"you\"); an older save reads as an empty log"));
+  // UNKNOWN 0 comes from night 15, from 22:00, after 20 minutes and a mile away, with the log at a stage; once
+  const TArray<S47Dossier::FStudy>& Log=Routes().Study; // three nights, three kinds: MARKS
+  const bool bDue=YouDue(true,15,22.,20.,1.,Log,0)&&YouDue(true,20,25.5,40.,3.,Log,0)&&!YouDue(true,14,23.,40.,3.,Log,0)&&!YouDue(true,16,21.9,40.,3.,Log,0)
+   &&!YouDue(true,16,23.,19.,3.,Log,0)&&!YouDue(true,16,23.,40.,.9,Log,0)&&!YouDue(true,16,23.,40.,3.,Log,15)&&!YouDue(false,16,23.,40.,3.,Log,0)
+   &&!YouDue(true,16,23.,40.,3.,TArray<S47Dossier::FStudy>{Log[0],Log[1]},0);
+  Check(bDue&&S47Dossier::YouStage(Log)==S47Dossier::EStage::Marks,TEXT("study part 5: UNKNOWN 0 from night 15, from 22:00, back after 20 min and a mile, with three entries from two nights; once; never with s47.dossier.YouFile 0"));
+  Check(YouShown()&&YouStageNow()==S47Dossier::EStage::Marks&&!YouNew(),TEXT("study part 6: the file is in the binder at its stage, read once its page is turned to"));
+  // the switches at 0: nothing logged, no file; the branches as merged (the gate free on every night)
+  G->Set(0,PriG);Y->Set(0,PriY);
+  NoteStudy(21,EStudy::Notes,20*86400.+23*3600.,nullptr,0,FString(),true);
+  const bool bOff=Routes().Study.Num()==4&&!Watched(21)&&!StudyTaken(17)&&!YouShown()&&YouStageNow()==S47Dossier::EStage::NoFile&&!YouDue(YouOn(),16,23.,40.,3.,Log,0);
+  Check(bOff,TEXT("study part 7: with s47.study.OneGate 0 nothing is logged and no night is asked or taken; with s47.dossier.YouFile 0 no file"));
+  // a month with the gate: the asking items each still come (their own rules; what the player does rolled, eight months), with the
+  // pencil read at its act's clock (after the route light and the printer, before the night sheet's 06:00), at most every third night;
+  // marks on a third of the nights, and on every night (review: a mark a night must not crowd out the rest)
+  for(const int32 MarkPct:{35,100})
+  {
+   int32 Sum[6]={},Most=0;bool bOnePerNight=true;
+   for(uint32 Salt=1;Salt<=8;++Salt)
+   {
+    uint32 X=Salt;const auto Roll=[&X]{X=(X*1103515245u+12345u)&0x7fffffffu;return int32((X>>8)%100u);};
+    int32 Last=0,NotesWeek=0,StoodWeek=0,StoodN=0;TSet<int32> Had,Marks;
+    for(int32 N=1;N<=30;++N)
+    {
+     const int32 Week=FMath::Min(4,(N-1)/7+1);int32 Tonight=0;
+     const auto Try=[&](int32 Which,bool bOk2){if(!bOk2||!GateFree(true,Had.Contains(N)))return false;Had.Add(N);++Sum[Which];++Tonight;return true;};
+     const bool bMark=Roll()<MarkPct,bDrove=Roll()<80,bPhoto=Roll()<40,bRecord=Roll()<60,bStones=Roll()<15,bStand=Roll()<50;
+     if(Try(1,bDrove&&RetraceDue(N,Week,Last,25.)))Last=N;                    // N-68, from 21:30
+     if(Try(3,S47DreadPrinter::NotesSheetDue(true,N,NotesWeek,bRecord)))NotesWeek=S47DreadPrinter::NotesWeekOf(N); // N-65, from 22:00
+     if(bPhoto&&N>=8&&Week>=2&&!(StoodWeek==Week&&StoodN>=(Week>=4?2:1))&&Try(2,true)){StoodN=StoodWeek==Week?StoodN+1:1;StoodWeek=Week;} // N-66 (StoodPick's week rule)
+     if(Try(0,N>=15&&bMark&&MarkMay(true,Marks.Contains(N-1),Marks.Contains(N-2))))Marks.Add(N); // N-67, at its act's clock
+     Try(4,bStones&&N>=8);                                                     // N-70, when the stones are seen
+     Try(5,bStand&&N>=15&&(N>21||(N&1)==0));                                  // N-69 at 06:00 (OutsideDue's rule, seed 0)
+     bOnePerNight&=Tonight<=1;Most=FMath::Max(Most,Tonight);
+    }
+   }
+   const int32 Need=MarkPct>=100?4:8;
+   bool bEach=true;for(const int32 C:Sum)bEach&=C>=Need;
+   Check(bEach&&bOnePerNight,FString::Printf(TEXT("study part 8 (marks on %d%% of nights): eight months with one gate: one a night at most, and each still comes %d times or more (pencil %d, route %d, film %d, printer %d, stones %d, night sheet %d)"),
+    MarkPct,Need,Sum[0],Sum[1],Sum[2],Sum[3],Sum[4],Sum[5]));
+  }
+  Check(MarkMay(true,false,false)&&!MarkMay(true,true,false)&&!MarkMay(true,false,true)&&MarkMay(false,true,true),TEXT("study part 9: the pencil read with the gate at most every third night (a Mark entry on either of the last two nights holds it), and as merged with the gate off"));
+  G->Set(WasG,PriG);Y->Set(WasY,PriY);
+  Routes()=Keep;
  }
  return bOk;
 }

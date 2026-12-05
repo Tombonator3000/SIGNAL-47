@@ -1,5 +1,6 @@
 #include "S47Dossier.h"
 #include "S47AlienKinds.h"
+#include "S47Geo.h" // STUDY-20261205: SARO on the road, for UNKNOWN 0's bearings
 #include "S47Marginalia.h"
 #include "S47RoadGlimpse.h"
 #include "S47Script.h"
@@ -1434,6 +1435,151 @@ TArray<FString> EntryWords()
  return Out;
 }
 
+// ---------- STUDY-20261205 (N-74): UNKNOWN 0, the file where the case is the operator (see the header) ----------
+namespace You
+{
+ constexpr int32 KindN=int32(EStudy::Count);
+ const TCHAR* const Ids[KindN]={TEXT("lamp"),TEXT("route"),TEXT("mark"),TEXT("notes"),TEXT("readings"),TEXT("stood"),TEXT("fix"),TEXT("report")};
+ // what each leaves in the file, typed (Lamp takes the minutes stood)
+ const TCHAR* const Typed[KindN]={TEXT("KEEPS A LIGHT, STANDS STILL %d MINUTES"),TEXT("DRIVES THE SAME WAY BACK"),TEXT("MARKS WHERE IT WILL GO"),TEXT("WRITES IT DOWN"),
+  TEXT("MEASURES IN STEPS OF THREE METRES"),TEXT("STANDS WHERE IT STOOD BEFORE"),TEXT("POSITION FIXED FROM THE STATION"),TEXT("LOGGED WHILE IT WATCHED THE LIGHT")};
+ // the six boxes, in the player's own format; Stood is a photograph, not a box
+ struct FBoxDef{const TCHAR* Label;EStudy A;EStudy B;};
+ const FBoxDef Boxes[6]={{TEXT("LAMP"),EStudy::Lamp,EStudy::None},{TEXT("ROUTE"),EStudy::Route,EStudy::None},{TEXT("PENCIL"),EStudy::Mark,EStudy::None},
+  {TEXT("NOTES"),EStudy::Notes,EStudy::None},{TEXT("READINGS"),EStudy::Readings,EStudy::None},{TEXT("POSITION"),EStudy::Fix,EStudy::Report}};
+ const TCHAR* const Title=TEXT("UNKNOWN 0");
+ const TCHAR* const Name=TEXT("NIGHT OPERATOR");
+ const TCHAR* const Filed=TEXT("FILED. COPY 2 TO ROUTING 7.");
+ const TCHAR* const NextOutline=TEXT("Two kinds from two nights make MARKS.");
+ const TCHAR* const Thought=TEXT("Someone has been at the binder.");
+ const TCHAR* const AtStation=TEXT("AT THE STATION");
+ const TCHAR* const WhereNone=TEXT("NOT KEPT");
+ const TCHAR* const FilmOwn=TEXT(" / ON ITS OWN FILM");
+ bool Valid(const FStudy& One){return One.Kind>EStudy::None&&One.Kind<EStudy::Count&&One.Night>0;}
+ // a number as the sheet prints it: stepped past any 47 (ShownNight's rule), within 0..359 for a bearing
+ int32 Brg(int32 Deg){int32 B=((Deg%360)+360)%360;for(int32 G=0;G<4&&FString::Printf(TEXT("%03d"),B).Contains(TEXT("47"));++G)B=(B+1)%360;return B;}
+}
+const TCHAR* StudyId(EStudy Kind){return Kind>EStudy::None&&Kind<EStudy::Count?You::Ids[int32(Kind)]:TEXT("");}
+EStudy StudyOfId(const FString& Id){for(int32 K=0;K<You::KindN;++K)if(Id==You::Ids[K])return EStudy(K);return EStudy::None;}
+int32 StudyNights(const TArray<FStudy>& Log){TSet<int32> N;for(const FStudy& One:Log)if(You::Valid(One))N.Add(One.Night);return N.Num();}
+int32 StudyKinds(const TArray<FStudy>& Log){TSet<int32> K;for(const FStudy& One:Log)if(You::Valid(One))K.Add(int32(One.Kind));return K.Num();}
+EStage YouStage(const TArray<FStudy>& Log)
+{
+ int32 Count=0;bool bLamp=false;
+ for(const FStudy& One:Log)if(You::Valid(One)){++Count;bLamp|=One.Kind==EStudy::Lamp;}
+ const int32 Nights=StudyNights(Log),Kinds=StudyKinds(Log);
+ if(Count<3||Nights<2)return EStage::NoFile;
+ if(Kinds>=4&&Nights>=3&&bLamp)return EStage::Habits;
+ if(Kinds>=2)return EStage::Marks;
+ return EStage::Outline;
+}
+FString YouTitle(){return You::Title;}
+FString YouThought(){return You::Thought;}
+FString YouAt(const FStudy& One)
+{
+ if(!One.bAt||!FMath::IsFinite(One.RoadX)||!FMath::IsFinite(One.RoadZ))return FString();
+ const double Dx=One.RoadX-S47Geo::SARO_IN_ROAD.X,Dz=One.RoadZ-S47Geo::SARO_IN_ROAD.Z,D=FMath::Sqrt(Dx*Dx+Dz*Dz);
+ if(D<150.)return You::AtStation;
+ const double Deg=FMath::RadiansToDegrees(FMath::Atan2(Dx,-Dz)); // (FS47Places::AzimuthOf's, from SARO)
+ const double K=FMath::Clamp(D/1000.,0.,999.);
+ FString Km=K>=10.?FString::FromInt(ShownNight(FMath::RoundToInt(K))):FString::Printf(TEXT("%.1f"),K);
+ if(Km.Contains(TEXT("47")))Km=FString::FromInt(ShownNight(FMath::RoundToInt(K)));
+ return FString::Printf(TEXT("%s KM AT %03d"),*Km,You::Brg(FMath::RoundToInt(Deg)));
+}
+TArray<FString> YouWhere(const TArray<FStudy>& Log,int32 Most)
+{
+ // by the place's name where it has a clean one, else by a half-kilometre square (its words the first entry's km and bearing)
+ struct FAt{FString Key,Words;int32 N=0,Last=-1;};
+ TArray<FAt> All;
+ for(int32 I=0;I<Log.Num();++I)
+ {
+  const FStudy& One=Log[I];
+  if(!You::Valid(One))continue;
+  FString Key,Words;
+  const FString Up=One.Place.TrimStartAndEnd().ToUpper();
+  if(!Up.IsEmpty()&&Up.Len()<=40&&LintWords(TArray<FString>{Up}).IsEmpty()){Key=TEXT("p:")+Up;Words=Up;}
+  else if(const FString At=YouAt(One);!At.IsEmpty()){Key=FString::Printf(TEXT("g:%d:%d"),FMath::RoundToInt(One.RoadX/500.),FMath::RoundToInt(One.RoadZ/500.));Words=At;}
+  else continue;
+  FAt* Have=All.FindByPredicate([&Key](const FAt& A){return A.Key==Key;});
+  if(!Have){FAt A;A.Key=Key;A.Words=Words;Have=&All.Add_GetRef(A);}
+  ++Have->N;Have->Last=I;
+ }
+ All.Sort([](const FAt& A,const FAt& B){return A.N!=B.N?A.N>B.N:A.Last>B.Last;});
+ TArray<FString> Out;
+ for(const FAt& A:All){if(Out.Num()>=Most)break;Out.Add(FString::Printf(TEXT("%s (%d)"),*A.Words,ShownNight(A.N)));}
+ return Out;
+}
+FString YouSheet(const TArray<FStudy>& Log)
+{
+ using namespace You;
+ const EStage Stage=YouStage(Log);
+ int32 First=0,Last=0;
+ for(const FStudy& One:Log)if(Valid(One)){First=First==0?One.Night:FMath::Min(First,One.Night);Last=FMath::Max(Last,One.Night);}
+ FString Out=FString(Slice3::SheetName)+Name+TEXT("\n");
+ Out+=FString::Printf(TEXT("STAGE     %s\n"),StageWord(Stage));
+ if(Stage==EStage::Habits)Out+=FString(TEXT("          "))+Filed+TEXT("\n"); // (in place of the player's own FILED line)
+ Out+=FString::Printf(TEXT("NIGHTS    %d / FIRST DAY %02d / LAST DAY %02d\n"),ShownNight(StudyNights(Log)),ShownNight(First),ShownNight(Last));
+ // the boxes: the first night each was noted; the pencil under them is the latest of each, where it was
+ TArray<FString> InPencil;
+ const auto Pad=[](const FString& Label){return Label+FString::ChrN(FMath::Max(1,10-Label.Len()),TEXT(' '));};
+ for(const FBoxDef& Box:Boxes)
+ {
+  const FStudy* Firsts=nullptr;const FStudy* Latest=nullptr;
+  for(const FStudy& One:Log)
+  {
+   if(!Valid(One)||(One.Kind!=Box.A&&One.Kind!=Box.B))continue;
+   if(!Firsts||One.Night<Firsts->Night)Firsts=&One;
+   if(!Latest||One.Night>=Latest->Night)Latest=&One;
+  }
+  Out+=TEXT("\n")+Pad(Box.Label)+(Firsts?FString::Printf(TEXT("NOTED / DAY %02d"),ShownNight(Firsts->Night)):FString(TEXT("NOTHING KEPT")));
+  if(!Latest)continue;
+  FString Line=Latest->Kind==EStudy::Lamp?FString::Printf(TEXT("KEEPS A LIGHT, STANDS STILL %d MINUTES"),ShownNight(FMath::Clamp(Latest->Num,1,600))):FString(Typed[int32(Latest->Kind)]);
+  Line+=FString::Printf(TEXT(" / NIGHT %02d"),ShownNight(Latest->Night));
+  if(const FString At=YouAt(*Latest);!At.IsEmpty())Line+=TEXT(" / ")+At;
+  InPencil.Add(Line);
+ }
+ const TArray<FString> Where=YouWhere(Log);
+ Out+=TEXT("\n")+Pad(TEXT("WHERE"))+(Where.IsEmpty()?FString(WhereNone):FString::Join(Where,TEXT(" / ")));
+ // the photographs: a frame of the player's own, someone standing where the player's lens stood on an earlier night (N-66)
+ Out+=TEXT("\n\nPHOTOGRAPHS");
+ bool bPhoto=false;
+ for(const FStudy& One:Log)
+ {
+  if(!Valid(One)||One.Kind!=EStudy::Stood)continue;
+  bPhoto=true;
+  Out+=TEXT("\n")+(One.Num>0&&One.Num<One.Night?FString::Printf(TEXT("DAY %02d / STOOD WHERE IT STOOD ON DAY %02d"),ShownNight(One.Night),ShownNight(One.Num))
+   :FString::Printf(TEXT("DAY %02d / %s"),ShownNight(One.Night),Typed[int32(EStudy::Stood)]))+FilmOwn;
+ }
+ if(!bPhoto)Out+=TEXT("\nNONE IN THE ALBUM.");
+ if(!InPencil.IsEmpty())Out+=TEXT("\n\nIN PENCIL");
+ for(const FString& Line:InPencil)Out+=TEXT("\n")+Line;
+ const FString Next=Stage==EStage::Outline?FString(NextOutline):NextWords(EKind::Small,Stage); // (the player's own words for MARKS on, and HABITS)
+ if(!Next.IsEmpty())Out+=TEXT("\n\n")+Next;
+ Out+=TEXT("\n\nKEPT AS THE NOTEBOOK HAS IT.");
+ return Out;
+}
+TArray<FString> YouWords()
+{
+ TArray<FString> Out={YouTitle(),YouThought(),You::Name,You::Filed,You::NextOutline,You::AtStation,You::WhereNone,You::FilmOwn};
+ for(const TCHAR* T:You::Typed)Out.Add(T);
+ // a sheet at each stage, and every number that could read 47: nights, minutes, counts, a bearing, a distance
+ TArray<FStudy> Log;
+ const auto Add=[&Log](EStudy K,int32 Night,double Deg,double Km,int32 Num,const TCHAR* Place)
+ {
+  FStudy One;One.Kind=K;One.Night=Night;One.Clock=(Night-1)*86400.+23*3600.;One.Num=Num;One.Place=Place;
+  if(Km>=0){One.bAt=true;One.RoadX=S47Geo::SARO_IN_ROAD.X+FMath::Sin(FMath::DegreesToRadians(Deg))*Km*1000.;One.RoadZ=S47Geo::SARO_IN_ROAD.Z-FMath::Cos(FMath::DegreesToRadians(Deg))*Km*1000.;}
+  Log.Add(One);
+ };
+ Add(EStudy::Report,10,47.,4.7,0,TEXT(""));Out.Add(YouSheet(Log));
+ Add(EStudy::Lamp,16,254.,3.2,47,TEXT("the windmill"));Add(EStudy::Lamp,17,147.,47.,11,TEXT(""));Out.Add(YouSheet(Log));
+ Add(EStudy::Route,47,247.,14.7,0,TEXT(""));Add(EStudy::Stood,47,0,-1,12,TEXT(""));Add(EStudy::Stood,18,0,-1,0,TEXT(""));Out.Add(YouSheet(Log));
+ Add(EStudy::Mark,147,347.,0.05,0,TEXT("Saucer Rock"));Add(EStudy::Notes,20,0,-1,0,TEXT(""));Add(EStudy::Readings,21,90.,1.,0,TEXT("the windmill"));Add(EStudy::Fix,22,300.,2.,0,TEXT(""));
+ Out.Add(YouSheet(Log));
+ for(int32 N=40;N<50;++N)Add(EStudy::Fix,22,300.,2.,0,TEXT("the windmill"));
+ Out.Add(YouSheet(Log));
+ return Out;
+}
+
 bool SelfTest(TArray<FString>& Lines)
 {
  using namespace Tables;
@@ -2056,6 +2202,32 @@ bool SelfTest(TArray<FString>& Lines)
   Check(bBuilt&&UnpaidOn==1&&UnpaidOff==0&&Clean==0&&CleanLines==7&&bAllPass&&bMerged&&AfterMerge==0&&bOut&&AfterOut==0,
    *FString::Printf(TEXT("DOSSIER-23: the check of the files finds a FILED file not yet paid (%d with the allowance on, %d off), passes all seven lines once it is (%d, %d lines), and stays sound filed as one wrongly (%d) and taken out again (%d)"),
     UnpaidOn,UnpaidOff,Clean,CleanLines,AfterMerge,AfterOut));
+ }
+ { // STUDY-20261205 (N-74): UNKNOWN 0, in named parts
+  const auto One=[](EStudy K,int32 Night){FStudy S;S.Kind=K;S.Night=Night;S.Clock=(Night-1)*86400.+23*3600.;return S;};
+  const TArray<FStudy> ThreeOne={One(EStudy::Lamp,16),One(EStudy::Route,16),One(EStudy::Mark,16)};
+  const TArray<FStudy> ThreeTwo={One(EStudy::Lamp,16),One(EStudy::Lamp,16),One(EStudy::Lamp,17)};
+  const TArray<FStudy> TwoTwo={One(EStudy::Lamp,16),One(EStudy::Route,17),One(EStudy::Route,17)};
+  const TArray<FStudy> FourNoLamp={One(EStudy::Route,15),One(EStudy::Mark,16),One(EStudy::Notes,17),One(EStudy::Fix,17)};
+  const TArray<FStudy> FourLamp={One(EStudy::Lamp,15),One(EStudy::Mark,16),One(EStudy::Notes,17),One(EStudy::Fix,17)};
+  const TArray<FStudy> TwoOnly={One(EStudy::Lamp,15),One(EStudy::Route,16)};
+  Check(YouStage(ThreeOne)==EStage::NoFile&&YouStage(TwoOnly)==EStage::NoFile&&YouStage(TArray<FStudy>())==EStage::NoFile,TEXT("N-74 UNKNOWN 0 (1): three entries from one night, or two entries, give no file"));
+  Check(YouStage(ThreeTwo)==EStage::Outline&&YouStage(TwoTwo)==EStage::Marks,TEXT("N-74 UNKNOWN 0 (2): three entries from two nights give OUTLINE, two kinds from two nights MARKS"));
+  Check(YouStage(FourNoLamp)==EStage::Marks&&YouStage(FourLamp)==EStage::Habits,TEXT("N-74 UNKNOWN 0 (3): four kinds from three nights give MARKS without the lamp and HABITS with it (the player's own rule)"));
+  const FString Bad=LintWords(YouWords());
+  Check(Bad.IsEmpty(),*(FString(TEXT("N-74 UNKNOWN 0 (4): every sheet passes LintWords: no 47, none of Freeform's banned words"))+(Bad.IsEmpty()?FString():TEXT(" | ")+Bad.Left(300))));
+  const FString Habits=YouSheet(FourLamp),Marks=YouSheet(FourNoLamp);
+  Check(Habits.Contains(TEXT("FILED. COPY 2 TO ROUTING 7."))&&!Marks.Contains(TEXT("ROUTING"))&&Habits.Contains(TEXT("STAGE     HABITS"))&&Marks.Contains(TEXT("STAGE     MARKS"))&&!Habits.Contains(TEXT("DR. WARD")),
+   TEXT("N-74 UNKNOWN 0 (5): HABITS is typed FILED. COPY 2 TO ROUTING 7. in place of the player's own filing line; MARKS is not"));
+  FStudy At=One(EStudy::Lamp,16);At.bAt=true;At.Num=11;At.RoadX=S47Geo::SARO_IN_ROAD.X+FMath::Sin(FMath::DegreesToRadians(254.))*3200.;At.RoadZ=S47Geo::SARO_IN_ROAD.Z-FMath::Cos(FMath::DegreesToRadians(254.))*3200.;
+  FStudy At47=At;At47.RoadX=S47Geo::SARO_IN_ROAD.X+FMath::Sin(FMath::DegreesToRadians(47.))*3200.;At47.RoadZ=S47Geo::SARO_IN_ROAD.Z-FMath::Cos(FMath::DegreesToRadians(47.))*3200.;
+  const FString Sheet16=YouSheet({At,One(EStudy::Route,17),One(EStudy::Route,17)});
+  Check(YouAt(At)==TEXT("3.2 KM AT 254")&&YouAt(At47)==TEXT("3.2 KM AT 048")&&Sheet16.Contains(TEXT("KEEPS A LIGHT, STANDS STILL 11 MINUTES / NIGHT 16 / 3.2 KM AT 254"))&&Sheet16.Contains(TEXT("WHERE     3.2 KM AT 254 (1)")),
+   *FString::Printf(TEXT("N-74 UNKNOWN 0 (6): the lamp's box is typed with the minutes, the night, the km and the bearing from SARO (047 is typed 048) [%s]"),*YouAt(At47)));
+  TArray<FStudy> Places={One(EStudy::Lamp,15),One(EStudy::Route,16),One(EStudy::Mark,17),One(EStudy::Fix,18)};
+  Places[0].Place=TEXT("the windmill");Places[1].Place=TEXT("the windmill");Places[2].Place=TEXT("Saucer Rock");Places[3].Place=TEXT("the dry wash");
+  const TArray<FString> W=YouWhere(Places);
+  Check(W.Num()==2&&W[0]==TEXT("THE WINDMILL (2)")&&W[1]==TEXT("THE DRY WASH (1)"),TEXT("N-74 UNKNOWN 0 (7): WHERE lists the places with the most entries first, and a place whose name fails the words (no place kept) is left out"));
  }
  return bOk;
 }

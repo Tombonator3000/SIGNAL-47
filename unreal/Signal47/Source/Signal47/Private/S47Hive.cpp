@@ -28,6 +28,7 @@
 #include "S47Freeform.h"
 #include "S47HiveAuthor.h"
 #include "S47HiveLures.h"
+#include "S47UfoTropes.h" // STUDY-20261205 (N-74a)
 
 // HIVE-20261125: see the header. The planner is S47HiveCore.h's; this is the catalog from the code, the live mind, the switches, the
 // words and the save. The game's step is S47HiveGame.cpp's.
@@ -802,7 +803,9 @@ uint8 S47Hive::DecideSign(const FPlaceMem& L,int32 Night,const FString& Id)
  if(!SurveyCopyOn()||!ThemeFree(Night,Id))P.WalkNight=0;
  return SignStage(P,Night,WeekOfNight(Night),LiveGameSeed,Id);
 }
-bool S47Hive::ThemeFree(int32 Night,const FString& Id){using namespace S47HiveLocal;return Book.ThemeNight!=Night||Book.ThemeBy==Id;}
+// STUDY-20261205 (N-74a, s47.study.OneGate): the slot is the one gate's too: a night something else studied the player is not free,
+// unless this place's stones took it (0: the slot as merged)
+bool S47Hive::ThemeFree(int32 Night,const FString& Id){using namespace S47HiveLocal;return Book.ThemeNight==Night?Book.ThemeBy==Id:!S47UfoTropes::StudyTaken(Night);}
 void S47Hive::NoteSurveyWalk(const FString& Id,int32 Night)
 {
  using namespace S47HiveLocal;

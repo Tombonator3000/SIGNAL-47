@@ -54,6 +54,16 @@ void FS47DevFreeform::AddDread(FS47DevEvents& E)
   const bool bOk=S47UfoTropes::RetraceNow(M);
   Tell(bOk,bOk?FString(TEXT("the light is on the route now, from where it began")):FString(TEXT("no route of four points kept (drive at night from 19:00), another light is out, or s47.ufo.Retrace is 0")));
  });
+ // STUDY-20261205 (N-74b, s47.dossier.YouFile): a study log of five entries from three nights, then the return that brings UNKNOWN 0
+ for(const bool bLamp:{false,true})
+  E.AddFreeform(Group,bLamp?TEXT("Study: three nights in the log with the lamp (HABITS), leave SARO"):TEXT("Study: three nights in the log, leave SARO"),
+   bLamp?TEXT("as the line above, with the lamp among them: the file is at HABITS (FILED. COPY 2 TO ROUTING 7.)")
+    :TEXT("five entries from three nights in the study log (MARKS); drive 2 km out, come back after 21 game minutes (any night or hour), open the binder in the records room: UNKNOWN 0 behind UNKNOWNS; log 'S47: study: the operator's file in the binder'"),
+   [this,bLamp]
+  {
+   const bool bOk=S47UfoTropes::YouDev(M,bLamp);
+   Tell(bOk,bOk?FString(TEXT("the log is filled: leave SARO for 20 game minutes and a mile, then come back")):FString(TEXT("no Freeform game, or s47.dossier.YouFile is 0")));
+  });
  // BLACK-MOMENT-20261204 (s47.dread.Blink): forced for pictures (any night or hour, the count and the ledger aside), once the menu is shut
  E.AddFreeform(Group,TEXT("Dread: the black moment now"),TEXT("shut the menu: 0.3 s of black, the clock on one to three minutes, the OPS clock standing, the lamp turned; log 'S47: dread blink'"),[this]
  {

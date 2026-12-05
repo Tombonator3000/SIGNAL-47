@@ -1,4 +1,5 @@
 #include "S47Crosstalk.h"
+#include "S47UfoTropes.h" // STUDY-20261205 (N-74a)
 #include "S47Cryptid.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
@@ -72,6 +73,18 @@ namespace S47CrosstalkLocal
 		TEXT("N-67 (Ranking 7): 1 with s47.alien.Hive from night 15 the hive's first land act of a night goes to the fitting place nearest the player's newest pencil mark on the map (made tonight or last night, a place within 450 m of it): weeks 3 and 4 every night; its bearing runs through the mark. No text. 0: the land act's place as before."));
 	int32 ForceReadsMap = -1; // the self-test's hold
 	FString PencilLogged; // the last read line logged (a night's act once), and what the F10 line reports
+	// STUDY-20261205 (N-74a, review): the pencil read is the night's study only once its act's own clock has come (not when it is chosen,
+	// from 08:00), and only while nothing else has had the night; then logged and the night taken. Asked again every look till then.
+	void StudyMarkDue(int32 Night, FName Act, double Now, double X, double Z)
+	{
+		if (!S47UfoTropes::OneGateOn() || S47UfoTropes::Studied(Night, S47Dossier::EStudy::Mark) || S47UfoTropes::StudyTaken(Night)) return;
+		for (const FS47HiveEmission& E : S47Hive::TonightEmissions())
+		{
+			if (E.ActId != Act || E.Night != Night) continue;
+			if (E.ActClock > 0. && Now >= E.ActClock) { const FVector2D At(X, Z); S47UfoTropes::NoteStudy(Night, S47Dossier::EStudy::Mark, Now, &At, 0, FString(), true); }
+			return;
+		}
+	}
 	TAutoConsoleVariable<int32> CvArrivalFelt(TEXT("s47.signal.ArrivalFelt"), 1,
 		TEXT("FELT-0212 (Tom 2 Dec; audit 6): 1 reaching the circle a caught CROSSTALK carrier pointed at is always an arrival (the carrier keyed in the ears, a low roll on the pad, the toast \"This is where the carrier pointed.\"), and if its act has not come 20 game minutes later the place's marks are left where it pointed (or a field record of the wait), so the trip is never empty. 0: as before (the toast only when the act came)."));
 
@@ -1121,8 +1134,10 @@ bool FS47FreeformSession::CrosstalkActPlace(FName Act, int32 Night, FString& Out
 			if (Ld.IsSet() && Ld.Night == Night && Ld.Kind != A) Held.AddUnique(Ld.Place);
 			FString Frozen;
 			if (Places && Places->PencilFrozen(Night, A, Frozen) && !Held.Contains(Frozen)) // (once chosen, a later mark never moves it)
-				if (const FS47EventPlace* Fp = EventPlaces->Find(Frozen)) { OutPlace = Fp->Id; OutX = Fp->X; OutZ = Fp->Z; return true; }
-			if (Places && Places->LatestPencil(Pen.At, Pen.MarkNight))
+				if (const FS47EventPlace* Fp = EventPlaces->Find(Frozen)) { OutPlace = Fp->Id; OutX = Fp->X; OutZ = Fp->Z; S47CrosstalkLocal::StudyMarkDue(Night, Act, Clock(), Fp->X, Fp->Z); return true; } // (STUDY-20261205: at its act's clock)
+			// STUDY-20261205 (N-74a, s47.study.OneGate): a night something else has already studied the player reads no new mark, nor a
+			// night within two of the last one logged (MarkSpaced)
+			if (Places && !S47UfoTropes::StudyTaken(Night) && S47UfoTropes::MarkSpaced(Night) && Places->LatestPencil(Pen.At, Pen.MarkNight))
 			{
 				const TArray<FS47HiveEmission>& Em = S47Hive::TonightEmissions();
 				const int32 Fi = S47Crosstalk::FirstLandEmission(Em, Night, [&H, Night](FName X) { const FS47Happenings::FLead& L2 = H.Lead(); return LandHappening(X) && !(L2.IsSet() && L2.Night == Night && L2.Kind == X.ToString()); });
@@ -1133,6 +1148,7 @@ bool FS47FreeformSession::CrosstalkActPlace(FName Act, int32 Night, FString& Out
 		if (bPen && Pen.HitM >= 0.)
 		{
 			if (Places) Places->FreezePencil(Night, A, Id);
+			S47CrosstalkLocal::StudyMarkDue(Night, Act, Clock(), Pen.At.X, Pen.At.Y); // STUDY-20261205 (N-74a): logged and the night had, once its act's clock has come
 			const FString Line = FString::Printf(TEXT("S47: crosstalk: the land act goes to the player's pencil mark (night %d, %s, %.0f m from it)"), Night, *Id, Pen.HitM);
 			if (Line != S47CrosstalkLocal::PencilLogged) { S47CrosstalkLocal::PencilLogged = Line; UE_LOG(LogTemp, Display, TEXT("%s"), *Line); }
 		}
@@ -1490,6 +1506,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 			Ear.bLightLogged = true;
 			M->Story->ConsoleLog(Row, FMath::Fmod(FMath::Max(0., Now), 86400.), -1.);
 			UE_LOG(LogTemp, Display, TEXT("S47: ops: the light reported the player (%s)"), *Row);
+			{ const FVector2D SAt(Sx, Sz); S47UfoTropes::NoteStudy(Night, S47Dossier::EStudy::Report, Now, bAt ? &SAt : nullptr); } // STUDY-20261205 (N-74a): logged only (no night taken)
 			break;
 		}
 	}
@@ -1583,6 +1600,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 						if ((bAt || bPlayer) && S47HiveAuthor::OpsYouBearing(true, Yx, Yz, Dg, Mt))
 						{
 							bBrg = true; Deg = Dg; Metres = Mt; Range = S47HiveMark::RangeNow(Seed(), Night);
+							{ const FVector2D YAt(Yx, Yz); S47UfoTropes::NoteStudy(Night, S47Dossier::EStudy::Fix, Now, &YAt); } // STUDY-20261205 (N-74a): logged only (no night taken)
 							UE_LOG(LogTemp, Display, TEXT("S47: ops: the fourth's bearing is the player's at %02d:%02d (%03d, %.1f km)"), int32(S47HiveAuthor::OpsStamp(OpsMk, Now, E.ActClock, false)) / 3600, int32(S47HiveAuthor::OpsStamp(OpsMk, Now, E.ActClock, false)) / 60 % 60, S47HiveAuthor::OpsYouWhole(Deg), Mt / 1000.);
 						}
 					}

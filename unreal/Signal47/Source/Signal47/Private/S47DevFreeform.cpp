@@ -4,6 +4,9 @@
 #include "Misc/App.h"
 #include "S47Aftermath.h"
 #include "S47AlienAgenda.h"
+#include "S47UfoTropes.h"
+#include "S47Dossier.h"
+#include "S47Geo.h"
 #include "S47CalicheAccess.h"
 #include "S47CaseFieldTests.h"
 #include "S47DevEvents.h"
@@ -786,12 +789,13 @@ void FS47DevFreeform::AddSites(FS47DevEvents& E)
   Stage.Where=[]{return Yard();};
   Go(Stage,[this]
   {
-   const TArray<S47AlienAgenda::FFollow> Was=S47AlienAgenda::Follows();
-   TArray<S47AlienAgenda::FFollow> Fake;
-   for(int32 I=0;I<4;++I){S47AlienAgenda::FFollow F;F.Night=16+I;F.Clock=(16+I)*86400.+80000.;F.Deg=254.;F.DistM=3200.;F.Place=TEXT("the place");Fake.Add(F);}
-   S47AlienAgenda::SetFollows(Fake);
+   TArray<S47Dossier::FStudy>& Log=S47UfoTropes::Routes().Study;
+   const TArray<S47Dossier::FStudy> Was=Log;
+   Log.Reset();
+   {const double R=FMath::DegreesToRadians(254.);
+    for(int32 I=0;I<4;++I){S47Dossier::FStudy F;F.Night=16+I;F.Clock=(16+I)*86400.+80000.;F.Kind=S47Dossier::EStudy::Lamp;F.bAt=true;F.RoadX=S47Geo::SARO_IN_ROAD.X+FMath::Sin(R)*3200.;F.RoadZ=S47Geo::SARO_IN_ROAD.Z-FMath::Cos(R)*3200.;F.Place=TEXT("the place");Log.Add(F);}}
    FVector Aim;const bool bOk=M->SkyVisitors&&M->SkyVisitors->StartAgendaShow(1,true,&Aim);
-   S47AlienAgenda::SetFollows(Was);
+   Log=Was;
    if(!bOk){Tell(false,TEXT("Only at SARO or on the road in Freeform."));return;}
    AimAt(Aim);
    Tell(true,S47Tension::LeaveYoursOn()?TEXT("The lights gather and go out over 254, the place they followed most. Look along the line."):TEXT("s47.tension.LeaveYours is 0: they go out over 305, as before."),8);

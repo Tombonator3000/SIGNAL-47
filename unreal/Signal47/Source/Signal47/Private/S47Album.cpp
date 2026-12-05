@@ -1,5 +1,6 @@
 // core/album.ts
 #include "S47Album.h"
+#include "S47UfoTropes.h" // STUDY-20261205 (N-74a)
 #include "S47PhotoOwn.h"
 #include "S47PhotoLoop.h"
 #include "S47PhotoGaze.h"
@@ -154,7 +155,9 @@ FS47AlbumShot FS47Album::Expose()
 	// do not roll for this frame
 	TOptional<FVector> GhostAt;
 	bool bStood = false;
-	if (!bFace && F && D.GhostGround && StoodOn())
+	int32 StoodNight = 0; // STUDY-20261205: the night the lens stood there (0: F10's)
+	// STUDY-20261205 (N-74a, s47.study.OneGate): not on a night something else has already studied the player (F10's figure aside)
+	if (!bFace && F && D.GhostGround && StoodOn() && (DevStoodEye.IsSet() || !S47UfoTropes::StudyTaken(S47AlbumStood::NightAt(Clock))))
 	{
 		const FS47Cam SCam = PhotoCam();
 		const double HalfH = FMath::RadiansToDegrees(FMath::Atan(FMath::Tan(FMath::DegreesToRadians(SCam.Fov) / 2) * SCam.Aspect));
@@ -165,7 +168,7 @@ FS47AlbumShot FS47Album::Expose()
 			GhostAt = PlaceGhostAt(Pick->Eye, D.GhostGround());
 			if (GhostAt)
 			{
-				bStood = true;
+				bStood = true; StoodNight = Pick->Night;
 				UE_LOG(LogTemp, Display, TEXT("S47: album: on the film where the player stood on night %d (%.1f m)"), Pick->Night, Pick->Dist);
 			}
 		}
@@ -244,6 +247,8 @@ FS47AlbumShot FS47Album::Expose()
 	{
 		const int32 SWeek = (S47AlbumStood::NightAt(Clock) - 1) / 7 + 1;
 		Data.StoodN = Data.StoodWeek == SWeek ? Data.StoodN + 1 : 1; Data.StoodWeek = SWeek;
+		// STUDY-20261205 (N-74a): in the log of being studied (where the player is: N-43's ring), and the night is had; F10's frame is not
+		if (StoodNight > 0) S47UfoTropes::NoteStudy(S47AlbumStood::NightAt(Clock), S47Dossier::EStudy::Stood, Clock, nullptr, StoodNight, FString(), true);
 	}
 	else if (GhostAt && Odd.Contains(NOBODY)) Data.Ghosts++;
 	// "S-03 and B-12.", "Halley's comet, low in the south, and the truck."

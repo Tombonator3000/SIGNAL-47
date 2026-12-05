@@ -676,7 +676,7 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   const FString Entry=S.SourceEntry(Src);
   const FVector2D Wash(812,-1440);
   S.TagEvidenceAt(TEXT("ts-ground"),S47Dossier::EKind::Low,S47Dossier::EType::Ground,3,23,&Wash);
-  const TArray<S47Binder::FUnknownIn> Sheets=S.BinderSource().Unknowns;
+  TArray<S47Binder::FUnknownIn> Sheets=S.BinderSource().Unknowns;Sheets.RemoveAll([](const S47Binder::FUnknownIn& X){return X.Number<1;}); // (STUDY-20261205: the player's own files only)
   const int32 Bearings=[&Entry]{int32 N=0;FString Rest=Entry;int32 At=0;while((At=Rest.Find(TEXT("THE ARRAY POINTED THERE")))!=INDEX_NONE){++N;Rest=Rest.Mid(At+5);}return N;}();
   Check(Entry.StartsWith(TEXT("NIGHT 03 / THE DRY WASH"))&&Entry.Contains(TEXT("ON THE RECEIVER / JOB FF-D0003-J2"))&&Bearings==1&&Entry.Contains(TEXT("JAR 1 / SOIL FROM INSIDE THE RING / DR. WARD'S REPLY IN"))
    &&Entry.Contains(TEXT("DRIED BLOOD"))&&S.Unknowns.SourceOf(TEXT("ts-ground"))==Src&&Sheets.Num()==1&&Sheets[0].Body.Contains(S47Dossier::EntryHeading())&&Sheets[0].Body.Contains(TEXT("JAR 3"))
@@ -691,7 +691,7 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   S.Unknowns.SetLost(TEXT("strange.pale.n3"),true); // as SyncFog does for a claim on album12 (no Director in a pure session's claims here)
   const S47Dossier::FFile File=S.Unknowns.Files()[0];
   FS47FreeformSession Back(nullptr);Back.Begin(S47J::Read(S47J::Write(S.Save())));
-  const TArray<S47Binder::FUnknownIn> Sheets=Back.BinderSource().Unknowns;
+  TArray<S47Binder::FUnknownIn> Sheets=Back.BinderSource().Unknowns;Sheets.RemoveAll([](const S47Binder::FUnknownIn& X){return X.Number<1;}); // (STUDY-20261205)
   Check(bFog&&File.Photos.IsEmpty()&&File.Lost.Num()==1&&File.Boxes[0].How==TEXT("seen")&&Back.PhotoFogged(TEXT("album13"))&&Back.Unknowns.IsLost(TEXT("strange.pale.n3"))&&Sheets.Num()==1&&Sheets[0].Body.Contains(TEXT("SHAPE     SEEN")),
    TEXT("a frame fogged in the light is no original: its claim stays in the file as seen, not on film, also after a Continue"));
   S.Stop();Back.Stop();

@@ -1,5 +1,8 @@
 #include "S47SkyVisitors.h"
 #include "S47AlienAgenda.h"
+#include "S47UfoTropes.h"
+#include "S47Dossier.h"
+#include "S47Places.h"
 #include "S47Audio.h"
 #include "S47OrbPhoto.h"
 #include "S47Attention.h"
@@ -697,11 +700,9 @@ void FS47SkyVisitors::BeginFreeform(const S47J::FObj& Saved)
  Away=FAway();Away.ShownNight=S47J::Int(Saved,TEXT("eyesShown"));Away.OwedNight=S47J::Int(Saved,TEXT("eyesOwed")); // (AGENDA2-EYES-AWAY-20261124)
  // AGENDA-LEAVE-20261125: the nights the crew was seen leave and come back, so each is once a save (an old save: neither, 0)
  LeftNight=FMath::Max(0,S47J::Int(Saved,TEXT("agendaLeft")));ReturnedNight=FMath::Max(0,S47J::Int(Saved,TEXT("agendaBack")));bShowBurst=false;
- // N-79: the follow log and the bearing frozen at the first leaving (an old save has neither: no follows, 305 as before)
+ // N-79: the bearing frozen at the first leaving (an old save has none: 305 as before). The follows come from the study log (N-74), saved in the
+ // route book; an older save's own "follows"/"followPlaces" keys (N-79's first log) are ignored.
  {
-  TArray<S47AlienAgenda::FFollow> Fs;const TArray<double> Ns=S47J::Nums(Saved,TEXT("follows"));const TArray<FString> Ps=S47J::Strs(Saved,TEXT("followPlaces"));
-  for(int32 I=0;I+3<Ns.Num();I+=4){S47AlienAgenda::FFollow F;F.Night=FMath::Clamp(int32(Ns[I]),1,36500);F.Clock=Ns[I+1];F.Deg=Ns[I+2];F.DistM=Ns[I+3];F.Place=Ps.IsValidIndex(I/4)?Ps[I/4]:FString();Fs.Add(F);}
-  S47AlienAgenda::SetFollows(Fs);
   const double D=S47J::Num(Saved,TEXT("leaveDeg"),-1.);LeaveDeg=D>=0.&&D<360.?D:-1.;
  }
 }
@@ -713,12 +714,6 @@ S47J::FObj FS47SkyVisitors::SaveFreeform()const
  if(LeftNight>0)S47J::Set(O,TEXT("agendaLeft"),LeftNight);
  if(ReturnedNight>0)S47J::Set(O,TEXT("agendaBack"),ReturnedNight);
  if(LeaveDeg>=0.)S47J::Set(O,TEXT("leaveDeg"),LeaveDeg);
- if(S47AlienAgenda::Follows().Num())
- {
-  TArray<double> Ns;TArray<FString> Ps;
-  for(const S47AlienAgenda::FFollow& F:S47AlienAgenda::Follows()){Ns.Add(F.Night);Ns.Add(F.Clock);Ns.Add(F.Deg);Ns.Add(F.DistM);Ps.Add(F.Place);}
-  S47J::Set(O,TEXT("follows"),Ns);S47J::Set(O,TEXT("followPlaces"),Ps);
- }
  return O;
 }
 void FS47SkyVisitors::StopFreeform()
@@ -1255,11 +1250,25 @@ bool FS47SkyVisitors::DevFormation(ES47SkyForm InForm, int32 Pace, double InLate
 }
 // N-79: the leaving's bearing. With s47.tension.LeaveYours 0 or fewer than three follows on record it is the fixed 305 (and nothing is
 // frozen, so a later follow can still count); otherwise the place they followed most, kept from the first use on.
+// The follows from the shared study log: the entries with a known position, each as bearing and distance from SARO and the place's name.
+static TArray<S47AlienAgenda::FFollow> FollowsFromStudy(const TArray<S47Dossier::FStudy>& Log)
+{
+ TArray<S47AlienAgenda::FFollow> Out;
+ for (const S47Dossier::FStudy& S : Log)
+ {
+  if (!S.bAt) continue;
+  S47AlienAgenda::FFollow F; F.Night = S.Night; F.Clock = S.Clock; F.Place = S.Place;
+  F.Deg = FS47Places::AzimuthOf(S47Geo::SARO_IN_ROAD.X, S47Geo::SARO_IN_ROAD.Z, S.RoadX, S.RoadZ);
+  F.DistM = FVector2D::Distance(FVector2D(S47Geo::SARO_IN_ROAD.X, S47Geo::SARO_IN_ROAD.Z), FVector2D(S.RoadX, S.RoadZ));
+  Out.Add(F);
+ }
+ return Out;
+}
 double FS47SkyVisitors::LeaveBearingNow(bool bFreeze)
 {
  if (!S47Tension::LeaveYoursOn()) return S47AlienAgenda::LeaveBearing;
  if (LeaveDeg >= 0.) return LeaveDeg;
- const TArray<S47AlienAgenda::FFollow>& Fs = S47AlienAgenda::Follows();
+ const TArray<S47AlienAgenda::FFollow> Fs = FollowsFromStudy(S47UfoTropes::Routes().Study);
  const double Deg = S47AlienAgenda::LeaveBearingFor(Fs, S47AlienAgenda::LeaveBearing);
  if (bFreeze && Fs.Num() >= S47AlienAgenda::LeaveMinFollows) LeaveDeg = Deg;
  return Deg;
@@ -1497,7 +1506,7 @@ void FS47SkyVisitors::StepFormation(double Dt)
      M->Web->PointDishes(LeaveDegNow, 30., 6.);
      UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: tension night %d: finale at %.2f h, player %s; the power %s, the array turns by itself to %03d%s, hang +%.0f s"), Night, H,
       bAtSaroOut ? TEXT("out at SARO") : *FString::Printf(TEXT("in %s"), *M->World->Area), bCut ? TEXT("goes") : TEXT("was out already"), S47AlienAgenda::NoFortySevenDeg(LeaveDegNow),
-      LeaveDeg >= 0. ? *FString::Printf(TEXT(" (the place they followed most, %d follows)"), S47AlienAgenda::Follows().Num()) : TEXT(""), Formation.ShowHold);
+      LeaveDeg >= 0. ? *FString::Printf(TEXT(" (the place they followed most, %d follows)"), FollowsFromStudy(S47UfoTropes::Routes().Study).Num()) : TEXT(""), Formation.ShowHold);
     }
    }
   }
@@ -2105,19 +2114,20 @@ bool FS47SkyVisitors::SelfTest(TArray<FString>& Lines)
   bool bNo47 = true;
   for (int32 D = 0; D < 360; ++D) { const int32 Q = AgA::NoFortySevenDeg(D); bNo47 &= Q % 100 != 47 && Q >= 0 && Q < 360 && (D % 100 == 47 ? Q == D + 1 : Q == D); }
   bNo47 &= AgA::NoFortySevenDeg(47.) == 48 && AgA::NoFortySevenDeg(147.4) == 148 && AgA::NoFortySevenDeg(247.) == 248 && AgA::NoFortySevenDeg(347.) == 348 && AgA::NoFortySevenDeg(-13.) == 347 + 1 && AgA::NoFortySevenDeg(359.6) == 0;
-  // the kept log: oldest dropped past FollowMax, and set back whole (Continue)
-  const TArray<AgA::FFollow> WasLog = AgA::Follows();
-  AgA::SetFollows(TArray<AgA::FFollow>());
-  for (int32 N = 1; N <= AgA::FollowMax + 5; ++N) AgA::NoteFollow(N, N, 10., 1000., TEXT("x"));
-  const bool bKept = AgA::Follows().Num() == AgA::FollowMax && AgA::Follows()[0].Night == 6;
-  AgA::SetFollows(Three); const bool bBack = AgA::Follows().Num() == 3 && AgA::LeaveBearingFor(AgA::Follows(), 305.) == 254.;
-  AgA::SetFollows(WasLog);
+  // the study log's entries with a position become follows (bearing and distance from SARO); those without one are left out
+  const auto SaroPlus = [](double DegIn, double M) { const double Rd = FMath::DegreesToRadians(DegIn); return FVector2D(S47Geo::SARO_IN_ROAD.X + FMath::Sin(Rd) * M, S47Geo::SARO_IN_ROAD.Z - FMath::Cos(Rd) * M); };
+  TArray<S47Dossier::FStudy> Log;
+  for (int32 N = 16; N < 20; ++N) { S47Dossier::FStudy Se; Se.Night = N; Se.Clock = N * 86400. + 80000.; Se.Kind = S47Dossier::EStudy::Lamp; Se.bAt = N != 18; const FVector2D Pt = SaroPlus(254., 3200.); Se.RoadX = Pt.X; Se.RoadZ = Pt.Y; Se.Place = TEXT("windmill"); Log.Add(Se); }
+  const TArray<AgA::FFollow> FromLog = FollowsFromStudy(Log);
+  const bool bKept = FromLog.Num() == 3 && FMath::Abs(FromLog[0].Deg - 254.) < .5 && FMath::Abs(FromLog[0].DistM - 3200.) < 1. && FromLog[2].Night == 19;
+  const bool bBack = AgA::LeaveBearingFor(FromLog, 305.) == 254. && AgA::LeaveBearingFor(FollowsFromStudy(TArray<S47Dossier::FStudy>()), 305.) == 305.
+   && AgA::LeaveBearingFor(FollowsFromStudy(TArray<S47Dossier::FStudy>(Log.GetData(), 2)), 305.) == 305.; // fewer than three with a position: 305
   // the show goes out over 254, within 3 degrees, as the fixed one does over 305
   const double Hd = AgF::HeadingOf(254.);
   const auto Brg = [&](const FVector& P) { const double X = P.X, Zs = P.Z; return FMath::Fmod(FMath::RadiansToDegrees(FMath::Atan2(X, -Zs)) + 360., 360.); };
   bool bShow = true;
   for (int32 L = 0; L < 6; ++L) bShow &= FMath::Abs(Brg(AgF::ShowAt(1, L, 6, AgF::ShowLeaveSeconds - 1., 33., 1200., -300., Hd) - FVector(33., 1200., -300.)) - 254.) < 3.;
-  Check(bPure && bNo47 && bKept && bBack, TEXT("the leaving's bearing (N-79): three follows at a place on 254 give 254, two give 305, a tie the newest place, none 305; 47 is never shown (047, 147, 247, 347 become 048 and so on); the log keeps 60 and is set back whole"));
+  Check(bPure && bNo47 && bKept && bBack, TEXT("the leaving's bearing (N-79): three follows at a place on 254 give 254, two give 305, a tie the newest place, none 305; 47 is never shown (047, 147, 247, 347 become 048 and so on); the study log's entries with a position are the follows, fewer than three with one give 305"));
   Check(bShow, TEXT("the leaving show over a followed place goes out within 3 degrees of 254 (the fixed one over 305 is checked above)"));
  }
  Good &= S47SelfTurnSign::SelfTest(Lines); // SELF-TURN-SIGN-20261124

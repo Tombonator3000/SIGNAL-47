@@ -673,7 +673,13 @@ void FS47NightLog::CloseSeen()
 				if (Lines.Num() >= 60) { const int32 Drop = Lines.FindLastByPredicate([](const FLine& L) { return L.Part == EPart::Seen && !SelfLine(L.Text); }); Lines.RemoveAt(Drop != INDEX_NONE ? Drop : Lines.Num() - 1); }
 				Add(Best.Clock, EPart::Seen, Text, At);
 				if (Lines.Num() && SelfLine(Lines.Last().Text)) Lines.Last().Place = Best.Place.IsEmpty() ? FString(TEXT("place not noted")) : Best.Place;
-				if (!bDev) { S47UfoTropes::NoteWatched(Night, TEXT("night log: seen from outside")); S47AlienAgenda::NoteFollow(Night, Best.Clock, Best.Deg, Best.DistM, Best.Place); } // N-79: counted for the leaving bearing
+				if (!bDev) S47UfoTropes::NoteWatched(Night, TEXT("night log: seen from outside"));
+				if (!bDev) // STUDY-20261205 (N-74a, s47.study.OneGate): in the log of being studied, where the player stood (from SARO by its km and bearing)
+				{
+					const double Rad = FMath::DegreesToRadians(Best.Deg);
+					const FVector2D Stood(S47Geo::SARO_IN_ROAD.X + FMath::Sin(Rad) * Best.DistM, S47Geo::SARO_IN_ROAD.Z - FMath::Cos(Rad) * Best.DistM);
+					S47UfoTropes::NoteStudy(Night, S47Dossier::EStudy::Lamp, Best.Clock, &Stood, FMath::RoundToInt(Best.Seconds / 60.0), Best.Place);
+				}
 				UE_LOG(LogS47NightLog, Display, TEXT("S47: night log: the player on the sheet as a sighting (night %d, %s, %d min, %.1f km %03d)"), Night, *At, FMath::RoundToInt(Best.Seconds / 60.0), Best.DistM / 1000.0,
 					S47NightLogLocal::NoFortySeven(FMath::RoundToInt(Best.Deg) % 360));
 			}

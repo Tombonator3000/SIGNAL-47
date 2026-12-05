@@ -864,7 +864,6 @@ bool S47AlienAgenda::SelfTest(TArray<FString>& Lines)
 // ---- N-79: they leave over the place they followed you most ----
 namespace S47AlienAgenda
 {
- static TArray<FFollow> GFollows;
  static FString FollowKey(const FFollow& F){return F.Place.IsEmpty()?FString::Printf(TEXT("#%d"),FMath::FloorToInt(FMath::Fmod(FMath::Fmod(F.Deg,360.)+360.,360.)/30.)):F.Place;}
  static bool Newer(const FFollow& A,const FFollow& B){return A.Night!=B.Night?A.Night>B.Night:A.Clock>B.Clock;}
  int32 NoFortySevenDeg(double Deg)
@@ -889,12 +888,4 @@ namespace S47AlienAgenda
   int32 Nw=-1;if(FollowCountAt(In,Nw)<1||Nw<0)return Fallback;
   return NoFortySevenDeg(In[Nw].Deg);
  }
- void NoteFollow(int32 Night,double Clock,double Deg,double DistM,const FString& Place)
- {
-  if(Night<=0)return;
-  FFollow F;F.Night=Night;F.Clock=Clock;F.Deg=Deg;F.DistM=DistM;F.Place=Place;GFollows.Add(F);
-  while(GFollows.Num()>FollowMax)GFollows.RemoveAt(0);
- }
- const TArray<FFollow>& Follows(){return GFollows;}
- void SetFollows(const TArray<FFollow>& In){GFollows=In;while(GFollows.Num()>FollowMax)GFollows.RemoveAt(0);}
 }
