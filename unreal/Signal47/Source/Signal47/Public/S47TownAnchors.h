@@ -207,6 +207,54 @@ namespace S47TownAnchors
 	// The witness act up now: its light (the Stage until shown), the man's feet, the taking's age (-1 not yet). False: none.
 	SIGNAL47_API bool WitnessView(FVector& OutLight, FVector& OutFeet, double& OutTakeAge);
 
+	// ---- N-52, the cinema keeps you on night 29 (s47.town.Refuge29) ----
+	// NETTENE night 29 («a refuge with a reason»): while the marquee's light is up (RefugeUp: town:plaza_marquee has shown tonight) and the
+	// player is inside the Plaza cinema (InRefuge: under its roof, in its footprint or the room probe's Cinema), nobody is taken
+	// (FS47Taken::Gate and CrewAwayRefuses refuse, FS47Taken::RefugeRefuses) and the marquee's three lights hold outside its doors: the ring
+	// comes round from behind the building (HoldTurnDegPerS) to the street side, away from the player, low (HoldUpM), slow, never nearer
+	// the marquee than HoldNearRingM (outside its light). They attend to the player inside: each pass lingers before the doors
+	// (HoldLingerDeg), and as the player comes toward the glass (RefugeLean: HoldNearM to HoldGlassM from the doors) they stop in front of
+	// the doors, come in to HoldNearRingM, sink to eye height and brighten (HoldBrightK); back from the glass, they draw off and go round
+	// again. The ring follows the player's bearing through the doors. The player steps out before 04:00: the refuge is gone at once (normal
+	// rules), and the ring closes CloseInM in toward the doors (CloseRadius) for CloseS, then rises. 04:00 inside: they rise and go.
+	// If the act was over when the player went in, it comes back for the hold (the night's book not asked again: it is the same act).
+	// No text. 0: the act and the gate exactly as before.
+	SIGNAL47_API bool Refuge29On();
+	inline constexpr double CinemaMinX = -29.5, CinemaMaxX = -14.5, CinemaMinZ = 2151.5, CinemaMaxZ = 2172.5; // road metres (S47TownRemodelPlan: 7971-7985, 2152-2172)
+	inline constexpr double HoldUpM = 3.5, HoldUpNearM = 2.;   // the ring this high over the street; at the glass, eye height
+	inline constexpr double HoldArcDeg = 55, HoldArcDegPerS = 4, HoldLingerDeg = 18; // the arc in front of the doors, its speed, the slow band before the doors
+	inline constexpr double HoldNearM = 9, HoldGlassM = 2.5;   // the player this far from the doors: the lights begin to attend; this near: full
+	inline constexpr double HoldNearRingM = 20;                // at full attention, this far from the marquee (still RefugeM + 2 off it)
+	inline constexpr double HoldBrightK = 1.3;                 // at full attention their glow is 1 + this
+	inline constexpr double HoldTurnDegPerS = 25;              // how fast the ring comes round to the player's side
+	inline constexpr double CloseInM = 20, CloseMinM = 5, CloseUpM = 3, CloseS = 12; // stepped out: this much nearer the doors, for this long
+	// Pure: the player's road position within the cinema's footprint.
+	SIGNAL47_API bool InCinemaBox(double RoadX, double RoadZ);
+	// Review (doorway hysteresis): in when within the footprint shrunk RefugeEdgeM (x <= RefugeEnterX), or the room probe says Cinema with
+	// a roof over the player; out only once x > RefugeLeaveX (or off the footprint grown RefugeEdgeM), or, outside the shrunk footprint,
+	// the probe or the roof says out, has held RefugeLeaveS. Inside the shrunk footprint the box alone counts: the hall's ceiling may be
+	// above the roof trace's 9 m (S47FarmAnchors::IndoorsAt). Pure: bWas the state so far, OutFor the seconds the out has held (kept by the caller).
+	inline constexpr double RefugeEdgeM = .75, RefugeEnterX = CinemaMaxX - RefugeEdgeM, RefugeLeaveX = -14., RefugeLeaveS = .75;
+	SIGNAL47_API bool RefugeInside(bool bWas, double RoadX, double RoadZ, bool bProbeCinema, bool bRoof, double Dt, double& OutFor);
+	inline constexpr int32 RefugeReturnsMax = 3; // review: the act comes back for the hold at most this often a night
+	// Pure: the refuge's attention (0..1) with the player this far (flat) from the doors.
+	SIGNAL47_API double RefugeLean(double ToDoorM);
+	// Pure: the ring's distance from the marquee while held at this attention; and stepped out, from the held distance.
+	SIGNAL47_API double HoldRadius(double Lean);
+	SIGNAL47_API double CloseRadius(double HeldRadius);
+	// Pure: as RingAt, round Centre at BaseDeg (degrees, the bearing from the marquee to the arc's middle) instead of away from a point.
+	SIGNAL47_API FVector RingAtBearing(const FVector& Centre, double BaseDeg, double ArcDeg, int32 Index, int32 Count, double RadiusM, double UpY);
+	// Live: the marquee's refuge light is up (night 29, town:plaza_marquee shown tonight, the town shown).
+	SIGNAL47_API bool RefugeUp(US47Main* M);
+	// Live: the refuge holds now, as StepFrame last found it (s47.town.Refuge29, night 29, 22:00-04:00, the marquee's light up, the player
+	// inside by RefugeInside). FS47Taken's gate reads this same state, so the gate and the lights always agree.
+	SIGNAL47_API bool InRefuge(US47Main* M);
+	// F10 ("Refuge: the cinema on night 29"): on night 29 22:00-04:00, the marquee's act counted as shown tonight (its light up), whatever
+	// was up ended; the hold begins once the player is inside. False with why.
+	SIGNAL47_API bool DevRefuge(US47Main* M, FString& OutWhy);
+	// The hold now: its first light and its attention. False: no hold up.
+	SIGNAL47_API bool RefugeView(FVector& OutLight, double& OutLean);
+
 	// ---- play ----
 	// Once a frame of Freeform play (FS47WeekCase::Step, as S47SaroAnchors::StepFrame): the Seats, the act in progress, the refuge light.
 	SIGNAL47_API void StepFrame(US47Main* M, double Dt);
@@ -227,4 +275,7 @@ namespace S47TownAnchors
 
 	// Lines "ok/FAIL town anchors: ..." (the list, marks, the nights and hours, near contact, cap and rest, the wait, the ring, save and load).
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+	// N-52: "PASS/FAIL town refuge29: ..." (the footprint, the attention, the held ring outside the light and away from the player, the
+	// stepping out, the bearing ring as RingAt). Pure.
+	SIGNAL47_API bool RefugeSelfTest(TArray<FString>& Lines);
 }
