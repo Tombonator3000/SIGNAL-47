@@ -32,8 +32,18 @@ namespace S47DreadPrinter
 		double SheetClock = 0;
 		// N-10 (s47.tension.FinaleReads): the last thing the player saw (Clock < 0: nothing yet); the sheets of nights 29 and 30 carry it as one row
 		FEntry LastSeen; // Tag: the machine's word for it
+		// N-65 (s47.dread.PrinterNotes): the player's latest field record out on the land (its title, its words, the minute it was kept;
+		// NoteClock < 0: none yet), the clock of the record last typed back, the week of the last sheet, and that sheet while it waits
+		FString NoteTitle, NoteText;
+		double NoteClock = -1, NotePrintedClock = -1;
+		int32 NotesWeek = 0;
+		bool bNotesSheet = false;
+		int32 NotesSheetNight = 0;
+		double NotesSheetClock = 0;
+		FString NotesNext; // week 4: the place of the player's last pencil mark ("" none)
+		FString NotesSheetTitle, NotesSheetBody; // the record as it was when the sheet printed: a newer record never changes a waiting sheet
 		FState() { LastSeen.Clock = -1; }
-		void Reset() { Log.Reset(); Seen = 0; Printed = 0; bSheet = false; SheetNight = 0; SheetClock = 0; LastSeen = FEntry(); LastSeen.Clock = -1; }
+		void Reset() { *this = FState(); }
 	};
 
 	SIGNAL47_API bool On(); // s47.dread.PrinterMonth
@@ -70,4 +80,37 @@ namespace S47DreadPrinter
 	SIGNAL47_API void Save(S47J::FObj& Into);
 	SIGNAL47_API void Load(const S47J::FObj& From, int32 Seed);
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+
+	// ---------- N-65: the printer types back your own notes (s47.dread.PrinterNotes 1; TEMA: the phenomenon investigating you) ----------
+	// From night 15, at most once a week (weeks 3 and 4; nights 29 and 30 are the month's), on a night after the player kept a new field
+	// record out on the land, from 22:00, while the player is at SARO on foot but not by the printer (out of sight: in another room, or
+	// coming in from the yard), the dot matrix printer by RX bank 3 runs by itself: the head chatters three passes (heard through the
+	// walls), the console log gets PRINTER OUT 1 PAGE, and a sheet waits ("Tear off the printout"). On it, in the exceptions page's dry
+	// format: the player's own record, its title and first sentence word for word in block capitals, dated to the minute they kept it,
+	// the range closing week by week (-14 LY, then -7 LY). In week 4 one more row: NEXT and the place of their last pencil mark on the
+	// notebook map, by its name as the player knows it (NotesPlaceName). The printer runs only where the player cannot see it (the
+	// distance, and a sight line from the eye both ways blocked). The record is copied into the sheet when it prints. Nothing explains it: no thought, no toast. The banned words are struck out on the sheet, and no 47 is printed
+	// (the number, the minute and the second all go to 46). The month's sheet on night 29 has a row for it (FIELD RECORD).
+	// 0: no record kept, no sheet, nothing printed (as before).
+	constexpr int32 NotesFirstNight = 15;
+	constexpr double NotesHearM = 60; // the printer runs only with the player farther than NearPrinterM and nearer than this
+	SIGNAL47_API bool NotesOn(); // s47.dread.PrinterNotes
+	SIGNAL47_API int32 NotesWeekOf(int32 Night); // 1 for nights 1-7, 3 for 15-21, 4 for 22-28
+	// pure: due on a night from 15 to 28, a week not printed yet, with a record kept on an earlier night not yet typed back
+	SIGNAL47_API bool NotesSheetDue(bool bOn, int32 Night, int32 LastWeekPrinted, bool bNewRecord);
+	SIGNAL47_API FString CleanCopy(const FString& Text);   // pure: block capitals, the banned words struck out (----), no 47
+	SIGNAL47_API FString FirstSentence(const FString& Text); // pure: up to the first full stop, question mark or line break (word cut at 160)
+	SIGNAL47_API FString NotesClockText(double SecOfDay);   // pure: ClockText with a minute or a second of 47 printed as 46
+	// pure: the sheet's rows: the record's title, its first sentence (when it says more than the title) indented under it, and with
+	// Next one row more. Clock: the game's clock the record was kept at; SheetClock: when the sheet printed.
+	SIGNAL47_API TArray<FString> NotesRows(const FString& Title, const FString& Text, double Clock, int32 Night, const FDateTime& Day1, const FString& Next, double SheetClock);
+	SIGNAL47_API FString NotesSheet(const TArray<FString>& Rows, int32 Entries);
+	// pure: the place's name as the player knows it: the notebook map's own word for it (FS47Places::FDef::Kind, "windmill"); where that
+	// holds a banned word, the name the radio and the log give it (FS47EventPlace::Title without its article, "flat-top rock west of
+	// town"), else the place's title. Never struck out: a clean name is chosen. Upper case.
+	SIGNAL47_API FString NotesPlaceName(const FString& MapWord, const FString& EventTitle, const FString& DefTitle);
+	// the game's: a field record was kept just now (FS47FreeformSession::RecordEvidence, out on the land)
+	SIGNAL47_API void NoteRecord(US47Main* M, const FString& Id, const FString& Title, const FString& Text);
+	SIGNAL47_API FString DevNotesPrint(US47Main* M); // F10: type back the last record now (one sampled if none); "" or why not
+	SIGNAL47_API bool NotesSelfTest(TArray<FString>& Lines);
 }

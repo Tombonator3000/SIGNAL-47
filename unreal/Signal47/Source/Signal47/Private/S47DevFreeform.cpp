@@ -46,6 +46,7 @@
 #include "S47Night.h"
 #include "S47Openings.h"
 #include "S47Places.h"
+#include "S47DreadPrinter.h"
 #include "S47Attention.h"
 #include "S47Predecessor.h"
 #include "S47PredecessorText.h"
@@ -2078,6 +2079,12 @@ void FS47DevFreeform::AddLand(FS47DevEvents& E)
   if(!bSlept){Tell(false,TEXT("rest was refused: something is close by, or a recording is running"));return;}
   const bool bTook=F->Tape->Takes().Num()>Had&&F->Tape->Takes().Last().bUnbidden;
   Tell(bTook,bTook?FString::Printf(TEXT("Slept. Tape %d is on the cassette; nobody pressed RECORD."),F->Tape->Takes().Last().N):FString(TEXT("Slept, but nothing went on the tape (woken too soon, the cassette full, or s47.dread.SleepTape 0)")),6);
+ });
+ // N-65 (s47.dread.PrinterNotes): the control room printer types back your last field record now (a sampled one if none); then go and tear it off
+ E.AddFreeform(K,TEXT("printer types back your notes"),TEXT("now: your last field record on the control room printer, as from night 15 (week 4 adds your last pencil mark)"),[this]
+ {
+  const FString Why=S47DreadPrinter::DevNotesPrint(M);
+  Tell(Why.IsEmpty(),Why.IsEmpty()?FString(TEXT("The printer ran by itself. Go to the printer by RX bank 3 and tear off the sheet.")):Why,6);
  });
  E.AddFreeform(K,TEXT("Sleep on a cot, where you are"),TEXT("until morning; whatever comes by wakes you"),[SleepUntilMorning]{SleepUntilMorning(FS47FreeformSession::ERest::Field,TEXT("A night on the cot."));});
 }
