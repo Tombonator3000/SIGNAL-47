@@ -143,6 +143,7 @@ FString S47DreadPrinter::TagOf(FName Beat)
 		{ FName(TEXT("Blink")), TEXT("OPS CLOCK") }, // BLACK-MOMENT-20261204
 		{ FName(TEXT("MarkMoved")), TEXT("MAP TABLE") }, // N-34 s47.dread.MarkMoved
 		{ FName(TEXT("SleepTape")), TEXT("HALL RECORDER") }, // SLEEP-TAPE-20261205 (N-35)
+		{ FName(TEXT("PlaceGap")), TEXT("OPS CLOCK") }, // N-83 s47.dread.PlaceGap
 	};
 	const TCHAR* const* W = Words.Find(Beat);
 	return W ? FString(*W) : FString(TEXT("UNLOGGED"));

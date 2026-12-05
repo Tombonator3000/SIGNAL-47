@@ -1,4 +1,5 @@
 #include "S47GearFlicker.h"
+#include "S47Aftermath.h"
 
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -130,11 +131,22 @@ FString FS47GearFlicker::ShiftClock(const FString& Real, int32 Minutes)
 	return Out;
 }
 
-FString FS47GearFlicker::ClockSays(const FString& Real) const
+FString FS47GearFlicker::SlowShown(const FString& Real, int32 Slow)
 {
-	if (ClockLeft <= 0 || Real.IsEmpty()) return Real;
+	if (Slow <= 0 || Real.IsEmpty()) return Real;
+	const FString Out = ShiftClock(Real, -Slow);
+	return Out.Len() >= 5 && Out.Mid(3, 2) == TEXT("47") ? ShiftClock(Real, -Slow - 1) : Out; // N-71's skip: one minute more lost, never :47
+}
+
+FString FS47GearFlicker::ClockSays(const FString& Real, bool bWatch) const
+{
+	// N-87 (s47.body.WatchSlow): only what the watch shows lags; the game's clock is not touched
+	const int32 Slow = bWatch && M && M->Freeform && M->Freeform->Aftermath ? M->Freeform->Aftermath->WatchSlowNow() : 0;
+	const FString Seen = SlowShown(Real, Slow);
+	if (ClockLeft <= 0 || Seen.IsEmpty()) return Seen;
 	if (bScramble) return TEXT("88:88");
-	return ShiftClock(Real, bSelfHop ? SelfHopMinutes(Real) : ClockShift); // N-71: per reading, so a minute turning over in it never shows :47
+	const FString Out = ShiftClock(Seen, bSelfHop ? SelfHopMinutes(Seen) : ClockShift); // N-71: per reading, so a minute turning over in it never shows :47
+	return Slow > 0 && Out.Len() >= 5 && Out.Mid(3, 2) == TEXT("47") ? ShiftClock(Out, -1) : Out;
 }
 
 FString FS47GearFlicker::Broken(const FString& Line, int32 Seed) const
@@ -452,6 +464,17 @@ bool FS47GearFlicker::SelfTest(TArray<FString>& Lines)
 		Check(bNo47 && SelfHopMinutes(TEXT("23:46")) == 2 && ShiftClock(TEXT("23:46"), SelfHopMinutes(TEXT("23:46"))) == TEXT("23:48") && SelfHopMinutes(TEXT("02:10")) == 1
 			&& ShiftClock(TEXT("23:59"), SelfHopMinutes(TEXT("23:59"))) == TEXT("00:00") && SelfHopMinutes(TEXT("LATE")) == 1,
 			TEXT("N-71: the watch's own hop is a minute on and never shows :47"));
+	}
+	{ // N-87: a slow watch never shows :47, loses exactly what it should, and 0 minutes is the real clock
+		bool bNo47 = true;
+		for (int32 Slow = 1; Slow <= 12; ++Slow)
+			for (int32 Mn = 0; Mn < 1440; ++Mn)
+			{
+				const FString Real = FString::Printf(TEXT("%02d:%02d"), Mn / 60, Mn % 60);
+				bNo47 &= !SlowShown(Real, Slow).EndsWith(TEXT(":47"));
+			}
+		Check(bNo47 && SlowShown(TEXT("02:58"), 11) == TEXT("02:46") && SlowShown(TEXT("02:58"), 9) == TEXT("02:49") && SlowShown(TEXT("00:05"), 9) == TEXT("23:56")
+			&& SlowShown(TEXT("10:30"), 0) == TEXT("10:30") && SlowShown(TEXT("LATE"), 5) == TEXT("LATE"), TEXT("N-87: the slow watch loses its minutes, wraps, and never shows :47"));
 	}
 	FS47GearFlicker Probe(nullptr);
 	Check(Probe.ClockSays(TEXT("23:41")) == TEXT("23:41") && Probe.Broken(TEXT("DALE: where are you, answer me"), 3) == TEXT("DALE: where are you, answer me"), TEXT("no level, no jump and no lost words"));

@@ -30,6 +30,7 @@ class FS47FreeformSession;
 // WalkieEcho, TruckPulse, FalseRelief, AheadNote, NearGap, LampsDie (LIGHT-ROOMS-20261203: switch s47.lamps.ApproachDie, S47NightLights),
 // Blink (BLACK-MOMENT-20261204: S47DreadBlink, s47.dread.Blink; in play only with FIn::bBlink), SleepTape (SLEEP-TAPE-20261205, N-35:
 // FS47Tape::AfterSleep, s47.dread.SleepTape; in play only with FIn::bSleep, which only AfterSleep sets: never in a night's own plan).
+// PlaceGap (N-83: S47Aftermath, s47.dread.PlaceGap; a consequence of a taking, Record on its night in the three after it, never planned).
 // A new beat adds a row to Defs (S47Dread30.cpp) and its switch.
 // DREAD-WIRE-20261202: every beat keeps its own gates (week, night, place) and ANDs them with Want (S47Dread30::Allow); with
 // s47.dread.Ledger 0 the own gates alone decide, as before the ledger. Week-bound beats (NightOperator: logon w2, take w3, window w4;

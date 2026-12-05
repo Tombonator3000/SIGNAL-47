@@ -45,6 +45,7 @@ namespace S47Dread30Local
 		{ TEXT("Blink"), 15, 2, 1, 0, false },                     // 14 BLACK-MOMENT-20261204: the black moment at a near moment (S47DreadBlink); twice a game at most, a candidate only with In.bBlink
 		{ TEXT("MarkMoved"), 1, 2, 1, 0, false, true },            // 15 N-34: at the second taking and after, the player's own pencil mark nearest the place is carried to where they were taken (S47Taken, s47.dread.MarkMoved); a consequence, as the gap tape
 		{ TEXT("SleepTape"), 15, 2, 1, 0, false },                 // 16 SLEEP-TAPE-20261205 (N-35): the hall recorder ran while the player slept (FS47Tape::AfterSleep, asked on the sleep's night and hour); its own gate: once a game, twice with the rhythm
+		{ TEXT("PlaceGap"), 8, 2, 1, 0, false, true },             // 17 N-83: the place of a taking keeps minutes (S47Aftermath, s47.dread.PlaceGap); a consequence: Record on its night, never in a plan
 	};
 	uint32 Mix(uint32 H)
 	{
@@ -897,6 +898,22 @@ bool S47Dread30::SelfTest(TArray<FString>& Lines)
 			}
 			Check(bCan && bNever, TEXT("BLACK-MOMENT: alone in the build the ledger gives the black moment on an open night 17 after 22:00, never at 21:30 or on night 14"));
 			Check(bGatesB, FString::Printf(TEXT("BLACK-MOMENT: with its switch the black moment comes from night 15 after 22:00, never on a taking's night or the next, a big night or the finale, once a week and twice a game at most (%d over forty months)"), Drawn));
+		}
+		// N-83 (s47.dread.PlaceGap): the place's minutes are a consequence of the taking: never in a night's plan, never asked, recorded
+		{
+			const FName Pg(TEXT("PlaceGap"));
+			const FDef* PgDef = DefOf(Pg);
+			bool bNeverAsked = true;
+			for (int32 Seed = 1; Seed <= 40; ++Seed)
+				for (int32 Night = 8; Night <= 24; ++Night)
+				{
+					FLedger PgL; FIn In; In.Seed = Seed; In.Night = Night; In.Hour = 23; In.TakenOn = Night - 2;
+					int32 V = -1;
+					bNeverAsked &= !PgL.Tonight(In).Contains(Pg) && !PgL.Want(In, Pg, V);
+				}
+			FLedger Rec; Rec.Did(18, Pg, Rec.CountOf(Pg)); Rec.Did(19, Pg, Rec.CountOf(Pg));
+			const bool bOwnVariants = Rec.Used(Pg, 0) && Rec.Used(Pg, 1) && Rec.CountOf(Pg) == 2 && Rec.SignatureOn(18) == 0 && Rec.DoneOn(18) == 1;
+			Check(PgDef && PgDef->bConsequence && bNeverAsked && bOwnVariants, TEXT("N-83: the place's minutes are a consequence: never in a night's plan or asked, recorded each with its own variant, filling its night without making it a signature night"));
 		}
 		// N-39: the kept pointer answers as the lookup does, and follows a change made in the console
 		{

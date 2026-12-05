@@ -595,6 +595,8 @@ void FS47Taken::Apply()
    }
   }
  }
+ // N-83 (s47.dread.PlaceGap): where they were taken, in road terms, for the place that keeps minutes (and N-87/N-89's readers)
+ if(M->Freeform->Aftermath&&IsValid(M->Web.Get())){double Px=0,Pz=0;if(S47OpenLand::RoadOf(M->Web->Area(),Before.X,Before.Z,Px,Pz))M->Freeform->Aftermath->NoteTakenPlace(Px,Pz,Place);}
  FString Where=TEXT("where I had been standing");
  // FF-FARM-MISSING-TIME-01 (s47.taken.TownWake): taken in Caliche, they come to somewhere else in town by the week. A scenario's own terms
  // (the pump) or its own waking place (the siege's porch, which it puts them on itself) stand; the tall one takes them home as ever.
