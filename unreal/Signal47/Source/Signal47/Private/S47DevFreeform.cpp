@@ -875,6 +875,28 @@ void FS47DevFreeform::AddHighway(FS47DevEvents& E)
    Tell(true,TEXT("Night 25 abreast of wagon 23. Wait here: the light comes round the wagon, and the inspector's car stands by it. Then go out to the flat."),9);
   });
  });
+ // N-60 (s47.anchor.CairnSouth): night 28, 03:30, on foot 2 m north of the cairn (road:cairn_rise's Stage), facing north; marks this game's
+ // act on the rise as shown and over, and forgets that the pale one has stood (once a game). It comes south of the cairn out of view: turn round.
+ E.AddFreeform(G,TEXT("Pale one south of the cairn (night 28)"),TEXT("night 28, 03:30, at the cairn facing north; the act on the rise marked over; turn round slowly"),[this]
+ {
+  FStage Stage;Stage.Day=S47AnchorActs::SouthNight;Stage.From=3.5;Stage.To=3.7;Stage.Area=TEXT("road");
+  Stage.Where=[]
+  {
+   const S47RoadAnchors::FAnchor& A=S47RoadAnchors::Get(S47RoadAnchors::EAnchor::CairnRise);
+   const FVector P=S47OpenLand::FromRoad(TEXT("road"),A.StageX,A.StageZ-2.);return FVector2D(P.X,P.Z);
+  };
+  Go(Stage,[this]
+  {
+   auto* F=Session();if(!F||!M->Player)return;
+   const S47RoadAnchors::FAnchor& A=S47RoadAnchors::Get(S47RoadAnchors::EAnchor::CairnRise);
+   const FVector North=S47OpenLand::FromRoad(TEXT("road"),A.StageX,A.StageZ-30.);
+   AimAt(FVector(North.X,M->Player->FloorY+1.5,North.Z));
+   if(!S47AnchorActs::CairnSouthOn()||!S47RoadAnchors::On()){Tell(false,TEXT("s47.anchor.CairnSouth or s47.anchor.Road is 0: nothing comes"));return;}
+   if(FS47FreeformSession::NightOf(F->Clock())!=S47AnchorActs::SouthNight){Tell(false,TEXT("This game is past night 28: it comes only on night 28"));return;}
+   S47AnchorActs::MarkRiseShown(F->Seed(),true);
+   Tell(true,TEXT("Night 28 at the cairn, where he stood. Turn round slowly and look south down the slope."),9);
+  });
+ });
  for(const bool bNorth:{true,false})for(const bool bFollow:{false,true})
   E.AddFreeform(G,FString::Printf(TEXT("%s: %s"),bNorth?TEXT("North"):TEXT("South"),bFollow?TEXT("the light follows you"):TEXT("sheriff follows the light")),TEXT("03:12, in the truck at speed on the open road"),[this,bNorth,bFollow]{StartHighway(bNorth,bFollow);});
  E.AddFreeform(G,TEXT("On the road, the night's own rule"),TEXT("03:12, north-bound; it comes on the open stretch unless it has had its three nights"),[this]

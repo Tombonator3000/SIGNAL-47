@@ -60,7 +60,8 @@ class US47Main;
 //   road:mesa_notch       night 10, 22:00-02:00: a light rises from behind the land toward the notch in the west mesa, holds low
 //                         (under 30 degrees), and once seen, slides west and sinks.
 //   road:cairn_rise       night 28, 02:00-05:00: the tall pale one stands on the rise by the cairn, turned away, edged by a cold light
-//                         behind it; gone the first frame the player looks away after seeing it.
+//                         behind it; gone the first frame the player looks away after seeing it. N-60: afterwards, at the cairn
+//                         itself, the pale one from the south (see CairnSouthOn below).
 //
 // Cap and rest: once a night each row, the anchor's own rest after; by the game's seed, saved with the Director ("anchorActs"). The act
 // in progress is not saved: after a Continue it may come again that night only if it never showed.
@@ -168,6 +169,37 @@ namespace S47AnchorActs
 	SIGNAL47_API void InspectorNote(FString& OutHis, FString& OutOther);    // the notebook's two hands (player text)
 	SIGNAL47_API bool InspectorCarRoad(double& OutX, double& OutZ);         // where it stands, road-local
 	SIGNAL47_API void MarkAct25Shown(int32 Seed);                           // (F10) as if the act had shown on 25 in this game
+
+	// N-60 (s47.anchor.CairnSouth, 1; NETTENE night 28: "the choice: stand where he stood, or keep away. The price: the pale one from the
+	// south"). Night 28, once road:cairn_rise is over (whatever its verdict), the player on foot walks right up to the
+	// cairn (within SouthReachM of the anchor's Stage, where Reyes stood): the pale one stands SouthNearM to SouthFarM south of the cairn
+	// on the slope (road-local +z; its feet traced down to the ground), turned to the player, two glints, a faint cold rim behind it. It
+	// comes only on a frame its spot is out of the view (HiddenDeg), and stands only while it is not looked at: looked away, its head
+	// turns after the player. After SouthSeenS in the player's gaze (within GlanceDeg, a clear line) it is gone, and the lamp flickers
+	// (the flashlight's own Flicker/FlickerOut, and the nearness it gave S47OneNear while it stood, which FS47GearFlicker reads). Never
+	// nearer the player than SouthMinM (placed so, and gone the moment the player comes nearer); no touch, no taking, no text. Its gaze
+	// line "road:cairn_south" is a figure's (Kind "figure", within 40 m), so N-42's mirror at the engine start counts the night a near
+	// one. Once a game: the night it stood is saved with the acts (Continue keeps it); the player who walks off (SouthLeaveM from the
+	// cairn), or whose play stops (out of play, the switch 0), before ever glancing at it gets it back for later, and no gaze line is
+	// written for it then (the watcher ends quietly). 0: nothing of it (exactly as before).
+	enum class ESouth : uint8 { None, Stands, Gone };
+	inline constexpr int32 SouthNight = 28;
+	inline constexpr double SouthReachM = 4, SouthNearM = 10, SouthFarM = 14, SouthMinM = 8, SouthSeenS = 1.5, SouthLeaveM = 30;
+	SIGNAL47_API bool CairnSouthOn();                                         // s47.anchor.CairnSouth
+	// Pure: due on night 28 only, only once the act on the rise is over, only within SouthReachM of the cairn's Stage.
+	SIGNAL47_API bool SouthDue(int32 Night, bool bRiseOver, double DistToStage);
+	// Pure: how far south of the Stage it stands (SouthNearM + Pick01 of the span, pushed farther, up to SouthFarM, until it is at least
+	// SouthMinM from the player; both points road-local x, z).
+	SIGNAL47_API double SouthAlong(const FVector2D& Stage, const FVector2D& Player, double Pick01);
+	// Pure: the next phase. None -> Stands only when due, not yet had this game and out of view; Stands -> Gone after SouthSeenS looked
+	// at, or the player nearer than SouthMinM, or the night over, or the player gone off (bLeft: off the land or SouthLeaveM from the
+	// cairn); Gone stays Gone (once a game). Walked off never having glanced at it (bLeft, !bGlanced): Stands -> None, given back.
+	SIGNAL47_API ESouth SouthNext(ESouth Now, bool bDue, bool bHad, bool bOutOfView, double LookedS, double PlayerM, bool bNightOver, bool bLeft, bool bGlanced);
+	SIGNAL47_API bool SouthHasBody(ESouth Now);                                // only while it stands
+	SIGNAL47_API bool SouthHad(int32 Seed);                                    // it has stood in this game (saved)
+	SIGNAL47_API void MarkRiseShown(int32 Seed, bool bForgetSouth);             // (F10) as if the act on the rise had shown on 28 in this game
+	// Lines "ok/FAIL cairn south: ..." (its night, the act over, the reach, the place south and never under 8 m, the phases, save/load).
+	SIGNAL47_API bool CairnSouthSelfTest(TArray<FString>& Lines);
 
 	// Lines "ok/FAIL anchor acts: ..." (the list, the nights and hours, near contact, cap and rest, cost, the walk, the swing, save/load, N-41's check).
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
