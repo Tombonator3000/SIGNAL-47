@@ -1121,6 +1121,20 @@ void FS47DevFreeform::AddTaken(FS47DevEvents& E)
    FStage Stage;Stage.Day=10;Stage.From=22.5;Stage.To=23.;Stage.Area=TEXT("road");Stage.Where=[At]{return At;};Stage.Yaw=UE_DOUBLE_PI;
    Go(Stage,[this,Id]{Tell(true,FString::Printf(TEXT("A survey of 14 readings was kept at %s on night 9. Walk toward the place with the lamp on and the counter up."),*Id));});
   });
+  // N-81 (s47.hive.SaroSurvey): your survey laid out in stones on SARO's gravel, by the control room's door. Night 23, 22:30, at the yard.
+  E.AddFreeform(GW,TEXT("Counter: your survey on SARO's gravel (night 23)"),TEXT("night 23, 22:30, SARO yard: a 14-reading survey is kept and laid in small stones by the control room's door; walk out with the lamp; log: S47: hive: the player's survey laid out on SARO's gravel (14 readings, night 23)"),[this]
+  {
+   auto* F=Session();if(!F||!F->Happenings||!F->Places){Tell(false,TEXT("Freeform only"));return;}
+   if(!S47Hive::SaroSurveyOn()){Tell(false,TEXT("s47.hive.SaroSurvey is 0 (or SurveyCopy / MemoryGrow / PlaceMemory): no stones are laid"));return;}
+   FString Id;FVector2D At;
+   if(!F->Happenings->DevSurveyCopy(Id,At)){Tell(false,TEXT("no place on the land"));return;}
+   FStage Stage;Stage.Day=23;Stage.From=22.5;Stage.To=23.;Stage.Area=TEXT("saro");Stage.Where=[]{return Yard();};Stage.Yaw=UE_DOUBLE_PI;
+   Go(Stage,[this]
+   {
+    auto* G=Session();
+    Tell(G&&G->Places&&G->Places->LaySaroSurvey(G->Clock(),FS47FreeformSession::NightOf(G->Clock())),TEXT("The survey lies in stones on the gravel by the control room's door. Walk out with the lamp on."));
+   });
+  });
   for(const FWakeLine& L:WakeLines)
   {
    const FWakeLine Line=L;

@@ -332,6 +332,7 @@ public:
  float StoneTickAt(const FVector& Foot) const;
  float CleanDose() const;
  const FS47GeigerSurvey::FWalk* SurveyWalk(const FString& Id) const{return Survey.WalkFor(Id);}
+ const FS47GeigerSurvey::FWalk* NewestSurveyWalk() const{return Survey.Walks().Num()?&Survey.Walks().Last():nullptr;} // N-81 (the latest kept)
  // F10: a survey of 14 readings kept at the first land place, walked on night 9, so that night 10 shows it in stones.
  bool DevSurveyCopy(FString& OutPlace,FVector2D& OutWorld);
  // D45-20261110 (F10): the ring's coals as they are now (shown, heat, smoke and how it is drawn, crackle), and the ring made Hours older.
