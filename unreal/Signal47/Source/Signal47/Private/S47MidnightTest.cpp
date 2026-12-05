@@ -44,10 +44,16 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static FString Card, File, Tag, Route, Order, ShotDir;
 	static FName LastMark;
 	static double LastUse = -10.;
-	static bool TookShopper = false;
+	static bool TookShopper = false, ScannedGoods = false, GotCase = false, ShotCustomer = false;
+	static int32 OrderStep = 0, PlateStep = 0, LastPacket = INDEX_NONE, PacketsChecked = 0, PacketsHeld = 0;
+	static const bool Mind = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightMindTest"));
+	static const bool Intervention = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightDefenseTest"));
+	static const bool WrongCustomer = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightWrongCustomerTest"));
 	static double Started = FPlatformTime::Seconds(), Next = 0., LastProgress = Started;
 	static const bool Caught = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightCaughtTest"));
-	static const bool Hunt = Caught || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
+	static const bool BuyAlarm = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
+	static const bool Duo = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightDuoTest"));
+	static const bool Hunt = Caught || Mind || Duo || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
 	auto Fail = [&](const FString& Detail) {
 		UE_LOG(LogTemp, Error, TEXT("S47 Midnight FAIL: %s (stage %d, work %d, checkout step %d)"), *Detail, LastStage, WorkStep, ActionStep);
 		Finished = true; FPlatformMisc::RequestExitWithStatus(false, 1);
@@ -75,6 +81,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (M->Mode != US47Main::EMode::Title || M->Midnight) return;
 		if (M->Flow->Saves.Active() != PriorActive || M->Flow->Saves.List().Num() != PriorCases) { Fail(TEXT("Case selection or slots changed")); return; }
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
+		if (BuyAlarm && !M->Midnight->bOwnAlarm) { Fail(TEXT("Purchased approach bell missing after title return")); return; }
+		if (M->Midnight->HuntsSurvived != (Hunt ? 1 : 0)) { Fail(TEXT("Hunt history did not match the timecard")); return; }
 		if (M->Midnight->Night != 2) { Fail(TEXT("Next shift did not survive a return to title")); return; }
 		UE_LOG(LogTemp, Display, TEXT("S47 Midnight PASS: %s, six tickets, fleet carbon, paid shop work, closing sheet, case isolation and next shift from title"), Hunt ? TEXT("delayed hunt survived") : TEXT("evidence read, safe close"));
 		Finished = true; FPlatformMisc::RequestExitWithStatus(false, 0); return;
@@ -115,10 +123,57 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (ShotDir.StartsWith(TEXT("/tmp/")) || ShotDir.StartsWith(FPlatformProcess::UserDir()))
 			FScreenshotRequest::RequestScreenshot(ShotDir / (FString(Name) + TEXT(".png")), true, false);
 	};
+	static const bool Power=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightPowerTest"));
+	if(Power && S->Counter->Completed()==1)
+	{
+		static int32 PowerStep=0;
+		if(S->Night!=3 || S->Stage!=Stage::BetweenVisits) { Fail(TEXT("Outage skipped or next customer entered during repair")); return; }
+		if(PowerStep==0 && Use(TEXT("Terminal"),TEXT("no power")))
+		{
+			if(M->UI->Modal() || !S->Station->CircuitMatchesForTest(false)) { Fail(TEXT("Terminal or shop lighting remained powered")); return; }
+			Shot(TEXT("shop-power-out"));
+			for(int32 I=0;I<80;++I) S->Step(.1);
+			++PowerStep;
+		}
+		else if(PowerStep==1 && Use(TEXT("ShopBreaker"),TEXT("Reset shop power")))
+		{
+			if(!S->Station->CircuitMatchesForTest(true)) { Fail(TEXT("Shop lighting or CRT material failed to recover")); return; }
+			++PowerStep;
+		}
+		else if(PowerStep==2 && Use(TEXT("Terminal"),TEXT("Use county records terminal")))
+		{
+			if(!M->UI->Modal() || !Click(TEXT("Search county index"))) { Fail(TEXT("Restored PC could not search county records")); return; }
+			Shot(TEXT("shop-power-restored"));
+			M->UI->Close();
+			++PowerStep;
+		}
+		else if(PowerStep==3)
+		{
+			for(int32 I=0;I<70 && S->Stage==Stage::BetweenVisits;++I) S->Step(.1);
+			if(S->Stage!=Stage::Serving || S->Station->ShopPowerOut()) { Fail(TEXT("Customer queue did not resume after restoring power")); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: night three outage cut tubes and terminal, breaker restored records and customer queue"));
+			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0);
+		}
+		return;
+	}
 	switch (S->Stage)
 	{
 	case Stage::Timecard:
 		Click(TEXT("Clock in")); break;
+	case Stage::BetweenVisits:
+		if ((!Intervention && !BuyAlarm) || OrderStep == 3) break;
+		if (OrderStep == 0 && !M->UI->Modal())
+		{
+			if (Use(TEXT("Terminal"), TEXT("terminal"))) OrderStep = 1;
+		}
+		else if (OrderStep == 1 && Click(TEXT("Station orders and shop condition"))) OrderStep = 2;
+		else if (OrderStep == 2 && Click(BuyAlarm ? TEXT("Install early warning bell for $2.50") : TEXT("Reserve fleet case for $1.50")))
+		{
+			if (BuyAlarm ? !S->bBoughtAlarm : (!S->bOrdered || S->WholesaleNet() != -150)) { Fail(TEXT("Station supplies did not post the selected purchase")); return; }
+			M->UI->Close(); OrderStep = 3;
+		}
+		if (OrderStep < 3) return;
+		break;
 	case Stage::Serving:
 		if (!S->Station->AtCounter()) break;
 		if (!M->UI->Modal())
@@ -133,15 +188,39 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				}
 				Shot(TEXT("shopper")); TookShopper = true; ActionStep = 0; Next = Now + .30; return;
 			}
-			Use(TEXT("Counter")); break;
+			if (ActionStep == 1) Use(TEXT("Terminal"), TEXT("terminal"));
+			else if (ActionStep == 7)
+			{
+				if (Use(TEXT("Merchandise"), TEXT("Scan and bag"))) { ScannedGoods = true; ActionStep = 6; }
+			}
+			else if (ActionStep == 8)
+			{
+				if (!S->Station->Armed())
+				{
+					Use(TEXT("Sidearm"), TEXT("")); break;
+				}
+				if (LastMark != FName(TEXT("CustomerTarget")))
+				{
+					StandAt(M, TEXT("CustomerTarget")); LastMark = TEXT("CustomerTarget"); Next = Now + .55; break;
+				}
+				static bool HeldPhoto = false;
+				if (!HeldPhoto) { Shot(TEXT("armed-clerk")); HeldPhoto = true; Next = Now + .4; break; }
+				const int32 Before = S->Counter->Completed(), Rounds = S->Station->Rounds();
+				if (!S->Fire() || S->Counter->Completed() != Before + 1 || S->Station->Rounds() != Rounds - 1)
+				{ Fail(TEXT("The equipped sidearm did not resolve exactly one physical customer")); return; }
+				if (!S->Reload() || S->Station->Rounds() != Rounds - 1) { Fail(TEXT("Reload was instantaneous or unavailable")); return; }
+				ShotCustomer = true; ActionStep = 0;
+			}
+			else Use(TEXT("Counter"));
+			break;
 		}
 		switch (ActionStep)
 		{
 		case 0:
-			if (ClickChoice(A::ReadID)) { Card = Part(S->Counter->Summary(), TEXT("DOB "), TEXT("\n")); ++ActionStep; }
+			if (ClickChoice(A::ReadID)) { Card = Part(S->Counter->Summary(), TEXT("DOB "), TEXT("\n")); M->UI->Close(); ++ActionStep; }
 			break;
 		case 1:
-			if (ClickChoice(A::Lookup))
+			if (Click(TEXT("Scan presented fuel card")))
 			{
 				File = Part(S->Counter->Summary(), TEXT("County file: "), TEXT("\n\n"));
 				Tag = Part(File, TEXT("key tag "), TEXT("\n"));
@@ -149,14 +228,16 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				Order = Part(File, TEXT("collection: "), TEXT("\n"));
 				if (Card.IsEmpty() || Tag.IsEmpty() || Route.IsEmpty() || Order.IsEmpty()) { Fail(TEXT("Incomplete account and carbon evidence")); return; }
 				Mismatch = !File.Contains(Card); ++ActionStep;
-				if (S->Counter->Completed() == 0) Shot(TEXT("accounts"));
+				if (S->Counter->Completed() == 0) { Shot(TEXT("accounts")); Next = Now + .4; }
 			}
 			break;
-		case 2: case 3: case 4:
+		case 2:
+			M->UI->Close(); ++ActionStep; break;
+		case 3: case 4: case 5:
 		{
 			const A Checks[] = {A::Inspect, A::AskRoute, A::AskAccount};
-			const FString& Expected = ActionStep == 2 ? Tag : (ActionStep == 3 ? Route : Order);
-			if (ClickChoice(Checks[ActionStep-2]))
+			const FString& Expected = ActionStep == 3 ? Tag : (ActionStep == 4 ? Route : Order);
+			if (ClickChoice(Checks[ActionStep-3]))
 			{
 				FString Detail;
 				S->Counter->Summary().Split(TEXT("\n\n"), nullptr, &Detail, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
@@ -165,30 +246,128 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			break;
 		}
 		default:
-			if (!Hunt && Mismatch) { if (ClickChoice(A::Refuse)) ActionStep = 0; }
+			if (Mind && LastPacket != S->Counter->Completed() && ClickChoice(A::InspectPacket))
+			{
+				LastPacket = S->Counter->Completed(); ++PacketsChecked;
+				if (!S->Counter->LatestDetail().Contains(TEXT("PAID AT PUMP")))
+				{
+					if (!ClickChoice(A::HoldPacket)) { Fail(TEXT("The unreceipted packet could not be held")); return; }
+					++PacketsHeld;
+				}
+			}
+			else if (Intervention && !ScannedGoods && S->Counter->Completed() == 0)
+			{
+				M->UI->Close(); ActionStep = 7;
+			}
+			else if (!ShotCustomer && S->Counter->Completed() > 0 && ((Intervention && Mismatch) || (WrongCustomer && !Mismatch)))
+			{
+				M->UI->Close(); ActionStep = 8;
+			}
+			else if (!Hunt && Mismatch) { if (ClickChoice(A::Refuse)) ActionStep = 0; }
 			else if (!ClickChoice(A::Scan) && ClickChoice(A::Serve)) ActionStep = 0;
 			break;
 		}
 		break;
 	case Stage::Pump:
+		if ((Intervention || WrongCustomer) && PlateStep < 5)
+		{
+			if (PlateStep == 0)
+			{
+				const FName Pump = S->PumpNumber == 1 ? FName(TEXT("PumpService")) : FName(TEXT("PumpService2"));
+				if (LastMark != Pump) { StandAt(M, Pump); LastMark = Pump; }
+				else if (S->Prompt().Contains(TEXT("Connect pump"))) ++PlateStep;
+			}
+			else if (PlateStep == 1 && Use(S->PumpNumber == 1 ? TEXT("Plate1") : TEXT("Plate2"), TEXT("license plate"))) ++PlateStep;
+			else if (PlateStep == 2 && Use(TEXT("Terminal"), TEXT("terminal"))) ++PlateStep;
+			else if (PlateStep == 3 && Click(TEXT("Look up noted license plate"))) ++PlateStep;
+			else if (PlateStep == 4 && Click((S->FleetAuthorized() != WrongCustomer) ? TEXT("Authorize fleet charge") : TEXT("Flag fleet charge")))
+			{
+				if (!S->bFleetPosted || S->Station->NotedPlate().IsEmpty() || S->PlateLoss != (WrongCustomer ? 150 : 0))
+				{ Fail(TEXT("Incorrect registration response or fleet deduction")); return; }
+				Shot(TEXT("fleet-record")); ++PlateStep; Next = Now + .4;
+			}
+			break;
+		}
+		if (PlateStep == 5 && M->UI->Modal()) { M->UI->Close(); ++PlateStep; break; }
+		if (Intervention && !GotCase)
+		{
+			if (Use(TEXT("FleetCase"), TEXT("Pick up the wholesale case"))) GotCase = true;
+			break;
+		}
 		Use(S->PumpNumber == 1 ? TEXT("PumpService") : TEXT("PumpService2")); break;
 	case Stage::Dispatch:
 		if (!M->UI->Modal()) Use(TEXT("Counter"));
 		else Click(S->FuelTicket(true) == S->FuelTicket() ? TEXT("Confirm driver's figures") : TEXT("Dispute figures and send the carbon copy"));
 		break;
 	case Stage::Prepare:
+		if (Duo) { StandAt(M, TEXT("JumpWatch")); break; }
 		if (!Hunt) { Fail(TEXT("Correct identifications triggered a hunt")); return; }
+		if (Mind)
+		{
+			static bool ReliefChecked=false;
+			if(!ReliefChecked)
+			{
+				if(!M->UI->Modal()) { Use(TEXT("Relief"),TEXT("relief worker")); return; }
+				const FString Listed=Part(S->Station->ReliefCall(),TEXT("badge C-"),TEXT(" to"));
+				const FString Shown=Part(S->Station->ReliefBadge(),TEXT("C-"),TEXT("."));
+				if(Listed.IsEmpty() || Shown.IsEmpty()) { Fail(TEXT("Relief badge or dispatch number not readable")); return; }
+				const bool Match=Listed==Shown;
+				if(!Click(Match ? TEXT("Sign the visitor into the service bay") : TEXT("Decline access and report the badge"))) return;
+				const FString Verdict=S->Station->EventsReport();
+				if(!Verdict.Contains(Match ? TEXT("authorized clerk signed in") : TEXT("alien copy identified")))
+				{ Fail(TEXT("Relief decision disagrees with physical badge and dispatch call")); return; }
+				ReliefChecked=true;
+				UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified: relief phone %s, badge %s, %s"),*Listed,*Shown,*Verdict);
+			}
+			StandAt(M, TEXT("WatchPumps")); break;
+		}
 		if (Caught) { if (!StandAt(M, TEXT("ForecourtWatch"))) { Fail(TEXT("Missing forecourt approach")); return; } break; }
 		if (!Secured)
 		{
+			static int32 SensorStep=0;
+			const TCHAR* Places[]={TEXT("AlarmKit"),TEXT("BayAlarmPad"),TEXT("BayAlarmPad"),TEXT("FrontAlarmPad")};
+			const TCHAR* Labels[]={TEXT("Take the portable"),TEXT("Arm alarm on bay"),TEXT("Lift the alarm"),TEXT("Arm alarm on front")};
+			if(SensorStep<4)
+			{
+				if(Use(Places[SensorStep],Labels[SensorStep]))
+				{
+					++SensorStep;
+					if(SensorStep==4 && !S->Station->SensorReport().Contains(TEXT("front pad. No contact")))
+					{ Fail(TEXT("Portable alarm did not move from bay to front before contact")); return; }
+				}
+				return;
+			}
 			if (WorkStep == 0 && Use(TEXT("Front"),TEXT("bar on"))) WorkStep = 1;
 			if (WorkStep == 1 && Use(TEXT("Bay"),TEXT("Lower"))) { WorkStep = 0; Secured = true; StandAt(M, TEXT("Cover")); M->Player->SetCrouch(true); }
 		}
 		break;
 	case Stage::Hunt:
+		if (Duo)
+		{
+			static bool HasLeaperPicture=false;
+			if(!HasLeaperPicture) { Shot(TEXT("service-bay-leaper")); HasLeaperPicture=true; return; }
+			S->Station->ProbeDuoForTest(); return;
+		}
+		if (Mind)
+		{
+			if (PacketsChecked != 2 || PacketsHeld != 1 || S->Counter->StockLossCents()) { Fail(TEXT("Map receipt control disagreed with stock loss")); return; }
+			S->Station->ProbeMindForTest(); return;
+		}
 		if (!SawHunt) { SawHunt = true; Shot(TEXT("night-watch")); }
 		break;
 	case Stage::Close:
+		if (Hunt && (!S->Station->SensorStoppedContact() || !S->Station->SensorReport().Contains(TEXT("front pad. One contact"))))
+		{ Fail(TEXT("Portable alarm did not hold a real approaching hunter on the chosen pad")); return; }
+		if (Intervention && !S->Station->EventsReport().Contains(TEXT("clerk signed for")))
+		{
+			if(Use(TEXT("DeliverySlip"),TEXT("prepaid delivery slip")))
+			{
+				if(!S->Station->EventsReport().Contains(TEXT("clerk signed for"))) { Fail(TEXT("Could not file the supply manifest")); return; }
+				Shot(TEXT("supply-delivery"));
+				UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified: physical supply delivery recorded without a till charge"));
+			}
+			break;
+		}
 		if (!S->bFuelPaid || S->DispatchLoss || (Hunt && (!SawHunt || !Secured))) { Fail(TEXT("Missing fleet receipt, clearance or delayed hunt")); return; }
 		if (S->Station->WorkDone() < 3)
 		{
@@ -199,6 +378,21 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		else Use(TEXT("Counter"));
 		break;
 	case Stage::Report:
+		if (Duo) { Fail(TEXT("Two-creature probe ended the shift before the clerk escaped the intake")); return; }
+		if (WrongCustomer)
+		{
+			if (!ShotCustomer || S->Counter->IncidentLossCents() != 1500 || S->Counter->AliensStopped() != 0 || S->bPassed || S->bCaught)
+			{ Fail(TEXT("Local casualty did not post on a surviving, failed shift")); return; }
+			const int32 PreviousSeed = S->Seed;
+			if (!Click(TEXT("Retry this shift"))) break;
+			if (S->Seed != PreviousSeed || S->Counter->IncidentLossCents() || S->Station->Armed()) { Fail(TEXT("Retry retained the incident or equipment")); return; }
+			UE_LOG(LogTemp, Display, TEXT("S47 Midnight PASS: local casualty charged once, failed till and clean retry"));
+			Finished = true; FPlatformMisc::RequestExitWithStatus(false, 0); return;
+		}
+		if (Intervention && (S->Station->Rounds() != 6 || !ScannedGoods || !ShotCustomer || S->Counter->AliensStopped() != 1 || S->Counter->IncidentLossCents() || !S->Station->FleetCaseDelivered() || S->WholesaleNet() != 150))
+		{ Fail(TEXT("Alien intervention or wholesale ledger failed")); return; }
+		if (Intervention) UE_LOG(LogTemp, Display, TEXT("S47 Midnight verified: physical alien intervention and signed wholesale delivery"));
+		if (BuyAlarm && Secured && S->bPassed && S->Station->SensorStoppedContact()) UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified: portable floor alarm moved, tripped once and stopped the hunter; clerk survived behind cover"));
 		if (Caught)
 		{
 			if (!S->bCaught || S->bAbandoned || S->bPassed || S->Counter->EscapedAliens() < 2) { Fail(TEXT("The exposed clerk was not caught")); return; }
@@ -217,6 +411,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	}
 	// Shorten travel and warning time only in this opt-in unattended fixture. Input and transactions use the normal world and UI.
 	if (!M->UI->Modal() && M->Midnight == S && !BackAtTitle)
-		for (int32 I = 0; I < 12 && !M->UI->Modal(); ++I) S->Step(.10);
+		for (int32 I = 0; I < 12 && !M->UI->Modal(); ++I)
+		{
+			if ((Mind || Duo) && S->Stage==Stage::Hunt) break;
+			S->Step(.10);
+		}
 #endif
 }

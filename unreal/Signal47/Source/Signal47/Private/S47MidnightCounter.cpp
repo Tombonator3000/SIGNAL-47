@@ -52,9 +52,10 @@ namespace
 	}
 }
 
-void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber)
+void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed)
 {
 	*this = FS47MidnightCounter();
+	Closed = PriorClosed;
 	FRandomStream Random(static_cast<int32>(HashCombineFast(GetTypeHash(Seed), GetTypeHash(ShiftNumber))));
 	TArray<int32> People;
 	for (int32 I = 0; I < UE_ARRAY_COUNT(Accounts); ++I)
@@ -101,6 +102,35 @@ void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber)
 		const int32 Detail = Random.RandRange(0, UE_ARRAY_COUNT(WithCopiedTag) - 1);
 		Tickets[AvailableSlots[Pick]].Discrepancies = bCopiedTag ? WithCopiedTag[Detail] : WithMatchingTag[Detail];
 		AvailableSlots.RemoveAtSwap(Pick);
+	}
+	// Keep living drivers in the legitimate slots. A closed identity can still be copied by a visitor.
+	for (int32 I = 0; I < Tickets.Num() && !Closed.IsEmpty(); ++I)
+	{
+		if (Tickets[I].Discrepancies || !IsDeceased(People[I])) continue;
+		int32 Donor = INDEX_NONE;
+		for (int32 Slot = 0; Slot < People.Num(); ++Slot)
+		{
+			if (IsDeceased(People[Slot]) || (Tickets.IsValidIndex(Slot) && !Tickets[Slot].Discrepancies)) continue;
+			Donor = Slot;
+			break;
+		}
+		if (Donor != INDEX_NONE) People.Swap(I, Donor);
+		else Tickets[I].Discrepancies = WithMatchingTag[Random.RandRange(0, UE_ARRAY_COUNT(WithMatchingTag)-1)];
+	}
+	for (int32 I = 0; I < Tickets.Num(); ++I)
+	{
+		FTicket& Ticket = Tickets[I];
+		Ticket.AccountIndex = People[I];
+		if (Ticket.CopyIndex % UE_ARRAY_COUNT(Shapes) == Ticket.AccountIndex % UE_ARRAY_COUNT(Shapes))
+			Ticket.CopyIndex = (Ticket.AccountIndex+1) % UE_ARRAY_COUNT(Accounts);
+	}
+	if (ShiftNumber > 1)
+	{
+		// Receipt status is assigned separately from the customer identity.
+		const int32 Unpaid = Random.RandRange(0, CustomersPerShift - 1);
+		const int32 Paid = (Unpaid + Random.RandRange(1, CustomersPerShift - 1)) % CustomersPerShift;
+		Tickets[Unpaid].Packet = ES47MapPacket::WithoutReceipt;
+		Tickets[Paid].Packet = ES47MapPacket::WithReceipt;
 	}
 	for (const FTicket& Ticket : Tickets)
 	{
@@ -155,9 +185,82 @@ FString FS47MidnightCounter::TagStamp(int32 TagIndex)
 	return Accounts[TagIndex].Tag;
 }
 
+int32 FS47MidnightCounter::NextProduct() const
+{
+	if (!bAtCounter) return INDEX_NONE;
+	const auto& Basket = Tickets[TicketsClosed].Products;
+	return Basket.IsValidIndex(Scanned) ? Basket[Scanned] : INDEX_NONE;
+}
+
+FString FS47MidnightCounter::NextProductName() const
+{
+	const int32 Index = NextProduct();
+	return Index == INDEX_NONE ? FString() : FString(Products[Index].Name);
+}
+
+ES47MapPacket FS47MidnightCounter::MapPacket() const
+{
+	return bAtCounter && !Tickets[TicketsClosed].bPacketHeld ? Tickets[TicketsClosed].Packet : ES47MapPacket::None;
+}
+
 FString FS47MidnightCounter::CustomerName() const
 {
 	return bAtCounter ? Accounts[Appearance()].Name : TEXT("");
+}
+
+TArray<int32> FS47MidnightCounter::FindAccounts(const FString& Search)
+{
+	const FString Query = Search.TrimStartAndEnd();
+	TArray<int32> Matches;
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Accounts); ++Index)
+	{
+		if (Query.IsEmpty() || AccountLabel(Index).Contains(Query)) Matches.Add(Index);
+	}
+	return Matches;
+}
+
+FString FS47MidnightCounter::AccountLabel(int32 Index)
+{
+	if (Index < 0 || Index >= UE_ARRAY_COUNT(Accounts)) return {};
+	return FString::Printf(TEXT("%s   %s"), Accounts[Index].Account, Accounts[Index].Name);
+}
+
+bool FS47MidnightCounter::IsDeceased(int32 Index) const
+{
+	return Index >= 0 && Index < UE_ARRAY_COUNT(Accounts) && Closed.Contains(Accounts[Index].Account);
+}
+
+FString FS47MidnightCounter::RegistrySummary() const
+{
+	TArray<FString> Names;
+	for (int32 I=0; I<UE_ARRAY_COUNT(Accounts); ++I)
+		if (IsDeceased(I)) Names.Add(Accounts[I].Name);
+	return Names.IsEmpty() ? FString() : TEXT("County death notices: ") + FString::Join(Names, TEXT(", "));
+}
+
+FString FS47MidnightCounter::AccountFile(int32 Index) const
+{
+	if (Index < 0 || Index >= UE_ARRAY_COUNT(Accounts)) return {};
+	const FAccount& Owner = Accounts[Index];
+	return FString::Printf(TEXT("County file: %s   %s   DOB %s   key tag %s, stamped %s\nTonight: %s   /   collection: %s"),
+		Owner.Name, Owner.Account, Owner.Birth, *TagShape(Index), *TagStamp(Index), Owner.Dispatch, Owner.Docket)
+		+ (IsDeceased(Index) ? TEXT("\nStatus: DECEASED / fuel privileges withdrawn.") : TEXT("\nStatus: ACTIVE"));
+}
+
+FString FS47MidnightCounter::PresentedCard() const
+{
+	if (!bAtCounter) return {};
+	const FTicket& Ticket = Tickets[TicketsClosed];
+	const FAccount& Owner = Accounts[Ticket.AccountIndex];
+	const FAccount& BirthRecord = Accounts[(Ticket.Discrepancies & Birth) ? Ticket.CopyIndex : Ticket.AccountIndex];
+	return FString::Printf(TEXT("Card: %s   %s   DOB %s"), Owner.Name, Owner.Account, BirthRecord.Birth);
+}
+
+bool FS47MidnightCounter::PullAccount(int32 Index)
+{
+	if (Index < 0 || Index >= UE_ARRAY_COUNT(Accounts)) return false;
+	if (bAtCounter && Index == Appearance()) bUsedFile = true;
+	return true;
 }
 
 FString FS47MidnightCounter::Summary() const
@@ -167,20 +270,18 @@ FString FS47MidnightCounter::Summary() const
 		return LastDetail;
 	}
 	const FTicket& Ticket = Tickets[TicketsClosed];
-	const FAccount& Owner = Accounts[Ticket.AccountIndex];
-	const FAccount& Shown = Accounts[Ticket.CopyIndex];
 	FString Page = FString::Printf(TEXT("Sale %d/%d   |   %d/%d bagged   |   %s"), TicketsClosed + 1,
 		CustomersPerShift, Scanned, Ticket.Products.Num(), *TillAmount(SubtotalCents));
 	if (bReadCard)
 	{
-		Page += FString::Printf(TEXT("\nCard: %s   %s   DOB %s"), Owner.Name, Owner.Account,
-			(Ticket.Discrepancies & Birth) ? Shown.Birth : Owner.Birth);
+		Page += TEXT("\n") + PresentedCard();
 	}
 	if (bUsedFile)
 	{
-		Page += FString::Printf(TEXT("\nCounty file: %s   %s   DOB %s   key tag %s, stamped %s\nTonight: %s   /   collection: %s"),
-			Owner.Name, Owner.Account, Owner.Birth, *TagShape(Ticket.AccountIndex), *TagStamp(Ticket.AccountIndex), Owner.Dispatch, Owner.Docket);
+		Page += TEXT("\n") + AccountFile(Ticket.AccountIndex);
 	}
+	if (MapPacket() != ES47MapPacket::None)
+		Page += TEXT("\nA sealed map packet lies apart from this basket. Pump-paid packets carry a blue slip.");
 	return Page + TEXT("\n\n") + LastDetail;
 }
 
@@ -193,7 +294,7 @@ TArray<FS47MidnightChoice> FS47MidnightCounter::Choices() const
 	}
 	TArray<FS47MidnightChoice> Result = {
 		{A::Inspect, TEXT("Inspect the brass key tag")}, {A::ReadID, TEXT("Read the fuel card")},
-		{A::Lookup, TEXT("Scan the fuel card at the dispatch terminal")}, {A::AskRoute, TEXT("Ask where dispatch sent them")},
+		{A::AskRoute, TEXT("Ask where dispatch sent them")},
 		{A::AskAccount, TEXT("Ask what they were sent to collect")}
 	};
 	const FTicket& Ticket = Tickets[TicketsClosed];
@@ -205,6 +306,11 @@ TArray<FS47MidnightChoice> FS47MidnightCounter::Choices() const
 	else
 	{
 		Result.Add({A::Serve, FString::Printf(TEXT("Ring up sale   %s"), *TillAmount(SubtotalCents))});
+	}
+	if (MapPacket() != ES47MapPacket::None)
+	{
+		Result.Add({A::InspectPacket, TEXT("Check the map packet for its pump receipt")});
+		Result.Add({A::HoldPacket, TEXT("Hold the map packet as unpaid stock")});
 	}
 	Result.Add({A::Refuse, TEXT("Block sale and flag suspected impersonation")});
 	return Result;
@@ -231,9 +337,9 @@ bool FS47MidnightCounter::Choose(ES47MidnightAction Action)
 		LastDetail = TEXT("The signature is worn smooth under the laminate. The account number and date are clear.");
 		return true;
 	case A::Lookup:
-		bUsedFile = true;
-		LastDetail = TEXT("County dispatch confirmed this run by landline before opening. Check the card, key tag and driver's answers against the file.");
-		return true;
+		bReadCard = true;
+		LastDetail = TEXT("Fuel card read. Compare its date and the driver's answers with the county file.");
+		return PullAccount(Appearance());
 	case A::AskRoute:
 		LastDetail = FString::Printf(TEXT("\"Dispatch sent me to %s tonight.\""),
 			(Ticket.Discrepancies & Route) ? Shown.Dispatch : Owner.Dispatch);
@@ -253,6 +359,22 @@ bool FS47MidnightCounter::Choose(ES47MidnightAction Action)
 		LastDetail = FString::Printf(TEXT("Scanner chirps. %s goes into the bag. Subtotal %s."), Product.Name, *TillAmount(SubtotalCents));
 		return true;
 	}
+	case A::InspectPacket:
+		if (MapPacket() == ES47MapPacket::None) return false;
+		LastDetail = Ticket.Packet == ES47MapPacket::WithReceipt
+			? TEXT("The blue slip is stamped PAID AT PUMP for one county map packet on this shift.")
+			: TEXT("There is only the stock label on the wrapper. No pump receipt is tucked under the band.");
+		return true;
+	case A::HoldPacket:
+		if (MapPacket() == ES47MapPacket::None) return false;
+		Ticket.bPacketHeld = true;
+		if (Ticket.Packet == ES47MapPacket::WithReceipt)
+		{
+			StockLoss += 100;
+			LastDetail = TEXT("The customer produces the paid slip. You return the packet and issue a $1 service credit.");
+		}
+		else LastDetail = TEXT("The packet has no receipt. You put it back behind the till and record the recovered stock.");
+		return true;
 	case A::Serve:
 		if (Scanned != Ticket.Products.Num())
 		{
@@ -263,13 +385,30 @@ bool FS47MidnightCounter::Choose(ES47MidnightAction Action)
 		AliensServed += (Ticket.Discrepancies != 0);
 		LastDetail = FString::Printf(TEXT("Receipt %02d. %s paid %s and took the bag."), TicketsClosed + 1, Owner.Name, *TillAmount(SubtotalCents));
 		break;
+	case A::Shoot:
+		Ticket.bShot = true;
+		if (Ticket.Discrepancies)
+		{
+			++AlienIncidents;
+			LastDetail = TEXT("The customer's outline slips and vanishes from the counter. Dispatch logs an alien stopped.");
+		}
+		else
+		{
+			++LocalIncidents;
+			Closed.AddUnique(Owner.Account);
+			LastDetail = TEXT("Dispatch records the driver's death and closes the county account. A $15 incident charge is recorded.");
+		}
+		break;
 	case A::Refuse:
 		LocalsRefused += (Ticket.Discrepancies == 0);
-		LastDetail = FString::Printf(TEXT("Dispatch log %02d: suspicious card use reported for %s. Sale blocked. Goods retained."), TicketsClosed + 1, Owner.Name);
+		LastDetail = FString::Printf(TEXT("Dispatch log %02d: suspicious card use reported for %s. Sale blocked. The grocery basket stays at the till."), TicketsClosed + 1, Owner.Name);
+		if (MapPacket() != ES47MapPacket::None) LastDetail += TEXT(" The driver leaves with the separate map packet.");
 		break;
 	default:
 		return false;
 	}
+	if (Ticket.Packet == ES47MapPacket::WithoutReceipt && !Ticket.bPacketHeld && !Ticket.bShot)
+		StockLoss += 225;
 	bAtCounter = false;
 	++TicketsClosed;
 	return true;
@@ -286,9 +425,13 @@ FString FS47MidnightCounter::EndReport() const
 	for (const FTicket& Ticket : Tickets)
 	{
 		const bool bAlien = Ticket.Discrepancies != 0;
-		const TCHAR* Outcome = bAlien ? (Ticket.bServed ? TEXT("alien admitted") : TEXT("alien turned away"))
+		const TCHAR* Outcome = Ticket.bShot ? (bAlien ? TEXT("alien stopped at the till") : TEXT("local shot, $15 charge")) : bAlien ? (Ticket.bServed ? TEXT("alien admitted") : TEXT("alien turned away"))
 			: (Ticket.bServed ? TEXT("local served") : TEXT("local turned away"));
 		Report += FString::Printf(TEXT("\n%s: %s"), Accounts[Ticket.AccountIndex].Name, Outcome);
+		if (Ticket.Packet == ES47MapPacket::WithoutReceipt)
+			Report += Ticket.bPacketHeld || Ticket.bShot ? TEXT(" / map stock recovered") : TEXT(" / unreceipted map left the shop (-$2.25)");
+		else if (Ticket.Packet == ES47MapPacket::WithReceipt && Ticket.bPacketHeld)
+			Report += TEXT(" / paid map challenged (-$1 credit)");
 		if (bAlien)
 		{
 			TArray<FString> Details;
@@ -307,6 +450,11 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 	using A = ES47MidnightAction;
 	FS47MidnightCounter Clerk;
 	Clerk.Start(47);
+	const auto NameSearch = FindAccounts(TEXT("   aragon "));
+	const auto NumberSearch = FindAccounts(TEXT("c-118"));
+	Check(NameSearch.Num() == 1 && NumberSearch == NameSearch && FindAccounts(TEXT("not filed")).IsEmpty()
+		&& FindAccounts(TEXT("")).Num() == UE_ARRAY_COUNT(Accounts) && !Clerk.Choose(A::Lookup),
+		TEXT("Midnight terminal searches filed names or account numbers and cannot scan an empty till"));
 	bool bEvidenceMatches = true;
 	bool bNoDoublePosting = true;
 	int32 CopiedTags = 0, AliensWithMatchingTag = 0;
@@ -323,6 +471,8 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 		const FAccount& File = Accounts[Clerk.Appearance()];
 		Clerk.Choose(A::ReadID);
 		int32 Mismatches = !Clerk.Summary().Contains(File.Birth);
+		Clerk.PullAccount((Clerk.Appearance() + 1) % UE_ARRAY_COUNT(Accounts));
+		bEvidenceMatches &= !Clerk.Summary().Contains(TEXT("County file: "));
 		Clerk.Choose(A::Lookup);
 		bEvidenceMatches &= Clerk.Summary().Contains(File.Birth) && Clerk.Summary().Contains(File.Dispatch)
 			&& Clerk.Summary().Contains(File.Docket) && Clerk.Summary().Contains(File.Tag);
@@ -370,6 +520,89 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 			Clerk.Choose(A::Serve);
 		}
 	}
+	bool StockChecks = true, AlienWithoutSlip = false, LocalWithoutSlip = false;
+	for (int32 Seed = 1; Seed <= 16; ++Seed)
+	{
+		FS47MidnightCounter Checked, Missed;
+		Checked.Start(Seed, 2);
+		Missed.Start(Seed, 2);
+		int32 Paid = 0, Recovered = 0;
+		while (Checked.BeginCustomer() && Missed.BeginCustomer())
+		{
+			const ES47MapPacket Packet = Checked.MapPacket();
+			if (Packet != ES47MapPacket::None)
+			{
+				Paid += Packet == ES47MapPacket::WithReceipt;
+				Recovered += Packet == ES47MapPacket::WithoutReceipt;
+				const bool Alien = Checked.Tickets[Checked.Completed()].Discrepancies != 0;
+				AlienWithoutSlip |= Packet == ES47MapPacket::WithoutReceipt && Alien;
+				LocalWithoutSlip |= Packet == ES47MapPacket::WithoutReceipt && !Alien;
+				StockChecks &= Checked.Choose(A::InspectPacket)
+					&& (Checked.LatestDetail().Contains(TEXT("PAID AT PUMP")) == (Packet == ES47MapPacket::WithReceipt));
+				StockChecks &= Checked.Choose(A::HoldPacket) && !Checked.Choose(A::HoldPacket);
+			}
+			Checked.Choose(A::Refuse);
+			Missed.Choose(A::Refuse);
+		}
+		StockChecks &= Paid == 1 && Recovered == 1 && Checked.StockLossCents() == 100 && Missed.StockLossCents() == 225;
+	}
+	Check(StockChecks && AlienWithoutSlip && LocalWithoutSlip && Clerk.StockLossCents() == 0,
+		TEXT("Midnight stock: one paid and one unreceipted packet after night one, slips independent of identity, losses posted once"));
+	FS47MidnightCounter Roster;
+	Roster.Start(47);
+	Roster.BeginCustomer(); // The first visitor in a fresh file is the tutorial's genuine local.
+	const int32 Deceased = Roster.Appearance();
+	const TArray<FString> ClockIn = Roster.ClosedAccounts();
+	Roster.Choose(A::Shoot);
+	const TArray<FString> AfterIncident = Roster.ClosedAccounts();
+	bool StatusCorrect = AfterIncident.Num() == 1 && Roster.AccountFile(Deceased).Contains(TEXT("DECEASED"));
+	Roster.Start(47, 1, ClockIn);
+	Roster.BeginCustomer();
+	StatusCorrect &= Roster.Appearance() == Deceased && !Roster.IsDeceased(Deceased);
+	bool CopiedDeadIdentity = false;
+	for (int32 Day=2; Day<=16; ++Day)
+	{
+		Roster.Start(47, Day, AfterIncident);
+		StatusCorrect &= Roster.IsDeceased(Deceased);
+		for (const auto& Ticket : Roster.Tickets)
+		{
+			if (Ticket.AccountIndex != Deceased) continue;
+			CopiedDeadIdentity = true;
+			StatusCorrect &= Ticket.Discrepancies != 0;
+		}
+	}
+	TArray<FString> ClosedFiles;
+	for (int32 I=0; I<UE_ARRAY_COUNT(Accounts); ++I)
+	{
+		ClosedFiles.Add(Accounts[I].Account);
+		Roster.Start(47, 10, ClosedFiles);
+		int32 LegitimateCents = 0, LocalCount = 0;
+		TSet<int32> Identities;
+		for (const auto& Ticket : Roster.Tickets)
+		{
+			Identities.Add(Ticket.AccountIndex);
+			if (Ticket.Discrepancies) continue;
+			StatusCorrect &= !Roster.IsDeceased(Ticket.AccountIndex);
+			++LocalCount;
+			for (int32 Product : Ticket.Products) LegitimateCents += Products[Product].Cents;
+		}
+		StatusCorrect &= Identities.Num() == CustomersPerShift && LegitimateCents + 100 >= Roster.QuotaCents();
+		if (ClosedFiles.Num() == UE_ARRAY_COUNT(Accounts)-1) StatusCorrect &= LocalCount==1;
+		if (ClosedFiles.Num() == UE_ARRAY_COUNT(Accounts)) StatusCorrect &= LocalCount==0 && Roster.QuotaCents()==100;
+	}
+	Check(StatusCorrect && CopiedDeadIdentity,
+		TEXT("Midnight records: a death follows its account across shifts, copied dead identities are always aliens; retry restores clock-in and the till stays attainable with one or zero living drivers"));
+	FS47MidnightCounter Armed;
+	Armed.Start(47);
+	while (Armed.BeginCustomer())
+	{
+		Armed.Choose(A::Scan);
+		Armed.Choose(A::Shoot);
+	}
+	Check(Armed.AliensStopped() >= 2 && Armed.IncidentLossCents() == (CustomersPerShift - Armed.AliensStopped()) * 1500
+		&& !Armed.EscapedAliens() && !Armed.SalesCents() && !Armed.Choose(A::Shoot)
+		&& Armed.EndReport().Contains(TEXT("alien stopped")) && Armed.EndReport().Contains(TEXT("local shot")),
+		TEXT("Midnight sidearm: each incident closes one ticket, charges only locals, and prevents an admitted alien"));
 	Check(Clerk.Completed() == CustomersPerShift && Clerk.WrongRefusals() == 1 && Clerk.EscapedAliens() >= 2,
 		TEXT("Midnight shift: a fresh till and the same roster record a wrongful refusal and admitted aliens"));
 }

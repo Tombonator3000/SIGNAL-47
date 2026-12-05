@@ -18,6 +18,8 @@ public:
 	void Step(double Dt);
 	void Stop();
 	void Use();
+	bool Fire();
+	bool Reload();
 	FString Prompt() const;
 
 private:
@@ -35,13 +37,32 @@ private:
 	bool bFuelPaid = false, bClaimMatches = false;
 	FString FuelTicket(bool Claim = false) const;
 	void ConfirmDispatch(bool Accept);
+	int32 FleetIndex = 0, PlateLoss = 0;
+	bool bFleetOpened = false, bFleetPosted = false, bFleetApproved = false;
+	void PostFleet(bool Approve);
+	bool FleetAuthorized() const;
+	FString FleetAudit() const;
 	void SetStage(EStage Next, int32 Minute);
 	void BeginNight();
 	void NextVisit();
-	void ResolveVisit(ES47MidnightAction Action);
+	void ResolveVisit(ES47MidnightAction Action, bool bAtWorldScanner = false);
 	void OpenLedger();
+	void OpenTerminal();
+	FString TerminalQuery, TerminalReply;
+	int32 TerminalAccount = INDEX_NONE;
+	bool bSearchResults = false;
+	void OpenRelief();
 	void OpenDispatch();
 	void OpenTimecard();
+	void OpenStationBook();
+	int32 WholesaleNet() const;
+	int32 NetTill() const;
+	TArray<FString> ClosedAtClockIn;
+	int32 OpeningFloat = 300;
+	int32 HuntsSurvived = 0;
+	bool bOrdered = false;
+	bool bOwnAlarm = false, bBoughtAlarm = false;
+	TArray<FString> Reviews;
 	void OpenReport();
 	void Finish(bool Caught);
 	void BeginHunt();

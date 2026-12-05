@@ -1,5 +1,6 @@
 #include "S47Walker.h"
 #include "S47Handling.h"
+#include "S47MidnightShift.h"
 
 #include "Camera/CameraComponent.h"
 #include "Engine/GameViewportClient.h"
@@ -590,8 +591,14 @@ void AS47Walker::Tick(float DeltaSeconds)
 	if (!bInput || !Inter.IsValid()) return;
 	if (const US47Main* Main = US47Main::Get(this); Main && Main->Midnight)
 	{
-		if (PC && OnUse && (S47Keys::Pressed(PC, TEXT("use")) || PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)))
-			OnUse(TEXT("midnight:station"));
+		if (PC)
+		{
+			const bool Click=PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
+			const bool Trigger=S47Gamepad::Pressed(EKeys::Gamepad_RightTrigger);
+			if ((PC->WasInputKeyJustPressed(EKeys::R) || S47Gamepad::Pressed(EKeys::Gamepad_LeftShoulder)) && Main->Midnight->Reload()) return;
+			if ((Click || Trigger) && Main->Midnight->Fire()) return;
+			if (OnUse && (S47Keys::Pressed(PC,TEXT("use")) || Click)) OnUse(TEXT("midnight:station"));
+		}
 		return;
 	}
 	Focused = Inter->Update(Camera->GetComponentLocation(), Camera->GetForwardVector());
