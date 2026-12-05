@@ -444,6 +444,17 @@ void FS47DevFreeform::AddDirector(FS47DevEvents& E)
   Al->DevStoodAhead(40.);Al->bDevFinale=true;
   Tell(true,TEXT("Raise the camera over open ground and take a photograph: someone small stands 40 m ahead. Develop it at SARO."),8);
  });
+ // N-90 FILM-FOG-20261205 (s47.body.FilmFog): the film under the body's dose
+ AddDev(E,Orbs,TEXT("Photo: the film fogged by the body"),TEXT("the next free frame is taken as if you had come to hours ago: veiled over the whole frame, its grade one step lower (never below FAINT); s47.body.FilmFog must be 1 (log: S47: photo: veiled by the body (grade Clear -> Fair)); develop it, the back says FOGGED and the wall line says Veiled over the whole frame"),[this]
+ {
+  FS47Album* Al=M&&M->Night?M->Night->Album.Get():nullptr;
+  if(!Al||!M->FieldCamera){Tell(false,TEXT("Freeform only: no camera"));return;}
+  if(!FS47Album::FogOn()){Tell(false,TEXT("s47.body.FilmFog is 0: the film is as before"));return;}
+  if(Al->Left()<=0){Tell(false,TEXT("no film left"));return;}
+  M->FieldCamera->bHave=true;M->FieldCamera->Sync();
+  Al->bDevVeil=true;
+  Tell(true,TEXT("Take a photograph and develop it at SARO: it is FOGGED, a step lower."),8);
+ });
  AddDev(E,Orbs,TEXT("In the dark among the antennas"),TEXT("21:00, the same event at night"),[Orb]{Orb(21,23.2,TEXT("The low lights in the dark. They flee at 7 m."));});
  // AGENDA2-EYES-AWAY-20261124: one of them away from the station, out on the land, now, where you are (FS47SkyVisitors::DevEyesAway)
  E.AddFreeform(Orbs,TEXT("Somewhere on the land, searching"),TEXT("now, where you are: one low light sweeping over the nearest place in sight, 120 to 1400 m off"),[this]

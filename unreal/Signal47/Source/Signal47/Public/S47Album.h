@@ -109,6 +109,9 @@ struct FS47AlbumShot
 	/** PHOTO-GAZE-20261203 (S47PhotoGaze.h, s47.photo.GazeProof): the watched thing (its gaze id) this frame showed, in the frame with a
 	 *  clear line from the lens, while it stood; empty none. Saved as "gz", only when set. */
 	FString GazeSeen;
+	/** N-90 FILM-FOG-20261205 (s47.body.FilmFog): taken while the body still reads over the background (N-64), so the whole frame is veiled and
+	 *  its grade one step lower (S47Album VeilGrade). Said on the print's back and the darkroom wall. Saved as "veil", only when set. */
+	bool bVeiled = false;
 	bool IsDeveloped() const { return LabStage < 0 || LabStage == 3; }
 	/** Where the things the story looks for are on the print (u, v from the top left), by target. */
 	TArray<TPair<FString, FVector2D>> Targets;
@@ -177,6 +180,8 @@ struct FS47AlbumDeps
 	TFunction<bool(TArray<FVector>& OutLights, S47HiveMark::FMark& OutMk, int32& OutNight)> MarkLights;
 	/** STOOD-FINALE-20261205 (N-80): the crew's leaving is under way now (the leaving show active, Show 1). */
 	TFunction<bool()> Departure;
+	/** N-90 (s47.body.FilmFog): the body's own reading now, over the background (S47Geiger::BodyReadAt since the last taking, held); 0 when not taken. */
+	TFunction<float()> BodyRead;
 };
 
 class SIGNAL47_API FS47Album
@@ -206,6 +211,18 @@ public:
 	/** STOOD-FINALE-20261205 (s47.photo.StoodFinale, N-80): on, the first free frame taken while the leaving is under way, from 22:00, at SARO,
 	 *  keeps the figure on the nearest old place (the week's quota and the 22:00 night rule do not hold; StoodPick with bFinale, range 60 m). Once a night, saved. 0: as N-66. */
 	static bool StoodFinaleOn();
+	/** N-90 FILM-FOG-20261205 (s47.body.FilmFog): on, a frame taken while the body still reads FogAt or more over the background (about the first
+	 *  forty hours after a taking) is developed veiled over the whole frame, and its grade (never below Faint) one step lower, so the claim pays
+	 *  less and Dr. Ward reads less in it. 0: as before. */
+	static bool FogOn();
+	static constexpr float FogAt = 0.09f;
+	/** The pure rule: the grade after the veil. Unchanged with the switch off, below FogAt, when already veiled, at Faint or ungraded. */
+	static int32 VeilGrade(int32 Grade, float Dose, bool bAlready, bool bOn);
+	/** The pure rule: is a frame veiled by this dose (switch on, a finite dose at FogAt or more). */
+	static bool VeilsAt(float Dose, bool bOn);
+	/** What the back of a veiled print and the wall say; empty when not veiled. */
+	static FString VeilTail(bool bVeiled);
+	static FString VeilLine(bool bVeiled);
 	/** The pure rule: the hour (22:00 to 06:00) and the leaving under way (the show runs on night 30). */
 	static bool StoodFinaleNow(double Hour, bool bDeparting);
 	/** The flag is spent only by the real last print (not F10's) whose own stood figure is in the frame (a glimpse's NOBODY does not count). */
@@ -214,6 +231,7 @@ public:
 	static TOptional<FStood> StoodCommon(const TArray<FS47AlbumShot>& Shots, const FString& Scene, const FVector& NowEye, int32 Night);
 	/** F10: the next free frame is the last print, at once (the forced place is Dev ahead, as DevStoodAhead). */
 	bool bDevFinale = false;
+	bool bDevVeil = false; // N-90: F10, the next free frame is taken under the body's dose
 	/** F10: the next free frame has one on the place Dev ahead of the lens, whatever the night, hour and week (tests, the developer menu). */
 	TOptional<FVector> DevStoodEye;
 	void DevStoodAhead(double Metres) { const FS47Cam C = PhotoCam(); DevStoodEye = C.Pos + FVector(C.Forward.X, 0, C.Forward.Z).GetSafeNormal() * Metres; }
