@@ -675,6 +675,7 @@ void FS47PhotoLab::BenchDone(const FString& Id, const FString& TankLine)
 	// PHOTO-GRADE-20261124 (s47.photo.Grade): the grade on the back, seen now that it is developed
 	if (Finished && Finished->Grade >= 0 && S47PhotoLoop::Grade()) Done.Add(S47Kit::Text(S47PhotoLoop::GradeBackLine(Finished->Grade)));
 	if (Finished) if (const FString Gz = S47PhotoGaze::SeenBackLine(Finished->GazeSeen); !Gz.IsEmpty()) Done.Add(S47Kit::Text(Gz)); // PHOTO-GAZE-20261203
+	if (Finished) if (const FString Vl = FS47Album::VeilLine(Finished->bVeiled); !Vl.IsEmpty()) Done.Add(S47Kit::Text(Vl)); // N-90 FILM-FOG-20261205
 	if (AtBench > 0) Done.Add(S47Kit::Text(S47LoopDesk::BenchLine(AtBench)));
 	// PHOTO-LOOP-20261122 (s47.photo.Coherence): what was paid with a known landmark in the frame says so on the print, in the hand
 	if (AtBench > 0 && Finished && S47PhotoLoop::Coherence()) if (const FString Mark = S47PhotoLoop::LandmarkIn(Finished->Targets, false); !Mark.IsEmpty()) Done.Add(S47Kit::Text(S47PhotoLoop::PrintLine(Mark)));

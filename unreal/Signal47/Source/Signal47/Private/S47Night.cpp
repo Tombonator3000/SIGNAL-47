@@ -10,6 +10,8 @@
 #include "S47SaroSeam.h"
 #include "S47SaroYardReadable.h"
 #include "S47Freeform.h"
+#include "S47Aftermath.h"
+#include "S47GeigerSurvey.h"
 #include "S47HiveAuthor.h"
 #include "S47Hive.h"
 #include "S47NightTally.h"
@@ -309,6 +311,14 @@ void US47Night::Init(US47Main* InM)
 	// week 1 any of the low lights on the week's one night, week 2 the lights on a night the Hive lures; never a row already laid as the mark
 	// STOOD-FINALE-20261205 (s47.photo.StoodFinale): the leaving show is under way
 	A.Departure = [Self] { return Self.IsValid() && Self->M->IsFreeform() && Self->M->SkyVisitors && Self->M->SkyVisitors->FormationData().bActive && Self->M->SkyVisitors->FormationData().Show == 1; };
+	// N-90 FILM-FOG-20261205 (s47.body.FilmFog): the body's reading over the background since the last taking (N-64); 0 before any taking
+	A.BodyRead = [Self]() -> float
+	{
+		if (!Self.IsValid() || !Self->M->IsFreeform() || !Self->M->Freeform || !Self->M->Freeform->Aftermath) return 0.f;
+		const double Taken = Self->M->Freeform->Aftermath->TakenClock();
+		if (Taken <= 0) return 0.f;
+		return S47Geiger::BodyReadAt(Self->M->Freeform->Clock() - Taken, true, true);
+	};
 	A.MarkLights = [Self](TArray<FVector>& OutLights, S47HiveMark::FMark& OutMk, int32& OutNight)
 	{
 		if (!Self.IsValid() || !S47HiveMark::RestOn() || !Self->M->IsFreeform() || !Self->M->Freeform || !Self->M->SkyVisitors || !Self->M->FieldCamera) return false;

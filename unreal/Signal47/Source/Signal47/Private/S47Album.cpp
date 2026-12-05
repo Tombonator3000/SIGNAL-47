@@ -4,6 +4,7 @@
 #include "S47PhotoOwn.h"
 #include "S47PhotoLoop.h"
 #include "S47PhotoGaze.h"
+#include "S47GeigerSurvey.h"
 
 #include "CollisionQueryParams.h"
 #include "Components/PrimitiveComponent.h"
@@ -59,6 +60,19 @@ namespace S47AlbumStood
 	int32 NightAt(double Clock) { return FMath::Max(1, int32(FMath::FloorToDouble((Clock - 8 * 3600.) / 86400.)) + 1); }
 }
 
+namespace S47AlbumFog
+{
+	TAutoConsoleVariable<int32> CvFilmFog(TEXT("s47.body.FilmFog"), 1, TEXT("FILM-FOG-20261205 (N-90): 1 a frame taken while the body still reads over the background after a taking (N-64, about the first forty hours) is developed veiled over the whole frame, the edges too, and its grade one step lower (never below FAINT, never twice), so the claim pays less. Said on the print's back and the darkroom wall. 0: exactly as before."));
+}
+bool FS47Album::FogOn() { return S47AlbumFog::CvFilmFog.GetValueOnGameThread() != 0; }
+bool FS47Album::VeilsAt(float Dose, bool bOn) { return bOn && FMath::IsFinite(Dose) && Dose >= FogAt; }
+int32 FS47Album::VeilGrade(int32 Grade, float Dose, bool bAlready, bool bOn)
+{
+	if (!VeilsAt(Dose, bOn) || bAlready || Grade <= S47PhotoLoop::GradeFaint) return Grade;
+	return Grade - 1;
+}
+FString FS47Album::VeilTail(bool bVeiled) { return bVeiled && FogOn() ? FString(TEXT(" / FOGGED")) : FString(); }
+FString FS47Album::VeilLine(bool bVeiled) { return bVeiled && FogOn() ? FString(TEXT("Veiled over the whole frame, the edges too.")) : FString(); }
 bool FS47Album::StoodFinaleOn() { return S47AlbumStood::CvStoodFinale.GetValueOnGameThread() != 0; }
 bool FS47Album::StoodFinaleNow(double Hour, bool bDeparting) { return bDeparting && (Hour >= 22.0 || Hour < 6.0); }
 bool FS47Album::StoodFinaleSpent(bool bFinal, bool bDev, bool bFigureInFrame) { return bFinal && !bDev && bFigureInFrame; }
@@ -271,8 +285,13 @@ FS47AlbumShot FS47Album::Expose()
 			{ HmNight = HmAsked; HmGain = HmMk.Stage == S47HiveMark::EStage::Three ? .7f : .85f; }
 		}
 	}
-	if (bFace || !Imprint.IsEmpty() || HmNight > 0) O.Post = [Seed, Side, bFace, Imprint, HmNight, HmUv, HmRef, HmGain](TArray<FColor>& Raw, int32 W, int32 H)
+	// N-90 FILM-FOG-20261205: the dose is read once; the pixels and the flag both follow it
+	const float FogDose = bDevVeil ? FogAt : (D.BodyRead ? D.BodyRead() : 0.f);
+	const bool bVeilNow = FogOn() && !bFace && (bDevVeil || VeilsAt(FogDose, true));
+	if (bFace || !Imprint.IsEmpty() || HmNight > 0 || bVeilNow) O.Post = [Seed, Side, bFace, Imprint, HmNight, HmUv, HmRef, HmGain, bVeilNow](TArray<FColor>& Raw, int32 W, int32 H)
 	{
+		// the veil: lifted blacks and flattened contrast over the whole frame, edges too, before the date stamp so that stays crisp
+		if (bVeilNow) for (FColor& C : Raw) { C.R = uint8(FMath::Clamp(FMath::RoundToInt(C.R * 0.7f + 63.f), 0, 255)); C.G = uint8(FMath::Clamp(FMath::RoundToInt(C.G * 0.7f + 63.f), 0, 255)); C.B = uint8(FMath::Clamp(FMath::RoundToInt(C.B * 0.7f + 63.f), 0, 255)); }
 		if (HmNight > 0) S47HiveMark::FilmPoint(Raw, W, H, HmUv, HmRef, HmGain);
 		if (bFace) S47FilmFace::FilmFace(Raw, W, H, Seed, Side);
 		if (!Imprint.IsEmpty()) US47FieldCamera::DataBack(Raw, W, H, Imprint);
@@ -357,6 +376,17 @@ FS47AlbumShot FS47Album::Expose()
 			Shot.Grade = S47PhotoGaze::Lift(Shot.Grade, true);
 			UE_LOG(LogTemp, Display, TEXT("S47: photo gaze %s: %s graded %s -> %s"), *Shot.GazeSeen, *Shot.Id, *S47PhotoLoop::GradeWord(Was), *S47PhotoLoop::GradeWord(Shot.Grade));
 		}
+	}
+	// N-90 FILM-FOG-20261205 (s47.body.FilmFog): the body still reads over the background (N-64): the film is veiled all over, its grade one step down
+	// (the claim's pay and what Dr. Ward reads go with the grade). After the gaze proof's lift; a face frame and a failed render are left alone.
+	if (bVeilNow && Snap.bRendered)
+	{
+		const float Dose = FogDose;
+		bDevVeil = false;
+		const int32 Was = Shot.Grade;
+		Shot.bVeiled = true;
+		Shot.Grade = Shot.Grade >= 0 && S47PhotoLoop::Grade() ? VeilGrade(Shot.Grade, Dose, false, true) : Shot.Grade;
+		UE_LOG(LogTemp, Display, TEXT("S47: photo: veiled by the body (grade %s -> %s)"), *S47PhotoLoop::GradeWord(Was), *S47PhotoLoop::GradeWord(Shot.Grade));
 	}
 	Data.Shots.Add(Shot);
 	// The saves have room for so many negatives: the oldest give theirs up.
@@ -633,6 +663,7 @@ void FS47Album::Restore(const S47J::FObj& V)
 			S.bExtraFrame = S47J::Bool(*O, TEXT("extraFrame")); // HORROR-IDEAS-20261106-10 (optional)
 			S.HiveMark = FMath::Clamp(S47J::Int(*O, TEXT("hm"), 0), 0, 30); // HIVE-MARK3-20261203 (optional)
 			S.GazeSeen = S47J::Str(*O, TEXT("gz")).Left(64); // PHOTO-GAZE-20261203 (optional)
+			S.bVeiled = S47J::Bool(*O, TEXT("veil")); // N-90 FILM-FOG-20261205 (optional)
 			if ((*O)->HasField(TEXT("grade"))) S.Grade = FMath::Clamp(S47J::Int(*O, TEXT("grade"), -1), -1, 3); // PHOTO-GRADE-20261124 (optional)
 			if (const S47J::FObj T = S47J::Obj(*O, TEXT("targets")))
 			{
@@ -678,6 +709,7 @@ S47J::FObj FS47Album::SaveData() const
 		if (S.Grade >= 0) S47J::Set(J, TEXT("grade"), S.Grade); // PHOTO-GRADE-20261124 (optional)
 		if (S.HiveMark > 0) S47J::Set(J, TEXT("hm"), S.HiveMark); // HIVE-MARK3-20261203 (optional)
 		if (!S.GazeSeen.IsEmpty()) S47J::Set(J, TEXT("gz"), S.GazeSeen); // PHOTO-GAZE-20261203 (optional)
+		if (S.bVeiled) S47J::Set(J, TEXT("veil"), true); // N-90 FILM-FOG-20261205 (optional)
 		if (S.Targets.Num())
 		{
 			const S47J::FObj T = S47J::New();
@@ -809,7 +841,7 @@ FS47AlbumView FS47Album::View(double Clock)
 			continue;
 		}
 		// PHOTO-GRADE-20261124: the grade on the back of a developed print, after its place and time ("Baca lease, 01:12 / CLEAR")
-		const FString Back = (S.Grade >= 0 && S47PhotoLoop::Grade() ? TEXT(" / ") + S47PhotoLoop::GradeWord(S.Grade) : FString()) + S47PhotoGaze::BackTail(S.GazeSeen); // PHOTO-GAZE-20261203: " / SEEN"
+		const FString Back = (S.Grade >= 0 && S47PhotoLoop::Grade() ? TEXT(" / ") + S47PhotoLoop::GradeWord(S.Grade) : FString()) + S47PhotoGaze::BackTail(S.GazeSeen) + VeilTail(S.bVeiled); // PHOTO-GAZE-20261203: " / SEEN"; N-90: " / FOGGED"
 		V.Shots.Add({ S.Id, S.Url, Dv < 1 && (S47PhotoOwn::LateTitle() || S.Id == Face || S.Targets.ContainsByPredicate([](const auto& T){return T.Key==TEXT("anomaly:n02trace")||T.Key==TEXT("anomaly:printshadow");})) ? FString() : S.Text, FString::Printf(TEXT("%s, %s"), *S.Place, *S47Text::ClockText(S.Clock, false)) + Back, Dv, S.bOdd });
 	}
 	V.Look = [this](const FString& Id) { Looked(Id); };
@@ -1008,6 +1040,26 @@ bool FS47Album::SelfTest(TArray<FString>& Lines)
 			Check(!FS47Album::StoodCommon({ Shot(N9, 0, 4) }, TEXT("saro"), Now, 30) && !FS47Album::StoodCommon({ Shot(N9, 0, 70) }, TEXT("saro"), Now, 30) && !FS47Album::StoodCommon(Side, TEXT("diner"), Now, 30), TEXT("stood finale: the fallback keeps 6 to 60 m and the scene"));
 		}
 		Check(FS47Album::StoodFinaleSpent(true, false, true) && !FS47Album::StoodFinaleSpent(true, false, false) && !FS47Album::StoodFinaleSpent(true, true, true) && !FS47Album::StoodFinaleSpent(false, false, true), TEXT("stood finale: spent only when the stood figure itself is in the frame (not a glimpse, not the F10 print)"));
+		// N-90 FILM-FOG-20261205 (s47.body.FilmFog): the veil, in its named parts
+		{
+			using namespace S47PhotoLoop;
+			const float Over = FS47Album::FogAt + .01f, Under = FS47Album::FogAt - .01f;
+			Check(FS47Album::VeilGrade(GradeClear, Over, false, true) == GradeFair && FS47Album::VeilGrade(GradeClose, Over, false, true) == GradeClear && FS47Album::VeilGrade(GradeFair, Over, false, true) == GradeFaint, TEXT("film fog: over the dose the grade is one step lower"));
+			Check(FS47Album::VeilGrade(GradeFaint, Over, false, true) == GradeFaint && FS47Album::VeilGrade(GradeNone, Over, false, true) == GradeNone, TEXT("film fog: never below Faint, an ungraded frame stays ungraded"));
+			Check(FS47Album::VeilGrade(GradeClear, Over, true, true) == GradeClear, TEXT("film fog: a frame already veiled is not lowered twice"));
+			Check(FS47Album::VeilGrade(GradeClear, Under, false, true) == GradeClear && FS47Album::VeilGrade(GradeClear, 0.f, false, true) == GradeClear && !FS47Album::VeilsAt(NAN, true), TEXT("film fog: under the dose, nothing"));
+			Check(FS47Album::VeilGrade(GradeClear, Over, false, false) == GradeClear && !FS47Album::VeilsAt(Over, false), TEXT("film fog: s47.body.FilmFog 0 gives the same grade"));
+			// the dose itself: over the threshold the first night after a taking, under it once the body has gone quiet (N-64's own curve)
+			Check(S47Geiger::BodyReadAt(3600. * 5, true, true) >= FS47Album::FogAt && S47Geiger::BodyReadAt(3600. * 36, true, true) >= FS47Album::FogAt && S47Geiger::BodyReadAt(3600. * 60, true, true) < FS47Album::FogAt && S47Geiger::BodyReadAt(0., true, false) >= 0.f, TEXT("film fog: the body reads over the dose for about 39 hours after a taking, then not"));
+			Check(FS47Album::VeilTail(true).IsEmpty() == !FS47Album::FogOn() && FS47Album::VeilTail(false).IsEmpty() && FS47Album::VeilLine(false).IsEmpty() && (!FS47Album::FogOn() || (FS47Album::VeilLine(true).Contains(TEXT("whole frame")) && FS47Album::VeilTail(true).EndsWith(TEXT("FOGGED")))), TEXT("film fog: the veiled print says so on its back and the wall"));
+			// kept with the save, and written as it came
+			FS47AlbumShot Vs; Vs.Id = TEXT("v1"); Vs.Url = TEXT("u"); Vs.bVeiled = true; Vs.Grade = GradeFair;
+			FS47Album VA(Deps); VA.Data.Shots.Add(Vs);
+			FS47Album VB(Deps); VB.Restore(S47J::Read(S47J::Write(VA.SaveData())));
+			Check(VB.Shots().Num() == 1 && VB.Shots()[0].bVeiled && VB.Shots()[0].Grade == GradeFair && !A.Shots()[0].bVeiled, TEXT("film fog: the veil is saved and put back; an older save has none"));
+			// the shutter's own run: the dose over, a rendered frame veiled (the grade of a frame needs a Director; the veil itself does not)
+			Check(GradeFactor(GradeFair) < GradeFactor(GradeClear) && GradedPay(100, GradeFair) < GradedPay(100, GradeClear), TEXT("film fog: a step lower pays less (the grade's own factor)"));
+		}
 		FS47Album Fin(Deps); Fin.Restore(V); Fin.Data.StoodFinale = 30;
 		FS47Album FinBack(Deps); FinBack.Restore(S47J::Read(S47J::Write(Fin.SaveData())));
 		Check(FinBack.Data.StoodFinale == 30 && !A.SaveData()->HasField(TEXT("stoodFinale")), TEXT("stood finale: the night it was kept survives a Continue; an old save has none"));
