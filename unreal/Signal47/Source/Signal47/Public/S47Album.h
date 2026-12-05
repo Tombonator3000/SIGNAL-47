@@ -203,11 +203,15 @@ public:
 	/** The pure choice: the earlier frame (same scene, an earlier night) whose lens stood 6 to 60 m off inside the lens's horizontal half-angle HalfFovDeg, the latest night first, or none. Night is tonight, Hour
 	 *  the hour of the clock, Week/Used what the save says about this week. */
 	static TOptional<FStood> StoodPick(const TArray<FS47AlbumShot>& Shots, const FString& Scene, const FVector& NowEye, const FVector& NowForward, double HalfFovDeg, int32 Night, double Hour, int32 UsedWeek, int32 UsedN, bool bFinale = false);
-	/** STOOD-FINALE-20261205 (s47.photo.StoodFinale, N-80): on, the first free frame taken while the leaving is under way on night 29 or 30, from 22:00, at SARO,
+	/** STOOD-FINALE-20261205 (s47.photo.StoodFinale, N-80): on, the first free frame taken while the leaving is under way, from 22:00, at SARO,
 	 *  keeps the figure on the nearest old place (the week's quota and the 22:00 night rule do not hold; StoodPick with bFinale, range 60 m). Once a night, saved. 0: as N-66. */
 	static bool StoodFinaleOn();
-	/** The pure rule: the night (29 or 30), the hour (22:00 to 06:00) and the leaving under way. */
-	static bool StoodFinaleNow(int32 Night, double Hour, bool bDeparting);
+	/** The pure rule: the hour (22:00 to 06:00) and the leaving under way (the show runs on night 30). */
+	static bool StoodFinaleNow(double Hour, bool bDeparting);
+	/** The flag is spent only by the real last print (not F10's) whose own stood figure is in the frame (a glimpse's NOBODY does not count). */
+	static bool StoodFinaleSpent(bool bFinal, bool bDev, bool bFigureInFrame);
+	/** The fallback place when none is inside the frustum: the 10 m cell most earlier frames were taken in (its latest eye), 6 to 60 m off; the caller checks it is in frame. */
+	static TOptional<FStood> StoodCommon(const TArray<FS47AlbumShot>& Shots, const FString& Scene, const FVector& NowEye, int32 Night);
 	/** F10: the next free frame is the last print, at once (the forced place is Dev ahead, as DevStoodAhead). */
 	bool bDevFinale = false;
 	/** F10: the next free frame has one on the place Dev ahead of the lens, whatever the night, hour and week (tests, the developer menu). */
