@@ -1,5 +1,6 @@
 // UFO-TROPES-20261203: nine film tropes as original 1986 takes, each behind its own switch, the Hive's to call (see the header).
 #include "S47UfoTropes.h"
+#include "S47Aftermath.h" // COMPASS-BACK-20261205 (N-89)
 #include "S47Cryptid.h"
 #include "Components/DecalComponent.h"
 #include "Components/PointLightComponent.h"
@@ -66,6 +67,7 @@ namespace S47UfoTropesLocal
  // STUDY-20261205 (N-74, RANKING-8): one log of being studied and one gate; and the operator's file in the binder
  TAutoConsoleVariable<int32> CvOneGate(TEXT("s47.study.OneGate"),1,TEXT("STUDY-20261205 (N-74a): 1 (default) one log of the times the player was studied (the night sheet's light N-69, the route N-68, the pencil read N-67, the printed notes N-65, the stones N-70, the film N-66, the OPS bearing N-43, the light that logged the player N-58), saved, and one gate: N-65, N-66, N-67 and N-70's stones ask whether the night has had one and take it when they happen (N-68 and N-69 already did; N-43 and N-58 are logged only). 0: nothing logged, each of them as it was merged."));
  TAutoConsoleVariable<int32> CvYouFile(TEXT("s47.dossier.YouFile"),1,TEXT("STUDY-20261205 (N-74b): 1 (default) from night 15 the first return to SARO after 20 game minutes and a mile away, from 22:00, with three entries from two nights in the study log: the records binder has UNKNOWN 0, a file typed in the player's own format whose case is the player (stage by the player's own rule; never named, filed or counted); new in INDEX until read, then one thought. 0: no such file."));
+ TAutoConsoleVariable<int32> CvBack(TEXT("s47.ufo.CompassBack"),1,TEXT("COMPASS-BACK-20261205 (N-89): 1 (default) the three nights after a taking, when nothing real pulls the compass, the dash compass and the magnetometer's needle lean slowly (over 25 s, .3 of the way, 54 degrees at most, 2.5 degrees of sway) toward where the player was taken from, within 3 km. A real pull always goes first. No text. 0: as before."));
  TAutoConsoleVariable<int32> CvAnswer(TEXT("s47.ufo.AnswerBearing"),1,TEXT("UFO-TROPES-20261203 (#1): 1 (default) the receiver's answer plays the player's own sounds from out on the land tonight, pencils a line toward where, and leaves marks waiting there. 0: as before."));
 
  IConsoleVariable* Cv(EKind K)
@@ -260,6 +262,19 @@ bool S47UfoTropes::CompassPick(const TArray<FS47OmenSource>& In,const FVector& W
   OutK=K;OutFrom=Src.At;OutId=Src.Id;bAny=true;
  }
  return bAny;
+}
+bool S47UfoTropes::PlaceBackOn(){using namespace S47UfoTropesLocal;return CvBack.GetValueOnGameThread()!=0;}
+double S47UfoTropes::PlacePull(bool bOn,int32 Night,int32 TakenOn,double DistM)
+{using namespace S47UfoTropesLocal;
+ if(!bOn||TakenOn<=0||!FMath::IsFinite(DistM)||DistM<0||DistM>PlaceReachM)return 0;
+ const int32 After=Night-TakenOn;
+ return After>=1&&After<=PlaceNightsAfter?PlaceK:0.;
+}
+int32 S47UfoTropes::PlaceBearingShown(double Deg)
+{using namespace S47UfoTropesLocal;
+ int32 B=int32(FMath::RoundToDouble(Wrap360(Deg)))%360;
+ while(FString::Printf(TEXT("%03d"),B).Contains(TEXT("47")))B=(B+1)%360;
+ return B;
 }
 double S47UfoTropes::CardReading(double Heading,double ThingAz){using namespace S47UfoTropesLocal;return Wrap360(Heading-ThingAz);}
 void S47UfoTropes::WavePoints(const FVector2D& Player,double WayDeg,int32 Seed,TArray<FVector2D>& OutAt,TArray<double>& OutWhen)
@@ -758,13 +773,74 @@ bool S47UfoTropes::DevicesPointThree(US47Main* M,FVector& OutAt)
  return Three(M,M->Web->Area(),X,Z,OutAt);
 }
 
+
+// ---------------------------------------------------------------- COMPASS-BACK-20261205 (N-89): the place they were taken from
+namespace S47UfoTropesLocal
+{
+ struct FLean{double Since=-1e9,Seen=-1e9;int32 LoggedNight=0;bool bDev=false;FVector2D DevAt=FVector2D::ZeroVector;double DevUntil=0;};
+ FLean& Lean(){static FLean L;return L;}
+ // Nothing real pulls (the callers have checked), the switch is on and the player is at a road place within the nights and the 3 km:
+ // the lean 0..PlaceK (rising over PlaceLeanInS from the moment it began; it restarts after a lapse of a second and a half), the
+ // bearing to the place from Foot, and its road place.
+ bool PlaceLean(US47Main* M,const FVector& Foot,double& OutK,double& OutAz,double& OutRx,double& OutRz)
+ {
+  FLean& L=Lean();
+  if(!PlaceBackOn()||!M||!M->Freeform||!M->Web)return false;
+  FS47FreeformSession& F=*M->Freeform;
+  const int32 Night=S47Dread30::InFor(F).Night;
+  FVector2D At=FVector2D::ZeroVector;int32 TakenOn=0;
+  if(L.bDev&&M->T<L.DevUntil){At=L.DevAt;TakenOn=Night-1;}
+  else
+  {
+   L.bDev=false;
+   if(!F.Aftermath||!F.Aftermath->TakenPlace(Night,At))return false;
+   TakenOn=F.Aftermath->TakenOn();
+  }
+  double Px=0,Pz=0;
+  if(!RoadOfThree(M->Web->Area(),Foot,Px,Pz))return false;
+  const double Dist=FVector2D::Distance(FVector2D(Px,Pz),At);
+  const double K=PlacePull(true,Night,TakenOn,Dist);
+  if(K<=0||Dist<1.)return false;
+  if(M->T-L.Seen>1.5)L.Since=M->T;
+  L.Seen=M->T;
+  OutK=K*FMath::Clamp((M->T-L.Since)/PlaceLeanInS,0.,1.);
+  OutAz=FS47Places::AzimuthOf(Px,Pz,At.X,At.Y);OutRx=At.X;OutRz=At.Y;
+  if(!FMath::IsFinite(OutAz))return false;
+  if(OutK>=PlaceK&&L.LoggedNight!=Night)
+  {
+   L.LoggedNight=Night;
+   UE_LOG(LogS47UfoTropes,Display,TEXT("S47: ufo: the needle leans to where they took the player (%.1f km, %03d)"),Dist/1000.,PlaceBearingShown(OutAz));
+  }
+  return true;
+ }
+}
+bool S47UfoTropes::PlaceLeanNow(US47Main* M)
+{using namespace S47UfoTropesLocal;
+ if(!PlaceBackOn()||!M||!M->Player||!M->Web||!M->Freeform)return false;
+ double Rx=0,Rz=0;
+ if(!RoadOfThree(M->Web->Area(),M->Player->Pos,Rx,Rz))return false;
+ FLean& L=Lean();
+ L.bDev=true;L.DevAt=FVector2D(Rx-1060.,Rz+1060.);L.DevUntil=M->T+600.;L.Since=M->T;L.Seen=M->T;
+ return true;
+}
+
 // ---------------------------------------------------------------- the compass
 void S47UfoTropes::DashCompass(US47Main* M,const FVector& TruckAt,double Heading,double& InOutTarget)
 {using namespace S47UfoTropesLocal;
  if(!On(EKind::Compass)||!M||!M->IsFreeform()||!M->Omen||!M->Web||!FMath::IsFinite(InOutTarget))return;
  FVector From;double K=0;FString Id;
  const FS47Omen& O=*M->Omen;
- if(!CompassPick(O.Sources(),TruckAt,[&O](const FString& Src){return O.Misses(Src,ES47OmenChannel::Compass);},From,K,Id))return;
+ if(!CompassPick(O.Sources(),TruckAt,[&O](const FString& Src){return O.Misses(Src,ES47OmenChannel::Compass);},From,K,Id))
+ {
+  // COMPASS-BACK-20261205 (N-89): nothing real pulls; the card leans .2 of the way to where they took the player, slow and steady
+  double Pk=0,Paz=0,Prx=0,Prz=0;
+  if(PlaceLean(M,TruckAt,Pk,Paz,Prx,Prz)&&Pk>0)
+  {
+   // the lean is Pk of the way; the sway sits outside that factor (scaled by the ramp only), so the card is visibly restless
+   InOutTarget+=Wrap180(CardReading(Heading,Paz)-InOutTarget)*Pk+PlaceSway*FMath::Sin(M->T*.45)*(Pk/PlaceK);
+  }
+  return;
+ }
  double Tx=0,Tz=0,Sx=0,Sz=0;const FString Area=M->Web->Area();
  if(!RoadOfThree(Area,TruckAt,Tx,Tz)||!RoadOfThree(Area,From,Sx,Sz))return;
  const double Az=FS47Places::AzimuthOf(Tx,Tz,Sx,Sz);
@@ -779,7 +855,16 @@ void S47UfoTropes::NeedleTarget(US47Main* M,S47NeedleInstrument::FTarget& T)
  const FVector Foot=M->Player->Pos;
  FVector From;double K=0;FString Id;
  const FS47Omen& O=*M->Omen;
- if(!CompassPick(O.Sources(),Foot,[&O](const FString& Src){return O.Misses(Src,ES47OmenChannel::Compass);},From,K,Id)||K<.05)return;
+ const bool bReal=CompassPick(O.Sources(),Foot,[&O](const FString& Src){return O.Misses(Src,ES47OmenChannel::Compass);},From,K,Id);
+ if(!bReal)
+ {
+  // COMPASS-BACK-20261205 (N-89): nothing real, nothing found nearer: a weak, steady pull toward the place they took the player from
+  double Pk=0,Paz=0,Prx=0,Prz=0;FVector At;
+  if(T.bAny||!PlaceLean(M,Foot,Pk,Paz,Prx,Prz)||Pk<.02||!Three(M,M->Web->Area(),Prx,Prz,At))return;
+  T.bAny=true;T.Best=S47NeedleInstrument::Range*(1.-Pk)*.92;T.Toward=FVector(At.X,Foot.Y,At.Z);T.What=TEXT("place");T.AtX=Prx;T.AtZ=Prz;
+  return;
+ }
+ if(K<.05)return; // a weak real pull: nothing, and no place lean either (as DashCompass)
  // shown as the needle's own pull: a strong source far off reads as a thing near
  const double Best=S47NeedleInstrument::Range*(1.-K)*.92;
  if(T.bAny&&T.Best<=Best)return;
@@ -1695,6 +1780,23 @@ bool S47UfoTropes::SelfTest(TArray<FString>& Lines)
   Check(!bMiss||Id2!=Id,TEXT("a source the compass misses tonight is not read"));
   Check(FMath::IsNearlyEqual(CardReading(90,90),0.)&&FMath::IsNearlyEqual(CardReading(0,0),0.)&&FMath::IsNearlyEqual(CardReading(45,0),45.)&&FMath::IsNearlyEqual(CardReading(10,100),270.),
    TEXT("pulled full, the card's north lies on the thing: the lubber line reads the heading less its bearing"));
+ // COMPASS-BACK-20261205 (N-89): the place's lean
+ {
+  const double P1=PlacePull(true,11,10,2400),P3=PlacePull(true,13,10,2999),P4=PlacePull(true,14,10,100),P0=PlacePull(true,10,10,100);
+  Check(FMath::IsNearlyEqual(P1,PlaceK)&&FMath::IsNearlyEqual(P3,PlaceK),TEXT("compass back part 1: the lean is PlaceK (.3) on nights +1 to +3 within 3 km"));
+  Check(PlacePull(true,11,10,3001)==0&&P4==0&&P0==0&&PlacePull(true,11,0,100)==0&&PlacePull(true,11,10,-1)==0,TEXT("compass back part 2: none beyond 3 km, on night +4, on the night itself, or with no taking"));
+  Check(PlacePull(false,11,10,100)==0,TEXT("compass back part 3: with s47.ufo.CompassBack 0 there is no lean"));
+  // a real pull goes first: a source in CompassPick is what the callers take, and its K is far above the place's
+  FS47OmenSource Real;Real.Id=TEXT("highway");Real.At=FVector(100,0,0);Real.Severity=.8;Real.Reach=240;
+  TArray<FS47OmenSource> RIn={Real};FVector RFrom;double RK=0;FString RId;
+  Check(CompassPick(RIn,FVector::ZeroVector,[](const FString&){return false;},RFrom,RK,RId)&&RK>PlaceK,TEXT("compass back part 4: a real source is picked first (the lean is only the fallback), and pulls harder than the lean"));
+  FS47OmenSource Self=Real;Self.Id=TEXT("script:self");
+  TArray<FS47OmenSource> InSelf={Self};
+  Check(!CompassPick(InSelf,FVector::ZeroVector,[](const FString&){return false;},RFrom,RK,RId),TEXT("compass back part 5: the player's own source (script:self) is never what the needle points at"));
+  bool bNo47=true;for(int32 D=0;D<360;++D)bNo47&=!FString::Printf(TEXT("%03d"),PlaceBearingShown(D)).Contains(TEXT("47"));
+  Check(bNo47&&PlaceBearingShown(47)==48&&PlaceBearingShown(231)==231&&PlaceBearingShown(-10)==350,TEXT("compass back part 6: the bearing readout is never 047 (nor 147, 247, 347)"));
+  Check(PlaceK*180.>=50.&&PlaceLeanInS>=10.&&PlaceSway>=2.&&PlaceSway<=3.5,TEXT("compass back part 7: it is felt (up to 54 degrees at .3, about 27 at 90 degrees off, over 25 s) and visibly restless (sway 2.5 degrees outside the lean)"));
+ }
  }
  // the dogs
  {

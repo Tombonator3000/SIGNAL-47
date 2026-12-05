@@ -1395,6 +1395,12 @@ void FS47DevFreeform::AddAfter(FS47DevEvents& E)
   const bool bSlow=F->Aftermath->DevWatchSlow();
   Tell(bSlow,FString::Printf(TEXT("%s (%s)"),bSlow?TEXT("Body: the watch is slow now. Sit at OPS for six seconds to set it."):TEXT("Nothing"),*F->Aftermath->WatchReadout()),8);
  });
+ // N-89 (s47.ufo.CompassBack): the needle leans to the place they were taken from
+ E.AddFreeform(G,TEXT("The needle leans to the place (N-89)"),TEXT("as if taken 1.5 km south-west of here last night, for ten minutes: with no real pull near, the dash compass and the magnetometer's needle lean slowly (25 s, up to 54 degrees) toward it, with a steady sway. Real run: Taken: waking in town, rest to the next evening, stand at SARO with the magnetometer or sit in the truck. Log: S47: ufo: the needle leans to where they took the player"),[this]
+ {
+  const bool bOk=S47UfoTropes::PlaceLeanNow(M);
+  Tell(bOk,bOk?TEXT("The place is 1.5 km south-west for ten minutes. Hold the magnetometer, or drive: the needle leans there within 25 s."):TEXT("Nothing: the switch is 0, or no road place here"),8);
+ });
  // What has no line of its own, and why: said here rather than left out.
  static const TCHAR* const Not=TEXT("No line of their own, and why");
  const auto Say=[this](const TCHAR* Text){Tell(true,Text,8);};
