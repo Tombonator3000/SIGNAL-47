@@ -21,6 +21,7 @@
 #include "S47WeekCasePost.h"
 #include "S47WeekCaseChurch.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
@@ -32,6 +33,8 @@ namespace S47TownAnchorsLocal
 	TAutoConsoleVariable<int32> CvAnchorTown(TEXT("s47.anchor.Town"), 1, TEXT("ANCHOR-TOWN-20261204 (NattForNatt ANKERPUNKTER 3.4): 1 Caliche's six anchors, each with its own small act made in code, waiting for the player on its Seat on its nights and hours: town:gas_forecourt (17, 18, 21: a light low over the pump canopy, seen from the diner's lot), town:diner_window (17: a light holds on the lot outside the diner's front windows), town:church_side_door (11, 12: the tall one just inside the back door, seen from the nave), town:church_tower (11: the bell under the gable, three strokes, a small shape in the opening), town:plaza_marquee (22, 24, 29: small lights go round the cinema at the edge of its marquee's light, never in it; on 29 the marquee's warm light stays up), town:room6_window (22: a shadow too tall for room 6's window glides across it, seen from the highway); each waits up to 20 s for the gaze, once a night, then its rest; counted in the night's loud book. 0: none of this."));
 
 	TAutoConsoleVariable<int32> CvWitness17(TEXT("s47.town.Witness17"), 1, TEXT("N-17 (NETTENE night 17, KRITIKK 3.3): 1 on night 17, while town:gas_forecourt's light is up, the attendant walks out to the pumps and stands under it; seen 2 s from the diner's lot, the light sinks, a beam, and he is gone (FS47Townsfolk::Vanish, back on day 19: the week-three case lands on night 18; his counter the day after a note on the door). Not seen: only the light. Refused while anyone else in town is gone (logged). 0: the act exactly as before."));
+
+	TAutoConsoleVariable<int32> CvWitness17Lit(TEXT("s47.town.Witness17Lit"), 1, TEXT("N-49 (d269 picture 05: dark spheres by a lamp post, no light on the ground, no man to be seen): 1 the night-17 witness is lit for the eye: the craft over the pumps is the disc body, larger, its lamps and underside full, a warm light under its belly lighting its hull and the canopy roof; from the moment it shows, its cone stands down onto the pumps at half strength and a cold pool of light lies on the ground round the attendant under the canopy (his shadow in it), full when it takes him. 0: the look as before (the beam only at the taking, no pool, the body as the seed picks it)."));
 
 	// ANKERPUNKTER 3.4, in its order. Road-local metres (x east, z south); Up over what is under the Stage.
 	const FDef TownDefs[] = {
@@ -110,6 +113,11 @@ namespace S47TownAnchorsLocal
 		double TakeAge = -1, SeenAtTake = 0;
 		FVector ManFeet = FVector::ZeroVector;
 		TUniquePtr<FS47FxUfoLift> Beam;
+		// N-49: F10 asked for it (shows at once, the loud book not asked or spent); s47.town.Witness17Lit's pool under the canopy and the
+		// warm light under the craft's belly
+		bool bForced = false;
+		TWeakObjectPtr<UPointLightComponent> Pool;
+		TWeakObjectPtr<USpotLightComponent> Belly; // (review: a short spot aimed up at the hull, never into the canopy or the shop)
 	};
 	FAct& Act() { static FAct A; return A; }
 	struct FSession
@@ -119,6 +127,8 @@ namespace S47TownAnchorsLocal
 		int32 YieldNight[int32(EAnchor::Num)] = {};
 		TWeakObjectPtr<UPointLightComponent> Refuge;
 		double IndoorsAt = -1e9; bool bIndoors = false; // (review: the trace up asked at most once a second)
+		int32 ForceNight = 0;       // (review: the night F10 asked on; another night drops the ask)
+		bool bForceWitness = false; // N-49: F10 asked for the witness; the gas forecourt's next act begins on the Seat whatever its rest and the book
 	};
 	FSession& Session() { static FSession S; return S; }
 	bool IndoorsNow(US47Main* M)
@@ -295,6 +305,9 @@ namespace S47TownAnchorsLocal
 		A.Gaze.End();
 		Drop(A.Lamp);
 		Drop(A.Rim);
+		Drop(A.Pool);
+		if (USpotLightComponent* C = A.Belly.Get()) C->DestroyComponent();
+		A.Belly.Reset();
 		if (A.Craft) { A.Craft->Drop(); A.Craft.Reset(); }
 		if (A.bRoom6Lit) { if (US47Motel* Mo = A.Motel.Get()) Mo->SetRoom6Light(A.bRoom6Was); A.bRoom6Lit = false; }
 		if (A.bWitness) { S47TownDay::HoldAt(TEXT("attendant"), FString()); A.bWitness = false; } // (N-17: back to his day, or gone)
@@ -426,6 +439,28 @@ namespace S47TownAnchorsLocal
 				SmallCraft(G, A, 2.4, FLinearColor(1.f, .55f, .22f));
 				if (UPointLightComponent* L = MakeLamp(M, Pale, 2500., 30.)) { L->SetCastShadows(true); A.Lamp = L; }
 			}
+			// N-49 (s47.town.Witness17Lit): the witness's pool round the man under the canopy (shadowed: his shadow in it, never through a
+			// wall) and the warm light under the belly that shows the hull; both dark until it shows (Pose)
+			if (A.bWitness && S47TownAnchors::Witness17LitOn())
+			{
+				if (UPointLightComponent* L = MakeLamp(M, FLinearColor(.86f, .92f, 1.f), 0., WitnessPoolReachM)) { L->SetCastShadows(true); L->SetVisibility(false); A.Pool = L; }
+				if (AS47Web* Wb = M->Web.Get())
+				{
+					USpotLightComponent* L = NewObject<USpotLightComponent>(Wb);
+					L->SetupAttachment(Wb->GetRootComponent());
+					L->SetMobility(EComponentMobility::Movable);
+					L->SetIntensityUnits(ELightUnits::Lumens);
+					L->SetIntensity(0.f);
+					L->SetLightColor(FLinearColor(1.f, .62f, .3f));
+					L->SetAttenuationRadius(float(WitnessBellyReachM * 100.));
+					L->SetInnerConeAngle(25.f); L->SetOuterConeAngle(42.f);
+					L->SetCastShadows(false);
+					L->SetSourceRadius(20.f);
+					L->SetVisibility(false);
+					L->RegisterComponent();
+					A.Belly = L;
+				}
+			}
 			break;
 		case EAct::LightSweep:
 			// ROUND3 (shots T2: a white blob that blew out the window): a small dark body on the lot with dim cold lamps, and one dim cold
@@ -482,9 +517,9 @@ namespace S47TownAnchorsLocal
 	}
 
 	// N-17: the craft's own beam (FS47FxUfoLift: its cone, the dust in it, the kick on the ground) from the light down onto the attendant
-	void WitnessBeamFrame(US47Main* M, FAct& A, const FVector& At)
+	void WitnessBeamFrame(US47Main* M, FAct& A, const FVector& At, double MinK = 0)
 	{
-		const double K = WitnessBeam(A.TakeAge);
+		const double K = FMath::Max(WitnessBeam(A.TakeAge), MinK); // (N-49: MinK, its cone at half from the moment it shows)
 		AS47Web* W = M ? M->Web.Get() : nullptr;
 		if (K <= .001 || !W || !M->Player) { if (A.Beam) A.Beam->Hide(); return; }
 		if (!A.Beam) A.Beam = MakeUnique<FS47FxUfoLift>();
@@ -592,15 +627,42 @@ namespace S47TownAnchorsLocal
 			G.Root().Position = At;
 			if (A.Lights.Num()) { A.Lights[0]->Rotation = FVector(0, A.Age * .35, 0); A.Lights[0]->Apply(); }
 			G.Root().Apply();
+			const bool bLit = A.bWitness && Witness17LitOn(); // N-49
 			if (A.Craft)
 			{
 				FS47CraftBody::FFrame Bf;
-				Bf.CentreUE = S47Three::ToUE(At); Bf.ForwardUE = FVector(1, 0, 0); Bf.SizeM = 9; Bf.Seconds = A.Age;
-				Bf.Opacity = In * Out; Bf.Glow = .55 * Breath; Bf.BankDeg = 2. * FMath::Sin(A.Age * .3); Bf.LiftK = .3;
-				A.Craft->Show(M->Web.Get(), uint32(A.Night) * 7919u + 17u, Bf);
+				Bf.CentreUE = S47Three::ToUE(At); Bf.ForwardUE = FVector(1, 0, 0); Bf.SizeM = bLit ? WitnessCraftM : 9; Bf.Seconds = A.Age;
+				Bf.Opacity = In * Out; Bf.Glow = (bLit ? 1. : .55) * Breath; Bf.BankDeg = 2. * FMath::Sin(A.Age * .3); Bf.LiftK = .3;
+				A.Craft->Show(M->Web.Get(), bLit ? WitnessCraftSeed(uint32(A.Night)) : uint32(A.Night) * 7919u + 17u, Bf);
 			}
 			SetBright(A, (D.Act == EAct::LightOver ? 1.2 : .9) * Breath * In * Out);
-			if (A.TakeAge >= 0) WitnessBeamFrame(M, A, At);
+			if (bLit)
+			{
+				// its cone down onto the pumps at half from the moment it shows, full fast at the taking (WitnessLitBeam), the pool round him,
+				// the hull lit; an unseen act going fades them with it (review: no snap)
+				const double PoolK = (A.TakeAge < 0 ? WitnessLitBeam(-1.) * In : WitnessLitBeam(A.TakeAge)) * Out;
+				WitnessBeamFrame(M, A, At, PoolK);
+				if (UPointLightComponent* L = A.Pool.Get())
+				{
+					L->SetWorldLocation(S47Three::ToUE(A.ManFeet + FVector(0, WitnessPoolUpM, 0)));
+					L->SetIntensity(float(WitnessPoolLm * PoolK * (.9 + .1 * Breath))); // (half while it hangs there, full at the taking)
+					L->SetVisibility(PoolK > .01);
+				}
+				if (USpotLightComponent* L = A.Belly.Get())
+				{
+					L->SetWorldLocationAndRotation(S47Three::ToUE(At - FVector(0, 2.2, 0)), FRotator(90., 0., 0.)); // (straight up at the belly)
+					L->SetIntensity(float(WitnessBellyLm * Breath * In * Out));
+					L->SetVisibility(In * Out > .01);
+				}
+			}
+			else
+			{
+				// (review: s47.town.Witness17Lit set to 0 mid-act: its pool, belly light and held cone go dark)
+				if (UPointLightComponent* L = A.Pool.Get()) L->SetVisibility(false);
+				if (USpotLightComponent* L = A.Belly.Get()) L->SetVisibility(false);
+				if (A.TakeAge >= 0) WitnessBeamFrame(M, A, At);
+				else if (A.Beam) A.Beam->Hide();
+			}
 			if (UPointLightComponent* L = A.Lamp.Get()) { L->SetWorldLocation(S47Three::ToUE(At - FVector(0, 1., 0))); L->SetIntensity(float((D.Act == EAct::LightOver ? 2500. : 1200.) * Breath * In * Out)); }
 			break;
 		}
@@ -720,6 +782,59 @@ bool S47TownAnchors::On() { return !S47TownAnchorsLocal::TestOffFlag() && S47Tow
 void S47TownAnchors::TestOff(bool bOff) { S47TownAnchorsLocal::TestOffFlag() = bOff; }
 
 bool S47TownAnchors::Witness17On() { return S47TownAnchorsLocal::CvWitness17.GetValueOnGameThread() != 0; }
+bool S47TownAnchors::Witness17LitOn() { return S47TownAnchorsLocal::CvWitness17Lit.GetValueOnGameThread() != 0; }
+
+uint32 S47TownAnchors::WitnessCraftSeed(uint32 Night)
+{
+	// (the disc: a craft over him, never the cluster's spheres that read as a lamp post's globes; the first seed from the night's that picks it)
+	const uint32 Base = Night * 7919u + 17u;
+	for (uint32 I = 0; I < 64; ++I) if (S47CraftBody::Pick(Base + I * 131u) == S47CraftBody::EKind::Disc) return Base + I * 131u;
+	return Base;
+}
+
+bool S47TownAnchors::DevWitness(US47Main* M, FString& OutWhy)
+{
+	using namespace S47TownAnchorsLocal;
+	FS47FreeformSession* F = Live(M);
+	if (!F) { OutWhy = TEXT("no Freeform game"); return false; }
+	if (!On() || !Witness17On()) { OutWhy = TEXT("s47.town.Witness17 or s47.anchor.Town is 0: only the light, or nothing"); return false; }
+	const int32 Night = NightNow(M);
+	if (Night != WitnessNight) { OutWhy = FString::Printf(TEXT("this game is on night %d: the witness plays only on night %d"), Night, WitnessNight); return false; }
+	if (!OpenOn(Def(EAnchor::GasForecourt), Night, HourOf(F->Clock()))) { OutWhy = TEXT("not its hours (22:00 to 02:00)"); return false; }
+	if (!F->Townsfolk.IsValid()) { OutWhy = TEXT("no townsfolk in this game"); return false; }
+	FAct& A = Act();
+	// the night's own act is the moment already: on the gas forecourt, the witness, not yet taking or gone: it is F10's now (shows at once)
+	if (A.Phase != EPhase::None && A.Kind == EAnchor::GasForecourt && A.bWitness && A.TakeAge < 0 && A.Phase != EPhase::Going)
+	{
+		A.bForced = true;
+		UE_LOG(LogTemp, Display, TEXT("S47: town anchor gas_forecourt: witness17: F10 takes the night's own act (%s)"), A.Phase == EPhase::Pending ? TEXT("waiting to show") : TEXT("shown"));
+		return true;
+	}
+	if (A.Phase != EPhase::None) End(M, A, TEXT("F10 asks for the witness again"));
+	// a second F10 the same night: the forecourt given back, whoever is gone back (F10 only: the night's own act stays once a night)
+	bool bAway = false;
+	for (const FString& Who : FS47Townsfolk::People()) bAway |= F->Townsfolk->Away(Who);
+	if (bAway) { F->Townsfolk->DevReturnAll(); UE_LOG(LogTemp, Display, TEXT("S47: town anchor gas_forecourt: witness17: F10 brings back whoever was gone, so he can walk out again")); }
+	FUse& U = Uses();
+	if (U.Seed == F->Seed() && U.Night[int32(EAnchor::GasForecourt)] == Night) U.Night[int32(EAnchor::GasForecourt)] = 0;
+	const EWitness W = WitnessFor(true, EAnchor::GasForecourt, Night, false, false, BigWeekThreeOf(*F));
+	if (W != EWitness::Ready) { OutWhy = FString::Printf(TEXT("the witness cannot play: %s"), WitnessName(W)); return false; }
+	Session().bForceWitness = true;
+	Session().ForceNight = Night;
+	UE_LOG(LogTemp, Display, TEXT("S47: town anchor gas_forecourt: witness17: F10 asks for it now (the rest and the night's book aside)"));
+	return true;
+}
+
+bool S47TownAnchors::WitnessView(FVector& OutLight, FVector& OutFeet, double& OutTakeAge)
+{
+	using namespace S47TownAnchorsLocal;
+	const FAct& A = Act();
+	if (A.Phase == EPhase::None || A.Kind != EAnchor::GasForecourt || !A.bWitness) return false;
+	OutLight = A.Phase == EPhase::Pending ? A.Stage : A.Drawn;
+	OutFeet = A.ManFeet;
+	OutTakeAge = A.Phase == EPhase::Pending ? -1. : A.TakeAge;
+	return true;
+}
 const TCHAR* S47TownAnchors::WitnessName(EWitness W)
 {
 	switch (W)
@@ -752,6 +867,14 @@ int32 S47TownAnchors::BigWeekThreeOf(const FS47FreeformSession& F)
 	if (H->BigAhead() == FS47WeekCasePost::BigRound + 1 && H->BigLatest() > 0) return H->BigLatest();
 	return 0;
 }
+double S47TownAnchors::WitnessLitBeam(double T)
+{
+	if (!FMath::IsFinite(T)) return 0;
+	if (T < 0) return WitnessHoldBeam;
+	if (T < WitnessSinkS) return FMath::Max(WitnessBeam(T), WitnessHoldBeam + (1. - WitnessHoldBeam) * FMath::SmoothStep(0., WitnessLitRiseS, T));
+	return WitnessBeam(T);
+}
+
 double S47TownAnchors::WitnessBeam(double T)
 {
 	const double A0 = WitnessSinkS * .5, A1 = WitnessSinkS - .3, B0 = WitnessSinkS + .5;
@@ -992,6 +1115,8 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 	// the Seats and the Stages said once a session, the first time the player is in their area
 	for (const FDef& D : All()) if (InArea(D.Kind, Area)) SayResolve(M, D.Kind);
 
+	if (Ss.bForceWitness && Ss.ForceNight != Night) Ss.bForceWitness = false; // (review: F10's ask is for its own night only)
+
 	// ---- no act up: the Seats ----
 	if (A.Phase == EPhase::None)
 	{
@@ -999,14 +1124,15 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 		for (const FDef& D : All())
 		{
 			const EAnchor K = D.Kind;
-			if (!InArea(K, Area) || !OpenOn(D, Night, Hour) || !Free(K, Seed, Night) || !OnSeat(Get(K), Rx, Rz)) continue;
+			const bool bForce = Ss.bForceWitness && K == EAnchor::GasForecourt; // N-49: F10's witness, whatever its rest
+			if (!InArea(K, Area) || !OpenOn(D, Night, Hour) || (!bForce && !Free(K, Seed, Night)) || !OnSeat(Get(K), Rx, Rz)) continue;
 			if (IndoorsNow(M) != D.bSeatIndoors || !FarEnough(Get(K), D, Rx, Rz)) continue;
 			if (ChurchAnchor(K) && ChurchHeld(M))
 			{
 				if (Ss.YieldNight[int32(K)] != Night) { Ss.YieldNight[int32(K)] = Night; UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: yields, the week-two case holds the church tonight"), D.Id); }
 				continue;
 			}
-			if (!S47LoudSlots::May(S47LoudSlots::ESys::Glimpse, Night, FS47Happenings::NightHour(F->Clock()), false, D.Id))
+			if (!bForce && !S47LoudSlots::May(S47LoudSlots::ESys::Glimpse, Night, FS47Happenings::NightHour(F->Clock()), false, D.Id))
 			{
 				if (Ss.RefusedNight[int32(K)] != Night) { Ss.RefusedNight[int32(K)] = Night; UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: waits on its Seat, the night's loud book says not now (%s)"), D.Id, *S47LoudSlots::Readout()); }
 				continue;
@@ -1014,6 +1140,7 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 			// begun: placed, not yet shown
 			A = FAct();
 			A.Kind = K; A.Phase = EPhase::Pending; A.Night = Night;
+			if (bForce) { A.bForced = true; Ss.bForceWitness = false; }
 			const FAnchor& An = Get(K);
 			const FVector Se = S47OpenLand::FromRoad(LegOf(K, M), An.SeatX, An.SeatZ);
 			A.Seat = FVector(Se.X, Feet.Y, Se.Z);
@@ -1057,10 +1184,13 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 		const S47Gaze::FSight Hid = SightOf(M, Pts, 3, HiddenDeg, D.SeeMax * 1.6, true);
 		const bool bOut = !(Hid.bInCone && Hid.bClear);
 		const bool bLight = D.Act == EAct::LightOver || D.Act == EAct::LightSweep || D.Act == EAct::MarqueeRound;
-		const bool bNow = D.Act == EAct::Bell || D.Act == EAct::WindowShadow || bOut || (bLight && A.OnSeatFor >= 6.);
+		const bool bNow = D.Act == EAct::Bell || D.Act == EAct::WindowShadow || bOut || (bLight && A.OnSeatFor >= 6.) || A.bForced; // (N-49: F10's at once)
 		if (!bNow) return;
-		if (!S47LoudSlots::May(S47LoudSlots::ESys::Glimpse, Night, FS47Happenings::NightHour(F->Clock()), false, D.Id)) return; // (asked again: the book may have changed)
-		S47LoudSlots::Took(S47LoudSlots::ESys::Glimpse, Night, false, D.Id);
+		if (!A.bForced)
+		{
+			if (!S47LoudSlots::May(S47LoudSlots::ESys::Glimpse, Night, FS47Happenings::NightHour(F->Clock()), false, D.Id)) return; // (asked again: the book may have changed)
+			S47LoudSlots::Took(S47LoudSlots::ESys::Glimpse, Night, false, D.Id);
+		}
 		Use(A.Kind, Seed, Night);
 		A.Phase = EPhase::Shown; A.Age = 0;
 		A.W.Begin();
@@ -1316,6 +1446,20 @@ bool S47TownAnchors::SelfTest(TArray<FString>& Lines)
 		Check(bBeam, TEXT("N-17 witness17 (taking): only after 2 s of gaze; the beam full the moment he goes (the sink's end), off a second later, brief"));
 		IConsoleVariable* Cw = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.town.Witness17"));
 		Check(Cw && FCString::Atoi(*Cw->GetDefaultValue()) == 1, TEXT("N-17 witness17: s47.town.Witness17 is there, 1 by default"));
+		// N-49 (s47.town.Witness17Lit), in its parts
+		IConsoleVariable* Cl = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.town.Witness17Lit"));
+		Check(Cl && FCString::Atoi(*Cl->GetDefaultValue()) == 1, TEXT("N-49 witness lit: s47.town.Witness17Lit is there, 1 by default"));
+		bool bDisc = true;
+		for (uint32 Nt = 1; Nt <= 30; ++Nt) bDisc &= S47CraftBody::Pick(WitnessCraftSeed(Nt)) == S47CraftBody::EKind::Disc;
+		Check(bDisc, TEXT("N-49 witness lit (craft): the craft over him is the disc on every night (never the cluster's spheres that read as lamp globes)"));
+		Check(WitnessPoolUpM >= 2. && WitnessPoolUpM <= 3.2 && WitnessPoolReachM >= 6. && WitnessPoolLm >= 8000. && WitnessHoldBeam >= .3 && WitnessHoldBeam < 1. && WitnessCraftM > 9. && WitnessCraftM <= 40.,
+			TEXT("N-49 witness lit (pool): a strong pool under the canopy round him (2-3.2 m over his feet, 6 m reach or more), the cone at part strength before the taking, the craft larger than the act's own 9 m"));
+		Check(WitnessLitBeam(WitnessPictureS) >= .95 && WitnessSinkS - WitnessPictureS >= .4 && FMath::IsNearlyEqual(WitnessLitBeam(-1.), WitnessHoldBeam)
+			&& WitnessLitBeam(WitnessSinkS) >= .99 && FMath::IsNearlyEqual(WitnessLitBeam(WitnessSinkS + .6), WitnessBeam(WitnessSinkS + .6)) && WitnessLitBeam(WitnessTakeS) <= .001,
+			FString::Printf(TEXT("N-49 witness (F10 picture): the lit beam is %.2f at %.2f s into the taking, %.2f s before he is gone; half before it, full at the sink's end, off at the end"), WitnessLitBeam(WitnessPictureS), WitnessPictureS, WitnessSinkS - WitnessPictureS));
+		bool bRises = true;
+		for (double T = 0; T < WitnessSinkS; T += .05) bRises &= WitnessLitBeam(T + .05) >= WitnessLitBeam(T) - 1e-9;
+		Check(bRises, TEXT("N-49 witness lit: the beam only grows from its hold to full over the sink (no dip when the taking begins)"));
 	}
 	{
 		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.anchor.Town"));

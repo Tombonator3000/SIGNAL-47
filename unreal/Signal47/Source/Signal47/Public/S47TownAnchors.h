@@ -185,6 +185,27 @@ namespace S47TownAnchors
 	inline constexpr double WitnessWalkS = 30;     // seen, it waits this much longer than WaitS for him to reach the pumps
 	// Pure: the beam's strength over the taking (0 until the sink is half way, up to full at WitnessSinkS - .3, full to WitnessSinkS + .5, 0 at WitnessTakeS).
 	SIGNAL47_API double WitnessBeam(double TakeAge);
+	// N-49 (s47.town.Witness17Lit, 1; d269 picture 05: dark spheres by a lamp post, nothing lit on the ground): the witness lit for the eye.
+	// The craft is the disc (WitnessCraftSeed), WitnessCraftM, its lamps full, a warm light under its belly (WitnessBellyLm); from the moment it
+	// shows, its cone (FS47FxUfoLift) stands down onto the pumps at WitnessHoldBeam and a cold, shadowed pool (WitnessPoolLm at the taking, half
+	// before) lies round the man under the canopy, WitnessPoolUpM over his feet. 0: the look as before.
+	SIGNAL47_API bool Witness17LitOn();
+	inline constexpr double WitnessCraftM = 13, WitnessHoldBeam = .5, WitnessPoolUpM = 2.6, WitnessPoolReachM = 9, WitnessPoolLm = 16000, WitnessBellyLm = 6000;
+	inline constexpr double WitnessBellyReachM = 6;  // the belly light: a spot straight up at the hull, this short (never down into the canopy or the shop)
+	inline constexpr double WitnessLitRiseS = .8;    // lit: the beam goes from its hold to full this fast once the taking begins
+	inline constexpr double WitnessPictureS = .85;   // F10's picture this far into the taking (the beam near full, .45 s before he is gone)
+	// Pure, lit: the beam's strength (the cone and the pool): WitnessHoldBeam before the taking (TakeAge < 0), up to full by WitnessLitRiseS
+	// (never under WitnessBeam), then WitnessBeam's own fall to 0 at WitnessTakeS.
+	SIGNAL47_API double WitnessLitBeam(double TakeAge);
+	// The craft body's seed for the witness: the first from the night's own that picks the disc (S47CraftBody::Pick).
+	SIGNAL47_API uint32 WitnessCraftSeed(uint32 Night);
+	// N-49, F10 only ("Witness: the attendant under the light (night 17)"): on night 17 in its hours, the night's own act becomes F10's if it is
+	// the witness not yet taking (it shows at once); else whatever is up is ended, the forecourt's use tonight given back, anyone gone brought
+	// back (FS47Townsfolk::DevReturnAll), and the next act on the Seat begins whatever the rest and the loud book (not spent). The night's own
+	// act stays once a night. False with why.
+	SIGNAL47_API bool DevWitness(US47Main* M, FString& OutWhy);
+	// The witness act up now: its light (the Stage until shown), the man's feet, the taking's age (-1 not yet). False: none.
+	SIGNAL47_API bool WitnessView(FVector& OutLight, FVector& OutFeet, double& OutTakeAge);
 
 	// ---- play ----
 	// Once a frame of Freeform play (FS47WeekCase::Step, as S47SaroAnchors::StepFrame): the Seats, the act in progress, the refuge light.

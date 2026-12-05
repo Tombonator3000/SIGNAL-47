@@ -893,7 +893,7 @@ void FS47DevFreeform::AddTaken(FS47DevEvents& E)
 {
  static const TCHAR* const G=TEXT("Taken: every way");
  // N-17 (s47.town.Witness17): night 17, 22:30, on the diner's lot looking across at the pumps: the attendant walks out under the light
- // and, looked at 2 s, is taken (back on day 19). The night's own act decides (once a night, its loud book); for pictures and the log.
+ // and, looked at 2 s, is taken (back on day 19). N-49: F10 forces it (S47TownAnchors::DevWitness); the night's own act stays once a night.
  E.AddFreeform(G,TEXT("Witness: the attendant under the light (night 17)"),TEXT("night 17, 22:30, the diner's lot; look at the pumps 2 s"),[this]
  {
   FStage Stage;Stage.Day=S47TownAnchors::WitnessNight;Stage.From=22.5;Stage.To=23;Stage.Area=TEXT("diner");
@@ -902,14 +902,23 @@ void FS47DevFreeform::AddTaken(FS47DevEvents& E)
   {
    if(!M->Player)return;
    if(const S47TownDay::FSpot* Pumps=S47TownDay::Spot(TEXT("gas.pumps")))AimAt(FVector(Pumps->X,M->Player->FloorY+3.,Pumps->Z));
-   auto* F=Session();
-   const bool bOn=S47TownAnchors::Witness17On()&&S47TownAnchors::On();
-   const bool bTonight=F&&FS47FreeformSession::NightOf(F->Clock())==S47TownAnchors::WitnessNight;
-   const bool bFree=F&&S47TownAnchors::Free(S47TownAnchors::EAnchor::GasForecourt,F->Seed(),S47TownAnchors::WitnessNight);
-   if(!bOn){Tell(false,TEXT("s47.town.Witness17 or s47.anchor.Town is 0: only the light, or nothing"));return;}
-   if(!bTonight){Tell(false,TEXT("This game is past night 17: the witness plays only on night 17"));return;}
-   if(!bFree){Tell(false,TEXT("The light over the pumps has already come tonight; it comes once a night, so nothing more tonight"));return;}
-   Tell(true,TEXT("Night 17 from the diner's lot. Wait here: once tonight the light comes over the pumps and the attendant walks out under it. Look at it for 2 seconds."),9);
+   // N-49 (d269 picture 05: refused as "already come tonight" by the night's own act the move had started, the picture after the moment):
+   // F10 forces it (a second press the same night too; the night's own act stays once a night), looks up between the light and the man,
+   // and waits for the moment itself: the picture is taken with the light sunk over him and its beam full, before he is gone
+   FString Why;
+   if(!S47TownAnchors::DevWitness(M,Why)){Tell(false,Why);return;}
+   WaitFor([this]{FVector L,Feet;double T=-1;if(!S47TownAnchors::WitnessView(L,Feet,T))return false;AimAt(FMath::Lerp(Feet,L,.6));return T>=0;},60.,
+    [this]
+    {
+     WaitFor([]{FVector L,Feet;double T=-1;return S47TownAnchors::WitnessView(L,Feet,T)&&T>=S47TownAnchors::WitnessPictureS;},4., // (the beam near full, .45 s before he is gone)
+      [this]{Tell(true,TEXT("Night 17 from the diner's lot: the attendant walked out to the pumps under the light; looked at, it sinks over him and its beam comes down."),9);},
+      [this]{Tell(false,TEXT("the light began to sink but the moment did not come"),9);});
+    },
+    [this]
+    {
+     FVector L,Feet;double T=-1;
+     Tell(false,S47TownAnchors::WitnessView(L,Feet,T)?FString(TEXT("the light is over the pumps, but in 60 s he never stood under it while it was looked at")):FString(TEXT("the light over the pumps never came (see the log's 'town anchor' lines)")),9);
+    });
   });
  });
  for(int32 Who=0;Who<3;++Who)
