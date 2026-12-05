@@ -1,10 +1,21 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 3. desember 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 5. desember 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
+
+## Installert 5. desember kl. 12.51, versjon 0.9.284 (d284)
+
+Bygggrunnlag `3bc8c25a4` på `codex/ufo-historie-runde11-20261128`. Flettegaten besto bygg, selvtest, natt 3, finale og foto. Linux-pakken besto samme natt 3- og finaleprøve, og standardinstallasjonen besto røyktesten med 10570 selvtestsjekker. Alle 328 filer under Saved var byteidentiske før og etter. Tilbakeføringsbygg er d281 (`2dae71f57`). Nye lagringer bruker formatrevisjon 2, så eldre bygg stanser før de kan forkaste finalefasen eller saksoppfølgingen.
+
+- **Natt 3:** Feil kanal ga ingen landingsmarkering. Etter kanalbytte fikk landingsryktet forrang kl. 20.00 og beholdt samme sted etter Continue. Linjehytta ga feltpeiling som sidespor. Det undersøkte brannsporet kom på nattloggen, og Ward-kontoret kvitterte etter at rapporten var sendt.
+- **Nattregi og saksflyt:** Selvtesten dekket frigitt nattkapasitet etter oversett vindusfigur og én oppfølging ved sett figur. Hive før og etter ordinære feltfunn overlevde serialisering og gjenopptak. Sakslista, detaljen og OPS viser samme neste handling.
+- **Fotoregistrering:** Enkeltregistrering og `PHOTO PAY` ga samme bevis, Ward-kreditt og utbetaling ved full kvote, også etter Continue.
+- **Finale:** Den pakkede kandidaten målte 47,013 sekunder fra samlet formasjon til avreise, med 47 sekunder i OPS. Continue beholdt fasen, peilingen 305° og strømbruddets frist. Én avreise og én OPS-innføring.
+
+[Plan og reproduksjoner](../Design/World/FreeformEtterforskning/PLAN_20261205.md). Prøvene brukte isolerte profiler og kontrollert start og plassering. Den parkerte 30-nettersprøven står fortsatt som PROOF-1.
 
 ## Installert 4. desember: 0.9.266 (d266)
 

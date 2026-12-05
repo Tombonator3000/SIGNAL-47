@@ -15,6 +15,10 @@
 
 Avviklet ferdige `wt-look2`, `wt-loopc` og `wt-n2` etter kontroll av prosesser, Git, ignorerte filer og lagringer. Grenene er beholdt. Fire registrerte kopier gjenstår: hovedkopien, `wt-ai`, `wt-loopb` og `wt-n1`. 125,09 GB faktisk ledig. Agentene leverer avgrensede patcher uten nye arbeidskopier, og koordinatoren integrerer sekvensielt.
 
+Motorvinduet er frigitt etter installasjon kl. 12.51. Flettegaten brukte `codex/freeform-1205` (`ce9af3ef4`) inn i `codex/ufo-historie-runde11-20261128` (`3bc8c25a4`). Pakking og installeringsprøve besto. Ledig ved levering 117,30 GB. D282 `claude/batch-pq-20261205` (`649bf9cc1`) krever retting av N-78. D283 `claude/batch-rst-20261205` (`9f8fa8087`) venter fortsatt på den. Tørrfletting viste at begge grenene må samordne endringer i S47SkyVisitors med finalen.
+
+Avviklet bare den verifiserte pakkekopien av d279. Kvitteringene og d280, d281 og d284 er beholdt. Pakken var 8,86 GB summert filstørrelse. Målt ledig plass var 117,30 GB, uten utslag ved sletting. De eldre pakkekopiene d273 til d278 står til neste samlede gjennomgang.
+
 - 30. november 2026 23:05 til 1. desember 10:00 · Claude · Nattskift: skrekkanalyse (flere aliens, foto og sniking), deretter TODO og rydding av gjorte punkter. Hovedkopien på `codex/ufo-historie-runde11-20261128` brukes til flettegaten; skriving i `~/scratch-bm/wt-loopc` og andre flettede worktrees (grensen på sju). Ingen pakking før Tom sier ja.
 - 29. november 2026 · Codex · TOM-1127-22 i hovedkopien på `codex/ufo-historie-runde11-20261128`. Første del av nattryggraden levert lokalt som 0.9.232. Første natt og månedsprøven besto. D231 er tilbakeføringspakken. Bygge- og testvinduet er frigitt.
 - Ved levering av d232 ble de sju verifiserte, genererte pakkefilene i d229 avviklet (8,24 GB summert filstørrelse). Kvitteringene, d230, d231 og d232 ble beholdt. Målt ledig plass etterpå var 116 GB. Hovedkopien ble brukt gjennom hele runden.
