@@ -44,7 +44,7 @@ namespace S47NightLogLocal
 	// writes (the sheet has the time instead).
 	bool Skipped(const FString& Key)
 	{
-		for (const TCHAR* Not : { TEXT("taken-"), TEXT("recovery-"), TEXT("ward-"), TEXT("round-d"), TEXT("assessment"), TEXT("shiftlog"), TEXT("dev_") })
+		for (const TCHAR* Not : { TEXT("taken-"), TEXT("bleed-"), TEXT("recovery-"), TEXT("ward-"), TEXT("round-d"), TEXT("assessment"), TEXT("shiftlog"), TEXT("dev_") })
 			if (Key.StartsWith(Not)) return true;
 		// CASES-OPS-20261109: a case's own records ("case1-test2", its telexes) are not seen or heard; they go under WORK (Watch)
 		if (FS47FreeformCases::IsCaseRecord(Key)) return true;

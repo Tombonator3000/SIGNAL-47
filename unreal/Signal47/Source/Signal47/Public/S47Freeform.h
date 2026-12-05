@@ -438,6 +438,7 @@ public:
  FS47FieldSamples Samples;
  bool UseSampleKit();
  int32 TakeSampleAt(double X,double Z,FString& Words);
+ FString BloodPayRef(const FString& Ref) const; // N-73 (S47Nosebleed.h): the key a nosebleed's blood is paid under (the taking's)
  int32 TakeSleeveSample(double X,double Z,FString& Words); // GEIGER-USE-20261114: the sleeve the counter read after coming to (S47GeigerSurvey.h)
  bool ReadNextSample(FString& Words);
  // The TEST LAB bench in the east wing (FS47FreeformWorld::AnalyzeJar, BenchJob "jar:<n>"): the jars carried in, the next one for

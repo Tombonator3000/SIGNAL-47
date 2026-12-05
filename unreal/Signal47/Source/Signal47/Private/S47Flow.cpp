@@ -1,4 +1,5 @@
 #include "S47Flow.h"
+#include "S47Nosebleed.h"
 #include "HAL/IConsoleManager.h"
 #include "S47DreadHaunt.h"
 #include "S47TextFix.h"
@@ -3747,6 +3748,10 @@ FS47NbExtras US47Flow::NotebookExtras() const
 		X.UneaseDay = M->Freeform->Day();
 		X.UneaseNight = FS47FreeformSession::NightOf(M->Freeform->Clock());
 		X.UneaseSeed = uint32(M->Freeform->Seed());
+		// N-73 (s47.body.Nosebleed): the nights the nose bled again (the field records' own keys, so a Continue has them)
+		if (S47Nosebleed::On())
+			for (const TPair<FString, int32>& K : M->Freeform->FindingDayMap())
+				if (S47Nosebleed::IsKey(K.Key) && S47Nosebleed::ClockOf(K.Key) >= 0.) X.BleedNights.AddUnique(FS47FreeformSession::NightOf(S47Nosebleed::ClockOf(K.Key)));
 	}
 	else X.People = PeopleItems();
 	US47Flow* Self = const_cast<US47Flow*>(this);

@@ -48,6 +48,8 @@ namespace S47NbUnease
 	// The margin's pencil after a scare: its hour circled (HourAt its middle) and a doodle of its kind (0 a figure, 1 a light, 2 a
 	// sound, 3 a clock for lost time, 4 a scrawled spiral; -1 none) in the box at DoodleAt, DoodleSize big; page mockup pixels.
 	struct FMark { bool bLeft = true; FVector2f HourAt = FVector2f::ZeroVector, DoodleAt = FVector2f::ZeroVector, DoodleSize = FVector2f(44.f, 56.f); int32 Kind = -1; FString Hour; float Deg = 0.f; };
+	// N-73 (s47.body.Nosebleed): a small rust-brown drop of blood on a page (page mockup pixels), Size across.
+	struct FDrop { bool bLeft = false; FVector2f At = FVector2f::ZeroVector; float Size = 8.f, Alpha = .4f; };
 	struct FLook
 	{
 		int32 Stage = 0;    // StageOf
@@ -57,12 +59,14 @@ namespace S47NbUnease
 		uint32 Seed = 0;
 		TArray<FRing> Rings;
 		TArray<FMark> Marks;
-		bool IsClean() const { return Shake <= 0.f && Rings.IsEmpty() && Marks.IsEmpty() && Struck == 0 && Vignette <= 0.f; }
+		TArray<FDrop> Drops;
+		bool IsClean() const { return Shake <= 0.f && Rings.IsEmpty() && Marks.IsEmpty() && Drops.IsEmpty() && Struck == 0 && Vignette <= 0.f; }
 	};
 	// The look a notebook opens with: clean outside Freeform or with s47.notebook.Unease 0; the cvars for pictures applied.
 	FLook Make(const FS47NbExtras& X);
 	// Pure: the shift day, tonight's night, the game's seed and the scares met (those of tonight and last night are drawn, newest first).
-	FLook Make(int32 ShiftDay, int32 NightNow, uint32 Seed, const TArray<FS47NbScare>& Scares);
+	// BleedNights (N-73): the nights the nose bled again; tonight's and last night's put 3 to 6 drops in a page's margin or foot, the same ones each time the book opens.
+	FLook Make(int32 ShiftDay, int32 NightNow, uint32 Seed, const TArray<FS47NbScare>& Scares, const TArray<int32>& BleedNights = TArray<int32>());
 
 	// A line of the hand as the unsteady hand writes it: its tilt in degrees and its slant, by its own words; and as a transform.
 	void ShakeOf(float Shake, const FString& Words, float& OutDeg, float& OutSlant);

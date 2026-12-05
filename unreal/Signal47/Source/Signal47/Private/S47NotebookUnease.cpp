@@ -5,6 +5,7 @@
 #include "S47HudGauges.h"
 #include "S47Image.h"
 #include "S47HiveMark.h"
+#include "S47Nosebleed.h"
 #include "S47Places.h"
 #include "S47Script.h"
 #include "S47TonightNote.h"
@@ -429,6 +430,17 @@ namespace S47NbUnease { namespace Local
 					FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2f(D, D), FSlateLayoutTransform(Corner), FSlateRenderTransform(FQuat2D(FMath::DegreesToRadians(R.Deg))), FVector2f(.5f, .5f)),
 						&Ring, ESlateDrawEffect::None, Coffee.CopyWithNewOpacity(R.Alpha));
 				}
+			// N-73: a drop of blood, rust brown, never bright: three squares turned 0, 30 and 60 degrees make a round blot
+			for (const S47NbUnease::FDrop& Dr : Look->Drops)
+			{
+				if (Dr.bLeft != bLeft) continue;
+				const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
+				const float D = Dr.Size * .78f * U;
+				const FVector2f Corner((Dr.At.X - OriginX) * U - D * .5f, Dr.At.Y * U - D * .5f);
+				for (int32 K = 0; K < 3; ++K)
+					FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2f(D, D), FSlateLayoutTransform(Corner), FSlateRenderTransform(FQuat2D(FMath::DegreesToRadians(30.f * K))), FVector2f(.5f, .5f)),
+						White, ESlateDrawEffect::None, S47Game::C(0x5a2a1c).CopyWithNewOpacity(Dr.Alpha * .55f));
+			}
 			const FPaintGeometry Pg = G.ToPaintGeometry();
 			const FLinearColor Lead = S47Game::C(0x3a3a40, .78f), Soft = S47Game::C(0x3a3a40, .45f);
 			const float Th = FMath::Max(1.f, 1.3f * U);
@@ -617,13 +629,13 @@ FLook MakeWorn(const FS47NbExtras& X)
 	const int32 Week = CVarNbUneaseWeek.GetValueOnGameThread();
 	if (Week >= 1) Day = (FMath::Min(Week, 4) - 1) * 7 + 1;
 	const int32 Fake = CVarNbUneaseScares.GetValueOnGameThread();
-	if (Fake < 0) return Make(Day, Night, X.UneaseSeed, X.Scares);
+	if (Fake < 0) return Make(Day, Night, X.UneaseSeed, X.Scares, X.BleedNights);
 	// made-up scares for pictures: tonight at 02:14, 23:48, 03:31 and 01:05 (the shift's clock: 26.23 is 02:14 after midnight)
 	static const TCHAR* const Kinds[] = { TEXT("figure"), TEXT("lights"), TEXT("sounds"), TEXT("time") };
 	static const double Hours[] = { 26. + 14. / 60., 23. + 48. / 60., 27. + 31. / 60., 25. + 5. / 60. };
 	TArray<FS47NbScare> Made;
 	for (int32 I = 0; I < FMath::Min(Fake, 4); ++I) { FS47NbScare S; S.Night = Night; S.Clock = (Night - 1) * 86400. + Hours[I] * 3600.; S.Kind = Kinds[I]; Made.Add(S); }
-	return Make(Day, Night, X.UneaseSeed, Made);
+	return Make(Day, Night, X.UneaseSeed, Made, X.BleedNights);
 }
 
 // HIVE-MARK2-20261203 (s47.hive.MarkWorld; TOTAL-PAKKE.md 2.4 F): the book carries the Hive's mark by the week, never explained:
@@ -649,7 +661,7 @@ void AddHiveMark(FLook& L, const FS47NbExtras& X)
 	S47HiveMark::NoteShown(S47HiveMark::EChannel::Notebook, Night);
 }
 
-FLook Make(int32 ShiftDay, int32 NightNow, uint32 Seed, const TArray<FS47NbScare>& Scares)
+FLook Make(int32 ShiftDay, int32 NightNow, uint32 Seed, const TArray<FS47NbScare>& Scares, const TArray<int32>& BleedNights)
 {
 	FLook L;
 	L.Seed = Seed;
@@ -693,6 +705,29 @@ FLook Make(int32 ShiftDay, int32 NightNow, uint32 Seed, const TArray<FS47NbScare
 		else if (I == 2) { const float Y = 470.f + 90.f * Unit(S, 2); M.HourAt = FVector2f(30.f, Y); M.DoodleAt = FVector2f(7.f, Y + 26.f); } // lower in the margin
 		else { M.Hour.Reset(); M.Kind = 4; M.DoodleAt = FVector2f(9.f, 96.f); M.DoodleSize = FVector2f(40.f, 40.f); } // more than three: a spiral scrawled at the top
 		L.Marks.Add(M);
+	}
+	// N-73: the nights the nose bled again (tonight's and last night's): 3 to 6 small rust drops at one place on one page, in a margin or at
+	// the foot like the rings, never over the words; the same ones each time the book opens (chosen from the seed and the night alone).
+	TArray<int32> Done;
+	for (const int32 Bn : BleedNights)
+	{
+		if (!S47Nosebleed::Shown(Bn, NightNow) || Done.Contains(Bn)) continue;
+		Done.Add(Bn);
+		const uint32 S = Seed ^ Mix(uint32(Bn) * 7919u + 13u);
+		struct FSpot { bool bLeft; float X, Y, Wx, Wy; };
+		static const FSpot BleedSpots[3] = { { true, 16.f, 650.f, 10.f, 46.f }, { true, 250.f, 708.f, 150.f, 8.f }, { false, 300.f, 708.f, 170.f, 8.f } };
+		const FSpot& Sp = BleedSpots[Mix(S ^ 0x3bu) % 3u];
+		const int32 N = 3 + int32(Mix(S ^ 0x71u) % 4u);
+		for (int32 I = 0; I < N; ++I)
+		{
+			FDrop D;
+			D.bLeft = Sp.bLeft;
+			D.At = FVector2f(Sp.X + (Unit(S, 100 + I) - .5f) * 2.f * Sp.Wx, Sp.Y + (Unit(S, 200 + I) - .5f) * 2.f * Sp.Wy);
+			D.Size = 6.f + 8.f * Unit(S, 300 + I) * Unit(S, 400 + I) + (I == 0 ? 2.f : 0.f);
+			D.Size = FMath::Clamp(D.Size, 6.f, 14.f);
+			D.Alpha = .35f + .15f * Unit(S, 500 + I);
+			L.Drops.Add(D);
+		}
 	}
 	return L;
 }
@@ -743,7 +778,8 @@ TSharedRef<SWidget> PageLayer(const TSharedPtr<const FLook>& Look, bool bLeft, f
 	if (!Look.IsValid()) return SNullWidget::NullWidget;
 	const bool bRings = Look->Rings.ContainsByPredicate([bLeft](const FRing& R) { return R.bLeft == bLeft; });
 	const bool bMarks = Look->Marks.ContainsByPredicate([bLeft](const FMark& M) { return M.bLeft == bLeft; });
-	if (!bRings && !bMarks && Look->Vignette <= 0.f) return SNullWidget::NullWidget;
+	const bool bDrops = Look->Drops.ContainsByPredicate([bLeft](const FDrop& D) { return D.bLeft == bLeft; });
+	if (!bRings && !bMarks && !bDrops && Look->Vignette <= 0.f) return SNullWidget::NullWidget;
 	const float In = FMath::Max(0.f, SpineInset);
 	TSharedRef<SCanvas> Hours = SNew(SCanvas);
 	for (const FMark& M : Look->Marks)
@@ -880,6 +916,24 @@ bool SelfTest(TArray<FString>& Lines)
 		float Rim = 0.f;
 		for (float R = .8f; R < .93f; R += .004f) Rim = FMath::Max(Rim, RingAlpha(R * FMath::Cos(2.47f), R * FMath::Sin(2.47f)));
 		Check(TEXT("unease: the ring texture: a dark rim, a pale middle, nothing in the corners"), Rim > .5f && RingAlpha(0.f, 0.f) < .2f && RingAlpha(.99f, .99f) == 0.f, FString::Printf(TEXT("%.2f"), Rim));
+		// N-73: the nose bleeding again leaves drops in the book (s47.body.Nosebleed; Flow gives none with the switch at 0)
+		{
+			const TArray<FS47NbScare> NoScares;
+			const FLook BClean = Make(1, 3, 47u, NoScares), BBled = Make(1, 3, 47u, NoScares, TArray<int32>{ 3 }), BAgain = Make(1, 3, 47u, NoScares, TArray<int32>{ 3 });
+			const FLook BLate = Make(1, 6, 47u, NoScares, TArray<int32>{ 3 }), BTwo = Make(1, 4, 47u, NoScares, TArray<int32>{ 3, 4 }), BOther = Make(1, 3, 99u, NoScares, TArray<int32>{ 3 });
+			bool bOneSpot = BBled.Drops.Num() >= 3 && BBled.Drops.Num() <= 6, bSized = true;
+			for (const FDrop& D : BBled.Drops)
+			{
+				bOneSpot &= D.bLeft == BBled.Drops[0].bLeft && FMath::Abs(D.At.X - BBled.Drops[0].At.X) <= 170.f && FMath::Abs(D.At.Y - BBled.Drops[0].At.Y) <= 100.f;
+				bSized &= D.Size >= 6.f && D.Size <= 14.f && D.Alpha >= .35f && D.Alpha <= .5f && D.At.Y >= 0.f && D.At.Y <= 730.f && D.At.X >= 0.f && D.At.X <= 620.f;
+			}
+			bool bSame = BBled.Drops.Num() == BAgain.Drops.Num();
+			for (int32 I = 0; bSame && I < BBled.Drops.Num(); ++I) bSame &= BBled.Drops[I].At == BAgain.Drops[I].At && BBled.Drops[I].Size == BAgain.Drops[I].Size;
+			Check(TEXT("nosebleed: with no bleed night the book is as before, week 1 clean"), BClean.IsClean() && BClean.Drops.IsEmpty() && Make(1, 3, 47u, NoScares, TArray<int32>()).IsClean(), FString::FromInt(BClean.Drops.Num()));
+			Check(TEXT("nosebleed: one bleed night puts 3 to 6 drops of 6 to 14 px at one place on a page, in the same place each time the book opens"), bOneSpot && bSized && bSame && !BBled.IsClean(), FString::FromInt(BBled.Drops.Num()));
+			Check(TEXT("nosebleed: the drops stay two nights (tonight and the night after), and two nights show two sets"), BLate.Drops.IsEmpty() && BTwo.Drops.Num() > BBled.Drops.Num() - 1 && BTwo.Drops.Num() >= 6, FString::Printf(TEXT("%d %d"), BLate.Drops.Num(), BTwo.Drops.Num()));
+			Check(TEXT("nosebleed: the book's seed moves the drops (a different game, a different place)"), BOther.Drops.Num() > 0 && (BOther.Drops[0].At != BBled.Drops[0].At || BOther.Drops.Num() != BBled.Drops.Num()));
+		}
 	}
 	return bOk;
 }

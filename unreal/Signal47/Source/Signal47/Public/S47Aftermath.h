@@ -34,6 +34,11 @@ public:
  double EchoDue() const{return EchoAt;}
  // The night the player was last taken (FS47FreeformSession::NightOf of SafeClock), 0 never.
  int32 TakenOn() const;
+ // N-73 (s47.body.Nosebleed, S47Nosebleed.h): strange lights came within reach; with a figure seen within 25 m it is what makes the nose bleed again
+ // in the three nights after a taking. DevNose: F10, brings it on tonight at once. Nothing here is saved: the record it keeps is.
+ void NoseLight();
+ bool DevNose();
+ FString NoseReadout() const;
 
  bool PcStuck() const{return PcAt>=0;}
  double PcShown() const{return PcAt;}
@@ -151,6 +156,10 @@ private:
  int32 Cows=0;
  FString Line;
  double EchoAt=-1,EchoSafe=0,LastTaken=0,EchoTry=0; // LOOP-R4C
+ int32 NoseLightNight=0;double NoseTry=0; // N-73
+ void StepNose(double Clock);
+ bool BleedTonight(int32 Night) const;
+ bool Bleed(double Clock,const TCHAR* What,double DistM);
  float TestNote=-1,TestCow=-1;
  void StepEcho(double Clock);
  float Roll(float Test) const;

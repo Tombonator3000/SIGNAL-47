@@ -21,6 +21,8 @@
 #include "S47GameStyle.h"
 #include "S47Hive.h"
 #include "S47Dread30.h"
+#include "S47Gaze.h"
+#include "S47Nosebleed.h"
 #include "S47DreadBlink.h"
 #include "S47FarmSite.h"
 #include "S47TakenWake.h"
@@ -225,6 +227,7 @@ void FS47Aftermath::Step(double Dt)
  StepTape();       // DREAD-HOLE-20261202 (s47.dread.GapTape)
  StepAhead(Clock); // DREAD-HOLE-20261202 (s47.dread.AheadNote)
  StepNearGap(Clock); // DREAD-QUIET-20261202 (s47.dread.NearGap)
+ StepNose(Clock);    // N-73 (s47.body.Nosebleed)
  if(Blink.IsValid())Blink->Step(Dt); // BLACK-MOMENT-20261204 (s47.dread.Blink)
  if(FS47TakenGlimpse* G=FS47TakenGlimpse::Of(M))G->StepChair(Dt); // DREAD-HOLE-20261202 (s47.dread.EmptyChair)
 }
@@ -233,6 +236,65 @@ FString FS47Aftermath::EchoLine(double SafeClock)
 {
  const int32 S=int32(FMath::Fmod(FMath::Max(0.,SafeClock),AftermathDay));
  return FString::Printf(TEXT("%02d:%02d again. Last night is gone from there on."),S/3600,(S/60)%60);
+}
+
+// N-73 (s47.body.Nosebleed): the nose bleeds again, once a night, for three nights after a taking, when something really comes near.
+// It reads what the night already brought (a figure seen within 25 m in S47Gaze's list, strange lights within reach); it brings nothing.
+void FS47Aftermath::NoseLight()
+{
+ if(M&&M->Freeform&&S47Nosebleed::On())NoseLightNight=FS47FreeformSession::NightOf(M->Freeform->Clock());
+}
+
+bool FS47Aftermath::BleedTonight(int32 Night) const
+{
+ if(!M||!M->Freeform)return false;
+ for(const TPair<FString,int32>& K:M->Freeform->FindingDayMap())
+  if(S47Nosebleed::IsKey(K.Key)&&FS47FreeformSession::NightOf(S47Nosebleed::ClockOf(K.Key))==Night)return true;
+ return false;
+}
+
+bool FS47Aftermath::Bleed(double Clock,const TCHAR* What,double DistM)
+{
+ if(!M||!M->Freeform)return false;
+ const FString Key=S47Nosebleed::Key(M->Freeform->Day(),Clock);
+ if(M->Freeform->HasFinding(Key))return false;
+ M->Freeform->RecordEvidence(Key,S47Nosebleed::Line());
+ if(M->UI)M->UI->Toast(S47Nosebleed::Line(),5);
+ UE_LOG(LogTemp,Display,TEXT("S47: body: nosebleed again (night %d, %s at %.0f m)"),FS47FreeformSession::NightOf(Clock),What,DistM);
+ M->RequestAutosave();
+ return true;
+}
+
+void FS47Aftermath::StepNose(double Clock)
+{
+ if(!M||!M->Freeform||LastTaken<=0||!S47Nosebleed::On()||Clock<NoseTry)return;
+ NoseTry=Clock+1.;
+ const int32 Night=FS47FreeformSession::NightOf(Clock),Taken=TakenOn();
+ if(Night<=Taken||Night>Taken+S47Nosebleed::NightsAfter)return;
+ if(M->ModalOpen()||M->bPausedByMenu||M->Freeform->InTutorial()||(M->Freeform->Taken&&M->Freeform->Taken->Busy()))return;
+ const TCHAR* What=nullptr;double Dist=-1;
+ for(const S47Gaze::FRecord& R:S47Gaze::Records())
+  if(R.Night==Night&&S47Nosebleed::NearFigure(R.Kind,R.Verdict==S47Gaze::EVerdict::Seen,R.Dist)){What=TEXT("a figure");Dist=R.Dist;break;}
+ if(!What&&NoseLightNight==Night){What=TEXT("strange lights in reach");Dist=-1;}
+ if(S47Nosebleed::BleedDue(Taken,Night,What!=nullptr,BleedTonight(Night)))Bleed(Clock,What,Dist);
+}
+
+bool FS47Aftermath::DevNose()
+{
+ if(!M||!M->Freeform||!S47Nosebleed::On())return false;
+ const double Clock=M->Freeform->Clock();
+ if(LastTaken<=0)LastTaken=FMath::Max(1.,Clock-AftermathDay); // F10 only: as if taken last night
+ const int32 Night=FS47FreeformSession::NightOf(Clock);
+ if(!S47Nosebleed::BleedDue(TakenOn(),Night,true,BleedTonight(Night)))return false;
+ return Bleed(Clock,TEXT("a figure (F10)"),12.);
+}
+
+FString FS47Aftermath::NoseReadout() const
+{
+ if(!S47Nosebleed::On())return TEXT("off (s47.body.Nosebleed 0)");
+ if(!M||!M->Freeform)return TEXT("no session");
+ const int32 Night=FS47FreeformSession::NightOf(M->Freeform->Clock());
+ return FString::Printf(TEXT("taken night %d, tonight %d, bled tonight %d, lights near %d"),TakenOn(),Night,BleedTonight(Night)?1:0,NoseLightNight==Night?1:0);
 }
 
 int32 FS47Aftermath::TakenOn() const{return LastTaken>0?FS47FreeformSession::NightOf(LastTaken):0;}
@@ -707,5 +769,6 @@ bool FS47Aftermath::SelfTest(TArray<FString>& Lines)
   Check(A.Gaps().Num()==1,TEXT("BLACK-MOMENT: a hole of no length is never kept"));
   OK&=FS47DreadBlink::SelfTest(Lines);
  }
+ OK&=S47Nosebleed::SelfTest(Lines); // N-73
  return OK;
 }
