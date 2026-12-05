@@ -14,7 +14,8 @@ class US47Main;
 //           place as the truck goes. When the truck comes within TurnAtM of the gate it stops over the road outside the gate, stands
 //           HoldMin-HoldMax s, and goes straight up and out.
 //   Break   night 15: the same light, the same way home, but at the gate it does not stop. It glides over the gate, the building and the
-//           array fence and stands outside the control room's north glass (saro:ctrl_window's Stage, over the dishes) until the player has
+//           array fence and stands outside the control room's north glass (N-49, s47.night.GateLightGlass 1: StandOutM outside the glass,
+//           centred on the console desk's view, at the desk's eye height; 0: saro:ctrl_window's Stage over the dishes) until the player has
 //           seen it from inside, from the console desk (the anchor's Seat: 1 s within the seen cone, clear through the glass), then
 //           ShowS more, and it goes out where it is, without rising. It waits until dawn (UntilHour) at most. It takes the window anchor for
 //           the night (S47SaroAnchors::Use), so the low lights' own window hold is not given the same night.
@@ -87,6 +88,18 @@ namespace S47GateLight
 		bool bWindowFree = true; // night 15: saro:ctrl_window free tonight
 	};
 	SIGNAL47_API const TCHAR* WhyNot(const FAsk& A);
+	// N-49 (s47.night.GateLightGlass, 1): night 15 stands close outside the north glass at eye height, centred in the desk's view (d269's
+	// picture: from the desk it was nowhere in the window; its stand was saro:ctrl_window's Stage 43 m out over the dishes, 5 m up, and F10's
+	// picture came 4 s into its 16 s way over, while it was still behind the building). 0: the anchor's Stage, as before.
+	SIGNAL47_API bool GlassOn();
+	inline constexpr double GlassZ = -4.75;      // the north glass (S47WindowWarn: between the panes inside, -4.535, and the peek spots, -5.25)
+	inline constexpr double StandOutM = 8;       // this far out from it, over the open ground before the array's fence
+	inline constexpr double StandEyeM = 1.66;    // the desk's eye over the floor (FS47ArrayShot::WINDOW_EYE0)
+	// Pure: the stand in SARO's scene metres (x east, y up, z south). bGlass: (SeatX, floor + StandEyeM, GlassZ - StandOutM), the floor
+	// SARO's (S47Legs::SaroFloorAt); else (StageX, the ground there + StageUp, StageZ), the anchor's Stage as before.
+	SIGNAL47_API FVector StandAt(bool bGlass, double SeatX, double StageX, double StageUp, double StageZ);
+	// The stand now, from saro:ctrl_window (its marks too) and the cvar: the real night-15 path and F10 both use this.
+	SIGNAL47_API FVector StandScene();
 	// Night 15's stand: over when it has been seen from inside ShowS (SeenFor, -1 not yet), or at dawn unseen.
 	SIGNAL47_API bool StandOver(double SeenFor, double NightHour);
 	// A light far off costs 1, the one over SARO 2 (S47NightBudget::CostOf); earliest night 9 and 15.

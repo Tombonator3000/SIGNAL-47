@@ -80,7 +80,14 @@ void FS47DevFreeform::AddDread(FS47DevEvents& E)
    AimAt(Aim);
    FString Why;
    const bool bOk=S47GateLight::DevForce(M,Form,Why);
-   Tell(bOk,bOk?FString(Say):Why,9);
+   if(!bOk){Tell(false,Why,9);return;}
+   if(Form!=S47GateLight::EForm::Break){Tell(true,Say,9);return;}
+   // N-49 (d269 picture 04: the sweep's picture came 4 s into the 16 s way over, the light still behind the building): the line waits
+   // until it stands at the glass, looks at it there, and the picture is taken then (the sweep waits for the line's wait)
+   const FString Said(Say);
+   WaitFor([]{const TCHAR* P=S47GateLight::PhaseNow();return P&&FCString::Strcmp(P,TEXT("stand"))==0;},30.,
+    [this,Said]{AimAt(S47GateLight::StandScene());Tell(true,Said,9);},
+    [this]{const TCHAR* P=S47GateLight::PhaseNow();Tell(false,FString::Printf(TEXT("the light never came to stand at the glass in 30 s (it is %s)"),P?P:TEXT("gone")),9);});
   });
  };
  E.AddFreeform(GateGroup,TEXT("Gate light: night 11, it turns at the gate"),TEXT("23:00 on the yard by the truck, looking down the service road: a light comes up the highway, stops over the road outside the gate 3-5 s and goes straight up; log 'S47: gate light'"),[GateGo]
@@ -90,9 +97,9 @@ void FS47DevFreeform::AddDread(FS47DevEvents& E)
  });
  E.AddFreeform(GateGroup,TEXT("Gate light: night 15, it does not turn"),TEXT("23:00 at the control room desk, facing the north glass: the light comes over the gate and the fence and stands outside the glass until looked at from the desk, then goes out; log 'S47: gate light: night 15 did not turn'"),[GateGo]
  {
+  // N-49: the aim is the stand the light itself uses (S47GateLight::StandScene: outside the glass at the desk's eye height)
   const S47SaroAnchors::FAnchor& W=S47SaroAnchors::Get(S47SaroAnchors::EAnchor::CtrlWindow);
-  const FVector Aim(W.StageX,S47Legs::SaroFloorAt(W.StageX,W.StageZ)+W.StageUp,W.StageZ);
-  GateGo(S47GateLight::EForm::Break,15,FVector2D(W.SeatX,W.SeatZ),Aim,TEXT("the light comes over the gate; it stands outside the glass until it is looked at"));
+  GateGo(S47GateLight::EForm::Break,15,FVector2D(W.SeatX,W.SeatZ),S47GateLight::StandScene(),TEXT("the light came over the gate and the fence; it stands outside the glass until it is looked at"));
  });
  // N-42 (s47.road.MirrorStart): for pictures, night 11 at 23:00 on the yard by the truck, armed for the next engine start whatever the
  // night's nearness or the game's one time say (the mirrors, the truck and the rest as in play). Get in (that starts it), or turn the key.
