@@ -110,6 +110,7 @@ FString S47DreadPrinter::TagOf(FName Beat)
 		{ FName(TEXT("FalseRelief")), TEXT("AMBIENT LOOP") }, { FName(TEXT("AheadNote")), TEXT("NOTEBOOK") }, { FName(TEXT("NearGap")), TEXT("OPS CLOCK") }, { FName(TEXT("LampsDie")), TEXT("YARD LIGHTING") },
 		{ FName(TEXT("Blink")), TEXT("OPS CLOCK") }, // BLACK-MOMENT-20261204
 		{ FName(TEXT("MarkMoved")), TEXT("MAP TABLE") }, // N-34 s47.dread.MarkMoved
+		{ FName(TEXT("SleepTape")), TEXT("HALL RECORDER") }, // SLEEP-TAPE-20261205 (N-35)
 	};
 	const TCHAR* const* W = Words.Find(Beat);
 	return W ? FString(*W) : FString(TEXT("UNLOGGED"));

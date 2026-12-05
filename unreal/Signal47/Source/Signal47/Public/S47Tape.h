@@ -39,6 +39,9 @@ public:
   // "blankFrom"/"blankTo" (optional: older tapes have none).
   float BlankFrom=-1,BlankTo=-1;
   bool InBlank(float T) const{return BlankFrom>=0&&T>=BlankFrom&&T<BlankTo;}
+  // SLEEP-TAPE-20261205 (N-35, s47.dread.SleepTape): a take the player never made: the recorder on the dresser ran while they slept
+  // (AddUnbidden). Saved as "unbidden"; not a cassette the player bought for the week (FS47FreeformSession's tape cost skips it).
+  bool bUnbidden=false;
  };
  // One side of a C-60: about two minutes as the player lives them, half an hour of the night's clock.
  static constexpr float SideSeconds=120;
@@ -101,6 +104,32 @@ public:
  float EchoLevel() const;
  // Where on a cassette its meter kicked: where the tape took what was not heard, else its loudest sound, else its middle. Pure.
  static float EchoKickAt(const FTake& Tk);
+ // SLEEP-TAPE-20261205 (N-35, s47.dread.SleepTape, default 1; 0: no take is ever added while the player sleeps, as before).
+ // From week 3 (night 15), once a game (twice with s47.dread.Rhythm), a rest at the station with the recorder on the dresser (not
+ // carried, nothing recording, playing or echoing on it): the cassette has one take more than the player made, dated in the middle of
+ // the sleep (SleepClock), in "the hall": breathing close to the microphone, then steps coming nearer (FS47Taken::SleepTapeCues). Its
+ // own seeded draw (S47NightTally::DrawWith, SaltSleepTape), and through the dread ledger (row SleepTape) on the sleep's night and hour:
+ // not on a barred night, not on a night that had the night operator's take or any other signature beat. Odd stays empty: it is never
+ // paid as evidence. FS47FreeformSession::WaitUntil calls AfterSleep after every rest at the station.
+ static bool SleepTapeOn();
+ static constexpr uint32 SaltSleepTape=0x534c5450u; // 'SLTP' (S47NightTally's rule: one salt a call site)
+ static constexpr double SleepMin=2*3600.;          // a sleep of two hours or more
+ static constexpr int32 SleepFromNight=15;          // week 3
+ static constexpr float SleepChance=.55f;
+ // Pure: when in a sleep from From to To the take is dated (Draw 0 to 1: from a third to two thirds of the way through).
+ static double SleepClock(double From,double To,float Draw);
+ // Pure: the own gates (the ledger asked after): night, hour (22:00 to 06:00, FS47Happenings::NightHour), the sleep's length, how many the
+ // game has had (one, two with the rhythm) and the draw.
+ static bool SleepTapeDue(int32 Night,double Hour,double Slept,int32 Had,bool bRhythm,float Draw);
+ // A take nobody made, after the last one: N the next number, outdoors false, Odd empty. False (nothing changed): a take is recording
+ // (a running take is never touched), the cassette is full (MostTakes: nothing of the player's is taped over), no sounds, or Span not
+ // within MinHole to SideSeconds.
+ bool AddUnbidden(double Clock,const TArray<FSound>& Sounds,float Span,const FString& Where);
+ bool AfterSleep(double From,double To);
+ int32 UnbiddenCount() const{return Unbidden;}
+ // F10 "rest now (sleep tape)": the next AfterSleep skips the night, the hour, the count, the draw and the ledger (not the recorder's
+ // own state), and needs only half an hour of sleep.
+ void DevSleepTape(bool bOn){bForceSleep=bOn;}
  // F10 and tests.
  void DevGive();
  static bool SelfTest(TArray<FString>& Lines);
@@ -109,6 +138,7 @@ private:
  bool bCarried=false,bRec=false,bHooked=false,bKeyed=false,bHall=false;
  TArray<FTake> Kept;
  int32 Next=1;
+ int32 Unbidden=0;bool bForceSleep=false; // SLEEP-TAPE-20261205: takes made while the player slept this game (saved "slept"); the F10 force (not saved)
  // The take being recorded.
  FTake Rec;
  double RecT=0,SenseTry=0,BestSense=0;

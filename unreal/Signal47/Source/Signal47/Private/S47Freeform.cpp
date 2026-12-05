@@ -5296,6 +5296,7 @@ bool FS47FreeformSession::WaitUntil(double Target)
  if(Field)Field->AdvanceUnobservedTo(WorldClock);
  if(CaseField)CaseField->AdvanceUnobservedTo(WorldClock);
  if(M&&M->Story)M->Story->SetClock(FMath::Fmod(WorldClock,SecondsPerDay));
+ if(Tape&&RestPlace==ERest::Station)Tape->AfterSleep(SleptFrom,WorldClock); // SLEEP-TAPE-20261205 (N-35, s47.dread.SleepTape): the hall recorder ran while they slept
  if(M&&M->UI)M->UI->Close();
  S47SaroWallWatch::Mark(M,TEXT("after rest")); // WORLD-04 (N1110)
  // INTEG-FIX-20261201 (s47.spine.Weeks24): a rest away from SARO through night 16's window: the relay is taken now, the slip comes
@@ -5713,7 +5714,7 @@ FS47FreeformSession::FWeekCosts FS47FreeformSession::WeekCosts(int32 Week)const
  X.Film=FMath::Min(FilmCap,X.Prints*FilmPerPrint);
  for(const FJob& J:Work)if(J.CaseTest<0&&J.Stage==EJobStage::Filed&&J.Day>=First&&J.Day<=Last&&J.RecordingSoundVersion>=2&&J.RecordingQuality<PoorRecordQuality)++X.Poor;
  X.Fee=FMath::Min(FeeCap,X.Poor*PoorRecordFee);
- if(Tape)for(const auto& T:Tape->Takes())if(T.Day>=First&&T.Day<=Last)++X.Tapes;
+ if(Tape)for(const auto& T:Tape->Takes())if(T.Day>=First&&T.Day<=Last&&!T.bUnbidden)++X.Tapes; // SLEEP-TAPE-20261205: a take made while asleep is not one bought
  X.Tape=FMath::Min(TapeCap,X.Tapes*TapePerTake);
  X.Repairs=Repairs;
  return X;

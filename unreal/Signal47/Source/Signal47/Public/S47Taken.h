@@ -102,6 +102,12 @@ public:
  // Seconds from the taking on the cassette (always inside one side); bAtFeet: placed where the player stood (heard close).
  struct FTapeCue{float When=0;const TCHAR* Name=TEXT("");float Gain=1,Rate=1,Lp=0;bool bAtFeet=false;};
  static void GapTapeCues(bool bIndoors,TArray<FTapeCue>& Out);
+ // SLEEP-TAPE-20261205 (N-35, s47.dread.SleepTape; FS47Tape::AfterSleep): what the recorder on the hall dresser took while the player
+ // slept, from the hole's own sounds (no new one): slow breathing close to the microphone, then footsteps on concrete coming nearer and
+ // stopping at it. Variant 1 (the second, with s47.dread.Rhythm): the steps first, from far off to the microphone, then the breathing
+ // there. Seconds from the take's start, in order, all at the microphone (bAtFeet); SleepTapeSpan: the take's length.
+ static void SleepTapeCues(int32 Variant,TArray<FTapeCue>& Out);
+ static float SleepTapeSpan(const TArray<FTapeCue>& Cues);
  // The waking's words with s47.dread.QuietGap from the second taking on: only where they come to (no clock, no word of the records).
  static FString QuietToast(const FString& Where,const FString& Bill);
 private:
