@@ -92,12 +92,13 @@ namespace S47TakenWake
  // times a night (FS47Aftermath::StepRing asks). 0: never.
  constexpr int32 RingBackMost=3;
  bool RingBackOn();
- double RingBackGain();
+ double RingBackGain(bool bSaroQuiet);
  double RingBackSeconds();
  // Pure: TakenNight (0 never), Night, bQuiet (dead air, a hush, or a quiet SARO night), how many already tonight.
  bool RingBackDue(int32 TakenNight,int32 Night,bool bQuiet,int32 CountTonight);
  // The two tones, as ComeTo has them (Gain 0.04, Seconds 11), now on the effects bus. The same synthesis for the ring back.
- void Ring(US47Main* M,double Gain,double Seconds);
+ // False (nothing played): no audio graph, or the effects bus is muted or ducked (gain under 0.5).
+ bool Ring(US47Main* M,double Gain,double Seconds);
 
  bool SelfTest(TArray<FString>& Lines);
 }

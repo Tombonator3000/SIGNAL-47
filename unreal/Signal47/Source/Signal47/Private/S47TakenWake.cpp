@@ -53,7 +53,7 @@ namespace S47TakenWakeLocal
  // The ringing: its pitch (a little under five kilohertz, the second voice a hair above it for a slow waver), its level and how long.
  constexpr double RingHz=4700,RingWaver=1.0009,RingGain=.04,RingHold=2.8,RingSeconds=11;
  // N-63: the ring coming back: half the level, 4 s.
- constexpr double BackGainScale=.5,BackSeconds=4;
+ constexpr double BackGain=.04,BackSaroGain=.03,BackSeconds=4;
  // The heart: beats from this far into the dark, fast to slow, louder to softer.
  constexpr int32 HeartBeats=9;
  constexpr double HeartFrom=.5,HeartFast=.72,HeartSlow=1.3;
@@ -294,7 +294,7 @@ bool S47TakenWake::Put(US47Main* M,const FWake& W)
 }
 
 bool S47TakenWake::RingBackOn(){return S47TakenWakeLocal::CVarRingBack.GetValueOnGameThread()!=0;}
-double S47TakenWake::RingBackGain(){return S47TakenWakeLocal::RingGain*S47TakenWakeLocal::BackGainScale;}
+double S47TakenWake::RingBackGain(bool bSaroQuiet){return bSaroQuiet?S47TakenWakeLocal::BackSaroGain:S47TakenWakeLocal::BackGain;}
 double S47TakenWake::RingBackSeconds(){return S47TakenWakeLocal::BackSeconds;}
 
 bool S47TakenWake::RingBackDue(int32 TakenNight,int32 Night,bool bQuiet,int32 CountTonight)
@@ -302,12 +302,12 @@ bool S47TakenWake::RingBackDue(int32 TakenNight,int32 Night,bool bQuiet,int32 Co
  return TakenNight>0&&bQuiet&&CountTonight>=0&&CountTonight<RingBackMost&&(Night==TakenNight+1||Night==TakenNight+2);
 }
 
-void S47TakenWake::Ring(US47Main* M,double Gain,double Seconds)
+bool S47TakenWake::Ring(US47Main* M,double Gain,double Seconds)
 {
  namespace L=S47TakenWakeLocal;
- if(!M||!IsValid(M->Audio))return;
+ if(!M||!IsValid(M->Audio))return false;
  US47Audio* A=M->Audio;
- if(!A->Ctx.IsValid()||!A->SfxBus.IsValid())return;
+ if(!A->Ctx.IsValid()||!A->SfxBus.IsValid()||A->SfxBus->Gain.Value()<.5)return false; // no bus, or muted or ducked: not heard, not counted
  const TSharedRef<FS47AudioContext> Ctx=A->Ctx.ToSharedRef();
  FS47AudioContext::FBatch Batch(*Ctx);
  const double T=Ctx->CurrentTime()+.05;
@@ -322,6 +322,7 @@ void S47TakenWake::Ring(US47Main* M,double Gain,double Seconds)
   O->Connect(G);G->Connect(A->SfxBus);
   O->Start(T);O->Stop(T+Seconds+.2);
  }
+ return true;
 }
 
 void S47TakenWake::ComeTo(US47Main* M,const FVector& Feet)
@@ -358,7 +359,7 @@ bool S47TakenWake::SelfTest(TArray<FString>& Lines)
   bool bWin=true;for(int32 N=1;N<=40;++N)bWin&=RingBackDue(10,N,true,0)==(N==11||N==12);
   Check(IConsoleManager::Get().FindConsoleVariable(TEXT("s47.body.RingBack"))&&bWin&&!RingBackDue(10,11,false,0)&&RingBackDue(10,11,true,RingBackMost-1)&&!RingBackDue(10,11,true,RingBackMost)&&!RingBackDue(0,1,true,0),
    TEXT("N-63: the ring comes back only on the two nights after a taking, only in silence, at most three times a night, never without a taking"));
-  Check(RingBackGain()<S47TakenWakeLocal::RingGain&&RingBackSeconds()==4.&&RingBackSeconds()<S47TakenWakeLocal::RingSeconds,TEXT("N-63: the ring back is softer and shorter than the waking's (the waking's own values are unchanged: 0.04, 11 s)"));
+  Check(RingBackGain(false)==.04&&RingBackGain(true)==.03&&RingBackGain(true)<RingBackGain(false)&&RingBackSeconds()==4.&&RingBackSeconds()<S47TakenWakeLocal::RingSeconds,TEXT("N-63: the ring back is shorter than the waking, softer at a quiet SARO's (0.04 in silence, 0.03 at a quiet SARO; the waking's own values are unchanged: 0.04, 11 s)"));
   Check(S47TakenWakeLocal::RingGain==.04&&S47TakenWakeLocal::RingSeconds==11.&&S47TakenWakeLocal::RingHold==2.8&&S47TakenWakeLocal::RingHz==4700.,TEXT("N-63: coming to rings as before (the ring is shared, the old values stand)"));
  }
  // The weeks.

@@ -15,6 +15,7 @@
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "S47World.h"
 #include "S47EventPlaces.h"
 #include "S47Feedback.h"
 #include "S47FreeformCases.h"
@@ -22,6 +23,7 @@
 #include "S47Hive.h"
 #include "S47Dread30.h"
 #include "S47Cryptid.h"
+#include "S47Sideband.h"
 #include "S47DreadBlink.h"
 #include "S47FarmSite.h"
 #include "S47TakenWake.h"
@@ -251,12 +253,23 @@ void FS47Aftermath::StepRing(double Dt,double Clock)
  const bool bBusy=M->ModalOpen()||M->bPausedByMenu||M->Freeform->InTutorial()||(M->Freeform->Taken&&M->Freeform->Taken->Busy());
  US47Audio* A=M->Audio;
  const bool bHush=A->InDeadAir()||S47Cryptid::Hush();
- const bool bSaro=!bHush&&M->Freeform->AtSaroNow()&&!A->RadioOn()&&!A->SpeechNow();
- if(bBusy||(!bHush&&!bSaro)){RingQuiet=0;return;}
+ // A quiet SARO: after dusk (19:00 to 06:00), at the station, radio off, nobody talking, not driving, no scene or call or event going, the score near silent.
+ bool bSaro=false;
+ if(!bHush&&M->Freeform->AtSaroNow()&&!A->RadioOn()&&!A->SpeechNow())
+ {
+  const double Hour=FMath::Fmod(Clock,AftermathDay)/3600.;
+  const bool bDark=Hour>=19.||Hour<6.;
+  const bool bDriving=M->World&&M->World->bDriving;
+  const bool bScore=M->Sideband.IsValid()&&(M->Sideband->SceneRunning()||M->Sideband->GroundNear()>.1);
+  bSaro=bDark&&!bDriving&&!bScore&&!M->OneAtATime();
+ }
+ if(bBusy||(!bHush&&!bSaro)||!S47TakenWake::SoundOn()){RingQuiet=0;return;}
  RingQuiet+=Dt;
  if(RingQuiet<(bHush?3.:20.)||RingCool>0||!S47TakenWake::RingBackDue(Taken,Night,true,RingN))return;
- S47TakenWake::Ring(M,S47TakenWake::RingBackGain(),S47TakenWake::RingBackSeconds());
- ++RingN;RingQuiet=0;RingCool=90.;M->RequestAutosave();
+ RingCool=90.; // (tried: a muted bus is tried again in 90 s, not every frame)
+ RingQuiet=0;
+ if(!S47TakenWake::Ring(M,S47TakenWake::RingBackGain(!bHush),S47TakenWake::RingBackSeconds()))return;
+ ++RingN;M->RequestAutosave();
  UE_LOG(LogTemp,Display,TEXT("S47: body: the ringing again (night %d, %d of %d)"),Night,RingN,S47TakenWake::RingBackMost);
 }
 
