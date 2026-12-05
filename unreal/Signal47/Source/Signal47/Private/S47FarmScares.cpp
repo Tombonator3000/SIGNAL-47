@@ -309,7 +309,8 @@ bool FS47FarmScares::FindTall(bool bAgain,FVector& OutRoad,FString& OutWhere) co
  FString LampWhy=TEXT("off (s47.farm.ScareReadable 0)");
  // N-01-20261204 s47.farm.TallKeptFar: before night 5 and before 22:00 the tall one keeps the unseen distances (40 to 48 m), not the 25 to 32 m of TallSeen
  const double ClockH=M->Freeform?FMath::Fmod(FMath::Max(0.,M->Freeform->Clock()),86400.)/3600.:0.;
- const bool bKept=TallKeptFarOn(Visit(),ClockH);
+ const int32 NightN=M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):1; // N-40: the night, not the farm visit count (Visit())
+ const bool bKept=TallKeptFarOn(NightN,ClockH);
  const bool bSeen=TallSeenOn()&&!bKept;
  // N-01: kept far, the lamp's pool counts from 36 to 48 m (a 3 m window at 39 to 42 left the lamp spot almost never used); if nothing has fitted for 20 s the dark path may stand as near as 36 m
  static double KeptWaitSince=-1,KeptLastCall=-1;
@@ -321,7 +322,7 @@ bool FS47FarmScares::FindTall(bool bAgain,FVector& OutRoad,FString& OutWhere) co
  {
   static double LastKept=-1e9;const double NowS=FPlatformTime::Seconds();
   if(!bKept||NowS-LastKept<30.)return;LastKept=NowS;
-  UE_LOG(LogS47FarmScares,Display,TEXT("S47: farm scares: tall kept far (night %d, %.0f m)"),Visit(),Dm);
+  UE_LOG(LogS47FarmScares,Display,TEXT("S47: farm scares: tall kept far (night %d, %.0f m)"),NightN,Dm);
  };
  const auto Took=[&](const TCHAR* Where)
  {
@@ -973,6 +974,11 @@ bool FS47FarmScares::SelfTest(TArray<FString>& Lines)
  Check(TallNearSeen>=20&&TallFarSeen<=35&&TallNearSeen<TallFarSeen&&TallLampHold>=1&&TallLampHold<=1.5,TEXT("PLAY-1126-07 (s47.farm.TallSeen): the tall one stands 25 to 32 m off, inside the lamp's reach, and holds 1 to 1.5 s in its light before it goes"));
  Check(ReadableLampFar>=TallFarSeen&&ReadableLampFar<S47EyeGlint::GoneAt&&ReadableEyePx>=2&&ReadableEyePx<=5&&ReadableGlint>1,TEXT("NIGHT1-VISIBLE (s47.farm.ScareReadable): in the yard lamp's pool it may stand to 42 m, inside the glint's 50 m; its glint a few pixels across, brighter than the game's own"));
  Check(TallKeptFarOn(1,28.4)&&TallKeptFarOn(1,4.2)&&TallKeptFarOn(4,23)&&TallKeptFarOn(4,28)&&TallKeptFarOn(5,21.5)&&!TallKeptFarOn(5,22)&&!TallKeptFarOn(5,28.4)&&!TallKeptFarOn(8,23)&&!TallKeptFarOn(9,3),TEXT("N-01 (s47.farm.TallKeptFar): the tall one and the second one (tall_again: no truck or fence spot while kept far) keep 40 to 48 m on nights 1 and 4 at any hour and on night 5 before 22:00; from 22:00 on night 5 it may stand at the TallSeen distances"));
+ // N-40: the keep-far rule reads the night (NightOf of the clock), never the visit count: night 2 at 23:00 is kept far however many visits, night 8 is not
+ {
+  const double Nt2=8*3600.+1*86400.+15*3600.;const double Nt8=8*3600.+7*86400.+15*3600.;
+  Check(FS47FreeformSession::NightOf(Nt2)==2&&FS47FreeformSession::NightOf(Nt8)==8&&TallKeptFarOn(FS47FreeformSession::NightOf(Nt2),23.)&&!TallKeptFarOn(FS47FreeformSession::NightOf(Nt8),23.),TEXT("N-40: the tall one is kept far by the night (night 2 at 23:00 kept far, night 8 not), not by the farm visit count"));
+ }
  // A visit on the data: each scene once a visit, waiting for another dramatic event, again on the next visit.
  {
   FS47MissionState S;FS47MissionFacts F;F.bOpen=F.bNight=true;F.Night=1;FString Want=TEXT("barn_door");
