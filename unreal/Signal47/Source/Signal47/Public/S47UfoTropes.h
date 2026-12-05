@@ -119,10 +119,10 @@ namespace S47UfoTropes
  SIGNAL47_API bool CompassPick(const TArray<FS47OmenSource>& In, const FVector& Where, TFunctionRef<bool(const FString&)> Missed, FVector& OutFrom, double& OutK, FString& OutId);
  SIGNAL47_API double CardReading(double Heading, double ThingAz);
  // COMPASS-BACK-20261205 (N-89, s47.ufo.CompassBack): when nothing real pulls, the dash compass and the magnetometer's needle lean slowly
- // toward where the player was taken from (FS47Aftermath::TakenPlace), the three nights after, within 3 km. K .2 against a real pull's
- // up to 1: the card turns .2 of the way to that bearing (18 deg at 90 deg off, 36 deg at most), over PlaceLeanInS seconds, and only
- // sways a degree or two; a real pull is strong and restless and always goes first. No text. PlacePull is pure (bOn: the switch).
- inline constexpr double PlaceK = .2, PlaceReachM = 3000, PlaceLeanInS = 25, PlaceSway = 1.5;
+ // toward where the player was taken from (FS47Aftermath::TakenPlace), the three nights after, within 3 km. K .3 against a real pull's
+ // up to 1: the card turns .3 of the way to that bearing (27 deg at 90 deg off, 54 deg at most), over PlaceLeanInS seconds, and sways
+ // 2.5 deg outside that lean; a real pull is strong and restless and always goes first. No text. PlacePull is pure (bOn: the switch).
+ inline constexpr double PlaceK = .3, PlaceReachM = 3000, PlaceLeanInS = 25, PlaceSway = 2.5;
  inline constexpr int32 PlaceNightsAfter = 3;
  SIGNAL47_API bool PlaceBackOn();
  SIGNAL47_API double PlacePull(bool bOn, int32 Night, int32 TakenOn, double DistM);
