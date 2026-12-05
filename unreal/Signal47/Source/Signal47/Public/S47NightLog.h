@@ -89,6 +89,17 @@ public:
  bool DevTypeNow();
  void DevLostTime(double Minutes);
  bool DevOpenLast() const;
+ // SEEN-OUTSIDE-20261205 (N-69, s47.log.SeenFromOutside): from night 15 the 06:00 sheet may carry one more line under SEEN AND HEARD that
+ // describes the player's flashlight as it was seen from outside: the longest stand in the open with it lit, 3 min or more and 800 m or
+ // more from SARO, with the minute, the distance and the bearing from the station (no place name; never 47 in a minute, a count or a
+ // bearing: 47 is written 48, 047 as 048). Week 3 every other night (the seed), week 4 every night with such a stand; never on a night
+ // something else already followed or measured the player (S47UfoTropes::Watched). Dr. Ward's written remark on it: "The light at
+ // 23:14 was yours, I take it." No voice. The best stand so far is saved under tonight ("seen"); the watched flag is saved with the route book.
+ static FString OutsideClock(double Clock);
+ static FString OutsideLine(double Clock,int32 Minutes,double Km,double Deg,bool bWentDark);
+ static bool OutsideDue(int32 Night,int32 Seed,double StopMin,double DistM,bool bAtSaro);
+ static bool SeenOutsideOn();
+ bool DevTypeSeenOutside(); // F10: a made-up stand (23:14, 11 min, 3.2 km, 254, dark) on tonight's sheet; neither Watched nor the night's gate
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;
@@ -115,6 +126,13 @@ private:
  int32 BaseFlickers=0,BaseDrifts=0,BaseCoughs=0,BaseJumps=0;
  bool bLampDead=false,bStuck=false,bFlat=false,bHot=false,bPowerOut=false,bArrayOut=false,bWasTaken=false;
  TSet<FString> Known,SaidKnown;
+ // SEEN-OUTSIDE-20261205: the stand the player is making now (not saved) and the best one tonight (saved under "seen").
+ struct FSeenStop{bool bHave=false,bDark=false;double Clock=0,Seconds=0,DistM=0,Deg=0;};
+ FSeenStop Best;
+ bool bStand=false,bStandBest=false,bDevSeen=false;
+ double StandX=0,StandZ=0,StandSince=0,StandLast=0;
+ void WatchOutside(double Now);
+ void CloseSeen();
  void Prime();
  void Open(int32 N,double At);
  void Close(double Now);
