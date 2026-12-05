@@ -78,25 +78,26 @@ struct FS47SkyFormationState
  void StartDev(ES47SkyForm InForm,int32 Pace,double X,double Z,double InHeading,double InLateral,double InHeight);
  // AGENDA-LEAVE-20261125 (S47AlienAgenda::LeaveShowOn): the crew's leaving (Show 1: gather over the array, a fast line out toward the
  // bearing, wink out one by one far off) and their coming back (Show 2: the same the other way round, slow and as a V). X, Z the array's
- // map point, Y the height of the gathering over it, BearingDeg from north, clockwise. Shown as a developer's pass (nothing saved of the
- // pass itself, no observation); 0 an ordinary pass.
+ // map point, Y the height of the gathering over it, BearingDeg from north, clockwise. 0 is an ordinary pass.
  int32 Show=0;
+ bool bFinale=false; // the actual night-30 departure, which resumes at its saved age
  static constexpr int32 ShowLights=7;
  static constexpr double ShowLeaveSeconds=40.,ShowBackSeconds=125.,ShowOut=1500.,ShowUp=750.,ShowFar=24000.,ShowRise=1300.;
  // The leave's beats (seconds): in, gathered, the streak begins, the first light goes out; the coming back has them the other way round.
  static constexpr double LeaveIn=3.,LeaveGathered=14.,LeaveGo=18.,LeaveWink=30.;
  static constexpr double BackWinked=22.,BackHere=92.,BackHold=106.;
- // FINALE-20261201 (s47.tension.Finale47, S47Tension::FinaleHold): the leave's gathered line hangs ShowHold seconds more before it goes
- // (0: as before). ShowTime: the show's own clock at Age with that hang (unchanged up to LeaveGathered, then held, then on as before).
+ // Total time from gathered to going. Zero selects the ordinary departure's short hold.
+ static constexpr double OrdinaryHold=LeaveGo-LeaveGathered;
  double ShowHold=0;
- static double ShowTime(double InAge,double Hold){return InAge<=LeaveGathered?InAge:FMath::Max(LeaveGathered,InAge-FMath::Max(0.,Hold));}
- double ShowAge() const{return Show==1?ShowTime(Age,ShowHold):Age;}
+ double GatheredHold() const{return FMath::Max(OrdinaryHold,ShowHold);}
+ double ShowAge() const{return Show==1&&Age>LeaveGathered?FMath::Max(LeaveGathered,Age-(GatheredHold()-OrdinaryHold)):Age;}
+ bool DepartureStarted() const{return Show==1&&Age>=LeaveGathered+GatheredHold();}
  void StartShow(int32 InShow,double X,double Y,double Z,double BearingDeg);
  // A light's map point and level in a show at T seconds (pure: the self-test asks them). Heading as MapPosition's (Ahead is sin, cos).
  static FVector ShowAt(int32 InShow,int32 Light,int32 Count,double T,double X,double Y,double Z,double InHeading);
  static double ShowLevel(int32 InShow,int32 Light,int32 Count,double T);
  static double HeadingOf(double BearingDeg){return UE_DOUBLE_PI-FMath::DegreesToRadians(BearingDeg);}
- double Seconds() const { return Show==1?ShowLeaveSeconds+FMath::Max(0.,ShowHold):Show==2?ShowBackSeconds:bFast?24.:95.; }
+ double Seconds() const { return Show==1?ShowLeaveSeconds+GatheredHold()-OrdinaryHold:Show==2?ShowBackSeconds:bFast?24.:95.; }
  bool Finished() const;
  // Map metres (S47SkyVisitors::WorldPosition): a pure function of the saved pass and its age, never of the view.
  FVector MapPosition(int32 Light) const;
@@ -211,6 +212,7 @@ public:
  void Begin(const S47J::FObj& Saved = nullptr, bool bNewNight = false);
  void Step(double Dt);
  void BeginFreeform(const S47J::FObj& Saved);
+ bool StepFinaleTest(); // true on the frame that changes the session through OpenSave
  void StopFreeform();
  S47J::FObj SaveFreeform() const;
  S47J::FObj Save() const { return State.Save(); }
@@ -274,7 +276,7 @@ private:
  int32 LeftNight=0; // ALIEN-AGENDA-20261124: the night the lights left on (StepFormation), once a night
  int32 ReturnedNight=0; // AGENDA2-20261124: the night the lights came back on (StepFormation: 36, 64, ...), once a night
  // AGENDA-LEAVE-20261125: both saved ("agendaLeft", "agendaBack") so each show is once a save; the receiver's burst once a show
- bool bShowBurst=false;
+ bool bShowBurst=false,bRestoreFinaleDishes=false;
  int32 PlainLeftNight=0,PlainReturnedNight=0; // s47.alien.AgendaLeaveShow 0: AGENDA2-20261124's plain passes, once a session, not saved
  // AGENDA2-EYES-AWAY-20261124: one of the low lights seen away from SARO (S47AlienAgenda::EyesAwayNight), on the first of the nine points.
  // Saved: the night one was last shown and the night one is owed to ("eyesShown", "eyesOwed"); the sighting itself is not.

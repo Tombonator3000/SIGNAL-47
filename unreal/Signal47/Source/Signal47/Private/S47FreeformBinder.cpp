@@ -57,7 +57,7 @@ S47Binder::FSource FS47FreeformSession::BinderSource() const
   S47Binder::FCaseIn CaseIn;CaseIn.Line=Line;CaseIn.Title=Def.Title;CaseIn.Kind=CaseKind(Line);CaseIn.Question=Cases.QuestionText(Line);
   CaseIn.OpenDay=Sheet->OpenDay;CaseIn.OpenClock=Sheet->OpenClock;CaseIn.ConcludeDay=Sheet->ConcludeDay;CaseIn.Folded=Sheet->FoldedLeads;
   CaseIn.bConcluded=Sheet->bConcluded;CaseIn.bAssessment=Def.Mystery!=nullptr;CaseIn.bReplied=Sheet->bReplied;CaseIn.Leads=Sheet->Leads;
-  if(Sheet->bConcluded)CaseIn.Next=CaseNextLine(Line);
+  CaseIn.Next=CaseNextLine(Line);
   // The sheet's head as the case board has it, the explanations numbered: how it closes, where it came from, how each stands.
   CaseIn.Head=CaseClosesWhen(Line)+TEXT("\n")+CaseSource(Line);
   for(int32 Cause=0;Cause<FS47FreeformCases::CauseCount;++Cause)CaseIn.Head+=FString::Printf(TEXT("\n%d. %s / %s"),Cause+1,*FString(Def.Causes[Cause]).ToUpper(),*CaseStanding(Line,Cause));

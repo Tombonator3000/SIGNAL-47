@@ -30,7 +30,7 @@ public:
  // channel 1; a voice too broken to make out comes on any. DALE-WIRE-20261109: in Freeform a line of Dale's with a take in the
  // "dale" bank (FS47DaleVoice, looked up whole before the set breaks it up) is heard in his own voice instead of the set's chatter,
  // and its caption follows his measured speech; without one it is as before.
- bool Message(const FString& Text,bool bDeskToo=false);
+ bool Message(const FString& Text,bool bDeskToo=false,TFunction<void()> OnHeard=nullptr);
  bool OnDesk() const { return !bOwned && !bLeftOut && bAvailable && !bUnsupported && Chan==1; }
  // FIX-20261110 (Tom, point 8): in Freeform the set lies on the dresser in the hall inside the visitor entrance (Config/Props/
  // saro.json "hallDresser"), the first thing a new operator sees; in Story, or in a build without that model, on the control room desk.
@@ -76,6 +76,9 @@ public:
  // words, on channel 1, and never read out on the CB. While he is busy or the set is off his channel it waits for him (HeldTips).
  // ANYWHERE-20261108: OnHeard, once, when Dale has really said it on the set (never when it waits too long and is let go).
  static void Report(US47Main* M, const FString& Tip, TFunction<void()> OnHeard = nullptr);
+ // Leads with their own retry window wait with their source until the walkie can deliver them.
+ bool TryLeadMessage(const FString& Text,TFunction<void()> OnHeard);
+ bool TryReportLead(const FString& Tip,TFunction<void()> OnHeard);
  // CB-TRUCK-20261109 (Tom, 9 November: «CB: er det mer logisk at den bare er i bilen?», yes): the CB is the set hung under the
  // truck's dash, its microphone on a hook. Only with the player sitting in the truck can it be heard or used; nowhere else, not at
  // SARO. The walkie is Dale's and goes on as it was.
@@ -232,6 +235,7 @@ private:
  TSharedPtr<FS47DaleVoice> Voice;
  bool bCaption=false,bCaptionAll=false;
  FString CaptionLine;
+ TFunction<void()> CaptionHeard;
  double CaptionStart=0,CaptionEnd=0,CaptionReading=0;
  void StepCaption();
  bool bOwned=false,bUnsupported=false,bAvailable=false,bLeftOut=false;
@@ -258,7 +262,9 @@ private:
  // Reports Dale could not pass on yet (busy, or no walkie on his channel). Said by him as soon as he can.
  struct FHeldTip { FString Tip; double Age=0; TFunction<void()> OnHeard; };
  TArray<FHeldTip> HeldTips;
- bool Deliver(const FString& Tip);
+ bool CanDeliverLead() const;
+ void CountDeliveredCall();
+ bool Deliver(const FString& Tip,TFunction<void()> OnHeard=nullptr);
  // EVENTS-WAIT-20261127: one Dale task at a time. Queued: call-throughs that wait (Clock: when they came in, game seconds); CallsNight
  // and CallsCount: the night counted and how many he passed on in it; LastCallClock: the last one passed on; QueueLook: seconds to
  // the next look at his task (the player's place is read once a second). Not saved.

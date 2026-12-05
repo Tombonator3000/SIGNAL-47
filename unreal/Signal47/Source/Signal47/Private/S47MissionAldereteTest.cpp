@@ -2,6 +2,7 @@
 #include "S47MissionAldereteTest.h"
 #include "S47Mission.h"
 #include "S47MissionAlderete.h"
+#include "S47MissionMine.h"
 #include "S47FarmScares.h"
 #include "S47FarmHouse.h"
 #include "S47Flashlight.h"
@@ -18,12 +19,16 @@
 #include "S47Walker.h"
 #include "S47Inter.h"
 #include "S47Startup.h"
+#include "S47Story.h"
 #include "S47Three.h"
 #include "S47UI.h"
 #include "S47Json.h"
 #include "S47Night.h"
 #include "S47Album.h"
 #include "S47FieldCamera.h"
+#include "S47FieldRadio.h"
+#include "S47Happenings.h"
+#include "S47NightLog.h"
 #include "S47Places.h"
 #include "S47FarmBuildings.h"
 #include "S47OpenLand.h"
@@ -507,6 +512,138 @@ namespace S47MissionAldTest
   Do(TEXT("E next visit checks"),[](US47Main* M){Check(M,Far(M)->Visit()==2,TEXT("neste besøk: scenene kan komme igjen (låven på nytt)"));Photo(TEXT("E-neste-besok"));PutAt(M,Ground(98,200));});
   Wait(TEXT("E end"),[](US47Main* M){return Far(M)->State().Active.IsEmpty();},4);
  }
+
+ void Night3Reproduction(US47Main* M,double Now)
+ {
+  static double Started=-1,At=0;
+  static int32 Step=0;
+  static FString MainLead;
+  if(Step<0)return;
+  const auto FinishNight3=[](bool bPass,const TCHAR* What)
+  {
+   Step=-1;
+   UE_LOG(LogTemp,Display,TEXT("S47 Night3 %s: %s"),bPass?TEXT("PASS"):TEXT("FAIL"),What);
+   FPlatformMisc::RequestExitWithStatus(false,bPass?0:1);
+  };
+  if(Started<0)Started=Now;
+  if(Now-Started>230){FinishNight3(false,*FString::Printf(TEXT("Timeout at stage %d"),Step));return;}
+  if(!M->IsFreeform()||!M->Freeform||!M->Freeform->Active()||M->Mode!=US47Main::EMode::Play)return;
+  auto& F=*M->Freeform;
+  const auto* Wash=FS47Places::Def(TEXT("windmill"));
+  if(!Wash){FinishNight3(false,TEXT("Baca windmill has no field anchor"));return;}
+  const FVector Ring=Ground(Wash->X+20.,Wash->Z+10.);
+  const FString Bearing=TEXT("L2");
+  const FString Finding=TEXT("lights_trace_landing_d2");
+  if(Step==0)
+  {
+   FString Profile;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Profile);
+   if(!Profile.StartsWith(TEXT("/tmp/"))||M->Flow->bDevRun||M->Flow->CaseId!=1||M->Web->Area()!=Saro)
+   {FinishNight3(false,TEXT("Requires -S47Freeform -S47PlayCase=1 and an isolated SARO profile"));return;}
+   auto Save=M->Flow->GameState();
+   auto Session=S47J::Obj(Save,TEXT("freeform"));
+   auto Director=S47J::Obj(Session,TEXT("director"));
+   if(!Session||!Director){FinishNight3(false,TEXT("Missing Freeform save state"));return;}
+   S47J::Set(Session,TEXT("tutorial"),0);
+   S47J::Set(Session,TEXT("clock"),ClockAt(3,20.)-6.);
+   S47J::Set(Session,TEXT("jobSeed"),4701987);
+   FS47MissionState Alderete;Alderete.Phase=TEXT("done");Alderete.ReportLevel=1;Alderete.ReportNight=2;
+   S47J::Set(Director,TEXT("missions"),Alderete.Save());
+   auto Events=S47J::New(),Site=S47J::New();
+   S47J::Set(Events,TEXT("serial"),701);
+   S47J::Set(Site,TEXT("kind"),TEXT("landing"));S47J::Set(Site,TEXT("place"),TEXT("windmill"));
+   S47J::Set(Site,TEXT("title"),Wash->Title);S47J::Set(Site,TEXT("serial"),701);
+   S47J::Set(Site,TEXT("night"),2);S47J::Set(Site,TEXT("x"),Ring.X);S47J::Set(Site,TEXT("z"),Ring.Z);
+   S47J::Set(Site,TEXT("az"),FS47Places::AzimuthOf(31.,-281.,Ring.X,Ring.Z));S47J::Set(Site,TEXT("spread"),28.);
+   S47J::Set(Site,TEXT("until"),ClockAt(4,20.));S47J::Set(Site,TEXT("known"),false);
+   Events->SetArrayField(TEXT("sites"),{MakeShared<FJsonValueObject>(Site)});
+   S47J::Set(Session,TEXT("happenings"),Events);
+   auto Radio=S47J::New();
+   S47J::Set(Radio,TEXT("v"),1);S47J::Set(Radio,TEXT("owned"),true);S47J::Set(Radio,TEXT("ch"),2);
+   S47J::Set(Save,TEXT("fieldRadio"),Radio);
+   US47Flow::FStart Start;Start.State=Save;Start.CaseId=1;
+   Step=1;M->Flow->StartGame(Start);return;
+  }
+  if(Step==1)
+  {
+   M->UI->Close(true);InRoom(M);
+   if(M->FieldRadio->Channel()!=2){FinishNight3(false,TEXT("The fixture walkie did not restore channel 2"));return;}
+   Step=2;At=Now;return;
+  }
+  FS47MapView Map;
+  F.Happenings->FillMap(Map);S47FieldMap::GatherJobs(M,Map);
+  const auto LandingSector=[&Bearing](const FS47MapSector& Sector){return Sector.Label.StartsWith(Bearing);};
+  const auto* Mine=Mis(M)?Mis(M)->Mine():nullptr;
+  if(Step==2)
+  {
+   if(!Mine||Mine->State().Phase!=TEXT("signal")||Now-At<6.)return;
+   if(!F.Happenings->LandingRumorDue(F.Clock())||Map.Sectors.ContainsByPredicate(LandingSector)||!F.Happenings->LandingRumorLead(F.Clock()).IsEmpty())
+   {FinishNight3(false,TEXT("An undelivered rumor left a bearing or lost its retry"));return;}
+   UE_LOG(LogTemp,Display,TEXT("S47 Night3 PASS wrong channel: line shack opened without marking the landing"));
+   M->FieldRadio->NextChannel();M->FieldRadio->NextChannel();Step=3;return;
+  }
+  if(Step==3||Step==4)
+  {
+   const auto Lead=F.MainFieldLead();
+   if(Step==3&&Lead.Kind!=TEXT("landing"))return;
+   const auto* Sector=Map.Sectors.FindByPredicate(LandingSector);
+   const auto Rows=F.Tasks();
+   const bool bShackSide=Rows.ContainsByPredicate([](const FS47Task& Task){return Task.Text.StartsWith(TEXT("SIDE LEAD / Line shack"));});
+   if(Lead.Kind!=TEXT("landing")||!Sector||!Sector->Label.Contains(FString(TEXT("main lead: "))+Lead.Place)
+     ||F.TonightRow()!=Lead.Full||F.DeadlineLine()!=Lead.Full||!bShackSide)
+   {FinishNight3(false,TEXT("Map, OPS and notebook disagree on the lead or the line shack"));return;}
+   if(Step==3)
+   {
+    MainLead=Lead.Full;
+    FString Error;const auto Slot=M->Flow->WriteSave(TEXT("manual"),1,Error);
+    if(!Slot){FinishNight3(false,*FString::Printf(TEXT("Manual save failed: %s"),*Error));return;}
+    Step=4;M->Flow->OpenSave(*Slot);return;
+   }
+   if(Lead.Full!=MainLead){FinishNight3(false,TEXT("Continue changed the main lead"));return;}
+   UE_LOG(LogTemp,Display,TEXT("S47 Night3 PASS Continue: same map bearing and main lead; line shack remains a side lead"));
+   M->World->Enter(TEXT("road"));Step=5;return;
+  }
+  if(Step==5)
+  {
+   if(M->Web->Area()!=TEXT("road"))return;
+   PutAt(M,Ground(Ring.X-1.8,Ring.Z));Aim(M,Ring);Step=6;At=Now;return;
+  }
+  if(Step==6)
+  {
+   if(Now-At<1.)return;
+   M->Inter->UseId(TEXT("ff:hap:ring"));
+   if(!F.FindingText(Finding).Contains(TEXT("four marks")))
+   {FinishNight3(false,TEXT("Actual scorched-ground interaction did not yield a field record"));return;}
+   M->UI->Close(true);
+   double ShackX=0,ShackZ=0;
+   if(!F.Places||!F.Places->Spot(TEXT("shack"),ShackX,ShackZ))
+   {FinishNight3(false,TEXT("No line-shack field anchor"));return;}
+   PutAt(M,Ground(ShackX-6.,ShackZ));Aim(M,Ground(ShackX,ShackZ));Step=10;return;
+  }
+  if(Step==10)
+  {
+   const FS47MissionEvidence* Fix=Mine?Mine->State().Find(TEXT("followup")):nullptr;
+   if(!Fix)return;
+   if(Fix->Kind!=TEXT("field")||Fix->Where!=TEXT("shack")||!F.HasFinding(TEXT("esperanza-followup")))
+   {FinishNight3(false,TEXT("The optional field fix was not available at the line shack"));return;}
+   UE_LOG(LogTemp,Display,TEXT("S47 Night3 PASS side lead: line-shack ticks were retained as a field fix"));
+   M->World->Enter(Saro);Step=7;return;
+  }
+  if(Step==7)
+  {
+   if(M->Web->Area()!=Saro)return;
+   InRoom(M);AdvanceTo(M,ClockAt(3,6.)+180.);Step=8;return;
+  }
+  if(Step==8)
+  {
+   const auto* Sheet=F.NightLog->Sheets().FindByPredicate([](const FS47NightLog::FSheet& Log){return Log.Night==3;});
+   if(!Sheet)return;
+   if(!F.HasFinding(Finding)||!Sheet->Facts.ContainsByPredicate([](const FS47NightLog::FLine& Line){return Line.Text.Contains(TEXT("scorched ring"));})||!F.NightLog->Send(3))
+   {FinishNight3(false,TEXT("The retuned bearing did not reach the field record and SARO report"));return;}
+   AdvanceTo(M,ClockAt(3,8.)+240.);Step=9;return;
+  }
+  if(F.NightLog->Sheets().ContainsByPredicate([](const FS47NightLog::FSheet& Log){return Log.Night==3&&Log.Read>=0.;}))
+   FinishNight3(true,TEXT("Radio retry, same lead on Continue, field inspection, and Ward receipt on return"));
+ }
 }
 
 namespace S47MissionAldereteTest
@@ -514,6 +651,13 @@ namespace S47MissionAldereteTest
  void Update(AS47Web* Web)
  {
   using namespace S47MissionAldTest;
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47Night3RefactorTest")))
+  {
+   US47Main* Main=Web?US47Main::Get(Web):nullptr;
+   if(Main&&Main->Flow&&Main->World&&Main->Player&&Main->Inter&&Main->UI&&Main->FieldRadio&&!Main->Flow->bStarting&&!Main->World->bBusy&&!S47Startup::Blocking())
+    Night3Reproduction(Main,FPlatformTime::Seconds());
+   return;
+  }
   if(!FParse::Param(FCommandLine::Get(),TEXT("S47MissionAldereteTest"))||S.bDone)return;
   US47Main* M=Web?US47Main::Get(Web):nullptr;if(!M)return;
   const double Now=FPlatformTime::Seconds();

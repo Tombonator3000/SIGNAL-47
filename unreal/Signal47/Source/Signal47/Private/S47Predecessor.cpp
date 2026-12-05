@@ -227,7 +227,7 @@ FS47Predecessor::FTally FS47Predecessor::Count() const
   if(J.bPrinted||!J.OriginalPage.IsEmpty()){if(J.Routed==2){if(!F.AgendaAway(J))++C.Kept;}else{++C.Originals;C.OddSent+=J.bAnomaly?1:0;}} // CASES-WARD-20261124: kept here is not sent up
   if(J.Routed==2&&J.Stage==FS47FreeformSession::EJobStage::Filed&&!FS47FreeformSession::ReferenceCheck(J)){++C.KeptFiled;if(J.RecordingSoundVersion<2||J.RecordingQuality>=CleanQuality)++C.KeptClean;} // STANDING-20261124
  }
- for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)if(const auto* K=F.CaseFile().Get(Line);K&&K->bConcluded)
+ for(int32 Line=0;Line<FS47FreeformCases::HiveFollowupLine;++Line)if(const auto* K=F.CaseFile().Get(Line);K&&K->bConcluded)
  {
   // A mystery takes a filing on any evidence (M7): it counts only with a control recorded or the other place looked at too.
   // The same sum the case board warns by before a filing (critic round 5): FS47FreeformSession::CaseSupported.
@@ -869,6 +869,8 @@ S47J::FObj FS47Predecessor::AskSave(const FDaleAsk& A)
 {
  auto O=S47J::New();
  S47J::Set(O,TEXT("kind"),A.Kind);S47J::Set(O,TEXT("place"),A.Place);if(!A.Region.IsEmpty())S47J::Set(O,TEXT("region"),A.Region);
+ if(!A.Title.IsEmpty())S47J::Set(O,TEXT("title"),A.Title);
+ if(A.bFieldLead)S47J::Set(O,TEXT("fieldLead"),true);
  S47J::Set(O,TEXT("x"),A.X);S47J::Set(O,TEXT("z"),A.Z);S47J::Set(O,TEXT("radius"),A.Radius);S47J::Set(O,TEXT("until"),A.Until);
  if(A.DueBy>0)S47J::Set(O,TEXT("dueBy"),A.DueBy);
  if(A.bSaid)S47J::Set(O,TEXT("said"),true);if(A.bReached)S47J::Set(O,TEXT("reached"),true);if(A.bLapsed)S47J::Set(O,TEXT("lapsed"),true);
@@ -879,6 +881,7 @@ bool FS47Predecessor::AskLoad(const S47J::FObj& O,double Clock,FDaleAsk& Out)
  if(!O.IsValid())return false;
  FDaleAsk A;
  A.Kind=S47J::Str(O,TEXT("kind"));A.Place=S47J::Str(O,TEXT("place"));A.Region=S47J::Str(O,TEXT("region"));
+ A.Title=S47J::Str(O,TEXT("title")).Left(120);A.bFieldLead=S47J::Bool(O,TEXT("fieldLead"));
  A.X=S47J::Num(O,TEXT("x"));A.Z=S47J::Num(O,TEXT("z"));A.Radius=S47J::Num(O,TEXT("radius"),45);A.Until=S47J::Num(O,TEXT("until"));A.DueBy=S47J::Num(O,TEXT("dueBy"));
  A.bSaid=S47J::Bool(O,TEXT("said"));A.bReached=S47J::Bool(O,TEXT("reached"));A.bLapsed=S47J::Bool(O,TEXT("lapsed"));
  if(!A.IsSet()||A.Place.IsEmpty()||!FMath::IsFinite(A.X)||!FMath::IsFinite(A.Z)||!FMath::IsFinite(A.Radius)||A.Radius<=0||!FMath::IsFinite(A.Until)||A.Until<=0||!FMath::IsFinite(A.DueBy))return false;
@@ -894,15 +897,17 @@ bool FS47Predecessor::AtAsk(const FDaleAsk& A,double Clock,const FVector2D& Play
 {
  return AskHolds(A,Clock)&&FVector2D::Distance(Player,FVector2D(A.X,A.Z))<=A.Radius;
 }
-void FS47Predecessor::NoteAsk(US47Main* InMain,const FDaleAsk& A)
+bool FS47Predecessor::NoteAsk(US47Main* InMain,const FDaleAsk& A)
 {
- if(!A.IsSet()||!InMain||!InMain->IsFreeform()||!InMain->Freeform)return;
+ if(!A.IsSet()||!InMain||!InMain->IsFreeform()||!InMain->Freeform)return false;
  FS47Predecessor* D=InMain->Freeform->Predecessor.Get();
- if(!D||!D->Live()||D->bLeft)return;
+ if(!D||!D->Live()||D->bLeft)return false;
+ if((A.bFieldLead||D->Asked.bFieldLead)&&D->TaskOpen(InMain->Freeform->Clock()))return false;
  D->Asked=A;D->Asked.bSaid=false;D->Asked.Until=NoonAfter(InMain->Freeform->Clock());
  D->Asked.bReached=D->Asked.bLapsed=false;D->Asked.DueBy=S47EventsWait::On()?S47EventsWait::TaskDueBy(InMain->Freeform->Clock()):0; // EVENTS-WAIT-20261127
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale sent the player to check %s at %s (%.0f %.0f, %.0f m), until clock %.0f"),*A.Kind,*A.Place,A.X,A.Z,A.Radius,D->Asked.Until);
  S47NightShape::Drawn(InMain->Freeform->Clock(),FString::Printf(TEXT("Dale's task %s at %s"),*A.Kind,*A.Place)); // NIGHT-SHAPE-20261203: the Journey
+ return true;
 }
 TFunction<void()> FS47Predecessor::WillAsk(US47Main* InMain,const FDaleAsk& A,TFunction<void()> Then)
 {
@@ -2512,12 +2517,13 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
     IConsoleVariable* DtCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.save.DaleTask"));
     const int32 WasForce=ForceDaleTask;ForceDaleTask=1;
     FS47Predecessor Out(nullptr);Out.Begin(nullptr,false,3);FDaleAsk Mill=A;Mill.Kind=TEXT("mill");Mill.Place=TEXT("windmill");Mill.Region=TEXT("alderete");Mill.Radius=40;Mill.DueBy=Said+5400;
+    Mill.Title=TEXT("Baca windmill");Mill.bFieldLead=true;
     Out.TestAsk(Mill,Said);
     const S47J::FObj Kept=S47J::Read(S47J::Write(Out.Save()));
     FS47Predecessor Back(nullptr);Back.Begin(Kept,false,3,Said+1200);
     const FDaleAsk& R=Back.Ask();
     const bool bRound=S47J::Obj(Kept,TEXT("daleAsk")).IsValid()&&R.Kind==TEXT("mill")&&R.Place==TEXT("windmill")&&R.Region==TEXT("alderete")&&R.X==Mill.X&&R.Z==Mill.Z&&R.Radius==40
-     &&R.Until==Mill.Until&&R.DueBy==Mill.DueBy&&!R.bSaid&&!R.bReached&&!R.bLapsed&&TaskOpenAt(R,Said+1200);
+     &&R.Until==Mill.Until&&R.DueBy==Mill.DueBy&&R.Title==Mill.Title&&R.bFieldLead&&!R.bSaid&&!R.bReached&&!R.bLapsed&&Back.ActiveAsk(Said+1200)==&R;
     FS47Predecessor Late(nullptr);Late.Begin(Kept,false,4,Mill.Until+1);
     FS47Predecessor Unknown(nullptr);Unknown.Begin(Kept,false,3);
     auto OldJ=S47J::Read(S47J::Write(Out.Save()));OldJ->RemoveField(TEXT("daleAsk"));FS47Predecessor Older(nullptr);Older.Begin(OldJ,false,3,Said+60);

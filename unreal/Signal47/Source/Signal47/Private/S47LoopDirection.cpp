@@ -7,6 +7,7 @@
 #include "S47ArcadeWakes.h"
 #include "S47M1Follow.h"
 #include "S47MissionAlderete.h"
+#include "S47MissionMine.h"
 #include "S47Album.h"
 #include "S47Dossier.h"
 #include "S47EventPlaces.h"
@@ -22,6 +23,7 @@
 #include "S47Night.h"
 #include "S47OpenLand.h"
 #include "S47Places.h"
+#include "S47Predecessor.h"
 #include "S47Rhythm.h"
 #include "S47Story.h"
 #include "S47UI.h"
@@ -137,12 +139,54 @@ FString FS47FreeformSession::ErrandCard(const FString& UpClock,const FString& Sh
  const FString Card=FString::Printf(TEXT("NIGHT WATCH // %s. YOUR OWN TIME: %s"),*UpClock,*Short);
  return Card.Len()<=S47HudGauges::CardMost?Card:FString();
 }
+bool FS47FreeformSession::LineShackWaitsForLanding() const
+{
+ const FS47Missions* Missions=Director?Director->Mission():nullptr;
+ const FS47MissionMine* Mine=Missions?Missions->Mine():nullptr;
+ return Mine&&Mine->LandingOwnsOpening(NightOf(WorldClock))&&Happenings&&Happenings->LandingRumorDue(WorldClock);
+}
+FS47FreeformSession::FErrand FS47FreeformSession::MainFieldLead() const
+{
+ FErrand Lead;
+ if(!RulesLive()||Tutorial>0||!Predecessor)return Lead;
+ const auto* Ask=Predecessor->ActiveAsk(WorldClock);
+ if(!Ask)return Lead;
+
+ Lead.Kind=Ask->Kind;
+ const FS47EventPlace* Site=EventPlaces?EventPlaces->Find(Ask->Place):nullptr;
+ const FS47Places::FDef* Place=FS47Places::Def(Ask->Place);
+ Lead.Place=!Ask->Title.IsEmpty()?Ask->Title:Site?Site->Title:Place?FString(Place->Title):Ask->Place;
+ Lead.Short=Lead.Place.ToUpper()+TEXT(".");
+ if(Lead.Short.Len()>32)Lead.Short=TEXT("FOLLOW THE MAIN LEAD ON THE MAP.");
+
+ if(Lead.Kind==TEXT("landing"))
+ {
+  const TCHAR* Next=Ask->bFieldLead?TEXT("Follow the bearing on the field map and check the ground."):TEXT("Check the ground in the reported area.");
+  Lead.Full=FString::Printf(TEXT("MAIN LEAD / Landing report near %s. %s"),*Lead.Place,Next);
+ }
+ else if(Lead.Kind==TEXT("shack"))
+ {
+  Lead.Full=FString::Printf(TEXT("MAIN LEAD / %s. Listen there for a fix on the ticks in threes for field pay, or wait for the SARO log."),*Lead.Place);
+  Lead.bPlace=true;
+  Lead.X=Ask->X;
+  Lead.Z=Ask->Z;
+ }
+ else
+ {
+  Lead.Full=FString::Printf(TEXT("MAIN LEAD / Check %s and record what you find."),*Lead.Place);
+  Lead.bPlace=FMath::IsFinite(Ask->X)&&FMath::IsFinite(Ask->Z);
+  Lead.X=Ask->X;
+  Lead.Z=Ask->Z;
+ }
+ return Lead;
+}
 FS47FreeformSession::FErrand FS47FreeformSession::ErrandNow() const
 {
  FErrand E;
  if(!DirectionOn()||!RulesLive()||Tutorial>0)return E;
  const int32 Night=NightOf(WorldClock);
  if(Night<2)return E;
+ if(const FErrand Lead=MainFieldLead();Lead.IsSet())return Lead;
  double SaroX=0,SaroZ=0;SaroRoad(SaroX,SaroZ);
  const auto Named=[this](double X,double Z)->FString
  {
@@ -154,7 +198,9 @@ FS47FreeformSession::FErrand FS47FreeformSession::ErrandNow() const
  // ERRAND-AGES-20261124 (s47.loop.ErrandAges): only while the row is younger than ErrandAgeNights, the newest first (ErrandRowPick)
  if(Director)
  {
-  const TArray<TPair<FString,bool>> Rows=Director->MissionRows();
+  TArray<TPair<FString,bool>> Rows=Director->MissionRows();
+  if(LineShackWaitsForLanding())
+   for(auto& Row:Rows)if(FS47MissionMine::IsLineShackRow(Row.Key))Row.Value=true;
   const bool bAges=ErrandAgesOn();
   const int32 Pick=ErrandRowPick(Rows,ErrandRowNight,Night,bAges);
   if(Pick>=0)
@@ -315,6 +361,8 @@ void FS47FreeformSession::StepDirection()
  // PT160-LOOPS-20261121: with a card still up the errand is said from ErrandLateHour, as what comes after the cards (ErrandSayNow)
  if(ErrandSaidNight!=Night&&H>=ErrandDaleHour)
  {
+  if(MainFieldLead().IsSet()){ErrandSaidNight=Night;return;}
+  if(LineShackWaitsForLanding())return;
   const bool bFree=ErrandHours(WorldClock),bWithCards=!bFree&&ErrandHours(WorldClock,true);
   if(!ErrandSayNow(H,bFree,bWithCards)){if(H>=25.)ErrandSaidNight=Night;return;}
   const FErrand E=ErrandNow();
@@ -477,6 +525,22 @@ bool FS47FreeformSession::DirectionSelfTest(TArray<FString>& Lines)
   FS47FreeformSession One(nullptr);One.Begin(nullptr);One.Tutorial=0;One.TestLiveRules();One.TestAdvance(13.*3600.);
   Check(!One.ErrandNow().IsSet()&&!One.ErrandHours(One.Clock()),TEXT("never on night 1 (the first night is authored)"));
   One.Stop();
+ }
+ {
+  FS47FreeformSession S(nullptr);Night2(S,21.);
+  S.TestAdvance(23*3600.);
+  const double Clock=S.Clock();
+  auto Ask=FS47Predecessor::AskAt(nullptr,TEXT("landing"),TEXT("land:wash"),true,500.,-800.);
+  Ask.Title=TEXT("the dry wash");Ask.bFieldLead=true;Ask.DueBy=Clock+5400.;
+  S.Predecessor->TestAsk(Ask,Clock);
+  const FErrand Lead=S.ErrandNow();
+  FS47FreeformSession Back(nullptr);Back.Begin(S47J::Read(S47J::Write(S.Save())));Back.TestLiveRules();
+  const TArray<FS47Task> Rows=Back.Tasks();
+  const int32 MainRows=Rows.FilterByPredicate([](const FS47Task& T){return T.Text.StartsWith(TEXT("MAIN LEAD /"));}).Num();
+  Check(Lead.Place==TEXT("the dry wash")&&Lead.Kind==TEXT("landing")&&!Lead.bPlace
+    &&Back.MainFieldLead().Full==Lead.Full&&Back.TonightRow()==Lead.Full&&Back.DeadlineLine()==Lead.Full&&MainRows==1,
+    TEXT("night 3: the delivered landing assignment keeps the same named place on OPS and the notebook after Continue"));
+  Back.Stop();S.Stop();
  }
  {
   // a file of the unknown at OUTLINE, first logged a mile out: the errand goes back there

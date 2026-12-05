@@ -1624,6 +1624,58 @@ void FS47FreeformTest::Step(double Dt)
    if(!Check(Original&&Original->LabStage==3&&Original->Url==RetainedPhotoUrl,TEXT("collected original remains developed after full disk Continue")))return;
    const FVector OpsAt=S47Three::ToThree(M->Web->PropLocation(TEXT("opsTerminal")));M->Player->Place(OpsAt.X,OpsAt.Z+1,0);Go(80045,.4);return;
   }
+  const FString FullQuotaPrint=TEXT("fixture-quota-trip-camera");
+  if(Stage==80045&&FParse::Param(FCommandLine::Get(),TEXT("S47PhotoFullAllowance")))
+  {
+   F.TestLiveRules();
+   if(!Check(S47PhotoOwn::PayAtOps()&&F.CanRegisterPhotoEvidence(),TEXT("full allowance fixture uses normal registration at physical, powered OPS")))return;
+   F.EarnSide(F.SideLeftThisWeek(),TEXT("photo allowance fixture"));
+   auto& Frames=const_cast<TArray<FS47AlbumShot>&>(M->Night->Album->Shots());
+   const auto* Original=Frames.FindByPredicate([this](const FS47AlbumShot& Frame){return Frame.Id==RetainedPhotoId;});
+   if(!Check(Original&&Original->IsDeveloped()&&F.SideLeftThisWeek()==0,TEXT("one developed incident frame with a full weekly allowance")))return;
+   // A second developed frame exercises the field record path in the same controlled world.
+   FS47AlbumShot Trip=*Original;
+   Trip.Id=FullQuotaPrint;Trip.Text=TEXT("Trip camera: the yard.");Trip.Targets.Reset();Trip.Pose.Reset();
+   Frames.Add(MoveTemp(Trip));
+   Snapshot=S47J::New();
+   S47J::Set(Snapshot,TEXT("before"),S47J::Clone(M->Flow->GameState()));
+   S47J::Set(Snapshot,TEXT("cash"),F.Budget());S47J::Set(Snapshot,TEXT("debt"),F.Debt());
+   const int32 StandingBefore=F.StandingCounted();
+   if(!Check(F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Director->RegisterFieldRecord(FullQuotaPrint),TEXT("single registration accepts both originals at $0 remaining allowance")))return;
+   const FString Claim=F.FindingText(TEXT("photo-registration.")+PhotoClaimId),Record=F.FindingText(TEXT("field-registration.")+FullQuotaPrint);
+   if(!Check(Claim.Contains(TEXT("Field allowance: $0"))&&Record.Contains(TEXT("Field record credit: $0"))&&Claim.Contains(TEXT("Total credited:"))&&Record.Contains(TEXT("Total credited:"))
+    &&(!FS47FreeformSession::EvidenceStanding()||(F.StandingCounted()>StandingBefore&&Claim.Contains(TEXT("Dr. Ward"))&&Record.Contains(TEXT("Dr. Ward")))),
+    TEXT("single receipts record zero field allowance and the applied Ward credit")))return;
+   S47J::Set(Snapshot,TEXT("afterCash"),F.Budget());S47J::Set(Snapshot,TEXT("afterDebt"),F.Debt());S47J::Set(Snapshot,TEXT("afterStanding"),F.StandingCounted());
+   RestorePatch=[Before=S47J::Obj(Snapshot,TEXT("before"))](const S47J::FObj& O){O->Values=Before->Values;};
+   if(!Restore(TEXT("photo-full-allowance-before")))return;
+   Go(800451,.5);return;
+  }
+  if(Stage==800451)
+  {
+   F.TestLiveRules();
+   const FVector OpsAt=S47Three::ToThree(M->Web->PropLocation(TEXT("opsTerminal")));M->Player->Place(OpsAt.X,OpsAt.Z+1,0);
+   if(!Check(F.Budget()==S47J::Int(Snapshot,TEXT("cash"))&&F.Debt()==S47J::Int(Snapshot,TEXT("debt"))&&F.SideLeftThisWeek()==0&&F.PayFiledPrints()==2,
+    TEXT("PHOTO PAY registers the same two prints at a full allowance after disk Continue")))return;
+   const FString Claim=F.FindingText(TEXT("photo-registration.")+PhotoClaimId),Record=F.FindingText(TEXT("field-registration.")+FullQuotaPrint);
+   if(!Check(F.Budget()==S47J::Int(Snapshot,TEXT("afterCash"))&&F.Debt()==S47J::Int(Snapshot,TEXT("afterDebt"))&&F.StandingCounted()==S47J::Int(Snapshot,TEXT("afterStanding"))
+    &&Claim.Contains(TEXT("Field allowance: $0"))&&Record.Contains(TEXT("Field record credit: $0"))&&Claim.Contains(TEXT("Total credited:"))&&Record.Contains(TEXT("Total credited:"))
+    &&(!FS47FreeformSession::EvidenceStanding()||(Claim.Contains(TEXT("Dr. Ward"))&&Record.Contains(TEXT("Dr. Ward")))),
+    TEXT("both paths agree on receipts, cash and outstanding credit, and Ward standing")))return;
+   if(!Restore(TEXT("photo-full-allowance-registered")))return;
+   Go(800452,.5);return;
+  }
+  if(Stage==800452)
+  {
+   F.TestLiveRules();
+   const FVector OpsAt=S47Three::ToThree(M->Web->PropLocation(TEXT("opsTerminal")));M->Player->Place(OpsAt.X,OpsAt.Z+1,0);
+   const bool bRetained=F.HasFinding(TEXT("photo-registration.")+PhotoClaimId)&&F.HasFinding(TEXT("field-registration.")+FullQuotaPrint);
+   if(!Check(bRetained&&F.CanRegisterPhotoEvidence()&&F.PayFiledPrints()==0&&!F.Director->RegisterPhotoClaim(PhotoClaimId)&&!F.Director->RegisterFieldRecord(FullQuotaPrint)
+    &&F.StandingCounted()==S47J::Int(Snapshot,TEXT("afterStanding"))&&F.Budget()==S47J::Int(Snapshot,TEXT("afterCash"))&&F.Debt()==S47J::Int(Snapshot,TEXT("afterDebt")),
+    TEXT("registered prints, actual payment and Ward credit survive Continue once")))return;
+   Finish(true,TEXT("full field allowance: single registration and PHOTO PAY agree on two prints, their receipts, Ward credit and money"));
+   return;
+  }
   if(Stage==80045)
   {
    // PAY-AT-OPS-20261127 (s47.econ.PayAtOps): the print the bench hung unpaid is filed, and OPS's PHOTO PAY pays it once

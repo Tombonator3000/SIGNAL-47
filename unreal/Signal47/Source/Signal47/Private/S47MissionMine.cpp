@@ -13,6 +13,7 @@
 #include "S47UI.h"
 #include "S47Audio.h"
 #include "S47FieldRadio.h"
+#include "S47Happenings.h"
 #include "S47Predecessor.h"
 #include "S47Script.h"
 #include "S47Dossier.h"
@@ -106,7 +107,7 @@ const FS47MissionDef& FS47MissionMine::Def()
  return D;
 }
 
-void FS47MissionMine::Begin(const S47J::FObj& Saved){St.Load(Saved,Def());bOn=true;bReportArmed=false;Beat=0;}
+void FS47MissionMine::Begin(const S47J::FObj& Saved){St.Load(Saved,Def());bOn=true;bReportArmed=false;Beat=0;RetryOpeningIn=0;}
 void FS47MissionMine::Stop(){bOn=false;St.Active.Empty();St.Pending.Empty();Beat=0;}
 
 bool FS47MissionMine::AnchorAt(const FString& A,FVector2D& Out) const
@@ -163,12 +164,14 @@ void FS47MissionMine::Step(double Dt,int32 AldLevel,int32 AldNight)
  {
   St.Vars.Add(TEXT("openNight"),F.Night);
   UE_LOG(LogS47MissionMine,Display,TEXT("S47 mission esperanza: opens (night %d, %s; Alderete's report night %d)"),F.Night,*S47MMine::Clock(Clock),AldNight);
-  Toast(S47MMine::Say::Opens,8);
-  // DALEHINT-20261117: said, he has a word for the line shack when called from there (how to listen, never where it goes next)
-  FVector2D Shack;
-  if(M->FieldRadio&&M->FieldRadio->HearsDale()&&M->FieldRadio->Message(FString(TEXT("DALE: "))+S47MMine::Say::DaleOpens)&&AnchorAt(TEXT("shack"),Shack))
-   FS47Predecessor::NoteAsk(M,FS47Predecessor::AskAt(M,TEXT("shack"),TEXT("shack"),true,Shack.X,Shack.Y,40));
+  auto& Session=*M->Freeform;
+  const bool bTaskOpen=Session.Predecessor&&Session.Predecessor->TaskOpen(Clock);
+  const bool bLandingFirst=F.Night==3&&Session.Happenings&&Session.Happenings->LandingRumorDue(Clock);
+  if(bLandingFirst)St.Vars.Add(TEXT("landingFirst"),1);
+  if(bTaskOpen||bLandingFirst)Toast(TEXT("SIDE LEAD / Ticks in threes toward the line shack. The field fix pays. Marked on your map."),8);
+  else Toast(S47MMine::Say::Opens,8);
  }
+ TryOpeningCall(Dt,F);
  switch(R)
  {
  case ES47MissionStep::Started:Begun(Sc);break;
@@ -181,6 +184,44 @@ void FS47MissionMine::Step(double Dt,int32 AldLevel,int32 AldNight)
  if(St.Active==TEXT("watch"))Scene();
  Report();
  if(St.Phase!=PhaseWas){UE_LOG(LogS47MissionMine,Display,TEXT("S47 mission esperanza: phase %s -> %s"),*PhaseWas,*St.Phase);M->RequestAutosave();}
+}
+bool FS47MissionMine::IsLineShackRow(const FString& Row){return Row==S47MMine::Say::RowSignal;}
+bool FS47MissionMine::LandingOwnsOpening(int32 Night) const
+{
+ return bOn&&St.Phase==TEXT("signal")&&St.Var(TEXT("openNight"))==Night&&St.Has(TEXT("landingFirst"))&&!St.Has(TEXT("openingHeard"));
+}
+void FS47MissionMine::TryOpeningCall(double Dt,const FS47MissionFacts& F)
+{
+ if(!F.bNight||St.Phase!=TEXT("signal")||!St.Active.IsEmpty()||St.Has(TEXT("openingHeard"))||!M->FieldRadio)return;
+ RetryOpeningIn-=Dt;
+ if(RetryOpeningIn>0)return;
+ RetryOpeningIn=2;
+ auto& Session=*M->Freeform;
+ if(Session.Predecessor&&Session.Predecessor->Ask().Kind==TEXT("shack"))
+ {
+  // Older saves can retain the delivered shack task after the queue released it.
+  St.Vars.Add(TEXT("openingHeard"),1);
+  M->RequestAutosave();
+  return;
+ }
+ if(Session.Predecessor&&Session.Predecessor->TaskOpen(F.Clock))return;
+ if(LandingOwnsOpening(F.Night)&&Session.Happenings&&Session.Happenings->LandingRumorDue(F.Clock))return;
+ FVector2D Shack;
+ if(!AnchorAt(TEXT("shack"),Shack))return;
+ auto Ask=FS47Predecessor::AskAt(M,TEXT("shack"),TEXT("shack"),true,Shack.X,Shack.Y,40);
+ Ask.Title=TEXT("the line shack");Ask.bFieldLead=true;
+ const TWeakObjectPtr<US47Main> Main=M;
+ const double OpenNight=St.Var(TEXT("openNight"));
+ M->FieldRadio->TryLeadMessage(FString(TEXT("DALE: "))+S47MMine::Say::DaleOpens,[Main,OpenNight,Ask]
+ {
+  if(!Main.IsValid()||!Main->Freeform||!Main->Freeform->Director)return;
+  const FS47Missions* Missions=Main->Freeform->Director->Mission();
+  FS47MissionMine* Mine=Missions?Missions->Mine():nullptr;
+  if(!Mine||!Mine->bOn||Mine->St.Phase!=TEXT("signal")||Mine->St.Var(TEXT("openNight"))!=OpenNight||Mine->St.Has(TEXT("openingHeard")))return;
+  Mine->St.Vars.Add(TEXT("openingHeard"),1);
+  FS47Predecessor::NoteAsk(Main.Get(),Ask);
+  Main->RequestAutosave();
+ });
 }
 void FS47MissionMine::Begun(const FString& Sc)
 {

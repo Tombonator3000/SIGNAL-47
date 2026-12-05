@@ -184,7 +184,7 @@ namespace S47Dread30
 	SIGNAL47_API bool WantAt(const FS47FreeformSession& F, FName Beat, int32& OutVariant, double Hour, double MinHour);
 	// Hold the night's slot from the moment a beat begins until it is recorded (Did/Record) or Released (broken off), so a beat that
 	// plays out over time never takes the night over its cap. Not saved; nothing with s47.dread.Ledger 0.
-	SIGNAL47_API void Reserve(FName Beat);
+	SIGNAL47_API void Reserve(FName Beat, bool bAwaitSight = false);
 	SIGNAL47_API void Release(FName Beat);
 	// DREAD-WIRE-20261202: a beat that happened on a given night (a consequence at the taking, or a beat finished later than asked, as
 	// the lights coming back). Nothing with s47.dread.Ledger 0 (the save stays as before).

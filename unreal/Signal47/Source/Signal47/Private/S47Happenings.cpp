@@ -29,6 +29,7 @@
 #include "S47EventPlaces.h"
 #include "S47Mission.h"
 #include "S47MissionAlderete.h"
+#include "S47MissionMine.h"
 #include "S47EventScript.h"
 #include "S47Visitors.h"
 #include "S47FarmLights.h"
@@ -1476,6 +1477,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
    const bool bKind=S.Kind==TEXT("landing")||S.Kind==TEXT("truck")||S.Kind==TEXT("rv")||S.Kind==TEXT("cattle")||S.Kind==TEXT("carcass")||S.Kind==TEXT("houselit")||S.Kind==TEXT("cinema")||S.Kind==TEXT("missing")||S.Kind==TEXT("tracks")||S.Kind==TEXT("burst")||S.Kind==TEXT("bigmark")||S.Kind==TEXT("roadtracks")
     ||S.Kind==TEXT("cairnring")||S.Kind==TEXT("deadbirds") // NIGHT31-PLACES-20261114
     ||(S.Kind==S47Hap::SpineMissKind&&S.MissedAt>=0); // TOM-1127-22: a spine row's miss, pencilled
+   S.bRumored=S.bHeard&&S47J::Bool(O,TEXT("rumored"));
    if(bKind&&S.Night>0&&FMath::IsFinite(S.X)&&FMath::IsFinite(S.Z)&&FMath::Abs(S.X)<1e5&&FMath::Abs(S.Z)<1e5&&FMath::IsFinite(S.Until)&&Sites.Num()<16)Sites.Add(S);
   }
   // What was on when it was saved, if it can carry on (S47Hap::Resumable): otherwise it may be drawn again.
@@ -1565,6 +1567,7 @@ S47J::FObj FS47Happenings::Save() const
    S47J::Set(X,TEXT("night"),S.Night);S47J::Set(X,TEXT("serial"),S.Serial);S47J::Set(X,TEXT("x"),S.X);S47J::Set(X,TEXT("z"),S.Z);S47J::Set(X,TEXT("yaw"),S.Yaw);
    S47J::Set(X,TEXT("az"),S.Az);S47J::Set(X,TEXT("spread"),S.Spread);S47J::Set(X,TEXT("until"),S.Until);
    if(S.bFound)S47J::Set(X,TEXT("found"),true);if(S.bDone)S47J::Set(X,TEXT("done"),true);if(S.bHeard)S47J::Set(X,TEXT("heard"),true);
+   if(S.bRumored)S47J::Set(X,TEXT("rumored"),true);
    S47J::Set(X,TEXT("known"),S.bKnown);
    if(S.MarkAt>=0)S47J::Set(X,TEXT("markAt"),S.MarkAt); // MAP-DONE-CIRCLES-20261124
    if(S.MissedAt>=0)S47J::Set(X,TEXT("missedAt"),S.MissedAt); // EVENTS-WAIT-20261127
@@ -1717,6 +1720,8 @@ static bool S47HapBurstCircle(double SaroX,double SaroZ,double X,double Z,int32 
 void FS47Happenings::FillMap(FS47MapView& View) const
 {
  double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
+ const auto* Session=M?M->Freeform.Get():nullptr;
+ const auto* Ask=Session&&Session->Predecessor?Session->Predecessor->ActiveAsk(Session->Clock()):nullptr;
  for(const FSite& S:Sites)
  {
   // EVENTS-WAIT-20261127: told of, waited for until dawn, and nobody came: in pencil where it was, missed.
@@ -1729,7 +1734,13 @@ void FS47Happenings::FillMap(FS47MapView& View) const
   }
   if(S.Kind==TEXT("landing")&&S.Az>=0&&S.bKnown)
   {
-   FS47MapSector Sec;Sec.Az=S.Az;Sec.Spread=S.Spread;Sec.Label=FString::Printf(TEXT("L%d"),S.Night);View.Sectors.Add(Sec);
+   FS47MapSector Sec;Sec.Az=S.Az;Sec.Spread=S.Spread;Sec.Label=FString::Printf(TEXT("L%d"),S.Night);
+   if(Session&&S.bRumored&&!S.bFound&&!S.bDone&&(S.Until<=0||Session->Clock()<S.Until))
+   {
+    const bool bMain=Ask&&Ask->Kind==S.Kind&&Ask->X==S.X&&Ask->Z==S.Z;
+    Sec.Label+=(bMain?TEXT(" main lead: "):TEXT(" side lead: "))+Spoken(S.Title);
+   }
+   View.Sectors.Add(Sec);
    if(S.bFound){FS47MapPin P;P.East=S.X;P.South=S.Z-SaroZ;P.Label=TEXT("ring");View.Pins.Add(P);}
   }
   else if((S.Kind==TEXT("truck")||S.Kind==TEXT("rv")||S.Kind==TEXT("carcass")||S.Kind==TEXT("missing"))&&(S.bHeard||S.bFound)&&!S.bDone)
@@ -5114,31 +5125,80 @@ void FS47Happenings::StepSites(double Dt)
    Deed(Away<40?TEXT("You listened at the cinema's doors."):TEXT("You saw the cinema's doors flicker from down the street."));
    M->RequestAutosave();
   }
-  // What nobody saw or heard of comes back as talk the next evening: on the CB in the words of whoever saw it, from Dale otherwise.
-  const bool bUnseenRing=S.Kind==TEXT("landing")&&!S.bKnown&&!S.bHeard&&!S.bFound,bUnheardCow=S.Kind==TEXT("carcass")&&!S.bHeard&&!S.bFound;
-  if((bUnseenRing||bUnheardCow)&&S.Night<F->Day()&&H>=20&&H<23&&Now.Id.IsEmpty()&&Uneasy.I<0&&Paced>=RumorTry)
-  {
-   RumorTry=Paced+40;
-   const FString Named=Spoken(S.Title);
-   if(bUnseenRing)
-   {
-    Tip({FString::Printf(TEXT("Anybody else see something come down out past %s last night? I sure did. Slow, like it was being let down on a rope. I'm not going out there to look, either."),*Named)},TEXT("man"),
-     FString::Printf(TEXT("A driver says he saw lights come down out past %s last night. Nobody went to look."),*Named),nullptr,FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,TEXT("landing"),S.Place,true,S.X,S.Z)));
-    S.bKnown=true;S.bHeard=true;S.Spread=FMath::Max(S.Spread,30.);
-   }
-   else
-   {
-    Tip({FString::Printf(TEXT("Lost a heifer out by %s night before last. Vet took one look at her and got back in his truck. I'd like to know what he saw."),*Named)},TEXT("old"),
-     FString::Printf(TEXT("A rancher lost a heifer out by %s. The vet looked at her and would not say."),*Named),nullptr,FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,TEXT("carcass"),S.Place,true,S.X,S.Z)));
-    S.bHeard=true;
-   }
-   UE_LOG(LogS47Happen,Display,TEXT("S47: happening site %s at %s: talked of the next evening"),*S.Kind,*S.Title);
-   M->RequestAutosave();
-  }
  }
+ StepRumors(Clock);
  S47ReadableFar::Show(M,TEXT("plaza"),FarDoors);
  StepPlaceMarks(); // NIGHT31-PLACES-20261114: the cairn's ring and the birds at the trough, found, or talked of
  StepPlaceWords(); // and the heard ones, told of on the CB or the walkie to one too far off to hear them
+}
+
+bool FS47Happenings::RumorOpen(const FSite& S,double Clock)
+{
+ const double H=NightHour(Clock);
+ const int32 Night=FS47FreeformSession::NightOf(Clock);
+ const bool bKind=(S.Kind==TEXT("landing")&&!S.bKnown)||S.Kind==TEXT("carcass");
+ return bKind&&S.Night<Night&&H>=20&&H<23&&!S.bHeard&&!S.bFound&&!S.bDone&&S.MissedAt<0&&(S.Until<=0||Clock<S.Until);
+}
+bool FS47Happenings::LandingRumorDue(double Clock) const
+{
+ const FSite* S=SiteOf(TEXT("landing"));
+ return S&&RumorOpen(*S,Clock);
+}
+FString FS47Happenings::LandingRumorLead(double Clock) const
+{
+ const FSite* S=SiteOf(TEXT("landing"));
+ if(!S||!S->bRumored||S->bFound||S->bDone||S->MissedAt>=0||(S->Until>0&&Clock>=S->Until))return FString();
+ return Spoken(S->Title);
+}
+void FS47Happenings::StepRumors(double Clock)
+{
+ if(!M||M->ModalOpen()||!Now.Id.IsEmpty()||Uneasy.I>=0||Paced<RumorTry)return;
+ const FSite* S=SiteOf(TEXT("landing"));
+ if(!S||!RumorOpen(*S,Clock))S=SiteOf(TEXT("carcass"));
+ if(!S||!RumorOpen(*S,Clock))return;
+ RumorTry=Paced+4;
+ const bool bLanding=S->Kind==TEXT("landing");
+ const FString Where=Spoken(S->Title);
+ const FString Line=bLanding
+  ?FString::Printf(TEXT("Anybody else see something come down out past %s last night? I sure did. Slow, like it was being let down on a rope. I'm not going out there to look, either."),*Where)
+  :FString::Printf(TEXT("Lost a heifer out by %s. Vet took one look at her and got back in his truck. I'd like to know what he saw."),*Where);
+ const FString Report=bLanding
+  ?FString::Printf(TEXT("A driver says he saw lights come down out past %s last night. Check the ground if you go. I'll pencil the bearing on your map."),*Where)
+  :FString::Printf(TEXT("A rancher lost a heifer out by %s. The vet looked at her and would not say."),*Where);
+ const TWeakObjectPtr<US47Main> WeakMain=M;
+ const auto Heard=[WeakMain,Ser=S->Serial,Gen=CallGen,Clock]
+ {
+  if(WeakMain.IsValid()&&WeakMain->Freeform&&WeakMain->Freeform->Happenings)WeakMain->Freeform->Happenings->RumorHeard(Ser,Gen,Clock);
+ };
+ if(CanHearCb()){FS47FieldRadio::CbSay(M,{Line},bLanding?TEXT("man"):TEXT("old"),Heard);return;}
+ if(M->FieldRadio)M->FieldRadio->TryReportLead(Report,Heard);
+}
+void FS47Happenings::RumorHeard(int32 Ser,uint32 Gen,double Clock)
+{
+ if(Gen!=CallGen)return;
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(F&&FS47FreeformSession::NightOf(F->Clock())!=FS47FreeformSession::NightOf(Clock))return;
+ const double At=F?F->Clock():Clock;
+ FSite* S=Sites.FindByPredicate([Ser](const FSite& X){return X.Serial==Ser;});
+ if(!S||!RumorOpen(*S,Clock)||(S->Until>0&&At>=S->Until))return;
+ S->bHeard=S->bRumored=true;
+ if(S->Kind==TEXT("landing")){S->bKnown=true;S->Spread=FMath::Max(S->Spread,30.);}
+ if(!F)return;
+ auto Ask=FS47Predecessor::AskAt(M,*S->Kind,S->Place,true,S->X,S->Z);
+ Ask.Title=Spoken(S->Title);Ask.bFieldLead=S->Kind==TEXT("landing");
+ bool bMissionHasPriority=false;
+ if(F->Director&&Ask.bFieldLead)
+ {
+  const FS47Missions* Missions=F->Director->Mission();
+  const FS47MissionMine* Mine=Missions?Missions->Mine():nullptr;
+  const bool bShackYields=Mine&&Mine->LandingOwnsOpening(FS47FreeformSession::NightOf(At));
+  const auto ShackRows=bShackYields?Mine->Rows():TArray<TPair<FString,bool>>();
+  for(const auto& Row:F->Director->MissionRows())
+   if(!Row.Value&&!ShackRows.ContainsByPredicate([&Row](const auto& Shack){return Row.Key==Shack.Key;})){bMissionHasPriority=true;break;}
+ }
+ const bool bMain=!bMissionHasPriority&&FS47Predecessor::NoteAsk(M,Ask);
+ UE_LOG(LogS47Happen,Display,TEXT("S47: happening %s at %s: rumor delivered as %s"),*S->Kind,*S->Place,bMain?TEXT("main lead"):TEXT("side lead"));
+ M->RequestAutosave();
 }
 
 // What a lasting thing sounds like, from near enough to hear it: the herd's lowing and its bell, the camper's generator, the
@@ -9772,6 +9832,26 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
    Check(Sec0==0&&Pin0==0&&bA&&A.bKnown&&A.bHeard&&A.Spread>=CallSpread&&A.Az==B.Az&&A.Az!=C.Az&&bMid&&bOffs&&!bSpent&&!Spent.bKnown&&Spent.bHeard&&!bAgain&&!bFound&&!Found.bHeard&&bTruck&&Sec1==1&&Pin1==1
     &&!bLate&&Late.bHeard&&!Late.bKnown&&!bLateRig&&LateRig.bDone,
     FString::Printf(TEXT("ANYWHERE: a call puts nothing on the map until heard; heard, a landing's bearing is wide (%.0f) and %.0f (at the middle roll %.0f) degrees off the true line by the seed; at SARO with the pointing-out spent only heard; a truck by being heard; heard after its night nothing on the map and the driver let go"),A.Spread,Off,OffMid));
+  }
+  {
+   const double Offered=2*86400.+20*3600.;
+   FS47Happenings H(nullptr);H.Begin(nullptr);
+   FSite Ring;Ring.Kind=TEXT("landing");Ring.Place=TEXT("windmill");Ring.Title=TEXT("Baca windmill");
+   Ring.Night=2;Ring.Serial=17;Ring.Az=32;Ring.Spread=10;Ring.Until=Offered+4*3600.;
+   H.Sites.Add(Ring);
+   FS47MapView Unheard;H.FillMap(Unheard);
+   const bool bWaiting=!H.LandingRumorDue(Offered-1)&&H.LandingRumorDue(Offered)
+    &&!H.LandingRumorDue(Offered+3*3600.)&&!H.Sites[0].bHeard&&Unheard.Sectors.IsEmpty();
+   const uint32 OldGen=H.CallGen;
+   FS47Happenings Back(nullptr);Back.Begin(S47J::Read(S47J::Write(H.Save())));
+   Back.RumorHeard(17,OldGen,Offered);
+   const bool bRetry=Back.LandingRumorDue(Offered)&&!Back.Sites[0].bHeard;
+   Back.RumorHeard(17,Back.CallGen,Offered+60);
+   FS47Happenings Heard(nullptr);Heard.Begin(S47J::Read(S47J::Write(Back.Save())));
+   FS47MapView Map;Heard.FillMap(Map);
+   const bool bDelivered=!Heard.LandingRumorDue(Offered)&&Heard.LandingRumorLead(Offered)==Ring.Title
+    &&Heard.Sites.Num()==1&&Heard.Sites[0].bHeard&&Map.Sectors.Num()==1&&Map.Sectors[0].Az==Ring.Az&&Map.Pins.IsEmpty();
+   Check(bWaiting&&bRetry&&bDelivered,TEXT("FREEFORM NIGHT 3: rumor leaves the map empty until delivered, retries after Continue, then saves the same bearing"));
   }
   // TOM-BURST-20261117: what the burst's toast calls «on your map» is a red circle round its place, framed when the sheet opens, from the
   // burst until the noon after, ticked once its mark is found; never before the burst, gone at noon.

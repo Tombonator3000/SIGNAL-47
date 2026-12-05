@@ -23,7 +23,8 @@ public:
  static bool FieldCondition(ECondition C){return C==ECondition::FieldWork||C==ECondition::PointedOut;}
  // What the recording shows: the extra pulse group, or the receiver clock offset.
  enum class EObservable : uint8 { ExtraTicks, ClockDelta, FieldTrace };
- static constexpr int32 TestCount=3, CauseCount=3, CaseCount=9, MaxLeads=32;
+ static constexpr int32 TestCount=3, CauseCount=3, MaxLeads=32;
+ static constexpr int32 HiveFollowupLine=9, CaseCount=HiveFollowupLine+1;
  static constexpr int32 MysteryLine=3, LostLine=4, ClueCount=2, CallOutCharge=10;
  // M7, weeks three and four (S47PredecessorLate.cpp finds their traces out in the world): somebody in Caliche gone from their post
  // (FS47Townsfolk), the Sky Watch's printed minute (FS47Visitors, the cairn), and the ground the military raked (FS47Visitors).
@@ -170,13 +171,17 @@ public:
  // CASES-WARD-20261124 (s47.loop.SimpleCases): one question, a few pieces of evidence, closed. PiecesToClose for a question; a mystery
  // with its two places (not the land's) closes on ClueCount, its two places' worth. PieceCount counts a test result an older save kept.
  static constexpr int32 PiecesToClose=3;
- static int32 PiecesNeeded(int32 Line){return Line!=LandLine&&Line>=0&&Line<CaseCount&&Def(Line).Mystery?ClueCount:PiecesToClose;}
+ static int32 PiecesNeeded(int32 Line)
+ {
+  if(Line==HiveFollowupLine)return 1;
+  return Line!=LandLine&&Line>=0&&Line<CaseCount&&Def(Line).Mystery?ClueCount:PiecesToClose;
+ }
  int32 PieceCount(int32 Line) const;
  // False: no open case, already closed, or the piece is already there. Said: one plain line, kept as it is.
  // bGood (CASE-HONEST-20261203): the piece weighs one more in PieceCount.
  bool AddPiece(int32 Line,const FString& Id,const FString& Said,bool bLand,bool bGood=false);
- // CASE-HONEST-20261203: OUT ON THE LAND has a piece from the Hive's act: its cause follows to LandUnaccounted (FollowCause; with a
- // control kept, only if every kept record agrees, FollowLand). False: not the land, not open, or already filed.
+ // A piece from the Hive's act changes the open land case or its separate follow-up. On the original case, kept
+ // controls can still contradict LandUnaccounted. A filed case cannot acquire a new cause.
  static constexpr int32 LandUnaccounted=2;
  bool MarkHive(int32 Line);
  // The Hive's rules hold for C: bHive, and s47.case.Honest on (a save made with it and loaded with it at 0 plays by the old rules).

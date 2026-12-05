@@ -1512,6 +1512,8 @@ public:
  //     floor's lean, the big night), also a NIGHT READ row; never real danger while the week's danger is 0 (nights 1 to 4).
  static bool DirectionOn();
  struct FErrand{FString Kind,Full,Short,Dale,Place;double X=0,Z=0;bool bPlace=false;bool IsSet() const{return !Kind.IsEmpty();}};
+ FErrand MainFieldLead() const;
+ bool LineShackWaitsForLanding() const;
  FErrand ErrandNow() const;
  // ERRAND-AGES-20261124 (s47.loop.ErrandAges, 1; 0: as before. The 30-night proof of 0.9.193: the Alderete row was the errand on nights
  // 2 to 11, the dry wash's on 12 to 19, while the water tank's and the feed store's stayed hidden): a mission's NOW row has an age, the

@@ -99,7 +99,7 @@ void S47LoudSlots::FNight::Begin(int32 InNight,int32 InSlots,const ESys* Order,b
   Night=InNight;Used=Exempt=0;
   for(bool& B:bExpect)B=false;
   for(double& H:Planned)H=DefaultPlanned;
-  Granted.Reset();Refused.Reset();Said.Reset();ExemptKeys.Reset();
+  Granted.Reset();PendingSight.Reset();Refused.Reset();Said.Reset();ExemptKeys.Reset();
   bPoints=false;Budget=Spent=0;SpentKeys.Reset();SpentPts.Reset();ReportKeys.Reset();bAfterOwn=bPrevOwn;bSaid=false; // NIGHT-BUDGET-20261203
   for(int32& C:PlannedCost)C=0;
  }
@@ -180,14 +180,18 @@ void S47LoudSlots::FNight::Took(ESys S,const FString& What,bool bExempt,bool bRe
  Spend(K,bPoints&&bExempt&&S==ESys::Cryptid&&Granted.Contains(TEXT("own"))?0:S47NightBudget::CostOf(S,What).Points,bPoints&&bReportOnly);
 }
 
-void S47LoudSlots::FNight::Untake(ESys S,const FString& What)
+bool S47LoudSlots::FNight::RemoveClaim(const FString& K)
 {
- const FString K=S47LoudSlotsLocal::LsKey(S,What);
- if(Granted.Remove(K)<=0)return;
+ if(Granted.Remove(K)<=0)return false;
+ PendingSight.Remove(K);
  Used=FMath::Max(0,Used-1);
  if(ExemptKeys.Remove(K)>0)Exempt=FMath::Max(0,Exempt-1);
  {const int32 I=SpentKeys.IndexOfByKey(K);if(I!=INDEX_NONE){if(ReportKeys.Remove(K)<=0)Spent=FMath::Max(0,Spent-(SpentPts.IsValidIndex(I)?SpentPts[I]:0));SpentKeys.RemoveAt(I);if(SpentPts.IsValidIndex(I))SpentPts.RemoveAt(I);}} // NIGHT-BUDGET-20261203
- Said.Add(FString::Printf(TEXT("%s %s given back"),SysName(S),*What));
+ return true;
+}
+void S47LoudSlots::FNight::Untake(ESys S,const FString& What)
+{
+ if(RemoveClaim(S47LoudSlotsLocal::LsKey(S,What)))Said.Add(FString::Printf(TEXT("%s %s given back"),SysName(S),*What));
 }
 void S47LoudSlots::FNight::TookOwn(ESys S,const FString& What)
 {
@@ -213,6 +217,13 @@ bool S47LoudSlots::FNight::TookShared(ESys S,const FString& What)
 S47J::FObj S47LoudSlots::FNight::Save() const
 {
  if(Night<=0)return nullptr;
+ if(!PendingSight.IsEmpty())
+ {
+  // Continue doesn't restore the figure, so release its temporary claim in the saved book.
+  FNight Saved=*this;
+  for(const FString& K:PendingSight)Saved.RemoveClaim(K);
+  return Saved.Save();
+ }
  S47J::FObj O=S47J::New();
  S47J::Set(O,TEXT("night"),Night);S47J::Set(O,TEXT("slots"),SlotsN);S47J::Set(O,TEXT("used"),Used);S47J::Set(O,TEXT("exempt"),Exempt);
  TArray<double> R,P;TArray<FString> E;
@@ -301,6 +312,7 @@ void S47LoudSlots::Untake(ESys S,int32 Night,const FString& What)
  using namespace S47LoudSlotsLocal;
  if(!On()||LsLive.Night!=Night||!LsLive.Had(S,What))return;
  LsLive.Untake(S,What);
+ S47NightTally::End(S,What,TEXT("its slot was given back"));
  UE_LOG(LogTemp,Display,TEXT("S47: loud slots: night %d %s %s gives its slot back (%d of %d)"),Night,SysName(S),*What,LsLive.Used,LsLive.SlotsN);
 }
 void S47LoudSlots::TookOwn(ESys S,int32 Night,const FString& What)
@@ -384,7 +396,7 @@ bool S47LoudSlots::Claim(ESys S,int32 Night,double NightHour,bool bExempt,const 
  Took(S,Night,bExempt,What);
  return true;
 }
-void S47LoudSlots::Took(ESys S,int32 Night,bool bExempt,const FString& What)
+void S47LoudSlots::Took(ESys S,int32 Night,bool bExempt,const FString& What,bool bAwaitSight)
 {
  using namespace S47LoudSlotsLocal;
  if(!On()||Night<=0)return;
@@ -393,13 +405,21 @@ void S47LoudSlots::Took(ESys S,int32 Night,bool bExempt,const FString& What)
  const bool bArc=LsArc(S,What,Night); // NIGHT-BUDGET-20261203 (review): exempt, its cost only written down
  if(bArc)bExempt=true;
  LsLive.Took(S,What,bExempt,bArc);
- S47NightShape::NoteTook(S,Night,What,bExempt); // NIGHT-SHAPE-20261203: the Peak's act came (an exempt one begins the Peak)
+ if(bAwaitSight)LsLive.PendingSight.Add(LsKey(S,What));
+ else S47NightShape::NoteTook(S,Night,What,bExempt);
  UE_LOG(LogTemp,Display,TEXT("S47: loud slots: night %d %s %s claims a slot (%d of %d%s)"),Night,SysName(S),*What,LsLive.Used,LsLive.SlotsN,bExempt?TEXT(", exempt: never refused"):TEXT(""));
  if(LsLive.bPoints){UE_LOG(LogTemp,Display,TEXT("S47: night budget %d: %s %s spends %d (%d of %d)"),Night,SysName(S),*What,S47NightBudget::CostOf(S,What).Points,LsLive.Spent,LsLive.Budget);} // NIGHT-BUDGET-20261203
  // NIGHT-TALLY-20261203 (s47.night.OneTally): it has begun, it is in progress for its system's usual length. Not the cryptids (the Hive
  // author claims an early night when it plans it, before it is out: S47Cryptid::Frame keeps them while they are held) nor the spine
  // (FS47Happenings::StepSpineBeats keeps its acts while they hold the ground).
  if(S!=ESys::Cryptid&&S!=ESys::Spine)S47NightTally::Begin(S,Night,What,bExempt);
+}
+void S47LoudSlots::ConfirmSight(ESys S,int32 Night,const FString& What)
+{
+ using namespace S47LoudSlotsLocal;
+ const FString Key=LsKey(S,What);
+ if(LsLive.Night==Night&&LsLive.PendingSight.Remove(Key)>0)
+  S47NightShape::NoteTook(S,Night,What,LsLive.ExemptKeys.Contains(Key));
 }
 void S47LoudSlots::Dawn(double Clock)
 {

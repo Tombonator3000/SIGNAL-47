@@ -205,7 +205,7 @@ void FS47FieldRadio::Stop()
 {
  Sound.Reset(); LastLevel=QuietFor=SeenFor=ThreatFor=LastRadio=CrackleIn=GearNoise=OrdHiss=OrdCrackle=RealNear=0; MusicNow=EMusicTier::Place; LastCue=-1; StrengthNow=StrengthWant=1; StrengthIn=0; SinceNoise=SinceCrackle=1e9; CrackleRun=0; bAvailable=false; LastSeen=LastHunt=false; SinceMessage=1e9;
  // Nothing half said carries over to another game or the title.
- if(Voice)Voice->Stop(); bCaption=false;
+ if(Voice)Voice->Stop(); bCaption=false;CaptionHeard=nullptr;
  HailLeft=HailAgainIn=TxLeft=0; ThenIn=-1; HailCount=0; Ch3Keys=0; Ch3Idle=0; Then=nullptr; HailAnswer=nullptr; HailMissed=nullptr; SinceLoud=SinceTouch=1e9; HeldTips.Reset(); bBandPending=false; Queued.Reset(); CallsNight=CallsCount=0; LastCallClock=-1e9; QueueLook=0; bTaskWasOpen=false; // (EVENTS-WAIT-20261127)
  if(Root) Root.SetVisible(false);
  if(Hit.IsValid()) Hit->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -318,7 +318,7 @@ bool FS47FieldRadio::DaleSilent() const
  const bool bOver=M->SkyVisitors&&M->SkyVisitors->AgendaLeftNight()==Night&&!M->SkyVisitors->FormationData().bActive;
  return S47Tension::FinaleSilent(S47Tension::FinaleOn(),S47AlienAgenda::LeaveShowOn(),Night,bOver,S47NightTiers::NightHour(FMath::Fmod(Clock,86400.)/3600.));
 }
-bool FS47FieldRadio::Message(const FString& Text,bool bDeskToo)
+bool FS47FieldRadio::Message(const FString& Text,bool bDeskToo,TFunction<void()> OnHeard)
 {
  // NIGHT-20261110: a set never taken off the SARO desk is still on, and is heard in the building (the big night's Dale, play n18).
  if(!M||bLeftOut||(!bOwned&&!(bDeskToo&&OnDesk()&&InSaroBuilding(M))))return false;
@@ -329,8 +329,20 @@ bool FS47FieldRadio::Message(const FString& Text,bool bDeskToo)
  ++MessageCount; SinceMessage=0; SinceLoud=0;
  // DALE-WIRE-20261109: what he said, whole, is what his takes are looked up by.
  const FString Whole=Said;
- // TASKS-TEN-20261113 (change 7): what he asks is kept on the night's list and in the night log (FS47FreeformSession::DaleSaid)
- if(!Who.IsEmpty()&&M->IsFreeform()&&M->Freeform)M->Freeform->DaleSaid(Whole);
+ // Record a lead with its delivery, including the sentences it adds to the night's notebook.
+ if(!Who.IsEmpty()&&M->IsFreeform()&&M->Freeform)
+ {
+  if(OnHeard)
+  {
+   const TWeakObjectPtr<US47Main> Main=M;
+   OnHeard=[Main,Whole,After=MoveTemp(OnHeard)]
+   {
+    if(Main.IsValid()&&Main->Freeform)Main->Freeform->DaleSaid(Whole);
+    After();
+   };
+  }
+  else M->Freeform->DaleSaid(Whole);
+ }
  // WALKIE-NOISE-20261124: his voice squawks out of the carried set (not the one on the desk)
  if(!Who.IsEmpty()&&bOwned)WalkieNoise(S47WalkieNoise::ReplyLoud,false);
  // GEAR-FLICKER-20261108: near something, words of his are lost in the noise, and the set crackles over them.
@@ -370,8 +382,17 @@ bool FS47FieldRadio::Message(const FString& Text,bool bDeskToo)
   const float Reading=FMath::Clamp(3.f+Said.Len()/18.f,6.f,11.f);
   // With his voice: up at his first word, down at his last (takes.json), on the sound's clock. Words of it that are only text
   // (a report he passes on) keep the time to read them.
-  if(bVoiced){bCaption=true;bCaptionAll=Plan.All();CaptionLine=Line;CaptionStart=Plan.SpeechStart;CaptionEnd=Plan.SpeechEnd;CaptionReading=Reading;StepCaption();}
-  else{bCaption=false;M->UI->Toast(Line,Reading);}
+  if(bVoiced)
+  {
+   bCaption=true;bCaptionAll=Plan.All();CaptionLine=Line;CaptionStart=Plan.SpeechStart;CaptionEnd=Plan.SpeechEnd;CaptionReading=Reading;
+   CaptionHeard=MoveTemp(OnHeard);StepCaption();
+  }
+  else
+  {
+   bCaption=false;
+   M->UI->Toast(Line,Reading);
+   if(OnHeard)OnHeard();
+  }
  }
  UE_LOG(LogTemp,Display,TEXT("S47: walkie message on channel %d, sound %d, voice %d of %d: %s"),Chan,bHeard,bVoiced?Plan.Voiced():0,Plan.Parts.Num(),*Text);
  return true;
@@ -381,14 +402,16 @@ bool FS47FieldRadio::DaleOnAir(const US47Main* M){return M&&M->FieldRadio.IsVali
 void FS47FieldRadio::StepCaption()
 {
  if(!bCaption)return;
- if(!M||!M->UI){bCaption=false;return;}
+ if(!M||!M->UI){bCaption=false;CaptionHeard=nullptr;return;}
  const double At=Voice?Voice->Clock():-1.;
- // Before his first word, wait for it; cut off before it (another line, the channel turned), it is shown now for its reading time.
+ // A lead cut off before the first word may be tried again by its source.
+ if(CaptionHeard&&(At<0||Chan!=1||!CarriedOrDesk(M))){bCaption=false;CaptionHeard=nullptr;return;}
  if(At>=0&&At<CaptionStart)return;
  bCaption=false;
  const TFunction<double()> Clock=Voice&&At>=0?Voice->CaptionClock():TFunction<double()>();
  const double For=!Clock?CaptionReading:FMath::Max(.01,FMath::Max(CaptionEnd-At,bCaptionAll?0.:CaptionReading-(At-CaptionStart)));
  M->UI->Toast(CaptionLine,float(For),Clock);
+ if(TFunction<void()> Heard=MoveTemp(CaptionHeard))Heard();
 }
 
 // ---------- the player's own hand on it (WALKIE-USE-20261108) ----------
@@ -866,8 +889,9 @@ bool FS47FieldRadio::CbSay(US47Main* M,const TArray<FString>& Lines,const FStrin
  const TSharedRef<bool> bFirst=MakeShared<bool>(true);
  const double Took=M->CB->Call(Call,From,[WeakMain,OnBegun,bFirst](const FS47CBLine& Line,double Secs)
  {
+  if(!WeakMain.IsValid()||!CbAtHand(WeakMain.Get()))return;
   if(*bFirst){*bFirst=false;if(OnBegun)OnBegun();}
-  if(WeakMain.IsValid()&&WeakMain->UI)WeakMain->UI->Toast(TEXT("CB: ")+Line.Text,float(Secs)+1.5f);
+  if(WeakMain->UI)WeakMain->UI->Toast(TEXT("CB: ")+Line.Text,float(Secs)+1.5f);
  });
  return Took>0;
 }
@@ -943,7 +967,33 @@ void FS47FieldRadio::Report(US47Main* M,const FString& Tip,TFunction<void()> OnH
  Held.Add({Tip,0.,MoveTemp(OnHeard)});
  UE_LOG(LogTemp,Display,TEXT("S47: report waits for a CB or the walkie: %s"),*Tip);
 }
-bool FS47FieldRadio::Deliver(const FString& Tip)
+bool FS47FieldRadio::CanDeliverLead() const
+{
+ return M&&M->Freeform&&M->UI&&!M->ModalOpen()&&!DaleSilent()&&OffAirFree()&&ThenIn<0&&TxLeft<=0&&HeldTips.IsEmpty();
+}
+bool FS47FieldRadio::TryLeadMessage(const FString& Text,TFunction<void()> OnHeard)
+{
+ return CanDeliverLead()&&Message(Text,true,MoveTemp(OnHeard));
+}
+bool FS47FieldRadio::TryReportLead(const FString& Tip,TFunction<void()> OnHeard)
+{
+ if(!CanDeliverLead())return false;
+ if(S47EventsWait::On())
+ {
+  const double Clock=M->Freeform->Clock();
+  CountCallNight(Clock);
+  // A competing lead can be heard and marked as optional while the current task is still open.
+  if(S47EventsWait::CallFate(true,false,false,Clock-LastCallClock,CallsCount)!=S47EventsWait::ECall::Now)return false;
+ }
+ return Deliver(Tip,MoveTemp(OnHeard));
+}
+void FS47FieldRadio::CountDeliveredCall()
+{
+ if(!S47EventsWait::On()||!M->IsFreeform()||!M->Freeform)return;
+ const double Clock=M->Freeform->Clock();
+ CountCallNight(Clock);++CallsCount;LastCallClock=Clock;
+}
+bool FS47FieldRadio::Deliver(const FString& Tip,TFunction<void()> OnHeard)
 {
  if(!M||M->ModalOpen())return false;
  // The county has rung it through to Dale's bench, and he passes it on in his own words, on his channel. A summary like that is
@@ -952,9 +1002,19 @@ bool FS47FieldRadio::Deliver(const FString& Tip)
  FS47Predecessor* Dale=M->IsFreeform()&&M->Freeform?M->Freeform->Predecessor.Get():nullptr;
  const FString Relay=Dale?Dale->RelayLine(Tip):FString();
  // (Nor over his own voice still on the set: DALE-WIRE-20261109.)
- if(Relay.IsEmpty()||HailLeft>0||DaleSpeaking()||!Message(Relay,true))return false; // FELT-WEEK1-REST (5): the desk set in SARO too
+ if(Relay.IsEmpty()||HailLeft>0||DaleSpeaking())return false;
+ if(OnHeard)
+ {
+  return Message(Relay,true,[this,Tip,After=MoveTemp(OnHeard)]
+  {
+   CountDeliveredCall();
+   UE_LOG(LogTemp,Display,TEXT("S47: report passed on by Dale over the walkie: %s"),*Tip);
+   After();
+  });
+ }
+ if(!Message(Relay,true))return false; // FELT-WEEK1-REST (5): the desk set in SARO too
+ CountDeliveredCall();
  UE_LOG(LogTemp,Display,TEXT("S47: report passed on by Dale over the walkie: %s"),*Tip);
- if(S47EventsWait::On()&&M->IsFreeform()&&M->Freeform){const double Clock=M->Freeform->Clock();CountCallNight(Clock);++CallsCount;LastCallClock=Clock;} // EVENTS-WAIT-20261127
  return true;
 }
 

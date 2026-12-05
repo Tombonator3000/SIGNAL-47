@@ -273,6 +273,7 @@ bool S47NightTally::SelfTest(TArray<FString>& Lines)
  {
   using namespace S47NightTallyLocal;
   const FBook WasBook=NtLive;const double WasClock=NtClock;const TArray<FString> WasSaid=NtRefusedSaid;
+  const TArray<FEvent> WasEvents=NtEvents;
   S47LoudSlots::SetForTest(1);SetForTest(1,-1);
   NtLive=FBook();NtRefusedSaid.Reset();
   const int32 Night=22; // (three slots: the budget itself never says no here)
@@ -284,8 +285,19 @@ bool S47NightTally::SelfTest(TArray<FString>& Lines)
   const bool bExemptPass=!Stacks(ESys::Spine,Night,23.1,true,TEXT("drone_test"));
   SetForTest(0,-1);
   const bool bOff=!Stacks(ESys::Light,Night,23.1,false,TEXT("farm_lights_test"))&&!Busy()&&Active()==0;
+  S47LoudSlots::FNight WindowBook;WindowBook.Begin(24,1,nullptr,false);
+  const S47LoudSlots::FNight WasLoud=S47LoudSlots::SwapForTest(WindowBook);
+  SetForTest(1,-1);NtLive=FBook();NtEvents.Reset();
+  Tick(23*86400.+23.5*3600.);
+  S47LoudSlots::Took(ESys::Dread,24,false,TEXT("NightOperator"),true);
+  const bool bWindowHeld=Busy()&&Blocking(ESys::Light,24,23.5,false,TEXT("town_lights"));
+  S47LoudSlots::Untake(ESys::Dread,24,TEXT("NightOperator"));
+  const bool bWindowReleased=!Busy()&&!Blocking(ESys::Light,24,23.5,false,TEXT("town_lights"))
+   &&NtEvents.Num()==1&&NtEvents[0].End==NtClock;
+  S47LoudSlots::SwapForTest(WasLoud);
   SetForTest(-1,-1);S47LoudSlots::SetForTest(-1);
-  NtLive=WasBook;NtClock=WasClock;NtRefusedSaid=WasSaid;
+  NtLive=WasBook;NtClock=WasClock;NtRefusedSaid=WasSaid;NtEvents=WasEvents;
+  Check(bWindowHeld&&bWindowReleased,TEXT("the window's temporary slot keeps other acts back while up; a miss ends the actual tally entry and unblocks the next act immediately"));
   Check(bBusy&&bStack&&bPlanAsk&&bExemptPass,TEXT("live: while a loud act is in progress the next live ask is refused (a plan's ask is not), an exempt one passes, Busy() says so"));
   Check(bOff,TEXT("s47.night.OneTally 0: nothing refused for stacking, nothing in progress (as before)"));
  }

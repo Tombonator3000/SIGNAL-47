@@ -87,18 +87,16 @@ namespace S47PhotoLoop
  // PAY-AT-OPS-20261127: the OPS PC's PHOTO PAY. One filed print (a developed original with an unpaid claim, or a field record due):
  // its key (the claim's id, or the frame's for a record), what it is owed of the allowance at most, and whether it is already paid.
  struct FFiled{FString Key;int32 Owed=0;bool bPaid=false;};
- struct FFiledPlan{TArray<FString> Keys;int32 Filed=0,Owed=0,FromAllowance=0,Kept=0,KeptOwed=0;};
- // Pure: what one PAY FILED PRINTS does. Of the Filed unpaid filed prints (a paid one never again, one key once), in order, each one is
- // paid now (Keys, owed Owed, FromAllowance of it inside the cap) while what the ones before it are owed is under Left, the week's
- // allowance left (the last may be paid in part, as a registration always was); the rest (Kept, owed KeptOwed) stay filed and are paid
- // after Monday's reset. Left 0: nothing now (the key is off: AllowanceUsedWhy). The pay itself is the registrations' own (EarnSide).
+ struct FFiledPlan{TArray<FString> Keys;int32 Owed=0,Deferred=0;};
+ // Each eligible original is registered once in filing order. Registration records the actual allowance and Ward credit.
  SIGNAL47_API FFiledPlan PlanFiled(const TArray<FFiled>& Filed,int32 Left);
  // The words: the panel's lines (no "taken": a 1986 desk's few words).
  SIGNAL47_API FString FiledRow(const FString& Frame,const FString& Shows,int32 Owed);
  SIGNAL47_API FString FiledSum(const FFiledPlan& Plan,int32 Left,int32 Cap);
  SIGNAL47_API FString CounterOpsTail();
- SIGNAL47_API FString AllowanceUsedWhy();   // "Allowance used. Resets Monday."
- SIGNAL47_API FString NothingPaidLine();    // PAY pressed and no registration took (said, never silent)
+ SIGNAL47_API FString RegistrationLine(const FString& Name,int32 Allowance,const FString& Detail,const FString& Standing);
+ SIGNAL47_API FString ReceiptCreditLine(int32 Cash,int32 DebtPaid);
+ SIGNAL47_API FString NothingFiledLine();
  // The film counter's line as the prints are collected: Registered of them paid over the counter (PayAtPickup), or the old line.
  SIGNAL47_API FString CounterLine(int32 Prints,int32 Registered,bool bAtPickup);
 
