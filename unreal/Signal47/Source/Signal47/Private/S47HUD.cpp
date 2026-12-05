@@ -717,6 +717,8 @@ void AS47HUD::Start()
 		bOk &= S47AnchorActs::SelfTest(Lines); // ANCHOR-ACTS-20261204: the acts of SARO's seven and the road's four anchors that were data only
 		S47SelfTestStep(TEXT("S47AnchorActs::InspectorCarSelfTest"));
 		bOk &= S47AnchorActs::InspectorCarSelfTest(Lines); // N-53: the inspector's car at wagon 23, night 25 door open and radio on, 26-28 shut and dark, his notebook (pure)
+		S47SelfTestStep(TEXT("S47AnchorActs::CairnSouthSelfTest"));
+		bOk &= S47AnchorActs::CairnSouthSelfTest(Lines); // N-60: the pale one from the south at the cairn, night 28 after the act on the rise (pure, save/load)
 		S47SelfTestStep(TEXT("S47GateLight::SelfTest"));
 		bOk &= S47GateLight::SelfTest(Lines); // GATE-LIGHT-20261205: the light that turns at the gate on 9-14, and not on 15
 		S47SelfTestStep(TEXT("FS47Ladders::SelfTest"));

@@ -6,6 +6,8 @@
 #include "S47FarmAnchors.h"
 #include "S47FieldRadio.h"
 #include "S47Figures.h"
+#include "S47Flashlight.h"
+#include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
 #include "S47Hide.h"
@@ -78,7 +80,8 @@ namespace S47AnchorActsLocal
 	static_assert(UE_ARRAY_COUNT(Defs) == int32(EAct::Num), "one row per act, in order");
 
 	// (N-41) Hid: the times the tall one has stood at each hide for the player (the desk, the nook), this game's
-	struct FUse { int32 Seed = 0; int32 Night[int32(EAct::Num)] = {}; int32 Hid[HideSlots] = {}; };
+	// (N-60) South: the night the pale one stood south of the cairn in this game (0: not yet; once a game)
+	struct FUse { int32 Seed = 0; int32 Night[int32(EAct::Num)] = {}; int32 Hid[HideSlots] = {}; int32 South = 0; };
 	FUse& Uses() { static FUse U; return U; }
 	bool& TestOffFlag() { static bool b = false; return b; }
 	bool& PrimeFlag() { static bool b = false; return b; } // (N-41, s47.hide.CheckedPrime: the next hide act counts as the second)
@@ -277,7 +280,8 @@ namespace S47AnchorActsLocal
 		return Mi;
 	}
 	// A tall one, built facing -z from the feet (as the town's): long legs, a narrow body, long arms, a small head; two glints (bEyes).
-	FS47Node* Figure(FS47Group& G, FAct& A, double Scale, const FLinearColor& Skin, bool bEyes)
+	// (N-60) OutHead: the neck, head and glints on their own node at the neck's foot, so the head can turn (null: as before).
+	FS47Node* Figure(FS47Group& G, FAct& A, double Scale, const FLinearColor& Skin, bool bEyes, FS47Node** OutHead = nullptr)
 	{
 		UMaterialInstanceDynamic* Body = G.Basic(Skin);
 		FS47Node* B = G.Group(&G.Root(), FVector::ZeroVector, FVector::ZeroVector, FVector(Scale));
@@ -288,14 +292,17 @@ namespace S47AnchorActsLocal
 			G.Box(B, .07, .95, .08, Body, FVector(Sd * .25, 1.32, .02), FVector(0, 0, Sd * .06));
 		}
 		G.Capsule(B, .16, .55, Body, FVector(0, 1.45, 0));
-		G.Box(B, .06, .18, .06, Body, FVector(0, 1.98, 0));
-		G.Sphere(B, .12, Body, FVector(0, 2.17, -.01), FVector(.9, 1.25, 1));
+		const FVector Neck = OutHead ? FVector(0, 1.89, 0) : FVector::ZeroVector;
+		FS47Node* H = OutHead ? G.Group(B, Neck) : B;
+		if (OutHead) *OutHead = H;
+		G.Box(H, .06, .18, .06, Body, FVector(0, 1.98, 0) - Neck);
+		G.Sphere(H, .12, Body, FVector(0, 2.17, -.01) - Neck, FVector(.9, 1.25, 1));
 		if (bEyes)
 			if (UMaterialInstanceDynamic* Gl = Glow(G, FLinearColor(1.f, .98f, .95f)))
 			{
 				A.Glows.Add(Gl);
 				for (int32 K = 0; K < 2; ++K)
-					if (FS47Node* S = G.Sprite(B, Gl, FVector(K ? .045 : -.045, 2.19, -.12))) G.SpriteSize(S, .035, .035);
+					if (FS47Node* S = G.Sprite(H, Gl, FVector(K ? .045 : -.045, 2.19, -.12) - Neck)) G.SpriteSize(S, .035, .035);
 			}
 		return B;
 	}
@@ -1098,6 +1105,150 @@ namespace S47AnchorActsLocal
 			}
 		}
 	}
+
+	// ---- N-60: the pale one from the south at the cairn, night 28 (s47.anchor.CairnSouth) ----
+	TAutoConsoleVariable<int32> CvCairnSouth(TEXT("s47.anchor.CairnSouth"), 1,
+		TEXT("N-60: 1 on night 28, once the tall one on the rise (road:cairn_rise) has shown and is over, the player on foot right at the cairn (within 4 m of its Stage) gets the pale one standing 10-14 m south on the slope, facing them, only while not looked at (its head turns after them); 1.5 s in the gaze and it is gone, the lamp flickering. Never nearer than 8 m, no touch, no text; once a game (saved). 0: nothing of it, as before."));
+	const TCHAR* const SouthId = TEXT("road:cairn_south");
+	const TCHAR* const SouthFlick = TEXT("cairn_south");
+	constexpr double SouthScale = 1.12, SouthHeadMax = 1.3, SouthFlickS = 1.4;
+	struct FSouth
+	{
+		ESouth Phase = ESouth::None;
+		FAct Fig;                  // its body, glints, rim and gaze watcher (Figure, SetBright, Clear)
+		FS47Node* Head = nullptr;
+		FVector Feet = FVector::ZeroVector;
+		double Along = 0, Looked = 0, Yaw = 0, HeadYaw = 0, FlickFor = 0;
+		int32 Night = 0;
+		bool bGlanced = false, bGround = false;
+	};
+	FSouth& South() { static FSouth S; return S; }
+	// (Pure, per game) where in the 10-14 m it stands: the game's own seed
+	double SouthPick(int32 Seed) { return FMath::Frac(FMath::Abs(double(Seed) * .6180339887 + .37)); }
+	void SouthPoints(const FVector& Feet, FVector (&Out)[3])
+	{
+		const double H = 2.3 * SouthScale;
+		Out[0] = Feet + FVector(0, .2, 0); Out[1] = Feet + FVector(0, H * .52, 0); Out[2] = Feet + FVector(0, H * .93, 0);
+	}
+	FS47Flashlight* HandLamp(US47Main* M) { return M && M->Night && M->Night->Flashlight ? M->Night->Flashlight.Get() : nullptr; }
+	void SouthFlickStep(US47Main* M, FSouth& S, double Dt)
+	{
+		if (S.FlickFor <= 0) return;
+		S.FlickFor -= Dt;
+		if (S.FlickFor <= 0) { S.FlickFor = 0; if (FS47Flashlight* L = HandLamp(M)) L->Flicker(0, SouthFlick); }
+	}
+	// Its body down (the gaze line written by Clear's End), and the phase it goes to.
+	void SouthOver(US47Main* M, FSouth& S, ESouth To, const FString& Line, bool bFlicker)
+	{
+		if (!Line.IsEmpty()) UE_LOG(LogTemp, Display, TEXT("S47: anchor road:cairn_rise: %s"), *Line);
+		if (bFlicker)
+			if (FS47Flashlight* L = HandLamp(M))
+			{
+				const bool bCalm = M->Flow && M->Flow->bCalmFlash;
+				L->Flicker(bCalm ? .45 : .95, SouthFlick);
+				if (!bCalm) L->FlickerOut(.45);
+				S.FlickFor = SouthFlickS;
+			}
+		S.Phase = To;
+		if (!SouthHasBody(S.Phase)) { Clear(S.Fig); S.Fig = FAct(); S.Head = nullptr; }
+	}
+	void StepSouth(US47Main* M, FS47FreeformSession* F, double Dt)
+	{
+		FSouth& S = South();
+		SouthFlickStep(M, S, Dt);
+		const FDef& D = Def(EAct::RiseFigure);
+		if (!CairnSouthOn() || !On(D))
+		{
+			if (S.Phase == ESouth::Stands) SouthOver(M, S, ESouth::None, TEXT("the pale one from the south taken down (s47.anchor.CairnSouth or s47.anchor.Road 0)"), false);
+			return;
+		}
+		if (S.Phase == ESouth::Gone) return;
+		const int32 Night = FS47FreeformSession::NightOf(F->Clock()), Seed = F->Seed();
+		FUse& U = Uses();
+		// the player road-local, on foot (the cairn's Stage is far off the highway: not PlayerAt, which wants the highway)
+		double Px = 0, Pz = 0;
+		const bool bHere = !Driving(M) && S47OpenLand::RoadOf(M->Web->Area(), M->Player->Pos.X, M->Player->Pos.Z, Px, Pz);
+		const FPlace P = PlaceOf(D);
+		const double ToStage = bHere ? FVector2D::Distance(FVector2D(Px, Pz), FVector2D(P.StageX, P.StageZ)) : 1e9;
+		const bool bRiseOver = U.Seed == Seed && U.Night[int32(EAct::RiseFigure)] == SouthNight && Act().Phase == EPhase::None;
+		const bool bDue = bHere && SouthDue(Night, bRiseOver, ToStage);
+		const bool bHad = SouthHad(Seed);
+		const FVector PFeet(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z);
+		if (S.Phase == ESouth::None)
+		{
+			if (!bDue || bHad) return;
+			const double Along = SouthAlong(FVector2D(P.StageX, P.StageZ), FVector2D(Px, Pz), SouthPick(Seed));
+			const FVector Spot = SceneOf(M, D, P.StageX, P.StageZ + Along); // (road-local +z is south)
+			bool bHit = false;
+			const double Y = GroundAt(M, Spot.X, Spot.Z, M->Player->FloorY + 150., M->Player->FloorY, bHit);
+			const FVector Feet(Spot.X, Y, Spot.Z);
+			FVector Pts[3];
+			SouthPoints(Feet, Pts);
+			const S47Gaze::FSight Hid = SightOf(M, Pts, HiddenDeg, 60.);
+			const bool bOut = !(Hid.bInCone && Hid.bClear);
+			const double PlayerM = FVector2D::Distance(FVector2D(PFeet.X, PFeet.Z), FVector2D(Feet.X, Feet.Z));
+			if (SouthNext(S.Phase, bDue, bHad, bOut, 0, PlayerM, false, false, false) != ESouth::Stands) return;
+			S = FSouth();
+			S.Fig.Kind = EAct::RiseFigure;
+			S.Fig.G = MakeUnique<FS47Group>(M->Web.Get(), TEXT("S47AnchorAct_CairnSouth"));
+			S.Fig.Body = Figure(*S.Fig.G, S.Fig, SouthScale, FLinearColor(.42f, .43f, .45f), true, &S.Head);
+			if (UPointLightComponent* L = MakeLamp(M, FLinearColor(.7f, .8f, 1.f), 1800., 6., false)) S.Fig.Rim = L; // (the rise's cold edge, fainter)
+			S.Fig.G->AddToScene();
+			SetBright(S.Fig, 1.2);
+			S.Feet = Feet; S.Along = Along; S.Night = Night; S.bGround = bHit;
+			S.Yaw = YawTo(Feet, PFeet);
+			S.Fig.Gaze.Begin(SouthId, TEXT("figure"), TEXT("road"), Night);
+			S.Phase = ESouth::Stands;
+			if (U.Seed != Seed) { U = FUse(); U.Seed = Seed; }
+			U.South = Night; // (once a game; given back only if the player walks off never glancing at it)
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor road:cairn_rise: the pale one stands %.1f m south of the cairn on the slope, %.1f m from the player (%.1f m from the Stage), out of view (%.0f deg off), ground %s"),
+				Along, PlayerM, ToStage, Hid.OffDeg, bHit ? TEXT("found") : TEXT("MISSING"));
+		}
+		// ---- it stands ----
+		FVector Pts[3];
+		SouthPoints(S.Feet, Pts);
+		const S47Gaze::FSight Sg = SightOf(M, Pts, S47Gaze::GlanceDeg, 60.);
+		S.Fig.Gaze.Tick(Dt, Sg);
+		const bool bLook = Sg.bInCone && Sg.bClear;
+		if (bLook) { S.Looked += Dt; S.bGlanced = true; }
+		{
+			FVector Ue[3];
+			for (int32 I = 0; I < 3; ++I) Ue[I] = S47Three::ToUE(Pts[I]);
+			S47PhotoGaze::Stands(SouthId, S.Night, TArrayView<const FVector>(Ue, 3), 60. * 100., 120., TArrayView<UPrimitiveComponent* const>(), false);
+		}
+		// looked away, its head turns after the player (the body stays as it stood); looked at, it is still
+		if (!bLook)
+		{
+			const double Want = FMath::Clamp(FMath::FindDeltaAngleRadians(S.Yaw, YawTo(S.Feet, PFeet)), -SouthHeadMax, SouthHeadMax);
+			S.HeadYaw += (Want - S.HeadYaw) * FMath::Min(1., Dt * 2.5);
+		}
+		if (S.Fig.G)
+		{
+			S.Fig.G->Root().Position = S.Feet;
+			S.Fig.G->Root().Rotation = FVector(0, S.Yaw, 0);
+			S.Fig.G->Root().Apply();
+			if (S.Head) { S.Head->Rotation = FVector(0, S.HeadYaw, 0); S.Head->Apply(); }
+			const FVector ToPlayer = Flat(PFeet - S.Feet);
+			if (UPointLightComponent* L = S.Fig.Rim.Get()) L->SetWorldLocation(S47Three::ToUE(S.Feet - ToPlayer * 1.2 + FVector(0, 2.1, 0)));
+		}
+		S.Fig.Drawn = S.Feet;
+		const double PlayerM = FVector2D::Distance(FVector2D(PFeet.X, PFeet.Z), FVector2D(S.Feet.X, S.Feet.Z));
+		const bool bLeft = !bHere || ToStage > SouthLeaveM;
+		const bool bNightOver = Night != S.Night;
+		const ESouth Next = SouthNext(S.Phase, bDue, bHad, false, S.Looked, PlayerM, bNightOver, bLeft, S.bGlanced);
+		if (Next == ESouth::Stands) return;
+		if (Next == ESouth::None)
+		{
+			if (U.Seed == Seed) U.South = 0; // (never glanced at: given back, it may stand again tonight)
+			SouthOver(M, S, ESouth::None, TEXT("the pale one from the south never looked at; the player walked off, given back"), false);
+			return;
+		}
+		const FString Line = S.Looked >= SouthSeenS ? FString::Printf(TEXT("the pale one from the south (%.1f m, seen %.1fs)"), PlayerM, S.Looked)
+			: PlayerM < SouthMinM ? FString::Printf(TEXT("the pale one from the south gone, the player came within %.0f m (%.1f m, seen %.1fs)"), SouthMinM, PlayerM, S.Looked)
+			: bNightOver ? FString::Printf(TEXT("the pale one from the south gone, the night is over (seen %.1fs)"), S.Looked)
+			: FString::Printf(TEXT("the pale one from the south gone, the player walked off (%.0f m from the cairn, seen %.1fs)"), ToStage, S.Looked);
+		SouthOver(M, S, ESouth::Gone, Line, !bNightOver && !bLeft);
+	}
 }
 
 const TCHAR* S47AnchorActs::ActName(EAct A)
@@ -1227,17 +1378,25 @@ const TCHAR* S47AnchorActs::HoldingNow()
 
 bool S47AnchorActs::ShownAt(FVector& Out)
 {
-	const S47AnchorActsLocal::FAct& A = S47AnchorActsLocal::Act();
-	if (A.Phase != S47AnchorActsLocal::EPhase::Shown && A.Phase != S47AnchorActsLocal::EPhase::Checks && A.Phase != S47AnchorActsLocal::EPhase::Going) return false;
-	Out = A.Drawn;
-	if (Def(A.Kind).bFigure && A.Kind != EAct::CrabCross) Out.Y += 1.25;
-	return true;
+	EAct Kind = EAct::Handprint;
+	return ShownAct(Kind, Out);
 }
 
 bool S47AnchorActs::ShownAct(EAct& OutAct, FVector& OutAt)
 {
-	if (!ShownAt(OutAt)) return false;
-	OutAct = S47AnchorActsLocal::Act().Kind;
+	const S47AnchorActsLocal::FAct& A = S47AnchorActsLocal::Act();
+	if (A.Phase != S47AnchorActsLocal::EPhase::Shown && A.Phase != S47AnchorActsLocal::EPhase::Checks && A.Phase != S47AnchorActsLocal::EPhase::Going)
+	{
+		// N-60: the pale one south of the cairn while it stands (a body to S47OneNear, so the gear feels it)
+		const S47AnchorActsLocal::FSouth& S = S47AnchorActsLocal::South();
+		if (S.Phase != ESouth::Stands) return false;
+		OutAct = EAct::RiseFigure;
+		OutAt = S.Feet + FVector(0, 1.25, 0);
+		return true;
+	}
+	OutAt = A.Drawn;
+	if (Def(A.Kind).bFigure && A.Kind != EAct::CrabCross) OutAt.Y += 1.25;
+	OutAct = A.Kind;
 	return true;
 }
 
@@ -1250,6 +1409,9 @@ void S47AnchorActs::StepFrame(US47Main* M, double Dt)
 	{
 		if (A.Phase != EPhase::None) End(A, TEXT("not in play"));
 		if (Car().Body.IsValid() || Car().bRadio || Car().bRects) DropCar(M);
+		// N-60: the pale one south of the cairn down quietly, and the lamp's flicker it left given back
+		if (South().Phase == ESouth::Stands) SouthOver(M, South(), ESouth::None, TEXT("the pale one from the south taken down (not in play)"), false);
+		if (South().FlickFor > 0) { South().FlickFor = 0; if (FS47Flashlight* L = HandLamp(M)) L->Flicker(0, SouthFlick); }
 		return;
 	}
 	if (A.Phase != EPhase::None && !On(Def(A.Kind))) { End(A, Def(A.Kind).bRoad ? TEXT("s47.anchor.Road 0") : TEXT("s47.anchor.Saro 0")); return; }
@@ -1259,6 +1421,7 @@ void S47AnchorActs::StepFrame(US47Main* M, double Dt)
 	const double Hour = HourOf(F->Clock());
 	const double LoudHour = FS47Happenings::NightHour(F->Clock());
 	StepCar(M, F, Dt); // N-53 (s47.anchor.InspectorCar): before the acts, so the searching light finds the car standing
+	StepSouth(M, F, Dt); // N-60 (s47.anchor.CairnSouth): night 28 at the cairn, once the act on the rise is over
 
 	// ---- no act up: the Seats ----
 	if (A.Phase == EPhase::None)
@@ -1456,6 +1619,14 @@ void S47AnchorActs::ResetSession()
 	Car().SaidNight = 0;
 	Session() = FSession();
 	PrimeFlag() = false; // (N-41: a prime is for the game it was given in)
+	// N-60: the pale one south of the cairn down (its gaze line written); a flicker it left is given back on the next frame of play
+	{
+		FSouth& S = South();
+		const bool bFlick = S.FlickFor > 0;
+		Clear(S.Fig);
+		S = FSouth();
+		S.FlickFor = bFlick ? 1e-3 : 0.;
+	}
 }
 
 S47J::FObj S47AnchorActs::Save()
@@ -1476,6 +1647,12 @@ S47J::FObj S47AnchorActs::Save()
 		if (!O.IsValid()) { O = S47J::New(); S47J::Set(O, TEXT("seed"), U.Seed); }
 		S47J::Set(O, *(FString(TEXT("hid:")) + Def(EAct(I)).Key), U.Hid[Slot]);
 	}
+	// N-60: the night the pale one stood south of the cairn (once a game)
+	if (U.South > 0)
+	{
+		if (!O.IsValid()) { O = S47J::New(); S47J::Set(O, TEXT("seed"), U.Seed); }
+		S47J::Set(O, S47AnchorActsLocal::SouthId, U.South);
+	}
 	return O;
 }
 
@@ -1488,6 +1665,7 @@ void S47AnchorActs::Load(const S47J::FObj& O)
 	for (int32 I = 0; I < int32(EAct::Num); ++I) U.Night[I] = FMath::Max(0, S47J::Int(O, Def(EAct(I)).Key));
 	for (int32 I = 0; I < int32(EAct::Num); ++I)
 		if (const int32 Slot = HideSlot(EAct(I)); Slot >= 0) U.Hid[Slot] = FMath::Clamp(S47J::Int(O, *(FString(TEXT("hid:")) + Def(EAct(I)).Key)), 0, 99);
+	U.South = FMath::Max(0, S47J::Int(O, S47AnchorActsLocal::SouthId)); // N-60 (an older save: none)
 }
 
 bool S47AnchorActs::CheckedOn() { return S47AnchorActsLocal::CvChecked.GetValueOnGameThread() != 0; }
@@ -1606,6 +1784,131 @@ bool S47AnchorActs::InspectorCarSelfTest(TArray<FString>& Lines)
 		const bool bOld = !Act25Shown(4711);
 		S47AnchorActsLocal::Uses() = Was;
 		Check(bNone && bBack && bOld, TEXT("standing on 26-28 from the act's own saved night (road:wagon23 = 25, this game's seed); an older save without it: no car"));
+	}
+	return bOk;
+}
+
+// ---- N-60: the pale one from the south at the cairn ----
+bool S47AnchorActs::CairnSouthOn() { return S47AnchorActsLocal::CvCairnSouth.GetValueOnGameThread() != 0; }
+bool S47AnchorActs::SouthDue(int32 Night, bool bRiseOver, double DistToStage)
+{
+	return Night == SouthNight && bRiseOver && FMath::IsFinite(DistToStage) && DistToStage >= 0 && DistToStage <= SouthReachM;
+}
+double S47AnchorActs::SouthAlong(const FVector2D& Stage, const FVector2D& Player, double Pick01)
+{
+	double Along = SouthNearM + (SouthFarM - SouthNearM) * FMath::Clamp(FMath::IsFinite(Pick01) ? Pick01 : 0., 0., 1.);
+	// (road-local +z is south) pushed farther till it is SouthMinM off the player, never past SouthFarM
+	while (Along < SouthFarM && FVector2D::Distance(Stage + FVector2D(0, Along), Player) < SouthMinM) Along = FMath::Min(SouthFarM, Along + .25);
+	return Along;
+}
+S47AnchorActs::ESouth S47AnchorActs::SouthNext(ESouth Now, bool bDue, bool bHad, bool bOutOfView, double LookedS, double PlayerM, bool bNightOver, bool bLeft, bool bGlanced)
+{
+	switch (Now)
+	{
+	case ESouth::None: return bDue && !bHad && bOutOfView && PlayerM >= SouthMinM ? ESouth::Stands : ESouth::None;
+	case ESouth::Stands:
+		if (LookedS >= SouthSeenS || PlayerM < SouthMinM || bNightOver) return ESouth::Gone;
+		if (bLeft) return bGlanced ? ESouth::Gone : ESouth::None;
+		return ESouth::Stands;
+	default: return ESouth::Gone;
+	}
+}
+bool S47AnchorActs::SouthHasBody(ESouth Now) { return Now == ESouth::Stands; }
+bool S47AnchorActs::SouthHad(int32 Seed)
+{
+	const S47AnchorActsLocal::FUse& U = S47AnchorActsLocal::Uses();
+	return U.Seed == Seed && U.South > 0;
+}
+void S47AnchorActs::MarkRiseShown(int32 Seed, bool bForgetSouth)
+{
+	S47AnchorActsLocal::FUse& U = S47AnchorActsLocal::Uses();
+	if (U.Seed != Seed) { U = S47AnchorActsLocal::FUse(); U.Seed = Seed; }
+	U.Night[int32(EAct::RiseFigure)] = SouthNight;
+	if (bForgetSouth)
+	{
+		U.South = 0;
+		S47AnchorActsLocal::FSouth& S = S47AnchorActsLocal::South();
+		if (S.Phase == ESouth::Gone) S.Phase = ESouth::None; // (F10: again in this session)
+	}
+}
+
+bool S47AnchorActs::CairnSouthSelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	auto Check = [&](bool bCond, const FString& What) { Lines.Add(FString::Printf(TEXT("%s cairn south: %s"), bCond ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bCond; };
+	// due: night 28 only, only after the act on the rise, only right at the cairn
+	{
+		bool bNights = SouthDue(28, true, 2.);
+		for (int32 N = 1; N <= 30; ++N) if (N != 28) bNights &= !SouthDue(N, true, 2.);
+		Check(bNights && !SouthDue(28, false, 2.) && SouthDue(28, true, 4.) && SouthDue(28, true, 0.) && !SouthDue(28, true, 4.1) && !SouthDue(28, true, 40.)
+			&& !SouthDue(28, true, -1.) && Def(EAct::RiseFigure).Nights[0] == SouthNight && Def(EAct::RiseFigure).Nights[1] == 0,
+			TEXT("due on night 28 only (the rise's own night), only once the act on the rise is over, only within 4 m of the cairn's Stage"));
+	}
+	// the place: 10 to 14 m south of the Stage, never under 8 m from a player anywhere within the reach
+	{
+		const FVector2D St(-320, 430);
+		bool bSpan = true, bFar = true;
+		double Least = 1e9;
+		for (double Pick = 0; Pick <= 1.0001; Pick += .125)
+			for (int32 K = 0; K < 32; ++K)
+				for (const double R : { 0., 2., 4. })
+				{
+					const FVector2D Pl = St + FVector2D(FMath::Cos(K * UE_DOUBLE_PI / 16.), FMath::Sin(K * UE_DOUBLE_PI / 16.)) * R;
+					const double A = SouthAlong(St, Pl, Pick);
+					const double D = FVector2D::Distance(St + FVector2D(0, A), Pl);
+					bSpan &= A >= SouthNearM - 1e-9 && A <= SouthFarM + 1e-9;
+					bFar &= D >= SouthMinM;
+					Least = FMath::Min(Least, D);
+				}
+		Check(bSpan && bFar && FMath::IsNearlyEqual(SouthAlong(St, St, 0.), SouthNearM) && FMath::IsNearlyEqual(SouthAlong(St, St, 1.), SouthFarM)
+			&& FMath::IsNearlyEqual(SouthAlong(St, St + FVector2D(0, 4), 0.), 12.) && SouthAlong(St, St, std::numeric_limits<double>::quiet_NaN()) == SouthNearM,
+			FString::Printf(TEXT("it stands 10-14 m south of the Stage (road-local +z), pushed farther from a player near its line; never under 8 m (least %.1f m)"), Least));
+		Check(S47AnchorActsLocal::SouthPick(4711) >= 0 && S47AnchorActsLocal::SouthPick(4711) < 1 && S47AnchorActsLocal::SouthPick(-4711) < 1 && S47AnchorActsLocal::SouthPick(4711) == S47AnchorActsLocal::SouthPick(4711),
+			TEXT("where in the span: the game's own seed, the same each time"));
+	}
+	// the phases: comes only due, not had, out of view; 1.5 s in the gaze, or nearer than 8 m, and it is gone; gone stays gone
+	{
+		using E = ESouth;
+		const bool bCome = SouthNext(E::None, true, false, true, 0, 11, false, false, false) == E::Stands
+			&& SouthNext(E::None, true, false, false, 0, 11, false, false, false) == E::None   // in view: it waits
+			&& SouthNext(E::None, false, false, true, 0, 11, false, false, false) == E::None   // not due
+			&& SouthNext(E::None, true, true, true, 0, 11, false, false, false) == E::None     // had this game
+			&& SouthNext(E::None, true, false, true, 0, 7.9, false, false, false) == E::None;  // never placed under 8 m
+		Check(bCome, TEXT("it comes only when due, not yet had in this game, its spot out of the view, 8 m or more off"));
+		const bool bStand = SouthNext(E::Stands, true, true, false, 1.4, 11, false, false, true) == E::Stands
+			&& SouthNext(E::Stands, true, true, false, 1.5, 11, false, false, true) == E::Gone
+			&& SouthNext(E::Stands, true, true, false, 0, 7.9, false, false, false) == E::Gone
+			&& SouthNext(E::Stands, true, true, false, 0, 11, true, false, false) == E::Gone
+			&& SouthNext(E::Stands, false, true, false, 0, 30, false, true, true) == E::Gone
+			&& SouthNext(E::Stands, false, true, false, 0, 30, false, true, false) == E::None;
+		Check(bStand, TEXT("it stands till 1.5 s in the gaze, then is gone; gone too the moment the player is under 8 m, or the night is over; walked off never glancing at it: given back"));
+		bool bOnce = true;
+		for (int32 I = 0; I < 16; ++I) bOnce &= SouthNext(E::Gone, (I & 1) != 0, false, (I & 2) != 0, 0, 11, false, (I & 4) != 0, (I & 8) != 0) == E::Gone;
+		Check(bOnce && SouthHasBody(E::Stands) && !SouthHasBody(E::Gone) && !SouthHasBody(E::None),
+			TEXT("gone stays gone; no body before it stands nor after it is gone"));
+	}
+	// once a game: saved with the acts, Continue keeps it; another game's seed or an older save has not had it
+	{
+		const S47AnchorActsLocal::FUse Was = S47AnchorActsLocal::Uses();
+		S47AnchorActsLocal::Uses() = S47AnchorActsLocal::FUse();
+		const bool bNone = !SouthHad(4711);
+		MarkRiseShown(4711, true);
+		const bool bRise = S47AnchorActsLocal::Uses().Night[int32(EAct::RiseFigure)] == SouthNight && !SouthHad(4711);
+		S47AnchorActsLocal::Uses().South = SouthNight;
+		const S47J::FObj O = Save();
+		S47AnchorActsLocal::Uses() = S47AnchorActsLocal::FUse();
+		Load(O);
+		const bool bBack = SouthHad(4711) && !SouthHad(4712) && S47AnchorActsLocal::Uses().Night[int32(EAct::RiseFigure)] == SouthNight;
+		Load(S47J::FObj());
+		const bool bOld = !SouthHad(4711);
+		S47AnchorActsLocal::Uses() = Was;
+		Check(bNone && bRise && bBack && bOld, TEXT("once a game: the night it stood is saved with the acts by the game's seed and loaded back (Continue); an older save: not had"));
+	}
+	// its gaze line counts the night a near one (N-42): a figure's, within 40 m
+	{
+		const double Farthest = FVector2D(SouthReachM, SouthFarM).Size();
+		Check(FCString::Strcmp(S47AnchorActsLocal::SouthId, TEXT("road:cairn_south")) == 0 && Farthest <= 40. && SouthMinM >= 8. && SouthSeenS > S47Gaze::SeenSecs,
+			FString::Printf(TEXT("its gaze line road:cairn_south is a figure's at most %.1f m off (40 m or under, so the mirror at the engine start reads it), and 1.5 s in the gaze can make it seen"), Farthest));
 	}
 	return bOk;
 }
