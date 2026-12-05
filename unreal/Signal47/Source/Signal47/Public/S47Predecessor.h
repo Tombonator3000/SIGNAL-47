@@ -4,6 +4,8 @@
 #include "S47DaleLights.h"
 #include "S47Obj.h"
 #include "Widgets/SWidget.h"
+class FS47Group;
+class UPointLightComponent;
 class US47Main;
 class AS47Web;
 class USceneComponent;
@@ -339,6 +341,25 @@ public:
  // r6_card, r6_key, r6_open and the traces' papers; an older save has none of them and is offered the key from day 22 like any game.
  // 0: as before (room 6 shut in Freeform, N. Vega's room left as the web built it, the window lit from the road).
  static bool Room6On();
+ // N-55 (RANKING-6, NETTENE night 22 "inne motel:room6_wall"), s47.motel.Room6Wall (1): night 22 after 23:00, the cards on room 6's wall
+ // read and the paper closed: a shadow too tall passes outside, the neon dims along a sweep of 1.5 s and the television's snow jumps.
+ // Stay on more than 60 s after it and the door handle is tried once (the motel night's own latch), then quiet. No text. 0: as before.
+ static bool Room6WallOn();
+ static constexpr int32 WallNight=22;
+ static constexpr double WallHour=23.,WallSweepS=1.5,WallHandleS=60.;
+ // Pure: Hour is the clock's hour 0..24 (23 to 05 is a night's late hours). Only on the edge from a paper open to closed.
+ static bool WallShadowDue(bool bOn,int32 Night,double Hour,bool bReadWall,bool bModalNow,bool bModalWas){return bOn&&Night==WallNight&&(Hour>=WallHour||Hour<5.)&&bReadWall&&bModalWas&&!bModalNow;}
+ // Pure: where the body passes, in three's terms (metres, y up): along the wall outside the window, from the far side of it to the door's
+ // side; Out points from the room through the window; Lamp is the lamp's place, farther out and at the window's height.
+ static void WallFigPath(const FVector& Win,const FVector& Door,const FVector& Inside,FVector& From,FVector& To,FVector& Out,FVector& Lamp)
+ {
+  Out=FVector(Win.X-Inside.X,0,Win.Z-Inside.Z).GetSafeNormal();if(Out.IsNearlyZero())Out=FVector(1,0,0);
+  FVector T(-Out.Z,0,Out.X);if(FVector::DotProduct(T,Door-Win)<0)T=-T;
+  From=Win+Out*.55-T*1.8;To=Win+Out*.55+T*1.8;Lamp=Win+Out*2.8+FVector(0,.3,0);
+ }
+ static FVector WallFigAt(const FVector& From,const FVector& To,double Phase){return FMath::Lerp(From,To,FMath::Clamp(Phase,0.,1.));}
+ // Pure: more than 60 s after the shadow, still in the room, not tried yet.
+ static bool WallHandleDue(bool bOn,bool bShadowed,bool bTried,bool bInRoom,double SinceS){return bOn&&bShadowed&&!bTried&&bInRoom&&SinceS>WallHandleS;}
  static constexpr int32 Room6Day=22; // the morning after night 21: week three is over (the session's day turns at 08:00)
  // Pure: the shop man has the key for the player today.
  static bool Room6KeyDue(bool bOn,int32 Day,bool bHave){return bOn&&Day>=Room6Day&&!bHave;}
@@ -464,7 +485,14 @@ private:
  int32 LateBulletinDay=0,LateThermosDay=0,LatePostDay=0,LateAwayDay=0;
  // ROOM6-FREEFORM-20261122 (S47PredecessorRoom6.cpp). Not saved: what is saved is in Seen. The room's dressing (the cards moved to the
  // wall and drawn, the snapshot drawn, the thermos made) is done once for each scene (Room6Web), never once a frame.
- void StepRoom6();
+ void StepRoom6(double Dt=0);
+ bool bWallRead=false,bWallModalWas=false,bWallShadowed=false,bWallTried=false;double WallSince=0,WallBack=-1;
+ // N-55 (Tom: felt, not a flicker): a body outside the window, hidden in game but casting its shadow (bCastHiddenShadow), and a lamp
+ // out there lit only for the sweep; it crosses the opening toward the door in WallSweepS, then both are gone (also on leaving the area).
+ TSharedPtr<class FS47Group> WallFig;TWeakObjectPtr<class UPointLightComponent> WallLamp;FVector WallFrom=FVector::ZeroVector,WallTo=FVector::ZeroVector;double WallFigT=-1;
+ void WallFigStart();
+ void WallFigStep(double Dt);
+ void WallFigEnd();
  void BindRoom6();
  void DressRoom6(bool bFull);
  void UndressRoom6();

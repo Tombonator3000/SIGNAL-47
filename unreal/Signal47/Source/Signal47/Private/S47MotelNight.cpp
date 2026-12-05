@@ -175,6 +175,11 @@ void FS47MotelNight::AfterRest(double Morning, double SleptFrom, double Until)
 	UE_LOG(LogS47MotelNight, Display, TEXT("S47: motel night %d: kind %d at %s"), Night, int32(K), *Time);
 }
 
+void FS47MotelNight::PlayHandle(US47Main* Main, const FVector& At)
+{
+	if (Main && Main->Audio) Main->Audio->Play(TEXT("door_latch"), .6f, At);
+}
+
 void FS47MotelNight::Step(double Dt)
 {
 	if (!bUnfiled || !M || !M->Web || !M->Player) return;
