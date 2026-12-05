@@ -338,7 +338,9 @@ bool FS47Aftermath::Bleed(double Clock,const TCHAR* What,double DistM)
  const FString Key=S47Nosebleed::Key(M->Freeform->Day(),Clock);
  if(M->Freeform->HasFinding(Key))return false;
  M->Freeform->RecordEvidence(Key,S47Nosebleed::Line());
- if(M->UI)M->UI->Toast(S47Nosebleed::Line(),5);
+ // N-91 (s47.body.Budget): the toast in fresh words, and only with room in the body's budget tonight (the record and the drops stand)
+ if(!S47Body::BudgetOn()){if(M->UI)M->UI->Toast(S47Nosebleed::Line(),5);}
+ else if(BodyTell(S47Body::EBeat::Nose,Clock)&&M->UI)M->UI->Toast(S47Nosebleed::FreshLine(),5);
  UE_LOG(LogTemp,Display,TEXT("S47: body: nosebleed again (night %d, %s at %.0f m)"),FS47FreeformSession::NightOf(Clock),What,DistM);
  M->RequestAutosave();
  return true;
@@ -386,6 +388,7 @@ void FS47Aftermath::StepRing(double Dt,double Clock)
  if(RingNight!=Night){RingNight=Night;RingN=0;}
  if(RingCool>0)RingCool-=Dt;
  if(Taken<=0||Night<=Taken||Night>Taken+2){RingQuiet=0;return;}
+ if(!S47Body::ChannelOn(S47Body::EChannel::Ears,Taken,Night)){RingQuiet=0;return;} // N-91 (s47.body.Budget): the ears are T+1's channel
  const bool bBusy=M->ModalOpen()||M->bPausedByMenu||M->Freeform->InTutorial()||(M->Freeform->Taken&&M->Freeform->Taken->Busy());
  US47Audio* A=M->Audio;
  const bool bHush=A->InDeadAir()||S47Cryptid::Hush();
@@ -418,12 +421,13 @@ void FS47Aftermath::DevRingBack()
 }
 
 // N-87: WatchPerHour minutes an hour from WatchFromHour of the night after the taking (from the last set, if later) to the end of the second night, at most WatchMost
-int32 FS47Aftermath::WatchSlowMinutes(double TakenClock,double Clock,double SetAt,bool bOn)
+int32 FS47Aftermath::WatchSlowMinutes(double TakenClock,double Clock,double SetAt,bool bOn,int32 FromNight)
 {
  if(!bOn||!(TakenClock>0)||!FMath::IsFinite(TakenClock)||!FMath::IsFinite(Clock))return 0;
  const int32 Taken=FS47FreeformSession::NightOf(TakenClock),Night=FS47FreeformSession::NightOf(Clock);
- if(Night<Taken+1||Night>Taken+WatchNights)return 0;
- const double Start=Taken*AftermathDay+WatchFromHour*3600.;
+ FromNight=FMath::Clamp(FromNight,1,WatchNights);
+ if(Night<Taken+FromNight||Night>Taken+WatchNights)return 0;
+ const double Start=(Taken+FromNight-1)*AftermathDay+WatchFromHour*3600.; // (18:00 of night Taken+FromNight)
  const double From=FMath::Max(Start,FMath::IsFinite(SetAt)?SetAt:0.);
  if(Clock<From)return 0;
  return FMath::Clamp(int32(FMath::FloorToDouble((Clock-From)/3600.))*WatchPerHour,0,WatchMost);
@@ -437,14 +441,18 @@ FString FS47Aftermath::WatchLine(int32 Slow)
 int32 FS47Aftermath::WatchSlowNow() const
 {
  if(!WatchSlowOn()||!M||!M->Freeform)return 0;
- return WatchSlowMinutes(LastTaken,M->Freeform->Clock(),WatchSetAt);
+ const double Clock=M->Freeform->Clock();
+ // N-91 (s47.body.Budget): one clock lie a night: not on a night the place kept minutes
+ if(S47Body::BudgetOn()&&PlaceGapNight>0&&PlaceGapNight==FS47FreeformSession::NightOf(Clock))return 0;
+ return WatchSlowMinutes(LastTaken,Clock,WatchSetAt,true,WatchFromNight());
 }
 
 void FS47Aftermath::StepWatch(double Dt,double Clock)
 {
  const bool bLogged=bOpsLoggedNow;bOpsLoggedNow=false;
  if(WatchPending>0&&(WatchHold-=Dt)<=0){WatchSayNow(WatchPending,Clock);WatchPending=0;}
- const int32 Slow=WatchSlowMinutes(LastTaken,Clock,WatchSetAt,WatchSlowOn());
+ int32 Slow=WatchSlowMinutes(LastTaken,Clock,WatchSetAt,WatchSlowOn(),WatchFromNight());
+ if(S47Body::BudgetOn()&&PlaceGapNight>0&&PlaceGapNight==FS47FreeformSession::NightOf(Clock))Slow=0; // N-91: one clock lie a night
  if(Slow<=0||!M->Freeform->OpsOnGlass()||M->bPausedByMenu){WatchSit=0;return;} // its own count: it does not need the OPS clock to stand
  WatchSit+=Dt;
  if(WatchSit<LogOnSeconds)return;
@@ -456,7 +464,8 @@ void FS47Aftermath::StepWatch(double Dt,double Clock)
 void FS47Aftermath::WatchSayNow(int32 Slow,double Clock)
 {
  if(M->Audio)M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.4f});
- if(M->UI)M->UI->Toast(WatchLine(Slow),5);
+ // N-91 (s47.body.Budget): the words only with room in the body's budget tonight; without, the click alone sets it
+ if(M->UI&&BodyTell(S47Body::EBeat::Watch,Clock))M->UI->Toast(WatchLine(Slow),5);
  UE_LOG(LogTemp,Display,TEXT("S47: body: the watch %d min slow, set at OPS (night %d)"),Slow,FS47FreeformSession::NightOf(Clock));
  M->RequestAutosave();
 }
@@ -468,9 +477,9 @@ bool FS47Aftermath::DevWatchSlow()
  if(WatchSlowNow()<=0)
  {
   // F10 only: as if taken two nights ago and it is four hours past 18:00 of the night after
-  const double TakenOnN=FMath::Max(1.,FMath::FloorToDouble((Clock-22*3600.)/AftermathDay));
+  const double TakenOnN=FMath::Max(1.,FMath::FloorToDouble((Clock-22*3600.)/AftermathDay)-(WatchFromNight()-1)); // (N-91: a night further back with the budget)
   LastTaken=(TakenOnN-1)*AftermathDay+20*3600.;WatchSetAt=0;WatchSit=0;
-  if(WatchSlowMinutes(LastTaken,Clock,WatchSetAt)<=0){return false;}
+  if(WatchSlowMinutes(LastTaken,Clock,WatchSetAt,true,WatchFromNight())<=0){return false;}
  }
  return true;
 }
@@ -483,6 +492,53 @@ FString FS47Aftermath::WatchReadout() const
 }
 
 int32 FS47Aftermath::TakenOn() const{return LastTaken>0?FS47FreeformSession::NightOf(LastTaken):0;}
+
+// ---- N-91 BODY-BUDGET-20261205 (S47Body.h) ----
+bool FS47Aftermath::BodyHad(S47Body::EBeat B,int32 Night) const{return S47Dread30::Live().HadOn(Night,S47Body::BeatRow(B));}
+bool FS47Aftermath::BodyMay(S47Body::EBeat B,double Clock,bool bWake) const
+{
+ if(!S47Body::BudgetOn()||!S47Dread30::On()||!FMath::IsFinite(Clock))return true; // (the ledger off: every beat by its own gates, as before)
+ const int32 Night=FS47FreeformSession::NightOf(Clock),Taken=TakenOn();
+ if(S47Body::BeatCap(Taken,Night)<=0)return true;
+ // the echo still due tonight keeps its slot (it is the anchor); once told it is in the count
+ const int32 Held=B!=S47Body::EBeat::Wake&&EchoAt>0&&FS47FreeformSession::NightOf(EchoAt)==Night&&!BodyHad(S47Body::EBeat::Wake,Night)?1:0;
+ return S47Body::BeatMay(true,B,Taken,Night,S47Dread30::Live().BodyOn(Night),bWake&&S47Body::WakeTaken(Clock),Held);
+}
+void FS47Aftermath::BodyTold(S47Body::EBeat B,double Clock,bool bWake)
+{
+ if(!S47Body::BudgetOn()||!FMath::IsFinite(Clock))return;
+ if(bWake)S47Body::WakeTake(Clock);
+ const int32 Night=FS47FreeformSession::NightOf(Clock);
+ // only on the three nights; the place's minutes keep their own row (S47Aftermath::StepPlaceGap); nothing with the ledger off (Record)
+ if(S47Body::BeatCap(TakenOn(),Night)<=0||B==S47Body::EBeat::Place)return;
+ const FName Row=S47Body::BeatRow(B);
+ S47Dread30::Record(Night,Row,S47Dread30::Live().CountOf(Row));
+ UE_LOG(LogTemp,Display,TEXT("S47: body budget: %s told (night %d, %d of %d)"),S47Body::BeatName(B),Night,S47Dread30::Live().BodyOn(Night),S47Body::BeatCap(TakenOn(),Night));
+}
+bool FS47Aftermath::BodyTell(S47Body::EBeat B,double Clock,bool bWake,const TCHAR* Then)
+{
+ if(!BodyMay(B,Clock,bWake))
+ {
+  const int32 Night=FS47FreeformSession::NightOf(Clock);
+  UE_LOG(LogTemp,Display,TEXT("S47: body budget: %s %s (night %d, %d of %d told%s)"),S47Body::BeatName(B),Then?Then:TEXT(""),Night,S47Dread30::Live().BodyOn(Night),
+   S47Body::BeatCap(TakenOn(),Night),bWake&&S47Body::WakeTaken(Clock)?TEXT(", the waking had its one"):TEXT(""));
+  return false;
+ }
+ BodyTold(B,Clock,bWake);
+ return true;
+}
+FString FS47Aftermath::BudgetReadout() const
+{
+ if(!S47Body::BudgetOn())return TEXT("off (s47.body.Budget 0)");
+ if(!M||!M->Freeform)return TEXT("Freeform only");
+ const int32 Night=FS47FreeformSession::NightOf(M->Freeform->Clock()),Taken=TakenOn(),Cap=S47Body::BeatCap(Taken,Night);
+ if(Cap<=0)return FString::Printf(TEXT("no budget tonight (night %d, taken night %d: only T+1 to T+3)"),Night,Taken);
+ TArray<FString> Had;
+ for(int32 I=1;I<=8;++I)if(BodyHad(S47Body::EBeat(I),Night))Had.Add(S47Body::BeatName(S47Body::EBeat(I)));
+ const bool bEcho=EchoAt>0&&FS47FreeformSession::NightOf(EchoAt)==Night&&!BodyHad(S47Body::EBeat::Wake,Night);
+ return FString::Printf(TEXT("night %d is T+%d: %d of %d told%s%s%s; felt: %s%s"),Night,Night-Taken,S47Dread30::Live().BodyOn(Night),Cap,Had.Num()?TEXT(" ("):TEXT(""),*FString::Join(Had,TEXT(", ")),Had.Num()?TEXT(")"):TEXT(""),
+  *S47Body::ChannelsOn(Taken,Night),bEcho?TEXT("; a slot kept for the echo"):S47Dread30::On()?TEXT(""):TEXT("; the dread ledger is off: nothing counted"));
+}
 
 // ---- N-62 HANDS-REMEMBER-20261205 (S47Body.h) ----
 void FS47Aftermath::NoteNearMeeting(double Clock,const FString& Id,double DistM)
@@ -560,7 +616,11 @@ void FS47Aftermath::StepEcho(double Clock)
  // The thought, in the player's own notes: the time, and nothing that explains it.
  const FString Text=EchoLine(EchoSafe);
  if(M->Story&&!M->Story->Notes().Contains(Text))M->Story->NotesMutable().Add(Text);
- if(M->UI)M->UI->Toast(Text,5);
+ // N-91 (s47.body.Budget): the echo and N-82's waking are one beat: woken at the minute, that line was said (the note stands)
+ const int32 EchoNight=FS47FreeformSession::NightOf(Clock);
+ const bool bSaid=S47Body::BudgetOn()&&BodyHad(S47Body::EBeat::Wake,EchoNight);
+ if(!bSaid)BodyTold(S47Body::EBeat::Wake,Clock);
+ if(M->UI&&!bSaid)M->UI->Toast(Text,5);
  UE_LOG(LogTemp,Display,TEXT("S47: aftermath: the take came back at %.0f (%s): %s"),Clock,bCame?TEXT("something where they are"):TEXT("nothing could come there"),*Text);
  EchoAt=-1;EchoTry=0;M->RequestAutosave();
 }
@@ -951,6 +1011,13 @@ void FS47Aftermath::StepPlaceGap(double Clock)
  const int32 Night=FS47FreeformSession::NightOf(Clock),Taken=TakenOn();
  if(Taken!=TakenPlaceNight)return;
  if(!PlaceGapDue(true,Night,Taken,FS47Happenings::NightHour(Clock),Dist,PlaceGaps,OtherGapHolds(),PlaceGapNight==Night,S47OpenLand::InSaroCore(TakenRoadX,TakenRoadZ)))return;
+ // N-91 (s47.body.Budget): no room in the body's budget tonight (the echo still due keeps its slot): the minutes wait for a later night
+ // of the three; on the last they come whatever (the jump is the beat, and it is counted below as before)
+ if(!BodyMay(S47Body::EBeat::Place,Clock)&&S47Body::CanWait(S47Body::EBeat::Place,Taken,Night))
+ {
+  UE_LOG(LogTemp,Display,TEXT("S47: body budget: %s waits for a later night (night %d, %d told)"),S47Body::BeatName(S47Body::EBeat::Place),Night,S47Dread30::Live().BodyOn(Night));
+  return;
+ }
  PlaceJump(Clock,Dist,TEXT(""));
  // a consequence of the taking: recorded on its night (it fills the night as the taking's own do), never asked of the plan; each one its own variant
  const FName Beat(TEXT("PlaceGap"));
@@ -1205,6 +1272,11 @@ bool FS47Aftermath::SelfTest(TArray<FString>& Lines)
   Check(WatchSlowMinutes(Taken,Eve+20*3600,0)==WatchMost&&WatchSlowMinutes(Taken,Eve+30*3600,0)==WatchMost,TEXT("N-87: twelve minutes at most"));
   Check(WatchSlowMinutes(Taken,Eve+9*3600,Eve+9*3600)==0&&WatchSlowMinutes(Taken,Eve+11*3600,Eve+9*3600)==6&&WatchSlowMinutes(Taken,Eve+9*3600,Eve+10*3600)==0,TEXT("N-87: right after it is set it is 0, and it starts losing again the next hour"));
   Check(WatchSlowMinutes(Taken,(TN+2)*AftermathDay+8*3600.+60,0)==0&&WatchSlowMinutes(Taken,(TN+3)*AftermathDay,0)==0&&WatchSlowMinutes(Taken,Eve+3600,0,false)==0&&WatchSlowMinutes(0,Eve+3600,0)==0&&WatchSlowMinutes(-1,Eve+3600,0)==0,TEXT("N-87: none after night +2, none with the switch at 0, none without a taking"));
+  // N-91 (s47.body.Budget): from 18:00 of night +2 instead, so the echo's night (+1) has no slow watch; the end is the same
+  const double Eve2=Eve+AftermathDay;
+  Check(WatchSlowMinutes(Taken,Eve+5*3600,0,true,2)==0&&WatchSlowMinutes(Taken,Eve2-1,0,true,2)==0&&WatchSlowMinutes(Taken,Eve2+3600,0,true,2)==3&&WatchSlowMinutes(Taken,Eve2+4*3600,0,true,2)==WatchMost
+   &&WatchSlowMinutes(Taken,(TN+2)*AftermathDay+8*3600.+60,0,true,2)==0&&WatchSlowMinutes(Taken,Eve+5*3600,0,true,1)==WatchSlowMinutes(Taken,Eve+5*3600,0),
+   TEXT("N-91: with the budget the watch starts losing at 18:00 of night +2 (none on night +1, the echo's), 3 an hour, 12 at most, none after night +2"));
   const FString L=WatchLine(9);bool bPlain=L==TEXT("Your watch is 9 minutes slow. You set it by the station clock.")&&WatchLine(1).Contains(TEXT("1 minute slow"));
   for(const TCHAR* W:{TEXT("alien"),TEXT("ufo"),TEXT("taken"),TEXT("dale"),TEXT("47")})bPlain&=!L.ToLower().Contains(W);
   Check(bPlain,TEXT("N-87: the line"));

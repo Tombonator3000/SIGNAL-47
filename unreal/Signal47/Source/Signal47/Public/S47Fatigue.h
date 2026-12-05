@@ -35,7 +35,9 @@ public:
 	void Step(double Dt);
 	/** A rest the session has just given (FS47FreeformSession::WaitUntil, after the clock moved): how long and where. */
 	enum class EBed : uint8 { Station, Motel, Cot };
-	void Slept(double Seconds, EBed Where);
+	// N-91 (s47.body.Budget): bQuietWake, the waking already speaks (the echo's minute, the sleepwalk): no wake toast at all; else the
+	// thin sleep's own words (N-84) only with room in the body's budget, the plain line in their place. The sums are the same either way.
+	void Slept(double Seconds, EBed Where, bool bQuietWake = false);
 	/** Time lost while taken (FS47FreeformSession::TakenAway, after the clock moved): awake, every hour of it. */
 	void Lost(double Seconds);
 	/** M7 (Tom, 9 November): screen work tires more than the clock alone: a card registered at OPS (FS47FreeformSession::DeskWork) adds

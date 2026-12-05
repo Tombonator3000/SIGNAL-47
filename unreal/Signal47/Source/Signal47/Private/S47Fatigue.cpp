@@ -372,7 +372,7 @@ void FS47Fatigue::Step(double Dt)
 	if (M->Player) { M->Player->RunScale = RunScaleOf(Tired, Wind); M->Player->TiredWalk = Live() ? WalkScaleOf(Tired) : 1.0; }
 }
 
-void FS47Fatigue::Slept(double Seconds, EBed Where)
+void FS47Fatigue::Slept(double Seconds, EBed Where, bool bQuietWake)
 {
 	using namespace S47FatigueLocal;
 	if (!FMath::IsFinite(Seconds) || Seconds <= 0) return;
@@ -393,9 +393,13 @@ void FS47Fatigue::Slept(double Seconds, EBed Where)
 	if (Awake > 3.0)
 	{
 		WakeAge = 0; YawnIn = 2.5;
-		if (Live() && M->UI)
+		// N-91 (s47.body.Budget): the thin sleep's words only with room tonight (and never in a waking that already speaks)
+		bool bThin = Scar > 0;
+		if (bThin && !bWired && !bQuietWake && S47Body::BudgetOn() && Live() && M->UI && M->Freeform && M->Freeform->Aftermath)
+			bThin = M->Freeform->Aftermath->BodyTell(S47Body::EBeat::Sleep, M->Freeform->Clock(), true, TEXT("told without words (the plain wake line instead)"));
+		if (Live() && M->UI && !bQuietWake)
 			M->UI->Toast(bWired ? TEXT("You lay a long time with the coffee loud in you. Your eyes still sting.")
-				: Scar > 0 ? (Where == EBed::Cot ? TEXT("You woke at every sound in the dark. Your eyes still sting.") : TEXT("You woke at every sound in the building. Your eyes still sting."))
+				: bThin ? (Where == EBed::Cot ? TEXT("You woke at every sound in the dark. Your eyes still sting.") : TEXT("You woke at every sound in the building. Your eyes still sting."))
 				: Where == EBed::Cot ? TEXT("The cot's frame dug into your back. Your eyes still sting.")
 				: Awake > 6.5 ? TEXT("Not enough sleep. Your eyes still sting, and the night will be long.")
 				: TEXT("A short sleep. Your eyelids are heavy. Enough for the evening, but the small hours will drag."), 5);

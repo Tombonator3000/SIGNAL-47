@@ -1,5 +1,6 @@
 // core/album.ts
 #include "S47Album.h"
+#include "S47Body.h" // N-91 (s47.body.Budget)
 #include "S47UfoTropes.h" // STUDY-20261205 (N-74a)
 #include "S47PhotoOwn.h"
 #include "S47PhotoLoop.h"
@@ -287,7 +288,8 @@ FS47AlbumShot FS47Album::Expose()
 	}
 	// N-90 FILM-FOG-20261205: the dose is read once; the pixels and the flag both follow it
 	const float FogDose = bDevVeil ? FogAt : (D.BodyRead ? D.BodyRead() : 0.f);
-	const bool bVeilNow = FogOn() && !bFace && (bDevVeil || VeilsAt(FogDose, true));
+	// N-91 (s47.body.Budget): one photo penalty a frame: the veil only with steady hands (N-62's floor 0); the hands own the nights
+	const bool bVeilNow = FogOn() && !bFace && (bDevVeil || (VeilsAt(FogDose, true) && !(S47Body::BudgetOn() && S47Body::Shake() > 0)));
 	if (bFace || !Imprint.IsEmpty() || HmNight > 0 || bVeilNow) O.Post = [Seed, Side, bFace, Imprint, HmNight, HmUv, HmRef, HmGain, bVeilNow](TArray<FColor>& Raw, int32 W, int32 H)
 	{
 		// the veil: lifted blacks and flattened contrast over the whole frame, edges too, before the date stamp so that stays crisp

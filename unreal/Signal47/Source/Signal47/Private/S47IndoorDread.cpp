@@ -158,19 +158,31 @@ void FS47IndoorDread::AfterTaken()
 
 void FS47IndoorDread::Slept(double Seconds)
 {
- TakenGlimpse->Slept(Seconds);MovedThings->Slept();
+ // N-91 (s47.body.Budget): the hair ranks above the glimpse in the body's budget, so it asks first
+ const bool bBudget=S47Body::BudgetOn();
+ if(!bBudget)TakenGlimpse->Slept(Seconds);
+ MovedThings->Slept();
  // N-88 (s47.body.HairOut): the first real sleep on night +1 or +2 after a taking, in any bed: the hair is on the pillow, once per taking
  if(M&&M->Freeform&&M->Freeform->Aftermath&&M->Freeform->RulesLive())
  {
-  const int32 TakenN=M->Freeform->Aftermath->TakenOn();
-  if(S47Samples::HairWakeDue(S47Samples::HairOn(),TakenN,FS47FreeformSession::NightOf(M->Freeform->Clock()),HairNight,Seconds))
+  FS47Aftermath& Af=*M->Freeform->Aftermath;
+  const int32 TakenN=Af.TakenOn(),Night=FS47FreeformSession::NightOf(M->Freeform->Clock());
+  if(S47Samples::HairWakeDue(S47Samples::HairOn(),TakenN,Night,HairNight,Seconds))
   {
-   HairNight=TakenN;
-   UE_LOG(LogTemp,Display,TEXT("S47: body: hair where the head lay (taken night %d)"),TakenN);
-   S47Thoughts::ThinkLine(M,S47Samples::HairWakeLine(),TEXT("hair"));
-   M->RequestAutosave();
+   // N-91: without room in this waking or tonight, the hair waits for the next sleep within its two nights; on the last it is there
+   // without the words (it can still be taken and read at the bench: S47Samples::HairFresh is by the taking's clock)
+   const bool bWait=S47Body::CanWait(S47Body::EBeat::Hair,TakenN,Night);
+   const bool bSay=Af.BodyTell(S47Body::EBeat::Hair,M->Freeform->Clock(),true,bWait?TEXT("waits for the next sleep"):TEXT("told without words"));
+   if(bSay||!bWait)
+   {
+    HairNight=TakenN;
+    UE_LOG(LogTemp,Display,TEXT("S47: body: hair where the head lay (taken night %d)%s"),TakenN,bSay?TEXT(""):TEXT(", unsaid"));
+    if(bSay)S47Thoughts::ThinkLine(M,S47Samples::HairWakeLine(),TEXT("hair"));
+    M->RequestAutosave();
+   }
   }
  }
+ if(bBudget)TakenGlimpse->Slept(Seconds);
 } // HORROR-IDEAS-20261106-10; -11: what a visit owed, laid while the player slept (S47SaroDisturbed)
 
 void FS47IndoorDread::SurvivedFlood(const FVector& At,const FString& Area,int32 Who,const FString& Title)

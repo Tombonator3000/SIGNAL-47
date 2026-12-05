@@ -1,4 +1,5 @@
 #include "S47SelfSource.h"
+#include "S47Body.h" // N-91 (s47.body.Budget)
 
 #include "HAL/IConsoleManager.h"
 #include "S47Aftermath.h"
@@ -91,7 +92,8 @@ void S47SelfSource::Frame(US47Main* M, double Dt)
 	using namespace S47SelfLocal;
 	const bool bPlay = On() && M && M->IsFreeform() && M->Mode == US47Main::EMode::Play && M->Freeform && M->Freeform->Aftermath && M->Player;
 	const int32 Night = bPlay ? FS47FreeformSession::NightOf(M->Freeform->Clock()) : 0;
-	const int32 Of = bPlay ? NightOfTwo(M->Freeform->Aftermath->TakenOn(), Night) : 0;
+	int32 Of = bPlay ? NightOfTwo(M->Freeform->Aftermath->TakenOn(), Night) : 0;
+	if (Of > 0 && !S47Body::ChannelOn(S47Body::EChannel::Gear, M->Freeform->Aftermath->TakenOn(), Night)) Of = 0; // N-91 (s47.body.Budget): the gear is T+2's channel
 	if (Of <= 0) { if (G.bActive) Reset(); return; }
 	// the walkie: raised by the player (FS47FieldRadio::RaisedByPlayer), its edge kept every frame, a pause or a page too, so that a
 	// raise is never taken late

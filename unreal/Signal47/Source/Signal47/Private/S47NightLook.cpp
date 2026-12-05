@@ -1,5 +1,6 @@
 // LIGHT-EYE-20261203: see S47NightLook.h.
 #include "S47NightLook.h"
+#include "S47Body.h" // N-91 (s47.body.Budget)
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/LocalLightComponent.h"
@@ -374,7 +375,9 @@ void S47NightLook::Step(AS47Web* W, double Daylight)
 		if (SNLK::CvLightEyes.GetValueOnGameThread() != 0 && M && M->IsFreeform() && !bFinale && M->Freeform.IsValid() && M->Freeform->Aftermath.IsValid())
 		{
 			const FS47Aftermath& Af = *M->Freeform->Aftermath;
-			Scar = S47EyeAdapt::ScarOf(Af.TakenOn(), FS47FreeformSession::NightOf(M->Freeform->Clock()), Af.BodyFloor());
+			const int32 EyeNight = FS47FreeformSession::NightOf(M->Freeform->Clock());
+			// N-91 (s47.body.Budget): the taking's part is T+1's channel (and its own night's); the hands' part stays
+			Scar = S47EyeAdapt::ScarOf(S47Body::ChannelOn(S47Body::EChannel::Eyes, Af.TakenOn(), EyeNight) ? Af.TakenOn() : 0, EyeNight, Af.BodyFloor());
 			T = S47EyeAdapt::Scarred(T, Scar);
 		}
 		SNLK::ScarShown = Scar;

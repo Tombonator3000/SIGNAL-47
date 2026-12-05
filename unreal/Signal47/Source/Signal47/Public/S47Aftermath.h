@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "S47Body.h"
 #include "S47CowLift.h"
 #include "S47Json.h"
 class US47Main;
@@ -185,11 +186,22 @@ public:
  static constexpr double WatchToastHold=3.; // seconds the watch toast waits when the OPS log-on lands the same frame
  bool bOpsLoggedNow=false;int32 WatchPending=0;double WatchHold=0;
  static constexpr double WatchFromHour=18.;
- static int32 WatchSlowMinutes(double TakenClock,double Clock,double SetAt,bool bOn=true);
+ // FromNight: the night after the taking it starts on (1; N-91's s47.body.Budget: 2, so the night of the echo has no slow watch)
+ static int32 WatchSlowMinutes(double TakenClock,double Clock,double SetAt,bool bOn=true,int32 FromNight=1);
+ static int32 WatchFromNight(){return S47Body::BudgetOn()?2:1;}
  static FString WatchLine(int32 Slow);
  int32 WatchSlowNow() const;
  bool DevWatchSlow();
  FString WatchReadout() const;
+ // ---- N-91 BODY-BUDGET-20261205 (s47.body.Budget, S47Body.h) ----
+ // BodyMay: may the beat be told now (the ledger's count tonight, the echo's kept slot, the waking's one; bWake: asked in a waking)?
+ // Always true with the switch or the ledger off and off the three nights. BodyTold: it is told (the ledger's row on its night, the
+ // waking taken). BodyTell: both, with a log line when it is held back (Then: what happens instead, "waits" or "told without words").
+ bool BodyMay(S47Body::EBeat B,double Clock,bool bWake=false) const;
+ void BodyTold(S47Body::EBeat B,double Clock,bool bWake=false);
+ bool BodyTell(S47Body::EBeat B,double Clock,bool bWake=false,const TCHAR* Then=TEXT("told without words"));
+ bool BodyHad(S47Body::EBeat B,int32 Night) const;
+ FString BudgetReadout() const;
 private:
  double WatchSetAt=0,WatchSit=0;
  void StepWatch(double Dt,double Clock);
