@@ -1363,22 +1363,27 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 	FVector2D Player = FVector2D::ZeroVector;
 	const bool bPlayer = EventPlaces && EventPlaces->PlayerRoad(Player);
 	if (bPlayer && S47HiveAuthor::OpsYouOn()) S47HiveAuthor::OpsYouNote(Night, Now, Player.X, Player.Y); // N-43
-	// N-58 (s47.hive.LightReports): night 10's light at the mesa seen or glimpsed: the station's log says the light logged the player, once
-	if (Night == 10 && bPlayer && M->Story && S47HiveAuthor::LightReportOn() && !Ear.bLightLogged)
-		for (const S47Gaze::FRecord& R : S47Gaze::Records())
+	// N-58 (s47.hive.LightReports): night 10's light at the mesa seen or glimpsed: the station's log says the light logged the player. The first
+	// such record not yet reported, whenever found, once a night (a row already in the saved console log counts, so a Continue never repeats it).
+	// The place is the OpsYou ring's at the record's minute; none known: BRG ---. FRecord.Night is FS47FreeformSession::NightOf (AnchorActs' Begin).
+	if (Night == 10 && M->Story && S47HiveAuthor::LightReportOn() && !Ear.bLightLogged)
+	{
+		for (const S47FreeformOpsLog::FLine& L : OpsConsoleLines) if (L.Night == Night && L.Text.StartsWith(TEXT("SUBJECT LOGGED"))) Ear.bLightLogged = true;
+		if (!Ear.bLightLogged) for (const S47Gaze::FRecord& R : S47Gaze::Records())
 		{
-			const double Ago = FPlatformTime::Seconds() - R.EndedAt;
-			if (R.Night != Night || R.Id != TEXT("road:mesa_notch") || R.EndedAt < 0. || Ago < 0. || Ago > 20.) continue;
-			double Sx = Player.X, Sz = Player.Y;
+			if (R.Night != Night || R.Id != TEXT("road:mesa_notch") || R.EndedAt < 0.) continue;
+			const double Ago = FMath::Max(0., FPlatformTime::Seconds() - R.EndedAt);
 			const double Then = FMath::Fmod(FMath::Max(0., Now - Ago), 86400.);
-			S47HiveAuthor::OpsYouAt(Night, Then, Sx, Sz);
+			double Sx = 0., Sz = 0.;
+			const bool bAt = S47HiveAuthor::OpsYouAt(Night, Then, Sx, Sz);
 			FString Row;
-			if (!S47HiveAuthor::LightReportFor(R.Verdict, Night, Then, Sx, Sz, Row)) continue;
+			if (!S47HiveAuthor::LightReportFor(R.Verdict, Night, Then, bAt, Sx, Sz, Row)) continue;
 			Ear.bLightLogged = true;
 			M->Story->ConsoleLog(Row, FMath::Fmod(FMath::Max(0., Now), 86400.), -1.);
 			UE_LOG(LogTemp, Display, TEXT("S47: ops: the light reported the player (%s)"), *Row);
 			break;
 		}
+	}
 
 	int32 Best = -1;
 	const bool bHookWaits = S47Crosstalk::HookWaitsOn(); // HOOK-WAITS-20261203

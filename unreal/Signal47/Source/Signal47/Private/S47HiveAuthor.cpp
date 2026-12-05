@@ -369,15 +369,15 @@ namespace S47HiveAuthorLocal
 }
 int32 S47HiveAuthor::OpsYouWhole(double Deg){return S47HiveAuthorLocal::AuWhole(Deg);}
 bool S47HiveAuthor::LightReportOn(){return AuSw(AuCvLight)&&S47Hive::On();}
-bool S47HiveAuthor::LightReportFor(S47Gaze::EVerdict V,int32 Night,double ClockSec,double X,double Z,FString& OutLine)
+bool S47HiveAuthor::LightReportFor(S47Gaze::EVerdict V,int32 Night,double ClockSec,bool bPlace,double X,double Z,FString& OutLine)
 {
- if(V==S47Gaze::EVerdict::Missed||Night!=10||!FMath::IsFinite(ClockSec)||!FMath::IsFinite(X)||!FMath::IsFinite(Z))return false;
+ if(V==S47Gaze::EVerdict::Missed||Night!=10||!FMath::IsFinite(ClockSec))return false;
  double Deg=0.,M=0.;
- if(!OpsYouBearing(true,X,Z,Deg,M))return false;
+ const bool bBrg=bPlace&&OpsYouBearing(true,X,Z,Deg,M); // (no place known: BRG ---)
  const double C=FMath::Fmod(FMath::Fmod(ClockSec,86400.)+86400.,86400.);
  const int32 H=int32(C/3600.)%24;int32 Mi=int32(C/60.)%60;
  if(Mi==47)Mi=48; // (no clock shows :47)
- OutLine=FString::Printf(TEXT("SUBJECT LOGGED  %02d:%02d  BRG %03d  HELD"),H,Mi,AuWhole(Deg));
+ OutLine=FString::Printf(TEXT("SUBJECT LOGGED  %02d:%02d  BRG %s  HELD"),H,Mi,*(bBrg?FString::Printf(TEXT("%03d"),AuWhole(Deg)):FString(TEXT("---"))));
  return true;
 }
 bool S47HiveAuthor::OpsYouOn(){return AuSw(AuCvYou)&&S47Hive::On();}
@@ -1379,14 +1379,15 @@ bool S47HiveAuthor::SelfTest(TArray<FString>& Lines)
  {
   FString Ln,Ln2,Ln3,Ln4;
   using V=S47Gaze::EVerdict;
-  const bool bSeen=LightReportFor(V::Seen,10,22*3600.+41*60,S47StrikeField::SaroX+900.,S47StrikeField::SaroZ,Ln);
-  const bool bGlimpse=LightReportFor(V::Glimpsed,10,23*3600.+47*60,S47StrikeField::SaroX+900.,S47StrikeField::SaroZ,Ln2);
-  const bool bMissed=!LightReportFor(V::Missed,10,22*3600.,S47StrikeField::SaroX+900.,S47StrikeField::SaroZ,Ln3)&&Ln3.IsEmpty();
-  const bool bOtherNight=!LightReportFor(V::Seen,11,22*3600.,S47StrikeField::SaroX+900.,S47StrikeField::SaroZ,Ln3);
+  const bool bSeen=LightReportFor(V::Seen,10,22*3600.+41*60,true,S47StrikeField::SaroX+900.,S47StrikeField::SaroZ,Ln);
+  const bool bGlimpse=LightReportFor(V::Glimpsed,10,23*3600.+47*60,true,S47StrikeField::SaroX+900.,S47StrikeField::SaroZ,Ln2);
+  const bool bMissed=!LightReportFor(V::Missed,10,22*3600.,true,S47StrikeField::SaroX+900.,S47StrikeField::SaroZ,Ln3)&&Ln3.IsEmpty();
+  const bool bOtherNight=!LightReportFor(V::Seen,11,22*3600.,true,S47StrikeField::SaroX+900.,S47StrikeField::SaroZ,Ln3);
   const double R=FMath::DegreesToRadians(147.);
-  const bool b47=LightReportFor(V::Seen,10,1*3600.+10*60,S47StrikeField::SaroX+1000.*FMath::Sin(R),S47StrikeField::SaroZ-1000.*FMath::Cos(R),Ln4);
-  Check(bSeen&&Ln==TEXT("SUBJECT LOGGED  22:41  BRG 090  HELD")&&bGlimpse&&Ln2.Contains(TEXT("23:48"))&&!Ln2.Contains(TEXT(":47"))&&bMissed&&bOtherNight&&b47&&Ln4.Contains(TEXT("BRG 148"))&&!Ln4.Contains(TEXT("47")),
-   TEXT("s47.hive.LightReports: seen and glimpsed give the row (22:41, 090), missed none, only night 10, 23:47 reads 23:48, 147 reads 148"));
+  const bool b47=LightReportFor(V::Seen,10,1*3600.+10*60,true,S47StrikeField::SaroX+1000.*FMath::Sin(R),S47StrikeField::SaroZ-1000.*FMath::Cos(R),Ln4);
+  const bool bNone=LightReportFor(V::Seen,10,22*3600.+5*60,false,0.,0.,Ln3)&&Ln3==TEXT("SUBJECT LOGGED  22:05  BRG ---  HELD"); // (no place known)
+  Check(bNone&&bSeen&&Ln==TEXT("SUBJECT LOGGED  22:41  BRG 090  HELD")&&bGlimpse&&Ln2.Contains(TEXT("23:48"))&&!Ln2.Contains(TEXT(":47"))&&bMissed&&bOtherNight&&b47&&Ln4.Contains(TEXT("BRG 148"))&&!Ln4.Contains(TEXT("47")),
+   TEXT("s47.hive.LightReports: seen and glimpsed give the row (22:41, 090; no place known BRG ---), missed none, only night 10, 23:47 reads 23:48, 147 reads 148"));
  }
  // 9. the words: no forbidden ones in what the player can read
  {

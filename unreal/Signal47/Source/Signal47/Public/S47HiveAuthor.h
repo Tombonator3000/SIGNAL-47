@@ -156,7 +156,7 @@ namespace S47HiveAuthor
  // foreign OPS row within 20 s: the light logging the player, "SUBJECT LOGGED  22:41  BRG 254  HELD" (the minute, the bearing from SARO to
  // where the player stood; never 47). Missed: none. Pure: false for missed, other nights, non-finite input.
  SIGNAL47_API bool LightReportOn();
- SIGNAL47_API bool LightReportFor(S47Gaze::EVerdict V,int32 Night,double ClockSec,double X,double Z,FString& OutLine);
+ SIGNAL47_API bool LightReportFor(S47Gaze::EVerdict V,int32 Night,double ClockSec,bool bPlace,double X,double Z,FString& OutLine); // bPlace false: "BRG ---"
  SIGNAL47_API void OpsYouNote(int32 Night,double Clock,double X,double Z);                        // the player's place now
  SIGNAL47_API bool OpsYouAt(int32 Night,double Clock,double& OutX,double& OutZ);                  // the place on that hour of that night
  SIGNAL47_API bool OpsYouBearing(bool bOn,double X,double Z,double& OutDeg,double& OutMetres);    // false with the switch off
