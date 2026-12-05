@@ -123,7 +123,13 @@ struct FS47AlbumShot
  *  has been looked at closely since. */
 struct FS47FaceSave { FString Id; bool bUp = false, bSeen = false; };
 /** What is kept with the case (GameState.album). */
-struct FS47AlbumSave { TArray<FS47AlbumShot> Shots; int32 Ghosts = 0, FilmCapacity = 36, Discarded = 0; TOptional<FS47FaceSave> Face; };
+struct FS47AlbumSave
+{
+	TArray<FS47AlbumShot> Shots; int32 Ghosts = 0, FilmCapacity = 36, Discarded = 0; TOptional<FS47FaceSave> Face;
+	/** STOOD-THERE-20261205 (s47.photo.StoodThere): the week the film last kept someone where the player once stood, and how many times that week.
+	 *  Saved as "stoodWeek" and "stoodN", only when set; an older save has none. */
+	int32 StoodWeek = 0, StoodN = 0;
+};
 
 struct FS47AlbumDeps
 {
@@ -186,6 +192,16 @@ public:
 	FS47AlbumSave Data;
 	/** Tests: the next frame keeps the figure, where there is ground for it. */
 	bool bForceGhost = false;
+	/** STOOD-THERE-20261205 (s47.photo.StoodThere): on, a free frame taken in the dark of a later night, from a place 6 to 60 m off where a
+	 *  frame was taken on an earlier night, keeps the small figure on that very spot, facing the lens (week 2 and 3 once a week, week 4 on twice). */
+	static bool StoodOn();
+	struct FStood { FVector Eye = FVector::ZeroVector; int32 Night = 0; double Dist = 0; };
+	/** The pure choice: the earlier frame (same scene, an earlier night) whose lens stood 6 to 60 m off inside the lens's horizontal half-angle HalfFovDeg, the latest night first, or none. Night is tonight, Hour
+	 *  the hour of the clock, Week/Used what the save says about this week. */
+	static TOptional<FStood> StoodPick(const TArray<FS47AlbumShot>& Shots, const FString& Scene, const FVector& NowEye, const FVector& NowForward, double HalfFovDeg, int32 Night, double Hour, int32 UsedWeek, int32 UsedN);
+	/** F10: the next free frame has one on the place Dev ahead of the lens, whatever the night, hour and week (tests, the developer menu). */
+	TOptional<FVector> DevStoodEye;
+	void DevStoodAhead(double Metres) { const FS47Cam C = PhotoCam(); DevStoodEye = C.Pos + FVector(C.Forward.X, 0, C.Forward.Z).GetSafeNormal() * Metres; }
 	/** The developer menu: the next free frame keeps the face, anywhere, even if one has already. */
 	bool bForceFace = false;
 	/** Tests: what the last caption was made from, how bright the frame was, how long it took. */
@@ -276,4 +292,5 @@ private:
 	TArray<FSeen> InFrame(const TArray<FS47Subject>& List) const;
 	bool Blocked(const FVector& From, const FVector& To, double R, double Cap = 1e30) const;
 	TOptional<FVector> PlaceGhost(const TFunction<double(double, double)>& Ground);
+	TOptional<FVector> PlaceGhostAt(const FVector& At, const TFunction<double(double, double)>& Ground);
 };
