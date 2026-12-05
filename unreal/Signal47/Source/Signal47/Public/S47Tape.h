@@ -113,6 +113,7 @@ private:
  int32 Next=1;
  // The take being recorded.
  FTake Rec;
+ mutable int32 LiveLogged=0; // N-61: the take whose save was logged
  double RecT=0,SenseTry=0,BestSense=0;
  FString BestSource,BestKind; // BestKind: EVIDENCE-DOSSIER slice 2, the dossier's id for the source at its nearest, when known
  // FELT-0212 (s47.field.TapeFeel): the meter's level (what the microphone hears now, falling back) and its kick when the tape takes

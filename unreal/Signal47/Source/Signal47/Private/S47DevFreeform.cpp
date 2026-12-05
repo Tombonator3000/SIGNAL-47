@@ -1121,6 +1121,12 @@ void FS47DevFreeform::AddAfter(FS47DevEvents& E)
   if(M&&M->FieldRadio)M->FieldRadio->TestOwn();
   Tell(true,TEXT("You have the field radio. It breaks up when something comes near."));
  });
+ // N-61: before and after on the running tape
+ E.AddFreeform(G,TEXT("Tape: save while running on / off (s47.save.TapeLive)"),TEXT("1 a recording running at the save comes back as a tape as long as it was, 0 it is lost as before; start recording, leave the building, Continue"),[this]
+ {
+  const int32 Now=S47FxLift::Flip(TEXT("s47.save.TapeLive"));
+  Tell(Now>=0,Now>0?FString(TEXT("Tape save ON: a recording running at the save is kept as a tape.")):FString(TEXT("Tape save OFF: only finished tapes are saved.")));
+ });
  // What has no line of its own, and why: said here rather than left out.
  static const TCHAR* const Not=TEXT("No line of their own, and why");
  const auto Say=[this](const TCHAR* Text){Tell(true,Text,8);};

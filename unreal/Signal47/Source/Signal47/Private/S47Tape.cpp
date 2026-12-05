@@ -188,7 +188,7 @@ S47J::FObj FS47Tape::Save() const
 		{
 			Out.Add(Live); NextOut = FMath::Max(Next, Live.N + 1);
 			while (Out.Num() > MostTakes) Out.RemoveAt(0);
-			UE_LOG(LogS47Tape, Display, TEXT("S47: tape %d saved while running: %.0f s, %d sounds"), Live.N, Live.Seconds, Live.Sounds.Num());
+			if (LiveLogged != Live.N) { LiveLogged = Live.N; UE_LOG(LogS47Tape, Display, TEXT("S47: tape %d saved while running: %.0f s, %d sounds"), Live.N, Live.Seconds, Live.Sounds.Num()); }
 		}
 	}
 	S47J::Set(O, TEXT("carried"), bCarried);
