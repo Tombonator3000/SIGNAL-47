@@ -192,13 +192,13 @@ public:
 	FS47AlbumSave Data;
 	/** Tests: the next frame keeps the figure, where there is ground for it. */
 	bool bForceGhost = false;
-	/** STOOD-THERE-20261205 (s47.photo.StoodThere): on, a free frame taken in the dark of a later night, from a place 6 to 40 m off where a
+	/** STOOD-THERE-20261205 (s47.photo.StoodThere): on, a free frame taken in the dark of a later night, from a place 6 to 60 m off where a
 	 *  frame was taken on an earlier night, keeps the small figure on that very spot, facing the lens (week 2 and 3 once a week, week 4 on twice). */
 	static bool StoodOn();
 	struct FStood { FVector Eye = FVector::ZeroVector; int32 Night = 0; double Dist = 0; };
-	/** The pure choice: the earlier frame (same scene, an earlier night) whose lens stood 6 to 40 m ahead of Now, or none. Night is tonight, Hour
+	/** The pure choice: the earlier frame (same scene, an earlier night) whose lens stood 6 to 60 m off inside the lens's horizontal half-angle HalfFovDeg, the latest night first, or none. Night is tonight, Hour
 	 *  the hour of the clock, Week/Used what the save says about this week. */
-	static TOptional<FStood> StoodPick(const TArray<FS47AlbumShot>& Shots, const FString& Scene, const FVector& NowEye, const FVector& NowForward, int32 Night, double Hour, int32 UsedWeek, int32 UsedN);
+	static TOptional<FStood> StoodPick(const TArray<FS47AlbumShot>& Shots, const FString& Scene, const FVector& NowEye, const FVector& NowForward, double HalfFovDeg, int32 Night, double Hour, int32 UsedWeek, int32 UsedN);
 	/** F10: the next free frame has one on the place Dev ahead of the lens, whatever the night, hour and week (tests, the developer menu). */
 	TOptional<FVector> DevStoodEye;
 	void DevStoodAhead(double Metres) { const FS47Cam C = PhotoCam(); DevStoodEye = C.Pos + FVector(C.Forward.X, 0, C.Forward.Z).GetSafeNormal() * Metres; }

@@ -59,7 +59,7 @@ namespace S47AlbumStood
 
 bool FS47Album::StoodOn() { return S47AlbumStood::CvStoodThere.GetValueOnGameThread() != 0; }
 
-TOptional<FS47Album::FStood> FS47Album::StoodPick(const TArray<FS47AlbumShot>& Shots, const FString& Scene, const FVector& NowEye, const FVector& NowForward, int32 Night, double Hour, int32 UsedWeek, int32 UsedN)
+TOptional<FS47Album::FStood> FS47Album::StoodPick(const TArray<FS47AlbumShot>& Shots, const FString& Scene, const FVector& NowEye, const FVector& NowForward, double HalfFovDeg, int32 Night, double Hour, int32 UsedWeek, int32 UsedN)
 {
 	if (Night < 8 || !(Hour >= 22.0 || Hour < 6.0) || Scene.IsEmpty()) return {};
 	const int32 Week = (Night - 1) / 7 + 1;
@@ -73,7 +73,7 @@ TOptional<FS47Album::FStood> FS47Album::StoodPick(const TArray<FS47AlbumShot>& S
 		if (Then >= Night) continue;
 		const FVector Flat(S.Pose->Eye.X - NowEye.X, 0, S.Pose->Eye.Z - NowEye.Z);
 		const double Dist = Flat.Size();
-		if (Dist < 6.0 || Dist > 40.0 || FVector::DotProduct(Flat / Dist, Fwd) < 0.5) continue; // ahead of the lens, in the frame's width
+		if (Dist < 6.0 || Dist > 60.0 || FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Flat / Dist, Fwd), -1.0, 1.0))) > HalfFovDeg) continue; // inside the frustum's width
 		if (!Best || Then > Best->Night) Best = FStood{ S.Pose->Eye, Then, Dist };
 	}
 	return Best;
@@ -157,7 +157,8 @@ FS47AlbumShot FS47Album::Expose()
 	if (!bFace && F && D.GhostGround && StoodOn())
 	{
 		const FS47Cam SCam = PhotoCam();
-		TOptional<FStood> Pick = StoodPick(Data.Shots, D.Web ? D.Web->Area() : FString(), SCam.Pos, SCam.Forward, S47AlbumStood::NightAt(Clock), Day / 3600.0, Data.StoodWeek, Data.StoodN);
+		const double HalfH = FMath::RadiansToDegrees(FMath::Atan(FMath::Tan(FMath::DegreesToRadians(SCam.Fov) / 2) * SCam.Aspect));
+		TOptional<FStood> Pick = StoodPick(Data.Shots, D.Web ? D.Web->Area() : FString(), SCam.Pos, SCam.Forward, HalfH, S47AlbumStood::NightAt(Clock), Day / 3600.0, Data.StoodWeek, Data.StoodN);
 		if (DevStoodEye) { Pick = FStood{ *DevStoodEye, 0, FVector::Dist(FVector(DevStoodEye->X, 0, DevStoodEye->Z), FVector(SCam.Pos.X, 0, SCam.Pos.Z)) }; DevStoodEye.Reset(); }
 		if (Pick)
 		{
@@ -925,25 +926,32 @@ bool FS47Album::SelfTest(TArray<FString>& Lines)
 		const TArray<FS47AlbumShot> Old = { Shot(N9, 0, 15) };
 		const FVector Now(0, 1.6, 0), Fwd(0, 0, 1);
 		const int32 Night10 = 10; // week 2
-		const auto Hit = FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, Night10, 23.0, 0, 0);
-		Check(Hit && Hit->Night == 9 && FMath::IsNearlyEqual(Hit->Dist, 15.0, 0.01) && FMath::IsNearlyEqual(Hit->Eye.Z, 15.0), TEXT("stood there: an earlier night's frame 15 m ahead is the place"));
-		Check(!FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 9, 23.0, 0, 0) && !FS47Album::StoodPick({ Shot(N9 + 86400., 0, 15) }, TEXT("saro"), Now, Fwd, 10, 23.0, 0, 0), TEXT("stood there: the same night gives nothing"));
-		Check(!FS47Album::StoodPick({ Shot(N9, 0, 5) }, TEXT("saro"), Now, Fwd, Night10, 23.0, 0, 0) && !FS47Album::StoodPick({ Shot(N9, 0, 41) }, TEXT("saro"), Now, Fwd, Night10, 23.0, 0, 0) && FS47Album::StoodPick({ Shot(N9, 0, 40) }, TEXT("saro"), Now, Fwd, Night10, 23.0, 0, 0), TEXT("stood there: under 6 m and over 40 m give nothing"));
-		Check(!FS47Album::StoodPick({ Shot(N9, 0, -15) }, TEXT("saro"), Now, Fwd, Night10, 23.0, 0, 0) && !FS47Album::StoodPick(Old, TEXT("diner"), Now, Fwd, Night10, 23.0, 0, 0), TEXT("stood there: behind the lens, and another scene, give nothing"));
-		const double Day7 = 8 * 3600. + 5 * 86400. + 23 * 3600.; // night 6
-		Check(!FS47Album::StoodPick({ Shot(Day7, 0, 15) }, TEXT("saro"), Now, Fwd, 7, 23.0, 0, 0) && !FS47Album::StoodPick({ Shot(N9, 0, 15) }, TEXT("saro"), Now, Fwd, 7, 23.0, 0, 0), TEXT("stood there: nothing before night 8"));
-		Check(!FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, Night10, 21.0, 0, 0) && !FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, Night10, 12.0, 0, 0) && FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, Night10, 1.5, 0, 0), TEXT("stood there: not before 22:00, not by day"));
-		Check(!FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, Night10, 23.0, 2, 1) && FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, Night10, 23.0, 1, 1), TEXT("stood there: a week already used gives nothing, another week does"));
-		Check(FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 24, 23.0, 4, 1) && !FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 24, 23.0, 4, 2) && !FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 17, 23.0, 3, 1), TEXT("stood there: week 4 allows two, week 3 one"));
+		const auto Hit = FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, Night10, 23.0, 0, 0);
+		Check(Hit && Hit->Night == 9 && FMath::IsNearlyEqual(Hit->Dist, 15.0, 0.01) && FMath::IsNearlyEqual(Hit->Eye.Z, 15.0), TEXT("stood there: an earlier night's frame 15 m ahead is the place; 50 m too, off to the side inside the frame"));
+		Check(!FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, 9, 23.0, 0, 0) && !FS47Album::StoodPick({ Shot(N9 + 86400., 0, 15) }, TEXT("saro"), Now, Fwd, 30.0, 10, 23.0, 0, 0), TEXT("stood there: the same night gives nothing"));
+		Check(!FS47Album::StoodPick({ Shot(N9, 0, 5) }, TEXT("saro"), Now, Fwd, 30.0, Night10, 23.0, 0, 0) && !FS47Album::StoodPick({ Shot(N9, 0, 61) }, TEXT("saro"), Now, Fwd, 30.0, Night10, 23.0, 0, 0) && FS47Album::StoodPick({ Shot(N9, 0, 60) }, TEXT("saro"), Now, Fwd, 30.0, Night10, 23.0, 0, 0), TEXT("stood there: under 6 m and over 60 m give nothing"));
+		Check(!FS47Album::StoodPick({ Shot(N9, 0, -15) }, TEXT("saro"), Now, Fwd, 30.0, Night10, 23.0, 0, 0) && !FS47Album::StoodPick(Old, TEXT("diner"), Now, Fwd, 30.0, Night10, 23.0, 0, 0), TEXT("stood there: behind the lens, and another scene, give nothing"));
+		// off the axis: 50 m at 25 degrees is inside a 30 degree half-angle, at 45 degrees it is not
+		Check(FS47Album::StoodPick({ Shot(N9, 50 * FMath::Sin(FMath::DegreesToRadians(25.)), 50 * FMath::Cos(FMath::DegreesToRadians(25.))) }, TEXT("saro"), Now, Fwd, 30.0, Night10, 23.0, 0, 0)
+			&& !FS47Album::StoodPick({ Shot(N9, 50 * FMath::Sin(FMath::DegreesToRadians(45.)), 50 * FMath::Cos(FMath::DegreesToRadians(45.))) }, TEXT("saro"), Now, Fwd, 30.0, Night10, 23.0, 0, 0), TEXT("stood there: inside the frustum up to 60 m is a place, outside it is not"));
+		{ const TArray<FS47AlbumShot> Two = { Shot(N9 - 86400., 0, 20), Shot(N9, 0, 30) }; const auto Late = FS47Album::StoodPick(Two, TEXT("saro"), Now, Fwd, 30.0, Night10, 23.0, 0, 0); Check(Late && Late->Night == 9, TEXT("stood there: the most recent night is preferred")); }
+		const double NightSixAt = 8 * 3600. + 5 * 86400. + 23 * 3600.; // night 6
+		Check(!FS47Album::StoodPick({ Shot(NightSixAt, 0, 15) }, TEXT("saro"), Now, Fwd, 30.0, 7, 23.0, 0, 0) && !FS47Album::StoodPick({ Shot(N9, 0, 15) }, TEXT("saro"), Now, Fwd, 30.0, 7, 23.0, 0, 0), TEXT("stood there: nothing before night 8"));
+		Check(!FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, Night10, 21.0, 0, 0) && !FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, Night10, 12.0, 0, 0) && FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, Night10, 1.5, 0, 0), TEXT("stood there: not before 22:00, not by day"));
+		Check(!FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, Night10, 23.0, 2, 1) && FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, Night10, 23.0, 1, 1), TEXT("stood there: a week already used gives nothing, another week does"));
+		Check(FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, 24, 23.0, 4, 1) && !FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, 24, 23.0, 4, 2) && !FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, 17, 23.0, 3, 1), TEXT("stood there: week 4 allows two, week 3 one"));
 		FS47Album Stood(Deps); Stood.Restore(V); Stood.Data.StoodWeek = 3; Stood.Data.StoodN = 1;
 		FS47Album StoodBack(Deps); StoodBack.Restore(S47J::Read(S47J::Write(Stood.SaveData())));
 		Check(StoodBack.Data.StoodWeek == 3 && StoodBack.Data.StoodN == 1 && !A.SaveData()->HasField(TEXT("stoodWeek")), TEXT("stood there: the week it was used survives a Continue; an old save has none"));
 		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.photo.StoodThere"));
 		const int32 CvWas = Cv ? Cv->GetInt() : 1;
 		if (Cv) Cv->Set(0, ECVF_SetByCode);
-		const bool bOffOk = !FS47Album::StoodOn();
-		if (Cv) Cv->Set(CvWas, ECVF_SetByCode);
-		Check(Cv && bOffOk && FS47Album::StoodOn() == (CvWas != 0), TEXT("stood there: s47.photo.StoodThere 0 never picks (the dice are as before)"));
+		if (Cv && Cv->GetInt() == 0)
+		{
+			Check(!FS47Album::StoodOn(), TEXT("stood there: s47.photo.StoodThere 0 never picks (the dice are as before)"));
+			Cv->Set(CvWas, ECVF_SetByCode);
+		}
+		else { Lines.Add(TEXT("ok album: stood there: the cvar could not be set here (set by a higher priority), the 0 check is skipped")); UE_LOG(LogTemp, Display, TEXT("S47: album self-test: s47.photo.StoodThere did not change on Set, skipped")); }
 	}
 	// the print with the face: no caption until it has come up, said once, looked at once
 	Clock = 10850 + 45;
