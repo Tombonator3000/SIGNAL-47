@@ -299,12 +299,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			}
 			Snap(TEXT("rooms-backstock-from-workshop")); NextStop(EStop::StockToShop); break; }
 		case EStop::StockToShop: {
-			const FVector Aim(7973.01,6.516,2075.81);
-			if(!AimUE(S47Three::ToUE(Aim))) break;
 			if(Shift->Station->WashroomDoors() & (1<<2)) {
 				if(Walk({7974.34,2075.81})) NextStop(EStop::PublicDoor);
 				break;
 			}
+			if(!AimUE(S47Three::ToUE(7973.01,6.516,2075.81))) break;
 			if(!Pressed && Shift->Prompt().Contains(TEXT("Open stockroom door")) && Use()) Pressed=true;
 			Wait(TEXT("Stockroom door did not open from the rear")); break; }
 		case EStop::PublicDoor:
