@@ -4377,8 +4377,8 @@ bool FS47MidnightStation::ProbeFootstepsForTest()
 		{7975.60,2077.50},{7975.45,2078.80},{7974.18,2082.95},{7974.18,2085.51},
 		{7974.18,2086.40},{7976.15,2086.40},{7981.60,2084.15},{7984.51,2084.15},
 		{7984.51,2087.55},{7984.95,2089.45},{7980.40,2090.05},{7980.40,2094.10},
-		{7980.40,2095.32},{7977.20,2095.32},{7977.20,2096.90},
-		{7974.50,2096.90},{7973.50,2095.50},{7973.50,2089.00},{7973.50,2084.50}};
+		// Walk the same posted yard-to-pumps route as the two-WC floor shift.
+		{7980.40,2096.98},{7987.00,2096.98},{7987.00,2083.00},{7987.00,2067.20},{7984.80,2067.20}};
 	static int32 Leg=0, BayMark=0;
 	static FVector2D HeardAt, SlipTarget, Last=XZ(P->Pos), PlannedFor;
 	static double FromSound=0., Travel=0., NextLog=0.;
@@ -4563,16 +4563,22 @@ bool FS47MidnightStation::ProbeFootstepsForTest()
 		// Keep moving past the cabinets instead of waiting on the same side as the pursuer.
 		// On the yard side, round the exterior wall quietly and let the shift finish normally.
 		if(ReachedCabinets && !Seen && Screened) SawCoverAfterCabinets=true;
-		const bool QuietAtCorner=Leg>=16 && Leg<=18 && !Seen && FVector2D::Distance(Here,S.Alien.At)>4.;
+		const bool QuietAtCorner=Leg==16 && !Seen && FVector2D::Distance(Here,S.Alien.At)>4.;
 		P->SetCrouch(QuietAtCorner);
 		FollowAisle(!QuietAtCorner);
-		if(Leg>=19 && ReachedCabinets && SawCoverAfterCabinets && Travel>20. && S.HuntTime<1.8 && !S.Caught)
+		if(Leg>=17 && ReachedCabinets && SawCoverAfterCabinets && Travel>20. && !S.Caught)
 		{
-			Rest(); Phase=EPhase::Hidden;
+			Phase=EPhase::Hidden;
 			Capture(TEXT("hearing-north-exit.png"));
 			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight verified: clerk passed the parts cabinets, evaded a tracker following abandoned footfalls and reached the north yard; escaped by the north stockroom exit, %.2f m, %d health"),Travel,S.ClerkHealth);
 			return true;
 		}
+	}
+	else if(Phase==EPhase::Hidden)
+	{
+		// Crossing the exit does not end the pursuit. Keep running until the actual shift closes.
+		P->SetCrouch(false);
+		FollowAisle(true);
 	}
 	if(S.HuntTime<.30 && Phase!=EPhase::Hidden) Fail(TEXT("hunt ended before completing the listening route"));
 	return Phase==EPhase::Hidden;

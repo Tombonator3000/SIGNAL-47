@@ -1771,7 +1771,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (Listen)
 		{
 			SawHunt=true;
-			if (!LostTracker) LostTracker=S->Station->ProbeFootstepsForTest();
+			LostTracker=S->Station->ProbeFootstepsForTest() || LostTracker;
 			return;
 		}
 		if (Brace) { S->Station->ProbeBraceForTest(); return; }
