@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include <array>
 #include "S47MidnightCrew.h"
 
 struct FS47MidnightStockTake;
@@ -60,6 +61,7 @@ public:
 	bool RetailVisibleForTest() const;
 	int32 BinVisibleForTest(int32 Row) const;
 	int32 GroceryBoxesForTest() const;
+	double PrepaidCaseClearanceForTest() const;
 	bool GroceryContentsForTest(int32 OutstandingMask,int32 HeldRow=INDEX_NONE) const;
 	int32 ShelfVisibleForTest(int32 Row) const;
 	bool CarryingStockForTest(int32 Row) const;
@@ -74,6 +76,9 @@ public:
 	void StartShiftEvents(int32 Seed, int32 Night);
 	bool OrderGroceries(int32 Price);
 	FS47MidnightStockTake ClosingStock() const;
+	void SettleBasket(bool Sold,bool ReturnToStock);
+	const std::array<int,3>& PaidGroceries() const;
+	const std::array<int,3>& ReturnedGroceries() const;
 	void RestoreStock(const FS47MidnightStockTake& Stock);
 	bool GroceryOrderAllowed() const;
 	int32 GroceryOrderCost() const;

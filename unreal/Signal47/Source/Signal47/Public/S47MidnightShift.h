@@ -43,6 +43,9 @@ private:
 	friend void S47MidnightTest::Step(US47Main*, double);
 	enum class EStage : uint8 { Off, Timecard, BetweenVisits, Serving, Pump, Dispatch, Prepare, Hunt, Close, Report };
 	US47Main* M;
+	#if !UE_BUILD_SHIPPING
+	static bool StockHandoverForTest();
+#endif
 	bool bCountyFloor=false;
 	TUniquePtr<FS47MidnightCounter> Counter;
 	TUniquePtr<FS47MidnightStation> Station;

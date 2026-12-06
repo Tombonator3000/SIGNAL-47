@@ -72,9 +72,9 @@ namespace
 
 	void WriteStock(const S47J::FObj& Card,const FS47MidnightStockTake& Stock)
 	{
-		if (!Stock.InvoiceNight) return;
+		if (!Stock.Recorded) return;
 		auto H=S47J::New();
-		S47J::Set(H,TEXT("version"),1);
+		S47J::Set(H,TEXT("version"),2);
 		S47J::Set(H,TEXT("invoiceNight"),Stock.InvoiceNight); S47J::Set(H,TEXT("paidCents"),Stock.InvoiceCents);
 		S47J::Set(H,TEXT("receivedMask"),Stock.ReceivedMask); S47J::Set(H,TEXT("unloaded"),Stock.Unloaded);
 		auto Rows=[&](const TCHAR* Key,const auto& Units,int32 N) {
@@ -82,6 +82,9 @@ namespace
 			for(int32 I=0;I<N;++I) Out.Add(Units[I]);
 			S47J::Set(H,Key,Out);
 		};
+		S47J::Set(H,TEXT("caseSize"),Stock.CaseSize);
+		S47J::Set(H,TEXT("parkedMask"),Stock.ParkedMask);
+		Rows(TEXT("caseLeft"),Stock.CaseLeft,3);
 		Rows(TEXT("shelf"),Stock.Shelf,3); Rows(TEXT("reserve"),Stock.Reserve,3); Rows(TEXT("bins"),Stock.Bins,3);
 		Rows(TEXT("openCarton"),Stock.Carton,Stock.Remaining);
 		S47J::Set(Card,TEXT("stockHandover"),H);
@@ -89,14 +92,16 @@ namespace
 
 	bool ReadStock(const S47J::FObj& Card,int32 Night,FS47MidnightStockTake& Out)
 	{
-		if (!S47J::Has(Card,TEXT("stockHandover"))) return true;
+		if (!S47J::Has(Card,TEXT("stockHandover"))) { Out={}; return true; }
 		auto H=S47J::Obj(Card,TEXT("stockHandover"));
 		FS47MidnightStockTake Stock;
-		if (S47J::Int(H,TEXT("version"))!=1) return false;
+		const int Version=S47J::Int(H,TEXT("version"));
+		if (Version!=1 && Version!=2) return false;
+		Stock.Recorded=true;
 		Stock.InvoiceNight=S47J::Int(H,TEXT("invoiceNight"));
 		Stock.InvoiceCents=S47J::Int(H,TEXT("paidCents"));
 		Stock.ReceivedMask=S47J::Int(H,TEXT("receivedMask"),-1);
-		if (Stock.InvoiceNight<1 || Stock.InvoiceNight>=Night || Stock.InvoiceCents<=0 ||
+		if (Stock.InvoiceNight<0 || Stock.InvoiceNight>=Night || Stock.InvoiceCents<0 || (Stock.InvoiceNight>0)!=(Stock.InvoiceCents>0) ||
 			Stock.ReceivedMask<0 || Stock.ReceivedMask>7 || !H->TryGetBoolField(TEXT("unloaded"),Stock.Unloaded) ||
 			(Stock.ReceivedMask && !Stock.Unloaded)) return false;
 		auto Rows=[&](const TCHAR* Key,auto& Units,int32 Limit,bool Fixed) {
@@ -115,6 +120,28 @@ namespace
 			!Rows(TEXT("reserve"),Stock.Reserve,FS47MidnightRetail::RowCapacity,true) ||
 			!Rows(TEXT("bins"),Stock.Bins,FS47MidnightRetail::BinCapacity,true) ||
 			!Rows(TEXT("openCarton"),Stock.Carton,FS47MidnightRetail::RowCount-1,false)) return false;
+		if (Version==1)
+		{
+			if (!Stock.InvoiceNight) return false;
+			Stock.CaseSize=1;
+			for(int Row=0;Row<3;++Row) Stock.CaseLeft[Row]=(Stock.ReceivedMask&(1<<Row)) ? 0 : 1;
+		}
+		else
+		{
+			Stock.CaseSize=S47J::Int(H,TEXT("caseSize"),-1);
+			Stock.ParkedMask=S47J::Int(H,TEXT("parkedMask"),-1);
+			if ((Stock.CaseSize!=1 && Stock.CaseSize!=FS47MidnightRetail::SupplierCaseSize && Stock.CaseSize!=0) ||
+				(Stock.CaseSize>0)!=(Stock.InvoiceNight>0) || Stock.ParkedMask<0 || Stock.ParkedMask>7 ||
+				!Rows(TEXT("caseLeft"),Stock.CaseLeft,Stock.CaseSize,true)) return false;
+			int Empty=0,Partial=0;
+			for(int Row=0;Row<3 && Stock.CaseSize;++Row)
+			{
+				if (!Stock.CaseLeft[Row]) Empty|=1<<Row;
+				else if(Stock.CaseLeft[Row]<Stock.CaseSize) Partial|=1<<Row;
+			}
+			if (Stock.ReceivedMask!=Empty || Stock.ParkedMask!=Partial || (Partial && !Stock.Unloaded) ||
+				(!Stock.InvoiceNight && Stock.Unloaded)) return false;
+		}
 		Out=Stock; return true;
 	}
 
@@ -148,6 +175,26 @@ FS47MidnightShift::FS47MidnightShift(US47Main* Main) : M(Main),
 FS47MidnightShift::~FS47MidnightShift() = default;
 
 FString FS47MidnightShift::ProfileFile() const { return M->Flow->Saves.Dir / TEXT("caliche-night-shift.json"); }
+
+#if !UE_BUILD_SHIPPING
+bool FS47MidnightShift::StockHandoverForTest()
+{
+	FS47MidnightRetail Initial; FS47MidnightStockTake Stock,Back;
+	Initial.CloseStock(Stock); Stock.Shelf[0]=1;
+	auto Card=S47J::New(); WriteStock(Card,Stock);
+	if(!ReadStock(Card,6,Back) || !Back.Recorded || Back.InvoiceNight || Back.Shelf!=Stock.Shelf) return false;
+
+	// The old format stores completion bits only. Each unset bit is one paid single pack.
+	auto Legacy=S47J::Obj(Card,TEXT("stockHandover"));
+	Legacy->RemoveField(TEXT("caseSize")); Legacy->RemoveField(TEXT("caseLeft")); Legacy->RemoveField(TEXT("parkedMask"));
+	S47J::Set(Legacy,TEXT("version"),1); S47J::Set(Legacy,TEXT("invoiceNight"),5); S47J::Set(Legacy,TEXT("paidCents"),1100);
+	S47J::Set(Legacy,TEXT("receivedMask"),1); S47J::Set(Legacy,TEXT("unloaded"),true);
+	if(!ReadStock(Card,6,Back) || Back.CaseLeft!=std::array<int,3>{0,1,1} || Back.CaseSize!=1 || Back.ParkedMask) return false;
+	auto Updated=S47J::New(); WriteStock(Updated,Back);
+	if(!ReadStock(Updated,6,Back) || Back.CaseSize!=1 || Back.CaseLeft!=std::array<int,3>{0,1,1}) return false;
+	return ReadStock(S47J::New(),6,Back) && !Back.Recorded;
+}
+#endif
 
 bool FS47MidnightShift::WriteProgress(int32 NextNight)
 {
@@ -320,6 +367,12 @@ void FS47MidnightShift::OpenTimecard()
 	}
 	if(Night>=5 && Night<10) Rows.Add(Small(Station->PayrollRoster()));
 	if(!SignedPayroll.IsEmpty()) Rows.Add(Small(TEXT("Previous closing carbon   /   ")+SignedPayroll));
+	if (SignedStock.Recorded && !SignedStock.InvoiceNight)
+	{
+		Rows.Add(Small(FString::Printf(TEXT("Signed stock / cola, crackers, AA: shelf %d/%d/%d, reserve %d/%d/%d, backroom %d/%d/%d."),
+			SignedStock.Shelf[0],SignedStock.Shelf[1],SignedStock.Shelf[2],SignedStock.Reserve[0],SignedStock.Reserve[1],
+			SignedStock.Reserve[2],SignedStock.Bins[0],SignedStock.Bins[1],SignedStock.Bins[2])));
+	}
 	if(SignedStock.InvoiceNight)
 	{
 		Rows.Add(Small(Station->GroceryOrderSlip()));
@@ -911,7 +964,12 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 		else if (Action==ES47MidnightAction::Serve) Station->SaleSound();
 		else M->Audio->Sfx(TEXT("click"), FS47Sound{.Gain=.3f});
 	}
-	if(Action==ES47MidnightAction::Serve && !Counter->HasCustomer()) Station->HandOverGroceries();
+	if(!Counter->HasCustomer())
+	{
+		const bool Sale=Action==ES47MidnightAction::Serve;
+		Station->SettleBasket(Sale,Action==ES47MidnightAction::Refuse || Action==ES47MidnightAction::RefuseDinerClaim);
+		if (Sale) Station->HandOverGroceries();
+	}
 	Station->ShowBasket(*Counter);
 	if (Counter->HasCustomer())
 	{
@@ -1040,10 +1098,12 @@ void FS47MidnightShift::OpenStationBook()
 		{
 			const int32 Quote=GroceryPrice();
 			Rows.Add(Text(FString::Printf(TEXT("CALICHE SUPPLY / Mixed grocery lot %s / available %s"),*Money(Quote),*Money(BuyingCash()))));
-			Rows.Add(Small(TEXT("One cola, one pack of chile crackers and one AA battery pack. Open the service shutter for the truck, then carry each labelled tray to its bin.")));
+			const int RetailValue=FS47MidnightRetail::SupplierCaseSize*(FS47MidnightCounter::UnitPriceCents(6)+FS47MidnightCounter::UnitPriceCents(1)+FS47MidnightCounter::UnitPriceCents(2));
+			Rows.Add(Small(FString::Printf(TEXT("Shelf value if all 45 units sell: %s."),*Money(RetailValue))));
+			Rows.Add(Small(TEXT("Three cases of 15: cola, chile crackers and AA batteries. Open the service shutter, then carry each case to its bin. Unpack what fits; the rest stays on the lower rack.")));
 			if (Stage==EStage::Serving || Stage==EStage::BetweenVisits)
 			{
-				Rows.Add(Button(TEXT("Buy three grocery packs"),[Weak] {
+				Rows.Add(Button(TEXT("Buy three cases / 45 units"),[Weak] {
 					if(const auto S=Weak.Pin())
 					{
 						const int32 Price=S->GroceryPrice();

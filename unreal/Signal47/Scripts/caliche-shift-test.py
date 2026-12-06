@@ -22,8 +22,10 @@ ROUTES = {
     "tall-provoked": (3, ["TallClerkTest", "TallProvoke"], "S47 Midnight tall-clerk PASS: restored circuit, waited for door, hit stationary clerk, verified pursuit and injury, one receipt"),
     "order-insufficient": (5, ["OrderFundsTest"], "S47 Midnight order funds PASS:"),
     "order-carry": (5, ["OrderCarryTest"], "S47 Midnight order carry PASS:"),
+    "order-legacy": (6, ["OrderLegacyTest"], "S47 Midnight wholesale v1 PASS:"),
+    "order-wholesale": (5, ["OrderWholesaleTest"], "S47 Midnight wholesale PASS:"),
     "order-delivery": (5, ["OrderDeliveryTest"], "S47 Midnight order delivery PASS:"),
-    "stock-count": (5, ["StockCountTest"], "S47 Midnight verified backroom: four counted, discrepancy corrected, wrong SKU rejected, one received pack taken by a shopper, receiving $1.50."),
+    "stock-count": (5, ["StockCountTest"], "S47 Midnight verified backroom: four counted, discrepancy corrected, wrong SKU rejected, 0 hand-placed packs sold, receiving $1.50."),
     "rooms": (1, ["RoomsTest"], "S47 Midnight PASS: walked from till through workshop shutter"),
     "backroom-hunt": (1, ["BackroomHuntTest"], "S47 Midnight PASS: backroom tracker saw clerk, entered stockroom and lost sight during north exit"),
     "fullwalk-goods": (1, ["FullWalkTest", "CardPixelTest", "PackageTest"], "S47 Midnight full walk PASS:"),
@@ -63,7 +65,21 @@ def main():
     binary.add_argument("--game", type=Path, help="Packaged Signal47 launcher")
     binary.add_argument("--editor", type=Path, help="UnrealEditor executable to run with -game")
     parser.add_argument("--case-save", type=Path, help="Copy one case slot into the test profile and verify it after the shift")
+    parser.add_argument("--midnight-card", type=Path, help="Copy the signed D295 order-carry v1 card into an isolated order-legacy profile")
     args = parser.parse_args()
+    if (args.route == "order-legacy") != bool(args.midnight_card):
+        parser.error("order-legacy requires --midnight-card with the D295 order-carry result")
+    source_digest = None
+    if args.midnight_card:
+        if not args.midnight_card.is_file():
+            parser.error("Signed midnight card does not exist")
+        raw = args.midnight_card.read_bytes()
+        expected_lot = {"version": 1, "invoiceNight": 5, "paidCents": 1100, "receivedMask": 1, "unloaded": True,
+                        "shelf": [1, 1, 0], "reserve": [1, 2, 2], "bins": [1, 2, 1], "openCarton": [1, 2, 0, 1, 2, 0, 2]}
+        card = json.loads(raw)
+        if (card.get("night"), card.get("seed"), card.get("floatCents"), card.get("stockHandover")) != (6, 54, 0, expected_lot):
+            parser.error("Expected the signed D295 G-05 order-carry timecard")
+        source_digest = hashlib.sha256(raw).hexdigest()
     launcher = (args.editor or args.game or Path.home() / "Games/Signal47/Linux/Signal47.sh").resolve()
     if not launcher.is_file():
         parser.error(f"Executable missing: {launcher}")
@@ -71,7 +87,7 @@ def main():
         parser.error("Pass a separate case slot JSON file with --case-save")
 
     night, flags, marker = ROUTES[args.route]
-    seed = {"stock-count": 61, "stock-payroll": 54, "order-insufficient": 54, "order-delivery": 54, "order-carry": 54}.get(args.route, 47)
+    seed = {"stock-count": 61, "stock-payroll": 54, "order-insufficient": 54, "order-delivery": 54, "order-carry": 54, "order-wholesale": 54, "order-legacy": 54}.get(args.route, 47)
     with HeavyReservation(f"Caliche Night Shift {args.route}") as lease:
         os.environ.update(lease.environment())
         require_idle()
@@ -80,7 +96,13 @@ def main():
         slots, shots = profile / "Saved/SaveGames", run / "shots"
         slots.mkdir(parents=True)
         shots.mkdir()
-        (slots / "caliche-night-shift.json").write_text(json.dumps({"format": 1, "seed": seed, "night": night}))
+        midnight = slots / "caliche-night-shift.json"
+        if args.midnight_card:
+            midnight.write_bytes(raw)
+            if checksum(midnight) != source_digest:
+                raise RuntimeError("Signed card copy is not byte-identical")
+        else:
+            midnight.write_text(json.dumps({"format": 1, "seed": seed, "night": night}))
         if args.case_save:
             fixture = slots / args.case_save.name
             shutil.copyfile(args.case_save, fixture)
@@ -99,9 +121,19 @@ def main():
         hits = [line for line in lines if marker in line]
         failed = any("Midnight FAIL:" in line or "Midnight walk FAIL:" in line or "Midnight full walk FAIL:" in line for line in lines)
         verified = not args.case_save or fixture.is_file() and checksum(fixture) == before
+        signed_digest = None
+        if args.midnight_card:
+            end_card = json.loads(midnight.read_text())
+            saved = end_card.get("stockHandover", {})
+            verified = (verified and checksum(args.midnight_card) == source_digest and end_card.get("night") == 7 and
+                        saved.get("version") == 2 and saved.get("caseSize") == 1 and saved.get("caseLeft") == [0, 0, 1] and
+                        saved.get("receivedMask") == 3 and saved.get("parkedMask") == 0 and saved.get("paidCents") == 1100)
+            signed_digest = checksum(midnight)
         passed = result["returncode"] == 0 and not result["stop_reason"] and bool(hits) and not failed and verified
         receipt = {"route": args.route, "seed": seed, "night": night, "pass": passed, "seconds": result["wall_seconds"],
                    "exit": result["returncode"], "stop_reason": result["stop_reason"], "checks": hits, "log": str(log)}
+        if args.midnight_card:
+            receipt.update(input_card_sha256=source_digest, signed_card_sha256=signed_digest)
         (run / "result.json").write_text(json.dumps(receipt, indent=2) + "\n")
         print(hits[-1] if passed else f"Failed. See {log}")
         return 0 if passed else 1
