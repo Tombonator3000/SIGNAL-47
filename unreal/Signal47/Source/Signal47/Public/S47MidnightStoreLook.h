@@ -1,10 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
-#include "UObject/StrongObjectPtr.h"
 
 class URectLightComponent;
-class UStaticMeshComponent;
-class UMaterialInterface;
 class US47Main;
 
 // Local practicals and sounds used by the Caliche clerk, removed at clock-out.
@@ -19,15 +16,5 @@ public:
 	void SaleSound(US47Main* Main) const;
 
 private:
-	struct FTube
-	{
-		TWeakObjectPtr<URectLightComponent> Light;
-		FColor Original;
-	};
-	TArray<FTube> Tubes;
-	TWeakObjectPtr<UStaticMeshComponent> PanelMesh;
-	TWeakObjectPtr<UMaterialInterface> AppliedPaint;
-	TStrongObjectPtr<UMaterialInterface> PriorWallOverride;
-	int32 PanelSlot=INDEX_NONE;
-	TWeakObjectPtr<URectLightComponent> CounterLight, DoorLight;
+	TWeakObjectPtr<URectLightComponent> DoorLight;
 };
