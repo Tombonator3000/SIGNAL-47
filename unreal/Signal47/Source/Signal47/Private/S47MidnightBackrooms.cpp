@@ -103,13 +103,14 @@ void FS47MidnightBackrooms::Sign(const TCHAR* Words,FVector At,double Yaw,float 
 	T->SetTextRenderColor(FColor(229,219,177));
 	T->SetWorldLocationAndRotation(S47Three::ToUE(At),FRotator(0,Yaw,0));
 }
-void FS47MidnightBackrooms::Light(double X,double Z,double H,double Radius,float Lumens)
+UPointLightComponent* FS47MidnightBackrooms::Light(double X,double Z,double H,double Radius,float Lumens)
 {
 	auto* L=Part<UPointLightComponent>();
 	L->SetWorldLocation(S47Three::ToUE(X,H-.24,Z)); L->SetAttenuationRadius(Radius*100.);
 	L->SetIntensityUnits(ELightUnits::Lumens); L->SetIntensity(Lumens);
 	L->SetLightColor(FLinearColor(.95,1.,.86)); L->SetCastShadows(true);
 	Lights.Add(L);
+	return L;
 }
 void FS47MidnightBackrooms::Cubicle(int32 I)
 {
@@ -443,12 +444,18 @@ void FS47MidnightBackrooms::WestWing()
 			return Box(Face+Out*Offset+FVector(0,Up,0),
 				Public?FVector(Width,Height,Depth):FVector(Depth,Height,Width),Mat);
 		};
-		Trim(1.86,.31,.035,0.,.018,TEXT("SteelDark"));
+		Trim(1.86,.31,.035,0.,.018,TEXT("Rubber"));
 		Sign(Public?TEXT("CUSTOMER RESTROOMS"):TEXT("GOODS RECEIVING"),Face+Out*.045,Public?-90.:180.,14.f);
-		Trim(.65,.045,.46,.235,.223,TEXT("Galv"));
-		Tubes.Add(Trim(.49,.023,.12,.202,.37,TEXT("InTube")));
-		const FVector Lamp=Face+Out*.37;
-		Light(Lamp.X,Lamp.Z,Face.Y+.41,3.2,165.);
+		Trim(1.62,.045,.35,.26,.17,TEXT("Galv"));
+		Trim(1.62,.068,.025,.235,.333,TEXT("Galv"));
+		Tubes.Add(Trim(1.42,.018,.065,.224,.255,TEXT("InTube")));
+		const FVector Along=Public?FVector(1,0,0):FVector(0,0,1);
+		for(double Offset:{-.46,.46})
+		{
+			const FVector Lamp=Face+Out*.255+Along*Offset;
+			auto* Wash=Light(Lamp.X,Lamp.Z,Face.Y+.445,2.6,32.);
+			Wash->SetSpecularScale(0.f);
+		}
 		Trim(1.72,.30,.032,0.,-.139,TEXT("SteelDark"));
 		Sign(Public?TEXT("EXIT  /  PUMPS"):TEXT("EXIT  /  DELIVERIES"),
 			Face-Out*.166,Public?90.:0.,12.f);

@@ -1004,6 +1004,28 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (ShotDir.StartsWith(TEXT("/tmp/")) || ShotDir.StartsWith(FPlatformProcess::UserDir()))
 			FScreenshotRequest::RequestScreenshot(ShotDir / (FString(Name) + TEXT(".png")), true, false);
 	};
+	if(FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWestSignTest")) && S->Stage!=Stage::Timecard && !M->UI->Modal())
+	{
+		// Fixed photographic fixtures at ordinary exterior approach distance.
+		static int32 SignFrame=0;
+		auto* W=M->Player.Get();
+		if(SignFrame==0 || SignFrame==2)
+		{
+			const bool Goods=SignFrame==2;
+			W->Place(Goods?7962.80:7971.30,Goods?2075.12:2063.36,0.);
+			const FVector D=FVector(Goods?7966.79:7971.30,7.78,Goods?2075.12:2067.41)-FVector(W->Pos.X,W->FloorY+W->Eye,W->Pos.Z);
+			W->Yaw=FMath::Atan2(-D.X,-D.Z);
+			W->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+		}
+		else if(SignFrame==1) Shot(TEXT("west-sign-customer"));
+		else if(SignFrame==3) Shot(TEXT("west-sign-goods"));
+		else
+		{
+			UE_LOG(LogTemp,Display,TEXT("S47 west sign frames saved from both exterior ramps"));
+			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0);
+		}
+		++SignFrame; Next=Now+.8; return;
+	}
 	// Observe the ticket-triggered visitor, then approach using the walker's ordinary movement.
 	static const bool YardSight=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightYardSightTest"));
 	if(YardSight && S->Night==1 && S->Stage==Stage::Serving && !M->UI->Modal())

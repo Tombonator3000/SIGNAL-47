@@ -45,7 +45,7 @@ private:
 	};
 	TArray<FIndoorPlant> IndoorPlants;
 	TWeakPtr<class FS47Flora> RoadFlora;
-	void Light(double X,double Z,double Ceiling,double Radius,float Lumens);
+	UPointLightComponent* Light(double X,double Z,double Ceiling,double Radius,float Lumens);
 	void Wall(double X0,double X1,double Z0,double Z1,double Bottom,double Top);
 	void Floor(double X0,double X1,double Z0,double Z1,double Y0,double Y1,bool AlongX=false);
 	void Block(double X0,double X1,double Z0,double Z1,const FString& Id);
