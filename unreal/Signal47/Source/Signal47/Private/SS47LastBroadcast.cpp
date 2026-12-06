@@ -1121,9 +1121,12 @@ namespace
 				+SOverlay::Slot().VAlign(VAlign_Bottom).Padding(3,0,3,2)[SNew(SBox).HeightOverride(5)
 					[SNew(SBorder).Padding(0).BorderImage(Box(C(0x362819,.46f),FLinearColor::Transparent,0,2))]]
 				+SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
-					[SNew(SVerticalBox)
-						+SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Print(Jack==0?TEXT("LINE A"):TEXT("LINE B"),Term(29,2),Letter)]
-						+SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Print(Legend,Term(18,2),Letter)]];
+					[SNew(SHorizontalBox)
+						+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4,0,10,0)
+						[SNew(STextBlock).Text(FText::FromString(Jack==0?TEXT("LINE A"):TEXT("LINE B")))
+							.Font(Term(25,2)).ColorAndOpacity(Letter).AutoWrapText(false)]
+						+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,4,0)
+						[SNew(STextBlock).Text(FText::FromString(Legend)).Font(Term(18,2)).ColorAndOpacity(Letter).AutoWrapText(false)]];
 			const auto Cap=SNew(SBox).HeightOverride(76)
 				[SNew(SBorder).Padding(3).BorderImage_Lambda([this,Action] {
 					return Box(Action!=INDEX_NONE && Selected==Action?FLinearColor::White:C(0x807961),C(0x211e19),1,7);
