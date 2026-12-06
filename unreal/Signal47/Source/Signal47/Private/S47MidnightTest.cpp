@@ -759,6 +759,12 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	}
 	if (LastStage != int32(S->Stage))
 	{
+		if (Listen && LastStage == int32(Stage::Hunt))
+		{
+			M->Player->TestMove.Reset();
+			M->Player->bTestRun = false;
+			M->Player->SetCrouch(false);
+		}
 		LastProgress = Now; LastStage = int32(S->Stage);
 		UE_LOG(LogTemp, Display, TEXT("S47 Midnight test stage %d, %d tickets, %d jobs"), LastStage, S->Counter->Completed(), S->Station->WorkDone());
 	}
