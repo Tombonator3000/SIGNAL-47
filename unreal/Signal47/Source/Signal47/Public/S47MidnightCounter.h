@@ -1,6 +1,6 @@
 #pragma once
 
-#include "CoreMinimal.h"
+#include "S47MidnightProducts.h"
 
 enum class ES47MidnightAction : uint8
 {
@@ -50,7 +50,6 @@ public:
 	int32 WrongRefusals() const { return LocalsRefused; }
 	int32 AliensStopped() const { return AlienIncidents; }
 	int32 IncidentLossCents() const { return LocalIncidents * 1500; }
-	static int32 UnitPriceCents(int32 Product);
 	int32 StockLossCents() const { return StockLoss; }
 	ES47MapPacket MapPacket() const;
 	int32 SalesCents() const { return TillCents; }
@@ -73,22 +72,22 @@ public:
 	int32 DistinctDriverChecks() const { return DriverChecks.Num(); }
 	FString FirstCustomerHint(bool bViewedRecord) const;
 	static constexpr int32 MaxBasketSize = 3;
-	int32 BasketSize() const;
-	int32 ProductAtSlot(int32 Slot) const;
-	int32 ProductOnTicket(int32 Slot) const;
+	TConstArrayView<FS47CheckoutLine> Basket() const;
+	int32 BasketSize() const { return Basket().Num(); }
+	ES47Product ProductAtSlot(int32 Slot) const;
+	ES47Product ProductOnTicket(int32 Slot) const;
 	FString ProductNameAtSlot(int32 Slot) const;
 	bool ScanSlot(int32 Slot);
-	int32 BaggedCount() const { return Scanned; }
+	int32 BaggedCount() const;
 	int32 Subtotal() const { return SubtotalCents; }
 	FString RegisterDisplay() const;
 	FString RegisterLines() const;
-	int32 NextProduct() const;
+	ES47Product NextProduct() const;
 	int32 ShelfRequest() const;
 	FString RemoveUnavailable(int32 MissingRows);
 	void VisitGroceryDisplay(const FS47MidnightReview& Shop);
 	FString ExtraFromDisplay() const;
 	FString LastShopReview() const;
-	FString NextProductName() const;
 	FString Summary() const;
 	static TArray<int32> FindAccounts(const FString& Search);
 	static FString AccountLabel(int32 Index);
@@ -126,9 +125,13 @@ private:
 		bool bWrongTurn = false;
 		bool bAskedToTurn = false;
 		bool bDinerVisitor = false, bAskedDiner = false, bShownClipping = false, bFiledDiner = false;
-		TArray<int32> Products;
+		TArray<FS47CheckoutLine> Lines;
+		bool Contains(ES47Product Product) const
+		{
+			return Lines.ContainsByPredicate([Product](const FS47CheckoutLine& Line) { return Line.Product==Product; });
+		}
 		FString ShopComment;
-		int32 DisplayExtra=INDEX_NONE;
+		ES47Product DisplayExtra=ES47Product::None;
 		bool bServed = false;
 		bool bShot = false;
 		bool bPaperPermit = false;
@@ -146,8 +149,7 @@ private:
 	int32 AlienIncidents = 0;
 	int32 TillCents = 0;
 	int32 TargetCents = 0;
-	int32 Scanned = 0;
-	TBitArray<> BaggedSlots;
+	int32 NextSlot() const;
 	int32 SubtotalCents = 0;
 	bool bAtCounter = false;
 	bool bReadCard = false;

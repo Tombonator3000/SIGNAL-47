@@ -9,6 +9,17 @@ Denne fila gjelder alt under `unreal/`. For denne mappa erstatter den Unity-regl
 - Bygg ikke editor-målet mens editoren er åpen.
 - Test etter risiko, bestemt av Tom 28. oktober 2026, skjerpet 30. oktober: under utvikling er fart og iterasjon viktigere enn bevis. Én tung jobb om gangen og ingen tester samtidig med Toms spilløkt.
 
+## Enkelhet, typer og lint
+
+Samme regel gjelder for kode skrevet av mennesker og med KI. Forfatteren leser hele diffen og prøver den berørte spillreisen.
+
+- Utfordre hver abstraksjon i den berørte flyten. Behold et lag bare når det eier data eller regler som faktisk trengs. Samle dupliserte regler og data med samme eier.
+- Bruk `enum class` for navngitte spilltilstander og tydelige typer for ID-er og verdier med ulike roller. Når tilstandene har ulike data, bruk en diskriminert union som `TVariant` med ett navngitt struct per alternativ. Dekk alle alternativer eksplisitt. Valider tall og strenger ved grensene mot lagring, UI og nett.
+- Ved en forenkling måles kodelinjer og beslutningspunkter før og etter i samme funksjonelle omfang. Ta med kode som flyttes eller erstattes. Behold lesbare linjer og målrettede prøver av eksisterende atferd.
+- Kjør `bash Tools/mergegate/syntaxcheck.sh . <base>` fra reporoten med endringene i Git-diffen. Den eksisterende Unreal-gaten kjører sjekken før bygg. Ufullstendige enum-switcher på endrede linjer feiler lint, også med `default`. Gå manuelt gjennom brukerne når en enum eller variant utvides, særlig kode utenfor diffen. Manglende verktøy eller responsfiler gir en hoppet over kontroll, som oppgis ved levering.
+
+[GitHub om gjennomgang av KI-generert kode](https://docs.github.com/en/copilot/tutorials/review-ai-generated-code) · [Google om design og kompleksitet i kodegjennomgang](https://google.github.io/eng-practices/review/reviewer/looking-for.html) · [Clang om enum-switcher](https://clang.llvm.org/docs/DiagnosticsReference.html#wswitch-enum).
+
 ## Gjenbruk først, bestemt av Tom 31. oktober 2026
 
 Ved nye bygninger eller ombygging: bruk [arbeidsmalen for Blender og Unreal](../Docs/Active/Guides/BLENDER_BUILDING_WORKFLOW.md), vedtatt av Tom 4. november. Fyll inn oppdragets omfang; malen starter ikke modellarbeid på egen hånd.

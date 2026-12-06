@@ -51,7 +51,7 @@ def print_atlas():
     path = directory / (texture_name + ".png")
     env = {k:v for k,v in os.environ.items() if k not in ("PYTHONHOME","PYTHONPATH")}
     subprocess.run(["python3", str(HERE.parent/"fx"/"paint_packages.py"),
-                    str(HERE.parents[1]/"Content"/"Fonts"), str(path), "--detail"],
+                    str(HERE.parents[1]/"Content"/"Fonts"), str(path)],
                    env=env, check=True)
     task = ue.AssetImportTask()
     task.filename = str(path)
@@ -80,7 +80,7 @@ def print_material(atlas):
         inputs.append(pin)
     uv.set_editor_property("inputs", inputs)
     uv.set_editor_property("code", """
-int sku = clamp((int)round(StockLine), 1, 11);
+int sku = clamp((int)round(StockLine), 1, 15);
 float v = 1.0 - Pattern.y;
 bool reverse = v > 1.002;
 float localV = reverse ? v-1.0 : v;
@@ -127,7 +127,7 @@ def import_goods():
         for mat in materials.values():
             save_material(mat)
         paths = sorted(directory.glob("SM_CalicheGoods_*.fbx"))
-        assert len(paths) == 11, paths
+        assert len(paths) == 15, paths
         for path in paths:
             mesh = R.import_mesh(path, FOLDER)
             has_print = False

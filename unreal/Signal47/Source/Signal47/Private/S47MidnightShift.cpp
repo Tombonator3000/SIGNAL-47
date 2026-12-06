@@ -992,7 +992,8 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 	if(!Counter->HasCustomer())
 	{
 		const bool Sale=Action==ES47MidnightAction::Serve;
-		Station->SettleBasket(Sale,Action==ES47MidnightAction::Refuse || Action==ES47MidnightAction::RefuseDinerClaim);
+		const bool Refused=Action==ES47MidnightAction::Refuse || Action==ES47MidnightAction::RefuseDinerClaim;
+		Station->SettleBasket(Sale ? ES47BasketOutcome::Sold : Refused ? ES47BasketOutcome::Returned : ES47BasketOutcome::Forfeited);
 		if (Sale)
 		{
 			LastRegisterSlip=Counter->LatestDetail()+TEXT("\n")+Itemized;
@@ -1112,7 +1113,7 @@ void FS47MidnightShift::OpenCashRegister(bool bFromPC)
 	auto Close=[Weak] { if(auto S=Weak.Pin()) S->M->UI->Close(); };
 	auto Back=[Weak,bFromPC] { if(auto S=Weak.Pin()) { if (bFromPC) S->OpenTerminal(); else S->M->UI->Close(); } };
 	const bool Ticket=Stage==EStage::Serving && Counter->HasCustomer() && Station->AtCounter();
-	const bool Ready=!bFromPC && Ticket && Counter->NextProduct()==INDEX_NONE;
+	const bool Ready=!bFromPC && Ticket && Counter->NextProduct()==ES47Product::None;
 	const auto Print=[](const FString& Line,float Size) -> FW {
 		return Readable(SNew(STextBlock).Text(FText::FromString(Line)).Font(S47Game::Term(Size))
 			.ColorAndOpacity(S47Game::C(0xffc16a)).AutoWrapText(true));
@@ -1123,7 +1124,7 @@ void FS47MidnightShift::OpenCashRegister(bool bFromPC)
 		Rows.Add(Print(FString::Printf(TEXT("TICKET %02d     %d OF %d ITEMS BAGGED"),Counter->Completed()+1,Counter->BaggedCount(),Counter->BasketSize()),23));
 		Rows.Add(Print(Counter->RegisterLines(),22));
 		Rows.Add(Print(TEXT("SUBTOTAL  ")+Money(Counter->Subtotal()),32));
-		if (Counter->NextProduct()!=INDEX_NONE) Rows.Add(Print(TEXT("Scan each item at the belt, then ring up the sale at the register."),18));
+		if (Counter->NextProduct()!=ES47Product::None) Rows.Add(Print(TEXT("Scan each item at the belt, then ring up the sale at the register."),18));
 	}
 	else Rows.Add(Print(TEXT("No open ticket."),25));
 	if (!LastRegisterSlip.IsEmpty()) Rows.Add(Print(TEXT("LAST RECEIPT\n")+LastRegisterSlip,19));
@@ -1138,7 +1139,7 @@ void FS47MidnightShift::OpenCashRegister(bool bFromPC)
 	const int32 Visit=Counter->Completed();
 	const auto Pay=Button(TEXT("Take payment"),[Weak,Visit] {
 		if(auto S=Weak.Pin(); S && S->Stage==EStage::Serving && S->Counter->HasCustomer() && S->Station->AtCounter() && S->Station->RegisterInReach()
-			&& S->Counter->Completed()==Visit && S->Counter->NextProduct()==INDEX_NONE) S->ResolveVisit(ES47MidnightAction::Serve,true);
+			&& S->Counter->Completed()==Visit && S->Counter->NextProduct()==ES47Product::None) S->ResolveVisit(ES47MidnightAction::Serve,true);
 	},Ready,Ready);
 	TArray<FW> Navigation{Button(TEXT("Return to counter"),Close,!Ready)};
 	const auto Footer=Two(Col(Navigation,3.f),Pay);
@@ -1189,7 +1190,7 @@ void FS47MidnightShift::OpenStationBook(bool bShelfLog)
 		{
 			const int32 Quote=GroceryPrice();
 			Rows.Add(Forms::Ink(FString::Printf(TEXT("CALICHE SUPPLY / Mixed grocery lot %s / available %s"),*Money(Quote),*Money(BuyingCash()))));
-			const int RetailValue=FS47MidnightRetail::SupplierCaseSize*(FS47MidnightCounter::UnitPriceCents(6)+FS47MidnightCounter::UnitPriceCents(1)+FS47MidnightCounter::UnitPriceCents(2));
+			const int RetailValue=FS47MidnightRetail::SupplierCaseSize*(S47Products::Get(ES47Product::Cola).Cents+S47Products::Get(ES47Product::Crackers).Cents+S47Products::Get(ES47Product::Batteries).Cents);
 			Rows.Add(Forms::Note(FString::Printf(TEXT("Shelf value if all 45 units sell: %s."),*Money(RetailValue))));
 			Rows.Add(Forms::Note(TEXT("Three cases of 15: cola, chile crackers and AA batteries. Open the west receiving door, then carry each case to its labelled bin. Unpack what fits; the rest stays on the lower rack.")));
 			if (Stage==EStage::Serving || Stage==EStage::BetweenVisits)
@@ -1589,7 +1590,7 @@ FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 			if (Target) *Target=Station->ProductMesh(Slot);
 			return TEXT("Scan and bag ") + Counter->ProductNameAtSlot(Slot);
 		}
-		if (Station->RegisterInReach()) return (Counter->NextProduct()==INDEX_NONE ? TEXT("Ring up sale   ") : TEXT("Open cash register   ")) + Counter->RegisterDisplay();
+		if (Station->RegisterInReach()) return (Counter->NextProduct()==ES47Product::None ? TEXT("Ring up sale   ") : TEXT("Open cash register   ")) + Counter->RegisterDisplay();
 		if (Station->DriverInReach())
 		{
 			if (Target) *Target=Station->DriverMesh();
@@ -1704,7 +1705,7 @@ void FS47MidnightShift::Use()
 		if (Slot!=INDEX_NONE) { ResolveVisit(ES47MidnightAction::Scan, true, Slot); return; }
 		if (Station->RegisterInReach())
 		{
-			if (Counter->NextProduct()==INDEX_NONE) ResolveVisit(ES47MidnightAction::Serve,true);
+			if (Counter->NextProduct()==ES47Product::None) ResolveVisit(ES47MidnightAction::Serve,true);
 			else OpenCashRegister();
 			return;
 		}

@@ -264,7 +264,7 @@ void S47MidnightTest::FullWalk(US47Main* M,double Dt)
 			FVector Bag, Customer; bool ClearView=false;
 			if (!HandoverSeen && S->Stage==Stage::Serving && Now-Since<1.) break;
 			if (!S->Station->CarriedPrintForTest(BoughtPack.Get(),Bag,Customer,ClearView)
-				|| !S47MidnightPackaging::HasPrint(BoughtPack.Get(),2))
+				|| !S47MidnightPackaging::HasPrint(BoughtPack.Get(),ES47Product::Batteries))
 			{ Fail(TEXT("The AA package did not stay attached to the leaving customer's bag")); return; }
 			if (!HandoverSeen) { OldBag=Bag; OldCustomer=Customer; HandoverSeen=true; }
 			const FVector Target=(Customer+Bag)*.5-Walker->EyeUE();
@@ -411,7 +411,7 @@ void S47MidnightTest::FullWalk(US47Main* M,double Dt)
 				const FString Prompt=Look(Marks[0]);
 				if (Prompt!=TEXT("Scan and bag AA batteries")) break;
 				BoughtPack=Cast<UStaticMeshComponent>(S->Station->ProductMesh(0));
-				if (!BoughtPack.IsValid() || !S47MidnightPackaging::HasPrint(BoughtPack.Get(),2))
+				if (!BoughtPack.IsValid() || !S47MidnightPackaging::HasPrint(BoughtPack.Get(),ES47Product::Batteries))
 				{ Fail(TEXT("Targeted AA cells lack their printed wrapper")); return; }
 				if (!S->Station->FocusIsOnForTest(BoughtPack.Get())) break;
 				FScreenshotRequest::RequestScreenshot(PackageFolder/TEXT("walk-targeted-aa-pack.png"),true,false);

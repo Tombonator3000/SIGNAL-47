@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-# These numbers are the checkout's existing twelve stock lines.
+# The native checkout keeps these stock lines in the same order.
 GOODS = [
     None,  # Coffee is already printed on the existing ceramic mug.
     ("MESA", "CHILE", "CRACKERS", "#dbad46", "#712f22", "#3a482c", "NET WT 6 OZ"),
@@ -18,6 +18,10 @@ GOODS = [
     ("CALICHE", "HOSE", "TAPE", "#497071", "#f0dbb5", "#364541", "REPAIR ROLL"),
     ("MESA", "SALTED", "PEANUTS", "#aa4934", "#efd88e", "#553a2c", "NET WT 3 OZ"),
     ("MOTOR SERVICE", "FLASH", "LIGHT BULB", "#dfc068", "#333e45", "#747652", "ONE BULB"),
+    ("RED MESA", "SPARK", "PLUG", "#bf3a32", "#f8e9c9", "#442a2a", "ONE RESISTOR PLUG"),
+    ("HIGH SUN", "ORANGE", "SODA", "#ea8640", "#433129", "#fff1aa", "12 FL OZ"),
+    ("LUNA", "MINT", "CHEWING GUM", "#37785c", "#f5eed0", "#8cd2a1", "5 FOIL STICKS"),
+    ("BASIN", "SUNFLOWER", "SEEDS", "#e3c757", "#3f3626", "#a85a35", "NET WT 2 OZ"),
 ]
 SIZE=256
 
@@ -49,9 +53,17 @@ def face(fonts, sku):
         d.polygon([(12,69),(115,69),(94,77),(12,77)],fill=ink)
     elif sku in (3,8):
         d.polygon([(12,82),(49,54),(66,67),(96,43),(143,77),(170,64),(210,79),(243,61),(243,91),(12,91)],fill=accent)
-    elif sku in (5,11):
+    elif sku in (5,11,12):
         for x in (13,39,65,91):
             d.polygon([(x,47),(x+18,47),(x+8,77),(x-7,77)],fill=accent)
+    elif sku == 13:
+        d.pieslice((101,38,155,91), 0, 180, fill=accent, outline=ink, width=2)
+        for x in (107, 128, 149):
+            d.line((128,65,x,84), fill=ink, width=2)
+    elif sku in (14, 15):
+        for j, (x, y) in enumerate(((95,61),(129,54),(160,61))):
+            d.polygon([(x-13,y+9),(x-5,y-3),(x+12,y-13),(x+9,y-2),(x+1,y+8)],
+                      fill=ink if j == 1 else accent)
     else:
         for dy in (0,7,14):
             d.arc((37,52+dy,217,93+dy),180,360,fill=accent,width=3)
@@ -62,25 +74,6 @@ def face(fonts, sku):
     return im
 
 def paint(fonts, output):
-    atlas=Image.new("RGB",(1024,1024),"#645548")
-    for sku in range(1,len(GOODS)):
-        atlas.paste(face(fonts,sku),((sku%4)*SIZE,(sku//4)*SIZE))
-    # Fourth row is used by the faces that cannot carry the large title.
-    for col,(ground,ink) in enumerate([("#b2a58a","#826e54"),("#b3afa7","#737470"),("#eee2bf","#aba28b"),("#cdba88","#9a8559")]):
-        swatch=Image.new("RGB",(256,256),ground)
-        d=ImageDraw.Draw(swatch)
-        if col==1: # stamped, not emissive, can lid
-            for inset in (16,23):d.ellipse((inset,inset,255-inset,255-inset),outline=ink,width=3)
-            d.rounded_rectangle((106,75,151,154),radius=14,outline=ink,width=7)
-        elif col==0: # end flap
-            d.line((0,8,128,58,255,8),fill=ink,width=3)
-            d.line((0,247,128,198,255,247),fill=ink,width=3)
-        elif col==2: # folded pages
-            for y in range(18,255,13): d.line((0,y,255,y),fill=ink,width=1)
-        atlas.paste(swatch,(col*256,768))
-    output.parent.mkdir(parents=True,exist_ok=True)
-    atlas.save(output)
-def paint_detailed(fonts, output):
     """The upper half holds fronts, and the lower half carries reverse/side printing."""
     atlas = Image.new("RGB", (SIZE*4, SIZE*8), "#8a775e")
     font = ImageFont.truetype(str(fonts/"Oswald-Medium.ttf"), 17)
@@ -118,6 +111,10 @@ def paint_detailed(fonts, output):
             9: ("WRAP CLEAN HOSE TIGHTLY", "TEMPORARY ROAD REPAIR", "CALICHE MOTOR SERVICE"),
             10: ("ROASTED IN SHELL", "PEANUTS / SALT", "KEEP DRY"),
             11: ("MINIATURE SCREW BASE", "MATCH THE OLD BULB", "USE ONLY WITH TWO CELLS"),
+            12: ("14 MM THREAD / CERAMIC INSULATOR", "CHECK YOUR SERVICE MANUAL", "RED MESA MOTOR PARTS"),
+            13: ("SWEET ORANGE FLAVOR", "BOTTLED IN CALICHE, N.M.", "SERVE COLD"),
+            14: ("COOL MINT FLAVOR", "FIVE INDIVIDUALLY WRAPPED STICKS", "KEEP COOL AND DRY"),
+            15: ("ROASTED IN THE SHELL", "SUNFLOWER SEEDS / SEA SALT", "KEEP SEALED AFTER OPENING"),
         }
         for line, statement in enumerate(statements[sku]):
             draw.text((25,101+16*line), statement, font=small, fill=ink)
@@ -138,6 +135,5 @@ def paint_detailed(fonts, output):
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("font_dir",type=Path);parser.add_argument("output",type=Path)
-    parser.add_argument("--detail", action="store_true")
     args=parser.parse_args()
-    (paint_detailed if args.detail else paint)(args.font_dir,args.output)
+    paint(args.font_dir,args.output)

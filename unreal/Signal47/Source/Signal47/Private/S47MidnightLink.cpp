@@ -286,14 +286,28 @@ void FS47MidnightLink::ApplyFloorSnapshot()
 		D.Corrections=Correction;
 		D.M->Player->Place(S47J::Num(D.View,TEXT("gx")),S47J::Num(D.View,TEXT("gz")),D.M->Player->Yaw);
 	}
-	TArray<int32> Slots,Inventory;
-	for(const FString& Index:S47J::Strs(D.View,TEXT("inventory"))) { if(Inventory.Num()>=3) break; Inventory.Add(FCString::Atoi(*Index)); }
-	for(const FString& Index:S47J::Strs(D.View,TEXT("slots"))) { if(Slots.Num()>=3) break; Slots.Add(FCString::Atoi(*Index)); }
+	const TArray<FString> Slots=S47J::Strs(D.View,TEXT("slots"));
+	const TArray<FString> Inventory=S47J::Strs(D.View,TEXT("inventory"));
+	TArray<FS47CheckoutLine> Lines;
+	for (int32 I=0; I<FMath::Min3(Slots.Num(),Inventory.Num(),FS47MidnightCounter::MaxBasketSize); ++I)
+	{
+		int32 ProductId, SlotId;
+		if (!FDefaultValueHelper::ParseInt(Inventory[I],ProductId) || !FDefaultValueHelper::ParseInt(Slots[I],SlotId)) break;
+		const ES47Product Product=S47Products::Decode(ProductId);
+		if (Product==ES47Product::None || (SlotId!=INDEX_NONE && SlotId!=ProductId)) break;
+		Lines.Add({Product,SlotId==INDEX_NONE});
+	}
 	const FString Id=S47J::Str(D.View,TEXT("id"));
 	FS47MidnightStation::FShopperView Shopper={S47J::Int(D.View,TEXT("shopper")),S47J::Int(D.View,TEXT("rig")),S47J::Int(D.View,TEXT("phase")),
 		{S47J::Num(D.View,TEXT("sx")),S47J::Num(D.View,TEXT("sz"))},S47J::Num(D.View,TEXT("syaw")),false,{}};
 	Shopper.Carrying=S47J::Bool(D.View,TEXT("carrying"));
-	for(const FString& Sku:S47J::Strs(D.View,TEXT("carryBag"))) { if(Shopper.Bag.Num()>=3) break; Shopper.Bag.Add(FCString::Atoi(*Sku)); }
+	for (const FString& Sku:S47J::Strs(D.View,TEXT("carryBag")))
+	{
+		int32 ProductId;
+		if (Shopper.Bag.Num()==FS47MidnightCounter::MaxBasketSize || !FDefaultValueHelper::ParseInt(Sku,ProductId)) break;
+		const ES47Product Product=S47Products::Decode(ProductId);
+		if (Product!=ES47Product::None) Shopper.Bag.Add(Product);
+	}
 	G->Station->MirrorShopper(Shopper);
 	if (D.HeardTicket!=Id) { D.HeardTicket=Id; D.HeardAnswer=0; D.PendingInterview.Reset(); }
 	const int32 AnswerNumber=S47J::Int(D.View,TEXT("answerNumber"));
@@ -339,7 +353,7 @@ void FS47MidnightLink::ApplyFloorSnapshot()
 			if(Swiped) G->FuelCard->Swipe();
 		}
 	}
-	G->Station->MirrorBasket(Id,Slots,Inventory,S47J::Int(D.View,TEXT("bagged")),S47J::Str(D.View,TEXT("total")));
+	G->Station->MirrorBasket(Id,Lines,S47J::Str(D.View,TEXT("total")));
 	const int32 VisitsDone=S47J::Int(D.View,TEXT("closed")), Sales=S47J::Int(D.View,TEXT("sales"));
 	FString Goal;
 	if(Id.IsEmpty())
@@ -580,7 +594,7 @@ FString FS47MidnightLink::Snapshot() const
 		if(Shopper.Carrying)
 		{
 			TArray<FString> Bag;
-			for(int32 Product:Shopper.Bag) Bag.Add(FString::FromInt(Product));
+			for (ES47Product Product:Shopper.Bag) Bag.Add(FString::FromInt(S47Products::Encode(Product)));
 			S47J::Set(O,TEXT("carryBag"),Bag);
 		} S47J::Set(O,TEXT("rig"),Shopper.Role); S47J::Set(O,TEXT("phase"),Shopper.Phase);
 		S47J::Set(O,TEXT("sx"),Shopper.Position.X); S47J::Set(O,TEXT("sz"),Shopper.Position.Y); S47J::Set(O,TEXT("syaw"),Shopper.Heading);
@@ -617,11 +631,12 @@ FString FS47MidnightLink::Snapshot() const
 			}
 			S47J::Set(O,TEXT("total"),S->Counter->RegisterDisplay());
 			TArray<FString> Slots,Names,Inventory;
-			for(int32 I=0;I<S->Counter->BasketSize();++I)
+			for (const FS47CheckoutLine& Line:S->Counter->Basket())
 			{
-				Slots.Add(FString::FromInt(S->Counter->ProductAtSlot(I)));
-				Inventory.Add(FString::FromInt(S->Counter->ProductOnTicket(I)));
-				Names.Add(S->Counter->ProductNameAtSlot(I));
+				const FString IdText=FString::FromInt(S47Products::Encode(Line.Product));
+				Slots.Add(Line.bBagged ? TEXT("-1") : IdText);
+				Inventory.Add(IdText);
+				Names.Add(Line.bBagged ? TEXT("") : S47Products::Get(Line.Product).Name);
 			}
 			S47J::Set(O,TEXT("slots"),Slots); S47J::Set(O,TEXT("inventory"),Inventory); S47J::Set(O,TEXT("products"),Names);
 		}
@@ -1732,7 +1747,7 @@ void FS47MidnightLink::TestTick(US47Main* M)
 				if(S->Counter->Completed()==1) { ++Phase; return; }
 				if(S->Counter->BaggedCount()<2) return;
 				for(int32 Slot=2;Slot<S->Counter->BasketSize();++Slot)
-					if(S->Counter->ProductAtSlot(Slot)!=INDEX_NONE) { Use(Slot); return; }
+					if(S->Counter->ProductAtSlot(Slot)!=ES47Product::None) { Use(Slot); return; }
 				if(S->Counter->BaggedCount()==S->Counter->BasketSize()) ++Phase;
 			}
 			else if(RescuePair && Phase==8 && S->Counter->Completed()==1 && D.Floor)

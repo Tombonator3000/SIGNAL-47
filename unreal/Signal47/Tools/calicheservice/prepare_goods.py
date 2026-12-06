@@ -234,6 +234,47 @@ def hose_tape(mesh):
         loop(mesh,(0,0,z),5.135,5.07,.047,RUBBER,sides=32)
 
 
+def spark_plug(mesh: GoodsMesh) -> None:
+    # A clear service-parts blister shows the ceramic ribs, steel hex and threaded base.
+    carton(mesh, 9.8, 3.8, .31, cover=True)
+    first = len(mesh.vertices)
+    thread = [(0,.25),(.22,.31),(.24,.47)]
+    for z in (.37,.62,.87,1.12,1.37,1.62,1.87):
+        thread.extend([(z,.47),(z+.035,.51),(z+.085,.47)])
+    lathe(mesh, [*thread,(2.1,.56)], SILVER, 16)
+    lathe(mesh, [(2.04,.57),(2.17,.75),(2.66,.75),(2.80,.56)], SILVER, 6)
+    ceramic = [(2.75,.43),(3.25,.36)]
+    for z in (3.38,3.72,4.06,4.40,4.74):
+        ceramic.extend([(z,.36),(z+.045,.47),(z+.125,.36)])
+    lathe(mesh, [*ceramic,(5.9,.29),(6.08,.25)], PAPER, 16)
+    lathe(mesh, [(6.02,.24),(6.32,.24),(6.39,.17),(6.61,.17)], BRASS, 16)
+    # Lay the plug lengthwise, with the electrode at the open end of the package.
+    for i in range(first, len(mesh.vertices)):
+        x, y, z = mesh.vertices[i]
+        mesh.vertices[i] = (z - 2.75, y, 1.19 - x)
+    carton(mesh, .62, .16, .22, material=SILVER, offset=(-2.93,.24,1.07))
+    carton(mesh, .15, .36, .22, material=SILVER, offset=(-3.18,.16,1.07))
+    carton(mesh, 7.7, 2.27, 1.76, material=PLASTIC, offset=(.25,0,.29))
+
+
+def mint_gum(mesh: GoodsMesh) -> None:
+    # An overwrap with exposed folded foil at either end of the paper sleeve.
+    carton(mesh, 7.61, 2.68, 1.24, material=PAPER)
+    for direction in (-1, 1):
+        carton(mesh, .69, 2.66, 1.25, material=SILVER, offset=(3.58*direction,0,.015))
+        carton(mesh, .40, 1.97, .065, material=PAPER, offset=(3.75*direction,0,1.235))
+    carton(mesh, 7.05, 2.82, 1.30, cover=True)
+    carton(mesh, 6.82, .07, .16, material=PAPER, offset=(0,-1.39,.27))
+
+
+def sunflower_seeds(mesh: GoodsMesh) -> None:
+    # The heat seals remain narrow while the centre panel bulges around the kernels.
+    carton(mesh, 10, 4, 13, flex=True)
+    for z in (.19, 12.69):
+        for j in range(18):
+            carton(mesh, .17, .13, .15, material=PAPER, offset=((j-8.5)*.48,.48,z))
+
+
 PRODUCTS = {
     "ChileCrackers": lambda m: folded_box(m,12,5.8,17.5),
     "AABatteries": batteries,
@@ -246,6 +287,10 @@ PRODUCTS = {
     "HoseTape": hose_tape,
     "Peanuts": peanut_bag,
     "FlashlightBulb": lambda m: folded_box(m,5.4,5.1,6.6),
+    "SparkPlug": spark_plug,
+    "OrangeSoda": lambda m: drink_can(m,3.4,12.3,True),
+    "MintGum": mint_gum,
+    "SunflowerSeeds": sunflower_seeds,
 }
 
 

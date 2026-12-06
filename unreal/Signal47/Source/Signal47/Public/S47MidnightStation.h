@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include <array>
 #include "S47MidnightCrew.h"
+#include "S47MidnightProducts.h"
 
 struct FS47MidnightStockTake;
 class US47Main;
@@ -9,6 +10,7 @@ class UPrimitiveComponent;
 struct FHitResult;
 class FS47MidnightCounter;
 enum class ES47MapPacket : uint8;
+enum class ES47BasketOutcome;
 enum class ES47CountyReply : uint8 { Unanswered, Pickup, Watch };
 
 // The bonus clerk's world at the actual Caliche gas station. Coordinates use web metres, y up.
@@ -76,9 +78,8 @@ public:
 	void StartShiftEvents(int32 Seed, int32 Night);
 	bool OrderGroceries(int32 Price);
 	FS47MidnightStockTake ClosingStock() const;
-	void SettleBasket(bool Sold,bool ReturnToStock);
+	void SettleBasket(ES47BasketOutcome Outcome);
 	const std::array<int,3>& PaidGroceries() const;
-	const std::array<int,3>& ReturnedGroceries() const;
 	void RestoreStock(const FS47MidnightStockTake& Stock);
 	bool GroceryOrderAllowed() const;
 	int32 GroceryOrderCost() const;
@@ -160,7 +161,7 @@ public:
 		FVector2D Position=FVector2D::ZeroVector;
 		double Heading=0.;
 		bool Carrying=false;
-		TArray<int32> Bag;
+		TArray<ES47Product> Bag;
 	};
 	FShopperView ShopperView() const;
 	void MirrorShopper(const FShopperView& View);
@@ -180,7 +181,7 @@ public:
 	bool CanWalkPartner(const FVector2D& From, const FVector2D& To) const;
 	int32 SlotAtView(const FVector& Eye, const FVector& Forward) const;
 	bool RegisterAtView(const FVector& Eye, const FVector& Forward) const;
-	void MirrorBasket(const FString& Id,const TArray<int32>& Slots,const TArray<int32>& Inventory,int32 Bagged,const FString& Total);
+	void MirrorBasket(const FString& Id,TConstArrayView<FS47CheckoutLine> Lines,const FString& Total);
 	void StepCountyFloor(double Dt);
 #if !UE_BUILD_SHIPPING
 	bool AimForCountyPair(int32 Slot) const;
@@ -245,6 +246,6 @@ public:
 	static bool Anchor(FName Key, FVector& Stand, FVector& Aim);
 private:
 	struct FState;
-	void DrawBasket(const TArray<int32>& Slots, int32 Bagged, const FString& Total);
+	void DrawBasket(TConstArrayView<FS47CheckoutLine> Lines, const FString& Total);
 	TUniquePtr<FState> State;
 };

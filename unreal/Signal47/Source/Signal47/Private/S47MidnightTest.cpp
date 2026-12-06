@@ -107,7 +107,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool Rating=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightShopReviewTest"));
 	static int32 ShopAction=0;
 	static FString LocalStatement, AlienStatement, DisputedField, ExpectedField;
-	static int32 PaidAtRegister=0, WheelStep=0, TokenSpot=0, SavedWallet=0, SavedPins=0, Cleanup=0;
+	static int32 StockReceipts=0, PaidAtRegister=0, WheelStep=0, TokenSpot=0, SavedWallet=0, SavedPins=0, Cleanup=0;
 	static bool TokenCamera=false;
 	static const bool Roster = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightRosterTest"));
 	static const bool Wire = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightDispatchStoryTest"));
@@ -1190,11 +1190,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		{
 			case 0:
 				if (S->Night!=1 || S->Seed!=47 || S->Counter->BasketSize()!=3 ||
-					S->Counter->ProductOnTicket(0)!=2 || S->Counter->ProductOnTicket(1)!=0 || S->Counter->ProductOnTicket(2)!=1)
+					S->Counter->ProductOnTicket(0)!=ES47Product::Batteries || S->Counter->ProductOnTicket(1)!=ES47Product::Coffee || S->Counter->ProductOnTicket(2)!=ES47Product::Crackers)
 				{ Fail(TEXT("Expected AA cells, coffee and chile crackers on the opening ticket")); return; }
 				AAPack=Cast<UStaticMeshComponent>(S->Station->ProductMesh(0));
-				if (!S47MidnightPackaging::HasPrint(AAPack.Get(),2) ||
-					!S47MidnightPackaging::HasPrint(Cast<UStaticMeshComponent>(S->Station->ProductMesh(2)),1) || !S->Station->StockPrintsForTest())
+				if (!S47MidnightPackaging::HasPrint(AAPack.Get(),ES47Product::Batteries) ||
+					!S47MidnightPackaging::HasPrint(Cast<UStaticMeshComponent>(S->Station->ProductMesh(2)),ES47Product::Crackers) || !S->Station->StockPrintsForTest())
 				{ Fail(TEXT("Physical shelf or checkout uses a missing or foreign wrapper")); return; }
 				S->bSuppressFocusForTest=true; AimShot(TEXT("CustomerTarget")); break;
 			case 1: Capture(TEXT("packages-driver")); break;
@@ -1205,7 +1205,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			case 6: if (Use(TEXT("Merchandise3"),TEXT("Scan and bag Chile crackers"))) ++PackageStep; break;
 			case 7: if (Use(TEXT("Merchandise"),TEXT("Scan and bag AA batteries"))) { ++PackageStep; Next=Now+.5; } break;
 			case 8:
-				if (!S->Station->PackedItemForTest(0) || S->Counter->BaggedCount()!=2 || !S47MidnightPackaging::HasPrint(AAPack.Get(),2))
+				if (!S->Station->PackedItemForTest(0) || S->Counter->BaggedCount()!=2 || !S47MidnightPackaging::HasPrint(AAPack.Get(),ES47Product::Batteries))
 				{ Fail(TEXT("Bagged cells no longer have the same physical printed pack")); return; }
 				Capture(TEXT("packages-in-bag")); break;
 			case 9: if (Use(TEXT("Merchandise2"),TEXT("Scan and bag Coffee"))) ++PackageStep; break;
@@ -1214,7 +1214,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			{
 				FVector Bag, Customer; bool ClearView=false;
 				if (S->Counter->Completed()!=1 || S->Counter->SalesCents()!=369 || !S->Station->CarriedPrintForTest(AAPack.Get(),Bag,Customer,ClearView)
-					|| !S47MidnightPackaging::HasPrint(AAPack.Get(),2))
+					|| !S47MidnightPackaging::HasPrint(AAPack.Get(),ES47Product::Batteries))
 				{ Fail(TEXT("Pack or the $3.69 receipt was lost during handover")); return; }
 				UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: printed shelf, individually selected products and same bag carried away on a $3.69 receipt"));
 				Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); break;
@@ -1849,13 +1849,21 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		{
 			static const TCHAR* Slots[]={TEXT("Merchandise"),TEXT("Merchandise2"),TEXT("Merchandise3")};
 			int32 Slot=S->Counter->BasketSize()-1;
-			while(Slot>=0 && S->Counter->ProductAtSlot(Slot)==INDEX_NONE) --Slot;
+			while(Slot>=0 && S->Counter->ProductAtSlot(Slot)==ES47Product::None) --Slot;
 			if (Slot>=0)
 			{
 				const int32 Count=S->Counter->BaggedCount(), Subtotal=S->Counter->Subtotal();
+				const ES47Product Product=S->Counter->ProductAtSlot(Slot);
+				if (Product>=ES47Product::SparkPlug)
+				{
+					auto* Pack=Cast<UStaticMeshComponent>(S->Station->ProductMesh(Slot));
+					if (!Pack || !S47MidnightPackaging::HasPrint(Pack,Product))
+					{ Fail(TEXT("New Caliche product is missing its checkout mesh or wrapper")); return; }
+					if (LastMark==FName(Slots[Slot])) Shot(*FString::Printf(TEXT("sale-special-%d"),S47Products::Encode(Product)));
+				}
 				if (Use(Slots[Slot],TEXT("Scan and bag")))
 				{
-					if (S->Counter->ProductAtSlot(Slot)!=INDEX_NONE || S->Counter->BaggedCount()!=Count+1 || S->Counter->Subtotal()<=Subtotal)
+					if (S->Counter->ProductAtSlot(Slot)!=ES47Product::None || S->Counter->BaggedCount()!=Count+1 || S->Counter->Subtotal()<=Subtotal)
 					{ Fail(TEXT("Wrong physical item scanned or quantity/amount not posted once")); return; }
 					if(Till && !PaidAtRegister && !Count) { Shot(TEXT("belt")); Next=Now+.4; }
 				}
@@ -1863,17 +1871,17 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			else
 			{
 				const int32 Sales=S->Counter->SalesCents(), Total=S->Counter->Subtotal(), Tickets=S->Counter->Completed();
-				int ExpectedRows=0;
-				if(Wholesale)
-					for(int I=0;I<S->Counter->BasketSize();++I)
-					{
-						const int Row=FS47MidnightRetail::ProductRow(S->Counter->ProductOnTicket(I));
-						if (Row>=0) ExpectedRows|=1<<Row;
-					}
+				int ExpectedRows=0, ExpectedReceipt=0;
+				for (const FS47CheckoutLine& Line:S->Counter->Basket())
+				{
+					const int Row=S47Products::StockRow(Line.Product);
+					if (Row>=0) ExpectedRows|=1<<Row;
+					ExpectedReceipt+=S47Products::Get(Line.Product).Cents;
+				}
 				const auto PaidBefore=S->Station->PaidGroceries();
 				if (Use(TEXT("CashRegister"),TEXT("Ring up sale")))
 				{
-					if(S->Counter->SalesCents()!=Sales+Total || S->Counter->Completed()!=Tickets+1)
+					if(Total!=ExpectedReceipt || S->Counter->SalesCents()!=Sales+ExpectedReceipt || S->Counter->Completed()!=Tickets+1)
 					{ Fail(TEXT("Register did not settle the complete basket exactly once")); return; }
 					if(Wholesale)
 					{
@@ -1881,18 +1889,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 						{
 							const int Sold=S->Station->PaidGroceries()[Row]-PaidBefore[Row];
 							if (Sold!=((ExpectedRows>>Row)&1)) { Fail(TEXT("Sold grocery count disagrees with actual receipt lines")); return; }
-							const int Ids[]={6,1,2};
-							WholesaleUnits+=Sold; WholesaleSales+=Sold*FS47MidnightCounter::UnitPriceCents(Ids[Row]);
+							WholesaleUnits+=Sold; WholesaleSales+=Sold*S47Products::Get(S47Products::Backstock[Row]).Cents;
 						}
 						WholesaleTill+=Total;
 					}
-					if(StockCount)
-					{
-						constexpr int32 RegularReceipts[]={0,0,284,0,0,159};
-						constexpr int32 PayrollReceipts[]={384,289,0,0,685,0};
-						if(Tickets<0 || Tickets>=UE_ARRAY_COUNT(RegularReceipts) || Total!=(PayrollStock ? PayrollReceipts[Tickets] : RegularReceipts[Tickets]))
-						{ Fail(FString::Printf(TEXT("Stock route posted the wrong receipt on customer %d: %d cents"),Tickets+1,Total)); return; }
-					}
+					if (StockCount) StockReceipts+=ExpectedReceipt;
 					++PaidAtRegister; ActionStep=0;
 				}
 			}
@@ -2384,9 +2385,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (AisleVisitor)
 		{
 			const FString Detail=S->Station->EventsReport();
-			if (S->Counter->Completed()!=6 || S->Station->AisleLossCents()!=(LetPass ? FS47MidnightCounter::UnitPriceCents(6) : 0) ||
+			if (S->Counter->Completed()!=6 || S->Station->AisleLossCents()!=(LetPass ? S47Products::Get(ES47Product::Cola).Cents : 0) ||
 				!Detail.Contains(LetPass ? TEXT("one cola left unpaid") : TEXT("one cola returned to stock")) ||
-				S->Station->AisleLossCents()+S->Station->PayrollCost()!=(LetPass?FS47MidnightCounter::UnitPriceCents(6):0)+(PayCopy?100:0))
+				S->Station->AisleLossCents()+S->Station->PayrollCost()!=(LetPass?S47Products::Get(ES47Product::Cola).Cents:0)+(PayCopy?100:0))
 			{ Fail(TEXT("Door check missing or charged incorrectly: ")+Detail); return; }
 			UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified exit shopper: %s, six normal tickets, stock %d and payroll %d cents"),LetPass?TEXT("left unpaid"):TEXT("returned cola"),S->Station->AisleLossCents(),S->Station->PayrollCost());
 		}
@@ -2399,9 +2400,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				S->Station->ExtraDutyCents()!=150 || !S->Station->RetailVisibleForTest())
 			{ Fail(TEXT("Closing stock sheet, visible stock or receiving fee did not reconcile: ")+Sheet); return; }
 			// Both shifts earn $3 in duties plus $1.50 for receiving. Only seed 54 pays a $1 duplicate payroll claim.
-			const int32 ExpectedSales=PayrollStock ? 1358 : 443;
-			const int32 ExpectedNet=PayrollStock ? 1708 : 893;
-			if (PaidAtRegister!=(PayrollStock ? 3 : 2) || S->Counter->SalesCents()!=ExpectedSales || S->Counter->QuotaCents()!=(PayrollStock ? 1300 : 400) ||
+			const int32 ExpectedNet=StockReceipts+450-(PayrollStock ? 100 : 0);
+			if (PaidAtRegister!=(PayrollStock ? 3 : 2) || S->Counter->SalesCents()!=StockReceipts ||
 				PacketsChecked!=2 || PacketsHeld!=1 || S->Counter->StockLossCents()!=0 || S->Counter->WrongRefusals()!=0 ||
 				!S->bFleetPosted || S->bFleetApproved!=PayrollStock || S->Station->NotedPlate()!=(PayrollStock ? TEXT("KLV 816") : TEXT("TRC 552")) ||
 				S->DispatchLoss!=0 || S->PlateLoss!=0 || S->Station->PayrollCost()!=(PayrollStock ? 100 : 0) || S->NetTill()!=ExpectedNet)

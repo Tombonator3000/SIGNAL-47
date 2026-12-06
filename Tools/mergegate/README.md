@@ -35,3 +35,7 @@ Rask vei om dagen (Tom 17. november): `start-chain.sh -q …`. Mottakerprøven, 
 ## Syntakssjekk før bygget (1. des 2026)
 
 `syntaxcheck.sh <arbeidskopi> [base]` kjører `clang -fsyntax-only` med byggets egne flagg (-Werror, -Wshadow) på .cpp-filene grenen har endret, også ucommittede. Tar ca. 10 s. Gaten kjører den etter flettingen og før bygget (`--no-syntax` hopper over). Agenter kjører den før de leverer. Den fant `-Wshadow`-feilen som kostet et 6-minutters bygg 1. des.
+
+### Lint i samme kompilatorkjøring
+
+Clang sjekker uttømmende enum-switcher med `-Wswitch` og `-Wswitch-enum`. Varsler på endrede linjer stopper gaten. Headerfiler sjekkes gjennom oversettelsesenhetene syntakksjekken faktisk kompilerer. Sjekken bruker Unreal-verktøykjeden lokalt. Gaten viser `SKIP` når kompileringsgrunnlaget mangler. [Koderegelen](../../unreal/AGENTS.md#enkelhet-typer-og-lint).

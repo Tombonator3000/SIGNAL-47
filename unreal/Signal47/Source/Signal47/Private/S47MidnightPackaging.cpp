@@ -9,48 +9,29 @@ namespace S47MidnightPackaging
 	namespace
 	{
 		const FName PrintMaterial(TEXT("M_CalicheGoods_Print"));
-		const TCHAR* const Meshes[] = {
-			TEXT("/Game/Free/Office/retro_office_props/StaticMeshes/retro_office_props_Cup"),
-			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_ChileCrackers"),
-			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_AABatteries"),
-			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_RoadAtlas"),
-			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_WorkGloves"),
-			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_MotorOil"),
-			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_Cola"),
-			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_LampFuse"),
-			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_Postcards"),
-			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_HoseTape"),
-			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_Peanuts"),
-			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_FlashlightBulb"),
-		};
 	}
 
-	const TCHAR* MeshPath(int32 StockLine)
+	void Print(UStaticMeshComponent* Item, ES47Product Product)
 	{
-		return StockLine >= 0 && StockLine < UE_ARRAY_COUNT(Meshes) ? Meshes[StockLine] : nullptr;
-	}
-
-	void Print(UStaticMeshComponent* Item, int32 StockLine)
-	{
-		if (!Item || !Item->GetStaticMesh() || StockLine < 1 || !MeshPath(StockLine)) return;
+		if (!Item || !Item->GetStaticMesh() || Product == ES47Product::Coffee) return;
 		// Preserve each mesh's metal, paper and plastic slots. Only the printed ink varies by SKU.
 		for (int32 Slot=0; Slot<Item->GetNumMaterials(); ++Slot)
 		{
 			auto* Material=Item->GetMaterial(Slot);
 			if (!Material || Material->GetFName()!=PrintMaterial) continue;
 			auto* Ink=Item->CreateDynamicMaterialInstance(Slot,Material);
-			if (Ink) Ink->SetScalarParameterValue(TEXT("StockLine"),float(StockLine));
+			if (Ink) Ink->SetScalarParameterValue(TEXT("StockLine"),float(Product));
 		}
 	}
 #if !UE_BUILD_SHIPPING
-	bool HasPrint(UStaticMeshComponent* Item, int32 StockLine)
+	bool HasPrint(UStaticMeshComponent* Item, ES47Product Product)
 	{
 		if (!Item) return false;
 		for (int32 Slot=0; Slot<Item->GetNumMaterials(); ++Slot)
 		{
 			auto* Ink=Cast<UMaterialInstanceDynamic>(Item->GetMaterial(Slot));
 			if (Ink && Ink->GetMaterial() && Ink->GetMaterial()->GetFName()==PrintMaterial)
-				return FMath::IsNearlyEqual(Ink->K2_GetScalarParameterValue(TEXT("StockLine")),float(StockLine));
+				return FMath::IsNearlyEqual(Ink->K2_GetScalarParameterValue(TEXT("StockLine")),float(Product));
 		}
 		return false;
 	}

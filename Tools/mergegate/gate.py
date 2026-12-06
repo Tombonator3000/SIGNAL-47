@@ -235,14 +235,17 @@ def cmd_merge(a):
     rep['merge_commit'] = merge_commit
     os.makedirs(os.path.join(d, 'logs'), exist_ok=True)
     stop = time.time() + a.budget_min * 60 if a.budget_min else None
-    # SYNTAX-PRE (1 Dec 2026): clang -fsyntax-only on the merged .cpp files first (~10 s); a -Wshadow error once cost a 6 min build.
+    # Kjør kompilatorsyntaks og lint før det fulle bygget.
     pre = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'syntaxcheck.sh')
     if os.path.exists(pre) and not getattr(a, 'no_syntax', False):
         t0 = time.time()
         print('syntax   starter (%s)' % time.strftime('%H:%M:%S'), flush=True)
         sr = subprocess.run(['bash', pre, repo, head], capture_output=True, text=True)
-        print('syntax   %s (%ds)' % ('PASS' if sr.returncode != 1 else 'FAIL', time.time() - t0), flush=True)
-        if sr.returncode == 1:
+        verdict = {0: 'PASS', 2: 'SKIP'}.get(sr.returncode, 'FAIL')
+        print('syntax   %s (%ds)' % (verdict, time.time() - t0), flush=True)
+        if verdict == 'SKIP':
+            print(sr.stdout.strip(), flush=True)
+        if verdict == 'FAIL':
             lines = [l for l in sr.stdout.splitlines() if 'error' in l or l.startswith('FAIL')][:12]
             print('\n'.join(lines), flush=True)
             for n2, _r, _e in plan:
@@ -306,7 +309,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest='cmd', required=True)
     m = sub.add_parser('merge')
     m.add_argument('branch')
-    m.add_argument('--no-syntax', action='store_true', help='hopp over clang -fsyntax-only før bygget')
+    m.add_argument('--no-syntax', action='store_true', help='hopp over Clang-syntaks og lint før bygget')
     m.add_argument('--into', default=DEFAULT_INTO)
     m.add_argument('--repo', default=os.path.join(HOME, 'SIGNAL-47'))
     m.add_argument('--extra', action='append', help='navn:args:pass-regex')

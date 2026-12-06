@@ -3,6 +3,7 @@
 #include "S47MidnightReview.h"
 
 #include "Math/RandomStream.h"
+#include "Algo/Count.h"
 
 namespace
 {
@@ -56,19 +57,6 @@ namespace
 	};
 	static_assert(UE_ARRAY_COUNT(FaceReplies) == UE_ARRAY_COUNT(Accounts) && UE_ARRAY_COUNT(ClothesReplies) == UE_ARRAY_COUNT(Accounts));
 
-	struct FProduct
-	{
-		const TCHAR* Name;
-		int32 Cents;
-	};
-
-	const FProduct Products[] = {
-		{TEXT("Coffee"), 55}, {TEXT("Chile crackers"), 79}, {TEXT("AA batteries"), 235},
-		{TEXT("Road atlas"), 325}, {TEXT("Work gloves"), 495}, {TEXT("Motor oil"), 149},
-		{TEXT("Cola"), 65}, {TEXT("Lamp fuse"), 125}, {TEXT("Postcards"), 80},
-		{TEXT("Cooling hose tape"), 175}, {TEXT("Peanuts"), 49}, {TEXT("Flashlight bulb"), 110}
-	};
-
 	// Each mismatch has an independent source the clerk can cross-check in dispatch.
 	enum EDetail : uint8 { Birth = 1, Tag = 2, Route = 4, Docket = 8 };
 	const uint8 WithCopiedTag[] = {Tag | Docket, Tag | Birth, Tag | Route};
@@ -79,11 +67,6 @@ namespace
 	{
 		return FString::Printf(TEXT("$%d.%02d"), Cents / 100, Cents % 100);
 	}
-}
-
-int32 FS47MidnightCounter::UnitPriceCents(int32 Product)
-{
-	return Product>=0 && Product<UE_ARRAY_COUNT(Products) ? Products[Product].Cents : 0;
 }
 
 void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed)
@@ -114,12 +97,18 @@ void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FStr
 		const int32 Count = Random.RandRange(2, MaxBasketSize);
 		for (int32 J = 0; J < Count; ++J)
 		{
-			int32 Product = Random.RandRange(0, UE_ARRAY_COUNT(Products) - 1);
-			while (Ticket.Products.Contains(Product))
+			ES47Product Product = S47Products::Decode(Random.RandRange(0, int32(ES47Product::SparkPlug)-1));
+			while (Ticket.Contains(Product))
 			{
-				Product = (Product + 1) % UE_ARRAY_COUNT(Products);
+				Product = S47Products::Decode((int32(Product)+1) % int32(ES47Product::SparkPlug));
 			}
-			Ticket.Products.Add(Product);
+			Ticket.Lines.Add({Product});
+		}
+		// Rotate the specials through normal baskets while keeping the stocked rows and the original opening sale.
+		if (I % 2 == 1)
+		{
+			FS47CheckoutLine* Special=Ticket.Lines.FindByPredicate([](const FS47CheckoutLine& Line) { return S47Products::StockRow(Line.Product)==INDEX_NONE; });
+			if (Special) Special->Product=S47Products::Decode(int32(ES47Product::SparkPlug)+(FMath::Max(1,ShiftNumber)-1+I/2)%(int32(ES47Product::Count)-int32(ES47Product::SparkPlug)));
 		}
 	}
 
@@ -193,9 +182,9 @@ void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FStr
 	{
 		if (Ticket.Discrepancies == 0)
 		{
-			for (int32 Product : Ticket.Products)
+			for (const FS47CheckoutLine& Line : Ticket.Lines)
 			{
-				TargetCents += Products[Product].Cents;
+				TargetCents += S47Products::Get(Line.Product).Cents;
 			}
 		}
 	}
@@ -216,8 +205,6 @@ bool FS47MidnightCounter::BeginCustomer()
 	ShownPhoto = INDEX_NONE;
 	PendingStatement.Reset();
 	bUsedFile = false;
-	Scanned = 0;
-	BaggedSlots.Init(false, Tickets[TicketsClosed].Products.Num());
 	SubtotalCents = 0;
 	LastDetail = FString::Printf(TEXT("\"%s\""), Accounts[Appearance()].Arrival);
 	return true;
@@ -261,38 +248,38 @@ FString FS47MidnightCounter::TagStamp(int32 TagIndex)
 
 void FS47MidnightCounter::VisitGroceryDisplay(const FS47MidnightReview& Shop)
 {
-	if (!HasCustomer() || Scanned) return;
+	if (!HasCustomer() || BaggedCount()) return;
 	auto& Ticket=Tickets[TicketsClosed];
 	if (!Ticket.ShopComment.IsEmpty()) return;
 	Ticket.ShopComment=Shop.Comment();
-	if (Ticket.Products.Num()!=2 || Shop.StarsInTenths()<40) return;
+	if (Ticket.Lines.Num()!=2 || Shop.StarsInTenths()<40) return;
 
 	// The three-counter-item limit is physical. Leave enough units for all later printed orders
 	// before using a displayed item for a discretionary purchase.
-	int32 BestProduct=INDEX_NONE, BestShelfCount=0;
-	for (int32 Id=0; Id<UE_ARRAY_COUNT(Products); ++Id)
+	ES47Product BestProduct=ES47Product::None;
+	int32 BestShelfCount=0;
+	for (ES47Product Id : {ES47Product::Crackers, ES47Product::Batteries, ES47Product::Cola})
 	{
-		const int32 Row=FS47MidnightRetail::ProductRow(Id);
-		if (Row==INDEX_NONE || Shop.Shelf[Row]<=BestShelfCount || Ticket.Products.Contains(Id)) continue;
+		const int32 Row=S47Products::StockRow(Id);
+		if (Shop.Shelf[Row]<=BestShelfCount || Ticket.Contains(Id)) continue;
 		int32 Reserved=0;
 		for (int32 Future=TicketsClosed+1; Future<Tickets.Num(); ++Future)
-			if (Tickets[Future].Products.Contains(Id)) ++Reserved;
+			if (Tickets[Future].Contains(Id)) ++Reserved;
 		if (Shop.Shelf[Row]+Shop.Reserve[Row]<=Reserved) continue;
 		BestShelfCount=Shop.Shelf[Row];
 		BestProduct=Id;
 	}
-	if (BestProduct==INDEX_NONE) return;
+	if (BestProduct==ES47Product::None) return;
 	Ticket.DisplayExtra=BestProduct;
-	Ticket.Products.Add(BestProduct);
-	BaggedSlots.Add(false);
+	Ticket.Lines.Add({BestProduct});
 }
 
 FString FS47MidnightCounter::ExtraFromDisplay() const
 {
 	if (!HasCustomer()) return {};
 	const FTicket& Ticket=Tickets[TicketsClosed];
-	if (Ticket.DisplayExtra==INDEX_NONE || !Ticket.Products.Contains(Ticket.DisplayExtra)) return {};
-	return FString::Printf(TEXT("Saw the sign and stopped to browse. I'll take the %s as well."),Products[Ticket.DisplayExtra].Name);
+	if (Ticket.DisplayExtra==ES47Product::None || !Ticket.Contains(Ticket.DisplayExtra)) return {};
+	return FString::Printf(TEXT("Saw the sign and stopped to browse. I'll take the %s as well."),S47Products::Get(Ticket.DisplayExtra).Name);
 }
 
 FString FS47MidnightCounter::LastShopReview() const
@@ -300,13 +287,13 @@ FString FS47MidnightCounter::LastShopReview() const
 	if (!Tickets.IsValidIndex(TicketsClosed-1)) return {};
 	const FTicket& Ticket=Tickets[TicketsClosed-1];
 	if (Ticket.ShopComment.IsEmpty()) return {};
-	if (!Ticket.bServed && Ticket.DisplayExtra==INDEX_NONE) return {};
+	if (!Ticket.bServed && Ticket.DisplayExtra==ES47Product::None) return {};
 	FString Result=FString::Printf(TEXT("Visit %d   /   %s"),TicketsClosed,Accounts[Ticket.AccountIndex].Name);
 	if (Ticket.bServed) Result+=TEXT("   /   ")+Ticket.ShopComment;
-	if (Ticket.DisplayExtra!=INDEX_NONE)
+	if (Ticket.DisplayExtra!=ES47Product::None)
 	{
-		const auto& Product=Products[Ticket.DisplayExtra];
-		const bool InBag=Ticket.Products.Contains(Ticket.DisplayExtra);
+		const auto& Product=S47Products::Get(Ticket.DisplayExtra);
+		const bool InBag=Ticket.Contains(Ticket.DisplayExtra);
 		const FString Outcome=!InBag ? TEXT("Unavailable at pickup. No charge.") : !Ticket.bServed ? TEXT("Sale declined. No charge.")
 			: FString::Printf(TEXT("%s paid at the register."),*TillAmount(Product.Cents));
 		Result+=FString::Printf(TEXT("   Extra from display: %s. %s"),Product.Name,*Outcome);
@@ -314,48 +301,54 @@ FString FS47MidnightCounter::LastShopReview() const
 	return Result;
 }
 
-int32 FS47MidnightCounter::BasketSize() const
+TConstArrayView<FS47CheckoutLine> FS47MidnightCounter::Basket() const
 {
-	return bAtCounter ? Tickets[TicketsClosed].Products.Num() : 0;
+	return bAtCounter ? MakeArrayView(Tickets[TicketsClosed].Lines) : TConstArrayView<FS47CheckoutLine>();
 }
-
-int32 FS47MidnightCounter::ProductOnTicket(int32 Slot) const
+int32 FS47MidnightCounter::BaggedCount() const
 {
-	return bAtCounter && Tickets[TicketsClosed].Products.IsValidIndex(Slot) ? Tickets[TicketsClosed].Products[Slot] : INDEX_NONE;
+	return Algo::CountIf(Basket(),[](const FS47CheckoutLine& Line) { return Line.bBagged; });
 }
-
-int32 FS47MidnightCounter::ProductAtSlot(int32 Slot) const
+int32 FS47MidnightCounter::NextSlot() const
 {
-	if (!bAtCounter || !BaggedSlots.IsValidIndex(Slot) || BaggedSlots[Slot]) return INDEX_NONE;
-	return ProductOnTicket(Slot);
+	return Basket().IndexOfByPredicate([](const FS47CheckoutLine& Line) { return !Line.bBagged; });
+}
+ES47Product FS47MidnightCounter::ProductOnTicket(int32 Slot) const
+{
+	const auto Lines=Basket();
+	return Lines.IsValidIndex(Slot) ? Lines[Slot].Product : ES47Product::None;
+}
+ES47Product FS47MidnightCounter::ProductAtSlot(int32 Slot) const
+{
+	const auto Lines=Basket();
+	return Lines.IsValidIndex(Slot) && !Lines[Slot].bBagged ? Lines[Slot].Product : ES47Product::None;
 }
 
 FString FS47MidnightCounter::ProductNameAtSlot(int32 Slot) const
 {
-	const int32 Product = ProductAtSlot(Slot);
-	return Product == INDEX_NONE ? FString() : FString(Products[Product].Name);
+	const ES47Product Product = ProductAtSlot(Slot);
+	return Product == ES47Product::None ? FString() : FString(S47Products::Get(Product).Name);
 }
 
 bool FS47MidnightCounter::ScanSlot(int32 Slot)
 {
-	const int32 Index = ProductAtSlot(Slot);
-	if (Index == INDEX_NONE) return false;
-	BaggedSlots[Slot] = true;
-	++Scanned;
-	const FProduct& Item = Products[Index];
+	const ES47Product Index = ProductAtSlot(Slot);
+	if (Index == ES47Product::None) return false;
+	Tickets[TicketsClosed].Lines[Slot].bBagged = true;
+	const FS47SaleProduct& Item = S47Products::Get(Index);
 	SubtotalCents += Item.Cents;
 	LastDetail = FString::Printf(TEXT("%s   %s   /   %d of %d bagged   /   %s"), Item.Name, *TillAmount(Item.Cents),
-		Scanned, BasketSize(), *TillAmount(SubtotalCents));
+		BaggedCount(), BasketSize(), *TillAmount(SubtotalCents));
 	return true;
 }
 
 FString FS47MidnightCounter::RegisterLines() const
 {
 	TArray<FString> Lines;
-	for (int32 Slot=0;Slot<BasketSize();++Slot)
+	for (const FS47CheckoutLine& Line:Basket())
 	{
-		const FProduct& Item=Products[ProductOnTicket(Slot)];
-		Lines.Add(FString::Printf(TEXT("%-7s  %-22s  %s"),ProductAtSlot(Slot)==INDEX_NONE ? TEXT("BAGGED") : TEXT("ON BELT"),
+		const FS47SaleProduct& Item=S47Products::Get(Line.Product);
+		Lines.Add(FString::Printf(TEXT("%-7s  %-22s  %s"),Line.bBagged ? TEXT("BAGGED") : TEXT("ON BELT"),
 			Item.Name,*TillAmount(Item.Cents)));
 	}
 	return FString::Join(Lines,TEXT("\n"));
@@ -363,20 +356,20 @@ FString FS47MidnightCounter::RegisterLines() const
 
 FString FS47MidnightCounter::RegisterDisplay() const
 {
-	return FString::Printf(TEXT("%s   %d/%d"), *TillAmount(SubtotalCents), Scanned, BasketSize());
+	return FString::Printf(TEXT("%s   %d/%d"), *TillAmount(SubtotalCents), BaggedCount(), BasketSize());
 }
 
-int32 FS47MidnightCounter::NextProduct() const
+ES47Product FS47MidnightCounter::NextProduct() const
 {
-	return ProductAtSlot(BaggedSlots.Find(false));
+	return ProductOnTicket(NextSlot());
 }
 
 int32 FS47MidnightCounter::ShelfRequest() const
 {
 	int32 Rows=0;
-	for (int32 Slot=0; Slot<BasketSize(); ++Slot)
+	for (const FS47CheckoutLine& Line:Basket())
 	{
-		const int32 Row=FS47MidnightRetail::ProductRow(ProductAtSlot(Slot));
+		const int32 Row=S47Products::StockRow(Line.bBagged ? ES47Product::None : Line.Product);
 		if (Row!=INDEX_NONE) Rows |= 1<<Row;
 	}
 	return Rows;
@@ -384,24 +377,17 @@ int32 FS47MidnightCounter::ShelfRequest() const
 
 FString FS47MidnightCounter::RemoveUnavailable(int32 MissingRows)
 {
-	if (!bAtCounter || Scanned || !MissingRows) return {};
-	auto& Basket=Tickets[TicketsClosed].Products;
+	if (!bAtCounter || BaggedCount() || !MissingRows) return {};
+	auto& Lines=Tickets[TicketsClosed].Lines;
 	TArray<FString> Missing;
-	Basket.RemoveAll([&](int32 Product)
+	Lines.RemoveAll([&](const FS47CheckoutLine& Line)
 	{
-		const int32 Row=FS47MidnightRetail::ProductRow(Product);
+		const int32 Row=S47Products::StockRow(Line.Product);
 		if (Row==INDEX_NONE || !(MissingRows&(1<<Row))) return false;
-		Missing.Add(Products[Product].Name);
+		Missing.Add(S47Products::Get(Line.Product).Name);
 		return true;
 	});
-	BaggedSlots.Init(false,Basket.Num());
 	return FString::Join(Missing,TEXT(", "));
-}
-
-FString FS47MidnightCounter::NextProductName() const
-{
-	const int32 Index = NextProduct();
-	return Index == INDEX_NONE ? FString() : FString(Products[Index].Name);
 }
 
 ES47MapPacket FS47MidnightCounter::MapPacket() const
@@ -630,7 +616,7 @@ FString FS47MidnightCounter::FirstCustomerHint(bool bViewedRecord) const
 	if (!bViewedRecord) return TEXT("Turn to the computer on your right. Compare the file with the date printed on the fuel card.");
 	if (DriverChecks.IsEmpty()) return TEXT("Look back at the driver. Check their face, then ask about the run on file.");
 	if (DriverChecks.Num() == 1) return TEXT("One check recorded. Ask about a different detail or start bagging.");
-	if (NextProduct() != INDEX_NONE) return TEXT("Scan the groceries on the left side of the till, one at a time.");
+	if (NextProduct() != ES47Product::None) return TEXT("Scan the groceries on the left side of the till, one at a time.");
 	return TEXT("The basket is bagged. Press the register keys to take payment, or tell the driver you cannot serve them.");
 }
 
@@ -642,7 +628,7 @@ FString FS47MidnightCounter::Summary() const
 	}
 	const FTicket& Ticket = Tickets[TicketsClosed];
 	FString Page = FString::Printf(TEXT("Sale %d/%d   |   %d/%d bagged   |   %s"), TicketsClosed + 1,
-		CustomersPerShift, Scanned, Ticket.Products.Num(), *TillAmount(SubtotalCents));
+		CustomersPerShift, BaggedCount(), Ticket.Lines.Num(), *TillAmount(SubtotalCents));
 	if (bReadCard)
 	{
 		Page += TEXT("\n") + PresentedCard();
@@ -671,9 +657,9 @@ TArray<FS47MidnightChoice> FS47MidnightCounter::Choices() const
 		{A::AskAccount, TEXT("Ask what they were sent to collect")}
 	};
 	const FTicket& Ticket = Tickets[TicketsClosed];
-	if (Scanned < Ticket.Products.Num())
+	if (BaggedCount() < Ticket.Lines.Num())
 	{
-		const FProduct& Next = Products[NextProduct()];
+		const FS47SaleProduct& Next = S47Products::Get(NextProduct());
 		Result.Add({A::Scan, FString::Printf(TEXT("Scan and bag %s   %s"), Next.Name, *TillAmount(Next.Cents))});
 	}
 	else
@@ -765,7 +751,7 @@ bool FS47MidnightCounter::Choose(ES47MidnightAction Action)
 			(Ticket.Discrepancies & Docket) ? Shown.Docket : Owner.Docket);
 		return true;
 	case A::Scan:
-		return ScanSlot(BaggedSlots.Find(false));
+		return ScanSlot(NextSlot());
 	case A::InspectPacket:
 		if (MapPacket() == ES47MapPacket::None) return false;
 		LastDetail = Ticket.Packet == ES47MapPacket::WithReceipt
@@ -783,7 +769,7 @@ bool FS47MidnightCounter::Choose(ES47MidnightAction Action)
 		else LastDetail = TEXT("The packet has no receipt. You put it back behind the till and record the recovered stock.");
 		return true;
 	case A::Serve:
-		if (Scanned != Ticket.Products.Num())
+		if (BaggedCount() != Ticket.Lines.Num())
 		{
 			return false;
 		}
@@ -877,13 +863,36 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 	{
 		FS47MidnightCounter Basket;
 		Basket.Start(47);
-		Basket.Tickets[0].Products={6,2,8}; // cola, batteries and postcards
+		Basket.Tickets[0].Lines={{ES47Product::Cola},{ES47Product::Batteries},{ES47Product::Postcards}}; // cola, batteries and postcards
 		bool Ok=Basket.BeginCustomer() && Basket.ShelfRequest()==5;
 		Ok &= Basket.RemoveUnavailable(4).Contains(TEXT("AA batteries")) && Basket.ShelfRequest()==1;
 		Ok &= Basket.BasketSize()==2 && Basket.RemoveUnavailable(4).IsEmpty();
 		Ok &= Basket.ScanSlot(1) && Basket.RemoveUnavailable(1).IsEmpty() && Basket.ShelfRequest()==1;
-		Ok &= Basket.ScanSlot(0) && Basket.Choose(A::Serve) && Basket.SalesCents()==Products[6].Cents+Products[8].Cents;
+		Ok &= Basket.ScanSlot(0) && Basket.Choose(A::Serve) && Basket.SalesCents()==S47Products::Get(ES47Product::Cola).Cents+S47Products::Get(ES47Product::Postcards).Cents;
 		Check(Ok && FS47MidnightRetail::SelfTest(),TEXT("Shopper takes all requested lines; only physical stock reaches the till; sorted cartons and finite reserve"));
+	}
+	{
+		TSet<ES47Product> SpecialsSold;
+		bool Exact=true;
+		for (int32 Night=1; Night<=4; ++Night)
+		{
+			FS47MidnightCounter Register;
+			Register.Start(47,Night);
+			int32 Receipts=0;
+			while (Register.BeginCustomer())
+			{
+				for (int32 Slot=0; Slot<Register.BasketSize(); ++Slot)
+				{
+					const ES47Product Product=Register.ProductOnTicket(Slot);
+					Receipts+=S47Products::Get(Product).Cents;
+					Exact &= Register.ScanSlot(Slot) && !Register.ScanSlot(Slot);
+					if (Product>=ES47Product::SparkPlug) SpecialsSold.Add(Product);
+				}
+				Exact &= Register.Choose(A::Serve) && Register.SalesCents()==Receipts;
+			}
+		}
+		Check(Exact && SpecialsSold.Num()==int32(ES47Product::Count)-int32(ES47Product::SparkPlug),
+			TEXT("Caliche specials enter ordinary customer baskets and each SKU is charged exactly once at the register"));
 	}
 	{
 		FS47MidnightCounter Interview;
@@ -938,24 +947,24 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 		Weak.bCounterClear=true;
 		auto SetUp=[](FS47MidnightCounter& C)
 		{
-			C.Start(47,2); C.Tickets[0].Products={0,9}; C.BeginCustomer();
+			C.Start(47,2); C.Tickets[0].Lines={{ES47Product::Coffee},{ES47Product::HoseTape}}; C.BeginCustomer();
 		};
 		SetUp(Good); SetUp(Poor); SetUp(Declined); SetUp(Missing);
 		bool OK=Strong.StarsInTenths()==50 && Weak.StarsInTenths()<20;
 		const int32 Quota=Good.QuotaCents();
 		Poor.VisitGroceryDisplay(Weak);
 		Good.VisitGroceryDisplay(Strong); Good.VisitGroceryDisplay(Strong);
-		const int32 Id=Good.ProductAtSlot(2);
-		OK &= Poor.BasketSize()==2 && Good.BasketSize()==3 && Id!=INDEX_NONE && Strong.Screen().Contains(Strong.Sign);
-		if(Id!=INDEX_NONE)
+		const ES47Product Id=Good.ProductAtSlot(2);
+		OK &= Poor.BasketSize()==2 && Good.BasketSize()==3 && Id!=ES47Product::None && Strong.Screen().Contains(Strong.Sign);
+		if(Id!=ES47Product::None)
 		{
-			const int32 Row=FS47MidnightRetail::ProductRow(Id);
-			OK &= Row!=INDEX_NONE && Good.ShelfRequest()==(1<<Row) && Good.ExtraFromDisplay().Contains(Products[Id].Name);
+			const int32 Row=S47Products::StockRow(Id);
+			OK &= Row!=INDEX_NONE && Good.ShelfRequest()==(1<<Row) && Good.ExtraFromDisplay().Contains(S47Products::Get(Id).Name);
 			Declined.VisitGroceryDisplay(Strong); Missing.VisitGroceryDisplay(Strong);
 			Missing.RemoveUnavailable(1<<Row);
 			while(Good.Choose(A::Scan)) {} while(Poor.Choose(A::Scan)) {} while(Missing.Choose(A::Scan)) {}
 			OK &= Good.Choose(A::Serve) && Poor.Choose(A::Serve) && Declined.Choose(A::Refuse) && Missing.Choose(A::Serve);
-			OK &= Good.SalesCents()==Poor.SalesCents()+Products[Id].Cents && Good.QuotaCents()==Quota
+			OK &= Good.SalesCents()==Poor.SalesCents()+S47Products::Get(Id).Cents && Good.QuotaCents()==Quota
 				&& Missing.SalesCents()==Poor.SalesCents() && Declined.SalesCents()==0
 				&& Good.LastShopReview().Contains(TEXT("paid at the register")) && Missing.LastShopReview().Contains(TEXT("Unavailable"))
 				&& Declined.LastShopReview().Contains(TEXT("Sale declined"));
@@ -965,14 +974,14 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 		{
 			SetUp(Counter);
 			for(int32 I=1;I<Counter.Tickets.Num();++I)
-				Counter.Tickets[I].Products=I<=3 ? TArray<int32>{6,1,2} : TArray<int32>{0,9};
+				Counter.Tickets[I].Lines=I<=3 ? TArray<FS47CheckoutLine>{{ES47Product::Cola},{ES47Product::Crackers},{ES47Product::Batteries}} : TArray<FS47CheckoutLine>{{ES47Product::Coffee},{ES47Product::HoseTape}};
 		};
 		ReserveFuture(SoldOut); ReserveFuture(OneSpare);
 		for (int32 Row=0; Row<FS47MidnightRetail::RowCount; ++Row) Strong.Reserve[Row]=0;
 		SoldOut.VisitGroceryDisplay(Strong);
 		Strong.Reserve[1]=1;
 		OneSpare.VisitGroceryDisplay(Strong);
-		OK &= SoldOut.BasketSize()==2 && OneSpare.BasketSize()==3 && OneSpare.ProductAtSlot(2)==1;
+		OK &= SoldOut.BasketSize()==2 && OneSpare.BasketSize()==3 && OneSpare.ProductAtSlot(2)==ES47Product::Crackers;
 		Check(OK,TEXT("Shop review affects a real stocked basket; extra can be refused or lost on pickup; only paid stock reaches the till; fixed quota"));
 	}
 	{
@@ -1194,7 +1203,7 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 			if (Ticket.Discrepancies) continue;
 			StatusCorrect &= !Roster.IsDeceased(Ticket.AccountIndex);
 			++LocalCount;
-			for (int32 Product : Ticket.Products) LegitimateCents += Products[Product].Cents;
+			for (const FS47CheckoutLine& Line : Ticket.Lines) LegitimateCents += S47Products::Get(Line.Product).Cents;
 		}
 		StatusCorrect &= Identities.Num() == CustomersPerShift && LegitimateCents + 100 >= Roster.QuotaCents();
 		if (ClosedFiles.Num() == UE_ARRAY_COUNT(Accounts)-1) StatusCorrect &= LocalCount==1;
