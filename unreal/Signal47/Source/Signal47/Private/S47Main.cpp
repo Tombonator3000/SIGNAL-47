@@ -157,6 +157,11 @@ void US47Main::Step(double Dt)
 #endif
 	static const bool bMidnightTest = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightTest"));
 	static const bool bMidnightWalk=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWalkTest"));
+#if !UE_BUILD_SHIPPING
+	static const bool bMidnightFullWalk=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightFullWalkTest"));
+	if (bMidnightFullWalk) S47MidnightTest::FullWalk(this,Dt);
+	else
+#endif
 	if (bMidnightWalk) S47MidnightTest::Walk(this,Dt);
 	else if (bMidnightTest) S47MidnightTest::Step(this, Dt);
 	if (const TSharedPtr<FS47MidnightShift> Shift = Midnight)

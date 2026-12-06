@@ -7,6 +7,7 @@
 #include "S47MidnightStation.h"
 #include "S47MidnightFuelCard.h"
 #include "UnrealClient.h"
+#include "Framework/Application/SlateApplication.h"
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "GameFramework/PlayerController.h"
@@ -15,8 +16,11 @@
 void S47MidnightTest::Walk(US47Main* M,double Dt)
 {
 #if !UE_BUILD_SHIPPING
-	enum class EPass { Title, Clock, Reader, Swipe, Terminal, CloseFile, Interview, Head, Hands, Leave, Bag, Pay, Receipt };
+	enum class EPass { Title, Clock, Reader, Swipe, AfterEscape, Terminal, SearchPaper, PickName, CloseFile, Interview, Head, Hands, Leave, Bag, Pay, Receipt };
 	static EPass Phase=EPass::Title;
+	static bool TestedEscape=false;
+	static const bool Pixels=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCardPixelTest"));
+	static const bool Paper=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightPaperTest"));
 	static double Start=FPlatformTime::Seconds(), Since=Start, NextKey=0., Metres=0.;
 	static FVector2D Previous; static bool HavePosition=false, Finished=false;
 	static FKey Pressed;
@@ -76,7 +80,7 @@ void S47MidnightTest::Walk(US47Main* M,double Dt)
 			if(M->UI->Modal()) SetPhase(EPass::Swipe);
 			else if(S->Station->AtCounter() && S->FuelCard->OnReader())
 			{
-				UseAt(TEXT("CardReader"),TEXT("card"));
+				UseAt(TEXT("CardReader"),Paper ? TEXT("permit") : TEXT("card"));
 				static bool bShot=false;
 				FString Folder;
 				if(!bShot && !M->UI->Modal() && S->Prompt().Contains(TEXT("fuel card")) &&
@@ -86,9 +90,58 @@ void S47MidnightTest::Walk(US47Main* M,double Dt)
 				}
 			}
 			break;
-		case EPass::Swipe: Click(TEXT("Slide card through reader"),EPass::Terminal); break;
-		case EPass::Terminal: if(M->UI->Modal()) SetPhase(EPass::CloseFile); else UseAt(TEXT("Terminal"),TEXT("terminal")); break;
-		case EPass::CloseFile: Click(TEXT("Close"),EPass::Interview); break;
+		case EPass::Swipe:
+			if(S->FuelCard->CanExamine() && !S->FuelCard->Examining()) {Finish(false,TEXT("Printed card did not come up in the clerk's hand"));return;}
+			if(Paper!=S->Counter->PaperPermit()) {Finish(false,TEXT("Unexpected document presented"));return;}
+			if (Pixels && !TestedEscape)
+			{
+				if (!S->FuelCard->Examining() || S->FuelCard->OnReader()) { Finish(false,TEXT("Document did not leave the reader")); return; }
+				const FKeyEvent Escape(EKeys::Escape,FSlateApplication::Get().GetModifierKeys(),0,false,0,0);
+				FSlateApplication::Get().ProcessKeyDownEvent(Escape);
+				FSlateApplication::Get().ProcessKeyUpEvent(Escape);
+				TestedEscape=true; SetPhase(EPass::AfterEscape); break;
+			}
+			if (Pixels && Paper)
+			{
+				static bool Captured=false;
+				if (!S->FuelCard->Examining() || S->FuelCard->OnReader()) { Finish(false,TEXT("Paper permit was not lifted from the reader")); return; }
+				if (!Captured)
+				{
+					if (Now-Since<.55) break;
+					FString Folder;
+					if (!FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),Folder) || !Folder.StartsWith(TEXT("/tmp/")))
+					{ Finish(false,TEXT("isolated screenshot folder required")); return; }
+					FString Head, Tail, Birth;
+					const FString Printed=S->Counter->PresentedCard(true);
+					if (!Printed.Split(TEXT("Date of birth   "),&Head,&Tail) || !Tail.Split(TEXT("\n"),&Birth,&Head))
+					{ Finish(false,TEXT("Paper permit missing printed date")); return; }
+					UE_LOG(LogTemp,Display,TEXT("S47 held ID pixels|held-permit.png|%s|%s|%s"),*S->Counter->CustomerName(),*Birth,*S->Counter->CountyDate());
+					FScreenshotRequest::RequestScreenshot(Folder/TEXT("held-permit.png"),true,false);
+					Captured=true; break;
+				}
+				if (FScreenshotRequest::IsScreenshotRequested()) break;
+			}
+			if(Paper && FS47CaseFieldTest::ClickVisibleButton(M,TEXT("Slide card through reader"))) {Finish(false,TEXT("Paper was accepted by the reader"));return;}
+			Click(Paper ? TEXT("Set permit down") : TEXT("Slide card through reader"),EPass::Terminal);
+			break;
+		case EPass::AfterEscape:
+			if (M->UI->Modal() || S->FuelCard->Examining() || !S->FuelCard->OnReader()) { Finish(false,TEXT("Escape did not return this card to its reader")); return; }
+			SetPhase(EPass::Reader); break;
+		case EPass::Terminal: if(M->UI->Modal()) SetPhase(Paper ? EPass::SearchPaper : EPass::CloseFile); else UseAt(TEXT("Terminal"),TEXT("terminal")); break;
+		case EPass::SearchPaper:
+			if(S->TerminalAccount!=INDEX_NONE || !S->Counter->HasReadCard()) {Finish(false,TEXT("Paper auto-selected an account"));return;}
+			Click(TEXT("Search county index"),EPass::PickName); break;
+		case EPass::PickName:
+			Click(*FS47MidnightCounter::AccountLabel(S->Counter->Appearance()),EPass::CloseFile); break;
+		case EPass::CloseFile:
+			if (Pixels)
+			{
+				bool Fresh=true;
+				const bool Scannable=S->ScanPresentedCard(&Fresh);
+				if (Scannable==Paper || Fresh) {Finish(false,TEXT("Previously read laminate repeated its swipe or paper was scanned"));return;}
+			}
+			if(Paper && (!S->bViewedRecord || S->TerminalAccount!=S->Counter->Appearance())) {Finish(false,TEXT("Manually selected county file was not shown"));return;}
+			Click(TEXT("Close"),EPass::Interview); break;
 		case EPass::Interview: if(M->UI->Modal()) SetPhase(EPass::Head); else UseAt(TEXT("CustomerTarget"),TEXT("Talk to driver")); break;
 		case EPass::Head: Click(TEXT("Head"),EPass::Hands); break;
 		case EPass::Hands: Click(TEXT("Hands / arms"),EPass::Leave); break;

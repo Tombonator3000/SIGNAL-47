@@ -1,5 +1,6 @@
 #include "S47MidnightShift.h"
 #include "S47MidnightPortrait.h"
+#include "S47MidnightTerminal.h"
 #include "S47MidnightLink.h"
 
 #include "S47Audio.h"
@@ -21,7 +22,9 @@
 #include "S47Kit.h"
 #include "S47Main.h"
 #include "S47MidnightCounter.h"
+#include "S47MidnightReview.h"
 #include "S47MidnightStation.h"
+#include "S47MidnightRetail.h"
 #include "S47MidnightPoster.h"
 #include "S47MidnightPests.h"
 #include "S47MidnightFuelCard.h"
@@ -294,14 +297,16 @@ void FS47MidnightShift::OpenDinerEdition()
 			[SNew(SBox).WidthOverride(710.f)[SNew(SBorder).Padding(30.f).BorderImage(S47Game::Box(S47Game::C(0xe5d9b9)))[Page]]]]));
 }
 
-bool FS47MidnightShift::ScanPresentedCard()
+bool FS47MidnightShift::ScanPresentedCard(bool* bFirstRead)
 {
+	if (bFirstRead) *bFirstRead=false;
 	if (Station->ShopPowerOut() || !Station->AtCounter() || !Counter->Choose(ES47MidnightAction::Lookup)) return false;
-	FuelCard->Swipe();
+	const bool Fresh=FuelCard->Swipe();
+	if (bFirstRead) *bFirstRead=Fresh;
 	TerminalAccount = Counter->Appearance();
 	bSearchResults = false;
-	if(M->CountyLink) M->CountyLink->CardScanned();
-	if (M->Audio) M->Audio->Beep(940,.09,.10);
+	if(M->CountyLink) M->CountyLink->ShareCheckedDocument();
+	if (Fresh && M->Audio) M->Audio->Beep(940,.09,.10);
 	return true;
 }
 
@@ -314,7 +319,7 @@ void FS47MidnightShift::OpenCardReader(bool LampOn)
 	const auto Printed = [&](const FString& Copy, float Size) {
 		return Readable(SNew(STextBlock).Text(FText::FromString(Copy)).Font(S47Game::Type(Size)).ColorAndOpacity(Ink));
 	};
-	auto* Photo = CountyPhoto(Counter->Appearance());
+	auto* Photo = Counter->PaperPermit() ? nullptr : CountyPhoto(Counter->Appearance());
 	const auto Fields = Printed(Counter->PresentedCard(true),18.f);
 	TArray<FW> CardRows{Printed(TEXT("NEW MEXICO   /   MOTOR POOL"),14.f),
 		Photo ? Two(SNew(SBox).HAlign(HAlign_Left)[Image(Photo, 108.f)], Fields,.28f,.72f) : Fields};
@@ -331,30 +336,60 @@ void FS47MidnightShift::OpenCardReader(bool LampOn)
 	}
 	TArray<FW> Rows{SNew(SBorder).Padding(18.f)
 		.BorderImage(S47Game::Box(LampOn ? S47Game::C(0x342d62) : S47Game::Paper(), S47Game::C(0x69746a), 2.f, 6.f))[Col(CardRows,8.f)]};
-	if (Night >= 9)
+	if (Night >= 9 && !Counter->PaperPermit())
 	{
 		Rows.Add(Small(TEXT("County security stock: under ultraviolet light, look for an unbroken blue stripe along the lower edge.")));
 		if (LampOn) Rows.Add(Text(Counter->SealUnderLamp()));
 		else Rows.Add(Button(TEXT("Hold card under UV lamp"), [Weak] { if(auto S = Weak.Pin()) S->OpenCardReader(true); }));
 	}
-	Rows.Add(Action(TEXT("Slide card through reader"), [Weak] {
+	if(Counter->PaperPermit())
+	{
+		Rows.Add(Small(TEXT("There is no stripe to scan. Search the printed name on the records terminal.")));
+		Rows.Add(Action(TEXT("Set permit down"), [Weak] { if(auto S=Weak.Pin()) S->M->UI->Close(); }));
+	}
+	else Rows.Add(Action(TEXT("Slide card through reader"), [Weak] {
 		if (auto S = Weak.Pin()) {
-			if (!S->ScanPresentedCard()) { S->M->UI->Toast(TEXT("The reader has no signal.")); return; }
+			bool FirstRead=false;
+			if (!S->ScanPresentedCard(&FirstRead)) { S->M->UI->Toast(TEXT("The reader has no signal.")); return; }
 			S->M->UI->Close();
-			if (S->Night == 1 && S->Counter->Completed() == 0)
+			if (FirstRead && S->Night == 1 && S->Counter->Completed() == 0)
 			{
 				S->SpokenLine = S->Counter->CustomerName() + TEXT("   Hear that beep? My county record is on the green screen to your right.");
 				S->M->UI->Toast(S->SpokenLine,4.);
+				S->SpeakCurrentLine();
 			}
-			else S->M->UI->Toast(TEXT("Card read. The county file is on the terminal to your right."));
+			else S->M->UI->Toast(FirstRead ? TEXT("Card read. The county file is on the terminal to your right.") : TEXT("The county file is open again."));
 		}
 	}));
-	M->UI->Open(Shell(M->UI, TEXT("CALICHE COUNTY  /  MOTOR POOL CARD"), Col(Rows), 700, true));
+	if(!FuelCard->CanExamine())
+	{
+		M->UI->Open(Shell(M->UI, TEXT("CALICHE COUNTY  /  MOTOR POOL CARD"), Col(Rows), 700, true));
+		return;
+	}
+	Rows.RemoveAt(0);
+	if (!Counter->PaperPermit()) Rows.Add(Button(TEXT("Put the card down"),[Weak] { if(auto S=Weak.Pin()) S->M->UI->Close(); }));
+	auto Panel=SNew(SOverlay)
+		+SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(20,0,20,28)
+		[SNew(SBox).MaxDesiredWidth(600.f)[SNew(SBorder).Padding(8)
+			.BorderImage(S47Game::Box(S47Game::C(0x13150f,.88f)))[Col(Rows,3.f)]]];
+	M->UI->Open(ModalContent(M->UI,Panel),[Weak] { if(auto S=Weak.Pin()) S->FuelCard->SetDown(); });
+	// Opening a replacement modal runs the previous close handler (e.g. after switching on the UV lamp).
+	FuelCard->Examine(LampOn,Counter->SealInterrupted());
+}
+
+void FS47MidnightShift::SpeakCurrentLine()
+{
+	FString Words=SpokenLine;
+	if (!Words.RemoveFromStart(Counter->CustomerName()+TEXT("   "))) return;
+	bGreeted=true;
+	Station->SpeakDriver(Words);
 }
 
 void FS47MidnightShift::NextVisit()
 {
 	if (!Counter->BeginCustomer()) return;
+	bGreeted=false;
+	if (Night>=2) Counter->VisitGroceryDisplay(StoreReview());
 	bViewedRecord = false;
 	TerminalQuery.Reset(); TerminalAccount = INDEX_NONE; bSearchResults = false;
 	SpokenLine = Counter->CustomerName() + TEXT("   ") + (Night == 1 && Counter->Completed() == 0
@@ -386,7 +421,9 @@ void FS47MidnightShift::OpenLedger(bool bRunSheet, bool bFileQuestion)
 	if (!bFileQuestion && bFirstSale && !bTalking && bViewedRecord && Counter->DistinctDriverChecks() == 0)
 	{
 		SpokenLine = Counter->CustomerName() + TEXT("   Got my file? Check my face against the photo. Then ask where dispatch is sending me.");
+		SpeakCurrentLine();
 	}
+	if (!bGreeted && !bFileQuestion) SpeakCurrentLine();
 	TArray<FW> Topics;
 	auto Ask = [&](const FString& Label, A Question) {
 		Topics.Add(Button(Label, [Weak, Question] {
@@ -516,7 +553,15 @@ void FS47MidnightShift::EndConversation()
 	}
 }
 
-void FS47MidnightShift::OpenTerminal()
+#if !UE_BUILD_SHIPPING
+TSharedPtr<SWidget> FS47MidnightShift::CountyPageForTest() const
+{
+	const auto View=CountyScreen.Pin();
+	return View ? View->KeyTarget() : nullptr;
+}
+#endif
+
+void FS47MidnightShift::OpenTerminal(bool ReviewsPage)
 {
 	if (Station->ShopPowerOut())
 	{
@@ -535,13 +580,14 @@ void FS47MidnightShift::OpenTerminal()
 			S->ScanPresentedCard();
 			S->OpenTerminal();
 		}
-	}, bCardAtTill, bCardAtTill, FString(TEXT("The reader is empty until a driver presents a card at the till."))));
+	}, bCardAtTill && !Counter->PaperPermit(), bCardAtTill && !Counter->PaperPermit(),
+		Counter->PaperPermit() ? FString(TEXT("Paper permit. Search the name in the county index.")) : FString(TEXT("The reader is empty until a driver presents a card at the till."))));
 	const auto Search = [Weak] {
 		if (auto S = Weak.Pin()) {
 			S->bSearchResults = true; S->TerminalAccount = INDEX_NONE; S->OpenTerminal();
 		}
 	};
-	const FW QueryEntry = SNew(SEditableTextBox)
+	const auto QueryEntry = SNew(SEditableTextBox)
 		.Font(S47Game::Term(23)).Padding(FMargin(12.f,6.f))
 		.ForegroundColor(S47Game::C(0xc1fbd2)).BackgroundColor(S47Game::C(0x153d2a))
 		.HintText(FText::FromString(TEXT("Enter surname or account number")))
@@ -552,8 +598,11 @@ void FS47MidnightShift::OpenTerminal()
 		.OnTextCommitted_Lambda([Search](const FText&, ETextCommit::Type Type) {
 			if (Type == ETextCommit::OnEnter) Search();
 		});
+	#if !UE_BUILD_SHIPPING
+	CountySearchEntry=QueryEntry;
+#endif
 	Rows.Add(Two(QueryEntry, CRT::Button(TEXT("Search county index"), Search), .67f, .33f));
-	if (bSearchResults)
+	if (bSearchResults && TerminalAccount == INDEX_NONE)
 	{
 		const auto Matches = FS47MidnightCounter::FindAccounts(TerminalQuery);
 		if (Matches.IsEmpty()) Rows.Add(CRT::Text(TEXT("No matching county account. Try another name or account number.")));
@@ -565,7 +614,7 @@ void FS47MidnightShift::OpenTerminal()
 			(I % 2 == 0 ? Left : Right).Add(CRT::Button(Label, [Weak, Index] {
 				if (auto S = Weak.Pin()) {
 					S->Counter->PullAccount(Index); S->TerminalAccount = Index;
-					S->bSearchResults = false; S->OpenTerminal();
+					S->OpenTerminal();
 				}
 			}));
 		}
@@ -573,7 +622,23 @@ void FS47MidnightShift::OpenTerminal()
 	}
 	if (TerminalAccount != INDEX_NONE)
 	{
-		if (bCardAtTill && TerminalAccount == Counter->Appearance()) bViewedRecord = true;
+		if (!ReviewsPage && bCardAtTill && TerminalAccount == Counter->Appearance()) bViewedRecord = true;
+		Rows.Add(Two(CRT::Text(FS47MidnightCounter::AccountLabel(TerminalAccount)),CRT::Button(TEXT("Back to index"),[Weak] {
+			if (auto S=Weak.Pin()) { S->TerminalAccount=INDEX_NONE; S->OpenTerminal(); }
+		}),.69f,.31f));
+		if (bCardAtTill && Counter->PaperPermit() && Counter->HasReadCard())
+		{
+			Rows.Add(CRT::Button(TEXT("Compare printed permit"),[Weak, File=TerminalAccount] {
+				auto S=Weak.Pin();
+				if (!S || !S->Station->AtCounter() || S->Station->ShopPowerOut() || !S->Counter->PaperPermit() || !S->Counter->HasReadCard()) return;
+				if (File!=S->Counter->Appearance())
+				{
+					S->M->UI->Toast(TEXT("The name on the permit belongs to another county file.")); return;
+				}
+				if (S->M->CountyLink) S->M->CountyLink->ShareCheckedDocument();
+				S->M->UI->Toast(TEXT("Name matched. Paper permit filed with this ticket."));
+			}));
+		}
 		const auto Record = Readable(CRT::Text(Counter->AccountFile(TerminalAccount)));
 		UTexture2D* Photo = CountyPhoto(TerminalAccount);
 		Rows.Add(CRT::Panel(TEXT("DRIVER IDENTIFICATION"), Photo ? Two(SNew(SBox).HAlign(HAlign_Left).VAlign(VAlign_Center)[Image(Photo,152.f)], Record, .24f, .76f) : Record));
@@ -586,6 +651,7 @@ void FS47MidnightShift::OpenTerminal()
 					{
 						S->SpokenLine = S->Counter->CustomerName() + TEXT("   ") + S->Counter->LatestDetail();
 						S->OpenLedger(false,true);
+						S->SpeakCurrentLine();
 					}
 				});
 			};
@@ -598,7 +664,7 @@ void FS47MidnightShift::OpenTerminal()
 		if (!Counter->RetainedStatement().IsEmpty() && Counter->Appearance() == TerminalAccount)
 			Rows.Add(CRT::Panel(TEXT("RETAINED FOR THIS VISIT"), CRT::Text(Counter->RetainedStatement())));
 	}
-	if (bCardAtTill && Counter->HasReadCard()) Rows.Add(CRT::Panel(TEXT("CARD READER"), Readable(CRT::Text(Counter->PresentedCard()))));
+	if (bCardAtTill && Counter->HasReadCard()) Rows.Add(CRT::Small(Counter->PresentedCard()));
 	if (!Station->NotedPlate().IsEmpty())
 	{
 		Rows.Add(CRT::Small(TEXT("Plate copied at the pump: NM ") + Station->NotedPlate()));
@@ -628,36 +694,47 @@ void FS47MidnightShift::OpenTerminal()
 	Commands.Add(CRT::Button(TEXT("Station orders and shop condition"), [Weak] {
 		if (auto S = Weak.Pin()) S->OpenStationBook();
 	}));
-	Commands.Add(CRT::Button(TEXT("Close"), [Weak] { if (auto S = Weak.Pin()) S->M->UI->Close(); }));
-	if (!bSearchResults && TerminalAccount == INDEX_NONE)
-		Rows.Insert(CRT::Small(TEXT("Enter a name or account number to retrieve a driver file.")), 1);
-	const auto Page = Col(Rows, 8.f);
-	FirstFrameWrap(Page, 928.f);
-	TArray<TPair<float,FW>> Slots;
-	for (const FW& Command : Commands) Slots.Emplace(1.f, Command);
-	const auto Programs = CRT::Columns(Slots, 6.f);
-	const auto Screen = SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)[CRT::Text(TEXT("CALICHE COUNTY  /  MOTOR POOL RECORDS"))]
-		+ SVerticalBox::Slot().FillHeight(1.f)
-		[
-			SNew(SScrollBox).ScrollBarStyle(S47Game::QuietBar(S47Game::C(0x619878)))
-			+ SScrollBox::Slot()[Page]
-			+ SScrollBox::Slot()[M->UI->DescriptionReadings(Page)]
-		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0,12,0,0)[Programs];
-	const auto Housing = SNew(SBox).WidthOverride(1100.f).HeightOverride(790.f)
-	[
-		SNew(SBorder).Padding(FMargin(30,27,30,40))
-		.BorderImage(S47Game::Box(S47Game::C(0xb2a890), S47Game::C(0x57564f), 4.f, 18.f))
-		[
-			SNew(SBorder).Padding(10.f).BorderImage(S47Game::Box(S47Game::C(0x303932), S47Game::C(0x52564a), 3.f, 14.f))
-			[
-				SNew(SBorder).Padding(24.f).BorderImage(S47Game::Box(S47Game::C(0x071810), S47Game::C(0x17281e), 3.f, 12.f))[Screen]
-			]
-		]
-	];
-	M->UI->Open(ModalContent(M->UI, SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
-		.HAlign(HAlign_Center).VAlign(VAlign_Center)[Housing]));
+	Commands.Insert(CRT::Button(TEXT("Motor pool index"),[Weak] { if(auto S=Weak.Pin()) S->OpenTerminal(); },!ReviewsPage),0);
+	Commands.Insert(CRT::Button(TEXT("Customer reviews"),[Weak] { if(auto S=Weak.Pin()) S->OpenTerminal(true); },ReviewsPage),1);
+	if(bCardAtTill)
+		Commands.Add(CRT::Button(TEXT("Talk to driver"),[Weak] { if(auto S=Weak.Pin()) S->OpenLedger(); }));
+	Commands.Add(CRT::Button(TEXT("Close"), [Weak] { if(auto S=Weak.Pin()) S->M->UI->Close(); }));
+	if (ReviewsPage)
+	{
+		Rows.Reset();
+		Rows.Add(CRT::Text(StoreReview().Screen()));
+		Rows.Add(CRT::Panel(TEXT("CUSTOMER SLIPS"), Readable(CRT::Text(Reviews.IsEmpty()
+			? FString(TEXT("No comment slips filed this shift.")) : FString::Join(Reviews,TEXT("\n\n"))))));
+	}
+	else if (!bSearchResults && TerminalAccount == INDEX_NONE)
+		Rows.Insert(CRT::Small(TEXT("Enter a surname or account number. Search a blank field for the county directory.")),1);
+	const auto Page=Col(Rows,7.f);
+	FirstFrameWrap(Page,750.f);
+	const auto Contents=SNew(SScrollBox).ScrollBarStyle(S47Game::QuietBar(S47Game::C(0x619878)))
+		+ SScrollBox::Slot()[Page]
+		+ SScrollBox::Slot()[M->UI->DescriptionReadings(Page)];
+	const auto Program=SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0,0,0,8)[CRT::Text(ReviewsPage ? TEXT("CUSTOMER REVIEWS") : TEXT("MOTOR POOL  /  PERSON FILES"))]
+		+ SVerticalBox::Slot().FillHeight(1.f)[Contents];
+	const auto ProgramKeys=CRT::Panel(TEXT("PROGRAMS"),Col(Commands,6.f));
+	FirstFrameWrap(ProgramKeys,230.f);
+	const auto Sidebar=SNew(SScrollBox).ScrollBarStyle(S47Game::QuietBar(S47Game::C(0x619878)))
+		+ SScrollBox::Slot()[ProgramKeys];
+	const auto Screen=SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[CRT::Text(TEXT("CALICHE COUNTY  /  SERVICE DESK     ") + Counter->CountyDate())]
+		+ SVerticalBox::Slot().FillHeight(1.f)[Two(Sidebar,Program,.25f,.75f)];
+	// Keep the camera, virtual pointer and keyboard on the same glass as records change.
+	if(const auto Current=CountyScreen.Pin(); Current && M->UI->Modal())
+	{
+		Current->SetScreen(Screen,Screen,true);
+		return;
+	}
+	const auto Surface=S47MidnightTerminal::Glass(Station->CountyMonitor());
+	const auto View=SNew(SS47ScreenView).bUseLeaves(false).Screen(INDEX_NONE).MountedGlass(Surface)
+		.Web(M->Web.Get()).Walker(M->Player.Get()).OnLeft([Weak] { if(auto S=Weak.Pin()) S->M->UI->Close(); });
+	View->SetScreen(Screen,Screen,true);
+	M->UI->Open(View,[Weak] { if(auto S=Weak.Pin()) S->CountyScreen.Reset(); });
+	CountyScreen=View;
 }
 
 void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldScanner, int32 ProductSlot, bool bCountyClerk)
@@ -677,6 +754,7 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 		SpokenLine = Counter->InterviewReply(Action);
 		if (Night == 1 && Counter->Completed() == 0 && bViewedRecord && PriorChecks < 2 && Counter->DistinctDriverChecks() == 2)
 			SpokenLine += TEXT("   That do it? My shopping is by the till.");
+		SpeakCurrentLine();
 	}
 	if (Action == ES47MidnightAction::CheckTurn)
 	{
@@ -706,7 +784,12 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 	const int32 Done = Counter->Completed();
 	if(M->CountyLink) M->CountyLink->CloseTicket(Done,Counter->Summary(),Counter->SalesCents());
 	if (Done == 1 && FS47MidnightStation::BreakerDue(Night)) Station->TripShopCircuit();
-	if (Done == 2 || Done == 5)
+	if (Night>=2)
+	{
+		const FString Slip=Counter->LastShopReview();
+		if (!Slip.IsEmpty()) Reviews.Add(Slip);
+	}
+	else if (Done == 2 || Done == 5)
 		Reviews.Add(FString::Printf(TEXT("Visit %d, counter survey: %s %s"), Done, *Station->Condition(), *Poster->Survey()));
 	if (Done == Visits)
 	{
@@ -776,12 +859,20 @@ int32 FS47MidnightShift::NetTill() const
 	return Counter->SalesCents() + WorkPay * Station->WorkDone() + Station->ExtraDutyCents() + Pests->PayCents() + Station->WheelCashCents() + WholesaleNet() - DispatchLoss - PlateLoss - Counter->IncidentLossCents() - Counter->StockLossCents();
 }
 
+FS47MidnightReview FS47MidnightShift::StoreReview() const
+{
+	const auto& Print=Poster->Mounted();
+	const bool AtTill=Print.Board==0 && !Poster->HoldingPrint();
+	return Station->ReviewShop(AtTill?Print.Message:FString());
+}
+
 void FS47MidnightShift::OpenStationBook()
 {
 	using namespace S47Kit;
 	const TWeakPtr<FS47MidnightShift> Weak = AsShared();
 	TArray<FW> Rows = {
-		Text(Station->Condition()),
+		Text(StoreReview().Screen()),
+		Small(Station->Condition()),
 		Small(FleetAudit()),
 		Text(FString::Printf(TEXT("Opening float %s   /   Wholesale costs %s   /   Wholesale receipts %s"),
 			*Money(OpeningFloat), *Money(bOrdered ? 150 : 0), *Money(Station->FleetCaseDelivered() ? 300 : 0))),
@@ -965,6 +1056,8 @@ void FS47MidnightShift::OpenReport()
 	if (!Notices.IsEmpty()) Rows.Add(Small(Notices));
 	const FString SensorNote=Station->SensorReport();
 	if (!SensorNote.IsEmpty()) Rows.Add(Small(SensorNote));
+	const FString StockSheet=Station->StockCountReport();
+	if (!StockSheet.IsEmpty()) Rows.Add(Small(StockSheet));
 	const FString EventNote=Station->EventsReport();
 	if (!EventNote.IsEmpty()) Rows.Add(Small(EventNote));
 	if (bBoughtAlarm) Rows.Add(Small(bPassed ? TEXT("Forecourt bell installed. $2.50 charged to the reserve.") : TEXT("Equipment order voided with this shift.")));
@@ -983,6 +1076,7 @@ void FS47MidnightShift::Step(double Dt)
 {
 	if (Stage == EStage::Off) return;
 	if(bCountyFloor) { Station->StepCountyFloor(Dt); FuelCard->Step(Dt); return; }
+	Station->StepDriverSpeech(Dt);
 	Pests->Step(Dt,Stage==EStage::BetweenVisits && Counter->Completed()>=2 && !Station->ShopPowerOut(),M->UI->Modal());
 	Poster->Step(!M->UI->Modal() && Stage!=EStage::Hunt && Stage!=EStage::Prepare && Stage!=EStage::Report);
 	if (M->UI->Modal())
@@ -999,14 +1093,24 @@ void FS47MidnightShift::Step(double Dt)
 		AwaySeconds = Outside ? AwaySeconds + Dt : 0.;
 		if (AwaySeconds >= 12.) { bAbandoned = true; Finish(false); return; }
 	}
-	const bool bFirstCustomerArriving = Stage == EStage::Serving && Night == 1 && Counter->Completed() == 0 && !Station->AtCounter();
+	const bool bArriving = Stage==EStage::Serving && !Station->AtCounter();
 	if (Stage != EStage::Report) Station->Step(Dt);
-	if (bFirstCustomerArriving && Station->AtCounter()) M->UI->Toast(SpokenLine,4.5f);
 	if (Stage == EStage::Serving && Station->AtCounter())
 	{
 		Station->ShowBasket(*Counter);
 		FuelCard->Present(*Counter);
 		FuelCard->Step(Dt);
+		if (bArriving)
+		{
+			const FString Extra=Counter->ExtraFromDisplay();
+			if (!Extra.IsEmpty()) SpokenLine=Counter->CustomerName()+TEXT("   ")+Extra;
+		}
+		if (!bGreeted && Station->DriverWithinGreetingRange())
+		{
+			bGreeted=true;
+			M->UI->Toast(SpokenLine,4.5f);
+			SpeakCurrentLine();
+		}
 	}
 	if ((Stage == EStage::BetweenVisits && !Station->ShopPowerOut() && !Pests->OccupiesQueue()) || Stage == EStage::Prepare)
 	{
@@ -1085,6 +1189,8 @@ FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 	if (Stage == EStage::Off) return {};
 	if(bCountyFloor) return M->CountyLink->FloorPrompt(Target);
 	if (Stage == EStage::Report) return TEXT("Read closing sheet");
+	const FString Paper=Station->PaperPrompt(!Poster->HoldingPrint() && !Pests->Carrying(),Target);
+	if(!Paper.IsEmpty()) return Paper;
 	if (Pests->OccupiesQueue())
 	{
 		const FString AnimalTarget=Pests->Prompt(Station->HandsFreeForCarrier() && !Poster->HoldingPrint());
@@ -1103,7 +1209,7 @@ FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 	if (Stage == EStage::Serving && Station->CardReaderInReach())
 	{
 		if (Target) *Target=Station->ReaderMesh();
-		return TEXT("Inspect driver's fuel card");
+		return Counter->PaperPermit() ? TEXT("Inspect temporary county permit") : TEXT("Inspect driver's fuel card");
 	}
 	if (Stage != EStage::Hunt && Station->ReliefInReach())
 	{
@@ -1164,17 +1270,46 @@ bool FS47MidnightShift::Reload()
 bool FS47MidnightShift::Fire()
 {
 	if(bCountyFloor) return false;
-	if (Stage == EStage::Off || Stage == EStage::Report || M->UI->Modal() || !Station->Armed()) return false;
+	if (Stage == EStage::Off || Stage == EStage::Report || M->UI->Modal()) return false;
+	if(Station->TossPaper()) return true;
+	if(!Station->Armed()) return false;
 	if (Station->FireSidearm() && Stage == EStage::Serving)
 		ResolveVisit(ES47MidnightAction::Shoot);
 	return true;
 }
 
+void FS47MidnightShift::OpenStockSheet(int32 Row)
+{
+	using namespace S47Kit;
+	if (Row!=Station->StockBinInReach() || Row==INDEX_NONE) return;
+	const TWeakPtr<FS47MidnightShift> Weak=AsShared();
+	TArray<FW> Choices;
+	for (int32 N=0;N<=FS47MidnightRetail::BinCapacity;++N)
+	{
+		Choices.Add(Button(FString::Printf(TEXT("Count %d"),N),[Weak,Row,N]{
+			if (auto S=Weak.Pin()) { S->Station->SignStockCount(Row,N); S->OpenStockSheet(Row); }
+		}));
+	}
+	const auto Controls=Col({
+		Small(TEXT("BACKROOM  /  STOCK SHEET")), Text(Station->StockBinName(Row)),
+		Small(TEXT("Count the individual packs in this bin and sign your figure.")), Two(Col({Choices[0],Choices[1],Choices[2]}),Col({Choices[3],Choices[4]})),
+		Text(Station->StockCountStatus(Row)),
+		Button(TEXT("Pick one pack for the shop"),[Weak,Row]{
+			if (auto S=Weak.Pin(); S && S->Station->LiftStock(Row)) { S->M->UI->Close(); S->M->UI->Toast(S->Station->WorkHint()); }
+		},false,Station->CanLiftStock(Row),TEXT("Sign an accurate count of the available packs before picking.")),
+		Button(TEXT("Put the sheet down"),[Weak]{if(auto S=Weak.Pin()) S->M->UI->Close();})
+	},4.f);
+	const auto Panel=SNew(SOverlay)
+		+SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(16)
+		[SNew(SBox).WidthOverride(315.f)[SNew(SBorder).Padding(10.f).BorderImage(S47Game::Box(S47Game::C(0x17160f,.94f)))[Controls]]];
+	M->UI->Open(ModalContent(M->UI,Panel));
+}
 void FS47MidnightShift::Use()
 {
 	if (Stage == EStage::Off || M->UI->Modal()) return;
 	if(bCountyFloor) { M->CountyLink->FloorUse(); return; }
 	if (Stage == EStage::Report) { OpenReport(); return; }
+	if(Station->UsePaper(!Poster->HoldingPrint() && !Pests->Carrying())) return;
 	if (Pests->OccupiesQueue())
 	{
 		const bool WasCarrying=Pests->Carrying();
@@ -1216,6 +1351,8 @@ void FS47MidnightShift::Use()
 			default: break;
 		}
 	}
+	const int32 Bin=Station->StockBinInReach();
+	if (Bin!=INDEX_NONE) { OpenStockSheet(Bin); return; }
 	Station->Use();
 }
 

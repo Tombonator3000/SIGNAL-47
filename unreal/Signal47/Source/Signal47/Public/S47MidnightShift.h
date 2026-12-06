@@ -7,11 +7,12 @@ class UPrimitiveComponent;
 class FS47MidnightCounter;
 class FS47MidnightStation;
 class FS47MidnightPoster;
+struct FS47MidnightReview;
 class FS47MidnightPests;
 enum class ES47MidnightAction : uint8;
 enum class ES47CountyReply : uint8;
 
-namespace S47MidnightTest { void Step(US47Main* Main, double Dt); void Walk(US47Main* Main,double Dt); }
+namespace S47MidnightTest { void Step(US47Main* Main, double Dt); void Walk(US47Main* Main,double Dt); void FullWalk(US47Main* Main,double Dt); }
 
 class FS47MidnightShift : public TSharedFromThis<FS47MidnightShift>
 {
@@ -36,6 +37,7 @@ public:
 private:
 	friend class FS47MidnightLink;
 	friend void S47MidnightTest::Walk(US47Main*,double);
+	friend void S47MidnightTest::FullWalk(US47Main*,double);
 	friend void S47MidnightTest::Step(US47Main*, double);
 	enum class EStage : uint8 { Off, Timecard, BetweenVisits, Serving, Pump, Dispatch, Prepare, Hunt, Close, Report };
 	US47Main* M;
@@ -70,9 +72,17 @@ private:
 	#if !UE_BUILD_SHIPPING
 	bool bSuppressFocusForTest=false;
 #endif
-	bool bTalking = false, bRunSheetOpen = false;
+	bool bTalking = false, bRunSheetOpen = false, bGreeted = false;
+	void SpeakCurrentLine();
 	FString SpokenLine;
-	void OpenTerminal();
+	void OpenTerminal(bool ReviewsPage=false);
+	TWeakPtr<class SS47ScreenView> CountyScreen;
+#if !UE_BUILD_SHIPPING
+	TWeakPtr<class SEditableTextBox> CountySearchEntry;
+public:
+	TSharedPtr<class SWidget> CountyPageForTest() const;
+private:
+#endif
 	FString TerminalQuery;
 	int32 TerminalAccount = INDEX_NONE;
 	bool bSearchResults = false, bViewedRecord = false;
@@ -84,10 +94,12 @@ private:
 	void OpenDispatch();
 	void OpenTimecard();
 	void OpenNoticeBoard();
+	void OpenStockSheet(int32 Row);
 	void OpenDinerEdition();
 	void OpenCardReader(bool LampOn = false);
-	bool ScanPresentedCard();
+	bool ScanPresentedCard(bool* bFirstRead=nullptr);
 	void OpenStationBook();
+	FS47MidnightReview StoreReview() const;
 	int32 WholesaleNet() const;
 	int32 NetTill() const;
 	TArray<FString> ClosedAtClockIn;

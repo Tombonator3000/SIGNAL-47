@@ -35,6 +35,8 @@ struct FS47MidnightChoice
 };
 
 // The shop floor owns arrivals and departures. Only a completed sale posts to the till.
+struct FS47MidnightReview;
+
 class FS47MidnightCounter
 {
 public:
@@ -81,6 +83,9 @@ public:
 	int32 NextProduct() const;
 	int32 ShelfRequest() const;
 	FString RemoveUnavailable(int32 MissingRows);
+	void VisitGroceryDisplay(const FS47MidnightReview& Shop);
+	FString ExtraFromDisplay() const;
+	FString LastShopReview() const;
 	FString NextProductName() const;
 	FString Summary() const;
 	static TArray<int32> FindAccounts(const FString& Search);
@@ -89,7 +94,9 @@ public:
 	bool IsDeceased(int32 Index) const;
 	const TArray<FString>& ClosedAccounts() const { return Closed; }
 	FString RegistrySummary() const;
+	FString CountyDate() const;
 	FString PresentedCard(bool bPrinted = false) const;
+	bool PaperPermit() const;
 	bool SealInterrupted() const;
 	FString SealUnderLamp() const;
 	bool HasReadCard() const { return bReadCard; }
@@ -118,8 +125,11 @@ private:
 		bool bAskedToTurn = false;
 		bool bDinerVisitor = false, bAskedDiner = false, bShownClipping = false, bFiledDiner = false;
 		TArray<int32> Products;
+		FString ShopComment;
+		int32 DisplayExtra=INDEX_NONE;
 		bool bServed = false;
 		bool bShot = false;
+		bool bPaperPermit = false;
 		ES47MapPacket Packet = ES47MapPacket::None;
 		bool bPacketHeld = false;
 		FString InterviewCarbon;
@@ -139,6 +149,8 @@ private:
 	int32 SubtotalCents = 0;
 	bool bAtCounter = false;
 	bool bReadCard = false;
+	FDateTime DutyDate{1986, 4, 9};
+	FDateTime ExpiryFor(int32 AccountIndex) const;
 	bool bDinerNight = false, bReadDinerEdition = false;
 	TSet<ES47MidnightAction> DriverChecks;
 	bool bUsedFile = false;

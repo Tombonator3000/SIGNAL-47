@@ -15,6 +15,7 @@
 #include "S47Walker.h"
 #include "S47Inter.h"
 #include "S47UI.h"
+#include "S47MidnightShift.h"
 #include "S47Three.h"
 #include "Components/PrimitiveComponent.h"
 #include "Framework/Application/SlateApplication.h"
@@ -29,6 +30,10 @@ namespace
   TArray<TSharedRef<SWidget>> Out;TSet<const SWidget*> Seen;
   if(FSlateApplication::IsInitialized())FSlateApplication::Get().ForEachUser([&](FSlateUser& U)
   {auto W=U.GetFocusedWidget();if(!W)return;while(auto Parent=W->GetParentWidget())W=Parent;if(!Seen.Contains(W.Get())){Seen.Add(W.Get());Out.Add(W.ToSharedRef());}},true);
+  #if !UE_BUILD_SHIPPING
+  if(M && M->Midnight) if(auto PhysicalPage=M->Midnight->CountyPageForTest())
+   if(!Seen.Contains(PhysicalPage.Get())) Out.Add(PhysicalPage.ToSharedRef());
+#endif
   if(Out.IsEmpty()&&M&&M->Hud)if(auto W=M->Hud->ModalWidget())Out.Add(W.ToSharedRef());return Out;
  }
  bool TextIn(const TSharedRef<SWidget>& W,const FString& Text,bool Exact)

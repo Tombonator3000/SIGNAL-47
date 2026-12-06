@@ -12,7 +12,7 @@ public:
 	static void OpenJoin(US47Main* Main);
 	void Tick();
 	void BeginShift();
-	void CardScanned();
+	void ShareCheckedDocument();
 	FString FloorPrompt(class UPrimitiveComponent** Target=nullptr) const;
 	void FloorUse();
 	void Stop();

@@ -60,6 +60,19 @@ Installasjonen ved skiftstart er d289. Denne delen beskriver kandidatens spiller
 
 Den vanlige kasseprøven flytter betjenten til interaksjonspunkter. En egen gåprøve starter ved ordinær innstempling, bruker gangbevegelse med kollisjon, retter blikket mot hver gjenstand og trykker brukstasten. Topersonersprøven krever to samtidige spillprosesser med hver sin testprofil.
 
+## Lager og toaletter på bensinstasjonen
+
+Fra kassa kan spilleren gå gjennom verkstedporten og følge den overdekte gangen opp en 20 cm rampe til lageret. Den andre lagerdøra åpner mot gårdsplassen på nordsiden. Derfra går veien rundt stasjonen tilbake til kundeinngangen. De to enkelttoalettene ligger på hver sin side av lagergangen. Dørene åpnes og lukkes fra begge sider. Vegger og dører bryter sikten inn til rommet.
+
+| Sted | Hva spilleren kan gjøre | Hva handlingen endrer |
+|---|---|---|
+| Lagerhylla langs sørveggen | Tell de synlige colapakkene, kjekspakkene eller batteripakkene og før antallet på tellekortet. | Et avvik må rettes før spilleren kan plukke fra det faget. |
+| Butikkhylla | Bær en vare fra lageret og sett den i riktig butikkhylle. En feilplukket vare kan legges tilbake. | Den samme vareenheten trekkes fra lageret, blir tilgjengelig i butikken og kan tas av en kunde. |
+| De to toalettene | Åpne døra, gå inn og plukk opp papirrullen. Bruk primærknappen for å kaste den, eller bruk interaksjonsknappen for å sette den ned. | Rullen skifter fysisk plass og kan plukkes opp igjen der den landet. Spilleren kan lukke døra innenfra. |
+| Bakrommet under jakt | Bryt sikten bak en vegg og bruk norddøra når jegeren nærmer seg fra verkstedet. | Jegeren søker etter betjentens siste kjente posisjon. Returen til kassa kan gå rundt bygget. |
+
+Demoens butikk har tre toalettbåser. Den vanlige varepåfyllingen i demoen teller hylleplassene automatisk og krever at spilleren legger riktig vare i riktig rad. Caliche har to rom med eget toalett og vask. Den manuelle opptellingen på lageret er et tillegg til den fysiske påfyllingen.
+
 ## Beslutninger fra demogjennomgangen
 
 I *Shift at Midnight*-demoen starter neste kunde, bil, hendelse eller jakt etter at den forrige er avklart. Kundene har egne varekurver, og en handel som ser ordinær ut kan føre til et angrep senere. Nattas seks kunder omfatter både ekte og falske identiteter. Undersøkelsestelleren er merket med fem i grensesnittet, mens den aktive setteren i denne demoversjonen fyller den opp til 1000. I Caliche kan en opplysning leses om igjen.

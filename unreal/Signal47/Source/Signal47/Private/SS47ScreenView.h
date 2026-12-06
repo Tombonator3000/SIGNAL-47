@@ -26,10 +26,19 @@ class UTextureRenderTarget2D;
 // step back; the modal closes when the camera is back. Without the room (no such screen in the
 // export, no walker) the content stands over the game in the web version's beige bezel instead.
 // (THE BLACK MAP draws its room's screens into render targets the same way, BlackMapRoom.cpp.)
+// A further physical CRT can supply its own active glass material; SARO screens use the web scene.
+struct FS47MountedCrt
+{
+	FVector Centre, Across, Up;
+	FVector2D Size;
+	TFunction<void(UTextureRenderTarget2D*)> SetPicture;
+};
+
 class SS47ScreenView : public SCompoundWidget
 {
 public:
 	SLATE_BEGIN_ARGS(SS47ScreenView) : _Screen(1), _Web(nullptr), _Walker(nullptr), _bUseLeaves(true) {}
+		SLATE_ARGUMENT(TOptional<FS47MountedCrt>, MountedGlass)
 		SLATE_ARGUMENT(int32, Screen)             // AS47Web's CRTs: 0 left, 1 centre, 2 right, 3 ops
 		SLATE_ARGUMENT(AS47Web*, Web)
 		SLATE_ARGUMENT(AS47Walker*, Walker)
@@ -48,6 +57,9 @@ public:
 	/** Step back from the screen (the content's own close). */
 	void Leave();
 	bool OnGlass() const { return bWorld; }
+#if !UE_BUILD_SHIPPING
+	bool TypeAtForTest(const SWidget& Field,const FString& Value);
+#endif
 	/** OPS-READ-20261117: a paper read from this screen lies over it (FS47ScreenUnder). Parked, it lets go of the pointer and its held
 	 *  buttons and takes no keys; back from under the paper, its leave keys wait a moment (a held key's repeat, the key that put the
 	 *  paper down) before they step back. */
@@ -95,6 +107,8 @@ private:
 	int32 KeepKey = -1, KeepKeys = 0;
 	bool Refocus() const { return RefocusAfter >= 0 && int64(DrawFrames) > RefocusAfter; }
  int32 Screen = 1;
+	TFunction<void(UTextureRenderTarget2D*)> MountedPicture;
+	void BindPicture(UTextureRenderTarget2D* Picture);
 	TWeakObjectPtr<AS47Web> Web;
 	TWeakObjectPtr<AS47Walker> Walker;
 	bool bUseLeaves = true, bWorld = false, bLeaving = false, bLeft = false, bStarted = false, bForwarding = false, bKeysLogged = false;

@@ -1,0 +1,40 @@
+#pragma once
+#include "CoreMinimal.h"
+
+class US47Main;
+class USceneComponent;
+class UStaticMeshComponent;
+class UPointLightComponent;
+class UMaterialInterface;
+
+class FS47MidnightBackrooms
+{
+public:
+	void Start(US47Main* Owner);
+	void Stop();
+	void Power(bool On);
+	FString DoorPrompt() const;
+	bool UseDoor();
+	int32 DoorBits() const { return OpenDoors; }
+	void MirrorDoors(int32 Bits);
+	static bool Anchor(FName Key,FVector& Stand,FVector& Aim);
+
+private:
+	void DoorState(int32 Index,bool Open);
+	int32 FacingDoor() const;
+	void Cubicle(int32 Index);
+	void Light(double X,double Z,double Ceiling,double Radius,float Lumens);
+	void Wall(double X0,double X1,double Z0,double Z1,double Bottom,double Top);
+	void Floor(double X0,double X1,double Z0,double Z1,double Y0,double Y1);
+	void Block(double X0,double X1,double Z0,double Z1,const FString& Id);
+	void Sign(const TCHAR* Words,FVector At,double Yaw,float Cm);
+	UStaticMeshComponent* Box(FVector Centre,FVector Size,const TCHAR* Material,bool Solid=false);
+	template<class T> T* Part();
+
+	TWeakObjectPtr<US47Main> M;
+	TArray<TWeakObjectPtr<USceneComponent>> Parts;
+	TArray<TWeakObjectPtr<UPointLightComponent>> Lights;
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> Tubes;
+	TWeakObjectPtr<UStaticMeshComponent> Leaves[2], Grips[2];
+	int32 OpenDoors=0;
+};
