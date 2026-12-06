@@ -263,6 +263,9 @@ void FS47MidnightLink::ApplyFloorSnapshot()
 	const bool Powered=S47J::Bool(D.View,TEXT("power"),true);
 	if(!Powered && D.FloorDeskOpen && D.M->UI->Modal()) D.M->UI->Close();
 	G->Station->MirrorPower(Powered);
+	const auto Y=S47J::Obj(D.View,TEXT("yardBin"));
+	G->Station->MirrorYardBin({S47J::Int(Y,TEXT("phase")),Y.IsValid(),S47J::Bool(Y,TEXT("taken")),S47J::Bool(Y,TEXT("figure")),S47J::Bool(Y,TEXT("answered")),
+		S47J::Num(Y,TEXT("lid")),S47J::Num(Y,TEXT("yaw")),S47J::Num(Y,TEXT("lift")),{S47J::Num(Y,TEXT("x")),S47J::Num(Y,TEXT("z"))}});
 	G->Station->MirrorWashroomDoors(S47J::Int(D.View,TEXT("washroomDoors")));
 	G->Station->MirrorTallClerk(S47J::Bool(D.View,TEXT("tall")), {S47J::Num(D.View,TEXT("tallX")),S47J::Num(D.View,TEXT("tallZ"))},
 		S47J::Num(D.View,TEXT("tallYaw")),S47J::Bool(D.View,TEXT("tallMoving")));
@@ -387,7 +390,8 @@ bool FS47MidnightLink::ProcessFloor(const TArray<FString>& Parts)
 		return true;
 	}
 	const bool Door=Parts[0]==TEXT("WASHDOOR");
-	if(!Door && Parts[0]!=TEXT("SCAN") && Parts[0]!=TEXT("PAY")) return false;
+	const bool Yard=Parts[0]==TEXT("YARD");
+	if(!Door && !Yard && Parts[0]!=TEXT("SCAN") && Parts[0]!=TEXT("PAY")) return false;
 	if(!D.Floor || Now-D.LastPoseAt>.9) return true;
 	if(Door)
 	{
@@ -396,6 +400,12 @@ bool FS47MidnightLink::ProcessFloor(const TArray<FString>& Parts)
 			|| !FDefaultValueHelper::ParseInt(Parts[2],Sequence) || Sequence<=D.DoorSequence
 			|| (Parts[3]!=TEXT("0") && Parts[3]!=TEXT("1")) || (Parts[4]!=TEXT("0") && Parts[4]!=TEXT("1"))) return true;
 		D.DoorSequence=Sequence;
+	}
+	else if(Yard)
+	{
+		if(Parts.Num()!=3 || Parts[1].IsEmpty() || Parts[1]!=D.Generation || Parts[2].Len()!=1 ||
+			Parts[2][0]<'1' || Parts[2][0]>'3' || S->Stage==FS47MidnightShift::EStage::Timecard ||
+			S->Stage==FS47MidnightShift::EStage::Report || S->Stage==FS47MidnightShift::EStage::Prepare || S->Stage==FS47MidnightShift::EStage::Hunt) return true;
 	}
 	else if(Parts.Num()!=3 || Parts[1].IsEmpty() || Parts[1]!=Ticket()) return true;
 	if(S->Station->TeamHunt() && (!Door || !S->Station->CrewPrompt(1).IsEmpty())) return true;
@@ -407,6 +417,13 @@ bool FS47MidnightLink::ProcessFloor(const TArray<FString>& Parts)
 	{
 		S->Station->SetPartnerWashroomDoor(Parts[3]==TEXT("0")?0:1,Parts[4]==TEXT("1"),Eye,Forward);
 		D.NextPublish=0.; return true;
+	}
+	if(Yard)
+	{
+		const FString Seen=S->Station->UsePartnerYardBin(FCString::Atoi(*Parts[2]),Eye,Forward);
+		D.FloorReply=Seen.IsEmpty() ? TEXT("Out of reach or already handled.") : Seen;
+		++D.FloorReplyNumber; D.NextPublish=0.;
+		return true;
 	}
 	if(Parts[0]==TEXT("PAY"))
 	{
@@ -434,6 +451,7 @@ FString FS47MidnightLink::FloorPrompt(UPrimitiveComponent** Target) const
 	const int32 Door=S->Station->WashroomDoorAtView(D.M->Player->EyeUE(),D.M->Player->ForwardUE());
 	if(Door!=INDEX_NONE) return (S->Station->WashroomDoors()&(1<<Door)) ? TEXT("Close washroom door") : TEXT("Open washroom door");
 	if(S->Station->TeamHunt()) return {};
+	if(const int32 Yard=S->Station->YardActionAt(D.M->Player->EyeUE(),D.M->Player->ForwardUE())) return FS47MidnightStation::YardActionName(Yard);
 	if(S->Station->TerminalInReach()) return S->Station->ShopPowerOut() ? TEXT("County terminal / no power") : TEXT("Use county clerk terminal");
 	const int32 Slot=S->Station->ProductSlotInReach();
 	const auto Names=S47J::Strs(D.View,TEXT("products"));
@@ -460,6 +478,10 @@ void FS47MidnightLink::FloorUse()
 		return;
 	}
 	if(S->Station->TeamHunt()) return;
+	if(const int32 Yard=S->Station->YardActionAt(D.M->Player->EyeUE(),D.M->Player->ForwardUE()); Yard && !ShiftKey.IsEmpty())
+	{
+		SendPose(); D.Queue(FString::Printf(TEXT("YARD\t%s\t%d"),*ShiftKey,Yard)); return;
+	}
 	if(S->Station->TerminalInReach()) { if(!S->Station->ShopPowerOut()) ShowGuest(); else D.M->UI->Toast(TEXT("County terminal / no power")); return; }
 	const int32 Slot=S->Station->ProductSlotInReach();
 	SendPose();
@@ -507,6 +529,13 @@ FString FS47MidnightLink::Snapshot() const
 		if((Desk->Floor && Crew.Status.Active) || Crew.Status.Closed) S47J::Set(O,TEXT("hunt"),CrewPacket(Crew));
 	if(Desk->Floor)
 	{
+		const auto Bin=S->Station->YardBinView();
+		if(Bin.Present)
+		{
+			auto Y=S47J::New(); S47J::Set(Y,TEXT("phase"),Bin.Phase); S47J::Set(Y,TEXT("taken"),Bin.Taken); S47J::Set(Y,TEXT("lid"),Bin.Lid);
+			S47J::Set(Y,TEXT("answered"),Bin.Answered); S47J::Set(Y,TEXT("wallet"),S->Station->TokenBalance()); S47J::Set(Y,TEXT("figure"),Bin.Figure); S47J::Set(Y,TEXT("x"),Bin.At.X); S47J::Set(Y,TEXT("z"),Bin.At.Y);
+			S47J::Set(Y,TEXT("yaw"),Bin.Heading); S47J::Set(Y,TEXT("lift"),Bin.Lift); S47J::Set(O,TEXT("yardBin"),Y);
+		}
 		FVector2D OtherClerk; double ClerkYaw=0.; bool HasSlip=false;
 		S47J::Set(O,TEXT("punch"),S->Station->PayrollPunch()); S47J::Set(O,TEXT("pheld"),S->Station->HeldSlipOnBoard());
 		bool TallMoving=false;
@@ -907,6 +936,10 @@ void FS47MidnightLink::ShowGuest(bool Index)
 #include "S47CaseFieldTest.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
+#include "S47MidnightBackrooms.h"
+#include "S47ThreatNavigation.h"
+#include "S47Web.h"
+#include "S47HUD.h"
 #include "UnrealClient.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/Paths.h"
@@ -948,7 +981,8 @@ void FS47MidnightLink::TestTick(US47Main* M)
 	static const bool Host=FParse::Param(FCommandLine::Get(),TEXT("S47CountyPairHost"));
 	static const bool Guest=FParse::Param(FCommandLine::Get(),TEXT("S47CountyPairGuest"));
 	static const bool PaperPair=FParse::Param(FCommandLine::Get(),TEXT("S47CountyPairPaper"));
-	static const bool FloorPair=FParse::Param(FCommandLine::Get(),TEXT("S47CountyPairFloor"));
+	static const bool YardPair=FParse::Param(FCommandLine::Get(),TEXT("S47CountyPairYard"));
+	static const bool FloorPair=YardPair || FParse::Param(FCommandLine::Get(),TEXT("S47CountyPairFloor"));
 	static const bool RescuePair=FloorPair && FParse::Param(FCommandLine::Get(),TEXT("S47CountyPairRescue"));
 	static const bool DisconnectRescue=FParse::Param(FCommandLine::Get(),TEXT("S47CountyPairRescueDisconnect"));
 	static FString CrewHostCard; static TArray<uint8> SavedHostCard;
@@ -1025,6 +1059,176 @@ void FS47MidnightLink::TestTick(US47Main* M)
 	auto L=M->CountyLink;
 	if(!L) return;
 	auto& D=*L->Desk;
+	if(YardPair && (Host ? Phase>=6 : Phase>=2))
+	{
+		const auto S=M->Midnight;
+		if(Guest && Phase==2)
+		{
+			if(D.State==EDeskState::Idle) { L->ShowGuest(); Phase=1; Next=Now+1.; return; }
+			if(!S47J::Str(D.View,TEXT("id")).IsEmpty() && Click(TEXT("Work the Caliche counter"))) ++Phase;
+			return;
+		}
+		if(!S) { End(false,TEXT("Clerk left the yard shift")); return; }
+		auto* W=M->Player.Get();
+		const FVector2D Here(W->Pos.X,W->Pos.Z), HostSpot(7986.12,2081.12), GuestSpot(7986.83,2079.22);
+		static int32 Wallet=0, Till=0;
+		static FString Driver;
+		Next=Now+.025;
+		auto Walk=[&](const FVector2D& Goal) {
+			static TArray<FVector2D> Path;
+			const auto Stop=[&]{ W->TestMove.Reset(); };
+			if(FVector2D::Distance(Here,Goal)<.045) { Stop(); return true; }
+			if(Path.IsEmpty())
+			{
+				TArray<FS47Rect> Walls;
+				for(const auto& R:M->Web->Colliders())
+					if(R.bEnabled && R.MaxX>7970. && R.MinX<7995. && R.MaxZ>2060. && R.MinZ<2090.) Walls.Add(R);
+				const TArray<FVector2D> Waypoints={{7979.75,2072.30},{7978.53,2072.0},{7977.96,2067.55},{7982.35,2067.20},
+					{7984.8,2067.20},{7986.97,2067.45},{7986.97,2069.5},{7986.97,2075.0},{7986.97,2079.25}};
+				// MOVE sends millimetres. A clerk flush with the counter still needs a first step.
+				const double Footprint=W->Radius-.0005-UE_DOUBLE_SMALL_NUMBER;
+				Path=FS47ThreatNavigation::FindPath(Here,Goal,Waypoints,Walls,Footprint,[&](const FVector2D& A,const FVector2D& B) {
+					const int32 Steps=FMath::Max(1,FMath::CeilToInt(FVector2D::Distance(A,B)/.10));
+					for(int32 I=0;I<=Steps;++I) { const auto At=FMath::Lerp(A,B,double(I)/Steps);
+						if(!W->Walkable(At.X,At.Y) || (Guest && !FS47MidnightBackrooms::InWorkArea(At))) return false; }
+					return true;
+				});
+				if(Path.IsEmpty()) { Stop(); return false; }
+			}
+			while(Path.Num()>1 && FVector2D::Distance(Here,Path[0])<.015) Path.RemoveAt(0,1,EAllowShrinking::No);
+			const auto Step=Path[0]-Here;
+			W->Yaw=FMath::Atan2(-Step.X,-Step.Y); W->Pitch=-.06; W->bTestRun=false;
+			const double FrameTravel=FMath::Max(double(W->GetWorld()->GetDeltaSeconds()),.012)*W->Speed;
+			W->TestMove=FVector2D(0.,-FMath::Clamp(Step.Size()/FrameTravel,.02,1.));
+			return false;
+		};
+		auto Face=[&](const FVector& At) {
+			const FVector D=S47Three::ToUE(At)-W->EyeUE();
+			W->Yaw=FMath::Atan2(-D.X,-D.Y); W->Pitch=FMath::Atan2(D.Z,FVector2D(D.X,D.Y).Size());
+			return D.GetSafeNormal().Dot(W->ForwardUE())>.997;
+		};
+		auto Act=[&](int32 Number,bool Use) {
+			FVector Stand,Aim;
+			if(!S->Station->YardMarkForTest(Number,Stand,Aim) || !Face(Aim) ||
+				S->Prompt()!=FS47MidnightStation::YardActionName(Number) || !W->OnUse) return false;
+			if(Use) W->OnUse(TEXT("midnight:station"));
+			return true;
+		};
+		auto Picture=[&](const TCHAR* File) {
+			FString Folder;
+			if(FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),Folder))
+			{ IFileManager::Get().MakeDirectory(*Folder,true); FScreenshotRequest::RequestScreenshot(Folder/File,true,false); }
+			Next=Now+.50;
+		};
+		auto QuitToTitle=[&] {
+			M->Flow->OpenPause();
+			const auto Menu=M->Hud->ModalWidget();
+			if(!Menu || Menu->GetTypeAsString()!=TEXT("SS47Pause")) return false;
+			// From Resume, Up selects the last visible entry, Quit to title.
+			for(const FKey& Key:{EKeys::Up,EKeys::Enter}) Menu->OnKeyDown(Menu->GetCachedGeometry(),FKeyEvent(Key,FModifierKeysState(),0,false,0,0));
+			return M->Mode==US47Main::EMode::Title && !M->Midnight;
+		};
+		const auto View=S->Station->YardBinView();
+		if(Host)
+		{
+			switch(Phase)
+			{
+			case 6:
+				if(!D.Floor || L->Ticket().IsEmpty()) break;
+				if(S->Night!=3 || S->Seed!=47 || !View.Present || View.Phase!=2) { End(false,TEXT("Missing third-shift yard occurrence")); return; }
+				Wallet=S->Station->TokenBalance(); Till=S->NetTill(); Driver=S->Counter->CustomerName(); FirstId=L->Ticket();
+				if(!FFileHelper::LoadFileToArray(SavedHostCard,*S->ProfileFile())) { End(false,TEXT("Missing home timecard")); return; }
+				++Phase; break;
+			case 7:
+				if(D.FloorReplyNumber<1) break;
+				if(View.Phase!=2 || View.Taken || S->Station->TokenBalance()!=Wallet || !D.FloorReply.StartsWith(TEXT("Out of reach")))
+				{ End(false,TEXT("Guest opened the lid from the register")); return; }
+				++Phase; break;
+			case 8:
+				if(Walk(HostSpot)) ++Phase;
+				break;
+			case 9:
+			{
+				FVector Stand,Aim; S->Station->YardMarkForTest(2,Stand,Aim);
+				Face(Aim+FVector(.82,-.12,.15));
+				if(View.Phase==3 && View.Figure && View.Lid>60.) ++Phase;
+				break;
+			}
+			case 10:
+				if(!View.Taken) break;
+				if(S->Station->TokenBalance()!=Wallet+1 || S->NetTill()!=Till || L->Ticket()!=FirstId || S->Counter->CustomerName()!=Driver ||
+					!S->Station->EventsReport().Contains(TEXT("Occupant answered"))) { End(false,TEXT("Host wallet, ticket or conversation disagreed with guest")); return; }
+				Picture(TEXT("yard-bin-pair-host.png")); ++Phase; break;
+			case 11:
+				if(D.FloorReplyNumber<5) break;
+				if(S->Station->TokenBalance()!=Wallet+1 || !D.FloorReply.StartsWith(TEXT("Out of reach")))
+				{ End(false,TEXT("Two claims credited the same yard token")); return; }
+				++Phase; break;
+			case 12:
+				if(D.State!=EDeskState::Listening) break;
+				if(S->Station->PartnerVisibleForTest() || S->Station->TokenBalance()!=Wallet+1 || S->NetTill()!=Till ||
+					!QuitToTitle() || !M->Flow->SelectMidnightFromTitleForTest()) { End(false,TEXT("Owner could not return through the ordinary title menu")); return; }
+				{
+					const auto Back=M->Midnight; TArray<uint8> Current;
+					if(!Back || Back->Stage!=FS47MidnightShift::EStage::Timecard || Back->Night!=3 || Back->Station->TokenBalance()!=Wallet ||
+						!FFileHelper::LoadFileToArray(Current,*Back->ProfileFile()) || Current!=SavedHostCard) { End(false,TEXT("Unsigned yard incident changed the host timecard")); return; }
+				}
+				End(true,TEXT("county yard: guest lifted lid, spoke and recovered one token; distant and repeated requests rejected, same ticket, unchanged till, host returned to timecard"));
+				break;
+			}
+			return;
+		}
+		const FString ShiftKey=S47J::Str(D.View,TEXT("floorShift"));
+		if(!S->IsCountyFloor() || S->bCanWrite || S->ProfileFile()!=GuestCardPath) { End(false,TEXT("Guest acquired writable host shift")); return; }
+		if(ShiftKey.IsEmpty() || !View.Present) return;
+		const int32 ReplyNo=S47J::Int(D.View,TEXT("replyNumber"));
+		auto SendClaim=[&](int32 Action) {
+			L->SendPose(); D.Queue(FString::Printf(TEXT("YARD\t%s\t%d"),*ShiftKey,Action));
+		};
+		const auto Packet=S47J::Obj(D.View,TEXT("yardBin"));
+		switch(Phase)
+		{
+		case 3:
+			if(View.Phase!=2) break;
+			Wallet=S47J::Int(Packet,TEXT("wallet")); FirstId=S47J::Str(D.View,TEXT("id")); FirstSales=S47J::Int(D.View,TEXT("sales"));
+			SendClaim(1); ++Phase; break;
+		case 4:
+			if(ReplyNo<1) break;
+			if(View.Phase!=2 || View.Taken || !S47J::Str(D.View,TEXT("reply")).StartsWith(TEXT("Out of reach")))
+			{ End(false,TEXT("Remote range rejection missing at register")); return; }
+			if(FVector2D::Distance(HostSpot,{S47J::Num(D.View,TEXT("hx")),S47J::Num(D.View,TEXT("hz"))})<.12) ++Phase;
+			break;
+		case 5: if(Walk(GuestSpot)) ++Phase; break;
+		case 6: if(Act(1,true)) ++Phase; break;
+		case 7:
+			if(View.Phase==3 && View.Figure && View.Lid>95. && Act(2,false))
+			{ Picture(TEXT("yard-bin-pair-guest.png")); ++Phase; }
+			break;
+		case 8: if(Act(2,true)) ++Phase; break;
+		case 9:
+			if(ReplyNo>=3 && View.Answered && S47J::Str(D.View,TEXT("reply")).Contains(TEXT("day shift")) && Act(3,true)) ++Phase;
+			break;
+		case 10:
+			if(!View.Taken || ReplyNo<4) break;
+			if(S47J::Int(Packet,TEXT("wallet"))!=Wallet+1 || S47J::Int(D.View,TEXT("sales"))!=FirstSales || S47J::Str(D.View,TEXT("id"))!=FirstId)
+			{ End(false,TEXT("Guest saw a different credit, till or ticket")); return; }
+			SendClaim(3); ++Phase; break;
+		case 11:
+			if(ReplyNo<5) break;
+			if(S47J::Int(Packet,TEXT("wallet"))!=Wallet+1 || !S47J::Str(D.View,TEXT("reply")).StartsWith(TEXT("Out of reach")))
+			{ End(false,TEXT("Repeat pickup on the floor changed the balance")); return; }
+			++Phase; Next=Now+1.25; break;
+		case 12:
+		{
+			TArray<uint8> Current;
+			if(!QuitToTitle() || D.Peer || !FFileHelper::LoadFileToArray(Current,*GuestCardPath) || Current!=SavedGuestCard)
+			{ End(false,TEXT("Guest return to title changed their timecard")); return; }
+			End(true,TEXT("county yard: walked outside, saw the lid and occupant, one host token, repeated claim rejected, returned to title with original guest card"));
+			break;
+		}
+		}
+		return;
+	}
 	if(RescuePair && Phase>=20)
 	{
 		static FString AgreedHuntId, ReconnectedSlip; static int32 ReconnectedSale=0;

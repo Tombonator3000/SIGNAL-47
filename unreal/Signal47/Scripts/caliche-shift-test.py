@@ -13,6 +13,7 @@ from unreal_guard import require_idle, run_owned
 
 PROJECT = Path(__file__).resolve().parents[1]
 ROUTES = {
+    "yard-bin": (3, ["YardBinTest"], "S47 Midnight yard bin PASS:"),
     "aisle-return": (6, ["AisleVisitorTest"], "S47 Midnight verified exit shopper: returned cola, six normal tickets, stock 0 and payroll 0 cents"),
     "aisle-loss": (6, ["AisleVisitorTest", "AisleLetPass"], "S47 Midnight verified exit shopper: left unpaid, six normal tickets, stock 65 and payroll 100 cents"),
     "footsteps": (1, ["FootstepTest"], "S47 Midnight PASS: brief noise faded, tracker followed last heard footsteps, crouched clerk escaped and reported the shift"),

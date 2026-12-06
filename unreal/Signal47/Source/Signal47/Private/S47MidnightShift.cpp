@@ -516,6 +516,7 @@ void FS47MidnightShift::NextVisit()
 {
 	if (!Counter->BeginCustomer()) return;
 	Station->AdvancePayrollVisit(Counter->Completed());
+	Station->AdvanceYardBin(Counter->Completed());
 	bGreeted=false;
 	if (Night>=2) Counter->VisitGroceryDisplay(StoreReview());
 	bViewedRecord = false;

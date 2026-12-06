@@ -104,6 +104,22 @@ public:
 	void DecideRelief(bool bAdmit);
 	FString EventsReport() const;
 	FString PayrollRoster(bool ReadBoard=false);
+	struct FYardBinView
+	{
+		int32 Phase=0;
+		bool Present=false, Taken=false, Figure=false, Answered=false;
+		double Lid=0., Heading=0., Lift=0.;
+		FVector2D At=FVector2D::ZeroVector;
+	};
+	FYardBinView YardBinView() const;
+	void MirrorYardBin(const FYardBinView& View);
+	int32 YardActionAt(const FVector& Eye,const FVector& Forward) const;
+	static FString YardActionName(int32 Action);
+	FString UsePartnerYardBin(int32 Action,const FVector& Eye,const FVector& Forward);
+#if !UE_BUILD_SHIPPING
+	bool YardMarkForTest(int32 Action,FVector& Stand,FVector& Aim) const;
+#endif
+	void AdvanceYardBin(int32 ClosedTickets);
 	void AdvancePayrollVisit(int32 ClosedTickets);
 	bool PayrollInReach(UPrimitiveComponent** Target=nullptr) const;
 	FString ReadPayrollClaim();

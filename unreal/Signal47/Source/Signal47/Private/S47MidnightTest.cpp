@@ -102,6 +102,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool Intervention = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightDefenseTest"));
 	static const bool WrongCustomer = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightWrongCustomerTest"));
 	static double Started = FPlatformTime::Seconds(), Next = 0., LastProgress = Started;
+	static const bool YardRound=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightYardBinTest"));
+	static int32 YardStep=0, YardWallet=0, YardTill=0, YardTicket=0;
+	static double YardMetres=0.;
+	static FString YardName;
 	static const bool OrderFunds=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightOrderFundsTest"));
 	static const bool OrderCarry=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightOrderCarryTest"));
 	static FS47MidnightStockTake ExpectedStock;
@@ -401,7 +405,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		M->Midnight->Station->ProbeAisleVisitor(LetPass,Dt,M->Midnight->NetTill());
 		if (!M->Midnight->Station->EventsReport().Contains(TEXT("Door check:"))) return;
 	}
-	if ((StockCount || OrderFunds || OrderDelivery) && Entered && (!StockTripDone || (OrderCarry && CarryStep==8)) && M->Midnight && M->Midnight->Stage==Stage::Serving &&
+	const bool WalkingStock=(StockCount || OrderFunds || OrderDelivery) && (!StockTripDone || (OrderCarry && CarryStep==8));
+	if ((WalkingStock || (YardRound && YardStep<8)) && Entered && M->Midnight && M->Midnight->Stage==Stage::Serving &&
 		(!EarnForOrder || (M->Midnight->BuyingCash()>=M->Midnight->GroceryPrice() && M->Midnight->Counter->Completed()>0)))
 	{
 		auto S=M->Midnight;
@@ -481,6 +486,59 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			const FVector D=Aim-FVector(Here.X,W->FloorY+W->Eye,Here.Y);
 			W->Yaw=FMath::Atan2(-D.X,-D.Z); W->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
 			Halt(); ++CarryStep; Next=Now+.45; return;
+		}
+		if(YardRound)
+		{
+			static FVector2D Previous=Here;
+			YardMetres+=FVector2D::Distance(Here,Previous); Previous=Here;
+			auto YardAim=[&](int32 Action) {
+				FVector Stand,Aim;
+				if(!S->Station->YardMarkForTest(Action,Stand,Aim)) { Fail(TEXT("Missing refuse hopper at the service yard")); return false; }
+				if(!Walk({Stand.X,Stand.Z},true)) return false;
+				const FVector D=Aim-FVector(Here.X,W->FloorY+W->Eye,Here.Y);
+				W->Yaw=FMath::Atan2(-D.X,-D.Z); W->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+				return (S47Three::ToUE(Aim)-W->EyeUE()).GetSafeNormal().Dot(W->ForwardUE())>.9995;
+			};
+			switch(YardStep)
+			{
+			case 0:
+				if(!At(TEXT("NoticeBoard")) || !Touch(TEXT("Read shift notices"))) break;
+				if(!M->UI->Modal() || !S->Station->NoticeText().Contains(TEXT("blue refuse hopper"))) { Fail(TEXT("No playable dispatch to the yard")); return; }
+				YardWallet=S->Station->TokenBalance(); YardTill=S->NetTill(); YardTicket=S->Counter->Completed(); YardName=S->Counter->CustomerName();
+				M->UI->Close(); ++YardStep; break;
+			case 1:
+				if(!YardAim(1) || !S->Prompt().Contains(TEXT("Lift the rattling"))) break;
+				Snap(TEXT("yard-bin-closed")); ++YardStep; break;
+			case 2:
+				if(YardAim(1) && Touch(TEXT("Lift the rattling"))) ++YardStep;
+				break;
+			case 3:
+				if(S->Station->YardBinView().Lid<95. || !YardAim(2)) break;
+				if(!S->Station->YardBinView().Figure || !S->Prompt().Contains(TEXT("Ask who"))) { Fail(TEXT("Lid opened without the visible, approachable occupant")); return; }
+				Snap(TEXT("yard-bin-occupant")); ++YardStep; break;
+			case 4:
+				if(!YardAim(2) || !Touch(TEXT("Ask who"))) break;
+				if(!S->Station->EventsReport().Contains(TEXT("Occupant answered")) || S->Station->TokenBalance()!=YardWallet)
+				{ Fail(TEXT("Conversation unexpectedly paid or did not reach the report")); return; }
+				++YardStep; break;
+			case 5:
+				if(!YardAim(3) || !Touch(TEXT("Pick up the brass"))) break;
+				if(S->Station->TokenBalance()!=YardWallet+1 || S->NetTill()!=YardTill || !S->Station->YardBinView().Taken)
+				{ Fail(TEXT("Physical yard token did not credit exactly one club token and zero till cash")); return; }
+				Snap(TEXT("yard-bin-token")); ++YardStep; break;
+			case 6:
+				if(!YardAim(3) || Now-InputAt<S47Keys::UseDebounce()+.08) break;
+				W->OnUse(TEXT("midnight:station"));
+				if(S->Station->TokenBalance()!=YardWallet+1 || S->Station->YardActionAt(W->EyeUE(),W->ForwardUE()) ||
+					S->Counter->Completed()!=YardTicket || S->Counter->CustomerName()!=YardName)
+				{ Fail(TEXT("Repeated yard pickup duplicated the prize or displaced the waiting customer")); return; }
+				++YardStep; break;
+			case 7:
+				if (!At(TEXT("Counter"))) break;
+				if(YardMetres<22. || S->Station->YardBinView().Figure) { Fail(TEXT("Yard round did not return on foot after the visitor left")); return; }
+				Halt(); ++YardStep; LastMark=NAME_None; LastProgress=Now; break;
+			}
+			return;
 		}
 		const FVector2D ThroughBay[]={{7981.6,2084.15},{7984.9,2084.15},{7984.9,2087.55},{7984.9,2089.45},{7980.4,2090.05}};
 				const TCHAR* Parcels[]={TEXT("OrderCola"),TEXT("OrderCrackers"),TEXT("OrderBatteries")};
@@ -683,6 +741,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		PriorActive = M->Flow->Saves.Active();
 		PriorCases = M->Flow->Saves.List().Num();
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
+		if(YardRound && (M->Midnight->Night!=3 || M->Midnight->Seed!=47)) { Fail(TEXT("Refuse round requires night three, seed 47")); return; }
 		if(AisleVisitor && (M->Midnight->Night!=6 || M->Midnight->Seed!=47)) { Fail(TEXT("Door check fixture requires shift six, seed 47")); return; }
 		if ((OrderFunds || OrderDelivery) && (M->Midnight->Night!=5 || M->Midnight->Seed!=54 || M->Midnight->OpeningFloat!=300))
 		{ Fail(TEXT("Supply routes require an isolated fifth-shift card, seed 54, opening float $3.")); return; }
@@ -700,6 +759,13 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (M->Mode != US47Main::EMode::Title || M->Midnight) return;
 		if (M->Flow->Saves.Active() != PriorActive || M->Flow->Saves.List().Num() != PriorCases) { Fail(TEXT("Case selection or slots changed")); return; }
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
+		if(YardRound)
+		{
+			if(YardStep!=9 || M->Midnight->Night!=4 || M->Midnight->Station->TokenBalance()!=YardWallet+1 ||
+				M->Midnight->Station->YardBinView().Present) { Fail(TEXT("Signed club token or the end of the yard visit did not survive title")); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight yard bin PASS: %.1f m on foot to the refuse hopper and back; lid raised, occupant answered, one token, zero till cash; six ordinary customers and signed wallet retained after title"),YardMetres);
+			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); return;
+		}
 		if(OrderCarry)
 		{
 			BackAtTitle=false; LastMark=NAME_None;
@@ -1335,9 +1401,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		else if (BoardStep == 1) { M->UI->Close(); ++BoardStep; }
 		return;
 	}
-	if (Roster && S->Station->ShopPowerOut())
+	if ((Roster || YardRound) && S->Station->ShopPowerOut())
 	{
-		if (Use(TEXT("ShopBreaker"), TEXT("Reset shop power")) && S->Station->ExtraDutyCents() != 125) { Fail(TEXT("Incorrect electrical standby pay")); return; }
+		if (Use(TEXT("ShopBreaker"), TEXT("Reset shop power")) && S->Station->ExtraDutyCents() != (YardRound ? 0 : 125)) { Fail(TEXT("Incorrect electrical standby pay")); return; }
 		return;
 	}
 	if (Roster && S->Stage == Stage::Serving && S->Station->AtCounter() && ReadSeals == S->Counter->Completed())
@@ -1659,7 +1725,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			break;
 		}
 		default:
-			if ((Mind || Wire || DinerNight || Pests || Rating || StockCount || CopyTest || OrderDelivery) && CheckMapPacket()) break;
+			if ((Mind || Wire || DinerNight || Pests || Rating || StockCount || CopyTest || OrderDelivery || YardRound) && CheckMapPacket()) break;
 			if (Intervention && !ScannedGoods && S->Counter->Completed() == 0)
 			{
 				M->UI->Close(); ActionStep = 7;
@@ -1681,7 +1747,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		break;
 	case Stage::Pump:
-		if ((Intervention || WrongCustomer || Wire || DinerNight || Pests || Rating || StockCount || CopyTest || OrderCarry) && PlateStep < 5)
+		if ((Intervention || WrongCustomer || Wire || DinerNight || Pests || Rating || StockCount || CopyTest || OrderCarry || YardRound) && PlateStep < 5)
 		{
 			if (PlateStep == 0)
 			{
@@ -1948,6 +2014,13 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		else if (Use(TEXT("MorningRide"),TEXT("Hand over closing sheet")) && Roster) Shot(TEXT("roster-complete"));
 		break;
 	case Stage::Report:
+		if(YardRound && YardStep==8)
+		{
+			if(!S->bPassed || S->Counter->Completed()!=6 || !S->Station->EventsReport().Contains(TEXT("One service token recovered")) ||
+				S->Station->TokenBalance()!=YardWallet+1 || S->SignedTokens!=YardWallet+1 || PaidAtRegister<1)
+			{ Fail(TEXT("Signed six-customer sheet did not reconcile the yard token")); return; }
+			Shot(TEXT("yard-bin-signed")); ++YardStep; Next=Now+.5; break;
+		}
 		if(OrderCarry)
 		{
 			if(!S->bPassed || !StockTripDone || S->Counter->Completed()!=6 || ExpectedStock.ReceivedMask!=1 ||

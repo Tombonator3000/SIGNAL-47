@@ -327,14 +327,18 @@ struct FS47MidnightStation::FState
 		}
 		if(!DoubleRoute.IsEmpty()) Move(TallClerk,DoubleRoute,Rushing?3.3:1.55,Dt);
 	}
+	bool SideTargetFirst(const FFigure& Target) const
+	{
+		double Depth=0., Other=0.;
+		if(!AimHitsFigure(Target,&Depth)) return false;
+		auto Nearer=[&](const FFigure& Fig){ return &Fig!=&Target && AimHitsFigure(Fig,&Other) && Other<Depth; };
+		return !(Visitor==EVisitor::Waiting && Nearer(Patron)) && !(Threats && Nearer(Alien)) &&
+			!(Threats && Duo && Nearer(Leaper)) && !(HasDouble() && Nearer(TallClerk)) &&
+			!((BinVisit==EBin::Watching || BinVisit==EBin::Open) && HasBinFigure() && Nearer(BinVisitor));
+	}
 	bool HitDouble()
 	{
-		if(!HasDouble()) return false;
-		double Depth=0., Other=0.;
-		if(!AimHitsFigure(TallClerk,&Depth)) return false;
-		if((Visitor==EVisitor::Waiting && AimHitsFigure(Patron,&Other) && Other<Depth) ||
-			(Threats && AimHitsFigure(Alien,&Other) && Other<Depth) ||
-			(Threats && Duo && AimHitsFigure(Leaper,&Other) && Other<Depth)) return false;
+		if(!HasDouble() || !SideTargetFirst(TallClerk)) return false;
 		if(!RousedDouble)
 		{
 			SawDouble=RousedDouble=true; Double=EDouble::Rushing; DoubleClock=8.; DoubleRepath=0.;
@@ -343,6 +347,199 @@ struct FS47MidnightStation::FState
 		else { Double=EDouble::Leaving; DoubleRepath=0.; }
 		DoubleRoute.Reset(); return true;
 	}
+	enum class EBin : uint8 { Quiet, Watching, Rattling, Open, Left };
+	EBin BinVisit=EBin::Quiet;
+	FFigure BinVisitor;
+	TArray<FVector2D> BinEscape;
+	TArray<TWeakObjectPtr<USceneComponent>> YardBinParts;
+	TWeakObjectPtr<UStaticMeshComponent> YardLid, YardCoin;
+	double YardGround=0., LidAngle=0., BinKnock=0., BinClimb=0.;
+	bool SawBinVisitor=false, SpokeAtBin=false, FoundBinToken=false;
+
+	static FVector2D YardCentre() { return {7984.96,2079.18}; }
+	FVector AtBin(double X,double Y,double Z) const { return {YardCentre().X+X,YardGround+Y,YardCentre().Y+Z}; }
+	bool HasBinFigure() const { return BinVisitor.Root.IsValid() || BinVisitor.Static.IsValid(); }
+
+	void InstallYardBin()
+	{
+		if(YardLid.IsValid()) return;
+		const auto Centre=YardCentre();
+		YardGround=M->Player->GroundAt(Centre.X,Centre.Y,5.3);
+		FHitResult Ground;
+		if(VisibleHit(S47Three::ToUE(Centre.X,YardGround+.85,Centre.Y),S47Three::ToUE(Centre.X,YardGround-.50,Centre.Y),Ground) && Ground.ImpactNormal.Z>.65)
+			YardGround=Ground.ImpactPoint.Z*.01;
+		const auto* Paint=TEXT("/Game/Free/Town/gas_station/Materials/M_PaintBlueLift");
+		const auto* Steel=TEXT("/Game/Free/Town/gas_station/Materials/M_SteelDark");
+		auto Panel=[&](double X,double Y,double Z,const FVector& Size,const TCHAR* Finish) {
+			auto* Mesh=Prop(TEXT("/Engine/BasicShapes/Cube"),AtBin(X,Y,Z),Size,Finish);
+			if (Mesh) YardBinParts.Add(Mesh);
+			return Mesh;
+		};
+		// Sheet-metal hopper with an open interior and a separate hinged cover.
+		Panel(0,.10,0,{94,158,7},Steel);
+		for(double X:{-.452,.452}) Panel(X,.16,0,{4,158,77},Paint);
+		for(double Z:{-.771,.771}) Panel(0,.16,Z,{89,4,77},Paint);
+		for(double Z:{-.54,.54}) Panel(0,.015,Z,{85,15,10},Steel);
+		for(double Z:{-.66,.66}) Panel(.482,.17,Z,{2.5,4.5,78},Steel);
+		Panel(.34,.902,.37,{27,18,2.3},Steel); // welded latch tab under the token
+		YardLid=Panel(0,.93,0,{98,163,4.8},Steel);
+		auto* Plate=Component<UTextRenderComponent>(M->Web); YardBinParts.Add(Plate);
+		Plate->SetWorldLocationAndRotation(S47Three::ToUE(AtBin(.48,.61,0)),FRotator::ZeroRotator);
+		Plate->SetHorizontalAlignment(EHTA_Center); Plate->SetWorldSize(6.3f); Plate->SetTextRenderColor(FColor(236,220,175));
+		Plate->SetText(FText::FromString(TEXT("CALICHE MOTOR SERVICE\nYARD REFUSE")));
+		Plate->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		FS47Rect R; R.Id=TEXT("midnight:yard-bin"); R.MinX=Centre.X-.47; R.MaxX=Centre.X+.47; R.MinZ=Centre.Y-.79; R.MaxZ=Centre.Y+.79;
+		M->Web->CollidersMutable(TEXT("road")).Add(R);
+	}
+	void ClearYardBin()
+	{
+		BinVisitor.Remove(); BinEscape.Reset();
+		for(auto Part:YardBinParts) if(Part.IsValid()) Part->DestroyComponent();
+		YardBinParts.Reset(); YardLid.Reset(); YardCoin.Reset(); BinClimb=0.;
+		if(M && M->Web) M->Web->CollidersMutable(TEXT("road")).RemoveAll([](const FS47Rect& R){return R.Id==TEXT("midnight:yard-bin");});
+		BinVisit=EBin::Quiet; LidAngle=0.; BinKnock=0.; FoundBinToken=SpokeAtBin=SawBinVisitor=false;
+	}
+	void PoseYardLid(double Angle)
+	{
+		if(!YardLid.IsValid()) return;
+		LidAngle=Angle;
+		const double Rad=FMath::DegreesToRadians(Angle);
+		const FVector Centre=AtBin(-.49+.49*FMath::Cos(Rad),.954+.49*FMath::Sin(Rad),0);
+		YardLid->SetWorldLocationAndRotation(S47Three::ToUE(Centre),FRotator(Angle,0,0));
+	}
+	void PlaceBinVisitor(const FVector2D& At,bool BehindBin)
+	{
+		if(!HasBinFigure()) MakeFigure(M->Web,BinVisitor,0,true);
+		BinVisitor.At=At; BinVisitor.Yaw=BehindBin ? 94. : 75.; BinVisitor.Lift=BehindBin ? -.52 : 0.;
+		BinVisitor.Stature=BehindBin?.81:.94; BinVisitor.Draw(M->Player,false);
+	}
+	void SetBinOccurrence(int32 Night,int32 Ticket)
+	{
+		if(Night>3 || !YardLid.IsValid()) return;
+		if(Night==3)
+		{
+			if(Ticket==0 && BinVisit==EBin::Quiet) { BinVisit=EBin::Rattling; BinKnock=.35; }
+			return;
+		}
+		const FVector2D Spots[]={{7988.25,2068.55},{7988.10,2070.20},{7987.84,2072.45},{7987.62,2074.10},
+			{7987.32,2075.64},{7987.16,2077.05},{7986.67,2078.31},{7984.54,2080.33}};
+		int32 Spot=INDEX_NONE;
+		if(Night==1) { if(Ticket==2) Spot=2; else if(Ticket==4) Spot=3; else if(Ticket==5) Spot=4; }
+		else { if(!Ticket) Spot=4; else if(Ticket==2) Spot=5; else if(Ticket==3) Spot=6; else if(Ticket==5) Spot=7; }
+		if(Spot==INDEX_NONE) return;
+		BinEscape.Reset(); BinVisit=EBin::Watching; PlaceBinVisitor(Spots[Spot],false);
+	}
+	void PresentBinToken()
+	{
+		if(YardCoin.IsValid() || FoundBinToken) return;
+		// The token is on the inside lip where the lid had covered it.
+		YardCoin=Prop(TEXT("/Engine/BasicShapes/Cylinder"),AtBin(.34,.925,.37),{10.,10.,1.4},TEXT("/Game/Free/Town/gas_station/Materials/M_Brass"));
+		if(YardCoin.IsValid()) YardBinParts.Add(YardCoin.Get());
+	}
+	int32 BinAction(const FVector& Eye,const FVector& Forward) const
+	{
+		if(!YardLid.IsValid() || Threats || Caught) return 0;
+		auto Pointed=[&](const FVector& At,double Angle,double Reach) {
+			const FVector To=S47Three::ToUE(At)-Eye;
+			if(To.SizeSquared()>FMath::Square(Reach) || To.GetSafeNormal().Dot(Forward)<Angle) return false;
+			FHitResult Obstacle;
+			return !VisibleHit(Eye,Eye+To,Obstacle,true) || Obstacle.Distance+10.>=To.Size();
+		};
+		if(BinVisit==EBin::Rattling && Pointed(AtBin(.20,.95,0),.94,230.)) return 1;
+		if((BinVisit==EBin::Open || BinVisit==EBin::Left) && LidAngle>50. && YardCoin.IsValid() && Pointed(AtBin(.34,.94,.37),.984,205.)) return 3;
+		if(BinVisit==EBin::Open && HasBinFigure() && LidAngle>50. && Pointed(AtBin(-.34,1.44,-.42),.967,245.)) return 2;
+		return 0;
+	}
+	static FString BinLabel(int32 Action)
+	{
+		if(Action==1) return TEXT("Lift the rattling refuse lid");
+		if(Action==2) return TEXT("Ask who is in the refuse bin");
+		if(Action==3) return TEXT("Pick up the brass token on the rim");
+		return {};
+	}
+	void RunFromBin()
+	{
+		if(!HasBinFigure()) return;
+		const bool Inside=BinVisit==EBin::Open;
+		BinVisit=EBin::Left;
+		const auto C=YardCentre();
+		if(Inside) { BinClimb=.55; return; }
+		BinEscape=Path(BinVisitor.At,{C.X-.68,C.Y+3.10});
+		if(BinEscape.IsEmpty()) BinVisitor.Remove();
+	}
+	void PlayBinAnswer() const
+	{
+		if(M->Audio) M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.27f,.Rate=.70f,.At=AtBin(-.34,1.44,-.42),.Dur=.66f});
+	}
+	FString ActAtBin(int32 Action)
+	{
+		FString Feedback;
+		if(Action==1)
+		{
+			BinVisit=EBin::Open; SawBinVisitor=true;
+			PlaceBinVisitor(YardCentre()+FVector2D(-.30,-.42),true);
+			PresentBinToken();
+			if(M->Audio) M->Audio->Play(TEXT("door_metal"),.42f,S47Three::ToUE(AtBin(0,.96,0)),.76f);
+			Feedback=TEXT("The knocking stops. Someone is crouched under the far edge.");
+		}
+		else if(Action==2)
+		{
+			SpokeAtBin=true; RunFromBin();
+			PlayBinAnswer();
+			Feedback=TEXT("From the bin: “I worked the day shift. Why are the pumps still on?”");
+		}
+		else if(Action==3 && YardCoin.IsValid())
+		{
+			YardCoin->DestroyComponent(); YardCoin.Reset(); FoundBinToken=true; ++Tokens; UpdatePrizePlate();
+			if(M->Audio) M->Audio->Beep(1120,.09,.12);
+			Feedback=FString::Printf(TEXT("One brass service token from the refuse bin. Wallet: %d."),Tokens);
+		}
+		return Feedback;
+	}
+	void StepBin(double Dt)
+	{
+		if(!YardLid.IsValid()) return;
+		if(BinVisit==EBin::Rattling)
+		{
+			BinKnock-=Dt;
+			if(BinKnock<=0.)
+			{
+				if(M->Audio) M->Audio->Sfx(TEXT("metalTap"),FS47Sound{.Gain=.53f,.Rate=.82f,.At=AtBin(0,.95,0)});
+				BinKnock=8.;
+			}
+			PoseYardLid(BinKnock>7.55 ? 7.*FMath::Abs(FMath::Sin((8.-BinKnock)*23.)) : 0.);
+		}
+		if(BinVisit==EBin::Open || (BinVisit==EBin::Left && SawBinVisitor && RosterNight==3))
+			PoseYardLid(FMath::Min(100.,LidAngle+120.*Dt));
+		if(!HasBinFigure()) return;
+		if(BinVisit==EBin::Left)
+		{
+			if(BinClimb>0.)
+			{
+				BinClimb=FMath::Max(0.,BinClimb-Dt);
+				const double T=1.-BinClimb/.55;
+				BinVisitor.At=YardCentre()+FVector2D(-.30,-.42-1.04*T); BinVisitor.Lift=.82*FMath::Sin(T*UE_PI);
+				BinVisitor.Draw(M->Player,true);
+				if(BinClimb<=0.) BinEscape=Path(BinVisitor.At,YardCentre()+FVector2D(-.54,-5.05));
+				return;
+			}
+			if(!BinEscape.IsEmpty()) Move(BinVisitor,BinEscape,2.8,Dt);
+			if(BinEscape.IsEmpty()) BinVisitor.Remove();
+		}
+		else
+		{
+			if(BinVisit==EBin::Open)
+			{
+				BinVisitor.Lift=-.52*(1.-FMath::Clamp(LidAngle/80.,0.,1.));
+				FVector2D TowardClerk=XZ(M->Player->Pos)-BinVisitor.At;
+				if(RemotePresent && (Partner.At-BinVisitor.At).SizeSquared()<TowardClerk.SizeSquared()) TowardClerk=Partner.At-BinVisitor.At;
+				BinVisitor.Yaw=FMath::RadiansToDegrees(FMath::Atan2(TowardClerk.Y,TowardClerk.X));
+			}
+			BinVisitor.Draw(M->Player,false);
+			if(BinVisit==EBin::Watching && !SawBinVisitor && AimHitsFigure(BinVisitor)) SawBinVisitor=true;
+		}
+	}
+
 	FFigure ExtraClerk;
 	TArray<FVector2D> ExtraRoute;
 	TWeakObjectPtr<UStaticMeshComponent> PayEnvelope, FiledSlipPaper;
@@ -2353,7 +2550,7 @@ struct FS47MidnightStation::FState
 		if(NormalMoveScale && IsValid(M) && M->Player) { M->Player->MoveScale=NormalMoveScale.GetValue(); M->Player->SetCrouch(false); NormalMoveScale.Reset(); }
 		ClearBrace();
 		Leaper.Remove();
-		ClearExtraClerk(); TallClerk.Remove(); DoubleRoute.Reset();
+		ClearYardBin(); ClearExtraClerk(); TallClerk.Remove(); DoubleRoute.Reset();
 		Partner.Remove();
 		if(IsValid(M) && M->Web) M->Web->CollidersMutable(TEXT("road")).RemoveAll([](const FS47Rect& R){return R.Id==TEXT("midnight:partner");});
 		ClearAisleVisitor(); ClearCarry(); Patron.Remove(); Alien.Remove(); ReliefWorker.Remove(); RemoveTag(); ClearPacket();
@@ -2623,6 +2820,7 @@ void FS47MidnightStation::StartShiftEvents(int32 Seed,int32 Night)
 	auto& S=*State;
 	if(!S.On) return;
 	S.RosterNight=Night;
+	if(Night<=3) S.InstallYardBin();
 	// One of the existing power calls, fixed for this card. Neither slot overlaps the payroll visits.
 	S.Double=Night==((uint32(Seed)&1u)?3:11) ? FState::EDouble::Armed : FState::EDouble::Dormant;
 	// Two optional gaps in the early roster. Fixed county shifts and adjacent nights remain free.
@@ -2746,6 +2944,7 @@ FString FS47MidnightStation::NoticeText() const
 {
 	const auto& S=*State;
 	TArray<FString> Notes;
+	if(S.RosterNight==3) Notes.Add(TEXT("Yard round: the day driver heard knocking in the blue refuse hopper outside the workshop. Check its lid during a quiet minute."));
 	if(S.RosterNight==6) Notes.Add(TEXT("Front door sensor is live. If it chirps, check the departing shopper for a receipt."));
 	if(S.RosterNight==1)
 		Notes.Add(TEXT("First night. Start with a driver's card and the county file. Ask about the run before you bag their groceries."));
@@ -2845,6 +3044,57 @@ FString FS47MidnightStation::PayrollRoster(bool ReadBoard)
 	return FString::Printf(TEXT("Your punch: DESK %03d   /   Cash drawer custodian%s"),S.Punch,*Other);
 }
 
+FS47MidnightStation::FYardBinView FS47MidnightStation::YardBinView() const
+{
+	const auto& S=*State;
+	return {int32(S.BinVisit),S.YardLid.IsValid(),S.FoundBinToken,S.HasBinFigure(),S.SpokeAtBin,S.LidAngle,S.BinVisitor.Yaw,S.BinVisitor.Lift,S.BinVisitor.At};
+}
+void FS47MidnightStation::MirrorYardBin(const FYardBinView& View)
+{
+	auto& S=*State;
+	if(!View.Present) { if(S.YardLid.IsValid()) S.ClearYardBin(); return; }
+	const bool Known=S.YardLid.IsValid();
+	const auto Last=S.BinVisit;
+	const bool WasTaken=S.FoundBinToken;
+	const bool HeardAnswer=S.SpokeAtBin;
+	S.SpokeAtBin=View.Answered;
+	S.InstallYardBin();
+	S.BinVisit=static_cast<FState::EBin>(FMath::Clamp(View.Phase,0,4)); S.PoseYardLid(View.Lid); S.FoundBinToken=View.Taken;
+	if(Known && S.M->Audio)
+	{
+		if(Last==FState::EBin::Rattling && S.BinVisit==FState::EBin::Open) S.M->Audio->Play(TEXT("door_metal"),.42f,S47Three::ToUE(S.AtBin(0,.96,0)),.76f);
+		if(Last==FState::EBin::Open && !HeardAnswer && View.Answered) S.PlayBinAnswer();
+		if(!WasTaken && View.Taken) S.M->Audio->Beep(1120,.09,.12);
+	}
+	const bool ShowCoin=!View.Taken && (S.BinVisit==FState::EBin::Open || (S.BinVisit==FState::EBin::Left && View.Lid>10.));
+	if(ShowCoin) S.PresentBinToken();
+	else if(S.YardCoin.IsValid()) { S.YardCoin->DestroyComponent(); S.YardCoin.Reset(); }
+	if(!View.Figure) { if(S.HasBinFigure()) S.BinVisitor.Remove(); return; }
+	const bool Moving=S.HasBinFigure() && !S.BinVisitor.At.Equals(View.At,.015);
+	if(!S.HasBinFigure()) S.PlaceBinVisitor(View.At,S.BinVisit==FState::EBin::Open);
+	S.BinVisitor.At=View.At; S.BinVisitor.Yaw=View.Heading; S.BinVisitor.Lift=View.Lift;
+	S.BinVisitor.Draw(S.M->Player,Moving);
+}
+int32 FS47MidnightStation::YardActionAt(const FVector& Eye,const FVector& Forward) const { return State->BinAction(Eye,Forward); }
+FString FS47MidnightStation::YardActionName(int32 Action) { return FState::BinLabel(Action); }
+FString FS47MidnightStation::UsePartnerYardBin(int32 Action,const FVector& Eye,const FVector& Forward)
+{
+	if(!Action || State->BinAction(Eye,Forward)!=Action) return {};
+	const FString Feedback=State->ActAtBin(Action);
+	State->Say(Feedback);
+	return Feedback;
+}
+#if !UE_BUILD_SHIPPING
+bool FS47MidnightStation::YardMarkForTest(int32 Action,FVector& Stand,FVector& Aim) const
+{
+	const auto& S=*State;
+	if(!S.YardLid.IsValid() || Action<1 || Action>3) return false;
+	Stand=S.AtBin(1.87,0,.04);
+	Aim=Action==1 ? S.AtBin(.20,.95,0) : Action==2 ? S.AtBin(-.34,1.44,-.42) : S.AtBin(.34,.94,.37);
+	return true;
+}
+#endif
+void FS47MidnightStation::AdvanceYardBin(int32 ClosedTickets) { State->SetBinOccurrence(State->RosterNight,ClosedTickets); }
 void FS47MidnightStation::AdvancePayrollVisit(int32 ClosedTickets)
 {
 	auto& S=*State;
@@ -2955,6 +3205,9 @@ FString FS47MidnightStation::EventsReport() const
 {
 	const auto& S=*State;
 	TArray<FString> Entries;
+	if(S.SawBinVisitor) Entries.Add(S.RosterNight<3 ? TEXT("Yard round: pale figure seen moving closer to the refuse hopper.") :
+		FString::Printf(TEXT("Yard round: opened the refuse lid. %s %s"),S.SpokeAtBin ? TEXT("Occupant answered in the day clerk’s voice.") : TEXT("No conversation."),
+		S.FoundBinToken ? TEXT("One service token recovered; no till payment.") : TEXT("No token recovered.")));
 	if (S.AisleReturned) Entries.Add(TEXT("Door check: one cola returned to stock. No sale or shortage."));
 	else if (S.AisleLost) Entries.Add(FString::Printf(TEXT("Door check: one cola left unpaid. Stock shortage $%d.%02d."),AisleLossCents()/100,AisleLossCents()%100));
 	if(S.SawDouble) Entries.Add(S.DoubleContact ? TEXT("After the outage: the second uniform rushed me and made contact.")
@@ -3135,6 +3388,10 @@ bool FS47MidnightStation::FireSidearm()
 	if(S.M->Audio) S.M->Audio->Sfx(S.M->Audio->Buf.Contains(TEXT("midnight:pistol"))?TEXT("midnight:pistol"):TEXT("metalTap"));
 	if(S.M->Player->bHeadMotion) S.M->Player->Shake=FMath::Max(.18,S.M->Player->Shake);
 	if(S.HitDouble()) return false;
+	if((S.BinVisit==FState::EBin::Watching || S.BinVisit==FState::EBin::Open) && S.HasBinFigure() && S.SideTargetFirst(S.BinVisitor))
+	{
+		S.SawBinVisitor=true; S.RunFromBin(); return false;
+	}
 	if(AtCounter() && S.AimHitsFigure(S.Patron)) return true;
 	const FVector2D From=XZ(S.M->Player->Pos);
 	const bool HighNear=S.Threats && FVector2D::Distance(S.Alien.At,From)<20.;
@@ -3382,6 +3639,11 @@ void FS47MidnightStation::StepCountyFloor(double Dt)
 	auto& S=*State;
 	if(!S.On) return;
 	S.DriverSpeech.Step(Dt);
+	if(S.BinVisit==FState::EBin::Rattling && (S.BinKnock-=Dt)<=0.)
+	{
+		if(S.M->Audio) S.M->Audio->Sfx(TEXT("metalTap"),FS47Sound{.Gain=.53f,.Rate=.82f,.At=S.AtBin(0,.95,0)});
+		S.BinKnock=8.;
+	}
 	S.BagGroceries(Dt);
 	if(S.Visitor==EVisitor::Leaving) S.CarryBag(Dt);
 	if(S.Visitor==EVisitor::Waiting) S.Patron.Draw(S.M->Player,false);
@@ -3761,6 +4023,7 @@ FString FS47MidnightStation::Prompt() const
 {
 	const auto& S=*State;
 	if(!S.On || S.Caught) return {};
+	if(const int32 Action=S.BinAction(S.M->Player->EyeUE(),S.M->Player->ForwardUE()); Action && HandsFreeForCarrier()) return S.BinLabel(Action);
 	if (S.CanQuestionAisleVisitor())
 		return S.AislePhase==FState::EAisle::Question ? TEXT("Ask for the cola back") : TEXT("Ask this shopper for a receipt");
 	const int32 Bin=S.BinInReach();
@@ -3840,6 +4103,8 @@ FString FS47MidnightStation::Prompt() const
 bool FS47MidnightStation::Use()
 {
 	auto& S=*State;
+	if(S.On && HandsFreeForCarrier())
+		if(const int32 Action=S.BinAction(S.M->Player->EyeUE(),S.M->Player->ForwardUE())) { S.Say(S.ActAtBin(Action)); return true; }
 	if(S.On && !S.Caught && !S.Threats && S.UseGroceries()) return true;
 	if(Prompt().IsEmpty()) return false;
 	if(S.UseBrace()) return true;
@@ -4121,7 +4386,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	auto& S=*State;
 	if(!S.On || Dt<=0 || !IsValid(S.M) || !S.M->Player || S.Caught) return;
 	S.StepExtraClerk(Dt);
-	S.StepDouble(Dt);
+	S.StepDouble(Dt); S.StepBin(Dt);
 	S.MoveWheel(Dt);
 	S47GasBayDoor::Update(S.M);
 	S.DrivePump(Dt);
