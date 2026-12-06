@@ -164,6 +164,7 @@ void SS47Title::Construct(const FArguments& InArgs)
 	Items.Add({ TEXT("LOAD CASE"), O.bCanLoad, [this] { if (O.OnLoad) O.OnLoad(); } });
 	Items.Add({ TEXT("SETTINGS"), true, [this] { if (O.OnSettings) O.OnSettings(); } });
 	if (O.OnMidnight) Items.Add({ TEXT("CALICHE NIGHT SHIFT"), true, [this] { O.OnMidnight(); } });
+	if (O.OnLastBroadcast) Items.Add({ TEXT("DEAD AIR COUNTY"), true, [this] { O.OnLastBroadcast(); } });
 	if (O.OnJoinCounty) Items.Add({ TEXT("JOIN COUNTY DESK"), true, [this] { O.OnJoinCounty(); } });
 	InvasionLook = S47Picture::Normalize(O.InvasionLook.IsEmpty() ? FString(TEXT("bodycam")) : O.InvasionLook);
 	if (O.OnDevWaves && O.bInvasionLocked) Items.Add({ S47Unlocks::LockedLabel(), false, [] {} }); // INVASION-UNLOCK-20261116
@@ -340,6 +341,7 @@ void SS47Title::BuildV2()
 	Items.Add({ TEXT("NEW GAME"), O.OnFreeform != nullptr, [this] { if (O.OnFreeform) O.OnFreeform(); } });
 	if (O.bCanLoad) Items.Add({ TEXT("LOAD CASE"), true, [this] { if (O.OnLoad) O.OnLoad(); } });
 	if (O.OnMidnight) Items.Add({ TEXT("CALICHE NIGHT SHIFT"), true, [this] { O.OnMidnight(); } });
+	if (O.OnLastBroadcast) Items.Add({ TEXT("DEAD AIR COUNTY"), true, [this] { O.OnLastBroadcast(); } });
 	if (O.OnJoinCounty) Items.Add({ TEXT("JOIN COUNTY DESK"), true, [this] { O.OnJoinCounty(); } });
 	InvasionLook = S47Picture::Normalize(O.InvasionLook.IsEmpty() ? FString(TEXT("bodycam")) : O.InvasionLook);
 	if (O.OnDevWaves && O.bInvasionLocked) Items.Add({ S47Unlocks::LockedLabel(), false, [] {} });
@@ -913,9 +915,10 @@ bool SS47Title::SelfTest(TArray<FString>& Lines)
 	auto Check = [&](bool bPass, const TCHAR* What) { Lines.Add(FString(bPass ? TEXT("ok   title keys: ") : TEXT("FAIL title keys: ")) + What); bOk &= bPass; };
 	const auto Key = [](const FKey& K, bool bRepeat = false) { return FKeyEvent(K, FModifierKeysState(), 0, bRepeat, 0, 0); };
 	// a first start: no CONTINUE (grey), NEW GAME, LOAD CASE (grey), SETTINGS, QUIT
-	int32 Quit = 0, New = 0, Shifts = 0;
+	int32 Quit = 0, New = 0, Shifts = 0, Broadcasts = 0;
 	FS47TitleOpts O;
 	O.OnMidnight = [&Shifts] { ++Shifts; };
+	O.OnLastBroadcast = [&Broadcasts] { ++Broadcasts; };
 	O.OnFreeform = [&New] { ++New; };
 	O.OnQuit = [&Quit] { ++Quit; };
 	O.bCanLoad = false;
@@ -953,6 +956,7 @@ bool SS47Title::SelfTest(TArray<FString>& Lines)
 	Check(T->ChooseLineForTest(TEXT("CALICHE NIGHT SHIFT")) && Shifts == 1 && New == 1, TEXT("D-pad and A open Caliche once"));
 	T->OnKeyDown(G, Key(EKeys::Gamepad_FaceButton_Bottom,true));
 	Check(Shifts == 1,TEXT("holding A does not reopen Caliche"));
+	Check(T->ChooseLineForTest(TEXT("DEAD AIR COUNTY")) && Broadcasts == 1 && Shifts == 1, TEXT("D-pad and A open the radio studio independently"));
 	// MENU-V2-20261127 (Tom 27 Nov): the shorter menu's rows, its start line, INVASION's own screen and DEVELOPER's place
 	if (T->bV2)
 	{

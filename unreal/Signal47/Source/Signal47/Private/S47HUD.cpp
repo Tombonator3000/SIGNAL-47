@@ -1,4 +1,5 @@
 #include "S47HUD.h"
+#include "SS47LastBroadcast.h"
 #include "S47DreadHaunt.h"
 #include "S47Dread30.h"
 #include "S47DreadEcho.h"
@@ -491,6 +492,7 @@ void AS47HUD::Start()
 		const S47Cryptid::FTestHold ArcAsBefore(-1,0,-1);
 		S47SelfTestStep(TEXT("S47Docs::SelfTest"));
 		bool bOk = S47Docs::SelfTest(Lines);
+		Check(TEXT("Dead Air County broadcast, faders, outcomes and replay"), S47LastBroadcast::SelfTest());
 		S47SelfTestStep(TEXT("FS47MidnightCounter::SelfTest"));
 		FS47MidnightCounter::SelfTest([&](bool bPass, const FString& What)
 		{

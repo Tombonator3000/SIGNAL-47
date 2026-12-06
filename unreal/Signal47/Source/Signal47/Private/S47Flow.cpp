@@ -1,4 +1,6 @@
 #include "S47Flow.h"
+#include "SS47LastBroadcast.h"
+#include "S47TownRemodel.h"
 #include "S47MidnightLink.h"
 #include "S47Nosebleed.h"
 #include "HAL/IConsoleManager.h"
@@ -961,7 +963,7 @@ void US47Flow::Step(double Dt)
 void US47Flow::TitleCam(double T)
 {
 	// main.ts titleCam: from (-22.5, 2, 70) towards (2, 9, -60), drifting
-	if (!TitleCamera) return;
+	if (!TitleCamera || bInRadioStudio) return;
 	FVector From(-22.5 + FMath::Sin(T * 0.05) * 2.2, 2.0 + FMath::Sin(T * 0.08) * 0.15, 70 - FMath::Sin(T * 0.04) * 3);
 	FVector Look(2 + FMath::Sin(T * 0.03) * 4, 9, -60);
 	float ShotFov = BaseFov;
@@ -1650,7 +1652,7 @@ void US47Flow::MenuMusic()
 {
 	// Music on the title screen, from the first key or click: Tom's own "Signal 47 - menu" from the private
 	// sound folder (Tom 5 Nov). "Signal to Noise" stays for the end, and for a clone without the private folder.
-	if (M->Mode != EMode::Title || (Opening && Opening->Active())) return;
+	if (M->Mode != EMode::Title || bInRadioStudio || (Opening && Opening->Active())) return;
 	// audio.loop('music', 'titleMusic', { dest: audio.music, gain: 0.6 }): the one before stops
 	// Refreshing title controls must not restart the VHS texture.
 	// AMBIENT2-20261116 (Tom 16 Nov: «Mellom bølgene skal spille på STARTMENYEN»): INVASION's still bed between the waves, looped,
@@ -1901,6 +1903,7 @@ void US47Flow::ShowTitle()
 	O.bCalm = bCalmFlash;
 	O.OnFlashPick = [this](bool bCalm) { bCalmFlash = bCalm; ApplyPicture(Picture, false); StoreSet(TEXT("calmFlash"), bCalm); };
  auto Leaving=[this](TFunction<void()> Fn)->TFunction<void()>{return [this,Fn=MoveTemp(Fn)]{RememberTitleErasure();if(Fn)Fn();};};
+ O.OnLastBroadcast=Leaving([this] { StartLastBroadcast(); });
  O.OnMidnight=Leaving([this] { StartMidnight(); });
 	O.OnJoinCounty=[this] { FS47MidnightLink::OpenJoin(M); };
  O.OnContinue=Leaving(MoveTemp(O.OnContinue));
@@ -2007,6 +2010,48 @@ bool US47Flow::SelectCountyDeskFromTitleForTest()
 	if(M->Mode!=EMode::Title || !TitleEl || M->UI->Modal()) return false;
 	const auto Title=StaticCastSharedPtr<SS47Title>(TitleEl);
 	return Title->ChooseLineForTest(TEXT("JOIN COUNTY DESK")) && M->UI->Modal();
+}
+
+void US47Flow::BroadcastView(FName Spot)
+{
+ if (!bInRadioStudio || !TitleCamera) return;
+ FVector Eye, Target;
+ if (!S47TownRemodel::Point(TEXT("radio"),Spot.ToString(),Eye,&Target)) return;
+ Eye.Y += 1.55;
+ const FVector Direction=S47Three::ToUE(Target)-S47Three::ToUE(Eye);
+ TitleCamera->SetActorLocationAndRotation(S47Three::ToUE(Eye),Direction.Rotation());
+ TitleCamera->GetCameraComponent()->SetFieldOfView(82.f);
+ UE_LOG(LogS47Flow,Display,TEXT("S47: 1420 AM studio view %s"),*Spot.ToString());
+}
+
+void US47Flow::StartLastBroadcast()
+{
+ if (bStarting || bInRadioStudio || M->Mode!=EMode::Title || !M->World || !TitleCamera) return;
+ const FString PreviousArea=M->World->Area;
+ M->World->Enter(TEXT("diner"));
+ FVector Console;
+ if (!S47TownRemodel::Point(TEXT("radio"),TEXT("console"),Console))
+ {
+  M->World->Enter(PreviousArea);
+  M->UI->Toast(TEXT("1420 AM studio is unavailable."),4);
+  return;
+ }
+ bInRadioStudio=true;
+ MenuShotClear();
+ StopMusic(.2f);
+ M->UI->RemoveScreen(TitleEl);
+ TitleEl.Reset();
+ BroadcastView(TEXT("console"));
+ TWeakObjectPtr<US47Flow> Self=this;
+ auto Desk=S47LastBroadcast::Make([Self] { if (Self.IsValid()) Self->M->UI->Close(); },
+  [Self](FName Spot) { if (Self.IsValid()) Self->BroadcastView(Spot); });
+ M->UI->Open(Desk,[Self,PreviousArea] {
+  if (!Self.IsValid()) return;
+  Self->bInRadioStudio=false;
+  Self->M->World->Enter(PreviousArea);
+  Self->ShowTitleAgain();
+ });
+ UE_LOG(LogS47Flow,Display,TEXT("S47: DEAD AIR COUNTY opened at 1420 AM"));
 }
 
 void US47Flow::StartMidnight(bool bCountyFloor)

@@ -98,6 +98,8 @@ public:
 	struct FStart { int32 CaseId = 0; double Playtime = 0; S47J::FObj State; FString Jump; bool bDev = false; bool bReplaceCase = false; bool bFreeform = false; bool bLethal = false; };
 	void StartGame(const FStart& O);
 	void StartMidnight(bool bCountyFloor=false);
+	void StartLastBroadcast();
+	void BroadcastView(FName Spot);
 	bool SelectMidnightFromTitleForTest();
 	bool SelectCountyDeskFromTitleForTest();
 	void StopMidnight();
@@ -202,6 +204,7 @@ private:
 	UPROPERTY() TObjectPtr<USceneCaptureComponent2D> ThumbCapture;
 	UPROPERTY() TObjectPtr<UTextureRenderTarget2D> ThumbTarget;
 	TSharedPtr<class SWidget> TitleEl;
+	bool bInRadioStudio = false;
  TSharedPtr<class FS47TitleEraseSound> TitleEraseSound;
  float TitleEraseResume=0;
  void RememberTitleErasure();
