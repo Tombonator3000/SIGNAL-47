@@ -4,6 +4,8 @@
 #include "S47MidnightCounter.h"
 #include "S47MidnightPortrait.h"
 #include "S47Three.h"
+#include "S47Walker.h"
+#include "Camera/CameraComponent.h"
 #include "S47Web.h"
 #include "Components/WidgetComponent.h"
 #include "Widgets/Images/SImage.h"
@@ -20,7 +22,7 @@ namespace
 void FS47MidnightFuelCard::Present(const FS47MidnightCounter& Counter)
 {
 	if(Print.IsValid() || !Counter.HasCustomer()) return;
-	PresentFace(Counter.Appearance(),Counter.PresentedCard(true),false);
+	PresentFace(Counter.PaperPermit() ? INDEX_NONE : Counter.Appearance(),Counter.PresentedCard(true),false);
 }
 void FS47MidnightFuelCard::PresentFace(int32 PortraitIndex,const FString& Printed,bool Settled)
 {
@@ -30,35 +32,42 @@ void FS47MidnightFuelCard::PresentFace(int32 PortraitIndex,const FString& Printe
 	Card->SetDrawSize({440,258}); Card->SetMobility(EComponentMobility::Movable);
 	Card->SetCollisionEnabled(ECollisionEnabled::NoCollision); Card->SetManuallyRedraw(true);
 	Card->RegisterComponent();
-	const auto Ink=[](const FString& Words,float Size,FLinearColor Color)
+	const auto Ink=[](const FString& Words,float Size,FLinearColor Color,float Width=408.f)
 	{
 		return SNew(STextBlock).Text(FText::FromString(Words)).Font(S47Game::Term(Size)).ColorAndOpacity(Color)
-			.WrapTextAt(282.f);
+			.WrapTextAt(Width);
 	};
 	const FLinearColor Red=S47Game::C(0x76392a), Black=S47Game::C(0x282720);
 	auto Picture=SNew(SBox).WidthOverride(99).HeightOverride(116);
 	if(auto* Portrait=PortraitIndex==INDEX_NONE ? nullptr : S47MidnightPortrait::CountyPhoto(PortraitIndex))
 		Picture->SetContent(SNew(SImage).Image(S47Game::Picture(Portrait)));
+	const bool bPaper=Printed.Contains(TEXT("TEMPORARY COUNTY FUEL PERMIT"));
+	if (bPaper) Picture->SetVisibility(EVisibility::Collapsed);
+	SealWindow=SNew(SBox).HeightOverride(6.f);
 	auto Face=SNew(SVerticalBox)
-		+SVerticalBox::Slot().AutoHeight()[Ink(TEXT("NEW MEXICO   /   MOTOR POOL"),29,Red)]
+		+SVerticalBox::Slot().AutoHeight()[Ink(TEXT("NEW MEXICO   /   MOTOR POOL"),23,Red)]
 		+SVerticalBox::Slot().FillHeight(1).Padding(0,9)[SNew(SHorizontalBox)
 			+SHorizontalBox::Slot().AutoWidth()[Picture]
-			+SHorizontalBox::Slot().FillWidth(1).Padding(12,0)[Ink(Printed,20,Black)]]
-		+SVerticalBox::Slot().AutoHeight()[Ink(TEXT("FUEL ACCOUNT      1986       VALID WITH SIGNATURE"),16,Red)];
+			+SHorizontalBox::Slot().FillWidth(1).Padding(6,0)[Ink(Printed,18,Black,bPaper ? 398.f : 294.f)]]
+		+SVerticalBox::Slot().AutoHeight()[SealWindow.ToSharedRef()]
+		+SVerticalBox::Slot().AutoHeight()[Ink(bPaper ? TEXT("DISPATCH OFFICE    /    CARBON COPY") : TEXT("MOTOR POOL    /    VALID WITH SIGNATURE"),14,Red)];
 	Card->SetSlateWidget(SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
 		.BorderBackgroundColor(S47Game::C(0xf1e2ba)).Padding(12)[Face]);
 	Card->RequestRenderUpdate(); Print=Card; Age=Settled ? .6 : 0.; SwipeAge=-1.; bOnReader=false; Step(0.);
 }
 
-void FS47MidnightFuelCard::Swipe()
+bool FS47MidnightFuelCard::Swipe()
 {
+	if (bSwiped) return false;
+	bSwiped=true;
 	if(!bOnReader) bSwipePending=true;
 	else if(SwipeAge<0.) SwipeAge=0.;
+	return true;
 }
 
 void FS47MidnightFuelCard::Step(double Dt)
 {
-	if(!Print.IsValid() || (bOnReader && SwipeAge<0.)) return;
+	if(!Print.IsValid() || bInspecting || (bOnReader && SwipeAge<0.)) return;
 	Age+=Dt;
 	FVector Position=Reader;
 	double Pitch=89., Yaw=90.;
@@ -82,9 +91,47 @@ void FS47MidnightFuelCard::Step(double Dt)
 	Print->SetWorldTransform(FTransform(FRotator(Pitch,Yaw,0.),S47Three::ToUE(Position),FVector(.032)));
 }
 
-bool FS47MidnightFuelCard::OnReader() const { return Print.IsValid() && bOnReader; }
+bool FS47MidnightFuelCard::CanExamine() const
+{
+	return Print.IsValid() && IsValid(M->Player) && SealWindow.IsValid() && M->Player->FindComponentByClass<UCameraComponent>();
+}
+
+bool FS47MidnightFuelCard::Examine(bool UV,bool Broken)
+{
+	if(!Print.IsValid() || !IsValid(M->Player) || !SealWindow.IsValid()) return false;
+	auto* Cam=M->Player->FindComponentByClass<UCameraComponent>();
+	if(!Cam) return false;
+	bInspecting=true;
+	Print->AttachToComponent(Cam,FAttachmentTransformRules::KeepWorldTransform);
+	Print->SetRelativeTransform(FTransform(FRotator(3.,179.,-2.5), FVector(43.,-.8,2.),FVector(.102)));
+	Print->SetTintColorAndOpacity(UV ? FLinearColor(.59,.51,1.) : FLinearColor::White);
+	auto Bar=[](bool Lit)
+	{
+		return SNew(SBorder).Padding(0).BorderImage(S47Game::Box(Lit?S47Game::C(0xb5caff):FLinearColor::Transparent));
+	};
+	SealWindow->SetContent(SNew(SHorizontalBox)
+		+SHorizontalBox::Slot().FillWidth(.44f)[Bar(UV)]
+		+SHorizontalBox::Slot().FillWidth(.12f)[Bar(UV && !Broken)]
+		+SHorizontalBox::Slot().FillWidth(.44f)[Bar(UV)]);
+	Print->RequestRenderUpdate();
+	return true;
+}
+
+void FS47MidnightFuelCard::SetDown()
+{
+	if(!bInspecting) return;
+	bInspecting=false;
+	if(!Print.IsValid()) return;
+	Print->AttachToComponent(M->Web->GetRootComponent(),FAttachmentTransformRules::KeepWorldTransform);
+	Print->SetTintColorAndOpacity(FLinearColor::White);
+	if(SealWindow.IsValid()) SealWindow->SetContent(SNullWidget::NullWidget);
+	Print->RequestRenderUpdate();
+	Age=.6; bOnReader=false; Step(0.);
+}
+
+bool FS47MidnightFuelCard::OnReader() const { return Print.IsValid() && bOnReader && !bInspecting; }
 void FS47MidnightFuelCard::Clear()
 {
 	if(Print.IsValid()) Print->DestroyComponent();
-	Print.Reset(); bOnReader=false; bSwipePending=false;
+	Print.Reset(); SealWindow.Reset(); bInspecting=false; bOnReader=false; bSwipePending=false; bSwiped=false; Age=0.; SwipeAge=-1.;
 }

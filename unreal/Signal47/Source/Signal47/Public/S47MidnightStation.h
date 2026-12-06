@@ -9,6 +9,8 @@ enum class ES47MapPacket : uint8;
 enum class ES47CountyReply : uint8 { Unanswered, Pickup, Watch };
 
 // The bonus clerk's world at the actual Caliche gas station. Coordinates use web metres, y up.
+struct FS47MidnightReview;
+
 class FS47MidnightStation
 {
 public:
@@ -26,6 +28,13 @@ public:
 	bool StartReload();
 	bool Armed() const;
 	bool HandsFreeForCarrier() const;
+	FString HeldItemLabel() const;
+	FString PaperPrompt(bool Available, UPrimitiveComponent** Target=nullptr) const;
+	bool UsePaper(bool Available);
+	bool TossPaper();
+#if !UE_BUILD_SHIPPING
+	UPrimitiveComponent* PaperForTest(int32 Index) const;
+#endif
 	void OpenAnimalTransferDoor();
 	static bool VisibleSurface(US47Main* M, const FVector& From, const FVector& To, FHitResult& Hit, bool bRequireClearPath=false);
 	bool HasSidearm() const;
@@ -39,10 +48,14 @@ public:
 	bool SensorStoppedContact() const;
 #if !UE_BUILD_SHIPPING
 	void ProbeInjuryForTest();
+	void ProbeBraceForTest();
+	void ProbeBackroomHuntForTest(double Dt);
 	FName RetailShelfForTest() const;
 	int32 RetailRemainingForTest() const;
 	int32 RetailSalesForTest() const;
 	bool RetailVisibleForTest() const;
+	int32 BinVisibleForTest(int32 Row) const;
+	bool CarryingStockForTest(int32 Row) const;
 	bool DriverFacingForTest(bool bAwayFromDoor) const;
 	bool MorningRideRenderedForTest() const;
 	void ProbeMindForTest();
@@ -92,6 +105,8 @@ public:
 	FShopperView ShopperView() const;
 	void MirrorShopper(const FShopperView& View);
 	void MirrorPower(bool Powered);
+	int32 WashroomDoors() const;
+	void MirrorWashroomDoors(int32 Bits);
 	void MirrorSidearm(bool OnTray);
 	static FVector2D GuestCounterSpot();
 	void ShowPartner(const FVector2D& XZ, double Yaw, double Pitch, bool bGuest);
@@ -115,6 +130,13 @@ public:
 	bool AtCounter() const;
 	bool CounterInReach() const;
 	bool DriverInReach() const;
+	bool DriverWithinGreetingRange() const;
+	void SpeakDriver(const FString& Words);
+	void StepDriverSpeech(double Dt);
+#if !UE_BUILD_SHIPPING
+	float DriverMouthForTest() const;
+	bool DriverFinishedSpeakingForTest() const;
+#endif
 	UPrimitiveComponent* DriverMesh() const;
 	UPrimitiveComponent* ProductMesh(int32 Slot) const;
 	UPrimitiveComponent* ReaderMesh() const;
@@ -123,6 +145,7 @@ public:
 	bool FocusIsOnForTest(const UPrimitiveComponent* Target) const;
 #endif
 	bool TerminalInReach() const;
+	class UStaticMeshComponent* CountyMonitor() const;
 	void TripShopCircuit();
 	bool ShopPowerOut() const;
 	bool HuntActive() const;
@@ -131,10 +154,18 @@ public:
 	bool WasCaught() const;
 	int32 WorkDone() const;
 	FString Condition() const;
+	FS47MidnightReview ReviewShop(const FString& CustomerSign) const;
 	bool OrderFleetCase();
 	bool FitForecourtAlarm();
 	bool FleetCaseDelivered() const;
 	FString WorkHint() const;
+	int32 StockBinInReach() const;
+	FString StockBinName(int32 Row) const;
+	FString StockCountStatus(int32 Row) const;
+	bool SignStockCount(int32 Row,int32 Count);
+	bool CanLiftStock(int32 Row) const;
+	bool LiftStock(int32 Row);
+	FString StockCountReport() const;
 	FString Prompt() const;
 	bool Use();
 	static bool Anchor(FName Key, FVector& Stand, FVector& Aim);

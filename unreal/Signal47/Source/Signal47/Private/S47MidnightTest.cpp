@@ -6,14 +6,25 @@
 #include "S47Main.h"
 #include "S47Keys.h"
 #include "S47MidnightCounter.h"
+#include "S47MidnightReview.h"
+#include "S47MidnightTerminal.h"
+#include "Widgets/Input/SEditableTextBox.h"
 #include "S47MidnightStation.h"
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Three.h"
+#include "S47ThreatNavigation.h"
+#include "S47GasBayDoor.h"
+#include "S47Web.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include "S47GasBayDoor.h"
+#include "S47ThreatNavigation.h"
+#include "Components/PrimitiveComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "InputKeyEventArgs.h"
 
 namespace
 {
@@ -56,10 +67,14 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static bool EarlyPaymentBlocked=false, SawConversation=false;
 	static const bool CountyInterview = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightInterviewTest"));
 	static bool WrongFileChecked = false;
+	static const bool Speech=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightSpeechTest"));
+	static int32 SpeechStep=0;
 	static const bool Pests=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightPestTest"));
 	static const bool ShortSweep=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightPestTimeout"));
 	static const bool DinerNight = FParse::Param(FCommandLine::Get(),TEXT("S47MidnightDinerTest"));
 	static int32 DinerStep = 0, DinerTicket = INDEX_NONE;
+	static const bool Rating=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightShopReviewTest"));
+	static int32 ShopAction=0;
 	static FString LocalStatement, AlienStatement, DisputedField, ExpectedField;
 	static int32 PaidAtRegister=0, WheelStep=0, TokenSpot=0, SavedWallet=0, SavedPins=0, Cleanup=0;
 	static bool TokenCamera=false;
@@ -75,11 +90,15 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool Intervention = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightDefenseTest"));
 	static const bool WrongCustomer = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightWrongCustomerTest"));
 	static double Started = FPlatformTime::Seconds(), Next = 0., LastProgress = Started;
+	static const bool StockCount=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightStockCountTest"));
+	static bool StockTripDone=false;
 	static const bool Injury = FParse::Param(FCommandLine::Get(),TEXT("S47MidnightInjuryTest"));
+	static const bool Brace = FParse::Param(FCommandLine::Get(),TEXT("S47MidnightBraceTest"));
 	static const bool Caught = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightCaughtTest"));
 	static const bool BuyAlarm = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
 	static const bool Duo = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightDuoTest"));
-	static const bool Hunt = Injury || Caught || Mind || Duo || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
+	static const bool BackroomHunt=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightBackroomHuntTest"));
+	static const bool Hunt = BackroomHunt || Brace || Injury || Caught || Mind || Duo || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
 	auto Fail = [&](const FString& Detail) {
 		UE_LOG(LogTemp, Error, TEXT("S47 Midnight FAIL: %s (stage %d, work %d, checkout step %d)"), *Detail, LastStage, WorkStep, ActionStep);
 		Finished = true; FPlatformMisc::RequestExitWithStatus(false, 1);
@@ -87,10 +106,397 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	if (Finished || !M || !M->Flow || !M->UI) return;
 	const double Now = FPlatformTime::Seconds();
 	if (Now - Started > 360. || Now - LastProgress > 90.) { Fail(TEXT("Timed out awaiting next playable interaction")); return; }
+	// Included inside S47MidnightTest::Step. The normal title action supplies the session.
+	// Drive the walker's usual movement axes and the controller's bound Use and Fire inputs.
+	if (Entered && FParse::Param(FCommandLine::Get(),TEXT("S47MidnightRoomsTest")))
+	{
+		auto Shift = M->Midnight;
+		auto* W = M->Player.Get();
+		if (!Shift || !W) { Fail(TEXT("Lost the clerk during the service-room trip")); return; }
+		auto* PC = Cast<APlayerController>(W->GetController());
+		if (!PC) { Fail(TEXT("No player controller")); return; }
+
+		enum class EStop { Clock, Bay, Ramp, Hall, Blocked, EastDoor, EastRoom, Lift, Throw, Recover, LiftAgain, Drop,
+			LeaveEast, ShutEast, WestDoor, WestRoom, WestRoll, LeaveWest, NorthExit, Outside, Front, Home, Bag, Pay, Receipt };
+		static EStop Stop=EStop::Clock;
+		static int32 Leg=0, Slot=0, FirstBag=0, Total=0, OpeningRounds=0, OpeningTokens=0;
+		static bool HadSidearm=false;
+		static bool Pressed=false, TriedBlocked=false;
+		static FKey Down;
+		static double PauseUntil=0., PressAt=0., ProgressAt=Now, LastTrace=0.;
+		static FVector2D LastHere, PlannedFor;
+		static TArray<FVector2D> Nodes;
+		static TWeakObjectPtr<UPrimitiveComponent> First, Other;
+		static FVector ThrownFrom, DroppedFrom, OtherAt;
+		const FVector2D Here(W->Pos.X,W->Pos.Z);
+		if (Down.IsValid()) { PC->InputKey(FInputKeyEventArgs::CreateSimulated(Down,IE_Released,0.)); Down=FKey(); }
+		if (Now < PauseUntil) return;
+		if (Now-LastTrace>5.) {
+			LastTrace=Now;
+			UE_LOG(LogTemp,Display,TEXT("Caliche rooms probe: stop %d leg %d at %.2f/%.2f floor %.3f, focus '%s'"),int32(Stop),Leg,Here.X,Here.Y,W->FloorY,*Shift->Prompt());
+		}
+		const auto Halt=[&] { W->TestMove.Reset(); W->bTestRun=false; };
+		if (Now-ProgressAt>14.) {
+			Halt(); Fail(FString::Printf(TEXT("Room route stalled at %d.%d, %.2f/%.2f, focus '%s'"),int32(Stop),Leg,Here.X,Here.Y,*Shift->Prompt())); return;
+		}
+		const auto NextStop=[&](EStop To) { Halt(); Stop=To; Leg=0; Pressed=false; Nodes.Reset(); PlannedFor=FVector2D::ZeroVector; LastHere=Here; ProgressAt=Now; LastProgress=Now; };
+		const auto AimUE=[&](FVector At) {
+			const FVector D=S47Three::ToThree(At)-FVector(Here.X,W->FloorY+W->Eye,Here.Y);
+			W->Yaw=FMath::Atan2(-D.X,-D.Z); W->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+			return FVector::DotProduct((At-W->EyeUE()).GetSafeNormal(),W->ForwardUE())>.9995;
+		};
+		const auto Snap=[&](const TCHAR* Name) {
+			if (ShotDir.StartsWith(TEXT("/tmp/")) || ShotDir.StartsWith(FPlatformProcess::UserDir()))
+				FScreenshotRequest::RequestScreenshot(ShotDir / (FString(Name)+TEXT(".png")),true,false);
+			PauseUntil=Now+.35;
+		};
+		const auto Key=[&](FKey K) {
+			if (!K.IsValid() || Now-PressAt < FMath::Max(.4,S47Keys::UseDebounce()+.09)) return false;
+			Down=K; PC->InputKey(FInputKeyEventArgs::CreateSimulated(K,IE_Pressed,1.)); PressAt=Now;
+			return true;
+		};
+		const auto Use=[&]() {
+			for (const auto& K:S47Keys::KeysOf(TEXT("use"))) if (!K.IsGamepadKey()) return Key(K);
+			Fail(TEXT("No bound Use key")); return false;
+		};
+		const auto Walk=[&](const FVector2D& Goal,bool Plan=false) {
+			if (FVector2D::Distance(Here,Goal)<.075) { Halt(); Nodes.Reset(); return true; }
+			if (FVector2D::Distance(Here,LastHere)>.08) { LastHere=Here; ProgressAt=Now; LastProgress=Now; }
+			if (Now-ProgressAt>6.) { Halt(); Fail(FString::Printf(TEXT("Walker blocked on service route %d.%d: %.2f/%.2f toward %.2f/%.2f"),int32(Stop),Leg,Here.X,Here.Y,Goal.X,Goal.Y)); return false; }
+			if (!Goal.Equals(PlannedFor,.02)) { Nodes.Reset(); PlannedFor=Goal; }
+			if (Plan && Nodes.IsEmpty()) {
+				TArray<FS47Rect> Walls;
+				for (const auto& B:M->Web->Colliders())
+					if (B.bEnabled && B.MaxX>7968. && B.MinX<8002. && B.MaxZ>2058. && B.MinZ<2101.) Walls.Add(B);
+				const TArray<FVector2D> Seeds={{7984.8,2067.20},{7982.35,2067.20},{7977.96,2067.55},{7978.53,2072.},
+					{7978.1,2073.7},{7977.4,2075.9},{7975.6,2077.5},{7975.45,2078.8},{7978.1,2080.6},{7980.,2076.95},{7981.15,2071.55},
+					{7981.6,2083.},{7984.9,2089.45},{7980.4,2090.05},{7983.5,2090.1},{7984.6,2090.1},{7986.,2090.3}};
+				Nodes=FS47ThreatNavigation::FindPath(Here,Goal,Seeds,Walls,W->Radius+.002,[&](const FVector2D& A,const FVector2D& B){
+					const int N=FMath::Max(1,FMath::CeilToInt(FVector2D::Distance(A,B)/.18));
+					for (int I=0;I<=N;++I) {const FVector2D P=FMath::Lerp(A,B,double(I)/N); if(!W->Walkable(P.X,P.Y)) return false;}
+					return true;
+				});
+				if(Nodes.IsEmpty()) { Halt(); return false; }
+			}
+			while(Nodes.Num()>1 && FVector2D::Distance(Here,Nodes[0])<.07) Nodes.RemoveAt(0,1,EAllowShrinking::No);
+			const FVector2D D=(Nodes.IsEmpty()?Goal:Nodes[0])-Here;
+			W->Yaw=FMath::Atan2(-D.X,-D.Y); W->Pitch=-.08; W->bTestRun=false;
+			W->TestMove=FVector2D(0.,-FMath::Clamp(D.Size()/(FMath::Max(Dt,.012)*W->Speed),.10,1.));
+			return false;
+		};
+		const auto Anchor=[&](const TCHAR* Name,FVector& Stand,FVector& Aim) {
+			if(FS47MidnightStation::Anchor(FName(Name),Stand,Aim)) return true;
+			Fail(FString(TEXT("Missing service-room anchor "))+Name); return false;
+		};
+		const auto AtMark=[&](const TCHAR* Name) {
+			FVector Stand,Aim; if(!Anchor(Name,Stand,Aim)) return false;
+			return Walk({Stand.X,Stand.Z},true) && AimUE(S47Three::ToUE(Aim));
+		};
+		const auto Wait=[&](const TCHAR* Why) {
+			if(Now-ProgressAt>10.) { Halt(); Fail(FString::Printf(TEXT("Room route %d: %s; focus '%s'"),int32(Stop),Why,*Shift->Prompt())); }
+		};
+		const auto Door=[&](FVector2D St,FVector Target,bool Open,EStop After) {
+			if(!Walk(St) || !AimUE(S47Three::ToUE(Target))) return;
+			const FString Prompt=Shift->Prompt();
+			if(Prompt.Contains(Open?TEXT("close"):TEXT("open"))) { NextStop(After); PauseUntil=Now+.8; return; }
+			if(!Pressed && Prompt.Contains(Open?TEXT("open"):TEXT("close")) && Use()) Pressed=true;
+			Wait(TEXT("WC latch failed to change its actual prompt"));
+		};
+		const auto FaceRoll=[&](int32 Index) {
+			const auto* Part=Shift->Station->PaperForTest(Index);
+			if(!IsValid(Part)) { Fail(TEXT("Washroom paper mesh not registered")); return false; }
+			return AimUE(Part->GetComponentLocation());
+		};
+		UPrimitiveComponent* Target=nullptr;
+		switch(Stop) {
+		case EStop::Clock:
+			if(Shift->Stage!=Stage::Timecard) {
+				if(Shift->Night!=1 || Shift->Counter->Completed()!=0) { Fail(TEXT("Rooms route requires fresh shift one")); return; }
+				First=Shift->Station->PaperForTest(0); Other=Shift->Station->PaperForTest(1);
+				if(!First.IsValid() || !Other.IsValid() || First==Other || !First->IsRegistered() || !Other->IsRegistered()) { Fail(TEXT("Two distinct rendered rolls needed")); return; }
+				OtherAt=Other->GetComponentLocation();
+				OpeningRounds=Shift->Station->Rounds(); OpeningTokens=Shift->Station->TokenBalance(); HadSidearm=Shift->Station->HasSidearm();
+				NextStop(EStop::Bay); break;
+			}
+			FS47CaseFieldTest::ClickVisibleButton(M,TEXT("Clock in")); break;
+		case EStop::Bay: {
+			const FVector2D Aisle[]={{7978.53,2072.0},{7978.1,2073.7},{7977.4,2075.9},{7975.6,2077.5},
+				{7975.45,2078.8},{7978.1,2080.6},{7981.6,2084.15}};
+			if(Leg<UE_ARRAY_COUNT(Aisle)) { if(Walk(Aisle[Leg],Leg==0)) ++Leg; break; }
+			if(S47GasBayDoor::IsOpen()) { NextStop(EStop::Ramp); PauseUntil=Now+2.6; break; }
+			if(!AtMark(TEXT("Bay"))) break;
+			if(!Pressed && Shift->Prompt().Contains(TEXT("Raise")) && Use()) Pressed=true;
+			Wait(TEXT("Could not raise service shutter")); break; }
+		case EStop::Ramp: {
+			const FVector2D Path[]={{7981.6,2084.15},{7984.9,2084.15},{7984.9,2087.55},{7984.9,2089.45},{7980.4,2090.05}};
+			if(Walk(Path[Leg]) && ++Leg==UE_ARRAY_COUNT(Path)) { NextStop(EStop::Hall); }
+			break; }
+		case EStop::Hall:
+			if(FMath::Abs(W->FloorY-6.358)>.32) { Fail(TEXT("Clerk missed service-room floor after ramp")); return; }
+			Snap(TEXT("rooms-stockroom")); NextStop(EStop::Blocked); break;
+		case EStop::Blocked: {
+			const FVector R=S47Three::ToThree(First->GetComponentLocation());
+			if(!Walk({R.X,R.Z-.70},true) || !FaceRoll(0)) break;
+			const FVector Eye=W->EyeUE(), End=First->GetComponentLocation();
+			FHitResult Hit;
+			if(FVector::Distance(Eye,End)>230. || !FS47MidnightStation::VisibleSurface(M,Eye,End,Hit,true) || Hit.Distance+5.>=FVector::Distance(Eye,End)) {
+				Fail(TEXT("Obstruction control did not aim through a real surface within normal pickup range")); return;
+			}
+			if(Shift->Prompt(&Target).Contains(TEXT("Pick up paper")) || Target==First.Get() || !Shift->Station->HandsFreeForCarrier()) {
+				Fail(TEXT("Paper was reachable through a closed wall")); return;
+			}
+			if (!TriedBlocked) { if(Use()) { TriedBlocked=true; PauseUntil=Now+.45; } break; }
+			if(!Shift->Station->HandsFreeForCarrier() || M->UI->Modal()) { Fail(TEXT("Through-wall Use triggered an interaction")); return; }
+			UE_LOG(LogTemp,Display,TEXT("Caliche rooms: wall %s stops roll at %.0f cm of %.0f cm"),*GetNameSafe(Hit.GetComponent()),Hit.Distance,FVector::Distance(Eye,End));
+			NextStop(EStop::EastDoor); break; }
+		case EStop::EastDoor:
+			if(!Leg) { if(Walk({7983.52,2092.60},true)) ++Leg; break; }
+			Door({7983.52,2092.60},{7984.36,7.43,2092.65},true,EStop::EastRoom); break;
+		case EStop::EastRoom:
+			if(Walk({7985.21,2092.62})) NextStop(EStop::Lift);
+			break;
+		case EStop::Lift:
+			if(!AtMark(TEXT("BackPaper1")) || !FaceRoll(0)) break;
+			if(Shift->Prompt(&Target).StartsWith(TEXT("Pick up paper")) && Target==First.Get() && Use()) {
+				NextStop(EStop::Throw); PauseUntil=Now+.5; }
+			else Wait(TEXT("East roll could not be picked up")); break;
+		case EStop::Throw:
+			if(Shift->Station->HandsFreeForCarrier() || !Shift->Prompt().StartsWith(TEXT("Set down paper"))) { Fail(TEXT("Paper did not enter the clerk's hands")); return; }
+			if(!AimUE(S47Three::ToUE(W->Pos.X-.55,W->FloorY+.10,W->Pos.Z))) break;
+			if(!Leg) { Snap(TEXT("rooms-east-holding")); ++Leg; break; }
+			if(Key(EKeys::LeftMouseButton)) { ThrownFrom=First->GetComponentLocation(); NextStop(EStop::Recover); PauseUntil=Now+.85; }
+			break;
+		case EStop::Recover:
+			if(!Shift->Station->HandsFreeForCarrier() || FVector::Dist(ThrownFrom,First->GetComponentLocation())<35. || !Other->GetComponentLocation().Equals(OtherAt,.2)) {
+				Fail(TEXT("Primary fire failed to throw just the held roll")); return;
+			}
+			if(!FaceRoll(0)) break;
+			if(Shift->Prompt(&Target).StartsWith(TEXT("Pick up paper")) && Target==First.Get()) {
+				Snap(TEXT("rooms-east-thrown")); NextStop(EStop::LiftAgain);
+			} else Wait(TEXT("Thrown roll never became reachable")); break;
+		case EStop::LiftAgain:
+			if(!FaceRoll(0)) break;
+			if(Shift->Prompt(&Target).StartsWith(TEXT("Pick up paper")) && Target==First.Get() && Use()) { NextStop(EStop::Drop); PauseUntil=Now+.3; }
+			else Wait(TEXT("Could not recover the same thrown object")); break;
+		case EStop::Drop:
+			if(!Leg) {
+				if(!Shift->Prompt().StartsWith(TEXT("Set down paper")) || Shift->Station->HandsFreeForCarrier()) { Fail(TEXT("Recovered roll did not enter the hand")); return; }
+				DroppedFrom=First->GetComponentLocation();
+				if(Use()) { ++Leg; PauseUntil=Now+1.; } break;
+			}
+			if(!First.IsValid()) { Fail(TEXT("Recovered roll disappeared after set-down")); return; }
+			{
+				const FVector OnGround=First->GetComponentLocation();
+				AimUE(OnGround); // The normal camera can reach the roll at our feet without centering its pivot exactly.
+				if(!Shift->Prompt(&Target).StartsWith(TEXT("Pick up paper")) || Target!=First.Get()) break;
+				const FVector P=S47Three::ToThree(OnGround);
+				const double Floor=W->GroundAt(P.X,P.Z,W->FloorY);
+				if(!Shift->Station->HandsFreeForCarrier() || OnGround.Z>=DroppedFrom.Z-5. || FMath::Abs(P.Y-Floor-.06)>.035) {
+					Fail(TEXT("Set-down roll did not fall and settle on the WC floor")); return;
+				}
+			}
+			NextStop(EStop::LeaveEast); break;
+		case EStop::LeaveEast:
+			if(!Leg) { if(Walk({7985.21,2092.62})) ++Leg; break; }
+			if(Walk({7983.52,2092.60})) NextStop(EStop::ShutEast);
+			break;
+		case EStop::ShutEast:
+			Door({7983.52,2092.60},{7984.36,7.43,2092.65},false,EStop::WestDoor); break;
+		case EStop::WestDoor:
+			Door({7977.50,2092.91},{7976.68,7.43,2092.91},true,EStop::WestRoom); break;
+		case EStop::WestRoom:
+			if(Walk({7975.85,2092.91})) NextStop(EStop::WestRoll);
+			break;
+		case EStop::WestRoll:
+			if(!AtMark(TEXT("BackPaper2")) || !FaceRoll(1)) break;
+			if(Shift->Prompt(&Target).StartsWith(TEXT("Pick up paper")) && Target==Other.Get() && Other->GetComponentLocation().Equals(OtherAt,.2)) {
+				Snap(TEXT("rooms-west-roll")); NextStop(EStop::LeaveWest);
+			} else Wait(TEXT("West WC has no separately targetable roll"));
+			break;
+		case EStop::LeaveWest:
+			if(!Leg) { if(Walk({7975.85,2092.91})) ++Leg; break; }
+			if(Walk({7977.50,2092.91})) NextStop(EStop::NorthExit);
+			break;
+		case EStop::NorthExit: {
+			const FVector2D Path[]={{7980.4,2092.91},{7980.4,2094.10},{7980.4,2096.9}};
+			if(Walk(Path[Leg]) && ++Leg==UE_ARRAY_COUNT(Path)) { Snap(TEXT("rooms-north-exit")); NextStop(EStop::Outside); }
+			break; }
+		case EStop::Outside: {
+			const FVector2D Path[]={{7980.4,2096.98},{7987.0,2096.98},{7987.0,2083.0},{7987.0,2067.2},{7984.8,2067.2}};
+			if(Walk(Path[Leg]) && ++Leg==UE_ARRAY_COUNT(Path)) NextStop(EStop::Front);
+			break; }
+		case EStop::Front:
+			if(Walk({7982.35,2067.2})) NextStop(EStop::Home);
+			break;
+		case EStop::Home:
+			if(AtMark(TEXT("Merchandise")) && Shift->Station->AtCounter()) NextStop(EStop::Bag);
+			break;
+		case EStop::Bag: {
+			const TCHAR* Marks[]={TEXT("Merchandise"),TEXT("Merchandise2"),TEXT("Merchandise3")};
+			if(Pressed) {
+				if(Shift->Counter->BaggedCount()!=FirstBag+1) { Wait(TEXT("Belt item not bagged")); break; }
+				if(++Slot>=Shift->Counter->BasketSize()) { Total=Shift->Counter->Subtotal(); NextStop(EStop::Pay); break; }
+				Pressed=false;
+			}
+			if(!AtMark(Marks[Slot])) break;
+			if(Shift->Prompt().StartsWith(TEXT("Scan and bag")) && Use()) { FirstBag=Shift->Counter->BaggedCount(); Pressed=true; PauseUntil=Now+.3; }
+			else Wait(TEXT("Could not scan physical belt item"));
+			break; }
+		case EStop::Pay:
+			if(!AtMark(TEXT("CashRegister"))) break;
+			if(Shift->Prompt().StartsWith(TEXT("Ring up sale")) && Use()) { NextStop(EStop::Receipt); PauseUntil=Now+.4; }
+			else Wait(TEXT("No payment at actual till")); break;
+		case EStop::Receipt:
+			if(Shift->Station->Rounds()!=OpeningRounds || Shift->Station->TokenBalance()!=OpeningTokens || Shift->Station->HasSidearm()!=HadSidearm ||
+				Total<=0 || Shift->Counter->Completed()!=1 || Shift->Counter->SalesCents()!=Total || !Shift->Station->HandsFreeForCarrier() ||
+				M->Flow->Saves.Active()!=PriorActive || M->Flow->Saves.List().Num()!=PriorCases) {
+				Fail(TEXT("Return sale, free hand or isolated case selection did not balance")); return;
+			}
+			Snap(TEXT("rooms-return-sale"));
+			if(++Leg==1) break;
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: walked from till through workshop shutter, ramp, two WC doors and independent north exit; solid wall blocked use; same roll thrown, recovered and dropped; other roll kept; one till receipt %d cents"),Total);
+			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); break;
+		}
+		return;
+	}
 	if(Pests && Entered && M->Midnight && M->Midnight->Pests->WalkProbe(ShortSweep,Dt,M->Midnight->NetTill()))
 	{
 		LastProgress=Now;
 		return;
+	}
+		if (StockCount && Entered && !StockTripDone && M->Midnight && M->Midnight->Stage==Stage::Serving)
+	{
+		auto S=M->Midnight;
+		if (!S->Station->AtCounter()) return;
+		auto* W=M->Player.Get();
+		const FVector2D Here(W->Pos.X,W->Pos.Z);
+		enum class EStockStop { Bay, Slip, Lift, Ramp, Receive, Open, Under, Correct, Pick, Return, Reopen, Repick, Retrace, Wrong, Shelf, Counter };
+		static EStockStop Stop=EStockStop::Bay;
+		static int32 Leg=0, FeeBefore=0;
+		static TArray<FVector2D> Nodes;
+		static FVector2D Planned, LastHere=Here;
+		static double Changed=Now, Wait=0., InputAt=0.;
+		if (Now<Wait) return;
+		auto Halt=[&]{ W->TestMove.Reset(); W->bTestRun=false; };
+		auto Advance=[&](EStockStop To) { Halt(); Stop=To; Leg=0; Nodes.Reset(); Planned={}; Changed=LastProgress=Now; Wait=Now+.12; };
+		if (FVector2D::Distance(Here,LastHere)>.08) { LastHere=Here; Changed=LastProgress=Now; }
+		if(Now-Changed>14.) { Halt(); Fail(FString::Printf(TEXT("Stock trip blocked at %d.%d, %.2f/%.2f; focus %s"),int32(Stop),Leg,Here.X,Here.Y,*S->Prompt())); return; }
+		auto Walk=[&](const FVector2D& Goal,bool Plan=false) {
+			if (FVector2D::Distance(Here,Goal)<.07) { Halt(); Nodes.Reset(); return true; }
+			if (!Goal.Equals(Planned,.02)) { Planned=Goal; Nodes.Reset(); }
+			if (Plan && Nodes.IsEmpty())
+			{
+				TArray<FS47Rect> Walls;
+				for(const auto& B:M->Web->Colliders())
+					if(B.bEnabled && B.MaxX>7968. && B.MinX<8002. && B.MaxZ>2058. && B.MinZ<2101.) Walls.Add(B);
+				const TArray<FVector2D> Seeds={{7984.8,2067.20},{7982.35,2067.20},{7977.96,2067.55},{7978.53,2072.},{7978.1,2073.7},{7977.4,2075.9},{7975.6,2077.5},{7975.45,2078.8},{7978.1,2080.6},{7980.,2076.95},{7981.15,2071.55},{7981.6,2083.},{7981.6,2084.15},{7984.9,2084.15},{7986.6,2080.5},{7984.9,2087.55},{7984.9,2089.45},{7980.4,2090.05},{7977.15,2089.75}};
+				Nodes=FS47ThreatNavigation::FindPath(Here,Goal,Seeds,Walls,W->Radius+.002,[&](const FVector2D& A,const FVector2D& B) {
+					const int N=FMath::Max(1,FMath::CeilToInt(FVector2D::Distance(A,B)/.18));
+					for(int I=0;I<=N;++I) {const auto P=FMath::Lerp(A,B,double(I)/N); if(!W->Walkable(P.X,P.Y)) return false;}
+					return true;
+				});
+				if(Nodes.IsEmpty()) { Halt(); return false; }
+			}
+			while(Nodes.Num()>1 && FVector2D::Distance(Here,Nodes[0])<.07) Nodes.RemoveAt(0,1,EAllowShrinking::No);
+			const FVector2D D=(Nodes.IsEmpty()?Goal:Nodes[0])-Here;
+			W->Yaw=FMath::Atan2(-D.X,-D.Y); W->Pitch=-.08; W->bTestRun=false;
+			W->TestMove=FVector2D(0.,-FMath::Clamp(D.Size()/(FMath::Max(Dt,.012)*W->Speed),.1,1.));
+			return false;
+		};
+		auto At=[&](FName Name) {
+			FVector Stand,Aim;
+			if(!FS47MidnightStation::Anchor(Name,Stand,Aim)) { Fail(TEXT("Missing stock fixture ")+Name.ToString()); return false; }
+			if(!Walk({Stand.X,Stand.Z},true)) return false;
+			if(Name==TEXT("DeliverySlip")) Aim.Y=W->GroundAt(Aim.X,Aim.Z,Stand.Y)+.54;
+			const FVector D=Aim-FVector(Here.X,W->FloorY+W->Eye,Here.Y);
+			W->Yaw=FMath::Atan2(-D.X,-D.Z); W->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+			return FVector::DotProduct((S47Three::ToUE(Aim)-W->EyeUE()).GetSafeNormal(),W->ForwardUE())>.9995;
+		};
+		auto Touch=[&](const TCHAR* Expected) {
+			if(Now-InputAt<S47Keys::UseDebounce()+.06 || !W->OnUse || !S->Prompt().Contains(Expected)) return false;
+			InputAt=Now; W->OnUse(TEXT("midnight:station")); return true;
+		};
+		auto ClickStock=[&](const TCHAR* Label) { return FS47CaseFieldTest::ClickVisibleButton(M,Label); };
+		auto Snap=[&](const TCHAR* Name) {
+			if(ShotDir.StartsWith(TEXT("/tmp/")) || ShotDir.StartsWith(FPlatformProcess::UserDir()))
+				FScreenshotRequest::RequestScreenshot(ShotDir/(FString(Name)+TEXT(".png")),true,false);
+			Wait=Now+.4;
+		};
+		const FVector2D ThroughBay[]={{7981.6,2084.15},{7984.9,2084.15},{7984.9,2087.55},{7984.9,2089.45},{7980.4,2090.05}};
+		switch(Stop)
+		{
+		case EStockStop::Bay:
+			{
+				const FVector2D Aisle[]={{7978.53,2072.0},{7978.1,2073.7},{7977.4,2075.9},{7975.6,2077.5},{7975.45,2078.8},{7978.1,2080.6}};
+				if (Leg<UE_ARRAY_COUNT(Aisle)) { if(Walk(Aisle[Leg],Leg==0)) ++Leg; break; }
+			}
+			if(!At(TEXT("Bay"))) break;
+			if(S47GasBayDoor::IsOpen()) { FeeBefore=S->Station->ExtraDutyCents(); Advance(EStockStop::Slip); Wait=Now+2.6; }
+			else Touch(TEXT("Raise"));
+			break;
+		case EStockStop::Slip:
+			if(At(TEXT("DeliverySlip")) && Touch(TEXT("Sign the prepaid"))) Advance(EStockStop::Lift);
+			break;
+		case EStockStop::Lift:
+			if(At(TEXT("DeliverySlip")) && Touch(TEXT("Lift signed"))) Advance(EStockStop::Ramp);
+			break;
+		case EStockStop::Ramp:
+			if(Walk(ThroughBay[Leg],Leg==0) && ++Leg==UE_ARRAY_COUNT(ThroughBay)) Advance(EStockStop::Receive);
+			break;
+		case EStockStop::Receive:
+			if(!At(TEXT("BackStockCola"))) break;
+			if(FMath::Abs(W->FloorY-6.358)>.20 || S->Station->BinVisibleForTest(0)!=3) { Fail(TEXT("Wrong backroom floor or opening pack display")); return; }
+			if(Touch(TEXT("Receive signed crate into backstock"))) Advance(EStockStop::Open);
+			break;
+		case EStockStop::Open:
+			if(S->Station->ExtraDutyCents()!=FeeBefore+150 || S->Station->BinVisibleForTest(0)!=4) { Fail(TEXT("Receiving did not place the fourth visible pack and pay one handling fee")); return; }
+			if(At(TEXT("BackStockCola")) && Touch(TEXT("Count Cola bin"))) { Advance(EStockStop::Under); Snap(TEXT("stock-four-packs")); }
+			break;
+		case EStockStop::Under:
+			if(!ClickStock(TEXT("Count 3"))) break;
+			if(!S->Station->StockCountReport().Contains(TEXT("recount outstanding")) || S->Station->CanLiftStock(0) || ClickStock(TEXT("Pick one pack for the shop"))) { Fail(TEXT("A false count left picking enabled")); return; }
+			Advance(EStockStop::Correct); break;
+		case EStockStop::Correct:
+			if(ClickStock(TEXT("Count 4")) && S->Station->StockCountReport().Contains(TEXT("Corrected discrepancies: 1."))) Advance(EStockStop::Pick);
+			break;
+		case EStockStop::Pick:
+			if(ClickStock(TEXT("Pick one pack for the shop"))) Advance(EStockStop::Return);
+			break;
+		case EStockStop::Return:
+			if(S->Station->BinVisibleForTest(0)!=3 || !S->Station->CarryingStockForTest(0)) { Fail(TEXT("Picked pack absent from hands, or still present in backroom bin")); return; }
+			if(At(TEXT("BackStockCola")) && Touch(TEXT("Return pack to Cola bin"))) Advance(EStockStop::Reopen);
+			break;
+		case EStockStop::Reopen:
+			if(S->Station->BinVisibleForTest(0)!=4 || S->Station->CarryingStockForTest(0)) { Fail(TEXT("Returning pack did not restore the physical bin")); return; }
+			if(At(TEXT("BackStockCola")) && Touch(TEXT("Count Cola bin"))) Advance(EStockStop::Repick);
+			break;
+		case EStockStop::Repick:
+			if(ClickStock(TEXT("Pick one pack for the shop"))) { Advance(EStockStop::Retrace); Snap(TEXT("stock-carried")); }
+			break;
+		case EStockStop::Retrace:
+			if(!S->Station->CarryingStockForTest(0)) { Fail(TEXT("Carried grocery lost in passage")); return; }
+			if(Walk(ThroughBay[UE_ARRAY_COUNT(ThroughBay)-1-Leg],Leg==0) && ++Leg==UE_ARRAY_COUNT(ThroughBay)) Advance(EStockStop::Wrong);
+			break;
+		case EStockStop::Wrong:
+			if(At(TEXT("ShelfCrackers")) && Touch(TEXT("Stock Chile crackers shelf with carried Cola"))) Advance(EStockStop::Shelf);
+			break;
+		case EStockStop::Shelf:
+			if(!S->Station->CarryingStockForTest(0)) { Fail(TEXT("Wrong facing accepted the cola")); return; }
+			if(At(TEXT("ShelfCola")) && Touch(TEXT("Stock Cola shelf with carried Cola"))) { Advance(EStockStop::Counter); Snap(TEXT("stock-shop-facing")); }
+			break;
+		case EStockStop::Counter:
+			if(!S->Station->RetailVisibleForTest() || !S->Station->StockCountReport().Contains(TEXT("Packs shelved by hand: 1."))) { Fail(TEXT("Front shelf and pick sheet disagree")); return; }
+			if(At(TEXT("Counter"))) { Halt(); StockTripDone=true; LastProgress=Now; LastMark=NAME_None; }
+			break;
+		}
+		return;
+	}
+
+	// Walking and sight need a position sample on every player frame, including while turning at a jamb.
+	if(BackroomHunt && Entered && M->Midnight)
+	{
+		if(M->Midnight->Stage==Stage::Hunt) { M->Midnight->Station->ProbeBackroomHuntForTest(Dt); return; }
+		if(M->Midnight->Stage==Stage::Report) { Fail(TEXT("The tracker caught the clerk before the rear exit was clear")); return; }
 	}
 	if (Now < Next) return;
 	Next = Now + .12;
@@ -103,8 +509,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		PriorActive = M->Flow->Saves.Active();
 		PriorCases = M->Flow->Saves.List().Num();
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
+		if(StockCount && (M->Midnight->Night!=5 || M->Midnight->Seed!=61)) { Fail(TEXT("Stock count fixture requires shift five, seed 61")); return; }
 		if(Pests && M->Midnight->Night!=4) { Fail(TEXT("Packrat sweep requires a shift-four timecard")); return; }
-		if(DinerNight && M->Midnight->Night!=2) { Fail(TEXT("Diner closure fixture requires shift two")); return; }
+		if((DinerNight || Rating) && M->Midnight->Night!=2) { Fail(TEXT("Diner closure fixture requires shift two")); return; }
 		if(Wire && M->Midnight->Night!=12) { Fail(TEXT("County wire fixture requires a shift-12 timecard")); return; }
 		Entered = true;
 		FParse::Value(FCommandLine::Get(), TEXT("S47MidnightShots="), ShotDir);
@@ -130,7 +537,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		if (BuyAlarm && !M->Midnight->bOwnAlarm) { Fail(TEXT("Purchased approach bell missing after title return")); return; }
 		if (M->Midnight->HuntsSurvived != (Hunt ? 1 : 0)) { Fail(TEXT("Hunt history did not match the timecard")); return; }
-		if (M->Midnight->Night != (Roster ? 14 : Pests ? 5 : DinerNight ? 3 : 2)) { Fail(TEXT("Next shift did not survive a return to title")); return; }
+		if (M->Midnight->Night != (Roster ? 14 : StockCount ? 6 : Pests ? 5 : (DinerNight || Rating) ? 3 : 2)) { Fail(TEXT("Next shift did not survive a return to title")); return; }
 		if (Till)
 		{
 			if (!EarlyPaymentBlocked || !SawConversation || !PaidAtRegister || WheelStep!=4 ||
@@ -243,6 +650,170 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			}
 		}
 		++FocusStep; Next=Now+.4; return;
+	}
+	static const bool CountyPc=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCountyPCTest"));
+	static int32 DeskStep=0;
+	static FString PreservedCarbon;
+	if(CountyPc && DeskStep<12 && S->Stage==Stage::Serving && S->Station->AtCounter() && S->Counter->Completed()==0)
+	{
+		const int32 Driver=S->Counter->Appearance();
+		const int32 Other=Driver==0 ? 1 : 0;
+		const FString OtherLabel=FS47MidnightCounter::AccountLabel(Other);
+		auto SearchFor=[&](const FString& Name) {
+			auto Input=S->CountySearchEntry.Pin();
+			if(!Input) return false;
+			Input->SetText(FText::FromString(Name));
+			return S->TerminalQuery==Name && Click(TEXT("Search county index"));
+		};
+		switch(DeskStep)
+		{
+		case 0:
+			if(Use(TEXT("Terminal"),TEXT("Use county records terminal"))) { ++DeskStep; Next=Now+1.; }
+			return;
+		case 1:
+			{
+				auto Glass=S->CountyScreen.Pin();
+				if(!Glass || !Glass->OnGlass() || !Glass->RenderedFrames())
+				{ Fail(TEXT("County record was not drawn on the physical 3278 display")); return; }
+				const auto Input=S->CountySearchEntry.Pin();
+				const FString Missing=TEXT("never filed");
+				if(!Input || !Glass->TypeAtForTest(*Input,Missing) || S->TerminalQuery!=Missing
+					|| !Click(TEXT("Search county index")) || S->TerminalAccount!=INDEX_NONE || !S->bSearchResults
+					|| Click(OtherLabel)) { Fail(TEXT("Unmatched typed name loaded a driver's record")); return; }
+			}
+			break;
+		case 2:
+			if(!SearchFor(OtherLabel.Left(5)) || !Click(OtherLabel) || S->TerminalAccount!=Other || S->bViewedRecord)
+			{ Fail(TEXT("Opening a different county account credited this driver")); return; }
+			break;
+		case 3:
+			if(!Click(TEXT("Back to index")) || S->TerminalAccount!=INDEX_NONE || !S->bSearchResults
+				|| S->TerminalQuery!=OtherLabel.Left(5) || !Click(OtherLabel) || !Click(TEXT("Show archive photograph"))
+				|| !S->bTalking || S->Counter->InterviewPhoto()!=Other || Click(TEXT("Keep statement")))
+			{ Fail(TEXT("Returning to the search or showing someone else's photo changed this case")); return; }
+			break;
+		case 4:
+			if(!Click(TEXT("Return to county file")) || !SearchFor(S->Counter->CustomerName())
+				|| !Click(FS47MidnightCounter::AccountLabel(Driver)) || !S->bViewedRecord)
+			{ Fail(TEXT("Correct live county record could not be retrieved by name")); return; }
+			break;
+		case 5:
+			Shot(TEXT("county-pc-live-file"));
+			break;
+		case 6:
+			if(!Click(TEXT("Ask about birth date")) || !S->bTalking || !Click(TEXT("Keep statement")))
+			{ Fail(TEXT("Could not turn from a matching file to the customer and sign the carbon")); return; }
+			PreservedCarbon=S->Counter->RetainedStatement();
+			break;
+		case 7:
+			if(PreservedCarbon.IsEmpty() || !Click(TEXT("Return to county file")) || !Click(TEXT("Customer reviews")))
+			{ Fail(TEXT("Could not consult review slips with an open case")); return; }
+			break;
+		case 8:
+			Shot(TEXT("county-pc-live-reviews"));
+			break;
+		case 9:
+			if(!Click(TEXT("Motor pool index")) || S->TerminalAccount!=Driver
+				|| S->Counter->RetainedStatement()!=PreservedCarbon || !Click(TEXT("Close")) || M->UI->Modal())
+			{ Fail(TEXT("Closing the 3278 lost the current case or kept the keyboard")); return; }
+			LastMark=NAME_None; // The interview turned the walker toward the driver. Aim back at the physical terminal.
+			break;
+		case 10:
+			if(!Use(TEXT("Terminal"),TEXT("Use county records terminal"))) return;
+			if(S->TerminalAccount!=Driver || !Click(TEXT("Talk to driver")) || !S->bTalking)
+			{ Fail(TEXT("Revisiting the desk did not retain the file and turn to the actual driver")); return; }
+			break;
+		case 11:
+			if(!Click(TEXT("Step away")) || M->UI->Modal() || S->Counter->RetainedStatement()!=PreservedCarbon)
+			{ Fail(TEXT("Backing away from the driver lost the signed carbon")); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified: physical county CRT, typed missing and incorrect names, file back, live photo response, reviews and retained carbon after returning"));
+			break;
+		}
+		++DeskStep; Next=Now+.50; return;
+	}
+	// Improve the shop while the first customer waits, before the next basket is planned.
+	if (Rating && S->Stage==Stage::Serving && !S->Counter->Completed() && ShopAction<11)
+	{
+		switch(ShopAction)
+		{
+		case 0:
+			if(S->StoreReview().StarsInTenths()>=40 || !S->Counter->ExtraFromDisplay().IsEmpty())
+			{ Fail(TEXT("Untended opening shop already awarded an extra item")); return; }
+			if(Use(TEXT("CustomerSigns"),TEXT("Make a poster"))) ++ShopAction;
+			break;
+		case 1: if(Click(TEXT("Print / Night radio"))) ++ShopAction; break;
+		case 2: if(Use(TEXT("CustomerSigns"),TEXT("Pin poster here"))) ++ShopAction; break;
+		case 3: if(Use(TEXT("Litter"),TEXT("cups"))) ++ShopAction; break;
+		case 4: if(Use(TEXT("Bin"),TEXT("bin"))) ++ShopAction; break;
+		case 5: if(Use(TEXT("Spill"),TEXT("oil"))) ++ShopAction; break;
+		case 6:
+			if(S->StoreReview().bApronClean && Use(TEXT("Carton"),TEXT("carton"))) ++ShopAction;
+			break;
+		case 7: if(Use(TEXT("Shelf"),TEXT("Open carton"))) ++ShopAction; break;
+		case 8:
+			if (const FName Row=S->Station->RetailShelfForTest(); !Row.IsNone()) Use(*Row.ToString(),TEXT("Place"));
+			else ++ShopAction;
+			break;
+		case 9:
+			if (S->StoreReview().StarsInTenths()<40 || !S->Counter->ExtraFromDisplay().IsEmpty())
+			{ Fail(TEXT("Shop work failed to improve display, or rewrote the first basket retroactively")); return; }
+			if (Use(TEXT("Terminal"),TEXT("county records terminal"))) ++ShopAction;
+			break;
+		case 10:
+			if (Click(TEXT("Station orders and shop condition")))
+			{
+				Shot(TEXT("shop-rating-after-restock")); ++ShopAction; Next=Now+.35;
+			}
+			break;
+		}
+		return;
+	}
+	if (Rating && ShopAction==11) { M->UI->Close(); ++ShopAction; return; }
+	if (Speech && SpeechStep<10)
+	{
+		if(SpeechStep==0 && S->Stage==Stage::BetweenVisits)
+		{
+			StandAt(M,TEXT("Spill")); LastMark=TEXT("Spill"); ++SpeechStep; return;
+		}
+		if(S->Stage==Stage::Serving && S->Station->AtCounter())
+		{
+			if(SpeechStep==1)
+			{
+				if(S->bGreeted || S->Station->DriverMouthForTest()>0.f) { Fail(TEXT("Driver called to a clerk outside the shop")); return; }
+				StandAt(M,TEXT("CustomerTarget")); LastMark=TEXT("CustomerTarget"); ++SpeechStep; return;
+			}
+			if(SpeechStep==2)
+			{
+				if(S->bGreeted && S->Station->DriverMouthForTest()>.42f) { Shot(TEXT("driver-calls-to-clerk")); ++SpeechStep; Next=Now+.25; }
+				return;
+			}
+			if(SpeechStep==3 && Use(TEXT("CustomerTarget"),TEXT("Talk to driver"))) { ++SpeechStep; return; }
+			if(SpeechStep==4 && ClickChoice(A::CheckFace)) { ++SpeechStep; return; }
+			if(SpeechStep==5)
+			{
+				const float Open=S->Station->DriverMouthForTest();
+				if(Open>.43f) { Shot(TEXT("driver-reply-mouth-open")); ++SpeechStep; Next=Now+.25; }
+				return;
+			}
+			if(SpeechStep==6)
+			{
+				if(S->Station->DriverFinishedSpeakingForTest())
+				{
+					if (S->Station->DriverMouthForTest()!=0.f) { Fail(TEXT("Driver's lips remained open after replying")); return; }
+					Shot(TEXT("driver-reply-at-rest")); ++SpeechStep; Next=Now+.25;
+				}
+				return;
+			}
+			if(SpeechStep==7 && Click(TEXT("Step away"))) { StandAt(M,TEXT("Spill")); ++SpeechStep; Next=Now+.4; return; }
+			if(SpeechStep==8) { StandAt(M,TEXT("CustomerTarget")); ++SpeechStep; Next=Now+.6; return; }
+			if(SpeechStep==9)
+			{
+				if(!S->Station->DriverFinishedSpeakingForTest() || !S->bGreeted || S->Station->DriverMouthForTest()!=0.f)
+				{ Fail(TEXT("Greeting restarted when returning to the same waiting customer")); return; }
+				UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: guarded greeting on entering the counter, living reply changed the face material, lips settled and greeting did not repeat"));
+				Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); return;
+			}
+		}
 	}
 	if (DinerNight && S->Stage != Stage::Timecard && DinerStep < 2)
 	{
@@ -608,7 +1179,12 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		{
 		case 0:
 
-			if (ClickChoice(A::ReadID)) { Card = Part(S->Counter->Summary(), TEXT("DOB "), TEXT("\n")); M->UI->Close(); ++ActionStep; }
+			if (ClickChoice(A::ReadID))
+			{
+				const FString Document=S->Counter->PresentedCard();
+				Card=S->Counter->PaperPermit() ? Part(Document,TEXT("Date of birth   "),TEXT("\n")) : Part(Document,TEXT("DOB "),TEXT("   Expires "));
+				M->UI->Close(); ++ActionStep;
+			}
 			break;
 		case 1:
 			if (Click(TEXT("Scan presented fuel card")))
@@ -617,8 +1193,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				Tag = Part(File, TEXT("key tag "), TEXT("\n"));
 				Route = Part(File, TEXT("Tonight: "), TEXT("   /"));
 				Order = Part(File, TEXT("collection: "), TEXT("\n"));
-				if (Card.IsEmpty() || Tag.IsEmpty() || Route.IsEmpty() || Order.IsEmpty()) { Fail(TEXT("Incomplete account and carbon evidence")); return; }
-				Mismatch = !File.Contains(Card); ++ActionStep;
+				const FString FiledBirth=Part(File,TEXT("DOB "),TEXT("   key tag "));
+				if (Card.IsEmpty() || FiledBirth.IsEmpty() || Tag.IsEmpty() || Route.IsEmpty() || Order.IsEmpty()) { Fail(TEXT("Incomplete account and carbon evidence")); return; }
+				Mismatch = Card!=FiledBirth; ++ActionStep;
 				if (S->Counter->Completed() == 0) { Shot(TEXT("accounts")); Next = Now + .4; }
 			}
 			break;
@@ -681,7 +1258,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			break;
 		}
 		default:
-			if ((Mind || Wire || DinerNight || Pests) && CheckMapPacket()) break;
+			if ((Mind || Wire || DinerNight || Pests || Rating || StockCount) && CheckMapPacket()) break;
 			if (Intervention && !ScannedGoods && S->Counter->Completed() == 0)
 			{
 				M->UI->Close(); ActionStep = 7;
@@ -703,7 +1280,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		break;
 	case Stage::Pump:
-		if ((Intervention || WrongCustomer || Wire || DinerNight || Pests) && PlateStep < 5)
+		if ((Intervention || WrongCustomer || Wire || DinerNight || Pests || Rating || StockCount) && PlateStep < 5)
 		{
 			if (PlateStep == 0)
 			{
@@ -734,6 +1311,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		else Click(S->FuelTicket(true) == S->FuelTicket() ? TEXT("Confirm driver's figures") : TEXT("Dispute figures and send the carbon copy"));
 		break;
 	case Stage::Prepare:
+		if(BackroomHunt) break;
 		if (Duo) { StandAt(M, TEXT("JumpWatch")); break; }
 		if (!Hunt) { Fail(TEXT("Correct identifications triggered a hunt")); return; }
 		if (Mind)
@@ -754,6 +1332,13 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified: relief phone %s, badge %s, %s"),*Listed,*Shown,*Verdict);
 			}
 			StandAt(M, TEXT("WatchPumps")); break;
+		}
+		if(Brace)
+		{
+			const bool Bay=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightBraceBay"));
+			if(!StandAt(M,Bay ? TEXT("Bay") : TEXT("Front"))) { Fail(TEXT("Missing door")); return; }
+			if(S->Prompt().Contains(Bay ? TEXT("Lower the service shutter") : TEXT("Drop the bar")) && M->Player->OnUse) M->Player->OnUse(TEXT("midnight:station"));
+			break;
 		}
 		if (Caught || Injury) { if (!StandAt(M, TEXT("ForecourtWatch"))) { Fail(TEXT("Missing forecourt approach")); return; } break; }
 		if (!Secured)
@@ -776,6 +1361,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		break;
 	case Stage::Hunt:
+		if (Brace) { S->Station->ProbeBraceForTest(); return; }
 		if (Injury) { S->Station->ProbeInjuryForTest(); return; }
 		if (Duo)
 		{
@@ -921,6 +1507,27 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		else if (Use(TEXT("MorningRide"),TEXT("Hand over closing sheet")) && Roster) Shot(TEXT("roster-complete"));
 		break;
 	case Stage::Report:
+		if (Rating)
+		{
+			const FString Feedback=FString::Join(S->Reviews,TEXT("\n"));
+			if(ShopAction!=12 || !Feedback.Contains(TEXT("paid at the register")) || !Feedback.Contains(TEXT("Cold soda after dark"))
+				|| !Feedback.Contains(TEXT("Sale declined")))
+			{ Fail(TEXT("Paid shelf extra, refused extra and sign observation expected on closing survey")); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified: two-item basket expanded after physical cleanup and shop sign, paid extra posted and refused extra left uncharged"));
+		}
+		if (StockCount)
+		{
+			const FString Sheet=S->Station->StockCountReport();
+			if (!StockTripDone || !Sheet.Contains(TEXT("Corrected discrepancies: 1. Packs shelved by hand: 1. Taken by shoppers: 1.")) ||
+				S->Station->ExtraDutyCents()!=150 || !S->Station->RetailVisibleForTest())
+			{ Fail(TEXT("Closing stock sheet, visible stock or receiving fee did not reconcile: ")+Sheet); return; }
+			// Seed 61 has two paying customers on shift five, with receipts of $2.84 and $1.59.
+			if (PaidAtRegister!=2 || S->Counter->SalesCents()!=443 || S->Counter->QuotaCents()!=400 ||
+				PacketsChecked!=2 || PacketsHeld!=1 || S->Counter->StockLossCents()!=0 || !S->bFleetPosted || S->PlateLoss!=0 || S->NetTill()!=893)
+			{ Fail(FString::Printf(TEXT("Backroom close: sales %d, paid tickets %d, checked/held packets %d/%d, fleet loss %d, stock loss %d, net %d"),
+				S->Counter->SalesCents(),PaidAtRegister,PacketsChecked,PacketsHeld,S->PlateLoss,S->Counter->StockLossCents(),S->NetTill())); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified backroom: four counted, discrepancy corrected, wrong SKU rejected, one received pack taken by a shopper, receiving $1.50."));
+		}
 		if(Pests)
 		{
 			const FString Receipt=S->Pests->Report();
@@ -984,7 +1591,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		for (int32 I = 0; I < 12 && !M->UI->Modal(); ++I)
 		{
 			if (Pests && S->Pests->OccupiesQueue()) break;
-			if ((Injury || Mind || Duo) && S->Stage==Stage::Hunt) break;
+			if ((BackroomHunt || Brace || Injury || Mind || Duo) && S->Stage==Stage::Hunt) break;
 			S->Step(.10);
 		}
 #endif

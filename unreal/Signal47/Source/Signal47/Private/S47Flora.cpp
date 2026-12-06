@@ -407,6 +407,23 @@ void FS47Flora::Burn(const FVector& WorldAt, double HalfM)
 	else Add({ R }, {});
 }
 
+void FS47Flora::SetIndoorFootprint(TConstArrayView<FBox2D> WorldXZ)
+{
+	Indoor.Reset(); IndoorExtent=FBox2D(ForceInit); IndoorSeen=0; bDirty=true;
+	if(!Web.IsValid() || Group<0) return;
+	const FS47Obj G(Web.Get(),Group);
+	for(const FBox2D& R:WorldXZ)
+	{
+		FBox2D Local(ForceInit);
+		for(double X:{R.Min.X,R.Max.X}) for(double Z:{R.Min.Y,R.Max.Y})
+		{
+			const FVector P=G.WorldToLocal(FVector(X,0,Z));
+			Local+=FVector2D(P.X,P.Z);
+		}
+		Indoor.Add(Local); IndoorExtent+=Local;
+	}
+}
+
 double FS47Flora::NoiseAt(double X, double Z, int32 Ki, double Terrain) const
 {
 	const FKind& K = KindFor(Spec.bNatural, Ki);
@@ -1011,6 +1028,22 @@ void FS47Flora::Fill(double Px, double Pz, bool bLow, bool bAll)
 							FMath::Square(VisibleReach)) { ++Omitted; continue; }
 					}
 					M.Append(Matrix, 16);
+					// Preserve cell caches, instance order and each layer's cap. Only the uploaded
+					// plant root inside the building is collapsed; the next outdoor fill recreates it.
+					if(Indoor.Num() && (Ki<STONES_KI || Ki>=DESERT_KI))
+					{
+						const FVector2D Root(Matrix[12],Matrix[14]);
+						if(IndoorExtent.IsInsideOrOn(Root) && Indoor.ContainsByPredicate([&](const FBox2D& R){return R.IsInsideOrOn(Root);}))
+						{
+							const int32 Axes=M.Num()-16;
+							for(int32 Col=0;Col<3;++Col) for(int32 Row=0;Row<3;++Row) M[Axes+4*Col+Row]*=.0001f;
+							if(!(IndoorSeen&(1u<<Ki)))
+							{
+								IndoorSeen|=1u<<Ki;
+								UE_LOG(LogTemp,Display,TEXT("S47 indoor plants: %s kind %d root %.2f/%.2f omitted from the room"),*Spec.Name,Ki,Root.X,Root.Y);
+							}
+						}
+					}
 					Cc.Append(Cell0->C.GetData() + Instance * 3, 3);
 					if (Cell0->Part.Num()) Pt.Add(Cell0->Part[Instance]);
 					++N;

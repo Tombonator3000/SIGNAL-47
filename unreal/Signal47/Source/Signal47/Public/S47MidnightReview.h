@@ -1,0 +1,17 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "S47MidnightRetail.h"
+
+// An observation taken when a visitor enters. The next visitor sees subsequent shop work.
+struct FS47MidnightReview
+{
+	int32 Shelf[FS47MidnightRetail::RowCount]{}, Reserve[FS47MidnightRetail::RowCount]{};
+	bool bApronClean=false, bAisleClear=false, bCounterClear=false;
+	FString Sign;
+	int32 Units() const;
+	int32 Hygiene() const;
+	int32 StarsInTenths() const;
+	FString Screen() const;
+	FString Comment() const;
+};

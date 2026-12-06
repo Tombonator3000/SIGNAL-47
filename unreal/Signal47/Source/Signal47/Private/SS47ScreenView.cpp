@@ -102,13 +102,23 @@ void SS47ScreenView::Construct(const FArguments& InArgs)
 	bUseLeaves = InArgs._bUseLeaves;
 	OnLeft = InArgs._OnLeft;
 	FVector Across;
-	bWorld = Web.IsValid() && Walker.IsValid() && FSlateApplication::IsInitialized() && GEngine && GEngine->GameViewport && Web->CrtGlass(Screen, Centre, Up, Across, Size);
+	bWorld = Web.IsValid() && Walker.IsValid() && FSlateApplication::IsInitialized() && GEngine && GEngine->GameViewport;
+	if (bWorld && InArgs._MountedGlass.IsSet())
+	{
+		const FS47MountedCrt& Glass=InArgs._MountedGlass.GetValue();
+		Centre=Glass.Centre; Up=Glass.Up; Across=Glass.Across; Size=Glass.Size;
+		MountedPicture=Glass.SetPicture;
+		bWorld=bool(MountedPicture);
+	}
+	else if(bWorld) bWorld=Web->CrtGlass(Screen,Centre,Up,Across,Size);
 	if (bWorld)
 	{
 		// the glass faces the eye; its right is the eye's right looking at it
 		const FVector Eye = Walker->EyeUE();
 		Normal = FVector::CrossProduct(Across, Up).GetSafeNormal();
-		if (FVector::DotProduct(Normal, Eye - Centre) < 0) Normal = -Normal;
+		if (MountedPicture)
+			Normal=-Normal; // The physical display fixes left/right even if the player approaches the case from the side.
+		else if (FVector::DotProduct(Normal, Eye - Centre) < 0) Normal = -Normal;
 		Right = FVector::CrossProduct(Normal, Up).GetSafeNormal();
 		// close enough that the glass fills most of the view (the walker's vertical field of view)
 		FitEyeToViewport();
@@ -134,6 +144,12 @@ void SS47ScreenView::Construct(const FArguments& InArgs)
 	}
 }
 
+void SS47ScreenView::BindPicture(UTextureRenderTarget2D* Picture)
+{
+	if (MountedPicture) MountedPicture(Picture);
+	else if (AS47Web* Wb=Web.Get()) Wb->SetCrtPicture(Screen,Picture);
+}
+
 SS47ScreenView::~SS47ScreenView()
 {
 	ReleasePointer();
@@ -144,7 +160,7 @@ SS47ScreenView::~SS47ScreenView()
 	{
 		// closed from elsewhere (another view opened over it): the walker has its eyes back at once
 		if (AS47Walker* W = Walker.Get()) W->CameraOverride = Before;
-		if (AS47Web* Wb = Web.Get()) Wb->SetCrtPicture(Screen, nullptr);
+		BindPicture(nullptr);
 	}
 	if (FSlateApplication::IsInitialized() && Window.IsValid()) FSlateApplication::Get().UnregisterVirtualWindow(Window.ToSharedRef());
 	User.Reset();
@@ -248,7 +264,7 @@ void SS47ScreenView::Finish()
 	if (bStarted)
 	{
 		if (AS47Walker* W = Walker.Get()) W->CameraOverride = Before;
-		if (AS47Web* Wb = Web.Get()) Wb->SetCrtPicture(Screen, nullptr);
+		BindPicture(nullptr);
 	}
 	const TSharedRef<SWidget> Keep = AsShared();
 	if (OnLeft) OnLeft();
@@ -292,7 +308,7 @@ void SS47ScreenView::Tick(const FGeometry& G, const double InCurrentTime, const 
 			Out.Roll = 0;
 			return true;
 		};
-		Wb->SetCrtPicture(Screen, Target.Get());
+		BindPicture(Target.Get());
 		UE_LOG(LogTemp, Display, TEXT("S47: screen %d in use on the glass (%.0f x %.0f cm)"), Screen, Size.X, Size.Y);
 	}
 	T = bLeaving ? FMath::Max(0.f, T - Dt / StepSecs) : FMath::Min(1.f, T + Dt / StepSecs);
@@ -398,6 +414,40 @@ bool SS47ScreenView::ToPicture(const FGeometry& G, const FVector2D& ScreenPos, F
 	Px = Pixel(O + D * K, Centre, Right, Up, Size);
 	return true;
 }
+
+#if !UE_BUILD_SHIPPING
+bool SS47ScreenView::TypeAtForTest(const SWidget& Field,const FString& Value)
+{
+	auto* W=Walker.Get();
+	auto* PC=W && W->GetWorld() ? W->GetWorld()->GetFirstPlayerController() : nullptr;
+	if(!PC || !Window || !bWorld || bLeaving || T<1.) return false;
+	const FGeometry& Box=Field.GetCachedGeometry();
+	FVector2D PixelPoint=Box.LocalToAbsolute(Box.GetLocalSize()*.5);
+	if(!PathAt(PixelPoint).ContainsWidget(&Field)) return false;
+	const FVector PlanePoint=Centre+Right*((PixelPoint.X/PicW-.5)*Size.X)+Up*((.5-PixelPoint.Y/PicH)*Size.Y);
+	FVector2D InViewport,ViewportSize;
+	if(!PC->ProjectWorldLocationToScreen(PlanePoint,InViewport)) return false;
+	GEngine->GameViewport->GetViewportSize(ViewportSize);
+	const FGeometry& Geometry=GetCachedGeometry();
+	const FVector2D Absolute=Geometry.LocalToAbsolute(InViewport/ViewportSize*Geometry.GetLocalSize());
+	FVector2D Hit;
+	if(!ToPicture(Geometry,Absolute,Hit) || !PathAt(Hit).ContainsWidget(&Field)) return false;
+	auto& App=FSlateApplication::Get();
+	const auto Mods=App.GetModifierKeys();
+	const TSet<FKey> Down={EKeys::LeftMouseButton},None;
+	App.SetCursorPos(Absolute);
+	App.ProcessMouseButtonDownEvent(nullptr,FPointerEvent(0,Absolute,Absolute,Down,EKeys::LeftMouseButton,0,Mods));
+	App.ProcessMouseButtonUpEvent(FPointerEvent(0,Absolute,Absolute,None,EKeys::LeftMouseButton,0,Mods));
+	for(TCHAR C:Value)
+	{
+		const FKey Key=C==' ' ? EKeys::SpaceBar : FKey(FName(*FString::Chr(FChar::ToUpper(C))));
+		App.ProcessKeyDownEvent(FKeyEvent(Key,Mods,0,false,C,0));
+		App.ProcessKeyCharEvent(FCharacterEvent(C,Mods,0,false));
+		App.ProcessKeyUpEvent(FKeyEvent(Key,Mods,0,false,C,0));
+	}
+	return true;
+}
+#endif
 
 FWidgetPath SS47ScreenView::PathAt(const FVector2D& Px) const
 {

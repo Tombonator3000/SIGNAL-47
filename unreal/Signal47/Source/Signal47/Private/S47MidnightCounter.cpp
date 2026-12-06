@@ -1,5 +1,6 @@
 #include "S47MidnightCounter.h"
 #include "S47MidnightRetail.h"
+#include "S47MidnightReview.h"
 
 #include "Math/RandomStream.h"
 
@@ -83,6 +84,7 @@ namespace
 void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed)
 {
 	*this = FS47MidnightCounter();
+	DutyDate += FTimespan::FromDays(FMath::Clamp(ShiftNumber, 1, 1000000) - 1);
 	Closed = PriorClosed;
 	bDinerNight = ShiftNumber == 2;
 	FRandomStream Random(static_cast<int32>(HashCombineFast(GetTypeHash(Seed), GetTypeHash(ShiftNumber))));
@@ -95,6 +97,7 @@ void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FStr
 	{
 		People.Swap(I, Random.RandRange(I, People.Num() - 1));
 		FTicket& Ticket = Tickets.AddDefaulted_GetRef();
+		Ticket.bPaperPermit = ShiftNumber >= 4 && ShiftNumber % 4 == 0 && I == ((ShiftNumber/4-1) % CustomersPerShift);
 		Ticket.AccountIndex = People[I];
 		// A swapped key must have a different silhouette even when its engraved number is hard to read.
 		TArray<int32> OtherShapes;
@@ -249,6 +252,61 @@ FString FS47MidnightCounter::TagStamp(int32 TagIndex)
 {
 	if (TagIndex < 0 || TagIndex >= UE_ARRAY_COUNT(Accounts)) return {};
 	return Accounts[TagIndex].Tag;
+}
+
+void FS47MidnightCounter::VisitGroceryDisplay(const FS47MidnightReview& Shop)
+{
+	if (!HasCustomer() || Scanned) return;
+	auto& Ticket=Tickets[TicketsClosed];
+	if (!Ticket.ShopComment.IsEmpty()) return;
+	Ticket.ShopComment=Shop.Comment();
+	if (Ticket.Products.Num()!=2 || Shop.StarsInTenths()<40) return;
+
+	// The three-counter-item limit is physical. Leave enough units for all later printed orders
+	// before using a displayed item for a discretionary purchase.
+	int32 BestProduct=INDEX_NONE, BestShelfCount=0;
+	for (int32 Id=0; Id<UE_ARRAY_COUNT(Products); ++Id)
+	{
+		const int32 Row=FS47MidnightRetail::ProductRow(Id);
+		if (Row==INDEX_NONE || Shop.Shelf[Row]<=BestShelfCount || Ticket.Products.Contains(Id)) continue;
+		int32 Reserved=0;
+		for (int32 Future=TicketsClosed+1; Future<Tickets.Num(); ++Future)
+			if (Tickets[Future].Products.Contains(Id)) ++Reserved;
+		if (Shop.Shelf[Row]+Shop.Reserve[Row]<=Reserved) continue;
+		BestShelfCount=Shop.Shelf[Row];
+		BestProduct=Id;
+	}
+	if (BestProduct==INDEX_NONE) return;
+	Ticket.DisplayExtra=BestProduct;
+	Ticket.Products.Add(BestProduct);
+	BaggedSlots.Add(false);
+}
+
+FString FS47MidnightCounter::ExtraFromDisplay() const
+{
+	if (!HasCustomer()) return {};
+	const FTicket& Ticket=Tickets[TicketsClosed];
+	if (Ticket.DisplayExtra==INDEX_NONE || !Ticket.Products.Contains(Ticket.DisplayExtra)) return {};
+	return FString::Printf(TEXT("Saw the sign and stopped to browse. I'll take the %s as well."),Products[Ticket.DisplayExtra].Name);
+}
+
+FString FS47MidnightCounter::LastShopReview() const
+{
+	if (!Tickets.IsValidIndex(TicketsClosed-1)) return {};
+	const FTicket& Ticket=Tickets[TicketsClosed-1];
+	if (Ticket.ShopComment.IsEmpty()) return {};
+	if (!Ticket.bServed && Ticket.DisplayExtra==INDEX_NONE) return {};
+	FString Result=FString::Printf(TEXT("Visit %d   /   %s"),TicketsClosed,Accounts[Ticket.AccountIndex].Name);
+	if (Ticket.bServed) Result+=TEXT("   /   ")+Ticket.ShopComment;
+	if (Ticket.DisplayExtra!=INDEX_NONE)
+	{
+		const auto& Product=Products[Ticket.DisplayExtra];
+		const bool InBag=Ticket.Products.Contains(Ticket.DisplayExtra);
+		const FString Outcome=!InBag ? TEXT("Unavailable at pickup. No charge.") : !Ticket.bServed ? TEXT("Sale declined. No charge.")
+			: FString::Printf(TEXT("%s paid at the register."),*TillAmount(Product.Cents));
+		Result+=FString::Printf(TEXT("   Extra from display: %s. %s"),Product.Name,*Outcome);
+	}
+	return Result;
 }
 
 int32 FS47MidnightCounter::BasketSize() const
@@ -410,13 +468,42 @@ FString FS47MidnightCounter::RegistrySummary() const
 	return Names.IsEmpty() ? FString() : TEXT("County death notices: ") + FString::Join(Names, TEXT(", "));
 }
 
+FString FS47MidnightCounter::CountyDate() const
+{
+	return DutyDate.ToString(TEXT("%Y-%m-%d"));
+}
+
+FDateTime FS47MidnightCounter::ExpiryFor(int32 AccountIndex) const
+{
+	// Renewals are filed a fortnight after expiry. Both records follow the account, including on later contracts.
+	static const FDateTime Terms[] = {
+		{1986,4,8}, {1987,6,30}, {1986,8,31}, {1986,4,14},
+		{1987,9,30}, {1986,11,30}, {1987,5,31}, {1986,7,31}
+	};
+	static_assert(UE_ARRAY_COUNT(Terms) == UE_ARRAY_COUNT(Accounts));
+	const FDateTime& First = Terms[AccountIndex];
+	const int32 Cycles = FMath::Max(0, (DutyDate.GetYear() - First.GetYear()) / 4);
+	const int32 Year = First.GetYear() + 4 * Cycles;
+	const FDateTime Through(Year, First.GetMonth(), First.GetDay());
+	return DutyDate > Through + FTimespan::FromDays(14)
+		? FDateTime(Year + 4, First.GetMonth(), First.GetDay()) : Through;
+}
+
 FString FS47MidnightCounter::AccountFile(int32 Index) const
 {
 	if (Index < 0 || Index >= UE_ARRAY_COUNT(Accounts)) return {};
 	const FAccount& Owner = Accounts[Index];
+	const FDateTime Through = ExpiryFor(Index);
 	return FString::Printf(TEXT("County file: %s   %s   DOB %s   key tag %s, stamped %s\nTonight: %s   /   collection: %s\nWork clothes: %s\nPhoto ID: %s\nSignature hand: %s"),
 		Owner.Name, Owner.Account, Owner.Birth, *TagShape(Index), *TagStamp(Index), Owner.Dispatch, Owner.Docket, Owner.Clothes, Owner.Face, SignsLeft[Index] ? TEXT("left") : TEXT("right"))
-		+ (IsDeceased(Index) ? TEXT("\nStatus: DECEASED / fuel privileges withdrawn.") : TEXT("\nStatus: ACTIVE"));
+		+ (IsDeceased(Index) ? TEXT("\nStatus: DECEASED / fuel privileges withdrawn.") : TEXT("\nStatus: ACTIVE"))
+		+ FString::Printf(TEXT("\nFuel card: %s   /   valid through %s"),
+			DutyDate > Through ? TEXT("EXPIRED") : TEXT("CURRENT"), *Through.ToString(TEXT("%Y-%m-%d")));
+}
+
+bool FS47MidnightCounter::PaperPermit() const
+{
+	return bAtCounter && Tickets[TicketsClosed].bPaperPermit;
 }
 
 FString FS47MidnightCounter::PresentedCard(bool bPrinted) const
@@ -425,8 +512,11 @@ FString FS47MidnightCounter::PresentedCard(bool bPrinted) const
 	const FTicket& Ticket = Tickets[TicketsClosed];
 	const FAccount& Owner = Accounts[Ticket.AccountIndex];
 	const FAccount& BirthRecord = Accounts[(Ticket.Discrepancies & Birth) ? Ticket.CopyIndex : Ticket.AccountIndex];
-	if (bPrinted) return FString::Printf(TEXT("%s\nACCOUNT   %s\nBORN      %s"), Owner.Name, Owner.Account, BirthRecord.Birth);
-	return FString::Printf(TEXT("Card: %s   %s   DOB %s"), Owner.Name, Owner.Account, BirthRecord.Birth);
+	if (PaperPermit())
+		return FString::Printf(TEXT("TEMPORARY COUNTY FUEL PERMIT\nIssued to %s\nDate of birth   %s\nSHIFT DATE   %s\nValid for this shift."), Owner.Name, BirthRecord.Birth, *CountyDate());
+	const FString Expires = ExpiryFor(Ticket.AccountIndex).ToString(TEXT("%Y-%m-%d"));
+	if (bPrinted) return FString::Printf(TEXT("%s\nACCOUNT   %s\nBORN      %s\nEXPIRES   %s"), Owner.Name, Owner.Account, BirthRecord.Birth, *Expires);
+	return FString::Printf(TEXT("Card: %s   %s   DOB %s   Expires %s"), Owner.Name, Owner.Account, BirthRecord.Birth, *Expires);
 }
 
 bool FS47MidnightCounter::SealInterrupted() const
@@ -639,9 +729,11 @@ bool FS47MidnightCounter::Choose(ES47MidnightAction Action)
 		return true;
 	case A::ReadID:
 		bReadCard = true;
+		if(PaperPermit()) { LastDetail = TEXT("The carbon copy carries a name but no magnetic stripe."); return true; }
 		LastDetail = TEXT("The signature is worn smooth under the laminate. The account number and date are clear.");
 		return true;
 	case A::Lookup:
+		if(PaperPermit()) return false;
 		bReadCard = true;
 		LastDetail = TEXT("Fuel card read. Compare its date and the driver's answers with the county file.");
 		return PullAccount(Appearance());
@@ -807,6 +899,108 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 		Check(Valid && KeptAlien && Interview.EndReport().Contains(Filed)
 			&& Interview.EndReport().Find(Filed) == Interview.EndReport().Find(Filed,ESearchCase::CaseSensitive,ESearchDir::FromEnd),
 			TEXT("Midnight county interview: selected file and actual witness stay separate, one retained carbon follows that visit to the closing sheet"));
+	}
+	{
+		FS47MidnightCounter Paper;
+		Paper.Start(47,4);
+		bool Correct=Paper.BeginCustomer() && Paper.PaperPermit() && Paper.Choose(A::ReadID) && !Paper.Choose(A::Lookup);
+		auto Matches=FindAccounts(Paper.CustomerName());
+		Correct &= Matches.Num()==1 && Paper.PullAccount(Matches[0]) && Paper.AskFromFile(Matches[0],A::AskBirth);
+		Correct &= Paper.Choose(A::Refuse) && Paper.BeginCustomer() && !Paper.PaperPermit() && Paper.Choose(A::Lookup);
+		Check(Correct,TEXT("Paper permits require a manual county match and the next striped card still scans"));
+	}
+	{
+		FS47MidnightCounter Good, Poor, Declined, Missing;
+		FS47MidnightReview Strong, Weak;
+		for (int32 Row=0; Row<FS47MidnightRetail::RowCount; ++Row)
+		{
+			Strong.Shelf[Row]=3; Strong.Reserve[Row]=2;
+		}
+		Strong.bApronClean=Strong.bAisleClear=Strong.bCounterClear=true;
+		Strong.Sign=TEXT("Cold soda after dark");
+		Weak.bCounterClear=true;
+		auto SetUp=[](FS47MidnightCounter& C)
+		{
+			C.Start(47,2); C.Tickets[0].Products={0,9}; C.BeginCustomer();
+		};
+		SetUp(Good); SetUp(Poor); SetUp(Declined); SetUp(Missing);
+		bool OK=Strong.StarsInTenths()==50 && Weak.StarsInTenths()<20;
+		const int32 Quota=Good.QuotaCents();
+		Poor.VisitGroceryDisplay(Weak);
+		Good.VisitGroceryDisplay(Strong); Good.VisitGroceryDisplay(Strong);
+		const int32 Id=Good.ProductAtSlot(2);
+		OK &= Poor.BasketSize()==2 && Good.BasketSize()==3 && Id!=INDEX_NONE && Strong.Screen().Contains(Strong.Sign);
+		if(Id!=INDEX_NONE)
+		{
+			const int32 Row=FS47MidnightRetail::ProductRow(Id);
+			OK &= Row!=INDEX_NONE && Good.ShelfRequest()==(1<<Row) && Good.ExtraFromDisplay().Contains(Products[Id].Name);
+			Declined.VisitGroceryDisplay(Strong); Missing.VisitGroceryDisplay(Strong);
+			Missing.RemoveUnavailable(1<<Row);
+			while(Good.Choose(A::Scan)) {} while(Poor.Choose(A::Scan)) {} while(Missing.Choose(A::Scan)) {}
+			OK &= Good.Choose(A::Serve) && Poor.Choose(A::Serve) && Declined.Choose(A::Refuse) && Missing.Choose(A::Serve);
+			OK &= Good.SalesCents()==Poor.SalesCents()+Products[Id].Cents && Good.QuotaCents()==Quota
+				&& Missing.SalesCents()==Poor.SalesCents() && Declined.SalesCents()==0
+				&& Good.LastShopReview().Contains(TEXT("paid at the register")) && Missing.LastShopReview().Contains(TEXT("Unavailable"))
+				&& Declined.LastShopReview().Contains(TEXT("Sale declined"));
+		}
+		FS47MidnightCounter SoldOut, OneSpare;
+		auto ReserveFuture=[&SetUp](FS47MidnightCounter& Counter)
+		{
+			SetUp(Counter);
+			for(int32 I=1;I<Counter.Tickets.Num();++I)
+				Counter.Tickets[I].Products=I<=3 ? TArray<int32>{6,1,2} : TArray<int32>{0,9};
+		};
+		ReserveFuture(SoldOut); ReserveFuture(OneSpare);
+		for (int32 Row=0; Row<FS47MidnightRetail::RowCount; ++Row) Strong.Reserve[Row]=0;
+		SoldOut.VisitGroceryDisplay(Strong);
+		Strong.Reserve[1]=1;
+		OneSpare.VisitGroceryDisplay(Strong);
+		OK &= SoldOut.BasketSize()==2 && OneSpare.BasketSize()==3 && OneSpare.ProductAtSlot(2)==1;
+		Check(OK,TEXT("Shop review affects a real stocked basket; extra can be refused or lost on pickup; only paid stock reaches the till; fixed quota"));
+	}
+	{
+		FS47MidnightCounter Dates;
+		Dates.Start(47, 2);
+		bool Correct = Dates.CountyDate() == TEXT("1986-04-10") && Dates.DutyDate.GetDayOfWeek() == EDayOfWeek::Thursday
+			&& Dates.AccountFile(0).Contains(TEXT("EXPIRED   /   valid through 1986-04-08"));
+		Dates.Start(47, 6);
+		Correct &= Dates.AccountFile(3).Contains(TEXT("CURRENT   /   valid through 1986-04-14"));
+		Dates.Start(47, 7);
+		Correct &= Dates.AccountFile(3).Contains(TEXT("EXPIRED   /   valid through 1986-04-14"));
+		Dates.Start(47, 14);
+		Correct &= Dates.CountyDate() == TEXT("1986-04-22");
+		Dates.Start(47, 23);
+		Correct &= Dates.CountyDate() == TEXT("1986-05-01") && Dates.AccountFile(0).Contains(TEXT("CURRENT   /   valid through 1990-04-08"));
+
+		bool ServedLocal=false, SawCopy=false;
+		for (int32 Seed=0; Seed<32 && (!ServedLocal || !SawCopy); ++Seed)
+		{
+			Dates.Start(Seed, 1);
+			bool CheckReceipt=false;
+			while (Dates.BeginCustomer())
+			{
+				const auto& Visit=Dates.Tickets[Dates.Completed()];
+				const int32 Owner=Dates.Appearance();
+				if (!Visit.Discrepancies && Owner==0)
+				{
+					Correct &= Dates.Choose(A::ReadID) && Dates.PresentedCard(true).Contains(TEXT("EXPIRES   1986-04-08"))
+						&& !Dates.SealInterrupted() && Dates.Choose(A::Lookup)
+						&& Dates.Choose(A::CheckFace) && Dates.LatestDetail().Contains(Accounts[0].Face)
+						&& Dates.AskFromFile(Owner,A::AskRoute) && Dates.LatestDetail().Contains(Accounts[0].Dispatch);
+					const int32 Before=Dates.SalesCents();
+					while (Dates.Choose(A::Scan)) {}
+					Correct &= Dates.Choose(A::Serve) && Dates.SalesCents()>Before && Dates.LatestDetail().Contains(TEXT("Ben Aragon paid"));
+					ServedLocal=CheckReceipt=true;
+				}
+				else
+				{
+					SawCopy |= Visit.Discrepancies && Owner!=0 && Dates.AccountFile(Owner).Contains(TEXT("Fuel card: CURRENT"));
+					Dates.Choose(A::Refuse);
+				}
+			}
+			if (CheckReceipt) Correct &= Dates.EndReport().Contains(TEXT("Ben Aragon: local served"));
+		}
+		Check(Correct && ServedLocal && SawCopy,TEXT("County calendar and actual printed term: expired local with intact seal, matching face and route can pay, an impostor can carry a current card"));
 	}
 	bool DinerSequence = true;
 	for (int32 Seed = 1; Seed <= 12; ++Seed)

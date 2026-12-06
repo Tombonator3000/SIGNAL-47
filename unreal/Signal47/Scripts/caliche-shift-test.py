@@ -13,6 +13,16 @@ from unreal_guard import require_idle, run_owned
 
 PROJECT = Path(__file__).resolve().parents[1]
 ROUTES = {
+    "stock-count": (5, ["StockCountTest"], "S47 Midnight verified backroom: four counted, discrepancy corrected, wrong SKU rejected, one received pack taken by a shopper, receiving $1.50."),
+    "rooms": (1, ["RoomsTest"], "S47 Midnight PASS: walked from till through workshop shutter"),
+    "backroom-hunt": (1, ["BackroomHuntTest"], "S47 Midnight PASS: backroom tracker saw clerk, entered stockroom and lost sight during north exit"),
+    "fullwalk": (1, ["FullWalkTest", "CardPixelTest"], "S47 Midnight full walk PASS:"),
+    "paper": (4, ["WalkTest", "PaperTest", "CardPixelTest"], "S47 Midnight walk PASS:"),
+    "pc": (1, ["CountyPCTest"], "S47 Midnight verified: physical county CRT"),
+    "speech": (1, ["SpeechTest"], "S47 Midnight PASS: guarded greeting"),
+    "ratings": (2, ["ShopReviewTest"], "S47 Midnight verified: two-item basket expanded"),
+    "brace": (1, ["BraceTest"], "S47 Midnight PASS: breach, interrupted fitting preserved material, one repair, two tracker impacts, reopened entry"),
+    "brace-bay": (1, ["BraceTest", "BraceBay", "BraceEscape"], "outside clerk lifted temporary brace and reopened exit"),
     "first-sale": (1, ["WalkTest"], "S47 Midnight walk PASS:"),
     "interview": (1, ["InterviewTest"], "verified: wrong county file corrected"),
     "diner": (2, ["DinerTest"], "verified: shift two clipping read in person"),
@@ -46,6 +56,7 @@ def main():
         parser.error("Pass a separate case slot JSON file with --case-save")
 
     night, flags, marker = ROUTES[args.route]
+    seed = 61 if args.route == "stock-count" else 47
     with HeavyReservation(f"Caliche Night Shift {args.route}") as lease:
         os.environ.update(lease.environment())
         require_idle()
@@ -54,7 +65,7 @@ def main():
         slots, shots = profile / "Saved/SaveGames", run / "shots"
         slots.mkdir(parents=True)
         shots.mkdir()
-        (slots / "caliche-night-shift.json").write_text(json.dumps({"format": 1, "seed": 47, "night": night}))
+        (slots / "caliche-night-shift.json").write_text(json.dumps({"format": 1, "seed": seed, "night": night}))
         if args.case_save:
             fixture = slots / args.case_save.name
             shutil.copyfile(args.case_save, fixture)
@@ -67,13 +78,14 @@ def main():
                         "-windowed", "-ResX=1600", "-ResY=900", "-ExecCmds=t.MaxFPS 45", "-log"])
         log = run / "game.log"
         print(run, flush=True)
-        result = run_owned(command, log, timeout=480, env=os.environ.copy(), cwd=PROJECT)
+        timeout = 1600 if "FullWalkTest" in flags else 480
+        result = run_owned(command, log, timeout=timeout, env=os.environ.copy(), cwd=PROJECT)
         lines = log.read_text(errors="replace").splitlines()
         hits = [line for line in lines if marker in line]
-        failed = any("Midnight FAIL:" in line or "Midnight walk FAIL:" in line for line in lines)
+        failed = any("Midnight FAIL:" in line or "Midnight walk FAIL:" in line or "Midnight full walk FAIL:" in line for line in lines)
         verified = not args.case_save or fixture.is_file() and checksum(fixture) == before
         passed = result["returncode"] == 0 and not result["stop_reason"] and bool(hits) and not failed and verified
-        receipt = {"route": args.route, "seed": 47, "night": night, "pass": passed, "seconds": result["wall_seconds"],
+        receipt = {"route": args.route, "seed": seed, "night": night, "pass": passed, "seconds": result["wall_seconds"],
                    "exit": result["returncode"], "stop_reason": result["stop_reason"], "checks": hits, "log": str(log)}
         (run / "result.json").write_text(json.dumps(receipt, indent=2) + "\n")
         print(hits[-1] if passed else f"Failed. See {log}")

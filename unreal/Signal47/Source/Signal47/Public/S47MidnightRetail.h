@@ -12,10 +12,26 @@ public:
 	static int ProductRow(int Product);
 	int Stock(int Row) const;
 	int ReserveStock(int Row) const;
+	static constexpr int BinCapacity=4;
+	int Backstock(int Row) const;
+	int LastCount(int Row) const;
+	bool NeedsRecount(int Row) const;
+	bool CanPick(int Row) const;
+	int CorrectedVariances() const { return Corrected; }
+	bool SignCount(int Row,int Count);
+	bool PickPack(int Row);
+	bool ReturnPack(int Row);
+	bool ShelfPack(int Row);
+	int CarriedRow() const { return Carrying; }
+	int ManualPacks() const { return ShelvedByHand; }
+	bool StockWorkDone() const { return StockDutyDone; }
+	void ReceiveDelivery(bool ToBackroom);
+	int HandPacksTaken() const { return TakenByShoppers; }
 	// Returns the rows the customer still needs after physically visiting this display.
 	int PickRequested(int Rows, bool FromReserve);
 	int Missing() const;
 
+	bool CanPackCarton() const;
 	bool PackCarton();
 	int NextRow() const;
 	int Remaining() const;
@@ -26,6 +42,12 @@ public:
 private:
 	std::array<int,RowCount> OnShelf{2, 2, 2};
 	std::array<int,RowCount> Reserve{2, 2, 2};
+	std::array<int,RowCount> Bins{3,3,3}, Counted{-1,-1,-1};
+	int Carrying=-1, ShelvedByHand=0, TakenByShoppers=0;
+	std::array<std::array<bool,RowCapacity>,RowCount> HandPacked{};
+	bool Received=false, StockDutyDone=false;
+	std::array<bool,RowCount> Variance{};
+	int Corrected=0;
 	std::array<int,RowCapacity * RowCount> PackedRows{};
 	int Packed = 0;
 	int Placed = 0;
