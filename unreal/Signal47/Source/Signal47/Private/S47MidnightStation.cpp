@@ -3423,6 +3423,7 @@ void FS47MidnightStation::ProbeBraceForTest()
 	static EProbe Phase=EProbe::Breach;
 	static double Since=FPlatformTime::Seconds();
 	static bool Released=false, SawLoose=false, SawRepair=false, UsedRelease=false;
+	static double ClosedAt=0.;
 	const double Now=FPlatformTime::Seconds();
 	const auto Keys=S47Keys::KeysOf(TEXT("use"));
 	if(!PC || !Clerk || !Clerk->OnUse || Keys.IsEmpty() || Phase==EProbe::Done) return;
@@ -3489,7 +3490,17 @@ void FS47MidnightStation::ProbeBraceForTest()
 		if(S.Brace==FState::EBrace::Fastened)
 		{
 			Press(false);
-			if(!SawRepair) { SawRepair=true; Photo(TEXT("repaired-entry.png")); break; }
+			if(!SawRepair)
+			{
+				if(Door==1)
+				{
+					if(ClosedAt==0.) ClosedAt=Now;
+					if(Now-ClosedAt<S47GasBayDoor::Travel+.15) break;
+					const bool Blocked=S.M->Web->Colliders().ContainsByPredicate([](const FS47Rect& R){return R.bEnabled && R.Id==TEXT("door:gasBay");});
+					if(!Blocked) { End(false,TEXT("The braced shutter did not block the opening.")); return; }
+				}
+				SawRepair=true; Photo(TEXT("repaired-entry.png")); break;
+			}
 			if(!S.Shut(Door) || S.Hand!=EHand::Empty || !S.SpareSlat.IsValid() || !S.SpareSlat->IsVisible() || S.FittedBraces!=1)
 			{ End(false,TEXT("A completed brace did not hold the actual front door.")); return; }
 			if(FParse::Param(FCommandLine::Get(),TEXT("S47MidnightBraceEscape")))
@@ -3505,7 +3516,16 @@ void FS47MidnightStation::ProbeBraceForTest()
 		if(UsedRelease)
 		{
 			if(S.Shut(Door) || S.Brace!=FState::EBrace::Loose) break;
-			End(true,TEXT("breach, fallen slat, interrupted and completed repair; outside clerk lifted temporary brace and reopened exit"));
+			Press(false);
+			const FVector2D ToBay=BayInside-XZ(Clerk->Pos);
+			if(ToBay.Size()>.25)
+			{
+				Clerk->Yaw=FMath::Atan2(-ToBay.X,-ToBay.Y);
+				Clerk->Pitch=-.06;
+				Clerk->TestMove=FVector2D(0.,-.8);
+				break;
+			}
+			End(true,TEXT("breach, fallen slat, interrupted and completed repair; outside clerk lifted temporary brace and reopened exit, then walked through the shutter"));
 			return;
 		}
 		if(Prompt().Contains(TEXT("Lift temporary brace")))
