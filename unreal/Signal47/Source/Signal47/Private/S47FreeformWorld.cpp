@@ -465,9 +465,12 @@ bool FS47FreeformWorld::TripoPumpLoaded() const
 {
  if(!bTripoPump||!M||!M->Web||!PumpModel||!PumpStation.IsValid())return false;
  const auto* N=M->Web->Node(PumpModel.I);const auto* C=N?Cast<UStaticMeshComponent>(N->Comp.Get()):nullptr;
- const auto* Station=PumpStation.Get();return C&&C->GetStaticMesh()&&Station->GetStaticMesh()&&
- C->GetStaticMesh()->GetPathName()==TEXT("/Game/Licensed/TripoPump/caliche_regular_pump/SM_Tripo_CalicheRegularPump.SM_Tripo_CalicheRegularPump")&&
- Station->GetStaticMesh()->GetPathName()==TEXT("/Game/Licensed/TripoPump/Station/SM_CalicheStation_NoRegularPump.SM_CalicheStation_NoRegularPump");
+ const auto* Station=PumpStation.Get();
+ if(!C||!C->GetStaticMesh()||!Station||!Station->GetStaticMesh())return false;
+ const FString StationMesh=Station->GetStaticMesh()->GetPathName();
+ return C->GetStaticMesh()->GetPathName()==TEXT("/Game/Licensed/TripoPump/caliche_regular_pump/SM_Tripo_CalicheRegularPump.SM_Tripo_CalicheRegularPump")&&
+ (StationMesh==TEXT("/Game/Licensed/TripoPump/Station/SM_CalicheStation_NoRegularPump.SM_CalicheStation_NoRegularPump")||
+  StationMesh==TEXT("/Game/CalicheService/SM_CalicheBackyard_NoRegularPump.SM_CalicheBackyard_NoRegularPump"));
 }
 bool FS47FreeformWorld::InstallPumpModel(int32 RoadParent)
 {

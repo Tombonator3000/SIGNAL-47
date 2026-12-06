@@ -1,0 +1,76 @@
+"""Cut three interior portals in an independent export of the original station."""
+from pathlib import Path
+import sys
+import json
+
+import bpy
+import bmesh
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+
+source, output = (Path(arg).resolve() for arg in sys.argv[sys.argv.index('--') + 1:])
+assert source.is_file() and output.suffix == '.fbx'
+bpy.ops.wm.open_mainfile(filepath=str(source))
+obj = bpy.data.objects['Station']
+pivot = json.loads((source.parent / 'placement.json').read_text())['three_world']
+def local(x, height, z):
+    return obj.matrix_world.inverted() @ Vector((x-pivot[0], pivot[2]-z, height-pivot[1]))
+
+def cut(west,east,south,north,floor,height):
+    corners=(local(west,floor-.008,north),local(east,floor+height,south))
+    lo,hi=corners
+    assert all(lo[i]<hi[i] for i in range(3))
+    bm=bmesh.new()
+    bm.from_mesh(obj.data)
+    def intersects(face):
+        return all(max(v.co[i] for v in face.verts)>=lo[i]-.001
+                   and min(v.co[i] for v in face.verts)<=hi[i]+.001 for i in range(3))
+    for i in range(3):
+        normal=Vector((0,0,0))
+        normal[i]=1
+        for coord in (lo[i],hi[i]):
+            plane=Vector((0,0,0))
+            plane[i]=coord
+            faces=[face for face in bm.faces if intersects(face)]
+            geometry=set(faces)
+            for face in faces:
+                geometry.update(face.verts)
+                geometry.update(face.edges)
+            bmesh.ops.bisect_plane(bm,geom=list(geometry),dist=.00001,plane_co=plane,plane_no=normal)
+    inside=[face for face in bm.faces
+            if all(lo[i]-.00001<=face.calc_center_median()[i]<=hi[i]+.00001 for i in range(3))]
+    assert inside,(south,north)
+    bmesh.ops.delete(bm,geom=inside,context='FACES')
+    tree=BVHTree.FromBMesh(bm)
+    for z,blocked in ((south+.07,False),((south+north)*.5,False),(north-.07,False)):
+        for dy in (.13,.6,1.4,1.97):
+            a,b=local(west-.01,floor+dy,z),local(east+.01,floor+dy,z)
+            hit=tree.ray_cast(a,(b-a).normalized(),(b-a).length)
+            assert (hit[0] is not None)==blocked,(z,dy,hit)
+    bmesh.ops.triangulate(bm,faces=[face for face in bm.faces if len(face.verts)>4])
+    bm.to_mesh(obj.data)
+    bm.free()
+
+# Fit the WC portal in the actual aisle between the freezer and the coolers.
+cut(7972.84,7973.40,2066.98,2067.98,5.446,2.18)
+cut(7972.84,7973.72,2075.135,2076.485,5.446,2.18)
+cut(7972.84,7973.72,2083.855,2085.105,6.158,2.18)
+
+obj.name='SM_CalicheBackyard'
+bpy.ops.object.select_all(action='DESELECT')
+obj.select_set(True); bpy.context.view_layer.objects.active=obj
+bpy.ops.export_scene.fbx(filepath=str(output),use_selection=True,object_types={'MESH'},apply_unit_scale=True,
+    apply_scale_options='FBX_SCALE_UNITS',axis_forward='-Y',axis_up='Z',bake_anim=False,
+    mesh_smooth_type='FACE',use_tspace=True,path_mode='AUTO',embed_textures=False)
+
+# A restored Freeform scene may already carry its separate REGULAR pump; keep it separate.
+bm=bmesh.new(); bm.from_mesh(obj.data)
+p0,p1=local(7989.15,4.48,2053.01),local(7990.35,6.76,2051.79)
+pump_faces=[f for f in bm.faces if not obj.data.materials[f.material_index].name.startswith(('M_Concrete','M_CurbYellow')) and
+            all(all(p0[i]<=v.co[i]<=p1[i] for i in range(3)) for v in f.verts)]
+assert len(pump_faces)>250
+bmesh.ops.delete(bm,geom=pump_faces,context='FACES'); bm.to_mesh(obj.data); bm.free()
+obj.name='SM_CalicheBackyard_NoRegularPump'
+bpy.ops.export_scene.fbx(filepath=str(output.with_name(obj.name+'.fbx')),use_selection=True,object_types={'MESH'},apply_unit_scale=True,
+    apply_scale_options='FBX_SCALE_UNITS',axis_forward='-Y',axis_up='Z',bake_anim=False,
+    mesh_smooth_type='FACE',use_tspace=True,path_mode='AUTO',embed_textures=False)

@@ -34,20 +34,20 @@
 
 namespace
 {
-	// Navigation corners in the original shop, beside the pumps and around the west wing.
+	// Navigation corners in the original shop, through the rear rooms and the forecourt.
 	const TArray<FVector2D>& ServiceWaypoints()
 	{
 		static const TArray<FVector2D> Corners={
 			{7984.80,2067.20},{7982.35,2067.20},{7980.07,2067.20},{7977.96,2067.55},
 			{7978.53,2072.0},{7978.1,2073.7},{7977.4,2075.9},{7975.6,2077.5},
 			{7975.45,2078.8},{7978.1,2080.6},{7980.0,2076.95},{7981.15,2071.55},
-			{7981.6,2084.15},{7984.95,2084.15},{7986.6,2080.5},{7984.95,2087.55},
-			{7984.95,2089.45},{7980.4,2090.05},{7980.4,2096.98},{7987.1,2096.88},
-			{7964.2,2096.88},{7964.2,2075.12},{7962.53,2075.12},{7967.63,2075.12},
-			{7985.90,2067.20},{7985.90,2063.25},{7971.30,2063.25},{7971.30,2066.44},
-			{7971.30,2068.36},{7971.36,2070.28},{7970.78,2072.00},{7970.78,2069.65},
-			{7971.38,2072.26},{7971.38,2074.04},{7968.28,2073.68},{7968.78,2075.55},
-			{7970.28,2075.55},{7971.78,2075.55}
+			{7981.6,2084.15},{7984.95,2084.15},{7986.6,2080.5},{7986.50,2088.65},
+			{7974.44,2084.48},{7972.22,2084.48},{7971.42,2083.93},{7967.82,2083.93},
+			{7967.82,2079.08},{7967.82,2077.26},{7967.82,2076.0},{7963.42,2076.00},
+			{7974.30,2067.48},{7971.73,2067.48},{7971.65,2070.57},{7971.65,2067.72},
+			{7969.80,2067.72},{7969.80,2070.57},{7974.20,2075.81},{7972.19,2075.81},
+			{7970.35,2075.81},{7969.0,2074.20},{7968.15,2074.3},{7966.63,2074.17},
+			{7966.55,2076.0},{7963.61,2075.28},{7962.98,2076.28},{7985.9,2067.20}
 		};
 		return Corners;
 	}
@@ -177,7 +177,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		auto* PC = Cast<APlayerController>(W->GetController());
 		if (!PC) { Fail(TEXT("No player controller")); return; }
 
-		enum class EStop { Clock, CounterView, Bay, Ramp, PublicDoor, Hall, OpenStock, Blocked, EastDoor, EastRoom, Lift, Throw, Recover, LiftAgain, Drop,
+		enum class EStop { Clock, CounterView, Bay, PartsDoor, RearStairs, StockToShop, PublicDoor, Hall, Blocked, EastDoor, EastRoom, Lift, Throw, Recover, LiftAgain, Drop,
 			LeaveEast, ShutEast, WestDoor, WestRoom, WestRoll, LeaveWest, StaffDoor, GoodsDoor, GoodsExit, Outside, Front, Home, Bag, Pay, Receipt };
 		static EStop Stop=EStop::Clock;
 		static int32 Leg=0, Slot=0, FirstBag=0, Total=0, OpeningRounds=0, OpeningTokens=0;
@@ -281,47 +281,42 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		case EStop::CounterView:
 			if(!Walk({7980.38,2071.25},true) || !AimUE(S47Three::ToUE(7982.15,6.50,2069.13))) break;
 			Snap(TEXT("rooms-original-counter")); NextStop(EStop::Bay); break;
-		case EStop::Bay: {
-			const FVector2D Aisle[]={{7978.53,2072.0},{7978.1,2073.7},{7977.4,2075.9},{7975.6,2077.5},
-				{7975.45,2078.8},{7978.1,2080.6},{7981.6,2084.15}};
-			if(Leg<UE_ARRAY_COUNT(Aisle)) { if(Walk(Aisle[Leg],Leg==0)) ++Leg; break; }
-			if(Leg==UE_ARRAY_COUNT(Aisle))
-			{
-				if(!AimUE(S47Three::ToUE(7976.5,6.85,2082.0))) break;
-				Snap(TEXT("rooms-workshop")); ++Leg; break;
+		case EStop::Bay:
+			if(!Walk({7978.60,2083.90},true)) break;
+			if(!AimUE(S47Three::ToUE(7976.5,6.85,2082.0))) break;
+			Snap(TEXT("rooms-workshop")); NextStop(EStop::PartsDoor); break;
+		case EStop::PartsDoor:
+			Door(TEXT("BackPartsDoor"),true,EStop::RearStairs); break;
+		case EStop::RearStairs: {
+			const FVector2D Path[]={{7971.40,2084.48},{7967.82,2084.48},{7967.82,2079.08},{7967.82,2077.20},{7971.40,2075.81}};
+			if(Leg<UE_ARRAY_COUNT(Path)) {
+				if(Walk(Path[Leg],true)) {
+					if(Leg==2 && FMath::Abs(W->FloorY-6.158)>.21) { Fail(TEXT("Parts room is not at workshop level")); return; }
+					if(Leg==3 && FMath::Abs(W->FloorY-5.446)>.21) { Fail(TEXT("The rear stairs do not reach the stockroom floor")); return; }
+					++Leg;
+				}
+				break;
 			}
-			if(S47GasBayDoor::IsOpen()) { NextStop(EStop::Ramp); PauseUntil=Now+2.6; break; }
-			if(!AtMark(TEXT("Bay"))) break;
-			if(!Pressed && Shift->Prompt().Contains(TEXT("Raise")) && Use()) Pressed=true;
-			Wait(TEXT("Could not raise service shutter")); break; }
-		case EStop::Ramp: {
-			const FVector2D Path[]={{7981.6,2084.15},{7984.95,2084.15},{7984.95,2087.55},
-				{7984.95,2089.45},{7980.4,2090.05}};
-			if(Walk(Path[Leg]) && ++Leg==UE_ARRAY_COUNT(Path)) { Snap(TEXT("rooms-service-store")); NextStop(EStop::PublicDoor); }
-			break; }
-		case EStop::PublicDoor: {
-			const FVector2D Approach[]={{7980.4,2092.18},{7980.4,2094.10},{7980.4,2096.92},
-				{7987.07,2096.92},{7987.07,2067.20},{7985.90,2067.20},{7985.90,2063.25},{7971.30,2063.25},{7971.30,2066.44}};
-			if(Leg<UE_ARRAY_COUNT(Approach)) { if(Walk(Approach[Leg])) ++Leg; break; }
-			if(Leg==UE_ARRAY_COUNT(Approach))
-			{
-				if(!AimUE(S47Three::ToUE(7971.30,7.65,2067.41))) break;
-				Snap(TEXT("rooms-public-entrance")); ++Leg; break;
+			Snap(TEXT("rooms-backstock-from-workshop")); NextStop(EStop::StockToShop); break; }
+		case EStop::StockToShop: {
+			const FVector Aim(7973.01,6.516,2075.81);
+			if(!AimUE(S47Three::ToUE(Aim))) break;
+			if(Shift->Station->WashroomDoors() & (1<<2)) {
+				if(Walk({7974.34,2075.81})) NextStop(EStop::PublicDoor);
+				break;
 			}
-			if(!AimUE(S47Three::ToUE(7971.30,6.516,2067.41))) break;
-			if(Shift->Station->WashroomDoors() & (1<<3)) { NextStop(EStop::Hall); PauseUntil=Now+.8; break; }
-			if(!Pressed && Shift->Prompt().Contains(TEXT("Open customer entrance")) && Use()) Pressed=true;
-			Wait(TEXT("Customer entrance did not open from the external approach")); break; }
+			if(!Pressed && Shift->Prompt().Contains(TEXT("Open stockroom door")) && Use()) Pressed=true;
+			Wait(TEXT("Stockroom door did not open from the rear")); break; }
+		case EStop::PublicDoor:
+			Door(TEXT("BackCustomerEntry"),true,EStop::Hall); break;
 		case EStop::Hall:
-			if(!Walk({7972.08,2070.82},true) || !AimUE(S47Three::ToUE(7969.93,6.62,2070.82))) break;
+			if(!Walk({7971.70,2069.08},true) || !AimUE(S47Three::ToUE(7970.61,6.62,2069.08))) break;
 			if(FMath::Abs(W->FloorY-5.446)>.25) { Fail(TEXT("Missed washroom corridor at sales-floor height")); return; }
-			Snap(TEXT("rooms-public-hall")); NextStop(EStop::OpenStock); break;
-		case EStop::OpenStock:
-			Door(TEXT("BackStaffDoor"),true,EStop::Blocked); break;
+			Snap(TEXT("rooms-public-hall")); NextStop(EStop::Blocked); break;
 		case EStop::Blocked: {
 			const FVector R=S47Three::ToThree(First->GetComponentLocation());
 			// Observe the first roll across the cubicle wall from the adjacent ground.
-			if(!Walk({R.X,2073.59},true) || !FaceRoll(0)) break;
+			if(!Walk({7970.98,R.Z},true) || !FaceRoll(0)) break;
 			const FVector Eye=W->EyeUE(), End=First->GetComponentLocation();
 			FHitResult Hit;
 			if(FVector::Distance(Eye,End)>230. || !FS47MidnightStation::VisibleSurface(M,Eye,End,Hit,true) || Hit.Distance+5.>=FVector::Distance(Eye,End)) {
@@ -337,7 +332,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		case EStop::EastDoor:
 			Door(TEXT("BackDoor1"),true,EStop::EastRoom); break;
 		case EStop::EastRoom:
-			if(Walk({7969.18,2072.00})) NextStop(EStop::Lift);
+			if(Walk({7969.80,2067.72},true)) NextStop(EStop::Lift);
 			break;
 		case EStop::Lift:
 			if(!AtMark(TEXT("BackPaper1")) || !FaceRoll(0)) break;
@@ -381,15 +376,15 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			}
 			NextStop(EStop::LeaveEast); break;
 		case EStop::LeaveEast:
-			if(!Leg) { if(Walk({7969.18,2072.00})) ++Leg; break; }
-			if(Walk({7970.80,2072.00})) NextStop(EStop::ShutEast);
+			if(!Leg) { if(Walk({7969.80,2067.72},true)) ++Leg; break; }
+			if(Walk({7971.65,2067.72},true)) NextStop(EStop::ShutEast);
 			break;
 		case EStop::ShutEast:
 			Door(TEXT("BackDoor1"),false,EStop::WestDoor); break;
 		case EStop::WestDoor:
 			Door(TEXT("BackDoor2"),true,EStop::WestRoom); break;
 		case EStop::WestRoom:
-			if(Walk({7969.18,2069.65})) NextStop(EStop::WestRoll);
+			if(Walk({7969.80,2070.57},true)) NextStop(EStop::WestRoll);
 			break;
 		case EStop::WestRoll:
 			if(!AtMark(TEXT("BackPaper2")) || !FaceRoll(1)) break;
@@ -398,8 +393,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			} else Wait(TEXT("West WC has no separately targetable roll"));
 			break;
 		case EStop::LeaveWest:
-			if(!Leg) { if(Walk({7969.18,2069.65})) ++Leg; break; }
-			if(Walk({7970.80,2069.65})) NextStop(EStop::StaffDoor);
+			if(!Leg) { if(Walk({7969.80,2070.57},true)) ++Leg; break; }
+			if(Walk({7971.65,2070.57},true)) NextStop(EStop::StaffDoor);
 			break;
 		case EStop::StaffDoor:
 			Door(TEXT("BackStaffDoor"),true,EStop::GoodsDoor); break;
@@ -411,24 +406,21 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			}
 			if(Leg==1)
 			{
-				if(!Walk({7968.80,2075.12},true) || !AimUE(S47Three::ToUE(7966.79,7.73,2075.12))) break;
+				if(!Walk({7968.80,2076.00},true) || !AimUE(S47Three::ToUE(7965.67,7.73,2076.00))) break;
 				Snap(TEXT("rooms-inside-receiving-exit")); ++Leg; break;
 			}
 			Door(TEXT("BackGoodsDoor"),true,EStop::GoodsExit); break;
 		case EStop::GoodsExit: {
-			const FVector2D Path[]={{7967.7,2075.12},{7962.53,2075.12}};
+			const FVector2D Path[]={{7966.65,2076.0},{7963.42,2076.0}};
 			if(Leg<UE_ARRAY_COUNT(Path)) { if(Walk(Path[Leg])) ++Leg; break; }
-			if(!AimUE(S47Three::ToUE(7966.79,6.516,2075.12))) break;
+			if(!AimUE(S47Three::ToUE(7965.67,6.516,2076.0))) break;
 			Snap(TEXT("rooms-goods-exit")); NextStop(EStop::Outside); break; }
 		case EStop::Outside: {
-			// Re-enter through receiving and leave by the same public entrance used to arrive.
-			const FVector2D Path[]={{7967.7,2075.12},{7971.38,2074.04},{7971.38,2072.26},{7971.30,2068.36},
-				{7971.30,2066.44},{7971.30,2063.25},{7985.9,2063.25},{7985.9,2067.20},{7984.8,2067.20}};
-			if(Walk(Path[Leg]) && ++Leg==UE_ARRAY_COUNT(Path)) NextStop(EStop::Front);
+			// Return through receiving and the new interior door with no outdoor detour.
+			const FVector2D Path[]={{7966.65,2076.0},{7972.17,2075.81},{7974.34,2075.81}};
+			if(Walk(Path[Leg],true) && ++Leg==UE_ARRAY_COUNT(Path)) NextStop(EStop::Home);
 			break; }
-		case EStop::Front:
-			if(Walk({7982.35,2067.2})) NextStop(EStop::Home);
-			break;
+		case EStop::Front: NextStop(EStop::Home); break;
 		case EStop::Home:
 			if(AtMark(TEXT("Merchandise")) && Shift->Station->AtCounter()) NextStop(EStop::Bag);
 			break;
@@ -455,7 +447,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			}
 			Snap(TEXT("rooms-return-sale"));
 			if(++Leg==1) break;
-			UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: walked from till through workshop shutter, ramp, two WC doors and independent goods exit; solid wall blocked use; same roll thrown, recovered and dropped; other roll kept; one till receipt %d cents"),Total);
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: walked from till through workshop, parts room, internal stairs, two WC doors and independent receiving exit; solid wall blocked use; same roll thrown, recovered and dropped; other roll kept; one till receipt %d cents"),Total);
 			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); break;
 		}
 		return;
@@ -522,37 +514,6 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		auto At=[&](FName Name) {
 			FVector Stand,Aim;
 			if(!FS47MidnightStation::Anchor(Name,Stand,Aim)) { Fail(TEXT("Missing stock fixture ")+Name.ToString()); return false; }
-			// The counter and annex share no internal wall opening. Follow the public pavement
-			// between them, then use the local navigation graph at each end.
-			static FName TripMark;
-			static TArray<FVector2D> Trip;
-			static int32 Corner=0;
-			if(TripMark!=Name)
-			{
-				TripMark=Name; Trip.Reset(); Corner=0;
-				const bool FromWest=Here.X<7972.85 && Here.Y>2065.9;
-				const bool ToWest=Stand.X<7972.85 && Stand.Z>2065.9;
-				if(FromWest!=ToWest)
-				{
-					const TArray<FVector2D> Street={{7985.9,2067.20},{7985.9,2063.25},{7971.30,2063.25},{7971.30,2066.44}};
-					if(ToWest)
-					{
-						if(Here.X<7983.1 && Here.Y>=2066.25) Trip.Add({7982.35,2067.20});
-						Trip.Append(Street);
-						Trip.Add({7971.30,2068.51});
-						if(Stand.Z>2073.25) { Trip.Add({7971.38,2072.10}); Trip.Add({7971.38,2074.10}); }
-					}
-					else
-					{
-						if(Here.X<7966.7) Trip.Add({7967.78,2075.12});
-						if(Here.Y>2073.25) { Trip.Add({7971.38,2074.10}); Trip.Add({7971.38,2072.10}); }
-						Trip.Add({7971.30,2068.51});
-						for(int32 I=Street.Num()-1;I>=0;--I) Trip.Add(Street[I]);
-						if(Stand.X<7983.1 && Stand.Z>=2066.25) Trip.Add({7982.35,2067.20});
-					}
-				}
-			}
-			if(Corner<Trip.Num()) { if(Walk(Trip[Corner],Corner==0)) ++Corner; return false; }
 			if(!Walk({Stand.X,Stand.Z},true)) return false;
 			if(Name==TEXT("DeliverySlip")) Aim.Y=W->GroundAt(Aim.X,Aim.Z,Stand.Y)+.54;
 			if(Name.ToString().StartsWith(TEXT("Order"))) Aim.Y=W->GroundAt(Aim.X,Aim.Z,Stand.Y)+.065;
@@ -768,15 +729,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			UE_LOG(LogTemp,Display,TEXT("S47 Midnight order delivery PASS: from $3 opening, earned funds %d, single debit %d, 45 invoiced, three units shelved, one more received from the parked case, 13/14/14 outstanding; prepaid fee %d"),BeforeCash,S->GroceryPrice(),S->Station->ExtraDutyCents()-FeeBefore);
 			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); return;
 
-		case EStockStop::PublicDoor: {
-			const FVector2D Approach[]={{7978.53,2072.00},{7977.96,2067.55},{7981.10,2067.20},{7985.90,2067.20},
-				{7985.90,2063.25},{7971.30,2063.25},{7971.30,2066.44}};
-			if(Leg<UE_ARRAY_COUNT(Approach)) { if(Walk(Approach[Leg],Leg==0)) ++Leg; break; }
-			const FVector D=FVector(7971.30,6.516,2067.41)-FVector(Here.X,W->FloorY+W->Eye,Here.Y);
-			W->Yaw=FMath::Atan2(-D.X,-D.Z); W->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
-			if(S->Station->WashroomDoors() & (1<<3)) Advance(EStockStop::StaffDoor);
-			else Touch(TEXT("Open customer entrance"));
-			break; }
+		case EStockStop::PublicDoor: Advance(EStockStop::StaffDoor); break;
 		case EStockStop::StaffDoor:
 			if(!At(TEXT("BackStaffDoor"))) break;
 			if(S->Station->WashroomDoors() & (1<<2)) Advance(EStockStop::ReceivingDoor);
@@ -1006,14 +959,14 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	};
 	if(FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWestSignTest")) && S->Stage!=Stage::Timecard && !M->UI->Modal())
 	{
-		// Fixed photographic fixtures at ordinary exterior approach distance.
+		// Fixed photographic fixtures at ordinary approach distance on either side of the building.
 		static int32 SignFrame=0;
 		auto* W=M->Player.Get();
 		if(SignFrame==0 || SignFrame==2)
 		{
 			const bool Goods=SignFrame==2;
-			W->Place(Goods?7962.80:7971.30,Goods?2075.12:2063.36,0.);
-			const FVector D=FVector(Goods?7966.79:7971.30,7.78,Goods?2075.12:2067.41)-FVector(W->Pos.X,W->FloorY+W->Eye,W->Pos.Z);
+			W->Place(Goods?7962.80:7975.15,Goods?2076.00:2067.48,0.);
+			const FVector D=FVector(Goods?7965.60:7973.01,7.78,Goods?2076.00:2067.48)-FVector(W->Pos.X,W->FloorY+W->Eye,W->Pos.Z);
 			W->Yaw=FMath::Atan2(-D.X,-D.Z);
 			W->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
 		}
@@ -1021,7 +974,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		else if(SignFrame==3) Shot(TEXT("west-sign-goods"));
 		else
 		{
-			UE_LOG(LogTemp,Display,TEXT("S47 west sign frames saved from both exterior ramps"));
+			UE_LOG(LogTemp,Display,TEXT("S47 west sign frames saved from the sales aisle and receiving ramp"));
 			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0);
 		}
 		++SignFrame; Next=Now+.8; return;

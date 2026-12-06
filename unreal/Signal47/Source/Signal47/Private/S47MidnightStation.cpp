@@ -87,9 +87,9 @@ namespace S47MidnightYard
 	static_assert(UE_ARRAY_COUNT(StockDisplay)==FS47MidnightRetail::RowCount);
 	constexpr double GroceryGrip = .065;
 	const FMark GroceryDrops[] = {
-		{TEXT("OrderCola"),{7963.34,5.3,2075.68},{7963.34,5.3,2076.52}},
-		{TEXT("OrderCrackers"),{7963.82,5.3,2075.68},{7963.82,5.3,2076.52}},
-		{TEXT("OrderBatteries"),{7964.30,5.3,2075.68},{7964.30,5.3,2076.52}}
+		{TEXT("OrderCola"),{7963.34,5.3,2076.35},{7963.34,5.3,2077.23}},
+		{TEXT("OrderCrackers"),{7963.82,5.3,2076.35},{7963.82,5.3,2077.23}},
+		{TEXT("OrderBatteries"),{7964.30,5.3,2076.35},{7964.30,5.3,2077.23}}
 	};
 	const FMark MorningRide{TEXT("MorningRide"),{7990.9,4.5,2054.5},{7992.3,5.8,2054.5}};
 	const FMark ReaderMark{TEXT("CardReader"), {7981.56,ShopFloor,2071.48}, {7981.48,6.46,2070.32}};
@@ -143,7 +143,7 @@ namespace S47MidnightYard
 	enum class ELeap { Patrol, Warn, Air, Recover };
 	enum class EPump { Off, Arriving, Parked, Filling, Paid, Leaving, Gone };
 	const FMark WholesaleShelf{TEXT("FleetCase"), {7980.45,ShopFloor,2074.15}, {7979.85,ShopFloor+.24,2074.7}};
-	const FMark DeliverySlip{TEXT("DeliverySlip"),{7964.50,5.3,2074.52},{7964.50,5.73,2073.72}};
+	const FMark DeliverySlip{TEXT("DeliverySlip"),{7963.52,5.3,2075.28},{7963.52,5.73,2074.33}};
 	const FMark ReliefMark{TEXT("Relief"),{7985.15,5.3,2078.80},{7985.15,6.70,2079.87}};
 	// After the last ticket closes the merchandise lane is empty and has a clear sightline from the clerk.
 	const FMark SensorRack{TEXT("AlarmKit"),GoodsMark.Stand,GoodsMark.Aim};
@@ -1418,19 +1418,19 @@ struct FS47MidnightStation::FState
 	{
 		TArray<FS47Rect> Local;
 		for (const FS47Rect& R:M->Web->Colliders())
-			if(R.bEnabled && !(Crew.Active && R.Id==TEXT("midnight:partner")) && R.MaxX>7967 && R.MinX<8004 && R.MaxZ>2045 && R.MinZ<2101)
+			if(R.bEnabled && !(Crew.Active && R.Id==TEXT("midnight:partner")) && R.MaxX>7958.5 && R.MinX<8004 && R.MaxZ>2045 && R.MinZ<2101)
 				Local.Add(R);
 		return Local;
 	}
 	TArray<FVector2D> Path(const FVector2D& From,const FVector2D& To,double Clearance=.14) const
 	{
-		const TArray<FVector2D> Seeds={DoorOutside,DoorInside,BayInside,BayOutside,{7975.45,2077.4},{7975.45,2078.8},{7977.96,2067.55},{7978.6,2076.98},{7978.53,2072.0},{7974.8,2074.1},{7980.,2076.95},
-			{7985.90,2067.25},{7985.90,2063.25},{7971.30,2063.25},{7971.30,2066.69},
-			{7971.30,2068.17},{7971.38,2070.28},{7970.62,2072.00},{7969.08,2072.00},{7969.08,2069.65},
-			{7971.38,2072.49},{7971.38,2073.86},{7967.49,2075.12},{7965.81,2075.12},{7962.80,2075.12},
-			{7962.80,2063.25},{7962.80,2096.88},{7987.1,2096.88},{7987.1,2067.25},
-			{7978.1,2080.6},{7981.6,2084.15},{7984.95,2084.15},{7984.95,2087.55},{7984.95,2089.45},
-			{7980.4,2090.05},{7980.4,2094.10},{7980.4,2096.9}};
+		const TArray<FVector2D> Seeds={DoorOutside,DoorInside,BayInside,BayOutside,
+			{7975.45,2077.4},{7975.45,2078.8},{7977.96,2067.55},{7978.60,2076.98},{7978.53,2072.0},
+			{7974.8,2074.1},{7980.,2076.95},{7974.47,2067.48},{7972.25,2067.48},{7971.65,2070.57},
+			{7974.20,2075.81},{7972.25,2075.81},{7970.30,2075.81},{7966.55,2076.00},{7964.90,2076.00},
+			{7962.96,2076.00},{7962.96,2090.20},{7986.69,2090.20},{7986.69,2083.25},
+			{7978.1,2080.6},{7981.6,2084.15},{7974.44,2084.48},{7972.27,2084.48},{7967.82,2084.48},
+			{7967.82,2079.08},{7967.82,2077.26},{7967.82,2076.10}};
 		return FS47ThreatNavigation::FindPath(From,To,Seeds,Blocks(),Clearance,
 			[](const FVector2D&,const FVector2D&){return true;});
 	}
@@ -1916,7 +1916,7 @@ struct FS47MidnightStation::FState
 		Walk.RemoveAll([&](const FS47Rect& R){ return R.Id==Id; });
 		if(!Parked) return;
 		FS47Rect R;
-		R.Id=Id; R.MinX=7959.87; R.MaxX=7961.69; R.MinZ=2072.75; R.MaxZ=2077.49;
+		R.Id=Id; R.MinX=7961.64; R.MaxX=7963.46; R.MinZ=2077.88; R.MaxZ=2082.62;
 		Walk.Add(R);
 	}
 	enum class EAisle { Before, Entering, Browsing, Outbound, Question, Returning, Leaving, Done };
@@ -2257,8 +2257,8 @@ struct FS47MidnightStation::FState
 			}
 		}
 		if(!SupplyPickup.IsValid()) return;
-		// Approach from Main, pass the open end of the pump island and turn behind the shop.
-		const FVector2D Lane[]={{8001.5,2066.75},{7986.80,2066.75},{7986.80,2060.40},{7960.78,2060.40},{7960.78,2075.12}};
+		// Use the service lane north of the workshop, clear of the fuel island.
+		const FVector2D Lane[]={{8001.5,2092.20},{7973.0,2092.20},{7962.55,2092.20},{7962.55,2080.25}};
 		constexpr double Speed=3.2, ServiceSeconds=18.;
 		double Length=0.;
 		for(int32 I=1;I<UE_ARRAY_COUNT(Lane);++I) Length+=FVector2D::Distance(Lane[I-1],Lane[I]);
@@ -4779,7 +4779,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 		else
 		{
 			const FVector2D Patrol[]={DoorOutside, AtTill, {7978.48,2076.78}, BayInside,
-				{7984.95,2089.45},{7980.4,2090.05},{7980.4,2096.9},BayOutside,Pavement};
+				{7971.42,2084.48},{7967.82,2079.08},{7971.40,2075.81},BayOutside,Pavement};
 			if(FVector2D::Distance(S.Alien.At,S.Search)<.45 || S.HuntPath.IsEmpty())
 			{
 				S.Search=Patrol[S.AtDoor%UE_ARRAY_COUNT(Patrol)];

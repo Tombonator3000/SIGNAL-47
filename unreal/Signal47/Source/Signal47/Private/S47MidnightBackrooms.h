@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "S47Web.h"
 
 class US47Main;
 class USceneComponent;
@@ -12,7 +13,7 @@ class FS47MidnightBackrooms
 public:
 	void Start(US47Main* Owner);
 	void Stop();
-	static constexpr int32 DoorCount=5;
+	static constexpr int32 DoorCount=7;
 	static FString DoorAction(int32 Index,bool Open);
 	void Power(bool On);
 	int32 FixtureAtView(const FVector& Eye,const FVector& Forward) const;
@@ -34,7 +35,10 @@ private:
 	void DoorState(int32 Index,bool Open);
 	int32 FacingDoor() const;
 	void Cubicle(int32 Index);
-	void WestWing();
+	void BuildRear();
+	void FinishExterior();
+	bool OpenOriginalWall();
+	void RestoreOriginalWall();
 	void ClearGroundCover();
 	void RestoreGroundCover();
 	struct FIndoorPlant
@@ -54,6 +58,10 @@ private:
 	template<class T> T* Part();
 
 	TWeakObjectPtr<US47Main> M;
+	TWeakObjectPtr<UStaticMeshComponent> Station;
+	TStrongObjectPtr<class UStaticMesh> OriginalStation;
+	TArray<TStrongObjectPtr<UMaterialInterface>> OriginalMaterials;
+	TArray<FS47Rect> ReplacedWalls;
 	TArray<TWeakObjectPtr<USceneComponent>> Parts;
 	TArray<TWeakObjectPtr<UPointLightComponent>> Lights;
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Tubes;
