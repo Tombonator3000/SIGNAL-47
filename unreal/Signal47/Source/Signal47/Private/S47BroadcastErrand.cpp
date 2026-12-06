@@ -8,10 +8,10 @@
 #include "S47TownRemodel.h"
 #include "S47Walker.h"
 #include "S47Web.h"
-#include "Animation/AnimSequence.h"
+#include "S47TripoCreature.h"
 #include "Camera/CameraActor.h"
 #include "Components/PointLightComponent.h"
-#include "Components/SkeletalMeshComponent.h"
+#include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -57,7 +57,7 @@ namespace
 		{
 			Walker=Args._Walker; Camera=Args._Camera; Return=Args._Return; AudioZone=Args._Zone; Coffee=Args._Coffee;
 			bErrand=true;
-			if (Walker.IsValid() && Camera.IsValid() && S47TownRemodel::Point(TEXT("radio"),TEXT("console"),Desk)
+			if (Walker.IsValid() && Walker->Web.IsValid() && Camera.IsValid() && S47TownRemodel::Point(TEXT("radio"),TEXT("console"),Desk)
 				&& S47TownRemodel::DoorMiddle(TEXT("radio"),TEXT("E1"),StudioDoor))
 			{
 				S47TownRemodel::DoorMiddle(TEXT("radio"),TEXT("D1"),BoothDoor);
@@ -136,7 +136,12 @@ namespace
 				UE_LOG(LogTemp,Display,TEXT("DAC errand customer anticipates ID"));
 			}
 			if(LineLeft>0.) LineLeft-=Step;
-			if(Zone==2 || Visit==EVisit::Coming) StepClerk(Step);
+			if(Zone==2 || Visit==EVisit::Coming)
+			{
+				StepClerk(Step);
+				DrawPerson(Clerk,ClerkAt,ClerkHeading,Visit==EVisit::Coming);
+				if(Patron.Root.IsValid()) DrawPerson(Patron,Fridge,175.,false);
+			}
 			UpdateView();
 			if(FParse::Param(FCommandLine::Get(),TEXT("S47BroadcastErrandLog")) && Now>=NextLog)
 			{
@@ -181,9 +186,16 @@ namespace
 		TFunction<void(int32)> AudioZone;
 		TSet<FKey> Keys;
 		TArray<TWeakObjectPtr<USceneComponent>> Parts, Parcel;
-		TWeakObjectPtr<USkeletalMeshComponent> Clerk;
-		TWeakObjectPtr<UAnimSequence> Idle,Walk;
-		TWeakObjectPtr<UStaticMeshComponent> ClerkFallback,Tin;
+		struct FShopPerson
+		{
+			TWeakObjectPtr<USceneComponent> Root;
+			TWeakObjectPtr<UStaticMeshComponent> Bake;
+			TUniquePtr<FS47TripoCreature> Rig;
+			bool bUsingRig=false;
+		};
+		FShopPerson Clerk, Patron;
+		TWeakObjectPtr<UStaticMeshComponent> Tin;
+		double ClerkHeading=90.;
 		FVector Desk{},StudioDoor{},BoothDoor{},OldPos{},OldMoveFrom{};
 		FVector2D ClerkAt=StockShelf;
 		TArray<FVector2D> Route;
@@ -222,7 +234,11 @@ namespace
 		}
 		template<class T> T* Part()
 		{
-			auto* C=NewObject<T>(Camera.Get()); C->SetMobility(EComponentMobility::Movable);
+			auto* WorldActor=Walker->Web.Get();
+			auto* C=NewObject<T>(WorldActor);
+			WorldActor->AddInstanceComponent(C);
+			C->SetMobility(EComponentMobility::Movable);
+			C->SetupAttachment(WorldActor->GetRootComponent());
 			C->RegisterComponent(); Parts.Add(C); return C;
 		}
 		UStaticMeshComponent* Prop(const FString& Path,const FVector& At,const FVector& Size,const TCHAR* Finish=nullptr,double Angle=0.)
@@ -243,23 +259,79 @@ namespace
 			C->SetText(FText::FromString(Text)); C->SetHorizontalAlignment(EHTA_Center); C->SetWorldSize(Size);
 			C->SetTextRenderColor(FColor(34,55,50)); C->SetWorldLocationAndRotation(S47Three::ToUE(At),Rotation); return C;
 		}
-		USkeletalMeshComponent* Person(const FString& Role,const FVector2D& At,double Heading)
+		void Person(FShopPerson& Person,const FString& Role,const FVector2D& At,double Heading)
 		{
+			Person.Root=Part<USceneComponent>();
+			Person.Root->SetWorldLocationAndRotation(S47Three::ToUE(At.X,ShopFloor,At.Y),FRotator(0,Heading-90.,0));
+			const FString BakedPath=TEXT("/Game/Licensed/TripoNPC/SM_Tripo_")+Role;
+			if(auto* Skin=Asset<UStaticMesh>(BakedPath))
+			{
+				auto* C=Part<UStaticMeshComponent>();
+				C->AttachToComponent(Person.Root.Get(),FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+				C->SetStaticMesh(Skin); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				const FBox Box=Skin->GetBoundingBox();
+				const double Scale=175./FMath::Max(1.,Box.GetSize().Z);
+				C->SetRelativeScale3D(FVector(Scale));
+				C->SetRelativeLocation(-FVector(Box.GetCenter().X,Box.GetCenter().Y,Box.Min.Z)*Scale);
+				Person.Bake=C;
+			}
 			const FString Folder=TEXT("/Game/Licensed/TripoNPC/Rigged/");
-			auto* Mesh=Asset<USkeletalMesh>(Folder+TEXT("SK_Tripo_")+Role);
-			if(!Mesh) return nullptr;
-			auto* C=Part<USkeletalMeshComponent>(); C->SetSkeletalMesh(Mesh); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			C->SetWorldLocationAndRotation(S47Three::ToUE(At.X,ShopFloor,At.Y),FRotator(0,Heading-90.,0));
-			auto* Stand=Asset<UAnimSequence>(Folder+TEXT("A_Tripo_")+Role+TEXT("_idle"));
-			if(Stand) C->PlayAnimation(Stand,true);
-			return C;
+			const FString MeshName=TEXT("SK_Tripo_")+Role;
+			const FString FullPath=Folder+MeshName+TEXT(".")+MeshName;
+			auto* Mesh=Asset<USkeletalMesh>(Folder+MeshName);
+			if(Mesh && !FParse::Param(FCommandLine::Get(),TEXT("S47RiggedNpcsOff")))
+			{
+				auto* W=Walker->Web.Get();
+				Person.Rig=MakeUnique<FS47TripoCreature>();
+				const FName Name=MakeUniqueObjectName(W,UPoseableMeshComponent::StaticClass(),TEXT("BroadcastClerkRig"));
+				if(Person.Rig->Build(W,Person.Root.Get(),Name.ToString(),*FullPath))
+				{
+					auto* Body=Person.Rig->Mesh.Get();
+					Parts.Add(Body);
+					for(auto G:Person.Rig->Glints) if(G.IsValid()) Parts.Add(G.Get());
+					Body->SetRelativeRotation(FRotator::ZeroRotator);
+					Person.Rig->Clips=FS47ClipBank::For(Mesh,*Person.Rig,*(Folder+TEXT("A_Tripo_")+Role+TEXT("_")));
+				}
+			}
+			DrawPerson(Person,At,Heading,false);
+		}
+		void DrawPerson(FShopPerson& Person,const FVector2D& At,double Heading,bool Moving)
+		{
+			const FVector Feet=S47Three::ToUE(At.X,ShopFloor,At.Y);
+			Person.Root->SetWorldTransform(FTransform(FRotator(0,Heading-90.,0),Feet));
+			auto* Rig=Person.Rig.Get();
+			auto* Skin=Rig?Rig->Mesh.Get():nullptr;
+			Person.bUsingRig=false;
+			if(Skin && Rig->Clips)
+			{
+				FS47ClipPose Pose;
+				Pose.Clock=Walker->GetWorld()->GetTimeSeconds();
+				Pose.Stand=ES47Clip::Idle; Pose.Move=Moving?ES47Clip::Walk:ES47Clip::Idle;
+				Rig->PlayClips(Pose);
+				const FVector Head=Skin->GetSocketLocation(TEXT("head"));
+				const FVector Ankle=Skin->GetSocketLocation(TEXT("foot_l"));
+				Person.bUsingRig=Head.Z-Feet.Z>120. && Head.Z-Feet.Z<225. && FMath::Abs(Ankle.Z-Feet.Z)<45.
+					&& FVector::Dist2D(Head,Feet)<55. && FVector::Dist2D(Ankle,Feet)<80.;
+				if(!Person.bUsingRig) Skin->SetVisibility(false,true);
+			}
+			if(Person.Bake.IsValid()) Person.Bake->SetVisibility(!Person.bUsingRig);
+		}
+		void LogClerk(const TCHAR* Phase) const
+		{
+			auto* Skin=Clerk.Rig?Clerk.Rig->Mesh.Get():nullptr;
+			const UPrimitiveComponent* Body=Clerk.bUsingRig ? static_cast<UPrimitiveComponent*>(Skin):Clerk.Bake.Get();
+			const FVector Floor=S47Three::ToUE(ClerkAt.X,ShopFloor,ClerkAt.Y);
+			const FVector Ankle=Skin?Skin->GetSocketLocation(TEXT("foot_l"))-Floor:FVector::ZeroVector;
+			const FVector Head=Skin?Skin->GetSocketLocation(TEXT("head"))-Floor:FVector::ZeroVector;
+			UE_LOG(LogTemp,Display,TEXT("DAC errand clerk phase=%s pose=%s owner=%s hidden=%d body=%s registered=%d visible=%d rig=%d floor=%s center=%s half=%s foot_cm=%s head_cm=%s"),
+				Phase,Visit==EVisit::Coming?TEXT("walk"):TEXT("idle"),*GetNameSafe(Body?Body->GetOwner():nullptr),Body&&Body->GetOwner()?Body->GetOwner()->IsHidden():1,
+				*GetNameSafe(Body),Body&&Body->IsRegistered(),Body&&Body->IsVisible()&&!Body->bHiddenInGame,Clerk.bUsingRig,*Floor.ToCompactString(),
+				Body?*Body->Bounds.Origin.ToCompactString():TEXT("-"),Body?*Body->Bounds.BoxExtent.ToCompactString():TEXT("-"),*Ankle.ToCompactString(),*Head.ToCompactString());
 		}
 		void ShopSetup()
 		{
-			Clerk=Person(TEXT("attendant"),ClerkAt,90.);
-			if(!Clerk.IsValid()) ClerkFallback=Prop(TEXT("/Game/Licensed/TripoNPC/SM_Tripo_attendant"),{ClerkAt.X,ShopFloor,ClerkAt.Y},{60,45,175});
-			Idle=Asset<UAnimSequence>(TEXT("/Game/Licensed/TripoNPC/Rigged/A_Tripo_attendant_idle"));
-			Walk=Asset<UAnimSequence>(TEXT("/Game/Licensed/TripoNPC/Rigged/A_Tripo_attendant_walk"));
+			Person(Clerk,TEXT("attendant"),ClerkAt,ClerkHeading);
+			LogClerk(TEXT("shelf"));
 			Tin=Prop(TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Cans_Lattina"),{ClerkAt.X+.14,ShopFloor+.92,ClerkAt.Y+.17},{8,8,13});
 			const FVector2D Pump(7986.95,2074.9);
 			const double PumpY=Walker->GroundAt(Pump.X,Pump.Y,5.3);
@@ -278,7 +350,7 @@ namespace
 					Walker->Web->CollidersMutable(TEXT("road")).Add({Air.X-.82,Air.X+.82,Air.Y-1.76,Air.Y+1.76,TEXT("broadcast:parked-jeep")});
 				}
 			}
-			else if(Variant==1) Person(TEXT("patron"),Fridge,175.);
+			else if(Variant==1) Person(Patron,TEXT("patron"),Fridge,175.);
 			auto* Lamp=Part<UPointLightComponent>();
 			Lamp->SetWorldLocation(S47Three::ToUE(7981.1,ShopFloor+2.52,2069.85));
 			Lamp->SetIntensityUnits(ELightUnits::Lumens); Lamp->SetIntensity(210.f); Lamp->SetAttenuationRadius(420.f);
@@ -301,7 +373,6 @@ namespace
 				Route=FS47ThreatNavigation::FindPath(ClerkAt,ClerkTill,{{7978.6,2071.5},{7978.6,2074.5},{7981.,2074.5}},Blocks,.16,
 					[](const FVector2D&,const FVector2D&){return true;});
 				if(Route.IsEmpty()) return;
-				if(Clerk.IsValid() && Walk.IsValid()) Clerk->PlayAnimation(Walk.Get(),true);
 				Visit=EVisit::Coming;
 				UE_LOG(LogTemp,Display,TEXT("DAC errand stocked"));
 			}
@@ -310,11 +381,11 @@ namespace
 			const double Angle=FMath::RadiansToDegrees(FMath::Atan2(D.Y,D.X));
 			ClerkAt+=D.GetClampedToMaxSize(Dt*1.22);
 			if(FVector2D::Distance(ClerkAt,Route[0])<.015) Route.RemoveAt(0);
-			USceneComponent* Actor=Clerk.IsValid()?static_cast<USceneComponent*>(Clerk.Get()):ClerkFallback.Get();
-			if(Actor) Actor->SetWorldLocationAndRotation(S47Three::ToUE(ClerkAt.X,ShopFloor,ClerkAt.Y),FRotator(0,Route.IsEmpty()?-180.:Angle-90.,0));
+			ClerkHeading=Route.IsEmpty()?-90.:Angle;
 			if(!Route.IsEmpty()) return;
-			if(Clerk.IsValid() && Idle.IsValid()) Clerk->PlayAnimation(Idle.Get(),true);
 			Visit=EVisit::Ready;
+			DrawPerson(Clerk,ClerkAt,ClerkHeading,false);
+			LogClerk(TEXT("register"));
 			UE_LOG(LogTemp,Display,TEXT("DAC errand register ready"));
 		}
 		void PutGoodsOnCounter()
@@ -387,7 +458,7 @@ namespace
 		{
 			if(Done) return;
 			Done=true; bErrand=false;
-			for(auto& P:Parts) if(P.IsValid()) P->DestroyComponent();
+			for(int32 I=Parts.Num()-1;I>=0;--I) if(Parts[I].IsValid()) Parts[I]->DestroyComponent();
 			Parts.Reset();
 			if(!Ready) return;
 			if(Walker.IsValid() && Walker->Web.IsValid())
