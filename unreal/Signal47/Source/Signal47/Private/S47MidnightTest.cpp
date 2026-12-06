@@ -1,3 +1,4 @@
+#include "S47Startup.h"
 #include "S47MidnightShift.h"
 #include "S47Audio.h"
 #include "S47ThreatNavigation.h"
@@ -920,6 +921,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				At.Shelf!=std::array<int,3>{1,1,0} || At.Reserve!=std::array<int,3>{1,2,2} || At.Bins!=std::array<int,3>{1,2,1} ||
 				At.Remaining!=7 || At.Carton!=std::array<int,9>{1,2,0,1,2,0,2})
 			{ Fail(TEXT("Title did not restore the actual signed v1 G-05 inventory")); return; }
+			if (S47Startup::Blocking()) return;
 			Shot(TEXT("wholesale-v1-arrival")); ++LegacyStep; Next=Now+.45; return;
 		}
 		if(S->Stage==Stage::Timecard) { Click(TEXT("Clock in")); return; }
