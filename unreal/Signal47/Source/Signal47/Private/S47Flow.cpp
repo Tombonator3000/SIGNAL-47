@@ -2017,6 +2017,11 @@ void US47Flow::BroadcastView(FName Spot)
  if (!bInRadioStudio || !TitleCamera) return;
  FVector Eye, Target;
  if (!S47TownRemodel::Point(TEXT("radio"),Spot.ToString(),Eye,&Target)) return;
+ const bool bReading = Spot == TEXT("tape_shelf");
+ S47TownRemodel::SetRadioArchiveReading(bReading);
+ FVector Bench;
+ if (bReading && S47TownRemodel::Point(TEXT("radio"),TEXT("splice_bench"),Bench))
+  Eye = FMath::Lerp(Eye,Bench,.50);
  Eye.Y += 1.55;
  const FVector Direction=S47Three::ToUE(Target)-S47Three::ToUE(Eye);
  TitleCamera->SetActorLocationAndRotation(S47Three::ToUE(Eye),Direction.Rotation());
@@ -2047,6 +2052,7 @@ void US47Flow::StartLastBroadcast()
   [Self](FName Spot) { if (Self.IsValid()) Self->BroadcastView(Spot); });
  M->UI->Open(Desk,[Self,PreviousArea] {
   if (!Self.IsValid()) return;
+  S47TownRemodel::SetRadioArchiveReading(false);
   Self->bInRadioStudio=false;
   Self->M->World->Enter(PreviousArea);
   Self->ShowTitleAgain();
