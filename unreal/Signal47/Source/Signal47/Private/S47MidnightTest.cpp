@@ -175,7 +175,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		auto* PC = Cast<APlayerController>(W->GetController());
 		if (!PC) { Fail(TEXT("No player controller")); return; }
 
-		enum class EStop { Clock, Bay, Ramp, Hall, OpenStock, Blocked, EastDoor, EastRoom, Lift, Throw, Recover, LiftAgain, Drop,
+		enum class EStop { Clock, CounterView, Bay, Ramp, Hall, OpenStock, Blocked, EastDoor, EastRoom, Lift, Throw, Recover, LiftAgain, Drop,
 			LeaveEast, ShutEast, WestDoor, WestRoom, WestRoll, LeaveWest, StaffDoor, GoodsDoor, GoodsExit, Outside, Front, Home, Bag, Pay, Receipt };
 		static EStop Stop=EStop::Clock;
 		static int32 Leg=0, Slot=0, FirstBag=0, Total=0, OpeningRounds=0, OpeningTokens=0;
@@ -273,9 +273,12 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				if(!First.IsValid() || !Other.IsValid() || First==Other || !First->IsRegistered() || !Other->IsRegistered()) { Fail(TEXT("Two distinct rendered rolls needed")); return; }
 				OtherAt=Other->GetComponentLocation();
 				OpeningRounds=Shift->Station->Rounds(); OpeningTokens=Shift->Station->TokenBalance(); HadSidearm=Shift->Station->HasSidearm();
-				NextStop(EStop::Bay); break;
+				NextStop(EStop::CounterView); break;
 			}
 			FS47CaseFieldTest::ClickVisibleButton(M,TEXT("Clock in")); break;
+		case EStop::CounterView:
+			if(!Walk({7980.38,2071.25},true) || !AimUE(S47Three::ToUE(7980.07,6.66,2066.08))) break;
+			Snap(TEXT("rooms-counter-to-south-hall")); NextStop(EStop::Bay); break;
 		case EStop::Bay: {
 			const FVector2D Aisle[]={{7978.53,2072.0},{7978.1,2073.7},{7977.4,2075.9},{7975.6,2077.5},
 				{7975.45,2078.8},{7978.1,2080.6},{7981.6,2084.15}};
@@ -290,7 +293,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(Walk(Path[Leg]) && ++Leg==UE_ARRAY_COUNT(Path)) { Snap(TEXT("rooms-workshop")); NextStop(EStop::Hall); }
 			break; }
 		case EStop::Hall:
-			if(!Walk({7980.07,2064.45},true)) break;
+			if(!Walk({7979.54,2065.36},true) || !AimUE(S47Three::ToUE(7979.52,6.75,2063.00))) break;
 			if(FMath::Abs(W->FloorY-5.446)>.25) { Fail(TEXT("Missed washroom corridor at sales-floor height")); return; }
 			Snap(TEXT("rooms-public-hall")); NextStop(EStop::OpenStock); break;
 		case EStop::OpenStock:
