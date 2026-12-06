@@ -8,7 +8,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 ## D300 under arbeid
 
-Den prøvde sørfløyen er parkert i `codex/caliche-plan-fri-radio`. Arbeidsgrenen `codex/caliche-originalbutikk` bruker butikk- og verkstedgeometrien fra D299. Siste bekreftede installasjon er D299. [Parkert skisse](../Design/World/CalicheNightShift/Plan-D300/Plantegning.md).
+Den prøvde sørfløyen er parkert i `codex/caliche-plan-fri-radio`. Arbeidsgrenen `codex/caliche-originalbutikk` bruker butikk- og verkstedgeometrien fra D299. Siste bekreftede installasjon er D299. [Bilder fra originalspillet og kontroll av bakveggen](../Design/World/CalicheNightShift/Originalbutikk/Stedsjekk.md).
 
 ## Dead Air County 0.9.299
 
