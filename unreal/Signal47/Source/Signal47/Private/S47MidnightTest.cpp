@@ -493,8 +493,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	}
 
 	// Walking and sight need a position sample on every player frame, including while turning at a jamb.
-	if(BackroomHunt && S->Stage==Stage::Hunt) { S->Station->ProbeBackroomHuntForTest(Dt); return; }
-	if(BackroomHunt && S->Stage==Stage::Report) { Fail(TEXT("The tracker caught the clerk before the rear exit was clear")); return; }
+	if(BackroomHunt && Entered && M->Midnight)
+	{
+		if(M->Midnight->Stage==Stage::Hunt) { M->Midnight->Station->ProbeBackroomHuntForTest(Dt); return; }
+		if(M->Midnight->Stage==Stage::Report) { Fail(TEXT("The tracker caught the clerk before the rear exit was clear")); return; }
+	}
 	if (Now < Next) return;
 	Next = Now + .12;
 	if (!Entered)
