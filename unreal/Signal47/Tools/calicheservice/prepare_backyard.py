@@ -16,12 +16,15 @@ pivot = json.loads((source.parent / 'placement.json').read_text())['three_world'
 def local(x, height, z):
     return obj.matrix_world.inverted() @ Vector((x-pivot[0], pivot[2]-z, height-pivot[1]))
 
-def cut(west,east,south,north,floor,height):
-    corners=(local(west,floor-.008,north),local(east,floor+height,south))
+def remove_volume(west, east, south, north, bottom, top, materials=None):
+    corners=(local(west,bottom,north),local(east,top,south))
     lo,hi=corners
     assert all(lo[i]<hi[i] for i in range(3))
     bm=bmesh.new()
     bm.from_mesh(obj.data)
+    def eligible(face):
+        return materials is None or obj.data.materials[face.material_index].name.split('.')[0] in materials
+
     def intersects(face):
         return all(max(v.co[i] for v in face.verts)>=lo[i]-.001
                    and min(v.co[i] for v in face.verts)<=hi[i]+.001 for i in range(3))
@@ -31,30 +34,55 @@ def cut(west,east,south,north,floor,height):
         for coord in (lo[i],hi[i]):
             plane=Vector((0,0,0))
             plane[i]=coord
-            faces=[face for face in bm.faces if intersects(face)]
+            faces=[face for face in bm.faces if eligible(face) and intersects(face)]
             geometry=set(faces)
             for face in faces:
                 geometry.update(face.verts)
                 geometry.update(face.edges)
             bmesh.ops.bisect_plane(bm,geom=list(geometry),dist=.00001,plane_co=plane,plane_no=normal)
     inside=[face for face in bm.faces
-            if all(lo[i]-.00001<=face.calc_center_median()[i]<=hi[i]+.00001 for i in range(3))]
+            if eligible(face) and all(lo[i]-.00001<=face.calc_center_median()[i]<=hi[i]+.00001 for i in range(3))]
     assert inside,(south,north)
     bmesh.ops.delete(bm,geom=inside,context='FACES')
-    tree=BVHTree.FromBMesh(bm)
-    for z,blocked in ((south+.07,False),((south+north)*.5,False),(north-.07,False)):
-        for dy in (.13,.6,1.4,1.97):
-            a,b=local(west-.01,floor+dy,z),local(east+.01,floor+dy,z)
-            hit=tree.ray_cast(a,(b-a).normalized(),(b-a).length)
-            assert (hit[0] is not None)==blocked,(z,dy,hit)
     bmesh.ops.triangulate(bm,faces=[face for face in bm.faces if len(face.verts)>4])
     bm.to_mesh(obj.data)
     bm.free()
+    print(f"Removed {len(inside)} faces from {south:.3f}–{north:.3f}",flush=True)
 
-# Fit the WC portal in the actual aisle between the freezer and the coolers.
+def cut(west,east,south,north,floor,height):
+    remove_volume(west,east,south,north,floor-.008,floor+height)
+    bm=bmesh.new()
+    bm.from_mesh(obj.data)
+    tree=BVHTree.FromBMesh(bm)
+    try:
+        for z in (south+.07,(south+north)*.5,north-.07):
+            for dy in (.13,.6,1.4,1.97):
+                a,b=local(west-.01,floor+dy,z),local(east+.01,floor+dy,z)
+                hit=tree.ray_cast(a,(b-a).normalized(),(b-a).length)
+                assert hit[0] is None,(z,dy,hit)
+    finally:
+        bm.free()
+
+# Recess the former west-wall shop rack from the door, including the cut-off
+# products and placard. Keep the structural wall outside the original portal cut.
+remove_volume(7973.197,7973.91,2074.90,2076.72,5.435,8.31,{
+    'M_ShelfCream','M_Channel','M_Pegboard','M_Goods','M_PackWhite','M_PackGold',
+    'M_BagOrange','M_CanTop','M_Cardboard','M_PackRed','M_PackGreen','M_Paper',
+})
 cut(7972.84,7973.40,2066.98,2067.98,5.446,2.18)
 cut(7972.84,7973.72,2075.135,2076.485,5.446,2.18)
 cut(7972.84,7973.72,2083.855,2085.105,6.158,2.18)
+
+# Check the approach volume beyond the hinge for old shelf fronts and the
+# entire former placard, including its unprinted backing.
+with_clear_faces=bmesh.new()
+with_clear_faces.from_mesh(obj.data)
+tree=BVHTree.FromBMesh(with_clear_faces)
+for z in (2074.95,2075.20,2075.65,2076.56):
+    for y in (5.70,6.455,7.25,7.51,7.60):
+        a,b=local(7973.92,y,z),local(7973.31,y,z)
+        assert tree.ray_cast(a,(b-a).normalized(),(b-a).length)[0] is None,(y,z)
+with_clear_faces.free()
 
 obj.name='SM_CalicheBackyard'
 bpy.ops.object.select_all(action='DESELECT')

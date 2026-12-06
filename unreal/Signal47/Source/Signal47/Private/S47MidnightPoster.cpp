@@ -17,10 +17,10 @@
 
 namespace
 {
-	struct FBoard { const TCHAR* Key; const TCHAR* Title; FVector Center; };
+	struct FBoard { const TCHAR* Key; const TCHAR* Title; FVector Center; double FacingZ; bool WallMounted; };
 	const FBoard Boards[] = {
-		{TEXT("CustomerSigns"), TEXT("CALICHE MOTOR SERVICE   /   CUSTOMER NOTICES"), {7978.63,7.08,2069.96}},
-		{TEXT("CrewSigns"), TEXT("SERVICE DEPT.   /   CREW NOTICES"), {7977.45,7.72,2084.83}}
+		{TEXT("CustomerSigns"), TEXT("CALICHE MOTOR SERVICE   /   CUSTOMER NOTICES"), {7977.60,7.49,2066.27},1.,true},
+		{TEXT("CrewSigns"), TEXT("SERVICE DEPT.   /   CREW NOTICES"), {7977.45,7.72,2084.83},-1.,false}
 	};
 	const TCHAR* Styles[] = {TEXT("Motor service"), TEXT("County fair"), TEXT("Night radio")};
 	const uint32 Papers[] = {0xe8d3a1,0xe6ba76,0xb6c5ba};
@@ -38,7 +38,7 @@ namespace
 		Panel->SetupAttachment(Web->GetRootComponent());
 		Panel->SetDrawSize(Size); Panel->SetMobility(EComponentMobility::Movable);
 		Panel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Panel->SetWorldScale3D(FVector(Scale)); Panel->SetWorldRotation(FRotator(0,-90,0));
+		Panel->SetWorldScale3D(FVector(Scale));
 		Panel->SetManuallyRedraw(true); Panel->RegisterComponent();
 		return Panel;
 	}
@@ -81,15 +81,19 @@ void FS47MidnightPoster::Start(const FS47PosterPrint& Saved)
 			Part->SetWorldLocationAndRotation(S47Three::ToUE(Point),FRotator::ZeroRotator); Part->SetWorldScale3D(Scale);
 			Stands.Add(Part);
 		};
-		Timber(Center+FVector(0,0,.042),{1.48,.08,.73});
-		for(double X:{-.59,.59})
+		const auto& Board=Boards[I];
+		Timber(Center-FVector(0,0,Board.FacingZ*.042),{1.48,.08,.73});
+		if(!Board.WallMounted)
 		{
-			const double Height=Center.Y-.28-Floor;
-			Timber({Center.X+X,Floor+Height*.5,Center.Z+.06},{.065,.075,Height});
-			Timber({Center.X+X,Floor+.025,Center.Z+.06},{.16,.38,.05});
+			for(double X:{-.59,.59})
+			{
+				const double Height=Center.Y-.28-Floor;
+				Timber({Center.X+X,Floor+Height*.5,Center.Z+.06},{.065,.075,Height});
+				Timber({Center.X+X,Floor+.025,Center.Z+.06},{.16,.38,.05});
+			}
 		}
 		auto* Panel=MakePanel(M->Web.Get(),FVector2D(640,310),.225f); Rails[I]=Panel;
-		Panel->SetWorldLocation(S47Three::ToUE(Boards[I].Center));
+		Panel->SetWorldLocationAndRotation(S47Three::ToUE(Center),FRotator(0,Board.FacingZ*90.,0));
 		Panel->SetSlateWidget(SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
 			.BorderBackgroundColor(S47Game::C(0x604633)).Padding(7)
 			[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(S47Game::C(0xb59b6f))
@@ -127,7 +131,9 @@ void FS47MidnightPoster::Paint(const FS47PosterPrint& Print)
 
 void FS47MidnightPoster::Mount(int32 Board,double Offset)
 {
-	Sign->SetWorldLocation(S47Three::ToUE(Boards[Board].Center+FVector(Offset,-.04,-.012)));
+	const auto& Rail=Boards[Board];
+	Sign->SetWorldLocationAndRotation(S47Three::ToUE(Rail.Center+FVector(Offset,-.04,Rail.FacingZ*.012)),
+		FRotator(0,Rail.FacingZ*90.,0));
 	Sign->SetVisibility(true);
 }
 
@@ -136,10 +142,10 @@ bool FS47MidnightPoster::Target(int32& Board,double& Offset) const
 	if(!M->Player) return false;
 	const FVector Eye=S47Three::ToThree(M->Player->EyeUE());
 	const FVector Forward=S47Three::ToThree(M->Player->ForwardUE())*100.;
-	if(Forward.Z<.2) return false;
 	for(int32 I=0;I<UE_ARRAY_COUNT(Boards);++I)
 	{
 		const FVector Center=Boards[I].Center;
+		if(Forward.Z*Boards[I].FacingZ>=-.2) continue;
 		const double T=(Center.Z-Eye.Z)/Forward.Z;
 		if(T<0. || T>2.45) continue;
 		const FVector Delta=Eye+T*Forward-Center;
@@ -215,7 +221,7 @@ bool FS47MidnightPoster::Anchor(FName Key,FVector& Stand,FVector& Aim)
 {
 	for(const auto& Board:Boards) if(Key==FName(Board.Key))
 	{
-		Aim=Board.Center; Stand=Board.Center-FVector(0,0,1.4);
+		Aim=Board.Center; Stand=Board.Center+FVector(0,0,1.4*Board.FacingZ);
 		Stand.Y=Key==TEXT("CustomerSigns")?5.446:6.158; return true;
 	}
 	return false;

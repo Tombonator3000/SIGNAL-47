@@ -20,6 +20,10 @@ namespace
 {
 	constexpr double ShopFloor=5.446, Bay=6.158;
 	constexpr double Join=7972.975, Rear=7965.60, South=2065.975, North=2088.025, Divide=2077.975, StockSouth=2072.20;
+	// Shared by the physical rack, stock anchors and the front label.
+	constexpr double RackZ=2072.71, StockDeck=1.015, LowerDeck=.15, DeckHalfThickness=.027;
+	constexpr double RackRowX(int32 Row) { return 7967.67+1.32*Row; }
+	constexpr double AutoRackEnd=2074.90;
 	constexpr double ShopRoof=9.073, ShopCoping=9.393, BayRoof=10.503, BayCoping=10.823;
 	const TCHAR* Tag=TEXT("midnight:backrooms");
 	const TCHAR* Road=TEXT("road");
@@ -424,6 +428,15 @@ bool FS47MidnightBackrooms::OpenOriginalWall()
 	Colliders.RemoveAll([&](const FS47Rect& R)
 	{
 		if(!R.Id.StartsWith(TEXT("prop:gasStation:")) || R.MinX>7973.23 || R.MaxX<Join) return false;
+		if(FMath::IsNearlyEqual(R.MinZ,2071.67,.03) && FMath::IsNearlyEqual(R.MaxZ,2076.63,.03))
+		{
+			ReplacedWalls.Add(R);
+			auto Shortened=R;
+			Shortened.MaxZ=AutoRackEnd;
+			Shortened.Id=Tag;
+			Remainder.Add(Shortened);
+			return true;
+		}
 		double From=R.MinZ;
 		bool Cut=false;
 		for(int32 Index:{3,2,5})
@@ -533,6 +546,8 @@ void FS47MidnightBackrooms::BuildRear()
 		for(int Side:{-1,1})
 			Box(DoorAt(Index,Side*(D.Width*.5+.012),1.052),{.24,2.104,.024},TEXT("PaintBrown"));
 	}
+	// Close the clean end of the shortened, cream-painted sales rack.
+	Box({7973.425,ShopFloor+.93,AutoRackEnd-.023},{.454,1.86,.046},TEXT("ShelfCream"),true);
 	// The two floors meet only at the stair. Keep its level landing clear on both sides.
 	Wall(Rear+.16,7967.18,Divide-.065,Divide+.065,ShopFloor,ShopRoof);
 	Wall(7968.45,Join,Divide-.065,Divide+.065,ShopFloor,ShopRoof);
@@ -595,13 +610,31 @@ void FS47MidnightBackrooms::BuildRear()
 	for(double X:{7967.21,7967.95,7968.69,7969.43,7970.17,7970.91})
 		for(double Z:{2072.43,2072.99})
 			Box({X,ShopFloor+.78,Z},{.045,1.56,.045},TEXT("SteelDark"),true);
-	for(double H:{.15,.60,1.015,1.46})
-		Box({7969.06,ShopFloor+H,2072.71},{3.74,.054,.55},TEXT("Galv"),true);
+	for(double H:{LowerDeck,.64,StockDeck,1.46})
+		Box({7969.06,ShopFloor+H,RackZ},{3.74,2.*DeckHalfThickness,.55},TEXT("Galv"),true);
 	Block(7967.19,7970.94,2072.41,2073.01,Tag);
 	for(int32 I=0;I<3;++I)
 	{
-		const double X=7967.67+1.32*I;
-		Sign(I==0?TEXT("COLA"):I==1?TEXT("CHILE CRACKERS"):TEXT("AA BATTERIES"),{X,ShopFloor+.90,2073.004},90,8.f);
+		const double X=RackRowX(I);
+		Sign(I==0?TEXT("COLA"):I==1?TEXT("CHILE CRACKERS"):TEXT("AA BATTERIES"),{X,ShopFloor+.90,RackZ+.294},90,8.f);
+	}
+	// The cartons formerly perched at the sales-side opening belong on the top rack.
+	for(int32 I=0; I<2; ++I)
+	{
+		const TCHAR* Asset=I==0
+			? TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Box_02.SM_Box_02")
+			: TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Box_01.SM_Box_01");
+		if(auto* Mesh=LoadObject<UStaticMesh>(nullptr,Asset))
+		{
+			auto* C=Part<UStaticMeshComponent>();
+			C->SetStaticMesh(Mesh);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			const FBox Bounds=Mesh->GetBoundingBox();
+			const FVector At(RackRowX(I),ShopFloor+1.46+DeckHalfThickness,RackZ);
+			const double Scale=.35/FMath::Max(.01,Bounds.GetSize().GetMax()*.01);
+			C->SetWorldScale3D(FVector(Scale));
+			C->SetWorldLocation(S47Three::ToUE(At)-FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z)*Scale);
+		}
 	}
 	// The parts rack is opaque through standing eye height and leaves the route around both ends.
 	Box({7969.50,Bay+1.04,2082.94},{.64,2.08,1.84},TEXT("SteelDark"),true);
@@ -657,6 +690,7 @@ void FS47MidnightBackrooms::Stop()
 	for(double& Time:FlowTime) Time=0.;
 	M.Reset();
 }
+double FS47MidnightBackrooms::LowerShelfOffset() { return LowerDeck-StockDeck; }
 bool FS47MidnightBackrooms::Anchor(FName Key,FVector& Stand,FVector& Aim)
 {
 	struct FWalkMark {const TCHAR* Id; FVector At;};
@@ -671,8 +705,8 @@ bool FS47MidnightBackrooms::Anchor(FName Key,FVector& Stand,FVector& Aim)
 	const FName Stock[]={TEXT("BackStockCola"),TEXT("BackStockCrackers"),TEXT("BackStockBatteries")};
 	for(int32 I=0;I<3;++I) if(Key==Stock[I])
 	{
-		const double X=7967.12+I*1.42;
-		Stand={X,ShopFloor,2074.20}; Aim={X,ShopFloor+1.062,2072.71}; return true;
+		const double X=RackRowX(I);
+		Stand={X,ShopFloor,2074.20}; Aim={X,ShopFloor+StockDeck+DeckHalfThickness,RackZ}; return true;
 	}
 	auto DoorMark=[&](int32 I,double Delta)
 	{

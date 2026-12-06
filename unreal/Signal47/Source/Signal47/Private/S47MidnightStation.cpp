@@ -63,7 +63,7 @@ namespace S47MidnightYard
 		{TEXT("Shelf"), {7975.4,ShopFloor,2072.0}, {7975.65,6.80,2072.65}},
 		{TEXT("Spill"), {7987.4,4.38,2057.0}, {7987.3,4.385,2055.85}},
 		{TEXT("Litter"), {7978.2,ShopFloor,2067.7}, {7978.2,5.55,2068.45}},
-		{TEXT("Bin"), {7977.2,ShopFloor,2076.45}, {7977.15,6.05,2077.45}},
+		{TEXT("Bin"), {7980.75,ShopFloor,2075.76}, {7980.75,6.05,2076.86}},
 		{TEXT("Front"), {7981.75,ShopFloor,2067.21}, {7983.02,6.55,2067.21}},
 		{TEXT("Bay"), {7981.55,6.158,2083.1}, {7982.6,7.2,2083.1}},
 		{TEXT("Cover"), {7974.18,6.158,2085.51}, {7974.22,7.12,2084.32}},
@@ -2118,7 +2118,7 @@ struct FS47MidnightStation::FState
 	static FVector CaseRackOffset(int Row)
 	{
 		// The prepaid driver's crate occupies the right end of the lower battery rack.
-		return FVector(Row==2 ? -.22 : 0.,-.8495,-.01);
+		return FVector(Row==2 ? -.22 : 0.,FS47MidnightBackrooms::LowerShelfOffset(),-.01);
 	}
 	FMark ParkedCase(int Row) const
 	{
@@ -4353,7 +4353,7 @@ bool FS47MidnightStation::Use()
 			}
 			Crate->AttachToComponent(S.M->Web->GetRootComponent(),FAttachmentTransformRules::KeepWorldTransform);
 			const FVector Shelf{Marks[2].Aim.X+.62,ShopFloor+1.35+.26,Marks[2].Aim.Z};
-			const FVector Landed=ToBackroom ? S.StockBins[2].Aim+FVector(.35,-.5895,.0) : Shelf;
+			const FVector Landed=ToBackroom ? S.StockBins[2].Aim+FVector(.35,FS47MidnightBackrooms::LowerShelfOffset(),.0) : Shelf;
 			Crate->SetWorldLocationAndRotation(S47Three::ToUE(Landed)-Offset,FRotator::ZeroRotator);
 			S.CrateShelved=true; S.Hand=EHand::Empty;
 			S.UpdateStockDisplay();

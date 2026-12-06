@@ -31,7 +31,7 @@ namespace
 	bool bErrand=false;
 	constexpr double ShopFloor=5.446;
 	const FVector2D GasDoor(7983.075,2067.20), Driver(7981.10,2068.88), ClerkTill(7981.10,2071.46);
-	const FVector2D StockShelf(7976.95,2071.92), Fridge(7978.47,2075.30);
+	const FVector2D StockShelf(7976.95,2071.92), Fridge(7976.90,2076.40);
 	const FVector Counter(7981.23,6.405,2069.93);
 	const TCHAR* CassetteShell=TEXT("/Game/Free/Town/gas_station/Materials/M_Black");
 	const TCHAR* CreamPaper=TEXT("/Game/ArchiveProps/Materials/M_ArchiveProps_Paper");
@@ -174,7 +174,7 @@ namespace
 			{
 				StepClerk(Step);
 				DrawPerson(Clerk,ClerkAt,ClerkHeading,Visit==EVisit::Coming);
-				if(Patron.Root.IsValid()) DrawPerson(Patron,Fridge,175.,false);
+				if(Patron.Root.IsValid()) DrawPerson(Patron,Fridge,90.,false);
 			}
 			UpdateView();
 			if(FParse::Param(FCommandLine::Get(),TEXT("S47BroadcastErrandLog")) && Now>=NextLog)
@@ -425,7 +425,7 @@ namespace
 					Walker->Web->CollidersMutable(TEXT("road")).Add({Air.X-.82,Air.X+.82,Air.Y-1.76,Air.Y+1.76,TEXT("broadcast:parked-jeep")});
 				}
 			}
-			else if(Variant==1) Person(Patron,TEXT("patron"),Fridge,175.);
+			else if(Variant==1) Person(Patron,TEXT("patron"),Fridge,90.);
 			auto* Lamp=Part<UPointLightComponent>();
 			Lamp->SetWorldLocation(S47Three::ToUE(7981.1,ShopFloor+2.52,2069.85));
 			Lamp->SetIntensityUnits(ELightUnits::Lumens); Lamp->SetIntensity(210.f); Lamp->SetAttenuationRadius(420.f);

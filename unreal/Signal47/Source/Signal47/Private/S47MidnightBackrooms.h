@@ -29,6 +29,7 @@ public:
 	static bool InWorkArea(const FVector2D& At);
 	int32 DoorBits() const { return OpenDoors; }
 	void MirrorDoors(int32 Bits);
+	static double LowerShelfOffset();
 	static bool Anchor(FName Key,FVector& Stand,FVector& Aim);
 
 private:
