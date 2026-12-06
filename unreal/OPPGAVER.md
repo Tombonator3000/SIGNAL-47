@@ -16,6 +16,8 @@ Kl. 00.42. I d291 nådde første spiller kvittering på 33 sekunder. Kunden og v
 
 D291 installert 06.12.2026 kl. 02.10 fra `547afb1135a7c0645aba3716e02f04edf6150129`. Sju isolerte ruter besto i Linux-pakken. Skadedyrvakta ble prøvd både ved full fangst og ved tidsavbrudd. To separate spillprosesser delte én kvittering på 2,90 dollar etter at gulvbetjenten kom inn midt i handelen. Den installerte selvtesten besto 10582 sjekker. Alle 328 filene i spillerens Saved var uendret. Neste prøve går fra kassa via verkstedet til lageret og begge toalettene, gjennom varetelling og påfylling, og tilbake til salg. Under jakt prøves den andre lagerutgangen. Romagenten eier rom og dører, butikkagenten telling og vareflyt, prøveagenten gangprøven og koordinatoren jegerruten og flettegaten.
 
+D292 er installert. Neste vakt prøver gjestens ferdsel i bakrommet, varetrykk fra lager til kasse, delt intervju og avløsers lønnskrav.
+
 ## Caliche, fysisk kassavakt og serviceklubb, 5. desember
 
 Grunnlag d288 på `4ad22a7c4`. Fire eksisterende arbeidskopier. Kassabetjening og butikkgulv, kundesamtale og skranke-PC har hver sin eier i hovedkopien på `codex/caliche-kassavakt-1205`. Koordinator eier serviceklubb, integrasjon og spilleprøven. Leveringsagenten eier Unreal-køen.

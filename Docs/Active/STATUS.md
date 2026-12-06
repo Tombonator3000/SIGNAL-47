@@ -6,6 +6,10 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Caliche Night Shift i 0.9.292 (d292)
+
+Installert 06.12.2026 kl. 04.03 fra `b439be106cfd507defb41c43819f5527a8bb0a2c` på `codex/ufo-historie-runde11-20261128`. I Linux-pakken gikk betjenten fra kassa gjennom verkstedet og begge toalettene, kastet papirrullen og fullførte samme salg etter returen ut bakdøra. På vakt fem ble én feiltelling rettet, én mottatt vare lagt på riktig hylle og tatt av en kunde. Oppgjøret førte $1,50 én gang. Under jakt fulgte alien inn på lageret. Nordveggen brøt sikten mens betjenten gikk rundt dørkarmen. Gårdsplassen har en skiltet vei tilbake til pumpene. Prøvene kjøres på egne profiler. Installasjonen bevarte 328 filer i spillerens Saved.
+
 ## Caliche Night Shift i 0.9.291 (d291)
 
 Installert 06.12.2026 kl. 02.10 fra `547afb1135a7c0645aba3716e02f04edf6150129` på `codex/ufo-historie-runde11-20261128`. Betjenten kan ta imot et fysisk kort ved skanneren og se kunden gå ut med vareposen. Hender og pistol deler et utstyrsbelte. Ved sikting får én kunde eller vare et omriss. En annen spiller kan delta fysisk ved disken.
