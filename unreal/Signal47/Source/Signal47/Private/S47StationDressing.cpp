@@ -104,6 +104,7 @@ void FS47StationDressing::Build(UStaticMeshComponent* Station)
 	for (const TWeakObjectPtr<UStaticMeshComponent>& C : Comps)
 		if (UStaticMeshComponent* P = C.Get()) P->DestroyComponent();
 	Comps.Reset();
+	Models.Reset();
 	W->CollidersMutable(SSD::Walk).RemoveAll([](const FS47Rect& R) { return R.Id.StartsWith(TEXT("cosmos:")); });
 	bVisible = true;
 
@@ -173,6 +174,7 @@ void FS47StationDressing::Build(UStaticMeshComponent* Station)
 		C->AttachToComponent(Station, FAttachmentTransformRules::KeepRelativeTransform);
 		C->SetRelativeTransform(FTransform(Rot, S47Three::ToUE(Pc.Town - Origin) - Anchor, FVector(Pc.Scale)));
 		Comps.Add(C);
+		Models.Add(FName(*Pc.Id),C);
 		if (Pc.bCollide)
 		{
 			// the walk block from its bounds, as AS47Props::AddCollider does (Unreal x is three's x, Unreal y three's z)
@@ -190,6 +192,12 @@ void FS47StationDressing::Build(UStaticMeshComponent* Station)
 	if (Comps.Num()) UE_LOG(LogS47StationDressing, Display, TEXT("S47: station dressing: %d pieces in the shop (%d of them old stand-ins), %d in the way"), Comps.Num(), Standins, Blocks);
 	if (Waiting) UE_LOG(LogS47StationDressing, Display, TEXT("S47: station dressing: %d real models wait until the station model has their stand-ins as parts of their own (a new Blender build, then Tools/freemodels/import_free.sh)"), Waiting);
 	++Builds;
+}
+
+UStaticMeshComponent* FS47StationDressing::PlacedModel(FName Id) const
+{
+	const auto* Model=Models.Find(Id);
+	return bVisible && Model ? Model->Get() : nullptr;
 }
 
 void FS47StationDressing::Step()

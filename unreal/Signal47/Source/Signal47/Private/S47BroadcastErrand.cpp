@@ -117,6 +117,7 @@ namespace
 			if(!HasKeyboardFocus() || (!FSlateApplication::Get().IsActive() && !TestPad)) { Keys.Reset(); return; }
 			if(TickFloor) TickFloor();
 			const double Step=FMath::Min(double(Dt),.12);
+			StoreRooms.StepFixtures(Step);
 			const auto Look=S47Gamepad::Look(Step,Walker->PadLookSpeed,Walker->bPadInvertY);
 			Yaw+=Look.X+((Keys.Contains(EKeys::Right)?1.:0.)-(Keys.Contains(EKeys::Left)?1.:0.))*Step*1.8;
 			Pitch=FMath::Clamp(Pitch-Look.Y,-1.25,1.15);
@@ -135,12 +136,8 @@ namespace
 					constexpr double FrontThreshold=7982.63, BackPassage=2077.15;
 					const bool AtFront=Delta.X>0. && From.X+Delta.X>FrontThreshold && FMath::Abs(From.Y-GasDoor.Y)<.8;
 					const bool AtBack=Delta.Y>0. && From.Y+Delta.Y>BackPassage;
-					const bool AtPublic=Delta.X>0. && From.X+Delta.X>7982.64 && From.X<7983. && FMath::Abs(From.Y-2064.37)<.88;
-					const bool AtReceiving=Delta.Y<0. && From.Y+Delta.Y<2060.16 && From.Y>2059.70 && FMath::Abs(From.X-7975.23)<.88;
-					if(AtFront || AtBack || AtPublic || AtReceiving)
+					if(AtFront || AtBack)
 					{
-						if(AtPublic) Delta.X=FMath::Max(0.,7982.64-From.X);
-						if(AtReceiving) Delta.Y=FMath::Min(0.,2060.16-From.Y);
 						if(AtFront) Delta.X=FMath::Max(0.,FrontThreshold-From.X);
 						if(AtBack) Delta.Y=FMath::Max(0.,BackPassage-From.Y);
 						Line=TEXT("Clerk: Hold up! Your purchase and the receipt are still on the counter."); LineLeft=3.;
@@ -153,7 +150,9 @@ namespace
 			OpenNearbyDoors();
 			const FVector2D At=Feet();
 			const bool InRadio=InsideRadio(At);
-			const bool InShop=At.X<=GasDoor.X-.08 && At.X>=7973. && At.Y>=2059.8 && At.Y<=2077.75;
+			const bool InSales=At.X<=GasDoor.X-.08 && At.X>=7973. && At.Y>=2066. && At.Y<=2077.75;
+			const bool InAnnex=At.X>=7966.73 && At.X<=7972.95 && At.Y>=2067.35 && At.Y<=2077.35;
+			const bool InShop=InSales || InAnnex;
 			if(bFromStudioWalk)
 			{
 				// Allow a little depth into the doorway before switching, so the player emerges on its inner side.
@@ -164,7 +163,7 @@ namespace
 			if(InShop) ChangeZone(2);
 			else if(InRadio) ChangeZone(0);
 			else ChangeZone(1);
-			if(Zone==2 && Variant==1 && !Heard && Range(Fridge)<4.)
+			if(InSales && Variant==1 && !Heard && Range(Fridge)<4.)
 			{
 				Heard=true; Line=TEXT("The customer hums three notes from the 1420 station ID, a beat early."); LineLeft=4.;
 				if(AudioZone) AudioZone(4);
@@ -492,7 +491,9 @@ namespace
 			if(!bFromStudioWalk && AtDesk() && Visit!=EVisit::Paid && (Meters>.60 || Visit==EVisit::Carrying)) return Key+TEXT("   Sit down at the mixing desk");
 			if(FacingRadioExit()) return Key+TEXT("   Open the station door");
 			const int32 Door=StoreRooms.FacingDoor(Camera->GetActorLocation(),Camera->GetActorForwardVector());
-			if(Door!=INDEX_NONE) return Key+TEXT("   ")+((StoreRooms.DoorBits()&(1<<Door)) ? TEXT("Close washroom door") : TEXT("Open washroom door"));
+			if(Door!=INDEX_NONE) return Key+TEXT("   ")+FS47MidnightBackrooms::DoorAction(Door,(StoreRooms.DoorBits()&(1<<Door))!=0);
+			const int32 Fixture=StoreRooms.FixtureAtView(Camera->GetActorLocation(),Camera->GetActorForwardVector());
+			if(Fixture!=INDEX_NONE) return Key+TEXT("   ")+StoreRooms.FixturePrompt(Fixture);
 			if(LineLeft>0.) return Line;
 			if(bBrowseOnly)
 			{
@@ -521,6 +522,8 @@ namespace
 			if(const auto* Exit=FacingRadioExit()) { OpenRadioExit(Exit); return; }
 			const int32 Door=StoreRooms.FacingDoor(Camera->GetActorLocation(),Camera->GetActorForwardVector());
 			if(Door!=INDEX_NONE) { StoreRooms.SetDoor(Door,(StoreRooms.DoorBits()&(1<<Door))==0,Feet(),{}); return; }
+			const int32 Fixture=StoreRooms.FixtureAtView(Camera->GetActorLocation(),Camera->GetActorForwardVector());
+			if(Fixture!=INDEX_NONE) { StoreRooms.RunFixture(Fixture); return; }
 			if(bBrowseOnly || !AtTill()) return;
 			if(Visit==EVisit::Ready)
 			{

@@ -12,7 +12,15 @@ class FS47MidnightBackrooms
 public:
 	void Start(US47Main* Owner);
 	void Stop();
+	static constexpr int32 DoorCount=5;
+	static FString DoorAction(int32 Index,bool Open);
 	void Power(bool On);
+	int32 FixtureAtView(const FVector& Eye,const FVector& Forward) const;
+	FString FixturePrompt(int32 Index) const;
+	bool RunFixture(int32 Index);
+	int32 RunningFixtures() const;
+	void MirrorFixtures(int32 Mask);
+	void StepFixtures(double Dt);
 	FString DoorPrompt() const;
 	bool UseDoor(const TOptional<FVector2D>& Partner);
 	int32 FacingDoor(const FVector& Eye,const FVector& Forward) const;
@@ -26,6 +34,7 @@ private:
 	void DoorState(int32 Index,bool Open);
 	int32 FacingDoor() const;
 	void Cubicle(int32 Index);
+	void WestWing();
 	void ClearGroundCover();
 	void RestoreGroundCover();
 	struct FIndoorPlant
@@ -38,7 +47,7 @@ private:
 	TWeakPtr<class FS47Flora> RoadFlora;
 	void Light(double X,double Z,double Ceiling,double Radius,float Lumens);
 	void Wall(double X0,double X1,double Z0,double Z1,double Bottom,double Top);
-	void Floor(double X0,double X1,double Z0,double Z1,double Y0,double Y1);
+	void Floor(double X0,double X1,double Z0,double Z1,double Y0,double Y1,bool AlongX=false);
 	void Block(double X0,double X1,double Z0,double Z1,const FString& Id);
 	void Sign(const TCHAR* Words,FVector At,double Yaw,float Cm);
 	UStaticMeshComponent* Box(FVector Centre,FVector Size,const TCHAR* Material,bool Solid=false);
@@ -48,6 +57,8 @@ private:
 	TArray<TWeakObjectPtr<USceneComponent>> Parts;
 	TArray<TWeakObjectPtr<UPointLightComponent>> Lights;
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Tubes;
-	TWeakObjectPtr<UStaticMeshComponent> Leaves[2], Grips[2];
-	int32 OpenDoors=0;
+	TWeakObjectPtr<UStaticMeshComponent> Leaves[DoorCount], Grips[DoorCount];
+	TWeakObjectPtr<UStaticMeshComponent> Fixtures[4], Water[4];
+	double FlowTime[4]={};
+	int32 MirroredWater=0, OpenDoors=0;
 };

@@ -52,11 +52,13 @@ public:
 	static FUse Decide(bool bModelHere, bool bHasStandin, bool bStandinHere, bool bWait);
 
 	int32 Shown() const { return Comps.Num(); }
+	UStaticMeshComponent* PlacedModel(FName Id) const;
 
 private:
 	US47Main* M = nullptr;
 	TWeakObjectPtr<UStaticMeshComponent> BuiltFor;
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Comps;
+	TMap<FName,TWeakObjectPtr<UStaticMeshComponent>> Models;
 	bool bVisible = false;
 	int32 Builds = 0;
 	void Build(UStaticMeshComponent* Station);

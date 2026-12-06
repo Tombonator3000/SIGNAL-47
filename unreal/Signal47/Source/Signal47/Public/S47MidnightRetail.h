@@ -67,6 +67,7 @@ private:
 	int TakeAvailable(int Rows,bool FromReserve,int* HandPacksAtTill);
 	int FreeShelf(int Row) const;
 	int FreeReserve(int Row) const;
+	int FreeBackstock(int Row) const;
 	int AtTill[2]{}, HandAtTill[2]{};
 	std::array<int,3> Paid{}, Restored{};
 	std::array<int,RowCount> OnShelf{2, 2, 2};

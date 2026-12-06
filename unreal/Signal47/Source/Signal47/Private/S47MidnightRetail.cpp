@@ -56,6 +56,10 @@ int FS47MidnightRetail::FreeReserve(int Row) const
 {
 	return RowCapacity-Reserve[Row]-((AtTill[1]>>Row)&1);
 }
+int FS47MidnightRetail::FreeBackstock(int Row) const
+{
+	return BinCapacity-Bins[Row]-(Carrying==Row ? 1 : 0);
+}
 
 int FS47MidnightRetail::PickForCounter(int Rows,bool FromReserve)
 {
@@ -157,7 +161,7 @@ bool FS47MidnightRetail::CanReceiveDelivery(bool ToBackroom) const
 {
 	if (Received) return false;
 	for (int Row=0; Row<RowCount; ++Row)
-		if ((ToBackroom || FreeReserve(Row)<=0) && Bins[Row]>=BinCapacity) return false;
+		if ((ToBackroom || FreeReserve(Row)<=0) && FreeBackstock(Row)<=0) return false;
 	return true;
 }
 bool FS47MidnightRetail::ReceiveDelivery(bool ToBackroom)
@@ -193,7 +197,7 @@ bool FS47MidnightRetail::ReceivePurchasedPack(int Row)
 int FS47MidnightRetail::ReceivePurchased(int Row,int Offered)
 {
 	if(Row<0 || Row>=RowCount || Offered<=0) return 0;
-	const int Space=BinCapacity-Bins[Row]-(Carrying==Row ? 1 : 0);
+	const int Space=FreeBackstock(Row);
 	if (Space<=0) return 0;
 	const int ReceivedNow=Offered<Space ? Offered : Space;
 	Bins[Row]+=ReceivedNow;
@@ -297,6 +301,11 @@ bool FS47MidnightRetail::SelfTest()
 	if (!HeldBin.PackCarton() || HeldBin.Remaining()!=2 || HeldBin.Backstock(0)!=3 ||
 		!HeldBin.Place(1) || !HeldBin.Place(2) || HeldBin.CanPackCarton() || HeldBin.StockWorkDone()) return false;
 	if (!HeldBin.SignCount(0,3) || !HeldBin.PickPack(0) || !HeldBin.ShelfPack(0) || !HeldBin.StockWorkDone()) return false;
+	FS47MidnightRetail ReceivingWithPack;
+	if (ReceivingWithPack.ReceivePurchased(0,2)!=2 || !ReceivingWithPack.SignCount(0,BinCapacity) ||
+		!ReceivingWithPack.PickPack(0) || ReceivingWithPack.ReceiveDelivery(true) ||
+		ReceivingWithPack.Backstock(1)!=3 || !ReceivingWithPack.ReturnPack(0) ||
+		ReceivingWithPack.Backstock(0)!=BinCapacity || !ReceivingWithPack.ReceiveDelivery(false)) return false;
 	FS47MidnightRetail Visitor;
 	if (Visitor.LoseUnpaidCola() || Visitor.ReturnUnpaidCola(false)) return false;
 	if (!Visitor.SignCount(0,3) || !Visitor.PickPack(0) || !Visitor.ShelfPack(0) ||

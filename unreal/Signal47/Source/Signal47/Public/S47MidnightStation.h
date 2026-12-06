@@ -167,6 +167,11 @@ public:
 	void MirrorPower(bool Powered);
 	int32 WashroomDoors() const;
 	void MirrorWashroomDoors(int32 Bits);
+	int32 WashFixtureAt(const FVector& Eye,const FVector& Forward) const;
+	FString WashFixturePrompt(int32 I) const;
+	bool UseWashFixture(int32 I,const FVector& Eye,const FVector& Forward);
+	int32 RunningWashFixtures() const;
+	void MirrorWashFixtures(int32 Mask);
 	int32 WashroomDoorAtView(const FVector& Eye,const FVector& Forward) const;
 	bool SetPartnerWashroomDoor(int32 Index,bool Open,const FVector& Eye,const FVector& Forward);
 	void MirrorSidearm(bool OnTray);

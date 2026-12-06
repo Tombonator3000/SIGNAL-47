@@ -1191,7 +1191,7 @@ void FS47MidnightShift::OpenStationBook(bool bShelfLog)
 			Rows.Add(Forms::Ink(FString::Printf(TEXT("CALICHE SUPPLY / Mixed grocery lot %s / available %s"),*Money(Quote),*Money(BuyingCash()))));
 			const int RetailValue=FS47MidnightRetail::SupplierCaseSize*(FS47MidnightCounter::UnitPriceCents(6)+FS47MidnightCounter::UnitPriceCents(1)+FS47MidnightCounter::UnitPriceCents(2));
 			Rows.Add(Forms::Note(FString::Printf(TEXT("Shelf value if all 45 units sell: %s."),*Money(RetailValue))));
-			Rows.Add(Forms::Note(TEXT("Three cases of 15: cola, chile crackers and AA batteries. Open the service shutter, then carry each case to its bin. Unpack what fits; the rest stays on the lower rack.")));
+			Rows.Add(Forms::Note(TEXT("Three cases of 15: cola, chile crackers and AA batteries. Open the west receiving door, then carry each case to its labelled bin. Unpack what fits; the rest stays on the lower rack.")));
 			if (Stage==EStage::Serving || Stage==EStage::BetweenVisits)
 			{
 				Rows.Add(Forms::PaperKey(Button(TEXT("Buy three cases / 45 units"),[Weak] {
@@ -1417,6 +1417,20 @@ void FS47MidnightShift::OpenReport()
 void FS47MidnightShift::Step(double Dt)
 {
 	if (Stage == EStage::Off) return;
+	// Passive telemetry for the physical controller route in an isolated test profile.
+	static const bool TraceWalk=FParse::Param(FCommandLine::Get(),TEXT("S47WestWalkLog"));
+	if(TraceWalk && M->Player)
+	{
+		static double LastSample=0.;
+		const double Now=FPlatformTime::Seconds();
+		if(Now-LastSample>=.10)
+		{
+			LastSample=Now;
+			const auto* W=M->Player.Get();
+			UE_LOG(LogTemp,Display,TEXT("S47 west walk: x=%.3f z=%.3f yaw=%.4f pitch=%.4f doors=%d"),
+				W->Pos.X,W->Pos.Z,W->Yaw,W->Pitch,Station->WashroomDoors());
+		}
+	}
 	if(CountyCaption && !CountyCaption->GetVisibility().IsVisible()) RemoveCountyCaption();
 	if(bCountyFloor) { Station->StepCountyFloor(Dt); FuelCard->Step(Dt); return; }
 	Station->StepDriverSpeech(Dt);
