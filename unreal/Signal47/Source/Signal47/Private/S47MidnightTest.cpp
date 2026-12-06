@@ -669,7 +669,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(M->Midnight->Stage==Stage::Hunt) { M->Midnight->Station->ProbeBackroomHuntForTest(Dt); return; }
 		if(M->Midnight->Stage==Stage::Report) { Fail(TEXT("The tracker caught the clerk before the rear exit was clear")); return; }
 	}
-	if (Now < Next) return;
+	// The physical hearing test reacts to the same live movement frame as the hunter.
+	// Discrete checkout actions retain their usual inter-press delay.
+	const bool HearingOnFloor=Entered && Listen && M->Midnight && M->Midnight->Stage==Stage::Hunt;
+	if (Now < Next && !HearingOnFloor) return;
 	Next = Now + .12;
 	if (!Entered)
 	{

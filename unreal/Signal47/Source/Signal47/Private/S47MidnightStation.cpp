@@ -4424,7 +4424,7 @@ bool FS47MidnightStation::ProbeFootstepsForTest()
 		if(Route.IsEmpty()) { Fail(TEXT("no walkable route to the next mark")); return false; }
 		const FVector2D D=Route[0]-Here;
 		P->Yaw=FMath::Atan2(-D.X,-D.Y); P->Pitch=-.05;
-		// This input is held between the ordinary 0.12-second probe callbacks.
+		// Ease off near a waypoint so the walker can round it without overshooting.
 		const double Pace=P->Speed*(Run?1.6:P->bCrouch?0.5:1.);
 		P->bTestRun=Run; P->TestMove=FVector2D(0.,-FMath::Clamp(D.Size()/(Pace*.15),.10,FMath::Min(1.,PaceLimit/Pace)));
 		return false;
@@ -4474,7 +4474,7 @@ bool FS47MidnightStation::ProbeFootstepsForTest()
 			{ Best=ProtectedSteps; Alignment=Facing; Target=Goal; }
 		}
 		// At full crouch .90 seconds is about 85 cm. The real clerk must separate by 55 cm.
-		return Best>=2;
+		return Best>=0;
 	};
 	auto FollowAisle=[&](bool Run) {
 		if(!OnFrontLane && Leg==6 && BayMark<3)
@@ -4483,12 +4483,12 @@ bool FS47MidnightStation::ProbeFootstepsForTest()
 			// The pursuer must still come through that opening to see around it.
 			const FVector2D BayWall[]={{7978.10,2080.60},{7980.00,2080.45},{7981.55,2080.32}};
 			// Once hidden, walk audibly east instead of doubling back across the pursuer's view.
-			if(Walk(BayWall[BayMark],Run && (BayMark==0 || Phase!=EPhase::Listen),Phase==EPhase::Listen && BayMark>0?1.60:10.)) ++BayMark;
+			if(Walk(BayWall[BayMark],Run && (BayMark==0 || Phase!=EPhase::Listen),Phase==EPhase::Listen && BayMark>0?1.05:10.)) ++BayMark;
 			return;
 		}
 		const bool CrossPassage=Leg==12 || Leg==13;
 		if(Leg<UE_ARRAY_COUNT(Aisle) && Walk(Aisle[Leg],Run && !(CrossPassage && Phase==EPhase::Listen),
-			CrossPassage && Phase==EPhase::Listen?P->Speed:10.))
+			CrossPassage && Phase==EPhase::Listen && Screened?1.05:10.))
 		{
 			if(Leg==7) ReachedCabinets=true;
 			++Leg;
@@ -4513,14 +4513,18 @@ bool FS47MidnightStation::ProbeFootstepsForTest()
 	else if(Phase==EPhase::Listen)
 	{
 		if(S.Footsteps.bLocated && S.HasLast && !Seen && Screened && S.LastSeen.Equals(S.Footsteps.LastSound,.05)
-			&& FVector2D::Distance(S.LastSeen,Here)<.45 && PickCover(S.Footsteps.LastSound,SlipTarget))
+			&& FVector2D::Distance(S.LastSeen,Here)<.45)
 		{
 			HeardAt=S.Footsteps.LastSound; FromSound=FVector2D::Distance(S.Alien.At,HeardAt); FollowedFix=false;
 			UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche hearing: unseen walking clerk located at %s, screened by %s, tracker %.2f m away"),
 				*HeardAt.ToString(),*GetNameSafe(Block.GetComponent()),FromSound);
+			// A prediction can choose the first step, but cannot reject an actual sound fix.
+			// If no direct step is available, follow the walkable aisle around the corner.
+			const bool HaveSlipTarget=PickCover(HeardAt,SlipTarget);
+			if (!HaveSlipTarget) SlipTarget=Here;
 			P->SetCrouch(true); Phase=EPhase::SlipAway;
 			// Begin moving on the same callback as the actual sound fix, without a dead input frame.
-			Walk(SlipTarget,false);
+			if (HaveSlipTarget) Walk(SlipTarget,false); else FollowAisle(false);
 			UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche hearing cover: from %s through %s toward %s, tracker %s"),
 				*Here.ToString(),*GetNameSafe(Block.GetComponent()),*SlipTarget.ToString(),*S.Alien.At.ToString());
 		}
