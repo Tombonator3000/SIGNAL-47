@@ -2019,10 +2019,8 @@ void US47Flow::BroadcastView(FName Spot)
  if (!S47TownRemodel::Point(TEXT("radio"),Spot.ToString(),Eye,&Target)) return;
  const bool bReading = Spot == TEXT("tape_shelf");
  S47TownRemodel::SetRadioArchiveReading(bReading);
- FVector Bench;
- if (bReading && S47TownRemodel::Point(TEXT("radio"),TEXT("splice_bench"),Bench))
-  Eye = FMath::Lerp(Eye,Bench,.50);
  Eye.Y += 1.55;
+ if (bReading) S47TownRemodel::CameraView(TEXT("radio"),TEXT("radio-archive-aisle"),Eye,Target);
  const FVector Direction=S47Three::ToUE(Target)-S47Three::ToUE(Eye);
  TitleCamera->SetActorLocationAndRotation(S47Three::ToUE(Eye),Direction.Rotation());
  TitleCamera->GetCameraComponent()->SetFieldOfView(82.f);

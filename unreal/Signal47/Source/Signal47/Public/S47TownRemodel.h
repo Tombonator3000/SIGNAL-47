@@ -128,6 +128,7 @@ namespace S47TownRemodel
  // SCEN-SHADOWMAN-20261121: the projector runs by itself in a house that is shut (its "show" group lit, the screen white, the beam in the
  // hall: the contract's own hall_beam and projector_beam), until it is put out again. The film, if any, is the house's; with none the
  // screen is a blank white frame that SetGroupFlicker("show", ...) makes flicker. False: no such building standing.
+ bool CameraView(const FString& Building,const FString& Id,FVector& Eye,FVector& Target);
  void SetRadioArchiveReading(bool bReading);
  bool SetShowForced(const FString& Building, bool bOn);
  bool ShowForced(const FString& Building);

@@ -1599,7 +1599,7 @@ namespace
     // (look2: a night lux may also come from _look.json night_lux.<building>.<room>: the feed's store and bay bulbs that should light)
     const double LookNight = S47J::Num(S47J::Obj(S47J::Obj(Look(), TEXT("night_lux")), *B.Plan.Id), *R->Id, -1);
     const double NightLux = R->NightLux >= 0 ? R->NightLux : LookNight;
-    const double Lux = B.bArchiveReading && R->Id == TEXT("archive") ? 80. : bNight && NightLux >= 0 ? NightLux : R->Lux >= 0 ? R->Lux : LookLux(B.Plan.Id, *R);
+    const double Lux = B.bArchiveReading && R->Id == TEXT("archive") ? 3.5 : bNight && NightLux >= 0 ? NightLux : R->Lux >= 0 ? R->Lux : LookLux(B.Plan.Id, *R);
     const double Area = FMath::Max(1., (R->R.X1 - R->R.X0) * (R->R.Y1 - R->R.Y0));
     const double Over = bNight && NightLux >= 0 ? Pair.Value : All.FindRef(Pair.Key);
     const double F = Pair.Value > 1 && Over > 1 ? FMath::Clamp(Lux * Area / (.5 * Over), .01, 1.) : 0;
@@ -1963,6 +1963,20 @@ bool SetGroupFlicker(const FString& Building, const FString& Group, const FStrin
  UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: group %s flickers (%s) for %.1f s"), *B->Plan.Id, *Group, *Curve, Seconds);
  return true;
 }
+bool CameraView(const FString& Building,const FString& Id,FVector& Eye,FVector& Target)
+{
+ const FBuilt* B = FindOn(Building);
+ if (!B) return false;
+ for (const FView& View : B->Plan.Views)
+ {
+  if (View.Name != Id) continue;
+  Eye = B->Plan.World(View.At.X,View.At.Y,View.At.Z);
+  Target = B->Plan.World(View.Look.X,View.Look.Y,View.Look.Z);
+  return true;
+ }
+ return false;
+}
+
 void SetRadioArchiveReading(bool bReading)
 {
  FBuilt* B = FindOn(TEXT("radio"));
