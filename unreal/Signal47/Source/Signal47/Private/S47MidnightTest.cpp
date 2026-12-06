@@ -710,6 +710,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(!Click(TEXT("Motor pool index")) || S->TerminalAccount!=Driver
 				|| S->Counter->RetainedStatement()!=PreservedCarbon || !Click(TEXT("Close")) || M->UI->Modal())
 			{ Fail(TEXT("Closing the 3278 lost the current case or kept the keyboard")); return; }
+			LastMark=NAME_None; // The interview turned the walker toward the driver. Aim back at the physical terminal.
 			break;
 		case 10:
 			if(!Use(TEXT("Terminal"),TEXT("Use county records terminal"))) return;

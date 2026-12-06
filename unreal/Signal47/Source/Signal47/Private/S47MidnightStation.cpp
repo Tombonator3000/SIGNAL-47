@@ -3562,12 +3562,24 @@ void FS47MidnightStation::ProbeBackroomHuntForTest(double Dt)
 			FScreenshotRequest::RequestScreenshot(Folder/TEXT("tracker-service-passage.png"),true,false);
 		Phase=2;
 	}
-	const FVector2D Route[]={{7984.95,2089.55},{7980.4,2090.05},{7980.4,2094.1},{7980.4,2096.9},{7977.2,2096.9}};
+	// Follow the ordinary return route around the parked yard gate and the outside corner.
+	// Both actors can see across the unobstructed middle of the yard.
+	const FVector2D Route[]={{7984.95,2089.55},{7980.4,2090.05},{7980.4,2094.1},{7980.4,2096.98},
+		{7987.0,2096.98},{7987.0,2093.5},{7987.0,2083.0}};
 	SawRearPassage |= S.Alien.At.Y>=2088.7;
 	const double Floor=P->GroundAt(S.Alien.At.X,S.Alien.At.Y,ShopFloor);
-	const FVector Eye=S47Three::ToUE(S.Alien.At.X,Floor+1.45,S.Alien.At.Y);
+	const FVector Eye=S47Three::ToUE(S.Alien.At.X,Floor+1.55,S.Alien.At.Y);
 	FHitResult Cover;
-	if(SawRearPassage && S.VisibleHit(Eye,P->EyeUE(),Cover,true) && Cover.Distance+15.<FVector::Dist(Eye,P->EyeUE())) BrokeSight=true;
+	if(!BrokeSight && SawRearPassage && S.Lost>0. && S.VisibleHit(Eye,P->EyeUE(),Cover,true)
+		&& Cover.GetComponent() && Cover.Distance+15.<FVector::Dist(Eye,P->EyeUE()))
+	{
+		BrokeSight=true;
+		UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche rear pursuit: clerk %s hunter %s sight blocked by %s at %.0f cm, lost %.2f s"),
+			*Here.ToString(),*S.Alien.At.ToString(),*GetNameSafe(Cover.GetComponent()),Cover.Distance,S.Lost);
+		FString Folder;
+		if(FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),Folder) && Folder.StartsWith(TEXT("/tmp/")))
+			FScreenshotRequest::RequestScreenshot(Folder/TEXT("tracker-yard-cover.png"),true,false);
+	}
 	if(Waypoint<UE_ARRAY_COUNT(Route) && FVector2D::Distance(Here,Route[Waypoint])<.20) ++Waypoint;
 	if(Waypoint==UE_ARRAY_COUNT(Route)) {End(SawRearPassage && BrokeSight && Travel>8.,TEXT("missing pursuit or sight break"));return;}
 	const FVector2D D=Route[Waypoint]-Here;
