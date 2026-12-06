@@ -6,6 +6,8 @@
 
 Arbeidsgren `codex/dead-air-archive-1206` i eksisterende hovedarbeidskopi. Koordinator har fysisk gange, arkivhyller og integrasjon. Samtaleansvarlig har linjer, meny og sluttutfall. Lydansvarlig har stemme, relé og spoler. Leveringsansvarlig kjører editor-, pakke- og installasjonsprøvene sekvensielt med egne profiler.
 
+Levert D298 fra `f4e633fd0`. Editor, pakket redning og installert alternativ slutt bestod med separate profiler. D297 er tilgjengelig for tilbakestilling. [Resultater og bilder](../Docs/Active/STATUS.md)
+
 ## DEAD AIR COUNTY 6. desember
 
 Levering fullført i samme arbeidskopi på `codex/dead-air-county-1206`. Spillogikk og studio, innringernes stemmer og platesider, samt håndkontrollprøve ble samlet i D297 og prøvd i én Unreal-kø. Den installerte Linux-pakken har begge bonusmodusene. [Status og bilder](../Docs/Active/STATUS.md)

@@ -6,6 +6,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## DEAD AIR COUNTY i 0.9.298 (D298)
+
+Installert 6. desember 2026 fra `f4e633fd090d95469fe9f72f37bba25dec86c73e` på `codex/dead-air-archive-1206`. Fylkets tre første saksark varsler drapet på sendetekniker Tomas Vela. I den fjerde saken må operatøren avlytte to identiske stemmer, dekke sendingen med en plate, finne en spole, spille den ved klippebenken og komme tilbake for å instruere fylkets bil. Åstedsfotografiet kan åpnes fra saksarket. Rapporten har fire mulige utfall.
+
+I den pakkede Linux/Vulkan-versjonen gikk spilleren 28,88 meter med en virtuell Xbox-kontroller og nådde *The County Witness*. I en ny profil fra installert spill gikk spilleren 26,61 meter, valgte en annen spole og nådde *The Borrowed Voice*. Begge rundene startet fra tittelskjermen og gikk videre til bensinstasjonen etter sendingen. Selvsjekken dekket alle fire utfallene. De 328 personlige lagringsfilene hadde identiske kontrollsummer etter prøvene. Installasjonskvitteringen oppga 115,59 GB ledig. [Bilder fra pakken](../Design/World/DeadAirCounty/D298-spillbilder.jpg) · [Alternativ sluttrapport fra installert spill](../Design/World/DeadAirCounty/D298-alternativ-slutt.jpg)
+
 ## DEAD AIR COUNTY i 0.9.297 (d297)
 
 Installert 6. desember 2026 kl. 14.12 på Linux fra `9d01cc1c3d1a66a9582d8384ffad54d5d42ca916` på `codex/dead-air-county-1206`. Hovedmenyen har både DEAD AIR COUNTY og Caliche Night Shift. En sending på 1420 AM har tre innringere, to platesider, fylkespapirer og en sluttrapport for åtte personer. [Bilder fra den pakkede sendingen](../Design/World/DeadAirCounty/1420-am-i-spillet.jpg)
