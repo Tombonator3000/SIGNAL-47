@@ -285,6 +285,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			const FVector2D Aisle[]={{7978.53,2072.0},{7978.1,2073.7},{7977.4,2075.9},{7975.6,2077.5},
 				{7975.45,2078.8},{7978.1,2080.6},{7981.6,2084.15}};
 			if(Leg<UE_ARRAY_COUNT(Aisle)) { if(Walk(Aisle[Leg],Leg==0)) ++Leg; break; }
+			if(Leg==UE_ARRAY_COUNT(Aisle))
+			{
+				if(!AimUE(S47Three::ToUE(7976.5,6.85,2082.0))) break;
+				Snap(TEXT("rooms-workshop")); ++Leg; break;
+			}
 			if(S47GasBayDoor::IsOpen()) { NextStop(EStop::Ramp); PauseUntil=Now+2.6; break; }
 			if(!AtMark(TEXT("Bay"))) break;
 			if(!Pressed && Shift->Prompt().Contains(TEXT("Raise")) && Use()) Pressed=true;
@@ -292,10 +297,13 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		case EStop::Ramp: {
 			const FVector2D Path[]={{7981.6,2084.15},{7984.95,2084.15},{7984.95,2087.55},
 				{7984.95,2089.45},{7980.4,2090.05}};
-			if(Walk(Path[Leg]) && ++Leg==UE_ARRAY_COUNT(Path)) { Snap(TEXT("rooms-workshop")); NextStop(EStop::PublicDoor); }
+			if(Walk(Path[Leg]) && ++Leg==UE_ARRAY_COUNT(Path)) { Snap(TEXT("rooms-service-store")); NextStop(EStop::PublicDoor); }
 			break; }
 		case EStop::PublicDoor: {
-			if(!Walk({7971.30,2066.44},true) || !AimUE(S47Three::ToUE(7971.30,6.516,2067.41))) break;
+			const FVector2D Approach[]={{7980.4,2092.18},{7980.4,2094.10},{7980.4,2096.92},
+				{7987.07,2096.92},{7987.07,2067.20},{7985.90,2067.20},{7985.90,2063.25},{7971.30,2063.25},{7971.30,2066.44}};
+			if(Leg<UE_ARRAY_COUNT(Approach)) { if(Walk(Approach[Leg])) ++Leg; break; }
+			if(!AimUE(S47Three::ToUE(7971.30,6.516,2067.41))) break;
 			if(Shift->Station->WashroomDoors() & (1<<3)) { NextStop(EStop::Hall); PauseUntil=Now+.8; break; }
 			if(!Pressed && Shift->Prompt().Contains(TEXT("Open customer entrance")) && Use()) Pressed=true;
 			Wait(TEXT("Customer entrance did not open from the external approach")); break; }
@@ -504,6 +512,37 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		auto At=[&](FName Name) {
 			FVector Stand,Aim;
 			if(!FS47MidnightStation::Anchor(Name,Stand,Aim)) { Fail(TEXT("Missing stock fixture ")+Name.ToString()); return false; }
+			// The counter and annex share no internal wall opening. Follow the public pavement
+			// between them, then use the local navigation graph at each end.
+			static FName TripMark;
+			static TArray<FVector2D> Trip;
+			static int32 Corner=0;
+			if(TripMark!=Name)
+			{
+				TripMark=Name; Trip.Reset(); Corner=0;
+				const bool FromWest=Here.X<7972.85 && Here.Y>2065.9;
+				const bool ToWest=Stand.X<7972.85 && Stand.Z>2065.9;
+				if(FromWest!=ToWest)
+				{
+					const TArray<FVector2D> Street={{7985.9,2067.20},{7985.9,2063.25},{7971.30,2063.25},{7971.30,2066.44}};
+					if(ToWest)
+					{
+						if(Here.X<7983.1 && Here.Y>=2066.25) Trip.Add({7982.35,2067.20});
+						Trip.Append(Street);
+						Trip.Add({7971.30,2068.51});
+						if(Stand.Z>2073.25) { Trip.Add({7971.38,2072.10}); Trip.Add({7971.38,2074.10}); }
+					}
+					else
+					{
+						if(Here.X<7966.7) Trip.Add({7967.78,2075.12});
+						if(Here.Y>2073.25) { Trip.Add({7971.38,2074.10}); Trip.Add({7971.38,2072.10}); }
+						Trip.Add({7971.30,2068.51});
+						for(int32 I=Street.Num()-1;I>=0;--I) Trip.Add(Street[I]);
+						if(Stand.X<7983.1 && Stand.Z>=2066.25) Trip.Add({7982.35,2067.20});
+					}
+				}
+			}
+			if(Corner<Trip.Num()) { if(Walk(Trip[Corner],Corner==0)) ++Corner; return false; }
 			if(!Walk({Stand.X,Stand.Z},true)) return false;
 			if(Name==TEXT("DeliverySlip")) Aim.Y=W->GroundAt(Aim.X,Aim.Z,Stand.Y)+.54;
 			if(Name.ToString().StartsWith(TEXT("Order"))) Aim.Y=W->GroundAt(Aim.X,Aim.Z,Stand.Y)+.065;
@@ -720,7 +759,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); return;
 
 		case EStockStop::PublicDoor: {
-			if(!Walk({7971.30,2066.44},true)) break;
+			const FVector2D Approach[]={{7978.53,2072.00},{7977.96,2067.55},{7981.10,2067.20},{7985.90,2067.20},
+				{7985.90,2063.25},{7971.30,2063.25},{7971.30,2066.44}};
+			if(Leg<UE_ARRAY_COUNT(Approach)) { if(Walk(Approach[Leg],Leg==0)) ++Leg; break; }
 			const FVector D=FVector(7971.30,6.516,2067.41)-FVector(Here.X,W->FloorY+W->Eye,Here.Y);
 			W->Yaw=FMath::Atan2(-D.X,-D.Z); W->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
 			if(S->Station->WashroomDoors() & (1<<3)) Advance(EStockStop::StaffDoor);
@@ -775,7 +816,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			break;
 		case EStockStop::Retrace:
 			if(!S->Station->CarryingStockForTest(0)) { Fail(TEXT("Carried grocery lost in passage")); return; }
-			if(Walk({7982.35,2067.20},true)) Advance(EStockStop::Wrong);
+			if(At(TEXT("ShelfCrackers"))) Advance(EStockStop::Wrong);
 			break;
 		case EStockStop::Wrong:
 			if(At(TEXT("ShelfCrackers")) && Touch(TEXT("Stock Chile crackers shelf with carried Cola"))) Advance(EStockStop::Shelf);
