@@ -86,9 +86,9 @@ namespace S47MidnightYard
 	static_assert(UE_ARRAY_COUNT(StockDisplay)==FS47MidnightRetail::RowCount);
 	constexpr double GroceryGrip = .065;
 	const FMark GroceryDrops[] = {
-		{TEXT("OrderCola"),{7975.92,5.3,2057.10},{7976.65,5.3,2057.10}},
-		{TEXT("OrderCrackers"),{7975.92,5.3,2057.55},{7976.65,5.3,2057.55}},
-		{TEXT("OrderBatteries"),{7975.92,5.3,2058.00},{7976.65,5.3,2058.00}}
+		{TEXT("OrderCola"),{7987.63,5.3,2083.33},{7986.75,5.3,2083.33}},
+		{TEXT("OrderCrackers"),{7987.63,5.3,2083.72},{7986.75,5.3,2083.72}},
+		{TEXT("OrderBatteries"),{7987.63,5.3,2084.11},{7986.75,5.3,2084.11}}
 	};
 	const FMark MorningRide{TEXT("MorningRide"),{7990.9,4.5,2054.5},{7992.3,5.8,2054.5}};
 	const FMark ReaderMark{TEXT("CardReader"), {7981.56,ShopFloor,2071.48}, {7981.48,6.46,2070.32}};
@@ -140,7 +140,7 @@ namespace S47MidnightYard
 	enum class ELeap { Patrol, Warn, Air, Recover };
 	enum class EPump { Off, Arriving, Parked, Filling, Paid, Leaving, Gone };
 	const FMark WholesaleShelf{TEXT("FleetCase"), {7980.45,ShopFloor,2074.15}, {7979.85,ShopFloor+.24,2074.7}};
-	const FMark DeliverySlip{TEXT("DeliverySlip"),{7974.52,5.3,2057.55},{7973.77,5.73,2057.55}};
+	const FMark DeliverySlip{TEXT("DeliverySlip"),{7986.35,5.3,2080.95},{7986.35,5.73,2082.05}};
 	const FMark ReliefMark{TEXT("Relief"),{7985.15,5.3,2078.80},{7985.15,6.70,2079.87}};
 	// After the last ticket closes the merchandise lane is empty and has a clear sightline from the clerk.
 	const FMark SensorRack{TEXT("AlarmKit"),GoodsMark.Stand,GoodsMark.Aim};
@@ -1015,7 +1015,7 @@ struct FS47MidnightStation::FState
 			if (!FS47MidnightStation::Anchor(Bin.Name,Bin.Stand,Bin.Aim)) continue;
 			for (int32 Unit=0;Unit<FS47MidnightRetail::BinCapacity;++Unit)
 			{
-				const FVector At=Bin.Aim+FVector(.01,0,(Unit-2)*.17);
+				const FVector At=Bin.Aim+FVector((Unit-2)*.17,0,.01);
 				BinUnits[Row][Unit]=StockPackage(Facing,At);
 				if (BinUnits[Row][Unit].IsValid()) StockFixtures.Add(BinUnits[Row][Unit].Get());
 			}
@@ -1413,9 +1413,6 @@ struct FS47MidnightStation::FState
 	TArray<FVector2D> Path(const FVector2D& From,const FVector2D& To,double Clearance=.14) const
 	{
 		const TArray<FVector2D> Seeds={DoorOutside,DoorInside,BayInside,BayOutside,{7975.45,2077.4},{7975.45,2078.8},{7977.96,2067.55},{7978.6,2076.98},{7978.53,2072.0},{7974.8,2074.1},{7980.,2076.95},
-			{7980.07,2066.74},{7980.07,2065.35},{7980.07,2064.45},{7978.35,2064.1},{7980.70,2064.1},
-			{7978.35,2062.10},{7980.70,2062.10},{7977.83,2064.45},{7976.44,2064.45},{7975.23,2061.32},
-			{7975.23,2058.85},{7975.23,2055.35},{7987.05,2055.35},{7987.05,2064.37},{7983.65,2064.37},{7982.28,2064.37},
 			{7978.1,2080.6},{7981.6,2084.15},{7984.95,2084.15},{7984.95,2087.55},{7984.95,2089.45},
 			{7980.4,2090.05},{7980.4,2094.10},{7980.4,2096.9}};
 		return FS47ThreatNavigation::FindPath(From,To,Seeds,Blocks(),Clearance,
@@ -1903,7 +1900,7 @@ struct FS47MidnightStation::FState
 		Walk.RemoveAll([&](const FS47Rect& R){ return R.Id==Id; });
 		if(!Parked) return;
 		FS47Rect R;
-		R.Id=Id; R.MinX=7972.86; R.MaxX=7977.60; R.MinZ=2053.27; R.MaxZ=2055.09;
+		R.Id=Id; R.MinX=7988.44; R.MaxX=7990.26; R.MinZ=2079.63; R.MaxZ=2084.37;
 		Walk.Add(R);
 	}
 	enum class EAisle { Before, Entering, Browsing, Outbound, Question, Returning, Leaving, Done };
@@ -2081,7 +2078,7 @@ struct FS47MidnightStation::FState
 			Truck->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			const FVector Size=Mesh->GetBoundingBox().GetSize();
 			Truck->SetWorldScale3D(FVector(480./FMath::Max(1.,Size.GetMax())));
-			Truck->SetWorldRotation(FRotator(0,Size.X>Size.Y?0.:90.,0));
+			Truck->SetWorldRotation(FRotator(0,Size.X>Size.Y?-90.:180.,0));
 			SupplyPickup=Truck;
 			TruckAge=0.;
 			AdvanceShiftEvents(.01);
@@ -2105,12 +2102,12 @@ struct FS47MidnightStation::FState
 	static FVector CaseRackOffset(int Row)
 	{
 		// The prepaid driver's crate occupies the right end of the lower battery rack.
-		return FVector(.01,-.8495,Row==2 ? -.22 : 0.);
+		return FVector(Row==2 ? -.22 : 0.,-.8495,.01);
 	}
 	FMark ParkedCase(int Row) const
 	{
 		auto Mark=StockBins[Row];
-		Mark.Aim+=CaseRackOffset(Row)+FVector(.19,.1495,0);
+		Mark.Aim+=CaseRackOffset(Row)+FVector(0,.1495,.19);
 		return Mark;
 	}
 	void ParkGroceryBox(int Row)
@@ -2118,7 +2115,7 @@ struct FS47MidnightStation::FState
 		auto* Box=GroceryBoxes[Row].Get();
 		Box->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
 		Box->SetWorldTransform(GroceryHome[Row]);
-		Box->SetWorldRotation(FRotator::ZeroRotator);
+		Box->SetWorldRotation(FRotator(0,90,0));
 		const FBox Bounds=Box->GetStaticMesh()->GetBoundingBox().TransformBy(Box->GetComponentTransform());
 		// Lower metal rack, directly below the counted bin. The count labels on the upper rack stay accessible.
 		const FVector Surface=S47Three::ToUE(StockBins[Row].Aim+CaseRackOffset(Row));
@@ -2245,35 +2242,34 @@ struct FS47MidnightStation::FState
 		}
 		if(!SupplyPickup.IsValid()) return;
 		// The truck stays clear of both shop entrances and the regular pump lane.
-		constexpr double TruckZ=2054.18, StartX=7957.73, StopX=7975.23;
-		const bool ReceivingOpen=(Backrooms.DoorBits() & (1<<4))!=0;
+		constexpr double TruckX=7989.35, StartZ=2099.5, StopZ=2082., FinishZ=2065.;
 		double NextAge=TruckAge+Dt;
-		if (GroceryCost && !GroceryUnloaded && TruckAge<=25. && NextAge>=7. && !ReceivingOpen)
+		if (GroceryCost && !GroceryUnloaded && TruckAge<=25. && NextAge>=7. && !S47GasBayDoor::IsOpen())
 		{
 			NextAge=FMath::Max(7.,TruckAge);
-			if (!GroceryGateHint) { GroceryGateHint=true; Bell(); Say(TEXT("Supply truck at south receiving. Open the receiving door for your grocery order.")); }
+			if (!GroceryGateHint) { GroceryGateHint=true; Bell(); Say(TEXT("Supply truck at the shutter. Raise the service gate for your grocery order.")); }
 		}
-		const double TruckX=FMath::Clamp(StartX+2.5*FMath::Min(NextAge,7.)-2.*FMath::Max(0.,NextAge-25.),StartX,StopX);
+		const double NewZ=FMath::Clamp(StartZ-2.5*FMath::Min(NextAge,7.)-2.*FMath::Max(0.,NextAge-25.),FinishZ,StartZ);
 		const FVector2D Player=XZ(M->Player->Pos);
-		if(FMath::Abs(Player.X-TruckX)<3. && FMath::Abs(Player.Y-TruckZ)<1.3) return;
+		if(FMath::Abs(Player.X-TruckX)<1.3 && FMath::Abs(Player.Y-NewZ)<3.) return;
 		if(TruckAge<=25. && NextAge>25.) DeliveryBlock(false);
 		if (TruckAge<7. && NextAge>=7.) DeliveryBlock(true);
 		TruckAge=NextAge;
 		auto* Truck=SupplyPickup.Get();
 		const FBox LocalBox=Truck->GetStaticMesh()->GetBoundingBox().TransformBy(FTransform(Truck->GetComponentQuat(),FVector::ZeroVector,Truck->GetComponentScale()));
-		Truck->SetWorldLocation(S47Three::ToUE(TruckX,M->Player->GroundAt(TruckX,TruckZ,5.3),TruckZ)
+		Truck->SetWorldLocation(S47Three::ToUE(TruckX,M->Player->GroundAt(TruckX,NewZ,5.3),NewZ)
 			-FVector(LocalBox.GetCenter().X,LocalBox.GetCenter().Y,LocalBox.Min.Z));
-		if(DeliveryDue && !Unloaded && TruckAge>=7.)
+		if(DeliveryDue && !Unloaded && NewZ<=StopZ)
 		{
 			const FVector Base(DeliverySlip.Aim.X,M->Player->GroundAt(DeliverySlip.Aim.X,DeliverySlip.Aim.Z,5.3),DeliverySlip.Aim.Z);
 			SupplyCrate=Prop(TEXT("/Game/Licensed/CosmosShop/Hospital/Meshes/SM_Crate01"),Base,{55,41,52});
 			SupplyPaper=Prop(TEXT("/Game/RecordsRoom/SM_Rec_Papers"),Base+FVector(0,.52,0),{20,27,1.5});
 			Unloaded=true;
 			DeliveryBlock(TruckAge<=25.);
-			Bell(); Say(TEXT("The supply pickup drops a crate beside south receiving. The prepaid delivery slip is clipped to the lid."));
-			UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche delivery: pickup parked, crate %d and prepaid slip %d at south receiving"),SupplyCrate.IsValid(),SupplyPaper.IsValid());
+			Bell(); Say(TEXT("The supply pickup drops a crate by the service bay. The prepaid delivery slip is clipped to the lid."));
+			UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche delivery: pickup parked, crate %d and prepaid slip %d at service bay"),SupplyCrate.IsValid(),SupplyPaper.IsValid());
 		}
-		if (GroceryCost && !GroceryUnloaded && TruckAge>=7. && TruckAge<=25. && ReceivingOpen)
+		if (GroceryCost && !GroceryUnloaded && TruckAge>=7. && TruckAge<=25. && S47GasBayDoor::IsOpen())
 		{
 			for(int32 Row=0;Row<UE_ARRAY_COUNT(GroceryDrops);++Row)
 			{
@@ -2282,9 +2278,9 @@ struct FS47MidnightStation::FState
 				GroceryBoxes[Row]->SetWorldLocation(GroceryBoxes[Row]->GetComponentLocation()+S47Three::ToUE(Target)-GroceryBases[Row]);
 				GroceryBoxes[Row]->SetVisibility(true,true);
 			}
-			GroceryUnloaded=true; Bell(); Say(TEXT("Three paid grocery cases beside the south receiving ramp. Match each label to its backroom bin."));
+			GroceryUnloaded=true; Bell(); Say(TEXT("Three paid grocery cases at the service shutter. Match each label to its backroom bin."));
 		}
-		if(TruckAge>25. && TruckX<=StartX)
+		if(NewZ<=FinishZ)
 		{
 			Truck->DestroyComponent();
 			SupplyPickup.Reset();
@@ -2673,7 +2669,7 @@ bool FS47MidnightStation::Anchor(FName Key,FVector& Stand,FVector& Aim)
 	{
 		const int Row=Key==TEXT("ParkedCola") ? 0 : 2;
 		if (!FS47MidnightBackrooms::Anchor(Row==0 ? TEXT("BackStockCola") : TEXT("BackStockBatteries"),Stand,Aim)) return false;
-		Aim+=FState::CaseRackOffset(Row)+FVector(.19,.1495,0); return true;
+		Aim+=FState::CaseRackOffset(Row)+FVector(0,.1495,.19); return true;
 	}
 #endif
 	if(Key==FName(FirstAid.Name)) { Stand=FirstAid.Stand; Aim=FirstAid.Aim; return true; }
@@ -2887,7 +2883,7 @@ FString FS47MidnightStation::GroceryOrderSlip() const
 {
 	const auto& S=*State;
 	if (!S.GroceryCost) return {};
-	const FString Status=S.GroceryReceived==7 ? TEXT("Received in full") : S.ParkedCases ? TEXT("Part received") : S.GroceryUnloaded ? TEXT("At south receiving") : S.GroceryGateHint ? TEXT("Awaiting open receiving door") : TEXT("Truck dispatched");
+	const FString Status=S.GroceryReceived==7 ? TEXT("Received in full") : S.ParkedCases ? TEXT("Part received") : S.GroceryUnloaded ? TEXT("At service shutter") : S.GroceryGateHint ? TEXT("Awaiting open service shutter") : TEXT("Truck dispatched");
 	TArray<FString> Lines;
 	for(int32 Row=0;Row<UE_ARRAY_COUNT(GroceryDrops);++Row)
 	{
@@ -3039,8 +3035,8 @@ FString FS47MidnightStation::NoticeText() const
 	if(S.DeliveryDue)
 	{
 		if(S.CrateShelved) Notes.Add(TEXT("Receiving: crate on the shelf. Handling fee posted."));
-		else if(S.RosterNight>=5) Notes.Add(TEXT("Receiving pays $1.50. Sign the slip beside the south receiving ramp. Take the crate to the backroom bins or the reserve grocery display."));
-		else Notes.Add(TEXT("The supply pickup is due at south receiving. Sign the prepaid slip on the crate."));
+		else if(S.RosterNight>=5) Notes.Add(TEXT("Receiving pays $1.50. Sign the slip by the shutter. Take the crate to the backroom bins or the reserve grocery display."));
+		else Notes.Add(TEXT("The supply pickup is due at the service shutter. Sign the prepaid slip on the crate."));
 	}
 	if(S.ExpectedBadge)
 		Notes.Add(S.RosterNight>=4 ? TEXT("Relief check pays $1. Dispatch will call with a badge number. Check the visitor at the service door before you sign or turn them away.")
@@ -3566,7 +3562,7 @@ int32 FS47MidnightStation::WashroomDoorAtView(const FVector& Eye,const FVector& 
 bool FS47MidnightStation::SetPartnerWashroomDoor(int32 Index,bool Open,const FVector& Eye,const FVector& Forward)
 {
 	auto& S=*State;
-	if(Index<0 || Index>=FS47MidnightBackrooms::DoorCount || WashroomDoorAtView(Eye,Forward)!=Index) return false;
+	if(Index<0 || Index>=2 || WashroomDoorAtView(Eye,Forward)!=Index) return false;
 	const FVector Host=S.M->Player->Pos, Guest=S47Three::ToThree(Eye);
 	if(!S.Backrooms.SetDoor(Index,Open,FVector2D(Guest.X,Guest.Z),TOptional<FVector2D>(FVector2D(Host.X,Host.Z)))) return false;
 	S.Repath=0.; S.HuntPath.Reset(); S.CrawlRepath=0.; S.CrawlPath.Reset();
@@ -4287,7 +4283,7 @@ bool FS47MidnightStation::Use()
 			}
 			Crate->AttachToComponent(S.M->Web->GetRootComponent(),FAttachmentTransformRules::KeepWorldTransform);
 			const FVector Shelf{Marks[2].Aim.X+.62,ShopFloor+1.35+.26,Marks[2].Aim.Z};
-			const FVector Landed=ToBackroom ? S.StockBins[2].Aim+FVector(.0,-.5895,.35) : Shelf;
+			const FVector Landed=ToBackroom ? S.StockBins[2].Aim+FVector(.35,-.5895,.0) : Shelf;
 			Crate->SetWorldLocationAndRotation(S47Three::ToUE(Landed)-Offset,FRotator::ZeroRotator);
 			S.CrateShelved=true; S.Hand=EHand::Empty;
 			S.UpdateStockDisplay();

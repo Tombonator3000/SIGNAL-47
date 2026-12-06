@@ -31,7 +31,7 @@ void FS47MidnightPaper::Start(US47Main* Game)
 		if (!FS47MidnightStation::Anchor(Anchors[I],Stand,At)) continue;
 		FRoll& Roll = Rolls[I];
 		auto* Body = Make(Game->Web->GetRootComponent(),TEXT("/Game/Free/Town/gas_station/Materials/M_Paper"));
-		Body->SetWorldLocationAndRotation(S47Three::ToUE(At),FRotator(90,-90,0));
+		Body->SetWorldLocationAndRotation(S47Three::ToUE(At),FRotator(90,0,0));
 		Body->SetWorldScale3D({.12,.12,.115});
 		auto* Core = Make(Body,TEXT("/Game/Free/Town/gas_station/Materials/M_PaintBrown"));
 		Core->SetRelativeScale3D({.31,.31,1.012});

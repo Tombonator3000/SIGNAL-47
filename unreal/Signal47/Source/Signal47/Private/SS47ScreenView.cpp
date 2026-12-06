@@ -22,8 +22,10 @@
 #include "S47Web.h"
 #include "Slate/WidgetRenderer.h"
 #include "SS47Widgets.h"
+#include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/SVirtualWindow.h"
 #include "Widgets/SBoxPanel.h"
@@ -68,6 +70,17 @@ bool SS47ScreenView::PictureContains(const FVector2D& P)
 	const FVector2D D(FMath::Abs(P.X-PicW*.5)-(Half.X-Radius),FMath::Abs(P.Y-PicH*.5)-(Half.Y-Radius));
 	return FMath::Sqrt(FMath::Square(FMath::Max(0.,D.X))+FMath::Square(FMath::Max(0.,D.Y)))+FMath::Min(FMath::Max(D.X,D.Y),0.)<=Radius;
 }
+
+bool SS47ScreenView::ReadablePictureVisible() const
+{
+	return bReadablePicture && T>=1.f && !bLeaving && DrawFrames>0;
+}
+
+bool SS47ScreenView::RasterContains(const FVector2D& Px) const
+{
+	return PictureContains(Px/RasterSize*FVector2D(PicW,PicH));
+}
+
 void SS47ScreenView::FitEyeToViewport()
 {
 	if(!Walker.IsValid()||!GEngine||!GEngine->GameViewport)return;
@@ -101,6 +114,8 @@ void SS47ScreenView::Construct(const FArguments& InArgs)
 	Web = InArgs._Web;
 	Walker = InArgs._Walker;
 	bUseLeaves = InArgs._bUseLeaves;
+	bReadablePicture = InArgs._bReadablePicture;
+	if (bReadablePicture) RasterSize = FVector2D(1920,1440);
 	OnLeft = InArgs._OnLeft;
 	FVector Across;
 	bWorld = Web.IsValid() && Walker.IsValid() && FSlateApplication::IsInitialized() && GEngine && GEngine->GameViewport;
@@ -123,7 +138,7 @@ void SS47ScreenView::Construct(const FArguments& InArgs)
 		Right = FVector::CrossProduct(Normal, Up).GetSafeNormal();
 		// close enough that the glass fills most of the view (the walker's vertical field of view)
 		FitEyeToViewport();
-		Target.Reset(FWidgetRenderer::CreateTargetFor(FVector2D(PicW, PicH), TF_Bilinear, true));
+		Target.Reset(FWidgetRenderer::CreateTargetFor(RasterSize, TF_Bilinear, true));
 		bWorld = Target.IsValid();
 		if (bWorld)
 		{
@@ -137,7 +152,7 @@ void SS47ScreenView::Construct(const FArguments& InArgs)
 		// linear out: the target is sRGB and does the encoding itself (Slate's own gamma on top of it
 		// lifted the dark phosphor to a grey green)
 		Renderer = new FWidgetRenderer(false);
-		Window = SNew(SVirtualWindow).Size(FVector2D(PicW, PicH));
+		Window = SNew(SVirtualWindow).Size(RasterSize);
 		Window->SetIsFocusable(true);
 		FSlateApplication::Get().RegisterVirtualWindow(Window.ToSharedRef());
 		User = FSlateApplication::Get().FindOrCreateVirtualUser(VirtualSlot);
@@ -198,15 +213,31 @@ void SS47ScreenView::SetScreen(const TSharedRef<SWidget>& InContent, const TShar
 		// outer image is masked by the world material, never a second HUD bezel.
 		// D48-20261110: the content out to ContentInset of the picture (was 7.5 %), the hint line stepped in from the corner
 		// RX-LOOK-20261113: a screen with its own row of keys (the receiver's frame) has the whole height
-		if (bOwnKeyRow) Window->SetContent(SNew(SS47CrtGlass)[SNew(SBox).Padding(FMargin(Units*ContentInset,Units*.75f*ContentInset))[InContent]]);
-		else Window->SetContent(SNew(SS47CrtGlass)
+		const float Scan=bReadablePicture ? 0.f : .22f;
+		if (bOwnKeyRow) Window->SetContent(SNew(SS47CrtGlass).Scan(Scan)[SNew(SBox).Padding(FMargin(Units*ContentInset,Units*.75f*ContentInset))[InContent]]);
+		else Window->SetContent(SNew(SS47CrtGlass).Scan(Scan)
 		 [SNew(SBox).Padding(FMargin(Units*ContentInset,Units*.75f*ContentInset))
 		  [SNew(SVerticalBox)
 		   +SVerticalBox::Slot().FillHeight(1)[InContent]
 		   // R8A-20261117 (the terminal critic: the key line was too faint and small to read on the glass): full phosphor, 20
 		   +SVerticalBox::Slot().AutoHeight().Padding(FMargin(14,8,4,6))
 		    [SNew(STextBlock).Text(FText::FromString(TEXT("ESC / RETURN TO ROOM     CLICK / SELECT     SCROLL / PAGE"))).Font(S47Style::Mono(20)).ColorAndOpacity(Css(0x8cffa4,1.f))]]]);
-		ChildSlot[SNew(SBox)];
+		if (bReadablePicture && !ReadableImage)
+		{
+			ReadableBrush.SetResourceObject(Target.Get());
+			ReadableBrush.ImageSize=RasterSize;
+			ReadableBrush.DrawAs=ESlateBrushDrawType::Image;
+			// Keep a single interactive Slate tree. At the end of the camera move this picture
+			// bypasses the curved mesh, scene resolution, bloom and temporal reconstruction.
+			ChildSlot[SNew(SOverlay)
+				.Visibility_Lambda([this]{return ReadablePictureVisible()? EVisibility::HitTestInvisible : EVisibility::Hidden;})
+				+SOverlay::Slot()[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Css(0x020306,.64f))]
+				+SOverlay::Slot().Padding(FMargin(16,12))
+				[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+				 [SNew(SBox).WidthOverride(Units).HeightOverride(Units*.75f)
+				  [SAssignNew(ReadableImage,SImage).Image(&ReadableBrush)]]]];
+		}
+		else if (!bReadablePicture) ChildSlot[SNew(SBox)];
 		return;
 	}
 	// .overlay { background: rgba(2,3,6,.72) } and the .crt in its bezel, 960 px wide
@@ -332,7 +363,7 @@ void SS47ScreenView::Tick(const FGeometry& G, const double InCurrentTime, const 
 	bGlassMoving = bMovingNow;
 	// opening the modal gave every user (this one too) the modal's focus: the keys go to the screen
 	if (!KeysInside() || Refocus()) FocusInside();
-	Renderer->DrawWindow(Target.Get(), Window->GetHittestGrid(), Window.ToSharedRef(), PicW / Units, FVector2D(PicW, PicH), Dt);
+	Renderer->DrawWindow(Target.Get(), Window->GetHittestGrid(), Window.ToSharedRef(), RasterSize.X / Units, RasterSize, Dt);
  ++DrawFrames;
 	if (bLeaving && T <= 0.f) Finish();
 }
@@ -403,6 +434,16 @@ FReply SS47ScreenView::OnFocusReceived(const FGeometry& MyGeometry, const FFocus
 
 bool SS47ScreenView::ToPicture(const FGeometry& G, const FVector2D& ScreenPos, FVector2D& Px) const
 {
+	if (ReadablePictureVisible() && ReadableImage)
+	{
+		const FGeometry& Image=ReadableImage->GetCachedGeometry();
+		const FVector2D Extent=Image.GetLocalSize();
+		if (Extent.X>0. && Extent.Y>0.)
+		{
+			Px=Image.AbsoluteToLocal(ScreenPos)/Extent*RasterSize;
+			return true;
+		}
+	}
 	const AS47Walker* W = Walker.Get();
 	APlayerController* PC = W && W->GetWorld() ? W->GetWorld()->GetFirstPlayerController() : nullptr;
 	if (!PC || !GEngine || !GEngine->GameViewport) return false;
@@ -416,7 +457,7 @@ bool SS47ScreenView::ToPicture(const FGeometry& G, const FVector2D& ScreenPos, F
 	if (Den > -1e-6) return false;
 	const double K = FVector::DotProduct(Centre - O, Normal) / Den;
 	if (K <= 0) return false;
-	Px = Pixel(O + D * K, Centre, Right, Up, Size);
+	Px = Pixel(O + D * K, Centre, Right, Up, Size)/FVector2D(PicW,PicH)*RasterSize;
 	return true;
 }
 
@@ -429,12 +470,21 @@ bool SS47ScreenView::TypeAtForTest(const SWidget& Field,const FString& Value)
 	const FGeometry& Box=Field.GetCachedGeometry();
 	FVector2D PixelPoint=Box.LocalToAbsolute(Box.GetLocalSize()*.5);
 	if(!PathAt(PixelPoint).ContainsWidget(&Field)) return false;
-	const FVector PlanePoint=Centre+Right*((PixelPoint.X/PicW-.5)*Size.X)+Up*((.5-PixelPoint.Y/PicH)*Size.Y);
-	FVector2D InViewport,ViewportSize;
-	if(!PC->ProjectWorldLocationToScreen(PlanePoint,InViewport)) return false;
-	GEngine->GameViewport->GetViewportSize(ViewportSize);
 	const FGeometry& Geometry=GetCachedGeometry();
-	const FVector2D Absolute=Geometry.LocalToAbsolute(InViewport/ViewportSize*Geometry.GetLocalSize());
+	FVector2D Absolute;
+	if(ReadablePictureVisible() && ReadableImage)
+	{
+		const FGeometry& Image=ReadableImage->GetCachedGeometry();
+		Absolute=Image.LocalToAbsolute(PixelPoint/RasterSize*Image.GetLocalSize());
+	}
+	else
+	{
+		const FVector PlanePoint=Centre+Right*((PixelPoint.X/RasterSize.X-.5)*Size.X)+Up*((.5-PixelPoint.Y/RasterSize.Y)*Size.Y);
+		FVector2D InViewport,ViewportSize;
+		if(!PC->ProjectWorldLocationToScreen(PlanePoint,InViewport)) return false;
+		GEngine->GameViewport->GetViewportSize(ViewportSize);
+		Absolute=Geometry.LocalToAbsolute(InViewport/ViewportSize*Geometry.GetLocalSize());
+	}
 	FVector2D Hit;
 	if(!ToPicture(Geometry,Absolute,Hit) || !PathAt(Hit).ContainsWidget(&Field)) return false;
 	auto& App=FSlateApplication::Get();
@@ -466,9 +516,9 @@ FReply SS47ScreenView::Route(const FGeometry& G, const FPointerEvent& E, int32 K
 {
 	if (bParked) return FReply::Handled().ReleaseMouseCapture();
 	if (!bWorld || !bStarted || bLeft || !User.IsValid()) return FReply::Unhandled();
-	FVector2D Px(-PicW, -PicH);
+	FVector2D Px=-RasterSize;
 	const bool bRay = ToPicture(G, E.GetScreenSpacePosition(), Px);
-	const bool bOn = bRay && !bLeaving && PictureContains(Px);
+	const bool bOn = bRay && !bLeaving && RasterContains(Px);
 	// a click off the glass steps back (.overlay: a click on the backdrop closes)
 	if (Kind == RDown && !bOn && Held.IsEmpty())
 	{
@@ -520,7 +570,7 @@ FCursorReply SS47ScreenView::OnCursorQuery(const FGeometry& G, const FPointerEve
 {
 	if (!bWorld || !bStarted || bLeft || !Window.IsValid()) return FCursorReply::Unhandled();
 	FVector2D Px;
-	if (!ToPicture(G, E.GetScreenSpacePosition(), Px) || !PictureContains(Px)) return FCursorReply::Cursor(EMouseCursor::Default);
+	if (!ToPicture(G, E.GetScreenSpacePosition(), Px) || !RasterContains(Px)) return FCursorReply::Cursor(EMouseCursor::Default);
 	// what the widget under the pointer on the glass would show
 	const FWidgetPath Path = PathAt(Px);
 	const FPointerEvent V(User.IsValid() ? User->GetUserIndex() : 0, 0, Px, Px, TSet<FKey>(), FKey(), 0.f, E.GetModifierKeys());

@@ -4,6 +4,7 @@
 #include "InputCoreTypes.h"
 #include "Input/Reply.h"
 #include "S47Walker.h"
+#include "Styling/SlateBrush.h"
 #include "UObject/StrongObjectPtr.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 #include "Widgets/SCompoundWidget.h"
@@ -13,6 +14,7 @@ class AS47Walker;
 class FSlateVirtualUserHandle;
 class FWidgetPath;
 class FWidgetRenderer;
+class SImage;
 class SVirtualWindow;
 class UTextureRenderTarget2D;
 
@@ -37,12 +39,13 @@ struct FS47MountedCrt
 class SS47ScreenView : public SCompoundWidget
 {
 public:
-	SLATE_BEGIN_ARGS(SS47ScreenView) : _Screen(1), _Web(nullptr), _Walker(nullptr), _bUseLeaves(true) {}
+	SLATE_BEGIN_ARGS(SS47ScreenView) : _Screen(1), _Web(nullptr), _Walker(nullptr), _bUseLeaves(true), _bReadablePicture(false) {}
 		SLATE_ARGUMENT(TOptional<FS47MountedCrt>, MountedGlass)
 		SLATE_ARGUMENT(int32, Screen)             // AS47Web's CRTs: 0 left, 1 centre, 2 right, 3 ops
 		SLATE_ARGUMENT(AS47Web*, Web)
 		SLATE_ARGUMENT(AS47Walker*, Walker)
 		SLATE_ARGUMENT(bool, bUseLeaves)          // E steps back too (not where E is typed)
+		SLATE_ARGUMENT(bool, bReadablePicture)    // show the same CRT page directly after the camera reaches the glass
 		SLATE_ARGUMENT(TFunction<void()>, OnLeft) // the camera is back: close the modal
 	SLATE_END_ARGS()
 	void Construct(const FArguments& InArgs);
@@ -132,6 +135,10 @@ private:
 	TSharedPtr<FSlateVirtualUserHandle> User;
 	FWidgetRenderer* Renderer = nullptr;
 	TStrongObjectPtr<UTextureRenderTarget2D> Target;
+	FVector2D RasterSize = FVector2D(PicW, PicH);
+	FSlateBrush ReadableBrush;
+	TSharedPtr<SImage> ReadableImage;
+	bool bReadablePicture = false;
 	FVector2D Last = FVector2D(-1, -1);
 	TSet<FKey> Held;
 	// D48-20261110 (D46-21): the real pointer kept inside the window while a screen is on the glass, and the virtual pointer carried along
@@ -146,6 +153,8 @@ private:
 	bool KeysInside() const;
 	void FocusInside();
 	void FitEyeToViewport();
+	bool ReadablePictureVisible() const;
+	bool RasterContains(const FVector2D& Px) const;
 	/** The pointer on the glass, in the picture's pixels; false off the glass (or no ray). */
 	bool ToPicture(const FGeometry& G, const FVector2D& ScreenPos, FVector2D& Px) const;
 	FWidgetPath PathAt(const FVector2D& Px) const;

@@ -2141,7 +2141,7 @@ int32 SS47CrtGlass::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 	const float Dev = 1.f / FMath::Max(0.1f, G.Scale);
 	const bool bTarget = !bBezel;
 	const float Pitch = (bTarget ? 4.f : 3.f) * Dev, Line = (bTarget ? 1.5f : 1.f) * Dev;
-	for (float Y = P0.Y; Y < R.Bottom; Y += Pitch)
+	for (float Y = P0.Y; Scan > 0.f && Y < R.Bottom; Y += Pitch)
 	{
 		const float Dy = Y < P0.Y + Rad ? P0.Y + Rad - Y : Y > R.Bottom - Rad ? Y - (R.Bottom - Rad) : 0.f;
 		const float Dx = Dy > 0.f ? Rad - FMath::Sqrt(FMath::Max(0.f, Rad * Rad - Dy * Dy)) : 0.f;

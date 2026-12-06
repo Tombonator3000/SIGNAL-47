@@ -891,7 +891,7 @@ void FS47MidnightShift::OpenTerminal(bool ReviewsPage)
 			else Rows.Add(CRT::Text(TEXT("No registration on file for that plate.")));
 		}
 	}
-	Commands.Add(CRT::Button(TEXT("Cash register"),[Weak] { if(auto S=Weak.Pin()) S->OpenCashRegister(true); }));
+	Commands.Add(CRT::Button(TEXT("Till journal"),[Weak] { if(auto S=Weak.Pin()) S->OpenCashRegister(true); }));
 	Commands.Add(CRT::Button(TEXT("Station watch"),[Weak] { if(auto S=Weak.Pin()) S->OpenStationWatch(); }));
 	Commands.Add(CRT::Button(TEXT("County desk support"),[Weak] { if(auto S=Weak.Pin()) FS47MidnightLink::OpenHost(S->M); }));
 	if(M->CountyLink && !M->CountyLink->HostNote().IsEmpty()) Rows.Add(CRT::Panel(TEXT("COUNTY DESK"),Readable(CRT::Text(M->CountyLink->HostNote()))));
@@ -915,6 +915,7 @@ void FS47MidnightShift::OpenTerminal(bool ReviewsPage)
 	const auto Page=Col(Rows,7.f);
 	FirstFrameWrap(Page,750.f);
 	const auto Contents=SNew(SScrollBox).ScrollBarStyle(S47Game::QuietBar(S47Game::C(0x619878)))
+		.ScrollWhenFocusChanges(EScrollWhenFocusChanges::AnimatedScroll)
 		+ SScrollBox::Slot()[Page]
 		+ SScrollBox::Slot()[M->UI->DescriptionReadings(Page)];
 	const auto Program=SNew(SVerticalBox)
@@ -923,20 +924,25 @@ void FS47MidnightShift::OpenTerminal(bool ReviewsPage)
 	const auto ProgramKeys=CRT::Panel(TEXT("PROGRAMS"),Col(Commands,6.f));
 	FirstFrameWrap(ProgramKeys,230.f);
 	const auto Sidebar=SNew(SScrollBox).ScrollBarStyle(S47Game::QuietBar(S47Game::C(0x619878)))
+		.ScrollWhenFocusChanges(EScrollWhenFocusChanges::AnimatedScroll)
 		+ SScrollBox::Slot()[ProgramKeys];
 	const auto Screen=SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[CRT::Text(TEXT("CALICHE COUNTY  /  SERVICE DESK     ") + Counter->CountyDate())]
-		+ SVerticalBox::Slot().FillHeight(1.f)[Two(Sidebar,Program,.25f,.75f)];
+		+ SVerticalBox::Slot().FillHeight(1.f)[Two(Sidebar,Program,.25f,.75f)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0,8,0,0)[SNew(STextBlock).Font(S47Game::Term(18)).ColorAndOpacity(S47Game::C(0x9be1b6))
+			.Text_Lambda([] { return FText::FromString(S47Gamepad::UsingGamepad() ? TEXT("B  STEP BACK      LB / RB  PAGE") :
+				TEXT("ESC  STEP BACK      PGUP / PGDN  PAGE")); })];
+	const auto TerminalView=S47MidnightForms::WithPageScroll(Screen,Contents);
 	// Keep the camera, virtual pointer and keyboard on the same glass as records change.
 	if(const auto Current=CountyScreen.Pin(); Current && M->UI->Modal())
 	{
-		Current->SetScreen(Screen,Screen,true);
+		Current->SetScreen(TerminalView,Screen,true);
 		return;
 	}
 	const auto Surface=S47MidnightTerminal::Glass(Station->CountyMonitor());
-	const auto View=SNew(SS47ScreenView).bUseLeaves(false).Screen(INDEX_NONE).MountedGlass(Surface)
+	const auto View=SNew(SS47ScreenView).bUseLeaves(false).bReadablePicture(true).Screen(INDEX_NONE).MountedGlass(Surface)
 		.Web(M->Web.Get()).Walker(M->Player.Get()).OnLeft([Weak] { if(auto S=Weak.Pin()) S->M->UI->Close(); });
-	View->SetScreen(Screen,Screen,true);
+	View->SetScreen(TerminalView,Screen,true);
 	M->UI->Open(View,[Weak] { if(auto S=Weak.Pin()) S->CountyScreen.Reset(); });
 	CountyScreen=View;
 }
@@ -1106,7 +1112,7 @@ void FS47MidnightShift::OpenCashRegister(bool bFromPC)
 	auto Close=[Weak] { if(auto S=Weak.Pin()) S->M->UI->Close(); };
 	auto Back=[Weak,bFromPC] { if(auto S=Weak.Pin()) { if (bFromPC) S->OpenTerminal(); else S->M->UI->Close(); } };
 	const bool Ticket=Stage==EStage::Serving && Counter->HasCustomer() && Station->AtCounter();
-	const bool Ready=Ticket && Counter->NextProduct()==INDEX_NONE;
+	const bool Ready=!bFromPC && Ticket && Counter->NextProduct()==INDEX_NONE;
 	const auto Print=[](const FString& Line,float Size) -> FW {
 		return Readable(SNew(STextBlock).Text(FText::FromString(Line)).Font(S47Game::Term(Size))
 			.ColorAndOpacity(S47Game::C(0xffc16a)).AutoWrapText(true));
@@ -1117,18 +1123,24 @@ void FS47MidnightShift::OpenCashRegister(bool bFromPC)
 		Rows.Add(Print(FString::Printf(TEXT("TICKET %02d     %d OF %d ITEMS BAGGED"),Counter->Completed()+1,Counter->BaggedCount(),Counter->BasketSize()),23));
 		Rows.Add(Print(Counter->RegisterLines(),22));
 		Rows.Add(Print(TEXT("SUBTOTAL  ")+Money(Counter->Subtotal()),32));
-		if (!Ready) Rows.Add(Print(TEXT("Scan each item at the belt, then take payment."),18));
+		if (Counter->NextProduct()!=INDEX_NONE) Rows.Add(Print(TEXT("Scan each item at the belt, then ring up the sale at the register."),18));
 	}
 	else Rows.Add(Print(TEXT("No open ticket."),25));
 	if (!LastRegisterSlip.IsEmpty()) Rows.Add(Print(TEXT("LAST RECEIPT\n")+LastRegisterSlip,19));
 	Rows.Add(Print(TEXT("Shift sales   ")+Money(Counter->SalesCents()),20));
+	if (bFromPC)
+	{
+		Rows.Add(Print(TEXT("County copy. Use the register keys beside the scanner to take payment."),19));
+		M->UI->Open(Forms::Form(M->UI,Forms::EForm::Register,TEXT("TILL JOURNAL"),Counter->CountyDate(),Col(Rows,10),
+			Button(TEXT("Return to county desk"),Back,true),Back));
+		return;
+	}
 	const int32 Visit=Counter->Completed();
 	const auto Pay=Button(TEXT("Take payment"),[Weak,Visit] {
-		if(auto S=Weak.Pin(); S && S->Stage==EStage::Serving && S->Counter->HasCustomer() && S->Station->AtCounter()
+		if(auto S=Weak.Pin(); S && S->Stage==EStage::Serving && S->Counter->HasCustomer() && S->Station->AtCounter() && S->Station->RegisterInReach()
 			&& S->Counter->Completed()==Visit && S->Counter->NextProduct()==INDEX_NONE) S->ResolveVisit(ES47MidnightAction::Serve,true);
 	},Ready,Ready);
 	TArray<FW> Navigation{Button(TEXT("Return to counter"),Close,!Ready)};
-	if (bFromPC) Navigation.Add(Button(TEXT("Return to county desk"),Back));
 	const auto Footer=Two(Col(Navigation,3.f),Pay);
 	M->UI->Open(Forms::Form(M->UI,Forms::EForm::Register,TEXT("CASH REGISTER"),Counter->CountyDate(),Col(Rows,10),Footer,Back));
 }
@@ -1179,7 +1191,7 @@ void FS47MidnightShift::OpenStationBook(bool bShelfLog)
 			Rows.Add(Forms::Ink(FString::Printf(TEXT("CALICHE SUPPLY / Mixed grocery lot %s / available %s"),*Money(Quote),*Money(BuyingCash()))));
 			const int RetailValue=FS47MidnightRetail::SupplierCaseSize*(FS47MidnightCounter::UnitPriceCents(6)+FS47MidnightCounter::UnitPriceCents(1)+FS47MidnightCounter::UnitPriceCents(2));
 			Rows.Add(Forms::Note(FString::Printf(TEXT("Shelf value if all 45 units sell: %s."),*Money(RetailValue))));
-			Rows.Add(Forms::Note(TEXT("Three cases of 15: cola, chile crackers and AA batteries. Open the south receiving door, then carry each case to its labelled bin. Unpack what fits; the rest stays on the lower rack.")));
+			Rows.Add(Forms::Note(TEXT("Three cases of 15: cola, chile crackers and AA batteries. Open the service shutter, then carry each case to its bin. Unpack what fits; the rest stays on the lower rack.")));
 			if (Stage==EStage::Serving || Stage==EStage::BetweenVisits)
 			{
 				Rows.Add(Forms::PaperKey(Button(TEXT("Buy three cases / 45 units"),[Weak] {

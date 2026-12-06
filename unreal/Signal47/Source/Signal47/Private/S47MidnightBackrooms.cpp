@@ -18,27 +18,13 @@
 
 namespace
 {
-	constexpr double ShopFloor=5.446, Bay=6.158, Deck=6.358, Ceiling=Deck+2.72;
+	constexpr double Bay=6.158, Deck=6.358, Ceiling=Deck+2.72;
 	const TCHAR* Tag=TEXT("midnight:backrooms");
 	const TCHAR* Road=TEXT("road");
 	FVector Room(int32 I,double X,double Y,double Z)
 	{
-		return {(I==0?7978.35:7980.70)+(Z-5.70),ShopFloor+Y,2063.00-(X-2.27)};
-	}
-	struct FDoor { double X,Z,Width; bool AlongX; const TCHAR* Name; };
-	const FDoor Doors[]={
-		{7978.35,2063.00,.96,true,TEXT("washroom door")},{7980.70,2063.00,.96,true,TEXT("washroom door")},
-		{7977.21,2064.45,1.30,false,TEXT("stockroom door")},{7982.94,2064.37,1.50,false,TEXT("customer entrance")},
-		{7975.23,2059.86,1.50,true,TEXT("receiving door")}};
-	static_assert(UE_ARRAY_COUNT(Doors)==FS47MidnightBackrooms::DoorCount);
-	FVector DoorAt(int32 I,double Side,double Up)
-	{
-		const auto& D=Doors[I]; return {D.X+(D.AlongX?Side:0.),ShopFloor+Up,D.Z+(D.AlongX?0.:Side)};
-	}
-	bool SouthWall(const FS47Rect& R)
-	{
-		return FMath::Abs(R.MinX-7972.95)<.04 && FMath::Abs(R.MaxX-7983.05)<.04
-			&& FMath::Abs(R.MinZ-2065.95)<.04 && FMath::Abs(R.MaxZ-2066.22)<.04;
+		const double S=I==0?1.:-1.;
+		return {(I==0?7984.38:7976.66)+S*(X-2.32),Deck+Y,(I==0?2091.76:2093.80)+S*(Z-4.83)};
 	}
 	UMaterialInterface* Finish(const TCHAR* Name)
 	{
@@ -85,20 +71,21 @@ void FS47MidnightBackrooms::Wall(double X0,double X1,double Z0,double Z1,double 
 	Box({(X0+X1)*.5,(Bottom+Top)*.5,(Z0+Z1)*.5},{X1-X0,Top-Bottom,Z1-Z0},TEXT("InBlock"),true);
 	Block(X0,X1,Z0,Z1,Tag);
 }
-void FS47MidnightBackrooms::Floor(double X0,double X1,double Z0,double Z1,double Y0,double Y1,bool AlongX)
+void FS47MidnightBackrooms::Floor(double X0,double X1,double Z0,double Z1,double Y0,double Y1)
 {
-	const double Run=AlongX?X1-X0:Z1-Z0;
-	const double Angle=FMath::Atan2(Y1-Y0,Run), Thick=.80;
-	const double CentreShift=.5*Thick*FMath::Sin(Angle);
-	const double Length=FMath::Sqrt(Run*Run+FMath::Square(Y1-Y0));
-	auto* C=Box({(X0+X1)*.5+(AlongX?CentreShift:0.),(Y0+Y1)*.5-Thick*.5*FMath::Cos(Angle),(Z0+Z1)*.5+(AlongX?0.:CentreShift)},
-		{AlongX?Length:X1-X0,Thick,AlongX?Z1-Z0:Length},TEXT("ConcreteClean"),true);
-	C->SetWorldRotation(FQuat(AlongX?-FVector::RightVector:FVector::ForwardVector,Angle));
+	const double Angle=FMath::Atan2(Y1-Y0,Z1-Z0);
+	// The forecourt at the service turn is 67 cm under the workshop deck.
+	// Extend the foundation below that visible grade, including under the ramp.
+	const double Thick=.80;
+	// For a rolled slab, its upper surface meets the two exact walker heights at both ends.
+	auto* C=Box({(X0+X1)*.5,(Y0+Y1)*.5-Thick*.5*FMath::Cos(Angle),(Z0+Z1)*.5+Thick*.5*FMath::Sin(Angle)},
+		{X1-X0,Thick,FMath::Sqrt(FMath::Square(Z1-Z0)+FMath::Square(Y1-Y0))},TEXT("ConcreteClean"),true);
+	C->SetWorldRotation(FQuat(FVector::ForwardVector,Angle));
 	// Walkable erodes each individual zone by the capsule radius. Overlap adjacent
 	// floor zones so the physical seams remain traversable in both directions.
 	constexpr double Seam=.30;
 	M->Web->ZonesMutable(Road).Add({X0-Seam,X1+Seam,Z0-Seam,Z1+Seam,Tag});
-	AS47Props::AddFloor(X0,X1,Z0,Z1,Y0,Y1,AlongX?TEXT("x"):TEXT("z"),true,Tag);
+	AS47Props::AddFloor(X0,X1,Z0,Z1,Y0,Y1,TEXT("z"),true,Tag);
 }
 void FS47MidnightBackrooms::Sign(const TCHAR* Words,FVector At,double Yaw,float Cm)
 {
@@ -118,28 +105,25 @@ void FS47MidnightBackrooms::Light(double X,double Z,double H,double Radius,float
 }
 void FS47MidnightBackrooms::Cubicle(int32 I)
 {
-	const double SignYaw=90.;
-	auto RoomBox=[this](FVector At,FVector Size,const TCHAR* Material,bool Solid=false){
-		return Box(At,{Size.Z,Size.Y,Size.X},Material,Solid);
-	};
+	const double SignYaw=I==0?180.:0.;
 	for(const TCHAR* Name:{TEXT("Shell"),TEXT("WC"),TEXT("Basin"),TEXT("Mirror"),TEXT("Towels"),TEXT("Tube")})
 	{
 		const FString Path=FString::Printf(TEXT("/Game/SaroToiletV2/Meshes/SM_SaroToiletV2_%s.SM_SaroToiletV2_%s"),Name,Name);
 		auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
 		if(!ensureMsgf(Mesh,TEXT("Missing Caliche washroom mesh %s"),*Path)) continue;
 		auto* C=Part<UStaticMeshComponent>(); C->SetStaticMesh(Mesh);
-		C->SetWorldLocationAndRotation(S47Three::ToUE(Room(I,0,0,0)),FRotator(0,-90,0));
+		C->SetWorldLocationAndRotation(S47Three::ToUE(Room(I,0,0,0)),FRotator(0,I==0?0:180,0));
 		Traceable(C);
 	}
 	// The fixture atlas has inward-facing tiles. Give its shell actual opaque backing and walk collision.
 	auto Panel=[&](double X0,double X1,double Z0,double Z1)
 	{
 		const FVector A=Room(I,X0,0,Z0), B=Room(I,X1,0,Z1);
-		Wall(FMath::Min(A.X,B.X),FMath::Max(A.X,B.X),FMath::Min(A.Z,B.Z),FMath::Max(A.Z,B.Z),ShopFloor,ShopFloor+2.55);
+		Wall(FMath::Min(A.X,B.X),FMath::Max(A.X,B.X),FMath::Min(A.Z,B.Z),FMath::Max(A.Z,B.Z),Deck,Deck+2.55);
 	};
 	Panel(2.21,2.31,4.72,5.22); Panel(2.21,2.31,6.18,6.96);
 	Panel(4.31,4.41,4.72,6.96); Panel(2.31,4.31,4.72,4.82); Panel(2.31,4.31,6.86,6.96);
-	RoomBox(Room(I,2.26,2.325,5.70),{.10,.45,.96},TEXT("InBlock"),true);
+	Box(Room(I,2.26,2.325,5.70),{.10,.45,.96},TEXT("InBlock"),true);
 	auto Fixture=[&](double X0,double X1,double Z0,double Z1)
 	{
 		const FVector A=Room(I,X0,0,Z0),B=Room(I,X1,0,Z1);
@@ -147,36 +131,33 @@ void FS47MidnightBackrooms::Cubicle(int32 I)
 	};
 	Fixture(3.71,4.30,5.02,5.68); Fixture(2.68,3.29,4.83,5.19);
 	// The hardware stays bolted to the tile when the clerk takes the loose roll.
-	RoomBox(Room(I,3.92,.72,4.828),{.18,.075,.016},TEXT("Chrome"));
+	Box(Room(I,3.92,.72,4.828),{.18,.075,.016},TEXT("Chrome"));
 	for(double Arm:{-.072,.072})
-		RoomBox(Room(I,3.92+Arm,.72,4.872),{.014,.02,.086},TEXT("Chrome"));
-	RoomBox(Room(I,3.92,.72,4.91),{.15,.014,.014},TEXT("Chrome"));
-	Leaves[I]=RoomBox(Room(I,2.27,1.045,5.70),{.065,2.09,.98},TEXT("PaintBrown"),true);
-	Grips[I]=RoomBox(Room(I,2.27,1.07,5.37),{.135,.165,.032},TEXT("Chrome"));
+		Box(Room(I,3.92+Arm,.72,4.872),{.014,.02,.086},TEXT("Chrome"));
+	Box(Room(I,3.92,.72,4.91),{.15,.014,.014},TEXT("Chrome"));
+	Leaves[I]=Box(Room(I,2.27,1.045,5.70),{.065,2.09,.98},TEXT("PaintBrown"),true);
+	Grips[I]=Box(Room(I,2.27,1.07,5.37),{.135,.165,.032},TEXT("Chrome"));
 	// Fixed thumb plates flank the pocket opening and remain reachable with the leaf retracted.
 	for(double X:{2.205,2.318})
-		RoomBox(Room(I,X,1.07,6.245),{.018,.14,.082},TEXT("Chrome"));
-	RoomBox(Room(I,2.19,2.30,5.70),{.028,.25,1.24},TEXT("SteelDark"));
+		Box(Room(I,X,1.07,6.245),{.018,.14,.082},TEXT("Chrome"));
+	Box(Room(I,2.19,2.30,5.70),{.028,.25,1.24},TEXT("SteelDark"));
 	Sign(I==0?TEXT("WASHROOM  1"):TEXT("WASHROOM  2"),Room(I,2.169,2.30,5.70),SignYaw,9.f);
-	Light(Room(I,3.30,0,5.84).X,Room(I,3.30,0,5.84).Z,ShopFloor+2.47,2.6,175.);
+	Light(Room(I,3.30,0,5.84).X,Room(I,3.30,0,5.84).Z,Deck+2.47,2.6,175.);
 	DoorState(I,false);
 }
 void FS47MidnightBackrooms::DoorState(int32 I,bool Open)
 {
-	const auto& D=Doors[I];
-	const double SlideSide=(I==2 || I==3)?-1.:1.;
-	const double Offset=Open?SlideSide*(D.Width+.08):0.;
-	if(!Leaves[I].IsValid() || !Grips[I].IsValid()) return;
-	Leaves[I]->SetWorldLocation(S47Three::ToUE(DoorAt(I,Offset,1.045)));
-	Grips[I]->SetWorldLocation(S47Three::ToUE(DoorAt(I,Offset-D.Width*.34,1.07)));
+	const double Offset=Open?1.04:0.;
+	Leaves[I]->SetWorldLocation(S47Three::ToUE(Room(I,2.27,1.045,5.70+Offset)));
+	Grips[I]->SetWorldLocation(S47Three::ToUE(Room(I,2.27,1.07,5.37+Offset)));
 	const FString Id=LeafId(I);
 	M->Web->CollidersMutable(Road).RemoveAll([&](const FS47Rect& R){return R.Id==Id;});
 	if(Open) OpenDoors|=1<<I;
 	else
 	{
 		OpenDoors&=~(1<<I);
-		const double HalfX=D.AlongX?D.Width*.5:.04, HalfZ=D.AlongX?.04:D.Width*.5;
-		Block(D.X-HalfX,D.X+HalfX,D.Z-HalfZ,D.Z+HalfZ,Id);
+		const FVector A=Room(I,2.2375,0,5.21),B=Room(I,2.3025,0,6.19);
+		Block(FMath::Min(A.X,B.X),FMath::Max(A.X,B.X),FMath::Min(A.Z,B.Z),FMath::Max(A.Z,B.Z),Id);
 	}
 }
 int32 FS47MidnightBackrooms::FacingDoor() const
@@ -186,14 +167,12 @@ int32 FS47MidnightBackrooms::FacingDoor() const
 int32 FS47MidnightBackrooms::FacingDoor(const FVector& Eye,const FVector& Forward) const
 {
 	const FVector P=S47Three::ToThree(Eye);
-	if(!M.IsValid() || P.Y<ShopFloor+.25 || P.Y>ShopFloor+2.05) return INDEX_NONE;
-	for(int32 I=0;I<DoorCount;++I)
+	if(!M.IsValid() || P.Y<Deck+.4 || P.Y>Deck+2.05) return INDEX_NONE;
+	for(int32 I=0;I<2;++I)
 	{
-		const auto& D=Doors[I]; if(!Leaves[I].IsValid()) continue;
-		const FVector At=DoorAt(I,0.,1.07);
-		const double DX=FMath::Abs(P.X-D.X), DZ=FMath::Abs(P.Z-D.Z);
-		if((D.AlongX?DZ:DX)>1.70 || (D.AlongX?DX:DZ)>D.Width*.5+.24) continue;
-		const FVector Jamb=DoorAt(I,D.Width*.5+.065,1.07);
+		const FVector At=Room(I,2.27,1.07,5.70);
+		if(FMath::Abs(P.X-At.X)>1.60 || FMath::Abs(P.Z-At.Z)>.65) continue;
+		const FVector Jamb=Room(I,2.27,1.07,6.245);
 		for(const FVector& Target:{At,Jamb})
 		{
 			const FVector To=S47Three::ToUE(Target)-Eye;
@@ -209,11 +188,7 @@ int32 FS47MidnightBackrooms::FacingDoor(const FVector& Eye,const FVector& Forwar
 FString FS47MidnightBackrooms::DoorPrompt() const
 {
 	const int32 I=FacingDoor(); if(I==INDEX_NONE) return {};
-	return DoorAction(I,(OpenDoors&(1<<I))!=0);
-}
-FString FS47MidnightBackrooms::DoorAction(int32 I,bool Open)
-{
-	return I>=0 && I<DoorCount ? FString(Open?TEXT("Close "):TEXT("Open "))+Doors[I].Name : FString();
+	return (OpenDoors&(1<<I)) ? TEXT("Close washroom door") : TEXT("Open washroom door");
 }
 bool FS47MidnightBackrooms::UseDoor(const TOptional<FVector2D>& Partner)
 {
@@ -224,13 +199,9 @@ bool FS47MidnightBackrooms::UseDoor(const TOptional<FVector2D>& Partner)
 }
 bool FS47MidnightBackrooms::SetDoor(int32 I,bool Open,const FVector2D& Clerk,const TOptional<FVector2D>& Partner)
 {
-	if(I<0 || I>=DoorCount || !Leaves[I].IsValid() || !M.IsValid() || ((OpenDoors&(1<<I))!=0)==Open) return false;
-	const FVector At=DoorAt(I,0.,1.07);
-	const FDoor& D=Doors[I];
-	auto InOpening=[&D](const FVector2D& P){
-		const double X=FMath::Abs(P.X-D.X), Z=FMath::Abs(P.Y-D.Z);
-		return (D.AlongX?Z:X)<.36 && (D.AlongX?X:Z)<D.Width*.5+.30;
-	};
+	if(I<0 || I>=2 || !M.IsValid() || ((OpenDoors&(1<<I))!=0)==Open) return false;
+	const FVector At=Room(I,2.27,1.07,5.70);
+	auto InOpening=[&At](const FVector2D& P){return FMath::Abs(P.X-At.X)<.33 && FMath::Abs(P.Y-At.Z)<.79;};
 	if(!Open && (InOpening(Clerk) || (Partner.IsSet() && InOpening(Partner.GetValue())))) return false;
 	DoorState(I,Open);
 	if(M->Audio) M->Audio->Play(TEXT("door_metal"),.42f,S47Three::ToUE(At),1.12f);
@@ -244,11 +215,7 @@ bool FS47MidnightBackrooms::InWorkArea(const FVector2D& P)
 	};
 	// The existing sales floor, workshop, physical doorways and marked service yard.
 	// The adjoining highway and the rest of Caliche remain outside this floor assignment.
-	return Box(7973.0,7983.,2059.8,2066.35)
-		|| Box(7982.5,7987.40,2063.48,2065.32) || Box(7986.69,7987.40,2064.,2067.8)
-		|| Box(7974.31,7976.15,2055.30,2060.20) || Box(7974.31,7987.40,2054.50,2056.10)
-		|| Box(7986.69,7987.40,2055.,2064.0)
-		|| Box(7973.25,7982.74,2066.25,2088.00)
+	return Box(7973.25,7982.74,2066.25,2088.00)
 		|| Box(7982.00,7986.10,2083.38,2084.88)
 		|| Box(7983.91,7986.10,2084.52,2088.37)
 		|| Box(7974.20,7986.65,2088.12,2094.80)
@@ -260,14 +227,13 @@ bool FS47MidnightBackrooms::InWorkArea(const FVector2D& P)
 void FS47MidnightBackrooms::MirrorDoors(int32 Bits)
 {
 	if(!M.IsValid()) return;
-	for(int32 I=0;I<DoorCount;++I) if((Bits^OpenDoors)&(1<<I)) DoorState(I,(Bits&(1<<I))!=0);
+	for(int32 I=0;I<2;++I) if((Bits^OpenDoors)&(1<<I)) DoorState(I,(Bits&(1<<I))!=0);
 }
 void FS47MidnightBackrooms::ClearGroundCover()
 {
 	// The four areas have actual concrete underfoot. Keep gravel and all plants rooted outside them.
 	const FBox2D Slabs[]={
-		{{7973.,2059.8},{7983.,2066.02}},{{7983.,2063.48},{7987.30,2065.32}},
-		{{7974.31,2055.60},{7976.15,2059.92}},{{7974.20,2088.12},{7986.65,2094.80}},{{7982.58,2083.46},{7985.97,2084.83}},
+		{{7974.20,2088.12},{7986.65,2094.80}},{{7982.58,2083.46},{7985.97,2084.83}},
 		{{7983.99,2084.83},{7985.97,2088.12}},{{7979.64,2094.80},{7981.16,2097.12}}};
 	if(M->Life) for(const auto& Flora:M->Life->Flora)
 	{
@@ -327,116 +293,6 @@ void FS47MidnightBackrooms::RestoreGroundCover()
 	IndoorPlants.Reset();
 }
 
-bool FS47MidnightBackrooms::OpenShopWall()
-{
-	auto* Station=AS47Props::PlacedMesh(TEXT("gasStation"));
-	UStaticMesh* Original=Station?Station->GetStaticMesh():nullptr;
-	auto& Walk=M->Web->CollidersMutable(Road);
-	auto* WallRect=Walk.FindByPredicate([](const FS47Rect& R){return R.bEnabled && SouthWall(R);});
-	if(!Original || !WallRect)
-	{
-		UE_LOG(LogTemp,Error,TEXT("Caliche south wing: station %s, original shop collider %d"),*GetNameSafe(Original),WallRect!=nullptr);
-		return false;
-	}
-	const FString Name=Original->GetName().EndsWith(TEXT("_NoRegularPump")) ? TEXT("SM_CalicheSouthDoor_NoRegularPump") : TEXT("SM_CalicheSouthDoor");
-	auto* Replacement=LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/CalicheService/")+Name+TEXT(".")+Name));
-	if(!Replacement) return false;
-	TArray<int32> Mapping;
-	for(const auto& Slot:Replacement->GetStaticMaterials())
-	{
-		const int32 From=Original->GetMaterialIndex(Slot.MaterialSlotName);
-		if(From==INDEX_NONE) { UE_LOG(LogTemp,Error,TEXT("Caliche south wing: missing source material %s"),*Slot.MaterialSlotName.ToString()); return false; }
-		Mapping.Add(From);
-	}
-	for(const auto& Mat:Station->OverrideMaterials) ShopOverrides.Emplace(Mat.Get());
-	TArray<UMaterialInterface*> Looks;
-	for(int32 From:Mapping) Looks.Add(Station->GetMaterial(From));
-	if(!Station->SetStaticMesh(Replacement)) { ShopOverrides.Reset(); return false; }
-	Shop=Station; OldShopMesh.Reset(Original); OpenShopMesh.Reset(Replacement);
-	Station->EmptyOverrideMaterials();
-	for(int32 I=0;I<Looks.Num();++I) Station->SetMaterial(I,Looks[I]);
-	FS47Rect West=*WallRect,East=*WallRect; WallRect->bEnabled=false;
-	West.MaxX=7979.32; East.MinX=7980.82; West.Id=East.Id=Tag;
-	Walk.Add(West); Walk.Add(East);
-	UE_LOG(LogTemp,Display,TEXT("Caliche south wing: opened 1.50 m through shop mesh and walker wall"));
-	return true;
-}
-void FS47MidnightBackrooms::RestoreShopWall()
-{
-	if(OldShopMesh.IsValid())
-	{
-		if(M.IsValid() && M->Web) if(auto* R=M->Web->CollidersMutable(Road).FindByPredicate(SouthWall)) R->bEnabled=true;
-		if(Shop.IsValid() && Shop->GetStaticMesh()==OpenShopMesh.Get())
-		{
-			Shop->SetStaticMesh(OldShopMesh.Get()); Shop->EmptyOverrideMaterials();
-			for(int32 I=0;I<ShopOverrides.Num();++I) Shop->SetMaterial(I,ShopOverrides[I].Get());
-		}
-	}
-	Shop.Reset(); OldShopMesh.Reset(); OpenShopMesh.Reset(); ShopOverrides.Reset();
-}
-void FS47MidnightBackrooms::SouthWing()
-{
-	constexpr double Top=ShopFloor+2.65;
-	const double EastGrade=M->Player->GroundAt(7987.30,2064.37,ShopFloor);
-	const double SouthGrade=M->Player->GroundAt(7975.23,2055.60,ShopFloor);
-	Floor(7973.,7983.,2059.80,2066.02,ShopFloor,ShopFloor);
-	// The cut extends across the complete thickness of the old wall and its raised base.
-	Floor(7979.32,7980.82,2066.02,2066.28,ShopFloor,ShopFloor);
-	Floor(7983.,7987.30,2063.48,2065.32,ShopFloor,EastGrade,true);
-	Floor(7974.31,7976.15,2055.60,2059.80,SouthGrade,ShopFloor);
-	Wall(7973.,7973.12,2059.80,2066.02,ShopFloor,Top);
-	Wall(7973.12,7974.48,2059.80,2059.92,ShopFloor,Top);
-	Wall(7975.98,7982.88,2059.80,2059.92,ShopFloor,Top);
-	Wall(7982.88,7983.,2059.80,2063.62,ShopFloor,Top);
-	Wall(7982.88,7983.,2065.12,2066.02,ShopFloor,Top);
-	Wall(7977.15,7977.27,2059.92,2063.80,ShopFloor,Top);
-	Wall(7977.15,7977.27,2065.10,2066.02,ShopFloor,Top);
-	// Private plumbing chase behind the cubicles. Close the margins at the hall frontage.
-	Wall(7977.27,7977.37,2062.96,2063.06,ShopFloor,Top);
-	Wall(7979.61,7979.72,2062.96,2063.06,ShopFloor,Top);
-	Wall(7981.96,7982.88,2062.96,2063.06,ShopFloor,Top);
-	Box({7978.,Top+.085,2062.90},{10.10,.17,6.26},TEXT("Roof"),true);
-	Cubicle(0); Cubicle(1);
-	for(int32 I=2;I<DoorCount;++I)
-	{
-		const auto& D=Doors[I];
-		auto Board=[&](double Length,double Depth,double Height,double Side,double Up,const TCHAR* Material,bool Solid=false)
-		{
-			return Box(DoorAt(I,Side,Up),{D.AlongX?Length:Depth,Height,D.AlongX?Depth:Length},Material,Solid);
-		};
-		Board(D.Width,.12,Top-ShopFloor-2.10,0.,(Top-ShopFloor+2.10)*.5,TEXT("InBlock"),true);
-		Leaves[I]=Board(D.Width,.07,2.09,0.,1.045,I==2?TEXT("PaintBrown"):TEXT("PaintBlueLift"),true);
-		Grips[I]=Board(.10,.13,.16,-D.Width*.34,1.07,TEXT("Chrome"));
-		Board(.10,.15,.16,D.Width*.5+.065,1.07,TEXT("Chrome"));
-		DoorState(I,false);
-	}
-	Sign(TEXT("RESTROOMS  /  RECEIVING"),{7980.07,ShopFloor+2.40,2066.23},90,9.);
-	Sign(TEXT("SHOP"),{7980.07,ShopFloor+2.40,2065.93},-90,10.);
-	Sign(TEXT("CUSTOMER ENTRANCE"),{7983.012,ShopFloor+2.35,2064.37},0,9.);
-	Sign(TEXT("EXIT  /  PUMPS"),{7982.865,ShopFloor+2.35,2064.37},180,10.);
-	Sign(TEXT("STAFF  /  STOCK"),{7977.285,ShopFloor+2.35,2064.45},0,10.);
-	Sign(TEXT("GOODS RECEIVING"),{7975.23,ShopFloor+2.35,2059.789},-90,10.);
-	Sign(TEXT("EXIT  /  DELIVERIES"),{7975.23,ShopFloor+2.35,2059.935},90,9.);
-	for(double X:{7973.40,7973.94}) for(double Z:{2061.15,2062.60,2064.10,2065.47})
-		Box({X,ShopFloor+.68,Z},{.047,1.36,.047},TEXT("SteelDark"),true);
-	for(double H:{.19,1.04})
-		Box({7973.68,ShopFloor+H,2063.32},{.56,.045,4.36},TEXT("Galv"),true);
-	Block(7973.37,7973.97,2061.12,2065.52,Tag);
-	const TCHAR* Labels[]={TEXT("COLA"),TEXT("CRACKERS"),TEXT("AA CELLS")};
-	for(int32 I=0;I<3;++I)
-	{
-		const double Z=2061.85+1.5*I;
-		Box({7973.963,ShopFloor+.94,Z},{.018,.12,.69},TEXT("SteelDark"));
-		Sign(Labels[I],{7973.977,ShopFloor+.94,Z},0,6.2);
-	}
-	for(const FVector2D P:{FVector2D(7975.41,2063.08),FVector2D(7980.0,2064.65)})
-	{
-		Box({P.X,Top-.04,P.Y},{1.10,.08,.22},TEXT("Galv"));
-		Tubes.Add(Box({P.X,Top-.093,P.Y},{1.02,.035,.16},TEXT("InTube")));
-		Light(P.X,P.Y,Top,4.8,520.);
-	}
-}
-
 void FS47MidnightBackrooms::Start(US47Main* Owner)
 {
 	Stop();
@@ -481,7 +337,7 @@ void FS47MidnightBackrooms::Start(US47Main* Owner)
 	Block(7981.20,7981.26,2094.80,2096.125,Tag);
 	Box({7981.18,Deck+1.08,2095.48},{.055,.035,.72},TEXT("Chrome"));
 	Sign(TEXT("EXIT  /  YARD"),{7980.40,Deck+2.45,2094.66},-90,12);
-	Sign(TEXT("CALICHE   /   SERVICE YARD"),{7982.83,Deck+1.72,2094.815},90,12);
+	Sign(TEXT("CALICHE   /   RECEIVING"),{7982.83,Deck+1.72,2094.815},90,12);
 	// At the end of the north landing the clerk faces the yard boundary. Mark the turn
 	// back to the pumps and keep the signpost off the crosswise walking lane.
 	Box({7980.99,Deck+.80,2097.56},{.07,1.60,.07},TEXT("Galv"),true);
@@ -491,17 +347,20 @@ void FS47MidnightBackrooms::Start(US47Main* Owner)
 	Box({7981.54,Deck+2.27,2094.90},{.39,.11,.19},TEXT("Galv"),true);
 	Tubes.Add(Box({7981.54,Deck+2.20,2094.94},{.32,.06,.12},TEXT("InTube")));
 	Light(7981.54,2095.03,Deck+2.36,5.3,270.);
-	Sign(TEXT("SERVICE PARTS"),{7985.86,Bay+1.86,2084.12},180,10);
-	// The mechanic's spares fill the former north alcoves. Keep the service aisle and exit clear.
-	for(const FVector2D P:{FVector2D(7975.22,2093.16),FVector2D(7985.64,2092.99)})
+	Sign(TEXT("STOCKROOM"),{7985.86,Bay+1.86,2084.12},180,10);
+	// Three reorder faces. Quantities on the top deck belong to the stock ledger.
+	for(double X:{7974.93,7976.40,7977.90,7979.37})
+		for(double Z:{2088.34,2088.79})
+			Box({X,Deck+.68,Z},{.047,1.36,.047},TEXT("SteelDark"),true);
+	for(double Height:{.19,1.04})
+		Box({7977.15,Deck+Height,2088.56},{4.52,.045,.52},TEXT("Galv"),true);
+	Block(7974.89,7979.41,2088.30,2088.83,Tag);
+	const TCHAR* Names[]={TEXT("COLA"),TEXT("CRACKERS"),TEXT("AA CELLS")};
+	for(int32 I=0;I<3;++I)
 	{
-		Box({P.X,Deck+.93,P.Y},{1.12,1.86,.57},TEXT("SteelDark"),true);
-		Block(P.X-.56,P.X+.56,P.Y-.285,P.Y+.285,Tag);
-		for(double H:{.39,.94,1.49})
-		{
-			Box({P.X,Deck+H,P.Y-.297},{1.04,.51,.024},TEXT("PaintBlueLift"));
-			Box({P.X,Deck+H+.12,P.Y-.325},{.22,.025,.035},TEXT("Chrome"));
-		}
+		const double X=7975.65+1.5*I;
+		Box({X,Deck+.94,2088.81},{.69,.12,.018},TEXT("SteelDark"));
+		Sign(Names[I],{X,Deck+.94,2088.824},90,6.2);
 	}
 	// A pallet of sealed returns breaks sight through the room; either side has a full-height aisle.
 	Box({7982.43,Deck+.075,2091.04},{1.16,.15,1.30},TEXT("PaintBrown"),true);
@@ -518,7 +377,7 @@ void FS47MidnightBackrooms::Start(US47Main* Owner)
 		Tubes.Add(Box({At.X,Ceiling-.092,At.Y},{.16,.035,1.12},TEXT("InTube")));
 		Light(At.X,At.Y,Ceiling,4.5,540.);
 	}
-	if(OpenShopWall()) SouthWing();
+	Cubicle(0); Cubicle(1);
 	ClearGroundCover();
 }
 void FS47MidnightBackrooms::Power(bool On)
@@ -528,7 +387,6 @@ void FS47MidnightBackrooms::Power(bool On)
 }
 void FS47MidnightBackrooms::Stop()
 {
-	RestoreShopWall();
 	RestoreGroundCover();
 	if(M.IsValid() && M->Web)
 	{
@@ -543,8 +401,6 @@ bool FS47MidnightBackrooms::Anchor(FName Key,FVector& Stand,FVector& Aim)
 {
 	struct FWalkMark {const TCHAR* Id; FVector At;};
 	static const FWalkMark Route[]={
-		{TEXT("BackShopOpening"),{7980.07,ShopFloor,2066.08}},{TEXT("BackHall"),{7980.07,ShopFloor,2064.43}},
-		{TEXT("BackReceivingApron"),{7975.23,ShopFloor,2057.6}},
 		{TEXT("BackBay"),{7981.60,Bay,2084.15}},{TEXT("BackBend"),{7984.95,Bay,2084.15}},
 		{TEXT("BackRampLow"),{7984.95,Bay,2085.00}},{TEXT("BackRampHigh"),{7984.95,Deck,2087.00}},
 		{TEXT("BackEntry"),{7984.95,Deck,2089.45}},{TEXT("BackYard"),{7980.4,6.33,2096.9}},
@@ -553,13 +409,10 @@ bool FS47MidnightBackrooms::Anchor(FName Key,FVector& Stand,FVector& Aim)
 	const FName Stock[]={TEXT("BackStockCola"),TEXT("BackStockCrackers"),TEXT("BackStockBatteries")};
 	for(int32 I=0;I<3;++I) if(Key==Stock[I])
 	{
-		const double Z=2061.85+I*1.5;
-		Stand={7974.80,ShopFloor,Z}; Aim={7973.68,ShopFloor+1.062,Z}; return true;
+		const double X=7975.65+I*1.5;
+		Stand={X,Deck,2089.75}; Aim={X,Deck+1.062,2088.55}; return true;
 	}
-	if(Key==TEXT("BackExit") || Key==TEXT("BackGoodsDoor")) {Stand={7975.23,ShopFloor,2060.85}; Aim=DoorAt(4,0.,1.07); return true;}
-	if(Key==TEXT("BackStaffDoor")) {Stand={7978.25,ShopFloor,2064.45}; Aim=DoorAt(2,0.,1.07); return true;}
-	if(Key==TEXT("BackCustomerEntry")) {Stand={7981.84,ShopFloor,2064.37}; Aim=DoorAt(3,0.,1.07); return true;}
-	if(Key==TEXT("ServiceYardExit")) {Stand={7980.40,Deck,2093.65}; Aim={7980.40,Deck+1.1,2094.78}; return true;}
+	if(Key==TEXT("BackExit")) {Stand={7980.40,Deck,2093.65}; Aim={7980.40,Deck+1.1,2094.78}; return true;}
 	for(int32 I=0;I<2;++I)
 	{
 		auto Is=[&](const TCHAR* Stem){return Key==FName(*FString::Printf(TEXT("%s%d"),Stem,I+1));};

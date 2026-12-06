@@ -8,7 +8,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 ## D300 under arbeid
 
-Arbeidsgrenen `codex/caliche-plan-fri-radio` har fri gange mellom arbeidsstedene i Dead Air County og en ny sørfløy for kundetoaletter og varemottak. [Målsatt plantegning og sammenligning med D299](../Design/World/CalicheNightShift/Plan-D300/Plantegning.md). Siste bekreftede installasjon er D299.
+Den prøvde sørfløyen er parkert i `codex/caliche-plan-fri-radio`. Arbeidsgrenen `codex/caliche-originalbutikk` bruker butikk- og verkstedgeometrien fra D299. Siste bekreftede installasjon er D299. [Parkert skisse](../Design/World/CalicheNightShift/Plan-D300/Plantegning.md).
 
 ## Dead Air County 0.9.299
 

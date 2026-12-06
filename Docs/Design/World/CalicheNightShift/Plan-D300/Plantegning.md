@@ -1,6 +1,6 @@
 # Caliche Motor Service
 
-**Status** Under arbeid. **Gjelder** Night Shift og bensinstasjonen som besøkes i Dead Air County. **Sist kontrollert** 6. desember 2026.
+**Status** Referanse. Sørfløyen ble parkert før levering. Tom ba om bilder fra originalspillet og vurdering av tomta bak stasjonen. **Gjelder** Night Shift og bensinstasjonen som besøkes i Dead Air County. **Sist kontrollert** 6. desember 2026.
 
 [Oversikt før og etter](01-oversikt.png) · [Sørfløy med mål og innredning](02-soerfloey.png) · [Eksisterende stasjon fra pumpeplassen](03-stasjonsmodell.png)
 

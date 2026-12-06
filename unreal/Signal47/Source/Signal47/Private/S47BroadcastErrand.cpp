@@ -492,7 +492,7 @@ namespace
 			if(!bFromStudioWalk && AtDesk() && Visit!=EVisit::Paid && (Meters>.60 || Visit==EVisit::Carrying)) return Key+TEXT("   Sit down at the mixing desk");
 			if(FacingRadioExit()) return Key+TEXT("   Open the station door");
 			const int32 Door=StoreRooms.FacingDoor(Camera->GetActorLocation(),Camera->GetActorForwardVector());
-			if(Door!=INDEX_NONE) return Key+TEXT("   ")+FS47MidnightBackrooms::DoorAction(Door,(StoreRooms.DoorBits()&(1<<Door))!=0);
+			if(Door!=INDEX_NONE) return Key+TEXT("   ")+((StoreRooms.DoorBits()&(1<<Door)) ? TEXT("Close washroom door") : TEXT("Open washroom door"));
 			if(LineLeft>0.) return Line;
 			if(bBrowseOnly)
 			{

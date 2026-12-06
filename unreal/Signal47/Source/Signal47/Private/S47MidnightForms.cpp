@@ -59,6 +59,11 @@ namespace S47MidnightForms
 		return SNew(SBorder).Padding(1).BorderImage(Box(C(0x403d32)))[Key];
 	}
 
+	S47Kit::FW WithPageScroll(S47Kit::FW Page,const TSharedRef<SScrollBox>& Entries)
+	{
+		return SNew(SCalicheFormPage).Entries(Entries)[Page];
+	}
+
 	S47Kit::FW Form(US47UI* UI,EForm Kind,const FString& Title,const FString& Stamp,S47Kit::FW Body,S47Kit::FW Footer,TFunction<void()> Back)
 	{
 		const bool Binder=Kind==EForm::Binder, Register=Kind==EForm::Register;
@@ -98,6 +103,6 @@ namespace S47MidnightForms
 		const auto Panel=SNew(SOverlay)
 			+SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(24)
 				[SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)[Shadowed(Framed,8.f,{3,6},.6f)]];
-		return S47Kit::ModalContent(UI,SNew(SCalicheFormPage).Entries(Entries)[Panel],MoveTemp(Back));
+		return S47Kit::ModalContent(UI,WithPageScroll(Panel,Entries),MoveTemp(Back));
 	}
 }

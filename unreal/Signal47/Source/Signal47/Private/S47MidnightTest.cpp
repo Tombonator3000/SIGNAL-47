@@ -34,22 +34,6 @@
 
 namespace
 {
-	// Corners tested with the real walker radius, spanning the two independent service wings.
-	const TArray<FVector2D>& ServiceWaypoints()
-	{
-		static const TArray<FVector2D> Corners={
-			{7984.80,2067.20},{7982.35,2067.20},{7980.07,2067.20},{7977.96,2067.55},
-			{7978.53,2072.0},{7978.1,2073.7},{7977.4,2075.9},{7975.6,2077.5},
-			{7975.45,2078.8},{7978.1,2080.6},{7980.0,2076.95},{7981.15,2071.55},
-			{7981.6,2084.15},{7984.95,2084.15},{7986.6,2080.5},{7984.95,2087.55},
-			{7984.95,2089.45},{7980.4,2090.05},{7987.75,2084.15},{7987.75,2067.20},
-			{7980.07,2066.08},{7980.07,2064.45},{7978.35,2064.45},{7980.7,2064.45},
-			{7977.21,2064.45},{7975.23,2064.45},{7975.23,2061.85},{7975.23,2059.86},
-			{7975.23,2055.30},{7987.75,2055.30},{7987.75,2064.37},{7982.94,2064.37}
-		};
-		return Corners;
-	}
-
 	bool StandAt(US47Main* M, FName Mark)
 	{
 		FVector Stand, Aim;
@@ -175,8 +159,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		auto* PC = Cast<APlayerController>(W->GetController());
 		if (!PC) { Fail(TEXT("No player controller")); return; }
 
-		enum class EStop { Clock, CounterView, Bay, Ramp, Hall, OpenStock, Blocked, EastDoor, EastRoom, Lift, Throw, Recover, LiftAgain, Drop,
-			LeaveEast, ShutEast, WestDoor, WestRoom, WestRoll, LeaveWest, StaffDoor, GoodsDoor, GoodsExit, Outside, Front, Home, Bag, Pay, Receipt };
+		enum class EStop { Clock, Bay, Ramp, Hall, Blocked, EastDoor, EastRoom, Lift, Throw, Recover, LiftAgain, Drop,
+			LeaveEast, ShutEast, WestDoor, WestRoom, WestRoll, LeaveWest, NorthExit, Outside, Front, Home, Bag, Pay, Receipt };
 		static EStop Stop=EStop::Clock;
 		static int32 Leg=0, Slot=0, FirstBag=0, Total=0, OpeningRounds=0, OpeningTokens=0;
 		static bool HadSidearm=false;
@@ -226,8 +210,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if (Plan && Nodes.IsEmpty()) {
 				TArray<FS47Rect> Walls;
 				for (const auto& B:M->Web->Colliders())
-					if (B.bEnabled && B.MaxX>7968. && B.MinX<8002. && B.MaxZ>2050. && B.MinZ<2101.) Walls.Add(B);
-				const auto& Seeds=ServiceWaypoints();
+					if (B.bEnabled && B.MaxX>7968. && B.MinX<8002. && B.MaxZ>2058. && B.MinZ<2101.) Walls.Add(B);
+				const TArray<FVector2D> Seeds={{7984.8,2067.20},{7982.35,2067.20},{7977.96,2067.55},{7978.53,2072.},
+					{7978.1,2073.7},{7977.4,2075.9},{7975.6,2077.5},{7975.45,2078.8},{7978.1,2080.6},{7980.,2076.95},{7981.15,2071.55},
+					{7981.6,2083.},{7984.9,2089.45},{7980.4,2090.05},{7983.5,2090.1},{7984.6,2090.1},{7986.,2090.3}};
 				Nodes=FS47ThreatNavigation::FindPath(Here,Goal,Seeds,Walls,W->Radius+.002,[&](const FVector2D& A,const FVector2D& B){
 					const int N=FMath::Max(1,FMath::CeilToInt(FVector2D::Distance(A,B)/.18));
 					for (int I=0;I<=N;++I) {const FVector2D P=FMath::Lerp(A,B,double(I)/N); if(!W->Walkable(P.X,P.Y)) return false;}
@@ -252,8 +238,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		const auto Wait=[&](const TCHAR* Why) {
 			if(Now-ProgressAt>10.) { Halt(); Fail(FString::Printf(TEXT("Room route %d: %s; focus '%s'"),int32(Stop),Why,*Shift->Prompt())); }
 		};
-		const auto Door=[&](const TCHAR* Mark,bool Open,EStop After) {
-			if(!AtMark(Mark)) return;
+		const auto Door=[&](FVector2D St,FVector Target,bool Open,EStop After) {
+			if(!Walk(St) || !AimUE(S47Three::ToUE(Target))) return;
 			const FString Prompt=Shift->Prompt();
 			if(Prompt.Contains(Open?TEXT("close"):TEXT("open"))) { NextStop(After); PauseUntil=Now+.8; return; }
 			if(!Pressed && Prompt.Contains(Open?TEXT("open"):TEXT("close")) && Use()) Pressed=true;
@@ -273,12 +259,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				if(!First.IsValid() || !Other.IsValid() || First==Other || !First->IsRegistered() || !Other->IsRegistered()) { Fail(TEXT("Two distinct rendered rolls needed")); return; }
 				OtherAt=Other->GetComponentLocation();
 				OpeningRounds=Shift->Station->Rounds(); OpeningTokens=Shift->Station->TokenBalance(); HadSidearm=Shift->Station->HasSidearm();
-				NextStop(EStop::CounterView); break;
+				NextStop(EStop::Bay); break;
 			}
 			FS47CaseFieldTest::ClickVisibleButton(M,TEXT("Clock in")); break;
-		case EStop::CounterView:
-			if(!Walk({7980.38,2071.25},true) || !AimUE(S47Three::ToUE(7980.07,6.66,2066.08))) break;
-			Snap(TEXT("rooms-counter-to-south-hall")); NextStop(EStop::Bay); break;
 		case EStop::Bay: {
 			const FVector2D Aisle[]={{7978.53,2072.0},{7978.1,2073.7},{7977.4,2075.9},{7975.6,2077.5},
 				{7975.45,2078.8},{7978.1,2080.6},{7981.6,2084.15}};
@@ -288,20 +271,15 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(!Pressed && Shift->Prompt().Contains(TEXT("Raise")) && Use()) Pressed=true;
 			Wait(TEXT("Could not raise service shutter")); break; }
 		case EStop::Ramp: {
-			const FVector2D Path[]={{7981.6,2084.15},{7984.95,2084.15},{7984.95,2087.55},
-				{7984.95,2089.45},{7980.4,2090.05}};
-			if(Walk(Path[Leg]) && ++Leg==UE_ARRAY_COUNT(Path)) { Snap(TEXT("rooms-workshop")); NextStop(EStop::Hall); }
+			const FVector2D Path[]={{7981.6,2084.15},{7984.9,2084.15},{7984.9,2087.55},{7984.9,2089.45},{7980.4,2090.05}};
+			if(Walk(Path[Leg]) && ++Leg==UE_ARRAY_COUNT(Path)) { NextStop(EStop::Hall); }
 			break; }
 		case EStop::Hall:
-			if(!Walk({7979.54,2065.36},true) || !AimUE(S47Three::ToUE(7979.52,6.75,2063.00))) break;
-			if(FMath::Abs(W->FloorY-5.446)>.25) { Fail(TEXT("Missed washroom corridor at sales-floor height")); return; }
-			Snap(TEXT("rooms-public-hall")); NextStop(EStop::OpenStock); break;
-		case EStop::OpenStock:
-			Door(TEXT("BackStaffDoor"),true,EStop::Blocked); break;
+			if(FMath::Abs(W->FloorY-6.358)>.32) { Fail(TEXT("Clerk missed service-room floor after ramp")); return; }
+			Snap(TEXT("rooms-stockroom")); NextStop(EStop::Blocked); break;
 		case EStop::Blocked: {
 			const FVector R=S47Three::ToThree(First->GetComponentLocation());
-			// Observe the first roll across the cubicle wall from the adjacent ground.
-			if(!Walk({7976.76,R.Z},true) || !FaceRoll(0)) break;
+			if(!Walk({R.X,R.Z-.70},true) || !FaceRoll(0)) break;
 			const FVector Eye=W->EyeUE(), End=First->GetComponentLocation();
 			FHitResult Hit;
 			if(FVector::Distance(Eye,End)>230. || !FS47MidnightStation::VisibleSurface(M,Eye,End,Hit,true) || Hit.Distance+5.>=FVector::Distance(Eye,End)) {
@@ -315,9 +293,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			UE_LOG(LogTemp,Display,TEXT("Caliche rooms: wall %s stops roll at %.0f cm of %.0f cm"),*GetNameSafe(Hit.GetComponent()),Hit.Distance,FVector::Distance(Eye,End));
 			NextStop(EStop::EastDoor); break; }
 		case EStop::EastDoor:
-			Door(TEXT("BackDoor1"),true,EStop::EastRoom); break;
+			if(!Leg) { if(Walk({7983.52,2092.60},true)) ++Leg; break; }
+			Door({7983.52,2092.60},{7984.36,7.43,2092.65},true,EStop::EastRoom); break;
 		case EStop::EastRoom:
-			if(Walk({7978.35,2062.25})) NextStop(EStop::Lift);
+			if(Walk({7985.21,2092.62})) NextStop(EStop::Lift);
 			break;
 		case EStop::Lift:
 			if(!AtMark(TEXT("BackPaper1")) || !FaceRoll(0)) break;
@@ -326,7 +305,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			else Wait(TEXT("East roll could not be picked up")); break;
 		case EStop::Throw:
 			if(Shift->Station->HandsFreeForCarrier() || !Shift->Prompt().StartsWith(TEXT("Set down paper"))) { Fail(TEXT("Paper did not enter the clerk's hands")); return; }
-			if(!AimUE(S47Three::ToUE(W->Pos.X,W->FloorY+.10,W->Pos.Z+.55))) break;
+			if(!AimUE(S47Three::ToUE(W->Pos.X-.55,W->FloorY+.10,W->Pos.Z))) break;
 			if(!Leg) { Snap(TEXT("rooms-east-holding")); ++Leg; break; }
 			if(Key(EKeys::LeftMouseButton)) { ThrownFrom=First->GetComponentLocation(); NextStop(EStop::Recover); PauseUntil=Now+.85; }
 			break;
@@ -361,15 +340,15 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			}
 			NextStop(EStop::LeaveEast); break;
 		case EStop::LeaveEast:
-			if(!Leg) { if(Walk({7978.35,2062.25})) ++Leg; break; }
-			if(Walk({7978.35,2063.87})) NextStop(EStop::ShutEast);
+			if(!Leg) { if(Walk({7985.21,2092.62})) ++Leg; break; }
+			if(Walk({7983.52,2092.60})) NextStop(EStop::ShutEast);
 			break;
 		case EStop::ShutEast:
-			Door(TEXT("BackDoor1"),false,EStop::WestDoor); break;
+			Door({7983.52,2092.60},{7984.36,7.43,2092.65},false,EStop::WestDoor); break;
 		case EStop::WestDoor:
-			Door(TEXT("BackDoor2"),true,EStop::WestRoom); break;
+			Door({7977.50,2092.91},{7976.68,7.43,2092.91},true,EStop::WestRoom); break;
 		case EStop::WestRoom:
-			if(Walk({7980.70,2062.25})) NextStop(EStop::WestRoll);
+			if(Walk({7975.85,2092.91})) NextStop(EStop::WestRoll);
 			break;
 		case EStop::WestRoll:
 			if(!AtMark(TEXT("BackPaper2")) || !FaceRoll(1)) break;
@@ -378,24 +357,15 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			} else Wait(TEXT("West WC has no separately targetable roll"));
 			break;
 		case EStop::LeaveWest:
-			if(!Leg) { if(Walk({7980.70,2062.25})) ++Leg; break; }
-			if(Walk({7980.70,2063.87})) NextStop(EStop::StaffDoor);
+			if(!Leg) { if(Walk({7975.85,2092.91})) ++Leg; break; }
+			if(Walk({7977.50,2092.91})) NextStop(EStop::NorthExit);
 			break;
-		case EStop::StaffDoor:
-			Door(TEXT("BackStaffDoor"),true,EStop::GoodsDoor); break;
-		case EStop::GoodsDoor:
-			if(!Leg)
-			{
-				if(!AtMark(TEXT("BackStockCola"))) break;
-				Snap(TEXT("rooms-stockroom")); ++Leg; break;
-			}
-			Door(TEXT("BackGoodsDoor"),true,EStop::GoodsExit); break;
-		case EStop::GoodsExit: {
-			const FVector2D Path[]={{7975.23,2059.86},{7975.23,2055.30}};
-			if(Walk(Path[Leg]) && ++Leg==UE_ARRAY_COUNT(Path)) { Snap(TEXT("rooms-goods-exit")); NextStop(EStop::Outside); }
+		case EStop::NorthExit: {
+			const FVector2D Path[]={{7980.4,2092.91},{7980.4,2094.10},{7980.4,2096.9}};
+			if(Walk(Path[Leg]) && ++Leg==UE_ARRAY_COUNT(Path)) { Snap(TEXT("rooms-north-exit")); NextStop(EStop::Outside); }
 			break; }
 		case EStop::Outside: {
-			const FVector2D Path[]={{7987.75,2055.30},{7987.75,2067.20},{7984.8,2067.2}};
+			const FVector2D Path[]={{7980.4,2096.98},{7987.0,2096.98},{7987.0,2083.0},{7987.0,2067.2},{7984.8,2067.2}};
 			if(Walk(Path[Leg]) && ++Leg==UE_ARRAY_COUNT(Path)) NextStop(EStop::Front);
 			break; }
 		case EStop::Front:
@@ -427,7 +397,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			}
 			Snap(TEXT("rooms-return-sale"));
 			if(++Leg==1) break;
-			UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: walked from till through workshop shutter, ramp, two WC doors and independent goods exit; solid wall blocked use; same roll thrown, recovered and dropped; other roll kept; one till receipt %d cents"),Total);
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: walked from till through workshop shutter, ramp, two WC doors and independent north exit; solid wall blocked use; same roll thrown, recovered and dropped; other roll kept; one till receipt %d cents"),Total);
 			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); break;
 		}
 		return;
@@ -450,10 +420,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (!S->Station->AtCounter()) return;
 		auto* W=M->Player.Get();
 		const FVector2D Here(W->Pos.X,W->Pos.Z);
-		enum class EStockStop { OrderPC, OrdersPage, OrderQuote, FundsDone, Litter, Bin, Spill, TillWait, ToGate, Gate, Groceries, DeliverRow, ViewPartial, ViewBattery, BackBin, PickPaid, WrongRow, ShopShelf, ReopenCase, VerifyOrder, StaffDoor, ReceivingDoor, Slip, Lift, Receive, Open, Under, Correct, Pick, Return, Reopen, Repick, Retrace, Wrong, Shelf, Counter };
-		static EStockStop Stop=(OrderFunds || OrderDelivery) ? EStockStop::OrderPC : EStockStop::StaffDoor;
+		enum class EStockStop { OrderPC, OrdersPage, OrderQuote, FundsDone, Litter, Bin, Spill, TillWait, ToGate, Gate, Groceries, DeliverRow, ViewPartial, ViewBattery, BackBin, PickPaid, WrongRow, ShopShelf, ReopenCase, VerifyOrder, Bay, Slip, Lift, Ramp, Receive, Open, Under, Correct, Pick, Return, Reopen, Repick, Retrace, Wrong, Shelf, Counter };
+		static EStockStop Stop=(OrderFunds || OrderDelivery) ? EStockStop::OrderPC : EStockStop::Bay;
 		static int32 ParcelRow=0, BeforeCash=0, ShelfBefore=0;
-		static bool LowVerified=false, WrongParcel=false, WrongShelf=false, ReceivingClosed=false;
+		static bool LowVerified=false, WrongParcel=false, WrongShelf=false, ShutterClosed=false;
 		static int32 Leg=0, FeeBefore=0;
 		static TArray<FVector2D> Nodes;
 		static FVector2D Planned, LastHere=Here;
@@ -476,8 +446,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			{
 				TArray<FS47Rect> Walls;
 				for(const auto& B:M->Web->Colliders())
-					if(B.bEnabled && B.MaxX>7968. && B.MinX<8002. && B.MaxZ>2050. && B.MinZ<2101.) Walls.Add(B);
-				const auto& Seeds=ServiceWaypoints();
+					if(B.bEnabled && B.MaxX>7968. && B.MinX<8002. && B.MaxZ>2058. && B.MinZ<2101.) Walls.Add(B);
+				const TArray<FVector2D> Seeds={{7984.8,2067.20},{7982.35,2067.20},{7977.96,2067.55},{7978.53,2072.},{7978.1,2073.7},{7977.4,2075.9},{7975.6,2077.5},{7975.45,2078.8},{7978.1,2080.6},{7980.,2076.95},{7981.15,2071.55},{7981.6,2083.},{7981.6,2084.15},{7984.9,2084.15},{7986.6,2080.5},{7984.9,2087.55},{7984.9,2089.45},{7980.4,2090.05},{7977.15,2089.75}};
 				Nodes=FS47ThreatNavigation::FindPath(Here,Goal,Seeds,Walls,W->Radius+.002,[&](const FVector2D& A,const FVector2D& B) {
 					const int N=FMath::Max(1,FMath::CeilToInt(FVector2D::Distance(A,B)/.18));
 					for(int I=0;I<=N;++I) {const auto P=FMath::Lerp(A,B,double(I)/N); if(!W->Walkable(P.X,P.Y)) return false;}
@@ -577,7 +547,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			}
 			return;
 		}
-		const TCHAR* Parcels[]={TEXT("OrderCola"),TEXT("OrderCrackers"),TEXT("OrderBatteries")};
+		const FVector2D ThroughBay[]={{7981.6,2084.15},{7984.9,2084.15},{7984.9,2087.55},{7984.9,2089.45},{7980.4,2090.05}};
+				const TCHAR* Parcels[]={TEXT("OrderCola"),TEXT("OrderCrackers"),TEXT("OrderBatteries")};
 		const TCHAR* Bins[]={TEXT("BackStockCola"),TEXT("BackStockCrackers"),TEXT("BackStockBatteries")};
 		const TCHAR* Shelves[]={TEXT("ShelfCola"),TEXT("ShelfCrackers"),TEXT("ShelfBatteries")};
 		switch(Stop)
@@ -608,7 +579,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				UE_LOG(LogTemp,Display,TEXT("S47 Midnight order funds PASS: opening $3 below quote %d cents, no debit, receipt or purchased boxes"),S->GroceryPrice());
 				Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); return;
 			}
-			M->UI->Close(); Advance(EStockStop::StaffDoor); break;
+			M->UI->Close(); Advance(EStockStop::Bay); break;
 		case EStockStop::Litter:
 			if (S->Station->ExtraDutyCents()!=FeeBefore+150 || S->Station->BinVisibleForTest(0)!=4) { Fail(TEXT("Prepaid delivery must still add one pack and its own fee")); return; }
 			if(At(TEXT("Litter")) && Touch(TEXT("cups"))) Advance(EStockStop::Bin);
@@ -619,24 +590,24 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(S->Station->WorkDone()>=2) { Advance(EStockStop::TillWait); break; }
 			if(At(TEXT("Spill"))) Touch(TEXT("oil")); break;
 		case EStockStop::TillWait:
-			if (!ReceivingClosed)
+			if (!ShutterClosed)
 			{
-				if(!At(TEXT("BackGoodsDoor"))) break;
-				if(S->Station->WashroomDoors() & (1<<4)) { Touch(TEXT("Close receiving door")); break; }
-				ReceivingClosed=true;
+				if(!At(TEXT("Bay"))) break;
+				if(S47GasBayDoor::IsOpen()) { Touch(TEXT("Lower")); break; }
+				ShutterClosed=true;
 			}
 			if(At(TEXT("Counter"))) { Advance(EStockStop::OrderPC); EarnForOrder=true; LastMark=NAME_None; }
 			break;
 		case EStockStop::ToGate:
 			if(M->UI->Modal()) M->UI->Close();
-			if(!At(TEXT("BackGoodsDoor"))) break;
-			if(!S->Station->GroceryOrderSlip().Contains(TEXT("Awaiting open receiving door"))) break;
-			if(S->Station->GroceryBoxesForTest()!=0 || !Touch(TEXT("Open receiving door"))) break;
+			if(!At(TEXT("Bay"))) break;
+			if(!S->Station->GroceryOrderSlip().Contains(TEXT("Awaiting open service shutter"))) break;
+			if(S->Station->GroceryBoxesForTest()!=0 || !Touch(TEXT("Raise"))) break;
 			Advance(EStockStop::Gate); Wait=Now+2.6; break;
 		case EStockStop::Gate:
 			if(!At(Parcels[1])) break;
-			if(S->Station->GroceryBoxesForTest()!=3 || !S->Station->GroceryContentsForTest(7) || !S->Station->GroceryOrderSlip().Contains(TEXT("At south receiving")))
-			{ Fail(TEXT("Open receiving door must unload exactly three independently visible cartons")); return; }
+			if(S->Station->GroceryBoxesForTest()!=3 || !S->Station->GroceryContentsForTest(7) || !S->Station->GroceryOrderSlip().Contains(TEXT("At service shutter")))
+			{ Fail(TEXT("Open service shutter must unload exactly three independently visible cartons")); return; }
 			Advance(EStockStop::Groceries); Snap(TEXT("order-three-boxes")); break;
 		case EStockStop::Groceries:
 			if(!At(Parcels[ParcelRow]) || !Touch(TEXT("Lift paid"))) break;
@@ -709,25 +680,27 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			UE_LOG(LogTemp,Display,TEXT("S47 Midnight order delivery PASS: from $3 opening, earned funds %d, single debit %d, 45 invoiced, three units shelved, one more received from the parked case, 13/14/14 outstanding; prepaid fee %d"),BeforeCash,S->GroceryPrice(),S->Station->ExtraDutyCents()-FeeBefore);
 			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); return;
 
-		case EStockStop::StaffDoor:
-			if(!At(TEXT("BackStaffDoor"))) break;
-			if(S->Station->WashroomDoors() & (1<<2)) Advance(EStockStop::ReceivingDoor);
-			else Touch(TEXT("Open stockroom door"));
-			break;
-		case EStockStop::ReceivingDoor:
-			if(!At(TEXT("BackGoodsDoor"))) break;
-			if(S->Station->WashroomDoors() & (1<<4)) { FeeBefore=S->Station->ExtraDutyCents(); Advance(EStockStop::Slip); }
-			else Touch(TEXT("Open receiving door"));
+		case EStockStop::Bay:
+			{
+				const FVector2D Aisle[]={{7978.53,2072.0},{7978.1,2073.7},{7977.4,2075.9},{7975.6,2077.5},{7975.45,2078.8},{7978.1,2080.6}};
+				if (Leg<UE_ARRAY_COUNT(Aisle)) { if(Walk(Aisle[Leg],Leg==0)) ++Leg; break; }
+			}
+			if(!At(TEXT("Bay"))) break;
+			if(S47GasBayDoor::IsOpen()) { FeeBefore=S->Station->ExtraDutyCents(); Advance(EStockStop::Slip); Wait=Now+2.6; }
+			else Touch(TEXT("Raise"));
 			break;
 		case EStockStop::Slip:
 			if(At(TEXT("DeliverySlip")) && Touch(TEXT("Sign the prepaid"))) Advance(EStockStop::Lift);
 			break;
 		case EStockStop::Lift:
-			if(At(TEXT("DeliverySlip")) && Touch(TEXT("Lift signed"))) Advance(EStockStop::Receive);
+			if(At(TEXT("DeliverySlip")) && Touch(TEXT("Lift signed"))) Advance(EStockStop::Ramp);
+			break;
+		case EStockStop::Ramp:
+			if(Walk(ThroughBay[Leg],Leg==0) && ++Leg==UE_ARRAY_COUNT(ThroughBay)) Advance(EStockStop::Receive);
 			break;
 		case EStockStop::Receive:
 			if(!At(TEXT("BackStockCola"))) break;
-			if(FMath::Abs(W->FloorY-5.446)>.20 || S->Station->BinVisibleForTest(0)!=3) { Fail(TEXT("Wrong backroom floor or opening pack display")); return; }
+			if(FMath::Abs(W->FloorY-6.358)>.20 || S->Station->BinVisibleForTest(0)!=3) { Fail(TEXT("Wrong backroom floor or opening pack display")); return; }
 			if(Touch(TEXT("Receive signed crate into backstock"))) Advance(OrderDelivery?EStockStop::Litter:EStockStop::Open);
 			break;
 		case EStockStop::Open:
@@ -758,7 +731,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			break;
 		case EStockStop::Retrace:
 			if(!S->Station->CarryingStockForTest(0)) { Fail(TEXT("Carried grocery lost in passage")); return; }
-			if(At(TEXT("BackShopOpening"))) Advance(EStockStop::Wrong);
+			if(Walk(ThroughBay[UE_ARRAY_COUNT(ThroughBay)-1-Leg],Leg==0) && ++Leg==UE_ARRAY_COUNT(ThroughBay)) Advance(EStockStop::Wrong);
 			break;
 		case EStockStop::Wrong:
 			if(At(TEXT("ShelfCrackers")) && Touch(TEXT("Stock Chile crackers shelf with carried Cola"))) Advance(EStockStop::Shelf);
@@ -1158,7 +1131,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		static bool Photographed=false;
 		struct FVisit { const TCHAR* Photo; const TCHAR* Button; };
 		static const FVisit Visits[]={
-			{TEXT("monitor-county-index"),TEXT("Cash register")},
+			{TEXT("monitor-county-index"),TEXT("Till journal")},
 			{TEXT("monitor-cash-register"),TEXT("Return to county desk")},
 			{nullptr,TEXT("Station orders and shop condition")},
 			{TEXT("monitor-service-manual"),TEXT("Shelf log")},

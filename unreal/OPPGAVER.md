@@ -4,7 +4,7 @@
 
 ## D300 · Fri radiovakt og plan for Caliche Motor Service
 
-Samme arbeidskopi, gren `codex/caliche-plan-fri-radio`. Koordinator holder plantegning og integrasjon. Studio, fysisk gange og butikkfløy har egne fileiere. Prøv mot D299 med isolert profil og skjerm; spilløkten over Sunshine bruker den installerte D299.
+Sørfløyen er parkert på `codex/caliche-plan-fri-radio`. På `codex/caliche-originalbutikk` kontrollerer vi bilder fra installert D299, peker ut baksiden av originalbygget og skiller kassabetaling fra oppslag på fylkes-PC-en. Ingen installasjon mens Tom vurderer plasseringen.
 
 ## D299 · Caliche 1420 over gata
 
