@@ -60,6 +60,7 @@ public:
 	bool RetailVisibleForTest() const;
 	int32 BinVisibleForTest(int32 Row) const;
 	int32 GroceryBoxesForTest() const;
+	bool GroceryContentsForTest(int32 OutstandingMask,int32 HeldRow=INDEX_NONE) const;
 	int32 ShelfVisibleForTest(int32 Row) const;
 	bool CarryingStockForTest(int32 Row) const;
 	bool DriverFacingForTest(bool bAwayFromDoor) const;

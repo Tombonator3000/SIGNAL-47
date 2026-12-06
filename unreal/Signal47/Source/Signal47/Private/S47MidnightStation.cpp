@@ -83,10 +83,11 @@ namespace S47MidnightYard
 		{{TEXT("ShelfBatteries"), Marks[2].Stand, {7975.65,6.30,2072.34}},2,TEXT("AA batteries"),TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Box_02"),{9,5,8}}
 	};
 	static_assert(UE_ARRAY_COUNT(StockDisplay)==FS47MidnightRetail::RowCount);
+	constexpr double GroceryGrip = .065;
 	const FMark GroceryDrops[] = {
-		{TEXT("OrderCola"),{7987.63,5.3,2083.00},{7986.75,5.3,2083.00}},
+		{TEXT("OrderCola"),{7987.63,5.3,2083.33},{7986.75,5.3,2083.33}},
 		{TEXT("OrderCrackers"),{7987.63,5.3,2083.72},{7986.75,5.3,2083.72}},
-		{TEXT("OrderBatteries"),{7987.63,5.3,2084.44},{7986.75,5.3,2084.44}}
+		{TEXT("OrderBatteries"),{7987.63,5.3,2084.11},{7986.75,5.3,2084.11}}
 	};
 	const FMark MorningRide{TEXT("MorningRide"),{7990.9,4.5,2054.5},{7992.3,5.8,2054.5}};
 	const FMark ReaderMark{TEXT("CardReader"), {7981.56,ShopFloor,2071.48}, {7981.48,6.46,2070.32}};
@@ -628,6 +629,7 @@ struct FS47MidnightStation::FState
 	int32 GroceryCost=0, GroceryDebit=0, GroceryNight=0, GroceryReceived=0, HeldGrocery=INDEX_NONE;
 	bool GroceryUnloaded=false, GroceryGateHint=false;
 	TWeakObjectPtr<UStaticMeshComponent> GroceryBoxes[FS47MidnightRetail::RowCount];
+	TWeakObjectPtr<UStaticMeshComponent> GroceryContents[FS47MidnightRetail::RowCount];
 	TWeakObjectPtr<UTextRenderComponent> GroceryLabels[FS47MidnightRetail::RowCount];
 	FVector GroceryBases[FS47MidnightRetail::RowCount];
 	int32 RosterNight=1;
@@ -728,7 +730,7 @@ struct FS47MidnightStation::FState
 		if(&P==&SensorFront || &P==&SensorBay) A.Y=M->Player->GroundAt(A.X,A.Z,5.3)+.09;
 		for (const FMark& Coin : TokenMarks) if (&P==&Coin) { A.Y=M->Player->GroundAt(A.X,A.Z,A.Y)+.025; return A; }
 		if (&P==&MorningRide) A.Y=M->Player->GroundAt(A.X,A.Z,4.5)+1.35;
-		for (const auto& Drop:GroceryDrops) if (&P==&Drop) { A.Y=M->Player->GroundAt(A.X,A.Z,5.3)+.28; return A; }
+		for (const auto& Drop:GroceryDrops) if (&P==&Drop) { A.Y=M->Player->GroundAt(A.X,A.Z,5.3)+GroceryGrip; return A; }
 		if (&P==&DeliverySlip || &P==&ReliefMark)
 			A.Y=M->Player->GroundAt(A.X,A.Z,5.3)+(&P==&DeliverySlip?.54:1.4);
 		if (&P==&Marks[9] || &P==&Marks[10]) A.Y=M->Player->GroundAt(A.X,A.Z,4.7)+.99;
@@ -916,7 +918,6 @@ struct FS47MidnightStation::FState
 			Carton->AddWorldOffset(S47Three::ToUE(FVector(7976.14,ShopFloor,2072.42)-From));
 		}
 		UpdateStockDisplay();
-		Say(FString::Printf(TEXT("Carton open. Find the %s label and place the first pack."),StockDisplay[Retail.NextRow()].Name));
 	}
 	void ShelvePack(int32 Row)
 	{
@@ -1882,30 +1883,43 @@ struct FS47MidnightStation::FState
 			AdvanceShiftEvents(.01);
 		}
 	}
+	void ClearGroceryBox(int32 Row)
+	{
+		if (auto* Pack=GroceryContents[Row].Get()) Pack->DestroyComponent();
+		if (auto* Label=GroceryLabels[Row].Get()) Label->DestroyComponent();
+		if (auto* Box=GroceryBoxes[Row].Get()) Box->DestroyComponent();
+		GroceryContents[Row].Reset(); GroceryLabels[Row].Reset(); GroceryBoxes[Row].Reset();
+	}
 	void ClearGroceryBoxes()
 	{
-		for (int32 Row=0;Row<UE_ARRAY_COUNT(GroceryDrops);++Row)
-		{
-			if (auto* Label=GroceryLabels[Row].Get()) Label->DestroyComponent();
-			if (auto* Box=GroceryBoxes[Row].Get()) Box->DestroyComponent();
-			GroceryLabels[Row].Reset(); GroceryBoxes[Row].Reset();
-		}
+		for (int32 Row=0;Row<UE_ARRAY_COUNT(GroceryDrops);++Row) ClearGroceryBox(Row);
 	}
 	bool PrepareGroceryBoxes(int32 ReceivedMask=0, bool AtShutter=false)
 	{
 		for (int32 Row=0;Row<UE_ARRAY_COUNT(GroceryDrops);++Row)
 		{
 			if (ReceivedMask & (1<<Row)) continue;
-			const FVector Base=Aim(GroceryDrops[Row])-FVector(0,.28,0);
-			auto* Box=Prop(TEXT("/Game/Licensed/CosmosShop/Hospital/Meshes/SM_Crate01"),Base,{45,50,48});
+			const FVector Base=Aim(GroceryDrops[Row])-FVector(0,GroceryGrip,0);
+			const auto& Facing=StockDisplay[Row];
+			const FVector TraySize(Facing.Size.Z+7,Facing.Size.X+8,3.8);
+			auto* Box=Prop(TEXT("/Game/Licensed/CosmosShop/Hospital/Meshes/SM_Crate01"),Base,TraySize);
 			if (!Box) { ClearGroceryBoxes(); return false; }
 			GroceryBoxes[Row]=Box;
 			GroceryBases[Row]=S47Three::ToUE(Base);
+			auto* Pack=StockPackage(Facing,Base);
+			if (!Pack) { ClearGroceryBoxes(); return false; }
+			// Set the printed side face up on the shallow tray. Use actual mesh bounds for its pivot.
+			Pack->SetWorldRotation(FRotator(0,90,90));
+			const FBox Bounds=Pack->GetStaticMesh()->GetBoundingBox().TransformBy(Pack->GetComponentTransform());
+			const FVector Rest=GroceryBases[Row]+FVector(0,0,TraySize.Z-.4);
+			Pack->AddWorldOffset(Rest-FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z));
+			Pack->AttachToComponent(Box,FAttachmentTransformRules::KeepWorldTransform);
+			GroceryContents[Row]=Pack;
 			auto* Label=Component<UTextRenderComponent>(M->Web);
-			Label->SetText(FText::FromString(FString::Printf(TEXT("CALICHE SUPPLY\n%s"),StockDisplay[Row].Name)));
-			Label->SetWorldSize(3.8f); Label->SetHorizontalAlignment(EHTA_Center); Label->SetVerticalAlignment(EVRTA_TextCenter);
+			Label->SetText(FText::FromString(FString::Printf(TEXT("%s"),Facing.Name)));
+			Label->SetWorldSize(2.1f); Label->SetHorizontalAlignment(EHTA_Center); Label->SetVerticalAlignment(EVRTA_TextCenter);
 			Label->SetTextRenderColor(FColor(255,242,182)); Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Label->SetWorldLocationAndRotation(S47Three::ToUE(Base+FVector(.234,.28,0)),FRotator::ZeroRotator);
+			Label->SetWorldLocationAndRotation(S47Three::ToUE(Base+FVector(TraySize.X*.005+.002,.023,0)),FRotator::ZeroRotator);
 			Label->AttachToComponent(Box,FAttachmentTransformRules::KeepWorldTransform);
 			GroceryLabels[Row]=Label; Box->SetVisibility(AtShutter,true);
 		}
@@ -1931,12 +1945,10 @@ struct FS47MidnightStation::FState
 		{
 			const int32 Bin=BinInReach();
 			if (Bin==INDEX_NONE) return false;
-			if (Bin!=HeldGrocery) { Say(FString::Printf(TEXT("This carton belongs in the %s bin."),StockDisplay[HeldGrocery].Name)); return true; }
-			if (!Retail.ReceivePurchasedPack(Bin)) { Say(TEXT("Bin full. Make space before receiving another carton.")); return true; }
+			if (Bin!=HeldGrocery) { Say(FString::Printf(TEXT("This pack belongs in the %s bin."),StockDisplay[HeldGrocery].Name)); return true; }
+			if (!Retail.ReceivePurchasedPack(Bin)) { Say(TEXT("Bin full. Make space before receiving another pack.")); return true; }
 			GroceryReceived|=1<<Bin;
-			if(auto* Label=GroceryLabels[Bin].Get()) Label->DestroyComponent();
-			GroceryLabels[Bin].Reset();
-			GroceryBoxes[Bin]->DestroyComponent(); GroceryBoxes[Bin].Reset();
+			ClearGroceryBox(Bin);
 			HeldGrocery=INDEX_NONE; Hand=EHand::Empty; UpdateStockDisplay();
 			Say(FString::Printf(TEXT("Supply invoice signed for %s. One pack received. Count the bin before picking."),StockDisplay[Bin].Name));
 			return true;
@@ -1945,7 +1957,7 @@ struct FS47MidnightStation::FState
 		if (Row==INDEX_NONE) return false;
 		if (Retail.Backstock(Row)>=FS47MidnightRetail::BinCapacity)
 		{
-			Say(FString::Printf(TEXT("%s bin full. Stock the shop shelf first. Your paid carton stays here."),StockDisplay[Row].Name));
+			Say(FString::Printf(TEXT("%s bin full. Stock the shop shelf first. Your paid pack stays here."),StockDisplay[Row].Name));
 			return true;
 		}
 		auto* Camera=M->Player->FindComponentByClass<UCameraComponent>();
@@ -1953,9 +1965,10 @@ struct FS47MidnightStation::FState
 		auto* Box=GroceryBoxes[Row].Get();
 		const FVector Offset=Box->GetStaticMesh()->GetBoundingBox().GetCenter()*Box->GetComponentScale();
 		Box->AttachToComponent(Camera,FAttachmentTransformRules::KeepWorldTransform);
-		Box->SetRelativeLocationAndRotation(FVector(58,-29,-39)-Offset,FRotator::ZeroRotator);
+		const FRotator CarryAngle(-18,180,0);
+		Box->SetRelativeLocationAndRotation(FVector(56,-16,-15)-CarryAngle.RotateVector(Offset),CarryAngle);
 		HeldGrocery=Row; Carry(EHand::GroceryCrate);
-		Say(FString::Printf(TEXT("Paid %s carton. Receive it at the matching backroom bin."),StockDisplay[Row].Name));
+		Say(FString::Printf(TEXT("Paid %s pack. Receive it at the matching backroom bin."),StockDisplay[Row].Name));
 		return true;
 	}
 
@@ -2004,11 +2017,11 @@ struct FS47MidnightStation::FState
 			for(int32 Row=0;Row<UE_ARRAY_COUNT(GroceryDrops);++Row)
 			{
 				if (!GroceryBoxes[Row].IsValid()) continue;
-				const FVector Target=Aim(GroceryDrops[Row])-FVector(0,.28,0);
+				const FVector Target=Aim(GroceryDrops[Row])-FVector(0,GroceryGrip,0);
 				GroceryBoxes[Row]->SetWorldLocation(GroceryBoxes[Row]->GetComponentLocation()+S47Three::ToUE(Target)-GroceryBases[Row]);
 				GroceryBoxes[Row]->SetVisibility(true,true);
 			}
-			GroceryUnloaded=true; Bell(); Say(TEXT("Three paid grocery cartons at the service shutter. Match each label to its backroom bin."));
+			GroceryUnloaded=true; Bell(); Say(TEXT("Three paid grocery packs at the service shutter. Match each label to its backroom bin."));
 		}
 		if(NewZ<=FinishZ)
 		{
@@ -2602,7 +2615,7 @@ FString FS47MidnightStation::GroceryOrderSlip() const
 	const FString Status=S.GroceryReceived==7 ? TEXT("Received in full") : S.GroceryUnloaded ? TEXT("At service shutter") : S.GroceryGateHint ? TEXT("Awaiting open service shutter") : TEXT("Truck dispatched");
 	TArray<FString> Lines;
 	for(int32 Row=0;Row<UE_ARRAY_COUNT(GroceryDrops);++Row)
-		Lines.Add(FString::Printf(TEXT("%s: %s"),StockDisplay[Row].Name,(S.GroceryReceived&(1<<Row)) ? TEXT("received") : S.HeldGrocery==Row ? TEXT("in hand") : TEXT("outstanding")));
+		Lines.Add(FString::Printf(TEXT("%s: %s"),StockDisplay[Row].Name,(S.GroceryReceived&(1<<Row)) ? TEXT("received") : S.HeldGrocery==Row ? TEXT("in hand") : TEXT("awaiting pickup")));
 	return FString::Printf(TEXT("Supply invoice G-%02d / paid $%d.%02d / %s. %s."),S.GroceryNight,S.GroceryCost/100,S.GroceryCost%100,*Status,*FString::Join(Lines,TEXT(", ")));
 }
 void FS47MidnightStation::StartShiftEvents(int32 Seed,int32 Night)
@@ -3727,7 +3740,7 @@ FString FS47MidnightStation::StockCountReport() const
 FString FS47MidnightStation::WorkHint() const
 {
 	const auto& S=*State;
-	if(S.Hand==EHand::GroceryCrate) return FString::Printf(TEXT("Receive the purchased %s carton at its labelled backroom bin."),StockDisplay[S.HeldGrocery].Name);
+	if(S.Hand==EHand::GroceryCrate) return FString::Printf(TEXT("Receive the purchased %s pack at its labelled backroom bin."),StockDisplay[S.HeldGrocery].Name);
 	if(S.Hand==EHand::StockPack) return FString::Printf(TEXT("Carry the %s pack to its grocery shelf, or return it to the labelled bin."),StockDisplay[S.Retail.CarriedRow()].Name);
 	if(S.Hand==EHand::IncidentSack) return TEXT("Take the incident sack to the waste bin by the back wall.");
 	if(S.Hand==EHand::Empty && S.DisposedIncidents<S.Incidents) return TEXT("Bag the broken stock on the customer side of the counter and carry it to the waste bin.");
@@ -3753,7 +3766,7 @@ FString FS47MidnightStation::Prompt() const
 	const int32 Bin=S.BinInReach();
 	if(S.Hand==EHand::GroceryCrate && Bin!=INDEX_NONE) return FString::Printf(TEXT("Receive purchased %s at %s bin"),StockDisplay[S.HeldGrocery].Name,StockDisplay[Bin].Name);
 	const int32 Parcel=S.GroceryInReach();
-	if(Parcel!=INDEX_NONE) return FString::Printf(TEXT("Lift paid %s carton"),StockDisplay[Parcel].Name);
+	if(Parcel!=INDEX_NONE) return FString::Printf(TEXT("Lift paid %s pack"),StockDisplay[Parcel].Name);
 	if(S.Hand==EHand::StockPack)
 	{
 		const int32 Facing=S.ShelfInReach();
@@ -3958,7 +3971,12 @@ bool FS47MidnightStation::Use()
 		}
 		return true;
 	}
-	if(S.Hand==EHand::Carton && S.Faces(Marks[2])) { S.OpenStockCarton(); return true; }
+	if(S.Hand==EHand::Carton && S.Faces(Marks[2]))
+	{
+		S.OpenStockCarton();
+		S.Say(FString::Printf(TEXT("Carton open. Find the %s label and place the first pack."),StockDisplay[S.Retail.NextRow()].Name));
+		return true;
+	}
 	if(S.bUnpacking && S.Hand==EHand::Empty)
 	{
 		const int32 Row=S.ShelfInReach();
@@ -5126,6 +5144,32 @@ int32 FS47MidnightStation::GroceryBoxesForTest() const
 	int32 Visible=0;
 	for(auto Part:State->GroceryBoxes) if(Part.IsValid() && Part->IsRegistered() && Part->IsVisible()) ++Visible;
 	return Visible;
+}
+bool FS47MidnightStation::GroceryContentsForTest(int32 OutstandingMask,int32 HeldRow) const
+{
+	const auto& S=*State;
+	if (S.HeldGrocery!=HeldRow) return false;
+	for (int32 Row=0;Row<UE_ARRAY_COUNT(GroceryDrops);++Row)
+	{
+		auto* Tray=S.GroceryBoxes[Row].Get();
+		auto* Pack=S.GroceryContents[Row].Get();
+		auto* Label=S.GroceryLabels[Row].Get();
+		if (!(OutstandingMask & (1<<Row)))
+		{
+			if (Tray || Pack || Label) return false;
+			continue;
+		}
+		auto* Shelf=S.ShelfUnits[Row][0].Get();
+		if (!Tray || !Pack || !Label || !Shelf || !Pack->IsRegistered() || !Pack->IsVisible() ||
+			!Tray->IsVisible() || !Label->IsVisible() || Label->Text.ToString()!=StockDisplay[Row].Name ||
+			Pack->GetAttachParent()!=Tray || Label->GetAttachParent()!=Tray || Tray->GetAttachChildren().Num()!=2 ||
+			Pack->GetStaticMesh()!=Shelf->GetStaticMesh() || !S47MidnightPackaging::HasPrint(Pack,StockDisplay[Row].StockLine)) return false;
+		const bool InHand=Tray->GetAttachParent()==S.M->Player->FindComponentByClass<UCameraComponent>();
+		if (InHand!=(HeldRow==Row)) return false;
+		const FVector LocalCenter=Tray->GetComponentQuat().UnrotateVector(Pack->Bounds.Origin-Tray->Bounds.Origin);
+		if (FMath::Abs(LocalCenter.X)>2 || FMath::Abs(LocalCenter.Y)>2 || LocalCenter.Z<3 || LocalCenter.Z>8) return false;
+	}
+	return true;
 }
 int32 FS47MidnightStation::ShelfVisibleForTest(int32 Row) const
 {

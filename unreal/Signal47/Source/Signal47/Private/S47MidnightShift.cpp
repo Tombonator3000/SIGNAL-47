@@ -1039,10 +1039,10 @@ void FS47MidnightShift::OpenStationBook()
 		{
 			const int32 Quote=GroceryPrice();
 			Rows.Add(Text(FString::Printf(TEXT("CALICHE SUPPLY / Mixed grocery lot %s / available %s"),*Money(Quote),*Money(BuyingCash()))));
-			Rows.Add(Small(TEXT("One carton each of cola, chile crackers and AA batteries. Open the service shutter for the truck, then carry each carton to its marked bin.")));
+			Rows.Add(Small(TEXT("One cola, one pack of chile crackers and one AA battery pack. Open the service shutter for the truck, then carry each labelled tray to its bin.")));
 			if (Stage==EStage::Serving || Stage==EStage::BetweenVisits)
 			{
-				Rows.Add(Button(TEXT("Buy three grocery cartons"),[Weak] {
+				Rows.Add(Button(TEXT("Buy three grocery packs"),[Weak] {
 					if(const auto S=Weak.Pin())
 					{
 						const int32 Price=S->GroceryPrice();

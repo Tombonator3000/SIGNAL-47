@@ -39,7 +39,7 @@ namespace
 		if ((!FS47MidnightStation::Anchor(Mark, Stand, Aim) && !FS47MidnightPoster::Anchor(Mark, Stand, Aim))) return false;
 		M->Player->Place(Stand.X, Stand.Z, 0.);
 		if (Mark.ToString().StartsWith(TEXT("Token"))) Aim.Y = M->Player->GroundAt(Aim.X,Aim.Z,Aim.Y)+.025;
-		if (Mark.ToString().StartsWith(TEXT("Order"))) Aim.Y=M->Player->GroundAt(Aim.X,Aim.Z,Stand.Y)+.28;
+		if (Mark.ToString().StartsWith(TEXT("Order"))) Aim.Y=M->Player->GroundAt(Aim.X,Aim.Z,Stand.Y)+.065;
 		if (Mark == FName(TEXT("Spill"))) Aim.Y = M->Player->GroundAt(Aim.X, Aim.Z, Stand.Y) + .04;
 		const FVector D = Aim - FVector(M->Player->Pos.X, M->Player->FloorY + M->Player->Eye, M->Player->Pos.Z);
 		M->Player->Yaw = FMath::Atan2(-D.X, -D.Z);
@@ -454,7 +454,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(!FS47MidnightStation::Anchor(Name,Stand,Aim)) { Fail(TEXT("Missing stock fixture ")+Name.ToString()); return false; }
 			if(!Walk({Stand.X,Stand.Z},true)) return false;
 			if(Name==TEXT("DeliverySlip")) Aim.Y=W->GroundAt(Aim.X,Aim.Z,Stand.Y)+.54;
-			if(Name.ToString().StartsWith(TEXT("Order"))) Aim.Y=W->GroundAt(Aim.X,Aim.Z,Stand.Y)+.28;
+			if(Name.ToString().StartsWith(TEXT("Order"))) Aim.Y=W->GroundAt(Aim.X,Aim.Z,Stand.Y)+.065;
 			if(Name==TEXT("Spill")) Aim.Y=W->GroundAt(Aim.X,Aim.Z,Stand.Y)+.04;
 			const FVector D=Aim-FVector(Here.X,W->FloorY+W->Eye,Here.Y);
 			W->Yaw=FMath::Atan2(-D.X,-D.Z); W->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
@@ -476,8 +476,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(!At(TEXT("OrderCrackers"))) return;
 			FVector Stand,Aim;
 			FS47MidnightStation::Anchor(TEXT("OrderCrackers"),Stand,Aim);
-			Aim.Z+=.36;
-			Aim.Y=W->GroundAt(Aim.X,Aim.Z,Stand.Y)+.28;
+			Aim.Z+=.195;
+			Aim.Y=W->GroundAt(Aim.X,Aim.Z,Stand.Y)+.065;
 			const FVector D=Aim-FVector(Here.X,W->FloorY+W->Eye,Here.Y);
 			W->Yaw=FMath::Atan2(-D.X,-D.Z); W->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
 			Halt(); ++CarryStep; Next=Now+.45; return;
@@ -497,15 +497,15 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		case EStockStop::OrderQuote:
 			if(!LowVerified)
 			{
-				if(S->BuyingCash()!=300 || S->BuyingCash()>=S->GroceryPrice() || ClickStock(TEXT("Buy three grocery cartons")) ||
+				if(S->BuyingCash()!=300 || S->BuyingCash()>=S->GroceryPrice() || ClickStock(TEXT("Buy three grocery packs")) ||
 				   S->Station->GroceryOrderCost() || !S->Station->GroceryOrderSlip().IsEmpty())
 				{ Fail(TEXT("Insufficient funds charged the shop or dispatched a delivery")); return; }
 				LowVerified=true; Advance(EStockStop::FundsDone); Snap(TEXT("order-no-funds")); break;
 			}
 			BeforeCash=S->BuyingCash();
-			if(S->Counter->SalesCents()<=0 || BeforeCash<S->GroceryPrice() || !ClickStock(TEXT("Buy three grocery cartons")) ||
+			if(S->Counter->SalesCents()<=0 || BeforeCash<S->GroceryPrice() || !ClickStock(TEXT("Buy three grocery packs")) ||
 			   S->Station->GroceryOrderCost()!=S->GroceryPrice() || S->BuyingCash()!=BeforeCash-S->GroceryPrice() ||
-			   !S->Station->GroceryOrderSlip().Contains(TEXT("Truck dispatched")) || ClickStock(TEXT("Buy three grocery cartons")))
+			   !S->Station->GroceryOrderSlip().Contains(TEXT("Truck dispatched")) || ClickStock(TEXT("Buy three grocery packs")))
 			{ Fail(TEXT("Paid invoice and one posted debit did not agree")); return; }
 			Advance(EStockStop::ToGate); Snap(TEXT("order-terminal")); break;
 		case EStockStop::FundsDone:
@@ -540,12 +540,20 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(S->Station->GroceryBoxesForTest()!=0 || !Touch(TEXT("Raise"))) break;
 			Advance(EStockStop::Gate); Wait=Now+2.6; break;
 		case EStockStop::Gate:
-			if(!At(Parcels[0])) break;
-			if(S->Station->GroceryBoxesForTest()!=3 || !S->Station->GroceryOrderSlip().Contains(TEXT("At service shutter")))
+			if(!At(Parcels[1])) break;
+			if(S->Station->GroceryBoxesForTest()!=3 || !S->Station->GroceryContentsForTest(7) || !S->Station->GroceryOrderSlip().Contains(TEXT("At service shutter")))
 			{ Fail(TEXT("Open service shutter must unload exactly three independently visible cartons")); return; }
 			Advance(EStockStop::Groceries); Snap(TEXT("order-three-boxes")); break;
 		case EStockStop::Groceries:
-			if(At(Parcels[ParcelRow]) && Touch(TEXT("Lift paid"))) Advance(EStockStop::DeliverRow);
+			if(!At(Parcels[ParcelRow]) || !Touch(TEXT("Lift paid"))) break;
+			if(!S->Station->GroceryContentsForTest(7 & ~((1<<ParcelRow)-1),ParcelRow))
+			{ Fail(TEXT("Paid pack lost its print, tray or camera attachment when lifted")); return; }
+			Advance(EStockStop::DeliverRow);
+			if(ParcelRow==1)
+			{
+				UE_LOG(LogTemp,Display,TEXT("S47 Midnight order held: Chile crackers on a single labelled tray attached to the camera"));
+				Snap(TEXT("order-carrying-crackers"));
+			}
 			break;
 		case EStockStop::DeliverRow:
 			if(!WrongParcel)
@@ -804,7 +812,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				At.InvoiceNight==5 && At.InvoiceCents==1100 && At.InvoiceCents==ExpectedStock.InvoiceCents && At.ReceivedMask==1 && At.Unloaded &&
 				At.Shelf==ExpectedStock.Shelf && At.Reserve==ExpectedStock.Reserve && At.Bins==ExpectedStock.Bins &&
 				At.Remaining==ExpectedStock.Remaining && At.Carton==ExpectedStock.Carton &&
-				S->Station->GroceryBoxesForTest()==2 && !S->Station->GroceryOrderAllowed() &&
+				S->Station->GroceryBoxesForTest()==2 && S->Station->GroceryContentsForTest(6) && !S->Station->GroceryOrderAllowed() &&
 				S->Station->RetailVisibleForTest() && S->Station->GroceryOrderSlip().Contains(TEXT("invoice G-05"));
 		};
 		switch(CarryStep)
@@ -817,13 +825,17 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(Click(TEXT("Clock in"))) ++CarryStep;
 			break;
 		case 4:
-			if(Use(TEXT("OrderCrackers"),TEXT("Lift paid"))) ++CarryStep;
+			if(Use(TEXT("OrderCrackers"),TEXT("Lift paid")))
+			{
+				if(!S->Station->GroceryContentsForTest(6,1)) { Fail(TEXT("Restored crackers lost their print or tray in hand")); return; }
+				++CarryStep;
+			}
 			break;
 		case 5:
 			if(Use(TEXT("BackStockCrackers"),TEXT("Receive purchased")))
 			{
 				const auto Unsigned=S->Station->ClosingStock();
-				if (Unsigned.ReceivedMask!=3 || Unsigned.Bins[1]!=ExpectedStock.Bins[1]+1 || S->Station->GroceryBoxesForTest()!=1)
+				if (Unsigned.ReceivedMask!=3 || Unsigned.Bins[1]!=ExpectedStock.Bins[1]+1 || S->Station->GroceryBoxesForTest()!=1 || !S->Station->GroceryContentsForTest(4))
 				{ Fail(TEXT("Receiving the second box did not change exactly one bin and one invoice line")); return; }
 				// Use the same public-road abandonment fixture as the county-wire retry test.
 				M->Player->Place(8040.,2071.,0.); ++CarryStep;
@@ -839,7 +851,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			break;
 		case 8: break; // Wait for the shopper, then walk to the actual outstanding boxes above.
 		case 9:
-			if(S->Station->GroceryBoxesForTest()!=2 || S->Station->GroceryOrderCost()) { Fail(TEXT("Retry cartons changed before reaching the service shutter")); return; }
+			if(S->Station->GroceryBoxesForTest()!=2 || !S->Station->GroceryContentsForTest(6) || S->Station->GroceryOrderCost()) { Fail(TEXT("Retry cartons changed before reaching the service shutter")); return; }
 			Shot(TEXT("order-carry-retry")); ++CarryStep; Next=Now+.4; break;
 		case 10:
 			UE_LOG(LogTemp,Display,TEXT("S47 Midnight order carry PASS: signed G-05 %d cents, cash %d, next debit 0, received mask 1; sealed 2; shelves %d/%d/%d, reserve %d/%d/%d, bins %d/%d/%d, open carton %d; unsigned mask 3 reset to 1 on Retry"),
