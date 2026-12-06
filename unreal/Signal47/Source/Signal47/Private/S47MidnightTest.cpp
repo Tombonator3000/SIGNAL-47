@@ -225,8 +225,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if (FVector2D::Distance(Here,LastHere)>.08) { LastHere=Here; ProgressAt=Now; LastProgress=Now; }
 			if (Now-ProgressAt>6.) {
 				const FVector2D Ahead=Here+(Goal-Here).GetSafeNormal()*.10;
+				const auto Near=[&](const FS47Rect& R,const FVector2D& P) {
+					return R.MinX<=P.X+W->Radius && R.MaxX>=P.X-W->Radius && R.MinZ<=P.Y+W->Radius && R.MaxZ>=P.Y-W->Radius;
+				};
 				for(const auto& R:M->Web->Colliders())
-					if(R.bEnabled && R.MinX<=Ahead.X+W->Radius && R.MaxX>=Ahead.X-W->Radius && R.MinZ<=Ahead.Y+W->Radius && R.MaxZ>=Ahead.Y-W->Radius)
+					if(R.bEnabled && (Near(R,Ahead) || Near(R,Goal)))
 						UE_LOG(LogTemp,Display,TEXT("Caliche room contact %s at x %.3f..%.3f z %.3f..%.3f"),*R.Id,R.MinX,R.MaxX,R.MinZ,R.MaxZ);
 				Halt(); Fail(FString::Printf(TEXT("Walker blocked on service route %d.%d: %.2f/%.2f toward %.2f/%.2f"),int32(Stop),Leg,Here.X,Here.Y,Goal.X,Goal.Y));
 				return false;
