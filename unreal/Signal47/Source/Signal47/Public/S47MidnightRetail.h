@@ -29,6 +29,10 @@ public:
 	int HandPacksTaken() const { return TakenByShoppers; }
 	// Returns the rows the customer still needs after physically visiting this display.
 	int PickRequested(int Rows, bool FromReserve);
+	bool TakeUnpaidCola(bool FromReserve=false);
+	bool CanReturnColaToFront() const;
+	bool ReturnUnpaidCola(bool ToReserve);
+	bool LoseUnpaidCola();
 	int Missing() const;
 
 	bool CanPackCarton() const;
@@ -44,7 +48,8 @@ private:
 	std::array<int,RowCount> Reserve{2, 2, 2};
 	std::array<int,RowCount> Bins{3,3,3}, Counted{-1,-1,-1};
 	int Carrying=-1, ShelvedByHand=0, TakenByShoppers=0;
-	std::array<std::array<bool,RowCapacity>,RowCount> HandPacked{};
+	std::array<std::array<bool,RowCapacity>,RowCount> HandPacked{}, ReserveHandPacked{};
+	bool UnpaidOutstanding=false, UnpaidFromHand=false;
 	bool Received=false, StockDutyDone=false;
 	std::array<bool,RowCount> Variance{};
 	int Corrected=0;

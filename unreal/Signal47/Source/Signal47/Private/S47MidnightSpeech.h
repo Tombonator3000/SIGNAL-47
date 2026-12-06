@@ -4,6 +4,8 @@
 
 class UPoseableMeshComponent;
 class UMaterialInstanceDynamic;
+class US47Audio;
+class FS47BufferSourceNode;
 class UMaterialInterface;
 
 // Drives the existing face on the current physical customer for the duration of a spoken line.
@@ -21,5 +23,11 @@ private:
 	TWeakObjectPtr<UMaterialInstanceDynamic> Face;
 	TWeakObjectPtr<UMaterialInterface> Rest;
 	TArray<float> Articulation;
+	TWeakObjectPtr<US47Audio> Audio;
+	TSharedPtr<FS47BufferSourceNode> Syllable;
+	FRandomStream Inflection;
+	float Register=1.f;
+	double NextSyllable=0.;
+	void VoiceBeat(float Open);
 	double Elapsed=0., Remaining=0.;
 };

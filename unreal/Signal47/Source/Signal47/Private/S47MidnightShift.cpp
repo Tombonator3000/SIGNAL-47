@@ -39,6 +39,24 @@
 namespace
 {
 	constexpr int32 Visits = FS47MidnightCounter::CustomersPerShift;
+	TSharedRef<SVerticalBox> DriverCaption(const FString& Name,const FString& Caption)
+	{
+		const auto Subtitle = SNew(SVerticalBox);
+		if (!Name.IsEmpty())
+			Subtitle->AddSlot().AutoHeight().Padding(0,0,0,3)
+			[SNew(STextBlock).Text(FText::FromString(Name)).Font(S47Game::Term(20.f)).ColorAndOpacity(S47Game::C(0xe8b970))];
+		Subtitle->AddSlot().AutoHeight()
+			[SNew(STextBlock).Text(FText::FromString(Caption)).Font(S47Game::Type(18.f)).WrapTextAt(660.f).AutoWrapText(true)
+			.ColorAndOpacity(S47Game::C(0xf6f1df))];
+		return Subtitle;
+	}
+
+	TSharedRef<SWidget> CaptionFrame(TSharedRef<SVerticalBox> Subtitle)
+	{
+		return SNew(SBox).MaxDesiredWidth(700.f)
+			[SNew(SBorder).Padding(FMargin(18.f,10.f)).BorderImage(S47Game::Box(S47Game::C(0x10110e,.89f)))[Subtitle]];
+	}
+
 	constexpr double WarningSeconds = 60.;
 	constexpr int32 WorkPay = 100;
 	struct FFleetRecord { const TCHAR* Plate; const TCHAR* Vehicle; const TCHAR* Status; bool Authorized; };
@@ -417,6 +435,29 @@ void FS47MidnightShift::SpeakCurrentLine()
 	Station->SpeakDriver(Words);
 }
 
+void FS47MidnightShift::RemoveCountyCaption()
+{
+	if(CountyCaption && GEngine && GEngine->GameViewport)
+		GEngine->GameViewport->RemoveViewportWidgetContent(CountyCaption.ToSharedRef());
+	CountyCaption.Reset();
+}
+
+void FS47MidnightShift::ShowCountyCaption(const FString& Ticket,int32 Number,const FString& Name,const FString& Words)
+{
+	RemoveCountyCaption();
+	if(!GEngine || !GEngine->GameViewport) return;
+	const auto Text=DriverCaption(Name,Words);
+	const TWeakPtr<FS47MidnightShift> Weak=AsShared();
+	CountyCaption=SNew(SOverlay).Visibility_Lambda([Weak,Ticket,Number] {
+		const auto S=Weak.Pin();
+		return S && !S->bTalking && S->M->CountyLink && S->M->CountyLink->IsCurrentAnswer(Ticket,Number)
+			&& S->Station->DriverReplyLeft()>0. ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+	})
+	+SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(24,0,24,42)[CaptionFrame(Text)];
+	// A clerk who is reading the CRT can still see the driver answer. Input stays with the CRT.
+	GEngine->GameViewport->AddViewportWidgetContent(CountyCaption.ToSharedRef(),31);
+}
+
 void FS47MidnightShift::NextVisit()
 {
 	if (!Counter->BeginCustomer()) return;
@@ -440,7 +481,7 @@ void FS47MidnightShift::OpenLedger(bool bRunSheet, bool bFileQuestion)
 	const TWeakPtr<FS47MidnightShift> Weak = AsShared();
 	if (!bTalking && M->Player)
 	{
-		M->UI->ClearToasts();
+		if(!M->CountyLink || !M->CountyLink->SharesShopFloor()) M->UI->ClearToasts();
 		FVector Stand, Aim;
 		if (Station->Anchor(TEXT("CustomerTarget"), Stand, Aim))
 		{
@@ -520,13 +561,7 @@ void FS47MidnightShift::OpenLedger(bool bRunSheet, bool bFileQuestion)
 		+ SVerticalBox::Slot().AutoHeight()[Col(Topics,4.f)];
 	FString Caption = SpokenLine;
 	const bool bHasSpeaker = Caption.RemoveFromStart(Counter->CustomerName() + TEXT("   "));
-	const auto Subtitle = SNew(SVerticalBox);
-	if (bHasSpeaker)
-		Subtitle->AddSlot().AutoHeight().Padding(0,0,0,3)
-		[SNew(STextBlock).Text(FText::FromString(Counter->CustomerName())).Font(S47Game::Term(20.f)).ColorAndOpacity(S47Game::C(0xe8b970))];
-	Subtitle->AddSlot().AutoHeight()
-		[SNew(STextBlock).Text(FText::FromString(Caption)).Font(S47Game::Type(18.f)).WrapTextAt(660.f).AutoWrapText(true)
-		.ColorAndOpacity(S47Game::C(0xf6f1df))];
+	const auto Subtitle=DriverCaption(bHasSpeaker ? Counter->CustomerName() : FString(),Caption);
 	if (bFileQuestion)
 	{
 		Subtitle->AddSlot().AutoHeight().Padding(0,9,0,0)
@@ -545,8 +580,7 @@ void FS47MidnightShift::OpenLedger(bool bRunSheet, bool bFileQuestion)
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(24,0,24,42)
 		[
-			SNew(SBox).MaxDesiredWidth(700.f)
-			[SNew(SBorder).Padding(FMargin(18.f,10.f)).BorderImage(S47Game::Box(S47Game::C(0x10110e,.89f)))[Subtitle]]
+			CaptionFrame(Subtitle)
 		];
 	if (bFileQuestion && Counter->InterviewPhoto() != INDEX_NONE)
 	{
@@ -604,7 +638,6 @@ bool FS47MidnightShift::AskCountyFile(int32 File,ES47MidnightAction Field,bool C
 		!CanAskDriver() || !Counter->AskFromFile(File,Field)) return false;
 	SpokenLine=Counter->CustomerName()+TEXT("   ")+Counter->LatestDetail();
 	if (!CountyAsked || bTalking) OpenLedger(false,true);
-	else M->UI->Toast(SpokenLine,5.2f);
 	SpeakCurrentLine();
 	if (M->CountyLink) M->CountyLink->PublishAnswer(SpokenLine,CountyAsked);
 	return true;
@@ -910,7 +943,7 @@ int32 FS47MidnightShift::WholesaleNet() const
 
 int32 FS47MidnightShift::NetTill() const
 {
-	return Counter->SalesCents() + WorkPay * Station->WorkDone() + Station->ExtraDutyCents() + Pests->PayCents() + Station->WheelCashCents() - Station->PayrollCost() + WholesaleNet() - DispatchLoss - PlateLoss - Counter->IncidentLossCents() - Counter->StockLossCents();
+	return Counter->SalesCents() + WorkPay * Station->WorkDone() + Station->ExtraDutyCents() + Pests->PayCents() + Station->WheelCashCents() - Station->PayrollCost() + WholesaleNet() - DispatchLoss - PlateLoss - Counter->IncidentLossCents() - Counter->StockLossCents() - Station->AisleLossCents();
 }
 
 FS47MidnightReview FS47MidnightShift::StoreReview() const
@@ -1101,7 +1134,7 @@ void FS47MidnightShift::OpenReport()
 		Text(bFuelPaid ? TEXT("Pump carbon: ") + FuelTicket() : TEXT("No fuel slip posted.")),
 		Small(FleetAudit()),
 		Text(FString::Printf(TEXT("Shop work +%s   /   Dispatch deductions %s   /   Incident deductions %s"), *Money(Work), *Money(DispatchLoss), *Money(Counter->IncidentLossCents()))),
-		Text(FString::Printf(TEXT("Wholesale %s   /   Stock and customer credits -%s   /   Net till %s   /   Target %s"), *Money(WholesaleNet()), *Money(Counter->StockLossCents()), *Money(NetTill()), *Money(Counter->QuotaCents()))),
+		Text(FString::Printf(TEXT("Wholesale %s   /   Stock and customer credits -%s   /   Net till %s   /   Target %s"), *Money(WholesaleNet()), *Money(Counter->StockLossCents()+Station->AisleLossCents()), *Money(NetTill()), *Money(Counter->QuotaCents()))),
 		Small(Reviews.IsEmpty() ? TEXT("No customer comment slips.") : FString::Join(Reviews,TEXT("\n")))
 	};
 	if(const FString Slip=Station->PayrollReport(); !Slip.IsEmpty()) Rows.Add(Small(Slip));
@@ -1127,12 +1160,13 @@ void FS47MidnightShift::OpenReport()
 	} }));
 	Rows.Add(Button(TEXT("Return to title"), [Weak] { if (auto S = Weak.Pin()) S->M->Flow->ToTitle(); }));
 	M->UI->Open(Shell(M->UI, TEXT("CALICHE MOTOR SERVICE  /  CLOSING SHEET"), Col(Rows), 880));
-	UE_LOG(LogTemp, Display, TEXT("S47 Midnight closing sheet: night=%d customers=%d returned=%d work=%d missing=%d passed=%d sales=%d net=%d quota=%d fleetLoss=%d stockLoss=%d falseRefusals=%d"), Night, Counter->Completed(), Counter->EscapedAliens(), Station->WorkDone(), bCaught, bPassed, Counter->SalesCents(), NetTill(), Counter->QuotaCents(), PlateLoss, Counter->StockLossCents(), Counter->WrongRefusals());
+	UE_LOG(LogTemp, Display, TEXT("S47 Midnight closing sheet: night=%d customers=%d returned=%d work=%d missing=%d passed=%d sales=%d net=%d quota=%d fleetLoss=%d stockLoss=%d falseRefusals=%d"), Night, Counter->Completed(), Counter->EscapedAliens(), Station->WorkDone(), bCaught, bPassed, Counter->SalesCents(), NetTill(), Counter->QuotaCents(), PlateLoss, Counter->StockLossCents()+Station->AisleLossCents(), Counter->WrongRefusals());
 }
 
 void FS47MidnightShift::Step(double Dt)
 {
 	if (Stage == EStage::Off) return;
+	if(CountyCaption && !CountyCaption->GetVisibility().IsVisible()) RemoveCountyCaption();
 	if(bCountyFloor) { Station->StepCountyFloor(Dt); FuelCard->Step(Dt); return; }
 	Station->StepDriverSpeech(Dt);
 	Pests->Step(Dt,Stage==EStage::BetweenVisits && Counter->Completed()>=2 && !Station->ShopPowerOut(),M->UI->Modal());
@@ -1212,7 +1246,7 @@ FString FS47MidnightShift::Objective() const
 			? TEXT("Shop power is out. Reset the grey breaker beside the service-bay shutter.")
 			: Station->WorkHint();
 		case EStage::Serving:
-			if (!Station->AtCounter()) return TEXT("Customer arriving. ") + Station->WorkHint();
+			if (!Station->AtCounter()) return TEXT("Customer arriving // ") + Station->WorkHint();
 			if (Night == 1 && Counter->Completed() == 0) return Counter->FirstCustomerHint(bViewedRecord);
 			if (Counter->DinerVisitor() && Counter->DinerClaimHeard() && !Counter->HasDinerEdition())
 				return TEXT("The driver mentioned the Mesa grill. An evening edition hangs beside the shift board.");
@@ -1428,11 +1462,17 @@ void FS47MidnightShift::Stop()
 	if (TillOverlay && GEngine && GEngine->GameViewport)
 		GEngine->GameViewport->RemoveViewportWidgetContent(TillOverlay.ToSharedRef());
 	TillOverlay.Reset();
+	RemoveCountyCaption();
 	FuelCard->Clear();
 	Poster->Stop();
 	Pests->Stop();
 	if(M->CountyLink) M->CountyLink->Stop();
 	EndConversation();
 	Station->Stop();
-	if (M->UI) { M->UI->Objective(TEXT("")); M->UI->Prompt(TEXT("")); }
+	if (M->UI)
+	{
+		M->UI->Objective(TEXT(""));
+		M->UI->Prompt(TEXT(""));
+		M->UI->ClearToasts();
+	}
 }
