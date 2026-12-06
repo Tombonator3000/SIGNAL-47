@@ -20,6 +20,8 @@ D293 er installert 06.12.2026 kl. 05.47 fra `ce8625b1be78ef78f1f2d627fa412879f3a
 
 D294 er installert 06.12.2026 kl. 07.40. Fottrinn, butikkdør og kundestemme er prøvd i Linux-pakken. To lokale spillprosesser prøvde kundestemme og skifte av replikk under et delt intervju. Fluktruten ble prøvd med 45 bilder i sekundet. I første pakkeforsøk med fri bildefrekvens fikk jegeren øye på betjenten igjen ved hjørnet. [Leveringsstatus](../Docs/Active/STATUS.md)
 
+Ved fristen 6. desember er D294 fra 619eb3b3f fortsatt installert. D296 på codex/caliche-yard-bin-1206 fikk fem økonomiprøver og en soloprøve av gårdsplassen i editor på 01371119a. Testrettingen 84f692c4f besto migrering fra natt 6 til 7 med lesbart startkort og null nytt trekk. Tospillerprøven stoppet kl. 09.40 mens gjesten skulle gå fra kassa til containeren og verten ventet på at lokket skulle åpnes. Gjenta denne prøven og begge hørselsprøvene på sluttkandidaten før flettegate, pakking og installasjon.
+
 ## Caliche, fysisk kassavakt og serviceklubb, 5. desember
 
 Grunnlag d288 på `4ad22a7c4`. Fire eksisterende arbeidskopier. Kassabetjening og butikkgulv, kundesamtale og skranke-PC har hver sin eier i hovedkopien på `codex/caliche-kassavakt-1205`. Koordinator eier serviceklubb, integrasjon og spilleprøven. Leveringsagenten eier Unreal-køen.
