@@ -909,6 +909,33 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (ShotDir.StartsWith(TEXT("/tmp/")) || ShotDir.StartsWith(FPlatformProcess::UserDir()))
 			FScreenshotRequest::RequestScreenshot(ShotDir / (FString(Name) + TEXT(".png")), true, false);
 	};
+	// Observe the normal first-shift visitor after two completed tickets. Only the camera moves.
+	static const bool YardSight=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightYardSightTest"));
+	if(YardSight && S->Night==1 && S->Stage==Stage::Serving && !M->UI->Modal())
+	{
+		const auto Yard=S->Station->YardBinView();
+		if(S->Counter->Completed()<2 && Yard.Figure) { Fail(TEXT("Yard observer visible before its first ticket trigger")); return; }
+		if(S->Counter->Completed()==2 && Yard.Figure)
+		{
+			static int32 PhotoStep=0;
+			if(PhotoStep==0)
+			{
+				auto* Walker=M->Player.Get();
+				Walker->Place(Yard.At.X+2.6,Yard.At.Y+3.4,0.);
+				const double Ground=Walker->GroundAt(Yard.At.X,Yard.At.Y,Walker->FloorY);
+				const FVector D(Yard.At.X-Walker->Pos.X,Ground+1.3-Walker->FloorY-Walker->Eye,Yard.At.Y-Walker->Pos.Z);
+				Walker->Yaw=FMath::Atan2(-D.X,-D.Z);
+				Walker->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+			}
+			else if(PhotoStep==1) Shot(TEXT("first-shift-yard-observer"));
+			else
+			{
+				UE_LOG(LogTemp,Display,TEXT("S47 Midnight yard sight PASS: two closed tickets, observer at %.2f %.2f"),Yard.At.X,Yard.At.Y);
+				Finished=true; FPlatformMisc::RequestExitWithStatus(false,0);
+			}
+			++PhotoStep; Next=Now+.8; return;
+		}
+	}
 	if(Legacy && LegacyStep<3)
 	{
 		if (!LegacyStep)
