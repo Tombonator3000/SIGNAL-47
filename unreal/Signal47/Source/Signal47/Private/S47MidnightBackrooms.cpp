@@ -1,4 +1,7 @@
 #include "S47MidnightBackrooms.h"
+#include "S47Flora.h"
+#include "S47WorldLife.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "S47Audio.h"
 #include "S47Main.h"
 #include "S47Props.h"
@@ -125,12 +128,18 @@ void FS47MidnightBackrooms::Cubicle(int32 I)
 		Block(FMath::Min(A.X,B.X),FMath::Max(A.X,B.X),FMath::Min(A.Z,B.Z),FMath::Max(A.Z,B.Z),Tag);
 	};
 	Fixture(3.71,4.30,5.02,5.68); Fixture(2.68,3.29,4.83,5.19);
+	// The hardware stays bolted to the tile when the clerk takes the loose roll.
+	Box(Room(I,3.92,.72,4.828),{.18,.075,.016},TEXT("Chrome"));
+	for(double Arm:{-.072,.072})
+		Box(Room(I,3.92+Arm,.72,4.872),{.014,.02,.086},TEXT("Chrome"));
+	Box(Room(I,3.92,.72,4.91),{.15,.014,.014},TEXT("Chrome"));
 	Leaves[I]=Box(Room(I,2.27,1.045,5.70),{.065,2.09,.98},TEXT("PaintBrown"),true);
 	Grips[I]=Box(Room(I,2.27,1.07,5.37),{.135,.165,.032},TEXT("Chrome"));
 	// Fixed thumb plates flank the pocket opening and remain reachable with the leaf retracted.
 	for(double X:{2.205,2.318})
 		Box(Room(I,X,1.07,6.245),{.018,.14,.082},TEXT("Chrome"));
-	Sign(I==0?TEXT("WASHROOM  1"):TEXT("WASHROOM  2"),Room(I,2.20,2.30,5.70),SignYaw,9.f);
+	Box(Room(I,2.19,2.30,5.70),{.028,.25,1.24},TEXT("SteelDark"));
+	Sign(I==0?TEXT("WASHROOM  1"):TEXT("WASHROOM  2"),Room(I,2.169,2.30,5.70),SignYaw,9.f);
 	Light(Room(I,3.30,0,5.84).X,Room(I,3.30,0,5.84).Z,Deck+2.47,2.6,175.);
 	DoorState(I,false);
 }
@@ -186,6 +195,70 @@ void FS47MidnightBackrooms::MirrorDoors(int32 Bits)
 	if(!M.IsValid()) return;
 	for(int32 I=0;I<2;++I) if((Bits^OpenDoors)&(1<<I)) DoorState(I,(Bits&(1<<I))!=0);
 }
+void FS47MidnightBackrooms::ClearGroundCover()
+{
+	// The four areas have actual concrete underfoot. Keep gravel and all plants rooted outside them.
+	const FBox2D Slabs[]={
+		{{7974.20,2088.12},{7986.65,2094.80}},{{7982.58,2083.46},{7985.97,2084.83}},
+		{{7983.99,2084.83},{7985.97,2088.12}},{{7979.64,2094.80},{7981.16,2097.12}}};
+	if(M->Life) for(const auto& Flora:M->Life->Flora)
+	{
+		if(!Flora || Flora->Spec.Name!=TEXT("road")) continue;
+		RoadFlora=Flora; Flora->SetIndoorFootprint(Slabs); break;
+	}
+	AS47Web* Web=M->Web.Get();
+	for(int32 I=0;I<Web->PartCount();++I)
+	{
+		const auto* Node=Web->Node(I);
+		if(!Node || !(Node->Name.StartsWith(TEXT("nature:Grass_")) || Node->Name.StartsWith(TEXT("nature:Sage_")) ||
+			Node->Name.StartsWith(TEXT("nature:Yucca_")) || Node->Name.StartsWith(TEXT("nature:Juniper_")))) continue;
+		auto* Batch=Cast<UHierarchicalInstancedStaticMeshComponent>(Node->Comp.Get());
+		if(!Batch) continue;
+		TSet<int32> Selected;
+		for(const FBox2D& R:Slabs)
+		{
+			const FBox Query(S47Three::ToUE(R.Min.X,2.,R.Min.Y),S47Three::ToUE(R.Max.X,10.,R.Max.Y));
+			for(int32 Index:Batch->GetInstancesOverlappingBox(Query,true))
+			{
+				FTransform World;
+				if(!Batch->GetInstanceTransform(Index,World,true)) continue;
+				const FVector Root=S47Three::ToThree(World.GetLocation());
+				if(R.IsInsideOrOn(FVector2D(Root.X,Root.Z))) Selected.Add(Index);
+			}
+		}
+		for(int32 Index:Selected)
+		{
+			FTransform Original;
+			if(!Batch->GetInstanceTransform(Index,Original,false)) continue;
+			FTransform Folded=Original;
+			Folded.SetScale3D(Original.GetScale3D()*.0001);
+			if(Batch->UpdateInstanceTransform(Index,Folded,false,false,true))
+				IndoorPlants.Add({Batch,Index,Original});
+		}
+		if(Selected.Num()) { Batch->MarkRenderStateDirty(); Batch->BuildTreeIfOutdated(false,true); }
+	}
+	UE_LOG(LogTemp,Display,TEXT("Caliche backroom: covered %d rooted plants from authored nature batches"),IndoorPlants.Num());
+}
+void FS47MidnightBackrooms::RestoreGroundCover()
+{
+	if(const auto Flora=RoadFlora.Pin()) Flora->SetIndoorFootprint({});
+	RoadFlora.Reset();
+	if(IndoorPlants.IsEmpty()) return;
+	TSet<UHierarchicalInstancedStaticMeshComponent*> Touched;
+	int32 Restored=0;
+	for(const FIndoorPlant& P:IndoorPlants) if(auto* Batch=P.Batch.Get())
+	{
+		FTransform Current, Folded=P.Original;
+		Folded.SetScale3D(P.Original.GetScale3D()*.0001);
+		// Never restore an index that has since been replaced by another world or another plant.
+		if(!Batch->GetInstanceTransform(P.Index,Current,false) || !Current.Equals(Folded,.00001)) continue;
+		if(Batch->UpdateInstanceTransform(P.Index,P.Original,false,false,true)) { Touched.Add(Batch); ++Restored; }
+	}
+	for(auto* Batch:Touched) { Batch->MarkRenderStateDirty(); Batch->BuildTreeIfOutdated(false,true); }
+	UE_LOG(LogTemp,Display,TEXT("Caliche backroom: restored %d/%d authored plant transforms"),Restored,IndoorPlants.Num());
+	IndoorPlants.Reset();
+}
+
 void FS47MidnightBackrooms::Start(US47Main* Owner)
 {
 	Stop();
@@ -252,6 +325,7 @@ void FS47MidnightBackrooms::Start(US47Main* Owner)
 		Light(At.X,At.Y,Ceiling,4.5,540.);
 	}
 	Cubicle(0); Cubicle(1);
+	ClearGroundCover();
 }
 void FS47MidnightBackrooms::Power(bool On)
 {
@@ -260,6 +334,7 @@ void FS47MidnightBackrooms::Power(bool On)
 }
 void FS47MidnightBackrooms::Stop()
 {
+	RestoreGroundCover();
 	if(M.IsValid() && M->Web)
 	{
 		auto Ours=[](const FS47Rect& R){return R.Id.StartsWith(Tag);};
@@ -292,7 +367,7 @@ bool FS47MidnightBackrooms::Anchor(FName Key,FVector& Stand,FVector& Aim)
 		Stand=Room(I,3.16,0,5.73);
 		if(Is(TEXT("BackToilet"))) {Aim=Room(I,3.98,.43,5.35); return true;}
 		if(Is(TEXT("BackBasin"))) {Aim=Room(I,2.98,.84,4.83); return true;}
-		if(Is(TEXT("BackPaper"))) {Aim=Room(I,3.92,.72,4.83); return true;}
+		if(Is(TEXT("BackPaper"))) {Aim=Room(I,3.92,.72,4.91); return true;}
 	}
 	return false;
 }

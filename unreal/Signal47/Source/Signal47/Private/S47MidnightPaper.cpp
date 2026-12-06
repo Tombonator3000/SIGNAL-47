@@ -30,8 +30,8 @@ void FS47MidnightPaper::Start(US47Main* Game)
 		FVector Stand, At;
 		if (!FS47MidnightStation::Anchor(Anchors[I],Stand,At)) continue;
 		FRoll& Roll = Rolls[I];
-		auto* Body = Make(Game->Web->GetRootComponent(),TEXT("/Game/SaroToiletV2/Materials/M_SaroToiletV2_Paper"));
-		Body->SetWorldLocationAndRotation(S47Three::ToUE(At),FRotator(0,0,90));
+		auto* Body = Make(Game->Web->GetRootComponent(),TEXT("/Game/Free/Town/gas_station/Materials/M_Paper"));
+		Body->SetWorldLocationAndRotation(S47Three::ToUE(At),FRotator(90,0,0));
 		Body->SetWorldScale3D({.12,.12,.115});
 		auto* Core = Make(Body,TEXT("/Game/Free/Town/gas_station/Materials/M_PaintBrown"));
 		Core->SetRelativeScale3D({.31,.31,1.012});
@@ -99,11 +99,12 @@ void FS47MidnightPaper::Step(US47Main* Game,double Dt)
 			const FVector F=Game->Player->ForwardUE();
 			const FVector Side=FVector::CrossProduct(FVector::UpVector,F).GetSafeNormal();
 			const FVector Eye=Game->Player->EyeUE();
-			FVector Grip=Eye+F*48.+Side*21.-FVector(0,0,22);
+			const FVector CameraUp=FVector::CrossProduct(F,Side).GetSafeNormal();
+			FVector Grip=Eye+F*49.+Side*31.-CameraUp*18.;
 			FHitResult Hit;
 			if (FS47MidnightStation::VisibleSurface(Game,Eye,Grip,Hit,true))
 				Grip=Eye+(Grip-Eye).GetSafeNormal()*FMath::Max(0.,double(Hit.Distance)-7.);
-			Part->SetWorldLocation(Grip);
+			Part->SetWorldLocationAndRotation(Grip,FQuat::FindBetweenNormals(FVector::UpVector,(Side+.4*F).GetSafeNormal()));
 			continue;
 		}
 		if (!Roll.Moving) continue;

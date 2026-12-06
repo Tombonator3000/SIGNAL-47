@@ -1002,7 +1002,7 @@ struct FS47MidnightStation::FState
 	TArray<FVector2D> Path(const FVector2D& From,const FVector2D& To) const
 	{
 		const TArray<FVector2D> Seeds={DoorOutside,DoorInside,BayInside,BayOutside,{7975.45,2077.4},{7975.45,2078.8},{7977.96,2067.55},{7978.6,2076.98},{7978.53,2072.0},{7974.8,2074.1},{7980.,2076.95},
-			{7981.6,2084.15},{7984.95,2084.15},{7984.95,2087.55},{7984.95,2089.45},
+			{7978.1,2080.6},{7981.6,2084.15},{7984.95,2084.15},{7984.95,2087.55},{7984.95,2089.45},
 			{7980.4,2090.05},{7980.4,2094.10},{7980.4,2096.9}};
 		return FS47ThreatNavigation::FindPath(From,To,Seeds,Blocks(),.14,
 			[](const FVector2D&,const FVector2D&){return true;});
@@ -2335,6 +2335,27 @@ bool FS47MidnightStation::TossPaper()
 UPrimitiveComponent* FS47MidnightStation::PaperForTest(int32 Index) const { return State->WashroomRolls.Mesh(Index); }
 #endif
 
+FString FS47MidnightStation::HeldItemLabel() const
+{
+	switch (State->Hand)
+	{
+		case EHand::StockPack:
+		{
+			const int32 Row=State->Retail.CarriedRow();
+			return Row>=0 && Row<UE_ARRAY_COUNT(StockDisplay) ? FString(StockDisplay[Row].Name).ToUpper() : TEXT("PACK");
+		}
+		case EHand::PaperRoll: return TEXT("ROLL");
+		case EHand::Carton: return TEXT("CARTON");
+		case EHand::Trash: return TEXT("TRASH");
+		case EHand::FleetCase: return TEXT("CASE");
+		case EHand::Sensor: return TEXT("ALARM");
+		case EHand::SupplyCrate: return TEXT("CRATE");
+		case EHand::IncidentSack: return TEXT("SACK");
+		case EHand::BraceSlat: return TEXT("SLAT");
+		case EHand::Empty: return TEXT("HANDS");
+	}
+	return TEXT("HANDS");
+}
 bool FS47MidnightStation::HandsFreeForCarrier() const { return State->Hand==EHand::Empty && !Armed(); }
 void FS47MidnightStation::OpenAnimalTransferDoor() { State->Front(true); }
 bool FS47MidnightStation::Armed() const { return HasSidearm() && !State->Holstered; }
@@ -3362,7 +3383,8 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 		else if(S.HasLast) S.HuntGoal=S.LastSeen;
 		else
 		{
-			const FVector2D Patrol[]={DoorOutside, AtTill, {7978.48,2076.78}, BayInside, BayOutside, Pavement};
+			const FVector2D Patrol[]={DoorOutside, AtTill, {7978.48,2076.78}, BayInside,
+				{7984.95,2089.45},{7980.4,2090.05},{7980.4,2096.9},BayOutside,Pavement};
 			if(FVector2D::Distance(S.Alien.At,S.Search)<.45 || S.HuntPath.IsEmpty())
 			{
 				S.Search=Patrol[S.AtDoor%UE_ARRAY_COUNT(Patrol)];
@@ -3502,10 +3524,10 @@ void FS47MidnightStation::ProbeBackroomHuntForTest(double Dt)
 	// Six real tickets start the usual hunt. Only the initial encounter is positioned for repeatability.
 	if(Phase==0)
 	{
-		S.Alien.At={7984.95,2086.35}; S.Alien.Yaw=90.;
+		S.Alien.At={7984.95,2087.20}; S.Alien.Yaw=90.;
 		S.Alien.Draw(P,false);
 		S.HuntPath.Reset(); S.HasLast=false; S.Repath=0.;
-		P->Place(7984.95,2089.40,0.);
+		P->Place(7984.95,2089.55,0.);
 		P->SetCrouch(false); S.PreviousPlayer=XZ(P->Pos); Last=S.PreviousPlayer;
 		Started=Now; Phase=1; return;
 	}
@@ -3521,7 +3543,20 @@ void FS47MidnightStation::ProbeBackroomHuntForTest(double Dt)
 	if(Delta>1.6 || Now-Started>27. || !HuntActive() || S.ClerkHealth<=0) { End(false,TEXT("clerk failed to exit on foot")); return; }
 	if(Phase==1)
 	{
-		if(!S.HasLast || S.Alien.At.Y<2087.1) return;
+		if(!S.HasLast || S.Alien.At.Y<2088.45)
+		{
+			static double NextTrace=0.;
+			if(Now>=NextTrace)
+			{
+				const double Floor=P->GroundAt(S.Alien.At.X,S.Alien.At.Y,ShopFloor);
+				FHitResult Hit;
+				const FVector Eye=S47Three::ToUE(S.Alien.At.X,Floor+1.55,S.Alien.At.Y);
+				const bool Blocked=S.VisibleHit(Eye,P->EyeUE(),Hit,true);
+				UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche backroom sight: target %.2f/%.2f camera %s hunter %s yaw %.0f floor %.2f blocked %d by %s at %.0f cm, last %d goal %s"),Here.X,Here.Y,*P->EyeUE().ToCompactString(),*S.Alien.At.ToString(),S.Alien.Yaw,Floor,Blocked,*GetNameSafe(Hit.GetComponent()),Hit.Distance,S.HasLast,*S.HuntGoal.ToString());
+				NextTrace=Now+1.;
+			}
+			return;
+		}
 		FString Folder;
 		if(FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),Folder) && Folder.StartsWith(TEXT("/tmp/")))
 			FScreenshotRequest::RequestScreenshot(Folder/TEXT("tracker-service-passage.png"),true,false);

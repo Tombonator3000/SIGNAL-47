@@ -152,8 +152,13 @@ void FS47MidnightShift::InstallTillOverlay()
 				.HAlign(HAlign_Center).VAlign(VAlign_Center)
 				[SNew(STextBlock).Font(S47Game::Term(16)).Justification(ETextJustify::Center)
 					.ColorAndOpacity(S47Game::C(0xffefd0)).Text_Lambda([Weak,bGun] {
-						if(!bGun) return FText::FromString(TEXT("1   HANDS"));
 						auto S=Weak.Pin();
+						if(!bGun)
+						{
+							if(!S) return FText::GetEmpty();
+							const FString Held=S->Poster->HoldingPrint() ? TEXT("PRINT") : S->Station->HeldItemLabel();
+							return FText::FromString(TEXT("1   ")+Held);
+						}
 						if(!S || !S->Station->HasSidearm()) return FText::FromString(TEXT("2   EMPTY"));
 						return FText::FromString(FString::Printf(TEXT("2   PISTOL\n%d / 6"),S->Station->Rounds()));
 					})]];
@@ -1292,16 +1297,18 @@ void FS47MidnightShift::OpenStockSheet(int32 Row)
 	}
 	const auto Controls=Col({
 		Small(TEXT("BACKROOM  /  STOCK SHEET")), Text(Station->StockBinName(Row)),
-		Small(TEXT("Count the individual packs in this bin and sign your figure.")), Two(Col({Choices[0],Choices[1],Choices[2]}),Col({Choices[3],Choices[4]})),
-		Text(Station->StockCountStatus(Row)),
+		Small(TEXT("Count the packs you see.")),
+		Two(Choices[0],Choices[1]), Two(Choices[2],Choices[3]), Choices[4],
+		SNew(STextBlock).Text(FText::FromString(Station->StockCountStatus(Row)))
+			.Font(S47Game::Type(18.f)).ColorAndOpacity(S47Game::C(0xe8dfc5)).AutoWrapText(true),
 		Button(TEXT("Pick one pack for the shop"),[Weak,Row]{
 			if (auto S=Weak.Pin(); S && S->Station->LiftStock(Row)) { S->M->UI->Close(); S->M->UI->Toast(S->Station->WorkHint()); }
-		},false,Station->CanLiftStock(Row),TEXT("Sign an accurate count of the available packs before picking.")),
+		},false,Station->CanLiftStock(Row),TEXT("Sign a matching count.")),
 		Button(TEXT("Put the sheet down"),[Weak]{if(auto S=Weak.Pin()) S->M->UI->Close();})
 	},4.f);
 	const auto Panel=SNew(SOverlay)
 		+SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(16)
-		[SNew(SBox).WidthOverride(315.f)[SNew(SBorder).Padding(10.f).BorderImage(S47Game::Box(S47Game::C(0x17160f,.94f)))[Controls]]];
+		[SNew(SBox).WidthOverride(365.f)[SNew(SBorder).Padding(10.f).BorderImage(S47Game::Box(S47Game::C(0x17160f,.94f)))[Controls]]];
 	M->UI->Open(ModalContent(M->UI,Panel));
 }
 void FS47MidnightShift::Use()

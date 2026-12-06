@@ -78,6 +78,8 @@ public:
 	/** IMPACT-SITE-20261117: nothing grows on a square of ground (its middle in world terms, three's; HalfM either way in the
 	 *  patch's own axes): burnt off. Its cells are made again; it stays bare until the patch itself is made again. */
 	void Burn(const FVector& WorldAt, double HalfM);
+	/** A temporary building over this patch. Empty footprints restore the next normal fill. */
+	void SetIndoorFootprint(TConstArrayView<FBox2D> WorldXZ);
 	/** The wind's way in this patch's terms, on its materials (world/wind.ts, turned with the group). */
 	void SetWind(const FVector2D& Dir);
 	/** Freeform's rules of nature on or off; the cells are made again when it changes. */
@@ -108,6 +110,9 @@ private:
 	FVector2D At = FVector2D(TNumericLimits<double>::Max(), TNumericLimits<double>::Max());
 	int32 Q = -1; // the tier the meshes were filled for (0 high, 1 low)
 	bool bDirty = true;
+	TArray<FBox2D> Indoor;
+	FBox2D IndoorExtent=FBox2D(ForceInit);
+	uint16 IndoorSeen=0;
 	struct FBucket { TArray<FS47FloraRect> B, W; };
 	TMap<int64, FBucket> Bucket;
 	bool bWalked = false, bSeamed = false, bSpilt = false;

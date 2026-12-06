@@ -23,6 +23,16 @@ private:
 	void DoorState(int32 Index,bool Open);
 	int32 FacingDoor() const;
 	void Cubicle(int32 Index);
+	void ClearGroundCover();
+	void RestoreGroundCover();
+	struct FIndoorPlant
+	{
+		TWeakObjectPtr<class UHierarchicalInstancedStaticMeshComponent> Batch;
+		int32 Index;
+		FTransform Original;
+	};
+	TArray<FIndoorPlant> IndoorPlants;
+	TWeakPtr<class FS47Flora> RoadFlora;
 	void Light(double X,double Z,double Ceiling,double Radius,float Lumens);
 	void Wall(double X0,double X1,double Z0,double Z1,double Bottom,double Top);
 	void Floor(double X0,double X1,double Z0,double Z1,double Y0,double Y1);

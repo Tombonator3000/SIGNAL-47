@@ -136,6 +136,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			UE_LOG(LogTemp,Display,TEXT("Caliche rooms probe: stop %d leg %d at %.2f/%.2f floor %.3f, focus '%s'"),int32(Stop),Leg,Here.X,Here.Y,W->FloorY,*Shift->Prompt());
 		}
 		const auto Halt=[&] { W->TestMove.Reset(); W->bTestRun=false; };
+		if (Now-ProgressAt>14.) {
+			Halt(); Fail(FString::Printf(TEXT("Room route stalled at %d.%d, %.2f/%.2f, focus '%s'"),int32(Stop),Leg,Here.X,Here.Y,*Shift->Prompt())); return;
+		}
 		const auto NextStop=[&](EStop To) { Halt(); Stop=To; Leg=0; Pressed=false; Nodes.Reset(); PlannedFor=FVector2D::ZeroVector; LastHere=Here; ProgressAt=Now; LastProgress=Now; };
 		const auto AimUE=[&](FVector At) {
 			const FVector D=S47Three::ToThree(At)-FVector(Here.X,W->FloorY+W->Eye,Here.Y);
@@ -281,9 +284,16 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				DroppedFrom=First->GetComponentLocation();
 				if(Use()) { ++Leg; PauseUntil=Now+1.; } break;
 			}
-			if(!FaceRoll(0)) break;
-			if(!Shift->Station->HandsFreeForCarrier() || !Shift->Prompt(&Target).StartsWith(TEXT("Pick up paper")) || Target!=First.Get() || First->GetComponentLocation().Z>=DroppedFrom.Z-5.) {
-				Fail(TEXT("Normal Use did not leave the recovered roll on the floor")); return;
+			if(!First.IsValid()) { Fail(TEXT("Recovered roll disappeared after set-down")); return; }
+			{
+				const FVector OnGround=First->GetComponentLocation();
+				AimUE(OnGround); // The normal camera can reach the roll at our feet without centering its pivot exactly.
+				if(!Shift->Prompt(&Target).StartsWith(TEXT("Pick up paper")) || Target!=First.Get()) break;
+				const FVector P=S47Three::ToThree(OnGround);
+				const double Floor=W->GroundAt(P.X,P.Z,W->FloorY);
+				if(!Shift->Station->HandsFreeForCarrier() || OnGround.Z>=DroppedFrom.Z-5. || FMath::Abs(P.Y-Floor-.06)>.035) {
+					Fail(TEXT("Set-down roll did not fall and settle on the WC floor")); return;
+				}
 			}
 			NextStop(EStop::LeaveEast); break;
 		case EStop::LeaveEast:
@@ -312,8 +322,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(Walk(Path[Leg]) && ++Leg==UE_ARRAY_COUNT(Path)) { Snap(TEXT("rooms-north-exit")); NextStop(EStop::Outside); }
 			break; }
 		case EStop::Outside: {
-			const FVector2D Path[]={{7980.4,2098.1},{7990.1,2098.1},{7990.1,2067.2},{7984.8,2067.2}};
-			if(Walk(Path[Leg],true) && ++Leg==UE_ARRAY_COUNT(Path)) NextStop(EStop::Front);
+			const FVector2D Path[]={{7980.4,2096.98},{7987.0,2096.98},{7987.0,2083.0},{7987.0,2067.2},{7984.8,2067.2}};
+			if(Walk(Path[Leg]) && ++Leg==UE_ARRAY_COUNT(Path)) NextStop(EStop::Front);
 			break; }
 		case EStop::Front:
 			if(Walk({7982.35,2067.2})) NextStop(EStop::Home);
@@ -1162,7 +1172,12 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		{
 		case 0:
 
-			if (ClickChoice(A::ReadID)) { Card = Part(S->Counter->Summary(), TEXT("DOB "), TEXT("\n")); M->UI->Close(); ++ActionStep; }
+			if (ClickChoice(A::ReadID))
+			{
+				const FString Document=S->Counter->PresentedCard();
+				Card=S->Counter->PaperPermit() ? Part(Document,TEXT("Date of birth   "),TEXT("\n")) : Part(Document,TEXT("DOB "),TEXT("   Expires "));
+				M->UI->Close(); ++ActionStep;
+			}
 			break;
 		case 1:
 			if (Click(TEXT("Scan presented fuel card")))
@@ -1171,8 +1186,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				Tag = Part(File, TEXT("key tag "), TEXT("\n"));
 				Route = Part(File, TEXT("Tonight: "), TEXT("   /"));
 				Order = Part(File, TEXT("collection: "), TEXT("\n"));
-				if (Card.IsEmpty() || Tag.IsEmpty() || Route.IsEmpty() || Order.IsEmpty()) { Fail(TEXT("Incomplete account and carbon evidence")); return; }
-				Mismatch = !File.Contains(Card); ++ActionStep;
+				const FString FiledBirth=Part(File,TEXT("DOB "),TEXT("   key tag "));
+				if (Card.IsEmpty() || FiledBirth.IsEmpty() || Tag.IsEmpty() || Route.IsEmpty() || Order.IsEmpty()) { Fail(TEXT("Incomplete account and carbon evidence")); return; }
+				Mismatch = Card!=FiledBirth; ++ActionStep;
 				if (S->Counter->Completed() == 0) { Shot(TEXT("accounts")); Next = Now + .4; }
 			}
 			break;
@@ -1235,7 +1251,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			break;
 		}
 		default:
-			if ((Mind || Wire || DinerNight || Pests || Rating) && CheckMapPacket()) break;
+			if ((Mind || Wire || DinerNight || Pests || Rating || StockCount) && CheckMapPacket()) break;
 			if (Intervention && !ScannedGoods && S->Counter->Completed() == 0)
 			{
 				M->UI->Close(); ActionStep = 7;
@@ -1257,7 +1273,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		break;
 	case Stage::Pump:
-		if ((Intervention || WrongCustomer || Wire || DinerNight || Pests || Rating) && PlateStep < 5)
+		if ((Intervention || WrongCustomer || Wire || DinerNight || Pests || Rating || StockCount) && PlateStep < 5)
 		{
 			if (PlateStep == 0)
 			{
@@ -1499,6 +1515,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if (!StockTripDone || !Sheet.Contains(TEXT("Corrected discrepancies: 1. Packs shelved by hand: 1. Taken by shoppers: 1.")) ||
 				S->Station->ExtraDutyCents()!=150 || !S->Station->RetailVisibleForTest())
 			{ Fail(TEXT("Closing stock sheet, visible stock or receiving fee did not reconcile: ")+Sheet); return; }
+			// Seed 61 has two paying customers on shift five, with receipts of $2.84 and $1.59.
+			if (PaidAtRegister!=2 || S->Counter->SalesCents()!=443 || S->Counter->QuotaCents()!=400 ||
+				PacketsChecked!=2 || PacketsHeld!=1 || S->Counter->StockLossCents()!=0 || !S->bFleetPosted || S->PlateLoss!=0 || S->NetTill()!=893)
+			{ Fail(FString::Printf(TEXT("Backroom close: sales %d, paid tickets %d, checked/held packets %d/%d, fleet loss %d, stock loss %d, net %d"),
+				S->Counter->SalesCents(),PaidAtRegister,PacketsChecked,PacketsHeld,S->PlateLoss,S->Counter->StockLossCents(),S->NetTill())); return; }
 			UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified backroom: four counted, discrepancy corrected, wrong SKU rejected, one received pack taken by a shopper, receiving $1.50."));
 		}
 		if(Pests)

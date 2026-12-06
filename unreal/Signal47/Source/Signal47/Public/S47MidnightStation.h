@@ -28,6 +28,7 @@ public:
 	bool StartReload();
 	bool Armed() const;
 	bool HandsFreeForCarrier() const;
+	FString HeldItemLabel() const;
 	FString PaperPrompt(bool Available, UPrimitiveComponent** Target=nullptr) const;
 	bool UsePaper(bool Available);
 	bool TossPaper();
