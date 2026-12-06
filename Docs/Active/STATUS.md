@@ -6,6 +6,14 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Dead Air County 0.9.299
+
+Installert 6. desember 2026 fra `c5be7e9a71780a16110dd6b61bae0a002fcb14dc` på `codex/dead-air-localradio-1206`. Dead Air County, Freeform og Caliche Night Shift bruker samme hovedmeny. Studioet har to belyste telefonknapper, separate fadere og signalstyrte VU-målere. Portkortet har foto og leseforstørrelse. [Samme kameravinkler i D298 og D299](../Design/World/DeadAirCounty/D298-D299-studio.jpg)
+
+Fra miksebordet kan DJ-en gå til Caliche Motor Service, møte betjenten, kjøpe en C-60 for 2,49 dollar og gå tilbake med kvitteringen. I pakkeprøven gikk den samme plata uten avbrudd fra studio til gate og butikk. Spolene lot spilleren ta opp Ben på begge måter. Med kjøpt kassett kunne DJ-en også krysse Ettas forklaring mot salgstiden, spille butikkens B-side og svare på takkesamtalen. På turen gikk sendeklokken 1144,917 sekunder mot Freeforms 2289,835. Lesetid er skjermet fra saksfristen. [Bilder fra den pakkede sendingen](../Design/World/DeadAirCounty/D299-over-gata.jpg)
+
+Pakket kjøpsrute og installert reservespole ga henholdsvis *The County Witness* og *The Borrowed Voice*. Spilleren gikk tilbake til tittelen og stemplet inn på vanlig butikkvakt. En separat installert prøve viste nynningen ved fryseren, butikkradioens stasjons-ID 1,08 sekunder senere og gjenbesøk for kaffe til 40 cent. Prøvene brukte virtuelle Xbox-kontrollere gjennom Linux/SDL og egne profiler. Den installerte selvtesten bestod 10 592 sjekker, og kontrollsummene til alle 328 personlige lagringsfiler stemte etterpå. Ved kaffetur kan Ben-arket vise den samme returmeldingen to ganger. [Kaffe og fryserkunden i installert spill](../Design/World/DeadAirCounty/D299-kaffe-og-fryser.jpg)
+
 ## DEAD AIR COUNTY i 0.9.298 (D298)
 
 Installert 6. desember 2026 fra `f4e633fd090d95469fe9f72f37bba25dec86c73e` på `codex/dead-air-archive-1206`. Fylkets tre første saksark varsler drapet på sendetekniker Tomas Vela. I den fjerde saken må operatøren avlytte to identiske stemmer, dekke sendingen med en plate, finne en spole, spille den ved klippebenken og komme tilbake for å instruere fylkets bil. Åstedsfotografiet kan åpnes fra saksarket. Rapporten har fire mulige utfall.

@@ -2572,3 +2572,7 @@ Installert 06.12.2026 kl. 05.47 fra `ce8625b1be78ef78f1f2d627fa412879f3a42084` p
 ## 06.12.2026 kl. 07.40 · Caliche Night Shift d294
 
 Installert 06.12.2026 kl. 07.40 fra `619eb3b3f67c7ed8af7b0bc8f58644abe5a57aab` på `codex/ufo-historie-runde11-20261128`. 328 personlige lagringsfiler var uendret etter installasjonen. [Spillprøver](/home/tom/scratch-bm/Signal47-day-20261106/d294/verified-functions.json) · [Installasjonskvittering](/home/tom/scratch-bm/Signal47-day-20261106/d294/installed.json)
+
+## 06.12.2026 · Dead Air County D299
+
+Installert fra `c5be7e9a7` på `codex/dead-air-localradio-1206`. Linux/Vulkan bestod 10 592 selvsjekker. Spilleren fullførte den pakkede handleturen og de installerte reservespole- og kafferutene med håndkontroll og egne profiler. [Resultater og bilder](../Docs/Active/STATUS.md)

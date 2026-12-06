@@ -6,6 +6,8 @@
 
 Arbeid i eksisterende arbeidskopi på `codex/dead-air-localradio-1206`. Radio og meny eier sendingen, lydansvarlig eier programlyd, og butikkansvarlig eier den fysiske turen. Koordinator eier integrasjon og grafikk. Leveringsansvarlig prøver kjøp og reservespole fra tittelen med egne profiler gjennom én Unreal-kø.
 
+D299 er installert fra `c5be7e9a7`. Butikkbetjenten, de to telefonlinjene, ekte handletur og sending over butikkradioen er kontrollert i pakken. Reservespole, kaffe og hendelsen ved fryseren er prøvd fra installert spill. [Leveringsstatus og bilder](../Docs/Active/STATUS.md)
+
 ## D298 – To linjer og båndarkivet
 
 Arbeidsgren `codex/dead-air-archive-1206` i eksisterende hovedarbeidskopi. Koordinator har fysisk gange, arkivhyller og integrasjon. Samtaleansvarlig har linjer, meny og sluttutfall. Lydansvarlig har stemme, relé og spoler. Leveringsansvarlig kjører editor-, pakke- og installasjonsprøvene sekvensielt med egne profiler.
