@@ -12,6 +12,9 @@
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/StrongObjectPtr.h"
 
 namespace
 {
@@ -54,7 +57,13 @@ namespace
 			Image.AutoExposureBias=World->ExposureOffset;
 			Sensor->RegisterComponent();
 			Capture=Sensor;
-			Picture.SetResourceObject(Target);
+			auto* Phosphor=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Signal47/FX/M_CalicheWatchPicture.M_CalicheWatchPicture"));
+			if(Phosphor)
+			{
+				Display.Reset(UMaterialInstanceDynamic::Create(Phosphor,World));
+				Display->SetTextureParameterValue(TEXT("Video"),Target);
+			}
+			Picture.SetResourceObject(Display.IsValid()?static_cast<UObject*>(Display.Get()):Target);
 			Picture.ImageSize=FVector2D(512,384);
 			namespace CRT=S47FreeformTerminal;
 			const auto Controls=SNew(SVerticalBox);
@@ -62,11 +71,11 @@ namespace
 			for(int32 I=0;I<UE_ARRAY_COUNT(Cameras);++I)
 				Controls->AddSlot().AutoHeight().Padding(4)[CRT::Button(Cameras[I].Name,[this,I]{Select(I);})];
 			Controls->AddSlot().AutoHeight().Padding(4,14)[CRT::Button(TEXT("Return to county terminal"),Args._OnReturn)];
-			ChildSlot[SNew(SHorizontalBox)
+			ChildSlot.Padding(FMargin(65,53,70,50))[SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().FillWidth(.66f).Padding(8)[SNew(SVerticalBox)
 					+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(S47Game::Term(21))
 						.Text_Lambda([this]{return FText::FromString(FString::Printf(TEXT("CAM %02d   %s"),Channel+1,Cameras[Channel].Name).ToUpper());})]
-					+SVerticalBox::Slot().FillHeight(1.f)[SNew(SImage).Image(&Picture)]]
+					+SVerticalBox::Slot().FillHeight(1.f)[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)[SNew(SBox).WidthOverride(512).HeightOverride(384)[SNew(SImage).Image(&Picture)]]]]
 				+SHorizontalBox::Slot().FillWidth(.34f)[Controls]];
 			Select(0);
 			RegisterActiveTimer(.125f,FWidgetActiveTimerDelegate::CreateSP(this,&SStationWatch::Refresh));
@@ -95,6 +104,7 @@ namespace
 			return EActiveTimerReturnType::Continue;
 		}
 		FSlateBrush Picture;
+		TStrongObjectPtr<UMaterialInstanceDynamic> Display;
 		TWeakObjectPtr<USceneCaptureComponent2D> Capture;
 		int32 Channel=0;
 	};
