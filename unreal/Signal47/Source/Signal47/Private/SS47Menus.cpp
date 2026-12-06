@@ -20,6 +20,7 @@
 #include "Engine/Texture2D.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/SOverlay.h"
@@ -362,10 +363,11 @@ void SS47Title::BuildV2()
 	// the layout in the mockup's units (S47Theme::U each): one left edge for the logo, the tagline, the menu's rule and the keys
 	constexpr float Left = 76.f;
 	const bool bTight = Items.Num() > 5;
-	const float RowPx = bTight ? 36.f : 40.f, MenuTopWords = bTight ? 318.f : 346.f;
+	const bool bFullMenu = Items.Num() > 7;
+	const float RowPx = bFullMenu ? 30.f : bTight ? 36.f : 40.f, MenuTopWords = bTight ? 318.f : 346.f;
 	// LOGO-20261204: Tom's logo picture (white: the title camera is night) when s47.menu.Logo is 1 and the import has made it
 	UTexture2D* const LogoTex = CVarMenuLogo.GetValueOnGameThread() != 0 ? S47MenusLocal::LogoTexture(false) : nullptr;
-	const FMargin RowPad(52, 5, 18, 5); // (the rule at 0, the triangle at 20..33, the words from 55)
+	const FMargin RowPad(52, bFullMenu ? 3 : 5, 18, bFullMenu ? 3 : 5); // (the rule at 0, the triangle at 20..33, the words from 55)
 
 	FString ContMeta = O.Cont, ContTape;
 	{ int32 Nl; if (O.Cont.FindChar(TEXT('\n'), Nl)) { ContMeta = O.Cont.Left(Nl); ContTape = O.Cont.Mid(Nl + 1); } }
@@ -373,7 +375,7 @@ void SS47Title::BuildV2()
 	for (int32 i = 0; i < Items.Num(); ++i)
 	{
 		const bool bDev = i == DevLine;
-		Menu->AddSlot().AutoHeight().Padding(0, bDev ? 18 * U : 0.f, 0, (bTight ? 4 : 9) * U)
+		Menu->AddSlot().AutoHeight().Padding(0, bDev ? (bFullMenu ? 8.f : 18.f) * U : 0.f, 0, (bTight ? 4 : 9) * U)
 		[
 			SNew(SS47MenuItem).Label(Items[i].Label).Px(bDev ? RowPx * 0.7f : RowPx).MetaPx(20).Spacing(4).Pad(RowPad).bSlim(true)
 			.Color(bDev ? TOptional<FLinearColor>(Css(0x7f9a86, 0.75f)) : TOptional<FLinearColor>(Paper(0.86f)))
@@ -427,15 +429,25 @@ void SS47Title::BuildV2()
 	// TOM-0112-20261201 (s47.ui.TitleSaro): SARO a line of its own under the logo (its letters 10 below the logo's, the box set higher
 	// as the logo's is), and the tag line moved down for it; with the switch 0 the old places
 	const FString SaroLine = S47MenuSaroLine() ? S47Theme::TitleSub() : FString();
-	// LOGO-20261204: the picture s47.menu.LogoWidth of the 16:9 width (0.4: 640 of the mockup's 1600, about 1024 px at 1440p), its
-	// height from the picture (no stretching), its top higher than the words' were; the SARO line, the tag line and the menu follow it down
-	const float PicW = 1600.f * FMath::Clamp(CVarMenuLogoWidth.GetValueOnGameThread(), .3f, .55f);
-	const float PicH = LogoTex ? PicW * LogoTex->GetSurfaceHeight() / FMath::Max(1.f, LogoTex->GetSurfaceWidth()) : 0.f, PicTop = 100.f; // (d263: 52 put the S over the VHS PLAY mark top left)
-	const float TitleBottom = LogoTex ? PicTop + PicH - 2.f : 116.f + LogoPx * 0.86f; // (the picture has no empty border; -2 meets the words' gap)
-	const float SubPx = LogoPx * .26f, SubLetters = TitleBottom + 10.f;
+	// Measure the actual rows, including the optional save metadata and developer entry.
+	// Keep the bottom 96 design units for hints and fit the artwork to the remaining header.
+	constexpr float FrameWidth = 1600.f, FrameHeight = 900.f, FooterSpace = 96.f, PicTop = 100.f;
+	Menu->SlatePrepass(1.f);
+	Inv->SlatePrepass(1.f);
+	const float RowsHeight = FMath::Max(Menu->GetDesiredSize().Y, Inv->GetDesiredSize().Y) / U;
+	const float MenuLimit = FrameHeight - FooterSpace - RowsHeight;
+	const float SubPx = LogoPx * .26f;
+	const float TagGap = SaroLine.IsEmpty() ? 16.f : 24.f + SubPx * .86f;
+	const float MenuGap = bTight ? 50.f : 66.f;
+	const float PictureAspect = LogoTex ? LogoTex->GetSurfaceWidth() / FMath::Max(1.f, LogoTex->GetSurfaceHeight()) : 1.f;
+	const float DesiredWidth = FrameWidth * FMath::Clamp(CVarMenuLogoWidth.GetValueOnGameThread(), .3f, .55f);
+	const float PicH = FMath::Min(DesiredWidth / PictureAspect, FMath::Max(36.f, MenuLimit - PicTop - TagGap - MenuGap));
+	const float PicW = PicH * PictureAspect;
+	const float TitleBottom = LogoTex ? PicTop + PicH - 2.f : 116.f + LogoPx * .86f;
+	const float SubLetters = TitleBottom + 10.f;
 	const float SubTop = SubLetters - (SubPx * 1.482f - SubPx * 0.86f) / 2.f;
 	const float TagTop = SaroLine.IsEmpty() ? TitleBottom + 16.f : SubLetters + SubPx * 0.86f + 14.f;
-	const float MenuTop = LogoTex ? TagTop + (bTight ? 50.f : 66.f) : MenuTopWords;
+	const float MenuTop = LogoTex ? TagTop + MenuGap : MenuTopWords;
 	auto NumberAlpha = [this] { return Number47Opacity(); };
 	auto NumberSample = [this] { auto Sample = SampleErase47(EraseT, O.bCalm); Sample.Offset *= S47Theme::U; return Sample; };
 	auto LogoV2 = [&](const TOptional<FLinearColor>& Edge) -> TSharedRef<SWidget>
@@ -485,7 +497,9 @@ void SS47Title::BuildV2()
 
 	ChildSlot
 	[
-		SNew(SOverlay)
+		SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+		[SNew(SBox).WidthOverride(FrameWidth * U).HeightOverride(FrameHeight * U)
+		[SNew(SOverlay)
 		// the tape's display keeps its colour edges (Tom: «Behold fargeforskyvningen på PLAY, SP og tidskoden»)
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(56, 40, 0, 0))[SNew(SS47Osd).Text(FString(TEXT("PLAY"))).bPlay(true)]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(Pad(0, 40, 56, 0))[SNew(SS47Osd).Text(FString(TEXT("SP")))]
@@ -509,9 +523,10 @@ void SS47Title::BuildV2()
 		[
 			SNew(STextBlock).Text(FText::FromString(TEXT("NIGHT SHIFT AT SARO"))).Font(Term(26, 13)).ColorAndOpacity(Css(0xd9d1bd, 0.78f))
 		]
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(Left, MenuTop, 0, 0))
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Fill).Padding(Pad(Left, MenuTop, 0, FooterSpace))
 		[
-			SNew(SBox).WidthOverride(520 * U)
+			SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left).VAlign(VAlign_Top)
+			[SNew(SBox).WidthOverride(585 * U)
 			[
 				SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("NoBorder")).Padding(0).ColorAndOpacity_Lambda(FadeIn)
 				[
@@ -519,10 +534,10 @@ void SS47Title::BuildV2()
 					+ SOverlay::Slot()[SNew(SBox).Visibility_Lambda(RootVis)[Menu]]
 					+ SOverlay::Slot()[SNew(SBox).Visibility_Lambda(PageVis)[Inv]]
 				]
-			]
+			]]
 		]
 		// QUIT asks first, beside the menu, NO chosen (PT159-INPUT-20261121)
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(600, MenuTop, 0, 0))
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(690, MenuTop, 0, 0))
 		[
 			SNew(SBox).WidthOverride(460 * U).Visibility_Lambda([this] { return bAskQuit && !bHeld ? EVisibility::Visible : EVisibility::Collapsed; })
 			[
@@ -570,6 +585,7 @@ void SS47Title::BuildV2()
 		+ SOverlay::Slot().HAlign(HAlign_Left)[SNew(SBox).WidthOverride(640 * U)[Scanlines(0.07f, false)]]
 		+ SOverlay::Slot().VAlign(VAlign_Bottom).Padding(Pad(640, 0, 0, 0))[SNew(SBox).HeightOverride(110 * U)[Scanlines(0.07f, false)]]
 		+ SOverlay::Slot().Padding(Pad(640, 0, 0, 110))[Scanlines(0.15f, false)]
+		]]
 	];
 }
 
