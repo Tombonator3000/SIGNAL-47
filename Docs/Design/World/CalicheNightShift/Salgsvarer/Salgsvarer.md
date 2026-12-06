@@ -32,4 +32,10 @@ På pakkekjøringen ble begge 1986-etikettene lest fra samme kameravinkel i D302
 
 Fire nye linjer kommer i vanlige kundekurver. Sortimentet roterer mellom vaktene på de ordinære kundebesøkene. Pris, form og dimensjoner kommer fra én typet katalog med 16 salgsvarer inkludert kaffe. Tre varetyper har fysisk lagerbeholdning. Varelinja fører produkt og pakkestatus. Poseanimasjonen har egne tilstander for vare på båndet, løft og vare i posen. Salget i fylkets samspill bruker de samme varelinjene.
 
-Fire vareoppslag ble samlet til én katalog. Lagerhylle og reserve bruker samme beholdningsmodell, og den gamle etikettgeneratoren er fjernet. Målt fra første vareoppslag til lagerets telling gikk front- og reservetransaksjonene fra 108 til 66 ikke-tomme kodelinjer og fra 32 til 24 beslutningspunkter. Tellingen inkluderer løkker, vilkår, switch-alternativer og kortslutningsoperatorer. Modellen for selve lagerregnskapet og kassa har egne prøver i eksisterende Unreal-harness.
+Fire vareoppslag ble samlet til én katalog. Lagerhylle og reserve bruker samme beholdningsmodell, og den gamle etikettgeneratoren er fjernet. Målt fra første vareoppslag til lagerets telling gikk front- og reservetransaksjonene fra 108 til 69 ikke-tomme kodelinjer inkludert tre lagerhjelpere som ligger i headeren og fra 32 til 24 beslutningspunkter. Tellingen inkluderer løkker, vilkår, switch-alternativer og kortslutningsoperatorer. Modellen for selve lagerregnskapet og kassa har egne prøver i eksisterende Unreal-harness.
+
+Begge spillere må bruke D304 for å kunne håndtere alle de nye varene i samspill.
+
+[Forsider og baksideetiketter for de fire nye varene](D304-etikettark.jpg).
+
+I Linux-pakken ble peppermyntetyggegummien skannet ved kassa i natt 5. Lagerprøven korrigerte varetellingen, avviste feil hylle og plasserte varen på riktig hylle. Vert og gjest delte samme kvittering på 2,90 dollar i samspillprøven. Selvtesten besøkte de fire nye varetypene og kontrollerte pris og enkeltføring.
