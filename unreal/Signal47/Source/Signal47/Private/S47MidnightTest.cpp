@@ -323,6 +323,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				if(Walk({7971.70,2067.48})) NextStop(EStop::Hall);
 				break;
 			}
+			if(!Walk({7974.04,2067.48})) break;
 			if(!AimUE(S47Three::ToUE(7973.01,6.516,2067.48))) break;
 			if(!Pressed && Shift->Prompt().Contains(TEXT("Open restroom hall door")) && Use()) Pressed=true;
 			Wait(TEXT("Could not open the interior WC hall")); break; }

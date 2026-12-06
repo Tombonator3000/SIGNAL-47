@@ -10,7 +10,7 @@
   {"id": "trashBin", "model": "trashBin", "at": [-22.85, 5.4455, 2077.45], "yaw": 0, "collide": true},
   {"id": "noSmoking", "asset": "/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Signs_No_Smoking.SM_Signs_No_Smoking", "at": [-20.4, 7.3, 2066.207], "yaw": 0, "roll": 90},
   {"id": "staffOnly", "asset": "/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Signs_Staff_only.SM_Signs_Staff_only", "at": [-24.55, 8.27, 2077.774], "yaw": 180, "scale": 0.8, "roll": 90},
-  {"id": "fridge", "model": "fridge", "at": [-26.375, 5.4455, 2067.47], "yaw": -90, "collide": true},
+  {"id": "fridge", "model": "fridge", "at": [-22.54, 5.4455, 2075.30], "yaw": -90, "collide": true},
   {"id": "boxTall", "asset": "/Game/Licensed/CosmosShop/Hospital/Meshes/SM_CardboardBox05.SM_CardboardBox05", "at": [-17.55, 5.4455, 2075.8], "yaw": 90, "collide": true},
   {"id": "boxOnTall", "asset": "/Game/Licensed/CosmosShop/Hospital/Meshes/SM_CardboardBox03.SM_CardboardBox03", "at": [-17.58, 5.9455, 2075.82], "yaw": 78},
   {"id": "boxLow", "asset": "/Game/Licensed/CosmosShop/Hospital/Meshes/SM_CardboardBox02.SM_CardboardBox02", "at": [-17.45, 5.4455, 2076.75], "yaw": 90, "collide": true},

@@ -31,7 +31,7 @@ namespace
 	bool bErrand=false;
 	constexpr double ShopFloor=5.446;
 	const FVector2D GasDoor(7983.075,2067.20), Driver(7981.10,2068.88), ClerkTill(7981.10,2071.46);
-	const FVector2D StockShelf(7976.95,2071.92), Fridge(7974.64,2067.55);
+	const FVector2D StockShelf(7976.95,2071.92), Fridge(7978.47,2075.30);
 	const FVector Counter(7981.23,6.405,2069.93);
 	const TCHAR* CassetteShell=TEXT("/Game/Free/Town/gas_station/Materials/M_Black");
 	const TCHAR* CreamPaper=TEXT("/Game/ArchiveProps/Materials/M_ArchiveProps_Paper");
