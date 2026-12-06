@@ -294,6 +294,15 @@ void FS47MidnightBackrooms::Start(US47Main* Owner)
 	Box({7981.18,Deck+1.08,2095.48},{.055,.035,.72},TEXT("Chrome"));
 	Sign(TEXT("EXIT  /  YARD"),{7980.40,Deck+2.45,2094.66},-90,12);
 	Sign(TEXT("CALICHE   /   RECEIVING"),{7982.83,Deck+1.72,2094.815},90,12);
+	// At the end of the north landing the clerk faces the yard boundary. Mark the turn
+	// back to the pumps and keep the signpost off the crosswise walking lane.
+	Box({7980.99,Deck+.80,2097.56},{.07,1.60,.07},TEXT("Galv"),true);
+	Block(7980.95,7981.03,2097.52,2097.60,Tag);
+	Box({7980.99,Deck+1.68,2097.56},{1.25,.36,.04},TEXT("SteelDark"),true);
+	Sign(TEXT("<  PUMPS"),{7980.99,Deck+1.68,2097.531},-90,11.);
+	Box({7981.54,Deck+2.27,2094.90},{.39,.11,.19},TEXT("Galv"),true);
+	Tubes.Add(Box({7981.54,Deck+2.20,2094.94},{.32,.06,.12},TEXT("InTube")));
+	Light(7981.54,2095.03,Deck+2.36,5.3,270.);
 	Sign(TEXT("STOCKROOM"),{7985.86,Bay+1.86,2084.12},180,10);
 	// Three reorder faces. Quantities on the top deck belong to the stock ledger.
 	for(double X:{7974.93,7976.40,7977.90,7979.37})

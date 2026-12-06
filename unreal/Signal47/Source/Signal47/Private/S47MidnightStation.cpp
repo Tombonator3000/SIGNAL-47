@@ -3543,7 +3543,7 @@ void FS47MidnightStation::ProbeBackroomHuntForTest(double Dt)
 	if(Delta>1.6 || Now-Started>27. || !HuntActive() || S.ClerkHealth<=0) { End(false,TEXT("clerk failed to exit on foot")); return; }
 	if(Phase==1)
 	{
-		if(!S.HasLast || S.Alien.At.Y<2088.45)
+		if(!S.HasLast)
 		{
 			static double NextTrace=0.;
 			if(Now>=NextTrace)
@@ -3562,11 +3562,11 @@ void FS47MidnightStation::ProbeBackroomHuntForTest(double Dt)
 			FScreenshotRequest::RequestScreenshot(Folder/TEXT("tracker-service-passage.png"),true,false);
 		Phase=2;
 	}
-	// Follow the ordinary return route around the parked yard gate and the outside corner.
-	// Both actors can see across the unobstructed middle of the yard.
-	const FVector2D Route[]={{7984.95,2089.55},{7980.4,2090.05},{7980.4,2094.1},{7980.4,2096.98},
-		{7987.0,2096.98},{7987.0,2093.5},{7987.0,2083.0}};
-	SawRearPassage |= S.Alien.At.Y>=2088.7;
+	// Leave the north doorway and turn along its outside wall. Walking the last few metres
+	// keeps the clerk's footsteps from giving the tracker a fresh location behind cover.
+	const FVector2D Route[]={{7984.95,2089.55},{7980.4,2090.05},{7980.4,2094.1},{7980.4,2095.32},
+		{7978.70,2095.32},{7977.20,2095.32},{7977.20,2096.90}};
+	SawRearPassage |= S.Alien.At.X>7984.09 && S.Alien.At.X<7985.87 && S.Alien.At.Y>=2088.24 && S.Alien.At.Y<2090.2;
 	const double Floor=P->GroundAt(S.Alien.At.X,S.Alien.At.Y,ShopFloor);
 	const FVector Eye=S47Three::ToUE(S.Alien.At.X,Floor+1.55,S.Alien.At.Y);
 	FHitResult Cover;
@@ -3580,12 +3580,18 @@ void FS47MidnightStation::ProbeBackroomHuntForTest(double Dt)
 		if(FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),Folder) && Folder.StartsWith(TEXT("/tmp/")))
 			FScreenshotRequest::RequestScreenshot(Folder/TEXT("tracker-yard-cover.png"),true,false);
 	}
-	if(Waypoint<UE_ARRAY_COUNT(Route) && FVector2D::Distance(Here,Route[Waypoint])<.20) ++Waypoint;
+	if(Waypoint<UE_ARRAY_COUNT(Route) && FVector2D::Distance(Here,Route[Waypoint])<.10)
+	{
+		UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche rear pursuit: waypoint %d clerk %s tracker %s rear %d sight break %d lost %.2f"),
+			Waypoint,*Here.ToString(),*S.Alien.At.ToString(),SawRearPassage,BrokeSight,S.Lost);
+		++Waypoint;
+	}
 	if(Waypoint==UE_ARRAY_COUNT(Route)) {End(SawRearPassage && BrokeSight && Travel>8.,TEXT("missing pursuit or sight break"));return;}
 	const FVector2D D=Route[Waypoint]-Here;
 	P->Yaw=FMath::Atan2(-D.X,-D.Y); P->Pitch=-.03;
-	P->bTestRun=true;
-	P->TestMove=FVector2D(0,-FMath::Clamp(D.Size()/(FMath::Max(.012,Dt)*P->Speed*1.6),.15,1.));
+	P->bTestRun=Waypoint<4;
+	const double Speed=P->Speed*(P->bTestRun?1.6:1.);
+	P->TestMove=FVector2D(0,-FMath::Clamp(D.Size()/(FMath::Max(.012,Dt)*Speed),.10,1.));
 }
 
 void FS47MidnightStation::ProbeInjuryForTest()

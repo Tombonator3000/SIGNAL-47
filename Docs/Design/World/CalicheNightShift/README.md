@@ -1,6 +1,6 @@
 # Caliche Night Shift
 
-**Status** Gjeldende. Første versjon i d286. Utvidet i d287 og d288. Fysisk kort, varepose, utstyrsbelte, gulvbetjent og skadedyrvakt er installert i d291. **Gjelder** Bonusmodusen i SIGNAL / 47, Unreal på Linux. **Sist kontrollert** 5. desember 2026.
+**Status** Gjeldende. Første versjon i d286. Utvidet i d287 og d288. Fysisk kort, varepose, utstyrsbelte, gulvbetjent og skadedyrvakt er installert i d291. **Gjelder** Bonusmodusen i SIGNAL / 47, Unreal på Linux. **Sist kontrollert** 6. desember 2026.
 
 Du arbeider nattskiftet ved bensinstasjonen i Caliche i 1986. En annen spiller kan bemanne fylkes-PC-en dersom du åpner linjen. Hovedmenyen har et eget valg, **CALICHE NIGHT SHIFT**. På en vakt møter du seks kunder, betjener en bil ved pumpa og leverer skiftoppgjøret til sjåføren ved pumpa. Når en fremmed bruker en lokals identitet, kan en registrert handel få følger lenge etter at kunden gikk.
 
@@ -40,7 +40,7 @@ Hver kunde legger to eller tre varer på disken. Spilleren kan ta dem i valgfri 
 
 Hver vakt har fem løse messingsjetonger i og rundt stasjonen. Ett forsøk på premiehjulet ved tavla koster fem og varer fire sekunder. Pila avgjør om spilleren får flere sjetonger, ti dollar, en klubbnål eller en tom sektor. Ubrukte sjetonger og opptjente nåler følger det signerte tidskortet til neste vakt. Caliche har to egne klubbnåler som vises ved hjulet. [Premiehjulet i opptaket](https://www.youtube.com/watch?v=vezYdsjB8RE&t=7185s).
 
-Caliche spilles av én betjent. Flyttbar butikkinnredning og fullspillets egne uteoppdrag ligger utenfor dagens Caliche-vakt.
+Vakta kan spilles alene eller med en kollega. I d291 kan gjesten arbeide ved fylkes-PC-en og på butikkgulvet. Flyttbar butikkinnredning og fullspillets egne uteoppdrag ligger utenfor dagens Caliche-vakt.
 
 ## Nattskiftet 5. til 6. desember
 
@@ -54,7 +54,6 @@ Installasjonen ved skiftstart er d289. Denne delen beskriver kandidatens spiller
 | En jeger når fram til betjenten | Treff reduserer helsa. Betjenten kan bryte kontakten, søke dekning og bruke førstehjelpsskapet. En avbrutt behandling beholder den ene bandasjen. |
 | Butikken får nytt oppslag | Skriv en overskrift i servicepressa, velg trykk og bær plakaten til skinna ved disken eller inne i verkstedet. Kundenes kommentarer viser om de så oppslaget. En signert vakt beholder plassering og trykk. |
 | To personer betjener en sak | Verten åpner en fylkeslinje. En gjest velger **JOIN COUNTY DESK**, kobler til og blir godkjent hos verten. Begge skal se samme sak og oppgjør når en kunde får handle eller salget sperres. En gjest som kobler inn på nytt skal finne den gjeldende saken. |
-
 | En kollega møter midt i en handel | Gå fra fylkeslinjen til gulvet. En kollega kan finne neste vare ved disken, avslutte handelen og lese samme kvittering som verten. |
 | Et skadedyrvarsel kommer på vakt fire | Ta telefonen, samle packrattene og tøm fangsten i beholderen. Bare leverte dyr teller. Oppgjøret viser også eventuell bonus. |
 
@@ -62,7 +61,7 @@ Den vanlige kasseprøven flytter betjenten til interaksjonspunkter. En egen gåp
 
 ## Lager og toaletter på bensinstasjonen
 
-Fra kassa kan spilleren gå gjennom verkstedporten og følge den overdekte gangen opp en 20 cm rampe til lageret. Den andre lagerdøra åpner mot gårdsplassen på nordsiden. Derfra går veien rundt stasjonen tilbake til kundeinngangen. De to enkelttoalettene ligger på hver sin side av lagergangen. Dørene åpnes og lukkes fra begge sider. Vegger og dører bryter sikten inn til rommet.
+Fra kassa kan spilleren gå gjennom verkstedporten og følge den overdekte gangen opp en 20 cm rampe til lageret. Den andre lagerdøra åpner mot gårdsplassen på nordsiden. Ved enden av rampa viser et skilt veien tilbake til pumpene og kundeinngangen. Ei lampe over varemottaket lyser på svingen når stasjonen har strøm. De to enkelttoalettene ligger på hver sin side av lagergangen. Dørene åpnes og lukkes fra begge sider. Vegger og dører bryter sikten inn til rommet.
 
 | Sted | Hva spilleren kan gjøre | Hva handlingen endrer |
 |---|---|---|
