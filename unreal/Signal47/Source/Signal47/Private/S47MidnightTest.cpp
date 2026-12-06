@@ -319,7 +319,13 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		case EStop::PublicDoor: {
 			const FVector2D Aisle[]={{7974.64,2075.81},{7974.64,2067.48}};
 			if(Leg<UE_ARRAY_COUNT(Aisle)) { if(Walk(Aisle[Leg])) ++Leg; break; }
-			Door(TEXT("BackCustomerEntry"),true,EStop::Hall); break; }
+			if(Shift->Station->WashroomDoors() & (1<<3)) {
+				if(Walk({7971.70,2067.48})) NextStop(EStop::Hall);
+				break;
+			}
+			if(!AimUE(S47Three::ToUE(7973.01,6.516,2067.48))) break;
+			if(!Pressed && Shift->Prompt().Contains(TEXT("Open restroom hall door")) && Use()) Pressed=true;
+			Wait(TEXT("Could not open the interior WC hall")); break; }
 
 		case EStop::Hall:
 			if(!Walk({7971.70,2069.08},true) || !AimUE(S47Three::ToUE(7970.61,6.62,2069.08))) break;
