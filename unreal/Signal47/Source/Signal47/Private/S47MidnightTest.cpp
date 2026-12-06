@@ -223,7 +223,14 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		const auto Walk=[&](const FVector2D& Goal,bool Plan=false) {
 			if (FVector2D::Distance(Here,Goal)<.075) { Halt(); Nodes.Reset(); return true; }
 			if (FVector2D::Distance(Here,LastHere)>.08) { LastHere=Here; ProgressAt=Now; LastProgress=Now; }
-			if (Now-ProgressAt>6.) { Halt(); Fail(FString::Printf(TEXT("Walker blocked on service route %d.%d: %.2f/%.2f toward %.2f/%.2f"),int32(Stop),Leg,Here.X,Here.Y,Goal.X,Goal.Y)); return false; }
+			if (Now-ProgressAt>6.) {
+				const FVector2D Ahead=Here+(Goal-Here).GetSafeNormal()*.10;
+				for(const auto& R:M->Web->Colliders())
+					if(R.bEnabled && R.MinX<=Ahead.X+W->Radius && R.MaxX>=Ahead.X-W->Radius && R.MinZ<=Ahead.Y+W->Radius && R.MaxZ>=Ahead.Y-W->Radius)
+						UE_LOG(LogTemp,Display,TEXT("Caliche room contact %s at x %.3f..%.3f z %.3f..%.3f"),*R.Id,R.MinX,R.MaxX,R.MinZ,R.MaxZ);
+				Halt(); Fail(FString::Printf(TEXT("Walker blocked on service route %d.%d: %.2f/%.2f toward %.2f/%.2f"),int32(Stop),Leg,Here.X,Here.Y,Goal.X,Goal.Y));
+				return false;
+			}
 			if (!Goal.Equals(PlannedFor,.02)) { Nodes.Reset(); PlannedFor=Goal; }
 			if (Plan && Nodes.IsEmpty()) {
 				TArray<FS47Rect> Walls;
@@ -306,8 +313,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(!AimUE(S47Three::ToUE(7973.01,6.516,2075.81))) break;
 			if(!Pressed && Shift->Prompt().Contains(TEXT("Open stockroom door")) && Use()) Pressed=true;
 			Wait(TEXT("Stockroom door did not open from the rear")); break; }
-		case EStop::PublicDoor:
-			Door(TEXT("BackCustomerEntry"),true,EStop::Hall); break;
+		case EStop::PublicDoor: {
+			const FVector2D Aisle[]={{7974.64,2075.81},{7974.64,2067.48}};
+			if(Leg<UE_ARRAY_COUNT(Aisle)) { if(Walk(Aisle[Leg])) ++Leg; break; }
+			Door(TEXT("BackCustomerEntry"),true,EStop::Hall); break; }
+
 		case EStop::Hall:
 			if(!Walk({7971.70,2069.08},true) || !AimUE(S47Three::ToUE(7970.61,6.62,2069.08))) break;
 			if(FMath::Abs(W->FloorY-5.446)>.25) { Fail(TEXT("Missed washroom corridor at sales-floor height")); return; }
