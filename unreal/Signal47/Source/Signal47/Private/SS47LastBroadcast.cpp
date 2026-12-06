@@ -462,6 +462,7 @@ namespace
 		EPage Page=EPage::Desk,ExitFrom=EPage::Desk;
 		int32 Selected=0;
 		TArray<FControl> Controls;
+		int32 PhoneActions[2]={INDEX_NONE,INDEX_NONE};
 		TFunction<void()> Exit;
 		TFunction<void(FName)> View;
 		FS47LastBroadcastAudio Audio;
@@ -525,8 +526,9 @@ namespace
 		void Hold()
 		{
 			Section(Session.Finished()?TEXT("TWO JACKS  /  HOLD"):TEXT("COUNTY LINE  /  HOLD"));
-			Line(Session.Finished()?TEXT("Both circuits are parked on the exchange. The two lamps stay lit.")
-				: FString::Printf(TEXT("%s is off the program bus. The phone connection stays open."),Calls[Session.Ticket].Name),Paper());
+			PhoneActions[Session.Finished()?FMath::Max(0,Fourth.Monitor):Session.Ticket%2]=Controls.Num();
+			Line(Session.Finished()?TEXT("Both connections held. Return to headphones.")
+				: FString::Printf(TEXT("%s on hold. Resume the connection."),Calls[Session.Ticket].Name),Paper());
 			Add(TEXT("Return to headphones"),[this]{bHeld=false; Open(Session.Finished()?EPage::Twins:EPage::Desk);});
 			Add(TEXT("Mixing desk"),[this]{Open(EPage::Mixer);});
 			if (!Session.Finished()) Add(TEXT("Station files"),[this]{Session.PullFile();Open(EPage::Files);});
@@ -752,8 +754,8 @@ namespace
 			if (!Session.Answered)
 			{
 				Section(FString::Printf(TEXT("LINE %d  /  INCOMING"),Session.Ticket+1));
-				Line(Session.Ticket==0 ? TEXT("The phone lamp is blinking. Put the caller in your headphones. The transmitter stays on its own bus until you patch out.")
-					: TEXT("Another line is flashing on the exchange."),Paper());
+				Line(TEXT("Answer the flashing phone lamp."),Paper());
+				PhoneActions[Session.Ticket%2]=Controls.Num();
 				Add(FString::Printf(TEXT("Answer line %d"),Session.Ticket+1),[this]{
 					if (Session.Answer()) { bHeld=false; Air.DispatchOpened=Air.DeskSeconds; Speak(0); }
 					Open(EPage::Desk);
@@ -777,6 +779,7 @@ namespace
 			Add(TEXT("Switchboard"),[this]{Open(EPage::Board);});
 			Add(TEXT("Give directions"),[this]{Open(EPage::Route);});
 			Add(TEXT("Repeat last reply"),[this]{if(bReceiptReply) SpokenDuration=Audio.Caller(2,5); else Speak(Session.LastLine);});
+			PhoneActions[Session.Ticket%2]=Controls.Num();
 			Add(TEXT("Hold this line"),[this]{HoldCall();});
 			if (Session.Ticket==2 && Air.Purchased && !Air.ComparedReceipt)
 				Add(TEXT("Ask about the shop receipt"),[this]{
@@ -967,7 +970,9 @@ namespace
 				Line(Fourth.LastTape==0 ? TEXT("COUNTY LINE CHECK  /  short, short, long.") :
 					Fourth.LastTape==1 ? TEXT("RETURN LOOP  /  long, short, short.") :
 					TEXT("WEATHER DESK  /  short, long, short."),C(0xedce94),17);
+			PhoneActions[0]=Controls.Num();
 			Add(TEXT("Listen to line A"),[this]{HearTwin(0);});
+			PhoneActions[1]=Controls.Num();
 			Add(TEXT("Listen to line B"),[this]{HearTwin(1);});
 			if (!Session.OnDisc()) Add(TEXT("Start cover record"),[this]{
 				Session.Disc=1; Session.Rolling=true; Levels(); Audio.Record(Session.Side);
@@ -1079,30 +1084,67 @@ namespace
 						bHeld || Page==EPage::Hold ? TEXT("HOLD"):TEXT("CUE"));})]];
 			return Row;
 		}
-		FWidget PhoneKey(int32 Index)
+		enum class ELineLamp { Idle, Ring, Phones, Hold };
+		ELineLamp LampFor(int32 Jack) const
 		{
-			const bool Pair=Page==EPage::Twins;
-			const int32 Jack=Pair?Index:Session.Ticket%2;
-			const bool SelectedLine=Pair ? Fourth.Monitor==Jack : Session.Answered;
-			const bool Incoming=Pair ? !(Fourth.HeardMask&(1<<Jack)) && Fourth.Monitor!=Jack : !Session.Answered;
-			const FString Title=Jack==0?TEXT("LINE A"):TEXT("LINE B");
-			const FString State=bHeld?TEXT("HOLD"):Incoming?TEXT("RING"):SelectedLine?TEXT("HEADPHONES"):TEXT("HOLD");
-			static const FButtonStyle Bare=FButtonStyle().SetNormal(*Box(FLinearColor::Transparent)).SetHovered(*Box(C(0xffffff,.1f))).SetPressed(*Box(C(0x362011,.12f)));
-			return SNew(SBorder).Padding(3).BorderImage_Lambda([this,Index]{return Box(Selected==Index?Paper():C(0x484738),FLinearColor::Transparent,0,4);})
-				[SNew(SBorder).Padding(FMargin(3,3)).BorderImage_Lambda([Incoming,SelectedLine]{
-					const float Phase=float(.5+.5*FMath::Sin(FPlatformTime::Seconds()*5.));
-					return Box(Incoming?FMath::Lerp(C(0xdc963c),C(0xffdb75),Phase):SelectedLine?C(0x87cbb4):C(0xc7baa0),C(0x846f51),2,4);
-				})[SNew(SButton).ButtonStyle(&Bare).IsFocusable(false).ContentPadding(FMargin(9,3))
-					.OnHovered_Lambda([this,Index]{Selected=Index;}).OnClicked_Lambda([this,Index]{Press(Index);return FReply::Handled();})
+			if (!Session.Finished())
+			{
+				if (Jack!=Session.Ticket%2) return ELineLamp::Idle;
+				if (Page==EPage::Hold || bHeld) return ELineLamp::Hold;
+				return Session.Answered ? ELineLamp::Phones : ELineLamp::Ring;
+			}
+			if (Page==EPage::Hold) return ELineLamp::Hold;
+			if (Fourth.Monitor==INDEX_NONE) return ELineLamp::Ring;
+			return Fourth.Monitor==Jack ? ELineLamp::Phones : ELineLamp::Hold;
+		}
+		FWidget PhoneKey(int32 Jack)
+		{
+			const int32 Action=PhoneActions[Jack];
+			const ELineLamp State=LampFor(Jack);
+			const bool Idle=State==ELineLamp::Idle;
+			const TCHAR* Legend=State==ELineLamp::Ring ? TEXT("RING") :
+				State==ELineLamp::Phones ? TEXT("PHONES") : State==ELineLamp::Hold ? TEXT("HOLD") : TEXT("IDLE");
+			const FLinearColor Letter=Idle ? C(0xdfd6c4) : C(0x222821);
+			auto Lens=SNew(SOverlay)
+				+SOverlay::Slot()[SNew(SBorder).Padding(0).BorderImage(Box(FLinearColor::White,C(0x231f19),1,7))
+					.BorderBackgroundColor_Lambda([State]{
+						if (State==ELineLamp::Ring)
+						{
+							const float Pulse=.5f+.5f*float(FMath::Sin(FPlatformTime::Seconds()*5.));
+							return FMath::Lerp(C(0xdf9435),C(0xffdc77),Pulse);
+						}
+						if (State==ELineLamp::Phones) return C(0x9cd7bd);
+						return State==ELineLamp::Hold ? C(0xe1ba7d) : C(0x575a50);
+					})]
+				+SOverlay::Slot().VAlign(VAlign_Top).Padding(7,3,7,0)[SNew(SBox).HeightOverride(3)
+					[SNew(SBorder).Padding(0).BorderImage(Box(C(0xfff0c5,Idle?.21f:.82f),FLinearColor::Transparent,0,2))]]
+				+SOverlay::Slot().VAlign(VAlign_Bottom).Padding(3,0,3,2)[SNew(SBox).HeightOverride(5)
+					[SNew(SBorder).Padding(0).BorderImage(Box(C(0x362819,.46f),FLinearColor::Transparent,0,2))]]
+				+SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
 					[SNew(SVerticalBox)
-						+SVerticalBox::Slot().AutoHeight()[Print(Title+TEXT("   /   ")+State,Term(19,1),Ink())]
-						+SVerticalBox::Slot().AutoHeight()[Print(Controls[Index].Label,Term(18),Ink())]]]];
+						+SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Print(Jack==0?TEXT("LINE A"):TEXT("LINE B"),Term(29,2),Letter)]
+						+SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Print(Legend,Term(18,2),Letter)]];
+			const auto Cap=SNew(SBox).HeightOverride(76)
+				[SNew(SBorder).Padding(3).BorderImage_Lambda([this,Action] {
+					return Box(Action!=INDEX_NONE && Selected==Action?FLinearColor::White:C(0x807961),C(0x211e19),1,7);
+				})[SNew(SBorder).Padding(4).BorderImage(Box(C(0x292924),C(0xa39a7f),1,6))[Lens]]];
+			if (Action==INDEX_NONE) return SNew(SBox).Visibility(EVisibility::HitTestInvisible)[Cap];
+			static const FButtonStyle Bare=FButtonStyle().SetNormal(*Box(FLinearColor::Transparent)).SetHovered(*Box(FLinearColor::Transparent))
+				.SetPressed(*Box(C(0x5e5141)));
+			return SNew(SButton).ButtonStyle(&Bare).ContentPadding(0).IsFocusable(false)
+				.OnHovered_Lambda([this,Action]{Selected=Action;})
+				.OnClicked_Lambda([this,Action]{Press(Action);return FReply::Handled();})[Cap];
+		}
+		FWidget PhoneBank()
+		{
+			auto Bank=SNew(SHorizontalBox);
+			for (int32 Jack=0; Jack<2; ++Jack)
+				Bank->AddSlot().FillWidth(1).Padding(4,2)[PhoneKey(Jack)];
+			return SNew(SBorder).Padding(FMargin(6,4)).BorderImage(Box(C(0x403f35),C(0x9f977c),1,5))[Bank];
 		}
 
 		FWidget Key(int32 Index)
 		{
-			if ((Page==EPage::Twins && Index<2) || (Page==EPage::Desk && !Session.Answered && Index==0))
-				return PhoneKey(Index);
 			static const FButtonStyle Style=FButtonStyle()
 				.SetNormal(*Box(C(0xc4bb9e),C(0xe1d5ae),1,2)).SetHovered(*Box(C(0xe4d5a8),C(0xfbeac0),1,2)).SetPressed(*Box(C(0xa79b7f),C(0x5b584c),1,2));
 			return SNew(SBorder).Padding(2)
@@ -1166,6 +1208,7 @@ namespace
 		void Build()
 		{
 			Controls.Reset();
+			PhoneActions[0]=PhoneActions[1]=INDEX_NONE;
 			Copy=SNew(SVerticalBox);
 			switch (Page)
 			{
@@ -1204,10 +1247,10 @@ namespace
 				Copy->AddSlot().AutoHeight().Padding(0,9,0,3)[Mixer];
 				Line(TEXT("Sleeve / Waltz for a Missing Calf. Sponsor requests that we call the cattle auction postponed. The cattle declined to cancel."),C(0xe4ca9b),16);
 			}
-			if (!Session.Status.IsEmpty() && Page!=EPage::Close && Page!=EPage::Receipt && Page!=EPage::Exit && Page!=EPage::Photo)
+			if (!(Page==EPage::Desk && !Session.Answered) && Page!=EPage::Hold && !Session.Status.IsEmpty() && Page!=EPage::Close && Page!=EPage::Receipt && Page!=EPage::Exit && Page!=EPage::Photo)
 				Copy->AddSlot().AutoHeight().Padding(0,8,0,0)[Print(Session.Status,Term(17),C(0xd3bb88))];
 			auto Buttons=SNew(SVerticalBox);
-			for (int32 I=0;I<Controls.Num();I+=2)
+			for (int32 I=Page==EPage::Twins?2:0;I<Controls.Num();I+=2)
 			{
 				auto Pair=SNew(SHorizontalBox);
 				Pair->AddSlot().FillWidth(1).Padding(0,2,3,2)[Key(I)];
@@ -1219,12 +1262,13 @@ namespace
 			Docket->AddSlot().AutoHeight().Padding(0,4,0,6)[SNew(STextBlock).Font(Term(17)).ColorAndOpacity(C(0xb6d8c2))
 				.Text_Lambda([this]{return FText::FromString(FString::Printf(TEXT("PROGRAM   %s     /     %s"),Playing(),JackName(Session.Patch)));})];
 			auto Lamps=SNew(SHorizontalBox);
-			if (Session.Finished() && Fourth.Verdict==EVerdict::None)
+			const bool Telephone=Page==EPage::Desk || Page==EPage::Hold || Page==EPage::Twins;
+			if (!Telephone && Session.Finished() && Fourth.Verdict==EVerdict::None)
 			{
 				Lamps->AddSlot().AutoWidth().Padding(0,0,4,0)[JackLamp(TEXT("LINE A"),true,Fourth.Monitor==0)];
 				Lamps->AddSlot().AutoWidth()[JackLamp(TEXT("LINE B"),true,Fourth.Monitor==1)];
 			}
-			else
+			else if (!Telephone)
 			{
 				Lamps->AddSlot().AutoWidth().Padding(0,0,4,0)[JackLamp(TEXT("PHONE"),Session.Answered,false)];
 				Lamps->AddSlot().AutoWidth()[JackLamp(TEXT("DISC"),Session.OnDisc(),false)];
@@ -1238,11 +1282,10 @@ namespace
 						[SNew(SBox).WidthOverride(350).HeightOverride(350.f*221.f/735.f)
 							[SNew(SImage).Image(Faceplate).Visibility(EVisibility::HitTestInvisible)]]
 					+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(12,0,0,0)
-						[SNew(SVerticalBox)
-							+SVerticalBox::Slot().AutoHeight()[Print(TEXT("CUE MONITOR"),Term(17),C(0xd2c397))]
-							+SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)[Lamps]];
+						[PhoneBank()];
 				Docket->AddSlot().AutoHeight().Padding(0,0,0,7)[Instrument];
 			}
+			else if (Telephone) Docket->AddSlot().AutoHeight().Padding(0,0,0,7)[PhoneBank()];
 			else Docket->AddSlot().AutoHeight().Padding(0,0,0,7)[Lamps];
 			const bool Evidence=Page==EPage::Files || Page==EPage::Compare || Page==EPage::Photo || Page==EPage::Zoom;
 			if (Evidence) Docket->AddSlot().AutoHeight().HAlign(HAlign_Left)
