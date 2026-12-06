@@ -13,6 +13,12 @@ from unreal_guard import require_idle, run_owned
 
 PROJECT = Path(__file__).resolve().parents[1]
 ROUTES = {
+    "aisle-return": (6, ["AisleVisitorTest"], "S47 Midnight verified exit shopper: returned cola, six normal tickets, stock 0 and payroll 0 cents"),
+    "aisle-loss": (6, ["AisleVisitorTest", "AisleLetPass"], "S47 Midnight verified exit shopper: left unpaid, six normal tickets, stock 65 and payroll 100 cents"),
+    "footsteps": (1, ["FootstepTest"], "S47 Midnight PASS: brief noise faded, tracker followed last heard footsteps, crouched clerk escaped and reported the shift"),
+    "voice": (1, ["SpeechTest", "VoiceTest"], "voiced syllables at the customer, greeting and reply sounded once, silence after returning"),
+    "tall-quiet": (3, ["TallClerkTest"], "S47 Midnight tall-clerk PASS: restored circuit, saw stationary clerk, left without contact, one receipt"),
+    "tall-provoked": (3, ["TallClerkTest", "TallProvoke"], "S47 Midnight tall-clerk PASS: restored circuit, waited for door, hit stationary clerk, verified pursuit and injury, one receipt"),
     "stock-count": (5, ["StockCountTest"], "S47 Midnight verified backroom: four counted, discrepancy corrected, wrong SKU rejected, one received pack taken by a shopper, receiving $1.50."),
     "rooms": (1, ["RoomsTest"], "S47 Midnight PASS: walked from till through workshop shutter"),
     "backroom-hunt": (1, ["BackroomHuntTest"], "S47 Midnight PASS: backroom tracker saw clerk, entered stockroom and lost sight during north exit"),

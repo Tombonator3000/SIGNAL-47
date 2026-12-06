@@ -81,6 +81,11 @@ namespace
 	}
 }
 
+int32 FS47MidnightCounter::UnitPriceCents(int32 Product)
+{
+	return Product>=0 && Product<UE_ARRAY_COUNT(Products) ? Products[Product].Cents : 0;
+}
+
 void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed)
 {
 	*this = FS47MidnightCounter();

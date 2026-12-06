@@ -50,6 +50,7 @@ public:
 	int32 WrongRefusals() const { return LocalsRefused; }
 	int32 AliensStopped() const { return AlienIncidents; }
 	int32 IncidentLossCents() const { return LocalIncidents * 1500; }
+	static int32 UnitPriceCents(int32 Product);
 	int32 StockLossCents() const { return StockLoss; }
 	ES47MapPacket MapPacket() const;
 	int32 SalesCents() const { return TillCents; }

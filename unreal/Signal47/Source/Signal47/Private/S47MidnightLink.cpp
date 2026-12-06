@@ -201,6 +201,17 @@ void FS47MidnightLink::ShareCheckedDocument()
 	const FString Active=Ticket();
 	if (Desk->SharedCard!=Active) { Desk->SharedCard=Active; Desk->NextPublish=0.; }
 }
+bool FS47MidnightLink::SharesShopFloor() const { return Desk->Floor; }
+
+bool FS47MidnightLink::IsCurrentAnswer(const FString& Id,int32 Number) const
+{
+	const auto& D=*Desk;
+	if(!D.Floor || Id.IsEmpty() || Number<=0) return false;
+	if(D.State==EDeskState::Hosting) return D.AnswerNumber==Number && D.AnswerTicket==Id && Ticket()==Id;
+	return D.State==EDeskState::Guest && D.View && D.HeardAnswer==Number && D.HeardTicket==Id
+		&& S47J::Str(D.View,TEXT("id"))==Id && S47J::Num(D.View,TEXT("speechLeft"))>0.;
+}
+
 bool FS47MidnightLink::InterviewBusy() const
 {
 	const auto& D=*Desk;
@@ -215,6 +226,9 @@ void FS47MidnightLink::PublishAnswer(const FString& Line,bool CountyAsked)
 	if (Id.IsEmpty()) return;
 	if (Id!=D.AnswerTicket) D.AnswerNumber=0;
 	D.AnswerTicket=Id; D.Answer=Line; D.CountyAsked=CountyAsked; ++D.AnswerNumber; D.NextPublish=0.;
+	FString Name,Words;
+	if(!D.M->Midnight->bTalking && Line.Split(TEXT("   "),&Name,&Words))
+		D.M->Midnight->ShowCountyCaption(Id,D.AnswerNumber,Name,Words);
 }
 void FS47MidnightLink::EnterFloor()
 {
@@ -250,6 +264,8 @@ void FS47MidnightLink::ApplyFloorSnapshot()
 	if(!Powered && D.FloorDeskOpen && D.M->UI->Modal()) D.M->UI->Close();
 	G->Station->MirrorPower(Powered);
 	G->Station->MirrorWashroomDoors(S47J::Int(D.View,TEXT("washroomDoors")));
+	G->Station->MirrorTallClerk(S47J::Bool(D.View,TEXT("tall")), {S47J::Num(D.View,TEXT("tallX")),S47J::Num(D.View,TEXT("tallZ"))},
+		S47J::Num(D.View,TEXT("tallYaw")),S47J::Bool(D.View,TEXT("tallMoving")));
 	G->Station->MirrorExtraClerk(S47J::Bool(D.View,TEXT("payroll")), {S47J::Num(D.View,TEXT("px")),S47J::Num(D.View,TEXT("pz"))},
 		S47J::Num(D.View,TEXT("pyaw")),S47J::Bool(D.View,TEXT("pslip")),S47J::Int(D.View,TEXT("punch")),S47J::Bool(D.View,TEXT("pheld")));
 	G->Station->MirrorSidearm(S47J::Bool(D.View,TEXT("tray"),true));
@@ -300,8 +316,8 @@ void FS47MidnightLink::ApplyFloorSnapshot()
 			{
 				G->Station->SpeakDriver(Words);
 				G->Station->StepDriverSpeech(FMath::Max(0.,G->Station->DriverReplyLeft()-Left));
+				G->ShowCountyCaption(Id,AnswerNumber,Name,Words);
 			}
-			D.M->UI->Toast(Line,5.2f);
 		}
 		D.PendingInterview.Reset();
 	}
@@ -493,6 +509,12 @@ FString FS47MidnightLink::Snapshot() const
 	{
 		FVector2D OtherClerk; double ClerkYaw=0.; bool HasSlip=false;
 		S47J::Set(O,TEXT("punch"),S->Station->PayrollPunch()); S47J::Set(O,TEXT("pheld"),S->Station->HeldSlipOnBoard());
+		bool TallMoving=false;
+		if(S->Station->TallClerkView(OtherClerk,ClerkYaw,TallMoving))
+		{
+			S47J::Set(O,TEXT("tall"),true); S47J::Set(O,TEXT("tallX"),OtherClerk.X); S47J::Set(O,TEXT("tallZ"),OtherClerk.Y);
+			S47J::Set(O,TEXT("tallYaw"),ClerkYaw); S47J::Set(O,TEXT("tallMoving"),TallMoving);
+		}
 		if(S->Station->ExtraClerkView(OtherClerk,ClerkYaw,HasSlip))
 		{
 			S47J::Set(O,TEXT("payroll"),true); S47J::Set(O,TEXT("px"),OtherClerk.X); S47J::Set(O,TEXT("pz"),OtherClerk.Y);
@@ -888,6 +910,37 @@ void FS47MidnightLink::ShowGuest(bool Index)
 #include "UnrealClient.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/Paths.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Widgets/SWindow.h"
+#include "Widgets/Text/STextBlock.h"
+
+namespace
+{
+	// Read the mounted game window. The wire packet, the case file and UMG assets
+	// cannot substitute for the words the clerk is actually being shown.
+	int32 InterviewWordsOnScreen(const FString& Words)
+	{
+		const auto Window=GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWindow() : nullptr;
+		if(!Window || Words.IsEmpty()) return INDEX_NONE;
+		const FSlateRect Screen=Window->GetWindowGeometryInWindow().GetRenderBoundingRect();
+		int32 Count=0;
+		TFunction<void(const TSharedRef<SWidget>&)> Visit=[&](const TSharedRef<SWidget>& W) {
+			if(!W->GetVisibility().IsVisible() || W->GetRenderOpacity()<=0.f) return;
+			if(W->GetTypeAsString()==TEXT("STextBlock"))
+			{
+				const auto& Geometry=W->GetPaintSpaceGeometry();
+				const auto Size=Geometry.GetLocalSize();
+				if(Size.X>0 && Size.Y>0 && FSlateRect::DoRectanglesIntersect(Screen,Geometry.GetRenderBoundingRect())
+					&& StaticCastSharedRef<STextBlock>(W)->GetText().ToString().Contains(Words)) ++Count;
+			}
+			if(auto* Children=W->GetChildren())
+				for(int32 I=0;I<Children->Num();++I) Visit(Children->GetChildAt(I));
+		};
+		Visit(Window.ToSharedRef());
+		return Count;
+	}
+}
 #endif
 void FS47MidnightLink::TestTick(US47Main* M)
 {
@@ -921,6 +974,24 @@ void FS47MidnightLink::TestTick(US47Main* M)
 	// The host is already listening while the second editor loads its map and shaders.
 	const double PhaseTimeout = Host && Phase == 3 ? 150. : 65.;
 	if(Now-Started>240. || Now-LastProgress>PhaseTimeout) { End(false,M->CountyLink ? M->CountyLink->Desk->Status : TEXT("No desk")); return; }
+	static FString TitleReceipt;
+	if(Guest && Phase==90)
+	{
+		if(M->Midnight || M->Mode!=US47Main::EMode::Title || InterviewWordsOnScreen(TEXT("My birthday?"))!=0
+			|| InterviewWordsOnScreen(TEXT("They sent me to"))!=0) { End(false,TEXT("Driver answer still visible on guest title")); return; }
+		if(Now-LastProgress<1. || InterviewWordsOnScreen(TEXT("CALICHE NIGHT SHIFT"))<1) return;
+		if (InterviewWordsOnScreen(TEXT("Bag every item")) || InterviewWordsOnScreen(TEXT("of 2 bagged")))
+			{ End(false,TEXT("Checkout messages remained over the title screen")); return; }
+		FString Folder;
+		if(FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),Folder))
+			FScreenshotRequest::RequestScreenshot(Folder/TEXT("interview-title-guest.png"),true,false);
+		++Phase; Next=Now+.5; return;
+	}
+	if(Guest && Phase==91)
+	{
+		UE_LOG(LogTemp,Display,TEXT("S47 interview caption PASS: guest title clear after leaving floor"));
+		End(true,TitleReceipt); return;
+	}
 	if(Phase==0)
 	{
 		FString Dir;
@@ -1264,6 +1335,19 @@ void FS47MidnightLink::TestTick(US47Main* M)
 			if (FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),Folder))
 				FScreenshotRequest::RequestScreenshot(Folder/Name,true,false);
 		};
+		auto SpeakingCaption=[&](int32 Number) {
+			const FString Line=Host ? D.Answer : S47J::Str(D.View,TEXT("answer"));
+			FString Speaker,Words;
+			if(!Line.Split(TEXT("   "),&Speaker,&Words) || Speaker!=TEXT("Leon Perea") || !L->IsCurrentAnswer(Id,Number)) return false;
+			const bool OnScreen=InterviewWordsOnScreen(Words)==1 && InterviewWordsOnScreen(Number==1 ? TEXT("They sent me to") : TEXT("My birthday?"))==0;
+			if(OnScreen && S->Station->DriverMouthForTest()>.35f)
+			{
+				UE_LOG(LogTemp,Display,TEXT("S47 interview live caption: %s reply %d / %s / %s"),Host ? TEXT("host") : TEXT("guest"),Number,*Id,*Words);
+				return true;
+			}
+			if(S->Station->DriverReplyLeft()<=0.) End(false,TEXT("Answer ended before matching words and moving mouth were visible together"));
+			return false;
+		};
 		static const bool Interview=FParse::Param(FCommandLine::Get(),TEXT("S47CountyPairInterview"));
 		FString ShotDir;
 		if(!GotFloorPhoto && S && D.Floor && S->Station->PartnerVisibleForTest() && FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),ShotDir))
@@ -1357,7 +1441,8 @@ void FS47MidnightLink::TestTick(US47Main* M)
 										if (UseAt(TEXT("Terminal"),TEXT("terminal"))) ++InterviewStep;
 										break;
 									case 1:
-										if (D.AnswerNumber==0) break;
+										if (D.AnswerNumber==0 || !SpeakingCaption(1)) break;
+										CaptureReply(TEXT("interview-birthday-host.png"));
 										{
 											const bool Busy = L->InterviewBusy();
 											const int32 ReplyBefore = D.AnswerNumber;
@@ -1378,7 +1463,7 @@ void FS47MidnightLink::TestTick(US47Main* M)
 										{ End(false,TEXT("Next file question did not open as the first reply finished")); return; }
 										++InterviewStep; break;
 									case 3:
-										if (S->Station->DriverMouthForTest()>.35f)
+										if (SpeakingCaption(2))
 										{
 											CaptureReply(TEXT("interview-dispatch-host.png"));
 											++InterviewStep;
@@ -1482,7 +1567,7 @@ void FS47MidnightLink::TestTick(US47Main* M)
 								if (D.HeardAnswer==0) break;
 								if (M->UI->Modal() || !S47J::Str(D.View,TEXT("answer")).Contains(TEXT("Leon Perea   My birthday?")))
 								{ End(false,TEXT("Guest stayed at the screen or saw the wrong customer")); return; }
-								if (S->Station->DriverMouthForTest()>.35f)
+								if (SpeakingCaption(1))
 								{
 									CaptureReply(TEXT("interview-birthday-guest.png")); ++InterviewStep;
 								}
@@ -1491,7 +1576,7 @@ void FS47MidnightLink::TestTick(US47Main* M)
 								if (!S47J::Str(D.View,TEXT("answer")).Contains(TEXT("They sent me to"))) break;
 								if (D.HeardAnswer!=2 || M->UI->Modal())
 								{ End(false,TEXT("Host's follow-up did not reach the guest on the floor exactly once")); return; }
-								if (S->Station->DriverMouthForTest()>.35f)
+								if (SpeakingCaption(2))
 								{
 									CaptureReply(TEXT("interview-dispatch-guest.png")); ++InterviewStep;
 								}
@@ -1539,7 +1624,9 @@ void FS47MidnightLink::TestTick(US47Main* M)
 			TArray<uint8> CardAfter;
 			if(!FFileHelper::LoadFileToArray(CardAfter,*GuestCardPath) || CardAfter!=SavedGuestCard) { End(false,TEXT("Guest timecard changed during co-op")); return; }
 			if(M->Midnight || D.Peer || M->Mode!=US47Main::EMode::Title) { End(false,TEXT("Guest failed to leave shop")); return; }
-			End(true,FString::Printf(TEXT("shared floor guest: 1 closed, %d cents | %s"),Paid,*Receipt));
+			const FString Detail=FString::Printf(TEXT("shared floor guest: 1 closed, %d cents | %s"),Paid,*Receipt);
+			if(Interview) { TitleReceipt=Detail; Phase=90; return; }
+			End(true,Detail);
 		}
 		return;
 	}

@@ -31,9 +31,10 @@ int FS47MidnightRetail::PickRequested(int Rows, bool FromReserve)
 		if ((Rows&Bit) && Display[Row]>0)
 		{
 			--Display[Row];
-			if (!FromReserve && HandPacked[Row][Display[Row]])
+			auto& Origins=FromReserve ? ReserveHandPacked : HandPacked;
+			if (Origins[Row][Display[Row]])
 			{
-				++TakenByShoppers; HandPacked[Row][Display[Row]]=false;
+				++TakenByShoppers; Origins[Row][Display[Row]]=false;
 			}
 			Rows &= ~Bit;
 		}
@@ -41,6 +42,39 @@ int FS47MidnightRetail::PickRequested(int Rows, bool FromReserve)
 	return Rows;
 }
 
+bool FS47MidnightRetail::TakeUnpaidCola(bool FromReserve)
+{
+	auto& Display=FromReserve ? Reserve : OnShelf;
+	auto& Origin=FromReserve ? ReserveHandPacked : HandPacked;
+	if (UnpaidOutstanding || Display[0]<=0) return false;
+	const int Slot=--Display[0];
+	UnpaidOutstanding=true; UnpaidFromHand=Origin[0][Slot];
+	Origin[0][Slot]=false;
+	return true;
+}
+bool FS47MidnightRetail::CanReturnColaToFront() const
+{
+	int Committed=OnShelf[0]+int(Carrying==0);
+	for (int I=Placed; I<Packed; ++I) if (PackedRows[I]==0) ++Committed;
+	return Committed<RowCapacity;
+}
+bool FS47MidnightRetail::ReturnUnpaidCola(bool ToReserve)
+{
+	if (!UnpaidOutstanding) return false;
+	if (ToReserve)
+	{
+		if (Reserve[0]>=RowCapacity) return false;
+		ReserveHandPacked[0][Reserve[0]++]=UnpaidFromHand; UnpaidOutstanding=false; return true;
+	}
+	if (!CanReturnColaToFront()) return false;
+	HandPacked[0][OnShelf[0]++]=UnpaidFromHand; UnpaidOutstanding=false;
+	return true;
+}
+bool FS47MidnightRetail::LoseUnpaidCola()
+{
+	if (!UnpaidOutstanding) return false;
+	UnpaidOutstanding=false; return true;
+}
 int FS47MidnightRetail::Missing() const
 {
 	int MissingUnits = 0;
@@ -75,8 +109,11 @@ bool FS47MidnightRetail::CanPick(int Row) const
 void FS47MidnightRetail::ReceiveDelivery(bool ToBackroom)
 {
 	if (Received) return;
-	auto& Destination=ToBackroom ? Bins : Reserve;
-	for (int& Available:Destination) ++Available;
+	for (int Row=0; Row<RowCount; ++Row)
+	{
+		if (ToBackroom || Reserve[Row]>=RowCapacity) ++Bins[Row];
+		else ++Reserve[Row];
+	}
 	Received=true;
 }
 bool FS47MidnightRetail::PickPack(int Row)
@@ -158,6 +195,19 @@ bool FS47MidnightRetail::SelfTest()
 	if (!HeldBin.PackCarton() || HeldBin.Remaining()!=2 || HeldBin.Backstock(0)!=3 ||
 		!HeldBin.Place(1) || !HeldBin.Place(2) || HeldBin.CanPackCarton() || HeldBin.StockWorkDone()) return false;
 	if (!HeldBin.SignCount(0,3) || !HeldBin.PickPack(0) || !HeldBin.ShelfPack(0) || !HeldBin.StockWorkDone()) return false;
+	FS47MidnightRetail Visitor;
+	if (Visitor.LoseUnpaidCola() || Visitor.ReturnUnpaidCola(false)) return false;
+	if (!Visitor.SignCount(0,3) || !Visitor.PickPack(0) || !Visitor.ShelfPack(0) ||
+		!Visitor.TakeUnpaidCola() || Visitor.TakeUnpaidCola() || Visitor.HandPacksTaken() ||
+		!Visitor.ReturnUnpaidCola(false) || Visitor.ReturnUnpaidCola(false) || Visitor.Stock(0)!=3 ||
+		Visitor.PickRequested(1,false) || Visitor.HandPacksTaken()!=1) return false;
+	if (!Visitor.TakeUnpaidCola() || !Visitor.LoseUnpaidCola() || Visitor.LoseUnpaidCola() || Visitor.ReturnUnpaidCola(true)) return false;
+	FS47MidnightRetail Committed;
+	if (!Committed.TakeUnpaidCola() || !Committed.PackCarton() || Committed.CanReturnColaToFront() ||
+		Committed.ReturnUnpaidCola(false) || !Committed.ReturnUnpaidCola(true)) return false;
+	while (Committed.Remaining()) if (!Committed.Place(Committed.NextRow())) return false;
+	Committed.ReceiveDelivery(false);
+	if (Committed.ReserveStock(0)!=3 || Committed.Backstock(0)!=2) return false;
 	FS47MidnightRetail ReceivedFront;
 	ReceivedFront.ReceiveDelivery(false); ReceivedFront.ReceiveDelivery(true);
 	if (ReceivedFront.ReserveStock(0)!=3 || ReceivedFront.Backstock(0)!=3 || ReceivedFront.PickRequested(7,true)) return false;

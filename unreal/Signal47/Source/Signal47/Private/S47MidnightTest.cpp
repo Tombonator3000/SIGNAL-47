@@ -1,4 +1,5 @@
 #include "S47MidnightShift.h"
+#include "S47Audio.h"
 #include "S47ThreatNavigation.h"
 #include "S47MidnightPoster.h"
 #include "S47MidnightPests.h"
@@ -6,6 +7,7 @@
 #include "S47Flow.h"
 #include "S47Main.h"
 #include "S47Keys.h"
+#include "S47Props.h"
 #include "S47MidnightCounter.h"
 #include "S47MidnightPackaging.h"
 #include "Components/StaticMeshComponent.h"
@@ -76,8 +78,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool ShortSweep=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightPestTimeout"));
 	static const bool DinerNight = FParse::Param(FCommandLine::Get(),TEXT("S47MidnightDinerTest"));
 	static int32 DinerStep = 0, DinerTicket = INDEX_NONE;
-	static const bool CopyTest=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCopyTest"));
-	static const bool PayCopy=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCopyPay"));
+	static const bool AisleVisitor=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightAisleVisitorTest"));
+	static const bool LetPass=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightAisleLetPass"));
+	static const bool CopyTest=AisleVisitor || FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCopyTest"));
+	static const bool PayCopy=(AisleVisitor && LetPass) || FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCopyPay"));
 	static int32 CopyStep=0, CopyTickets=0, CopyNet=0;
 	static FString CopyCarbon;
 	static const bool Rating=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightShopReviewTest"));
@@ -101,12 +105,14 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool PayrollStock=StockCount && CopyTest;
 	static bool StockTripDone=false;
 	static const bool Injury = FParse::Param(FCommandLine::Get(),TEXT("S47MidnightInjuryTest"));
+	static const bool Listen=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightFootstepTest"));
+	static bool LostTracker=false;
 	static const bool Brace = FParse::Param(FCommandLine::Get(),TEXT("S47MidnightBraceTest"));
 	static const bool Caught = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightCaughtTest"));
 	static const bool BuyAlarm = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
 	static const bool Duo = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightDuoTest"));
 	static const bool BackroomHunt=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightBackroomHuntTest"));
-	static const bool Hunt = BackroomHunt || Brace || Injury || Caught || Mind || Duo || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
+	static const bool Hunt = BackroomHunt || Listen || Brace || Injury || Caught || Mind || Duo || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
 	auto Fail = [&](const FString& Detail) {
 		UE_LOG(LogTemp, Error, TEXT("S47 Midnight FAIL: %s (stage %d, work %d, checkout step %d)"), *Detail, LastStage, WorkStep, ActionStep);
 		Finished = true; FPlatformMisc::RequestExitWithStatus(false, 1);
@@ -116,6 +122,17 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	if (Now - Started > 360. || Now - LastProgress > 90.) { Fail(TEXT("Timed out awaiting next playable interaction")); return; }
 	// Included inside S47MidnightTest::Step. The normal title action supplies the session.
 	// Drive the walker's usual movement axes and the controller's bound Use and Fire inputs.
+	if(Entered && M->Midnight && M->Midnight->Counter->Completed()>0 && FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTallClerkTest")))
+	{
+		const auto Shift=M->Midnight;
+		if(!Shift || !Shift->Station) { Fail(TEXT("No station for generator visit")); return; }
+		static const int32 OpeningTill=Shift->NetTill(), Sales=Shift->Counter->SalesCents();
+		if(Shift->Night!=3 || Shift->Seed!=47 || Shift->Counter->Completed()!=1 || Shift->Counter->SalesCents()!=Sales || Shift->NetTill()!=OpeningTill)
+			{ Fail(TEXT("Tall-clerk fixture needs shift three, seed 47 and an unchanged single receipt")); return; }
+		if(M->UI->Modal()) M->UI->Close();
+		Shift->Station->ProbeTallClerkForTest(FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTallProvoke")));
+		return;
+	}
 	if (Entered && FParse::Param(FCommandLine::Get(),TEXT("S47MidnightRoomsTest")))
 	{
 		auto Shift = M->Midnight;
@@ -372,7 +389,12 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		LastProgress=Now;
 		return;
 	}
-		if (StockCount && Entered && !StockTripDone && M->Midnight && M->Midnight->Stage==Stage::Serving)
+	if (AisleVisitor && Entered && M->Midnight && M->Midnight->Counter->Completed()==3 && M->Midnight->Stage==Stage::Serving)
+	{
+		M->Midnight->Station->ProbeAisleVisitor(LetPass,Dt,M->Midnight->NetTill());
+		if (!M->Midnight->Station->EventsReport().Contains(TEXT("Door check:"))) return;
+	}
+	if (StockCount && Entered && !StockTripDone && M->Midnight && M->Midnight->Stage==Stage::Serving)
 	{
 		auto S=M->Midnight;
 		if (!S->Station->AtCounter()) return;
@@ -463,6 +485,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		case EStockStop::Under:
 			if(!ClickStock(TEXT("Count 3"))) break;
 			if(!S->Station->StockCountReport().Contains(TEXT("recount outstanding")) || S->Station->CanLiftStock(0) || ClickStock(TEXT("Pick one pack for the shop"))) { Fail(TEXT("A false count left picking enabled")); return; }
+			if (S->Station->WorkHint() != TEXT("Backroom: recount the Cola bin.")) { Fail(TEXT("The outstanding cola recount was hidden behind routine shelf work")); return; }
 			Advance(EStockStop::Correct); break;
 		case EStockStop::Correct:
 			if(ClickStock(TEXT("Count 4")) && S->Station->StockCountReport().Contains(TEXT("Corrected discrepancies: 1."))) Advance(EStockStop::Pick);
@@ -517,6 +540,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		PriorActive = M->Flow->Saves.Active();
 		PriorCases = M->Flow->Saves.List().Num();
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
+		if(AisleVisitor && (M->Midnight->Night!=6 || M->Midnight->Seed!=47)) { Fail(TEXT("Door check fixture requires shift six, seed 47")); return; }
 		if(StockCount && (M->Midnight->Night!=5 || M->Midnight->Seed!=(PayrollStock ? 54 : 61) || (PayrollStock && !PayCopy))) { Fail(TEXT("Wrong night-five stock timecard")); return; }
 		if(CopyTest && !PayrollStock && (M->Midnight->Night!=6 || M->Midnight->Seed!=47)) { Fail(TEXT("Payroll fixture requires seed 47 and shift six")); return; }
 		if(Pests && M->Midnight->Night!=4) { Fail(TEXT("Packrat sweep requires a shift-four timecard")); return; }
@@ -838,6 +862,27 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		return;
 	}
 	if (Rating && ShopAction==11) { M->UI->Close(); ++ShopAction; return; }
+	static const bool VoiceProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightVoiceTest"));
+	static int32 VowelsHeard=0, GreetingVowels=0, SilentAt=0;
+	static bool CapturingVoice=false, BadVoice=false;
+	if(Speech && VoiceProof && !CapturingVoice && M->Audio)
+	{
+		CapturingVoice=true;
+		const TWeakObjectPtr<US47Audio> Audio=M->Audio;
+		auto Previous=M->Audio->Tap;
+		M->Audio->Tap=[Previous,Audio](const FString& Key,const FS47Sound& Options)
+		{
+			if(Previous) Previous(Key,Options);
+			if(!Key.StartsWith(TEXT("calicheCustomerVowel"))) return;
+			FVector Stand,Head; FS47MidnightStation::Anchor(TEXT("CustomerTarget"),Stand,Head);
+			auto Clip=Audio.IsValid()?Audio->Buf.FindRef(Key):nullptr;
+			double Power=0.;
+			if(Clip.IsValid()) for(int32 I=0;I<Clip->Length();++I) Power+=FMath::Square(Clip->GetChannelData(0)[I]);
+			BadVoice |= !Options.At.IsSet() || FVector::Dist(Options.At.Get(FVector::ZeroVector),Head)>.8 ||
+				!Clip.IsValid() || Clip->Length()<=0 || Power/Clip->Length()<.0005 || Options.Gain<=0.;
+			++VowelsHeard;
+		};
+	}
 	if (Speech && SpeechStep<10)
 	{
 		if(SpeechStep==0 && S->Stage==Stage::BetweenVisits)
@@ -848,7 +893,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		{
 			if(SpeechStep==1)
 			{
-				if(S->bGreeted || S->Station->DriverMouthForTest()>0.f) { Fail(TEXT("Driver called to a clerk outside the shop")); return; }
+				if((VoiceProof && VowelsHeard) || S->bGreeted || S->Station->DriverMouthForTest()>0.f) { Fail(TEXT("Driver called to a clerk outside the shop")); return; }
 				StandAt(M,TEXT("CustomerTarget")); LastMark=TEXT("CustomerTarget"); ++SpeechStep; return;
 			}
 			if(SpeechStep==2)
@@ -857,7 +902,12 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				return;
 			}
 			if(SpeechStep==3 && Use(TEXT("CustomerTarget"),TEXT("Talk to driver"))) { ++SpeechStep; return; }
-			if(SpeechStep==4 && ClickChoice(A::CheckFace)) { ++SpeechStep; return; }
+			if(SpeechStep==4 && ClickChoice(A::CheckFace))
+			{
+				GreetingVowels=VowelsHeard;
+				if(VoiceProof && (GreetingVowels==0 || BadVoice)) { Fail(TEXT("Local greeting had no voiced audio at the customer")); return; }
+				++SpeechStep; return;
+			}
 			if(SpeechStep==5)
 			{
 				const float Open=S->Station->DriverMouthForTest();
@@ -869,6 +919,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				if(S->Station->DriverFinishedSpeakingForTest())
 				{
 					if (S->Station->DriverMouthForTest()!=0.f) { Fail(TEXT("Driver's lips remained open after replying")); return; }
+					SilentAt=VowelsHeard;
+					if(VoiceProof && (SilentAt<=GreetingVowels || BadVoice)) { Fail(TEXT("Reply had no audible syllables at the customer")); return; }
 					Shot(TEXT("driver-reply-at-rest")); ++SpeechStep; Next=Now+.25;
 				}
 				return;
@@ -879,6 +931,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			{
 				if(!S->Station->DriverFinishedSpeakingForTest() || !S->bGreeted || S->Station->DriverMouthForTest()!=0.f)
 				{ Fail(TEXT("Greeting restarted when returning to the same waiting customer")); return; }
+				if(VoiceProof)
+				{
+					if(VowelsHeard!=SilentAt) { Fail(TEXT("A finished greeting or reply sounded again")); return; }
+					UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified: %d voiced syllables at the customer, greeting and reply sounded once, silence after returning"),VowelsHeard);
+				}
 				UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: guarded greeting on entering the counter, living reply changed the face material, lips settled and greeting did not repeat"));
 				Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); return;
 			}
@@ -1460,6 +1517,18 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			}
 			StandAt(M, TEXT("WatchPumps")); break;
 		}
+		if(Listen)
+		{
+			// Both passages stay usable. Take the ordinary front-door bar before the hunt begins.
+			if(!Secured)
+			{
+				if (AS47Props::IsDoorOpen(TEXT("gasDoor"))) Use(TEXT("Front"),TEXT("Drop the bar"));
+				if (AS47Props::IsDoorOpen(TEXT("gasDoor"))) return;
+				Secured=true;
+				UE_LOG(LogTemp,Display,TEXT("Caliche hearing: front shop door shut before the hunt"));
+			}
+			StandAt(M,TEXT("Litter")); break;
+		}
 		if(Brace)
 		{
 			const bool Bay=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightBraceBay"));
@@ -1488,6 +1557,12 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		break;
 	case Stage::Hunt:
+		if (Listen)
+		{
+			SawHunt=true;
+			if (!LostTracker) LostTracker=S->Station->ProbeFootstepsForTest();
+			return;
+		}
 		if (Brace) { S->Station->ProbeBraceForTest(); return; }
 		if (Injury) { S->Station->ProbeInjuryForTest(); return; }
 		if (Duo)
@@ -1577,7 +1652,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if (DeliveryStep == 3 && S->Station->ExtraDutyCents() != 275) { Fail(TEXT("Incorrect crate handling and electrical fees")); return; }
 			break;
 		}
-		if (Hunt && (!S->Station->SensorStoppedContact() || !S->Station->SensorReport().Contains(TEXT("front pad. One contact"))))
+		if (Hunt && !Listen && (!S->Station->SensorStoppedContact() || !S->Station->SensorReport().Contains(TEXT("front pad. One contact"))))
 		{ Fail(TEXT("Portable alarm did not hold a real approaching hunter on the chosen pad")); return; }
 		if (Intervention && !S->Station->EventsReport().Contains(TEXT("clerk signed for")))
 		{
@@ -1644,6 +1719,15 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			{ Fail(TEXT("Paid shelf extra, refused extra and sign observation expected on closing survey")); return; }
 			UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified: two-item basket expanded after physical cleanup and shop sign, paid extra posted and refused extra left uncharged"));
 		}
+		if (AisleVisitor)
+		{
+			const FString Detail=S->Station->EventsReport();
+			if (S->Counter->Completed()!=6 || S->Station->AisleLossCents()!=(LetPass ? FS47MidnightCounter::UnitPriceCents(6) : 0) ||
+				!Detail.Contains(LetPass ? TEXT("one cola left unpaid") : TEXT("one cola returned to stock")) ||
+				S->Station->AisleLossCents()+S->Station->PayrollCost()!=(LetPass?FS47MidnightCounter::UnitPriceCents(6):0)+(PayCopy?100:0))
+			{ Fail(TEXT("Door check missing or charged incorrectly: ")+Detail); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified exit shopper: %s, six normal tickets, stock %d and payroll %d cents"),LetPass?TEXT("left unpaid"):TEXT("returned cola"),S->Station->AisleLossCents(),S->Station->PayrollCost());
+		}
 		if (StockCount)
 		{
 			const FString Sheet=S->Station->StockCountReport();
@@ -1688,6 +1772,12 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			{ Fail(TEXT("Closing sheet lost a local or alien statement, or penalized the wrong-file check")); return; }
 			UE_LOG(LogTemp, Display, TEXT("S47 Midnight verified: wrong county file corrected, local served and disputed customer refused with individual statements on closing sheet"));
 		}
+		if (Listen)
+		{
+			if (!LostTracker || S->bCaught || !S->bPassed || S->Counter->Completed()!=6 || S->Counter->EscapedAliens()<2)
+			{ Fail(TEXT("No completed hearing escape on the signed shift report")); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: brief noise faded, tracker followed last heard footsteps, crouched clerk escaped and reported the shift"));
+		}
 		if (Duo) { Fail(TEXT("Two-creature probe ended the shift before the clerk escaped the intake")); return; }
 		if (WrongCustomer)
 		{
@@ -1724,7 +1814,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		for (int32 I = 0; I < 12 && !M->UI->Modal(); ++I)
 		{
 			if (Pests && S->Pests->OccupiesQueue()) break;
-			if ((BackroomHunt || Brace || Injury || Mind || Duo) && S->Stage==Stage::Hunt) break;
+			if ((BackroomHunt || Listen || Brace || Injury || Mind || Duo) && S->Stage==Stage::Hunt) break;
 			S->Step(.10);
 		}
 #endif

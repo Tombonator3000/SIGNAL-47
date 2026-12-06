@@ -75,6 +75,9 @@ private:
 #endif
 	bool bTalking = false, bRunSheetOpen = false, bGreeted = false;
 	void SpeakCurrentLine();
+	void ShowCountyCaption(const FString& Ticket, int32 Number, const FString& Name, const FString& Words);
+	void RemoveCountyCaption();
+	TSharedPtr<class SWidget> CountyCaption;
 	bool AskCountyFile(int32 File, ES47MidnightAction Field, bool CountyAsked);
 	bool CanAskDriver() const;
 	FString SpokenLine;

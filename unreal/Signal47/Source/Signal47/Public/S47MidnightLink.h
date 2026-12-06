@@ -14,6 +14,8 @@ public:
 	void BeginShift();
 	void ShareCheckedDocument();
 	bool InterviewBusy() const;
+	bool SharesShopFloor() const;
+	bool IsCurrentAnswer(const FString& Id, int32 Number) const;
 	void PublishAnswer(const FString& Line, bool CountyAsked);
 	FString FloorPrompt(class UPrimitiveComponent** Target=nullptr) const;
 	void FloorUse();

@@ -1,8 +1,12 @@
 #include "S47MidnightStation.h"
+#include "S47MidnightFootsteps.h"
 #include "S47MidnightSpeech.h"
 #include "S47MidnightReview.h"
 #include "S47MidnightPaper.h"
 #include "UnrealClient.h"
+#if !UE_BUILD_SHIPPING
+#include "S47MidnightShift.h"
+#endif
 
 #include "Camera/CameraComponent.h"
 #include "Components/WidgetComponent.h"
@@ -25,6 +29,8 @@
 #include "S47GasBayDoor.h"
 #include "S47MidnightBackrooms.h"
 #include "S47Main.h"
+#include "S47MidnightShift.h"
+#include "UnrealClient.h"
 #include "S47MidnightCounter.h"
 #include "S47MidnightRetail.h"
 #include "S47MidnightPackaging.h"
@@ -149,7 +155,7 @@ namespace S47MidnightYard
 		TWeakObjectPtr<UStaticMeshComponent> Static;
 		FVector2D At = FVector2D::ZeroVector;
 		double Yaw = 0, Lift = 0;
-		double HeadPitch=0.;
+		double HeadPitch=0., Stature=1.;
 		bool Prone=false;
 		bool Crawling=false;
 		void Remove()
@@ -171,7 +177,7 @@ namespace S47MidnightYard
 			const FRotator Rot(Prone ? -78. : 0.,Yaw-90.,0);
 			if(Rig && Root.IsValid())
 			{
-				Root->SetWorldTransform(FTransform(Rot,World,FVector(Crawling?.72:1.)));
+				Root->SetWorldTransform(FTransform(Rot,World,FVector(Crawling?.72:Stature)));
 				if(Crawling)
 				{
 					FS47CrabPose Pose;
@@ -247,6 +253,90 @@ struct FS47MidnightStation::FState
 	US47Main* M;
 	TWeakObjectPtr<UStaticMeshComponent> Terminal, PlatePanel;
 	TWeakObjectPtr<UTextRenderComponent> PlateType;
+	enum class EDouble { Dormant, Armed, Waiting, Watching, Rushing, Leaving, Gone };
+	EDouble Double=EDouble::Dormant;
+	FFigure TallClerk;
+	TArray<FVector2D> DoubleRoute;
+	double DoubleClock=0., DoubleRepath=0.;
+	bool SawDouble=false, RousedDouble=false, DoubleContact=false;
+
+	static FVector2D DoubleSpot() { return {7981.88,2068.18}; }
+	bool HasDouble() const { return TallClerk.Root.IsValid() || TallClerk.Static.IsValid(); }
+	void PlaceDouble(const FVector2D& At)
+	{
+		MakeFigure(M->Web,TallClerk,0,false);
+		TallClerk.At=At; TallClerk.Yaw=180.; TallClerk.Stature=1.25;
+		if(auto* Mesh=TallClerk.Static.Get()) Mesh->SetWorldScale3D(Mesh->GetComponentScale()*TallClerk.Stature);
+		TallClerk.Draw(M->Player,false);
+	}
+	void DoubleAtDoor()
+	{
+		if(M->Audio) M->Audio->Play(TEXT("door_metal"),.52f,S47Three::ToUE(DoorInside.X,ShopFloor+1.35,DoorInside.Y),1.16f);
+	}
+	bool DoubleInSight() const
+	{
+		if(!HasDouble()) return false;
+		const double Floor=M->Player->GroundAt(TallClerk.At.X,TallClerk.At.Y,ShopFloor);
+		const FVector To=S47Three::ToUE(TallClerk.At.X,Floor+1.90,TallClerk.At.Y), Eye=M->Player->EyeUE();
+		const FVector D=To-Eye;
+		if(D.SizeSquared()>FMath::Square(950.) || D.GetSafeNormal().Dot(M->Player->ForwardUE())<.78) return false;
+		FHitResult Hit;
+		return !VisibleHit(Eye,To,Hit,true);
+	}
+	void StepDouble(double Dt)
+	{
+		if(Double==EDouble::Waiting)
+		{
+			if((DoubleClock-=Dt)>0.) return;
+			PlaceDouble(DoubleSpot());
+			Double=HasDouble()?EDouble::Watching:EDouble::Gone;
+			DoubleAtDoor(); DoubleClock=0.;
+			return;
+		}
+		if(!HasDouble()) return;
+		if(Double==EDouble::Watching)
+		{
+			TallClerk.Draw(M->Player,false);
+			if(DoubleInSight()) { SawDouble=true; DoubleClock=0.; }
+			else if(SawDouble && (DoubleClock+=Dt)>6.) { Double=EDouble::Leaving; DoubleRepath=0.; }
+			return;
+		}
+		const bool Rushing=Double==EDouble::Rushing;
+		const FVector2D Clerk=XZ(M->Player->Pos);
+		FHitResult Barrier;
+		const double Floor=M->Player->GroundAt(TallClerk.At.X,TallClerk.At.Y,ShopFloor);
+		const bool Touch=Rushing && FVector2D::Distance(Clerk,TallClerk.At)<.77 &&
+			!VisibleHit(S47Three::ToUE(TallClerk.At.X,Floor+1.48,TallClerk.At.Y),M->Player->EyeUE(),Barrier,true);
+		if(Rushing && ((DoubleClock-=Dt)<=0. || Touch))
+		{
+			if(Touch) { Strike(40,TEXT("The clerk in the borrowed uniform hits your shoulder.")); DoubleContact=true; }
+			Double=EDouble::Leaving; DoubleRepath=0.; DoubleRoute.Reset(); return;
+		}
+		const FVector2D Goal=Rushing?Clerk:DoorOutside;
+		if(!Rushing && FVector2D::Distance(Goal,TallClerk.At)<.18) { TallClerk.Remove(); Double=EDouble::Gone; return; }
+		if((DoubleRepath-=Dt)<=0.)
+		{
+			DoubleRoute=Path(TallClerk.At,Goal);
+			DoubleRepath=Rushing?.30:1.;
+		}
+		if(!DoubleRoute.IsEmpty()) Move(TallClerk,DoubleRoute,Rushing?3.3:1.55,Dt);
+	}
+	bool HitDouble()
+	{
+		if(!HasDouble()) return false;
+		double Depth=0., Other=0.;
+		if(!AimHitsFigure(TallClerk,&Depth)) return false;
+		if((Visitor==EVisitor::Waiting && AimHitsFigure(Patron,&Other) && Other<Depth) ||
+			(Threats && AimHitsFigure(Alien,&Other) && Other<Depth) ||
+			(Threats && Duo && AimHitsFigure(Leaper,&Other) && Other<Depth)) return false;
+		if(!RousedDouble)
+		{
+			SawDouble=RousedDouble=true; Double=EDouble::Rushing; DoubleClock=8.; DoubleRepath=0.;
+			Say(TEXT("The tall clerk breaks from the door, straight toward you."));
+		}
+		else { Double=EDouble::Leaving; DoubleRepath=0.; }
+		DoubleRoute.Reset(); return true;
+	}
 	FFigure ExtraClerk;
 	TArray<FVector2D> ExtraRoute;
 	TWeakObjectPtr<UStaticMeshComponent> PayEnvelope, FiledSlipPaper;
@@ -497,6 +587,7 @@ struct FS47MidnightStation::FState
 	FVector2D PreviousPlayer=FVector2D::ZeroVector;
 	int32 Knocks=0, DoorUnderPressure=INDEX_NONE, BrokenDoor=INDEX_NONE;
 	double NextKnock=0, DoorRest=0, HeardRest=0;
+	FS47MidnightFootsteps Footsteps;
 	FFigure Leaper;
 	ELeap Leap=ELeap::Patrol;
 	FVector2D Launch, Landing, LastShot;
@@ -1033,9 +1124,9 @@ struct FS47MidnightStation::FState
 	{
 		const FVector Eye=M->Player->EyeUE(), Direction=M->Player->ForwardUE();
 		const double Floor=M->Player->GroundAt(Figure.At.X,Figure.At.Y,ShopFloor);
-		const double Height=Figure.Crawling ? .46+Figure.Lift : .96;
+		const double Height=Figure.Crawling ? .46+Figure.Lift : .96*Figure.Stature;
 		const FVector Centre=S47Three::ToUE(Figure.At.X,Floor+Height,Figure.At.Y);
-		const FVector Extent=Figure.Crawling ? FVector(38.,38.,40.) : FVector(26.,26.,80.);
+		const FVector Extent=Figure.Crawling ? FVector(38.,38.,40.) : FVector(26.,26.,80.)*Figure.Stature;
 		FVector Contact,Normal;
 		float Along=0.f;
 		if (!FMath::LineExtentBoxIntersection(FBox(Centre-Extent,Centre+Extent),Eye,Eye+Direction*3000.,
@@ -1106,12 +1197,12 @@ struct FS47MidnightStation::FState
 				Local.Add(R);
 		return Local;
 	}
-	TArray<FVector2D> Path(const FVector2D& From,const FVector2D& To) const
+	TArray<FVector2D> Path(const FVector2D& From,const FVector2D& To,double Clearance=.14) const
 	{
 		const TArray<FVector2D> Seeds={DoorOutside,DoorInside,BayInside,BayOutside,{7975.45,2077.4},{7975.45,2078.8},{7977.96,2067.55},{7978.6,2076.98},{7978.53,2072.0},{7974.8,2074.1},{7980.,2076.95},
 			{7978.1,2080.6},{7981.6,2084.15},{7984.95,2084.15},{7984.95,2087.55},{7984.95,2089.45},
 			{7980.4,2090.05},{7980.4,2094.10},{7980.4,2096.9}};
-		return FS47ThreatNavigation::FindPath(From,To,Seeds,Blocks(),.14,
+		return FS47ThreatNavigation::FindPath(From,To,Seeds,Blocks(),Clearance,
 			[](const FVector2D&,const FVector2D&){return true;});
 	}
 	bool Move(FFigure& Fig,TArray<FVector2D>& Route,double Speed,double Dt) const
@@ -1599,6 +1690,171 @@ struct FS47MidnightStation::FState
 		R.Id=Id; R.MinX=7988.44; R.MaxX=7990.26; R.MinZ=2079.63; R.MaxZ=2084.37;
 		Walk.Add(R);
 	}
+	enum class EAisle { Before, Entering, Browsing, Outbound, Question, Returning, Leaving, Done };
+	EAisle AislePhase=EAisle::Before;
+	FFigure AisleWalker;
+	TArray<FVector2D> AislePath;
+	TWeakObjectPtr<UStaticMeshComponent> AisleCan;
+	double AisleDelay=0., AisleRepath=0.;
+	bool AisleReturned=false, AisleLost=false, AisleAlarm=false, AisleAtDoor=false, AisleAsked=false, AisleReserve=false, AislePickedReserve=false;
+
+	void ClearAisleVisitor()
+	{
+		if (AisleCan.IsValid()) AisleCan->DestroyComponent();
+		AisleCan.Reset(); AisleWalker.Remove(); AislePath.Reset(); AislePhase=EAisle::Done;
+	}
+	FVector AisleChest() const
+	{
+		const auto Pos=AisleWalker.At;
+		return FVector(Pos.X,M->Player->GroundAt(Pos.X,Pos.Y,ShopFloor)+1.29,Pos.Y);
+	}
+	bool CanQuestionAisleVisitor() const
+	{
+		if (AislePhase!=EAisle::Question && (AislePhase!=EAisle::Outbound || AisleAsked)) return false;
+		const FVector At=AisleChest(), Delta=S47Three::ToUE(At)-M->Player->EyeUE();
+		if (!AisleCan.IsValid() || Delta.SizeSquared()>FMath::Square(225.) || FVector::DotProduct(Delta.GetSafeNormal(),M->Player->ForwardUE())<.945) return false;
+		FHitResult Hit;
+		return !VisibleHit(M->Player->EyeUE(),S47Three::ToUE(At),Hit,true) || Hit.Distance+19.>=Delta.Size();
+	}
+	void SpeakToAisleVisitor()
+	{
+		if (AislePhase==EAisle::Outbound)
+		{
+			AisleAsked=true; AislePhase=EAisle::Question; AisleDelay=8.;
+			Say(TEXT("The shopper stops, holding a cola. “A receipt? I didn't take this through the till.”"));
+			return;
+		}
+		AislePhase=EAisle::Returning; AisleReserve=AislePickedReserve || !Retail.CanReturnColaToFront();
+		AislePath.Reset(); AisleRepath=0.;
+		Say(TEXT("“All right. I'll put it back.” The shopper turns toward the groceries."));
+	}
+	void DrawAisleCan()
+	{
+		if (!AisleCan.IsValid()) return;
+		const FVector At=AisleChest();
+		FVector Grip=S47Three::ToUE(At-FVector(0,.40,0))+FRotator(0,AisleWalker.Yaw-90.,0).RotateVector(FVector(8.,26.,0.));
+		if (AisleWalker.Rig && AisleWalker.Rig->Mesh.IsValid())
+		{
+			auto* Body=AisleWalker.Rig->Mesh.Get();
+			if (Body->GetBoneIndex(TEXT("hand_r"))!=INDEX_NONE)
+			{
+				const FVector Facing=FRotator(0,AisleWalker.Yaw,0).Vector();
+				if (Body->GetBoneIndex(TEXT("lowerarm_r"))!=INDEX_NONE)
+				{
+					const FTransform Elbow=Body->GetSocketTransform(TEXT("lowerarm_r"));
+					const FVector Forearm=(Body->GetSocketLocation(TEXT("hand_r"))-Elbow.GetLocation()).GetSafeNormal();
+					// Bend the carrying arm at the elbow while the walk clip continues to drive the shoulder.
+					const FVector Toward=(Facing+FVector::UpVector*.4).GetSafeNormal();
+					if (!Forearm.IsNearlyZero())
+					{
+						const FQuat Aim=FQuat::FindBetweenNormals(Forearm,Toward)*Elbow.GetRotation();
+						Body->SetBoneRotationByName(TEXT("lowerarm_r"),Aim.Rotator(),EBoneSpaces::WorldSpace);
+						Body->RefreshBoneTransforms();
+					}
+				}
+				Grip=Body->GetSocketLocation(TEXT("hand_r"));
+				if (Body->GetBoneIndex(TEXT("middle_01_r"))!=INDEX_NONE)
+					Grip=Body->GetSocketLocation(TEXT("middle_01_r"));
+				else if (Body->GetBoneIndex(TEXT("lowerarm_r"))!=INDEX_NONE)
+					Grip+=(Grip-Body->GetSocketLocation(TEXT("lowerarm_r"))).GetSafeNormal()*8.;
+				Grip+=Facing*3.5;
+			}
+		}
+		const auto Box=AisleCan->GetStaticMesh()->GetBoundingBox();
+		AisleCan->SetWorldLocation(Grip-Box.GetCenter()*AisleCan->GetComponentScale());
+	}
+	bool AisleReached(const FVector2D& Goal,double Dt)
+	{
+		if (AisleWalker.At.Equals(Goal,.09)) return true;
+		AisleRepath-=Dt;
+		if (AisleRepath<=0.)
+		{
+			AislePath=Path(AisleWalker.At,Goal); AisleRepath=1.;
+		}
+		if (!AislePath.IsEmpty() && FS47ThreatNavigation::SegmentClear(AisleWalker.At,AislePath[0],Blocks(),.14))
+			Move(AisleWalker,AislePath,1.42,Dt);
+		else AisleWalker.Draw(M->Player,false);
+		DrawAisleCan();
+		return AisleWalker.At.Equals(Goal,.09);
+	}
+	void AdvanceAisleVisitor(double Dt)
+	{
+		if (AislePhase==EAisle::Done) return;
+		if (AislePhase==EAisle::Before)
+		{
+			if (RosterNight!=6 || ShopperSerial<4 || Visitor!=EVisitor::Waiting) return;
+			if ((AisleDelay-=Dt)>0.) return;
+			AislePickedReserve=Retail.Stock(0)<=0;
+			if (AislePickedReserve && Retail.ReserveStock(0)<=0) { AislePhase=EAisle::Done; return; }
+			MakeFigure(M->Web,AisleWalker,(ShopperRole+3)%8,false);
+			if (!AisleWalker.Root.IsValid() && !AisleWalker.Static.IsValid()) { ClearAisleVisitor(); return; }
+			AisleWalker.At=Pavement; AisleWalker.Draw(M->Player,false); AislePhase=EAisle::Entering; Bell();
+		}
+		switch (AislePhase)
+		{
+		case EAisle::Entering:
+			if (AisleReached(AislePickedReserve?ReserveVisit:XZ(Marks[2].Stand),Dt)) { AislePhase=EAisle::Browsing; AisleDelay=2.4; }
+			break;
+		case EAisle::Browsing:
+			{
+				const FVector2D To=AislePickedReserve ? FVector2D(.56,.02) : XZ(StockDisplay[0].Mark.Aim)-AisleWalker.At;
+				AisleWalker.Yaw=FMath::RadiansToDegrees(FMath::Atan2(To.Y,To.X)); AisleWalker.Draw(M->Player,false);
+			}
+			if ((AisleDelay-=Dt)>0.) break;
+			if (!AislePickedReserve && Retail.Stock(0)<=0 && Retail.ReserveStock(0)>0)
+			{
+				AislePickedReserve=true; AislePhase=EAisle::Entering; AislePath.Reset(); AisleRepath=0.; break;
+			}
+			AisleCan=StockPackage(StockDisplay[0],StockDisplay[0].Mark.Aim);
+			if (!AisleCan.IsValid() || !Retail.TakeUnpaidCola(AislePickedReserve))
+			{
+				if (AisleCan.IsValid()) AisleCan->DestroyComponent();
+				AisleCan.Reset(); AislePhase=EAisle::Leaving; AisleRepath=0.; break;
+			}
+			UpdateStockDisplay(); DrawAisleCan(); AislePhase=EAisle::Outbound; AisleRepath=0.;
+			break;
+		case EAisle::Outbound:
+			if (!AisleAlarm && FVector2D::Distance(AisleWalker.At,DoorInside)<1.0)
+			{
+				AisleAlarm=true;
+				if(M->Audio)
+				{
+					auto Source=M->Audio->Spatial(FVector(DoorInside.X,ShopFloor+1.1,DoorInside.Y));
+					M->Audio->Beep(1360,.12,.27,0.f,TEXT("square"),Source);
+					M->Audio->Beep(1680,.12,.25,.17f,TEXT("square"),Source);
+				}
+				Say(TEXT("The front-door sensor chirps. Someone is leaving with a cola."));
+			}
+			if (!AisleAtDoor)
+			{
+				if (AisleReached(DoorInside,Dt)) { AisleAtDoor=true; AislePath.Reset(); AisleRepath=0.; }
+				break;
+			}
+			if (AisleReached(Pavement,Dt)) { AisleLost=Retail.LoseUnpaidCola(); ClearAisleVisitor(); }
+			break;
+		case EAisle::Question:
+			{
+				const FVector2D Toward=XZ(M->Player->Pos)-AisleWalker.At;
+				AisleWalker.Yaw=FMath::RadiansToDegrees(FMath::Atan2(Toward.Y,Toward.X));
+				AisleWalker.Draw(M->Player,false); DrawAisleCan();
+				if ((AisleDelay-=Dt)<=0.) { AislePhase=EAisle::Outbound; AisleRepath=0.; }
+			}
+			break;
+		case EAisle::Returning:
+			if (!AisleReserve && !Retail.CanReturnColaToFront()) { AisleReserve=true; AisleRepath=0.; AislePath.Reset(); }
+			if (!AisleReached(AisleReserve?ReserveVisit:XZ(Marks[2].Stand),Dt)) break;
+			if (!Retail.ReturnUnpaidCola(AisleReserve)) break;
+			AisleCan->DestroyComponent(); AisleCan.Reset(); AisleReturned=true; UpdateStockDisplay();
+			AislePhase=EAisle::Leaving; AisleRepath=0.;
+			Say(TEXT("The cola is back on the display."));
+			break;
+		case EAisle::Leaving:
+			if (AisleReached(Pavement,Dt)) ClearAisleVisitor();
+			break;
+		default: break;
+		}
+	}
+
 	void AdvanceShiftEvents(double Dt)
 	{
 		if(ReliefCalled && (ReliefWorker.Root.IsValid() || ReliefWorker.Static.IsValid()))
@@ -1962,10 +2218,10 @@ struct FS47MidnightStation::FState
 		if(NormalMoveScale && IsValid(M) && M->Player) { M->Player->MoveScale=NormalMoveScale.GetValue(); M->Player->SetCrouch(false); NormalMoveScale.Reset(); }
 		ClearBrace();
 		Leaper.Remove();
-		ClearExtraClerk();
+		ClearExtraClerk(); TallClerk.Remove(); DoubleRoute.Reset();
 		Partner.Remove();
 		if(IsValid(M) && M->Web) M->Web->CollidersMutable(TEXT("road")).RemoveAll([](const FS47Rect& R){return R.Id==TEXT("midnight:partner");});
-		ClearCarry(); Patron.Remove(); Alien.Remove(); ReliefWorker.Remove(); RemoveTag(); ClearPacket();
+		ClearAisleVisitor(); ClearCarry(); Patron.Remove(); Alien.Remove(); ReliefWorker.Remove(); RemoveTag(); ClearPacket();
 		for(auto Part:BoardParts) if(Part.IsValid()) Part->DestroyComponent();
 		BoardParts.Reset();
 		for(auto Token:TokensInShop) if(Token.IsValid()) Token->DestroyComponent();
@@ -2184,6 +2440,8 @@ void FS47MidnightStation::StartShiftEvents(int32 Seed,int32 Night)
 	auto& S=*State;
 	if(!S.On) return;
 	S.RosterNight=Night;
+	// One of the existing power calls, fixed for this card. Neither slot overlaps the payroll visits.
+	S.Double=Night==((uint32(Seed)&1u)?3:11) ? FState::EDouble::Armed : FState::EDouble::Dormant;
 	// Two optional gaps in the early roster. Fixed county shifts and adjacent nights remain free.
 	const uint32 CastSeed=uint32(Seed);
 	const int32 FirstNight=5+int32(CastSeed&1u);
@@ -2192,6 +2450,7 @@ void FS47MidnightStation::StartShiftEvents(int32 Seed,int32 Night)
 	S.ExtraAtTicket=2+int32(((CastSeed>>3)^uint32(Night))&1u);
 	FRandomStream Punches(HashCombineFast(GetTypeHash(CastSeed^0x636c6572u),GetTypeHash(Night)));
 	S.Punch=Punches.RandRange(100,999);
+	S.AisleDelay=9.+uint32(Seed)%11;
 	S.PostNotice();
 	if(Night%4==1)
 	{
@@ -2315,6 +2574,7 @@ FString FS47MidnightStation::NoticeText() const
 {
 	const auto& S=*State;
 	TArray<FString> Notes;
+	if(S.RosterNight==6) Notes.Add(TEXT("Front door sensor is live. If it chirps, check the departing shopper for a receipt."));
 	if(S.RosterNight==1)
 		Notes.Add(TEXT("First night. Start with a driver's card and the county file. Ask about the run before you bag their groceries."));
 	if(S.DeliveryDue)
@@ -2482,6 +2742,22 @@ bool FS47MidnightStation::ExtraClerkView(FVector2D& At,double& Yaw,bool& Slip) c
 	At=S.ExtraClerk.At; Yaw=S.ExtraClerk.Yaw; Slip=S.PayEnvelope.IsValid();
 	return true;
 }
+bool FS47MidnightStation::TallClerkView(FVector2D& At,double& Heading,bool& Moving) const
+{
+	const auto& S=*State;
+	if(!S.HasDouble()) return false;
+	At=S.TallClerk.At; Heading=S.TallClerk.Yaw;
+	Moving=S.Double==FState::EDouble::Rushing || S.Double==FState::EDouble::Leaving;
+	return true;
+}
+void FS47MidnightStation::MirrorTallClerk(bool Visible,const FVector2D& At,double Heading,bool Moving)
+{
+	auto& S=*State;
+	if(!S.On) return;
+	if(!Visible) { if(S.HasDouble()) S.TallClerk.Remove(); return; }
+	if(!S.HasDouble()) { S.PlaceDouble(At); S.DoubleAtDoor(); }
+	S.TallClerk.At=At; S.TallClerk.Yaw=Heading; S.TallClerk.Draw(S.M->Player,Moving);
+}
 int32 FS47MidnightStation::PayrollPunch() const { return State->Punch; }
 bool FS47MidnightStation::HeldSlipOnBoard() const { return State->FiledSlipText.IsValid(); }
 
@@ -2499,10 +2775,19 @@ void FS47MidnightStation::MirrorExtraClerk(bool Visible,const FVector2D& At,doub
 	else S.ClearCarriedSlip();
 }
 
+int32 FS47MidnightStation::AisleLossCents() const
+{
+	return State->AisleLost ? FS47MidnightCounter::UnitPriceCents(6) : 0;
+}
 FString FS47MidnightStation::EventsReport() const
 {
 	const auto& S=*State;
 	TArray<FString> Entries;
+	if (S.AisleReturned) Entries.Add(TEXT("Door check: one cola returned to stock. No sale or shortage."));
+	else if (S.AisleLost) Entries.Add(FString::Printf(TEXT("Door check: one cola left unpaid. Stock shortage $%d.%02d."),AisleLossCents()/100,AisleLossCents()%100));
+	if(S.SawDouble) Entries.Add(S.DoubleContact ? TEXT("After the outage: the second uniform rushed me and made contact.")
+		: S.RousedDouble ? TEXT("After the outage: the second uniform rushed when I fired.")
+		: TEXT("After the outage: a tall clerk stood inside the entrance. No transaction."));
 	if(S.DeliveryDue)
 	{
 		if(S.SlipSigned) Entries.Add(TEXT("Supply manifest: clerk signed for one crate of shop stock, prepaid. Nothing charged to the till."));
@@ -2676,6 +2961,7 @@ bool FS47MidnightStation::FireSidearm()
 	--S.Cartridges;
 	if(S.M->Audio) S.M->Audio->Sfx(S.M->Audio->Buf.Contains(TEXT("midnight:pistol"))?TEXT("midnight:pistol"):TEXT("metalTap"));
 	if(S.M->Player->bHeadMotion) S.M->Player->Shake=FMath::Max(.18,S.M->Player->Shake);
+	if(S.HitDouble()) return false;
 	if(AtCounter() && S.AimHitsFigure(S.Patron)) return true;
 	const FVector2D From=XZ(S.M->Player->Pos);
 	const bool HighNear=S.Threats && FVector2D::Distance(S.Alien.At,From)<20.;
@@ -3290,9 +3576,9 @@ FString FS47MidnightStation::WorkHint() const
 	if(S.Hand==EHand::Carton) return TEXT("Take the carton to the last grocery shelf in the shop.");
 	if(S.Hand==EHand::Trash) return TEXT("Take the cups to the bin by the back wall.");
 	if(S.bUnpacking) return FString::Printf(TEXT("The open grocery carton holds %s next. Find its label on the display."),StockDisplay[S.Retail.NextRow()].Name);
-	if(S.Retail.CanPackCarton() && !S.Retail.StockWorkDone()) return TEXT("Fill the grocery display. Take the mixed carton behind the till, or count a backroom bin and bring a pack to its matching shelf.");
 	for(int32 Row=0; Row<FS47MidnightRetail::RowCount; ++Row)
-		if(S.Retail.NeedsRecount(Row)) return FString::Printf(TEXT("Recount the %s bin in the backroom before picking from it."),StockDisplay[Row].Name);
+		if(S.Retail.NeedsRecount(Row)) return FString::Printf(TEXT("Backroom: recount the %s bin."),StockDisplay[Row].Name);
+	if(S.Retail.CanPackCarton() && !S.Retail.StockWorkDone()) return TEXT("Restock from the carton behind the till or a backroom bin.");
 	if(!S.Clean) return TEXT("Forecourt: soak up the oil on the shop side of the pump island.");
 	if(!S.Binned) return TEXT("Cleaning: collect the paper cups by the first shelf and empty them into the bin.");
 	return TEXT("Shelves filled. Forecourt clean. Waste collected.");
@@ -3301,6 +3587,8 @@ FString FS47MidnightStation::Prompt() const
 {
 	const auto& S=*State;
 	if(!S.On || S.Caught) return {};
+	if (S.CanQuestionAisleVisitor())
+		return S.AislePhase==FState::EAisle::Question ? TEXT("Ask for the cola back") : TEXT("Ask this shopper for a receipt");
 	const int32 Bin=S.BinInReach();
 	if(S.Hand==EHand::StockPack)
 	{
@@ -3383,6 +3671,7 @@ bool FS47MidnightStation::Use()
 		S.Repath=0.; S.HuntPath.Reset(); S.CrawlRepath=0.; S.CrawlPath.Reset();
 		return true;
 	}
+	if (S.CanQuestionAisleVisitor()) { S.SpeakToAisleVisitor(); return true; }
 	if(S.AtFirstAid())
 	{
 		if(S.DressingUsed) S.Say(TEXT("The tin is empty."));
@@ -3441,7 +3730,7 @@ bool FS47MidnightStation::Use()
 			S.CrateShelved=true; S.Hand=EHand::Empty;
 			S.Retail.ReceiveDelivery(ToBackroom); S.UpdateStockDisplay();
 			S.Say(ToBackroom ? TEXT("Received one of each pack into the backroom bins. Handling fee $1.50.")
-				: TEXT("Signed supply crate shelved. One of each pack on the reserve display. Handling fee $1.50."));
+				: TEXT("Signed supply crate shelved. Surplus goes to backstock. Handling fee $1.50."));
 			return true;
 		}
 	}
@@ -3449,6 +3738,7 @@ bool FS47MidnightStation::Use()
 	{
 		S.SetCircuit(true);
 		S.BreakerReset=true;
+		if(S.Double==FState::EDouble::Armed) { S.Double=FState::EDouble::Waiting; S.DoubleClock=1.; }
 		if(S.M->Audio) S.M->Audio->Sfx(TEXT("switch"),FS47Sound{.Gain=.8f,.At=Breaker.Aim});
 		S.Say(TEXT("The relay catches. The shop tubes light up and the county terminal is back."));
 		UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche shift: shop circuit reset in the service bay"));
@@ -3624,6 +3914,7 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	S.Alien.At=Pavement; S.Alien.Draw(S.M->Player,false);
 	S.HuntTime=26+FMath::Min(Escaped-1,4)*6;
 	S.HasLast=false; S.Repath=0; S.Lost=0; S.PreviousPlayer=XZ(S.M->Player->Pos);
+	S.Footsteps={}; S.HeardRest=0.;
 	S.Search=DoorOutside; S.HuntGoal=DoorOutside;
 	S.Say(S.Duo && !S.GazeSensitive ? TEXT("Two sets of feet: slow steps by the pumps, a low shape on all fours by the service bay.") : S.GazeSensitive
 		? TEXT("A clicking figure at the pumps. Keep it in view. The bell switch on the back of the parts cabinets rings the shop till.")
@@ -3637,6 +3928,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	auto& S=*State;
 	if(!S.On || Dt<=0 || !IsValid(S.M) || !S.M->Player || S.Caught) return;
 	S.StepExtraClerk(Dt);
+	S.StepDouble(Dt);
 	S.MoveWheel(Dt);
 	S47GasBayDoor::Update(S.M);
 	S.DrivePump(Dt);
@@ -3645,6 +3937,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	if (S.MorningDriver.Root.IsValid() || S.MorningDriver.Static.IsValid())
 		S.MorningDriver.Draw(S.M->Player, false);
 	S.AdvanceShiftEvents(Dt);
+	S.AdvanceAisleVisitor(Dt);
 	S.StepRecovery(Dt);
 	if (S.ReloadTime > 0.)
 	{
@@ -3786,11 +4079,10 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	S.CallCooldown=FMath::Max(0.,S.CallCooldown-Dt);
 	S.ListenForBell=FMath::Max(0.,S.ListenForBell-Dt);
 	const double Y=S.M->Player->GroundAt(S.Alien.At.X,S.Alien.At.Y,ShopFloor);
-	if(S.HoldUnderGaze(Dt,Y)) return;
-	if(S.ShotStun>0.) { S.ShotStun=FMath::Max(0.,S.ShotStun-Dt); return; }
+	if(S.HoldUnderGaze(Dt,Y)) { S.Footsteps.Fade(Dt); return; }
+	if(S.ShotStun>0.) { S.ShotStun=FMath::Max(0.,S.ShotStun-Dt); S.Footsteps.Fade(Dt); return; }
 	S.StepBrace(Dt);
-	if(S.CheckDoors(Dt)) return;
-	if(S.InspectGrille(Dt)) return;
+	if(S.CheckDoors(Dt) || S.InspectGrille(Dt)) { S.Footsteps.Fade(Dt); return; }
 	const FVector Origin=S47Three::ToUE(S.Alien.At.X,Y+1.55,S.Alien.At.Y);
 	const bool LocalSeen=S.SeesClerk(0,Origin);
 	const bool ReliefSeen=S.Crew.Active && S.SeesClerk(1,Origin);
@@ -3799,8 +4091,18 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	const bool Low=S.ChasingGuest ? S.RemoteEye<1.31 : S.M->Player->CrouchK>.5;
 	const bool Seen=LocalSeen || ReliefSeen;
 	S.HeardRest=FMath::Max(0.,S.HeardRest-Dt);
-	const bool Heard=(!S.Crew.Active || S.ChasingGuest || S.Crew.Clerk[0].Condition==ES47ClerkCondition::Working) && S.Threats>=2 && !Low && Pace>2.45 && Pace<5.5 && Range<11.;
-	if(Heard && !Seen && !S.HasLast && S.HeardRest<=0)
+	const bool Shared=S.Crew.Active;
+	const bool Stepping=Shared && (S.ChasingGuest || S.Crew.Clerk[0].Condition==ES47ClerkCondition::Working) &&
+		S.Threats>=2 && !Low && Pace>2.45 && Pace<5.5 && Range<11.;
+	const double Before=S.Footsteps.Listening;
+	const bool Located=!Shared && S.Threats>=2 && S.Footsteps.Step(Dt,Pace,Range,
+		Seen || S.InVent || S.M->Player->bCrouch || S.ListenForBell>0.,Player);
+	if (!Shared && Before<.65 && S.Footsteps.Listening>=.65 && S.HeardRest<=0.)
+	{
+		S.Say(TEXT("Your heel catches the concrete. The other footsteps pause. Crouch to move quietly."));
+		S.HeardRest=8.;
+	}
+	if((Stepping || Located) && !Seen && !S.HasLast && (Located || S.HeardRest<=0.))
 	{
 		S.Say(TEXT("Your boots scuff the concrete. Outside the footsteps stop, then turn toward the sound."));
 		S.HeardRest=8.;
@@ -3815,7 +4117,10 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	{
 		S.InspectVent=true;
 	}
-	if(Seen || (Heard && S.ListenForBell<=0.)) { S.HasLast=true; S.LastSeen=Player; S.Lost=0; }
+	if(Seen || ((Stepping || Located) && S.ListenForBell<=0.))
+	{
+		S.HasLast=true; S.LastSeen=Located ? S.Footsteps.LastSound : Player; S.Lost=0.;
+	}
 	else if(S.HasLast && (S.Lost+=Dt)>4.5) S.HasLast=false;
 	if(Seen && Range<.95)
 	{
@@ -3828,6 +4133,10 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 		return;
 	}
 	if(S.TrackerRecovery>.65) return;
+	if (!Shared && !Seen && !S.HasLast && S.ListenForBell<=0. && !S.InspectVent && S.Footsteps.Listening>=.65)
+	{
+		S.Alien.Draw(S.M->Player,false); return;
+	}
 	if((S.Repath-=Dt)<=0)
 	{
 		S.Repath=.75;
@@ -3862,6 +4171,170 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 }
 
 #if !UE_BUILD_SHIPPING
+bool FS47MidnightStation::ProbeFootstepsForTest()
+{
+	auto& S=*State;
+	auto* P=S.M->Player.Get();
+	enum class EPhase { Brief, Quiet, Listen, SlipAway, Leave, Hidden };
+	static EPhase Phase=EPhase::Brief;
+	// The front lane stays behind the shop facade. From its western end, circle the till,
+	// pass the parts cabinets, then use the service passage and north stockroom exit.
+	static const FVector2D LaneWest(7978.18,2067.55), LaneEast(7980.38,2067.40);
+	static const FVector2D Aisle[]={{7977.96,2067.55},{7978.53,2072.0},{7978.10,2073.70},{7977.40,2075.90},
+		{7975.60,2077.50},{7975.45,2078.80},{7974.18,2082.95},{7974.18,2085.51},
+		{7974.18,2086.40},{7976.15,2086.40},{7981.60,2084.15},{7984.95,2084.15},
+		{7984.95,2087.55},{7984.95,2089.45},{7980.40,2090.05},{7980.40,2094.10},
+		{7980.40,2095.32},{7977.20,2095.32},{7977.20,2096.90},
+		{7970.00,2097.00},{7965.00,2099.00},{7962.00,2108.00}};
+	static int32 Leg=0, BayMark=0;
+	static FVector2D HeardAt, Last=XZ(P->Pos), PlannedFor;
+	static double FromSound=0., Travel=0., NextLog=0.;
+	static bool OnFrontLane=true, Westbound=true, FollowedFix=false, ReachedCabinets=false, SawCoverAfterCabinets=false;
+	static TArray<FVector2D> Route;
+	const FVector2D Here=XZ(P->Pos);
+	const double Delta=FVector2D::Distance(Last,Here);
+	Last=Here; Travel+=Delta;
+	const double Now=FPlatformTime::Seconds();
+	const double Floor=P->GroundAt(S.Alien.At.X,S.Alien.At.Y,ShopFloor);
+	const auto Origin=S47Three::ToUE(S.Alien.At.X,Floor+1.55,S.Alien.At.Y);
+	FHitResult Block;
+	const bool Screened=S.VisibleHit(Origin,P->EyeUE(),Block,true) && Block.GetComponent() &&
+		Block.Distance+15.<FVector::Distance(Origin,P->EyeUE());
+	const bool Seen=S.SeesClerk(0,Origin);
+	auto Capture=[](const TCHAR* Filename) {
+		FString Folder;
+		if(FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),Folder) && Folder.StartsWith(TEXT("/tmp/")))
+			FScreenshotRequest::RequestScreenshot(Folder/Filename,true,false);
+	};
+	auto Rest=[&] { P->TestMove.Reset(); P->bTestRun=false; };
+	auto Fail=[&](const TCHAR* Why) {
+		Rest();
+		UE_LOG(LogS47MidnightStation,Error,TEXT("S47 Midnight FAIL: hearing %s; phase %d leg %d clerk %s tracker %s goal %s sight %d cover %s sound %.2f"),
+			Why,int32(Phase),Leg,*Here.ToString(),*S.Alien.At.ToString(),*S.HuntGoal.ToString(),Seen,*GetNameSafe(Block.GetComponent()),S.Footsteps.Listening);
+		FPlatformMisc::RequestExitWithStatus(false,1);
+	};
+	if(S.Crew.Active || S.Duo || S.Threats<2 || Delta>1.6) { Fail(TEXT("unexpected encounter or movement")); return false; }
+	if(Now>=NextLog)
+	{
+		UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche hearing route: phase %d leg %d clerk %s tracker %s goal %s sight %d screen %s listening %.2f last %d"),
+			int32(Phase),Leg,*Here.ToString(),*S.Alien.At.ToString(),*S.HuntGoal.ToString(),Seen,*GetNameSafe(Block.GetComponent()),S.Footsteps.Listening,S.HasLast);
+		NextLog=Now+1.;
+	}
+	auto Walk=[&](const FVector2D& Goal,bool Run,double PaceLimit=10.) {
+		if(FVector2D::Distance(Here,Goal)<.14) { Rest(); Route.Reset(); return true; }
+		if(Route.IsEmpty() || !PlannedFor.Equals(Goal,.01))
+		{
+			// The walker can start in exact contact with a counter edge.
+			Route=S.Path(Here,Goal,P->Radius-.00051); PlannedFor=Goal;
+		}
+		while(Route.Num()>1 && FVector2D::Distance(Here,Route[0])<.07) Route.RemoveAt(0,1,EAllowShrinking::No);
+		if(Route.IsEmpty()) { Fail(TEXT("no walkable route to the next mark")); return false; }
+		const FVector2D D=Route[0]-Here;
+		P->Yaw=FMath::Atan2(-D.X,-D.Y); P->Pitch=-.05;
+		// This input is held between the ordinary 0.12-second probe callbacks.
+		const double Pace=P->Speed*(Run?1.6:P->bCrouch?0.5:1.);
+		P->bTestRun=Run; P->TestMove=FVector2D(0.,-FMath::Clamp(D.Size()/(Pace*.15),.10,FMath::Min(1.,PaceLimit/Pace)));
+		return false;
+	};
+	auto FollowAisle=[&](bool Run) {
+		if(!OnFrontLane && Leg==6 && BayMark<3)
+		{
+			// Turn away from the shop opening along the far side of the workshop wall.
+			// The pursuer must still come through that opening to see around it.
+			const FVector2D BayWall[]={{7978.10,2080.60},{7980.00,2080.45},{7981.55,2080.32}};
+			// Once hidden, walk audibly east instead of doubling back across the pursuer's view.
+			if(Walk(BayWall[BayMark],Run && BayMark==0,BayMark==0?10.:1.20)) ++BayMark;
+			return;
+		}
+		const bool CrossPassage=Leg==12 || Leg==13;
+		if(Leg<UE_ARRAY_COUNT(Aisle) && Walk(Aisle[Leg],Run && !(CrossPassage && Phase==EPhase::Listen),
+			CrossPassage && Phase==EPhase::Listen?1.4:10.))
+		{
+			if(Leg==7) ReachedCabinets=true;
+			++Leg;
+		}
+	};
+	if(Phase==EPhase::Brief)
+	{
+		Walk(XZ(Marks[6].Stand),true);
+		if(S.Footsteps.Listening>=.65 && S.HeardRest>0.)
+		{
+			if(S.Footsteps.bLocated) { Fail(TEXT("brief scuff already gave a fix")); return false; }
+			Rest(); P->SetCrouch(true); Phase=EPhase::Quiet;
+			UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche hearing: the warning sounded at %.2f evidence"),S.Footsteps.Listening);
+		}
+	}
+	else if(Phase==EPhase::Quiet)
+	{
+		if(S.Footsteps.bLocated) { Fail(TEXT("crouching gave a new fix")); return false; }
+		Walk(LaneWest,false);
+		if(S.Footsteps.Listening<=0.) { P->SetCrouch(false); Phase=EPhase::Listen; }
+	}
+	else if(Phase==EPhase::Listen)
+	{
+		if(S.Footsteps.bLocated && S.HasLast && !Seen && Screened && S.LastSeen.Equals(S.Footsteps.LastSound,.05)
+			&& FVector2D::Distance(S.LastSeen,Here)<.45)
+		{
+			HeardAt=S.Footsteps.LastSound; FromSound=FVector2D::Distance(S.Alien.At,HeardAt); FollowedFix=false;
+			UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche hearing: unseen walking clerk located at %s, screened by %s, tracker %.2f m away"),
+				*HeardAt.ToString(),*GetNameSafe(Block.GetComponent()),FromSound);
+			Rest(); P->SetCrouch(true); Phase=EPhase::SlipAway;
+		}
+		else
+		{
+			if(Seen) OnFrontLane=false;
+			if(OnFrontLane)
+			{
+				// A moving clerk need not sprint to be heard. Stay on the screened side
+				// of the door for the audible interval before turning into the visible aisle.
+				if(Walk(Westbound?LaneWest:LaneEast,false,1.05)) Westbound=!Westbound;
+			}
+			else FollowAisle(true);
+		}
+	}
+	else if(Phase==EPhase::SlipAway)
+	{
+		if(!S.Footsteps.LastSound.Equals(HeardAt,.01)) { Fail(TEXT("quiet clerk moved the remembered noise")); return false; }
+		if(!Seen && S.HuntGoal.Equals(HeardAt,.35) && FromSound-FVector2D::Distance(S.Alien.At,HeardAt)>.25) FollowedFix=true;
+		if(FollowedFix && !Seen && Screened && FVector2D::Distance(Here,HeardAt)>.55)
+		{
+			UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche hearing: tracker approached stale fix at %s while crouched clerk was %s behind %s"),
+				*HeardAt.ToString(),*Here.ToString(),*GetNameSafe(Block.GetComponent()));
+			Capture(TEXT("hearing-stale-footsteps.png"));
+			P->SetCrouch(false); Phase=EPhase::Leave;
+		}
+		else if(Seen)
+		{
+			// If the tracker sees the turn, that is a fresh sighting. Break sight again on the physical route.
+			P->SetCrouch(false); OnFrontLane=false; Phase=EPhase::Listen;
+		}
+		else if(OnFrontLane && FVector2D::Distance(Here,HeardAt)<.85)
+		{
+			// Step to the other end of the same screened lane without rounding the counter too soon.
+			Walk(HeardAt.X<(LaneWest.X+LaneEast.X)*.5 ? LaneEast:LaneWest,false);
+		}
+		else FollowAisle(false);
+	}
+	else if(Phase==EPhase::Leave)
+	{
+		// Keep moving past the cabinets instead of waiting on the same side as the pursuer.
+		// On the yard side, round the exterior wall quietly and let the shift finish normally.
+		if(ReachedCabinets && !Seen && Screened) SawCoverAfterCabinets=true;
+		const bool QuietAtCorner=Leg>=16 && Leg<=18 && !Seen && FVector2D::Distance(Here,S.Alien.At)>4.;
+		P->SetCrouch(QuietAtCorner);
+		FollowAisle(!QuietAtCorner);
+		if(Leg>=19 && ReachedCabinets && SawCoverAfterCabinets && Travel>20. && S.HuntTime<1.8 && !S.Caught)
+		{
+			Rest(); Phase=EPhase::Hidden;
+			Capture(TEXT("hearing-north-exit.png"));
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight verified: clerk passed the parts cabinets, evaded a tracker following abandoned footfalls and reached the north yard; escaped by the north stockroom exit, %.2f m, %d health"),Travel,S.ClerkHealth);
+			return true;
+		}
+	}
+	if(S.HuntTime<.30 && Phase!=EPhase::Hidden) Fail(TEXT("hunt ended before completing the listening route"));
+	return Phase==EPhase::Hidden;
+}
+
 void FS47MidnightStation::ProbeBraceForTest()
 {
 	auto& S=*State;
@@ -4089,6 +4562,91 @@ void FS47MidnightStation::ProbeBackroomHuntForTest(double Dt)
 	P->TestMove=FVector2D(0,-FMath::Clamp(D.Size()/(FMath::Max(.012,Dt)*Speed),.10,1.));
 }
 
+void FS47MidnightStation::ProbeTallClerkForTest(bool Provoke)
+{
+	auto& S=*State;
+	auto* Clerk=S.M->Player.Get();
+	enum class EProbe { Reset, WaitForDoor, TakeItem, Witness, React, ObserveResult, Done };
+	static EProbe Stage=EProbe::Reset;
+	static int32 Health=0, Ammo=0;
+	static const double Start=FPlatformTime::Seconds();
+	static double RestoreAt=0.;
+	const double Now=FPlatformTime::Seconds();
+	auto End=[&](bool Ok,const TCHAR* Detail)
+	{
+		Stage=EProbe::Done;
+		if(Ok) { UE_LOG(LogTemp,Display,TEXT("S47 Midnight tall-clerk PASS: %s"),Detail); }
+		else { UE_LOG(LogTemp,Error,TEXT("S47 Midnight tall-clerk FAIL: %s"),Detail); }
+		FPlatformMisc::RequestExitWithStatus(false,Ok?0:1);
+	};
+	if(Stage==EProbe::Done) return;
+	if(Now-Start>45.) { End(false,TEXT("Timed out after the first real receipt")); return; }
+	auto Aim=[&](FVector2D At,FVector Target)
+	{
+		if(FVector2D::Distance(XZ(Clerk->Pos),At)>.045) Clerk->Place(At.X,At.Y,0.);
+		const FVector D=S47Three::ToUE(Target)-Clerk->EyeUE();
+		Clerk->Yaw=FMath::Atan2(-D.X,-D.Y); Clerk->Pitch=FMath::Atan2(D.Z,FVector2D(D.X,D.Y).Size());
+		return D.GetSafeNormal().Dot(Clerk->ForwardUE())>.995;
+	};
+	const FVector2D Stand(7980.42,2068.48);
+	switch(Stage)
+	{
+	case EProbe::Reset:
+		if(!S.CircuitOut || S.Double!=FState::EDouble::Armed || S.HasDouble() || S.bExtraScheduled)
+			{ End(false,TEXT("Unrestored circuit, scheduled payroll or early double disagreed with fixture")); return; }
+		if (S47Keys::UseGate().Recent(TEXT("use:midnight:station"),Now,S47Keys::UseDebounce())) return;
+		Health=S.ClerkHealth; Ammo=Rounds();
+		if(Aim(XZ(Breaker.Stand),Breaker.Aim) && Prompt().Contains(TEXT("Reset")) && Clerk->OnUse)
+		{
+			Clerk->OnUse(TEXT("midnight:station"));
+			if(S.CircuitOut || S.Double!=FState::EDouble::Waiting || S.HasDouble()) { End(false,TEXT("Reset did not arm the delayed door")); return; }
+			RestoreAt=Clerk->GetWorld()->GetTimeSeconds(); Stage=EProbe::WaitForDoor;
+		}
+		break;
+	case EProbe::WaitForDoor:
+		if(!S.HasDouble()) break;
+		if(S.Double!=FState::EDouble::Watching || Clerk->GetWorld()->GetTimeSeconds()-RestoreAt<.89 || S.DoubleRoute.Num() || S.TallClerk.Stature<1.20)
+			{ End(false,TEXT("The entrance or visible tall employee fired before the one-second delay")); return; }
+		Stage=Provoke?EProbe::TakeItem:EProbe::Witness; break;
+	case EProbe::TakeItem:
+		if(Aim(XZ(SidearmMark.Stand),SidearmMark.Aim) && SidearmInReach() && Clerk->OnUse)
+		{
+			Clerk->OnUse(TEXT("midnight:station"));
+			if(!Armed()) { End(false,TEXT("Could not pick up the station sidearm")); return; }
+			Stage=EProbe::Witness;
+		}
+		break;
+	case EProbe::Witness:
+		if(Aim(Stand,{S.TallClerk.At.X,ShopFloor+1.87,S.TallClerk.At.Y}) && S.SawDouble)
+		{
+			if(!S.TallClerk.At.Equals(FState::DoubleSpot(),.005) || S.ClerkHealth!=Health || S.RousedDouble)
+				{ End(false,TEXT("Standing witness moved or struck without provocation")); return; }
+			FString ShotDir;
+			if(FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),ShotDir))
+				FScreenshotRequest::RequestScreenshot(ShotDir / TEXT("generator-tall-uniform.png"),true,false);
+			Stage=EProbe::React;
+		}
+		break;
+	case EProbe::React:
+		if(Provoke)
+		{
+			if(!S.AimHitsFigure(S.TallClerk)) break;
+			S.M->Midnight->Fire();
+			if(S.Double!=FState::EDouble::Rushing || !S.RousedDouble || Rounds()!=Ammo-1) { End(false,TEXT("Shot did not provoke the visible double")); return; }
+		}
+		else { Clerk->Yaw+=UE_PI; Clerk->Pitch=0.; }
+		Stage=EProbe::ObserveResult; break;
+	case EProbe::ObserveResult:
+		if(S.Double!=FState::EDouble::Gone) break;
+		if(S.HasDouble() || S.bExtraMet || PayrollCost()!=0 || !EventsReport().Contains(Provoke?TEXT("made contact"):TEXT("No transaction"))
+			|| S.DoubleContact!=Provoke || (Provoke ? S.ClerkHealth>=Health : S.ClerkHealth!=Health))
+			{ End(false,TEXT("Resolution changed a receipt, left a clerk behind or disagreed with the observed contact")); return; }
+		End(true,Provoke?TEXT("restored circuit, waited for door, hit stationary clerk, verified pursuit and injury, one receipt"):TEXT("restored circuit, saw stationary clerk, left without contact, one receipt"));
+		break;
+	case EProbe::Done: break;
+	}
+}
+
 void FS47MidnightStation::ProbeInjuryForTest()
 {
 	auto& S=*State;
@@ -4267,6 +4825,81 @@ FName FS47MidnightStation::RetailShelfForTest() const
 }
 int32 FS47MidnightStation::RetailRemainingForTest() const { return State->Retail.Remaining(); }
 int32 FS47MidnightStation::RetailSalesForTest() const { return State->DisplaySales; }
+void FS47MidnightStation::ProbeAisleVisitor(bool LetPass,double Dt,int32 NetTill)
+{
+	auto& S=*State;
+	auto* W=S.M->Player.Get();
+	const double Now=FPlatformTime::Seconds();
+	static int32 Stage=0, StartTill=0, BeforeStock=0;
+	static TArray<FVector2D> Nodes;
+	static double LastInput=0.;
+	static bool SawAlarm=false;
+	if(Stage==5) return;
+	auto Fail=[&](const TCHAR* Why) { W->TestMove.Reset(); UE_LOG(LogTemp,Error,TEXT("S47 Midnight FAIL: exit shopper %s (case %d, walk %d)"),Why,int32(S.AislePhase),Stage); FPlatformMisc::RequestExitWithStatus(false,1); };
+	auto Snapshot=[&](const TCHAR* Name) {
+		FString Folder;
+		if(FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),Folder) && (Folder.StartsWith(TEXT("/tmp/")) || Folder.StartsWith(FPlatformProcess::UserDir())))
+			FScreenshotRequest::RequestScreenshot(Folder/(FString(Name)+TEXT(".png")),true,false);
+	};
+	if(!Stage)
+	{
+		if (!AtCounter()) return;
+		StartTill=NetTill; BeforeStock=S.Retail.Stock(0)+S.Retail.ReserveStock(0);
+		if(BeforeStock<1 || S.Visitor!=EVisitor::Waiting || !S.bExtraPresent || !S.PayEnvelope.IsValid()) { Fail(TEXT("fourth ticket needs a real cashier claim and stocked cola")); return; }
+		Stage=1;
+	}
+	if(Stage==1)
+	{
+		const FVector2D Goal=DoorInside, Here=XZ(W->Pos);
+		if (FVector2D::Distance(Here,Goal)<.08) { W->TestMove.Reset(); W->bTestRun=false; Stage=2; }
+		else
+		{
+			if(Nodes.IsEmpty())
+			{
+				const TArray<FVector2D> Seeds={DoorInside,{7981.15,2071.55},{7980.,2076.95},{7978.53,2072.0},{7977.96,2067.55},{7981.5,2067.2}};
+				Nodes=FS47ThreatNavigation::FindPath(Here,Goal,Seeds,S.Blocks(),W->Radius+.002,[&](const FVector2D& A,const FVector2D& B){
+					const int32 N=FMath::Max(1,FMath::CeilToInt(FVector2D::Distance(A,B)/.18));
+					for(int32 I=0;I<=N;++I) {const auto P=FMath::Lerp(A,B,double(I)/N); if(!W->Walkable(P.X,P.Y)) return false;} return true;
+				});
+				if(Nodes.IsEmpty()) { Fail(TEXT("no walkable path from counter to entrance")); return; }
+			}
+			while(Nodes.Num()>1 && FVector2D::Distance(Here,Nodes[0])<.07) Nodes.RemoveAt(0,1,EAllowShrinking::No);
+			const FVector2D Delta=Nodes[0]-Here;
+			W->Yaw=FMath::Atan2(-Delta.X,-Delta.Y); W->Pitch=-.08; W->bTestRun=false;
+			W->TestMove=FVector2D(0.,-FMath::Clamp(Delta.Size()/(FMath::Max(.012,Dt)*W->Speed),.1,1.));
+			return;
+		}
+	}
+	if ((S.AisleLost || S.AisleReturned) && Stage<4) { Fail(TEXT("visitor finished before the exit interaction was observed")); return; }
+	if (Stage==2 || Stage==3)
+	{
+		if (S.AislePhase!=FState::EAisle::Outbound && S.AislePhase!=FState::EAisle::Question) return;
+		const auto D=S.AisleChest()-FVector(W->Pos.X,W->FloorY+W->Eye,W->Pos.Z);
+		W->Yaw=FMath::Atan2(-D.X,-D.Z); W->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+		if(S.AisleAlarm && !SawAlarm) { SawAlarm=true; Snapshot(TEXT("door-shopper-with-can")); }
+		if(!SawAlarm || !S.CanQuestionAisleVisitor() || Now-LastInput<.65) return;
+		if(!S.AisleCan.IsValid() || !S.AisleCan->IsVisible() || !S47MidnightPackaging::HasPrint(S.AisleCan.Get(),StockDisplay[0].StockLine) ||
+			!S.bExtraPresent || !S.PayEnvelope.IsValid() || S.AisleCan.Get()==S.PayEnvelope.Get() || !AtCounter() ||
+			S.Retail.Stock(0)+S.Retail.ReserveStock(0)!=BeforeStock-1 || NetTill!=StartTill)
+		{ Fail(TEXT("hand-held stock or till changed before the physical exit")); return; }
+		if(LetPass) { Stage=4; return; }
+		const TCHAR* Expected=Stage==2 ? TEXT("Ask this shopper for a receipt") : TEXT("Ask for the cola back");
+		if(S.M->Midnight->Prompt()!=Expected || !W->OnUse) return;
+		LastInput=Now; W->OnUse(TEXT("midnight:station"));
+		if(Stage==2 && S.AislePhase!=FState::EAisle::Question) { Fail(TEXT("receipt request did not stop shopper")); return; }
+		if(Stage==3 && S.AislePhase!=FState::EAisle::Returning) { Fail(TEXT("shopper did not walk back after challenge")); return; }
+		++Stage;
+	}
+	if(S.AisleLost || S.AisleReturned)
+	{
+		if(!SawAlarm || Stage!=4 || S.AisleCan.IsValid() || !RetailVisibleForTest() || S.Retail.Stock(0)+S.Retail.ReserveStock(0)!=BeforeStock-int32(LetPass) ||
+			StartTill-NetTill!=(LetPass?FS47MidnightCounter::UnitPriceCents(6):0))
+		{ Fail(TEXT("pack count, route state and real till difference did not reconcile")); return; }
+		Stage=5;
+		UE_LOG(LogTemp,Display,TEXT("S47 Midnight door check verified at scene: alarm, carried model, shared fourth ticket and two distinct visitors, printed cola %d to %d, till difference %d"),BeforeStock,S.Retail.Stock(0)+S.Retail.ReserveStock(0),StartTill-NetTill);
+	}
+}
+
 int32 FS47MidnightStation::BinVisibleForTest(int32 Row) const
 {
 	if (Row<0 || Row>=FS47MidnightRetail::RowCount) return INDEX_NONE;

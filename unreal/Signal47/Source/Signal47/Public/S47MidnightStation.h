@@ -49,8 +49,10 @@ public:
 	bool SensorStoppedContact() const;
 #if !UE_BUILD_SHIPPING
 	void ProbeInjuryForTest();
+	void ProbeTallClerkForTest(bool Provoke);
 	void ProbeBraceForTest();
 	void ProbeBackroomHuntForTest(double Dt);
+	bool ProbeFootstepsForTest();
 	FName RetailShelfForTest() const;
 	int32 RetailRemainingForTest() const;
 	int32 RetailSalesForTest() const;
@@ -101,8 +103,14 @@ public:
 	FString PayrollReport() const;
 	bool ExtraClerkView(FVector2D& At,double& Yaw,bool& Slip) const;
 	int32 PayrollPunch() const;
+	bool TallClerkView(FVector2D& At,double& Heading,bool& Moving) const;
+	void MirrorTallClerk(bool Visible,const FVector2D& At,double Heading,bool Moving);
 	bool HeldSlipOnBoard() const;
 	void MirrorExtraClerk(bool Visible,const FVector2D& At,double Yaw,bool Slip,int32 Badge,bool Held);
+	int32 AisleLossCents() const;
+#if !UE_BUILD_SHIPPING
+	void ProbeAisleVisitor(bool LetPass,double Dt,int32 NetTill);
+#endif
 	void ShowBasket(FS47MidnightCounter& Counter);
 	int32 ProductSlotInReach() const;
 	bool RegisterInReach() const;
