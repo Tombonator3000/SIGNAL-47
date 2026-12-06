@@ -492,7 +492,9 @@ void AS47HUD::Start()
 		const S47Cryptid::FTestHold ArcAsBefore(-1,0,-1);
 		S47SelfTestStep(TEXT("S47Docs::SelfTest"));
 		bool bOk = S47Docs::SelfTest(Lines);
-		Check(TEXT("Dead Air County broadcast, faders, outcomes and replay"), S47LastBroadcast::SelfTest());
+		const bool bBroadcastOk = S47LastBroadcast::SelfTest();
+		Lines.Add(bBroadcastOk ? TEXT("ok   Dead Air County broadcast, faders, outcomes and replay") : TEXT("FAIL Dead Air County broadcast, faders, outcomes and replay"));
+		bOk &= bBroadcastOk;
 		S47SelfTestStep(TEXT("FS47MidnightCounter::SelfTest"));
 		FS47MidnightCounter::SelfTest([&](bool bPass, const FString& What)
 		{
