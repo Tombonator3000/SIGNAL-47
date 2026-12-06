@@ -6,6 +6,7 @@
 namespace S47LastBroadcast
 {
 	using FExplore = TFunction<void(TFunction<void(int32)>)>;
-	TSharedRef<SWidget> Make(TFunction<void()> Exit, TFunction<void(FName)> View = {}, FExplore Explore = {});
+	using FStore = TFunction<void(bool,TFunction<void(bool)>,TFunction<void(int32)>)>;
+	TSharedRef<SWidget> Make(TFunction<void()> Exit, TFunction<void(FName)> View = {}, FExplore Explore = {}, FStore Store = {});
 	bool SelfTest();
 }

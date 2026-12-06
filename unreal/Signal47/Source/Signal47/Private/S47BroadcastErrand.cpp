@@ -1,0 +1,411 @@
+#include "S47BroadcastErrand.h"
+#include "S47CalicheAccess.h"
+#include "S47Gamepad.h"
+#include "S47GameStyle.h"
+#include "S47Props.h"
+#include "S47Three.h"
+#include "S47ThreatNavigation.h"
+#include "S47TownRemodel.h"
+#include "S47Walker.h"
+#include "S47Web.h"
+#include "Animation/AnimSequence.h"
+#include "Camera/CameraActor.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/Paths.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/SOverlay.h"
+#include "Widgets/Text/STextBlock.h"
+
+namespace
+{
+	bool bErrand=false;
+	constexpr double ShopFloor=5.446;
+	const FVector2D GasDoor(7983.075,2067.20), Driver(7981.10,2068.88), ClerkTill(7981.10,2071.46);
+	const FVector2D StockShelf(7976.95,2071.92), Fridge(7974.64,2067.55);
+	const FVector Counter(7981.23,6.405,2069.93);
+	const TCHAR* CassetteShell=TEXT("/Game/Free/Town/gas_station/Materials/M_Black");
+	const TCHAR* CreamPaper=TEXT("/Game/ArchiveProps/Materials/M_ArchiveProps_Paper");
+	const TCHAR* CoffeeCup=TEXT("/Game/Free/Office/retro_office_props/StaticMeshes/retro_office_props_Cup");
+	enum class EVisit : uint8 { Stocking, Coming, Ready, Paid, Carrying };
+
+	template<class T>
+	T* Asset(const FString& Path)
+	{
+		const FString Name=FPaths::GetCleanFilename(Path);
+		return LoadObject<T>(nullptr,*(Path+TEXT(".")+Name),nullptr,LOAD_NoWarn|LOAD_Quiet);
+	}
+
+	class SBroadcastErrand : public SCompoundWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SBroadcastErrand) {}
+			SLATE_ARGUMENT(AS47Walker*, Walker)
+			SLATE_ARGUMENT(ACameraActor*, Camera)
+			SLATE_ARGUMENT(bool, Coffee)
+			SLATE_ARGUMENT(TFunction<void(bool)>, Return)
+			SLATE_ARGUMENT(TFunction<void(int32)>, Zone)
+		SLATE_END_ARGS()
+
+		void Construct(const FArguments& Args)
+		{
+			Walker=Args._Walker; Camera=Args._Camera; Return=Args._Return; AudioZone=Args._Zone; Coffee=Args._Coffee;
+			bErrand=true;
+			if (Walker.IsValid() && Camera.IsValid() && S47TownRemodel::Point(TEXT("radio"),TEXT("console"),Desk)
+				&& S47TownRemodel::DoorMiddle(TEXT("radio"),TEXT("E1"),StudioDoor))
+			{
+				S47TownRemodel::DoorMiddle(TEXT("radio"),TEXT("D1"),BoothDoor);
+				OldPos=Walker->Pos; OldMoveFrom=Walker->MoveFrom; OldFloor=Walker->FloorY; OldYaw=Walker->Yaw; OldPitch=Walker->Pitch;
+				bFrontOpen=S47CalicheAccess::IsOpen(TEXT("Radio"));
+				bShopOpen=AS47Props::IsDoorOpen(TEXT("gasDoor"));
+				S47TownRemodel::DoorOpen(TEXT("radio"),TEXT("D1"),bBoothOpen);
+				Walker->FloorY=Desk.Y;
+				Walker->Place(Desk.X,Desk.Z,0.);
+				Yaw=FMath::Atan2(BoothDoor.X-Desk.X,Desk.Z-BoothDoor.Z);
+				Ready=true; Started=FPlatformTime::Seconds();
+				Variant=FMath::RandRange(0,7);
+#if !UE_BUILD_SHIPPING
+				int32 Forced=0;
+				if(FParse::Value(FCommandLine::Get(),TEXT("S47BroadcastErrandVariant="),Forced)) Variant=FMath::Clamp(Forced,0,7);
+#endif
+				ShopSetup();
+				ChangeZone(0);
+				UpdateView();
+				UE_LOG(LogTemp,Display,TEXT("DAC errand began item=%s variant=%d console=%.2f,%.2f"),Item(),Variant,Desk.X,Desk.Z);
+			}
+			ChildSlot[SNew(SOverlay)+SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(24,0,24,24)
+				[SNew(SBorder).Padding(FMargin(14,8)).BorderImage(S47Game::Box(S47Game::C(0x172624,.94f)))
+					[SNew(STextBlock).WrapTextAt(740).Justification(ETextJustify::Center).Font(S47Game::Term(19))
+					 .ColorAndOpacity(S47Game::C(0xffedca)).Text_Lambda([this]{return FText::FromString(Prompt());})]]];
+		}
+		~SBroadcastErrand() { Finish(); }
+		bool SupportsKeyboardFocus() const override { return true; }
+		void Tick(const FGeometry& Geometry,double Now,float Dt) override
+		{
+			SCompoundWidget::Tick(Geometry,Now,Dt);
+			if(Done || !Ready || !Walker.IsValid() || !Camera.IsValid()) return;
+			static const bool TestPad=FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) && FParse::Param(FCommandLine::Get(),TEXT("S47GamepadBackgroundTest"));
+			if(!HasKeyboardFocus() || (!FSlateApplication::Get().IsActive() && !TestPad)) { Keys.Reset(); return; }
+			const double Step=FMath::Min(double(Dt),.12);
+			const auto Look=S47Gamepad::Look(Step,Walker->PadLookSpeed,Walker->bPadInvertY);
+			Yaw+=Look.X+((Keys.Contains(EKeys::Right)?1.:0.)-(Keys.Contains(EKeys::Left)?1.:0.))*Step*1.8;
+			Pitch=FMath::Clamp(Pitch-Look.Y,-1.25,1.15);
+			FVector2D Axis=S47Gamepad::Move();
+			Axis.X+=(Keys.Contains(EKeys::D)?1.:0.)-(Keys.Contains(EKeys::A)?1.:0.);
+			Axis.Y+=((Keys.Contains(EKeys::S)||Keys.Contains(EKeys::Down))?1.:0.)-((Keys.Contains(EKeys::W)||Keys.Contains(EKeys::Up))?1.:0.);
+			Axis=Axis.GetClampedToMaxSize(1.);
+			const FVector2D From=Feet();
+			if(!Axis.IsNearlyZero())
+			{
+				const double C=FMath::Cos(Yaw), S=FMath::Sin(Yaw);
+				FVector2D Delta((Axis.X*C-Axis.Y*S)*Step*2.65,(Axis.X*S+Axis.Y*C)*Step*2.65);
+				if(Visit==EVisit::Paid)
+				{
+					// The clerk calls the DJ back before the front threshold or the service passage.
+					constexpr double FrontThreshold=7982.63, BackPassage=2077.15;
+					const bool AtFront=Delta.X>0. && From.X+Delta.X>FrontThreshold && FMath::Abs(From.Y-GasDoor.Y)<.8;
+					const bool AtBack=Delta.Y>0. && From.Y+Delta.Y>BackPassage;
+					if(AtFront || AtBack)
+					{
+						if(AtFront) Delta.X=FMath::Max(0.,FrontThreshold-From.X);
+						if(AtBack) Delta.Y=FMath::Max(0.,BackPassage-From.Y);
+						Line=TEXT("Clerk: Hold up! Your purchase and the receipt are still on the counter."); LineLeft=3.;
+					}
+				}
+				Walker->MoveBy(Delta.X,Delta.Y);
+				Meters+=FVector2D::Distance(Feet(),From);
+				Walker->SettleOnFloor();
+			}
+			OpenNearbyDoors();
+			const FVector2D At=Feet();
+			const bool InRadio=At.X>=StudioDoor.X-.06 && At.X<StudioDoor.X+12.1 && FMath::Abs(At.Y-(StudioDoor.Z+5.))<7.;
+			const bool InShop=At.X<=GasDoor.X-.08 && At.X>=7973. && At.Y>=2066. && At.Y<=2077.75;
+			if(InShop) ChangeZone(2);
+			else if(InRadio) ChangeZone(0);
+			else ChangeZone(1);
+			if(Zone==2 && Variant==1 && !Heard && Range(Fridge)<4.)
+			{
+				Heard=true; Line=TEXT("The customer hums three notes from the 1420 station ID, a beat early."); LineLeft=4.;
+				if(AudioZone) AudioZone(4);
+				UE_LOG(LogTemp,Display,TEXT("DAC errand customer anticipates ID"));
+			}
+			if(LineLeft>0.) LineLeft-=Step;
+			if(Zone==2 || Visit==EVisit::Coming) StepClerk(Step);
+			UpdateView();
+			if(FParse::Param(FCommandLine::Get(),TEXT("S47BroadcastErrandLog")) && Now>=NextLog)
+			{
+				UE_LOG(LogTemp,Display,TEXT("DAC errand x=%.3f z=%.3f yaw=%.4f zone=%d meters=%.2f step=%d"),At.X,At.Y,Yaw,Zone,Meters,int32(Visit));
+				NextLog=Now+.1;
+			}
+		}
+		FReply OnKeyDown(const FGeometry&,const FKeyEvent& E) override
+		{
+			const FKey K=E.GetKey(); Keys.Add(K);
+			if(E.IsRepeat()) return FReply::Handled();
+			if(K==EKeys::E || K==EKeys::Enter || K==EKeys::Gamepad_FaceButton_Bottom) Use();
+			else if(K==EKeys::Escape || K==EKeys::Gamepad_FaceButton_Right)
+			{
+				if(!Ready || (AtDesk() && Visit!=EVisit::Paid)) Back();
+				else { Line=TEXT("Back to 1420: cross the forecourt, follow Main to the studio's lit front steps, then take the door marked CONTROL."); LineLeft=6.; }
+			}
+			return FReply::Handled();
+		}
+		FReply OnKeyUp(const FGeometry&,const FKeyEvent& E) override {Keys.Remove(E.GetKey()); return FReply::Handled();}
+		void OnFocusLost(const FFocusEvent& E) override {Keys.Reset(); SCompoundWidget::OnFocusLost(E);}
+		FReply OnMouseButtonDown(const FGeometry&,const FPointerEvent& E) override
+		{
+			if(E.GetEffectingButton()==EKeys::RightMouseButton) return FReply::Handled().CaptureMouse(SharedThis(this));
+			if(E.GetEffectingButton()==EKeys::LeftMouseButton) Use();
+			return FReply::Handled();
+		}
+		FReply OnMouseMove(const FGeometry&,const FPointerEvent& E) override
+		{
+			if(HasMouseCapture()) {Yaw+=E.GetCursorDelta().X*.003; Pitch=FMath::Clamp(Pitch-E.GetCursorDelta().Y*.003,-1.25,1.15);}
+			return FReply::Handled();
+		}
+		FReply OnMouseButtonUp(const FGeometry&,const FPointerEvent& E) override
+		{
+			return E.GetEffectingButton()==EKeys::RightMouseButton ? FReply::Handled().ReleaseMouseCapture() : FReply::Handled();
+		}
+
+	private:
+		TWeakObjectPtr<AS47Walker> Walker;
+		TWeakObjectPtr<ACameraActor> Camera;
+		TFunction<void(bool)> Return;
+		TFunction<void(int32)> AudioZone;
+		TSet<FKey> Keys;
+		TArray<TWeakObjectPtr<USceneComponent>> Parts, Parcel;
+		TWeakObjectPtr<USkeletalMeshComponent> Clerk;
+		TWeakObjectPtr<UAnimSequence> Idle,Walk;
+		TWeakObjectPtr<UStaticMeshComponent> ClerkFallback,Tin;
+		FVector Desk{},StudioDoor{},BoothDoor{},OldPos{},OldMoveFrom{};
+		FVector2D ClerkAt=StockShelf;
+		TArray<FVector2D> Route;
+		EVisit Visit=EVisit::Stocking;
+		bool Ready=false,Done=false,Coffee=false,Heard=false,bFrontOpen=false,bBoothOpen=false,bShopOpen=false;
+		double Yaw=0.,Pitch=-.07,OldFloor=0.,OldYaw=0.,OldPitch=0.,Meters=0.,StockTime=0.,LineLeft=0.,NextLog=0.,Started=0.;
+		int32 Variant=2,Zone=INDEX_NONE;
+		FString Line;
+		FVector2D Feet() const { return {Walker->Pos.X,Walker->Pos.Z}; }
+		double Range(FVector2D Point) const { return FVector2D::Distance(Feet(),Point); }
+		const TCHAR* Item() const { return Coffee ? TEXT("coffee") : TEXT("C-60"); }
+		bool AtDesk() const { return Ready && Zone==0 && Range({Desk.X,Desk.Z})<1.18; }
+		bool AtTill() const { return Zone==2 && Feet().Y<2069.75 && Range(Driver)<1.35; }
+		void ChangeZone(int32 Next)
+		{
+			if(Zone==Next) return;
+			Zone=Next;
+			if(AudioZone) AudioZone(Next);
+			UE_LOG(LogTemp,Display,TEXT("DAC errand zone=%d meters=%.2f"),Zone,Meters);
+		}
+		void UpdateView()
+		{
+			const FVector Eye(Walker->Pos.X,Walker->FloorY+1.55,Walker->Pos.Z);
+			const FVector Look(FMath::Sin(Yaw)*FMath::Cos(Pitch),FMath::Sin(Pitch),-FMath::Cos(Yaw)*FMath::Cos(Pitch));
+			Camera->SetActorLocationAndRotation(S47Three::ToUE(Eye),S47Three::DirToUE(Look).Rotation());
+		}
+		void OpenNearbyDoors()
+		{
+			if(Range({BoothDoor.X,BoothDoor.Z})<2.) S47TownRemodel::SetDoor(TEXT("radio"),TEXT("D1"),true);
+			if(Range({StudioDoor.X,StudioDoor.Z})<2. && !S47CalicheAccess::IsOpen(TEXT("Radio")))
+			{
+				S47CalicheAccess::SetOpenQuietly(TEXT("Radio"),true);
+				S47TownRemodel::PoseMainDoor(TEXT("Radio"),1.);
+			}
+			if(Range(GasDoor)<2.2 && !AS47Props::IsDoorOpen(TEXT("gasDoor"))) AS47Props::UseDoor(TEXT("gasDoor"));
+		}
+		template<class T> T* Part()
+		{
+			auto* C=NewObject<T>(Camera.Get()); C->SetMobility(EComponentMobility::Movable);
+			C->RegisterComponent(); Parts.Add(C); return C;
+		}
+		UStaticMeshComponent* Prop(const FString& Path,const FVector& At,const FVector& Size,const TCHAR* Finish=nullptr,double Angle=0.)
+		{
+			auto* Mesh=Asset<UStaticMesh>(Path); if(!Mesh) return nullptr;
+			auto* C=Part<UStaticMeshComponent>(); C->SetStaticMesh(Mesh); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			const FBox Bounds=Mesh->GetBoundingBox();
+			const FVector Scale=Size/Bounds.GetSize().ComponentMax(FVector(.01));
+			const FRotator Rotation(0,Angle,0);
+			const FVector Origin=FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z)*Scale;
+			C->SetWorldTransform(FTransform(Rotation,S47Three::ToUE(At)-Rotation.RotateVector(Origin),Scale));
+			if(Finish) if(auto* Mat=Asset<UMaterialInterface>(Finish)) C->SetMaterial(0,Mat);
+			return C;
+		}
+		UTextRenderComponent* Label(const FString& Text,const FVector& At,float Size,FRotator Rotation)
+		{
+			auto* C=Part<UTextRenderComponent>(); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetText(FText::FromString(Text)); C->SetHorizontalAlignment(EHTA_Center); C->SetWorldSize(Size);
+			C->SetTextRenderColor(FColor(34,55,50)); C->SetWorldLocationAndRotation(S47Three::ToUE(At),Rotation); return C;
+		}
+		USkeletalMeshComponent* Person(const FString& Role,const FVector2D& At,double Heading)
+		{
+			const FString Folder=TEXT("/Game/Licensed/TripoNPC/Rigged/");
+			auto* Mesh=Asset<USkeletalMesh>(Folder+TEXT("SK_Tripo_")+Role);
+			if(!Mesh) return nullptr;
+			auto* C=Part<USkeletalMeshComponent>(); C->SetSkeletalMesh(Mesh); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetWorldLocationAndRotation(S47Three::ToUE(At.X,ShopFloor,At.Y),FRotator(0,Heading-90.,0));
+			auto* Stand=Asset<UAnimSequence>(Folder+TEXT("A_Tripo_")+Role+TEXT("_idle"));
+			if(Stand) C->PlayAnimation(Stand,true);
+			return C;
+		}
+		void ShopSetup()
+		{
+			Clerk=Person(TEXT("attendant"),ClerkAt,90.);
+			if(!Clerk.IsValid()) ClerkFallback=Prop(TEXT("/Game/Licensed/TripoNPC/SM_Tripo_attendant"),{ClerkAt.X,ShopFloor,ClerkAt.Y},{60,45,175});
+			Idle=Asset<UAnimSequence>(TEXT("/Game/Licensed/TripoNPC/Rigged/A_Tripo_attendant_idle"));
+			Walk=Asset<UAnimSequence>(TEXT("/Game/Licensed/TripoNPC/Rigged/A_Tripo_attendant_walk"));
+			Tin=Prop(TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Cans_Lattina"),{ClerkAt.X+.14,ShopFloor+.92,ClerkAt.Y+.17},{8,8,13});
+			const FVector2D Pump(7986.95,2074.9);
+			const double PumpY=Walker->GroundAt(Pump.X,Pump.Y,5.3);
+			Prop(TEXT("/Game/EastWing/Props/Extras/SM_EW_AirCompressor"),{Pump.X,PumpY,Pump.Y},{50,76,72});
+			if(Variant==0)
+			{
+				const FVector2D Air(7988.7,2075.5);
+				const double Y=Walker->GroundAt(Air.X,Air.Y,5.3);
+				if(Prop(TEXT("/Game/Licensed/TripoFleet/classic_jeep/SM_TripoFleet_ClassicJeep"),{Air.X,Y,Air.Y},{173,369,173}))
+				{
+					// The passenger door faces Main. Mount the survey plate to its side, above the sill.
+					const FVector Sign(Air.X+.869,Y+.82,Air.Y-.03);
+					Prop(TEXT("/Engine/BasicShapes/Cube"),Sign,{1.,52.,17.},CreamPaper);
+					Label(TEXT("SARO"),Sign+FVector(.006,.13,0),5.9f,FRotator::ZeroRotator);
+					Label(TEXT("FIELD UNIT 07"),Sign+FVector(.006,.055,0),3.0f,FRotator::ZeroRotator);
+					Walker->Web->CollidersMutable(TEXT("road")).Add({Air.X-.82,Air.X+.82,Air.Y-1.76,Air.Y+1.76,TEXT("broadcast:parked-jeep")});
+				}
+			}
+			else if(Variant==1) Person(TEXT("patron"),Fridge,175.);
+			auto* Lamp=Part<UPointLightComponent>();
+			Lamp->SetWorldLocation(S47Three::ToUE(7981.1,ShopFloor+2.52,2069.85));
+			Lamp->SetIntensityUnits(ELightUnits::Lumens); Lamp->SetIntensity(210.f); Lamp->SetAttenuationRadius(420.f);
+			Lamp->SetLightColor(FLinearColor(.88f,.94f,.77f)); Lamp->SetCastShadows(false);
+		}
+		void StepClerk(double Dt)
+		{
+			if(Visit==EVisit::Stocking)
+			{
+				StockTime+=Dt;
+				if(Tin.IsValid())
+				{
+					const double K=FMath::Clamp(StockTime/2.3,0.,1.);
+					Tin->SetWorldLocation(S47Three::ToUE(ClerkAt.X+.14,ShopFloor+.92+.19*K,ClerkAt.Y+.17+.49*K));
+				}
+				if(StockTime<2.4) return;
+				TArray<FS47Rect> Blocks;
+				for(const FS47Rect& R:Walker->Web->Colliders())
+					if(R.bEnabled && R.MinY<=ShopFloor && R.MaxY>=ShopFloor && R.MinX<7984 && R.MaxX>7973 && R.MinZ<2078 && R.MaxZ>2066) Blocks.Add(R);
+				Route=FS47ThreatNavigation::FindPath(ClerkAt,ClerkTill,{{7978.6,2071.5},{7978.6,2074.5},{7981.,2074.5}},Blocks,.16,
+					[](const FVector2D&,const FVector2D&){return true;});
+				if(Route.IsEmpty()) return;
+				if(Clerk.IsValid() && Walk.IsValid()) Clerk->PlayAnimation(Walk.Get(),true);
+				Visit=EVisit::Coming;
+				UE_LOG(LogTemp,Display,TEXT("DAC errand stocked"));
+			}
+			if(Visit!=EVisit::Coming) return;
+			const FVector2D D=Route[0]-ClerkAt;
+			const double Angle=FMath::RadiansToDegrees(FMath::Atan2(D.Y,D.X));
+			ClerkAt+=D.GetClampedToMaxSize(Dt*1.22);
+			if(FVector2D::Distance(ClerkAt,Route[0])<.015) Route.RemoveAt(0);
+			USceneComponent* Actor=Clerk.IsValid()?static_cast<USceneComponent*>(Clerk.Get()):ClerkFallback.Get();
+			if(Actor) Actor->SetWorldLocationAndRotation(S47Three::ToUE(ClerkAt.X,ShopFloor,ClerkAt.Y),FRotator(0,Route.IsEmpty()?-180.:Angle-90.,0));
+			if(!Route.IsEmpty()) return;
+			if(Clerk.IsValid() && Idle.IsValid()) Clerk->PlayAnimation(Idle.Get(),true);
+			Visit=EVisit::Ready;
+			UE_LOG(LogTemp,Display,TEXT("DAC errand register ready"));
+		}
+		void PutGoodsOnCounter()
+		{
+			auto Pack=[&](const FString& Path,const FVector& At,const FVector& Size,const TCHAR* Finish=nullptr)
+			{
+				if(auto* Piece=Prop(Path,At,Size,Finish)) Parcel.Add(Piece);
+			};
+			if(Coffee) Pack(CoffeeCup,Counter,{9,9,12});
+			else
+			{
+				const TCHAR* Cube=TEXT("/Engine/BasicShapes/Cube");
+				Pack(Cube,Counter,{10.2,6.4,1.1},CassetteShell);
+				Pack(Cube,Counter+FVector(0,.0115,.009),{8.7,3.9,.07},CreamPaper);
+				for(double X : {-.022,.022})
+					Pack(TEXT("/Engine/BasicShapes/Cylinder"),Counter+FVector(X,.0125,.003),{1.6,1.6,.15},CassetteShell);
+				Parcel.Add(Label(TEXT("C-60"),Counter+FVector(0,.0127,.017),.65f,FRotator(90,-90,0)));
+			}
+			const FVector Paper=Counter+FVector(-.14,0.,0.);
+			auto* Slip=Prop(TEXT("/Engine/BasicShapes/Cube"),Paper,{9,12,.4},TEXT("/Game/ArchiveProps/Materials/M_ArchiveProps_Paper"));
+			if(Slip) Parcel.Add(Slip);
+			Parcel.Add(Label(Coffee?TEXT("COFFEE  .40"):TEXT("C-60  2.49"),Paper+FVector(0,.006,0),.9f,FRotator(90,-90,0)));
+		}
+		FString Prompt() const
+		{
+			const FString Key=S47Gamepad::UsingGamepad()?TEXT("A"):TEXT("E");
+			if(!Ready) return Key+TEXT("   Return to the mixing desk");
+			if(AtDesk() && Visit!=EVisit::Paid && (Meters>.60 || Visit==EVisit::Carrying)) return Key+TEXT("   Sit down at the mixing desk");
+			if(LineLeft>0.) return Line;
+			if(AtTill())
+			{
+				if(Visit==EVisit::Ready) return Key+(Coffee?TEXT("   Buy coffee  $0.40   /   station petty cash"):TEXT("   Buy a blank C-60  $2.49   /   station petty cash"));
+				if(Visit==EVisit::Paid) return Key+TEXT("   Pick up your ")+Item()+TEXT(" and till receipt");
+				if(Visit!=EVisit::Carrying) return TEXT("The clerk is finishing the shelf. Wait on this side of the counter.");
+			}
+			if(Visit==EVisit::Paid) return TEXT("Paid. Pick up the purchase and receipt on the counter.");
+			if(Visit==EVisit::Carrying) return TEXT("Receipt in pocket. Cross Main and return to the 1420 mixing desk.");
+			if(Zone==0) return TEXT("CALICHE MOTOR SERVICE   /   Through reception, out the front door and across Main.");
+			if(Zone==1) return TEXT("CALICHE MOTOR SERVICE   /   Walk past the pumps to the glass shop door.");
+			return TEXT("Join the clerk at the register.");
+		}
+		void Use()
+		{
+			if(Done) return;
+			if(!Ready || (AtDesk() && Visit!=EVisit::Paid)) { Back(); return; }
+			if(!AtTill()) return;
+			if(Visit==EVisit::Ready)
+			{
+				Visit=EVisit::Paid; PutGoodsOnCounter();
+				Line=Coffee ? TEXT("Clerk: Here's your coffee. You've got the receipt by the register.")
+					: TEXT("Clerk: When you get back, play the local B-side for me? Your receipt's by the register.");
+				LineLeft=3.4;
+				if(AudioZone) AudioZone(3);
+				UE_LOG(LogTemp,Display,TEXT("DAC errand paid item=%s cents=%d meters=%.2f"),Item(),Coffee?40:249,Meters);
+			}
+			else if(Visit==EVisit::Paid)
+			{
+				Visit=EVisit::Carrying; LineLeft=0.;
+				for(auto& P:Parcel) if(P.IsValid()) P->SetVisibility(false);
+				UE_LOG(LogTemp,Display,TEXT("DAC errand collected item=%s"),Item());
+			}
+		}
+		void Back()
+		{
+			const bool Bought=Visit==EVisit::Carrying;
+			UE_LOG(LogTemp,Display,TEXT("DAC errand return paid=%d meters=%.2f wall=%.2f"),Bought,Meters,FPlatformTime::Seconds()-Started);
+			Finish(); if(Return) Return(Bought);
+		}
+		void Finish()
+		{
+			if(Done) return;
+			Done=true; bErrand=false;
+			for(auto& P:Parts) if(P.IsValid()) P->DestroyComponent();
+			Parts.Reset();
+			if(!Ready) return;
+			if(Walker.IsValid() && Walker->Web.IsValid())
+				Walker->Web->CollidersMutable(TEXT("road")).RemoveAll([](const FS47Rect& R){ return R.Id==TEXT("broadcast:parked-jeep"); });
+			S47TownRemodel::SetDoor(TEXT("radio"),TEXT("D1"),bBoothOpen);
+			if(S47CalicheAccess::IsOpen(TEXT("Radio"))!=bFrontOpen)
+			{
+				S47CalicheAccess::SetOpenQuietly(TEXT("Radio"),bFrontOpen);
+				S47TownRemodel::PoseMainDoor(TEXT("Radio"),bFrontOpen?1.:0.);
+			}
+			if(AS47Props::IsDoorOpen(TEXT("gasDoor"))!=bShopOpen) AS47Props::UseDoor(TEXT("gasDoor"));
+			if(Walker.IsValid()) {Walker->Pos=OldPos; Walker->MoveFrom=OldMoveFrom; Walker->FloorY=OldFloor; Walker->Yaw=OldYaw; Walker->Pitch=OldPitch;}
+		}
+	};
+}
+
+bool S47BroadcastErrand::Active() {return bErrand;}
+TSharedRef<SWidget> S47BroadcastErrand::Make(AS47Walker* W,ACameraActor* C,bool bCoffee,TFunction<void(bool)> Return,TFunction<void(int32)> Zone)
+{
+	return SNew(SBroadcastErrand).Walker(W).Camera(C).Coffee(bCoffee).Return(MoveTemp(Return)).Zone(MoveTemp(Zone));
+}

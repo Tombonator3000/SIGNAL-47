@@ -1,6 +1,10 @@
 #include "S47Flow.h"
 #include "SS47LastBroadcast.h"
 #include "S47ArchiveWalk.h"
+#include "S47BroadcastErrand.h"
+#include "S47GameStyle.h"
+#include "Components/WidgetComponent.h"
+#include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
 #include "S47TownRemodel.h"
 #include "S47MidnightLink.h"
@@ -2029,6 +2033,43 @@ void US47Flow::BroadcastView(FName Spot)
  UE_LOG(LogS47Flow,Display,TEXT("S47: 1420 AM studio view %s"),*Spot.ToString());
 }
 
+namespace
+{
+// Printed artwork belongs to this shift. The world actor outlives both the broadcast and its walks.
+TArray<TWeakObjectPtr<UWidgetComponent>> HangRadioPrints(AActor* Owner)
+{
+ TArray<TWeakObjectPtr<UWidgetComponent>> Prints;
+ auto Hang=[&](const TCHAR* File,const FVector& Position,const FRotator& Rotation,FIntPoint Pixels,double WidthCm)
+ {
+  UTexture2D* Texture=S47Image::FromFile(FPaths::ProjectContentDir()/TEXT("LastBroadcast/Art")/File);
+  if(!Texture) return;
+  auto* Face=NewObject<UWidgetComponent>(Owner);
+  Face->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Face->SetDrawSize(FVector2D(Pixels.X,Pixels.Y));
+  Face->SetManuallyRedraw(true);
+  Face->SetWorldTransform(FTransform(Rotation,S47Three::ToUE(Position),FVector(WidthCm/Pixels.X)));
+  Face->SetSlateWidget(SNew(SImage).Image(S47Game::Picture(Texture)));
+  Face->RegisterComponent();
+  Face->RequestRenderUpdate();
+  Prints.Add(Face);
+ };
+ FVector Stand,Board;
+ if(S47TownRemodel::Point(TEXT("radio"),TEXT("radio_board"),Stand,&Board))
+ {
+  const FVector Normal=S47Three::DirToUE(Stand-Board).GetSafeNormal2D();
+  const FVector InRoom=FVector(Normal.X,0,Normal.Y)*.035;
+  Hang(TEXT("caliche-1420.jpg"),Board+InRoom,Normal.Rotation(),{440,224},58.);
+ }
+ FVector Console;
+ if(S47TownRemodel::Point(TEXT("radio"),TEXT("console"),Stand,&Console))
+ {
+  // The record bin is immediately to the left of the console, within reach of the operator.
+  Hang(TEXT("missing-calf.jpg"),Console+FVector(-1.03,.01,-2.34),FRotator(90,-62,0),{320,320},30.);
+ }
+ return Prints;
+}
+}
+
 void US47Flow::StartLastBroadcast()
 {
  if (bStarting || bInRadioStudio || M->Mode!=EMode::Title || !M->World || !TitleCamera) return;
@@ -2069,9 +2110,33 @@ void US47Flow::StartLastBroadcast()
   Pages->SetActiveWidgetIndex(1);
   FSlateApplication::Get().SetAllUserFocus(Walk,EFocusCause::SetDirectly);
  };
- auto Desk=S47LastBroadcast::Make(Leave,[Self](FName Spot) { if (Self.IsValid()) Self->BroadcastView(Spot); },MoveTemp(Explore));
+ auto VisitStore=[Self,WeakStudio](bool bCoffee,TFunction<void(bool)> Result,TFunction<void(int32)> Zone) {
+  const auto Pages=WeakStudio.Pin();
+  if(!Self.IsValid() || !Pages || !Self->M->Player || Pages->GetActiveWidgetIndex()!=0)
+  {
+   Result(false);
+   return;
+  }
+  auto Back=[WeakStudio,Result=MoveTemp(Result)](bool bPurchased) {
+   if(const auto P=WeakStudio.Pin())
+   {
+    const auto Trip=P->GetActiveWidget();
+    P->SetActiveWidgetIndex(0);
+    if(Trip) P->RemoveSlot(Trip.ToSharedRef());
+    FSlateApplication::Get().SetAllUserFocus(P->GetActiveWidget(),EFocusCause::SetDirectly);
+    Result(bPurchased);
+   }
+  };
+  const auto Trip=S47BroadcastErrand::Make(Self->M->Player,Self->TitleCamera,bCoffee,MoveTemp(Back),MoveTemp(Zone));
+  Pages->AddSlot()[Trip];
+  Pages->SetActiveWidgetIndex(1);
+  FSlateApplication::Get().SetAllUserFocus(Trip,EFocusCause::SetDirectly);
+ };
+ auto Desk=S47LastBroadcast::Make(Leave,[Self](FName Spot) { if (Self.IsValid()) Self->BroadcastView(Spot); },MoveTemp(Explore),MoveTemp(VisitStore));
  Studio->AddSlot()[Desk];
- M->UI->Open(Studio,[Self,PreviousArea] {
+ const auto Prints=HangRadioPrints(TitleCamera);
+ M->UI->Open(Studio,[Self,PreviousArea,Prints] {
+  for(const auto& Print:Prints) if(Print.IsValid()) Print->DestroyComponent();
   if (!Self.IsValid()) return;
   S47TownRemodel::SetRadioArchiveReading(false);
   Self->bInRadioStudio=false;

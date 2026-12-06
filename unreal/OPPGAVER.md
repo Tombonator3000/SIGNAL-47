@@ -2,6 +2,10 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## D299 · Caliche 1420 over gata
+
+Arbeid i eksisterende arbeidskopi på `codex/dead-air-localradio-1206`. Radio og meny eier sendingen, lydansvarlig eier programlyd, og butikkansvarlig eier den fysiske turen. Koordinator eier integrasjon og grafikk. Leveringsansvarlig prøver kjøp og reservespole fra tittelen med egne profiler gjennom én Unreal-kø.
+
 ## D298 – To linjer og båndarkivet
 
 Arbeidsgren `codex/dead-air-archive-1206` i eksisterende hovedarbeidskopi. Koordinator har fysisk gange, arkivhyller og integrasjon. Samtaleansvarlig har linjer, meny og sluttutfall. Lydansvarlig har stemme, relé og spoler. Leveringsansvarlig kjører editor-, pakke- og installasjonsprøvene sekvensielt med egne profiler.
