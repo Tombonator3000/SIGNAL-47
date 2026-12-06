@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47MidnightCrew.h"
 
+struct FS47MidnightStockTake;
 class US47Main;
 class UPrimitiveComponent;
 struct FHitResult;
@@ -58,6 +59,8 @@ public:
 	int32 RetailSalesForTest() const;
 	bool RetailVisibleForTest() const;
 	int32 BinVisibleForTest(int32 Row) const;
+	int32 GroceryBoxesForTest() const;
+	int32 ShelfVisibleForTest(int32 Row) const;
 	bool CarryingStockForTest(int32 Row) const;
 	bool DriverFacingForTest(bool bAwayFromDoor) const;
 	bool MorningRideRenderedForTest() const;
@@ -68,6 +71,12 @@ public:
 	void StartPumpVisit(int32 PumpNumber, int32 Gallons, const FString& Plate);
 	const FString& NotedPlate() const;
 	void StartShiftEvents(int32 Seed, int32 Night);
+	bool OrderGroceries(int32 Price);
+	FS47MidnightStockTake ClosingStock() const;
+	void RestoreStock(const FS47MidnightStockTake& Stock);
+	bool GroceryOrderAllowed() const;
+	int32 GroceryOrderCost() const;
+	FString GroceryOrderSlip() const;
 	void CallCountyVisitor(ES47CountyReply Reply);
 	bool CountyContactMade() const;
 	void CallMorningRide();

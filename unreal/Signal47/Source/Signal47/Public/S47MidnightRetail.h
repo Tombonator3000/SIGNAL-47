@@ -2,6 +2,15 @@
 
 #include <array>
 
+// The handover records units by SKU. The bought invoice stays separate from today's debit.
+struct FS47MidnightStockTake
+{
+	std::array<int,3> Shelf{}, Reserve{}, Bins{};
+	std::array<int,9> Carton{};
+	int Remaining=0, InvoiceNight=0, InvoiceCents=0, ReceivedMask=0;
+	bool Unloaded=false;
+};
+
 // The three fast-moving lines on Caliche's grocery display, in physical shelf order.
 class FS47MidnightRetail
 {
@@ -12,7 +21,7 @@ public:
 	static int ProductRow(int Product);
 	int Stock(int Row) const;
 	int ReserveStock(int Row) const;
-	static constexpr int BinCapacity=4;
+	static constexpr int BinCapacity=5;
 	int Backstock(int Row) const;
 	int LastCount(int Row) const;
 	bool NeedsRecount(int Row) const;
@@ -25,7 +34,11 @@ public:
 	int CarriedRow() const { return Carrying; }
 	int ManualPacks() const { return ShelvedByHand; }
 	bool StockWorkDone() const { return StockDutyDone; }
-	void ReceiveDelivery(bool ToBackroom);
+	bool CanReceiveDelivery(bool ToBackroom) const;
+	bool ReceiveDelivery(bool ToBackroom);
+	void CloseStock(FS47MidnightStockTake& Out) const;
+	void OpenStock(const FS47MidnightStockTake& In);
+	bool ReceivePurchasedPack(int Row);
 	int HandPacksTaken() const { return TakenByShoppers; }
 	// Returns the rows the customer still needs after physically visiting this display.
 	int PickRequested(int Rows, bool FromReserve);

@@ -106,15 +106,44 @@ bool FS47MidnightRetail::CanPick(int Row) const
 {
 	return Carrying<0 && !Remaining() && Backstock(Row)>0 && !NeedsRecount(Row) && LastCount(Row)==Backstock(Row);
 }
-void FS47MidnightRetail::ReceiveDelivery(bool ToBackroom)
+bool FS47MidnightRetail::CanReceiveDelivery(bool ToBackroom) const
 {
-	if (Received) return;
+	if (Received) return false;
+	for (int Row=0; Row<RowCount; ++Row)
+		if ((ToBackroom || Reserve[Row]>=RowCapacity) && Bins[Row]>=BinCapacity) return false;
+	return true;
+}
+bool FS47MidnightRetail::ReceiveDelivery(bool ToBackroom)
+{
+	if (!CanReceiveDelivery(ToBackroom)) return false;
 	for (int Row=0; Row<RowCount; ++Row)
 	{
 		if (ToBackroom || Reserve[Row]>=RowCapacity) ++Bins[Row];
 		else ++Reserve[Row];
 	}
 	Received=true;
+	return true;
+}
+
+void FS47MidnightRetail::CloseStock(FS47MidnightStockTake& Out) const
+{
+	Out.Shelf=OnShelf; Out.Reserve=Reserve; Out.Bins=Bins;
+	// A picked single pack goes back to the space it left in its bin at relief.
+	if (Carrying>=0) ++Out.Bins[Carrying];
+	Out.Remaining=Remaining();
+	for (int I=0; I<Out.Remaining; ++I) Out.Carton[I]=PackedRows[Placed+I];
+}
+
+void FS47MidnightRetail::OpenStock(const FS47MidnightStockTake& In)
+{
+	OnShelf=In.Shelf; Reserve=In.Reserve; Bins=In.Bins;
+	PackedRows=In.Carton; Placed=0; Packed=In.Remaining;
+}
+bool FS47MidnightRetail::ReceivePurchasedPack(int Row)
+{
+	if (Row<0 || Row>=RowCount || Bins[Row]>=BinCapacity) return false;
+	++Bins[Row];
+	return true;
 }
 bool FS47MidnightRetail::PickPack(int Row)
 {
@@ -181,6 +210,14 @@ bool FS47MidnightRetail::Place(int Row)
 
 bool FS47MidnightRetail::SelfTest()
 {
+	FS47MidnightRetail Paid;
+	Paid.ReceiveDelivery(true);
+	for (int Row=0; Row<RowCount; ++Row)
+	{
+		if (!Paid.SignCount(Row,4) || !Paid.ReceivePurchasedPack(Row) || Paid.CanPick(Row) ||
+			Paid.Backstock(Row)!=5 || Paid.ReceivePurchasedPack(Row) || !Paid.SignCount(Row,5) || !Paid.PickPack(Row) ||
+			Paid.ShelfPack((Row+1)%RowCount) || !Paid.ShelfPack(Row) || Paid.Backstock(Row)!=4 || Paid.Stock(Row)!=3) return false;
+	}
 	FS47MidnightRetail B;
 	if (B.SignCount(0,2) || !B.NeedsRecount(0) || B.PickPack(0) || B.LastCount(0)!=-1 || !B.SignCount(0,3) || B.CorrectedVariances()!=1 || !B.PickPack(0) ||
 		B.PickPack(1) || B.PackCarton() || B.ShelfPack(1) || B.LastCount(0)!=3 || B.Backstock(0)!=2 ||

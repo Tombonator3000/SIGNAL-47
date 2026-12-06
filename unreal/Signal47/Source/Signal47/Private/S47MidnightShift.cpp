@@ -70,14 +70,62 @@ namespace
 
 	using S47MidnightPortrait::CountyPhoto;
 
-	bool ReadCard(const FString& Path, int32& Seed, int32& Night, int32& Hunts, int32& FloatCents, bool& Alarm, TArray<FString>& ClosedAccounts, ES47CountyReply& Reply, int32& Tokens, int32& Pins, FS47PosterPrint& Poster, FString& Payroll)
+	void WriteStock(const S47J::FObj& Card,const FS47MidnightStockTake& Stock)
+	{
+		if (!Stock.InvoiceNight) return;
+		auto H=S47J::New();
+		S47J::Set(H,TEXT("version"),1);
+		S47J::Set(H,TEXT("invoiceNight"),Stock.InvoiceNight); S47J::Set(H,TEXT("paidCents"),Stock.InvoiceCents);
+		S47J::Set(H,TEXT("receivedMask"),Stock.ReceivedMask); S47J::Set(H,TEXT("unloaded"),Stock.Unloaded);
+		auto Rows=[&](const TCHAR* Key,const auto& Units,int32 N) {
+			TArray<double> Out;
+			for(int32 I=0;I<N;++I) Out.Add(Units[I]);
+			S47J::Set(H,Key,Out);
+		};
+		Rows(TEXT("shelf"),Stock.Shelf,3); Rows(TEXT("reserve"),Stock.Reserve,3); Rows(TEXT("bins"),Stock.Bins,3);
+		Rows(TEXT("openCarton"),Stock.Carton,Stock.Remaining);
+		S47J::Set(Card,TEXT("stockHandover"),H);
+	}
+
+	bool ReadStock(const S47J::FObj& Card,int32 Night,FS47MidnightStockTake& Out)
+	{
+		if (!S47J::Has(Card,TEXT("stockHandover"))) return true;
+		auto H=S47J::Obj(Card,TEXT("stockHandover"));
+		FS47MidnightStockTake Stock;
+		if (S47J::Int(H,TEXT("version"))!=1) return false;
+		Stock.InvoiceNight=S47J::Int(H,TEXT("invoiceNight"));
+		Stock.InvoiceCents=S47J::Int(H,TEXT("paidCents"));
+		Stock.ReceivedMask=S47J::Int(H,TEXT("receivedMask"),-1);
+		if (Stock.InvoiceNight<1 || Stock.InvoiceNight>=Night || Stock.InvoiceCents<=0 ||
+			Stock.ReceivedMask<0 || Stock.ReceivedMask>7 || !H->TryGetBoolField(TEXT("unloaded"),Stock.Unloaded) ||
+			(Stock.ReceivedMask && !Stock.Unloaded)) return false;
+		auto Rows=[&](const TCHAR* Key,auto& Units,int32 Limit,bool Fixed) {
+			const TArray<TSharedPtr<FJsonValue>>* Values=nullptr;
+			if (!H->TryGetArrayField(Key,Values) || Values->Num()>int32(Units.size()) || (Fixed && Values->Num()!=int32(Units.size()))) return false;
+			for(int32 I=0;I<Values->Num();++I)
+			{
+				double V=0;
+				if (!(*Values)[I]->TryGetNumber(V) || !(V>=0 && V<=Limit) || V!=int32(V)) return false;
+				Units[I]=int32(V);
+			}
+			if (!Fixed) Stock.Remaining=Values->Num();
+			return true;
+		};
+		if (!Rows(TEXT("shelf"),Stock.Shelf,FS47MidnightRetail::RowCapacity,true) ||
+			!Rows(TEXT("reserve"),Stock.Reserve,FS47MidnightRetail::RowCapacity,true) ||
+			!Rows(TEXT("bins"),Stock.Bins,FS47MidnightRetail::BinCapacity,true) ||
+			!Rows(TEXT("openCarton"),Stock.Carton,FS47MidnightRetail::RowCount-1,false)) return false;
+		Out=Stock; return true;
+	}
+
+	bool ReadCard(const FString& Path, int32& Seed, int32& Night, int32& Hunts, int32& FloatCents, bool& Alarm, TArray<FString>& ClosedAccounts, ES47CountyReply& Reply, int32& Tokens, int32& Pins, FS47PosterPrint& Poster, FString& Payroll, FS47MidnightStockTake& Stock)
 	{
 		FString Text;
 		if (!FFileHelper::LoadFileToString(Text, *Path)) return false;
 		const auto Card = S47J::Read(Text);
 		if (S47J::Int(Card, TEXT("format")) != 1 || !S47J::Has(Card, TEXT("seed"))) return false;
 		const int32 ReadNight = S47J::Int(Card, TEXT("night"));
-		if (ReadNight < 1 || ReadNight > 1000000) return false;
+		if (ReadNight < 1 || ReadNight > 1000000 || !ReadStock(Card,ReadNight,Stock)) return false;
 		Seed = S47J::Int(Card, TEXT("seed"));
 		Tokens = FMath::Clamp(S47J::Int(Card,TEXT("serviceTokens")),0,1000000);
 		Pins = S47J::Int(Card,TEXT("servicePins")) & 3;
@@ -114,7 +162,7 @@ bool FS47MidnightShift::WriteProgress(int32 NextNight)
 	S47J::Set(Card, TEXT("forecourtAlarm"), bOwnAlarm);
 	S47J::Set(Card,TEXT("serviceTokens"),SignedTokens);
 	S47J::Set(Card,TEXT("servicePins"),SignedPins);
-	Poster->Signed.Write(Card);
+	Poster->Signed.Write(Card); WriteStock(Card,SignedStock);
 	if(!SignedPayroll.IsEmpty()) S47J::Set(Card,TEXT("previousPayroll"), SignedPayroll);
 	if(NextNight==13 && CountyReply!=ES47CountyReply::Unanswered)
 		S47J::Set(Card,TEXT("countyReply"),FString(CountyReply==ES47CountyReply::Pickup ? TEXT("pickup") : TEXT("watch")));
@@ -131,7 +179,7 @@ void FS47MidnightShift::SetStage(EStage Next, int32 Minute)
 void FS47MidnightShift::Begin()
 {
 	const FString Path = ProfileFile();
-	if (!ReadCard(Path, Seed, Night, HuntsSurvived, OpeningFloat, bOwnAlarm, ClosedAtClockIn, CountyReply, SignedTokens, SignedPins, Poster->Signed, SignedPayroll))
+	if (!ReadCard(Path, Seed, Night, HuntsSurvived, OpeningFloat, bOwnAlarm, ClosedAtClockIn, CountyReply, SignedTokens, SignedPins, Poster->Signed, SignedPayroll, SignedStock))
 	{
 		Seed = FMath::Rand();
 		Night = 1;
@@ -244,6 +292,7 @@ void FS47MidnightShift::BeginNight()
 	LastObjective.Empty();
 	Station->Start();
 	Station->StartShiftEvents(Seed,Night);
+	Station->RestoreStock(SignedStock);
 	Station->StartServiceClub(Seed,Night,SignedTokens,SignedPins);
 	Poster->Start(Poster->Signed);
 	Pests->Start(Night,Seed);
@@ -271,6 +320,11 @@ void FS47MidnightShift::OpenTimecard()
 	}
 	if(Night>=5 && Night<10) Rows.Add(Small(Station->PayrollRoster()));
 	if(!SignedPayroll.IsEmpty()) Rows.Add(Small(TEXT("Previous closing carbon   /   ")+SignedPayroll));
+	if(SignedStock.InvoiceNight)
+	{
+		Rows.Add(Small(Station->GroceryOrderSlip()));
+		Rows.Add(Small(FString::Printf(TEXT("Opening shop funds %s. %d loose packs waiting at the grocery display."),*Money(OpeningFloat),SignedStock.Remaining)));
+	}
 	if (Night == 2) Rows.Add(Text(TEXT("April 10 night desk. The evening Record is clipped beside the shift board. Read local closures before signing credit slips.")));
 	if(Night==12 || (Night==13 && CountyReply!=ES47CountyReply::Unanswered)) Rows.Add(Text(CountyCaseStatus()));
 	if (!SaveNotice.IsEmpty()) Rows.Add(Text(SaveNotice));
@@ -941,6 +995,15 @@ int32 FS47MidnightShift::WholesaleNet() const
 	return (Station->FleetCaseDelivered() ? 300 : 0) - (bOrdered ? 150 : 0);
 }
 
+int32 FS47MidnightShift::GroceryPrice() const
+{
+	FRandomStream Supplier(HashCombineFast(GetTypeHash(uint32(Seed)^0x43524154u),GetTypeHash(Night)));
+	return 100*FMath::TruncToInt(12.f+Supplier.FRandRange(-1.f,1.f));
+}
+int32 FS47MidnightShift::BuyingCash() const
+{
+	return OpeningFloat+NetTill()-(bBoughtAlarm ? 250 : 0)-Station->GroceryOrderCost();
+}
 int32 FS47MidnightShift::NetTill() const
 {
 	return Counter->SalesCents() + WorkPay * Station->WorkDone() + Station->ExtraDutyCents() + Pests->PayCents() + Station->WheelCashCents() - Station->PayrollCost() + WholesaleNet() - DispatchLoss - PlateLoss - Counter->IncidentLossCents() - Counter->StockLossCents() - Station->AisleLossCents();
@@ -965,13 +1028,41 @@ void FS47MidnightShift::OpenStationBook()
 			*Money(OpeningFloat), *Money(bOrdered ? 150 : 0), *Money(Station->FleetCaseDelivered() ? 300 : 0))),
 		Text(Reviews.IsEmpty() ? TEXT("No comment slips filed this shift.") : FString::Join(Reviews, TEXT("\n")))
 	};
-	if (!bOrdered && Counter->Completed() < 2 && OpeningFloat - (bBoughtAlarm ? 250 : 0) >= 150)
+	if (Night>=2)
+	{
+		if (!Station->GroceryOrderSlip().IsEmpty())
+		{
+			Rows.Add(Text(Station->GroceryOrderSlip()));
+			Rows.Add(Small(FString::Printf(TEXT("Available shop funds %s"),*Money(BuyingCash()))));
+		}
+		if (Station->GroceryOrderAllowed())
+		{
+			const int32 Quote=GroceryPrice();
+			Rows.Add(Text(FString::Printf(TEXT("CALICHE SUPPLY / Mixed grocery lot %s / available %s"),*Money(Quote),*Money(BuyingCash()))));
+			Rows.Add(Small(TEXT("One carton each of cola, chile crackers and AA batteries. Open the service shutter for the truck, then carry each carton to its marked bin.")));
+			if (Stage==EStage::Serving || Stage==EStage::BetweenVisits)
+			{
+				Rows.Add(Button(TEXT("Buy three grocery cartons"),[Weak] {
+					if(const auto S=Weak.Pin())
+					{
+						const int32 Price=S->GroceryPrice();
+						if (!S->bCountyFloor && (S->Stage==EStage::Serving || S->Stage==EStage::BetweenVisits) && !S->Station->ShopPowerOut() && S->BuyingCash()>=Price)
+							S->Station->OrderGroceries(Price);
+						S->OpenStationBook();
+					}
+				},false,BuyingCash()>=Quote,TEXT("Insufficient shop funds.")));
+				if (BuyingCash()<Quote) Rows.Add(Small(TEXT("Insufficient shop funds. Receipts from this shift and money banked on the last timecard are available.")));
+			}
+			else Rows.Add(Small(TEXT("Orders closed for this shift.")));
+		}
+	}
+	if (!bOrdered && Counter->Completed() < 2 && (OpeningFloat - (bBoughtAlarm ? 250 : 0) >= 150 && (!Station->GroceryOrderCost() || BuyingCash()>=150)))
 	{
 		Rows.Add(Small(TEXT("Reserve a case of motor oil from the back room for $1.50. It goes on the floor behind the till. Hand it to the fleet driver at the pump for $3 before the driver leaves.")));
 		Rows.Add(Button(TEXT("Reserve fleet case for $1.50"), [Weak] {
 			if (const auto S = Weak.Pin())
 			{
-				if (!S->bOrdered && S->Counter->Completed() < 2 && S->OpeningFloat - (S->bBoughtAlarm ? 250 : 0) >= 150 && S->Station->OrderFleetCase()) S->bOrdered = true;
+				if (!S->bOrdered && S->Counter->Completed() < 2 && (S->OpeningFloat - (S->bBoughtAlarm ? 250 : 0) >= 150 && (!S->Station->GroceryOrderCost() || S->BuyingCash()>=150)) && S->Station->OrderFleetCase()) S->bOrdered = true;
 				S->OpenStationBook();
 			}
 		}));
@@ -979,11 +1070,11 @@ void FS47MidnightShift::OpenStationBook()
 	else Rows.Add(Small(Station->FleetCaseDelivered() ? TEXT("Signed delivery slip on file.") : bOrdered ? TEXT("Case reserved. Delivery needs the driver's signature at the pump.") : TEXT("Wholesale orders closed.")));
 	if (bOwnAlarm || bBoughtAlarm)
 		Rows.Add(Small(TEXT("Forecourt bell installed. The approach alarm gives the clerk 15 extra seconds to secure the shop.")));
-	else if (OpeningFloat - (bOrdered ? 150 : 0) >= 250)
+	else if ((OpeningFloat - (bOrdered ? 150 : 0) >= 250 && (!Station->GroceryOrderCost() || BuyingCash()>=250)))
 		Rows.Add(Button(TEXT("Install early warning bell for $2.50"), [Weak] {
 			if (const auto S = Weak.Pin())
 			{
-				if (!S->bOwnAlarm && !S->bBoughtAlarm && S->OpeningFloat - (S->bOrdered ? 150 : 0) >= 250)
+				if (!S->bOwnAlarm && !S->bBoughtAlarm && (S->OpeningFloat - (S->bOrdered ? 150 : 0) >= 250 && (!S->Station->GroceryOrderCost() || S->BuyingCash()>=250)))
 					S->bBoughtAlarm = S->Station->FitForecourtAlarm();
 				S->OpenStationBook();
 			}
@@ -1108,10 +1199,10 @@ void FS47MidnightShift::Finish(bool Caught)
 	SetStage(EStage::Report, Caught ? 5 * 60 + 47 : 6 * 60);
 	if (bPassed)
 	{
-		SignedPayroll=Station->PayrollReport();
+		SignedPayroll=Station->PayrollReport(); SignedStock=Station->ClosingStock();
 		SignedTokens = Station->TokenBalance(); SignedPins = Station->PrizePins();
 		Poster->Signed=Poster->Mounted();
-		OpeningFloat = FMath::Clamp(OpeningFloat + NetTill() - Counter->QuotaCents() - (bBoughtAlarm ? 250 : 0), 0, 1000000);
+		OpeningFloat = FMath::Clamp(BuyingCash() - Counter->QuotaCents(), 0, 1000000);
 		bOwnAlarm |= bBoughtAlarm;
 		ClosedAtClockIn = Counter->ClosedAccounts();
 		if (Counter->EscapedAliens() > 0) ++HuntsSurvived;
@@ -1147,6 +1238,12 @@ void FS47MidnightShift::OpenReport()
 	if (!Notices.IsEmpty()) Rows.Add(Small(Notices));
 	const FString SensorNote=Station->SensorReport();
 	if (!SensorNote.IsEmpty()) Rows.Add(Small(SensorNote));
+	if (!Station->GroceryOrderSlip().IsEmpty())
+	{
+		Rows.Add(Small(Station->GroceryOrderSlip()));
+		if(bPassed) Rows.Add(Small(FString::Printf(TEXT("Signed stock handover: %d loose packs at the display. Next opening funds %s."),
+			SignedStock.Remaining,*Money(OpeningFloat))));
+	}
 	const FString StockSheet=Station->StockCountReport();
 	if (!StockSheet.IsEmpty()) Rows.Add(Small(StockSheet));
 	const FString EventNote=Station->EventsReport();
@@ -1388,7 +1485,7 @@ void FS47MidnightShift::OpenStockSheet(int32 Row)
 	const auto Controls=Col({
 		Small(TEXT("BACKROOM  /  STOCK SHEET")), Text(Station->StockBinName(Row)),
 		Small(TEXT("Count the packs you see.")),
-		Two(Choices[0],Choices[1]), Two(Choices[2],Choices[3]), Choices[4],
+		Two(Choices[0],Choices[1]), Two(Choices[2],Choices[3]), Two(Choices[4],Choices[5]),
 		SNew(STextBlock).Text(FText::FromString(Station->StockCountStatus(Row)))
 			.Font(S47Game::Type(18.f)).ColorAndOpacity(S47Game::C(0xe8dfc5)).AutoWrapText(true),
 		Button(TEXT("Pick one pack for the shop"),[Weak,Row]{

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "S47MidnightRetail.h"
 
 class US47Main;
 class UPrimitiveComponent;
@@ -50,6 +51,7 @@ private:
 	TUniquePtr<class FS47MidnightFuelCard> FuelCard;
 	EStage Stage = EStage::Off;
 	int32 Night = 1, Seed = 0;
+	FS47MidnightStockTake SignedStock;
 	double Remaining = 0, AwaySeconds = 0;
 	bool bAbandoned = false, bDispatched = false, bCaught = false, bPassed = false, bCanWrite = true;
 	FString LastObjective, SaveNotice;
@@ -109,6 +111,8 @@ private:
 	void OpenStationBook();
 	FS47MidnightReview StoreReview() const;
 	int32 WholesaleNet() const;
+	int32 GroceryPrice() const;
+	int32 BuyingCash() const;
 	int32 NetTill() const;
 	TArray<FString> ClosedAtClockIn;
 	int32 OpeningFloat = 300;

@@ -19,6 +19,9 @@ ROUTES = {
     "voice": (1, ["SpeechTest", "VoiceTest"], "voiced syllables at the customer, greeting and reply sounded once, silence after returning"),
     "tall-quiet": (3, ["TallClerkTest"], "S47 Midnight tall-clerk PASS: restored circuit, saw stationary clerk, left without contact, one receipt"),
     "tall-provoked": (3, ["TallClerkTest", "TallProvoke"], "S47 Midnight tall-clerk PASS: restored circuit, waited for door, hit stationary clerk, verified pursuit and injury, one receipt"),
+    "order-insufficient": (5, ["OrderFundsTest"], "S47 Midnight order funds PASS:"),
+    "order-carry": (5, ["OrderCarryTest"], "S47 Midnight order carry PASS:"),
+    "order-delivery": (5, ["OrderDeliveryTest"], "S47 Midnight order delivery PASS:"),
     "stock-count": (5, ["StockCountTest"], "S47 Midnight verified backroom: four counted, discrepancy corrected, wrong SKU rejected, one received pack taken by a shopper, receiving $1.50."),
     "rooms": (1, ["RoomsTest"], "S47 Midnight PASS: walked from till through workshop shutter"),
     "backroom-hunt": (1, ["BackroomHuntTest"], "S47 Midnight PASS: backroom tracker saw clerk, entered stockroom and lost sight during north exit"),
@@ -67,7 +70,7 @@ def main():
         parser.error("Pass a separate case slot JSON file with --case-save")
 
     night, flags, marker = ROUTES[args.route]
-    seed = {"stock-count": 61, "stock-payroll": 54}.get(args.route, 47)
+    seed = {"stock-count": 61, "stock-payroll": 54, "order-insufficient": 54, "order-delivery": 54, "order-carry": 54}.get(args.route, 47)
     with HeavyReservation(f"Caliche Night Shift {args.route}") as lease:
         os.environ.update(lease.environment())
         require_idle()
