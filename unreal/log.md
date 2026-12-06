@@ -2564,3 +2564,7 @@ Installert 06.12.2026 kl. 02.10 fra `547afb1135a7c0645aba3716e02f04edf6150129` p
 ## 06.12.2026 kl. 04.03 · Caliche Night Shift d292
 
 Installert 06.12.2026 kl. 04.03 fra `b439be106cfd507defb41c43819f5527a8bb0a2c` på `codex/ufo-historie-runde11-20261128`. I Linux-pakken gikk betjenten fra kassa gjennom verkstedet og begge toalettene, kastet papirrullen og fullførte samme salg etter returen ut bakdøra. På vakt fem ble én feiltelling rettet, én mottatt vare lagt på riktig hylle og tatt av en kunde. Oppgjøret førte $1,50 én gang. Under jakt fulgte alien inn på lageret. Nordveggen brøt sikten mens betjenten gikk rundt dørkarmen. Gårdsplassen har en skiltet vei tilbake til pumpene. Prøvene kjøres på egne profiler. Installasjonen bevarte 328 filer i spillerens Saved.
+
+## 06.12.2026 kl. 05.47 · Caliche Night Shift d293
+
+Installert 06.12.2026 kl. 05.47 fra `ce8625b1be78ef78f1f2d627fa412879f3a42084` på `codex/ufo-historie-runde11-20261128`. Butikkvarene har lesbart trykk, og to betjenter kan dele intervju eller dra gjennom bakrommet. I den pakkede parprøven åpnet gulvbetjenten WC fra innsiden under fellesjakt. Lønnskrav, varemottak og varesvinn har egne linjer i oppgjøret. Installasjonen lot alle 328 personlige lagringsfiler stå urørt.
