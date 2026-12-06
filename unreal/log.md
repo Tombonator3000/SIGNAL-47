@@ -2556,3 +2556,7 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 ## 06.12.2026 kl. 00.24 · Caliche Night Shift d290
 
 Installert 06.12.2026 kl. 00.24 fra `a14a688b8d62fdceccb1816e3f68f6e8a99f3549` på `codex/ufo-historie-runde11-20261128`. På kundevakta kan betjenten stille spørsmål fra fylkesfila, beholde kundens svar og føre det på oppgjøret. Kundene tømmer tre faktiske hyllerader. Spilleren sorterer varene, kan trykke og flytte en plakat og kan bryte kontakten etter et angrep for å forbinde en skade. En annen spiller kan delta fra fylkes-PC-en. Seks isolerte ruter besto i Linux-pakken. To spillprosesser delte kvittering, stans i handelen og gjentilkobling. Installert selvtest besto 10582 sjekker. Filkontrollen bekreftet 328 uendrede filer i spillerens Saved.
+
+## 06.12.2026 kl. 02.10 · Caliche Night Shift d291
+
+Installert 06.12.2026 kl. 02.10 fra `547afb1135a7c0645aba3716e02f04edf6150129` på `codex/ufo-historie-runde11-20261128`. Betjenten kan ta imot et fysisk kort ved skanneren og se kunden gå ut med vareposen. Hender og pistol deler et utstyrsbelte. Ved sikting får én kunde eller vare et omriss. En annen spiller kan delta fysisk ved disken. Sju isolerte ruter besto i Linux-pakken. Skadedyrvakta ble prøvd både ved full fangst og ved tidsavbrudd. To separate spillprosesser delte én kvittering på 2,90 dollar etter at gulvbetjenten kom inn midt i handelen. Den installerte selvtesten besto 10582 sjekker. Alle 328 filene i spillerens Saved var uendret.

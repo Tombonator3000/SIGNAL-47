@@ -6,6 +6,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Caliche Night Shift i 0.9.291 (d291)
+
+Installert 06.12.2026 kl. 02.10 fra `547afb1135a7c0645aba3716e02f04edf6150129` på `codex/ufo-historie-runde11-20261128`. Betjenten kan ta imot et fysisk kort ved skanneren og se kunden gå ut med vareposen. Hender og pistol deler et utstyrsbelte. Ved sikting får én kunde eller vare et omriss. En annen spiller kan delta fysisk ved disken.
+
+Sju isolerte ruter besto i Linux-pakken. Skadedyrvakta ble prøvd både ved full fangst og ved tidsavbrudd. To separate spillprosesser delte én kvittering på 2,90 dollar etter at gulvbetjenten kom inn midt i handelen. Den installerte selvtesten besto 10582 sjekker. Alle 328 filene i spillerens Saved var uendret.
+
 ## Caliche Night Shift i 0.9.290 (d290)
 
 Installert 06.12.2026 kl. 00.24 fra `a14a688b8d62fdceccb1816e3f68f6e8a99f3549` på `codex/ufo-historie-runde11-20261128`. På kundevakta kan betjenten stille spørsmål fra fylkesfila, beholde kundens svar og føre det på oppgjøret. Kundene tømmer tre faktiske hyllerader. Spilleren sorterer varene, kan trykke og flytte en plakat og kan bryte kontakten etter et angrep for å forbinde en skade. En annen spiller kan delta fra fylkes-PC-en.
