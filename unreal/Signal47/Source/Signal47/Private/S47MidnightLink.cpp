@@ -1464,7 +1464,8 @@ void FS47MidnightLink::TestTick(US47Main* M)
 		Next=Now+.025;
 		const FVector2D Here(W->Pos.X,W->Pos.Z);
 		static int32 Leg=0;
-		static const FVector2D Inbound[]={{7980.65,2072.10},{7980.65,2067.20},{7982.35,2067.20},{7985.90,2067.20},
+		static const FVector2D Inbound[]={{7980.65,2072.10},{7980.65,2076.73},{7978.53,2076.73},{7978.53,2072.0},
+			{7977.96,2067.55},{7981.10,2067.20},{7982.35,2067.20},{7985.90,2067.20},
 			{7985.90,2063.25},{7971.30,2063.25},{7971.30,2066.44},{7971.30,2068.36},{7971.36,2072.0},{7970.78,2072.0}};
 		static const FVector2D Across[]={{7970.78,2072.0},{7971.36,2072.0},{7971.36,2069.65},{7970.78,2069.65}};
 		static const FVector2D Outbound[]={{7970.78,2069.65},{7971.30,2069.65},{7971.30,2068.36},{7971.30,2063.25}};
@@ -1521,7 +1522,7 @@ void FS47MidnightLink::TestTick(US47Main* M)
 			if(Bits) { End(false,TEXT("Door opened from guest register")); return; }
 			++Phase;
 		}
-		else if(Phase==5 && Leg==7 && !(Bits & (1<<3)))
+		else if(Phase==5 && Leg==11 && !(Bits & (1<<3)))
 		{
 			static double LastPublicUse=0.;
 			if(Now-LastPublicUse>.5 && Touch(TEXT("Open customer entrance"),3)) LastPublicUse=Now;

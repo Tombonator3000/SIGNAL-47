@@ -303,6 +303,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			const FVector2D Approach[]={{7980.4,2092.18},{7980.4,2094.10},{7980.4,2096.92},
 				{7987.07,2096.92},{7987.07,2067.20},{7985.90,2067.20},{7985.90,2063.25},{7971.30,2063.25},{7971.30,2066.44}};
 			if(Leg<UE_ARRAY_COUNT(Approach)) { if(Walk(Approach[Leg])) ++Leg; break; }
+			if(Leg==UE_ARRAY_COUNT(Approach))
+			{
+				if(!AimUE(S47Three::ToUE(7971.30,7.65,2067.41))) break;
+				Snap(TEXT("rooms-public-entrance")); ++Leg; break;
+			}
 			if(!AimUE(S47Three::ToUE(7971.30,6.516,2067.41))) break;
 			if(Shift->Station->WashroomDoors() & (1<<3)) { NextStop(EStop::Hall); PauseUntil=Now+.8; break; }
 			if(!Pressed && Shift->Prompt().Contains(TEXT("Open customer entrance")) && Use()) Pressed=true;
@@ -403,6 +408,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			{
 				if(!AtMark(TEXT("BackStockCola"))) break;
 				Snap(TEXT("rooms-stockroom")); ++Leg; break;
+			}
+			if(Leg==1)
+			{
+				if(!Walk({7968.80,2075.12},true) || !AimUE(S47Three::ToUE(7966.79,7.73,2075.12))) break;
+				Snap(TEXT("rooms-inside-receiving-exit")); ++Leg; break;
 			}
 			Door(TEXT("BackGoodsDoor"),true,EStop::GoodsExit); break;
 		case EStop::GoodsExit: {

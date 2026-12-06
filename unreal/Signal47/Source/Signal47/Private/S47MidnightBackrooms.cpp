@@ -431,11 +431,30 @@ void FS47MidnightBackrooms::WestWing()
 		Board(.10,.15,.16,D.Width*.5+.065,1.07,TEXT("Chrome"));
 		DoorState(I,false);
 	}
-	Sign(TEXT("CUSTOMER RESTROOMS"),{7971.30,ShopFloor+2.35,2067.338},-90,9.);
-	Sign(TEXT("EXIT  /  PUMPS"),{7971.30,ShopFloor+2.35,2067.483},90,10.);
-	Sign(TEXT("STAFF  /  STOCK"),{7971.38,ShopFloor+2.35,2073.065},-90,10.);
-	Sign(TEXT("GOODS RECEIVING"),{7966.719,ShopFloor+2.35,2075.12},180,10.);
-	Sign(TEXT("EXIT  /  DELIVERIES"),{7966.865,ShopFloor+2.35,2075.12},0,9.);
+	// Separate enamel plates from the masonry. The hood lights the outward face
+	// even with the receiving door closed and keeps the approach out of the glare.
+	for(int32 I:{3,4})
+	{
+		const bool Public=I==3;
+		const FVector Out=Public?FVector(0,0,-1):FVector(-1,0,0);
+		const FVector Face=DoorAt(I,0.,2.35)+Out*.06;
+		auto Trim=[&](double Width,double Height,double Depth,double Up,double Offset,const TCHAR* Mat)
+		{
+			return Box(Face+Out*Offset+FVector(0,Up,0),
+				Public?FVector(Width,Height,Depth):FVector(Depth,Height,Width),Mat);
+		};
+		Trim(1.86,.31,.035,0.,.018,TEXT("SteelDark"));
+		Sign(Public?TEXT("CUSTOMER RESTROOMS"):TEXT("GOODS RECEIVING"),Face+Out*.045,Public?-90.:180.,14.f);
+		Trim(.65,.045,.46,.235,.223,TEXT("Galv"));
+		Tubes.Add(Trim(.49,.023,.12,.202,.37,TEXT("InTube")));
+		const FVector Lamp=Face+Out*.37;
+		Light(Lamp.X,Lamp.Z,Face.Y+.41,3.2,165.);
+		Trim(1.72,.30,.032,0.,-.139,TEXT("SteelDark"));
+		Sign(Public?TEXT("EXIT  /  PUMPS"):TEXT("EXIT  /  DELIVERIES"),
+			Face-Out*.166,Public?90.:0.,12.f);
+	}
+	Box({7971.38,ShopFloor+2.35,2073.062},{1.50,.30,.033},TEXT("SteelDark"));
+	Sign(TEXT("STAFF  /  STOCK"),{7971.38,ShopFloor+2.35,2073.036},-90,12.f);
 	// Guide the customer around the shop gable from the original forecourt; a freestanding
 	// board leaves the original shop facade, window, entrance and checkout untouched.
 	const double SignGrade=M->Player->GroundAt(7985.56,2062.45,4.7);
