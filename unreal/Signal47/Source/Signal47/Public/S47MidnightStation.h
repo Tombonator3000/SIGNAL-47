@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "S47MidnightCrew.h"
 
 class US47Main;
 class UPrimitiveComponent;
@@ -90,10 +91,30 @@ public:
 	FString ReliefBadge() const;
 	void DecideRelief(bool bAdmit);
 	FString EventsReport() const;
+	FString PayrollRoster(bool ReadBoard=false);
+	void AdvancePayrollVisit(int32 ClosedTickets);
+	bool PayrollInReach(UPrimitiveComponent** Target=nullptr) const;
+	FString ReadPayrollClaim();
+	bool CanHoldPayroll() const;
+	bool SettlePayroll(bool Pay);
+	int32 PayrollCost() const;
+	FString PayrollReport() const;
+	bool ExtraClerkView(FVector2D& At,double& Yaw,bool& Slip) const;
+	int32 PayrollPunch() const;
+	bool HeldSlipOnBoard() const;
+	void MirrorExtraClerk(bool Visible,const FVector2D& At,double Yaw,bool Slip,int32 Badge,bool Held);
 	void ShowBasket(FS47MidnightCounter& Counter);
 	int32 ProductSlotInReach() const;
 	bool RegisterInReach() const;
 	void ClearPartner();
+	void ReliefInput(double Height,double Yaw,double Pitch,bool Use);
+	bool TeamHunt() const;
+	bool CrewUnable(int32 Who) const;
+	bool GuestDown() const;
+	FString CrewPrompt(int32 Who) const;
+	FS47MidnightCrewView CrewView() const;
+	void MirrorCrew(const FS47MidnightCrewView& View);
+
 	struct FShopperView
 	{
 		int32 Serial=0, Role=0, Phase=0;
@@ -107,6 +128,8 @@ public:
 	void MirrorPower(bool Powered);
 	int32 WashroomDoors() const;
 	void MirrorWashroomDoors(int32 Bits);
+	int32 WashroomDoorAtView(const FVector& Eye,const FVector& Forward) const;
+	bool SetPartnerWashroomDoor(int32 Index,bool Open,const FVector& Eye,const FVector& Forward);
 	void MirrorSidearm(bool OnTray);
 	static FVector2D GuestCounterSpot();
 	void ShowPartner(const FVector2D& XZ, double Yaw, double Pitch, bool bGuest);
@@ -118,6 +141,9 @@ public:
 #if !UE_BUILD_SHIPPING
 	bool AimForCountyPair(int32 Slot) const;
 	bool PartnerVisibleForTest() const;
+	void PlaceTrackerForCrewTest(int32 Target);
+	bool VisibleTrackerForCrewTest() const;
+	void FacePartnerForCrewTest() const;
 	bool PackedItemForTest(int32 Slot) const;
 #endif
 
@@ -132,6 +158,7 @@ public:
 	bool DriverInReach() const;
 	bool DriverWithinGreetingRange() const;
 	void SpeakDriver(const FString& Words);
+	double DriverReplyLeft() const;
 	void StepDriverSpeech(double Dt);
 #if !UE_BUILD_SHIPPING
 	float DriverMouthForTest() const;
@@ -142,9 +169,12 @@ public:
 	UPrimitiveComponent* ReaderMesh() const;
 	void FocusOn(UPrimitiveComponent* Target);
 #if !UE_BUILD_SHIPPING
+	bool CarriedPrintForTest(UStaticMeshComponent* Pack,FVector& Bag,FVector& Customer,bool& Unblocked) const;
+	bool StockPrintsForTest() const;
 	bool FocusIsOnForTest(const UPrimitiveComponent* Target) const;
 #endif
 	bool TerminalInReach() const;
+	bool TerminalAtView(const FVector& Eye,const FVector& Forward) const;
 	class UStaticMeshComponent* CountyMonitor() const;
 	void TripShopCircuit();
 	bool ShopPowerOut() const;

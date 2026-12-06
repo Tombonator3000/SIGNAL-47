@@ -16,6 +16,11 @@ ROUTES = {
     "stock-count": (5, ["StockCountTest"], "S47 Midnight verified backroom: four counted, discrepancy corrected, wrong SKU rejected, one received pack taken by a shopper, receiving $1.50."),
     "rooms": (1, ["RoomsTest"], "S47 Midnight PASS: walked from till through workshop shutter"),
     "backroom-hunt": (1, ["BackroomHuntTest"], "S47 Midnight PASS: backroom tracker saw clerk, entered stockroom and lost sight during north exit"),
+    "fullwalk-goods": (1, ["FullWalkTest", "CardPixelTest", "PackageTest"], "S47 Midnight full walk PASS:"),
+    "packaged-goods": (1, ["PackageTest"], "S47 Midnight PASS: printed shelf, individually selected products and same bag carried away on a $3.69 receipt"),
+    "stock-payroll": (5, ["StockCountTest", "CopyTest", "CopyPay"], "S47 Midnight verified night-five ledgers:"),
+    "employee-copy": (6, ["CopyTest"], "S47 Midnight verified: signed payroll held $0.00 after title"),
+    "employee-pay": (6, ["CopyTest", "CopyPay"], "S47 Midnight verified: signed payroll paid $1.00 after title"),
     "fullwalk": (1, ["FullWalkTest", "CardPixelTest"], "S47 Midnight full walk PASS:"),
     "paper": (4, ["WalkTest", "PaperTest", "CardPixelTest"], "S47 Midnight walk PASS:"),
     "pc": (1, ["CountyPCTest"], "S47 Midnight verified: physical county CRT"),
@@ -56,7 +61,7 @@ def main():
         parser.error("Pass a separate case slot JSON file with --case-save")
 
     night, flags, marker = ROUTES[args.route]
-    seed = 61 if args.route == "stock-count" else 47
+    seed = {"stock-count": 61, "stock-payroll": 54}.get(args.route, 47)
     with HeavyReservation(f"Caliche Night Shift {args.route}") as lease:
         os.environ.update(lease.environment())
         require_idle()

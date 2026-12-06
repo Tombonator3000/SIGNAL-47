@@ -13,6 +13,8 @@ public:
 	void Tick();
 	void BeginShift();
 	void ShareCheckedDocument();
+	bool InterviewBusy() const;
+	void PublishAnswer(const FString& Line, bool CountyAsked);
 	FString FloorPrompt(class UPrimitiveComponent** Target=nullptr) const;
 	void FloorUse();
 	void Stop();

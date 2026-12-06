@@ -4,6 +4,7 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "S47Audio.h"
 #include "S47Main.h"
+#include "S47MidnightStation.h"
 #include "S47Props.h"
 #include "S47Three.h"
 #include "S47Walker.h"
@@ -160,16 +161,25 @@ void FS47MidnightBackrooms::DoorState(int32 I,bool Open)
 }
 int32 FS47MidnightBackrooms::FacingDoor() const
 {
-	if(!M.IsValid() || !M->Player) return INDEX_NONE;
+	return M.IsValid() && M->Player ? FacingDoor(M->Player->EyeUE(),M->Player->ForwardUE()) : INDEX_NONE;
+}
+int32 FS47MidnightBackrooms::FacingDoor(const FVector& Eye,const FVector& Forward) const
+{
+	const FVector P=S47Three::ToThree(Eye);
+	if(!M.IsValid() || P.Y<Deck+.4 || P.Y>Deck+2.05) return INDEX_NONE;
 	for(int32 I=0;I<2;++I)
 	{
-		const FVector At=Room(I,2.27,1.07,5.70), P=M->Player->Pos;
-		if(FMath::Abs(P.X-At.X)>1.60 || FMath::Abs(P.Z-At.Z)>.65 || FMath::Abs(M->Player->FloorY-Deck)>1.) continue;
+		const FVector At=Room(I,2.27,1.07,5.70);
+		if(FMath::Abs(P.X-At.X)>1.60 || FMath::Abs(P.Z-At.Z)>.65) continue;
 		const FVector Jamb=Room(I,2.27,1.07,6.245);
 		for(const FVector& Target:{At,Jamb})
 		{
-			const FVector To=S47Three::ToUE(Target)-M->Player->EyeUE();
-			if(To.GetSafeNormal().Dot(M->Player->ForwardUE())>.945) return I;
+			const FVector To=S47Three::ToUE(Target)-Eye;
+			if(To.GetSafeNormal().Dot(Forward)>.945)
+			{
+				FHitResult Hit;
+				if(!FS47MidnightStation::VisibleSurface(M.Get(),Eye,S47Three::ToUE(Target),Hit,true) || Hit.Distance+14.>=To.Size()) return I;
+			}
 		}
 	}
 	return INDEX_NONE;
@@ -179,16 +189,39 @@ FString FS47MidnightBackrooms::DoorPrompt() const
 	const int32 I=FacingDoor(); if(I==INDEX_NONE) return {};
 	return (OpenDoors&(1<<I)) ? TEXT("Close washroom door") : TEXT("Open washroom door");
 }
-bool FS47MidnightBackrooms::UseDoor()
+bool FS47MidnightBackrooms::UseDoor(const TOptional<FVector2D>& Partner)
 {
 	const int32 I=FacingDoor(); if(I==INDEX_NONE) return false;
-	const bool Open=(OpenDoors&(1<<I))==0;
-	const FVector At=Room(I,2.27,1.07,5.70), P=M->Player->Pos;
-	// Do not shut a solid panel on the walker's capsule while crossing the threshold.
-	if(!Open && FMath::Abs(P.X-At.X)<.33 && FMath::Abs(P.Z-At.Z)<.79) return true;
+	const FVector P=M->Player->Pos;
+	SetDoor(I,(OpenDoors&(1<<I))==0,FVector2D(P.X,P.Z),Partner);
+	return true;
+}
+bool FS47MidnightBackrooms::SetDoor(int32 I,bool Open,const FVector2D& Clerk,const TOptional<FVector2D>& Partner)
+{
+	if(I<0 || I>=2 || !M.IsValid() || ((OpenDoors&(1<<I))!=0)==Open) return false;
+	const FVector At=Room(I,2.27,1.07,5.70);
+	auto InOpening=[&At](const FVector2D& P){return FMath::Abs(P.X-At.X)<.33 && FMath::Abs(P.Y-At.Z)<.79;};
+	if(!Open && (InOpening(Clerk) || (Partner.IsSet() && InOpening(Partner.GetValue())))) return false;
 	DoorState(I,Open);
 	if(M->Audio) M->Audio->Play(TEXT("door_metal"),.42f,S47Three::ToUE(At),1.12f);
 	return true;
+}
+bool FS47MidnightBackrooms::InWorkArea(const FVector2D& P)
+{
+	auto Box=[&P](double X0,double X1,double Z0,double Z1)
+	{
+		return P.X>=X0 && P.X<=X1 && P.Y>=Z0 && P.Y<=Z1;
+	};
+	// The existing sales floor, workshop, physical doorways and marked service yard.
+	// The adjoining highway and the rest of Caliche remain outside this floor assignment.
+	return Box(7973.25,7982.74,2066.25,2088.00)
+		|| Box(7982.00,7986.10,2083.38,2084.88)
+		|| Box(7983.91,7986.10,2084.52,2088.37)
+		|| Box(7974.20,7986.65,2088.12,2094.80)
+		|| Box(7979.64,7981.16,2094.45,2097.40)
+		|| Box(7979.88,7987.32,2096.65,2097.42)
+		|| Box(7986.69,7987.39,2067.10,2097.30)
+		|| Box(7982.32,7987.39,2066.62,2067.79);
 }
 void FS47MidnightBackrooms::MirrorDoors(int32 Bits)
 {

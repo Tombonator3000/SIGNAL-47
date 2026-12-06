@@ -14,7 +14,10 @@ public:
 	void Stop();
 	void Power(bool On);
 	FString DoorPrompt() const;
-	bool UseDoor();
+	bool UseDoor(const TOptional<FVector2D>& Partner);
+	int32 FacingDoor(const FVector& Eye,const FVector& Forward) const;
+	bool SetDoor(int32 Index,bool Open,const FVector2D& Clerk,const TOptional<FVector2D>& Partner);
+	static bool InWorkArea(const FVector2D& At);
 	int32 DoorBits() const { return OpenDoors; }
 	void MirrorDoors(int32 Bits);
 	static bool Anchor(FName Key,FVector& Stand,FVector& Aim);

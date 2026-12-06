@@ -1,0 +1,86 @@
+"""Lay out the Caliche shop's small printed packages at their physical aspect ratios."""
+import argparse
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+# These numbers are the checkout's existing twelve stock lines.
+GOODS = [
+    None,  # Coffee is already printed on the existing ceramic mug.
+    ("MESA", "CHILE", "CRACKERS", "#dbad46", "#712f22", "#3a482c", "NET WT 6 OZ"),
+    ("CALICHE", "AA", "BATTERIES", "#243f56", "#e6cf88", "#ac4d35", "TWO CELLS"),
+    ("NEW MEXICO", "ROAD", "ATLAS", "#c0ceb1", "#284844", "#b35b40", "1986 EDITION"),
+    ("COUNTY", "WORK", "GLOVES", "#93513a", "#ecdaae", "#463b31", "ONE PAIR"),
+    ("MOTOR SERVICE", "MOTOR", "OIL", "#303f42", "#edc766", "#a34936", "SAE 30"),
+    ("CALICHE", "COLA", "BOTTLING CO.", "#ad3e36", "#f1deaf", "#683629", "12 FL OZ"),
+    ("MOTOR SERVICE", "LAMP", "FUSE", "#c0b694", "#274442", "#915137", "FUSE LINK"),
+    ("NEW MEXICO", "MESA", "POST CARDS", "#c18f61", "#403c34", "#536f6e", "SUNSET SERIES"),
+    ("CALICHE", "HOSE", "TAPE", "#497071", "#f0dbb5", "#364541", "REPAIR ROLL"),
+    ("MESA", "SALTED", "PEANUTS", "#aa4934", "#efd88e", "#553a2c", "NET WT 3 OZ"),
+    ("MOTOR SERVICE", "FLASH", "LIGHT BULB", "#dfc068", "#333e45", "#747652", "ONE BULB"),
+]
+SIZE=256
+
+def face(fonts, sku):
+    brand, name, sub, ground, ink, accent, detail=GOODS[sku]
+    im=Image.new("RGB",(SIZE,SIZE),ground)
+    d=ImageDraw.Draw(im)
+    def type_line(text,y,height,width,colour,face="Oswald-Medium.ttf"):
+        size=height
+        while size>6:
+            font=ImageFont.truetype(str(fonts/face), size)
+            if d.textlength(text,font=font)<=width:break
+            size-=1
+        d.text((128,y),text,font=font,fill=colour,anchor="mt",stroke_width=0)
+    # Repeated border and diagonal stock bands were printed on the same paper as the title.
+    d.rectangle((8,8,247,247),outline=ink,width=3)
+    d.rectangle((12,12,243,40),fill=ink)
+    type_line(brand,16,22,212,ground)
+    if sku==1: # Two peppers above the name of the cracker.
+        for x,y in ((75,1),(135,5)):
+            d.polygon([(x,48+y),(x+13,47+y),(x+19,54+y),(x+35,57+y),(x+50,52+y),(x+39,65+y),(x+24,70+y),(x+11,65+y)],fill=ink)
+            d.line((x+2,51+y,x-7,43+y,x-13,45+y),fill=accent,width=4)
+    elif sku==2:
+        for x in (83,133):
+            d.rectangle((x,52,x+34,69),fill=ink); d.rectangle((x+34,56,x+40,64),fill=ink)
+            d.line((x+9,60,x+20,60),fill=ground,width=3); d.line((x+15,55,x+15,66),fill=ground,width=3)
+    elif sku in (4,7,9):
+        d.polygon([(12,49),(236,49),(212,64),(12,64)],fill=accent)
+        d.polygon([(12,69),(115,69),(94,77),(12,77)],fill=ink)
+    elif sku in (3,8):
+        d.polygon([(12,82),(49,54),(66,67),(96,43),(143,77),(170,64),(210,79),(243,61),(243,91),(12,91)],fill=accent)
+    elif sku in (5,11):
+        for x in (13,39,65,91):
+            d.polygon([(x,47),(x+18,47),(x+8,77),(x-7,77)],fill=accent)
+    else:
+        for dy in (0,7,14):
+            d.arc((37,52+dy,217,93+dy),180,360,fill=accent,width=3)
+    type_line(name,86,87 if len(name)<=4 else 78,216,ink)
+    type_line(sub,165,35,214,ink)
+    d.line((24,210,232,210),fill=ink,width=3)
+    type_line(detail,216,20,205,ink)
+    return im
+
+def paint(fonts, output):
+    atlas=Image.new("RGB",(1024,1024),"#645548")
+    for sku in range(1,len(GOODS)):
+        atlas.paste(face(fonts,sku),((sku%4)*SIZE,(sku//4)*SIZE))
+    # Fourth row is used by the faces that cannot carry the large title.
+    for col,(ground,ink) in enumerate([("#b2a58a","#826e54"),("#b3afa7","#737470"),("#eee2bf","#aba28b"),("#cdba88","#9a8559")]):
+        swatch=Image.new("RGB",(256,256),ground)
+        d=ImageDraw.Draw(swatch)
+        if col==1: # stamped, not emissive, can lid
+            for inset in (16,23):d.ellipse((inset,inset,255-inset,255-inset),outline=ink,width=3)
+            d.rounded_rectangle((106,75,151,154),radius=14,outline=ink,width=7)
+        elif col==0: # end flap
+            d.line((0,8,128,58,255,8),fill=ink,width=3)
+            d.line((0,247,128,198,255,247),fill=ink,width=3)
+        elif col==2: # folded pages
+            for y in range(18,255,13): d.line((0,y,255,y),fill=ink,width=1)
+        atlas.paste(swatch,(col*256,768))
+    output.parent.mkdir(parents=True,exist_ok=True)
+    atlas.save(output)
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("font_dir",type=Path);parser.add_argument("output",type=Path)
+    args=parser.parse_args();paint(args.font_dir,args.output)

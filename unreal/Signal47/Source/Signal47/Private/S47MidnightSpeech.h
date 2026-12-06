@@ -14,6 +14,7 @@ public:
 	void Step(double Dt);
 	void Stop();
 	bool Speaking() const { return Remaining>0.; }
+	double SecondsLeft() const { return FMath::Max(0.,Remaining-Elapsed); }
 	float MouthOpen() const;
 private:
 	TWeakObjectPtr<UPoseableMeshComponent> Skin;
