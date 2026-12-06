@@ -22,6 +22,7 @@ public:
 	void Begin();
 	void BeginCountyFloor();
 	bool IsCountyFloor() const { return bCountyFloor; }
+	bool SharedHuntRunning() const;
 	void Step(double Dt);
 	void Stop();
 	void Use();
@@ -74,6 +75,8 @@ private:
 #endif
 	bool bTalking = false, bRunSheetOpen = false, bGreeted = false;
 	void SpeakCurrentLine();
+	bool AskCountyFile(int32 File, ES47MidnightAction Field, bool CountyAsked);
+	bool CanAskDriver() const;
 	FString SpokenLine;
 	void OpenTerminal(bool ReviewsPage=false);
 	TWeakPtr<class SS47ScreenView> CountyScreen;
@@ -95,6 +98,8 @@ private:
 	void OpenTimecard();
 	void OpenNoticeBoard();
 	void OpenStockSheet(int32 Row);
+	void OpenPayrollClaim();
+	FString SignedPayroll;
 	void OpenDinerEdition();
 	void OpenCardReader(bool LampOn = false);
 	bool ScanPresentedCard(bool* bFirstRead=nullptr);

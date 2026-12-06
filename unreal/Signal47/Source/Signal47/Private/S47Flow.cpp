@@ -2411,7 +2411,7 @@ void US47Flow::OpenPause()
 		O.Chapter = TEXT("BONUS SHIFT");
 		O.Clock = M->Story ? M->Story->Clock() : -1;
 		O.Place = PlaceName();
-		O.Objective = TEXT("Restart or leave to discard the current shift. Completed nights are kept on the station roster.");
+		O.Objective = M->Midnight->SharedHuntRunning() ? TEXT("Your colleague and the tracker are still in the station. The hunt continues while this menu is open.") : TEXT("Restart or leave to discard the current shift. Completed nights are kept on the station roster.");
 		O.OnResume = Resume;
 		O.OnTitle = [this, Resume] { Resume(); ToTitle(); };
 		if(!M->Midnight->IsCountyFloor()) O.OnRestartShift = [this, Resume] { Resume(); StartMidnight(); };

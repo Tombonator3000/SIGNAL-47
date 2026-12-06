@@ -1,4 +1,5 @@
 #include "S47MidnightShift.h"
+#include "S47ThreatNavigation.h"
 #include "S47MidnightPoster.h"
 #include "S47MidnightPests.h"
 #include "S47CaseFieldTest.h"
@@ -6,6 +7,8 @@
 #include "S47Main.h"
 #include "S47Keys.h"
 #include "S47MidnightCounter.h"
+#include "S47MidnightPackaging.h"
+#include "Components/StaticMeshComponent.h"
 #include "S47MidnightReview.h"
 #include "S47MidnightTerminal.h"
 #include "Widgets/Input/SEditableTextBox.h"
@@ -73,6 +76,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool ShortSweep=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightPestTimeout"));
 	static const bool DinerNight = FParse::Param(FCommandLine::Get(),TEXT("S47MidnightDinerTest"));
 	static int32 DinerStep = 0, DinerTicket = INDEX_NONE;
+	static const bool CopyTest=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCopyTest"));
+	static const bool PayCopy=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCopyPay"));
+	static int32 CopyStep=0, CopyTickets=0, CopyNet=0;
+	static FString CopyCarbon;
 	static const bool Rating=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightShopReviewTest"));
 	static int32 ShopAction=0;
 	static FString LocalStatement, AlienStatement, DisputedField, ExpectedField;
@@ -91,6 +98,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool WrongCustomer = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightWrongCustomerTest"));
 	static double Started = FPlatformTime::Seconds(), Next = 0., LastProgress = Started;
 	static const bool StockCount=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightStockCountTest"));
+	static const bool PayrollStock=StockCount && CopyTest;
 	static bool StockTripDone=false;
 	static const bool Injury = FParse::Param(FCommandLine::Get(),TEXT("S47MidnightInjuryTest"));
 	static const bool Brace = FParse::Param(FCommandLine::Get(),TEXT("S47MidnightBraceTest"));
@@ -509,7 +517,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		PriorActive = M->Flow->Saves.Active();
 		PriorCases = M->Flow->Saves.List().Num();
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
-		if(StockCount && (M->Midnight->Night!=5 || M->Midnight->Seed!=61)) { Fail(TEXT("Stock count fixture requires shift five, seed 61")); return; }
+		if(StockCount && (M->Midnight->Night!=5 || M->Midnight->Seed!=(PayrollStock ? 54 : 61) || (PayrollStock && !PayCopy))) { Fail(TEXT("Wrong night-five stock timecard")); return; }
+		if(CopyTest && !PayrollStock && (M->Midnight->Night!=6 || M->Midnight->Seed!=47)) { Fail(TEXT("Payroll fixture requires seed 47 and shift six")); return; }
 		if(Pests && M->Midnight->Night!=4) { Fail(TEXT("Packrat sweep requires a shift-four timecard")); return; }
 		if((DinerNight || Rating) && M->Midnight->Night!=2) { Fail(TEXT("Diner closure fixture requires shift two")); return; }
 		if(Wire && M->Midnight->Night!=12) { Fail(TEXT("County wire fixture requires a shift-12 timecard")); return; }
@@ -535,9 +544,20 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(PrintStep!=5 || Saved.Board!=0 || Saved.Style!=2 || Saved.Message!=TEXT("Cold soda after dark")) { Fail(TEXT("Rehung print did not survive signed night")); return; }
 			UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: letterpress to crew rail, move to customer counter, signed poster survives title"));
 		}
+		if(CopyTest && (CopyStep!=7 || CopyCarbon.IsEmpty() || M->Midnight->SignedPayroll!=CopyCarbon || M->Midnight->Station->PayrollCost()))
+		{ Fail(TEXT("Signed payroll carbon did not survive title or was debited on the next shift")); return; }
 		if (BuyAlarm && !M->Midnight->bOwnAlarm) { Fail(TEXT("Purchased approach bell missing after title return")); return; }
 		if (M->Midnight->HuntsSurvived != (Hunt ? 1 : 0)) { Fail(TEXT("Hunt history did not match the timecard")); return; }
-		if (M->Midnight->Night != (Roster ? 14 : StockCount ? 6 : Pests ? 5 : (DinerNight || Rating) ? 3 : 2)) { Fail(TEXT("Next shift did not survive a return to title")); return; }
+		if (M->Midnight->Night != (Roster ? 14 : StockCount ? 6 : CopyTest ? 7 : Pests ? 5 : (DinerNight || Rating) ? 3 : 2)) { Fail(TEXT("Next shift did not survive a return to title")); return; }
+		if(CopyTest)
+		{
+			const TCHAR* Receipt=PayCopy ? TEXT("second opening claim signed; $1.00 removed from drawer.")
+				: TEXT("duplicate punch held against the original; $0.00 paid.");
+			if(!CopyCarbon.EndsWith(Receipt)) { Fail(TEXT("Wrong signed payroll disposition on next timecard")); return; }
+			if(PayrollStock) UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified night-five ledgers: $1.50 receiving, one hand-stocked pack taken, $1.00 duplicate payroll paid once; signed carbon retained"));
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified: signed payroll %s after title, same receipt: %s"),
+				PayCopy ? TEXT("paid $1.00") : TEXT("held $0.00"),*M->Midnight->SignedPayroll);
+		}
 		if (Till)
 		{
 			if (!EarlyPaymentBlocked || !SawConversation || !PaidAtRegister || WheelStep!=4 ||
@@ -583,7 +603,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	auto CheckMapPacket = [&]() {
 		if (LastPacket == S->Counter->Completed() || !ClickChoice(A::InspectPacket)) return false;
 		LastPacket=S->Counter->Completed(); ++PacketsChecked;
-		if (!S->Counter->LatestDetail().Contains(TEXT("PAID AT PUMP")))
+		const bool PaidPacket=S->Counter->LatestDetail().Contains(TEXT("PAID AT PUMP"));
+		if (StockCount && LastPacket!=(PaidPacket ? 1 : (PayrollStock ? 2 : 4)))
+		{ Fail(FString::Printf(TEXT("Wrong map receipt on customer %d, paid %d"),LastPacket+1,PaidPacket)); return true; }
+		if (!PaidPacket)
 		{
 			if (!ClickChoice(A::HoldPacket)) Fail(TEXT("The unreceipted packet could not be held"));
 			else ++PacketsHeld;
@@ -607,6 +630,52 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (ShotDir.StartsWith(TEXT("/tmp/")) || ShotDir.StartsWith(FPlatformProcess::UserDir()))
 			FScreenshotRequest::RequestScreenshot(ShotDir / (FString(Name) + TEXT(".png")), true, false);
 	};
+	static const bool PackageTest=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightPackageTest"));
+	static int32 PackageStep=0;
+	static TWeakObjectPtr<UStaticMeshComponent> AAPack;
+	if (PackageTest && (PackageStep>0 || (S->Stage==Stage::Serving && S->Station->AtCounter())))
+	{
+		auto AimShot=[&](const TCHAR* Mark) {
+			if (!StandAt(M,Mark)) { Fail(TEXT("Missing grocery camera anchor")); return; }
+			Next=Now+.45; ++PackageStep;
+		};
+		auto Capture=[&](const TCHAR* Name) { Shot(Name); Next=Now+.5; ++PackageStep; };
+		switch (PackageStep)
+		{
+			case 0:
+				if (S->Night!=1 || S->Seed!=47 || S->Counter->BasketSize()!=3 ||
+					S->Counter->ProductOnTicket(0)!=2 || S->Counter->ProductOnTicket(1)!=0 || S->Counter->ProductOnTicket(2)!=1)
+				{ Fail(TEXT("Expected AA cells, coffee and chile crackers on the opening ticket")); return; }
+				AAPack=Cast<UStaticMeshComponent>(S->Station->ProductMesh(0));
+				if (!S47MidnightPackaging::HasPrint(AAPack.Get(),2) ||
+					!S47MidnightPackaging::HasPrint(Cast<UStaticMeshComponent>(S->Station->ProductMesh(2)),1) || !S->Station->StockPrintsForTest())
+				{ Fail(TEXT("Physical shelf or checkout uses a missing or foreign wrapper")); return; }
+				S->bSuppressFocusForTest=true; AimShot(TEXT("CustomerTarget")); break;
+			case 1: Capture(TEXT("packages-driver")); break;
+			case 2: AimShot(TEXT("Merchandise")); break;
+			case 3: Capture(TEXT("packages-counter")); break;
+			case 4: AimShot(TEXT("ShelfCrackers")); break;
+			case 5: Capture(TEXT("packages-shelf")); S->bSuppressFocusForTest=false; break;
+			case 6: if (Use(TEXT("Merchandise3"),TEXT("Scan and bag Chile crackers"))) ++PackageStep; break;
+			case 7: if (Use(TEXT("Merchandise"),TEXT("Scan and bag AA batteries"))) { ++PackageStep; Next=Now+.5; } break;
+			case 8:
+				if (!S->Station->PackedItemForTest(0) || S->Counter->BaggedCount()!=2 || !S47MidnightPackaging::HasPrint(AAPack.Get(),2))
+				{ Fail(TEXT("Bagged cells no longer have the same physical printed pack")); return; }
+				Capture(TEXT("packages-in-bag")); break;
+			case 9: if (Use(TEXT("Merchandise2"),TEXT("Scan and bag Coffee"))) ++PackageStep; break;
+			case 10: if (Use(TEXT("CashRegister"),TEXT("Ring up sale"))) ++PackageStep; break;
+			case 11:
+			{
+				FVector Bag, Customer; bool ClearView=false;
+				if (S->Counter->Completed()!=1 || S->Counter->SalesCents()!=369 || !S->Station->CarriedPrintForTest(AAPack.Get(),Bag,Customer,ClearView)
+					|| !S47MidnightPackaging::HasPrint(AAPack.Get(),2))
+				{ Fail(TEXT("Pack or the $3.69 receipt was lost during handover")); return; }
+				UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: printed shelf, individually selected products and same bag carried away on a $3.69 receipt"));
+				Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); break;
+			}
+		}
+		return;
+	}
 	static const bool FocusRun=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightFocusTest"));
 	static int32 FocusStep=0;
 	if (FocusRun && FocusStep<10 && S->Stage==Stage::Serving && S->Station->AtCounter() && !S->Counter->Completed())
@@ -812,6 +881,57 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				{ Fail(TEXT("Greeting restarted when returning to the same waiting customer")); return; }
 				UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: guarded greeting on entering the counter, living reply changed the face material, lips settled and greeting did not repeat"));
 				Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); return;
+			}
+		}
+	}
+	if(CopyTest && S->Stage!=Stage::Timecard && CopyStep<7)
+	{
+		FVector2D Visitor; double Yaw=0.; bool HasSlip=false;
+		if(S->Station->ExtraClerkView(Visitor,Yaw,HasSlip))
+		{
+			const auto Speak=[&]()
+			{
+				// Pick a real unblocked standing point beside the visible actor, using the live movement geometry.
+				auto* Player=M->Player.Get();
+				for(const FVector2D& Offset : {FVector2D(0.,1.15),FVector2D(1.15,0.),FVector2D(0.,-1.15),FVector2D(-1.15,0.)})
+				{
+					const FVector2D Stand=Visitor+Offset;
+					if(!Player->Walkable(Stand.X,Stand.Y) || !FS47ThreatNavigation::SegmentClear(Visitor,Stand,M->Web->Colliders(),.18)) continue;
+					Player->Place(Stand.X,Stand.Y,0.);
+					const FVector D(Visitor.X-Stand.X,Player->GroundAt(Visitor.X,Visitor.Y,5.446)+1.15-Player->FloorY-Player->Eye,Visitor.Y-Stand.Y);
+					Player->Yaw=FMath::Atan2(-D.X,-D.Z);
+					Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+					break;
+				}
+				if(!S->Prompt().Contains(TEXT("Ask the other clerk")) || Now-LastUse<S47Keys::UseDebounce()+.05 || !Player->OnUse) return false;
+				LastUse=Now; Player->OnUse(TEXT("midnight:station")); return M->UI->Modal();
+			};
+			switch(CopyStep)
+			{
+				case 0:
+					if(!HasSlip) { Fail(TEXT("Uniformed claimant appeared without a paper slip")); return; }
+					if(!Speak()) return;
+					CopyNet=S->NetTill(); CopyTickets=S->Counter->Completed();
+					if(PayrollStock && (!StockTripDone || S->Station->ExtraDutyCents()!=150
+						|| !S->Station->StockCountReport().Contains(TEXT("Taken by shoppers: 1."))))
+					{ Fail(TEXT("Payroll claimant arrived before the signed delivery and the customer's hand-stocked sale")); return; }
+					if(Click(TEXT("Hold duplicate slip against drawer sheet"))) { Fail(TEXT("Uncompared filing was accepted")); return; }
+					Shot(TEXT("clerk-with-duplicate-punch")); ++CopyStep; return;
+				case 1: if(Click(TEXT("Leave the slip unsigned"))) ++CopyStep; return;
+				case 2: if(Use(TEXT("NoticeBoard"),TEXT("Read shift notices"))) ++CopyStep; return;
+				case 3: if(!S->Station->CanHoldPayroll()) { Fail(TEXT("Original punch unavailable from board")); return; }
+					M->UI->Close(); ++CopyStep; return;
+				case 4: if(Speak()) ++CopyStep; return;
+				case 5:
+					if(!Click(PayCopy ? TEXT("Pay the extra opening claim  /  $1.00") : TEXT("Hold duplicate slip against drawer sheet"))) return;
+					if(S->NetTill()!=CopyNet-(PayCopy?100:0) || S->Station->PayrollCost()!=(PayCopy?100:0)
+						|| S->Counter->Completed()!=CopyTickets || S->Station->HeldSlipOnBoard()==PayCopy)
+					{ Fail(TEXT("Duplicate payroll changed the wrong ledger, changed a customer or settled twice")); return; }
+					CopyCarbon=S->Station->PayrollReport(); ++CopyStep; return;
+				case 6:
+					if(HasSlip!=PayCopy) { Fail(TEXT("Departing clerk carried the wrong pay slip")); return; }
+					if(S->Station->PayrollInReach() || S->NetTill()!=CopyNet-(PayCopy?100:0)) { Fail(TEXT("Settled visitor still accepts payroll")); return; }
+					++CopyStep; return;
 			}
 		}
 	}
@@ -1127,6 +1247,13 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				{
 					if(S->Counter->SalesCents()!=Sales+Total || S->Counter->Completed()!=Tickets+1)
 					{ Fail(TEXT("Register did not settle the complete basket exactly once")); return; }
+					if(StockCount)
+					{
+						constexpr int32 RegularReceipts[]={0,0,284,0,0,159};
+						constexpr int32 PayrollReceipts[]={384,289,0,0,685,0};
+						if(Tickets<0 || Tickets>=UE_ARRAY_COUNT(RegularReceipts) || Total!=(PayrollStock ? PayrollReceipts[Tickets] : RegularReceipts[Tickets]))
+						{ Fail(FString::Printf(TEXT("Stock route posted the wrong receipt on customer %d: %d cents"),Tickets+1,Total)); return; }
+					}
 					++PaidAtRegister; ActionStep=0;
 				}
 			}
@@ -1258,7 +1385,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			break;
 		}
 		default:
-			if ((Mind || Wire || DinerNight || Pests || Rating || StockCount) && CheckMapPacket()) break;
+			if ((Mind || Wire || DinerNight || Pests || Rating || StockCount || CopyTest) && CheckMapPacket()) break;
 			if (Intervention && !ScannedGoods && S->Counter->Completed() == 0)
 			{
 				M->UI->Close(); ActionStep = 7;
@@ -1280,7 +1407,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		break;
 	case Stage::Pump:
-		if ((Intervention || WrongCustomer || Wire || DinerNight || Pests || Rating || StockCount) && PlateStep < 5)
+		if ((Intervention || WrongCustomer || Wire || DinerNight || Pests || Rating || StockCount || CopyTest) && PlateStep < 5)
 		{
 			if (PlateStep == 0)
 			{
@@ -1507,6 +1634,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		else if (Use(TEXT("MorningRide"),TEXT("Hand over closing sheet")) && Roster) Shot(TEXT("roster-complete"));
 		break;
 	case Stage::Report:
+		if(CopyTest && (CopyStep!=7 || S->Station->PayrollReport()!=CopyCarbon || CopyCarbon.IsEmpty() || S->Station->PayrollCost()!=(PayCopy?100:0)))
+		{ Fail(TEXT("Two-clerk encounter missing from closing sheet or pay changed again")); return; }
 		if (Rating)
 		{
 			const FString Feedback=FString::Join(S->Reviews,TEXT("\n"));
@@ -1521,9 +1650,13 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if (!StockTripDone || !Sheet.Contains(TEXT("Corrected discrepancies: 1. Packs shelved by hand: 1. Taken by shoppers: 1.")) ||
 				S->Station->ExtraDutyCents()!=150 || !S->Station->RetailVisibleForTest())
 			{ Fail(TEXT("Closing stock sheet, visible stock or receiving fee did not reconcile: ")+Sheet); return; }
-			// Seed 61 has two paying customers on shift five, with receipts of $2.84 and $1.59.
-			if (PaidAtRegister!=2 || S->Counter->SalesCents()!=443 || S->Counter->QuotaCents()!=400 ||
-				PacketsChecked!=2 || PacketsHeld!=1 || S->Counter->StockLossCents()!=0 || !S->bFleetPosted || S->PlateLoss!=0 || S->NetTill()!=893)
+			// Both shifts earn $3 in duties plus $1.50 for receiving. Only seed 54 pays a $1 duplicate payroll claim.
+			const int32 ExpectedSales=PayrollStock ? 1358 : 443;
+			const int32 ExpectedNet=PayrollStock ? 1708 : 893;
+			if (PaidAtRegister!=(PayrollStock ? 3 : 2) || S->Counter->SalesCents()!=ExpectedSales || S->Counter->QuotaCents()!=(PayrollStock ? 1300 : 400) ||
+				PacketsChecked!=2 || PacketsHeld!=1 || S->Counter->StockLossCents()!=0 || S->Counter->WrongRefusals()!=0 ||
+				!S->bFleetPosted || S->bFleetApproved!=PayrollStock || S->Station->NotedPlate()!=(PayrollStock ? TEXT("KLV 816") : TEXT("TRC 552")) ||
+				S->DispatchLoss!=0 || S->PlateLoss!=0 || S->Station->PayrollCost()!=(PayrollStock ? 100 : 0) || S->NetTill()!=ExpectedNet)
 			{ Fail(FString::Printf(TEXT("Backroom close: sales %d, paid tickets %d, checked/held packets %d/%d, fleet loss %d, stock loss %d, net %d"),
 				S->Counter->SalesCents(),PaidAtRegister,PacketsChecked,PacketsHeld,S->PlateLoss,S->Counter->StockLossCents(),S->NetTill())); return; }
 			UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified backroom: four counted, discrepancy corrected, wrong SKU rejected, one received pack taken by a shopper, receiving $1.50."));

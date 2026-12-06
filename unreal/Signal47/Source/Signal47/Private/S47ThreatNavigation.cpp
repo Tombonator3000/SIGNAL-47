@@ -64,6 +64,14 @@ bool FS47ThreatNavigation::SegmentClear(const FVector2D& A, const FVector2D& B, 
  return NavFinite(A) && NavFinite(B) && FMath::IsFinite(Clearance) && NavClear(A, B, Blocks, Clearance);
 }
 
+bool FS47ThreatNavigation::SegmentClearOnGrid(const FVector2D& A, const FVector2D& B, const TArray<FS47Rect>& Blocks, double Clearance, double Grid)
+{
+ if(!FMath::IsFinite(Grid) || Grid<=0. || Grid>=Clearance) return false;
+ // Rectangles are axis-aligned. Each rounded coordinate can differ from the true
+ // wall contact by half a grid cell. Move the closed edge just outside that range.
+ return SegmentClear(A,B,Blocks,Clearance-Grid*.5-UE_DOUBLE_SMALL_NUMBER);
+}
+
 TArray<FVector2D> FS47ThreatNavigation::FindPath(const FVector2D& From, const FVector2D& To,
  const TArray<FVector2D>& Seeds, const TArray<FS47Rect>& Blocks, double Clearance,
  TFunctionRef<bool(const FVector2D&, const FVector2D&)> CanTraverse)
@@ -245,6 +253,15 @@ bool FS47ThreatNavigation::SelfTest(TArray<FString>& Lines)
    TEXT("a leg through the rail is not clear; a still point off it is"));
  }
 
+ // The guest stands flush with the east face. These are the actual
+ // millimetre-serialized poses, rather than unrounded navigation coordinates.
+ const TArray<FS47Rect> Door={Box(0.,1.0005,0.,2.)};
+ const FVector2D Contact(1.270,1.);
+ Check(SegmentClearOnGrid(Contact,{1.270,1.2},Door,.27,.001) &&
+       SegmentClearOnGrid(Contact,{1.40,1.2},Door,.27,.001) &&
+       !SegmentClearOnGrid(Contact,{1.269,1.2},Door,.27,.001) &&
+       !SegmentClearOnGrid(Contact,{-.4,1.2},Door,.27,.001),
+       TEXT("Replicated clerk can slide along and leave a wall after rounding; entry and crossing stay blocked"));
  const FS47Rect Native = Box(-1, 1, -2, 2);
  auto NativeClear = [&Native, &Domain](const FVector2D& A, const FVector2D& B)
  { return Domain(A, B) && !NavTouches(A, B, Native, .3); };

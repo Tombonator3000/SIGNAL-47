@@ -166,7 +166,7 @@ void US47Main::Step(double Dt)
 	else if (bMidnightTest) S47MidnightTest::Step(this, Dt);
 	if (const TSharedPtr<FS47MidnightShift> Shift = Midnight)
 	{
-		if (bPausedByMenu) { Shift->ClearFocus(); return; }
+		if (bPausedByMenu) { Shift->ClearFocus(); if(Shift->SharedHuntRunning()) Shift->Step(Dt); return; }
 		Shift->Step(Dt);
 		if (Midnight != Shift) return;
 		if (Life) Life->Step(Dt);

@@ -8,6 +8,8 @@
 #include "S47Keys.h"
 #include "S47Main.h"
 #include "S47MidnightStation.h"
+#include "S47MidnightPackaging.h"
+#include "Components/StaticMeshComponent.h"
 #include "S47ThreatNavigation.h"
 #include "S47UI.h"
 #include "S47Walker.h"
@@ -119,7 +121,7 @@ namespace
 
 	enum class ETask
 	{
-		Title, Timecard, NextCustomer, Reader, Printed, Terminal, CountyFile, Driver, RunSheet, InspectTag,
+		Title, Timecard, ObserveShelf, ObserveCarry, NextCustomer, Reader, Printed, Terminal, CountyFile, Driver, RunSheet, InspectTag,
 		CheckTag, CheckRoute, CheckOrder, Decision, Till, Scan, Receipt, Pump, Nozzle, LeftPump,
 		Phone, Dispatch, Carton, OpenCarton, Stock, Cups, Bin, Spill, DryFloor, Ride, Report, BackAtTitle
 	};
@@ -139,6 +141,11 @@ void S47MidnightTest::FullWalk(US47Main* M,double Dt)
 	static FString LastInput, Where, Profile, LastFuel, Closing, LastShelf, NextFacing;
 	static FFootRoute Feet;
 	static FVisitNotes Notes;
+	static const bool WatchPackage=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightPackageTest"));
+	static bool ShelfSeen=false, PackSeen=false, CarrySeen=false, HandoverSeen=false;
+	static TWeakObjectPtr<UStaticMeshComponent> BoughtPack;
+	static FVector OldBag, OldCustomer;
+	static FString PackageFolder;
 	static const bool CheckPixels=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCardPixelTest"));
 	static int32 CapturedVisit=INDEX_NONE;
 	if(Finished) return;
@@ -161,6 +168,8 @@ void S47MidnightTest::FullWalk(US47Main* M,double Dt)
 		if(!M->Flow || M->Mode!=US47Main::EMode::Title) return;
 		Profile=FPaths::ConvertRelativePathToFull(M->Flow->Saves.Dir);
 		if(!Profile.StartsWith(TEXT("/tmp/"))) { Fail(TEXT("isolated /tmp game profile required")); return; }
+		if (WatchPackage && (!FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),PackageFolder) || !PackageFolder.StartsWith(TEXT("/tmp/"))))
+		{ Fail(TEXT("isolated package screenshot directory required")); return; }
 		LastInput=TEXT("CALICHE NIGHT SHIFT");
 		if(M->Flow->SelectMidnightFromTitleForTest()) Move(E::Timecard);
 		return;
@@ -236,8 +245,46 @@ void S47MidnightTest::FullWalk(US47Main* M,double Dt)
 	{
 		case E::Timecard:
 			if(M->UI->Modal() && !Visible().Contains(TEXT("Shift 1   /   Till target"))) { Fail(TEXT("requires first shift")); return; }
-			if(Click(TEXT("Clock in"))) Move(E::NextCustomer);
+			if(Click(TEXT("Clock in"))) Move(WatchPackage?E::ObserveShelf:E::NextCustomer);
 			break;
+		case E::ObserveShelf:
+			if (!Feet.Face(M,TEXT("ShelfCrackers"),Now,Dt,Where)) break;
+			if (!S->Station->StockPrintsForTest()) { Fail(TEXT("Actual shelf and reserve lack matching print")); return; }
+			if (!ShelfSeen)
+			{
+				ShelfSeen=true;
+				FScreenshotRequest::RequestScreenshot(PackageFolder/TEXT("walk-printed-shelf.png"),true,false);
+				UE_LOG(LogTemp,Display,TEXT("S47 package observation: stocked shelf on foot, %.2f metres travelled"),Metres);
+				break;
+			}
+			if (!FScreenshotRequest::IsScreenshotRequested()) Move(E::NextCustomer);
+			break;
+		case E::ObserveCarry:
+		{
+			FVector Bag, Customer; bool ClearView=false;
+			if (!HandoverSeen && S->Stage==Stage::Serving && Now-Since<1.) break;
+			if (!S->Station->CarriedPrintForTest(BoughtPack.Get(),Bag,Customer,ClearView)
+				|| !S47MidnightPackaging::HasPrint(BoughtPack.Get(),2))
+			{ Fail(TEXT("The AA package did not stay attached to the leaving customer's bag")); return; }
+			if (!HandoverSeen) { OldBag=Bag; OldCustomer=Customer; HandoverSeen=true; }
+			const FVector Target=(Customer+Bag)*.5-Walker->EyeUE();
+			const float Yaw=FMath::Atan2(-Target.X,-Target.Y);
+			const float Pitch=FMath::Atan2(Target.Z,FVector2D(Target.X,Target.Y).Size());
+			// Turn the walking camera towards hand and torso. The player stays on the floor behind the register.
+			Walker->Yaw+=FMath::Clamp(FMath::FindDeltaAngleRadians(float(Walker->Yaw),Yaw),float(-2.8*Dt),float(2.8*Dt));
+			Walker->Pitch+=FMath::Clamp(Pitch-float(Walker->Pitch),float(-2.3*Dt),float(2.3*Dt));
+			if (CarrySeen) { if (!FScreenshotRequest::IsScreenshotRequested()) Move(E::Receipt); break; }
+			FVector2D BagPx, PersonPx;
+			int32 Width=0,Height=0; PC->GetViewportSize(Width,Height);
+			auto Framed=[&](FVector2D Pos) { return Pos.X>Width*.12 && Pos.X<Width*.88 && Pos.Y>Height*.14 && Pos.Y<Height*.77; };
+			if (!ClearView || FVector::Dist2D(Customer,OldCustomer)<45. || FVector::Dist(Bag,OldBag)<30. ||
+				!PC->ProjectWorldLocationToScreen(Bag,BagPx) || !PC->ProjectWorldLocationToScreen(Customer,PersonPx) ||
+				!Framed(BagPx) || !Framed(PersonPx)) break;
+			FScreenshotRequest::RequestScreenshot(PackageFolder/TEXT("walk-customer-carrying-pack.png"),true,false);
+			UE_LOG(LogTemp,Display,TEXT("S47 package observation: same AA pack in moving customer's bag, body %.0f,%.0f bag %.0f,%.0f, walked %.0f cm after payment"),
+				PersonPx.X,PersonPx.Y,BagPx.X,BagPx.Y,FVector::Dist2D(Customer,OldCustomer));
+			CarrySeen=true; break;
+		}
 		case E::NextCustomer:
 			if(S->Stage==Stage::Pump) Move(E::Pump);
 			else if(S->Stage==Stage::Dispatch) Move(E::Phone);
@@ -350,13 +397,28 @@ void S47MidnightTest::FullWalk(US47Main* M,double Dt)
 				const FString Amount=Field(Prompt,TEXT("$"),TEXT(" "));
 				if(Amount.IsEmpty()) { Fail(TEXT("register missing sale amount")); return; }
 				CounterCents+=FMath::RoundToInt(100.*FCString::Atod(*Amount));
-				Move(E::Receipt);
+				if (WatchPackage && !Visits)
+				Move(E::ObserveCarry);
+				else Move(E::Receipt);
 			}
 			break;
 		}
 		case E::Scan:
 		{
 			const TCHAR* Marks[]={TEXT("Merchandise"),TEXT("Merchandise2"),TEXT("Merchandise3")};
+			if (WatchPackage && !Visits && !Bagged && !PackSeen)
+			{
+				const FString Prompt=Look(Marks[0]);
+				if (Prompt!=TEXT("Scan and bag AA batteries")) break;
+				BoughtPack=Cast<UStaticMeshComponent>(S->Station->ProductMesh(0));
+				if (!BoughtPack.IsValid() || !S47MidnightPackaging::HasPrint(BoughtPack.Get(),2))
+				{ Fail(TEXT("Targeted AA cells lack their printed wrapper")); return; }
+				if (!S->Station->FocusIsOnForTest(BoughtPack.Get())) break;
+				FScreenshotRequest::RequestScreenshot(PackageFolder/TEXT("walk-targeted-aa-pack.png"),true,false);
+				UE_LOG(LogTemp,Display,TEXT("S47 package observation: AA pack on belt, focus on physical mesh, prompt '%s', %.2f metres"),*Prompt,Metres);
+				PackSeen=true; break;
+			}
+			if (WatchPackage && !Visits && !Bagged && FScreenshotRequest::IsScreenshotRequested()) break;
 			if(Use(Marks[Bagged],TEXT("Scan and bag "))) { LastScanned=Bagged; ++Items; Move(E::Till); }
 			break;
 		}
@@ -445,7 +507,7 @@ void S47MidnightTest::FullWalk(US47Main* M,double Dt)
 				if(Row.Contains(TEXT(": local served"))) ++ReportSales;
 				if(Row.Contains(TEXT(": alien turned away"))) ++ReportRefusals;
 			}
-			if(Visits!=6 || Refused<2 || Sales<1 || Sales+Refused!=Visits || Items<Sales || Placed<1 || Metres<25.
+			if((WatchPackage && (!ShelfSeen || !PackSeen || !CarrySeen)) || Visits!=6 || Refused<2 || Sales<1 || Sales+Refused!=Visits || Items<Sales || Placed<1 || Metres<25.
 				|| ReportSales!=Sales || ReportRefusals!=Refused || Paid.IsEmpty() || FMath::RoundToInt(FCString::Atod(*Paid)*100.)!=CounterCents
 				|| !FuelPrinted || !CalledDispatch || !Sheet.Contains(TEXT("Pump carbon: ")+LastFuel)
 				|| !Sheet.Contains(TEXT("Clocked out. The relief driver signed for the till."))

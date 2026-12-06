@@ -21,6 +21,7 @@ public:
  // PLAY-31-19 (s47.alien.RampFoot): whether the straight segment A..B stays outside every enabled rectangle grown by Clearance, all
  // along it (tangency counts as touching): the rule FindPath's own edges keep, and the one a body's small steps meet on the way.
  static bool SegmentClear(const FVector2D& A, const FVector2D& B, const TArray<FS47Rect>& Blocks, double Clearance);
+ static bool SegmentClearOnGrid(const FVector2D& A, const FVector2D& B, const TArray<FS47Rect>& Blocks, double Clearance, double Grid);
 
  static bool SelfTest(TArray<FString>& Lines);
 };
