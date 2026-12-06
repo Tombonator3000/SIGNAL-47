@@ -1,10 +1,16 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 5. desember 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 6. desember 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
+
+## Caliche Night Shift i 0.9.294 (d294)
+
+Installert 06.12.2026 kl. 07.40 fra `619eb3b3f67c7ed8af7b0bc8f58644abe5a57aab` på `codex/ufo-historie-runde11-20261128`. Når lyset kommer tilbake på tredje vakt, kan du la skikkelsen ved døra stå eller provosere den. På sjette vakt kan du be en besøkende levere tilbake en cola. Lar du vedkommende gå, fører kassa 65 cent i svinn. Under jakt kan jegeren høre skritt bak en vegg. Snik deg bort mens den undersøker der lyden kom fra.
+
+To lokale spillprosesser prøvde kundestemme og skifte av replikk under et delt intervju. Fluktruten ble prøvd med 45 bilder i sekundet. I første pakkeforsøk med fri bildefrekvens fikk jegeren øye på betjenten igjen ved hjørnet. [Spillprøver](/home/tom/scratch-bm/Signal47-day-20261106/d294/verified-functions.json) · [Installasjonskvittering](/home/tom/scratch-bm/Signal47-day-20261106/d294/installed.json)
 
 ## Caliche Night Shift i 0.9.293 (d293)
 

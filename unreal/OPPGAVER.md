@@ -18,6 +18,8 @@ D291 installert 06.12.2026 kl. 02.10 fra `547afb1135a7c0645aba3716e02f04edf61501
 
 D293 er installert 06.12.2026 kl. 05.47 fra `ce8625b1be78ef78f1f2d627fa412879f3a42084`. To betjenter prøvde begge WC-dørene under jakt. Den pakkede vakta viste lagerplukk, påfyll, vare i kundens pose og separat oppgjør for lønn og varemottak. D294 prøver butikksvinn, den høye avløseren etter strømbrudd og lyd i kundeintervjuet.
 
+D294 er installert 06.12.2026 kl. 07.40. Fottrinn, butikkdør og kundestemme er prøvd i Linux-pakken. To lokale spillprosesser prøvde kundestemme og skifte av replikk under et delt intervju. Fluktruten ble prøvd med 45 bilder i sekundet. I første pakkeforsøk med fri bildefrekvens fikk jegeren øye på betjenten igjen ved hjørnet. [Leveringsstatus](../Docs/Active/STATUS.md)
+
 ## Caliche, fysisk kassavakt og serviceklubb, 5. desember
 
 Grunnlag d288 på `4ad22a7c4`. Fire eksisterende arbeidskopier. Kassabetjening og butikkgulv, kundesamtale og skranke-PC har hver sin eier i hovedkopien på `codex/caliche-kassavakt-1205`. Koordinator eier serviceklubb, integrasjon og spilleprøven. Leveringsagenten eier Unreal-køen.

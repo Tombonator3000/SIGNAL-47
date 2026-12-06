@@ -16,6 +16,10 @@ Du arbeider nattskiftet ved bensinstasjonen i Caliche i 1986. En annen spiller k
 | Siste kunde går | Etter en feilgodkjenning får spilleren ett minutt til å sikre inngangene og finne dekning. Kjøpt forvarsel gir 15 sekunder ekstra. En fremmed kommer tilbake fra pumpeøya. | Ståldørene på reservedelsskapene langs vestveggen i verkstedet bryter sikten. Begge ender av skaprekken har en vei ut. En vakt kan ende med at betjenten blir tatt eller forlater området. |
 | Skiftoppgjør | Leser utfallet for hver kunde og sammenholder nettoen med kveldens kassamål. | En overlevd vakt med nådd mål åpner neste vakt. Ved feil kan samme vakt prøves på nytt med samme kundeutvalg. |
 
+### Fottrinn, butikkdør og kundestemme i d294
+
+Når lyset kommer tilbake på tredje vakt, kan du la skikkelsen ved døra stå eller provosere den. På sjette vakt kan du be en besøkende levere tilbake en cola. Lar du vedkommende gå, fører kassa 65 cent i svinn. Under jakt kan jegeren høre skritt bak en vegg. Snik deg bort mens den undersøker der lyden kom fra.
+
 ## Fra gjennomspillingen til vakta i Caliche
 
 Videoreferansen er The Game Archivists gjennomspilling av fullspillet. Tidskodene er omtrentlige. Sammenligningen bygger på bildeutvalg over hele opptaket og tettere utvalg ved kassa, under jakt og ved vaktskifte. Den lokale demoen som er omtalt nedenfor slutter tidligere. [Gjennomspillingen](https://www.youtube.com/watch?v=vezYdsjB8RE).
