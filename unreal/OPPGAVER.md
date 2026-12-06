@@ -2,6 +2,10 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## D298 – To linjer og båndarkivet
+
+Arbeidsgren `codex/dead-air-archive-1206` i eksisterende hovedarbeidskopi. Koordinator har fysisk gange, arkivhyller og integrasjon. Samtaleansvarlig har linjer, meny og sluttutfall. Lydansvarlig har stemme, relé og spoler. Leveringsansvarlig kjører editor-, pakke- og installasjonsprøvene sekvensielt med egne profiler.
+
 ## DEAD AIR COUNTY 6. desember
 
 Levering fullført i samme arbeidskopi på `codex/dead-air-county-1206`. Spillogikk og studio, innringernes stemmer og platesider, samt håndkontrollprøve ble samlet i D297 og prøvd i én Unreal-kø. Den installerte Linux-pakken har begge bonusmodusene. [Status og bilder](../Docs/Active/STATUS.md)

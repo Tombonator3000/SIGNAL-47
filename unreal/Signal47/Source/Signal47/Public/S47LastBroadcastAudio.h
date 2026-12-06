@@ -3,11 +3,12 @@
 #include "CoreMinimal.h"
 
 class FS47AudioBuffer;
+class FS47AudioContext;
 class FS47BufferSourceNode;
 class FS47GainNode;
 class US47Audio;
 
-// Two independent mixer channels for the record deck and the phone line.
+// Independent sources for the music deck, incoming line, and archive player.
 class SIGNAL47_API FS47LastBroadcastAudio
 {
 public:
@@ -15,10 +16,13 @@ public:
 
 	bool Record(int32 Index);
 	double Caller(int32 CallerIndex, int32 LineIndex);
+	double CallerElapsed() const;
+	double Tape(int32 Index);
 	void SetRecordGain(float Gain);
 	void SetCallerGain(float Gain);
 	void Ring(bool bRinging);
 	void StopCaller();
+	void StopTape();
 	void Stop();
 
 private:
@@ -30,9 +34,12 @@ private:
 	};
 
 	TWeakObjectPtr<US47Audio> Owner;
+	TWeakPtr<FS47AudioContext> CallerClock;
+	double CallerStart=0.;
 	TMap<FString, TSharedPtr<FS47AudioBuffer>> Clips;
 	FChannel RecordChannel{nullptr, nullptr, .6f};
 	FChannel CallerChannel;
+	FChannel TapeChannel{nullptr, nullptr, .78f};
 	FChannel RingChannel;
 	int32 RecordIndex = INDEX_NONE;
 

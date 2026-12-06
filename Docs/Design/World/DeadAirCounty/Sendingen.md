@@ -11,3 +11,11 @@ Redningsvalg har følger i samme sending. Etter siste innringer går DJ-en gjenn
 ## Studioet
 
 Bruk det eksisterende 1420 AM-bygget i Caliche. Konsollen står på Earls plass i kontrollrommet, med fjernskriveren i samme rom og båndhylla i arkivet. Kameravinklene bruker byggets definerte arbeidsplasser. Telefon, platevalg, fadere og linjevalg skal kunne betjenes fra sofaplass med håndkontroll. Tekst gjengir replikkene også når lyden er slått av.
+
+## Den fjerde samtalen
+
+Etter de tre første samtalene ringer to linjer samtidig. På begge presenterer Pilar Ortiz seg med samme stemme. Sendetekniker Tomas Vela er drept ved reléstasjonen, og en bil fra fylket venter på operatørens beskjed. Be den som snakker, om å holde røret åpent. Det gir tid til å høre reléet mellom replikkene. Fjernskriveren knytter drapstidspunktet kl. 23.37 til bærebølge 47. Reyes har signert arkivomslaget.
+
+Start platespilleren og åpne musikkfaderen før du forlater bordet. Gå gjennom stasjonen til båndhylla, les etikettene og ta med en spole til klippebenken. Der kan spilleren høre opptaket ferdig, spille det om igjen eller gå tilbake etter et annet bånd. Først ved miksebordet velger spilleren hvem fylkets bil skal følge. Å stole på feil linje eller bryte begge forbindelsene får følger i nattskiftets sluttrapport. Ved en ny sending kan den ekte innringeren sitte på motsatt linje.
+
+Med håndkontroll styrer venstre spak gangen og høyre spak blikket. A brukes ved båndhylla, klippebenken og miksebordet. Med tastatur brukes WASD og E. Hvilken spole operatøren faktisk har hørt, følger med tilbake til miksebordet.

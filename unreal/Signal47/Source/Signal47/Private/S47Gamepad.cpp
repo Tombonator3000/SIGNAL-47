@@ -1,4 +1,5 @@
 #include "S47Gamepad.h"
+#include "S47ArchiveWalk.h"
 #include "S47Startup.h"
 #include "S47DevWaves.h"
 #include "Misc/CommandLine.h"
@@ -177,7 +178,7 @@ namespace
    Device(true); Button(K,true,E.IsRepeat());
    if(!Menu())return false;
    if(K==EKeys::Gamepad_DPad_Up||K==EKeys::Gamepad_DPad_Down||K==EKeys::Gamepad_DPad_Left||K==EKeys::Gamepad_DPad_Right)bPointer=false;
-   if(K==EKeys::Gamepad_FaceButton_Bottom && bPointer) { if(!E.IsRepeat())PointerButton(App,true); return true; }
+   if(K==EKeys::Gamepad_FaceButton_Bottom && bPointer && !S47ArchiveWalk::Active()) { if(!E.IsRepeat())PointerButton(App,true); return true; }
    if(K==EKeys::Gamepad_FaceButton_Right)CancelPointer(App);
    // Route all controllers to the single player's Slate user. B falls back to Escape for
    // legacy panels that do not implement their own Xbox handler (including text-entry panels).
@@ -261,6 +262,7 @@ namespace
   {
    SyncMenu(App);
    SyncCursor(App);
+   if(S47ArchiveWalk::Active()) { bPointer=false; return; }
    if(!AcceptInput()||!Menu()||S47Startup::Blocking())return;
    const FVector2D Stick=S47Gamepad::DeadZone(Right,.22);
    if(!Stick.IsNearlyZero())

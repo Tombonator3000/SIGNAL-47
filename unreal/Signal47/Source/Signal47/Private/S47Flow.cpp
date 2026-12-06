@@ -1,5 +1,7 @@
 #include "S47Flow.h"
 #include "SS47LastBroadcast.h"
+#include "S47ArchiveWalk.h"
+#include "Widgets/Layout/SWidgetSwitcher.h"
 #include "S47TownRemodel.h"
 #include "S47MidnightLink.h"
 #include "S47Nosebleed.h"
@@ -2046,9 +2048,30 @@ void US47Flow::StartLastBroadcast()
  TitleEl.Reset();
  BroadcastView(TEXT("console"));
  TWeakObjectPtr<US47Flow> Self=this;
- auto Desk=S47LastBroadcast::Make([Self] { if (Self.IsValid()) Self->M->UI->Close(); },
-  [Self](FName Spot) { if (Self.IsValid()) Self->BroadcastView(Spot); });
- M->UI->Open(Desk,[Self,PreviousArea] {
+ const auto Studio=SNew(SWidgetSwitcher);
+ const TWeakPtr<SWidgetSwitcher> WeakStudio=Studio;
+ auto Leave=[Self] { if (Self.IsValid()) Self->M->UI->Close(); };
+ auto Explore=[Self,WeakStudio,Leave](TFunction<void(int32)> Result) {
+  const auto Pages=WeakStudio.Pin();
+  if(!Self.IsValid() || !Pages || !Self->M->Player || Pages->GetActiveWidgetIndex()!=0) return;
+  auto Back=[WeakStudio,Result=MoveTemp(Result)](int32 Tape) {
+   if(const auto P=WeakStudio.Pin())
+   {
+    const auto Walk=P->GetActiveWidget();
+    P->SetActiveWidgetIndex(0);
+    if(Walk) P->RemoveSlot(Walk.ToSharedRef());
+    FSlateApplication::Get().SetAllUserFocus(P->GetActiveWidget(),EFocusCause::SetDirectly);
+    Result(Tape);
+   }
+  };
+  const auto Walk=S47ArchiveWalk::Make(Self->M->Player,Self->TitleCamera,MoveTemp(Back),Leave);
+  Pages->AddSlot()[Walk];
+  Pages->SetActiveWidgetIndex(1);
+  FSlateApplication::Get().SetAllUserFocus(Walk,EFocusCause::SetDirectly);
+ };
+ auto Desk=S47LastBroadcast::Make(Leave,[Self](FName Spot) { if (Self.IsValid()) Self->BroadcastView(Spot); },MoveTemp(Explore));
+ Studio->AddSlot()[Desk];
+ M->UI->Open(Studio,[Self,PreviousArea] {
   if (!Self.IsValid()) return;
   S47TownRemodel::SetRadioArchiveReading(false);
   Self->bInRadioStudio=false;

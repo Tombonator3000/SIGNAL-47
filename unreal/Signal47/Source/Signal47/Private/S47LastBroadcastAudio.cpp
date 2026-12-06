@@ -10,8 +10,8 @@ namespace
 	constexpr double LastBroadcastFade = .045;
 	constexpr float LastBroadcastHeadroom = .9f;
 	constexpr int32 LastBroadcastRecords = 2;
-	constexpr int32 LastBroadcastCallers = 3;
-	constexpr int32 LastBroadcastLines = 5;
+	constexpr int32 LastBroadcastCallerLines[] = {5, 5, 5, 4};
+	constexpr int32 LastBroadcastTapes = 3;
 }
 
 FS47LastBroadcastAudio::~FS47LastBroadcastAudio()
@@ -34,9 +34,24 @@ bool FS47LastBroadcastAudio::Record(int32 Index)
 
 double FS47LastBroadcastAudio::Caller(int32 CallerIndex, int32 LineIndex)
 {
-	if (CallerIndex < 0 || CallerIndex >= LastBroadcastCallers || LineIndex < 0 || LineIndex >= LastBroadcastLines) return 0;
+	if (CallerIndex < 0 || CallerIndex >= UE_ARRAY_COUNT(LastBroadcastCallerLines) ||
+	    LineIndex < 0 || LineIndex >= LastBroadcastCallerLines[CallerIndex]) return 0;
 	Ring(false);
+	StopTape();
 	return Play(CallerChannel, FString::Printf(TEXT("caller_%d_%d"), CallerIndex, LineIndex), false);
+}
+
+double FS47LastBroadcastAudio::CallerElapsed() const
+{
+	const auto Clock=CallerClock.Pin();
+	return Clock && CallerChannel.Source && CallerChannel.Level>0.f ? Clock->CurrentTime()-CallerStart : 0.;
+}
+
+double FS47LastBroadcastAudio::Tape(int32 Index)
+{
+	if (Index < 0 || Index >= LastBroadcastTapes) return 0;
+	StopCaller();
+	return Play(TapeChannel, FString::Printf(TEXT("tape_%d"), Index), false);
 }
 
 void FS47LastBroadcastAudio::SetRecordGain(float Gain)
@@ -76,10 +91,16 @@ void FS47LastBroadcastAudio::StopCaller()
 	Release(CallerChannel);
 }
 
+void FS47LastBroadcastAudio::StopTape()
+{
+	Release(TapeChannel);
+}
+
 void FS47LastBroadcastAudio::Stop()
 {
 	Release(RecordChannel);
 	Release(CallerChannel);
+	Release(TapeChannel);
 	Release(RingChannel);
 	RecordIndex = INDEX_NONE;
 }
@@ -119,6 +140,11 @@ double FS47LastBroadcastAudio::Play(FChannel& Channel, const FString& Name, bool
 	Channel.Source->Connect(Channel.Gain);
 	Channel.Gain->Connect(Output);
 	Channel.Source->Start(Now);
+	if (&Channel==&CallerChannel)
+	{
+		CallerClock=Audio->Ctx;
+		CallerStart=Now;
+	}
 	const double Duration = double(Clip->Length()) / Clip->SampleRate();
 	UE_LOG(LogTemp, Display, TEXT("S47 Dead Air County: playing %s (%.2f s%s)"), *Name, Duration, bLoop ? TEXT(", loop") : TEXT(""));
 	return Duration;
