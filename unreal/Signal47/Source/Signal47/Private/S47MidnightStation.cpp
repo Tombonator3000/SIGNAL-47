@@ -76,13 +76,12 @@ namespace S47MidnightYard
 		FMark Mark;
 		int32 StockLine;
 		const TCHAR* Name;
-		const TCHAR* Mesh;
 		FVector Size;
 	};
 	const FStockFacing StockDisplay[] = {
-		{{TEXT("ShelfCola"), Marks[2].Stand, {7975.65,6.96,2072.34}},6,TEXT("Cola"),TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Cans_Lattina"),{8,8,13}},
-		{{TEXT("ShelfCrackers"), Marks[2].Stand, {7975.65,6.63,2072.34}},1,TEXT("Chile crackers"),TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Box_01"),{11,6,15}},
-		{{TEXT("ShelfBatteries"), Marks[2].Stand, {7975.65,6.30,2072.34}},2,TEXT("AA batteries"),TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Box_02"),{9,5,8}}
+		{{TEXT("ShelfCola"), Marks[2].Stand, {7975.65,6.96,2072.34}},6,TEXT("Cola"),{7,7,12}},
+		{{TEXT("ShelfCrackers"), Marks[2].Stand, {7975.65,6.63,2072.34}},1,TEXT("Chile crackers"),{11,6,15}},
+		{{TEXT("ShelfBatteries"), Marks[2].Stand, {7975.65,6.30,2072.34}},2,TEXT("AA batteries"),{9,3.0,8}}
 	};
 	static_assert(UE_ARRAY_COUNT(StockDisplay)==FS47MidnightRetail::RowCount);
 	constexpr double GroceryGrip = .065;
@@ -998,7 +997,7 @@ struct FS47MidnightStation::FState
 	}
 	UStaticMeshComponent* StockPackage(const FStockFacing& Facing,const FVector& Bottom)
 	{
-		auto* Item=Prop(Facing.Mesh,Bottom,Facing.Size);
+		auto* Item=Prop(S47MidnightPackaging::MeshPath(Facing.StockLine),Bottom,Facing.Size);
 		S47MidnightPackaging::Print(Item,Facing.StockLine);
 		return Item;
 	}
@@ -3865,21 +3864,11 @@ void FS47MidnightStation::DrawBasket(const TArray<int32>& Slots, int32 Bagged, c
 	if (S.DisplayedCount!=INDEX_NONE && Bagged>S.DisplayedCount) S.StoreLook.BagSound(S.M);
 	S.DisplayedCount=Bagged;
 	if (S.TillAmountText.IsValid()) S.TillAmountText->SetText(FText::FromString(Total));
-	// Loose drinks, paper goods and boxed parts use the shop's own stocked props.
-	struct FPackage { const TCHAR* Mesh; FVector Cm; };
-	static const FPackage Packages[] = {
-		{TEXT("/Game/Free/Office/retro_office_props/StaticMeshes/retro_office_props_Cup"), {9,10,12}},
-		{TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Box_01"), {12,6,18}},
-		{TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Box_02"), {11,4,8}},
-		{TEXT("/Game/Free/Office/office_assets_radio/StaticMeshes/office_assets_radio_Notebook_50"), {23,17,2}},
-		{TEXT("/Game/Licensed/CosmosShop/Hospital/Meshes/SM_CardboardBox04"), {17,10,7}},
-		{TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Cans_Lattina"), {11,11,17}},
-		{TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Cans_Lattina"), {7,7,12}},
-		{TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Box_02"), {10,6,4}},
-		{TEXT("/Game/Free/Office/dotmatrix_printer/StaticMeshes/dotmatrix_printer_PaperStack"), {15,10,1.5}},
-		{TEXT("/Game/Licensed/CosmosShop/Hospital/Meshes/SM_CardboardBox02"), {11,10,5}},
-		{TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Box_01"), {8,4,11}},
-		{TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Box_02"), {9,6,6}}
+	// Carry the actual SKU to the bag, including the same three sizes seen in the stock task.
+	static const FVector Sizes[] = {
+		{9,10,12}, StockDisplay[1].Size, StockDisplay[2].Size, {23,17,1.5},
+		{15,12,2.8}, {11,11,17}, StockDisplay[0].Size, {9,5,3.5},
+		{15,10,1.5}, {11,11,3.5}, {9,4,13}, {7,6,6.5}
 	};
 	for(int32 I=0;I<Slots.Num() && I<UE_ARRAY_COUNT(S.Groceries);++I)
 	{
@@ -3887,10 +3876,19 @@ void FS47MidnightStation::DrawBasket(const TArray<int32>& Slots, int32 Bagged, c
 		const int32 Index=Slots[I];
 		if (Index == Slot.Product) continue;
 		Slot.Product=Index;
-		if(Index>=0 && Index<UE_ARRAY_COUNT(Packages))
+		if(Index>=0 && Index<UE_ARRAY_COUNT(Sizes) && S47MidnightPackaging::MeshPath(Index))
 		{
 			const FMark& Spot=GoodsSpots[I];
-			Slot.Mesh=S.Prop(Packages[Index].Mesh, {Spot.Aim.X,ShopFloor+.973,Spot.Aim.Z}, Packages[Index].Cm);
+			const FVector Bottom(Spot.Aim.X,ShopFloor+.973,Spot.Aim.Z);
+			Slot.Mesh=S.Prop(S47MidnightPackaging::MeshPath(Index),Bottom,Sizes[Index]);
+			if (Index==StockDisplay[2].StockLine && Slot.Mesh.IsValid())
+			{
+				// The blister stands upright on the shelf and lies plastic-up on the scanner pad.
+				auto* Pack=Slot.Mesh.Get();
+				Pack->SetWorldRotation(FRotator(0,0,90));
+				const FBoxSphereBounds& Bounds=Pack->Bounds;
+				Pack->AddWorldOffset(S47Three::ToUE(Bottom)-Bounds.Origin+FVector(0,0,Bounds.BoxExtent.Z));
+			}
 			S47MidnightPackaging::Print(Slot.Mesh.Get(),Index);
 		}
 		else if (Slot.Mesh.IsValid())

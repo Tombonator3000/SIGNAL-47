@@ -80,7 +80,64 @@ def paint(fonts, output):
         atlas.paste(swatch,(col*256,768))
     output.parent.mkdir(parents=True,exist_ok=True)
     atlas.save(output)
+def paint_detailed(fonts, output):
+    """The upper half holds fronts, and the lower half carries reverse/side printing."""
+    atlas = Image.new("RGB", (SIZE*4, SIZE*8), "#8a775e")
+    font = ImageFont.truetype(str(fonts/"Oswald-Medium.ttf"), 17)
+    small = ImageFont.truetype(str(fonts/"Oswald-Medium.ttf"), 12)
+    for sku in range(1, len(GOODS)):
+        brand, name, sub, ground, ink, accent, detail = GOODS[sku]
+        x, y = (sku%4)*SIZE, (sku//4)*SIZE
+        front = face(fonts, sku)
+        draw = ImageDraw.Draw(front)
+        # A few flecks in the outside ink catch the warm store light at handling distance.
+        from random import Random
+        rng = Random(sku+1986)
+        for _ in range(120):
+            u, v = rng.randrange(13,243), rng.randrange(13,243)
+            base = front.getpixel((u,v))
+            tint = rng.choice((-23,-12,14,24))
+            draw.point((u,v),fill=tuple(max(0,min(255,c+tint)) for c in base))
+        atlas.paste(front, (x,y))
+
+        back = Image.new("RGB", (SIZE,SIZE), ground)
+        draw = ImageDraw.Draw(back)
+        draw.rectangle((10,10,245,245),outline=ink,width=3)
+        draw.rectangle((15,15,241,53),fill=ink)
+        draw.text((128,21), brand, font=font, fill=ground, anchor="mt")
+        draw.text((25,68), name+"  "+sub, font=font, fill=ink)
+        statements = {
+            1: ("BAKED IN NEW MEXICO", "TOASTED CORN & RED CHILE", "KEEP SEALED IN A COOL PLACE"),
+            2: ("1.5 V ZINC CARBON", "MATCH POLARITY TO YOUR RADIO", "DO NOT MIX OLD AND NEW CELLS"),
+            3: ("STATE HIGHWAYS & COUNTY ROADS", "CALICHE DISTRICT MAP 47", "ROAD CONDITIONS MAY CHANGE"),
+            4: ("REINFORCED PALM", "COTTON BACK / LEATHER GRIP", "BRUSH CLEAN / AIR DRY"),
+            5: ("STRAIGHT WEIGHT MOTOR OIL", "CHECK DIPSTICK BEFORE FILLING", "CALICHE MOTOR SERVICE"),
+            6: ("CARBONATED WATER / CANE SUGAR", "BOTTLED IN CALICHE, N.M.", "SERVE COLD"),
+            7: ("REPLACE WITH SAME RATING", "CHECK VEHICLE SERVICE BOOK", "12 VOLT AUTOMOTIVE"),
+            8: ("MESA SUNSET SERIES", "PRINTED IN NEW MEXICO", "ADDRESS BELOW THE LINE"),
+            9: ("WRAP CLEAN HOSE TIGHTLY", "TEMPORARY ROAD REPAIR", "CALICHE MOTOR SERVICE"),
+            10: ("ROASTED IN SHELL", "PEANUTS / SALT", "KEEP DRY"),
+            11: ("MINIATURE SCREW BASE", "MATCH THE OLD BULB", "USE ONLY WITH TWO CELLS"),
+        }
+        for line, statement in enumerate(statements[sku]):
+            draw.text((25,101+16*line), statement, font=small, fill=ink)
+        draw.line((24,158,231,158),fill=accent,width=3)
+        draw.text((26,167), detail, font=small, fill=ink)
+        draw.rectangle((126,184,229,230), fill="#ebe1c8")
+        bar=131
+        while bar<224:
+            width=rng.choice((1,1,2,3))
+            draw.rectangle((bar,187,bar+width-1,215),fill="#211f1c")
+            bar+=width+rng.choice((1,2,3))
+        draw.text((177,215),f"47 01986 {sku:03d}",font=small,fill="#211f1c",anchor="mt")
+        atlas.paste(back, (x,y+SIZE*4))
+    output.parent.mkdir(parents=True,exist_ok=True)
+    atlas.save(output)
+
+
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("font_dir",type=Path);parser.add_argument("output",type=Path)
-    args=parser.parse_args();paint(args.font_dir,args.output)
+    parser.add_argument("--detail", action="store_true")
+    args=parser.parse_args()
+    (paint_detailed if args.detail else paint)(args.font_dir,args.output)

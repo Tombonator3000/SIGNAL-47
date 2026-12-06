@@ -6,28 +6,53 @@
 
 namespace S47MidnightPackaging
 {
+	namespace
+	{
+		const FName PrintMaterial(TEXT("M_CalicheGoods_Print"));
+		const TCHAR* const Meshes[] = {
+			TEXT("/Game/Free/Office/retro_office_props/StaticMeshes/retro_office_props_Cup"),
+			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_ChileCrackers"),
+			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_AABatteries"),
+			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_RoadAtlas"),
+			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_WorkGloves"),
+			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_MotorOil"),
+			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_Cola"),
+			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_LampFuse"),
+			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_Postcards"),
+			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_HoseTape"),
+			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_Peanuts"),
+			TEXT("/Game/CalicheService/Goods/SM_CalicheGoods_FlashlightBulb"),
+		};
+	}
+
+	const TCHAR* MeshPath(int32 StockLine)
+	{
+		return StockLine >= 0 && StockLine < UE_ARRAY_COUNT(Meshes) ? Meshes[StockLine] : nullptr;
+	}
+
 	void Print(UStaticMeshComponent* Item, int32 StockLine)
 	{
-		// The ceramic coffee mug already carries its own print.
-		if (!Item || !Item->GetStaticMesh() || StockLine < 1 || StockLine > 11) return;
-		static TWeakObjectPtr<UMaterialInterface> Base;
-		if (!Base.IsValid())
-			Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Signal47/FX/M_CalicheShopPackages.M_CalicheShopPackages"));
-		if (!Base.IsValid()) return;
-		auto* Label = UMaterialInstanceDynamic::Create(Base.Get(),Item);
-		const FBox Local = Item->GetStaticMesh()->GetBoundingBox();
-		Label->SetVectorParameterValue(TEXT("BoundsMin"), FLinearColor(Local.Min));
-		Label->SetVectorParameterValue(TEXT("BoundsSpan"), FLinearColor(Local.GetSize()));
-		Label->SetScalarParameterValue(TEXT("StockLine"), StockLine);
-		// Printing is on the purchased mesh. Its pivot, interaction, focus mask and journey into the bag all stay together.
-		for (int32 Slot=0; Slot<Item->GetNumMaterials(); ++Slot) Item->SetMaterial(Slot,Label);
+		if (!Item || !Item->GetStaticMesh() || StockLine < 1 || !MeshPath(StockLine)) return;
+		// Preserve each mesh's metal, paper and plastic slots. Only the printed ink varies by SKU.
+		for (int32 Slot=0; Slot<Item->GetNumMaterials(); ++Slot)
+		{
+			auto* Material=Item->GetMaterial(Slot);
+			if (!Material || Material->GetFName()!=PrintMaterial) continue;
+			auto* Ink=Item->CreateDynamicMaterialInstance(Slot,Material);
+			if (Ink) Ink->SetScalarParameterValue(TEXT("StockLine"),float(StockLine));
+		}
 	}
 #if !UE_BUILD_SHIPPING
 	bool HasPrint(UStaticMeshComponent* Item, int32 StockLine)
 	{
-		auto* Label=Item ? Cast<UMaterialInstanceDynamic>(Item->GetMaterial(0)) : nullptr;
-		return Label && Label->GetMaterial() && Label->GetMaterial()->GetFName()==TEXT("M_CalicheShopPackages")
-			&& FMath::IsNearlyEqual(Label->K2_GetScalarParameterValue(TEXT("StockLine")),float(StockLine));
+		if (!Item) return false;
+		for (int32 Slot=0; Slot<Item->GetNumMaterials(); ++Slot)
+		{
+			auto* Ink=Cast<UMaterialInstanceDynamic>(Item->GetMaterial(Slot));
+			if (Ink && Ink->GetMaterial() && Ink->GetMaterial()->GetFName()==PrintMaterial)
+				return FMath::IsNearlyEqual(Ink->K2_GetScalarParameterValue(TEXT("StockLine")),float(StockLine));
+		}
+		return false;
 	}
 #endif
 }
