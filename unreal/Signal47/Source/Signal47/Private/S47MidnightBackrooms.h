@@ -12,6 +12,8 @@ class FS47MidnightBackrooms
 public:
 	void Start(US47Main* Owner);
 	void Stop();
+	static constexpr int32 DoorCount=5;
+	static FString DoorAction(int32 Index,bool Open);
 	void Power(bool On);
 	FString DoorPrompt() const;
 	bool UseDoor(const TOptional<FVector2D>& Partner);
@@ -26,6 +28,9 @@ private:
 	void DoorState(int32 Index,bool Open);
 	int32 FacingDoor() const;
 	void Cubicle(int32 Index);
+	bool OpenShopWall();
+	void RestoreShopWall();
+	void SouthWing();
 	void ClearGroundCover();
 	void RestoreGroundCover();
 	struct FIndoorPlant
@@ -38,7 +43,7 @@ private:
 	TWeakPtr<class FS47Flora> RoadFlora;
 	void Light(double X,double Z,double Ceiling,double Radius,float Lumens);
 	void Wall(double X0,double X1,double Z0,double Z1,double Bottom,double Top);
-	void Floor(double X0,double X1,double Z0,double Z1,double Y0,double Y1);
+	void Floor(double X0,double X1,double Z0,double Z1,double Y0,double Y1,bool AlongX=false);
 	void Block(double X0,double X1,double Z0,double Z1,const FString& Id);
 	void Sign(const TCHAR* Words,FVector At,double Yaw,float Cm);
 	UStaticMeshComponent* Box(FVector Centre,FVector Size,const TCHAR* Material,bool Solid=false);
@@ -48,6 +53,9 @@ private:
 	TArray<TWeakObjectPtr<USceneComponent>> Parts;
 	TArray<TWeakObjectPtr<UPointLightComponent>> Lights;
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Tubes;
-	TWeakObjectPtr<UStaticMeshComponent> Leaves[2], Grips[2];
+	TWeakObjectPtr<UStaticMeshComponent> Leaves[DoorCount], Grips[DoorCount];
+	TWeakObjectPtr<UStaticMeshComponent> Shop;
+	TStrongObjectPtr<class UStaticMesh> OldShopMesh, OpenShopMesh;
+	TArray<TStrongObjectPtr<UMaterialInterface>> ShopOverrides;
 	int32 OpenDoors=0;
 };

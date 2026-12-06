@@ -6,6 +6,10 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## D300 under arbeid
+
+Arbeidsgrenen `codex/caliche-plan-fri-radio` har fri gange mellom arbeidsstedene i Dead Air County og en ny sørfløy for kundetoaletter og varemottak. [Målsatt plantegning og sammenligning med D299](../Design/World/CalicheNightShift/Plan-D300/Plantegning.md). Siste bekreftede installasjon er D299.
+
 ## Dead Air County 0.9.299
 
 Installert 6. desember 2026 fra `c5be7e9a71780a16110dd6b61bae0a002fcb14dc` på `codex/dead-air-localradio-1206`. Dead Air County, Freeform og Caliche Night Shift bruker samme hovedmeny. Studioet har to belyste telefonknapper, separate fadere og signalstyrte VU-målere. Portkortet har foto og leseforstørrelse. [Samme kameravinkler i D298 og D299](../Design/World/DeadAirCounty/D298-D299-studio.jpg)

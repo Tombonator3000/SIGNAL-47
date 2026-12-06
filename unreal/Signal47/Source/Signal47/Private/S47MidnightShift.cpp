@@ -1179,7 +1179,7 @@ void FS47MidnightShift::OpenStationBook(bool bShelfLog)
 			Rows.Add(Forms::Ink(FString::Printf(TEXT("CALICHE SUPPLY / Mixed grocery lot %s / available %s"),*Money(Quote),*Money(BuyingCash()))));
 			const int RetailValue=FS47MidnightRetail::SupplierCaseSize*(FS47MidnightCounter::UnitPriceCents(6)+FS47MidnightCounter::UnitPriceCents(1)+FS47MidnightCounter::UnitPriceCents(2));
 			Rows.Add(Forms::Note(FString::Printf(TEXT("Shelf value if all 45 units sell: %s."),*Money(RetailValue))));
-			Rows.Add(Forms::Note(TEXT("Three cases of 15: cola, chile crackers and AA batteries. Open the service shutter, then carry each case to its bin. Unpack what fits; the rest stays on the lower rack.")));
+			Rows.Add(Forms::Note(TEXT("Three cases of 15: cola, chile crackers and AA batteries. Open the south receiving door, then carry each case to its labelled bin. Unpack what fits; the rest stays on the lower rack.")));
 			if (Stage==EStage::Serving || Stage==EStage::BetweenVisits)
 			{
 				Rows.Add(Forms::PaperKey(Button(TEXT("Buy three cases / 45 units"),[Weak] {

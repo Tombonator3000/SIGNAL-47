@@ -69,7 +69,7 @@ namespace
 	};
 
 	enum class EJack { Cue, County, Air };
-	enum class EPage { Desk, Files, Mixer, Board, Route, Receipt, Twins, Compare, Photo, Decision, Close, Exit, Supply, Programme, Hold, Zoom };
+	enum class EPage { Desk, Files, Mixer, Board, Route, Receipt, Twins, Compare, Photo, Decision, Close, Exit, Supply, Programme, Hold, Zoom, Quiet, Advance };
 	enum class EVerdict { None, Witness, OpenFile, BorrowedVoice, CutPair };
 	struct FFourth
 	{
@@ -238,6 +238,7 @@ namespace
 		FString Status;
 
 		bool Finished() const { return Ticket == UE_ARRAY_COUNT(Calls); }
+		bool Settled() const { return !Finished() && Log[Ticket].Route!=INDEX_NONE; }
 		bool Available() const { return !Finished() && Answered && Log[Ticket].Route == INDEX_NONE; }
 		bool OnDisc() const { return Rolling && Disc > 0; }
 		int32 Total() const
@@ -336,6 +337,32 @@ namespace
 		}
 	};
 
+	enum class EInstrument { Phone, Console, Files, Teletype, Mixer, Exit };
+
+	EPage InstrumentPage(EInstrument Tool,const FBroadcast& Show,const FFourth& Pair,const FAirLog& Air,
+		bool ReturnRead,bool Held,bool Interval)
+	{
+		switch (Tool)
+		{
+		case EInstrument::Phone:
+			if (Show.Finished()) return Pair.Verdict==EVerdict::None?EPage::Twins:EPage::Quiet;
+			if (Show.Settled()) return EPage::Quiet;
+			return Held?EPage::Hold:EPage::Desk;
+		case EInstrument::Console:
+			if (Show.Finished()) return Pair.Verdict==EVerdict::None?EPage::Decision:EPage::Quiet;
+			if (Show.Settled() && ReturnRead)
+				return Show.Ticket==0 && Air.Medium==EStock::Empty?EPage::Supply:EPage::Advance;
+			return Show.Available() && !Held?EPage::Board:EPage::Quiet;
+		case EInstrument::Files: return Show.Finished()?EPage::Compare:EPage::Files;
+		case EInstrument::Teletype:
+			if (Pair.Verdict!=EVerdict::None) return EPage::Close;
+			return Show.Settled()?EPage::Receipt:EPage::Quiet;
+		case EInstrument::Mixer: return Interval?EPage::Programme:EPage::Mixer;
+		case EInstrument::Exit: return EPage::Exit;
+		}
+		return EPage::Quiet;
+	}
+
 	const TCHAR* JackName(EJack Jack)
 	{
 		if (Jack==EJack::Air) return TEXT("1420 AIR");
@@ -387,16 +414,13 @@ namespace
 	public:
 		SLATE_BEGIN_ARGS(SS47LastBroadcast) {}
 			SLATE_ARGUMENT(TFunction<void()>, Exit)
-			SLATE_ARGUMENT(TFunction<void(FName)>, View)
-			SLATE_ARGUMENT(S47LastBroadcast::FExplore, Explore)
-			SLATE_ARGUMENT(S47LastBroadcast::FStore, Store)
+			SLATE_ARGUMENT(TFunction<void()>, PutDown)
 		SLATE_END_ARGS()
 
 		void Construct(const FArguments& Args)
 		{
 			Exit=Args._Exit;
-			View=Args._View;
-			Explore=Args._Explore; Store=Args._Store;
+			Floor=Args._PutDown;
 			LastClockSample=FPlatformTime::Seconds();
 			bBackgroundRoute=FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) && FParse::Param(FCommandLine::Get(),TEXT("S47GamepadBackgroundTest"));
 			bWindowActive=FSlateApplication::Get().IsActive();
@@ -405,14 +429,12 @@ namespace
 			Session.Status=TEXT("Relief operator, take the ringing line. County can hear your instructions on the wire or on 1420.");
 			Levels();
 			StartProgram(); Audio.Ring(true);
-			Open(EPage::Desk);
 		}
 		virtual bool SupportsKeyboardFocus() const override { return true; }
 		virtual void Tick(const FGeometry& Geometry,double Time,float Delta) override
 		{
 			SCompoundWidget::Tick(Geometry,Time,Delta);
-			TickDesk();
-			CheckPulse();
+			if (ToolOpen) { TickDesk(); CheckPulse(); }
 		}
 		virtual FReply OnKeyDown(const FGeometry& Geo,const FKeyEvent& Event) override
 		{
@@ -448,23 +470,139 @@ namespace
 			}
 			return FNavigationReply::Stop();
 		}
+		bool Settled() const
+		{
+			return Session.Settled();
+		}
+		bool NeedBlank() const
+		{
+			return Settled() && Session.Ticket==0 && ReturnRead && Air.Medium==EStock::Empty;
+		}
+		bool CanAudit() const
+		{
+			return Session.Finished() && Fourth.Verdict==EVerdict::None && Session.OnDisc();
+		}
+		bool CanShop(bool Coffee) const
+		{
+			if (Leaving || bInStore || !Session.OnDisc()) return false;
+			if (Coffee) return Settled() && ReturnRead && Session.Ticket==1 && Air.Purchased && !Air.Coffee;
+			return NeedBlank() && !Air.Purchased && Audio.RecordIndexNow()==2;
+		}
+		bool BeginTrip(bool Coffee)
+		{
+			if (!CanShop(Coffee) || ToolOpen) return false;
+			TickClock();
+			bInStore=true; CoffeeTrip=Coffee; LastExcursion=Air.DeskSeconds+Air.ProtectedSeconds; TripClock=Air.Clock;
+			return true;
+		}
+		void ListenZone(int32 Zone)
+		{
+			if (Leaving) return;
+			TickClock();
+			if (Zone>=0 && Zone<=2) Audio.Listening(Zone==0?EDacListening::Studio:Zone==1?EDacListening::Street:EDacListening::Store);
+			if (Zone==3 && bInStore && !CoffeeTrip && Air.StampSale())
+			{
+				Audio.RequestLine(0);
+				UE_LOG(LogTemp,Display,TEXT("S47 Dead Air County C-60 receipt stamped %s"),*FAirLog::Stamp(Air.ReceiptTime));
+			}
+			if (Zone==4) { Audio.RequestLine(2); Session.Status=TEXT("At the freezer, a customer hums the station ID a beat early."); }
+		}
+		void EndTrip(bool Coffee,bool Success)
+		{
+			if (!bInStore || Coffee!=CoffeeTrip || Leaving) return;
+			TickClock();
+			bInStore=false;
+			if (Coffee && Success) Air.Coffee=true;
+			Audio.Listening(EDacListening::Studio);
+			const double Travel=Air.DeskSeconds+Air.ProtectedSeconds-LastExcursion;
+			Session.Status=FString::Printf(TEXT("%s. Now on air: %s, %.0f s in."),Coffee?
+				(Success?TEXT("Coffee collected"):TEXT("Back from the shop")):Air.Purchased?TEXT("Blank C-60 received"):TEXT("Returned without a cassette"),Playing(),Audio.RecordElapsed());
+			if (Coffee) LastCoffeeReturn=Session.Status;
+			UE_LOG(LogTemp,Display,TEXT("S47 Dead Air County store return: coffee=%d bought=%d real=%.3f air=%.3f freeform=%.3f record=%d position=%.3f"),
+				Coffee,Air.Purchased,Travel,Air.Clock-TripClock,FS47FreeformSession::AdvanceClock(TripClock,Travel)-TripClock,Audio.RecordIndexNow(),Audio.RecordElapsed());
+		}
+		void FileReel(int32 Tape)
+		{
+			if (!CanAudit() || !Fourth.FileTape(Tape)) return;
+			Session.Status=TEXT("Bench audition filed. Compare the two phone jacks and sign the dispatch at the console.");
+			UE_LOG(LogTemp,Display,TEXT("S47 Dead Air County physical reel filed %d"),Tape);
+		}
+		FString Aim() const
+		{
+			if (Fourth.Verdict!=EVerdict::None) return TEXT("Final return at the teletype. Read the county report.");
+			if (Session.Finished())
+			{
+				if (!Fourth.HeardMask) return TEXT("Two phone lamps are ringing. Compare both voices at the telephone.");
+				if (!Session.OnDisc() && !Fourth.TapeMask) return TEXT("Start a cover record at the turntable before auditioning the archive reels.");
+				if (!Fourth.TapeMask) return TEXT("Archive: take a reel from the shelf and play it at the bench. The county case file is in the rack.");
+				return TEXT("Compare the recorded relay with both phone jacks. Sign one jack at the dispatch console.");
+			}
+			if (NeedBlank())
+			{
+				if (Air.Purchased) return TEXT("Fresh C-60: load it in the console drawer before the next call.");
+				if (CanShop(false)) return TEXT("The long cut covers you. Walk across the street for a C-60 or thread the reserve at the console.");
+				return TEXT("No blank cassette. Cue Last Water at the turntable, or thread the reserve reel at the console.");
+			}
+			if (Settled() && ReturnRead)
+			{
+				if (Session.Ticket==1 && Air.Requested && !Air.Thanked)
+					return TEXT("Open the next line at the console, or play the shop B-side and take the callback at the phone.");
+				return TEXT("County return filed. Open the next line at the dispatch console.");
+			}
+			if (Settled()) return TEXT("County return ready. Take the carbon off the teletype in the control room.");
+			if (!Session.Answered) return FString::Printf(TEXT("Telephone ringing: answer line %s at the exchange."),Session.Ticket%2?TEXT("B"):TEXT("A"));
+			if (bHeld) return FString::Printf(TEXT("%s is on hold at the telephone. You can read the county file or set the mix."),Calls[Session.Ticket].Name);
+			return Session.Patch==EJack::Cue ? TEXT("Caller in headphones. Ask at the phone, check the county file, then patch the dispatch console.") :
+				FString::Printf(TEXT("Dispatch console: %s is patched. Give the caller directions when ready."),JackName(Session.Patch));
+		}
+		void SetDown()
+		{
+			if (!ToolOpen) return;
+			TickClock();
+			if (Page==EPage::Twins) EndTwinMonitoring();
+			ToolOpen=false;
+			UE_LOG(LogTemp,Display,TEXT("S47 Dead Air County put down %s"),*Instrument.ToString());
+			Instrument=NAME_None;
+			if (Floor) Floor();
+		}
+		bool UseTool(FName Name)
+		{
+			if (Leaving || ToolOpen || bInStore) return false;
+			EInstrument Tool;
+			if (Name==TEXT("phone")) Tool=EInstrument::Phone;
+			else if (Name==TEXT("console")) Tool=EInstrument::Console;
+			else if (Name==TEXT("mixer")) Tool=EInstrument::Mixer;
+			else if (Name==TEXT("files")) Tool=EInstrument::Files;
+			else if (Name==TEXT("teletype")) Tool=EInstrument::Teletype;
+			else if (Name==TEXT("exit")) Tool=EInstrument::Exit;
+			else return false;
+			const EPage Shelf=InstrumentPage(Tool,Session,Fourth,Air,ReturnRead,bHeld,IntervalOn);
+			if (Shelf==EPage::Files) Session.PullFile();
+			TickClock(); ToolOpen=true; Instrument=Name;
+			UE_LOG(LogTemp,Display,TEXT("S47 Dead Air County physical tool %s"),*Instrument.ToString());
+			Open(Shelf);
+			return true;
+		}
+
+		void TickWhileWalking() { if (!ToolOpen && !Leaving) TickDesk(); }
 	private:
 		struct FControl { FString Label; TFunction<void()> Action; };
 		FBroadcast Session;
 		FFourth Fourth;
-		S47LastBroadcast::FExplore Explore;
-		S47LastBroadcast::FStore Store;
+		TFunction<void()> Floor;
+		FName Instrument;
+		bool ToolOpen=false,ReturnRead=false,CoffeeTrip=false,IntervalOn=false;
+		double TripClock=0.;
 		FAirLog Air;
 		double LastClockSample=0., SpokenDuration=0., LastExcursion=0., RequestPlayhead=-1.,ProgramEnd=0.,DispatchLead=0.;
-		bool bAway=false,bInStore=false,bHeld=false,bPlayingRecording=false,bWindowActive=true,bBackgroundRoute=false,bReceiptReply=false,bClockLog=false;
+		bool bInStore=false,bHeld=false,bPlayingRecording=false,bWindowActive=true,bBackgroundRoute=false,bReceiptReply=false,bClockLog=false;
 		FString LastCoffeeReturn;
-		EPage MixerHome=EPage::Desk,ZoomHome=EPage::Files;
-		EPage Page=EPage::Desk,ExitFrom=EPage::Desk;
+		EPage ZoomHome=EPage::Files;
+		EPage Page=EPage::Desk;
 		int32 Selected=0;
 		TArray<FControl> Controls;
 		int32 PhoneActions[2]={INDEX_NONE,INDEX_NONE};
 		TFunction<void()> Exit;
-		TFunction<void(FName)> View;
 		FS47LastBroadcastAudio Audio;
 		TSharedPtr<SVerticalBox> Copy;
 		bool Leaving=false;
@@ -483,10 +621,10 @@ namespace
 			const double Now=FPlatformTime::Seconds();
 			const double Elapsed=Now-LastClockSample;
 			LastClockSample=Now;
-			if ((!bWindowActive && !bBackgroundRoute) || Page==EPage::Close || Page==EPage::Exit || Fourth.Verdict!=EVerdict::None) return;
-			const bool Reading=Page==EPage::Files || Page==EPage::Photo || Page==EPage::Compare ||
-				Page==EPage::Zoom || Page==EPage::Receipt || Page==EPage::Twins || (bAway && !bInStore);
-			const bool Speech=Session.Voice>0 && SpokenDuration>0. && Audio.CallerElapsed()<SpokenDuration;
+			if ((!bWindowActive && !bBackgroundRoute) || (ToolOpen && (Page==EPage::Close || Page==EPage::Exit)) || Fourth.Verdict!=EVerdict::None) return;
+			const bool Reading=ToolOpen && (Page==EPage::Files || Page==EPage::Photo || Page==EPage::Compare ||
+				Page==EPage::Zoom || Page==EPage::Receipt || Page==EPage::Twins);
+			const bool Speech=Session.Voice>0 && SpokenDuration>0. && Audio.CallerTransport()<SpokenDuration;
 			Air.Step(Elapsed,(Reading || Speech) && !bInStore);
 		}
 		void RecoverRecording()
@@ -497,7 +635,7 @@ namespace
 		void TickDesk()
 		{
 			TickClock();
-			if (Page==EPage::Programme && Air.Clock>=ProgramEnd) { NextLine(); return; }
+			if (IntervalOn && (!ToolOpen || Page==EPage::Programme) && Air.Clock>=ProgramEnd) { NextLine(); return; }
 			RecoverRecording();
 			if (SpokenDuration>0. && Audio.CallerTransport()>=SpokenDuration) SpokenDuration=0.;
 			if (Air.Requested && !Air.Fulfilled)
@@ -530,15 +668,14 @@ namespace
 			Line(Session.Finished()?TEXT("Both connections held. Return to headphones.")
 				: FString::Printf(TEXT("%s on hold. Resume the connection."),Calls[Session.Ticket].Name),Paper());
 			Add(TEXT("Return to headphones"),[this]{bHeld=false; Open(Session.Finished()?EPage::Twins:EPage::Desk);});
-			Add(TEXT("Mixing desk"),[this]{Open(EPage::Mixer);});
-			if (!Session.Finished()) Add(TEXT("Station files"),[this]{Session.PullFile();Open(EPage::Files);});
+			Add(TEXT("Set receiver down"),[this]{SetDown();});
 		}
 		void LongCut()
 		{
 			Session.Disc=1; Levels(); Session.Rolling=Audio.Record(2);
 			Session.Status=Session.Rolling ? TEXT("Last Water at Caliche is on the air. The exchange holds the next call.")
 				: TEXT("The long cut did not start. The reserve reel is in the drawer.");
-			Open(EPage::Supply);
+			Open(EPage::Mixer);
 		}
 		void PlayRequest()
 		{
@@ -560,55 +697,11 @@ namespace
 			}
 			Open(Page);
 		}
-		void Shop(bool Coffee)
-		{
-			if (!Store || bAway || (Coffee && (!Air.Purchased || Air.Coffee))) return;
-			if (!Coffee && (Audio.RecordIndexNow()!=2 || Session.Disc==0))
-			{
-				Session.Status=TEXT("Cue Last Water at Caliche and open the record fader before leaving the studio.");
-				Open(EPage::Supply,0); return;
-			}
-			if (Coffee && (!Session.OnDisc() || Audio.RecordIndexNow()<0))
-			{
-				Session.Status=TEXT("Put a record on the air before going for coffee."); Open(EPage::Receipt); return;
-			}
-						TickClock(); bInStore=bAway=true; LastExcursion=Air.DeskSeconds+Air.ProtectedSeconds;
-			const double ClockOut=Air.Clock;
-			const TWeakPtr<SS47LastBroadcast> Weak=SharedThis(this);
-			Store(Coffee,[Weak,Coffee,ClockOut](bool Success) {
-				const auto Desk=Weak.Pin();
-				if (!Desk || !Desk->bInStore || Desk->Leaving) return;
-				Desk->TickClock(); Desk->bInStore=Desk->bAway=false;
-				if (Coffee && Success) Desk->Air.Coffee=true;
-				Desk->Audio.Listening(EDacListening::Studio);
-				const int32 Current=Desk->Audio.RecordIndexNow();
-				const double Travel=Desk->Air.DeskSeconds+Desk->Air.ProtectedSeconds-Desk->LastExcursion;
-				if (!Coffee && Success && !Desk->Air.Purchased) UE_LOG(LogTemp,Warning,TEXT("S47 Dead Air County: purchase returned without till stamp"));
-				const TCHAR* OnAir=Desk->Audio.StationIDOn()?TEXT("Station ID"):Current==3?TEXT("County Line Instrumental (reserve)"):Current==2?TEXT("Last Water at Caliche"):Current==1?TEXT("Waltz for a Missing Calf"):TEXT("Dry Creek After Dark");
-				Desk->Session.Status=FString::Printf(TEXT("%s  •  Back on air: %s, %.0f s in."),Coffee ?
-					(Success?TEXT("Coffee collected"):TEXT("Back from the shop")) : Desk->Air.Purchased?TEXT("Blank C-60 received"):TEXT("Returned without a cassette"),OnAir,Desk->Audio.RecordElapsed());
-				if (Coffee) Desk->LastCoffeeReturn=Desk->Session.Status;
-				UE_LOG(LogTemp,Display,TEXT("S47 Dead Air County store return: coffee=%d bought=%d real=%.3f air=%.3f freeform=%.3f record=%d position=%.3f"),
-					Coffee,Desk->Air.Purchased,Travel,Desk->Air.Clock-ClockOut,FS47FreeformSession::AdvanceClock(ClockOut,Travel)-ClockOut,Current,Desk->Audio.RecordElapsed());
-				Desk->LastView=NAME_None; Desk->Open(Coffee?EPage::Receipt:EPage::Supply);
-			},[Weak,Coffee](int32 Zone) {
-				const auto Desk=Weak.Pin();
-				if (!Desk || !Desk->bInStore || Desk->Leaving) return;
-				Desk->TickClock();
-				if (Zone>=0 && Zone<=2) Desk->Audio.Listening(Zone==0?EDacListening::Studio:Zone==1?EDacListening::Street:EDacListening::Store);
-				if (Zone==4) { Desk->Audio.RequestLine(2); Desk->Session.Status=TEXT("At the freezer, a customer hums the station ID a beat early."); }
-				if (Zone==3 && !Coffee && Desk->Air.StampSale())
-				{
-					Desk->Audio.RequestLine(0);
-					UE_LOG(LogTemp,Display,TEXT("S47 Dead Air County C-60 receipt stamped %s"),*FAirLog::Stamp(Desk->Air.ReceiptTime));
-				}
-			});
-		}
 		void NextLine()
 		{
 			if (!Session.Advance()) return;
 			Audio.StopCaller(); bPlayingRecording=false; SpokenDuration=0.; bHeld=bReceiptReply=false;
-			Audio.Ring(true); Open(Session.Finished()?EPage::Twins:EPage::Desk);
+			IntervalOn=ReturnRead=false; Audio.Ring(true); SetDown();
 		}
 		void PlayCapture()
 		{
@@ -623,16 +716,15 @@ namespace
 			if (!Air.Purchased)
 			{
 				Line(TEXT("Ben's next call needs a fresh recording. Station petty cash covers a blank C-60 across the street. Or thread the spare reel here in the studio."),Paper());
-				Add(TEXT("Cue the long cut"),[this]{LongCut();});
-				Add(TEXT("Visit Caliche Service"),[this]{Shop(false);});
+				Line(TEXT("For the shop, cue Last Water at the turntable and walk out through reception."),Paper(),17);
 				Add(TEXT("Thread reserve reel"),[this]{if (Air.Thread(EStock::Reel)) NextLine();});
-				Add(TEXT("Mixing desk"),[this]{Open(EPage::Mixer);});
+				Add(TEXT("Close drawer"),[this]{SetDown();});
 			}
 			else
 			{
 				Line(FString::Printf(TEXT("Caliche Service  /  %s. One sealed C-60, paid from petty cash. Load it for the laundry call."),*FAirLog::Stamp(Air.ReceiptTime)),Paper());
 				Add(TEXT("Load blank cassette"),[this]{if (Air.Thread(EStock::C60)) NextLine();});
-				Add(TEXT("Play requested B-side"),[this]{PlayRequest();});
+				Add(TEXT("Close drawer"),[this]{SetDown();});
 			}
 		}
 		void Programme()
@@ -640,7 +732,7 @@ namespace
 			Section(TEXT("TRANSCRIBED PROGRAM  /  COUNTY LINE"));
 			Line(TEXT("The recorded interval covers the air until the next scheduled call. Stay and listen or wind the program clock forward to the ring."),Paper());
 			Add(TEXT("Skip to next ring"),[this]{Air.SkipTo(Session.Ticket+1); Air.Clock=FMath::Max(Air.Clock,ProgramEnd); NextLine();});
-			Add(TEXT("Return to carbon"),[this]{Open(EPage::Receipt);});
+			Add(TEXT("Step away from turntable"),[this]{SetDown();});
 		}
 
 		void Levels()
@@ -664,36 +756,12 @@ namespace
 					UE_LOG(LogTemp,Display,TEXT("S47 broadcast clock: %s -> %s desk=%.3f protected=%.3f air=%.3f"),Name(Page),Name(Next),Air.DeskSeconds,Air.ProtectedSeconds,Air.Clock);
 				}
 			}
-			if (Next==EPage::Mixer && Next!=Page) MixerHome=Page==EPage::Route ? EPage::Desk : Page;
 			if (Next==EPage::Zoom && Next!=Page) ZoomHome=Page;
-			if (Page==EPage::Twins && Next!=Page) EndTwinMonitoring();
 			Page=Next;
 			Selected=Focus;
-			if (View)
-			{
-				const FName Camera=(Page==EPage::Files || (Page==EPage::Zoom && ZoomHome==EPage::Files)) ? TEXT("tape_shelf") :
-					(Page==EPage::Receipt || Page==EPage::Compare || Page==EPage::Photo || Page==EPage::Zoom || Page==EPage::Close) ? TEXT("teletype") : TEXT("console");
-				if (Camera!=LastView) { LastView=Camera; View(Camera); }
-			}
 			Build();
 		}
-		FName LastView;
-		void Back()
-		{
-			if (Page==EPage::Exit) { Open(ExitFrom); return; }
-			if (Page==EPage::Zoom) { Open(ZoomHome); return; }
-			if (Page==EPage::Mixer) { Open(MixerHome); return; }
-			if (Page==EPage::Programme || Page==EPage::Supply) { Open(EPage::Receipt); return; }
-			if (Page==EPage::Twins) { Open(EPage::Hold); return; }
-			if (Page==EPage::Desk && Session.Answered && !bHeld) { HoldCall(); return; }
-			if (Page==EPage::Hold) { if (Session.Finished()) Open(EPage::Twins); else Open(EPage::Desk); return; }
-			if (Page==EPage::Photo) { Open(EPage::Compare,1); return; }
-			if (Page==EPage::Receipt || Page==EPage::Desk || Page==EPage::Twins || Page==EPage::Close)
-			{
-				ExitFrom=Page; Open(EPage::Exit); return;
-			}
-			Open(Session.Finished()?EPage::Twins:EPage::Desk);
-		}
+		void Back() { SetDown(); }
 		void Leave()
 		{
 			if (Leaving) return;
@@ -727,7 +795,7 @@ namespace
 		}
 		void Press(int32 Index)
 		{
-			if (Leaving || bAway || !Controls.IsValidIndex(Index)) return;
+			if (Leaving || !ToolOpen || !Controls.IsValidIndex(Index)) return;
 			const auto Action=Controls[Index].Action;
 			Action();
 		}
@@ -742,26 +810,20 @@ namespace
 		{
 			Copy->AddSlot().AutoHeight().Padding(0,1,0,5)[Print(Name,Carbon()?Type(21):Term(24,1),Carbon()?C(0x85382d):C(0xf6c37e))];
 		}
-		void Common()
-		{
-			Add(TEXT("Station files"),[this]{Session.PullFile(); Open(EPage::Files);});
-			Add(TEXT("Mixing desk"),[this]{Open(EPage::Mixer);});
-		}
 		void Desk()
 		{
 			const auto& Call=Calls[Session.Ticket];
 			if (bHeld) { Hold(); return; }
 			if (!Session.Answered)
 			{
-				Section(FString::Printf(TEXT("LINE %d  /  INCOMING"),Session.Ticket+1));
+				Section(FString::Printf(TEXT("LINE %s  /  INCOMING"),Session.Ticket%2?TEXT("B"):TEXT("A")));
 				Line(TEXT("Answer the flashing phone lamp."),Paper());
 				PhoneActions[Session.Ticket%2]=Controls.Num();
-				Add(FString::Printf(TEXT("Answer line %d"),Session.Ticket+1),[this]{
+				Add(FString::Printf(TEXT("Answer line %s"),Session.Ticket%2?TEXT("B"):TEXT("A")),[this]{
 					if (Session.Answer()) { bHeld=false; Air.DispatchOpened=Air.DeskSeconds; Speak(0); }
 					Open(EPage::Desk);
 				});
-				Common();
-				Add(TEXT("Leave studio"),[this]{Back();});
+				Add(TEXT("Step away from phone"),[this]{SetDown();});
 				return;
 			}
 			Section(FString(Call.Name).ToUpper()+TEXT("   /   ")+Call.Role);
@@ -775,9 +837,6 @@ namespace
 					Open(EPage::Desk);
 				});
 			}
-			Common();
-			Add(TEXT("Switchboard"),[this]{Open(EPage::Board);});
-			Add(TEXT("Give directions"),[this]{Open(EPage::Route);});
 			Add(TEXT("Repeat last reply"),[this]{if(bReceiptReply) SpokenDuration=Audio.Caller(2,5); else Speak(Session.LastLine);});
 			PhoneActions[Session.Ticket%2]=Controls.Num();
 			Add(TEXT("Hold this line"),[this]{HoldCall();});
@@ -809,8 +868,6 @@ namespace
 					TEXT("E. Luna, transfer desk: Nobody traded at the service counter after the 23:42 shift change."),Type(Zoom?24:20),Ink())];
 			if (Session.Ticket==1 && Air.Purchased) Sheet->AddSlot().AutoHeight().Padding(0,10,0,0)
 				[Print(FString::Printf(TEXT("RECEIPT ENCLOSED  /  CALICHE SERVICE  /  %s  /  ONE BLANK C-60"),*FAirLog::Stamp(Air.ReceiptTime)),Term(19),C(0x156c66))];
-			if (Session.Ticket==1 && bPlayingRecording && Air.RecordedLine>=0) Sheet->AddSlot().AutoHeight().Padding(0,8,0,0)
-				[Print(FString(MediumName())+TEXT("  /  ")+Calls[1].Lines[Air.RecordedLine],Type(19),Ink())];
 			auto Spread=SNew(SHorizontalBox);
 			if (Session.Ticket==0)
 			{
@@ -822,9 +879,8 @@ namespace
 			Spread->AddSlot().FillWidth(1)[Sheet];
 			Copy->AddSlot().AutoHeight()[Panel(Spread,C(0xf0e2bb),20)];
 			if (Zoom) { Add(TEXT("Put down reading glass"),[this]{Open(ZoomHome);}); return; }
-			Add(TEXT("Return to console"),[this]{Open(Session.Finished()?EPage::Twins:EPage::Desk);});
+			Add(TEXT("Put file away"),[this]{SetDown();});
 			Add(TEXT("Enlarge evidence"),[this]{Open(EPage::Zoom);});
-			if (Session.Ticket==1 && Air.RecordedLine!=INDEX_NONE) Add(TEXT("Play recorded call"),[this]{PlayCapture();});
 		}
 		void Mixer()
 		{
@@ -842,7 +898,17 @@ namespace
 			});
 			Add(TEXT("Voice fader"),[this]{SetPot(true,(Session.Voice+1)%3);});
 			Add(TEXT("Record fader"),[this]{SetPot(false,(Session.Disc+1)%3);});
-			Add(TEXT("Return to console"),[this]{Open(MixerHome);});
+			if (NeedBlank() && !Air.Purchased) Add(TEXT("Cue the long cut"),[this]{LongCut();});
+			if (Air.Requested) Add(TEXT("Play requested B-side"),[this]{PlayRequest();});
+			if (Settled() && ReturnRead && Session.Ticket==1) Add(TEXT("Recorded interval"),[this]{
+				Session.Disc=1; Levels(); Session.Rolling=Audio.Record(3);
+				if (!Session.Rolling) return;
+				IntervalOn=true; ProgramEnd=FMath::Max(Air.Clock+90.,23*3600.+56*60.); Open(EPage::Programme);
+			});
+			if (Session.Ticket==1 && Air.RecordedLine!=INDEX_NONE) Add(TEXT("Play recorded call"),[this]{PlayCapture();});
+			if (Session.Ticket==1 && bPlayingRecording && Air.RecordedLine>=0)
+				Line(FString(MediumName())+TEXT("  /  ")+Calls[1].Lines[Air.RecordedLine],Paper());
+			Add(TEXT("Step away from turntable"),[this]{SetDown();});
 		}
 		void Board()
 		{
@@ -850,13 +916,14 @@ namespace
 			Line(TEXT("COUNTY goes down a private pair to this caller. AIR sends your directions to every radio in range. A second listener may need to hear you. An imitation may be listening too."),Paper());
 			Add(TEXT("Patch county wire"),[this]{Patch(EJack::County);});
 			Add(TEXT("Patch 1420 air"),[this]{Patch(EJack::Air);});
-			Add(TEXT("Return to console"),[this]{Open(Session.Finished()?EPage::Twins:EPage::Desk);});
+			Add(TEXT("Give directions"),[this]{Open(EPage::Route);});
+			Add(TEXT("Set down patch cords"),[this]{SetDown();});
 		}
 		void Patch(EJack Target)
 		{
 			Session.Patch=Target;
 			Session.Status=FString(TEXT("Outgoing instructions patched to "))+JackName(Target)+TEXT(".");
-			Open(EPage::Desk);
+			Open(EPage::Board,2);
 		}
 		void Route()
 		{
@@ -865,12 +932,11 @@ namespace
 			Line(TEXT("Name the destination. Once the directions go out, the county records the result."),Paper());
 			for (int32 I=0;I<2;++I)
 				Add(Call.Routes[I],[this,I] {
-					if (Session.Send(I)) { Air.FileCarbon(Session.Ticket); DispatchLead=Air.DeskSeconds-Air.DispatchOpened; RecoverRecording(); Air.PendingLine=INDEX_NONE; SpokenDuration=0.; Audio.StopCaller(); Open(EPage::Receipt); }
+					if (Session.Send(I)) { Air.FileCarbon(Session.Ticket); DispatchLead=Air.DeskSeconds-Air.DispatchOpened; RecoverRecording(); Air.PendingLine=INDEX_NONE; SpokenDuration=0.; Audio.StopCaller(); SetDown(); }
 					else Open(EPage::Route);
 				});
 			Add(TEXT("Switchboard"),[this]{Open(EPage::Board);});
-			Add(TEXT("Mixing desk"),[this]{Open(EPage::Mixer);});
-			Add(TEXT("Return to caller"),[this]{Open(EPage::Desk);});
+			Add(TEXT("Set down patch cords"),[this]{SetDown();});
 		}
 		void Receipt()
 		{
@@ -880,28 +946,9 @@ namespace
 			Line(FString::Printf(TEXT("%s  /  %s"),JackName(Entry.Jack),Call.Routes[Entry.Route]),C(0xc5bfaa));
 			Line(Entry.Return,Paper(),21);
 			Line(FString::Printf(TEXT("County filing window / %s  •  active handling %.0f s"),(Air.LateMask&(1<<Session.Ticket)) ? TEXT("morning supplement"):TEXT("on time"),DispatchLead),Ink(),16);
-			Add(Session.Ticket==2 ? TEXT("Take both lines") : TEXT("Take next line"),[this]{
-				if (Session.Ticket==0 && Air.Medium==EStock::Empty) { Open(EPage::Supply); return; }
-				NextLine();
-			});
-			if (Session.Ticket==1)
-			{
-				Add(TEXT("Recorded interval"),[this]{
-					Session.Disc=1; Levels(); Session.Rolling=Audio.Record(3);
-					ProgramEnd=FMath::Max(Air.Clock+90.,23*3600.+56*60.); Open(EPage::Programme);
-				});
-				if (Air.Purchased)
-				{
-					Add(TEXT("Play requested B-side"),[this]{PlayRequest();});
-					Add(TEXT("Take cashier callback"),[this]{Thanks();});
-					if (!Air.Coffee) Add(TEXT("Coffee across the street"),[this]{Shop(true);});
-				}
-				if (Air.RecordedLine!=INDEX_NONE) Add(TEXT("Play recorded call"),[this]{PlayCapture();});
-				if (bPlayingRecording) Line(Calls[1].Lines[Air.RecordedLine],Ink(),17);
-				if (!LastCoffeeReturn.IsEmpty()) Line(LastCoffeeReturn,Ink(),17);
-				if (Air.Thanked) Line(TEXT("CALICHE SERVICE: That's the side I meant. We heard it clear across the street. Thanks for playing it."),Ink(),17);
-				else if (Air.Requested) Line(Session.Status,Ink(),17);
-			}
+			Add(ReturnRead ? TEXT("Put carbon back") : TEXT("Acknowledge county return"),[this]{ReturnRead=true; SetDown();});
+			if (!LastCoffeeReturn.IsEmpty()) Line(LastCoffeeReturn,Ink(),17);
+			if (Air.Thanked) Line(TEXT("CALICHE SERVICE: That's the side I meant. We heard it clear across the street. Thanks for playing it."),Ink(),17);
 		}
 		void CheckPulse()
 		{
@@ -924,31 +971,6 @@ namespace
 				Session.Voice==0 ? TEXT("The voice fader is at CUT. Raise it and listen again.") :
 				TEXT("Both lamps remain lit. You can switch jacks without disconnecting either caller.");
 			Open(EPage::Twins);
-		}
-		void ArchiveWalk()
-		{
-			if (!Session.OnDisc())
-			{
-				Session.Status=TEXT("The relief sheet requires a cover record before leaving the board. Start the turntable and bring the record fader above CUT.");
-				Open(EPage::Twins,2);
-				return;
-			}
-			if (!Explore || bAway) return;
-			bAway=true;
-			EndTwinMonitoring();
-			Audio.Ring(false);
-			const TWeakPtr<SS47LastBroadcast> Weak=SharedThis(this);
-			Explore([Weak](int32 Tape)
-			{
-				const auto Desk=Weak.Pin();
-				if (!Desk || !Desk->bAway || Desk->Leaving) return;
-				Desk->bAway=false;
-				const bool Filed=Desk->Fourth.FileTape(Tape);
-				Desk->Session.Status=Filed ? TEXT("Tape audition entered on the cue sheet. The two circuits are still held.")
-					: TEXT("You came back without an audition. Play a reel on the bench before signing the sheet.");
-				Desk->LastView=NAME_None;
-				Desk->Open(EPage::Twins);
-			});
 		}
 		void TwinDesk()
 		{
@@ -974,15 +996,6 @@ namespace
 			Add(TEXT("Listen to line A"),[this]{HearTwin(0);});
 			PhoneActions[1]=Controls.Num();
 			Add(TEXT("Listen to line B"),[this]{HearTwin(1);});
-			if (!Session.OnDisc()) Add(TEXT("Start cover record"),[this]{
-				Session.Disc=1; Session.Rolling=true; Levels(); Audio.Record(Session.Side);
-				Session.Status=TEXT("Turntable at BED. Both phone circuits will hold while you are away.");
-				Open(EPage::Twins);
-			});
-			else Add(TEXT("Mixing desk"),[this]{Open(EPage::Mixer);});
-			Add(TEXT("Leave desk for archive"),[this]{ArchiveWalk();});
-			Add(TEXT("County case file"),[this]{Open(EPage::Compare);});
-			Add(TEXT("File a decision"),[this]{Open(EPage::Decision);});
 			if (Fourth.Monitor!=INDEX_NONE) Add(TEXT("Ask for room tone"),[this]{HearTwin(Fourth.Monitor,true);});
 		}
 		void Compare()
@@ -994,7 +1007,7 @@ namespace
 			Sheet->AddSlot().AutoHeight()[Print(TEXT("Compare the order of the three relay sounds with the county reference on the archive bench. A voice alone will not identify the wire."),Type(Page==EPage::Zoom?27:21),Ink())];
 			Copy->AddSlot().AutoHeight()[Panel(Sheet,C(0xe8dbb8),13)];
 			if (Page==EPage::Zoom) { Add(TEXT("Put down reading glass"),[this]{Open(ZoomHome);}); return; }
-			Add(TEXT("Return to lines"),[this]{Open(EPage::Twins);});
+			Add(TEXT("Step away"),[this]{SetDown();});
 			Add(TEXT("Examine relay photograph"),[this]{Open(EPage::Photo);});
 			Add(TEXT("Enlarge evidence"),[this]{Open(EPage::Zoom);});
 		}
@@ -1021,14 +1034,14 @@ namespace
 				Add(TEXT("Connect line B"),[this]{SignPair(1);});
 				Add(TEXT("Cut both lines"),[this]{SignPair(2);});
 			}
-			Add(TEXT("Return to lines"),[this]{Open(EPage::Twins);});
+			Add(TEXT("Step away"),[this]{SetDown();});
 		}
 		void SignPair(int32 Choice)
 		{
 			if (!Fourth.Decide(Choice)) return;
 			Audio.Stop(); Session.Rolling=false;
 			UE_LOG(LogTemp,Display,TEXT("S47 Dead Air County signed pair: %s | jack %d | heard %d | tapes %d"),Fourth.Title(),Choice,Fourth.HeardMask,Fourth.TapeMask);
-			Open(EPage::Close);
+			SetDown();
 		}
 		void Closing()
 		{
@@ -1050,7 +1063,7 @@ namespace
 			if (Air.Medium!=EStock::Empty) Line(FString::Printf(TEXT("Recording: %s / %s. Request: %s."),MediumName(),Air.RecordedLine>=0?TEXT("laundry caller filed"):TEXT("no complete reply"),Air.Thanked?TEXT("cashier called back"):Air.Fulfilled?TEXT("B-side aired"):TEXT("no dedication filed")),Ink(),16);
 			Line(FString::Printf(TEXT("Operator log: %d private cues left dead air."),Session.Gaps),C(0xe9c28e),18);
 			Add(TEXT("Replay broadcast"),[this]{
-				Audio.Stop(); Session=FBroadcast(); Air=FAirLog(); Fourth.Replay(); LastCoffeeReturn.Reset(); bHeld=bPlayingRecording=bReceiptReply=false; RequestPlayhead=-1.; SpokenDuration=0.; LastClockSample=FPlatformTime::Seconds(); Levels(); StartProgram(); Audio.Ring(true); Open(EPage::Desk);
+				Audio.Stop(); Session=FBroadcast(); Air=FAirLog(); Fourth.Replay(); LastCoffeeReturn.Reset(); bHeld=bPlayingRecording=bReceiptReply=false; RequestPlayhead=-1.; SpokenDuration=0.; LastClockSample=FPlatformTime::Seconds(); Levels(); StartProgram(); Audio.Ring(true); ReturnRead=IntervalOn=CoffeeTrip=false; SetDown();
 			});
 			Add(TEXT("Return to title"),[this]{Leave();});
 		}
@@ -1063,7 +1076,7 @@ namespace
 		}
 		bool VoiceLive() const
 		{
-			return !bHeld && !bAway && !Session.Finished() && Session.Answered && Session.Patch==EJack::Air &&
+			return !bHeld && !bInStore && !Session.Finished() && Session.Answered && Session.Patch==EJack::Air &&
 				Session.Voice>0 && SpokenDuration>0. && Audio.CallerElapsed()<SpokenDuration && !bPlayingRecording;
 		}
 		FWidget StationStrip()
@@ -1232,10 +1245,24 @@ namespace
 			case EPage::Zoom:
 				if (ZoomHome==EPage::Photo) Photograph(); else if (ZoomHome==EPage::Compare) Compare(); else Files();
 				break;
+			case EPage::Quiet:
+				Section(Instrument.ToString().ToUpper());
+				Line(Aim(),Paper());
+				if (Instrument==TEXT("phone") && Air.Requested && !Air.Thanked && Settled() && Session.Ticket==1)
+					Add(TEXT("Take cashier callback"),[this]{Thanks();});
+				Add(TEXT("Step away"),[this]{SetDown();});
+				break;
+			case EPage::Advance:
+				Section(TEXT("PATCH BAY  /  EXCHANGE"));
+				Line(TEXT("The return is filed. Release the exchange to ring the next caller."),Paper());
+				if (Session.Ticket==1) Line(TEXT("A recorded interval is available at the turntable before the next caller."),Paper(),17);
+				Add(Session.Ticket==2?TEXT("Take both lines"):TEXT("Take next line"),[this]{NextLine();});
+				Add(TEXT("Set down patch cords"),[this]{SetDown();});
+				break;
 			case EPage::Exit:
 				Section(TEXT("LEAVE THE STUDIO?"));
 				Line(Fourth.Verdict!=EVerdict::None ? TEXT("The county has received your final report.") : TEXT("Leaving ends this broadcast. A new broadcast begins with the first call."),Paper());
-				Add(TEXT("Stay in studio"),[this]{Open(ExitFrom);});
+				Add(TEXT("Stay in studio"),[this]{SetDown();});
 				Add(TEXT("Return to title"),[this]{Leave();});
 				break;
 			}
@@ -1280,13 +1307,13 @@ namespace
 			{
 				// The photographed lamps light together. The adjacent pilot tracks the jack in the operator's headphones.
 				static const FSlateBrush* Faceplate=Picture(S47Image::FromFile(FPaths::ProjectContentDir()/TEXT("LastBroadcast/Art/line-panel.jpg")));
-				const auto Instrument=SNew(SHorizontalBox)
+				const auto TelephoneFace=SNew(SHorizontalBox)
 					+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 						[SNew(SBox).WidthOverride(350).HeightOverride(350.f*221.f/735.f)
 							[SNew(SImage).Image(Faceplate).Visibility(EVisibility::HitTestInvisible)]]
 					+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(12,0,0,0)
 						[PhoneBank()];
-				Docket->AddSlot().AutoHeight().Padding(0,0,0,7)[Instrument];
+				Docket->AddSlot().AutoHeight().Padding(0,0,0,7)[TelephoneFace];
 			}
 			else if (Telephone) Docket->AddSlot().AutoHeight().Padding(0,0,0,7)[PhoneBank()];
 			else Docket->AddSlot().AutoHeight().Padding(0,0,0,7)[Lamps];
@@ -1297,8 +1324,8 @@ namespace
 			Docket->AddSlot().AutoHeight().Padding(0,10,0,0)[Buttons];
 			Docket->AddSlot().AutoHeight().Padding(0,6,0,0)[SNew(STextBlock).Font(Term(15)).ColorAndOpacity(C(0xbdbcae))
 				.Text_Lambda([]{return FText::FromString(S47Gamepad::UsingGamepad()
-					?TEXT("D-pad / stick  Select     A  Use     B  Back")
-					:TEXT("Arrows / Tab  Select     Enter  Use     Esc  Back"));})];
+					?TEXT("D-pad / stick  Select     A  Use     B  Step away")
+					:TEXT("Arrows / Tab  Select     Enter  Use     Esc  Step away"));})];
 			const FWidget Body=Panel(Docket,Evidence?C(0x293d36):Page==EPage::Mixer?C(0x463727):C(0x1d322e,.96f),16);
 			const FWidget Console=Evidence?Body:S47BroadcastFaceplate::Wrap(Body);
 			const float Width=Evidence ? (Page==EPage::Zoom?1180.f:1020.f) : Page==EPage::Mixer?925.f:760.f;
@@ -1313,9 +1340,21 @@ namespace
 
 namespace S47LastBroadcast
 {
-	TSharedRef<SWidget> Make(TFunction<void()> Exit,TFunction<void(FName)> View,FExplore Explore,FStore Store)
+	FStudio MakeStudio(TFunction<void()> Exit,TFunction<void()> PutDown)
 	{
-		return SNew(SS47LastBroadcast).Exit(MoveTemp(Exit)).View(MoveTemp(View)).Explore(MoveTemp(Explore)).Store(MoveTemp(Store));
+		const auto Desk=SNew(SS47LastBroadcast).Exit(MoveTemp(Exit)).PutDown(MoveTemp(PutDown));
+		FStudio Studio;
+		Studio.Panel=Desk;
+		Studio.Use=[Desk](FName Name){return Desk->UseTool(Name);};
+		Studio.Objective=[Desk]{return Desk->Aim();};
+		Studio.Tape=[Desk](int32 Tape){Desk->FileReel(Tape);};
+		Studio.Zone=[Desk](int32 Zone){Desk->ListenZone(Zone);};
+		Studio.MayShop=[Desk](bool Coffee){return Desk->CanShop(Coffee);};
+		Studio.BeginShop=[Desk](bool Coffee){return Desk->BeginTrip(Coffee);};
+		Studio.StoreReturn=[Desk](bool Coffee,bool Success){Desk->EndTrip(Coffee,Success);};
+		Studio.MayAuditTape=[Desk]{return Desk->CanAudit();};
+		Studio.TickFloor=[Desk]{Desk->TickWhileWalking();};
+		return Studio;
 	}
 	bool SelfTest()
 	{
@@ -1325,6 +1364,36 @@ namespace S47LastBroadcast
 			return Passed;
 		};
 		bool Good=true;
+		{
+			FBroadcast Show;
+			FAirLog Air;
+			FFourth Pair;
+			auto At=[&](EInstrument Tool,bool Read=false,bool Held=false) {return InstrumentPage(Tool,Show,Pair,Air,Read,Held,false);};
+			Good &= Check(At(EInstrument::Phone)==EPage::Desk && At(EInstrument::Console)==EPage::Quiet &&
+				At(EInstrument::Teletype)==EPage::Quiet,TEXT("first ring belongs to the exchange and opens no dispatch or return"));
+			Show.Answer(); Show.Ask(0);
+			Good &= Check(At(EInstrument::Files)==EPage::Files && At(EInstrument::Mixer)==EPage::Mixer &&
+				At(EInstrument::Console)==EPage::Board && At(EInstrument::Phone)==EPage::Desk && Show.LastLine==1 &&
+				At(EInstrument::Phone,false,true)==EPage::Hold && At(EInstrument::Console,false,true)==EPage::Quiet,
+				TEXT("a live call survives use of another instrument; explicit hold and resume stay at the telephone"));
+			Show.Patch=EJack::County; Show.Send(Calls[0].SafeRoute);
+			Good &= Check(At(EInstrument::Teletype)==EPage::Receipt && At(EInstrument::Console)==EPage::Quiet &&
+				At(EInstrument::Console,true)==EPage::Supply && At(EInstrument::Phone)==EPage::Quiet,
+				TEXT("case return is collected at teletype before the console can accept a blank"));
+			Air.Thread(EStock::Reel); Show.Advance();
+			Good &= Check(At(EInstrument::Phone)==EPage::Desk && At(EInstrument::Teletype)==EPage::Quiet,
+				TEXT("next case rings at the phone and clears the previous return"));
+			for (int32 I=1;I<UE_ARRAY_COUNT(Calls);++I) {
+				Show.Answer(); Show.Patch=EJack::County; Show.Send(Calls[I].SafeRoute);
+				Good &= Check(At(EInstrument::Console,true)==EPage::Advance && Show.Advance(),TEXT("filed return releases next exchange"));
+			}
+			Good &= Check(At(EInstrument::Phone)==EPage::Twins && At(EInstrument::Files)==EPage::Compare &&
+				At(EInstrument::Console)==EPage::Decision && At(EInstrument::Teletype)==EPage::Quiet,
+				TEXT("twin circuits, evidence and dispatch live at distinct instruments"));
+			Pair.FileTape(0); Pair.Decide(2);
+			Good &= Check(At(EInstrument::Teletype)==EPage::Close && At(EInstrument::Phone)==EPage::Quiet,
+				TEXT("only the teletype prints the signed final report"));
+		}
 		Good &= Check(!Run.Ask(0) && !Run.Advance() && !Run.Send(0),TEXT("ringing line cannot dispatch itself"));
 		for (int32 I=0;I<UE_ARRAY_COUNT(Calls);++I)
 		{

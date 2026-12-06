@@ -2878,6 +2878,20 @@
    "note": "Miksebordet i kontrollrommet (Earls plass)"
   },
   {
+   "id": "radio_deck",
+   "room": "control",
+   "stand": [
+    1.5,
+    -0.06
+   ],
+   "look": [
+    0.6,
+    -0.06,
+    0.92
+   ],
+   "note": "Platespiller og fader ved platehyllen"
+  },
+  {
    "id": "log_desk",
    "room": "control",
    "stand": [

@@ -31,6 +31,7 @@ public:
 	double CallerElapsed() const;
 	double CallerTransport() const;
 	double Tape(int32 Index);
+	double TapeElapsed() const;
 	double RequestLine(int32 Index);
 	void SetRecordGain(float Gain);
 	void SetCallerGain(float Gain);

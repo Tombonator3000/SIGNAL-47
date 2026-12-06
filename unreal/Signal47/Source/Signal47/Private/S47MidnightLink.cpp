@@ -1,4 +1,5 @@
 #include "S47MidnightLink.h"
+#include "S47MidnightBackrooms.h"
 
 #include "S47Flow.h"
 #include "S47Json.h"
@@ -398,7 +399,7 @@ bool FS47MidnightLink::ProcessFloor(const TArray<FString>& Parts)
 		int32 Sequence=0;
 		if(Parts.Num()!=5 || Parts[1]!=D.Generation || Parts[1].IsEmpty() || Parts[2].Len()>9
 			|| !FDefaultValueHelper::ParseInt(Parts[2],Sequence) || Sequence<=D.DoorSequence
-			|| (Parts[3]!=TEXT("0") && Parts[3]!=TEXT("1")) || (Parts[4]!=TEXT("0") && Parts[4]!=TEXT("1"))) return true;
+			|| (Parts[3].Len()!=1 || Parts[3][0]<'0' || Parts[3][0]>='0'+FS47MidnightBackrooms::DoorCount) || (Parts[4]!=TEXT("0") && Parts[4]!=TEXT("1"))) return true;
 		D.DoorSequence=Sequence;
 	}
 	else if(Yard)
@@ -415,7 +416,7 @@ bool FS47MidnightLink::ProcessFloor(const TArray<FString>& Parts)
 	const FVector Forward(-FMath::Sin(D.GuestYaw)*Cos,-FMath::Cos(D.GuestYaw)*Cos,FMath::Sin(D.GuestPitch));
 	if(Door)
 	{
-		S->Station->SetPartnerWashroomDoor(Parts[3]==TEXT("0")?0:1,Parts[4]==TEXT("1"),Eye,Forward);
+		S->Station->SetPartnerWashroomDoor(Parts[3][0]-'0',Parts[4]==TEXT("1"),Eye,Forward);
 		D.NextPublish=0.; return true;
 	}
 	if(Yard)
@@ -449,7 +450,7 @@ FString FS47MidnightLink::FloorPrompt(UPrimitiveComponent** Target) const
 	const auto S=D.M->Midnight;
 	if(!S || !D.View) return {};
 	const int32 Door=S->Station->WashroomDoorAtView(D.M->Player->EyeUE(),D.M->Player->ForwardUE());
-	if(Door!=INDEX_NONE) return (S->Station->WashroomDoors()&(1<<Door)) ? TEXT("Close washroom door") : TEXT("Open washroom door");
+	if(Door!=INDEX_NONE) return FS47MidnightBackrooms::DoorAction(Door,(S->Station->WashroomDoors()&(1<<Door))!=0);
 	if(S->Station->TeamHunt()) return {};
 	if(const int32 Yard=S->Station->YardActionAt(D.M->Player->EyeUE(),D.M->Player->ForwardUE())) return FS47MidnightStation::YardActionName(Yard);
 	if(S->Station->TerminalInReach()) return S->Station->ShopPowerOut() ? TEXT("County terminal / no power") : TEXT("Use county clerk terminal");
@@ -1393,16 +1394,16 @@ void FS47MidnightLink::TestTick(US47Main* M)
 		{
 			if(!S) { End(false,TEXT("Missing host station on county washroom trip")); return; }
 			const int32 Bits=S->Station->WashroomDoors();
-			const bool EastInside=D.GuestPos.X>7984.57 && D.GuestPos.X<7986.2 && D.GuestPos.Y>2092.15 && D.GuestPos.Y<2093.2;
-			const bool WestInside=D.GuestPos.X<7976.41 && D.GuestPos.X>7974.92 && D.GuestPos.Y>2092.40 && D.GuestPos.Y<2093.42;
+			const bool FirstInside=FMath::Abs(D.GuestPos.X-7978.35)<.60 && D.GuestPos.Y>2061.6 && D.GuestPos.Y<2062.69;
+			const bool SecondInside=FMath::Abs(D.GuestPos.X-7980.70)<.60 && D.GuestPos.Y>2061.6 && D.GuestPos.Y<2062.69;
 			if(Phase==6 && D.Floor && D.DoorSequence>=1)
 			{
 				if(Bits || FVector2D::Distance(D.GuestPos,FS47MidnightStation::GuestCounterSpot())>1.)
 					{ End(false,TEXT("Out-of-reach request changed a physical door")); return; }
 				FirstSales=S->Counter->SalesCents(); ++Phase;
 			}
-			else if(Phase==7 && Bits==1 && EastInside) ++Phase;
-			else if(Phase==8 && Bits==0 && EastInside)
+			else if(Phase==7 && Bits==1 && FirstInside) ++Phase;
+			else if(Phase==8 && Bits==0 && FirstInside)
 			{
 				// Start the shared hunt after the guest has physically shut the door behind them.
 				S->SetStage(FS47MidnightShift::EStage::Hunt,5*60+47);
@@ -1410,18 +1411,18 @@ void FS47MidnightLink::TestTick(US47Main* M)
 				if(!S->Station->TeamHunt()) { End(false,TEXT("Shared hunt did not start with the guest inside")); return; }
 				++Phase;
 			}
-			else if(Phase==9 && Bits==3 && WestInside) ++Phase;
-			else if(Phase==10 && Bits==1 && WestInside)
+			else if(Phase==9 && Bits==3 && SecondInside) ++Phase;
+			else if(Phase==10 && Bits==1 && SecondInside)
 			{
 				if(!S->Station->TeamHunt()) { End(false,TEXT("West door checked after shared hunt ended")); return; }
 				++Phase;
 			}
-			else if(Phase==11 && Bits==3 && D.GuestPos.Y>2096.70 && D.GuestPos.X<7981.1) ++Phase;
+			else if(Phase==11 && Bits==11 && D.GuestPos.X>7987.35 && FMath::Abs(D.GuestPos.Y-2064.37)<.6) ++Phase;
 			else if(Phase==12 && D.State==EDeskState::Listening)
 			{
 				if(S->Counter->SalesCents()!=FirstSales || S->Station->PartnerVisibleForTest())
 					{ End(false,TEXT("Washroom trip mutated host till or left a phantom partner")); return; }
-				End(true,TEXT("county washroom: rejected remote reach; observed clerk enter both rooms, close independent doors and cross yard exit"));
+				End(true,TEXT("county washroom: rejected remote reach; observed clerk enter both rooms, close independent doors and cross the independent forecourt exit"));
 			}
 			return;
 		}
@@ -1438,12 +1439,10 @@ void FS47MidnightLink::TestTick(US47Main* M)
 		Next=Now+.025;
 		const FVector2D Here(W->Pos.X,W->Pos.Z);
 		static int32 Leg=0;
-		static const FVector2D Inbound[]={{7980.65,2072.10},{7980.65,2076.73},{7977.15,2076.73},
-			{7975.55,2076.85},{7975.52,2077.50},
-			{7975.45,2078.80},{7978.10,2080.60},{7981.60,2084.15},{7984.95,2084.15},
-			{7984.95,2087.55},{7984.95,2089.45},{7983.52,2089.85},{7983.52,2092.63}};
-		static const FVector2D Across[]={{7983.52,2092.63},{7983.52,2091.99},{7980.4,2092.18},{7977.5,2092.93}};
-		static const FVector2D Outbound[]={{7977.5,2092.93},{7980.4,2093.35},{7980.4,2094.10},{7980.4,2096.98}};
+		static const FVector2D Inbound[]={{7978.53,2072.00},{7977.96,2067.55},{7980.07,2067.20},
+			{7980.07,2066.08},{7980.07,2064.45},{7978.35,2063.85}};
+		static const FVector2D Across[]={{7978.35,2063.85},{7978.35,2064.45},{7980.70,2064.45},{7980.70,2063.85}};
+		static const FVector2D Outbound[]={{7980.70,2063.85},{7980.70,2064.37},{7981.84,2064.37}};
 		auto Walk=[&](FVector2D Target)
 		{
 			const FVector2D Delta=Target-Here;
@@ -1479,7 +1478,7 @@ void FS47MidnightLink::TestTick(US47Main* M)
 		auto Touch=[&](const TCHAR* Expected,int32 Door=0)
 		{
 			FVector Stand,Aim;
-			if(!FS47MidnightStation::Anchor(Door==0?TEXT("BackDoor1"):TEXT("BackDoor2"),Stand,Aim)) return false;
+			if(!FS47MidnightStation::Anchor(Door==0 ? TEXT("BackDoor1") : Door==1 ? TEXT("BackDoor2") : TEXT("BackCustomerEntry"),Stand,Aim)) return false;
 			const FVector Toward=S47Three::ToUE(Aim)-W->EyeUE();
 			W->Yaw=FMath::Atan2(-Toward.X,-Toward.Y); W->Pitch=FMath::Atan2(Toward.Z,FVector2D(Toward.X,Toward.Y).Size());
 			if(Toward.GetSafeNormal().Dot(W->ForwardUE())<.995 || S->Prompt()!=Expected || !W->OnUse) return false;
@@ -1503,16 +1502,16 @@ void FS47MidnightLink::TestTick(US47Main* M)
 			if(++Leg==UE_ARRAY_COUNT(Inbound)) { Leg=0; ++Phase; }
 		}
 		else if(Phase==6 && Touch(TEXT("Open washroom door"))) ++Phase;
-		else if(Phase==7 && Bits==1 && Walk({7985.21,2092.63})) ++Phase;
+		else if(Phase==7 && Bits==1 && Walk({7978.35,2062.20})) ++Phase;
 		else if(Phase==8 && Touch(TEXT("Close washroom door"))) ++Phase;
 		else if(Phase==9 && Bits==0)
 		{
 			// Move against the shut leaf with ordinary walker axes. Both peers must keep the clerk inside.
-			W->Yaw=UE_HALF_PI; W->Pitch=0.; W->TestMove=FVector2D(0.,-1.);
-			if(Here.X<7984.59) { End(false,TEXT("Closed county washroom allowed passage")); return; }
+			W->Yaw=UE_PI; W->Pitch=0.; W->TestMove=FVector2D(0.,-1.);
+			if(Here.Y>2062.74) { End(false,TEXT("Closed county washroom allowed passage")); return; }
 			if(Now-LastProgress>.85) { W->TestMove.Reset(); ++Phase; }
 		}
-		else if(Phase==10 && Walk({7985.21,2092.63})) ++Phase;
+		else if(Phase==10 && Walk({7978.35,2062.20})) ++Phase;
 		else if(Phase==11 && S->Station->TeamHunt() && Touch(TEXT("Open washroom door"))) ++Phase;
 		else if(Phase==12 && Bits==1 && Walk(Across[Leg]))
 		{
@@ -1520,7 +1519,7 @@ void FS47MidnightLink::TestTick(US47Main* M)
 			if(++Leg==UE_ARRAY_COUNT(Across)) { Leg=0; ++Phase; }
 		}
 		else if(Phase==13 && Touch(TEXT("Open washroom door"),1)) ++Phase;
-		else if(Phase==14 && Bits==3 && Walk({7975.82,2092.93})) ++Phase;
+		else if(Phase==14 && Bits==3 && Walk({7980.70,2062.20})) ++Phase;
 		else if(Phase==15 && Touch(TEXT("Close washroom door"),1)) ++Phase;
 		else if(Phase==16 && Bits==1 && Now-LastProgress>.4 && S->Station->TeamHunt() && Touch(TEXT("Open washroom door"),1)) ++Phase;
 		else if(Phase==17 && Bits==3 && Walk(Outbound[Leg]))
@@ -1528,13 +1527,15 @@ void FS47MidnightLink::TestTick(US47Main* M)
 			LastProgress=Now;
 			if(++Leg==UE_ARRAY_COUNT(Outbound)) ++Phase;
 		}
-		else if(Phase==18 && S47J::Num(D.View,TEXT("gz"))>2096.70 && Now-LastProgress>.5)
+		else if(Phase==18 && Touch(TEXT("Open customer entrance"),3)) ++Phase;
+		else if(Phase==19 && Bits==11 && Walk({7987.65,2064.37})) ++Phase;
+		else if(Phase==20 && S47J::Num(D.View,TEXT("gx"))>7987.35 && Now-LastProgress>.5)
 		{
 			const FString Card=GuestCardPath; M->Flow->ToTitle();
 			TArray<uint8> After;
 			if(!FFileHelper::LoadFileToArray(After,*Card) || After!=SavedGuestCard || M->Mode!=US47Main::EMode::Title)
 				{ End(false,TEXT("Washroom return changed the guest timecard")); return; }
-			End(true,TEXT("county washroom: guest walked workshop and ramp, operated east and west doors independently, met shut door and left by yard"));
+			End(true,TEXT("county washroom: guest walked the shop and public hall, operated both WC doors independently, met shut door and left by the customer ramp"));
 		}
 		return;
 	}

@@ -2576,3 +2576,5 @@ Installert 06.12.2026 kl. 07.40 fra `619eb3b3f67c7ed8af7b0bc8f58644abe5a57aab` p
 ## 06.12.2026 · Dead Air County D299
 
 Installert fra `c5be7e9a7` på `codex/dead-air-localradio-1206`. Linux/Vulkan bestod 10 592 selvsjekker. Spilleren fullførte den pakkede handleturen og de installerte reservespole- og kafferutene med håndkontroll og egne profiler. [Resultater og bilder](../Docs/Active/STATUS.md)
+
+6. desember 2026 kl. 16.54. D300 i arbeidsgrenen. Fri gange mellom radioens arbeidssteder. Butikkens WC og varemottak er flyttet til sørfløy på butikkgulvets nivå. Unreal-kontroll av begge stasjonsvarianter bestod 60 stråleprøver i den nye åpningen og karmene. [Plantegning](../Docs/Design/World/CalicheNightShift/Plan-D300/Plantegning.md).

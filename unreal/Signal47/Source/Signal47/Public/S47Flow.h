@@ -99,7 +99,6 @@ public:
 	void StartGame(const FStart& O);
 	void StartMidnight(bool bCountyFloor=false);
 	void StartLastBroadcast();
-	void BroadcastView(FName Spot);
 	bool SelectMidnightFromTitleForTest();
 	bool SelectCountyDeskFromTitleForTest();
 	void StopMidnight();

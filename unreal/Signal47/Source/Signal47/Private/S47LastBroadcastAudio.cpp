@@ -27,6 +27,16 @@ namespace
 			default: return {TEXT("Studio"), 30., 11000., 1.};
 		}
 	}
+
+	float RingRoomGain(EDacListening Place)
+	{
+		switch (Place)
+		{
+			case EDacListening::Street: return .04f;
+			case EDacListening::Store: return 0.f;
+			default: return .36f;
+		}
+	}
 	constexpr int32 LastBroadcastCallerLines[] = {5, 5, 6, 4};
 	constexpr int32 LastBroadcastTapes = 3;
 }
@@ -115,6 +125,7 @@ void FS47LastBroadcastAudio::Listening(EDacListening Place, float Proximity)
 	}
 	ListeningPlace = Place;
 	ListeningLevel = Level;
+	if (bChangedPlace && RingChannel.Source) SetGain(RingChannel, RingRoomGain(Place) / LastBroadcastHeadroom);
 	const auto Profile = DacSound(Place);
 	if (const auto Clock = RecordChannel.Clock.Pin(); Clock && ProgramRoom && ProgramHigh && ProgramLow)
 	{
@@ -163,6 +174,11 @@ double FS47LastBroadcastAudio::Tape(int32 Index)
 	return Play(TapeChannel, FString::Printf(TEXT("tape_%d"), Index), false);
 }
 
+double FS47LastBroadcastAudio::TapeElapsed() const
+{
+	return Elapsed(TapeChannel);
+}
+
 double FS47LastBroadcastAudio::RequestLine(int32 Index)
 {
 	if (Index == 0) return Play(ShopVoice, TEXT("request_0"), false);
@@ -202,7 +218,7 @@ void FS47LastBroadcastAudio::Ring(bool bRinging)
 	if (!Audio || !Audio->Ctx) return;
 
 	FS47Sound Options;
-	Options.Gain = .36f;
+	Options.Gain = RingRoomGain(ListeningPlace);
 	Options.bLoop = true;
 	const FS47Play RingSound = Audio->Sfx(TEXT("phoneRing"), Options);
 	if (!RingSound) return;

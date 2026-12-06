@@ -2018,21 +2018,6 @@ bool US47Flow::SelectCountyDeskFromTitleForTest()
 	return Title->ChooseLineForTest(TEXT("JOIN COUNTY DESK")) && M->UI->Modal();
 }
 
-void US47Flow::BroadcastView(FName Spot)
-{
- if (!bInRadioStudio || !TitleCamera) return;
- FVector Eye, Target;
- if (!S47TownRemodel::Point(TEXT("radio"),Spot.ToString(),Eye,&Target)) return;
- const bool bReading = Spot == TEXT("tape_shelf");
- S47TownRemodel::SetRadioArchiveReading(bReading);
- Eye.Y += 1.55;
- if (bReading) S47TownRemodel::CameraView(TEXT("radio"),TEXT("radio-archive-aisle"),Eye,Target);
- const FVector Direction=S47Three::ToUE(Target)-S47Three::ToUE(Eye);
- TitleCamera->SetActorLocationAndRotation(S47Three::ToUE(Eye),Direction.Rotation());
- TitleCamera->GetCameraComponent()->SetFieldOfView(82.f);
- UE_LOG(LogS47Flow,Display,TEXT("S47: 1420 AM studio view %s"),*Spot.ToString());
-}
-
 namespace
 {
 // Printed artwork belongs to this shift. The world actor outlives both the broadcast and its walks.
@@ -2087,55 +2072,62 @@ void US47Flow::StartLastBroadcast()
  StopMusic(.2f);
  M->UI->RemoveScreen(TitleEl);
  TitleEl.Reset();
- BroadcastView(TEXT("console"));
+ TitleCamera->GetCameraComponent()->SetFieldOfView(82.f);
  TWeakObjectPtr<US47Flow> Self=this;
  const auto Studio=SNew(SWidgetSwitcher);
  const TWeakPtr<SWidgetSwitcher> WeakStudio=Studio;
  auto Leave=[Self] { if (Self.IsValid()) Self->M->UI->Close(); };
- auto Explore=[Self,WeakStudio,Leave](TFunction<void(int32)> Result) {
+ const auto Session=MakeShared<S47LastBroadcast::FStudio>();
+ TWeakPtr<S47LastBroadcast::FStudio> WeakSession=Session;
+ auto Floor=[WeakStudio,WeakSession] {
   const auto Pages=WeakStudio.Pin();
-  if(!Self.IsValid() || !Pages || !Self->M->Player || Pages->GetActiveWidgetIndex()!=0) return;
-  auto Back=[WeakStudio,Result=MoveTemp(Result)](int32 Tape) {
-   if(const auto P=WeakStudio.Pin())
-   {
-    const auto Walk=P->GetActiveWidget();
-    P->SetActiveWidgetIndex(0);
-    if(Walk) P->RemoveSlot(Walk.ToSharedRef());
-    FSlateApplication::Get().SetAllUserFocus(P->GetActiveWidget(),EFocusCause::SetDirectly);
-    Result(Tape);
-   }
-  };
-  const auto Walk=S47ArchiveWalk::Make(Self->M->Player,Self->TitleCamera,MoveTemp(Back),Leave);
-  Pages->AddSlot()[Walk];
-  Pages->SetActiveWidgetIndex(1);
+  const auto Show=WeakSession.Pin();
+  if(!Pages || !Show || !Pages->GetNumWidgets()) return;
+  Pages->SetActiveWidgetIndex(0);
+  const auto Walk=Pages->GetActiveWidget().ToSharedRef();
+  S47ArchiveWalk::ResumeStudio(Walk,Show->MayAuditTape(),Show->MayShop(false)||Show->MayShop(true));
   FSlateApplication::Get().SetAllUserFocus(Walk,EFocusCause::SetDirectly);
  };
- auto VisitStore=[Self,WeakStudio](bool bCoffee,TFunction<void(bool)> Result,TFunction<void(int32)> Zone) {
+ *Session=S47LastBroadcast::MakeStudio(Leave,Floor);
+ auto AtStation=[Self,WeakStudio,WeakSession,Floor](FName Station) {
   const auto Pages=WeakStudio.Pin();
-  if(!Self.IsValid() || !Pages || !Self->M->Player || Pages->GetActiveWidgetIndex()!=0)
+  const auto Show=WeakSession.Pin();
+  if(!Self.IsValid() || !Pages || !Show || Pages->GetActiveWidgetIndex()!=0) return;
+  const auto Walk=Pages->GetActiveWidget().ToSharedRef();
+  if(Station==TEXT("shop"))
   {
-   Result(false);
+   const bool Coffee=Show->MayShop(true) && !Show->MayShop(false);
+   const bool Order=Show->MayShop(Coffee) && Show->BeginShop(Coffee);
+   auto Back=[WeakStudio,WeakSession,Floor,Coffee,Order](bool Purchased) {
+    const auto Host=WeakStudio.Pin();
+    const auto Program=WeakSession.Pin();
+    if(!Host || !Program) return;
+    const auto Trip=Host->GetActiveWidget();
+    Host->SetActiveWidgetIndex(0);
+    if(Trip) Host->RemoveSlot(Trip.ToSharedRef());
+    if(Order) Program->StoreReturn(Coffee,Purchased);
+    Program->Zone(0);
+    Floor();
+   };
+   S47ArchiveWalk::SuspendStudio(Walk);
+   const auto Trip=S47BroadcastErrand::Make(Self->M->Player,Self->TitleCamera,Coffee,MoveTemp(Back),Show->Zone,true,!Order,Show->TickFloor);
+   Pages->AddSlot()[Trip];
+   Pages->SetActiveWidgetIndex(2);
+   FSlateApplication::Get().SetAllUserFocus(Trip,EFocusCause::SetDirectly);
    return;
   }
-  auto Back=[WeakStudio,Result=MoveTemp(Result)](bool bPurchased) {
-   if(const auto P=WeakStudio.Pin())
-   {
-    const auto Trip=P->GetActiveWidget();
-    P->SetActiveWidgetIndex(0);
-    if(Trip) P->RemoveSlot(Trip.ToSharedRef());
-    FSlateApplication::Get().SetAllUserFocus(P->GetActiveWidget(),EFocusCause::SetDirectly);
-    Result(bPurchased);
-   }
-  };
-  const auto Trip=S47BroadcastErrand::Make(Self->M->Player,Self->TitleCamera,bCoffee,MoveTemp(Back),MoveTemp(Zone));
-  Pages->AddSlot()[Trip];
+  if(!Show->Use(Station)) return;
+  S47ArchiveWalk::SuspendStudio(Walk);
   Pages->SetActiveWidgetIndex(1);
-  FSlateApplication::Get().SetAllUserFocus(Trip,EFocusCause::SetDirectly);
+  FSlateApplication::Get().SetAllUserFocus(Show->Panel,EFocusCause::SetDirectly);
  };
- auto Desk=S47LastBroadcast::Make(Leave,[Self](FName Spot) { if (Self.IsValid()) Self->BroadcastView(Spot); },MoveTemp(Explore),MoveTemp(VisitStore));
- Studio->AddSlot()[Desk];
+ const auto Walk=S47ArchiveWalk::MakeStudio(M->Player,TitleCamera,MoveTemp(AtStation),Session->Tape,Session->Objective,Session->TickFloor,Leave);
+ Studio->AddSlot()[Walk];
+ Studio->AddSlot()[Session->Panel.ToSharedRef()];
  const auto Prints=HangRadioPrints(TitleCamera);
- M->UI->Open(Studio,[Self,PreviousArea,Prints] {
+ const TWeakPtr<SWidget> WeakWalk=Walk;
+ M->UI->Open(Studio,[Self,PreviousArea,Prints,Session,WeakWalk] {
+  if(const auto FloorWidget=WeakWalk.Pin()) S47ArchiveWalk::FinishStudio(FloorWidget.ToSharedRef());
   for(const auto& Print:Prints) if(Print.IsValid()) Print->DestroyComponent();
   if (!Self.IsValid()) return;
   S47TownRemodel::SetRadioArchiveReading(false);
@@ -2143,7 +2135,8 @@ void US47Flow::StartLastBroadcast()
   Self->M->World->Enter(PreviousArea);
   Self->ShowTitleAgain();
  });
- UE_LOG(LogS47Flow,Display,TEXT("S47: DEAD AIR COUNTY opened at 1420 AM"));
+ Floor();
+ UE_LOG(LogS47Flow,Display,TEXT("S47: DEAD AIR COUNTY opened on the studio floor at 1420 AM"));
 }
 
 void US47Flow::StartMidnight(bool bCountyFloor)

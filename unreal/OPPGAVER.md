@@ -2,6 +2,10 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## D300 · Fri radiovakt og plan for Caliche Motor Service
+
+Samme arbeidskopi, gren `codex/caliche-plan-fri-radio`. Koordinator holder plantegning og integrasjon. Studio, fysisk gange og butikkfløy har egne fileiere. Prøv mot D299 med isolert profil og skjerm; spilløkten over Sunshine bruker den installerte D299.
+
 ## D299 · Caliche 1420 over gata
 
 Arbeid i eksisterende arbeidskopi på `codex/dead-air-localradio-1206`. Radio og meny eier sendingen, lydansvarlig eier programlyd, og butikkansvarlig eier den fysiske turen. Koordinator eier integrasjon og grafikk. Leveringsansvarlig prøver kjøp og reservespole fra tittelen med egne profiler gjennom én Unreal-kø.

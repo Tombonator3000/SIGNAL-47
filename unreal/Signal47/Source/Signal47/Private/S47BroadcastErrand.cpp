@@ -1,4 +1,7 @@
 #include "S47BroadcastErrand.h"
+#include "S47MidnightBackrooms.h"
+#include "S47MidnightPaper.h"
+#include "S47Main.h"
 #include "S47CalicheAccess.h"
 #include "S47Gamepad.h"
 #include "S47GameStyle.h"
@@ -49,13 +52,18 @@ namespace
 			SLATE_ARGUMENT(AS47Walker*, Walker)
 			SLATE_ARGUMENT(ACameraActor*, Camera)
 			SLATE_ARGUMENT(bool, Coffee)
+			SLATE_ARGUMENT(bool, FromStudioWalk)
+			SLATE_ARGUMENT(bool, BrowseOnly)
 			SLATE_ARGUMENT(TFunction<void(bool)>, Return)
 			SLATE_ARGUMENT(TFunction<void(int32)>, Zone)
+			SLATE_ARGUMENT(TFunction<void()>, TickFloor)
 		SLATE_END_ARGS()
 
 		void Construct(const FArguments& Args)
 		{
 			Walker=Args._Walker; Camera=Args._Camera; Return=Args._Return; AudioZone=Args._Zone; Coffee=Args._Coffee;
+			TickFloor=Args._TickFloor;
+			bFromStudioWalk=Args._FromStudioWalk; bBrowseOnly=Args._BrowseOnly;
 			bErrand=true;
 			if (Walker.IsValid() && Walker->Web.IsValid() && Camera.IsValid() && S47TownRemodel::Point(TEXT("radio"),TEXT("console"),Desk)
 				&& S47TownRemodel::DoorMiddle(TEXT("radio"),TEXT("E1"),StudioDoor))
@@ -65,9 +73,23 @@ namespace
 				bFrontOpen=S47CalicheAccess::IsOpen(TEXT("Radio"));
 				bShopOpen=AS47Props::IsDoorOpen(TEXT("gasDoor"));
 				S47TownRemodel::DoorOpen(TEXT("radio"),TEXT("D1"),bBoothOpen);
-				Walker->FloorY=Desk.Y;
-				Walker->Place(Desk.X,Desk.Z,0.);
-				Yaw=FMath::Atan2(BoothDoor.X-Desk.X,Desk.Z-BoothDoor.Z);
+				if(bFromStudioWalk)
+				{
+					Yaw=OldYaw; Pitch=OldPitch;
+					StudioExits.Emplace(TEXT("E1"),StudioDoor);
+					for(const TCHAR* Id:{TEXT("E2"),TEXT("E3")})
+					{
+						FVector At;
+						if(S47TownRemodel::DoorMiddle(TEXT("radio"),Id,At)) StudioExits.Emplace(Id,At);
+					}
+					OpenRadioExit(FacingRadioExit());
+				}
+				else
+				{
+					Walker->FloorY=Desk.Y;
+					Walker->Place(Desk.X,Desk.Z,0.);
+					Yaw=FMath::Atan2(BoothDoor.X-Desk.X,Desk.Z-BoothDoor.Z);
+				}
 				Ready=true; Started=FPlatformTime::Seconds();
 				Variant=FMath::RandRange(0,7);
 #if !UE_BUILD_SHIPPING
@@ -78,6 +100,7 @@ namespace
 				ChangeZone(0);
 				UpdateView();
 				UE_LOG(LogTemp,Display,TEXT("DAC errand began item=%s variant=%d console=%.2f,%.2f"),Item(),Variant,Desk.X,Desk.Z);
+				if(bFromStudioWalk) UE_LOG(LogTemp,Display,TEXT("DAC studio street handoff x=%.3f z=%.3f yaw=%.4f"),Walker->Pos.X,Walker->Pos.Z,Yaw);
 			}
 			ChildSlot[SNew(SOverlay)+SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(24,0,24,24)
 				[SNew(SBorder).Padding(FMargin(14,8)).BorderImage(S47Game::Box(S47Game::C(0x172624,.94f)))
@@ -92,6 +115,7 @@ namespace
 			if(Done || !Ready || !Walker.IsValid() || !Camera.IsValid()) return;
 			static const bool TestPad=FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) && FParse::Param(FCommandLine::Get(),TEXT("S47GamepadBackgroundTest"));
 			if(!HasKeyboardFocus() || (!FSlateApplication::Get().IsActive() && !TestPad)) { Keys.Reset(); return; }
+			if(TickFloor) TickFloor();
 			const double Step=FMath::Min(double(Dt),.12);
 			const auto Look=S47Gamepad::Look(Step,Walker->PadLookSpeed,Walker->bPadInvertY);
 			Yaw+=Look.X+((Keys.Contains(EKeys::Right)?1.:0.)-(Keys.Contains(EKeys::Left)?1.:0.))*Step*1.8;
@@ -111,8 +135,12 @@ namespace
 					constexpr double FrontThreshold=7982.63, BackPassage=2077.15;
 					const bool AtFront=Delta.X>0. && From.X+Delta.X>FrontThreshold && FMath::Abs(From.Y-GasDoor.Y)<.8;
 					const bool AtBack=Delta.Y>0. && From.Y+Delta.Y>BackPassage;
-					if(AtFront || AtBack)
+					const bool AtPublic=Delta.X>0. && From.X+Delta.X>7982.64 && From.X<7983. && FMath::Abs(From.Y-2064.37)<.88;
+					const bool AtReceiving=Delta.Y<0. && From.Y+Delta.Y<2060.16 && From.Y>2059.70 && FMath::Abs(From.X-7975.23)<.88;
+					if(AtFront || AtBack || AtPublic || AtReceiving)
 					{
+						if(AtPublic) Delta.X=FMath::Max(0.,7982.64-From.X);
+						if(AtReceiving) Delta.Y=FMath::Min(0.,2060.16-From.Y);
 						if(AtFront) Delta.X=FMath::Max(0.,FrontThreshold-From.X);
 						if(AtBack) Delta.Y=FMath::Max(0.,BackPassage-From.Y);
 						Line=TEXT("Clerk: Hold up! Your purchase and the receipt are still on the counter."); LineLeft=3.;
@@ -124,8 +152,15 @@ namespace
 			}
 			OpenNearbyDoors();
 			const FVector2D At=Feet();
-			const bool InRadio=At.X>=StudioDoor.X-.06 && At.X<StudioDoor.X+12.1 && FMath::Abs(At.Y-(StudioDoor.Z+5.))<7.;
-			const bool InShop=At.X<=GasDoor.X-.08 && At.X>=7973. && At.Y>=2066. && At.Y<=2077.75;
+			const bool InRadio=InsideRadio(At);
+			const bool InShop=At.X<=GasDoor.X-.08 && At.X>=7973. && At.Y>=2059.8 && At.Y<=2077.75;
+			if(bFromStudioWalk)
+			{
+				// Allow a little depth into the doorway before switching, so the player emerges on its inner side.
+				const bool InThreshold=At.X>StudioDoor.X+.18 && At.X<StudioDoor.X+11.45 && FMath::Abs(At.Y-(StudioDoor.Z+5.))<6.63;
+				if(!InRadio) bLeftStation=true;
+				if(bLeftStation && InThreshold && Visit!=EVisit::Paid) { ChangeZone(0); Back(); return; }
+			}
 			if(InShop) ChangeZone(2);
 			else if(InRadio) ChangeZone(0);
 			else ChangeZone(1);
@@ -156,7 +191,7 @@ namespace
 			if(K==EKeys::E || K==EKeys::Enter || K==EKeys::Gamepad_FaceButton_Bottom) Use();
 			else if(K==EKeys::Escape || K==EKeys::Gamepad_FaceButton_Right)
 			{
-				if(!Ready || (AtDesk() && Visit!=EVisit::Paid)) Back();
+				if(CanCancelVisit()) Back();
 				else { Line=TEXT("Back to 1420: cross the forecourt, follow Main to the studio's lit front steps, then take the door marked CONTROL."); LineLeft=6.; }
 			}
 			return FReply::Handled();
@@ -180,10 +215,13 @@ namespace
 		}
 
 	private:
+		FS47MidnightBackrooms StoreRooms;
+		FS47MidnightPaper WashroomRolls;
 		TWeakObjectPtr<AS47Walker> Walker;
 		TWeakObjectPtr<ACameraActor> Camera;
 		TFunction<void(bool)> Return;
 		TFunction<void(int32)> AudioZone;
+			TFunction<void()> TickFloor;
 		TSet<FKey> Keys;
 		TArray<TWeakObjectPtr<USceneComponent>> Parts, Parcel;
 		struct FShopPerson
@@ -197,18 +235,28 @@ namespace
 		TWeakObjectPtr<UStaticMeshComponent> Tin;
 		double ClerkHeading=90.;
 		FVector Desk{},StudioDoor{},BoothDoor{},OldPos{},OldMoveFrom{};
+		TArray<TPair<FString,FVector>> StudioExits;
 		FVector2D ClerkAt=StockShelf;
 		TArray<FVector2D> Route;
 		EVisit Visit=EVisit::Stocking;
 		bool Ready=false,Done=false,Coffee=false,Heard=false,bFrontOpen=false,bBoothOpen=false,bShopOpen=false;
+		bool bFromStudioWalk=false,bBrowseOnly=false,bLeftStation=false;
 		double Yaw=0.,Pitch=-.07,OldFloor=0.,OldYaw=0.,OldPitch=0.,Meters=0.,StockTime=0.,LineLeft=0.,NextLog=0.,Started=0.;
 		int32 Variant=2,Zone=INDEX_NONE;
 		FString Line;
 		FVector2D Feet() const { return {Walker->Pos.X,Walker->Pos.Z}; }
 		double Range(FVector2D Point) const { return FVector2D::Distance(Feet(),Point); }
-		const TCHAR* Item() const { return Coffee ? TEXT("coffee") : TEXT("C-60"); }
+		const TCHAR* Item() const { return bBrowseOnly ? TEXT("visit") : Coffee ? TEXT("coffee") : TEXT("C-60"); }
 		bool AtDesk() const { return Ready && Zone==0 && Range({Desk.X,Desk.Z})<1.18; }
-		bool AtTill() const { return Zone==2 && Feet().Y<2069.75 && Range(Driver)<1.35; }
+		bool CanCancelVisit() const { return !Ready || (Visit!=EVisit::Paid && (bFromStudioWalk ? !bLeftStation && Zone==0 : AtDesk())); }
+		FVector LookDirection() const { return {FMath::Sin(Yaw)*FMath::Cos(Pitch),FMath::Sin(Pitch),-FMath::Cos(Yaw)*FMath::Cos(Pitch)}; }
+		FVector EyePosition() const { return {Walker->Pos.X,Walker->FloorY+1.55,Walker->Pos.Z}; }
+		bool AtTill() const
+		{
+			if(Zone!=2 || Feet().Y>=2069.75 || Range(Driver)>=1.35) return false;
+			const FVector Target=Visit==EVisit::Paid ? Counter : FVector(ClerkTill.X,ShopFloor+1.48,ClerkTill.Y);
+			return FVector::DotProduct((Target-EyePosition()).GetSafeNormal(),LookDirection())>.62;
+		}
 		void ChangeZone(int32 Next)
 		{
 			if(Zone==Next) return;
@@ -218,17 +266,44 @@ namespace
 		}
 		void UpdateView()
 		{
-			const FVector Eye(Walker->Pos.X,Walker->FloorY+1.55,Walker->Pos.Z);
-			const FVector Look(FMath::Sin(Yaw)*FMath::Cos(Pitch),FMath::Sin(Pitch),-FMath::Cos(Yaw)*FMath::Cos(Pitch));
-			Camera->SetActorLocationAndRotation(S47Three::ToUE(Eye),S47Three::DirToUE(Look).Rotation());
+			if(bFromStudioWalk) { Walker->Yaw=Yaw; Walker->Pitch=Pitch; }
+			Camera->SetActorLocationAndRotation(S47Three::ToUE(EyePosition()),S47Three::DirToUE(LookDirection()).Rotation());
 		}
-		void OpenNearbyDoors()
+		bool InsideRadio(FVector2D At) const
 		{
-			if(Range({BoothDoor.X,BoothDoor.Z})<2.) S47TownRemodel::SetDoor(TEXT("radio"),TEXT("D1"),true);
-			if(Range({StudioDoor.X,StudioDoor.Z})<2. && !S47CalicheAccess::IsOpen(TEXT("Radio")))
+			return At.X>=StudioDoor.X-.06 && At.X<StudioDoor.X+12.1 && FMath::Abs(At.Y-(StudioDoor.Z+5.))<7.;
+		}
+		const FString* FacingRadioExit() const
+		{
+			const FVector2D Forward(FMath::Sin(Yaw),-FMath::Cos(Yaw));
+			for(const auto& Door:StudioExits)
+			{
+				const FVector2D Delta=FVector2D(Door.Value.X,Door.Value.Z)-Feet();
+				if(Delta.Size()>1.52 || (Delta.SizeSquared()>.09 && FVector2D::DotProduct(Delta.GetSafeNormal(),Forward)<.40)) continue;
+				bool bOpen=false;
+				if(Door.Key==TEXT("E1")) bOpen=S47CalicheAccess::IsOpen(TEXT("Radio"));
+				else S47TownRemodel::DoorOpen(TEXT("radio"),Door.Key,bOpen);
+				if(!bOpen) return &Door.Key;
+			}
+			return nullptr;
+		}
+		void OpenRadioExit(const FString* Door)
+		{
+			if(!Door) return;
+			if(*Door==TEXT("E1"))
 			{
 				S47CalicheAccess::SetOpenQuietly(TEXT("Radio"),true);
 				S47TownRemodel::PoseMainDoor(TEXT("Radio"),1.);
+			}
+			else S47TownRemodel::SetDoor(TEXT("radio"),*Door,true);
+		}
+		void OpenNearbyDoors()
+		{
+			if(!bFromStudioWalk)
+			{
+				if(InsideRadio(Feet()) && Range({BoothDoor.X,BoothDoor.Z})<2.) S47TownRemodel::SetDoor(TEXT("radio"),TEXT("D1"),true);
+				const FString Front(TEXT("E1"));
+				if(Range({StudioDoor.X,StudioDoor.Z})<2. && !S47CalicheAccess::IsOpen(TEXT("Radio"))) OpenRadioExit(&Front);
 			}
 			if(Range(GasDoor)<2.2 && !AS47Props::IsDoorOpen(TEXT("gasDoor"))) AS47Props::UseDoor(TEXT("gasDoor"));
 		}
@@ -330,6 +405,7 @@ namespace
 		}
 		void ShopSetup()
 		{
+			if(auto* Game=US47Main::Get(Walker.Get())) { StoreRooms.Start(Game); WashroomRolls.Start(Game); }
 			Person(Clerk,TEXT("attendant"),ClerkAt,ClerkHeading);
 			LogClerk(TEXT("shelf"));
 			Tin=Prop(TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Cans_Lattina"),{ClerkAt.X+.14,ShopFloor+.92,ClerkAt.Y+.17},{8,8,13});
@@ -413,16 +489,27 @@ namespace
 		{
 			const FString Key=S47Gamepad::UsingGamepad()?TEXT("A"):TEXT("E");
 			if(!Ready) return Key+TEXT("   Return to the mixing desk");
-			if(AtDesk() && Visit!=EVisit::Paid && (Meters>.60 || Visit==EVisit::Carrying)) return Key+TEXT("   Sit down at the mixing desk");
+			if(!bFromStudioWalk && AtDesk() && Visit!=EVisit::Paid && (Meters>.60 || Visit==EVisit::Carrying)) return Key+TEXT("   Sit down at the mixing desk");
+			if(FacingRadioExit()) return Key+TEXT("   Open the station door");
+			const int32 Door=StoreRooms.FacingDoor(Camera->GetActorLocation(),Camera->GetActorForwardVector());
+			if(Door!=INDEX_NONE) return Key+TEXT("   ")+FS47MidnightBackrooms::DoorAction(Door,(StoreRooms.DoorBits()&(1<<Door))!=0);
 			if(LineLeft>0.) return Line;
+			if(bBrowseOnly)
+			{
+				if(Zone==2) return TEXT("CALICHE MOTOR SERVICE  /  Return across Main to the 1420 studio.");
+				return TEXT("MAIN STREET  /  Caliche Motor Service across the road. Walk back inside 1420 to return.");
+			}
 			if(AtTill())
 			{
 				if(Visit==EVisit::Ready) return Key+(Coffee?TEXT("   Buy coffee  $0.40   /   station petty cash"):TEXT("   Buy a blank C-60  $2.49   /   station petty cash"));
 				if(Visit==EVisit::Paid) return Key+TEXT("   Pick up your ")+Item()+TEXT(" and till receipt");
 				if(Visit!=EVisit::Carrying) return TEXT("The clerk is finishing the shelf. Wait on this side of the counter.");
 			}
+			if(Zone==2 && Range(Driver)<1.35 && (Visit==EVisit::Ready || Visit==EVisit::Paid))
+				return Visit==EVisit::Paid ? TEXT("Look at your purchase and the receipt on the counter.") : TEXT("Face the clerk across the counter.");
 			if(Visit==EVisit::Paid) return TEXT("Paid. Pick up the purchase and receipt on the counter.");
-			if(Visit==EVisit::Carrying) return TEXT("Receipt in pocket. Cross Main and return to the 1420 mixing desk.");
+			if(Visit==EVisit::Carrying) return bFromStudioWalk ? TEXT("Receipt in pocket. Cross Main and walk back inside 1420.") :
+				TEXT("Receipt in pocket. Cross Main and return to the 1420 mixing desk.");
 			if(Zone==0) return TEXT("CALICHE MOTOR SERVICE   /   Through reception, out the front door and across Main.");
 			if(Zone==1) return TEXT("CALICHE MOTOR SERVICE   /   Walk past the pumps to the glass shop door.");
 			return TEXT("Join the clerk at the register.");
@@ -430,8 +517,11 @@ namespace
 		void Use()
 		{
 			if(Done) return;
-			if(!Ready || (AtDesk() && Visit!=EVisit::Paid)) { Back(); return; }
-			if(!AtTill()) return;
+			if(!Ready || (!bFromStudioWalk && CanCancelVisit())) { Back(); return; }
+			if(const auto* Exit=FacingRadioExit()) { OpenRadioExit(Exit); return; }
+			const int32 Door=StoreRooms.FacingDoor(Camera->GetActorLocation(),Camera->GetActorForwardVector());
+			if(Door!=INDEX_NONE) { StoreRooms.SetDoor(Door,(StoreRooms.DoorBits()&(1<<Door))==0,Feet(),{}); return; }
+			if(bBrowseOnly || !AtTill()) return;
 			if(Visit==EVisit::Ready)
 			{
 				Visit=EVisit::Paid; PutGoodsOnCounter();
@@ -450,7 +540,13 @@ namespace
 		}
 		void Back()
 		{
+			const auto Hold=SharedThis(this);
 			const bool Bought=Visit==EVisit::Carrying;
+			if(bFromStudioWalk && Ready && Camera.IsValid() && Walker.IsValid())
+			{
+				UpdateView();
+				UE_LOG(LogTemp,Display,TEXT("DAC studio street return x=%.3f z=%.3f yaw=%.4f"),Walker->Pos.X,Walker->Pos.Z,Yaw);
+			}
 			UE_LOG(LogTemp,Display,TEXT("DAC errand return paid=%d meters=%.2f wall=%.2f"),Bought,Meters,FPlatformTime::Seconds()-Started);
 			Finish(); if(Return) Return(Bought);
 		}
@@ -458,25 +554,29 @@ namespace
 		{
 			if(Done) return;
 			Done=true; bErrand=false;
+			WashroomRolls.Stop(); StoreRooms.Stop();
 			for(int32 I=Parts.Num()-1;I>=0;--I) if(Parts[I].IsValid()) Parts[I]->DestroyComponent();
 			Parts.Reset();
 			if(!Ready) return;
 			if(Walker.IsValid() && Walker->Web.IsValid())
 				Walker->Web->CollidersMutable(TEXT("road")).RemoveAll([](const FS47Rect& R){ return R.Id==TEXT("broadcast:parked-jeep"); });
+			if(AS47Props::IsDoorOpen(TEXT("gasDoor"))!=bShopOpen) AS47Props::UseDoor(TEXT("gasDoor"));
+			if(bFromStudioWalk) return;
 			S47TownRemodel::SetDoor(TEXT("radio"),TEXT("D1"),bBoothOpen);
 			if(S47CalicheAccess::IsOpen(TEXT("Radio"))!=bFrontOpen)
 			{
 				S47CalicheAccess::SetOpenQuietly(TEXT("Radio"),bFrontOpen);
 				S47TownRemodel::PoseMainDoor(TEXT("Radio"),bFrontOpen?1.:0.);
 			}
-			if(AS47Props::IsDoorOpen(TEXT("gasDoor"))!=bShopOpen) AS47Props::UseDoor(TEXT("gasDoor"));
 			if(Walker.IsValid()) {Walker->Pos=OldPos; Walker->MoveFrom=OldMoveFrom; Walker->FloorY=OldFloor; Walker->Yaw=OldYaw; Walker->Pitch=OldPitch;}
 		}
 	};
 }
 
 bool S47BroadcastErrand::Active() {return bErrand;}
-TSharedRef<SWidget> S47BroadcastErrand::Make(AS47Walker* W,ACameraActor* C,bool bCoffee,TFunction<void(bool)> Return,TFunction<void(int32)> Zone)
+TSharedRef<SWidget> S47BroadcastErrand::Make(AS47Walker* W,ACameraActor* C,bool bCoffee,TFunction<void(bool)> Return,TFunction<void(int32)> Zone,
+	bool bFromStudioWalk,bool bBrowseOnly,TFunction<void()> TickFloor)
 {
-	return SNew(SBroadcastErrand).Walker(W).Camera(C).Coffee(bCoffee).Return(MoveTemp(Return)).Zone(MoveTemp(Zone));
+	return SNew(SBroadcastErrand).Walker(W).Camera(C).Coffee(bCoffee).FromStudioWalk(bFromStudioWalk).BrowseOnly(bBrowseOnly)
+		.Return(MoveTemp(Return)).Zone(MoveTemp(Zone)).TickFloor(MoveTemp(TickFloor));
 }
