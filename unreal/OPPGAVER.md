@@ -2,6 +2,10 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## Caliche etter kl. 12 den 6. desember
+
+Koordinator gjenbrukte arbeidskopien på `codex/caliche-yard-bin-1206`. Håndkontroll, periodemenyer og overvåkning ble ferdigstilt i én Unreal-kø. D296 ble installert kl. 13.18 fra `20ded4205` med 113,66 GB ledig og D294 bevart for tilbakerulling. Alle åtte pakkeprøvene og oppstartstesten av installert spill besto. [Status og bilder](../Docs/Active/STATUS.md)
+
 ## Caliche Night Shift fram til 6. desember kl. 12.00
 
 Koordinator bruker hovedkopien på `codex/caliche-nattskift-1206` fra `9e0de5543`. Installert grunnlag er d289. Fire registrerte arbeidskopier, de tre ekstra brukes av andre oppdrag. Ved skiftstart var 126,27 GB ledig. Pakkeavviklingen fra forrige levering er kontrollert. Én Unreal-jobb om gangen gjennom nattskiftkøen.

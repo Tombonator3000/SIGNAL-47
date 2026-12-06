@@ -6,6 +6,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Caliche Night Shift i 0.9.296 (d296)
+
+Installert 6. desember kl. 13.18 fra `20ded42052bb9c650f9eb2a19466e1f1375613f0` på `codex/caliche-yard-bin-1206`. Butikken har igjen trepanelet og det varme lyset fra D289. Ved disken kan betjenten bruke tidskort, kasse, fylkesarkiv, servicemanual og sikkerhetsmonitor. På fylkes-PC-en åpner **Station watch** tre direktebilder av salgsgulvet, bakdøra og pumpene. [Sammenlign utsikten fra kassa](../Design/World/CalicheNightShift/Butikk1986/d296-kassa-sammenligning.jpg) · [Se menyene og de tre kameraene i spill](../Design/World/CalicheNightShift/Butikk1986/d296-menyer-og-kamera.jpg)
+
+En virtuell Xbox-håndkontroll gjennom Linux og SDL gikk fra tittelskjermen via innstempling til kunden, fylkes-PC-en og kassa. Bytte til tastatur og mus og tilbake ga riktige hint. Fysisk håndholdt kontroller er uprøvd. Den pakkede prøven dekket også fysisk varelevering, påfylling, gårdsplass og begge WC-dører. Den installerte Vulkan-versjonen besto 10 590 selvtestsjekker. Alle 328 personlige Saved-filer hadde samme innhold etter installasjonen. [Pakkeprøver](/home/tom/scratch-bm/Signal47-day-20261106/d296/tested.json) · [Installasjonskvittering](/home/tom/scratch-bm/Signal47-day-20261106/d296/installed.json)
+
 ## Caliche Night Shift i 0.9.294 (d294)
 
 Installert 06.12.2026 kl. 07.40 fra `619eb3b3f67c7ed8af7b0bc8f58644abe5a57aab` på `codex/ufo-historie-runde11-20261128`. Når lyset kommer tilbake på tredje vakt, kan du la skikkelsen ved døra stå eller provosere den. På sjette vakt kan du be en besøkende levere tilbake en cola. Lar du vedkommende gå, fører kassa 65 cent i svinn. Under jakt kan jegeren høre skritt bak en vegg. Snik deg bort mens den undersøker der lyden kom fra.
