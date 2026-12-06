@@ -5,6 +5,8 @@
 #include "S47Main.h"
 #include "S47MidnightCounter.h"
 #include "S47MidnightStation.h"
+#include "S47MidnightFuelCard.h"
+#include "UnrealClient.h"
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "GameFramework/PlayerController.h"
@@ -70,7 +72,20 @@ void S47MidnightTest::Walk(US47Main* M,double Dt)
 	{
 		case EPass::Title: break;
 		case EPass::Clock: Click(TEXT("Clock in"),EPass::Reader); break;
-		case EPass::Reader: if(M->UI->Modal()) SetPhase(EPass::Swipe); else if(S->Station->AtCounter()) UseAt(TEXT("CardReader"),TEXT("card")); break;
+		case EPass::Reader:
+			if(M->UI->Modal()) SetPhase(EPass::Swipe);
+			else if(S->Station->AtCounter() && S->FuelCard->OnReader())
+			{
+				UseAt(TEXT("CardReader"),TEXT("card"));
+				static bool bShot=false;
+				FString Folder;
+				if(!bShot && !M->UI->Modal() && S->Prompt().Contains(TEXT("fuel card")) &&
+					FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),Folder) && Folder.StartsWith(TEXT("/tmp/")))
+				{
+					bShot=true; FScreenshotRequest::RequestScreenshot(Folder/TEXT("paper-fuel-card.png"),true,false);
+				}
+			}
+			break;
 		case EPass::Swipe: Click(TEXT("Slide card through reader"),EPass::Terminal); break;
 		case EPass::Terminal: if(M->UI->Modal()) SetPhase(EPass::CloseFile); else UseAt(TEXT("Terminal"),TEXT("terminal")); break;
 		case EPass::CloseFile: Click(TEXT("Close"),EPass::Interview); break;
@@ -86,7 +101,7 @@ void S47MidnightTest::Walk(US47Main* M,double Dt)
 			UseAt(Goods[Slot],TEXT("Scan and bag ")+S->Counter->ProductNameAtSlot(Slot)); break;
 		}
 		case EPass::Pay: if(S->Counter->Completed()) SetPhase(EPass::Receipt); else UseAt(TEXT("CashRegister"),TEXT("Ring up sale")); break;
-		case EPass::Receipt: Finish(S->Counter->Completed()==1 && S->Counter->SalesCents()>0 && Metres>1.0,
+		case EPass::Receipt: Finish(S->Counter->Completed()==1 && S->Counter->SalesCents()>0 && S->Station->ShopperHasBag() && Metres>1.0,
 			FString::Printf(TEXT("one first-shift sale, %d cents, normal walking, use key and visible buttons"),S->Counter->SalesCents())); break;
 	}
 #endif

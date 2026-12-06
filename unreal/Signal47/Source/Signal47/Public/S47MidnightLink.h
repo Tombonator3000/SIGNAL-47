@@ -12,6 +12,9 @@ public:
 	static void OpenJoin(US47Main* Main);
 	void Tick();
 	void BeginShift();
+	void CardScanned();
+	FString FloorPrompt(class UPrimitiveComponent** Target=nullptr) const;
+	void FloorUse();
 	void Stop();
 	FString HostNote() const;
 	void CloseTicket(int32 Completed, const FString& Result, int32 SalesCents);
@@ -25,5 +28,10 @@ private:
 	void ShowHost();
 	void ShowGuest(bool Index = false);
 	void GuestClosed();
+	bool InGuestShop() const;
+	void EnterFloor();
+	void SendPose();
+	void ApplyFloorSnapshot();
+	bool ProcessFloor(const TArray<FString>& Fields);
 	bool SendRequest(const FString& Command, const FString& Argument = {});
 };

@@ -30,6 +30,7 @@ public:
 	FString Prompt() const;
 	bool Use();
 	FString Survey() const;
+	bool HoldingPrint() const { return bCarrying; }
 	const FS47PosterPrint& Mounted() const { return Printed; }
 	static bool Anchor(FName Key, FVector& Stand, FVector& Aim);
 private:

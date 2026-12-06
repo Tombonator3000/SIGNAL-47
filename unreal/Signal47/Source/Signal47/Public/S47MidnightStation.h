@@ -2,6 +2,8 @@
 #include "CoreMinimal.h"
 
 class US47Main;
+class UPrimitiveComponent;
+struct FHitResult;
 class FS47MidnightCounter;
 enum class ES47MapPacket : uint8;
 enum class ES47CountyReply : uint8 { Unanswered, Pickup, Watch };
@@ -23,6 +25,11 @@ public:
 	void ReturnSidearm();
 	bool StartReload();
 	bool Armed() const;
+	bool HandsFreeForCarrier() const;
+	void OpenAnimalTransferDoor();
+	static bool VisibleSurface(US47Main* M, const FVector& From, const FVector& To, FHitResult& Hit, bool bRequireClearPath=false);
+	bool HasSidearm() const;
+	bool SelectBelt(bool bDraw);
 	int32 Rounds() const;
 	// Consumes one game round. Returns true only on contact with the current shopper.
 	bool FireSidearm();
@@ -73,6 +80,34 @@ public:
 	void ShowBasket(FS47MidnightCounter& Counter);
 	int32 ProductSlotInReach() const;
 	bool RegisterInReach() const;
+	void ClearPartner();
+	struct FShopperView
+	{
+		int32 Serial=0, Role=0, Phase=0;
+		FVector2D Position=FVector2D::ZeroVector;
+		double Heading=0.;
+		bool Carrying=false;
+		TArray<int32> Bag;
+	};
+	FShopperView ShopperView() const;
+	void MirrorShopper(const FShopperView& View);
+	void MirrorPower(bool Powered);
+	void MirrorSidearm(bool OnTray);
+	static FVector2D GuestCounterSpot();
+	void ShowPartner(const FVector2D& XZ, double Yaw, double Pitch, bool bGuest);
+	bool CanWalkPartner(const FVector2D& From, const FVector2D& To) const;
+	int32 SlotAtView(const FVector& Eye, const FVector& Forward) const;
+	bool RegisterAtView(const FVector& Eye, const FVector& Forward) const;
+	void MirrorBasket(const FString& Id,const TArray<int32>& Slots,const TArray<int32>& Inventory,int32 Bagged,const FString& Total);
+	void StepCountyFloor(double Dt);
+#if !UE_BUILD_SHIPPING
+	bool AimForCountyPair(int32 Slot) const;
+	bool PartnerVisibleForTest() const;
+	bool PackedItemForTest(int32 Slot) const;
+#endif
+
+	void HandOverGroceries();
+	bool ShopperHasBag() const;
 	void SaleSound() const;
 	bool CardReaderInReach() const;
 	bool PumpVisitDone() const;
@@ -80,10 +115,18 @@ public:
 	bool AtCounter() const;
 	bool CounterInReach() const;
 	bool DriverInReach() const;
+	UPrimitiveComponent* DriverMesh() const;
+	UPrimitiveComponent* ProductMesh(int32 Slot) const;
+	UPrimitiveComponent* ReaderMesh() const;
+	void FocusOn(UPrimitiveComponent* Target);
+#if !UE_BUILD_SHIPPING
+	bool FocusIsOnForTest(const UPrimitiveComponent* Target) const;
+#endif
 	bool TerminalInReach() const;
 	void TripShopCircuit();
 	bool ShopPowerOut() const;
 	bool HuntActive() const;
+	int32 Health() const;
 	FString HuntCondition() const;
 	bool WasCaught() const;
 	int32 WorkDone() const;
@@ -97,5 +140,6 @@ public:
 	static bool Anchor(FName Key, FVector& Stand, FVector& Aim);
 private:
 	struct FState;
+	void DrawBasket(const TArray<int32>& Slots, int32 Bagged, const FString& Total);
 	TUniquePtr<FState> State;
 };

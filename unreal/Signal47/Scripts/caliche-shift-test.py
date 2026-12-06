@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Play a Caliche Night Shift route with an isolated timecard and keep the log and screenshots."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import tempfile
+
+from production_lease import HeavyReservation
+from unreal_guard import require_idle, run_owned
+
+PROJECT = Path(__file__).resolve().parents[1]
+ROUTES = {
+    "first-sale": (1, ["WalkTest"], "S47 Midnight walk PASS:"),
+    "interview": (1, ["InterviewTest"], "verified: wrong county file corrected"),
+    "diner": (2, ["DinerTest"], "verified: shift two clipping read in person"),
+    "injury": (1, ["InjuryTest"], "PASS: tracker strikes, interrupted dressing"),
+    "poster": (1, ["PosterTest"], "PASS: letterpress to crew rail"),
+    "outage": (3, ["PowerTest"], "PASS: night three outage cut tubes and terminal"),
+    "focus": (1, ["FocusTest"], "verified: real driver and single loose item"),
+    "defense": (1, ["DefenseTest"], "verified: physical alien intervention"),
+    "packrats": (4, ["PestTest"], "verified: county pest sweep cleared"),
+    "packrats-timeout": (4, ["PestTest", "PestTimeout"], "verified: county pest sweep timed out"),
+}
+
+
+def checksum(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("route", choices=ROUTES)
+    binary = parser.add_mutually_exclusive_group()
+    binary.add_argument("--game", type=Path, help="Packaged Signal47 launcher")
+    binary.add_argument("--editor", type=Path, help="UnrealEditor executable to run with -game")
+    parser.add_argument("--case-save", type=Path, help="Copy one case slot into the test profile and verify it after the shift")
+    args = parser.parse_args()
+    launcher = (args.editor or args.game or Path.home() / "Games/Signal47/Linux/Signal47.sh").resolve()
+    if not launcher.is_file():
+        parser.error(f"Executable missing: {launcher}")
+    if args.case_save and (not args.case_save.is_file() or args.case_save.suffix != ".json" or args.case_save.name == "caliche-night-shift.json"):
+        parser.error("Pass a separate case slot JSON file with --case-save")
+
+    night, flags, marker = ROUTES[args.route]
+    with HeavyReservation(f"Caliche Night Shift {args.route}") as lease:
+        os.environ.update(lease.environment())
+        require_idle()
+        run = Path(tempfile.mkdtemp(prefix=f"s47-caliche-{args.route}-", dir="/tmp"))
+        profile = run / "profile"
+        slots, shots = profile / "Saved/SaveGames", run / "shots"
+        slots.mkdir(parents=True)
+        shots.mkdir()
+        (slots / "caliche-night-shift.json").write_text(json.dumps({"format": 1, "seed": 47, "night": night}))
+        if args.case_save:
+            fixture = slots / args.case_save.name
+            shutil.copyfile(args.case_save, fixture)
+            before = checksum(fixture)
+        command = [str(launcher)]
+        if args.editor:
+            command.extend([str(PROJECT / "Signal47.uproject"), "-game"])
+        command.extend(["-S47Title", "-S47MidnightTest", *["-S47Midnight" + flag for flag in flags],
+                        f"-UserDir={profile}", f"-S47MidnightShots={shots}", "-unattended",
+                        "-windowed", "-ResX=1600", "-ResY=900", "-ExecCmds=t.MaxFPS 45", "-log"])
+        log = run / "game.log"
+        print(run, flush=True)
+        result = run_owned(command, log, timeout=480, env=os.environ.copy(), cwd=PROJECT)
+        lines = log.read_text(errors="replace").splitlines()
+        hits = [line for line in lines if marker in line]
+        failed = any("Midnight FAIL:" in line or "Midnight walk FAIL:" in line for line in lines)
+        verified = not args.case_save or fixture.is_file() and checksum(fixture) == before
+        passed = result["returncode"] == 0 and not result["stop_reason"] and bool(hits) and not failed and verified
+        receipt = {"route": args.route, "seed": 47, "night": night, "pass": passed, "seconds": result["wall_seconds"],
+                   "exit": result["returncode"], "stop_reason": result["stop_reason"], "checks": hits, "log": str(log)}
+        (run / "result.json").write_text(json.dumps(receipt, indent=2) + "\n")
+        print(hits[-1] if passed else f"Failed. See {log}")
+        return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -595,6 +595,10 @@ void AS47Walker::Tick(float DeltaSeconds)
 		{
 			const bool Click=PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
 			const bool Trigger=S47Gamepad::Pressed(EKeys::Gamepad_RightTrigger);
+			if(PC->WasInputKeyJustPressed(EKeys::One) || S47Gamepad::Pressed(EKeys::Gamepad_DPad_Left))
+				if(Main->Midnight->SelectBelt(false)) return;
+			if(PC->WasInputKeyJustPressed(EKeys::Two) || S47Gamepad::Pressed(EKeys::Gamepad_DPad_Right))
+				if(Main->Midnight->SelectBelt(true)) return;
 			if ((PC->WasInputKeyJustPressed(EKeys::R) || S47Gamepad::Pressed(EKeys::Gamepad_LeftShoulder)) && Main->Midnight->Reload()) return;
 			if ((Click || Trigger) && Main->Midnight->Fire()) return;
 			if (OnUse && (S47Keys::Pressed(PC,TEXT("use")) || Click)) OnUse(TEXT("midnight:station"));

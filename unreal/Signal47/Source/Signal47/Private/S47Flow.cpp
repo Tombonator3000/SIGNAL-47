@@ -2009,7 +2009,7 @@ bool US47Flow::SelectCountyDeskFromTitleForTest()
 	return Title->ChooseLineForTest(TEXT("JOIN COUNTY DESK")) && M->UI->Modal();
 }
 
-void US47Flow::StartMidnight()
+void US47Flow::StartMidnight(bool bCountyFloor)
 {
 	if (bStarting || (M->Mode != EMode::Title && !M->Midnight)) return;
 	if (!M->World || !M->Web || !M->Web->IsLoaded() || !M->Player) return;
@@ -2034,7 +2034,7 @@ void US47Flow::StartMidnight()
 	if (M->World->bDriving) M->World->StopDriving();
 	M->World->Enter(TEXT("diner"));
 	bStarting = false;
-	M->Midnight->Begin();
+	if(bCountyFloor) M->Midnight->BeginCountyFloor(); else M->Midnight->Begin();
 	UE_LOG(LogS47Flow, Display, TEXT("S47: Caliche Night Shift opened"));
 }
 
@@ -2414,7 +2414,7 @@ void US47Flow::OpenPause()
 		O.Objective = TEXT("Restart or leave to discard the current shift. Completed nights are kept on the station roster.");
 		O.OnResume = Resume;
 		O.OnTitle = [this, Resume] { Resume(); ToTitle(); };
-		O.OnRestartShift = [this, Resume] { Resume(); StartMidnight(); };
+		if(!M->Midnight->IsCountyFloor()) O.OnRestartShift = [this, Resume] { Resume(); StartMidnight(); };
 		M->UI->Pause(O);
 		return;
 	}

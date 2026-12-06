@@ -2,6 +2,7 @@
 
 #include "Components/RectLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "S47Audio.h"
 #include "S47Main.h"
 #include "S47Props.h"
@@ -47,6 +48,17 @@ void FS47MidnightStoreLook::Start(US47Main* M)
 {
 	auto* World=M->Web.Get();
 	if (!World) return;
+	if(auto* Building=AS47Props::PlacedMesh(TEXT("gasStation")))
+	{
+		const int32 Slot=Building->GetMaterialIndex(TEXT("M_WoodPanel"));
+		auto* Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Signal47/FX/M_CalicheShopWalls.M_CalicheShopWalls"));
+		if(Paint && Slot!=INDEX_NONE)
+		{
+			PanelSlot=Slot; PanelMesh=Building; AppliedPaint=Paint;
+			if(Building->OverrideMaterials.IsValidIndex(Slot)) PriorWallOverride.Reset(Building->OverrideMaterials[Slot].Get());
+			Building->SetMaterial(Slot,Paint);
+		}
+	}
 	if (auto* Housing=AS47Props::PlacedMesh(TEXT("gasInsideTubes")))
 	{
 		TArray<USceneComponent*> Parts;
@@ -108,6 +120,9 @@ void FS47MidnightStoreLook::Stop(US47Main* M)
 	for (const FTube& TubeLight:Tubes)
 		if (TubeLight.Light.IsValid()) TubeLight.Light->SetLightFColor(TubeLight.Original);
 	Tubes.Reset();
+	if(PanelMesh.IsValid() && PanelSlot!=INDEX_NONE && PanelMesh->GetMaterial(PanelSlot)==AppliedPaint.Get())
+		PanelMesh->SetMaterial(PanelSlot,PriorWallOverride.Get());
+	PanelMesh.Reset(); AppliedPaint.Reset(); PriorWallOverride.Reset(); PanelSlot=INDEX_NONE;
 	if (CounterLight.IsValid()) CounterLight->DestroyComponent();
 	if (DoorLight.IsValid()) DoorLight->DestroyComponent();
 }
