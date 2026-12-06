@@ -349,6 +349,18 @@ bool FS47MidnightCounter::ScanSlot(int32 Slot)
 	return true;
 }
 
+FString FS47MidnightCounter::RegisterLines() const
+{
+	TArray<FString> Lines;
+	for (int32 Slot=0;Slot<BasketSize();++Slot)
+	{
+		const FProduct& Item=Products[ProductOnTicket(Slot)];
+		Lines.Add(FString::Printf(TEXT("%-7s  %-22s  %s"),ProductAtSlot(Slot)==INDEX_NONE ? TEXT("BAGGED") : TEXT("ON BELT"),
+			Item.Name,*TillAmount(Item.Cents)));
+	}
+	return FString::Join(Lines,TEXT("\n"));
+}
+
 FString FS47MidnightCounter::RegisterDisplay() const
 {
 	return FString::Printf(TEXT("%s   %d/%d"), *TillAmount(SubtotalCents), Scanned, BasketSize());

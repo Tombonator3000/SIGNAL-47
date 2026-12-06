@@ -823,7 +823,7 @@ FReply SS47Title::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 	}
 	if (K == EKeys::Up || K == EKeys::W || K == EKeys::Gamepad_DPad_Up) { Move(-1); return FReply::Handled(); }
 	if (K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Down) { Move(1); return FReply::Handled(); }
-	if (K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom) { Choose(); return FReply::Handled(); }
+	if (K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom) { if (!E.IsRepeat()) Choose(); return FReply::Handled(); }
 	// INVASION-20261116: left and right change INVASION's look on its two lines
 	if (Sel == ArenaSel && ArenaSel >= 0 && (K == EKeys::Left || K == EKeys::A || K == EKeys::Gamepad_DPad_Left)) { S47InvasionArenas::Cycle(-1); return FReply::Handled(); }
 	if (Sel == ArenaSel && ArenaSel >= 0 && (K == EKeys::Right || K == EKeys::D || K == EKeys::Gamepad_DPad_Right)) { S47InvasionArenas::Cycle(1); return FReply::Handled(); }
@@ -885,9 +885,9 @@ bool SS47Title::ChooseLineForTest(const FString& Label)
 	const int32 Target = Items.IndexOfByPredicate([&](const FItem& Item){ return Item.bUsable && Item.Label == Label; });
 	if (Target == INDEX_NONE) return false;
 	const auto Press = [this](const FKey& K) { OnKeyDown(GetCachedGeometry(), FKeyEvent(K, FModifierKeysState(), 0, false, 0, 0)); };
-	for (int32 Remaining = Items.Num(); Sel != Target && Remaining > 0; --Remaining) Press(Sel < Target ? EKeys::Down : EKeys::Up);
+	for (int32 Remaining = Items.Num(); Sel != Target && Remaining > 0; --Remaining) Press(Sel < Target ? EKeys::Gamepad_DPad_Down : EKeys::Gamepad_DPad_Up);
 	if (Sel != Target) return false;
-	Press(EKeys::Enter);
+	Press(EKeys::Gamepad_FaceButton_Bottom);
 	return true;
 }
 
@@ -934,7 +934,9 @@ bool SS47Title::SelfTest(TArray<FString>& Lines)
 	T->Sel = First;
 	T->OnKeyDown(G, Key(EKeys::Enter));
 	Check(New == 1 && Quit == 1, TEXT("NEW GAME still starts with one Enter"));
-	Check(T->ChooseLineForTest(TEXT("CALICHE NIGHT SHIFT")) && Shifts == 1 && New == 1, TEXT("the bonus shift is reachable with the title keys and starts once"));
+	Check(T->ChooseLineForTest(TEXT("CALICHE NIGHT SHIFT")) && Shifts == 1 && New == 1, TEXT("D-pad and A open Caliche once"));
+	T->OnKeyDown(G, Key(EKeys::Gamepad_FaceButton_Bottom,true));
+	Check(Shifts == 1,TEXT("holding A does not reopen Caliche"));
 	// MENU-V2-20261127 (Tom 27 Nov): the shorter menu's rows, its start line, INVASION's own screen and DEVELOPER's place
 	if (T->bV2)
 	{

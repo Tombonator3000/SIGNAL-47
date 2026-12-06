@@ -1,5 +1,7 @@
 #include "S47MidnightShift.h"
+#include "S47Gamepad.h"
 #include "S47MidnightPortrait.h"
+#include "S47MidnightForms.h"
 #include "S47MidnightTerminal.h"
 #include "S47MidnightLink.h"
 
@@ -271,10 +273,10 @@ void FS47MidnightShift::InstallTillOverlay()
 						{
 							if(!S) return FText::GetEmpty();
 							const FString Held=S->Poster->HoldingPrint() ? TEXT("PRINT") : S->Station->HeldItemLabel();
-							return FText::FromString(TEXT("1   ")+Held);
+							return FText::FromString(S47Gamepad::Hint(TEXT("1"),TEXT("DPAD LEFT"))+TEXT("   ")+Held);
 						}
-						if(!S || !S->Station->HasSidearm()) return FText::FromString(TEXT("2   EMPTY"));
-						return FText::FromString(FString::Printf(TEXT("2   PISTOL\n%d / 6"),S->Station->Rounds()));
+						if(!S || !S->Station->HasSidearm()) return FText::FromString(S47Gamepad::Hint(TEXT("2"),TEXT("DPAD RIGHT"))+TEXT("   EMPTY"));
+						return FText::FromString(FString::Printf(TEXT("%s   PISTOL\n%d / 6"),*S47Gamepad::Hint(TEXT("2"),TEXT("DPAD RIGHT")),S->Station->Rounds()));
 					})]];
 	};
 	const auto Health=SNew(SOverlay)
@@ -319,6 +321,7 @@ void FS47MidnightShift::BeginNight()
 	M->UI->Close(true);
 	if (Stage != EStage::Off) Station->Stop();
 	Counter->Start(Seed, Night, ClosedAtClockIn);
+	LastRegisterSlip.Reset();
 	// A failed shift discards its unsigned reply. Only shift 13 carries a signed decision.
 	if (Night != 13) CountyReply = ES47CountyReply::Unanswered;
 	bCountyCarbonFiled=false;
@@ -354,42 +357,47 @@ void FS47MidnightShift::BeginNight()
 void FS47MidnightShift::OpenTimecard()
 {
 	using namespace S47Kit;
+	namespace Forms=S47MidnightForms;
 	TArray<FW> Rows = {
-		Text(Station->RosterHeading(Night)),
-		Text(FString::Printf(TEXT("10 PM to 6 AM   /   Shift %d   /   Till target %s"), Night, *Money(Counter->QuotaCents()))),
-		Text(TEXT("Read the shift notice on the wall behind the till for tonight's assignments.")),
-		Small(TEXT("Shop jobs pay $1 each. Your timecard saves when the day driver signs the closing sheet."))
+		Forms::Ink(Station->RosterHeading(Night)),
+		Forms::Ink(FString::Printf(TEXT("10 PM to 6 AM   /   Shift %d   /   Till target %s"), Night, *Money(Counter->QuotaCents()))),
+		Forms::Ink(TEXT("Read the shift notice on the wall behind the till for tonight's assignments.")),
+		Forms::Note(TEXT("Shop jobs pay $1 each. Your timecard saves when the day driver signs the closing sheet."))
 	};
 	if (Night == 1)
 	{
-		Rows.Add(Text(TEXT("Dispatch warns of stolen identities. Slide the driver's fuel card through the reader beside the register. Check the county file on the computer to your right.")));
-		Rows.Add(Small(TEXT("The first receipt releases the pistol on the steel tray. A local casualty costs $15. If someone returns after closing, the parts cabinets in the service bay provide cover.")));
+		Rows.Add(SNew(SBox).Visibility_Lambda([] {
+			return S47Gamepad::UsingGamepad() ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+		})[Forms::Note(TEXT("Left stick to walk   /   Right stick to look   /   A to use"))]);
+		Rows.Add(Forms::Ink(TEXT("Dispatch warns of stolen identities. Slide the driver's fuel card through the reader beside the register. Check the county file on the computer to your right.")));
+		Rows.Add(Forms::Note(TEXT("The first receipt releases the pistol on the steel tray. A local casualty costs $15. If someone returns after closing, the parts cabinets in the service bay provide cover.")));
 	}
-	if(Night>=5 && Night<10) Rows.Add(Small(Station->PayrollRoster()));
-	if(!SignedPayroll.IsEmpty()) Rows.Add(Small(TEXT("Previous closing carbon   /   ")+SignedPayroll));
+	if(Night>=5 && Night<10) Rows.Add(Forms::Note(Station->PayrollRoster()));
+	if(!SignedPayroll.IsEmpty()) Rows.Add(Forms::Note(TEXT("Previous closing carbon   /   ")+SignedPayroll));
 	if (SignedStock.Recorded && !SignedStock.InvoiceNight)
 	{
-		Rows.Add(Small(FString::Printf(TEXT("Signed stock / cola, crackers, AA: shelf %d/%d/%d, reserve %d/%d/%d, backroom %d/%d/%d."),
+		Rows.Add(Forms::Note(FString::Printf(TEXT("Signed stock / cola, crackers, AA: shelf %d/%d/%d, reserve %d/%d/%d, backroom %d/%d/%d."),
 			SignedStock.Shelf[0],SignedStock.Shelf[1],SignedStock.Shelf[2],SignedStock.Reserve[0],SignedStock.Reserve[1],
 			SignedStock.Reserve[2],SignedStock.Bins[0],SignedStock.Bins[1],SignedStock.Bins[2])));
 	}
 	if(SignedStock.InvoiceNight)
 	{
-		Rows.Add(Small(Station->GroceryOrderSlip()));
-		Rows.Add(Small(FString::Printf(TEXT("Opening shop funds %s. %d loose packs waiting at the grocery display."),*Money(OpeningFloat),SignedStock.Remaining)));
+		Rows.Add(Forms::Note(Station->GroceryOrderSlip()));
+		Rows.Add(Forms::Note(FString::Printf(TEXT("Opening shop funds %s. %d loose packs waiting at the grocery display."),*Money(OpeningFloat),SignedStock.Remaining)));
 	}
-	if (Night == 2) Rows.Add(Text(TEXT("April 10 night desk. The evening Record is clipped beside the shift board. Read local closures before signing credit slips.")));
-	if(Night==12 || (Night==13 && CountyReply!=ES47CountyReply::Unanswered)) Rows.Add(Text(CountyCaseStatus()));
-	if (!SaveNotice.IsEmpty()) Rows.Add(Text(SaveNotice));
+	if (Night == 2) Rows.Add(Forms::Ink(TEXT("April 10 night desk. The evening Record is clipped beside the shift board. Read local closures before signing credit slips.")));
+	if(Night==12 || (Night==13 && CountyReply!=ES47CountyReply::Unanswered)) Rows.Add(Forms::Ink(CountyCaseStatus()));
+	if (!SaveNotice.IsEmpty()) Rows.Add(Forms::Ink(SaveNotice));
 	const TWeakPtr<FS47MidnightShift> Weak = AsShared();
-	Rows.Add(Button(TEXT("County desk support"),[Weak] { if(auto S=Weak.Pin()) FS47MidnightLink::OpenHost(S->M); }));
-	Rows.Add(Action(TEXT("Clock in"), [Weak] { if (auto S = Weak.Pin()) {
+	const auto Support=Forms::PaperKey(Button(TEXT("County desk support"),[Weak] { if(auto S=Weak.Pin()) FS47MidnightLink::OpenHost(S->M); }));
+	const auto Clock=Forms::PaperKey(Action(TEXT("Clock in"), [Weak] { if (auto S = Weak.Pin()) {
 		S->M->UI->Close();
 		S->SetStage(EStage::BetweenVisits, 22 * 60);
 		if(S->Night==13) S->Station->CallCountyVisitor(S->CountyReply);
 		S->Remaining = 2.;
 	} }));
-	M->UI->Open(Shell(M->UI, TEXT("CALICHE MOTOR SERVICE  /  TIMECARD"), Col(Rows), 860));
+	M->UI->Open(Forms::Form(M->UI,Forms::EForm::Timecard,TEXT("CALICHE MOTOR SERVICE  /  TIMECARD"),
+		Counter->CountyDate(),Col(Rows,9),Two(Two(Support,Forms::PaperKey(Button(TEXT("Put card down"),[Weak]{if(auto S=Weak.Pin()) S->M->UI->Close();}))),Clock,.68f,.32f),{}));
 }
 
 void FS47MidnightShift::OpenPayrollClaim()
@@ -630,7 +638,7 @@ void FS47MidnightShift::OpenLedger(bool bRunSheet, bool bFileQuestion)
 				}));
 			}
 		}
-		Topics.Add(Button(TEXT("Return to county file"), [Weak] { if (auto S = Weak.Pin()) S->OpenTerminal(); }));
+		Topics.Add(Button(TEXT("Return to county file"), [Weak] { if (auto S = Weak.Pin()) S->OpenTerminal(); }, Counter->IsCurrentStatementKept()));
 	}
 	else if (!bRunSheet)
 	{
@@ -696,7 +704,14 @@ void FS47MidnightShift::OpenLedger(bool bRunSheet, bool bFileQuestion)
 			Panel->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(16,12,36,54)
 			[SNew(SBorder).Padding(8.f).BorderImage(S47Game::Box(S47Game::C(0xd6c9a5)))[Image(Photo,168.f)]];
 	}
-	M->UI->Open(ModalContent(M->UI,Panel), [Weak] { if (auto S = Weak.Pin()) S->EndConversation(); });
+	M->UI->Open(ModalContent(M->UI,Panel,[Weak,bFileQuestion,bRunSheet] {
+		if (auto S=Weak.Pin())
+		{
+			if (bFileQuestion) S->OpenTerminal();
+			else if (bRunSheet) S->OpenLedger();
+			else S->M->UI->Close();
+		}
+	}), [Weak] { if (auto S = Weak.Pin()) S->EndConversation(); });
 	bTalking = true;
 	if (M->Player && !M->Player->ViewLayer)
 	{
@@ -791,6 +806,7 @@ void FS47MidnightShift::OpenTerminal(bool ReviewsPage)
 	CountySearchEntry=QueryEntry;
 #endif
 	Rows.Add(Two(QueryEntry, CRT::Button(TEXT("Search county index"), Search), .67f, .33f));
+	Rows.Add(S47MidnightTerminal::SearchKeyboard(QueryEntry,Search));
 	if (bSearchResults && TerminalAccount == INDEX_NONE)
 	{
 		const auto Matches = FS47MidnightCounter::FindAccounts(TerminalQuery);
@@ -875,6 +891,8 @@ void FS47MidnightShift::OpenTerminal(bool ReviewsPage)
 			else Rows.Add(CRT::Text(TEXT("No registration on file for that plate.")));
 		}
 	}
+	Commands.Add(CRT::Button(TEXT("Cash register"),[Weak] { if(auto S=Weak.Pin()) S->OpenCashRegister(true); }));
+	Commands.Add(CRT::Button(TEXT("Station watch"),[Weak] { if(auto S=Weak.Pin()) S->OpenStationWatch(); }));
 	Commands.Add(CRT::Button(TEXT("County desk support"),[Weak] { if(auto S=Weak.Pin()) FS47MidnightLink::OpenHost(S->M); }));
 	if(M->CountyLink && !M->CountyLink->HostNote().IsEmpty()) Rows.Add(CRT::Panel(TEXT("COUNTY DESK"),Readable(CRT::Text(M->CountyLink->HostNote()))));
 	Commands.Add(CRT::Button(TEXT("Station orders and shop condition"), [Weak] {
@@ -931,6 +949,7 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 		Action==A::CheckHands || Action==A::AskDinerShift || Action==A::ShowDinerClipping || Action==A::AskRoute || Action==A::AskAccount);
 	if (Question && !CanAskDriver()) { M->UI->Toast(TEXT("The driver is still answering.")); return; }
 	const int32 PriorChecks = Counter->DistinctDriverChecks();
+	const FString Itemized = Action==A::Serve ? Counter->RegisterLines() : FString();
 	const bool Used = ProductSlot != INDEX_NONE && Action==ES47MidnightAction::Scan
 		? Counter->ScanSlot(ProductSlot) : Counter->Choose(Action);
 	if (!Used)
@@ -968,7 +987,11 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 	{
 		const bool Sale=Action==ES47MidnightAction::Serve;
 		Station->SettleBasket(Sale,Action==ES47MidnightAction::Refuse || Action==ES47MidnightAction::RefuseDinerClaim);
-		if (Sale) Station->HandOverGroceries();
+		if (Sale)
+		{
+			LastRegisterSlip=Counter->LatestDetail()+TEXT("\n")+Itemized;
+			Station->HandOverGroceries();
+		}
 	}
 	Station->ShowBasket(*Counter);
 	if (Counter->HasCustomer())
@@ -1075,35 +1098,91 @@ FS47MidnightReview FS47MidnightShift::StoreReview() const
 	return Station->ReviewShop(AtTill?Print.Message:FString());
 }
 
-void FS47MidnightShift::OpenStationBook()
+void FS47MidnightShift::OpenCashRegister(bool bFromPC)
 {
 	using namespace S47Kit;
+	namespace Forms=S47MidnightForms;
+	const TWeakPtr<FS47MidnightShift> Weak=AsShared();
+	auto Close=[Weak] { if(auto S=Weak.Pin()) S->M->UI->Close(); };
+	auto Back=[Weak,bFromPC] { if(auto S=Weak.Pin()) { if (bFromPC) S->OpenTerminal(); else S->M->UI->Close(); } };
+	const bool Ticket=Stage==EStage::Serving && Counter->HasCustomer() && Station->AtCounter();
+	const bool Ready=Ticket && Counter->NextProduct()==INDEX_NONE;
+	const auto Print=[](const FString& Line,float Size) -> FW {
+		return Readable(SNew(STextBlock).Text(FText::FromString(Line)).Font(S47Game::Term(Size))
+			.ColorAndOpacity(S47Game::C(0xffc16a)).AutoWrapText(true));
+	};
+	TArray<FW> Rows;
+	if (Ticket)
+	{
+		Rows.Add(Print(FString::Printf(TEXT("TICKET %02d     %d OF %d ITEMS BAGGED"),Counter->Completed()+1,Counter->BaggedCount(),Counter->BasketSize()),23));
+		Rows.Add(Print(Counter->RegisterLines(),22));
+		Rows.Add(Print(TEXT("SUBTOTAL  ")+Money(Counter->Subtotal()),32));
+		if (!Ready) Rows.Add(Print(TEXT("Scan each item at the belt, then take payment."),18));
+	}
+	else Rows.Add(Print(TEXT("No open ticket."),25));
+	if (!LastRegisterSlip.IsEmpty()) Rows.Add(Print(TEXT("LAST RECEIPT\n")+LastRegisterSlip,19));
+	Rows.Add(Print(TEXT("Shift sales   ")+Money(Counter->SalesCents()),20));
+	const int32 Visit=Counter->Completed();
+	const auto Pay=Button(TEXT("Take payment"),[Weak,Visit] {
+		if(auto S=Weak.Pin(); S && S->Stage==EStage::Serving && S->Counter->HasCustomer() && S->Station->AtCounter()
+			&& S->Counter->Completed()==Visit && S->Counter->NextProduct()==INDEX_NONE) S->ResolveVisit(ES47MidnightAction::Serve,true);
+	},Ready,Ready);
+	TArray<FW> Navigation{Button(TEXT("Return to counter"),Close,!Ready)};
+	if (bFromPC) Navigation.Add(Button(TEXT("Return to county desk"),Back));
+	const auto Footer=Two(Col(Navigation,3.f),Pay);
+	M->UI->Open(Forms::Form(M->UI,Forms::EForm::Register,TEXT("CASH REGISTER"),Counter->CountyDate(),Col(Rows,10),Footer,Back));
+}
+
+void FS47MidnightShift::OpenStationBook(bool bShelfLog)
+{
+	using namespace S47Kit;
+	namespace Forms=S47MidnightForms;
 	const TWeakPtr<FS47MidnightShift> Weak = AsShared();
+	auto Back=[Weak]{ if(auto S=Weak.Pin()) S->OpenTerminal(); };
+	const auto Tabs=Two(Forms::PaperKey(Button(TEXT("Orders and service"),[Weak]{if(auto S=Weak.Pin()) S->OpenStationBook();})),
+		Forms::PaperKey(Button(TEXT("Shelf log"),[Weak]{if(auto S=Weak.Pin()) S->OpenStationBook(true);})));
+	auto Display=[&](const TArray<FW>& Entries) {
+		M->UI->Open(Forms::Form(M->UI,Forms::EForm::Binder,TEXT("SERVICE MANUAL"),bShelfLog ? TEXT("SHELF LOG") : TEXT("ORDERS"),
+			Col(Entries,9),Two(Tabs,Forms::PaperKey(Button(TEXT("Return to county desk"),Back)),.68f,.32f),Back));
+	};
+	if (bShelfLog)
+	{
+		const auto Stock=StoreReview();
+		TArray<FW> Entries;
+		for (int32 Row=0;Row<FS47MidnightRetail::RowCount;++Row)
+			Entries.Add(Forms::Ink(FString::Printf(TEXT("%s   /   %d on display"),*Station->StockBinName(Row),Stock.Shelf[Row])));
+		const FString Signed=Station->StockCountReport();
+		Entries.Add(Forms::Note(Signed.IsEmpty() ? TEXT("No signed bin counts this shift.") : Signed));
+		Entries.Add(Forms::Ink(TEXT("At the labelled backroom bin, count the packs and sign the count. Take one pack to its matching shop shelf.")));
+		Entries.Add(Forms::Note(Station->WorkHint()));
+		Display(Entries);
+		return;
+	}
 	TArray<FW> Rows = {
-		Text(StoreReview().Screen()),
-		Small(Station->Condition()),
-		Small(FleetAudit()),
-		Text(FString::Printf(TEXT("Opening float %s   /   Wholesale costs %s   /   Wholesale receipts %s"),
+		Forms::Ink(StoreReview().Screen()),
+		Forms::Note(Station->Condition()),
+		Forms::Note(FleetAudit()),
+		Forms::Ink(FString::Printf(TEXT("Opening float %s   /   Wholesale costs %s   /   Wholesale receipts %s"),
 			*Money(OpeningFloat), *Money(bOrdered ? 150 : 0), *Money(Station->FleetCaseDelivered() ? 300 : 0))),
-		Text(Reviews.IsEmpty() ? TEXT("No comment slips filed this shift.") : FString::Join(Reviews, TEXT("\n")))
+		Forms::Ink(Reviews.IsEmpty() ? TEXT("No comment slips filed this shift.") : FString::Join(Reviews, TEXT("\n")))
 	};
 	if (Night>=2)
 	{
 		if (!Station->GroceryOrderSlip().IsEmpty())
 		{
-			Rows.Add(Text(Station->GroceryOrderSlip()));
-			Rows.Add(Small(FString::Printf(TEXT("Available shop funds %s"),*Money(BuyingCash()))));
+			Rows.Add(Forms::Ink(Station->GroceryOrderSlip()));
+			Rows.Add(Forms::Note(FString::Printf(TEXT("Available shop funds %s"),*Money(BuyingCash()))));
 		}
 		if (Station->GroceryOrderAllowed())
 		{
 			const int32 Quote=GroceryPrice();
-			Rows.Add(Text(FString::Printf(TEXT("CALICHE SUPPLY / Mixed grocery lot %s / available %s"),*Money(Quote),*Money(BuyingCash()))));
+			Rows.Add(Forms::Ink(FString::Printf(TEXT("CALICHE SUPPLY / Mixed grocery lot %s / available %s"),*Money(Quote),*Money(BuyingCash()))));
 			const int RetailValue=FS47MidnightRetail::SupplierCaseSize*(FS47MidnightCounter::UnitPriceCents(6)+FS47MidnightCounter::UnitPriceCents(1)+FS47MidnightCounter::UnitPriceCents(2));
-			Rows.Add(Small(FString::Printf(TEXT("Shelf value if all 45 units sell: %s."),*Money(RetailValue))));
-			Rows.Add(Small(TEXT("Three cases of 15: cola, chile crackers and AA batteries. Open the service shutter, then carry each case to its bin. Unpack what fits; the rest stays on the lower rack.")));
+			Rows.Add(Forms::Note(FString::Printf(TEXT("Shelf value if all 45 units sell: %s."),*Money(RetailValue))));
+			Rows.Add(Forms::Note(TEXT("Three cases of 15: cola, chile crackers and AA batteries. Open the service shutter, then carry each case to its bin. Unpack what fits; the rest stays on the lower rack.")));
 			if (Stage==EStage::Serving || Stage==EStage::BetweenVisits)
 			{
-				Rows.Add(Button(TEXT("Buy three cases / 45 units"),[Weak] {
+				Rows.Add(Forms::PaperKey(Button(TEXT("Buy three cases / 45 units"),[Weak] {
 					if(const auto S=Weak.Pin())
 					{
 						const int32 Price=S->GroceryPrice();
@@ -1111,36 +1190,36 @@ void FS47MidnightShift::OpenStationBook()
 							S->Station->OrderGroceries(Price);
 						S->OpenStationBook();
 					}
-				},false,BuyingCash()>=Quote,TEXT("Insufficient shop funds.")));
-				if (BuyingCash()<Quote) Rows.Add(Small(TEXT("Insufficient shop funds. Receipts from this shift and money banked on the last timecard are available.")));
+				},false,BuyingCash()>=Quote,TEXT("Insufficient shop funds."))));
+				if (BuyingCash()<Quote) Rows.Add(Forms::Note(TEXT("Insufficient shop funds. Receipts from this shift and money banked on the last timecard are available.")));
 			}
-			else Rows.Add(Small(TEXT("Orders closed for this shift.")));
+			else Rows.Add(Forms::Note(TEXT("Orders closed for this shift.")));
 		}
 	}
 	if (!bOrdered && Counter->Completed() < 2 && (OpeningFloat - (bBoughtAlarm ? 250 : 0) >= 150 && (!Station->GroceryOrderCost() || BuyingCash()>=150)))
 	{
-		Rows.Add(Small(TEXT("Reserve a case of motor oil from the back room for $1.50. It goes on the floor behind the till. Hand it to the fleet driver at the pump for $3 before the driver leaves.")));
-		Rows.Add(Button(TEXT("Reserve fleet case for $1.50"), [Weak] {
+		Rows.Add(Forms::Note(TEXT("Reserve a case of motor oil from the back room for $1.50. It goes on the floor behind the till. Hand it to the fleet driver at the pump for $3 before the driver leaves.")));
+		Rows.Add(Forms::PaperKey(Button(TEXT("Reserve fleet case for $1.50"), [Weak] {
 			if (const auto S = Weak.Pin())
 			{
 				if (!S->bOrdered && S->Counter->Completed() < 2 && (S->OpeningFloat - (S->bBoughtAlarm ? 250 : 0) >= 150 && (!S->Station->GroceryOrderCost() || S->BuyingCash()>=150)) && S->Station->OrderFleetCase()) S->bOrdered = true;
 				S->OpenStationBook();
 			}
-		}));
+		})));
 	}
-	else Rows.Add(Small(Station->FleetCaseDelivered() ? TEXT("Signed delivery slip on file.") : bOrdered ? TEXT("Case reserved. Delivery needs the driver's signature at the pump.") : TEXT("Wholesale orders closed.")));
+	else Rows.Add(Forms::Note(Station->FleetCaseDelivered() ? TEXT("Signed delivery slip on file.") : bOrdered ? TEXT("Case reserved. Delivery needs the driver's signature at the pump.") : TEXT("Wholesale orders closed.")));
 	if (bOwnAlarm || bBoughtAlarm)
-		Rows.Add(Small(TEXT("Forecourt bell installed. The approach alarm gives the clerk 15 extra seconds to secure the shop.")));
+		Rows.Add(Forms::Note(TEXT("Forecourt bell installed. The approach alarm gives the clerk 15 extra seconds to secure the shop.")));
 	else if ((OpeningFloat - (bOrdered ? 150 : 0) >= 250 && (!Station->GroceryOrderCost() || BuyingCash()>=250)))
-		Rows.Add(Button(TEXT("Install early warning bell for $2.50"), [Weak] {
+		Rows.Add(Forms::PaperKey(Button(TEXT("Install early warning bell for $2.50"), [Weak] {
 			if (const auto S = Weak.Pin())
 			{
 				if (!S->bOwnAlarm && !S->bBoughtAlarm && (S->OpeningFloat - (S->bOrdered ? 150 : 0) >= 250 && (!S->Station->GroceryOrderCost() || S->BuyingCash()>=250)))
 					S->bBoughtAlarm = S->Station->FitForecourtAlarm();
 				S->OpenStationBook();
 			}
-		}));
-	M->UI->Open(Shell(M->UI, TEXT("COUNTY TERMINAL  /  STATION BOOK"), Col(Rows), 850, true));
+		})));
+	Display(Rows);
 }
 
 FString FS47MidnightShift::CountyCaseStatus() const
@@ -1276,48 +1355,50 @@ void FS47MidnightShift::Finish(bool Caught)
 void FS47MidnightShift::OpenReport()
 {
 	using namespace S47Kit;
+	namespace Forms=S47MidnightForms;
 	const TWeakPtr<FS47MidnightShift> Weak = AsShared();
 	const int32 Work = WorkPay * Station->WorkDone();
 	TArray<FW> Rows = {
-		Text(Station->RosterResult(Night,bPassed)),
-		Text(bAbandoned ? TEXT("The clerk left the station before relief. Shift abandoned.") : bCaught ? TEXT("The relief driver found the store empty. Clerk missing.") :
+		Forms::Ink(Station->RosterResult(Night,bPassed)),
+		Forms::Ink(bAbandoned ? TEXT("The clerk left the station before relief. Shift abandoned.") : bCaught ? TEXT("The relief driver found the store empty. Clerk missing.") :
 			bPassed ? TEXT("Clocked out. The relief driver signed for the till.") : TEXT("The till came up short. The manager has put you back on this shift.")),
-		Text(Counter->EndReport()),
-		Text(bFuelPaid ? TEXT("Pump carbon: ") + FuelTicket() : TEXT("No fuel slip posted.")),
-		Small(FleetAudit()),
-		Text(FString::Printf(TEXT("Shop work +%s   /   Dispatch deductions %s   /   Incident deductions %s"), *Money(Work), *Money(DispatchLoss), *Money(Counter->IncidentLossCents()))),
-		Text(FString::Printf(TEXT("Wholesale %s   /   Stock and customer credits -%s   /   Net till %s   /   Target %s"), *Money(WholesaleNet()), *Money(Counter->StockLossCents()+Station->AisleLossCents()), *Money(NetTill()), *Money(Counter->QuotaCents()))),
-		Small(Reviews.IsEmpty() ? TEXT("No customer comment slips.") : FString::Join(Reviews,TEXT("\n")))
+		Forms::Ink(Counter->EndReport()),
+		Forms::Ink(bFuelPaid ? TEXT("Pump carbon: ") + FuelTicket() : TEXT("No fuel slip posted.")),
+		Forms::Note(FleetAudit()),
+		Forms::Ink(FString::Printf(TEXT("Shop work +%s   /   Dispatch deductions %s   /   Incident deductions %s"), *Money(Work), *Money(DispatchLoss), *Money(Counter->IncidentLossCents()))),
+		Forms::Ink(FString::Printf(TEXT("Wholesale %s   /   Stock and customer credits -%s   /   Net till %s   /   Target %s"), *Money(WholesaleNet()), *Money(Counter->StockLossCents()+Station->AisleLossCents()), *Money(NetTill()), *Money(Counter->QuotaCents()))),
+		Forms::Note(Reviews.IsEmpty() ? TEXT("No customer comment slips.") : FString::Join(Reviews,TEXT("\n")))
 	};
-	if(const FString Slip=Station->PayrollReport(); !Slip.IsEmpty()) Rows.Add(Small(Slip));
-	Rows.Add(Small(Station->ClubReport()));
-	if(M->CountyLink && Station->CrewView().Status.Closed) Rows.Add(Button(TEXT("County incident desk"),[Weak]{if(auto S=Weak.Pin()) FS47MidnightLink::OpenHost(S->M);}));
+	if(const FString Slip=Station->PayrollReport(); !Slip.IsEmpty()) Rows.Add(Forms::Note(Slip));
+	Rows.Add(Forms::Note(Station->ClubReport()));
+	if(M->CountyLink && Station->CrewView().Status.Closed) Rows.Add(Forms::PaperKey(Button(TEXT("County incident desk"),[Weak]{if(auto S=Weak.Pin()) FS47MidnightLink::OpenHost(S->M); })));
 	const FString AnimalControl=Pests->Report();
-	if (!AnimalControl.IsEmpty()) Rows.Add(Small(AnimalControl));
+	if (!AnimalControl.IsEmpty()) Rows.Add(Forms::Note(AnimalControl));
 	const FString Notices = Counter->RegistrySummary();
-	if(Night==12 || (Night==13 && CountyReply!=ES47CountyReply::Unanswered)) Rows.Add(Small(CountyCaseStatus()));
-	if (!Notices.IsEmpty()) Rows.Add(Small(Notices));
+	if(Night==12 || (Night==13 && CountyReply!=ES47CountyReply::Unanswered)) Rows.Add(Forms::Note(CountyCaseStatus()));
+	if (!Notices.IsEmpty()) Rows.Add(Forms::Note(Notices));
 	const FString SensorNote=Station->SensorReport();
-	if (!SensorNote.IsEmpty()) Rows.Add(Small(SensorNote));
+	if (!SensorNote.IsEmpty()) Rows.Add(Forms::Note(SensorNote));
 	if (!Station->GroceryOrderSlip().IsEmpty())
 	{
-		Rows.Add(Small(Station->GroceryOrderSlip()));
-		if(bPassed) Rows.Add(Small(FString::Printf(TEXT("Signed stock handover: %d loose packs at the display. Next opening funds %s."),
+		Rows.Add(Forms::Note(Station->GroceryOrderSlip()));
+		if(bPassed) Rows.Add(Forms::Note(FString::Printf(TEXT("Signed stock handover: %d loose packs at the display. Next opening funds %s."),
 			SignedStock.Remaining,*Money(OpeningFloat))));
 	}
 	const FString StockSheet=Station->StockCountReport();
-	if (!StockSheet.IsEmpty()) Rows.Add(Small(StockSheet));
+	if (!StockSheet.IsEmpty()) Rows.Add(Forms::Note(StockSheet));
 	const FString EventNote=Station->EventsReport();
-	if (!EventNote.IsEmpty()) Rows.Add(Small(EventNote));
-	if (bBoughtAlarm) Rows.Add(Small(bPassed ? TEXT("Forecourt bell installed. $2.50 charged to the reserve.") : TEXT("Equipment order voided with this shift.")));
-	if (Night == 3 && bPassed) Rows.Add(Text(TEXT("THIRD SHIFT SIGN-OFF   /   Your relief has signed off the trial period. The station offers you the regular night desk.")));
-	if (!SaveNotice.IsEmpty()) Rows.Add(Small(SaveNotice));
-	Rows.Add(Action(bPassed ? TEXT("Work the next shift") : TEXT("Retry this shift"), [Weak] { if (auto S = Weak.Pin()) {
+	if (!EventNote.IsEmpty()) Rows.Add(Forms::Note(EventNote));
+	if (bBoughtAlarm) Rows.Add(Forms::Note(bPassed ? TEXT("Forecourt bell installed. $2.50 charged to the reserve.") : TEXT("Equipment order voided with this shift.")));
+	if (Night == 3 && bPassed) Rows.Add(Forms::Ink(TEXT("THIRD SHIFT SIGN-OFF   /   Your relief has signed off the trial period. The station offers you the regular night desk.")));
+	if (!SaveNotice.IsEmpty()) Rows.Add(Forms::Note(SaveNotice));
+	const auto Next=Forms::PaperKey(Action(bPassed ? TEXT("Work the next shift") : TEXT("Retry this shift"), [Weak] { if (auto S = Weak.Pin()) {
 		if (S->bPassed) ++S->Night;
 		S->BeginNight();
 	} }));
-	Rows.Add(Button(TEXT("Return to title"), [Weak] { if (auto S = Weak.Pin()) S->M->Flow->ToTitle(); }));
-	M->UI->Open(Shell(M->UI, TEXT("CALICHE MOTOR SERVICE  /  CLOSING SHEET"), Col(Rows), 880));
+	const auto Title=Forms::PaperKey(Button(TEXT("Return to title"), [Weak] { if (auto S = Weak.Pin()) S->M->Flow->ToTitle(); }));
+	M->UI->Open(Forms::Form(M->UI,Forms::EForm::Timecard,TEXT("CALICHE MOTOR SERVICE  /  CLOSING SHEET"),
+		bPassed ? TEXT("SIGNED") : TEXT("RETRY"),Col(Rows),Two(Title,Next),{}));
 	UE_LOG(LogTemp, Display, TEXT("S47 Midnight closing sheet: night=%d customers=%d returned=%d work=%d missing=%d passed=%d sales=%d net=%d quota=%d fleetLoss=%d stockLoss=%d falseRefusals=%d"), Night, Counter->Completed(), Counter->EscapedAliens(), Station->WorkDone(), bCaught, bPassed, Counter->SalesCents(), NetTill(), Counter->QuotaCents(), PlateLoss, Counter->StockLossCents()+Station->AisleLossCents(), Counter->WrongRefusals());
 }
 
@@ -1482,7 +1563,7 @@ FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 			if (Target) *Target=Station->ProductMesh(Slot);
 			return TEXT("Scan and bag ") + Counter->ProductNameAtSlot(Slot);
 		}
-		if (Station->RegisterInReach()) return TEXT("Ring up sale   ") + Counter->RegisterDisplay();
+		if (Station->RegisterInReach()) return (Counter->NextProduct()==INDEX_NONE ? TEXT("Ring up sale   ") : TEXT("Open cash register   ")) + Counter->RegisterDisplay();
 		if (Station->DriverInReach())
 		{
 			if (Target) *Target=Station->DriverMesh();
@@ -1534,29 +1615,29 @@ bool FS47MidnightShift::Fire()
 void FS47MidnightShift::OpenStockSheet(int32 Row)
 {
 	using namespace S47Kit;
+	namespace Forms=S47MidnightForms;
 	if (Row!=Station->StockBinInReach() || Row==INDEX_NONE) return;
 	const TWeakPtr<FS47MidnightShift> Weak=AsShared();
 	TArray<FW> Choices;
 	for (int32 N=0;N<=FS47MidnightRetail::BinCapacity;++N)
 	{
-		Choices.Add(Button(FString::Printf(TEXT("Count %d"),N),[Weak,Row,N]{
+		Choices.Add(Forms::PaperKey(Button(FString::Printf(TEXT("Count %d"),N),[Weak,Row,N]{
 			if (auto S=Weak.Pin()) { S->Station->SignStockCount(Row,N); S->OpenStockSheet(Row); }
-		}));
+		})));
 	}
 	const auto Controls=Col({
-		Small(TEXT("BACKROOM  /  STOCK SHEET")), Text(Station->StockBinName(Row)),
-		Small(TEXT("Count the packs you see.")),
+		Forms::Note(TEXT("BACKROOM  /  STOCK SHEET")), Forms::Ink(Station->StockBinName(Row)),
+		Forms::Note(TEXT("Count the packs you see.")),
 		Two(Choices[0],Choices[1]), Two(Choices[2],Choices[3]), Two(Choices[4],Choices[5]),
-		SNew(STextBlock).Text(FText::FromString(Station->StockCountStatus(Row)))
-			.Font(S47Game::Type(18.f)).ColorAndOpacity(S47Game::C(0xe8dfc5)).AutoWrapText(true),
-		Button(TEXT("Pick one pack for the shop"),[Weak,Row]{
+		Forms::Note(Station->StockCountStatus(Row)),
+		Forms::PaperKey(Button(TEXT("Pick one pack for the shop"),[Weak,Row]{
 			if (auto S=Weak.Pin(); S && S->Station->LiftStock(Row)) { S->M->UI->Close(); S->M->UI->Toast(S->Station->WorkHint()); }
-		},false,Station->CanLiftStock(Row),TEXT("Sign a matching count.")),
-		Button(TEXT("Put the sheet down"),[Weak]{if(auto S=Weak.Pin()) S->M->UI->Close();})
+		},Station->CanLiftStock(Row),Station->CanLiftStock(Row),TEXT("Sign a matching count."))),
+		Forms::PaperKey(Button(TEXT("Put the sheet down"),[Weak]{if(auto S=Weak.Pin()) S->M->UI->Close();}))
 	},4.f);
 	const auto Panel=SNew(SOverlay)
 		+SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(16)
-		[SNew(SBox).WidthOverride(365.f)[SNew(SBorder).Padding(10.f).BorderImage(S47Game::Box(S47Game::C(0x17160f,.94f)))[Controls]]];
+		[SNew(SBox).WidthOverride(365.f)[SNew(SBorder).Padding(10.f).BorderImage(S47Game::Box(S47Game::C(0xe4ddc5),S47Game::C(0x58523f),4.f))[Controls]]];
 	M->UI->Open(ModalContent(M->UI,Panel));
 }
 void FS47MidnightShift::Use()
@@ -1595,7 +1676,12 @@ void FS47MidnightShift::Use()
 	{
 		const int32 Slot=Station->ProductSlotInReach();
 		if (Slot!=INDEX_NONE) { ResolveVisit(ES47MidnightAction::Scan, true, Slot); return; }
-		if (Station->RegisterInReach()) { ResolveVisit(ES47MidnightAction::Serve, true); return; }
+		if (Station->RegisterInReach())
+		{
+			if (Counter->NextProduct()==INDEX_NONE) ResolveVisit(ES47MidnightAction::Serve,true);
+			else OpenCashRegister();
+			return;
+		}
 		if (Station->DriverInReach()) { OpenLedger(); return; }
 	}
 	if (Station->CounterInReach())

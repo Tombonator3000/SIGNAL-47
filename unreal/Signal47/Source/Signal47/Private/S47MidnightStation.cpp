@@ -43,6 +43,7 @@
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Keys.h"
+#include "S47Gamepad.h"
 #include "InputKeyEventArgs.h"
 #include "UnrealClient.h"
 #include "GameFramework/PlayerController.h"
@@ -3369,7 +3370,7 @@ void FS47MidnightStation::TakeSidearm()
 		if(FFileHelper::LoadFileToArray(Bytes,*Sample,FILEREAD_Silent))
 			if(auto Buffer=S47Wa::DecodeWav(Bytes)) S.M->Audio->Buf.Add(TEXT("midnight:pistol"),Buffer);
 	}
-	S.Say(TEXT("Station pistol. Left mouse / RT: fire. R / left bumper: reload. Use: serve or put pistol back."));
+	S.Say(S47Gamepad::Hint(TEXT("Station pistol. Left mouse to fire, R to reload."),TEXT("Station pistol. RT to fire, LB to reload.")) + FString::Printf(TEXT(" %s to serve or put it back."), *S47Keys::Said(TEXT("use"))));
 }
 void FS47MidnightStation::ReturnSidearm()
 {
@@ -3474,7 +3475,7 @@ bool FS47MidnightStation::FireSidearm()
 	if(!S.Cartridges)
 	{
 		if(S.M->Audio) S.M->Audio->Sfx(TEXT("click"));
-		S.Say(TEXT("Empty. Press R or left bumper to reload."));
+		S.Say(S47Gamepad::Hint(TEXT("Empty. Press R to reload."),TEXT("Empty. Press LB to reload.")));
 		return false;
 	}
 	--S.Cartridges;

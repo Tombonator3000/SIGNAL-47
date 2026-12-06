@@ -1,10 +1,69 @@
 #include "S47MidnightTerminal.h"
 
+#include "S47FreeformTerminal.h"
+#include "S47Kit.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/Layout/SUniformGridPanel.h"
+#include "Widgets/SBoxPanel.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/StrongObjectPtr.h"
+
+TSharedRef<SWidget> S47MidnightTerminal::SearchKeyboard(TSharedRef<SEditableTextBox> Entry,TFunction<void()> Search)
+{
+	namespace CRT = S47FreeformTerminal;
+	const auto Grid=SNew(SUniformGridPanel).SlotPadding(FMargin(2.f));
+	Grid->SetVisibility(EVisibility::Collapsed);
+	const auto Append=[Entry](TCHAR Letter) {
+		FString Text=Entry->GetText().ToString();
+		if (Text.Len()<64) Entry->SetText(FText::FromString(Text.AppendChar(Letter)));
+	};
+	const TCHAR* Rows[]={TEXT("1234567890"),TEXT("QWERTYUIOP"),TEXT("ASDFGHJKL-"),TEXT("ZXCVBNM")};
+	for (int32 Row=0;Row<UE_ARRAY_COUNT(Rows);++Row)
+		for (int32 Col=0;Rows[Row][Col];++Col)
+		{
+			const TCHAR Letter=Rows[Row][Col];
+			Grid->AddSlot(Col,Row)[CRT::Button(FString::Chr(Letter),[Append,Letter]{Append(Letter);})];
+		}
+	Grid->AddSlot(7,3)[CRT::Button(TEXT("Space"),[Append]{Append(' ');})];
+	Grid->AddSlot(8,3)[CRT::Button(TEXT("Del"),[Entry]{
+		Entry->SetText(FText::FromString(Entry->GetText().ToString().LeftChop(1)));
+	})];
+	Grid->AddSlot(9,3)[CRT::Button(TEXT("Find"),MoveTemp(Search))];
+	return SNew(SVerticalBox)
+		+SVerticalBox::Slot().AutoHeight()[CRT::ButtonLive(TAttribute<FString>::CreateLambda([Grid]{
+			return Grid->GetVisibility().IsVisible() ? FString(TEXT("Hide on-screen keys")) : FString(TEXT("Show on-screen keys"));
+		}),[Grid]{
+			Grid->SetVisibility(Grid->GetVisibility().IsVisible() ? EVisibility::Collapsed : EVisibility::Visible);
+		})]
+		+SVerticalBox::Slot().AutoHeight()[Grid];
+}
+
+bool S47MidnightTerminal::ControlsSelfTest()
+{
+	const auto Field=SNew(SEditableTextBox);
+	FString Submitted;
+	const auto Keys=SearchKeyboard(Field,[&]{ Submitted=Field->GetText().ToString(); });
+	const FKeyEvent Accept(EKeys::Gamepad_FaceButton_Bottom,FModifierKeysState(),0,false,0,0);
+	auto Press=[&](const FString& Label) {
+		for (const auto& W : S47Kit::KeysIn(Keys))
+		{
+			if (W->GetType()!=FName(TEXT("SButton"))) continue;
+			const auto Content=StaticCastSharedRef<SButton>(W)->GetContent();
+			if (Content->GetType()!=FName(TEXT("STextBlock")) || StaticCastSharedRef<STextBlock>(Content)->GetText().ToString()!=Label) continue;
+			return W->OnKeyDown(FGeometry(),Accept).IsEventHandled() && W->OnKeyUp(FGeometry(),Accept).IsEventHandled();
+		}
+		return false;
+	};
+	if (Press(TEXT("P")) || !Press(TEXT("Show on-screen keys"))) return false;
+	for (const TCHAR* Label:{TEXT("P"),TEXT("E"),TEXT("R"),TEXT("E"),TEXT("A"),TEXT("Space"),TEXT("-"),TEXT("2"),TEXT("Del"),TEXT("Find")})
+		if(!Press(Label)) return false;
+	return Submitted==TEXT("PEREA -") && Press(TEXT("Hide on-screen keys")) && !Press(TEXT("E"));
+}
 
 TOptional<FS47MountedCrt> S47MidnightTerminal::Glass(UStaticMeshComponent* Model)
 {

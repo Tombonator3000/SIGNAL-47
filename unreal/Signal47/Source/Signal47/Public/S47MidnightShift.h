@@ -87,6 +87,7 @@ private:
 	bool CanAskDriver() const;
 	FString SpokenLine;
 	void OpenTerminal(bool ReviewsPage=false);
+	void OpenStationWatch();
 	TWeakPtr<class SS47ScreenView> CountyScreen;
 #if !UE_BUILD_SHIPPING
 	TWeakPtr<class SEditableTextBox> CountySearchEntry;
@@ -111,7 +112,9 @@ private:
 	void OpenDinerEdition();
 	void OpenCardReader(bool LampOn = false);
 	bool ScanPresentedCard(bool* bFirstRead=nullptr);
-	void OpenStationBook();
+	void OpenStationBook(bool bShelfLog=false);
+	void OpenCashRegister(bool bFromPC=false);
+	FString LastRegisterSlip;
 	FS47MidnightReview StoreReview() const;
 	int32 WholesaleNet() const;
 	int32 GroceryPrice() const;

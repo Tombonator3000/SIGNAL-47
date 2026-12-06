@@ -1,0 +1,117 @@
+#include "S47MidnightWatch.h"
+#include "S47MidnightShift.h"
+#include "S47MidnightStation.h"
+#include "S47Main.h"
+#include "S47Web.h"
+#include "S47Three.h"
+#include "S47GameStyle.h"
+#include "S47FreeformTerminal.h"
+#include "SS47ScreenView.h"
+#include "Components/SceneCaptureComponent2D.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Widgets/Images/SImage.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+
+namespace
+{
+	using S47MidnightWatch::Cameras;
+
+	class SStationWatch final : public SCompoundWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SStationWatch) {}
+			SLATE_ARGUMENT(US47Main*, Game)
+			SLATE_ARGUMENT(TFunction<void()>, OnReturn)
+		SLATE_END_ARGS()
+
+		void Construct(const FArguments& Args)
+		{
+			auto* World=Args._Game->Web.Get();
+			auto* Target=NewObject<UTextureRenderTarget2D>(World);
+			Target->ClearColor=FLinearColor::Black;
+			Target->InitCustomFormat(512,384,PF_B8G8R8A8,true);
+			Target->UpdateResourceImmediate(true);
+			auto* Sensor=NewObject<USceneCaptureComponent2D>(World);
+			World->AddInstanceComponent(Sensor);
+			Sensor->TextureTarget=Target;
+			Sensor->CaptureSource=ESceneCaptureSource::SCS_FinalColorLDR;
+			Sensor->bCaptureEveryFrame=false;
+			Sensor->bCaptureOnMovement=false;
+			Sensor->bAlwaysPersistRenderingState=true;
+			Sensor->FOVAngle=78;
+			Sensor->MaxViewDistanceOverride=11000;
+			Sensor->ShowFlags.SetMotionBlur(false);
+			Sensor->ShowFlags.SetTemporalAA(false);
+			auto& Image=Sensor->PostProcessSettings;
+			Image.bOverride_ColorSaturation=true;
+			Image.ColorSaturation=FVector4(0,0,0,0);
+			Image.bOverride_AutoExposureMethod=true;
+			Image.AutoExposureMethod=AEM_Manual;
+			Image.bOverride_AutoExposureApplyPhysicalCameraExposure=true;
+			Image.AutoExposureApplyPhysicalCameraExposure=false;
+			Image.bOverride_AutoExposureBias=true;
+			Image.AutoExposureBias=World->ExposureOffset;
+			Sensor->RegisterComponent();
+			Capture=Sensor;
+			Picture.SetResourceObject(Target);
+			Picture.ImageSize=FVector2D(512,384);
+			namespace CRT=S47FreeformTerminal;
+			const auto Controls=SNew(SVerticalBox);
+			Controls->AddSlot().AutoHeight().Padding(4,8)[CRT::Text(TEXT("STATION WATCH"))];
+			for(int32 I=0;I<UE_ARRAY_COUNT(Cameras);++I)
+				Controls->AddSlot().AutoHeight().Padding(4)[CRT::Button(Cameras[I].Name,[this,I]{Select(I);})];
+			Controls->AddSlot().AutoHeight().Padding(4,14)[CRT::Button(TEXT("Return to county terminal"),Args._OnReturn)];
+			ChildSlot[SNew(SHorizontalBox)
+				+SHorizontalBox::Slot().FillWidth(.66f).Padding(8)[SNew(SVerticalBox)
+					+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(S47Game::Term(21))
+						.Text_Lambda([this]{return FText::FromString(FString::Printf(TEXT("CAM %02d   %s"),Channel+1,Cameras[Channel].Name).ToUpper());})]
+					+SVerticalBox::Slot().FillHeight(1.f)[SNew(SImage).Image(&Picture)]]
+				+SHorizontalBox::Slot().FillWidth(.34f)[Controls]];
+			Select(0);
+			RegisterActiveTimer(.125f,FWidgetActiveTimerDelegate::CreateSP(this,&SStationWatch::Refresh));
+		}
+		virtual ~SStationWatch() override
+		{
+			if(auto* Sensor=Capture.Get()) Sensor->DestroyComponent();
+		}
+	private:
+		void Select(int32 Index)
+		{
+			if(auto* Sensor=Capture.Get())
+			{
+				Channel=Index;
+				const auto& Camera=Cameras[Index];
+				Sensor->SetWorldLocationAndRotation(S47Three::ToUE(Camera.Mount),S47Three::DirToUE(Camera.Aim-Camera.Mount).Rotation());
+				Sensor->bCameraCutThisFrame=true;
+				Sensor->CaptureScene();
+				UE_LOG(LogTemp,Display,TEXT("S47 Caliche station watch: CAM %02d %s"),Index+1,Camera.Name);
+			}
+		}
+		EActiveTimerReturnType Refresh(double,float)
+		{
+			if(!Capture.IsValid()) return EActiveTimerReturnType::Stop;
+			Capture->CaptureScene();
+			return EActiveTimerReturnType::Continue;
+		}
+		FSlateBrush Picture;
+		TWeakObjectPtr<USceneCaptureComponent2D> Capture;
+		int32 Channel=0;
+	};
+}
+
+void FS47MidnightShift::OpenStationWatch()
+{
+	auto Screen=CountyScreen.Pin();
+	if(!Screen || Station->ShopPowerOut()) return;
+	const TWeakPtr<FS47MidnightShift> Weak=AsShared();
+	const auto Return=[Weak]{
+		if(auto Shift=Weak.Pin())
+		{
+			Shift->OpenTerminal();
+			UE_LOG(LogTemp,Display,TEXT("S47 Caliche station watch: returned to county index"));
+		}
+	};
+	const auto Page=SNew(SStationWatch).Game(M).OnReturn(Return);
+	Screen->SetScreen(Page,Page,true,Return);
+}

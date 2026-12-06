@@ -1118,6 +1118,47 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		++FocusStep; Next=Now+.4; return;
 	}
+	static const bool WatchMonitor=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWatchMonitorTest"));
+	if(WatchMonitor && S->Stage==Stage::Timecard)
+	{
+		if(S47Startup::Blocking()) return;
+		static bool CapturedCard=false;
+		if(!CapturedCard) { Shot(TEXT("monitor-timecard")); CapturedCard=true; Next=Now+.45; return; }
+	}
+	if(WatchMonitor && S->Stage==Stage::Serving && S->Station->AtCounter())
+	{
+		static int32 Step=0;
+		static bool Photographed=false;
+		struct FVisit { const TCHAR* Photo; const TCHAR* Button; };
+		static const FVisit Visits[]={
+			{TEXT("monitor-county-index"),TEXT("Cash register")},
+			{TEXT("monitor-cash-register"),TEXT("Return to county desk")},
+			{nullptr,TEXT("Station orders and shop condition")},
+			{TEXT("monitor-service-manual"),TEXT("Shelf log")},
+			{TEXT("monitor-shelf-log"),TEXT("Return to county desk")},
+			{nullptr,TEXT("Station watch")},
+			{TEXT("monitor-sales-floor"),TEXT("Rear door")},
+			{TEXT("monitor-rear-door"),TEXT("Pumps")},
+			{TEXT("monitor-pumps"),TEXT("Return to county terminal")}
+		};
+		if(Step==0)
+		{
+			if(Use(TEXT("Terminal"),TEXT("Use county records terminal"))) { ++Step; Next=Now+1.; }
+			return;
+		}
+		if(Step<=UE_ARRAY_COUNT(Visits))
+		{
+			const FVisit& Visit=Visits[Step-1];
+			if(Visit.Photo && !Photographed) { Shot(Visit.Photo); Photographed=true; Next=Now+.4; return; }
+			if(Click(Visit.Button)) { ++Step; Photographed=false; Next=Now+1.6; }
+			return;
+		}
+		auto Glass=S->CountyScreen.Pin();
+		if(!Glass || !Glass->OnGlass() || !Glass->RenderedFrames() || !S->CountySearchEntry.IsValid())
+		{ Fail(TEXT("Camera selector did not return to the county index on the physical screen")); return; }
+		UE_LOG(LogTemp,Display,TEXT("S47 Midnight watch PASS: five shift menus, three live channels and return to county index on the mounted CRT"));
+		Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); return;
+	}
 	static const bool CountyPc=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCountyPCTest"));
 	static int32 DeskStep=0;
 	static FString PreservedCarbon;
@@ -1648,9 +1689,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		if (Till && !EarlyPaymentBlocked)
 		{
-			if (Use(TEXT("CashRegister"),TEXT("Ring up sale")))
+			if (Use(TEXT("CashRegister"),TEXT("Open cash register")))
 			{
-				if (S->Counter->Completed()!=0 || S->Counter->SalesCents()!=0 || S->Counter->BaggedCount()!=0 || M->UI->Modal())
+				if (S->Counter->Completed()!=0 || S->Counter->SalesCents()!=0 || S->Counter->BaggedCount()!=0 || !M->UI->Modal() || FS47CaseFieldTest::ClickVisibleButton(M,TEXT("Take payment")) || !Click(TEXT("Return to counter")) || M->UI->Modal())
 				{ Fail(TEXT("Premature register use mutated the unpaid ticket")); return; }
 				EarlyPaymentBlocked=true;
 			}

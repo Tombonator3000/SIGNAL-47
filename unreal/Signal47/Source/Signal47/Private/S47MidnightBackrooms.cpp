@@ -1,4 +1,5 @@
 #include "S47MidnightBackrooms.h"
+#include "S47MidnightWatch.h"
 #include "S47Flora.h"
 #include "S47WorldLife.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -297,6 +298,16 @@ void FS47MidnightBackrooms::Start(US47Main* Owner)
 	Stop();
 	if(!Owner || !Owner->Web || !Owner->Player) return;
 	M=Owner;
+	// The security camera's capture origin sits just beyond the lens on the housing.
+	for(const auto& Camera:S47MidnightWatch::Cameras)
+	{
+		const FVector Direction=(Camera.Aim-Camera.Mount).GetSafeNormal();
+		const FRotator Rotation=S47Three::DirToUE(Direction).Rotation();
+		Box(Camera.Mount-Direction*.24+FVector(0,.14,0),{.05,.27,.05},TEXT("Galv"));
+		Box(Camera.Mount-Direction*.20,{.29,.14,.13},TEXT("SteelDark"))->SetWorldRotation(Rotation);
+		Box(Camera.Mount-Direction*.06,{.08,.085,.08},TEXT("Chrome"))->SetWorldRotation(Rotation);
+		Box(Camera.Mount-Direction*.015,{.015,.065,.065},TEXT("SteelDark"))->SetWorldRotation(Rotation);
+	}
 	// The existing service shutter, loading dock and steps remain part of the walk.
 	// Start the visible slab just past the dock, with no co-planar surface on the old concrete.
 	Floor(7983.58,7985.97,2083.46,2084.83,Bay,Bay);

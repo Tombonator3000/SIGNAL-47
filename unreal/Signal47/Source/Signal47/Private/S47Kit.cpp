@@ -236,8 +236,9 @@ namespace
 	}
 }
 
-S47Kit::FW S47Kit::ModalContent(US47UI* UI, FW Body)
+S47Kit::FW S47Kit::ModalContent(US47UI* UI, FW Body, TFunction<void()> OnBack)
 {
+	if (OnBack) return SNew(SS47KitShell).OnBack(MoveTemp(OnBack))[Body];
 	const TWeakObjectPtr<US47UI> Owner = UI;
 	return SNew(SS47KitShell).OnBack([Owner] { if (Owner.IsValid()) Owner->Close(); })[Body];
 }
@@ -915,6 +916,11 @@ bool S47Kit::SelfTest(TArray<FString>& Lines)
 		Check(Panel->OnKeyDown(FGeometry(), Key(EKeys::Gamepad_FaceButton_Right)).IsEventHandled() && Closed == 2, TEXT("B closes the panel"));
 		Panel->OnKeyDown(FGeometry(), Key(EKeys::Escape, true));
 		Check(Closed == 2, TEXT("a held Esc's repeat closes nothing more"));
+		int32 Back=0;
+		const auto Nested=ModalContent(nullptr,S47Kit::Button(TEXT("Step away"),[]{}),[&Back]{++Back;});
+		Nested->OnKeyDown(FGeometry(),Key(EKeys::Gamepad_FaceButton_Right));
+		Nested->OnKeyDown(FGeometry(),Key(EKeys::Gamepad_FaceButton_Right,true));
+		Check(Back==1,TEXT("B returns from a Caliche subpage once while held"));
 		// PADALL-20261201: a slider's X (its coarse step) stops at the slider's box; A, B and the D-pad go on
 		{
 			const TSharedRef<SS47PadStepBox> StepBox = SNew(SS47PadStepBox)[SNullWidget::NullWidget];

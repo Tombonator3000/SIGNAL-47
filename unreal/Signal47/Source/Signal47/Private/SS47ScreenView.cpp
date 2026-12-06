@@ -1,5 +1,6 @@
 #include "SS47ScreenView.h"
 #include "S47Kit.h"
+#include "S47MidnightTerminal.h"
 
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -168,10 +169,12 @@ SS47ScreenView::~SS47ScreenView()
 	Renderer = nullptr;
 }
 
-void SS47ScreenView::SetScreen(const TSharedRef<SWidget>& InContent, const TSharedPtr<SWidget>& InKeysTo, bool bOwnKeyRow)
+void SS47ScreenView::SetScreen(const TSharedRef<SWidget>& InContent, const TSharedPtr<SWidget>& InKeysTo, bool bOwnKeyRow, TFunction<void()> PageBack)
 {
+	OnPageBack=MoveTemp(PageBack);
 	S47_USING_THEME
 	// PT159-INPUT-20261121: a page built again in the same shape (a row picked, a key pressed) keeps the keys on the same key
+	const bool bRefocusFallback = !bWorld && FSlateApplication::IsInitialized() && (HasKeyboardFocus() || HasFocusedDescendants());
 	KeepKey = -1; KeepKeys = 0;
 	if (bWorld && Content.IsValid() && User.IsValid() && FSlateApplication::IsInitialized() && KeysInside())
 	{
@@ -217,6 +220,8 @@ void SS47ScreenView::SetScreen(const TSharedRef<SWidget>& InContent, const TShar
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0, 0, 0, Px(26))[Hints]
 	];
+	if (bRefocusFallback)
+		FSlateApplication::Get().SetKeyboardFocus(S47Kit::FocusTargetIn(KeysTo.Pin().ToSharedRef()),EFocusCause::Navigation);
 }
 
 void SS47ScreenView::SetParked(bool bOn)
@@ -391,7 +396,7 @@ FReply SS47ScreenView::OnFocusReceived(const FGeometry& MyGeometry, const FFocus
 	if (!bWorld)
 	{
 		const TSharedPtr<SWidget> K = KeysTo.Pin();
-		if (K.IsValid()) return FReply::Handled().SetUserFocus(K.ToSharedRef(), EFocusCause::SetDirectly);
+		if (K.IsValid()) return FReply::Handled().SetUserFocus(S47Kit::FocusTargetIn(K.ToSharedRef()), EFocusCause::Navigation);
 	}
 	return FReply::Handled();
 }
@@ -536,7 +541,11 @@ FReply SS47ScreenView::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 	if (bParked) return FReply::Unhandled(); // (OPS-READ-20261117: the paper over it has the keys)
 	if (K == EKeys::Escape || K == EKeys::Gamepad_FaceButton_Right || (bUseLeaves && !K.IsGamepadKey() && S47Keys::Is(TEXT("use"), K) && K != EKeys::Enter && K != EKeys::SpaceBar))
 	{
-		if (LeaveKeyCounts(E)) Leave();
+		if (LeaveKeyCounts(E))
+		{
+			if (auto Back=OnPageBack) Back();
+			else Leave();
+		}
 		return FReply::Handled();
 	}
 	if (!bWorld) return FReply::Unhandled();
@@ -556,6 +565,20 @@ FReply SS47ScreenView::OnKeyUp(const FGeometry& G, const FKeyEvent& E)
 	bForwarding = true;
 	FSlateApplication::Get().ProcessKeyUpEvent(FKeyEvent(E.GetKey(), E.GetModifierKeys(), User->GetUserIndex(), E.IsRepeat(), E.GetCharacter(), E.GetKeyCode()));
 	bForwarding = false;
+	return FReply::Handled();
+}
+
+FReply SS47ScreenView::OnAnalogValueChanged(const FGeometry& G, const FAnalogInputEvent& E)
+{
+	if (!bWorld) return SCompoundWidget::OnAnalogValueChanged(G,E);
+	if (bForwarding || bParked) return FReply::Unhandled();
+	if (bLeaving || !User.IsValid()) return FReply::Handled();
+	if (E.GetKey()!=EKeys::Gamepad_LeftX && E.GetKey()!=EKeys::Gamepad_LeftY) return FReply::Unhandled();
+	if (!KeysInside() || Refocus()) FocusInside();
+	// Route both deflection and release to the same Slate user as the buttons on the glass.
+	TGuardValue<bool> Forward(bForwarding,true);
+	FSlateApplication::Get().ProcessAnalogInputEvent(FAnalogInputEvent(E.GetKey(),E.GetModifierKeys(),
+		E.GetInputDeviceId(),E.IsRepeat(),E.GetCharacter(),E.GetKeyCode(),E.GetAnalogValue(),User->GetUserIndex()));
 	return FReply::Handled();
 }
 
@@ -598,6 +621,14 @@ bool SS47ScreenView::SelfTest(TArray<FString>& Lines)
 	Check(!Fallback->OnKeyDown(FGeometry(), Key(EKeys::Gamepad_FaceButton_Bottom)).IsEventHandled() && Left == 0, TEXT("A stays available to fallback screen content, never use-to-leave"));
 	Fallback->OnKeyDown(FGeometry(), Key(EKeys::Gamepad_FaceButton_Right));
 	Check(Fallback->OnKeyDown(FGeometry(), Key(EKeys::Gamepad_FaceButton_Right)).IsEventHandled() && Left == 1, TEXT("B leaves a fallback screen exactly once"));
+	if (FSlateApplication::IsInitialized())
+	{
+		const auto First=S47Kit::Button(TEXT("Show on-screen keys"),[]{});
+		Fallback->SetScreen(S47Kit::Col({First}),nullptr);
+		Check(Fallback->OnFocusReceived(FGeometry(),FFocusEvent(EFocusCause::Navigation,0)).GetUserFocusRecepient()==First,
+			TEXT("fallback CRT gives focus to a usable program key"));
+		Check(S47MidnightTerminal::ControlsSelfTest(),TEXT("Caliche county keyboard accepts a name, space and account punctuation with A and submits the existing search field"));
+	}
 	bOk &= SS47Document::SelfTest(Lines);
 	bOk &= SS47Ops::SelfTest(Lines);
 	bOk &= S47WidgetInput::SelfTest(Lines);

@@ -1076,6 +1076,12 @@ void FS47MidnightLink::TestTick(US47Main* M)
 		Next=Now+.025;
 		auto Walk=[&](const FVector2D& Goal) {
 			static TArray<FVector2D> Path;
+			static double NextTrace=0.;
+			if (Now>=NextTrace)
+			{
+				UE_LOG(LogTemp,Display,TEXT("Caliche yard walk %s phase %d at %s, next %s, target %s"),Host?TEXT("host"):TEXT("guest"),Phase,*Here.ToString(),Path.IsEmpty()?TEXT("planning"):*Path[0].ToString(),*Goal.ToString());
+				NextTrace=Now+3.;
+			}
 			const auto Stop=[&]{ W->TestMove.Reset(); };
 			if(FVector2D::Distance(Here,Goal)<.045) { Stop(); return true; }
 			if(Path.IsEmpty())
@@ -1098,7 +1104,8 @@ void FS47MidnightLink::TestTick(US47Main* M)
 			while(Path.Num()>1 && FVector2D::Distance(Here,Path[0])<.015) Path.RemoveAt(0,1,EAllowShrinking::No);
 			const auto Step=Path[0]-Here;
 			W->Yaw=FMath::Atan2(-Step.X,-Step.Y); W->Pitch=-.06; W->bTestRun=false;
-			const double FrameTravel=FMath::Max(double(W->GetWorld()->GetDeltaSeconds()),.012)*W->Speed;
+			// Input is held between probe callbacks, often for several render frames.
+			const double FrameTravel=FMath::Max(double(W->GetWorld()->GetDeltaSeconds()),.10)*W->Speed;
 			W->TestMove=FVector2D(0.,-FMath::Clamp(Step.Size()/FrameTravel,.02,1.));
 			return false;
 		};
@@ -1111,7 +1118,11 @@ void FS47MidnightLink::TestTick(US47Main* M)
 			FVector Stand,Aim;
 			if(!S->Station->YardMarkForTest(Number,Stand,Aim) || !Face(Aim) ||
 				S->Prompt()!=FS47MidnightStation::YardActionName(Number) || !W->OnUse) return false;
-			if(Use) W->OnUse(TEXT("midnight:station"));
+			if(Use)
+			{
+				W->OnUse(TEXT("midnight:station"));
+				Next=Now+S47Keys::UseDebounce()+.05;
+			}
 			return true;
 		};
 		auto Picture=[&](const TCHAR* File) {

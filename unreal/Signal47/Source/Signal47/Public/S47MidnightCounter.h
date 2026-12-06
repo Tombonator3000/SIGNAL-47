@@ -81,6 +81,7 @@ public:
 	int32 BaggedCount() const { return Scanned; }
 	int32 Subtotal() const { return SubtotalCents; }
 	FString RegisterDisplay() const;
+	FString RegisterLines() const;
 	int32 NextProduct() const;
 	int32 ShelfRequest() const;
 	FString RemoveUnavailable(int32 MissingRows);

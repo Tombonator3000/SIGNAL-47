@@ -50,7 +50,7 @@ public:
 
 	/** What the screen shows, and the widget that has the keys first. bOwnKeyRow (RX-LOOK-20261113): the content has its own row
 	 *  of keys (the receiver's frame), so the glass's line of hints is left out and the content has its height. */
-	void SetScreen(const TSharedRef<SWidget>& Content, const TSharedPtr<SWidget>& KeysTo, bool bOwnKeyRow = false);
+	void SetScreen(const TSharedRef<SWidget>& Content, const TSharedPtr<SWidget>& KeysTo, bool bOwnKeyRow = false, TFunction<void()> PageBack = {});
 	/** The content's room on the glass (Slate units) with and without the line of hints, for a screen that sizes itself to it. */
 	static constexpr float HintRoom = 32.f;
 	static float ContentHigh(bool bOwnKeyRow) { return Units * .75f * (1.f - 2.f * ContentInset) - (bOwnKeyRow ? 0.f : HintRoom); }
@@ -88,6 +88,7 @@ public:
 	virtual FReply OnFocusReceived(const FGeometry& MyGeometry, const FFocusEvent& InFocusEvent) override;
 	virtual FReply OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
 	virtual FReply OnKeyUp(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
+	virtual FReply OnAnalogValueChanged(const FGeometry& G, const FAnalogInputEvent& E) override;
 	virtual FReply OnKeyChar(const FGeometry& MyGeometry, const FCharacterEvent& InCharacterEvent) override;
 	virtual FReply OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual FReply OnMouseButtonUp(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
@@ -118,6 +119,7 @@ private:
 	bool bParked = false;
 	double LeaveGraceUntil = 0; // (SetParked(false)): until then, or a key's release, a leave key does nothing
 	TFunction<void()> OnLeft;
+	TFunction<void()> OnPageBack;
 	// the glass: its centre, the way it faces (to the eye), its right and up as the picture runs, its size (cm)
 	FVector Centre = FVector::ZeroVector, Normal = FVector::ForwardVector, Right = FVector::RightVector, Up = FVector::UpVector;
 	FVector2D Size = FVector2D(37, 28);
