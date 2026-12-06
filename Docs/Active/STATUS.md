@@ -6,6 +6,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## DEAD AIR COUNTY i 0.9.297 (d297)
+
+Installert 6. desember 2026 kl. 14.12 på Linux fra `9d01cc1c3d1a66a9582d8384ffad54d5d42ca916` på `codex/dead-air-county-1206`. Hovedmenyen har både DEAD AIR COUNTY og Caliche Night Shift. En sending på 1420 AM har tre innringere, to platesider, fylkespapirer og en sluttrapport for åtte personer. [Bilder fra den pakkede sendingen](../Design/World/DeadAirCounty/1420-am-i-spillet.jpg)
+
+Med virtuell Xbox-håndkontroll spilte pakketesten begge platene, leste arkivpapirene, rettet en overdøvet beskjed og fikk alle åtte hjem. Fra sluttrapporten gikk samme spiller tilbake til tittelen og stemplet inn i bensinstasjonen. En egen logikkprøve endte med fem og med null reddet. Installert selvtest besto 10 592 sjekker. Alle 328 personlige Saved-filer hadde samme innhold etter installasjonen. D296 er bevart for tilbakerulling. [Installasjonskvittering](/home/tom/scratch-bm/Signal47-day-20261106/d297/installed.json)
+
 ## Caliche Night Shift i 0.9.296 (d296)
 
 Installert 6. desember kl. 13.18 fra `20ded42052bb9c650f9eb2a19466e1f1375613f0` på `codex/caliche-yard-bin-1206`. Butikken har igjen trepanelet og det varme lyset fra D289. Ved disken kan betjenten bruke tidskort, kasse, fylkesarkiv, servicemanual og sikkerhetsmonitor. På fylkes-PC-en åpner **Station watch** tre direktebilder av salgsgulvet, bakdøra og pumpene. [Sammenlign utsikten fra kassa](../Design/World/CalicheNightShift/Butikk1986/d296-kassa-sammenligning.jpg) · [Se menyene og de tre kameraene i spill](../Design/World/CalicheNightShift/Butikk1986/d296-menyer-og-kamera.jpg)
