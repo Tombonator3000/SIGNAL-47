@@ -3443,7 +3443,12 @@ void FS47MidnightStation::ProbeBraceForTest()
 		const auto D=Mark.Aim-FVector(Clerk->Pos.X,Clerk->FloorY+Clerk->Eye,Clerk->Pos.Z);
 		Clerk->Yaw=FMath::Atan2(-D.X,-D.Z); Clerk->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
 	};
-	if(!S.Threats || Now-Since>16.) { End(false,TEXT("Timed out before the expected physical state.")); return; }
+	if(!S.Threats || Now-Since>16.)
+	{
+		const FString Detail=FString::Printf(TEXT("Timeout: use down %d, socket %d, occupied %d, prompt %s"),
+			S47Keys::Down(PC,TEXT("use")),S.AtBraceSocket(),S.DoorwayOccupied(),*Prompt());
+		End(false,*Detail); return;
+	}
 	switch(Phase)
 	{
 	case EProbe::Breach:
@@ -3467,7 +3472,8 @@ void FS47MidnightStation::ProbeBraceForTest()
 		Aim(Frame);
 		if(Prompt().Contains(TEXT("Hold use")))
 		{
-			Press(true); Clerk->OnUse(TEXT("midnight:station"));
+			// The walker starts fitting when the controller consumes the simulated press.
+			Press(true);
 			Next(Phase==EProbe::Start ? EProbe::Release : EProbe::Finish);
 		}
 		break;
