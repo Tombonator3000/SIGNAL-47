@@ -3422,13 +3422,13 @@ void FS47MidnightStation::ProbeBraceForTest()
 	enum class EProbe { Breach, Loose, PickUp, Start, Release, Resume, Finish, ReleaseOutside, Knock, Done };
 	static EProbe Phase=EProbe::Breach;
 	static double Since=FPlatformTime::Seconds();
-	static bool Released=false, SawLoose=false, SawRepair=false;
+	static bool Released=false, SawLoose=false, SawRepair=false, UsedRelease=false;
 	const double Now=FPlatformTime::Seconds();
 	const auto Keys=S47Keys::KeysOf(TEXT("use"));
 	if(!PC || !Clerk || !Clerk->OnUse || Keys.IsEmpty() || Phase==EProbe::Done) return;
 	auto Press=[&](bool Held){PC->InputKey(FInputKeyEventArgs::CreateSimulated(Keys[0],Held ? IE_Pressed : IE_Released,Held ? 1. : 0.));};
 	auto End=[&](bool Ok,const TCHAR* Why){
-		Press(false);
+		Clerk->TestMove.Reset(); Press(false);
 		if(Ok) { UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight PASS: %s"),Why); }
 		else { UE_LOG(LogS47MidnightStation,Error,TEXT("S47 Midnight FAIL: brace phase %d door %d status %d hits %d fit %.2f / %s"),int32(Phase),S.BrokenDoor,int32(S.Brace),S.BraceBlows,S.FitTime,Why); }
 		Phase=EProbe::Done; FPlatformMisc::RequestExitWithStatus(false,Ok?0:1);
@@ -3502,10 +3502,26 @@ void FS47MidnightStation::ProbeBraceForTest()
 		break;
 	case EProbe::ReleaseOutside:
 		Aim(Frame);
+		if(UsedRelease)
+		{
+			if(S.Shut(Door) || S.Brace!=FState::EBrace::Loose) break;
+			End(true,TEXT("breach, fallen slat, interrupted and completed repair; outside clerk lifted temporary brace and reopened exit"));
+			return;
+		}
 		if(Prompt().Contains(TEXT("Lift temporary brace")))
 		{
-			Clerk->OnUse(TEXT("midnight:station"));
-			End(!S.Shut(Door) && S.Brace==FState::EBrace::Loose,TEXT("breach, fallen slat, interrupted and completed repair; outside clerk lifted temporary brace and reopened exit"));
+			Clerk->TestMove.Reset();
+			UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche brace: outside release in reach at %s, %.2f m from the yard approach"),
+				*Clerk->Pos.ToString(),FVector2D::Distance(XZ(Clerk->Pos),Outside));
+			UsedRelease=true; Press(true);
+		}
+		else
+		{
+			// The tracker waits out in the yard. A clerk standing there must approach
+			// the release normally, without stepping into the closed shutter.
+			const double Gap=FVector2D::Distance(XZ(Clerk->Pos),XZ(Frame.Aim));
+			if(Gap>.95) Clerk->TestMove=FVector2D(0.,-.75);
+			else Clerk->TestMove.Reset();
 		}
 		break;
 	case EProbe::Knock:
