@@ -81,6 +81,9 @@ public:
 	/** A failing fluorescent tube at time T (seconds): about 1 with a faint hum, and every eleven
 	 *  seconds a stutter of a little over half a second, dark and lit by turns. */
 	static float TubeAt(double T);
+	/** L-08 (s47.look.TubePhase): one lamp's tube at time T. The failing one is TubeAt itself; each of the
+	 *  others hums on its own phase and rate with a faint slow pulse (never below 0.95, never above 1). */
+	static float TubeLampAt(double T, bool bFailing, int32 LampIndex);
 
 	/** A prop's door used (its "door" use id, S47Caliche's gasDoor): opened or shut. False when no
 	 *  prop has that door (the exported thing answers as before). */
@@ -180,6 +183,7 @@ private:
 		FLinearColor GlowTint = FLinearColor::White; // SetLitLook's (GAS-COOL-20261123), per channel over the file's
 		bool bDirty = false;  // SetLitLook changed a gain: the next step writes them all
 		bool bPowered = true, bGlow = true;
+		int32 FailingLamp = -1; // L-08: the flickering lamp whose starter fails (the others hum steadily), -1 none
 		uint32 LampsOff = 0;
 		double T = 0;
 		struct FGlow { TWeakObjectPtr<class UMaterialInstanceDynamic> Mid; FLinearColor Factor = FLinearColor::Black; bool bFlicker = false; };
