@@ -12,7 +12,8 @@ struct FHitResult;
 class FS47MidnightCounter;
 enum class ES47MapPacket : uint8;
 enum class ES47BasketOutcome;
-enum class ES47CheckoutDeparture : uint8 { WalkOut, ShotLocal, ShotCopy };
+// ServedCopy (G-01, s47.caliche.CopyLeavesWrong): a copy rung up at the till walks to the refuse hopper instead of the road.
+enum class ES47CheckoutDeparture : uint8 { WalkOut, ShotLocal, ShotCopy, ServedCopy };
 enum class ES47CountyReply : uint8 { Unanswered, Pickup, Watch };
 
 // The bonus clerk's world at the actual Caliche gas station. Coordinates use web metres, y up.
@@ -50,7 +51,44 @@ public:
 	// Consumes one game round. Returns true only on contact with the current shopper.
 	bool FireSidearm();
 	static bool GazeHunt(int32 Night,int32 HuntsSurvived) { return HuntsSurvived>=2 && Night%2==0; }
-	void StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvived);
+	// Escaped: copies admitted at the till (d312). Returned (G-03) and bReliefInside (G-07) are the hunt chain's extra threats;
+	// both are zero with their switches off, which keeps the d312 hunt.
+	void StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvived, int32 Returned=0, bool bReliefInside=false);
+	// Extra threats (G-03 + G-07) the current night's hunt started with; zero for a d312 hunt.
+	int32 HuntExtraThreats() const;
+	// G-07 (s47.caliche.ReliefCopyHunts): a relief with the wrong badge was signed in and stands in the service bay.
+	bool ReliefCopyInside() const;
+	static bool ReliefCopyHunts();
+	// Hunt chain gate, pure: G-03 adds one threat from night 5 when two or more copies were turned away unshot;
+	// G-07 adds one for an admitted relief copy. Switches passed in.
+	static int32 ExtraHuntThreats(int32 Night,int32 TurnedAway,bool bReliefCopy,bool bReturnOn,bool bReliefOn);
+	static void HuntChainSelfTest(TFunctionRef<void(bool,const FString&)> Check);
+	// Timecard chain (loop audit 7 Dec). G-05 s47.caliche.WatcherNights: the roadside eyes step nearer for every signed night
+	// the clerk looked at them (0 road, 1 pump island, 2 till window, 3 front door); from night 7 only the station watch shows them.
+	static constexpr int32 MaxWatcherStep=3;
+	static bool WatcherNights();
+	static bool WatcherCameraOnly(int32 Night);
+	static int32 NextWatcherStep(int32 Step,bool bSeen);
+	static FVector2D WatcherSpot(int32 Step,bool bCameraOnly);
+	static FVector2D WatcherHuntStart(int32 Step,bool bCameraOnly);
+	static FString WatcherPlace(int32 Step,bool bCameraOnly);
+	static FString WatcherNotice(int32 Step,bool bCameraOnly);
+	void SetWatcherStep(int32 Step);
+	bool WatcherSeenTonight() const;
+	// Called for each station-watch picture; the eyes count as seen when they are inside it with a clear line.
+	void WatchCameraFrame(const FVector& Mount,const FVector& Aim,double FovDegrees);
+	// G-06 s47.caliche.CarryInjury: half of tonight's worst damage stays as a stiff shoulder, never below MinCarriedHealth.
+	// This is the one bound on carried injury: a clerk can always start a night with at least this much health.
+	static constexpr int32 MinCarriedHealth=60;
+	static bool CarryInjuryOn();
+	static int32 NextHealthCap(int32 LowestHealth);
+	static FString InjuryNotice(int32 Cap);
+	void CarryInjury(int32 Cap);
+	int32 HealthCap() const;
+	int32 LowestHealthTonight() const;
+	// The clerk's DESK punch for a seed and night: three digits, never containing 47.
+	static int32 DeskPunch(int32 Seed,int32 Night);
+	static void TimecardChainSelfTest(TFunctionRef<void(bool,const FString&)> Check);
 	void SetOutWarningSensor();
 	FString SensorReport() const;
 	bool SensorStoppedContact() const;
@@ -73,6 +111,15 @@ public:
 	bool CarryingStockForTest(int32 Row) const;
 	bool DriverFacingForTest(bool bAwayFromDoor) const;
 	bool MorningRideRenderedForTest() const;
+	// Loop audit routes (7 Dec).
+	void CopyDepartForTest(int32& RoadExits,int32& BinExits,int32& Watchers,int32& Eyes,double& FarthestFromBin) const;
+	int32 HuntThreatsForTest() const;
+	FVector2D HunterAtForTest() const;
+	bool ReliefWaitingForTest() const;
+	FString MorningBadgeForTest() const;
+	static FVector2D ServiceBayInsideForTest();
+	// Timecard chain routes (7 Dec): one ordinary tracker contact, without a hunt.
+	void StrikeForTest(int32 Damage);
 	void ProbeMindForTest();
 	void ProbeDuoForTest();
 	bool CircuitMatchesForTest(bool bPowered) const;
@@ -110,12 +157,20 @@ public:
 	static FString RosterHeading(int32 Night);
 	static FString RosterResult(int32 Night, bool bPassed);
 	static bool BreakerDue(int32 Night);
+	// G-10 echo nights and G-11 night-13 mirror (cvars s47.caliche.EchoNights / Night13Mirror, passed in so these stay pure).
+	static bool BinKnockNight(int32 Night,bool bEcho);
+	static bool TallClerkNight(int32 Seed,int32 Night,bool bEcho);
+	static bool MirrorDriverNight(int32 Night,bool bMirror);
+	static FString BinAnswer(int32 Night,int32 Punch,bool bEcho);
+	static void EchoSelfTest(TFunctionRef<void(bool,const FString&)> Check);
 	int32 ExtraDutyCents() const;
 	FString ReliefCall() const;
 	void CallRelief();
 	bool ReliefInReach() const;
 	FString ReliefBadge() const;
-	void DecideRelief(bool bAdmit);
+	// bHuntAhead: false once the closing gate has passed (Close stage). A relief copy admitted then walks into the bay and is gone, as in d312,
+	// so it never stands there all night without a hunt (review of 58dc07172, item 3).
+	void DecideRelief(bool bAdmit, bool bHuntAhead=true);
 	FString EventsReport() const;
 	FString PayrollRoster(bool ReadBoard=false);
 	struct FYardBinView
@@ -125,6 +180,8 @@ public:
 		double Lid=0., Heading=0., Lift=0.;
 		FVector2D At=FVector2D::ZeroVector;
 		bool EyesOnly=false;
+		// G-05: watching eyes that only the station watch shows (night 7 on); the co-op partner hides them too.
+		bool CameraOnly=false;
 	};
 	FYardBinView YardBinView() const;
 	void MirrorYardBin(const FYardBinView& View);

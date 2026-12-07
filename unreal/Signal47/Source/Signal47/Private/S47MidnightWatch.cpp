@@ -26,11 +26,13 @@ namespace
 		SLATE_BEGIN_ARGS(SStationWatch) {}
 			SLATE_ARGUMENT(US47Main*, Game)
 			SLATE_ARGUMENT(TFunction<void()>, OnReturn)
+			SLATE_ARGUMENT(TFunction<void(int32)>, OnFrame)
 		SLATE_END_ARGS()
 
 		void Construct(const FArguments& Args)
 		{
 			auto* World=Args._Game->Web.Get();
+			FrameSeen=Args._OnFrame;
 			auto* Target=NewObject<UTextureRenderTarget2D>(World);
 			Target->ClearColor=FLinearColor::Black;
 			Target->InitCustomFormat(512,384,PF_B8G8R8A8,true);
@@ -101,12 +103,15 @@ namespace
 		{
 			if(!Capture.IsValid()) return EActiveTimerReturnType::Stop;
 			Capture->CaptureScene();
+			// G-05: whatever this picture shows has been seen by the clerk.
+			if(FrameSeen) FrameSeen(Channel);
 			return EActiveTimerReturnType::Continue;
 		}
 		FSlateBrush Picture;
 		TStrongObjectPtr<UMaterialInstanceDynamic> Display;
 		TWeakObjectPtr<USceneCaptureComponent2D> Capture;
 		int32 Channel=0;
+		TFunction<void(int32)> FrameSeen;
 	};
 }
 
@@ -122,6 +127,12 @@ void FS47MidnightShift::OpenStationWatch()
 			UE_LOG(LogTemp,Display,TEXT("S47 Caliche station watch: returned to county index"));
 		}
 	};
-	const auto Page=SNew(SStationWatch).Game(M).OnReturn(Return);
+	// G-05 (s47.caliche.WatcherNights): from night 7 the eyes by the road exist only in these pictures.
+	const auto Seen=[Weak](int32 Channel)
+	{
+		if(auto Shift=Weak.Pin(); Shift && Channel>=0 && Channel<UE_ARRAY_COUNT(Cameras))
+			Shift->Station->WatchCameraFrame(Cameras[Channel].Mount,Cameras[Channel].Aim,78.);
+	};
+	const auto Page=SNew(SStationWatch).Game(M).OnReturn(Return).OnFrame(Seen);
 	Screen->SetScreen(Page,Page,true,Return);
 }

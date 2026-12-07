@@ -51,8 +51,29 @@
 #include "GameFramework/PlayerController.h"
 #include "S47Web.h"
 #include "S47TripoCreature.h"
+#include "S47MidnightWatch.h"
+#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MidnightStation, Log, All);
+
+namespace
+{
+	// G-10 and G-11 (loop audit 7 Dec). Both are read each time they are used; 0 keeps d312 exactly.
+	TAutoConsoleVariable<int32> CVarCalicheEchoNights(TEXT("s47.caliche.EchoNights"),1,
+		TEXT("G-10: 1 the refuse-bin knock returns on night 7 and the occupant answers with the clerk's own punch and night-one orders; the tall clerk comes on night 3 and again on night 11, the second time behind the counter. 0 as d312 (knock night 3 only, tall clerk night 3 or 11 by seed)."));
+	TAutoConsoleVariable<int32> CVarCalicheNight13Mirror(TEXT("s47.caliche.Night13Mirror"),1,
+		TEXT("G-11: 1 on night 13 the day driver waits in station coveralls with a badge carrying the clerk's own DESK punch, and the roster result says so. 0 as d312."));
+	// G-07 (loop audit 7 Dec, hunt chain). Read when the relief is decided and again at the closing gate.
+	TAutoConsoleVariable<int32> CVarCalicheReliefCopyHunts(TEXT("s47.caliche.ReliefCopyHunts"),1,
+		TEXT("G-07: 1 a relief signed in with the wrong badge stays standing in the dark service bay and starts the hunt from there, even when every copy at the till was stopped. 0 as d312 (the relief walks into the bay and is gone; only a line in the report)."));
+	// Timecard chain (loop audit 7 Dec): G-05 and G-06 carry state between nights on the timecard. Read where they act; 0 keeps 58dc07172.
+	TAutoConsoleVariable<int32> CVarCalicheWatcherNights(TEXT("s47.caliche.WatcherNights"),1,
+		TEXT("G-05: 1 the red eyes by the road come every night without a knock, one step nearer (road, pump island, window, door) for each signed night the clerk looked at them; from night 7 only the station watch shows them, and the hunt starts where they stand. 0 as d312 (eyes on nights 1 and 2 only, by the road)."));
+	TAutoConsoleVariable<int32> CVarCalicheCarryInjury(TEXT("s47.caliche.CarryInjury"),1,
+		TEXT("G-06: 1 hits taken tonight leave a stiff shoulder on the timecard: next night starts with a lower health limit until the first-aid tin is used. 0 as d312 (full health every night)."));
+	bool CalicheEchoNights() { return CVarCalicheEchoNights.GetValueOnGameThread()!=0; }
+	bool CalicheNight13Mirror() { return CVarCalicheNight13Mirror.GetValueOnGameThread()!=0; }
+}
 
 namespace S47MidnightYard
 {
@@ -276,11 +297,16 @@ struct FS47MidnightStation::FState
 	bool SawDouble=false, RousedDouble=false, DoubleContact=false;
 
 	static FVector2D DoubleSpot() { return {7981.88,2068.18}; }
+	// G-10: on the echo night (11) the tall clerk waits behind the counter, facing the door. 1.29 m behind the till stand
+	// (Marks[0] 7981.15,2071.55) so the 1.25-scale body never clips the clerk there (review of 58dc07172, item 6c).
+	static FVector2D DoubleCounterSpot() { return {7981.45,2072.80}; }
+	FVector2D DoubleHome=DoubleSpot();
+	double DoubleHomeYaw=180.;
 	bool HasDouble() const { return TallClerk.Root.IsValid() || TallClerk.Static.IsValid(); }
-	void PlaceDouble(const FVector2D& At)
+	void PlaceDouble(const FVector2D& At,double Yaw=180.)
 	{
 		MakeFigure(M->Web,TallClerk,0,false);
-		TallClerk.At=At; TallClerk.Yaw=180.; TallClerk.Stature=1.25;
+		TallClerk.At=At; TallClerk.Yaw=Yaw; TallClerk.Stature=1.25;
 		if(auto* Mesh=TallClerk.Static.Get()) Mesh->SetWorldScale3D(Mesh->GetComponentScale()*TallClerk.Stature);
 		TallClerk.Draw(M->Player,false);
 	}
@@ -303,8 +329,10 @@ struct FS47MidnightStation::FState
 		if(Double==EDouble::Waiting)
 		{
 			if((DoubleClock-=Dt)>0.) return;
-			PlaceDouble(DoubleSpot());
+			PlaceDouble(DoubleHome,DoubleHomeYaw);
 			Double=HasDouble()?EDouble::Watching:EDouble::Gone;
+			if(HasDouble() && !DoubleHome.Equals(DoubleSpot(),.005))
+				UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: echo night %d, tall clerk stands behind the counter"),RosterNight);
 			DoubleAtDoor(); DoubleClock=0.;
 			return;
 		}
@@ -343,7 +371,7 @@ struct FS47MidnightStation::FState
 		auto Nearer=[&](const FFigure& Fig){ return &Fig!=&Target && AimHitsFigure(Fig,&Other) && Other<Depth; };
 		return !(Visitor==EVisitor::Waiting && Nearer(Patron)) && !(Threats && Nearer(Alien)) &&
 			!(Threats && Duo && Nearer(Leaper)) && !(HasDouble() && Nearer(TallClerk)) &&
-			!((BinVisit==EBin::Watching || BinVisit==EBin::Open) && HasBinFigure() && Nearer(BinVisitor));
+			!((BinVisit==EBin::Watching || BinVisit==EBin::Open) && HasBinFigure() && !(BinVisit==EBin::Watching && bWatcherCameraOnly) && Nearer(BinVisitor));
 	}
 	bool HitDouble()
 	{
@@ -369,6 +397,19 @@ struct FS47MidnightStation::FState
 	TWeakObjectPtr<UStaticMeshComponent> YardLid, YardCoin;
 	double YardGround=0., LidAngle=0., BinKnock=0., BinClimb=0.;
 	bool SawBinVisitor=false, SpokeAtBin=false, FoundBinToken=false;
+	// G-05 (s47.caliche.WatcherNights): the step carried on the timecard, whether the clerk looked at the eyes tonight,
+	// and whether tonight they only show on the station watch.
+	int32 WatcherStep=0;
+	bool SawWatcher=false, bWatcherCameraOnly=false;
+	void NoteWatcherSeen(bool bOnCamera)
+	{
+		// Nights 1 and 2 keep d312's report line; later nights have their own.
+		if(RosterNight<=3) SawBinVisitor=true;
+		if(!SawWatcher && FS47MidnightStation::WatcherNights())
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: watcher seen night=%d step=%d onCamera=%d at=%.2f,%.2f"),
+				RosterNight,WatcherStep,bOnCamera,BinVisitor.At.X,BinVisitor.At.Y);
+		SawWatcher=true;
+	}
 
 	// Below the pump-side window, clear of the working vent and drinks machine.
 	static FVector2D YardCentre() { return {7980.45,2064.87}; }
@@ -422,40 +463,99 @@ struct FS47MidnightStation::FState
 		const FVector Centre=AtBin(-.49+.49*FMath::Cos(Rad),.954+.49*FMath::Sin(Rad),0);
 		YardLid->SetWorldLocationAndRotation(S47Three::ToUE(Centre),FRotator(Angle,-90,0));
 	}
+	// Two glowing red points on a figure (the roadside eyes; G-01 reuses them for a served copy by the hopper).
+	void AddRedEyes(FFigure& Fig,float Power)
+	{
+		auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+		auto* Base=Asset<UMaterialInterface>(TEXT("/Game/Web/Base/M_Web_Lit_Opaque"));
+		if(!Mesh || !Base) return;
+		auto* Glow=UMaterialInstanceDynamic::Create(Base,M->Web);
+		Glow->SetVectorParameterValue(TEXT("Color"),FLinearColor::Black);
+		Glow->SetVectorParameterValue(TEXT("Emissive"),FLinearColor(1.f,.035f,.012f));
+		Glow->SetScalarParameterValue(TEXT("EmissivePower"),Power);
+		for(auto& Part:Fig.DistantEyes)
+		{
+			auto* Eye=Component<UStaticMeshComponent>(M->Web);
+			Eye->SetStaticMesh(Mesh); Eye->SetMaterial(0,Glow);
+			Eye->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Eye->SetCastShadow(false); Eye->SetWorldScale3D(FVector(.045));
+			Eye->bAffectDynamicIndirectLighting=false;
+			Eye->bAffectDistanceFieldLighting=false;
+			Part=Eye;
+		}
+	}
+	// G-01 (s47.caliche.CopyLeavesWrong). A served copy walks from the till to the player's stand in front of the hopper,
+	// then along the pump-side wall past its west end and stops in the dark there, one body further west per copy.
+	FVector2D CopyApproach() const { return XZ(AtBin(1.87,0,.04)); }
+	static FVector2D CopyLurkSpot(int32 Index) { return {YardCentre().X-1.30-.62*FMath::Clamp(Index,0,5),YardCentre().Y+.05}; }
+	// First lurk spot west of the hopper that no watcher holds and that the walk-collider query finds clear, with the leg
+	// along the wall to it (review of 58dc07172, item 6b). Falls back to the plain row only if every spot is taken.
+	FVector2D FreeLurkSpot() const
+	{
+		const TArray<FS47Rect> Walls=Blocks();
+		const double WallY=CopyApproach().Y;
+		for(int32 I=0;I<6;++I)
+		{
+			const FVector2D Spot=CopyLurkSpot(I);
+			if(CopyWatchers.ContainsByPredicate([&Spot](const FFigure& Other) { return FVector2D::Distance(Other.At,Spot)<.40; })) continue;
+			if(FS47ThreatNavigation::SegmentClear(Spot,Spot,Walls,.22) && FS47ThreatNavigation::SegmentClear({Spot.X,WallY},Spot,Walls,.14)) return Spot;
+		}
+		return CopyLurkSpot(CopyWatchers.Num());
+	}
+	TArray<FFigure> CopyWatchers;
+	bool bCopyLeaving=false;
+	int32 RoadExits=0, BinExits=0;
+	void StandCopyWatcher()
+	{
+		bCopyLeaving=false;
+		FFigure& Watcher=CopyWatchers.AddDefaulted_GetRef();
+		Watcher=MoveTemp(Patron);
+		Patron=FFigure();
+		AddRedEyes(Watcher,5.f);
+		const FVector2D ToShop=DoorOutside-Watcher.At;
+		Watcher.Yaw=FMath::RadiansToDegrees(FMath::Atan2(ToShop.Y,ToShop.X));
+		Watcher.Draw(M->Player,false);
+		++BinExits;
+		Say(TEXT("That customer never reached the road. Two red points are standing by the blue refuse hopper, under the window."));
+		if(M->Audio) M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.18f,.Rate=.55f,.At=FVector(Watcher.At.X,YardGround+1.5,Watcher.At.Y),.Dur=.5f});
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: copy depart, standing by the refuse hopper at %.2f,%.2f, %.2f m from the bin, eyes %d, watchers %d"),
+			Watcher.At.X,Watcher.At.Y,FVector2D::Distance(Watcher.At,YardCentre()),
+			int32(Watcher.DistantEyes[0].IsValid())+int32(Watcher.DistantEyes[1].IsValid()),CopyWatchers.Num());
+	}
+	void StepCopyWatchers(double Dt)
+	{
+		// They turn slowly to keep the clerk in view.
+		for(FFigure& Watcher:CopyWatchers)
+		{
+			const FVector2D ToClerk=XZ(M->Player->Pos)-Watcher.At;
+			Watcher.Yaw=FMath::FixedTurn(Watcher.Yaw,FMath::RadiansToDegrees(FMath::Atan2(ToClerk.Y,ToClerk.X)),25.*Dt);
+			Watcher.Draw(M->Player,false);
+		}
+	}
+	void ClearCopyWatchers() { for(FFigure& Watcher:CopyWatchers) Watcher.Remove(); CopyWatchers.Reset(); bCopyLeaving=false; }
 	void PlaceBinVisitor(const FVector2D& At,bool BehindBin)
 	{
 		if(!HasBinFigure() && BehindBin) MakeFigure(M->Web,BinVisitor,0,true);
-		if(!HasBinFigure() && !BehindBin)
-		{
-			auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-			auto* Base=Asset<UMaterialInterface>(TEXT("/Game/Web/Base/M_Web_Lit_Opaque"));
-			if(Mesh && Base)
-			{
-				auto* Glow=UMaterialInstanceDynamic::Create(Base,M->Web);
-				Glow->SetVectorParameterValue(TEXT("Color"),FLinearColor::Black);
-				Glow->SetVectorParameterValue(TEXT("Emissive"),FLinearColor(1.f,.035f,.012f));
-				Glow->SetScalarParameterValue(TEXT("EmissivePower"),3.5f);
-				for(auto& Part:BinVisitor.DistantEyes)
-				{
-					auto* Eye=Component<UStaticMeshComponent>(M->Web);
-					Eye->SetStaticMesh(Mesh); Eye->SetMaterial(0,Glow);
-					Eye->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-					Eye->SetCastShadow(false); Eye->SetWorldScale3D(FVector(.045));
-					Eye->bAffectDynamicIndirectLighting=false;
-					Eye->bAffectDistanceFieldLighting=false;
-					Part=Eye;
-				}
-			}
-		}
+		if(!HasBinFigure() && !BehindBin) AddRedEyes(BinVisitor,3.5f);
+		// G-05: from night 7 the eyes only exist on the station watch.
+		if(!BehindBin) for(auto& Eye:BinVisitor.DistantEyes) if(Eye.IsValid()) Eye->SetVisibleInSceneCaptureOnly(bWatcherCameraOnly);
 		BinVisitor.At=At; BinVisitor.Yaw=BehindBin ? 94. : 75.; BinVisitor.Lift=BehindBin ? -.52 : 0.;
 		BinVisitor.Stature=BehindBin?.81:.94; BinVisitor.Draw(M->Player,false);
 	}
 	void SetBinOccurrence(int32 Night,int32 Ticket)
 	{
-		if(Night>3 || !YardLid.IsValid()) return;
-		if(Night==3)
+		// G-10 (s47.caliche.EchoNights): night 7 repeats the night-3 knock.
+		// G-05 (s47.caliche.WatcherNights): the roadside eyes come every night without a knock, not only nights 1 and 2.
+		const bool bKnockNight=FS47MidnightStation::BinKnockNight(Night,CalicheEchoNights());
+		const bool bWatcher=FS47MidnightStation::WatcherNights();
+		if((Night>3 && !bKnockNight && !bWatcher) || !YardLid.IsValid()) return;
+		if(bKnockNight)
 		{
-			if(Ticket==0 && BinVisit==EBin::Quiet) { BinVisit=EBin::Rattling; BinKnock=.35; }
+			if(Ticket==0 && BinVisit==EBin::Quiet)
+			{
+				BinVisit=EBin::Rattling; BinKnock=.35;
+				if(Night!=3) UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: echo night %d, knocking in the refuse hopper again"),Night);
+			}
 			return;
 		}
 		const FVector2D Spots[]={{8012.3,2074.75},{8012.7,2075.8},{8013.2,2076.9},
@@ -464,7 +564,14 @@ struct FS47MidnightStation::FState
 		if(Night==1) { if(Ticket==2) Spot=0; else if(Ticket==4) Spot=1; else if(Ticket==5) Spot=2; }
 		else { if(!Ticket) Spot=2; else if(Ticket==2) Spot=3; else if(Ticket==3) Spot=4; else if(Ticket==5) Spot=5; }
 		if(Spot==INDEX_NONE) return;
-		BinEscape.Reset(); BinVisit=EBin::Watching; PlaceBinVisitor(Spots[Spot],false);
+		// G-05: same visits as d312; a nearer step (or a camera night) keeps the eyes at one place all night.
+		bWatcherCameraOnly=bWatcher && FS47MidnightStation::WatcherCameraOnly(Night);
+		const bool bStepped=bWatcher && (WatcherStep>0 || bWatcherCameraOnly);
+		const FVector2D At=bStepped ? FS47MidnightStation::WatcherSpot(WatcherStep,bWatcherCameraOnly) : Spots[Spot];
+		BinEscape.Reset(); BinVisit=EBin::Watching; PlaceBinVisitor(At,false);
+		if(bWatcher && (Night>3 || WatcherStep>0))
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: watcher night=%d ticket=%d step=%d cameraOnly=%d at=%.2f,%.2f"),
+				Night,Ticket,WatcherStep,bWatcherCameraOnly,At.X,At.Y);
 	}
 	void PresentBinToken()
 	{
@@ -528,7 +635,8 @@ struct FS47MidnightStation::FState
 		{
 			SpokeAtBin=true; RunFromBin();
 			PlayBinAnswer();
-			Feedback=TEXT("From the bin: “I worked the day shift. Why are the pumps still on?”");
+			Feedback=FS47MidnightStation::BinAnswer(RosterNight,Punch,CalicheEchoNights());
+			if(RosterNight!=3 && CalicheEchoNights()) UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: echo night %d, bin answered with DESK %03d"),RosterNight,Punch);
 		}
 		else if(Action==3 && YardCoin.IsValid())
 		{
@@ -551,7 +659,7 @@ struct FS47MidnightStation::FState
 			}
 			PoseYardLid(BinKnock>7.55 ? 7.*FMath::Abs(FMath::Sin((8.-BinKnock)*23.)) : 0.);
 		}
-		const bool bVisitLid=BinVisit==EBin::Open || (BinVisit==EBin::Left && SawBinVisitor && RosterNight==3);
+		const bool bVisitLid=BinVisit==EBin::Open || (BinVisit==EBin::Left && SawBinVisitor && FS47MidnightStation::BinKnockNight(RosterNight,CalicheEchoNights()));
 		if(BinVisit!=EBin::Rattling)
 		{
 			const double Angle=bVisitLid || Waste==EWaste::Tossing ? 100. : 0.;
@@ -585,7 +693,7 @@ struct FS47MidnightStation::FState
 			BinVisitor.Draw(M->Player,false);
 			if(BinVisit==EBin::Watching)
 			{
-				if(AimHitsFigure(BinVisitor)) SawBinVisitor=true;
+				if(!bWatcherCameraOnly && AimHitsFigure(BinVisitor)) NoteWatcherSeen(false);
 				FVector2D Near=XZ(M->Player->Pos);
 				if(RemotePresent && FVector2D::DistSquared(Partner.At,BinVisitor.At)<FVector2D::DistSquared(Near,BinVisitor.At)) Near=Partner.At;
 				const FVector2D Delta=Near-BinVisitor.At;
@@ -694,7 +802,8 @@ struct FS47MidnightStation::FState
 		if(ExtraRoute.IsEmpty() && !bExtraLeft) { ++ExtraLeg; ExtraPause=5.; }
 	}
 	FFigure MorningDriver;
-	TWeakObjectPtr<UStaticMeshComponent> MorningCar;
+	TWeakObjectPtr<UStaticMeshComponent> MorningCar, MorningBadge;
+	TWeakObjectPtr<UTextRenderComponent> MorningBadgeText;
 	TWeakObjectPtr<UStaticMeshComponent> ReaderBase;
 	TArray<TWeakObjectPtr<USceneComponent>> ReaderParts;
 	struct FOnBelt {};
@@ -843,6 +952,8 @@ struct FS47MidnightStation::FState
 	const FMark& PumpMark() const { return Marks[Number==2?10:9]; }
 	double HuntTime=0, Repath=0, BrowseTime=0, Lost=0, SpillTime=0;
 	int32 ClerkHealth=100;
+	// G-06 (s47.caliche.CarryInjury): health limit carried from the timecard, and the lowest health since the clock-in or the dressing.
+	int32 HealthCap=100, LowestHealth=100;
 	double TrackerRecovery=0., DressingTime=0., NextHealthPoint=0.;
 	bool DressingUsed=false;
 	TWeakObjectPtr<UStaticMeshComponent> AidCabinet;
@@ -880,6 +991,9 @@ struct FS47MidnightStation::FState
 	int32 ExpectedBadge=0, ShownBadge=0;
 	ES47CountyReply CountyVisitor=ES47CountyReply::Unanswered;
 	bool ReliefCalled=false, ReliefDecided=false, ReliefAdmitted=false;
+	// G-07: an admitted relief copy stays standing in the bay (decided with s47.caliche.ReliefCopyHunts on).
+	bool bReliefCopyStays=false, bReliefCopyInBay=false;
+	int32 HuntExtra=0;
 	TWeakObjectPtr<UStaticMeshComponent> SupplyPickup, SupplyCrate, SupplyPaper, UniformBadge;
 	TWeakObjectPtr<UTextRenderComponent> BadgeNumber;
 	TWeakObjectPtr<UStaticMeshComponent> CountySupplyMesh;
@@ -1790,6 +1904,7 @@ struct FS47MidnightStation::FState
 	{
 		if(Crew.Active) { Crew.Hit(0,Damage); ClerkHealth=Crew.Clerk[0].Health; }
 		else ClerkHealth=FMath::Max(0,ClerkHealth-Damage);
+		LowestHealth=FMath::Min(LowestHealth,ClerkHealth);
 		if(Brace==EBrace::Fitting) { Brace=EBrace::Carried; FitTime=0.; }
 		DressingTime=0.;
 		NextHealthPoint=5.;
@@ -1805,13 +1920,14 @@ struct FS47MidnightStation::FState
 	}
 	void StepRecovery(double Dt)
 	{
-		if(!Crew.Active && ClerkHealth<100)
+		// G-06: breath comes back only up to tonight's limit (100 unless a stiff shoulder came with the timecard).
+		if(!Crew.Active && ClerkHealth<HealthCap)
 		{
 			NextHealthPoint-=Dt;
 			if(NextHealthPoint<=0.)
 			{
 				const int32 Points=1+FMath::FloorToInt(-NextHealthPoint);
-				ClerkHealth=FMath::Min(100,ClerkHealth+Points);
+				ClerkHealth=FMath::Min(HealthCap,ClerkHealth+Points);
 				NextHealthPoint+=Points;
 			}
 		}
@@ -1831,9 +1947,13 @@ struct FS47MidnightStation::FState
 		DressingTime=FMath::Max(0.,DressingTime-Dt);
 		if(DressingTime>0.) return;
 		DressingUsed=true;
+		// G-06: the dressing also takes care of a stiff shoulder from an earlier night; only later hits count toward tomorrow.
+		const bool bShoulder=HealthCap<100;
+		HealthCap=100; LowestHealth=100;
 		ClerkHealth=FMath::Min(100,ClerkHealth+50);
 			if(Crew.Active) Crew.Clerk[0].Health=ClerkHealth;
-		Say(FString::Printf(TEXT("Dressing secured. Health %d/100. The tin is empty."),ClerkHealth));
+		if(bShoulder) UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: stiff shoulder dressed, health %d of 100"),ClerkHealth);
+		Say(FString::Printf(TEXT("Dressing secured%s. Health %d/100. The tin is empty."),bShoulder ? TEXT(" over the stiff shoulder") : TEXT(""),ClerkHealth));
 	}
 	bool InspectGrille(double Dt)
 	{
@@ -2507,7 +2627,16 @@ struct FS47MidnightStation::FState
 			else
 			{
 				Move(ReliefWorker,ReliefExit,1.55,Dt);
-				if(ReliefExit.IsEmpty()) ReliefWorker.Remove();
+				if(ReliefExit.IsEmpty() && bReliefCopyStays)
+				{
+					// G-07: it stops just inside the shutter, facing into the dark workshop, and waits.
+					if(!bReliefCopyInBay)
+					{
+						bReliefCopyInBay=true; ReliefWorker.Yaw=180.; ReliefWorker.Draw(M->Player,false);
+						UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: relief copy stands in the service bay at %.2f,%.2f"),ReliefWorker.At.X,ReliefWorker.At.Y);
+					}
+				}
+				else if(ReliefExit.IsEmpty()) ReliefWorker.Remove();
 			}
 		}
 		if(!SupplyPickup.IsValid()) return;
@@ -2818,7 +2947,10 @@ struct FS47MidnightStation::FState
 			if(Assisting && Crew.Helping==INDEX_NONE) AssistFrom=CrewPosition(Who);
 			if(Assisting && FVector2D::Distance(AssistFrom,CrewPosition(Who))>.18) Assisting=false;
 		}
-		Crew.Step(Dt,Assisting); ClerkHealth=Crew.Clerk[0].Health; ApplyClerkCondition(0);
+		Crew.Step(Dt,Assisting);
+		// G-06: the team hunt's own recovery stops at tonight's limit too (100 with the switch off or after the dressing).
+		Crew.Clerk[0].Health=FMath::Min(Crew.Clerk[0].Health,HealthCap);
+		ClerkHealth=Crew.Clerk[0].Health; LowestHealth=FMath::Min(LowestHealth,ClerkHealth); ApplyClerkCondition(0);
 		if(Crew.BothUnable())
 		{
 			Crew.Close(TEXT("no clerk standing")); Caught=true; Threats=0; ApplyClerkCondition(0); Alien.Remove();
@@ -2911,6 +3043,7 @@ struct FS47MidnightStation::FState
 		Partner.Remove();
 		if(IsValid(M) && M->Web) M->Web->CollidersMutable(TEXT("road")).RemoveAll([](const FS47Rect& R){return R.Id==TEXT("midnight:partner");});
 		ClearAisleVisitor(); ClearCarry(); Patron.Remove(); Alien.Remove(); ReliefWorker.Remove(); RemoveTag(); ClearPacket();
+		ClearCopyWatchers();
 		for(auto Part:BoardParts) if(Part.IsValid()) Part->DestroyComponent();
 		BoardParts.Reset();
 		for(auto Token:TokensInShop) if(Token.IsValid()) Token->DestroyComponent();
@@ -2931,6 +3064,8 @@ struct FS47MidnightStation::FState
 		if(CountySupplyMesh.IsValid()) CountySupplyMesh->DestroyComponent();
 		MorningDriver.Remove();
 		if(MorningCar.IsValid()) MorningCar->DestroyComponent();
+		if(MorningBadge.IsValid()) MorningBadge->DestroyComponent();
+		if(MorningBadgeText.IsValid()) MorningBadgeText->DestroyComponent();
 		if(ReaderBase.IsValid()) ReaderBase->DestroyComponent();
 		for(auto Part:ReaderParts) if(Part.IsValid()) Part->DestroyComponent();
 		if(Terminal.IsValid()) Terminal->DestroyComponent();
@@ -3158,7 +3293,8 @@ void FS47MidnightStation::Depart(ES47CheckoutDeparture Outcome)
 	S.DriverSpeech.Stop();
 	RemoveMapPacket();
 	S.RemoveTag();
-	if (Outcome!=ES47CheckoutDeparture::WalkOut)
+	// Only a shot ends the visit at the till. WalkOut and ServedCopy (G-01) both walk.
+	if (Outcome==ES47CheckoutDeparture::ShotLocal || Outcome==ES47CheckoutDeparture::ShotCopy)
 	{
 		const bool bCopy=Outcome==ES47CheckoutDeparture::ShotCopy;
 		S.DropBrokenStock(bCopy);
@@ -3169,6 +3305,23 @@ void FS47MidnightStation::Depart(ES47CheckoutDeparture Outcome)
 		return;
 	}
 	S.Visitor=EVisitor::Leaving;
+	if (Outcome==ES47CheckoutDeparture::ServedCopy)
+	{
+		// G-01 (s47.caliche.CopyLeavesWrong, chosen by the shift): the copy turns away from the road, follows the
+		// pump-side wall to the blue refuse hopper and stops in the dark past its west end.
+		TArray<FVector2D> Route=S.Path(S.Patron.At,S.CopyApproach());
+		if (!Route.IsEmpty())
+		{
+			const FVector2D Spot=S.FreeLurkSpot();
+			Route.Add({Spot.X,S.CopyApproach().Y});
+			Route.Add(Spot);
+			S.bCopyLeaving=true;
+			S.CustomerPath=MoveTemp(Route);
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: served copy turns for the refuse hopper, not the road (%d legs, watchers %d)"),S.CustomerPath.Num(),S.CopyWatchers.Num());
+			return;
+		}
+		UE_LOG(LogS47MidnightStation,Warning,TEXT("S47 Midnight: no path to the refuse hopper; the served copy leaves by the road"));
+	}
 	S.CustomerPath=S.Path(S.Patron.At,Pavement);
 }
 FS47MidnightStockTake FS47MidnightStation::ClosingStock() const
@@ -3241,15 +3394,19 @@ void FS47MidnightStation::StartShiftEvents(int32 Seed,int32 Night)
 	S.RosterNight=Night;
 	S.InstallYardBin();
 	// One of the existing power calls, fixed for this card. Neither slot overlaps the payroll visits.
-	S.Double=Night==((uint32(Seed)&1u)?3:11) ? FState::EDouble::Armed : FState::EDouble::Dormant;
+	// G-10 (s47.caliche.EchoNights): the tall clerk comes on 3 and again on 11; the second visit waits behind the counter.
+	const bool bEcho=CalicheEchoNights();
+	S.Double=TallClerkNight(Seed,Night,bEcho) ? FState::EDouble::Armed : FState::EDouble::Dormant;
+	const bool bCounterDouble=bEcho && Night==11;
+	S.DoubleHome=bCounterDouble ? FState::DoubleCounterSpot() : FState::DoubleSpot();
+	S.DoubleHomeYaw=bCounterDouble ? -90. : 180.;
 	// Two optional gaps in the early roster. Fixed county shifts and adjacent nights remain free.
 	const uint32 CastSeed=uint32(Seed);
 	const int32 FirstNight=5+int32(CastSeed&1u);
 	const int32 LaterNight=8+int32((CastSeed>>2)&1u);
 	S.bExtraScheduled=Night==FirstNight || ((CastSeed&2u)!=0 && Night==LaterNight);
 	S.ExtraAtTicket=2+int32(((CastSeed>>3)^uint32(Night))&1u);
-	FRandomStream Punches(HashCombineFast(GetTypeHash(CastSeed^0x636c6572u),GetTypeHash(Night)));
-	S.Punch=Punches.RandRange(100,999);
+	S.Punch=DeskPunch(Seed,Night);
 	S.AisleDelay=9.+uint32(Seed)%11;
 	S.PostNotice();
 	if(Night%4==1)
@@ -3284,11 +3441,30 @@ void FS47MidnightStation::CallMorningRide()
 		Body.MinX=7992.5; Body.MaxX=7994.4; Body.MinZ=2052.; Body.MaxZ=2057.;
 		S.M->Web->CollidersMutable(TEXT("road")).Add(Body);
 	}
-	MakeFigure(S.M->Web,S.MorningDriver,4,false);
+	// G-11 (s47.caliche.Night13Mirror): on the last contract morning the driver wears station coveralls and the clerk's own punch.
+	const bool bMirror=MirrorDriverNight(S.RosterNight,CalicheNight13Mirror());
+	MakeFigure(S.M->Web,S.MorningDriver,bMirror ? 0 : 4,false);
 	S.MorningDriver.At=XZ(MorningRide.Aim);
 	S.MorningDriver.Yaw=180.;
 	S.MorningDriver.Draw(S.M->Player,false);
-	S.Say(TEXT("Your ride is here. The day driver waits beside the sedan at the road-side pump."));
+	if(!bMirror)
+	{
+		S.Say(TEXT("Your ride is here. The day driver waits beside the sedan at the road-side pump."));
+		return;
+	}
+	const double DriverFloor=S.M->Player->GroundAt(MorningRide.Aim.X,MorningRide.Aim.Z,4.5);
+	const FVector Chest(MorningRide.Aim.X-.19,DriverFloor+1.30,MorningRide.Aim.Z+.09);
+	S.MorningBadge=S.Prop(TEXT("/Engine/BasicShapes/Cube"),Chest,FVector(.55,10,6),TEXT("/Game/Free/Town/gas_station/Materials/M_Paper"));
+	S.MorningBadgeText=Component<UTextRenderComponent>(S.M->Web);
+	S.MorningBadgeText->SetText(FText::FromString(FString::Printf(TEXT("DESK %03d"),S.Punch)));
+	S.MorningBadgeText->SetWorldSize(2.5f);
+	S.MorningBadgeText->SetHorizontalAlignment(EHTA_Center);
+	S.MorningBadgeText->SetVerticalAlignment(EVRTA_TextCenter);
+	S.MorningBadgeText->SetTextRenderColor(FColor(34,28,19));
+	S.MorningBadgeText->SetWorldLocationAndRotation(S47Three::ToUE(Chest+FVector(-.005,.03,0)),FRotator(0,180,0));
+	S.MorningBadgeText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	S.Say(FString::Printf(TEXT("Your ride is here. The day driver waits at the road-side pump in station coveralls. His badge reads DESK %03d."),S.Punch));
+	UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: night %d mirror, day driver in coveralls with badge DESK %03d"),S.RosterNight,S.Punch);
 }
 bool FS47MidnightStation::MorningRideInReach() const
 {
@@ -3351,6 +3527,8 @@ FString FS47MidnightStation::RosterHeading(int32 Night)
 FString FS47MidnightStation::RosterResult(int32 Night, bool bPassed)
 {
 	if(!bPassed) return RosterHeading(Night)+TEXT("   /   No signature. Repeat this shift.");
+	if(Night==RosterLength && MirrorDriverNight(Night,CalicheNight13Mirror()))
+		return TEXT("13 OF 13 SIGNED   /   The day driver signs for the roster under your own punch. He takes it to the county office in your coveralls. Your contract is complete. Further shifts are overtime.");
 	if(Night==RosterLength) return TEXT("13 OF 13 SIGNED   /   The relief driver takes the finished roster to the county office. Your contract is complete. Further shifts are overtime.");
 	if(Night>RosterLength) return RosterHeading(Night)+TEXT("   /   Signed by relief.");
 	return FString::Printf(TEXT("ROSTER   /   %d of %d shifts signed. Next shift: %d."),Night,RosterLength,Night+1);
@@ -3359,11 +3537,40 @@ bool FS47MidnightStation::BreakerDue(int32 Night)
 {
 	return Night%4==3 || Night==RosterLength;
 }
+bool FS47MidnightStation::BinKnockNight(int32 Night,bool bEcho) { return Night==3 || (bEcho && Night==7); }
+bool FS47MidnightStation::TallClerkNight(int32 Seed,int32 Night,bool bEcho)
+{
+	return bEcho ? (Night==3 || Night==11) : Night==((uint32(Seed)&1u)?3:11);
+}
+bool FS47MidnightStation::MirrorDriverNight(int32 Night,bool bMirror) { return bMirror && Night==RosterLength; }
+FString FS47MidnightStation::BinAnswer(int32 Night,int32 Punch,bool bEcho)
+{
+	// The echo repeats the clerk's own night-one orders and punch back from the hopper.
+	if(bEcho && Night!=3) return FString::Printf(TEXT("From the bin: “DESK %03d, night desk. Card first, then the county file. Why are you still on?”"),Punch);
+	return TEXT("From the bin: “I worked the day shift. Why are the pumps still on?”");
+}
+void FS47MidnightStation::EchoSelfTest(TFunctionRef<void(bool,const FString&)> Check)
+{
+	bool Off=true, On=true;
+	for(int32 Night=1;Night<=16;++Night)
+	{
+		Off&=BinKnockNight(Night,false)==(Night==3) && !MirrorDriverNight(Night,false);
+		for(int32 Seed:{46,47}) Off&=TallClerkNight(Seed,Night,false)==(Night==((Seed&1)?3:11));
+		On&=BinKnockNight(Night,true)==(Night==3 || Night==7) && MirrorDriverNight(Night,true)==(Night==RosterLength);
+		for(int32 Seed:{46,47}) On&=TallClerkNight(Seed,Night,true)==(Night==3 || Night==11);
+	}
+	const FString Night3=BinAnswer(3,512,true), Night7=BinAnswer(7,512,true), Night7Off=BinAnswer(7,512,false);
+	On&=Night3.Contains(TEXT("day shift")) && Night7.Contains(TEXT("DESK 512")) && Night7.Contains(TEXT("night desk"));
+	Off&=Night7Off==Night3;
+	Check(Off,TEXT("Caliche echo nights off: knock night 3, tall clerk night 3 or 11 by seed, plain night-13 driver"));
+	Check(On,TEXT("Caliche echo nights on: knock 3 and 7 with the clerk's punch, tall clerk 3 and 11, night-13 driver mirrors the punch"));
+}
 FString FS47MidnightStation::NoticeText() const
 {
 	const auto& S=*State;
 	TArray<FString> Notes;
 	if(S.RosterNight==3) Notes.Add(TEXT("Yard round: the day driver heard knocking in the blue refuse hopper against the pump-side wall. Check its lid during a quiet minute."));
+	else if(BinKnockNight(S.RosterNight,CalicheEchoNights())) Notes.Add(TEXT("Yard round: knocking in the blue refuse hopper again. Same wall, same lid as night three. Nobody has emptied it since."));
 	if(S.RosterNight==6) Notes.Add(TEXT("Front door sensor is live. If it chirps, check the departing shopper for a receipt."));
 	if(S.RosterNight==1)
 		Notes.Add(TEXT("First night. Start with a driver's card and the county file. Ask about the run before you bag their groceries."));
@@ -3437,7 +3644,7 @@ FString FS47MidnightStation::ReliefBadge() const
 {
 	return FString::Printf(TEXT("Badge on the visitor's uniform: C-%d."),State->ShownBadge);
 }
-void FS47MidnightStation::DecideRelief(bool bAdmit)
+void FS47MidnightStation::DecideRelief(bool bAdmit, bool bHuntAhead)
 {
 	auto& S=*State;
 	if(!ReliefInReach()) return;
@@ -3453,6 +3660,7 @@ void FS47MidnightStation::DecideRelief(bool bAdmit)
 		return;
 	}
 	S.ReliefExit=S.Path(S.ReliefWorker.At,bAdmit?BayInside:Pavement);
+	S.bReliefCopyStays=bAdmit && bHuntAhead && S.ExpectedBadge && S.ShownBadge!=S.ExpectedBadge && ReliefCopyHunts();
 	S.Say(bAdmit?TEXT("You sign the visitor into the service bay. Dispatch will verify the entry."):TEXT("You turn the visitor away and note their badge in the shift book."));
 }
 FString FS47MidnightStation::PayrollRoster(bool ReadBoard)
@@ -3466,7 +3674,8 @@ FString FS47MidnightStation::PayrollRoster(bool ReadBoard)
 FS47MidnightStation::FYardBinView FS47MidnightStation::YardBinView() const
 {
 	const auto& S=*State;
-	return {int32(S.BinVisit),S.YardLid.IsValid(),S.FoundBinToken,S.HasBinFigure(),S.SpokeAtBin,S.LidAngle,S.BinVisitor.Yaw,S.BinVisitor.Lift,S.BinVisitor.At,S.BinVisitor.DistantEyes[0].IsValid() && S.BinVisitor.DistantEyes[1].IsValid()};
+	return {int32(S.BinVisit),S.YardLid.IsValid(),S.FoundBinToken,S.HasBinFigure(),S.SpokeAtBin,S.LidAngle,S.BinVisitor.Yaw,S.BinVisitor.Lift,S.BinVisitor.At,S.BinVisitor.DistantEyes[0].IsValid() && S.BinVisitor.DistantEyes[1].IsValid(),
+		S.BinVisit==FState::EBin::Watching && S.bWatcherCameraOnly};
 }
 void FS47MidnightStation::MirrorYardBin(const FYardBinView& View)
 {
@@ -3490,7 +3699,10 @@ void FS47MidnightStation::MirrorYardBin(const FYardBinView& View)
 	else if(S.YardCoin.IsValid()) { S.YardCoin->DestroyComponent(); S.YardCoin.Reset(); }
 	if(!View.Figure) { if(S.HasBinFigure()) S.BinVisitor.Remove(); return; }
 	const bool Moving=S.HasBinFigure() && !S.BinVisitor.At.Equals(View.At,.015);
+	// G-05: from night 7 the host's eyes exist only on the station watch, so the partner's main view does not show them either.
+	S.bWatcherCameraOnly=View.CameraOnly && S.BinVisit==FState::EBin::Watching;
 	if(!S.HasBinFigure()) S.PlaceBinVisitor(View.At,S.BinVisit==FState::EBin::Open);
+	for(auto& Eye:S.BinVisitor.DistantEyes) if(Eye.IsValid()) Eye->SetVisibleInSceneCaptureOnly(S.bWatcherCameraOnly);
 	S.BinVisitor.At=View.At; S.BinVisitor.Yaw=View.Heading; S.BinVisitor.Lift=View.Lift;
 	S.BinVisitor.Draw(S.M->Player,Moving);
 }
@@ -3625,8 +3837,12 @@ FString FS47MidnightStation::EventsReport() const
 	const auto& S=*State;
 	TArray<FString> Entries;
 	if(S.SawBinVisitor) Entries.Add(S.RosterNight<3 ? TEXT("Yard round: pale figure seen on the forecourt.") :
-		FString::Printf(TEXT("Yard round: opened the refuse lid. %s %s"),S.SpokeAtBin ? TEXT("Occupant answered in the day clerk’s voice.") : TEXT("No conversation."),
+		FString::Printf(TEXT("Yard round: opened the refuse lid. %s %s"),S.SpokeAtBin ? (S.RosterNight!=3 && CalicheEchoNights() ? TEXT("Occupant answered in my words, with my punch.") : TEXT("Occupant answered in the day clerk’s voice.")) : TEXT("No conversation."),
 		S.FoundBinToken ? TEXT("One service token recovered; no till payment.") : TEXT("No token recovered.")));
+	// G-05: the eyes after night three have their own line; nights 1 and 2 keep the d312 line above.
+	if(S.SawWatcher && S.RosterNight>3 && WatcherNights())
+		Entries.Add(FString::Printf(TEXT("Yard round: two red points %s. %s"),*WatcherPlace(S.WatcherStep,S.bWatcherCameraOnly),
+			S.bWatcherCameraOnly ? TEXT("Only the station watch showed them.") : TEXT("They were looking back.")));
 	if(S.Waste==FState::EWaste::Disposed) Entries.Add(TEXT("Closing cleanup: tied bag emptied into the pump-side refuse container."));
 	else if(S.Binned) Entries.Add(TEXT("Closing cleanup: aisle clear. Outdoor trash run pending."));
 	if (S.AisleReturned) Entries.Add(TEXT("Door check: one cola returned to stock. No sale or shortage."));
@@ -3821,9 +4037,11 @@ bool FS47MidnightStation::FireSidearm()
 	if(S.M->Audio) S.M->Audio->Sfx(S.M->Audio->Buf.Contains(TEXT("midnight:pistol"))?TEXT("midnight:pistol"):TEXT("metalTap"));
 	if(S.M->Player->bHeadMotion) S.M->Player->Shake=FMath::Max(.18,S.M->Player->Shake);
 	if(S.HitDouble()) return false;
-	if((S.BinVisit==FState::EBin::Watching || S.BinVisit==FState::EBin::Open) && S.HasBinFigure() && S.SideTargetFirst(S.BinVisitor))
+	if((S.BinVisit==FState::EBin::Watching || S.BinVisit==FState::EBin::Open) && S.HasBinFigure()
+		&& !(S.BinVisit==FState::EBin::Watching && S.bWatcherCameraOnly) && S.SideTargetFirst(S.BinVisitor))
 	{
-		S.SawBinVisitor=true; S.RunFromBin(); return false;
+		if(S.BinVisit==FState::EBin::Watching) S.NoteWatcherSeen(false); else S.SawBinVisitor=true;
+		S.RunFromBin(); return false;
 	}
 	if(AtCounter() && S.AimHitsFigure(S.Patron)) return true;
 	const FVector2D From=XZ(S.M->Player->Pos);
@@ -4131,6 +4349,9 @@ const std::array<int,3>& FS47MidnightStation::PaidGroceries() const { return Sta
 void FS47MidnightStation::ShowBasket(FS47MidnightCounter& Counter)
 {
 	auto& S = *State;
+	// s47.caliche.LocalPatience: an extra the local put back during questioning goes back to its shelf, not into the sale.
+	// Taken every call so a put-back never waits for the next customer's basket.
+	if (const int32 PutBack=Counter.TakePutBackRows()) { S.Retail.ReturnFromTill(PutBack); S.UpdateStockDisplay(); }
 	if (!Counter.HasCustomer() || !AtCounter())
 	{
 		if (S.DisplayedCount != INDEX_NONE) S.ClearBasket();
@@ -4370,7 +4591,8 @@ FString FS47MidnightStation::HuntCondition() const
 {
 	if(State->Crew.Active || State->Crew.Closed) return State->Crew.Readout(0);
 	if(State->DressingTime>0.) return FString::Printf(TEXT("Health %d/100   /   wrapping dressing"),State->ClerkHealth);
-	return FString::Printf(TEXT("Health %d/100%s"),State->ClerkHealth,State->DressingUsed ? TEXT(" / first-aid tin empty") : TEXT(""));
+	const FString Shoulder=State->HealthCap<100 ? FString::Printf(TEXT(" / stiff shoulder, limit %d"),State->HealthCap) : FString();
+	return FString::Printf(TEXT("Health %d/100%s%s"),State->ClerkHealth,*Shoulder,State->DressingUsed ? TEXT(" / first-aid tin empty") : TEXT(""));
 }
 bool FS47MidnightStation::WasCaught() const { return State->Caught; }
 int32 FS47MidnightStation::WorkDone() const { return int32(State->Retail.StockWorkDone())+int32(State->Clean)+int32(State->Binned); }
@@ -4854,13 +5076,18 @@ FString FS47MidnightStation::SensorReport() const
 	return TEXT("Portable alarm: no pad armed.");
 }
 bool FS47MidnightStation::SensorStoppedContact() const { return State->SensorFired && State->ObservedSensorHold>=2.9; }
-void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvived)
+void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvived, int32 Returned, bool bReliefInside)
 {
 	auto& S=*State;
-	if(!S.On || Escaped<=0 || S.Threats || S.Caught) return;
-	S.Threats=Escaped;
+	// Hunt chain (G-03, G-07): extra threats come only from their switches; with both off this is the d312 hunt.
+	bReliefInside=bReliefInside && S.bReliefCopyStays && (S.ReliefWorker.Root.IsValid() || S.ReliefWorker.Static.IsValid());
+	const int32 Extra=FMath::Max(0,Returned)+(bReliefInside ? 1 : 0);
+	if(!S.On || Escaped+Extra<=0 || S.Threats || S.Caught) return;
+	S.Threats=Escaped+Extra;
+	S.HuntExtra=Extra;
 	S.GazeSensitive=GazeHunt(Night,HuntsSurvived);
-	S.Duo=HuntsSurvived>=1;
+	// A hunt raised only by the chain is one body and short; the second hunter stays with admitted copies.
+	S.Duo=HuntsSurvived>=1 && Escaped>0;
 	if(S.RemotePresent && !S.Duo && !S.GazeSensitive) S.Crew.Begin(S.ClerkHealth);
 	if(S.Duo)
 	{
@@ -4872,15 +5099,209 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	S.CallCooldown=0.; S.ListenForBell=0.;
 	S.ClearCarry(); S.Patron.Remove(); S.RemoveTag(); S.Visitor=EVisitor::Away;
 	MakeFigure(S.M->Web,S.Alien,0,true);
-	S.Alien.At=Pavement; S.Alien.Draw(S.M->Player,false);
-	S.HuntTime=26+FMath::Min(Escaped-1,4)*6;
+	S.Alien.At=Pavement;
+	// G-05 (s47.caliche.WatcherNights): a watcher that has come nearer starts the hunt where it stood. Step 0 keeps d312's pavement.
+	const bool bWatcherStart=WatcherNights() && S.WatcherStep>0;
+	if(bWatcherStart) S.Alien.At=WatcherHuntStart(S.WatcherStep,WatcherCameraOnly(Night));
+	// G-07: the uniform signed into the bay is the hunter. It starts where the clerk left it.
+	if(bReliefInside) { S.Alien.At=S.ReliefWorker.At; S.ReliefWorker.Remove(); S.bReliefCopyInBay=S.bReliefCopyStays=false; }
+	if(bWatcherStart && !bReliefInside)
+	{
+		// The eyes are the hunter now: they leave their spot, so no second figure glows where the hunt starts or takes the first shot.
+		if(S.BinVisit==FState::EBin::Watching) S.RunFromBin();
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: watcher step %d, hunt starts at %.2f,%.2f (%s)"),
+			S.WatcherStep,S.Alien.At.X,S.Alien.At.Y,*WatcherPlace(S.WatcherStep,WatcherCameraOnly(Night)));
+	}
+	S.Alien.Draw(S.M->Player,false);
+	// G-01: the copies standing by the hopper are gone when the hunt begins.
+	const bool bWatchersLeft=!S.CopyWatchers.IsEmpty();
+	S.ClearCopyWatchers();
+	S.HuntTime=Escaped>0 ? 26+FMath::Min(S.Threats-1,4)*6 : 18;
 	S.HasLast=false; S.Repath=0; S.Lost=0; S.PreviousPlayer=XZ(S.M->Player->Pos);
 	S.Footsteps={}; S.HeardRest=0.;
 	S.Search=DoorOutside; S.HuntGoal=DoorOutside;
-	S.Say(S.Duo && !S.GazeSensitive ? TEXT("Two sets of feet: slow steps by the pumps, a low shape on all fours by the service bay.") : S.GazeSensitive
+	// G-07: a hunter that starts inside the bay searches inside first (the till, then the patrol after it), so shut
+	// outer doors never leave it without a path (review of 58dc07172, item 6a).
+	if(bReliefInside) { S.Search=AtTill; S.HuntGoal=AtTill; S.AtDoor=2; }
+	FString Opening=S.Duo && !S.GazeSensitive ? TEXT("Two sets of feet: slow steps by the pumps, a low shape on all fours by the service bay.") : S.GazeSensitive
 		? TEXT("A clicking figure at the pumps. Keep it in view. The bell switch on the back of the parts cabinets rings the shop till.")
-		: TEXT("Footsteps at the pumps. Hide behind the blue parts cabinets or use their bell switch to draw it to the till."));
+		: TEXT("Footsteps at the pumps. Hide behind the blue parts cabinets or use their bell switch to draw it to the till.");
+	// Hunt chain and watcher openings say where this hunter came from. A gaze hunt keeps its own instruction (keep it in view),
+	// so there the cause is put in front of the gaze line instead of replacing it (review of 58dc07172, item 4).
+	FString Cause, Hide;
+	if(bReliefInside)
+	{ Cause=TEXT("The uniform you signed into the service bay turns around."); Hide=TEXT(" Hide behind the blue parts cabinets or use their bell switch to draw it to the till."); }
+	else if(Escaped<=0 && Returned>0)
+	{ Cause=TEXT("Footsteps at the pumps. A driver you turned away has walked back out of the dark lot."); Hide=TEXT(" Hide behind the blue parts cabinets or use their bell switch."); }
+	else if(bWatcherStart)
+	{
+		Cause=FString::Printf(TEXT("Footsteps %s, where the red points stood."),*WatcherPlace(S.WatcherStep,WatcherCameraOnly(Night)));
+		Hide=TEXT(" Hide behind the blue parts cabinets or use their bell switch to draw it to the till.");
+	}
+	if(!Cause.IsEmpty())
+		Opening=Cause+(S.GazeSensitive ? FString(TEXT(" It clicks. Keep it in view. The bell switch on the back of the parts cabinets rings the shop till.")) : Hide);
+	if(bWatchersLeft) Opening=TEXT("The red points by the refuse hopper go out. ")+Opening;
+	S.Say(Opening);
+	if(Extra>0)
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hunt chain start, admitted %d, returned %d, relief in bay %d, threats %d, hunter at %.2f,%.2f, %.0f s"),
+			Escaped,Returned,bReliefInside,S.Threats,S.Alien.At.X,S.Alien.At.Y,S.HuntTime);
 	S.Bell();
+}
+int32 FS47MidnightStation::HuntExtraThreats() const { return State->HuntExtra; }
+
+// ---- Timecard chain (loop audit 7 Dec): G-05 watcher steps and G-06 carried injury ----
+int32 FS47MidnightStation::DeskPunch(int32 Seed,int32 Night)
+{
+	// The punch is printed to the player (DESK %03d). It has its own stream, so drawing again when the digits read "47"
+	// changes nothing else, and every punch without them stays as it was (review of 58dc07172, item 5).
+	FRandomStream Punches(HashCombineFast(GetTypeHash(uint32(Seed)^0x636c6572u),GetTypeHash(Night)));
+	int32 Punch=Punches.RandRange(100,999);
+	while(FString::Printf(TEXT("%03d"),Punch).Contains(TEXT("47"))) Punch=Punches.RandRange(100,999);
+	return Punch;
+}
+bool FS47MidnightStation::WatcherNights() { return CVarCalicheWatcherNights.GetValueOnGameThread()!=0; }
+bool FS47MidnightStation::WatcherCameraOnly(int32 Night) { return Night>=7; }
+int32 FS47MidnightStation::NextWatcherStep(int32 Step,bool bSeen)
+{
+	Step=FMath::Clamp(Step,0,MaxWatcherStep);
+	return bSeen ? FMath::Min(Step+1,MaxWatcherStep) : Step;
+}
+FVector2D FS47MidnightStation::WatcherSpot(int32 Step,bool bCameraOnly)
+{
+	Step=FMath::Clamp(Step,0,MaxWatcherStep);
+	if(bCameraOnly)
+	{
+		// Nights 7 on: along the pump camera's line of sight, from the far pump to the apron under the lens.
+		const auto& Pumps=S47MidnightWatch::Cameras[2];
+		const FVector2D Mount(Pumps.Mount.X,Pumps.Mount.Z), Axis=FVector2D(Pumps.Aim.X-Pumps.Mount.X,Pumps.Aim.Z-Pumps.Mount.Z).GetSafeNormal();
+		const double Range[MaxWatcherStep+1]={18.,10.,6.5,3.9};
+		return Mount+Axis*Range[Step];
+	}
+	// Road (the middle of d312's roadside spots), north end of the pump island, outside the till window, outside the front door.
+	const FVector2D Spots[MaxWatcherStep+1]={{8013.2,2076.9},{7989.75,2058.2},{7985.4,2070.4},{DoorOutside.X+.4,DoorOutside.Y}};
+	return Spots[Step];
+}
+FVector2D FS47MidnightStation::WatcherHuntStart(int32 Step,bool bCameraOnly)
+{
+	return FMath::Clamp(Step,0,MaxWatcherStep)==0 ? Pavement : WatcherSpot(Step,bCameraOnly);
+}
+FString FS47MidnightStation::WatcherPlace(int32 Step,bool bCameraOnly)
+{
+	const TCHAR* Places[MaxWatcherStep+1]={TEXT("by the road"),TEXT("at the pump island"),TEXT("outside the till window"),TEXT("outside the front door")};
+	const TCHAR* Apron[MaxWatcherStep+1]={TEXT("past the far pump"),TEXT("at the pump island"),TEXT("on the apron"),TEXT("on the apron under the camera")};
+	const int32 At=FMath::Clamp(Step,0,MaxWatcherStep);
+	return bCameraOnly ? Apron[At] : Places[At];
+}
+FString FS47MidnightStation::WatcherNotice(int32 Step,bool bCameraOnly)
+{
+	const TCHAR* Notes[MaxWatcherStep+1]={TEXT(""),
+		TEXT("Day driver's note: somebody stood at the pump island all night. Never bought fuel."),
+		TEXT("Day driver's note: smudges on the till window, outside, at head height."),
+		TEXT("Day driver's note: the front mat was turned around this morning. Nobody signed for a delivery.")};
+	const int32 At=FMath::Clamp(Step,0,MaxWatcherStep);
+	if(!At) return {};
+	return FString(Notes[At])+(bCameraOnly ? TEXT(" Watch the pump camera.") : TEXT(""));
+}
+void FS47MidnightStation::SetWatcherStep(int32 Step) { State->WatcherStep=FMath::Clamp(Step,0,MaxWatcherStep); }
+bool FS47MidnightStation::WatcherSeenTonight() const { return State->SawWatcher; }
+void FS47MidnightStation::WatchCameraFrame(const FVector& Mount,const FVector& Aim,double FovDegrees)
+{
+	auto& S=*State;
+	if(!WatcherNights() || !S.On || S.SawWatcher || S.BinVisit!=FState::EBin::Watching || !S.BinVisitor.DistantEyes[0].IsValid()) return;
+	const FVector From=S47Three::ToUE(Mount), Eyes=S.BinVisitor.DistantEyes[0]->GetComponentLocation();
+	const FVector Axis=(S47Three::ToUE(Aim)-From).GetSafeNormal(), To=Eyes-From;
+	// Inside the picture with a margin, and nothing solid between the lens and the eyes (the first half metre is the housing).
+	if(To.Size()<60. || FVector::DotProduct(To.GetSafeNormal(),Axis)<FMath::Cos(FMath::DegreesToRadians(FovDegrees*.45))) return;
+	FHitResult Block;
+	if(S.VisibleHit(From+To.GetSafeNormal()*50.,Eyes,Block,true)) return;
+	S.NoteWatcherSeen(true);
+}
+bool FS47MidnightStation::CarryInjuryOn() { return CVarCalicheCarryInjury.GetValueOnGameThread()!=0; }
+int32 FS47MidnightStation::NextHealthCap(int32 Lowest)
+{
+	// Half of tonight's worst damage stays as a stiff shoulder; never below MinCarriedHealth, and an unhurt night heals half of it.
+	const int32 Stiff=(100-FMath::Clamp(Lowest,0,100))/2;
+	return FMath::Clamp(100-Stiff,MinCarriedHealth,100);
+}
+void FS47MidnightStation::CarryInjury(int32 Cap)
+{
+	auto& S=*State;
+	S.HealthCap=FMath::Clamp(Cap,MinCarriedHealth,100);
+	S.ClerkHealth=S.LowestHealth=S.HealthCap;
+	if(S.HealthCap<100) UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: carried injury, health limit %d of 100 at clock-in"),S.HealthCap);
+}
+int32 FS47MidnightStation::HealthCap() const { return State->HealthCap; }
+int32 FS47MidnightStation::LowestHealthTonight() const { return State->LowestHealth; }
+FString FS47MidnightStation::InjuryNotice(int32 Cap)
+{
+	if(Cap>=100) return {};
+	return FString::Printf(TEXT("Stiff shoulder from the last shift. Health holds at %d/100 until you use the first-aid tin on the blue parts cabinets."),FMath::Clamp(Cap,MinCarriedHealth,100));
+}
+void FS47MidnightStation::TimecardChainSelfTest(TFunctionRef<void(bool,const FString&)> Check)
+{
+	bool Watch=NextWatcherStep(0,false)==0 && NextWatcherStep(0,true)==1 && NextWatcherStep(2,true)==3 && NextWatcherStep(MaxWatcherStep,true)==MaxWatcherStep
+		&& NextWatcherStep(-4,false)==0 && NextWatcherStep(99,false)==MaxWatcherStep && WatcherHuntStart(0,false).Equals(Pavement) && WatcherHuntStart(0,true).Equals(Pavement)
+		&& !WatcherCameraOnly(6) && WatcherCameraOnly(7) && WatcherNotice(0,false).IsEmpty();
+	// Each step stands nearer the front door, both in plain view and on the camera line.
+	for(const bool bCamera:{false,true})
+		for(int32 Step=1;Step<=MaxWatcherStep;++Step)
+		{
+			Watch&=FVector2D::Distance(WatcherSpot(Step,bCamera),DoorOutside)<FVector2D::Distance(WatcherSpot(Step-1,bCamera),DoorOutside);
+			Watch&=WatcherHuntStart(Step,bCamera).Equals(WatcherSpot(Step,bCamera)) && !WatcherNotice(Step,bCamera).IsEmpty();
+		}
+	Check(Watch,TEXT("Caliche watcher: a look moves it one step nearer (road, pump island, window, door) and no further; unseen it stays; the hunt starts where it stands"));
+	bool Injury=NextHealthCap(100)==100 && NextHealthCap(50)==75 && NextHealthCap(0)==MinCarriedHealth && NextHealthCap(-20)==MinCarriedHealth
+		&& NextHealthCap(MinCarriedHealth)>MinCarriedHealth && InjuryNotice(100).IsEmpty() && !InjuryNotice(70).IsEmpty();
+	// Unhurt nights heal a stiff shoulder back to full within a contract.
+	int32 Cap=MinCarriedHealth, Nights=0;
+	while(Cap<100 && Nights<13) { const int32 Next=NextHealthCap(Cap); Injury&=Next>Cap; Cap=Next; ++Nights; }
+	bool Punches=true;
+	for(int32 Seed=0;Seed<400;++Seed)
+		for(int32 Night=1;Night<=16;++Night)
+		{
+			const int32 Punch=DeskPunch(Seed,Night);
+			Punches&=Punch>=100 && Punch<=999 && !FString::Printf(TEXT("%03d"),Punch).Contains(TEXT("47")) && Punch==DeskPunch(Seed,Night);
+		}
+	Check(Punches,TEXT("Caliche desk punch: three digits, the same for a seed and night, never reads 47"));
+	Check(Injury && Cap==100,FString::Printf(TEXT("Caliche carried injury: half the worst damage stays, never below %d; unhurt nights heal it to 100 in %d nights"),MinCarriedHealth,Nights));
+}
+bool FS47MidnightStation::ReliefCopyHunts() { return CVarCalicheReliefCopyHunts.GetValueOnGameThread()!=0; }
+bool FS47MidnightStation::ReliefCopyInside() const
+{
+	const auto& S=*State;
+	// Counted from the moment it is signed in; it may still be walking to the bay when the last customer leaves.
+	return S.On && S.bReliefCopyStays && ReliefCopyHunts() && (S.ReliefWorker.Root.IsValid() || S.ReliefWorker.Static.IsValid());
+}
+int32 FS47MidnightStation::ExtraHuntThreats(int32 Night,int32 TurnedAway,bool bReliefCopy,bool bReturnOn,bool bReliefOn)
+{
+	// G-03: from night 5, two or more copies turned away and not shot send one back after closing.
+	const int32 Returning=(bReturnOn && Night>=5 && TurnedAway>=2) ? 1 : 0;
+	// G-07: a relief copy signed into the bay joins in.
+	return Returning+((bReliefOn && bReliefCopy) ? 1 : 0);
+}
+void FS47MidnightStation::HuntChainSelfTest(TFunctionRef<void(bool,const FString&)> Check)
+{
+	using A=ES47MidnightAction;
+	bool Gate=true;
+	for(int32 Night=1;Night<=14;++Night)
+		for(int32 Away=0;Away<=4;++Away)
+		{
+			Gate&=ExtraHuntThreats(Night,Away,true,false,false)==0 && ExtraHuntThreats(Night,Away,false,true,true)==((Night>=5 && Away>=2) ? 1 : 0);
+			Gate&=ExtraHuntThreats(Night,Away,true,true,true)==((Night>=5 && Away>=2) ? 2 : 1) && ExtraHuntThreats(Night,Away,true,false,true)==1;
+		}
+	Check(Gate,TEXT("Caliche hunt chain gate: switches off add nothing; two turned-away copies from night 5 add one; an admitted relief copy adds one"));
+	// Turned away and not shot is what returns: refuse every visit, then shoot every visit, on the same roster.
+	bool Count=true;
+	for(int32 Seed:{46,47,54})
+	{
+		FS47MidnightCounter Refused, Shot;
+		Refused.Start(Seed,6,{}); Shot.Start(Seed,6,{});
+		while(Refused.BeginCustomer()) Count&=Refused.Choose(A::Refuse);
+		while(Shot.BeginCustomer()) Count&=Shot.Choose(A::Shoot);
+		Count&=Refused.Completed()==FS47MidnightCounter::CustomersPerShift && Refused.ReturningCopies()==FS47MidnightCounter::CustomersPerShift-Refused.WrongRefusals()
+			&& Refused.ReturningCopies()>=2 && Shot.ReturningCopies()==0 && Shot.AliensStopped()==Refused.ReturningCopies() && !Refused.EscapedAliens();
+	}
+	Check(Count,TEXT("Caliche returning copies: every refused copy counts, a shot copy never returns, locals never count"));
 }
 void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 {
@@ -4890,6 +5311,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	if(!S.On || Dt<=0 || !IsValid(S.M) || !S.M->Player || S.Caught) return;
 	S.StepExtraClerk(Dt);
 	S.StepDouble(Dt); S.StepBin(Dt);
+	S.StepCopyWatchers(Dt);
 	S.MoveWheel(Dt);
 	S47GasBayDoor::Update(S.M);
 	S.DrivePump(Dt);
@@ -4990,7 +5412,9 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 			}
 			else if(S.Visitor==EVisitor::Leaving)
 			{
-				S.Visitor=EVisitor::Away; S.ClearCarry(); S.Patron.Remove();
+				S.Visitor=EVisitor::Away; S.ClearCarry();
+				if(S.bCopyLeaving) S.StandCopyWatcher(); // G-01: the copy stays by the hopper with red eyes
+				else { ++S.RoadExits; S.Patron.Remove(); }
 				if(S.PendingAppearance!=INDEX_NONE) { const int32 A=S.PendingAppearance; S.PendingAppearance=INDEX_NONE; Arrive(A,S.PendingTag,S.PendingPacket,S.PendingShopperRows); }
 			}
 			else if (!Moved && S.Visitor == EVisitor::Waiting)
@@ -5636,7 +6060,7 @@ void FS47MidnightStation::ProbeTallClerkForTest(bool Provoke)
 	case EProbe::Witness:
 		if(Aim(Stand,{S.TallClerk.At.X,ShopFloor+1.87,S.TallClerk.At.Y}) && S.SawDouble)
 		{
-			if(!S.TallClerk.At.Equals(FState::DoubleSpot(),.005) || S.ClerkHealth!=Health || S.RousedDouble)
+			if(!S.TallClerk.At.Equals(S.DoubleHome,.005) || S.ClerkHealth!=Health || S.RousedDouble)
 				{ End(false,TEXT("Standing witness moved or struck without provocation")); return; }
 			FString ShotDir;
 			if(FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),ShotDir))
@@ -5664,6 +6088,7 @@ void FS47MidnightStation::ProbeTallClerkForTest(bool Provoke)
 	}
 }
 
+void FS47MidnightStation::StrikeForTest(int32 Damage) { State->Strike(Damage,TEXT("Test contact.")); }
 void FS47MidnightStation::ProbeInjuryForTest()
 {
 	auto& S=*State;
@@ -5833,6 +6258,21 @@ bool FS47MidnightStation::MorningRideRenderedForTest() const
 	};
 	return OnScreen(Driver) && OnScreen(S.MorningCar.Get());
 }
+void FS47MidnightStation::CopyDepartForTest(int32& RoadExits,int32& BinExits,int32& Watchers,int32& Eyes,double& FarthestFromBin) const
+{
+	const auto& S=*State;
+	RoadExits=S.RoadExits; BinExits=S.BinExits; Watchers=S.CopyWatchers.Num(); Eyes=0; FarthestFromBin=0.;
+	for(const auto& Watcher:S.CopyWatchers)
+	{
+		for(const auto& Eye:Watcher.DistantEyes) Eyes+=Eye.IsValid() && Eye->IsVisible();
+		FarthestFromBin=FMath::Max(FarthestFromBin,FVector2D::Distance(Watcher.At,FState::YardCentre()));
+	}
+}
+int32 FS47MidnightStation::HuntThreatsForTest() const { return State->Threats; }
+FVector2D FS47MidnightStation::HunterAtForTest() const { return State->Alien.At; }
+bool FS47MidnightStation::ReliefWaitingForTest() const { return State->On && State->ReliefCalled && !State->ReliefDecided && State->CountyVisitor==ES47CountyReply::Unanswered; }
+FString FS47MidnightStation::MorningBadgeForTest() const { return State->MorningBadgeText.IsValid() ? State->MorningBadgeText->Text.ToString() : FString(); }
+FVector2D FS47MidnightStation::ServiceBayInsideForTest() { return BayInside; }
 
 FName FS47MidnightStation::RetailShelfForTest() const
 {

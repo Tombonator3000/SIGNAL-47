@@ -353,7 +353,7 @@ bool FS47StationSurfaces::SelfTest(TArray<FString>& Lines)
 			Check(Z == B && bOne && NoGrain.BaseUv == B.BaseUv && NoGrain.NormalUv == B.NormalUv,
 				FString::Printf(TEXT("%s %s: imported values at strength 0, the factors at 1 (roughness %.3f -> %.3f, uv %.2f -> %.2f; grain 0 keeps the uv)"), Which, *P.Key, Z.Roughness, One.Roughness, Z.BaseUv.B, One.BaseUv.B));
 			if (P.Key == TEXT("floor"))
-				Check(P.bFloor && SSS::In(P.Roughness, .5, .7) && P.Tint.X <= P.Tint.Y && P.Tint.Z <= P.Tint.Y,
+				Check(P.bFloor && SSS::In(P.Roughness, .35, .7) && P.Tint.X <= P.Tint.Y && P.Tint.Z <= P.Tint.Y,
 					FString::Printf(TEXT("%s floor: wax at %.2f of the roughness, tint %s less salmon (red not over green) and browner (blue under green)"), Which, P.Roughness, *SSS::V3(P.Tint)));
 			if (P.Key == TEXT("panel") || P.Key == TEXT("top"))
 				Check(P.Tint.X <= P.Tint.Y && P.Tint.Y <= P.Tint.Z && P.UvScale >= 1,

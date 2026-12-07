@@ -43,6 +43,21 @@ void FS47MidnightRetail::SettleBasket(ES47BasketOutcome Outcome)
 	}
 }
 
+void FS47MidnightRetail::ReturnFromTill(int Rows)
+{
+	for (FDisplay& From:Display)
+	{
+		for (int Row=0; Row<RowCount; ++Row)
+		{
+			const int Bit=1<<Row;
+			if (!(Rows & From.AtTill & Bit)) continue;
+			From.Put(Row,(From.HandAtTill & Bit) ? EOrigin::HandPacked : EOrigin::Delivered);
+			++Restored[Row];
+			From.AtTill&=~Bit; From.HandAtTill&=~Bit; Rows&=~Bit;
+		}
+	}
+}
+
 bool FS47MidnightRetail::TakeUnpaidCola(bool FromReserve)
 {
 	FDisplay& From=Display[FromReserve];
@@ -216,6 +231,13 @@ bool FS47MidnightRetail::SelfTest()
 		!Returned.SignCount(0,2) || !Returned.PickPack(0) || !Returned.ShelfPack(0) ||
 		!Returned.TakeUnpaidCola() || !Returned.LoseUnpaidCola() || Returned.Stock(0)!=2 ||
 		Returned.HandPacksTaken()!=1 || Returned.PaidRows()[0]!=1) return false;
+	// s47.caliche.LocalPatience: a put-back extra returns one unit to its own row; the rest of the basket still sells.
+	FS47MidnightRetail PutBack;
+	if (PutBack.PickForCounter(3,false) || PutBack.Stock(0)!=1 || PutBack.Stock(1)!=1) return false;
+	PutBack.ReturnFromTill(2);
+	PutBack.ReturnFromTill(2);
+	PutBack.SettleBasket(ES47BasketOutcome::Sold);
+	if (PutBack.Stock(1)!=2 || PutBack.Stock(0)!=1 || PutBack.PaidRows()[0]!=1 || PutBack.PaidRows()[1]!=0 || PutBack.ReturnedRows()[1]!=1) return false;
 	FS47MidnightRetail Paid;
 	Paid.ReceiveDelivery(true);
 	for (int Row=0; Row<RowCount; ++Row)

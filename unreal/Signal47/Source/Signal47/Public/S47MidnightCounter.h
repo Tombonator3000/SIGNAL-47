@@ -49,6 +49,23 @@ public:
 	int32 EscapedAliens() const { return AliensServed; }
 	int32 WrongRefusals() const { return LocalsRefused; }
 	int32 AliensStopped() const { return AlienIncidents; }
+	// G-03 (s47.caliche.TurnedAwayReturn): closed visits by copies that were turned away and not shot. These can come back after closing.
+	int32 ReturningCopies() const
+	{
+		int32 Count = 0;
+		for (int32 I = 0; I < TicketsClosed && I < Tickets.Num(); ++I)
+			Count += Tickets[I].Discrepancies && !Tickets[I].bServed && !Tickets[I].bShot;
+		return Count;
+	}
+#if !UE_BUILD_SHIPPING
+	// Loop audit routes: copies on tonight's roster and how many of them show a visible tell (clothes or turn).
+	void RosterForTest(int32& Copies, int32& VisibleTells) const
+	{
+		Copies = VisibleTells = 0;
+		for (const FTicket& Visit : Tickets)
+			if (Visit.Discrepancies) { ++Copies; VisibleTells += Visit.bSwappedClothes || Visit.bWrongTurn; }
+	}
+#endif
 	int32 IncidentLossCents() const { return LocalIncidents * 1500; }
 	int32 StockLossCents() const { return StockLoss; }
 	ES47MapPacket MapPacket() const;
@@ -70,6 +87,10 @@ public:
 	bool DinerClaimHeard() const;
 	FString InterviewReply(ES47MidnightAction Action) const;
 	int32 DistinctDriverChecks() const { return DriverChecks.Num(); }
+	// s47.caliche.LocalPatience: the current local has run out of patience with the questioning.
+	bool LocalOutOfPatience() const;
+	// Stock rows of display extras a local put back during questioning, once; the shop floor returns them to the shelf.
+	int32 TakePutBackRows();
 	FString FirstCustomerHint(bool bViewedRecord) const;
 	static constexpr int32 MaxBasketSize = 3;
 	TConstArrayView<FS47CheckoutLine> Basket() const;
@@ -94,6 +115,14 @@ public:
 	FString AccountFile(int32 Index) const;
 	bool IsDeceased(int32 Index) const;
 	const TArray<FString>& ClosedAccounts() const { return Closed; }
+	// G-02 (s47.caliche.CopyClaimsAccount). A copy rung up at the till takes the account whose face it wore: the county closes it
+	// when the shift is signed. Never so many that fewer than MinLivingAccounts stay open, so the roster always keeps locals.
+	static constexpr int32 MinLivingAccounts = 4;
+	int32 LivingAccounts() const;
+	// Living accounts worn by copies served tonight, in visit order, already capped. Empty until a copy is served.
+	TArray<FString> AccountsClaimedByServedCopies() const;
+	// One timecard line for a claimed account: the name and where the county found the truck (no account number: some carry "47").
+	static FString DeathNotice(const FString& Account);
 	FString RegistrySummary() const;
 	FDateTime ShiftDate() const { return DutyDate; }
 	FString CountyDate() const;
@@ -136,6 +165,7 @@ private:
 		bool bServed = false;
 		bool bShot = false;
 		bool bPaperPermit = false;
+		bool bImpatient = false, bExtraPutBack = false;
 		ES47MapPacket Packet = ES47MapPacket::None;
 		bool bPacketHeld = false;
 		FString InterviewCarbon;
@@ -161,4 +191,10 @@ private:
 	bool bUsedFile = false;
 	FString LastDetail, QuestionOnFile, PendingStatement;
 	int32 ShownPhoto = INDEX_NONE;
+	void StartRoster(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed, bool bCopyRamp);
+	bool PatienceOn() const;
+	void NotePatience();
+	FString PatienceCue;
+	int32 PutBackRows = 0;
+	int8 PatienceOverride = -1; // Self test only: -1 follows s47.caliche.LocalPatience.
 };

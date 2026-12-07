@@ -120,6 +120,8 @@ private:
 	bool bCountyCarbonFiled = false;
 	void OpenDispatch();
 	void OpenTimecard();
+	// Timecard chain rows (text, ink rather than pencil) shown on the timecard before clock-in.
+	TArray<TPair<FString, bool>> TimecardChainLines() const;
 	void OpenNoticeBoard();
 	void OpenStockSheet(int32 Row);
 	void OpenPayrollClaim();
@@ -139,6 +141,11 @@ private:
 	int32 BuyingCash() const;
 	int32 NetTill() const;
 	TArray<FString> ClosedAtClockIn;
+	// Timecard chain (loop audit 7 Dec): G-02 accounts closed by served copies on the last signed shift, G-05 the watcher's step,
+	// G-06 the health limit the next attempt starts with. All three ride on caliche-night-shift.json.
+	TArray<FString> DeathNotices;
+	int32 WatcherStep = 0;
+	int32 HealthCapAtClockIn = 100;
 	int32 OpeningFloat = 300;
 	int32 SignedTokens = 0, SignedPins = 0;
 	int32 HuntsSurvived = 0;

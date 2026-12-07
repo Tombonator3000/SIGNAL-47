@@ -24,6 +24,8 @@ public:
 	FString Objective() const;
 	FString Report() const;
 	int32 PayCents() const;
+	static int32 PayFor(int32 Count, bool bCleared, bool bScaled);
+	static bool PayScaleSelfTest();
 	void CloseShift();
 
 #if !UE_BUILD_SHIPPING
