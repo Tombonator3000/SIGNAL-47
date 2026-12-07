@@ -164,7 +164,10 @@ def drink_can(mesh, radius, h, tab):
                (h-.07,.77*r), (h-.31,.74*r), (h-.32,.68*r)]
     mats = [SILVER,SILVER,SILVER,PRINT,PRINT,(PRINT if tab else SILVER),
             SILVER,SILVER,SILVER,SILVER,SILVER]
-    lathe(mesh, profile, mats)
+    lathe(mesh, profile, mats, sides=48)
+    # Stamped rings catch light across the lid and separate it from the rolled rim.
+    loop(mesh, (0,0,h-.305), r*.595, r*.575, .052, SILVER, sides=32)
+    loop(mesh, (0,0,h-.296), r*.535, r*.518, .025, DARK, sides=32)
     if tab:
         loop(mesh, (0,-.52,h-.27), .67, .33, .11, SILVER, sides=16, flatten=1.24)
         lathe(mesh, [(0,.23),(.045,.23),(.063,.18)], DARK, 16, offset=(0,.18,h-.32))
@@ -182,7 +185,19 @@ def batteries(mesh):
         lathe(mesh, [(0,.65),(.16,.73),(.45,.74),(4.85,.74),(5.08,.68),
                      (5.08,.32),(5.31,.30)], [SILVER,SILVER,RED,SILVER,SILVER,BRASS],
               24, offset=(x,y,1))
-        carton(mesh, 1.82, 1.88, 5.65, material=PLASTIC, offset=(x,y,.83))
+        # Clear thermoformed dome, with straight sides and an enlarged radius at each end.
+        first=len(mesh.vertices)
+        z_centre=3.64
+        def blister_outline(u):
+            a,b=circle(u)
+            return a, .69*max(-1.,min(1.,b*4.))+.31*b
+
+        profile=[(0.,.91,2.84,x,0.),(.38,.91,2.84,x,0.),(1.41,.83,2.77,x,0.),
+                 (1.76,.67,2.61,x,0.),(1.88,.51,2.42,x,0.)]
+        lo,hi=mesh.rings(profile,24,lambda *unused:(PLASTIC,None),blister_outline)
+        mesh.cap(lo,24,PLASTIC,True,2,6)
+        mesh.cap(hi,24,PLASTIC,False,2,6)
+        mesh.vertices[first:]=[(vx,vz-.10,z_centre-vy) for vx,vy,vz in mesh.vertices[first:]]
     # Punched hang-slot edge and dark recess on the card.
     carton(mesh, 1.74,.06,.40, material=DARK, offset=(0,-.20,7.15))
 
@@ -216,8 +231,10 @@ def gloves(mesh):
 
 def folded_box(mesh,w,d,h):
     carton(mesh,w,d,h)
+    # The two tucked paperboard flaps meet at the centre seam.
     for direction in (-1,1):
-        carton(mesh,w*.87,d*.27,.068,material=CARD,offset=(0,direction*d*.32,h-.01))
+        carton(mesh,w*.93,d*.449,.068,material=PAPER,offset=(0,direction*d*.227,h-.027))
+    carton(mesh,.046,.034,h*.90,material=CARD,offset=(w*.452,d*.499,h*.048))
 
 
 def peanut_bag(mesh):

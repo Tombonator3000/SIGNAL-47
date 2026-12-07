@@ -7,9 +7,11 @@ import bpy
 import bmesh
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 
 source, output = (Path(arg).resolve() for arg in sys.argv[sys.argv.index('--') + 1:])
 assert source.is_file() and output.suffix == '.fbx'
+output.parent.mkdir(parents=True,exist_ok=True)
 bpy.ops.wm.open_mainfile(filepath=str(source))
 obj = bpy.data.objects['Station']
 pivot = json.loads((source.parent / 'placement.json').read_text())['three_world']
@@ -125,6 +127,185 @@ for z in (2074.95,2075.20,2075.65,2076.56):
         a,b=local(7973.92,y,z),local(7973.31,y,z)
         assert tree.ray_cast(a,(b-a).normalized(),(b-a).length)[0] is None,(y,z)
 with_clear_faces.free()
+
+def round_stock_containers(bm,materials,low,high):
+    """Subdivide and round existing label bands, glass and caps without replacing UVs."""
+    radial={materials.index(name) for name in ('M_Goods','M_CanTop','M_GlassGreen','M_GlassBrown')}
+    visited=set()
+    edge_set=set()
+    samples=[]
+    pieces=0
+    for f in bm.faces:
+        if f.material_index not in radial or f.verts[0] in visited:
+            continue
+        if not all(all(low[i]<=v.co[i]<=high[i] for i in range(3)) for v in f.verts):
+            continue
+        shell=set(f.verts)
+        pending=list(shell)
+        while pending:
+            v=pending.pop()
+            for e in v.link_edges:
+                other=e.other_vert(v)
+                if other not in shell:
+                    shell.add(other)
+                    pending.append(other)
+        visited.update(shell)
+        if not 9<=len(shell)<=64 or any(f.material_index not in radial for v in shell for f in v.link_faces):
+            continue
+        if not all(all(low[i]<=v.co[i]<=high[i] for i in range(3)) for v in shell):
+            continue
+        width=max(v.co.x for v in shell)-min(v.co.x for v in shell)
+        if not .035<width<.12:
+            continue
+        rings={}
+        for v in shell:
+            rings.setdefault(round(v.co.z,5),set()).add(v)
+        if any(len(ring) not in (8,9) for ring in rings.values()):
+            continue
+        rounded=[]
+        for ring in rings.values():
+            centre=sum((v.co for v in ring),Vector((0.,0.,0.)))/len(ring)
+            rim={v for v in ring if (v.co-centre).length>.012}
+            if len(rim)!=8:
+                continue
+            radii=[(v.co-centre).length for v in rim]
+            radius=sum(radii)/8.
+            if max(radii)-min(radii)>.0015:
+                continue
+            chords={e for v in rim for e in v.link_edges
+                    if e.other_vert(v) in rim and .65<e.calc_length()/radius<.9}
+            if len(chords)==8:
+                rounded.append((centre,radius,chords))
+        if len(rounded)!=len(rings):
+            continue
+        pieces+=1
+        for centre,radius,chords in rounded:
+            for edge in chords:
+                edge_set.add(edge)
+                for t in (1./3.,2./3.):
+                    point=edge.verts[0].co.lerp(edge.verts[1].co,t)
+                    samples.append((point,centre+(point-centre).normalized()*radius))
+    assert pieces>=150,pieces
+    points=KDTree(len(samples))
+    for i,(before,_) in enumerate(samples):
+        points.insert(before,i)
+    points.balance()
+    split=bmesh.ops.subdivide_edges(bm,edges=list(edge_set),cuts=2,use_grid_fill=True)
+    moved=set()
+    for vertex in set(split['geom_inner']+split['geom_split']):
+        if not isinstance(vertex,bmesh.types.BMVert):
+            continue
+        _,i,distance=points.find(vertex.co)
+        if distance<.000025:
+            vertex.co=samples[i][1]
+            moved.add(vertex)
+    assert len(moved)>=len(samples)*.98,(len(moved),len(samples))
+    bm.normal_update()
+    for f in {f for v in moved for f in v.link_faces}:
+        if abs(f.normal.z)<.85:
+            f.smooth=True
+    print(f'Caliche retail detail: {pieces} cylindrical pieces rounded to 24 edges',flush=True)
+
+
+def refine_sales_floor():
+    """Soft edges on the existing stock and folded supports below the steel decks."""
+    bm=bmesh.new()
+    bm.from_mesh(obj.data)
+    materials=[mat.name.split('.')[0] for mat in obj.data.materials]
+    cream=materials.index('M_ShelfCream')
+    channel=materials.index('M_Channel')
+    goods=materials.index('M_Goods')
+    board=materials.index('M_Cardboard')
+    paper=materials.index('M_Paper')
+    uv=bm.loops.layers.uv.active
+
+    def folded_detail(origin,dims,material):
+        made=bmesh.ops.create_cube(bm,size=1.)
+        for vertex in made['verts']:
+            vertex.co=origin+Vector([vertex.co[i]*dims[i] for i in range(3)])
+        for face in {f for v in made['verts'] for f in v.link_faces}:
+            face.material_index=material
+            face.normal_update()
+            axes=sorted(range(3),key=lambda i:abs(face.normal[i]))[:2]
+            for loop in face.loops:
+                loop[uv].uv=tuple((loop.vert.co[i]-origin[i])/dims[i]+.5 for i in axes)
+
+    checked=set()
+    parts=[]
+    low=local(7973.35,5.51,2077.42)
+    high=local(7977.73,7.56,2066.275)
+    round_stock_containers(bm,materials,low,high)
+    for face in bm.faces:
+        mat=face.material_index
+        if face in checked or mat not in (cream,channel,goods,board) or len(face.verts)!=4:
+            continue
+        if not all(all(low[i]<=v.co[i]<=high[i] for i in range(3)) for v in face.verts):
+            continue
+        neighbors={f for v in face.verts for f in v.link_faces}
+        # The six faces of an isolated package or punched-steel part share eight vertices.
+        vertices={v for f in neighbors for v in f.verts}
+        shell={f for v in vertices for f in v.link_faces}
+        checked.update(shell)
+        if len(shell)!=6 or len(vertices)!=8 or any(f.material_index!=mat for f in shell):
+            continue
+        if not all(all(low[i]<=v.co[i]<=high[i] for i in range(3)) for v in vertices):
+            continue
+        edges={edge for f in shell for edge in f.edges}
+        if len(edges)!=12 or not all(edge.is_manifold for edge in edges):
+            continue
+        lo=Vector([min(v.co[i] for v in vertices) for i in range(3)])
+        hi=Vector([max(v.co[i] for v in vertices) for i in range(3)])
+        size=hi-lo
+        if mat==goods and not (.018<=min(size) and max(size)<.40):
+            continue
+        # Taped shipping cartons are the larger closed boxes on top of the gondolas.
+        if mat==board and not (lo.z>=local(7975.,6.81,2070.).z and min(size)>.10 and max(size)<.50):
+            continue
+        parts.append((mat,edges,lo,hi))
+    counts={goods:0,cream:0,channel:0,board:0}
+    bevels={}
+    for mat,edges,lo,hi in parts:
+        radius=min(.0035 if mat==goods else .0028,min(hi-lo)*.20)
+        radius=max(.0002,round(radius,4))
+        bevels.setdefault(radius,[]).extend(edges)
+        counts[mat]+=1
+    for radius,edges in sorted(bevels.items()):
+        result=bmesh.ops.bevel(bm,geom=edges,offset=radius,segments=2,
+                              affect='EDGES',harden_normals=True)
+        for face in result['faces']:
+            face.smooth=True
+    braces=0
+    for mat,_,lo,hi in parts:
+        size=hi-lo
+        if mat==board:
+            centre=(lo+hi)*.5
+            centre.z=hi.z+.001
+            folded_detail(centre,Vector((size.x*.92,.046,.003)),paper)
+            for side in (-1,1):
+                folded_detail(Vector((centre.x+side*(size.x*.5+.001),centre.y,hi.z-.036)),
+                              Vector((.004,.046,.052)),paper)
+        if mat!=cream or not (.012<size.z<.025 and min(size.x,size.y)>.23):
+            continue
+        # Fit the braces under the deck, inset from its edges and the stock above it.
+        depth=int(size.x>size.y)
+        width=1-depth
+        for at in (lo[width]+.048,hi[width]-.048):
+            origin=(lo+hi)*.5
+            origin[width]=at
+            origin.z=lo.z-.017
+            dims=Vector((.016,.016,.04))
+            dims[depth]=size[depth]-.09
+            folded_detail(origin,dims,channel)
+            braces+=1
+    assert counts[goods]>=300 and counts[cream]>=30 and braces>=40,(counts,braces)
+    bmesh.ops.triangulate(bm,faces=[face for face in bm.faces if len(face.verts)>4])
+    bm.normal_update()
+    bm.to_mesh(obj.data)
+    bm.free()
+    print(f'Caliche retail detail: {counts[goods]} packages, {counts[board]} taped cartons, {counts[cream]+counts[channel]} shelf parts, {braces} deck supports',flush=True)
+
+
+refine_sales_floor()
 
 obj.name='SM_CalicheBackyard'
 bpy.ops.object.select_all(action='DESELECT')

@@ -39,3 +39,5 @@ Begge spillere må bruke D304 for å kunne håndtere alle de nye varene i samspi
 [Forsider og baksideetiketter for de fire nye varene](D304-etikettark.jpg).
 
 I Linux-pakken ble peppermyntetyggegummien skannet ved kassa i natt 5. Lagerprøven korrigerte varetellingen, avviste feil hylle og plasserte varen på riktig hylle. Vert og gjest delte samme kvittering på 2,90 dollar i samspillprøven. Selvtesten besøkte de fire nye varetypene og kontrollerte pris og enkeltføring.
+
+[Detaljpasset på reolene, vareemballasjen og det takløse romkartet](../Reoldetaljer/README.md) viser hvordan varene og inventaret står i Unreal.

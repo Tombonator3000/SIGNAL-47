@@ -110,8 +110,7 @@ def import_goods():
     previous = ue.SystemLibrary.get_console_variable_int_value(switch)
     ue.SystemLibrary.execute_console_command(None, switch+" 0")
     try:
-        materials = {"Print": print_material(print_atlas())}
-        for name, colour, roughness, metal, opacity in (
+        surfaces = (
             ("Card", (.29,.177,.09), .79, 0, None),
             ("Paper", (.56,.47,.31), .83, 0, None),
             ("Aluminium", (.61,.62,.64), .28, .78, None),
@@ -122,12 +121,21 @@ def import_goods():
             ("Canvas", (.32,.20,.096), .81, 0, None),
             ("Stitch", (.61,.42,.24), .77, 0, None),
             ("Rubber", (.036,.040,.037), .72, 0, None),
-        ):
-            materials[name] = material(name, colour, roughness, metal, opacity)
-        for mat in materials.values():
-            save_material(mat)
+        )
+        mesh_only = os.environ.get("S47_CALICHE_GOODS_MESH_ONLY") == "1"
         paths = sorted(directory.glob("SM_CalicheGoods_*.fbx"))
-        assert len(paths) == 19, paths
+        if mesh_only:
+            materials = {name: E.load_asset(FOLDER+"/M_CalicheGoods_"+name)
+                         for name in ["Print", *(row[0] for row in surfaces)]}
+            assert all(materials.values()) and paths
+            assert all(E.does_asset_exist(FOLDER+"/"+path.stem) for path in paths)
+        else:
+            materials = {"Print": print_material(print_atlas())}
+            for name, colour, roughness, metal, opacity in surfaces:
+                materials[name] = material(name, colour, roughness, metal, opacity)
+            for mat in materials.values():
+                save_material(mat)
+            assert len(paths) == 19, paths
         for path in paths:
             mesh = R.import_mesh(path, FOLDER)
             has_print = False

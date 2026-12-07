@@ -1316,14 +1316,29 @@ struct FS47MidnightStation::FState
 			if(auto* Rail=Prop(TEXT("/Engine/BasicShapes/Cube"),Card,{1.3,28.,6.8},
 				TEXT("/Game/Free/Town/gas_station/Materials/M_PaintBlueLift")))
 				StockFixtures.Add(Rail);
+			if(auto* Paper=Prop(TEXT("/Engine/BasicShapes/Cube"),Base+FVector(.130,-.050,0.),{.10,25.,5.6},
+				TEXT("/Game/ArchiveProps/Materials/M_ArchiveProps_Paper")))
+				StockFixtures.Add(Paper);
 			auto* Price=Component<UTextRenderComponent>(M->Web);
-			Price->SetWorldLocationAndRotation(S47Three::ToUE(Base+FVector(.132,-.022,0)),FRotator(0,0,0));
-			Price->SetHorizontalAlignment(EHTA_Center); Price->SetVerticalAlignment(EVRTA_TextCenter); Price->SetWorldSize(3.5f);
-			Price->SetTextRenderColor(FColor(243,228,171)); Price->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			const FString Label=Row==0 ? TEXT("CALICHE COLA") : Row==2 ? TEXT("AA  /  BATTERIES") : StockProduct(Row).Name;
-			Price->SetText(FText::FromString(Label)); StockFixtures.Add(Price);
+			Price->SetWorldLocationAndRotation(S47Three::ToUE(Base+FVector(.133,-.022,0)),FRotator(0,0,0));
+			Price->SetHorizontalAlignment(EHTA_Center); Price->SetVerticalAlignment(EVRTA_TextCenter); Price->SetWorldSize(2.65f);
+			Price->SetTextRenderColor(FColor(33,37,38)); Price->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			const FString Label=Row==0 ? TEXT("CALICHE COLA") : Row==2 ? TEXT("AA BATTERIES") : FString(StockProduct(Row).Name).ToUpper();
+			const int32 Cents=StockProduct(Row).Cents;
+			Price->SetText(FText::FromString(FString::Printf(TEXT("%s\n$%d.%02d"),*Label,Cents/100,Cents%100)));
+			StockFixtures.Add(Price);
+			const FRotator TowardAisle(0.,90.,0.);
 			for (int32 Unit=0; Unit<FS47MidnightRetail::RowCapacity; ++Unit)
-				ShelfUnits[Row][Unit]=StockPackage(Row,Base+FVector(0,0,(Unit-1)*.215));
+			{
+				const FVector At=Base+FVector(0,0,(Unit-1)*.215);
+				auto* Package=StockPackage(Row,At);
+				if(Package)
+				{
+					const FVector Pivot=S47Three::ToUE(At);
+					Package->SetWorldLocationAndRotation(Pivot+TowardAisle.RotateVector(Package->GetComponentLocation()-Pivot),TowardAisle);
+				}
+				ShelfUnits[Row][Unit]=Package;
+			}
 		}
 		// The second aisle has a finite set of the same products in its low reserve bin.
 		const FVector ReserveBase(ReserveVisit.X+.56,ShopFloor,ReserveVisit.Y+.02);
