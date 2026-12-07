@@ -187,8 +187,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		const auto Shift=M->Midnight;
 		if(!Shift || !Shift->Station) { Fail(TEXT("No station for generator visit")); return; }
 		static const int32 OpeningTill=Shift->NetTill(), Sales=Shift->Counter->SalesCents();
-		if(Shift->Night!=3 || Shift->Seed!=47 || Shift->Counter->Completed()!=1 || Shift->Counter->SalesCents()!=Sales || Shift->NetTill()!=OpeningTill)
-			{ Fail(TEXT("Tall-clerk fixture needs shift three, seed 47 and an unchanged single receipt")); return; }
+		// G-13 night 14 (S47MidnightStaffMarkTest): the same visit behind the counter, where provoking it is the audit's staff mark.
+		const int32 TallNight=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightStaffMarkTest")) ? 14 : 3;
+		if(Shift->Night!=TallNight || Shift->Seed!=47 || Shift->Counter->Completed()!=1 || Shift->Counter->SalesCents()!=Sales || Shift->NetTill()!=OpeningTill)
+			{ Fail(FString::Printf(TEXT("Tall-clerk fixture needs shift %d, seed 47 and an unchanged single receipt"),TallNight)); return; }
 		if(M->UI->Modal()) M->UI->Close();
 		Shift->Station->ProbeTallClerkForTest(FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTallProvoke")));
 		return;
@@ -1388,6 +1390,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			EndingMarks=S->FinaleMarks;
 			if(S->Stage!=Stage::Prepare || EndingMarks<0 || FS47MidnightStation::HandedOverClean(EndingMarks)==EndingTaken)
 			{ Fail(FString::Printf(TEXT("Closing gate on the final night: stage %d, audit %d marks, expected %s"),int32(S->Stage),EndingMarks,WantName)); return; }
+			// The audit's parts are frozen with the count, and the sheet lists only what counts.
+			const auto& Frozen=S->FinaleRecord;
+			if(!Frozen.bSet || FS47MidnightStation::DeskMarks(Frozen.Closed,Frozen.Step,Frozen.Reliefs,Frozen.Shots,Frozen.Struck)!=EndingMarks
+				|| S->AuditLines(EndingMarks).Last().Contains(TEXT("Hunts survived")) || Frozen.Shots>FS47MidnightStation::MaxPistolCredit)
+			{ Fail(FString::Printf(TEXT("Frozen audit record disagrees with %d marks: %s"),EndingMarks,*S->AuditLines(EndingMarks).Last())); return; }
 			S->BeginHunt();
 			EndingThreats=S->Station->HuntThreatsForTest(); EndingExtra=S->Station->HuntExtraThreats();
 			const FVector2D Start=FS47MidnightStation::WatcherHuntStart(S->WatcherStep,FS47MidnightStation::WatcherCameraOnly(15));
@@ -1403,7 +1410,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(EndingTaken ? EndingBadge!=Punch : !EndingBadge.IsEmpty()) { Fail(FString::Printf(TEXT("Morning driver badge '%s', punch %s"),*EndingBadge,*Punch)); return; }
 			S->Finish(false);
 			const auto Saved=CardOnDisk();
-			if(!S->bPassed || S->ContractEnd!=Want || S47J::Int(Saved,TEXT("night"))!=15 || S47J::Str(Saved,TEXT("contractEnd"))!=WantName || S47J::Int(Saved,TEXT("auditMarks"),-1)!=EndingMarks)
+			if(!S->bPassed || S->ContractEnd!=Want || S47J::Int(Saved,TEXT("night"))!=15 || S47J::Str(Saved,TEXT("contractEnd"))!=WantName || S47J::Int(Saved,TEXT("auditMarks"),-1)!=EndingMarks
+				|| S47J::Nums(Saved,TEXT("auditRecord")).Num()!=5)
 			{ Fail(FString::Printf(TEXT("Signed final night: passed %d, card night %d, contractEnd '%s', auditMarks %d"),S->bPassed,S47J::Int(Saved,TEXT("night")),*S47J::Str(Saved,TEXT("contractEnd")),S47J::Int(Saved,TEXT("auditMarks"),-1))); return; }
 			Shot(EndingTaken ? TEXT("ending-taken-sheet") : TEXT("ending-clean-sheet"));
 			++ChainStep; Next=Now+.6; return;
@@ -1411,7 +1419,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(ChainStep==1 && S->Stage==Stage::Report)
 		{
 			S->Begin(); // what Continue does: read the card from disk
-			if(S->Stage!=Stage::Report || S->Night!=15 || S->ContractEnd!=Want || S->FinaleMarks!=EndingMarks || !M->UI->Modal())
+			const auto& Reread=S->FinaleRecord;
+			if(S->Stage!=Stage::Report || S->Night!=15 || S->ContractEnd!=Want || S->FinaleMarks!=EndingMarks || !M->UI->Modal() || !Reread.bSet
+				|| FS47MidnightStation::DeskMarks(Reread.Closed,Reread.Step,Reread.Reliefs,Reread.Shots,Reread.Struck)!=EndingMarks)
 			{ Fail(FString::Printf(TEXT("Continue on a closed contract: stage %d, night %d, marks %d"),int32(S->Stage),S->Night,S->FinaleMarks)); return; }
 			++ChainStep; Next=Now+.6; return;
 		}

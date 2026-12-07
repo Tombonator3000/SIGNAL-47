@@ -154,9 +154,19 @@ private:
 	enum class EContractEnd : uint8 { None, Clean, Taken };
 	EContractEnd ContractEnd = EContractEnd::None;
 	int32 WrongReliefs = 0, CopiesShot = 0;
+	// Copies shot from PistolCreditFromNight on (the audit's pistol credit), staff struck on night 14, and every face a served copy
+	// took over the contract (the finale's "It answers to"). Cards without them read 0 / none.
+	int32 CopiesShotAudited = 0, StaffStruck = 0;
+	TArray<FString> ClaimedFaces;
 	int32 FinaleMarks = -1;
+	// The audit's parts as they stood when it was taken (the last customer on the final night), so the sheet agrees with the count.
+	struct FAuditRecord { int32 Closed = 0, Step = 0, Reliefs = 0, Shots = 0, Struck = 0; bool bSet = false; };
+	FAuditRecord FinaleRecord;
+	FAuditRecord AuditRecord(bool bIncludeTonight) const;
 	int32 DeskMarks(bool bIncludeTonight) const;
 	TArray<FString> AuditLines(int32 Marks) const;
+	// A retry of the night just lost (Retry this shift); the extension notice is not printed twice.
+	bool bRetriedNight = false;
 	bool FinalNight() const;
 	void OpenContractClosed();
 	void StartNewContract();

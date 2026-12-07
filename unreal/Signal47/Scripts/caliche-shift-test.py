@@ -69,6 +69,9 @@ ROUTES = {
     # G-13 (7 Dec): the final night's two outcomes, read from the closing sheet, the card and Continue.
     "ending-clean": (15, ["EndingTest"], "S47 Midnight contract ending PASS: clean"),
     "ending-taken": (15, ["EndingTest", "EndingTaken"], "S47 Midnight contract ending PASS: taken"),
+    # G-13 night 14 (7 Dec review): the tall figure behind the counter, no relief; provoking it is the audit's staff mark.
+    "staff-struck": (14, ["TallClerkTest", "TallProvoke", "StaffMarkTest"], "S47 Midnight tall-clerk PASS: night 14 counter clerk provoked, verified pursuit and injury, staff mark 1"),
+    "staff-left": (14, ["TallClerkTest", "StaffMarkTest"], "S47 Midnight tall-clerk PASS: night 14 counter clerk left alone, gone without contact, staff mark 0"),
     # Whole shop (s47.caliche.WholeShop): every other route holds the switch at 0 and keeps the three grocery rows.
     "whole-shop": (1, ["WholeShopTest"], "S47 Midnight whole shop PASS:"),
 }

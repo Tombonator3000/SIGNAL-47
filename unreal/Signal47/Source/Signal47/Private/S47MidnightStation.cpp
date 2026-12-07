@@ -604,7 +604,12 @@ struct FS47MidnightStation::FState
 		const bool bKnockNight=FS47MidnightStation::BinKnockNight(Night,CalicheEchoNights()) || FS47MidnightStation::ReturnNight(Night,FS47MidnightStation::ContractEndingOn());
 		const bool bWatcher=FS47MidnightStation::WatcherNights();
 		if((Night>3 && !bKnockNight && !bWatcher) || !YardLid.IsValid()) return;
-		if(bKnockNight)
+		// G-13: on night 14 the eyes still come after the knock, so they can still be looked at (and still count on the audit).
+		// From the third ticket they take the hopper's place unless the clerk is at the lid with its occupant.
+		const bool bReturnNight=FS47MidnightStation::ReturnNight(Night,FS47MidnightStation::ContractEndingOn());
+		const bool bEyesAfterKnock=bReturnNight && bWatcher && Ticket>=2 && (BinVisit==EBin::Rattling || BinVisit==EBin::Watching
+			|| ((BinVisit==EBin::Quiet || BinVisit==EBin::Left) && !HasBinFigure()));
+		if(bKnockNight && !bEyesAfterKnock)
 		{
 			if(Ticket==0 && BinVisit==EBin::Quiet)
 			{
@@ -612,6 +617,11 @@ struct FS47MidnightStation::FState
 				if(Night!=3) UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: echo night %d, knocking in the refuse hopper again"),Night);
 			}
 			return;
+		}
+		if(bEyesAfterKnock && BinVisit!=EBin::Watching)
+		{
+			if(BinVisit==EBin::Rattling) PoseYardLid(0.);
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: contract night 14, the eyes come after the knock at ticket %d"),Ticket);
 		}
 		const FVector2D Spots[]={{8012.3,2074.75},{8012.7,2075.8},{8013.2,2076.9},
 			{8013.5,2078.1},{8014.0,2079.4},{8014.2,2080.3}};
@@ -3776,7 +3786,8 @@ void FS47MidnightStation::StartShiftEvents(int32 Seed,int32 Night)
 		S.DeliveryDue=true;
 		S.StartSupplyTruck();
 	}
-	else if(Night%2==0)
+	// G-13: night 14 has no relief at the service door; the tall figure behind the counter is the night's staff decision.
+	else if(Night%2==0 && !bReturn)
 	{
 		FRandomStream Relief(HashCombineFast(GetTypeHash(Seed^0x1cb67),GetTypeHash(Night)));
 		S.ExpectedBadge=Relief.RandRange(200,799);
@@ -5575,6 +5586,8 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 		if(S.bFinaleUniform) Cause+=TEXT(" A station uniform walks beside it.");
 		Hide=TEXT(" Hold out until the day driver comes. The blue parts cabinets and their bell switch are where they were.");
 	}
+	// G-13: the finale's cause goes in front of the duo's description, which still says what the second body is.
+	if(bFinale && S.Duo && !S.GazeSensitive) Hide=TEXT(" ")+Opening+Hide;
 	if(!Cause.IsEmpty())
 		Opening=Cause+(S.GazeSensitive ? FString(TEXT(" It clicks. Keep it in view. The bell switch on the back of the parts cabinets rings the shop till.")) : Hide);
 	if(bWatchersLeft) Opening=TEXT("The red points by the refuse hopper go out. ")+Opening;
@@ -5593,9 +5606,15 @@ int32 FS47MidnightStation::HuntExtraThreats() const { return State->HuntExtra; }
 bool FS47MidnightStation::ContractEndingOn() { return CVarCalicheContractEnding.GetValueOnGameThread()!=0; }
 int32 FS47MidnightStation::ContractLength(int32 Night,bool bEnding) { return bEnding && Night>=ExtensionNight ? FinalNight : RosterLength; }
 bool FS47MidnightStation::ReturnNight(int32 Night,bool bEnding) { return bEnding && Night==FinalNight-1; }
-int32 FS47MidnightStation::DeskMarks(int32 ClosedAccounts,int32 WatcherStep,int32 WrongReliefs,int32 CopiesShot)
+int32 FS47MidnightStation::DeskMarks(int32 ClosedAccounts,int32 WatcherStep,int32 WrongReliefs,int32 AuditedShots,int32 StaffStruck)
 {
-	return FMath::Max(0,FMath::Max(0,ClosedAccounts)+FMath::Clamp(WatcherStep,0,MaxWatcherStep)+FMath::Max(0,WrongReliefs)-FMath::Max(0,CopiesShot));
+	return FMath::Max(0,FMath::Max(0,ClosedAccounts)+FMath::Clamp(WatcherStep,0,MaxWatcherStep)+FMath::Max(0,WrongReliefs)+FMath::Max(0,StaffStruck)
+		-PistolCredit(AuditedShots));
+}
+bool FS47MidnightStation::StaffStruckTonight() const
+{
+	const auto& S=*State;
+	return S.On && ReturnNight(S.RosterNight,ContractEndingOn()) && S.RousedDouble;
 }
 FString FS47MidnightStation::EndingHeadline(bool bClean,int32 Punch)
 {
@@ -5621,9 +5640,11 @@ void FS47MidnightStation::EndingSelfTest(TFunctionRef<void(bool,const FString&)>
 		Off&=ContractLength(Night,false)==RosterLength && !ReturnNight(Night,false);
 		On&=ContractLength(Night,true)==(Night>=ExtensionNight ? FinalNight : RosterLength) && ReturnNight(Night,true)==(Night==14);
 	}
-	// Marks: accounts + eyes + wrong badges - copies shot, never below zero; three or fewer hand over clean.
+	// Marks: accounts + eyes + wrong badges + staff struck - pistol credit (at most two), never below zero; three or fewer hand over clean.
 	On&=DeskMarks(0,0,0,0)==0 && DeskMarks(2,1,0,0)==3 && HandedOverClean(3) && !HandedOverClean(4) && DeskMarks(1,3,1,0)==5
-		&& DeskMarks(1,3,1,2)==3 && DeskMarks(0,0,0,5)==0 && DeskMarks(0,9,0,0)==MaxWatcherStep && FinaleThreats(3)==1 && FinaleThreats(4)==2;
+		&& DeskMarks(1,3,1,2)==3 && DeskMarks(0,0,0,5)==0 && DeskMarks(0,9,0,0)==MaxWatcherStep && FinaleThreats(3)==1 && FinaleThreats(4)==2
+		&& DeskMarks(3,3,0,5)==4 && DeskMarks(2,3,0,9)==3 && DeskMarks(0,0,0,0,1)==1 && DeskMarks(2,1,0,0,1)==4 && DeskMarks(1,0,0,1,1)==1
+		&& PistolCredit(-1)==0 && PistolCredit(1)==1 && PistolCredit(7)==MaxPistolCredit && PistolCreditFromNight==ExtensionNight;
 	const FString Clean=EndingHeadline(true,512), Taken=EndingHeadline(false,512);
 	On&=Clean.StartsWith(TEXT("HANDED OVER CLEAN")) && Taken.StartsWith(TEXT("DAY SHIFT TAKEN")) && Taken.Contains(TEXT("DESK 512"));
 	for(const TCHAR* Word:{TEXT("dale"),TEXT("grey"),TEXT("jeep"),TEXT("ford"),TEXT("colour"),TEXT("silhouette"),TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("cable"),TEXT("thermos"),TEXT("47")})
@@ -6567,6 +6588,14 @@ void FS47MidnightStation::ProbeTallClerkForTest(bool Provoke)
 		if(S.HasDouble() || S.bExtraMet || PayrollCost()!=0 || !EventsReport().Contains(Provoke?TEXT("made contact"):TEXT("No transaction"))
 			|| S.DoubleContact!=Provoke || (Provoke ? S.ClerkHealth>=Health : S.ClerkHealth!=Health))
 			{ End(false,TEXT("Resolution changed a receipt, left a clerk behind or disagreed with the observed contact")); return; }
+		if(ReturnNight(S.RosterNight,ContractEndingOn()))
+		{
+			// G-13 night 14: the tall figure waits behind the counter, there is no relief, and only a provoked one is a mark.
+			if(StaffStruckTonight()!=Provoke || !S.DoubleHome.Equals(FState::DoubleCounterSpot(),.005) || S.ExpectedBadge)
+				{ End(false,TEXT("Night 14: staff mark, counter spot or relief disagreed with the choice")); return; }
+			End(true,Provoke?TEXT("night 14 counter clerk provoked, verified pursuit and injury, staff mark 1"):TEXT("night 14 counter clerk left alone, gone without contact, staff mark 0"));
+			return;
+		}
 		End(true,Provoke?TEXT("restored circuit, waited for door, hit stationary clerk, verified pursuit and injury, one receipt"):TEXT("restored circuit, saw stationary clerk, left without contact, one receipt"));
 		break;
 	case EProbe::Done: break;
