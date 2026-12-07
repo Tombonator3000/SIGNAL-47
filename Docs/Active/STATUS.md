@@ -6,6 +6,10 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Caliche Night Shift 0.9.307
+
+Installert 7. desember fra `1f0b758d5`. Ved strømbrudd viser røde batterilamper veien fra kassa, forbi hyllene og gjennom åpningen til sikringsskapet i verkstedet. Lampene slukker når hovedstrømmen er tilbake. Den pakkede natt 3-prøven gikk til skapet og brukte det. Terminalen og kundekøen startet igjen. Installert selvtest besto, og kontrollsummene til 335 personlige lagringsfiler var uendret. [Gangveien](../Design/World/CalicheNightShift/Bakbygg/D307-nodlys-fra-kassa.png) · [Sikringsskapet](../Design/World/CalicheNightShift/Bakbygg/D307-sikringsskap.png).
+
 ## Caliche Night Shift 0.9.306
 
 Installert 7. desember fra `48cf22a9c`. Last Sale, Open All Night og County Line roterer på den rolige vakta. Dead Circuit spiller under strømbrudd og varslet fare. Something in the Lot spiller under aktiv jakt. Miksingen demper musikken under dialog og bruker spillets vanlige musikkinnstilling. Night Shift bruker SIGNAL / 47s nattlydbilde med samme romdemping som hovedspillet.
