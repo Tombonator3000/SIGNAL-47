@@ -118,6 +118,7 @@ void AS47Web::BuildCalicheStreet()
 			Point.X = Face->Bounds.Origin.X * .01;
 			Point.Z = Face->Bounds.Origin.Y * .01;
 			Sign.SetPosition(Sign.Parent().WorldToLocal(Point));
+			UE_LOG(LogS47CalicheStreet, Display, TEXT("S47: Caliche roadside sign at %.2f %.2f"), Point.X, Point.Z);
 		}
 	bool bPaintedRadio = false;
 	for (const FS47WebNode& N : Nodes) if (N.Name == TEXT("prop:radioStationShell"))

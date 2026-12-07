@@ -23,13 +23,15 @@ def move_roadside_sign():
     sign = next(prop for prop in json.loads(config.read_text())['props'] if prop['id'] == 'gasSignFaces')
     offset = sign['at'][0] - round(pivot[0], 4)
     low = local(7982.95, 4.10, 2042.31)
-    high = local(7986.65, 11.75, 2041.69)
+    high = local(7986.65, 11.80, 2041.69)
     mesh = bmesh.new()
     mesh.from_mesh(obj.data)
     faces = [face for face in mesh.faces if all(
         all(low[i] <= vertex.co[i] <= high[i] for i in range(3)) for vertex in face.verts)]
     assert faces, 'Original sign geometry missing'
     vertices = {vertex for face in faces for vertex in face.verts}
+    # A partially selected bezel would stretch from the new position to the old one.
+    assert {face for vertex in vertices for face in vertex.link_faces} == set(faces)
     assert min(vertex.co.z for vertex in vertices) < local(7984.80, 4.20, 2042.0).z
     assert max(vertex.co.z for vertex in vertices) > local(7984.80, 11.70, 2042.0).z
     shift = local(7984.80+offset, 4.209, 2042.0) - local(7984.80, 4.209, 2042.0)
