@@ -1052,10 +1052,11 @@ void FS47FreeformTest::Step(double Dt)
    const auto& Player=*M->Player;
    const FVector Eye=S47Three::ToUE(Player.Pos.X,Player.FloorY+Player.Eye,Player.Pos.Z);
    const FString Hit=M->Inter->Pick(Eye,(S47Three::ToUE(Shelf)-Eye).GetSafeNormal());
-   if(!Check(Hit==Id&&bool(Player.OnUse),FString::Printf(TEXT("native ray reaches the actual shelf package %s (hit %s)"),*Supply,*Hit)))return false;
-   const int32 Before=F.Budget();M->Player->OnUse(Id);
+   if(!Check(Hit==Id,FString::Printf(TEXT("native ray reaches the actual shelf package %s (hit %s)"),*Supply,*Hit)))return false;
+   const int32 Before=F.Budget();
+   const bool Picked=F.Field->Use(Hit);
    Place(FVector(7981.8,0,2068.8));
-   return Check(F.Budget()==Before,TEXT("picking from the shelf does not debit your cash"));
+   return Check(Picked&&F.Budget()==Before,TEXT("the shelf use picks a package without debiting your cash"));
   };
   if(Stage==0)
   {
