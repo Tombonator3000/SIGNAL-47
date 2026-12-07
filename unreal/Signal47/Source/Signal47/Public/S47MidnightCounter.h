@@ -122,6 +122,12 @@ public:
 	ES47Product NextProduct() const;
 	int32 ShelfRequest() const;
 	FString RemoveUnavailable(int32 MissingRows);
+	// s47.caliche.WholeShop: lines whose product bit (1<<product) is set, from a shelf found empty; before anything is bagged.
+	// A local's lost line lowers tonight's target by its price (rounded up to the dollar), so empty shelves never make the
+	// night unwinnable; the value is kept in ShelfShortCents and the closing sheet charges it to the shop funds instead.
+	FString RemoveProducts(int32 ProductMask);
+	int32 ShelfShortCents() const { return ShelfShort; }
+#define S47_COUNTER_REMOVE_PRODUCTS 1
 	void VisitGroceryDisplay(const FS47MidnightReview& Shop);
 	FString ExtraFromDisplay() const;
 	FString LastShopReview() const;
@@ -194,6 +200,7 @@ private:
 	int32 AliensServed = 0;
 	int32 LocalsRefused = 0;
 	int32 StockLoss = 0;
+	int32 ShelfShort = 0;
 	int32 LocalIncidents = 0;
 	int32 AlienIncidents = 0;
 	int32 TillCents = 0;

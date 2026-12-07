@@ -470,6 +470,28 @@ int32 FS47MidnightCounter::ShelfRequest() const
 	return Rows;
 }
 
+FString FS47MidnightCounter::RemoveProducts(int32 ProductMask)
+{
+	if (!bAtCounter || BaggedCount() || !ProductMask) return {};
+	FTicket& Ticket=Tickets[TicketsClosed];
+	TArray<FString> Missing;
+	int32 Lost=0;
+	Ticket.Lines.RemoveAll([&](const FS47CheckoutLine& Line)
+	{
+		if (Line.Product==ES47Product::None || int32(Line.Product)>=31 || !(ProductMask & (1<<int32(Line.Product)))) return false;
+		Missing.Add(S47Products::Get(Line.Product).Name);
+		Lost+=S47Products::Get(Line.Product).Cents;
+		return true;
+	});
+	// Only a local's basket is in the target. The lost lines come off it in whole dollars, never below the one-dollar floor.
+	if (Lost && !Ticket.Discrepancies)
+	{
+		ShelfShort+=Lost;
+		TargetCents=FMath::Max(100,TargetCents-FMath::DivideAndRoundUp(Lost,100)*100);
+	}
+	return FString::Join(Missing,TEXT(", "));
+}
+
 FString FS47MidnightCounter::RemoveUnavailable(int32 MissingRows)
 {
 	if (!bAtCounter || BaggedCount() || !MissingRows) return {};
@@ -1065,6 +1087,20 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 		Ok &= Basket.ScanSlot(1) && Basket.RemoveUnavailable(1).IsEmpty() && Basket.ShelfRequest()==1;
 		Ok &= Basket.ScanSlot(0) && Basket.Choose(A::Serve) && Basket.SalesCents()==S47Products::Get(ES47Product::Cola).Cents+S47Products::Get(ES47Product::Postcards).Cents;
 		Check(Ok && FS47MidnightRetail::SelfTest(),TEXT("Shopper takes all requested lines; only physical stock reaches the till; sorted cartons and finite reserve"));
+	}
+	{
+		// s47.caliche.WholeShop: a line lost at an empty section facing leaves the basket and the target, and is kept as shelf short.
+		FS47MidnightCounter Basket;
+		Basket.Start(47);
+		Basket.Tickets[0].Discrepancies=0;
+		Basket.Tickets[0].Lines={{ES47Product::Cola},{ES47Product::WorkGloves},{ES47Product::Peanuts}};
+		const int32 Target=Basket.QuotaCents();
+		const int32 Gloves=S47Products::Get(ES47Product::WorkGloves).Cents, Nuts=S47Products::Get(ES47Product::Peanuts).Cents;
+		bool Ok=Basket.BeginCustomer() && Basket.RemoveProducts(1<<int32(ES47Product::WorkGloves))==TEXT("Work gloves");
+		Ok &= Basket.BasketSize()==2 && Basket.ShelfShortCents()==Gloves && Basket.QuotaCents()==FMath::Max(100,Target-FMath::DivideAndRoundUp(Gloves,100)*100);
+		Ok &= Basket.ScanSlot(0) && Basket.RemoveProducts(1<<int32(ES47Product::Peanuts)).IsEmpty() && Basket.ShelfShortCents()==Gloves;
+		Ok &= Nuts>0 && Basket.QuotaCents()>=100 && Basket.QuotaCents()%100==0;
+		Check(Ok,TEXT("Whole shop: an empty section facing takes the line off the basket and the target, never after bagging"));
 	}
 	{
 		TSet<ES47Product> SpecialsSold;

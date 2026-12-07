@@ -106,6 +106,14 @@ namespace
 		{TEXT("TRC 552"), TEXT("Pickup / irrigation crew"), TEXT("HOLD / pickup account only; compare body style"), false}
 	};
 	FString Money(int32 Cents) { const int32 Amount = FMath::Abs(Cents); return FString::Printf(TEXT("%s$%d.%02d"), Cents < 0 ? TEXT("-") : TEXT(""), Amount / 100, Amount % 100); }
+	// A sum that depends on what was lost: never print the digits 47 (rounded down to the dollar, or said without a figure).
+	FString PlainMoney(int32 Cents)
+	{
+		const FString Exact = Money(Cents);
+		if (!Exact.Contains(TEXT("47"))) return Exact;
+		const FString Dollars = Money(Cents / 100 * 100);
+		return Dollars.Contains(TEXT("47")) ? FString(TEXT("several dollars")) : TEXT("over ") + Dollars;
+	}
 
 	using S47MidnightPortrait::CountyPhoto;
 
@@ -126,6 +134,7 @@ namespace
 		Rows(TEXT("caseLeft"),Stock.CaseLeft,3);
 		Rows(TEXT("shelf"),Stock.Shelf,3); Rows(TEXT("reserve"),Stock.Reserve,3); Rows(TEXT("bins"),Stock.Bins,3);
 		Rows(TEXT("openCarton"),Stock.Carton,Stock.Remaining);
+		S47MidnightShelfSave::Write(H,Stock.Sections); // s47.caliche.WholeShop: nothing while Sections is unrecorded
 		S47J::Set(Card,TEXT("stockHandover"),H);
 	}
 
@@ -181,6 +190,7 @@ namespace
 			if (Stock.ReceivedMask!=Empty || Stock.ParkedMask!=Partial || (Partial && !Stock.Unloaded) ||
 				(!Stock.InvoiceNight && Stock.Unloaded)) return false;
 		}
+		S47MidnightShelfSave::Read(H,Stock.Sections); // s47.caliche.WholeShop: a card without the field reads as a fresh shop
 		Out=Stock; return true;
 	}
 
@@ -1381,6 +1391,7 @@ void FS47MidnightShift::OpenStationBook(bool bShelfLog)
 		TArray<FW> Entries;
 		for (int32 Row=0;Row<FS47MidnightRetail::RowCount;++Row)
 			Entries.Add(Forms::Ink(FString::Printf(TEXT("%s   /   %d on display"),*Station->StockBinName(Row),Stock.Shelf[Row])));
+		if (const FString Sections=Station->SectionShelfLog(); !Sections.IsEmpty()) Entries.Add(Forms::Ink(Sections)); // s47.caliche.WholeShop
 		const FString Signed=Station->StockCountReport();
 		Entries.Add(Forms::Note(Signed.IsEmpty() ? TEXT("No signed bin counts this shift.") : Signed));
 		Entries.Add(Forms::Ink(TEXT("At the labelled backroom bin, count the packs and sign the count. Take one pack to its matching shop shelf.")));
@@ -1426,6 +1437,22 @@ void FS47MidnightShift::OpenStationBook(bool bShelfLog)
 			else Rows.Add(Forms::Note(TEXT("Orders closed for this shift.")));
 		}
 	}
+	// s47.caliche.WholeShop: one case per section and night, paid from the same shop funds, on the next clock-in's van.
+	if (FS47MidnightShelves::Enabled())
+		for (int32 Section=1; Section<FS47MidnightShelves::SectionCount; ++Section)
+		{
+			Rows.Add(Forms::Ink(Station->SectionOrderLine(Section)));
+			const int32 Case=FS47MidnightShelves::Sections[Section].CaseCents;
+			if ((Stage!=EStage::Serving && Stage!=EStage::BetweenVisits) || Station->SectionOrdered(Section)) continue;
+			Rows.Add(Forms::PaperKey(Button(FString::Printf(TEXT("Order %s case / %s"),FS47MidnightShelves::Sections[Section].Label,*Money(Case)),[Weak,Section,Case] {
+				if(const auto S=Weak.Pin())
+				{
+					if (!S->bCountyFloor && (S->Stage==EStage::Serving || S->Stage==EStage::BetweenVisits) && !S->Station->ShopPowerOut() && S->BuyingCash()>=Case)
+						S->Station->OrderSection(Section);
+					S->OpenStationBook();
+				}
+			},false,BuyingCash()>=Case,TEXT("Insufficient shop funds."))));
+		}
 	if (!bOrdered && Counter->Completed() < 2 && (OpeningFloat - (bBoughtAlarm ? 250 : 0) >= 150 && (!(Station->GroceryOrderCost() || CountySupplyDebit) || BuyingCash()>=150)))
 	{
 		Rows.Add(Forms::Note(TEXT("Reserve a case of motor oil from the back room for $1.50. It goes on the floor behind the till. Hand it to the fleet driver at the pump for $3 before the driver leaves.")));
@@ -1598,10 +1625,14 @@ void FS47MidnightShift::Finish(bool Caught)
 	}
 	if (bPassed)
 	{
+		const FS47MidnightShelfTake CarriedSections=SignedStock.Sections;
 		SignedPayroll=Station->PayrollReport(); SignedStock=Station->ClosingStock();
+		// s47.caliche.WholeShop: a night signed with the switch off leaves the shelves it never opened as the card had them.
+		if (!SignedStock.Sections.Recorded) SignedStock.Sections=CarriedSections;
 		SignedTokens = Station->TokenBalance(); SignedPins = Station->PrizePins();
 		Poster->Signed=Poster->Mounted();
-		OpeningFloat = FMath::Clamp(BuyingCash() - Counter->QuotaCents(), 0, 1000000);
+		// s47.caliche.WholeShop: sales lost at an empty section shelf came off tonight's target; the shop funds pay for them instead.
+		OpeningFloat = FMath::Clamp(BuyingCash() - Counter->QuotaCents() - Counter->ShelfShortCents(), 0, 1000000);
 		bOwnAlarm |= bBoughtAlarm;
 		ClosedAtClockIn = Counter->ClosedAccounts();
 		// G-02 (s47.caliche.CopyClaimsAccount): the faces served copies wore are closed with the signature. A retry never gets here.
@@ -1672,6 +1703,9 @@ void FS47MidnightShift::OpenReport()
 		Forms::Note(Reviews.IsEmpty() ? TEXT("No customer comment slips.") : FString::Join(Reviews,TEXT("\n")))
 	};
 	if(const FString Slip=Station->PayrollReport(); !Slip.IsEmpty()) Rows.Add(Forms::Note(Slip));
+	// s47.caliche.WholeShop: what empty section shelves cost (zero with the switch off).
+	if (const int32 Short=Counter->ShelfShortCents(); Short>0)
+		Rows.Add(Forms::Note(FString::Printf(TEXT("Sales lost at empty shelves %s. The county lowered the target and takes it from the shop funds."),*PlainMoney(Short))));
 	Rows.Add(Forms::Note(Station->ClubReport()));
 	if (!CountySupplyReceipts.IsEmpty())
 		Rows.Add(Forms::Note(TEXT("SARO supplies collected\n")+FString::Join(CountySupplyReceipts,TEXT("\n"))));
