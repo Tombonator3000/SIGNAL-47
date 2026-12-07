@@ -261,7 +261,8 @@ namespace S47StationExteriorLocal
 	URectLightComponent* MakeWash(UStaticMeshComponent* Sign, const S47StationExterior::FWash& W, const TCHAR* Name)
 	{
 		// (not "S47Exterior_": S47LampLift would take it for a street head; this name is no kind of its)
-		URectLightComponent* R = NewObject<URectLightComponent>(Sign, Name);
+		// (a unique name: one left pending kill under the same sign would make a fixed name a replace, not a new object)
+		URectLightComponent* R = NewObject<URectLightComponent>(Sign, MakeUniqueObjectName(Sign, URectLightComponent::StaticClass(), FName(Name)));
 		R->SetupAttachment(Sign);
 		R->SetMobility(EComponentMobility::Movable);
 		R->SetRelativeLocation(S47Three::ToUE(W.At));
