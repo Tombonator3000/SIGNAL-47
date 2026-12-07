@@ -66,11 +66,15 @@ ROUTES = {
     "carried-injury": (1, ["CarryInjuryTest"], "S47 Midnight carried injury PASS:"),
     # G-12 (7 Dec): lose night one, retry and reload; the roster changes with the attempt and not with the reload.
     "retry-reshuffle": (1, ["RetryTest"], "S47 Midnight retry reshuffle PASS:"),
+    # G-13 (7 Dec): the final night's two outcomes, read from the closing sheet, the card and Continue.
+    "ending-clean": (15, ["EndingTest"], "S47 Midnight contract ending PASS: clean"),
+    "ending-taken": (15, ["EndingTest", "EndingTaken"], "S47 Midnight contract ending PASS: taken"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {
     "watcher": {"watcherStep": 2},
     "watcher-unseen": {"watcherStep": 2},
+    "ending-taken": {"closedAccounts": ["C-118", "C-263"], "watcherStep": 3},
 }
 
 

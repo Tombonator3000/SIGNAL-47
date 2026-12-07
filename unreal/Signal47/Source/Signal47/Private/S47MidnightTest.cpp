@@ -164,6 +164,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool WatcherAway=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWatcherAway"));    // G-05 variant: never look at the eyes
 	static const bool CarryProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCarryInjuryTest")); // G-06, night 1
 	static const bool RetryProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightRetryTest"));       // G-12, night 1
+	static const bool EndingProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightEndingTest"));     // G-13, night 15
+	static const bool EndingTaken=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightEndingTaken"));   // G-13 variant: a card with too many marks
 	static int32 ChainStep=0;
 	static double ChainSince=0.;
 	static TArray<FString> ChainClaims;
@@ -977,6 +979,17 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// G-12 (s47.caliche.RetryReshuffle): the routes written before it that retry a night (county wire, order carry, caught, wrong customer)
 		// were built on a retry with the same customers, so every route except its own holds it at 0.
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.RetryReshuffle"))) Switch->Set(RetryProof ? 1 : 0);
+		// G-13 (s47.caliche.ContractEnding): the roster route signs night 13 and expects overtime after it, so it holds the ending at 0.
+		// The ending routes run with the ending and the parts of the record it reads switched on.
+		if(Roster) { if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.ContractEnding"))) Switch->Set(0); }
+		if(EndingProof)
+		{
+			for(const TCHAR* Name:{TEXT("s47.caliche.ContractEnding"),TEXT("s47.caliche.WatcherNights"),TEXT("s47.caliche.CopyClaimsAccount")})
+				if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Name)) Switch->Set(1);
+			const bool bFixture=M->Midnight->Night==15 && M->Midnight->Seed==47 && M->Midnight->ContractEnd==FS47MidnightShift::EContractEnd::None
+				&& (EndingTaken ? (M->Midnight->WatcherStep==3 && M->Midnight->ClosedAtClockIn.Num()==2) : (M->Midnight->WatcherStep==0 && M->Midnight->ClosedAtClockIn.IsEmpty()));
+			if(!bFixture) { Fail(TEXT("Ending routes require night 15, seed 47, an open contract; the taken variant two closed accounts and watcher step 3")); return; }
+		}
 		if(WatcherProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47 || M->Midnight->WatcherStep!=2))
 		{ Fail(TEXT("Watcher route requires night five, seed 47 and a card at watcher step 2")); return; }
 		// Each timecard-chain route runs with its own switch on (the default), whatever the profile says.
@@ -1266,6 +1279,70 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			Shot(TEXT("copy-claims-timecard"));
 			Pass(FString::Printf(TEXT("S47 Midnight copy claims PASS: night 1 signed with %d served copies, %s closed with the signature, death notice on the night-2 timecard and after reload, %d of %d accounts still open"),
 				S->Counter->EscapedAliens(),*FString::Join(ChainClaims,TEXT(",")),S->Counter->LivingAccounts(),AccountCount));
+			return;
+		}
+		if(ChainStep>0) return;
+	}
+	static FString EndingBadge;
+	static int32 EndingThreats=0, EndingExtra=0, EndingMarks=-1;
+	if(EndingProof)
+	{
+		// G-13 s47.caliche.ContractEnding: work the final night through the ledger (the clean card turns every copy away, the taken card
+		// rings them all up), let the real closing gate take the audit, start the finale hunt, call the morning ride and sign.
+		using EEnd=FS47MidnightShift::EContractEnd;
+		const EEnd Want=EndingTaken ? EEnd::Taken : EEnd::Clean;
+		const TCHAR* WantName=EndingTaken ? TEXT("taken") : TEXT("clean");
+		if(ChainStep==0 && OnFloor)
+		{
+			if(M->UI->Modal()) M->UI->Close();
+			while(S->Counter->Completed()<FS47MidnightCounter::CustomersPerShift)
+			{
+				if(!S->Counter->HasCustomer() && !S->Counter->BeginCustomer()) { Fail(TEXT("Final night ran out of customers")); return; }
+				if(S->Counter->MapPacket()==ES47MapPacket::WithoutReceipt && !S->Counter->Choose(A::HoldPacket)) { Fail(TEXT("Could not hold a map packet")); return; }
+				if(!EndingTaken && S->Counter->CurrentCopyForTest()) { if(!S->Counter->Choose(A::Refuse)) { Fail(TEXT("Could not turn a copy away")); return; } continue; }
+				while(S->Counter->Choose(A::Scan)) {}
+				if(!S->Counter->Choose(A::Serve)) { Fail(TEXT("Could not ring up a visit")); return; }
+			}
+			S->OpenClosingGate();
+			EndingMarks=S->FinaleMarks;
+			if(S->Stage!=Stage::Prepare || EndingMarks<0 || FS47MidnightStation::HandedOverClean(EndingMarks)==EndingTaken)
+			{ Fail(FString::Printf(TEXT("Closing gate on the final night: stage %d, audit %d marks, expected %s"),int32(S->Stage),EndingMarks,WantName)); return; }
+			S->BeginHunt();
+			EndingThreats=S->Station->HuntThreatsForTest(); EndingExtra=S->Station->HuntExtraThreats();
+			const FVector2D Start=FS47MidnightStation::WatcherHuntStart(S->WatcherStep,FS47MidnightStation::WatcherCameraOnly(15));
+			if(EndingExtra!=FS47MidnightStation::FinaleThreats(EndingMarks) || EndingThreats!=S->Counter->EscapedAliens()+EndingExtra
+				|| !S->Station->HunterAtForTest().Equals(Start,.05))
+			{ Fail(FString::Printf(TEXT("Finale hunt: %d threats, %d from the audit, hunter at %.2f,%.2f, expected %.2f,%.2f"),EndingThreats,EndingExtra,
+				S->Station->HunterAtForTest().X,S->Station->HunterAtForTest().Y,Start.X,Start.Y)); return; }
+			Shot(EndingTaken ? TEXT("ending-taken-hunt") : TEXT("ending-clean-hunt"));
+			// The hunt itself is proved by the hunt routes; here it is cut short so the route reaches the morning ride.
+			S->SetStage(Stage::Close,6*60);
+			EndingBadge=S->Station->MorningBadgeForTest();
+			const FString Punch=FString::Printf(TEXT("DESK %03d"),S->Station->PayrollPunch());
+			if(EndingTaken ? EndingBadge!=Punch : !EndingBadge.IsEmpty()) { Fail(FString::Printf(TEXT("Morning driver badge '%s', punch %s"),*EndingBadge,*Punch)); return; }
+			S->Finish(false);
+			const auto Saved=CardOnDisk();
+			if(!S->bPassed || S->ContractEnd!=Want || S47J::Int(Saved,TEXT("night"))!=15 || S47J::Str(Saved,TEXT("contractEnd"))!=WantName || S47J::Int(Saved,TEXT("auditMarks"),-1)!=EndingMarks)
+			{ Fail(FString::Printf(TEXT("Signed final night: passed %d, card night %d, contractEnd '%s', auditMarks %d"),S->bPassed,S47J::Int(Saved,TEXT("night")),*S47J::Str(Saved,TEXT("contractEnd")),S47J::Int(Saved,TEXT("auditMarks"),-1))); return; }
+			Shot(EndingTaken ? TEXT("ending-taken-sheet") : TEXT("ending-clean-sheet"));
+			++ChainStep; Next=Now+.6; return;
+		}
+		if(ChainStep==1 && S->Stage==Stage::Report)
+		{
+			S->Begin(); // what Continue does: read the card from disk
+			if(S->Stage!=Stage::Report || S->Night!=15 || S->ContractEnd!=Want || S->FinaleMarks!=EndingMarks || !M->UI->Modal())
+			{ Fail(FString::Printf(TEXT("Continue on a closed contract: stage %d, night %d, marks %d"),int32(S->Stage),S->Night,S->FinaleMarks)); return; }
+			++ChainStep; Next=Now+.6; return;
+		}
+		if(ChainStep==2 && S->Stage==Stage::Report) { if(Click(TEXT("Start a new contract"))) ++ChainStep; return; }
+		if(ChainStep==3 && S->Stage==Stage::Timecard)
+		{
+			const auto Saved=CardOnDisk();
+			if(S->Night!=1 || S->ContractEnd!=EEnd::None || S->WatcherStep!=0 || !S->ClosedAtClockIn.IsEmpty() || S47J::Int(Saved,TEXT("night"))!=1
+				|| S47J::Has(Saved,TEXT("contractEnd")) || S47J::Has(Saved,TEXT("watcherStep")) || !S47J::Strs(Saved,TEXT("closedAccounts")).IsEmpty())
+			{ Fail(FString::Printf(TEXT("New contract: night %d, card night %d"),S->Night,S47J::Int(Saved,TEXT("night")))); return; }
+			Pass(FString::Printf(TEXT("S47 Midnight contract ending PASS: %s, night 15 audit %d marks, finale hunt %d threats (%d from the audit), day driver badge '%s', card contractEnd=%s, Continue reopened the closed contract, new contract on night 1"),
+				WantName,EndingMarks,EndingThreats,EndingExtra,*EndingBadge,WantName));
 			return;
 		}
 		if(ChainStep>0) return;
