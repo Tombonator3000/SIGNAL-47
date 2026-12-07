@@ -86,6 +86,8 @@ public:
 	void CarryInjury(int32 Cap);
 	int32 HealthCap() const;
 	int32 LowestHealthTonight() const;
+	// The clerk's DESK punch for a seed and night: three digits, never containing 47.
+	static int32 DeskPunch(int32 Seed,int32 Night);
 	static void TimecardChainSelfTest(TFunctionRef<void(bool,const FString&)> Check);
 	void SetOutWarningSensor();
 	FString SensorReport() const;
@@ -166,7 +168,9 @@ public:
 	void CallRelief();
 	bool ReliefInReach() const;
 	FString ReliefBadge() const;
-	void DecideRelief(bool bAdmit);
+	// bHuntAhead: false once the closing gate has passed (Close stage). A relief copy admitted then walks into the bay and is gone, as in d312,
+	// so it never stands there all night without a hunt (review of 58dc07172, item 3).
+	void DecideRelief(bool bAdmit, bool bHuntAhead=true);
 	FString EventsReport() const;
 	FString PayrollRoster(bool ReadBoard=false);
 	struct FYardBinView

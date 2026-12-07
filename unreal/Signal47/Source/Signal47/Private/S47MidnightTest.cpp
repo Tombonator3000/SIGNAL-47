@@ -964,6 +964,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// before them expect a safe close after correct identifications, so every route except each switch's own holds it at 0.
 		if(!ReturnHunt) { if(IConsoleVariable* Return=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.TurnedAwayReturn"))) Return->Set(0); }
 		if(!ReliefHunt) { if(IConsoleVariable* Relief=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.ReliefCopyHunts"))) Relief->Set(0); }
+		// G-01 (s47.caliche.CopyLeavesWrong) sends served copies to the refuse hopper instead of the road; only its own route keeps it on.
+		if(!CopyDepart) { if(IConsoleVariable* Depart=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.CopyLeavesWrong"))) Depart->Set(0); }
 		if((CopyDepart || PatienceProof) && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Copy-depart and patience routes require night one, seed 47")); return; }
 		if((ReturnHunt || ReliefHunt) && (!CopyTest || M->Midnight->Night!=6 || M->Midnight->Seed!=47)) { Fail(TEXT("Return and relief-copy routes require the CopyTest flow on night six, seed 47")); return; }
 		if(RampProof && M->Midnight->Night!=9) { Fail(TEXT("Copy-ramp route requires night nine")); return; }

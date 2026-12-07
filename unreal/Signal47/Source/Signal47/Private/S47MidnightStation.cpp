@@ -297,8 +297,9 @@ struct FS47MidnightStation::FState
 	bool SawDouble=false, RousedDouble=false, DoubleContact=false;
 
 	static FVector2D DoubleSpot() { return {7981.88,2068.18}; }
-	// G-10: on the echo night (11) the tall clerk waits behind the counter, half a step behind the till stand, facing the door.
-	static FVector2D DoubleCounterSpot() { return {7981.45,2072.05}; }
+	// G-10: on the echo night (11) the tall clerk waits behind the counter, facing the door. 1.29 m behind the till stand
+	// (Marks[0] 7981.15,2071.55) so the 1.25-scale body never clips the clerk there (review of 58dc07172, item 6c).
+	static FVector2D DoubleCounterSpot() { return {7981.45,2072.80}; }
 	FVector2D DoubleHome=DoubleSpot();
 	double DoubleHomeYaw=180.;
 	bool HasDouble() const { return TallClerk.Root.IsValid() || TallClerk.Static.IsValid(); }
@@ -487,6 +488,20 @@ struct FS47MidnightStation::FState
 	// then along the pump-side wall past its west end and stops in the dark there, one body further west per copy.
 	FVector2D CopyApproach() const { return XZ(AtBin(1.87,0,.04)); }
 	static FVector2D CopyLurkSpot(int32 Index) { return {YardCentre().X-1.30-.62*FMath::Clamp(Index,0,5),YardCentre().Y+.05}; }
+	// First lurk spot west of the hopper that no watcher holds and that the walk-collider query finds clear, with the leg
+	// along the wall to it (review of 58dc07172, item 6b). Falls back to the plain row only if every spot is taken.
+	FVector2D FreeLurkSpot() const
+	{
+		const TArray<FS47Rect> Walls=Blocks();
+		const double WallY=CopyApproach().Y;
+		for(int32 I=0;I<6;++I)
+		{
+			const FVector2D Spot=CopyLurkSpot(I);
+			if(CopyWatchers.ContainsByPredicate([&Spot](const FFigure& Other) { return FVector2D::Distance(Other.At,Spot)<.40; })) continue;
+			if(FS47ThreatNavigation::SegmentClear(Spot,Spot,Walls,.22) && FS47ThreatNavigation::SegmentClear({Spot.X,WallY},Spot,Walls,.14)) return Spot;
+		}
+		return CopyLurkSpot(CopyWatchers.Num());
+	}
 	TArray<FFigure> CopyWatchers;
 	bool bCopyLeaving=false;
 	int32 RoadExits=0, BinExits=0;
@@ -3275,7 +3290,8 @@ void FS47MidnightStation::Depart(ES47CheckoutDeparture Outcome)
 	S.DriverSpeech.Stop();
 	RemoveMapPacket();
 	S.RemoveTag();
-	if (Outcome!=ES47CheckoutDeparture::WalkOut)
+	// Only a shot ends the visit at the till. WalkOut and ServedCopy (G-01) both walk.
+	if (Outcome==ES47CheckoutDeparture::ShotLocal || Outcome==ES47CheckoutDeparture::ShotCopy)
 	{
 		const bool bCopy=Outcome==ES47CheckoutDeparture::ShotCopy;
 		S.DropBrokenStock(bCopy);
@@ -3293,7 +3309,7 @@ void FS47MidnightStation::Depart(ES47CheckoutDeparture Outcome)
 		TArray<FVector2D> Route=S.Path(S.Patron.At,S.CopyApproach());
 		if (!Route.IsEmpty())
 		{
-			const FVector2D Spot=FState::CopyLurkSpot(S.CopyWatchers.Num());
+			const FVector2D Spot=S.FreeLurkSpot();
 			Route.Add({Spot.X,S.CopyApproach().Y});
 			Route.Add(Spot);
 			S.bCopyLeaving=true;
@@ -3387,8 +3403,7 @@ void FS47MidnightStation::StartShiftEvents(int32 Seed,int32 Night)
 	const int32 LaterNight=8+int32((CastSeed>>2)&1u);
 	S.bExtraScheduled=Night==FirstNight || ((CastSeed&2u)!=0 && Night==LaterNight);
 	S.ExtraAtTicket=2+int32(((CastSeed>>3)^uint32(Night))&1u);
-	FRandomStream Punches(HashCombineFast(GetTypeHash(CastSeed^0x636c6572u),GetTypeHash(Night)));
-	S.Punch=Punches.RandRange(100,999);
+	S.Punch=DeskPunch(Seed,Night);
 	S.AisleDelay=9.+uint32(Seed)%11;
 	S.PostNotice();
 	if(Night%4==1)
@@ -3626,7 +3641,7 @@ FString FS47MidnightStation::ReliefBadge() const
 {
 	return FString::Printf(TEXT("Badge on the visitor's uniform: C-%d."),State->ShownBadge);
 }
-void FS47MidnightStation::DecideRelief(bool bAdmit)
+void FS47MidnightStation::DecideRelief(bool bAdmit, bool bHuntAhead)
 {
 	auto& S=*State;
 	if(!ReliefInReach()) return;
@@ -3642,7 +3657,7 @@ void FS47MidnightStation::DecideRelief(bool bAdmit)
 		return;
 	}
 	S.ReliefExit=S.Path(S.ReliefWorker.At,bAdmit?BayInside:Pavement);
-	S.bReliefCopyStays=bAdmit && S.ExpectedBadge && S.ShownBadge!=S.ExpectedBadge && ReliefCopyHunts();
+	S.bReliefCopyStays=bAdmit && bHuntAhead && S.ExpectedBadge && S.ShownBadge!=S.ExpectedBadge && ReliefCopyHunts();
 	S.Say(bAdmit?TEXT("You sign the visitor into the service bay. Dispatch will verify the entry."):TEXT("You turn the visitor away and note their badge in the shift book."));
 }
 FString FS47MidnightStation::PayrollRoster(bool ReadBoard)
@@ -5094,16 +5109,26 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	S.HasLast=false; S.Repath=0; S.Lost=0; S.PreviousPlayer=XZ(S.M->Player->Pos);
 	S.Footsteps={}; S.HeardRest=0.;
 	S.Search=DoorOutside; S.HuntGoal=DoorOutside;
+	// G-07: a hunter that starts inside the bay searches inside first (the till, then the patrol after it), so shut
+	// outer doors never leave it without a path (review of 58dc07172, item 6a).
+	if(bReliefInside) { S.Search=AtTill; S.HuntGoal=AtTill; S.AtDoor=2; }
 	FString Opening=S.Duo && !S.GazeSensitive ? TEXT("Two sets of feet: slow steps by the pumps, a low shape on all fours by the service bay.") : S.GazeSensitive
 		? TEXT("A clicking figure at the pumps. Keep it in view. The bell switch on the back of the parts cabinets rings the shop till.")
 		: TEXT("Footsteps at the pumps. Hide behind the blue parts cabinets or use their bell switch to draw it to the till.");
+	// Hunt chain and watcher openings say where this hunter came from. A gaze hunt keeps its own instruction (keep it in view),
+	// so there the cause is put in front of the gaze line instead of replacing it (review of 58dc07172, item 4).
+	FString Cause, Hide;
 	if(bReliefInside)
-		Opening=TEXT("The uniform you signed into the service bay turns around. Hide behind the blue parts cabinets or use their bell switch to draw it to the till.");
+	{ Cause=TEXT("The uniform you signed into the service bay turns around."); Hide=TEXT(" Hide behind the blue parts cabinets or use their bell switch to draw it to the till."); }
 	else if(Escaped<=0 && Returned>0)
-		Opening=TEXT("Footsteps at the pumps. A driver you turned away has walked back out of the dark lot. Hide behind the blue parts cabinets or use their bell switch.");
+	{ Cause=TEXT("Footsteps at the pumps. A driver you turned away has walked back out of the dark lot."); Hide=TEXT(" Hide behind the blue parts cabinets or use their bell switch."); }
 	else if(bWatcherStart)
-		Opening=FString::Printf(TEXT("Footsteps %s, where the red points stood. Hide behind the blue parts cabinets or use their bell switch to draw it to the till."),
-			*WatcherPlace(S.WatcherStep,WatcherCameraOnly(Night)));
+	{
+		Cause=FString::Printf(TEXT("Footsteps %s, where the red points stood."),*WatcherPlace(S.WatcherStep,WatcherCameraOnly(Night)));
+		Hide=TEXT(" Hide behind the blue parts cabinets or use their bell switch to draw it to the till.");
+	}
+	if(!Cause.IsEmpty())
+		Opening=Cause+(S.GazeSensitive ? FString(TEXT(" It clicks. Keep it in view. The bell switch on the back of the parts cabinets rings the shop till.")) : Hide);
 	if(bWatchersLeft) Opening=TEXT("The red points by the refuse hopper go out. ")+Opening;
 	S.Say(Opening);
 	if(Extra>0)
@@ -5114,6 +5139,15 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 int32 FS47MidnightStation::HuntExtraThreats() const { return State->HuntExtra; }
 
 // ---- Timecard chain (loop audit 7 Dec): G-05 watcher steps and G-06 carried injury ----
+int32 FS47MidnightStation::DeskPunch(int32 Seed,int32 Night)
+{
+	// The punch is printed to the player (DESK %03d). It has its own stream, so drawing again when the digits read "47"
+	// changes nothing else, and every punch without them stays as it was (review of 58dc07172, item 5).
+	FRandomStream Punches(HashCombineFast(GetTypeHash(uint32(Seed)^0x636c6572u),GetTypeHash(Night)));
+	int32 Punch=Punches.RandRange(100,999);
+	while(FString::Printf(TEXT("%03d"),Punch).Contains(TEXT("47"))) Punch=Punches.RandRange(100,999);
+	return Punch;
+}
 bool FS47MidnightStation::WatcherNights() { return CVarCalicheWatcherNights.GetValueOnGameThread()!=0; }
 bool FS47MidnightStation::WatcherCameraOnly(int32 Night) { return Night>=7; }
 int32 FS47MidnightStation::NextWatcherStep(int32 Step,bool bSeen)
@@ -5210,6 +5244,14 @@ void FS47MidnightStation::TimecardChainSelfTest(TFunctionRef<void(bool,const FSt
 	// Unhurt nights heal a stiff shoulder back to full within a contract.
 	int32 Cap=MinCarriedHealth, Nights=0;
 	while(Cap<100 && Nights<13) { const int32 Next=NextHealthCap(Cap); Injury&=Next>Cap; Cap=Next; ++Nights; }
+	bool Punches=true;
+	for(int32 Seed=0;Seed<400;++Seed)
+		for(int32 Night=1;Night<=16;++Night)
+		{
+			const int32 Punch=DeskPunch(Seed,Night);
+			Punches&=Punch>=100 && Punch<=999 && !FString::Printf(TEXT("%03d"),Punch).Contains(TEXT("47")) && Punch==DeskPunch(Seed,Night);
+		}
+	Check(Punches,TEXT("Caliche desk punch: three digits, the same for a seed and night, never reads 47"));
 	Check(Injury && Cap==100,FString::Printf(TEXT("Caliche carried injury: half the worst damage stays, never below %d; unhurt nights heal it to 100 in %d nights"),MinCarriedHealth,Nights));
 }
 bool FS47MidnightStation::ReliefCopyHunts() { return CVarCalicheReliefCopyHunts.GetValueOnGameThread()!=0; }

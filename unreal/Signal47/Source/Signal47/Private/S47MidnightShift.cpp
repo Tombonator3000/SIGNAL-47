@@ -1416,7 +1416,8 @@ void FS47MidnightShift::OpenRelief()
 		if(auto S=Weak.Pin())
 		{
 			S->M->UI->Close();
-			S->Station->DecideRelief(Admit);
+			// G-07: after the closing gate (Close) no hunt is left to raise, so the relief copy does not stay.
+			S->Station->DecideRelief(Admit, S->Stage!=EStage::Close && S->Stage!=EStage::Report);
 		}
 	};
 	M->UI->Open(Shell(M->UI,TEXT("CALICHE MOTOR SERVICE  /  RELIEF SIGN-IN"),Col({
