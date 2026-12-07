@@ -71,6 +71,8 @@ public:
 		for (const FTicket& Visit : Tickets)
 			if (Visit.Discrepancies) { ++Copies; VisibleTells += Visit.bSwappedClothes || Visit.bWrongTurn; }
 	}
+	// G-13 ending routes: the driver at the counter is a copy.
+	bool CurrentCopyForTest() const { return bAtCounter && Tickets.IsValidIndex(TicketsClosed) && Tickets[TicketsClosed].Discrepancies != 0; }
 #endif
 	int32 IncidentLossCents() const { return LocalIncidents * 1500; }
 	int32 StockLossCents() const { return StockLoss; }
@@ -129,6 +131,8 @@ public:
 	TArray<FString> AccountsClaimedByServedCopies() const;
 	// One timecard line for a claimed account: the name and where the county found the truck (no account number: some carry "47").
 	static FString DeathNotice(const FString& Account);
+	// G-13: the holder's name for a closed account (never the account number), empty for an unknown one.
+	static FString AccountHolder(const FString& Account);
 	FString RegistrySummary() const;
 	FDateTime ShiftDate() const { return DutyDate; }
 	FString CountyDate() const;

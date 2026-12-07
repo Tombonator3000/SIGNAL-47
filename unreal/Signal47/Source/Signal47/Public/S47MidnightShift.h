@@ -88,6 +88,8 @@ private:
 	void BeginNight();
 	void NextVisit();
 	void ResolveVisit(ES47MidnightAction Action, bool bAtWorldScanner = false, int32 ProductSlot = INDEX_NONE, bool bCountyClerk = false);
+	// After the sixth visit: the hunt chain gate (d312, G-03, G-07) and the G-13 handover audit. Moves to Prepare or Close.
+	void OpenClosingGate();
 	void EndConversation();
 	void OpenLedger(bool bRunSheet = false, bool bFileQuestion = false);
 	#if !UE_BUILD_SHIPPING

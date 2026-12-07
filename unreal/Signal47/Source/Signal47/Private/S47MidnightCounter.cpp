@@ -587,6 +587,13 @@ FString FS47MidnightCounter::DeathNotice(const FString& Account)
 	return {};
 }
 
+FString FS47MidnightCounter::AccountHolder(const FString& Account)
+{
+	for (const FAccount& Owner : Accounts)
+		if (Account == Owner.Account) return Owner.Name;
+	return {};
+}
+
 FString FS47MidnightCounter::RegistrySummary() const
 {
 	TArray<FString> Names;

@@ -89,6 +89,22 @@ public:
 	// The clerk's DESK punch for a seed and night: three digits, never containing 47.
 	static int32 DeskPunch(int32 Seed,int32 Night);
 	static void TimecardChainSelfTest(TFunctionRef<void(bool,const FString&)> Check);
+	// G-13 (s47.caliche.ContractEnding): the contract is extended to FinalNight on ExtensionNight, night 14 brings everything back,
+	// and the final night ends in a handover audit with two outcomes. The pure helpers take the switch so the self test holds both.
+	static constexpr int32 ExtensionNight=10, FinalNight=15, MarksAllowed=3;
+	static bool ContractEndingOn();
+	static int32 ContractLength(int32 Night,bool bEnding);
+	static bool ReturnNight(int32 Night,bool bEnding);
+	static int32 DeskMarks(int32 ClosedAccounts,int32 WatcherStep,int32 WrongReliefs,int32 CopiesShot);
+	static bool HandedOverClean(int32 AuditMarks) { return AuditMarks<=MarksAllowed; }
+	static int32 FinaleThreats(int32 AuditMarks) { return 1+(AuditMarks>MarksAllowed ? 1 : 0); }
+	static FString EndingHeadline(bool bClean,int32 Punch);
+	static void EndingSelfTest(TFunctionRef<void(bool,const FString&)> Check);
+	// Set at the final night's closing gate: the audit's marks, the outcome the morning ride shows, the faces the copies took and
+	// whether a station uniform walks with the hunter. The hunt and the morning ride read it; a new night clears it.
+	void SetContractFinale(int32 AuditMarks,bool bTaken,const FString& TakenFaces,bool bUniform);
+	// A relief with the wrong badge was signed in tonight (G-13 counts it on the signed card).
+	bool WrongReliefAdmitted() const;
 	void SetOutWarningSensor();
 	FString SensorReport() const;
 	bool SensorStoppedContact() const;

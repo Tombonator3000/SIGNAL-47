@@ -184,6 +184,7 @@ namespace
 		int32 WrongReliefs = 0;
 		int32 CopiesShot = 0;
 		FString ContractEnd;
+		int32 AuditMarks = -1;
 	};
 	void ReadChain(const S47J::FObj& Card, const TArray<FString>& ClosedAccounts, FChainCard& Chain)
 	{
@@ -197,6 +198,7 @@ namespace
 		Chain.CopiesShot = FMath::Clamp(S47J::Int(Card, TEXT("copiesShot")), 0, 1000);
 		const FString End = S47J::Str(Card, TEXT("contractEnd"));
 		if (End == TEXT("clean") || End == TEXT("taken")) Chain.ContractEnd = End;
+		Chain.AuditMarks = S47J::Has(Card, TEXT("auditMarks")) ? FMath::Clamp(S47J::Int(Card, TEXT("auditMarks")), 0, 1000) : -1;
 	}
 
 	// G-12: a lost night stamps only its attempt number on the card on disk. Everything else stays as the last signature left it
@@ -288,7 +290,11 @@ bool FS47MidnightShift::WriteProgress(int32 NextNight)
 	if(Attempt>0) S47J::Set(Card,TEXT("attempt"),Attempt);
 	if(WrongReliefs>0) S47J::Set(Card,TEXT("wrongReliefs"),WrongReliefs);
 	if(CopiesShot>0) S47J::Set(Card,TEXT("copiesShot"),CopiesShot);
-	if(ContractEnd!=EContractEnd::None) S47J::Set(Card,TEXT("contractEnd"),FString(ContractEnd==EContractEnd::Clean ? TEXT("clean") : TEXT("taken")));
+	if(ContractEnd!=EContractEnd::None)
+	{
+		S47J::Set(Card,TEXT("contractEnd"),FString(ContractEnd==EContractEnd::Clean ? TEXT("clean") : TEXT("taken")));
+		S47J::Set(Card,TEXT("auditMarks"),FMath::Max(0,FinaleMarks));
+	}
 	return S47Saves::WriteAtomic(ProfileFile(), S47J::Write(Card));
 }
 
@@ -308,6 +314,13 @@ void FS47MidnightShift::Begin()
 	DeathNotices = Chain.DeathNotices; WatcherStep = Chain.WatcherStep; HealthCapAtClockIn = Chain.HealthCap;
 	Attempt = Chain.Attempt; WrongReliefs = Chain.WrongReliefs; CopiesShot = Chain.CopiesShot;
 	ContractEnd = Chain.ContractEnd == TEXT("clean") ? EContractEnd::Clean : Chain.ContractEnd == TEXT("taken") ? EContractEnd::Taken : EContractEnd::None;
+	FinaleMarks = ContractEnd != EContractEnd::None ? Chain.AuditMarks : -1;
+	// G-13: a card left in the old overtime (past the final night, no ending) is worked as the final night once the ending is on.
+	if (bRead && FS47MidnightStation::ContractEndingOn() && ContractEnd == EContractEnd::None && Night > FS47MidnightStation::FinalNight)
+	{
+		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: overtime card night=%d goes to the final night %d"), Night, FS47MidnightStation::FinalNight);
+		Night = FS47MidnightStation::FinalNight;
+	}
 	if (!bRead)
 	{
 		Seed = FMath::Rand();
@@ -418,6 +431,7 @@ void FS47MidnightShift::BeginNight()
 	bCountyCarbonFiled=false;
 	bAbandoned = bCaught = bPassed = bDispatched = bFuelPaid = false;
 	AwaySeconds = 0.;
+	if (ContractEnd == EContractEnd::None) FinaleMarks = -1;
 	FRandomStream Slips(HashCombineFast(GetTypeHash(Seed), GetTypeHash(Night)));
 	PumpNumber = Slips.RandRange(1, 2);
 	Gallons = Slips.RandRange(5, 17);
@@ -447,6 +461,15 @@ void FS47MidnightShift::BeginNight()
 	SetStage(EStage::Timecard, 22 * 60);
 	if(M->CountyLink) M->CountyLink->BeginShift();
 	InstallTillOverlay();
+	// G-13: a finished contract opens on its closing sheet, not on another shift.
+	if (FS47MidnightStation::ContractEndingOn() && ContractEnd != EContractEnd::None)
+	{
+		SetStage(EStage::Report, 6 * 60);
+		OpenContractClosed();
+		return;
+	}
+	if (FS47MidnightStation::ContractEndingOn() && Night >= FS47MidnightStation::ExtensionNight && Night <= FS47MidnightStation::FinalNight)
+		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: contract audit standing night=%d marks=%d allowed=%d"), Night, DeskMarks(false), FS47MidnightStation::MarksAllowed);
 	OpenTimecard();
 }
 
@@ -510,6 +533,21 @@ TArray<TPair<FString, bool>> FS47MidnightShift::TimecardChainLines() const
 	if (!Watcher.IsEmpty()) Lines.Emplace(Watcher, false);
 	if (FS47MidnightStation::CarryInjuryOn() && Station->HealthCap() < 100)
 		Lines.Emplace(FS47MidnightStation::InjuryNotice(Station->HealthCap()), true);
+	// G-13: from the extension night the card states the goal and the standing, so the last stretch has something to aim at.
+	if (FS47MidnightStation::ContractEndingOn() && Night >= FS47MidnightStation::ExtensionNight && Night <= FS47MidnightStation::FinalNight)
+	{
+		if (Night == FS47MidnightStation::ExtensionNight)
+			Lines.Emplace(FString::Printf(TEXT("County notice: your contract is extended to %d shifts. Shift %d ends with a handover audit at the till."),
+				FS47MidnightStation::FinalNight, FS47MidnightStation::FinalNight), true);
+		if (FS47MidnightStation::ReturnNight(Night, true))
+			Lines.Emplace(TEXT("Shift 14 of 15. Everything you met on this desk is due back tonight."), true);
+		if (Night == FS47MidnightStation::FinalNight)
+			Lines.Emplace(TEXT("Final shift. When the last customer leaves, something comes to sign for this station. Hold the desk until the day driver signs."), true);
+		const int32 Marks = DeskMarks(false);
+		Lines.Emplace(FString::Printf(TEXT("Handover audit so far: %d %s against the desk. Three or fewer and the station is handed over clean. More and the day shift goes to whoever wears your punch."),
+			Marks, Marks == 1 ? TEXT("mark") : TEXT("marks")), true);
+		Lines.Emplace(AuditLines(Marks).Last(), false);
+	}
 	return Lines;
 }
 
@@ -1141,34 +1179,7 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 	}
 	else if (Done == 2 || Done == 5)
 		Reviews.Add(FString::Printf(TEXT("Visit %d, counter survey: %s %s"), Done, *Station->Condition(), *Poster->Survey()));
-	if (Done == Visits)
-	{
-		// HUNT CHAIN GATE (loop audit 7 Dec). d312: a hunt only when a copy was admitted at the till.
-		// G-03 (turned-away copies return) and G-07 (admitted relief copy) add threats here, each behind its own switch.
-		// The timecard chain (G-02, G-05, G-06) also touches this gate: add beside these lines, do not reorder them.
-		const int32 Admitted=Counter->EscapedAliens();
-		const int32 Returning=ReturningThreat(*Counter, Night);
-		const bool bReliefCopy=FS47MidnightStation::ReliefCopyHunts() && Station->ReliefCopyInside();
-		if (Admitted > 0 || Returning > 0 || bReliefCopy)
-		{
-			SetStage(EStage::Prepare, 5 * 60);
-			Station->SetOutWarningSensor();
-			Remaining = (Admitted > 0 ? WarningSeconds : ChainWarningSeconds) + ((bOwnAlarm || bBoughtAlarm) ? 15. : 0.);
-			if (bOwnAlarm || bBoughtAlarm) Station->RingDispatchPhone();
-			FString Review = Admitted > 0
-				? FString::Printf(TEXT("County review: %d %s made it through the till."),Admitted,Admitted==1 ? TEXT("copy") : TEXT("copies"))
-				: FString(TEXT("County review: every copy was stopped at the till."));
-			if (Returning > 0)
-				Review += FString::Printf(TEXT(" %d you turned away never left the lot. One is walking back."),Counter->ReturningCopies());
-			if (bReliefCopy)
-				Review += TEXT(" The relief you signed into the service bay is not on the roster. It has not moved since.");
-			M->UI->Alert(Review + TEXT(" Secure the storefront and service bay. The portable alarm on the counter fits either entrance pad."),6.f);
-			if (Returning > 0 || bReliefCopy)
-				UE_LOG(LogTemp, Display, TEXT("S47 Midnight: hunt chain gate night=%d admitted=%d turnedAway=%d returning=%d reliefCopy=%d warning=%.0f"),
-					Night, Admitted, Counter->ReturningCopies(), Returning, bReliefCopy, Remaining);
-		}
-		else SetStage(EStage::Close, 6 * 60);
-	}
+	if (Done == Visits) OpenClosingGate();
 	else if (Done == 2)
 	{
 		SetStage(EStage::Pump, 23 * 60 + 57);
@@ -1185,6 +1196,58 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 		SetStage(EStage::BetweenVisits, 22 * 60 + 62 * Done - 8);
 		Remaining = 6.;
 	}
+}
+
+void FS47MidnightShift::OpenClosingGate()
+{
+	// HUNT CHAIN GATE (loop audit 7 Dec). d312: a hunt only when a copy was admitted at the till.
+	// G-03 (turned-away copies return) and G-07 (admitted relief copy) add threats here, each behind its own switch.
+	// The timecard chain (G-02, G-05, G-06) also touches this gate: add beside these lines, do not reorder them.
+	const int32 Admitted=Counter->EscapedAliens();
+	const int32 Returning=ReturningThreat(*Counter, Night);
+	const bool bReliefCopy=FS47MidnightStation::ReliefCopyHunts() && Station->ReliefCopyInside();
+	// G-13 (s47.caliche.ContractEnding): the final night's audit is taken as the last customer leaves, and something always comes.
+	const bool bFinale=FinalNight();
+	if (bFinale)
+	{
+		FinaleMarks=DeskMarks(true);
+		const bool bTaken=!FS47MidnightStation::HandedOverClean(FinaleMarks);
+		TArray<FString> Closed=Counter->ClosedAccounts();
+		if (CVarCopyClaimsAccount.GetValueOnGameThread()!=0) for (const FString& Account:Counter->AccountsClaimedByServedCopies()) Closed.AddUnique(Account);
+		TArray<FString> Names;
+		for (const FString& Account:Closed)
+		{
+			const FString Name=FS47MidnightCounter::AccountHolder(Account);
+			if (!Name.IsEmpty() && Names.Num()<3) Names.Add(Name);
+		}
+		FString Faces;
+		for (int32 I=0;I<Names.Num();++I) Faces+=(I==0 ? FString() : I==Names.Num()-1 ? FString(TEXT(" and ")) : FString(TEXT(", ")))+Names[I];
+		Station->SetContractFinale(FinaleMarks,bTaken,Faces,WrongReliefs>0 || Station->WrongReliefAdmitted());
+		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: handover audit night=%d marks=%d allowed=%d taken=%d closed=%d faces=%d uniform=%d huntsSurvived=%d"),
+			Night, FinaleMarks, FS47MidnightStation::MarksAllowed, bTaken, Closed.Num(), Names.Num(), WrongReliefs>0 || Station->WrongReliefAdmitted(), HuntsSurvived);
+	}
+	if (Admitted > 0 || Returning > 0 || bReliefCopy || bFinale)
+	{
+		SetStage(EStage::Prepare, 5 * 60);
+		Station->SetOutWarningSensor();
+		Remaining = (Admitted > 0 ? WarningSeconds : ChainWarningSeconds) + ((bOwnAlarm || bBoughtAlarm) ? 15. : 0.);
+		if (bOwnAlarm || bBoughtAlarm) Station->RingDispatchPhone();
+		FString Review = Admitted > 0
+			? FString::Printf(TEXT("County review: %d %s made it through the till."),Admitted,Admitted==1 ? TEXT("copy") : TEXT("copies"))
+			: FString(TEXT("County review: every copy was stopped at the till."));
+		if (Returning > 0)
+			Review += FString::Printf(TEXT(" %d you turned away never left the lot. One is walking back."),Counter->ReturningCopies());
+		if (bReliefCopy)
+			Review += TEXT(" The relief you signed into the service bay is not on the roster. It has not moved since.");
+		if (bFinale)
+			Review = FString::Printf(TEXT("Handover audit: %d %s against the desk, %d allowed. Something is coming to sign for this station before the day driver does. "),
+				FinaleMarks, FinaleMarks==1 ? TEXT("mark") : TEXT("marks"), FS47MidnightStation::MarksAllowed) + Review;
+		M->UI->Alert(Review + TEXT(" Secure the storefront and service bay. The portable alarm on the counter fits either entrance pad."),6.f);
+		if (Returning > 0 || bReliefCopy)
+			UE_LOG(LogTemp, Display, TEXT("S47 Midnight: hunt chain gate night=%d admitted=%d turnedAway=%d returning=%d reliefCopy=%d warning=%.0f"),
+				Night, Admitted, Counter->ReturningCopies(), Returning, bReliefCopy, Remaining);
+	}
+	else SetStage(EStage::Close, 6 * 60);
 }
 
 FString FS47MidnightShift::FuelTicket(bool Claim) const
@@ -1547,6 +1610,19 @@ void FS47MidnightShift::Finish(bool Caught)
 		}
 		// A hunt raised by the chain alone (G-03, G-07) counts as a survived hunt too; with the switches off it never happens.
 		if (Counter->EscapedAliens() > 0 || Station->HuntExtraThreats() > 0) ++HuntsSurvived;
+		// G-13 record for the handover audit: a wrong badge signed in, copies stopped with the pistol. Data only; the audit reads it.
+		WrongReliefs += Station->WrongReliefAdmitted() ? 1 : 0;
+		CopiesShot += Counter->AliensStopped();
+	}
+	// G-13 (s47.caliche.ContractEnding): signing the final night ends the contract. The card stays on that night with the outcome.
+	const bool bContractEnds = bPassed && FinalNight();
+	if (bContractEnds)
+	{
+		if (FinaleMarks < 0) FinaleMarks = DeskMarks(false);
+		ContractEnd = FS47MidnightStation::HandedOverClean(FinaleMarks) ? EContractEnd::Clean : EContractEnd::Taken;
+		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: contract ended night=%d outcome=%s marks=%d allowed=%d closed=%d watcher=%d wrongReliefs=%d copiesShot=%d huntsSurvived=%d"),
+			Night, ContractEnd == EContractEnd::Clean ? TEXT("clean") : TEXT("taken"), FinaleMarks, FS47MidnightStation::MarksAllowed,
+			ClosedAtClockIn.Num(), WatcherStep, WrongReliefs, CopiesShot, HuntsSurvived);
 	}
 	if (bPassed) Attempt = 0;
 	else if (CVarRetryReshuffle.GetValueOnGameThread() != 0 && bCanWrite && !bCountyFloor)
@@ -1556,7 +1632,7 @@ void FS47MidnightShift::Finish(bool Caught)
 		const bool bStamped = StampAttempt(ProfileFile(), Attempt);
 		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: retry reshuffle armed night=%d attempt=%d stamped=%d"), Night, Attempt, bStamped);
 	}
-	if (bPassed && !WriteProgress(Night + 1)) SaveNotice = TEXT("Next shift is available now. This device could not save your timecard.");
+	if (bPassed && !WriteProgress(bContractEnds ? Night : Night + 1)) SaveNotice = TEXT("Next shift is available now. This device could not save your timecard.");
 	M->UI->Close();
 	OpenReport();
 }
@@ -1604,14 +1680,115 @@ void FS47MidnightShift::OpenReport()
 	if (bBoughtAlarm) Rows.Add(Forms::Note(bPassed ? TEXT("Forecourt bell installed. $2.50 charged to the reserve.") : TEXT("Equipment order voided with this shift.")));
 	if (Night == 3 && bPassed) Rows.Add(Forms::Ink(TEXT("THIRD SHIFT SIGN-OFF   /   Your relief has signed off the trial period. The station offers you the regular night desk.")));
 	if (!SaveNotice.IsEmpty()) Rows.Add(Forms::Note(SaveNotice));
-	const auto Next=Forms::PaperKey(Action(bPassed ? TEXT("Work the next shift") : TEXT("Retry this shift"), [Weak] { if (auto S = Weak.Pin()) {
-		if (S->bPassed) ++S->Night;
-		S->BeginNight();
-	} }));
 	const auto Title=Forms::PaperKey(Button(TEXT("Return to title"), [Weak] { if (auto S = Weak.Pin()) S->M->Flow->ToTitle(); }));
-	M->UI->Open(Forms::Form(M->UI,Forms::EForm::Timecard,TEXT("CALICHE MOTOR SERVICE  /  CLOSING SHEET"),
-		bPassed ? TEXT("SIGNED") : TEXT("RETRY"),Col(Rows),Two(Title,Next),{}));
+	// G-13: the signed final night is the contract's closing sheet: the outcome and the audit on top, a new contract instead of overtime.
+	const bool bEnded = bPassed && ContractEnd != EContractEnd::None && FS47MidnightStation::ContractEndingOn();
+	if (bEnded)
+	{
+		const TArray<FString> Audit = AuditLines(FinaleMarks);
+		Rows[0] = Forms::Ink(FS47MidnightStation::EndingHeadline(ContractEnd == EContractEnd::Clean, Station->PayrollPunch()));
+		Rows.Insert(Forms::Note(Audit[1]), 1);
+		Rows.Insert(Forms::Ink(Audit[0]), 1);
+		const auto NewContract=Forms::PaperKey(Action(TEXT("Start a new contract"), [Weak] { if (auto S = Weak.Pin()) S->StartNewContract(); }));
+		M->UI->Open(Forms::Form(M->UI,Forms::EForm::Timecard,TEXT("CALICHE MOTOR SERVICE  /  CONTRACT CLOSED"),
+			ContractEnd == EContractEnd::Clean ? TEXT("HANDED OVER") : TEXT("DAY SHIFT TAKEN"),Col(Rows),Two(Title,NewContract),{}));
+		UE_LOG(LogTemp, Display, TEXT("S47 Midnight contract closing sheet: outcome=%s marks=%d punch=%03d"),
+			ContractEnd == EContractEnd::Clean ? TEXT("clean") : TEXT("taken"), FinaleMarks, Station->PayrollPunch());
+	}
+	else
+	{
+		const auto Next=Forms::PaperKey(Action(bPassed ? TEXT("Work the next shift") : TEXT("Retry this shift"), [Weak] { if (auto S = Weak.Pin()) {
+			if (S->bPassed) ++S->Night;
+			S->BeginNight();
+		} }));
+		M->UI->Open(Forms::Form(M->UI,Forms::EForm::Timecard,TEXT("CALICHE MOTOR SERVICE  /  CLOSING SHEET"),
+			bPassed ? TEXT("SIGNED") : TEXT("RETRY"),Col(Rows),Two(Title,Next),{}));
+	}
 	UE_LOG(LogTemp, Display, TEXT("S47 Midnight closing sheet: night=%d customers=%d returned=%d work=%d missing=%d passed=%d sales=%d net=%d quota=%d fleetLoss=%d stockLoss=%d falseRefusals=%d"), Night, Counter->Completed(), Counter->EscapedAliens(), Station->WorkDone(), bCaught, bPassed, Counter->SalesCents(), NetTill(), Counter->QuotaCents(), PlateLoss, Counter->StockLossCents()+Station->AisleLossCents(), Counter->WrongRefusals());
+}
+
+// ---- G-13 contract ending (s47.caliche.ContractEnding) ----
+bool FS47MidnightShift::FinalNight() const
+{
+	return FS47MidnightStation::ContractEndingOn() && Night == FS47MidnightStation::FinalNight;
+}
+
+int32 FS47MidnightShift::DeskMarks(bool bIncludeTonight) const
+{
+	// The signed record, and with bIncludeTonight what tonight's signature would add: shot locals and claimed faces, a look at the eyes,
+	// a wrong badge signed in, copies stopped with the pistol.
+	TArray<FString> Closed = ClosedAtClockIn;
+	int32 Step = WatcherStep, Reliefs = WrongReliefs, Shot = CopiesShot;
+	if (bIncludeTonight)
+	{
+		for (const FString& Account : Counter->ClosedAccounts()) Closed.AddUnique(Account);
+		if (CVarCopyClaimsAccount.GetValueOnGameThread() != 0)
+			for (const FString& Account : Counter->AccountsClaimedByServedCopies()) Closed.AddUnique(Account);
+		if (FS47MidnightStation::WatcherNights()) Step = FS47MidnightStation::NextWatcherStep(Step, Station->WatcherSeenTonight());
+		Reliefs += Station->WrongReliefAdmitted() ? 1 : 0;
+		Shot += Counter->AliensStopped();
+	}
+	return FS47MidnightStation::DeskMarks(Closed.Num(), FS47MidnightStation::WatcherNights() ? Step : 0, Reliefs, Shot);
+}
+
+TArray<FString> FS47MidnightShift::AuditLines(int32 Marks) const
+{
+	const int32 Step = FS47MidnightStation::WatcherNights() ? WatcherStep : 0;
+	return {
+		FString::Printf(TEXT("Handover audit: %d %s against the desk. %d or fewer hands the station over clean."),
+			Marks, Marks == 1 ? TEXT("mark") : TEXT("marks"), FS47MidnightStation::MarksAllowed),
+		FString::Printf(TEXT("Accounts closed on your watch %d   /   Red points %s   /   Wrong badges signed in %d   /   Copies stopped with the pistol %d   /   Hunts survived %d"),
+			ClosedAtClockIn.Num(), *FS47MidnightStation::WatcherPlace(Step, FS47MidnightStation::WatcherCameraOnly(Night)), WrongReliefs, CopiesShot, HuntsSurvived)
+	};
+}
+
+void FS47MidnightShift::OpenContractClosed()
+{
+	// Continue on a finished contract: its closing sheet again, then a new contract or the title. No overtime tail.
+	using namespace S47Kit;
+	namespace Forms=S47MidnightForms;
+	const TWeakPtr<FS47MidnightShift> Weak = AsShared();
+	const bool bClean = ContractEnd == EContractEnd::Clean;
+	const TArray<FString> Audit = AuditLines(FMath::Max(0, FinaleMarks));
+	TArray<FW> Rows = {
+		Forms::Ink(FS47MidnightStation::EndingHeadline(bClean, Station->PayrollPunch())),
+		Forms::Ink(Audit[0]),
+		Forms::Note(Audit[1]),
+		Forms::Note(TEXT("This timecard is closed. Start a new contract to work the night desk again."))
+	};
+	if (!SaveNotice.IsEmpty()) Rows.Add(Forms::Note(SaveNotice));
+	const auto Title=Forms::PaperKey(Button(TEXT("Return to title"), [Weak] { if (auto S = Weak.Pin()) S->M->Flow->ToTitle(); }));
+	const auto NewContract=Forms::PaperKey(Action(TEXT("Start a new contract"), [Weak] { if (auto S = Weak.Pin()) S->StartNewContract(); }));
+	M->UI->Open(Forms::Form(M->UI,Forms::EForm::Timecard,TEXT("CALICHE MOTOR SERVICE  /  CONTRACT CLOSED"),
+		bClean ? TEXT("HANDED OVER") : TEXT("DAY SHIFT TAKEN"),Col(Rows),Two(Title,NewContract),{}));
+	UE_LOG(LogTemp, Display, TEXT("S47 Midnight: closed contract card opened outcome=%s marks=%d night=%d"), bClean ? TEXT("clean") : TEXT("taken"), FinaleMarks, Night);
+}
+
+void FS47MidnightShift::StartNewContract()
+{
+	// A fresh card: new seed, night 1, nothing carried from the finished contract.
+	Seed = FMath::Rand();
+	Night = 1;
+	HuntsSurvived = 0;
+	ClosedAtClockIn.Reset();
+	OpeningFloat = 300;
+	bOwnAlarm = false;
+	CountyReply = ES47CountyReply::Unanswered;
+	SignedTokens = SignedPins = 0;
+	Poster->Signed = FS47PosterPrint();
+	SignedPayroll.Reset();
+	SignedStock = FS47MidnightStockTake();
+	DeathNotices.Reset();
+	WatcherStep = 0;
+	HealthCapAtClockIn = 100;
+	Attempt = 0;
+	WrongReliefs = CopiesShot = 0;
+	ContractEnd = EContractEnd::None;
+	FinaleMarks = -1;
+	SaveNotice.Reset();
+	if (bCanWrite && !WriteProgress(Night)) SaveNotice = TEXT("Timecard could not be saved on this device.");
+	UE_LOG(LogTemp, Display, TEXT("S47 Midnight: new contract seed=%d night=%d"), Seed, Night);
+	BeginNight();
 }
 
 void FS47MidnightShift::FScoreDeck::Clear()
@@ -1778,7 +1955,7 @@ FString FS47MidnightShift::Objective() const
 		case EStage::Pump: return TEXT("Note the plate before the driver leaves. Verify the fleet charge at the terminal by clock-out. Held charges cost $1.50.");
 		case EStage::Dispatch: return TEXT("Answer the phone on the counter.");
 		case EStage::Prepare: return FString::Printf(TEXT("Secure the doors. The portable alarm on the counter fits either entrance pad. %d s until contact."), FMath::Max(0, FMath::CeilToInt(Remaining)));
-		case EStage::Hunt: return FS47MidnightStation::GazeHunt(Night,HuntsSurvived)
+		case EStage::Hunt: return (FS47MidnightStation::GazeHunt(Night,HuntsSurvived) || (FinalNight() && HuntsSurvived>=2))
 			? TEXT("The clicks stop when you look at it. The service-bay bell rings at the till.")
 			: TEXT("Someone is back. Take cover behind the parts cabinets or draw it to the shop bell.");
 		case EStage::Close: return TEXT("Finish any shop work, then take your closing sheet to the day driver at the road-side pump.");

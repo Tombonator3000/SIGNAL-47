@@ -71,6 +71,11 @@ namespace
 		TEXT("G-05: 1 the red eyes by the road come every night without a knock, one step nearer (road, pump island, window, door) for each signed night the clerk looked at them; from night 7 only the station watch shows them, and the hunt starts where they stand. 0 as d312 (eyes on nights 1 and 2 only, by the road)."));
 	TAutoConsoleVariable<int32> CVarCalicheCarryInjury(TEXT("s47.caliche.CarryInjury"),1,
 		TEXT("G-06: 1 hits taken tonight leave a stiff shoulder on the timecard: next night starts with a lower health limit until the first-aid tin is used. 0 as d312 (full health every night)."));
+	// G-13 (Tom 7 Dec, "Utvid men må ha slutt poenget/win state"). Read where it acts; 0 keeps the 13-night contract and its overtime.
+	TAutoConsoleVariable<int32> CVarCalicheContractEnding(TEXT("s47.caliche.ContractEnding"),1,
+		TEXT("G-13: 1 on night 10 the contract is extended to 15 shifts with a handover audit; night 14 brings back the knock, the tall clerk and the outage; ")
+		TEXT("night 15 always ends in a hunt built from the contract (accounts closed, where the eyes stand, wrong badges, hunts survived) and the audit decides ")
+		TEXT("between a clean handover and the day shift taken by whoever wears the clerk's punch. No overtime; a new contract instead. 0 as d312 (13 nights, then overtime)."));
 	bool CalicheEchoNights() { return CVarCalicheEchoNights.GetValueOnGameThread()!=0; }
 	bool CalicheNight13Mirror() { return CVarCalicheNight13Mirror.GetValueOnGameThread()!=0; }
 }
@@ -546,7 +551,8 @@ struct FS47MidnightStation::FState
 	{
 		// G-10 (s47.caliche.EchoNights): night 7 repeats the night-3 knock.
 		// G-05 (s47.caliche.WatcherNights): the roadside eyes come every night without a knock, not only nights 1 and 2.
-		const bool bKnockNight=FS47MidnightStation::BinKnockNight(Night,CalicheEchoNights());
+		// G-13 (s47.caliche.ContractEnding): night 14 knocks too.
+		const bool bKnockNight=FS47MidnightStation::BinKnockNight(Night,CalicheEchoNights()) || FS47MidnightStation::ReturnNight(Night,FS47MidnightStation::ContractEndingOn());
 		const bool bWatcher=FS47MidnightStation::WatcherNights();
 		if((Night>3 && !bKnockNight && !bWatcher) || !YardLid.IsValid()) return;
 		if(bKnockNight)
@@ -659,7 +665,8 @@ struct FS47MidnightStation::FState
 			}
 			PoseYardLid(BinKnock>7.55 ? 7.*FMath::Abs(FMath::Sin((8.-BinKnock)*23.)) : 0.);
 		}
-		const bool bVisitLid=BinVisit==EBin::Open || (BinVisit==EBin::Left && SawBinVisitor && FS47MidnightStation::BinKnockNight(RosterNight,CalicheEchoNights()));
+		const bool bVisitLid=BinVisit==EBin::Open || (BinVisit==EBin::Left && SawBinVisitor && (FS47MidnightStation::BinKnockNight(RosterNight,CalicheEchoNights())
+			|| FS47MidnightStation::ReturnNight(RosterNight,FS47MidnightStation::ContractEndingOn())));
 		if(BinVisit!=EBin::Rattling)
 		{
 			const double Angle=bVisitLid || Waste==EWaste::Tossing ? 100. : 0.;
@@ -991,6 +998,10 @@ struct FS47MidnightStation::FState
 	int32 ExpectedBadge=0, ShownBadge=0;
 	ES47CountyReply CountyVisitor=ES47CountyReply::Unanswered;
 	bool ReliefCalled=false, ReliefDecided=false, ReliefAdmitted=false;
+	// G-13: the handover audit on the final night (FinaleMarks -1 = no finale tonight).
+	int32 FinaleMarks=-1;
+	bool bFinaleTaken=false, bFinaleUniform=false;
+	FString FinaleFaces;
 	// G-07: an admitted relief copy stays standing in the bay (decided with s47.caliche.ReliefCopyHunts on).
 	bool bReliefCopyStays=false, bReliefCopyInBay=false;
 	int32 HuntExtra=0;
@@ -3396,8 +3407,11 @@ void FS47MidnightStation::StartShiftEvents(int32 Seed,int32 Night)
 	// One of the existing power calls, fixed for this card. Neither slot overlaps the payroll visits.
 	// G-10 (s47.caliche.EchoNights): the tall clerk comes on 3 and again on 11; the second visit waits behind the counter.
 	const bool bEcho=CalicheEchoNights();
-	S.Double=TallClerkNight(Seed,Night,bEcho) ? FState::EDouble::Armed : FState::EDouble::Dormant;
-	const bool bCounterDouble=bEcho && Night==11;
+	// G-13 (s47.caliche.ContractEnding): night 14 brings the tall clerk back behind the counter after the outage.
+	const bool bReturn=ReturnNight(Night,ContractEndingOn());
+	S.Double=(TallClerkNight(Seed,Night,bEcho) || bReturn) ? FState::EDouble::Armed : FState::EDouble::Dormant;
+	const bool bCounterDouble=(bEcho && Night==11) || bReturn;
+	if(bReturn) UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: contract night 14, knock, outage and tall clerk behind the counter"));
 	S.DoubleHome=bCounterDouble ? FState::DoubleCounterSpot() : FState::DoubleSpot();
 	S.DoubleHomeYaw=bCounterDouble ? -90. : 180.;
 	// Two optional gaps in the early roster. Fixed county shifts and adjacent nights remain free.
@@ -3442,14 +3456,18 @@ void FS47MidnightStation::CallMorningRide()
 		S.M->Web->CollidersMutable(TEXT("road")).Add(Body);
 	}
 	// G-11 (s47.caliche.Night13Mirror): on the last contract morning the driver wears station coveralls and the clerk's own punch.
-	const bool bMirror=MirrorDriverNight(S.RosterNight,CalicheNight13Mirror());
+	// G-13: on the final night the audit decides: a taken day shift sends the mirrored driver, a clean one the county's own.
+	const bool bFinale=S.FinaleMarks>=0;
+	const bool bMirror=(!bFinale && MirrorDriverNight(S.RosterNight,CalicheNight13Mirror())) || (bFinale && S.bFinaleTaken);
 	MakeFigure(S.M->Web,S.MorningDriver,bMirror ? 0 : 4,false);
 	S.MorningDriver.At=XZ(MorningRide.Aim);
 	S.MorningDriver.Yaw=180.;
 	S.MorningDriver.Draw(S.M->Player,false);
 	if(!bMirror)
 	{
-		S.Say(TEXT("Your ride is here. The day driver waits beside the sedan at the road-side pump."));
+		S.Say(bFinale ? TEXT("Your ride is here. The day driver waits at the road-side pump with the county handover sheet and an envelope with your name typed on it.")
+			: TEXT("Your ride is here. The day driver waits beside the sedan at the road-side pump."));
+		if(bFinale) UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: handover morning, county driver, marks %d"),S.FinaleMarks);
 		return;
 	}
 	const double DriverFloor=S.M->Player->GroundAt(MorningRide.Aim.X,MorningRide.Aim.Z,4.5);
@@ -3463,7 +3481,8 @@ void FS47MidnightStation::CallMorningRide()
 	S.MorningBadgeText->SetTextRenderColor(FColor(34,28,19));
 	S.MorningBadgeText->SetWorldLocationAndRotation(S47Three::ToUE(Chest+FVector(-.005,.03,0)),FRotator(0,180,0));
 	S.MorningBadgeText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	S.Say(FString::Printf(TEXT("Your ride is here. The day driver waits at the road-side pump in station coveralls. His badge reads DESK %03d."),S.Punch));
+	S.Say(bFinale ? FString::Printf(TEXT("The day driver is already at the road-side pump in station coveralls. His badge reads DESK %03d. He has the day shift's keys."),S.Punch)
+		: FString::Printf(TEXT("Your ride is here. The day driver waits at the road-side pump in station coveralls. His badge reads DESK %03d."),S.Punch));
 	UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: night %d mirror, day driver in coveralls with badge DESK %03d"),S.RosterNight,S.Punch);
 }
 bool FS47MidnightStation::MorningRideInReach() const
@@ -3521,12 +3540,24 @@ bool FS47MidnightStation::DinerEditionInReach() const
 
 FString FS47MidnightStation::RosterHeading(int32 Night)
 {
-	return Night<=RosterLength ? FString::Printf(TEXT("NIGHT %d OF %d"),Night,RosterLength)
+	// G-13: from the extension night the card counts to 15.
+	const int32 Length=ContractLength(Night,ContractEndingOn());
+	return Night<=Length ? FString::Printf(TEXT("NIGHT %d OF %d"),Night,Length)
 		: FString::Printf(TEXT("OVERTIME SHIFT %d"),Night-RosterLength);
 }
 FString FS47MidnightStation::RosterResult(int32 Night, bool bPassed)
 {
 	if(!bPassed) return RosterHeading(Night)+TEXT("   /   No signature. Repeat this shift.");
+	// G-13: night 13 is no longer the end. The mirrored driver is the warning; the final sheet has its own headline.
+	if(ContractEndingOn() && Night==RosterLength)
+		return MirrorDriverNight(Night,CalicheNight13Mirror())
+			? TEXT("13 OF 15 SIGNED   /   The day driver signs for the roster under your own punch, in your coveralls. Two shifts remain. The county audits the desk after shift 15.")
+			: TEXT("13 OF 15 SIGNED   /   The relief driver takes the roster to the county office. Two shifts remain. The county audits the desk after shift 15.");
+	if(ContractEndingOn() && Night>RosterLength && Night<FinalNight)
+		return FString::Printf(TEXT("ROSTER   /   %d of %d shifts signed. Next shift: %d, the handover audit."),Night,FinalNight,Night+1);
+	if(ContractEndingOn() && Night==FinalNight) return TEXT("15 OF 15 SIGNED   /   Handover audit complete.");
+	if(ContractEndingOn() && Night>=ExtensionNight && Night<RosterLength)
+		return FString::Printf(TEXT("ROSTER   /   %d of %d shifts signed. Next shift: %d."),Night,FinalNight,Night+1);
 	if(Night==RosterLength && MirrorDriverNight(Night,CalicheNight13Mirror()))
 		return TEXT("13 OF 13 SIGNED   /   The day driver signs for the roster under your own punch. He takes it to the county office in your coveralls. Your contract is complete. Further shifts are overtime.");
 	if(Night==RosterLength) return TEXT("13 OF 13 SIGNED   /   The relief driver takes the finished roster to the county office. Your contract is complete. Further shifts are overtime.");
@@ -3535,7 +3566,8 @@ FString FS47MidnightStation::RosterResult(int32 Night, bool bPassed)
 }
 bool FS47MidnightStation::BreakerDue(int32 Night)
 {
-	return Night%4==3 || Night==RosterLength;
+	// G-13: night 14 loses the shop circuit too (15 already does, 15%4==3).
+	return Night%4==3 || Night==RosterLength || ReturnNight(Night,ContractEndingOn());
 }
 bool FS47MidnightStation::BinKnockNight(int32 Night,bool bEcho) { return Night==3 || (bEcho && Night==7); }
 bool FS47MidnightStation::TallClerkNight(int32 Seed,int32 Night,bool bEcho)
@@ -3570,7 +3602,7 @@ FString FS47MidnightStation::NoticeText() const
 	const auto& S=*State;
 	TArray<FString> Notes;
 	if(S.RosterNight==3) Notes.Add(TEXT("Yard round: the day driver heard knocking in the blue refuse hopper against the pump-side wall. Check its lid during a quiet minute."));
-	else if(BinKnockNight(S.RosterNight,CalicheEchoNights())) Notes.Add(TEXT("Yard round: knocking in the blue refuse hopper again. Same wall, same lid as night three. Nobody has emptied it since."));
+	else if(BinKnockNight(S.RosterNight,CalicheEchoNights()) || ReturnNight(S.RosterNight,ContractEndingOn())) Notes.Add(TEXT("Yard round: knocking in the blue refuse hopper again. Same wall, same lid as night three. Nobody has emptied it since."));
 	if(S.RosterNight==6) Notes.Add(TEXT("Front door sensor is live. If it chirps, check the departing shopper for a receipt."));
 	if(S.RosterNight==1)
 		Notes.Add(TEXT("First night. Start with a driver's card and the county file. Ask about the run before you bag their groceries."));
@@ -5081,13 +5113,17 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	auto& S=*State;
 	// Hunt chain (G-03, G-07): extra threats come only from their switches; with both off this is the d312 hunt.
 	bReliefInside=bReliefInside && S.bReliefCopyStays && (S.ReliefWorker.Root.IsValid() || S.ReliefWorker.Static.IsValid());
-	const int32 Extra=FMath::Max(0,Returned)+(bReliefInside ? 1 : 0);
+	// G-13: the handover audit adds its own hunters on the final night (one, two when the desk has too many marks).
+	const bool bFinale=S.FinaleMarks>=0;
+	const int32 Finale=bFinale ? FinaleThreats(S.FinaleMarks) : 0;
+	const int32 Extra=FMath::Max(0,Returned)+(bReliefInside ? 1 : 0)+Finale;
 	if(!S.On || Escaped+Extra<=0 || S.Threats || S.Caught) return;
 	S.Threats=Escaped+Extra;
 	S.HuntExtra=Extra;
-	S.GazeSensitive=GazeHunt(Night,HuntsSurvived);
+	// The finale remembers the hunts the clerk survived: one brings the second hunter, two make it watch your gaze on any night.
+	S.GazeSensitive=GazeHunt(Night,HuntsSurvived) || (bFinale && HuntsSurvived>=2);
 	// A hunt raised only by the chain is one body and short; the second hunter stays with admitted copies.
-	S.Duo=HuntsSurvived>=1 && Escaped>0;
+	S.Duo=HuntsSurvived>=1 && (Escaped>0 || bFinale);
 	if(S.RemotePresent && !S.Duo && !S.GazeSensitive) S.Crew.Begin(S.ClerkHealth);
 	if(S.Duo)
 	{
@@ -5117,6 +5153,7 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	const bool bWatchersLeft=!S.CopyWatchers.IsEmpty();
 	S.ClearCopyWatchers();
 	S.HuntTime=Escaped>0 ? 26+FMath::Min(S.Threats-1,4)*6 : 18;
+	if(bFinale) S.HuntTime=30+FMath::Min(S.Threats-1,3)*6;
 	S.HasLast=false; S.Repath=0; S.Lost=0; S.PreviousPlayer=XZ(S.M->Player->Pos);
 	S.Footsteps={}; S.HeardRest=0.;
 	S.Search=DoorOutside; S.HuntGoal=DoorOutside;
@@ -5138,6 +5175,14 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 		Cause=FString::Printf(TEXT("Footsteps %s, where the red points stood."),*WatcherPlace(S.WatcherStep,WatcherCameraOnly(Night)));
 		Hide=TEXT(" Hide behind the blue parts cabinets or use their bell switch to draw it to the till.");
 	}
+	if(bFinale)
+	{
+		// G-13: the opening line reads the contract back to the clerk: where the eyes stood, the faces taken, the uniform let in.
+		Cause=FString::Printf(TEXT("Handover audit. Footsteps %s."),*WatcherPlace(S.WatcherStep,WatcherCameraOnly(Night)));
+		if(!S.FinaleFaces.IsEmpty()) Cause+=FString::Printf(TEXT(" It answers to %s."),*S.FinaleFaces);
+		if(S.bFinaleUniform) Cause+=TEXT(" A station uniform walks beside it.");
+		Hide=TEXT(" Hold out until the day driver comes. The blue parts cabinets and their bell switch are where they were.");
+	}
 	if(!Cause.IsEmpty())
 		Opening=Cause+(S.GazeSensitive ? FString(TEXT(" It clicks. Keep it in view. The bell switch on the back of the parts cabinets rings the shop till.")) : Hide);
 	if(bWatchersLeft) Opening=TEXT("The red points by the refuse hopper go out. ")+Opening;
@@ -5145,9 +5190,55 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	if(Extra>0)
 		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hunt chain start, admitted %d, returned %d, relief in bay %d, threats %d, hunter at %.2f,%.2f, %.0f s"),
 			Escaped,Returned,bReliefInside,S.Threats,S.Alien.At.X,S.Alien.At.Y,S.HuntTime);
+	if(bFinale)
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: finale hunt night=%d marks=%d taken=%d threats=%d duo=%d gaze=%d step=%d at=%.2f,%.2f time=%.0f"),
+			Night,S.FinaleMarks,S.bFinaleTaken,S.Threats,S.Duo,S.GazeSensitive,S.WatcherStep,S.Alien.At.X,S.Alien.At.Y,S.HuntTime);
 	S.Bell();
 }
 int32 FS47MidnightStation::HuntExtraThreats() const { return State->HuntExtra; }
+
+// ---- G-13 contract ending (s47.caliche.ContractEnding) ----
+bool FS47MidnightStation::ContractEndingOn() { return CVarCalicheContractEnding.GetValueOnGameThread()!=0; }
+int32 FS47MidnightStation::ContractLength(int32 Night,bool bEnding) { return bEnding && Night>=ExtensionNight ? FinalNight : RosterLength; }
+bool FS47MidnightStation::ReturnNight(int32 Night,bool bEnding) { return bEnding && Night==FinalNight-1; }
+int32 FS47MidnightStation::DeskMarks(int32 ClosedAccounts,int32 WatcherStep,int32 WrongReliefs,int32 CopiesShot)
+{
+	return FMath::Max(0,FMath::Max(0,ClosedAccounts)+FMath::Clamp(WatcherStep,0,MaxWatcherStep)+FMath::Max(0,WrongReliefs)-FMath::Max(0,CopiesShot));
+}
+FString FS47MidnightStation::EndingHeadline(bool bClean,int32 Punch)
+{
+	return bClean
+		? TEXT("HANDED OVER CLEAN   /   The day driver counts the drawer, checks your punch against the county card and signs. The station is his at six. Your contract is closed. Go home.")
+		: FString::Printf(TEXT("DAY SHIFT TAKEN   /   The day driver signs the drawer under DESK %03d, your punch, in your coveralls. The county has him on file for the day desk. Your card is not needed. Nobody asks which of you clocks out."),Punch);
+}
+void FS47MidnightStation::SetContractFinale(int32 AuditMarks,bool bTaken,const FString& TakenFaces,bool bUniform)
+{
+	auto& S=*State;
+	S.FinaleMarks=FMath::Max(0,AuditMarks); S.bFinaleTaken=bTaken; S.FinaleFaces=TakenFaces; S.bFinaleUniform=bUniform;
+}
+bool FS47MidnightStation::WrongReliefAdmitted() const
+{
+	const auto& S=*State;
+	return S.ExpectedBadge && S.ReliefDecided && S.ReliefAdmitted && S.ShownBadge!=S.ExpectedBadge && S.CountyVisitor==ES47CountyReply::Unanswered;
+}
+void FS47MidnightStation::EndingSelfTest(TFunctionRef<void(bool,const FString&)> Check)
+{
+	bool Off=true, On=true;
+	for(int32 Night=1;Night<=20;++Night)
+	{
+		Off&=ContractLength(Night,false)==RosterLength && !ReturnNight(Night,false);
+		On&=ContractLength(Night,true)==(Night>=ExtensionNight ? FinalNight : RosterLength) && ReturnNight(Night,true)==(Night==14);
+	}
+	// Marks: accounts + eyes + wrong badges - copies shot, never below zero; three or fewer hand over clean.
+	On&=DeskMarks(0,0,0,0)==0 && DeskMarks(2,1,0,0)==3 && HandedOverClean(3) && !HandedOverClean(4) && DeskMarks(1,3,1,0)==5
+		&& DeskMarks(1,3,1,2)==3 && DeskMarks(0,0,0,5)==0 && DeskMarks(0,9,0,0)==MaxWatcherStep && FinaleThreats(3)==1 && FinaleThreats(4)==2;
+	const FString Clean=EndingHeadline(true,512), Taken=EndingHeadline(false,512);
+	On&=Clean.StartsWith(TEXT("HANDED OVER CLEAN")) && Taken.StartsWith(TEXT("DAY SHIFT TAKEN")) && Taken.Contains(TEXT("DESK 512"));
+	for(const TCHAR* Word:{TEXT("dale"),TEXT("grey"),TEXT("jeep"),TEXT("ford"),TEXT("colour"),TEXT("silhouette"),TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("cable"),TEXT("thermos"),TEXT("47")})
+		On&=!Clean.Contains(Word) && !Taken.Contains(Word);
+	Check(Off,TEXT("Caliche contract ending off: 13 nights, no return night"));
+	Check(On,TEXT("Caliche contract ending on: 13 nights become 15 from night 10, night 14 returns, audit marks and two outcomes"));
+}
 
 // ---- Timecard chain (loop audit 7 Dec): G-05 watcher steps and G-06 carried injury ----
 int32 FS47MidnightStation::DeskPunch(int32 Seed,int32 Night)
@@ -5264,6 +5355,8 @@ void FS47MidnightStation::TimecardChainSelfTest(TFunctionRef<void(bool,const FSt
 		}
 	Check(Punches,TEXT("Caliche desk punch: three digits, the same for a seed and night, never reads 47"));
 	Check(Injury && Cap==100,FString::Printf(TEXT("Caliche carried injury: half the worst damage stays, never below %d; unhurt nights heal it to 100 in %d nights"),MinCarriedHealth,Nights));
+	// G-13 rides on this registered test so the HUD self-test list needs no new entry.
+	EndingSelfTest(Check);
 }
 bool FS47MidnightStation::ReliefCopyHunts() { return CVarCalicheReliefCopyHunts.GetValueOnGameThread()!=0; }
 bool FS47MidnightStation::ReliefCopyInside() const
