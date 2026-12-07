@@ -71,6 +71,14 @@ namespace
 	TAutoConsoleVariable<int32> CVarCopyClaimsAccount(TEXT("s47.caliche.CopyClaimsAccount"),1,
 		TEXT("G-02: 1 a copy rung up at the till takes the account whose face it wore: the county closes it when the shift is signed and the next timecard carries the death notice. ")
 		TEXT("At least four of the eight accounts always stay open. 0 = a served copy leaves no record (d312)."));
+	// G-12. Read when a night is lost and when the next attempt draws its roster; 0 replays the same customers (d312).
+	TAutoConsoleVariable<int32> CVarRetryReshuffle(TEXT("s47.caliche.RetryReshuffle"),1,
+		TEXT("G-12: 1 a lost night writes an attempt number on the timecard and the retry draws a new roster from the contract seed mixed with it: ")
+		TEXT("who comes, which of them are copies and their mismatches change. Attempt 0 is the contract roster. 0 = a retry replays the same night (d312)."));
+	FString RetryNotice(int32 Attempt)
+	{
+		return FString::Printf(TEXT("Attempt %d at this shift. The county reissued tonight's run sheet. The faces you remember are not the ones coming."), Attempt + 1);
+	}
 	// Warning before a hunt raised only by the chain (no copy admitted at the till).
 	constexpr double ChainWarningSeconds = 30.;
 	// G-03 and G-07 threats at the closing gate. Kept in one place so the timecard chain (G-02, G-05, G-06) can sit beside it.
@@ -171,6 +179,11 @@ namespace
 		TArray<FString> DeathNotices;
 		int32 WatcherStep = 0;
 		int32 HealthCap = 100;
+		// G-12 retry attempt and the G-13 contract record (wrong badges admitted, copies shot, the ending). Missing = 0 / none.
+		int32 Attempt = 0;
+		int32 WrongReliefs = 0;
+		int32 CopiesShot = 0;
+		FString ContractEnd;
 	};
 	void ReadChain(const S47J::FObj& Card, const TArray<FString>& ClosedAccounts, FChainCard& Chain)
 	{
@@ -179,6 +192,23 @@ namespace
 			if (ClosedAccounts.Contains(Account) && !Chain.DeathNotices.Contains(Account) && Chain.DeathNotices.Num() < 8) Chain.DeathNotices.Add(Account);
 		Chain.WatcherStep = FMath::Clamp(S47J::Int(Card, TEXT("watcherStep")), 0, FS47MidnightStation::MaxWatcherStep);
 		Chain.HealthCap = FMath::Clamp(S47J::Int(Card, TEXT("healthCap"), 100), FS47MidnightStation::MinCarriedHealth, 100);
+		Chain.Attempt = FMath::Clamp(S47J::Int(Card, TEXT("attempt")), 0, FS47MidnightCounter::MaxAttempt);
+		Chain.WrongReliefs = FMath::Clamp(S47J::Int(Card, TEXT("wrongReliefs")), 0, 1000);
+		Chain.CopiesShot = FMath::Clamp(S47J::Int(Card, TEXT("copiesShot")), 0, 1000);
+		const FString End = S47J::Str(Card, TEXT("contractEnd"));
+		if (End == TEXT("clean") || End == TEXT("taken")) Chain.ContractEnd = End;
+	}
+
+	// G-12: a lost night stamps only its attempt number on the card on disk. Everything else stays as the last signature left it
+	// (the carried injury in particular is only stored by a signed card), so Continue after a loss gives the same next attempt.
+	bool StampAttempt(const FString& Path, int32 Attempt)
+	{
+		FString Text;
+		if (!FFileHelper::LoadFileToString(Text, *Path)) return false;
+		const auto Card = S47J::Read(Text);
+		if (S47J::Int(Card, TEXT("format")) != 1 || !S47J::Has(Card, TEXT("seed"))) return false;
+		if (Attempt > 0) S47J::Set(Card, TEXT("attempt"), Attempt); else Card->RemoveField(TEXT("attempt"));
+		return S47Saves::WriteAtomic(Path, S47J::Write(Card));
 	}
 
 	bool ReadCard(const FString& Path, int32& Seed, int32& Night, int32& Hunts, int32& FloatCents, bool& Alarm, TArray<FString>& ClosedAccounts, ES47CountyReply& Reply, int32& Tokens, int32& Pins, FS47PosterPrint& Poster, FString& Payroll, FS47MidnightStockTake& Stock, FChainCard& Chain)
@@ -254,6 +284,11 @@ bool FS47MidnightShift::WriteProgress(int32 NextNight)
 	if(!DeathNotices.IsEmpty()) S47J::Set(Card,TEXT("deathNotices"),DeathNotices);
 	if(WatcherStep>0) S47J::Set(Card,TEXT("watcherStep"),WatcherStep);
 	if(HealthCapAtClockIn<100) S47J::Set(Card,TEXT("healthCap"),HealthCapAtClockIn);
+	// G-12 / G-13: written only when set, so a card without them reads exactly as before.
+	if(Attempt>0) S47J::Set(Card,TEXT("attempt"),Attempt);
+	if(WrongReliefs>0) S47J::Set(Card,TEXT("wrongReliefs"),WrongReliefs);
+	if(CopiesShot>0) S47J::Set(Card,TEXT("copiesShot"),CopiesShot);
+	if(ContractEnd!=EContractEnd::None) S47J::Set(Card,TEXT("contractEnd"),FString(ContractEnd==EContractEnd::Clean ? TEXT("clean") : TEXT("taken")));
 	return S47Saves::WriteAtomic(ProfileFile(), S47J::Write(Card));
 }
 
@@ -271,6 +306,8 @@ void FS47MidnightShift::Begin()
 	const bool bRead = ReadCard(Path, Seed, Night, HuntsSurvived, OpeningFloat, bOwnAlarm, ClosedAtClockIn, CountyReply, SignedTokens, SignedPins, Poster->Signed, SignedPayroll, SignedStock, Chain);
 	if (!bRead) Chain = FChainCard();
 	DeathNotices = Chain.DeathNotices; WatcherStep = Chain.WatcherStep; HealthCapAtClockIn = Chain.HealthCap;
+	Attempt = Chain.Attempt; WrongReliefs = Chain.WrongReliefs; CopiesShot = Chain.CopiesShot;
+	ContractEnd = Chain.ContractEnd == TEXT("clean") ? EContractEnd::Clean : Chain.ContractEnd == TEXT("taken") ? EContractEnd::Taken : EContractEnd::None;
 	if (!bRead)
 	{
 		Seed = FMath::Rand();
@@ -370,7 +407,11 @@ void FS47MidnightShift::BeginNight()
 {
 	M->UI->Close(true);
 	if (Stage != EStage::Off) Station->Stop();
-	Counter->Start(Seed, Night, ClosedAtClockIn);
+	// G-12: a retried night draws its own roster; attempt 0 (every fresh or signed night) is the contract roster.
+	const int32 RosterAttempt = CVarRetryReshuffle.GetValueOnGameThread() != 0 ? Attempt : 0;
+	Counter->Start(Seed, Night, ClosedAtClockIn, RosterAttempt);
+	if (RosterAttempt > 0)
+		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: retry reshuffle night=%d attempt=%d roster=%s"), Night, RosterAttempt, *Counter->RosterKey());
 	LastRegisterSlip.Reset();
 	// A failed shift discards its unsigned reply. Only shift 13 carries a signed decision.
 	if (Night != 13) CountyReply = ES47CountyReply::Unanswered;
@@ -461,6 +502,8 @@ TArray<TPair<FString, bool>> FS47MidnightShift::TimecardChainLines() const
 {
 	// G-02 death notices and the G-06 stiff shoulder in ink, the G-05 day driver's note as a pencil note. Each line follows its own switch.
 	TArray<TPair<FString, bool>> Lines;
+	// G-12: a retried night says so, in ink, before anything else the card carries.
+	if (Attempt > 0 && CVarRetryReshuffle.GetValueOnGameThread() != 0) Lines.Emplace(RetryNotice(Attempt), true);
 	if (CVarCopyClaimsAccount.GetValueOnGameThread() != 0)
 		for (const FString& Account : DeathNotices) Lines.Emplace(FS47MidnightCounter::DeathNotice(Account), true);
 	const FString Watcher = FS47MidnightStation::WatcherNights() ? FS47MidnightStation::WatcherNotice(WatcherStep, FS47MidnightStation::WatcherCameraOnly(Night)) : FString();
@@ -1504,6 +1547,14 @@ void FS47MidnightShift::Finish(bool Caught)
 		}
 		// A hunt raised by the chain alone (G-03, G-07) counts as a survived hunt too; with the switches off it never happens.
 		if (Counter->EscapedAliens() > 0 || Station->HuntExtraThreats() > 0) ++HuntsSurvived;
+	}
+	if (bPassed) Attempt = 0;
+	else if (CVarRetryReshuffle.GetValueOnGameThread() != 0 && bCanWrite && !bCountyFloor)
+	{
+		// G-12: the retry of this night is the next attempt, on the card at once so Continue from the title gives the same draw.
+		Attempt = FMath::Min(Attempt + 1, FS47MidnightCounter::MaxAttempt);
+		const bool bStamped = StampAttempt(ProfileFile(), Attempt);
+		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: retry reshuffle armed night=%d attempt=%d stamped=%d"), Night, Attempt, bStamped);
 	}
 	if (bPassed && !WriteProgress(Night + 1)) SaveNotice = TEXT("Next shift is available now. This device could not save your timecard.");
 	M->UI->Close();

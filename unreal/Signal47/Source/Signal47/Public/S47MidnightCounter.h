@@ -42,7 +42,13 @@ class FS47MidnightCounter
 public:
 	static constexpr int32 CustomersPerShift = 6;
 
-	void Start(int32 Seed, int32 ShiftNumber = 1, const TArray<FString>& PriorClosed = {});
+	// Attempt (G-12, s47.caliche.RetryReshuffle): 0 draws the roster from the contract seed as always; a retried night passes its
+	// attempt number so who comes, which of them are copies and their mismatches change. Deterministic for a given attempt.
+	void Start(int32 Seed, int32 ShiftNumber = 1, const TArray<FString>& PriorClosed = {}, int32 Attempt = 0);
+	static constexpr int32 MaxAttempt = 999;
+	static int32 RetrySeed(int32 Seed, int32 Attempt, int32 Salt);
+	// One line per visit: account, mismatches, copied tag, visible tells. Two rosters are the same night only when their keys match.
+	FString RosterKey() const;
 	bool BeginCustomer();
 	bool HasCustomer() const { return bAtCounter; }
 	int32 Completed() const { return TicketsClosed; }
@@ -191,7 +197,7 @@ private:
 	bool bUsedFile = false;
 	FString LastDetail, QuestionOnFile, PendingStatement;
 	int32 ShownPhoto = INDEX_NONE;
-	void StartRoster(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed, bool bCopyRamp);
+	void StartRoster(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed, bool bCopyRamp, bool bQuiet = false);
 	bool PatienceOn() const;
 	void NotePatience();
 	FString PatienceCue;

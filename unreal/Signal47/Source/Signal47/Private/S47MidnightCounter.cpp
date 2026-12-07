@@ -101,12 +101,45 @@ namespace
 	constexpr int32 PatienceLimit = 4;
 }
 
-void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed)
+void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed, int32 Attempt)
 {
-	StartRoster(Seed, ShiftNumber, PriorClosed, CVarCopyRamp.GetValueOnAnyThread() != 0);
+	const bool bCopyRamp = CVarCopyRamp.GetValueOnAnyThread() != 0;
+	if (Attempt <= 0)
+	{
+		StartRoster(Seed, ShiftNumber, PriorClosed, bCopyRamp);
+		return;
+	}
+	// G-12 (s47.caliche.RetryReshuffle): attempt 0 is the contract seed. Each later attempt mixes its number into the seed and
+	// draws again with the next salt until the roster differs from the previous attempt's, so a retry never replays the same night.
+	StartRoster(Seed, ShiftNumber, PriorClosed, bCopyRamp, true);
+	FString Previous = RosterKey();
+	const int32 Last = FMath::Min(Attempt, MaxAttempt);
+	for (int32 Try = 1; Try <= Last; ++Try)
+	{
+		for (int32 Salt = 0; Salt < 16; ++Salt)
+		{
+			StartRoster(RetrySeed(Seed, Try, Salt), ShiftNumber, PriorClosed, bCopyRamp, Try < Last);
+			if (RosterKey() != Previous) break;
+		}
+		Previous = RosterKey();
+	}
 }
 
-void FS47MidnightCounter::StartRoster(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed, bool bCopyRamp)
+int32 FS47MidnightCounter::RetrySeed(int32 Seed, int32 Attempt, int32 Salt)
+{
+	return static_cast<int32>(HashCombineFast(GetTypeHash(Seed), GetTypeHash(0x52650000u + uint32(Attempt) * 16u + uint32(Salt))));
+}
+
+FString FS47MidnightCounter::RosterKey() const
+{
+	// Who comes, in which order, which of them are copies and which mismatches and tells they carry.
+	TArray<FString> Parts;
+	for (const FTicket& Visit : Tickets)
+		Parts.Add(FString::Printf(TEXT("%d.%d.%d%d%d"), Visit.AccountIndex, Visit.Discrepancies, Visit.CopyIndex, Visit.bSwappedClothes, Visit.bWrongTurn));
+	return FString::Join(Parts, TEXT(" "));
+}
+
+void FS47MidnightCounter::StartRoster(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed, bool bCopyRamp, bool bQuiet)
 {
 	*this = FS47MidnightCounter();
 	DutyDate += FTimespan::FromDays(FMath::Clamp(ShiftNumber, 1, 1000000) - 1);
@@ -164,7 +197,7 @@ void FS47MidnightCounter::StartRoster(int32 Seed, int32 ShiftNumber, const TArra
 	}
 	const FCopyPlan Plan = CopyPlan(ShiftNumber, bCopyRamp);
 	const int32 Intruders = Random.RandRange(Plan.Min, Plan.Max);
-	if (bCopyRamp && ShiftNumber >= 7)
+	if (bCopyRamp && ShiftNumber >= 7 && !bQuiet)
 		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: copy ramp night=%d copies=%d clothesTell=%d turnTell=%d"),
 			ShiftNumber, Intruders, Plan.bClothesTell, Plan.bTurnTell);
 	int32 FirstCopySlot = INDEX_NONE;
@@ -1506,5 +1539,37 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 		Check(Claims && MostClaimed == UE_ARRAY_COUNT(Accounts) - MinLivingAccounts,
 			FString::Printf(TEXT("Midnight claimed accounts: served copies close their accounts, capped at %d of %d over 60 contracts; locals every night, night one opens on a local"),
 				UE_ARRAY_COUNT(Accounts) - MinLivingAccounts, UE_ARRAY_COUNT(Accounts)));
+	}
+	{
+		// G-12 (s47.caliche.RetryReshuffle): attempt 0 is today's roster; every retry differs from the attempt before it,
+		// the same attempt always draws the same night, copies keep two mismatches and night one still opens on a local.
+		bool Reshuffle = true;
+		int32 Compared = 0;
+		for (int32 Seed = 0; Seed < 60; ++Seed)
+			for (int32 Night = 1; Night <= 15; ++Night)
+			{
+				FS47MidnightCounter Plain, Again;
+				Plain.StartRoster(Seed, Night, {}, CVarCopyRamp.GetValueOnAnyThread() != 0);
+				Again.Start(Seed, Night, {}, 0);
+				Reshuffle &= Plain.RosterKey() == Again.RosterKey();
+				FString Previous = Plain.RosterKey();
+				for (int32 Attempt = 1; Attempt <= 3; ++Attempt)
+				{
+					FS47MidnightCounter Retry, Reload;
+					Retry.Start(Seed, Night, {}, Attempt);
+					Reload.Start(Seed, Night, {}, Attempt);
+					Reshuffle &= Retry.RosterKey() != Previous && Retry.RosterKey() == Reload.RosterKey() && Retry.TargetCents >= 100;
+					Reshuffle &= Night != 1 || !Retry.Tickets[0].Discrepancies;
+					for (const FTicket& Visit : Retry.Tickets)
+					{
+						int32 Mismatches = 0;
+						for (uint8 Bits = Visit.Discrepancies; Bits; Bits &= uint8(Bits - 1)) ++Mismatches;
+						Reshuffle &= !Visit.Discrepancies || Mismatches >= 2;
+					}
+					Previous = Retry.RosterKey();
+					++Compared;
+				}
+			}
+		Check(Reshuffle, FString::Printf(TEXT("Midnight retry reshuffle: attempt 0 keeps the contract roster, %d retries over 60 seeds and 15 nights each drew a new deterministic roster"), Compared));
 	}
 }

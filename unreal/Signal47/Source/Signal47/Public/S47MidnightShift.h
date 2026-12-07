@@ -146,6 +146,18 @@ private:
 	TArray<FString> DeathNotices;
 	int32 WatcherStep = 0;
 	int32 HealthCapAtClockIn = 100;
+	// G-12 (s47.caliche.RetryReshuffle): lost attempts at the current night; mixed into the roster seed. Signed nights reset it.
+	int32 Attempt = 0;
+	// G-13 (s47.caliche.ContractEnding): the contract record the handover audit reads, and how the contract ended.
+	enum class EContractEnd : uint8 { None, Clean, Taken };
+	EContractEnd ContractEnd = EContractEnd::None;
+	int32 WrongReliefs = 0, CopiesShot = 0;
+	int32 FinaleMarks = -1;
+	int32 DeskMarks(bool bIncludeTonight) const;
+	TArray<FString> AuditLines(int32 Marks) const;
+	bool FinalNight() const;
+	void OpenContractClosed();
+	void StartNewContract();
 	int32 OpeningFloat = 300;
 	int32 SignedTokens = 0, SignedPins = 0;
 	int32 HuntsSurvived = 0;

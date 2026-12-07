@@ -163,6 +163,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool WatcherProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWatcherTest"));   // G-05, night 5, card at watcher step 2
 	static const bool WatcherAway=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWatcherAway"));    // G-05 variant: never look at the eyes
 	static const bool CarryProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCarryInjuryTest")); // G-06, night 1
+	static const bool RetryProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightRetryTest"));       // G-12, night 1
 	static int32 ChainStep=0;
 	static double ChainSince=0.;
 	static TArray<FString> ChainClaims;
@@ -972,6 +973,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(EchoProof && (M->Midnight->Night!=7 || M->Midnight->Seed!=47)) { Fail(TEXT("Echo route requires night seven, seed 47")); return; }
 		if(MirrorProof && M->Midnight->Night!=13) { Fail(TEXT("Mirror route requires night 13")); return; }
 		if((ClaimProof || CarryProof) && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Claim and carried-injury routes require night one, seed 47")); return; }
+		if(RetryProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47 || M->Midnight->Attempt!=0)) { Fail(TEXT("Retry route requires a fresh night one, seed 47, attempt 0")); return; }
+		// G-12 (s47.caliche.RetryReshuffle): the routes written before it that retry a night (county wire, order carry, caught, wrong customer)
+		// were built on a retry with the same customers, so every route except its own holds it at 0.
+		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.RetryReshuffle"))) Switch->Set(RetryProof ? 1 : 0);
 		if(WatcherProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47 || M->Midnight->WatcherStep!=2))
 		{ Fail(TEXT("Watcher route requires night five, seed 47 and a card at watcher step 2")); return; }
 		// Each timecard-chain route runs with its own switch on (the default), whatever the profile says.
@@ -1261,6 +1266,35 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			Shot(TEXT("copy-claims-timecard"));
 			Pass(FString::Printf(TEXT("S47 Midnight copy claims PASS: night 1 signed with %d served copies, %s closed with the signature, death notice on the night-2 timecard and after reload, %d of %d accounts still open"),
 				S->Counter->EscapedAliens(),*FString::Join(ChainClaims,TEXT(",")),S->Counter->LivingAccounts(),AccountCount));
+			return;
+		}
+		if(ChainStep>0) return;
+	}
+	static FString RetryKeys[2];
+	if(RetryProof)
+	{
+		// G-12 s47.caliche.RetryReshuffle: lose night one, retry it and read a new roster; Continue on the same attempt draws it again.
+		if(ChainStep==0 && OnFloor)
+		{
+			RetryKeys[0]=S->Counter->RosterKey();
+			if(M->UI->Modal()) M->UI->Close();
+			S->Finish(true);
+			if(S->Stage!=Stage::Report || S->bPassed || S->Attempt!=1 || S47J::Int(CardOnDisk(),TEXT("attempt"))!=1 || S47J::Int(CardOnDisk(),TEXT("night"))!=1)
+			{ Fail(FString::Printf(TEXT("Lost night one: attempt %d, card attempt %d, card night %d"),S->Attempt,S47J::Int(CardOnDisk(),TEXT("attempt")),S47J::Int(CardOnDisk(),TEXT("night")))); return; }
+			++ChainStep; return;
+		}
+		if(ChainStep==1 && S->Stage==Stage::Report) { if(Click(TEXT("Retry this shift"))) ++ChainStep; return; }
+		if(ChainStep==2 && S->Stage==Stage::Timecard && S->Night==1)
+		{
+			RetryKeys[1]=S->Counter->RosterKey();
+			if(RetryKeys[1]==RetryKeys[0] || !ChainLine(TEXT("Attempt 2 at this shift"),true))
+			{ Fail(FString::Printf(TEXT("Retried roster [%s] against attempt 0 [%s]"),*RetryKeys[1],*RetryKeys[0])); return; }
+			S->Begin(); // what Continue does: read the card from disk
+			if(S->Night!=1 || S->Attempt!=1 || S->Counter->RosterKey()!=RetryKeys[1] || !ChainLine(TEXT("Attempt 2 at this shift"),true))
+			{ Fail(FString::Printf(TEXT("Reload of attempt 1: night %d, attempt %d, roster [%s]"),S->Night,S->Attempt,*S->Counter->RosterKey())); return; }
+			Shot(TEXT("retry-reshuffle-timecard"));
+			Pass(FString::Printf(TEXT("S47 Midnight retry reshuffle PASS: night 1 lost, card attempt 1, retry roster [%s] differs from attempt 0 [%s], reload of attempt 1 draws the same roster"),
+				*RetryKeys[1],*RetryKeys[0]));
 			return;
 		}
 		if(ChainStep>0) return;
