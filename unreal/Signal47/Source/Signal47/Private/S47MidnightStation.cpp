@@ -62,6 +62,9 @@ namespace
 		TEXT("G-10: 1 the refuse-bin knock returns on night 7 and the occupant answers with the clerk's own punch and night-one orders; the tall clerk comes on night 3 and again on night 11, the second time behind the counter. 0 as d312 (knock night 3 only, tall clerk night 3 or 11 by seed)."));
 	TAutoConsoleVariable<int32> CVarCalicheNight13Mirror(TEXT("s47.caliche.Night13Mirror"),1,
 		TEXT("G-11: 1 on night 13 the day driver waits in station coveralls with a badge carrying the clerk's own DESK punch, and the roster result says so. 0 as d312."));
+	// G-07 (loop audit 7 Dec, hunt chain). Read when the relief is decided and again at the closing gate.
+	TAutoConsoleVariable<int32> CVarCalicheReliefCopyHunts(TEXT("s47.caliche.ReliefCopyHunts"),1,
+		TEXT("G-07: 1 a relief signed in with the wrong badge stays standing in the dark service bay and starts the hunt from there, even when every copy at the till was stopped. 0 as d312 (the relief walks into the bay and is gone; only a line in the report)."));
 	bool CalicheEchoNights() { return CVarCalicheEchoNights.GetValueOnGameThread()!=0; }
 	bool CalicheNight13Mirror() { return CVarCalicheNight13Mirror.GetValueOnGameThread()!=0; }
 }
@@ -440,31 +443,66 @@ struct FS47MidnightStation::FState
 		const FVector Centre=AtBin(-.49+.49*FMath::Cos(Rad),.954+.49*FMath::Sin(Rad),0);
 		YardLid->SetWorldLocationAndRotation(S47Three::ToUE(Centre),FRotator(Angle,-90,0));
 	}
+	// Two glowing red points on a figure (the roadside eyes; G-01 reuses them for a served copy by the hopper).
+	void AddRedEyes(FFigure& Fig,float Power)
+	{
+		auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+		auto* Base=Asset<UMaterialInterface>(TEXT("/Game/Web/Base/M_Web_Lit_Opaque"));
+		if(!Mesh || !Base) return;
+		auto* Glow=UMaterialInstanceDynamic::Create(Base,M->Web);
+		Glow->SetVectorParameterValue(TEXT("Color"),FLinearColor::Black);
+		Glow->SetVectorParameterValue(TEXT("Emissive"),FLinearColor(1.f,.035f,.012f));
+		Glow->SetScalarParameterValue(TEXT("EmissivePower"),Power);
+		for(auto& Part:Fig.DistantEyes)
+		{
+			auto* Eye=Component<UStaticMeshComponent>(M->Web);
+			Eye->SetStaticMesh(Mesh); Eye->SetMaterial(0,Glow);
+			Eye->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Eye->SetCastShadow(false); Eye->SetWorldScale3D(FVector(.045));
+			Eye->bAffectDynamicIndirectLighting=false;
+			Eye->bAffectDistanceFieldLighting=false;
+			Part=Eye;
+		}
+	}
+	// G-01 (s47.caliche.CopyLeavesWrong). A served copy walks from the till to the player's stand in front of the hopper,
+	// then along the pump-side wall past its west end and stops in the dark there, one body further west per copy.
+	FVector2D CopyApproach() const { return XZ(AtBin(1.87,0,.04)); }
+	static FVector2D CopyLurkSpot(int32 Index) { return {YardCentre().X-1.30-.62*FMath::Clamp(Index,0,5),YardCentre().Y+.05}; }
+	TArray<FFigure> CopyWatchers;
+	bool bCopyLeaving=false;
+	int32 RoadExits=0, BinExits=0;
+	void StandCopyWatcher()
+	{
+		bCopyLeaving=false;
+		FFigure& Watcher=CopyWatchers.AddDefaulted_GetRef();
+		Watcher=MoveTemp(Patron);
+		Patron=FFigure();
+		AddRedEyes(Watcher,5.f);
+		const FVector2D ToShop=DoorOutside-Watcher.At;
+		Watcher.Yaw=FMath::RadiansToDegrees(FMath::Atan2(ToShop.Y,ToShop.X));
+		Watcher.Draw(M->Player,false);
+		++BinExits;
+		Say(TEXT("That customer never reached the road. Two red points are standing by the blue refuse hopper, under the window."));
+		if(M->Audio) M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.18f,.Rate=.55f,.At=FVector(Watcher.At.X,YardGround+1.5,Watcher.At.Y),.Dur=.5f});
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: copy depart, standing by the refuse hopper at %.2f,%.2f, %.2f m from the bin, eyes %d, watchers %d"),
+			Watcher.At.X,Watcher.At.Y,FVector2D::Distance(Watcher.At,YardCentre()),
+			int32(Watcher.DistantEyes[0].IsValid())+int32(Watcher.DistantEyes[1].IsValid()),CopyWatchers.Num());
+	}
+	void StepCopyWatchers(double Dt)
+	{
+		// They turn slowly to keep the clerk in view.
+		for(FFigure& Watcher:CopyWatchers)
+		{
+			const FVector2D ToClerk=XZ(M->Player->Pos)-Watcher.At;
+			Watcher.Yaw=FMath::FixedTurn(Watcher.Yaw,FMath::RadiansToDegrees(FMath::Atan2(ToClerk.Y,ToClerk.X)),25.*Dt);
+			Watcher.Draw(M->Player,false);
+		}
+	}
+	void ClearCopyWatchers() { for(FFigure& Watcher:CopyWatchers) Watcher.Remove(); CopyWatchers.Reset(); bCopyLeaving=false; }
 	void PlaceBinVisitor(const FVector2D& At,bool BehindBin)
 	{
 		if(!HasBinFigure() && BehindBin) MakeFigure(M->Web,BinVisitor,0,true);
-		if(!HasBinFigure() && !BehindBin)
-		{
-			auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-			auto* Base=Asset<UMaterialInterface>(TEXT("/Game/Web/Base/M_Web_Lit_Opaque"));
-			if(Mesh && Base)
-			{
-				auto* Glow=UMaterialInstanceDynamic::Create(Base,M->Web);
-				Glow->SetVectorParameterValue(TEXT("Color"),FLinearColor::Black);
-				Glow->SetVectorParameterValue(TEXT("Emissive"),FLinearColor(1.f,.035f,.012f));
-				Glow->SetScalarParameterValue(TEXT("EmissivePower"),3.5f);
-				for(auto& Part:BinVisitor.DistantEyes)
-				{
-					auto* Eye=Component<UStaticMeshComponent>(M->Web);
-					Eye->SetStaticMesh(Mesh); Eye->SetMaterial(0,Glow);
-					Eye->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-					Eye->SetCastShadow(false); Eye->SetWorldScale3D(FVector(.045));
-					Eye->bAffectDynamicIndirectLighting=false;
-					Eye->bAffectDistanceFieldLighting=false;
-					Part=Eye;
-				}
-			}
-		}
+		if(!HasBinFigure() && !BehindBin) AddRedEyes(BinVisitor,3.5f);
 		BinVisitor.At=At; BinVisitor.Yaw=BehindBin ? 94. : 75.; BinVisitor.Lift=BehindBin ? -.52 : 0.;
 		BinVisitor.Stature=BehindBin?.81:.94; BinVisitor.Draw(M->Player,false);
 	}
@@ -907,6 +945,9 @@ struct FS47MidnightStation::FState
 	int32 ExpectedBadge=0, ShownBadge=0;
 	ES47CountyReply CountyVisitor=ES47CountyReply::Unanswered;
 	bool ReliefCalled=false, ReliefDecided=false, ReliefAdmitted=false;
+	// G-07: an admitted relief copy stays standing in the bay (decided with s47.caliche.ReliefCopyHunts on).
+	bool bReliefCopyStays=false, bReliefCopyInBay=false;
+	int32 HuntExtra=0;
 	TWeakObjectPtr<UStaticMeshComponent> SupplyPickup, SupplyCrate, SupplyPaper, UniformBadge;
 	TWeakObjectPtr<UTextRenderComponent> BadgeNumber;
 	TWeakObjectPtr<UStaticMeshComponent> CountySupplyMesh;
@@ -2534,7 +2575,16 @@ struct FS47MidnightStation::FState
 			else
 			{
 				Move(ReliefWorker,ReliefExit,1.55,Dt);
-				if(ReliefExit.IsEmpty()) ReliefWorker.Remove();
+				if(ReliefExit.IsEmpty() && bReliefCopyStays)
+				{
+					// G-07: it stops just inside the shutter, facing into the dark workshop, and waits.
+					if(!bReliefCopyInBay)
+					{
+						bReliefCopyInBay=true; ReliefWorker.Yaw=180.; ReliefWorker.Draw(M->Player,false);
+						UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: relief copy stands in the service bay at %.2f,%.2f"),ReliefWorker.At.X,ReliefWorker.At.Y);
+					}
+				}
+				else if(ReliefExit.IsEmpty()) ReliefWorker.Remove();
 			}
 		}
 		if(!SupplyPickup.IsValid()) return;
@@ -2938,6 +2988,7 @@ struct FS47MidnightStation::FState
 		Partner.Remove();
 		if(IsValid(M) && M->Web) M->Web->CollidersMutable(TEXT("road")).RemoveAll([](const FS47Rect& R){return R.Id==TEXT("midnight:partner");});
 		ClearAisleVisitor(); ClearCarry(); Patron.Remove(); Alien.Remove(); ReliefWorker.Remove(); RemoveTag(); ClearPacket();
+		ClearCopyWatchers();
 		for(auto Part:BoardParts) if(Part.IsValid()) Part->DestroyComponent();
 		BoardParts.Reset();
 		for(auto Token:TokensInShop) if(Token.IsValid()) Token->DestroyComponent();
@@ -3198,6 +3249,23 @@ void FS47MidnightStation::Depart(ES47CheckoutDeparture Outcome)
 		return;
 	}
 	S.Visitor=EVisitor::Leaving;
+	if (Outcome==ES47CheckoutDeparture::ServedCopy)
+	{
+		// G-01 (s47.caliche.CopyLeavesWrong, chosen by the shift): the copy turns away from the road, follows the
+		// pump-side wall to the blue refuse hopper and stops in the dark past its west end.
+		TArray<FVector2D> Route=S.Path(S.Patron.At,S.CopyApproach());
+		if (!Route.IsEmpty())
+		{
+			const FVector2D Spot=FState::CopyLurkSpot(S.CopyWatchers.Num());
+			Route.Add({Spot.X,S.CopyApproach().Y});
+			Route.Add(Spot);
+			S.bCopyLeaving=true;
+			S.CustomerPath=MoveTemp(Route);
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: served copy turns for the refuse hopper, not the road (%d legs, watchers %d)"),S.CustomerPath.Num(),S.CopyWatchers.Num());
+			return;
+		}
+		UE_LOG(LogS47MidnightStation,Warning,TEXT("S47 Midnight: no path to the refuse hopper; the served copy leaves by the road"));
+	}
 	S.CustomerPath=S.Path(S.Patron.At,Pavement);
 }
 FS47MidnightStockTake FS47MidnightStation::ClosingStock() const
@@ -3537,6 +3605,7 @@ void FS47MidnightStation::DecideRelief(bool bAdmit)
 		return;
 	}
 	S.ReliefExit=S.Path(S.ReliefWorker.At,bAdmit?BayInside:Pavement);
+	S.bReliefCopyStays=bAdmit && S.ExpectedBadge && S.ShownBadge!=S.ExpectedBadge && ReliefCopyHunts();
 	S.Say(bAdmit?TEXT("You sign the visitor into the service bay. Dispatch will verify the entry."):TEXT("You turn the visitor away and note their badge in the shift book."));
 }
 FString FS47MidnightStation::PayrollRoster(bool ReadBoard)
@@ -4941,13 +5010,18 @@ FString FS47MidnightStation::SensorReport() const
 	return TEXT("Portable alarm: no pad armed.");
 }
 bool FS47MidnightStation::SensorStoppedContact() const { return State->SensorFired && State->ObservedSensorHold>=2.9; }
-void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvived)
+void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvived, int32 Returned, bool bReliefInside)
 {
 	auto& S=*State;
-	if(!S.On || Escaped<=0 || S.Threats || S.Caught) return;
-	S.Threats=Escaped;
+	// Hunt chain (G-03, G-07): extra threats come only from their switches; with both off this is the d312 hunt.
+	bReliefInside=bReliefInside && S.bReliefCopyStays && (S.ReliefWorker.Root.IsValid() || S.ReliefWorker.Static.IsValid());
+	const int32 Extra=FMath::Max(0,Returned)+(bReliefInside ? 1 : 0);
+	if(!S.On || Escaped+Extra<=0 || S.Threats || S.Caught) return;
+	S.Threats=Escaped+Extra;
+	S.HuntExtra=Extra;
 	S.GazeSensitive=GazeHunt(Night,HuntsSurvived);
-	S.Duo=HuntsSurvived>=1;
+	// A hunt raised only by the chain is one body and short; the second hunter stays with admitted copies.
+	S.Duo=HuntsSurvived>=1 && Escaped>0;
 	if(S.RemotePresent && !S.Duo && !S.GazeSensitive) S.Crew.Begin(S.ClerkHealth);
 	if(S.Duo)
 	{
@@ -4959,15 +5033,69 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	S.CallCooldown=0.; S.ListenForBell=0.;
 	S.ClearCarry(); S.Patron.Remove(); S.RemoveTag(); S.Visitor=EVisitor::Away;
 	MakeFigure(S.M->Web,S.Alien,0,true);
-	S.Alien.At=Pavement; S.Alien.Draw(S.M->Player,false);
-	S.HuntTime=26+FMath::Min(Escaped-1,4)*6;
+	S.Alien.At=Pavement;
+	// G-07: the uniform signed into the bay is the hunter. It starts where the clerk left it.
+	if(bReliefInside) { S.Alien.At=S.ReliefWorker.At; S.ReliefWorker.Remove(); S.bReliefCopyInBay=S.bReliefCopyStays=false; }
+	S.Alien.Draw(S.M->Player,false);
+	// G-01: the copies standing by the hopper are gone when the hunt begins.
+	const bool bWatchersLeft=!S.CopyWatchers.IsEmpty();
+	S.ClearCopyWatchers();
+	S.HuntTime=Escaped>0 ? 26+FMath::Min(S.Threats-1,4)*6 : 18;
 	S.HasLast=false; S.Repath=0; S.Lost=0; S.PreviousPlayer=XZ(S.M->Player->Pos);
 	S.Footsteps={}; S.HeardRest=0.;
 	S.Search=DoorOutside; S.HuntGoal=DoorOutside;
-	S.Say(S.Duo && !S.GazeSensitive ? TEXT("Two sets of feet: slow steps by the pumps, a low shape on all fours by the service bay.") : S.GazeSensitive
+	FString Opening=S.Duo && !S.GazeSensitive ? TEXT("Two sets of feet: slow steps by the pumps, a low shape on all fours by the service bay.") : S.GazeSensitive
 		? TEXT("A clicking figure at the pumps. Keep it in view. The bell switch on the back of the parts cabinets rings the shop till.")
-		: TEXT("Footsteps at the pumps. Hide behind the blue parts cabinets or use their bell switch to draw it to the till."));
+		: TEXT("Footsteps at the pumps. Hide behind the blue parts cabinets or use their bell switch to draw it to the till.");
+	if(bReliefInside)
+		Opening=TEXT("The uniform you signed into the service bay turns around. Hide behind the blue parts cabinets or use their bell switch to draw it to the till.");
+	else if(Escaped<=0 && Returned>0)
+		Opening=TEXT("Footsteps at the pumps. A driver you turned away has walked back out of the dark lot. Hide behind the blue parts cabinets or use their bell switch.");
+	if(bWatchersLeft) Opening=TEXT("The red points by the refuse hopper go out. ")+Opening;
+	S.Say(Opening);
+	if(Extra>0)
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hunt chain start, admitted %d, returned %d, relief in bay %d, threats %d, hunter at %.2f,%.2f, %.0f s"),
+			Escaped,Returned,bReliefInside,S.Threats,S.Alien.At.X,S.Alien.At.Y,S.HuntTime);
 	S.Bell();
+}
+int32 FS47MidnightStation::HuntExtraThreats() const { return State->HuntExtra; }
+bool FS47MidnightStation::ReliefCopyHunts() { return CVarCalicheReliefCopyHunts.GetValueOnGameThread()!=0; }
+bool FS47MidnightStation::ReliefCopyInside() const
+{
+	const auto& S=*State;
+	// Counted from the moment it is signed in; it may still be walking to the bay when the last customer leaves.
+	return S.On && S.bReliefCopyStays && ReliefCopyHunts() && (S.ReliefWorker.Root.IsValid() || S.ReliefWorker.Static.IsValid());
+}
+int32 FS47MidnightStation::ExtraHuntThreats(int32 Night,int32 TurnedAway,bool bReliefCopy,bool bReturnOn,bool bReliefOn)
+{
+	// G-03: from night 5, two or more copies turned away and not shot send one back after closing.
+	const int32 Returning=(bReturnOn && Night>=5 && TurnedAway>=2) ? 1 : 0;
+	// G-07: a relief copy signed into the bay joins in.
+	return Returning+((bReliefOn && bReliefCopy) ? 1 : 0);
+}
+void FS47MidnightStation::HuntChainSelfTest(TFunctionRef<void(bool,const FString&)> Check)
+{
+	using A=ES47MidnightAction;
+	bool Gate=true;
+	for(int32 Night=1;Night<=14;++Night)
+		for(int32 Away=0;Away<=4;++Away)
+		{
+			Gate&=ExtraHuntThreats(Night,Away,true,false,false)==0 && ExtraHuntThreats(Night,Away,false,true,true)==((Night>=5 && Away>=2) ? 1 : 0);
+			Gate&=ExtraHuntThreats(Night,Away,true,true,true)==((Night>=5 && Away>=2) ? 2 : 1) && ExtraHuntThreats(Night,Away,true,false,true)==1;
+		}
+	Check(Gate,TEXT("Caliche hunt chain gate: switches off add nothing; two turned-away copies from night 5 add one; an admitted relief copy adds one"));
+	// Turned away and not shot is what returns: refuse every visit, then shoot every visit, on the same roster.
+	bool Count=true;
+	for(int32 Seed:{46,47,54})
+	{
+		FS47MidnightCounter Refused, Shot;
+		Refused.Start(Seed,6,{}); Shot.Start(Seed,6,{});
+		while(Refused.BeginCustomer()) Count&=Refused.Choose(A::Refuse);
+		while(Shot.BeginCustomer()) Count&=Shot.Choose(A::Shoot);
+		Count&=Refused.Completed()==FS47MidnightCounter::CustomersPerShift && Refused.ReturningCopies()==FS47MidnightCounter::CustomersPerShift-Refused.WrongRefusals()
+			&& Refused.ReturningCopies()>=2 && Shot.ReturningCopies()==0 && Shot.AliensStopped()==Refused.ReturningCopies() && !Refused.EscapedAliens();
+	}
+	Check(Count,TEXT("Caliche returning copies: every refused copy counts, a shot copy never returns, locals never count"));
 }
 void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 {
@@ -4977,6 +5105,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	if(!S.On || Dt<=0 || !IsValid(S.M) || !S.M->Player || S.Caught) return;
 	S.StepExtraClerk(Dt);
 	S.StepDouble(Dt); S.StepBin(Dt);
+	S.StepCopyWatchers(Dt);
 	S.MoveWheel(Dt);
 	S47GasBayDoor::Update(S.M);
 	S.DrivePump(Dt);
@@ -5077,7 +5206,9 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 			}
 			else if(S.Visitor==EVisitor::Leaving)
 			{
-				S.Visitor=EVisitor::Away; S.ClearCarry(); S.Patron.Remove();
+				S.Visitor=EVisitor::Away; S.ClearCarry();
+				if(S.bCopyLeaving) S.StandCopyWatcher(); // G-01: the copy stays by the hopper with red eyes
+				else { ++S.RoadExits; S.Patron.Remove(); }
 				if(S.PendingAppearance!=INDEX_NONE) { const int32 A=S.PendingAppearance; S.PendingAppearance=INDEX_NONE; Arrive(A,S.PendingTag,S.PendingPacket,S.PendingShopperRows); }
 			}
 			else if (!Moved && S.Visitor == EVisitor::Waiting)
@@ -5920,6 +6051,21 @@ bool FS47MidnightStation::MorningRideRenderedForTest() const
 	};
 	return OnScreen(Driver) && OnScreen(S.MorningCar.Get());
 }
+void FS47MidnightStation::CopyDepartForTest(int32& RoadExits,int32& BinExits,int32& Watchers,int32& Eyes,double& FarthestFromBin) const
+{
+	const auto& S=*State;
+	RoadExits=S.RoadExits; BinExits=S.BinExits; Watchers=S.CopyWatchers.Num(); Eyes=0; FarthestFromBin=0.;
+	for(const auto& Watcher:S.CopyWatchers)
+	{
+		for(const auto& Eye:Watcher.DistantEyes) Eyes+=Eye.IsValid() && Eye->IsVisible();
+		FarthestFromBin=FMath::Max(FarthestFromBin,FVector2D::Distance(Watcher.At,FState::YardCentre()));
+	}
+}
+int32 FS47MidnightStation::HuntThreatsForTest() const { return State->Threats; }
+FVector2D FS47MidnightStation::HunterAtForTest() const { return State->Alien.At; }
+bool FS47MidnightStation::ReliefWaitingForTest() const { return State->On && State->ReliefCalled && !State->ReliefDecided && State->CountyVisitor==ES47CountyReply::Unanswered; }
+FString FS47MidnightStation::MorningBadgeForTest() const { return State->MorningBadgeText.IsValid() ? State->MorningBadgeText->Text.ToString() : FString(); }
+FVector2D FS47MidnightStation::ServiceBayInsideForTest() { return BayInside; }
 
 FName FS47MidnightStation::RetailShelfForTest() const
 {

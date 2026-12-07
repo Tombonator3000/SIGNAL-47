@@ -38,6 +38,7 @@
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Widgets/Input/SEditableTextBox.h"
+#include "HAL/IConsoleManager.h"
 
 namespace
 {
@@ -61,6 +62,18 @@ namespace
 	}
 
 	constexpr double WarningSeconds = 60.;
+	// Hunt chain (loop audit 7 Dec). Each switch is read where it acts; 0 keeps d312.
+	TAutoConsoleVariable<int32> CVarCopyLeavesWrong(TEXT("s47.caliche.CopyLeavesWrong"), 1,
+		TEXT("G-01: 1 a copy rung up at the till walks along the pump-side wall to the blue refuse hopper and stands there with two red eyes until the hunt. 0 = it leaves by the road (d312)."));
+	TAutoConsoleVariable<int32> CVarTurnedAwayReturn(TEXT("s47.caliche.TurnedAwayReturn"), 1,
+		TEXT("G-03: 1 from night 5, when two or more copies were turned away at the till and not shot, one comes back after the last customer: short warning, short hunt with one body. 0 = turned-away copies are gone (d312)."));
+	// Warning before a hunt raised only by the chain (no copy admitted at the till).
+	constexpr double ChainWarningSeconds = 30.;
+	// G-03 and G-07 threats at the closing gate. Kept in one place so the timecard chain (G-02, G-05, G-06) can sit beside it.
+	int32 ReturningThreat(const FS47MidnightCounter& Counter, int32 Night)
+	{
+		return FS47MidnightStation::ExtraHuntThreats(Night, Counter.ReturningCopies(), false, CVarTurnedAwayReturn.GetValueOnGameThread() != 0, false);
+	}
 	constexpr int32 WorkPay = 100;
 	struct FFleetRecord { const TCHAR* Plate; const TCHAR* Vehicle; const TCHAR* Status; bool Authorized; };
 	const FFleetRecord Fleet[] = {
@@ -960,6 +973,7 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 	if (Question && !CanAskDriver()) { M->UI->Toast(TEXT("The driver is still answering.")); return; }
 	const int32 PriorChecks = Counter->DistinctDriverChecks();
 	const int32 PriorAlienStops = Counter->AliensStopped();
+	const int32 PriorEscaped = Counter->EscapedAliens();
 	const FString Itemized = Action==A::Serve ? Counter->RegisterLines() : FString();
 	const bool Used = ProductSlot != INDEX_NONE && Action==ES47MidnightAction::Scan
 		? Counter->ScanSlot(ProductSlot) : Counter->Choose(Action);
@@ -1014,8 +1028,11 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 	M->UI->Close();
 	M->UI->Toast((bCountyClerk ? FString(TEXT("County clerk rang up: ")) : FString())+Counter->Summary(), 3.f);
 	FuelCard->Clear();
-	const ES47CheckoutDeparture Departure=Action!=A::Shoot ? ES47CheckoutDeparture::WalkOut
+	ES47CheckoutDeparture Departure=Action!=A::Shoot ? ES47CheckoutDeparture::WalkOut
 		: (Counter->AliensStopped()>PriorAlienStops ? ES47CheckoutDeparture::ShotCopy : ES47CheckoutDeparture::ShotLocal);
+	// G-01 (s47.caliche.CopyLeavesWrong): a copy that was just rung up does not head for the road.
+	if (Action==A::Serve && Counter->EscapedAliens()>PriorEscaped && CVarCopyLeavesWrong.GetValueOnGameThread()!=0)
+		Departure=ES47CheckoutDeparture::ServedCopy;
 	Station->Depart(Departure);
 	const int32 Done = Counter->Completed();
 	if(Done==Visits) Station->AdvancePayrollVisit(Done);
@@ -1030,14 +1047,29 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 		Reviews.Add(FString::Printf(TEXT("Visit %d, counter survey: %s %s"), Done, *Station->Condition(), *Poster->Survey()));
 	if (Done == Visits)
 	{
-		if (Counter->EscapedAliens() > 0)
+		// HUNT CHAIN GATE (loop audit 7 Dec). d312: a hunt only when a copy was admitted at the till.
+		// G-03 (turned-away copies return) and G-07 (admitted relief copy) add threats here, each behind its own switch.
+		// The timecard chain (G-02, G-05, G-06) also touches this gate: add beside these lines, do not reorder them.
+		const int32 Admitted=Counter->EscapedAliens();
+		const int32 Returning=ReturningThreat(*Counter, Night);
+		const bool bReliefCopy=FS47MidnightStation::ReliefCopyHunts() && Station->ReliefCopyInside();
+		if (Admitted > 0 || Returning > 0 || bReliefCopy)
 		{
 			SetStage(EStage::Prepare, 5 * 60);
 			Station->SetOutWarningSensor();
-			Remaining = WarningSeconds + ((bOwnAlarm || bBoughtAlarm) ? 15. : 0.);
+			Remaining = (Admitted > 0 ? WarningSeconds : ChainWarningSeconds) + ((bOwnAlarm || bBoughtAlarm) ? 15. : 0.);
 			if (bOwnAlarm || bBoughtAlarm) Station->RingDispatchPhone();
-			const int32 Admitted=Counter->EscapedAliens();
-			M->UI->Alert(FString::Printf(TEXT("County review: %d %s made it through the till. Secure the storefront and service bay. The portable alarm on the counter fits either entrance pad."),Admitted,Admitted==1 ? TEXT("copy") : TEXT("copies")),6.f);
+			FString Review = Admitted > 0
+				? FString::Printf(TEXT("County review: %d %s made it through the till."),Admitted,Admitted==1 ? TEXT("copy") : TEXT("copies"))
+				: FString(TEXT("County review: every copy was stopped at the till."));
+			if (Returning > 0)
+				Review += FString::Printf(TEXT(" %d you turned away never left the lot. One is walking back."),Counter->ReturningCopies());
+			if (bReliefCopy)
+				Review += TEXT(" The relief you signed into the service bay is not on the roster. It has not moved since.");
+			M->UI->Alert(Review + TEXT(" Secure the storefront and service bay. The portable alarm on the counter fits either entrance pad."),6.f);
+			if (Returning > 0 || bReliefCopy)
+				UE_LOG(LogTemp, Display, TEXT("S47 Midnight: hunt chain gate night=%d admitted=%d turnedAway=%d returning=%d reliefCopy=%d warning=%.0f"),
+					Night, Admitted, Counter->ReturningCopies(), Returning, bReliefCopy, Remaining);
 		}
 		else SetStage(EStage::Close, 6 * 60);
 	}
@@ -1370,7 +1402,9 @@ void FS47MidnightShift::ConfirmDispatch(bool Accept)
 void FS47MidnightShift::BeginHunt()
 {
 	SetStage(EStage::Hunt, 5 * 60 + 47);
-	Station->StartHunt(Counter->EscapedAliens(), Night, HuntsSurvived);
+	// Hunt chain: the same threats the closing gate announced (zero with the switches off).
+	const bool bReliefCopy=FS47MidnightStation::ReliefCopyHunts() && Station->ReliefCopyInside();
+	Station->StartHunt(Counter->EscapedAliens(), Night, HuntsSurvived, ReturningThreat(*Counter, Night), bReliefCopy);
 }
 
 void FS47MidnightShift::Finish(bool Caught)
@@ -1389,7 +1423,8 @@ void FS47MidnightShift::Finish(bool Caught)
 		OpeningFloat = FMath::Clamp(BuyingCash() - Counter->QuotaCents(), 0, 1000000);
 		bOwnAlarm |= bBoughtAlarm;
 		ClosedAtClockIn = Counter->ClosedAccounts();
-		if (Counter->EscapedAliens() > 0) ++HuntsSurvived;
+		// A hunt raised by the chain alone (G-03, G-07) counts as a survived hunt too; with the switches off it never happens.
+		if (Counter->EscapedAliens() > 0 || Station->HuntExtraThreats() > 0) ++HuntsSurvived;
 	}
 	if (bPassed && !WriteProgress(Night + 1)) SaveNotice = TEXT("Next shift is available now. This device could not save your timecard.");
 	M->UI->Close();

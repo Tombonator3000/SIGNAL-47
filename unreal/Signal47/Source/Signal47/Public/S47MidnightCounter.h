@@ -49,6 +49,23 @@ public:
 	int32 EscapedAliens() const { return AliensServed; }
 	int32 WrongRefusals() const { return LocalsRefused; }
 	int32 AliensStopped() const { return AlienIncidents; }
+	// G-03 (s47.caliche.TurnedAwayReturn): closed visits by copies that were turned away and not shot. These can come back after closing.
+	int32 ReturningCopies() const
+	{
+		int32 Count = 0;
+		for (int32 I = 0; I < TicketsClosed && I < Tickets.Num(); ++I)
+			Count += Tickets[I].Discrepancies && !Tickets[I].bServed && !Tickets[I].bShot;
+		return Count;
+	}
+#if !UE_BUILD_SHIPPING
+	// Loop audit routes: copies on tonight's roster and how many of them show a visible tell (clothes or turn).
+	void RosterForTest(int32& Copies, int32& VisibleTells) const
+	{
+		Copies = VisibleTells = 0;
+		for (const FTicket& Visit : Tickets)
+			if (Visit.Discrepancies) { ++Copies; VisibleTells += Visit.bSwappedClothes || Visit.bWrongTurn; }
+	}
+#endif
 	int32 IncidentLossCents() const { return LocalIncidents * 1500; }
 	int32 StockLossCents() const { return StockLoss; }
 	ES47MapPacket MapPacket() const;

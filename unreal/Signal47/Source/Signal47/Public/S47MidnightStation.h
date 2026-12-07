@@ -12,7 +12,8 @@ struct FHitResult;
 class FS47MidnightCounter;
 enum class ES47MapPacket : uint8;
 enum class ES47BasketOutcome;
-enum class ES47CheckoutDeparture : uint8 { WalkOut, ShotLocal, ShotCopy };
+// ServedCopy (G-01, s47.caliche.CopyLeavesWrong): a copy rung up at the till walks to the refuse hopper instead of the road.
+enum class ES47CheckoutDeparture : uint8 { WalkOut, ShotLocal, ShotCopy, ServedCopy };
 enum class ES47CountyReply : uint8 { Unanswered, Pickup, Watch };
 
 // The bonus clerk's world at the actual Caliche gas station. Coordinates use web metres, y up.
@@ -50,7 +51,18 @@ public:
 	// Consumes one game round. Returns true only on contact with the current shopper.
 	bool FireSidearm();
 	static bool GazeHunt(int32 Night,int32 HuntsSurvived) { return HuntsSurvived>=2 && Night%2==0; }
-	void StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvived);
+	// Escaped: copies admitted at the till (d312). Returned (G-03) and bReliefInside (G-07) are the hunt chain's extra threats;
+	// both are zero with their switches off, which keeps the d312 hunt.
+	void StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvived, int32 Returned=0, bool bReliefInside=false);
+	// Extra threats (G-03 + G-07) the current night's hunt started with; zero for a d312 hunt.
+	int32 HuntExtraThreats() const;
+	// G-07 (s47.caliche.ReliefCopyHunts): a relief with the wrong badge was signed in and stands in the service bay.
+	bool ReliefCopyInside() const;
+	static bool ReliefCopyHunts();
+	// Hunt chain gate, pure: G-03 adds one threat from night 5 when two or more copies were turned away unshot;
+	// G-07 adds one for an admitted relief copy. Switches passed in.
+	static int32 ExtraHuntThreats(int32 Night,int32 TurnedAway,bool bReliefCopy,bool bReturnOn,bool bReliefOn);
+	static void HuntChainSelfTest(TFunctionRef<void(bool,const FString&)> Check);
 	void SetOutWarningSensor();
 	FString SensorReport() const;
 	bool SensorStoppedContact() const;
@@ -73,6 +85,13 @@ public:
 	bool CarryingStockForTest(int32 Row) const;
 	bool DriverFacingForTest(bool bAwayFromDoor) const;
 	bool MorningRideRenderedForTest() const;
+	// Loop audit routes (7 Dec).
+	void CopyDepartForTest(int32& RoadExits,int32& BinExits,int32& Watchers,int32& Eyes,double& FarthestFromBin) const;
+	int32 HuntThreatsForTest() const;
+	FVector2D HunterAtForTest() const;
+	bool ReliefWaitingForTest() const;
+	FString MorningBadgeForTest() const;
+	static FVector2D ServiceBayInsideForTest();
 	void ProbeMindForTest();
 	void ProbeDuoForTest();
 	bool CircuitMatchesForTest(bool bPowered) const;
