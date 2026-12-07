@@ -6,6 +6,10 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Caliche Night Shift 0.9.309
+
+Installert 7. desember fra `823cf9cf1` på `codex/caliche-originalbutikk`. Den blå containeren står langs veggen mot pumpene, under butikkvinduet. Den pakkede natt 3-prøven gikk til lokket, møtte skikkelsen, tok én sjetong og fullførte vakta. Veiskiltet bruker tosidige røde og blå neonrør, med den gamle rammen, stolpen og pristavla. Skiltet ble kontrollert i dagslys og fra begge sider om natta. Installert selvtest besto og kontrollsummene til 337 personlige lagringsfiler stemte. [Veiskiltet](../Design/World/CalicheNightShift/Veiskilt/Natt.jpg) · [Containeren](../Design/World/CalicheNightShift/Veiskilt/Container.jpg).
+
 ## Caliche Night Shift 0.9.308
 
 Installert 7. desember fra `982ef26b8` på `codex/caliche-originalbutikk`. Små batterilamper markerer sikringsruten. De felles lysstoffrørene mister strømmen og henger synlig i taket. Cola, chilikjeks og AA-batterier fylles i den opprinnelige reolen. Varebåndet er ryddet for pynt, og innringingen fra fylket besvares på dreieskivetelefonen ved kassa.

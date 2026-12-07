@@ -2,6 +2,10 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## D309 · Container og neonskilt i Caliche
+
+Codex brukte eksisterende arbeidskopi og én Unreal-jobb om gangen. Installert `823cf9cf1` etter fysisk containerrunde, kontrollbilder fra veikanten og selvtest. D306-payloaden er avviklet for plass og kvitteringene er bevart. D308 ligger klar for tilbakeføring. 108.0 GB var ledig etter installasjon.
+
 ## D308 · Arbeidslys, kasse og varepåfyll i Caliche
 
 Codex brukte eksisterende arbeidskopi og kjørte én Unreal-jobb om gangen. Installert `982ef26b8` etter strømprøve, kassesalg, telefon, lagerplukk, påfyll og selvtest. D305-payloaden er avviklet for plass. Kvitteringer og bilder er bevart, og D307 ligger klar for tilbakeføring. 108.3 GB var ledig etter installasjon.
