@@ -2193,7 +2193,7 @@ void FS47FreeformWorld::Step(double Dt)
 {
  if(!PickedSupplies.IsEmpty()&&!InsideShop()){PickedSupplies.Reset();ApplySupplyShelf();}
  if(!Ready())return;if(!bBuilt)Build();
- if(bBuilt && !CalicheRear)
+ if(bBuilt && !CalicheRear && (M->Web->Area()==TEXT("diner") || M->Web->Area()==TEXT("road")))
  {
   CalicheRear=MakeUnique<FS47MidnightBackrooms>();
   CalicheRear->Start(M);
