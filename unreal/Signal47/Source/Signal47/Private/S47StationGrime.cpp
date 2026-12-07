@@ -819,7 +819,7 @@ bool S47StationGrime::SelfTest(TArray<FString>& Lines)
 			bKinds &= S47SGrL::In(L.Colour.R, 0, 1.5) && S47SGrL::In(L.Colour.G, 0, 1.5) && S47SGrL::In(L.Colour.B, 0, 1.5) && S47SGrL::In(L.Opacity, 0, 1.5)
 				&& S47SGrL::In(L.RoughScale, 0, 2) && S47SGrL::In(L.RoughAdd, -.5, .5) && S47SGrL::In(L.Fade, 0, 1) && S47SGrL::In(L.Tear, 0, 1) && S47SGrL::In(L.SpanM, .1, 10);
 			// grime darkens: the Fab kinds' colours are dirt (under the cream tiles and the ceiling), never a light paint over the room
-			if (IsFab(EKind(I))) bKinds &= L.Colour.GetMax() <= .45f;
+			if (IsFab(EKind(I))) bKinds &= FMath::Max3(L.Colour.R, L.Colour.G, L.Colour.B) <= .45f; // not GetMax: that counts alpha, which is 1
 		}
 		Check(bKinds, FString::Printf(TEXT("%s: every kind's colour, opacity, roughness, fade, tear and tile in range; the floor and ground kinds dark (no channel over .45)"), Which));
 		TSet<FString> Ids;

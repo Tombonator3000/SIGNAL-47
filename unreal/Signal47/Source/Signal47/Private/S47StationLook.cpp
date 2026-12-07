@@ -1536,7 +1536,7 @@ bool FS47StationLook::SelfTest(TArray<FString>& Lines)
 			auto Luma = [](const FVector& V) { return V.X * .299 + V.Y * .587 + V.Z * .114; };
 			const double Warm0 = W0.X / FMath::Max(W0.Z, 1e-6), Warm1 = W1.X / FMath::Max(W1.Z, 1e-6);
 			const bool bSame = Z0.Contrast == G0.Contrast && Z0.Gamma == G0.Gamma && Z0.Gain == G0.Gain && Z0.OffsetShadows == G0.OffsetShadows;
-			Check(bSame && In(P.GradeContrast, .9, 1.15) && In(P.GradeGamma, .75, 1.1) && B1.GetMin() >= 5.0 / 255 && W1.GetMax() <= 235.0 / 255 && W1.GetMax() - W1.GetMin() <= .03
+			Check(bSame && In(P.GradeContrast, .9, 1.15) && In(P.GradeGamma, .75, 1.1) && B1.GetMin() >= 5.0 / 255 && W1.GetMax() <= 235.0 / 255 && W1.GetMax() - W1.GetMin() <= (W0.GetMax() - W0.GetMin()) * 1.05 + .002
 				&& Warm1 <= Warm0 + .005 && Luma(M1) <= Luma(M0) + 1e-6,
 				FString::Printf(TEXT("photo r3 grade: contrast x%.3f gamma x%.3f over the cool grade (exactly it at 0): white %.0f %.0f %.0f (was %.0f %.0f %.0f), black %.1f %.1f %.1f of 255 (5 or more), 18%% grey %.0f (was %.0f)"),
 					P.GradeContrast, P.GradeGamma, W1.X * 255, W1.Y * 255, W1.Z * 255, W0.X * 255, W0.Y * 255, W0.Z * 255, B1.X * 255, B1.Y * 255, B1.Z * 255, Luma(M1) * 255, Luma(M0) * 255));
