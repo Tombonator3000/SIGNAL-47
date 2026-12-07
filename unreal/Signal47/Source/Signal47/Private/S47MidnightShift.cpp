@@ -315,6 +315,8 @@ void FS47MidnightShift::Begin()
 	Attempt = Chain.Attempt; WrongReliefs = Chain.WrongReliefs; CopiesShot = Chain.CopiesShot;
 	ContractEnd = Chain.ContractEnd == TEXT("clean") ? EContractEnd::Clean : Chain.ContractEnd == TEXT("taken") ? EContractEnd::Taken : EContractEnd::None;
 	FinaleMarks = ContractEnd != EContractEnd::None ? Chain.AuditMarks : -1;
+	// A closed card without its audit count (edited or cut short) shows the signed record rather than a bare zero.
+	if (ContractEnd != EContractEnd::None && FinaleMarks < 0) FinaleMarks = DeskMarks(false);
 	// G-13: a card left in the old overtime (past the final night, no ending) is worked as the final night once the ending is on.
 	if (bRead && FS47MidnightStation::ContractEndingOn() && ContractEnd == EContractEnd::None && Night > FS47MidnightStation::FinalNight)
 	{
@@ -1632,13 +1634,17 @@ void FS47MidnightShift::Finish(bool Caught)
 		const bool bStamped = StampAttempt(ProfileFile(), Attempt);
 		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: retry reshuffle armed night=%d attempt=%d stamped=%d"), Night, Attempt, bStamped);
 	}
-	if (bPassed && !WriteProgress(bContractEnds ? Night : Night + 1)) SaveNotice = TEXT("Next shift is available now. This device could not save your timecard.");
+	if (bPassed && !WriteProgress(bContractEnds ? Night : Night + 1))
+		SaveNotice = bContractEnds ? TEXT("This device could not save the closed contract.") : TEXT("Next shift is available now. This device could not save your timecard.");
 	M->UI->Close();
 	OpenReport();
 }
 
 void FS47MidnightShift::OpenReport()
 {
+	// G-13: a closed contract reopened by Continue sits in the report stage without a signed night (bPassed is cleared by
+	// BeginNight). The use key and the county line's "Return to station" both land here; show the contract's sheet, not a retry.
+	if (!bPassed && ContractEnd != EContractEnd::None && FS47MidnightStation::ContractEndingOn()) { OpenContractClosed(); return; }
 	using namespace S47Kit;
 	namespace Forms=S47MidnightForms;
 	const TWeakPtr<FS47MidnightShift> Weak = AsShared();
