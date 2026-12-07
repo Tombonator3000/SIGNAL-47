@@ -42,7 +42,13 @@ class FS47MidnightCounter
 public:
 	static constexpr int32 CustomersPerShift = 6;
 
-	void Start(int32 Seed, int32 ShiftNumber = 1, const TArray<FString>& PriorClosed = {});
+	// Attempt (G-12, s47.caliche.RetryReshuffle): 0 draws the roster from the contract seed as always; a retried night passes its
+	// attempt number so who comes, which of them are copies and their mismatches change. Deterministic for a given attempt.
+	void Start(int32 Seed, int32 ShiftNumber = 1, const TArray<FString>& PriorClosed = {}, int32 Attempt = 0);
+	static constexpr int32 MaxAttempt = 999;
+	static int32 RetrySeed(int32 Seed, int32 Attempt, int32 Salt);
+	// One line per visit: account, mismatches, copied tag, visible tells. Two rosters are the same night only when their keys match.
+	FString RosterKey() const;
 	bool BeginCustomer();
 	bool HasCustomer() const { return bAtCounter; }
 	int32 Completed() const { return TicketsClosed; }
@@ -64,6 +70,16 @@ public:
 		Copies = VisibleTells = 0;
 		for (const FTicket& Visit : Tickets)
 			if (Visit.Discrepancies) { ++Copies; VisibleTells += Visit.bSwappedClothes || Visit.bWrongTurn; }
+	}
+	// G-13 ending routes: the driver at the counter is a copy.
+	bool CurrentCopyForTest() const { return bAtCounter && Tickets.IsValidIndex(TicketsClosed) && Tickets[TicketsClosed].Discrepancies != 0; }
+	// G-02 copy-claims route: distinct open accounts worn by copies served tonight, before the cap on claims.
+	int32 ServedCopyFacesForTest() const
+	{
+		TArray<int32> Faces;
+		for (int32 I = 0; I < TicketsClosed && I < Tickets.Num(); ++I)
+			if (Tickets[I].Discrepancies && Tickets[I].bServed && !IsDeceased(Tickets[I].AccountIndex)) Faces.AddUnique(Tickets[I].AccountIndex);
+		return Faces.Num();
 	}
 #endif
 	int32 IncidentLossCents() const { return LocalIncidents * 1500; }
@@ -106,6 +122,12 @@ public:
 	ES47Product NextProduct() const;
 	int32 ShelfRequest() const;
 	FString RemoveUnavailable(int32 MissingRows);
+	// s47.caliche.WholeShop: lines whose product bit (1<<product) is set, from a shelf found empty; before anything is bagged.
+	// A local's lost line lowers tonight's target by its price (rounded up to the dollar), so empty shelves never make the
+	// night unwinnable; the value is kept in ShelfShortCents and the closing sheet charges it to the shop funds instead.
+	FString RemoveProducts(int32 ProductMask);
+	int32 ShelfShortCents() const { return ShelfShort; }
+#define S47_COUNTER_REMOVE_PRODUCTS 1
 	void VisitGroceryDisplay(const FS47MidnightReview& Shop);
 	FString ExtraFromDisplay() const;
 	FString LastShopReview() const;
@@ -123,6 +145,8 @@ public:
 	TArray<FString> AccountsClaimedByServedCopies() const;
 	// One timecard line for a claimed account: the name and where the county found the truck (no account number: some carry "47").
 	static FString DeathNotice(const FString& Account);
+	// G-13: the holder's name for a closed account (never the account number), empty for an unknown one.
+	static FString AccountHolder(const FString& Account);
 	FString RegistrySummary() const;
 	FDateTime ShiftDate() const { return DutyDate; }
 	FString CountyDate() const;
@@ -176,6 +200,7 @@ private:
 	int32 AliensServed = 0;
 	int32 LocalsRefused = 0;
 	int32 StockLoss = 0;
+	int32 ShelfShort = 0;
 	int32 LocalIncidents = 0;
 	int32 AlienIncidents = 0;
 	int32 TillCents = 0;
@@ -191,7 +216,7 @@ private:
 	bool bUsedFile = false;
 	FString LastDetail, QuestionOnFile, PendingStatement;
 	int32 ShownPhoto = INDEX_NONE;
-	void StartRoster(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed, bool bCopyRamp);
+	void StartRoster(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed, bool bCopyRamp, bool bQuiet = false);
 	bool PatienceOn() const;
 	void NotePatience();
 	FString PatienceCue;

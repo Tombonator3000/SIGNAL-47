@@ -48,6 +48,10 @@ namespace S47StationExterior
 	struct FNeon
 	{
 		double FaceGain = 2.5, FaceReachM = 7;  // the sign's two face lights: lumens times FaceGain, reach in metres
+		/** PHOTO-R3: the face light that shines toward the canopy (town.json's second, facing +z) reaches no further than this: at 7 m its
+		 *  red took the canopy's near end fascia 3.5 m away (round 2's forplass-veien: the white fascia salmon-red at the sign's end; the
+		 *  canopy's own painted red stripe runs the whole length in both pictures). Under 3.5 m it stops short of the fascia. */
+		double CanopySideReachM = 3.0;
 		FWash Red, Blue;
 		double FlutterDepth = .35;              // the DIESEL tube's dips (0: steady)
 		double PanelGlow = .55;                 // the price board's backlight times this
@@ -79,6 +83,17 @@ namespace S47StationExterior
 	double Luma(const FLinearColor& C);
 	/** Pure: the DIESEL tube's flutter at time T (seconds), in [1 - Depth, 1]; 1 most of the time. */
 	float Flutter(double T, double Depth);
+	/** Pure (PHOTO-R3): a face light's reach (cm) at strength K: the file's at 0; at 1 FaceReachM, or for the one facing the canopy the
+	 *  lesser of FaceReachM and CanopySideReachM. */
+	double FaceReachCm(const FNeon& N, double FileCm, bool bCanopySide, double K);
+	/** The canopy's middle (its main tube) in the sign model's terms (three metres; town.json: the sign stands 8.35 m along x from the
+	 *  station's pivot, the canopy's lamp 0 at (6.406, 4.68, -9.907) from it), and the near end of its fascia (z, its top's height,
+	 *  its x span) in the same terms (gas_station.py: CZ0 2045.55, FT 9.45, CX -14.25..-6.25, the station's pivot -16.656 3.94 2064.9075). */
+	FVector CanopyInSign();
+	/** Pure: a lamp (at, facing; the sign model's Unreal terms) faces the canopy. */
+	bool FacesCanopy(const FVector& AtUE, const FVector& FacingUE);
+	/** Pure: the nearest point of the canopy's near end fascia from a point (three metres, the sign model's terms), metres. */
+	double FasciaDistanceM(const FVector& AtThree);
 	/** Pure: a factor drawn at strength K: 1 at 0, V at 1. */
 	double Toward(double V, double K);
 

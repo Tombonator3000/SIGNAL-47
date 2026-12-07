@@ -125,6 +125,7 @@ namespace S47StationExteriorLocal
 		TWeakObjectPtr<URectLightComponent> Light;
 		float Reach = 0.f, Barn = 88.f, BarnLength = 10.f, Haze = .4f;
 		float HazeSet = -1.f; // what this module wrote last (-1: never): written again only when it changes
+		bool bCanopySide = false; // PHOTO-R3: a sign face light shining toward the canopy
 	};
 	struct FMat
 	{
@@ -209,7 +210,11 @@ namespace S47StationExteriorLocal
 		{
 			FKeep K;
 			K.Light = L;
-			if (const URectLightComponent* R = L.Get()) { K.Reach = R->AttenuationRadius; K.Haze = R->VolumetricScatteringIntensity; }
+			if (const URectLightComponent* R = L.Get())
+			{
+				K.Reach = R->AttenuationRadius; K.Haze = R->VolumetricScatteringIntensity;
+				K.bCanopySide = S47StationExterior::FacesCanopy(R->GetRelativeLocation(), R->GetRelativeRotation().Vector());
+			}
 			S.SignLamps.Add(K);
 		}
 		S.Panel = FMat();
@@ -229,6 +234,12 @@ namespace S47StationExteriorLocal
 		LogParams(S.Panel, TEXT("price board"));
 		LogParams(S.Blue, TEXT("DIESEL"));
 		const S47StationExterior::FNeon& N = S.Cfg.Neon;
+		FString Sides;
+		for (int32 I = 0; I < S.SignLamps.Num(); ++I)
+			Sides += FString::Printf(TEXT(" %d %s %.1f m;"), I, S.SignLamps[I].bCanopySide ? TEXT("toward the canopy, to") : TEXT("away, to"),
+				S47StationExterior::FaceReachCm(N, S.SignLamps[I].Reach, S.SignLamps[I].bCanopySide, 1.0) / 100.0);
+		UE_LOG(LogS47StationExterior, Display, TEXT("S47: station look: neon r3: face lamps at 1:%s the canopy's end fascia %.2f m from the sign's faces (gas_look.json photo.exterior.neon.canopy_side_reach_m %.1f)"),
+			Sides.IsEmpty() ? TEXT(" none;") : *Sides, S47StationExterior::FasciaDistanceM(FVector(1.456, 6.78, -22.627)), N.CanopySideReachM);
 		UE_LOG(LogS47StationExterior, Display, TEXT("S47: station look: neon %s has %d face lamps; at 0 the file's, at 1 faces x%.2f to %.1f m, red wash %.0f lm, blue wash %.0f lm, DIESEL flutter %.2f, price board glow x%.2f tint %s"),
 			SignId, S.SignLamps.Num(), N.FaceGain, N.FaceReachM, N.Red.Lumens, N.Blue.Lumens, N.FlutterDepth, N.PanelGlow, *V3(N.PanelTint));
 	}
@@ -293,7 +304,7 @@ namespace S47StationExteriorLocal
 		for (FKeep& Kp : S.SignLamps)
 			if (URectLightComponent* R = Kp.Light.Get())
 			{
-				const float Reach = float(FMath::Lerp(double(Kp.Reach), N.FaceReachM * 100.0, K));
+				const float Reach = float(S47StationExterior::FaceReachCm(N, Kp.Reach, Kp.bCanopySide, K)); // PHOTO-R3: not onto the canopy's fascia
 				if (!FMath::IsNearlyEqual(R->AttenuationRadius, Reach, .5f)) R->SetAttenuationRadius(Reach);
 			}
 	}
@@ -384,6 +395,7 @@ bool S47StationExterior::ReadFile(FConfig& Out, FString* Error)
 	{
 		C.Neon.FaceGain = S47SExtL::Num(*Ne, TEXT("face_gain"), C.Neon.FaceGain);
 		C.Neon.FaceReachM = S47SExtL::Num(*Ne, TEXT("face_reach_m"), C.Neon.FaceReachM);
+		C.Neon.CanopySideReachM = S47SExtL::Num(*Ne, TEXT("canopy_side_reach_m"), C.Neon.CanopySideReachM);
 		const TSharedPtr<FJsonObject>* W = nullptr;
 		if ((*Ne)->TryGetObjectField(TEXT("red"), W)) S47SExtL::ReadWash(*W, C.Neon.Red);
 		if ((*Ne)->TryGetObjectField(TEXT("blue"), W)) S47SExtL::ReadWash(*W, C.Neon.Blue);
@@ -413,6 +425,29 @@ bool S47StationExterior::ToggleNeon()
 }
 
 double S47StationExterior::Luma(const FLinearColor& C) { return .2126 * C.R + .7152 * C.G + .0722 * C.B; }
+
+double S47StationExterior::FaceReachCm(const FNeon& N, double FileCm, bool bCanopySide, double K)
+{
+	const double T = FMath::IsFinite(K) ? FMath::Clamp(K, 0.0, 1.0) : 0.0;
+	if (T <= 0) return FileCm;
+	const double M = bCanopySide ? FMath::Min(N.FaceReachM, N.CanopySideReachM) : N.FaceReachM;
+	return FMath::Lerp(FileCm, M * 100.0, T);
+}
+
+FVector S47StationExterior::CanopyInSign() { return FVector(6.406 - 8.35, 4.68, -9.907); }
+
+bool S47StationExterior::FacesCanopy(const FVector& AtUE, const FVector& FacingUE)
+{
+	return FVector::DotProduct(FacingUE.GetSafeNormal(), S47Three::ToUE(CanopyInSign()) - AtUE) > 0;
+}
+
+double S47StationExterior::FasciaDistanceM(const FVector& AtThree)
+{
+	// the near end fascia: a plate at z -19.3575 (three, from the station's pivot), x 2.406..10.406, y 4.76..5.51; in the sign's terms x - 8.35
+	constexpr double Z = 2045.55 - 2064.9075, Y0 = 8.70 - 3.94, Y1 = 9.45 - 3.94, X0 = -14.25 + 16.656 - 8.35, X1 = -6.25 + 16.656 - 8.35;
+	const FVector Near(FMath::Clamp(AtThree.X, X0, X1), FMath::Clamp(AtThree.Y, Y0, Y1), Z);
+	return FVector::Dist(Near, AtThree);
+}
 
 double S47StationExterior::Toward(double V, double K) { return FMath::Lerp(1.0, V, FMath::Clamp(K, 0.0, 1.0)); }
 
@@ -558,6 +593,17 @@ bool S47StationExterior::SelfTest(TArray<FString>& Lines)
 	const double Mean = Sum / FMath::Max(Count, 1);
 	Check(bSteady && Lo >= 1.0 - N.FlutterDepth - 1e-5 && Mean >= .97 && (N.FlutterDepth <= 0 || Dips > 0),
 		FString::Printf(TEXT("DIESEL flutter over 120 s: lowest %.2f (depth %.2f), mean %.3f, dimmed %.1f%% of the time; none at depth 0"), Lo, N.FlutterDepth, Mean, 100.0 * Dips / FMath::Max(Count, 1)));
+	// PHOTO-R3: the face light toward the canopy stops short of its near end fascia; the other reaches as far as before; the file's at 0.
+	// The two face lamps as town.json has them (the sign's terms): one faces the canopy, one away
+	{
+		const FVector AtA(1.456, 6.78, -23.187), AtB(1.456, 6.78, -22.627);
+		const bool bA = FacesCanopy(S47Three::ToUE(AtA), S47Three::DirToUE(FVector(0, 0, -1))), bB = FacesCanopy(S47Three::ToUE(AtB), S47Three::DirToUE(FVector(0, 0, 1)));
+		const double DA = FasciaDistanceM(AtA), DB = FasciaDistanceM(AtB);
+		const double R0 = FaceReachCm(N, 400, true, 0), R1 = FaceReachCm(N, 400, true, 1), Away1 = FaceReachCm(N, 400, false, 1);
+		Check(!bA && bB && In(N.CanopySideReachM, .5, 20) && R0 == 400 && R1 <= DB * 100 - 10 && FMath::IsNearlyEqual(Away1, N.FaceReachM * 100, 1e-9) && DB > 3 && DB < 4 && DA > DB,
+			FString::Printf(TEXT("neon r3: the face lamp toward the canopy (town.json's second) reaches %.1f m at 1, short of the canopy's end fascia %.2f m away (the first faces away: %.1f m); 4.0 m at 0 (the file's)"),
+				R1 / 100, DB, Away1 / 100));
+	}
 	const double Kc = CanopyStrength(), Kn = NeonStrength();
 	Check(In(Kc, 0, 1) && In(Kn, 0, 1), FString::Printf(TEXT("drawn now at canopy %.2f neon %.2f (s47.look.GasPhoto x .Canopy / .Neon, 0..1)"), Kc, Kn));
 	return bOk;

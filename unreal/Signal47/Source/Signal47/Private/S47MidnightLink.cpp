@@ -17,6 +17,7 @@
 #include "S47MidnightPortrait.h"
 #include "S47MidnightShift.h"
 #include "S47MidnightStation.h"
+#include "HAL/IConsoleManager.h"
 #include "S47UI.h"
 #include "IPAddress.h"
 #include "Misc/CommandLine.h"
@@ -1086,6 +1087,8 @@ void FS47MidnightLink::TestTick(US47Main* M)
 		if(M->Mode!=US47Main::EMode::Title) return;
 		if(Host)
 		{
+			// s47.caliche.WholeShop: the county pair test keeps the d312 shop of three grocery rows; set before the shift is built.
+			if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(0);
 			if(!M->Flow->SelectMidnightFromTitleForTest()) return;
 		}
 		else if(!M->Flow->SelectCountyDeskFromTitleForTest()) return;
