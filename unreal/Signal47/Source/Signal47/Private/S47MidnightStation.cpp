@@ -51,8 +51,20 @@
 #include "GameFramework/PlayerController.h"
 #include "S47Web.h"
 #include "S47TripoCreature.h"
+#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MidnightStation, Log, All);
+
+namespace
+{
+	// G-10 and G-11 (loop audit 7 Dec). Both are read each time they are used; 0 keeps d312 exactly.
+	TAutoConsoleVariable<int32> CVarCalicheEchoNights(TEXT("s47.caliche.EchoNights"),1,
+		TEXT("G-10: 1 the refuse-bin knock returns on night 7 and the occupant answers with the clerk's own punch and night-one orders; the tall clerk comes on night 3 and again on night 11, the second time behind the counter. 0 as d312 (knock night 3 only, tall clerk night 3 or 11 by seed)."));
+	TAutoConsoleVariable<int32> CVarCalicheNight13Mirror(TEXT("s47.caliche.Night13Mirror"),1,
+		TEXT("G-11: 1 on night 13 the day driver waits in station coveralls with a badge carrying the clerk's own DESK punch, and the roster result says so. 0 as d312."));
+	bool CalicheEchoNights() { return CVarCalicheEchoNights.GetValueOnGameThread()!=0; }
+	bool CalicheNight13Mirror() { return CVarCalicheNight13Mirror.GetValueOnGameThread()!=0; }
+}
 
 namespace S47MidnightYard
 {
@@ -276,11 +288,15 @@ struct FS47MidnightStation::FState
 	bool SawDouble=false, RousedDouble=false, DoubleContact=false;
 
 	static FVector2D DoubleSpot() { return {7981.88,2068.18}; }
+	// G-10: on the echo night (11) the tall clerk waits behind the counter, half a step behind the till stand, facing the door.
+	static FVector2D DoubleCounterSpot() { return {7981.45,2072.05}; }
+	FVector2D DoubleHome=DoubleSpot();
+	double DoubleHomeYaw=180.;
 	bool HasDouble() const { return TallClerk.Root.IsValid() || TallClerk.Static.IsValid(); }
-	void PlaceDouble(const FVector2D& At)
+	void PlaceDouble(const FVector2D& At,double Yaw=180.)
 	{
 		MakeFigure(M->Web,TallClerk,0,false);
-		TallClerk.At=At; TallClerk.Yaw=180.; TallClerk.Stature=1.25;
+		TallClerk.At=At; TallClerk.Yaw=Yaw; TallClerk.Stature=1.25;
 		if(auto* Mesh=TallClerk.Static.Get()) Mesh->SetWorldScale3D(Mesh->GetComponentScale()*TallClerk.Stature);
 		TallClerk.Draw(M->Player,false);
 	}
@@ -303,8 +319,10 @@ struct FS47MidnightStation::FState
 		if(Double==EDouble::Waiting)
 		{
 			if((DoubleClock-=Dt)>0.) return;
-			PlaceDouble(DoubleSpot());
+			PlaceDouble(DoubleHome,DoubleHomeYaw);
 			Double=HasDouble()?EDouble::Watching:EDouble::Gone;
+			if(HasDouble() && !DoubleHome.Equals(DoubleSpot(),.005))
+				UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: echo night %d, tall clerk stands behind the counter"),RosterNight);
 			DoubleAtDoor(); DoubleClock=0.;
 			return;
 		}
@@ -452,10 +470,17 @@ struct FS47MidnightStation::FState
 	}
 	void SetBinOccurrence(int32 Night,int32 Ticket)
 	{
-		if(Night>3 || !YardLid.IsValid()) return;
-		if(Night==3)
+		// G-10 (s47.caliche.EchoNights): night 7 repeats the night-3 knock. Only the knock test changed here;
+		// the Night>3 gate for the roadside eyes is left as it was for G-05 to rework.
+		const bool bKnockNight=FS47MidnightStation::BinKnockNight(Night,CalicheEchoNights());
+		if((Night>3 && !bKnockNight) || !YardLid.IsValid()) return;
+		if(bKnockNight)
 		{
-			if(Ticket==0 && BinVisit==EBin::Quiet) { BinVisit=EBin::Rattling; BinKnock=.35; }
+			if(Ticket==0 && BinVisit==EBin::Quiet)
+			{
+				BinVisit=EBin::Rattling; BinKnock=.35;
+				if(Night!=3) UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: echo night %d, knocking in the refuse hopper again"),Night);
+			}
 			return;
 		}
 		const FVector2D Spots[]={{8012.3,2074.75},{8012.7,2075.8},{8013.2,2076.9},
@@ -528,7 +553,8 @@ struct FS47MidnightStation::FState
 		{
 			SpokeAtBin=true; RunFromBin();
 			PlayBinAnswer();
-			Feedback=TEXT("From the bin: “I worked the day shift. Why are the pumps still on?”");
+			Feedback=FS47MidnightStation::BinAnswer(RosterNight,Punch,CalicheEchoNights());
+			if(RosterNight!=3 && CalicheEchoNights()) UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: echo night %d, bin answered with DESK %03d"),RosterNight,Punch);
 		}
 		else if(Action==3 && YardCoin.IsValid())
 		{
@@ -551,7 +577,7 @@ struct FS47MidnightStation::FState
 			}
 			PoseYardLid(BinKnock>7.55 ? 7.*FMath::Abs(FMath::Sin((8.-BinKnock)*23.)) : 0.);
 		}
-		const bool bVisitLid=BinVisit==EBin::Open || (BinVisit==EBin::Left && SawBinVisitor && RosterNight==3);
+		const bool bVisitLid=BinVisit==EBin::Open || (BinVisit==EBin::Left && SawBinVisitor && FS47MidnightStation::BinKnockNight(RosterNight,CalicheEchoNights()));
 		if(BinVisit!=EBin::Rattling)
 		{
 			const double Angle=bVisitLid || Waste==EWaste::Tossing ? 100. : 0.;
@@ -694,7 +720,8 @@ struct FS47MidnightStation::FState
 		if(ExtraRoute.IsEmpty() && !bExtraLeft) { ++ExtraLeg; ExtraPause=5.; }
 	}
 	FFigure MorningDriver;
-	TWeakObjectPtr<UStaticMeshComponent> MorningCar;
+	TWeakObjectPtr<UStaticMeshComponent> MorningCar, MorningBadge;
+	TWeakObjectPtr<UTextRenderComponent> MorningBadgeText;
 	TWeakObjectPtr<UStaticMeshComponent> ReaderBase;
 	TArray<TWeakObjectPtr<USceneComponent>> ReaderParts;
 	struct FOnBelt {};
@@ -2931,6 +2958,8 @@ struct FS47MidnightStation::FState
 		if(CountySupplyMesh.IsValid()) CountySupplyMesh->DestroyComponent();
 		MorningDriver.Remove();
 		if(MorningCar.IsValid()) MorningCar->DestroyComponent();
+		if(MorningBadge.IsValid()) MorningBadge->DestroyComponent();
+		if(MorningBadgeText.IsValid()) MorningBadgeText->DestroyComponent();
 		if(ReaderBase.IsValid()) ReaderBase->DestroyComponent();
 		for(auto Part:ReaderParts) if(Part.IsValid()) Part->DestroyComponent();
 		if(Terminal.IsValid()) Terminal->DestroyComponent();
@@ -3241,7 +3270,12 @@ void FS47MidnightStation::StartShiftEvents(int32 Seed,int32 Night)
 	S.RosterNight=Night;
 	S.InstallYardBin();
 	// One of the existing power calls, fixed for this card. Neither slot overlaps the payroll visits.
-	S.Double=Night==((uint32(Seed)&1u)?3:11) ? FState::EDouble::Armed : FState::EDouble::Dormant;
+	// G-10 (s47.caliche.EchoNights): the tall clerk comes on 3 and again on 11; the second visit waits behind the counter.
+	const bool bEcho=CalicheEchoNights();
+	S.Double=TallClerkNight(Seed,Night,bEcho) ? FState::EDouble::Armed : FState::EDouble::Dormant;
+	const bool bCounterDouble=bEcho && Night==11;
+	S.DoubleHome=bCounterDouble ? FState::DoubleCounterSpot() : FState::DoubleSpot();
+	S.DoubleHomeYaw=bCounterDouble ? -90. : 180.;
 	// Two optional gaps in the early roster. Fixed county shifts and adjacent nights remain free.
 	const uint32 CastSeed=uint32(Seed);
 	const int32 FirstNight=5+int32(CastSeed&1u);
@@ -3284,11 +3318,30 @@ void FS47MidnightStation::CallMorningRide()
 		Body.MinX=7992.5; Body.MaxX=7994.4; Body.MinZ=2052.; Body.MaxZ=2057.;
 		S.M->Web->CollidersMutable(TEXT("road")).Add(Body);
 	}
-	MakeFigure(S.M->Web,S.MorningDriver,4,false);
+	// G-11 (s47.caliche.Night13Mirror): on the last contract morning the driver wears station coveralls and the clerk's own punch.
+	const bool bMirror=MirrorDriverNight(S.RosterNight,CalicheNight13Mirror());
+	MakeFigure(S.M->Web,S.MorningDriver,bMirror ? 0 : 4,false);
 	S.MorningDriver.At=XZ(MorningRide.Aim);
 	S.MorningDriver.Yaw=180.;
 	S.MorningDriver.Draw(S.M->Player,false);
-	S.Say(TEXT("Your ride is here. The day driver waits beside the sedan at the road-side pump."));
+	if(!bMirror)
+	{
+		S.Say(TEXT("Your ride is here. The day driver waits beside the sedan at the road-side pump."));
+		return;
+	}
+	const double DriverFloor=S.M->Player->GroundAt(MorningRide.Aim.X,MorningRide.Aim.Z,4.5);
+	const FVector Chest(MorningRide.Aim.X-.19,DriverFloor+1.30,MorningRide.Aim.Z+.09);
+	S.MorningBadge=S.Prop(TEXT("/Engine/BasicShapes/Cube"),Chest,FVector(.55,10,6),TEXT("/Game/Free/Town/gas_station/Materials/M_Paper"));
+	S.MorningBadgeText=Component<UTextRenderComponent>(S.M->Web);
+	S.MorningBadgeText->SetText(FText::FromString(FString::Printf(TEXT("DESK %03d"),S.Punch)));
+	S.MorningBadgeText->SetWorldSize(2.5f);
+	S.MorningBadgeText->SetHorizontalAlignment(EHTA_Center);
+	S.MorningBadgeText->SetVerticalAlignment(EVRTA_TextCenter);
+	S.MorningBadgeText->SetTextRenderColor(FColor(34,28,19));
+	S.MorningBadgeText->SetWorldLocationAndRotation(S47Three::ToUE(Chest+FVector(-.005,.03,0)),FRotator(0,180,0));
+	S.MorningBadgeText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	S.Say(FString::Printf(TEXT("Your ride is here. The day driver waits at the road-side pump in station coveralls. His badge reads DESK %03d."),S.Punch));
+	UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: night %d mirror, day driver in coveralls with badge DESK %03d"),S.RosterNight,S.Punch);
 }
 bool FS47MidnightStation::MorningRideInReach() const
 {
@@ -3351,6 +3404,8 @@ FString FS47MidnightStation::RosterHeading(int32 Night)
 FString FS47MidnightStation::RosterResult(int32 Night, bool bPassed)
 {
 	if(!bPassed) return RosterHeading(Night)+TEXT("   /   No signature. Repeat this shift.");
+	if(Night==RosterLength && MirrorDriverNight(Night,CalicheNight13Mirror()))
+		return TEXT("13 OF 13 SIGNED   /   The day driver signs for the roster under your own punch. He takes it to the county office in your coveralls. Your contract is complete. Further shifts are overtime.");
 	if(Night==RosterLength) return TEXT("13 OF 13 SIGNED   /   The relief driver takes the finished roster to the county office. Your contract is complete. Further shifts are overtime.");
 	if(Night>RosterLength) return RosterHeading(Night)+TEXT("   /   Signed by relief.");
 	return FString::Printf(TEXT("ROSTER   /   %d of %d shifts signed. Next shift: %d."),Night,RosterLength,Night+1);
@@ -3359,11 +3414,40 @@ bool FS47MidnightStation::BreakerDue(int32 Night)
 {
 	return Night%4==3 || Night==RosterLength;
 }
+bool FS47MidnightStation::BinKnockNight(int32 Night,bool bEcho) { return Night==3 || (bEcho && Night==7); }
+bool FS47MidnightStation::TallClerkNight(int32 Seed,int32 Night,bool bEcho)
+{
+	return bEcho ? (Night==3 || Night==11) : Night==((uint32(Seed)&1u)?3:11);
+}
+bool FS47MidnightStation::MirrorDriverNight(int32 Night,bool bMirror) { return bMirror && Night==RosterLength; }
+FString FS47MidnightStation::BinAnswer(int32 Night,int32 Punch,bool bEcho)
+{
+	// The echo repeats the clerk's own night-one orders and punch back from the hopper.
+	if(bEcho && Night!=3) return FString::Printf(TEXT("From the bin: “DESK %03d, night desk. Card first, then the county file. Why are you still on?”"),Punch);
+	return TEXT("From the bin: “I worked the day shift. Why are the pumps still on?”");
+}
+void FS47MidnightStation::EchoSelfTest(TFunctionRef<void(bool,const FString&)> Check)
+{
+	bool Off=true, On=true;
+	for(int32 Night=1;Night<=16;++Night)
+	{
+		Off&=BinKnockNight(Night,false)==(Night==3) && !MirrorDriverNight(Night,false);
+		for(int32 Seed:{46,47}) Off&=TallClerkNight(Seed,Night,false)==(Night==((Seed&1)?3:11));
+		On&=BinKnockNight(Night,true)==(Night==3 || Night==7) && MirrorDriverNight(Night,true)==(Night==RosterLength);
+		for(int32 Seed:{46,47}) On&=TallClerkNight(Seed,Night,true)==(Night==3 || Night==11);
+	}
+	const FString Night3=BinAnswer(3,512,true), Night7=BinAnswer(7,512,true), Night7Off=BinAnswer(7,512,false);
+	On&=Night3.Contains(TEXT("day shift")) && Night7.Contains(TEXT("DESK 512")) && Night7.Contains(TEXT("night desk"));
+	Off&=Night7Off==Night3;
+	Check(Off,TEXT("Caliche echo nights off: knock night 3, tall clerk night 3 or 11 by seed, plain night-13 driver"));
+	Check(On,TEXT("Caliche echo nights on: knock 3 and 7 with the clerk's punch, tall clerk 3 and 11, night-13 driver mirrors the punch"));
+}
 FString FS47MidnightStation::NoticeText() const
 {
 	const auto& S=*State;
 	TArray<FString> Notes;
 	if(S.RosterNight==3) Notes.Add(TEXT("Yard round: the day driver heard knocking in the blue refuse hopper against the pump-side wall. Check its lid during a quiet minute."));
+	else if(BinKnockNight(S.RosterNight,CalicheEchoNights())) Notes.Add(TEXT("Yard round: knocking in the blue refuse hopper again. Same wall, same lid as night three. Nobody has emptied it since."));
 	if(S.RosterNight==6) Notes.Add(TEXT("Front door sensor is live. If it chirps, check the departing shopper for a receipt."));
 	if(S.RosterNight==1)
 		Notes.Add(TEXT("First night. Start with a driver's card and the county file. Ask about the run before you bag their groceries."));
@@ -3625,7 +3709,7 @@ FString FS47MidnightStation::EventsReport() const
 	const auto& S=*State;
 	TArray<FString> Entries;
 	if(S.SawBinVisitor) Entries.Add(S.RosterNight<3 ? TEXT("Yard round: pale figure seen on the forecourt.") :
-		FString::Printf(TEXT("Yard round: opened the refuse lid. %s %s"),S.SpokeAtBin ? TEXT("Occupant answered in the day clerk’s voice.") : TEXT("No conversation."),
+		FString::Printf(TEXT("Yard round: opened the refuse lid. %s %s"),S.SpokeAtBin ? (S.RosterNight!=3 && CalicheEchoNights() ? TEXT("Occupant answered in my words, with my punch.") : TEXT("Occupant answered in the day clerk’s voice.")) : TEXT("No conversation."),
 		S.FoundBinToken ? TEXT("One service token recovered; no till payment.") : TEXT("No token recovered.")));
 	if(S.Waste==FState::EWaste::Disposed) Entries.Add(TEXT("Closing cleanup: tied bag emptied into the pump-side refuse container."));
 	else if(S.Binned) Entries.Add(TEXT("Closing cleanup: aisle clear. Outdoor trash run pending."));
@@ -5636,7 +5720,7 @@ void FS47MidnightStation::ProbeTallClerkForTest(bool Provoke)
 	case EProbe::Witness:
 		if(Aim(Stand,{S.TallClerk.At.X,ShopFloor+1.87,S.TallClerk.At.Y}) && S.SawDouble)
 		{
-			if(!S.TallClerk.At.Equals(FState::DoubleSpot(),.005) || S.ClerkHealth!=Health || S.RousedDouble)
+			if(!S.TallClerk.At.Equals(S.DoubleHome,.005) || S.ClerkHealth!=Health || S.RousedDouble)
 				{ End(false,TEXT("Standing witness moved or struck without provocation")); return; }
 			FString ShotDir;
 			if(FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),ShotDir))
