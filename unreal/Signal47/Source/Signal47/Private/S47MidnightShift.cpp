@@ -75,9 +75,20 @@ namespace
 	TAutoConsoleVariable<int32> CVarRetryReshuffle(TEXT("s47.caliche.RetryReshuffle"),1,
 		TEXT("G-12: 1 a lost night writes an attempt number on the timecard and the retry draws a new roster from the contract seed mixed with it: ")
 		TEXT("who comes, which of them are copies and their mismatches change. Attempt 0 is the contract roster. 0 = a retry replays the same night (d312)."));
+	// Player text never prints the digits 47 (G-12, G-13): a count that would is written as "over" the nearest lower count that does not.
+	FString CardTally(int32 Count)
+	{
+		if (!FString::FromInt(Count).Contains(TEXT("47"))) return FString::FromInt(Count);
+		int32 Below = Count - 1;
+		while (FString::FromInt(Below).Contains(TEXT("47"))) --Below;
+		return FString::Printf(TEXT("over %d"), Below);
+	}
 	FString RetryNotice(int32 Attempt)
 	{
-		return FString::Printf(TEXT("Attempt %d at this shift. The county reissued tonight's run sheet. The faces you remember are not the ones coming."), Attempt + 1);
+		const FString Number = FString::FromInt(Attempt + 1);
+		return Number.Contains(TEXT("47"))
+			? FString(TEXT("Another attempt at this shift. The county reissued tonight's run sheet. The faces you remember are not the ones coming."))
+			: FString::Printf(TEXT("Attempt %s at this shift. The county reissued tonight's run sheet. The faces you remember are not the ones coming."), *Number);
 	}
 	// Warning before a hunt raised only by the chain (no copy admitted at the till).
 	constexpr double ChainWarningSeconds = 30.;
@@ -546,8 +557,8 @@ TArray<TPair<FString, bool>> FS47MidnightShift::TimecardChainLines() const
 		if (Night == FS47MidnightStation::FinalNight)
 			Lines.Emplace(TEXT("Final shift. When the last customer leaves, something comes to sign for this station. Hold the desk until the day driver signs."), true);
 		const int32 Marks = DeskMarks(false);
-		Lines.Emplace(FString::Printf(TEXT("Handover audit so far: %d %s against the desk. Three or fewer and the station is handed over clean. More and the day shift goes to whoever wears your punch."),
-			Marks, Marks == 1 ? TEXT("mark") : TEXT("marks")), true);
+		Lines.Emplace(FString::Printf(TEXT("Handover audit so far: %s %s against the desk. Three or fewer and the station is handed over clean. More and the day shift goes to whoever wears your punch."),
+			*CardTally(Marks), Marks == 1 ? TEXT("mark") : TEXT("marks")), true);
 		Lines.Emplace(AuditLines(Marks).Last(), false);
 	}
 	return Lines;
@@ -1242,8 +1253,8 @@ void FS47MidnightShift::OpenClosingGate()
 		if (bReliefCopy)
 			Review += TEXT(" The relief you signed into the service bay is not on the roster. It has not moved since.");
 		if (bFinale)
-			Review = FString::Printf(TEXT("Handover audit: %d %s against the desk, %d allowed. Something is coming to sign for this station before the day driver does. "),
-				FinaleMarks, FinaleMarks==1 ? TEXT("mark") : TEXT("marks"), FS47MidnightStation::MarksAllowed) + Review;
+			Review = FString::Printf(TEXT("Handover audit: %s %s against the desk, %d allowed. Something is coming to sign for this station before the day driver does. "),
+				*CardTally(FinaleMarks), FinaleMarks==1 ? TEXT("mark") : TEXT("marks"), FS47MidnightStation::MarksAllowed) + Review;
 		M->UI->Alert(Review + TEXT(" Secure the storefront and service bay. The portable alarm on the counter fits either entrance pad."),6.f);
 		if (Returning > 0 || bReliefCopy)
 			UE_LOG(LogTemp, Display, TEXT("S47 Midnight: hunt chain gate night=%d admitted=%d turnedAway=%d returning=%d reliefCopy=%d warning=%.0f"),
@@ -1741,10 +1752,10 @@ TArray<FString> FS47MidnightShift::AuditLines(int32 Marks) const
 {
 	const int32 Step = FS47MidnightStation::WatcherNights() ? WatcherStep : 0;
 	return {
-		FString::Printf(TEXT("Handover audit: %d %s against the desk. %d or fewer hands the station over clean."),
-			Marks, Marks == 1 ? TEXT("mark") : TEXT("marks"), FS47MidnightStation::MarksAllowed),
-		FString::Printf(TEXT("Accounts closed on your watch %d   /   Red points %s   /   Wrong badges signed in %d   /   Copies stopped with the pistol %d   /   Hunts survived %d"),
-			ClosedAtClockIn.Num(), *FS47MidnightStation::WatcherPlace(Step, FS47MidnightStation::WatcherCameraOnly(Night)), WrongReliefs, CopiesShot, HuntsSurvived)
+		FString::Printf(TEXT("Handover audit: %s %s against the desk. %d or fewer hands the station over clean."),
+			*CardTally(Marks), Marks == 1 ? TEXT("mark") : TEXT("marks"), FS47MidnightStation::MarksAllowed),
+		FString::Printf(TEXT("Accounts closed on your watch %d   /   Red points %s   /   Wrong badges signed in %s   /   Copies stopped with the pistol %s   /   Hunts survived %s"),
+			ClosedAtClockIn.Num(), *FS47MidnightStation::WatcherPlace(Step, FS47MidnightStation::WatcherCameraOnly(Night)), *CardTally(WrongReliefs), *CardTally(CopiesShot), *CardTally(HuntsSurvived))
 	};
 }
 
