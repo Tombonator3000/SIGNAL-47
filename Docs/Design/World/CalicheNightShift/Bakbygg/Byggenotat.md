@@ -56,3 +56,5 @@ D302 retter de fire plasseringene fra inventarkontrollen. Kundetavla er på sør
 ## D305 · Samme stasjon i SARO og Night Shift
 
 Freeform bruker det samme bakbygget og de samme døråpningene, med rådende SARO-pumpe på øya. De indre dørene til bakbygget og armaturene på begge WC kan brukes på vanlig måte. Night Shift bruker SAROs ferdige fjell, vegetasjon, terreng og utelys med nattvaktens egen klokke. Observatøren på de to første skiftene vises som to øyne på den andre siden av veien. Øynene slukkes når spilleren kommer nær. Senere møter ved søppelkassa følger sin egen hendelse.
+
+[Bilde av WC-gangen i SARO](D305-SARO-WC-gang.png) · [Gate og terreng i Night Shift](D305-Night-Shift-oye-over-veien.png).

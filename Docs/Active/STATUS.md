@@ -1,14 +1,38 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 6. desember 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 7. desember 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## D300 under arbeid
+## Caliche Night Shift og SARO 0.9.305
 
-Den prøvde sørfløyen er parkert i `codex/caliche-plan-fri-radio`. Arbeidsgrenen `codex/caliche-originalbutikk` bruker butikk- og verkstedgeometrien fra D299. Siste bekreftede installasjon er D299. [Bilder fra originalspillet og kontroll av bakveggen](../Design/World/CalicheNightShift/Originalbutikk/Stedsjekk.md).
+Installert 7. desember fra `573d4a141` på `codex/caliche-originalbutikk`. Night Shift bruker SAROs eksisterende terreng, fjell, vegetasjon og utelys med egen nattklokke. Begge modusene bruker den ombygde Caliche-stasjonen med samme bakbygg. De to første skiftene har en observatør på motsatt side av veien som vises som et par lysende øyne.
+
+Linux-pakken besto Freeform-hylleplukk, betaling, transport og Continue, Night Shift-øynene og tilnærming, fysisk varemottak og hyllepåfyll, SARO-varekjøp i Night Shift og opprydding ved kassa. Den installerte versjonen besto selvtesten. Kontrollsummene for 333 personlige lagringsfiler stemte før og etter installasjonen. [WC-gang i SARO](../Design/World/CalicheNightShift/Bakbygg/D305-SARO-WC-gang.png) · [Gata i Night Shift](../Design/World/CalicheNightShift/Bakbygg/D305-Night-Shift-oye-over-veien.png).
+
+## Caliche Night Shift 0.9.304
+
+Installert 7. desember fra `62fae9727` på `codex/caliche-originalbutikk`. Fire nye varer roterer i kundekurvene. Kasse og lager bruker én typet varekatalog. Pakken besto kassesalg, lagerpåfyll og samspill med én felles kvittering. Installert selvtest besto 10 593 sjekker. Kontrollsummene til alle 330 personlige lagringsfiler stemte. [Vareutvalg og måling](../Design/World/CalicheNightShift/Salgsvarer/Salgsvarer.md) · [Koderegel](../../unreal/AGENTS.md#enkelhet-typer-og-lint).
+
+## Caliche Night Shift 0.9.303
+
+Installert 7. desember fra `06edc6160` på `codex/caliche-originalbutikk`. Elleve salgsvarer har egne modeller og 1986-trykk. Cola, chilikjeks og AA-batterier bruker samme modeller fra lager og salgshylle til kassa. Den pakkede prøven besto skanning, pose og kvittering, samt telling og fysisk påfyll. Installert selvtest besto 10 592 sjekker. Alle 330 personlige lagringsfiler var uendret. [Salgsvarer og spillbilder](../Design/World/CalicheNightShift/Salgsvarer/Salgsvarer.md).
+
+## Caliche Night Shift 0.9.302
+
+Installert 6. desember fra `e084dcecb` på `codex/caliche-originalbutikk`. Kundetavla henger over brødhylla. Lagerdøra har fri karm og reolen ender i en gavl. Colaboksene står på hylleflaten ved riktig merke. Kjøleskapet står langs nordveggen, og søppelbøtta har brukspunkt bak kassa. Gangruten, fysisk varepåfyll og plakatfunksjonen besto fra pakken. [Før og etter i spillet](../Design/World/CalicheNightShift/Bakbygg/Inventarkontroll-D302/01-for-og-etter.jpg).
+
+## Caliche Night Shift 0.9.301
+
+Installert 6. desember fra `f29c1a3f3` på `codex/caliche-originalbutikk`. Bakbygget har to innvendige WC, direkte dør til butikklageret og en personalrunde gjennom verkstedets delelager. Verkstedporten har fri front. Stasjonsfasaden har rød sokkel og gesims, mørkeblå stripe og begge opprinnelige takhøyder. [Plan og fasader](../Design/World/CalicheNightShift/Bakbygg/Byggenotat.md).
+
+Den pakkede spillprøven gikk fra kassa gjennom verksted, lagre og WC, ut varemottaket og tilbake til et salg på 3,69 dollar. En egen pakkeprøve besto mottak, telling, kontroll av feil varerad og fysisk påfyll. Selvtesten besto 10 592 sjekker fra installasjonen. Alle 330 personlige lagringsfiler hadde samme kontrollsummer.
+
+## Caliche Night Shift 0.9.300
+
+Installert 6. desember fra `f3524f3ab` på `codex/caliche-originalbutikk`. Lager og to WC ligger utenfor vestveggen. Kunden kommer fra pumpene, vareleveransen fra gårdsplassen. Begge rutene er gått med virtuell håndkontroll i Linux-pakken. Kasseapparatet tar betaling etter skanning. Fylkes-PC-en viser kundeopplysninger, kameraer og kassajournal. Cola, chilikjeks og AA-batterier har synlig beholdning og fysisk påfyll. [Bilder fra pakken](../Design/World/CalicheNightShift/Originalbutikk/d300-vestfloey.jpg).
 
 ## Dead Air County 0.9.299
 

@@ -6,6 +6,8 @@
 
 Samme arbeidskopi på `codex/caliche-originalbutikk`. Separate filansvar for Freeform-hylleplukk, Night Shift-esker, SARO-varene i nattvakta og opprydding. Koordinator eier felles bakbygg, observatør, Unreal-kø og integrasjon. Terrengansvarlig samkjører de eksisterende SARO-lagene med Night Shift-klokka. [Spillflyt](../Docs/Design/World/CalicheNightShift/Vareplukk/Spillflyt.md).
 
+D305 er installert fra `573d4a141`. D304 ligger klar for tilbakeføring. [Prøver og bilder](../Docs/Active/STATUS.md).
+
 ## D304 · Utvalg og forenkling i Caliche Night Shift
 
 Codex i eksisterende kopi på `codex/caliche-originalbutikk`. Installert `62fae9727` etter kassesalg, lagerpåfyll, samspill og selvtest. D303 ligger klar for tilbakeføring.
