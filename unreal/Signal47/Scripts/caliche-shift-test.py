@@ -64,6 +64,8 @@ ROUTES = {
     "watcher": (5, ["WatcherTest"], "S47 Midnight watcher PASS:"),
     "watcher-unseen": (5, ["WatcherTest", "WatcherAway"], "S47 Midnight watcher PASS:"),
     "carried-injury": (1, ["CarryInjuryTest"], "S47 Midnight carried injury PASS:"),
+    # Whole shop (s47.caliche.WholeShop): every other route holds the switch at 0 and keeps the three grocery rows.
+    "whole-shop": (1, ["WholeShopTest"], "S47 Midnight whole shop PASS:"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {

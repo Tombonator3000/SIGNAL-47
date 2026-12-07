@@ -163,6 +163,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool WatcherProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWatcherTest"));   // G-05, night 5, card at watcher step 2
 	static const bool WatcherAway=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWatcherAway"));    // G-05 variant: never look at the eyes
 	static const bool CarryProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCarryInjuryTest")); // G-06, night 1
+	// Whole shop (s47.caliche.WholeShop), night 1: snack carton from the stockroom rack, wrong shelf refused, section case, timecard.
+	static const bool WholeShopProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWholeShopTest"));
 	static int32 ChainStep=0;
 	static double ChainSince=0.;
 	static TArray<FString> ChainClaims;
@@ -949,6 +951,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (M->Mode != US47Main::EMode::Title) return;
 		PriorActive = M->Flow->Saves.Active();
 		PriorCases = M->Flow->Saves.List().Num();
+		// s47.caliche.WholeShop stocks the other sections, adds stockroom prompts and a timecard field. Every route written before it
+		// keeps the d312 shop of three grocery rows; only its own route turns it on. Set before the shift is built.
+		if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(WholeShopProof ? 1 : 0);
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
 		if(YardRound && (M->Midnight->Night!=3 || M->Midnight->Seed!=47)) { Fail(TEXT("Refuse round requires night three, seed 47")); return; }
 		if(AisleVisitor && (M->Midnight->Night!=6 || M->Midnight->Seed!=47)) { Fail(TEXT("Door check fixture requires shift six, seed 47")); return; }
@@ -971,7 +976,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(RampProof && M->Midnight->Night!=9) { Fail(TEXT("Copy-ramp route requires night nine")); return; }
 		if(EchoProof && (M->Midnight->Night!=7 || M->Midnight->Seed!=47)) { Fail(TEXT("Echo route requires night seven, seed 47")); return; }
 		if(MirrorProof && M->Midnight->Night!=13) { Fail(TEXT("Mirror route requires night 13")); return; }
-		if((ClaimProof || CarryProof) && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Claim and carried-injury routes require night one, seed 47")); return; }
+		if((ClaimProof || CarryProof || WholeShopProof) && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Claim, carried-injury and whole-shop routes require night one, seed 47")); return; }
 		if(WatcherProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47 || M->Midnight->WatcherStep!=2))
 		{ Fail(TEXT("Watcher route requires night five, seed 47 and a card at watcher step 2")); return; }
 		// Each timecard-chain route runs with its own switch on (the default), whatever the profile says.
@@ -1158,6 +1163,76 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		{ Fail(FString::Printf(TEXT("Local kept patience after %d questions: %s"),S->Counter->DistinctDriverChecks(),*S->Counter->LatestDetail())); return; }
 		Pass(FString::Printf(TEXT("S47 Midnight patience PASS: first local lost patience after %d different questions"),S->Counter->DistinctDriverChecks()));
 		return;
+	}
+	static int32 ShopStep=0, ShopCarton=0;
+	if(WholeShopProof && S->Stage==Stage::Serving)
+	{
+		// s47.caliche.WholeShop: night one leaves day-shift gaps in the snacks only. One carton from the stockroom rack fills them,
+		// the motor shelf refuses it, a section case is paid from the shop funds and the sections are carried on the timecard.
+		// The first customer may reach the till meanwhile; any snack units in that basket are held at the till and stay a gap.
+		if(M->UI->Modal()) M->UI->Close();
+		const FS47MidnightShelves& Shop=S->Station->ShelvesForTest();
+		LastProgress=Now;
+		auto SnacksAtTill=[&]() {
+			int32 Held=0;
+			if(S->Station->AtCounter()) for(const FS47CheckoutLine& Line:S->Counter->Basket()) Held+=FS47MidnightShelves::SectionOf(Line.Product)==1;
+			return Held;
+		};
+		const int32 Nuts=FS47MidnightShelves::FacingOf(ES47Product::Peanuts), Gum=FS47MidnightShelves::FacingOf(ES47Product::MintGum);
+		switch(ShopStep)
+		{
+		case 0:
+			if(!FS47MidnightShelves::Enabled() || Shop.DayTaken()!=3 || Shop.Gaps(1)<=0 || Shop.CartonSection()>=0 ||
+				!S->Station->SectionTagForTest(Nuts).Contains(TEXT("PEANUTS")) || !S->Station->SectionTagForTest(Gum).Contains(TEXT("/ 6")))
+			{ Fail(FString::Printf(TEXT("Night-one whole shop: day shift %d, snack gaps %d, tag '%s'"),Shop.DayTaken(),Shop.Gaps(1),*S->Station->SectionTagForTest(Nuts))); return; }
+			Shot(TEXT("whole-shop-before"));
+			++ShopStep; return;
+		case 1:
+			if(Use(TEXT("SectionCartonSnacks"),TEXT("Fill SNACKS carton"))) ++ShopStep;
+			return;
+		case 2:
+			ShopCarton=Shop.CartonLeft();
+			if(S->Station->HeldSectionForTest()!=1 || Shop.CartonSection()!=1 || ShopCarton<=0 || ShopCarton>FS47MidnightShelves::CartonCapacity)
+			{ Fail(FString::Printf(TEXT("Snack carton not in hand: held %d, carton %d, %d units"),S->Station->HeldSectionForTest(),Shop.CartonSection(),ShopCarton)); return; }
+			++ShopStep; return;
+		case 3:
+			if(Use(TEXT("SectionMotor"),TEXT("Wrong shelf"))) ++ShopStep;
+			return;
+		case 4:
+			if(S->Station->HeldSectionForTest()!=1 || Shop.CartonLeft()!=ShopCarton || Shop.CartonsShelved())
+			{ Fail(TEXT("The motor shelf took units from the snack carton")); return; }
+			++ShopStep; return;
+		case 5:
+			if(Shop.CartonSection()>=0) { Use(TEXT("SectionSnacks"),TEXT("Stock SNACKS shelf")); return; }
+			if(S->Station->HeldSectionForTest()!=INDEX_NONE || Shop.CartonsShelved()!=1 || Shop.Gaps(1)!=SnacksAtTill() ||
+				(!SnacksAtTill() && (!S->Station->SectionTagForTest(Nuts).Contains(TEXT("4 / 4")) || !S->Station->SectionTagForTest(Gum).Contains(TEXT("6 / 6")))))
+			{ Fail(FString::Printf(TEXT("Snack shelf after the carton: %d gaps, %d at the till, tag '%s'"),Shop.Gaps(1),SnacksAtTill(),*S->Station->SectionTagForTest(Nuts))); return; }
+			Shot(TEXT("whole-shop-stocked"));
+			++ShopStep; return;
+		case 6:
+		{
+			const int32 Debit=S->Station->GroceryOrderCost(), Funds=S->BuyingCash(), Case=FS47MidnightShelves::Sections[2].CaseCents;
+			if(!S->Station->OrderSection(2) || S->Station->OrderSection(2) || !S->Station->SectionOrdered(2) ||
+				S->Station->GroceryOrderCost()!=Debit+Case || S->BuyingCash()!=Funds-Case)
+			{ Fail(TEXT("Motor case was not paid from the shop funds once")); return; }
+			const FS47MidnightStockTake Close=S->Station->ClosingStock();
+			auto Handover=S47J::New();
+			S47MidnightShelfSave::Write(Handover,Close.Sections);
+			FS47MidnightShelfTake Carried;
+			S47MidnightShelfSave::Read(Handover,Carried);
+			FS47MidnightShelves NextNight;
+			int32 Expected=0;
+			for(int32 F=FS47MidnightShelves::Sections[2].First;F<FS47MidnightShelves::Sections[2].First+FS47MidnightShelves::Sections[2].Count;++F)
+				Expected+=FMath::Min(int32(FS47MidnightShelves::BackCapacity),Carried.Back[F]+FS47MidnightShelves::Sections[2].CaseUnits);
+			if(!Carried.Recorded || Carried.Shelf!=Close.Sections.Shelf || Carried.OrderMask!=(1<<2) || !NextNight.Open(Carried)) { Fail(TEXT("Sections did not survive the timecard")); return; }
+			NextNight.DayShift(47,2);
+			if(NextNight.BackIn(2)!=Expected || NextNight.OrderedMask()) { Fail(FString::Printf(TEXT("Motor case on the next van: %d in the stockroom, expected %d"),NextNight.BackIn(2),Expected)); return; }
+			Pass(FString::Printf(TEXT("S47 Midnight whole shop PASS: night 1 day shift left %d snack gaps; one %d-unit carton from the stockroom rack, refused at the motor shelf, shelved; %d held at the till; motor case $%d.%02d from shop funds; sections carried on the timecard"),
+				ShopCarton+SnacksAtTill(),ShopCarton,SnacksAtTill(),Case/100,Case%100));
+			return;
+		}
+		default: return;
+		}
 	}
 	if(CopyDepart && S->Stage==Stage::Prepare)
 	{
