@@ -59,6 +59,16 @@ ROUTES = {
     "patience": (1, ["PatienceTest"], "S47 Midnight patience PASS:"),
     "echo-knock": (7, ["EchoTest"], "S47 Midnight echo PASS:"),
     "mirror": (13, ["MirrorTest"], "S47 Midnight mirror PASS:"),
+    # Timecard chain (7 Dec): each route signs, works or reloads the next card and reads what it carried.
+    "copy-claims": (1, ["ClaimTest"], "S47 Midnight copy claims PASS:"),
+    "watcher": (5, ["WatcherTest"], "S47 Midnight watcher PASS:"),
+    "watcher-unseen": (5, ["WatcherTest", "WatcherAway"], "S47 Midnight watcher PASS:"),
+    "carried-injury": (1, ["CarryInjuryTest"], "S47 Midnight carried injury PASS:"),
+}
+# Extra timecard fields for routes that start from a card the chain has already written.
+CARD_FIELDS = {
+    "watcher": {"watcherStep": 2},
+    "watcher-unseen": {"watcherStep": 2},
 }
 
 
@@ -111,7 +121,7 @@ def main():
             if checksum(midnight) != source_digest:
                 raise RuntimeError("Signed card copy is not byte-identical")
         else:
-            midnight.write_text(json.dumps({"format": 1, "seed": seed, "night": night}))
+            midnight.write_text(json.dumps({"format": 1, "seed": seed, "night": night, **CARD_FIELDS.get(args.route, {})}))
         if args.case_save:
             fixture = slots / args.case_save.name
             shutil.copyfile(args.case_save, fixture)

@@ -442,12 +442,7 @@ void FS47MidnightShift::OpenTimecard()
 	}
 	if (Night == 2) Rows.Add(Forms::Ink(TEXT("April 10 night desk. The evening Record is clipped beside the shift board. Read local closures before signing credit slips.")));
 	// Timecard chain: what the last signed shift left behind.
-	if (CVarCopyClaimsAccount.GetValueOnGameThread() != 0)
-		for (const FString& Account : DeathNotices) Rows.Add(Forms::Ink(FS47MidnightCounter::DeathNotice(Account)));
-	if (FS47MidnightStation::WatcherNights() && !FS47MidnightStation::WatcherNotice(WatcherStep, FS47MidnightStation::WatcherCameraOnly(Night)).IsEmpty())
-		Rows.Add(Forms::Note(FS47MidnightStation::WatcherNotice(WatcherStep, FS47MidnightStation::WatcherCameraOnly(Night))));
-	if (FS47MidnightStation::CarryInjuryOn() && Station->HealthCap() < 100)
-		Rows.Add(Forms::Ink(FS47MidnightStation::InjuryNotice(Station->HealthCap())));
+	for (const auto& [Line, bInk] : TimecardChainLines()) Rows.Add(bInk ? Forms::Ink(Line) : Forms::Note(Line));
 	if(Night==12 || (Night==13 && CountyReply!=ES47CountyReply::Unanswered)) Rows.Add(Forms::Ink(CountyCaseStatus()));
 	if (!SaveNotice.IsEmpty()) Rows.Add(Forms::Ink(SaveNotice));
 	const TWeakPtr<FS47MidnightShift> Weak = AsShared();
@@ -460,6 +455,19 @@ void FS47MidnightShift::OpenTimecard()
 	} }));
 	M->UI->Open(Forms::Form(M->UI,Forms::EForm::Timecard,TEXT("CALICHE MOTOR SERVICE  /  TIMECARD"),
 		Counter->CountyDate(),Col(Rows,9),Two(Two(Support,Forms::PaperKey(Button(TEXT("Put card down"),[Weak]{if(auto S=Weak.Pin()) S->M->UI->Close();}))),Clock,.68f,.32f),{}));
+}
+
+TArray<TPair<FString, bool>> FS47MidnightShift::TimecardChainLines() const
+{
+	// G-02 death notices and the G-06 stiff shoulder in ink, the G-05 day driver's note as a pencil note. Each line follows its own switch.
+	TArray<TPair<FString, bool>> Lines;
+	if (CVarCopyClaimsAccount.GetValueOnGameThread() != 0)
+		for (const FString& Account : DeathNotices) Lines.Emplace(FS47MidnightCounter::DeathNotice(Account), true);
+	const FString Watcher = FS47MidnightStation::WatcherNights() ? FS47MidnightStation::WatcherNotice(WatcherStep, FS47MidnightStation::WatcherCameraOnly(Night)) : FString();
+	if (!Watcher.IsEmpty()) Lines.Emplace(Watcher, false);
+	if (FS47MidnightStation::CarryInjuryOn() && Station->HealthCap() < 100)
+		Lines.Emplace(FS47MidnightStation::InjuryNotice(Station->HealthCap()), true);
+	return Lines;
 }
 
 void FS47MidnightShift::OpenPayrollClaim()

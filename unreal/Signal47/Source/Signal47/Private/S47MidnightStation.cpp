@@ -6035,6 +6035,7 @@ void FS47MidnightStation::ProbeTallClerkForTest(bool Provoke)
 	}
 }
 
+void FS47MidnightStation::StrikeForTest(int32 Damage) { State->Strike(Damage,TEXT("Test contact.")); }
 void FS47MidnightStation::ProbeInjuryForTest()
 {
 	auto& S=*State;

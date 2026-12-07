@@ -120,6 +120,8 @@ private:
 	bool bCountyCarbonFiled = false;
 	void OpenDispatch();
 	void OpenTimecard();
+	// Timecard chain rows (text, ink rather than pencil) shown on the timecard before clock-in.
+	TArray<TPair<FString, bool>> TimecardChainLines() const;
 	void OpenNoticeBoard();
 	void OpenStockSheet(int32 Row);
 	void OpenPayrollClaim();

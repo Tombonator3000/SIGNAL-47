@@ -116,6 +116,8 @@ public:
 	bool ReliefWaitingForTest() const;
 	FString MorningBadgeForTest() const;
 	static FVector2D ServiceBayInsideForTest();
+	// Timecard chain routes (7 Dec): one ordinary tracker contact, without a hunt.
+	void StrikeForTest(int32 Damage);
 	void ProbeMindForTest();
 	void ProbeDuoForTest();
 	bool CircuitMatchesForTest(bool bPowered) const;

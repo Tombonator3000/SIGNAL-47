@@ -10,6 +10,7 @@
 #include "S47Keys.h"
 #include "S47Props.h"
 #include "S47MidnightCounter.h"
+#include "S47Json.h"
 #include "S47MidnightPackaging.h"
 #include "Components/StaticMeshComponent.h"
 #include "S47MidnightReview.h"
@@ -157,6 +158,14 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool PatienceProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightPatienceTest")); // G-08, night 1
 	static const bool EchoProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightEchoTest"));        // G-10, night 7
 	static const bool MirrorProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightMirrorTest"));    // G-11, night 13
+	// Timecard chain routes (7 Dec): each signs, then works or reloads the next card and reads what it carried.
+	static const bool ClaimProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightClaimTest"));       // G-02, night 1
+	static const bool WatcherProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWatcherTest"));   // G-05, night 5, card at watcher step 2
+	static const bool WatcherAway=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWatcherAway"));    // G-05 variant: never look at the eyes
+	static const bool CarryProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCarryInjuryTest")); // G-06, night 1
+	static int32 ChainStep=0;
+	static double ChainSince=0.;
+	static TArray<FString> ChainClaims;
 	static const bool Hunt = BackroomHunt || Listen || Brace || Injury || Caught || Mind || Duo || CopyDepart || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
 	auto Fail = [&](const FString& Detail) {
 		UE_LOG(LogTemp, Error, TEXT("S47 Midnight FAIL: %s (stage %d, work %d, checkout step %d)"), *Detail, LastStage, WorkStep, ActionStep);
@@ -960,6 +969,13 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(RampProof && M->Midnight->Night!=9) { Fail(TEXT("Copy-ramp route requires night nine")); return; }
 		if(EchoProof && (M->Midnight->Night!=7 || M->Midnight->Seed!=47)) { Fail(TEXT("Echo route requires night seven, seed 47")); return; }
 		if(MirrorProof && M->Midnight->Night!=13) { Fail(TEXT("Mirror route requires night 13")); return; }
+		if((ClaimProof || CarryProof) && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Claim and carried-injury routes require night one, seed 47")); return; }
+		if(WatcherProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47 || M->Midnight->WatcherStep!=2))
+		{ Fail(TEXT("Watcher route requires night five, seed 47 and a card at watcher step 2")); return; }
+		// Each timecard-chain route runs with its own switch on (the default), whatever the profile says.
+		for(const auto& [bOwn,Name]:{TPair<bool,const TCHAR*>(ClaimProof,TEXT("s47.caliche.CopyClaimsAccount")),
+			TPair<bool,const TCHAR*>(WatcherProof,TEXT("s47.caliche.WatcherNights")),TPair<bool,const TCHAR*>(CarryProof,TEXT("s47.caliche.CarryInjury"))})
+			if(bOwn) { if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Name)) Switch->Set(1); }
 		if((DinerNight || Rating) && M->Midnight->Night!=2) { Fail(TEXT("Diner closure fixture requires shift two")); return; }
 		if(Wire && M->Midnight->Night!=12) { Fail(TEXT("County wire fixture requires a shift-12 timecard")); return; }
 		Entered = true;
@@ -1184,6 +1200,166 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(ReturnHunt) Pass(FString::Printf(TEXT("S47 Midnight return PASS: %d copies turned away on night %d, one came back after closing, hunt with one body"),S->Counter->ReturningCopies(),S->Night));
 		else Pass(FString::Printf(TEXT("S47 Midnight relief copy PASS: every till copy stopped, hunt starts with one body %.2f m from the service bay"),FromBay));
 		return;
+	}
+	// ---- Timecard chain routes (7 Dec): G-02, G-05, G-06 ----
+	const auto CardOnDisk=[&]() { FString Text; FFileHelper::LoadFileToString(Text,*S->ProfileFile()); return S47J::Read(Text); };
+	// Ring up every remaining visit through the counter's own choices (copies included), keep unreceipted maps, then sign.
+	const auto SignByLedger=[&]() {
+		if(M->UI->Modal()) M->UI->Close();
+		while(S->Counter->Completed()<FS47MidnightCounter::CustomersPerShift)
+		{
+			if(!S->Counter->HasCustomer() && !S->Counter->BeginCustomer()) return false;
+			if(S->Counter->MapPacket()==ES47MapPacket::WithoutReceipt && !S->Counter->Choose(A::HoldPacket)) return false;
+			while(S->Counter->Choose(A::Scan)) {}
+			if(!S->Counter->Choose(A::Serve)) return false;
+		}
+		S->Finish(false);
+		return S->bPassed && S->Stage==Stage::Report;
+	};
+	const auto ChainLine=[&](const FString& Text,bool bInk) {
+		return S->TimecardChainLines().ContainsByPredicate([&](const TPair<FString,bool>& Row) { return Row.Key.Contains(Text) && Row.Value==bInk; });
+	};
+	const bool OnFloor=S->Stage==Stage::BetweenVisits || S->Stage==Stage::Serving;
+	const int32 AccountCount=FS47MidnightCounter::FindAccounts(FString()).Num();
+	if(ClaimProof)
+	{
+		// G-02 s47.caliche.CopyClaimsAccount: night one signed with every copy served; the night-two card closes those faces.
+		if(ChainStep==0 && OnFloor)
+		{
+			if(!SignByLedger()) { Fail(TEXT("Ledger sign-off did not pass night one")); return; }
+			ChainClaims=S->DeathNotices;
+			const auto Saved=CardOnDisk();
+			const TArray<FString> SavedClosed=S47J::Strs(Saved,TEXT("closedAccounts"));
+			bool Closed=!ChainClaims.IsEmpty() && ChainClaims.Num()<=S->Counter->EscapedAliens() && S47J::Strs(Saved,TEXT("deathNotices"))==ChainClaims
+				&& AccountCount-SavedClosed.Num()>=FS47MidnightCounter::MinLivingAccounts;
+			for(const FString& Account:ChainClaims) Closed&=SavedClosed.Contains(Account) && S->ClosedAtClockIn.Contains(Account);
+			if(!Closed) { Fail(FString::Printf(TEXT("Signed card: %d copies served, claimed [%s], closed on card [%s]"),S->Counter->EscapedAliens(),
+				*FString::Join(ChainClaims,TEXT(",")),*FString::Join(SavedClosed,TEXT(",")))); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight copy claims: night one signed, %d copies served, claimed %s"),S->Counter->EscapedAliens(),*FString::Join(ChainClaims,TEXT(",")));
+			++ChainStep; return;
+		}
+		if(ChainStep==1 && S->Stage==Stage::Report) { if(Click(TEXT("Work the next shift"))) ++ChainStep; return; }
+		if(ChainStep==2 && S->Stage==Stage::Timecard && S->Night==2)
+		{
+			const auto Carried=[&](const TCHAR* When) {
+				bool Ok=S->DeathNotices==ChainClaims && S->Counter->LivingAccounts()==AccountCount-S->ClosedAtClockIn.Num()
+					&& S->Counter->LivingAccounts()>=FS47MidnightCounter::MinLivingAccounts;
+				for(const FString& Account:ChainClaims)
+				{
+					const TArray<int32> File=FS47MidnightCounter::FindAccounts(Account);
+					Ok&=File.Num()==1 && S->Counter->IsDeceased(File[0]) && S->Counter->AccountFile(File[0]).Contains(TEXT("DECEASED"))
+						&& ChainLine(FS47MidnightCounter::DeathNotice(Account),true);
+				}
+				if(!Ok) Fail(FString::Printf(TEXT("Night-two card %s: notices [%s], living %d"),When,*FString::Join(S->DeathNotices,TEXT(",")),S->Counter->LivingAccounts()));
+				return Ok;
+			};
+			if(!Carried(TEXT("after signing"))) return;
+			S->Begin(); // what Continue does: read the card from disk
+			if(S->Night!=2 || !Carried(TEXT("after reload"))) { if(S->Night!=2) Fail(TEXT("Reload did not return to night two")); return; }
+			Shot(TEXT("copy-claims-timecard"));
+			Pass(FString::Printf(TEXT("S47 Midnight copy claims PASS: night 1 signed with %d served copies, %s closed with the signature, death notice on the night-2 timecard and after reload, %d of %d accounts still open"),
+				S->Counter->EscapedAliens(),*FString::Join(ChainClaims,TEXT(",")),S->Counter->LivingAccounts(),AccountCount));
+			return;
+		}
+		if(ChainStep>0) return;
+	}
+	if(WatcherProof)
+	{
+		// G-05 s47.caliche.WatcherNights: a card at step 2 puts the eyes outside the till window; a look brings them to the door.
+		const int32 Want=WatcherAway ? 2 : 3;
+		const auto Bin=S->Station->YardBinView();
+		const bool Watching=Bin.Present && Bin.Figure && Bin.EyesOnly && Bin.Phase==1;
+		if(ChainStep==0 && OnFloor)
+		{
+			if(!Watching) return; // the eyes come with the first visit
+			const FVector2D Window=FS47MidnightStation::WatcherSpot(2,false);
+			if(!Bin.At.Equals(Window,.05)) { Fail(FString::Printf(TEXT("Step-2 eyes at %.2f,%.2f, expected the till window %.2f,%.2f"),Bin.At.X,Bin.At.Y,Window.X,Window.Y)); return; }
+			if(!WatcherAway)
+			{
+				if(ChainSince==0.)
+				{
+					// Step out on the forecourt 4.2 m east of the eyes and look straight at them.
+					if(M->UI->Modal()) M->UI->Close();
+					auto* W=M->Player.Get();
+					W->Place(Window.X+4.2,Window.Y,0.);
+					const double Floor=W->GroundAt(Window.X,Window.Y,5.3);
+					const FVector D=FVector(Window.X,Floor+.9,Window.Y)-FVector(W->Pos.X,W->FloorY+W->Eye,W->Pos.Z);
+					W->Yaw=FMath::Atan2(-D.X,-D.Z); W->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+					ChainSince=Now; return;
+				}
+				if(!S->Station->WatcherSeenTonight())
+				{
+					if(Now-ChainSince>4.) Fail(TEXT("Looked at the eyes outside the till window for four seconds without it counting"));
+					return;
+				}
+				Shot(TEXT("watcher-seen-step-2"));
+			}
+			if(!WatcherAway==!S->Station->WatcherSeenTonight()) { Fail(TEXT("Unseen route counted a look")); return; }
+			if(!SignByLedger()) { Fail(TEXT("Ledger sign-off did not pass night five")); return; }
+			if(S->WatcherStep!=Want || S47J::Int(CardOnDisk(),TEXT("watcherStep"))!=Want)
+			{ Fail(FString::Printf(TEXT("Signed watcher step %d, card %d, expected %d"),S->WatcherStep,S47J::Int(CardOnDisk(),TEXT("watcherStep")),Want)); return; }
+			ChainSince=0.; ++ChainStep; return;
+		}
+		if(ChainStep==1 && S->Stage==Stage::Report) { if(Click(TEXT("Work the next shift"))) ++ChainStep; return; }
+		if(ChainStep==2 && S->Stage==Stage::Timecard && S->Night==6)
+		{
+			S->Begin(); // what Continue does: read the card from disk
+			if(S->Night!=6 || S->WatcherStep!=Want || !ChainLine(FS47MidnightStation::WatcherNotice(Want,false),false))
+			{ Fail(FString::Printf(TEXT("Night-six card after reload: night %d, step %d"),S->Night,S->WatcherStep)); return; }
+			++ChainStep; return;
+		}
+		if(ChainStep==3 && S->Stage==Stage::Timecard) { Click(TEXT("Clock in")); return; }
+		if(ChainStep==3 && OnFloor)
+		{
+			if(!Watching) return;
+			const FVector2D Spot=FS47MidnightStation::WatcherSpot(Want,false);
+			if(!Bin.At.Equals(Spot,.05)) { Fail(FString::Printf(TEXT("Night-six eyes at %.2f,%.2f, expected step %d at %.2f,%.2f"),Bin.At.X,Bin.At.Y,Want,Spot.X,Spot.Y)); return; }
+			Shot(WatcherAway ? TEXT("watcher-unseen-night-6") : TEXT("watcher-door-night-6"));
+			Pass(FString::Printf(TEXT("S47 Midnight watcher PASS: night 5 eyes %s, %s; signed card step %d; night 6 after reload they stand %s"),
+				*FS47MidnightStation::WatcherPlace(2,false),WatcherAway ? TEXT("never looked at") : TEXT("looked at"),Want,*FS47MidnightStation::WatcherPlace(Want,false)));
+			return;
+		}
+		if(ChainStep>0) return;
+	}
+	if(CarryProof)
+	{
+		// G-06 s47.caliche.CarryInjury: a 40-point hit on night one leaves a limit of 80 on the signed card; the tin lifts it on night two.
+		if(ChainStep==0 && OnFloor)
+		{
+			if(S->Station->Health()!=100 || S->Station->HealthCap()!=100) { Fail(TEXT("A card without healthCap did not start at full health")); return; }
+			S->Station->StrikeForTest(40);
+			if(S->Station->LowestHealthTonight()!=60) { Fail(TEXT("Hit did not lower tonight's lowest health to 60")); return; }
+			if(!SignByLedger()) { Fail(TEXT("Ledger sign-off did not pass night one")); return; }
+			if(S->HealthCapAtClockIn!=80 || S47J::Int(CardOnDisk(),TEXT("healthCap"),100)!=80)
+			{ Fail(FString::Printf(TEXT("Signed limit %d, card %d, expected 80"),S->HealthCapAtClockIn,S47J::Int(CardOnDisk(),TEXT("healthCap"),100))); return; }
+			++ChainStep; return;
+		}
+		if(ChainStep==1 && S->Stage==Stage::Report) { if(Click(TEXT("Work the next shift"))) ++ChainStep; return; }
+		if(ChainStep==2 && S->Stage==Stage::Timecard && S->Night==2)
+		{
+			S->Begin(); // what Continue does: read the card from disk
+			if(S->Night!=2 || S->Station->Health()!=80 || S->Station->HealthCap()!=80 || !ChainLine(TEXT("Health holds at 80/100"),true)
+				|| !S->Station->HuntCondition().Contains(TEXT("limit 80")))
+			{ Fail(FString::Printf(TEXT("Night-two start after reload: night %d, health %d, limit %d"),S->Night,S->Station->Health(),S->Station->HealthCap())); return; }
+			++ChainStep; return;
+		}
+		if(ChainStep==3 && S->Stage==Stage::Timecard) { Click(TEXT("Clock in")); return; }
+		if(ChainStep==3 && OnFloor)
+		{
+			if(S->Station->Health()>80) { Fail(TEXT("Health rose above the carried limit")); return; }
+			if(ChainSince==0.) { if(M->UI->Modal()) M->UI->Close(); StandAt(M,TEXT("FirstAid")); ChainSince=Now; return; }
+			if(Now-ChainSince<.5 || S->Station->Prompt()!=TEXT("Use first-aid dressing") || !M->Player->OnUse) { if(Now-ChainSince>6.) Fail(TEXT("First-aid tin offered no dressing for the stiff shoulder")); return; }
+			M->Player->OnUse(TEXT("midnight:station"));
+			ChainSince=Now; ++ChainStep; return;
+		}
+		if(ChainStep==4)
+		{
+			if(S->Station->HealthCap()<100 || S->Station->Health()<100) { if(Now-ChainSince>8.) Fail(FString::Printf(TEXT("Dressing left health %d, limit %d"),S->Station->Health(),S->Station->HealthCap())); return; }
+			Shot(TEXT("carried-injury-dressed"));
+			Pass(TEXT("S47 Midnight carried injury PASS: night 1 hit to 60 and signed with limit 80; night 2 after reload opens at 80/100 with a stiff shoulder; the first-aid tin restored 100/100"));
+			return;
+		}
+		if(ChainStep>0) return;
 	}
 	if(FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWestSignTest")) && S->Stage!=Stage::Timecard && !M->UI->Modal())
 	{
