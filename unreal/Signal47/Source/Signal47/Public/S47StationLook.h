@@ -4,8 +4,11 @@
 
 class AActor;
 class UBoxComponent;
+class UMaterialBillboardComponent;
 class UMaterialInstanceDynamic;
+class UPointLightComponent;
 class UPostProcessComponent;
+class URectLightComponent;
 class UPrimitiveComponent;
 class USphereComponent;
 class US47Main;
@@ -176,6 +179,40 @@ public:
 	 *  the shop's light, "cool" its cool light and drawn grade (when asked for). False when it does not read (all keep the defaults;
 	 *  the forecourt off). */
 	static bool ReadFile(FLook& Out, FOutside& Outside, FString* Error = nullptr, FExposure* Exposure = nullptr, FCool* Cool = nullptr);
+	/** PHOTO-20261207 (LOOK-PLAN L-01, L-02, L-05, L-09: the shop toward a real 1986 photograph at night): the shop's own lights, in the
+	 *  file's "photo" object, "shop"; the defaults are its values. Every factor is drawn at its strength (FPhotoK), 1 (nothing) at 0.
+	 *    TubeGlow (L-01): the tubes' own glow over exposure.glow (the .4 that left them grey staves); with a soft halo along each ceiling
+	 *      tube of the shop (M_WebGlow sprites, HaloShare of the tubes' emissive, HaloSizeM wide, one each HaloStepM of its length; the
+	 *      game's tonemapper draws no bloom) and a small shadowless spot on the ceiling round it (CeilingCd candelas 30 cm under the tube, CeilingReachM);
+	 *    Fixtures (L-02): each ceiling tube of the shop a tube-sized source (its long side LongScale of the file's, not under LongMinCm
+	 *      nor over the file's; its short side at most ShortCm), its barn doors at Barn degrees, its lumens times Lumens (a smaller,
+	 *      tighter source lights less of the room); and a few old tubes off-colour (Tints: lamp index in town.json's gasInsideTubes to
+	 *      a factor over the colour drawn; green stays on top, red and blue within .08);
+	 *    Spill (L-05): the storefront's two lamps on the pavement at SpillGain of their lumens, shining the shop tubes' colour;
+	 *    Cooler (L-09): the cooler's glow and lamp over exposure.cooler (.62). */
+	struct FPhoto
+	{
+		double TubeGlow = 2.0, HaloShare = .05, HaloSizeM = .55, HaloStepM = .6, CeilingCd = .6, CeilingReachM = 1.4;
+		double LongScale = .5, LongMinCm = 120, ShortCm = 16, Barn = 60, Lumens = 1.15;
+		TMap<int32, FVector> Tints;
+		double SpillGain = .45;
+		double Cooler = 1.6;
+		static FPhoto Defaults();
+	};
+	/** How much of FPhoto is drawn now, 0..1 each: s47.look.GasPhoto (the master of every PHOTO part) times .TubeGlow, .Fixtures, .Spill
+	 *  and .Cooler. */
+	struct FPhotoK
+	{
+		double TubeGlow = 0, Fixtures = 0, Spill = 0, Cooler = 0;
+		bool operator==(const FPhotoK& O) const { return TubeGlow == O.TubeGlow && Fixtures == O.Fixtures && Spill == O.Spill && Cooler == O.Cooler; }
+	};
+	static FPhotoK PhotoStrength();
+	/** s47.look.GasPhoto (the master of every PHOTO part, not only these) set 0..1 and turned between 0 and 1 (F10's before and after
+	 *  lines): true when now on. Nothing saved. */
+	static void SetPhotoMaster(double V);
+	static bool TogglePhoto();
+	/** gas_look.json's "photo"."shop" over the defaults; false when the file does not read (the defaults stand). */
+	static bool ReadPhoto(FPhoto& Out, FString* Error = nullptr);
 	/** The box in the station model's terms (Unreal cm, relative to the station's pivot) for a look: its min and max corners. */
 	static void BoxOf(const FLook& L, FVector& Min, FVector& Max);
 	/** The file reads (or the defaults stand, said so); every value in a sane range; the box inside the shop, pulled in from the
@@ -205,6 +242,31 @@ private:
 	int32 CoolerSlot = INDEX_NONE;
 	/** Every frame, cheap: gives the lamps and the cooler the look when the strength or the tubes changed (in Story, none). */
 	void StepExposure(UStaticMeshComponent* Station, bool bFree);
+
+	// PHOTO-20261207: the file's photo block (read at the build), what was given last, each lamp's place and kind as SetLitLook last
+	// walked them (0 other, 1 a ceiling tube of the shop, 2 the storefront's spill), and the shop's tubes with their file sizes, halos
+	// and ceiling spots
+	FPhoto Photo;
+	FPhotoK PhotoApplied;
+	TArray<FVector> LampAts;
+	TArray<uint8> LampKinds;
+	struct FFixture
+	{
+		TWeakObjectPtr<URectLightComponent> Light;
+		int32 Lamp = -1;
+		float Width = 0, Height = 0, Barn = 0;
+		TArray<TWeakObjectPtr<UMaterialBillboardComponent>> Halos;
+		TWeakObjectPtr<UMaterialInstanceDynamic> HaloMid;
+		TWeakObjectPtr<UPointLightComponent> Spot;
+		float Ref = 0;
+		FLinearColor HaloShown = FLinearColor::Black;
+		float SpotShown = -1;
+	};
+	TArray<FFixture> Fixtures;
+	TWeakObjectPtr<UStaticMeshComponent> FixturesFor;
+	int32 GlowSlot = INDEX_NONE;
+	/** Every frame, cheap: the halos and ceiling spots follow their tube (power, mask, flicker) and the glow; made the first time wanted. */
+	void StepPhoto(UStaticMeshComponent* Tubes, double GlowK);
 
 	// GAS-COOL-20261123: the file's cool block and its grade (read at the build), the shop's box, its material and the file's own grade
 	// (given back at strength 0), what was drawn last and for which volume, and whether the eye was in the box (logged when it changes)
