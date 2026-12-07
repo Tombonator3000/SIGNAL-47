@@ -48,6 +48,13 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Props, Log, All);
 
 namespace { bool GForceBeacons = false; } // LAMP-LIFT-20261125: F10's "Lamps (lift)" lights the patrol car's bar
 
+namespace
+{
+	// L-08: 1 (default) each flickering lamp keeps its own phase, only one per fixture set stutters; 0 the one shared tube as before (d312)
+	TAutoConsoleVariable<int32> CvTubePhase(TEXT("s47.look.TubePhase"), 1, TEXT("L-08: 1 (default) every flickering tube has its own hum phase and rate and only one tube per fixture set fails (stutter); 0 all of a fixture's tubes share one flicker as before."));
+	bool TubePhaseOn() { return CvTubePhase.GetValueOnGameThread() != 0; }
+}
+
 TWeakObjectPtr<AS47Props> AS47Props::Instance;
 TArray<AS47Props::FFloor> AS47Props::Floors;
 
@@ -831,6 +838,16 @@ void AS47Props::AddLit(UStaticMeshComponent* C, int32 Node, const TSharedPtr<FJs
 		Lamp.FileColour = Lamp.Colour = FLinearColor(float(Col.X), float(Col.Y), float(Col.Z)); // (SetLitLook's starting point)
 		L.Lamps.Add(Lamp);
 	}
+	{
+		// L-08: the failing starter is one flickering lamp, picked from the component's name (the same each night)
+		TArray<int32> Fl;
+		for (int32 I = 0; I < L.Lamps.Num(); ++I) if (L.Lamps[I].Flicker > 0) Fl.Add(I);
+		if (Fl.Num() > 0)
+		{
+			L.FailingLamp = Fl[int32(GetTypeHash(C->GetName()) % uint32(Fl.Num()))];
+			UE_LOG(LogS47Props, Display, TEXT("S47: station look: tube phase %s: lamp %d of %d flickering fails (s47.look.TubePhase %d)"), *C->GetName(), L.FailingLamp, Fl.Num(), TubePhaseOn() ? 1 : 0);
+		}
+	}
 	UE_LOG(LogS47Props, Display, TEXT("S47: props: %s lit by flood %d slot %d: %d glowing materials, %d lights"), *C->GetName(), L.Set, L.Slot, L.Glows.Num(), L.Lamps.Num());
 	Lits.Add(L);
 }
@@ -1005,6 +1022,17 @@ float AS47Props::TubeAt(double T)
 	return float(0.985 + 0.015 * FMath::Sin(T * 60.0));
 }
 
+float AS47Props::TubeLampAt(double T, bool bFailing, int32 LampIndex)
+{
+	if (bFailing) return TubeAt(T);
+	// own phase and rate per lamp (golden-ratio spread), a 120 Hz hum no deeper than TubeAt's and a slow pulse of 0.02
+	const double Ph = FMath::Frac(LampIndex * 0.6180339887) * 6.2831853;
+	const double Rate = 0.7 + 0.6 * FMath::Frac(LampIndex * 0.3819660113 + 0.17);
+	const double Hum = 0.015 * FMath::Sin(T * 60.0 * Rate + Ph);
+	const double Pulse = 0.02 * (0.5 + 0.5 * FMath::Sin(T * (0.35 + 0.4 * FMath::Frac(LampIndex * 0.7548776662)) * 6.2831853 + Ph));
+	return float(0.985 + Hum - Pulse);
+}
+
 void AS47Props::UpdateLit(FLit& L, float Dt)
 {
 	AS47Web* W = Web.Get();
@@ -1016,7 +1044,16 @@ void AS47Props::UpdateLit(FLit& L, float Dt)
 	const float DayMask = L.Set < 0 || L.Slot < 0 ? 1.f : W->ExteriorDaylightMask(L.Set, L.Slot);
 	const float K = L.bPowered && bShown && (L.Set < 0 || L.Slot < 0 || W->FloodPool(L.Set, L.Slot).A > 0.001f) ? DayMask : 0.f;
 	L.T += Dt;
+	const bool bPhase = TubePhaseOn() && L.FailingLamp >= 0;
 	const float Tube = K > 0 ? TubeAt(L.T) : 1.f;
+	float GlowTube = Tube;
+	if (bPhase && K > 0)
+	{
+		// the glow is one emissive for the whole fixture: the mean of its flickering tubes, so one failing tube dips it a little
+		float Sum = 0.f; int32 N = 0;
+		for (int32 J = 0; J < L.Lamps.Num(); ++J) if (L.Lamps[J].Flicker > 0) { Sum += TubeLampAt(L.T, J == L.FailingLamp, J); ++N; }
+		if (N > 0) GlowTube = Sum / N;
+	}
 	const bool bChange = K != L.K || L.bDirty;
 	L.K = K;
 	L.bDirty = false;
@@ -1024,7 +1061,7 @@ void AS47Props::UpdateLit(FLit& L, float Dt)
 	{
 		if (!G.Mid.IsValid() || (!bChange && !(G.bFlicker && K > 0))) continue;
 		// (GlowTint white, as every lit prop has it unless SetLitLook says otherwise: the factor exactly as before, x * 1 being x)
-		G.Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), (G.Factor * L.GlowTint) * ((L.bGlow ? K : 0.f) * L.Gain * L.GlowGain * (G.bFlicker ? Tube : 1.f)));
+		G.Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), (G.Factor * L.GlowTint) * ((L.bGlow ? K : 0.f) * L.Gain * L.GlowGain * (G.bFlicker ? GlowTube : 1.f)));
 	}
 	for (int32 I=0; I<L.Lamps.Num(); ++I)
 	{
@@ -1033,7 +1070,7 @@ void AS47Props::UpdateLit(FLit& L, float Dt)
 		URectLightComponent* R = P.Light.Get();
 		if (!R) continue;
 		if (bChange) R->SetVisibility(LampK > 0);
-		if (bChange || (K > 0 && P.Flicker > 0)) R->SetIntensity(P.Lumens * P.Gain * LampK * (1.f - P.Flicker * (1.f - Tube)));
+		if (bChange || (K > 0 && P.Flicker > 0)) R->SetIntensity(P.Lumens * P.Gain * LampK * (1.f - P.Flicker * (1.f - (bPhase ? TubeLampAt(L.T, I == L.FailingLamp, I) : Tube))));
 	}
 }
 
@@ -1461,6 +1498,20 @@ bool AS47Props::SelfTest(TArray<FString>& Lines)
 		const bool bTube = Lo < 0.1f && Hi <= 1.f && Calm > 0.96f;
 		Lines.Add(FString::Printf(TEXT("props: failing tube stutters and hums %s"), bTube ? TEXT("OK") : TEXT("FAIL")));
 		bOk &= bTube;
+	}
+	// L-08: the other tubes hum on their own and never strobe: bounded, apart from each other, and the failing one is TubeAt
+	{
+		float Lo = 1.f, Hi = 0.f, Diff = 0.f; bool bSame = true;
+		for (int32 K = 0; K < 6; ++K) for (int32 I = 0; I < 3000; ++I)
+		{
+			const float V = TubeLampAt(I * 0.01, false, K);
+			Lo = FMath::Min(Lo, V); Hi = FMath::Max(Hi, V);
+			if (K > 0) Diff = FMath::Max(Diff, FMath::Abs(V - TubeLampAt(I * 0.01, false, 0)));
+			bSame &= TubeLampAt(I * 0.01, true, K) == TubeAt(I * 0.01);
+		}
+		const bool bPhaseOk = Lo >= 0.95f && Hi <= 1.f && Diff > 0.005f && bSame;
+		Lines.Add(FString::Printf(TEXT("props: tube phase per lamp %s"), bPhaseOk ? TEXT("OK") : TEXT("FAIL")));
+		bOk &= bPhaseOk;
 	}
 	return bOk;
 }
