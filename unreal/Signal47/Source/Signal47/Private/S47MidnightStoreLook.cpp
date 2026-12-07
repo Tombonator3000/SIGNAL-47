@@ -1,6 +1,9 @@
 #include "S47MidnightStoreLook.h"
 
 #include "Components/RectLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "S47Audio.h"
 #include "S47Main.h"
 #include "S47Three.h"
@@ -13,25 +16,59 @@ namespace
 	const FVector Tube(7980.93,8.42,2070.16);
 	const TCHAR* HumKey=TEXT("midnight:till-ballast");
 
-	URectLightComponent* Practical(AS47Web* World,const FVector& Source,const FVector& Target,
-		const FLinearColor& Colour,float Lumens,float Reach,float Width,float Height)
+	struct FEmergencyLamp
 	{
-		auto* Light=NewObject<URectLightComponent>(World);
-		World->AddInstanceComponent(Light);
-		Light->SetupAttachment(World->GetRootComponent());
-		Light->SetMobility(EComponentMobility::Movable);
+		FVector Source, Target;
+		float Lumens, Reach;
+	};
+	const FEmergencyLamp EmergencyRoute[]={
+		// Existing entrance light, then the sales aisle, the internal ramp and the breaker in the service bay.
+		{{7982.56,7.66,2067.38},{7980.55,5.87,2068.62},95.f,355.f},
+		{{7980.40,8.19,2074.98},{7979.95,5.46,2076.58},205.f,425.f},
+		{{7975.47,8.17,2077.35},{7975.46,5.80,2077.96},245.f,430.f},
+		{{7975.55,8.43,2079.18},{7977.36,6.16,2080.00},185.f,425.f},
+		{{7982.19,8.62,2080.80},{7982.24,7.35,2080.20},215.f,385.f},
+	};
+	constexpr int32 FixtureCount=UE_ARRAY_COUNT(EmergencyRoute)*2;
+
+	template<class T> T* BatteryPart(AS47Web* World,const FVector& At)
+	{
+		auto* Part=NewObject<T>(World);
+		World->AddInstanceComponent(Part);
+		Part->SetupAttachment(World->GetRootComponent());
+		Part->SetMobility(EComponentMobility::Movable);
+		Part->SetWorldLocation(S47Three::ToUE(At));
+		Part->SetVisibility(false);
+		return Part;
+	}
+
+	void AddEmergencyLamp(AS47Web* World,const FEmergencyLamp& Lamp,UStaticMesh* LensMesh,
+		UMaterialInterface* LensMaterial,TArray<TWeakObjectPtr<USceneComponent>>& Fixtures)
+	{
+		auto* Lens=BatteryPart<UStaticMeshComponent>(World,Lamp.Source);
+		Lens->SetStaticMesh(LensMesh);
+		Lens->SetMaterial(0,LensMaterial);
+		Lens->SetWorldScale3D(FVector(.20,.09,.045));
+		Lens->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Lens->SetCastShadow(false);
+		Lens->bAffectDynamicIndirectLighting=false;
+		Lens->bAffectDistanceFieldLighting=false;
+		Lens->RegisterComponent();
+		Fixtures.Add(Lens);
+
+		auto* Light=BatteryPart<URectLightComponent>(World,Lamp.Source-FVector(0.,.03,0.));
+		Light->SetWorldRotation(S47Three::DirToUE(Lamp.Target-Lamp.Source).Rotation());
 		Light->SetIntensityUnits(ELightUnits::Lumens);
-		Light->SetIntensity(Lumens);
-		Light->SetLightColor(Colour);
-		Light->SetAttenuationRadius(Reach);
-		Light->SetSourceWidth(Width);
-		Light->SetSourceHeight(Height);
+		Light->SetIntensity(Lamp.Lumens);
+		Light->SetLightColor(FLinearColor(1.f,.20f,.095f));
+		Light->SetAttenuationRadius(Lamp.Reach);
+		Light->SetSourceWidth(19.f);
+		Light->SetSourceHeight(8.f);
 		Light->SetBarnDoorAngle(70.f);
 		Light->SetCastShadows(true);
 		Light->SetVolumetricScatteringIntensity(.12f);
-		Light->SetWorldLocationAndRotation(S47Three::ToUE(Source),S47Three::DirToUE(Target-Source).Rotation());
 		Light->RegisterComponent();
-		return Light;
+		Fixtures.Add(Light);
 	}
 	void Ballast(US47Main* M)
 	{
@@ -45,15 +82,22 @@ void FS47MidnightStoreLook::Start(US47Main* M)
 {
 	auto* World=M->Web.Get();
 	if (!World) return;
-	// Battery lamp just above the street entrance, aimed along the way to the service shutter.
-	DoorLight=Practical(World,FVector(7982.56,7.66,2067.38),FVector(7980.55,5.87,2068.62),FLinearColor(1.f,.33f,.08f),95.f,355.f,19.f,8.f);
-	DoorLight->SetVisibility(false);
+	auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+	auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+	if(Mesh && Base)
+	{
+		auto* Lens=UMaterialInstanceDynamic::Create(Base,World);
+		Lens->SetVectorParameterValue(TEXT("Color"),FLinearColor(.12f,.006f,.003f));
+		Lens->SetVectorParameterValue(TEXT("Emissive"),FLinearColor(1.f,.10f,.04f));
+		Lens->SetScalarParameterValue(TEXT("EmissivePower"),2.4f);
+		for(const auto& Lamp:EmergencyRoute) AddEmergencyLamp(World,Lamp,Mesh,Lens,EmergencyFixtures);
+	}
 	Ballast(M);
 }
 
 void FS47MidnightStoreLook::SetPower(US47Main* M,bool bPowered)
 {
-	if (DoorLight.IsValid()) DoorLight->SetVisibility(!bPowered);
+	for(const auto& Part:EmergencyFixtures) if(Part.IsValid()) Part->SetVisibility(!bPowered);
 	if (!M->Audio) return;
 	M->Audio->Stop(HumKey,.08f);
 	if (bPowered)
@@ -77,11 +121,13 @@ void FS47MidnightStoreLook::SaleSound(US47Main* M) const
 
 bool FS47MidnightStoreLook::PowerMatches(bool bPowered) const
 {
-	return DoorLight.IsValid() && DoorLight->IsVisible()!=bPowered;
+	return EmergencyFixtures.Num()==FixtureCount &&
+		!EmergencyFixtures.ContainsByPredicate([bPowered](const auto& Part) { return !Part.IsValid() || Part->IsVisible()==bPowered; });
 }
 
 void FS47MidnightStoreLook::Stop(US47Main* M)
 {
 	if (IsValid(M) && M->Audio) M->Audio->Stop(HumKey,.05f);
-	if (DoorLight.IsValid()) DoorLight->DestroyComponent();
+	for(const auto& Part:EmergencyFixtures) if(Part.IsValid()) Part->DestroyComponent();
+	EmergencyFixtures.Reset();
 }

@@ -1602,7 +1602,7 @@ FString FS47MidnightShift::Objective() const
 		case EStage::BetweenVisits:
 			if (Pests->OccupiesQueue()) return Pests->Objective();
 			return Station->ShopPowerOut()
-			? TEXT("Shop power is out. Reset the grey breaker beside the service-bay shutter.")
+			? TEXT("Follow the red lights to the breaker in the workshop.")
 			: Station->WorkHint();
 		case EStage::Serving:
 			if (!Station->AtCounter()) return TEXT("Customer arriving // ") + Station->WorkHint();

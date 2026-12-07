@@ -1,7 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 
-class URectLightComponent;
+class USceneComponent;
 class US47Main;
 
 // Local practicals and sounds used by the Caliche clerk, removed at clock-out.
@@ -16,5 +16,5 @@ public:
 	void SaleSound(US47Main* Main) const;
 
 private:
-	TWeakObjectPtr<URectLightComponent> DoorLight;
+	TArray<TWeakObjectPtr<USceneComponent>> EmergencyFixtures;
 };

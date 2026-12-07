@@ -1778,31 +1778,75 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	if(Power && S->Counter->Completed()==1)
 	{
 		static int32 PowerStep=0;
+		static TArray<FVector2D> Path;
+		static FVector BreakerAim;
+		static double WalkStarted=0.;
+		auto& Walker=*M->Player;
+		const FVector2D Here(Walker.Pos.X,Walker.Pos.Z);
+		const auto Look=[&](const FVector& At) {
+			const FVector Delta=At-FVector(Walker.Pos.X,Walker.FloorY+Walker.Eye,Walker.Pos.Z);
+			Walker.Yaw=FMath::Atan2(-Delta.X,-Delta.Z);
+			Walker.Pitch=FMath::Atan2(Delta.Y,FVector2D(Delta.X,Delta.Z).Size());
+		};
 		if(S->Night!=3 || S->Stage!=Stage::BetweenVisits) { Fail(TEXT("Outage skipped or next customer entered during repair")); return; }
 		if(PowerStep==0 && Use(TEXT("Terminal"),TEXT("no power")))
 		{
-			if(M->UI->Modal() || !S->Station->CircuitMatchesForTest(false)) { Fail(TEXT("Terminal or shop lighting remained powered")); return; }
+			if(M->UI->Modal() || !S->Station->CircuitMatchesForTest(false)) { Fail(TEXT("Terminal, mains or emergency lights are in the wrong state")); return; }
 			Shot(TEXT("shop-power-out"));
-			for(int32 I=0;I<80;++I) S->Step(.1);
+			FVector BreakerStand;
+			if(!FS47MidnightStation::Anchor(TEXT("ShopBreaker"),BreakerStand,BreakerAim)) { Fail(TEXT("Missing breaker anchor")); return; }
+			// The same ramp and aisle used by the physical service-room walk.
+			Path={{7980.38,2071.50},{7980.34,2075.90},{7980.32,2076.61},{7976.19,2076.62},
+				{7975.61,2077.50},{7975.61,2078.46},{7976.40,2080.27},{7978.23,2080.32},
+				{BreakerStand.X,BreakerStand.Z}};
+			Look({7980.38,7.12,2074.98}); Next=Now+.55;
 			++PowerStep;
 		}
-		else if(PowerStep==1 && Use(TEXT("ShopBreaker"),TEXT("Reset shop power")))
+		else if(PowerStep==1)
 		{
-			if(!S->Station->CircuitMatchesForTest(true)) { Fail(TEXT("Shop lighting or CRT material failed to recover")); return; }
+			Shot(TEXT("shop-emergency-route")); Next=Now+.45; WalkStarted=Now;
 			++PowerStep;
 		}
-		else if(PowerStep==2 && Use(TEXT("Terminal"),TEXT("Use county records terminal")))
+		else if(PowerStep==2)
+		{
+			while(!Path.IsEmpty() && FVector2D::Distance(Here,Path[0])<.07) Path.RemoveAt(0);
+			if(!Path.IsEmpty())
+			{
+				if(Now-WalkStarted>23.) { Walker.TestMove.Reset(); Fail(FString::Printf(TEXT("Blocked on battery-light route at %s toward %s"),*Here.ToString(),*Path[0].ToString())); return; }
+				const FVector2D Delta=Path[0]-Here;
+				Walker.Yaw=FMath::Atan2(-Delta.X,-Delta.Y); Walker.Pitch=-.08; Walker.bTestRun=false;
+				Walker.TestMove=FVector2D(0.,-FMath::Clamp(Delta.Size()/(FMath::Max(Dt,.012)*Walker.Speed),.10,1.));
+				Next=Now;
+				return;
+			}
+			Walker.TestMove.Reset();
+			Look(BreakerAim); Next=Now+.45;
+			++PowerStep;
+		}
+		else if(PowerStep==3)
+		{
+			if(!S->Prompt().Contains(TEXT("Reset shop power")) || !Walker.OnUse) { Fail(TEXT("Walk reached the bay but the breaker was not usable")); return; }
+			Shot(TEXT("shop-breaker-emergency-light")); Next=Now+.45;
+			++PowerStep;
+		}
+		else if(PowerStep==4)
+		{
+			Walker.OnUse(TEXT("midnight:station"));
+			if(!S->Station->CircuitMatchesForTest(true)) { Fail(TEXT("Mains failed to recover or a battery lamp stayed on")); return; }
+			++PowerStep;
+		}
+		else if(PowerStep==5 && Use(TEXT("Terminal"),TEXT("Use county records terminal")))
 		{
 			if(!M->UI->Modal() || !Click(TEXT("Search county index"))) { Fail(TEXT("Restored PC could not search county records")); return; }
 			Shot(TEXT("shop-power-restored"));
 			M->UI->Close();
 			++PowerStep;
 		}
-		else if(PowerStep==3)
+		else if(PowerStep==6)
 		{
 			for(int32 I=0;I<70 && S->Stage==Stage::BetweenVisits;++I) S->Step(.1);
 			if(S->Stage!=Stage::Serving || S->Station->ShopPowerOut()) { Fail(TEXT("Customer queue did not resume after restoring power")); return; }
-			UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: night three outage cut tubes and terminal, breaker restored records and customer queue"));
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: followed battery lights on foot from counter to breaker; power, records and customer queue restored"));
 			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0);
 		}
 		return;

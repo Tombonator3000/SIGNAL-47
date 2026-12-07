@@ -4144,7 +4144,7 @@ void FS47MidnightStation::TripShopCircuit()
 	if(!S.On || S.CircuitOut || !S.BreakerBox.IsValid()) return;
 	S.SetCircuit(false);
 	if(S.M->Audio) S.M->Audio->Sfx(TEXT("switch"), FS47Sound{.Gain=.72f,.Rate=.58f,.At=Breaker.Aim});
-	S.Say(TEXT("The tubes go out. The terminal whistles down. Reset shop power beside the service shutter."));
+	S.Say(TEXT("The power is out. Follow the red emergency lights past the shelves into the service bay."));
 	UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche shift: shop circuit tripped; %d fixtures disconnected"),S.UnlitFixtures.Num());
 }
 UStaticMeshComponent* FS47MidnightStation::CountyMonitor() const { return State->Terminal.Get(); }
