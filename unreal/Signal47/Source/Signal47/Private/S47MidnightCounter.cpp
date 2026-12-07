@@ -114,15 +114,19 @@ void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FStr
 	StartRoster(Seed, ShiftNumber, PriorClosed, bCopyRamp, true);
 	FString Previous = RosterKey();
 	const int32 Last = FMath::Min(Attempt, MaxAttempt);
+	int32 Drawn = Seed;
 	for (int32 Try = 1; Try <= Last; ++Try)
 	{
 		for (int32 Salt = 0; Salt < 16; ++Salt)
 		{
-			StartRoster(RetrySeed(Seed, Try, Salt), ShiftNumber, PriorClosed, bCopyRamp, Try < Last);
+			Drawn = RetrySeed(Seed, Try, Salt);
+			StartRoster(Drawn, ShiftNumber, PriorClosed, bCopyRamp, true);
 			if (RosterKey() != Previous) break;
 		}
 		Previous = RosterKey();
 	}
+	// Every draw above is quiet; the roster kept is drawn once more aloud so the copy-ramp line is logged once per night.
+	if (bCopyRamp && ShiftNumber >= 7) StartRoster(Drawn, ShiftNumber, PriorClosed, bCopyRamp);
 }
 
 int32 FS47MidnightCounter::RetrySeed(int32 Seed, int32 Attempt, int32 Salt)
