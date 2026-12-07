@@ -8,9 +8,54 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## Flettet for levering, ikke bygd: N-74 til N-92
+## Caliche Night Shift 0.9.315: spilløkka i Night Shift (G-01 til G-11)
 
-Samlegrenen `claude/batch-pqrst-20261207` fletter batch-pq og batch-rst inn på D312. Disse punktene kommer med i denne leveringen. Ingenting er installert eller spilt ennå; leveringen trenger gate, pakking og installert røyktest. Linjene sier hva spilleren skal merke.
+**Status:** installert 7. des. ca. kl. 22.58 fra `19774e56d` på `codex/caliche-originalbutikk` (kvittering PASS, rollback er D314-pakken). Bygd og gatet: selvtesten besto i gaten. Prøvd mot pakken: 15 av 15 ruter besto (11 nye og 4 gamle). Ikke spilt av Tom, og utseendet er ikke bedømt av ham.
+Pakken inneholder også fotolook runde 2 (tallene er justert i motoren, se D314).
+
+Revisjonen i `LOOP-AUDIT.md` fant hull i løkka, og elleve punkter er skrevet, hver bak sin egen bryter (1 = ny oppførsel, 0 = d313). To uavhengige gjennomganger fant og rettet kritiske feil før gate, blant annet at G-01 aldri kjørte fordi `Depart()` fanget den serverte kopien. Rutene er kjørt mot pakken (se under).
+
+- G-01 `s47.caliche.CopyLeavesWrong`: en betjent kopi går langs veggen til den blå containeren og blir stående der med to røde øyne.
+- G-02 `s47.caliche.CopyClaimsAccount`: kontoen til en betjent kopi står som død på tidskortet neste natt. Tak: minst fire levende kontoer.
+- G-03 `s47.caliche.TurnedAwayReturn`: fra natt 5 kommer en avvist kopi som ikke er skutt tilbake etter stengetid, med en kort jakt.
+- G-04 `s47.caliche.CopyRamp`: flere og mindre synlige kopier utover kontrakten, opptil fire fra natt 9.
+- G-05 `s47.caliche.WatcherNights`: skikkelsen ved veien er der hver natt og står ett steg nærmere for hver natt du har sett rett på den. Nytt lagringsfelt `watcherStep`.
+- G-06 `s47.caliche.CarryInjury`: treff gir lavere maks helse neste natt (gulv 60) til førstehjelpsskapet er brukt. Nye lagringsfelt `healthCap` og `deathNotices`.
+- G-07 `s47.caliche.ReliefCopyHunts`: en avløser med feil merke er med i jakta.
+- G-08 `s47.caliche.LocalPatience`: en lokal med mer enn fire spørsmål sukker og dropper ekstravaren. En kopi svarer rolig.
+- G-09 `s47.caliche.PestPayScale`: skadedyrlønn i kassas skala, 25 cent per dyr og $1,25 i bonus.
+- G-10 `s47.caliche.EchoNights`: containeren banker igjen natt 7, og høy kollega kommer også natt 11.
+- G-11 `s47.caliche.Night13Mirror`: natt 13 har dagsjåføren stasjonens kjeledress og samme DESK-nummer som du stemplet med.
+
+Elleve nye prøveruter i `Scripts/caliche-shift-test.py`: `copy-depart`, `turned-away-return`, `relief-copy`, `copy-ramp`, `patience`, `echo-knock`, `mirror`, `copy-claims`, `watcher`, `watcher-unseen` og `carried-injury`. Rutene ble kjørt mot kandidatpakken sammen med fire eldre (`station-watch`, `yard-bin`, `footsteps`, `tall-quiet`): 15 av 15 besto. Ruten `turned-away-return` måtte kjøres to ganger: første gang ga spillet PASS og avsluttet 0, men kvitteringen ble ugyldig fordi en annen Unreal-prosess startet (kilden er ukjent). Andre kjøring besto. Spillet besto altså begge ganger. Rutene viser at hver mekanikk kan utløses og lagres, ikke at den merkes eller er god å spille.
+
+Kjente hull, ikke rettet og bare mulig å sjekke i spill: en mislykket natt med Avslutt og Fortsett gir skaden fra siste signerte kort. Samspillgjesten ser ikke kamera-øyne riktig natt 7 og senere. Jaktstart ved pumpeøya (7989,75 / 2058,2) og vinduet (7985,4 / 2070,4) kan ligge i geometri og er ikke sjekket i spill. «Sett»-testen for øynene natt 7 og senere er ikke prøvd, og øynene forsvinner innen 3,5 m gjennom vegg. Patience-ruten natt 2 og senere er ikke gjort. Jakt fra G-03 og G-07 teller i `HuntsSurvived` (én linje å snu). Beskrivelsene av hva spilleren merker følger planen, ikke et bevist forløp. Åpne spørsmål til Tom står i [TODO](TODO.md).
+
+## Caliche Night Shift 0.9.314: fotolook på bensinstasjonen (L-01 til L-09)
+
+**Status:** installert 7. des. ca. kl. 22.00 fra `d20941967` på `codex/caliche-originalbutikk` (kvittering PASS, rollback er D313-pakken). Kommer fra `claude/look-int-20261207` (`7b9b155e9`). Flettegaten (bygg og selvtest) bestod kl. 21.43, og alle effektlinjer i loggen slo inn (7 rør, 5 flater, kalesje og neon, ingen MISSING). Før og etter-bilder fra installert spill er tatt og sendt Tom. Ikke spilt av Tom.
+
+Vurdert av Claude ut fra bildene, ikke av Tom: inne et lite, men riktig steg (tak lyser rundt rørene, gulvet brunere), rørene fortsatt grå staver. Ute for mørkt: kalesjen mistet lyspølene, og den røde neonvasken traff takkanten for sterkt. Runde 2 rettet dette i `gas_look.json` (kalesjelys opp, mindre dempet dis, rød vask ned og kortere, rør og takspill justert) og følger med i D315. Om stasjonen ser mer ut som et 1980-tallsfoto avgjør Tom. Stjernehimmelen og global tåketetthet er ikke rørt.
+
+Hovedbryter `s47.look.GasPhoto` (standard 1, 0 gir d312-looken). Delbrytere under den:
+
+- L-01 `s47.look.GasPhoto.TubeGlow`: takrørene lyser som staver med halo.
+- L-02 `s47.look.GasPhoto.Fixtures`: lys per armatur med fall og variasjon.
+- L-03 `s47.look.GasPhoto.Floor`: voksglans og riktig fliskulør.
+- L-04 `s47.look.GasPhoto.Canopy`: kalesjelys og lyspøler på forplassen.
+- L-05 `s47.look.GasPhoto.Spill`: vindusspill og den opplyste butikkboksen.
+- L-06 `s47.look.GasPhoto.Surfaces` og `.Surfaces.Grain`: treverk, disk og himling.
+- L-07 `s47.look.GasPhoto.Neon`: neon som farger omgivelsene og en sliten pristavle.
+- L-08 `s47.look.TubePhase`: rør som flimrer hver for seg. Virker bare når hovedbryteren er over 0.
+- L-09 `s47.look.GasPhoto.Cooler`: kjøler og fryseboks gløder.
+
+F10 har linjene «Gas photo», «Gas canopy» og «Gas neon». Gaten fanget tre feil under gjennomgangen: L-08 lå utenfor hovedbryteren, glorie-materialet ble slått opp og advart om hvert bilde, og neonvaskene hadde faste objektnavn.
+
+Gjenstår: L-10, L-11 og L-12 og runde 3 (skrevet, ikke bygd, se TODO). Før-fangsten fra D313 feilet; før og etter ble tatt samlet etter D314 (GasPhoto 0 er d312-looken).
+
+## Caliche Night Shift 0.9.313: N-74 til N-92
+
+Installert 7. desember kl. 21.30 fra `2abf395f2` på `codex/caliche-originalbutikk`, oppå D312. Samlegrenen `claude/batch-pqrst-20261207` flettet batch-pq og batch-rst (`6e780e393`). Flettegaten bestod (bygg 569 s, selvtest 131 s) etter tre kompileringsrettinger. Pakken og den installerte røykprøven besto, installert selvtest ga «self test OK», og 339 personlige lagringsfiler var uendret. Rollback er D312-pakken. Punktene er ikke spilt av Tom. Linjene sier hva spilleren skal merke.
 
 - N-74: én studielogg og én port for alle «du blir studert»-hendelsene, og binderen har en mappe der saken er deg (UNKNOWN 0).
 - N-75: Wards vurdering og ROUTING 7 skriver deg inn som kilde.

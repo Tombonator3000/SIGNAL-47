@@ -1,8 +1,20 @@
 # Gjeldende beslutninger
 
-**Status:** Gjeldende. **Gjelder:** Retning og arbeidsregler for SIGNAL / 47. **Sist kontrollert:** 5. desember 2026.
+**Status:** Gjeldende. **Gjelder:** Retning og arbeidsregler for SIGNAL / 47. **Sist kontrollert:** 7. desember 2026.
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
+
+## Tom 7. desember kl. 22.45: svar om spilløkka i Night Shift
+
+Gjelder Caliche Night Shift. Beslutningene er tatt; kode og bygg følger i D316 og er ikke installert.
+
+- **Feilfri betjent jaktes likevel:** en betjent som aldri slipper inn en kopi møter jakta (G-03).
+- **Ny prøve stokker om:** etter tap kommer nye kopier blant kundene (G-12).
+- **Lokale kan dø:** en kopi som slipper inn kan koste en lokal livet (G-02), med tak så minst fire kontoer lever.
+- **Rottelønn liten:** skadedyr betaler i kassas skala (G-09, 25 cent per dyr).
+- **Kontrakten utvides, men må ha slutt og vinntilstand:** 15 netter med to slutter (G-13, `ENDING-DESIGN.md`).
+- **Hele butikken får ekte lager** i flere hyller (`STOCK-DESIGN.md`).
+- **Bedre modeller av Fable 5.2:** for lavpoly og for lite realistisk planløsning i dag (`MODEL-PLAN.md`).
 
 ## Tom 5. desember om nattskiftet i Caliche
 
