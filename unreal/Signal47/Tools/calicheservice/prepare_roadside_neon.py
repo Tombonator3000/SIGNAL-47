@@ -73,7 +73,7 @@ def add_socket(point, facing, radius):
 for facing in (-1,1):
     for word, height, width, base, gap, slot, radius in (
         ('GAS', .87, .64, 10.57, .24, 'M_SignRed', .016),
-        ('DIESEL', .30, .28, 10.00, .175, 'M_SignBlue', .011),
+        ('DIESEL', .30, .28, 10.00, .175, 'M_SignBlue', .017),
     ):
         row_left = -(len(word)*width+(len(word)-1)*gap)*.5
         for index, letter in enumerate(word):
