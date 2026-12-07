@@ -9,7 +9,8 @@
 - **Bygg og verden.** Butikken har trepanel, varmt lys, ryddet varebånd, lager og to innvendige WC. Rutene går via butikken og verkstedet eller varemottaket. Night Shift bruker SAROs Caliche med terreng, himmel, veier og samme stasjonsbygg. Veiskiltet har rød og blå neon på begge sider og en egen pristavle.
 - **Strøm, lyd og trussel.** Små batterilamper viser veien til sikringsskapet. Lysstoffrørene henger synlig under strømbrudd. Fem musikkspor dekker rolig vakt, fare og jakt. Det er øyeglimt ved veien på de første vaktene. Sikt, skritt, sperringer, alarm og avledning påvirker jakta. Skudd kan etterlate søl som kan vaskes. Skadedyr, avløser, varetyveri og utecontaineren har egne hendelser.
 - **Prøver.** Tittelskjerm, innstempling, kasse og gangruter er prøvd med virtuell Xbox-håndkontroll gjennom Linux/SDL. To lokale prosesser har prøvd delt kasse, intervju og bakrom. [Spillflyt og prøver](Design/World/CalicheNightShift/README.md) · [Kontrollbilder og bygg](Active/STATUS.md)
-- **Åpent.** Bøtta inne tar imot kopper. Containeren ute har natt 3-hendelsen. Fyllingsgrad og tømming til utecontaineren gjenstår. Et roterende utvalg av praktiske butikkoppgraderinger er foreslått. Håndholdt gamepad er fortsatt uprøvd.
+- **Søppelrunden.** D311 lar betjenten fylle bøtta med koppene, knyte posen, sette den ned, løfte den igjen og kaste den i den blå containeren ved pumpene. Sluttseddelen fører tømmingen. Natt 3 beholder bankingen, samtalen og messingsjetongen. [Søppelrunde, referanser og bilder fra spillet](Design/World/CalicheNightShift/Soppelrunde/README.md)
+- **Åpent.** Et roterende utvalg av praktiske butikkoppgraderinger er foreslått. Søppelrunden er prøvd solo med virtuell Xbox-håndkontroll. Fysisk håndkontroll gjenstår å prøve. Å bære og tømme posen fra gjesteplassen krever egen støtte i delt vakt.
 
 ## Dead Air County
 

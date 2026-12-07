@@ -8,6 +8,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Caliche Night Shift 0.9.311
+
+Installert 7. desember fra `60711740e` på `codex/caliche-originalbutikk`. Posen i den fulle butikkbøtta kan knytes, bæres, settes ned, plukkes opp og kastes i containeren ved pumpene. Containeren står der hver natt. Natt 3 beholder bankingen, svaret og messingsjetongen. Butikken har tydeligere vareflater, mørkeblå prisskinner på originalreolen og bedre klaring ved bøtta. [Spillerbilder og visuelle prøver](../Design/World/CalicheNightShift/Soppelrunde/README.md)
+
+D311 besto søppelrunden med virtuell Xbox-håndkontroll, natt 3, den fysiske kasseprøven og selvtesten fra installasjonen. Kontrollsummene for 337 personlige filer stemte før og etter installasjonen.
+
 ## Caliche på tvers av modusene 0.9.310
 
 Installert 7. desember fra `ab3e7b124` på `codex/caliche-originalbutikk`. Hele veiskiltet ble flyttet 8,35 meter mot veien. Stolpesenteret står 0,85 meter utenfor veiskulderen. Neon, pristavle, fot og brukspunkt følger plasseringen. Bilder fra samme kameraposisjon i D309 og D310 viser avstanden. [Før](../Design/World/CalicheNightShift/Veiskilt/D309-fra-veien.jpg) · [Etter](../Design/World/CalicheNightShift/Veiskilt/D310-fra-veien.jpg) · [Natt](../Design/World/CalicheNightShift/Veiskilt/D310-fra-veien-natt.jpg)
