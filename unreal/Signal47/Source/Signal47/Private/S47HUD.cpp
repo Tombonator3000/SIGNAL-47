@@ -195,6 +195,8 @@
 #include "S47Moths.h"
 #include "S47StationDressing.h"
 #include "S47StationLook.h"
+#include "S47StationSurfaces.h"
+#include "S47StationExterior.h"
 #include "S47TownDay.h"
 #include "S47PropCatalogue.h"
 #include "S47PropsReuse.h"
@@ -602,6 +604,10 @@ void AS47HUD::Start()
 		bOk &= FS47StationDressing::SelfTest(Lines); // (GAS-STATION-LIFT-01: the shop's Cosmos props: the file, their places; with or without the assets)
 		S47SelfTestStep(TEXT("FS47StationLook::SelfTest"));
 		bOk &= FS47StationLook::SelfTest(Lines); // (GAS-STATION-PHOTO: the shop's and forecourt's grade from gas_look.json, the box inside the shop)
+		S47SelfTestStep(TEXT("FS47StationSurfaces::SelfTest"));
+		bOk &= FS47StationSurfaces::SelfTest(Lines); // (GAS-PHOTO-20261207 L-03/L-06: the shop's floor, wood, laminate and ceiling)
+		S47SelfTestStep(TEXT("S47StationExterior::SelfTest"));
+		bOk &= S47StationExterior::SelfTest(Lines); // (GAS-PHOTO-20261207 L-04/L-07: the canopy and the roadside neon)
 		S47SelfTestStep(TEXT("S47RecordsRoom::SelfTest"));
 		bOk &= S47RecordsRoom::SelfTest(Lines); // (RECORDS-ROOM-LIFT-20261113: the room's measures and what it stands on; with or without the assets)
 		S47SelfTestStep(TEXT("S47PropFix::SelfTest"));
