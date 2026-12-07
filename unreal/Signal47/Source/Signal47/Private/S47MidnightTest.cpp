@@ -163,9 +163,15 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool WatcherProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWatcherTest"));   // G-05, night 5, card at watcher step 2
 	static const bool WatcherAway=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWatcherAway"));    // G-05 variant: never look at the eyes
 	static const bool CarryProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCarryInjuryTest")); // G-06, night 1
+	static const bool RetryProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightRetryTest"));       // G-12, night 1
+	static const bool EndingProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightEndingTest"));     // G-13, night 15
+	static const bool EndingTaken=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightEndingTaken"));   // G-13 variant: a card with too many marks
+	// Whole shop (s47.caliche.WholeShop), night 1: snack carton from the stockroom rack, wrong shelf refused, section case, timecard.
+	static const bool WholeShopProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWholeShopTest"));
 	static int32 ChainStep=0;
 	static double ChainSince=0.;
 	static TArray<FString> ChainClaims;
+	static int32 ChainServed=0;
 	static const bool Hunt = BackroomHunt || Listen || Brace || Injury || Caught || Mind || Duo || CopyDepart || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
 	auto Fail = [&](const FString& Detail) {
 		UE_LOG(LogTemp, Error, TEXT("S47 Midnight FAIL: %s (stage %d, work %d, checkout step %d)"), *Detail, LastStage, WorkStep, ActionStep);
@@ -181,8 +187,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		const auto Shift=M->Midnight;
 		if(!Shift || !Shift->Station) { Fail(TEXT("No station for generator visit")); return; }
 		static const int32 OpeningTill=Shift->NetTill(), Sales=Shift->Counter->SalesCents();
-		if(Shift->Night!=3 || Shift->Seed!=47 || Shift->Counter->Completed()!=1 || Shift->Counter->SalesCents()!=Sales || Shift->NetTill()!=OpeningTill)
-			{ Fail(TEXT("Tall-clerk fixture needs shift three, seed 47 and an unchanged single receipt")); return; }
+		// G-13 night 14 (S47MidnightStaffMarkTest): the same visit behind the counter, where provoking it is the audit's staff mark.
+		const int32 TallNight=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightStaffMarkTest")) ? 14 : 3;
+		if(Shift->Night!=TallNight || Shift->Seed!=47 || Shift->Counter->Completed()!=1 || Shift->Counter->SalesCents()!=Sales || Shift->NetTill()!=OpeningTill)
+			{ Fail(FString::Printf(TEXT("Tall-clerk fixture needs shift %d, seed 47 and an unchanged single receipt"),TallNight)); return; }
 		if(M->UI->Modal()) M->UI->Close();
 		Shift->Station->ProbeTallClerkForTest(FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTallProvoke")));
 		return;
@@ -949,6 +957,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (M->Mode != US47Main::EMode::Title) return;
 		PriorActive = M->Flow->Saves.Active();
 		PriorCases = M->Flow->Saves.List().Num();
+		// s47.caliche.WholeShop stocks the other sections, adds stockroom prompts and a timecard field. Every route written before it
+		// keeps the d312 shop of three grocery rows; only its own route turns it on. Set before the shift is built.
+		if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(WholeShopProof ? 1 : 0);
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
 		if(YardRound && (M->Midnight->Night!=3 || M->Midnight->Seed!=47)) { Fail(TEXT("Refuse round requires night three, seed 47")); return; }
 		if(AisleVisitor && (M->Midnight->Night!=6 || M->Midnight->Seed!=47)) { Fail(TEXT("Door check fixture requires shift six, seed 47")); return; }
@@ -971,7 +982,22 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(RampProof && M->Midnight->Night!=9) { Fail(TEXT("Copy-ramp route requires night nine")); return; }
 		if(EchoProof && (M->Midnight->Night!=7 || M->Midnight->Seed!=47)) { Fail(TEXT("Echo route requires night seven, seed 47")); return; }
 		if(MirrorProof && M->Midnight->Night!=13) { Fail(TEXT("Mirror route requires night 13")); return; }
-		if((ClaimProof || CarryProof) && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Claim and carried-injury routes require night one, seed 47")); return; }
+		if((ClaimProof || CarryProof || WholeShopProof) && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Claim, carried-injury and whole-shop routes require night one, seed 47")); return; }
+		if(RetryProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47 || M->Midnight->Attempt!=0)) { Fail(TEXT("Retry route requires a fresh night one, seed 47, attempt 0")); return; }
+		// G-12 (s47.caliche.RetryReshuffle): the routes written before it that retry a night (county wire, order carry, caught, wrong customer)
+		// were built on a retry with the same customers, so every route except its own holds it at 0.
+		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.RetryReshuffle"))) Switch->Set(RetryProof ? 1 : 0);
+		// G-13 (s47.caliche.ContractEnding): the roster route signs night 13 and expects overtime after it, so it holds the ending at 0.
+		// The ending routes run with the ending and the parts of the record it reads switched on.
+		if(Roster) { if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.ContractEnding"))) Switch->Set(0); }
+		if(EndingProof)
+		{
+			for(const TCHAR* Name:{TEXT("s47.caliche.ContractEnding"),TEXT("s47.caliche.WatcherNights"),TEXT("s47.caliche.CopyClaimsAccount")})
+				if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Name)) Switch->Set(1);
+			const bool bFixture=M->Midnight->Night==15 && M->Midnight->Seed==47 && M->Midnight->ContractEnd==FS47MidnightShift::EContractEnd::None
+				&& (EndingTaken ? (M->Midnight->WatcherStep==3 && M->Midnight->ClosedAtClockIn.Num()==2) : (M->Midnight->WatcherStep==0 && M->Midnight->ClosedAtClockIn.IsEmpty()));
+			if(!bFixture) { Fail(TEXT("Ending routes require night 15, seed 47, an open contract; the taken variant two closed accounts and watcher step 3")); return; }
+		}
 		if(WatcherProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47 || M->Midnight->WatcherStep!=2))
 		{ Fail(TEXT("Watcher route requires night five, seed 47 and a card at watcher step 2")); return; }
 		// Each timecard-chain route runs with its own switch on (the default), whatever the profile says.
@@ -1159,6 +1185,76 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		Pass(FString::Printf(TEXT("S47 Midnight patience PASS: first local lost patience after %d different questions"),S->Counter->DistinctDriverChecks()));
 		return;
 	}
+	static int32 ShopStep=0, ShopCarton=0;
+	if(WholeShopProof && S->Stage==Stage::Serving)
+	{
+		// s47.caliche.WholeShop: night one leaves day-shift gaps in the snacks only. One carton from the stockroom rack fills them,
+		// the motor shelf refuses it, a section case is paid from the shop funds and the sections are carried on the timecard.
+		// The first customer may reach the till meanwhile; any snack units in that basket are held at the till and stay a gap.
+		if(M->UI->Modal()) M->UI->Close();
+		const FS47MidnightShelves& Shop=S->Station->ShelvesForTest();
+		LastProgress=Now;
+		auto SnacksAtTill=[&]() {
+			int32 Held=0;
+			if(S->Station->AtCounter()) for(const FS47CheckoutLine& Line:S->Counter->Basket()) Held+=FS47MidnightShelves::SectionOf(Line.Product)==1;
+			return Held;
+		};
+		const int32 Nuts=FS47MidnightShelves::FacingOf(ES47Product::Peanuts), Gum=FS47MidnightShelves::FacingOf(ES47Product::MintGum);
+		switch(ShopStep)
+		{
+		case 0:
+			if(!FS47MidnightShelves::Enabled() || Shop.DayTaken()!=3 || Shop.Gaps(1)<=0 || Shop.CartonSection()>=0 ||
+				!S->Station->SectionTagForTest(Nuts).Contains(TEXT("PEANUTS")) || !S->Station->SectionTagForTest(Gum).Contains(TEXT("/ 6")))
+			{ Fail(FString::Printf(TEXT("Night-one whole shop: day shift %d, snack gaps %d, tag '%s'"),Shop.DayTaken(),Shop.Gaps(1),*S->Station->SectionTagForTest(Nuts))); return; }
+			Shot(TEXT("whole-shop-before"));
+			++ShopStep; return;
+		case 1:
+			if(Use(TEXT("SectionCartonSnacks"),TEXT("Fill SNACKS carton"))) ++ShopStep;
+			return;
+		case 2:
+			ShopCarton=Shop.CartonLeft();
+			if(S->Station->HeldSectionForTest()!=1 || Shop.CartonSection()!=1 || ShopCarton<=0 || ShopCarton>FS47MidnightShelves::CartonCapacity)
+			{ Fail(FString::Printf(TEXT("Snack carton not in hand: held %d, carton %d, %d units"),S->Station->HeldSectionForTest(),Shop.CartonSection(),ShopCarton)); return; }
+			++ShopStep; return;
+		case 3:
+			if(Use(TEXT("SectionMotor"),TEXT("Wrong shelf"))) ++ShopStep;
+			return;
+		case 4:
+			if(S->Station->HeldSectionForTest()!=1 || Shop.CartonLeft()!=ShopCarton || Shop.CartonsShelved())
+			{ Fail(TEXT("The motor shelf took units from the snack carton")); return; }
+			++ShopStep; return;
+		case 5:
+			if(Shop.CartonSection()>=0) { Use(TEXT("SectionSnacks"),TEXT("Stock SNACKS shelf")); return; }
+			if(S->Station->HeldSectionForTest()!=INDEX_NONE || Shop.CartonsShelved()!=1 || Shop.Gaps(1)!=SnacksAtTill() ||
+				(!SnacksAtTill() && (!S->Station->SectionTagForTest(Nuts).Contains(TEXT("4 / 4")) || !S->Station->SectionTagForTest(Gum).Contains(TEXT("6 / 6")))))
+			{ Fail(FString::Printf(TEXT("Snack shelf after the carton: %d gaps, %d at the till, tag '%s'"),Shop.Gaps(1),SnacksAtTill(),*S->Station->SectionTagForTest(Nuts))); return; }
+			Shot(TEXT("whole-shop-stocked"));
+			++ShopStep; return;
+		case 6:
+		{
+			const int32 Debit=S->Station->GroceryOrderCost(), Funds=S->BuyingCash(), Case=FS47MidnightShelves::Sections[2].CaseCents;
+			if(!S->Station->OrderSection(2) || S->Station->OrderSection(2) || !S->Station->SectionOrdered(2) ||
+				S->Station->GroceryOrderCost()!=Debit+Case || S->BuyingCash()!=Funds-Case)
+			{ Fail(TEXT("Motor case was not paid from the shop funds once")); return; }
+			const FS47MidnightStockTake Close=S->Station->ClosingStock();
+			auto Handover=S47J::New();
+			S47MidnightShelfSave::Write(Handover,Close.Sections);
+			FS47MidnightShelfTake Carried;
+			S47MidnightShelfSave::Read(Handover,Carried);
+			FS47MidnightShelves NextNight;
+			int32 Expected=0;
+			for(int32 F=FS47MidnightShelves::Sections[2].First;F<FS47MidnightShelves::Sections[2].First+FS47MidnightShelves::Sections[2].Count;++F)
+				Expected+=FMath::Min(int32(FS47MidnightShelves::BackCapacity),Carried.Back[F]+FS47MidnightShelves::Sections[2].CaseUnits);
+			if(!Carried.Recorded || Carried.Shelf!=Close.Sections.Shelf || Carried.OrderMask!=(1<<2) || !NextNight.Open(Carried)) { Fail(TEXT("Sections did not survive the timecard")); return; }
+			NextNight.DayShift(47,2);
+			if(NextNight.BackIn(2)!=Expected || NextNight.OrderedMask()) { Fail(FString::Printf(TEXT("Motor case on the next van: %d in the stockroom, expected %d"),NextNight.BackIn(2),Expected)); return; }
+			Pass(FString::Printf(TEXT("S47 Midnight whole shop PASS: night 1 day shift left %d snack gaps; one %d-unit carton from the stockroom rack, refused at the motor shelf, shelved; %d held at the till; motor case $%d.%02d from shop funds; sections carried on the timecard"),
+				ShopCarton+SnacksAtTill(),ShopCarton,SnacksAtTill(),Case/100,Case%100));
+			return;
+		}
+		default: return;
+		}
+	}
 	if(CopyDepart && S->Stage==Stage::Prepare)
 	{
 		// G-01 s47.caliche.CopyLeavesWrong: every served copy stands by the refuse hopper with two red eyes; every local left by the road.
@@ -1230,12 +1326,17 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		{
 			if(!SignByLedger()) { Fail(TEXT("Ledger sign-off did not pass night one")); return; }
 			ChainClaims=S->DeathNotices;
+			// Read tonight's counts now: "Work the next shift" starts a new roster and clears them.
+			ChainServed=S->Counter->EscapedAliens();
+			const int32 Faces=S->Counter->ServedCopyFacesForTest();
+			const int32 Room=FMath::Max(0,S->Counter->LivingAccounts()-FS47MidnightCounter::MinLivingAccounts);
 			const auto Saved=CardOnDisk();
 			const TArray<FString> SavedClosed=S47J::Strs(Saved,TEXT("closedAccounts"));
-			bool Closed=!ChainClaims.IsEmpty() && ChainClaims.Num()<=S->Counter->EscapedAliens() && S47J::Strs(Saved,TEXT("deathNotices"))==ChainClaims
+			// One claim per distinct face a served copy wore, bounded by the accounts that must stay open; never more, never fewer.
+			bool Closed=!ChainClaims.IsEmpty() && ChainClaims.Num()==FMath::Min(Faces,Room) && Faces<=ChainServed && S47J::Strs(Saved,TEXT("deathNotices"))==ChainClaims
 				&& AccountCount-SavedClosed.Num()>=FS47MidnightCounter::MinLivingAccounts;
 			for(const FString& Account:ChainClaims) Closed&=SavedClosed.Contains(Account) && S->ClosedAtClockIn.Contains(Account);
-			if(!Closed) { Fail(FString::Printf(TEXT("Signed card: %d copies served, claimed [%s], closed on card [%s]"),S->Counter->EscapedAliens(),
+			if(!Closed) { Fail(FString::Printf(TEXT("Signed card: %d copies served, %d distinct faces, room %d, claimed [%s], closed on card [%s]"),ChainServed,Faces,Room,
 				*FString::Join(ChainClaims,TEXT(",")),*FString::Join(SavedClosed,TEXT(",")))); return; }
 			UE_LOG(LogTemp,Display,TEXT("S47 Midnight copy claims: night one signed, %d copies served, claimed %s"),S->Counter->EscapedAliens(),*FString::Join(ChainClaims,TEXT(",")));
 			++ChainStep; return;
@@ -1260,7 +1361,108 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(S->Night!=2 || !Carried(TEXT("after reload"))) { if(S->Night!=2) Fail(TEXT("Reload did not return to night two")); return; }
 			Shot(TEXT("copy-claims-timecard"));
 			Pass(FString::Printf(TEXT("S47 Midnight copy claims PASS: night 1 signed with %d served copies, %s closed with the signature, death notice on the night-2 timecard and after reload, %d of %d accounts still open"),
-				S->Counter->EscapedAliens(),*FString::Join(ChainClaims,TEXT(",")),S->Counter->LivingAccounts(),AccountCount));
+				ChainServed,*FString::Join(ChainClaims,TEXT(",")),S->Counter->LivingAccounts(),AccountCount));
+			return;
+		}
+		if(ChainStep>0) return;
+	}
+	static FString EndingBadge;
+	static int32 EndingThreats=0, EndingExtra=0, EndingMarks=-1;
+	if(EndingProof)
+	{
+		// G-13 s47.caliche.ContractEnding: work the final night through the ledger (the clean card turns every copy away, the taken card
+		// rings them all up), let the real closing gate take the audit, start the finale hunt, call the morning ride and sign.
+		using EEnd=FS47MidnightShift::EContractEnd;
+		const EEnd Want=EndingTaken ? EEnd::Taken : EEnd::Clean;
+		const TCHAR* WantName=EndingTaken ? TEXT("taken") : TEXT("clean");
+		if(ChainStep==0 && OnFloor)
+		{
+			if(M->UI->Modal()) M->UI->Close();
+			while(S->Counter->Completed()<FS47MidnightCounter::CustomersPerShift)
+			{
+				if(!S->Counter->HasCustomer() && !S->Counter->BeginCustomer()) { Fail(TEXT("Final night ran out of customers")); return; }
+				if(S->Counter->MapPacket()==ES47MapPacket::WithoutReceipt && !S->Counter->Choose(A::HoldPacket)) { Fail(TEXT("Could not hold a map packet")); return; }
+				if(!EndingTaken && S->Counter->CurrentCopyForTest()) { if(!S->Counter->Choose(A::Refuse)) { Fail(TEXT("Could not turn a copy away")); return; } continue; }
+				while(S->Counter->Choose(A::Scan)) {}
+				if(!S->Counter->Choose(A::Serve)) { Fail(TEXT("Could not ring up a visit")); return; }
+			}
+			S->OpenClosingGate();
+			EndingMarks=S->FinaleMarks;
+			if(S->Stage!=Stage::Prepare || EndingMarks<0 || FS47MidnightStation::HandedOverClean(EndingMarks)==EndingTaken)
+			{ Fail(FString::Printf(TEXT("Closing gate on the final night: stage %d, audit %d marks, expected %s"),int32(S->Stage),EndingMarks,WantName)); return; }
+			// The audit's parts are frozen with the count, and the sheet lists only what counts.
+			const auto& Frozen=S->FinaleRecord;
+			if(!Frozen.bSet || FS47MidnightStation::DeskMarks(Frozen.Closed,Frozen.Step,Frozen.Reliefs,Frozen.Shots,Frozen.Struck)!=EndingMarks
+				|| S->AuditLines(EndingMarks).Last().Contains(TEXT("Hunts survived")) || Frozen.Shots>FS47MidnightStation::MaxPistolCredit)
+			{ Fail(FString::Printf(TEXT("Frozen audit record disagrees with %d marks: %s"),EndingMarks,*S->AuditLines(EndingMarks).Last())); return; }
+			S->BeginHunt();
+			EndingThreats=S->Station->HuntThreatsForTest(); EndingExtra=S->Station->HuntExtraThreats();
+			const FVector2D Start=FS47MidnightStation::WatcherHuntStart(S->WatcherStep,FS47MidnightStation::WatcherCameraOnly(15));
+			if(EndingExtra!=FS47MidnightStation::FinaleThreats(EndingMarks) || EndingThreats!=S->Counter->EscapedAliens()+EndingExtra
+				|| !S->Station->HunterAtForTest().Equals(Start,.05))
+			{ Fail(FString::Printf(TEXT("Finale hunt: %d threats, %d from the audit, hunter at %.2f,%.2f, expected %.2f,%.2f"),EndingThreats,EndingExtra,
+				S->Station->HunterAtForTest().X,S->Station->HunterAtForTest().Y,Start.X,Start.Y)); return; }
+			Shot(EndingTaken ? TEXT("ending-taken-hunt") : TEXT("ending-clean-hunt"));
+			// The hunt itself is proved by the hunt routes; here it is cut short so the route reaches the morning ride.
+			S->SetStage(Stage::Close,6*60);
+			EndingBadge=S->Station->MorningBadgeForTest();
+			const FString Punch=FString::Printf(TEXT("DESK %03d"),S->Station->PayrollPunch());
+			if(EndingTaken ? EndingBadge!=Punch : !EndingBadge.IsEmpty()) { Fail(FString::Printf(TEXT("Morning driver badge '%s', punch %s"),*EndingBadge,*Punch)); return; }
+			S->Finish(false);
+			const auto Saved=CardOnDisk();
+			if(!S->bPassed || S->ContractEnd!=Want || S47J::Int(Saved,TEXT("night"))!=15 || S47J::Str(Saved,TEXT("contractEnd"))!=WantName || S47J::Int(Saved,TEXT("auditMarks"),-1)!=EndingMarks
+				|| S47J::Nums(Saved,TEXT("auditRecord")).Num()!=5)
+			{ Fail(FString::Printf(TEXT("Signed final night: passed %d, card night %d, contractEnd '%s', auditMarks %d"),S->bPassed,S47J::Int(Saved,TEXT("night")),*S47J::Str(Saved,TEXT("contractEnd")),S47J::Int(Saved,TEXT("auditMarks"),-1))); return; }
+			Shot(EndingTaken ? TEXT("ending-taken-sheet") : TEXT("ending-clean-sheet"));
+			++ChainStep; Next=Now+.6; return;
+		}
+		if(ChainStep==1 && S->Stage==Stage::Report)
+		{
+			S->Begin(); // what Continue does: read the card from disk
+			const auto& Reread=S->FinaleRecord;
+			if(S->Stage!=Stage::Report || S->Night!=15 || S->ContractEnd!=Want || S->FinaleMarks!=EndingMarks || !M->UI->Modal() || !Reread.bSet
+				|| FS47MidnightStation::DeskMarks(Reread.Closed,Reread.Step,Reread.Reliefs,Reread.Shots,Reread.Struck)!=EndingMarks)
+			{ Fail(FString::Printf(TEXT("Continue on a closed contract: stage %d, night %d, marks %d"),int32(S->Stage),S->Night,S->FinaleMarks)); return; }
+			++ChainStep; Next=Now+.6; return;
+		}
+		if(ChainStep==2 && S->Stage==Stage::Report) { if(Click(TEXT("Start a new contract"))) ++ChainStep; return; }
+		if(ChainStep==3 && S->Stage==Stage::Timecard)
+		{
+			const auto Saved=CardOnDisk();
+			if(S->Night!=1 || S->ContractEnd!=EEnd::None || S->WatcherStep!=0 || !S->ClosedAtClockIn.IsEmpty() || S47J::Int(Saved,TEXT("night"))!=1
+				|| S47J::Has(Saved,TEXT("contractEnd")) || S47J::Has(Saved,TEXT("watcherStep")) || !S47J::Strs(Saved,TEXT("closedAccounts")).IsEmpty())
+			{ Fail(FString::Printf(TEXT("New contract: night %d, card night %d"),S->Night,S47J::Int(Saved,TEXT("night")))); return; }
+			Pass(FString::Printf(TEXT("S47 Midnight contract ending PASS: %s, night 15 audit %d marks, finale hunt %d threats (%d from the audit), day driver badge '%s', card contractEnd=%s, Continue reopened the closed contract, new contract on night 1"),
+				WantName,EndingMarks,EndingThreats,EndingExtra,*EndingBadge,WantName));
+			return;
+		}
+		if(ChainStep>0) return;
+	}
+	static FString RetryKeys[2];
+	if(RetryProof)
+	{
+		// G-12 s47.caliche.RetryReshuffle: lose night one, retry it and read a new roster; Continue on the same attempt draws it again.
+		if(ChainStep==0 && OnFloor)
+		{
+			RetryKeys[0]=S->Counter->RosterKey();
+			if(M->UI->Modal()) M->UI->Close();
+			S->Finish(true);
+			if(S->Stage!=Stage::Report || S->bPassed || S->Attempt!=1 || S47J::Int(CardOnDisk(),TEXT("attempt"))!=1 || S47J::Int(CardOnDisk(),TEXT("night"))!=1)
+			{ Fail(FString::Printf(TEXT("Lost night one: attempt %d, card attempt %d, card night %d"),S->Attempt,S47J::Int(CardOnDisk(),TEXT("attempt")),S47J::Int(CardOnDisk(),TEXT("night")))); return; }
+			++ChainStep; return;
+		}
+		if(ChainStep==1 && S->Stage==Stage::Report) { if(Click(TEXT("Retry this shift"))) ++ChainStep; return; }
+		if(ChainStep==2 && S->Stage==Stage::Timecard && S->Night==1)
+		{
+			RetryKeys[1]=S->Counter->RosterKey();
+			if(RetryKeys[1]==RetryKeys[0] || !ChainLine(TEXT("Attempt 2 at this shift"),true))
+			{ Fail(FString::Printf(TEXT("Retried roster [%s] against attempt 0 [%s]"),*RetryKeys[1],*RetryKeys[0])); return; }
+			S->Begin(); // what Continue does: read the card from disk
+			if(S->Night!=1 || S->Attempt!=1 || S->Counter->RosterKey()!=RetryKeys[1] || !ChainLine(TEXT("Attempt 2 at this shift"),true))
+			{ Fail(FString::Printf(TEXT("Reload of attempt 1: night %d, attempt %d, roster [%s]"),S->Night,S->Attempt,*S->Counter->RosterKey())); return; }
+			Shot(TEXT("retry-reshuffle-timecard"));
+			Pass(FString::Printf(TEXT("S47 Midnight retry reshuffle PASS: night 1 lost, card attempt 1, retry roster [%s] differs from attempt 0 [%s], reload of attempt 1 draws the same roster"),
+				*RetryKeys[1],*RetryKeys[0]));
 			return;
 		}
 		if(ChainStep>0) return;

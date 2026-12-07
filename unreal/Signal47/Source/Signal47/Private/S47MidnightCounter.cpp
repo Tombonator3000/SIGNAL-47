@@ -101,12 +101,49 @@ namespace
 	constexpr int32 PatienceLimit = 4;
 }
 
-void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed)
+void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed, int32 Attempt)
 {
-	StartRoster(Seed, ShiftNumber, PriorClosed, CVarCopyRamp.GetValueOnAnyThread() != 0);
+	const bool bCopyRamp = CVarCopyRamp.GetValueOnAnyThread() != 0;
+	if (Attempt <= 0)
+	{
+		StartRoster(Seed, ShiftNumber, PriorClosed, bCopyRamp);
+		return;
+	}
+	// G-12 (s47.caliche.RetryReshuffle): attempt 0 is the contract seed. Each later attempt mixes its number into the seed and
+	// draws again with the next salt until the roster differs from the previous attempt's, so a retry never replays the same night.
+	StartRoster(Seed, ShiftNumber, PriorClosed, bCopyRamp, true);
+	FString Previous = RosterKey();
+	const int32 Last = FMath::Min(Attempt, MaxAttempt);
+	int32 Drawn = Seed;
+	for (int32 Try = 1; Try <= Last; ++Try)
+	{
+		for (int32 Salt = 0; Salt < 16; ++Salt)
+		{
+			Drawn = RetrySeed(Seed, Try, Salt);
+			StartRoster(Drawn, ShiftNumber, PriorClosed, bCopyRamp, true);
+			if (RosterKey() != Previous) break;
+		}
+		Previous = RosterKey();
+	}
+	// Every draw above is quiet; the roster kept is drawn once more aloud so the copy-ramp line is logged once per night.
+	if (bCopyRamp && ShiftNumber >= 7) StartRoster(Drawn, ShiftNumber, PriorClosed, bCopyRamp);
 }
 
-void FS47MidnightCounter::StartRoster(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed, bool bCopyRamp)
+int32 FS47MidnightCounter::RetrySeed(int32 Seed, int32 Attempt, int32 Salt)
+{
+	return static_cast<int32>(HashCombineFast(GetTypeHash(Seed), GetTypeHash(0x52650000u + uint32(Attempt) * 16u + uint32(Salt))));
+}
+
+FString FS47MidnightCounter::RosterKey() const
+{
+	// Who comes, in which order, which of them are copies and which mismatches and tells they carry.
+	TArray<FString> Parts;
+	for (const FTicket& Visit : Tickets)
+		Parts.Add(FString::Printf(TEXT("%d.%d.%d%d%d"), Visit.AccountIndex, Visit.Discrepancies, Visit.CopyIndex, Visit.bSwappedClothes, Visit.bWrongTurn));
+	return FString::Join(Parts, TEXT(" "));
+}
+
+void FS47MidnightCounter::StartRoster(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed, bool bCopyRamp, bool bQuiet)
 {
 	*this = FS47MidnightCounter();
 	DutyDate += FTimespan::FromDays(FMath::Clamp(ShiftNumber, 1, 1000000) - 1);
@@ -164,7 +201,7 @@ void FS47MidnightCounter::StartRoster(int32 Seed, int32 ShiftNumber, const TArra
 	}
 	const FCopyPlan Plan = CopyPlan(ShiftNumber, bCopyRamp);
 	const int32 Intruders = Random.RandRange(Plan.Min, Plan.Max);
-	if (bCopyRamp && ShiftNumber >= 7)
+	if (bCopyRamp && ShiftNumber >= 7 && !bQuiet)
 		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: copy ramp night=%d copies=%d clothesTell=%d turnTell=%d"),
 			ShiftNumber, Intruders, Plan.bClothesTell, Plan.bTurnTell);
 	int32 FirstCopySlot = INDEX_NONE;
@@ -433,6 +470,28 @@ int32 FS47MidnightCounter::ShelfRequest() const
 	return Rows;
 }
 
+FString FS47MidnightCounter::RemoveProducts(int32 ProductMask)
+{
+	if (!bAtCounter || BaggedCount() || !ProductMask) return {};
+	FTicket& Ticket=Tickets[TicketsClosed];
+	TArray<FString> Missing;
+	int32 Lost=0;
+	Ticket.Lines.RemoveAll([&](const FS47CheckoutLine& Line)
+	{
+		if (Line.Product==ES47Product::None || int32(Line.Product)>=31 || !(ProductMask & (1<<int32(Line.Product)))) return false;
+		Missing.Add(S47Products::Get(Line.Product).Name);
+		Lost+=S47Products::Get(Line.Product).Cents;
+		return true;
+	});
+	// Only a local's basket is in the target. The lost lines come off it in whole dollars, never below the one-dollar floor.
+	if (Lost && !Ticket.Discrepancies)
+	{
+		ShelfShort+=Lost;
+		TargetCents=FMath::Max(100,TargetCents-FMath::DivideAndRoundUp(Lost,100)*100);
+	}
+	return FString::Join(Missing,TEXT(", "));
+}
+
 FString FS47MidnightCounter::RemoveUnavailable(int32 MissingRows)
 {
 	if (!bAtCounter || BaggedCount() || !MissingRows) return {};
@@ -551,6 +610,13 @@ FString FS47MidnightCounter::DeathNotice(const FString& Account)
 			// Name only: account numbers such as C-471 would print the forbidden digits on the timecard.
 			return FString::Printf(TEXT("County death notice: %s. Truck found at %s before dawn, engine cold. The county has the last receipt from this till."),
 				Owner.Name, Owner.Dispatch);
+	return {};
+}
+
+FString FS47MidnightCounter::AccountHolder(const FString& Account)
+{
+	for (const FAccount& Owner : Accounts)
+		if (Account == Owner.Account) return Owner.Name;
 	return {};
 }
 
@@ -1021,6 +1087,20 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 		Ok &= Basket.ScanSlot(1) && Basket.RemoveUnavailable(1).IsEmpty() && Basket.ShelfRequest()==1;
 		Ok &= Basket.ScanSlot(0) && Basket.Choose(A::Serve) && Basket.SalesCents()==S47Products::Get(ES47Product::Cola).Cents+S47Products::Get(ES47Product::Postcards).Cents;
 		Check(Ok && FS47MidnightRetail::SelfTest(),TEXT("Shopper takes all requested lines; only physical stock reaches the till; sorted cartons and finite reserve"));
+	}
+	{
+		// s47.caliche.WholeShop: a line lost at an empty section facing leaves the basket and the target, and is kept as shelf short.
+		FS47MidnightCounter Basket;
+		Basket.Start(47);
+		Basket.Tickets[0].Discrepancies=0;
+		Basket.Tickets[0].Lines={{ES47Product::Cola},{ES47Product::WorkGloves},{ES47Product::Peanuts}};
+		const int32 Target=Basket.QuotaCents();
+		const int32 Gloves=S47Products::Get(ES47Product::WorkGloves).Cents, Nuts=S47Products::Get(ES47Product::Peanuts).Cents;
+		bool Ok=Basket.BeginCustomer() && Basket.RemoveProducts(1<<int32(ES47Product::WorkGloves))==TEXT("Work gloves");
+		Ok &= Basket.BasketSize()==2 && Basket.ShelfShortCents()==Gloves && Basket.QuotaCents()==FMath::Max(100,Target-FMath::DivideAndRoundUp(Gloves,100)*100);
+		Ok &= Basket.ScanSlot(0) && Basket.RemoveProducts(1<<int32(ES47Product::Peanuts)).IsEmpty() && Basket.ShelfShortCents()==Gloves;
+		Ok &= Nuts>0 && Basket.QuotaCents()>=100 && Basket.QuotaCents()%100==0;
+		Check(Ok,TEXT("Whole shop: an empty section facing takes the line off the basket and the target, never after bagging"));
 	}
 	{
 		TSet<ES47Product> SpecialsSold;
@@ -1506,5 +1586,37 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 		Check(Claims && MostClaimed == UE_ARRAY_COUNT(Accounts) - MinLivingAccounts,
 			FString::Printf(TEXT("Midnight claimed accounts: served copies close their accounts, capped at %d of %d over 60 contracts; locals every night, night one opens on a local"),
 				UE_ARRAY_COUNT(Accounts) - MinLivingAccounts, UE_ARRAY_COUNT(Accounts)));
+	}
+	{
+		// G-12 (s47.caliche.RetryReshuffle): attempt 0 is today's roster; every retry differs from the attempt before it,
+		// the same attempt always draws the same night, copies keep two mismatches and night one still opens on a local.
+		bool Reshuffle = true;
+		int32 Compared = 0;
+		for (int32 Seed = 0; Seed < 60; ++Seed)
+			for (int32 Night = 1; Night <= 15; ++Night)
+			{
+				FS47MidnightCounter Plain, Again;
+				Plain.StartRoster(Seed, Night, {}, CVarCopyRamp.GetValueOnAnyThread() != 0);
+				Again.Start(Seed, Night, {}, 0);
+				Reshuffle &= Plain.RosterKey() == Again.RosterKey();
+				FString Previous = Plain.RosterKey();
+				for (int32 Attempt = 1; Attempt <= 3; ++Attempt)
+				{
+					FS47MidnightCounter Retry, Reload;
+					Retry.Start(Seed, Night, {}, Attempt);
+					Reload.Start(Seed, Night, {}, Attempt);
+					Reshuffle &= Retry.RosterKey() != Previous && Retry.RosterKey() == Reload.RosterKey() && Retry.TargetCents >= 100;
+					Reshuffle &= Night != 1 || !Retry.Tickets[0].Discrepancies;
+					for (const FTicket& Visit : Retry.Tickets)
+					{
+						int32 Mismatches = 0;
+						for (uint8 Bits = Visit.Discrepancies; Bits; Bits &= uint8(Bits - 1)) ++Mismatches;
+						Reshuffle &= !Visit.Discrepancies || Mismatches >= 2;
+					}
+					Previous = Retry.RosterKey();
+					++Compared;
+				}
+			}
+		Check(Reshuffle, FString::Printf(TEXT("Midnight retry reshuffle: attempt 0 keeps the contract roster, %d retries over 60 seeds and 15 nights each drew a new deterministic roster"), Compared));
 	}
 }

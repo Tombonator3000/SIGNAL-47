@@ -88,6 +88,8 @@ private:
 	void BeginNight();
 	void NextVisit();
 	void ResolveVisit(ES47MidnightAction Action, bool bAtWorldScanner = false, int32 ProductSlot = INDEX_NONE, bool bCountyClerk = false);
+	// After the sixth visit: the hunt chain gate (d312, G-03, G-07) and the G-13 handover audit. Moves to Prepare or Close.
+	void OpenClosingGate();
 	void EndConversation();
 	void OpenLedger(bool bRunSheet = false, bool bFileQuestion = false);
 	#if !UE_BUILD_SHIPPING
@@ -146,6 +148,28 @@ private:
 	TArray<FString> DeathNotices;
 	int32 WatcherStep = 0;
 	int32 HealthCapAtClockIn = 100;
+	// G-12 (s47.caliche.RetryReshuffle): lost attempts at the current night; mixed into the roster seed. Signed nights reset it.
+	int32 Attempt = 0;
+	// G-13 (s47.caliche.ContractEnding): the contract record the handover audit reads, and how the contract ended.
+	enum class EContractEnd : uint8 { None, Clean, Taken };
+	EContractEnd ContractEnd = EContractEnd::None;
+	int32 WrongReliefs = 0, CopiesShot = 0;
+	// Copies shot from PistolCreditFromNight on (the audit's pistol credit), staff struck on night 14, and every face a served copy
+	// took over the contract (the finale's "It answers to"). Cards without them read 0 / none.
+	int32 CopiesShotAudited = 0, StaffStruck = 0;
+	TArray<FString> ClaimedFaces;
+	int32 FinaleMarks = -1;
+	// The audit's parts as they stood when it was taken (the last customer on the final night), so the sheet agrees with the count.
+	struct FAuditRecord { int32 Closed = 0, Step = 0, Reliefs = 0, Shots = 0, Struck = 0; bool bSet = false; };
+	FAuditRecord FinaleRecord;
+	FAuditRecord AuditRecord(bool bIncludeTonight) const;
+	int32 DeskMarks(bool bIncludeTonight) const;
+	TArray<FString> AuditLines(int32 Marks) const;
+	// A retry of the night just lost (Retry this shift); the extension notice is not printed twice.
+	bool bRetriedNight = false;
+	bool FinalNight() const;
+	void OpenContractClosed();
+	void StartNewContract();
 	int32 OpeningFloat = 300;
 	int32 SignedTokens = 0, SignedPins = 0;
 	int32 HuntsSurvived = 0;

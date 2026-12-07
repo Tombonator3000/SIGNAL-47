@@ -64,11 +64,22 @@ ROUTES = {
     "watcher": (5, ["WatcherTest"], "S47 Midnight watcher PASS:"),
     "watcher-unseen": (5, ["WatcherTest", "WatcherAway"], "S47 Midnight watcher PASS:"),
     "carried-injury": (1, ["CarryInjuryTest"], "S47 Midnight carried injury PASS:"),
+    # G-12 (7 Dec): lose night one, retry and reload; the roster changes with the attempt and not with the reload.
+    "retry-reshuffle": (1, ["RetryTest"], "S47 Midnight retry reshuffle PASS:"),
+    # G-13 (7 Dec): the final night's two outcomes, read from the closing sheet, the card and Continue.
+    "ending-clean": (15, ["EndingTest"], "S47 Midnight contract ending PASS: clean"),
+    "ending-taken": (15, ["EndingTest", "EndingTaken"], "S47 Midnight contract ending PASS: taken"),
+    # G-13 night 14 (7 Dec review): the tall figure behind the counter, no relief; provoking it is the audit's staff mark.
+    "staff-struck": (14, ["TallClerkTest", "TallProvoke", "StaffMarkTest"], "S47 Midnight tall-clerk PASS: night 14 counter clerk provoked, verified pursuit and injury, staff mark 1"),
+    "staff-left": (14, ["TallClerkTest", "StaffMarkTest"], "S47 Midnight tall-clerk PASS: night 14 counter clerk left alone, gone without contact, staff mark 0"),
+    # Whole shop (s47.caliche.WholeShop): every other route holds the switch at 0 and keeps the three grocery rows.
+    "whole-shop": (1, ["WholeShopTest"], "S47 Midnight whole shop PASS:"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {
     "watcher": {"watcherStep": 2},
     "watcher-unseen": {"watcherStep": 2},
+    "ending-taken": {"closedAccounts": ["C-118", "C-263"], "watcherStep": 3},
 }
 
 

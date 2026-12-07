@@ -9,6 +9,7 @@
 #include "S47Main.h"
 #include "S47MidnightStation.h"
 #include "S47MidnightPackaging.h"
+#include "HAL/IConsoleManager.h"
 #include "Components/StaticMeshComponent.h"
 #include "S47ThreatNavigation.h"
 #include "S47UI.h"
@@ -171,6 +172,8 @@ void S47MidnightTest::FullWalk(US47Main* M,double Dt)
 		if (WatchPackage && (!FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),PackageFolder) || !PackageFolder.StartsWith(TEXT("/tmp/"))))
 		{ Fail(TEXT("isolated package screenshot directory required")); return; }
 		LastInput=TEXT("CALICHE NIGHT SHIFT");
+		// s47.caliche.WholeShop: the full walk was written for the d312 shop of three grocery rows; set before the shift is built.
+		if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(0);
 		if(M->Flow->SelectMidnightFromTitleForTest()) Move(E::Timecard);
 		return;
 	}
