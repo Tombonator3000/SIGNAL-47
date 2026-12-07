@@ -24,8 +24,13 @@ try:
         assert body
         body.set_editor_property('collision_trace_flag',unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
         bounds=mesh.get_bounds(); baseline=source.get_bounds()
-        assert (bounds.box_extent-baseline.box_extent).length()<3.,(bounds,baseline)
-        assert (bounds.origin-baseline.origin).length()<3.,(bounds,baseline)
+        low,high=bounds.origin-bounds.box_extent,bounds.origin+bounds.box_extent
+        old_low,old_high=baseline.origin-baseline.box_extent,baseline.origin+baseline.box_extent
+        # Only the east bound may grow, when the roadside sign is moved
+        # beyond the forecourt. Ground, height, and both ends stay aligned.
+        assert (low-old_low).length()<3.,(bounds,baseline)
+        assert abs(high.y-old_high.y)<3. and abs(high.z-old_high.z)<3.,(bounds,baseline)
+        assert -3.<high.x-old_high.x<150.,(bounds,baseline)
         assert unreal.EditorAssetLibrary.save_loaded_asset(mesh,only_if_is_dirty=False)
         unreal.log('Caliche rear connections imported '+mesh.get_path_name())
 finally:

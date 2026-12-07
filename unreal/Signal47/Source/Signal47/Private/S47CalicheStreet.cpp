@@ -1,5 +1,6 @@
 // Unreal-only authored street slice. Story anchors and movement surfaces remain owned by Town.
 #include "S47Web.h"
+#include "S47Props.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
@@ -110,6 +111,14 @@ void AS47Web::BuildCalicheStreet()
 	for (const FString& Path : PathsUnder(TEXT("world.town.runtime.panels.display."))) SetVisible(Handle(Path), false);
 	// A painted facade replaces the old floating TOURS board; keep its familiar interaction ID.
 	if (FS47Obj Sign = Obj(TEXT("world.town.proxies.souvenirSign"))) Sign.SetPosition(FVector(20.48, 8.332807474, 2064));
+	if (FS47Obj Sign = Obj(TEXT("world.town.proxies.gasSign")); Sign)
+		if (const auto* Face = AS47Props::PlacedMesh(TEXT("gasSignFaces")))
+		{
+			FVector Point = Sign.WorldPosition();
+			Point.X = Face->Bounds.Origin.X * .01;
+			Point.Z = Face->Bounds.Origin.Y * .01;
+			Sign.SetPosition(Sign.Parent().WorldToLocal(Point));
+		}
 	bool bPaintedRadio = false;
 	for (const FS47WebNode& N : Nodes) if (N.Name == TEXT("prop:radioStationShell"))
 		if (UStaticMeshComponent* C = Cast<UStaticMeshComponent>(N.Comp.Get()))

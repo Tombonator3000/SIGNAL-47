@@ -16,6 +16,28 @@ pivot = json.loads((source.parent / 'placement.json').read_text())['three_world'
 def local(x, height, z):
     return obj.matrix_world.inverted() @ Vector((x-pivot[0], pivot[2]-z, height-pivot[1]))
 
+def move_roadside_sign():
+    # The sign's shell and pole are baked into Station. The neon faces and
+    # lamps are placed together by town.json, which supplies the same offset.
+    config = Path(__file__).resolve().parents[2] / 'Config/Props/town.json'
+    sign = next(prop for prop in json.loads(config.read_text())['props'] if prop['id'] == 'gasSignFaces')
+    offset = sign['at'][0] - round(pivot[0], 4)
+    low = local(7982.95, 4.10, 2042.31)
+    high = local(7986.65, 11.75, 2041.69)
+    mesh = bmesh.new()
+    mesh.from_mesh(obj.data)
+    faces = [face for face in mesh.faces if all(
+        all(low[i] <= vertex.co[i] <= high[i] for i in range(3)) for vertex in face.verts)]
+    assert faces, 'Original sign geometry missing'
+    vertices = {vertex for face in faces for vertex in face.verts}
+    assert min(vertex.co.z for vertex in vertices) < local(7984.80, 4.20, 2042.0).z
+    assert max(vertex.co.z for vertex in vertices) > local(7984.80, 11.70, 2042.0).z
+    shift = local(7984.80+offset, 4.209, 2042.0) - local(7984.80, 4.209, 2042.0)
+    bmesh.ops.translate(mesh, vec=shift, verts=list(vertices))
+    mesh.to_mesh(obj.data)
+    mesh.free()
+    print(f'Moved {len(faces)} roadside sign faces {offset:.2f} m towards the road', flush=True)
+
 def remove_volume(west, east, south, north, bottom, top, materials=None):
     corners=(local(west,bottom,north),local(east,top,south))
     lo,hi=corners
@@ -62,6 +84,8 @@ def cut(west,east,south,north,floor,height):
                 assert hit[0] is None,(z,dy,hit)
     finally:
         bm.free()
+
+move_roadside_sign()
 
 # Recess the former west-wall shop rack from the door, including the cut-off
 # products and placard. Keep the structural wall outside the original portal cut.

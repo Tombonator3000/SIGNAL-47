@@ -215,7 +215,7 @@ void S47Looks::BindLooks(const FS47LooksDeps& D)
 
 	// ---------- Caliche, what had nothing to say yet (caliche.ts) ----------
 	Looks(TEXT("town:bench"), TEXT("A bench under the window, the paint worn through where somebody sits."), 6);
-	Looks(TEXT("town:gasSign"), TEXT("GAS. DIESEL. The tubes in one side of the sign are dark."), 12);
+	Looks(TEXT("town:gasSign"), TEXT("GAS. DIESEL. Two rows of glass tubes above the price board."), 12);
 	Looks(TEXT("town:feed"), TEXT("FEED & SEED. Moths round the bulb over the door, and sacks on the dock."), 10);
 	Looks(TEXT("town:amDoor"), TEXT("1420 AM. STUDIO IN USE, PLEASE WAIT. The buzzer button is worn white."), 6);
 	Looks(TEXT("town:souvenirSign"), TEXT("SAUCER CRASH 1947. TOURS. ASK INSIDE. Under the paint, an older word: BAIT."), 10);
