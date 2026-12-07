@@ -95,6 +95,7 @@ public:
 	bool IsDeceased(int32 Index) const;
 	const TArray<FString>& ClosedAccounts() const { return Closed; }
 	FString RegistrySummary() const;
+	FDateTime ShiftDate() const { return DutyDate; }
 	FString CountyDate() const;
 	FString PresentedCard(bool bPrinted = false) const;
 	bool PaperPermit() const;

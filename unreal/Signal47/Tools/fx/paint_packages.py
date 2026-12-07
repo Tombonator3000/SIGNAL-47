@@ -22,8 +22,14 @@ GOODS = [
     ("HIGH SUN", "ORANGE", "SODA", "#ea8640", "#433129", "#fff1aa", "12 FL OZ"),
     ("LUNA", "MINT", "CHEWING GUM", "#37785c", "#f5eed0", "#8cd2a1", "5 FOIL STICKS"),
     ("BASIN", "SUNFLOWER", "SEEDS", "#e3c757", "#3f3626", "#a85a35", "NET WT 2 OZ"),
+    ("CALICHE ELECTRIC", "CONTROL", "FUSE", "#933d34", "#fae1ac", "#412b33", "COUNTY SERVICE STOCK"),
+    ("CALICHE DRUG", "35 MM", "COLOR FILM", "#cc8c2d", "#332828", "#fff4c6", "36 EXPOSURES"),
+    ("COUNTY RADIO", "CABINET", "RELAY", "#305b65", "#e2e5bb", "#b46b36", "SARO SERVICE STOCK"),
+    ("BASIN", "FOIL", "ALUMINIUM ROLL", "#49546a", "#eef0e6", "#bb784b", "HOUSEHOLD & FIELD"),
 ]
 SIZE=256
+COLUMNS=8
+SIDE_ROWS=4
 
 def face(fonts, sku):
     brand, name, sub, ground, ink, accent, detail=GOODS[sku]
@@ -53,7 +59,7 @@ def face(fonts, sku):
         d.polygon([(12,69),(115,69),(94,77),(12,77)],fill=ink)
     elif sku in (3,8):
         d.polygon([(12,82),(49,54),(66,67),(96,43),(143,77),(170,64),(210,79),(243,61),(243,91),(12,91)],fill=accent)
-    elif sku in (5,11,12):
+    elif sku in (5,11,12,16,18):
         for x in (13,39,65,91):
             d.polygon([(x,47),(x+18,47),(x+8,77),(x-7,77)],fill=accent)
     elif sku == 13:
@@ -75,12 +81,13 @@ def face(fonts, sku):
 
 def paint(fonts, output):
     """The upper half holds fronts, and the lower half carries reverse/side printing."""
-    atlas = Image.new("RGB", (SIZE*4, SIZE*8), "#8a775e")
+    assert len(GOODS) <= COLUMNS * SIDE_ROWS
+    atlas = Image.new("RGB", (SIZE*COLUMNS, SIZE*SIDE_ROWS*2), "#8a775e")
     font = ImageFont.truetype(str(fonts/"Oswald-Medium.ttf"), 17)
     small = ImageFont.truetype(str(fonts/"Oswald-Medium.ttf"), 12)
     for sku in range(1, len(GOODS)):
         brand, name, sub, ground, ink, accent, detail = GOODS[sku]
-        x, y = (sku%4)*SIZE, (sku//4)*SIZE
+        x, y = (sku%COLUMNS)*SIZE, (sku//COLUMNS)*SIZE
         front = face(fonts, sku)
         draw = ImageDraw.Draw(front)
         # A few flecks in the outside ink catch the warm store light at handling distance.
@@ -115,6 +122,10 @@ def paint(fonts, output):
             13: ("SWEET ORANGE FLAVOR", "BOTTLED IN CALICHE, N.M.", "SERVE COLD"),
             14: ("COOL MINT FLAVOR", "FIVE INDIVIDUALLY WRAPPED STICKS", "KEEP COOL AND DRY"),
             15: ("ROASTED IN THE SHELL", "SUNFLOWER SEEDS / SEA SALT", "KEEP SEALED AFTER OPENING"),
+            16: ("CERAMIC CONTROL FUSE", "MATCH THE PANEL SERVICE CARD", "CALICHE COUNTY STOCK"),
+            17: ("DAYLIGHT COLOR NEGATIVE", "LOAD IN SHADE", "SOCORRO DEVELOPING AGENCY"),
+            18: ("CABINET CONTROL RELAY", "CHECK SERVICE PART NUMBER", "COUNTY RADIO SUPPLY"),
+            19: ("UNCOATED ALUMINIUM", "FOR WRAPPING AND SHIELDING", "TEAR AT THE BOX EDGE"),
         }
         for line, statement in enumerate(statements[sku]):
             draw.text((25,101+16*line), statement, font=small, fill=ink)
@@ -127,7 +138,7 @@ def paint(fonts, output):
             draw.rectangle((bar,187,bar+width-1,215),fill="#211f1c")
             bar+=width+rng.choice((1,2,3))
         draw.text((177,215),f"47 01986 {sku:03d}",font=small,fill="#211f1c",anchor="mt")
-        atlas.paste(back, (x,y+SIZE*4))
+        atlas.paste(back, (x,y+SIZE*SIDE_ROWS))
     output.parent.mkdir(parents=True,exist_ok=True)
     atlas.save(output)
 

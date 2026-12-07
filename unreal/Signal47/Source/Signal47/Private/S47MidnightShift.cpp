@@ -305,6 +305,7 @@ void FS47MidnightShift::InstallTillOverlay()
 }
 
 bool FS47MidnightShift::SharedHuntRunning() const { return Station->TeamHunt(); }
+FDateTime FS47MidnightShift::ShiftDate() const { return Counter->ShiftDate(); }
 void FS47MidnightShift::BeginCountyFloor()
 {
 	bCountyFloor=true;
@@ -338,6 +339,8 @@ void FS47MidnightShift::BeginNight()
 	TerminalAccount = INDEX_NONE; bSearchResults = false;
 	TerminalQuery.Reset();
 	bOrdered = bBoughtAlarm = false;
+	CountySupplyDebit=0;
+	CountySupplyReceipts.Reset();
 	Reviews.Reset();
 	LastObjective.Empty();
 	Station->Start();
@@ -955,6 +958,7 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 		Action==A::CheckHands || Action==A::AskDinerShift || Action==A::ShowDinerClipping || Action==A::AskRoute || Action==A::AskAccount);
 	if (Question && !CanAskDriver()) { M->UI->Toast(TEXT("The driver is still answering.")); return; }
 	const int32 PriorChecks = Counter->DistinctDriverChecks();
+	const int32 PriorAlienStops = Counter->AliensStopped();
 	const FString Itemized = Action==A::Serve ? Counter->RegisterLines() : FString();
 	const bool Used = ProductSlot != INDEX_NONE && Action==ES47MidnightAction::Scan
 		? Counter->ScanSlot(ProductSlot) : Counter->Choose(Action);
@@ -1009,7 +1013,9 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 	M->UI->Close();
 	M->UI->Toast((bCountyClerk ? FString(TEXT("County clerk rang up: ")) : FString())+Counter->Summary(), 3.f);
 	FuelCard->Clear();
-	Station->Depart(Action == ES47MidnightAction::Shoot);
+	const ES47CheckoutDeparture Departure=Action!=A::Shoot ? ES47CheckoutDeparture::WalkOut
+		: (Counter->AliensStopped()>PriorAlienStops ? ES47CheckoutDeparture::ShotCopy : ES47CheckoutDeparture::ShotLocal);
+	Station->Depart(Departure);
 	const int32 Done = Counter->Completed();
 	if(Done==Visits) Station->AdvancePayrollVisit(Done);
 	if(M->CountyLink) M->CountyLink->CloseTicket(Done,Counter->Summary(),Counter->SalesCents());
@@ -1029,7 +1035,8 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 			Station->SetOutWarningSensor();
 			Remaining = WarningSeconds + ((bOwnAlarm || bBoughtAlarm) ? 15. : 0.);
 			if ((bOwnAlarm || bBoughtAlarm) && M->Audio) M->Audio->Sfx(TEXT("phoneRing"));
-			M->UI->Alert(TEXT("Gravel at both doors. Dispatch says to secure the storefront and service bay. The portable door alarm is on the counter left of the register. Take it to the brass pad at either entrance. The parts cabinets in the bay give cover."), 6.f);
+			const int32 Admitted=Counter->EscapedAliens();
+			M->UI->Alert(FString::Printf(TEXT("County review: %d %s made it through the till. Secure the storefront and service bay. The portable alarm on the counter fits either entrance pad."),Admitted,Admitted==1 ? TEXT("copy") : TEXT("copies")),6.f);
 		}
 		else SetStage(EStage::Close, 6 * 60);
 	}
@@ -1091,7 +1098,7 @@ int32 FS47MidnightShift::GroceryPrice() const
 }
 int32 FS47MidnightShift::BuyingCash() const
 {
-	return OpeningFloat+NetTill()-(bBoughtAlarm ? 250 : 0)-Station->GroceryOrderCost();
+	return OpeningFloat+NetTill()-(bBoughtAlarm ? 250 : 0)-Station->GroceryOrderCost()-CountySupplyDebit;
 }
 int32 FS47MidnightShift::NetTill() const
 {
@@ -1144,6 +1151,11 @@ void FS47MidnightShift::OpenCashRegister(bool bFromPC)
 	TArray<FW> Navigation{Button(TEXT("Return to counter"),Close,!Ready)};
 	const auto Footer=Two(Col(Navigation,3.f),Pay);
 	M->UI->Open(Forms::Form(M->UI,Forms::EForm::Register,TEXT("CASH REGISTER"),Counter->CountyDate(),Col(Rows,10),Footer,Back));
+}
+
+bool FS47MidnightShift::CountySupplySalesOpen() const
+{
+	return !bCountyFloor && (Stage==EStage::Serving || Stage==EStage::BetweenVisits || Stage==EStage::Dispatch);
 }
 
 void FS47MidnightShift::OpenStationBook(bool bShelfLog)
@@ -1209,13 +1221,13 @@ void FS47MidnightShift::OpenStationBook(bool bShelfLog)
 			else Rows.Add(Forms::Note(TEXT("Orders closed for this shift.")));
 		}
 	}
-	if (!bOrdered && Counter->Completed() < 2 && (OpeningFloat - (bBoughtAlarm ? 250 : 0) >= 150 && (!Station->GroceryOrderCost() || BuyingCash()>=150)))
+	if (!bOrdered && Counter->Completed() < 2 && (OpeningFloat - (bBoughtAlarm ? 250 : 0) >= 150 && (!(Station->GroceryOrderCost() || CountySupplyDebit) || BuyingCash()>=150)))
 	{
 		Rows.Add(Forms::Note(TEXT("Reserve a case of motor oil from the back room for $1.50. It goes on the floor behind the till. Hand it to the fleet driver at the pump for $3 before the driver leaves.")));
 		Rows.Add(Forms::PaperKey(Button(TEXT("Reserve fleet case for $1.50"), [Weak] {
 			if (const auto S = Weak.Pin())
 			{
-				if (!S->bOrdered && S->Counter->Completed() < 2 && (S->OpeningFloat - (S->bBoughtAlarm ? 250 : 0) >= 150 && (!S->Station->GroceryOrderCost() || S->BuyingCash()>=150)) && S->Station->OrderFleetCase()) S->bOrdered = true;
+				if (!S->bOrdered && S->Counter->Completed() < 2 && (S->OpeningFloat - (S->bBoughtAlarm ? 250 : 0) >= 150 && (!(S->Station->GroceryOrderCost() || S->CountySupplyDebit) || S->BuyingCash()>=150)) && S->Station->OrderFleetCase()) S->bOrdered = true;
 				S->OpenStationBook();
 			}
 		})));
@@ -1223,15 +1235,33 @@ void FS47MidnightShift::OpenStationBook(bool bShelfLog)
 	else Rows.Add(Forms::Note(Station->FleetCaseDelivered() ? TEXT("Signed delivery slip on file.") : bOrdered ? TEXT("Case reserved. Delivery needs the driver's signature at the pump.") : TEXT("Wholesale orders closed.")));
 	if (bOwnAlarm || bBoughtAlarm)
 		Rows.Add(Forms::Note(TEXT("Forecourt bell installed. The approach alarm gives the clerk 15 extra seconds to secure the shop.")));
-	else if ((OpeningFloat - (bOrdered ? 150 : 0) >= 250 && (!Station->GroceryOrderCost() || BuyingCash()>=250)))
+	else if ((OpeningFloat - (bOrdered ? 150 : 0) >= 250 && (!(Station->GroceryOrderCost() || CountySupplyDebit) || BuyingCash()>=250)))
 		Rows.Add(Forms::PaperKey(Button(TEXT("Install early warning bell for $2.50"), [Weak] {
 			if (const auto S = Weak.Pin())
 			{
-				if (!S->bOwnAlarm && !S->bBoughtAlarm && (S->OpeningFloat - (S->bOrdered ? 150 : 0) >= 250 && (!S->Station->GroceryOrderCost() || S->BuyingCash()>=250)))
+				if (!S->bOwnAlarm && !S->bBoughtAlarm && (S->OpeningFloat - (S->bOrdered ? 150 : 0) >= 250 && (!(S->Station->GroceryOrderCost() || S->CountySupplyDebit) || S->BuyingCash()>=250)))
 					S->bBoughtAlarm = S->Station->FitForecourtAlarm();
 				S->OpenStationBook();
 			}
 		})));
+	Rows.Add(Forms::Ink(FString::Printf(TEXT("SARO SUPPLIES / %s available. Reserve here and pay at pickup."),*Money(BuyingCash()))));
+	if (const ES47Product Waiting=Station->CountySupplyWaiting(); Waiting!=ES47Product::None)
+		Rows.Add(Forms::Note(FString::Printf(TEXT("Reserved: %s. Look on the counter by the window."),S47Products::Get(Waiting).Name)));
+	else if (CountySupplySalesOpen())
+	{
+		for (const ES47Product Product:S47Products::CountySupplies)
+		{
+			const auto& Item=S47Products::Get(Product);
+			Rows.Add(Forms::PaperKey(Button(FString::Printf(TEXT("Reserve %s / %s"),Item.Name,*Money(Item.Cents)),[Weak,Product] {
+				if (auto S=Weak.Pin(); S && S->CountySupplySalesOpen() && !S->Station->ShopPowerOut()
+					&& S->BuyingCash()>=S47Products::Get(Product).Cents && S->Station->StageCountySupply(Product))
+				{
+					S->M->UI->Close();
+					S->M->UI->Toast(TEXT("Reserved. Pick up and pay at the counter by the window."));
+				}
+			},false,BuyingCash()>=Item.Cents,TEXT("Insufficient shop funds."))));
+		}
+	}
 	Display(Rows);
 }
 
@@ -1384,6 +1414,9 @@ void FS47MidnightShift::OpenReport()
 	};
 	if(const FString Slip=Station->PayrollReport(); !Slip.IsEmpty()) Rows.Add(Forms::Note(Slip));
 	Rows.Add(Forms::Note(Station->ClubReport()));
+	if (!CountySupplyReceipts.IsEmpty())
+		Rows.Add(Forms::Note(TEXT("SARO supplies collected\n")+FString::Join(CountySupplyReceipts,TEXT("\n"))));
+
 	if(M->CountyLink && Station->CrewView().Status.Closed) Rows.Add(Forms::PaperKey(Button(TEXT("County incident desk"),[Weak]{if(auto S=Weak.Pin()) FS47MidnightLink::OpenHost(S->M); })));
 	const FString AnimalControl=Pests->Report();
 	if (!AnimalControl.IsEmpty()) Rows.Add(Forms::Note(AnimalControl));
@@ -1520,7 +1553,7 @@ FString FS47MidnightShift::Objective() const
 		case EStage::Pump: return TEXT("Note the plate before the driver leaves. Verify the fleet charge at the terminal by clock-out. Held charges cost $1.50.");
 		case EStage::Dispatch: return TEXT("Answer the county dispatch call at the till.");
 		case EStage::Prepare: return FString::Printf(TEXT("Secure the doors. The portable alarm on the counter fits either entrance pad. %d s until contact."), FMath::Max(0, FMath::CeilToInt(Remaining)));
-		case EStage::Hunt: return HuntsSurvived >= 2
+		case EStage::Hunt: return FS47MidnightStation::GazeHunt(Night,HuntsSurvived)
 			? TEXT("The clicks stop when you look at it. The service-bay bell rings at the till.")
 			: TEXT("Someone is back. Take cover behind the parts cabinets or draw it to the shop bell.");
 		case EStage::Close: return TEXT("Finish any shop work, then take your closing sheet to the day driver at the road-side pump.");
@@ -1549,6 +1582,13 @@ FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 	if(!Aid.IsEmpty()) return Aid;
 	if(bCountyFloor) return M->CountyLink->FloorPrompt(Target);
 	if (Stage == EStage::Report) return TEXT("Read closing sheet");
+	if (CountySupplySalesOpen() && !Poster->HoldingPrint() && !Pests->Carrying() && Station->HandsFreeForCarrier())
+		if (auto* Pack=Station->CountySupplyInReach())
+		{
+			if (Target) *Target=Pack;
+			const auto& Item=S47Products::Get(Station->CountySupplyWaiting());
+			return FString::Printf(TEXT("Pay and collect %s / %s"),Item.Name,*Money(Item.Cents));
+		}
 	const FString Paper=Station->PaperPrompt(!Poster->HoldingPrint() && !Pests->Carrying(),Target);
 	if(!Paper.IsEmpty()) return Paper;
 	if (Pests->OccupiesQueue())
@@ -1673,6 +1713,19 @@ void FS47MidnightShift::Use()
 	if(!Station->CrewPrompt(bCountyFloor ? 1 : 0).IsEmpty()) return;
 	if(bCountyFloor) { M->CountyLink->FloorUse(); return; }
 	if (Stage == EStage::Report) { OpenReport(); return; }
+	if (CountySupplySalesOpen() && !Poster->HoldingPrint() && !Pests->Carrying() && Station->HandsFreeForCarrier() && Station->CountySupplyInReach())
+	{
+		const auto& Item=S47Products::Get(Station->CountySupplyWaiting());
+		if (BuyingCash()<Item.Cents) { M->UI->Toast(TEXT("Insufficient shop funds. The parcel is still reserved.")); return; }
+		if (Station->CollectCountySupply()!=ES47Product::None)
+		{
+			CountySupplyDebit+=Item.Cents;
+			CountySupplyReceipts.Add(FString::Printf(TEXT("%s   /   %s paid"),Item.Name,*Money(Item.Cents)));
+			Station->SaleSound();
+			M->UI->Toast(CountySupplyReceipts.Last());
+		}
+		return;
+	}
 	if(Station->UsePaper(!Poster->HoldingPrint() && !Pests->Carrying())) return;
 	if (Pests->OccupiesQueue())
 	{

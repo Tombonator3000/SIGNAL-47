@@ -26,7 +26,7 @@ namespace S47ShopClear
  SIGNAL47_API bool TabCash();
 
  // why a row cannot be had now, in Purchase's own order
- enum class EBlock : uint8 { None, Closed, Hands, ParcelOut, StockFull, RackFull, Short, Waits, UsedToday, Owed, Issued };
+ enum class EBlock : uint8 { None, Closed, Hands, ParcelOut, StockFull, RackFull, Short, Waits, UsedToday, Owed, Issued, Shelf };
  // The row's tag and its tone (1 green, -1 orange, 0 dim). Ready: the word for a row that can be had ("TO POUCH", "TO PARCEL",
  // "IN HAND", "ON CREDIT", "COLLECT"). Short: dollars missing (EBlock::Short). Waits: what it wants first (EBlock::Waits).
  SIGNAL47_API FString Tag(EBlock Block, const FString& Ready, int32 Short, const FString& Waits, int32& OutTone);

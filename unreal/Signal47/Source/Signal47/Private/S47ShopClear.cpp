@@ -65,6 +65,7 @@ FString S47ShopClear::Tag(EBlock Block,const FString& Ready,int32 Short,const FS
  case EBlock::UsedToday: return TEXT("used today");
  case EBlock::Owed: OutTone=-1; return TEXT("pay off first");
  case EBlock::Issued: return TEXT("issued");
+ case EBlock::Shelf: return TEXT("pick from shelf");
  }
  return FString();
 }
@@ -126,6 +127,7 @@ void FS47FreeformWorld::OpenShopClear()
  TArray<TPair<FString,int32>> Notices; // text, tone
  const auto Notice=[&Notices](const FString& S,int32 Tone){Notices.Emplace(S,Tone);};
  if(!bOpen)Notice(TEXT("Counter closed: supplies 08:00 to 20:00. ON CREDIT still works."),-1);
+ else Notice(TEXT("Pick up supplies from the labelled shelves behind the aisles. Pay for picked goods here."),0);
  if(!CanAddShopItem())
   Notice(Payload==2?FString(TEXT("Hands full: set down or unpack the parcel you carry first."))
    :bHand?FString(TEXT("One parcel at a time: bring in or load the parcel that is out first. Parts and small things still go in your pouch."))
@@ -144,9 +146,11 @@ void FS47FreeformWorld::OpenShopClear()
   const bool bToPouch=S47PartsAtHand::CounterToPouch(Key);
   R.Name=NamePart(SupplyTitle(Key))+(Cost<Base?TEXT(" (coupon)"):TEXT(""));
   R.Price=FString::Printf(TEXT("$%d"),Cost);
-  R.Ready=bToPouch?TEXT("TO POUCH"):TEXT("TO PARCEL");
+  const int32 Picked=PickedSupplies.FindRef(Key);
+  R.Ready=FString::Printf(TEXT("%d PICKED / %s"),Picked,bToPouch?TEXT("TO POUCH"):TEXT("TO PARCEL"));
   const int32 Units=SupplyUnits(Key),Have=InventoryCount(Key);
   if(!bOpen)R.Block=EBlock::Closed;
+  else if(Picked==0)R.Block=EBlock::Shelf;
   else if(bToPouch){if(Have+Units>99)R.Block=EBlock::StockFull;}
   else if(!CanAddShopItem())R.Block=Payload==2?EBlock::Hands:EBlock::ParcelOut;
   else if(Have+(Contents.FindRef(Key)+1)*Units>99)R.Block=EBlock::StockFull;
@@ -156,6 +160,7 @@ void FS47FreeformWorld::OpenShopClear()
   const FString Rest=RestPart(SupplyTitle(Key));if(!Rest.IsEmpty())W.Add(S47ShopClearLocal::Upper1(Rest)+TEXT("."));
   const FString For=SupplyWords(Key);if(!For.IsEmpty())W.Add(For);
   if(Cost<Base)W.Add(FString::Printf(TEXT("With the Ledger's coupon: $%d (was $%d)."),Cost,Base));
+  if(R.Block==EBlock::Shelf)W.Add(TEXT("Take it from the SARO supply shelf and come back to pay."));
   W.Add(bToPouch?FString(TEXT("Paid straight into your pouch.")):FString::Printf(TEXT("Bulky: it goes in a parcel to collect (the truck's rack takes %d)."),ParcelRoom()));
   if(Have>0)W.Add(FString::Printf(TEXT("You have %d."),Have));
   if(R.Block==EBlock::RackFull)W.Add(TEXT("The parcel is as big as the truck's rack takes: collect it first."));

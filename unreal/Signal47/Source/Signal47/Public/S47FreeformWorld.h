@@ -15,6 +15,7 @@ class UStaticMesh;
 class UMaterialInterface;
 class UTextRenderComponent;
 class FS47FreeformCarry;
+class FS47MidnightBackrooms;
 class FS47BufferSourceNode;
 class FS47GainNode;
 class FS47PannerNode;
@@ -39,6 +40,7 @@ public:
  S47J::FObj Save() const;
  bool Use(const FString& Id);
  FString Label(const FString& Id) const;
+ FString CalicheRearPrompt() const;
  int32 InventoryCount(const FString& Item) const;
  void AddItem(const FString& Item, int32 Count = 1);
  bool Consume(const FString& Item);
@@ -475,8 +477,16 @@ private:
  int32 Service = 0, Feeder = 0, LastFaultDay = 0, EmergencyDay = 0;
  int32 PowerFaultSerial = 0, EmergencyFuseFault = 0;
  bool bTrackedPowerFault = false;
+ TUniquePtr<FS47MidnightBackrooms> CalicheRear;
  int32 Payload = 0;
  TMap<FString,int32> Contents;
+ TMap<FString,int32> PickedSupplies;
+ TArray<FS47Obj> ShelfGoods;
+ bool InsideShop() const;
+ bool UseSupplyShelf(const FString& Id,bool bReturn);
+ void SetPickedSupplyCount(const FString& Id,int32 Count);
+ void ApplySupplyShelf();
+ bool PaySupply(const FString& Id,bool bEmergency);
  bool CanAddShopItem() const;
  bool BuyToPouch(const FString& Id,bool bEmergency); // PARTS-AT-HAND-20261124: a hand item paid over the counter, into the pouch
  // SHOP-CLEAR-20261125 (s47.ui.ShopClear, S47ShopClear.h): the counter as a plain price list with CASH in its heading (S47ShopClear.cpp);

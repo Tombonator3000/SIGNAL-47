@@ -16,7 +16,7 @@ E=/home/tom/.local/opt/UnrealEngine-5.8.4/Engine
 CLANG=$(ls $E/Extras/ThirdPartyNotUE/SDKs/HostLinux/Linux_x64/*/x86_64-unknown-linux-gnu/bin/clang++ | head -1)
 [ -x "$CLANG" ] || { echo "mangler Unreal Clang"; exit 2; }
 [ -f "$RSPDIR/Signal47.Shared.rsp" ] || { echo "mangler $RSPDIR/Signal47.Shared.rsp"; exit 2; }
-OUT=$(mktemp -d /tmp/s47-syntax-XXXX) || exit 1
+OUT=$(mktemp -d "${S47_LINT_TMPDIR:-/tmp}/s47-syntax-XXXXXX") || exit 1
 trap 'rm -rf "$OUT"' EXIT
 mapfile -t FILES < <(git -C "$WTROOT" diff --name-only -z --diff-filter=ACMRT "$MERGE_BASE" -- 'unreal/Signal47/Source/Signal47/Private/*.cpp' | xargs -0rn1 basename)
 if git -C "$WTROOT" diff --name-only "$MERGE_BASE" -- 'unreal/Signal47/Source/Signal47/Public/*.h' 'unreal/Signal47/Source/Signal47/Private/*.h' | grep -q .; then
@@ -34,7 +34,7 @@ for base in "${FILES[@]}"; do
   rsp=$RSPDIR/$base.o.rsp; [ -f "$rsp" ] || rsp=$RSPDIR/S47Places.cpp.o.rsp   # ny fil: lån en annens flagg
   grep -v -E '^-c\s*$|^-o |^-MD|\.cpp"$' "$rsp" | sed -e "s#@\"$RSPDIR/Signal47.Shared.rsp\"#@\"$OUT/shared.rsp\"#" > "$OUT/$base.rsp"
   echo "\"$WT/Private/$base\"" >> "$OUT/$base.rsp"
-  LOG=$(cd "$E/Source" && "$CLANG" @"$OUT/$base.rsp" -fsyntax-only -fno-color-diagnostics -fdiagnostics-show-option \
+  LOG=$(cd "$E/Source" && "$CLANG" @"$OUT/$base.rsp" -fsyntax-only -fno-color-diagnostics -fno-caret-diagnostics -fdiagnostics-show-option \
     -Wswitch -Wswitch-enum -Wno-error=switch -Wno-error=switch-enum 2>&1); RC=$?
   printf '%s\n' "$LOG" >> "$OUT/clang.log"
   if [ $RC -ne 0 ]; then FAIL=1; echo "FAIL $base"; echo "$LOG" | grep -E "error|warning" | head -20; else echo "ok   $base"; fi

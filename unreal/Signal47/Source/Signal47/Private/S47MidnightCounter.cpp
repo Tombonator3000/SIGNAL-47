@@ -63,6 +63,10 @@ namespace
 	const uint8 WithMatchingTag[] = {Birth | Route, Route | Docket, Birth | Docket};
 	const TCHAR* const Shapes[] = {TEXT("round"), TEXT("square"), TEXT("diamond"), TEXT("oblong")};
 
+	constexpr ES47Product FeaturedGoods[] = {
+		ES47Product::SparkPlug, ES47Product::OrangeSoda, ES47Product::MintGum, ES47Product::SunflowerSeeds
+	};
+
 	FString TillAmount(int32 Cents)
 	{
 		return FString::Printf(TEXT("$%d.%02d"), Cents / 100, Cents % 100);
@@ -104,11 +108,17 @@ void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FStr
 			}
 			Ticket.Lines.Add({Product});
 		}
-		// Rotate the specials through normal baskets while keeping the stocked rows and the original opening sale.
+		// The fourth basket has a county supply slot. Keep the original roster RNG and stocked rows.
 		if (I % 2 == 1)
 		{
-			FS47CheckoutLine* Special=Ticket.Lines.FindByPredicate([](const FS47CheckoutLine& Line) { return S47Products::StockRow(Line.Product)==INDEX_NONE; });
-			if (Special) Special->Product=S47Products::Decode(int32(ES47Product::SparkPlug)+(FMath::Max(1,ShiftNumber)-1+I/2)%(int32(ES47Product::Count)-int32(ES47Product::SparkPlug)));
+			FS47CheckoutLine* Special = Ticket.Lines.FindByPredicate([](const FS47CheckoutLine& Line)
+			{
+				return S47Products::StockRow(Line.Product) == INDEX_NONE;
+			});
+			const int32 ShiftIndex = FMath::Max(1, ShiftNumber) - 1;
+			if (Special) Special->Product = I == 3
+				? S47Products::CountySupplies[ShiftIndex % UE_ARRAY_COUNT(S47Products::CountySupplies)]
+				: FeaturedGoods[(ShiftIndex % UE_ARRAY_COUNT(FeaturedGoods) + I / 2) % UE_ARRAY_COUNT(FeaturedGoods)];
 		}
 	}
 
@@ -874,7 +884,7 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 	{
 		TSet<ES47Product> SpecialsSold;
 		bool Exact=true;
-		for (int32 Night=1; Night<=4; ++Night)
+		for (int32 Night=1; Night<=12; ++Night)
 		{
 			FS47MidnightCounter Register;
 			Register.Start(47,Night);
@@ -892,7 +902,7 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 			}
 		}
 		Check(Exact && SpecialsSold.Num()==int32(ES47Product::Count)-int32(ES47Product::SparkPlug),
-			TEXT("Caliche specials enter ordinary customer baskets and each SKU is charged exactly once at the register"));
+			TEXT("Caliche specials and county supplies enter ordinary customer baskets; each SKU is charged exactly once"));
 	}
 	{
 		FS47MidnightCounter Interview;

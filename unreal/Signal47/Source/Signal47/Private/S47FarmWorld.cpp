@@ -568,7 +568,7 @@ namespace S47FarmWorld
  }
  void Reconcile(US47Main* M)
  {
-  if(!M||!M->Web||!M->World)return;auto* W=M->Web.Get();S47FreeformTerrain::Reconcile(M);S47FreeformTerrain::FollowArea(W);S47RoadEdge::Reconcile(W,Enabled(M));ReconcileRanch(M);const bool On=Enabled(M)&&GateReady(M);M->World->ReconcileFarm(On);Build(W);BuildBuildings(W,On);S47FarmWindmill::Reconcile(W,On);S47FarmDressing::Reconcile(W,On);BuildFarmDecals(W,On);ClearRoad(W,On);ClearHousePad(W,On);SinkRanchRoad(W,On);ReconcileGround(W,On);ReconcileWindow(M,W,On);if(On)ToneFarmDecals(M);
+  if(!M||!M->Web||!M->World)return;auto* W=M->Web.Get();const bool bLandscape=S47FreeformTerrain::Reconcile(M);S47FreeformTerrain::FollowArea(W);S47RoadEdge::Reconcile(W,bLandscape);ReconcileRanch(M);const bool On=Enabled(M)&&GateReady(M);M->World->ReconcileFarm(On);Build(W);BuildBuildings(W,On);S47FarmWindmill::Reconcile(W,On);S47FarmDressing::Reconcile(W,On);BuildFarmDecals(W,On);ClearRoad(W,On);ClearHousePad(W,On);SinkRanchRoad(W,On);ReconcileGround(W,On);ReconcileWindow(M,W,On);if(On)ToneFarmDecals(M);
   if(On)KeepPlayerOutOfWalls(M,W);
   if(On)M->World->KeepParkedOutOfFarmWalls();
   const bool Apply=AppliedWorld!=W||AppliedArea!=W->Area()||AppliedOn!=On;

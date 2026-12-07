@@ -7,6 +7,8 @@
 #include "S47PhotoLoop.h"
 #include "S47PhotoOwn.h"
 #include "S47FreeformWorld.h"
+#include "S47MidnightBackrooms.h"
+#include "Engine/StaticMesh.h"
 #include "S47Main.h"
 #include "SS47ScreenView.h"
 #include "Framework/Application/SlateApplication.h"
@@ -35,6 +37,7 @@
 #include "S47Glimpses.h"
 #include "S47Flashlight.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "S47Inter.h"
 #include "S47Three.h"
 #include "Misc/CommandLine.h"
@@ -1041,6 +1044,16 @@ void FS47FreeformTest::Step(double Dt)
   auto StockUnchanged=[&](){return F.InventoryCount(TEXT("fuse"))==ShopFuses&&F.InventoryCount(TEXT("relay"))==ShopRelays;};
   auto Place=[&](const FVector& P){M->Player->Place(P.X,P.Z,0);};
   auto Aim=[&](const FVector& Target){const FVector Eye(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);const FVector D=Target-Eye;M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());};
+  auto PickSupply=[&](const FString& Supply) {
+   M->UI->Close(true);
+   const FString Id=TEXT("ff:shelf:")+Supply;
+   const FVector Shelf=F.Field->InteractionPoint(Id);
+   Place(Shelf-FVector(0,0,1));Aim(Shelf);
+   if(!Check(M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE())==Id&&bool(M->Player->OnUse),TEXT("native ray reaches the actual shelf package: ")+Supply))return false;
+   const int32 Before=F.Budget();M->Player->OnUse(Id);
+   Place(FVector(7981.8,0,2068.8));
+   return Check(F.Budget()==Before,TEXT("picking from the shelf does not debit your cash"));
+  };
   if(Stage==0)
   {
    if(Age<3)return;
@@ -1065,7 +1078,29 @@ void FS47FreeformTest::Step(double Dt)
   }
   if(Stage==87012)
   {
-   // Fixture placement through the production door, not an asserted walking traversal.
+   const UStaticMesh* Station=nullptr;
+   for(int32 I=0;const auto* Node=M->Web->Node(I);++I)
+    if(Node->Name==TEXT("prop:gasStation"))
+    {
+     if(const auto* Mesh=Cast<UStaticMeshComponent>(Node->Comp.Get()))Station=Mesh->GetStaticMesh();
+     break;
+    }
+   if(!Check(Station && Station->GetName()==TEXT("SM_CalicheBackyard_NoRegularPump") && F.Field->TripoPumpLoaded(),
+       TEXT("SARO visits the same Caliche rear-build mesh with its regular pump")))return;
+   FVector Stand,Target;
+   FS47MidnightBackrooms::Anchor(TEXT("BackCustomerEntry"),Stand,Target);
+   Place(Stand);Aim(Target);Go(87014,.4);return;
+  }
+  if(Stage==87014)
+  {
+   const FString Door=TEXT("ff:caliche-rear");
+   if(!Check(F.Field->Label(Door)==TEXT("Open restroom hall door") && F.Field->Use(Door) &&
+       F.Field->Label(Door)==TEXT("Close restroom hall door"),TEXT("SARO can open the shared interior restroom entrance")))return;
+   Shot(TEXT("saro-caliche-restroom-hall"));Go(87015,.4);return;
+  }
+  if(Stage==87015)
+  {
+   F.Field->Use(TEXT("ff:caliche-rear"));
    Place(FVector(7981.8,0,2068.8));Go(87013,.3);return;
   }
   if(Stage==87013)
@@ -1083,9 +1118,21 @@ void FS47FreeformTest::Step(double Dt)
    if(!Check(M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE())==TEXT("ff:shop")&&bool(M->Player->OnUse),TEXT("native interaction ray reaches the supply counter inside the store")))return;
    M->Player->OnUse(TEXT("ff:shop"));
    if(!Check(M->UI->Modal(),TEXT("physical interior counter opens native shop menu")))return;
+   if(!Check(!F.Field->Purchase(TEXT("fuse"))&&F.Budget()==ShopCash,TEXT("unpicked supplies cannot be bought at the counter")))return;
    ShopClick=0;Go(8704,.2);return;
   }
   if(Stage==8704)
+  {
+   if(ShopClick<2&&!PickSupply(ShopClick==1?TEXT("relay"):TEXT("fuse")))return;
+   Go(87040,.2);return;
+  }
+  if(Stage==87040)
+  {
+   // Pick two fuse packs before either is paid for. The first receipt must not consume the second.
+   if(ShopClick==0&&!PickSupply(TEXT("fuse")))return;
+   F.Field->OpenShop();Go(870400,.2);return;
+  }
+  if(Stage==870400)
   {
    const FString Label=ShopClick==1?TEXT("drive relay / $25"):TEXT("control fuse / $5");
    TArray<TSharedRef<SButton>> Buttons;const auto Modal=M->Hud?M->Hud->ModalWidget():nullptr;if(Modal)PhotoButtons(Modal.ToSharedRef(),Label,Buttons);
@@ -1189,8 +1236,11 @@ void FS47FreeformTest::Step(double Dt)
   if(Stage==87082)
   {
    ShopCash=F.Budget();ShopRelays=F.InventoryCount(TEXT("relay"));
+   if(!PickSupply(TEXT("fuse")))return;
    if(!Check(F.Field->Purchase(TEXT("fuse"))&&F.InventoryCount(TEXT("fuse"))==98&&F.Field->ParcelContents().FindRef(TEXT("fuse"))==1&&F.Budget()==ShopCash-5,TEXT("explicit stock-98 fixture buys one paid fuse up to combined cap99")))return;
+   if(!PickSupply(TEXT("fuse")))return;
    if(!Check(!F.Field->Purchase(TEXT("fuse"))&&F.Budget()==ShopCash-5&&F.Field->ParcelContents().FindRef(TEXT("fuse"))==1&&F.InventoryCount(TEXT("fuse"))==98,TEXT("purchase above combined cap99 is rejected without charge or content change")))return;
+   if(!PickSupply(TEXT("relay")))return;
    if(!Check(F.Field->Purchase(TEXT("relay"))&&F.Budget()==ShopCash-30,TEXT("second supply remains purchasable when only fuse reaches cap")))return;
    F.Field->Use(TEXT("ff:parcel"));if(!Check(F.Field->ParcelStage()==2,TEXT("boundary fixture picks up its paid two-item parcel")))return;
    // Simulate an independent stock increase after purchase, retaining paid contents.
@@ -1827,7 +1877,11 @@ void FS47FreeformTest::Step(double Dt)
  }
  if(Stage==41)
  {
-  if(!Check(F.Field->Purchase(TEXT("fuse")),TEXT("physical gas-station purchase creates a paid parcel")))return;
+  const FVector Shelf=F.Field->InteractionPoint(TEXT("ff:shelf:fuse"));
+  M->Player->Place(Shelf.X,Shelf.Z-1,0);F.Field->Use(TEXT("ff:shelf:fuse"));
+  const FVector Counter=F.Field->InteractionPoint(TEXT("ff:shop"));
+  M->Player->Place(Counter.X,Counter.Z-1.3,0);
+  if(!Check(F.Field->Purchase(TEXT("fuse")),TEXT("physical shelf selection and gas-station purchase create a paid parcel")))return;
   if(!Check(F.Field->ParcelStage()==1,TEXT("purchased supplies remain at the shop until collected")))return;
   F.Field->Use(TEXT("ff:parcel"));
   if(!Check(F.Field->ParcelStage()==2,TEXT("parcel collected into a single authoritative carried state")))return;

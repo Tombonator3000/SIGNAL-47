@@ -3,9 +3,9 @@
 #include "S47FreeformTerrain.h"
 #include "S47Web.h"
 #include "S47Station01Fix.h"
-#include "S47FarmWorld.h"
 #include "S47Main.h"
 #include "S47Freeform.h"
+#include "S47Story.h"
 #include "S47Weather.h"
 #include "S47WeatherLive.h"
 #include "Components/StaticMeshComponent.h"
@@ -28,12 +28,15 @@ namespace
   M->SetForceMipLevelsToBeResident(true,true,-1.f,0,true);
   if(bWait)IStreamingManager::Get().StreamAllResources(1.f);
  }
- // 0 at night, 1 in full day, with an hour and a quarter of dawn and dusk; 1 outside Freeform's clock.
+ // 0 at night, 1 in full day, with an hour and a quarter of dawn and dusk.
  // Dawn mirrors dusk about the sun, sunrise 05:30 to sunset 18:27. It ran to 07:00, an hour behind the sun: at 06:00 with the day's light on it the ground
  // still had four fifths of the night's far paler tint.
  float DayAt(const US47Main* Main)
  {
-  const double Hour=Main&&Main->Freeform?FMath::Fmod(Main->Freeform->Clock(),86400.)/3600.:12.;
+  double Clock=12*3600.;
+  if(Main&&Main->IsFreeform()&&Main->Freeform)Clock=Main->Freeform->Clock();
+  if(Main&&Main->SessionMode==ES47SessionMode::Midnight&&Main->Story)Clock=Main->Story->Clock();
+  const double Hour=FMath::Fmod(Clock,86400.)/3600.;
   return float(FMath::Clamp(FMath::Min((Hour-4.72)/1.25,(19.25-Hour)/1.25),0.,1.));
  }
  // Measured against photographs of this desert (7 November): the bare ground read 230 where the photographs read
@@ -44,7 +47,7 @@ namespace
   auto* Mid=GroundMid.Get();if(!Mid)return;
   static TWeakObjectPtr<UMaterialInstanceDynamic> Read;static FLinearColor StoryTint;static float StoryGravel,StoryCrust,LastDay=-1;static bool bLastReal=false;
   if(Read.Get()!=Mid){Read=Mid;Mid->GetVectorParameterValue(TEXT("GroundTint"),StoryTint);Mid->GetScalarParameterValue(TEXT("GravelAmount"),StoryGravel);Mid->GetScalarParameterValue(TEXT("CrustAmount"),StoryCrust);LastDay=-1;}
-  const US47Main* Main=US47Main::Get(Web);const bool bReal=S47FarmWorld::Enabled(Main);
+  const US47Main* Main=US47Main::Get(Web);const bool bReal=S47FreeformTerrain::UsesSharedLandscape(Main);
   // Only the day changes: a darker soil would take the moonlit ground, already at the edge of sight, down to black.
   const float Day=DayAt(Main);
   // The backdrop's palette read as Monument Valley beside photographs of this country: drier and further away in Freeform,
@@ -157,7 +160,7 @@ namespace
    }
   }
   if(UnderSlots.IsEmpty())return;
-  const US47Main* Main=US47Main::Get(Web);const bool bReal=S47FarmWorld::Enabled(Main);const float Day=bReal?DayAt(Main):0.f;
+  const US47Main* Main=US47Main::Get(Web);const bool bReal=S47FreeformTerrain::UsesSharedLandscape(Main);const float Day=bReal?DayAt(Main):0.f;
   // SHOWER-LOOK-20261109: after a stray shower the tracks and the station's sand darken with the ground's own wet (S47WeatherLive,
   // the relief's WetK), and dry with it; packed and crowned, a track sheds it a little sooner than the soil beside it
   const float Wet=bReal?float(FS47WeatherLive::GroundWet(S47Weather::Live())):0.f;

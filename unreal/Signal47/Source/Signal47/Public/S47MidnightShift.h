@@ -24,6 +24,7 @@ public:
 	void BeginCountyFloor();
 	bool IsCountyFloor() const { return bCountyFloor; }
 	bool SharedHuntRunning() const;
+	FDateTime ShiftDate() const;
 	void Step(double Dt);
 	void Stop();
 	void Use();
@@ -113,6 +114,9 @@ private:
 	void OpenCardReader(bool LampOn = false);
 	bool ScanPresentedCard(bool* bFirstRead=nullptr);
 	void OpenStationBook(bool bShelfLog=false);
+	bool CountySupplySalesOpen() const;
+	int32 CountySupplyDebit = 0;
+	TArray<FString> CountySupplyReceipts;
 	void OpenCashRegister(bool bFromPC=false);
 	FString LastRegisterSlip;
 	FS47MidnightReview StoreReview() const;

@@ -13,15 +13,16 @@
 #include "S47Bodycam.h"
 #include "S47DevWaves.h"
 #include "S47Flora.h"
-#include "S47FarmWorld.h"
 #include "S47Flow.h"
 #include "S47Geo.h"
 #include "S47GroundCover.h"
 #include "S47Legs.h"
 #include "S47Main.h"
+#include "S47MidnightShift.h"
 #include "S47Night.h"
 #include "S47NightLife.h"
 #include "S47OldRoadLayout.h"
+#include "S47RoadEdge.h"
 #include "S47RoadShape.h"
 #include "S47RoadTerrain.h"
 #include "S47Seen.h"
@@ -203,9 +204,9 @@ void US47WorldLife::Init(US47Main* InM)
 void US47WorldLife::BuildFlora(bool bBind)
 {
 	AS47Web* W = M->Web.Get();
-	// Freeform has the newer rules of nature (S47FarmWorld::Enabled); Story keeps the web version's, as the tests have them
+	// Freeform and Caliche share the authored nature; the legacy Story keeps the web version's plants.
 	S47FreeformTerrain::Reconcile(M);
-	const bool bNaturalNow = S47FarmWorld::Enabled(M);
+	const bool bNaturalNow = S47FreeformTerrain::UsesSharedLandscape(M);
 	bNaturalApplied = bNaturalNow;
 	// arrayLayout.ts FIELD_ZONES: SARO's walk zones of the antenna field
 	TArray<FS47FloraRect> Field, SaroZones, SaroColliders;
@@ -317,11 +318,14 @@ void US47WorldLife::Step(double Dt)
 	TestFlags(Dt);
 	// the world is built before the mode is chosen: the rules of nature follow it (the cells are made again, on the ground
 	// of the new mode, which is why that comes first)
-	S47FreeformTerrain::Reconcile(M);
-	if (const bool bNat = S47FarmWorld::Enabled(M); bNat != bNaturalApplied)
+	const bool bLandscapeOn = S47FreeformTerrain::Reconcile(M);
+	// Night Shift ticks the landscape here without running the main world's vehicle and area updates.
+	if (M->SessionMode == ES47SessionMode::Midnight) S47RoadEdge::Reconcile(W, bLandscapeOn);
+	const bool bSharedLandscape = S47FreeformTerrain::UsesSharedLandscape(M);
+	if (bSharedLandscape != bNaturalApplied)
 	{
-		bNaturalApplied = bNat;
-		for (const TSharedPtr<FS47Flora>& F : Flora) F->SetNatural(bNat);
+		bNaturalApplied = bSharedLandscape;
+		for (const TSharedPtr<FS47Flora>& F : Flora) F->SetNatural(bSharedLandscape);
 	}
 	// World.update's tail: the light in the air, and the life in it
 	AirStep(Dt, T);
@@ -358,11 +362,16 @@ void US47WorldLife::Step(double Dt)
 		const bool bWest = Sec > 12 * 3600;
 		W->SetTwilightSun(bWest, float(bWest ? .33 + (Sec - (18 * 3600 + 27 * 60)) / 60 * .18 : .33 + ((5 * 3600 + 30 * 60) - Sec) / 60 * .18));
 	}
-	// MOON-20261108: the real moon of the date in Freeform (its place, phase and light); elsewhere the night as it was tuned, no disc.
-	if (!bTitle && M->IsFreeform() && M->Freeform && S47WorldLifeMoon::CvMoon.GetValueOnGameThread() != 0)
+	// Both nights use the same moon model with their own clock and calendar.
+	const FS47FreeformSession* Freeform = M->IsFreeform() ? M->Freeform.Get() : nullptr;
+	const FS47MidnightShift* Shift = M->SessionMode == ES47SessionMode::Midnight ? M->Midnight.Get() : nullptr;
+	if (!bTitle && (Freeform || Shift) && S47WorldLifeMoon::CvMoon.GetValueOnGameThread() != 0)
 	{
-		const double MoonClock = M->Freeform->Clock();
-		const S47Weather::FMoon Mo = S47Weather::Moon(M->Freeform->DateOfDay(int32(FMath::FloorToDouble(MoonClock / 86400.0)) + 1), FMath::Fmod(FMath::Fmod(MoonClock, 86400.0) + 86400.0, 86400.0));
+		const double MoonClock = Freeform ? Freeform->Clock() : Clock;
+		const double Seconds = FMath::Fmod(FMath::Fmod(MoonClock, 86400.0) + 86400.0, 86400.0);
+		const FDateTime Date = Freeform ? Freeform->DateOfDay(int32(FMath::FloorToDouble(MoonClock / 86400.0)) + 1)
+		                              : Shift->ShiftDate() + FTimespan::FromDays(Seconds < 12 * 3600. ? 1.0 : 0.0);
+		const S47Weather::FMoon Mo = S47Weather::Moon(Date, Seconds);
 		const FS47Sky::FDevMoon& Dev = FS47Sky::DevMoon;
 		if (!Dev.bOn)
 		{
@@ -400,8 +409,8 @@ void US47WorldLife::Step(double Dt)
 		// ORB-FLASH-20261124: the low lights' bang, a flash high where they went (S47OrbAscent.h)
 		{ FVector OrbDir; const double OrbFlash = FS47OrbAscent::FlashNow(FPlatformTime::Seconds(), OrbDir); if (OrbFlash > Sky->Flash) { Sky->Flash = OrbFlash; Sky->FlashDir = OrbDir; } }
 	}
-	// INVASION-HUD-20261116: Freeform's milder night minimum (S47Sky.h FreeformLift; s47.night.Floor), from the moon as it is tonight
-	FS47Sky::FreeformLift = !bTitle && M->IsFreeform() ? FS47Sky::FreeformNightLift(W->MoonLightNow(), double(S47WorldLifeNight::CvNightFloor.GetValueOnGameThread())) : 1.0;
+	// Use the same outdoor night minimum, independently of the shop's local power and hunt lights.
+	FS47Sky::FreeformLift = !bTitle && bSharedLandscape ? FS47Sky::FreeformNightLift(W->MoonLightNow(), double(S47WorldLifeNight::CvNightFloor.GetValueOnGameThread())) : 1.0;
 	W->SetSkyLighting(float(Sky->Daylight()), Sky->SunDir, float(Sky->Sun), float(Sky->Flash), float(Sky->Evening), float(Sky->Twilight));
 	// out in the night areas the haze over the far land stays darker than the dawn sky behind the mesas
 	const double DawnK = Smoothstep(Sky->Daylight(), 0, 0.35);

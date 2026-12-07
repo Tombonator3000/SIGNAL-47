@@ -80,13 +80,13 @@ def print_material(atlas):
         inputs.append(pin)
     uv.set_editor_property("inputs", inputs)
     uv.set_editor_property("code", """
-int sku = clamp((int)round(StockLine), 1, 15);
+int sku = clamp((int)round(StockLine), 1, 19);
 float v = 1.0 - Pattern.y;
 bool reverse = v > 1.002;
 float localV = reverse ? v-1.0 : v;
-float2 tile = float2(sku % 4, sku / 4 + (reverse ? 4 : 0));
+float2 tile = float2(sku % 8, sku / 8 + (reverse ? 4 : 0));
 float2 pos = lerp(0.009, 0.991, saturate(float2(Pattern.x, 1.0-localV)));
-return (tile + pos) / float2(4,8);
+return (tile + pos) / float2(8,8);
 """)
     sku = M.create_material_expression(mat, ue.MaterialExpressionScalarParameter, -540, 25)
     sku.set_editor_property("parameter_name", "StockLine")
@@ -127,7 +127,7 @@ def import_goods():
         for mat in materials.values():
             save_material(mat)
         paths = sorted(directory.glob("SM_CalicheGoods_*.fbx"))
-        assert len(paths) == 15, paths
+        assert len(paths) == 19, paths
         for path in paths:
             mesh = R.import_mesh(path, FOLDER)
             has_print = False

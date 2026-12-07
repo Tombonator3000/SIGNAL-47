@@ -5,7 +5,6 @@
 #include "S47SlopePlants.h"
 #include "S47Fab1116.h"
 #include "S47GroundEdits.h"
-#include "S47FarmWorld.h"
 #include "S47Geo.h"
 #include "S47Main.h"
 #include "S47OpenLand.h"
@@ -494,18 +493,24 @@ namespace
 
 namespace S47FreeformTerrain
 {
+	bool UsesSharedLandscape(const US47Main* Main)
+	{
+		return Main && (Main->IsFreeform() || Main->SessionMode == ES47SessionMode::Midnight);
+	}
+
 	bool Reconcile(US47Main* Main)
 	{
 		AS47Web* W = Main ? Main->Web.Get() : nullptr;
 		if (!W || !W->IsLoaded()) return false;
+		const bool bShared = UsesSharedLandscape(Main);
 		if (!W->FreeformTerrain.IsValid())
 		{
 			// A new world always starts flat (AS47Web::BeginPlay turned the table off for its build).
-			if (!S47FarmWorld::Enabled(Main)) return false;
+			if (!bShared) return false;
 			W->FreeformTerrain = MakeShared<FS47FreeformTerrainState>();
 		}
 		FS47FreeformTerrainState& S = *W->FreeformTerrain;
-		const bool bWant = S47FarmWorld::Enabled(Main) && W->HighwayLandscapeReady();
+		const bool bWant = bShared && W->HighwayLandscapeReady();
 		if (bWant && !S.bPrepared && !S.bFailed) PrepareRelief(W, S);
 		const bool bNext = bWant && S.bPrepared;
 		if (bNext != S.bOn) { ApplyRelief(S, bNext); HideOldSoil(W, bNext); S47HighwayPower::Reseat(W); }

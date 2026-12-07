@@ -2,6 +2,26 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## D305 · Caliche på tvers av SARO og Night Shift
+
+Samme arbeidskopi på `codex/caliche-originalbutikk`. Separate filansvar for Freeform-hylleplukk, Night Shift-esker, SARO-varene i nattvakta og opprydding. Koordinator eier felles bakbygg, observatør, Unreal-kø og integrasjon. Terrengansvarlig samkjører de eksisterende SARO-lagene med Night Shift-klokka. [Spillflyt](../Docs/Design/World/CalicheNightShift/Vareplukk/Spillflyt.md).
+
+## D304 · Utvalg og forenkling i Caliche Night Shift
+
+Codex i eksisterende kopi på `codex/caliche-originalbutikk`. Installert `62fae9727` etter kassesalg, lagerpåfyll, samspill og selvtest. D303 ligger klar for tilbakeføring.
+
+## D303 · Salgsvarer i Caliche Night Shift
+
+Codex i eksisterende arbeidskopi på `codex/caliche-originalbutikk`. Installert `06edc6160` etter pakket kasseprøve, varepåfyll og selvtest. D302 ligger klar for tilbakeføring.
+
+## D302 · Inventar i Caliche Night Shift
+
+Codex, `codex/caliche-originalbutikk`. Installert `e084dcecb`. Gangrute, plakat og varepåfyll besto i pakken. Den foreldede, genererte D298-pakken er avviklet for plass. Kvitteringer og bilder er bevart, og D301 ligger klar som lokal tilbakeføring.
+
+## D301 · Innvendig bakbygg på Caliche Motor Service
+
+Codex, `codex/caliche-originalbutikk`. Installert `f29c1a3f3`. Én eksisterende arbeidskopi og én Unreal-jobb om gangen. Pakken besto gangrunden, telling og påfyll. Verifisert D300 beholdes for tilbakeføring. [Byggegrunnlag](../Docs/Design/World/CalicheNightShift/Bakbygg/Byggenotat.md).
+
 ## D300 · Fri radiovakt og plan for Caliche Motor Service
 
 Sørfløyen er parkert på `codex/caliche-plan-fri-radio`. På `codex/caliche-originalbutikk` kontrollerer vi bilder fra installert D299, peker ut baksiden av originalbygget og skiller kassabetaling fra oppslag på fylkes-PC-en. Ingen installasjon mens Tom vurderer plasseringen.

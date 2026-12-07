@@ -275,6 +275,31 @@ def sunflower_seeds(mesh: GoodsMesh) -> None:
             carton(mesh, .17, .13, .15, material=PAPER, offset=((j-8.5)*.48,.48,z))
 
 
+def saro_control_fuse(mesh: GoodsMesh) -> None:
+    carton(mesh, 9.4, 4.3, .3, cover=True)
+    for w, x, material in ((3.35, .45, PAPER), (.62, -1.48, SILVER), (.62, 2.38, SILVER)):
+        carton(mesh, w, 1.15, 1.02, material=material, offset=(x,.25,.29))
+    carton(mesh, 5.8, 1.65, 1.59, material=PLASTIC, offset=(.45,.25,.3))
+
+
+def saro_film(mesh: GoodsMesh) -> None:
+    folded_box(mesh, 4.2, 4.1, 6)
+
+
+def saro_relay(mesh: GoodsMesh) -> None:
+    carton(mesh, 7.5, 5.4, .44, cover=True)
+    carton(mesh, 4.5, 3.4, 3.42, material=DARK, offset=(.5,0,.45))
+    for y in (-.85, 0, .85):
+        carton(mesh, .75, .37, .19, material=BRASS, offset=(-1.92,y,.45))
+    carton(mesh, 5.65, 4.15, 3.87, material=PLASTIC, offset=(.25,0,.43))
+
+
+def saro_foil(mesh: GoodsMesh) -> None:
+    # The bright crease at the lid is the visible cut edge of the roll.
+    folded_box(mesh, 18, 4, 4.11)
+    carton(mesh, 16.55, .23, .09, material=SILVER, offset=(0,1.63,4.11))
+
+
 PRODUCTS = {
     "ChileCrackers": lambda m: folded_box(m,12,5.8,17.5),
     "AABatteries": batteries,
@@ -291,6 +316,10 @@ PRODUCTS = {
     "OrangeSoda": lambda m: drink_can(m,3.4,12.3,True),
     "MintGum": mint_gum,
     "SunflowerSeeds": sunflower_seeds,
+    "SaroControlFuse": saro_control_fuse,
+    "SaroFilm": saro_film,
+    "SaroRelay": saro_relay,
+    "SaroFoil": saro_foil,
 }
 
 

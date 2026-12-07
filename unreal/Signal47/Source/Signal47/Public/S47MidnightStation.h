@@ -7,10 +7,12 @@
 struct FS47MidnightStockTake;
 class US47Main;
 class UPrimitiveComponent;
+class UStaticMeshComponent;
 struct FHitResult;
 class FS47MidnightCounter;
 enum class ES47MapPacket : uint8;
 enum class ES47BasketOutcome;
+enum class ES47CheckoutDeparture : uint8 { WalkOut, ShotLocal, ShotCopy };
 enum class ES47CountyReply : uint8 { Unanswered, Pickup, Watch };
 
 // The bonus clerk's world at the actual Caliche gas station. Coordinates use web metres, y up.
@@ -26,7 +28,7 @@ public:
 	void Arrive(int32 Appearance, int32 ObservedTagIndex, ES47MapPacket Packet, int32 ShelfRequest);
 	void RemoveMapPacket();
 	void ShowDriverTurn(bool bWrongWay);
-	void Depart(bool bShot = false);
+	void Depart(ES47CheckoutDeparture Outcome);
 	bool SidearmInReach() const;
 	void TakeSidearm();
 	void ReturnSidearm();
@@ -47,6 +49,7 @@ public:
 	int32 Rounds() const;
 	// Consumes one game round. Returns true only on contact with the current shopper.
 	bool FireSidearm();
+	static bool GazeHunt(int32 Night,int32 HuntsSurvived) { return HuntsSurvived>=2 && Night%2==0; }
 	void StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvived);
 	void SetOutWarningSensor();
 	FString SensorReport() const;
@@ -63,6 +66,7 @@ public:
 	bool RetailVisibleForTest() const;
 	int32 BinVisibleForTest(int32 Row) const;
 	int32 GroceryBoxesForTest() const;
+	UStaticMeshComponent* SupplyCrateForTest() const;
 	double PrepaidCaseClearanceForTest() const;
 	bool GroceryContentsForTest(int32 OutstandingMask,int32 HeldRow=INDEX_NONE) const;
 	int32 ShelfVisibleForTest(int32 Row) const;
@@ -77,6 +81,10 @@ public:
 	const FString& NotedPlate() const;
 	void StartShiftEvents(int32 Seed, int32 Night);
 	bool OrderGroceries(int32 Price);
+	ES47Product CountySupplyWaiting() const;
+	bool StageCountySupply(ES47Product Product);
+	UPrimitiveComponent* CountySupplyInReach() const;
+	ES47Product CollectCountySupply();
 	FS47MidnightStockTake ClosingStock() const;
 	void SettleBasket(ES47BasketOutcome Outcome);
 	const std::array<int,3>& PaidGroceries() const;
@@ -116,6 +124,7 @@ public:
 		bool Present=false, Taken=false, Figure=false, Answered=false;
 		double Lid=0., Heading=0., Lift=0.;
 		FVector2D At=FVector2D::ZeroVector;
+		bool EyesOnly=false;
 	};
 	FYardBinView YardBinView() const;
 	void MirrorYardBin(const FYardBinView& View);

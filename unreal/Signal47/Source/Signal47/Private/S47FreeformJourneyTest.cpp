@@ -111,6 +111,8 @@ void FS47FreeformJourneyTest::Step(double Dt)
  if(Stage==2)
  {
   if(M->World->bBusy||Age-At<.5)return;
+  const FVector Shelf=W.InteractionPoint(TEXT("ff:shelf:donor"));
+  M->Player->Place(Shelf.X,Shelf.Z-1,0);W.Use(TEXT("ff:shelf:donor"));PlaceAt(TEXT("ff:shop"));
   if(!Check(W.Purchase(TEXT("donor"))&&W.ParcelStage()==1&&F.Budget()==FS47FreeformSession::StartCash-15,TEXT("real donor purchase charges once and leaves a physical parcel")))return;
   const FVector P=W.InteractionPoint(TEXT("ff:parcel"));
   const FVector D=P-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);

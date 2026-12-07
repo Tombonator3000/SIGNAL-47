@@ -22,6 +22,10 @@ namespace S47Products
 			{TEXT("Orange soda"), 65, CALICHE_MESH("OrangeSoda"), {7,7,12}},
 			{TEXT("Mint gum"), 35, CALICHE_MESH("MintGum"), {7.9,2.83,1.3}},
 			{TEXT("Sunflower seeds"), 59, CALICHE_MESH("SunflowerSeeds"), {10,4,13}},
+			{TEXT("SARO control fuse"), 500, CALICHE_MESH("SaroControlFuse"), {9.4,4.3,1.9}},
+			{TEXT("35 mm film"), 1000, CALICHE_MESH("SaroFilm"), {4.2,4.1,6.1}},
+			{TEXT("SARO cabinet relay"), 2500, CALICHE_MESH("SaroRelay"), {7.5,5.4,4.3}},
+			{TEXT("Aluminium foil roll"), 300, CALICHE_MESH("SaroFoil"), {18,4,4.2}},
 		};
 #undef CALICHE_MESH
 		static_assert(UE_ARRAY_COUNT(Products) == int32(ES47Product::Count));

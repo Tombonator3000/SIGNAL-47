@@ -606,6 +606,9 @@ void AS47Walker::Tick(float DeltaSeconds)
 		return;
 	}
 	Focused = Inter->Update(Camera->GetComponentLocation(), Camera->GetForwardVector());
+ if(US47Main* M=US47Main::Get(this); M && M->IsFreeform() && M->Freeform && M->Freeform->Field
+  && !M->Freeform->Field->CalicheRearPrompt().IsEmpty())
+  Focused=TEXT("ff:caliche-rear");
 	// LADDERS-20261126: a ladder that leads somewhere, looked at within reach (its prompt and its Use through the interaction list)
 	if (bLadders && Ladders)
 	{

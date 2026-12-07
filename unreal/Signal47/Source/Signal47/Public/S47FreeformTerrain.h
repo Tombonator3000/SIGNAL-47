@@ -7,13 +7,14 @@ class UMaterialInstanceDynamic;
 class UStaticMesh;
 class UStaticMeshComponent;
 
-// Freeform's rolling land in the scene: the two relief meshes on the road's and SARO's ground (nodes 1242 and 7), and
+// The rolling land shared by Freeform and Caliche Night Shift: the relief meshes on the road's and SARO's ground (nodes 1242 and 7), and
 // everything with a fixed height lifted to stand on them (S47Relief.h has the numbers). Story never sees any of it. If the
 // table, the meshes or the material are not installed the land stays flat, with one line in the log.
 // The hills too: SM_FF_Range on the mesas' own component (prop:streetGroundMesas) while the relief is on. Without it, or
 // with -S47RangeOff, the mesas stay; Tools/freeformterrain/build_range.py has how it is made.
 namespace S47FreeformTerrain
 {
+	bool UsesSharedLandscape(const US47Main* Main);
 	/** Follows the session's mode; does nothing while the answer stays the same, so it can be asked every frame.
 	 *  Call it before anything that places things on the ground for the new mode. True while the relief is on. */
 	bool Reconcile(US47Main* Main);

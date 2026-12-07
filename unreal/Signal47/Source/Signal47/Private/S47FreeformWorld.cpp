@@ -1,4 +1,5 @@
 #include "S47FreeformWorld.h"
+#include "S47MidnightBackrooms.h"
 #include "S47DreadArray.h"
 #include "S47CaseTokens.h"
 #include "S47TextCritic.h"
@@ -57,6 +58,7 @@
 #include "CoreGlobals.h"
 #include "S47Outfit.h"
 #include "S47FieldSamples.h"
+#include "Algo/Find.h"
 #include "UObject/UObjectGlobals.h"
 #include "UObject/GarbageCollection.h"
 
@@ -106,7 +108,39 @@ namespace
  const FVector GeneratorBox(.27,.37,.20); // the control box's own, a centimetre proud of it all round: one dark box, a bigger mark to aim at
  // Original S-03 CABLE JUNCTION front, unchanged ground placement and atlas.
  FVector ServiceAt() { return FVector(4.647,-.01,-39.4); }
- const TCHAR* Items[] = { TEXT("fuse"), TEXT("relay"), TEXT("donor"), TEXT("fuel"), TEXT("film"), TEXT("recorder_donor"), TEXT("cell"), TEXT("foil"), TEXT("drive_motor"), TEXT("water"), TEXT("spare"), TEXT("tubes"), TEXT("cigarettes") }; // N1110: tubes, a pair of ceiling fluorescents for the control room (FS47FreeformSession::MendTubes)
+ struct FSupplyShelfSlot
+ {
+  const TCHAR* Id;
+  const TCHAR* Label;
+  FVector Centre;
+  FVector Size;
+  uint32 Colour;
+ };
+ // Customer-facing shelves against the shop's rear wall, left of the original counter cabinet.
+ // Order preserves the primary label used by older mixed-parcel saves.
+ const FSupplyShelfSlot SupplyShelf[] = {
+  {TEXT("fuse"),TEXT("CONTROL FUSE"),{7974.80,6.85,2077.24},{.20,.13,.13},0xb07a45},
+  {TEXT("relay"),TEXT("DRIVE RELAY"),{7976.04,6.33,2077.24},{.26,.16,.21},0x60777e},
+  {TEXT("donor"),TEXT("CONTROLLER"),{7974.80,6.37,2077.24},{.35,.24,.23},0x8e8170},
+  {TEXT("fuel"),TEXT("FUEL CAN"),{7974.82,5.85,2077.24},{.30,.39,.23},0x944538},
+  {TEXT("film"),TEXT("35 MM FILM"),{7975.83,6.84,2077.24},{.13,.11,.10},0xb6a152},
+  {TEXT("recorder_donor"),TEXT("FIELD RECORDER"),{7975.40,6.35,2077.24},{.34,.20,.22},0x655d4c},
+  {TEXT("cell"),TEXT("DRY CELL"),{7975.31,6.86,2077.24},{.16,.15,.14},0x586a8a},
+  {TEXT("foil"),TEXT("SHIELDING FOIL"),{7976.35,6.84,2077.24},{.29,.11,.15},0x9d9e95},
+  {TEXT("drive_motor"),TEXT("DRIVE MOTOR"),{7976.17,5.82,2077.24},{.44,.34,.26},0x6a7166},
+  {TEXT("water"),TEXT("RADIATOR WATER"),{7976.87,5.80,2077.24},{.26,.30,.22},0x799ba0},
+  {TEXT("spare"),TEXT("SPARE WHEEL"),{7975.44,5.86,2077.24},{.49,.42,.28},0x353b3b},
+  {TEXT("tubes"),TEXT("LIGHT TUBES"),{7976.76,6.31,2077.24},{.72,.12,.13},0xc0ab85},
+  {TEXT("cigarettes"),TEXT("CIGARETTES"),{7976.88,6.85,2077.24},{.18,.13,.13},0x86453e},
+ };
+ constexpr TCHAR SupplyShelfPrefix[]=TEXT("ff:shelf:");
+ constexpr TCHAR SupplyReturnPrefix[]=TEXT("ff:shelf-return:");
+ constexpr int32 ShelfPickLimit=3;
+
+ const FSupplyShelfSlot* FindSupplySlot(const FString& Id)
+ {
+  return Algo::FindByPredicate(SupplyShelf,[&Id](const FSupplyShelfSlot& Slot){return Id==Slot.Id;});
+ }
  // VISIBLE-GEAR-20261114 (Tom, 14 November: røykepause sammen med koppen): cigarettes, a pack of twenty at the register, a dollar (the
  // budget is whole dollars; a pack was about that in 1986). Unpacked at GARAGE RECEIVING as twenty in SARO's stock; S47Handling lights
  // them one at a time at the ashtray on the stoop. The operator is a grown man in SARO's employ: no age asked at the counter (1986:
@@ -122,7 +156,7 @@ namespace
   // TRAIL-CAM-20261114: trail_camera, a 35 mm game camera with flash and infrared trip, strapped to a post at a place (FS47TrailCamera);
  // trail_film, a twelve-exposure roll for it with a pair of fresh cells, one a setting.
  const TCHAR* TownItems[] = { TEXT("rope"), TEXT("wire"), TEXT("salt"), TEXT("feed"), TEXT("jar"), TEXT("plaster"), TEXT("flagging"), TEXT("bags"), TEXT("gloves"), TEXT("trail_camera"), TEXT("trail_film") };
- TArray<const TCHAR*> AllItems() { TArray<const TCHAR*> A; for(const TCHAR* I:Items)A.Add(I); for(const TCHAR* I:TownItems)A.Add(I); return A; }
+ TArray<const TCHAR*> AllItems() { TArray<const TCHAR*> A; for(const FSupplyShelfSlot& Slot:SupplyShelf)A.Add(Slot.Id); for(const TCHAR* I:TownItems)A.Add(I); return A; }
  int32 Price(const FString& Id) { return Id==TEXT("water")?1:Id==TEXT("spare")?15:Id==TEXT("fuse")?5:Id==TEXT("relay")?25:Id==TEXT("donor")?15:(Id==TEXT("fuel")||Id==TEXT("film"))?10:Id==TEXT("recorder_donor")?20:Id==TEXT("cell")?4:Id==TEXT("foil")?3:Id==TEXT("drive_motor")?35:Id==TEXT("rope")?12:Id==TEXT("wire")?4:Id==TEXT("salt")?3:Id==TEXT("feed")?6:Id==TEXT("tubes")?4:Id==TEXT("jar")?3:Id==TEXT("plaster")?3:Id==TEXT("flagging")?2:Id==TEXT("bags")?2:Id==TEXT("gloves")?4:Id==TEXT("cigarettes")?1:Id==TEXT("trail_camera")?24:Id==TEXT("trail_film")?3:0; }
  int32 UnitsPer(const FString& Id) { return Id==TEXT("jar")?6:Id==TEXT("plaster")?2:Id==TEXT("bags")?25:Id==TEXT("cigarettes")?20:1; }
  // D46-20261110 (D46-10): the stores list is where a new operator first reads that a trip camera can be built from a donor at the bench.
@@ -209,7 +243,7 @@ void FS47FreeformWorld::Begin(const S47J::FObj& O)
  Stop(); Logger.Load(S47J::Obj(O,TEXT("fieldlogger")));Crafting.Load(S47J::Obj(O,TEXT("workshop")));bWorkshopResume=false;Wear.Load(S47J::Obj(O,TEXT("arrayWear")));
  // Tests written for the full array keep it; only their own explicit fixture wears it down.
  if(!O&&(!(FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47FreeformEvidenceTest")))||FParse::Param(FCommandLine::Get(),TEXT("S47ArrayWearTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47ArrayMiniTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47RescueJourneyTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47BrokeJourneyTest"))))Wear.Start(); // (GAMEPLAY-03's broke journey: the worn station)
-bLoggerCalibrating=false;LoggerJob.Empty();LoggerJobElapsed=0; bActive=true;Service=Feeder=LastFaultDay=EmergencyDay=Payload=0;Item.Empty();Contents.Reset();BenchJob.Empty();
+bLoggerCalibrating=false;LoggerJob.Empty();LoggerJobElapsed=0; bActive=true;Service=Feeder=LastFaultDay=EmergencyDay=Payload=0;Item.Empty();Contents.Reset();PickedSupplies.Reset();BenchJob.Empty();
  ServiceTarget=TEXT("S-03");OrdinaryServiceSerial=0;
  PowerFaultSerial=EmergencyFuseFault=0;bTrackedPowerFault=false;
  bGenerator=bGenStarted=bGenTestSaid=false;GenRunFor=0;GeneratorSeconds=BenchSeconds=FeederSeconds=Settle=ServiceAz=ServiceEl=0;Fuel=3;LastClock=-1;Dropped=FVector::ZeroVector;
@@ -308,6 +342,7 @@ void FS47FreeformWorld::Stop()
  if(!Live(Web)||Web->IsActorBeingDestroyed())return;
  HideArrayWork(); // ARRAY-WORK-20261120: sparks, flash and the trace go with the session
  HideGeneratorShow(); // GENERATOR-20261120: the smoke, a flicker under way (the lights given back) and the pilots
+ if(CalicheRear){CalicheRear->Stop();CalicheRear.Reset();}
  RestorePumpModel();
  RestoreServiceCabinet();
  RestorePilots();
@@ -352,12 +387,57 @@ FVector FS47FreeformWorld::ShopPoint() const
  return FVector(7981.8,6.506,2070.1);
 }
 FVector FS47FreeformWorld::ParcelShopPoint() const{return FVector(7982.4,6.556,2070.1);}
-bool FS47FreeformWorld::AtShopCounter() const
+bool FS47FreeformWorld::InsideShop() const
 {
- if(!Ready()||!M->World||M->World->bDriving||!Near(ShopPoint()))return false;
+ if(!Ready()||!M->World||M->World->bDriving)return false;
  if(M->Web->Area()!=TEXT("road")&&M->Web->Area()!=TEXT("diner"))return false;
  const FVector P=M->Player->Pos;
  return P.X>=7973.3&&P.X<=7982.7&&P.Z>=2066.3&&P.Z<=2077.5&&FMath::Abs(M->Player->FloorY-5.446)<.3;
+}
+bool FS47FreeformWorld::AtShopCounter() const
+{
+ return InsideShop()&&Near(ShopPoint());
+}
+void FS47FreeformWorld::SetPickedSupplyCount(const FString& Id,int32 Count)
+{
+ if(Count>0)PickedSupplies.Add(Id,Count);else PickedSupplies.Remove(Id);
+ ApplySupplyShelf();
+}
+bool FS47FreeformWorld::UseSupplyShelf(const FString& Id,bool bReturn)
+{
+ const FSupplyShelfSlot* Slot=FindSupplySlot(Id);
+ if(!Slot||!InsideShop()||!Near(Slot->Centre,1.60))return false;
+ const int32 Count=PickedSupplies.FindRef(Id);
+ if(bReturn)
+ {
+  if(Count>0)
+  {
+   SetPickedSupplyCount(Id,Count-1);
+   if(M->UI)M->UI->Toast(TEXT("Put back one ")+SupplyTitle(Id)+TEXT(". No charge."),3);
+  }
+  return true;
+ }
+ if(!ShopOpen())
+ {
+  if(M->UI)M->UI->Toast(TEXT("Supplies are sold 08:00–20:00. Ask at the counter for essentials on credit."),4);
+  return true;
+ }
+ if(Count>=ShelfPickLimit)return true;
+ SetPickedSupplyCount(Id,Count+1);
+ if(M->UI)M->UI->Toast(FString::Printf(TEXT("Picked up %d × %s. Pay at the supply counter."),Count+1,*SupplyTitle(Id)),3);
+ return true;
+}
+void FS47FreeformWorld::ApplySupplyShelf()
+{
+ for(int32 I=0;I<ShelfGoods.Num();++I)
+ {
+  FS47Obj& O=ShelfGoods[I];
+  if(!O)continue;
+  const bool bShow=bActive&&PickedSupplies.FindRef(SupplyShelf[I].Id)<ShelfPickLimit;
+  O.SetVisible(bShow);
+  if(const auto* N=O.W->Node(O.I))
+   if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))C->SetCollisionEnabled(bShow?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
+ }
 }
 FVector FS47FreeformWorld::TruckPoint() const
 {
@@ -383,6 +463,8 @@ FVector FS47FreeformWorld::InteractionPoint(const FString& Id) const
  if(Id==TEXT("ff:logger-a"))return LoggerPoint(0);
  if(Id==TEXT("ff:logger-b"))return LoggerPoint(1);
  if(Id==TEXT("ff:pump")||Id==TEXT("town:pumps"))return PumpPoint();
+ if(Id.StartsWith(SupplyShelfPrefix))
+  if(const FSupplyShelfSlot* Slot=FindSupplySlot(Id.Mid(UE_ARRAY_COUNT(SupplyShelfPrefix)-1)))return Slot->Centre;
  if(Id==TEXT("ff:shop"))return ShopPoint();
  if(Id==TEXT("ff:bench"))return BenchAt+FVector(0,.90,0);
  if(Id==TEXT("ff:depot"))return DepotAt+FVector(0,.90,0);
@@ -475,6 +557,7 @@ bool FS47FreeformWorld::TripoPumpLoaded() const
 bool FS47FreeformWorld::InstallPumpModel(int32 RoadParent)
 {
  if(!M||!M->Web||RoadParent<0)return false;
+ if(TripoPumpLoaded())return true;
  auto* Trim=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Licensed/TripoPump/Station/SM_CalicheStation_NoRegularPump.SM_CalicheStation_NoRegularPump"));
  auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Licensed/TripoPump/caliche_regular_pump/SM_Tripo_CalicheRegularPump.SM_Tripo_CalicheRegularPump"));
  if(!Trim||!Mesh)return false;
@@ -833,6 +916,24 @@ bool FS47FreeformWorld::Build()
   Parts.Add(M->Web->ObjAt(M->Web->AdoptNode(C,Parent,Name)));
   if(FString(Name)==TEXT("FreeformS03Text"))ServiceText=C;
  };
+ // Shallow displays keep the stock in the shop, out of the customer's route past the counter.
+ Box(TEXT("SaroSupplyRackBack"),FVector(7975.85,6.30,2077.487),FVector(2.68,1.42,.045),0x534f42,Road);
+ for(double Deck:{5.645,6.245,6.777})
+  Box(FString::Printf(TEXT("SaroSupplyDeck%.0f"),Deck*100),FVector(7975.85,Deck,2077.24),FVector(2.68,.038,.46),0x493f34,Road);
+ ShelfGoods.Reset();
+ for(const FSupplyShelfSlot& Slot:SupplyShelf)
+ {
+  const FString Name=FString(TEXT("SaroShelf_"))+Slot.Id;
+  const FString Id=FString(SupplyShelfPrefix)+Slot.Id;
+  const FS47Obj Goods=Box(Name,Slot.Centre,Slot.Size,Slot.Colour,Road);
+  ShelfGoods.Add(Goods);
+  Bind(Goods,Id,1.60);
+  const FVector Tag(Slot.Centre.X,Slot.Centre.Y-Slot.Size.Y*.5+.017,2077.001);
+  const FS47Obj TagBody=Box(Name+TEXT("_tag"),Tag,FVector(FMath::Max(.30,Slot.Size.X),.039,.019),0x3a3730,Road);
+  Bind(TagBody,FString(SupplyReturnPrefix)+Slot.Id,1.60);
+  LabelPart(*(Name+TEXT("_name")),Slot.Label,Tag+FVector(0,0,-.012),-90,2.2,Road);
+ }
+ LabelPart(TEXT("SaroShelfSign"),TEXT("SARO FIELD SUPPLIES"),FVector(7975.85,7.035,2077.47),-90,5.1,Road);
  // LOGGER-KISS-20261115 (Tom: «Hvordan sette ut logger??»): each logger post gets a small stencilled plate, «SARO FIELD POST n», read
  // from either side, as the relay hatch's plate is lettered. The plate is part of the post: using it sets the logger there.
  for(int32 I=0;I<2;++I)
@@ -889,6 +990,7 @@ void FS47FreeformWorld::Apply()
 {
  if(!bBuilt)return;ApplyPump();S47FabFactory::Step(M,bActive); // FAB-FACTORY-20261120: the FAB props at SARO (s47.fab.Factory) follow the Freeform parts
  for(FS47Obj O:Parts)if(O&&!(O==ParcelSaro)&&!(O==ParcelRoad)){O.SetVisible(bActive);if(const auto* N=O.W->Node(O.I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))C->SetCollisionEnabled(bActive&&C->IsA<UStaticMeshComponent>()?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);}
+ ApplySupplyShelf();
  if(PumpModel){PumpModel.SetVisible(bActive&&bTripoPump);if(!bTripoPump)if(const auto* N=PumpModel.W->Node(PumpModel.I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
  for(int32 I=0;I<2;++I)for(FS47Obj& Sign:LoggerSigns[I])if(Sign){const bool Show=bActive&&LoggerAccess();Sign.SetVisible(Show);if(const auto* N=M->Web->Node(Sign.I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))C->SetCollisionEnabled(Show&&C->IsA<UStaticMeshComponent>()?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);}
  for(int32 I=0;I<2;++I)if(LoggerPosts[I]){const bool Show=bActive&&LoggerAccess();LoggerPosts[I].SetVisible(Show);if(const auto* N=M->Web->Node(LoggerPosts[I].I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))C->SetCollisionEnabled(Show?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);}
@@ -1065,6 +1167,19 @@ bool FS47FreeformWorld::TakePostedParcel(const TMap<FString,int32>& Posted,const
 }
 bool FS47FreeformWorld::Purchase(const FString& Id,bool Emergency)
 {
+ if(Emergency)return PaySupply(Id,true);
+ if(!AtShopCounter())return false;
+ if(!PickedSupplies.Contains(Id))
+ {
+  if(M->UI)M->UI->Toast(TEXT("Pick up ")+SupplyTitle(Id)+TEXT(" from the shelf before paying."),4);
+  return false;
+ }
+ if(!PaySupply(Id,false))return false;
+ SetPickedSupplyCount(Id,PickedSupplies.FindRef(Id)-1);
+ return true;
+}
+bool FS47FreeformWorld::PaySupply(const FString& Id,bool Emergency)
+{
  // PARTS-AT-HAND-20261124 (s47.loop.PartsAtHand): parts and the small things used by hand go straight in the pouch, no parcel
  if(S47PartsAtHand::CounterToPouch(Id)&&AtShopCounter()&&Price(Id)>0)return BuyToPouch(Id,Emergency);
  if(!AtShopCounter()||Price(Id)<=0||(Emergency?Payload!=0:!CanAddShopItem()))return false;
@@ -1129,6 +1244,7 @@ void FS47FreeformWorld::OpenShop()
  TArray<S47Kit::FW> Rows;
  TrackPowerFault(M->Freeform->PowerFault());
  const bool bHand=S47PartsAtHand::On(); // PARTS-AT-HAND-20261124
+ Rows.Add(S47Kit::Small(TEXT("Take supplies from the labelled shelves, then pay for the picked goods here.")));
  Rows.Add(S47Kit::Paper(bHand?FString::Printf(TEXT("CALICHE GAS / SUPPLY COUNTER / 08:00–20:00 / BUDGET $%d\nParts, film, cells and cigarettes go straight in your pouch as you pay.\nBulky supplies make a parcel: collect it, load the truck, open it anywhere.\nTHE TRUCK'S RACK TAKES %d ITEMS IN ONE PARCEL"),M->Freeform->Budget(),ParcelRoom())
   :FString::Printf(TEXT("CALICHE GAS / SUPPLY COUNTER / 08:00–20:00 / BUDGET $%d\nBuy items here, then close this list and collect your parcel.\nLoad the Truck; unpack at GARAGE RECEIVING to add stock.\nTHE TRUCK'S RACK TAKES %d ITEMS IN ONE PARCEL"),M->Freeform->Budget(),ParcelRoom())));
  if(Payload>0)Rows.Add(S47Kit::Paper(TEXT("PAID PARCEL / ")+ParcelDescription()));
@@ -1202,7 +1318,10 @@ void FS47FreeformWorld::OpenShop()
     :!CanAddShopItem()?FString(Payload==2?TEXT("Hands full: unpack or set down the parcel you carry first."):TEXT("A parcel is still out: bring it in or load it first."))
     :InventoryCount(Key)+(Contents.FindRef(Key)+1)*UnitsPer(Key)>99?FString(TEXT("SARO stock is at the 99-item limit for this supply."))
     :Payload==1&&ParcelCount()>=ParcelRoom()?FString::Printf(TEXT("The parcel is as big as the truck's rack takes (%d items): collect it first."),ParcelRoom()):FString();
-   Rows.Add(S47Kit::Button(bToPouch?Tag+TEXT(" / IN YOUR POUCH"):Tag,[this,Key]{Purchase(Key);OpenShop();},false,bToPouch?ShopOpen()&&InventoryCount(Key)+UnitsPer(Key)<=99:CanAddShopItem()&&ShopOpen()&&InventoryCount(Key)+(Contents.FindRef(Key)+1)*UnitsPer(Key)<=99&&(Payload!=1||ParcelCount()<ParcelRoom()),Why));
+   const bool bPicked=PickedSupplies.Contains(Key);
+   const bool bRoom=bToPouch?InventoryCount(Key)+UnitsPer(Key)<=99:CanAddShopItem()&&InventoryCount(Key)+(Contents.FindRef(Key)+1)*UnitsPer(Key)<=99&&(Payload!=1||ParcelCount()<ParcelRoom());
+   Rows.Add(S47Kit::Button(bToPouch?Tag+TEXT(" / TO POUCH"):Tag,[this,Key]{Purchase(Key);OpenShop();},false,
+    bPicked&&ShopOpen()&&bRoom,bPicked?Why:FString(TEXT("Pick it up from the labelled shelves first."))));
   }
  }
  Rows.Add(S47Kit::Small(TEXT("Essential after-hours/credit requisition: one per day, charged against future work, and only with no requisition balance already standing. Donor controllers require bench testing before harvesting their relay.")));
@@ -1914,6 +2033,11 @@ bool FS47FreeformWorld::FeederUse()
 bool FS47FreeformWorld::Use(const FString& Id)
 {
  if(!Ready())return false;
+ if(Id==TEXT("ff:caliche-rear") && CalicheRear)
+ {
+  if(CalicheRear->UseDoor({}))return true;
+  return CalicheRear->RunFixture(CalicheRear->FixtureAtView(M->Player->EyeUE(),M->Player->ForwardUE()));
+ }
  if(Id==TEXT("ff:charger"))
  {
   // D45-20261110: the lamp goes off on the charger; the old rule does the charging (off, indoors at SARO, on station power)
@@ -1935,6 +2059,8 @@ bool FS47FreeformWorld::Use(const FString& Id)
   if(bPumping)StopPump();else StartPump();return true;
  }
  if(Id==TEXT("ff:carry")){if(Payload!=2)return false;OpenCarryMenu();return true;}
+ if(Id.StartsWith(SupplyShelfPrefix))return UseSupplyShelf(Id.Mid(UE_ARRAY_COUNT(SupplyShelfPrefix)-1),false);
+ if(Id.StartsWith(SupplyReturnPrefix))return UseSupplyShelf(Id.Mid(UE_ARRAY_COUNT(SupplyReturnPrefix)-1),true);
  if(Id==TEXT("ff:shop")){OpenShop();return true;}
  if(Id==TEXT("ff:bench")||Id==TEXT("ff:depot")||Id==TEXT("ff:delivery"))return Deposit(Id);
  if(Id==TEXT("ff:sample")){OpenSampleLab();return true;}
@@ -1952,6 +2078,13 @@ bool FS47FreeformWorld::Use(const FString& Id)
  if(Id==TEXT("ff:feeder")||Id==TEXT("substation:service")||Id==TEXT("substation:lamp")||Id==TEXT("substation:journal"))return FeederUse();
  return false;
 }
+FString FS47FreeformWorld::CalicheRearPrompt() const
+{
+ if(!CalicheRear || !Ready() || !FS47MidnightBackrooms::InWorkArea({M->Player->Pos.X,M->Player->Pos.Z}))return {};
+ const FString Door=CalicheRear->DoorPrompt();
+ return Door.IsEmpty()?CalicheRear->FixturePrompt(CalicheRear->FixtureAtView(M->Player->EyeUE(),M->Player->ForwardUE())):Door;
+}
+
 FString FS47FreeformWorld::Label(const FString& Id) const
 {
  if(!Ready())return FString();
@@ -1983,8 +2116,21 @@ FString FS47FreeformWorld::Label(const FString& Id) const
   if(bPumping)return FString::Printf(TEXT("Stop fuel / tank %.2f / %.0f / delivered %.2f / $%d"),Fuel,TankCap(),PumpVolume,PumpPaid);
   const double Volume=PumpVolumeFor(Fuel,TankCap());return Volume<.00001?TEXT("REGULAR / service truck tank full"):FString::Printf(TEXT("REGULAR / fill up to %.2f / $%d / tank %.2f of %.0f"),Volume,FMath::CeilToInt(Volume/FuelPerDollar()-.00001),Fuel,TankCap());
  }
+ if(Id==TEXT("ff:caliche-rear"))return CalicheRearPrompt();
  if(Id==TEXT("ff:carry"))return Payload==2?TEXT("Handle carried parcel / set down or drop"):FString();
- if(Id==TEXT("ff:shop"))return ShopOpen()?TEXT("Buy service supplies / collect a physical parcel"):TEXT("Store counter closed / essential requisition");
+ if(Id.StartsWith(SupplyShelfPrefix))
+ {
+  const FString Supply=Id.Mid(UE_ARRAY_COUNT(SupplyShelfPrefix)-1);
+  if(!FindSupplySlot(Supply))return {};
+  return FString(TEXT("Pick up "))+SupplyTitle(Supply);
+ }
+ if(Id.StartsWith(SupplyReturnPrefix))
+ {
+  const FString Supply=Id.Mid(UE_ARRAY_COUNT(SupplyReturnPrefix)-1);
+  const int32 Count=PickedSupplies.FindRef(Supply);
+  return Count>0?FString::Printf(TEXT("Put back one %s / %d picked"),*SupplyTitle(Supply),Count):FString();
+ }
+ if(Id==TEXT("ff:shop"))return ShopOpen()?TEXT("Supply counter / pay for picked goods"):TEXT("Store counter closed / essential requisition");
  if(Id==TEXT("ff:bench")&&Payload==2&&Item==TEXT("fieldlogger"))return Logger.bTapeAboard?TEXT("CALIBRATION / REPAIR: Lay the logger on the bench / read its tape"):TEXT("CALIBRATION / REPAIR: Lay the logger back on the bench");
  if(Id==TEXT("ff:bench"))return Payload==2&&Item==TEXT("service_case")?TEXT("Return service case to calibration bench"):(LoggerAccess()&&Logger.Site<0?TEXT("CALIBRATION / REPAIR: Take the field logger / test donors"):TEXT("CALIBRATION / REPAIR: Test donors and read logger tapes"));
  if(Id==TEXT("ff:sample"))return TEXT("TEST LAB: Analyze field sample and inspect sealed originals");
@@ -2045,7 +2191,14 @@ void FS47FreeformWorld::AdvanceUnobservedTo(double Clock)
 }
 void FS47FreeformWorld::Step(double Dt)
 {
+ if(!PickedSupplies.IsEmpty()&&!InsideShop()){PickedSupplies.Reset();ApplySupplyShelf();}
  if(!Ready())return;if(!bBuilt)Build();
+ if(bBuilt && !CalicheRear)
+ {
+  CalicheRear=MakeUnique<FS47MidnightBackrooms>();
+  CalicheRear->Start(M);
+ }
+ if(CalicheRear)CalicheRear->StepFixtures(Dt);
  S47FabFactory::Step(M,bActive); // FAB-FACTORY2-20261120: F10 at once, and Caliche's FAB pieces when the town is first drawn
  SetFieldZone(true);StepServiceDoor(Dt);
  StepCharger(Dt); // D45-20261110

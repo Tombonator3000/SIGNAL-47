@@ -489,9 +489,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (!S->Station->AtCounter()) return;
 		auto* W=M->Player.Get();
 		const FVector2D Here(W->Pos.X,W->Pos.Z);
-		enum class EStockStop { PublicDoor, OrderPC, OrdersPage, OrderQuote, FundsDone, Litter, Bin, Spill, TillWait, ToGate, Gate, Groceries, DeliverRow, ViewPartial, ViewBattery, BackBin, PickPaid, WrongRow, ShopShelf, ReopenCase, VerifyOrder, StaffDoor, ReceivingDoor, Slip, Lift, Receive, Open, Under, Correct, Pick, Return, Reopen, Repick, Retrace, Wrong, Shelf, Counter };
+		enum class EStockStop { PublicDoor, OrderPC, OrdersPage, OrderQuote, FundsDone, Litter, Bin, Spill, TillWait, ToGate, Gate, Groceries, DeliverRow, ViewPartial, ViewBattery, BackBin, PickPaid, WrongRow, ShopShelf, ReopenCase, VerifyOrder, StaffDoor, ReceivingDoor, Slip, Lift, DropCrate, RepickCrate, Receive, Open, Under, Correct, Pick, Return, Reopen, Repick, Retrace, Wrong, Shelf, Counter };
 		static EStockStop Stop=(OrderFunds || OrderDelivery) ? EStockStop::OrderPC : EStockStop::PublicDoor;
 		static int32 ParcelRow=0, BeforeCash=0, ShelfBefore=0;
+		static TWeakObjectPtr<UStaticMeshComponent> SameCrate;
 		static bool LowVerified=false, WrongParcel=false, WrongShelf=false, ReceivingClosed=false;
 		static int32 Leg=0, FeeBefore=0;
 		static TArray<FVector2D> Nodes;
@@ -763,8 +764,41 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(At(TEXT("DeliverySlip")) && Touch(TEXT("Sign the prepaid"))) Advance(EStockStop::Lift);
 			break;
 		case EStockStop::Lift:
-			if(At(TEXT("DeliverySlip")) && Touch(TEXT("Lift signed"))) Advance(EStockStop::Receive);
+			if(At(TEXT("DeliverySlip")) && Touch(TEXT("Lift signed")))
+			{
+				if (!StockCount) { Advance(EStockStop::Receive); break; }
+				SameCrate=S->Station->SupplyCrateForTest();
+				if (!SameCrate.IsValid() || !SameCrate->GetAttachParent())
+				{ Fail(TEXT("The signed crate was never attached to the player")); return; }
+				Advance(EStockStop::DropCrate);
+			}
 			break;
+		case EStockStop::DropCrate:
+		{
+			if (!Walk({7963.42,2076.00},true)) break;
+			W->Yaw=UE_PI/2.; W->Pitch=-.9;
+			if (W->ForwardUE().X>-.55 || !Touch(TEXT("Set the box down"))) break;
+			if (!SameCrate.IsValid() || SameCrate->GetAttachParent() || !SameCrate->IsVisible() ||
+				S->Station->ExtraDutyCents()!=FeeBefore || S->Station->BinVisibleForTest(0)!=3)
+			{ Fail(TEXT("Putting the signed crate down lost the box or mutated the delivery ledger")); return; }
+			Advance(EStockStop::RepickCrate);
+			Snap(TEXT("stock-crate-set-down"));
+			break;
+		}
+		case EStockStop::RepickCrate:
+		{
+			if (!SameCrate.IsValid()) { Fail(TEXT("The dropped crate disappeared")); return; }
+			const FVector Delta=SameCrate->Bounds.Origin-W->EyeUE();
+			W->Yaw=FMath::Atan2(-Delta.X,-Delta.Y);
+			W->Pitch=FMath::Atan2(Delta.Z,FVector2D(Delta.X,Delta.Y).Size());
+			if (!Touch(TEXT("Lift signed"))) break;
+			if (SameCrate.Get()!=S->Station->SupplyCrateForTest() || !SameCrate->GetAttachParent() ||
+				S->Station->ExtraDutyCents()!=FeeBefore || S->Station->BinVisibleForTest(0)!=3)
+			{ Fail(TEXT("Picking the crate back up replaced the box or mutated the delivery ledger")); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified: signed supply crate set down and picked up again without posting delivery or changing stock"));
+			Advance(EStockStop::Receive);
+			break;
+		}
 		case EStockStop::Receive:
 			if(!At(TEXT("BackStockCola"))) break;
 			if(FMath::Abs(W->FloorY-5.446)>.20 || S->Station->BinVisibleForTest(0)!=3) { Fail(TEXT("Wrong backroom floor or opening pack display")); return; }
@@ -1008,51 +1042,40 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		{
 			static int32 PhotoStep=0;
 			static FVector2D Start;
-			static double Approach=0.,Turn=0.,Moved=0.,Began=Now;
+			static double Began=Now;
 			auto* Walker=M->Player.Get();
 			const FVector2D Here(Walker->Pos.X,Walker->Pos.Z);
-			auto Look=[&](const FVector2D& At) {
-				const double Ground=Walker->GroundAt(At.X,At.Y,Walker->FloorY);
-				const FVector D(At.X-Walker->Pos.X,Ground+1.3-Walker->FloorY-Walker->Eye,At.Y-Walker->Pos.Z);
+			auto Look=[&] {
+				const double Ground=Walker->GroundAt(Start.X,Start.Y,Walker->FloorY);
+				const FVector D(Start.X-Walker->Pos.X,Ground+1.58-Walker->FloorY-Walker->Eye,Start.Y-Walker->Pos.Z);
 				Walker->Yaw=FMath::Atan2(-D.X,-D.Z);
 				Walker->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
 			};
-			if(Now-Began>12.) { Walker->TestMove.Reset(); Fail(TEXT("Yard observer did not respond to the measured walk")); return; }
+			if(Now-Began>16.) { Walker->TestMove.Reset(); Fail(TEXT("Across-road observer did not react to approach")); return; }
 			if(!PhotoStep && Yard.Figure && Yard.Phase==1)
 			{
 				Start=Yard.At;
-				Walker->Place(Start.X+2.6,Start.Y+3.4,0.);
-				Look(Start); PhotoStep=1; Next=Now+.8;
+				if(!Yard.EyesOnly || Start.X<8010.) { Fail(TEXT("Observer showed a body or stood on the shop side of the road")); return; }
+				Walker->Place(7989.,Start.Y-1.8,0.);
+				Look(); PhotoStep=1; Next=Now+.8;
 			}
 			else if(PhotoStep==1)
 			{
-				const auto Delta=Here-Start;
-				Turn=Yard.Heading;
-				if(!Yard.Figure || Yard.Phase!=1 || FMath::Abs(FMath::FindDeltaAngleDegrees(Turn,FMath::RadiansToDegrees(FMath::Atan2(Delta.Y,Delta.X))))>5.)
-				{ Fail(TEXT("Observer did not turn toward the clerk with clear sight")); return; }
-				Shot(TEXT("first-shift-yard-observer")); PhotoStep=2; Next=Now+.4;
+				Shot(TEXT("first-shift-eyes-across-road"));
+				Walker->Place(Start.X+2.6,Start.Y+3.4,0.);
+				Look(); PhotoStep=2; Next=Now+.8;
 			}
 			else if(PhotoStep==2)
 			{
-				if(Yard.Phase==1) { Look(Start); Walker->bTestRun=false; Walker->TestMove=FVector2D(0.,-.48); }
+				if(Yard.Phase==1) { Look(); Walker->bTestRun=false; Walker->TestMove=FVector2D(0.,-.48); }
 				else
 				{
-					Walker->TestMove.Reset(); Approach=FVector2D::Distance(Here,Start);
-					if(Yard.Phase!=4 || !Yard.Figure || Approach>3.55 || Approach<2.5) { Fail(TEXT("Observer did not depart on the near approach")); return; }
-					PhotoStep=3;
+					Walker->TestMove.Reset();
+					const double Approach=FVector2D::Distance(Here,Start);
+					if(Yard.Phase!=4 || Yard.Figure || Approach>3.55 || Approach<2.5) { Fail(TEXT("Eyes did not go dark on near approach")); return; }
+					UE_LOG(LogTemp,Display,TEXT("S47 Midnight yard sight PASS: two closed tickets, eyes only at %.2f %.2f, went dark at %.2f m"),Start.X,Start.Y,Approach);
+					Finished=true; FPlatformMisc::RequestExitWithStatus(false,0);
 				}
-			}
-			else if(PhotoStep==3)
-			{
-				Moved=FVector2D::Distance(Yard.At,Start);
-				if(!Yard.Figure) { Fail(TEXT("Visitor disappeared before leaving the watching position on foot")); return; }
-				Look(Yard.At);
-				if(Moved>=.70) { Shot(TEXT("first-shift-yard-retreat")); PhotoStep=4; Next=Now+.6; }
-			}
-			else if(PhotoStep==4 && !Yard.Figure)
-			{
-				UE_LOG(LogTemp,Display,TEXT("S47 Midnight yard sight PASS: two closed tickets, observer at %.2f %.2f, facing %.1f degrees, approach %.2f m, retreat %.2f m before leaving"),Start.X,Start.Y,Turn,Approach,Moved);
-				Finished=true; FPlatformMisc::RequestExitWithStatus(false,0);
 			}
 			return;
 		}
@@ -1172,6 +1195,54 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				UE_LOG(LogTemp,Display,TEXT("S47 Midnight wholesale PASS: cash at opening 300, paid 1100, 45 ordered (retail 5685), 14/15/15 pending, retry debit 0, sold %d grocery units for %d cents within %d cents of till receipts, refused and physically returned %d, v1 0/1/1"),
 					WholesaleUnits,WholesaleSales,WholesaleTill,WholesaleReturned);
 			}
+			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); break;
+		}
+		return;
+	}
+	static const bool CountySupplyTest=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCountySupplyTest"));
+	if (CountySupplyTest && S->CountySupplySalesOpen())
+	{
+		enum class ESupplyStep { Terminal, Book, Reserve, Aim, Collect, Receipt };
+		static ESupplyStep Step=ESupplyStep::Terminal;
+		static const int32 Funds=S->BuyingCash();
+		static const int32 Sales=S->Counter->SalesCents();
+		constexpr ES47Product Foil=ES47Product::SaroFoil;
+		const int32 Price=S47Products::Get(Foil).Cents;
+		switch (Step)
+		{
+		case ESupplyStep::Terminal:
+			if (Use(TEXT("Terminal"),TEXT("terminal"))) Step=ESupplyStep::Book;
+			break;
+		case ESupplyStep::Book:
+			if (Click(TEXT("Station orders and shop condition"))) Step=ESupplyStep::Reserve;
+			break;
+		case ESupplyStep::Reserve:
+			if (Click(TEXT("Reserve Aluminium foil roll / $3.00")))
+			{
+				if (S->Station->CountySupplyWaiting()!=Foil || S->BuyingCash()!=Funds || S->CountySupplyDebit)
+				{ Fail(TEXT("Reserving foil must stage exactly one parcel without debiting the till")); return; }
+				if (!StandAt(M,TEXT("CountySupply"))) { Fail(TEXT("Missing county supply counter anchor")); return; }
+				Step=ESupplyStep::Aim;
+			}
+			break;
+		case ESupplyStep::Aim:
+			if (auto* Pack=Cast<UStaticMeshComponent>(S->Station->CountySupplyInReach()))
+			{
+				if (!S47MidnightPackaging::HasPrint(Pack,Foil)) { Fail(TEXT("Wrong printed SKU on the county pickup ledge")); return; }
+				Shot(TEXT("county-supply-pickup"));
+				Step=ESupplyStep::Collect;
+				Next=Now+.4;
+			}
+			break;
+		case ESupplyStep::Collect:
+			if (Use(TEXT("CountySupply"),TEXT("Pay and collect Aluminium foil roll"))) Step=ESupplyStep::Receipt;
+			break;
+		case ESupplyStep::Receipt:
+			if (S->Station->CountySupplyWaiting()!=ES47Product::None || S->BuyingCash()!=Funds-Price ||
+				S->CountySupplyDebit!=Price || S->Counter->SalesCents()!=Sales || S->CountySupplyReceipts.Num()!=1 ||
+				!S->CountySupplyReceipts[0].Contains(TEXT("$3.00 paid")) || S->Station->CollectCountySupply()!=ES47Product::None)
+			{ Fail(TEXT("County pickup did not charge the right amount exactly once and post its separate receipt")); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight county supply PASS: foil reserved from shop ledger, physical pack collected, $3.00 debited once, customer sales untouched"));
 			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); break;
 		}
 		return;
@@ -2179,12 +2250,12 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (!SawHunt) { SawHunt = true; Shot(TEXT("night-watch")); }
 		break;
 	case Stage::Close:
-		if(Intervention && Cleanup<3)
+		if(Intervention && Cleanup<5)
 		{
-			const TCHAR* Sites[]={TEXT("IncidentParcel"),TEXT("Bin"),TEXT("IncidentSpill")};
-			const TCHAR* Tasks[]={TEXT("Bag the broken stock"),TEXT("Dispose of incident sack"),TEXT("Wipe checkout spill")};
+			const TCHAR* Sites[]={TEXT("IncidentParcel"),TEXT("Bin"),TEXT("IncidentMop"),TEXT("IncidentSpill"),TEXT("IncidentMop")};
+			const TCHAR* Tasks[]={TEXT("Bag the broken stock"),TEXT("Dispose of incident sack"),TEXT("Take the mop"),TEXT("Mop checkout spill"),TEXT("Hang up the mop")};
 			if(Use(Sites[Cleanup],Tasks[Cleanup])) ++Cleanup;
-			if(Cleanup==3)
+			if(Cleanup==4)
 			{
 				for(int32 I=0; I<25; ++I) S->Step(.1);
 				if(!S->Station->EventsReport().Contains(TEXT("1/1 cleared to waste; checkout tiles dry.")))

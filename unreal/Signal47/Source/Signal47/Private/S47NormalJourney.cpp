@@ -501,9 +501,18 @@ namespace
     case 440:if(!Use(TEXT("town:gasDoor")))return false;Go(441);break;
     case 441:if(!Check(AS47Props::IsDoorOpen(TEXT("gasDoor")),TEXT("actual shop door opened before interior placement")))return false;M->Player->Place(7981.8,2068.8,0);Aim(W.InteractionPoint(TEXT("ff:shop")));Go(45);break;
     case 45:if(!Check(W.ShopOpen(),TEXT("shop actually open at natural clock"))||!Use(TEXT("ff:shop")))return false;Go(46);break;
-    case 46:if(!Click(TEXT("control fuse / $5")))return false;Go(47);break;
-    case 47:if(!Click(TEXT("drive relay / $25")))return false;Go(48);break;
-    case 48:if(!Click(TEXT("control fuse / $5")))return false;Go(49);break;
+    case 46:case 47:case 48:
+    {
+     const bool Relay=Stage==47;
+     const FString Shelf=Relay?TEXT("ff:shelf:relay"):TEXT("ff:shelf:fuse");
+     if(!Place(Shelf,FVector(0,0,-1))||!Use(Shelf))return false;
+     M->Player->Place(7981.8,2068.8,0);Aim(W.InteractionPoint(TEXT("ff:shop")));
+     if(!Use(TEXT("ff:shop")))return false;
+     Go(Stage+1000);break;
+    }
+    case 1046:case 1047:case 1048:
+     if(!Click(Stage==1047?TEXT("drive relay / $25"):TEXT("control fuse / $5")))return false;
+     Go(Stage-999);break;
     case 49:if(!Check(W.ParcelStage()==1&&W.ParcelContents().Num()==2&&W.ParcelContents().FindRef(TEXT("fuse"))==2&&W.ParcelContents().FindRef(TEXT("relay"))==1&&F.Budget()+F.StandbyPaid()==S47J::Num(Base,TEXT("cash"))-15&&F.InventoryCount(TEXT("fuse"))==S47J::Int(Base,TEXT("fuse"))&&F.InventoryCount(TEXT("relay"))==S47J::Int(Base,TEXT("relay")),TEXT("one paid untouched counter parcel; exact charge, no premature stock")))return false;Go(50);break;
     // SAVE-SARO-20261108: the log is filed at the station only. Save Case at the counter is refused, as a player finds it; the basket stays
     // paid at the counter, the truck goes back, and the phase is saved inside SARO. Phase three drives out again for the parcel.

@@ -47,4 +47,12 @@ Plankoordinater i tegningen er lokale meter. Nullpunktet er østre, søndre ytte
 - Med hoveddøra sperret går betjenten via 04 og 05 ut til gården. Med originaltrappa sperret går betjenten fra verkstedet via 07 og 06 til butikklageret. Begge har egen trasé i planen. Gjenta i motsatt retning med normale dørtilstander. Prøv lukket varedør mot jegerens rutekart og faktisk bevegelse.
 - Kontroller verkstedets innkjøring med bilens bredde og overheng. Tegnet kjøresone og vareplass angir hvor de skal ligge. Varebilens svingradius, sikten rundt hjørnet og terrengfallet inn på reposet må sjekkes i gråboksen. Deretter ta samme bilde fra spillet med tak av og på, og kontroller gesims, sokkel og interiør mot denne planen.
 
-Arbeidsmåten følger prosjektbibliotekets `spillbare-bygg` og `spillverden-realisme`. Dette er byggegrunnlag med foreslåtte mål, fremstilt over eksisterende spillbilde. Den nye løsningen er foreløpig en plantegning.
+Arbeidsmåten følger prosjektbibliotekets `spillbare-bygg` og `spillverden-realisme`. Dette er byggegrunnlag med foreslåtte mål, fremstilt over eksisterende spillbilde. D301 bygger forbindelsene i denne planen. Plasseringen av WC-døra ved salgsgulvet er justert for eksisterende fryser og kjølere, med 1,00 m åpning. Det frittstående kjøleskapet står nå ved enden av varehylla. Den installerte stasjonen bruker originalpumpene og originaltaket over pumpene. [Fasadene i installert D301](D301-fasader.jpg) · [Rom sett ovenfra i D301](D301-ovenfra.png). Dagslysbildene bruker justert kameraeksponering. Ovenfrabildet bruker et horisontalt kamerasnitt.
+
+[Inventarkontroll av installert D301](Inventarkontroll-D301/Inventarkontroll.md) dokumenterer kundetavla, lagerkarmen, colaboksene og sikten forbi kjøleskapet.
+
+D302 retter de fire plasseringene fra inventarkontrollen. Kundetavla er på sørveggen over brødhylla, med samme plakatvalg. Kjøleskapet står ved nordveggen. Søppelbøtta er flyttet bak kassa med sitt brukspunkt. Lagerdøra har fått fri karm, og den gjenværende varehylla har egen gavl. Colaboksenes fotpunkt, hyllemerke og tellepunkt følger samme rad. [Bilder før og etter](Inventarkontroll-D302/01-for-og-etter.jpg).
+
+## D305 · Samme stasjon i SARO og Night Shift
+
+Freeform bruker det samme bakbygget og de samme døråpningene, med rådende SARO-pumpe på øya. De indre dørene til bakbygget og armaturene på begge WC kan brukes på vanlig måte. Night Shift bruker SAROs ferdige fjell, vegetasjon, terreng og utelys med nattvaktens egen klokke. Observatøren på de to første skiftene vises som to øyne på den andre siden av veien. Øynene slukkes når spilleren kommer nær. Senere møter ved søppelkassa følger sin egen hendelse.
