@@ -110,6 +110,12 @@ public:
 	static FString RosterHeading(int32 Night);
 	static FString RosterResult(int32 Night, bool bPassed);
 	static bool BreakerDue(int32 Night);
+	// G-10 echo nights and G-11 night-13 mirror (cvars s47.caliche.EchoNights / Night13Mirror, passed in so these stay pure).
+	static bool BinKnockNight(int32 Night,bool bEcho);
+	static bool TallClerkNight(int32 Seed,int32 Night,bool bEcho);
+	static bool MirrorDriverNight(int32 Night,bool bMirror);
+	static FString BinAnswer(int32 Night,int32 Punch,bool bEcho);
+	static void EchoSelfTest(TFunctionRef<void(bool,const FString&)> Check);
 	int32 ExtraDutyCents() const;
 	FString ReliefCall() const;
 	void CallRelief();
