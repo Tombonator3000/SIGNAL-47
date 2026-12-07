@@ -1,0 +1,1892 @@
+{
+ "written": "2026-12-08T00:08:32",
+ "from": "/home/tom/scratch-bm/wt-lift/unreal/Signal47",
+ "out_root": "/home/tom/scratch-bm/night-20261207/lift",
+ "rule": "text sources in Git; FBX, PNG, .blend and .npy stay outside Git until imported as uassets",
+ "objects": {
+  "checkout_kit": {
+   "tools": [
+    {
+     "path": "Tools/calicheservice/lift/checkout_kit/LICENSE.txt",
+     "bytes": 872,
+     "mtime": "2026-12-07T23:48:37",
+     "sha256": "a294b095601aa6501e154a1f0ef998979d36d96c9c57005b7389d31d4254ec76"
+    },
+    {
+     "path": "Tools/calicheservice/lift/checkout_kit/README.md",
+     "bytes": 5087,
+     "mtime": "2026-12-07T23:48:37",
+     "sha256": "171054b60753f2c48c5606edcb2534f8ecd484f3bf7a7f4c341fe338ef754944"
+    },
+    {
+     "path": "Tools/calicheservice/lift/checkout_kit/build_checkout_kit.py",
+     "bytes": 47862,
+     "mtime": "2026-12-07T23:48:37",
+     "sha256": "42dfc341a4243b8a8775aef893f2d430aa328ba56143c3fa48ac5ab2cb0ad3f6"
+    },
+    {
+     "path": "Tools/calicheservice/lift/checkout_kit/import_checkout_kit.py",
+     "bytes": 2323,
+     "mtime": "2026-12-07T23:14:32",
+     "sha256": "f2bd50396d86ecd7fce3abfa817fd2381abafa338f0d504827876721cbae5836"
+    },
+    {
+     "path": "Tools/calicheservice/lift/checkout_kit/materials.json",
+     "bytes": 880,
+     "mtime": "2026-12-07T23:14:32",
+     "sha256": "8acc6fe761081c5bbdfd40beed74d7a15a88ffa50ba82f8717b74dd10bf5854f"
+    },
+    {
+     "path": "Tools/calicheservice/lift/checkout_kit/preview/checkout_kit_report.json",
+     "bytes": 3505,
+     "mtime": "2026-12-07T23:51:01",
+     "sha256": "7ce88649bf36431c1b7fe633507ab8f8e72302873d1d10559decb5d7affff53d"
+    },
+    {
+     "path": "Tools/calicheservice/lift/checkout_kit/preview/qa_checkout_kit.json",
+     "bytes": 10320,
+     "mtime": "2026-12-07T23:47:10",
+     "sha256": "37e25534b184235f892b0f304b79db79352d3926f60a98883fa5dc53c685c51f"
+    },
+    {
+     "path": "Tools/calicheservice/lift/checkout_kit/preview.py",
+     "bytes": 4632,
+     "mtime": "2026-12-07T23:16:27",
+     "sha256": "e408f800536ebd9ac6367f53da93b4046a4e6bb28ff8918d5b063cd1c50aaa79"
+    }
+   ],
+   "config": {
+    "path": "Config/Props/caliche_lift/checkout_kit.json",
+    "bytes": 8051,
+    "mtime": "2026-12-07T23:48:37",
+    "sha256": "9ad2628be9fcb4be0fc9746bd8d20df53da8f45d1e8e42aa6a0fc54275007bb4"
+   },
+   "kept_outside_git": [
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/checkout_kit/preview/display_kundeside.png",
+     "bytes": 566679,
+     "mtime": "2026-12-07T23:51:01",
+     "sha256": "d865ef3ce345cab7cca39f1ae5912207e83244dc0252769061dae89da797e736"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/checkout_kit/preview/front.png",
+     "bytes": 537830,
+     "mtime": "2026-12-07T23:40:11",
+     "sha256": "a08656b3e43a8a2321be329622eda6d1960848adbaaf9bfdee81a1a9a05c4f43"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/checkout_kit/preview/matte_ovenfra.png",
+     "bytes": 612174,
+     "mtime": "2026-12-07T23:40:40",
+     "sha256": "55530fcb900f1cc31aada914aa0fb6449931691b3991812339b18660b9b335d1"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/checkout_kit/preview/naer_brett.png",
+     "bytes": 633928,
+     "mtime": "2026-12-07T23:40:31",
+     "sha256": "68cf75c84ed602302a5ac49372122faa96cea8cb0c50a92ebaf05107f976e442"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/checkout_kit/preview/naer_leser.png",
+     "bytes": 591347,
+     "mtime": "2026-12-07T23:40:20",
+     "sha256": "58da6ccf4caf39ca39f83d484d4645506a32ea10f617b769977d597e64a629d7"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/checkout_kit/preview/naer_matte.png",
+     "bytes": 633868,
+     "mtime": "2026-12-07T23:40:25",
+     "sha256": "6e50a74bda505db5162479e06e2a480cad0753779f21c42dd883414073bcf764"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/checkout_kit/preview/qa_checkout_kit_review.png",
+     "bytes": 579493,
+     "mtime": "2026-12-07T23:47:10",
+     "sha256": "3784639733ca4547c84675a84f0137dea97d61252de522720008d7d8204b7005"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/checkout_kit/preview/trekvart.png",
+     "bytes": 573523,
+     "mtime": "2026-12-07T23:40:15",
+     "sha256": "0dc47482adb3c505b78602443a46a499f6d849abefeae04533b86c67c9b448d5"
+    }
+   ],
+   "out": [
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/checkout_kit/out/SM_CalicheLift_CardReader.fbx",
+     "bytes": 131548,
+     "mtime": "2026-12-07T23:50:36",
+     "sha256": "1ce5403e58276952cd7a719a55a9ebcf404b38bc14c0536777c8091929daa78a"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/checkout_kit/out/SM_CalicheLift_CashierDisplay.fbx",
+     "bytes": 114460,
+     "mtime": "2026-12-07T23:50:36",
+     "sha256": "7bf009584ab60e66088b32c82a29dbb68aeb027f637ce16edc82e3f06760b3f9"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/checkout_kit/out/SM_CalicheLift_CheckoutPad.fbx",
+     "bytes": 100604,
+     "mtime": "2026-12-07T23:50:36",
+     "sha256": "cfafe3c1cba30b9434c63d5174f3521fb74d12f192b318a536dc1140e0487b52"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/checkout_kit/out/SM_CalicheLift_ScannerBeam.fbx",
+     "bytes": 62972,
+     "mtime": "2026-12-07T23:50:36",
+     "sha256": "1b72440192f43b9791503d29dae7d97352ffb70e6d2bd05233d83280b001ba5f"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/checkout_kit/out/SM_CalicheLift_SidearmTray.fbx",
+     "bytes": 134204,
+     "mtime": "2026-12-07T23:50:36",
+     "sha256": "2e9117f117ebb62447d1053b2617103622fd7a8a9c29cc8f9f8f4087b3d9f644"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/checkout_kit/out/T_CalicheLift_Checkout_BC.png",
+     "bytes": 1159273,
+     "mtime": "2026-12-07T23:50:35",
+     "sha256": "baf9968f6de7c6deafb310937a9dacfc8e14796d32fc78b09209ddd00082a047"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/checkout_kit/out/T_CalicheLift_Checkout_M.png",
+     "bytes": 323689,
+     "mtime": "2026-12-07T23:50:36",
+     "sha256": "761d95c604fe45e91bc68839994d77db1b1d9039f167e77895c304a7c5190b67"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/checkout_kit/out/T_CalicheLift_Checkout_N.png",
+     "bytes": 919105,
+     "mtime": "2026-12-07T23:50:36",
+     "sha256": "201fce8da5ed1c70935312367000a308db83cf64d532a237dcde7bdf1408e2ea"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/checkout_kit/out/T_CalicheLift_Checkout_N_DX.png",
+     "bytes": 920428,
+     "mtime": "2026-12-07T23:50:36",
+     "sha256": "1184799935b08f2c8cf789540a806e867f5338cd84bf87896184490e4c3b4e3e"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/checkout_kit/out/T_CalicheLift_Checkout_R.png",
+     "bytes": 763415,
+     "mtime": "2026-12-07T23:50:35",
+     "sha256": "1c4b30329bb106227fb430e677ded3a24b85834826a29cb33187ff35ab59c6ad"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/checkout_kit/out/checkout_kit.blend",
+     "bytes": 2443401,
+     "mtime": "2026-12-07T23:50:36",
+     "sha256": "be8321c9263f162fb03409cc7473c7f22ce24590e4bf052362e9d10582d46157"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/checkout_kit/out/work_decal_colA.png",
+     "bytes": 1067803,
+     "mtime": "2026-12-07T23:50:04",
+     "sha256": "e0e63bad23358c607c65e609a5c8750c566ea0917161d8c95f6ded4d9cef9be4"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/checkout_kit/out/work_decal_colB.png",
+     "bytes": 1070561,
+     "mtime": "2026-12-07T23:50:05",
+     "sha256": "48a345c8a09cc05b9e09191c3445c11c21abb9a8aef3ec509066619d75328363"
+    }
+   ]
+  },
+  "counter": {
+   "tools": [
+    {
+     "path": "Tools/calicheservice/lift/counter/KILDER.md",
+     "bytes": 957,
+     "mtime": "2026-12-07T23:18:20",
+     "sha256": "db2b8352f641e77f67773c4fe76a806298e237d3a4d2464f0b54bbeb0036681e"
+    },
+    {
+     "path": "Tools/calicheservice/lift/counter/LICENSE.txt",
+     "bytes": 628,
+     "mtime": "2026-12-07T23:18:20",
+     "sha256": "fdb376a85b1d5bb82695e15214c8e0382ee27d89a2c9c124906921a9ba16328b"
+    },
+    {
+     "path": "Tools/calicheservice/lift/counter/README.md",
+     "bytes": 5700,
+     "mtime": "2026-12-07T23:58:04",
+     "sha256": "0c72cc2721860cae930aa67fc78bd08e7f9ff28cdab3eb11227047fd9e344b2a"
+    },
+    {
+     "path": "Tools/calicheservice/lift/counter/build_counter.py",
+     "bytes": 7935,
+     "mtime": "2026-12-07T23:12:00",
+     "sha256": "ccbfabae1305d138c89d121c73acdb908bb78c552b5cfc2e69bcb472a9257875"
+    },
+    {
+     "path": "Tools/calicheservice/lift/counter/counter_geo.py",
+     "bytes": 34401,
+     "mtime": "2026-12-07T23:50:29",
+     "sha256": "352e81b08cf4395950838f675232c45eeea65d841b2143892b674a1ee17ba8f0"
+    },
+    {
+     "path": "Tools/calicheservice/lift/counter/counter_paint.py",
+     "bytes": 31085,
+     "mtime": "2026-12-07T23:22:52",
+     "sha256": "ee3c64ad25d8b0203e9f0a1f09dcfd2e63fdbdc9861ffba89696c014089fe52e"
+    },
+    {
+     "path": "Tools/calicheservice/lift/counter/import_counter.py",
+     "bytes": 3500,
+     "mtime": "2026-12-07T23:11:07",
+     "sha256": "b6ee7c0a46e0d2b6cb7951e5ad26a3cae5386614c683665ffcff02b961739210"
+    },
+    {
+     "path": "Tools/calicheservice/lift/counter/make_config.py",
+     "bytes": 8609,
+     "mtime": "2026-12-07T23:13:00",
+     "sha256": "a6201c8fb316dd9528fbe5377dda711d04184745eafd9f6b129f0d89c0f058b3"
+    },
+    {
+     "path": "Tools/calicheservice/lift/counter/materials.json",
+     "bytes": 2210,
+     "mtime": "2026-12-07T23:10:48",
+     "sha256": "3a5235a3a02d10cf0a1391d9830f354646466e5a09a79aaa21d0362aeefb388b"
+    },
+    {
+     "path": "Tools/calicheservice/lift/counter/preview_counter.py",
+     "bytes": 4448,
+     "mtime": "2026-12-07T23:14:42",
+     "sha256": "029b2a144594684bc097bd7e7ddcc6c778987b8958c8c536d734fc65ced06c76"
+    },
+    {
+     "path": "Tools/calicheservice/lift/counter/run_all.sh",
+     "bytes": 1204,
+     "mtime": "2026-12-07T23:14:42",
+     "sha256": "2fc3379e2110225b06582d672d60dddd12cbc2d7bd4d3de8d933bbb1eda825fe"
+    },
+    {
+     "path": "Tools/calicheservice/lift/counter/verify_counter.py",
+     "bytes": 2836,
+     "mtime": "2026-12-07T23:10:18",
+     "sha256": "e405b87a0811f5dd2e67621b15960783d91e53c60b33baa54b4db1be86e7db02"
+    }
+   ],
+   "config": {
+    "path": "Config/Props/caliche_lift/counter.json",
+    "bytes": 10474,
+    "mtime": "2026-12-07T23:54:44",
+    "sha256": "06684f513d0012cc4f4de992433d2f789ed5f5e31242a1cea8880e237771f9d2"
+   },
+   "kept_outside_git": [
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/counter/preview/betjentside.png",
+     "bytes": 651474,
+     "mtime": "2026-12-07T23:56:57",
+     "sha256": "2e445cbfbe315d810de7c47db4868f16a74d686ab102b512ec9ae3adafb0efc3"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/counter/preview/ende.png",
+     "bytes": 757292,
+     "mtime": "2026-12-07T23:57:26",
+     "sha256": "ad19f91040c3b21ea775548e49039e43bbd639470e3804e989c4149d5b21e4bc"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/counter/preview/front34.png",
+     "bytes": 716715,
+     "mtime": "2026-12-07T23:56:16",
+     "sha256": "7ef62d49c57190090327aacda386bb54327eb87dbe082405c74b7d0d1573c94d"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/counter/preview/hjorne.png",
+     "bytes": 759560,
+     "mtime": "2026-12-07T23:56:31",
+     "sha256": "f72d6be5bdc069f8c0ef082b7d1b8fd926be4368558209361db476e9025976dd"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/counter/preview/kassa.png",
+     "bytes": 581453,
+     "mtime": "2026-12-07T23:56:03",
+     "sha256": "9f8492df5a7d264dfae9d1251a7ceeb17e8c6c7db60f20dfb7be8a7b7ae1b647"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/counter/preview/reol.png",
+     "bytes": 948187,
+     "mtime": "2026-12-07T23:57:12",
+     "sha256": "bfbadfefc047553fbda6cac673c0f3f88e12d6c92db6d886244622e92227f05b"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/counter/preview/topp.png",
+     "bytes": 672650,
+     "mtime": "2026-12-07T23:56:47",
+     "sha256": "80973ca56c237b340a9205e47bf0f5d576fdbb2441dece91233da7698c58d98f"
+    }
+   ],
+   "out": [
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/SM_CalicheLift_CandyRack.fbx",
+     "bytes": 141884,
+     "mtime": "2026-12-07T23:54:44",
+     "sha256": "fa2ca485482b76a44d578cbd8c1216e3da60302b31a9859b90e9438f84d582cf"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/SM_CalicheLift_CandyRack_LOD1.fbx",
+     "bytes": 86988,
+     "mtime": "2026-12-07T23:54:44",
+     "sha256": "c79e4d66f2534a5cc01a51266b7d013a786581de9850025ef46fb4a33fc2c748"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/SM_CalicheLift_Counter.fbx",
+     "bytes": 284396,
+     "mtime": "2026-12-07T23:54:44",
+     "sha256": "e03d5f6bdf2fb2acaeb7273bf3c978e539a39a5ae4edd4878582cea65566f97c"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/SM_CalicheLift_Counter_LOD1.fbx",
+     "bytes": 143148,
+     "mtime": "2026-12-07T23:54:44",
+     "sha256": "4980c8f6c5d659c372969330cb24ca4b48fe5425a0dd5d657e8905454babc3b8"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/T_CalicheLift_CandyRack_BC.png",
+     "bytes": 3068727,
+     "mtime": "2026-12-07T23:54:44",
+     "sha256": "f645fe19349f6bc77396429622d904b44748912cf8616175cec6a409e2513c07"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/T_CalicheLift_CandyRack_BC_small.png",
+     "bytes": 268309,
+     "mtime": "2026-12-07T23:54:44",
+     "sha256": "37c663358ed2c4073d65a536f3f1a9f87adf72d68635a62573bc1a78b1a88ecb"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/T_CalicheLift_CandyRack_M.png",
+     "bytes": 261714,
+     "mtime": "2026-12-07T23:54:44",
+     "sha256": "de8f4ed5c14a4fc5b733c4eef3dab10b4a5345ee79c7ee00675e11c3cfd3e63e"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/T_CalicheLift_CandyRack_N.png",
+     "bytes": 438185,
+     "mtime": "2026-12-07T23:54:44",
+     "sha256": "8c09e805a68ee569d2898e899fa99545b4e89ff4cbd7d199a7f2bb25e331b2e4"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/T_CalicheLift_CandyRack_N_DX.png",
+     "bytes": 437528,
+     "mtime": "2026-12-07T23:54:44",
+     "sha256": "4b0bde2388a9d09c05237ee0066c2567d8ff016aa93a51e601e38a0dd67ce1c7"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/T_CalicheLift_CandyRack_R.png",
+     "bytes": 1087453,
+     "mtime": "2026-12-07T23:54:44",
+     "sha256": "fe44151eeb9daf983f7e4bb4a3e8f150ce41fb1e9641cde27411dcda2f835ea8"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/T_CalicheLift_CounterTop_BC.png",
+     "bytes": 7694445,
+     "mtime": "2026-12-07T23:54:33",
+     "sha256": "80e2ab757d54eb5700090aeadf01f2a7c34a59d60dbdd33c32104d153e292efe"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/T_CalicheLift_CounterTop_BC_small.png",
+     "bytes": 511790,
+     "mtime": "2026-12-07T23:54:34",
+     "sha256": "760bd86c6abba73df1c7ace3fb2f10219d26f91153f6a92dfdc10388ea1100b8"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/T_CalicheLift_CounterTop_M.png",
+     "bytes": 8222,
+     "mtime": "2026-12-07T23:54:34",
+     "sha256": "710148eb4bf829e15603384299d8b198e3d34d885cf3ea5136bccac000935351"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/T_CalicheLift_CounterTop_N.png",
+     "bytes": 668505,
+     "mtime": "2026-12-07T23:54:33",
+     "sha256": "53856e899d772f6ee261ce2cb3f982c2f4bf4981a63a1f4ab122494038903647"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/T_CalicheLift_CounterTop_N_DX.png",
+     "bytes": 668716,
+     "mtime": "2026-12-07T23:54:33",
+     "sha256": "3648d04b784b3eb2d73e9dda48f969524bdd17ade0ba70c6a92107a87296807d"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/T_CalicheLift_CounterTop_R.png",
+     "bytes": 4275759,
+     "mtime": "2026-12-07T23:54:34",
+     "sha256": "8d86c98de053db2b885beaf22468abb2e4cd403db2e854f7a4b7d9dc63f43e7d"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/T_CalicheLift_Counter_BC.png",
+     "bytes": 10478603,
+     "mtime": "2026-12-07T23:54:41",
+     "sha256": "e99d8b06ffcdf1899f7dbac57bf0b6b7cb2e993ede571540166d8d9f4091ded2"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/T_CalicheLift_Counter_BC_small.png",
+     "bytes": 1033720,
+     "mtime": "2026-12-07T23:54:43",
+     "sha256": "a2ede899f0b08aa08666b1f5516a3f4469dd2d25944b3bdc4d2262f5e94b1c32"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/T_CalicheLift_Counter_M.png",
+     "bytes": 68200,
+     "mtime": "2026-12-07T23:54:43",
+     "sha256": "c657f54f43e1d29b032b857e5ea732755eb00106d1ff1abb1849262b2a096801"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/T_CalicheLift_Counter_N.png",
+     "bytes": 4030101,
+     "mtime": "2026-12-07T23:54:42",
+     "sha256": "9a121919b99da434dcb3e1f3d7b4d0463ebc4ccb51af1c036b0b077140b78a87"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/T_CalicheLift_Counter_N_DX.png",
+     "bytes": 4028392,
+     "mtime": "2026-12-07T23:54:42",
+     "sha256": "8f15482e794128f4283e1ac289cb087eeeee01fd4dccce0061203379a81c7a7d"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/T_CalicheLift_Counter_R.png",
+     "bytes": 4749535,
+     "mtime": "2026-12-07T23:54:42",
+     "sha256": "464d6a3b9745b6f416045ed3b7f4862ac30883d96d26bdf11e14db3885502f41"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/counter.blend",
+     "bytes": 325111,
+     "mtime": "2026-12-07T23:54:44",
+     "sha256": "73048ba279e46758d24b98d388c42120f38d13f5f08e83e6ba7efe5ef8f2e259"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/qa/counter_blend_review.png",
+     "bytes": 647972,
+     "mtime": "2026-12-07T23:55:30",
+     "sha256": "d5795941cb6e064dc157dc560516a97adaca16d518c8277119ef78f55dbab2cf"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/qa/counter_blend_review_front.png",
+     "bytes": 163808,
+     "mtime": "2026-12-07T23:55:30",
+     "sha256": "083afdce26af4b07451309775c4c57684ed7908d9420501b7ad7ac671a174710"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/qa/counter_blend_review_right.png",
+     "bytes": 161253,
+     "mtime": "2026-12-07T23:55:30",
+     "sha256": "97cc1e69026b00873f8d1615884cc8535c0766d1acbdfdd6b3526a7f4732ebf9"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/qa/counter_blend_review_three_quarter.png",
+     "bytes": 174126,
+     "mtime": "2026-12-07T23:55:30",
+     "sha256": "344a5a765a7300da8089afdf63c03e67f4fb138214685b0636da68380a8e768e"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/qa/counter_blend_review_top.png",
+     "bytes": 167294,
+     "mtime": "2026-12-07T23:55:30",
+     "sha256": "5d4337f9f6c2f5e99812b4d7cd1b48735a829a702cee4cb8cd208dd814ab1cc4"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/qa/counter_fbx_SM_CalicheLift_CandyRack_review.png",
+     "bytes": 733628,
+     "mtime": "2026-12-07T23:55:31",
+     "sha256": "5fc97c60376c4b81e6721a793302a7029b2b7f223b743a4ec0451acc4acc3d14"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/qa/counter_fbx_SM_CalicheLift_CandyRack_review_front.png",
+     "bytes": 181701,
+     "mtime": "2026-12-07T23:55:31",
+     "sha256": "fa2abcaaaf8c87836938ffa010251e0d51e5a0a587742edf9b99cf64459f5945"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/qa/counter_fbx_SM_CalicheLift_CandyRack_review_right.png",
+     "bytes": 175831,
+     "mtime": "2026-12-07T23:55:31",
+     "sha256": "db99ce1604c1a0c763fafd1ab33c9e5e9fb44e7a086e468cfccc44ddd461eb77"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/qa/counter_fbx_SM_CalicheLift_CandyRack_review_three_quarter.png",
+     "bytes": 214921,
+     "mtime": "2026-12-07T23:55:31",
+     "sha256": "b300b7a599e878d63dc87b2904eeae0fe12c47c498149bfa49ca510580bd7637"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/qa/counter_fbx_SM_CalicheLift_CandyRack_review_top.png",
+     "bytes": 171497,
+     "mtime": "2026-12-07T23:55:31",
+     "sha256": "b146ef05aef0c559604cfb11bc6f5841cd9da156ea532535c0a0c0c4fc0418ed"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/qa/counter_fbx_SM_CalicheLift_Counter_review.png",
+     "bytes": 696973,
+     "mtime": "2026-12-07T23:55:31",
+     "sha256": "9ace969111b65ab9befa6855dd40a1e1797859e9e11d37bb05e76fad76bb3ec7"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/qa/counter_fbx_SM_CalicheLift_Counter_review_front.png",
+     "bytes": 167830,
+     "mtime": "2026-12-07T23:55:31",
+     "sha256": "594b0592163cd0cca316effed7fe367179aa131124658f5e77552e831af53304"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/qa/counter_fbx_SM_CalicheLift_Counter_review_right.png",
+     "bytes": 174585,
+     "mtime": "2026-12-07T23:55:31",
+     "sha256": "0ed8aba7c726a675f81c2516a03386f85a8434f7435cf2a541bb74d80917c9c9"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/qa/counter_fbx_SM_CalicheLift_Counter_review_three_quarter.png",
+     "bytes": 187646,
+     "mtime": "2026-12-07T23:55:31",
+     "sha256": "0e72629b3a7489cb67f63366feb7b23ce05aa8402a91b28b43816dfabb6ff42a"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/counter/out/qa/counter_fbx_SM_CalicheLift_Counter_review_top.png",
+     "bytes": 178216,
+     "mtime": "2026-12-07T23:55:31",
+     "sha256": "1b0d1dbb0ccfb4a5f96ee3f4d6085c888db73958ad1d5b88c45d8e3feee6a67c"
+    }
+   ]
+  },
+  "gondola": {
+   "tools": [
+    {
+     "path": "Tools/calicheservice/lift/gondola/KILDER.md",
+     "bytes": 970,
+     "mtime": "2026-12-07T23:11:58",
+     "sha256": "c983f120be15342984c1dd73a34215fd7c669cc628abe584369bcd1c4f3b031b"
+    },
+    {
+     "path": "Tools/calicheservice/lift/gondola/LICENSE.txt",
+     "bytes": 1001,
+     "mtime": "2026-12-07T23:11:58",
+     "sha256": "0dee6b72d338fcbdaada79ac64ad24d314796e70f3ee768df35c84ae36962e58"
+    },
+    {
+     "path": "Tools/calicheservice/lift/gondola/README.md",
+     "bytes": 6452,
+     "mtime": "2026-12-08T00:01:17",
+     "sha256": "287e2b1f7fa72a8d7d7eab9a8835c7876a444fc9f5f2880d4d72e618cb7d836f"
+    },
+    {
+     "path": "Tools/calicheservice/lift/gondola/build_gondola.py",
+     "bytes": 8579,
+     "mtime": "2026-12-07T23:02:18",
+     "sha256": "d408989580a274ff731d9fc96fdec2f9a727990c52510945afbeda3c723c2f04"
+    },
+    {
+     "path": "Tools/calicheservice/lift/gondola/gondola_spec.py",
+     "bytes": 29834,
+     "mtime": "2026-12-07T23:44:55",
+     "sha256": "0e859df6e008a4943b8b056d7b8b458353e2bf363e8815dd5e2612149b4ec3a8"
+    },
+    {
+     "path": "Tools/calicheservice/lift/gondola/import_gondola.py",
+     "bytes": 2865,
+     "mtime": "2026-12-07T23:11:58",
+     "sha256": "cb0a9bb0de18865929ca1856d7d2febe694d9753e5eaddc133bd2775abe9c2ca"
+    },
+    {
+     "path": "Tools/calicheservice/lift/gondola/make_config.py",
+     "bytes": 6775,
+     "mtime": "2026-12-07T23:54:37",
+     "sha256": "9b5eb1fb7465306073bb4d2a25bcc86aee23b2a5e6fc47e4dfe7918e1a62ed81"
+    },
+    {
+     "path": "Tools/calicheservice/lift/gondola/materials.json",
+     "bytes": 609,
+     "mtime": "2026-12-08T00:01:00",
+     "sha256": "917fa074b43e21ae2f0fc9e5ced0a5d6982f751e48202013ab119bfab1ea7575"
+    },
+    {
+     "path": "Tools/calicheservice/lift/gondola/paint_gondola.py",
+     "bytes": 19141,
+     "mtime": "2026-12-07T23:28:38",
+     "sha256": "e8639a8a0f779adb5cd6547355a954ede3f43813f73075462082a265d12e34be"
+    },
+    {
+     "path": "Tools/calicheservice/lift/gondola/preview_gondola.py",
+     "bytes": 5666,
+     "mtime": "2026-12-07T23:16:54",
+     "sha256": "5888e9f7f0e927cd8efd4157f4f534bebc40ae44311fe8fed23108d4ab2e2d83"
+    }
+   ],
+   "config": {
+    "path": "Config/Props/caliche_lift/gondola.json",
+    "bytes": 64224,
+    "mtime": "2026-12-08T00:01:00",
+    "sha256": "bbe4d9ed6c106ed2e5e1a6fab8581237886cffcedb84b49e9b7820f3f53a33f3"
+   },
+   "kept_outside_git": [
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/gondola/preview/front.png",
+     "bytes": 735902,
+     "mtime": "2026-12-07T23:58:26",
+     "sha256": "a3ce48ecc119127fce9e76f60b52574d0c3f59e6a1df51107d53dc9eca4d3139"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/gondola/preview/gavl.png",
+     "bytes": 692582,
+     "mtime": "2026-12-07T23:59:52",
+     "sha256": "1c01f0c85c36bb79bb71680827ee97caa11759545b42bf1b576e3eccef601a3b"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/gondola/preview/naer.png",
+     "bytes": 707231,
+     "mtime": "2026-12-07T23:58:53",
+     "sha256": "4d6e39d0e00f3dde0e2cb71df49bde470c4046b1d347bc5a810e35fcdc41ea0b"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/gondola/preview/sokkel.png",
+     "bytes": 681325,
+     "mtime": "2026-12-08T00:00:19",
+     "sha256": "f62ca053714aa402492129581e185a66cdd9f19478d030440bd5c3dd23c49700"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/gondola/preview/topp.png",
+     "bytes": 827119,
+     "mtime": "2026-12-08T00:00:06",
+     "sha256": "0e26d50d6a89b1c58e9acac47f16f249267b903a675728b9ac3684296e485d33"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/gondola/preview/trekvart.png",
+     "bytes": 697233,
+     "mtime": "2026-12-07T23:58:38",
+     "sha256": "64c17b99e78c4181eddf778234985f9f0ca06a9cebae948dee7cfc78dec13145"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/gondola/preview/under.png",
+     "bytes": 706738,
+     "mtime": "2026-12-07T23:27:28",
+     "sha256": "314140a1ddaccaaacdbd7c8e3669eaab2c096ebabad307d7d64f2dfc614775ec"
+    }
+   ],
+   "out": [
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaBack_A.fbx",
+     "bytes": 24172,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "50bd7f135b14f6772083160e81b22a10646b357bb86a90eccd7c05b03817d1d8"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaBack_A_LOD1.fbx",
+     "bytes": 23452,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "0fd48d360905262055e1317a73c396ab2b3b95f1d2184c1704bdc61ada497651"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaBack_B.fbx",
+     "bytes": 24188,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "ad2384eca2581a545e8009f111ba78bf2335e4c562c2822c9e57bb110a484ce1"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaBack_B_LOD1.fbx",
+     "bytes": 23468,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "33e3fc6188bfbc91cb853ea433c6c7fe69a526448cb2803c41e4ffa35f07632c"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaBack_C.fbx",
+     "bytes": 24188,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "010ea0ffcf3d9f758dd55835310b796b523c362c418554c8c209a7313ba493a0"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaBack_C_LOD1.fbx",
+     "bytes": 23468,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "0ec60ef1050ea9bbd92b2b043220bed549a3e6c601846f0e6769cc08c19bc53a"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaBase.fbx",
+     "bytes": 32316,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "81ca99539b1d17135e59b9ed2f6480cbc74a08434a7318d2dba6fd35f8433098"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaBase_LOD1.fbx",
+     "bytes": 26796,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "49875381ba37a9ff34b6e4ebdee81f3a00a79cb31fedf06ce3e2f1cdeacdbc02"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaEndCap_A.fbx",
+     "bytes": 68236,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "eb8a751f3da20ab96edc20bbf80db5211e5c11a350d7a7c261de4eb171829996"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaEndCap_A_LOD1.fbx",
+     "bytes": 27276,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "1d64bb40e45ed1f901cf5cbec494fd2bdf68a76e018dfd12b79f58668ac9aeb2"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaEndCap_B.fbx",
+     "bytes": 71948,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "025920ac866542bf7c003ae6986caff824ad4d5dce0a11ad80871bd163fc63ad"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaEndCap_B_LOD1.fbx",
+     "bytes": 27292,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "3948b9845bb617842ec92a0e275cee7fe5b9f9e83ed13447e7f9d49132a3d229"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaEndCap_C.fbx",
+     "bytes": 65596,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "956c323ca393cd7229d80d122910a489e269a70246a9b3fd77af09af47a0d2a0"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaEndCap_C_LOD1.fbx",
+     "bytes": 27228,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "2537fcdc46ba6bc56a78f23b699506cce4e24f98ead16ee5eb11b47d494634fd"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaRun_A.fbx",
+     "bytes": 324508,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "56f23ed38393031ed079dfeec052833111ca432a4567f954a2492a12b3c0d8ef"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaRun_A_LOD1.fbx",
+     "bytes": 84204,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "5f4ade0c870d765430a7800051ce78d7170b165c54a0b258427b6cbce117a508"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaRun_B.fbx",
+     "bytes": 366492,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "aabb4428f17406bfa4860acdaccef47b47b9d20313e9b516b763ccd0dca0c221"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaRun_B_LOD1.fbx",
+     "bytes": 100732,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "2b1f16010a794b05bb49a104b9439507c574fe95cdcc3c50b1996dae9f2f54b1"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaRun_C.fbx",
+     "bytes": 311868,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "c303091791e59740eef0a3771ad9b37bd4a8e8ddc35df91655337c67acb0f519"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaRun_C_LOD1.fbx",
+     "bytes": 85292,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "f95f510338ceac238ef1f34ed9f62af7aa9d8f51bfe3edac5bb73b2459d1ebb2"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaShelf.fbx",
+     "bytes": 27500,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "8331ece87f85f9191cda350c1a0452b65b623f7022922ef59252fa01e629d907"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaShelfB.fbx",
+     "bytes": 27436,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "c0d1e0a943b982358721705f80077ffee5f94b0f2929b5d422ef1cd867695379"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaShelfB_LOD1.fbx",
+     "bytes": 26108,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "4ec6e930850724a85916edf27c63f618a04c7d4f26cbd7d0469fc57cb7275562"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaShelfCap.fbx",
+     "bytes": 27468,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "76884a6a2e8e822b6120f4d48a020bcef1d03ae29fb08978f25ad4ea1889a5f1"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaShelfCap_LOD1.fbx",
+     "bytes": 26444,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "1dd4d125cb7e4d568362acb5b15690159e4593102c317d23914c34fbb585d0f9"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaShelf_LOD1.fbx",
+     "bytes": 26204,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "58d74ef915ff2de4d614d31585c50b177f9d99e59538c1c567c99c2beaa8b891"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaUpright_A.fbx",
+     "bytes": 69692,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "e259e7c6d43ef26b6724c3efb5b59b4a4e5f1e8775076af1ac34e69ec8ebb349"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaUpright_A_LOD1.fbx",
+     "bytes": 23324,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "7dbe8ca5dcee8015b1b8b3fd55118881b2d1b61d85d5d0d5dd4f8c308d61e9d7"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaUpright_B.fbx",
+     "bytes": 73852,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "2a0c1f065443272730bddc791a915e25b9cc732efac6ff195f97fc334b8f61cd"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaUpright_B_LOD1.fbx",
+     "bytes": 23308,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "7de3deab85c1dddf35de6b090898473762e56f1b348ca1840474f694465c8d6b"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaUpright_C.fbx",
+     "bytes": 66972,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "d09c85c0cbda9d4bd42fc6179da2bef7d88e0cd14ca56f57a2424fc670f49f05"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/SM_CalicheLift_GondolaUpright_C_LOD1.fbx",
+     "bytes": 23308,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "4331358d0448df9bf3f489d6dffb2df1d9b27a4f13a57d348e035925b3f8aacc"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/T_CalicheLift_Gondola_BC.png",
+     "bytes": 8637875,
+     "mtime": "2026-12-07T23:45:04",
+     "sha256": "9bb6be9475e719068fee5d8ea1834892d431517d4443bd2c3977a86e269b7940"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/T_CalicheLift_Gondola_M.png",
+     "bytes": 198151,
+     "mtime": "2026-12-07T23:45:12",
+     "sha256": "c08c73fce3f4c6f67045a293d4c4c3fb8f35b9412f0b45e071bb61e8bceed575"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/T_CalicheLift_Gondola_N.png",
+     "bytes": 6701991,
+     "mtime": "2026-12-07T23:45:07",
+     "sha256": "01f6e0a355140b8cf5c73b8348b96b3550ae732c965d4a59717b4a67e5cf7af4"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/T_CalicheLift_Gondola_N_DX.png",
+     "bytes": 6701660,
+     "mtime": "2026-12-07T23:45:10",
+     "sha256": "a32b7e340a5a43d3760c868367fd75f7f11269c6a3f56578c89f7f01b562b64c"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/T_CalicheLift_Gondola_R.png",
+     "bytes": 3832151,
+     "mtime": "2026-12-07T23:45:12",
+     "sha256": "09cbdcc28e6452b152299606eb045f97c70af35c65bd22c7b95dd0bd79d7ff45"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/gondola.blend",
+     "bytes": 863011,
+     "mtime": "2026-12-07T23:57:49",
+     "sha256": "84061c5157418e05ac5bd7a53d5c61295b74c55aba8863b8fdc4876cf50ba398"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_blend_review.png",
+     "bytes": 811584,
+     "mtime": "2026-12-08T00:00:49",
+     "sha256": "88f55c98846cdb48bb9f241dc954765f25164c40a345d8e5e43d29819fb26915"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_blend_review_front.png",
+     "bytes": 191770,
+     "mtime": "2026-12-08T00:00:48",
+     "sha256": "aec599c25eb0dfe474e609478efc0084b7797c3c3d8e31bd817c4383bf52823b"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_blend_review_right.png",
+     "bytes": 192858,
+     "mtime": "2026-12-08T00:00:48",
+     "sha256": "0ec1cd12f9a588aeacf2565fa216ef8ad598a1a3ac33e48e5f8bc4c9f87578fd"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_blend_review_three_quarter.png",
+     "bytes": 228548,
+     "mtime": "2026-12-08T00:00:48",
+     "sha256": "43f0395e589e6addf4d7f22a99ef513644808b73b8c9a455ed70478a1cbb5e2e"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_blend_review_top.png",
+     "bytes": 202402,
+     "mtime": "2026-12-08T00:00:48",
+     "sha256": "c2ff21adfa2fa2c3c26c1aca9fb461bca41d629a1dd6eb712c3fc985b30e6715"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_fbx_SM_CalicheLift_GondolaEndCap_C_review.png",
+     "bytes": 765112,
+     "mtime": "2026-12-08T00:00:50",
+     "sha256": "344d2dc92a1e08fa73b6b45f89ed1c8200a581d7464eef187743b5f6366e46f8"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_fbx_SM_CalicheLift_GondolaEndCap_C_review_front.png",
+     "bytes": 213964,
+     "mtime": "2026-12-08T00:00:50",
+     "sha256": "fba83e40dcd596d9de686c1e91a4f9f06c013b2f147decbe0969ea39fea24599"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_fbx_SM_CalicheLift_GondolaEndCap_C_review_right.png",
+     "bytes": 174373,
+     "mtime": "2026-12-08T00:00:50",
+     "sha256": "325868fe75f16cb80382e9bf7c27f7cacbc77ae47e7ef8af19cef267ca007e3d"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_fbx_SM_CalicheLift_GondolaEndCap_C_review_three_quarter.png",
+     "bytes": 202407,
+     "mtime": "2026-12-08T00:00:50",
+     "sha256": "86795db405c7d0d3e7aa577d940f7cdff69a97a47b6f6e51543944f3ad9b2864"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_fbx_SM_CalicheLift_GondolaEndCap_C_review_top.png",
+     "bytes": 176744,
+     "mtime": "2026-12-08T00:00:50",
+     "sha256": "75a1afdb1e28f027103d6531853f0417c3a74b81bc483884120659686f317e21"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_fbx_SM_CalicheLift_GondolaRun_B_review.png",
+     "bytes": 871295,
+     "mtime": "2026-12-08T00:00:50",
+     "sha256": "f2219db947124765db03527bd6c5e0a8e1fea2193a801ec2de5d749b17aeaf10"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_fbx_SM_CalicheLift_GondolaRun_B_review_front.png",
+     "bytes": 230115,
+     "mtime": "2026-12-08T00:00:50",
+     "sha256": "d0311e74fece8b81bdfbe3c14a797f05d3b80d06741c27a7fa7ca33eb257116e"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_fbx_SM_CalicheLift_GondolaRun_B_review_right.png",
+     "bytes": 200029,
+     "mtime": "2026-12-08T00:00:50",
+     "sha256": "1bd675385469094ef89537a1958633b1d9efd57fd757e00ec1874c4d7cbbee38"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_fbx_SM_CalicheLift_GondolaRun_B_review_three_quarter.png",
+     "bytes": 243233,
+     "mtime": "2026-12-08T00:00:50",
+     "sha256": "d215ddd348d038385801b66b1449dfd18d071de1d8e98f319f35b514783b95c5"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_fbx_SM_CalicheLift_GondolaRun_B_review_top.png",
+     "bytes": 198687,
+     "mtime": "2026-12-08T00:00:50",
+     "sha256": "24aad224a2548a90e5e022c5f9581ef87e3a5cc0aab2adaf9682a0b638bb2336"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_fbx_SM_CalicheLift_GondolaShelf_review.png",
+     "bytes": 703324,
+     "mtime": "2026-12-08T00:00:51",
+     "sha256": "196b41312b8bae3e102bdf493e3b60884a8361da4c2dbc83f7a80d010b92d768"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_fbx_SM_CalicheLift_GondolaShelf_review_front.png",
+     "bytes": 159797,
+     "mtime": "2026-12-08T00:00:51",
+     "sha256": "ceea50f3e773c3d33b4026989057430ec1b594fa63fa902b3f36ca64d9c18907"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_fbx_SM_CalicheLift_GondolaShelf_review_right.png",
+     "bytes": 164893,
+     "mtime": "2026-12-08T00:00:51",
+     "sha256": "790e2f3d14ad5d6a7bb58e80194c8361ec6531b8817de3bc082ae015fe60185e"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_fbx_SM_CalicheLift_GondolaShelf_review_three_quarter.png",
+     "bytes": 181888,
+     "mtime": "2026-12-08T00:00:51",
+     "sha256": "e6a3804fea3845dc277e777588a937f6d317bc4972894e5a6add305be0b42428"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/gondola/out/qa/gondola_fbx_SM_CalicheLift_GondolaShelf_review_top.png",
+     "bytes": 203455,
+     "mtime": "2026-12-08T00:00:51",
+     "sha256": "41d08eea4121f8ca57fc24c872d275564ae2467da73745a73bf27d703df0308e"
+    }
+   ]
+  },
+  "cooler_wall": {
+   "tools": [
+    {
+     "path": "Tools/calicheservice/lift/cooler_wall/KILDER.md",
+     "bytes": 948,
+     "mtime": "2026-12-07T23:08:51",
+     "sha256": "3a07b7219dc6348ababc0da77adb859a1ff48d01c0089bbae2e83661981aa30a"
+    },
+    {
+     "path": "Tools/calicheservice/lift/cooler_wall/LICENSE.txt",
+     "bytes": 960,
+     "mtime": "2026-12-07T23:08:51",
+     "sha256": "a00d6a53fed54c7064839939820600d783b4f35a2e90b9fde6a6237b969c104e"
+    },
+    {
+     "path": "Tools/calicheservice/lift/cooler_wall/README.md",
+     "bytes": 7139,
+     "mtime": "2026-12-08T00:05:54",
+     "sha256": "09ef263e7fa70ccac0ba56b9bf4c915a85ce41a5c6356464592b9d1474d7f5ae"
+    },
+    {
+     "path": "Tools/calicheservice/lift/cooler_wall/build_cooler_wall.py",
+     "bytes": 9508,
+     "mtime": "2026-12-07T23:03:00",
+     "sha256": "b243e93ed887bdad3044c45f50693365847bf1678718208ab133d671adbc0d56"
+    },
+    {
+     "path": "Tools/calicheservice/lift/cooler_wall/cooler_geom.py",
+     "bytes": 27168,
+     "mtime": "2026-12-07T23:49:40",
+     "sha256": "0f9e5fd4251c3f361da8be056ac8e93f041dd46c5b8906193c8263eef4e01381"
+    },
+    {
+     "path": "Tools/calicheservice/lift/cooler_wall/import_cooler_wall.py",
+     "bytes": 3459,
+     "mtime": "2026-12-07T23:35:33",
+     "sha256": "d24ed4da999c5b9eb6bd38deaf087b3a6772abfcdc13a659d1e03216fb8ebced"
+    },
+    {
+     "path": "Tools/calicheservice/lift/cooler_wall/make_config.py",
+     "bytes": 8674,
+     "mtime": "2026-12-07T23:10:17",
+     "sha256": "d308f145158fdd71a31463d2c826aa649955f4550c96b2014fdc897f5a990c91"
+    },
+    {
+     "path": "Tools/calicheservice/lift/cooler_wall/materials.json",
+     "bytes": 1552,
+     "mtime": "2026-12-07T23:07:32",
+     "sha256": "eda934bae1a669abd2c7769707f16c716a6024bb7d8da77a45fa99f6b0819068"
+    },
+    {
+     "path": "Tools/calicheservice/lift/cooler_wall/paint_cooler.py",
+     "bytes": 20482,
+     "mtime": "2026-12-07T23:46:05",
+     "sha256": "25c5fedb231a6fe25d31c4d512f6a00409c9751f13a9a6dac01129d8e6211084"
+    },
+    {
+     "path": "Tools/calicheservice/lift/cooler_wall/preview_cooler.py",
+     "bytes": 5643,
+     "mtime": "2026-12-07T23:36:19",
+     "sha256": "f4c08891788e8b6096c961d9ae178f2a1686d4d66beaf2a906fd9d67eb706105"
+    },
+    {
+     "path": "Tools/calicheservice/lift/cooler_wall/run_all.sh",
+     "bytes": 1253,
+     "mtime": "2026-12-07T23:10:30",
+     "sha256": "7aab812300a7c92d68d865ec818ab3869752afc5e436bd76a26d81bb774572e9"
+    },
+    {
+     "path": "Tools/calicheservice/lift/cooler_wall/strip_for_qa.py",
+     "bytes": 812,
+     "mtime": "2026-12-07T23:32:34",
+     "sha256": "c978770230a5e93f55d4212972e598e153565a14fff8d6cee19cf2cb30dddd6a"
+    },
+    {
+     "path": "Tools/calicheservice/lift/cooler_wall/verify_cooler.py",
+     "bytes": 3015,
+     "mtime": "2026-12-07T23:08:36",
+     "sha256": "7d4be24b8f8f41464a1fed37ff61e1d0fec70f8a271658f9a1e12f6639f345bd"
+    }
+   ],
+   "config": {
+    "path": "Config/Props/caliche_lift/cooler_wall.json",
+    "bytes": 14329,
+    "mtime": "2026-12-07T23:53:47",
+    "sha256": "ba0ff52c1b3f747082550da79d77f9e1d80f05e6b598e74a316bd954b7128caf"
+   },
+   "kept_outside_git": [
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/cooler_wall/preview/cooler_wall_aapen.png",
+     "bytes": 837759,
+     "mtime": "2026-12-08T00:03:58",
+     "sha256": "3f49adcfea203d49b8dd5800c503fd245087403abba6f1b0e287ea60a63178b9"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/cooler_wall/preview/cooler_wall_ende.png",
+     "bytes": 766051,
+     "mtime": "2026-12-08T00:04:08",
+     "sha256": "0d925390f03bf213ac707598fecd3eab89b6b0c70e5741cfacfcaff174da4d5c"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/cooler_wall/preview/cooler_wall_front.png",
+     "bytes": 716104,
+     "mtime": "2026-12-08T00:03:21",
+     "sha256": "5c9b409ae47ff39794ac5c3428745c1101406c7b8e72d61d077b4c78e73ee49e"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/cooler_wall/preview/cooler_wall_full.png",
+     "bytes": 825595,
+     "mtime": "2026-12-08T00:04:19",
+     "sha256": "a7c54afc6d62a543ba1637cddbef34933d13268ec020cc010c858a9e3343c616"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/cooler_wall/preview/cooler_wall_kontaktark.png",
+     "bytes": 732052,
+     "mtime": "2026-12-08T00:05:02",
+     "sha256": "32143451bc0ae106ec1f187b64bd78b5765cf0d0c7073bfab497fd683521f2ec"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/cooler_wall/preview/cooler_wall_naer.png",
+     "bytes": 815347,
+     "mtime": "2026-12-08T00:03:47",
+     "sha256": "239b9b682c2840e00db6508d8c6a0b1117842d14815d171913b440d78fc5318d"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/cooler_wall/preview/cooler_wall_sokkel.png",
+     "bytes": 855670,
+     "mtime": "2026-12-08T00:04:31",
+     "sha256": "b6a1f13011cb787a5be5f1d1f28f49e59a620e7bca51e708c8d97e7692cd63bd"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/cooler_wall/preview/cooler_wall_trekvart.png",
+     "bytes": 805580,
+     "mtime": "2026-12-08T00:03:31",
+     "sha256": "21e20f50a60a10d6575588cf4bbfa2c34e1cbdd179211fe2ec28b1af0e6ebddc"
+    }
+   ],
+   "out": [
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/SM_CalicheLift_CoolerCase.fbx",
+     "bytes": 189116,
+     "mtime": "2026-12-07T23:53:21",
+     "sha256": "e0d578399a9f0949cab24741564d7443d83321891d1b771aca3a1680470e5a8d"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/SM_CalicheLift_CoolerCase_LOD1.fbx",
+     "bytes": 53932,
+     "mtime": "2026-12-07T23:53:21",
+     "sha256": "283ffbbd2d9a46e548941b8d24e7f644caf5f67fdaf8149baa7777f25f30e5bb"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/SM_CalicheLift_CoolerDoor.fbx",
+     "bytes": 50684,
+     "mtime": "2026-12-07T23:53:21",
+     "sha256": "076c565850c24a7aeec6e0c393ccc10c31fc381b51c12abdf46c870a2267e192"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/SM_CalicheLift_CoolerDoor_LOD1.fbx",
+     "bytes": 31788,
+     "mtime": "2026-12-07T23:53:21",
+     "sha256": "e913c5f0ad13b4f6711a0588151ece8cc9d1ddcbc7f9e0f6ad57fa8891460ddc"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/SM_CalicheLift_CoolerShelf.fbx",
+     "bytes": 45468,
+     "mtime": "2026-12-07T23:53:21",
+     "sha256": "48e11028e23323b080ccfdd8cded689bacbe4ed659eae16bcbff93ad4dd34dfb"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/SM_CalicheLift_CoolerShelf_LOD1.fbx",
+     "bytes": 31340,
+     "mtime": "2026-12-07T23:53:21",
+     "sha256": "344f0e570536fa716bd3dfaef8960f7db1c3f17becc66181aed06722683843a7"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/T_CalicheLift_Cooler_AO.png",
+     "bytes": 1477610,
+     "mtime": "2026-12-07T23:53:31",
+     "sha256": "df06586892214ed714b5ff72761b8071eae9a080e8271eb08ff906f6a7bec8d0"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/T_CalicheLift_Cooler_BC.png",
+     "bytes": 8393166,
+     "mtime": "2026-12-07T23:53:42",
+     "sha256": "6e537dedbcbc31ec317e84b73fdbd3f55e6e840b52f686b10f9d85029cd72f48"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/T_CalicheLift_Cooler_M.png",
+     "bytes": 401342,
+     "mtime": "2026-12-07T23:53:47",
+     "sha256": "234d1b4511b03b086761ae84ce3acb15d5962a8c713159296cbf3ef418c090e2"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/T_CalicheLift_Cooler_N.png",
+     "bytes": 5858328,
+     "mtime": "2026-12-07T23:53:44",
+     "sha256": "30ab15803c85b11ba69f4c6ff22bf1cddd4c7710099076a764368e4c2d2f8831"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/T_CalicheLift_Cooler_N_DX.png",
+     "bytes": 5858144,
+     "mtime": "2026-12-07T23:53:46",
+     "sha256": "3cbdeca97f592fe4ccdf140da52e47a3b5c28a942619d37d765ce6b9feade74d"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/T_CalicheLift_Cooler_R.png",
+     "bytes": 2942082,
+     "mtime": "2026-12-07T23:53:47",
+     "sha256": "fbb74687a8f951f84780b54d3d6f081a4de98d35d958cacede5d57057404dc02"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/cooler_wall.blend",
+     "bytes": 197691,
+     "mtime": "2026-12-07T23:53:31",
+     "sha256": "1537b195180ee8e499300973bfad1aaf271f71de1e3c9afc7f81796927c9f51b"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_blend_review.png",
+     "bytes": 732052,
+     "mtime": "2026-12-08T00:04:54",
+     "sha256": "32143451bc0ae106ec1f187b64bd78b5765cf0d0c7073bfab497fd683521f2ec"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_blend_review_front.png",
+     "bytes": 209255,
+     "mtime": "2026-12-08T00:04:53",
+     "sha256": "ea77ab7f2523132e71c8d8ce36d1cdd87ea66dd54cf7724ec422954058f12337"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_blend_review_right.png",
+     "bytes": 167920,
+     "mtime": "2026-12-08T00:04:53",
+     "sha256": "637002160fd21dd61027646084fd7466a18f6d271e5ca19e1e30faa54a9c7154"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_blend_review_three_quarter.png",
+     "bytes": 216749,
+     "mtime": "2026-12-08T00:04:54",
+     "sha256": "5361d59b1d426d749912e5202819c57fdca0212ca29e36205632eac76af9dcdc"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_blend_review_top.png",
+     "bytes": 166170,
+     "mtime": "2026-12-08T00:04:54",
+     "sha256": "ab190fc589de694fa86f202ecdca798f62e53548d4d968e57257e8c5a0bea50d"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_fbx_SM_CalicheLift_CoolerCase_review.png",
+     "bytes": 749263,
+     "mtime": "2026-12-08T00:04:54",
+     "sha256": "97a3fa1b8c77466694f3a6627dfe7807ab11eed54c3a1f17448f746ee14b81ee"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_fbx_SM_CalicheLift_CoolerCase_review_front.png",
+     "bytes": 219752,
+     "mtime": "2026-12-08T00:04:54",
+     "sha256": "f2b031d75d27f53929a824982e3a707d8526e17eaf4cf889175e538910639230"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_fbx_SM_CalicheLift_CoolerCase_review_right.png",
+     "bytes": 168038,
+     "mtime": "2026-12-08T00:04:54",
+     "sha256": "58307e1176f587526d8bb14a4e1bf28f5f140efc1f666f7603acbd32e743bc67"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_fbx_SM_CalicheLift_CoolerCase_review_three_quarter.png",
+     "bytes": 220215,
+     "mtime": "2026-12-08T00:04:54",
+     "sha256": "1de40ad3b79bd182f61f246eb59d7d3c7702df8e175f02c56756b12551c2419b"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_fbx_SM_CalicheLift_CoolerCase_review_top.png",
+     "bytes": 166653,
+     "mtime": "2026-12-08T00:04:54",
+     "sha256": "87582cfa003ad2a38415d9d80eebded32fbb323871d3d1052e778474551bc986"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_fbx_SM_CalicheLift_CoolerDoor_review.png",
+     "bytes": 640325,
+     "mtime": "2026-12-08T00:04:55",
+     "sha256": "439ff633e4a3f5a96fe82f5a3a2ad35653aa4c10f826d6812a3561ac570a618b"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_fbx_SM_CalicheLift_CoolerDoor_review_front.png",
+     "bytes": 200689,
+     "mtime": "2026-12-08T00:04:55",
+     "sha256": "986f8d1c284cc20ce2fd51339d829578ef9bb4cfe378e8f6ee98e825601e9b93"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_fbx_SM_CalicheLift_CoolerDoor_review_right.png",
+     "bytes": 145402,
+     "mtime": "2026-12-08T00:04:55",
+     "sha256": "c69f87aabbc6aff5c6ea38b3985720a46ee2b2577e8419e0a718780dc9da3aaf"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_fbx_SM_CalicheLift_CoolerDoor_review_three_quarter.png",
+     "bytes": 185376,
+     "mtime": "2026-12-08T00:04:55",
+     "sha256": "3d4c8c86ef444482a819c1bb07bf8934dfb2a7691f5355ee0225a881896bdd1f"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_fbx_SM_CalicheLift_CoolerDoor_review_top.png",
+     "bytes": 138972,
+     "mtime": "2026-12-08T00:04:55",
+     "sha256": "6e33fbd4986cf9c994be95c31edd33b1bfc9cdf2072d481a6c3bcd1f4735bfb0"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_fbx_SM_CalicheLift_CoolerShelf_review.png",
+     "bytes": 662264,
+     "mtime": "2026-12-08T00:04:56",
+     "sha256": "e272969c1084766ae4f1db86180c254d29fbd9e4c8dcdf2ab4f40d6bc03fc2ba"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_fbx_SM_CalicheLift_CoolerShelf_review_front.png",
+     "bytes": 160056,
+     "mtime": "2026-12-08T00:04:55",
+     "sha256": "022ebf697b7d1c112fdcbfd761aea0d2601d3e9cda4e13f89361f84ff13c06f6"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_fbx_SM_CalicheLift_CoolerShelf_review_right.png",
+     "bytes": 152310,
+     "mtime": "2026-12-08T00:04:55",
+     "sha256": "2d010ebb3091a2ffddfd8600b4ea158a97b32bcc5cebc8c0afc4f8ee087842c0"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_fbx_SM_CalicheLift_CoolerShelf_review_three_quarter.png",
+     "bytes": 189421,
+     "mtime": "2026-12-08T00:04:56",
+     "sha256": "ce2dfe04e4e20c9cda702a854b98a6f7b8d7505ead3f592b1fa35459ddfd7d66"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/cooler_wall/out/qa/cooler_wall_fbx_SM_CalicheLift_CoolerShelf_review_top.png",
+     "bytes": 186031,
+     "mtime": "2026-12-08T00:04:56",
+     "sha256": "14c3d4be72954d6027902c398b57bc0975a970cd755659355575133060a03cb3"
+    }
+   ]
+  },
+  "tube_fixture": {
+   "tools": [
+    {
+     "path": "Tools/calicheservice/lift/tube_fixture/KILDER.md",
+     "bytes": 410,
+     "mtime": "2026-12-07T23:13:16",
+     "sha256": "7596a4aa38dbe32e01c53547bbb28581281ed17798f780a360a31bfa8b0fedbd"
+    },
+    {
+     "path": "Tools/calicheservice/lift/tube_fixture/LICENSE.txt",
+     "bytes": 650,
+     "mtime": "2026-12-07T23:13:16",
+     "sha256": "3bd146081cacfa74969adf33783844927ee39411561be6ae8ee09f8ec84e0333"
+    },
+    {
+     "path": "Tools/calicheservice/lift/tube_fixture/README.md",
+     "bytes": 5206,
+     "mtime": "2026-12-07T23:13:16",
+     "sha256": "31f52e666e3b0713efbcb67458ae4f286a1ae80e72f8401c7306872d940145bd"
+    },
+    {
+     "path": "Tools/calicheservice/lift/tube_fixture/build_tube_fixture.py",
+     "bytes": 40812,
+     "mtime": "2026-12-07T23:09:13",
+     "sha256": "4d302b54c197b7ce18d3e5b05a3507636e865fd6d10da59c0d0254c5fd0426cd"
+    },
+    {
+     "path": "Tools/calicheservice/lift/tube_fixture/import_tube_fixture.py",
+     "bytes": 3395,
+     "mtime": "2026-12-07T23:09:13",
+     "sha256": "a5b5fc41823b65f8a72754ce52aa71c7eb99e4ab6bdd8c9065975b3a791ff510"
+    },
+    {
+     "path": "Tools/calicheservice/lift/tube_fixture/materials.json",
+     "bytes": 830,
+     "mtime": "2026-12-07T23:09:13",
+     "sha256": "8c17ea9bcbc57363f5a97e3dcfecdcee6ac263b2f47a9419150add9e2507d96d"
+    },
+    {
+     "path": "Tools/calicheservice/lift/tube_fixture/preview_tube_fixture.py",
+     "bytes": 3981,
+     "mtime": "2026-12-07T23:03:27",
+     "sha256": "7148d12199d64863eef9c85f2e8a5b43f305ff3288277489e8fef3bdbe45e2d7"
+    }
+   ],
+   "config": {
+    "path": "Config/Props/caliche_lift/tube_fixture.json",
+    "bytes": 16028,
+    "mtime": "2026-12-07T23:12:41",
+    "sha256": "debeb4abe81966584acd08a12af63e6df1f5c530fac87dafa0cc1bf4887cfeab"
+   },
+   "kept_outside_git": [
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/tube_fixture/preview/close.png",
+     "bytes": 619079,
+     "mtime": "2026-12-07T23:04:46",
+     "sha256": "fe46e991a56727267759ce680de95b08eb4ccf80058e4c591bb640b0fdfc4390"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/tube_fixture/preview/eye.png",
+     "bytes": 579887,
+     "mtime": "2026-12-07T23:05:05",
+     "sha256": "af47c3a866780a108218f72a81dc3e0ef183ecbd6515723339e14b7ae263f6ea"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/tube_fixture/preview/front.png",
+     "bytes": 539922,
+     "mtime": "2026-12-07T23:04:34",
+     "sha256": "e91f6ac270bbc3cfc35353f63291fd7465a7a42dae7227270ec7eae96530f507"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/tube_fixture/preview/threequarter.png",
+     "bytes": 616654,
+     "mtime": "2026-12-07T23:04:40",
+     "sha256": "d1c75f0e42a6731193d45cbd88252383c55607656478727dfcbfd82226bc3d8b"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/tube_fixture/preview/wrap.png",
+     "bytes": 605220,
+     "mtime": "2026-12-07T23:04:52",
+     "sha256": "e8a523bff9bba38a12ab9c864c7f47a4a6bd83e91658e0d8681789975886b809"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/tube_fixture/preview/wrapclose.png",
+     "bytes": 679025,
+     "mtime": "2026-12-07T23:05:00",
+     "sha256": "1e469e474f9c1e62aed82a50f885576dad74351b36339de8c90cc7d579bbcb46"
+    }
+   ],
+   "out": [
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/SM_CalicheLift_TubeLamp.fbx",
+     "bytes": 38812,
+     "mtime": "2026-12-07T23:13:30",
+     "sha256": "78b11ec070ba3ed06032c1013b9335fe295ffdefbede45c54be71ba4d55cf6d1"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/SM_CalicheLift_TubeLampDead.fbx",
+     "bytes": 38828,
+     "mtime": "2026-12-07T23:13:30",
+     "sha256": "0f51a7eb8fe3a386f805128a86c11017dcb8aaf9d4174f42deb443d4f08915b9"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/SM_CalicheLift_TubeLampFlicker.fbx",
+     "bytes": 38844,
+     "mtime": "2026-12-07T23:13:30",
+     "sha256": "7c7db93866a43fc36ca9d0c6044317e87b40737f44cb900dbf557ec138c6ccce"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/SM_CalicheLift_TubeStrip.fbx",
+     "bytes": 70252,
+     "mtime": "2026-12-07T23:13:30",
+     "sha256": "d94851534312ab66be2d62fed9121a9f54b4f089bf20d592a21ee63298829dea"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/SM_CalicheLift_TubeWrap.fbx",
+     "bytes": 88460,
+     "mtime": "2026-12-07T23:13:30",
+     "sha256": "322703fc3e7538ff8dc62849237e553d56dfa43ea37b8474b53888fdb29ff361"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/T_CalicheLift_Tube_BC.png",
+     "bytes": 1035369,
+     "mtime": "2026-12-07T23:13:30",
+     "sha256": "8616364618297e53a1b2e614c8bee4e49235701388927e8b409982ae84c69c8e"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/T_CalicheLift_Tube_M.png",
+     "bytes": 3341,
+     "mtime": "2026-12-07T23:13:30",
+     "sha256": "69d57f517655840278131fcabfdb4ee29ac73257c25f303a6649e333b269b8ca"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/T_CalicheLift_Tube_N.png",
+     "bytes": 128449,
+     "mtime": "2026-12-07T23:13:30",
+     "sha256": "dba5497d99f441a1a880923de04f22b260d3928e752654650e4c54f30aeda3c0"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/T_CalicheLift_Tube_N_DX.png",
+     "bytes": 128439,
+     "mtime": "2026-12-07T23:13:30",
+     "sha256": "d768a231753b4123a2f1714a9ac240610067a5797262c041c4cbec0dc0bc9c30"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/T_CalicheLift_Tube_R.png",
+     "bytes": 300022,
+     "mtime": "2026-12-07T23:13:30",
+     "sha256": "e6532adde44df65ac70e869121c684ca7a7e51393e4b77c67f1510398639e69b"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_blend_review.png",
+     "bytes": 646320,
+     "mtime": "2026-12-07T23:08:16",
+     "sha256": "ad708ac3c291e16429e251026ff7839867274437a1ef5a22b9d283d0551bfdb6"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_blend_review_front.png",
+     "bytes": 165276,
+     "mtime": "2026-12-07T23:08:15",
+     "sha256": "f90978de2f09a1e67d42c6e10674fae90353dd18fbbad3333b16531f99136533"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_blend_review_right.png",
+     "bytes": 158767,
+     "mtime": "2026-12-07T23:08:15",
+     "sha256": "f2758acca4e90b459d815b6d045d04a0e4e518ee966dd1d9b3c1e73f3b1e88f4"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_blend_review_three_quarter.png",
+     "bytes": 175299,
+     "mtime": "2026-12-07T23:08:15",
+     "sha256": "81f3d0e91a86175a2538a0a8481855660f6a56867654e9a0ab52af214f514ee4"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_blend_review_top.png",
+     "bytes": 167191,
+     "mtime": "2026-12-07T23:08:15",
+     "sha256": "739798da92c58079f77a4cf1d5285cd8b96796fa90972846e3519dfb03f9c14f"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_fbx_SM_CalicheLift_TubeLamp_review.png",
+     "bytes": 591996,
+     "mtime": "2026-12-07T23:08:16",
+     "sha256": "831ed61258994ed9687cdb7e08d26caa85ace40f01764fb25b2b93e4d69ebabb"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_fbx_SM_CalicheLift_TubeLamp_review_front.png",
+     "bytes": 152443,
+     "mtime": "2026-12-07T23:08:16",
+     "sha256": "eb30756ac8363659f939ba553e34b493ffcbc7a3d2c3fb21d8e69ea0206b3036"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_fbx_SM_CalicheLift_TubeLamp_review_right.png",
+     "bytes": 150666,
+     "mtime": "2026-12-07T23:08:16",
+     "sha256": "f911a0bfd48fa6a7b67bc7635458013ddc32ac6f65dea4d3148ac4239b30bbbd"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_fbx_SM_CalicheLift_TubeLamp_review_three_quarter.png",
+     "bytes": 158845,
+     "mtime": "2026-12-07T23:08:16",
+     "sha256": "a33cc0d64874d68b5850fb754d256d84341a9ccac38c73c9f4880e4737bb0a5d"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_fbx_SM_CalicheLift_TubeLamp_review_top.png",
+     "bytes": 152414,
+     "mtime": "2026-12-07T23:08:16",
+     "sha256": "9a3b15d206b18d6fe3edfa8b5afe367219c8697d7f5b135f2404fd099f8c6aae"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_fbx_SM_CalicheLift_TubeStrip_review.png",
+     "bytes": 629572,
+     "mtime": "2026-12-07T23:08:16",
+     "sha256": "830ab62fbd05a9f1858d6b700eb218b6a964fb0b04ae573f87ba7090ab87c1f6"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_fbx_SM_CalicheLift_TubeStrip_review_front.png",
+     "bytes": 158550,
+     "mtime": "2026-12-07T23:08:16",
+     "sha256": "dc3c25ebf86aad0a7d3757e3eac7aa5b17ee2019d219298f43c24a8e128bc8a0"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_fbx_SM_CalicheLift_TubeStrip_review_right.png",
+     "bytes": 155933,
+     "mtime": "2026-12-07T23:08:16",
+     "sha256": "4eefefae9c871f959f7ec629b44e93bf8400d7e3e32dcd42ac3a37f70d2a5682"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_fbx_SM_CalicheLift_TubeStrip_review_three_quarter.png",
+     "bytes": 168090,
+     "mtime": "2026-12-07T23:08:16",
+     "sha256": "db5675d276d05c7357de53cbf5e62eef390433c336608f1285b57d09930a98ac"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_fbx_SM_CalicheLift_TubeStrip_review_top.png",
+     "bytes": 166560,
+     "mtime": "2026-12-07T23:08:16",
+     "sha256": "d5047ae5bc66e86b84453989ac01be4668405ac37eda425231e07302c1e2c21a"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_fbx_SM_CalicheLift_TubeWrap_review.png",
+     "bytes": 649423,
+     "mtime": "2026-12-07T23:08:16",
+     "sha256": "e05aa5fe5132cb539025db855a3201414b2c5876bbaf12d2222faae8cb806058"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_fbx_SM_CalicheLift_TubeWrap_review_front.png",
+     "bytes": 164191,
+     "mtime": "2026-12-07T23:08:16",
+     "sha256": "0b2664e757d87463773a74d9744e513e41a56195711b8c13433bc81ef7eb1270"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_fbx_SM_CalicheLift_TubeWrap_review_right.png",
+     "bytes": 158610,
+     "mtime": "2026-12-07T23:08:16",
+     "sha256": "873454b16b587c667a1e5780f8b263e06a5bd69e0ebca97f5d586036c6e0d6f8"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_fbx_SM_CalicheLift_TubeWrap_review_three_quarter.png",
+     "bytes": 175000,
+     "mtime": "2026-12-07T23:08:16",
+     "sha256": "8843f3445db73b734007b166046ffed233b6c3193152a230bc3108facd5fbc57"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/qa/tube_fixture_fbx_SM_CalicheLift_TubeWrap_review_top.png",
+     "bytes": 171751,
+     "mtime": "2026-12-07T23:08:16",
+     "sha256": "94b24e65c9e05ea1d3ffc9cbc2cc70897bc8e07a35a2aae6125fcd7a3caba1e2"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/tube_fixture/out/tube_fixture.blend",
+     "bytes": 145922,
+     "mtime": "2026-12-07T23:13:30",
+     "sha256": "ddf93aa0456c10ec069f71f4f05804efe661b234c25adaefc9eba942fcd91171"
+    }
+   ]
+  },
+  "yard_bin": {
+   "tools": [
+    {
+     "path": "Tools/calicheservice/lift/yard_bin/KILDER.md",
+     "bytes": 1338,
+     "mtime": "2026-12-07T23:17:15",
+     "sha256": "56660d7deb7a8fc8ed1b06d17c3167d1392c3e5b1c7c2e12381ff61f758865e5"
+    },
+    {
+     "path": "Tools/calicheservice/lift/yard_bin/LICENSE.txt",
+     "bytes": 1420,
+     "mtime": "2026-12-07T23:17:15",
+     "sha256": "7dc9bc69958074e62fe30730a4b71f5b291f558c8ba2025a37dde719291d56ab"
+    },
+    {
+     "path": "Tools/calicheservice/lift/yard_bin/README.md",
+     "bytes": 7517,
+     "mtime": "2026-12-08T00:03:08",
+     "sha256": "bfc09d3c8a2aefc3ba3a4d1d69605ab84229806658256b1e639c9df5e5b38e02"
+    },
+    {
+     "path": "Tools/calicheservice/lift/yard_bin/build_yard_bin.py",
+     "bytes": 47618,
+     "mtime": "2026-12-07T23:59:49",
+     "sha256": "a9d61e0e4ff8bdcac087211a6b16be6df6aa2c71e024d46ad495ad4be0317f2a"
+    },
+    {
+     "path": "Tools/calicheservice/lift/yard_bin/import_yard_bin.py",
+     "bytes": 2974,
+     "mtime": "2026-12-07T22:57:24",
+     "sha256": "2d40891da7b41cc518dd5c28166986ddc256a4d7a7050c37d97853449ace3016"
+    },
+    {
+     "path": "Tools/calicheservice/lift/yard_bin/make_sign_mask.py",
+     "bytes": 1446,
+     "mtime": "2026-12-07T22:51:51",
+     "sha256": "a1f953427cf7acb661fbf4bda2dc7f69f634f9b7e551406508e85014b47bb5ab"
+    },
+    {
+     "path": "Tools/calicheservice/lift/yard_bin/materials.json",
+     "bytes": 436,
+     "mtime": "2026-12-07T22:57:24",
+     "sha256": "259da672284398de0d9e5383ec52a473dba653f4b0473ea9919bc20aba44203f"
+    }
+   ],
+   "config": {
+    "path": "Config/Props/caliche_lift/yard_bin.json",
+    "bytes": 4086,
+    "mtime": "2026-12-07T23:56:20",
+    "sha256": "e75a4509214d323ddf5a8f31dd21de508ef213cd95f81b13b7a6070fdbdce03f"
+   },
+   "kept_outside_git": [
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/yard_bin/preview/aapen.png",
+     "bytes": 789760,
+     "mtime": "2026-12-08T00:02:39",
+     "sha256": "d22082f56d1cf9b25f3740db05a5a91c14b23e470a6156e2ab8e6047b9198a12"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/yard_bin/preview/front.png",
+     "bytes": 692606,
+     "mtime": "2026-12-08T00:02:25",
+     "sha256": "7efe856ba4a2339948cb09da26e128716cdf6390b351ec774b2789298c6f6e17"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/yard_bin/preview/lokk.png",
+     "bytes": 775906,
+     "mtime": "2026-12-08T00:02:49",
+     "sha256": "f7d3f8a02854c1734c92546061fb19d0350ad35225ea7e9f4b433b6b89100468"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/yard_bin/preview/naer.png",
+     "bytes": 759083,
+     "mtime": "2026-12-08T00:02:34",
+     "sha256": "2333654703c7027a4fde1b3ae6c8838f30c51682d8697d51bb9c35640a9892e5"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/yard_bin/preview/natt.png",
+     "bytes": 778514,
+     "mtime": "2026-12-08T00:02:44",
+     "sha256": "5c6dc5117211be35f9b7c5bba256dce2f77cada34c76212e1e8af01f7b546884"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/yard_bin/preview/trekvart.png",
+     "bytes": 693425,
+     "mtime": "2026-12-08T00:02:29",
+     "sha256": "7e4a6dec23b24a85b9162a34e12d8b84af2eabc4cac01bb453712927763ea227"
+    },
+    {
+     "path": "/home/tom/scratch-bm/wt-lift/unreal/Signal47/Tools/calicheservice/lift/yard_bin/sign_mask.png",
+     "bytes": 14535,
+     "mtime": "2026-12-07T22:51:52",
+     "sha256": "b21265ade44924a44d0ca476c3e00a0d99150081faa442858d44caa431bd092b"
+    }
+   ],
+   "out": [
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/SM_CalicheLift_YardBinBody.fbx",
+     "bytes": 310300,
+     "mtime": "2026-12-08T00:01:22",
+     "sha256": "537a5a2fac5347507481921a7ec3f74bedf0ab891778b2ec17aba0e7fcb6c94e"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/SM_CalicheLift_YardBinBody_LOD1.fbx",
+     "bytes": 186972,
+     "mtime": "2026-12-08T00:01:22",
+     "sha256": "36b3bb4c342d0fca606f35e6f388f352975a536f54f78bb0f502766da8b569b1"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/SM_CalicheLift_YardBinLid.fbx",
+     "bytes": 130844,
+     "mtime": "2026-12-08T00:01:22",
+     "sha256": "b7264c8832fba72be51af9ff310bcf4bd827050e6cf8915ad7f6187640a382f8"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/SM_CalicheLift_YardBinLid_LOD1.fbx",
+     "bytes": 81388,
+     "mtime": "2026-12-08T00:01:22",
+     "sha256": "ef7d5f1de258efdc56c7bd2f3a755b9ac2436f375f696ec44c71bd714a4ff8b7"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/T_CalicheLift_YardBin_AO.png",
+     "bytes": 1595300,
+     "mtime": "2026-12-08T00:02:17",
+     "sha256": "7d14f1d7c56ed8b3846625cfc8d5110a6ffcad44db58bd9c2aa032394323b8dd"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/T_CalicheLift_YardBin_BC.png",
+     "bytes": 5576148,
+     "mtime": "2026-12-08T00:02:17",
+     "sha256": "a44d1b000c77e5c24a80d434cabe3f8929fa6ebdc27f00b89508975dde8c6e95"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/T_CalicheLift_YardBin_BC_NoText.png",
+     "bytes": 5546418,
+     "mtime": "2026-12-08T00:02:18",
+     "sha256": "32b2373fa39b2c1ca5a0f2aff7028d5bda1ec45edbd0c7730d4eb9ad47fc40cb"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/T_CalicheLift_YardBin_M.png",
+     "bytes": 178289,
+     "mtime": "2026-12-08T00:02:18",
+     "sha256": "4ee9d560cda85b76bf520a1a8f7d2f6ebbd88c3694f68ac2a7e97f2fa9ada082"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/T_CalicheLift_YardBin_N.png",
+     "bytes": 3998422,
+     "mtime": "2026-12-08T00:02:19",
+     "sha256": "925600c160eecf469ccfc27740d22ad35ada317f0daf6cac9f60aea22c795d45"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/T_CalicheLift_YardBin_N_DX.png",
+     "bytes": 3998485,
+     "mtime": "2026-12-08T00:02:20",
+     "sha256": "17ce3ddd9d60be2f81dc7e907bf4fe3d3a6fa16c8dc851498bf9a668d435df30"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/T_CalicheLift_YardBin_R.png",
+     "bytes": 2222694,
+     "mtime": "2026-12-08T00:02:18",
+     "sha256": "ef3516c28c57b2f3cf65984ff905077c665c6326cfbedd5af70714b1218071f3"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/qa/yard_bin_blend_review.png",
+     "bytes": 673946,
+     "mtime": "2026-12-07T23:59:16",
+     "sha256": "2a85ce6afaae1cea9e287bd05624d888b142651efcdd1524991b40899d0f5881"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/qa/yard_bin_blend_review_front.png",
+     "bytes": 140165,
+     "mtime": "2026-12-07T23:59:15",
+     "sha256": "d7322d26ce311648787bca6f8a94a5445454beba6532615936ec59f05963642b"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/qa/yard_bin_blend_review_right.png",
+     "bytes": 158325,
+     "mtime": "2026-12-07T23:59:16",
+     "sha256": "b35ecb1248131b6abb70733c8a2687e1f2411128b05a17da0cf3ddd1ec18568e"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/qa/yard_bin_blend_review_three_quarter.png",
+     "bytes": 184485,
+     "mtime": "2026-12-07T23:59:16",
+     "sha256": "8bdb441fd3f329fda9413c6d4a777a9e1a6d8cb2f2b2c90994a538bca203470e"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/qa/yard_bin_blend_review_top.png",
+     "bytes": 178193,
+     "mtime": "2026-12-07T23:59:16",
+     "sha256": "49a3be2785822182cc38624eab2aa842b593ceb9aa7cdda3114f330c00ac5640"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/qa/yard_bin_fbx_SM_CalicheLift_YardBinBody_review.png",
+     "bytes": 678757,
+     "mtime": "2026-12-07T23:59:16",
+     "sha256": "577a057d1b10e03c3cb4e15e0115afdc9dbec85fcf28320ea361e8a0cfb777c7"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/qa/yard_bin_fbx_SM_CalicheLift_YardBinBody_review_front.png",
+     "bytes": 140362,
+     "mtime": "2026-12-07T23:59:16",
+     "sha256": "3daa2f99d491ee87aafb05bc44971f3239115cb8f1294fba48368fdb8a328628"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/qa/yard_bin_fbx_SM_CalicheLift_YardBinBody_review_right.png",
+     "bytes": 157006,
+     "mtime": "2026-12-07T23:59:16",
+     "sha256": "dd722d30b1ffe9783f6a643e50223ac7b6a23d7f3bd1d7ff6e0dc02701f8ec11"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/qa/yard_bin_fbx_SM_CalicheLift_YardBinBody_review_three_quarter.png",
+     "bytes": 188619,
+     "mtime": "2026-12-07T23:59:16",
+     "sha256": "292cd4aa1ea2dc6fd90d28dbbf39fee3c1a506184ec5815d719da4ef89baf48e"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/qa/yard_bin_fbx_SM_CalicheLift_YardBinBody_review_top.png",
+     "bytes": 181792,
+     "mtime": "2026-12-07T23:59:16",
+     "sha256": "a5197909d603d3c330f6623d8268e65f49c5afbbfe05151ca99d3cf8a8d5ba6f"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/qa/yard_bin_fbx_SM_CalicheLift_YardBinLid_review.png",
+     "bytes": 477163,
+     "mtime": "2026-12-07T23:59:16",
+     "sha256": "8d0c34cdc92eacf098752cce075ef848c5ca5e86daf0d2963ba300e834937ff9"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/qa/yard_bin_fbx_SM_CalicheLift_YardBinLid_review_front.png",
+     "bytes": 81871,
+     "mtime": "2026-12-07T23:59:16",
+     "sha256": "96ef4aafa910d2d51f759dfd2dbf782ab37e60c64c58a386cc66007d0bb7b96c"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/qa/yard_bin_fbx_SM_CalicheLift_YardBinLid_review_right.png",
+     "bytes": 79161,
+     "mtime": "2026-12-07T23:59:16",
+     "sha256": "b208f0aff0511bc21d347eddab3c3ff525f4a00494fe30cda7307f059c0de665"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/qa/yard_bin_fbx_SM_CalicheLift_YardBinLid_review_three_quarter.png",
+     "bytes": 118004,
+     "mtime": "2026-12-07T23:59:16",
+     "sha256": "3fad665ee47acb9e3b74ee018e8b6deea43b0ffe3c80e679ea22a1f6d1c2600d"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/qa/yard_bin_fbx_SM_CalicheLift_YardBinLid_review_top.png",
+     "bytes": 171310,
+     "mtime": "2026-12-07T23:59:16",
+     "sha256": "141fa715e6f7eb26c49c7fc565ebf98322eb86dcc22774ffc38d1fc93b86fa48"
+    },
+    {
+     "path": "/home/tom/scratch-bm/night-20261207/lift/yard_bin/out/yard_bin.blend",
+     "bytes": 394449,
+     "mtime": "2026-12-08T00:01:22",
+     "sha256": "fba1f9e2383114bdbd793f5a8103c801377201a71f755ec1308cb6f873bebbcb"
+    }
+   ]
+  }
+ }
+}

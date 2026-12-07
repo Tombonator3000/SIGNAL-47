@@ -1,0 +1,41 @@
+[
+ {
+  "name": "M_CalicheLift_CoolerFrame",
+  "base_color": [1, 1, 1, 1],
+  "roughness": 0.5,
+  "metallic": 0.0,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "texture_tint_linear": [1, 1, 1],
+  "textures": {
+   "base_color": "T_CalicheLift_Cooler_BC.png",
+   "normal": "T_CalicheLift_Cooler_N_DX.png",
+   "roughness": "T_CalicheLift_Cooler_R.png",
+   "metallic": "T_CalicheLift_Cooler_M.png"
+  },
+  "note": "Kasse, karm, hyller og beslag. import_recipe.material() setter flip_green_channel = False, derfor DirectX-kartet (N_DX). T_CalicheLift_Cooler_N.png er samme kart i OpenGL (+Y) som planen ber om."
+ },
+ {
+  "name": "M_CoolerLit",
+  "base_color": [1, 1, 1, 1],
+  "roughness": 0.3,
+  "metallic": 0.0,
+  "specular": 0.5,
+  "emission": [0.91, 0.94, 1.0, 1],
+  "emission_strength": 3.2,
+  "textures": {
+   "base_color": "T_CalicheLift_Cooler_BC.png"
+  },
+  "note": "Lysrørene bak karmstolpene og lysskiltet i overskriften. Navnet inneholder CoolerLit og materialet har EmissiveFactor, som StepExposure (S47StationLook.cpp:855) leter etter. Gløden er BC ganget med EmissiveFactor, så det røde trykket på skiltet lyser rødt. Verdien 3,2 og fargen er den samme som kildens M_CoolerLit (gs_interior.py:32)."
+ },
+ {
+  "name": "M_CalicheLift_CoolerGlass",
+  "base_color": [0.55, 0.62, 0.64, 1],
+  "roughness": 0.05,
+  "metallic": 0.0,
+  "specular": 0.5,
+  "alpha": 0.16,
+  "two_sided": true,
+  "note": "Ett glassplan per dør, gjennomsiktig (BLEND) med samme alfa som kildens M_GlassClear. Uten tekstur. Må prøves i spillet for Lumen-støy."
+ }
+]

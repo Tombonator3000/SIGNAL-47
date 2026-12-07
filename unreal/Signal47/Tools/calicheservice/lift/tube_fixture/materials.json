@@ -1,0 +1,34 @@
+[
+ {
+  "name": "M_CalicheLift_Tube",
+  "base_color": [0.8, 0.77, 0.66, 1.0],
+  "roughness": 0.45,
+  "metallic": 0.0,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "normal_convention": "DirectX",
+  "textures": {
+   "base_color": "T_CalicheLift_Tube_BC.png",
+   "normal": "T_CalicheLift_Tube_N_DX.png",
+   "roughness": "T_CalicheLift_Tube_R.png",
+   "metallic": "T_CalicheLift_Tube_M.png"
+  }
+ },
+ {
+  "name": "M_CalicheLift_Prism",
+  "base_color": [0.9, 0.84, 0.66, 1.0],
+  "roughness": 0.25,
+  "metallic": 0.0,
+  "specular": 0.5,
+  "alpha": 0.55,
+  "two_sided": true,
+  "normal_strength": 1.0,
+  "normal_convention": "DirectX",
+  "textures": {
+   "base_color": "T_CalicheLift_Tube_BC.png",
+   "normal": "T_CalicheLift_Tube_N_DX.png",
+   "roughness": "T_CalicheLift_Tube_R.png",
+   "metallic": "T_CalicheLift_Tube_M.png"
+  }
+ }
+]

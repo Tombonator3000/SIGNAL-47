@@ -1,0 +1,3648 @@
+{
+ "name": "gondola",
+ "cvar": "s47.look.GasModels.Gondola",
+ "master_cvar": "s47.look.GasModels",
+ "unreal_dir": "/Game/CalicheService/Lift/Gondola",
+ "source": "unreal/Signal47/Tools/calicheservice/lift/gondola/build_gondola.py",
+ "out_dir": "~/scratch-bm/night-20261207/lift/gondola/out",
+ "units": "meter; FBX: 1 enhet = 1 m (FBX_SCALE_UNITS), forward -Y, up Z",
+ "axes": "Blender X = bylokal +x, Blender Y = bylokal -z, Blender Z = opp. Etter FBX-import: Unreal X = x, Y = z (speilet Blender-Y), Z = opp. yaw_unreal_deg = -yaw_blender_deg.",
+ "three_world": "x = bylokal x + 8000, y = høyde, z = bylokal z (som placement.json three_world)",
+ "floor_y": 5.4455,
+ "floor_y_game": 5.446,
+ "material": {
+  "slot": "M_CalicheLift_Gondola",
+  "row": "materials.json",
+  "textures": {
+   "base_color": "T_CalicheLift_Gondola_BC.png",
+   "normal_opengl": "T_CalicheLift_Gondola_N.png",
+   "normal_directx": "T_CalicheLift_Gondola_N_DX.png",
+   "roughness": "T_CalicheLift_Gondola_R.png",
+   "metallic": "T_CalicheLift_Gondola_M.png"
+  },
+  "size_px": 4096,
+  "px_per_m": 1024.0,
+  "px_per_m_undersides": 512.0,
+  "tint": "TextureTint (MID) per løp fra runs.<R>.texture_tint_linear; A lysest, B mest beige, C mellom"
+ },
+ "use": "Enklest: de tre ferdige løpene (runs.<R>.mesh, yaw 0, én UCX-boks hver). Modulene (modules + runs.<R>.instances) er de samme flatene som egne mesh, til instansering eller når hyller skal flyttes.",
+ "facing_grid": {
+  "facing_width": 0.11,
+  "facings_per_deck": 8,
+  "facing_depth_shelf": 0.39,
+  "facing_depth_base": 0.41,
+  "facing_depth_cap_shelf": 0.25,
+  "facing_depth_cap_base": 0.27,
+  "rule": "Facing k (0..7) har midten i first_facing_front_left_* + along * (k + 0.5) * facing_width; varen står med forkanten på den linja og går inn langs -out. top_y er dekkets overside.",
+  "price_strip": {
+   "height": 0.032,
+   "top_over_deck": 0.0018,
+   "centre_below_deck": 0.015,
+   "in_front_of_facing_line_shelf": 0.0235,
+   "paper_height": 0.021,
+   "note": "Skinna sitter på hvert dekks forkant, også bunndekket. Papirfeltet er 21 mm høyt og ligger 2 mm inne i skinna."
+  }
+ },
+ "stock_display": {
+  "run": "C",
+  "cap": "east",
+  "decks": [
+   "C-E-L0",
+   "C-E-L1",
+   "C-E-L2"
+  ],
+  "heights_over_floor": [
+   0.12,
+   0.44,
+   0.76
+  ],
+  "aim_x_three_world": 7977.62,
+  "cap_shelf_front_x_town": -22.29,
+  "cap_base_front_x_town": -22.26
+ },
+ "lod": {
+  "files": "egne *_LOD1.fbx (import_recipe.import_lod_same_frame)",
+  "screen_sizes": [
+   1.0,
+   0.3
+  ],
+  "note": "LOD1 er ca. 20 % av LOD0: hullradene er skåret geometri i LOD0 og bare malt i LOD1; silhuetten er lik."
+ },
+ "collision": {
+  "type": "én UCX-boks per løpsmesh, 2.49 x 0.956 m, fra gulv til toppdekk",
+  "modules": "ingen UCX; bruk løpets boks eller gangrektanglene i town.json"
+ },
+ "runs": {
+  "A": {
+   "mesh": "SM_CalicheLift_GondolaRun_A",
+   "lod1": "SM_CalicheLift_GondolaRun_A_LOD1",
+   "collision": "UCX_SM_CalicheLift_GondolaRun_A_01",
+   "at_town": [
+    -23.505,
+    5.4455,
+    2068.75
+   ],
+   "at_three_world": [
+    7976.495,
+    5.4455,
+    2068.75
+   ],
+   "yaw_unreal_deg": 0,
+   "top_over_floor": 1.45,
+   "overstock_surface_over_floor": 1.48,
+   "tris": 10000,
+   "tris_lod1": 1968,
+   "size_m": [
+    2.49,
+    0.96,
+    1.525
+   ],
+   "texture_tint_linear": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "footprint_town": {
+    "x": [
+     -24.75,
+     -22.26
+    ],
+    "z": [
+     2068.27,
+     2069.23
+    ]
+   },
+   "collision_box_town": {
+    "x": [
+     -24.75,
+     -22.26
+    ],
+    "z": [
+     2068.272,
+     2069.228
+    ],
+    "y": [
+     5.4455,
+     6.9255
+    ]
+   },
+   "walk_rect_station_local": [
+    -8.124,
+    -5.574,
+    3.363,
+    4.323
+   ],
+   "deck_levels_over_floor": {
+    "south": [
+     0.12,
+     0.42,
+     0.74,
+     1.06
+    ],
+    "north": [
+     0.12,
+     0.42,
+     0.74,
+     1.06
+    ],
+    "west_cap": [
+     0.12,
+     0.5,
+     0.88
+    ],
+    "east_cap": [
+     0.12,
+     0.5,
+     0.88
+    ]
+   },
+   "strip": {
+    "materials": [
+     "M_ShelfCream",
+     "M_Channel",
+     "M_Pegboard"
+    ],
+    "keep": [
+     "M_Goods",
+     "M_Cardboard",
+     "M_PackWhite",
+     "M_BagOrange",
+     "M_PackGold",
+     "M_CanTop",
+     "M_GlassBrown",
+     "M_GlassGreen",
+     "kortmaterialene"
+    ],
+    "box_three_world": {
+     "min": [
+      7975.238,
+      5.4405,
+      2068.26
+     ],
+     "max": [
+      7977.752,
+      6.9505,
+      2069.24
+     ]
+    }
+   },
+   "instances": [
+    {
+     "mesh": "SM_CalicheLift_GondolaBase",
+     "at_three_world": [
+      7976.0375,
+      5.4455,
+      2068.75
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaBack_A",
+     "at_three_world": [
+      7976.0375,
+      5.4455,
+      2068.75
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.0375,
+      5.8655,
+      2068.71
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.0375,
+      6.1855,
+      2068.71
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.0375,
+      6.5055,
+      2068.71
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.0375,
+      5.8655,
+      2068.79
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.0375,
+      6.1855,
+      2068.79
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.0375,
+      6.5055,
+      2068.79
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaBase",
+     "at_three_world": [
+      7976.9525,
+      5.4455,
+      2068.75
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaBack_A",
+     "at_three_world": [
+      7976.9525,
+      5.4455,
+      2068.75
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.9525,
+      5.8655,
+      2068.71
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.9525,
+      6.1855,
+      2068.71
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.9525,
+      6.5055,
+      2068.71
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.9525,
+      5.8655,
+      2068.79
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.9525,
+      6.1855,
+      2068.79
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.9525,
+      6.5055,
+      2068.79
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaUpright_A",
+     "at_three_world": [
+      7975.58,
+      5.4455,
+      2068.75
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaUpright_A",
+     "at_three_world": [
+      7976.495,
+      5.4455,
+      2068.75
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaUpright_A",
+     "at_three_world": [
+      7977.41,
+      5.4455,
+      2068.75
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaEndCap_A",
+     "at_three_world": [
+      7975.58,
+      5.4455,
+      2068.75
+     ],
+     "yaw_blender_deg": 90,
+     "yaw_unreal_deg": -90
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfCap",
+     "at_three_world": [
+      7975.55,
+      5.9455,
+      2068.75
+     ],
+     "yaw_blender_deg": 90,
+     "yaw_unreal_deg": -90
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfCap",
+     "at_three_world": [
+      7975.55,
+      6.3255,
+      2068.75
+     ],
+     "yaw_blender_deg": 90,
+     "yaw_unreal_deg": -90
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaEndCap_A",
+     "at_three_world": [
+      7977.41,
+      5.4455,
+      2068.75
+     ],
+     "yaw_blender_deg": -90,
+     "yaw_unreal_deg": 90
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfCap",
+     "at_three_world": [
+      7977.44,
+      5.9455,
+      2068.75
+     ],
+     "yaw_blender_deg": -90,
+     "yaw_unreal_deg": 90
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfCap",
+     "at_three_world": [
+      7977.44,
+      6.3255,
+      2068.75
+     ],
+     "yaw_blender_deg": -90,
+     "yaw_unreal_deg": 90
+    }
+   ],
+   "decks": [
+    {
+     "id": "A-S1-L0",
+     "kind": "base",
+     "top_y": 5.5655,
+     "height_over_floor": 0.12,
+     "first_facing_front_left_town": [
+      -24.4025,
+      5.5655,
+      2068.285
+     ],
+     "first_facing_front_left_three_world": [
+      7975.5975,
+      5.5655,
+      2068.285
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.41,
+     "facings": 8
+    },
+    {
+     "id": "A-S1-L1",
+     "kind": "shelf",
+     "top_y": 5.8655,
+     "height_over_floor": 0.42,
+     "first_facing_front_left_town": [
+      -24.4025,
+      5.8655,
+      2068.305
+     ],
+     "first_facing_front_left_three_world": [
+      7975.5975,
+      5.8655,
+      2068.305
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "A-S1-L2",
+     "kind": "shelf",
+     "top_y": 6.1855,
+     "height_over_floor": 0.74,
+     "first_facing_front_left_town": [
+      -24.4025,
+      6.1855,
+      2068.305
+     ],
+     "first_facing_front_left_three_world": [
+      7975.5975,
+      6.1855,
+      2068.305
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "A-S1-L3",
+     "kind": "shelf",
+     "top_y": 6.5055,
+     "height_over_floor": 1.06,
+     "first_facing_front_left_town": [
+      -24.4025,
+      6.5055,
+      2068.305
+     ],
+     "first_facing_front_left_three_world": [
+      7975.5975,
+      6.5055,
+      2068.305
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "A-N1-L0",
+     "kind": "base",
+     "top_y": 5.5655,
+     "height_over_floor": 0.12,
+     "first_facing_front_left_town": [
+      -23.5225,
+      5.5655,
+      2069.215
+     ],
+     "first_facing_front_left_three_world": [
+      7976.4775,
+      5.5655,
+      2069.215
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.41,
+     "facings": 8
+    },
+    {
+     "id": "A-N1-L1",
+     "kind": "shelf",
+     "top_y": 5.8655,
+     "height_over_floor": 0.42,
+     "first_facing_front_left_town": [
+      -23.5225,
+      5.8655,
+      2069.195
+     ],
+     "first_facing_front_left_three_world": [
+      7976.4775,
+      5.8655,
+      2069.195
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "A-N1-L2",
+     "kind": "shelf",
+     "top_y": 6.1855,
+     "height_over_floor": 0.74,
+     "first_facing_front_left_town": [
+      -23.5225,
+      6.1855,
+      2069.195
+     ],
+     "first_facing_front_left_three_world": [
+      7976.4775,
+      6.1855,
+      2069.195
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "A-N1-L3",
+     "kind": "shelf",
+     "top_y": 6.5055,
+     "height_over_floor": 1.06,
+     "first_facing_front_left_town": [
+      -23.5225,
+      6.5055,
+      2069.195
+     ],
+     "first_facing_front_left_three_world": [
+      7976.4775,
+      6.5055,
+      2069.195
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "A-S2-L0",
+     "kind": "base",
+     "top_y": 5.5655,
+     "height_over_floor": 0.12,
+     "first_facing_front_left_town": [
+      -23.4875,
+      5.5655,
+      2068.285
+     ],
+     "first_facing_front_left_three_world": [
+      7976.5125,
+      5.5655,
+      2068.285
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.41,
+     "facings": 8
+    },
+    {
+     "id": "A-S2-L1",
+     "kind": "shelf",
+     "top_y": 5.8655,
+     "height_over_floor": 0.42,
+     "first_facing_front_left_town": [
+      -23.4875,
+      5.8655,
+      2068.305
+     ],
+     "first_facing_front_left_three_world": [
+      7976.5125,
+      5.8655,
+      2068.305
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "A-S2-L2",
+     "kind": "shelf",
+     "top_y": 6.1855,
+     "height_over_floor": 0.74,
+     "first_facing_front_left_town": [
+      -23.4875,
+      6.1855,
+      2068.305
+     ],
+     "first_facing_front_left_three_world": [
+      7976.5125,
+      6.1855,
+      2068.305
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "A-S2-L3",
+     "kind": "shelf",
+     "top_y": 6.5055,
+     "height_over_floor": 1.06,
+     "first_facing_front_left_town": [
+      -23.4875,
+      6.5055,
+      2068.305
+     ],
+     "first_facing_front_left_three_world": [
+      7976.5125,
+      6.5055,
+      2068.305
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "A-N2-L0",
+     "kind": "base",
+     "top_y": 5.5655,
+     "height_over_floor": 0.12,
+     "first_facing_front_left_town": [
+      -22.6075,
+      5.5655,
+      2069.215
+     ],
+     "first_facing_front_left_three_world": [
+      7977.3925,
+      5.5655,
+      2069.215
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.41,
+     "facings": 8
+    },
+    {
+     "id": "A-N2-L1",
+     "kind": "shelf",
+     "top_y": 5.8655,
+     "height_over_floor": 0.42,
+     "first_facing_front_left_town": [
+      -22.6075,
+      5.8655,
+      2069.195
+     ],
+     "first_facing_front_left_three_world": [
+      7977.3925,
+      5.8655,
+      2069.195
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "A-N2-L2",
+     "kind": "shelf",
+     "top_y": 6.1855,
+     "height_over_floor": 0.74,
+     "first_facing_front_left_town": [
+      -22.6075,
+      6.1855,
+      2069.195
+     ],
+     "first_facing_front_left_three_world": [
+      7977.3925,
+      6.1855,
+      2069.195
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "A-N2-L3",
+     "kind": "shelf",
+     "top_y": 6.5055,
+     "height_over_floor": 1.06,
+     "first_facing_front_left_town": [
+      -22.6075,
+      6.5055,
+      2069.195
+     ],
+     "first_facing_front_left_three_world": [
+      7977.3925,
+      6.5055,
+      2069.195
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "A-W-L0",
+     "kind": "base",
+     "top_y": 5.5655,
+     "height_over_floor": 0.12,
+     "first_facing_front_left_town": [
+      -24.735,
+      5.5655,
+      2069.19
+     ],
+     "first_facing_front_left_three_world": [
+      7975.265,
+      5.5655,
+      2069.19
+     ],
+     "along": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "out": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.27,
+     "facings": 8
+    },
+    {
+     "id": "A-W-L1",
+     "kind": "shelf",
+     "top_y": 5.9455,
+     "height_over_floor": 0.5,
+     "first_facing_front_left_town": [
+      -24.715,
+      5.9455,
+      2069.19
+     ],
+     "first_facing_front_left_three_world": [
+      7975.285,
+      5.9455,
+      2069.19
+     ],
+     "along": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "out": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.25,
+     "facings": 8
+    },
+    {
+     "id": "A-W-L2",
+     "kind": "shelf",
+     "top_y": 6.3255,
+     "height_over_floor": 0.88,
+     "first_facing_front_left_town": [
+      -24.715,
+      6.3255,
+      2069.19
+     ],
+     "first_facing_front_left_three_world": [
+      7975.285,
+      6.3255,
+      2069.19
+     ],
+     "along": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "out": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.25,
+     "facings": 8
+    },
+    {
+     "id": "A-E-L0",
+     "kind": "base",
+     "top_y": 5.5655,
+     "height_over_floor": 0.12,
+     "first_facing_front_left_town": [
+      -22.275,
+      5.5655,
+      2068.31
+     ],
+     "first_facing_front_left_three_world": [
+      7977.725,
+      5.5655,
+      2068.31
+     ],
+     "along": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "out": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.27,
+     "facings": 8
+    },
+    {
+     "id": "A-E-L1",
+     "kind": "shelf",
+     "top_y": 5.9455,
+     "height_over_floor": 0.5,
+     "first_facing_front_left_town": [
+      -22.295,
+      5.9455,
+      2068.31
+     ],
+     "first_facing_front_left_three_world": [
+      7977.705,
+      5.9455,
+      2068.31
+     ],
+     "along": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "out": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.25,
+     "facings": 8
+    },
+    {
+     "id": "A-E-L2",
+     "kind": "shelf",
+     "top_y": 6.3255,
+     "height_over_floor": 0.88,
+     "first_facing_front_left_town": [
+      -22.295,
+      6.3255,
+      2068.31
+     ],
+     "first_facing_front_left_three_world": [
+      7977.705,
+      6.3255,
+      2068.31
+     ],
+     "along": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "out": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.25,
+     "facings": 8
+    }
+   ]
+  },
+  "B": {
+   "mesh": "SM_CalicheLift_GondolaRun_B",
+   "lod1": "SM_CalicheLift_GondolaRun_B_LOD1",
+   "collision": "UCX_SM_CalicheLift_GondolaRun_B_01",
+   "at_town": [
+    -23.505,
+    5.4455,
+    2070.85
+   ],
+   "at_three_world": [
+    7976.495,
+    5.4455,
+    2070.85
+   ],
+   "yaw_unreal_deg": 0,
+   "top_over_floor": 1.6,
+   "overstock_surface_over_floor": 1.63,
+   "tris": 11512,
+   "tris_lod1": 2496,
+   "size_m": [
+    2.49,
+    0.96,
+    1.675
+   ],
+   "texture_tint_linear": [
+    0.955,
+    0.93,
+    0.87
+   ],
+   "footprint_town": {
+    "x": [
+     -24.75,
+     -22.26
+    ],
+    "z": [
+     2070.37,
+     2071.33
+    ]
+   },
+   "collision_box_town": {
+    "x": [
+     -24.75,
+     -22.26
+    ],
+    "z": [
+     2070.372,
+     2071.328
+    ],
+    "y": [
+     5.4455,
+     7.0755
+    ]
+   },
+   "walk_rect_station_local": [
+    -8.124,
+    -5.574,
+    5.463,
+    6.423
+   ],
+   "deck_levels_over_floor": {
+    "south": [
+     0.12,
+     0.38,
+     0.66,
+     0.94,
+     1.22
+    ],
+    "north": [
+     0.12,
+     0.42,
+     0.74,
+     1.04,
+     1.3
+    ],
+    "west_cap": [
+     0.12,
+     0.45,
+     0.8,
+     1.15
+    ],
+    "east_cap": [
+     0.12,
+     0.42,
+     0.72,
+     1.02
+    ]
+   },
+   "strip": {
+    "materials": [
+     "M_ShelfCream",
+     "M_Channel",
+     "M_Pegboard"
+    ],
+    "keep": [
+     "M_Goods",
+     "M_Cardboard",
+     "M_PackWhite",
+     "M_BagOrange",
+     "M_PackGold",
+     "M_CanTop",
+     "M_GlassBrown",
+     "M_GlassGreen",
+     "kortmaterialene"
+    ],
+    "box_three_world": {
+     "min": [
+      7975.238,
+      5.4405,
+      2070.36
+     ],
+     "max": [
+      7977.752,
+      7.1005,
+      2071.34
+     ]
+    }
+   },
+   "instances": [
+    {
+     "mesh": "SM_CalicheLift_GondolaBase",
+     "at_three_world": [
+      7976.0375,
+      5.4455,
+      2070.85
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaBack_B",
+     "at_three_world": [
+      7976.0375,
+      5.4455,
+      2070.85
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.0375,
+      5.8255,
+      2070.81
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.0375,
+      6.1055,
+      2070.81
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.0375,
+      6.3855,
+      2070.81
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.0375,
+      6.6655,
+      2070.81
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.0375,
+      5.8655,
+      2070.89
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.0375,
+      6.1855,
+      2070.89
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.0375,
+      6.4855,
+      2070.89
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.0375,
+      6.7455,
+      2070.89
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaBase",
+     "at_three_world": [
+      7976.9525,
+      5.4455,
+      2070.85
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaBack_B",
+     "at_three_world": [
+      7976.9525,
+      5.4455,
+      2070.85
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.9525,
+      5.8255,
+      2070.81
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.9525,
+      6.1055,
+      2070.81
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.9525,
+      6.3855,
+      2070.81
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.9525,
+      6.6655,
+      2070.81
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.9525,
+      5.8655,
+      2070.89
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.9525,
+      6.1855,
+      2070.89
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.9525,
+      6.4855,
+      2070.89
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.9525,
+      6.7455,
+      2070.89
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaUpright_B",
+     "at_three_world": [
+      7975.58,
+      5.4455,
+      2070.85
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaUpright_B",
+     "at_three_world": [
+      7976.495,
+      5.4455,
+      2070.85
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaUpright_B",
+     "at_three_world": [
+      7977.41,
+      5.4455,
+      2070.85
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaEndCap_B",
+     "at_three_world": [
+      7975.58,
+      5.4455,
+      2070.85
+     ],
+     "yaw_blender_deg": 90,
+     "yaw_unreal_deg": -90
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfCap",
+     "at_three_world": [
+      7975.55,
+      5.8955,
+      2070.85
+     ],
+     "yaw_blender_deg": 90,
+     "yaw_unreal_deg": -90
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfCap",
+     "at_three_world": [
+      7975.55,
+      6.2455,
+      2070.85
+     ],
+     "yaw_blender_deg": 90,
+     "yaw_unreal_deg": -90
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfCap",
+     "at_three_world": [
+      7975.55,
+      6.5955,
+      2070.85
+     ],
+     "yaw_blender_deg": 90,
+     "yaw_unreal_deg": -90
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaEndCap_B",
+     "at_three_world": [
+      7977.41,
+      5.4455,
+      2070.85
+     ],
+     "yaw_blender_deg": -90,
+     "yaw_unreal_deg": 90
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfCap",
+     "at_three_world": [
+      7977.44,
+      5.8655,
+      2070.85
+     ],
+     "yaw_blender_deg": -90,
+     "yaw_unreal_deg": 90
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfCap",
+     "at_three_world": [
+      7977.44,
+      6.1655,
+      2070.85
+     ],
+     "yaw_blender_deg": -90,
+     "yaw_unreal_deg": 90
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfCap",
+     "at_three_world": [
+      7977.44,
+      6.4655,
+      2070.85
+     ],
+     "yaw_blender_deg": -90,
+     "yaw_unreal_deg": 90
+    }
+   ],
+   "decks": [
+    {
+     "id": "B-S1-L0",
+     "kind": "base",
+     "top_y": 5.5655,
+     "height_over_floor": 0.12,
+     "first_facing_front_left_town": [
+      -24.4025,
+      5.5655,
+      2070.385
+     ],
+     "first_facing_front_left_three_world": [
+      7975.5975,
+      5.5655,
+      2070.385
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.41,
+     "facings": 8
+    },
+    {
+     "id": "B-S1-L1",
+     "kind": "shelf",
+     "top_y": 5.8255,
+     "height_over_floor": 0.38,
+     "first_facing_front_left_town": [
+      -24.4025,
+      5.8255,
+      2070.405
+     ],
+     "first_facing_front_left_three_world": [
+      7975.5975,
+      5.8255,
+      2070.405
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "B-S1-L2",
+     "kind": "shelf",
+     "top_y": 6.1055,
+     "height_over_floor": 0.66,
+     "first_facing_front_left_town": [
+      -24.4025,
+      6.1055,
+      2070.405
+     ],
+     "first_facing_front_left_three_world": [
+      7975.5975,
+      6.1055,
+      2070.405
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "B-S1-L3",
+     "kind": "shelf",
+     "top_y": 6.3855,
+     "height_over_floor": 0.94,
+     "first_facing_front_left_town": [
+      -24.4025,
+      6.3855,
+      2070.405
+     ],
+     "first_facing_front_left_three_world": [
+      7975.5975,
+      6.3855,
+      2070.405
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "B-S1-L4",
+     "kind": "shelf",
+     "top_y": 6.6655,
+     "height_over_floor": 1.22,
+     "first_facing_front_left_town": [
+      -24.4025,
+      6.6655,
+      2070.405
+     ],
+     "first_facing_front_left_three_world": [
+      7975.5975,
+      6.6655,
+      2070.405
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "B-N1-L0",
+     "kind": "base",
+     "top_y": 5.5655,
+     "height_over_floor": 0.12,
+     "first_facing_front_left_town": [
+      -23.5225,
+      5.5655,
+      2071.315
+     ],
+     "first_facing_front_left_three_world": [
+      7976.4775,
+      5.5655,
+      2071.315
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.41,
+     "facings": 8
+    },
+    {
+     "id": "B-N1-L1",
+     "kind": "shelf",
+     "top_y": 5.8655,
+     "height_over_floor": 0.42,
+     "first_facing_front_left_town": [
+      -23.5225,
+      5.8655,
+      2071.295
+     ],
+     "first_facing_front_left_three_world": [
+      7976.4775,
+      5.8655,
+      2071.295
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "B-N1-L2",
+     "kind": "shelf",
+     "top_y": 6.1855,
+     "height_over_floor": 0.74,
+     "first_facing_front_left_town": [
+      -23.5225,
+      6.1855,
+      2071.295
+     ],
+     "first_facing_front_left_three_world": [
+      7976.4775,
+      6.1855,
+      2071.295
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "B-N1-L3",
+     "kind": "shelf",
+     "top_y": 6.4855,
+     "height_over_floor": 1.04,
+     "first_facing_front_left_town": [
+      -23.5225,
+      6.4855,
+      2071.295
+     ],
+     "first_facing_front_left_three_world": [
+      7976.4775,
+      6.4855,
+      2071.295
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "B-N1-L4",
+     "kind": "shelf",
+     "top_y": 6.7455,
+     "height_over_floor": 1.3,
+     "first_facing_front_left_town": [
+      -23.5225,
+      6.7455,
+      2071.295
+     ],
+     "first_facing_front_left_three_world": [
+      7976.4775,
+      6.7455,
+      2071.295
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "B-S2-L0",
+     "kind": "base",
+     "top_y": 5.5655,
+     "height_over_floor": 0.12,
+     "first_facing_front_left_town": [
+      -23.4875,
+      5.5655,
+      2070.385
+     ],
+     "first_facing_front_left_three_world": [
+      7976.5125,
+      5.5655,
+      2070.385
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.41,
+     "facings": 8
+    },
+    {
+     "id": "B-S2-L1",
+     "kind": "shelf",
+     "top_y": 5.8255,
+     "height_over_floor": 0.38,
+     "first_facing_front_left_town": [
+      -23.4875,
+      5.8255,
+      2070.405
+     ],
+     "first_facing_front_left_three_world": [
+      7976.5125,
+      5.8255,
+      2070.405
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "B-S2-L2",
+     "kind": "shelf",
+     "top_y": 6.1055,
+     "height_over_floor": 0.66,
+     "first_facing_front_left_town": [
+      -23.4875,
+      6.1055,
+      2070.405
+     ],
+     "first_facing_front_left_three_world": [
+      7976.5125,
+      6.1055,
+      2070.405
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "B-S2-L3",
+     "kind": "shelf",
+     "top_y": 6.3855,
+     "height_over_floor": 0.94,
+     "first_facing_front_left_town": [
+      -23.4875,
+      6.3855,
+      2070.405
+     ],
+     "first_facing_front_left_three_world": [
+      7976.5125,
+      6.3855,
+      2070.405
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "B-S2-L4",
+     "kind": "shelf",
+     "top_y": 6.6655,
+     "height_over_floor": 1.22,
+     "first_facing_front_left_town": [
+      -23.4875,
+      6.6655,
+      2070.405
+     ],
+     "first_facing_front_left_three_world": [
+      7976.5125,
+      6.6655,
+      2070.405
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "B-N2-L0",
+     "kind": "base",
+     "top_y": 5.5655,
+     "height_over_floor": 0.12,
+     "first_facing_front_left_town": [
+      -22.6075,
+      5.5655,
+      2071.315
+     ],
+     "first_facing_front_left_three_world": [
+      7977.3925,
+      5.5655,
+      2071.315
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.41,
+     "facings": 8
+    },
+    {
+     "id": "B-N2-L1",
+     "kind": "shelf",
+     "top_y": 5.8655,
+     "height_over_floor": 0.42,
+     "first_facing_front_left_town": [
+      -22.6075,
+      5.8655,
+      2071.295
+     ],
+     "first_facing_front_left_three_world": [
+      7977.3925,
+      5.8655,
+      2071.295
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "B-N2-L2",
+     "kind": "shelf",
+     "top_y": 6.1855,
+     "height_over_floor": 0.74,
+     "first_facing_front_left_town": [
+      -22.6075,
+      6.1855,
+      2071.295
+     ],
+     "first_facing_front_left_three_world": [
+      7977.3925,
+      6.1855,
+      2071.295
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "B-N2-L3",
+     "kind": "shelf",
+     "top_y": 6.4855,
+     "height_over_floor": 1.04,
+     "first_facing_front_left_town": [
+      -22.6075,
+      6.4855,
+      2071.295
+     ],
+     "first_facing_front_left_three_world": [
+      7977.3925,
+      6.4855,
+      2071.295
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "B-N2-L4",
+     "kind": "shelf",
+     "top_y": 6.7455,
+     "height_over_floor": 1.3,
+     "first_facing_front_left_town": [
+      -22.6075,
+      6.7455,
+      2071.295
+     ],
+     "first_facing_front_left_three_world": [
+      7977.3925,
+      6.7455,
+      2071.295
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "B-W-L0",
+     "kind": "base",
+     "top_y": 5.5655,
+     "height_over_floor": 0.12,
+     "first_facing_front_left_town": [
+      -24.735,
+      5.5655,
+      2071.29
+     ],
+     "first_facing_front_left_three_world": [
+      7975.265,
+      5.5655,
+      2071.29
+     ],
+     "along": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "out": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.27,
+     "facings": 8
+    },
+    {
+     "id": "B-W-L1",
+     "kind": "shelf",
+     "top_y": 5.8955,
+     "height_over_floor": 0.45,
+     "first_facing_front_left_town": [
+      -24.715,
+      5.8955,
+      2071.29
+     ],
+     "first_facing_front_left_three_world": [
+      7975.285,
+      5.8955,
+      2071.29
+     ],
+     "along": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "out": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.25,
+     "facings": 8
+    },
+    {
+     "id": "B-W-L2",
+     "kind": "shelf",
+     "top_y": 6.2455,
+     "height_over_floor": 0.8,
+     "first_facing_front_left_town": [
+      -24.715,
+      6.2455,
+      2071.29
+     ],
+     "first_facing_front_left_three_world": [
+      7975.285,
+      6.2455,
+      2071.29
+     ],
+     "along": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "out": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.25,
+     "facings": 8
+    },
+    {
+     "id": "B-W-L3",
+     "kind": "shelf",
+     "top_y": 6.5955,
+     "height_over_floor": 1.15,
+     "first_facing_front_left_town": [
+      -24.715,
+      6.5955,
+      2071.29
+     ],
+     "first_facing_front_left_three_world": [
+      7975.285,
+      6.5955,
+      2071.29
+     ],
+     "along": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "out": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.25,
+     "facings": 8
+    },
+    {
+     "id": "B-E-L0",
+     "kind": "base",
+     "top_y": 5.5655,
+     "height_over_floor": 0.12,
+     "first_facing_front_left_town": [
+      -22.275,
+      5.5655,
+      2070.41
+     ],
+     "first_facing_front_left_three_world": [
+      7977.725,
+      5.5655,
+      2070.41
+     ],
+     "along": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "out": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.27,
+     "facings": 8
+    },
+    {
+     "id": "B-E-L1",
+     "kind": "shelf",
+     "top_y": 5.8655,
+     "height_over_floor": 0.42,
+     "first_facing_front_left_town": [
+      -22.295,
+      5.8655,
+      2070.41
+     ],
+     "first_facing_front_left_three_world": [
+      7977.705,
+      5.8655,
+      2070.41
+     ],
+     "along": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "out": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.25,
+     "facings": 8
+    },
+    {
+     "id": "B-E-L2",
+     "kind": "shelf",
+     "top_y": 6.1655,
+     "height_over_floor": 0.72,
+     "first_facing_front_left_town": [
+      -22.295,
+      6.1655,
+      2070.41
+     ],
+     "first_facing_front_left_three_world": [
+      7977.705,
+      6.1655,
+      2070.41
+     ],
+     "along": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "out": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.25,
+     "facings": 8
+    },
+    {
+     "id": "B-E-L3",
+     "kind": "shelf",
+     "top_y": 6.4655,
+     "height_over_floor": 1.02,
+     "first_facing_front_left_town": [
+      -22.295,
+      6.4655,
+      2070.41
+     ],
+     "first_facing_front_left_three_world": [
+      7977.705,
+      6.4655,
+      2070.41
+     ],
+     "along": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "out": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.25,
+     "facings": 8
+    }
+   ]
+  },
+  "C": {
+   "mesh": "SM_CalicheLift_GondolaRun_C",
+   "lod1": "SM_CalicheLift_GondolaRun_C_LOD1",
+   "collision": "UCX_SM_CalicheLift_GondolaRun_C_01",
+   "at_town": [
+    -23.505,
+    5.4455,
+    2072.95
+   ],
+   "at_three_world": [
+    7976.495,
+    5.4455,
+    2072.95
+   ],
+   "yaw_unreal_deg": 0,
+   "top_over_floor": 1.35,
+   "overstock_surface_over_floor": 1.38,
+   "tris": 9440,
+   "tris_lod1": 1968,
+   "size_m": [
+    2.49,
+    0.96,
+    1.425
+   ],
+   "texture_tint_linear": [
+    0.985,
+    0.965,
+    0.92
+   ],
+   "footprint_town": {
+    "x": [
+     -24.75,
+     -22.26
+    ],
+    "z": [
+     2072.47,
+     2073.43
+    ]
+   },
+   "collision_box_town": {
+    "x": [
+     -24.75,
+     -22.26
+    ],
+    "z": [
+     2072.472,
+     2073.428
+    ],
+    "y": [
+     5.4455,
+     6.8255
+    ]
+   },
+   "walk_rect_station_local": [
+    -8.124,
+    -5.574,
+    7.563,
+    8.523
+   ],
+   "deck_levels_over_floor": {
+    "south": [
+     0.12,
+     0.44,
+     0.76,
+     1.06
+    ],
+    "north": [
+     0.12,
+     0.44,
+     0.76,
+     1.06
+    ],
+    "west_cap": [
+     0.12,
+     0.5,
+     0.88
+    ],
+    "east_cap": [
+     0.12,
+     0.44,
+     0.76
+    ]
+   },
+   "strip": {
+    "materials": [
+     "M_ShelfCream",
+     "M_Channel",
+     "M_Pegboard"
+    ],
+    "keep": [
+     "M_Goods",
+     "M_Cardboard",
+     "M_PackWhite",
+     "M_BagOrange",
+     "M_PackGold",
+     "M_CanTop",
+     "M_GlassBrown",
+     "M_GlassGreen",
+     "kortmaterialene"
+    ],
+    "box_three_world": {
+     "min": [
+      7975.238,
+      5.4405,
+      2072.46
+     ],
+     "max": [
+      7977.752,
+      6.8505,
+      2073.44
+     ]
+    }
+   },
+   "instances": [
+    {
+     "mesh": "SM_CalicheLift_GondolaBase",
+     "at_three_world": [
+      7976.0375,
+      5.4455,
+      2072.95
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaBack_C",
+     "at_three_world": [
+      7976.0375,
+      5.4455,
+      2072.95
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.0375,
+      5.8855,
+      2072.91
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.0375,
+      6.2055,
+      2072.91
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.0375,
+      6.5055,
+      2072.91
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.0375,
+      5.8855,
+      2072.99
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.0375,
+      6.2055,
+      2072.99
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.0375,
+      6.5055,
+      2072.99
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaBase",
+     "at_three_world": [
+      7976.9525,
+      5.4455,
+      2072.95
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaBack_C",
+     "at_three_world": [
+      7976.9525,
+      5.4455,
+      2072.95
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.9525,
+      5.8855,
+      2072.91
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.9525,
+      6.2055,
+      2072.91
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.9525,
+      6.5055,
+      2072.91
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.9525,
+      5.8855,
+      2072.99
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfB",
+     "at_three_world": [
+      7976.9525,
+      6.2055,
+      2072.99
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelf",
+     "at_three_world": [
+      7976.9525,
+      6.5055,
+      2072.99
+     ],
+     "yaw_blender_deg": 180,
+     "yaw_unreal_deg": -180
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaUpright_C",
+     "at_three_world": [
+      7975.58,
+      5.4455,
+      2072.95
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaUpright_C",
+     "at_three_world": [
+      7976.495,
+      5.4455,
+      2072.95
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaUpright_C",
+     "at_three_world": [
+      7977.41,
+      5.4455,
+      2072.95
+     ],
+     "yaw_blender_deg": 0,
+     "yaw_unreal_deg": 0
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaEndCap_C",
+     "at_three_world": [
+      7975.58,
+      5.4455,
+      2072.95
+     ],
+     "yaw_blender_deg": 90,
+     "yaw_unreal_deg": -90
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfCap",
+     "at_three_world": [
+      7975.55,
+      5.9455,
+      2072.95
+     ],
+     "yaw_blender_deg": 90,
+     "yaw_unreal_deg": -90
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfCap",
+     "at_three_world": [
+      7975.55,
+      6.3255,
+      2072.95
+     ],
+     "yaw_blender_deg": 90,
+     "yaw_unreal_deg": -90
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaEndCap_C",
+     "at_three_world": [
+      7977.41,
+      5.4455,
+      2072.95
+     ],
+     "yaw_blender_deg": -90,
+     "yaw_unreal_deg": 90
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfCap",
+     "at_three_world": [
+      7977.44,
+      5.8855,
+      2072.95
+     ],
+     "yaw_blender_deg": -90,
+     "yaw_unreal_deg": 90
+    },
+    {
+     "mesh": "SM_CalicheLift_GondolaShelfCap",
+     "at_three_world": [
+      7977.44,
+      6.2055,
+      2072.95
+     ],
+     "yaw_blender_deg": -90,
+     "yaw_unreal_deg": 90
+    }
+   ],
+   "decks": [
+    {
+     "id": "C-S1-L0",
+     "kind": "base",
+     "top_y": 5.5655,
+     "height_over_floor": 0.12,
+     "first_facing_front_left_town": [
+      -24.4025,
+      5.5655,
+      2072.485
+     ],
+     "first_facing_front_left_three_world": [
+      7975.5975,
+      5.5655,
+      2072.485
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.41,
+     "facings": 8
+    },
+    {
+     "id": "C-S1-L1",
+     "kind": "shelf",
+     "top_y": 5.8855,
+     "height_over_floor": 0.44,
+     "first_facing_front_left_town": [
+      -24.4025,
+      5.8855,
+      2072.505
+     ],
+     "first_facing_front_left_three_world": [
+      7975.5975,
+      5.8855,
+      2072.505
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "C-S1-L2",
+     "kind": "shelf",
+     "top_y": 6.2055,
+     "height_over_floor": 0.76,
+     "first_facing_front_left_town": [
+      -24.4025,
+      6.2055,
+      2072.505
+     ],
+     "first_facing_front_left_three_world": [
+      7975.5975,
+      6.2055,
+      2072.505
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "C-S1-L3",
+     "kind": "shelf",
+     "top_y": 6.5055,
+     "height_over_floor": 1.06,
+     "first_facing_front_left_town": [
+      -24.4025,
+      6.5055,
+      2072.505
+     ],
+     "first_facing_front_left_three_world": [
+      7975.5975,
+      6.5055,
+      2072.505
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "C-N1-L0",
+     "kind": "base",
+     "top_y": 5.5655,
+     "height_over_floor": 0.12,
+     "first_facing_front_left_town": [
+      -23.5225,
+      5.5655,
+      2073.415
+     ],
+     "first_facing_front_left_three_world": [
+      7976.4775,
+      5.5655,
+      2073.415
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.41,
+     "facings": 8
+    },
+    {
+     "id": "C-N1-L1",
+     "kind": "shelf",
+     "top_y": 5.8855,
+     "height_over_floor": 0.44,
+     "first_facing_front_left_town": [
+      -23.5225,
+      5.8855,
+      2073.395
+     ],
+     "first_facing_front_left_three_world": [
+      7976.4775,
+      5.8855,
+      2073.395
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "C-N1-L2",
+     "kind": "shelf",
+     "top_y": 6.2055,
+     "height_over_floor": 0.76,
+     "first_facing_front_left_town": [
+      -23.5225,
+      6.2055,
+      2073.395
+     ],
+     "first_facing_front_left_three_world": [
+      7976.4775,
+      6.2055,
+      2073.395
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "C-N1-L3",
+     "kind": "shelf",
+     "top_y": 6.5055,
+     "height_over_floor": 1.06,
+     "first_facing_front_left_town": [
+      -23.5225,
+      6.5055,
+      2073.395
+     ],
+     "first_facing_front_left_three_world": [
+      7976.4775,
+      6.5055,
+      2073.395
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "C-S2-L0",
+     "kind": "base",
+     "top_y": 5.5655,
+     "height_over_floor": 0.12,
+     "first_facing_front_left_town": [
+      -23.4875,
+      5.5655,
+      2072.485
+     ],
+     "first_facing_front_left_three_world": [
+      7976.5125,
+      5.5655,
+      2072.485
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.41,
+     "facings": 8
+    },
+    {
+     "id": "C-S2-L1",
+     "kind": "shelf",
+     "top_y": 5.8855,
+     "height_over_floor": 0.44,
+     "first_facing_front_left_town": [
+      -23.4875,
+      5.8855,
+      2072.505
+     ],
+     "first_facing_front_left_three_world": [
+      7976.5125,
+      5.8855,
+      2072.505
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "C-S2-L2",
+     "kind": "shelf",
+     "top_y": 6.2055,
+     "height_over_floor": 0.76,
+     "first_facing_front_left_town": [
+      -23.4875,
+      6.2055,
+      2072.505
+     ],
+     "first_facing_front_left_three_world": [
+      7976.5125,
+      6.2055,
+      2072.505
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "C-S2-L3",
+     "kind": "shelf",
+     "top_y": 6.5055,
+     "height_over_floor": 1.06,
+     "first_facing_front_left_town": [
+      -23.4875,
+      6.5055,
+      2072.505
+     ],
+     "first_facing_front_left_three_world": [
+      7976.5125,
+      6.5055,
+      2072.505
+     ],
+     "along": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "C-N2-L0",
+     "kind": "base",
+     "top_y": 5.5655,
+     "height_over_floor": 0.12,
+     "first_facing_front_left_town": [
+      -22.6075,
+      5.5655,
+      2073.415
+     ],
+     "first_facing_front_left_three_world": [
+      7977.3925,
+      5.5655,
+      2073.415
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.41,
+     "facings": 8
+    },
+    {
+     "id": "C-N2-L1",
+     "kind": "shelf",
+     "top_y": 5.8855,
+     "height_over_floor": 0.44,
+     "first_facing_front_left_town": [
+      -22.6075,
+      5.8855,
+      2073.395
+     ],
+     "first_facing_front_left_three_world": [
+      7977.3925,
+      5.8855,
+      2073.395
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "C-N2-L2",
+     "kind": "shelf",
+     "top_y": 6.2055,
+     "height_over_floor": 0.76,
+     "first_facing_front_left_town": [
+      -22.6075,
+      6.2055,
+      2073.395
+     ],
+     "first_facing_front_left_three_world": [
+      7977.3925,
+      6.2055,
+      2073.395
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "C-N2-L3",
+     "kind": "shelf",
+     "top_y": 6.5055,
+     "height_over_floor": 1.06,
+     "first_facing_front_left_town": [
+      -22.6075,
+      6.5055,
+      2073.395
+     ],
+     "first_facing_front_left_three_world": [
+      7977.3925,
+      6.5055,
+      2073.395
+     ],
+     "along": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "out": [
+      -0.0,
+      0.0,
+      1.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.39,
+     "facings": 8
+    },
+    {
+     "id": "C-W-L0",
+     "kind": "base",
+     "top_y": 5.5655,
+     "height_over_floor": 0.12,
+     "first_facing_front_left_town": [
+      -24.735,
+      5.5655,
+      2073.39
+     ],
+     "first_facing_front_left_three_world": [
+      7975.265,
+      5.5655,
+      2073.39
+     ],
+     "along": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "out": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.27,
+     "facings": 8
+    },
+    {
+     "id": "C-W-L1",
+     "kind": "shelf",
+     "top_y": 5.9455,
+     "height_over_floor": 0.5,
+     "first_facing_front_left_town": [
+      -24.715,
+      5.9455,
+      2073.39
+     ],
+     "first_facing_front_left_three_world": [
+      7975.285,
+      5.9455,
+      2073.39
+     ],
+     "along": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "out": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.25,
+     "facings": 8
+    },
+    {
+     "id": "C-W-L2",
+     "kind": "shelf",
+     "top_y": 6.3255,
+     "height_over_floor": 0.88,
+     "first_facing_front_left_town": [
+      -24.715,
+      6.3255,
+      2073.39
+     ],
+     "first_facing_front_left_three_world": [
+      7975.285,
+      6.3255,
+      2073.39
+     ],
+     "along": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "out": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.25,
+     "facings": 8
+    },
+    {
+     "id": "C-E-L0",
+     "kind": "base",
+     "top_y": 5.5655,
+     "height_over_floor": 0.12,
+     "first_facing_front_left_town": [
+      -22.275,
+      5.5655,
+      2072.51
+     ],
+     "first_facing_front_left_three_world": [
+      7977.725,
+      5.5655,
+      2072.51
+     ],
+     "along": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "out": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.27,
+     "facings": 8
+    },
+    {
+     "id": "C-E-L1",
+     "kind": "shelf",
+     "top_y": 5.8855,
+     "height_over_floor": 0.44,
+     "first_facing_front_left_town": [
+      -22.295,
+      5.8855,
+      2072.51
+     ],
+     "first_facing_front_left_three_world": [
+      7977.705,
+      5.8855,
+      2072.51
+     ],
+     "along": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "out": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.25,
+     "facings": 8
+    },
+    {
+     "id": "C-E-L2",
+     "kind": "shelf",
+     "top_y": 6.2055,
+     "height_over_floor": 0.76,
+     "first_facing_front_left_town": [
+      -22.295,
+      6.2055,
+      2072.51
+     ],
+     "first_facing_front_left_three_world": [
+      7977.705,
+      6.2055,
+      2072.51
+     ],
+     "along": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "out": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "facing_width": 0.11,
+     "facing_depth": 0.25,
+     "facings": 8
+    }
+   ]
+  }
+ },
+ "modules": {
+  "SM_CalicheLift_GondolaBack_A": {
+   "lod1": "SM_CalicheLift_GondolaBack_A_LOD1",
+   "tris": 32,
+   "tris_lod1": 24,
+   "size_m": [
+    0.915,
+    0.22,
+    1.36
+   ],
+   "min_m": [
+    -0.4575,
+    -0.11,
+    0.12
+   ],
+   "max_m": [
+    0.4575,
+    0.11,
+    1.48
+   ],
+   "pivot": "gulvet, seksjonens midte"
+  },
+  "SM_CalicheLift_GondolaBack_B": {
+   "lod1": "SM_CalicheLift_GondolaBack_B_LOD1",
+   "tris": 32,
+   "tris_lod1": 24,
+   "size_m": [
+    0.915,
+    0.22,
+    1.51
+   ],
+   "min_m": [
+    -0.4575,
+    -0.11,
+    0.12
+   ],
+   "max_m": [
+    0.4575,
+    0.11,
+    1.63
+   ],
+   "pivot": "gulvet, seksjonens midte"
+  },
+  "SM_CalicheLift_GondolaBack_C": {
+   "lod1": "SM_CalicheLift_GondolaBack_C_LOD1",
+   "tris": 32,
+   "tris_lod1": 24,
+   "size_m": [
+    0.915,
+    0.22,
+    1.26
+   ],
+   "min_m": [
+    -0.4575,
+    -0.11,
+    0.12
+   ],
+   "max_m": [
+    0.4575,
+    0.11,
+    1.38
+   ],
+   "pivot": "gulvet, seksjonens midte"
+  },
+  "SM_CalicheLift_GondolaBase": {
+   "lod1": "SM_CalicheLift_GondolaBase_LOD1",
+   "tris": 202,
+   "tris_lod1": 106,
+   "size_m": [
+    0.915,
+    0.96,
+    0.1238
+   ],
+   "min_m": [
+    -0.4575,
+    -0.48,
+    0.0
+   ],
+   "max_m": [
+    0.4575,
+    0.48,
+    0.1238
+   ],
+   "pivot": "gulvet, midt under ryggen"
+  },
+  "SM_CalicheLift_GondolaEndCap_A": {
+   "lod1": "SM_CalicheLift_GondolaEndCap_A_LOD1",
+   "tris": 1646,
+   "tris_lod1": 126,
+   "size_m": [
+    0.9,
+    0.33,
+    1.525
+   ],
+   "min_m": [
+    -0.45,
+    0.0,
+    0.0
+   ],
+   "max_m": [
+    0.45,
+    0.33,
+    1.525
+   ],
+   "pivot": "gulvet, midt i løpets endeplan; +Y (Blender) peker ut fra løpet"
+  },
+  "SM_CalicheLift_GondolaEndCap_B": {
+   "lod1": "SM_CalicheLift_GondolaEndCap_B_LOD1",
+   "tris": 1814,
+   "tris_lod1": 126,
+   "size_m": [
+    0.9,
+    0.33,
+    1.675
+   ],
+   "min_m": [
+    -0.45,
+    0.0,
+    0.0
+   ],
+   "max_m": [
+    0.45,
+    0.33,
+    1.675
+   ],
+   "pivot": "gulvet, midt i løpets endeplan; +Y (Blender) peker ut fra løpet"
+  },
+  "SM_CalicheLift_GondolaEndCap_C": {
+   "lod1": "SM_CalicheLift_GondolaEndCap_C_LOD1",
+   "tris": 1534,
+   "tris_lod1": 126,
+   "size_m": [
+    0.9,
+    0.33,
+    1.425
+   ],
+   "min_m": [
+    -0.45,
+    0.0,
+    0.0
+   ],
+   "max_m": [
+    0.45,
+    0.33,
+    1.425
+   ],
+   "pivot": "gulvet, midt i løpets endeplan; +Y (Blender) peker ut fra løpet"
+  },
+  "SM_CalicheLift_GondolaShelf": {
+   "lod1": "SM_CalicheLift_GondolaShelf_LOD1",
+   "tris": 114,
+   "tris_lod1": 88,
+   "size_m": [
+    0.904,
+    0.4125,
+    0.0868
+   ],
+   "min_m": [
+    -0.452,
+    0.006,
+    -0.085
+   ],
+   "max_m": [
+    0.452,
+    0.4185,
+    0.0018
+   ],
+   "pivot": "bakkantens midte i enhetens startplan, Z = 0 er dekkets overside; +Y (Blender) ut mot gangen"
+  },
+  "SM_CalicheLift_GondolaShelfB": {
+   "lod1": "SM_CalicheLift_GondolaShelfB_LOD1",
+   "tris": 114,
+   "tris_lod1": 88,
+   "size_m": [
+    0.904,
+    0.4125,
+    0.0868
+   ],
+   "min_m": [
+    -0.452,
+    0.006,
+    -0.085
+   ],
+   "max_m": [
+    0.452,
+    0.4185,
+    0.0018
+   ],
+   "pivot": "bakkantens midte i enhetens startplan, Z = 0 er dekkets overside; +Y (Blender) ut mot gangen"
+  },
+  "SM_CalicheLift_GondolaShelfCap": {
+   "lod1": "SM_CalicheLift_GondolaShelfCap_LOD1",
+   "tris": 108,
+   "tris_lod1": 88,
+   "size_m": [
+    0.891,
+    0.2725,
+    0.0868
+   ],
+   "min_m": [
+    -0.4455,
+    0.006,
+    -0.085
+   ],
+   "max_m": [
+    0.4455,
+    0.2785,
+    0.0018
+   ],
+   "pivot": "bakkantens midte i enhetens startplan, Z = 0 er dekkets overside; +Y (Blender) ut mot gangen"
+  },
+  "SM_CalicheLift_GondolaUpright_A": {
+   "lod1": "SM_CalicheLift_GondolaUpright_A_LOD1",
+   "tris": 1480,
+   "tris_lod1": 16,
+   "size_m": [
+    0.03,
+    0.092,
+    1.35
+   ],
+   "min_m": [
+    -0.015,
+    -0.046,
+    0.1
+   ],
+   "max_m": [
+    0.015,
+    0.046,
+    1.45
+   ],
+   "pivot": "gulvet, stolpens midte"
+  },
+  "SM_CalicheLift_GondolaUpright_B": {
+   "lod1": "SM_CalicheLift_GondolaUpright_B_LOD1",
+   "tris": 1648,
+   "tris_lod1": 16,
+   "size_m": [
+    0.03,
+    0.092,
+    1.5
+   ],
+   "min_m": [
+    -0.015,
+    -0.046,
+    0.1
+   ],
+   "max_m": [
+    0.015,
+    0.046,
+    1.6
+   ],
+   "pivot": "gulvet, stolpens midte"
+  },
+  "SM_CalicheLift_GondolaUpright_C": {
+   "lod1": "SM_CalicheLift_GondolaUpright_C_LOD1",
+   "tris": 1368,
+   "tris_lod1": 16,
+   "size_m": [
+    0.03,
+    0.092,
+    1.25
+   ],
+   "min_m": [
+    -0.015,
+    -0.046,
+    0.1
+   ],
+   "max_m": [
+    0.015,
+    0.046,
+    1.35
+   ],
+   "pivot": "gulvet, stolpens midte"
+  }
+ },
+ "files": [
+  "SM_CalicheLift_GondolaBack_A.fbx",
+  "SM_CalicheLift_GondolaBack_A_LOD1.fbx",
+  "SM_CalicheLift_GondolaBack_B.fbx",
+  "SM_CalicheLift_GondolaBack_B_LOD1.fbx",
+  "SM_CalicheLift_GondolaBack_C.fbx",
+  "SM_CalicheLift_GondolaBack_C_LOD1.fbx",
+  "SM_CalicheLift_GondolaBase.fbx",
+  "SM_CalicheLift_GondolaBase_LOD1.fbx",
+  "SM_CalicheLift_GondolaEndCap_A.fbx",
+  "SM_CalicheLift_GondolaEndCap_A_LOD1.fbx",
+  "SM_CalicheLift_GondolaEndCap_B.fbx",
+  "SM_CalicheLift_GondolaEndCap_B_LOD1.fbx",
+  "SM_CalicheLift_GondolaEndCap_C.fbx",
+  "SM_CalicheLift_GondolaEndCap_C_LOD1.fbx",
+  "SM_CalicheLift_GondolaRun_A.fbx",
+  "SM_CalicheLift_GondolaRun_A_LOD1.fbx",
+  "SM_CalicheLift_GondolaRun_B.fbx",
+  "SM_CalicheLift_GondolaRun_B_LOD1.fbx",
+  "SM_CalicheLift_GondolaRun_C.fbx",
+  "SM_CalicheLift_GondolaRun_C_LOD1.fbx",
+  "SM_CalicheLift_GondolaShelf.fbx",
+  "SM_CalicheLift_GondolaShelfB.fbx",
+  "SM_CalicheLift_GondolaShelfB_LOD1.fbx",
+  "SM_CalicheLift_GondolaShelfCap.fbx",
+  "SM_CalicheLift_GondolaShelfCap_LOD1.fbx",
+  "SM_CalicheLift_GondolaShelf_LOD1.fbx",
+  "SM_CalicheLift_GondolaUpright_A.fbx",
+  "SM_CalicheLift_GondolaUpright_A_LOD1.fbx",
+  "SM_CalicheLift_GondolaUpright_B.fbx",
+  "SM_CalicheLift_GondolaUpright_B_LOD1.fbx",
+  "SM_CalicheLift_GondolaUpright_C.fbx",
+  "SM_CalicheLift_GondolaUpright_C_LOD1.fbx",
+  "T_CalicheLift_Gondola_BC.png",
+  "T_CalicheLift_Gondola_M.png",
+  "T_CalicheLift_Gondola_N.png",
+  "T_CalicheLift_Gondola_N_DX.png",
+  "T_CalicheLift_Gondola_R.png",
+  "gondola.blend"
+ ]
+}

@@ -9,7 +9,11 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
-source, output = (Path(arg).resolve() for arg in sys.argv[sys.argv.index('--') + 1:])
+ARGS = sys.argv[sys.argv.index('--') + 1:]
+source, output = (Path(arg).resolve() for arg in ARGS[:2])
+# MODEL-LIFT-20261207: --lift also writes the stripped variants and the removed parts (see lift_strip below); without it the
+# output is exactly as before.
+LIFT = '--lift' in ARGS[2:]
 assert source.is_file() and output.suffix == '.fbx'
 output.parent.mkdir(parents=True,exist_ok=True)
 bpy.ops.wm.open_mainfile(filepath=str(source))
@@ -307,21 +311,139 @@ def refine_sales_floor():
 
 refine_sales_floor()
 
-obj.name='SM_CalicheBackyard'
-bpy.ops.object.select_all(action='DESELECT')
-obj.select_set(True); bpy.context.view_layer.objects.active=obj
-bpy.ops.export_scene.fbx(filepath=str(output),use_selection=True,object_types={'MESH'},apply_unit_scale=True,
-    apply_scale_options='FBX_SCALE_UNITS',axis_forward='-Y',axis_up='Z',bake_anim=False,
-    mesh_smooth_type='FACE',use_tspace=True,path_mode='AUTO',embed_textures=False)
+FBX = dict(use_selection=True,object_types={'MESH'},apply_unit_scale=True,apply_scale_options='FBX_SCALE_UNITS',axis_forward='-Y',
+           axis_up='Z',bake_anim=False,mesh_smooth_type='FACE',use_tspace=True,path_mode='AUTO',embed_textures=False)
 
-# A restored Freeform scene may already carry its separate REGULAR pump; keep it separate.
-bm=bmesh.new(); bm.from_mesh(obj.data)
-p0,p1=local(7989.15,4.48,2053.01),local(7990.35,6.76,2051.79)
-pump_faces=[f for f in bm.faces if not obj.data.materials[f.material_index].name.startswith(('M_Concrete','M_CurbYellow')) and
-            all(all(p0[i]<=v.co[i]<=p1[i] for i in range(3)) for v in f.verts)]
-assert len(pump_faces)>250
-bmesh.ops.delete(bm,geom=pump_faces,context='FACES'); bm.to_mesh(obj.data); bm.free()
+
+def export(target, path):
+    bpy.ops.object.select_all(action='DESELECT')
+    target.select_set(True); bpy.context.view_layer.objects.active=target
+    bpy.ops.export_scene.fbx(filepath=str(path),**FBX)
+
+
+def remove_regular_pump():
+    # A restored Freeform scene may already carry its separate REGULAR pump; keep it separate.
+    bm=bmesh.new(); bm.from_mesh(obj.data)
+    p0,p1=local(7989.15,4.48,2053.01),local(7990.35,6.76,2051.79)
+    pump_faces=[f for f in bm.faces if not obj.data.materials[f.material_index].name.startswith(('M_Concrete','M_CurbYellow')) and
+                all(all(p0[i]<=v.co[i]<=p1[i] for i in range(3)) for v in f.verts)]
+    assert len(pump_faces)>250
+    bmesh.ops.delete(bm,geom=pump_faces,context='FACES'); bm.to_mesh(obj.data); bm.free()
+
+
+# MODEL-LIFT-20261207 (MODEL-PLAN.md, the integration agent's strip pass): the counter, the gondolas' shelves, the cooler wall and the
+# ceiling channels leave the station mesh, each as its own SM_CalicheOld_<Part> in the station's own frame (the same object, the same
+# material slots), so the game shows that old part again at its switch's 0 (S47CalicheLift). What goes is read from each model's
+# Config/Props/caliche_lift/<name>.json "strip": boxes in three-world metres (local() above), with the materials to take, or for the
+# cooler everything but its bottles. A face goes when all its corners lie in the union of its part's boxes that take its material;
+# a face only partly inside stays and is counted as "straddling" (look at those numbers: each is a sliver left in the shop).
+LIFT_CONFIG = Path(__file__).resolve().parents[2]/'Config/Props/caliche_lift'
+LIFT_PARTS = (('counter','Counter'),('gondola','Gondola'),('cooler_wall','Cooler'),('tube_fixture','Tubes'))
+
+
+def lift_boxes():
+    """{part: [(label, lo, hi, take, keep)]}: lo/hi in the station's local frame; take a set of materials or None (all but keep)."""
+    def box(lo3,hi3):
+        a,b=local(*lo3),local(*hi3)
+        return Vector([min(a[i],b[i]) for i in range(3)]),Vector([max(a[i],b[i]) for i in range(3)])
+    plan={}
+    for name,part in LIFT_PARTS:
+        cfg=json.loads((LIFT_CONFIG/(name+'.json')).read_text())
+        rows=[]
+        strip=cfg.get('strip')
+        if name=='counter':
+            for row in strip:
+                b=row['box_three_world_m']
+                rows.append((row.get('what','box'),*box((b['x'][0],b['y'][0],b['z'][0]),(b['x'][1],b['y'][1],b['z'][1])),set(row['materials']),set()))
+        elif name=='cooler_wall':
+            b=strip['box_three_world_m']
+            rows.append(('cooler',*box((b['x'][0],b['y'][0],b['z'][0]),(b['x'][1],b['y'][1],b['z'][1])),None,set(strip['keep_materials'])))
+        elif name=='gondola':
+            for run,row in sorted(cfg['runs'].items()):
+                b=row['strip']['box_three_world']
+                rows.append(('run '+run,*box(b['min'],b['max']),set(row['strip']['materials']),set()))
+        elif name=='tube_fixture':
+            for row in strip:
+                rows.append((row['id'],*box(row['min_three_world'],row['max_three_world']),{row['material']},set()))
+        assert rows,name
+        plan[part]=rows
+    return plan
+
+
+def lift_strip():
+    """Strip the lift parts from obj.data, write SM_CalicheOld_<Part>.fbx beside output; returns {part: faces taken}."""
+    plan=lift_boxes()
+    names=[(m.name.split('.')[0] if m else '') for m in obj.data.materials]
+    bm=bmesh.new(); bm.from_mesh(obj.data); bm.faces.ensure_lookup_table()
+    tol=.001
+    def inside(co,lo,hi): return all(lo[i]-tol<=co[i]<=hi[i]+tol for i in range(3))
+    def takes(row,mat): return (mat in row[3]) if row[3] is not None else (mat not in row[4])
+    taken={}; owner={}
+    for part,rows in plan.items():
+        faces=set(); straddle=0; per={row[0]:0 for row in rows}
+        for f in bm.faces:
+            mat=names[f.material_index]
+            fitting=[row for row in rows if takes(row,mat)]
+            if not fitting: continue
+            hits=[all(inside(v.co,row[1],row[2]) for v in f.verts) for row in fitting]
+            corners=[any(inside(v.co,row[1],row[2]) for row in fitting) for v in f.verts]
+            centre=f.calc_center_median()
+            if all(corners) and any(inside(centre,row[1],row[2]) for row in fitting):
+                faces.add(f.index)
+                for row,hit in zip(fitting,hits):
+                    if hit: per[row[0]]+=1; break
+            elif any(corners):
+                straddle+=1
+        if part=='Cooler':
+            # the cooler box takes everything but the bottles; small wire islands (caps, the plan's note) stay with the bottles
+            islands=[]; seen=set()
+            for index in sorted(faces):
+                if index in seen: continue
+                stack=[bm.faces[index]]; island=[]
+                while stack:
+                    f=stack.pop()
+                    if f.index in seen or f.index not in faces: continue
+                    seen.add(f.index); island.append(f)
+                    stack.extend(g for v in f.verts for g in v.link_faces if g.index not in seen)
+                islands.append(island)
+            for island in islands:
+                pts=[v.co for f in island for v in f.verts]
+                size=max(max(p[i] for p in pts)-min(p[i] for p in pts) for i in range(3))
+                if size<.06 and all(names[f.material_index]=='M_Wire' for f in island):
+                    faces.difference_update(f.index for f in island)
+        for index in faces:
+            assert index not in owner,('face claimed twice',part,owner.get(index))
+            owner[index]=part
+        assert faces,('nothing to strip',part)
+        taken[part]=faces
+        print(f'Lift strip {part}: {len(faces)} faces ({", ".join(f"{k} {v}" for k,v in per.items())}), {straddle} straddling a box edge (left in the station)',flush=True)
+    for part,faces in taken.items():
+        piece=obj.copy(); piece.data=obj.data.copy(); piece.name='SM_CalicheOld_'+part
+        bpy.context.scene.collection.objects.link(piece)
+        pb=bmesh.new(); pb.from_mesh(piece.data); pb.faces.ensure_lookup_table()
+        bmesh.ops.delete(pb,geom=[f for f in pb.faces if f.index not in faces],context='FACES')
+        pb.to_mesh(piece.data); pb.free()
+        export(piece,output.with_name(piece.name+'.fbx'))
+        print(f'Lift old part {piece.name}: {len(piece.data.polygons)} faces, {len(piece.data.materials)} slots, in the station frame',flush=True)
+        mesh=piece.data; bpy.data.objects.remove(piece); bpy.data.meshes.remove(mesh)
+    bmesh.ops.delete(bm,geom=[bm.faces[i] for i in sorted(owner)],context='FACES')
+    bm.to_mesh(obj.data); bm.free()
+    return {part:len(faces) for part,faces in taken.items()}
+
+
+obj.name='SM_CalicheBackyard'
+export(obj,output)
+if LIFT:
+    full=obj.data.copy()
+    counts=lift_strip()
+    obj.name='SM_CalicheBackyard_Lift'
+    export(obj,output.with_name(obj.name+'.fbx'))
+    remove_regular_pump()
+    obj.name='SM_CalicheBackyard_NoRegularPump_Lift'
+    export(obj,output.with_name(obj.name+'.fbx'))
+    stripped=obj.data; obj.data=full; bpy.data.meshes.remove(stripped)
+    print(f'Lift strip done: {counts}; SM_CalicheBackyard_Lift and _NoRegularPump_Lift written beside {output.name}',flush=True)
+    obj.name='SM_CalicheBackyard'
+remove_regular_pump()
 obj.name='SM_CalicheBackyard_NoRegularPump'
-bpy.ops.export_scene.fbx(filepath=str(output.with_name(obj.name+'.fbx')),use_selection=True,object_types={'MESH'},apply_unit_scale=True,
-    apply_scale_options='FBX_SCALE_UNITS',axis_forward='-Y',axis_up='Z',bake_anim=False,
-    mesh_smooth_type='FACE',use_tspace=True,path_mode='AUTO',embed_textures=False)
+export(obj,output.with_name(obj.name+'.fbx'))

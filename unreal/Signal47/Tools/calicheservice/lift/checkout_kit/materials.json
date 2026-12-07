@@ -1,0 +1,22 @@
+[
+  {
+    "name": "M_CalicheLift_Checkout",
+    "base_color_linear": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "roughness": 0.6,
+    "metallic": 0.0,
+    "specular": 0.5,
+    "normal_strength": 1.0,
+    "textures": {
+      "base_color": "T_CalicheLift_Checkout_BC.png",
+      "normal": "T_CalicheLift_Checkout_N_DX.png",
+      "roughness": "T_CalicheLift_Checkout_R.png",
+      "metallic": "T_CalicheLift_Checkout_M.png"
+    },
+    "note": "Rad for Tools/fieldintegration/import_recipe.material(). Teksturstier er relative til eksportmappa (S47_LIFT_CHECKOUT). material() setter flip_green_channel=False og venter DirectX-normaler, derfor _N_DX; _N er samme kart i OpenGL (+Y) slik planen ber om. normal_strength 1.0 fordi oppskriftens standard er 0.2. (M_SodaRedLit: spillets eget materiale, satt i import_checkout_kit.py.)"
+  }
+]

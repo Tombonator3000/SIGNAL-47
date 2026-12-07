@@ -19,6 +19,7 @@
 #include "S47StationGrime.h"
 #include "S47StationShelves.h"
 #include "S47StationWindow.h"
+#include "S47CalicheLift.h"
 #include "S47StationSeam.h"
 #include "S47Station01Fix.h"
 #include "S47Geo.h"
@@ -104,6 +105,11 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
  {
   const bool bOn = S47StationShelves::Toggle();
   Tell(true, bOn ? TEXT("Gas station shelves: used, crooked tags and overstock.") : TEXT("Gas station shelves: as before."), 4);
+ });
+ E.AddFreeform(TEXT("Gas models"), TEXT("Gas station models: on / off"), TEXT("the modelled counter-top kit, counter, gondolas, cooler wall, ceiling fixtures and yard hopper, or the old cubes and the station's own faces (s47.look.GasModels 1/0, each object its own s47.look.GasModels.<Name>; the counter, gondolas, cooler and fixtures only on the stripped station, the night opened with the master on); nothing saved"), [this]
+ {
+  const bool bOn = S47CalicheLift::Toggle();
+  Tell(true, bOn ? TEXT("Gas station models: the modelled objects where they are imported.") : TEXT("Gas station models: as d312."), 4);
  });
  E.AddFreeform(TEXT("Gas window"), TEXT("Gas station night window: on / off"), TEXT("at night the shop's window and door glass faintly reflect the tubes and shelves over the dark forecourt, or plain dark glass as before (s47.look.GasPhoto.Window 1/0, under s47.look.GasPhoto; off by day and at a power cut); nothing saved"), [this]
  {
