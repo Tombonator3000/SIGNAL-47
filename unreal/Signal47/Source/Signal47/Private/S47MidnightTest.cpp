@@ -890,7 +890,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(YardRound)
 		{
 			if(YardStep!=9 || M->Midnight->Night!=4 || M->Midnight->Station->TokenBalance()!=YardWallet+1 ||
-				M->Midnight->Station->YardBinView().Present) { Fail(TEXT("Signed club token or the end of the yard visit did not survive title")); return; }
+				M->Midnight->Station->YardBinView().Figure || M->Midnight->Station->YardBinView().Phase!=0 ||
+				!M->Midnight->Station->YardBinView().Present) { Fail(TEXT("Expected the signed token and an ordinary refuse container after the yard visit")); return; }
 			UE_LOG(LogTemp,Display,TEXT("S47 Midnight yard bin PASS: %.1f m on foot to the refuse hopper and back; lid raised, occupant answered, one token, zero till cash; six ordinary customers and signed wallet retained after title"),YardMetres);
 			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); return;
 		}
