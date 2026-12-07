@@ -108,6 +108,13 @@ namespace S47StationLookLocal
 		TEXT("PHOTO L-05: the storefront's spill on the pavement and the side wall down and the tubes' colour (1), or as before (0), 0..1; times s47.look.GasPhoto."));
 	TAutoConsoleVariable<float> CvPhotoCooler(TEXT("s47.look.GasPhoto.Cooler"), 1.f,
 		TEXT("PHOTO L-09: the back wall cooler the coldest and brightest surface of the room, its glow and lamp up (1), or as before (0), 0..1; times s47.look.GasPhoto."));
+	// PHOTO-R3-20261207 (round 3 against the 1986 photo: the room too even, the floor's highlight blown, the tubes not the brightest)
+	TAutoConsoleVariable<float> CvPhotoFalloff(TEXT("s47.look.GasPhoto.Falloff"), 1.f,
+		TEXT("PHOTO-R3: the shop's light falls off: each ceiling tube reaches less far, Lumen's bounce from them and the cooler's lamp turned down, deeper barn doors, the cooler's lamp shorter, the tubes' glow out of Lumen's scene (gas_look.json photo.shop.falloff): brighter pools under the tubes, darker walls, corners and upper wall (1), or as before (0), 0..1; times s47.look.GasPhoto."));
+	TAutoConsoleVariable<float> CvPhotoGrade(TEXT("s47.look.GasPhoto.Grade"), 1.f,
+		TEXT("PHOTO-R3: the shop's drawn grade a little more contrast and darker mids (photo.shop.grade; black kept lifted, white under the shoulder) (1), or the cool grade as before (0), 0..1; times s47.look.GasPhoto. Only while s47.look.GasCool's grade draws."));
+	TAutoConsoleVariable<float> CvPhotoSpecular(TEXT("s47.look.GasPhoto.Specular"), 1.f,
+		TEXT("PHOTO-R3: the shop's ceiling tubes, their ceiling spots and the cooler's lamp with less specular (photo.shop.specular): no blown highlight on the waxed floor (1), or as before (0), 0..1; times s47.look.GasPhoto."));
 	// The photo's factors drawn at a strength: 1 each (as before) at 0, the file's at 1
 	struct FPhotoGains { float Glow = 1.f, Lumens = 1.f, Spill = 1.f, Cooler = 1.f; };
 	FPhotoGains PhotoGains(const FS47StationLook::FPhoto& P, const FS47StationLook::FPhotoK& K)
@@ -137,6 +144,8 @@ namespace S47StationLookLocal
 		const FVector V = FMath::Lerp(FVector::OneVector, *T, K);
 		return FLinearColor(float(V.X), float(V.Y), float(V.Z), 1.f);
 	}
+	// PHOTO-R3: a factor at a strength (1 at 0), and a value from the file's toward the photo's
+	double Toward(double V, double K) { return FMath::Lerp(1.0, V, FMath::Clamp(K, 0.0, 1.0)); }
 
 	double Num(const TSharedPtr<FJsonObject>& O, const TCHAR* K, double Default) { double D; return O->TryGetNumberField(K, D) ? D : Default; }
 	bool Vec(const TSharedPtr<FJsonObject>& O, const TCHAR* K, FVector& Out)
@@ -473,12 +482,40 @@ FS47StationLook::FPhotoK FS47StationLook::PhotoStrength()
 	K.Fixtures = Master * SSL::Unit(SSL::CvPhotoFixtures.GetValueOnGameThread());
 	K.Spill = Master * SSL::Unit(SSL::CvPhotoSpill.GetValueOnGameThread());
 	K.Cooler = Master * SSL::Unit(SSL::CvPhotoCooler.GetValueOnGameThread());
+	K.Falloff = Master * SSL::Unit(SSL::CvPhotoFalloff.GetValueOnGameThread());
+	K.Grade = Master * SSL::Unit(SSL::CvPhotoGrade.GetValueOnGameThread());
+	K.Specular = Master * SSL::Unit(SSL::CvPhotoSpecular.GetValueOnGameThread());
 	return K;
 }
 
 void FS47StationLook::SetPhotoMaster(double V)
 {
 	if (IConsoleVariable* C = SSL::PhotoMaster()) C->Set(float(FMath::IsFinite(V) ? FMath::Clamp(V, 0.0, 1.0) : 1.0), ECVF_SetByConsole);
+}
+
+double FS47StationLook::FixtureReach(const FPhoto& P, int32 Lamp, double FileCm, double K)
+{
+	const double T = FMath::IsFinite(K) ? FMath::Clamp(K, 0.0, 1.0) : 0.0;
+	if (T <= 0 || !FMath::IsFinite(FileCm) || FileCm <= 0) return FileCm;
+	const double* M = P.ReachM.Find(Lamp);
+	const double Want = M ? *M * 100.0 : FileCm * P.ReachScale;
+	const double Target = FMath::Clamp(FMath::IsFinite(Want) ? Want : FileCm, FMath::Min(MinReachCm, FileCm), FileCm);
+	return FMath::Lerp(FileCm, Target, T);
+}
+
+FS47StationLook::FLook FS47StationLook::PhotoGrade(const FLook& G, const FPhoto& P, double K)
+{
+	const double T = FMath::IsFinite(K) ? FMath::Clamp(K, 0.0, 1.0) : 0.0;
+	if (T <= 0) return G;
+	FLook L = G;
+	L.Contrast = G.Contrast * SSL::Toward(P.GradeContrast, T);
+	L.Gamma = G.Gamma * SSL::Toward(P.GradeGamma, T);
+	return L;
+}
+
+double FS47StationLook::GlowCap(double K)
+{
+	return FMath::Lerp(1.0, MaxPhotoGlow, FMath::IsFinite(K) ? FMath::Clamp(K, 0.0, 1.0) : 0.0);
 }
 
 bool FS47StationLook::TogglePhoto()
@@ -530,6 +567,39 @@ bool FS47StationLook::ReadPhoto(FPhoto& Out, FString* Error)
 	const TSharedPtr<FJsonObject>* Sp = nullptr;
 	if (S->TryGetObjectField(TEXT("spill"), Sp) && Sp && Sp->IsValid()) P.SpillGain = SSL::Num(*Sp, TEXT("gain"), P.SpillGain);
 	P.Cooler = SSL::Num(S, TEXT("cooler"), P.Cooler);
+	// PHOTO-R3: the falloff, the grade's nudge and the lights' specular
+	const TSharedPtr<FJsonObject>* Fo = nullptr;
+	if (S->TryGetObjectField(TEXT("falloff"), Fo) && Fo && Fo->IsValid())
+	{
+		P.ReachScale = SSL::Num(*Fo, TEXT("reach_scale"), P.ReachScale);
+		P.Indirect = SSL::Num(*Fo, TEXT("indirect"), P.Indirect);
+		P.BarnLengthCm = SSL::Num(*Fo, TEXT("barn_length_cm"), P.BarnLengthCm);
+		P.CoolerReachScale = SSL::Num(*Fo, TEXT("cooler_reach_scale"), P.CoolerReachScale);
+		(*Fo)->TryGetBoolField(TEXT("tube_gi"), P.bTubeGi);
+		const TSharedPtr<FJsonObject>* Rm = nullptr;
+		if ((*Fo)->TryGetObjectField(TEXT("reach_m"), Rm) && Rm && Rm->IsValid())
+		{
+			P.ReachM.Reset();
+			for (const auto& KV : (*Rm)->Values)
+			{
+				const FString Key(KV.Key);
+				double V = 0;
+				if (Key.IsNumeric() && KV.Value.IsValid() && KV.Value->TryGetNumber(V) && FMath::IsFinite(V)) P.ReachM.Add(FCString::Atoi(*Key), V);
+			}
+		}
+	}
+	const TSharedPtr<FJsonObject>* Gr = nullptr;
+	if (S->TryGetObjectField(TEXT("grade"), Gr) && Gr && Gr->IsValid())
+	{
+		P.GradeContrast = SSL::Num(*Gr, TEXT("contrast"), P.GradeContrast);
+		P.GradeGamma = SSL::Num(*Gr, TEXT("gamma"), P.GradeGamma);
+	}
+	const TSharedPtr<FJsonObject>* Sc = nullptr;
+	if (S->TryGetObjectField(TEXT("specular"), Sc) && Sc && Sc->IsValid())
+	{
+		P.TubeSpecular = SSL::Num(*Sc, TEXT("tubes"), P.TubeSpecular);
+		P.CoolerSpecular = SSL::Num(*Sc, TEXT("cooler"), P.CoolerSpecular);
+	}
 	Out = P;
 	return true;
 }
@@ -646,6 +716,11 @@ void FS47StationLook::Build(UStaticMeshComponent* Station)
 		UE_LOG(LogS47StationLook, Display, TEXT("S47: station look photo: at 0 the shop's lights exactly as d312; at 1 the tubes' glow x%.2f with halos (%.2f of the glow, %.2f m, every %.2f m) and ceiling spots (%.1f cd, %.1f m), each ceiling tube a source of its long side x%.2f (at least %.0f cm) by at most %.0f cm, barn %.0f, lumens x%.2f, tints:%s the storefront's spill x%.2f in the tubes' colour, the cooler x%.2f; drawn at tube glow %.2f fixtures %.2f spill %.2f cooler %.2f (s47.look.GasPhoto)"),
 			Photo.TubeGlow, Photo.HaloShare, Photo.HaloSizeM, Photo.HaloStepM, Photo.CeilingCd, Photo.CeilingReachM, Photo.LongScale, Photo.LongMinCm, Photo.ShortCm, Photo.Barn, Photo.Lumens,
 			Tints.IsEmpty() ? TEXT(" none;") : *Tints, Photo.SpillGain, Photo.Cooler, K.TubeGlow, K.Fixtures, K.Spill, K.Cooler);
+		FString Reaches;
+		for (const TPair<int32, double>& R : Photo.ReachM) Reaches += FString::Printf(TEXT(" lamp %d %.1f m;"), R.Key, R.Value);
+		UE_LOG(LogS47StationLook, Display, TEXT("S47: station look photo r3: at 0 as d312 (and as round 2); at 1 the tubes' glow may reach x%.1f of the file's (now x%.2f), falloff: shop tubes' reach x%.2f (at least %.0f cm; per lamp:%s) barn doors %.0f cm deep, bounce x%.2f, the cooler's lamp reach x%.2f, the tubes %s Lumen's scene; grade contrast x%.3f gamma x%.3f; specular tubes x%.2f cooler x%.2f; drawn at falloff %.2f grade %.2f specular %.2f (s47.look.GasPhoto .Falloff .Grade .Specular)"),
+			MaxPhotoGlow, Exposure.Glow * Photo.TubeGlow, Photo.ReachScale, MinReachCm, Reaches.IsEmpty() ? TEXT(" none;") : *Reaches, Photo.BarnLengthCm, Photo.Indirect, Photo.CoolerReachScale,
+			Photo.bTubeGi ? TEXT("kept in") : TEXT("out of"), Photo.GradeContrast, Photo.GradeGamma, Photo.TubeSpecular, Photo.CoolerSpecular, K.Falloff, K.Grade, K.Specular);
 	}
 	// GAS-EXPOSURE-20261123: given to this station's lamps and cooler at the next step (StepExposure)
 	bAppliedOnce = false;
@@ -716,7 +791,7 @@ void FS47StationLook::StepExposure(UStaticMeshComponent* Station, bool bFree)
 	const bool bCoolerKept = !Own || !Station || (CoolerSlot != INDEX_NONE && Station->GetMaterial(CoolerSlot) == Own);
 	// PHOTO-20261207: and the photo's strength (s47.look.GasPhoto times its four)
 	const FPhotoK PK = bFree ? PhotoStrength() : FPhotoK();
-	StepPhoto(Tubes, PK.TubeGlow);
+	StepPhoto(Tubes, PK);
 	if (bAppliedOnce && K == Applied && CoolK == CoolLightApplied && PK == PhotoApplied && Tubes == TubesFor.Get() && Station == StationFor.Get() && bCoolerKept) return;
 	bAppliedOnce = true;
 	const FPhotoK PhotoWas = PhotoApplied;
@@ -730,7 +805,9 @@ void FS47StationLook::StepExposure(UStaticMeshComponent* Station, bool bFree)
 	const SSL::FGains G = SSL::Gains(E, K);
 	// PHOTO-20261207: over the exposure's gains, 1 each at strength 0 (the lamps, glow and cooler exactly as before)
 	const SSL::FPhotoGains PG = SSL::PhotoGains(Photo, PK);
-	const float Lamp = G.Lamp * PG.Lumens, CoolerLamp = G.CoolerLamp * PG.Cooler, Glow = G.Glow * PG.Glow, CoolerGlow = G.CoolerGlow * PG.Cooler, ColourK = G.ColourK;
+	const float Lamp = G.Lamp * PG.Lumens, CoolerLamp = G.CoolerLamp * PG.Cooler, CoolerGlow = G.CoolerGlow * PG.Cooler, ColourK = G.ColourK;
+	// PHOTO-R3: the tubes' glow up to GlowCap of the file's under the photo (the old guard, exposure.glow 1 or under, without it)
+	const float Glow = PK.TubeGlow > 0 ? FMath::Min(G.Glow * PG.Glow, float(GlowCap(PK.TubeGlow))) : G.Glow * PG.Glow;
 	const FLinearColor Tube(float(E.TubeColour.X), float(E.TubeColour.Y), float(E.TubeColour.Z));
 	const FBox Room = SSL::Room();
 	// GAS-COOL-20261123: every ceiling tube (the shop's and the bay's, one glow material between them) toward the cool white, the glow
@@ -754,7 +831,7 @@ void FS47StationLook::StepExposure(UStaticMeshComponent* Station, bool bFree)
 			const int32 Index = LampAts.Num();
 			LampAts.Add(At);
 			const bool bRoom = Room.IsInsideOrOn(At), bDown = SSL::Down(Facing);
-			LampKinds.Add(bRoom && bDown ? 1 : !bRoom && !bDown ? 2 : 0);
+			LampKinds.Add(bRoom && bDown ? 1 : !bRoom && !bDown ? 2 : bRoom ? 3 : 0); // (3: the cooler's, PHOTO-R3)
 			if (!bRoom && !bDown)
 			{
 				++NKept;
@@ -790,6 +867,13 @@ void FS47StationLook::StepExposure(UStaticMeshComponent* Station, bool bFree)
 		Fixtures.Reset();
 		GlowSlot = INDEX_NONE;
 		FixturesFor = Tubes;
+		// PHOTO-R3: the cooler's lamp found again, its file values kept; the tubes' place in Lumen's scene as S47Props left it
+		if (URectLightComponent* Old = CoolerLight.Get())
+		{
+			Old->SetAttenuationRadius(CoolerReach); Old->SetIndirectLightingIntensity(CoolerIndirect); Old->SetSpecularScale(CoolerSpec);
+		}
+		CoolerLight = nullptr;
+		if (Tubes) bTubesGiFile = Tubes->bAffectDynamicIndirectLighting;
 		if (Tubes && bTubes)
 		{
 			for (USceneComponent* Child : Tubes->GetAttachChildren())
@@ -802,14 +886,20 @@ void FS47StationLook::StepExposure(UStaticMeshComponent* Station, bool bFree)
 					if (LampKinds[I] != 1 || !LampAts[I].Equals(RAt, .5)) continue;
 					FFixture F;
 					F.Light = R; F.Lamp = I; F.Width = R->SourceWidth; F.Height = R->SourceHeight; F.Barn = R->BarnDoorAngle;
+					F.Reach = R->AttenuationRadius; F.Indirect = R->IndirectLightingIntensity; F.Specular = R->SpecularScale; F.BarnLength = R->BarnDoorLength;
 					Fixtures.Add(F);
 					break;
 				}
+				for (int32 I = 0; I < LampAts.Num() && !CoolerLight.IsValid(); ++I)
+					if (LampKinds[I] == 3 && LampAts[I].Equals(RAt, .5))
+					{
+						CoolerLight = R; CoolerReach = R->AttenuationRadius; CoolerIndirect = R->IndirectLightingIntensity; CoolerSpec = R->SpecularScale;
+					}
 			}
 			Fixtures.Sort([](const FFixture& A, const FFixture& B) { return A.Lamp < B.Lamp; });
 		}
 	}
-	FString Sizes;
+	FString Sizes, Reaches;
 	for (FFixture& F : Fixtures)
 	{
 		URectLightComponent* R = F.Light.Get();
@@ -821,7 +911,30 @@ void FS47StationLook::StepExposure(UStaticMeshComponent* Station, bool bFree)
 		if (R->BarnDoorAngle != Barn) R->SetBarnDoorAngle(Barn);
 		F.Ref = 0; // (the halo's reference brightness found again: the lumens may have changed)
 		Sizes += FString::Printf(TEXT(" %d: %.0fx%.0f barn %.0f;"), F.Lamp, S.X, S.Y, Barn);
+		// PHOTO-R3: the falloff (reach, bounce, barn doors' depth) and the specular, each the file's at 0
+		const float Reach = float(FixtureReach(Photo, F.Lamp, F.Reach, PK.Falloff));
+		const float Bounce = float(FMath::Lerp(double(F.Indirect), double(F.Indirect) * Photo.Indirect, PK.Falloff));
+		const float Depth = float(FMath::Lerp(double(F.BarnLength), Photo.BarnLengthCm, PK.Falloff));
+		const float Spec = float(FMath::Lerp(double(F.Specular), double(F.Specular) * Photo.TubeSpecular, PK.Specular));
+		if (R->AttenuationRadius != Reach) R->SetAttenuationRadius(Reach);
+		if (R->IndirectLightingIntensity != Bounce) R->SetIndirectLightingIntensity(Bounce);
+		if (R->BarnDoorLength != Depth) R->SetBarnDoorLength(Depth);
+		if (R->SpecularScale != Spec) R->SetSpecularScale(Spec);
+		Reaches += FString::Printf(TEXT(" %d: %.0f cm;"), F.Lamp, Reach);
 	}
+	// PHOTO-R3: the cooler's lamp shorter, its bounce and specular down; the tubes in or out of Lumen's scene
+	float CoolerReachNow = 0.f;
+	if (URectLightComponent* Cr = CoolerLight.Get())
+	{
+		CoolerReachNow = float(FMath::Lerp(double(CoolerReach), CoolerReach * FMath::Clamp(Photo.CoolerReachScale, .1, 1.0), PK.Falloff));
+		const float Bounce = float(FMath::Lerp(double(CoolerIndirect), CoolerIndirect * Photo.Indirect, PK.Falloff));
+		const float Spec = float(FMath::Lerp(double(CoolerSpec), CoolerSpec * Photo.CoolerSpecular, PK.Specular));
+		if (Cr->AttenuationRadius != CoolerReachNow) Cr->SetAttenuationRadius(CoolerReachNow);
+		if (Cr->IndirectLightingIntensity != Bounce) Cr->SetIndirectLightingIntensity(Bounce);
+		if (Cr->SpecularScale != Spec) Cr->SetSpecularScale(Spec);
+	}
+	const bool bGi = PK.Falloff >= .5 ? Photo.bTubeGi : bTubesGiFile;
+	if (Tubes && Tubes->bAffectDynamicIndirectLighting != bGi) Tubes->SetAffectDynamicIndirectLighting(bGi);
 	// One line for each photo effect whose strength changed, or that is drawn on new tubes
 	if (Tubes && bTubes)
 	{
@@ -834,6 +947,13 @@ void FS47StationLook::StepExposure(UStaticMeshComponent* Station, bool bFree)
 		if (PK.Spill != PhotoWas.Spill || (bNewTubes && PK.Spill > 0))
 			UE_LOG(LogS47StationLook, Display, TEXT("S47: station look: photo spill %.2f (L-05): %d storefront lamps at x%.2f of their lumens, %.2f of the way to the tubes' colour %s (s47.look.GasPhoto.Spill)"),
 				PK.Spill, NSpill, PG.Spill, PK.Spill, *FString::Printf(TEXT("%.3f %.3f %.3f"), RoomColour.R, RoomColour.G, RoomColour.B));
+		if (PK.Falloff != PhotoWas.Falloff || (bNewTubes && PK.Falloff > 0))
+			UE_LOG(LogS47StationLook, Display, TEXT("S47: station look: photo falloff %.2f (r3): %d shop tubes' reach:%s bounce x%.2f, barn doors %.0f cm deep; the cooler's lamp %s %.0f cm; gasInsideTubes %s Lumen's scene (s47.look.GasPhoto.Falloff)"),
+				PK.Falloff, Fixtures.Num(), Reaches.IsEmpty() ? TEXT(" none found;") : *Reaches, SSL::Toward(Photo.Indirect, PK.Falloff), FMath::Lerp(10.0, Photo.BarnLengthCm, PK.Falloff),
+				CoolerLight.IsValid() ? TEXT("to") : TEXT("NOT found, its reach"), double(CoolerReachNow), bGi ? TEXT("in") : TEXT("out of"));
+		if (PK.Specular != PhotoWas.Specular || (bNewTubes && PK.Specular > 0))
+			UE_LOG(LogS47StationLook, Display, TEXT("S47: station look: photo specular %.2f (r3): %d shop tubes and their ceiling spots x%.2f, the cooler's lamp x%.2f (%s) (s47.look.GasPhoto.Specular)"),
+				PK.Specular, Fixtures.Num(), SSL::Toward(Photo.TubeSpecular, PK.Specular), SSL::Toward(Photo.CoolerSpecular, PK.Specular), CoolerLight.IsValid() ? TEXT("found") : TEXT("NOT found"));
 		if (PK.Cooler != PhotoWas.Cooler || (bNewTubes && PK.Cooler > 0))
 			UE_LOG(LogS47StationLook, Display, TEXT("S47: station look: photo cooler %.2f (L-09): the cooler's glow and lamp x%.2f, %.2f and %.2f of the file's (s47.look.GasPhoto.Cooler)"),
 				PK.Cooler, PG.Cooler, CoolerGlow, CoolerLamp);
@@ -872,8 +992,11 @@ void FS47StationLook::StepExposure(UStaticMeshComponent* Station, bool bFree)
 		bTubes ? TEXT("") : Tubes ? TEXT("; gasInsideTubes is not lit") : TEXT("; no gasInsideTubes yet"));
 }
 
-void FS47StationLook::StepPhoto(UStaticMeshComponent* Tubes, double GlowK)
+void FS47StationLook::StepPhoto(UStaticMeshComponent* Tubes, const FPhotoK& PK)
 {
+	const double GlowK = PK.TubeGlow;
+	// PHOTO-R3: the ceiling spots' specular with their tubes' (1, a point light's own, at 0)
+	const float SpotSpec = float(SSL::Toward(Photo.TubeSpecular, PK.Specular));
 	// PHOTO L-01, every frame and cheap: each shop tube's halo and ceiling spot follow it (shown only while its rect light is: power,
 	// the back rooms' mask, the photocell; dimmed with its flicker) and the tubes' own glow as drawn; written only when they change.
 	// Made the first time they are wanted; hidden at 0 (nothing drawn, as before).
@@ -982,6 +1105,7 @@ void FS47StationLook::StepPhoto(UStaticMeshComponent* Tubes, double GlowK)
 		}
 		if (UPointLightComponent* Sp = F.Spot.Get())
 		{
+			if (Sp->SpecularScale != SpotSpec) Sp->SetSpecularScale(SpotSpec);
 			const float Cd = bLit ? float(Photo.CeilingCd * GlowK * Ratio) : 0.f;
 			const FLinearColor Col = R->GetLightColor();
 			if (FMath::Abs(Cd - F.SpotShown) > 1e-3f || (Cd > 0.f && !Sp->GetLightColor().Equals(Col, 1e-3f)))
@@ -1002,13 +1126,16 @@ void FS47StationLook::StepCool(bool bFree)
 {
 	// Cheap every frame: the strength (three cvars) and the volume; the work only when one of them changed.
 	const double K = bFree ? CoolStrength().Grade : 0.0;
+	// PHOTO-R3: and the photo's nudge on that grade (s47.look.GasPhoto.Grade), only while it draws
+	const double Kg = K > 0 ? PhotoStrength().Grade : 0.0;
 	UPostProcessComponent* P = Volume.Get();
 	UBoxComponent* B = LookBox.Get();
-	if (K != CoolGradeApplied || P != CoolFor.Get())
+	if (K != CoolGradeApplied || Kg != PhotoGradeApplied || P != CoolFor.Get())
 	{
 		// (drawn before on this very volume: what to give back at 0; a new volume has the file's grade and no body already)
 		const bool bWasOn = CoolGradeApplied > 0 && P && P == CoolFor.Get();
 		CoolGradeApplied = K;
+		PhotoGradeApplied = Kg;
 		CoolFor = P;
 		const bool bDraw = K > 0;
 		if (P && B && (bDraw || bWasOn))
@@ -1017,12 +1144,12 @@ void FS47StationLook::StepCool(bool bFree)
 			// channel, so no trace, sweep, overlap, step or walk ever meets it; none at 0, as d184 had it (nothing drawn).
 			GiveBody(B, bDraw);
 			// The grade on the look material: the cool one at this strength with the sky kept, or the file's back as it was
-			if (UMaterialInstanceDynamic* D = LookMid.Get()) SSL::WriteLook(D, bDraw ? CoolGradeAt(Cool, K) : FileGrade, bDraw ? Cool.SkyKeep : 0.0);
+			if (UMaterialInstanceDynamic* D = LookMid.Get()) SSL::WriteLook(D, bDraw ? PhotoGrade(CoolGradeAt(Cool, K), Photo, Kg) : FileGrade, bDraw ? Cool.SkyKeep : 0.0);
 			// The game's bloom (none; M_WebTone draws it only in Bodycam) while drawn, the file's override back at 0
 			P->Settings.bOverride_BloomIntensity = !bDraw;
-			const FLook L = CoolGradeAt(Cool, K);
-			UE_LOG(LogS47StationLook, Display, TEXT("S47: station look cool grade %.2f: %s; saturation %.2f contrast %.2f gamma %s gain %s shadows +%s highlights %s grain %.2f vignette %.2f, SkyKeep %.0f; the box %s a body (%s)"),
-				K, bDraw ? TEXT("drawn in the shop") : TEXT("not drawn, as d184"), L.Saturation, L.Contrast, *SSL::V3(L.Gamma), *SSL::V3(L.Gain), *SSL::V3(L.OffsetShadows), *SSL::V3(L.GainHighlights),
+			const FLook L = PhotoGrade(CoolGradeAt(Cool, K), Photo, Kg);
+			UE_LOG(LogS47StationLook, Display, TEXT("S47: station look cool grade %.2f (photo r3 grade %.2f: contrast x%.3f gamma x%.3f, s47.look.GasPhoto.Grade): %s; saturation %.2f contrast %.2f gamma %s gain %s shadows +%s highlights %s grain %.2f vignette %.2f, SkyKeep %.0f; the box %s a body (%s)"),
+				K, Kg, SSL::Toward(Photo.GradeContrast, Kg), SSL::Toward(Photo.GradeGamma, Kg), bDraw ? TEXT("drawn in the shop") : TEXT("not drawn, as d184"), L.Saturation, L.Contrast, *SSL::V3(L.Gamma), *SSL::V3(L.Gain), *SSL::V3(L.OffsetShadows), *SSL::V3(L.GainHighlights),
 				L.Grain, L.Vignette, bDraw ? Cool.SkyKeep : 0.0, B->BodyInstance.IsValidBodyInstance() ? TEXT("has") : TEXT("has no"), LookMid.IsValid() ? TEXT("look material on") : TEXT("no look material: nothing to draw"));
 		}
 	}
@@ -1363,7 +1490,7 @@ bool FS47StationLook::SelfTest(TArray<FString>& Lines)
 		FPhoto P;
 		FString PhotoError;
 		const bool bPhoto = ReadPhoto(P, &PhotoError);
-		Check(bPhoto && In(P.TubeGlow, 1, 4) && In(P.HaloShare, 0, .3) && In(P.HaloSizeM, .05, 2) && In(P.HaloStepM, .1, 3) && In(P.CeilingCd, 0, 5) && In(P.CeilingReachM, .1, 4)
+		Check(bPhoto && In(P.TubeGlow, 1, MaxPhotoGlow / FMath::Max(E.Glow, .1)) && In(P.HaloShare, 0, .3) && In(P.HaloSizeM, .05, 2) && In(P.HaloStepM, .1, 3) && In(P.CeilingCd, 0, 5) && In(P.CeilingReachM, .1, 4)
 			&& In(P.LongScale, .1, 1) && In(P.LongMinCm, 10, 400) && In(P.ShortCm, 2, 100) && In(P.Barn, 20, 90) && In(P.Lumens, 1, 1.5) && In(P.SpillGain, .1, 1) && In(P.Cooler, 1, 2.5),
 			bPhoto ? FString::Printf(TEXT("photo: tube glow x%.2f, halos %.2f of the glow %.2f m every %.2f m, ceiling spots %.2f cd %.1f m, fixtures long x%.2f (at least %.0f cm) by at most %.0f cm, barn %.0f, lumens x%.2f, spill x%.2f, cooler x%.2f (each in range)"),
 				P.TubeGlow, P.HaloShare, P.HaloSizeM, P.HaloStepM, P.CeilingCd, P.CeilingReachM, P.LongScale, P.LongMinCm, P.ShortCm, P.Barn, P.Lumens, P.SpillGain, P.Cooler) : PhotoError);
@@ -1371,8 +1498,52 @@ bool FS47StationLook::SelfTest(TArray<FString>& Lines)
 		FPhotoK Full; Full.TubeGlow = Full.Fixtures = Full.Spill = Full.Cooler = 1;
 		const SSL::FPhotoGains On = SSL::PhotoGains(P, Full);
 		Check(Off.Glow == 1 && Off.Lumens == 1 && Off.Spill == 1 && Off.Cooler == 1 && FMath::IsNearlyEqual(On.Glow, float(P.TubeGlow)) && FMath::IsNearlyEqual(On.Lumens, float(P.Lumens))
-			&& FMath::IsNearlyEqual(On.Spill, float(P.SpillGain)) && FMath::IsNearlyEqual(On.Cooler, float(P.Cooler)) && E.Cooler * P.Cooler <= 1.05 && E.Glow * P.TubeGlow <= 1.05,
-			FString::Printf(TEXT("photo: strength 0 gives every lamp and glow exactly d312's; strength 1 the tubes' glow %.2f and the cooler %.2f of the file's (not over it)"), E.Glow * P.TubeGlow, E.Cooler * P.Cooler));
+			&& FMath::IsNearlyEqual(On.Spill, float(P.SpillGain)) && FMath::IsNearlyEqual(On.Cooler, float(P.Cooler)) && E.Cooler * P.Cooler <= 1.05 && E.Glow * P.TubeGlow <= MaxPhotoGlow + 1e-6,
+			FString::Printf(TEXT("photo: strength 0 gives every lamp and glow exactly d312's; strength 1 the tubes' glow %.2f of the file's (PHOTO-R3: up to %.1f under s47.look.GasPhoto.TubeGlow; without it the old guard, exposure.glow %.2f, not over 1) and the cooler %.2f (not over it)"),
+				E.Glow * P.TubeGlow, MaxPhotoGlow, E.Glow, E.Cooler * P.Cooler));
+		// PHOTO-R3: the glow's cap: 1 (the old guard) at 0, MaxPhotoGlow at 1, monotonic; the old guard still holds for the exposure block
+		Check(GlowCap(0) == 1 && GlowCap(1) == MaxPhotoGlow && GlowCap(.5) > 1 && GlowCap(.5) < MaxPhotoGlow && GlowCap(-1) == 1 && GlowCap(2) == MaxPhotoGlow && E.Glow <= 1.0,
+			FString::Printf(TEXT("photo r3: the tubes' glow capped at x%.1f of the file's at 0 (the old guard), x%.1f at .5, x%.1f at 1; exposure.glow %.2f alone never over the file's"), GlowCap(0), GlowCap(.5), GlowCap(1), E.Glow));
+		// PHOTO-R3: the falloff: in range; the file's reach at 0; at 1 shorter or the same, never under MinReachCm (or the file's), a lamp's
+		// own metres respected; the shop's file reaches (town.json 5 to 7.5 m)
+		bool bReach = In(P.ReachScale, .3, 1) && In(P.Indirect, 0, 1) && In(P.BarnLengthCm, 0, 60) && In(P.CoolerReachScale, .3, 1);
+		FString ReachText;
+		for (const double FileCm : { 500.0, 550.0, 650.0, 700.0, 750.0, 120.0 })
+			for (int32 Lamp = 0; Lamp < 7; ++Lamp)
+			{
+				const double R0 = FixtureReach(P, Lamp, FileCm, 0), R1 = FixtureReach(P, Lamp, FileCm, 1), Rh = FixtureReach(P, Lamp, FileCm, .5);
+				const double* Own = P.ReachM.Find(Lamp);
+				bReach &= R0 == FileCm && R1 <= FileCm + 1e-9 && R1 >= FMath::Min(MinReachCm, FileCm) - 1e-9 && Rh <= FileCm + 1e-9 && Rh >= R1 - 1e-9
+					&& (!Own || FMath::IsNearlyEqual(R1, FMath::Clamp(*Own * 100.0, FMath::Min(MinReachCm, FileCm), FileCm), 1e-6));
+				if (Lamp == 0) ReachText += FString::Printf(TEXT(" %.0f->%.0f"), FileCm, R1);
+			}
+		for (const TPair<int32, double>& R : P.ReachM) bReach &= In(R.Value, MinReachCm / 100.0, 12);
+		Check(bReach, FString::Printf(TEXT("photo r3 falloff: shop tubes' reach x%.2f (cm:%s; %d lamps of their own), bounce x%.2f, barn doors %.0f cm, the cooler's lamp x%.2f, the tubes %s Lumen's scene: in range, the file's at 0, never further at 1"),
+			P.ReachScale, *ReachText, P.ReachM.Num(), P.Indirect, P.BarnLengthCm, P.CoolerReachScale, P.bTubeGi ? TEXT("in") : TEXT("out of")));
+		// PHOTO-R3: the grade's nudge through M_StationLook's own HLSL (FS47Look86::Shade) on the cool grade: the cool grade exactly at 0;
+		// at 1 black still lifted (5 of 255 or more: the d311 lesson), white under the shoulder (235 at most) and neutral, no warmer than
+		// the cool grade's white (the tubes never warm), the mids (the walls, 18% grey) darker or the same
+		{
+			FLook Lc;
+			FOutside Oc;
+			FCool Cc;
+			ReadFile(Lc, Oc, nullptr, nullptr, &Cc);
+			const FLook G0 = CoolGradeAt(Cc, 1), Z0 = PhotoGrade(G0, P, 0), G1 = PhotoGrade(G0, P, 1);
+			auto ParamsOf = [](const FLook& G) { FS47Look86::FParams Q; Q.Saturation = G.Saturation; Q.Contrast = G.Contrast; Q.Gamma = G.Gamma; Q.Gain = G.Gain; Q.OffsetShadows = G.OffsetShadows; Q.GainHighlights = G.GainHighlights; return Q; };
+			const FS47Look86::FParams Q0 = ParamsOf(G0), Q1 = ParamsOf(G1);
+			const FVector W0 = FS47Look86::Shade(Q0, FVector::OneVector), W1 = FS47Look86::Shade(Q1, FVector::OneVector), B1 = FS47Look86::Shade(Q1, FVector::ZeroVector);
+			const FVector M0 = FS47Look86::Shade(Q0, FVector(.18)), M1 = FS47Look86::Shade(Q1, FVector(.18));
+			auto Luma = [](const FVector& V) { return V.X * .299 + V.Y * .587 + V.Z * .114; };
+			const double Warm0 = W0.X / FMath::Max(W0.Z, 1e-6), Warm1 = W1.X / FMath::Max(W1.Z, 1e-6);
+			const bool bSame = Z0.Contrast == G0.Contrast && Z0.Gamma == G0.Gamma && Z0.Gain == G0.Gain && Z0.OffsetShadows == G0.OffsetShadows;
+			Check(bSame && In(P.GradeContrast, .9, 1.15) && In(P.GradeGamma, .75, 1.1) && B1.GetMin() >= 5.0 / 255 && W1.GetMax() <= 235.0 / 255 && W1.GetMax() - W1.GetMin() <= .03
+				&& Warm1 <= Warm0 + .005 && Luma(M1) <= Luma(M0) + 1e-6,
+				FString::Printf(TEXT("photo r3 grade: contrast x%.3f gamma x%.3f over the cool grade (exactly it at 0): white %.0f %.0f %.0f (was %.0f %.0f %.0f), black %.1f %.1f %.1f of 255 (5 or more), 18%% grey %.0f (was %.0f)"),
+					P.GradeContrast, P.GradeGamma, W1.X * 255, W1.Y * 255, W1.Z * 255, W0.X * 255, W0.Y * 255, W0.Z * 255, B1.X * 255, B1.Y * 255, B1.Z * 255, Luma(M1) * 255, Luma(M0) * 255));
+		}
+		// PHOTO-R3: the lights' specular under 1 (never more than the file's), 1 at strength 0
+		Check(In(P.TubeSpecular, .1, 1) && In(P.CoolerSpecular, .1, 1) && SSL::Toward(P.TubeSpecular, 0) == 1 && FMath::IsNearlyEqual(SSL::Toward(P.TubeSpecular, 1), P.TubeSpecular, 1e-12),
+			FString::Printf(TEXT("photo r3 specular: the shop tubes and their ceiling spots x%.2f, the cooler's lamp x%.2f (each .1 to 1: never more than the file's; 1 at 0)"), P.TubeSpecular, P.CoolerSpecular));
 		// the shop's tube sizes as town.json has them (cm): 2.4 x 2.2, 2.4 x .3, .3 x 3.6, 1.2 x .3, .3 x 1.2
 		const FVector2D Files[] = { FVector2D(240, 220), FVector2D(240, 30), FVector2D(30, 360), FVector2D(120, 30), FVector2D(30, 120) };
 		bool bSizes = true;
@@ -1402,8 +1573,9 @@ bool FS47StationLook::SelfTest(TArray<FString>& Lines)
 		}
 		Check(bTints, FString::Printf(TEXT("photo fixtures: every tube near white, green on top, red and blue within .08, the old ones too:%s the rest %s"), TintText.IsEmpty() ? TEXT(" none off-colour;") : *TintText, *SSL::V3(C3.TubeColour)));
 		const FPhotoK K = PhotoStrength();
-		Check(In(K.TubeGlow, 0, 1) && In(K.Fixtures, 0, 1) && In(K.Spill, 0, 1) && In(K.Cooler, 0, 1),
-			FString::Printf(TEXT("photo drawn now at tube glow %.2f fixtures %.2f spill %.2f cooler %.2f (s47.look.GasPhoto and its four, 0..1)"), K.TubeGlow, K.Fixtures, K.Spill, K.Cooler));
+		Check(In(K.TubeGlow, 0, 1) && In(K.Fixtures, 0, 1) && In(K.Spill, 0, 1) && In(K.Cooler, 0, 1) && In(K.Falloff, 0, 1) && In(K.Grade, 0, 1) && In(K.Specular, 0, 1),
+			FString::Printf(TEXT("photo drawn now at tube glow %.2f fixtures %.2f spill %.2f cooler %.2f falloff %.2f grade %.2f specular %.2f (s47.look.GasPhoto and its seven, 0..1)"),
+				K.TubeGlow, K.Fixtures, K.Spill, K.Cooler, K.Falloff, K.Grade, K.Specular));
 	}
 	// load-if-present: either way is a pass; the line says which
 	Lines.Add(FString::Printf(TEXT("PASS station look: look material %s"), L.Material.IsEmpty() ? TEXT("not named (Unreal's settings only)")

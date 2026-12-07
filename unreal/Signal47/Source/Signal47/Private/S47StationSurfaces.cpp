@@ -51,6 +51,7 @@ namespace S47StationSurfacesLocal
 	const TCHAR* PBaseUv = TEXT("BaseColorTexture_OffsetScale");
 	const TCHAR* PNormalUv = TEXT("NormalTexture_OffsetScale");
 	const TCHAR* PRoughUv = TEXT("MetallicRoughnessTexture_OffsetScale");
+	const TCHAR* PSpec = TEXT("SpecularFactor"); // PHOTO-R3 (in M_Default: KHR_materials_specular; whether MI_Default_Opaque_DS draws it, the log says)
 	// Slots owned by others or never to be touched: the cooler (S47StationLook), the tubes, the bay's floor, the glass
 	const TCHAR* Guarded[] = { TEXT("CoolerLit"), TEXT("InTube"), TEXT("TubeBody"), TEXT("TubeLens"), TEXT("TubeDead"), TEXT("TubeFlicker"), TEXT("BayFloor"), TEXT("Glass") };
 	bool IsGuarded(const FString& Name)
@@ -75,6 +76,7 @@ namespace S47StationSurfacesLocal
 		P.Roughness = Num(O, TEXT("roughness"), P.Roughness);
 		P.NormalScale = Num(O, TEXT("normal_scale"), P.NormalScale);
 		P.UvScale = Num(O, TEXT("uv_scale"), P.UvScale);
+		P.Specular = Num(O, TEXT("specular"), P.Specular);
 		O->TryGetStringField(TEXT("slot"), P.Slot);
 	}
 	bool In(double V, double Lo, double Hi) { return FMath::IsFinite(V) && V >= Lo && V <= Hi; }
@@ -91,6 +93,7 @@ TArray<FS47StationSurfaces::FPart> FS47StationSurfaces::Defaults()
 	              // blue down most), a little darker; the grout deeper
 	Floor.Key = TEXT("floor"); Floor.Slot = TEXT("Vinyl"); Floor.bFloor = true;
 	Floor.Tint = FVector(.86, .88, .80); Floor.Roughness = .6; Floor.NormalScale = 1.3;
+	Floor.Specular = .6; // PHOTO-R3: the waxed floor's highlight under the tubes not blown (kjoel, round 2)
 	Out.Add(Floor);
 	FPart Panel;  // L-06: panelling: finer grain (1.6 times the repeats), less saturated orange (blue held, red down), a faint varnish
 	Panel.Key = TEXT("panel"); Panel.Slot = TEXT("WoodPanel");
@@ -163,6 +166,7 @@ FS47StationSurfaces::FValues FS47StationSurfaces::At(const FPart& P, const FValu
 	V.BaseColor.B = Base.BaseColor.B * L(P.Tint.Z);
 	V.Roughness = Base.Roughness * L(P.Roughness);
 	V.NormalScale = Base.NormalScale * L(P.NormalScale);
+	V.Specular = Base.Specular * L(P.Specular);
 	const float S = FMath::Lerp(1.f, float(P.UvScale), G);
 	V.BaseUv = SSS::ScaleUv(Base.BaseUv, S);
 	V.NormalUv = SSS::ScaleUv(Base.NormalUv, S);
@@ -234,11 +238,13 @@ void FS47StationSurfaces::Resolve(UStaticMeshComponent* Station, bool bLog)
 		if ((S.bUv = Base->GetVectorParameterValue(FHashedMaterialParameterInfo(SSS::PBaseUv), C))) S.Values.BaseUv = C;
 		if (Base->GetVectorParameterValue(FHashedMaterialParameterInfo(SSS::PNormalUv), C)) S.Values.NormalUv = C;
 		if (Base->GetVectorParameterValue(FHashedMaterialParameterInfo(SSS::PRoughUv), C)) S.Values.RoughUv = C;
+		if ((S.bSpec = Base->GetScalarParameterValue(FHashedMaterialParameterInfo(SSS::PSpec), F))) S.Values.Specular = F;
 		// (a cached instance for this imported material, if one was made on this component before)
 		for (const TWeakObjectPtr<UMaterialInstanceDynamic>& W : Made)
 			if (W.IsValid() && W->Parent == Base) { S.Mid = W; break; }
-		if (bLog) UE_LOG(LogS47StationSurfaces, Display, TEXT("S47: station look: surfaces slot %d '%s' (%s) is %s: %s %s, %s %s, %s %s, %s %s (base %s, normal %s, roughness %s)"),
+		if (bLog) UE_LOG(LogS47StationSurfaces, Display, TEXT("S47: station look: surfaces slot %d '%s' (%s) is %s: %s %s, %s %s, %s %s, %s %s, %s %s (base %s, normal %s, roughness %s)"),
 			I, *SlotName, *MatName, *Parts[P].Key,
+			SSS::PSpec, S.bSpec ? *FString::Printf(TEXT("%.3f"), S.Values.Specular) : TEXT("MISSING"),
 			SSS::PBaseColor, S.bColour ? *SSS::C4(S.Values.BaseColor) : TEXT("MISSING"),
 			SSS::PRough, S.bRough ? *FString::Printf(TEXT("%.3f"), S.Values.Roughness) : TEXT("MISSING"),
 			SSS::PNormal, S.bNormal ? *FString::Printf(TEXT("%.3f"), S.Values.NormalScale) : TEXT("MISSING"),
@@ -278,6 +284,7 @@ void FS47StationSurfaces::Apply(UStaticMeshComponent* Station, const FK& K)
 		if (S.bColour) D->SetVectorParameterValue(SSS::PBaseColor, V.BaseColor);
 		if (S.bRough) D->SetScalarParameterValue(SSS::PRough, V.Roughness);
 		if (S.bNormal) D->SetScalarParameterValue(SSS::PNormal, V.NormalScale);
+		if (S.bSpec && P.Specular != 1) D->SetScalarParameterValue(SSS::PSpec, V.Specular);
 		if (S.bUv && P.UvScale != 1)
 		{
 			D->SetVectorParameterValue(SSS::PBaseUv, V.BaseUv);
@@ -286,7 +293,8 @@ void FS47StationSurfaces::Apply(UStaticMeshComponent* Station, const FK& K)
 		}
 		if (Station->GetMaterial(S.Index) != D) Station->SetMaterial(S.Index, D);
 		++NOn;
-		Said.Add(FString::Printf(TEXT("%s %.2f: colour %s roughness %.3f normal %.3f uv %.2f%s"), *P.Key, Kp, *SSS::C4(V.BaseColor), V.Roughness, V.NormalScale, V.BaseUv.B,
+		Said.Add(FString::Printf(TEXT("%s %.2f: colour %s roughness %.3f normal %.3f specular %.3f%s uv %.2f%s"), *P.Key, Kp, *SSS::C4(V.BaseColor), V.Roughness, V.NormalScale, V.Specular,
+			!S.bSpec && P.Specular != 1 ? TEXT(" (no SpecularFactor: specular unchanged)") : TEXT(""), V.BaseUv.B,
 			!S.bUv && P.UvScale != 1 ? TEXT(" (no texture transform: grain unchanged)") : TEXT("")));
 	}
 	UE_LOG(LogS47StationSurfaces, Display, TEXT("S47: station look: surfaces floor %.2f, wood/laminate/ceiling %.2f, grain %.2f (s47.look.GasPhoto .Floor .Surfaces .Surfaces.Grain): %d slots drawn, %d as imported (d312)%s%s"),
@@ -305,8 +313,8 @@ void FS47StationSurfaces::Step()
 		FString Error;
 		if (!ReadFile(Parts, &Error)) UE_LOG(LogS47StationSurfaces, Display, TEXT("S47: station look: surfaces: %s, the defaults stand"), *Error);
 		for (const FPart& P : Parts)
-			UE_LOG(LogS47StationSurfaces, Display, TEXT("S47: station look: surfaces %s (M_%s, %s): tint %s roughness x%.2f normal x%.2f uv x%.2f"),
-				*P.Key, *P.Slot, P.bFloor ? TEXT("s47.look.GasPhoto.Floor") : TEXT("s47.look.GasPhoto.Surfaces"), *SSS::V3(P.Tint), P.Roughness, P.NormalScale, P.UvScale);
+			UE_LOG(LogS47StationSurfaces, Display, TEXT("S47: station look: surfaces %s (M_%s, %s): tint %s roughness x%.2f normal x%.2f specular x%.2f uv x%.2f"),
+				*P.Key, *P.Slot, P.bFloor ? TEXT("s47.look.GasPhoto.Floor") : TEXT("s47.look.GasPhoto.Surfaces"), *SSS::V3(P.Tint), P.Roughness, P.NormalScale, P.Specular, P.UvScale);
 	}
 	// Cheap every frame: four cvars, the component, its mesh and the few slots' materials
 	const FK K = bFree ? Strength() : FK();
@@ -341,15 +349,16 @@ bool FS47StationSurfaces::SelfTest(TArray<FString>& Lines)
 		for (const FPart& P : *Set)
 		{
 			// in range; nothing brightened (the room is already bright against Tom's targets); the floor's sheen within the plan's band
-			const bool bRange = SSS::VecIn(P.Tint, .6, 1.0) && SSS::In(P.Roughness, .3, 1.1) && SSS::In(P.NormalScale, .5, 2.5) && SSS::In(P.UvScale, .5, 4);
+			const bool bRange = SSS::VecIn(P.Tint, .6, 1.0) && SSS::In(P.Roughness, .3, 1.1) && SSS::In(P.NormalScale, .5, 2.5) && SSS::In(P.UvScale, .5, 4) && SSS::In(P.Specular, .2, 1);
 			Check(bRange && !P.Slot.IsEmpty() && !SSS::IsGuarded(P.Slot),
-				FString::Printf(TEXT("%s %s (M_%s): tint %s roughness x%.2f normal x%.2f uv x%.2f in range, never brighter, not a guarded slot"), Which, *P.Key, *P.Slot, *SSS::V3(P.Tint), P.Roughness, P.NormalScale, P.UvScale));
+				FString::Printf(TEXT("%s %s (M_%s): tint %s roughness x%.2f normal x%.2f specular x%.2f uv x%.2f in range, never brighter, not a guarded slot"), Which, *P.Key, *P.Slot, *SSS::V3(P.Tint), P.Roughness, P.NormalScale, P.Specular, P.UvScale));
 			// strength 0 is the imported material's values bit for bit, 1 the factors over them
 			FValues B;
-			B.BaseColor = FLinearColor(.8f, .5f, .4f, 1.f); B.Roughness = .9f; B.NormalScale = 1.f; B.BaseUv = B.NormalUv = B.RoughUv = FLinearColor(.1f, .2f, 1.f, 1.f);
+			B.BaseColor = FLinearColor(.8f, .5f, .4f, 1.f); B.Roughness = .9f; B.NormalScale = 1.f; B.Specular = .8f; B.BaseUv = B.NormalUv = B.RoughUv = FLinearColor(.1f, .2f, 1.f, 1.f);
 			const FValues Z = At(P, B, 0, 0), One = At(P, B, 1, 1), NoGrain = At(P, B, 1, 0);
 			const bool bOne = FMath::IsNearlyEqual(One.BaseColor.G, float(B.BaseColor.G * P.Tint.Y), 1e-5f) && FMath::IsNearlyEqual(One.Roughness, float(B.Roughness * P.Roughness), 1e-5f)
-				&& FMath::IsNearlyEqual(One.BaseUv.B, float(P.UvScale), 1e-5f) && One.BaseUv.R == B.BaseUv.R && One.BaseColor.A == B.BaseColor.A;
+				&& FMath::IsNearlyEqual(One.BaseUv.B, float(P.UvScale), 1e-5f) && One.BaseUv.R == B.BaseUv.R && One.BaseColor.A == B.BaseColor.A
+				&& FMath::IsNearlyEqual(One.Specular, float(B.Specular * P.Specular), 1e-5f) && One.Specular <= B.Specular;
 			Check(Z == B && bOne && NoGrain.BaseUv == B.BaseUv && NoGrain.NormalUv == B.NormalUv,
 				FString::Printf(TEXT("%s %s: imported values at strength 0, the factors at 1 (roughness %.3f -> %.3f, uv %.2f -> %.2f; grain 0 keeps the uv)"), Which, *P.Key, Z.Roughness, One.Roughness, Z.BaseUv.B, One.BaseUv.B));
 			if (P.Key == TEXT("floor"))

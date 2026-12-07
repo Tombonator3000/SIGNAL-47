@@ -45,6 +45,7 @@ public:
 		double Roughness = 1;               // over RoughnessFactor
 		double NormalScale = 1;             // over NormalScale
 		double UvScale = 1;                 // over the texture transform's scale (finer grain over 1)
+		double Specular = 1;                // PHOTO-R3: over SpecularFactor (glTF KHR_materials_specular, M_Default's): under 1 a lower F0, no blown highlight
 	};
 	static TArray<FPart> Defaults();
 	/** gas_look.json "photo"."surfaces" over the defaults. False (the defaults stand, Out set to them) when the file or block is not there. */
@@ -64,11 +65,11 @@ public:
 	struct FValues
 	{
 		FLinearColor BaseColor = FLinearColor::White;
-		float Roughness = 1.f, NormalScale = 1.f;
+		float Roughness = 1.f, NormalScale = 1.f, Specular = 1.f;
 		FLinearColor BaseUv = FLinearColor(0, 0, 1, 1), NormalUv = FLinearColor(0, 0, 1, 1), RoughUv = FLinearColor(0, 0, 1, 1);
 		bool operator==(const FValues& O) const
 		{
-			return BaseColor == O.BaseColor && Roughness == O.Roughness && NormalScale == O.NormalScale && BaseUv == O.BaseUv && NormalUv == O.NormalUv && RoughUv == O.RoughUv;
+			return BaseColor == O.BaseColor && Roughness == O.Roughness && NormalScale == O.NormalScale && Specular == O.Specular && BaseUv == O.BaseUv && NormalUv == O.NormalUv && RoughUv == O.RoughUv;
 		}
 	};
 	/** The values drawn for a part at strength K (its grain at KGrain): the imported ones exactly at 0, the part's factors over them at 1. */
@@ -93,7 +94,7 @@ private:
 		TWeakObjectPtr<UMaterialInterface> Base;
 		TWeakObjectPtr<UMaterialInstanceDynamic> Mid;
 		FValues Values;
-		bool bRough = false, bColour = false, bNormal = false, bUv = false; // which parameters the imported material has
+		bool bRough = false, bColour = false, bNormal = false, bUv = false, bSpec = false; // which parameters the imported material has
 	};
 	TArray<FSlot> Slots;
 	TWeakObjectPtr<UStaticMeshComponent> For;

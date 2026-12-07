@@ -197,14 +197,49 @@ public:
 		TMap<int32, FVector> Tints;
 		double SpillGain = .45;
 		double Cooler = 1.6;
+		/** PHOTO-R3-20261207 (round 3: the room too evenly bright against the 1986 photo; the file's "falloff", s47.look.GasPhoto.Falloff):
+		 *  ReachScale: each shop ceiling tube's attenuation radius times this (town.json's 5.5 to 7.5 m filled the whole 9.6 by 11.6 m room;
+		 *    shorter, the floor under a tube keeps its light and the far walls lose theirs: pools); ReachM: lamp index to metres, over it;
+		 *    never further than the file's, never under MinReachCm;
+		 *  Indirect: the shop tubes' and the cooler lamp's IndirectLightingIntensity (Lumen's bounce off the pale floor and ceiling: the
+		 *    even fill on the walls and in the corners);
+		 *  BarnLengthCm: the shop tubes' barn doors' depth (S47Props' 10 cm): deeper doors cut the grazing light on the walls and the upper wall;
+		 *  CoolerReachScale: the cooler's lamp (a 3.3 by 1.7 m source shining across the room from the back wall) reaches this of its 5.5 m;
+		 *  bTubeGi: whether gasInsideTubes stays in Lumen's scene. Off, the tubes' emissive (up to MaxPhotoGlow times the file's now) lights
+		 *    nothing by bounce: their glow is only what one sees, and the bay's two tubes (one shared material) light the bay no more than before. */
+		double ReachScale = .6;
+		TMap<int32, double> ReachM;
+		double Indirect = .55, BarnLengthCm = 25, CoolerReachScale = .65;
+		bool bTubeGi = false;
+		/** PHOTO-R3: the shop's drawn grade nudged ("grade", s47.look.GasPhoto.Grade): its contrast and gamma times these (gamma under 1:
+		 *  darker mids, so the walls fall away from the lit floor and the tubes); black stays lifted, white under the shoulder and neutral. */
+		double GradeContrast = 1.02, GradeGamma = .90;
+		/** PHOTO-R3: the lights' own specular ("specular", s47.look.GasPhoto.Specular): SpecularScale of the shop's ceiling tubes and their
+		 *  ceiling spots (TubeSpecular) and the cooler's lamp (CoolerSpecular); under 1 the blown highlight on the waxed floor goes. */
+		double TubeSpecular = .45, CoolerSpecular = .7;
 		static FPhoto Defaults();
 	};
-	/** How much of FPhoto is drawn now, 0..1 each: s47.look.GasPhoto (the master of every PHOTO part) times .TubeGlow, .Fixtures, .Spill
-	 *  and .Cooler. */
+	/** PHOTO-R3: the tubes' own glow may reach this many times town.json's under s47.look.GasPhoto.TubeGlow (exposure.glow times
+	 *  photo.shop.tube_glow); without the photo the old guard stands (exposure.glow 1 or under). */
+	static constexpr double MaxPhotoGlow = 6.0;
+	static constexpr double MinReachCm = 150.0;
+	/** PHOTO-R3, pure: a shop tube's attenuation radius (cm) at strength K: the file's at 0; at 1 ReachM's for its lamp, else the file's
+	 *  times ReachScale, never over the file's nor under MinReachCm (nor over the file's when that is under it). */
+	static double FixtureReach(const FPhoto& P, int32 Lamp, double FileCm, double K);
+	/** PHOTO-R3, pure: the grade drawn with the photo's nudge at strength K (G exactly at 0). */
+	static FLook PhotoGrade(const FLook& G, const FPhoto& P, double K);
+	/** PHOTO-R3, pure: the most the tubes' glow may be (times the file's) at the photo's strength K: 1 at 0, MaxPhotoGlow at 1. */
+	static double GlowCap(double K);
+	/** How much of FPhoto is drawn now, 0..1 each: s47.look.GasPhoto (the master of every PHOTO part) times .TubeGlow, .Fixtures, .Spill,
+	 *  .Cooler, and (PHOTO-R3) .Falloff, .Grade and .Specular. */
 	struct FPhotoK
 	{
 		double TubeGlow = 0, Fixtures = 0, Spill = 0, Cooler = 0;
-		bool operator==(const FPhotoK& O) const { return TubeGlow == O.TubeGlow && Fixtures == O.Fixtures && Spill == O.Spill && Cooler == O.Cooler; }
+		double Falloff = 0, Grade = 0, Specular = 0; // PHOTO-R3
+		bool operator==(const FPhotoK& O) const
+		{
+			return TubeGlow == O.TubeGlow && Fixtures == O.Fixtures && Spill == O.Spill && Cooler == O.Cooler && Falloff == O.Falloff && Grade == O.Grade && Specular == O.Specular;
+		}
 	};
 	static FPhotoK PhotoStrength();
 	/** s47.look.GasPhoto (the master of every PHOTO part, not only these) set 0..1 and turned between 0 and 1 (F10's before and after
@@ -261,12 +296,17 @@ private:
 		float Ref = 0;
 		FLinearColor HaloShown = FLinearColor::Black;
 		float SpotShown = -1;
+		float Reach = 0, Indirect = 1, Specular = 1, BarnLength = 10; // PHOTO-R3: the file's, given back at 0
 	};
+	// PHOTO-R3: the cooler's lamp (its file values, given back at 0) and the tubes' place in Lumen's scene as found
+	TWeakObjectPtr<URectLightComponent> CoolerLight;
+	float CoolerReach = 0, CoolerIndirect = 1, CoolerSpec = 1;
+	bool bTubesGiFile = true;
 	TArray<FFixture> Fixtures;
 	TWeakObjectPtr<UStaticMeshComponent> FixturesFor;
 	int32 GlowSlot = INDEX_NONE;
 	/** Every frame, cheap: the halos and ceiling spots follow their tube (power, mask, flicker) and the glow; made the first time wanted. */
-	void StepPhoto(UStaticMeshComponent* Tubes, double GlowK);
+	void StepPhoto(UStaticMeshComponent* Tubes, const FPhotoK& PK);
 
 	// GAS-COOL-20261123: the file's cool block and its grade (read at the build), the shop's box, its material and the file's own grade
 	// (given back at strength 0), what was drawn last and for which volume, and whether the eye was in the box (logged when it changes)
@@ -277,6 +317,7 @@ private:
 	double CoolLightApplied = 0;
 	double CoolGradeApplied = -1;
 	TWeakObjectPtr<UPostProcessComponent> CoolFor;
+	double PhotoGradeApplied = -1; // PHOTO-R3: s47.look.GasPhoto.Grade as last written
 	bool bEyeIn = false;
 	/** Every frame, cheap: the drawn grade when s47.look.GasCool.Grade or the volume changed; the eye's way in and out logged. */
 	void StepCool(bool bFree);
