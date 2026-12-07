@@ -16,6 +16,7 @@
 #include "S47SaroClip.h"
 #include "S47StationLook.h"
 #include "S47StationExterior.h"
+#include "S47StationGrime.h"
 #include "S47StationSeam.h"
 #include "S47Station01Fix.h"
 #include "S47Geo.h"
@@ -91,6 +92,11 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
  {
   const bool bOn = S47StationExterior::ToggleNeon();
   Tell(true, bOn ? TEXT("Gas station neon: lighting its sign and the ground.") : TEXT("Gas station neon: as before."), 4);
+ });
+ E.AddFreeform(TEXT("Gas grime"), TEXT("Gas station grime: on / off"), TEXT("wear and grime with a cause at the gas station: traffic lanes to the till and the cooler, the door's threshold, dust at the skirting and gondola feet, scuffed plinth, the vent's water stain, oil at the pumps and the hopper, tyre darkening (s47.look.GasPhoto.Grime 1/0, under s47.look.GasPhoto); nothing saved"), [this]
+ {
+  const bool bOn = S47StationGrime::Toggle();
+  Tell(true, bOn ? TEXT("Gas station grime: worn lanes, dust, scuffs and stains.") : TEXT("Gas station grime: off, clean as before."), 4);
  });
  {
   // Each view three times: before both (d184's before), d184's after (the exposure only) and GAS-COOL's (the exposure and the cool), so
