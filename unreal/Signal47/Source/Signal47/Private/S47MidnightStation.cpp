@@ -365,7 +365,8 @@ struct FS47MidnightStation::FState
 	double YardGround=0., LidAngle=0., BinKnock=0., BinClimb=0.;
 	bool SawBinVisitor=false, SpokeAtBin=false, FoundBinToken=false;
 
-	static FVector2D YardCentre() { return {7984.96,2079.18}; }
+	// Below the pump-side window, clear of the working vent and drinks machine.
+	static FVector2D YardCentre() { return {7983.90,2074.05}; }
 	FVector AtBin(double X,double Y,double Z) const { return {YardCentre().X+X,YardGround+Y,YardCentre().Y+Z}; }
 	bool HasBinFigure() const { return BinVisitor.Root.IsValid() || BinVisitor.Static.IsValid() || BinVisitor.DistantEyes[0].IsValid(); }
 
@@ -549,7 +550,7 @@ struct FS47MidnightStation::FState
 				const double T=1.-BinClimb/.55;
 				BinVisitor.At=YardCentre()+FVector2D(-.30,-.42-1.04*T); BinVisitor.Lift=.82*FMath::Sin(T*UE_PI);
 				BinVisitor.Draw(M->Player,true);
-				if(BinClimb<=0.) BinEscape=Path(BinVisitor.At,YardCentre()+FVector2D(-.54,-5.05));
+				if(BinClimb<=0.) BinEscape=Path(BinVisitor.At,YardCentre()+FVector2D(.80,-5.05));
 				return;
 			}
 			if(!BinEscape.IsEmpty()) Move(BinVisitor,BinEscape,2.8,Dt);
@@ -3225,7 +3226,7 @@ FString FS47MidnightStation::NoticeText() const
 {
 	const auto& S=*State;
 	TArray<FString> Notes;
-	if(S.RosterNight==3) Notes.Add(TEXT("Yard round: the day driver heard knocking in the blue refuse hopper outside the workshop. Check its lid during a quiet minute."));
+	if(S.RosterNight==3) Notes.Add(TEXT("Yard round: the day driver heard knocking in the blue refuse hopper against the pump-side wall. Check its lid during a quiet minute."));
 	if(S.RosterNight==6) Notes.Add(TEXT("Front door sensor is live. If it chirps, check the departing shopper for a receipt."));
 	if(S.RosterNight==1)
 		Notes.Add(TEXT("First night. Start with a driver's card and the county file. Ask about the run before you bag their groceries."));
