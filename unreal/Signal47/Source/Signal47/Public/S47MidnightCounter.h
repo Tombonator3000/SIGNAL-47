@@ -70,6 +70,10 @@ public:
 	bool DinerClaimHeard() const;
 	FString InterviewReply(ES47MidnightAction Action) const;
 	int32 DistinctDriverChecks() const { return DriverChecks.Num(); }
+	// s47.caliche.LocalPatience: the current local has run out of patience with the questioning.
+	bool LocalOutOfPatience() const;
+	// Stock rows of display extras a local put back during questioning, once; the shop floor returns them to the shelf.
+	int32 TakePutBackRows();
 	FString FirstCustomerHint(bool bViewedRecord) const;
 	static constexpr int32 MaxBasketSize = 3;
 	TConstArrayView<FS47CheckoutLine> Basket() const;
@@ -136,6 +140,7 @@ private:
 		bool bServed = false;
 		bool bShot = false;
 		bool bPaperPermit = false;
+		bool bImpatient = false, bExtraPutBack = false;
 		ES47MapPacket Packet = ES47MapPacket::None;
 		bool bPacketHeld = false;
 		FString InterviewCarbon;
@@ -161,4 +166,10 @@ private:
 	bool bUsedFile = false;
 	FString LastDetail, QuestionOnFile, PendingStatement;
 	int32 ShownPhoto = INDEX_NONE;
+	void StartRoster(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed, bool bCopyRamp);
+	bool PatienceOn() const;
+	void NotePatience();
+	FString PatienceCue;
+	int32 PutBackRows = 0;
+	int8 PatienceOverride = -1; // Self test only: -1 follows s47.caliche.LocalPatience.
 };

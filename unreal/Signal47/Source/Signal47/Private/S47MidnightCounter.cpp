@@ -4,6 +4,8 @@
 
 #include "Math/RandomStream.h"
 #include "Algo/Count.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/ScopeExit.h"
 
 namespace
 {
@@ -71,9 +73,40 @@ namespace
 	{
 		return FString::Printf(TEXT("$%d.%02d"), Cents / 100, Cents % 100);
 	}
+
+	TAutoConsoleVariable<int32> CVarCopyRamp(TEXT("s47.caliche.CopyRamp"), 1,
+		TEXT("Caliche Night Shift: copies grow more skilled over the contract. Nights 1-6 keep the d312 roster; from night 7 the clothes tell is gone, ")
+		TEXT("from night 9 the door tell is gone too and three to four copies come. 0 = d312 roster every night."));
+	TAutoConsoleVariable<int32> CVarLocalPatience(TEXT("s47.caliche.LocalPatience"), 1,
+		TEXT("Caliche Night Shift: a local asked more than four different questions sighs, puts back the display extra and leaves a sour note; ")
+		TEXT("a copy answers everything calmly. Counted in questions, not seconds. 0 = d312."));
+
+	struct FCopyPlan
+	{
+		int32 Min = 2, Max = 4;
+		bool bClothesTell = true, bTurnTell = true;
+	};
+	// One RandRange draw either way, so nights one to six stay bit-identical to d312 with the ramp on.
+	FCopyPlan CopyPlan(int32 ShiftNumber, bool bRamp)
+	{
+		FCopyPlan Plan;
+		Plan.Max = ShiftNumber == 1 ? 3 : 4;
+		if (!bRamp) return Plan;
+		Plan.Min = ShiftNumber >= 9 ? 3 : 2;
+		Plan.bClothesTell = ShiftNumber < 7;
+		Plan.bTurnTell = ShiftNumber < 9;
+		return Plan;
+	}
+	// More than this many different questions tries a local's patience. A copy never tires.
+	constexpr int32 PatienceLimit = 4;
 }
 
 void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed)
+{
+	StartRoster(Seed, ShiftNumber, PriorClosed, CVarCopyRamp.GetValueOnAnyThread() != 0);
+}
+
+void FS47MidnightCounter::StartRoster(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed, bool bCopyRamp)
 {
 	*this = FS47MidnightCounter();
 	DutyDate += FTimespan::FromDays(FMath::Clamp(ShiftNumber, 1, 1000000) - 1);
@@ -129,19 +162,29 @@ void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FStr
 	{
 		AvailableSlots.Add(I);
 	}
-	const int32 Intruders = Random.RandRange(2, ShiftNumber == 1 ? 3 : 4);
+	const FCopyPlan Plan = CopyPlan(ShiftNumber, bCopyRamp);
+	const int32 Intruders = Random.RandRange(Plan.Min, Plan.Max);
+	if (bCopyRamp && ShiftNumber >= 7)
+		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: copy ramp night=%d copies=%d clothesTell=%d turnTell=%d"),
+			ShiftNumber, Intruders, Plan.bClothesTell, Plan.bTurnTell);
+	int32 FirstCopySlot = INDEX_NONE;
 	for (int32 I = 0; I < Intruders; ++I)
 	{
 		const int32 Pick = Random.RandRange(0, AvailableSlots.Num() - 1);
+		if (I == 0) FirstCopySlot = AvailableSlots[Pick];
 		// Include one forged tag and one authentic tag carried by an impostor each night.
 		const bool bCopiedTag = I == 0 || (I > 1 && Random.RandRange(0, 1) != 0);
 		const int32 Detail = Random.RandRange(0, UE_ARRAY_COUNT(WithCopiedTag) - 1);
 		FTicket& Copy = Tickets[AvailableSlots[Pick]];
 		Copy.Discrepancies = bCopiedTag ? WithCopiedTag[Detail] : WithMatchingTag[Detail];
-		Copy.bSwappedClothes = I == 0;
-		Copy.bWrongTurn = I == 1;
+		Copy.bSwappedClothes = I == 0 && Plan.bClothesTell;
+		Copy.bWrongTurn = I == 1 && Plan.bTurnTell;
 		AvailableSlots.RemoveAtSwap(Pick);
 	}
+	// Without visible tells the UV lamp becomes the clerk's tool: at least one copy carries a reprinted birth line.
+	if (!Plan.bTurnTell && FirstCopySlot != INDEX_NONE
+		&& !Tickets.ContainsByPredicate([](const FTicket& Visit) { return (Visit.Discrepancies & Birth) != 0; }))
+		Tickets[FirstCopySlot].Discrepancies = Tag | Birth;
 	// The night-two clipping concerns a specific supper shift. Reserve one of the existing
 	// copied identities for the diner worker and retain the usual number and kinds of copies.
 	if (bDinerNight)
@@ -214,6 +257,7 @@ bool FS47MidnightCounter::BeginCustomer()
 	QuestionOnFile.Reset();
 	ShownPhoto = INDEX_NONE;
 	PendingStatement.Reset();
+	PatienceCue.Reset();
 	bUsedFile = false;
 	SubtotalCents = 0;
 	LastDetail = FString::Printf(TEXT("\"%s\""), Accounts[Appearance()].Arrival);
@@ -296,18 +340,21 @@ FString FS47MidnightCounter::LastShopReview() const
 {
 	if (!Tickets.IsValidIndex(TicketsClosed-1)) return {};
 	const FTicket& Ticket=Tickets[TicketsClosed-1];
-	if (Ticket.ShopComment.IsEmpty()) return {};
-	if (!Ticket.bServed && Ticket.DisplayExtra==ES47Product::None) return {};
+	if (Ticket.ShopComment.IsEmpty() && !Ticket.bImpatient) return {};
+	if (!Ticket.bServed && Ticket.DisplayExtra==ES47Product::None && !Ticket.bImpatient) return {};
 	FString Result=FString::Printf(TEXT("Visit %d   /   %s"),TicketsClosed,Accounts[Ticket.AccountIndex].Name);
-	if (Ticket.bServed) Result+=TEXT("   /   ")+Ticket.ShopComment;
+	if (Ticket.bServed && !Ticket.ShopComment.IsEmpty()) Result+=TEXT("   /   ")+Ticket.ShopComment;
 	if (Ticket.DisplayExtra!=ES47Product::None)
 	{
 		const auto& Product=S47Products::Get(Ticket.DisplayExtra);
 		const bool InBag=Ticket.Contains(Ticket.DisplayExtra);
-		const FString Outcome=!InBag ? TEXT("Unavailable at pickup. No charge.") : !Ticket.bServed ? TEXT("Sale declined. No charge.")
+		const FString Outcome=Ticket.bExtraPutBack ? TEXT("Put back during the questioning. No charge.")
+			: !InBag ? TEXT("Unavailable at pickup. No charge.") : !Ticket.bServed ? TEXT("Sale declined. No charge.")
 			: FString::Printf(TEXT("%s paid at the register."),*TillAmount(Product.Cents));
 		Result+=FString::Printf(TEXT("   Extra from display: %s. %s"),Product.Name,*Outcome);
 	}
+	if (Ticket.bImpatient)
+		Result+=TEXT("   Note left on the counter: \"Twenty questions for a bag of groceries. Next time I shop in town.\"");
 	return Result;
 }
 
@@ -441,8 +488,8 @@ FString FS47MidnightCounter::InterviewReply(ES47MidnightAction Action) const
 	if (!bAtCounter) return {};
 	switch (Action)
 	{
-	case ES47MidnightAction::CheckFace: return CustomerName() + TEXT("   ") + FaceReplies[Appearance()];
-	case ES47MidnightAction::CheckClothes: return CustomerName() + TEXT("   ") + ClothesReplies[Appearance()];
+	case ES47MidnightAction::CheckFace: return CustomerName() + TEXT("   ") + FaceReplies[Appearance()] + PatienceCue;
+	case ES47MidnightAction::CheckClothes: return CustomerName() + TEXT("   ") + ClothesReplies[Appearance()] + PatienceCue;
 	case ES47MidnightAction::AskDinerShift: case ES47MidnightAction::ShowDinerClipping:
 	case ES47MidnightAction::CheckHands: case ES47MidnightAction::CheckTurn:
 	case ES47MidnightAction::AskRoute: case ES47MidnightAction::AskAccount:
@@ -556,6 +603,9 @@ bool FS47MidnightCounter::AskFromFile(int32 FileAccount, ES47MidnightAction Fiel
 {
 	using A = ES47MidnightAction;
 	if (!bAtCounter || FileAccount < 0 || FileAccount >= UE_ARRAY_COUNT(Accounts)) return false;
+	PatienceCue.Reset();
+	const int32 ChecksBefore = DriverChecks.Num();
+	ON_SCOPE_EXIT { if (DriverChecks.Num() > ChecksBefore) NotePatience(); };
 	const FTicket& Ticket = Tickets[TicketsClosed];
 	const FAccount& Record = Accounts[FileAccount];
 	const FAccount& Owner = Accounts[Appearance()];
@@ -698,6 +748,9 @@ bool FS47MidnightCounter::Choose(ES47MidnightAction Action)
 	{
 		return false;
 	}
+	PatienceCue.Reset();
+	const int32 ChecksBefore = DriverChecks.Num();
+	ON_SCOPE_EXIT { if (DriverChecks.Num() > ChecksBefore) NotePatience(); };
 	FTicket& Ticket = Tickets[TicketsClosed];
 	const FAccount& Owner = Accounts[Ticket.AccountIndex];
 	const FAccount& Shown = Accounts[Ticket.CopyIndex];
@@ -823,6 +876,57 @@ bool FS47MidnightCounter::Choose(ES47MidnightAction Action)
 	return true;
 }
 
+bool FS47MidnightCounter::PatienceOn() const
+{
+	return PatienceOverride >= 0 ? PatienceOverride != 0 : CVarLocalPatience.GetValueOnAnyThread() != 0;
+}
+
+bool FS47MidnightCounter::LocalOutOfPatience() const
+{
+	return bAtCounter && Tickets[TicketsClosed].bImpatient;
+}
+
+int32 FS47MidnightCounter::TakePutBackRows()
+{
+	const int32 Rows = PutBackRows;
+	PutBackRows = 0;
+	return Rows;
+}
+
+// Called once for each new kind of question. Thoroughness costs a local's goodwill; a copy has all night.
+void FS47MidnightCounter::NotePatience()
+{
+	if (!bAtCounter || DriverChecks.Num() <= PatienceLimit || !PatienceOn()) return;
+	FTicket& Ticket = Tickets[TicketsClosed];
+	if (Ticket.Discrepancies)
+	{
+		PatienceCue = TEXT(" They answer at once, calm as ever, and keep their eyes on you.");
+		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: copy stayed calm visit=%d checks=%d"), TicketsClosed + 1, DriverChecks.Num());
+	}
+	else if (!Ticket.bImpatient)
+	{
+		Ticket.bImpatient = true;
+		const ES47Product ExtraItem = Ticket.DisplayExtra;
+		const int32 Slot = ExtraItem == ES47Product::None ? INDEX_NONE : Ticket.Lines.IndexOfByPredicate([ExtraItem](const FS47CheckoutLine& Line)
+		{
+			return Line.Product == ExtraItem && !Line.bBagged;
+		});
+		if (Slot != INDEX_NONE)
+		{
+			Ticket.Lines.RemoveAt(Slot);
+			Ticket.bExtraPutBack = true;
+			const int32 Row = S47Products::StockRow(ExtraItem);
+			if (Row != INDEX_NONE) PutBackRows |= 1 << Row;
+			PatienceCue = FString::Printf(TEXT(" A long sigh. \"Forget the %s. Just ring me up.\""), S47Products::Get(ExtraItem).Name);
+		}
+		else PatienceCue = TEXT(" A long sigh. \"Is this going to take all night?\"");
+		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: local patience ran out visit=%d checks=%d putBack=%d"),
+			TicketsClosed + 1, DriverChecks.Num(), Ticket.bExtraPutBack);
+	}
+	else PatienceCue = TEXT(" They drum their fingers on the counter.");
+	LastDetail += PatienceCue;
+}
+
 FString FS47MidnightCounter::EndReport() const
 {
 	if (TicketsClosed != CustomersPerShift)
@@ -861,6 +965,9 @@ FString FS47MidnightCounter::EndReport() const
 		}
 		if (!Ticket.InterviewCarbon.IsEmpty())
 			Report += TEXT("\n   Clerk's carbon: ") + Ticket.InterviewCarbon;
+		if (Ticket.bImpatient)
+			Report += Ticket.bExtraPutBack ? TEXT("\n   Lost patience with the questioning and put the display extra back.")
+				: TEXT("\n   Lost patience with the questioning and left a sour note.");
 	}
 	return Report;
 }
@@ -1234,4 +1341,81 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 		TEXT("Midnight sidearm: each incident closes one ticket, charges only locals, and prevents an admitted alien"));
 	Check(Clerk.Completed() == CustomersPerShift && Clerk.WrongRefusals() == 1 && Clerk.EscapedAliens() >= 2,
 		TEXT("Midnight shift: a fresh till and the same roster record a wrongful refusal and admitted aliens"));
+	{
+		// s47.caliche.CopyRamp: nights one to six match d312; later copies come in larger groups without visible tells.
+		bool Ramp = true;
+		double Copies[14] = {};
+		for (int32 Night = 1; Night <= 13; ++Night)
+		{
+			bool ClothesTell = false, TurnTell = false;
+			for (int32 Seed = 1; Seed <= 60; ++Seed)
+			{
+				FS47MidnightCounter On, Off;
+				On.StartRoster(Seed, Night, {}, true);
+				Off.StartRoster(Seed, Night, {}, false);
+				if (Night == 1) Ramp &= On.Tickets[0].Discrepancies == 0;
+				if (Night >= 9) Ramp &= On.Tickets.ContainsByPredicate([](const FTicket& Visit) { return (Visit.Discrepancies & Birth) != 0; });
+				for (int32 I = 0; I < On.Tickets.Num(); ++I)
+				{
+					const FTicket& Visit = On.Tickets[I];
+					if (Night <= 6)
+						Ramp &= Visit.Discrepancies == Off.Tickets[I].Discrepancies && Visit.AccountIndex == Off.Tickets[I].AccountIndex
+							&& Visit.bSwappedClothes == Off.Tickets[I].bSwappedClothes && Visit.bWrongTurn == Off.Tickets[I].bWrongTurn;
+					if (!Visit.Discrepancies) { Ramp &= !Visit.bSwappedClothes && !Visit.bWrongTurn; continue; }
+					Copies[Night] += 1. / 60.;
+					Ramp &= FMath::CountBits(Visit.Discrepancies) >= 2;
+					ClothesTell |= Visit.bSwappedClothes;
+					TurnTell |= Visit.bWrongTurn;
+				}
+			}
+			if (Night <= 3) Ramp &= ClothesTell && TurnTell;
+			if (Night >= 7) Ramp &= !ClothesTell;
+			if (Night >= 9) Ramp &= !TurnTell;
+		}
+		const double Opening = (Copies[2] + Copies[3] + Copies[4] + Copies[5] + Copies[6]) / 5.;
+		const double Closing = (Copies[9] + Copies[10] + Copies[11] + Copies[12] + Copies[13]) / 5.;
+		Ramp &= Copies[1] < Opening && Opening + .25 < Closing;
+		Check(Ramp, FString::Printf(TEXT("Midnight copy ramp: d312 roster to night six, tells gone from night seven and nine, a split UV seal from nine, copies per night %.2f / %.2f / %.2f, two contradictions each"),
+			Copies[1], Opening, Closing));
+	}
+	{
+		// s47.caliche.LocalPatience: the fifth different question costs a local the display extra and leaves a note. A copy is unmoved.
+		bool Patience = true;
+		const int32 Coffee = S47Products::Get(ES47Product::Coffee).Cents, Tape = S47Products::Get(ES47Product::HoseTape).Cents;
+		const int32 Crackers = S47Products::Get(ES47Product::Crackers).Cents;
+		for (int32 Variant = 0; Variant < 3; ++Variant) // local, copy, local with the switch off
+		{
+			FS47MidnightCounter Desk;
+			Desk.StartRoster(47, 2, {}, true);
+			Desk.PatienceOverride = Variant == 2 ? 0 : 1;
+			FTicket& Visit = Desk.Tickets[0];
+			Visit.Discrepancies = Variant == 1 ? uint8(Birth | Route) : uint8(0);
+			Visit.bSwappedClothes = Visit.bWrongTurn = false;
+			Visit.Lines = {{ES47Product::Coffee}, {ES47Product::HoseTape}, {ES47Product::Crackers}};
+			Visit.DisplayExtra = ES47Product::Crackers;
+			Patience &= Desk.BeginCustomer();
+			for (A Question : {A::Inspect, A::AskRoute, A::AskAccount, A::CheckHands, A::Inspect})
+				Patience &= Desk.Choose(Question);
+			Patience &= Desk.DistinctDriverChecks() == 4 && Desk.BasketSize() == 3 && !Desk.LocalOutOfPatience() && Desk.PatienceCue.IsEmpty();
+			Patience &= Desk.Choose(A::CheckFace) && Desk.DistinctDriverChecks() == 5;
+			const FString Reply = Desk.InterviewReply(A::CheckFace);
+			if (Variant == 0)
+				Patience &= Desk.LocalOutOfPatience() && Desk.BasketSize() == 2 && Reply.Contains(TEXT("Forget the")) && Desk.ExtraFromDisplay().IsEmpty()
+					&& Desk.TakePutBackRows() == (1 << S47Products::StockRow(ES47Product::Crackers)) && Desk.TakePutBackRows() == 0;
+			else if (Variant == 1)
+				Patience &= !Desk.LocalOutOfPatience() && Desk.BasketSize() == 3 && Reply.Contains(TEXT("calm as ever")) && Desk.TakePutBackRows() == 0;
+			else
+				Patience &= !Desk.LocalOutOfPatience() && Desk.BasketSize() == 3 && !Reply.Contains(TEXT("sigh")) && !Reply.Contains(TEXT("calm"))
+					&& Desk.TakePutBackRows() == 0;
+			if (Variant == 0)
+				Patience &= Desk.Choose(A::CheckClothes) && Desk.LatestDetail().Contains(TEXT("drum their fingers"));
+			while (Desk.Choose(A::Scan)) {}
+			Patience &= Desk.Choose(A::Serve) && Desk.SalesCents() == Coffee + Tape + (Variant == 0 ? 0 : Crackers);
+			const FString Slip = Desk.LastShopReview();
+			Patience &= Variant == 0
+				? Slip.Contains(TEXT("Put back during the questioning")) && Slip.Contains(TEXT("shop in town")) && Desk.EndReport().Contains(TEXT("Lost patience"))
+				: !Slip.Contains(TEXT("shop in town")) && !Desk.EndReport().Contains(TEXT("Lost patience"));
+		}
+		Check(Patience, TEXT("Midnight patience: five different questions cost a local the display extra and leave a note; a copy stays calm; switch off keeps d312"));
+	}
 }
