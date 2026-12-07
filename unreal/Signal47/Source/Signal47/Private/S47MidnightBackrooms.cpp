@@ -572,16 +572,32 @@ bool FS47MidnightBackrooms::OpenOriginalWall()
 	const bool bSeparatePump=Old->GetName()==TEXT("SM_CalicheStation_NoRegularPump");
 	// MODEL-LIFT (S47CalicheLift): the stripped variant (<name>_Lift, without the old counter, gondolas, cooler and ceiling channels) when
 	// s47.look.GasModels and a baked object's switch are on and it is imported; otherwise the same name as before
-	const FString Name=S47CalicheLift::StationMeshFor(bSeparatePump?TEXT("SM_CalicheBackyard_NoRegularPump"):TEXT("SM_CalicheBackyard"));
-	auto* New=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/CalicheService/%s.%s"),*Name,*Name));
-	if(!New) return false;
+	const FString Plain=bSeparatePump?TEXT("SM_CalicheBackyard_NoRegularPump"):TEXT("SM_CalicheBackyard");
+	const FString Name=S47CalicheLift::StationMeshFor(Plain);
+	// (each material slot of the rear-build mesh by name on the station's; a stripped variant whose slots do not all match falls back
+	// to the plain mesh instead of leaving the night without its back rooms)
 	TArray<int32> Slots;
-	for(const auto& Slot:New->GetStaticMaterials())
+	auto Compatible=[Old,&Slots](const UStaticMesh* Candidate)
 	{
-		const int32 Index=Old->GetMaterialIndex(Slot.MaterialSlotName);
-		if(Index==INDEX_NONE) return false;
-		Slots.Add(Index);
+		Slots.Reset();
+		if(!Candidate) return false;
+		for(const auto& Slot:Candidate->GetStaticMaterials())
+		{
+			const int32 Index=Old->GetMaterialIndex(Slot.MaterialSlotName);
+			if(Index==INDEX_NONE) return false;
+			Slots.Add(Index);
+		}
+		return true;
+	};
+	auto* New=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/CalicheService/%s.%s"),*Name,*Name));
+	bool bCompatible=Compatible(New);
+	if(!bCompatible && Name!=Plain)
+	{
+		UE_LOG(LogTemp,Warning,TEXT("Caliche rear: %s has a material slot the station lacks; the night opens on %s (S47CalicheLift)"),*Name,*Plain);
+		New=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/CalicheService/%s.%s"),*Plain,*Plain));
+		bCompatible=Compatible(New);
 	}
+	if(!bCompatible) return false;
 	OriginalStation.Reset(Old);
 	for(int32 I=0;I<Comp->GetNumMaterials();++I) OriginalMaterials.Emplace(Comp->GetMaterial(I));
 	Comp->SetStaticMesh(New);

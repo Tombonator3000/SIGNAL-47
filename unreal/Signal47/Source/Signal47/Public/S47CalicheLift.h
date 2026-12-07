@@ -53,14 +53,48 @@ namespace S47CalicheLift
 	UStaticMesh* Mesh(EObject O, const TCHAR* MeshName);
 	/** A code-made lift part: the mesh at its own pivot, at World (Unreal cm), no collision, its own materials; null when absent. */
 	UStaticMeshComponent* MakePart(AActor* Owner, EObject O, const TCHAR* MeshName, const FTransform& World);
-	/** Register a code-made old part (shown at 0) or lift part (shown at 1); applied at once and whenever the switch changes. */
+	/** Register an old part (shown while the object's lift is not) or a lift part (shown while it is); applied at once and whenever
+	 *  that changes. For a baked object the code-made parts follow its stripped-station lift (the L-11 tags on the gondolas).
+	 *  CounterRestY (three metres, 0: none): a Checkout lift part standing on the old counter top at that height, lowered onto the
+	 *  modelled counter's top while Counter shows too. */
 	void RegisterOld(EObject O, USceneComponent* C);
-	void RegisterNew(EObject O, USceneComponent* C);
-	/** A component that stands differently with the lift (a label on the reader's sloped lid, the pistol in the tray): moved only when
-	 *  the switch changes and only while it still stands where the other setting put it (the game may have moved it since). */
-	void RegisterPose(EObject O, USceneComponent* C, const FTransform& OldPose, const FTransform& NewPose);
-	/** Whether the code-made object shows its lift parts now (the switch on and at least one lift part registered) */
+	void RegisterNew(EObject O, USceneComponent* C, double CounterRestY = 0.0);
+	/** A component that stands differently with the lift (a label on the reader's sloped lid, the pistol in the tray, a stock mark on a
+	 *  modelled deck): moved only when the lift's state changes and only while it still stands where it was last put (the game may
+	 *  have moved it since; Repose puts it back). */
+	void RegisterPose(EObject O, USceneComponent* C, const FTransform& OldPose, const FTransform& NewPose, double CounterRestY = 0.0);
+	/** A posed component the game has put back at a pose it saved earlier (the pistol to its tray): where the lift's state says now */
+	void Repose(USceneComponent* C);
+	/** Whether the object's lift is shown now: a code-made object's switch on with a lift part registered; a baked object built on the
+	 *  stripped station with its switch on */
 	bool Shows(EObject O);
+	/** Whether a baked object's lift could be shown tonight (its plan reads and its meshes are imported); false before the import, so
+	 *  nothing is registered and the marks stay exactly as d312 */
+	bool Imported(EObject O);
+
+	/** MODEL-LIFT marks: where a Night Shift stock mark goes on a modelled shelf, from the configs (all in three metres, x toward the
+	 *  aisle on the east-facing caps and the cooler) */
+	struct FShelfFit
+	{
+		double DeckUp = 0.0;  // the deck's (wire shelf's) top over the shop floor
+		double Across = 0.0;  // the mark's offset across the section from its aim
+		double FrontX = 0.0;  // the facing line: the goods' fronts
+		double HolderX = 0.0; // the price holder's centre (1.3 cm deep, its back on the deck's price strip or the wire shelf's front)
+		double AlongFacings = 0.0, DeckFacings = 0.0; // gondola caps: the mark's centre in facings from the deck's left edge, and the deck's facings
+		FString Deck;         // the deck's id or the shelf's door and level, for the log
+	};
+	/** A mark on a gondola's east cap: the cap whose facings cover AimZ, the deck nearest OldDeckUp (within 15 cm, else false), a
+	 *  half-width tag (Across not 0) on its nearest facing's centre, kept on the deck */
+	bool FitGondolaCap(double AimZ, double Across, double OldDeckUp, double HalfWidth, FShelfFit& Out);
+	/** The cooler's mark: the wire-shelf level nearest OldDeckUp, on the door's shelf nearest AimZ + Across (the lower z at a tie),
+	 *  centred on it, the holder on the shelf's front inside the glass (clear of the door handles) */
+	bool FitCooler(double AimZ, double Across, double OldDeckUp, FShelfFit& Out);
+	/** The modelled counter's top (three metres, counter.json top_y); NaN when it does not read */
+	double CounterTopY();
+	/** How far a part standing at RestY sinks onto a counter top at TopY: RestY - TopY when that is over 0 and under 3 cm, else 0 */
+	double CounterDrop(double RestY, double TopY);
+	/** A gas_shop_photo.json channel (station-local metres, A to B) on one of the modelled gondolas (gondola.json walk rects) */
+	bool OnGondola(const FVector& A, const FVector& B);
 
 	/** S47StationLook::StepExposure's cooler glow factor (1: the material as imported), for the lift cooler's M_CoolerLit and the old part's */
 	void SetCoolerGlow(float Factor);
