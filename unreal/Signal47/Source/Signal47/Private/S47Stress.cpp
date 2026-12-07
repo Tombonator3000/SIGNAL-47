@@ -1,4 +1,5 @@
 #include "S47Stress.h"
+#include "S47Body.h" // N-91 (s47.body.Budget)
 
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
@@ -211,7 +212,8 @@ FS47StressIn FS47Stress::Read()
 	if (R.bDark && DarkAfterOn() && M->IsFreeform() && M->Freeform && M->Freeform->Aftermath)
 	{
 		const int32 Night = FS47FreeformSession::NightOf(M->Freeform->Clock());
-		R.DarkScar = ScarFor(M->Freeform->Aftermath->TakenOn(), Night);
+		const int32 TakenN = M->Freeform->Aftermath->TakenOn();
+		R.DarkScar = S47Body::ChannelOn(S47Body::EChannel::Breath, TakenN, Night) ? ScarFor(TakenN, Night) : 0.0; // N-91 (s47.body.Budget): the breath is T+2's and T+3's channel
 		if (R.DarkScar > 0 && ScarLogged != Night) { ScarLogged = Night; UE_LOG(LogS47Stress, Display, TEXT("S47: body: the dark after (night %d, %.1f)"), Night, R.DarkScar); }
 	}
 	const FString Area = M->World ? M->World->Area : FString(TEXT("saro"));

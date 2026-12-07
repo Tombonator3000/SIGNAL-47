@@ -8,6 +8,7 @@ class AS47Web;
 class UStaticMeshComponent;
 class UPrimitiveComponent;
 struct FS47MapView;
+struct FS47MapNote;
 
 // Freeform only: somewhere to drive to (Tom, 7 November). Small places out on the land, each with one thing to find, and a place
 // lights can stand over. Simple props from basic shapes where the project has no model; they want real models later. Heard
@@ -377,6 +378,15 @@ public:
  // road-local, in the order walked). SurveyTick: what the counter ticks at RoadX, RoadZ over such a stone (S47Geiger::StoneDose of the nearest);
  // 0 when none is laid or the switch is 0. The counter's sound only: FS47Happenings::StoneTick takes it out of every reading kept.
  float SurveyTick(double RoadX,double RoadZ) const;
+ // N-81 (s47.hive.SaroSurvey): the player's newest kept survey walk, laid on SARO's gravel with its first stone by the control room's door
+ // (S47Hive::PlaceWalkAt), the points on a wall, in a room or under a rail left out. Back at SARO only (the area); false when none is
+ // kept, fewer than the counter's minimum of points are clear, or the switch is 0. The caller (FS47NightOperator::StepAway) decides when.
+ // It is told by StepSaroSurvey when the lamp finds it, and taken away the next evening out of sight; the counter ticks over it
+ // (SurveyTick, sound only).
+ bool LaySaroSurvey(double Clock,int32 Night);
+ static constexpr double SaroSurveyReachM=40.; // no stone farther than this from the door
+ // The points that stand on clear ground (pure over the rectangles: Blocked): Pts moved by PlaceWalkAt, those inside any Block removed.
+ static TArray<FVector2D> ClearPoints(const TArray<FVector2D>& RoadPts,TFunctionRef<bool(double,double)> Blocked);
  // FillMap with a clock: what is live, faded as it cools, the known places inside a sector marked, and where lines cross.
  void FillMapAt(FS47MapView& View,double Now) const;
  static double AzimuthOf(double FromX,double FromZ,double ToX,double ToZ); // Degrees, north 0, east 90. Road-local: z runs south.
@@ -402,6 +412,22 @@ public:
  void FreezePencil(int32 Night,const FString& Act,const FString& Place){PencilNight=Night;PencilAct=Act;PencilPlace=Place;}
  // The player's newest pencil mark and the night it was made; false when none carries a night.
  bool LatestPencil(FVector2D& At,int32& Night) const;
+ // N-78 (s47.hive.MapDot): the hive's dot. A read is a pencil mark its land act went to (Night, its place road-local, visited: the player came within
+ // VisitM of it that night). bOwn: the hive's own dot where the player stands most, with no mark under it. Saved ("rdN"/"rdXZ"/"rdF").
+ struct FRead{int32 Night=0;FVector2D At=FVector2D::ZeroVector;bool bVisited=false,bOwn=false;};
+ static constexpr double VisitM=300.;static constexpr int32 DecoyLimit=2,MaxReads=16;static constexpr double DotFromHour=30.; // 30 = 06:00 (FS47Happenings::NightHour)
+ // The dot shows from 06:00 the morning after the night it was read (a night turns at 08:00, so the same night's hour 30 on, or any later night).
+ static bool DotShown(int32 ReadNight,int32 Night,double Hour){return ReadNight>0&&(Night>ReadNight||(Night==ReadNight&&Hour>=DotFromHour));}
+ // Marks read on nights before Night that the player never came near. A visited mark does not take the count back.
+ static int32 Unvisited(const TArray<FRead>& R,int32 Night){int32 N=0;for(const FRead& X:R)if(!X.bOwn&&!X.bVisited&&X.Night<Night)++N;return N;}
+ static void EncodeReads(const TArray<FRead>& R,TArray<double>& OutN,TArray<double>& OutXz,TArray<double>& OutF);
+ static void DecodeReads(const TArray<double>& N,const TArray<double>& Xz,const TArray<double>& F,TArray<FRead>& Out);
+ const TArray<FRead>& PencilReads() const{return Reads;}
+ // A read of the player's mark (once a night), or the hive's own dot on the player's habit. False when the night has one already.
+ bool NoteRead(int32 Night,const FVector2D& At,bool bOwn);
+ int32 UnvisitedReads(int32 Night) const{return Unvisited(Reads,Night);}
+ // The map's notes with the dots: a note whose mark was read gets bRead, the hive's own dots are added as notes with N 0.
+ void MarkDots(TArray<FS47MapNote>& Notes,int32 Night,double Hour) const;
  // N-34 (s47.dread.MarkMoved): the mark nearest a point (INDEX_NONE with none), and one mark carried to another place on the land: it keeps its
  // index (its number on the sheet); nothing is added or rubbed out. False for a bad index or a point off the land. Saved with the rest.
  int32 NearestMark(double X,double Z) const;
@@ -446,6 +472,9 @@ private:
  TArray<FVector2D> Marks;
  TArray<int32> MarkNights;
  int32 PencilNight=0;FString PencilAct,PencilPlace;
+ TArray<FRead> Reads; // N-78
+ double ReadsIn=0;int32 SeenNight=0;FVector2D SeenAt=FVector2D::ZeroVector; // N-78 (not saved: a visit is looked for again each second)
+ void StepReads(double Dt);
  TSharedPtr<uint8> Life;
  TWeakObjectPtr<AS47Web> Scene;
  bool bBuilt=false;
@@ -489,6 +518,9 @@ private:
  void Panel(const FDef& D,bool bFirst,const FString& Extra);
  // FELT-0212 (s47.hive.PlaceMemory): the sign's shapes at the place it is for tonight (one place at a time), and the thought said once
  void StepMemory(double Dt);
+ // N-81: the stones on SARO's gravel (components in SARO's own group, drawn only at SARO), told once when found in the lamp
+ void StepSaroSurvey();
+ TArray<TWeakObjectPtr<UStaticMeshComponent>> SaroStones;bool bSaroStonesUp=false;
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Stones;FString StonesAt;int32 StonesNight=0;uint8 StonesSign=0;double MemoryIn=0;FString MemorySaid;
  // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow): where the sign's stones lie (road-local), for the sight that finds them
  TArray<FVector2D> StonesXZ;

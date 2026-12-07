@@ -27,6 +27,17 @@ namespace S47Samples
  inline constexpr double ReachM=40;         // how near the source's place a sample is from its ground (road-local metres)
  inline constexpr double FreshFor=36*3600.; // how long after a source began its ground still holds what it left
  inline constexpr double BloodFor=8*3600.;  // how long after the taking the blood is still under the nose
+ // N-88 (s47.body.HairOut, on): after a taking the hair that was cut where the head lay can be taken from the player (kind Hair, trace
+ // Taken, for HairFor after the taking). At the bench it reads cut when the night is free for a study (N-74's one-per-night gate:
+ // S47UfoTropes::StudyTaken), else shed; Dr. Ward answers the cut one with a question. 0: the taking gives blood only, as before.
+ inline constexpr double HairFor=60*3600.;  // how long after the taking the hair can still be taken
+ SIGNAL47_API bool HairOn();
+ inline bool HairFresh(double Since){return Since>=0&&Since<=HairFor;}
+ inline bool HairIsCut(bool bOn,bool bStudyTaken){return bOn&&!bStudyTaken;} // pure: the bench reads it cut only with the switch on and the night free
+ // Pure: the wake line is due on waking night WakeNight (+1 or +2 after the taking), once per taking (ShownFor), after a real sleep.
+ inline bool HairWakeDue(bool bOn,int32 TakenNight,int32 WakeNight,int32 ShownFor,double SleptSecs){return bOn&&TakenNight>0&&(WakeNight-TakenNight==1||WakeNight-TakenNight==2)&&ShownFor!=TakenNight&&SleptSecs>=2*3600.;}
+ SIGNAL47_API FString HairWakeLine();
+ SIGNAL47_API TArray<EKind> KindsAtWith(ETrace Trace,bool bHair); // KindsAt with the hair switch given
  SIGNAL47_API const TCHAR* KindId(EKind Kind);
  SIGNAL47_API EKind KindOfId(const FString& Id);
  SIGNAL47_API const TCHAR* TraceId(ETrace Trace);
@@ -81,6 +92,7 @@ public:
   int32 Jar=0;S47Samples::EKind Kind=S47Samples::EKind::None;S47Samples::ETrace Trace=S47Samples::ETrace::Ordinary;
   FString Ref,SourceId,Place;double X=0,Z=0,At=-1;int32 Night=0;
   bool bIn=false;double ReadAt=-1,WardDue=-1,WardAt=-1;int32 Paid=-1;
+  bool bCut=false; // N-88: a hair jar the bench read as cut (saved "cut")
  };
  static constexpr int32 MaxSamples=96;
  int32 Carried() const;                 // taken and not yet brought in

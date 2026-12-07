@@ -282,6 +282,39 @@ namespace S47Dossier
  SIGNAL47_API FString EntryHeading(); // the line over the entries on the sheet
  SIGNAL47_API FString LostLine(int32 Night,const FString& PhotoId);
  SIGNAL47_API TArray<FString> EntryWords(); // every fixed word of the entry (in Words)
+
+ // ---------- STUDY-20261205 (N-74, RANKING-8): UNKNOWN 0, the file in the binder where the case is the operator ----------
+ // One log of the times the player was studied (s47.study.OneGate; S47UfoTropes keeps it in the route book, "study", saved): each
+ // entry is the night, the game's clock, which of the eight it was, where (road-local, when known), the place's name as the player
+ // knows it (when one is near) and a number (Lamp: the minutes stood; Stood: the night the lens stood there before). Kinds: Lamp
+ // (N-69 the night sheet), Route (N-68), Mark (N-67 the pencil read), Notes (N-65 the printer), Readings (N-70 the stones), Stood
+ // (N-66 the film), Fix (N-43 the OPS bearing), Report (N-58 the light logged the player). Pure from here: the file's stage by the
+ // player's own rule, and the sheet typed in the player's own format (Sheet), its contents the player. Never named or filed by the
+ // player; never in Files(), KindsFiled or Dr. Ward's count. The words pass LintWords (no 47, none of Freeform's banned words).
+ //   no file  fewer than three entries, or all from one night
+ //   OUTLINE  three entries from two nights
+ //   MARKS    two kinds from two nights
+ //   HABITS   four kinds from three nights, the lamp among them (the player's own NextMarks)
+ enum class EStudy : int32 { Lamp=0, Route, Mark, Notes, Readings, Stood, Fix, Report, Count, None=-1 };
+ struct FStudy
+ {
+  int32 Night=0; double Clock=0; EStudy Kind=EStudy::None;
+  bool bAt=false; double RoadX=0,RoadZ=0; // where, road-local (FS47Places' and the field map's)
+  FString Place;                         // the place's name as the player knows it; empty: none near (the sheet gives km and bearing)
+  int32 Num=0;                           // Lamp: minutes stood; Stood: the night the lens stood there
+ };
+ inline constexpr int32 StudyMost=60;
+ SIGNAL47_API const TCHAR* StudyId(EStudy Kind); // the save's id ("lamp"); empty for none
+ SIGNAL47_API EStudy StudyOfId(const FString& Id);
+ SIGNAL47_API int32 StudyNights(const TArray<FStudy>& Log);
+ SIGNAL47_API int32 StudyKinds(const TArray<FStudy>& Log);
+ SIGNAL47_API EStage YouStage(const TArray<FStudy>& Log);
+ SIGNAL47_API FString YouTitle();          // "UNKNOWN 0"
+ SIGNAL47_API FString YouThought();        // the one thought the first time: "Someone has been at the binder."
+ SIGNAL47_API FString YouAt(const FStudy& One); // "3.2 KM AT 254" (from SARO; a 47 steps on); empty without a place
+ SIGNAL47_API TArray<FString> YouWhere(const TArray<FStudy>& Log,int32 Most=3); // the places with the most entries, most first
+ SIGNAL47_API FString YouSheet(const TArray<FStudy>& Log);
+ SIGNAL47_API TArray<FString> YouWords(); // every way the sheet can read (in the test's lint)
 }
 
 class SIGNAL47_API FS47Dossier

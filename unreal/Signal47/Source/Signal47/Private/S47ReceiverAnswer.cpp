@@ -288,7 +288,8 @@ void S47ReceiverAnswer::Step(US47Main* M, double Dt, bool bPowered)
 	FS47FreeformSession& F = *M->Freeform;
 	const S47Dread30::FIn In = S47Dread30::InFor(F);
 	const int32 Week = S47Dread30::Week(In.Night);
-	if (!MayAnswer(true, In, S47Dread30::Live().DoneOn(In.Night), St.AnsweredWeeks.Contains(Week) ? Week : 0)) return;
+	// N-91 (s47.body.Budget): the body's told beats never take the week's answer (no rows: as before)
+	if (!MayAnswer(true, In, S47Dread30::Live().DoneOn(In.Night) - S47Dread30::Live().BodyRowsOn(In.Night), St.AnsweredWeeks.Contains(Week) ? Week : 0)) return;
 	if (!bPowered || F.Held() || M->ModalOpen() || M->OneAtATime() || (F.Taken && F.Taken->Busy())) return;
 	if (!US47Audio::InControlRoom(A->EarAt())) return;
 	const double Now = A->Ctx->CurrentTime();
@@ -380,6 +381,13 @@ bool S47ReceiverAnswer::SelfTest(TArray<FString>& Lines)
 	Check(MayAnswer(true, In, 0, 0), TEXT("its night, 01:00, nothing spent tonight: it may answer"));
 	Check(!MayAnswer(false, In, 0, 0), TEXT("s47.audio.RxAnswer 0: never"));
 	Check(!MayAnswer(true, In, 1, 0) && !MayAnswer(true, In, 0, 2), TEXT("not on a night the ledger has spent, not twice in a week"));
+	{
+		// N-91 (s47.body.Budget): the body's told beats are counted out of what the night has spent (as the game passes it)
+		S47Dread30::FLedger L; L.Did(In.Night, FName(TEXT("BodyHair")), 0); L.Did(In.Night, FName(TEXT("BodyGlimpse")), 0);
+		S47Dread30::FLedger S = L; S.Did(In.Night, FName(TEXT("WrongCall")), 1);
+		Check(MayAnswer(true, In, L.DoneOn(In.Night) - L.BodyRowsOn(In.Night), 0) && !MayAnswer(true, In, S.DoneOn(In.Night) - S.BodyRowsOn(In.Night), 0),
+			TEXT("N-91: told body beats never take the week's answer; a signature beat still does"));
+	}
 	S47Dread30::FIn Early = In; Early.Hour = 21.5;
 	S47Dread30::FIn Taken = In; Taken.TakenOn = In.Night - 1;
 	S47Dread30::FIn Off = In; Off.bOn = false;

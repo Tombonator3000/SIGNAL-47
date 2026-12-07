@@ -9,6 +9,25 @@ double S47EyeAdapt::DarkWanted(double Night, double Outdoors, double RoomLit)
 	return N * (O + (1 - O) * (1 - L));
 }
 
+double S47EyeAdapt::ScarOf(int32 TakenOn, int32 Night, double HandsFloor)
+{
+	double Win = 0;
+	if (TakenOn > 0 && Night >= TakenOn) { const int32 D = Night - TakenOn; Win = D <= 1 ? 1.0 : (D == 2 ? .5 : 0.0); }
+	const double Hands = FMath::Clamp(FMath::IsFinite(HandsFloor) ? HandsFloor / .4 : 0.0, 0.0, 1.0);
+	return FMath::Max(Win, Hands);
+}
+
+S47EyeAdapt::FTune S47EyeAdapt::Scarred(const FTune& T, double Scar)
+{
+	Scar = FMath::Clamp(FMath::IsFinite(Scar) ? Scar : 0.0, 0.0, 1.0);
+	if (Scar <= 0) return T;
+	FTune R = T;
+	R.DarkSecs = FMath::Min(20.0, T.DarkSecs * (1 + 2 * Scar));
+	R.DarkEv = FMath::Min(3.0, T.DarkEv + 1.0 * Scar);
+	R.GlareEv = FMath::Min(2.0, T.GlareEv + .7 * Scar);
+	return R;
+}
+
 double S47EyeAdapt::EvOf(double Want, double Adapted, const FTune& T)
 {
 	if (!FMath::IsFinite(Want) || !FMath::IsFinite(Adapted)) return 0;
@@ -80,6 +99,21 @@ bool S47EyeAdapt::SelfTest(TArray<FString>& Lines)
 		FEye E; double Worst = 0;
 		for (int32 I = 0; I <= 60 * 600; ++I) Worst = FMath::Min(Worst, Step(E, I / (60.0 * 600), 1.0 / 60, T));
 		Check(Worst > -.01, TEXT("nightfall over minutes never shows (LIGHT-EYE)"));
+	}
+	// N-85: the eyes after the light
+	{
+		const FTune Same = Scarred(T, 0), Hurt = Scarred(T, 1);
+		Check(Same.DarkSecs == T.DarkSecs && Same.DarkEv == T.DarkEv && Same.GlareEv == T.GlareEv && Same.GlareSecs == T.GlareSecs
+			&& FMath::IsNearlyEqual(Hurt.DarkSecs, 18.0) && FMath::IsNearlyEqual(Hurt.DarkEv, 2.5) && FMath::IsNearlyEqual(Hurt.GlareEv, 1.7) && Hurt.DarkSecs <= 20 && Hurt.DarkEv <= 3 && Hurt.GlareEv <= 2 && Hurt.DarkEv > T.DarkEv && Hurt.GlareEv > T.GlareEv,
+			TEXT("scar 0 is the same tune, scar 1 gives 18 s, 2.5 EV dark, 1.7 EV glare, inside the clamps (N-85)"));
+		const FTune Wide = Scarred(FTune{ 20, 1, 3, 2 }, 1);
+		Check(Wide.DarkSecs == 20 && Wide.DarkEv == 3 && Wide.GlareEv == 2, TEXT("the clamps hold at the top (N-85)"));
+		FEye A, B; Step(A, 0, 1.0 / 60, T); Step(B, 0, 1.0 / 60, Hurt);
+		double EvA = 0, EvB = 0;
+		for (int32 I = 0; I < 360; ++I) { EvA = Step(A, 1, 1.0 / 60, T); EvB = Step(B, 1, 1.0 / 60, Hurt); }
+		Check(EvB < -.5 && EvA > -.05, TEXT("6 s on: still dark with the scar (under -.5 EV), about adapted without (N-85)"));
+		Check(ScarOf(0, 5, 0) == 0 && ScarOf(5, 5, 0) == 1 && ScarOf(5, 6, 0) == 1 && ScarOf(5, 7, 0) == .5 && ScarOf(5, 8, 0) == 0 && ScarOf(5, 4, 0) == 0
+			&& ScarOf(0, 5, .4) == 1 && ScarOf(0, 5, .2) == .5 && ScarOf(0, 5, NAN) == 0, TEXT("the scar follows the nights since the taking and the hands' floor (N-85)"));
 	}
 	Check(DisplayGain(0) == 1 && DisplayGain(-1.5) < .7 && DisplayGain(-1.5) > .55 && DisplayGain(1) > 1.3, TEXT("an EV as a gain after the tone pass (LIGHT-EYE)"));
 	Check(Ease(0) == 0 && Ease(1) == 1 && FMath::IsNearlyEqual(Ease(.5), .5), TEXT("the eased step (S47SaroDark's ADAPT curve) (LIGHT-EYE)"));

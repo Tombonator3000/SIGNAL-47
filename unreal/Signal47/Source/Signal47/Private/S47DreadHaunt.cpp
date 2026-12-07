@@ -257,6 +257,29 @@ int32 S47DreadHaunt::Habit(const TArray<FSpot>& Spots, const FString& Area)
 	return Best;
 }
 
+bool S47DreadHaunt::PickHabit(const TArray<FSpot>& Spots, TFunctionRef<bool(const FSpot&, FVector2D&)> ToRoad, FVector2D& OutRoad)
+{
+	using namespace S47DreadHauntLocal;
+	TArray<int32> Order;
+	for (int32 I = 0; I < Spots.Num(); ++I) if (Spots[I].Secs >= SpotLeast) Order.Add(I);
+	Order.StableSort([&Spots](int32 A, int32 B) { return Spots[A].Secs > Spots[B].Secs; });
+	for (const int32 I : Order) { FVector2D R; if (ToRoad(Spots[I], R)) { OutRoad = R; return true; } }
+	return false;
+}
+
+bool S47DreadHaunt::HabitRoadSpot(FVector2D& OutRoad)
+{
+	using namespace S47DreadHauntLocal;
+	// home is no habit to read: not within HomeGrowM (50 m) of SARO's or the station's core, and inside the rim
+	return PickHabit(GHauntSpots, [](const FSpot& S, FVector2D& Out)
+	{
+		const FVector At = Middle(S); double Rx = 0, Rz = 0;
+		if (!S47OpenLand::RoadOf(S.Area, At.X, At.Z, Rx, Rz) || !S47OpenLand::InRim(Rx, Rz)) return false;
+		if (S47OpenLand::InSaroCore(Rx, Rz, 50.) || S47OpenLand::InStationCore(Rx, Rz, 50.)) return false;
+		Out = FVector2D(Rx, Rz); return true;
+	}, OutRoad);
+}
+
 bool S47DreadHaunt::WeekFour(int32 Night, double Hour) { return Night >= FirstNight && Night <= LastNight && FMath::IsFinite(Hour) && Hour >= FromHour; }
 
 bool S47DreadHaunt::WaitMay(bool bOn, bool bDone, int32 Night, double Hour, bool bOnFoot, bool bOutdoors, bool bHeld)
@@ -433,6 +456,7 @@ bool S47DreadHaunt::SelfTest(TArray<FString>& Out)
 	bool bOk = S47SetsQuiet::SelfTest(Out);
 	bOk &= S47DreadPrinter::SelfTest(Out);
 	bOk &= S47DreadPrinter::NotesSelfTest(Out); // N-65 (s47.dread.PrinterNotes): due, the copy, no banned word, no 47, the rows, the save
+	bOk &= S47DreadPrinter::SubjectSelfTest(Out); // N-77 (s47.dread.PrinterSubject): the study rows, SUBJECT, no 47, the cap, the switch
 	const auto Check = [&](bool bPass, const FString& Why) { Out.Add(FString::Printf(TEXT("%s dread haunt: %s"), bPass ? TEXT("ok") : TEXT("FAIL"), *Why)); bOk &= bPass; };
 	Check(WaitsOn() && UiLieOn(), TEXT("s47.dread.WaitsThere and s47.dread.UiLie are 1 as shipped"));
 	{

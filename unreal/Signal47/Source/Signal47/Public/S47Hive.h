@@ -191,6 +191,28 @@ namespace S47Hive
  SIGNAL47_API void NoteSurveySeen(const FString& Id,int32 Night); // the player saw the stones: used, and the night's slot taken
  SIGNAL47_API bool ThemeFree(int32 Night,const FString& Id); // the night's measured/led slot is free, or this place's
  SIGNAL47_API uint8 DecideSign(const FPlaceMem& L,int32 Night,const FString& Id); // MemoryGrow/SurveyCopy applied to SignStage/SignFor
+ // ---- N-81 (s47.hive.SaroSurvey; theme: your measurements are copied and answered, at home) ----
+ // From night SaroSurveyFrom, once in week 4, back at SARO after SaroAwayMin minutes and SaroAwayMiles miles away, after SaroFromHour, on a
+ // night nothing else "measured or followed" has taken (S47UfoTropes::Watched, ThemeFree): the player's newest kept survey walk is laid
+ // out in small stones on SARO's gravel, the same shape and the same steps, the first beside the control room's door (PlaceWalkAt). It
+ // happens only at the return (the player was away), is told once when seen in the lamp (the thought, a notebook line, a little
+ // attention), stands until the next evening (S47SaroDisturbed::RestoreAt) and is taken away out of sight. The counter ticks over a stone
+ // as over any other (FS47Places::SurveyTick): sound only, never a survey point, the station's background, a level or a payment.
+ // Saved ("saroSv": night, week, at, seen, points); all optional. 0 (or SurveyCopy 0): nothing laid, no tick, no state.
+ inline constexpr int32 SaroSurveyFrom=22;
+ inline constexpr double SaroAwayMin=20.,SaroAwayMiles=1.,SaroFromHour=22.;
+ SIGNAL47_API bool SaroSurveyOn(); // s47.hive.SaroSurvey and SurveyCopyOn()
+ // Pure: Night the night, LastWeekDone the week it was last laid (0: never), bWatched the night's theme taken, Minutes and Miles away,
+ // Hour the night hour of the return (19 to 31).
+ SIGNAL47_API bool SaroSurveyDue(int32 Night,int32 LastWeekDone,bool bWatched,double Minutes,double Miles,double Hour);
+ // Pure: the walk moved so that its first point lies at Door (the steps between the points are kept; to 0.1 m).
+ SIGNAL47_API TArray<FVector2D> PlaceWalkAt(const TArray<FVector2D>& Walk,FVector2D Door);
+ struct FSaroSurvey{int32 Night=0,Week=0;double At=0;bool bSeen=false;TArray<FVector2D> Pts;}; // Night 0: none laid; Week: the last week laid; Pts road-local
+ SIGNAL47_API const FSaroSurvey& SaroSurveyNow();
+ SIGNAL47_API bool SaroSurveyFree(int32 Night); // ThemeFree for SARO's own
+ SIGNAL47_API void LaySaroSurvey(int32 Night,double Clock,const TArray<FVector2D>& Pts);
+ SIGNAL47_API void NoteSaroSurveySeen();
+ SIGNAL47_API void ClearSaroSurvey(); // taken away: the week stays
  // HORROR-MEMORY-20261202 (critique 12): the player hid at the place they are at now (NotePlaceHere's), at X, Z: the three.js world
  // position (M->Player->Pos.X, .Z; kept road-local, S47Legs::ORIGINS("road")). Kept in the ledger ("hn", "hx", "hz", optional): the
  // next night they come back, the sign there is a ring of stones round that spot. Nothing with no place, no game or

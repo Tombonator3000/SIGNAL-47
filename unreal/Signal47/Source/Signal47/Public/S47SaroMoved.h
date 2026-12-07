@@ -83,16 +83,17 @@ public:
  static const TCHAR* KindId(EKind K);
  static const TCHAR* RoomWords(ERoom R);
  static const TCHAR* ChairWords(int32 C);
- static FString SeenText(EKind K,int32 C,ERoom R);
- static FString NoteText(EKind K,int32 C,ERoom R,const FString& Clock);
- static const TCHAR* ThoughtOf(EKind K);
+ // bOwn (N-86, s47.body.SleepWalk): the player's own prints from a sleepwalk, told as theirs (no visitor's words)
+ static FString SeenText(EKind K,int32 C,ERoom R,bool bOwn);
+ static FString NoteText(EKind K,int32 C,ERoom R,const FString& Clock,bool bOwn);
+ static const TCHAR* ThoughtOf(EKind K,bool bOwn);
  // N-36 (s47.dread.MugPoured, FS47Handling::MugUnseen): after a visit, out of sight, the player's own mug stands full and hot on the
  // console desk (the desk it lives on). No text at all (found, not told); only laid after a visit (S47SaroDisturbed's way); never put
  // back (it is the player's; it stays where it stands). Whether it may be laid now: the cvar on, the mug not in the hand, not already
  // full on the desk, the player away from it and not looking at where it is or where it goes.
  static bool MugMayMove(bool bOn,bool bHeld,double MovedM,bool bCoffee,bool bNear,bool bLooked);
  // S47SaroDisturbed: the notebook's line for one owed by a visit.
- static FString AfterNoteText(EKind K,int32 C,ERoom R,const FString& Clock);
+ static FString AfterNoteText(EKind K,int32 C,ERoom R,const FString& Clock,bool bOwn);
  static bool SelfTest(TArray<FString>& Lines);
 
  // TOM-1127-10 (S47SaroVisited): read (tests, the log)
@@ -111,12 +112,17 @@ public:
  // The floor under console chair C (three-space metres): false when the chairs were not found.
  bool ConsoleChairFloor(int32 C,FVector& Out);
  // A short track of bare prints in the dust from under the desk (Toward, level) to Seat, where the player sat, in the dark.
- bool LayPrintsAt(const FVector& Seat,const FVector& Toward);
+ // N-86 (s47.body.SleepWalk): LongM, Most and InRoom lay a longer track elsewhere, and bOwn marks it the player's own (from the bed toward
+ // the hall door: their own words, no attention, not the first-ever moved line, not in the week's moved budget); the defaults are the
+ // night operator's track exactly.
+ bool LayPrintsAt(const FVector& Seat,const FVector& Toward,double LongM=.9,int32 Most=7,ERoom AtRoom=ERoom::Control,bool bOwnPrints=false);
 
  // Read (tests, the log).
  EKind PlacedKind() const{return Kind;}
  int32 PlacedNight() const{return Night;}
  bool PlacedSeen() const{return bSeen;}
+ int32 PrintCount() const{return Kind==EKind::Prints?Prints.Num():0;} // N-86 (the log)
+ bool PlacedOwn() const{return bOwn;}
  const TArray<int32>& DoneNights() const{return Done;}
  bool PlacedAfter() const{return bAfter;}
  double PlacedUntil() const{return Until;}
@@ -134,6 +140,7 @@ private:
  ERoom Room=ERoom::Control;
  int32 Night=0,Chair=-1;
  bool bSeen=false;
+ bool bOwn=false; // N-86: the prints standing are the player's own (saved "own"; an older save: false)
  FQuat ChairBase=FQuat::Identity;
  double Turn=0;
  TArray<FPrint> Prints;

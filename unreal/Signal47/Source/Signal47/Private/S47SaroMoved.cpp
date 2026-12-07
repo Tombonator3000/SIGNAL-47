@@ -101,15 +101,18 @@ double FS47SaroMoved::AwayFor(int32 Seed,int32 N){return 35.+45.*Roll(Seed,N,2);
 const TCHAR* FS47SaroMoved::KindId(EKind K){return K==EKind::Chair?TEXT("chair"):K==EKind::Drawer?TEXT("drawer"):K==EKind::Prints?TEXT("prints"):K==EKind::Mug?TEXT("mug"):TEXT("none");}
 const TCHAR* FS47SaroMoved::RoomWords(ERoom R){return R==ERoom::Corridor?TEXT("the hall"):R==ERoom::Records?TEXT("the records room"):TEXT("the control room");}
 const TCHAR* FS47SaroMoved::ChairWords(int32 C){return C==0?TEXT("left"):C==2?TEXT("right"):TEXT("middle");}
-FString FS47SaroMoved::SeenText(EKind K,int32 C,ERoom R)
+FString FS47SaroMoved::SeenText(EKind K,int32 C,ERoom R,bool bOwn)
 {
  if(K==EKind::Mug)return FString();
+ if(bOwn&&K==EKind::Prints)return TEXT("Bare prints in the dust of the hall, from the door back toward where you lay. They are your own."); // N-86
  if(K==EKind::Chair)return FString::Printf(TEXT("The %s chair at the console has been turned round to face the room. It was pushed in when you went out."),ChairWords(C));
  if(K==EKind::Drawer)return TEXT("The service drawer in the hall is standing open. It was shut when you went through.");
  return FString::Printf(TEXT("Prints in the dust on the floor of %s, faint, along the way you walked: small and bare, and too narrow for a man's."),RoomWords(R));
 }
-FString FS47SaroMoved::NoteText(EKind K,int32 C,ERoom R,const FString& Clock)
+FString FS47SaroMoved::NoteText(EKind K,int32 C,ERoom R,const FString& Clock,bool bOwn)
 {
+ // N-86: the player's own, from a sleepwalk: theirs, and nobody else's words
+ if(bOwn&&K==EKind::Prints)return FString::Printf(TEXT("My own bare prints in the hall, from the bed to the door. I do not remember walking them. SARO, %s."),*Clock);
  // The finding first: the notebook names an entry by its first sentence (FS47FreeformSession::RecordEvidence, up to the first '.',
  // 60 letters at most), so that sentence is what was found and the clock comes after it, never "Field record: SARO, 01:12".
  if(K==EKind::Mug)return FString();
@@ -118,21 +121,22 @@ FString FS47SaroMoved::NoteText(EKind K,int32 C,ERoom R,const FString& Clock)
   :FString::Printf(TEXT("Small bare prints in the dust of %s. They went along the way I had walked."),RoomWords(R));
  return FString::Printf(TEXT("%s SARO, %s. I had left that room a little while before. There is nobody else at the station."),*What,*Clock);
 }
-FString FS47SaroMoved::AfterNoteText(EKind K,int32 C,ERoom R,const FString& Clock)
+FString FS47SaroMoved::AfterNoteText(EKind K,int32 C,ERoom R,const FString& Clock,bool bOwn)
 {
+ if(bOwn&&K==EKind::Prints)return NoteText(K,C,R,Clock,true); // N-86: no visit behind it, so no "something came over"
  // As NoteText: the finding first (the entry's name), then the clock; then the night it follows.
- const FString Note=NoteText(K,C,R,Clock);
+ const FString Note=NoteText(K,C,R,Clock,false);
  int32 Dot=INDEX_NONE;Note.FindChar(TEXT('.'),Dot);
  const FString What=Dot>0?Note.Left(Dot+1):Note;
  return FString::Printf(TEXT("%s SARO, %s. It was like that when I came back to it, after the night something came over the station. Nobody else has been here."),*What,*Clock);
 }
-const TCHAR* FS47SaroMoved::ThoughtOf(EKind K){return K==EKind::Mug?TEXT(""):K==EKind::Chair?TEXT("I didn't leave it like that."):K==EKind::Drawer?TEXT("That was shut."):TEXT("Those aren't mine.");}
+const TCHAR* FS47SaroMoved::ThoughtOf(EKind K,bool bOwn){if(bOwn&&K==EKind::Prints)return TEXT("Those are mine.");return K==EKind::Mug?TEXT(""):K==EKind::Chair?TEXT("I didn't leave it like that."):K==EKind::Drawer?TEXT("That was shut."):TEXT("Those aren't mine.");}
 
 // ---------------------------------------------------------------- the game
 void FS47SaroMoved::Begin(const S47J::FObj& Saved)
 {
  Stop();
- Done.Reset();Kind=EKind::None;Room=ERoom::Control;Night=0;Chair=-1;bSeen=false;ChairBase=FQuat::Identity;Turn=0;Prints.Reset();
+ Done.Reset();Kind=EKind::None;Room=ERoom::Control;Night=0;Chair=-1;bSeen=false;bOwn=false;ChairBase=FQuat::Identity;Turn=0;Prints.Reset();
  DrawNight=0;bDrawTonight=false;InRoom=-1;CrumbHead=CrumbCount=0;TryT=LookT=SeenFor=EnsureT=0;
  for(int32 I=0;I<3;++I){Away[I]=Inside[I]=0;bBeen[I]=false;}
  Owed=0;SeenVisits=-1;bAfter=bOwedDev=false;Until=OutFor=OwedT=0;
@@ -167,6 +171,7 @@ void FS47SaroMoved::Begin(const S47J::FObj& Saved)
    if(!X.At.ContainsNaN()&&FMath::IsFinite(X.Heading))Prints.Add(X);
   }
   if(Prints.Num()<2){Kind=EKind::None;Prints.Reset();}
+  else bOwn=S47J::Bool(Saved,TEXT("own")); // N-86 (an older save: not)
  }
 }
 
@@ -193,7 +198,7 @@ S47J::FObj FS47SaroMoved::Save() const
  if(bSeen)S47J::Set(O,TEXT("seen"),true);
  if(bAfter){S47J::Set(O,TEXT("after"),true);S47J::Set(O,TEXT("until"),Until);}
  if(Kind==EKind::Chair){S47J::Set(O,TEXT("chair"),Chair);S47J::Set(O,TEXT("turn"),Turn);S47J::Set(O,TEXT("base"),TArray<double>{ChairBase.X,ChairBase.Y,ChairBase.Z,ChairBase.W});}
- if(Kind==EKind::Prints){TArray<double> P;for(const FPrint& X:Prints)P.Append({X.At.X,X.At.Y,X.At.Z,X.Heading,X.Fade,X.Long});S47J::Set(O,TEXT("prints"),P);}
+ if(Kind==EKind::Prints){TArray<double> P;for(const FPrint& X:Prints)P.Append({X.At.X,X.At.Y,X.At.Z,X.Heading,X.Fade,X.Long});S47J::Set(O,TEXT("prints"),P);if(bOwn)S47J::Set(O,TEXT("own"),true);}
  return O;
 }
 
@@ -412,7 +417,7 @@ void FS47SaroMoved::Place(EKind K,int32 R,int32 N)
   if(!M->Freeform->Handling||!M->Freeform->Handling->MugUnseen(MugTarget,MugYaw)){Kind=EKind::None;return;}
  }
  else ShowCards(true);
- Done.AddUnique(N);
+ if(!bOwn)Done.AddUnique(N); // N-86: the player's own prints are not one of the room's nights
  while(Done.Num()>64)Done.RemoveAt(0);
  UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro moved: %s in %s, night %d (week %d, %d this week), the player out of it %.0f s"),KindId(K),RoomWords(Room),N,WeekOf(N),DoneInWeek(Done,N),Away[FMath::Clamp(R,0,2)]);
  M->RequestAutosave();
@@ -479,8 +484,8 @@ void FS47SaroMoved::Noticed()
  FS47Happenings::TellOther(M,TEXT("moved"),FString::Printf(TEXT("%s d%d"),KindId(Kind),Night));
  if(F->Happenings)F->Happenings->FloorNoticed(Night);
  // theatrical: said, thought, the soft hit and the view drawn to it for a moment
- if(bText&&M->UI)M->UI->Toast(SeenText(Kind,Chair,Room),6.f);
- if(bText)S47Thoughts::ThinkLine(M,ThoughtOf(Kind),TEXT("moved"));
+ if(bText&&M->UI)M->UI->Toast(SeenText(Kind,Chair,Room,bOwn),6.f);
+ if(bText)S47Thoughts::ThinkLine(M,ThoughtOf(Kind,bOwn),TEXT("moved"));
  if(M->FieldRadio)M->FieldRadio->Scare(int32(FS47EncounterSound::EScare::Soft),.55);
  if(!Snap)Snap=MakeShared<FS47CameraMoment>(M);
  {
@@ -488,14 +493,16 @@ void FS47SaroMoved::Noticed()
   FString Why;if(!Snap->Start(S,Why))UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro moved: no snap of the view (%s)"),*Why);
  }
  // the first time ever: one line in the notebook
- const bool bFirstEver=bText&&!F->HasFinding(FirstKey);
+ const bool bFirstEver=bText&&!bOwn&&!F->HasFinding(FirstKey); // (N-86: the player's own prints are never the first-ever moved line)
  const FString Clock=ClockOf(F->Clock());
- if(bFirstEver&&bText)F->RecordEvidence(FirstKey,bAfter?AfterNoteText(Kind,Chair,Room,Clock):NoteText(Kind,Chair,Room,Clock));
+ if(bFirstEver&&bText)F->RecordEvidence(FirstKey,bAfter?AfterNoteText(Kind,Chair,Room,Clock,false):NoteText(Kind,Chair,Room,Clock,false));
+ // N-86: the player's own prints get their own line, under their own key, and add nothing to their attention
+ if(bOwn&&bText){const FString OwnKey=FString::Printf(TEXT("saro_own_prints_d%d"),Night);if(!F->HasFinding(OwnKey))F->RecordEvidence(OwnKey,NoteText(Kind,Chair,Room,Clock,true));}
  // S47SaroDisturbed: a creak at it, a line every night it is found after the first, and a little of their attention
- if(S47SaroDisturbed::On())
+ if(S47SaroDisturbed::On()&&!bOwn)
  {
   const FString Key=S47SaroDisturbed::NoteKey(Night);
-  if(bText&&!bFirstEver&&!F->HasFinding(Key))F->RecordEvidence(Key,bAfter?AfterNoteText(Kind,Chair,Room,Clock):NoteText(Kind,Chair,Room,Clock));
+  if(bText&&!bFirstEver&&!F->HasFinding(Key))F->RecordEvidence(Key,bAfter?AfterNoteText(Kind,Chair,Room,Clock,false):NoteText(Kind,Chair,Room,Clock,false));
   if(F->Attention)F->Attention->Add(S47SaroDisturbed::AttentionPoints,TEXT("SARO found disturbed"));
   if(bText&&M->Audio)M->Audio->Play(Kind==EKind::Drawer?TEXT("door_creak1"):TEXT("door_creak0"),.14f,S47Three::ToUE(PointOf()),Kind==EKind::Prints?.55f:.68f);
  }
@@ -512,7 +519,7 @@ void FS47SaroMoved::Undo()
  // N-36: the mug is the player's own and is not put back; it stays where it stands (only the record of it goes)
  UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro moved: the %s of night %d put back (%s)"),KindId(Kind),Night,bSeen?TEXT("it was seen"):TEXT("never seen"));
  S47Gaze::Close(S47SaroMovedLocal::GazeKey(Kind)); // GAZE-MORE-20261204: its one gaze line ("S47: gaze saro:moved:<kind> ...")
- Kind=EKind::None;Chair=-1;Prints.Reset();bSeen=false;SeenFor=0;bAfter=false;Until=0;
+ Kind=EKind::None;Chair=-1;Prints.Reset();bSeen=false;bOwn=false;SeenFor=0;bAfter=false;Until=0;
  if(M)M->RequestAutosave();
 }
 
@@ -751,7 +758,7 @@ bool FS47SaroMoved::TurnChairUnseen(int32 C)
  return true;
 }
 
-bool FS47SaroMoved::LayPrintsAt(const FVector& Seat,const FVector& Toward)
+bool FS47SaroMoved::LayPrintsAt(const FVector& Seat,const FVector& Toward,double LongM,int32 Most,ERoom AtRoom,bool bOwnPrints)
 {
  if(!On()||!Live()||Kind!=EKind::None)return false;
  CacheScene();
@@ -760,14 +767,16 @@ bool FS47SaroMoved::LayPrintsAt(const FVector& Seat,const FVector& Toward)
  if(!Dir.Normalize())Dir=FVector2D(0,-1);
  const FVector2D Side(-Dir.Y,Dir.X);
  // From under the desk to the seat and a step past it, small and close together: someone stood where the player's feet were.
- const FVector2D From=FVector2D(Seat.X,Seat.Z)+Dir*.75,To=FVector2D(Seat.X,Seat.Z)-Dir*.15;
+ const double Back=FMath::Clamp(LongM,.3,3.)-.15; // (.75 by default: the night operator's)
+ const FVector2D From=FVector2D(Seat.X,Seat.Z)+Dir*Back,To=FVector2D(Seat.X,Seat.Z)-Dir*.15;
  const double Len=FVector2D::Distance(From,To);
  const int32 Seed=M->Freeform->Seed(),N=FS47FreeformSession::NightOf(M->Freeform->Clock());
  FRandomStream Rs(int32(uint32(Seed)*2654435761U^uint32(N)*40503U^0x4C49U)&0x7fffffff);
  Prints.Reset();
  const double Heading=FMath::Atan2(-Dir.X,-Dir.Y);
  bool bLeft=Rs.FRand()<.5f;
- for(double D=.05;D<=Len&&Prints.Num()<7;D+=Rs.FRandRange(.17f,.23f))
+ const int32 Cap=FMath::Clamp(Most,4,int32(MaxPrints));
+ for(double D=.05;D<=Len&&Prints.Num()<Cap;D+=Rs.FRandRange(.17f,.23f))
  {
   const FVector2D Foot=From+(To-From)*(D/Len)+Side*((bLeft?1.:-1.)*Rs.FRandRange(.05f,.075f));
   FPrint P;P.At=FVector(Foot.X,Seat.Y+.004,Foot.Y);
@@ -777,10 +786,11 @@ bool FS47SaroMoved::LayPrintsAt(const FVector& Seat,const FVector& Toward)
  }
  if(Prints.Num()<4){Prints.Reset();return false;}
  const double Clock=M->Freeform->Clock();
- Place(EKind::Prints,int32(ERoom::Control),N);
- if(Kind!=EKind::Prints)return false;
+ bOwn=bOwnPrints; // (before Place: the player's own are kept out of the week's moved nights)
+ Place(EKind::Prints,int32(AtRoom<ERoom::Num?AtRoom:ERoom::Control),N);
+ if(Kind!=EKind::Prints){bOwn=false;return false;}
  bAfter=true;Until=S47SaroDisturbed::RestoreAt(Clock);
- UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro moved: %d prints under the desk where the player sat, put back from %s"),Prints.Num(),*S47SaroMovedLocal::ClockOf(Until));
+ UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro moved: %d prints %s, put back from %s"),Prints.Num(),Room==ERoom::Control?TEXT("under the desk where the player sat"):TEXT("in the hall, to the door"),*S47SaroMovedLocal::ClockOf(Until));
  M->RequestAutosave();
  return true;
 }
@@ -1271,18 +1281,18 @@ bool FS47SaroMoved::SelfTest(TArray<FString>& Lines)
  Check(bAway,TEXT("only after 35 to 80 seconds out of the room"));
  Check(MugMayMove(true,false,.8,true,false,false)&&MugMayMove(true,false,0,false,false,false)&&!MugMayMove(false,false,.8,true,false,false)&&!MugMayMove(true,true,.8,true,false,false)&&!MugMayMove(true,false,0,true,false,false)&&!MugMayMove(true,false,.8,true,true,false)&&!MugMayMove(true,false,.8,true,false,true),
   TEXT("mug (N-36): moved only with the cvar on, never from the hand, never already full on its desk, never near or looked at"));
- Check(ThoughtOf(EKind::Mug)[0]==0&&SeenText(EKind::Mug,0,ERoom::Control).IsEmpty()&&NoteText(EKind::Mug,0,ERoom::Control,TEXT("01:12")).IsEmpty()&&FCString::Strcmp(KindId(EKind::Mug),TEXT("mug"))==0&&S47SaroMovedLocal::GazeKey(EKind::Mug)==TEXT("saro:moved:mug"),
+ Check(ThoughtOf(EKind::Mug,false)[0]==0&&SeenText(EKind::Mug,0,ERoom::Control,false).IsEmpty()&&NoteText(EKind::Mug,0,ERoom::Control,TEXT("01:12"),false).IsEmpty()&&FCString::Strcmp(KindId(EKind::Mug),TEXT("mug"))==0&&S47SaroMovedLocal::GazeKey(EKind::Mug)==TEXT("saro:moved:mug"),
   TEXT("mug (N-36): no toast, no thought, no notebook line; its own gaze key"));
  bool bWords=true,bTitle=true;
  for(const EKind K:{EKind::Chair,EKind::Drawer,EKind::Prints})for(int32 R=0;R<3;++R)
  {
-  const FString Seen=SeenText(K,1,ERoom(R)),Note=NoteText(K,1,ERoom(R),TEXT("01:12"));
-  bWords&=FCString::Strlen(ThoughtOf(K))<=S47Thoughts::MaxLen&&!Seen.IsEmpty()&&Note.Contains(TEXT("01:12"));
+  const FString Seen=SeenText(K,1,ERoom(R),false),Note=NoteText(K,1,ERoom(R),TEXT("01:12"),false);
+  bWords&=FCString::Strlen(ThoughtOf(K,false))<=S47Thoughts::MaxLen&&!Seen.IsEmpty()&&Note.Contains(TEXT("01:12"));
   for(const TCHAR* No:{TEXT("alien"),TEXT("Roswell"),TEXT("grey"),TEXT("UFO")})bWords&=!Seen.Contains(No)&&!Note.Contains(No);
   // the notebook's title for it (its first sentence, as RecordEvidence cuts it): what was found, whole, without the clock or the station
   for(int32 C=0;C<3;++C)
   {
-   const FString Each=NoteText(K,C,ERoom(R),TEXT("01:12"));
+   const FString Each=NoteText(K,C,ERoom(R),TEXT("01:12"),false);
    int32 Dot=INDEX_NONE;Each.FindChar(TEXT('.'),Dot);
    const FString Title=Dot>0?Each.Left(Dot):FString();
    bTitle&=Title.Len()>=20&&Title.Len()<=60&&!Title.Contains(TEXT("01:12"))&&!Title.StartsWith(TEXT("SARO"));
@@ -1290,6 +1300,18 @@ bool FS47SaroMoved::SelfTest(TArray<FString>& Lines)
  }
  Check(bWords,TEXT("what is said and thought is short and plain, and never names a thing"));
  Check(bTitle,TEXT("the notebook entry is named by what was found (its first sentence, whole), not by the clock"));
+ // N-86: the player's own prints (a sleepwalk) are told as theirs: none of the visitor's words, a whole short title, the clock after it
+ {
+  const FString Seen=SeenText(EKind::Prints,0,ERoom::Corridor,true),Note=NoteText(EKind::Prints,0,ERoom::Corridor,TEXT("03:21"),true),After=AfterNoteText(EKind::Prints,0,ERoom::Corridor,TEXT("03:21"),true);
+  const FString Thought=ThoughtOf(EKind::Prints,true);
+  int32 Dot=INDEX_NONE;Note.FindChar(TEXT('.'),Dot);
+  const FString Title=Dot>0?Note.Left(Dot):FString();
+  bool bNone=true;
+  for(const FString& T:{Seen,Note,After,Thought})for(const TCHAR* No:{TEXT("aren't mine"),TEXT("nobody else"),TEXT("Nobody else"),TEXT("came over"),TEXT("too narrow"),TEXT("alien"),TEXT("grey")})bNone&=!T.Contains(No);
+  Check(bNone&&Thought==TEXT("Those are mine.")&&Thought.Len()<=S47Thoughts::MaxLen&&Seen.Contains(TEXT("your own"))&&Note.Contains(TEXT("03:21"))&&After==Note&&Title.Len()>=20&&Title.Len()<=60&&!Title.Contains(TEXT("03:21"))
+   &&SeenText(EKind::Prints,0,ERoom::Corridor,false)!=Seen&&FCString::Strcmp(ThoughtOf(EKind::Prints,false),TEXT("Those aren't mine."))==0,
+   TEXT("own prints (N-86): their own toast, thought and note, none of the visitor's words; the visitor's prints unchanged"));
+ }
  // Continue
  FS47SaroMoved Old(nullptr);Old.Begin(nullptr);
  Check(Old.Save()->Values.Num()==0&&Old.PlacedKind()==EKind::None,TEXT("an older save has nothing moved and nothing to save"));
@@ -1305,6 +1327,10 @@ bool FS47SaroMoved::SelfTest(TArray<FString>& Lines)
   S47J::Set(P,TEXT("prints"),TArray<double>{1.,0.,5.6,1.5,.4,1.,1.4,0.,5.6,1.5,.35,.95,1.8,0.,5.7,1.5,.3,1.});
   FS47SaroMoved C(nullptr);C.Begin(P);FS47SaroMoved D(nullptr);D.Begin(C.Save());
   Check(C.PlacedKind()==EKind::Prints&&C.PlacedSeen()&&S47J::Write(C.Save())==S47J::Write(D.Save()),TEXT("prints in the hall survive a Continue"));
+  // N-86: the player's own survive as their own; the save above (an older one) has none
+  S47J::Set(P,TEXT("own"),true);
+  FS47SaroMoved Ow(nullptr);Ow.Begin(P);FS47SaroMoved Ow2(nullptr);Ow2.Begin(Ow.Save());
+  Check(!C.PlacedOwn()&&!D.PlacedOwn()&&Ow.PlacedOwn()&&Ow2.PlacedOwn()&&S47J::Write(Ow.Save())==S47J::Write(Ow2.Save()),TEXT("own prints (N-86) survive a Continue as the player's own; an older save's are not"));
  {
   const auto Mg=S47J::New();
   S47J::Set(Mg,TEXT("kind"),int32(EKind::Mug));S47J::Set(Mg,TEXT("room"),0);S47J::Set(Mg,TEXT("night"),11);S47J::Set(Mg,TEXT("after"),true);S47J::Set(Mg,TEXT("until"),12*86400.+18*3600.);
@@ -1331,7 +1357,7 @@ bool FS47SaroMoved::SelfTest(TArray<FString>& Lines)
   S47J::Set(D181,TEXT("chair"),1);S47J::Set(D181,TEXT("turn"),2.6);S47J::Set(D181,TEXT("base"),TArray<double>{0.,0.,0.,1.});
   FS47SaroMoved C(nullptr);C.Begin(D181);
   Check(C.OwedNight()==0&&!C.PlacedAfter()&&C.PlacedKind()==EKind::Chair&&!S47J::Write(C.Save()).Contains(TEXT("owed")),TEXT("disturbed: a d181 save owes nothing and its chair stays a room-left one"));
-  const FString Note=AfterNoteText(EKind::Chair,0,ERoom::Control,TEXT("10:40"));
+  const FString Note=AfterNoteText(EKind::Chair,0,ERoom::Control,TEXT("10:40"),false);
   int32 Dot=INDEX_NONE;Note.FindChar(TEXT('.'),Dot);
   bool bPlain=Dot>=20&&Dot<=60&&Note.Contains(TEXT("10:40"));
   for(const TCHAR* No:{TEXT("alien"),TEXT("Roswell"),TEXT("grey"),TEXT("UFO")})bPlain&=!Note.Contains(No);

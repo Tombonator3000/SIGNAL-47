@@ -69,6 +69,9 @@ namespace S47DreadHaunt
 	SIGNAL47_API FIntPoint CellOf(double X, double Z);
 	SIGNAL47_API FVector Middle(const FSpot& S); // its cell's middle, three-space of its area, at its ground
 	SIGNAL47_API void Count(TArray<FSpot>& Spots, const FString& Area, double X, double Y, double Z, double Secs);
+	// N-78: the best spot (most seconds, at least SpotLeast) whose ToRoad gives a road-local point; ToRoad false skips it (the next best is tried)
+	SIGNAL47_API bool PickHabit(const TArray<FSpot>& Spots, TFunctionRef<bool(const FSpot&, FVector2D&)> ToRoad, FVector2D& OutRoad);
+	SIGNAL47_API bool HabitRoadSpot(FVector2D& OutRoad); // N-78: the player's most used spot overall (at least SpotLeast), road-local; false with none
 	SIGNAL47_API int32 Habit(const TArray<FSpot>& Spots, const FString& Area); // the most used in this area (at least SpotLeast); INDEX_NONE
 	SIGNAL47_API bool WeekFour(int32 Night, double Hour);
 	SIGNAL47_API bool WaitMay(bool bOn, bool bDone, int32 Night, double Hour, bool bOnFoot, bool bOutdoors, bool bHeld);

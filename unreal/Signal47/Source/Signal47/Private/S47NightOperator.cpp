@@ -31,6 +31,9 @@
 #include "S47Story.h"
 #include "S47Taken.h"
 #include "S47Thoughts.h"
+#include "S47Hive.h"
+#include "S47Places.h"
+#include "S47UfoTropes.h"
 #include "S47Three.h"
 #include "S47UI.h"
 #include "S47Walker.h"
@@ -460,6 +463,14 @@ void FS47NightOperator::StepAway(double Dt,bool,bool)
  const double LeftHour=S47NightOperator::NightHour(LeftAt);
  const bool bDev=DevWant==5||DevWant==51;
  UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: back at SARO after %.0f min away, %.1f miles, night %d"),Minutes,Miles,N);
+ // N-81 (s47.hive.SaroSurvey): back from a long drive in week 4, after 22:00, on a night nothing else measured or followed them: their newest
+ // survey lies in stones on the gravel by the control room's door. Decided here (they were away), laid as they come back; the theme's one a night.
+ if(S47Hive::SaroSurveyOn()&&F->Places)
+ {
+  const bool bTaken=S47UfoTropes::Watched(N)||!S47Hive::SaroSurveyFree(N);
+  if(S47Hive::SaroSurveyDue(N,S47Hive::SaroSurveyNow().Week,bTaken,Minutes,Miles,S47NightOperator::NightHour(Clock))&&F->Places->LaySaroSurvey(Clock,N))
+   S47UfoTropes::NoteWatched(N,TEXT("saro survey"));
+ }
  // DREAD-WIRE-20261202 (s47.dread.Ledger): each form of the night operator by its own gates AND the night's ledger (S47Dread30::Allow);
  // the ledger's variant is the week's form here (0 the logon, 1 the take, 2 the window). The F10 lines (DevWant) pass by the ledger.
  const FName OpBeat(TEXT("NightOperator"));
