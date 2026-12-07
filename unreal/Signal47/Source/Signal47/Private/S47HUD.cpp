@@ -517,6 +517,13 @@ void AS47HUD::Start()
 			Lines.Add((bPass ? FString(TEXT("ok   ")) : FString(TEXT("FAIL "))) + What);
 			bOk &= bPass;
 		});
+		// Caliche loop batch 3 (7 Dec): G-05 watcher steps and G-06 carried injury (pure); G-02 is in FS47MidnightCounter::SelfTest
+		S47SelfTestStep(TEXT("FS47MidnightStation::TimecardChainSelfTest"));
+		FS47MidnightStation::TimecardChainSelfTest([&](bool bPass, const FString& What)
+		{
+			Lines.Add((bPass ? FString(TEXT("ok   ")) : FString(TEXT("FAIL "))) + What);
+			bOk &= bPass;
+		});
 		{
 			const bool bPestPay = FS47MidnightPests::PayScaleSelfTest();
 			Lines.Add(bPestPay ? TEXT("ok   Caliche pest pay: 25 cents and $1.25 in the till's scale, $5 and $25 with the switch off") : TEXT("FAIL Caliche pest pay: 25 cents and $1.25 in the till's scale, $5 and $25 with the switch off"));

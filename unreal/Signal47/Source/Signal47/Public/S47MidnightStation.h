@@ -63,6 +63,30 @@ public:
 	// G-07 adds one for an admitted relief copy. Switches passed in.
 	static int32 ExtraHuntThreats(int32 Night,int32 TurnedAway,bool bReliefCopy,bool bReturnOn,bool bReliefOn);
 	static void HuntChainSelfTest(TFunctionRef<void(bool,const FString&)> Check);
+	// Timecard chain (loop audit 7 Dec). G-05 s47.caliche.WatcherNights: the roadside eyes step nearer for every signed night
+	// the clerk looked at them (0 road, 1 pump island, 2 till window, 3 front door); from night 7 only the station watch shows them.
+	static constexpr int32 MaxWatcherStep=3;
+	static bool WatcherNights();
+	static bool WatcherCameraOnly(int32 Night);
+	static int32 NextWatcherStep(int32 Step,bool bSeen);
+	static FVector2D WatcherSpot(int32 Step,bool bCameraOnly);
+	static FVector2D WatcherHuntStart(int32 Step,bool bCameraOnly);
+	static FString WatcherPlace(int32 Step,bool bCameraOnly);
+	static FString WatcherNotice(int32 Step,bool bCameraOnly);
+	void SetWatcherStep(int32 Step);
+	bool WatcherSeenTonight() const;
+	// Called for each station-watch picture; the eyes count as seen when they are inside it with a clear line.
+	void WatchCameraFrame(const FVector& Mount,const FVector& Aim,double FovDegrees);
+	// G-06 s47.caliche.CarryInjury: half of tonight's worst damage stays as a stiff shoulder, never below MinCarriedHealth.
+	// This is the one bound on carried injury: a clerk can always start a night with at least this much health.
+	static constexpr int32 MinCarriedHealth=60;
+	static bool CarryInjuryOn();
+	static int32 NextHealthCap(int32 LowestHealth);
+	static FString InjuryNotice(int32 Cap);
+	void CarryInjury(int32 Cap);
+	int32 HealthCap() const;
+	int32 LowestHealthTonight() const;
+	static void TimecardChainSelfTest(TFunctionRef<void(bool,const FString&)> Check);
 	void SetOutWarningSensor();
 	FString SensorReport() const;
 	bool SensorStoppedContact() const;

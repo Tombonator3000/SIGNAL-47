@@ -67,6 +67,10 @@ namespace
 		TEXT("G-01: 1 a copy rung up at the till walks along the pump-side wall to the blue refuse hopper and stands there with two red eyes until the hunt. 0 = it leaves by the road (d312)."));
 	TAutoConsoleVariable<int32> CVarTurnedAwayReturn(TEXT("s47.caliche.TurnedAwayReturn"), 1,
 		TEXT("G-03: 1 from night 5, when two or more copies were turned away at the till and not shot, one comes back after the last customer: short warning, short hunt with one body. 0 = turned-away copies are gone (d312)."));
+	// G-02 (timecard chain). Read when the closing sheet is signed; 0 keeps 58dc07172.
+	TAutoConsoleVariable<int32> CVarCopyClaimsAccount(TEXT("s47.caliche.CopyClaimsAccount"),1,
+		TEXT("G-02: 1 a copy rung up at the till takes the account whose face it wore: the county closes it when the shift is signed and the next timecard carries the death notice. ")
+		TEXT("At least four of the eight accounts always stay open. 0 = a served copy leaves no record (d312)."));
 	// Warning before a hunt raised only by the chain (no copy admitted at the till).
 	constexpr double ChainWarningSeconds = 30.;
 	// G-03 and G-07 threats at the closing gate. Kept in one place so the timecard chain (G-02, G-05, G-06) can sit beside it.
@@ -161,7 +165,23 @@ namespace
 		Out=Stock; return true;
 	}
 
-	bool ReadCard(const FString& Path, int32& Seed, int32& Night, int32& Hunts, int32& FloatCents, bool& Alarm, TArray<FString>& ClosedAccounts, ES47CountyReply& Reply, int32& Tokens, int32& Pins, FS47PosterPrint& Poster, FString& Payroll, FS47MidnightStockTake& Stock)
+	// Timecard chain fields (G-02, G-05, G-06). Each is optional: a card written before them reads as no notices, step 0 and full health.
+	struct FChainCard
+	{
+		TArray<FString> DeathNotices;
+		int32 WatcherStep = 0;
+		int32 HealthCap = 100;
+	};
+	void ReadChain(const S47J::FObj& Card, const TArray<FString>& ClosedAccounts, FChainCard& Chain)
+	{
+		Chain = FChainCard();
+		for (const FString& Account : S47J::Strs(Card, TEXT("deathNotices")))
+			if (ClosedAccounts.Contains(Account) && !Chain.DeathNotices.Contains(Account) && Chain.DeathNotices.Num() < 8) Chain.DeathNotices.Add(Account);
+		Chain.WatcherStep = FMath::Clamp(S47J::Int(Card, TEXT("watcherStep")), 0, FS47MidnightStation::MaxWatcherStep);
+		Chain.HealthCap = FMath::Clamp(S47J::Int(Card, TEXT("healthCap"), 100), FS47MidnightStation::MinCarriedHealth, 100);
+	}
+
+	bool ReadCard(const FString& Path, int32& Seed, int32& Night, int32& Hunts, int32& FloatCents, bool& Alarm, TArray<FString>& ClosedAccounts, ES47CountyReply& Reply, int32& Tokens, int32& Pins, FS47PosterPrint& Poster, FString& Payroll, FS47MidnightStockTake& Stock, FChainCard& Chain)
 	{
 		FString Text;
 		if (!FFileHelper::LoadFileToString(Text, *Path)) return false;
@@ -182,6 +202,7 @@ namespace
 		Hunts = FMath::Clamp(S47J::Int(Card, TEXT("huntsSurvived")), 0, 1000000);
 		Alarm = S47J::Bool(Card, TEXT("forecourtAlarm"));
 		FloatCents = FMath::Clamp(S47J::Int(Card, TEXT("floatCents"), 300), 0, 1000000);
+		ReadChain(Card, ClosedAccounts, Chain);
 		return true;
 	}
 }
@@ -229,6 +250,10 @@ bool FS47MidnightShift::WriteProgress(int32 NextNight)
 	if(!SignedPayroll.IsEmpty()) S47J::Set(Card,TEXT("previousPayroll"), SignedPayroll);
 	if(NextNight==13 && CountyReply!=ES47CountyReply::Unanswered)
 		S47J::Set(Card,TEXT("countyReply"),FString(CountyReply==ES47CountyReply::Pickup ? TEXT("pickup") : TEXT("watch")));
+	// Timecard chain: written only when they differ from a fresh card, so a d312 card and a chain card read the same.
+	if(!DeathNotices.IsEmpty()) S47J::Set(Card,TEXT("deathNotices"),DeathNotices);
+	if(WatcherStep>0) S47J::Set(Card,TEXT("watcherStep"),WatcherStep);
+	if(HealthCapAtClockIn<100) S47J::Set(Card,TEXT("healthCap"),HealthCapAtClockIn);
 	return S47Saves::WriteAtomic(ProfileFile(), S47J::Write(Card));
 }
 
@@ -242,7 +267,11 @@ void FS47MidnightShift::SetStage(EStage Next, int32 Minute)
 void FS47MidnightShift::Begin()
 {
 	const FString Path = ProfileFile();
-	if (!ReadCard(Path, Seed, Night, HuntsSurvived, OpeningFloat, bOwnAlarm, ClosedAtClockIn, CountyReply, SignedTokens, SignedPins, Poster->Signed, SignedPayroll, SignedStock))
+	FChainCard Chain;
+	const bool bRead = ReadCard(Path, Seed, Night, HuntsSurvived, OpeningFloat, bOwnAlarm, ClosedAtClockIn, CountyReply, SignedTokens, SignedPins, Poster->Signed, SignedPayroll, SignedStock, Chain);
+	if (!bRead) Chain = FChainCard();
+	DeathNotices = Chain.DeathNotices; WatcherStep = Chain.WatcherStep; HealthCapAtClockIn = Chain.HealthCap;
+	if (!bRead)
 	{
 		Seed = FMath::Rand();
 		Night = 1;
@@ -303,7 +332,13 @@ void FS47MidnightShift::InstallTillOverlay()
 		+SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
 			[SNew(STextBlock).Font(S47Game::Term(16)).ShadowOffset(FVector2D(1,1))
 				.ShadowColorAndOpacity(FLinearColor::Black).ColorAndOpacity(FLinearColor::White)
-				.Text_Lambda([Weak] { auto S=Weak.Pin(); return S?FText::FromString(FString::Printf(TEXT("%d / 100"),S->Station->Health())):FText::GetEmpty(); })];
+				.Text_Lambda([Weak] {
+					auto S=Weak.Pin();
+					if(!S) return FText::GetEmpty();
+					// G-06: a stiff shoulder shows its limit beside the health.
+					const int32 Limit=S->Station->HealthCap();
+					return FText::FromString(Limit<100 ? FString::Printf(TEXT("%d / 100   LIMIT %d"),S->Station->Health(),Limit) : FString::Printf(TEXT("%d / 100"),S->Station->Health()));
+				})];
 	TillOverlay=SNew(SOverlay).Visibility_Lambda([Weak] {
 		auto S=Weak.Pin();
 		return S && S->ShowTillTotals()
@@ -358,7 +393,10 @@ void FS47MidnightShift::BeginNight()
 	Reviews.Reset();
 	LastObjective.Empty();
 	Station->Start();
+	// Timecard chain: the watcher's step (G-05) before the yard events, and the carried limit (G-06) once the station is up.
+	Station->SetWatcherStep(WatcherStep);
 	Station->StartShiftEvents(Seed,Night);
+	Station->CarryInjury(FS47MidnightStation::CarryInjuryOn() ? HealthCapAtClockIn : 100);
 	Station->RestoreStock(SignedStock);
 	Station->StartServiceClub(Seed,Night,SignedTokens,SignedPins);
 	Poster->Start(Poster->Signed);
@@ -403,6 +441,13 @@ void FS47MidnightShift::OpenTimecard()
 		Rows.Add(Forms::Note(FString::Printf(TEXT("Opening shop funds %s. %d loose packs waiting at the grocery display."),*Money(OpeningFloat),SignedStock.Remaining)));
 	}
 	if (Night == 2) Rows.Add(Forms::Ink(TEXT("April 10 night desk. The evening Record is clipped beside the shift board. Read local closures before signing credit slips.")));
+	// Timecard chain: what the last signed shift left behind.
+	if (CVarCopyClaimsAccount.GetValueOnGameThread() != 0)
+		for (const FString& Account : DeathNotices) Rows.Add(Forms::Ink(FS47MidnightCounter::DeathNotice(Account)));
+	if (FS47MidnightStation::WatcherNights() && !FS47MidnightStation::WatcherNotice(WatcherStep, FS47MidnightStation::WatcherCameraOnly(Night)).IsEmpty())
+		Rows.Add(Forms::Note(FS47MidnightStation::WatcherNotice(WatcherStep, FS47MidnightStation::WatcherCameraOnly(Night))));
+	if (FS47MidnightStation::CarryInjuryOn() && Station->HealthCap() < 100)
+		Rows.Add(Forms::Ink(FS47MidnightStation::InjuryNotice(Station->HealthCap())));
 	if(Night==12 || (Night==13 && CountyReply!=ES47CountyReply::Unanswered)) Rows.Add(Forms::Ink(CountyCaseStatus()));
 	if (!SaveNotice.IsEmpty()) Rows.Add(Forms::Ink(SaveNotice));
 	const TWeakPtr<FS47MidnightShift> Weak = AsShared();
@@ -1415,6 +1460,14 @@ void FS47MidnightShift::Finish(bool Caught)
 	if (bFuelPaid && !bFleetPosted && !FleetAuthorized()) PlateLoss = 150;
 	bPassed = !Caught && !bAbandoned && NetTill() >= Counter->QuotaCents();
 	SetStage(EStage::Report, Caught ? 5 * 60 + 47 : 6 * 60);
+	// G-06 (s47.caliche.CarryInjury): tonight's hits follow the clerk into the next attempt, signed or retried. Only a signed card stores it.
+	if (FS47MidnightStation::CarryInjuryOn())
+	{
+		const int32 Carried = FS47MidnightStation::NextHealthCap(Station->LowestHealthTonight());
+		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: injury carried night=%d lowest=%d cap=%d->%d signed=%d"),
+			Night, Station->LowestHealthTonight(), HealthCapAtClockIn, Carried, bPassed);
+		HealthCapAtClockIn = Carried;
+	}
 	if (bPassed)
 	{
 		SignedPayroll=Station->PayrollReport(); SignedStock=Station->ClosingStock();
@@ -1423,6 +1476,23 @@ void FS47MidnightShift::Finish(bool Caught)
 		OpeningFloat = FMath::Clamp(BuyingCash() - Counter->QuotaCents(), 0, 1000000);
 		bOwnAlarm |= bBoughtAlarm;
 		ClosedAtClockIn = Counter->ClosedAccounts();
+		// G-02 (s47.caliche.CopyClaimsAccount): the faces served copies wore are closed with the signature. A retry never gets here.
+		DeathNotices.Reset();
+		if (CVarCopyClaimsAccount.GetValueOnGameThread() != 0)
+		{
+			DeathNotices = Counter->AccountsClaimedByServedCopies();
+			for (const FString& Account : DeathNotices) ClosedAtClockIn.AddUnique(Account);
+			if (!DeathNotices.IsEmpty())
+				UE_LOG(LogTemp, Display, TEXT("S47 Midnight: copies claimed accounts night=%d claimed=%s closed=%d living=%d"),
+					Night, *FString::Join(DeathNotices, TEXT(",")), ClosedAtClockIn.Num(), Counter->LivingAccounts() - DeathNotices.Num());
+		}
+		// G-05 (s47.caliche.WatcherNights): looking at the eyes tonight brings them one step nearer.
+		if (FS47MidnightStation::WatcherNights())
+		{
+			const int32 Before = WatcherStep;
+			WatcherStep = FS47MidnightStation::NextWatcherStep(WatcherStep, Station->WatcherSeenTonight());
+			UE_LOG(LogTemp, Display, TEXT("S47 Midnight: watcher step night=%d seen=%d step=%d->%d"), Night, Station->WatcherSeenTonight(), Before, WatcherStep);
+		}
 		// A hunt raised by the chain alone (G-03, G-07) counts as a survived hunt too; with the switches off it never happens.
 		if (Counter->EscapedAliens() > 0 || Station->HuntExtraThreats() > 0) ++HuntsSurvived;
 	}
