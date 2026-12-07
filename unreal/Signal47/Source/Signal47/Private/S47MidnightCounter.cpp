@@ -1415,9 +1415,16 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 	{
 		// s47.caliche.LocalPatience: the fifth different question costs a local the display extra and leaves a note. A copy is unmoved.
 		bool Patience = true;
+		int32 Variant = 0;
+		// Names the first step that misses, so a failing gate run says which premise broke.
+		auto Step = [&Patience, &Variant](bool bOk, const TCHAR* What)
+		{
+			if (!bOk && Patience) UE_LOG(LogTemp, Warning, TEXT("S47 Midnight: patience step missed variant=%d: %s"), Variant, What);
+			Patience &= bOk;
+		};
 		const int32 Coffee = S47Products::Get(ES47Product::Coffee).Cents, Tape = S47Products::Get(ES47Product::HoseTape).Cents;
 		const int32 Crackers = S47Products::Get(ES47Product::Crackers).Cents;
-		for (int32 Variant = 0; Variant < 3; ++Variant) // local, copy, local with the switch off
+		for (Variant = 0; Variant < 3; ++Variant) // local, copy, local with the switch off
 		{
 			FS47MidnightCounter Desk;
 			Desk.StartRoster(47, 2, {}, true);
@@ -1427,28 +1434,36 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 			Visit.bSwappedClothes = Visit.bWrongTurn = false;
 			Visit.Lines = {{ES47Product::Coffee}, {ES47Product::HoseTape}, {ES47Product::Crackers}};
 			Visit.DisplayExtra = ES47Product::Crackers;
-			Patience &= Desk.BeginCustomer();
+			Step(Desk.BeginCustomer(), TEXT("first visit opens"));
 			for (A Question : {A::Inspect, A::AskRoute, A::AskAccount, A::CheckHands, A::Inspect})
-				Patience &= Desk.Choose(Question);
-			Patience &= Desk.DistinctDriverChecks() == 4 && Desk.BasketSize() == 3 && !Desk.LocalOutOfPatience() && Desk.PatienceCue.IsEmpty();
-			Patience &= Desk.Choose(A::CheckFace) && Desk.DistinctDriverChecks() == 5;
+				Step(Desk.Choose(Question), TEXT("four different questions and a repeat are accepted"));
+			Step(Desk.DistinctDriverChecks() == 4 && Desk.BasketSize() == 3 && !Desk.LocalOutOfPatience() && Desk.PatienceCue.IsEmpty(),
+				TEXT("a repeated question does not count; four questions cost nothing"));
+			Step(Desk.Choose(A::CheckFace) && Desk.DistinctDriverChecks() == 5, TEXT("the fifth different question is recorded"));
 			const FString Reply = Desk.InterviewReply(A::CheckFace);
 			if (Variant == 0)
-				Patience &= Desk.LocalOutOfPatience() && Desk.BasketSize() == 2 && Reply.Contains(TEXT("Forget the")) && Desk.ExtraFromDisplay().IsEmpty()
-					&& Desk.TakePutBackRows() == (1 << S47Products::StockRow(ES47Product::Crackers)) && Desk.TakePutBackRows() == 0;
+			{
+				Step(Desk.LocalOutOfPatience() && Desk.BasketSize() == 2, TEXT("the local loses patience and the extra leaves the basket"));
+				Step(Reply.Contains(TEXT("Forget the")) && Desk.ExtraFromDisplay().IsEmpty(), TEXT("the reply names the put-back extra"));
+				Step(Desk.TakePutBackRows() == (1 << S47Products::StockRow(ES47Product::Crackers)) && Desk.TakePutBackRows() == 0,
+					TEXT("the put-back row is reported once"));
+			}
 			else if (Variant == 1)
-				Patience &= !Desk.LocalOutOfPatience() && Desk.BasketSize() == 3 && Reply.Contains(TEXT("calm as ever")) && Desk.TakePutBackRows() == 0;
-			else
-				Patience &= !Desk.LocalOutOfPatience() && Desk.BasketSize() == 3 && !Reply.Contains(TEXT("sigh")) && !Reply.Contains(TEXT("calm"))
-					&& Desk.TakePutBackRows() == 0;
+				Step(!Desk.LocalOutOfPatience() && Desk.BasketSize() == 3 && Reply.Contains(TEXT("calm as ever")) && Desk.TakePutBackRows() == 0,
+					TEXT("a copy stays calm and keeps the basket"));
+			else // The face replies are free text ("survey sight"), so look for the cue phrases, not bare words.
+				Step(!Desk.LocalOutOfPatience() && Desk.BasketSize() == 3 && Desk.PatienceCue.IsEmpty() && !Reply.Contains(TEXT("A long sigh"))
+					&& !Reply.Contains(TEXT("calm as ever")) && Desk.TakePutBackRows() == 0, TEXT("switch off keeps d312"));
 			if (Variant == 0)
-				Patience &= Desk.Choose(A::CheckClothes) && Desk.LatestDetail().Contains(TEXT("drum their fingers"));
+				Step(Desk.Choose(A::CheckClothes) && Desk.LatestDetail().Contains(TEXT("drum their fingers")), TEXT("a sixth question drums fingers"));
 			while (Desk.Choose(A::Scan)) {}
-			Patience &= Desk.Choose(A::Serve) && Desk.SalesCents() == Coffee + Tape + (Variant == 0 ? 0 : Crackers);
+			Step(Desk.Choose(A::Serve) && Desk.SalesCents() == Coffee + Tape + (Variant == 0 ? 0 : Crackers), TEXT("the till charges only what was bagged"));
 			const FString Slip = Desk.LastShopReview();
-			Patience &= Variant == 0
-				? Slip.Contains(TEXT("Put back during the questioning")) && Slip.Contains(TEXT("shop in town")) && Desk.EndReport().Contains(TEXT("Lost patience"))
-				: !Slip.Contains(TEXT("shop in town")) && !Desk.EndReport().Contains(TEXT("Lost patience"));
+			Step(Variant == 0 ? Slip.Contains(TEXT("Put back during the questioning")) && Slip.Contains(TEXT("shop in town")) : !Slip.Contains(TEXT("shop in town")),
+				TEXT("the shop slip carries the note only for an impatient local"));
+			// EndReport lists visits only once the whole shift is closed; turn the other drivers away so it does.
+			while (Desk.BeginCustomer()) Step(Desk.Choose(A::Refuse), TEXT("the rest of the shift closes"));
+			Step(Desk.EndReport().Contains(TEXT("Lost patience")) == (Variant == 0), TEXT("the end report names the lost patience only for the local"));
 		}
 		Check(Patience, TEXT("Midnight patience: five different questions cost a local the display extra and leave a note; a copy stays calm; switch off keeps d312"));
 	}
