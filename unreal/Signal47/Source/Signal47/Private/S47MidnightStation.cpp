@@ -3674,7 +3674,8 @@ FString FS47MidnightStation::PayrollRoster(bool ReadBoard)
 FS47MidnightStation::FYardBinView FS47MidnightStation::YardBinView() const
 {
 	const auto& S=*State;
-	return {int32(S.BinVisit),S.YardLid.IsValid(),S.FoundBinToken,S.HasBinFigure(),S.SpokeAtBin,S.LidAngle,S.BinVisitor.Yaw,S.BinVisitor.Lift,S.BinVisitor.At,S.BinVisitor.DistantEyes[0].IsValid() && S.BinVisitor.DistantEyes[1].IsValid()};
+	return {int32(S.BinVisit),S.YardLid.IsValid(),S.FoundBinToken,S.HasBinFigure(),S.SpokeAtBin,S.LidAngle,S.BinVisitor.Yaw,S.BinVisitor.Lift,S.BinVisitor.At,S.BinVisitor.DistantEyes[0].IsValid() && S.BinVisitor.DistantEyes[1].IsValid(),
+		S.BinVisit==FState::EBin::Watching && S.bWatcherCameraOnly};
 }
 void FS47MidnightStation::MirrorYardBin(const FYardBinView& View)
 {
@@ -3698,7 +3699,10 @@ void FS47MidnightStation::MirrorYardBin(const FYardBinView& View)
 	else if(S.YardCoin.IsValid()) { S.YardCoin->DestroyComponent(); S.YardCoin.Reset(); }
 	if(!View.Figure) { if(S.HasBinFigure()) S.BinVisitor.Remove(); return; }
 	const bool Moving=S.HasBinFigure() && !S.BinVisitor.At.Equals(View.At,.015);
+	// G-05: from night 7 the host's eyes exist only on the station watch, so the partner's main view does not show them either.
+	S.bWatcherCameraOnly=View.CameraOnly && S.BinVisit==FState::EBin::Watching;
 	if(!S.HasBinFigure()) S.PlaceBinVisitor(View.At,S.BinVisit==FState::EBin::Open);
+	for(auto& Eye:S.BinVisitor.DistantEyes) if(Eye.IsValid()) Eye->SetVisibleInSceneCaptureOnly(S.bWatcherCameraOnly);
 	S.BinVisitor.At=View.At; S.BinVisitor.Yaw=View.Heading; S.BinVisitor.Lift=View.Lift;
 	S.BinVisitor.Draw(S.M->Player,Moving);
 }

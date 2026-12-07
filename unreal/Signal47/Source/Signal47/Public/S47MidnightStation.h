@@ -180,6 +180,8 @@ public:
 		double Lid=0., Heading=0., Lift=0.;
 		FVector2D At=FVector2D::ZeroVector;
 		bool EyesOnly=false;
+		// G-05: watching eyes that only the station watch shows (night 7 on); the co-op partner hides them too.
+		bool CameraOnly=false;
 	};
 	FYardBinView YardBinView() const;
 	void MirrorYardBin(const FYardBinView& View);
