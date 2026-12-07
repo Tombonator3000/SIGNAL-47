@@ -2578,3 +2578,25 @@ Installert 06.12.2026 kl. 07.40 fra `619eb3b3f67c7ed8af7b0bc8f58644abe5a57aab` p
 Installert fra `c5be7e9a7` på `codex/dead-air-localradio-1206`. Linux/Vulkan bestod 10 592 selvsjekker. Spilleren fullførte den pakkede handleturen og de installerte reservespole- og kafferutene med håndkontroll og egne profiler. [Resultater og bilder](../Docs/Active/STATUS.md)
 
 6. desember 2026 kl. 16.54. D300 i arbeidsgrenen. Fri gange mellom radioens arbeidssteder. Butikkens WC og varemottak er flyttet til sørfløy på butikkgulvets nivå. Unreal-kontroll av begge stasjonsvarianter bestod 60 stråleprøver i den nye åpningen og karmene. [Plantegning](../Docs/Design/World/CalicheNightShift/Plan-D300/Plantegning.md).
+
+## 06.12.2026 kl. 22.07 · Caliche Night Shift D301
+
+Installert fra `f29c1a3f3`. Bakbygg med innvendig WC og direkte varerute. Begge takhøyder, rød og blå fasade og fri verkstedfront. Pakkeprøvene gikk gjennom begge WC og varemottaket, bokførte 3,69 dollar og besto mottak og påfyll. Installert selvtest besto 10 592 sjekker. 330 personlige lagringsfiler var uendret. [Bilder i spill](../Docs/Design/World/CalicheNightShift/Bakbygg/D301-fasader.jpg).
+
+## 06.12.2026 kl. 23.42 · Caliche Night Shift D302
+
+Installert fra `e084dcecb`. Kundetavla på veggen, fri lagerkarm, colabokser på hylle og kjøler ved nordvegg. Pakkeprøvene for rom, plakater og varepåfyll besto. Installert selvtest besto 10 592 sjekker. 330 personlige lagringsfiler uendret. Avviklet generert D298-pakke før pakking. 103,22 GB ledig etter installasjon.
+
+## 07.12.2026 kl. 00.24 · Caliche Night Shift D303
+
+Installert fra `06edc6160` på `codex/caliche-originalbutikk`. Elleve varemodeller. Kassesalget og lagerpåfyllet besto i pakken. Installert selvtest besto 10 592 sjekker, og virtuell Xbox-håndkontroll åpnet vakta, stemplet inn og beveget spilleren. 330 personlige lagringsfiler uendret. 102,85 GB ledig etter installasjon. [Nærbilder fra spillet](../Docs/Design/World/CalicheNightShift/Salgsvarer/D303-naerbilder.jpg).
+
+Genererte pakker for D299 og D300 er avviklet. D301 og D302 er bevart som eldre bygg. Kvitteringer og bilder ligger fortsatt i de opprinnelige mappene.
+
+## 07.12.2026 kl. 00.57 · Caliche Night Shift D304
+
+Installert fra `62fae9727`. Fire nye varer. Typet kasse og lager. Lint, pakket kassesalg, påfyll og samspill besto. Installert selvtest besto 10 593 sjekker. 330 lagringsfiler verifisert. Generert D301-pakke avviklet med kvitteringer og bilder bevart. 110,97 GB ledig etter installasjon. [Vareutvalg](../Docs/Design/World/CalicheNightShift/Salgsvarer/Salgsvarer.md).
+
+- 12:10 D306 `48cf22a9c` på `codex/caliche-originalbutikk` installert med fire nye Night Shift-spor og felles romdemping. Strømbrudd, jakt og selvtest besto i Linux-pakken. 333 personlige lagringsfiler uendret.
+
+- 12:48 D307 `1f0b758d5` på `codex/caliche-originalbutikk` installert med røde nødlys fra kasse til sikringsskap. Gangprøve, strømretur og selvtest besto. D304-pakken er pensjonert for diskreserven. D305 og D306 beholdes.
