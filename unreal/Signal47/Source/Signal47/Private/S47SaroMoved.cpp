@@ -758,7 +758,7 @@ bool FS47SaroMoved::TurnChairUnseen(int32 C)
  return true;
 }
 
-bool FS47SaroMoved::LayPrintsAt(const FVector& Seat,const FVector& Toward,double LongM,int32 Most,ERoom InRoom,bool bOwnPrints)
+bool FS47SaroMoved::LayPrintsAt(const FVector& Seat,const FVector& Toward,double LongM,int32 Most,ERoom AtRoom,bool bOwnPrints)
 {
  if(!On()||!Live()||Kind!=EKind::None)return false;
  CacheScene();
@@ -787,7 +787,7 @@ bool FS47SaroMoved::LayPrintsAt(const FVector& Seat,const FVector& Toward,double
  if(Prints.Num()<4){Prints.Reset();return false;}
  const double Clock=M->Freeform->Clock();
  bOwn=bOwnPrints; // (before Place: the player's own are kept out of the week's moved nights)
- Place(EKind::Prints,int32(InRoom<ERoom::Num?InRoom:ERoom::Control),N);
+ Place(EKind::Prints,int32(AtRoom<ERoom::Num?AtRoom:ERoom::Control),N);
  if(Kind!=EKind::Prints){bOwn=false;return false;}
  bAfter=true;Until=S47SaroDisturbed::RestoreAt(Clock);
  UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro moved: %d prints %s, put back from %s"),Prints.Num(),Room==ERoom::Control?TEXT("under the desk where the player sat"):TEXT("in the hall, to the door"),*S47SaroMovedLocal::ClockOf(Until));

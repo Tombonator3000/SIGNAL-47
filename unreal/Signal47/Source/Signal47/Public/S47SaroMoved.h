@@ -115,7 +115,7 @@ public:
  // N-86 (s47.body.SleepWalk): LongM, Most and InRoom lay a longer track elsewhere, and bOwn marks it the player's own (from the bed toward
  // the hall door: their own words, no attention, not the first-ever moved line, not in the week's moved budget); the defaults are the
  // night operator's track exactly.
- bool LayPrintsAt(const FVector& Seat,const FVector& Toward,double LongM=.9,int32 Most=7,ERoom InRoom=ERoom::Control,bool bOwnPrints=false);
+ bool LayPrintsAt(const FVector& Seat,const FVector& Toward,double LongM=.9,int32 Most=7,ERoom AtRoom=ERoom::Control,bool bOwnPrints=false);
 
  // Read (tests, the log).
  EKind PlacedKind() const{return Kind;}

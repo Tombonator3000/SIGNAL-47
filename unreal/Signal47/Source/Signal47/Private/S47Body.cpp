@@ -141,7 +141,7 @@ bool S47Body::CanWait(EBeat B, int32 TakenOn, int32 Night)
 	case EBeat::Hair: return D <= 1;                 // (S47Samples::HairWakeDue: nights +1 and +2)
 	case EBeat::Glimpse: return true;                // (owed until a real sleep gives it: FS47TakenGlimpse::DreamOnSleep)
 	case EBeat::Place: case EBeat::Walk: return D <= 2; // (FS47Aftermath::PlaceNights, S47SaroDisturbed::SleepWalkDue: nights +1 to +3)
-	default: return false;
+	case EBeat::Wake: case EBeat::Nose: case EBeat::Watch: case EBeat::Sleep: default: return false;
 	}
 }
 bool S47Body::ChannelOn(bool bOn, EChannel C, int32 TakenOn, int32 Night)

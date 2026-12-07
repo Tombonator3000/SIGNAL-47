@@ -857,7 +857,7 @@ FString S47DreadPrinter::SubjectTag(S47Dossier::EStudy Kind)
 	case EStudy::Stood: return TEXT("OPERATOR POSITION");
 	case EStudy::Fix: return TEXT("OPERATOR FIX");
 	case EStudy::Report: return TEXT("OPERATOR REPORT");
-	default: return FString();
+	case EStudy::None: case EStudy::Count: default: return FString();
 	}
 }
 
