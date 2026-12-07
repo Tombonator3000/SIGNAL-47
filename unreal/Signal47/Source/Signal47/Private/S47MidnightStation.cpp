@@ -102,6 +102,53 @@ namespace S47MidnightYard
 	static_assert(UE_ARRAY_COUNT(StockDisplay)==UE_ARRAY_COUNT(S47Products::Backstock) &&
 		UE_ARRAY_COUNT(StockDisplay)==FS47MidnightRetail::RowCount);
 	const FS47SaleProduct& StockProduct(int32 Row) { return S47Products::Get(S47Products::Backstock[Row]); }
+	// s47.caliche.WholeShop: where each stocked section is worked from, in FS47MidnightShelves::Sections order; section 0 is the
+	// grocery endcap above. Snacks and motor are the east endcaps of the first two original gondolas, at the third endcap's depth and
+	// deck heights, the gondola pitch read from the room map (Reoldetaljer/romkart-ovenfra.jpg). The cooler on the west wall and the
+	// travel rack on the south wall are read from the same map; their marks and tags need a picture check.
+	const FMark SectionMarks[]={
+		{TEXT("SectionGrocery"),{7978.38,ShopFloor,2072.95},{7977.62,ShopFloor+.505,2072.95}},
+		{TEXT("SectionSnacks"),{7978.38,ShopFloor,2071.00},{7977.62,ShopFloor+.505,2071.00}},
+		{TEXT("SectionMotor"),{7978.38,ShopFloor,2069.00},{7977.62,ShopFloor+.505,2069.00}},
+		{TEXT("SectionCooler"),{7974.62,ShopFloor,2069.50},{7973.82,ShopFloor+1.05,2069.50}},
+		{TEXT("SectionTravel"),{7977.20,ShopFloor,2067.62},{7977.20,ShopFloor+1.05,2066.85}}};
+	static_assert(UE_ARRAY_COUNT(SectionMarks)==FS47MidnightShelves::SectionCount);
+	const TCHAR* const SectionCartonNames[]={TEXT("SectionCartonGrocery"),TEXT("SectionCartonSnacks"),TEXT("SectionCartonMotor"),
+		TEXT("SectionCartonCooler"),TEXT("SectionCartonTravel")};
+	static_assert(UE_ARRAY_COUNT(SectionCartonNames)==FS47MidnightShelves::SectionCount);
+	// The travel rack faces north into the aisle; the endcaps and the cooler face east.
+	bool SectionFacesNorth(int32 Section) { return Section==4; }
+	FVector SectionOut(int32 Section,double D) { return SectionFacesNorth(Section) ? FVector(0,0,D) : FVector(D,0,0); }
+	FVector SectionAcross(int32 Section,double A) { return SectionFacesNorth(Section) ? FVector(A,0,0) : FVector(0,0,A); }
+	// Each facing's goods: height of the shelf edge mark above the floor (deck + .065, as StockDisplay) and offset across the section.
+	struct FFacingSpot { double Up, Across; };
+	const FFacingSpot FacingSpots[]={
+		{.825,0.},{.505,0.},{.185,0.},
+		{.185,0.},{.825,-.21},{.825,.21},{.505,-.21},{.505,.21},
+		{1.05,0.},
+		{1.30,0.},{1.05,0.},{.80,0.}};
+	static_assert(UE_ARRAY_COUNT(FacingSpots)==FS47MidnightShelves::FacingCount);
+	FVector FacingBase(int32 Facing)
+	{
+		const int32 Section=FS47MidnightShelves::Facings[Facing].Section;
+		const FVector& Aim=SectionMarks[Section].Aim;
+		return FVector(Aim.X,ShopFloor+FacingSpots[Facing].Up-.065,Aim.Z)+SectionAcross(Section,FacingSpots[Facing].Across);
+	}
+	// Section cartons stand on the stockroom rack's middle deck (.64 m against the bins' 1.015 m, S47MidnightBackrooms.cpp), between its posts.
+	const double SectionCartonX[]={0.,7967.58,7968.32,7969.80,7970.54};
+	static_assert(UE_ARRAY_COUNT(SectionCartonX)==FS47MidnightShelves::SectionCount);
+	constexpr double MiddleDeckBelowBins=1.015-.64, SectionCartonHeight=.24;
+	bool SectionCartonMark(int32 Section,FVector& Stand,FVector& Aim)
+	{
+		FVector BinStand,BinAim;
+		if (Section<=0 || Section>=FS47MidnightShelves::SectionCount || !FS47MidnightBackrooms::Anchor(TEXT("BackStockCola"),BinStand,BinAim)) return false;
+		Stand={SectionCartonX[Section],BinStand.Y,BinStand.Z};
+		Aim={SectionCartonX[Section],BinAim.Y-MiddleDeckBelowBins+SectionCartonHeight*.5,BinAim.Z};
+		return true;
+	}
+	// Code-made units on the section facings. Off until the re-bake clears the baked goods there (see STOCK-DESIGN.md).
+	TAutoConsoleVariable<int32> CVarCalicheWholeShopUnits(TEXT("s47.caliche.WholeShopUnits"),0,
+		TEXT("Whole shop: 1 draws each section facing's units as separate packages that disappear as they sell; 0 shows the stock on the shelf-edge tags only (the baked goods stay). Read when a shift starts."));
 	constexpr double GroceryGrip = .065;
 	const FVector OpenCartonFloor(7977.98,ShopFloor,2073.52);
 	const FMark GroceryDrops[] = {
@@ -172,7 +219,7 @@ namespace S47MidnightYard
 	const FMark SensorFront{TEXT("FrontAlarmPad"),{7985.18,4.9,2065.75},{7984.83,5.03,2067.14}};
 	const FMark SensorBay{TEXT("BayAlarmPad"),{7986.05,5.65,2081.76},{7985.20,5.77,2082.98}};
 	enum class ESensorPlace { Off, Rack, Carried, Front, Bay };
-	enum class EHand { Empty, StockPack, Carton, Trash, FleetCase, Sensor, SupplyCrate, GroceryCrate, IncidentSack, BraceSlat, PaperRoll, Mop, TrashBag };
+	enum class EHand { Empty, StockPack, Carton, Trash, FleetCase, Sensor, SupplyCrate, GroceryCrate, IncidentSack, BraceSlat, PaperRoll, Mop, TrashBag, SectionCarton };
 	FVector2D XZ(const FVector& V) { return { V.X,V.Z }; }
 	template<class T> T* Asset(const FString& Path)
 	{
@@ -904,6 +951,15 @@ struct FS47MidnightStation::FState
 	bool On=false, OldFront=false, OldBay=false;
 	bool Clean=false, Binned=false, Caught=false;
 	FS47MidnightRetail Retail;
+	// s47.caliche.WholeShop: the stocked sections beyond the grocery endcap, their stockroom cartons and shelf-edge tags.
+	FS47MidnightShelves Shelves;
+	int32 HeldSection=INDEX_NONE, SectionPickSerial=INDEX_NONE;
+	bool bSectionsBuilt=false;
+	TWeakObjectPtr<UStaticMeshComponent> SectionCartons[FS47MidnightShelves::SectionCount];
+	TWeakObjectPtr<UTextRenderComponent> SectionCartonLabels[FS47MidnightShelves::SectionCount];
+	FTransform SectionCartonHome[FS47MidnightShelves::SectionCount];
+	TWeakObjectPtr<UTextRenderComponent> SectionTags[FS47MidnightShelves::FacingCount];
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> SectionUnits[FS47MidnightShelves::FacingCount];
 	FS47MidnightStoreLook StoreLook;
 	FS47MidnightFocus Focus;
 	TArray<TWeakObjectPtr<USceneComponent>> TillFixtures;
@@ -1125,6 +1181,7 @@ struct FS47MidnightStation::FState
 		if (Hand==EHand::Carton) return Cast<UStaticMeshComponent>(Carton.Get());
 		if (Hand==EHand::SupplyCrate) return SupplyCrate.Get();
 		if (Hand==EHand::FleetCase) return FleetBox.Get();
+		if (Hand==EHand::SectionCarton) return HeldSection>0 && HeldSection<FS47MidnightShelves::SectionCount ? SectionCartons[HeldSection].Get() : nullptr;
 		return Hand==EHand::GroceryCrate && HeldGrocery!=INDEX_NONE ? GroceryBoxes[HeldGrocery].Get() : nullptr;
 	}
 	bool CanReachBox(UStaticMeshComponent* Box,const FMark& Home) const
@@ -1544,6 +1601,219 @@ struct FS47MidnightStation::FState
 		}
 		else Say(FString::Printf(TEXT("%s shelved. Next in carton: %s (%d left)."),*Product,StockProduct(Retail.NextRow()).Name,Retail.Remaining()));
 		UpdateStockDisplay();
+	}
+	// ---- s47.caliche.WholeShop: stocked sections (S47MidnightRetail.h, FS47MidnightShelves) ----
+	static const TCHAR* SectionLabel(int32 Section) { return FS47MidnightShelves::Sections[FMath::Clamp(Section,0,FS47MidnightShelves::SectionCount-1)].Label; }
+	static FString FacingName(int32 Facing) { return S47Products::Get(FS47MidnightShelves::Facings[Facing].Product).Name; }
+	bool SectionCartonAtHome(int32 Section) const
+	{
+		const auto& Box=SectionCartons[Section];
+		return Box.IsValid() && !(Hand==EHand::SectionCarton && HeldSection==Section) && !LooseBoxes.Contains(Box);
+	}
+	void InstallSections()
+	{
+		if (bSectionsBuilt || !FS47MidnightShelves::Enabled()) return;
+		bSectionsBuilt=true;
+		const bool bUnits=CVarCalicheWholeShopUnits.GetValueOnGameThread()!=0;
+		for (int32 F=0; F<FS47MidnightShelves::FacingCount; ++F)
+		{
+			const auto& Facing=FS47MidnightShelves::Facings[F];
+			const int32 Section=Facing.Section;
+			const bool bNorth=SectionFacesNorth(Section), bHalf=FacingSpots[F].Across!=0.;
+			const double Width=bHalf ? 18. : 28.;
+			const FVector Base=FacingBase(F);
+			// The same blue price rail and paper strip as the grocery endcap, with the facing's count on the paper.
+			if(auto* Rail=Prop(TEXT("/Engine/BasicShapes/Cube"),Base+SectionOut(Section,.123)+FVector(0,-.056,0),
+				bNorth ? FVector(Width,1.3,6.8) : FVector(1.3,Width,6.8),TEXT("/Game/Free/Town/gas_station/Materials/M_PaintBlueLift")))
+				StockFixtures.Add(Rail);
+			if(auto* Paper=Prop(TEXT("/Engine/BasicShapes/Cube"),Base+SectionOut(Section,.130)+FVector(0,-.050,0),
+				bNorth ? FVector(Width-3.,.10,5.6) : FVector(.10,Width-3.,5.6),TEXT("/Game/ArchiveProps/Materials/M_ArchiveProps_Paper")))
+				StockFixtures.Add(Paper);
+			auto* Tag=Component<UTextRenderComponent>(M->Web);
+			Tag->SetWorldLocationAndRotation(S47Three::ToUE(Base+SectionOut(Section,.133)+FVector(0,-.022,0)),FRotator(0,bNorth ? 90 : 0,0));
+			Tag->SetHorizontalAlignment(EHTA_Center); Tag->SetVerticalAlignment(EVRTA_TextCenter); Tag->SetWorldSize(bHalf ? 2.1f : 2.5f);
+			Tag->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			SectionTags[F]=Tag; StockFixtures.Add(Tag);
+			if (!bUnits) continue;
+			const FS47SaleProduct& Item=S47Products::Get(Facing.Product);
+			const double Pitch=(Item.SizeCm.X+1.5)*.01;
+			const FRotator TowardAisle(0.,bNorth ? 180. : 90.,0.);
+			for (int32 Unit=0; Unit<Facing.Capacity; ++Unit)
+			{
+				const FVector At=Base+SectionAcross(Section,(Unit-(Facing.Capacity-1)*.5)*Pitch);
+				auto* Pack=Package(Facing.Product,At);
+				if (!Pack) continue;
+				const FVector Pivot=S47Three::ToUE(At);
+				Pack->SetWorldLocationAndRotation(Pivot+TowardAisle.RotateVector(Pack->GetComponentLocation()-Pivot),TowardAisle);
+				SectionUnits[F].Add(Pack); StockFixtures.Add(Pack);
+			}
+		}
+		for (int32 Section=1; Section<FS47MidnightShelves::SectionCount; ++Section)
+		{
+			FVector Stand,Aim;
+			if (!SectionCartonMark(Section,Stand,Aim)) continue;
+			const FVector Bottom(Aim.X,Aim.Y-SectionCartonHeight*.5,Aim.Z);
+			auto* Box=Prop(TEXT("/Game/Licensed/CosmosShop/Hospital/Meshes/SM_CardboardBox03"),Bottom,{34,30,SectionCartonHeight*100.});
+			if (!Box) continue;
+			SectionCartons[Section]=Box; SectionCartonHome[Section]=Box->GetComponentTransform(); StockFixtures.Add(Box);
+			auto* Label=Component<UTextRenderComponent>(M->Web);
+			Label->SetWorldLocationAndRotation(S47Three::ToUE(Bottom+FVector(0,.13,.157)),FRotator(0,90,0));
+			Label->SetHorizontalAlignment(EHTA_Center); Label->SetVerticalAlignment(EVRTA_TextCenter); Label->SetWorldSize(4.f);
+			Label->SetTextRenderColor(FColor(40,32,24)); Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Label->SetText(FText::FromString(SectionLabel(Section)));
+			SectionCartonLabels[Section]=Label; StockFixtures.Add(Label);
+		}
+		UE_LOG(LogTemp,Display,TEXT("S47 Midnight: whole shop installed %d facings in %d sections, %d section cartons, units %s"),
+			FS47MidnightShelves::FacingCount,FS47MidnightShelves::SectionCount-1,FS47MidnightShelves::SectionCount-1,bUnits ? TEXT("drawn") : TEXT("on tags only"));
+	}
+	FString SectionTagText(int32 F) const
+	{
+		const auto& Facing=FS47MidnightShelves::Facings[F];
+		const int32 Units=Shelves.Shelf(F), Cents=S47Products::Get(Facing.Product).Cents;
+		const TCHAR* Mark=Units==0 ? TEXT("OUT  ") : Shelves.Low(F) ? TEXT("LOW  ") : TEXT("");
+		return FString::Printf(TEXT("%s\n$%d.%02d   %s%d / %d"),*FacingName(F).ToUpper(),Cents/100,Cents%100,Mark,Units,Facing.Capacity);
+	}
+	void UpdateSectionDisplay()
+	{
+		if (!bSectionsBuilt) return;
+		for (int32 F=0; F<FS47MidnightShelves::FacingCount; ++F)
+		{
+			if (SectionTags[F].IsValid())
+			{
+				SectionTags[F]->SetText(FText::FromString(SectionTagText(F)));
+				const int32 Units=Shelves.Shelf(F);
+				SectionTags[F]->SetTextRenderColor(Units==0 ? FColor(178,28,22) : Shelves.Low(F) ? FColor(168,92,18) : FColor(33,37,38));
+			}
+			for (int32 Unit=0; Unit<SectionUnits[F].Num(); ++Unit)
+				if (SectionUnits[F][Unit].IsValid()) SectionUnits[F][Unit]->SetVisibility(Unit<Shelves.Shelf(F));
+		}
+		for (int32 Section=1; Section<FS47MidnightShelves::SectionCount; ++Section)
+			if (SectionCartonLabels[Section].IsValid()) SectionCartonLabels[Section]->SetVisibility(SectionCartonAtHome(Section));
+	}
+	int32 SectionInReach() const
+	{
+		const FVector2D Here=XZ(M->Player->Pos);
+		int32 Found=INDEX_NONE;
+		double Nearest=1.6;
+		for (int32 Section=0; Section<FS47MidnightShelves::SectionCount; ++Section)
+		{
+			const double Distance=FVector2D::Distance(Here,XZ(SectionMarks[Section].Stand));
+			if (Distance<Nearest && Faces(SectionMarks[Section])) { Found=Section; Nearest=Distance; }
+		}
+		return Found;
+	}
+	int32 SectionCartonInReach() const
+	{
+		if (Hand!=EHand::Empty) return INDEX_NONE;
+		const FVector Eye=M->Player->EyeUE(), Forward=M->Player->ForwardUE();
+		int32 Found=INDEX_NONE;
+		double Best=.965;
+		for (int32 Section=1; Section<FS47MidnightShelves::SectionCount; ++Section)
+		{
+			const auto& Box=SectionCartons[Section];
+			if (!Box.IsValid()) continue;
+			if (LooseBoxes.Contains(Box))
+			{
+				if (CanReachBox(Box.Get(),SectionMarks[Section])) return Section;
+				continue;
+			}
+			if (!SectionCartonAtHome(Section)) continue;
+			const FVector Delta=Box->Bounds.Origin-Eye;
+			const double Dot=FVector::DotProduct(Delta.GetSafeNormal(),Forward);
+			if (Delta.SizeSquared()<=FMath::Square(245.) && Dot>Best) { Found=Section; Best=Dot; }
+		}
+		return Found;
+	}
+	FString SectionPrompt() const
+	{
+		if (!bSectionsBuilt || !FS47MidnightShelves::Enabled() || Caught || Threats) return {};
+		if (Hand==EHand::SectionCarton)
+		{
+			const int32 At=SectionInReach();
+			if (At==INDEX_NONE) return {};
+			if (At!=HeldSection) return FString::Printf(TEXT("Wrong shelf: this is %s, the carton is marked %s"),SectionLabel(At),SectionLabel(HeldSection));
+			const int32 Next=Shelves.NextFacing();
+			if (Next<0) return {};
+			return FString::Printf(TEXT("Stock %s shelf: %s x%d   /   %d left in carton"),SectionLabel(At),*FacingName(Next),
+				FMath::Min(Shelves.CartonUnits(Next),Shelves.Free(Next)),Shelves.CartonLeft());
+		}
+		const int32 Section=SectionCartonInReach();
+		if (Section==INDEX_NONE) return {};
+		if (LooseBoxes.Contains(SectionCartons[Section])) return FString::Printf(TEXT("Pick up the %s carton"),SectionLabel(Section));
+		if (Shelves.CartonSection()>=0) return FString::Printf(TEXT("%s carton   /   finish the %s carton first"),SectionLabel(Section),SectionLabel(Shelves.CartonSection()));
+		if (Shelves.CanPack(Section)) return FString::Printf(TEXT("Fill %s carton from the stockroom   /   %d gaps on the shelf"),SectionLabel(Section),Shelves.Gaps(Section));
+		if (!Shelves.Gaps(Section)) return FString::Printf(TEXT("%s carton   /   shelf full"),SectionLabel(Section));
+		return FString::Printf(TEXT("%s carton   /   stockroom empty, order a case on the county PC"),SectionLabel(Section));
+	}
+	void ReturnSectionCarton(int32 Section)
+	{
+		if (Section<=0 || Section>=FS47MidnightShelves::SectionCount) return;
+		if (auto* Box=SectionCartons[Section].Get())
+		{
+			Box->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+			Box->SetWorldTransform(SectionCartonHome[Section]);
+			LooseBoxes.Remove(SectionCartons[Section]);
+		}
+	}
+	bool UseSection()
+	{
+		if (Hand==EHand::SectionCarton)
+		{
+			const int32 At=SectionInReach();
+			if (At==INDEX_NONE) return false;
+			if (At!=HeldSection)
+			{
+				Say(FString::Printf(TEXT("This shelf is %s. The carton is marked %s."),SectionLabel(At),SectionLabel(HeldSection)));
+				UE_LOG(LogTemp,Display,TEXT("S47 Midnight: whole shop wrong shelf %s for %s carton"),SectionLabel(At),SectionLabel(HeldSection));
+				return true;
+			}
+			const int32 Facing=Shelves.NextFacing();
+			const int32 Placed=Shelves.Place(At);
+			if (Placed>0 && M->Audio) M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.27f,.At=SectionMarks[At].Aim});
+			if (Shelves.CartonSection()<0)
+			{
+				const int32 Section=HeldSection;
+				Hand=EHand::Empty; HeldSection=INDEX_NONE;
+				ReturnSectionCarton(Section);
+				Say(FString::Printf(TEXT("%s shelf stocked. The empty carton goes back on the stockroom rack."),SectionLabel(Section)));
+				UE_LOG(LogTemp,Display,TEXT("S47 Midnight: whole shop restocked %s, gaps left %d, stockroom %d, cartons %d"),
+					SectionLabel(Section),Shelves.Gaps(Section),Shelves.BackIn(Section),Shelves.CartonsShelved());
+			}
+			else if (Facing>=0)
+				Say(FString::Printf(TEXT("%s x%d on the shelf. Next: %s (%d left)."),*FacingName(Facing),Placed,*FacingName(Shelves.NextFacing()),Shelves.CartonLeft()));
+			UpdateSectionDisplay();
+			return true;
+		}
+		const int32 Section=SectionCartonInReach();
+		if (Section==INDEX_NONE) return false;
+		auto* Box=SectionCartons[Section].Get();
+		if (!LooseBoxes.Contains(SectionCartons[Section]))
+		{
+			if (Shelves.CartonSection()>=0) { Say(FString::Printf(TEXT("Finish the %s carton first."),SectionLabel(Shelves.CartonSection()))); return true; }
+			if (!Shelves.Pack(Section))
+			{
+				Say(Shelves.Gaps(Section) ? FString::Printf(TEXT("No %s stock left in the stockroom. Order a case on the county PC."),SectionLabel(Section))
+					: FString::Printf(TEXT("The %s shelf is full."),SectionLabel(Section)));
+				return true;
+			}
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight: whole shop packed %s carton, %d units for %d gaps"),SectionLabel(Section),Shelves.CartonLeft(),Shelves.Gaps(Section));
+		}
+		if (!LiftBox(Box,EHand::SectionCarton,{70,-36,-48},{0,3,0})) return false;
+		HeldSection=Section;
+		UpdateSectionDisplay();
+		Say(FString::Printf(TEXT("%s carton: %d units. Take it to the %s shelf."),SectionLabel(Section),Shelves.CartonLeft(),SectionLabel(Section)));
+		return true;
+	}
+	FString SectionLine(int32 Section) const
+	{
+		TArray<FString> Short;
+		for (int32 F=FS47MidnightShelves::Sections[Section].First; F<FS47MidnightShelves::Sections[Section].First+FS47MidnightShelves::Sections[Section].Count; ++F)
+			if (Shelves.Low(F)) Short.Add(FString::Printf(TEXT("%s %s"),*FacingName(F),Shelves.Shelf(F) ? TEXT("low") : TEXT("out")));
+		int32 Capacity=0;
+		for (int32 F=FS47MidnightShelves::Sections[Section].First; F<FS47MidnightShelves::Sections[Section].First+FS47MidnightShelves::Sections[Section].Count; ++F)
+			Capacity+=FS47MidnightShelves::Facings[F].Capacity;
+		return FString::Printf(TEXT("%s   /   %d of %d on the shelf   /   %d in the stockroom%s%s"),SectionLabel(Section),Capacity-Shelves.Gaps(Section),Capacity,
+			Shelves.BackIn(Section),Short.IsEmpty() ? TEXT("") : TEXT("   /   "),*FString::Join(Short,TEXT(", ")));
 	}
 	void FitTillLane()
 	{
@@ -3112,6 +3382,8 @@ bool FS47MidnightStation::Anchor(FName Key,FVector& Stand,FVector& Aim)
 #endif
 	if(Key==FName(FirstAid.Name)) { Stand=FirstAid.Stand; Aim=FirstAid.Aim; return true; }
 	for(const auto& Facing:StockDisplay) if(Key==FName(Facing.Name)) { Stand=Facing.Stand; Aim=Facing.Aim; return true; }
+	for(const auto& Section:SectionMarks) if(Key==FName(Section.Name)) { Stand=Section.Stand; Aim=Section.Aim; return true; }
+	for(int32 Section=1;Section<FS47MidnightShelves::SectionCount;++Section) if(Key==FName(SectionCartonNames[Section])) return SectionCartonMark(Section,Stand,Aim);
 	for(const FMark& Coin:TokenMarks) if(Key==FName(Coin.Name)) { Stand=Coin.Stand; Aim=Coin.Aim; return true; }
 	if(Key==FName(WheelMark.Name)) { Stand=WheelMark.Stand; Aim=WheelMark.Aim; return true; }
 	if(Key==FName(BoardMark.Name)) { Stand=BoardMark.Stand; Aim=BoardMark.Aim; return true; }
@@ -3165,6 +3437,7 @@ void FS47MidnightStation::Start()
 	S.Carton=S.Prop(TEXT("/Game/Licensed/CosmosShop/Hospital/Meshes/SM_CardboardBox03"), {Marks[1].Aim.X,ShopFloor,Marks[1].Aim.Z},{43,37,39});
 	if (S.Carton.IsValid()) S.CartonHome=S.Carton->GetComponentTransform();
 	S.InstallStockDisplay();
+	S.InstallSections();
 	S.DrawShopLiner();
 	S.Rubbish=S.Prop(TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Medium_Cup_Stacked"), {Marks[4].Aim.X,ShopFloor,Marks[4].Aim.Z},{14,14,14});
 	FHitResult Apron;
@@ -3332,12 +3605,27 @@ FS47MidnightStockTake FS47MidnightStation::ClosingStock() const
 	Stock.InvoiceNight=S.GroceryNight; Stock.InvoiceCents=S.GroceryCost;
 	Stock.ReceivedMask=S.GroceryReceived; Stock.Unloaded=S.GroceryUnloaded;
 	Stock.CaseLeft=S.CaseLeft; Stock.CaseSize=S.CaseSize; Stock.ParkedMask=S.ParkedCases;
+	// s47.caliche.WholeShop: with the switch off Sections stays unrecorded and the card is written as before.
+	if (FS47MidnightShelves::Enabled()) S.Shelves.Close(Stock.Sections);
 	return Stock;
 }
 void FS47MidnightStation::RestoreStock(const FS47MidnightStockTake& Stock)
 {
-	if (!Stock.Recorded) return;
 	auto& S=*State;
+	// s47.caliche.WholeShop: the sections on the card (a fresh shop without them), then the van, last night's cases and the day shift.
+	// Called for every clock-in, also with no handover on the card. The day shift follows the card's punch, so a retry is the same night.
+	if (S.On && FS47MidnightShelves::Enabled())
+	{
+		if (Stock.Sections.Recorded && !S.Shelves.Open(Stock.Sections))
+			UE_LOG(LogTemp,Warning,TEXT("S47 Midnight: whole shop sections on the card were out of range; fresh shelves"));
+		S.Shelves.DayShift(S.Punch,S.RosterNight);
+		S.InstallSections();
+		S.UpdateSectionDisplay();
+		UE_LOG(LogTemp,Display,TEXT("S47 Midnight: whole shop night %d, day shift sold %d; gaps snacks %d motor %d cooler %d travel %d; stockroom %d/%d/%d/%d"),
+			S.RosterNight,S.Shelves.DayTaken(),S.Shelves.Gaps(1),S.Shelves.Gaps(2),S.Shelves.Gaps(3),S.Shelves.Gaps(4),
+			S.Shelves.BackIn(1),S.Shelves.BackIn(2),S.Shelves.BackIn(3),S.Shelves.BackIn(4));
+	}
+	if (!Stock.Recorded) return;
 	S.Retail.OpenStock(Stock);
 	if (Stock.Remaining) S.OpenStockCarton();
 	else S.UpdateStockDisplay();
@@ -3352,7 +3640,54 @@ bool FS47MidnightStation::GroceryOrderAllowed() const
 {
 	return !State->GroceryDebit && (!State->GroceryCost || State->GroceryReceived==7);
 }
-int32 FS47MidnightStation::GroceryOrderCost() const { return State->GroceryDebit; }
+// Section cases ordered tonight (s47.caliche.WholeShop) are paid from the same shop funds as the grocery lot.
+int32 FS47MidnightStation::GroceryOrderCost() const { return State->GroceryDebit+State->Shelves.OrderCents(); }
+bool FS47MidnightStation::OrderSection(int32 Section)
+{
+	auto& S=*State;
+	if (!S.On || !FS47MidnightShelves::Enabled() || !S.Shelves.Order(Section)) return false;
+	UE_LOG(LogTemp,Display,TEXT("S47 Midnight: whole shop ordered a %s case, %d cents, tonight %d cents"),
+		FS47MidnightShelves::Sections[Section].Label,FS47MidnightShelves::Sections[Section].CaseCents,S.Shelves.OrderCents());
+	return true;
+}
+bool FS47MidnightStation::SectionOrdered(int32 Section) const
+{
+	return Section>0 && Section<FS47MidnightShelves::SectionCount && (State->Shelves.OrderedMask() & (1<<Section));
+}
+FString FS47MidnightStation::SectionOrderLine(int32 Section) const
+{
+	if (Section<=0 || Section>=FS47MidnightShelves::SectionCount) return {};
+	const auto& Sec=FS47MidnightShelves::Sections[Section];
+	return FString::Printf(TEXT("CALICHE SUPPLY / %s case, %d of each line / $%d.%02d%s"),Sec.Label,Sec.CaseUnits,Sec.CaseCents/100,Sec.CaseCents%100,
+		SectionOrdered(Section) ? TEXT(" / ordered, on the next van") : TEXT(""));
+}
+FString FS47MidnightStation::SectionShelfLog() const
+{
+	const auto& S=*State;
+	if (!S.bSectionsBuilt || !FS47MidnightShelves::Enabled()) return {};
+	TArray<FString> Lines;
+	for (int32 Section=1; Section<FS47MidnightShelves::SectionCount; ++Section) Lines.Add(S.SectionLine(Section));
+	return FString::Join(Lines,TEXT("\n"));
+}
+FString FS47MidnightStation::SectionReport() const
+{
+	const auto& S=*State;
+	if (!S.bSectionsBuilt || !FS47MidnightShelves::Enabled()) return {};
+	const int32 Cents=S.Shelves.SoldCents();
+	int32 Gaps=0;
+	for (int32 Section=1; Section<FS47MidnightShelves::SectionCount; ++Section) Gaps+=S.Shelves.Gaps(Section);
+	return FString::Printf(TEXT("Shop sections: %d units sold for $%d.%02d, %d asked for at an empty shelf, %d section cartons shelved, %d gaps at relief."),
+		S.Shelves.SoldUnits(),Cents/100,Cents%100,S.Shelves.ShortUnits(),S.Shelves.CartonsShelved(),Gaps);
+}
+#if !UE_BUILD_SHIPPING
+const FS47MidnightShelves& FS47MidnightStation::ShelvesForTest() const { return State->Shelves; }
+int32 FS47MidnightStation::HeldSectionForTest() const { return State->Hand==EHand::SectionCarton ? State->HeldSection : INDEX_NONE; }
+FString FS47MidnightStation::SectionTagForTest(int32 Facing) const
+{
+	const auto& Tag=Facing>=0 && Facing<FS47MidnightShelves::FacingCount ? State->SectionTags[Facing] : TWeakObjectPtr<UTextRenderComponent>();
+	return Tag.IsValid() && Tag->IsVisible() ? Tag->Text.ToString() : FString();
+}
+#endif
 bool FS47MidnightStation::OrderGroceries(int32 Price)
 {
 	auto& S=*State;
@@ -3880,6 +4215,7 @@ FString FS47MidnightStation::EventsReport() const
 		Entries.Add(FString::Printf(TEXT("This shift's grocery receipts: $%d.%02d. Returned to stock after declined sales: %d units."),GroceryRevenue/100,GroceryRevenue%100,Returned));
 	}
 	Entries.Add(FString::Printf(TEXT("Grocery display: %d units picked, %d picked from the reserve, %d cartons shelved."),S.DisplaySales,S.ReserveSales,S.Retail.CompletedCartons()));
+	if (const FString Sections=SectionReport(); !Sections.IsEmpty()) Entries.Add(Sections);
 	for (const FString& Note:S.StockoutNotes) Entries.Add(Note);
 	if (S.Incidents>0)
 		Entries.Add(FString::Printf(TEXT("Incident cleanup: %d/%d cleared to waste; checkout tiles %s."),
@@ -4000,6 +4336,7 @@ FString FS47MidnightStation::HeldItemLabel() const
 		case EHand::GroceryCrate: return StockProduct(State->HeldGrocery).Name;
 		case EHand::IncidentSack: return TEXT("SACK");
 		case EHand::BraceSlat: return TEXT("SLAT");
+		case EHand::SectionCarton: return FString(FState::SectionLabel(State->HeldSection))+TEXT(" CARTON");
 		case EHand::Empty: return TEXT("HANDS");
 	}
 	return TEXT("HANDS");
@@ -4344,6 +4681,9 @@ void FS47MidnightStation::SettleBasket(ES47BasketOutcome Outcome)
 {
 	State->Retail.SettleBasket(Outcome);
 	State->UpdateStockDisplay();
+	// s47.caliche.WholeShop: the section units this basket held follow the same outcome (nothing is held with the switch off).
+	State->Shelves.Settle(Outcome);
+	State->UpdateSectionDisplay();
 }
 const std::array<int,3>& FS47MidnightStation::PaidGroceries() const { return State->Retail.PaidRows(); }
 void FS47MidnightStation::ShowBasket(FS47MidnightCounter& Counter)
@@ -4365,6 +4705,29 @@ void FS47MidnightStation::ShowBasket(FS47MidnightCounter& Counter)
 		{
 			const FString Note=Counter.CustomerName()+TEXT(" left without ")+Missing+TEXT(". No charge.");
 			S.StockoutNotes.Add(Note); S.Say(Note);
+		}
+	}
+	// s47.caliche.WholeShop: the shopper came past the other sections. Each product of theirs takes one unit from its facing, once per visit.
+	if (FS47MidnightShelves::Enabled() && S.SectionPickSerial!=S.ShopperSerial && !Counter.BaggedCount())
+	{
+		S.SectionPickSerial=S.ShopperSerial;
+		int32 Wanted=0;
+		for (const FS47CheckoutLine& Line:Counter.Basket())
+			if (FS47MidnightShelves::FacingOf(Line.Product)>=0) Wanted|=FS47MidnightShelves::ProductBit(Line.Product);
+		if (Wanted)
+		{
+			const int32 Empty=S.Shelves.Pick(Wanted);
+			S.UpdateSectionDisplay();
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight: whole shop pick visit %d products 0x%x empty 0x%x"),S.ShopperSerial,Wanted,Empty);
+#ifdef S47_COUNTER_REMOVE_PRODUCTS
+			// FS47MidnightCounter::RemoveProducts (fragment for the counter's owner): an empty facing is a lost sale, as on the grocery rows.
+			const FString Missing=Empty ? Counter.RemoveProducts(Empty) : FString();
+			if (!Missing.IsEmpty())
+			{
+				const FString Note=Counter.CustomerName()+TEXT(" found the shelf empty and left without ")+Missing+TEXT(". No charge.");
+				S.StockoutNotes.Add(Note); S.Say(Note);
+			}
+#endif
 		}
 	}
 	S.LastPackedStock.Reset();
@@ -4704,6 +5067,7 @@ FString FS47MidnightStation::WorkHint() const
 	if(S.Hand==EHand::SupplyCrate) return TEXT("Receiving: carry the signed crate to the backroom bins or the grocery display. Handling fee $1.50.");
 	if (S.Hand == EHand::FleetCase) return TEXT("Take the wholesale case to the driver at the regular pump before returning the nozzle.");
 	if(S.Hand==EHand::Carton) return TEXT("Take the carton to the last grocery shelf in the shop.");
+	if(S.Hand==EHand::SectionCarton) return FString::Printf(TEXT("Take the %s carton to the %s shelf. Each use there stocks the next product."),FState::SectionLabel(S.HeldSection),FState::SectionLabel(S.HeldSection));
 	if(S.Hand==EHand::Trash) return TEXT("Take the cups to the bin by the back wall.");
 	if(S.Hand==EHand::TrashBag) return TEXT("Carry the tied bag to the outdoor refuse container on the pump side.");
 	if(S.Waste==FState::EWaste::Full) return TEXT("The shop waste bin is full. Tie the bag and take it outside.");
@@ -4712,6 +5076,10 @@ FString FS47MidnightStation::WorkHint() const
 	for(int32 Row=0; Row<FS47MidnightRetail::RowCount; ++Row)
 		if(S.Retail.NeedsRecount(Row)) return FString::Printf(TEXT("Backroom: recount the %s bin."),StockProduct(Row).Name);
 	if(S.Retail.CanPackCarton() && !S.Retail.StockWorkDone()) return TEXT("Restock from the carton behind the till or a backroom bin.");
+	if(S.bSectionsBuilt && FS47MidnightShelves::Enabled())
+		for(int32 Section=1; Section<FS47MidnightShelves::SectionCount; ++Section)
+			if(S.Shelves.LowFacings(Section) && S.Shelves.CanPack(Section))
+				return FString::Printf(TEXT("The %s shelf is running low. Its carton is on the stockroom rack."),FState::SectionLabel(Section));
 	if(!S.Clean) return TEXT("Forecourt: soak up the oil on the shop side of the pump island.");
 	if(!S.Binned) return TEXT("Cleaning: collect the paper cups by the first shelf and empty them into the bin.");
 	return TEXT("Shelves filled. Forecourt clean. Waste collected.");
@@ -4739,6 +5107,9 @@ FString FS47MidnightStation::Prompt() const
 		if(Bin!=INDEX_NONE) return FString::Printf(TEXT("Return pack to %s bin"),StockProduct(Bin).Name);
 	}
 	if(Bin!=INDEX_NONE && S.Hand==EHand::Empty) return FString::Printf(TEXT("Count %s bin / backroom stock sheet"),StockProduct(Bin).Name);
+	// s47.caliche.WholeShop: section cartons on the stockroom rack and the shelves they belong to. Empty with the switch off.
+	const FString SectionWork=S.SectionPrompt();
+	if(!SectionWork.IsEmpty()) return SectionWork;
 	const FString Brace=S.BracePrompt();
 	if(!Brace.IsEmpty()) return Brace;
 	const FString Light=S.Backrooms.LightPrompt();
@@ -4825,6 +5196,7 @@ bool FS47MidnightStation::Use()
 	const FString Action=Prompt();
 	if(Action.IsEmpty()) return false;
 	if(Action==S.DropLabel()) return S.SetBoxDown();
+	if(Action==S.SectionPrompt()) return S.UseSection();
 	if(S.Backrooms.UseLightSwitch() || S.UseBrace()) return true;
 	const bool WithPartner=S.Partner.Root.IsValid() || S.Partner.Static.IsValid();
 	if(S.Backrooms.UseDoor(WithPartner ? TOptional<FVector2D>(S.Partner.At) : TOptional<FVector2D>()))

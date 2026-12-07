@@ -145,6 +145,7 @@ public:
 	bool Pack(int Section);
 	int CartonSection() const { return Carton; }
 	int CartonLeft() const;
+	int CartonUnits(int Facing) const { return Valid(Facing) ? InCarton[Facing] : 0; }
 	int NextFacing() const;
 	// Places the next product of the carton on its own facing: units placed, 0 with nothing to place, -1 at another section.
 	int Place(int Section);
