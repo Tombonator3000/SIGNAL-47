@@ -912,7 +912,13 @@ void FS47StationLook::StepPhoto(UStaticMeshComponent* Tubes, double GlowK)
 		if (GlowK > 0 && F.Halos.Num() == 0)
 		{
 			static TWeakObjectPtr<UMaterialInterface> GlowBase;
-			if (!GlowBase.IsValid()) GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_WebGlow.M_WebGlow"));
+			static bool bGlowTried = false; // (once: a missing asset is not looked up, nor warned about, every frame)
+			if (!GlowBase.IsValid() && !bGlowTried)
+			{
+				bGlowTried = true;
+				GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_WebGlow.M_WebGlow"));
+				if (!GlowBase.IsValid()) UE_LOG(LogS47StationLook, Warning, TEXT("S47: station look: photo halos: /Game/Web/Base/M_WebGlow not found, no halos (the ceiling spots neither)"));
+			}
 			if (GlowBase.IsValid())
 			{
 				// along the tube as the file has it (its long side: the rect light's width is its local y, its height its local z),
