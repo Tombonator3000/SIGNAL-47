@@ -903,7 +903,13 @@ TArray<FString> S47FieldMap::Description(const FS47MapView& V)
 	TArray<FString> Struck;
 	for (const FS47MapJob& Job : S47FieldMapLocal::DoneJobs(V)) Struck.Add(Job.Text);
 	if (Struck.Num()) Said.Add(TEXT("Struck through, done today: ") + FString::Join(Struck, TEXT("; ")) + TEXT("."));
-	if (V.Notes.Num()) Said.Add(FString::Printf(TEXT("Your own marks: %d."), V.Notes.Num()));
+	{
+		int32 Own = 0; bool bDot = false, bOwnDot = false;
+		for (const FS47MapNote& N : V.Notes) { Own += N.N > 0 ? 1 : 0; bDot |= N.bRead && N.N > 0; bOwnDot |= N.bRead && N.N <= 0; }
+		if (Own) Said.Add(FString::Printf(TEXT("Your own marks: %d."), Own));
+		if (bDot) Said.Add(TEXT("One of them has a dot you did not make.")); // N-78
+		if (bOwnDot) Said.Add(TEXT("A dot where you did not mark anything."));
+	}
 	return Said;
 }
 
@@ -1690,6 +1696,12 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 	{
 		if (!Visible(Mark.X, Mark.Z, 40)) continue;
 		const FVector2f Ctr = OnPage(Mark.X, Mark.Z);
+		if (Mark.bRead) // N-78 (s47.hive.MapDot): their dot, small and filled, by the ring (a note with N 0 is only the dot)
+		{
+			const FVector2f Dot = Mark.N > 0 ? Ctr + FVector2f(26, -20) : Ctr;
+			for (float R = .6f; R <= 3.f; R += .8f) Pen.Lines(Pen.Circle(Dot, R, 12), Lead, 1.4f, LPencil);
+		}
+		if (Mark.N <= 0) continue;
 		Pen.Lines({ Ctr + FVector2f(-6, -6), Ctr + FVector2f(6, 6) }, Lead, 2.f, LPencil);
 		Pen.Lines({ Ctr + FVector2f(6, -6), Ctr + FVector2f(-6, 6) }, Lead, 2.f, LPencil);
 		const FVector2f Ring = Ctr + FVector2f(14, -12);

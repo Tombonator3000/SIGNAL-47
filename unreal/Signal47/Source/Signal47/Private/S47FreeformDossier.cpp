@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47UfoTropes.h" // STUDY-20261205 (N-74b): UNKNOWN 0
 #include "S47AlienKinds.h"
 #include "S47AnimalWarn.h"
 #include "S47EarlyJN.h"
@@ -225,6 +226,20 @@ void FS47FreeformSession::BinderUnknowns(S47Binder::FSource& Src) const
  const int32 Tonight=NightOf(Clock());
  Src.bNaming=S47Dossier::NamingOn(); // DOSSIER-23-20261122: s47.dossier.Naming 0, the divider is read only at the binder too (slice 2)
  const bool bWard=S47Dossier::WardCountOn(); // DOSSIER-23-20261122: s47.dossier.WardCount 0, no sheet says a file filed goes to her review
+ // STUDY-20261205 (N-74b, s47.dossier.YouFile): UNKNOWN 0 ahead of the player's own, typed from the study log each time (never saved as text);
+ // never named, filed as one or counted (it is not one of Unknowns' files)
+ if(S47UfoTropes::YouShown())
+ {
+  const TArray<S47Dossier::FStudy>& Log=S47UfoTropes::Studies();
+  const S47Dossier::EStage Stage=S47Dossier::YouStage(Log);
+  if(Stage!=S47Dossier::EStage::NoFile)
+  {
+   S47Binder::FUnknownIn YouIn;YouIn.Number=0;YouIn.Title=S47Dossier::YouTitle();YouIn.Stage=S47Dossier::StageWord(Stage);YouIn.Body=S47Dossier::YouSheet(Log);
+   for(const S47Dossier::FStudy& One:Log)if(One.Night>0){YouIn.Opened=YouIn.Opened==0?One.Night:FMath::Min(YouIn.Opened,One.Night);YouIn.Latest=FMath::Max(YouIn.Latest,One.Night);}
+   YouIn.bAtMarks=Stage>=S47Dossier::EStage::Marks;YouIn.bNew=S47UfoTropes::YouNew();
+   Src.Unknowns.Add(MoveTemp(YouIn));
+  }
+ }
  for(const S47Dossier::FFile& File:All)
  {
   // The photographs in the file, by the print each claim stands on now (the album's own id, as the OPS receipt names it).
@@ -473,10 +488,12 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
 {
  bool bOk=true;
  const auto Check=[&bOk,&Lines](bool bGood,const TCHAR* Name){bOk&=bGood;Lines.Add(FString(bGood?TEXT("PASS "):TEXT("FAIL "))+TEXT("EVIDENCE-DOSSIER: ")+Name);};
+ // STUDY-20261205 (N-74b): the player's own files only (Number 1 up), whether or not UNKNOWN 0 is in the binder of the game running
+ const auto Own=[](TArray<S47Binder::FUnknownIn> U){U.RemoveAll([](const S47Binder::FUnknownIn& X){return X.Number<1;});return U;};
  const S47Dossier::EKind Small=S47Dossier::EKind::Small,Low=S47Dossier::EKind::Low,Tall=S47Dossier::EKind::Tall,Silver=S47Dossier::EKind::Silver;
  const S47Dossier::EType Shape=S47Dossier::EType::Shape,Ground=S47Dossier::EType::Ground,Lamp=S47Dossier::EType::Lamp;
  FS47FreeformSession Old(nullptr);Old.Begin(nullptr);
- Check(Old.Unknowns.IsEmpty()&&!Old.Save()->HasField(TEXT("dossier"))&&Old.BinderSource().Unknowns.IsEmpty(),TEXT("a new game has no file of the unknown, and its record carries no dossier"));
+ Check(Old.Unknowns.IsEmpty()&&!Old.Save()->HasField(TEXT("dossier"))&&Own(Old.BinderSource().Unknowns).IsEmpty(),TEXT("a new game has no file of the unknown, and its record carries no dossier"));
  // What a game from before the dossier kept: the findings, and no tag on any of them.
  Old.RecordEvidence(TEXT("rule-still-held"),TEXT("A small one came near the place I stood. I had the lamp off and I kept still, and it looked past me."));
  Old.RecordEvidence(TEXT("road_tracks_d1"),S47RoadGlimpse::TracksRecord(true,TEXT("09:10"),true));
@@ -503,7 +520,7 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
   &&Fresh.TagPhotoClaim(TEXT("strange.nordic.n4"))&&!Fresh.TagPhotoClaim(TEXT("strange.nordic.n4"))&&!Fresh.TagPhotoClaim(TEXT("strange.shade.n4"))&&!Fresh.TagPhotoClaim(TEXT("strange.sky.n4"))
   &&!Fresh.TagEvidence(TEXT("mesa_visit"),S47Dossier::KindOfVisit(7),Shape);
  const S47J::FObj After=S47J::Read(S47J::Write(Fresh.Save()));
- const TArray<S47Binder::FUnknownIn> Sheets=Fresh.BinderSource().Unknowns;
+ const TArray<S47Binder::FUnknownIn> Sheets=Own(Fresh.BinderSource().Unknowns);
  Fresh.Stop();
  FS47FreeformSession Again(nullptr);Again.Begin(After);
  {
@@ -619,14 +636,14 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
   const bool bNamed=At.DossierName(1,TEXT(" Big   head "),Words,true)&&At.Unknowns.NameOf(1)==TEXT("Big head")&&Words.StartsWith(TEXT("WRITTEN ON THE FILE: UNKNOWN 1 (BIG HEAD)."))
    &&Words.Contains(FString::Printf(TEXT("$%d CREDITED"),int32(FiledAllowance)))&&Words.Contains(S47Dossier::FiledWords())&&At.Unknowns.Paid(1)&&At.Unknowns.Filed(1);
   const bool bOnce=At.DossierName(1,TEXT("Big head again"),Words,true)&&!Words.Contains(TEXT("CREDITED"))&&At.DossierPayFiled()==0;
-  const S47Binder::FSource Src=At.BinderSource();
+  S47Binder::FSource Src=At.BinderSource();Src.Unknowns=Own(Src.Unknowns);
   TArray<FS47Task> NoteLines;At.DossierTasks(NoteLines);
   const bool bShown=Src.Unknowns.Num()==2&&Src.Unknowns[0].Name==TEXT("Big head again")&&Src.Unknowns[0].bFiled&&Src.Unknowns[0].Suggest==TEXT("Big head, bare feet")&&Src.Unknowns[0].Others==TArray<int32>{2}
    &&Src.Unknowns[1].Suggest==TEXT("Folded one, in fours")&&Src.Unknowns[0].Body.StartsWith(TEXT("WORKING NAME  BIG HEAD AGAIN"))
    &&NoteLines.ContainsByPredicate([](const FS47Task& T){return T.Text.StartsWith(TEXT("UNKNOWN 1 (Big head again) / Logged so far at 02:00"));});
   Check(bAway&&bRefused&&bNamed&&bOnce&&bShown,TEXT("slice 3: a name is written on a file at the binder only, by the player's own words; a FILED file is paid once; the name is on the binder's sheet and tonight's hours line"));
   // a wrong one filed as one: nothing says so; it counts for nothing with Dr. Ward until it is taken out again that night, also after a Continue
-  const bool bMerged=At.DossierFileAsOne(2,1,Words,true)&&Words==S47Dossier::MergeSlip(1,2)&&At.Unknowns.WrongMerge(1)&&At.BinderSource().Unknowns.Num()==1&&At.BinderSource().Unknowns[0].TakeOut==TArray<int32>{2};
+  const bool bMerged=At.DossierFileAsOne(2,1,Words,true)&&Words==S47Dossier::MergeSlip(1,2)&&At.Unknowns.WrongMerge(1)&&Own(At.BinderSource().Unknowns).Num()==1&&Own(At.BinderSource().Unknowns)[0].TakeOut==TArray<int32>{2};
   const S47J::FObj Kept=S47J::Read(S47J::Write(At.Save()));
   At.Stop();
   FS47FreeformSession Back(nullptr);Back.Begin(Kept);
@@ -696,7 +713,7 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
    &&Jn.TagPhotoClaim(TEXT("strange.roswell.n34"),false)&&Jn.Unknowns.FileOf(TEXT("grade_tape_d33"))==1&&Jn.Unknowns.FileOf(TEXT("strange.roswell.n34"))==2
    &&Jn.Unknowns.NumberOf(Visor)==1&&Jn.Unknowns.NumberOf(Small)==2&&!Jn.TagEvidence(TEXT("grade_lamp_d33"),Visor,Lamp,33,false);
   const S47J::FObj JnKept=S47J::Read(S47J::Write(Jn.Save()));
-  const TArray<S47Binder::FUnknownIn> JnSheets=Jn.BinderSource().Unknowns;
+  const TArray<S47Binder::FUnknownIn> JnSheets=Own(Jn.BinderSource().Unknowns);
   Jn.Stop();
   FS47FreeformSession JnBack(nullptr);JnBack.Begin(JnKept);
   Check(bOwn&&JnSheets.Num()==2&&JnSheets[0].Stage==TEXT("OUTLINE")&&JnSheets[0].Body.Contains(S47Dossier::Note(Visor,S47Dossier::EType::Tape))&&JnSheets[0].Body.Contains(TEXT("THE FRAME IS NOT IN THE ALBUM"))
@@ -758,7 +775,7 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
   FS47FreeformSession Ro(nullptr);Ro.Begin(nullptr);
   for(int32 Night=2;Night<=4;++Night)for(const S47Dossier::EType T:{Shape,Night==2?Ground:Night==3?Tape:Lamp})Ro.Unknowns.Tag(FString::Printf(TEXT("ro-%d-%d"),Night,int32(T)),Small,T,Night,2);
   Ro.Unknowns.Tag(TEXT("ro-low"),Low,Shape,4,1);
-  S47Binder::FSource RoSrc=Ro.BinderSource();RoSrc.bAtBinder=true;
+  S47Binder::FSource RoSrc=Ro.BinderSource();RoSrc.bAtBinder=true;RoSrc.Unknowns=Own(RoSrc.Unknowns);
   const S47Binder::FModel RoModel=S47Binder::Build(RoSrc);
   bool bNoRows=!RoSrc.bNaming&&!RoModel.bNaming&&RoSrc.Unknowns.Num()==2&&!RoSrc.Unknowns[0].Body.Contains(TEXT("A NAME WRITTEN ON IT"))&&!Ro.DossierFileAsOne(1,2,NoWords,true)&&Ro.Unknowns.IsFile(2);
   for(const S47Binder::FEntry& E:RoModel.Entries)
@@ -768,7 +785,7 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
    for(const S47Binder::FRow& Row:RoModel.Rows(S47Binder::SecUnknowns,E.Key))bNoRows&=Row.Do.IsEmpty();
   }
   Switch(TEXT("s47.dossier.Naming"),WasNaming);
-  const bool bBackOn=S47Dossier::NamingOn()&&Ro.BinderSource().bNaming&&Ro.BinderSource().Unknowns[0].Body.Contains(TEXT("A NAME WRITTEN ON IT"));
+  const bool bBackOn=S47Dossier::NamingOn()&&Ro.BinderSource().bNaming&&Own(Ro.BinderSource().Unknowns)[0].Body.Contains(TEXT("A NAME WRITTEN ON IT"));
   // s47.dossier.WardCount 0: her review counts nothing filed, so no stamp, slip or sheet says a file filed goes to it
   const int32 WasWardWords=Switch(TEXT("s47.dossier.WardCount"),0);
   FS47FreeformSession Wd(nullptr);Wd.Begin(nullptr);
@@ -779,7 +796,7 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
    &&Wd.TagEvidenceAt(TEXT("wd-lamp"),Small,Lamp,4,2,nullptr)&&Wd.Unknowns.Filed(1)
    &&Wd.LastDossierStamp==FString(TEXT("UNKNOWN 1 (Big head) / LAMP. The file is at HABITS now."))+S47Dossier::FiledStamp(false);
   const bool bWdSlip=Wd.DossierName(1,TEXT("Big head again"),WdWords,true)&&WdWords.Contains(S47Dossier::FiledWords(false))&&!WdWords.Contains(TEXT("DR. WARD"));
-  const S47Binder::FSource WdSrc=Wd.BinderSource();
+  S47Binder::FSource WdSrc=Wd.BinderSource();WdSrc.Unknowns=Own(WdSrc.Unknowns);
   const bool bWdSheet=WdSrc.Unknowns.Num()==1&&WdSrc.Unknowns[0].bFiled&&WdSrc.Unknowns[0].Body.Contains(TEXT("FILED UNDER ITS NAME AT HABITS.\n"))&&!WdSrc.Unknowns[0].Body.Contains(TEXT("DR. WARD"));
   Switch(TEXT("s47.dossier.WardCount"),WasWardWords);
   Wd.Stop();

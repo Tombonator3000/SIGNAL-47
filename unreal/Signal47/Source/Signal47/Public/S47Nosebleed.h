@@ -19,6 +19,8 @@ namespace S47Nosebleed
 	SIGNAL47_API double ClockOf(const FString& Key);
 	// The taking's own blood line, kept as it is (FS47Taken's mark): the sample system finds the blood by it.
 	SIGNAL47_API FString Line();
+	// N-91 (s47.body.Budget): the toast for a bleed happening now (the record keeps Line, which the samples read)
+	SIGNAL47_API FString FreshLine();
 	// Pure: a bleed is due on Night, taken on TakenNight (0 never), something near now, none yet tonight.
 	inline bool BleedDue(int32 TakenNight, int32 Night, bool bNearNow, bool bBledTonight)
 	{

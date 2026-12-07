@@ -17,6 +17,7 @@ double S47Nosebleed::ClockOf(const FString& K)
 }
 
 FString S47Nosebleed::Line() { return TEXT("There is dried blood under my nose, and it is not sore."); }
+FString S47Nosebleed::FreshLine() { return TEXT("My nose is bleeding again. I never felt it start."); }
 
 bool S47Nosebleed::SelfTest(TArray<FString>& Lines)
 {
@@ -28,6 +29,7 @@ bool S47Nosebleed::SelfTest(TArray<FString>& Lines)
 	Check(Key(13, 1168000.4) == TEXT("bleed-13-1168000") && IsKey(Key(2, 5.)) && !IsKey(TEXT("taken-2-5")) && FMath::IsNearlyEqual(ClockOf(Key(13, 1168000.)), 1168000.) && ClockOf(TEXT("taken-2-5")) < 0. && ClockOf(TEXT("bleed-x")) < 0.,
 		TEXT("the key carries the day and the clock; only a bleed key reads as one"));
 	Check(Line().Contains(TEXT("dried blood under my nose")) && !Line().ToLower().Contains(TEXT("alien")), TEXT("the line is the taking's own blood line, so the sample system finds it"));
+	Check(!FreshLine().ToLower().Contains(TEXT("dried")) && FreshLine().ToLower().Contains(TEXT("bleeding")), TEXT("N-91: the toast for a fresh bleed never says dried"));
 	Check(Shown(7, 7) && Shown(7, 8) && !Shown(7, 9) && !Shown(7, 6) && !Shown(0, 1), TEXT("the notebook shows the drops tonight and the night after"));
 	return bOk;
 }

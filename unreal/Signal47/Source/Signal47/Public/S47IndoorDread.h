@@ -41,7 +41,11 @@ public:
  // smeared frame on the next film or a picture in the next sleep may be owed (FS47TakenGlimpse).
  void AfterTaken();
  // HORROR-IDEAS-20261106-10: a rest of Seconds was had (FS47FreeformSession::WaitUntil).
- void Slept(double Seconds);
+ // N-91 (s47.body.Budget): bGlimpse false: the glimpse is left for SleptGlimpse (the waking asks the thin sleep's words between them)
+ void Slept(double Seconds,bool bGlimpse=true);
+ void SleptGlimpse(double Seconds); // (N-88: and the line about the hair where the head lay, once per taking, in S47FieldSamples.h HairWakeDue)
+ int32 HairNightOf() const{return HairNight;}
+ void DevHairWake(){HairNight=0;}
  // HORROR-IDEAS-20261106-11: what is not as the player left it in a SARO room (FS47SaroMoved), and -10: the glimpses after a taking
  // (FS47TakenGlimpse). Saved under "moved" and "glimpse".
  FS47SaroMoved* Moved() const{return MovedThings.Get();}
@@ -227,6 +231,7 @@ private:
  S47TownPeek::EPlace TownPlace=S47TownPeek::EPlace::Num;
  FString TownSpotId,TownWant,TownWhy;   // the spot under way; F10's place; what last held it
  int32 TownPeekNight=0,TownTries=0;
+ int32 HairNight=0; // N-88: the taking (its night) the wake-up line about the hair was said for; saved "hairNight"
  double TownNearFor=0,TownRetry=0,TownWantLeft=0,TownHold=0;
  TOptional<S47TownPeek::EPlace> TownAt;
  // The search spread over steps: the spots in order (indices into S47TownPeek::Spots), the next to try, the night it was made on; how long

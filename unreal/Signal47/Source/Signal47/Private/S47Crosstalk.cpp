@@ -1,4 +1,5 @@
 #include "S47Crosstalk.h"
+#include "S47UfoTropes.h" // STUDY-20261205 (N-74a)
 #include "S47Cryptid.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
@@ -6,6 +7,7 @@
 #include "S47AlienAgenda.h"
 #include "S47Attention.h"
 #include "S47Audio.h"
+#include "S47DreadHaunt.h"
 #include "S47EventPlaces.h"
 #include "S47EventsWait.h"
 #include "S47FarmSite.h"
@@ -20,6 +22,7 @@
 #include "S47HiveCore.h"
 #include "S47HiveAuthor.h"
 #include "S47HiveLures.h"
+#include "S47NightLog.h"
 #include "S47NightShape.h"
 #include "S47ReceiverAnswer.h"
 #include "S47Main.h"
@@ -71,7 +74,22 @@ namespace S47CrosstalkLocal
 	TAutoConsoleVariable<int32> CvReadsMap(TEXT("s47.hive.ReadsMap"), 1,
 		TEXT("N-67 (Ranking 7): 1 with s47.alien.Hive from night 15 the hive's first land act of a night goes to the fitting place nearest the player's newest pencil mark on the map (made tonight or last night, a place within 450 m of it): weeks 3 and 4 every night; its bearing runs through the mark. No text. 0: the land act's place as before."));
 	int32 ForceReadsMap = -1; // the self-test's hold
+	TAutoConsoleVariable<int32> CvMapDot(TEXT("s47.hive.MapDot"), 1,
+		TEXT("N-78 (Ranking 8): 1 a pencil mark the signal read (N-67) gets a small filled dot by its ring from 06:00 the next morning, and the map says one of them has a dot the player did not make. Two read marks left unvisited (the player never within 300 m that night) and it stops reading the map: the first land act goes to the player's most used spot, with a new dot there and no mark under it. Needs s47.hive.ReadsMap. 0: no dots, the plan as N-67."));
+	int32 ForceMapDot = -1; // the self-test's hold
 	FString PencilLogged; // the last read line logged (a night's act once), and what the F10 line reports
+	// STUDY-20261205 (N-74a, review): the pencil read is the night's study only once its act's own clock has come (not when it is chosen,
+	// from 08:00), and only while nothing else has had the night; then logged and the night taken. Asked again every look till then.
+	void StudyMarkDue(int32 Night, FName Act, double Now, double X, double Z)
+	{
+		if (!S47UfoTropes::OneGateOn() || S47UfoTropes::Studied(Night, S47Dossier::EStudy::Mark) || S47UfoTropes::StudyTaken(Night)) return;
+		for (const FS47HiveEmission& E : S47Hive::TonightEmissions())
+		{
+			if (E.ActId != Act || E.Night != Night) continue;
+			if (E.ActClock > 0. && Now >= E.ActClock) { const FVector2D At(X, Z); S47UfoTropes::NoteStudy(Night, S47Dossier::EStudy::Mark, Now, &At, 0, FString(), true); }
+			return;
+		}
+	}
 	TAutoConsoleVariable<int32> CvArrivalFelt(TEXT("s47.signal.ArrivalFelt"), 1,
 		TEXT("FELT-0212 (Tom 2 Dec; audit 6): 1 reaching the circle a caught CROSSTALK carrier pointed at is always an arrival (the carrier keyed in the ears, a low roll on the pad, the toast \"This is where the carrier pointed.\"), and if its act has not come 20 game minutes later the place's marks are left where it pointed (or a field record of the wait), so the trip is never empty. 0: as before (the toast only when the act came)."));
 
@@ -359,6 +377,14 @@ bool S47Crosstalk::ReadsMapOn()
 	using namespace S47CrosstalkLocal;
 	return (ForceReadsMap >= 0 ? ForceReadsMap != 0 : CvReadsMap.GetValueOnGameThread() != 0) && On();
 }
+
+bool S47Crosstalk::MapDotOn()
+{
+	using namespace S47CrosstalkLocal;
+	return (ForceMapDot >= 0 ? ForceMapDot != 0 : CvMapDot.GetValueOnGameThread() != 0) && ReadsMapOn();
+}
+
+bool S47Crosstalk::DecoysSpent(int32 Unvisited) { return MapDotOn() && Unvisited >= FS47Places::DecoyLimit; }
 
 int32 S47Crosstalk::FirstLandEmission(const TArray<FS47HiveEmission>& E, int32 Night, TFunctionRef<bool(FName)> Land)
 {
@@ -1043,6 +1069,15 @@ void S47Crosstalk::AddOutDevLine(US47Main* M)
 	{
 		UE_LOG(LogTemp, Display, TEXT("S47: crosstalk pencil: F10: %s"), S47CrosstalkLocal::PencilLogged.IsEmpty() ? TEXT("nothing read from the map yet (night 15 on, a mark made tonight or last night, first land act)") : *S47CrosstalkLocal::PencilLogged);
 	});
+	M->DevEvents->AddFreeform(Group, TEXT("CROSSTALK: the dots on the map (N-78)"), TEXT("s47.hive.MapDot: how many marks were read, how many stood unvisited, and whether the map is still read"), [Weak]
+	{
+		US47Main* Live = Weak.Get();
+		if (!Live || !Live->Freeform || !Live->Freeform->Places) return;
+		const FS47Places& Pl = *Live->Freeform->Places; const int32 Night = FS47FreeformSession::NightOf(Live->Freeform->Clock());
+		int32 Marks = 0, Own = 0; for (const FS47Places::FRead& R : Pl.PencilReads()) (R.bOwn ? Own : Marks)++;
+		const int32 Unv = Pl.UnvisitedReads(Night + 1); // (tonight's counts once the night is over)
+		UE_LOG(LogTemp, Display, TEXT("S47: crosstalk dot: F10: %d marks read, %d dots of their own, %d unvisited of %d, the map is %s"), Marks, Own, Unv, FS47Places::DecoyLimit, S47Crosstalk::DecoysSpent(Unv) ? TEXT("no longer read") : TEXT("still read"));
+	});
 	M->DevEvents->AddFreeform(Group, Label, TEXT("s47.signal.OutAirs: in the truck its radio (stronger with the nose toward it, a line on the map), on foot the walkie; the OPS log's line"), [Weak]
 	{
 		if (US47Main* Live = Weak.Get()) UE_LOG(LogTemp, Display, TEXT("S47: crosstalk out: F10: %s"), *S47Crosstalk::ForceOutAir(Live));
@@ -1115,25 +1150,44 @@ bool FS47FreeformSession::CrosstalkActPlace(FName Act, int32 Night, FString& Out
 		// The first land act is the first that is not tonight's lead (the lead's place is fixed from 08:00, so this stays stable); the others
 		// never take the lead's place (Held).
 		S47Crosstalk::FPencil Pen; bool bPen = false;
+		// N-76 (s47.log.DarkNight): after a dark night the Hive has no pencil mark and no place memory to read: the plain draw, as in the old plan
+		const bool bDarkBefore = FS47NightLog::DarkBefore(Night);
+		static int32 DarkLogged = 0;
+		if (bDarkBefore && DarkLogged != Night) { DarkLogged = Night; UE_LOG(LogTemp, Display, TEXT("S47: dark night before (night %d): the land place for %s is drawn plain, no pencil and no place memory"), Night, *Act.ToString()); }
 		if (S47Crosstalk::ReadsMapOn() && Night >= S47Crosstalk::PencilFromNight)
 		{
 			const FS47Happenings::FLead& Ld = H.Lead();
 			if (Ld.IsSet() && Ld.Night == Night && Ld.Kind != A) Held.AddUnique(Ld.Place);
 			FString Frozen;
 			if (Places && Places->PencilFrozen(Night, A, Frozen) && !Held.Contains(Frozen)) // (once chosen, a later mark never moves it)
-				if (const FS47EventPlace* Fp = EventPlaces->Find(Frozen)) { OutPlace = Fp->Id; OutX = Fp->X; OutZ = Fp->Z; return true; }
-			if (Places && Places->LatestPencil(Pen.At, Pen.MarkNight))
+				if (const FS47EventPlace* Fp = EventPlaces->Find(Frozen)) { OutPlace = Fp->Id; OutX = Fp->X; OutZ = Fp->Z; S47CrosstalkLocal::StudyMarkDue(Night, Act, Clock(), Fp->X, Fp->Z); return true; } // (STUDY-20261205: at its act's clock)
+			// STUDY-20261205 (N-74a, s47.study.OneGate): a night something else has already studied the player reads no new mark, nor a
+			// night within two of the last one logged (MarkSpaced); N-76: nor the night after a dark one. N-78's habit dot is a read as well (Mark).
+			const bool bReadOk = !bDarkBefore && !S47UfoTropes::StudyTaken(Night) && S47UfoTropes::MarkSpaced(Night);
+			// N-78 (s47.hive.MapDot): two read marks left unvisited and it reads the player's habit instead (no habit yet: the plan as without the map)
+			const bool bSpent = Places && S47Crosstalk::DecoysSpent(Places->UnvisitedReads(Night));
+			const bool bHab = bReadOk && bSpent && S47DreadHaunt::HabitRoadSpot(Pen.At);
+			if (bHab) { Pen.bHabit = true; Pen.MarkNight = Night; }
+			if (Places && bReadOk && !(bSpent && !bHab) && (bHab || Places->LatestPencil(Pen.At, Pen.MarkNight)))
 			{
 				const TArray<FS47HiveEmission>& Em = S47Hive::TonightEmissions();
 				const int32 Fi = S47Crosstalk::FirstLandEmission(Em, Night, [&H, Night](FName X) { const FS47Happenings::FLead& L2 = H.Lead(); return LandHappening(X) && !(L2.IsSet() && L2.Night == Night && L2.Kind == X.ToString()); });
 				bPen = Em.IsValidIndex(Fi) && Em[Fi].ActId == Act;
 			}
 		}
-		const FString Id = S47Crosstalk::LandPlaceFor(EventPlaces->All(), Cat[I].Where, Seed(), Night, Act, Held, NeedAll, NeedAny, NeedNot, S47Hive::PlaceMemoryOn() ? &S47Hive::PlaceNightsBefore : nullptr, bPen ? &Pen : nullptr); // (FELT-0212)
+		const FString Id = S47Crosstalk::LandPlaceFor(EventPlaces->All(), Cat[I].Where, Seed(), Night, Act, Held, NeedAll, NeedAny, NeedNot, S47Hive::PlaceMemoryOn() && !bDarkBefore ? &S47Hive::PlaceNightsBefore : nullptr, bPen ? &Pen : nullptr); // (FELT-0212)
 		if (bPen && Pen.HitM >= 0.)
 		{
 			if (Places) Places->FreezePencil(Night, A, Id);
-			const FString Line = FString::Printf(TEXT("S47: crosstalk: the land act goes to the player's pencil mark (night %d, %s, %.0f m from it)"), Night, *Id, Pen.HitM);
+			S47CrosstalkLocal::StudyMarkDue(Night, Act, Clock(), Pen.At.X, Pen.At.Y); // STUDY-20261205 (N-74a): logged and the night had, once its act's clock has come (N-78: the habit dot too)
+			FString Line = FString::Printf(TEXT("S47: crosstalk: the land act goes to the player's pencil mark (night %d, %s, %.0f m from it)"), Night, *Id, Pen.HitM);
+			if (Places && S47Crosstalk::MapDotOn())
+			{
+				const int32 Unv = Places->UnvisitedReads(Night);
+				if (Places->NoteRead(Night, Pen.At, Pen.bHabit)) // N-78: the dot (once a night)
+					Line = Pen.bHabit ? FString::Printf(TEXT("S47: crosstalk: the map is no longer read (night %d, %s); the land act goes to where the player stands most, a dot with no mark"), Night, *Id)
+						: FString::Printf(TEXT("S47: crosstalk: the pencil mark was read (night %d, %s); unvisited %d of %d"), Night, *Id, Unv, FS47Places::DecoyLimit);
+			}
 			if (Line != S47CrosstalkLocal::PencilLogged) { S47CrosstalkLocal::PencilLogged = Line; UE_LOG(LogTemp, Display, TEXT("%s"), *Line); }
 		}
 		if (const FS47EventPlace* P = Id.IsEmpty() ? nullptr : EventPlaces->Find(Id)) { OutPlace = P->Id; OutX = P->X; OutZ = P->Z; return true; }
@@ -1490,6 +1544,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 			Ear.bLightLogged = true;
 			M->Story->ConsoleLog(Row, FMath::Fmod(FMath::Max(0., Now), 86400.), -1.);
 			UE_LOG(LogTemp, Display, TEXT("S47: ops: the light reported the player (%s)"), *Row);
+			{ const FVector2D SAt(Sx, Sz); S47UfoTropes::NoteStudy(Night, S47Dossier::EStudy::Report, Now, bAt ? &SAt : nullptr); } // STUDY-20261205 (N-74a): logged only (no night taken)
 			break;
 		}
 	}
@@ -1583,6 +1638,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 						if ((bAt || bPlayer) && S47HiveAuthor::OpsYouBearing(true, Yx, Yz, Dg, Mt))
 						{
 							bBrg = true; Deg = Dg; Metres = Mt; Range = S47HiveMark::RangeNow(Seed(), Night);
+							{ const FVector2D YAt(Yx, Yz); S47UfoTropes::NoteStudy(Night, S47Dossier::EStudy::Fix, Now, &YAt); } // STUDY-20261205 (N-74a): logged only (no night taken)
 							UE_LOG(LogTemp, Display, TEXT("S47: ops: the fourth's bearing is the player's at %02d:%02d (%03d, %.1f km)"), int32(S47HiveAuthor::OpsStamp(OpsMk, Now, E.ActClock, false)) / 3600, int32(S47HiveAuthor::OpsStamp(OpsMk, Now, E.ActClock, false)) / 60 % 60, S47HiveAuthor::OpsYouWhole(Deg), Mt / 1000.);
 						}
 					}
@@ -2337,6 +2393,42 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 		}
 		ForceReadsMap = WasReads;
 		Check(bOffSame && Pen.HitM < 0., TEXT("N-67 pencil read: s47.hive.ReadsMap 0 gives the same land place for 10 seeds and 30 nights"));
+		// N-78 (s47.hive.MapDot)
+		{
+			const int32 WasDot = ForceMapDot, WasReads2 = ForceReadsMap, WasOn2 = ForceOn;
+			ForceOn = 1; ForceReadsMap = 1; ForceMapDot = 1;
+			const bool bShown = !FS47Places::DotShown(16, 16, 29.9) && FS47Places::DotShown(16, 16, 30.) && FS47Places::DotShown(16, 17, 8.) && !FS47Places::DotShown(16, 15, 31.) && !FS47Places::DotShown(0, 20, 10.);
+			TArray<FS47Places::FRead> Rd; FS47Places::FRead R1, R2, R3, R4; R1.Night = 16; R2.Night = 18; R2.bVisited = true; R3.Night = 20; R4.Night = 21; R4.bOwn = true;
+			Rd.Add(R1); Rd.Add(R2); Rd.Add(R3); Rd.Add(R4);
+			const bool bCount = FS47Places::Unvisited(Rd, 17) == 1 && FS47Places::Unvisited(Rd, 20) == 1 && FS47Places::Unvisited(Rd, 21) == 2 && FS47Places::Unvisited(Rd, 40) == 2; // (a visited mark does not take it back; the hive's own dot is no read)
+			const bool bSpent = !DecoysSpent(1) && DecoysSpent(2) && DecoysSpent(3);
+			ForceMapDot = 0;
+			const bool bSwitch = !DecoysSpent(9) && !MapDotOn();
+			ForceMapDot = 1; ForceReadsMap = 0;
+			const bool bNeeds = !MapDotOn() && !DecoysSpent(9);
+			ForceMapDot = 1; ForceReadsMap = 1;
+			// the habit's place is the nearest fitting one within 450 m, as for a mark; with the switch 0 the plan is N-67's (no habit is ever taken)
+			FPencil Hab; Hab.At = FVector2D(0., 0.); Hab.bHabit = true; Hab.MarkNight = N4; (void)NoHeld;
+			const bool bHabitPlace = N4 > 0 && PencilPlace(Fit, Hab.At, Hab.MarkNight, N4, 7) == TEXT("t:nearer");
+			TArray<double> En, Exz, Ef; FS47Places::EncodeReads(Rd, En, Exz, Ef); TArray<FS47Places::FRead> Back; FS47Places::DecodeReads(En, Exz, Ef, Back);
+			bool bSame = Back.Num() == Rd.Num(); for (int32 I = 0; bSame && I < Rd.Num(); ++I) bSame = Back[I].Night == Rd[I].Night && Back[I].bVisited == Rd[I].bVisited && Back[I].bOwn == Rd[I].bOwn;
+			TArray<FS47Places::FRead> Junk; FS47Places::DecodeReads(TArray<double>{ 5., NAN, 0. }, TArray<double>{ 1., 2., NAN, 3., 4., 5. }, TArray<double>(), Junk);
+			const FString Said = TEXT("One of them has a dot you did not make.");
+			const bool bWords = !Said.Contains(TEXT("47")) && !Said.ToLower().Contains(TEXT("alien")) && !Said.ToLower().Contains(TEXT("ufo")) && !Said.ToLower().Contains(TEXT("grey"));
+			ForceMapDot = WasDot; ForceReadsMap = WasReads2; ForceOn = WasOn2;
+			Check(bShown, TEXT("N-78 map dot: shown from 06:00 the morning after the night it was read, never before, never without a night"));
+			Check(bCount && bSpent && bSwitch && bNeeds, TEXT("N-78 map dot: two unvisited reads end the map reading, a visited mark does not reset the count, the hive's own dot is no read; s47.hive.MapDot 0 or ReadsMap 0 never ends it"));
+			Check(bHabitPlace && bSame && Junk.Num() == 1, TEXT("N-78 map dot: the habit spot gives a place as a mark does; the reads survive save and load (and bad numbers are dropped)"));
+			// the habit skips home: with the most used spot at SARO, the second is chosen; with none fitting, none
+			TArray<S47DreadHaunt::FSpot> Sp; S47DreadHaunt::FSpot Sa, Sb, Sc; Sa.Area = TEXT("a"); Sa.Secs = 900.; Sa.CX = 0; Sb.Area = TEXT("b"); Sb.Secs = 400.; Sb.CX = 1; Sc.Area = TEXT("c"); Sc.Secs = 50.; Sc.CX = 2;
+			Sp.Add(Sb); Sp.Add(Sa); Sp.Add(Sc);
+			FVector2D Pk = FVector2D::ZeroVector;
+			const bool bFirst = S47DreadHaunt::PickHabit(Sp, [](const S47DreadHaunt::FSpot& S, FVector2D& O) { O = FVector2D(S.CX, 0.); return true; }, Pk) && Pk.X == 0.;
+			const bool bSecond = S47DreadHaunt::PickHabit(Sp, [](const S47DreadHaunt::FSpot& S, FVector2D& O) { O = FVector2D(S.CX, 0.); return S.Area != TEXT("a"); }, Pk) && Pk.X == 1.; // (the one at SARO skipped: the next best)
+			const bool bNoneFit = !S47DreadHaunt::PickHabit(Sp, [](const S47DreadHaunt::FSpot&, FVector2D&) { return false; }, Pk); // (50 s is no habit either)
+			Check(bFirst && bSecond && bNoneFit, TEXT("N-78 map dot: the habit is the most used spot that is not SARO's or the station's core and is inside the rim; the second when the first is home"));
+			Check(bWords, TEXT("N-78 map dot: the map's line has no banned word and no 47"));
+		}
 	}
 	// HORROR-CRIT3-20261203 (change 3, s47.hive.QuietToasts): no quest voice
 	{

@@ -15,7 +15,9 @@ class SWidget;
 class FS47NightLog
 {
 public:
- explicit FS47NightLog(US47Main* Main):M(Main){}
+ explicit FS47NightLog(US47Main* Main):M(Main){if(Main)Live()=this;}
+ ~FS47NightLog(){if(Live()==this)Live()=nullptr;}
+ static FS47NightLog*& Live(){static FS47NightLog* P=nullptr;return P;} // the session's own, for DarkBefore
  void Begin(const S47J::FObj& Saved);
  void Stop(){}
  void Step(double Dt);
@@ -102,6 +104,17 @@ public:
  static bool OutsideDue(int32 Night,int32 Seed,double StopMin,double DistM,bool bAtSaro);
  static bool SeenOutsideOn();
  static bool SelfLine(const FString& Text); // the sheet's own line about the player's light (kept out of the weekly report)
+ // DARK-NIGHT-20261205 (N-76, s47.log.DarkNight): from night 15 a night can be a dark one: out on foot 800 m or more from SARO for 20 min or more
+ // after 22:00, the flashlight lit under 60 s in all of it, the work lights never lit. Then the 06:00 sheet has a miss line in place of the light
+ // line ("Something on foot without a light, near the 254 line from the station. Lost it." at the longest stand without a light; 47 is written 48),
+ // it takes the night's Watched, Dr. Ward's written remark asks whether that was the player as well, and the next night the Hive's land act
+ // forgets the player's places (no pencil mark, no place memory, no lure place from yesterday's route). The night is kept with the route book (Continue).
+ static bool DarkOn();
+ static bool DarkDue(int32 Night,double LitSec,double OutMin,double DistM,bool bWork);
+ static FString MissLine(double Deg);
+ static bool MissLineIs(const FString& Text);
+ static bool DarkBefore(int32 Night); // true when last night was a dark one and the switch is on (the Hive then draws a plain land place)
+ bool DevTypeMissed(); // F10: a made-up dark stand (night 16, lamp 12 s, 41 min out, 01:12, 254) on tonight's sheet; neither Watched nor kept
  bool DevTypeSeenOutside(); // F10: a made-up stand (23:14, 11 min, 3.2 km, 254, dark) on tonight's sheet; neither Watched nor the night's gate
  static bool SelfTest(TArray<FString>& Lines);
 private:
@@ -133,6 +146,15 @@ private:
  struct FSeenStop{bool bHave=false,bDark=false;double Clock=0,Seconds=0,DistM=0,Deg=0;FString Place;};
  FSeenStop Best;
  bool bStand=false,bStandBest=false,bDevSeen=false;
+ // DARK-NIGHT-20261205: tonight's count out on foot (saved under "dark"), and the stand without a light that is being made (not saved)
+ struct FDarkNote{double LitSec=0,OutSec=0,DistM=0,Deg=0,StopClock=0,StopSec=0;bool bWork=false,bStop=false,bVoid=false;
+  double RunSec=0,RunClock=0,RunDeg=0,RunDist=0,FarDist=0,FarDeg=0,FarClock=0;}; // Run: the longest stretch without a light; Far: the point farthest out
+ FDarkNote Dk;
+ bool bDStand=false,bDBest=false,bDevDark=false;
+ double DsX=0,DsZ=0,DsSince=0,DarkLast=0,RunX=0,RunZ=0,RunSince=0,RunBest=0;bool bRun=false;
+ bool DarkPick(double& Clock,double& Deg,double& Dist) const; // the miss minute: the stand, else the longest stretch without a light, else the farthest point
+ bool DarkNow() const; // tonight, as it stands: a dark night (the same test CloseSeen makes at 06:00; used before it has run)
+ void WatchDark(double Now);
  double StandX=0,StandZ=0,StandSince=0,StandLast=0;
  void WatchOutside(double Now);
  void CloseSeen();

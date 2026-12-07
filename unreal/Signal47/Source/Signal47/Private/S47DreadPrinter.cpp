@@ -1,5 +1,6 @@
 // DREAD-SETS-20261202: see the header.
 #include "S47DreadPrinter.h"
+#include "S47UfoTropes.h" // STUDY-20261205 (N-74a)
 #include "S47Dread30.h"
 #include "S47Docs.h"
 #include "S47Freeform.h"
@@ -32,6 +33,9 @@ namespace S47DreadPrinterLocal
 		TEXT("DREAD-SETS-20261202 (horror critique 2, missing 4): 1 on night 29 and night 30 the control room's printer runs by itself once the player is near it after 22:00: a page in the predecessors' exceptions format (DATE TIME RANGE INPUT ERROR) listing this player's month, each signature beat the ledger had at its minute; night 30 has one row more, later the same night, not come yet. The rows also on the OPS terminal's SHOW EXCEPTIONS. Nothing explains it. 0: none (as before)."));
 	TAutoConsoleVariable<int32> CvPrinterNotes(TEXT("s47.dread.PrinterNotes"), 1,
 		TEXT("N-65 (night shift 4-5 Dec; the phenomenon investigating you): 1 from night 15, at most once a week (weeks 3 and 4), on a night after the player kept a new field record out on the land, from 22:00 while they are at SARO but away from the printer, the control room's dot matrix printer runs by itself (heard through the walls) and holds a sheet: their own record's title and first sentence word for word in block capitals, dated to the minute they kept it, the range closing week by week; in week 4 also NEXT and the place of their last pencil mark. No thought, no toast. 0: none (as before)."));
+	TAutoConsoleVariable<int32> CvPrinterSubject(TEXT("s47.dread.PrinterSubject"), 1,
+		TEXT("N-77 (night shift 4-5 Dec; the phenomenon investigating you): 1 the month's sheets (nights 29 and 30, and OPS SHOW EXCEPTIONS) also carry every entry of the study log (N-74) as a row of its own at its own minute: CLASS SUBJECT, tag OPERATOR LAMP/ROUTE/MARK/NOTES/READINGS/POSITION/FIX/REPORT, at most 12 (the newest); night 30's row ahead says SUBJECT when the operator's file is at HABITS; a 47 prints as 48. 0: the sheets as before."),
+		ECVF_Default);
 	S47DreadPrinter::FState GPrinterState;
 	double GLastGazeEnd = -1; // N-10: the newest gaze record already taken as seen
 	double GPrinterAheadAt = -1; // night 30's row ahead (the game's clock); kept in the save as "pAhead"
@@ -108,12 +112,14 @@ namespace S47DreadPrinterLocal
 		TArray<S47DreadPrinter::FEntry> Upto;
 		for (const S47DreadPrinter::FEntry& E : S.Log) if (E.Clock <= S.SheetClock + 1) Upto.Add(E);
 		Upto = S47DreadPrinter::WithSeen(Upto, S.LastSeen, S.SheetClock + 1, S47Tension::FinaleReadsOn());
+		Upto = S47DreadPrinter::WithSubject(Upto, S47UfoTropes::Studies(), S.SheetClock + 1, S47DreadPrinter::SubjectOn()); // N-77
+		const bool bAheadSubject = S47DreadPrinter::SubjectAhead(S47DreadPrinter::SubjectOn(), S47UfoTropes::YouStageNow()), bSkip47 = S47DreadPrinter::SubjectOn();
 		const bool bAhead = S.SheetNight >= S47DreadPrinter::LastNight && GPrinterAheadAt >= 0;
 		D.Id = FString::Printf(TEXT("dread-month-%d"), S.SheetNight);
 		D.Title = TEXT("Direction solve exceptions");
 		D.Kind = TEXT("printout");
-		D.Page = S47HiveMark::On() ? S47DreadPrinter::MarkedSheet(Upto, Day1, bAhead, GPrinterAheadAt, [](int32 Night) { return S47HiveMark::ShownTonight(Night) != 0; })
-			: S47DreadPrinter::SheetText(S47DreadPrinter::Rows(Upto, Day1, bAhead, GPrinterAheadAt));
+		D.Page = S47HiveMark::On() ? S47DreadPrinter::MarkedSheet(Upto, Day1, bAhead, GPrinterAheadAt, [](int32 Night) { return S47HiveMark::ShownTonight(Night) != 0; }, bAheadSubject, bSkip47)
+			: S47DreadPrinter::SheetText(S47DreadPrinter::Rows(Upto, Day1, bAhead, GPrinterAheadAt, bAheadSubject, bSkip47), bSkip47);
 		D.Transcript = TEXT("Fan-fold paper, still warm, torn off below the perforation.");
 		return D;
 	}
@@ -137,6 +143,11 @@ FString S47DreadPrinter::TagOf(FName Beat)
 		{ FName(TEXT("Blink")), TEXT("OPS CLOCK") }, // BLACK-MOMENT-20261204
 		{ FName(TEXT("MarkMoved")), TEXT("MAP TABLE") }, // N-34 s47.dread.MarkMoved
 		{ FName(TEXT("SleepTape")), TEXT("HALL RECORDER") }, // SLEEP-TAPE-20261205 (N-35)
+		{ FName(TEXT("PlaceGap")), TEXT("OPS CLOCK") }, // N-83 s47.dread.PlaceGap
+		// N-91 (s47.body.Budget): the body's told beats are the ledger's too, but never the printer's (Observe passes them by)
+		{ FName(TEXT("BodyWake")), TEXT("OPERATOR") }, { FName(TEXT("BodyWalk")), TEXT("OPERATOR") }, { FName(TEXT("BodyHair")), TEXT("OPERATOR") },
+		{ FName(TEXT("BodyNose")), TEXT("OPERATOR") }, { FName(TEXT("BodyWatch")), TEXT("OPERATOR") }, { FName(TEXT("BodySleep")), TEXT("OPERATOR") },
+		{ FName(TEXT("BodyGlimpse")), TEXT("OPERATOR") },
 	};
 	const TCHAR* const* W = Words.Find(Beat);
 	return W ? FString(*W) : FString(TEXT("UNLOGGED"));
@@ -162,16 +173,16 @@ FString S47DreadPrinter::ClockText(double SecOfDay)
 	return FString::Printf(TEXT("%02d:%02d:%02d"), S / 3600, (S / 60) % 60, S % 60);
 }
 
-TArray<FString> S47DreadPrinter::Rows(const TArray<FEntry>& Log, const FDateTime& Day1, bool bAhead, double AheadClock)
+TArray<FString> S47DreadPrinter::Rows(const TArray<FEntry>& Log, const FDateTime& Day1, bool bAhead, double AheadClock, bool bAheadSubject, bool bSkip47)
 {
 	using namespace S47DreadPrinterLocal;
 	TArray<FEntry> L = Log;
 	L.RemoveAll([](const FEntry& E) { return !FMath::IsFinite(E.Clock) || E.Clock < 0; });
 	L.StableSort([](const FEntry& A, const FEntry& B) { return A.Clock < B.Clock; });
-	const auto When = [&Day1](double Clock)
+	const auto When = [&Day1](double Clock, bool bNo47 = false)
 	{
 		const double Days = FMath::FloorToDouble(Clock / PrinterDay);
-		return DateText(Day1 + FTimespan::FromDays(FMath::Clamp(Days, 0.0, 36500.0))) + TEXT("  ") + ClockText(Clock - Days * PrinterDay);
+		return DateText(Day1 + FTimespan::FromDays(FMath::Clamp(Days, 0.0, 36500.0))) + TEXT("  ") + (bNo47 ? ClockText48(Clock - Days * PrinterDay) : ClockText(Clock - Days * PrinterDay));
 	};
 	TArray<FString> Out;
 	const int32 N = L.Num();
@@ -179,30 +190,34 @@ TArray<FString> S47DreadPrinter::Rows(const TArray<FEntry>& Log, const FDateTime
 	{
 		// the range closes row by row: -38 at the first, toward -1 at the last
 		const int32 Range = FMath::Max(1, FMath::RoundToInt(38.0 * double(N - I) / double(N)));
-		Out.Add(FString::Printf(TEXT("%s  %3d LY   INPUT ERROR   %s"), *When(L[I].Clock), -Range, *L[I].Tag));
+		// N-77 (review): with s47.dread.PrinterSubject every row's clock is 47-free (the ledger's INPUT ERROR and the OBSERVED row too);
+		// a study row always is (it only comes with the switch)
+		const FString At = When(L[I].Clock, bSkip47 || L[I].bSubject);
+		if (L[I].bSubject) Out.Add(FString::Printf(TEXT("%s  %3d LY   SUBJECT      %s"), *At, -Range, *L[I].Tag)); // N-77: 13 wide, so a marked row stays within 70
+		else Out.Add(FString::Printf(TEXT("%s  %3d LY   INPUT ERROR   %s"), *At, -Range, *L[I].Tag));
 	}
-	if (bAhead && FMath::IsFinite(AheadClock) && AheadClock >= 0) Out.Add(FString::Printf(TEXT("%s   -0 LY   UNCLASSIFIED"), *When(AheadClock)));
+	if (bAhead && FMath::IsFinite(AheadClock) && AheadClock >= 0) Out.Add(FString::Printf(TEXT("%s   -0 LY   %s"), *When(AheadClock, bSkip47), bAheadSubject ? TEXT("SUBJECT") : TEXT("UNCLASSIFIED")));
 	return Out;
 }
 
-FString S47DreadPrinter::MarkedSheet(const TArray<FEntry>& Log, const FDateTime& Day1, bool bAhead, double AheadClock, TFunctionRef<bool(int32)> Shown)
+FString S47DreadPrinter::MarkedSheet(const TArray<FEntry>& Log, const FDateTime& Day1, bool bAhead, double AheadClock, TFunctionRef<bool(int32)> Shown, bool bAheadSubject, bool bSkip47)
 {
 	TArray<FEntry> L = Log;
 	L.RemoveAll([](const FEntry& E) { return !FMath::IsFinite(E.Clock) || E.Clock < 0; });
 	L.StableSort([](const FEntry& A, const FEntry& B) { return A.Clock < B.Clock; });
-	TArray<FString> R = Rows(L, Day1, bAhead, AheadClock);
+	TArray<FString> R = Rows(L, Day1, bAhead, AheadClock, bAheadSubject, bSkip47);
 	const FString Blank = TEXT("          ");
 	for (int32 I = 0; I < R.Num(); ++I)
 	{
 		if (I < L.Num())
 		{
 			const int32 N = L[I].Night;
-			R[I].ReplaceInline(TEXT("INPUT ERROR"), N >= 22 ? TEXT("--------   ") : N >= 15 ? TEXT("           ") : TEXT("INPUT ERROR"));
+			if (!L[I].bSubject) R[I].ReplaceInline(TEXT("INPUT ERROR"), N >= 22 ? TEXT("--------   ") : N >= 15 ? TEXT("           ") : TEXT("INPUT ERROR"));
 			R[I] = (Shown(N) ? FString(TEXT(".         ")) : Blank) + R[I];
 		}
 		else R[I] = S47HiveMark::Text(S47HiveMark::EStage::Complete).RightPad(10) + R[I];
 	}
-	FString Page = SheetText(R);
+	FString Page = SheetText(R, bSkip47);
 	Page.ReplaceInline(TEXT("\nDATE       TIME"), *(TEXT("\n") + Blank + TEXT("DATE       TIME")));
 	return Page;
 }
@@ -225,11 +240,12 @@ FString S47DreadPrinter::SeenTagOfGaze(const FString& Kind)
 	return TEXT("HORIZON 1"); // lights over the farm, place lights, the Peak
 }
 
-FString S47DreadPrinter::SheetText(const TArray<FString>& Rows)
+FString S47DreadPrinter::SheetText(const TArray<FString>& Rows, bool bSkip47)
 {
 	using namespace S47DreadPrinterLocal;
+	const int32 N = Rows.Num();
 	return FString::Printf(TEXT("SARO RX/DSP\nDIRECTION SOLVE - EXCEPTIONS\nOPERATOR  CONSOLE 1\n\nDATE       TIME      RANGE    CLASS\n%s\n\n%d entries."),
-		*FString::Join(Rows, TEXT("\n")), Rows.Num());
+		*FString::Join(Rows, TEXT("\n")), bSkip47 && N % 100 == 47 ? N + 1 : N); // N-77 (review): with s47.dread.PrinterSubject a count of 47 prints 48
 }
 
 bool S47DreadPrinter::PrintMay(bool bOn, int32 Night, double Hour, int32 Printed, bool bAtPrinter, bool bPower)
@@ -246,6 +262,7 @@ void S47DreadPrinter::Observe(FState& S, TConstArrayView<int32> DoneNights, TCon
 	if (N < S.Seen) { S.Seen = N; return; } // the ledger began again (a new game): nothing of its old rows is ours
 	for (int32 I = S.Seen; I < N; ++I)
 	{
+		if (S47Dread30::IsBodyRow(DoneBeats[I])) continue; // N-91: the body's beats are not the station's exceptions
 		FEntry E; E.Night = DoneNights[I]; E.Tag = TagOf(DoneBeats[I]);
 		E.Clock = bGuess ? GuessClock(Seed, E.Night, I) : Now;
 		S.Log.Add(E);
@@ -309,10 +326,12 @@ void S47DreadPrinter::Step(US47Main* M, double Dt)
 	if (!PrintMay(true, Night, Hour, S.Printed, bAt, !M->Story->bDark)) return;
 	S.Printed |= 1 << (Night - FirstNight);
 	S.bSheet = true; S.SheetNight = Night; S.SheetClock = Clock;
-	if (Night >= LastNight) GPrinterAheadAt = Clock + 47 * 60.0;
+	if (Night >= LastNight) GPrinterAheadAt = Clock + 47 * 60.0; // (the clock it prints is 48 with s47.dread.PrinterSubject)
 	if (M->Audio) { FS47Sound P; P.Gain = 0.7f; P.At = Printer; M->Audio->Sfx(TEXT("printer"), P); }
 	M->Story->ConsoleLog(TEXT("PRINTER  OUT 1 PAGE"), FMath::Fmod(Clock, PrinterDay));
-	UE_LOG(LogS47DreadPrinter, Display, TEXT("S47: dread printer: night %d, the printer ran by itself: %d rows of the month%s"), Night, S.Log.Num(), Night >= LastNight ? TEXT(" and one ahead") : TEXT(""));
+	const int32 NSubject = SubjectEntries(S47UfoTropes::Studies(), Clock + 1, SubjectOn()).Num(); // N-77
+	if (NSubject > 0) { UE_LOG(LogS47DreadPrinter, Display, TEXT("S47: dread printer: night %d, the printer ran by itself: %d rows of the month, %d of them the operator%s"), Night, S.Log.Num() + NSubject, NSubject, Night >= LastNight ? TEXT(" and one ahead") : TEXT("")); }
+	else { UE_LOG(LogS47DreadPrinter, Display, TEXT("S47: dread printer: night %d, the printer ran by itself: %d rows of the month%s"), Night, S.Log.Num(), Night >= LastNight ? TEXT(" and one ahead") : TEXT("")); }
 	M->RequestAutosave();
 }
 
@@ -324,7 +343,8 @@ TArray<FString> S47DreadPrinter::ExceptionRows(US47Main* M)
 	const double Upto = GPrinterState.SheetClock + 1;
 	TArray<FEntry> L; for (const FEntry& E : GPrinterState.Log) if (E.Clock <= Upto) L.Add(E);
 	L = WithSeen(L, GPrinterState.LastSeen, Upto, S47Tension::FinaleReadsOn());
-	return Rows(L, F ? F->DateOfDay(1) : S47Game::GameDate(true, 1, 0), GPrinterAheadAt >= 0, GPrinterAheadAt);
+	L = WithSubject(L, S47UfoTropes::Studies(), Upto, SubjectOn()); // N-77
+	return Rows(L, F ? F->DateOfDay(1) : S47Game::GameDate(true, 1, 0), GPrinterAheadAt >= 0, GPrinterAheadAt, SubjectAhead(SubjectOn(), S47UfoTropes::YouStageNow()), SubjectOn());
 }
 
 FString S47DreadPrinter::Label()
@@ -666,6 +686,7 @@ namespace S47DreadPrinterLocal
 		}
 		if (M->Story) M->Story->ConsoleLog(TEXT("PRINTER  OUT 1 PAGE"), FMath::Fmod(Clock, PrinterDay));
 		S47DreadPrinter::Note(M, TEXT("FIELD RECORD")); // the month's sheet on night 29 has it as a row (s47.dread.PrinterMonth)
+		S47UfoTropes::NoteStudy(Night, S47Dossier::EStudy::Notes, S.NotePrintedClock, nullptr, 0, FString(), true); // STUDY-20261205 (N-74a): logged (at the minute it was kept), and the night is had
 		UE_LOG(LogS47DreadPrinter, Display, TEXT("S47: printer: the player's own record printed back (night %d, \"%s\")%s%s"), Night,
 			*S47DreadPrinter::CleanCopy(S.NotesSheetTitle).Left(80), S.NotesNext.IsEmpty() ? TEXT("") : TEXT(", next "), *S47DreadPrinter::CleanCopy(S.NotesNext));
 		M->RequestAutosave();
@@ -696,6 +717,7 @@ namespace S47DreadPrinterLocal
 		const int32 Night = FS47FreeformSession::NightOf(Clock);
 		const bool bNew = S.NoteClock >= 0 && S.NoteClock > S.NotePrintedClock && FS47FreeformSession::NightOf(S.NoteClock) < Night;
 		if (FS47Happenings::NightHour(Clock) < S47DreadPrinter::FromHour || !S47DreadPrinter::NotesSheetDue(true, Night, S.NotesWeek, bNew) || M->Story->bDark) return;
+		if (S47UfoTropes::StudyTaken(Night)) return; // STUDY-20261205 (N-74a, s47.study.OneGate): something else studied the player tonight; another night of the week
 		// out of sight: at SARO on foot, but not by the printer (another room, the hall, the yard); it is there when they come in
 		if (M->Web->Area() != TEXT("saro") || M->World->bDriving || M->ModalOpen() || M->bPausedByMenu) return;
 		const FVector Printer = PrinterSpot(M);
@@ -814,6 +836,161 @@ bool S47DreadPrinter::NotesSelfTest(TArray<FString>& Lines)
 		Check(Back.NoteTitle == S.NoteTitle && Back.NoteText == S.NoteText && Back.NoteClock == S.NoteClock && Back.NotePrintedClock == S.NotePrintedClock && Back.NotesWeek == 3
 			&& Back.bNotesSheet && Back.NotesSheetNight == 17 && Back.NotesSheetClock == S.NotesSheetClock && Back.NotesNext == TEXT("MARK 2") && Back.NotesSheetTitle == TEXT("Field record: Older") && Back.NotesSheetBody == TEXT("Older.") && None.NoteClock < 0 && None.NotePrintedClock < 0 && !None.bNotesSheet,
 			TEXT("the record and the week's sheet saved and loaded; an older save has none"));
+	}
+	return bOk;
+}
+
+
+// ---------------------------------------------------------------- N-77: the month's sheet reads the study log (see the header)
+bool S47DreadPrinter::SubjectOn() { return S47DreadPrinterLocal::CvPrinterSubject.GetValueOnGameThread() != 0; }
+
+FString S47DreadPrinter::SubjectTag(S47Dossier::EStudy Kind)
+{
+	using S47Dossier::EStudy;
+	switch (Kind)
+	{
+	case EStudy::Lamp: return TEXT("OPERATOR LAMP");
+	case EStudy::Route: return TEXT("OPERATOR ROUTE");
+	case EStudy::Mark: return TEXT("OPERATOR MARK");
+	case EStudy::Notes: return TEXT("OPERATOR NOTES");
+	case EStudy::Readings: return TEXT("OPERATOR READINGS");
+	case EStudy::Stood: return TEXT("OPERATOR POSITION");
+	case EStudy::Fix: return TEXT("OPERATOR FIX");
+	case EStudy::Report: return TEXT("OPERATOR REPORT");
+	default: return FString();
+	}
+}
+
+FString S47DreadPrinter::ClockText48(double SecOfDay)
+{
+	const int32 S = FMath::Clamp(int32(FMath::FloorToDouble(FMath::IsFinite(SecOfDay) ? SecOfDay : 0.0)), 0, 86399);
+	int32 H = S / 3600, Mi = (S / 60) % 60, Se = S % 60;
+	if (Mi == 47) Mi = 48;
+	if (Se == 47) Se = 48;
+	return FString::Printf(TEXT("%02d:%02d:%02d"), H, Mi, Se);
+}
+
+TArray<S47DreadPrinter::FEntry> S47DreadPrinter::SubjectEntries(const TArray<S47Dossier::FStudy>& Studies, double UpTo, bool bOn)
+{
+	TArray<FEntry> Out;
+	if (!bOn) return Out;
+	for (const S47Dossier::FStudy& One : Studies)
+	{
+		const FString Tag = SubjectTag(One.Kind);
+		if (Tag.IsEmpty() || One.Night <= 0 || !FMath::IsFinite(One.Clock) || One.Clock <= 0 || One.Clock > UpTo) continue;
+		FEntry E; E.Night = One.Night; E.Clock = One.Clock; E.Tag = Tag; E.bSubject = true;
+		Out.Add(E);
+	}
+	Out.StableSort([](const FEntry& A, const FEntry& B) { return A.Clock < B.Clock; });
+	if (Out.Num() > SubjectMost) Out.RemoveAt(0, Out.Num() - SubjectMost);
+	return Out;
+}
+
+TArray<S47DreadPrinter::FEntry> S47DreadPrinter::WithSubject(const TArray<FEntry>& Log, const TArray<S47Dossier::FStudy>& Studies, double UpTo, bool bOn)
+{
+	TArray<FEntry> Out = Log;
+	Out.Append(SubjectEntries(Studies, UpTo, bOn));
+	return Out;
+}
+
+bool S47DreadPrinter::SubjectAhead(bool bOn, S47Dossier::EStage Stage) { return bOn && Stage == S47Dossier::EStage::Habits; }
+
+FString S47DreadPrinter::DevMonthPrint(US47Main* M)
+{
+	using namespace S47DreadPrinterLocal;
+	FS47FreeformSession* F = PrinterSession(M);
+	if (!F) return TEXT("Freeform only");
+	if (!On()) return TEXT("s47.dread.PrinterMonth is 0");
+	if (!SubjectOn()) return TEXT("s47.dread.PrinterSubject is 0");
+	FState& S = GPrinterState;
+	double Last = F->Clock();
+	for (const S47Dossier::FStudy& One : S47UfoTropes::Studies()) Last = FMath::Max(Last, One.Clock);
+	const int32 Night = FMath::Clamp(FS47FreeformSession::NightOf(F->Clock()), FirstNight, LastNight);
+	S.bSheet = true; S.SheetNight = Night; S.SheetClock = Last;
+	if (Night >= LastNight) GPrinterAheadAt = Last + 47 * 60.0;
+	UE_LOG(LogS47DreadPrinter, Display, TEXT("S47: dread printer: F10, the month's sheet with %d study rows waits (night %d)"), SubjectEntries(S47UfoTropes::Studies(), Last + 1, true).Num(), Night);
+	return FString();
+}
+
+bool S47DreadPrinter::SubjectSelfTest(TArray<FString>& Lines)
+{
+	using namespace S47DreadPrinterLocal;
+	using S47Dossier::EStudy;
+	bool bOk = true;
+	const auto Check = [&](bool bPass, const FString& Why) { Lines.Add(FString::Printf(TEXT("%s dread printer subject: %s"), bPass ? TEXT("ok") : TEXT("FAIL"), *Why)); bOk &= bPass; };
+	Check(SubjectOn(), TEXT("s47.dread.PrinterSubject is 1 as shipped"));
+	const FDateTime Day1(1986, 11, 1);
+	const auto Study = [](int32 Night, double Hour, EStudy Kind) { S47Dossier::FStudy S; S.Night = Night; S.Clock = (Night - 1) * PrinterDay + Hour * 3600.0; S.Kind = Kind; return S; };
+	TArray<S47Dossier::FStudy> St;
+	St.Add(Study(17, 22.5, EStudy::Mark));
+	{ S47Dossier::FStudy L = Study(16, 0, EStudy::Lamp); L.Clock = 16 * PrinterDay + 1 * 3600.0 + 47 * 60; St.Add(L); } // 01:47 the night after: a 47
+	St.Add(Study(20, 23.0, EStudy::Stood));
+	TArray<FEntry> Log;
+	FEntry A; A.Night = 16; A.Clock = 15 * PrinterDay + 23 * 3600.0 + 14 * 60 + 8; A.Tag = TEXT("PHONE LINE 1"); Log.Add(A);
+	const double Upto = 29 * PrinterDay + 23 * 3600.0;
+	const TArray<FEntry> W = WithSubject(Log, St, Upto, true);
+	const TArray<FString> R = Rows(W, Day1, false, 0, false, true);
+	Check(W.Num() == 4 && R.Num() == 4 && R[0].Contains(TEXT("PHONE LINE 1")) && !R[0].Contains(TEXT("SUBJECT")) && R[1].Contains(TEXT("SUBJECT")) && R[1].Contains(TEXT("OPERATOR LAMP"))
+		&& R[2].Contains(TEXT("OPERATOR MARK")) && R[3].Contains(TEXT("OPERATOR POSITION")) && R[0].Contains(TEXT("INPUT ERROR")) && !R[1].Contains(TEXT("INPUT ERROR")),
+		FString::Printf(TEXT("the study rows are merged with the ledger's by the clock; only they say SUBJECT (%s | %s)"), R.Num() > 1 ? *R[1] : TEXT(""), R.Num() > 3 ? *R[3] : TEXT("")));
+	Check(R.Num() == 4 && R[1].Contains(TEXT("17-NOV-86  01:48:00")) && !R[1].Contains(TEXT(":47")) && R[1].Contains(TEXT(" LY   SUBJECT")),
+		FString::Printf(TEXT("minute 47 on a study row prints 48 (%s)"), R.Num() > 1 ? *R[1] : TEXT("")));
+	Check(ClockText48(23 * 3600 + 47 * 60 + 47) == TEXT("23:48:48") && ClockText48(3 * 3600 + 5 * 60 + 9) == TEXT("03:05:09") && ClockText48(-3) == TEXT("00:00:00"), TEXT("a 47 minute and a 47 second both go to 48"));
+	{
+		bool bClosing = true; int32 Was = 1000;
+		for (const FString& Row : R) { const int32 Ly = FCString::Atoi(*Row.Mid(21, 3).TrimStartAndEnd()); bClosing &= -Ly < Was; Was = -Ly; }
+		Check(bClosing, TEXT("each row is nearer than the one before"));
+	}
+	Check(WithSubject(Log, St, Upto, false).Num() == 1 && SubjectEntries(St, Upto, false).Num() == 0, TEXT("with the switch off: no study row, the ledger's rows alone"));
+	Check(WithSubject(Log, St, 16 * PrinterDay + 23 * 3600.0, true).Num() == 3, TEXT("only entries up to the sheet's minute"));
+	{
+		TArray<S47Dossier::FStudy> Many;
+		for (int32 I = 0; I < 20; ++I) Many.Add(Study(3 + I, 23.0, EStudy(I % int32(EStudy::Count))));
+		const TArray<FEntry> E = SubjectEntries(Many, 40 * PrinterDay, true);
+		Check(E.Num() == SubjectMost && E.Last().Clock == Many.Last().Clock && E[0].Clock == Many[20 - SubjectMost].Clock, TEXT("at most 12 study rows, the newest"));
+	}
+	{
+		bool bTags = true; int32 Kinds = 0;
+		for (int32 K = 0; K < int32(EStudy::Count); ++K)
+		{
+			const FString T = SubjectTag(EStudy(K)); ++Kinds;
+			bTags &= T.StartsWith(TEXT("OPERATOR ")) && T.Len() <= 17 && !T.Contains(TEXT("47"));
+			const FString Lo = T.ToLower(); for (const TCHAR* Bad : { TEXT("alien"), TEXT("ufo"), TEXT("saucer"), TEXT("abduct"), TEXT("dale"), TEXT("grey"), TEXT("jeep"), TEXT("ford"), TEXT("colour"), TEXT("silhouette"), TEXT("cable"), TEXT("thermos") }) bTags &= !Lo.Contains(Bad);
+		}
+		Check(bTags && Kinds == 8 && SubjectTag(EStudy::None).IsEmpty(), TEXT("each of the eight kinds has a clean tag of the machine's own kind (OPERATOR ...)"));
+	}
+	{
+		const TArray<FString> Ah = Rows(W, Day1, true, 29 * PrinterDay + 1 * 3600.0 + 47 * 60, true, true);
+		const TArray<FString> Un = Rows(W, Day1, true, 29 * PrinterDay + 1 * 3600.0 + 3 * 60, false, true);
+		Check(Ah.Num() == 5 && Ah.Last() == TEXT("30-NOV-86  01:48:00   -0 LY   SUBJECT") && Un.Last() == TEXT("30-NOV-86  01:03:00   -0 LY   UNCLASSIFIED")
+			&& SubjectAhead(true, S47Dossier::EStage::Habits) && !SubjectAhead(true, S47Dossier::EStage::Marks) && !SubjectAhead(true, S47Dossier::EStage::NoFile) && !SubjectAhead(false, S47Dossier::EStage::Habits),
+			FString::Printf(TEXT("night 30's row ahead says SUBJECT at HABITS only, else UNCLASSIFIED (%s)"), Ah.Num() ? *Ah.Last() : TEXT("")));
+	}
+	{
+		const FString Marked = MarkedSheet(W, Day1, true, 29 * PrinterDay + 1 * 3600.0 + 3 * 60, [](int32 N) { return N == 17; }, true, true);
+		TArray<FString> Ls; Marked.ParseIntoArray(Ls, TEXT("\n"), false);
+		int32 Widest = 0; bool bSubj = true;
+		for (const FString& Ln : Ls) { if (Ln.Contains(TEXT(" LY   SUBJECT      "))) { Widest = FMath::Max(Widest, Ln.Len()); bSubj &= Ln.Contains(TEXT("SUBJECT")); } }
+		Check(Widest == 70 && bSubj && Marked.Contains(TEXT("-0 LY   SUBJECT")) && !Marked.Contains(TEXT("47 ")) && !Marked.Contains(TEXT(":47")),
+			FString::Printf(TEXT("the marked sheet keeps SUBJECT, a study row at most 70 wide (%d), no 47"), Widest));
+	}
+	{
+		// the same rows with the switch off read exactly as before
+		const TArray<FString> Old = Rows(Log, Day1, true, 29 * PrinterDay + 1 * 3600.0 + 3 * 60);
+		const TArray<FString> Off = Rows(WithSubject(Log, St, Upto, false), Day1, true, 29 * PrinterDay + 1 * 3600.0 + 3 * 60, SubjectAhead(false, S47Dossier::EStage::Habits), false);
+		Check(Old == Off && Old.Num() == 2 && Old[0].EndsWith(TEXT("INPUT ERROR   PHONE LINE 1")), TEXT("s47.dread.PrinterSubject 0: character for character the old sheet"));
+	}
+	{
+		// review: with the switch every row's clock is 47-free (the ledger's INPUT ERROR and the OBSERVED row too), and 47 entries print 48
+		TArray<FEntry> Lg; FEntry B; B.Night = 18; B.Clock = 17 * PrinterDay + 23 * 3600.0 + 47 * 60 + 47; B.Tag = TEXT("PHONE LINE 1"); Lg.Add(B);
+		FEntry Sn; Sn.Night = 19; Sn.Clock = 18 * PrinterDay + 22 * 3600.0 + 47 * 60 + 5; Sn.Tag = TEXT("HORIZON 1");
+		const TArray<FString> On47 = Rows(WithSeen(Lg, Sn, 1e9, true), Day1, false, 0, false, true), Off47 = Rows(WithSeen(Lg, Sn, 1e9, true), Day1, false, 0, false, false);
+		Check(On47.Num() == 2 && On47[0].Contains(TEXT("23:48:48")) && On47[0].Contains(TEXT("INPUT ERROR")) && On47[1].Contains(TEXT("22:48:05")) && On47[1].Contains(TEXT("OBSERVED")) && !On47[0].Contains(TEXT(":47")) && !On47[1].Contains(TEXT(":47"))
+			&& Off47.Num() == 2 && Off47[0].Contains(TEXT("23:47:47")) && Off47[1].Contains(TEXT("22:47:05")),
+			FString::Printf(TEXT("the ledger's and the OBSERVED row's clocks are 47-free with the switch, as before without (%s | %s)"), On47.Num() > 1 ? *On47[0] : TEXT(""), On47.Num() > 1 ? *On47[1] : TEXT("")));
+		TArray<FString> Many; for (int32 I = 0; I < 47; ++I) Many.Add(TEXT("x"));
+		Check(SheetText(Many, true).EndsWith(TEXT("48 entries.")) && SheetText(Many).EndsWith(TEXT("47 entries.")) && SheetText({ TEXT("x") }, true).EndsWith(TEXT("1 entries.")),
+			TEXT("the footer prints 48 for 47 entries with the switch, 47 without"));
 	}
 	return bOk;
 }

@@ -10,6 +10,7 @@
 #include "S47CattleGuard.h"
 #include "S47EarlyJN.h"
 #include "S47Exposed.h"
+#include "S47GeigerSurvey.h"
 #include "S47Grade.h"
 #include "S47Haulroad.h"
 #include "S47MissionFeed.h"
@@ -28,6 +29,7 @@
 #include "S47Freeform.h"
 #include "S47HiveAuthor.h"
 #include "S47HiveLures.h"
+#include "S47UfoTropes.h" // STUDY-20261205 (N-74a)
 
 // HIVE-20261125: see the header. The planner is S47HiveCore.h's; this is the catalog from the code, the live mind, the switches, the
 // words and the save. The game's step is S47HiveGame.cpp's.
@@ -46,10 +48,11 @@ namespace S47HiveLocal
  // HORROR-MEMORY-20261202 (S47Hive.h; horror critique 12 to 14)
  TAutoConsoleVariable<int32> CvMemoryGrow(TEXT("s47.hive.MemoryGrow"),1,TEXT("HORROR-MEMORY-20261202 (horror critique 13): 1 with s47.hive.PlaceMemory the sign at a place the player keeps coming back to grows with the nights there and the week (their tracks ringed, then a ring where they stood, then a line of stones pointing at SARO, in week four a ring round where the truck is parked now; the night after they hid there, a ring round the hiding spot), and it is found with the eyes: their thought, a tick on the pad and the record only when they see it within about 8 m in the lamp or by day (the hid ring without the lamp); nothing in the arrival panel. 0: as before (by what was done there, said at 30 m and in the panel)."));
  TAutoConsoleVariable<int32> CvEchoQuiet(TEXT("s47.hive.EchoQuiet"),1,TEXT("HORROR-MEMORY-20261202 (horror critique 14): 1 the hive's echo of what it learned is heard, not explained: only while the player sits at the receiver in a quiet stretch (no carrier on the air for 6 s), no toast, the record says only a carrier on no card; sometimes it is the player's own last cassette played back on the monitor, its meter kicking at the same counter. 0: as before (in the station, a toast that explains it)."));
- int32 ForceGrow=-1,ForceEchoQuiet=-1,ForceSurvey=-1;
+ int32 ForceGrow=-1,ForceEchoQuiet=-1,ForceSurvey=-1,ForceSaro=-1;
+ TAutoConsoleVariable<int32> CvSaroSurvey(TEXT("s47.hive.SaroSurvey"),1,TEXT("N-81 (theme: your measurements are copied, at home): 1 with s47.hive.SurveyCopy from night 22, once in week 4, back at SARO after 20 minutes and a mile away, after 22:00, on a night nothing else measured or followed them: their newest counter survey lies in small stones on SARO's gravel, the same steps, the first by the control room's door; found with the lamp (a thought, a notebook line, a little attention); taken away next evening out of sight; the counter ticks over a stone (sound only, never in a reading, a background, a level or a payment). 0: nothing laid."));
  // N-70 (S47Hive.h): theirs measured, copied in stones
  TAutoConsoleVariable<int32> CvSurveyCopy(TEXT("s47.hive.SurveyCopy"),1,TEXT("N-70 (theme: your measurements are copied and answered): 1 with s47.hive.MemoryGrow a counter survey walked at a place is laid out in small stones on a later night (from night 8, once a place, one such thing a night): one stone on each point measured, the whole pattern; held over a stone the counter ticks a little (sound only, never in a survey, level or payment). 0: nothing kept, no such sign, no ticks."));
- struct FLedgerState{TMap<FString,S47Hive::FPlaceMem> Ledger;FString Here;FString EchoWord;int32 LastEcho=0;int32 ThemeNight=0;FString ThemeBy;};
+ struct FLedgerState{TMap<FString,S47Hive::FPlaceMem> Ledger;FString Here;FString EchoWord;int32 LastEcho=0;int32 ThemeNight=0;FString ThemeBy;S47Hive::FSaroSurvey Saro;};
  FLedgerState Book;
 
  struct FCat
@@ -212,6 +215,7 @@ bool S47Hive::PlaceMemoryOn(){using namespace S47HiveLocal;return (ForcePlace>=0
 bool S47Hive::LearnEchoOn(){using namespace S47HiveLocal;return (ForceEcho>=0?ForceEcho!=0:CvLearnEcho.GetValueOnGameThread()!=0)&&On();}
 bool S47Hive::MemoryGrowOn(){using namespace S47HiveLocal;return (ForceGrow>=0?ForceGrow!=0:CvMemoryGrow.GetValueOnGameThread()!=0)&&PlaceMemoryOn();}
 bool S47Hive::SurveyCopyOn(){using namespace S47HiveLocal;return (ForceSurvey>=0?ForceSurvey!=0:CvSurveyCopy.GetValueOnGameThread()!=0)&&MemoryGrowOn();}
+bool S47Hive::SaroSurveyOn(){using namespace S47HiveLocal;return (ForceSaro>=0?ForceSaro!=0:CvSaroSurvey.GetValueOnGameThread()!=0)&&SurveyCopyOn();}
 bool S47Hive::EchoQuietOn(){using namespace S47HiveLocal;return ForceEchoQuiet>=0?ForceEchoQuiet!=0:CvEchoQuiet.GetValueOnGameThread()!=0;}
 S47Hive::FTestHold::FTestHold(int32 bOn,int32 bLearn)
 {
@@ -331,6 +335,14 @@ void S47Hive::Begin(int32 InGameSeed,const S47J::FObj& Saved)
  FMind& M=Live;
  LedgerLoad(S47J::Obj(Saved,TEXT("places")),Book.Ledger); // FELT-0212 (optional: an older save has none)
  Book.ThemeNight=FMath::Clamp(S47J::Int(Saved,TEXT("themeN")),0,1000000);Book.ThemeBy=S47J::Str(Saved,TEXT("themeBy")).Left(64); // N-70 (optional)
+ if(const S47J::FObj Sv=S47J::Obj(Saved,TEXT("saroSv"));Sv.IsValid()) // N-81 (optional)
+ {
+  FSaroSurvey& R=Book.Saro;R.Night=FMath::Clamp(S47J::Int(Sv,TEXT("n")),0,1000000);R.Week=FMath::Clamp(S47J::Int(Sv,TEXT("w")),0,9);R.At=FMath::Max(0.,S47J::Num(Sv,TEXT("at"),0.));
+  R.bSeen=Sv->HasField(TEXT("s"))&&Sv->GetBoolField(TEXT("s"));
+  const TArray<double> P=S47J::Nums(Sv,TEXT("p"));
+  for(int32 I=0;I+1<P.Num()&&R.Pts.Num()<S47Geiger::MaxWalkPts;I+=2)if(FMath::IsFinite(P[I])&&FMath::IsFinite(P[I+1]))R.Pts.Add(FVector2D(P[I],P[I+1]));
+  if(R.Pts.IsEmpty())R.Night=0;
+ }
  const TArray<double> T=S47J::Nums(Saved,TEXT("temper"));
  if(T.Num()==3&&T[0]>0&&T[1]>0&&T[2]>0){const double S=FMath::Abs(T[0]+T[1]+T[2]-1.)<1e-3?1.:T[0]+T[1]+T[2];M.Cautious=float(T[0]/S);M.Curious=float(T[1]/S);M.Bold=float(T[2]/S);}
  const auto F01=[](const S47J::FObj& O,const TCHAR* K,float D){const double V=S47J::Num(O,K,D);return FMath::IsFinite(V)?float(FMath::Clamp(V,0.,1.)):D;};
@@ -410,6 +422,12 @@ S47J::FObj S47Hive::Save()
  S47J::Set(O,TEXT("acts"),Acts);
  if(Book.Ledger.Num())S47J::Set(O,TEXT("places"),LedgerSave(Book.Ledger)); // FELT-0212 (optional)
  if(Book.ThemeNight>0){S47J::Set(O,TEXT("themeN"),Book.ThemeNight);S47J::Set(O,TEXT("themeBy"),Book.ThemeBy);} // N-70 (optional)
+ if(Book.Saro.Night>0||Book.Saro.Week>0) // N-81 (optional)
+ {
+  auto Sv=S47J::New();const FSaroSurvey& R=Book.Saro;S47J::Set(Sv,TEXT("n"),R.Night);S47J::Set(Sv,TEXT("w"),R.Week);
+  if(R.Night>0){S47J::Set(Sv,TEXT("at"),R.At);S47J::Set(Sv,TEXT("s"),R.bSeen);TArray<double> P;for(const FVector2D& V:R.Pts){P.Add(V.X);P.Add(V.Y);}S47J::Set(Sv,TEXT("p"),P);}
+  S47J::Set(O,TEXT("saroSv"),Sv);
+ }
  if(const S47J::FObj Au=S47HiveAuthor::Save();Au.IsValid())S47J::Set(O,TEXT("author"),Au); // HIVE-AUTHOR-20261203 (optional)
  if(M.Plan.Night>0)
  {
@@ -802,7 +820,9 @@ uint8 S47Hive::DecideSign(const FPlaceMem& L,int32 Night,const FString& Id)
  if(!SurveyCopyOn()||!ThemeFree(Night,Id))P.WalkNight=0;
  return SignStage(P,Night,WeekOfNight(Night),LiveGameSeed,Id);
 }
-bool S47Hive::ThemeFree(int32 Night,const FString& Id){using namespace S47HiveLocal;return Book.ThemeNight!=Night||Book.ThemeBy==Id;}
+// STUDY-20261205 (N-74a, s47.study.OneGate): the slot is the one gate's too: a night something else studied the player is not free,
+// unless this place's stones took it (0: the slot as merged)
+bool S47Hive::ThemeFree(int32 Night,const FString& Id){using namespace S47HiveLocal;return Book.ThemeNight==Night?Book.ThemeBy==Id:!S47UfoTropes::StudyTaken(Night);}
 void S47Hive::NoteSurveyWalk(const FString& Id,int32 Night)
 {
  using namespace S47HiveLocal;
@@ -817,6 +837,31 @@ void S47Hive::DropSurveyWalk(const FString& Id)
  using namespace S47HiveLocal;
  if(FPlaceMem* L=Book.Ledger.Find(Id.Left(64)))if(!L->bWalkUsed){L->WalkNight=0;if(L->Sign==SignSurvey)L->SignNight=0;} // (a sign already decided on it is decided again)
 }
+// ---- N-81 (s47.hive.SaroSurvey) ----
+bool S47Hive::SaroSurveyDue(int32 Night,int32 LastWeekDone,bool bWatched,double Minutes,double Miles,double Hour)
+{
+ if(Night<SaroSurveyFrom||(Night-1)/7+1!=4||LastWeekDone==4||bWatched)return false;
+ return FMath::IsFinite(Minutes)&&FMath::IsFinite(Miles)&&FMath::IsFinite(Hour)&&Minutes>=SaroAwayMin&&Miles>=SaroAwayMiles&&Hour>=SaroFromHour;
+}
+TArray<FVector2D> S47Hive::PlaceWalkAt(const TArray<FVector2D>& Walk,FVector2D Door)
+{
+ TArray<FVector2D> Out;
+ if(Walk.IsEmpty()||!FMath::IsFinite(Door.X)||!FMath::IsFinite(Door.Y))return Out;
+ for(const FVector2D& P:Walk)Out.Add(FVector2D(FMath::RoundToDouble((Door.X+P.X-Walk[0].X)*10.)/10.,FMath::RoundToDouble((Door.Y+P.Y-Walk[0].Y)*10.)/10.));
+ return Out;
+}
+const S47Hive::FSaroSurvey& S47Hive::SaroSurveyNow(){return S47HiveLocal::Book.Saro;}
+bool S47Hive::SaroSurveyFree(int32 Night){return ThemeFree(Night,TEXT("saro"));}
+void S47Hive::LaySaroSurvey(int32 Night,double Clock,const TArray<FVector2D>& Pts)
+{
+ using namespace S47HiveLocal;
+ if(!bLive||!SaroSurveyOn()||Night<=0||Pts.IsEmpty())return;
+ FSaroSurvey& R=Book.Saro;R.Night=Night;R.Week=(Night-1)/7+1;R.At=Clock;R.bSeen=false;R.Pts=Pts;
+ if(R.Pts.Num()>S47Geiger::MaxWalkPts)R.Pts.SetNum(S47Geiger::MaxWalkPts);
+ Book.ThemeNight=Night;Book.ThemeBy=TEXT("saro"); // the night's measured thing is this
+}
+void S47Hive::NoteSaroSurveySeen(){S47HiveLocal::Book.Saro.bSeen=true;}
+void S47Hive::ClearSaroSurvey(){using namespace S47HiveLocal;Book.Saro.Night=0;Book.Saro.bSeen=false;Book.Saro.Pts.Reset();}
 void S47Hive::NoteSurveySeen(const FString& Id,int32 Night)
 {
  using namespace S47HiveLocal;
@@ -1324,6 +1369,37 @@ bool S47Hive::SelfTest(TArray<FString>& Lines)
     Check(bSvFirst&&bSvTime,TEXT("N-70 a survey walked here is the first sign on a later night, ahead of the hiding ring and the roll, from night 8, once; nothing without a survey"));
     Check(bSvNone&&bSvNoted&&bSvTonight&&bSvContinue&&bSvSlot&&bSvKept&&bSvOnce&&bSvOneNight,TEXT("N-70 the walk is noted at a ledger place, the sign decided on the later night survives a Continue, answered once a place, and a second place the same night keeps the old sign"));
     Check(bSvOff&&bSvOffNote&&bSvRound,TEXT("N-70 s47.hive.SurveyCopy 0: nothing noted and never the survey sign; the ledger keeps the walk and its answer across a save (optional keys)"));
+    // N-81 (s47.hive.SaroSurvey): the pure rule, the walk moved to the door, the state over a save, the switch at 0
+    {
+     bool bRule=SaroSurveyDue(23,0,false,21,1.5,22.5)&&SaroSurveyDue(22,0,false,20,1.,22.)&&SaroSurveyDue(28,0,false,60,5,30.);
+     bRule&=!SaroSurveyDue(21,0,false,60,5,23.)&&!SaroSurveyDue(29,0,false,60,5,23.)&&!SaroSurveyDue(15,0,false,60,5,23.); // not before night 22, and only in week 4
+     bRule&=!SaroSurveyDue(23,0,false,19.9,1.5,22.5)&&!SaroSurveyDue(23,0,false,21,.9,22.5)&&!SaroSurveyDue(23,0,false,21,1.5,21.9)&&!SaroSurveyDue(23,0,false,NAN,1.5,22.5);
+     bRule&=!SaroSurveyDue(23,0,true,21,1.5,22.5)&&!SaroSurveyDue(24,4,false,60,5,23.)&&SaroSurveyDue(24,3,false,60,5,23.); // not a taken night, once in week 4
+     const TArray<FVector2D> Walk={FVector2D(10.2,-3.1),FVector2D(13.3,-3.),FVector2D(16.4,-2.5),FVector2D(19.5,-.9)};
+     const TArray<FVector2D> At=PlaceWalkAt(Walk,FVector2D(-5.,7.));
+     bool bMoved=At.Num()==4&&FMath::IsNearlyEqual(At[0].X,-5.,1e-9)&&FMath::IsNearlyEqual(At[0].Y,7.,1e-9)&&PlaceWalkAt(TArray<FVector2D>(),FVector2D(0,0)).IsEmpty();
+     for(int32 I=1;bMoved&&I<4;++I)bMoved&=FMath::Abs(FVector2D::Distance(At[I],At[I-1])-FVector2D::Distance(Walk[I],Walk[I-1]))<=.15;
+     const int32 WasSaro=ForceSaro,WasPlace4=ForcePlace,WasGrow4=ForceGrow,WasSv4=ForceSurvey;
+     ForcePlace=1;ForceGrow=1;ForceSurvey=1;ForceSaro=1;
+     Begin(4242,S47J::FObj());
+     const bool bOnLive=SaroSurveyOn()&&SaroSurveyNow().Night==0&&SaroSurveyFree(23);
+     LaySaroSurvey(23,23*86400.+82000.,At);
+     const bool bLaid=SaroSurveyNow().Night==23&&SaroSurveyNow().Week==4&&SaroSurveyNow().Pts.Num()==4&&!SaroSurveyNow().bSeen&&!ThemeFree(23,TEXT("other"))&&ThemeFree(24,TEXT("other"));
+     NoteSaroSurveySeen();
+     Begin(4242,Save()); // a Continue
+     const FSaroSurvey& SaBack=SaroSurveyNow();
+     const bool bSaKept=SaBack.Night==23&&SaBack.Week==4&&SaBack.bSeen&&SaBack.Pts.Num()==4&&FMath::IsNearlyEqual(SaBack.Pts[3].X,At[3].X,1e-6)&&FMath::IsNearlyEqual(SaBack.Pts[3].Y,At[3].Y,1e-6)&&!ThemeFree(23,TEXT("other"));
+     ClearSaroSurvey();
+     const bool bGone=SaroSurveyNow().Night==0&&SaroSurveyNow().Week==4; // (taken away: the week stays, so not again)
+     Begin(4242,Save());const bool bGoneKept=SaroSurveyNow().Night==0&&SaroSurveyNow().Week==4;
+     ForceSaro=0;Begin(4242,S47J::FObj());
+     const bool bSaOff=!SaroSurveyOn();LaySaroSurvey(23,1.,At);
+     const bool bSaOffNone=SaroSurveyNow().Night==0&&(!Save().IsValid()||!Save()->HasField(TEXT("saroSv")));
+     ForceSaro=WasSaro;ForcePlace=WasPlace4;ForceGrow=WasGrow4;ForceSurvey=WasSv4;
+     Check(bRule,TEXT("N-81 SaroSurveyDue: from night 22, once in week 4, never under 20 min or 1 mile away, before 22:00 or on a taken night"));
+     Check(bMoved&&bOnLive&&bLaid,TEXT("N-81 PlaceWalkAt keeps the steps between the points (within 0.15 m) with the first at the door; laying it takes the night's theme slot"));
+     Check(bSaKept&&bGone&&bGoneKept&&bSaOff&&bSaOffNone,TEXT("N-81 the stones' state survives a Continue (night, week, seen, points) and the taking away; s47.hive.SaroSurvey 0: nothing laid, nothing saved"));
+    }
    }
    // the echo: taped about half the nights the player has a cassette, never without one
    int32 Taped=0;bool bNoTape=true;for(int32 Nt=1;Nt<=40;++Nt){Taped+=EchoTaped(true,77,Nt)?1:0;bNoTape&=!EchoTaped(false,77,Nt);}

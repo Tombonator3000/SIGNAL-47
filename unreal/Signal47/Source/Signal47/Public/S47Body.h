@@ -35,5 +35,45 @@ namespace S47Body
 	inline float NotebookShake(double Floor) { return float(FMath::Clamp(FMath::IsFinite(Floor) ? Floor : 0., 0., MostFloor) / MostFloor * .8); }
 	FString LogLine(double Floor, const FString& Why); // "S47: body: hands shaking .42 (taken night 12)"
 
+	// ---- N-91 BODY-BUDGET-20261205 (s47.body.Budget, 1 by default) ----
+	// The body's budget after a taking (scratch-bm/night-20261204/PACING-AFTER-TAKING.md): the nights T+1 and T+2 tell at most two body
+	// beats, T+3 one, and a waking tells at most one. "Told" is a toast, a thought or a move of the player or the clock; what is only felt
+	// (the hands, the eyes, the ringing, the breath, the gear, the compass) is spread by ChannelOn instead. Who gets the room, highest first:
+	// the echo with N-82's waking (the anchor: never refused; while it is still due tonight one slot is kept for it), N-83 the place's
+	// minutes, N-86 the sleepwalk, N-88 the hair, N-73 the nosebleed's toast, N-87 the watch's toast, N-84 the thin sleep's toast, the
+	// glimpse. The last three never take the night's last slot. A beat that loses waits for the next sleep or night where it can (the hair
+	// within its two nights, the glimpse always, the place's minutes and the sleepwalk within their three nights); one that cannot loses
+	// only its words (the nose's record and drops, the watch being set, the sleep's sums, the sleepwalk's place and prints all stand).
+	// The count is the dread ledger's (S47Dread30: the told beats are consequence rows Body*, with PlaceGap, so it is saved and a told
+	// beat on T+2 or T+3 keeps a free signature beat off that night, never one the week is written for). With s47.dread.Ledger 0 nothing
+	// is counted and every beat comes by its own gates, as before.
+	// Also on the switch: one clock lie a night (N-87 from 18:00 of T+2, never on a night the place kept minutes; N-71's hop never on a
+	// slow watch), one photo penalty a frame (N-90's veil only with steady hands), the thin sleep's toast never in the echo's or the
+	// sleepwalk's waking, the nose's toast in fresh words. 0: every one of these exactly as before.
+	bool BudgetOn();
+	enum class EBeat : uint8 { Wake = 1, Place, Walk, Hair, Nose, Watch, Sleep, Glimpse }; // the order is the priority
+	enum class EChannel : uint8 { Hands, Eyes, Ears, Breath, Gear, Compass };
+	// The ledger's row for a told beat (BodyWake, PlaceGap, BodyWalk, BodyHair, BodyNose, BodyWatch, BodySleep, BodyGlimpse).
+	FName BeatRow(EBeat B);
+	const TCHAR* BeatName(EBeat B); // for the log and F10
+	// The night's cap: 2 on T+1 and T+2, 1 on T+3, 0 (no budget) on any other night or without a taking.
+	int32 BeatCap(int32 TakenOn, int32 Night);
+	// Pure: may Beat be told now? ToldTonight: the night's told beats so far (FLedger::BodyOn); bWakeTaken: this waking has told one;
+	// HeldAbove: slots kept tonight for a beat above it still to come (the echo). bOn false or no cap: always.
+	bool BeatMay(bool bOn, EBeat Beat, int32 TakenOn, int32 Night, int32 ToldTonight, bool bWakeTaken, int32 HeldAbove = 0);
+	// Pure: can a beat that lost tonight still come on a later sleep or night? (the hair: night +1 only; the glimpse: always; the place
+	// and the sleepwalk: before night +3; the rest: no, they lose their words)
+	bool CanWait(EBeat B, int32 TakenOn, int32 Night);
+	// Pure: the felt channels, at most three new a night: T+1 the hands, the eyes, the ears; T+2 the breath, the gear, the compass; T+3 the
+	// compass and the breath (weak by its own curve). The hands are always on; N-64 and N-90 are read by the player's own hand and not
+	// channels. Off the three nights, without a taking or with bOn false: true.
+	bool ChannelOn(bool bOn, EChannel C, int32 TakenOn, int32 Night);
+	bool ChannelOn(EChannel C, int32 TakenOn, int32 Night); // with the switch
+	FString ChannelsOn(int32 TakenOn, int32 Night); // "hands eyes ears" (F10)
+	// The waking under way (FS47FreeformSession::WaitUntil): one told beat a waking. Not saved (a waking is one frame).
+	void WakeBegin(double Clock);
+	bool WakeTaken(double Clock);
+	void WakeTake(double Clock);
+
 	bool SelfTest(TArray<FString>& Lines);
 }

@@ -152,6 +152,7 @@ FString FS47DarkroomWall::LookLine(const FS47AlbumShot& S)
  if(FMath::IsFinite(S.Clock))L+=TEXT(", ")+S47Text::ClockText(S.Clock,false);
  if(S.Grade>=0&&S47PhotoLoop::Grade())if(const FString W=S47PhotoLoop::GradeWord(S.Grade);!W.IsEmpty())L+=TEXT(" / ")+W;
  L+=S47PhotoGaze::BackTail(S.GazeSeen); // PHOTO-GAZE-20261203: " / SEEN"
+ L+=FS47Album::VeilTail(S.bVeiled); // N-90 FILM-FOG-20261205: " / FOGGED"
  return L;
 }
 
@@ -619,6 +620,7 @@ void FS47DarkroomWall::Look(int32 I)
   if(!S->Text.IsEmpty())Rows.Add(S47Kit::Text(S->Text));
   if(S->Grade>=0&&S47PhotoLoop::Grade())Rows.Add(S47Kit::Text(S47PhotoLoop::GradeBackLine(S->Grade)));
   if(const FString Gz=S47PhotoGaze::SeenBackLine(S->GazeSeen);!Gz.IsEmpty())Rows.Add(S47Kit::Text(Gz)); // PHOTO-GAZE-20261203
+  if(const FString Vl=FS47Album::VeilLine(S->bVeiled);!Vl.IsEmpty())Rows.Add(S47Kit::Text(Vl)); // N-90 FILM-FOG-20261205
   if(const FString Fd=Taker&&FS47TakenPrint::On()?Taker->FoundLineFor(Id):FString();!Fd.IsEmpty())Rows.Add(S47Kit::Text(Fd)); // PRINT-TAKEN-20261205
  }
  const TWeakPtr<uint8> Guard=Life;
@@ -1012,6 +1014,13 @@ bool FS47DarkroomWall::SelfTest(TArray<FString>& Lines)
    TEXT("never over the safelight switch or within 30 cm of it; clear of it, anywhere"));
   FS47AlbumShot S;S.Place=TEXT("Baca lease");S.Clock=3600.*25+12*60;S.Grade=-1;
   const FString Plain=LookLine(S);S.Grade=2;const FString Graded=LookLine(S);S.Place.Empty();
+  {// N-90 FILM-FOG-20261205: a veiled print says so on the wall; the switch at 0 is the plain line
+   FS47AlbumShot V=S;V.bVeiled=true;
+   IConsoleVariable* Fog=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.body.FilmFog"));const int32 FogWas=Fog?Fog->GetInt():1;
+   const FString Said=LookLine(V);
+   bool bOff=true;if(Fog){Fog->Set(0,ECVF_SetByCode);bOff=LookLine(V)==LookLine(S);Fog->Set(FogWas,ECVF_SetByCode);}
+   Check((!FS47Album::FogOn()||(Said.EndsWith(TEXT(" / FOGGED"))&&Said.StartsWith(LookLine(S))&&!FS47Album::VeilLine(true).IsEmpty()))&&bOff&&FS47Album::VeilLine(false).IsEmpty(),TEXT("N-90: a veiled print says FOGGED on the wall, and the line under it; unveiled or switched off, the line is as before"));
+  }
   Check(Plain.StartsWith(TEXT("Baca lease, "))&&Plain.Contains(TEXT("01:12"))&&(!S47PhotoLoop::Grade()||Graded.EndsWith(TEXT(" / CLEAR")))&&LookLine(S).StartsWith(TEXT("SARO, ")),
    TEXT("a print looked at on the wall says where, when and its grade, as the album does"));
  }

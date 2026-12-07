@@ -165,6 +165,8 @@ public:
 	bool MoonDrawsTexture() const;
 	/** Where the moon's disc is drawn (Unreal, world), if it is drawn now. */
 	bool MoonWorld(FVector& Out) const;
+	/** N92-NIGHT-CLOUD-LIGHT-20261205: the way to the moon's disc from the eye (Unreal, world, unit), if it is drawn now (the sky group's turn included). */
+	bool MoonWorldDir(FVector& Out) const;
 	/** meteorNow(): a shooting star now, unless one is crossing already. */
 	void MeteorNow();
 	/** Tests (-S47Meteor with -S47MeteorAim): the shooting star now starts where Dir points (the sky's terms). */

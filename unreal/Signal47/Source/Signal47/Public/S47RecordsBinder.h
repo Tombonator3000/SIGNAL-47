@@ -50,6 +50,7 @@ namespace S47Binder
   int32 Number=0; FString Title,Stage,Body; int32 Opened=0,Latest=0; bool bAtMarks=false;
   FString Name,Suggest; bool bFiled=false;
   TArray<int32> Others,TakeOut; TArray<bool> OthersBeside;
+  bool bNew=false; // STUDY-20261205 (N-74b): UNKNOWN 0 (Number 0, never named or filed), new in INDEX until its page is read
  };
  struct FSource
  {

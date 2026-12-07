@@ -1,9 +1,15 @@
+#include "S47EyeAdapt.h"
 #include "S47DevFreeform.h"
 #include "S47NightPage.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
 #include "S47Aftermath.h"
+#include "S47FieldSamples.h"
+#include "S47Nosebleed.h"
 #include "S47AlienAgenda.h"
+#include "S47UfoTropes.h"
+#include "S47Dossier.h"
+#include "S47Geo.h"
 #include "S47CalicheAccess.h"
 #include "S47CaseFieldTests.h"
 #include "S47DevEvents.h"
@@ -29,6 +35,7 @@
 #include "S47Flashlight.h"
 #include "S47FloodProbe.h"
 #include "S47Flow.h"
+#include "S47Fatigue.h"
 #include "S47Freeform.h"
 #include "S47Tape.h"
 #include "S47Story.h"
@@ -432,6 +439,27 @@ void FS47DevFreeform::AddDirector(FS47DevEvents& E)
   Al->DevStoodAhead(15.);
   Tell(true,TEXT("Raise the camera over open ground and take a photograph: someone small stands 15 m ahead. Develop it at SARO."),8);
  });
+ // STOOD-FINALE-20261205 (N-80, s47.photo.StoodFinale): the last print of the month
+ AddDev(E,Orbs,TEXT("Photo: the last print, someone where you stood"),TEXT("the next free frame is the departure's print: the small figure 40 m ahead of the lens, facing it, whatever the night, hour and week's quota; the one print a night is kept; log: S47: album: the last print"),[this]
+ {
+  FS47Album* Al=M&&M->Night?M->Night->Album.Get():nullptr;
+  if(!Al||!M->FieldCamera){Tell(false,TEXT("Freeform only: no camera"));return;}
+  if(Al->Left()<=0){Tell(false,TEXT("no film left"));return;}
+  M->FieldCamera->bHave=true;M->FieldCamera->Sync();
+  Al->DevStoodAhead(40.);Al->bDevFinale=true;
+  Tell(true,TEXT("Raise the camera over open ground and take a photograph: someone small stands 40 m ahead. Develop it at SARO."),8);
+ });
+ // N-90 FILM-FOG-20261205 (s47.body.FilmFog): the film under the body's dose
+ AddDev(E,Orbs,TEXT("Photo: the film fogged by the body"),TEXT("the next free frame is taken as if you had come to hours ago: veiled over the whole frame, its grade one step lower (never below FAINT); s47.body.FilmFog must be 1 (log: S47: photo: veiled by the body (grade Clear -> Fair)); develop it, the back says FOGGED and the wall line says Veiled over the whole frame"),[this]
+ {
+  FS47Album* Al=M&&M->Night?M->Night->Album.Get():nullptr;
+  if(!Al||!M->FieldCamera){Tell(false,TEXT("Freeform only: no camera"));return;}
+  if(!FS47Album::FogOn()){Tell(false,TEXT("s47.body.FilmFog is 0: the film is as before"));return;}
+  if(Al->Left()<=0){Tell(false,TEXT("no film left"));return;}
+  M->FieldCamera->bHave=true;M->FieldCamera->Sync();
+  Al->bDevVeil=true;
+  Tell(true,TEXT("Take a photograph and develop it at SARO: it is FOGGED, a step lower."),8);
+ });
  AddDev(E,Orbs,TEXT("In the dark among the antennas"),TEXT("21:00, the same event at night"),[Orb]{Orb(21,23.2,TEXT("The low lights in the dark. They flee at 7 m."));});
  // AGENDA2-EYES-AWAY-20261124: one of them away from the station, out on the land, now, where you are (FS47SkyVisitors::DevEyesAway)
  E.AddFreeform(Orbs,TEXT("Somewhere on the land, searching"),TEXT("now, where you are: one low light sweeping over the nearest place in sight, 120 to 1400 m off"),[this]
@@ -627,6 +655,26 @@ void FS47DevFreeform::AddIndoors(FS47DevEvents& E)
   const FString Said=S47SaroDisturbed::DevNow(M);
   Tell(Said.StartsWith(TEXT("Laid"))||Said.StartsWith(TEXT("Owed")),Said,8);
  });
+ // N-82 (s47.body.WakeAtMinute): when a rest from now through the next 24 hours would be broken for the take's echo
+ E.AddFreeform(G,TEXT("Echo wake: when"),TEXT("reads out the minute a taking will wake you at, if one is owed (rest at the station or on the cot; s47.body.WakeAtMinute)"),[this]
+ {
+  auto* F=Session();
+  if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
+  const double At=F->Aftermath->EchoDue();
+  const double W=S47SaroDisturbed::EchoWakeAt(At,F->Clock(),F->Clock()+86400.,true);
+  if(W<0){Tell(false,At>0?FString(TEXT("An echo is owed but no rest in the next day reaches it, or the switch is off")):FString(TEXT("No taking owes an echo")),6);return;}
+  const int32 Secs=int32(FMath::Fmod(W,86400.));
+  Tell(true,FString::Printf(TEXT("A rest would break at %02d:%02d:%02d, 150 game-seconds before the minute"),Secs/3600,((Secs/60)%60)==47?48:(Secs/60)%60,((Secs%60))),8);
+ });
+ // N-86 (s47.body.SleepWalk): the next rest at the station through 02:30 to 04:00 ends at the hall door, whatever the taking and the week
+ E.AddFreeform(G,TEXT("Body: sleepwalk tonight"),TEXT("the next rest at SARO through 02:30-04:00 (rest from 23:00) wakes you standing at the hall door, your own prints behind you (s47.body.SleepWalk)"),[this]
+ {
+  auto* F=Session();
+  if(!F){Tell(false,TEXT("Freeform only"));return;}
+  if(!S47SaroDisturbed::SleepWalkOn()){Tell(false,TEXT("s47.body.SleepWalk is 0"),6);return;}
+  F->DevSleepWalk();
+  Tell(true,TEXT("Armed: rest at the station from 23:00 to the morning. No echo wake may be owed in that rest, and no other thing of the room may stand tonight."),8);
+ });
  // TOM-1127-10 (S47SaroVisited): the next return to SARO lays two, whatever the night and the dice, after five seconds out of the building
  E.AddFreeform(G,TEXT("Someone was here: next return"),TEXT("leave the building a few seconds and come back: a light or a door not as you left it (s47.saro.SomeoneWasHere)"),[this]
  {
@@ -779,6 +827,27 @@ void FS47DevFreeform::AddSites(FS47DevEvents& E)
    });
   });
  }
+ // N-79 (s47.tension.LeaveYours): the leaving over the place they followed most. Four made-up follows at one place on 254 stand in for the log for this
+ // one show (the real log is set back after, nothing frozen); the log line says "bearing 254". 0 on the cvar: 305.
+ E.AddFreeform(TEXT("Sky"),TEXT("Crew leaves over your place (N-79)"),TEXT("night 30, 01:30, the yard: as the leaving above, but out over the place they followed you most (here a made-up one on 254); s47.tension.LeaveYours"),[this]
+ {
+  FStage Stage;Stage.Day=S47AlienAgenda::LastNight;Stage.From=1.5;Stage.To=5.5;Stage.Area=TEXT("saro");
+  Stage.Where=[]{return Yard();};
+  Go(Stage,[this]
+  {
+   TArray<S47Dossier::FStudy>& Log=S47UfoTropes::Routes().Study;
+   const TArray<S47Dossier::FStudy> Was=Log;
+   Log.Reset();
+   {const double R=FMath::DegreesToRadians(254.);
+    for(int32 I=0;I<4;++I){S47Dossier::FStudy F;F.Night=16+I;F.Clock=(16+I)*86400.+80000.;F.Kind=S47Dossier::EStudy::Lamp;F.bAt=true;F.RoadX=S47Geo::SARO_IN_ROAD.X+FMath::Sin(R)*3200.;F.RoadZ=S47Geo::SARO_IN_ROAD.Z-FMath::Cos(R)*3200.;F.Place=TEXT("the place");Log.Add(F);}}
+   FVector Aim;const bool bOk=M->SkyVisitors&&M->SkyVisitors->StartAgendaShow(1,true,&Aim);
+   const int32 UsedDeg=bOk?S47AlienAgenda::NoFortySevenDeg(M->SkyVisitors->LeaveBearingNow(false)):0; // what the show used (a frozen one wins), read before the log is set back
+   Log=Was;
+   if(!bOk){Tell(false,TEXT("Only at SARO or on the road in Freeform."));return;}
+   AimAt(Aim);
+   Tell(true,FString::Printf(TEXT("The lights gather and go out over %03d%s. Look along the line."),UsedDeg,S47Tension::LeaveYoursOn()?TEXT(", by the place they followed most"):TEXT(" (s47.tension.LeaveYours is 0, as before)")),8);
+  });
+ });
  // FX-LIFT-SKY-20261125: the before and after for pictures; run one of the above, then flip this while it is up (nothing kept)
  E.AddFreeform(TEXT("Sky"),TEXT("FX lift: sky glow on / off (s47.fx.SkyGlow)"),TEXT("anywhere; flips the Niagara glow on every sky and formation light (1 the lift, 0 the sprites alone, as before)"),[this]
  {
@@ -1141,6 +1210,20 @@ void FS47DevFreeform::AddTaken(FS47DevEvents& E)
    FStage Stage;Stage.Day=10;Stage.From=22.5;Stage.To=23.;Stage.Area=TEXT("road");Stage.Where=[At]{return At;};Stage.Yaw=UE_DOUBLE_PI;
    Go(Stage,[this,Id]{Tell(true,FString::Printf(TEXT("A survey of 14 readings was kept at %s on night 9. Walk toward the place with the lamp on and the counter up."),*Id));});
   });
+  // N-81 (s47.hive.SaroSurvey): your survey laid out in stones on SARO's gravel, by the control room's door. Night 23, 22:30, at the yard.
+  E.AddFreeform(GW,TEXT("Counter: your survey on SARO's gravel (night 23)"),TEXT("night 23, 22:30, SARO yard: a 14-reading survey is kept and laid in small stones by the control room's door; walk out with the lamp; log: S47: hive: the player's survey laid out on SARO's gravel (14 readings, night 23)"),[this]
+  {
+   auto* F=Session();if(!F||!F->Happenings||!F->Places){Tell(false,TEXT("Freeform only"));return;}
+   if(!S47Hive::SaroSurveyOn()){Tell(false,TEXT("s47.hive.SaroSurvey is 0 (or SurveyCopy / MemoryGrow / PlaceMemory): no stones are laid"));return;}
+   FString Id;FVector2D At;
+   if(!F->Happenings->DevSurveyCopy(Id,At)){Tell(false,TEXT("no place on the land"));return;}
+   FStage Stage;Stage.Day=23;Stage.From=22.5;Stage.To=23.;Stage.Area=TEXT("saro");Stage.Where=[]{return Yard();};Stage.Yaw=UE_DOUBLE_PI;
+   Go(Stage,[this]
+   {
+    auto* G=Session();
+    Tell(G&&G->Places&&G->Places->LaySaroSurvey(G->Clock(),FS47FreeformSession::NightOf(G->Clock())),TEXT("The survey lies in stones on the gravel by the control room's door. Walk out with the lamp on."));
+   });
+  });
   for(const FWakeLine& L:WakeLines)
   {
    const FWakeLine Line=L;
@@ -1226,6 +1309,12 @@ void FS47DevFreeform::StartFieldTest(int32 Test)
 void FS47DevFreeform::AddAfter(FS47DevEvents& E)
 {
  static const TCHAR* const G=TEXT("Afterwards and leads");
+ // N-91 BODY-BUDGET-20261205 (s47.body.Budget): tonight's body budget after a taking
+ E.AddFreeform(G,TEXT("Body budget tonight (N-91)"),TEXT("the nights T+1 to T+3 after a taking: how many body beats were told tonight of the cap (2, 2, 1), which, whether a slot is kept for the echo, and which felt channels are on; log \"S47: body budget:\""),[this]
+ {
+  auto* F=Session();if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
+  Tell(true,TEXT("Body budget: ")+F->Aftermath->BudgetReadout(),10);
+ });
  E.AddFreeform(G,TEXT("The ringing comes back (N-63)"),TEXT("Taken last night, dead air now: within 3 s the high ringing again, 4 s, softer; log \"S47: body: the ringing again\""),[this]
  {
   auto* F=Session();if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
@@ -1267,6 +1356,19 @@ void FS47DevFreeform::AddAfter(FS47DevEvents& E)
  {
   auto* F=Session();if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
   Tell(true,TEXT("Body: ")+F->Aftermath->BodyReadout(),8);
+ });
+ // N-84 THIN-SLEEP-20261205 (s47.body.ThinSleep)
+ E.AddFreeform(G,TEXT("Sleep: how thin at SARO now (s47.body.ThinSleep)"),TEXT("the scar tonight and what a six-hour sleep leaves in the chair, on the cot and at the motel. Use Taken: waking in town, rest to the evening, open the rest at SARO: the bed says \"thin sleep\"; the motel as before; 0 as before"),[this]
+ {
+  auto* F=Session();if(!F||!F->Fatigue){Tell(false,TEXT("Freeform only"));return;}
+  Tell(true,TEXT("Sleep: ")+F->Fatigue->ThinReadout(),8);
+ });
+ // N-85 s47.body.LightEyes: the dark after the light. Taken an hour ago tonight, then step from the lit control room into the yard.
+ E.AddFreeform(G,TEXT("Eyes: the dark after"),TEXT("taken an hour ago: the eyes take 18 s instead of 6 to open in the dark. Step out of the lit control room and wait"),[this]
+ {
+  auto* F=Session();if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
+  F->Aftermath->TestDice(1.f,1.f);F->Aftermath->AfterTaken(0,F->Clock()-3600.);F->Aftermath->TestDice(-1.f,-1.f);
+  Tell(true,FString::Printf(TEXT("Eyes: scar %.1f (s47.body.LightEyes). Out of the lit room the dark stays black for about 18 s."),S47EyeAdapt::ScarOf(F->Aftermath->TakenOn(),FS47FreeformSession::NightOf(F->Clock()),F->Aftermath->BodyFloor())),8);
  });
  E.AddFreeform(G,TEXT("A cow gone from the pasture"),TEXT("the next morning at 08:30, at the pasture"),[this]
  {
@@ -1351,6 +1453,40 @@ void FS47DevFreeform::AddAfter(FS47DevEvents& E)
  {
   const int32 Now=S47FxLift::Flip(TEXT("s47.body.DarkAfter"));
   Tell(Now>=0,Now>0?FString(TEXT("Dark after ON: the nights after a taking the dark outside is hard to bear.")):FString(TEXT("Dark after OFF: the dark outside is a small unease only.")));
+ });
+ // N-83 (s47.dread.PlaceGap): the place they were taken from keeps taking minutes
+ E.AddFreeform(G,TEXT("The place keeps minutes (N-83)"),TEXT("taken here last night if no taking's place is live: the clock jumps 3-6 min now, the OPS clock stands at the minute before; log on to OPS to measure it. Real run: Taken: waking in town, rest to the next evening, go back to the place after 22:00"),[this]
+ {
+  auto* F=Session();if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
+  const bool bJump=F->Aftermath->DevPlaceGap();
+  Tell(bJump,FString::Printf(TEXT("%s (%s)"),bJump?TEXT("Minutes gone here. Log on to OPS to see the clock it stopped at."):TEXT("Nothing"),*F->Aftermath->PlaceReadout()),8);
+ });
+ // N-87 (s47.body.WatchSlow): the watch on the screen loses minutes after a taking
+ E.AddFreeform(G,TEXT("Body: the watch slow (s47.body.WatchSlow)"),TEXT("1 the two nights after a taking, from 18:00, the watch on the screen loses 3 minutes an hour (12 at most; the truck dash stays right) and six seconds at OPS sets it; 0 shows the real clock. Pressing this makes it slow now if no taking is live. Real run: Taken: waking in town, rest to 22:00 next evening, read the watch against the OPS clock, sit at OPS"),[this]
+ {
+  auto* F=Session();if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
+  const bool bSlow=F->Aftermath->DevWatchSlow();
+  Tell(bSlow,FString::Printf(TEXT("%s (%s)"),bSlow?TEXT("Body: the watch is slow now. Sit at OPS for six seconds to set it."):TEXT("Nothing"),*F->Aftermath->WatchReadout()),8);
+ });
+ // N-89 (s47.ufo.CompassBack): the needle leans to the place they were taken from
+ E.AddFreeform(G,TEXT("The needle leans to the place (N-89)"),TEXT("as if taken 1.5 km south-west of here last night, for ten minutes: with no real pull near, the dash compass and the magnetometer's needle lean slowly (25 s, up to 54 degrees) toward it, with a steady sway. Real run: Taken: waking in town, rest to the next evening, stand at SARO with the magnetometer or sit in the truck. Log: S47: ufo: the needle leans to where they took the player"),[this]
+ {
+  const bool bOk=S47UfoTropes::PlaceLeanNow(M);
+  Tell(bOk,bOk?TEXT("The place is 1.5 km south-west for ten minutes. Hold the magnetometer, or drive: the needle leans there within 25 s."):TEXT("Nothing: the switch is 0, or no road place here"),8);
+ });
+ // N-88 (s47.body.HairOut): hair where the head lay; a jar of it; cut or shed at the bench; Dr. Ward's question
+ E.AddFreeform(G,TEXT("Body: hair where the head lay (N-88)"),TEXT("as if taken last night: the wake-up line now, a hair jar in the kit for 60 h, the bench reads it cut (night free for a study, N-74) or shed, and Dr. Ward asks who cut it. Use Taken: waking in town, then take a sample, put the jar on the TEST LAB bench"),[this]
+ {
+  auto* F=Session();if(!F||!F->Aftermath||!F->IndoorDread){Tell(false,TEXT("Freeform only"));return;}
+  if(!S47Samples::HairOn()){Tell(false,TEXT("s47.body.HairOut is 0"));return;}
+  const double Clock=F->Clock();
+  if(F->Aftermath->TakenOn()<=0)F->Aftermath->AfterTaken(0,Clock-86400.);
+  const FString Key=FString::Printf(TEXT("taken-%d-%d"),F->Day(),int32(Clock-86400.)); // as if taken a day ago: its hair is still on the pillow and in the kit
+  if(!F->HasFinding(Key))F->RecordEvidence(Key,S47Nosebleed::Line());
+  F->IndoorDread->DevHairWake();
+  S47Body::WakeBegin(F->Clock()); // N-91: a waking of its own (the night's count still holds: see "Body budget tonight")
+  F->IndoorDread->Slept(6*3600.);
+  Tell(true,FString::Printf(TEXT("Taken %d nights ago. The sample kit now takes hair as well as blood (60 h). Bench: %s."),FMath::Max(0,FS47FreeformSession::NightOf(Clock)-F->Aftermath->TakenOn()),S47UfoTropes::StudyTaken(FS47FreeformSession::NightOf(Clock))?TEXT("shed (tonight is had)"):TEXT("cut (takes the night)")),8);
  });
  // What has no line of its own, and why: said here rather than left out.
  static const TCHAR* const Not=TEXT("No line of their own, and why");
@@ -2289,6 +2425,12 @@ void FS47DevFreeform::AddLand(FS47DevEvents& E)
  {
   const FString Why=S47DreadPrinter::DevNotesPrint(M);
   Tell(Why.IsEmpty(),Why.IsEmpty()?FString(TEXT("The printer ran by itself. Go to the printer by RX bank 3 and tear off the sheet.")):Why,6);
+ });
+ // N-77 (s47.dread.PrinterSubject): the month's sheet now, with the study log's rows (run a Study line above first); then tear it off at the printer
+ E.AddFreeform(K,TEXT("printer: the month, with you as the subject"),TEXT("now, any night or hour: the control room printer holds the month's sheet with one row per study-log entry (CLASS SUBJECT, OPERATOR LAMP/ROUTE/MARK ...); tear it off by RX bank 3; log 'S47: dread printer: F10, the month's sheet'"),[this]
+ {
+  const FString Why=S47DreadPrinter::DevMonthPrint(M);
+  Tell(Why.IsEmpty(),Why.IsEmpty()?FString(TEXT("The sheet waits in the printer. Go to RX bank 3 and tear it off.")):Why,6);
  });
  E.AddFreeform(K,TEXT("Sleep on a cot, where you are"),TEXT("until morning; whatever comes by wakes you"),[SleepUntilMorning]{SleepUntilMorning(FS47FreeformSession::ERest::Field,TEXT("A night on the cot."));});
 }

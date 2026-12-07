@@ -8,6 +8,30 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Flettet for levering, ikke bygd: N-74 til N-92
+
+Samlegrenen `claude/batch-pqrst-20261207` fletter batch-pq og batch-rst inn på D312. Disse punktene kommer med i denne leveringen. Ingenting er installert eller spilt ennå; leveringen trenger gate, pakking og installert røyktest. Linjene sier hva spilleren skal merke.
+
+- N-74: én studielogg og én port for alle «du blir studert»-hendelsene, og binderen har en mappe der saken er deg (UNKNOWN 0).
+- N-75: Wards vurdering og ROUTING 7 skriver deg inn som kilde.
+- N-76: ute i mørket uten lykt blir du ikke ført i nattarket.
+- N-77: natt 29-arket er måneden der du var saken, med dine egne minutter.
+- N-78: lokkemerket på kartet får en prikk du ikke laget, og de lærer trikset.
+- N-79: natt 30 drar de ut langs peilingen der du ble fulgt mest.
+- N-80: på avreisen står noen på stedet du fotograferte fra.
+- N-81: målingen din ligger i steiner på SARO-grusen natt 22 og senere.
+- N-82: du våkner på minuttet du ble tatt natta før.
+- N-83: der du ble tatt, forsvinner 3 til 6 minutter igjen.
+- N-84: på SARO sover du tynt og må velge mellom stolen og motellet.
+- N-85: øynene bruker lengre tid på mørket etter en bortføring.
+- N-86: én gang våkner du ved ytterdøra med egne spor i støvet.
+- N-87: uret ditt mister minutter og stilles ved OPS.
+- N-88: hår der hodet lå, og Ward spør hvem som klippet det.
+- N-89: kompassnåla lener seg mot stedet du ble tatt.
+- N-90: bilder tatt mens kroppen leser over bakgrunnen får et grått slør.
+- N-91: kroppen har et felles budsjett for ettervirkningene av en bortføring.
+- N-92: nattskyene lyses av månen over et svakt himmelgløds, ikke oransje.
+
 ## Caliche Night Shift 0.9.311
 
 Installert 7. desember fra `60711740e` på `codex/caliche-originalbutikk`. Posen i den fulle butikkbøtta kan knytes, bæres, settes ned, plukkes opp og kastes i containeren ved pumpene. Containeren står der hver natt. Natt 3 beholder bankingen, svaret og messingsjetongen. Butikken har tydeligere vareflater, mørkeblå prisskinner på originalreolen og bedre klaring ved bøtta. [Spillerbilder og visuelle prøver](../Design/World/CalicheNightShift/Soppelrunde/README.md)

@@ -1,8 +1,11 @@
 // core/album.ts
 #include "S47Album.h"
+#include "S47Body.h" // N-91 (s47.body.Budget)
+#include "S47UfoTropes.h" // STUDY-20261205 (N-74a)
 #include "S47PhotoOwn.h"
 #include "S47PhotoLoop.h"
 #include "S47PhotoGaze.h"
+#include "S47GeigerSurvey.h"
 
 #include "CollisionQueryParams.h"
 #include "Components/PrimitiveComponent.h"
@@ -52,18 +55,58 @@ FS47Album::FS47Album(FS47AlbumDeps InD) : D(MoveTemp(InD))
 
 namespace S47AlbumStood
 {
-	TAutoConsoleVariable<int32> CvStoodThere(TEXT("s47.photo.StoodThere"), 1, TEXT("STOOD-THERE-20261205 (N-66): 1 from night 8, after 22:00, a free frame taken 6 to 40 m ahead of a place where an earlier night's frame was taken (same scene, the old lens in the clear) keeps the small figure on that very spot, facing the lens, on the film only. Week 2 and 3 once a week, week 4 on twice; not in the frame the random edge figure is in. Saved. 0: exactly as before."));
+	TAutoConsoleVariable<int32> CvStoodThere(TEXT("s47.photo.StoodThere"), 1, TEXT("STOOD-THERE-20261205 (N-66): 1 from night 8, after 22:00, a free frame taken 6 to 60 m ahead of a place where an earlier night's frame was taken (same scene, the old lens in the clear) keeps the small figure on that very spot, facing the lens, on the film only. Week 2 and 3 once a week, week 4 on twice; not in the frame the random edge figure is in. Saved. 0: exactly as before."));
+	TAutoConsoleVariable<int32> CvStoodFinale(TEXT("s47.photo.StoodFinale"), 1, TEXT("STOOD-FINALE-20261205 (N-80): 1 from 22:00 at SARO, the first free frame taken while the leaving is under way keeps the small figure on the nearest old place where the player took a frame (6 to 60 m inside the frame; else the place most frames were taken from, if it is well in frame), without the week's quota. Once a night, saved. 0: as s47.photo.StoodThere alone."));
 	/** FS47FreeformSession::NightOf, without the whole session. */
 	int32 NightAt(double Clock) { return FMath::Max(1, int32(FMath::FloorToDouble((Clock - 8 * 3600.) / 86400.)) + 1); }
 }
 
+namespace S47AlbumFog
+{
+	TAutoConsoleVariable<int32> CvFilmFog(TEXT("s47.body.FilmFog"), 1, TEXT("FILM-FOG-20261205 (N-90): 1 a frame taken while the body still reads over the background after a taking (N-64, about the first forty hours) is developed veiled over the whole frame, the edges too, and its grade one step lower (never below FAINT, never twice), so the claim pays less. Said on the print's back and the darkroom wall. 0: exactly as before."));
+}
+bool FS47Album::FogOn() { return S47AlbumFog::CvFilmFog.GetValueOnGameThread() != 0; }
+bool FS47Album::VeilsAt(float Dose, bool bOn) { return bOn && FMath::IsFinite(Dose) && Dose >= FogAt; }
+int32 FS47Album::VeilGrade(int32 Grade, float Dose, bool bAlready, bool bOn)
+{
+	if (!VeilsAt(Dose, bOn) || bAlready || Grade <= S47PhotoLoop::GradeFaint) return Grade;
+	return Grade - 1;
+}
+FString FS47Album::VeilTail(bool bVeiled) { return bVeiled && FogOn() ? FString(TEXT(" / FOGGED")) : FString(); }
+FString FS47Album::VeilLine(bool bVeiled) { return bVeiled && FogOn() ? FString(TEXT("Veiled over the whole frame, the edges too.")) : FString(); }
+bool FS47Album::StoodFinaleOn() { return S47AlbumStood::CvStoodFinale.GetValueOnGameThread() != 0; }
+bool FS47Album::StoodFinaleNow(double Hour, bool bDeparting) { return bDeparting && (Hour >= 22.0 || Hour < 6.0); }
+bool FS47Album::StoodFinaleSpent(bool bFinal, bool bDev, bool bFigureInFrame) { return bFinal && !bDev && bFigureInFrame; }
+
+TOptional<FS47Album::FStood> FS47Album::StoodCommon(const TArray<FS47AlbumShot>& Shots, const FString& Scene, const FVector& NowEye, int32 Night)
+{
+	// the 10 m cell most frames were taken in (the latest eye in it), 6 to 60 m off; the projection is the caller's
+	TMap<FIntPoint, int32> Count; TMap<FIntPoint, const FS47AlbumShot*> Latest;
+	for (const FS47AlbumShot& S : Shots)
+	{
+		if (!S.Pose.IsSet() || !S.Pose->Valid() || S.Pose->Scene != Scene || !S.Enlarged.IsEmpty() || S.bUnavailable || S.bInTrail) continue;
+		if (S47AlbumStood::NightAt(S.Clock) >= Night) continue;
+		const FIntPoint Cell(FMath::FloorToInt(S.Pose->Eye.X / 10.0), FMath::FloorToInt(S.Pose->Eye.Z / 10.0));
+		Count.FindOrAdd(Cell)++;
+		const FS47AlbumShot*& L = Latest.FindOrAdd(Cell);
+		if (!L || S.Clock > L->Clock) L = &S;
+	}
+	FIntPoint Top(0, 0); int32 TopN = 0;
+	for (const TPair<FIntPoint, int32>& P : Count) if (P.Value > TopN || (P.Value == TopN && (P.Key.X < Top.X || (P.Key.X == Top.X && P.Key.Y < Top.Y)))) { Top = P.Key; TopN = P.Value; }
+	if (!TopN) return {};
+	const FS47AlbumShot* S = Latest[Top];
+	const double Dist = FVector(S->Pose->Eye.X - NowEye.X, 0, S->Pose->Eye.Z - NowEye.Z).Size();
+	if (Dist < 6.0 || Dist > 60.0) return {};
+	return FStood{ S->Pose->Eye, S47AlbumStood::NightAt(S->Clock), Dist };
+}
+
 bool FS47Album::StoodOn() { return S47AlbumStood::CvStoodThere.GetValueOnGameThread() != 0; }
 
-TOptional<FS47Album::FStood> FS47Album::StoodPick(const TArray<FS47AlbumShot>& Shots, const FString& Scene, const FVector& NowEye, const FVector& NowForward, double HalfFovDeg, int32 Night, double Hour, int32 UsedWeek, int32 UsedN)
+TOptional<FS47Album::FStood> FS47Album::StoodPick(const TArray<FS47AlbumShot>& Shots, const FString& Scene, const FVector& NowEye, const FVector& NowForward, double HalfFovDeg, int32 Night, double Hour, int32 UsedWeek, int32 UsedN, bool bFinale)
 {
 	if (Night < 8 || !(Hour >= 22.0 || Hour < 6.0) || Scene.IsEmpty()) return {};
 	const int32 Week = (Night - 1) / 7 + 1;
-	if (Week < 2 || (UsedWeek == Week && UsedN >= (Week >= 4 ? 2 : 1))) return {};
+	if (!bFinale && (Week < 2 || (UsedWeek == Week && UsedN >= (Week >= 4 ? 2 : 1)))) return {}; // STOOD-FINALE-20261205: the leaving's print keeps no quota
 	const FVector Fwd = FVector(NowForward.X, 0, NowForward.Z).GetSafeNormal();
 	TOptional<FStood> Best;
 	for (const FS47AlbumShot& S : Shots)
@@ -74,7 +117,8 @@ TOptional<FS47Album::FStood> FS47Album::StoodPick(const TArray<FS47AlbumShot>& S
 		const FVector Flat(S.Pose->Eye.X - NowEye.X, 0, S.Pose->Eye.Z - NowEye.Z);
 		const double Dist = Flat.Size();
 		if (Dist < 6.0 || Dist > 60.0 || FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Flat / Dist, Fwd), -1.0, 1.0))) > HalfFovDeg) continue; // inside the frustum's width
-		if (!Best || Then > Best->Night) Best = FStood{ S.Pose->Eye, Then, Dist };
+		// the leaving's print takes the nearest place, the N-66 frame the latest night
+		if (!Best || (bFinale ? Dist < Best->Dist : Then > Best->Night)) Best = FStood{ S.Pose->Eye, Then, Dist };
 	}
 	return Best;
 }
@@ -153,20 +197,39 @@ FS47AlbumShot FS47Album::Expose()
 	// STOOD-THERE-20261205 (s47.photo.StoodThere): the figure on the player's own old footprint comes before the dice, and then the dice
 	// do not roll for this frame
 	TOptional<FVector> GhostAt;
-	bool bStood = false;
-	if (!bFace && F && D.GhostGround && StoodOn())
+	const bool bDevF = bDevFinale; bDevFinale = false;
+	bool bStood = false, bLast = false;
+	int32 StoodNight = 0; // STUDY-20261205: the night the lens stood there (0: F10's)
+	const int32 NightNow = S47AlbumStood::NightAt(Clock);
+	// STOOD-FINALE-20261205 (s47.photo.StoodFinale): the first frame of the leaving, at SARO, once a night
+	const bool bFin = !bFace && (bDevF || (StoodFinaleOn() && Data.StoodFinale != NightNow && D.Departure && D.Web && D.Web->Area() == TEXT("saro") && StoodFinaleNow(Day / 3600.0, D.Departure())));
+	// STUDY-20261205 (N-74a, s47.study.OneGate): N-66's figure not on a night something else has already studied the player (F10's figure aside);
+	// the last print (N-80) is never held by the gate
+	const bool bStoodFree = StoodOn() && (DevStoodEye.IsSet() || !S47UfoTropes::StudyTaken(NightNow));
+	if (!bFace && F && D.GhostGround && (bStoodFree || bFin))
 	{
 		const FS47Cam SCam = PhotoCam();
 		const double HalfH = FMath::RadiansToDegrees(FMath::Atan(FMath::Tan(FMath::DegreesToRadians(SCam.Fov) / 2) * SCam.Aspect));
-		TOptional<FStood> Pick = StoodPick(Data.Shots, D.Web ? D.Web->Area() : FString(), SCam.Pos, SCam.Forward, HalfH, S47AlbumStood::NightAt(Clock), Day / 3600.0, Data.StoodWeek, Data.StoodN);
+		TOptional<FStood> Pick = StoodPick(Data.Shots, D.Web ? D.Web->Area() : FString(), SCam.Pos, SCam.Forward, HalfH, S47AlbumStood::NightAt(Clock), Day / 3600.0, Data.StoodWeek, Data.StoodN, bFin);
+		if (bFin && !Pick && !DevStoodEye)
+		{
+			// no place in the frustum's width: the place most frames were taken from, if the lens sees it (6 to 60 m, well inside the frame); else the next frame tries
+			Pick = StoodCommon(Data.Shots, D.Web ? D.Web->Area() : FString(), SCam.Pos, NightNow);
+			if (Pick)
+			{
+				const FS47Projection Q = F->Project(FVector(Pick->Eye.X, Pick->Eye.Y - 1.6, Pick->Eye.Z));
+				if (!Q.bFront || Q.U < 0.05 || Q.U > 0.95 || Q.V < 0.05 || Q.V > 0.95) Pick.Reset();
+			}
+		}
 		if (DevStoodEye) { Pick = FStood{ *DevStoodEye, 0, FVector::Dist(FVector(DevStoodEye->X, 0, DevStoodEye->Z), FVector(SCam.Pos.X, 0, SCam.Pos.Z)) }; DevStoodEye.Reset(); }
 		if (Pick)
 		{
 			GhostAt = PlaceGhostAt(Pick->Eye, D.GhostGround());
 			if (GhostAt)
 			{
-				bStood = true;
-				UE_LOG(LogTemp, Display, TEXT("S47: album: on the film where the player stood on night %d (%.1f m)"), Pick->Night, Pick->Dist);
+				bStood = true; bLast = bFin; StoodNight = bFin ? 0 : Pick->Night; // (STUDY-20261205: the last print is not logged)
+				if (bFin) { UE_LOG(LogTemp, Display, TEXT("S47: album: the last print, someone where the player stood on night %d (%.1f m)"), Pick->Night, Pick->Dist); }
+				else { UE_LOG(LogTemp, Display, TEXT("S47: album: on the film where the player stood on night %d (%.1f m)"), Pick->Night, Pick->Dist); }
 			}
 		}
 	}
@@ -223,8 +286,14 @@ FS47AlbumShot FS47Album::Expose()
 			{ HmNight = HmAsked; HmGain = HmMk.Stage == S47HiveMark::EStage::Three ? .7f : .85f; }
 		}
 	}
-	if (bFace || !Imprint.IsEmpty() || HmNight > 0) O.Post = [Seed, Side, bFace, Imprint, HmNight, HmUv, HmRef, HmGain](TArray<FColor>& Raw, int32 W, int32 H)
+	// N-90 FILM-FOG-20261205: the dose is read once; the pixels and the flag both follow it
+	const float FogDose = bDevVeil ? FogAt : (D.BodyRead ? D.BodyRead() : 0.f);
+	// N-91 (s47.body.Budget): one photo penalty a frame: the veil only with steady hands (N-62's floor 0); the hands own the nights
+	const bool bVeilNow = FogOn() && !bFace && (bDevVeil || (VeilsAt(FogDose, true) && !(S47Body::BudgetOn() && S47Body::Shake() > 0)));
+	if (bFace || !Imprint.IsEmpty() || HmNight > 0 || bVeilNow) O.Post = [Seed, Side, bFace, Imprint, HmNight, HmUv, HmRef, HmGain, bVeilNow](TArray<FColor>& Raw, int32 W, int32 H)
 	{
+		// the veil: lifted blacks and flattened contrast over the whole frame, edges too, before the date stamp so that stays crisp
+		if (bVeilNow) for (FColor& C : Raw) { C.R = uint8(FMath::Clamp(FMath::RoundToInt(C.R * 0.7f + 63.f), 0, 255)); C.G = uint8(FMath::Clamp(FMath::RoundToInt(C.G * 0.7f + 63.f), 0, 255)); C.B = uint8(FMath::Clamp(FMath::RoundToInt(C.B * 0.7f + 63.f), 0, 255)); }
 		if (HmNight > 0) S47HiveMark::FilmPoint(Raw, W, H, HmUv, HmRef, HmGain);
 		if (bFace) S47FilmFace::FilmFace(Raw, W, H, Seed, Side);
 		if (!Imprint.IsEmpty()) US47FieldCamera::DataBack(Raw, W, H, Imprint);
@@ -240,12 +309,15 @@ FS47AlbumShot FS47Album::Expose()
 	TArray<FString> Odd, Names;
 	for (const FSeen& X : Seen) if (!X.S->Odd.IsEmpty()) Odd.AddUnique(X.S->Odd);
 	for (const FSeen& X : Seen) if (X.S->Odd.IsEmpty()) Names.Add(X.S->Name);
-	if (bStood && GhostAt && Odd.Contains(NOBODY))
+	if (bLast && GhostAt && StoodFinaleSpent(true, bDevF, Seen.ContainsByPredicate([](const FSeen& X) { return X.S->Name == TEXT("someone on the film only"); }))) Data.StoodFinale = NightNow; // the quota is not touched; the one print a night
+	else if (bStood && GhostAt && !bLast && Odd.Contains(NOBODY))
 	{
 		const int32 SWeek = (S47AlbumStood::NightAt(Clock) - 1) / 7 + 1;
 		Data.StoodN = Data.StoodWeek == SWeek ? Data.StoodN + 1 : 1; Data.StoodWeek = SWeek;
+		// STUDY-20261205 (N-74a): in the log of being studied (where the player is: N-43's ring), and the night is had; F10's frame is not
+		if (StoodNight > 0) S47UfoTropes::NoteStudy(S47AlbumStood::NightAt(Clock), S47Dossier::EStudy::Stood, Clock, nullptr, StoodNight, FString(), true);
 	}
-	else if (GhostAt && Odd.Contains(NOBODY)) Data.Ghosts++;
+	else if (GhostAt && !bLast && Odd.Contains(NOBODY)) Data.Ghosts++;
 	// "S-03 and B-12.", "Halley's comet, low in the south, and the truck."
 	const FString Main = Names.Num() ? FString::Join(Names, Names[0].Contains(TEXT(",")) ? TEXT(", and ") : TEXT(" and ")) + TEXT(".") : Snap.Mean < 15 && !Odd.Num() ? FString(S47PhotoOwn::EmptyCaption(S47PhotoOwn::LateTitle())) : FString();
 	// the print with the face is written about for that alone
@@ -306,6 +378,17 @@ FS47AlbumShot FS47Album::Expose()
 			Shot.Grade = S47PhotoGaze::Lift(Shot.Grade, true);
 			UE_LOG(LogTemp, Display, TEXT("S47: photo gaze %s: %s graded %s -> %s"), *Shot.GazeSeen, *Shot.Id, *S47PhotoLoop::GradeWord(Was), *S47PhotoLoop::GradeWord(Shot.Grade));
 		}
+	}
+	// N-90 FILM-FOG-20261205 (s47.body.FilmFog): the body still reads over the background (N-64): the film is veiled all over, its grade one step down
+	// (the claim's pay and what Dr. Ward reads go with the grade). After the gaze proof's lift; a face frame and a failed render are left alone.
+	if (bVeilNow && Snap.bRendered)
+	{
+		const float Dose = FogDose;
+		bDevVeil = false;
+		const int32 Was = Shot.Grade;
+		Shot.bVeiled = true;
+		Shot.Grade = Shot.Grade >= 0 && S47PhotoLoop::Grade() ? VeilGrade(Shot.Grade, Dose, false, true) : Shot.Grade;
+		UE_LOG(LogTemp, Display, TEXT("S47: photo: veiled by the body (grade %s -> %s)"), *S47PhotoLoop::GradeWord(Was), *S47PhotoLoop::GradeWord(Shot.Grade));
 	}
 	Data.Shots.Add(Shot);
 	// The saves have room for so many negatives: the oldest give theirs up.
@@ -582,6 +665,7 @@ void FS47Album::Restore(const S47J::FObj& V)
 			S.bExtraFrame = S47J::Bool(*O, TEXT("extraFrame")); // HORROR-IDEAS-20261106-10 (optional)
 			S.HiveMark = FMath::Clamp(S47J::Int(*O, TEXT("hm"), 0), 0, 30); // HIVE-MARK3-20261203 (optional)
 			S.GazeSeen = S47J::Str(*O, TEXT("gz")).Left(64); // PHOTO-GAZE-20261203 (optional)
+			S.bVeiled = S47J::Bool(*O, TEXT("veil")); // N-90 FILM-FOG-20261205 (optional)
 			if ((*O)->HasField(TEXT("grade"))) S.Grade = FMath::Clamp(S47J::Int(*O, TEXT("grade"), -1), -1, 3); // PHOTO-GRADE-20261124 (optional)
 			if (const S47J::FObj T = S47J::Obj(*O, TEXT("targets")))
 			{
@@ -594,7 +678,7 @@ void FS47Album::Restore(const S47J::FObj& V)
 			Data.Shots.Add(S);
 		}
 		Data.Ghosts = S47J::Int(V, TEXT("ghosts"), 0);
-		Data.StoodWeek = FMath::Clamp(S47J::Int(V, TEXT("stoodWeek"), 0), 0, 1000); Data.StoodN = FMath::Clamp(S47J::Int(V, TEXT("stoodN"), 0), 0, 1000); // STOOD-THERE-20261205 (optional)
+		Data.StoodWeek = FMath::Clamp(S47J::Int(V, TEXT("stoodWeek"), 0), 0, 1000); Data.StoodN = FMath::Clamp(S47J::Int(V, TEXT("stoodN"), 0), 0, 1000); Data.StoodFinale = FMath::Clamp(S47J::Int(V, TEXT("stoodFinale"), 0), 0, 1000000); // STOOD-FINALE-20261205 (optional) // STOOD-THERE-20261205 (optional)
 		if (const S47J::FObj Fc = S47J::Obj(V, TEXT("face"))) Data.Face = FS47FaceSave{ S47J::Str(Fc, TEXT("id")), S47J::Bool(Fc, TEXT("up")), S47J::Bool(Fc, TEXT("seen")) };
 	}
 	ShowFilmOnly(false);
@@ -627,6 +711,7 @@ S47J::FObj FS47Album::SaveData() const
 		if (S.Grade >= 0) S47J::Set(J, TEXT("grade"), S.Grade); // PHOTO-GRADE-20261124 (optional)
 		if (S.HiveMark > 0) S47J::Set(J, TEXT("hm"), S.HiveMark); // HIVE-MARK3-20261203 (optional)
 		if (!S.GazeSeen.IsEmpty()) S47J::Set(J, TEXT("gz"), S.GazeSeen); // PHOTO-GAZE-20261203 (optional)
+		if (S.bVeiled) S47J::Set(J, TEXT("veil"), true); // N-90 FILM-FOG-20261205 (optional)
 		if (S.Targets.Num())
 		{
 			const S47J::FObj T = S47J::New();
@@ -638,6 +723,7 @@ S47J::FObj FS47Album::SaveData() const
 	O->SetArrayField(TEXT("shots"), Shots);
 	S47J::Set(O, TEXT("ghosts"), Data.Ghosts);
 	if (Data.StoodWeek > 0) { S47J::Set(O, TEXT("stoodWeek"), Data.StoodWeek); S47J::Set(O, TEXT("stoodN"), Data.StoodN); } // STOOD-THERE-20261205 (optional)
+	if (Data.StoodFinale > 0) S47J::Set(O, TEXT("stoodFinale"), Data.StoodFinale); // STOOD-FINALE-20261205 (optional)
 	if (Data.FilmCapacity != ROLL) S47J::Set(O, TEXT("filmCapacity"), Data.FilmCapacity);
 	if (Data.Discarded > 0) S47J::Set(O, TEXT("discarded"), Data.Discarded);
 	if (Data.Face)
@@ -757,7 +843,7 @@ FS47AlbumView FS47Album::View(double Clock)
 			continue;
 		}
 		// PHOTO-GRADE-20261124: the grade on the back of a developed print, after its place and time ("Baca lease, 01:12 / CLEAR")
-		const FString Back = (S.Grade >= 0 && S47PhotoLoop::Grade() ? TEXT(" / ") + S47PhotoLoop::GradeWord(S.Grade) : FString()) + S47PhotoGaze::BackTail(S.GazeSeen); // PHOTO-GAZE-20261203: " / SEEN"
+		const FString Back = (S.Grade >= 0 && S47PhotoLoop::Grade() ? TEXT(" / ") + S47PhotoLoop::GradeWord(S.Grade) : FString()) + S47PhotoGaze::BackTail(S.GazeSeen) + VeilTail(S.bVeiled); // PHOTO-GAZE-20261203: " / SEEN"; N-90: " / FOGGED"
 		V.Shots.Add({ S.Id, S.Url, Dv < 1 && (S47PhotoOwn::LateTitle() || S.Id == Face || S.Targets.ContainsByPredicate([](const auto& T){return T.Key==TEXT("anomaly:n02trace")||T.Key==TEXT("anomaly:printshadow");})) ? FString() : S.Text, FString::Printf(TEXT("%s, %s"), *S.Place, *S47Text::ClockText(S.Clock, false)) + Back, Dv, S.bOdd });
 	}
 	V.Look = [this](const FString& Id) { Looked(Id); };
@@ -940,6 +1026,50 @@ bool FS47Album::SelfTest(TArray<FString>& Lines)
 		Check(!FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, Night10, 21.0, 0, 0) && !FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, Night10, 12.0, 0, 0) && FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, Night10, 1.5, 0, 0), TEXT("stood there: not before 22:00, not by day"));
 		Check(!FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, Night10, 23.0, 2, 1) && FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, Night10, 23.0, 1, 1), TEXT("stood there: a week already used gives nothing, another week does"));
 		Check(FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, 24, 23.0, 4, 1) && !FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, 24, 23.0, 4, 2) && !FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, 17, 23.0, 3, 1), TEXT("stood there: week 4 allows two, week 3 one"));
+		// STOOD-FINALE-20261205 (N-80): the leaving's print
+		Check(FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, 29, 23.0, 5, 9, true) && !FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, 29, 23.0, 5, 9, false), TEXT("stood finale: a week already used gives a place with bFinale, none without"));
+		Check(FS47Album::StoodPick({ Shot(N9, 0, 60) }, TEXT("saro"), Now, Fwd, 30.0, 30, 23.0, 5, 9, true) && !FS47Album::StoodPick({ Shot(N9, 0, 61) }, TEXT("saro"), Now, Fwd, 30.0, 30, 23.0, 5, 9, true) && FS47Album::StoodPick({ Shot(N9, 0, 50) }, TEXT("saro"), Now, Fwd, 30.0, 30, 23.0, 5, 9, true), TEXT("stood finale: 50 m and 60 m are places, 61 m is not"));
+		Check(!FS47Album::StoodPick(Old, TEXT("saro"), Now, Fwd, 30.0, 30, 21.0, 5, 9, true), TEXT("stood finale: still not before 22:00"));
+		Check(FS47Album::StoodFinaleNow(23.0, true) && FS47Album::StoodFinaleNow(1.6, true) && !FS47Album::StoodFinaleNow(23.0, false) && !FS47Album::StoodFinaleNow(20.0, true), TEXT("stood finale: from 22:00, with the leaving under way, whatever the night"));
+		{ // nearest, and the fallback place
+			const TArray<FS47AlbumShot> Mix = { Shot(N9, 0, 40), Shot(N9 - 86400., 0, 12), Shot(N9 + 86400., 0, 25) };
+			const auto Near = FS47Album::StoodPick(Mix, TEXT("saro"), Now, Fwd, 30.0, 30, 23.0, 5, 9, true);
+			Check(Near && FMath::IsNearlyEqual(Near->Dist, 12.0, 0.01), TEXT("stood finale: the nearest place, not the latest night"));
+			// off to the side, outside the half-angle, but the most-used 10 m cell
+			const TArray<FS47AlbumShot> Side = { Shot(N9, 40, 5), Shot(N9 - 86400., 31, 8), Shot(N9 - 2 * 86400., 33, 7), Shot(N9, 0, 30) };
+			const auto Com = FS47Album::StoodCommon(Side, TEXT("saro"), Now, 30);
+			Check(Com && Com->Eye.X > 30. && Com->Eye.X < 40. && Com->Eye.Z < 10. && Com->Night == 8, TEXT("stood finale: fallback is the most-used 10 m cell, its latest eye"));
+			Check(!FS47Album::StoodCommon({ Shot(N9, 0, 4) }, TEXT("saro"), Now, 30) && !FS47Album::StoodCommon({ Shot(N9, 0, 70) }, TEXT("saro"), Now, 30) && !FS47Album::StoodCommon(Side, TEXT("diner"), Now, 30), TEXT("stood finale: the fallback keeps 6 to 60 m and the scene"));
+		}
+		Check(FS47Album::StoodFinaleSpent(true, false, true) && !FS47Album::StoodFinaleSpent(true, false, false) && !FS47Album::StoodFinaleSpent(true, true, true) && !FS47Album::StoodFinaleSpent(false, false, true), TEXT("stood finale: spent only when the stood figure itself is in the frame (not a glimpse, not the F10 print)"));
+		// N-90 FILM-FOG-20261205 (s47.body.FilmFog): the veil, in its named parts
+		{
+			using namespace S47PhotoLoop;
+			const float Over = FS47Album::FogAt + .01f, Under = FS47Album::FogAt - .01f;
+			Check(FS47Album::VeilGrade(GradeClear, Over, false, true) == GradeFair && FS47Album::VeilGrade(GradeClose, Over, false, true) == GradeClear && FS47Album::VeilGrade(GradeFair, Over, false, true) == GradeFaint, TEXT("film fog: over the dose the grade is one step lower"));
+			Check(FS47Album::VeilGrade(GradeFaint, Over, false, true) == GradeFaint && FS47Album::VeilGrade(GradeNone, Over, false, true) == GradeNone, TEXT("film fog: never below Faint, an ungraded frame stays ungraded"));
+			Check(FS47Album::VeilGrade(GradeClear, Over, true, true) == GradeClear, TEXT("film fog: a frame already veiled is not lowered twice"));
+			Check(FS47Album::VeilGrade(GradeClear, Under, false, true) == GradeClear && FS47Album::VeilGrade(GradeClear, 0.f, false, true) == GradeClear && !FS47Album::VeilsAt(NAN, true), TEXT("film fog: under the dose, nothing"));
+			Check(FS47Album::VeilGrade(GradeClear, Over, false, false) == GradeClear && !FS47Album::VeilsAt(Over, false), TEXT("film fog: s47.body.FilmFog 0 gives the same grade"));
+			// the dose itself: over the threshold the first night after a taking, under it once the body has gone quiet (N-64's own curve)
+			Check(S47Geiger::BodyReadAt(3600. * 5, true, true) >= FS47Album::FogAt && S47Geiger::BodyReadAt(3600. * 36, true, true) >= FS47Album::FogAt && S47Geiger::BodyReadAt(3600. * 60, true, true) < FS47Album::FogAt && S47Geiger::BodyReadAt(0., true, false) >= 0.f, TEXT("film fog: the body reads over the dose for about 39 hours after a taking, then not"));
+			Check(FS47Album::VeilTail(true).IsEmpty() == !FS47Album::FogOn() && FS47Album::VeilTail(false).IsEmpty() && FS47Album::VeilLine(false).IsEmpty() && (!FS47Album::FogOn() || (FS47Album::VeilLine(true).Contains(TEXT("whole frame")) && FS47Album::VeilTail(true).EndsWith(TEXT("FOGGED")))), TEXT("film fog: the veiled print says so on its back and the wall"));
+			// kept with the save, and written as it came
+			FS47AlbumShot Vs; Vs.Id = TEXT("v1"); Vs.Url = TEXT("u"); Vs.bVeiled = true; Vs.Grade = GradeFair;
+			FS47Album VA(Deps); VA.Data.Shots.Add(Vs);
+			FS47Album VB(Deps); VB.Restore(S47J::Read(S47J::Write(VA.SaveData())));
+			Check(VB.Shots().Num() == 1 && VB.Shots()[0].bVeiled && VB.Shots()[0].Grade == GradeFair && !A.Shots()[0].bVeiled, TEXT("film fog: the veil is saved and put back; an older save has none"));
+			// the shutter's own run: the dose over, a rendered frame veiled (the grade of a frame needs a Director; the veil itself does not)
+			Check(GradeFactor(GradeFair) < GradeFactor(GradeClear) && GradedPay(100, GradeFair) < GradedPay(100, GradeClear), TEXT("film fog: a step lower pays less (the grade's own factor)"));
+		}
+		FS47Album Fin(Deps); Fin.Restore(V); Fin.Data.StoodFinale = 30;
+		FS47Album FinBack(Deps); FinBack.Restore(S47J::Read(S47J::Write(Fin.SaveData())));
+		Check(FinBack.Data.StoodFinale == 30 && !A.SaveData()->HasField(TEXT("stoodFinale")), TEXT("stood finale: the night it was kept survives a Continue; an old save has none"));
+		IConsoleVariable* CvF = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.photo.StoodFinale"));
+		const int32 CvFWas = CvF ? CvF->GetInt() : 1;
+		if (CvF) CvF->Set(0, ECVF_SetByCode);
+		if (CvF && CvF->GetInt() == 0) { Check(!FS47Album::StoodFinaleOn(), TEXT("stood finale: s47.photo.StoodFinale 0 is as N-66")); CvF->Set(CvFWas, ECVF_SetByCode); }
+		else Lines.Add(TEXT("ok album: stood finale: the cvar could not be set here, the 0 check is skipped"));
 		FS47Album Stood(Deps); Stood.Restore(V); Stood.Data.StoodWeek = 3; Stood.Data.StoodN = 1;
 		FS47Album StoodBack(Deps); StoodBack.Restore(S47J::Read(S47J::Write(Stood.SaveData())));
 		Check(StoodBack.Data.StoodWeek == 3 && StoodBack.Data.StoodN == 1 && !A.SaveData()->HasField(TEXT("stoodWeek")), TEXT("stood there: the week it was used survives a Continue; an old save has none"));

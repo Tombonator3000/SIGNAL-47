@@ -496,6 +496,10 @@ public:
  // something wakes the player. Once a night: the next rest goes straight through. Developer runs sleep through it
  // (their fixtures count on Rest reaching the morning) unless a test asks.
  void TestAllowWake(){bTestWake=true;}
+ // N-86 (s47.body.SleepWalk), F10: the next rest at the station through 02:30 to 04:00 sleepwalks, whatever the taking and the week
+ void DevSleepWalk(){bDevSleepWalk=true;}
+ bool DevSleepWalkArmed() const{return bDevSleepWalk;}
+ int32 LastSleepWalkNight() const{return SleepWalkNight;}
  int32 LastRousedNight() const{return RousedNight;}
  double LastWakeClock() const{return WakeClock;}
  int32 FocusedFieldCase() const { return FieldFocus; }
@@ -1883,6 +1887,9 @@ private:
  bool LiveFlow() const;
  double WakeClock=0;
  int32 LampUsedLast=0; // N-33: the last night the lamp was used in the sleep (not saved: a Continue may allow one a week early)
+ int32 SleepWalkNight=0; // N-86: the night of the last sleepwalk (saved: "walkNight"; once per taking)
+ bool bDevSleepWalk=false; // N-86 F10 (not saved)
+ bool SleepWalkTo(const FVector& Bed,double Clock); // N-86: put the player at the hall door and lay their prints; false: nothing moved
  bool bTestWake=false;
  bool WakeBefore(double Target,double& Out);
  struct FStoryRest

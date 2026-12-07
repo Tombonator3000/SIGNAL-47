@@ -1,5 +1,6 @@
 // LIGHT-EYE-20261203: see S47NightLook.h.
 #include "S47NightLook.h"
+#include "S47Body.h" // N-91 (s47.body.Budget)
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/LocalLightComponent.h"
@@ -13,6 +14,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
+#include "S47Aftermath.h"
 #include "S47Atmos.h"
 #include "S47Cryptid.h"
 #include "S47DevWaves.h"
@@ -43,6 +45,9 @@ namespace S47NightLookLocal
 	TAutoConsoleVariable<int32> CvEyeAdapt(TEXT("s47.look.EyeAdapt"), 1,
 		TEXT("LIGHT-EYE-20261203 (light/shadow audit item 2): 1 (default) the eyes adapt at night: out of a lit room into the dark the scene starts about 1.5 EV darker and comes back over about 6 s; ")
 		TEXT("into a lit room out of the dark it is over-exposed toward white for about a second. Drawn after the tone pass with the sky kept (M_StationLook SkyKeep): the star sky and the camera's exposure are untouched. 0: none, exactly as before."));
+	TAutoConsoleVariable<int32> CvLightEyes(TEXT("s47.body.LightEyes"), 1,
+		TEXT("N-85: after a taking (that night and the two after) or while the hands still shake, the eyes take three times as long in the dark (18 s for 6), start darker and are dazzled more. 0 = the old tune."));
+	double ScarShown = 0; bool bScarSaid = false;
 	TAutoConsoleVariable<float> CvDarkSecs(TEXT("s47.look.EyeAdapt.DarkSecs"), 6.f, TEXT("LIGHT-EYE-20261203: seconds the eyes take to open in the dark (4 to 8 the aim)."));
 	TAutoConsoleVariable<float> CvDarkEv(TEXT("s47.look.EyeAdapt.DarkEv"), 1.5f, TEXT("LIGHT-EYE-20261203: how much darker the scene starts out of a lit room, EV (0 to 3)."));
 	TAutoConsoleVariable<float> CvGlareSecs(TEXT("s47.look.EyeAdapt.GlareSecs"), 1.f, TEXT("LIGHT-EYE-20261203: seconds the dazzle lasts into a lit room."));
@@ -322,6 +327,7 @@ bool S47NightLook::FalseDipBlocked(bool bRealDip, bool bHush, bool bInvasion, bo
 	return bRealDip || bHush || bInvasion || bUnderSaro || bCinema29;
 }
 
+double S47NightLook::ScarNow() { return SNLK::ScarShown; }
 double S47NightLook::EvNow() { return SNLK::Ev; }
 S47NightLook::FLook S47NightLook::LookNow() { return SNLK::Now; }
 double S47NightLook::RoomLitNow() { return SNLK::RoomLit; }
@@ -364,6 +370,23 @@ void S47NightLook::Step(AS47Web* W, double Daylight)
 		T.DarkEv = FMath::Clamp(double(SNLK::CvDarkEv.GetValueOnGameThread()), 0.0, 3.0);
 		T.GlareSecs = FMath::Clamp(double(SNLK::CvGlareSecs.GetValueOnGameThread()), .2, 5.0);
 		T.GlareEv = FMath::Clamp(double(SNLK::CvGlareEv.GetValueOnGameThread()), 0.0, 2.0);
+		// N-85: the dark after the light (read only from Aftermath: the taking's night and the hands' floor)
+		double Scar = 0;
+		if (SNLK::CvLightEyes.GetValueOnGameThread() != 0 && M && M->IsFreeform() && !bFinale && M->Freeform.IsValid() && M->Freeform->Aftermath.IsValid())
+		{
+			const FS47Aftermath& Af = *M->Freeform->Aftermath;
+			const int32 EyeNight = FS47FreeformSession::NightOf(M->Freeform->Clock());
+			// N-91 (s47.body.Budget): the taking's part is T+1's channel (and its own night's); the hands' part stays
+			Scar = S47EyeAdapt::ScarOf(S47Body::ChannelOn(S47Body::EChannel::Eyes, Af.TakenOn(), EyeNight) ? Af.TakenOn() : 0, EyeNight, Af.BodyFloor());
+			T = S47EyeAdapt::Scarred(T, Scar);
+		}
+		SNLK::ScarShown = Scar;
+		if (Scar > 0 && !SNLK::bScarSaid && Night > 0)
+		{
+			SNLK::bScarSaid = true;
+			UE_LOG(LogS47NightLook, Display, TEXT("S47: eye adapt: the dark after (scar %.1f, %.0f s)"), Scar, T.DarkSecs);
+		}
+		else if (Scar <= 0) SNLK::bScarSaid = false;
 		SNLK::Ev = S47EyeAdapt::Step(SNLK::Eye, SNLK::Want, Dt, T);
 	}
 	else { SNLK::Eye = S47EyeAdapt::FEye(); SNLK::Want = -1; SNLK::Ev = 0; SNLK::bLitKnown = false; SNLK::RoomLit = 1; }
