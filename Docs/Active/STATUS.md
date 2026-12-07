@@ -6,6 +6,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Caliche Night Shift 0.9.306
+
+Installert 7. desember fra `48cf22a9c`. Last Sale, Open All Night og County Line roterer på den rolige vakta. Dead Circuit spiller under strømbrudd og varslet fare. Something in the Lot spiller under aktiv jakt. Miksingen demper musikken under dialog og bruker spillets vanlige musikkinnstilling. Night Shift bruker SIGNAL / 47s nattlydbilde med samme romdemping som hovedspillet.
+
+Linux-pakken besto strømbrudd og jakt med de tilsvarende musikkbyttene, samt oppstart og selvtest etter lokal installasjon. Kontrollsummene til 333 personlige lagringsfiler var uendret.
+
 ## Caliche Night Shift og SARO 0.9.305
 
 Installert 7. desember fra `573d4a141` på `codex/caliche-originalbutikk`. Night Shift bruker SAROs eksisterende terreng, fjell, vegetasjon og utelys med egen nattklokke. Begge modusene bruker den ombygde Caliche-stasjonen med samme bakbygg. De to første skiftene har en observatør på motsatt side av veien som vises som et par lysende øyne.
