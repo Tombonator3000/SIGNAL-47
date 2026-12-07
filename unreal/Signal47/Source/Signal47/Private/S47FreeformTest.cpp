@@ -1,5 +1,6 @@
 #include "S47FreeformTest.h"
 #include "S47SmallHints.h"
+#include "S47CalicheLift.h"
 #include "S47CaseFieldTest.h"
 #include "S47FreeformAudioDesk.h"
 #include "S47Freeform.h"
@@ -1089,7 +1090,7 @@ void FS47FreeformTest::Step(double Dt)
      if(const auto* Mesh=Cast<UStaticMeshComponent>(Node->Comp.Get()))Station=Mesh->GetStaticMesh();
      break;
     }
-   if(!Check(Station && Station->GetName()==TEXT("SM_CalicheBackyard_NoRegularPump") && F.Field->TripoPumpLoaded(),
+   if(!Check(Station && S47CalicheLift::IsStationNamed(Station->GetName(),TEXT("SM_CalicheBackyard_NoRegularPump")) && F.Field->TripoPumpLoaded(), // (MODEL-LIFT: or its stripped _Lift variant)
        TEXT("SARO visits the same Caliche rear-build mesh with its regular pump")))return;
    FVector Stand,Target;
    FS47MidnightBackrooms::Anchor(TEXT("BackCustomerEntry"),Stand,Target);

@@ -1,0 +1,543 @@
+{
+ "label": "blend",
+ "objects": [
+  "SM_CalicheLift_CardReader",
+  "SM_CalicheLift_CashierDisplay",
+  "SM_CalicheLift_CheckoutPad",
+  "SM_CalicheLift_ScannerBeam",
+  "SM_CalicheLift_SidearmTray"
+ ],
+ "collision": [],
+ "qa": {
+  "ok": true,
+  "pass": false,
+  "errors": [
+   "SM_CalicheLift_ScannerBeam: 22 zero-area UV faces",
+   "floating/detached part in SM_CalicheLift_ScannerBeam (481 verts at [5.2, 0.0, 0.001])"
+  ],
+  "warnings": [
+   "hidden back-to-back faces: SM_CalicheLift_CashierDisplay (10 pairs) - delete to save tris",
+   "hidden back-to-back faces: SM_CalicheLift_CardReader (8 pairs) - delete to save tris",
+   "4 parts fully enclosed, not touching (eyes/internals?): ['SM_CalicheLift_SidearmTray', 'SM_CalicheLift_SidearmTray', 'SM_CalicheLift_SidearmTray', 'SM_CalicheLift_SidearmTray']"
+  ],
+  "ground_z": 0.0,
+  "zfighting": [],
+  "floating": [
+   {
+    "object": "SM_CalicheLift_ScannerBeam",
+    "island_verts": 481,
+    "center": [
+     5.2,
+     0.0,
+     0.001
+    ]
+   }
+  ],
+  "back_to_back": [
+   {
+    "where": "SM_CalicheLift_CashierDisplay",
+    "tri_pairs": 10
+   },
+   {
+    "where": "SM_CalicheLift_CardReader",
+    "tri_pairs": 8
+   }
+  ],
+  "enclosed": [
+   {
+    "object": "SM_CalicheLift_SidearmTray",
+    "island_verts": 48,
+    "center": [
+     3.746,
+     -0.096,
+     0.001
+    ]
+   },
+   {
+    "object": "SM_CalicheLift_SidearmTray",
+    "island_verts": 48,
+    "center": [
+     3.746,
+     0.096,
+     0.001
+    ]
+   },
+   {
+    "object": "SM_CalicheLift_SidearmTray",
+    "island_verts": 48,
+    "center": [
+     4.054,
+     -0.096,
+     0.001
+    ]
+   },
+   {
+    "object": "SM_CalicheLift_SidearmTray",
+    "island_verts": 48,
+    "center": [
+     4.054,
+     0.096,
+     0.001
+    ]
+   }
+  ],
+  "objects": {
+   "SM_CalicheLift_CardReader": {
+    "verts": 628,
+    "faces": 1104,
+    "tris": 1104,
+    "ngons": 0,
+    "boundary_edges": 144,
+    "nonmanifold_edges": 0,
+    "wire_edges": 0,
+    "loose_verts": 0,
+    "degenerate_faces": 0,
+    "zero_length_edges": 0,
+    "inconsistent_normals_edges": 0,
+    "duplicate_verts": 0,
+    "islands": 8,
+    "inside_out_islands": 0,
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "materials": 1,
+    "uv_maps": 1,
+    "uv_oob_pct": 0.0,
+    "uv_zero_area_faces": 0,
+    "uv_overlap_pct": 0.0,
+    "uv_coverage_pct": 2.3
+   },
+   "SM_CalicheLift_CashierDisplay": {
+    "verts": 558,
+    "faces": 1000,
+    "tris": 1000,
+    "ngons": 0,
+    "boundary_edges": 92,
+    "nonmanifold_edges": 0,
+    "wire_edges": 0,
+    "loose_verts": 0,
+    "degenerate_faces": 0,
+    "zero_length_edges": 0,
+    "inconsistent_normals_edges": 0,
+    "duplicate_verts": 0,
+    "islands": 11,
+    "inside_out_islands": 0,
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "materials": 1,
+    "uv_maps": 1,
+    "uv_oob_pct": 0.0,
+    "uv_zero_area_faces": 0,
+    "uv_overlap_pct": 0.0,
+    "uv_coverage_pct": 2.2
+   },
+   "SM_CalicheLift_CheckoutPad": {
+    "verts": 476,
+    "faces": 914,
+    "tris": 914,
+    "ngons": 0,
+    "boundary_edges": 36,
+    "nonmanifold_edges": 0,
+    "wire_edges": 0,
+    "loose_verts": 0,
+    "degenerate_faces": 0,
+    "zero_length_edges": 0,
+    "inconsistent_normals_edges": 0,
+    "duplicate_verts": 0,
+    "islands": 1,
+    "inside_out_islands": 0,
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "materials": 1,
+    "uv_maps": 1,
+    "uv_oob_pct": 0.0,
+    "uv_zero_area_faces": 0,
+    "uv_overlap_pct": 0.0,
+    "uv_coverage_pct": 10.4
+   },
+   "SM_CalicheLift_ScannerBeam": {
+    "verts": 481,
+    "faces": 886,
+    "tris": 886,
+    "ngons": 0,
+    "boundary_edges": 74,
+    "nonmanifold_edges": 0,
+    "wire_edges": 0,
+    "loose_verts": 0,
+    "degenerate_faces": 0,
+    "zero_length_edges": 0,
+    "inconsistent_normals_edges": 0,
+    "duplicate_verts": 0,
+    "islands": 1,
+    "inside_out_islands": 0,
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "materials": 1,
+    "uv_maps": 1,
+    "uv_oob_pct": 0.0,
+    "uv_zero_area_faces": 22,
+    "uv_overlap_pct": 0.0,
+    "uv_coverage_pct": 98.2
+   },
+   "SM_CalicheLift_SidearmTray": {
+    "verts": 748,
+    "faces": 1242,
+    "tris": 1242,
+    "ngons": 0,
+    "boundary_edges": 236,
+    "nonmanifold_edges": 0,
+    "wire_edges": 0,
+    "loose_verts": 0,
+    "degenerate_faces": 0,
+    "zero_length_edges": 0,
+    "inconsistent_normals_edges": 0,
+    "duplicate_verts": 0,
+    "islands": 13,
+    "inside_out_islands": 0,
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "materials": 1,
+    "uv_maps": 1,
+    "uv_oob_pct": 0.0,
+    "uv_zero_area_faces": 0,
+    "uv_overlap_pct": 0.0,
+    "uv_coverage_pct": 4.9
+   }
+  }
+ },
+ "qa_secs": 0.25,
+ "collision_info": {},
+ "texel_density": {
+  "SM_CalicheLift_CardReader": {
+   "M_CalicheLift_Checkout": {
+    "texres": 2048,
+    "uv_area": 0.0252,
+    "world_area_m2": 0.100681,
+    "texels_per_cm": 10.24
+   }
+  },
+  "SM_CalicheLift_CashierDisplay": {
+   "M_CalicheLift_Checkout": {
+    "texres": 2048,
+    "uv_area": 0.0192,
+    "world_area_m2": 0.07693,
+    "texels_per_cm": 10.24
+   }
+  },
+  "SM_CalicheLift_CheckoutPad": {
+   "M_CalicheLift_Checkout": {
+    "texres": 2048,
+    "uv_area": 0.1134,
+    "world_area_m2": 0.453609,
+    "texels_per_cm": 10.24
+   }
+  },
+  "SM_CalicheLift_ScannerBeam": {
+   "M_SodaRedLit": {
+    "texres": 0,
+    "uv_area": 0.9812,
+    "world_area_m2": 0.001082,
+    "texels_per_cm": null
+   }
+  },
+  "SM_CalicheLift_SidearmTray": {
+   "M_CalicheLift_Checkout": {
+    "texres": 2048,
+    "uv_area": 0.0395,
+    "world_area_m2": 0.158019,
+    "texels_per_cm": 10.24
+   }
+  }
+ },
+ "textures": [
+  {
+   "name": "bake_ao",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "Non-Color",
+   "path": "",
+   "packed": false
+  },
+  {
+   "name": "bake_bc",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "sRGB",
+   "path": "//T_CalicheLift_Checkout_BC.png",
+   "packed": false
+  },
+  {
+   "name": "bake_bc.001",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "sRGB",
+   "path": "//T_CalicheLift_Checkout_BC.png",
+   "packed": false
+  },
+  {
+   "name": "bake_bc.002",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "sRGB",
+   "path": "//T_CalicheLift_Checkout_BC.png",
+   "packed": false
+  },
+  {
+   "name": "bake_bc.003",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "sRGB",
+   "path": "//T_CalicheLift_Checkout_BC.png",
+   "packed": false
+  },
+  {
+   "name": "bake_bc.004",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "sRGB",
+   "path": "//T_CalicheLift_Checkout_BC.png",
+   "packed": false
+  },
+  {
+   "name": "bake_metal",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "Non-Color",
+   "path": "//T_CalicheLift_Checkout_M.png",
+   "packed": false
+  },
+  {
+   "name": "bake_metal.001",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "Non-Color",
+   "path": "//T_CalicheLift_Checkout_M.png",
+   "packed": false
+  },
+  {
+   "name": "bake_metal.002",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "Non-Color",
+   "path": "//T_CalicheLift_Checkout_M.png",
+   "packed": false
+  },
+  {
+   "name": "bake_metal.003",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "Non-Color",
+   "path": "//T_CalicheLift_Checkout_M.png",
+   "packed": false
+  },
+  {
+   "name": "bake_metal.004",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "Non-Color",
+   "path": "//T_CalicheLift_Checkout_M.png",
+   "packed": false
+  },
+  {
+   "name": "bake_n",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "Non-Color",
+   "path": "//T_CalicheLift_Checkout_N.png",
+   "packed": false
+  },
+  {
+   "name": "bake_n.001",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "Non-Color",
+   "path": "//T_CalicheLift_Checkout_N.png",
+   "packed": false
+  },
+  {
+   "name": "bake_n.002",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "Non-Color",
+   "path": "//T_CalicheLift_Checkout_N.png",
+   "packed": false
+  },
+  {
+   "name": "bake_n.003",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "Non-Color",
+   "path": "//T_CalicheLift_Checkout_N.png",
+   "packed": false
+  },
+  {
+   "name": "bake_n.004",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "Non-Color",
+   "path": "//T_CalicheLift_Checkout_N.png",
+   "packed": false
+  },
+  {
+   "name": "bake_r",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "Non-Color",
+   "path": "//T_CalicheLift_Checkout_R.png",
+   "packed": false
+  },
+  {
+   "name": "bake_r.001",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "Non-Color",
+   "path": "//T_CalicheLift_Checkout_R.png",
+   "packed": false
+  },
+  {
+   "name": "bake_r.002",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "Non-Color",
+   "path": "//T_CalicheLift_Checkout_R.png",
+   "packed": false
+  },
+  {
+   "name": "bake_r.003",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "Non-Color",
+   "path": "//T_CalicheLift_Checkout_R.png",
+   "packed": false
+  },
+  {
+   "name": "bake_r.004",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "Non-Color",
+   "path": "//T_CalicheLift_Checkout_R.png",
+   "packed": false
+  },
+  {
+   "name": "SHEET_colA",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "sRGB",
+   "path": "//work_decal_colA.png",
+   "packed": true
+  },
+  {
+   "name": "SHEET_colB",
+   "size": [
+    2048,
+    2048
+   ],
+   "colorspace": "sRGB",
+   "path": "//work_decal_colB.png",
+   "packed": true
+  }
+ ],
+ "dims_m": {
+  "SM_CalicheLift_CardReader": [
+   0.23,
+   0.16,
+   0.04
+  ],
+  "SM_CalicheLift_CashierDisplay": [
+   0.23,
+   0.08,
+   0.165
+  ],
+  "SM_CalicheLift_CheckoutPad": [
+   0.93,
+   0.47,
+   0.005
+  ],
+  "SM_CalicheLift_ScannerBeam": [
+   0.108,
+   0.008,
+   0.0025
+  ],
+  "SM_CalicheLift_SidearmTray": [
+   0.36,
+   0.24,
+   0.03
+  ]
+ },
+ "review": {
+  "ok": true,
+  "sheet": "/home/tom/scratch-bm/night-20261207/lift/checkout_kit/qa/checkout_kit_blend_review.png",
+  "views": [
+   "/home/tom/scratch-bm/night-20261207/lift/checkout_kit/qa/checkout_kit_blend_review_front.png",
+   "/home/tom/scratch-bm/night-20261207/lift/checkout_kit/qa/checkout_kit_blend_review_right.png",
+   "/home/tom/scratch-bm/night-20261207/lift/checkout_kit/qa/checkout_kit_blend_review_top.png",
+   "/home/tom/scratch-bm/night-20261207/lift/checkout_kit/qa/checkout_kit_blend_review_three_quarter.png"
+  ],
+  "layout": "2x2",
+  "order": [
+   "front",
+   "right",
+   "top",
+   "three_quarter"
+  ]
+ },
+ "review_secs": 1.48
+}

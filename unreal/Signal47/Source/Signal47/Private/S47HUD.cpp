@@ -200,6 +200,7 @@
 #include "S47StationGrime.h"
 #include "S47StationShelves.h"
 #include "S47StationWindow.h"
+#include "S47CalicheLift.h"
 #include "S47TownDay.h"
 #include "S47PropCatalogue.h"
 #include "S47PropsReuse.h"
@@ -645,6 +646,8 @@ void AS47HUD::Start()
 		bOk &= S47StationShelves::SelfTest(Lines); // (GAS-PHOTO-20261207 L-11: crooked tags, loose packages, overstock; clear of the stock display)
 		S47SelfTestStep(TEXT("S47StationWindow::SelfTest"));
 		bOk &= S47StationWindow::SelfTest(Lines); // (GAS-PHOTO-20261207 L-12: the night window reflects the room, never opaque)
+		S47SelfTestStep(TEXT("S47CalicheLift::SelfTest"));
+		bOk &= S47CalicheLift::SelfTest(Lines); // (MODEL-LIFT-20261207: the six model switches, their configs, the cooler's and lid's axes, the stock display's decks)
 		S47SelfTestStep(TEXT("S47RecordsRoom::SelfTest"));
 		bOk &= S47RecordsRoom::SelfTest(Lines); // (RECORDS-ROOM-LIFT-20261113: the room's measures and what it stands on; with or without the assets)
 		S47SelfTestStep(TEXT("S47PropFix::SelfTest"));

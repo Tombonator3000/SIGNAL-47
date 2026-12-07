@@ -1,0 +1,923 @@
+{
+ "name": "tube_fixture",
+ "cvar": "s47.look.GasModels.Tubes",
+ "master_cvar": "s47.look.GasModels",
+ "unreal_dir": "/Game/CalicheService/Lift/TubeFixture",
+ "source": "unreal/Signal47/Tools/calicheservice/lift/tube_fixture/build_tube_fixture.py",
+ "import": "unreal/Signal47/Tools/calicheservice/lift/tube_fixture/import_tube_fixture.py (ikke kjørt)",
+ "out_dir": "~/scratch-bm/night-20261207/lift/tube_fixture/out",
+ "units": "meter; FBX: 1 enhet = 1 m (FBX_SCALE_UNITS), forward -Y, up Z",
+ "axes": "Blender X = armaturens lengde (+X er enden med ledningsstussen), Y = bredde, Z = opp. Armaturen henger i -Z fra pivot.",
+ "three_world": "x = bylokal x + 8000, y = høyde, z = bylokal z (som placement.json three_world)",
+ "ceiling_y": 8.55,
+ "meshes": {
+  "SM_CalicheLift_TubeStrip": {
+   "fbx": "SM_CalicheLift_TubeStrip.fbx",
+   "tris": 788,
+   "pivot": "i takplanet, midt på kanalen (kanalen går -0.61..+0.61, stussen stikker til +0.633)",
+   "min_m": [
+    -0.61,
+    -0.065,
+    -0.0875
+   ],
+   "max_m": [
+    0.633,
+    0.065,
+    0.0
+   ],
+   "channel_m": [
+    1.22,
+    0.13,
+    0.055
+   ],
+   "slots": [
+    "M_CalicheLift_Tube"
+   ],
+   "default": true
+  },
+  "SM_CalicheLift_TubeWrap": {
+   "fbx": "SM_CalicheLift_TubeWrap.fbx",
+   "tris": 928,
+   "pivot": "som TubeStrip",
+   "min_m": [
+    -0.61,
+    -0.08,
+    -0.104
+   ],
+   "max_m": [
+    0.633,
+    0.08,
+    0.0
+   ],
+   "slots": [
+    "M_CalicheLift_Tube",
+    "M_CalicheLift_Prism"
+   ],
+   "default": false,
+   "note": "bare der integratoren velger deksel (død eller manglende linse); ingen forekomst bruker den som standard"
+  },
+  "SM_CalicheLift_TubeLamp": {
+   "fbx": "SM_CalicheLift_TubeLamp.fbx",
+   "tris": 252,
+   "pivot": "midt på rørets akse",
+   "min_m": [
+    -0.572,
+    -0.019,
+    -0.019
+   ],
+   "max_m": [
+    0.572,
+    0.019,
+    0.019
+   ],
+   "slots": [
+    "M_InTube",
+    "M_CalicheLift_Tube"
+   ]
+  },
+  "SM_CalicheLift_TubeLampDead": {
+   "fbx": "SM_CalicheLift_TubeLampDead.fbx",
+   "tris": 252,
+   "pivot": "midt på rørets akse",
+   "slots": [
+    "M_InTubeDead",
+    "M_CalicheLift_Tube"
+   ]
+  },
+  "SM_CalicheLift_TubeLampFlicker": {
+   "fbx": "SM_CalicheLift_TubeLampFlicker.fbx",
+   "tris": 252,
+   "pivot": "midt på rørets akse",
+   "slots": [
+    "M_InTubeFlicker",
+    "M_CalicheLift_Tube"
+   ]
+  }
+ },
+ "lamp_in_fixture_m": {
+  "offset_from_fixture_pivot": [
+   [
+    0,
+    0.035,
+    -0.075
+   ],
+   [
+    0,
+    -0.035,
+    -0.075
+   ]
+  ],
+  "radius": 0.019,
+  "glass_half_length": 0.563,
+  "note": "samme akser som linsene i interior_layout.json (R 0,016, halv lengde 0,57); det nye røret omslutter den gamle linsen"
+ },
+ "tube_glow": {
+  "rule": "Glasset er eget spor og egen flate. Spornavnene M_InTube, M_InTubeDead og M_InTubeFlicker er beholdt. Sett gasInsideTubes-komponentens egne materialinstanser på glassporet (samme objekt, ikke en kopi), så følger gløden StepExposure, UpdateLit og StepPhoto uten ny lyskode.",
+  "fallback": "Brukes ikke lampene, står InsideTubes som i dag og lyser under den nye kanalen: linsene ender 2,5 mm fra lampeholdernes innside."
+ },
+ "material": {
+  "row": "materials.json",
+  "slot": "M_CalicheLift_Tube",
+  "prism_slot": "M_CalicheLift_Prism (translucent, tosidig, alpha 0,55; samme teksturer)",
+  "textures": {
+   "base_color": "T_CalicheLift_Tube_BC.png",
+   "normal_opengl": "T_CalicheLift_Tube_N.png",
+   "normal_directx": "T_CalicheLift_Tube_N_DX.png",
+   "roughness": "T_CalicheLift_Tube_R.png",
+   "metallic": "T_CalicheLift_Tube_M.png"
+  },
+  "size_px": 1024,
+  "px_per_m": 1024.0
+ },
+ "collision": "ingen (henger 3,1 m over gulvet); ingen UCX i FBX-ene",
+ "lod": "ingen LOD1 (788 og 928 trekanter, 13 forekomster)",
+ "instances": [
+  {
+   "id": "row1-west",
+   "mesh": "SM_CalicheLift_TubeStrip",
+   "at_town": [
+    -24.15,
+    8.55,
+    2067.62
+   ],
+   "at_three_world": [
+    7975.85,
+    8.55,
+    2067.62
+   ],
+   "along": "x",
+   "stub_end_towards": "-x",
+   "lamps": [
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -24.15,
+      8.475,
+      2067.585
+     ],
+     "centre_three_world": [
+      7975.85,
+      8.475,
+      2067.585
+     ]
+    },
+    {
+     "mesh": "SM_CalicheLift_TubeLampDead",
+     "glass_slot": "M_InTubeDead",
+     "centre_town": [
+      -24.15,
+      8.475,
+      2067.655
+     ],
+     "centre_three_world": [
+      7975.85,
+      8.475,
+      2067.655
+     ]
+    }
+   ]
+  },
+  {
+   "id": "row1-east",
+   "mesh": "SM_CalicheLift_TubeStrip",
+   "at_town": [
+    -22.89,
+    8.55,
+    2067.62
+   ],
+   "at_three_world": [
+    7977.11,
+    8.55,
+    2067.62
+   ],
+   "along": "x",
+   "stub_end_towards": "+x",
+   "lamps": [
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -22.89,
+      8.475,
+      2067.585
+     ],
+     "centre_three_world": [
+      7977.11,
+      8.475,
+      2067.585
+     ]
+    },
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -22.89,
+      8.475,
+      2067.655
+     ],
+     "centre_three_world": [
+      7977.11,
+      8.475,
+      2067.655
+     ]
+    }
+   ]
+  },
+  {
+   "id": "row2-west",
+   "mesh": "SM_CalicheLift_TubeStrip",
+   "at_town": [
+    -24.15,
+    8.55,
+    2069.8
+   ],
+   "at_three_world": [
+    7975.85,
+    8.55,
+    2069.8
+   ],
+   "along": "x",
+   "stub_end_towards": "-x",
+   "lamps": [
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -24.15,
+      8.475,
+      2069.765
+     ],
+     "centre_three_world": [
+      7975.85,
+      8.475,
+      2069.765
+     ]
+    },
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -24.15,
+      8.475,
+      2069.835
+     ],
+     "centre_three_world": [
+      7975.85,
+      8.475,
+      2069.835
+     ]
+    }
+   ]
+  },
+  {
+   "id": "row2-east",
+   "mesh": "SM_CalicheLift_TubeStrip",
+   "at_town": [
+    -22.89,
+    8.55,
+    2069.8
+   ],
+   "at_three_world": [
+    7977.11,
+    8.55,
+    2069.8
+   ],
+   "along": "x",
+   "stub_end_towards": "+x",
+   "lamps": [
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -22.89,
+      8.475,
+      2069.765
+     ],
+     "centre_three_world": [
+      7977.11,
+      8.475,
+      2069.765
+     ]
+    },
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -22.89,
+      8.475,
+      2069.835
+     ],
+     "centre_three_world": [
+      7977.11,
+      8.475,
+      2069.835
+     ]
+    }
+   ]
+  },
+  {
+   "id": "row3-west",
+   "mesh": "SM_CalicheLift_TubeStrip",
+   "at_town": [
+    -24.15,
+    8.55,
+    2071.9
+   ],
+   "at_three_world": [
+    7975.85,
+    8.55,
+    2071.9
+   ],
+   "along": "x",
+   "stub_end_towards": "-x",
+   "lamps": [
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -24.15,
+      8.475,
+      2071.865
+     ],
+     "centre_three_world": [
+      7975.85,
+      8.475,
+      2071.865
+     ]
+    },
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -24.15,
+      8.475,
+      2071.935
+     ],
+     "centre_three_world": [
+      7975.85,
+      8.475,
+      2071.935
+     ]
+    }
+   ]
+  },
+  {
+   "id": "row3-east",
+   "mesh": "SM_CalicheLift_TubeStrip",
+   "at_town": [
+    -22.89,
+    8.55,
+    2071.9
+   ],
+   "at_three_world": [
+    7977.11,
+    8.55,
+    2071.9
+   ],
+   "along": "x",
+   "stub_end_towards": "+x",
+   "lamps": [
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -22.89,
+      8.475,
+      2071.865
+     ],
+     "centre_three_world": [
+      7977.11,
+      8.475,
+      2071.865
+     ]
+    },
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -22.89,
+      8.475,
+      2071.935
+     ],
+     "centre_three_world": [
+      7977.11,
+      8.475,
+      2071.935
+     ]
+    }
+   ]
+  },
+  {
+   "id": "row4-west",
+   "mesh": "SM_CalicheLift_TubeStrip",
+   "at_town": [
+    -24.15,
+    8.55,
+    2074.0
+   ],
+   "at_three_world": [
+    7975.85,
+    8.55,
+    2074.0
+   ],
+   "along": "x",
+   "stub_end_towards": "-x",
+   "lamps": [
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -24.15,
+      8.475,
+      2073.965
+     ],
+     "centre_three_world": [
+      7975.85,
+      8.475,
+      2073.965
+     ]
+    },
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -24.15,
+      8.475,
+      2074.035
+     ],
+     "centre_three_world": [
+      7975.85,
+      8.475,
+      2074.035
+     ]
+    }
+   ]
+  },
+  {
+   "id": "row4-east",
+   "mesh": "SM_CalicheLift_TubeStrip",
+   "at_town": [
+    -22.89,
+    8.55,
+    2074.0
+   ],
+   "at_three_world": [
+    7977.11,
+    8.55,
+    2074.0
+   ],
+   "along": "x",
+   "stub_end_towards": "+x",
+   "lamps": [
+    {
+     "mesh": "SM_CalicheLift_TubeLampFlicker",
+     "glass_slot": "M_InTubeFlicker",
+     "centre_town": [
+      -22.89,
+      8.475,
+      2073.965
+     ],
+     "centre_three_world": [
+      7977.11,
+      8.475,
+      2073.965
+     ]
+    },
+    {
+     "mesh": "SM_CalicheLift_TubeLampFlicker",
+     "glass_slot": "M_InTubeFlicker",
+     "centre_town": [
+      -22.89,
+      8.475,
+      2074.035
+     ],
+     "centre_three_world": [
+      7977.11,
+      8.475,
+      2074.035
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cooler-aisle",
+   "mesh": "SM_CalicheLift_TubeStrip",
+   "at_town": [
+    -25.3,
+    8.55,
+    2069.7
+   ],
+   "at_three_world": [
+    7974.7,
+    8.55,
+    2069.7
+   ],
+   "along": "z",
+   "stub_end_towards": "-z",
+   "lamps": [
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -25.335,
+      8.475,
+      2069.7
+     ],
+     "centre_three_world": [
+      7974.665,
+      8.475,
+      2069.7
+     ]
+    },
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -25.265,
+      8.475,
+      2069.7
+     ],
+     "centre_three_world": [
+      7974.735,
+      8.475,
+      2069.7
+     ]
+    }
+   ]
+  },
+  {
+   "id": "back-by-stairs",
+   "mesh": "SM_CalicheLift_TubeStrip",
+   "at_town": [
+    -23.6,
+    8.55,
+    2076.1
+   ],
+   "at_three_world": [
+    7976.4,
+    8.55,
+    2076.1
+   ],
+   "along": "x",
+   "stub_end_towards": "-x",
+   "lamps": [
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -23.6,
+      8.475,
+      2076.065
+     ],
+     "centre_three_world": [
+      7976.4,
+      8.475,
+      2076.065
+     ]
+    },
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -23.6,
+      8.475,
+      2076.135
+     ],
+     "centre_three_world": [
+      7976.4,
+      8.475,
+      2076.135
+     ]
+    }
+   ]
+  },
+  {
+   "id": "behind-counter-south",
+   "mesh": "SM_CalicheLift_TubeStrip",
+   "at_town": [
+    -19.45,
+    8.55,
+    2072.1
+   ],
+   "at_three_world": [
+    7980.55,
+    8.55,
+    2072.1
+   ],
+   "along": "z",
+   "stub_end_towards": "-z",
+   "lamps": [
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -19.485,
+      8.475,
+      2072.1
+     ],
+     "centre_three_world": [
+      7980.515,
+      8.475,
+      2072.1
+     ]
+    },
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -19.415,
+      8.475,
+      2072.1
+     ],
+     "centre_three_world": [
+      7980.585,
+      8.475,
+      2072.1
+     ]
+    }
+   ]
+  },
+  {
+   "id": "behind-counter-north",
+   "mesh": "SM_CalicheLift_TubeStrip",
+   "at_town": [
+    -19.45,
+    8.55,
+    2074.6
+   ],
+   "at_three_world": [
+    7980.55,
+    8.55,
+    2074.6
+   ],
+   "along": "z",
+   "stub_end_towards": "+z",
+   "lamps": [
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -19.485,
+      8.475,
+      2074.6
+     ],
+     "centre_three_world": [
+      7980.515,
+      8.475,
+      2074.6
+     ]
+    },
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -19.415,
+      8.475,
+      2074.6
+     ],
+     "centre_three_world": [
+      7980.585,
+      8.475,
+      2074.6
+     ]
+    }
+   ]
+  },
+  {
+   "id": "entrance",
+   "mesh": "SM_CalicheLift_TubeStrip",
+   "at_town": [
+    -19.0,
+    8.55,
+    2068.2
+   ],
+   "at_three_world": [
+    7981.0,
+    8.55,
+    2068.2
+   ],
+   "along": "x",
+   "stub_end_towards": "+x",
+   "lamps": [
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -19.0,
+      8.475,
+      2068.165
+     ],
+     "centre_three_world": [
+      7981.0,
+      8.475,
+      2068.165
+     ]
+    },
+    {
+     "mesh": "SM_CalicheLift_TubeLamp",
+     "glass_slot": "M_InTube",
+     "centre_town": [
+      -19.0,
+      8.475,
+      2068.235
+     ],
+     "centre_three_world": [
+      7981.0,
+      8.475,
+      2068.235
+     ]
+    }
+   ]
+  }
+ ],
+ "strip": [
+  {
+   "id": "row1-west",
+   "material": "M_PaintWhite",
+   "min_three_world": [
+    7975.237,
+    8.452,
+    2067.552
+   ],
+   "max_three_world": [
+    7976.463,
+    8.553,
+    2067.688
+   ]
+  },
+  {
+   "id": "row1-east",
+   "material": "M_PaintWhite",
+   "min_three_world": [
+    7976.497,
+    8.452,
+    2067.552
+   ],
+   "max_three_world": [
+    7977.723,
+    8.553,
+    2067.688
+   ]
+  },
+  {
+   "id": "row2-west",
+   "material": "M_PaintWhite",
+   "min_three_world": [
+    7975.237,
+    8.452,
+    2069.732
+   ],
+   "max_three_world": [
+    7976.463,
+    8.553,
+    2069.868
+   ]
+  },
+  {
+   "id": "row2-east",
+   "material": "M_PaintWhite",
+   "min_three_world": [
+    7976.497,
+    8.452,
+    2069.732
+   ],
+   "max_three_world": [
+    7977.723,
+    8.553,
+    2069.868
+   ]
+  },
+  {
+   "id": "row3-west",
+   "material": "M_PaintWhite",
+   "min_three_world": [
+    7975.237,
+    8.452,
+    2071.832
+   ],
+   "max_three_world": [
+    7976.463,
+    8.553,
+    2071.968
+   ]
+  },
+  {
+   "id": "row3-east",
+   "material": "M_PaintWhite",
+   "min_three_world": [
+    7976.497,
+    8.452,
+    2071.832
+   ],
+   "max_three_world": [
+    7977.723,
+    8.553,
+    2071.968
+   ]
+  },
+  {
+   "id": "row4-west",
+   "material": "M_PaintWhite",
+   "min_three_world": [
+    7975.237,
+    8.452,
+    2073.932
+   ],
+   "max_three_world": [
+    7976.463,
+    8.553,
+    2074.068
+   ]
+  },
+  {
+   "id": "row4-east",
+   "material": "M_PaintWhite",
+   "min_three_world": [
+    7976.497,
+    8.452,
+    2073.932
+   ],
+   "max_three_world": [
+    7977.723,
+    8.553,
+    2074.068
+   ]
+  },
+  {
+   "id": "cooler-aisle",
+   "material": "M_PaintWhite",
+   "min_three_world": [
+    7974.632,
+    8.452,
+    2069.087
+   ],
+   "max_three_world": [
+    7974.768,
+    8.553,
+    2070.313
+   ]
+  },
+  {
+   "id": "back-by-stairs",
+   "material": "M_PaintWhite",
+   "min_three_world": [
+    7975.787,
+    8.452,
+    2076.032
+   ],
+   "max_three_world": [
+    7977.013,
+    8.553,
+    2076.168
+   ]
+  },
+  {
+   "id": "behind-counter-south",
+   "material": "M_PaintWhite",
+   "min_three_world": [
+    7980.482,
+    8.452,
+    2071.487
+   ],
+   "max_three_world": [
+    7980.618,
+    8.553,
+    2072.713
+   ]
+  },
+  {
+   "id": "behind-counter-north",
+   "material": "M_PaintWhite",
+   "min_three_world": [
+    7980.482,
+    8.452,
+    2073.987
+   ],
+   "max_three_world": [
+    7980.618,
+    8.553,
+    2075.213
+   ]
+  },
+  {
+   "id": "entrance",
+   "material": "M_PaintWhite",
+   "min_three_world": [
+    7980.387,
+    8.452,
+    2068.132
+   ],
+   "max_three_world": [
+    7981.613,
+    8.553,
+    2068.268
+   ]
+  }
+ ],
+ "strip_rule": "Fjern flater med M_PaintWhite som ligger helt inne i boksen (kanalen og de fire holderklossene fra gs_shop.py strip()). InsideTubes røres ikke. Boksene har 3 mm margin; naboene i radene står 4 cm fra hverandre.",
+ "proof": [
+  "kjoel",
+  "reol-gang"
+ ]
+}

@@ -1,0 +1,66 @@
+[
+ {
+  "name": "M_CalicheLift_CounterWood",
+  "base_color": [1, 1, 1, 1],
+  "roughness": 0.5,
+  "metallic": 0.0,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "texture_tint_linear": [1, 1, 1],
+  "textures": {
+   "base_color": "T_CalicheLift_Counter_BC.png",
+   "normal": "T_CalicheLift_Counter_N_DX.png",
+   "roughness": "T_CalicheLift_Counter_R.png",
+   "metallic": "T_CalicheLift_Counter_M.png"
+  },
+  "note": "Panel, kantlist, ramme, skuffer, beslag, nattsafe og esker (4K-settet T_CalicheLift_Counter). import_recipe.material() setter flip_green_channel = False, derfor DirectX-kartet (N_DX). _N.png er samme kart i OpenGL (+Y), som planen ber om."
+ },
+ {
+  "name": "M_CalicheLift_CounterTop",
+  "base_color": [1, 1, 1, 1],
+  "roughness": 0.4,
+  "metallic": 0.0,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "texture_tint_linear": [1, 1, 1],
+  "textures": {
+   "base_color": "T_CalicheLift_CounterTop_BC.png",
+   "normal": "T_CalicheLift_CounterTop_N_DX.png",
+   "roughness": "T_CalicheLift_CounterTop_R.png",
+   "metallic": "T_CalicheLift_CounterTop_M.png"
+  },
+  "note": "Bare laminatflaten (eget sett, 4096 x 2048). Egen rad slik at L-06 kan lage MID pa toppen uten a rore treverket."
+ },
+ {
+  "name": "M_CalicheLift_Kick",
+  "base_color": [1, 1, 1, 1],
+  "roughness": 0.6,
+  "metallic": 0.0,
+  "specular": 0.4,
+  "normal_strength": 1.0,
+  "texture_tint_linear": [1, 1, 1],
+  "textures": {
+   "base_color": "T_CalicheLift_Counter_BC.png",
+   "normal": "T_CalicheLift_Counter_N_DX.png",
+   "roughness": "T_CalicheLift_Counter_R.png",
+   "metallic": "T_CalicheLift_Counter_M.png"
+  },
+  "note": "Svart vinyllist pa kundesiden og sparkefeltet pa betjentsiden. Samme teksturfiler som CounterWood (import_recipe gjenbruker teksturen pa innholdshash)."
+ },
+ {
+  "name": "M_CalicheLift_CandyRack",
+  "base_color": [1, 1, 1, 1],
+  "roughness": 0.5,
+  "metallic": 0.0,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "texture_tint_linear": [1, 1, 1],
+  "textures": {
+   "base_color": "T_CalicheLift_CandyRack_BC.png",
+   "normal": "T_CalicheLift_CandyRack_N_DX.png",
+   "roughness": "T_CalicheLift_CandyRack_R.png",
+   "metallic": "T_CalicheLift_CandyRack_M.png"
+  },
+  "note": "Godterireolen (2K-sett)."
+ }
+]

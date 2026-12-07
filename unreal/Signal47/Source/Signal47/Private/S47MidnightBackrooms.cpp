@@ -7,6 +7,7 @@
 #include "S47Main.h"
 #include "S47MidnightStation.h"
 #include "S47Props.h"
+#include "S47CalicheLift.h"
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -569,7 +570,9 @@ bool FS47MidnightBackrooms::OpenOriginalWall()
 	UStaticMesh* Old=Comp?Comp->GetStaticMesh().Get():nullptr;
 	if(!Old) return false;
 	const bool bSeparatePump=Old->GetName()==TEXT("SM_CalicheStation_NoRegularPump");
-	const FString Name=bSeparatePump?TEXT("SM_CalicheBackyard_NoRegularPump"):TEXT("SM_CalicheBackyard");
+	// MODEL-LIFT (S47CalicheLift): the stripped variant (<name>_Lift, without the old counter, gondolas, cooler and ceiling channels) when
+	// s47.look.GasModels and a baked object's switch are on and it is imported; otherwise the same name as before
+	const FString Name=S47CalicheLift::StationMeshFor(bSeparatePump?TEXT("SM_CalicheBackyard_NoRegularPump"):TEXT("SM_CalicheBackyard"));
 	auto* New=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/CalicheService/%s.%s"),*Name,*Name));
 	if(!New) return false;
 	TArray<int32> Slots;

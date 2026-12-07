@@ -1,0 +1,75 @@
+{
+  "_comment": "Brief F (MODEL-PLAN 7.-8. des 2026): soppelbingen paa gaarden. Laget av build_yard_bin.py. Ikke koblet inn ennaa: integrasjonsagenten leser denne.",
+  "name": "yard_bin",
+  "cvar": "s47.look.GasModels.YardBin",
+  "unreal_folder": "/Game/CalicheService/Lift/YardBin",
+  "source": "Tools/calicheservice/lift/yard_bin/build_yard_bin.py",
+  "import": "Tools/calicheservice/lift/yard_bin/import_yard_bin.py",
+  "exports_dir": "~/scratch-bm/night-20261207/lift/yard_bin/out",
+  "units": "FBX i meter (FBX_SCALE_UNITS). Blender (x,y,z) m -> UE (x,-y,z) cm med import_recipe.import_mesh.",
+  "axes": {
+    "blender": "x = AtBin X (front +x, hengsel -x), y = -AtBin Z, z = AtBin Y (opp)",
+    "unreal_local": "X = AtBin X, Y = AtBin Z, Z = AtBin Y. Samme som kubene i InstallYardBin med FRotator(0,-90,0)."
+  },
+  "placement": {
+    "frame": "AtBin(X,Y,Z) i S47MidnightStation.cpp, YardCentre 7980.45/2064.87, hoeyde YardGround",
+    "rotation_ue": [0, -90, 0],
+    "scale": 1.0,
+    "note": "Sett posisjon etter pivot (SetWorldLocation(ToUE(AtBin(...)))), IKKE med Prop(): Prop() sentrerer og skalerer etter bounding box, og begge boksene er usymmetriske (hengselklakker, frontstivere)."
+  },
+  "parts": [
+    {
+      "mesh": "SM_CalicheLift_YardBinBody",
+      "file": "SM_CalicheLift_YardBinBody.fbx",
+      "lod1_file": "SM_CalicheLift_YardBinBody_LOD1.fbx",
+      "material": "M_CalicheLift_YardBin",
+      "material_slots": ["M_CalicheLift_YardBin"],
+      "pivot": "bakken, midt i fotavtrykket",
+      "at_bin": [0.0, 0.0, 0.0],
+      "bounds_local_m": [[-0.508, -0.79, 0.0], [0.4945, 0.79, 0.962]],
+      "nominal_box_m": [0.94, 1.58, 0.93],
+      "lod_triangles": [5060, 2529],
+      "collision": {"name": "UCX_SM_CalicheLift_YardBinBody_01", "box_m": [0.94, 1.58, 0.93], "in_fbx": true},
+      "moves": false
+    },
+    {
+      "mesh": "SM_CalicheLift_YardBinLid",
+      "file": "SM_CalicheLift_YardBinLid.fbx",
+      "lod1_file": "SM_CalicheLift_YardBinLid_LOD1.fbx",
+      "material": "M_CalicheLift_YardBin",
+      "material_slots": ["M_CalicheLift_YardBin"],
+      "pivot": "hengselaksen (bakkanten, midt i tykkelsen)",
+      "at_bin": [-0.49, 0.954, 0.0],
+      "bounds_local_m": [[-0.011, -0.815, -0.024], [0.98, 0.815, 0.0238]],
+      "nominal_box_m": [0.98, 1.63, 0.048],
+      "lod_triangles": [1976, 988],
+      "collision": null,
+      "moves": true,
+      "pose": "PoseYardLid(Angle): SetWorldLocationAndRotation(ToUE(AtBin(-.49,.954,0)), FRotator(Angle,-90,0)). Ingen forskyvning av sentrum lenger; 0 = lukket, 100 = aapen."
+    }
+  ],
+  "textures": {
+    "set": "T_CalicheLift_YardBin",
+    "resolution": 2048,
+    "texel_px_per_m": {"hero": 482, "interior": 314, "lid_underside": 410, "sign_plate": 965, "hidden_min": 116, "target": 512},
+    "files": {
+      "base_color": "T_CalicheLift_YardBin_BC.png",
+      "base_color_no_text": "T_CalicheLift_YardBin_BC_NoText.png",
+      "normal_opengl": "T_CalicheLift_YardBin_N.png",
+      "normal_directx": "T_CalicheLift_YardBin_N_DX.png",
+      "roughness": "T_CalicheLift_YardBin_R.png",
+      "metallic": "T_CalicheLift_YardBin_M.png",
+      "ao_reference_only": "T_CalicheLift_YardBin_AO.png"
+    },
+    "note": "AO er allerede ganget inn i BC. materials.json bruker N_DX fordi import_recipe.material() ikke snur groenn kanal; kontroller i skraalys."
+  },
+  "marks_kept": {
+    "latch_tab_top": {"at_bin": [0.34, 0.925, 0.37], "use": "YardCoin ligger oppaa fliken (PresentBinToken), fri luft over"},
+    "sign_plate": {"at_bin": [0.4665, 0.61, 0.0], "size_m": [0.80, 0.24], "use": "skilttekst er bakt inn i BC. TextRender paa AtBin(.48,.61,0) kan fjernes, eller behold den og bruk BC_NoText"},
+    "toss_target": {"at_bin": [0.05, 0.32, 0.0], "use": "StepBagToss: fritt rom, gulvet ligger paa 0,176 til 0,182"},
+    "hinge_axis": {"at_bin": [-0.49, 0.954, 0.0], "along": "AtBin Z"},
+    "collider": "midnight:yard-bin 1,58 x 0,94 m blir staaende uendret"
+  },
+  "strip": [],
+  "strip_note": "Ingenting fjernes fra Station. Den gamle bingen er 13 kuber i InstallYardBin; med cvar 0 bygges de som foer."
+}

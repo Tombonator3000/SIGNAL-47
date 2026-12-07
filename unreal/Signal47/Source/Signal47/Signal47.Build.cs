@@ -20,6 +20,8 @@ public class Signal47 : ModuleRules
 		}
 		// (Unreal only) where the free models stand, read at run time (S47Props.h)
 		RuntimeDependencies.Add("$(ProjectDir)/Config/Props/*.json", StagedFileType.UFS);
+		// MODEL-LIFT-20261207: the six modelled objects' placements (S47CalicheLift.h); the line above does not reach a subfolder
+		RuntimeDependencies.Add("$(ProjectDir)/Config/Props/caliche_lift/*.json", StagedFileType.UFS);
 		// TOWN-REMODEL-20261118: the rebuilt town buildings' contracts (S47TownRemodel.h)
 		RuntimeDependencies.Add("$(ProjectDir)/Config/TownRemodel/*.json", StagedFileType.UFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Config/TownMap/*.json", StagedFileType.UFS); // PCG-CALICHE-20261123: the town maps and styles (S47TownMap), read only when s47.townmap.Enable is 1

@@ -1,0 +1,9 @@
+Kassedisken og godterireolen (lift/counter) er eget arbeid for SIGNAL / 47.
+
+Geometri: bygget fra tall i counter_geo.py. Ingen innhentede modeller.
+Teksturer: malt prosedyralt i counter_paint.py (numpy-stoy, fast seed). Ingen fotokilder, ingen nedlastede
+teksturer, ingen fonter. Omgivelsesskygge er bakt i Blender Cycles fra egen geometri.
+
+Ingen tredjepartsfiler folger med, sa ingen ekstern lisens gjelder for utdataene.
+Verktoy: Blender 5.2.2 (GPL; gjelder programmet, ikke filene det lager) og numpy (BSD-3-Clause).
+Ingenting er hentet fra andre spill, kjopte bibliotek (CosmosShop, Fab, FPSHandguns) eller AI-generatorer.

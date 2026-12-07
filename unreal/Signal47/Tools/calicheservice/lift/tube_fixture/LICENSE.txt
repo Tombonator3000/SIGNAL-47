@@ -1,0 +1,10 @@
+tube_fixture (SIGNAL / 47, Caliche model lift E), 7 December 2026
+
+Everything in this folder and everything build_tube_fixture.py writes (the five FBX files, the T_CalicheLift_Tube_*
+maps, tube_fixture.blend, the previews) is the project's own procedural work, made from numbers with a fixed seed.
+
+No outside files are used: no textures, no models, no photographs, nothing from other games and nothing from
+bought libraries. Poly Haven's mounted_fluorescent_lights, named in the plan as a material reference, was not
+downloaded or opened.
+
+Tools: Blender 5.2.2 LTS (GPL; the output is not covered by Blender's licence) and numpy as shipped with it.

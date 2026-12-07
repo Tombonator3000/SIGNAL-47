@@ -1,0 +1,152 @@
+{
+ "name": "checkout_kit",
+ "cvar": "s47.look.GasModels.Checkout",
+ "master_cvar": "s47.look.GasModels",
+ "unreal_dir": "/Game/CalicheService/Lift/CheckoutKit",
+ "source": "unreal/Signal47/Tools/calicheservice/lift/checkout_kit/build_checkout_kit.py",
+ "import": "unreal/Signal47/Tools/calicheservice/lift/checkout_kit/import_checkout_kit.py",
+ "out_dir": "~/scratch-bm/night-20261207/lift/checkout_kit/out",
+ "units": "meter; FBX: 1 enhet = 1 m (FBX_SCALE_UNITS), forward -Y, up Z",
+ "axes": "Blender: x = høyre sett fra betjenten (tre-x), y = bort fra betjenten mot kunden (minus tre-z), z = opp. Etter import_recipe.import_mesh har meshene Unreal-aksene (x, -y, z) i cm, uten rotasjon: Unreal +Y er betjentens side, som i dagens Prop()-kall. Asymmetrisk merke for kontroll: skannervinduet på matta ligger på Unreal +X / -Y.",
+ "pivot": "nederst i midten av ytre mål på alle fem (som Prop() regner: boksens midte i x/y, bunn i z)",
+ "shop_floor_y": 5.446,
+ "material": {
+  "rows": "materials.json",
+  "slots": {
+   "M_CalicheLift_Checkout": "ett spor på matte, leser, display og brett (felles 2K-sett)",
+   "M_SodaRedLit": "eneste spor på SM_CalicheLift_ScannerBeam; bruk /Game/Free/Town/gas_station/Materials/M_SodaRedLit som i dag"
+  },
+  "textures": {
+   "base_color": "T_CalicheLift_Checkout_BC.png",
+   "normal_opengl": "T_CalicheLift_Checkout_N.png",
+   "normal_directx": "T_CalicheLift_Checkout_N_DX.png",
+   "roughness": "T_CalicheLift_Checkout_R.png",
+   "metallic": "T_CalicheLift_Checkout_M.png"
+  },
+  "size_px": 2048,
+  "px_per_m": 1024,
+  "note": "AO er bakt inn i BC. import_recipe.material() setter flip_green_channel=False (DirectX), derfor peker materials.json på _N_DX. Prop() må ikke overstyre materialet på lift-meshene.",
+  "texture_asset_names": "import_recipe.material() navngir teksturene T_<materialnavn>_<rolle>, altså T_M_CalicheLift_Checkout_base_color, _normal, _roughness og _metallic i /Game/CalicheService/Lift/CheckoutKit/Textures, ikke planens T_CalicheLift_Checkout_BC/N/R/M. Kildefilene heter som planen sier.",
+  "normal_map": "materials.json bruker _N_DX (DirectX, grønn snudd) fordi material() setter flip_green_channel=False, og normal_strength 1.0 fordi oppskriftens standard er 0.2. _N er OpenGL (+Y) som planen ber om. Kontroller grønnkanalen i skrålys etter import."
+ },
+ "meshes": {
+  "SM_CalicheLift_CheckoutPad": {
+   "replaces": "TillFixtures: de tre første Part()-kubene i FitTillLane (ramme, gummimatte, vindu), S47MidnightStation.cpp:1558-1560",
+   "extent_cm": [
+    93,
+    47,
+    0.5
+   ],
+   "bottom_three_m": [
+    7980.43,
+    "ShopFloor+0.960",
+    2070.2
+   ],
+   "note": "Ett mesh erstatter tre kuber. Hele stabelen er nå 0,5 cm høy (før 1,45 cm: ramme 0,5 + matte 0,42 oppå + vindu oppå det). Matta ligger innfelt, topp 0,42 cm; vinduskarmen går til 0,50 cm; glasset ligger på 0,15 cm."
+  },
+  "SM_CalicheLift_ScannerBeam": {
+   "replaces": "ScannerBeam (S47MidnightStation.cpp:1561); eget objekt som slås av og på",
+   "extent_cm": [
+    10.8,
+    0.8,
+    0.25
+   ],
+   "bottom_three_m": [
+    7980.755,
+    "ShopFloor+0.960+0.0015",
+    2070.095
+   ],
+   "old_offset_from_pad_m": [
+    0.325,
+    0.015,
+    -0.105
+   ],
+   "new_offset_from_pad_m": [
+    0.325,
+    0.0015,
+    -0.105
+   ],
+   "note": "MÅ senkes: dagens kall legger strålen 1,5 cm over mattas bunn. Glasset i det nye vinduet ligger 0,15 cm over bunnen, så strålen skal stå på +0,0015 (topp 0,40 cm, under karmkanten på 0,50). Blir den stående på +0,015, svever den 1 cm over matta."
+  },
+  "SM_CalicheLift_CardReader": {
+   "replaces": "ReaderBase og skinnekuben i ReaderParts (S47MidnightStation.cpp:1573-1575). Skinna er nå en del av meshet; dropp Rail-kuben når lift er på.",
+   "extent_cm": [
+    23,
+    16,
+    4
+   ],
+   "bottom_three_m": [
+    "ReaderMark.Aim.X",
+    "ShopFloor+0.959",
+    "ReaderMark.Aim.Z"
+   ],
+   "label": {
+    "note": "Lokket er skrått (8,8 grader, lavest mot betjenten), slik briefen ber om. TextRender-etiketten SLIDE ID ligger i dag flatt på +0,042 og vil sveve 0,2 til 1,9 cm over lokket hvis den ikke flyttes. Etikettplata i BC dekker lokal Unreal-y +1,15 til +7,45 cm.",
+    "slope_deg": 8.79,
+    "surface_height_cm": "2,3 ved Unreal-y +7,7 (mot betjenten), stiger 0,1545 cm per cm til 4,0 ved Unreal-y -3,3",
+    "suggested_offset_from_base_m": [
+     0,
+     0.0285,
+     0.045
+    ],
+    "suggested_rotator_pitch_yaw_roll": [
+     81.2,
+     90,
+     0
+    ],
+    "suggested_note": "Ankeret på +0,045 (tre-z) ligger over et punkt der lokket er 0,0279 over bunnen; +0,0005 klaring. Rotatoren er regnet, ikke prøvd i motoren: teksten skal vippe 8,8 grader slik at flatenormalen heller mot betjenten (Unreal +Y)."
+   }
+  },
+  "SM_CalicheLift_CashierDisplay": {
+   "replaces": "Stem og Screen (S47MidnightStation.cpp:881-883), ett mesh i stedet for to kuber",
+   "extent_cm": [
+    23,
+    8,
+    16.5
+   ],
+   "bottom_three_m": [
+    7981.85,
+    "ShopFloor+0.960",
+    2070.26
+   ],
+   "note": "Bunn = Sign - (0, 0.105, 0), altså der stammen står i dag. Huset er 23 x 3 x 6 fra 10,5 til 16,5 cm, sentrert på pivoten, så TillAmountText (Sign + (0, .033, .0165)) treffer uten endring: skjermglasset ligger 0,2 cm innenfor husets front (Unreal-y +1,3 cm), teksten 0,35 cm foran glasset. Dybden 8 cm er fotplata (10 x 8 x 0,4)."
+  },
+  "SM_CalicheLift_SidearmTray": {
+   "replaces": "SidearmTray (S47MidnightStation.cpp:1588)",
+   "extent_cm": [
+    36,
+    24,
+    3
+   ],
+   "bottom_three_m": [
+    "SidearmMark.Aim.X",
+    6.405,
+    "SidearmMark.Aim.Z"
+   ],
+   "felt_top_cm": 0.46,
+   "note": "MÅ sees på: (1) Dette er et ekte brett med 3 cm vegger og filtbunn på 0,46 cm. Pistolen legges i dag på 6,437 (oppå den gamle kuben) og vil sveve 2,7 cm over filten; senk den til brettets bunn + 0,0048. (2) Brettet står i dag 2,5 cm inn over mattas venstre kant (brett x til 7979,99, matte fra 7979,965) og 0,95 cm over disken. Det nye brettet og den nye matta vil skjære hverandre der. Forslag: flytt bare brett-meshet (ikke merket) 3 cm mot -x og sett det på disken. SidearmMark.Aim ligger fortsatt 3 cm innenfor brettets midte."
+  }
+ },
+ "collision": "ingen (Prop() bruker NoCollision); ingen UCX og ingen LOD1, briefen ber ikke om det og hele settet er 5 146 trekanter",
+ "counter_top_note": "Dagens kall setter utstyret på ShopFloor+0.959 til +0.960 (6,405 til 6,406). Planen oppgir diskens overkant som 6,3955. Følger den nye disken (objekt B) planens høyde, må bunnene ned ca. 1 cm, ellers svever alt.",
+ "strip": [],
+ "proof": "kassa-spiller",
+ "printed_text": [
+  "CALICHE MOTOR SERVICE",
+  "THANK YOU - CALL AGAIN",
+  "CMS-86"
+ ],
+ "printed_text_note": "Alt trykk i teksturene. Kontrollert mot prosjektets forbudte ord og sifre (ingen 47).",
+ "integrator_checklist": [
+  "1 Strålen: senk fra +0.015 til +0.0015 over mattas bunn (meshes.SM_CalicheLift_ScannerBeam).",
+  "2 Etiketten SLIDE ID: flytt til det skrå lokket, offset (0, 0.0285, 0.045) og rotator (81.2, 90, 0); rotatoren er regnet, ikke prøvd i motoren (meshes.SM_CalicheLift_CardReader.label).",
+  "3 Skinnekuben: dropp Rail-kuben i ReaderParts når lift er på; sporet er del av lesermeshet.",
+  "4 Pistolen: senk til brettets bunn + 0.0048 (filten ligger på 0,46 cm); i dag 6.437, som gir 2,7 cm sveving.",
+  "5 Brettet: flytt bare meshet 3 cm mot -x og sett det på disken; i dag skjærer det 2,5 cm inn over matta og står 0,95 cm over disken. SidearmMark flyttes ikke.",
+  "6 Displayet: ett mesh, bunn på Sign - (0, 0.105, 0), extent {23, 8, 16.5}; TillAmountText står uendret. Dropp Stem- og Screen-kubene.",
+  "7 Diskhøyde: dagens kall står på ShopFloor+0.959 til +0.960 (ca. 6,405); planens nye disk har overkant 6,3955. Følger disk B planen, må alle bunner ned ca. 1 cm.",
+  "8 Normalkart: bruk _N_DX med material() (se material.normal_map), kontroller grønnkanalen etter import.",
+  "9 Teksturnavn: se material.texture_asset_names.",
+  "10 Prop() må ikke overstyre materialet på lift-meshene; strålen beholder M_SodaRedLit."
+ ]
+}
