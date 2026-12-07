@@ -10,6 +10,8 @@ class FS47MidnightStation;
 class FS47MidnightPoster;
 struct FS47MidnightReview;
 class FS47MidnightPests;
+class FS47MediaSource;
+class FS47GainNode;
 enum class ES47MidnightAction : uint8;
 enum class ES47CountyReply : uint8;
 
@@ -26,6 +28,7 @@ public:
 	bool SharedHuntRunning() const;
 	FDateTime ShiftDate() const;
 	void Step(double Dt);
+	void StepScore(bool bDucked);
 	void Stop();
 	void Use();
 	bool Fire();
@@ -54,6 +57,17 @@ private:
 	TUniquePtr<FS47MidnightPests> Pests;
 	TUniquePtr<class FS47MidnightFuelCard> FuelCard;
 	EStage Stage = EStage::Off;
+	enum class EScoreCue : uint8 { Silence, LastSale, OpenAllNight, CountyLine, DeadCircuit, SomethingInTheLot };
+	struct FScoreDeck
+	{
+		TSharedPtr<FS47MediaSource> Source;
+		TSharedPtr<FS47GainNode> Gain;
+		void Clear();
+	};
+	EScoreCue PlayingCue=EScoreCue::Silence;
+	int32 CalmTrack=0;
+	FScoreDeck MusicDeck, FadingDeck;
+	double FadeEnds=0., MusicGain=0.;
 	int32 Night = 1, Seed = 0;
 	FS47MidnightStockTake SignedStock;
 	double Remaining = 0, AwaySeconds = 0;

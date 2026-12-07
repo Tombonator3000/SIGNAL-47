@@ -6,6 +6,7 @@
 #include "S47MidnightLink.h"
 
 #include "S47Audio.h"
+#include "S47Media.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "S47Flow.h"
@@ -1448,6 +1449,65 @@ void FS47MidnightShift::OpenReport()
 	UE_LOG(LogTemp, Display, TEXT("S47 Midnight closing sheet: night=%d customers=%d returned=%d work=%d missing=%d passed=%d sales=%d net=%d quota=%d fleetLoss=%d stockLoss=%d falseRefusals=%d"), Night, Counter->Completed(), Counter->EscapedAliens(), Station->WorkDone(), bCaught, bPassed, Counter->SalesCents(), NetTill(), Counter->QuotaCents(), PlateLoss, Counter->StockLossCents()+Station->AisleLossCents(), Counter->WrongRefusals());
 }
 
+void FS47MidnightShift::FScoreDeck::Clear()
+{
+	if(Source) { Source->Stop(); Source->Disconnect(); }
+	if(Gain) Gain->Disconnect();
+	Source.Reset();
+	Gain.Reset();
+}
+
+void FS47MidnightShift::StepScore(bool bDucked)
+{
+	auto* Audio=M->Audio.Get();
+	if(!Audio || !Audio->Ctx || !Audio->Music) return;
+	const double Now=Audio->Ctx->CurrentTime();
+	if(FadingDeck.Source && Now>=FadeEnds) FadingDeck.Clear();
+
+	static constexpr EScoreCue Calm[]={EScoreCue::LastSale,EScoreCue::OpenAllNight,EScoreCue::CountyLine};
+	static constexpr const TCHAR* Files[]={TEXT(""),TEXT("last_sale"),TEXT("open_all_night"),TEXT("county_line"),
+		TEXT("dead_circuit"),TEXT("something_in_the_lot")};
+	const bool bActive=Stage!=EStage::Off && Stage!=EStage::Timecard && Stage!=EStage::Report;
+	const bool bHunt=bActive && (Stage==EStage::Hunt || Station->TeamHunt());
+	const bool bTension=bActive && (Stage==EStage::Prepare || Station->ShopPowerOut());
+	if(PlayingCue==Calm[CalmTrack] && MusicDeck.Source && MusicDeck.Source->Paused() && bActive && !bHunt && !bTension)
+		CalmTrack=(CalmTrack+1)%UE_ARRAY_COUNT(Calm);
+	const EScoreCue Wanted=!bActive?EScoreCue::Silence:bHunt?EScoreCue::SomethingInTheLot:bTension?EScoreCue::DeadCircuit:Calm[CalmTrack];
+	const double Level=(bHunt?.32:bTension?.26:.25)*(bDucked || bTalking || Station->DriverReplyLeft()>0. ? .42 : 1.);
+	if(Wanted==PlayingCue)
+	{
+		if(MusicDeck.Source && (bHunt || bTension) && MusicDeck.Source->Paused()) MusicDeck.Source->Play();
+		if(MusicDeck.Gain && MusicGain!=Level)
+		{
+			MusicDeck.Gain->Gain.SetTargetAtTime(Level,Now,Level<MusicGain?.18:.58);
+			MusicGain=Level;
+		}
+		return;
+	}
+
+	PlayingCue=Wanted;
+	const double Fade=bHunt?.45:1.25;
+	FadingDeck.Clear();
+	FadingDeck=MoveTemp(MusicDeck);
+	if(FadingDeck.Gain)
+	{
+		FadeEnds=Now+Fade;
+		FadingDeck.Gain->Gain.CancelAndHoldAtTime(Now).LinearRampToValueAtTime(0.,FadeEnds);
+	}
+	if(Wanted==EScoreCue::Silence) return;
+	const TCHAR* Name=Files[uint8(Wanted)];
+	MusicDeck.Source=FS47MediaSource::Open(Audio->Ctx.ToSharedRef(), FString::Printf(TEXT("music/caliche_%s.ogg"),Name));
+	if(!MusicDeck.Source) return;
+	MusicDeck.Gain=Audio->Ctx->CreateGain();
+	const double Start=Audio->Ctx->CurrentTime();
+	MusicGain=Level;
+	MusicDeck.Gain->Gain.SetValueAtTime(0.,Start).LinearRampToValueAtTime(Level,Start+Fade);
+	MusicDeck.Source->Connect(MusicDeck.Gain);
+	MusicDeck.Gain->Connect(Audio->Music);
+	if(!MusicDeck.Source->Play()) { MusicDeck.Clear(); return; }
+	UE_LOG(LogTemp,Display,TEXT("S47 Midnight score: %s (%.1f s)"),Name,MusicDeck.Source->Duration());
+}
+
 void FS47MidnightShift::Step(double Dt)
 {
 	if (Stage == EStage::Off) return;
@@ -1783,6 +1843,8 @@ void FS47MidnightShift::Stop()
 {
 	if (Stage == EStage::Off) return;
 	Stage = EStage::Off;
+	MusicDeck.Clear();
+	FadingDeck.Clear();
 	if (TillOverlay && GEngine && GEngine->GameViewport)
 		GEngine->GameViewport->RemoveViewportWidgetContent(TillOverlay.ToSharedRef());
 	TillOverlay.Reset();

@@ -166,7 +166,7 @@ void US47Main::Step(double Dt)
 	else if (bMidnightTest) S47MidnightTest::Step(this, Dt);
 	if (const TSharedPtr<FS47MidnightShift> Shift = Midnight)
 	{
-		if (bPausedByMenu) { Shift->ClearFocus(); if(Shift->SharedHuntRunning()) Shift->Step(Dt); return; }
+		if (bPausedByMenu) { Shift->ClearFocus(); if(Shift->SharedHuntRunning()) Shift->Step(Dt); if(Midnight==Shift) Shift->StepScore(true); return; }
 		Shift->Step(Dt);
 		if (Midnight != Shift) return;
 		if (Life) Life->Step(Dt);
@@ -176,7 +176,14 @@ void US47Main::Step(double Dt)
 		StationDressing->Step();
 		if (!StationLook) StationLook = MakeShared<FS47StationLook>(this);
 		StationLook->Step();
-		if (Player && Audio) Audio->NightLife(ModalOpen() ? 0.f : float(Dt), Player->Pos, Story ? Story->Clock() : 0.);
+		Shift->StepScore(ModalOpen());
+		if (Player && Audio)
+		{
+			S47IndoorAudio::Step(this, Dt);
+			const FString Place=S47IndoorAudio::Current()>.7 ? TEXT("room") : TEXT("yard");
+			if(Place!=Space) { Space=Place; Audio->SetSpace(Space); }
+			Audio->NightLife(ModalOpen() ? 0.f : float(Dt), Player->Pos, Story ? Story->Clock() : 0.);
+		}
 		if (Hud) Hud->SetPrompt(Shift->UpdateFocus(), FString());
 		return;
 	}
