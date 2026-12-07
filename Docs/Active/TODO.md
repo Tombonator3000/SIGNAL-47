@@ -99,6 +99,20 @@ Bygget og levert; det som gjenstår er at Tom spiller eller lytter. Når han har
 
 
 
+## Caliche Night Shift, D313 til D315
+
+Levert og delvis levert natta 7. til 8. des (se [STATUS](STATUS.md)). Planer: `~/scratch-bm/night-20261207/LOOK-PLAN.md`, `LOOP-AUDIT.md` og `PLAN.md`.
+
+- [ ] **L-10 slitasje og skitt med årsak (`s47.look.GasPhoto.Grime`):** gangspor, skitt ved terskelen, støv langs sokkelen, vannflekk og oljeflekker ute. Trenger teksturskript, import til `/Game/CalicheService/Grime` (AlwaysCook) og plassering. Hold decals ute av bryterpunkter og varegang.
+- [ ] **L-11 fullere og ujevne hyller (`s47.look.GasPhoto.Shelves`):** skjeve varer og hull, bare på visuelle mesher. Pass på `stock-count`, `packaged-goods` og `fullwalk-goods`, som måler plukkpunkter.
+- [ ] **L-12 nattvinduet speiler rommet (`s47.look.GasPhoto.Window`):** MID på `M_GlassNight`; kan kreve nytt materiale. Tas sist.
+- [ ] **LOOK-BILDER (D314):** kjør `capture_look.py` på nytt for før og etter fra samme sted (før-fangsten fra D313 feilet). Utseendet er bare gatet, ikke bedømt fra bilder.
+- [ ] **PATIENCE-RUTE natt 2 og senere:** G-08 trenger en rute på en natt med visningsekstra (motorløp).
+- [ ] **WATCHER-SETT natt 7 og senere:** kontroller i spill at «sett»-testen for øynene virker, at øynene ikke forsvinner gjennom vegg innen 3,5 m, og at gjesten ser dem riktig i samspill.
+- [ ] **JAKTSTART (G-03, G-07):** kontroller i spill at startpunktene ved pumpeøya (7989,75 / 2058,2) og vinduet (7985,4 / 2070,4) ikke ligger i geometri.
+- [ ] **D315-RUTER:** de elleve nye rutene (`copy-depart` til `carried-injury`) er ukjørt før kjeden; se STATUS for utfallet. Kjent hull: mislykket natt med Avslutt og Fortsett gir skaden fra siste kort.
+- [ ] **Åpne spørsmål til Tom (LOOP-AUDIT, del 6):** (1) Skal en betjent som aldri slipper inn en kopi likevel møte jakta (G-03), og skal den telle mot den andre jegeren og blikkjakta? (2) Skal ny prøve etter tap gi samme kopier, eller nye kopier blant de samme kundene? (3) Kan lokale dø for godt fordi en kopi slapp inn (G-02), og hva skjer når mange er borte? (4) Er $5 per rotte natt 4 en stor bonus, eller skal den ned til kassaskala (G-09, nå $0,25)? (5) Skal kontrakten slutte etter natt 13 med en ekte slutt, eller fortsette uten nytt innhold?
+
 ## Tom avgjør
 
 - [ ] **LOOP-CASH-20261123 (Tom avgjør, → M7):** 30-netters prøven av 0.9.193 beholdt $164 av uke 1 etter arket mot $90 i uke 2. To brytere ligger klare, begge av som standard fordi de endrer godkjente verdier: `s47.econ.FirstSheet40` 1 gir stasjonsvedlikehold $40 på første ark (ECON-TUNE21 sier $25, så $40, $55, $70), og `s47.econ.CaseTestsUnpaid` 1 lar sakstester betale saken og ikke penger (13. nov-føringen gir dem lønn). Med begge på regner selvtesten uke 1 til $90–130. Svarer Tom ja, settes standarden til 1 og ECON-TUNE21-tabellen i [DECISIONS](DECISIONS.md) oppdateres.
