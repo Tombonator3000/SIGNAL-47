@@ -1,5 +1,9 @@
 #include "S47MidnightRetail.h"
 
+#include "HAL/IConsoleManager.h"
+#include "Math/RandomStream.h"
+#include "S47Json.h"
+
 int FS47MidnightRetail::Stock(int Row) const { return Row>=0 && Row<RowCount ? Display[0].Units[Row] : 0; }
 int FS47MidnightRetail::ReserveStock(int Row) const { return Row>=0 && Row<RowCount ? Display[1].Units[Row] : 0; }
 int FS47MidnightRetail::FreeBackstock(int Row) const { return BinCapacity-Bins[Row]-(Carrying==Row ? 1 : 0); }
@@ -295,5 +299,337 @@ bool FS47MidnightRetail::SelfTest()
 	if (Shelf.PackCarton() || !Shelf.Place(1) || !Shelf.Place(2) || !Shelf.Place(0) || !Shelf.Place(0)) return false;
 	if (Shelf.Remaining() || Shelf.CompletedCartons() != 1 || Shelf.Place(-1) || Shelf.Place(0)) return false;
 	if (!Shelf.PackCarton() || Shelf.NextRow() != 2 || Shelf.Remaining() != 1) return false;
-	return Shelf.Place(2) && !Shelf.Missing() && !Shelf.PackCarton() && Shelf.CompletedCartons() == 2;
+	return Shelf.Place(2) && !Shelf.Missing() && !Shelf.PackCarton() && Shelf.CompletedCartons() == 2 &&
+		FS47MidnightShelves::SelfTest() && S47MidnightShelfSave::SelfTest();
+}
+
+namespace
+{
+	TAutoConsoleVariable<int32> CVarCalicheWholeShop(TEXT("s47.caliche.WholeShop"),1,
+		TEXT("Whole-shop stock: 1 the snack and motor endcaps, the cooler and the travel rack hold real units that shoppers take, the day shift leaves gaps, "
+			"and the clerk restocks them with one carton per section from the stockroom rack; orders and the timecard carry them. "
+			"0 as d312: only the three grocery rows are stocked, everything else is scenery."));
+	using EP=ES47Product;
+}
+
+// Physical order inside each section: the authored deck from the top down (see the marks in S47MidnightStation.cpp).
+const FS47MidnightShelves::FFacing FS47MidnightShelves::Facings[FacingCount]={
+	{EP::Peanuts,1,4},{EP::SunflowerSeeds,1,4},{EP::MintGum,1,6},
+	{EP::MotorOil,2,3},{EP::SparkPlug,2,4},{EP::LampFuse,2,4},{EP::HoseTape,2,3},{EP::FlashlightBulb,2,4},
+	{EP::OrangeSoda,3,6},
+	{EP::RoadAtlas,4,3},{EP::Postcards,4,4},{EP::WorkGloves,4,3},
+};
+// Case prices are about a quarter of shelf value, as the mixed grocery lot is.
+const FS47MidnightShelves::FSection FS47MidnightShelves::Sections[SectionCount]={
+	{TEXT("GROCERY"),0,0,0,0},
+	{TEXT("SNACKS"),0,3,6,200},
+	{TEXT("MOTOR"),3,5,4,650},
+	{TEXT("COOLER"),8,1,12,200},
+	{TEXT("TRAVEL"),9,3,4,800},
+};
+
+bool FS47MidnightShelves::Enabled() { return CVarCalicheWholeShop.GetValueOnAnyThread()!=0; }
+int FS47MidnightShelves::FacingOf(ES47Product Product)
+{
+	for (int F=0; F<FacingCount; ++F) if (Facings[F].Product==Product) return F;
+	return -1;
+}
+int FS47MidnightShelves::SectionOf(ES47Product Product)
+{
+	if (S47Products::StockRow(Product)>=0) return 0;
+	const int F=FacingOf(Product);
+	return F<0 ? -1 : Facings[F].Section;
+}
+std::array<int,FS47MidnightShelves::FacingCount> FS47MidnightShelves::Full()
+{
+	std::array<int,FacingCount> Out{};
+	for (int F=0; F<FacingCount; ++F) Out[F]=Facings[F].Capacity;
+	return Out;
+}
+std::array<int,FS47MidnightShelves::FacingCount> FS47MidnightShelves::Standing()
+{
+	std::array<int,FacingCount> Out{};
+	Out.fill(StandingLevel);
+	return Out;
+}
+int FS47MidnightShelves::Gaps(int Section) const
+{
+	if (!ValidSection(Section)) return 0;
+	int Out=0;
+	for (int F=Sections[Section].First; F<Sections[Section].First+Sections[Section].Count; ++F) Out+=Facings[F].Capacity-Units[F];
+	return Out;
+}
+int FS47MidnightShelves::BackIn(int Section) const
+{
+	if (!ValidSection(Section)) return 0;
+	int Out=0;
+	for (int F=Sections[Section].First; F<Sections[Section].First+Sections[Section].Count; ++F) Out+=Backs[F];
+	return Out;
+}
+int FS47MidnightShelves::LowFacings(int Section) const
+{
+	if (!ValidSection(Section)) return 0;
+	int Out=0;
+	for (int F=Sections[Section].First; F<Sections[Section].First+Sections[Section].Count; ++F) Out+=Low(F);
+	return Out;
+}
+
+int FS47MidnightShelves::Pick(int ProductMask)
+{
+	int Missing=0;
+	for (int F=0; F<FacingCount; ++F)
+	{
+		const int Bit=ProductBit(Facings[F].Product);
+		if (!(ProductMask & Bit)) continue;
+		if (Units[F]>0) { --Units[F]; ++AtTill[F]; }
+		else { Missing|=Bit; ++Short; }
+	}
+	return Missing;
+}
+void FS47MidnightShelves::Settle(ES47BasketOutcome Outcome)
+{
+	for (int F=0; F<FacingCount; ++F)
+	{
+		const int Held=AtTill[F];
+		AtTill[F]=0;
+		switch (Outcome)
+		{
+		case ES47BasketOutcome::Sold: Sold+=Held; SoldValue+=Held*S47Products::Get(Facings[F].Product).Cents; break;
+		case ES47BasketOutcome::Returned: Units[F]+=Held; break;
+		case ES47BasketOutcome::Forfeited: break;
+		}
+	}
+}
+
+void FS47MidnightShelves::DayShift(int Seed,int Night)
+{
+	Debit=0; DaySold=0;
+	if (Night%4==1) for (int& Units_:Backs) Units_=FMath::Max(Units_,int(StandingLevel));
+	for (int Section=1; Section<SectionCount; ++Section)
+	{
+		if (!(Ordered & (1<<Section))) continue;
+		for (int F=Sections[Section].First; F<Sections[Section].First+Sections[Section].Count; ++F)
+			Backs[F]=FMath::Min(int(BackCapacity),Backs[F]+Sections[Section].CaseUnits);
+	}
+	Ordered=0;
+	// The day clerk sells from the shelves and leaves the gaps. Night one teaches one section and never empties a facing;
+	// nights two and three touch two sections; from night four every section, and a facing can be left empty.
+	FRandomStream Day(int32(HashCombineFast(GetTypeHash(uint32(Seed)^0x53484C46u),GetTypeHash(Night))));
+	int Active=1<<1;
+	if (Night>=2 && Night<=3) Active|=1<<(2+Day.RandRange(0,2));
+	if (Night>=4) Active=0x1E;
+	const int Floor=Night>=4 ? 0 : 1;
+	const int Take=Night<4 ? 3 : FMath::Min(2+Night/4,5);
+	for (int Section=1; Section<SectionCount; ++Section)
+	{
+		if (!(Active & (1<<Section))) continue;
+		const FSection& Sec=Sections[Section];
+		for (int I=0; I<Take; ++I)
+		{
+			int Open=0;
+			for (int F=Sec.First; F<Sec.First+Sec.Count; ++F) Open+=Units[F]>Floor;
+			if (!Open) break;
+			int Choice=Day.RandRange(0,Open-1);
+			for (int F=Sec.First; F<Sec.First+Sec.Count; ++F)
+				if (Units[F]>Floor && Choice--==0) { --Units[F]; ++DaySold; break; }
+		}
+	}
+}
+
+bool FS47MidnightShelves::CanPack(int Section) const
+{
+	if (!ValidSection(Section) || Carton>=0) return false;
+	for (int F=Sections[Section].First; F<Sections[Section].First+Sections[Section].Count; ++F)
+		if (Free(F)>0 && Backs[F]>0) return true;
+	return false;
+}
+bool FS47MidnightShelves::Pack(int Section)
+{
+	if (!CanPack(Section)) return false;
+	int Total=0;
+	for (int F=Sections[Section].First; F<Sections[Section].First+Sections[Section].Count; ++F)
+	{
+		const int Units_=FMath::Min3(Free(F),Backs[F],int(CartonCapacity)-Total);
+		InCarton[F]=Units_; Backs[F]-=Units_; Total+=Units_;
+	}
+	Carton=Section;
+	return true;
+}
+int FS47MidnightShelves::CartonLeft() const
+{
+	int Out=0;
+	for (int Units_:InCarton) Out+=Units_;
+	return Out;
+}
+int FS47MidnightShelves::NextFacing() const
+{
+	if (!ValidSection(Carton)) return -1;
+	for (int F=Sections[Carton].First; F<Sections[Carton].First+Sections[Carton].Count; ++F) if (InCarton[F]>0) return F;
+	return -1;
+}
+int FS47MidnightShelves::Place(int Section)
+{
+	if (Carton<0) return 0;
+	if (Section!=Carton) return -1;
+	const int F=NextFacing();
+	int Placed=0;
+	if (F>=0)
+	{
+		Placed=FMath::Min(InCarton[F],FMath::Max(Free(F),0));
+		Units[F]+=Placed; InCarton[F]-=Placed;
+		// Anything that no longer fits goes back to the stockroom with the empty carton.
+		Backs[F]=FMath::Min(int(BackCapacity),Backs[F]+InCarton[F]); InCarton[F]=0;
+	}
+	if (!CartonLeft()) { ++Shelved; Carton=-1; }
+	return Placed;
+}
+
+bool FS47MidnightShelves::Order(int Section)
+{
+	if (!ValidSection(Section) || (Ordered & (1<<Section))) return false;
+	Ordered|=1<<Section; Debit+=Sections[Section].CaseCents;
+	return true;
+}
+
+void FS47MidnightShelves::Close(FS47MidnightShelfTake& Out) const
+{
+	Out.Recorded=true;
+	for (int F=0; F<FacingCount; ++F)
+	{
+		// A basket still at the till goes back on its shelf; an unfinished carton goes back to the stockroom.
+		Out.Shelf[F]=FMath::Min(Units[F]+AtTill[F],Facings[F].Capacity);
+		Out.Back[F]=FMath::Min(Backs[F]+InCarton[F],int(BackCapacity));
+	}
+	Out.OrderMask=Ordered;
+}
+bool FS47MidnightShelves::Open(const FS47MidnightShelfTake& In)
+{
+	if (!In.Recorded || (In.OrderMask & ~0x1E)) return false;
+	for (int F=0; F<FacingCount; ++F)
+		if (In.Shelf[F]<0 || In.Shelf[F]>Facings[F].Capacity || In.Back[F]<0 || In.Back[F]>BackCapacity) return false;
+	*this=FS47MidnightShelves();
+	Units=In.Shelf; Backs=In.Back; Ordered=In.OrderMask;
+	return true;
+}
+
+bool FS47MidnightShelves::SelfTest()
+{
+	// The table: contiguous sections, one facing per product, and the grocery endcap's three lines stay in section 0.
+	int Listed=0;
+	for (int Section=1; Section<SectionCount; ++Section)
+	{
+		if (Sections[Section].First!=Listed || Sections[Section].Count<=0 || Sections[Section].CaseUnits<=0 || Sections[Section].CaseCents<=0) return false;
+		for (int F=Listed; F<Listed+Sections[Section].Count; ++F)
+			if (Facings[F].Section!=Section || FacingOf(Facings[F].Product)!=F || Facings[F].Capacity<=LowMark || S47Products::StockRow(Facings[F].Product)>=0) return false;
+		Listed+=Sections[Section].Count;
+	}
+	if (Listed!=FacingCount || SectionOf(EP::Cola)!=0 || SectionOf(EP::Batteries)!=0 || SectionOf(EP::Coffee)!=-1 || SectionOf(EP::SaroFilm)!=-1 ||
+		SectionOf(EP::Peanuts)!=1 || SectionOf(EP::OrangeSoda)!=3 || FacingOf(EP::Cola)!=-1) return false;
+	const int Nuts=ProductBit(EP::Peanuts), Soda=ProductBit(EP::OrangeSoda), Atlas=ProductBit(EP::RoadAtlas), Cola=ProductBit(EP::Cola);
+	const int NutsF=FacingOf(EP::Peanuts), AtlasF=FacingOf(EP::RoadAtlas), SodaF=FacingOf(EP::OrangeSoda);
+	// A basket holds its units at the till; refused goods go back on the same shelf, sold goods are counted once.
+	FS47MidnightShelves Till;
+	if (Till.Pick(Nuts|Soda|Cola) || Till.Shelf(NutsF)!=3 || Till.Free(NutsF)!=0 || Till.Shelf(SodaF)!=5) return false;
+	Till.Settle(ES47BasketOutcome::Returned);
+	if (Till.Shelf(NutsF)!=4 || Till.Shelf(SodaF)!=6 || Till.SoldUnits()) return false;
+	Till.Pick(Nuts); Till.Settle(ES47BasketOutcome::Sold);
+	if (Till.SoldUnits()!=1 || Till.SoldCents()!=S47Products::Get(EP::Peanuts).Cents || Till.Shelf(NutsF)!=3 || Till.Free(NutsF)!=1) return false;
+	Till.Pick(Nuts); Till.Settle(ES47BasketOutcome::Forfeited);
+	if (Till.Shelf(NutsF)!=2 || Till.SoldUnits()!=1) return false;
+	// An empty facing cannot supply a shopper; it shows low before it is out.
+	FS47MidnightShelves Empty;
+	for (int I=0; I<3; ++I) { if (Empty.Pick(Atlas)) return false; Empty.Settle(ES47BasketOutcome::Sold); }
+	if (Empty.Pick(Atlas)!=Atlas || Empty.ShortUnits()!=1 || Empty.Shelf(AtlasF)!=0 || !Empty.Low(AtlasF) || Empty.Gaps(4)!=3) return false;
+	// One carton per section: a full section has nothing to pack, the wrong section refuses, the right one fills facing by facing.
+	if (Empty.CanPack(2) || Empty.Pack(2) || !Empty.Pack(4) || Empty.CartonSection()!=4 || Empty.CartonLeft()!=3 || Empty.Back(AtlasF)!=StandingLevel-3 ||
+		Empty.Pack(1) || Empty.Place(2)!=-1 || Empty.Place(0)!=-1 || Empty.CartonLeft()!=3 || Empty.NextFacing()!=AtlasF) return false;
+	if (Empty.Place(4)!=3 || Empty.Shelf(AtlasF)!=3 || Empty.CartonSection()!=-1 || Empty.CartonsShelved()!=1 || Empty.Place(4)!=0 || Empty.Gaps(4)) return false;
+	// A unit sold while the carton is out frees its space; the carton holds what fitted when it was packed.
+	FS47MidnightShelves Busy;
+	Busy.Pick(Nuts); Busy.Settle(ES47BasketOutcome::Sold); Busy.Pick(ProductBit(EP::SunflowerSeeds));
+	if (!Busy.Pack(1) || Busy.CartonLeft()!=1 || Busy.Pick(Nuts) || Busy.Place(1)!=1 || Busy.Shelf(NutsF)!=3 || Busy.CartonSection()!=-1) return false;
+	Busy.Settle(ES47BasketOutcome::Returned);
+	if (Busy.Shelf(NutsF)!=4 || Busy.Shelf(FacingOf(EP::SunflowerSeeds))!=4) return false;
+	// The day shift is the same for a seed and night. Night one leaves gaps in the snacks only and never empties a facing.
+	FS47MidnightShelves A, B;
+	A.DayShift(47,1); B.DayShift(47,1);
+	if (A.Units!=B.Units || !A.Gaps(1) || A.Gaps(2) || A.Gaps(3) || A.Gaps(4) || A.DayTaken()!=3) return false;
+	for (int F=0; F<FacingCount; ++F) if (A.Shelf(F)<1) return false;
+	FS47MidnightShelves Late;
+	Late.DayShift(47,8);
+	for (int Section=1; Section<SectionCount; ++Section) if (!Late.Gaps(Section)) return false;
+	// Van nights fill the stockroom to the standing level; a case ordered tonight arrives with the next clock-in.
+	FS47MidnightShelves Orders;
+	if (Orders.Order(0) || !Orders.Order(3) || Orders.Order(3) || !Orders.Order(1) || Orders.OrderCents()!=Sections[3].CaseCents+Sections[1].CaseCents) return false;
+	FS47MidnightShelfTake Card;
+	Orders.Close(Card);
+	FS47MidnightShelves Next;
+	if (!Next.Open(Card) || Next.OrderedMask()!=((1<<3)|(1<<1)) || Next.OrderCents()) return false;
+	Next.DayShift(47,2);
+	if (Next.Back(SodaF)!=BackCapacity || Next.Back(NutsF)!=FMath::Min(int(BackCapacity),Card.Back[NutsF]+Sections[1].CaseUnits) || Next.OrderedMask() ||
+		Next.Back(AtlasF)!=StandingLevel) return false;
+	Next.DayShift(47,5);
+	for (int F=0; F<FacingCount; ++F) if (Next.Back(F)<StandingLevel) return false;
+	// A card keeps an open carton in the stockroom and a basket on its shelf; a damaged card is refused.
+	FS47MidnightShelves Carried;
+	Carried.Pick(Nuts|Soda);
+	FS47MidnightShelfTake Kept;
+	Carried.Close(Kept);
+	if (!Kept.Recorded || Kept.Shelf[NutsF]!=4 || Kept.Shelf[SodaF]!=6) return false;
+	FS47MidnightShelfTake Bad=Kept; Bad.Shelf[SodaF]=7;
+	FS47MidnightShelfTake Unrecorded;
+	FS47MidnightShelves Reader;
+	return !Reader.Open(Bad) && !Reader.Open(Unrecorded) && Reader.Open(Kept) && Reader.Shelf(NutsF)==4;
+}
+
+void S47MidnightShelfSave::Write(const TSharedPtr<FJsonObject>& Handover,const FS47MidnightShelfTake& Take)
+{
+	if (!Handover.IsValid() || !Take.Recorded) return;
+	auto Sections=S47J::New();
+	S47J::Set(Sections,TEXT("version"),1);
+	TArray<double> Shelf, Back;
+	for (int F=0; F<FS47MidnightShelfTake::Facings; ++F) { Shelf.Add(Take.Shelf[F]); Back.Add(Take.Back[F]); }
+	S47J::Set(Sections,TEXT("shelf"),Shelf);
+	S47J::Set(Sections,TEXT("back"),Back);
+	S47J::Set(Sections,TEXT("ordered"),Take.OrderMask);
+	S47J::Set(Handover,TEXT("shelfSections"),Sections);
+}
+void S47MidnightShelfSave::Read(const TSharedPtr<FJsonObject>& Handover,FS47MidnightShelfTake& Out)
+{
+	Out=FS47MidnightShelfTake();
+	const auto Sections=S47J::Obj(Handover,TEXT("shelfSections"));
+	if (!Sections.IsValid() || S47J::Int(Sections,TEXT("version"))!=1) return;
+	const TArray<double> Shelf=S47J::Nums(Sections,TEXT("shelf")), Back=S47J::Nums(Sections,TEXT("back"));
+	const double Ordered=S47J::Num(Sections,TEXT("ordered"),-1.);
+	if (Shelf.Num()!=FS47MidnightShelfTake::Facings || Back.Num()!=FS47MidnightShelfTake::Facings || Ordered!=int32(Ordered)) return;
+	FS47MidnightShelfTake Take;
+	for (int F=0; F<FS47MidnightShelfTake::Facings; ++F)
+	{
+		if (Shelf[F]!=int32(Shelf[F]) || Back[F]!=int32(Back[F])) return;
+		Take.Shelf[F]=int32(Shelf[F]); Take.Back[F]=int32(Back[F]);
+	}
+	Take.OrderMask=int32(Ordered); Take.Recorded=true;
+	// The same limits as a live shop. Anything outside them reads as a fresh shop.
+	if (FS47MidnightShelves().Open(Take)) Out=Take;
+}
+bool S47MidnightShelfSave::SelfTest()
+{
+	FS47MidnightShelves Shop;
+	Shop.DayShift(47,6);
+	Shop.Order(2);
+	FS47MidnightShelfTake Take, Back;
+	Shop.Close(Take);
+	auto Handover=S47J::New();
+	Write(Handover,Take);
+	Read(Handover,Back);
+	if (!Back.Recorded || Back.Shelf!=Take.Shelf || Back.Back!=Take.Back || Back.OrderMask!=Take.OrderMask) return false;
+	// An older card has no section field; a switched-off shop writes none.
+	auto Old=S47J::New(), Off=S47J::New();
+	Read(Old,Back);
+	if (Back.Recorded) return false;
+	Write(Off,FS47MidnightShelfTake());
+	if (S47J::Has(Off,TEXT("shelfSections"))) return false;
+	S47J::Obj(Handover,TEXT("shelfSections"))->SetNumberField(TEXT("ordered"),1);
+	Read(Handover,Back);
+	return !Back.Recorded;
 }

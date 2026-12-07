@@ -2,6 +2,17 @@
 
 #include <array>
 #include <optional>
+#include "S47MidnightProducts.h"
+
+// s47.caliche.WholeShop: the stocked sections beyond the grocery endcap, carried on the timecard.
+// Recorded stays false with the switch off, so the card is written exactly as before.
+struct FS47MidnightShelfTake
+{
+	static constexpr int Facings=12;
+	bool Recorded=false;
+	std::array<int,Facings> Shelf{}, Back{};
+	int OrderMask=0;
+};
 
 // The handover records units by SKU. The bought invoice stays separate from today's debit.
 struct FS47MidnightStockTake
@@ -12,6 +23,7 @@ struct FS47MidnightStockTake
 	std::array<int,3> CaseLeft{};
 	int CaseSize=0, ParkedMask=0;
 	bool Recorded=false, Unloaded=false;
+	FS47MidnightShelfTake Sections;
 };
 
 enum class ES47BasketOutcome { Sold, Returned, Forfeited };
@@ -91,3 +103,76 @@ private:
 	int Placed = 0;
 	int SignedCartons = 0;
 };
+
+// s47.caliche.WholeShop (default 1). The whole shop as stocked sections. Section 0 is the grocery endcap above,
+// kept in FS47MidnightRetail with its own numbers; sections 1 to 4 are rows of this table. 0 leaves them as scenery.
+class FS47MidnightShelves
+{
+public:
+	static constexpr int SectionCount=5, FacingCount=FS47MidnightShelfTake::Facings;
+	// Per facing in the back store; the van fills each facing to StandingLevel on nights 1, 5, 9 and 13.
+	static constexpr int BackCapacity=12, StandingLevel=8, LowMark=1, CartonCapacity=14;
+	struct FFacing { ES47Product Product; int Section; int Capacity; };
+	struct FSection { const TCHAR* Label; int First, Count; int CaseUnits, CaseCents; };
+	static const FFacing Facings[FacingCount];
+	static const FSection Sections[SectionCount];
+	static bool Enabled();
+	static int FacingOf(ES47Product Product);
+	static int SectionOf(ES47Product Product);
+	static int ProductBit(ES47Product Product) { return Product==ES47Product::None ? 0 : 1<<int(Product); }
+
+	int Shelf(int Facing) const { return Valid(Facing) ? Units[Facing] : 0; }
+	int Back(int Facing) const { return Valid(Facing) ? Backs[Facing] : 0; }
+	bool Low(int Facing) const { return Valid(Facing) && Units[Facing]<=LowMark; }
+	int Free(int Facing) const { return Valid(Facing) ? Facings[Facing].Capacity-Units[Facing]-AtTill[Facing] : 0; }
+	int Gaps(int Section) const;
+	int BackIn(int Section) const;
+	int LowFacings(int Section) const;
+
+	// A shopper takes one unit of each product in the mask; the return value holds the products whose facing was empty.
+	int Pick(int ProductMask);
+	void Settle(ES47BasketOutcome Outcome);
+	int SoldUnits() const { return Sold; }
+	int SoldCents() const { return SoldValue; }
+	int ShortUnits() const { return Short; }
+
+	// Start of a night: van top-up on nights 1, 5, 9, 13, cases ordered on the last card, then the day clerk's sales.
+	void DayShift(int Seed,int Night);
+	int DayTaken() const { return DaySold; }
+
+	// One carton per section, filled from that section's back store for its gaps.
+	bool CanPack(int Section) const;
+	bool Pack(int Section);
+	int CartonSection() const { return Carton; }
+	int CartonLeft() const;
+	int NextFacing() const;
+	// Places the next product of the carton on its own facing: units placed, 0 with nothing to place, -1 at another section.
+	int Place(int Section);
+	int CartonsShelved() const { return Shelved; }
+
+	// County PC: one case per section and night, delivered with the next clock-in.
+	bool Order(int Section);
+	int OrderedMask() const { return Ordered; }
+	int OrderCents() const { return Debit; }
+
+	void Close(FS47MidnightShelfTake& Out) const;
+	bool Open(const FS47MidnightShelfTake& In);
+	static bool SelfTest();
+private:
+	static bool Valid(int Facing) { return Facing>=0 && Facing<FacingCount; }
+	static bool ValidSection(int Section) { return Section>0 && Section<SectionCount; }
+	std::array<int,FacingCount> Units=Full(), Backs=Standing(), AtTill{}, InCarton{};
+	static std::array<int,FacingCount> Full();
+	static std::array<int,FacingCount> Standing();
+	int Carton=-1, Shelved=0, Ordered=0, Debit=0, Sold=0, SoldValue=0, Short=0, DaySold=0;
+};
+
+class FJsonObject;
+// Timecard fields for FS47MidnightShelfTake, inside "stockHandover" under "shelfSections". Nothing is written while
+// Recorded is false; a card without the field, or with a damaged one, reads as Recorded=false (a fresh shop).
+namespace S47MidnightShelfSave
+{
+	void Write(const TSharedPtr<FJsonObject>& Handover,const FS47MidnightShelfTake& Take);
+	void Read(const TSharedPtr<FJsonObject>& Handover,FS47MidnightShelfTake& Out);
+	bool SelfTest();
+}
