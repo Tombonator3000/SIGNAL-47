@@ -8,6 +8,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Caliche på tvers av modusene 0.9.310
+
+Installert 7. desember fra `ab3e7b124` på `codex/caliche-originalbutikk`. Hele veiskiltet ble flyttet 8,35 meter mot veien. Stolpesenteret står 0,85 meter utenfor veiskulderen. Neon, pristavle, fot og brukspunkt følger plasseringen. Bilder fra samme kameraposisjon i D309 og D310 viser avstanden. [Før](../Design/World/CalicheNightShift/Veiskilt/D309-fra-veien.jpg) · [Etter](../Design/World/CalicheNightShift/Veiskilt/D310-fra-veien.jpg) · [Natt](../Design/World/CalicheNightShift/Veiskilt/D310-fra-veien-natt.jpg)
+
+D310 besto pakkeprøven ved skiltet, Night Shifts natt 3-runde og selvtest fra installasjonen. Kontrollsummene til 337 personlige lagringsfiler stemte. Spilleflyt og tidligere verifiserte bygg for begge bonusmodusene er samlet i [overleveringen](../CURRENT_HANDOFF.md).
+
 ## Caliche Night Shift 0.9.309
 
 Installert 7. desember fra `823cf9cf1` på `codex/caliche-originalbutikk`. Den blå containeren står langs veggen mot pumpene, under butikkvinduet. Den pakkede natt 3-prøven gikk til lokket, møtte skikkelsen, tok én sjetong og fullførte vakta. Veiskiltet bruker tosidige røde og blå neonrør, med den gamle rammen, stolpen og pristavla. Skiltet ble kontrollert i dagslys og fra begge sider om natta. Installert selvtest besto og kontrollsummene til 337 personlige lagringsfiler stemte. [Veiskiltet](../Design/World/CalicheNightShift/Veiskilt/Natt.jpg) · [Containeren](../Design/World/CalicheNightShift/Veiskilt/Container.jpg).
