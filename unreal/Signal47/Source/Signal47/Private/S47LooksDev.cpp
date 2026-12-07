@@ -15,6 +15,7 @@
 #include "S47TownLayer.h"
 #include "S47SaroClip.h"
 #include "S47StationLook.h"
+#include "S47StationExterior.h"
 #include "S47StationSeam.h"
 #include "S47Station01Fix.h"
 #include "S47Geo.h"
@@ -73,6 +74,23 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
  {
   const bool bOn = FS47StationLook::ToggleCool();
   Tell(true, bOn ? TEXT("Gas station shop: cool white tubes, the shop's own photograph drawn (the star sky kept).") : TEXT("Gas station shop: the light and picture as d184."), 4);
+ });
+ // GAS-PHOTO-20261207 (LOOK-PLAN L-01 to L-09): the gas station and its shop toward a real 1986 night photograph, the master switch over
+ // every part (the shop's tubes and fixtures, its surfaces, the canopy, the neon, the tubes' own flicker), and the forecourt's two alone
+ E.AddFreeform(TEXT("Gas photo"), TEXT("Gas station photo look: on / off"), TEXT("the shop's tubes, fixtures, spill and cooler, its floor and wood, the canopy and the neon toward a 1986 night photograph, or exactly as d312 (s47.look.GasPhoto 1/0; each part's own s47.look.GasPhoto.<part> in the console); nothing saved"), [this]
+ {
+  const bool bOn = FS47StationLook::TogglePhoto();
+  Tell(true, bOn ? TEXT("Gas station: the 1986 photo look on (shop lights, surfaces, canopy, neon).") : TEXT("Gas station: exactly as d312."), 4);
+ });
+ E.AddFreeform(TEXT("Gas canopy"), TEXT("Gas station canopy: on / off"), TEXT("the canopy's lamps warm white in pools with thinner haze, or the sodium wash as before (s47.look.GasPhoto.Canopy 1/0, under s47.look.GasPhoto); nothing saved"), [this]
+ {
+  const bool bOn = S47StationExterior::ToggleCanopy();
+  Tell(true, bOn ? TEXT("Gas station canopy: warm white pools.") : TEXT("Gas station canopy: as before."), 4);
+ });
+ E.AddFreeform(TEXT("Gas neon"), TEXT("Gas station neon: on / off"), TEXT("the roadside sign's neon colouring its box, pole and ground, the DIESEL tube's flutter and the yellowed price board, or as before (s47.look.GasPhoto.Neon 1/0, under s47.look.GasPhoto); nothing saved"), [this]
+ {
+  const bool bOn = S47StationExterior::ToggleNeon();
+  Tell(true, bOn ? TEXT("Gas station neon: lighting its sign and the ground.") : TEXT("Gas station neon: as before."), 4);
  });
  {
   // Each view three times: before both (d184's before), d184's after (the exposure only) and GAS-COOL's (the exposure and the cool), so
