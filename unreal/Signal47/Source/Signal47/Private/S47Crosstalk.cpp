@@ -2395,6 +2395,10 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 		Check(bOffSame && Pen.HitM < 0., TEXT("N-67 pencil read: s47.hive.ReadsMap 0 gives the same land place for 10 seeds and 30 nights"));
 		// N-78 (s47.hive.MapDot)
 		{
+			// MapDotOn needs ReadsMap, CROSSTALK, the hive and the agenda; the self-test runner holds s47.alien.Agenda at 0 (HUD AgendaAsBefore),
+			// so the agenda and the hive are held on here, or DecoysSpent is false and the count check fails with the logic right
+			const S47AlienAgenda::FTestHold DotAgendaOn(1);
+			const S47Hive::FTestHold DotHiveOn(1);
 			const int32 WasDot = ForceMapDot, WasReads2 = ForceReadsMap, WasOn2 = ForceOn;
 			ForceOn = 1; ForceReadsMap = 1; ForceMapDot = 1;
 			const bool bShown = !FS47Places::DotShown(16, 16, 29.9) && FS47Places::DotShown(16, 16, 30.) && FS47Places::DotShown(16, 17, 8.) && !FS47Places::DotShown(16, 15, 31.) && !FS47Places::DotShown(0, 20, 10.);
