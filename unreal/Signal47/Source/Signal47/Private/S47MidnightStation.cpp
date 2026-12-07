@@ -108,15 +108,17 @@ namespace S47MidnightYard
 		UE_ARRAY_COUNT(StockDisplay)==FS47MidnightRetail::RowCount);
 	const FS47SaleProduct& StockProduct(int32 Row) { return S47Products::Get(S47Products::Backstock[Row]); }
 	// s47.caliche.WholeShop: where each stocked section is worked from, in FS47MidnightShelves::Sections order; section 0 is the
-	// grocery endcap above. Snacks and motor are the east endcaps of the first two original gondolas, at the third endcap's depth and
-	// deck heights, the gondola pitch read from the room map (Reoldetaljer/romkart-ovenfra.jpg). The cooler on the west wall and the
-	// travel rack on the south wall are read from the same map; their marks and tags need a picture check.
+	// grocery endcap above. Every mark is read from the station's collision blocks in Config/Props/town.json (gasStation, at
+	// 7983.3441, 2064.9075): the three gondolas are blocks 28 to 30 (x 7975.22 to 7977.77, centres z 2068.75, 2070.85, 2072.95),
+	// the west-wall cooler block 26 (front x 7974.03, z 2067.97 to 2071.43) and the south-wall rack block 33 (front z 2066.65,
+	// x 7976.92 to 7978.28). Endcap aims sit .15 inside the end face like the grocery endcap; the cooler and rack aims sit
+	// .13 inside their fronts so the shelf-edge tags (.133 out) land on the front. Each stand is in open floor, about .6 m or more from any block.
 	const FMark SectionMarks[]={
 		{TEXT("SectionGrocery"),{7978.38,ShopFloor,2072.95},{7977.62,ShopFloor+.505,2072.95}},
-		{TEXT("SectionSnacks"),{7978.38,ShopFloor,2071.00},{7977.62,ShopFloor+.505,2071.00}},
-		{TEXT("SectionMotor"),{7978.38,ShopFloor,2069.00},{7977.62,ShopFloor+.505,2069.00}},
-		{TEXT("SectionCooler"),{7974.62,ShopFloor,2069.50},{7973.82,ShopFloor+1.05,2069.50}},
-		{TEXT("SectionTravel"),{7977.20,ShopFloor,2067.62},{7977.20,ShopFloor+1.05,2066.85}}};
+		{TEXT("SectionSnacks"),{7978.38,ShopFloor,2070.85},{7977.62,ShopFloor+.505,2070.85}},
+		{TEXT("SectionMotor"),{7978.38,ShopFloor,2068.75},{7977.62,ShopFloor+.505,2068.75}},
+		{TEXT("SectionCooler"),{7974.62,ShopFloor,2069.70},{7973.90,ShopFloor+1.05,2069.70}},
+		{TEXT("SectionTravel"),{7977.60,ShopFloor,2067.62},{7977.60,ShopFloor+1.05,2066.52}}};
 	static_assert(UE_ARRAY_COUNT(SectionMarks)==FS47MidnightShelves::SectionCount);
 	const TCHAR* const SectionCartonNames[]={TEXT("SectionCartonGrocery"),TEXT("SectionCartonSnacks"),TEXT("SectionCartonMotor"),
 		TEXT("SectionCartonCooler"),TEXT("SectionCartonTravel")};
@@ -1715,7 +1717,7 @@ struct FS47MidnightStation::FState
 	}
 	int32 SectionCartonInReach(double* Aimed=nullptr) const
 	{
-		if (Hand!=EHand::Empty || !bSectionsBuilt || !FS47MidnightShelves::Enabled()) return INDEX_NONE;
+		if (Hand!=EHand::Empty || !SectionWorkOpen()) return INDEX_NONE;
 		const FVector Eye=M->Player->EyeUE(), Forward=M->Player->ForwardUE();
 		int32 Found=INDEX_NONE;
 		double Best=.965;
@@ -1740,9 +1742,11 @@ struct FS47MidnightStation::FState
 		const FVector Eye=M->Player->EyeUE();
 		return Aimed>FVector::DotProduct((S47Three::ToUE(StockBins[Row].Aim)-Eye).GetSafeNormal(),M->Player->ForwardUE());
 	}
+	// Section work stops once the closing warning is out (the portable alarm leaves the rack) and through the hunt.
+	bool SectionWorkOpen() const { return bSectionsBuilt && FS47MidnightShelves::Enabled() && !Caught && !Threats && SensorPlace==ESensorPlace::Off; }
 	FString SectionPrompt() const
 	{
-		if (!bSectionsBuilt || !FS47MidnightShelves::Enabled() || Caught || Threats) return {};
+		if (!SectionWorkOpen()) return {};
 		if (Hand==EHand::SectionCarton)
 		{
 			const int32 At=SectionInReach();
@@ -3692,8 +3696,12 @@ FString FS47MidnightStation::SectionReport() const
 	const int32 Cents=S.Shelves.SoldCents();
 	int32 Gaps=0;
 	for (int32 Section=1; Section<FS47MidnightShelves::SectionCount; ++Section) Gaps+=S.Shelves.Gaps(Section);
-	return FString::Printf(TEXT("Shop sections: %d units sold for $%d.%02d, %d asked for at an empty shelf, %d section cartons shelved, %d gaps at relief."),
-		S.Shelves.SoldUnits(),Cents/100,Cents%100,S.Shelves.ShortUnits(),S.Shelves.CartonsShelved(),Gaps);
+	// Player text never prints the digits 47: a takings figure that would is given in whole dollars, or without a figure.
+	FString Takings=FString::Printf(TEXT("$%d.%02d"),Cents/100,Cents%100);
+	if (Takings.Contains(TEXT("47"))) Takings=FString::Printf(TEXT("over $%d"),Cents/100);
+	if (Takings.Contains(TEXT("47"))) Takings=TEXT("a few dollars");
+	return FString::Printf(TEXT("Shop sections: %d units sold for %s, %d asked for at an empty shelf, %d section cartons shelved, %d gaps at relief."),
+		S.Shelves.SoldUnits(),*Takings,S.Shelves.ShortUnits(),S.Shelves.CartonsShelved(),Gaps);
 }
 #if !UE_BUILD_SHIPPING
 const FS47MidnightShelves& FS47MidnightStation::ShelvesForTest() const { return State->Shelves; }
@@ -4757,8 +4765,9 @@ void FS47MidnightStation::ShowBasket(FS47MidnightCounter& Counter)
 			S.UpdateSectionDisplay();
 			UE_LOG(LogTemp,Display,TEXT("S47 Midnight: whole shop pick visit %d products 0x%x empty 0x%x"),S.ShopperSerial,Wanted,Empty);
 #ifdef S47_COUNTER_REMOVE_PRODUCTS
-			// FS47MidnightCounter::RemoveProducts (fragment for the counter's owner): an empty facing is a lost sale, as on the grocery rows.
-			const FString Missing=Empty ? Counter.RemoveProducts(Empty) : FString();
+			// An empty facing is a lost sale, as on the grocery rows. Night one teaches the sections and never costs a sale.
+			if (Empty && S.RosterNight<=1) UE_LOG(LogTemp,Display,TEXT("S47 Midnight: whole shop night one, empty facing 0x%x not charged"),Empty);
+			const FString Missing=Empty && S.RosterNight>1 ? Counter.RemoveProducts(Empty) : FString();
 			if (!Missing.IsEmpty())
 			{
 				const FString Note=Counter.CustomerName()+TEXT(" found the shelf empty and left without ")+Missing+TEXT(". No charge.");

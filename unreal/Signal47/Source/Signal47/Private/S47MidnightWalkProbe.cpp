@@ -6,6 +6,7 @@
 #include "S47MidnightCounter.h"
 #include "S47MidnightStation.h"
 #include "S47MidnightFuelCard.h"
+#include "HAL/IConsoleManager.h"
 #include "UnrealClient.h"
 #include "Framework/Application/SlateApplication.h"
 #include "S47UI.h"
@@ -42,6 +43,8 @@ void S47MidnightTest::Walk(US47Main* M,double Dt)
 	{
 		if(!M->Flow || M->Mode!=US47Main::EMode::Title) return;
 		if(!FPaths::ConvertRelativePathToFull(M->Flow->Saves.Dir).StartsWith(TEXT("/tmp/"))) {Finish(false,TEXT("requires isolated profile")); return;}
+		// s47.caliche.WholeShop: the walk probe keeps the d312 shop of three grocery rows; set before the shift is built.
+		if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(0);
 		if(M->Flow->SelectMidnightFromTitleForTest()) SetPhase(EPass::Clock);
 		return;
 	}

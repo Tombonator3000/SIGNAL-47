@@ -424,6 +424,13 @@ void FS47MidnightShelves::DayShift(int Seed,int Night)
 	{
 		if (!(Active & (1<<Section))) continue;
 		const FSection& Sec=Sections[Section];
+		// Night one takes one unit from each facing in turn, so every facing keeps all but one of its units.
+		if (Night<=1)
+		{
+			for (int F=Sec.First, I=0; F<Sec.First+Sec.Count && I<Take; ++F)
+				if (Units[F]>Floor) { --Units[F]; ++DaySold; ++I; }
+			continue;
+		}
 		for (int I=0; I<Take; ++I)
 		{
 			int Open=0;
@@ -554,7 +561,7 @@ bool FS47MidnightShelves::SelfTest()
 	FS47MidnightShelves A, B;
 	A.DayShift(47,1); B.DayShift(47,1);
 	if (A.Units!=B.Units || !A.Gaps(1) || A.Gaps(2) || A.Gaps(3) || A.Gaps(4) || A.DayTaken()!=3) return false;
-	for (int F=0; F<FacingCount; ++F) if (A.Shelf(F)<1) return false;
+	for (int F=0; F<FacingCount; ++F) if (A.Shelf(F)<Facings[F].Capacity-1) return false;
 	FS47MidnightShelves Late;
 	Late.DayShift(47,8);
 	for (int Section=1; Section<SectionCount; ++Section) if (!Late.Gaps(Section)) return false;
