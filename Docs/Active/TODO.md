@@ -101,17 +101,20 @@ Bygget og levert; det som gjenstår er at Tom spiller eller lytter. Når han har
 
 ## Caliche Night Shift, D313 til D315
 
-Levert og delvis levert natta 7. til 8. des (se [STATUS](STATUS.md)). Planer: `~/scratch-bm/night-20261207/LOOK-PLAN.md`, `LOOP-AUDIT.md` og `PLAN.md`.
+D313, D314 og D315 er installert (se [STATUS](STATUS.md)). Det som står under er det som gjenstår eller er skrevet for D316. Planer: `~/scratch-bm/night-20261207/LOOK-PLAN.md`, `LOOP-AUDIT.md` og `PLAN.md`.
 
-- [ ] **L-10 slitasje og skitt med årsak (`s47.look.GasPhoto.Grime`):** gangspor, skitt ved terskelen, støv langs sokkelen, vannflekk og oljeflekker ute. Trenger teksturskript, import til `/Game/CalicheService/Grime` (AlwaysCook) og plassering. Hold decals ute av bryterpunkter og varegang.
-- [ ] **L-11 fullere og ujevne hyller (`s47.look.GasPhoto.Shelves`):** skjeve varer og hull, bare på visuelle mesher. Pass på `stock-count`, `packaged-goods` og `fullwalk-goods`, som måler plukkpunkter.
-- [ ] **L-12 nattvinduet speiler rommet (`s47.look.GasPhoto.Window`):** MID på `M_GlassNight`; kan kreve nytt materiale. Tas sist.
-- [ ] **LOOK-BILDER (D314):** kjør `capture_look.py` på nytt for før og etter fra samme sted (før-fangsten fra D313 feilet). Utseendet er bare gatet, ikke bedømt fra bilder.
+- [ ] **D316 LOOK RUNDE 3 (skrevet, ikke bygd, ikke prøvd, ikke installert; `claude/look-r3-20261207`):** lysere rør, mer kontrast, gulvrefleks mot ruhet 0,5, og neonlampa (ikke en stripe) tatt av kalesjekanten. Trenger motorrunde med bilder.
+- [ ] **D316 L-10 slitasje og skitt (skrevet, ikke bygd, ikke prøvd, ikke installert):** decals uten import, 42 punkter (`gas_grime.json`), flettet i look-r3.
+- [ ] **D316 L-11 hyller og L-12 vindusrefleks (skrevet, ikke bygd, ikke prøvd, ikke installert):** prislapper, løse pakker og kartonger; nattvindu som speiler rommet og er av ved strømbrudd. Varene er ett bakt mesh, så ekte hull krever ombaking i `prepare_backyard.py`.
+- [ ] **D316 G-12 ny prøve stokker om og G-13 kontrakten på 15 netter (skrevet, ikke bygd, ikke prøvd, ikke installert; `claude/loop2-20261207`):** to slutter, HANDED OVER CLEAN og DAY SHIFT TAKEN, med vinntilstand. Design i `ENDING-DESIGN.md`; ruter `retry-reshuffle`, `ending-clean`, `ending-taken` er ikke kjørt.
+- [ ] **D316 hel butikk, skive 1 (skrevet, ikke bygd, ikke prøvd, ikke installert; `claude/stock-wholeshop-20261207`):** ekte lager i hele butikken bak `s47.caliche.WholeShop` (`STOCK-DESIGN.md`). Hyllemerkene for gondol, kjøler og sørvegg er antatt og må sees i bilde.
+- [ ] **D316 bedre modeller (under arbeid, Blender, ikke levert; `MODEL-PLAN.md`):** seks første modeller: checkout_kit, counter, gondola, cooler_wall, tube_fixture, yard_bin, av Fable 5.2. Blender går bare i eget vindu, ikke mens en gate, pakking eller ruterunde kjører.
+- [ ] **LOOK-BILDER:** Tom bedømmer D314- og D315-looken fra installert spill. Før og etter ligger i `look/capture-20261207-220102` og `-222433` (utenfor Git).
 - [ ] **PATIENCE-RUTE natt 2 og senere:** G-08 trenger en rute på en natt med visningsekstra (motorløp).
 - [ ] **WATCHER-SETT natt 7 og senere:** kontroller i spill at «sett»-testen for øynene virker, at øynene ikke forsvinner gjennom vegg innen 3,5 m, og at gjesten ser dem riktig i samspill.
 - [ ] **JAKTSTART (G-03, G-07):** kontroller i spill at startpunktene ved pumpeøya (7989,75 / 2058,2) og vinduet (7985,4 / 2070,4) ikke ligger i geometri.
-- [ ] **D315-RUTER:** de elleve nye rutene (`copy-depart` til `carried-injury`) er ukjørt før kjeden; se STATUS for utfallet. Kjent hull: mislykket natt med Avslutt og Fortsett gir skaden fra siste kort.
-- [ ] **Åpne spørsmål til Tom (LOOP-AUDIT, del 6):** (1) Skal en betjent som aldri slipper inn en kopi likevel møte jakta (G-03), og skal den telle mot den andre jegeren og blikkjakta? (2) Skal ny prøve etter tap gi samme kopier, eller nye kopier blant de samme kundene? (3) Kan lokale dø for godt fordi en kopi slapp inn (G-02), og hva skjer når mange er borte? (4) Er $5 per rotte natt 4 en stor bonus, eller skal den ned til kassaskala (G-09, nå $0,25)? (5) Skal kontrakten slutte etter natt 13 med en ekte slutt, eller fortsette uten nytt innhold?
+- [ ] **D315-RUTER:** 15 av 15 ruter besto mot pakken (se STATUS), men de viser bare at mekanikkene utløses og lagres. Kjent hull: mislykket natt med Avslutt og Fortsett gir skaden fra siste kort.
+- [x] **Spørsmål fra LOOP-AUDIT besvart av Tom 7. des. kl. 22.45:** se [DECISIONS](DECISIONS.md). Åpent: de åtte spørsmålene til Tom om modellene (`MODEL-PLAN.md`, avsnitt 5).
 
 ## Tom avgjør
 

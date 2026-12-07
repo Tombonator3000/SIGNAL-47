@@ -2606,10 +2606,10 @@ Installert fra `62fae9727`. Fire nye varer. Typet kasse og lager. Lint, pakket k
 
 Installert fra `2abf395f2` på `codex/caliche-originalbutikk`, oppå D312. N-74 til N-92 (studielogg, ettervirkninger av bortføring, kopierte målinger) ble flettet i `claude/batch-pqrst-20261207`. Flettegaten og installert selvtest besto, og 339 personlige lagringsfiler var uendret. Ikke spilt av Tom. [Status](../Docs/Active/STATUS.md)
 
-## 07.12.2026 · Caliche Night Shift D314 (pakkes natt til 8. des)
+## 07.12.2026 kl. 22.00 · Caliche Night Shift D314
 
-Fra `claude/look-int-20261207` (`7b9b155e9`): fotolook på bensinstasjonen, L-01 til L-09, bak hovedbryteren `s47.look.GasPhoto` og delbrytere. Flettegaten (bygg og selvtest) bestod 21.43. Bildene avgjør om utseendet er bedre; L-10 til L-12 gjenstår. INSTALLERT: <fylles inn>
+Fra `claude/look-int-20261207` (`7b9b155e9`): fotolook på bensinstasjonen, L-01 til L-09, bak hovedbryteren `s47.look.GasPhoto` og delbrytere. Flettegaten (bygg og selvtest) bestod 21.43. Installert ca. 22.00 fra `d20941967` (kvittering PASS). Fra bildene (Claudes vurdering, ikke Toms): inne liten forbedring, ute for mørkt; runde 2 rettet det og følger med i D315. L-10 til L-12 gjenstår.
 
-## 07.12.2026 · Caliche Night Shift D315 (pakkes natt til 8. des)
+## 07.12.2026 kl. 22.58 · Caliche Night Shift D315
 
-Fra `claude/loop-int-20261207` (`29d149392`): spilløkka G-01 til G-11 bak `s47.caliche.*`-brytere og elleve nye prøveruter, alle ukjørt ved skrivetidspunktet. Installeres bare hvis ruterunden består. INSTALLERT: <fylles inn>
+Fra `claude/loop-int-20261207` (`29d149392`): spilløkka G-01 til G-11 bak `s47.caliche.*`-brytere, med fotolook runde 2 (tall justert i motoren). Installert ca. 22.58 fra `19774e56d` (kvittering PASS). Selvtesten besto i gaten, og 15 av 15 ruter besto mot pakken (elleve nye og fire gamle). Én rute (`turned-away-return`) ble kjørt om fordi en annen prosess ugyldiggjorde kvitteringen; spillet ga PASS begge ganger. Ikke spilt av Tom.
