@@ -972,7 +972,7 @@ struct FS47MidnightStation::FState
 		if (auto* Display=S47CalicheLift::MakePart(M->Web,S47CalicheLift::EObject::Checkout,TEXT("SM_CalicheLift_CashierDisplay"),FTransform(S47Three::ToUE(Sign-FVector(0,.105,0)))))
 		{
 			BagParts.Add(Display);
-			S47CalicheLift::RegisterNew(S47CalicheLift::EObject::Checkout,Display);
+			S47CalicheLift::RegisterNew(S47CalicheLift::EObject::Checkout,Display,Sign.Y-.105); // (stands on the counter top: onto the modelled one with Counter)
 			S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Checkout,Stem);
 			S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Checkout,Screen);
 		}
@@ -1490,6 +1490,15 @@ struct FS47MidnightStation::FState
 		S47MidnightPackaging::Print(Mesh,Product);
 		return Mesh;
 	}
+	// MODEL-LIFT: a stock mark's part moved by Delta (three metres) while its modelled shelf shows, at today's place otherwise
+	static void LiftMark(S47CalicheLift::EObject LiftObject,USceneComponent* Part,const FVector& Delta)
+	{
+		if(!Part) return;
+		const FTransform Was=Part->GetComponentTransform();
+		FTransform On=Was;
+		On.AddToTranslation(S47Three::ToUE(Delta));
+		S47CalicheLift::RegisterPose(LiftObject,Part,Was,On);
+	}
 	UStaticMeshComponent* StockPackage(int32 Row,const FVector& Bottom)
 	{
 		return Package(S47Products::Backstock[Row],Bottom);
@@ -1530,17 +1539,19 @@ struct FS47MidnightStation::FState
 				if (BinUnits[Row][Unit].IsValid()) StockFixtures.Add(BinUnits[Row][Unit].Get());
 			}
 		}
+		// MODEL-LIFT (s47.look.GasModels.Gondola): only when the modelled gondolas are imported; the marks move while they show
+		const bool bGondolaMarks=S47CalicheLift::Imported(S47CalicheLift::EObject::Gondola);
 		for (int32 Row=0; Row<UE_ARRAY_COUNT(StockDisplay); ++Row)
 		{
 			const FMark& Facing=StockDisplay[Row];
 			const FVector Base=Facing.Aim-FVector(0,.065,0);
 			const FVector Card=Base+FVector(.123,-.056,0.);
-			if(auto* Rail=Prop(TEXT("/Engine/BasicShapes/Cube"),Card,{1.3,28.,6.8},
-				TEXT("/Game/Free/Town/gas_station/Materials/M_PaintBlueLift")))
-				StockFixtures.Add(Rail);
-			if(auto* Paper=Prop(TEXT("/Engine/BasicShapes/Cube"),Base+FVector(.130,-.050,0.),{.10,25.,5.6},
-				TEXT("/Game/ArchiveProps/Materials/M_ArchiveProps_Paper")))
-				StockFixtures.Add(Paper);
+			auto* Rail=Prop(TEXT("/Engine/BasicShapes/Cube"),Card,{1.3,28.,6.8},
+				TEXT("/Game/Free/Town/gas_station/Materials/M_PaintBlueLift"));
+			if(Rail) StockFixtures.Add(Rail);
+			auto* Paper=Prop(TEXT("/Engine/BasicShapes/Cube"),Base+FVector(.130,-.050,0.),{.10,25.,5.6},
+				TEXT("/Game/ArchiveProps/Materials/M_ArchiveProps_Paper"));
+			if(Paper) StockFixtures.Add(Paper);
 			auto* Price=Component<UTextRenderComponent>(M->Web);
 			Price->SetWorldLocationAndRotation(S47Three::ToUE(Base+FVector(.133,-.022,0)),FRotator(0,0,0));
 			Price->SetHorizontalAlignment(EHTA_Center); Price->SetVerticalAlignment(EVRTA_TextCenter); Price->SetWorldSize(2.65f);
@@ -1560,6 +1571,20 @@ struct FS47MidnightStation::FState
 					Package->SetWorldLocationAndRotation(Pivot+TowardAisle.RotateVector(Package->GetComponentLocation()-Pivot),TowardAisle);
 				}
 				ShelfUnits[Row][Unit]=Package;
+			}
+			// MODEL-LIFT: on gondola C's modelled east cap the holder's back sits on the deck's price strip and the cans' fronts on the
+			// facing line (the interaction mark, Facing.Aim, stays)
+			S47CalicheLift::FShelfFit Fit;
+			if(bGondolaMarks && S47CalicheLift::FitGondolaCap(Facing.Aim.Z,0.,Base.Y-ShopFloor,.14,Fit))
+			{
+				const FVector Holder(Fit.HolderX-(Base.X+.123),ShopFloor+Fit.DeckUp-Base.Y,Fit.Across);
+				for(USceneComponent* Part:{static_cast<USceneComponent*>(Rail),static_cast<USceneComponent*>(Paper),static_cast<USceneComponent*>(Price)})
+					LiftMark(S47CalicheLift::EObject::Gondola,Part,Holder);
+				const double Front=Fit.FrontX-StockProduct(Row).SizeCm.Y*.005-Base.X;
+				for (int32 Unit=0; Unit<FS47MidnightRetail::RowCapacity; ++Unit)
+					LiftMark(S47CalicheLift::EObject::Gondola,ShelfUnits[Row][Unit].Get(),FVector(Front,Holder.Y,Holder.Z));
+				UE_LOG(LogS47MidnightStation,Display,TEXT("S47: caliche lift: stock display row %d on %s at %.2f (was %.2f), holder %+.1f cm, goods %+.1f cm toward the aisle"),
+					Row,*Fit.Deck,Fit.DeckUp,Base.Y-ShopFloor,Holder.X*100.,Front*100.);
 			}
 		}
 		// The second aisle has a finite set of the same products in its low reserve bin.
@@ -1666,6 +1691,9 @@ struct FS47MidnightStation::FState
 		if (bSectionsBuilt || !FS47MidnightShelves::Enabled()) return;
 		bSectionsBuilt=true;
 		const bool bUnits=CVarCalicheWholeShopUnits.GetValueOnGameThread()!=0;
+		// MODEL-LIFT: the marks follow the modelled gondola caps and cooler only where those are imported, and only while they show
+		const bool bGondolaMarks=S47CalicheLift::Imported(S47CalicheLift::EObject::Gondola), bCoolerMarks=S47CalicheLift::Imported(S47CalicheLift::EObject::Cooler);
+		int32 NLifted=0;
 		for (int32 F=0; F<FS47MidnightShelves::FacingCount; ++F)
 		{
 			const auto& Facing=FS47MidnightShelves::Facings[F];
@@ -1674,30 +1702,47 @@ struct FS47MidnightStation::FState
 			const double Width=bHalf ? 18. : 28.;
 			const FVector Base=FacingBase(F);
 			// The same blue price rail and paper strip as the grocery endcap, with the facing's count on the paper.
-			if(auto* Rail=Prop(TEXT("/Engine/BasicShapes/Cube"),Base+SectionOut(Section,.123)+FVector(0,-.056,0),
-				bNorth ? FVector(Width,1.3,6.8) : FVector(1.3,Width,6.8),TEXT("/Game/Free/Town/gas_station/Materials/M_PaintBlueLift")))
-				StockFixtures.Add(Rail);
-			if(auto* Paper=Prop(TEXT("/Engine/BasicShapes/Cube"),Base+SectionOut(Section,.130)+FVector(0,-.050,0),
-				bNorth ? FVector(Width-3.,.10,5.6) : FVector(.10,Width-3.,5.6),TEXT("/Game/ArchiveProps/Materials/M_ArchiveProps_Paper")))
-				StockFixtures.Add(Paper);
+			auto* Rail=Prop(TEXT("/Engine/BasicShapes/Cube"),Base+SectionOut(Section,.123)+FVector(0,-.056,0),
+				bNorth ? FVector(Width,1.3,6.8) : FVector(1.3,Width,6.8),TEXT("/Game/Free/Town/gas_station/Materials/M_PaintBlueLift"));
+			if(Rail) StockFixtures.Add(Rail);
+			auto* Paper=Prop(TEXT("/Engine/BasicShapes/Cube"),Base+SectionOut(Section,.130)+FVector(0,-.050,0),
+				bNorth ? FVector(Width-3.,.10,5.6) : FVector(.10,Width-3.,5.6),TEXT("/Game/ArchiveProps/Materials/M_ArchiveProps_Paper"));
+			if(Paper) StockFixtures.Add(Paper);
 			auto* Tag=Component<UTextRenderComponent>(M->Web);
 			Tag->SetWorldLocationAndRotation(S47Three::ToUE(Base+SectionOut(Section,.133)+FVector(0,-.022,0)),FRotator(0,bNorth ? 90 : 0,0));
 			Tag->SetHorizontalAlignment(EHTA_Center); Tag->SetVerticalAlignment(EVRTA_TextCenter); Tag->SetWorldSize(bHalf ? 2.1f : 2.5f);
 			Tag->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			SectionTags[F]=Tag; StockFixtures.Add(Tag);
-			if (!bUnits) continue;
 			const FS47SaleProduct& Item=S47Products::Get(Facing.Product);
-			const double Pitch=(Item.SizeCm.X+1.5)*.01;
-			const FRotator TowardAisle(0.,bNorth ? 180. : 90.,0.);
-			for (int32 Unit=0; Unit<Facing.Capacity; ++Unit)
+			if (bUnits)
 			{
-				const FVector At=Base+SectionAcross(Section,(Unit-(Facing.Capacity-1)*.5)*Pitch);
-				auto* Pack=Package(Facing.Product,At);
-				if (!Pack) continue;
-				const FVector Pivot=S47Three::ToUE(At);
-				Pack->SetWorldLocationAndRotation(Pivot+TowardAisle.RotateVector(Pack->GetComponentLocation()-Pivot),TowardAisle);
-				SectionUnits[F].Add(Pack); StockFixtures.Add(Pack);
+				const double Pitch=(Item.SizeCm.X+1.5)*.01;
+				const FRotator TowardAisle(0.,bNorth ? 180. : 90.,0.);
+				for (int32 Unit=0; Unit<Facing.Capacity; ++Unit)
+				{
+					const FVector At=Base+SectionAcross(Section,(Unit-(Facing.Capacity-1)*.5)*Pitch);
+					auto* Pack=Package(Facing.Product,At);
+					if (!Pack) continue;
+					const FVector Pivot=S47Three::ToUE(At);
+					Pack->SetWorldLocationAndRotation(Pivot+TowardAisle.RotateVector(Pack->GetComponentLocation()-Pivot),TowardAisle);
+					SectionUnits[F].Add(Pack); StockFixtures.Add(Pack);
+				}
 			}
+			// MODEL-LIFT: on the snack and motor caps (gondola.json) and the cooler's wire shelves (cooler_wall.json): the deck's height, the
+			// holder's back on the deck's price strip (or the wire shelf's front, inside the glass, clear of the door handles), a half tag on
+			// a facing's centre, the goods' fronts on the facing line. The travel rack (north-facing) is not modelled. The stand and aim stay.
+			const S47CalicheLift::EObject LiftObject=Section==3 ? S47CalicheLift::EObject::Cooler : S47CalicheLift::EObject::Gondola;
+			S47CalicheLift::FShelfFit Fit;
+			const double OldUp=FacingSpots[F].Up-.065, Across=FacingSpots[F].Across;
+			if (bNorth || !(Section==3 ? bCoolerMarks && S47CalicheLift::FitCooler(SectionMarks[Section].Aim.Z,Across,OldUp,Fit)
+				: bGondolaMarks && S47CalicheLift::FitGondolaCap(SectionMarks[Section].Aim.Z,Across,OldUp,Width*.005,Fit))) continue;
+			const FVector Holder(Fit.HolderX-(Base.X+.123),Fit.DeckUp-OldUp,Fit.Across-Across);
+			for (USceneComponent* Part:{static_cast<USceneComponent*>(Rail),static_cast<USceneComponent*>(Paper),static_cast<USceneComponent*>(Tag)})
+				LiftMark(LiftObject,Part,Holder);
+			for (const auto& Pack:SectionUnits[F]) LiftMark(LiftObject,Pack.Get(),FVector(Fit.FrontX-Item.SizeCm.Y*.005-Base.X,Holder.Y,Holder.Z));
+			++NLifted;
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47: caliche lift: %s mark %d on %s at %.2f (was %.2f), across %+.3f (was %+.3f), holder %+.1f cm toward the aisle"),
+				SectionLabel(Section),F,*Fit.Deck,Fit.DeckUp,OldUp,Fit.Across,Across,Holder.X*100.);
 		}
 		for (int32 Section=1; Section<FS47MidnightShelves::SectionCount; ++Section)
 		{
@@ -1714,6 +1759,7 @@ struct FS47MidnightStation::FState
 			Label->SetText(FText::FromString(SectionLabel(Section)));
 			SectionCartonLabels[Section]=Label; StockFixtures.Add(Label);
 		}
+		if (NLifted>0) UE_LOG(LogS47MidnightStation,Display,TEXT("S47: caliche lift: %d whole-shop marks follow the modelled caps and cooler while they show"),NLifted);
 		UE_LOG(LogTemp,Display,TEXT("S47 Midnight: whole shop installed %d facings in %d sections, %d section cartons, units %s"),
 			FS47MidnightShelves::FacingCount,FS47MidnightShelves::SectionCount-1,FS47MidnightShelves::SectionCount-1,bUnits ? TEXT("drawn") : TEXT("on tags only"));
 	}
@@ -1893,7 +1939,7 @@ struct FS47MidnightStation::FState
 		if (auto* Pad=S47CalicheLift::MakePart(M->Web,EObject::Checkout,TEXT("SM_CalicheLift_CheckoutPad"),FTransform(S47Three::ToUE(Base))))
 		{
 			TillFixtures.Add(Pad);
-			S47CalicheLift::RegisterNew(EObject::Checkout,Pad);
+			S47CalicheLift::RegisterNew(EObject::Checkout,Pad,Base.Y);
 			for (auto* Cube:{Frame,Mat,Window}) S47CalicheLift::RegisterOld(EObject::Checkout,Cube);
 		}
 		if (auto* Beam=S47CalicheLift::MakePart(M->Web,EObject::Checkout,TEXT("SM_CalicheLift_ScannerBeam"),FTransform(S47Three::ToUE(Base+FVector(.325,.0015,-.105)))))
@@ -1901,7 +1947,7 @@ struct FS47MidnightStation::FState
 			if (auto* Red=Asset<UMaterialInterface>(TEXT("/Game/Free/Town/gas_station/Materials/M_SodaRedLit"))) Beam->SetMaterial(0,Red);
 			Beam->SetVisibility(!ScannerBeam.IsValid() || ScannerBeam->IsVisible());
 			ScannerBeamLift=Beam; TillFixtures.Add(Beam);
-			S47CalicheLift::RegisterNew(EObject::Checkout,Beam);
+			S47CalicheLift::RegisterNew(EObject::Checkout,Beam,Base.Y); // (in the pad: sinks with it)
 			S47CalicheLift::RegisterOld(EObject::Checkout,ScannerBeam.Get());
 		}
 		// The original 34 cm PAY HERE card hangs above the till; its paper reverse faces the clerk.
@@ -1932,11 +1978,11 @@ struct FS47MidnightStation::FState
 		if (auto* Lift = S47CalicheLift::MakePart(M->Web, S47CalicheLift::EObject::Checkout, TEXT("SM_CalicheLift_CardReader"), FTransform(S47Three::ToUE(Base))))
 		{
 			ReaderParts.Add(Lift); ReaderLift = Lift;
-			S47CalicheLift::RegisterNew(S47CalicheLift::EObject::Checkout, Lift);
+			S47CalicheLift::RegisterNew(S47CalicheLift::EObject::Checkout, Lift, Base.Y);
 			S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Checkout, ReaderBase.Get());
 			S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Checkout, Rail);
 			S47CalicheLift::RegisterPose(S47CalicheLift::EObject::Checkout, Label, FTransform(FRotator(90,90,0), S47Three::ToUE(Base + FVector(0,.042,.045))),
-				FTransform(FRotator(81.2,90,0), S47Three::ToUE(Base + FVector(0,.0285,.045))));
+				FTransform(FRotator(81.2,90,0), S47Three::ToUE(Base + FVector(0,.0285,.045))), Base.Y);
 		}
 	}
 	void PlaceSidearm()
@@ -1949,7 +1995,7 @@ struct FS47MidnightStation::FState
 		if(LiftTray)
 		{
 			SidearmTrayLift=LiftTray;
-			S47CalicheLift::RegisterNew(S47CalicheLift::EObject::Checkout,LiftTray);
+			S47CalicheLift::RegisterNew(S47CalicheLift::EObject::Checkout,LiftTray,6.405);
 			S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Checkout,SidearmTray.Get());
 		}
 		auto* Mesh=Asset<UStaticMesh>(TEXT("/Game/FPSHandguns_VOL4/Meshes/SM_McKelvieSR_00a"));
@@ -1970,7 +2016,7 @@ struct FS47MidnightStation::FState
 			const FTransform OnCube=Model->GetComponentTransform();
 			FTransform OnFelt=OnCube;
 			OnFelt.AddToTranslation(FVector(0,0,(6.405+.0048-6.437)*100.));
-			S47CalicheLift::RegisterPose(S47CalicheLift::EObject::Checkout,Model,OnCube,OnFelt);
+			S47CalicheLift::RegisterPose(S47CalicheLift::EObject::Checkout,Model,OnCube,OnFelt,6.405);
 		}
 		UE_LOG(LogS47MidnightStation, Display, TEXT("Caliche shift: pistol tray model %s, native bounds %s"),
 			*Mesh->GetName(),*Box.GetSize().ToString());
@@ -4399,6 +4445,8 @@ void FS47MidnightStation::ReturnSidearm()
 	if (!HasSidearm() || !SidearmInReach()) return;
 	S.Sidearm->AttachToComponent(S.M->Web->GetRootComponent(), FAttachmentTransformRules::KeepWorldTransform);
 	S.Sidearm->SetWorldTransform(S.TrayTransform);
+	// MODEL-LIFT A: the pose saved when it was taken may be the other setting's (the switch or the counter flipped while it was in hand)
+	S47CalicheLift::Repose(S.Sidearm.Get());
 	S.Sidearm->SetCastShadow(true);
 	S.HoldingSidearm = false; S.Holstered=false; S.Sidearm->SetVisibility(true);
 	S.ReloadTime = 0.;

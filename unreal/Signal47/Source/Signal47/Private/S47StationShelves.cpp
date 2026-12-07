@@ -1,4 +1,5 @@
 #include "S47StationShelves.h"
+#include "S47CalicheLift.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -159,6 +160,18 @@ namespace S47StationShelvesLocal
 		UInstancedStaticMeshComponent* White = NewBatch(Owner, TEXT("S47ShelfTags"), Cube, Paper, false);
 		UInstancedStaticMeshComponent* Sale = NewBatch(Owner, TEXT("S47ShelfSaleTags"), Cube, YellowMat ? YellowMat : Paper, false);
 		S.Made.Add(White); S.Made.Add(Sale);
+		// MODEL-LIFT (S47CalicheLift): the modelled gondolas carry their own price strips, so the paper tags on their channels go in two
+		// batches of their own, hidden while those gondolas show; before the import every tag stays in the two batches above, as d312
+		UInstancedStaticMeshComponent* GondolaWhite = nullptr;
+		UInstancedStaticMeshComponent* GondolaSale = nullptr;
+		if (S47CalicheLift::Imported(S47CalicheLift::EObject::Gondola))
+		{
+			GondolaWhite = NewBatch(Owner, TEXT("S47ShelfTagsGondola"), Cube, Paper, false);
+			GondolaSale = NewBatch(Owner, TEXT("S47ShelfSaleTagsGondola"), Cube, YellowMat ? YellowMat : Paper, false);
+			S.Made.Add(GondolaWhite); S.Made.Add(GondolaSale);
+			S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Gondola, GondolaWhite);
+			S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Gondola, GondolaSale);
+		}
 		const FVector TagScale(C.Tags.SizeCm.X / 100.0, C.Tags.SizeCm.Z / 100.0, C.Tags.SizeCm.Y / 100.0);
 		int32 NTags = 0, NYellow = 0, NHang = 0, NSkipped = 0;
 		TArray<FTag> Tags;
@@ -171,13 +184,14 @@ namespace S47StationShelvesLocal
 			const FVector AlongUE = S47Three::DirToUE(Dir).GetSafeNormal();
 			const FVector NUE = NormalUE(Run.N);
 			const FQuat Base = FRotationMatrix::MakeFromXY(AlongUE, NUE).ToQuat();
+			const bool bOnGondola = GondolaWhite && S47CalicheLift::OnGondola(Run.A, Run.B);
 			TagsAlong(C, R, Len, Tags);
 			NSkipped += FMath::Max(0, FMath::FloorToInt32(Len / FMath::Max(C.Tags.Spacing, .05)) - Tags.Num());
 			for (const FTag& T : Tags)
 			{
 				const FVector At = UE(C.Pivot, Run.A + Dir * T.T) - FVector(0, 0, T.Drop * 100.0) + NUE * (T.Out * 100.0 + C.Tags.SizeCm.Z * .5);
 				const FQuat Q = Base * FQuat(FVector::YAxisVector, FMath::DegreesToRadians(T.Roll)) * FQuat(FVector::ZAxisVector, FMath::DegreesToRadians(T.Yaw));
-				(T.bYellow ? Sale : White)->AddInstance(FTransform(Q, At, TagScale), true);
+				(T.bYellow ? (bOnGondola ? GondolaSale : Sale) : (bOnGondola ? GondolaWhite : White))->AddInstance(FTransform(Q, At, TagScale), true);
 				++NTags; NYellow += T.bYellow ? 1 : 0; NHang += FMath::Abs(T.Roll) > C.Tags.RollDeg + .01 ? 1 : 0;
 			}
 		}
