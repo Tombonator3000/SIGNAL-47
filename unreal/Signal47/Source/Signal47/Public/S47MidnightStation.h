@@ -228,6 +228,9 @@ public:
 	bool FocusIsOnForTest(const UPrimitiveComponent* Target) const;
 #endif
 	bool TerminalInReach() const;
+	bool DispatchPhoneInReach() const;
+	UPrimitiveComponent* DispatchPhoneMesh() const;
+	void RingDispatchPhone(float Gain=.62f) const;
 	bool TerminalAtView(const FVector& Eye,const FVector& Forward) const;
 	class UStaticMeshComponent* CountyMonitor() const;
 	void TripShopCircuit();

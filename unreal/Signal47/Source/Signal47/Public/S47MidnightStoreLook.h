@@ -3,6 +3,7 @@
 
 class USceneComponent;
 class US47Main;
+class UMaterialInstanceDynamic;
 
 // Local practicals and sounds used by the Caliche clerk, removed at clock-out.
 class FS47MidnightStoreLook
@@ -17,4 +18,5 @@ public:
 
 private:
 	TArray<TWeakObjectPtr<USceneComponent>> EmergencyFixtures;
+	TWeakObjectPtr<UMaterialInstanceDynamic> EmergencyLens;
 };

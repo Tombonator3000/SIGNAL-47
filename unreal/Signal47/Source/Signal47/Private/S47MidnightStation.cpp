@@ -61,7 +61,7 @@ namespace S47MidnightYard
 	const FMark Marks[] = {
 		{TEXT("Counter"), {7981.15,ShopFloor,2071.55}, {7981.1,6.68,2070.12}},
 		{TEXT("Carton"), {7980.55,ShopFloor,2075.05}, {7981.05,5.66,2075.7}},
-		{TEXT("Shelf"), {7975.4,ShopFloor,2072.0}, {7975.65,6.80,2072.65}},
+		{TEXT("Shelf"), {7978.38,ShopFloor,2072.95}, {7977.62,6.80,2072.95}},
 		{TEXT("Spill"), {7987.4,4.38,2057.0}, {7987.3,4.385,2055.85}},
 		{TEXT("Litter"), {7978.2,ShopFloor,2067.7}, {7978.2,5.55,2068.45}},
 		{TEXT("Bin"), {7980.75,ShopFloor,2075.76}, {7980.75,6.05,2076.86}},
@@ -72,15 +72,17 @@ namespace S47MidnightYard
 		{TEXT("PumpService2"), {7987.95,4.5,2052.4}, {7987.0,5.49,2052.4}},
 		{TEXT("ForecourtWatch"), {7987.85,4.7,2063.65}, {7987.4,6.15,2063.65}}
 	};
+	// The east end of the third original gondola. Heights are the three authored decks.
 	const FMark StockDisplay[] = {
-		{TEXT("ShelfCola"), Marks[2].Stand, {7975.65,6.96,2072.34}},
-		{TEXT("ShelfCrackers"), Marks[2].Stand, {7975.65,6.63,2072.34}},
-		{TEXT("ShelfBatteries"), Marks[2].Stand, {7975.65,6.30,2072.34}}
+		{TEXT("ShelfCola"), {7978.38,ShopFloor,2072.95}, {7977.62,ShopFloor+.76+.065,2072.95}},
+		{TEXT("ShelfCrackers"), {7978.38,ShopFloor,2072.95}, {7977.62,ShopFloor+.44+.065,2072.95}},
+		{TEXT("ShelfBatteries"), {7978.38,ShopFloor,2072.95}, {7977.62,ShopFloor+.12+.065,2072.95}}
 	};
 	static_assert(UE_ARRAY_COUNT(StockDisplay)==UE_ARRAY_COUNT(S47Products::Backstock) &&
 		UE_ARRAY_COUNT(StockDisplay)==FS47MidnightRetail::RowCount);
 	const FS47SaleProduct& StockProduct(int32 Row) { return S47Products::Get(S47Products::Backstock[Row]); }
 	constexpr double GroceryGrip = .065;
+	const FVector OpenCartonFloor(7977.98,ShopFloor,2073.52);
 	const FMark GroceryDrops[] = {
 		{TEXT("OrderCola"),{7963.34,5.3,2076.35},{7963.34,5.3,2077.23}},
 		{TEXT("OrderCrackers"),{7963.82,5.3,2076.35},{7963.82,5.3,2077.23}},
@@ -122,6 +124,7 @@ namespace S47MidnightYard
 		{TEXT("Plate1"), {7993.45,4.7,2048.70}, {7993.45,5.38,2050.15}},
 		{TEXT("Plate2"), {7986.05,4.7,2048.70}, {7986.05,5.38,2050.15}}
 	};
+	const FMark DispatchPhoneMark{TEXT("DispatchPhone"),{7981.66,ShopFloor,2071.28},{7981.69,6.48,2070.04}};
 	const FMark TerminalMark{TEXT("Terminal"), {7981.91,ShopFloor,2071.48}, {7982.20,6.68,2070.16}};
 	// A service call station bolted to the aisle side of the parts cabinets rings the shop till.
 	const FMark BellSwitch{TEXT("BellSwitch"), {7974.18,6.158,2085.51}, {7974.60,7.33,2084.80}};
@@ -840,7 +843,6 @@ struct FS47MidnightStation::FState
 	bool GazeSensitive=false, GazeHeld=false, GazeHintGiven=false;
 	TWeakObjectPtr<UStaticMeshComponent> BreakerBox;
 	bool CircuitOut=false;
-	TArray<TWeakObjectPtr<USceneComponent>> UnlitFixtures;
 	double CallCooldown=0., ListenForBell=0., GazeSoundIn=0.;
 	mutable double LastSpillTrace=-100.;
 	FS47MidnightPaper WashroomRolls;
@@ -1168,7 +1170,7 @@ struct FS47MidnightStation::FState
 		if (CartonSample.IsValid()) CartonSample->DestroyComponent();
 		if (bUnpacking)
 		{
-			CartonSample=StockPackage(Retail.NextRow(),{7976.14,ShopFloor+.34,2072.42});
+			CartonSample=StockPackage(Retail.NextRow(),OpenCartonFloor+FVector(0,.34,0));
 		}
 		if (PackingSlip.IsValid())
 		{
@@ -1194,22 +1196,14 @@ struct FS47MidnightStation::FState
 		{
 			const FMark& Facing=StockDisplay[Row];
 			const FVector Base=Facing.Aim-FVector(0,.065,0);
-			if (auto* Tray=Prop(TEXT("/Engine/BasicShapes/Cube"),Base-FVector(0,.055,0),{66,24,5.5},TEXT("/Game/Free/Town/gas_station/Materials/M_SteelDark")))
-				StockFixtures.Add(Tray);
-			// The two stocked end labels face the cashier's aisle; the middle row keeps its original dark rail.
-			if(Row!=1)
-			{
-				const TCHAR* Enamel=Row==0 ? TEXT("/Game/Free/Town/gas_station/Materials/M_PaintRed") : TEXT("/Game/Free/Town/gas_station/Materials/M_PaintBlue");
-				if(auto* Strip=Prop(TEXT("/Engine/BasicShapes/Cube"),Base+FVector(0,-.054,-.122),{61,.55,5.4},Enamel)) StockFixtures.Add(Strip);
-			}
 			auto* Price=Component<UTextRenderComponent>(M->Web);
-			Price->SetWorldLocationAndRotation(S47Three::ToUE(Base+FVector(0,-.027,-.132)),FRotator(0,-90,0));
+			Price->SetWorldLocationAndRotation(S47Three::ToUE(Base+FVector(.124,-.025,0)),FRotator(0,0,0));
 			Price->SetHorizontalAlignment(EHTA_Center); Price->SetVerticalAlignment(EVRTA_TextCenter); Price->SetWorldSize(3.5f);
 			Price->SetTextRenderColor(FColor(243,228,171)); Price->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			const FString Label=Row==0 ? TEXT("CALICHE COLA") : Row==2 ? TEXT("AA  /  BATTERIES") : StockProduct(Row).Name;
 			Price->SetText(FText::FromString(Label)); StockFixtures.Add(Price);
 			for (int32 Unit=0; Unit<FS47MidnightRetail::RowCapacity; ++Unit)
-				ShelfUnits[Row][Unit]=StockPackage(Row,Base+FVector((Unit-1)*.195,0,0));
+				ShelfUnits[Row][Unit]=StockPackage(Row,Base+FVector(0,0,(Unit-1)*.215));
 		}
 		// The second aisle has a finite set of the same products in its low reserve bin.
 		const FVector ReserveBase(ReserveVisit.X+.56,ShopFloor,ReserveVisit.Y+.02);
@@ -1217,13 +1211,8 @@ struct FS47MidnightStation::FState
 		for (int32 Row=0; Row<UE_ARRAY_COUNT(StockDisplay); ++Row)
 			for (int32 Unit=0; Unit<UE_ARRAY_COUNT(ReserveUnits[Row]); ++Unit)
 				ReserveUnits[Row][Unit]=StockPackage(Row,ReserveBase+FVector((Row-1)*.17,.42,(Unit-1)*.15));
-		for (double Offset : {-.31,.31})
-		{
-			const FVector Post(StockDisplay[0].Aim.X+Offset,ShopFloor,StockDisplay[0].Aim.Z+.108);
-			if (auto* Upright=Prop(TEXT("/Engine/BasicShapes/Cube"),Post,{2,2,147},TEXT("/Game/Free/Town/gas_station/Materials/M_SteelDark"))) StockFixtures.Add(Upright);
-		}
 		PackingSlip=Component<UTextRenderComponent>(M->Web); StockFixtures.Add(PackingSlip.Get());
-		PackingSlip->SetWorldLocationAndRotation(S47Three::ToUE(7976.14,ShopFloor+.38,2072.28),FRotator(0,-90,0));
+		PackingSlip->SetWorldLocationAndRotation(S47Three::ToUE(OpenCartonFloor+FVector(0,.38,-.14)),FRotator(0,0,0));
 		PackingSlip->SetHorizontalAlignment(EHTA_Center); PackingSlip->SetWorldSize(2.9f);
 		PackingSlip->SetTextRenderColor(FColor(245,225,170)); PackingSlip->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		UpdateStockDisplay();
@@ -1260,7 +1249,7 @@ struct FS47MidnightStation::FState
 			// Select the whole width of the rail, including visibly empty positions.
 			const double Depth=FVector::DotProduct(Point-Eye,Forward);
 			const FVector Cursor=Eye+Forward*Depth;
-			const FVector Nearest(FMath::Clamp(Cursor.X,Point.X-31.,Point.X+31.),Point.Y,Point.Z);
+			const FVector Nearest(Point.X,FMath::Clamp(Cursor.Y,Point.Y-31.,Point.Y+31.),Point.Z);
 			const double Dot=FVector::DotProduct((Nearest-Eye).GetSafeNormal(),Forward);
 			if (Dot>Best) { Closest=Row; Best=Dot; }
 		}
@@ -1285,7 +1274,7 @@ struct FS47MidnightStation::FState
 			Carton->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
 			const FVector From(Marks[1].Aim.X,ShopFloor,Marks[1].Aim.Z);
 			Carton->SetWorldTransform(CartonHome);
-			Carton->AddWorldOffset(S47Three::ToUE(FVector(7976.14,ShopFloor,2072.42)-From));
+			Carton->AddWorldOffset(S47Three::ToUE(OpenCartonFloor-From));
 		}
 		UpdateStockDisplay();
 	}
@@ -1897,35 +1886,14 @@ struct FS47MidnightStation::FState
 			if(Slot!=INDEX_NONE)
 				Crt->SetMaterial(Slot,bPowered ? nullptr : Asset<UMaterialInterface>(TEXT("/Game/Free/Town/gas_station/Materials/M_Black")));
 		}
-		if(!bPowered)
-		{
-			if(auto* Tubes=AS47Props::PlacedMesh(TEXT("gasInsideTubes")))
-			{
-				TArray<USceneComponent*> Children;
-				Tubes->GetChildrenComponents(true,Children);
-				Children.Add(Tubes);
-				for(auto* Fixture:Children)
-				{
-					if((Fixture==Tubes || Fixture->IsA<ULightComponent>()) && !Fixture->bHiddenInGame)
-					{
-						UnlitFixtures.Add(Fixture);
-						Fixture->SetHiddenInGame(true);
-					}
-				}
-			}
-		}
-		else
-		{
-			for(auto Fixture:UnlitFixtures) if(Fixture.IsValid()) Fixture->SetHiddenInGame(false);
-			UnlitFixtures.Reset();
-		}
+		AS47Props::SetLitPower(TEXT("gasInsideTubes"),bPowered);
 	}
 	void CallShop()
 	{
 		if(CallCooldown>0.) return;
 		CallCooldown=15.;
 		FS47Sound Sound;
-		Sound.At=FVector(AtTill.X,ShopFloor+1.25,AtTill.Y);
+		Sound.At=DispatchPhoneMark.Aim;
 		Sound.Gain=.88f;
 		Sound.Dur=1.4f;
 		if(M->Audio) M->Audio->Sfx(TEXT("phoneRing"),Sound);
@@ -2887,7 +2855,7 @@ bool FS47MidnightStation::Anchor(FName Key,FVector& Stand,FVector& Aim)
 	for (const FMark* P : {&IncidentParcel,&IncidentSpill,&IncidentMop}) if (Key==FName(P->Name)) { Stand=P->Stand; Aim=P->Aim; return true; }
 	if (Key == FName(RegisterKeys.Name)) { Stand=RegisterKeys.Stand; Aim=RegisterKeys.Aim; return true; }
 	if (Key == FName(TerminalMark.Name)) { Stand=TerminalMark.Stand; Aim=TerminalMark.Aim; return true; }
-	for(const FMark* P:{&BellSwitch,&WatchPumps,&Breaker,&Vent,&JumpWatch}) if(Key==FName(P->Name)) { Stand=P->Stand; Aim=P->Aim; return true; }
+	for(const FMark* P:{&BellSwitch,&WatchPumps,&Breaker,&Vent,&JumpWatch,&DispatchPhoneMark}) if(Key==FName(P->Name)) { Stand=P->Stand; Aim=P->Aim; return true; }
 	for(const FMark* P:{&SidearmMark,&CustomerMark,&DeliverySlip,&ReliefMark,&SensorRack,&SensorFront,&SensorBay}) if(Key==FName(P->Name)) { Stand=P->Stand; Aim=P->Aim; return true; }
 	for(const FMark& P:Marks) if(Key==FName(P.Name)) { Stand=P.Stand; Aim=P.Aim; return true; }
 	return false;
@@ -4145,10 +4113,26 @@ void FS47MidnightStation::TripShopCircuit()
 	S.SetCircuit(false);
 	if(S.M->Audio) S.M->Audio->Sfx(TEXT("switch"), FS47Sound{.Gain=.72f,.Rate=.58f,.At=Breaker.Aim});
 	S.Say(TEXT("The power is out. Follow the red emergency lights past the shelves into the service bay."));
-	UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche shift: shop circuit tripped; %d fixtures disconnected"),S.UnlitFixtures.Num());
+	UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche shift: shop circuit tripped; fluorescent fittings remain visible"));
 }
 UStaticMeshComponent* FS47MidnightStation::CountyMonitor() const { return State->Terminal.Get(); }
 
+bool FS47MidnightStation::DispatchPhoneInReach() const
+{
+	const auto& S=*State;
+	if(!S.On || !DispatchPhoneMesh() || !S.M->Player) return false;
+	const FVector ToPhone=S47Three::ToUE(DispatchPhoneMark.Aim)-S.M->Player->EyeUE();
+	return FVector::DotProduct(ToPhone.GetSafeNormal(),S.M->Player->ForwardUE())>.979 && S.Faces(DispatchPhoneMark);
+}
+UPrimitiveComponent* FS47MidnightStation::DispatchPhoneMesh() const
+{
+	const auto Dressing=State->M->StationDressing;
+	return Dressing ? Dressing->PlacedModel(TEXT("dispatchPhone")) : nullptr;
+}
+void FS47MidnightStation::RingDispatchPhone(float Gain) const
+{
+	if(State->M->Audio) State->M->Audio->Sfx(TEXT("phoneRing"),FS47Sound{.Gain=Gain,.At=DispatchPhoneMark.Aim});
+}
 bool FS47MidnightStation::TerminalInReach() const
 {
 	return State->On && State->M->Player && TerminalAtView(State->M->Player->EyeUE(),State->M->Player->ForwardUE());
@@ -4539,7 +4523,7 @@ bool FS47MidnightStation::Use()
 				return true;
 			}
 			Crate->AttachToComponent(S.M->Web->GetRootComponent(),FAttachmentTransformRules::KeepWorldTransform);
-			const FVector Shelf{Marks[2].Aim.X+.62,ShopFloor+1.35+.26,Marks[2].Aim.Z};
+			const FVector Shelf=OpenCartonFloor+FVector(0,.26,.45);
 			const FVector Landed=ToBackroom ? S.StockBins[2].Aim+FVector(.35,FS47MidnightBackrooms::LowerShelfOffset(),.0) : Shelf;
 			Crate->SetWorldLocationAndRotation(S47Three::ToUE(Landed)-Offset,FRotator::ZeroRotator);
 			S.CrateShelved=true; S.Hand=EHand::Empty;
@@ -5673,12 +5657,11 @@ bool FS47MidnightStation::CircuitMatchesForTest(bool bPowered) const
 	const auto& S=*State;
 	auto* Crt=S.Terminal.Get();
 	auto* Tubes=AS47Props::PlacedMesh(TEXT("gasInsideTubes"));
-	if(!Crt || !Tubes || Tubes->bHiddenInGame==bPowered || S.CircuitOut==bPowered) return false;
+	if(!Crt || !Tubes || Tubes->bHiddenInGame || (AS47Props::LitLevel(TEXT("gasInsideTubes"))>0.f)!=bPowered || S.CircuitOut==bPowered) return false;
 	const int32 Slot=Crt->GetMaterialIndex(TEXT("display"));
 	auto* Screen=Slot==INDEX_NONE ? nullptr : Crt->GetMaterial(Slot);
 	return S.StoreLook.PowerMatches(bPowered) && S.ScannerBeam.IsValid() && S.ScannerBeam->IsVisible()==bPowered
-		&& Screen && Screen->GetFName()==FName(bPowered?TEXT("display"):TEXT("M_Black"))
-		&& (bPowered || S.UnlitFixtures.Num()>1);
+		&& Screen && Screen->GetFName()==FName(bPowered?TEXT("display"):TEXT("M_Black"));
 }
 // The driver plays a seeded second shift from the title. Read live movement and the actual camera;
 // the only interventions here are clerk placement, turning and using the physical call switch.

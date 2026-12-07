@@ -450,7 +450,7 @@ void S47MidnightTest::FullWalk(US47Main* M,double Dt)
 		case E::LeftPump:
 			if(S->Stage!=Stage::Pump) Move(E::NextCustomer);
 			break;
-		case E::Phone: if(Use(TEXT("Counter"),TEXT("Answer dispatch"))) Move(E::Dispatch); break;
+		case E::Phone: if(Use(TEXT("DispatchPhone"),TEXT("Answer dispatch on the phone"))) Move(E::Dispatch); break;
 		case E::Dispatch:
 		{
 			if(!M->UI->Modal()) break;

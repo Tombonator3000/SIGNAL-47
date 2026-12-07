@@ -4,6 +4,7 @@
  "pieces": [
   {"id": "register", "asset": "/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Cash_Register_Body.SM_Cash_Register_Body", "at": [-18.9, 6.3955, 2070.12], "yaw": 90},
   {"id": "registerDrawer", "asset": "/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Cash_Register_Drawer.SM_Cash_Register_Drawer", "at": [-18.9, 6.3955, 2070.12], "yaw": 90, "anchor_of": "register"},
+  {"id": "dispatchPhone", "model": "rotaryPhone", "at": [-18.31, 6.3955, 2070.04], "yaw": 180, "scale": 0.8},
   {"id": "coffeeMachine", "model": "coffeeMachine", "at": [-17.8, 6.3555, 2077.55], "yaw": 180, "standin": "/Game/Free/Town/gas_station/StaticMeshes/gas_station_Brewer.gas_station_Brewer"},
   {"id": "nightChair", "model": "officeChair", "at": [-18.3, 5.4455, 2074.55], "yaw": -90, "standin": "/Game/Free/Town/gas_station/StaticMeshes/gas_station_NightChair.gas_station_NightChair", "wait_for_standin": true},
   {"id": "fireAlarm", "asset": "/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Fire_Alarm.SM_Fire_Alarm", "at": [-17.75, 6.85, 2066.216], "yaw": 0},

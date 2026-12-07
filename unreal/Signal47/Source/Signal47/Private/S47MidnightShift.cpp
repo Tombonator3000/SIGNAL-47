@@ -1035,7 +1035,7 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 			SetStage(EStage::Prepare, 5 * 60);
 			Station->SetOutWarningSensor();
 			Remaining = WarningSeconds + ((bOwnAlarm || bBoughtAlarm) ? 15. : 0.);
-			if ((bOwnAlarm || bBoughtAlarm) && M->Audio) M->Audio->Sfx(TEXT("phoneRing"));
+			if (bOwnAlarm || bBoughtAlarm) Station->RingDispatchPhone();
 			const int32 Admitted=Counter->EscapedAliens();
 			M->UI->Alert(FString::Printf(TEXT("County review: %d %s made it through the till. Secure the storefront and service bay. The portable alarm on the counter fits either entrance pad."),Admitted,Admitted==1 ? TEXT("copy") : TEXT("copies")),6.f);
 		}
@@ -1050,7 +1050,7 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 	{
 		SetStage(EStage::Dispatch, 2 * 60);
 		Remaining = 9.;
-		if (M->Audio) M->Audio->Sfx(TEXT("phoneRing"));
+		Station->RingDispatchPhone();
 	}
 	else
 	{
@@ -1574,7 +1574,7 @@ void FS47MidnightShift::Step(double Dt)
 	else if (Stage == EStage::Dispatch)
 	{
 		Remaining -= Dt;
-		if (Remaining <= 0.) { Remaining = 9.; if (M->Audio) M->Audio->Sfx(TEXT("phoneRing"), FS47Sound{.Gain=.45f}); }
+		if (Remaining <= 0.) { Remaining = 9.; Station->RingDispatchPhone(.45f); }
 	}
 	else if (Stage == EStage::Pump && Station->PumpVisitDone())
 	{
@@ -1611,7 +1611,7 @@ FString FS47MidnightShift::Objective() const
 				return TEXT("The driver mentioned the Mesa grill. An evening edition hangs beside the shift board.");
 			return TEXT("Customer at the till. Compare their card with the computer beside the register.");
 		case EStage::Pump: return TEXT("Note the plate before the driver leaves. Verify the fleet charge at the terminal by clock-out. Held charges cost $1.50.");
-		case EStage::Dispatch: return TEXT("Answer the county dispatch call at the till.");
+		case EStage::Dispatch: return TEXT("Answer the phone on the counter.");
 		case EStage::Prepare: return FString::Printf(TEXT("Secure the doors. The portable alarm on the counter fits either entrance pad. %d s until contact."), FMath::Max(0, FMath::CeilToInt(Remaining)));
 		case EStage::Hunt: return FS47MidnightStation::GazeHunt(Night,HuntsSurvived)
 			? TEXT("The clicks stop when you look at it. The service-bay bell rings at the till.")
@@ -1680,6 +1680,11 @@ FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 	}
 	if (Station->HasSidearm() && Station->SidearmInReach()) return TEXT("Return station pistol to tray");
 	if (Station->SidearmInReach()) return Counter->Completed() || Night > 1 ? TEXT("Take station pistol") : TEXT("Station pistol sealed until the first ticket closes");
+	if(Stage==EStage::Dispatch && Station->DispatchPhoneInReach())
+	{
+		if(Target) *Target=Station->DispatchPhoneMesh();
+		return TEXT("Answer dispatch on the phone");
+	}
 	if (Stage != EStage::Prepare && Stage != EStage::Hunt && Station->TerminalInReach())
 		return Station->ShopPowerOut() ? TEXT("County terminal / no power") : TEXT("Use county records terminal");
 	if (Stage == EStage::Serving)
@@ -1702,7 +1707,6 @@ FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 		switch (Stage)
 		{
 			case EStage::Timecard: return TEXT("Read timecard");
-			case EStage::Dispatch: return TEXT("Answer dispatch");
 			case EStage::Close: return TEXT("Check till before relief");
 			default: break;
 		}
@@ -1811,6 +1815,7 @@ void FS47MidnightShift::Use()
 		else M->UI->Toast(TEXT("The first customer's receipt releases the station pistol."));
 		return;
 	}
+	if(Stage==EStage::Dispatch && Station->DispatchPhoneInReach()) { OpenDispatch(); return; }
 	if (Stage != EStage::Prepare && Stage != EStage::Hunt && Station->TerminalInReach()) { OpenTerminal(); return; }
 	if (Stage == EStage::Serving)
 	{
@@ -1829,7 +1834,6 @@ void FS47MidnightShift::Use()
 		switch (Stage)
 		{
 			case EStage::Timecard: OpenTimecard(); return;
-			case EStage::Dispatch: OpenDispatch(); return;
 			case EStage::Close: M->UI->Toast(FString::Printf(TEXT("Till %s / target %s. The day driver is waiting at the road-side pump."), *Money(NetTill()), *Money(Counter->QuotaCents()))); return;
 			default: break;
 		}

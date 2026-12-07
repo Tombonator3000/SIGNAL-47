@@ -23,13 +23,14 @@ namespace
 	};
 	const FEmergencyLamp EmergencyRoute[]={
 		// Existing entrance light, then the sales aisle, the internal ramp and the breaker in the service bay.
-		{{7982.56,7.66,2067.38},{7980.55,5.87,2068.62},95.f,355.f},
-		{{7980.40,8.19,2074.98},{7979.95,5.46,2076.58},205.f,425.f},
-		{{7975.47,8.17,2077.35},{7975.46,5.80,2077.96},245.f,430.f},
-		{{7975.55,8.43,2079.18},{7977.36,6.16,2080.00},185.f,425.f},
-		{{7981.72,8.54,2080.26},{7982.24,7.35,2080.20},115.f,385.f},
+		{{7982.56,7.66,2067.38},{7980.55,5.87,2068.62},22.f,255.f},
+		{{7980.40,8.19,2074.98},{7979.95,5.46,2076.58},30.f,270.f},
+		{{7975.47,8.17,2077.35},{7975.46,5.80,2077.96},35.f,275.f},
+		{{7975.55,8.43,2079.18},{7977.36,6.16,2080.00},28.f,270.f},
+		{{7981.72,8.54,2080.26},{7982.24,7.35,2080.20},16.f,190.f},
 	};
 	constexpr int32 FixtureCount=UE_ARRAY_COUNT(EmergencyRoute)*2;
+	constexpr float BatteryGlow=1.15f;
 
 	template<class T> T* BatteryPart(AS47Web* World,const FVector& At)
 	{
@@ -48,7 +49,8 @@ namespace
 		auto* Lens=BatteryPart<UStaticMeshComponent>(World,Lamp.Source);
 		Lens->SetStaticMesh(LensMesh);
 		Lens->SetMaterial(0,LensMaterial);
-		Lens->SetWorldScale3D(FVector(.20,.09,.045));
+		Lens->SetVisibility(true);
+		Lens->SetWorldScale3D(FVector(.095,.045,.028));
 		Lens->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Lens->SetCastShadow(false);
 		Lens->bAffectDynamicIndirectLighting=false;
@@ -60,10 +62,10 @@ namespace
 		Light->SetWorldRotation(S47Three::DirToUE(Lamp.Target-Lamp.Source).Rotation());
 		Light->SetIntensityUnits(ELightUnits::Lumens);
 		Light->SetIntensity(Lamp.Lumens);
-		Light->SetLightColor(FLinearColor(1.f,.20f,.095f));
+		Light->SetLightColor(FLinearColor(1.f,.065f,.031f));
 		Light->SetAttenuationRadius(Lamp.Reach);
-		Light->SetSourceWidth(19.f);
-		Light->SetSourceHeight(8.f);
+		Light->SetSourceWidth(8.f);
+		Light->SetSourceHeight(4.f);
 		Light->SetBarnDoorAngle(70.f);
 		Light->SetCastShadows(true);
 		Light->SetVolumetricScatteringIntensity(.12f);
@@ -89,7 +91,8 @@ void FS47MidnightStoreLook::Start(US47Main* M)
 		auto* Lens=UMaterialInstanceDynamic::Create(Base,World);
 		Lens->SetVectorParameterValue(TEXT("Color"),FLinearColor(.12f,.006f,.003f));
 		Lens->SetVectorParameterValue(TEXT("Emissive"),FLinearColor(1.f,.10f,.04f));
-		Lens->SetScalarParameterValue(TEXT("EmissivePower"),2.4f);
+		Lens->SetScalarParameterValue(TEXT("EmissivePower"),0.f);
+		EmergencyLens=Lens;
 		for(const auto& Lamp:EmergencyRoute) AddEmergencyLamp(World,Lamp,Mesh,Lens,EmergencyFixtures);
 	}
 	Ballast(M);
@@ -97,7 +100,9 @@ void FS47MidnightStoreLook::Start(US47Main* M)
 
 void FS47MidnightStoreLook::SetPower(US47Main* M,bool bPowered)
 {
-	for(const auto& Part:EmergencyFixtures) if(Part.IsValid()) Part->SetVisibility(!bPowered);
+	if(auto* Lens=EmergencyLens.Get()) Lens->SetScalarParameterValue(TEXT("EmissivePower"),bPowered ? 0.f : BatteryGlow);
+	for(const auto& Part:EmergencyFixtures)
+		if(auto* Light=Cast<URectLightComponent>(Part.Get())) Light->SetVisibility(!bPowered);
 	if (!M->Audio) return;
 	M->Audio->Stop(HumKey,.08f);
 	if (bPowered)
@@ -122,7 +127,10 @@ void FS47MidnightStoreLook::SaleSound(US47Main* M) const
 bool FS47MidnightStoreLook::PowerMatches(bool bPowered) const
 {
 	return EmergencyFixtures.Num()==FixtureCount &&
-		!EmergencyFixtures.ContainsByPredicate([bPowered](const auto& Part) { return !Part.IsValid() || Part->IsVisible()==bPowered; });
+		!EmergencyFixtures.ContainsByPredicate([bPowered](const TWeakObjectPtr<USceneComponent>& Part)
+		{
+			return !Part.IsValid() || Part->IsVisible()!=(Part->IsA<UStaticMeshComponent>() || !bPowered);
+		});
 }
 
 void FS47MidnightStoreLook::Stop(US47Main* M)
@@ -130,4 +138,5 @@ void FS47MidnightStoreLook::Stop(US47Main* M)
 	if (IsValid(M) && M->Audio) M->Audio->Stop(HumKey,.05f);
 	for(const auto& Part:EmergencyFixtures) if(Part.IsValid()) Part->DestroyComponent();
 	EmergencyFixtures.Reset();
+	EmergencyLens.Reset();
 }

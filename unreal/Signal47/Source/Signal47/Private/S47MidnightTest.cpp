@@ -2208,7 +2208,16 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		Use(S->PumpNumber == 1 ? TEXT("PumpService") : TEXT("PumpService2")); break;
 	case Stage::Dispatch:
-		if (!M->UI->Modal()) Use(TEXT("Counter"));
+		if (!M->UI->Modal())
+		{
+			static bool PhonePictured=false;
+			if (!PhonePictured)
+			{
+				if(LastMark!=TEXT("DispatchPhone")) { StandAt(M,TEXT("DispatchPhone")); LastMark=TEXT("DispatchPhone"); break; }
+				Shot(TEXT("shop-dispatch-phone")); PhonePictured=true; Next=Now+.35; break;
+			}
+			Use(TEXT("DispatchPhone"),TEXT("Answer dispatch on the phone"));
+		}
 		else Click(S->FuelTicket(true) == S->FuelTicket() ? TEXT("Confirm driver's figures") : TEXT("Dispute figures and send the carbon copy"));
 		break;
 	case Stage::Prepare:

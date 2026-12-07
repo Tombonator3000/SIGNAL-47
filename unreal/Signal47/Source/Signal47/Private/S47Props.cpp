@@ -1014,7 +1014,7 @@ void AS47Props::UpdateLit(FLit& L, float Dt)
 	// The photocell is a render mask, independent of the existing power/event slot.
 	// Constant indoor practicals keep their explicit always-on behaviour.
 	const float DayMask = L.Set < 0 || L.Slot < 0 ? 1.f : W->ExteriorDaylightMask(L.Set, L.Slot);
-	const float K = bShown && (L.Set < 0 || L.Slot < 0 || W->FloodPool(L.Set, L.Slot).A > 0.001f) ? DayMask : 0.f;
+	const float K = L.bPowered && bShown && (L.Set < 0 || L.Slot < 0 || W->FloodPool(L.Set, L.Slot).A > 0.001f) ? DayMask : 0.f;
 	L.T += Dt;
 	const float Tube = K > 0 ? TubeAt(L.T) : 1.f;
 	const bool bChange = K != L.K || L.bDirty;
@@ -1033,6 +1033,16 @@ void AS47Props::UpdateLit(FLit& L, float Dt)
 		if (bChange) R->SetVisibility(K > 0);
 		if (bChange || (K > 0 && P.Flicker > 0)) R->SetIntensity(P.Lumens * P.Gain * K * (1.f - P.Flicker * (1.f - Tube)));
 	}
+}
+
+bool AS47Props::SetLitPower(const FString& Id, bool bPowered)
+{
+	AS47Props* P=Instance.Get();
+	FLit* L=P ? P->Lits.FindByPredicate([&Id](const FLit& X) { return X.Id==Id && X.Comp.IsValid(); }) : nullptr;
+	if(!L) return false;
+	L->bPowered=bPowered;
+	P->UpdateLit(*L,0.f);
+	return true;
 }
 
 bool AS47Props::SetLitLook(const FString& Id, float Glow, const FLinearColor& GlowTint, TFunctionRef<void(const FVector& At, const FVector& Facing, const FLinearColor& FileColour, float& Gain, FLinearColor& Colour)> Lamp)

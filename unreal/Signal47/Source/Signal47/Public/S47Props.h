@@ -112,6 +112,8 @@ public:
 	/** GAS-STATION-LIFT-01: how lit a lit prop is now (its "lit": the flood slot's power times the photocell, 0 when off, dark by day
 	 *  or in a power cut); -1 when no lit prop has that id or it has not been stepped yet. */
 	static float LitLevel(const FString& Id);
+	/** Switch a fixture circuit independently of the physical mesh and the flood/time-of-day driver. */
+	static bool SetLitPower(const FString& Id, bool bPowered);
 	/** GAS-EXPOSURE-20261123: a lit prop's look over its file's values, kept until set again: its glowing materials' emissive times
 	 *  Glow, and for each of its lamps what Lamp makes of the lamp's place and the way it shines (the model's own Unreal terms: cm and
 	 *  a unit vector) and its file colour: a gain on its lumens and the colour it shines (both left as given: the file's). Glow 1 with
@@ -176,6 +178,7 @@ private:
 		float GlowGain = 1.f; // SetLitLook's, over the file's
 		FLinearColor GlowTint = FLinearColor::White; // SetLitLook's (GAS-COOL-20261123), per channel over the file's
 		bool bDirty = false;  // SetLitLook changed a gain: the next step writes them all
+		bool bPowered = true;
 		double T = 0;
 		struct FGlow { TWeakObjectPtr<class UMaterialInstanceDynamic> Mid; FLinearColor Factor = FLinearColor::Black; bool bFlicker = false; };
 		TArray<FGlow> Glows;

@@ -1,4 +1,4 @@
-"""Cut three interior portals in an independent export of the original station."""
+"""Prepare the existing station mesh for the back rooms and working checkout."""
 from pathlib import Path
 import sys
 import json
@@ -72,6 +72,19 @@ remove_volume(7973.197,7973.91,2074.90,2076.72,5.435,8.31,{
 cut(7972.84,7973.40,2066.98,2067.98,5.446,2.18)
 cut(7972.84,7973.72,2075.135,2076.485,5.446,2.18)
 cut(7972.84,7973.72,2083.855,2085.105,6.158,2.18)
+
+# The working belt occupies the counter return. Keep its countertop and clear
+# the baked jar, bell, lighter display and ticket spike from the working area.
+remove_volume(7979.59,7980.90,2069.82,2070.45,6.394,6.74,{
+    'M_BagBrown','M_BagYellow','M_Chrome','M_GlassClear','M_Goods',
+    'M_PackGold','M_PaintRed','M_Paper','M_SteelDark',
+})
+
+# Clear the former decorative phone and the original third gondola's east
+# endcap stock. Its decks, back panel and edge channels stay in the mesh.
+remove_volume(7982.35,7982.68,2073.745,2074.006,6.184,6.355,{'M_Black','M_Chrome'})
+remove_volume(7977.439,7977.79,2072.499,2073.401,5.564,6.48,{'M_Goods','M_CanTop'})
+remove_volume(7977.69,7977.75,2072.79,2073.11,6.81,7.14,{'M_Goods','M_Paper'})
 
 # Check the approach volume beyond the hinge for old shelf fronts and the
 # entire former placard, including its unprinted backing.
