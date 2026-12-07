@@ -16,6 +16,8 @@
 #include "S47SaroClip.h"
 #include "S47StationLook.h"
 #include "S47StationExterior.h"
+#include "S47StationShelves.h"
+#include "S47StationWindow.h"
 #include "S47StationSeam.h"
 #include "S47Station01Fix.h"
 #include "S47Geo.h"
@@ -91,6 +93,16 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
  {
   const bool bOn = S47StationExterior::ToggleNeon();
   Tell(true, bOn ? TEXT("Gas station neon: lighting its sign and the ground.") : TEXT("Gas station neon: as before."), 4);
+ });
+ E.AddFreeform(TEXT("Gas shelves"), TEXT("Gas station shelves: on / off"), TEXT("the shop's shelves used: crooked price tags, packages knocked over or pulled askew in the gaps, overstock cartons on the gondola tops, or as before (s47.look.GasPhoto.Shelves 1/0, under s47.look.GasPhoto); nothing saved"), [this]
+ {
+  const bool bOn = S47StationShelves::Toggle();
+  Tell(true, bOn ? TEXT("Gas station shelves: used, crooked tags and overstock.") : TEXT("Gas station shelves: as before."), 4);
+ });
+ E.AddFreeform(TEXT("Gas window"), TEXT("Gas station night window: on / off"), TEXT("at night the shop's window and door glass faintly reflect the tubes and shelves over the dark forecourt, or plain dark glass as before (s47.look.GasPhoto.Window 1/0, under s47.look.GasPhoto; off by day and at a power cut); nothing saved"), [this]
+ {
+  const bool bOn = S47StationWindow::Toggle();
+  Tell(true, bOn ? TEXT("Gas station window: reflects the room at night.") : TEXT("Gas station window: plain dark glass as before."), 4);
  });
  {
   // Each view three times: before both (d184's before), d184's after (the exposure only) and GAS-COOL's (the exposure and the cool), so

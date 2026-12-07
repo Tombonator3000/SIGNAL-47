@@ -197,6 +197,8 @@
 #include "S47StationLook.h"
 #include "S47StationSurfaces.h"
 #include "S47StationExterior.h"
+#include "S47StationShelves.h"
+#include "S47StationWindow.h"
 #include "S47TownDay.h"
 #include "S47PropCatalogue.h"
 #include "S47PropsReuse.h"
@@ -636,6 +638,10 @@ void AS47HUD::Start()
 		bOk &= FS47StationSurfaces::SelfTest(Lines); // (GAS-PHOTO-20261207 L-03/L-06: the shop's floor, wood, laminate and ceiling)
 		S47SelfTestStep(TEXT("S47StationExterior::SelfTest"));
 		bOk &= S47StationExterior::SelfTest(Lines); // (GAS-PHOTO-20261207 L-04/L-07: the canopy and the roadside neon)
+		S47SelfTestStep(TEXT("S47StationShelves::SelfTest"));
+		bOk &= S47StationShelves::SelfTest(Lines); // (GAS-PHOTO-20261207 L-11: crooked tags, loose packages, overstock; clear of the stock display)
+		S47SelfTestStep(TEXT("S47StationWindow::SelfTest"));
+		bOk &= S47StationWindow::SelfTest(Lines); // (GAS-PHOTO-20261207 L-12: the night window reflects the room, never opaque)
 		S47SelfTestStep(TEXT("S47RecordsRoom::SelfTest"));
 		bOk &= S47RecordsRoom::SelfTest(Lines); // (RECORDS-ROOM-LIFT-20261113: the room's measures and what it stands on; with or without the assets)
 		S47SelfTestStep(TEXT("S47PropFix::SelfTest"));
