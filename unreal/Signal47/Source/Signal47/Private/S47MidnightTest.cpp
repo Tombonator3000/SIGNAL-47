@@ -149,7 +149,15 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool BuyAlarm = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
 	static const bool Duo = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightDuoTest"));
 	static const bool BackroomHunt=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightBackroomHuntTest"));
-	static const bool Hunt = BackroomHunt || Listen || Brace || Injury || Caught || Mind || Duo || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
+	// Loop audit routes (7 Dec): one check per change, each ending on its own PASS line.
+	static const bool CopyDepart=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCopyDepartTest")); // G-01, night 1: serves everyone like a hunt route
+	static const bool ReturnHunt=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightReturnTest"));     // G-03, night 6 with CopyTest
+	static const bool ReliefHunt=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightReliefCopyTest")); // G-07, night 6 with CopyTest
+	static const bool RampProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCopyRampTest"));    // G-04, night 9
+	static const bool PatienceProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightPatienceTest")); // G-08, night 1
+	static const bool EchoProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightEchoTest"));        // G-10, night 7
+	static const bool MirrorProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightMirrorTest"));    // G-11, night 13
+	static const bool Hunt = BackroomHunt || Listen || Brace || Injury || Caught || Mind || Duo || CopyDepart || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
 	auto Fail = [&](const FString& Detail) {
 		UE_LOG(LogTemp, Error, TEXT("S47 Midnight FAIL: %s (stage %d, work %d, checkout step %d)"), *Detail, LastStage, WorkStep, ActionStep);
 		Finished = true; FPlatformMisc::RequestExitWithStatus(false, 1);
@@ -943,6 +951,15 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// G-09 (s47.caliche.PestPayScale, default 1) pays 25 cents and $1.25. This route and S47MidnightPestWalk check the d312 $5 and $25,
 		// so they hold the switch at 0 for their part; the scaled amounts are checked by FS47MidnightPests::PayScaleSelfTest.
 		if(Pests) { if(IConsoleVariable* PestPay=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.PestPayScale"))) PestPay->Set(0); }
+		// G-03 (s47.caliche.TurnedAwayReturn) and G-07 (s47.caliche.ReliefCopyHunts) raise a hunt after correct refusals. The routes written
+		// before them expect a safe close after correct identifications, so every route except each switch's own holds it at 0.
+		if(!ReturnHunt) { if(IConsoleVariable* Return=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.TurnedAwayReturn"))) Return->Set(0); }
+		if(!ReliefHunt) { if(IConsoleVariable* Relief=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.ReliefCopyHunts"))) Relief->Set(0); }
+		if((CopyDepart || PatienceProof) && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Copy-depart and patience routes require night one, seed 47")); return; }
+		if((ReturnHunt || ReliefHunt) && (!CopyTest || M->Midnight->Night!=6 || M->Midnight->Seed!=47)) { Fail(TEXT("Return and relief-copy routes require the CopyTest flow on night six, seed 47")); return; }
+		if(RampProof && M->Midnight->Night!=9) { Fail(TEXT("Copy-ramp route requires night nine")); return; }
+		if(EchoProof && (M->Midnight->Night!=7 || M->Midnight->Seed!=47)) { Fail(TEXT("Echo route requires night seven, seed 47")); return; }
+		if(MirrorProof && M->Midnight->Night!=13) { Fail(TEXT("Mirror route requires night 13")); return; }
 		if((DinerNight || Rating) && M->Midnight->Night!=2) { Fail(TEXT("Diner closure fixture requires shift two")); return; }
 		if(Wire && M->Midnight->Night!=12) { Fail(TEXT("County wire fixture requires a shift-12 timecard")); return; }
 		Entered = true;
@@ -1078,6 +1095,96 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (ShotDir.StartsWith(TEXT("/tmp/")) || ShotDir.StartsWith(FPlatformProcess::UserDir()))
 			FScreenshotRequest::RequestScreenshot(ShotDir / (FString(Name) + TEXT(".png")), true, false);
 	};
+	const auto Pass=[&](const FString& Line) {
+		UE_LOG(LogTemp,Display,TEXT("%s"),*Line);
+		Finished=true; FPlatformMisc::RequestExitWithStatus(false,0);
+	};
+	// ---- Loop audit routes (7 Dec) ----
+	if(RampProof)
+	{
+		// G-04 s47.caliche.CopyRamp: night nine has three or four copies and none shows clothes or a wrong turn.
+		int32 Copies=0, Tells=0;
+		S->Counter->RosterForTest(Copies,Tells);
+		if(Copies<3 || Copies>4 || Tells!=0) { Fail(FString::Printf(TEXT("Night-nine roster: %d copies, %d visible tells"),Copies,Tells)); return; }
+		Pass(FString::Printf(TEXT("S47 Midnight copy ramp PASS: night %d, %d copies, no visible tells"),S->Night,Copies));
+		return;
+	}
+	if(MirrorProof)
+	{
+		// G-11 s47.caliche.Night13Mirror: the closing ride on the last contract night wears the clerk's own DESK punch.
+		S->Station->CallMorningRide();
+		const FString Expected=FString::Printf(TEXT("DESK %03d"),S->Station->PayrollPunch());
+		if(S->Station->MorningBadgeForTest()!=Expected || !FS47MidnightStation::RosterResult(13,true).Contains(TEXT("under your own punch")))
+		{ Fail(FString::Printf(TEXT("Night-13 driver badge '%s', expected '%s'"),*S->Station->MorningBadgeForTest(),*Expected)); return; }
+		Pass(FString::Printf(TEXT("S47 Midnight mirror PASS: night 13 day driver in station coveralls, badge %s"),*Expected));
+		return;
+	}
+	if(EchoProof && S->Stage==Stage::Serving)
+	{
+		// G-10 s47.caliche.EchoNights: the night-three knock comes back on night seven, with a notice and the clerk's own punch in the answer.
+		const auto Bin=S->Station->YardBinView();
+		const FString Answer=FS47MidnightStation::BinAnswer(7,S->Station->PayrollPunch(),true);
+		if(!Bin.Present || Bin.Phase!=2 || !S->Station->NoticeText().Contains(TEXT("knocking in the blue refuse hopper again"))
+			|| !Answer.Contains(FString::Printf(TEXT("DESK %03d"),S->Station->PayrollPunch())))
+		{ Fail(FString::Printf(TEXT("Night-seven refuse hopper: present %d, phase %d"),Bin.Present,Bin.Phase)); return; }
+		Pass(FString::Printf(TEXT("S47 Midnight echo PASS: night 7 knock in the refuse hopper, notice posted, answer carries DESK %03d"),S->Station->PayrollPunch()));
+		return;
+	}
+	if(PatienceProof && S->Stage==Stage::Serving && S->Counter->HasCustomer() && S->Counter->Completed()==0)
+	{
+		// G-08 s47.caliche.LocalPatience: the first customer of night one is a local; a fifth different question tries their patience.
+		if(M->UI->Modal()) M->UI->Close();
+		for(A Question:{A::Inspect,A::AskRoute,A::AskAccount,A::CheckHands,A::CheckFace,A::CheckClothes})
+			if(!S->Counter->Choose(Question)) { Fail(TEXT("Counter refused a driver question")); return; }
+		if(S->Counter->DistinctDriverChecks()<5 || !S->Counter->LocalOutOfPatience() || !S->Counter->LatestDetail().Contains(TEXT("drum their fingers")))
+		{ Fail(FString::Printf(TEXT("Local kept patience after %d questions: %s"),S->Counter->DistinctDriverChecks(),*S->Counter->LatestDetail())); return; }
+		Pass(FString::Printf(TEXT("S47 Midnight patience PASS: first local lost patience after %d different questions"),S->Counter->DistinctDriverChecks()));
+		return;
+	}
+	if(CopyDepart && S->Stage==Stage::Prepare)
+	{
+		// G-01 s47.caliche.CopyLeavesWrong: every served copy stands by the refuse hopper with two red eyes; every local left by the road.
+		int32 Road=0, Bin=0, Watchers=0, Eyes=0;
+		double Farthest=0.;
+		S->Station->CopyDepartForTest(Road,Bin,Watchers,Eyes,Farthest);
+		if(M->UI->Modal()) M->UI->Close();
+		if(Road+Bin<S->Counter->Completed()) return; // the last shopper is still walking
+		const int32 Admitted=S->Counter->EscapedAliens();
+		if(Admitted<1 || Bin!=Admitted || Watchers!=Admitted || Eyes!=2*Admitted || Road!=S->Counter->Completed()-Admitted || Farthest>3.5)
+		{ Fail(FString::Printf(TEXT("Copy departures: admitted %d, road %d, hopper %d, watchers %d, eyes %d, farthest %.2f m"),Admitted,Road,Bin,Watchers,Eyes,Farthest)); return; }
+		Shot(TEXT("copy-depart-eyes"));
+		Pass(FString::Printf(TEXT("S47 Midnight copy depart PASS: %d served copies stand by the refuse hopper with %d red eyes, farthest %.2f m, %d locals left by the road"),Admitted,Eyes,Farthest,Road));
+		return;
+	}
+	static bool ReliefSheetOpen=false;
+	if(ReliefHunt && S->Station->ReliefWaitingForTest() && ((S->Stage==Stage::BetweenVisits && !M->UI->Modal()) || ReliefSheetOpen))
+	{
+		// G-07: sign in the relief whatever its badge says. Seed 47 on night six shows the wrong badge.
+		// Only between visits, so the counter's own sheets are never taken over.
+		if(!ReliefSheetOpen) { ReliefSheetOpen=Use(TEXT("Relief"),TEXT("relief worker")); return; }
+		if(!M->UI->Modal()) { ReliefSheetOpen=false; return; }
+		if(!Click(TEXT("Sign the visitor into the service bay"))) return;
+		ReliefSheetOpen=false;
+		if(!S->Station->EventsReport().Contains(TEXT("an alien in station uniform gained access"))) { Fail(TEXT("Relief-copy fixture needs a wrong badge")); return; }
+		UE_LOG(LogTemp,Display,TEXT("S47 Midnight relief copy: wrong badge signed into the service bay"));
+		return;
+	}
+	if((ReturnHunt || ReliefHunt) && (S->Stage==Stage::Prepare || S->Stage==Stage::Hunt))
+	{
+		// G-03 / G-07: every copy at the till was turned away, yet the closing gate raises a hunt with one body.
+		if(M->UI->Modal()) M->UI->Close();
+		if(S->Counter->EscapedAliens()!=0 || S->Counter->AliensStopped()!=0) { Fail(TEXT("Hunt-chain route admitted or shot a copy at the till")); return; }
+		if(ReturnHunt && S->Counter->ReturningCopies()<2) { Fail(TEXT("Fewer than two copies turned away")); return; }
+		if(ReliefHunt && !S->Station->ReliefCopyInside() && S->Stage==Stage::Prepare) { Fail(TEXT("Relief copy is not standing in the service bay")); return; }
+		if(S->Stage==Stage::Prepare) return;
+		const double FromBay=FVector2D::Distance(S->Station->HunterAtForTest(),FS47MidnightStation::ServiceBayInsideForTest());
+		if(S->Station->HuntThreatsForTest()!=1 || S->Station->HuntExtraThreats()!=1 || (ReliefHunt && FromBay>1.2))
+		{ Fail(FString::Printf(TEXT("Hunt chain: %d threats, %d extra, hunter %.2f m from the bay"),S->Station->HuntThreatsForTest(),S->Station->HuntExtraThreats(),FromBay)); return; }
+		Shot(ReliefHunt ? TEXT("relief-copy-hunt") : TEXT("returning-copy-hunt"));
+		if(ReturnHunt) Pass(FString::Printf(TEXT("S47 Midnight return PASS: %d copies turned away on night %d, one came back after closing, hunt with one body"),S->Counter->ReturningCopies(),S->Night));
+		else Pass(FString::Printf(TEXT("S47 Midnight relief copy PASS: every till copy stopped, hunt starts with one body %.2f m from the service bay"),FromBay));
+		return;
+	}
 	if(FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWestSignTest")) && S->Stage!=Stage::Timecard && !M->UI->Modal())
 	{
 		// Fixed photographic fixtures at ordinary approach distance on either side of the building.

@@ -51,6 +51,14 @@ ROUTES = {
     "defense": (1, ["DefenseTest"], "verified: physical alien intervention"),
     "packrats": (4, ["PestTest"], "verified: county pest sweep cleared"),
     "packrats-timeout": (4, ["PestTest", "PestTimeout"], "verified: county pest sweep timed out"),
+    # Loop audit 7 Dec: one route per change, each ending on its own PASS line.
+    "copy-depart": (1, ["CopyDepartTest"], "S47 Midnight copy depart PASS:"),
+    "turned-away-return": (6, ["CopyTest", "ReturnTest"], "S47 Midnight return PASS:"),
+    "relief-copy": (6, ["CopyTest", "ReliefCopyTest"], "S47 Midnight relief copy PASS:"),
+    "copy-ramp": (9, ["CopyRampTest"], "S47 Midnight copy ramp PASS:"),
+    "patience": (1, ["PatienceTest"], "S47 Midnight patience PASS:"),
+    "echo-knock": (7, ["EchoTest"], "S47 Midnight echo PASS:"),
+    "mirror": (13, ["MirrorTest"], "S47 Midnight mirror PASS:"),
 }
 
 
