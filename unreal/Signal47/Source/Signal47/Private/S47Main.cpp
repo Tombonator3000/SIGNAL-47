@@ -30,6 +30,7 @@
 #include "S47StationLook.h"
 #include "S47StationSurfaces.h"
 #include "S47StationExterior.h"
+#include "S47StationGrime.h"
 #include "S47FreeformTest.h"
 #include "S47FreeformJourneyTest.h"
 #include "S47Freeform.h"
@@ -181,6 +182,7 @@ void US47Main::Step(double Dt)
 		if (!StationSurfaces) StationSurfaces = MakeShared<FS47StationSurfaces>(this);
 		StationSurfaces->Step();
 		S47StationExterior::Step(this); // L-04/L-07
+		S47StationGrime::Step(this); // L-10
 		Shift->StepScore(ModalOpen());
 		if (Player && Audio)
 		{
@@ -308,6 +310,7 @@ void US47Main::Step(double Dt)
 	if (!StationSurfaces) StationSurfaces = MakeShared<FS47StationSurfaces>(this);
 	StationSurfaces->Step();
 	S47StationExterior::Step(this); // L-04/L-07
+	S47StationGrime::Step(this); // L-10
 	// main.ts: the flashlight held from the eyes (core/Flashlight.ts)
 	if (Night) Night->FlashlightStep(Dt);
 	// the player's strain (after the flashlight: a lit lamp is one thing it reads)

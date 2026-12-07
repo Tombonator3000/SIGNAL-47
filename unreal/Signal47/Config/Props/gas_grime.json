@@ -1,0 +1,1008 @@
+{
+ "_comment": "LOOK-PLAN L-10 (s47.look.GasPhoto.Grime): wear and grime with a cause at the Caliche gas station. Read by S47StationGrime once per world; the code's defaults are these values. kinds: colour is the linear colour wanted (Fab1123 decal) or a factor over the EastWing material's Tint (dust, wallbase, scuff); fade and tear are fractions of the spot's smaller radius. spots: at = three-space [X, Z] m; y = the floor or ceiling height; r = [along, across] half sizes (wall kinds: [half length, half width or half height]); turn = degrees from +X toward +Z; face = toward the surface for wall kinds; lift = wall decal's lower edge above the floor; window = how far a trace may move the surface; must_snap = skip when no surface is found.",
+ "grime": {
+  "kinds": {
+   "traffic": {
+    "colour": [
+     0.045,
+     0.04,
+     0.032
+    ],
+    "opacity": 1,
+    "rough_scale": 1,
+    "rough_add": 0.12,
+    "fade": 0.45,
+    "tear": 0.22,
+    "span_m": 1.6
+   },
+   "threshold": {
+    "colour": [
+     0.055,
+     0.042,
+     0.028
+    ],
+    "opacity": 1,
+    "rough_scale": 1,
+    "rough_add": 0.15,
+    "fade": 0.4,
+    "tear": 0.25,
+    "span_m": 1.6
+   },
+   "sand": {
+    "colour": [
+     0.3,
+     0.22,
+     0.14
+    ],
+    "opacity": 1,
+    "rough_scale": 1,
+    "rough_add": 0.15,
+    "fade": 0.45,
+    "tear": 0.3,
+    "span_m": 1.6
+   },
+   "oil": {
+    "colour": [
+     0.012,
+     0.011,
+     0.01
+    ],
+    "opacity": 1,
+    "rough_scale": 0.6,
+    "rough_add": 0,
+    "fade": 0.35,
+    "tear": 0.3,
+    "span_m": 1.2
+   },
+   "tyre": {
+    "colour": [
+     0.035,
+     0.034,
+     0.032
+    ],
+    "opacity": 1,
+    "rough_scale": 1,
+    "rough_add": 0.05,
+    "fade": 0.5,
+    "tear": 0.15,
+    "span_m": 2.0
+   },
+   "water": {
+    "colour": [
+     0.26,
+     0.17,
+     0.07
+    ],
+    "opacity": 1,
+    "rough_scale": 1,
+    "rough_add": 0.1,
+    "fade": 0.18,
+    "tear": 0.2,
+    "span_m": 1.2
+   },
+   "dust": {
+    "colour": [
+     1,
+     1,
+     1
+    ],
+    "opacity": 1,
+    "rough_scale": 1,
+    "rough_add": 0,
+    "fade": 0,
+    "tear": 0,
+    "span_m": 1
+   },
+   "wallbase": {
+    "colour": [
+     1,
+     1,
+     1
+    ],
+    "opacity": 1,
+    "rough_scale": 1,
+    "rough_add": 0,
+    "fade": 0,
+    "tear": 0,
+    "span_m": 1
+   },
+   "scuff": {
+    "colour": [
+     0.55,
+     0.55,
+     0.55
+    ],
+    "opacity": 1,
+    "rough_scale": 1,
+    "rough_add": 0,
+    "fade": 0,
+    "tear": 0,
+    "span_m": 1
+   }
+  },
+  "spots": [
+   {
+    "id": "door-in",
+    "kind": "threshold",
+    "cause": "every customer's first steps off the forecourt: grit and apron oil on the soles",
+    "at": [
+     7982.28,
+     2067.2
+    ],
+    "y": 5.446,
+    "r": [
+     0.5,
+     0.62
+    ],
+    "turn": 0,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.72,
+    "outside": false,
+    "window": 0.12,
+    "must_snap": false
+   },
+   {
+    "id": "lane-front-east",
+    "kind": "traffic",
+    "cause": "door to the aisles: the main path along the front",
+    "at": [
+     7980.55,
+     2067.42
+    ],
+    "y": 5.446,
+    "r": [
+     1.75,
+     0.42
+    ],
+    "turn": 0,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.58,
+    "outside": false,
+    "window": 0.12,
+    "must_snap": false
+   },
+   {
+    "id": "lane-front-west",
+    "kind": "traffic",
+    "cause": "on along the front to the cooler, fainter with fewer feet",
+    "at": [
+     7976.9,
+     2067.48
+    ],
+    "y": 5.446,
+    "r": [
+     2.1,
+     0.36
+    ],
+    "turn": 0,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.44,
+    "outside": false,
+    "window": 0.12,
+    "must_snap": false
+   },
+   {
+    "id": "lane-till",
+    "kind": "traffic",
+    "cause": "door to the till, between the counter's goods and the spill spot",
+    "at": [
+     7981.12,
+     2068.42
+    ],
+    "y": 5.446,
+    "r": [
+     0.78,
+     0.23
+    ],
+    "turn": 90,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.5,
+    "outside": false,
+    "window": 0.12,
+    "must_snap": false
+   },
+   {
+    "id": "till-stand",
+    "kind": "traffic",
+    "cause": "customers stand here to pay",
+    "at": [
+     7980.95,
+     2069.2
+    ],
+    "y": 5.446,
+    "r": [
+     0.55,
+     0.22
+    ],
+    "turn": 0,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.6,
+    "outside": false,
+    "window": 0.12,
+    "must_snap": false
+   },
+   {
+    "id": "lane-cooler",
+    "kind": "traffic",
+    "cause": "customers stand at the cooler doors",
+    "at": [
+     7974.62,
+     2069.7
+    ],
+    "y": 5.446,
+    "r": [
+     1.7,
+     0.36
+    ],
+    "turn": 90,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.55,
+    "outside": false,
+    "window": 0.12,
+    "must_snap": false
+   },
+   {
+    "id": "lane-counter-aisle",
+    "kind": "traffic",
+    "cause": "the aisle between the gondola ends and the counter",
+    "at": [
+     7978.45,
+     2071.1
+    ],
+    "y": 5.446,
+    "r": [
+     1.3,
+     0.3
+    ],
+    "turn": 90,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.42,
+    "outside": false,
+    "window": 0.12,
+    "must_snap": false
+   },
+   {
+    "id": "clerk-till",
+    "kind": "traffic",
+    "cause": "the clerk's spot behind the register, every night",
+    "at": [
+     7981.35,
+     2071.05
+    ],
+    "y": 5.446,
+    "r": [
+     0.9,
+     0.34
+    ],
+    "turn": 0,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.5,
+    "outside": false,
+    "window": 0.12,
+    "must_snap": false
+   },
+   {
+    "id": "vent-stain-outer",
+    "kind": "water",
+    "cause": "roof leak round the ceiling vent: the oldest, widest tide ring",
+    "at": [
+     7974.6,
+     2073.7
+    ],
+    "y": 8.55,
+    "r": [
+     0.78,
+     0.6
+    ],
+    "turn": 25,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.3,
+    "outside": false,
+    "window": 0.5,
+    "must_snap": false
+   },
+   {
+    "id": "vent-stain-mid",
+    "kind": "water",
+    "cause": "roof leak round the ceiling vent: a later ring",
+    "at": [
+     7974.68,
+     2073.62
+    ],
+    "y": 8.55,
+    "r": [
+     0.52,
+     0.4
+    ],
+    "turn": 40,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.3,
+    "outside": false,
+    "window": 0.5,
+    "must_snap": false
+   },
+   {
+    "id": "vent-stain-core",
+    "kind": "water",
+    "cause": "roof leak round the ceiling vent: the last drip",
+    "at": [
+     7974.75,
+     2073.55
+    ],
+    "y": 8.55,
+    "r": [
+     0.28,
+     0.22
+    ],
+    "turn": 10,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.26,
+    "outside": false,
+    "window": 0.5,
+    "must_snap": false
+   },
+   {
+    "id": "door-out",
+    "kind": "sand",
+    "cause": "sand off the lot tracked onto the step",
+    "at": [
+     7983.55,
+     2067.2
+    ],
+    "y": 5.4,
+    "r": [
+     0.42,
+     0.62
+    ],
+    "turn": 0,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.62,
+    "outside": true,
+    "window": 0.6,
+    "must_snap": true
+   },
+   {
+    "id": "hopper-front",
+    "kind": "oil",
+    "cause": "bag juice and oil where refuse is dropped at the yard hopper",
+    "at": [
+     7980.45,
+     2063.82
+    ],
+    "y": 4.4,
+    "r": [
+     0.88,
+     0.36
+    ],
+    "turn": 0,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.62,
+    "outside": true,
+    "window": 0.6,
+    "must_snap": false
+   },
+   {
+    "id": "lane-east-drip",
+    "kind": "oil",
+    "cause": "cars standing at the east pump drip oil under the engine",
+    "at": [
+     7993.45,
+     2053.95
+    ],
+    "y": 4.4,
+    "r": [
+     0.48,
+     0.7
+    ],
+    "turn": 90,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.6,
+    "outside": true,
+    "window": 0.35,
+    "must_snap": false
+   },
+   {
+    "id": "lane-east-drip-small",
+    "kind": "oil",
+    "cause": "an older drip in the east lane",
+    "at": [
+     7993.15,
+     2052.75
+    ],
+    "y": 4.4,
+    "r": [
+     0.24,
+     0.2
+    ],
+    "turn": 30,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.5,
+    "outside": true,
+    "window": 0.35,
+    "must_snap": false
+   },
+   {
+    "id": "lane-west-drip",
+    "kind": "oil",
+    "cause": "cars standing at the west pump drip oil under the engine",
+    "at": [
+     7986.05,
+     2053.95
+    ],
+    "y": 4.4,
+    "r": [
+     0.48,
+     0.7
+    ],
+    "turn": 90,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.6,
+    "outside": true,
+    "window": 0.35,
+    "must_snap": false
+   },
+   {
+    "id": "lane-west-drip-small",
+    "kind": "oil",
+    "cause": "an older drip in the west lane",
+    "at": [
+     7986.3,
+     2052.7
+    ],
+    "y": 4.4,
+    "r": [
+     0.22,
+     0.18
+    ],
+    "turn": 60,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.5,
+    "outside": true,
+    "window": 0.35,
+    "must_snap": false
+   },
+   {
+    "id": "pump-east",
+    "kind": "oil",
+    "cause": "nozzle drips at the pump island's east foot",
+    "at": [
+     7990.95,
+     2052.4
+    ],
+    "y": 4.4,
+    "r": [
+     0.42,
+     0.3
+    ],
+    "turn": 90,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.55,
+    "outside": true,
+    "window": 0.35,
+    "must_snap": false
+   },
+   {
+    "id": "pump-west",
+    "kind": "oil",
+    "cause": "nozzle drips at the pump island's west foot",
+    "at": [
+     7988.55,
+     2052.4
+    ],
+    "y": 4.4,
+    "r": [
+     0.42,
+     0.3
+    ],
+    "turn": 90,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.55,
+    "outside": true,
+    "window": 0.35,
+    "must_snap": false
+   },
+   {
+    "id": "east-track-in",
+    "kind": "tyre",
+    "cause": "tyres in the east pump lane (inner wheels)",
+    "at": [
+     7992.7,
+     2053.5
+    ],
+    "y": 4.4,
+    "r": [
+     7.5,
+     0.22
+    ],
+    "turn": 90,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.34,
+    "outside": true,
+    "window": 0.35,
+    "must_snap": false
+   },
+   {
+    "id": "east-track-out",
+    "kind": "tyre",
+    "cause": "tyres in the east pump lane (outer wheels)",
+    "at": [
+     7994.2,
+     2053.5
+    ],
+    "y": 4.4,
+    "r": [
+     7.5,
+     0.22
+    ],
+    "turn": 90,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.3,
+    "outside": true,
+    "window": 0.35,
+    "must_snap": false
+   },
+   {
+    "id": "west-track-out",
+    "kind": "tyre",
+    "cause": "tyres in the west pump lane (outer wheels)",
+    "at": [
+     7985.3,
+     2053.5
+    ],
+    "y": 4.4,
+    "r": [
+     7.5,
+     0.22
+    ],
+    "turn": 90,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.3,
+    "outside": true,
+    "window": 0.35,
+    "must_snap": false
+   },
+   {
+    "id": "west-track-in-south",
+    "kind": "tyre",
+    "cause": "tyres in the west pump lane (inner wheels), stopped short of the shift's oil spill",
+    "at": [
+     7986.8,
+     2049.2
+    ],
+    "y": 4.4,
+    "r": [
+     3.8,
+     0.22
+    ],
+    "turn": 90,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.34,
+    "outside": true,
+    "window": 0.35,
+    "must_snap": false
+   },
+   {
+    "id": "west-track-in-north",
+    "kind": "tyre",
+    "cause": "tyres in the west pump lane (inner wheels), past the shift's oil spill",
+    "at": [
+     7986.8,
+     2060.4
+    ],
+    "y": 4.4,
+    "r": [
+     2.5,
+     0.22
+    ],
+    "turn": 90,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.3,
+    "outside": true,
+    "window": 0.35,
+    "must_snap": false
+   },
+   {
+    "id": "skirt-south",
+    "kind": "dust",
+    "cause": "dust the mop never reaches along the front skirting",
+    "at": [
+     7978.0,
+     2066.22
+    ],
+    "y": 5.446,
+    "r": [
+     4.7,
+     0.2
+    ],
+    "turn": 0,
+    "face": "-z",
+    "lift": 0,
+    "opacity": 0.9,
+    "outside": false,
+    "window": 0.2,
+    "must_snap": false
+   },
+   {
+    "id": "skirt-west",
+    "kind": "dust",
+    "cause": "dust along the west skirting, behind the cooler and wall shelf",
+    "at": [
+     7973.22,
+     2072.0
+    ],
+    "y": 5.446,
+    "r": [
+     5.7,
+     0.2
+    ],
+    "turn": 0,
+    "face": "-x",
+    "lift": 0,
+    "opacity": 0.9,
+    "outside": false,
+    "window": 0.2,
+    "must_snap": false
+   },
+   {
+    "id": "skirt-north-west",
+    "kind": "dust",
+    "cause": "dust in the back corner by the workshop door",
+    "at": [
+     7974.1,
+     2077.76
+    ],
+    "y": 5.446,
+    "r": [
+     0.85,
+     0.2
+    ],
+    "turn": 0,
+    "face": "+z",
+    "lift": 0,
+    "opacity": 0.9,
+    "outside": false,
+    "window": 0.2,
+    "must_snap": false
+   },
+   {
+    "id": "skirt-north",
+    "kind": "dust",
+    "cause": "dust along the back skirting",
+    "at": [
+     7977.95,
+     2077.76
+    ],
+    "y": 5.446,
+    "r": [
+     2.0,
+     0.2
+    ],
+    "turn": 0,
+    "face": "+z",
+    "lift": 0,
+    "opacity": 0.9,
+    "outside": false,
+    "window": 0.2,
+    "must_snap": false
+   },
+   {
+    "id": "skirt-east-clerk",
+    "kind": "dust",
+    "cause": "dust along the skirting behind the counter",
+    "at": [
+     7982.75,
+     2072.05
+    ],
+    "y": 5.446,
+    "r": [
+     1.55,
+     0.2
+    ],
+    "turn": 0,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.9,
+    "outside": false,
+    "window": 0.2,
+    "must_snap": false
+   },
+   {
+    "id": "gondola1-south",
+    "kind": "dust",
+    "cause": "dust under the first gondola's feet",
+    "at": [
+     7976.5,
+     2068.27
+    ],
+    "y": 5.446,
+    "r": [
+     1.2,
+     0.13
+    ],
+    "turn": 0,
+    "face": "+z",
+    "lift": 0,
+    "opacity": 0.95,
+    "outside": false,
+    "window": 0.2,
+    "must_snap": false
+   },
+   {
+    "id": "gondola1-north",
+    "kind": "dust",
+    "cause": "dust under the first gondola's feet (stopped short of the token spot)",
+    "at": [
+     7975.85,
+     2069.23
+    ],
+    "y": 5.446,
+    "r": [
+     0.6,
+     0.13
+    ],
+    "turn": 0,
+    "face": "-z",
+    "lift": 0,
+    "opacity": 0.95,
+    "outside": false,
+    "window": 0.2,
+    "must_snap": false
+   },
+   {
+    "id": "gondola2-south",
+    "kind": "dust",
+    "cause": "dust under the second gondola's feet",
+    "at": [
+     7976.5,
+     2070.37
+    ],
+    "y": 5.446,
+    "r": [
+     1.2,
+     0.13
+    ],
+    "turn": 0,
+    "face": "+z",
+    "lift": 0,
+    "opacity": 0.95,
+    "outside": false,
+    "window": 0.2,
+    "must_snap": false
+   },
+   {
+    "id": "gondola2-north",
+    "kind": "dust",
+    "cause": "dust under the second gondola's feet",
+    "at": [
+     7976.5,
+     2071.33
+    ],
+    "y": 5.446,
+    "r": [
+     1.2,
+     0.13
+    ],
+    "turn": 0,
+    "face": "-z",
+    "lift": 0,
+    "opacity": 0.95,
+    "outside": false,
+    "window": 0.2,
+    "must_snap": false
+   },
+   {
+    "id": "gondola3-south",
+    "kind": "dust",
+    "cause": "dust under the third gondola's feet",
+    "at": [
+     7976.5,
+     2072.47
+    ],
+    "y": 5.446,
+    "r": [
+     1.2,
+     0.13
+    ],
+    "turn": 0,
+    "face": "+z",
+    "lift": 0,
+    "opacity": 0.95,
+    "outside": false,
+    "window": 0.2,
+    "must_snap": false
+   },
+   {
+    "id": "gondola3-north",
+    "kind": "dust",
+    "cause": "dust under the third gondola's feet (stopped short of the open carton)",
+    "at": [
+     7976.3,
+     2073.43
+    ],
+    "y": 5.446,
+    "r": [
+     1.0,
+     0.13
+    ],
+    "turn": 0,
+    "face": "-z",
+    "lift": 0,
+    "opacity": 0.95,
+    "outside": false,
+    "window": 0.2,
+    "must_snap": false
+   },
+   {
+    "id": "base-south",
+    "kind": "wallbase",
+    "cause": "mop water and kicks at the foot of the front panelling",
+    "at": [
+     7978.0,
+     2066.22
+    ],
+    "y": 5.446,
+    "r": [
+     4.7,
+     0.28
+    ],
+    "turn": 0,
+    "face": "-z",
+    "lift": 0,
+    "opacity": 0.8,
+    "outside": false,
+    "window": 0.2,
+    "must_snap": false
+   },
+   {
+    "id": "base-west",
+    "kind": "wallbase",
+    "cause": "mop water and kicks at the foot of the west panelling",
+    "at": [
+     7973.22,
+     2072.0
+    ],
+    "y": 5.446,
+    "r": [
+     5.7,
+     0.28
+    ],
+    "turn": 0,
+    "face": "-x",
+    "lift": 0,
+    "opacity": 0.8,
+    "outside": false,
+    "window": 0.2,
+    "must_snap": false
+   },
+   {
+    "id": "base-north",
+    "kind": "wallbase",
+    "cause": "mop water and kicks at the foot of the back panelling",
+    "at": [
+     7977.95,
+     2077.76
+    ],
+    "y": 5.446,
+    "r": [
+     2.0,
+     0.28
+    ],
+    "turn": 0,
+    "face": "+z",
+    "lift": 0,
+    "opacity": 0.8,
+    "outside": false,
+    "window": 0.2,
+    "must_snap": false
+   },
+   {
+    "id": "plinth-till",
+    "kind": "scuff",
+    "cause": "shoe scuffs on the counter's kick plinth where customers pay",
+    "at": [
+     7980.4,
+     2069.53
+    ],
+    "y": 5.446,
+    "r": [
+     0.85,
+     0.17
+    ],
+    "turn": 0,
+    "face": "+z",
+    "lift": 0.02,
+    "opacity": 0.85,
+    "outside": false,
+    "window": 0.2,
+    "must_snap": false
+   },
+   {
+    "id": "plinth-till-east",
+    "kind": "scuff",
+    "cause": "shoe scuffs on the plinth by the register",
+    "at": [
+     7982.05,
+     2069.75
+    ],
+    "y": 5.446,
+    "r": [
+     0.6,
+     0.17
+    ],
+    "turn": 0,
+    "face": "+z",
+    "lift": 0.02,
+    "opacity": 0.85,
+    "outside": false,
+    "window": 0.2,
+    "must_snap": false
+   },
+   {
+    "id": "plinth-aisle",
+    "kind": "scuff",
+    "cause": "shoe scuffs along the counter's aisle front",
+    "at": [
+     7979.03,
+     2071.6
+    ],
+    "y": 5.446,
+    "r": [
+     0.9,
+     0.17
+    ],
+    "turn": 0,
+    "face": "+x",
+    "lift": 0.02,
+    "opacity": 0.8,
+    "outside": false,
+    "window": 0.2,
+    "must_snap": false
+   },
+   {
+    "id": "jamb-door",
+    "kind": "scuff",
+    "cause": "hands and shoulders on the frame beside the door",
+    "at": [
+     7982.75,
+     2066.43
+    ],
+    "y": 5.446,
+    "r": [
+     0.19,
+     0.4
+    ],
+    "turn": 0,
+    "face": "+x",
+    "lift": 0.65,
+    "opacity": 0.8,
+    "outside": false,
+    "window": 0.2,
+    "must_snap": false
+   }
+  ]
+ }
+}
