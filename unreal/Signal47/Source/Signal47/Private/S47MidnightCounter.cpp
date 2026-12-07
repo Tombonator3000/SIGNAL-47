@@ -258,6 +258,7 @@ bool FS47MidnightCounter::BeginCustomer()
 	ShownPhoto = INDEX_NONE;
 	PendingStatement.Reset();
 	PatienceCue.Reset();
+	PutBackRows = 0;
 	bUsedFile = false;
 	SubtotalCents = 0;
 	LastDetail = FString::Printf(TEXT("\"%s\""), Accounts[Appearance()].Arrival);

@@ -25,6 +25,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "HAL/IConsoleManager.h"
 #include "UnrealClient.h"
 #include "S47GasBayDoor.h"
 #include "S47ThreatNavigation.h"
@@ -939,6 +940,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(StockCount && (M->Midnight->Night!=5 || M->Midnight->Seed!=(PayrollStock ? 54 : 61) || (PayrollStock && !PayCopy))) { Fail(TEXT("Wrong night-five stock timecard")); return; }
 		if(CopyTest && !PayrollStock && (M->Midnight->Night!=6 || M->Midnight->Seed!=47)) { Fail(TEXT("Payroll fixture requires seed 47 and shift six")); return; }
 		if(Pests && M->Midnight->Night!=4) { Fail(TEXT("Packrat sweep requires a shift-four timecard")); return; }
+		// G-09 (s47.caliche.PestPayScale, default 1) pays 25 cents and $1.25. This route and S47MidnightPestWalk check the d312 $5 and $25,
+		// so they hold the switch at 0 for their part; the scaled amounts are checked by FS47MidnightPests::PayScaleSelfTest.
+		if(Pests) { if(IConsoleVariable* PestPay=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.PestPayScale"))) PestPay->Set(0); }
 		if((DinerNight || Rating) && M->Midnight->Night!=2) { Fail(TEXT("Diner closure fixture requires shift two")); return; }
 		if(Wire && M->Midnight->Night!=12) { Fail(TEXT("County wire fixture requires a shift-12 timecard")); return; }
 		Entered = true;

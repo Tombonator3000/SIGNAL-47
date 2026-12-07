@@ -266,6 +266,8 @@
 #include "S47DevWaves.h"
 #include "S47MidnightShift.h"
 #include "S47MidnightCounter.h"
+#include "S47MidnightStation.h"
+#include "S47MidnightPests.h"
 #include "S47Theme.h"
 #include "S47Startup.h"
 #include "S47Warmup.h"
@@ -501,6 +503,18 @@ void AS47HUD::Start()
 			Lines.Add((bPass ? FString(TEXT("ok   ")) : FString(TEXT("FAIL "))) + What);
 			bOk &= bPass;
 		});
+		// Caliche loop batch 1 (7 Dec): G-10/G-11 echo nights and night-13 mirror, G-09 pest pay scale (pure)
+		S47SelfTestStep(TEXT("FS47MidnightStation::EchoSelfTest"));
+		FS47MidnightStation::EchoSelfTest([&](bool bPass, const FString& What)
+		{
+			Lines.Add((bPass ? FString(TEXT("ok   ")) : FString(TEXT("FAIL "))) + What);
+			bOk &= bPass;
+		});
+		{
+			const bool bPestPay = FS47MidnightPests::PayScaleSelfTest();
+			Lines.Add(bPestPay ? TEXT("ok   Caliche pest pay: 25 cents and $1.25 in the till's scale, $5 and $25 with the switch off") : TEXT("FAIL Caliche pest pay: 25 cents and $1.25 in the till's scale, $5 and $25 with the switch off"));
+			bOk &= bPestPay;
+		}
 		S47SelfTestStep(TEXT("S47AlienAgenda::SelfTest"));
 		bOk &= S47AlienAgenda::SelfTest(Lines); // ALIEN-AGENDA-20261124: the phases, the table, the crew and the cryptids, the trail (pure)
 		S47SelfTestStep(TEXT("S47Body::SelfTest"));

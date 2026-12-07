@@ -29,6 +29,8 @@ public:
 	int ReceivePurchased(int Row,int Offered);
 	int PickForCounter(int Rows,bool FromReserve);
 	void SettleBasket(ES47BasketOutcome Outcome);
+	// s47.caliche.LocalPatience: a local put these display rows back during questioning; one unit per row returns to its shelf.
+	void ReturnFromTill(int Rows);
 	const std::array<int,3>& PaidRows() const { return Paid; }
 	const std::array<int,3>& ReturnedRows() const { return Restored; }
 	int Backstock(int Row) const;

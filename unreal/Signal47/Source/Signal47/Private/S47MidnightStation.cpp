@@ -4215,6 +4215,9 @@ const std::array<int,3>& FS47MidnightStation::PaidGroceries() const { return Sta
 void FS47MidnightStation::ShowBasket(FS47MidnightCounter& Counter)
 {
 	auto& S = *State;
+	// s47.caliche.LocalPatience: an extra the local put back during questioning goes back to its shelf, not into the sale.
+	// Taken every call so a put-back never waits for the next customer's basket.
+	if (const int32 PutBack=Counter.TakePutBackRows()) { S.Retail.ReturnFromTill(PutBack); S.UpdateStockDisplay(); }
 	if (!Counter.HasCustomer() || !AtCounter())
 	{
 		if (S.DisplayedCount != INDEX_NONE) S.ClearBasket();
