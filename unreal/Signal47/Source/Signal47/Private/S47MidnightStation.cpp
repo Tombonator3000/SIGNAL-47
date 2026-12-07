@@ -102,7 +102,7 @@ namespace S47MidnightYard
 	const FMark CountySupply{TEXT("CountySupply"), Marks[0].Stand, {7982.4,6.50,2070.10}};
 	const FMark IncidentParcel{TEXT("IncidentParcel"),{7979.76,ShopFloor,2068.64},{7980.53,ShopFloor+.10,2068.61}};
 	const FMark IncidentSpill{TEXT("IncidentSpill"),{7982.42,ShopFloor,2068.37},{7981.76,ShopFloor+.025,2068.79}};
-	const FMark IncidentMop{TEXT("IncidentMop"),{7979.75,ShopFloor,2067.46},{7979.75,ShopFloor+.95,2066.44}};
+	const FMark IncidentMop{TEXT("IncidentMop"),{7967.28,ShopFloor,2068.04},{7967.28,ShopFloor+.95,2066.36}};
 	const FMark RegisterKeys{TEXT("CashRegister"), Marks[0].Stand, {7981.10,6.59,2070.245}};
 	// Staff side of the shop, above the back cabinet and clear of the coffee machine.
 	const FMark WheelMark{TEXT("PrizeWheel"), {7979.20,ShopFloor,2076.0}, {7979.20,7.13,2077.59}};
@@ -127,11 +127,11 @@ namespace S47MidnightYard
 	const FMark DispatchPhoneMark{TEXT("DispatchPhone"),{7981.66,ShopFloor,2071.28},{7981.69,6.48,2070.04}};
 	const FMark TerminalMark{TEXT("Terminal"), {7981.91,ShopFloor,2071.48}, {7982.20,6.68,2070.16}};
 	// A service call station bolted to the aisle side of the parts cabinets rings the shop till.
-	const FMark BellSwitch{TEXT("BellSwitch"), {7974.18,6.158,2085.51}, {7974.60,7.33,2084.80}};
-	const FMark FirstAid{TEXT("FirstAid"), {7973.82,6.158,2085.47}, {7974.58,7.49,2085.47}};
-	const FMark Vent{TEXT("ShopVent"), {7985.23,4.74,2069.32}, {7984.01,5.49,2069.32}};
+	const FMark BellSwitch{TEXT("BellSwitch"), {7976.70,6.158,2085.89}, {7976.70,7.33,2087.03}};
+	const FMark FirstAid{TEXT("FirstAid"), {7977.55,6.158,2085.89}, {7977.55,7.49,2087.03}};
+	const FMark Vent{TEXT("ShopVent"), {7985.23,4.74,2079.21}, {7984.01,5.49,2079.21}};
 	const FMark JumpWatch{TEXT("JumpWatch"), {7988.55,5.3,2083.0}, {7985.6,6.4,2083.0}};
-	const FVector2D VentPocket(7983.54,2069.32);
+	const FVector2D VentPocket(7983.54,2079.21);
 	const FMark Breaker{TEXT("ShopBreaker"), {7981.55,6.158,2080.32}, {7982.26,7.40,2080.20}};
 	const FMark WatchPumps{TEXT("WatchPumps"), {7991.7,4.7,2063.65}, {7987.4,6.1,2063.65}};
 	const FMark SidearmMark{TEXT("Sidearm"), {7979.80,ShopFloor,2071.39}, {7979.81,6.46,2070.28}};
@@ -371,8 +371,8 @@ struct FS47MidnightStation::FState
 	bool SawBinVisitor=false, SpokeAtBin=false, FoundBinToken=false;
 
 	// Below the pump-side window, clear of the working vent and drinks machine.
-	static FVector2D YardCentre() { return {7983.90,2074.05}; }
-	FVector AtBin(double X,double Y,double Z) const { return {YardCentre().X+X,YardGround+Y,YardCentre().Y+Z}; }
+	static FVector2D YardCentre() { return {7980.45,2064.87}; }
+	FVector AtBin(double X,double Y,double Z) const { return {YardCentre().X+Z,YardGround+Y,YardCentre().Y-X}; }
 	bool HasBinFigure() const { return BinVisitor.Root.IsValid() || BinVisitor.Static.IsValid() || BinVisitor.DistantEyes[0].IsValid(); }
 
 	void InstallYardBin()
@@ -387,7 +387,7 @@ struct FS47MidnightStation::FState
 		const auto* Steel=TEXT("/Game/Free/Town/gas_station/Materials/M_SteelDark");
 		auto Panel=[&](double X,double Y,double Z,const FVector& Size,const TCHAR* Finish) {
 			auto* Mesh=Prop(TEXT("/Engine/BasicShapes/Cube"),AtBin(X,Y,Z),Size,Finish);
-			if (Mesh) YardBinParts.Add(Mesh);
+			if(Mesh) { Mesh->SetWorldRotation(FRotator(0,-90,0)); YardBinParts.Add(Mesh); }
 			return Mesh;
 		};
 		// Sheet-metal hopper with an open interior and a separate hinged cover.
@@ -399,11 +399,11 @@ struct FS47MidnightStation::FState
 		Panel(.34,.902,.37,{27,18,2.3},Steel); // welded latch tab under the token
 		YardLid=Panel(0,.93,0,{98,163,4.8},Steel);
 		auto* Plate=Component<UTextRenderComponent>(M->Web); YardBinParts.Add(Plate);
-		Plate->SetWorldLocationAndRotation(S47Three::ToUE(AtBin(.48,.61,0)),FRotator::ZeroRotator);
+		Plate->SetWorldLocationAndRotation(S47Three::ToUE(AtBin(.48,.61,0)),FRotator(0,-90,0));
 		Plate->SetHorizontalAlignment(EHTA_Center); Plate->SetWorldSize(6.3f); Plate->SetTextRenderColor(FColor(236,220,175));
 		Plate->SetText(FText::FromString(TEXT("CALICHE MOTOR SERVICE\nYARD REFUSE")));
 		Plate->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		FS47Rect R; R.Id=TEXT("midnight:yard-bin"); R.MinX=Centre.X-.47; R.MaxX=Centre.X+.47; R.MinZ=Centre.Y-.79; R.MaxZ=Centre.Y+.79;
+		FS47Rect R; R.Id=TEXT("midnight:yard-bin"); R.MinX=Centre.X-.79; R.MaxX=Centre.X+.79; R.MinZ=Centre.Y-.47; R.MaxZ=Centre.Y+.47;
 		M->Web->CollidersMutable(TEXT("road")).Add(R);
 	}
 	void ClearYardBin()
@@ -420,7 +420,7 @@ struct FS47MidnightStation::FState
 		LidAngle=Angle;
 		const double Rad=FMath::DegreesToRadians(Angle);
 		const FVector Centre=AtBin(-.49+.49*FMath::Cos(Rad),.954+.49*FMath::Sin(Rad),0);
-		YardLid->SetWorldLocationAndRotation(S47Three::ToUE(Centre),FRotator(Angle,0,0));
+		YardLid->SetWorldLocationAndRotation(S47Three::ToUE(Centre),FRotator(Angle,-90,0));
 	}
 	void PlaceBinVisitor(const FVector2D& At,bool BehindBin)
 	{
@@ -519,7 +519,7 @@ struct FS47MidnightStation::FState
 		if(Action==1)
 		{
 			BinVisit=EBin::Open; SawBinVisitor=true;
-			PlaceBinVisitor(YardCentre()+FVector2D(-.30,-.42),true);
+			PlaceBinVisitor(XZ(AtBin(-.30,0,-.42)),true);
 			PresentBinToken();
 			if(M->Audio) M->Audio->Play(TEXT("door_metal"),.42f,S47Three::ToUE(AtBin(0,.96,0)),.76f);
 			Feedback=TEXT("The knocking stops. Someone is crouched under the far edge.");
@@ -565,9 +565,9 @@ struct FS47MidnightStation::FState
 			{
 				BinClimb=FMath::Max(0.,BinClimb-Dt);
 				const double T=1.-BinClimb/.55;
-				BinVisitor.At=YardCentre()+FVector2D(-.30,-.42-1.04*T); BinVisitor.Lift=.82*FMath::Sin(T*UE_PI);
+				BinVisitor.At=XZ(AtBin(-.30,0,-.42-1.04*T)); BinVisitor.Lift=.82*FMath::Sin(T*UE_PI);
 				BinVisitor.Draw(M->Player,true);
-				if(BinClimb<=0.) BinEscape=Path(BinVisitor.At,YardCentre()+FVector2D(.80,-5.05));
+				if(BinClimb<=0.) BinEscape=Path(BinVisitor.At,XZ(AtBin(.98,0,-5.05)));
 				return;
 			}
 			if(!BinEscape.IsEmpty()) Move(BinVisitor,BinEscape,2.8,Dt);
@@ -1642,49 +1642,50 @@ struct FS47MidnightStation::FState
 		PartsCabinets.Reset();
 		if(!Install) return;
 
-		// Taller than the lift controls, with an aisle between their backs and the bay's tool wall.
-		constexpr double X=7975.16, Z=2084.18, Floor=6.158;
+		// The locker bank faces the bay from the solid north wall, clear of the parts door and the lift.
+		constexpr double X=7978.10, Z=2087.40, Floor=6.158;
 		auto Box=[&](const FVector& Base,const FVector& Size,const TCHAR* Finish)
 		{
 			auto* C=Prop(TEXT("/Engine/BasicShapes/Cube"),Base,Size,Finish);
 			if(C) PartsCabinets.Add(C);
 			return C;
 		};
-		auto* Body=Box({X,Floor,Z},{98,326,194},TEXT("/Game/Free/Town/gas_station/Materials/M_SteelDark"));
+		auto* Body=Box({X,Floor,Z},{326,76,194},TEXT("/Game/Free/Town/gas_station/Materials/M_SteelDark"));
 		if(!Body) return;
 		Body->SetCollisionResponseToAllChannels(ECR_Ignore);
 		Body->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
 		Body->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 		FS47Rect R;
 		R.Id=TEXT("midnight:parts-cabinets");
-		R.MinX=X-.49; R.MaxX=X+.53; R.MinZ=Z-1.63; R.MaxZ=Z+1.63;
+		R.MinX=X-1.63; R.MaxX=X+1.63; R.MinZ=Z-.43; R.MaxZ=Z+.38;
 		Walk.Add(R);
 		if(auto* Aid=Prop(TEXT("/Game/EastWing/Props/Extras/SM_EW_FirstAidBox"),
 			{FirstAid.Aim.X,FirstAid.Aim.Y-.15,FirstAid.Aim.Z},{36,14.4,30}))
 		{
-			Aid->SetWorldRotation(FRotator(0,-90.,0));
+			Aid->SetWorldRotation(FRotator::ZeroRotator);
 			AidCabinet=Aid;
 			PartsCabinets.Add(Aid);
 		}
 		if(auto* Panel=Prop(TEXT("/Game/ArchiveProps/SM_ArchiveProps_Switchboard"),
 			{BellSwitch.Aim.X, BellSwitch.Aim.Y-.19, BellSwitch.Aim.Z},{15,44,37}))
 		{
+			Panel->SetWorldRotation(FRotator(0,90,0));
 			PartsCabinets.Add(Panel);
 			auto* Label=Component<UTextRenderComponent>(M->Web);
 			Label->SetText(FText::FromString(TEXT("SHOP BELL TEST")));
 			Label->SetHorizontalAlignment(EHTA_Center);
 			Label->SetWorldSize(4.f);
 			Label->SetTextRenderColor(FColor(236,216,172));
-			Label->SetWorldLocationAndRotation(S47Three::ToUE(BellSwitch.Aim.X-.08,BellSwitch.Aim.Y+.25,BellSwitch.Aim.Z),FRotator(0,180,0));
+			Label->SetWorldLocationAndRotation(S47Three::ToUE(BellSwitch.Aim.X,BellSwitch.Aim.Y+.25,BellSwitch.Aim.Z-.08),FRotator(0,-90,0));
 			Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			PartsCabinets.Add(Label);
 		}
 		for(int32 Door=0;Door<6;++Door)
 		{
-			const double DoorZ=Z+(Door-2.5)*.537;
-			Box({X+.50,Floor+.08,DoorZ},{2,52.6,180},TEXT("/Game/Free/Town/gas_station/Materials/M_PaintBlueLift"));
-			const double LatchZ=DoorZ+(Door%2==0?.19:-.19);
-			Box({X+.526,Floor+1.03,LatchZ},{3.2,2.5,14.},TEXT("/Game/Free/Town/gas_station/Materials/M_Chrome"));
+			const double DoorX=X+(Door-2.5)*.537;
+			Box({DoorX,Floor+.08,Z-.385},{52.6,2,180},TEXT("/Game/Free/Town/gas_station/Materials/M_PaintBlueLift"));
+			const double LatchX=DoorX+(Door%2==0?.19:-.19);
+			Box({LatchX,Floor+1.03,Z-.407},{2.5,3.2,14.},TEXT("/Game/Free/Town/gas_station/Materials/M_Chrome"));
 		}
 	}
 	TArray<FS47Rect> Blocks() const
@@ -4476,8 +4477,8 @@ FString FS47MidnightStation::WorkHint() const
 	if(S.Hand==EHand::StockPack) return FString::Printf(TEXT("Carry the %s pack to its grocery shelf, or return it to the labelled bin."),StockProduct(S.Retail.CarriedRow()).Name);
 	if(S.Hand==EHand::IncidentSack) return TEXT("Take the incident sack to the waste bin by the back wall.");
 	if(S.Hand==EHand::Empty && S.DisposedIncidents<S.Incidents) return TEXT("Bag the broken stock on the customer side of the counter and carry it to the waste bin.");
-	if(S.Hand==EHand::Mop) return S.WipedThrough<S.Incidents ? TEXT("Mop the spill by the checkout.") : TEXT("Hang the mop back on the front wall.");
-	if(S.Hand==EHand::Empty && S.WipedThrough<S.Incidents) return TEXT("Get the mop from the front wall and clean the checkout tiles.");
+	if(S.Hand==EHand::Mop) return S.WipedThrough<S.Incidents ? TEXT("Mop the spill by the checkout.") : TEXT("Hang the mop back in the janitor room.");
+	if(S.Hand==EHand::Empty && S.WipedThrough<S.Incidents) return TEXT("Get the mop from the janitor room off the stockroom and clean the checkout tiles.");
 	if(S.Hand==EHand::SupplyCrate) return TEXT("Receiving: carry the signed crate to the backroom bins or the grocery display. Handling fee $1.50.");
 	if (S.Hand == EHand::FleetCase) return TEXT("Take the wholesale case to the driver at the regular pump before returning the nozzle.");
 	if(S.Hand==EHand::Carton) return TEXT("Take the carton to the last grocery shelf in the shop.");
@@ -4518,6 +4519,8 @@ FString FS47MidnightStation::Prompt() const
 	if(Bin!=INDEX_NONE && S.Hand==EHand::Empty) return FString::Printf(TEXT("Count %s bin / backroom stock sheet"),StockProduct(Bin).Name);
 	const FString Brace=S.BracePrompt();
 	if(!Brace.IsEmpty()) return Brace;
+	const FString Light=S.Backrooms.LightPrompt();
+	if(!Light.IsEmpty()) return Light;
 	const FString Washroom=S.Backrooms.DoorPrompt();
 	if(!Washroom.IsEmpty()) return Washroom;
 	const int32 Fixture=WashFixtureAt(S.M->Player->EyeUE(),S.M->Player->ForwardUE());
@@ -4600,7 +4603,7 @@ bool FS47MidnightStation::Use()
 	const FString Action=Prompt();
 	if(Action.IsEmpty()) return false;
 	if(Action==S.DropLabel()) return S.SetBoxDown();
-	if(S.UseBrace()) return true;
+	if(S.Backrooms.UseLightSwitch() || S.UseBrace()) return true;
 	const bool WithPartner=S.Partner.Root.IsValid() || S.Partner.Static.IsValid();
 	if(S.Backrooms.UseDoor(WithPartner ? TOptional<FVector2D>(S.Partner.At) : TOptional<FVector2D>()))
 	{

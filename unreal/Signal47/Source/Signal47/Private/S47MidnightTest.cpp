@@ -38,7 +38,7 @@ namespace
 	const TArray<FVector2D>& ServiceWaypoints()
 	{
 		static const TArray<FVector2D> Corners={
-			{7984.80,2067.20},{7982.35,2067.20},{7980.07,2067.20},{7977.96,2067.55},
+			{7984.80,2067.20},{7984.75,2063.38},{7980.44,2063.00},{7982.35,2067.20},{7980.07,2067.20},{7977.96,2067.55},
 			{7978.53,2072.0},{7978.1,2073.7},{7977.4,2075.9},{7975.6,2077.5},
 			{7975.45,2078.8},{7978.1,2080.6},{7980.0,2076.95},{7981.15,2071.55},
 			{7981.6,2084.15},{7984.95,2084.15},{7986.6,2080.5},{7986.50,2088.65},
@@ -167,6 +167,69 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			{ Fail(TEXT("Tall-clerk fixture needs shift three, seed 47 and an unchanged single receipt")); return; }
 		if(M->UI->Modal()) M->UI->Close();
 		Shift->Station->ProbeTallClerkForTest(FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTallProvoke")));
+		return;
+	}
+	if(Entered && FParse::Param(FCommandLine::Get(),TEXT("S47MidnightRoomLightsTest")))
+	{
+		auto S=M->Midnight;
+		if(!S || !M->Player) { Fail(TEXT("Room-light proof requires the player")); return; }
+		if(S->Stage==Stage::Timecard) { FS47CaseFieldTest::ClickVisibleButton(M,TEXT("Clock in")); return; }
+		static const TCHAR* Rooms[]={TEXT("LightShop"),TEXT("LightWorkshop"),TEXT("LightHall"),TEXT("LightStock"),
+			TEXT("LightParts"),TEXT("LightJanitor"),TEXT("LightWC1"),TEXT("LightWC2")};
+		static int32 Room=0, Action=0, Misses=0;
+		static double Retry=0.;
+		if(Now<Retry) return;
+		Retry=Now+FMath::Max(.45,S47Keys::UseDebounce()+.18);
+		const auto AdvanceRoom=[&] {
+			Action=0;
+			if(++Room!=UE_ARRAY_COUNT(Rooms)) return;
+			if(Misses>0) { Fail(FString::Printf(TEXT("%d room light checks failed"),Misses)); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: eight physical light switches operated from a fresh timecard"));
+			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0);
+		};
+		const auto Face=[&](int32 I,bool On)
+		{
+			const FName Mark(Rooms[I]);
+			if(LastMark!=Mark)
+			{
+				if(!StandAt(M,Mark)) Fail(FString::Printf(TEXT("Missing switch anchor %s"),Rooms[I]));
+				LastMark=Mark;
+				return false; // The walker's camera applies yaw and pitch on the next frame.
+			}
+			const FString Focus=S->Prompt();
+			if(Focus.Contains(On?TEXT("Switch room lights off"):TEXT("Switch room lights on"))) return true;
+			const FVector Eye=M->Player->EyeUE(), Forward=M->Player->ForwardUE();
+			FHitResult Hit;
+			FS47MidnightStation::VisibleSurface(M,Eye,Eye+Forward*175.,Hit,true);
+			UE_LOG(LogTemp,Error,TEXT("Caliche light check: %s expected switch %s, focus '%s', visible '%s' at %.0f cm"),Rooms[I],On?TEXT("on"):TEXT("off"),*Focus,*GetNameSafe(Hit.GetComponent()),Hit.Distance);
+			++Misses;
+			AdvanceRoom();
+			return false;
+		};
+		if(Action==0)
+		{
+			if(!Face(Room,true)) return;
+			S->Use(); ++Action;
+		}
+		else if(Action==1)
+		{
+			if(!Face((Room+1)%UE_ARRAY_COUNT(Rooms),true)) return;
+			++Action;
+		}
+		else if(Action==2)
+		{
+			if(!Face(Room,false)) return;
+			S->Station->MirrorPower(false);
+			if(!S->Station->ShopPowerOut() || !Face(Room,false)) { Fail(TEXT("Room switch lost its position at the breaker")); return; }
+			S->Station->MirrorPower(true);
+			if(S->Station->ShopPowerOut() || !Face(Room,false)) { Fail(TEXT("Room switch lost its position when power returned")); return; }
+			S->Use(); ++Action;
+		}
+		else if(Face(Room,true))
+		{
+			UE_LOG(LogTemp,Display,TEXT("Caliche lights: %s switches independently and survives breaker cycle"),Rooms[Room]);
+			AdvanceRoom();
+		}
 		return;
 	}
 	if (Entered && FParse::Param(FCommandLine::Get(),TEXT("S47MidnightRoomsTest")))

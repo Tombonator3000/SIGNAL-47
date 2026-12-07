@@ -63,6 +63,22 @@ namespace
 		C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);
 		C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	}
+	struct FLightSwitch
+	{
+		const TCHAR* Name;
+		FVector At, Inward;
+		double Floor;
+	};
+	const FLightSwitch LightSwitches[]={
+		{TEXT("LightShop"),{7981.70,ShopFloor+1.24,2066.235},{0,0,1},ShopFloor},
+		{TEXT("LightWorkshop"),{7982.375,Bay+1.19,2079.28},{-1,0,0},Bay},
+		{TEXT("LightHall"),{7972.86,ShopFloor+1.19,2068.15},{-1,0,0},ShopFloor},
+		{TEXT("LightStock"),{7972.86,ShopFloor+1.19,2076.65},{-1,0,0},ShopFloor},
+		{TEXT("LightParts"),{7972.86,Bay+1.19,2085.28},{-1,0,0},Bay},
+		{TEXT("LightJanitor"),{7967.24,ShopFloor+1.19,2072.12},{0,0,-1},ShopFloor},
+		{TEXT("LightWC1"),Room(0,2.329,1.20,6.32),{-1,0,0},ShopFloor},
+		{TEXT("LightWC2"),Room(1,2.329,1.20,6.32),{-1,0,0},ShopFloor}
+	};
 	FString LeafId(int32 I) {return FString::Printf(TEXT("%s:door%d"),Tag,I+1);}
 }
 
@@ -125,15 +141,161 @@ UPointLightComponent* FS47MidnightBackrooms::Light(double X,double Z,double H,do
 	L->SetWorldLocation(S47Three::ToUE(X,H-.24,Z)); L->SetAttenuationRadius(Radius*100.);
 	L->SetIntensityUnits(ELightUnits::Lumens); L->SetIntensity(Lumens);
 	L->SetLightColor(FLinearColor(.95,1.,.86)); L->SetCastShadows(true);
-	Lights.Add(L);
 	return L;
+}
+void FS47MidnightBackrooms::AddSwitch(ERoom Room,FVector At,FVector Facing)
+{
+	const bool AlongX=Facing.X!=0.;
+	auto& C=Circuits[Room];
+	C.Switch=Box(At,AlongX ? FVector(.026,.135,.085) : FVector(.085,.135,.026),TEXT("PaintCream"),true);
+	C.Toggle=Box(At+Facing*.019,{.026,.049,.026},TEXT("Black"));
+	C.Toggle->SetWorldRotation(S47Three::DirToUE(Facing).Rotation());
+}
+int32 FS47MidnightBackrooms::FacingSwitch(const FVector& Eye,const FVector& Forward) const
+{
+	if(!M.IsValid() || !M->Player) return INDEX_NONE;
+	for(int32 I=0;I<RoomCount;++I)
+	{
+		auto* Plate=Circuits[I].Switch.Get();
+		if(!Plate) continue;
+		const FVector Delta=Plate->GetComponentLocation()-Eye;
+		if(Delta.SizeSquared()>FMath::Square(175.) || Delta.GetSafeNormal().Dot(Forward)<.99) continue;
+		FHitResult Hit;
+		if(FS47MidnightStation::VisibleSurface(M.Get(),Eye,Eye+Forward*175.,Hit,true) && Hit.GetComponent()==Plate) return I;
+	}
+	return INDEX_NONE;
+}
+FString FS47MidnightBackrooms::LightPrompt() const
+{
+	return M.IsValid() && M->Player ? LightPrompt(M->Player->EyeUE(),M->Player->ForwardUE()) : FString();
+}
+FString FS47MidnightBackrooms::LightPrompt(const FVector& Eye,const FVector& Forward) const
+{
+	const int32 I=FacingSwitch(Eye,Forward);
+	if(I==INDEX_NONE) return {};
+	return Circuits[I].On ? TEXT("Switch room lights off") : TEXT("Switch room lights on");
+}
+bool FS47MidnightBackrooms::UseLightSwitch()
+{
+	return M.IsValid() && M->Player && UseLightSwitch(M->Player->EyeUE(),M->Player->ForwardUE());
+}
+bool FS47MidnightBackrooms::UseLightSwitch(const FVector& Eye,const FVector& Forward)
+{
+	const int32 I=FacingSwitch(Eye,Forward);
+	if(I==INDEX_NONE) return false;
+	auto& C=Circuits[I];
+	C.On=!C.On;
+	ApplyLights();
+	if(M->Audio) M->Audio->Play(TEXT("switch"),.38f,C.Switch->GetComponentLocation());
+	return true;
+}
+void FS47MidnightBackrooms::AddTube(ERoom Room,FVector At,double Reach,float Lumens)
+{
+	Box(At,{.22,.09,1.22},TEXT("Galv"));
+	Circuits[Room].Lenses.Add(Box(At-FVector(0,.052,0),{.16,.034,1.16},TEXT("InTube")));
+	Circuits[Room].Lamps.Add(Light(At.X,At.Z,At.Y,Reach,Lumens));
+}
+void FS47MidnightBackrooms::OriginalTubes()
+{
+	// Stock tube glass shares one emissive mesh across the shop and the bay.
+	// Keep the original housings, and illuminate these matched lenses only when the circuits differ.
+	auto* Cylinder=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	auto Strip=[&](double X,double Z,bool AlongX,bool OneDead=false)
+	{
+		for(double Side:{-.035,.035})
+		{
+			if(OneDead && Side>0.) continue;
+			auto* Lens=Box({X+(AlongX?0.:Side),8.475,Z+(AlongX?Side:0.)},{.033,1.14,.033},TEXT("InTube"));
+			Lens->SetStaticMesh(Cylinder);
+			Lens->SetWorldRotation(FRotator(90,AlongX?0:90,0));
+			Lens->SetCastShadow(false);
+			Circuits[Shop].Lenses.Add(Lens);
+		}
+	};
+	for(double Z:{2067.62,2069.80,2071.90,2074.00})
+		for(double X:{7975.85,7977.11}) Strip(X,Z,true,X==7975.85 && Z==2067.62);
+	Strip(7974.70,2069.70,false); Strip(7976.40,2076.10,true);
+	Strip(7980.55,2072.10,false); Strip(7980.55,2074.60,false); Strip(7981.00,2068.20,true);
+	for(const FVector At:{FVector(7977.40,9.484,2079.90),FVector(7979.60,9.484,2085.60)})
+	{
+		auto* Lens=Box(At,{.161,.034,1.202},TEXT("InTube"));
+		Lens->SetCastShadow(false);
+		Circuits[Workshop].Lenses.Add(Lens);
+	}
+}
+void FS47MidnightBackrooms::DressJanitor()
+{
+	constexpr double X=7966.10, Z=2069.43;
+	auto At=[&](double Side,double Up,double Along,FVector Size,const TCHAR* Material)
+	{
+		return Box({X+Side,ShopFloor+Up,Z+Along},Size,Material);
+	};
+	// Deep utility sink with an open basin, wall-fed tap and exposed waste pipe.
+	At(0,.63,0,{.57,.075,.78},TEXT("Galv"));
+	for(double Side:{-.26,.26}) At(Side,.78,0,{.06,.24,.78},TEXT("PaintCream"));
+	for(double End:{-.36,.36}) At(0,.78,End,{.52,.24,.06},TEXT("PaintCream"));
+	At(-.28,1.00,0,{.04,.24,.78},TEXT("PaintCream"));
+	At(-.20,1.012,0,{.04,.26,.043},TEXT("Chrome"));
+	At(-.12,1.13,0,{.20,.042,.045},TEXT("Chrome"));
+	At(-.03,1.105,0,{.045,.069,.045},TEXT("Chrome"));
+	At(0,.33,0,{.07,.53,.07},TEXT("SteelDark"));
+	for(double Side:{-.23,.23})
+		for(double End:{-.315,.315}) At(Side,.31,End,{.038,.62,.038},TEXT("Galv"));
+	Block(X-.29,X+.29,Z-.39,Z+.39,Tag);
+	for(double H:{1.44,1.81}) At(-.13,H,.69,{.39,.038,.98},TEXT("Galv"));
+	for(int32 I=0;I<4;++I)
+	{
+		auto* Material=(I%2==0)?TEXT("PackGreen"):TEXT("PaintCream");
+		At(-.10,1.57,.34+I*.23,{.135,.22,.14},Material);
+		At(-.10,1.699,.34+I*.23,{.079,.040,.074},TEXT("Plastic"));
+	}
+	At(-.03,1.91,.47,{.24,.16,.28},TEXT("BagBrown"));
+	At(-.03,1.91,.89,{.24,.16,.32},TEXT("BagBrown"));
+	Box({7967.28,ShopFloor+1.18,2066.236},{.56,.14,.08},TEXT("WoodTop"));
+	Box({7967.28,ShopFloor+1.18,2066.301},{.057,.034,.083},TEXT("Galv"));
+	Sign(TEXT("JANITOR"),{7966.63,ShopFloor+2.27,StockSouth+.097},90,8.f);
+}
+void FS47MidnightBackrooms::DressParts()
+{
+	constexpr double MinX=7966.36, MaxX=7970.90, Z=2087.42, HalfDepth=.35;
+	const double Centre=(MinX+MaxX)*.5;
+	for(double X:{MinX,(MinX+MaxX)*.5,MaxX})
+		for(double Side:{-HalfDepth,HalfDepth})
+			Box({X,Bay+1.035,Z+Side},{.045,2.07,.045},TEXT("SteelDark"),true);
+	for(double H:{.17,.75,1.30,1.88})
+		Box({Centre,Bay+H,Z},{MaxX-MinX,.045,2.*HalfDepth},TEXT("Galv"),true);
+	Block(MinX-.03,MaxX+.03,Z-HalfDepth-.025,North,Tag);
+	const TCHAR* Labels[]={TEXT("OIL FILTERS"),TEXT("V-BELTS"),TEXT("SPARK PLUGS"),TEXT("FUSES")};
+	for(int32 I=0;I<4;++I)
+	{
+		const double X=MinX+.62+I*1.10, Front=Z-.29;
+		Sign(Labels[I],{X,Bay+1.25,Front-.067},-90,5.4f);
+		for(int32 J=0;J<3;++J)
+		{
+			const double Shift=(J-1)*.27;
+			const TCHAR* Paint=I==0 ? TEXT("PackRed") : I==1 ? TEXT("BagBrown") : I==2 ? TEXT("PackGreen") : TEXT("PaintCream");
+			Box({X+Shift,Bay+1.44,Z},{.22,.23,.45},Paint);
+			Box({X+Shift,Bay+1.43,Z-.228},{.13,.067,.012},TEXT("Paper"));
+		}
+		Box({X,Bay+.895,Z},{.70,.25,.51},TEXT("BagBrown"));
+		Box({X,Bay+.895,Z-.261},{.14,.084,.013},TEXT("Paper"));
+	}
+	constexpr double IslandX=7969.50, IslandZ=2082.94;
+	Box({IslandX,Bay+1.04,IslandZ},{.64,2.08,1.84},TEXT("SteelDark"),true);
+	Block(IslandX-.32,IslandX+.32,IslandZ-.92,IslandZ+.92,Tag);
+	for(double H:{.27,.87,1.47})
+	{
+		Box({IslandX-.34,Bay+H,IslandZ},{.055,.42,1.70},TEXT("PaintBlueLift"));
+		Box({IslandX-.38,Bay+H+.07,IslandZ},{.018,.025,.15},TEXT("Chrome"));
+	}
+	Sign(TEXT("CORE RETURNS"),{IslandX-.336,Bay+1.89,IslandZ},180,7.f);
 }
 void FS47MidnightBackrooms::Cubicle(int32 I)
 {
 	auto RoomBox=[this](FVector At,FVector Size,const TCHAR* Material,bool Solid=false){
 		return Box(At,Size,Material,Solid);
 	};
-	for(const TCHAR* Name:{TEXT("Shell"),TEXT("WC"),TEXT("Basin"),TEXT("Mirror"),TEXT("Towels"),TEXT("Tube")})
+	for(const TCHAR* Name:{TEXT("Shell"),TEXT("WC"),TEXT("Basin"),TEXT("Mirror"),TEXT("Towels")})
 	{
 		const FString Path=FString::Printf(TEXT("/Game/SaroToiletV2/Meshes/SM_SaroToiletV2_%s.SM_SaroToiletV2_%s"),Name,Name);
 		auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
@@ -166,7 +328,8 @@ void FS47MidnightBackrooms::Cubicle(int32 I)
 	RoomBox(Room(I,3.92,.72,4.91),{.15,.014,.014},TEXT("Chrome"));
 	RoomBox(Room(I,2.19,2.30,5.70),{.028,.25,1.24},TEXT("SteelDark"));
 	Sign(I==0?TEXT("WASHROOM  1"):TEXT("WASHROOM  2"),Room(I,2.169,2.30,5.70),0,9.f);
-	Light(Room(I,3.30,0,5.84).X,Room(I,3.30,0,5.84).Z,ShopFloor+2.47,2.6,175.);
+	const ERoom Circuit=I==0 ? Wash1 : Wash2;
+	AddTube(Circuit,Room(I,3.30,2.465,5.84),2.6,175.);
 	// The baked fixture's bowl surface is at 27.4 cm; the tap outlet is at 94.5 cm.
 	for(int32 Id:{I,I+2})
 	{
@@ -318,6 +481,7 @@ bool FS47MidnightBackrooms::InWorkArea(const FVector2D& P)
 	};
 	return Box(Rear-.15,7983.34,South-.2,North+.2)
 		|| Box(7982.30,7988.45,2066.45,2085.20)
+		|| Box(7973.0,7988.45,2062.60,2066.45)
 		|| Box(7961.40,Rear+.2,2073.8,2091.80)
 		|| Box(7961.40,7987.40,2087.80,2091.85);
 }
@@ -568,9 +732,7 @@ void FS47MidnightBackrooms::BuildRear()
 	Wall(7967.06,7972.725,StockSouth-.065,StockSouth+.065,ShopFloor,8.55);
 	Wall(Rear+.16,7966.20,StockSouth-.065,StockSouth+.065,ShopFloor,8.55);
 	Wall(7968.36,7968.49,South+.17,StockSouth-.065,ShopFloor,8.55);
-	// Pocket-size janitor room remains accessible from the stock side.
-	Box({7966.07,ShopFloor+.63,2069.51},{.62,1.26,1.18},TEXT("PaintCream"),true);
-	Block(7965.76,7966.38,2068.92,2070.10,Tag);
+	DressJanitor();
 	auto Panel=[this](double Z0,double Z1)
 	{
 		Wall(7970.55,7970.67,Z0,Z1,ShopFloor,8.55);
@@ -600,12 +762,16 @@ void FS47MidnightBackrooms::BuildRear()
 	auto* DoorLamp=Light(Rear-.38,Doors[4].Z,ShopFloor+2.66,4.2,245.);
 	DoorLamp->SetLightColor(FLinearColor(1.,.83,.60));
 	DoorLamp->SetSpecularScale(0.1f);
-	for(const FVector P:{FVector(7971.70,8.485,2068.21),FVector(7968.52,8.485,2074.70),FVector(7970.62,10.075,2081.52),FVector(7970.54,10.075,2085.85)})
-	{
-		Box(P,{.22,.09,1.22},TEXT("Galv"));
-		Tubes.Add(Box(P-FVector(0,.053,0),{.16,.034,1.16},TEXT("InTube")));
-		Light(P.X,P.Z,P.Y,5.5,535.);
-	}
+	ReceivingLamp=DoorLamp;
+	AddTube(Hall,{7971.70,8.385,2068.21},3.8,335.);
+	AddTube(Stock,{7968.52,8.385,2074.70},5.4,475.);
+	AddTube(PartsRoom,{7970.62,10.045,2081.52},5.3,465.);
+	AddTube(PartsRoom,{7970.54,10.045,2085.85},5.3,465.);
+	AddTube(Janitor,{7967.25,8.385,2069.10},3.3,310.);
+	static_assert(UE_ARRAY_COUNT(LightSwitches)==RoomCount);
+	for(int32 I=0;I<RoomCount;++I)
+		AddSwitch(static_cast<ERoom>(I),LightSwitches[I].At,LightSwitches[I].Inward);
+	OriginalTubes();
 	// Keep the center of the stockroom open so the clerk can turn with a case.
 	for(double X:{7967.21,7967.95,7968.69,7969.43,7970.17,7970.91})
 		for(double Z:{2072.43,2072.99})
@@ -636,14 +802,7 @@ void FS47MidnightBackrooms::BuildRear()
 			C->SetWorldLocation(S47Three::ToUE(At)-FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z)*Scale);
 		}
 	}
-	// The parts rack is opaque through standing eye height and leaves the route around both ends.
-	Box({7969.50,Bay+1.04,2082.94},{.64,2.08,1.84},TEXT("SteelDark"),true);
-	Block(7969.18,7969.82,2082.02,2083.86,Tag);
-	for(double H:{.27,.87,1.47})
-	{
-		Box({7969.16,Bay+H,2082.94},{.055,.42,1.70},TEXT("PaintBlueLift"));
-		Box({7969.12,Bay+H+.07,2082.94},{.018,.025,.15},TEXT("Chrome"));
-	}
+	DressParts();
 }
 
 void FS47MidnightBackrooms::Start(US47Main* Owner)
@@ -666,14 +825,44 @@ void FS47MidnightBackrooms::Start(US47Main* Owner)
 		Box(Camera.Mount-Direction*.015,{.015,.065,.065},TEXT("SteelDark"))->SetWorldRotation(Rotation);
 	}
 	BuildRear();
+	ApplyLights();
 	FinishExterior();
 	ClearGroundCover();
 }
 
 void FS47MidnightBackrooms::Power(bool On)
 {
-	for(auto L:Lights) if(L.IsValid()) L->SetVisibility(On);
-	for(auto T:Tubes) if(T.IsValid()) T->SetMaterial(0,Finish(On?TEXT("InTube"):TEXT("InTubeDead")));
+	HasPower=On;
+	ApplyLights();
+}
+void FS47MidnightBackrooms::ApplyLights()
+{
+	// gasInsideTubes in town.json supplies the factory lighting and the original storefront.
+	constexpr uint32 ShopLamps=0b001001111111u, WorkshopLamps=0b000110000000u;
+	const bool ShopOn=Circuits[Shop].On, WorkshopOn=Circuits[Workshop].On;
+	AS47Props::SetLitLampMask(TEXT("gasInsideTubes"),(ShopOn?0u:ShopLamps)|(WorkshopOn?0u:WorkshopLamps),ShopOn && WorkshopOn);
+	if(ReceivingLamp.IsValid()) ReceivingLamp->SetVisibility(HasPower);
+	for(int32 I=0;I<RoomCount;++I)
+	{
+		auto& C=Circuits[I];
+		const bool Lit=HasPower && C.On;
+		if(auto* Toggle=C.Toggle.Get())
+		{
+			FRotator Pose=Toggle->GetComponentRotation();
+			Pose.Pitch=C.On ? 21. : -21.;
+			Toggle->SetWorldRotation(Pose);
+		}
+		for(auto L:C.Lamps) if(L.IsValid()) L->SetVisibility(Lit);
+		if(I==Shop || I==Workshop)
+		{
+			for(auto T:C.Lenses) if(T.IsValid()) T->SetVisibility(Lit && ShopOn!=WorkshopOn);
+		}
+		else
+		{
+			auto* Material=Finish(Lit?TEXT("InTube"):TEXT("InTubeDead"));
+			for(auto T:C.Lenses) if(T.IsValid()) T->SetMaterial(0,Material);
+		}
+	}
 }
 void FS47MidnightBackrooms::Stop()
 {
@@ -686,13 +875,24 @@ void FS47MidnightBackrooms::Stop()
 	}
 	RestoreOriginalWall();
 	for(int32 I=Parts.Num()-1;I>=0;--I) if(Parts[I].IsValid()) Parts[I]->DestroyComponent();
-	Parts.Reset(); Lights.Reset(); Tubes.Reset(); OpenDoors=0; MirroredWater=0;
+	Parts.Reset(); OpenDoors=0; MirroredWater=0;
+	if(M.IsValid()) AS47Props::SetLitLampMask(TEXT("gasInsideTubes"),0u,true);
+	for(auto& C:Circuits) C=FCircuit{};
+	ReceivingLamp.Reset(); HasPower=true;
 	for(double& Time:FlowTime) Time=0.;
 	M.Reset();
 }
 double FS47MidnightBackrooms::LowerShelfOffset() { return LowerDeck-StockDeck; }
 bool FS47MidnightBackrooms::Anchor(FName Key,FVector& Stand,FVector& Aim)
 {
+	for(const auto& Switch:LightSwitches)
+	{
+		if(Key!=FName(Switch.Name)) continue;
+		Aim=Switch.At;
+		Stand=Aim+Switch.Inward*.72;
+		Stand.Y=Switch.Floor;
+		return true;
+	}
 	struct FWalkMark {const TCHAR* Id; FVector At;};
 	static const FWalkMark Route[]={
 		{TEXT("BackShopApproach"),{7974.28,ShopFloor,2067.48}},{TEXT("BackHall"),{7971.62,ShopFloor,2069.08}},

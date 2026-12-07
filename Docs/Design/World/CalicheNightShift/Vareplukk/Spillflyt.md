@@ -2,7 +2,7 @@
 
 SARO-operatøren er kunde. Spilleren finner forsyningene på hylla, velger hva som skal kjøpes, og betaler ved disken. Smådeler går i feltveska. Større leveranser følger butikkens pakke- og bilflyt. Filmfremkalling er en tjeneste ved disken.
 
-På nattvakta er spilleren betjent. SARO-forsyninger kan komme på vanlige kundekvitteringer. Hver eske som settes ned beholder innholdet og kan plukkes opp igjen. Ved et treff på en kunde må spilleren rydde den ødelagte varen og hente moppen ved frontveggen. Treff på et menneske etterlater blod. En kopi etterlater grønn gørr. Flekkene blir liggende til spilleren fullfører moppingen ved kassa.
+På nattvakta er spilleren betjent. SARO-forsyninger kan komme på vanlige kundekvitteringer. Hver eske som settes ned beholder innholdet og kan plukkes opp igjen. Ved et treff på en kunde må spilleren rydde den ødelagte varen og hente moppen i renholdsrommet ved varelageret. Treff på et menneske etterlater blod. En kopi etterlater grønn gørr. Flekkene blir liggende til spilleren fullfører moppingen ved kassa.
 
 ## Skjulte kopier og jakt
 

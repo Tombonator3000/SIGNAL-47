@@ -2035,7 +2035,7 @@ bool FS47FreeformWorld::Use(const FString& Id)
  if(!Ready())return false;
  if(Id==TEXT("ff:caliche-rear") && CalicheRear)
  {
-  if(CalicheRear->UseDoor({}))return true;
+  if(CalicheRear->UseLightSwitch() || CalicheRear->UseDoor({}))return true;
   return CalicheRear->RunFixture(CalicheRear->FixtureAtView(M->Player->EyeUE(),M->Player->ForwardUE()));
  }
  if(Id==TEXT("ff:charger"))
@@ -2081,8 +2081,11 @@ bool FS47FreeformWorld::Use(const FString& Id)
 FString FS47FreeformWorld::CalicheRearPrompt() const
 {
  if(!CalicheRear || !Ready() || !FS47MidnightBackrooms::InWorkArea({M->Player->Pos.X,M->Player->Pos.Z}))return {};
+ const FString Light=CalicheRear->LightPrompt();
+ if(!Light.IsEmpty())return Light;
  const FString Door=CalicheRear->DoorPrompt();
- return Door.IsEmpty()?CalicheRear->FixturePrompt(CalicheRear->FixtureAtView(M->Player->EyeUE(),M->Player->ForwardUE())):Door;
+ if(!Door.IsEmpty())return Door;
+ return CalicheRear->FixturePrompt(CalicheRear->FixtureAtView(M->Player->EyeUE(),M->Player->ForwardUE()));
 }
 
 FString FS47FreeformWorld::Label(const FString& Id) const

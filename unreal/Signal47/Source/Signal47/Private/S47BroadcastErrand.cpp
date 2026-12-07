@@ -490,6 +490,8 @@ namespace
 			if(!Ready) return Key+TEXT("   Return to the mixing desk");
 			if(!bFromStudioWalk && AtDesk() && Visit!=EVisit::Paid && (Meters>.60 || Visit==EVisit::Carrying)) return Key+TEXT("   Sit down at the mixing desk");
 			if(FacingRadioExit()) return Key+TEXT("   Open the station door");
+			const FString Light=StoreRooms.LightPrompt(Camera->GetActorLocation(),Camera->GetActorForwardVector());
+			if(!Light.IsEmpty()) return Key+TEXT("   ")+Light;
 			const int32 Door=StoreRooms.FacingDoor(Camera->GetActorLocation(),Camera->GetActorForwardVector());
 			if(Door!=INDEX_NONE) return Key+TEXT("   ")+FS47MidnightBackrooms::DoorAction(Door,(StoreRooms.DoorBits()&(1<<Door))!=0);
 			const int32 Fixture=StoreRooms.FixtureAtView(Camera->GetActorLocation(),Camera->GetActorForwardVector());
@@ -520,6 +522,7 @@ namespace
 			if(Done) return;
 			if(!Ready || (!bFromStudioWalk && CanCancelVisit())) { Back(); return; }
 			if(const auto* Exit=FacingRadioExit()) { OpenRadioExit(Exit); return; }
+			if(StoreRooms.UseLightSwitch(Camera->GetActorLocation(),Camera->GetActorForwardVector())) return;
 			const int32 Door=StoreRooms.FacingDoor(Camera->GetActorLocation(),Camera->GetActorForwardVector());
 			if(Door!=INDEX_NONE) { StoreRooms.SetDoor(Door,(StoreRooms.DoorBits()&(1<<Door))==0,Feet(),{}); return; }
 			const int32 Fixture=StoreRooms.FixtureAtView(Camera->GetActorLocation(),Camera->GetActorForwardVector());

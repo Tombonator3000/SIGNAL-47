@@ -16,6 +16,10 @@ public:
 	static constexpr int32 DoorCount=7;
 	static FString DoorAction(int32 Index,bool Open);
 	void Power(bool On);
+	FString LightPrompt() const;
+	FString LightPrompt(const FVector& Eye,const FVector& Forward) const;
+	bool UseLightSwitch();
+	bool UseLightSwitch(const FVector& Eye,const FVector& Forward);
 	int32 FixtureAtView(const FVector& Eye,const FVector& Forward) const;
 	FString FixturePrompt(int32 Index) const;
 	bool RunFixture(int32 Index);
@@ -35,6 +39,21 @@ public:
 private:
 	void DoorState(int32 Index,bool Open);
 	int32 FacingDoor() const;
+	enum ERoom : uint8 { Shop, Workshop, Hall, Stock, PartsRoom, Janitor, Wash1, Wash2, RoomCount };
+	struct FCircuit
+	{
+		TWeakObjectPtr<UStaticMeshComponent> Switch, Toggle;
+		TArray<TWeakObjectPtr<UPointLightComponent>> Lamps;
+		TArray<TWeakObjectPtr<UStaticMeshComponent>> Lenses;
+		bool On=true;
+	};
+	void AddSwitch(ERoom Room,FVector Plate,FVector Facing);
+	int32 FacingSwitch(const FVector& Eye,const FVector& Forward) const;
+	void AddTube(ERoom Room,FVector At,double Reach,float Lumens);
+	void OriginalTubes();
+	void DressJanitor();
+	void DressParts();
+	void ApplyLights();
 	void Cubicle(int32 Index);
 	void BuildRear();
 	void FinishExterior();
@@ -64,8 +83,9 @@ private:
 	TArray<TStrongObjectPtr<UMaterialInterface>> OriginalMaterials;
 	TArray<FS47Rect> ReplacedWalls;
 	TArray<TWeakObjectPtr<USceneComponent>> Parts;
-	TArray<TWeakObjectPtr<UPointLightComponent>> Lights;
-	TArray<TWeakObjectPtr<UStaticMeshComponent>> Tubes;
+	FCircuit Circuits[RoomCount];
+	TWeakObjectPtr<UPointLightComponent> ReceivingLamp;
+	bool HasPower=true;
 	TWeakObjectPtr<UStaticMeshComponent> Leaves[DoorCount], Grips[DoorCount];
 	TWeakObjectPtr<UStaticMeshComponent> Fixtures[4], Water[4];
 	double FlowTime[4]={};

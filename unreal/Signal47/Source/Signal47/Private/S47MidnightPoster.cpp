@@ -17,10 +17,10 @@
 
 namespace
 {
-	struct FBoard { const TCHAR* Key; const TCHAR* Title; FVector Center; double FacingZ; bool WallMounted; };
+	struct FBoard { const TCHAR* Key; const TCHAR* Title; FVector Center; double FacingZ; };
 	const FBoard Boards[] = {
-		{TEXT("CustomerSigns"), TEXT("CALICHE MOTOR SERVICE   /   CUSTOMER NOTICES"), {7977.60,7.49,2066.27},1.,true},
-		{TEXT("CrewSigns"), TEXT("SERVICE DEPT.   /   CREW NOTICES"), {7977.45,7.72,2084.83},-1.,false}
+		{TEXT("CustomerSigns"), TEXT("CALICHE MOTOR SERVICE   /   CUSTOMER NOTICES"), {7977.60,7.49,2066.27},1.},
+		{TEXT("CrewSigns"), TEXT("SERVICE DEPT.   /   CREW NOTICES"), {7979.52,7.72,2078.30},1.}
 	};
 	const TCHAR* Styles[] = {TEXT("Motor service"), TEXT("County fair"), TEXT("Night radio")};
 	const uint32 Papers[] = {0xe8d3a1,0xe6ba76,0xb6c5ba};
@@ -69,7 +69,6 @@ void FS47MidnightPoster::Start(const FS47PosterPrint& Saved)
 		auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
 		auto* Wood=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Free/Town/gas_station/Materials/M_PaintBrown.M_PaintBrown"));
 		const FVector Center=Boards[I].Center;
-		const double Floor=I==0 ? 5.446 : 6.158;
 		auto Timber=[&](FVector Point,FVector Scale)
 		{
 			if(!Mesh) return;
@@ -83,15 +82,6 @@ void FS47MidnightPoster::Start(const FS47PosterPrint& Saved)
 		};
 		const auto& Board=Boards[I];
 		Timber(Center-FVector(0,0,Board.FacingZ*.042),{1.48,.08,.73});
-		if(!Board.WallMounted)
-		{
-			for(double X:{-.59,.59})
-			{
-				const double Height=Center.Y-.28-Floor;
-				Timber({Center.X+X,Floor+Height*.5,Center.Z+.06},{.065,.075,Height});
-				Timber({Center.X+X,Floor+.025,Center.Z+.06},{.16,.38,.05});
-			}
-		}
 		auto* Panel=MakePanel(M->Web.Get(),FVector2D(640,310),.225f); Rails[I]=Panel;
 		Panel->SetWorldLocationAndRotation(S47Three::ToUE(Center),FRotator(0,Board.FacingZ*90.,0));
 		Panel->SetSlateWidget(SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))

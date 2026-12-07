@@ -1024,14 +1024,16 @@ void AS47Props::UpdateLit(FLit& L, float Dt)
 	{
 		if (!G.Mid.IsValid() || (!bChange && !(G.bFlicker && K > 0))) continue;
 		// (GlowTint white, as every lit prop has it unless SetLitLook says otherwise: the factor exactly as before, x * 1 being x)
-		G.Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), (G.Factor * L.GlowTint) * (K * L.Gain * L.GlowGain * (G.bFlicker ? Tube : 1.f)));
+		G.Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), (G.Factor * L.GlowTint) * ((L.bGlow ? K : 0.f) * L.Gain * L.GlowGain * (G.bFlicker ? Tube : 1.f)));
 	}
-	for (FLit::FLamp& P : L.Lamps)
+	for (int32 I=0; I<L.Lamps.Num(); ++I)
 	{
+		const FLit::FLamp& P=L.Lamps[I];
+		const float LampK=I<32 && (L.LampsOff & (1u<<I)) ? 0.f : K;
 		URectLightComponent* R = P.Light.Get();
 		if (!R) continue;
-		if (bChange) R->SetVisibility(K > 0);
-		if (bChange || (K > 0 && P.Flicker > 0)) R->SetIntensity(P.Lumens * P.Gain * K * (1.f - P.Flicker * (1.f - Tube)));
+		if (bChange) R->SetVisibility(LampK > 0);
+		if (bChange || (K > 0 && P.Flicker > 0)) R->SetIntensity(P.Lumens * P.Gain * LampK * (1.f - P.Flicker * (1.f - Tube)));
 	}
 }
 
@@ -1043,6 +1045,17 @@ bool AS47Props::SetLitPower(const FString& Id, bool bPowered)
 	L->bPowered=bPowered;
 	P->UpdateLit(*L,0.f);
 	return true;
+}
+
+void AS47Props::SetLitLampMask(const FString& Id,uint32 Off,bool bGlow)
+{
+	AS47Props* P=Instance.Get();
+	FLit* L=P ? P->Lits.FindByPredicate([&Id](const FLit& X) { return X.Id==Id && X.Comp.IsValid(); }) : nullptr;
+	if(!L || (Off==L->LampsOff && bGlow==L->bGlow)) return;
+	L->LampsOff=Off;
+	L->bGlow=bGlow;
+	L->bDirty=true;
+	P->UpdateLit(*L,0.f);
 }
 
 bool AS47Props::SetLitLook(const FString& Id, float Glow, const FLinearColor& GlowTint, TFunctionRef<void(const FVector& At, const FVector& Facing, const FLinearColor& FileColour, float& Gain, FLinearColor& Colour)> Lamp)
