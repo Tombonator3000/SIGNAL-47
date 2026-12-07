@@ -2947,7 +2947,10 @@ struct FS47MidnightStation::FState
 			if(Assisting && Crew.Helping==INDEX_NONE) AssistFrom=CrewPosition(Who);
 			if(Assisting && FVector2D::Distance(AssistFrom,CrewPosition(Who))>.18) Assisting=false;
 		}
-		Crew.Step(Dt,Assisting); ClerkHealth=Crew.Clerk[0].Health; LowestHealth=FMath::Min(LowestHealth,ClerkHealth); ApplyClerkCondition(0);
+		Crew.Step(Dt,Assisting);
+		// G-06: the team hunt's own recovery stops at tonight's limit too (100 with the switch off or after the dressing).
+		Crew.Clerk[0].Health=FMath::Min(Crew.Clerk[0].Health,HealthCap);
+		ClerkHealth=Crew.Clerk[0].Health; LowestHealth=FMath::Min(LowestHealth,ClerkHealth); ApplyClerkCondition(0);
 		if(Crew.BothUnable())
 		{
 			Crew.Close(TEXT("no clerk standing")); Caught=true; Threats=0; ApplyClerkCondition(0); Alien.Remove();
