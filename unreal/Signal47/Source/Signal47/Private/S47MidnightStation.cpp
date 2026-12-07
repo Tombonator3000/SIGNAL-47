@@ -419,14 +419,23 @@ struct FS47MidnightStation::FState
 		if(!HasBinFigure() && !BehindBin)
 		{
 			auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-			auto* Glow=Asset<UMaterialInterface>(TEXT("/Game/Free/Town/gas_station/Materials/M_SodaRedLit"));
-			if(Mesh && Glow) for(auto& Part:BinVisitor.DistantEyes)
+			auto* Base=Asset<UMaterialInterface>(TEXT("/Game/Web/Base/M_Web_Lit_Opaque"));
+			if(Mesh && Base)
 			{
-				auto* Eye=Component<UStaticMeshComponent>(M->Web);
-				Eye->SetStaticMesh(Mesh); Eye->SetMaterial(0,Glow);
-				Eye->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-				Eye->SetCastShadow(false); Eye->SetWorldScale3D(FVector(.045));
-				Part=Eye;
+				auto* Glow=UMaterialInstanceDynamic::Create(Base,M->Web);
+				Glow->SetVectorParameterValue(TEXT("Color"),FLinearColor::Black);
+				Glow->SetVectorParameterValue(TEXT("Emissive"),FLinearColor(1.f,.035f,.012f));
+				Glow->SetScalarParameterValue(TEXT("EmissivePower"),3.5f);
+				for(auto& Part:BinVisitor.DistantEyes)
+				{
+					auto* Eye=Component<UStaticMeshComponent>(M->Web);
+					Eye->SetStaticMesh(Mesh); Eye->SetMaterial(0,Glow);
+					Eye->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					Eye->SetCastShadow(false); Eye->SetWorldScale3D(FVector(.045));
+					Eye->bAffectDynamicIndirectLighting=false;
+					Eye->bAffectDistanceFieldLighting=false;
+					Part=Eye;
+				}
 			}
 		}
 		BinVisitor.At=At; BinVisitor.Yaw=BehindBin ? 94. : 75.; BinVisitor.Lift=BehindBin ? -.52 : 0.;
@@ -440,11 +449,11 @@ struct FS47MidnightStation::FState
 			if(Ticket==0 && BinVisit==EBin::Quiet) { BinVisit=EBin::Rattling; BinKnock=.35; }
 			return;
 		}
-		const FVector2D Spots[]={{8010.6,2064.8},{8011.2,2066.0},{8011.5,2067.5},{8012.0,2075.0},
-			{8012.7,2076.1},{8013.1,2077.5},{8013.7,2078.8},{8014.2,2080.3}};
+		const FVector2D Spots[]={{8012.3,2074.75},{8012.7,2075.8},{8013.2,2076.9},
+			{8013.5,2078.1},{8014.0,2079.4},{8014.2,2080.3}};
 		int32 Spot=INDEX_NONE;
-		if(Night==1) { if(Ticket==2) Spot=2; else if(Ticket==4) Spot=3; else if(Ticket==5) Spot=4; }
-		else { if(!Ticket) Spot=4; else if(Ticket==2) Spot=5; else if(Ticket==3) Spot=6; else if(Ticket==5) Spot=7; }
+		if(Night==1) { if(Ticket==2) Spot=0; else if(Ticket==4) Spot=1; else if(Ticket==5) Spot=2; }
+		else { if(!Ticket) Spot=2; else if(Ticket==2) Spot=3; else if(Ticket==3) Spot=4; else if(Ticket==5) Spot=5; }
 		if(Spot==INDEX_NONE) return;
 		BinEscape.Reset(); BinVisit=EBin::Watching; PlaceBinVisitor(Spots[Spot],false);
 	}
