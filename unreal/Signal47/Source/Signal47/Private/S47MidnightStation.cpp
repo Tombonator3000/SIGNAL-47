@@ -1702,9 +1702,9 @@ struct FS47MidnightStation::FState
 		}
 		return Found;
 	}
-	int32 SectionCartonInReach() const
+	int32 SectionCartonInReach(double* Aimed=nullptr) const
 	{
-		if (Hand!=EHand::Empty) return INDEX_NONE;
+		if (Hand!=EHand::Empty || !bSectionsBuilt || !FS47MidnightShelves::Enabled()) return INDEX_NONE;
 		const FVector Eye=M->Player->EyeUE(), Forward=M->Player->ForwardUE();
 		int32 Found=INDEX_NONE;
 		double Best=.965;
@@ -1712,17 +1712,22 @@ struct FS47MidnightStation::FState
 		{
 			const auto& Box=SectionCartons[Section];
 			if (!Box.IsValid()) continue;
-			if (LooseBoxes.Contains(Box))
-			{
-				if (CanReachBox(Box.Get(),SectionMarks[Section])) return Section;
-				continue;
-			}
-			if (!SectionCartonAtHome(Section)) continue;
 			const FVector Delta=Box->Bounds.Origin-Eye;
 			const double Dot=FVector::DotProduct(Delta.GetSafeNormal(),Forward);
-			if (Delta.SizeSquared()<=FMath::Square(245.) && Dot>Best) { Found=Section; Best=Dot; }
+			const bool bLoose=LooseBoxes.Contains(Box);
+			if (bLoose ? !CanReachBox(Box.Get(),SectionMarks[Section]) : (!SectionCartonAtHome(Section) || Delta.SizeSquared()>FMath::Square(245.) || Dot<=Best)) continue;
+			Found=Section; Best=FMath::Max(Best,Dot);
 		}
+		if (Aimed) *Aimed=Best;
 		return Found;
+	}
+	// The section cartons sit one deck below the grocery bins. The one the clerk looks at more directly wins the prompt.
+	bool SectionCartonBeatsBin(int32 Row) const
+	{
+		double Aimed=0.;
+		if (Row<0 || SectionCartonInReach(&Aimed)==INDEX_NONE) return false;
+		const FVector Eye=M->Player->EyeUE();
+		return Aimed>FVector::DotProduct((S47Three::ToUE(StockBins[Row].Aim)-Eye).GetSafeNormal(),M->Player->ForwardUE());
 	}
 	FString SectionPrompt() const
 	{
@@ -5007,7 +5012,13 @@ bool FS47MidnightStation::OrderFleetCase()
 }
 bool FS47MidnightStation::FleetCaseDelivered() const { return State->bCaseDelivered; }
 
-int32 FS47MidnightStation::StockBinInReach() const { return State->Hand==EHand::Empty ? State->BinInReach() : INDEX_NONE; }
+int32 FS47MidnightStation::StockBinInReach() const
+{
+	if (State->Hand!=EHand::Empty) return INDEX_NONE;
+	// s47.caliche.WholeShop: a section carton looked at more directly than a grocery bin takes the use (never with the switch off).
+	const int32 Row=State->BinInReach();
+	return State->SectionCartonBeatsBin(Row) ? INDEX_NONE : Row;
+}
 FString FS47MidnightStation::StockBinName(int32 Row) const
 {
 	return Row>=0 && Row<UE_ARRAY_COUNT(StockDisplay) ? FString(StockProduct(Row).Name) : FString();
@@ -5106,7 +5117,7 @@ FString FS47MidnightStation::Prompt() const
 		if(Facing!=INDEX_NONE) return FString::Printf(TEXT("Stock %s shelf with carried %s"),StockProduct(Facing).Name,StockProduct(S.Retail.CarriedRow()).Name);
 		if(Bin!=INDEX_NONE) return FString::Printf(TEXT("Return pack to %s bin"),StockProduct(Bin).Name);
 	}
-	if(Bin!=INDEX_NONE && S.Hand==EHand::Empty) return FString::Printf(TEXT("Count %s bin / backroom stock sheet"),StockProduct(Bin).Name);
+	if(Bin!=INDEX_NONE && S.Hand==EHand::Empty && !S.SectionCartonBeatsBin(Bin)) return FString::Printf(TEXT("Count %s bin / backroom stock sheet"),StockProduct(Bin).Name);
 	// s47.caliche.WholeShop: section cartons on the stockroom rack and the shelves they belong to. Empty with the switch off.
 	const FString SectionWork=S.SectionPrompt();
 	if(!SectionWork.IsEmpty()) return SectionWork;
