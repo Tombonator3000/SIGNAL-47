@@ -521,6 +521,38 @@ bool FS47MidnightCounter::IsDeceased(int32 Index) const
 	return Index >= 0 && Index < UE_ARRAY_COUNT(Accounts) && Closed.Contains(Accounts[Index].Account);
 }
 
+int32 FS47MidnightCounter::LivingAccounts() const
+{
+	int32 Living = 0;
+	for (int32 I = 0; I < UE_ARRAY_COUNT(Accounts); ++I) Living += !IsDeceased(I);
+	return Living;
+}
+
+TArray<FString> FS47MidnightCounter::AccountsClaimedByServedCopies() const
+{
+	TArray<FString> Claimed;
+	int32 Room = FMath::Max(0, LivingAccounts() - MinLivingAccounts);
+	for (int32 I = 0; I < TicketsClosed && I < Tickets.Num() && Room > 0; ++I)
+	{
+		const FTicket& Visit = Tickets[I];
+		if (!Visit.Discrepancies || !Visit.bServed || IsDeceased(Visit.AccountIndex)) continue;
+		const FString Account = Accounts[Visit.AccountIndex].Account;
+		if (Claimed.Contains(Account)) continue;
+		Claimed.Add(Account);
+		--Room;
+	}
+	return Claimed;
+}
+
+FString FS47MidnightCounter::DeathNotice(const FString& Account)
+{
+	for (const FAccount& Owner : Accounts)
+		if (Account == Owner.Account)
+			return FString::Printf(TEXT("County death notice: %s, %s. Truck found at %s before dawn, engine cold. The county has the last receipt from this till."),
+				Owner.Name, Owner.Account, Owner.Dispatch);
+	return {};
+}
+
 FString FS47MidnightCounter::RegistrySummary() const
 {
 	TArray<FString> Names;
@@ -1418,5 +1450,45 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 				: !Slip.Contains(TEXT("shop in town")) && !Desk.EndReport().Contains(TEXT("Lost patience"));
 		}
 		Check(Patience, TEXT("Midnight patience: five different questions cost a local the display extra and leave a note; a copy stays calm; switch off keeps d312"));
+	}
+	{
+		// G-02: a served copy's account closes at signing. Over a whole contract with every copy served, the county never
+		// closes more than the cap allows, every night keeps locals on the roster and night one still opens on a local.
+		bool Claims = true;
+		int32 MostClaimed = 0;
+		for (int32 ContractSeed = 1; ContractSeed <= 60; ++ContractSeed)
+		{
+			TArray<FString> Dead;
+			for (int32 Night = 1; Night <= 13; ++Night)
+			{
+				FS47MidnightCounter Shift;
+				Shift.Start(ContractSeed, Night, Dead);
+				if (Night == 1) Claims &= Shift.Tickets.IsValidIndex(0) && Shift.Tickets[0].Discrepancies == 0;
+				int32 Locals = 0;
+				for (const FTicket& Visit : Shift.Tickets) Locals += Visit.Discrepancies == 0;
+				Claims &= Locals >= 2 && Shift.QuotaCents() >= 100 && Shift.LivingAccounts() >= MinLivingAccounts;
+				while (Shift.BeginCustomer())
+				{
+					while (Shift.Choose(A::Scan)) {}
+					Claims &= Shift.Choose(A::Serve);
+				}
+				const TArray<FString> New = Shift.AccountsClaimedByServedCopies();
+				for (const FString& Account : New)
+				{
+					Claims &= !Dead.Contains(Account) && !DeathNotice(Account).IsEmpty();
+					Dead.Add(Account);
+				}
+				MostClaimed = FMath::Max(MostClaimed, Dead.Num());
+				Claims &= UE_ARRAY_COUNT(Accounts) - Dead.Num() >= MinLivingAccounts;
+			}
+		}
+		// Nothing served, nothing claimed; a turned-away copy claims nothing either.
+		FS47MidnightCounter Careful;
+		Careful.Start(47);
+		while (Careful.BeginCustomer()) Claims &= Careful.Choose(A::Refuse);
+		Claims &= Careful.AccountsClaimedByServedCopies().IsEmpty() && DeathNotice(TEXT("C-000")).IsEmpty();
+		Check(Claims && MostClaimed == UE_ARRAY_COUNT(Accounts) - MinLivingAccounts,
+			FString::Printf(TEXT("Midnight claimed accounts: served copies close their accounts, capped at %d of %d over 60 contracts; locals every night, night one opens on a local"),
+				UE_ARRAY_COUNT(Accounts) - MinLivingAccounts, UE_ARRAY_COUNT(Accounts)));
 	}
 }

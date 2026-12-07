@@ -115,6 +115,14 @@ public:
 	FString AccountFile(int32 Index) const;
 	bool IsDeceased(int32 Index) const;
 	const TArray<FString>& ClosedAccounts() const { return Closed; }
+	// G-02 (s47.caliche.CopyClaimsAccount). A copy rung up at the till takes the account whose face it wore: the county closes it
+	// when the shift is signed. Never so many that fewer than MinLivingAccounts stay open, so the roster always keeps locals.
+	static constexpr int32 MinLivingAccounts = 4;
+	int32 LivingAccounts() const;
+	// Living accounts worn by copies served tonight, in visit order, already capped. Empty until a copy is served.
+	TArray<FString> AccountsClaimedByServedCopies() const;
+	// One timecard line for a claimed account: name, number and where the county found the truck.
+	static FString DeathNotice(const FString& Account);
 	FString RegistrySummary() const;
 	FDateTime ShiftDate() const { return DutyDate; }
 	FString CountyDate() const;
