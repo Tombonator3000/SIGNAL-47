@@ -5099,8 +5099,12 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	// G-07: the uniform signed into the bay is the hunter. It starts where the clerk left it.
 	if(bReliefInside) { S.Alien.At=S.ReliefWorker.At; S.ReliefWorker.Remove(); S.bReliefCopyInBay=S.bReliefCopyStays=false; }
 	if(bWatcherStart && !bReliefInside)
+	{
+		// The eyes are the hunter now: they leave their spot, so no second figure glows where the hunt starts or takes the first shot.
+		if(S.BinVisit==FState::EBin::Watching) S.RunFromBin();
 		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: watcher step %d, hunt starts at %.2f,%.2f (%s)"),
 			S.WatcherStep,S.Alien.At.X,S.Alien.At.Y,*WatcherPlace(S.WatcherStep,WatcherCameraOnly(Night)));
+	}
 	S.Alien.Draw(S.M->Player,false);
 	// G-01: the copies standing by the hopper are gone when the hunt begins.
 	const bool bWatchersLeft=!S.CopyWatchers.IsEmpty();
@@ -5196,7 +5200,7 @@ bool FS47MidnightStation::WatcherSeenTonight() const { return State->SawWatcher;
 void FS47MidnightStation::WatchCameraFrame(const FVector& Mount,const FVector& Aim,double FovDegrees)
 {
 	auto& S=*State;
-	if(!S.On || S.SawWatcher || S.BinVisit!=FState::EBin::Watching || !S.BinVisitor.DistantEyes[0].IsValid()) return;
+	if(!WatcherNights() || !S.On || S.SawWatcher || S.BinVisit!=FState::EBin::Watching || !S.BinVisitor.DistantEyes[0].IsValid()) return;
 	const FVector From=S47Three::ToUE(Mount), Eyes=S.BinVisitor.DistantEyes[0]->GetComponentLocation();
 	const FVector Axis=(S47Three::ToUE(Aim)-From).GetSafeNormal(), To=Eyes-From;
 	// Inside the picture with a margin, and nothing solid between the lens and the eyes (the first half metre is the housing).
