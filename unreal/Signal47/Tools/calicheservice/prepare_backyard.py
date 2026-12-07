@@ -84,7 +84,10 @@ remove_volume(7979.59,7980.90,2069.82,2070.45,6.394,6.74,{
 # endcap stock. Its decks, back panel and edge channels stay in the mesh.
 remove_volume(7982.35,7982.68,2073.745,2074.006,6.184,6.355,{'M_Black','M_Chrome'})
 remove_volume(7977.439,7977.79,2072.499,2073.401,5.564,6.48,{'M_Goods','M_CanTop'})
+# The flat advert on the end panel and the holder for the little oil card.
+remove_volume(7977.439,7977.447,2072.52,2073.38,6.542,6.789,{'M_Goods','M_Paper'})
 remove_volume(7977.69,7977.75,2072.79,2073.11,6.81,7.14,{'M_Goods','M_Paper'})
+remove_volume(7977.689,7977.711,2072.849,2073.051,6.794,6.847,{'M_ShelfCream'})
 
 # Check the approach volume beyond the hinge for old shelf fronts and the
 # entire former placard, including its unprinted backing.

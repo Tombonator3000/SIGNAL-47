@@ -1197,7 +1197,7 @@ struct FS47MidnightStation::FState
 			const FMark& Facing=StockDisplay[Row];
 			const FVector Base=Facing.Aim-FVector(0,.065,0);
 			auto* Price=Component<UTextRenderComponent>(M->Web);
-			Price->SetWorldLocationAndRotation(S47Three::ToUE(Base+FVector(.124,-.025,0)),FRotator(0,0,0));
+			Price->SetWorldLocationAndRotation(S47Three::ToUE(Base+FVector(.132,-.022,0)),FRotator(0,0,0));
 			Price->SetHorizontalAlignment(EHTA_Center); Price->SetVerticalAlignment(EVRTA_TextCenter); Price->SetWorldSize(3.5f);
 			Price->SetTextRenderColor(FColor(243,228,171)); Price->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			const FString Label=Row==0 ? TEXT("CALICHE COLA") : Row==2 ? TEXT("AA  /  BATTERIES") : StockProduct(Row).Name;
