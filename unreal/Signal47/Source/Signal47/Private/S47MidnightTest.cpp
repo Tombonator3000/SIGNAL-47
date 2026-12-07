@@ -1788,7 +1788,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			Walker.Yaw=FMath::Atan2(-Delta.X,-Delta.Z);
 			Walker.Pitch=FMath::Atan2(Delta.Y,FVector2D(Delta.X,Delta.Z).Size());
 		};
-		if(S->Night!=3 || S->Stage!=Stage::BetweenVisits) { Fail(TEXT("Outage skipped or next customer entered during repair")); return; }
+		if(S->Night!=3 || (S->Stage!=Stage::BetweenVisits && (PowerStep<=4 || S->Stage!=Stage::Serving)))
+			{ Fail(TEXT("Outage skipped or next customer entered during repair")); return; }
 		if(PowerStep==0 && Use(TEXT("Terminal"),TEXT("no power")))
 		{
 			if(M->UI->Modal() || !S->Station->CircuitMatchesForTest(false)) { Fail(TEXT("Terminal, mains or emergency lights are in the wrong state")); return; }
@@ -1796,7 +1797,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			FVector BreakerStand;
 			if(!FS47MidnightStation::Anchor(TEXT("ShopBreaker"),BreakerStand,BreakerAim)) { Fail(TEXT("Missing breaker anchor")); return; }
 			// The same ramp and aisle used by the physical service-room walk.
-			Path={{7980.38,2071.50},{7980.34,2075.90},{7980.32,2076.61},{7976.19,2076.62},
+			Path={{7980.38,2071.50},{7980.34,2075.90},{7980.32,2076.35},{7976.19,2076.64},
 				{7975.61,2077.50},{7975.61,2078.46},{7976.40,2080.27},{7978.23,2080.32},
 				{BreakerStand.X,BreakerStand.Z}};
 			Look({7980.38,7.12,2074.98}); Next=Now+.55;
@@ -1833,6 +1834,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		{
 			Walker.OnUse(TEXT("midnight:station"));
 			if(!S->Station->CircuitMatchesForTest(true)) { Fail(TEXT("Mains failed to recover or a battery lamp stayed on")); return; }
+			LastMark=NAME_None;
 			++PowerStep;
 		}
 		else if(PowerStep==5 && Use(TEXT("Terminal"),TEXT("Use county records terminal")))
