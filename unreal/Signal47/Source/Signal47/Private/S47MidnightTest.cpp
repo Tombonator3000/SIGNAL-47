@@ -169,6 +169,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static int32 ChainStep=0;
 	static double ChainSince=0.;
 	static TArray<FString> ChainClaims;
+	static int32 ChainServed=0;
 	static const bool Hunt = BackroomHunt || Listen || Brace || Injury || Caught || Mind || Duo || CopyDepart || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
 	auto Fail = [&](const FString& Detail) {
 		UE_LOG(LogTemp, Error, TEXT("S47 Midnight FAIL: %s (stage %d, work %d, checkout step %d)"), *Detail, LastStage, WorkStep, ActionStep);
@@ -1248,12 +1249,17 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		{
 			if(!SignByLedger()) { Fail(TEXT("Ledger sign-off did not pass night one")); return; }
 			ChainClaims=S->DeathNotices;
+			// Read tonight's counts now: "Work the next shift" starts a new roster and clears them.
+			ChainServed=S->Counter->EscapedAliens();
+			const int32 Faces=S->Counter->ServedCopyFacesForTest();
+			const int32 Room=FMath::Max(0,S->Counter->LivingAccounts()-FS47MidnightCounter::MinLivingAccounts);
 			const auto Saved=CardOnDisk();
 			const TArray<FString> SavedClosed=S47J::Strs(Saved,TEXT("closedAccounts"));
-			bool Closed=!ChainClaims.IsEmpty() && ChainClaims.Num()<=S->Counter->EscapedAliens() && S47J::Strs(Saved,TEXT("deathNotices"))==ChainClaims
+			// One claim per distinct face a served copy wore, bounded by the accounts that must stay open; never more, never fewer.
+			bool Closed=!ChainClaims.IsEmpty() && ChainClaims.Num()==FMath::Min(Faces,Room) && Faces<=ChainServed && S47J::Strs(Saved,TEXT("deathNotices"))==ChainClaims
 				&& AccountCount-SavedClosed.Num()>=FS47MidnightCounter::MinLivingAccounts;
 			for(const FString& Account:ChainClaims) Closed&=SavedClosed.Contains(Account) && S->ClosedAtClockIn.Contains(Account);
-			if(!Closed) { Fail(FString::Printf(TEXT("Signed card: %d copies served, claimed [%s], closed on card [%s]"),S->Counter->EscapedAliens(),
+			if(!Closed) { Fail(FString::Printf(TEXT("Signed card: %d copies served, %d distinct faces, room %d, claimed [%s], closed on card [%s]"),ChainServed,Faces,Room,
 				*FString::Join(ChainClaims,TEXT(",")),*FString::Join(SavedClosed,TEXT(",")))); return; }
 			UE_LOG(LogTemp,Display,TEXT("S47 Midnight copy claims: night one signed, %d copies served, claimed %s"),S->Counter->EscapedAliens(),*FString::Join(ChainClaims,TEXT(",")));
 			++ChainStep; return;
@@ -1278,7 +1284,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(S->Night!=2 || !Carried(TEXT("after reload"))) { if(S->Night!=2) Fail(TEXT("Reload did not return to night two")); return; }
 			Shot(TEXT("copy-claims-timecard"));
 			Pass(FString::Printf(TEXT("S47 Midnight copy claims PASS: night 1 signed with %d served copies, %s closed with the signature, death notice on the night-2 timecard and after reload, %d of %d accounts still open"),
-				S->Counter->EscapedAliens(),*FString::Join(ChainClaims,TEXT(",")),S->Counter->LivingAccounts(),AccountCount));
+				ChainServed,*FString::Join(ChainClaims,TEXT(",")),S->Counter->LivingAccounts(),AccountCount));
 			return;
 		}
 		if(ChainStep>0) return;

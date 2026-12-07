@@ -73,6 +73,14 @@ public:
 	}
 	// G-13 ending routes: the driver at the counter is a copy.
 	bool CurrentCopyForTest() const { return bAtCounter && Tickets.IsValidIndex(TicketsClosed) && Tickets[TicketsClosed].Discrepancies != 0; }
+	// G-02 copy-claims route: distinct open accounts worn by copies served tonight, before the cap on claims.
+	int32 ServedCopyFacesForTest() const
+	{
+		TArray<int32> Faces;
+		for (int32 I = 0; I < TicketsClosed && I < Tickets.Num(); ++I)
+			if (Tickets[I].Discrepancies && Tickets[I].bServed && !IsDeceased(Tickets[I].AccountIndex)) Faces.AddUnique(Tickets[I].AccountIndex);
+		return Faces.Num();
+	}
 #endif
 	int32 IncidentLossCents() const { return LocalIncidents * 1500; }
 	int32 StockLossCents() const { return StockLoss; }
