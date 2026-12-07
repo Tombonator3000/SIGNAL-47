@@ -36,6 +36,10 @@ namespace
 	}
 
 	FString Dollars(int32 Cents) { return FString::Printf(TEXT("$%d.%02d"),Cents/100,Cents%100); }
+	// G-09: pest pay in the till's scale. 1 (default) = 25 cents per animal and $1.25 for a full sweep; 0 = the old $5 and $25.
+	TAutoConsoleVariable<int32> CVarPestPayScale(TEXT("s47.caliche.PestPayScale"),1,
+		TEXT("G-09: 1 pays county pests in the till's scale (25 cents each, $1.25 bonus); 0 keeps the old $5 each and $25 bonus."));
+	bool PestScaled() { return CVarPestPayScale.GetValueOnGameThread()!=0; }
 }
 
 void FS47MidnightPests::Start(int32 Night,int32 Seed)
@@ -270,6 +274,7 @@ void FS47MidnightPests::Finish(bool bSuccess)
 	for(FAnimal& Rat:Rats) if(Rat.State!=ERat::Delivered && Rat.Mesh.IsValid()) Rat.Mesh->SetVisibility(false);
 	InHand.Reset();
 	if(Carrier.IsValid()) Carrier->SetVisibility(false,true);
+	if(PestScaled()) UE_LOG(LogTemp,Display,TEXT("S47 Midnight: pest pay scaled to the till, %d delivered, %s, %d cents."),Collected,bSuccess?TEXT("bonus posted"):TEXT("no bonus"),PayCents());
 	Tell(Report());
 }
 void FS47MidnightPests::CloseShift()
@@ -277,13 +282,24 @@ void FS47MidnightPests::CloseShift()
 	if(Phase==EPhase::Active) Finish(false);
 	else if(OccupiesQueue()) Phase=EPhase::Unanswered;
 }
-int32 FS47MidnightPests::PayCents() const { return 500*Collected+(Phase==EPhase::Cleared?2500:0); }
+int32 FS47MidnightPests::PayFor(int32 Count,bool bCleared,bool bScaled)
+{
+	return Count*(bScaled?25:500)+(bCleared?(bScaled?125:2500):0);
+}
+int32 FS47MidnightPests::PayCents() const { return PayFor(Collected,Phase==EPhase::Cleared,PestScaled()); }
+bool FS47MidnightPests::PayScaleSelfTest()
+{
+	return PayFor(17,true,true)==550 && PayFor(17,false,true)==425 && PayFor(0,false,true)==0
+		&& PayFor(17,true,false)==11000 && PayFor(4,false,false)==2000;
+}
 FString FS47MidnightPests::Report() const
 {
 	if(Phase==EPhase::Off || Phase==EPhase::Waiting) return {};
 	if(Phase==EPhase::Unanswered) return TEXT("County animal control: call unanswered. No transfer was signed.");
-	return FString::Printf(TEXT("County animal control: %d of 20 packrats delivered at $5 each. %s   Total %s."),Collected,
-		Phase==EPhase::Cleared?TEXT("Target of 17 met: $25 bonus posted."):TEXT("Target of 17 missed: no bonus."),*Dollars(PayCents()));
+	const bool bScaled=PestScaled();
+	return FString::Printf(TEXT("County animal control: %d of 20 packrats delivered at %s each. %s   Total %s."),Collected,
+		bScaled?TEXT("$0.25"):TEXT("$5"),
+		Phase==EPhase::Cleared?(bScaled?TEXT("Target of 17 met: $1.25 bonus posted."):TEXT("Target of 17 met: $25 bonus posted.")):TEXT("Target of 17 missed: no bonus."),*Dollars(PayCents()));
 }
 
 void FS47MidnightPests::Step(double Dt,bool bCanRing,bool bPaused)
@@ -338,7 +354,7 @@ bool FS47MidnightPests::Use(bool HandsFree)
 	if(Phase==EPhase::Ringing && Focused(PhoneAt,2.65,.25))
 	{
 		Phase=EPhase::Briefed; Left=45.;
-		Tell(TEXT("Animal control: the grain truck left packrats by your shop door. Take the wire carrier. Bring 17 to our blue transfer pen in a minute. Five dollars for each signed in, twenty-five for a full sweep."));
+		Tell(FString(TEXT("Animal control: the grain truck left packrats by your shop door. Take the wire carrier. Bring 17 to our blue transfer pen in a minute. "))+(PestScaled()?FString(TEXT("Twenty-five cents for each signed in, a dollar twenty-five for a full sweep.")):FString(TEXT("Five dollars for each signed in, twenty-five for a full sweep."))));
 		return true;
 	}
 	if(Phase==EPhase::Briefed && Focused(CarrierAt(),2.65,.32))
