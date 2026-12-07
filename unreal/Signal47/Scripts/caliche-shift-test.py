@@ -69,6 +69,8 @@ ROUTES = {
     # G-13 (7 Dec): the final night's two outcomes, read from the closing sheet, the card and Continue.
     "ending-clean": (15, ["EndingTest"], "S47 Midnight contract ending PASS: clean"),
     "ending-taken": (15, ["EndingTest", "EndingTaken"], "S47 Midnight contract ending PASS: taken"),
+    # Whole shop (s47.caliche.WholeShop): every other route holds the switch at 0 and keeps the three grocery rows.
+    "whole-shop": (1, ["WholeShopTest"], "S47 Midnight whole shop PASS:"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {

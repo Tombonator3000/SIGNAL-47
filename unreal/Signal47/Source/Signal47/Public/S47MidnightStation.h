@@ -5,6 +5,7 @@
 #include "S47MidnightProducts.h"
 
 struct FS47MidnightStockTake;
+class FS47MidnightShelves;
 class US47Main;
 class UPrimitiveComponent;
 class UStaticMeshComponent;
@@ -154,6 +155,18 @@ public:
 	void RestoreStock(const FS47MidnightStockTake& Stock);
 	bool GroceryOrderAllowed() const;
 	int32 GroceryOrderCost() const;
+	// s47.caliche.WholeShop: one case per stocked section (1 to 4) and night, paid with GroceryOrderCost() and stocked at the next clock-in.
+	bool OrderSection(int32 Section);
+	bool SectionOrdered(int32 Section) const;
+	FString SectionOrderLine(int32 Section) const;
+	// The shelf log's section lines and the shift report's line; both empty with the switch off.
+	FString SectionShelfLog() const;
+	FString SectionReport() const;
+#if !UE_BUILD_SHIPPING
+	const FS47MidnightShelves& ShelvesForTest() const;
+	int32 HeldSectionForTest() const;
+	FString SectionTagForTest(int32 Facing) const;
+#endif
 	FString GroceryOrderSlip() const;
 	void CallCountyVisitor(ES47CountyReply Reply);
 	bool CountyContactMade() const;
