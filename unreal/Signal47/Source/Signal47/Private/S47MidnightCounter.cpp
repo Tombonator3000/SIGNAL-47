@@ -548,8 +548,9 @@ FString FS47MidnightCounter::DeathNotice(const FString& Account)
 {
 	for (const FAccount& Owner : Accounts)
 		if (Account == Owner.Account)
-			return FString::Printf(TEXT("County death notice: %s, %s. Truck found at %s before dawn, engine cold. The county has the last receipt from this till."),
-				Owner.Name, Owner.Account, Owner.Dispatch);
+			// Name only: account numbers such as C-471 would print the forbidden digits on the timecard.
+			return FString::Printf(TEXT("County death notice: %s. Truck found at %s before dawn, engine cold. The county has the last receipt from this till."),
+				Owner.Name, Owner.Dispatch);
 	return {};
 }
 

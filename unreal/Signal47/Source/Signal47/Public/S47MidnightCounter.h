@@ -121,7 +121,7 @@ public:
 	int32 LivingAccounts() const;
 	// Living accounts worn by copies served tonight, in visit order, already capped. Empty until a copy is served.
 	TArray<FString> AccountsClaimedByServedCopies() const;
-	// One timecard line for a claimed account: name, number and where the county found the truck.
+	// One timecard line for a claimed account: the name and where the county found the truck (no account number: some carry "47").
 	static FString DeathNotice(const FString& Account);
 	FString RegistrySummary() const;
 	FDateTime ShiftDate() const { return DutyDate; }
