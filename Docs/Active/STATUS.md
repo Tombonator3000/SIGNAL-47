@@ -6,6 +6,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Caliche Night Shift 0.9.308
+
+Installert 7. desember fra `982ef26b8` på `codex/caliche-originalbutikk`. Små batterilamper markerer sikringsruten. De felles lysstoffrørene mister strømmen og henger synlig i taket. Cola, chilikjeks og AA-batterier fylles i den opprinnelige reolen. Varebåndet er ryddet for pynt, og innringingen fra fylket besvares på dreieskivetelefonen ved kassa.
+
+Den pakkede prøven gikk til sikringsskapet og gjenopprettet strøm, PC og kundekø. Pakken besto fysisk kassesalg, samtalen på telefonen, lagerplukk, påfyll og salg av varen som ble lagt på hylla. Installert selvtest besto og kontrollsummene til 337 personlige lagringsfiler var uendret. [Nødlys](../Design/World/CalicheNightShift/Bakbygg/D308/Nodlys.jpg) · [Varebånd](../Design/World/CalicheNightShift/Bakbygg/D308/Vareband.jpg) · [Originalreol](../Design/World/CalicheNightShift/Bakbygg/D308/Originalreol.jpg) · [Fasttelefon](../Design/World/CalicheNightShift/Bakbygg/D308/Fasttelefon.jpg).
+
 ## Caliche Night Shift 0.9.307
 
 Installert 7. desember fra `1f0b758d5`. Ved strømbrudd viser røde batterilamper veien fra kassa, forbi hyllene og gjennom åpningen til sikringsskapet i verkstedet. Lampene slukker når hovedstrømmen er tilbake. Den pakkede natt 3-prøven gikk til skapet og brukte det. Terminalen og kundekøen startet igjen. Installert selvtest besto, og kontrollsummene til 335 personlige lagringsfiler var uendret. [Gangveien](../Design/World/CalicheNightShift/Bakbygg/D307-nodlys-fra-kassa.png) · [Sikringsskapet](../Design/World/CalicheNightShift/Bakbygg/D307-sikringsskap.png).

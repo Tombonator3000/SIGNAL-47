@@ -2,6 +2,10 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## D308 · Arbeidslys, kasse og varepåfyll i Caliche
+
+Codex brukte eksisterende arbeidskopi og kjørte én Unreal-jobb om gangen. Installert `982ef26b8` etter strømprøve, kassesalg, telefon, lagerplukk, påfyll og selvtest. D305-payloaden er avviklet for plass. Kvitteringer og bilder er bevart, og D307 ligger klar for tilbakeføring. 108.3 GB var ledig etter installasjon.
+
 ## D305 · Caliche på tvers av SARO og Night Shift
 
 Samme arbeidskopi på `codex/caliche-originalbutikk`. Separate filansvar for Freeform-hylleplukk, Night Shift-esker, SARO-varene i nattvakta og opprydding. Koordinator eier felles bakbygg, observatør, Unreal-kø og integrasjon. Terrengansvarlig samkjører de eksisterende SARO-lagene med Night Shift-klokka. [Spillflyt](../Docs/Design/World/CalicheNightShift/Vareplukk/Spillflyt.md).
