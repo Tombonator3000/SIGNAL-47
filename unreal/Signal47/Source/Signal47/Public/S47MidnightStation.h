@@ -166,6 +166,13 @@ public:
 	void Paused();
 	void StartPumpVisit(int32 PumpNumber, int32 Gallons, const FString& Plate);
 	const FString& NotedPlate() const;
+	// S4 TRAFFIC (s47.caliche.Traffic): the shift names the next customer before Arrive (the account on the card, a copy or not,
+	// tonight's fleet lane), so a car can bring them; the closing sheet's audit note for cars left standing (empty when none).
+	void TrafficVisit(int32 Account, bool bCopy, int32 Seed, int32 Night, int32 Slot, int32 FleetPump);
+	FString TrafficAuditNote() const;
+#if !UE_BUILD_SHIPPING
+	void TrafficForTest(int32& Parked, int32& DroveOff, int32& LeftStanding, int32& Sweeps, int32& Dark, int32& Passed, bool& bQuiet) const;
+#endif
 	void StartShiftEvents(int32 Seed, int32 Night);
 	bool OrderGroceries(int32 Price);
 	ES47Product CountySupplyWaiting() const;

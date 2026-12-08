@@ -109,6 +109,8 @@ public:
 		TFunction<void(const FString&)> Say;
 		TFunction<TArray<FVector2D>(const FVector2D&, const FVector2D&)> Path;
 		TFunction<bool()> HandsFree;
+		// D320: a point moved out of any parked customer's car (S4 TRAFFIC's walk blocks), so the run out never ends inside one.
+		TFunction<FVector2D(const FVector2D&)> Clear;
 	};
 	FS47MidnightTurn() = default;
 	~FS47MidnightTurn();

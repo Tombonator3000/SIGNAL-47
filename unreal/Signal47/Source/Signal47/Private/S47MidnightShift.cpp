@@ -360,6 +360,7 @@ void FS47MidnightShift::SetStage(EStage Next, int32 Minute)
 {
 	Stage = Next;
 	if (Next == EStage::Close) Station->CallMorningRide();
+	if (Next == EStage::Close) { const FString CarNote = Station->TrafficAuditNote(); if (!CarNote.IsEmpty()) Reviews.Add(CarNote); } // S4 TRAFFIC
 	if (M->Story) M->Story->SetClock((Minute % 1440) * 60.);
 }
 
@@ -809,6 +810,7 @@ void FS47MidnightShift::NextVisit()
 		? FString(TEXT("First shift? I left my fuel card on the black reader by your till. Slide it through."))
 		: Counter->Greeting());
 	Station->GoreNextVisitor(Counter->CurrentIsCopy()); // S2 GORE: a copy walks through blood, a local stops at the door
+	Station->TrafficVisit(Counter->Appearance(), Counter->CurrentIsCopy(), Seed, Night, Counter->Completed(), PumpNumber); // S4 TRAFFIC
 	Station->Arrive(Counter->ObservedAppearance(), Counter->ObservedTagIndex(), Counter->MapPacket(), Counter->ShelfRequest());
 	SetStage(EStage::Serving, 22 * 60 + 62 * Counter->Completed());
 }

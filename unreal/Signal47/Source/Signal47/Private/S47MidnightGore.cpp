@@ -7,6 +7,7 @@
 #include "S47Three.h"
 #include "S47Audio.h"
 #include "S47Obj.h"
+#include "S47MidnightTraffic.h" // D320: marks skip the traffic cars
 #include "Components/SkinnedMeshComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/DecalComponent.h"
@@ -302,7 +303,9 @@ bool FS47MidnightGore::Trace(const FVector& From,const FVector& To,FVector& Poin
 		const int32 Node=M->Web->NodeOf(C);
 		// (and past the instanced goods: a unit sold off the shelf would leave its mark hanging in the air; the shelf takes it)
 		const bool bGoods=C->IsA<UInstancedStaticMeshComponent>() && C->GetName().StartsWith(TEXT("S47LiftGoods"));
-		if(!Hit.bStartPenetrating && !bGoods && C->IsVisible() && !C->bHiddenInGame && !C->IsA<USkinnedMeshComponent>()
+		// D320 (S4 TRAFFIC): and past the customers' cars (no collision today; the tag keeps a mark off one that drives away)
+		const bool bCar=C->ComponentHasTag(S47MidnightTraffic::CarTag());
+		if(!Hit.bStartPenetrating && !bGoods && !bCar && C->IsVisible() && !C->bHiddenInGame && !C->IsA<USkinnedMeshComponent>()
 			&& (Node<0 || FS47Obj(M->Web.Get(),Node).Shown()))
 		{
 			Point=Hit.ImpactPoint; Normal=Hit.ImpactNormal.GetSafeNormal(UE_SMALL_NUMBER,FVector::UpVector);

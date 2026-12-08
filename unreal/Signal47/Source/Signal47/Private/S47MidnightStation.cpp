@@ -58,6 +58,7 @@
 #include "S47MidnightHide.h"
 #include "S47MidnightTurn.h" // S1 TrueForm
 #include "S47MidnightGore.h" // S2 GORE
+#include "S47MidnightTraffic.h"
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MidnightStation, Log, All);
@@ -1078,6 +1079,7 @@ struct FS47MidnightStation::FState
 		C.Say=[this](const FString& Said) { Say(Said); };
 		C.Path=[this](const FVector2D& A,const FVector2D& B) { return Path(A,B); };
 		C.HandsFree=[this] { return Hand==EHand::Empty; };
+		if(Traffic && S47MidnightTraffic::On()) C.Clear=[this](const FVector2D& P) { return ClearOfCars(P); }; // D320: round parked cars
 		Turn.Bind(MoveTemp(C));
 	}
 	FS47MidnightFocus Focus;
@@ -1128,6 +1130,27 @@ struct FS47MidnightStation::FState
 	int32 PumpHorns=0, HunterFootfalls=0;
 	EPump HornStage=EPump::Off;
 	bool HoseRung=false;
+	// ---- S4 TRAFFIC (s47.caliche.Traffic): customers come by car (S47MidnightTraffic.cpp). Arrive waits here until the car is parked. ----
+	TUniquePtr<FS47MidnightTraffic> Traffic;
+	TOptional<FVector2D> TrafficDoor;
+	int32 TrafficAppearance=INDEX_NONE, TrafficTag=INDEX_NONE, TrafficRows=0;
+	ES47MapPacket TrafficPacket=ES47MapPacket::None;
+	void StepTraffic(double Dt)
+	{
+		if(!Traffic) return;
+		FS47MidnightTraffic::FFrame Frame;
+		Frame.Clerk=XZ(M->Player->Pos);
+		Frame.FleetPump=(Pump==EPump::Off || Pump==EPump::Gone) ? 0 : Number;
+		Frame.bFleetMoving=Pump==EPump::Arriving || Pump==EPump::Leaving;
+		Frame.bFleetGone=Pump==EPump::Gone;
+		Frame.bHunt=Threats>0;
+		Frame.bWalker=Visitor!=EVisitor::Away; Frame.Walker=Patron.At;
+		for(const FFigure* Fig:{&Alien,&Leaper,&ReliefWorker,&Partner,&ExtraClerk,&TallClerk,&BinVisitor,&AisleWalker,&MorningDriver}) // review 8 Dec
+			if((Fig->Root.IsValid() || Fig->Static.IsValid()) && !(Fig==&Alien && Turn.HoldsHunter())) Frame.Others.Add(Fig->At); // D320: not the hidden hunter
+		{ FVector2D FormAt; double FormHeight=0.; if(Turn.Target(FormAt,FormHeight)) Frame.Others.Add(FormAt); } // D320: S1's turned customer or form
+		for(const FFigure& Fig:CopyWatchers) if(Fig.Root.IsValid() || Fig.Static.IsValid()) Frame.Others.Add(Fig.At);
+		Traffic->Step(Dt,Frame);
+	}
 	static constexpr double IslandX=7989.75, ParkZ=2052.75, ExitZ=2075.;
 	double Side() const { return Number==2?-1.:1.; }
 	double CarX() const { return IslandX+3.7*Side(); }
@@ -2375,6 +2398,25 @@ struct FS47MidnightStation::FState
 				Local.Add(R);
 		return Local;
 	}
+	// D320 (S4 TRAFFIC with S1): a point inside a parked customer's car (its walk block) moved just past the nearest side, so a figure
+	// let go there (the true form's run out, the hunter it hands over to) can still find a path. Other blocks are left alone.
+	FVector2D ClearOfCars(FVector2D P,double Margin=.35) const
+	{
+		for(int32 Pass=0;Pass<3;++Pass)
+		{
+			bool bMoved=false;
+			for(const FS47Rect& R:Blocks())
+			{
+				if(!R.Id.StartsWith(TEXT("midnight:traffic-")) || P.X<=R.MinX || P.X>=R.MaxX || P.Y<=R.MinZ || P.Y>=R.MaxZ) continue;
+				const double West=P.X-R.MinX, East=R.MaxX-P.X, North=P.Y-R.MinZ, South=R.MaxZ-P.Y;
+				const double Least=FMath::Min(FMath::Min(West,East),FMath::Min(North,South));
+				if(Least==West) P.X=R.MinX-Margin; else if(Least==East) P.X=R.MaxX+Margin; else if(Least==North) P.Y=R.MinZ-Margin; else P.Y=R.MaxZ+Margin;
+				bMoved=true;
+			}
+			if(!bMoved) break;
+		}
+		return P;
+	}
 	static const TArray<FVector2D>& HuntSeeds()
 	{
 		static const TArray<FVector2D> Seeds={DoorOutside,DoorInside,BayInside,BayOutside,
@@ -3481,6 +3523,7 @@ struct FS47MidnightStation::FState
 		const double Next=FMath::Min(Target,CarZ+3.35*Dt);
 		const FVector2D P=XZ(M->Player->Pos);
 		if(FMath::Abs(P.X-CarX())<1.26 && P.Y>=CarZ-2.8 && P.Y<Next+2.9) return;
+		if(Traffic && Traffic->InLane(CarX(),CarZ-2.8,Next+2.9)) return; // S4 TRAFFIC (review 8 Dec): a customer's car crossing the lane
 		// CALICHE-SOUNDS-20261208: each axle over the driveway hose rings the bell; the car's sound goes with it
 		const int32 AxlesBefore=AxlesOverHose(CarZ,ParkZ);
 		CarZ=Next;
@@ -4010,6 +4053,8 @@ struct FS47MidnightStation::FState
 		if(IsValid(M) && M->Web) M->Web->CollidersMutable(TEXT("road")).RemoveAll([](const FS47Rect& R){return R.Id==TEXT("midnight:partner");});
 		ClearAisleVisitor(); ClearCarry(); Patron.Remove(); Alien.Remove(); ReliefWorker.Remove(); RemoveTag(); ClearPacket();
 		ClearCopyWatchers();
+		if(Traffic) Traffic->Stop(); // S4 TRAFFIC
+		TrafficDoor.Reset(); // D320: no held driver carries over
 		for(auto Part:BoardParts) if(Part.IsValid()) Part->DestroyComponent();
 		BoardParts.Reset();
 		for(auto Token:TokensInShop) if(Token.IsValid()) Token->DestroyComponent();
@@ -4122,6 +4167,8 @@ void FS47MidnightStation::Start()
 	S.Gore.Begin(M,[&S](const FString& Line){ S.Say(Line); }); // S2 GORE
 	S.StoreLook.Start(M);
 	S.Focus.Start(M->Web.Get());
+	// S4 TRAFFIC: the cars, with the pavement the drivers walk round to and the driveway bell's box
+	S.Traffic=MakeUnique<FS47MidnightTraffic>(M,FS47MidnightTraffic::FPlaces{Pavement,FState::HoseBellAt()},[M](const FString& Line) { if(IsValid(M) && M->UI) M->UI->Toast(Line,3.5); });
 	S.BreakerBox=S.Prop(TEXT("/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_ElectricalBox"),
 		{Breaker.Aim.X,Breaker.Aim.Y-.31,Breaker.Aim.Z},{23.,45.,62.});
 	// The 3278 already includes the matching keyboard. Align the model's front with the clerk's side of the counter.
@@ -4174,6 +4221,8 @@ void FS47MidnightStation::Arrive(int32 Appearance,int32 ObservedTagIndex,ES47Map
 {
 	auto& S=*State;
 	if(!S.On) return;
+	// S4 TRAFFIC: a car brings this customer; the driver gets out when it is parked (Step calls Arrive again with the door)
+	if(!S.TrafficDoor.IsSet() && S.Traffic && S.Traffic->Hold()) { S.TrafficAppearance=Appearance; S.TrafficTag=ObservedTagIndex; S.TrafficPacket=Packet; S.TrafficRows=ShelfRequest; return; }
 	if(S.Visitor==EVisitor::Leaving) { S.PendingAppearance=Appearance; S.PendingTag=ObservedTagIndex; S.PendingPacket=Packet; S.PendingShopperRows=ShelfRequest; return; }
 	S.Front(true);
 	S.RemoveTag();
@@ -4191,6 +4240,13 @@ void FS47MidnightStation::Arrive(int32 Appearance,int32 ObservedTagIndex,ES47Map
 	if (S.RequestedRows) S.CustomerPath=S.Path(Pavement,XZ(Marks[2].Stand));
 	if (S.CustomerPath.IsEmpty()) S.CustomerPath=S.Path(Pavement,ShelfVisit);
 	S.BrowseTime=1.4+(Appearance%3)*.65;
+	if(S.TrafficDoor.IsSet() && S.Traffic) // S4 TRAFFIC: out of the car's door and round to the pavement, then the way in as ever
+	{
+		S.Patron.At=*S.TrafficDoor; S.TrafficDoor.Reset();
+		S.CustomerPath.Insert(S.Traffic->WalkIn(),0);
+		S.Traffic->DriverPlaced();
+		S.Patron.Draw(S.M->Player,false);
+	}
 	UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche shift: customer %d leaves pavement for aisle, %d legs; rig %s"),Appearance,S.CustomerPath.Num(),S.Patron.Rig?TEXT("present"):TEXT("static fallback"));
 	if(!SoundsOn()) S.Bell(); // CALICHE-SOUNDS-20261208: the door chime rings as they cross the threshold instead
 }
@@ -4272,6 +4328,7 @@ void FS47MidnightStation::Depart(ES47CheckoutDeparture Outcome)
 	if (Outcome==ES47CheckoutDeparture::ShotLocal || Outcome==ES47CheckoutDeparture::ShotCopy)
 	{
 		const bool bCopy=Outcome==ES47CheckoutDeparture::ShotCopy;
+		if(S.Traffic) S.Traffic->DriverGone(); // S4 TRAFFIC: the car stays where it is parked
 		S.DropBrokenStock(bCopy);
 		S.Gore.CustomerShot(bCopy,S.Patron.At,S.M->Player->GroundAt(S.Patron.At.X,S.Patron.At.Y,ShopFloor),S.Patron.Yaw,S.ShopperRole,
 			FVector(S.M->Player->Pos.X,S.M->Player->FloorY+S.M->Player->Eye,S.M->Player->Pos.Z)); // S2 GORE
@@ -4293,6 +4350,7 @@ void FS47MidnightStation::Depart(ES47CheckoutDeparture Outcome)
 			Route.Add({Spot.X,S.CopyApproach().Y});
 			Route.Add(Spot);
 			S.bCopyLeaving=true;
+			if(S.Traffic) S.Traffic->DriverGone(); // S4 TRAFFIC: the copy never goes back to its car
 			S.CustomerPath=MoveTemp(Route);
 			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: served copy turns for the refuse hopper, not the road (%d legs, watchers %d)"),S.CustomerPath.Num(),S.CopyWatchers.Num());
 			return;
@@ -4300,6 +4358,7 @@ void FS47MidnightStation::Depart(ES47CheckoutDeparture Outcome)
 		UE_LOG(LogS47MidnightStation,Warning,TEXT("S47 Midnight: no path to the refuse hopper; the served copy leaves by the road"));
 	}
 	S.CustomerPath=S.Path(S.Patron.At,Pavement);
+	if(S.Traffic) S.CustomerPath.Append(S.Traffic->WalkBack()); // S4 TRAFFIC: a local walks on to the car's door (a copy does not)
 }
 // S1 TrueForm (S47MidnightTurn): the refused copy stays at the till and turns there; the queue waits while its form is inside.
 bool FS47MidnightStation::TurnAtTill(int32 Night,int32 Proven)
@@ -4308,6 +4367,7 @@ bool FS47MidnightStation::TurnAtTill(int32 Night,int32 Proven)
 	if(!S.On || S.Visitor!=EVisitor::Leaving || S.bCopyLeaving || !S.Turn.CanBegin() || S.RemotePresent || !S47MidnightTurn::TurnsAtTill(Night,Proven)) return false;
 	S.BindTurn();
 	S.CustomerPath.Reset(); S.ClearCarry(); S.Visitor=EVisitor::Away;
+	if(S.Traffic) S.Traffic->DriverGone(); // D320 (S4 TRAFFIC): the copy turns at the till; its car stays for the day driver's audit note
 	return S.Turn.Begin(S47MidnightTurn::TakeFigure(S.Patron),S.ShopperRole,Night,S.Punch,S47MidnightTurn::ESite::Till,Proven);
 }
 bool FS47MidnightStation::TurnHoldsQueue() const { return State->Turn.HoldsQueue(); }
@@ -4498,6 +4558,7 @@ void FS47MidnightStation::CallMorningRide()
 		Body.MinX=7992.5; Body.MaxX=7994.4; Body.MinZ=2052.; Body.MaxZ=2057.;
 		S.M->Web->CollidersMutable(TEXT("road")).Add(Body);
 	}
+	if(S.Traffic) S.Traffic->Morning(); // S4 TRAFFIC: the day driver asks about cars left standing; one at pump 1 is towed
 	// G-11 (s47.caliche.Night13Mirror): on the last contract morning the driver wears station coveralls and the clerk's own punch.
 	// G-13: on the final night the audit decides: a taken day shift sends the mirrored driver, a clean one the county's own.
 	const bool bFinale=S.FinaleMarks>=0;
@@ -6180,6 +6241,21 @@ bool FS47MidnightStation::Use()
 }
 
 const FString& FS47MidnightStation::NotedPlate() const { return State->CopiedPlate; }
+// ---- S4 TRAFFIC (s47.caliche.Traffic) ----
+void FS47MidnightStation::TrafficVisit(int32 Account,bool bCopy,int32 Seed,int32 Night,int32 Slot,int32 FleetPump)
+{
+	if(State->On && State->Traffic) State->Traffic->Expect(Account,bCopy,Seed,Night,Slot,FleetPump);
+}
+FString FS47MidnightStation::TrafficAuditNote() const { return State->On && State->Traffic ? State->Traffic->AuditNote() : FString(); }
+#if !UE_BUILD_SHIPPING
+void FS47MidnightStation::TrafficForTest(int32& Parked,int32& DroveOff,int32& LeftStanding,int32& Sweeps,int32& Dark,int32& Passed,bool& bQuiet) const
+{
+	const auto& S=*State;
+	const FS47MidnightTraffic::FTally T=S.Traffic ? S.Traffic->Tally() : FS47MidnightTraffic::FTally();
+	Parked=T.Parked; DroveOff=T.DroveOff; LeftStanding=T.LeftStanding; Sweeps=T.Sweeps; Dark=T.DarkArrivals; Passed=T.Passed;
+	bQuiet=!S.Traffic || (S.Traffic->Quiet() && !S.TrafficDoor.IsSet());
+}
+#endif
 void FS47MidnightStation::StartPumpVisit(int32 PumpNumber,int32 Gallons,const FString& Plate)
 {
 	auto& S=*State;
@@ -6251,6 +6327,8 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	}
 	S.GazeHintGiven=false; S.GazeHeld=false; S.GazeSoundIn=0.;
 	S.CallCooldown=0.; S.ListenForBell=0.;
+	if(S.Traffic) S.Traffic->DriverGone(); // S4 TRAFFIC (review 8 Dec): a local still walking back to their car is gone; the car stays
+	if(S.Traffic) { S.Traffic->HuntBegins(); S.TrafficDoor.Reset(); } // D320: nobody still on the road gets out (S1's door entry walks in on foot)
 	S.ClearCarry(); S.Patron.Remove(); S.RemoveTag(); S.Visitor=EVisitor::Away;
 	// S1 TrueForm: from night 5 the hunt walks in through the open front door as a customer and turns under the tubes; the hunter
 	// wears its form. Not with a relief in the bay, a watcher start or a shared shift (their own starts stand).
@@ -6529,6 +6607,7 @@ void FS47MidnightStation::TimecardChainSelfTest(TFunctionRef<void(bool,const FSt
 	EndingSelfTest(Check);
 	S47MidnightTurn::SelfTest(Check); // S1 TrueForm likewise
 	SoundsSelfTest(Check); // CALICHE-SOUNDS-20261208 likewise
+	S47MidnightTraffic::SelfTest(Check); // S4 TRAFFIC likewise
 }
 bool FS47MidnightStation::ReliefCopyHunts() { return CVarCalicheReliefCopyHunts.GetValueOnGameThread()!=0; }
 bool FS47MidnightStation::ReliefCopyInside() const
@@ -6587,6 +6666,8 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	S.MoveWheel(Dt);
 	S47GasBayDoor::Update(S.M);
 	S.DrivePump(Dt);
+	S.StepTraffic(Dt); // S4 TRAFFIC
+	{ FVector2D Door; if(S.Traffic && !S.Threats && S.Traffic->TakeDriver(Door)) { S.TrafficDoor=Door; Arrive(S.TrafficAppearance,S.TrafficTag,S.TrafficPacket,S.TrafficRows); } }
 	S.BagGroceries(Dt);
 	S.WipeCheckout(Dt);
 	S.Gore.Step(Dt,S.M->Player->Pos,S.M->Player->FloorY,S.ClerkHealth,S.Hand==EHand::Mop ? S.Mop.Get() : nullptr); // S2 GORE
@@ -6697,7 +6778,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 			{
 				S.Visitor=EVisitor::Away; S.ClearCarry();
 				if(S.bCopyLeaving) S.StandCopyWatcher(); // G-01: the copy stays by the hopper with red eyes
-				else { ++S.RoadExits; S.Patron.Remove(); }
+				else { ++S.RoadExits; S.Patron.Remove(); if(S.Traffic) S.Traffic->DriverLeft(); } // S4 TRAFFIC: a local drives off, a copy's car stays
 				if(S.PendingAppearance!=INDEX_NONE) { const int32 A=S.PendingAppearance; S.PendingAppearance=INDEX_NONE; Arrive(A,S.PendingTag,S.PendingPacket,S.PendingShopperRows); }
 			}
 			else if (!Moved && S.Visitor == EVisitor::Waiting)
@@ -6720,7 +6801,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 		FVector2D TurnAt; double TurnYaw=0.;
 		if(S.Turn.TakeHunterRelease(TurnAt,TurnYaw))
 		{
-			S.Alien.At=TurnAt; S.Alien.Yaw=TurnYaw; S47MidnightTurn::Show(S.Alien,true); S.Alien.Draw(S.M->Player,false);
+			S.Alien.At=S.ClearOfCars(TurnAt); S.Alien.Yaw=TurnYaw; S47MidnightTurn::Show(S.Alien,true); // D320: never inside a parked car S.Alien.Draw(S.M->Player,false);
 			// D319: let go inside the shop, it searches from the till as G-07's relief hunter does (shut outer doors never strand it)
 			if(S.Turn.ReleasedFrom()!=S47MidnightTurn::ESite::Bin) { S.Search=AtTill; S.HuntGoal=AtTill; S.AtDoor=2; S.HuntPath.Reset(); S.Repath=0.; }
 		}

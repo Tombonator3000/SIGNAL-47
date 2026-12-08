@@ -179,6 +179,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool GoreProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightGoreTest"));
 	// D319: keeps s47.caliche.Gore at 1 for any route (transform-gore: the skin moment sprays through S2).
 	static const bool GoreOn=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightGoreOn"));
+	// S4 TRAFFIC (s47.caliche.Traffic, round 3), night 1 seed 47: the clean route with the customers arriving by car.
+	static const bool TrafficProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTrafficTest"));
 	static int32 ChainStep=0;
 	static double ChainSince=0.;
 	static TArray<FString> ChainClaims;
@@ -190,7 +192,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	};
 	if (Finished || !M || !M->Flow || !M->UI) return;
 	const double Now = FPlatformTime::Seconds();
-	if (Now - Started > ((OrderDelivery || Legacy) ? 420. : 360.) || Now - LastProgress > 90.) { Fail(TEXT("Timed out awaiting next playable interaction")); return; }
+	// S4 TRAFFIC: the cars take their time (review 8 Dec: the comment had swallowed this check's body, so no route could time out)
+	if (Now - Started > (TrafficProof ? 600. : (OrderDelivery || Legacy) ? 420. : 360.) || Now - LastProgress > 90.) { Fail(TEXT("Timed out awaiting next playable interaction")); return; }
 	// Included inside S47MidnightTest::Step. The normal title action supplies the session.
 	// Drive the walker's usual movement axes and the controller's bound Use and Fire inputs.
 	// S1 TrueForm (-S47MidnightTransformTest, night 5): from the first driver waiting at the till the station's probe plays the turn.
@@ -1037,6 +1040,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// S1 TrueForm (s47.caliche.TrueForm) turns refused copies from night 5 and walks the hunt in at the door; the routes written before
 		// it were measured on D317's walk-out and pavement hunter, so only its own route keeps it on. Set before the shift is built.
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.TrueForm"))) Switch->Set(TransformProof ? 1 : 0);
+		// S4 TRAFFIC (s47.caliche.Traffic): customers arriving by car change every route's timing; only its own route keeps it on.
+		if(IConsoleVariable* Cars=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Traffic"))) Cars->Set(TrafficProof ? 1 : 0);
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
 		if(YardRound && (M->Midnight->Night!=3 || M->Midnight->Seed!=47)) { Fail(TEXT("Refuse round requires night three, seed 47")); return; }
 		if(AisleVisitor && (M->Midnight->Night!=6 || M->Midnight->Seed!=47)) { Fail(TEXT("Door check fixture requires shift six, seed 47")); return; }
@@ -1087,6 +1092,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			TPair<bool,const TCHAR*>(WatcherProof,TEXT("s47.caliche.WatcherNights")),TPair<bool,const TCHAR*>(CarryProof,TEXT("s47.caliche.CarryInjury"))})
 			if(bOwn) { if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Name)) Switch->Set(1); }
 		if((DinerNight || Rating) && M->Midnight->Night!=2) { Fail(TEXT("Diner closure fixture requires shift two")); return; }
+		if(TrafficProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Traffic route requires night one, seed 47")); return; } // S4 TRAFFIC
 		if(Wire && M->Midnight->Night!=12) { Fail(TEXT("County wire fixture requires a shift-12 timecard")); return; }
 		Entered = true;
 		FParse::Value(FCommandLine::Get(), TEXT("S47MidnightShots="), ShotDir);
@@ -1350,6 +1356,23 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		{ Fail(FString::Printf(TEXT("Copy departures: admitted %d, road %d, hopper %d, watchers %d, eyes %d, farthest %.2f m"),Admitted,Road,Bin,Watchers,Eyes,Farthest)); return; }
 		Shot(TEXT("copy-depart-eyes"));
 		Pass(FString::Printf(TEXT("S47 Midnight copy depart PASS: %d served copies stand by the refuse hopper with %d red eyes, farthest %.2f m, %d locals left by the road"),Admitted,Eyes,Farthest,Road));
+		return;
+	}
+	if(TrafficProof && S->Stage==Stage::Close)
+	{
+		// S4 TRAFFIC: every customer came by car; the beams crossed the shop windows; the locals drove off, the copies' cars stand and the
+		// morning's audit note names them. Waits on the closing stage until the last car is gone.
+		int32 Parked=0, DroveOff=0, Standing=0, Sweeps=0, Dark=0, Passed=0;
+		bool bQuiet=false;
+		S->Station->TrafficForTest(Parked,DroveOff,Standing,Sweeps,Dark,Passed,bQuiet);
+		if(!bQuiet) return;
+		const FString Note=S->Station->TrafficAuditNote();
+		if(Parked<FS47MidnightCounter::CustomersPerShift-1 || Sweeps+Dark<Parked-1 || DroveOff+Standing!=Parked || Standing<1 || Dark+Sweeps<1
+			|| Note.Contains(TEXT("Audit note"))!=(Standing>0) || Note.Contains(TEXT("47")))
+		{ Fail(FString::Printf(TEXT("Traffic: parked %d, drove off %d, left %d, sweeps %d, dark %d, note '%s'"),Parked,DroveOff,Standing,Sweeps,Dark,*Note)); return; }
+		Shot(TEXT("traffic-morning"));
+		Pass(FString::Printf(TEXT("S47 Midnight traffic PASS: night %d, %d cars parked, %d swept the shop windows, %d came in dark, %d drove off, %d left standing for the morning, %d passed by; %s"),
+			S->Night,Parked,Sweeps,Dark,DroveOff,Standing,Passed,*Note.Replace(TEXT("\n"),TEXT(" / "))));
 		return;
 	}
 	static bool ReliefSheetOpen=false;

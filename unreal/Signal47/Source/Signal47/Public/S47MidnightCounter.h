@@ -51,6 +51,9 @@ public:
 	FString RosterKey() const;
 	bool BeginCustomer();
 	bool HasCustomer() const { return bAtCounter; }
+	// S2 GORE and S4 TRAFFIC: the customer now at the counter is a copy (a copy walks through blood; their car may carry a tell and
+	// stays behind). In every build (CurrentCopyForTest is test-only, and the shift reads this).
+	bool CurrentIsCopy() const { return bAtCounter && Tickets.IsValidIndex(TicketsClosed) && Tickets[TicketsClosed].Discrepancies != 0; }
 	int32 Completed() const { return TicketsClosed; }
 	int32 EscapedAliens() const { return AliensServed; }
 	int32 WrongRefusals() const { return LocalsRefused; }
@@ -106,8 +109,6 @@ public:
 	// S1 TrueForm: how many of the current copy's tells the clerk has checked (date of birth, key tag, route by question or hand,
 	// collection order, borrowed clothes by face or clothes, the wrong turn). 0 for a local or with no one at the counter.
 	int32 ProvenTells() const;
-	// S2 GORE (D319): the customer at the counter is a copy. In every build (CurrentCopyForTest is test-only, and the shift reads this).
-	bool CurrentIsCopy() const { return bAtCounter && Tickets.IsValidIndex(TicketsClosed) && Tickets[TicketsClosed].Discrepancies != 0; }
 	// s47.caliche.LocalPatience: the current local has run out of patience with the questioning.
 	bool LocalOutOfPatience() const;
 	// Stock rows of display extras a local put back during questioning, once; the shop floor returns them to the shelf.

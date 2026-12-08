@@ -1089,8 +1089,8 @@ void FS47MidnightLink::TestTick(US47Main* M)
 		{
 			// s47.caliche.WholeShop: the county pair test keeps the d312 shop of three grocery rows; set before the shift is built.
 			if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(0);
-			// S1 TrueForm and S2 GORE (D319): written before them; both held at 0 (the walk-out, the pavement hunter, no blood or charge).
-			for(const TCHAR* Off:{TEXT("s47.caliche.TrueForm"),TEXT("s47.caliche.Gore")}) if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Off)) Switch->Set(0);
+			// S1 TrueForm, S2 GORE and S4 TRAFFIC: written before them; all held at 0 (the walk-out, the pavement hunter, no blood or charge, customers on foot).
+			for(const TCHAR* Off:{TEXT("s47.caliche.TrueForm"),TEXT("s47.caliche.Gore"),TEXT("s47.caliche.Traffic")}) if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Off)) Switch->Set(0);
 			if(!M->Flow->SelectMidnightFromTitleForTest()) return;
 		}
 		else if(!M->Flow->SelectCountyDeskFromTitleForTest()) return;

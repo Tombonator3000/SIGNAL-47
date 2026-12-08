@@ -1,6 +1,7 @@
 #include "S47MidnightCounter.h"
 #include "S47MidnightRetail.h"
 #include "S47MidnightReview.h"
+#include "S47MidnightTraffic.h"
 
 #include "Math/RandomStream.h"
 #include "Algo/Count.h"
@@ -658,7 +659,8 @@ FString FS47MidnightCounter::AccountFile(int32 Index) const
 		Owner.Name, Owner.Account, Owner.Birth, *TagShape(Index), *TagStamp(Index), Owner.Dispatch, Owner.Docket, Owner.Clothes, Owner.Face, SignsLeft[Index] ? TEXT("left") : TEXT("right"))
 		+ (IsDeceased(Index) ? TEXT("\nStatus: DECEASED / fuel privileges withdrawn.") : TEXT("\nStatus: ACTIVE"))
 		+ FString::Printf(TEXT("\nFuel card: %s   /   valid through %s"),
-			DutyDate > Through ? TEXT("EXPIRED") : TEXT("CURRENT"), *Through.ToString(TEXT("%Y-%m-%d")));
+			DutyDate > Through ? TEXT("EXPIRED") : TEXT("CURRENT"), *Through.ToString(TEXT("%Y-%m-%d")))
+		+ S47MidnightTraffic::FileLine(Index); // S4 TRAFFIC: the account's car and plate (nothing with the switch off)
 }
 
 bool FS47MidnightCounter::PaperPermit() const

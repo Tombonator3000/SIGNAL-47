@@ -89,6 +89,8 @@ ROUTES = {
     "brace-hide-on": (1, ["BraceTest", "HideOn"], "S47 Midnight PASS: breach, interrupted fitting preserved material, one repair, two tracker impacts, reopened entry"),
     # S2 GORE (round 3, s47.caliche.Gore): blood at the till, two strikes, the trail the hunter can follow, half mopped, the cleaning charge.
     "gore": (1, ["GoreTest"], "S47 Midnight PASS: gore shots, strikes, trail"),
+    # S4 TRAFFIC (round 3, 8 Dec): s47.caliche.Traffic, the clean night one with every customer arriving by car; every other route holds it at 0.
+    "traffic": (1, ["TrafficTest"], "S47 Midnight traffic PASS:"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {

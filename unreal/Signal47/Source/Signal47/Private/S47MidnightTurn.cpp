@@ -506,7 +506,11 @@ void FS47MidnightTurn::Leave()
 	{
 		if (Ctx.Path) Route = Ctx.Path(At, Ctx.Pavement);
 		if (Route.IsEmpty()) Route.Add(Ctx.Pavement);
-		Route.Add(Ctx.Pavement + (Ctx.Pavement - Ctx.DoorOutside).GetSafeNormal() * 10.);
+		// D320: out past the pavement, round a parked customer's car rather than into it (S4 TRAFFIC; nothing changes without cars)
+		FVector2D Away = Ctx.Pavement + (Ctx.Pavement - Ctx.DoorOutside).GetSafeNormal() * 10.;
+		TArray<FVector2D> Out;
+		if (Ctx.Clear) { Away = Ctx.Clear(Away); if (Ctx.Path) Out = Ctx.Path(Ctx.Pavement, Away); } // (bound only with the cars on)
+		if (Out.IsEmpty()) Route.Add(Away); else Route.Append(Out);
 		if (!AS47Props::IsDoorOpen(TEXT("gasDoor"))) AS47Props::UseDoor(TEXT("gasDoor"));
 		if (Ctx.Say && RecoilLeft <= 0.) Ctx.Say(TEXT("It goes for the door on all its new length."));
 	}
