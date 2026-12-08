@@ -319,15 +319,26 @@ void FS47MidnightBackrooms::DressParts()
 	{
 		const int32 Old=Parts.Num(), G=Dress.Group();
 		int32 Made=0;
-		if(PlaceItems(TEXT("parts-"),G,Made))
+		// the shared items carry the swap (their first, the north shelving, is the key); the d319 layout's own items follow
+		int32 Own=0;
+		if(DressPartsShared(G,Made))
 		{
+			PlaceItems(TEXT("parts-"),G,Own);
+			Made+=Own;
 			for(int32 I=PartsFrom;I<Old;++I) if(auto* C=Parts[I].Get()) Dress.Old(G,C,false); // (gone from sight's and shots' way too: the shelving stands elsewhere)
 			Dress.OldRect(G,ShelfId); Dress.OldRect(G,IslandId);
 			// the returns keep their label, now on the stocked shelf's end by door 6
-			Sign(TEXT("CORE RETURNS"),{7972.40,Bay+2.40,2081.52},180,7.f);
+			Sign(TEXT("CORE RETURNS"),{7972.44,Bay+2.40,2081.52},180,7.f); // (on the fitted stocked shelf's face, x 7972.47)
 			if(auto* Label=Parts.Last().Get()) Dress.New(G,Label);
 		}
 	}
+}
+UStaticMeshComponent* FS47MidnightBackrooms::DressPartsShared(int32 Group,int32& Made)
+{
+	// BACKROOMS-3A: the parts room's dressing both layouts keep (S47MidnightDressing pshared-: the shelving on the staff room's two rack
+	// footprints, its goods, the south wall's extinguisher, the joists and the conduit), as new parts of Group in Dress; returns the north
+	// shelving (null: nothing placed, the meshes are not here). The staff room (s47.look.StaffRoom) calls it for its own group.
+	return PlaceItems(TEXT("pshared-"),Group,Made);
 }
 void FS47MidnightBackrooms::Cubicle(int32 I)
 {

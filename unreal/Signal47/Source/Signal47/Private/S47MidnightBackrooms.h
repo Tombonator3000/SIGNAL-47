@@ -151,6 +151,9 @@ private:
 	TArray<TStrongObjectPtr<UMaterialInterface>> SurfaceMaterials;
 	TWeakObjectPtr<UPointLightComponent> ReceivingLampNew;
 	UStaticMeshComponent* PlaceItems(const TCHAR* Prefix,int32 Group,int32& Made);
+	// BACKROOMS-3A: the parts room's items both layouts keep (pshared-), placed as new parts of Group in Dress; DressParts (d319's layout)
+	// and the staff room's (claude/staffroom-20261208) both call it; returns the key (the north shelving) or null when nothing was placed
+	UStaticMeshComponent* DressPartsShared(int32 Group,int32& Made);
 	void DressTube(ERoom Room,const FVector& At,double Reach,UStaticMeshComponent* OldBox,UStaticMeshComponent* OldLens,UPointLightComponent* OldLight);
 	void DressSurface(UStaticMeshComponent* C,const FVector& At,const FVector& Size,const TCHAR* Material);
 	void Dress3A(UStaticMeshComponent* DoorBox);
