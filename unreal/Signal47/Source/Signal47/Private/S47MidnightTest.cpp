@@ -229,6 +229,21 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			return;
 		}
 	}
+	// S3 Odd (-S47MidnightOddTest, seed 47; night 3 the small one in the shirt, 5 the singer, 9 the hairy one): from the first driver at
+	// the till the probe forces the night's guest, meets it as the clerk would and reads back the consequence.
+	static const bool OddProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightOddTest"));
+	static bool bOddProbe=false;
+	if(OddProof && Entered && M->Midnight && M->Midnight->Station)
+	{
+		if(!bOddProbe && M->Midnight->Station->AtCounter()) bOddProbe=true;
+		if(bOddProbe)
+		{
+			LastProgress=Now;
+			if(M->UI->Modal()) M->UI->Close();
+			M->Midnight->Station->ProbeOddForTest();
+			return;
+		}
+	}
 	if(Entered && M->Midnight && M->Midnight->Counter->Completed()>0 && FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTallClerkTest")))
 	{
 		const auto Shift=M->Midnight;
@@ -1095,9 +1110,14 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// S6 Glimpses (s47.caliche.Glimpses) moves the hunt's start and puts figures on CAM 01 and outside; the routes written before it
 		// hold it at 0, its own routes (with TrueForm on, so the glimpse names the hunter) at 1.
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Glimpses"))) Switch->Set(GlimpseProof ? 1 : 0);
+		// S3 Odd (s47.caliche.OddVisitors) puts guests at the till, holds the queue and the hunt's warning, and takes the clerk's pistol
+		// shot; the routes written before it hold it at 0, its own routes at 1 (with S4's cars, which bring the singer).
+		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.OddVisitors"))) Switch->Set(OddProof ? 1 : 0);
+		if(OddProof) { if(IConsoleVariable* Cars=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Traffic"))) Cars->Set(1); }
 		// D320 night-all: everything on, as the game ships it.
 		if(NightAllProof)
-			for(const TCHAR* On:{TEXT("s47.caliche.TrueForm"),TEXT("s47.caliche.Gore"),TEXT("s47.caliche.Traffic"),TEXT("s47.caliche.Restless"),TEXT("s47.caliche.WholeShop"),TEXT("s47.caliche.Glimpses")})
+			for(const TCHAR* On:{TEXT("s47.caliche.TrueForm"),TEXT("s47.caliche.Gore"),TEXT("s47.caliche.Traffic"),TEXT("s47.caliche.Restless"),TEXT("s47.caliche.WholeShop"),TEXT("s47.caliche.Glimpses"),
+				TEXT("s47.caliche.OddVisitors")}) // S3 Odd
 				if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(On)) Switch->Set(1);
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
 		if(YardRound && (M->Midnight->Night!=3 || M->Midnight->Seed!=47)) { Fail(TEXT("Refuse round requires night three, seed 47")); return; }
@@ -1134,6 +1154,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(RestlessProof && (M->Midnight->Night!=2 || M->Midnight->Seed!=47)) { Fail(TEXT("Restless route requires night two, seed 47")); return; }
 		if(NightAllProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47)) { Fail(TEXT("Night-all route requires night five, seed 47")); return; } // D320
 		if(GlimpseProof && M->Midnight->Seed!=47) { Fail(TEXT("Glimpse routes require seed 47")); return; }
+		if(OddProof && (M->Midnight->Seed!=47 || M->Midnight->Night<3)) { Fail(TEXT("Odd visitor routes require seed 47, night 3 or later")); return; } // S3 Odd
 		// G-13 (s47.caliche.ContractEnding): the roster route signs night 13 and expects overtime after it, so it holds the ending at 0.
 		// The ending routes run with the ending and the parts of the record it reads switched on.
 		if(Roster) { if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.ContractEnding"))) Switch->Set(0); }

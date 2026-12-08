@@ -106,6 +106,7 @@ public:
 	// (up to Expire), and walks through the beam.
 	void HeadlightsSweep(const FVector2D& From, const FVector2D& Dir);
 	bool SeenTonight() const { return bSeen; }
+	bool Busy() const { return Phase == EPhase::Showing || Phase == EPhase::Leaving; } // S3 Odd: a glimpse is out now (no odd visitor then)
 	int32 ShownTonight() const { return Shown; } // D321: glimpses put up tonight (seen or not)
 	// The hunt starts: where the last seen glimpse was (false: none seen, bMayStart false (another start stands: G-07, G-05, G-03, the
 	// finale, a shared shift), no path from there, or an inside start within MinInsideGap of Clerk). Nothing more shows tonight.
