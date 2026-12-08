@@ -83,7 +83,7 @@ namespace
 		Part->RegisterComponent();
 		return Part;
 	}
-	UMaterialInstanceDynamic* Paint(UMaterialInterface* Base,AS47Web* World,const FLinearColor& Colour,float Roughness)
+	UMaterialInstanceDynamic* UnitPaint(UMaterialInterface* Base,AS47Web* World,const FLinearColor& Colour,float Roughness)
 	{
 		auto* Mid=UMaterialInstanceDynamic::Create(Base,World);
 		Mid->SetVectorParameterValue(TEXT("Color"),Colour);
@@ -171,10 +171,10 @@ void FS47MidnightStoreLook::BuildUnits(AS47Web* World,UStaticMesh* Cube,UMateria
 	auto* Cylinder=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	UStaticMesh* Modelled=ModelledUnit ? S47MidnightDressing::Mesh(ModelledUnit) : nullptr;
 	if(!Cylinder && !Modelled) return;
-	auto* Housing=Paint(Base,World,FLinearColor(.56f,.54f,.48f),.55f);
-	auto* Pipe=Paint(Base,World,FLinearColor(.22f,.23f,.23f),.4f);
-	auto* Slot=Paint(Base,World,FLinearColor(.02f,.02f,.02f),.7f);
-	auto* Charge=Paint(Base,World,FLinearColor(.25f,.015f,.008f),.3f);
+	auto* Housing=UnitPaint(Base,World,FLinearColor(.56f,.54f,.48f),.55f);
+	auto* Pipe=UnitPaint(Base,World,FLinearColor(.22f,.23f,.23f),.4f);
+	auto* Slot=UnitPaint(Base,World,FLinearColor(.02f,.02f,.02f),.7f);
+	auto* Charge=UnitPaint(Base,World,FLinearColor(.25f,.015f,.008f),.3f);
 	Charge->SetVectorParameterValue(TEXT("Emissive"),FLinearColor(1.f,.08f,.03f));
 	Charge->SetScalarParameterValue(TEXT("EmissivePower"),2.5f);
 	ChargeLamp=Charge;
