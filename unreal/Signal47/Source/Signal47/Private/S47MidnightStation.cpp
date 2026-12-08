@@ -62,6 +62,7 @@
 #include "S47MidnightRestless.h" // S5 Restless
 #include "S47MidnightGlimpse.h" // S6 Glimpses
 #include "S47MidnightOdd.h" // S3 Odd
+#include "S47MidnightStaffRoom.h" // STAFF ROOM
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MidnightStation, Log, All);
@@ -1114,6 +1115,7 @@ struct FS47MidnightStation::FState
 	}
 	// S3 Odd (S47MidnightOdd, s47.caliche.OddVisitors): the odd visitors; bound at clock-in.
 	FS47MidnightOdd Odd;
+	FS47MidnightStaffRoom StaffRoom; // STAFF ROOM (S47MidnightStaffRoom.h, s47.caliche.StaffRoom): the staff room in the parts room
 	void BindOdd()
 	{
 		FS47MidnightOdd::FContext C;
@@ -2812,6 +2814,7 @@ struct FS47MidnightStation::FState
 		if(bPowered!=CircuitOut) return;
 		CircuitOut=!bPowered;
 		Backrooms.Power(bPowered);
+		StaffRoom.Power(bPowered); // STAFF ROOM
 		if(bLive) StoreLook.SetPower(M,bPowered);
 		if(ScannerBeam.IsValid()) ScannerBeam->SetVisibility(bPowered);
 		if(ScannerBeamLift.IsValid()) ScannerBeamLift->SetVisibility(bPowered);
@@ -3981,6 +3984,7 @@ struct FS47MidnightStation::FState
 	{
 		if(Crew.Active && Crew.Clerk[Which].Condition!=ES47ClerkCondition::Working) return false;
 		if(Which ? (!RemotePresent || FPlatformTime::Seconds()-RemoteUpdate>.7) : InVent) return false;
+		if(!Which && StaffRoom.InLocker()) return false; // STAFF ROOM: shut in the end locker
 		const auto To=CrewPosition(Which)-Alien.At;
 		const double Radians=FMath::DegreesToRadians(Alien.Yaw);
 		const bool Facing=FVector2D::DotProduct(To.GetSafeNormal(),{FMath::Cos(Radians),FMath::Sin(Radians)})>-.2;
@@ -4289,6 +4293,7 @@ struct FS47MidnightStation::FState
 		Turn.Clear(); // S1 TrueForm
 		Glimpse.Clear(); // S6 Glimpses
 		Odd.Clear(); // S3 Odd
+		StaffRoom.Stop(); // STAFF ROOM
 		Backrooms.Stop();
 		if(InVent) SetVent(false);
 		if(IsValid(M) && M->Web) M->Web->CollidersMutable(TEXT("road")).RemoveAll([](const FS47Rect& B){return B.Id==TEXT("midnight:shop-air-intake") || B.Id==TEXT("midnight:morning-ride");});
@@ -4432,6 +4437,7 @@ void FS47MidnightStation::Start()
 	S.Front(true);
 	S47GasBayDoor::SetOpen(true,true);
 	S.Backrooms.Start(M);
+	S.StaffRoom.Start(M); // STAFF ROOM: after the back rooms (it uses their west wall and parts room); the shift puts the clerk at its clock
 	M->Player->Place(Marks[0].Stand.X,Marks[0].Stand.Z,0);
 	S.Carton=S.Prop(TEXT("/Game/Licensed/CosmosShop/Hospital/Meshes/SM_CardboardBox03"), {Marks[1].Aim.X,ShopFloor,Marks[1].Aim.Z},{43,37,39});
 	if (S.Carton.IsValid()) S.CartonHome=S.Carton->GetComponentTransform();
@@ -6260,6 +6266,7 @@ FString FS47MidnightStation::Prompt() const
 	if(!SectionWork.IsEmpty()) return SectionWork;
 	const FString Brace=S.BracePrompt();
 	if(!Brace.IsEmpty()) return Brace;
+	if(const FString Staff=S.StaffRoom.Prompt(S.Threats>0,S.HideActive() && S.Hand==EHand::Empty); !Staff.IsEmpty()) return Staff; // STAFF ROOM: read, hide, look out
 	const FString Light=S.Backrooms.LightPrompt();
 	if(!Light.IsEmpty()) return Light;
 	const FString Washroom=S.Backrooms.DoorPrompt();
@@ -6348,6 +6355,7 @@ bool FS47MidnightStation::Use()
 	if(Action.IsEmpty()) return false;
 	if(Action==S.DropLabel()) return S.SetBoxDown();
 	if(Action==S.SectionPrompt()) return S.UseSection();
+	if(Action==S.StaffRoom.Prompt(S.Threats>0,S.HideActive() && S.Hand==EHand::Empty) && S.StaffRoom.Use(S.Threats>0,S.HideActive() && S.Hand==EHand::Empty)) return true; // STAFF ROOM
 	if(S.Backrooms.UseLightSwitch() || S.UseBrace()) return true;
 	const bool WithPartner=S.Partner.Root.IsValid() || S.Partner.Static.IsValid();
 	if(S.Backrooms.UseDoor(WithPartner ? TOptional<FVector2D>(S.Partner.At) : TOptional<FVector2D>()))
@@ -7001,6 +7009,7 @@ void FS47MidnightStation::HuntChainSelfTest(TFunctionRef<void(bool,const FString
 	FS47MidnightRestless::SelfTest(Check); // S5 Restless
 	S47MidnightGlimpse::SelfTest(Check); // S6 Glimpses
 	S47MidnightOdd::SelfTest(Check); // S3 Odd
+	S47MidnightStaffRoom::SelfTest(Check); // STAFF ROOM
 }
 void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 {
@@ -7180,6 +7189,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 		if(S.Hand==EHand::Sensor) { S.Hand=EHand::Empty; S.SensorPlace=ESensorPlace::Rack; S.SetSensorAt(SensorRack); }
 		S.Threats=0; if(S.Brace==FState::EBrace::Fastened) S.BraceDoorOpen(true); S.ClearBrace(); S.Alien.Remove(); S.Leaper.Remove(); S.Say(TEXT("The footfalls recede beyond the pump island.")); 
 		S.ClearHide(false); // s47.caliche.HideRooms: the round ends with the hunt; a latched clerk lifts the latch to leave
+		S.StaffRoom.HuntEnds(); // STAFF ROOM
 		return;
 	}
 	FVector2D Player=XZ(S.M->Player->Pos);
@@ -7202,6 +7212,22 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	// s47.caliche.HideRooms: at a back door it opens, listens or knocks; while it does, it does not walk.
 	const bool bHide=S.HideActive();
 	if(bHide) { S.ClerkPace=Pace; if(S.StepHideRooms(Dt)) { S.Footsteps.Fade(Dt); return; } }
+	// STAFF ROOM: the end locker by the hide rooms' rules (no latch): at its front it tries the door or listens and moves on.
+	if(bHide)
+	{
+		double LockerYaw=S.Alien.Yaw;
+		switch(S.StaffRoom.StepHunter(Dt,S.Alien.At,S.HideNow-S.LastSightAt,S.LastSightPos,LockerYaw))
+		{
+		case FS47MidnightStaffRoom::EHunter::Busy: S.Alien.Yaw=LockerYaw; S.Alien.Draw(S.M->Player,false); S.Footsteps.Fade(Dt); return;
+		case FS47MidnightStaffRoom::EHunter::Found:
+			S.HasLast=true; S.LastSeen=XZ(S.M->Player->Pos); S.Lost=0.; ++S.HideFound;
+			S.Strike(25,TEXT("The locker door is torn open. Cold fingers drag you out by the collar."));
+			S.TrackerRecovery=FMath::Max(S.TrackerRecovery,FS47MidnightHide::BreakStun);
+			if(S.Caught) return;
+			break;
+		case FS47MidnightStaffRoom::EHunter::None: break;
+		}
+	}
 	const FVector Origin=S47Three::ToUE(S.Alien.At.X,Y+1.55,S.Alien.At.Y);
 	const bool LocalSeen=S.SeesClerk(0,Origin);
 	const bool ReliefSeen=S.Crew.Active && S.SeesClerk(1,Origin);

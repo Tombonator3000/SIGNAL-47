@@ -6,6 +6,7 @@
 #include "S47Audio.h"
 #include "S47Main.h"
 #include "S47MidnightStation.h"
+#include "S47MidnightStaffRoom.h" // STAFF ROOM
 #include "S47Props.h"
 #include "S47CalicheLift.h"
 #include "S47ThreatNavigation.h"
@@ -812,7 +813,14 @@ void FS47MidnightBackrooms::BuildRear()
 	Shell(Rear,Join,North-.17,North,BayCoping,TEXT("Block"));
 	Shell(Rear,Rear+.16,South+.17,2075.25,ShopCoping,TEXT("Stucco"));
 	Shell(Rear,Rear+.16,2076.75,Divide,ShopCoping,TEXT("Stucco"));
-	Shell(Rear,Rear+.16,Divide,North-.17,BayCoping,TEXT("Block"));
+	// STAFF ROOM (S47MidnightStaffRoom.h): the staff-room window cuts the parts room's west wall; with the switch off the one piece as before.
+	if(S47MidnightStaffRoom::On())
+	{
+		for(const auto& Piece:S47MidnightStaffRoom::WestWallPieces(4.05,BayCoping))
+			Box({Rear+.08,(Piece.Bottom+Piece.Top)*.5,(Piece.Z0+Piece.Z1)*.5},{.16,Piece.Top-Piece.Bottom,Piece.Z1-Piece.Z0},TEXT("Block"),true);
+		Block(Rear,Rear+.16,Divide,North-.17,Tag);
+	}
+	else Shell(Rear,Rear+.16,Divide,North-.17,BayCoping,TEXT("Block"));
 	Box({(Rear+Join)*.5,ShopRoof-.077,(South+Divide)*.5},{Join-Rear,.154,Divide-South},TEXT("Roof"),true);
 	Box({(Rear+Join)*.5,BayRoof-.077,(Divide+North)*.5},{Join-Rear,.154,North-Divide},TEXT("Roof"),true);
 	Box({(Rear+Join)*.5,(ShopRoof+BayCoping)*.5,Divide+.05},{Join-Rear,BayCoping-ShopRoof,.16},TEXT("Block"),true);
@@ -940,7 +948,7 @@ void FS47MidnightBackrooms::BuildRear()
 			C->SetWorldLocation(S47Three::ToUE(At)-FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z)*Scale);
 		}
 	}
-	DressParts();
+	if(!S47MidnightStaffRoom::On()) DressParts(); // STAFF ROOM: with the switch on the staff room builds the parts room (lockers, staff side, parts store)
 }
 
 void FS47MidnightBackrooms::Start(US47Main* Owner)
