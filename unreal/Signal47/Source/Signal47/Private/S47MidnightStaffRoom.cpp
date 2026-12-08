@@ -830,7 +830,7 @@ void S47MidnightStaffRoom::BuildRoom(const FBuilder& B)
 	TArray<USceneComponent*> GClockText; // (MODELS5: the old racks' IN and OUT go with them; PUNCH IN / PUNCH OUT stays over the clock)
 	GClockText.Add(LabelOf(B, TEXT("IN"), { 7969.22, F + 1.55, 2081.13 }, 180, 4.f));
 	GClockText.Add(LabelOf(B, TEXT("OUT"), { 7969.22, F + 1.55, 2081.78 }, 180, 4.f));
-	B.Label(TEXT("PUNCH  IN  /  PUNCH  OUT"), { 7969.24, F + 1.78, 2081.45 }, 180, 4.5f);
+	B.Label(TEXT("PUNCH IN / PUNCH OUT"), { RowX0 - .006, F + 2.02, ClockZ }, 180, 3.8f);
 	RoomState.H.Card = Box({ 7969.20, F + 1.40, 2081.78 }, { .01, .18, .09 }, TEXT("PaintCream"));
 	PoseCard(false);
 
