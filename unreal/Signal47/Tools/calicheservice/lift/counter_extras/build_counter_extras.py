@@ -273,8 +273,10 @@ def assign_box_uv_region(mesh, u0, v0, u1, v1, flip_pos_y=False):
         ia, ib = ((0, 2) if ax == 1 else (1, 2) if ax == 0 else (0, 1))
         for loop in f.loops:
             s = (loop.vert.co[ia] - lo[ia]) / span[ia]
-            if flip_pos_y and ax == 1 and f.normal[1] > 0:
-                s = 1.0 - s
+            if flip_pos_y and ax == 1:
+                cy = sum(v.co.y for v in f.verts) / max(len(f.verts), 1)
+                if cy > 0.0:
+                    s = 1.0 - s
             t = (loop.vert.co[ib] - lo[ib]) / span[ib]
             loop[uv].uv = (u0 + s * (u1 - u0), v0 + t * (v1 - v0))
     bm.to_mesh(mesh)
@@ -407,25 +409,34 @@ def build_waste_sack(mat):
 
 
 def build_check_fuel_note(mat):
-    """Gently curled yellowed paper note (34 x 2 x 26 cm UE) facing +/-Y."""
+    """Curled yellowed paper note (34 x 2 x 26 cm UE) facing +/-Y cleanly."""
     bm = bmesh.new()
     nx, nz = 12, 10
     w, h = 0.34, 0.26
-    grid = []
+    front, back = [], []
     for iz in range(nz + 1):
         tz = iz / nz
-        row = []
+        rf, rb = [], []
         for ix in range(nx + 1):
             tx = ix / nx
             x = (tx - 0.5) * w
             z = tz * h
-            curl = 0.012 * ((1.0 - tz) ** 1.8) + 0.003 * math.sin(tx * math.pi) * math.sin(tz * math.pi)
-            row.append(bm.verts.new((x, curl, z)))
-        grid.append(row)
+            curl = 0.004 * ((1.0 - tz) ** 1.6) + 0.002 * math.sin(tx * math.pi)
+            rf.append(bm.verts.new((x, curl - 0.008, z)))
+            rb.append(bm.verts.new((x, curl + 0.008, z)))
+        front.append(rf)
+        back.append(rb)
     for iz in range(nz):
         for ix in range(nx):
-            bm.faces.new((grid[iz][ix], grid[iz][ix + 1], grid[iz + 1][ix + 1], grid[iz + 1][ix]))
-    bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.004)
+            bm.faces.new((front[iz][ix], front[iz][ix + 1], front[iz + 1][ix + 1], front[iz + 1][ix]))
+            bm.faces.new((back[iz][ix], back[iz + 1][ix], back[iz + 1][ix + 1], back[iz][ix + 1]))
+    # Stitch outer rim cleanly
+    for ix in range(nx):
+        bm.faces.new((front[0][ix], back[0][ix], back[0][ix + 1], front[0][ix + 1]))
+        bm.faces.new((front[nz][ix], front[nz][ix + 1], back[nz][ix + 1], back[nz][ix]))
+    for iz in range(nz):
+        bm.faces.new((front[iz][0], front[iz + 1][0], back[iz + 1][0], back[iz][0]))
+        bm.faces.new((front[iz][nx], back[iz][nx], back[iz + 1][nx], front[iz + 1][nx]))
     return finalize_object("SM_CalicheLift_CheckFuelNote", bm, mat, (0.01, 0.02, 0.35, 0.48), exact_size_m=(0.34, 0.02, 0.26), smooth_angle_deg=25.0, flip_pos_y=True)
 
 
@@ -621,11 +632,12 @@ def main():
         build_shell_plinth(mat_s),
         build_shell_east_window_band(mat_s),
     ]
+    render_cycles_preview(list(objs), PREVIEW_PNG)
+    print("PREVIEW_RENDERED", PREVIEW_PNG, flush=True)
     for ob in objs:
+        ob.location = Vector((0.0, 0.0, 0.0))
         export_with_lod1(ob, OUT_DIR, lod_ratio=0.5)
         print("EXPORTED", ob.name, len(ob.data.polygons), "tris/polys", flush=True)
-    render_cycles_preview(objs, PREVIEW_PNG)
-    print("PREVIEW_RENDERED", PREVIEW_PNG, flush=True)
 
 
 if __name__ == "__main__":
