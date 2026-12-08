@@ -2346,6 +2346,8 @@ struct FS47MidnightStation::FState
 	FString LastWin;
 	void UpdatePrizePlate()
 	{
+		// ONE-STATION: the static wheel outside the Night Shift shows the club's standing plate, no wallet and no pins
+		if (PrizePlate.IsValid() && bDressOnly) { PrizePlate->SetText(FText::FromString(TEXT("5 TOKENS / SPIN\nCALICHE SERVICE CLUB"))); return; }
 		if (PrizePlate.IsValid()) PrizePlate->SetText(FText::FromString(FString::Printf(
 			TEXT("5 TOKENS / SPIN    WALLET %d\n%s"),Tokens,
 			Pins==3 ? TEXT("PINS: ROADRUNNER + STAR") : Pins==1 ? TEXT("PIN: ROADRUNNER") : Pins==2 ? TEXT("PIN: STAR") : TEXT("CALICHE SERVICE CLUB"))));
@@ -2442,10 +2444,12 @@ struct FS47MidnightStation::FState
 		Type->SetWorldSize(3.8f);
 		Type->SetHorizontalAlignment(EHTA_Center);
 		Type->SetTextRenderColor(FColor(39,30,22));
-		Type->SetText(FText::FromString(FString::Printf(TEXT("CALICHE MOTOR SERVICE\nNIGHT DESK\n\n%s\n\nMANAGER'S ORDERS"),*FS47MidnightStation::RosterHeading(RosterNight))));
+		// ONE-STATION: outside the Night Shift the board's standing heading only, no contract or night count
+		Type->SetText(FText::FromString(bDressOnly ? FString(TEXT("CALICHE MOTOR SERVICE\nNIGHT DESK\n\nMANAGER'S ORDERS"))
+			: FString::Printf(TEXT("CALICHE MOTOR SERVICE\nNIGHT DESK\n\n%s\n\nMANAGER'S ORDERS"),*FS47MidnightStation::RosterHeading(RosterNight))));
 		Type->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		BoardParts.Add(Type);
-		if (RosterNight == 2)
+		if (RosterNight == 2 && !bDressOnly)
 		{
 			// The folded late edition hangs beside the official shift orders with its front page out.
 			const FVector Face = DinerPaper.Aim;
