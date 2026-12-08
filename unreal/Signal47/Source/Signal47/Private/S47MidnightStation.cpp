@@ -7160,7 +7160,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	if(S.On && S.Caught && Dt>0) S.Turn.Step(Dt); // S1 TrueForm (D319): the moment finishes (light, view) with the clerk down
 	if(!S.On || Dt<=0 || !IsValid(S.M) || !S.M->Player || S.Caught) return;
 	S.Backrooms.SetLatchAllowed(S.HideActive()); // s47.caliche.HideRooms: the washroom latch (cleared with the switch off or a partner on)
-	S.StaffRoom.Step(S.HideActive()); // STAFF ROOM: out of the end locker when the hide rooms go off or the clerk walks out
+	S.StaffRoom.Step(S.HideActive(),Dt); // STAFF ROOM: out of the end locker when the hide rooms go off or the clerk walks out
 	S.StepExtraClerk(Dt);
 	S.StepDouble(Dt); S.StepBin(Dt);
 	S.StepCopyWatchers(Dt);
@@ -8459,7 +8459,7 @@ void FS47MidnightStation::ProbeDeathAnimForTest()
 		if(Aim(XZ(SidearmMark.Stand),SidearmMark.Aim) && SidearmInReach() && Clerk->OnUse)
 		{
 			Clerk->OnUse(TEXT("midnight:station"));
-			if(!Armed()) { End(false,TEXT("could not take up the station pistol")); return; }
+			if(!Armed()) { End(false,FString::Printf(TEXT("could not take up the station pistol at stage Arm (prompt '%s', hand %d, carrying a body %d)"),S.M->Midnight ? *S.M->Midnight->Prompt() : TEXT(""),int32(S.Hand),int32(S.Gore.CarryingBody()))); return; }
 			Stage=EProbe::Shoot;
 		}
 		break;

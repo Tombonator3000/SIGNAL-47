@@ -234,11 +234,15 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			return;
 		}
 	}
-	// DEATHANIM (-S47MidnightDeathAnimTest, night 1): from the first driver at the till the station's probe shoots, watches the fall and the flinch.
+	// DEATHANIM (-S47MidnightDeathAnimTest, night 1): from the first driver at the till after the first ticket closed (the pistol's seal)
+	// the station's probe shoots, watches the fall and the flinch.
 	static bool bDeathProbe=false;
 	if(DeathAnimProof && Entered && M->Midnight && M->Midnight->Station)
 	{
-		if(!bDeathProbe && M->Midnight->Station->AtCounter()) bDeathProbe=true;
+		// D320 run 1: the probe took the first driver and pressed at the tray, but on night 1 the pistol stays sealed until the first
+		// ticket closes (FS47MidnightShift::Use, "The first customer's receipt releases the station pistol."); the harness serves the
+		// first customer as a clerk would, and the probe takes the next driver at the till.
+		if(!bDeathProbe && M->Midnight->Station->AtCounter() && M->Midnight->Counter && M->Midnight->Counter->Completed()>0) bDeathProbe=true;
 		if(bDeathProbe)
 		{
 			LastProgress=Now;
