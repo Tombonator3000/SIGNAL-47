@@ -1091,7 +1091,10 @@ struct FS47MidnightStation::FState
 	{
 		FS47MidnightGlimpse::FContext C;
 		C.M=M; C.Floor=ShopFloor; C.WindowSpot=FS47MidnightStation::WatcherSpot(2,false); C.AisleSpot={7976.3,2074.05};
-		C.BehindSpot=DoubleCounterSpot(); C.TerminalStand=XZ(TerminalMark.Stand); C.BayInside=BayInside; C.DoorOutside=DoorOutside; C.AtTill=AtTill;
+		// D319 fix: CAM 01 looks over the cigarette canopy on the long counter (FLO+2.06..2.44, x 7979.2..7980.0, z 2071.3..2075.3);
+		// at the double's spot 7981.45,2072.80 it showed a body only from 0.5 to 1.6 m. Here, 0.6 m in from the counter's back and 1.5 m
+		// behind the clerk at the terminal, CAM 01 shows it from 0.8 to 1.8 m (feet hidden by the counter, the canopy over its head).
+		C.BehindSpot={7980.60,2072.20}; C.TerminalStand=XZ(TerminalMark.Stand); C.BayInside=BayInside; C.DoorOutside=DoorOutside; C.AtTill=AtTill;
 		C.SalesCamera=S47MidnightWatch::Cameras[0].Mount; C.IslandX=IslandX; C.ParkZ=ParkZ;
 		// Review 8 Dec: never stacked on the hunt's warning (SensorReady from the closing gate), the closing (the day driver's car), the
 		// tall clerk at any stage, the relief sign-in, the payroll visit or the finale.
