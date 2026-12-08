@@ -103,6 +103,9 @@ public:
 	bool DinerClaimHeard() const;
 	FString InterviewReply(ES47MidnightAction Action) const;
 	int32 DistinctDriverChecks() const { return DriverChecks.Num(); }
+	// S1 TrueForm: how many of the current copy's tells the clerk has checked (date of birth, key tag, route by question or hand,
+	// collection order, borrowed clothes by face or clothes, the wrong turn). 0 for a local or with no one at the counter.
+	int32 ProvenTells() const;
 	// s47.caliche.LocalPatience: the current local has run out of patience with the questioning.
 	bool LocalOutOfPatience() const;
 	// Stock rows of display extras a local put back during questioning, once; the shop floor returns them to the shelf.

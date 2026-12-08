@@ -1180,6 +1180,8 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 	const int32 PriorChecks = Counter->DistinctDriverChecks();
 	const int32 PriorAlienStops = Counter->AliensStopped();
 	const int32 PriorEscaped = Counter->EscapedAliens();
+	// S1 TrueForm (s47.caliche.TrueForm): the copy's tells the clerk checked, read before a refusal closes the ticket (0 for a local).
+	const int32 TurnProven = Action==A::Refuse ? Counter->ProvenTells() : 0;
 	const FString Itemized = Action==A::Serve ? Counter->RegisterLines() : FString();
 	const bool Used = ProductSlot != INDEX_NONE && Action==ES47MidnightAction::Scan
 		? Counter->ScanSlot(ProductSlot) : Counter->Choose(Action);
@@ -1240,6 +1242,7 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 	if (Action==A::Serve && Counter->EscapedAliens()>PriorEscaped && CVarCopyLeavesWrong.GetValueOnGameThread()!=0)
 		Departure=ES47CheckoutDeparture::ServedCopy;
 	Station->Depart(Departure);
+	if (Departure==ES47CheckoutDeparture::WalkOut && TurnProven>0) Station->TurnAtTill(Night, TurnProven); // S1 TrueForm
 	const int32 Done = Counter->Completed();
 	if(Done==Visits) Station->AdvancePayrollVisit(Done);
 	if(M->CountyLink) M->CountyLink->CloseTicket(Done,Counter->Summary(),Counter->SalesCents());
@@ -2059,7 +2062,7 @@ void FS47MidnightShift::Step(double Dt)
 			SpeakCurrentLine();
 		}
 	}
-	if ((Stage == EStage::BetweenVisits && !Station->ShopPowerOut() && !Pests->OccupiesQueue()) || Stage == EStage::Prepare)
+	if ((Stage == EStage::BetweenVisits && !Station->ShopPowerOut() && !Pests->OccupiesQueue() && !Station->TurnHoldsQueue()) || Stage == EStage::Prepare) // S1 TrueForm: the queue waits for the form to leave
 	{
 		Remaining -= Dt;
 		if (Remaining <= 0.)

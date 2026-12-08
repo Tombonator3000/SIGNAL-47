@@ -82,6 +82,8 @@ ROUTES = {
     # Review 8 Dec: three older hunt routes with HideRooms left at its default 1 (they hold it at 0 otherwise).
     "backroom-hunt-hide-on": (1, ["BackroomHuntTest", "HideOn"], "S47 Midnight PASS: backroom tracker saw clerk, entered stockroom and lost sight during north exit"),
     "footsteps-hide-on": (1, ["FootstepTest", "HideOn"], "S47 Midnight PASS: brief noise faded, tracker followed last heard footsteps, crouched clerk escaped and reported the shift"),
+    # Round 3 S1 (8 Dec): the true form (s47.caliche.TrueForm) at the till on night 5; every other route holds it at 0.
+    "transform": (5, ["TransformTest"], "S47 Midnight transform PASS:"),
     "brace-hide-on": (1, ["BraceTest", "HideOn"], "S47 Midnight PASS: breach, interrupted fitting preserved material, one repair, two tracker impacts, reopened entry"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
