@@ -34,6 +34,8 @@ namespace S47MidnightGoreLocal
 	TAutoConsoleVariable<int32> CVarGoreLevel(TEXT("s47.caliche.GoreLevel"),3,
 		TEXT("S2 gore level: 1 tame (small brown stains, no body, no spatter on the lens, no pieces), 2 full, 3 absurd (tonight's default). Read each time."));
 
+	TAutoConsoleVariable<int32> CVarCarryBodies(TEXT("s47.caliche.CarryBodies"),1,
+		TEXT("Night Shift, Tom 8 Dec: 1 a body shot down at the till can be rolled up, carried and thrown into the refuse container like the turned one's skin; one left in the shop at closing counts as before. 0: d319, it stays on the tile. Read each time."));
 	TAutoConsoleVariable<int32> CVarGoreDecals(TEXT("s47.caliche.GoreDecals"),1,
 		TEXT("S2 gore: 1 marks are decals on M_S47_BloodDecal when Tools/fx/import_gore.py has made it; 0 always the flattened drops on M_Web_Lit_Opaque (tonight's look). Read for each new mark."));
 	// Niagara made by Tools/fx/import_gore.py; absent, the code drops and marks below are the whole effect.
@@ -70,6 +72,7 @@ namespace SGL=S47MidnightGoreLocal;
 // ---------- switches and pure parts ----------
 
 bool FS47MidnightGore::On() { return SGL::CVarGore.GetValueOnGameThread()!=0; }
+bool FS47MidnightGore::CarryBodiesOn() { return On() && SGL::CVarCarryBodies.GetValueOnGameThread()!=0; }
 int32 FS47MidnightGore::Level() { return On() ? FMath::Clamp(SGL::CVarGoreLevel.GetValueOnGameThread(),1,3) : 0; }
 
 FS47MidnightGore::FPlan FS47MidnightGore::Plan(int32 InLevel,bool bLowTier,double Scale)
@@ -180,6 +183,7 @@ void FS47MidnightGore::End()
 	for(auto& C:Bursts) { if(C.IsValid()) C->DestroyComponent(); C.Reset(); }
 	if(Drip.IsValid()) Drip->DestroyComponent();
 	Marks.Reset(); Clusters.Reset(); Flying.Reset(); Lens.Reset(); Bodies.Reset(); Drip.Reset();
+	BodyState.Reset(); BodyCopy.Reset(); BodyAt.Reset(); CarriedBody=INDEX_NONE; BodiesOut=0; // PLAY-1208
 	BodiesLocal=BodiesCopy=0; NextBurst=0; HurtK=LowK=0; bHasDrop=false; Walked=0; TrailDrops=0; ScentDrops.Reset();
 	HunterSoak=VisitorSoak=0; HunterWalked=VisitorWalked=0; HunterPrints=VisitorPrints=0; bPendingCopy=bVisitorCopy=bDoorDone=false;
 	DoorHold=0; DoorHolds=0; MopLeft=0; MopCluster=INDEX_NONE; Mopped=0; Spilt=0; Now=0; ScentSpent=-1.; bCharging=false;
@@ -560,7 +564,106 @@ void FS47MidnightGore::LeaveBody(const FVector2D& At,double FloorY,double Yaw,in
 	if(bCopy)
 		if(UMaterialInstanceDynamic* Mid=C->CreateAndSetMaterialInstanceDynamic(0)) Mid->SetVectorParameterValue(TEXT("TextureTint"),FLinearColor(.32f,.4f,.28f));
 	Bodies.Add(C);
+	BodyState.Add(0); BodyCopy.Add(bCopy); BodyAt.Add(FVector(At.X,At.Y,FloorY)); // PLAY-1208
 	++(bCopy ? BodiesCopy : BodiesLocal);
+}
+
+// ---------- PLAY-1208: carrying a body out (s47.caliche.CarryBodies) ----------
+
+int32 FS47MidnightGore::BodyFacing(bool bHandsFree) const
+{
+	if(!CarryBodiesOn() || !bLive || !bHandsFree || CarriedBody!=INDEX_NONE || !M || !M->Player) return INDEX_NONE;
+	const AS47Walker* Clerk=M->Player.Get();
+	const FVector2D Here(Clerk->Pos.X,Clerk->Pos.Z);
+	int32 Best=INDEX_NONE; double Nearest=BodyReach;
+	for(int32 I=0;I<Bodies.Num();++I)
+	{
+		if(!Bodies[I].IsValid() || !BodyState.IsValidIndex(I) || BodyState[I]>1) continue;
+		const FVector2D At(BodyAt[I].X,BodyAt[I].Y);
+		const double D=FVector2D::Distance(Here,At);
+		const FVector Point=S47Three::ToUE(At.X,BodyAt[I].Z+.2,At.Y);
+		if(D<Nearest && (Point-Clerk->EyeUE()).GetSafeNormal().Dot(Clerk->ForwardUE())>=BodyDot) { Best=I; Nearest=D; }
+	}
+	return Best;
+}
+
+FString FS47MidnightGore::BodyPrompt(const FVector& BinAim,bool bHandsFree) const
+{
+	if(!CarryBodiesOn() || !bLive || !M || !M->Player) return {};
+	const AS47Walker* Clerk=M->Player.Get();
+	if(CarriedBody!=INDEX_NONE)
+	{
+		const bool bAtBin=FVector2D::Distance(FVector2D(Clerk->Pos.X,Clerk->Pos.Z),FVector2D(BinAim.X,BinAim.Z))<BinReach
+			&& (S47Three::ToUE(BinAim)-Clerk->EyeUE()).GetSafeNormal().Dot(Clerk->ForwardUE())>=BinDot;
+		return bAtBin ? TEXT("Throw the body into the refuse container") : TEXT("Put the body down");
+	}
+	const int32 I=BodyFacing(bHandsFree);
+	if(I==INDEX_NONE) return {};
+	return BodyState[I]==0 ? TEXT("Roll up the body") : TEXT("Pick up the rolled body");
+}
+
+bool FS47MidnightGore::UseBody(const FVector& BinAim,bool bHandsFree)
+{
+	const FString Action=BodyPrompt(BinAim,bHandsFree);
+	if(Action.IsEmpty()) return false;
+	AS47Walker* Clerk=M->Player.Get();
+	AS47Web* W=M->Web.Get();
+	if(CarriedBody==INDEX_NONE)
+	{
+		const int32 I=BodyFacing(bHandsFree);
+		if(I==INDEX_NONE || !W) return false;
+		if(BodyState[I]==0)
+		{
+			// Rolled up into a bundle the size of a sack, as the skin is: the body's mesh goes, a dark bag takes its place
+			if(UStaticMeshComponent* Old=Bodies[I].Get()) Old->DestroyComponent();
+			UStaticMeshComponent* C=NewObject<UStaticMeshComponent>(W);
+			W->AddInstanceComponent(C);
+			C->SetMobility(EComponentMobility::Movable);
+			C->SetupAttachment(W->GetRootComponent());
+			if(UStaticMesh* Sphere=LoadObject<UStaticMesh>(nullptr,SGL::SpherePath,nullptr,LOAD_NoWarn|LOAD_Quiet)) C->SetStaticMesh(Sphere);
+			if(UMaterialInterface* Bag=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Free/Town/gas_station/Materials/M_TrashBag.M_TrashBag"),nullptr,LOAD_NoWarn|LOAD_Quiet)) C->SetMaterial(0,Bag);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(false); C->SetCanEverAffectNavigation(false);
+			C->SetWorldScale3D(FVector(.46,.36,.58));
+			C->RegisterComponent();
+			Bodies[I]=C;
+		}
+		if(UCameraComponent* Cam=Clerk->FindComponentByClass<UCameraComponent>())
+			if(UStaticMeshComponent* Bundle=Bodies[I].Get())
+			{
+				Bundle->AttachToComponent(Cam,FAttachmentTransformRules::KeepWorldTransform);
+				Bundle->SetRelativeLocationAndRotation(FVector(62,-32,-40),FRotator(0,0,-18));
+			}
+		const bool bFresh=BodyState[I]==0;
+		BodyState[I]=2; CarriedBody=I;
+		if(M->Audio) M->Audio->Sfx(TEXT("paper0"),FS47Sound{.Gain=.45f,.Rate=.45f,.At=Clerk->Pos});
+		if(Say) Say(bFresh ? FString(TEXT("You roll it up in a liner. Heavy. Out to the refuse container on the pump side.")) : FString(TEXT("You lift the bundle again.")));
+		UE_LOG(LogS47MidnightGore,Display,TEXT("S47 Midnight: gore body %d %s and carried (%s)"),I,bFresh ? TEXT("rolled up") : TEXT("lifted"),BodyCopy[I] ? TEXT("copy") : TEXT("local"));
+		return true;
+	}
+	const int32 I=CarriedBody;
+	CarriedBody=INDEX_NONE;
+	if(Action.StartsWith(TEXT("Throw")))
+	{
+		if(UStaticMeshComponent* Bundle=Bodies[I].Get()) Bundle->DestroyComponent();
+		Bodies[I].Reset(); BodyState[I]=3; ++BodiesOut;
+		--(BodyCopy[I] ? BodiesCopy : BodiesLocal);
+		if(M->Audio) M->Audio->Sfx(TEXT("metalTap"),FS47Sound{.Gain=.5f,.Rate=.42f,.At=BinAim});
+		if(Say) Say(TEXT("It goes into the refuse container. The lid will not shut on it."));
+		UE_LOG(LogS47MidnightGore,Display,TEXT("S47 Midnight: gore body %d carried out to the refuse container, %d out tonight, %d left"),I,BodiesOut,BodiesLeft());
+		return true;
+	}
+	// Put down a little ahead of the clerk, as the skin is
+	const FVector Ahead=Clerk->ForwardUE();
+	const FVector2D Spot=FVector2D(Clerk->Pos.X,Clerk->Pos.Z)+FVector2D(Ahead.X,Ahead.Y).GetSafeNormal()*.6;
+	const double Floor=Clerk->GroundAt(Spot.X,Spot.Y,Clerk->FloorY+.5);
+	BodyAt[I]=FVector(Spot.X,Spot.Y,Floor); BodyState[I]=1;
+	if(UStaticMeshComponent* Bundle=Bodies[I].Get())
+	{
+		Bundle->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+		Bundle->SetWorldLocationAndRotation(S47Three::ToUE(Spot.X,Floor+.18,Spot.Y),FRotator(0,0,90));
+	}
+	UE_LOG(LogS47MidnightGore,Display,TEXT("S47 Midnight: gore body %d set down at %.2f,%.2f"),I,Spot.X,Spot.Y);
+	return true;
 }
 
 void FS47MidnightGore::ClerkStruck(int32 Damage,int32 Health,TConstArrayView<FVector2D> Attackers)
@@ -917,6 +1020,7 @@ FString FS47MidnightGore::Report() const
 		: FString::Printf(TEXT("Closing cleanup: blood mopped up, %d %s. No cleaning charge."),MoppedSaid,MoppedSaid==1 ? TEXT("patch") : TEXT("patches"));
 	if(BodiesLocal>0) Line+=FString::Printf(TEXT(" %d %s still on the floor at the till."),BodiesLocal,BodiesLocal==1 ? TEXT("customer") : TEXT("customers"));
 	if(BodiesCopy>0) Line+=FString::Printf(TEXT(" %d %s that did not look like anyone in the morning light."),BodiesCopy,BodiesCopy==1 ? TEXT("body") : TEXT("bodies"));
+	if(BodiesOut>0) Line+=FString::Printf(TEXT(" %d carried out to the refuse container."),BodiesOut); // PLAY-1208
 	if(DoorHolds>0) Line+=FString::Printf(TEXT(" %d %s stopped in the doorway."),DoorHolds,DoorHolds==1 ? TEXT("regular") : TEXT("regulars"));
 	return Line;
 }
