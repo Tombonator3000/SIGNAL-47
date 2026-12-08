@@ -82,6 +82,10 @@ public:
 		return Faces.Num();
 	}
 #endif
+	// S5 Restless (s47.caliche.Restless): the customer at the till is a copy; a local kept waiting too long walks out. MarkWalkOut flags
+	// the current local's ticket so the next Refuse closes it as a lost sale (no refusal counted, the basket stays at the till).
+	bool CurrentIsCopy() const { return bAtCounter && Tickets.IsValidIndex(TicketsClosed) && Tickets[TicketsClosed].Discrepancies != 0; }
+	bool MarkWalkOut();
 	int32 IncidentLossCents() const { return LocalIncidents * 1500; }
 	int32 StockLossCents() const { return StockLoss; }
 	ES47MapPacket MapPacket() const;
@@ -190,6 +194,7 @@ private:
 		bool bShot = false;
 		bool bPaperPermit = false;
 		bool bImpatient = false, bExtraPutBack = false;
+		bool bWalkedOut = false; // S5 Restless
 		ES47MapPacket Packet = ES47MapPacket::None;
 		bool bPacketHeld = false;
 		FString InterviewCarbon;
