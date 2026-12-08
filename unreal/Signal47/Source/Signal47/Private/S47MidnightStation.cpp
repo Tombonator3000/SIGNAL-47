@@ -4501,7 +4501,7 @@ void FS47MidnightStation::Start()
 	S.FitTillLane();
 	S.PlaceMop();
 	S.Gore.Begin(M,[&S](const FString& Line){ S.Say(Line); }); // S2 GORE
-	S.StoreLook.Start(M);
+	S.StoreLook.Start(M,&S.Backrooms); // (BACKROOMS-3A E2: its emergency lamps are the back rooms')
 	S.Focus.Start(M->Web.Get());
 	// S4 TRAFFIC: the cars, with the pavement the drivers walk round to and the driveway bell's box
 	S.Traffic=MakeUnique<FS47MidnightTraffic>(M,FS47MidnightTraffic::FPlaces{Pavement,FState::HoseBellAt()},[M](const FString& Line) { if(IsValid(M) && M->UI) M->UI->Toast(Line,3.5); });

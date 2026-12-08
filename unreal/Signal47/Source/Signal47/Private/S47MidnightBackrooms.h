@@ -19,6 +19,11 @@ public:
 	static constexpr int32 DoorCount=7;
 	static FString DoorAction(int32 Index,bool Open);
 	void Power(bool On);
+	// BACKROOMS-3A E2: the five battery emergency lights (S47MidnightBackroomsEmergency.cpp), in every mode. Power drives them; the
+	// Night Shift's turn flickers them alone through FS47MidnightStoreLook::SetPower. bPowered: cones off, the unit's charge lamp lit.
+	void SetEmergency(bool bPowered);
+	bool EmergencyMatches(bool bPowered) const;
+	int32 EmergencyUnitCount() const;
 	FString LightPrompt() const;
 	FString LightPrompt(const FVector& Eye,const FVector& Forward) const;
 	bool UseLightSwitch();
@@ -146,4 +151,9 @@ private:
 	void DressTube(ERoom Room,const FVector& At,double Reach,UStaticMeshComponent* OldBox,UStaticMeshComponent* OldLens,UPointLightComponent* OldLight);
 	void DressSurface(UStaticMeshComponent* C,const FVector& At,const FVector& Size,const TCHAR* Material);
 	void Dress3A(UStaticMeshComponent* DoorBox);
+	void BuildEmergency();
+	void StopEmergency();
+	TArray<TWeakObjectPtr<USceneComponent>> EmergencyFixtures, EmergencyParts, EmergencyLights;
+	TWeakObjectPtr<class UMaterialInstanceDynamic> EmergencyLens, ChargeLamp;
+	S47MidnightDressing::FSwap EmergencySwap{S47MidnightDressing::EPart::Emergency};
 };

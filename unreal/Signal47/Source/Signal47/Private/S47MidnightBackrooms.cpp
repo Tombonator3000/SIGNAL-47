@@ -1059,6 +1059,7 @@ void FS47MidnightBackrooms::BuildRear()
 	}
 	DressParts();
 	Dress3A(DoorBox);
+	BuildEmergency(); // BACKROOMS-3A E2: in every mode, on mains until Power says otherwise
 }
 
 // ---------- BACKROOMS-3A (S47MidnightDressing): every mode, swapped live with d319's parts by s47.look.GasModels.Backroom ----------
@@ -1289,6 +1290,7 @@ void FS47MidnightBackrooms::Power(bool On)
 {
 	HasPower=On;
 	ApplyLights();
+	SetEmergency(On);
 }
 void FS47MidnightBackrooms::ApplyLights()
 {
@@ -1322,6 +1324,7 @@ void FS47MidnightBackrooms::ApplyLights()
 }
 void FS47MidnightBackrooms::Stop()
 {
+	StopEmergency();
 	Dress.End(); // (BACKROOMS-3A: the station's own fridge shown again, every old part as it was)
 	SurfaceGroup=INDEX_NONE; TiledMaterials.Reset();
 	RestoreGroundCover();
