@@ -20,6 +20,7 @@ enum class ES47CountyReply : uint8 { Unanswered, Pickup, Watch };
 // The bonus clerk's world at the actual Caliche gas station. Coordinates use web metres, y up.
 struct FS47MidnightReview;
 struct FS47RestlessCard; // S5 Restless
+namespace S47MidnightOdd { struct FCard; } // S3 Odd
 
 class FS47MidnightStation
 {
@@ -129,6 +130,7 @@ public:
 	void ProbeTallClerkForTest(bool Provoke);
 	void ProbeTurnForTest(); // S1 TrueForm: -S47MidnightTransformTest
 	void ProbeGlimpseForTest(); // S6 Glimpses: -S47MidnightGlimpseTest (S47MidnightGlimpse::ProbeForTest)
+	void ProbeOddForTest(); // S3 Odd: -S47MidnightOddTest (FS47MidnightOdd::ProbeForTest)
 	void ProbeBraceForTest();
 	void ProbeBackroomHuntForTest(double Dt);
 	void ProbeHideForTest(double Dt,bool bLatch); // s47.caliche.HideRooms routes (8 Dec)
@@ -278,6 +280,15 @@ public:
 	void RestlessVisit(bool bCopy);
 	bool RestlessWalkoutDue() const;
 	FS47RestlessCard RestlessSigned() const;
+	// S3 Odd (s47.caliche.OddVisitors, S47MidnightOdd.h): the singer holds the hunt's warning; the small one at the till holds the next
+	// customer; after a shot at the hairy one the next local at the till walks out (the shift closes it and says whether it did); the
+	// torn bags left by closing cost a cleanup charge; the visits and the pin go on the timecard with the signature.
+	bool OddHoldsHunt() const;
+	bool OddHoldsQueue() const;
+	bool OddWalkoutDue() const;
+	void OddWalkout(bool bLeft);
+	int32 OddCleanupCents() const;
+	S47MidnightOdd::FCard OddSigned() const;
 #if !UE_BUILD_SHIPPING
 	// The restless route: clerk in the receiving area while customers wait. 0 running, 1 passed (Line), -1 failed (Line), 2 a copy has roamed
 	// and the route should close its ticket.
