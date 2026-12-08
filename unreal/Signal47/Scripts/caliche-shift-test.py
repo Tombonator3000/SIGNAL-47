@@ -124,6 +124,11 @@ ROUTES = {
     # death clip, two more from the side and from behind; each lies on the floor in place of S2's body with a pool; all three are carried
     # out (CarryBodies); then the tall clerk is shot and flinches. Others hold DeathAnims at 0.
     "death-anims": (1, ["DeathAnimTest", "Play1208=CarryBodies"], "S47 Midnight death anims PASS:"),
+    # STAFF ROOM (s47.caliche.StaffRoom): the night opens at the time clock; punch in, walk to the board and read it, hide in the end
+    # locker (the hunter listens, then tries it), look out of the window, punch out at the close and the ride is let go.
+    "staff-room": (1, ["StaffRoomTest"], "S47 Midnight staff room PASS:"),
+    # STAFF ROOM (s47.look.StaffRoom): the base game at the station; the room, its window and blocks, a note read, no punch or locker.
+    "staff-room-freeform": (1, ["!-S47Freeform", "!-S47FreeformTest", "!-S47StaffRoomFreeformTest"], "S47 Freeform result PASS: staff room"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {
@@ -190,7 +195,9 @@ def main():
         command = [str(launcher)]
         if args.editor:
             command.extend([str(PROJECT / "Signal47.uproject"), "-game"])
-        command.extend(["-S47Title", "-S47MidnightTest", *["-S47Midnight" + flag for flag in flags],
+        freeform = any(flag.startswith("!") for flag in flags)  # STAFF ROOM: a base-game route passes its own flags
+        command.extend(([] if freeform else ["-S47Title", "-S47MidnightTest"]) +
+                       [flag[1:] if flag.startswith("!") else "-S47Midnight" + flag for flag in flags] + [
                         f"-UserDir={profile}", f"-S47MidnightShots={shots}", "-unattended",
                         "-windowed", "-ResX=1600", "-ResY=900", "-ExecCmds=t.MaxFPS 45", "-log"])
         log = run / "game.log"
@@ -200,7 +207,7 @@ def main():
         result = run_owned(command, log, timeout=timeout, env=os.environ.copy(), cwd=PROJECT)
         lines = log.read_text(errors="replace").splitlines()
         hits = [line for line in lines if marker in line]
-        failed = any("Midnight FAIL:" in line or "Midnight walk FAIL:" in line or "Midnight full walk FAIL:" in line for line in lines)
+        failed = any("Freeform result FAIL" in line or "Midnight staff room FAIL:" in line or "Midnight FAIL:" in line or "Midnight walk FAIL:" in line or "Midnight full walk FAIL:" in line for line in lines)
         verified = not args.case_save or fixture.is_file() and checksum(fixture) == before
         signed_digest = None
         if args.midnight_card:

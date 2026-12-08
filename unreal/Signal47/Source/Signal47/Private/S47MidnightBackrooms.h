@@ -132,6 +132,7 @@ private:
 	FCircuit Circuits[RoomCount];
 	TWeakObjectPtr<UPointLightComponent> ReceivingLamp;
 	bool HasPower=true;
+	bool bStaffRoomLook=false; // D320: BuildRear built the staff room (s47.look.StaffRoom): its table lamp is the parts room's third tube
 	TWeakObjectPtr<UStaticMeshComponent> Leaves[DoorCount], Grips[DoorCount];
 	// MODEL-LIFT wave 2 (s47.look.GasModels.Doors): each door's modelled leaf (turned by DoorState with the cube) and the cubes it stands in
 	// for besides the leaf and grip (the two Galv jambs, and the brown liners at doors 3, 4 and 6)

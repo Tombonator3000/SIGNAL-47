@@ -6,6 +6,7 @@
 #include "S47Audio.h"
 #include "S47Main.h"
 #include "S47MidnightStation.h"
+#include "S47MidnightStaffRoom.h" // STAFF ROOM
 #include "S47Props.h"
 #include "S47CalicheLift.h"
 #include "S47ThreatNavigation.h"
@@ -392,6 +393,7 @@ void FS47MidnightBackrooms::Cubicle(int32 I)
 int32 FS47MidnightBackrooms::FixtureAtView(const FVector& Eye,const FVector& Forward) const
 {
 	if(!M.IsValid() || !M->Web) return INDEX_NONE;
+	if(const int32 Spot=S47MidnightStaffRoom::SpotAtView(Eye,Forward); Spot!=INDEX_NONE) return Spot; // STAFF ROOM: the readable places (SpotBase and up)
 	const auto P=S47Three::ToThree(Eye);
 	if(P.X<7967.7 || P.X>7970.24 || P.Z<2068.30 || P.Z>2073.08) return INDEX_NONE;
 	FHitResult Hit;
@@ -401,12 +403,14 @@ int32 FS47MidnightBackrooms::FixtureAtView(const FVector& Eye,const FVector& For
 }
 FString FS47MidnightBackrooms::FixturePrompt(int32 I) const
 {
+	if(I>=S47MidnightStaffRoom::SpotBase) return S47MidnightStaffRoom::SpotPrompt(I); // STAFF ROOM
 	if(I<0 || I>=4) return {};
 	if(FlowTime[I]>0.) return I<2?TEXT("Cistern refilling"):TEXT("Water running");
 	return I<2?TEXT("Flush toilet"):TEXT("Wash hands");
 }
 bool FS47MidnightBackrooms::RunFixture(int32 I)
 {
+	if(I>=S47MidnightStaffRoom::SpotBase) return M.IsValid() && S47MidnightStaffRoom::OpenSpot(M.Get(),I); // STAFF ROOM: read it
 	if(I<0 || I>=4 || !Fixtures[I].IsValid() || !Water[I].IsValid() || FlowTime[I]>0.) return false;
 	FlowTime[I]=I<2?2.8:1.65;
 	Water[I]->SetVisibility(true);
@@ -912,6 +916,8 @@ void FS47MidnightBackrooms::FinishExterior()
 }
 void FS47MidnightBackrooms::BuildRear()
 {
+	const bool bStaffRoom=S47MidnightStaffRoom::LookOn(); // STAFF ROOM (s47.look.StaffRoom, every mode): read once, so the wall and the room agree
+	bStaffRoomLook=bStaffRoom; // D320: before the first tube, so the parts room's budget is shared by all its tubes
 	auto Path=[this](double X0,double X1,double Z0,double Z1)
 	{
 		M->Web->ZonesMutable(Road).Add({X0-.30,X1+.30,Z0-.30,Z1+.30,Tag});
@@ -936,7 +942,14 @@ void FS47MidnightBackrooms::BuildRear()
 	Shell(Rear,Join,North-.17,North,BayCoping,TEXT("Block"));
 	Shell(Rear,Rear+.16,South+.17,2075.25,ShopCoping,TEXT("Stucco"));
 	Shell(Rear,Rear+.16,2076.75,Divide,ShopCoping,TEXT("Stucco"));
-	Shell(Rear,Rear+.16,Divide,North-.17,BayCoping,TEXT("Block"));
+	// STAFF ROOM (S47MidnightStaffRoom.h): the staff-room window cuts the parts room's west wall; with the look off the one piece as before.
+	if(bStaffRoom)
+	{
+		for(const auto& Piece:S47MidnightStaffRoom::WestWallPieces(4.05,BayCoping))
+			Box({Rear+.08,(Piece.Bottom+Piece.Top)*.5,(Piece.Z0+Piece.Z1)*.5},{.16,Piece.Top-Piece.Bottom,Piece.Z1-Piece.Z0},TEXT("Block"),true);
+		Block(Rear,Rear+.16,Divide,North-.17,Tag);
+	}
+	else Shell(Rear,Rear+.16,Divide,North-.17,BayCoping,TEXT("Block"));
 	Box({(Rear+Join)*.5,ShopRoof-.077,(South+Divide)*.5},{Join-Rear,.154,Divide-South},TEXT("Roof"),true);
 	Box({(Rear+Join)*.5,BayRoof-.077,(Divide+North)*.5},{Join-Rear,.154,North-Divide},TEXT("Roof"),true);
 	Box({(Rear+Join)*.5,(ShopRoof+BayCoping)*.5,Divide+.05},{Join-Rear,BayCoping-ShopRoof,.16},TEXT("Block"),true);
@@ -1067,7 +1080,25 @@ void FS47MidnightBackrooms::BuildRear()
 			C->SetWorldLocation(S47Three::ToUE(At)-FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z)*Scale);
 		}
 	}
-	DressParts();
+	// STAFF ROOM: with the look on the staff room builds the parts room (lockers, staff side, parts store) with these rooms' parts, tag and
+	// parts-room light circuit, in every mode; off, today's parts room exactly.
+	if(bStaffRoom)
+	{
+		S47MidnightStaffRoom::FBuilder Room;
+		Room.Box=[this](const FVector& At,const FVector& Size,const TCHAR* Material,bool Solid){return Box(At,Size,Material,Solid);};
+		Room.Label=[this](const TCHAR* Words,const FVector& At,double Yaw,float Cm){Sign(Words,At,Yaw,Cm);};
+		Room.Block=[this](double X0,double X1,double Z0,double Z1,const FString& Id){Block(X0,X1,Z0,Z1,FString(Tag)+TEXT(":staff-")+Id);};
+		Room.Mesh=[this]{return Part<UStaticMeshComponent>();};
+		Room.Tube=[this](const FVector& At,double Reach,float Lumens){AddTube(PartsRoom,At,Reach,Lumens);}; // (D320: 3A's DressTube fixture, the parts room's budget over three tubes)
+		S47MidnightStaffRoom::BuildRoom(Room);
+		// D320 (BACKROOMS-3A x STAFF ROOM): 3A's real shelving owns the parts store (S47MidnightStaffRoom::OwnPartsStore false): the north
+		// and east racks, their goods, the south-wall extinguisher, the joists and the conduit; the staff room keeps its CORE RETURNS cage.
+		// Without the shelving's meshes in this copy (A3: nothing of the prefix is made) the staff room's own racks stand there instead.
+		const int32 G=Dress.Group();
+		int32 Made=0;
+		if(!DressPartsShared(G,Made)) S47MidnightStaffRoom::BuildPartsRacks(Room);
+	}
+	else DressParts();
 	Dress3A(DoorBox);
 	BuildEmergency(); // BACKROOMS-3A E2: in every mode, on mains until Power says otherwise
 }
@@ -1137,13 +1168,15 @@ void FS47MidnightBackrooms::DressTube(ERoom Room,const FVector& At,double Reach,
 	case Janitor: FloorM2=(7968.36-(Rear+.16))*((StockSouth-.065)-(South+.17)); break;
 	case Wash1:
 	case Wash2: FloorM2=(4.31-2.31)*(6.86-4.82); break; // (the tiled enclosure inside its panels, Cubicle)
-	case PartsRoom: FloorM2=(Join-(Rear+.16))*((North-.17)-(Divide+.065)); Tubes=2; break;
+	case PartsRoom: FloorM2=(Join-(Rear+.16))*((North-.17)-(Divide+.065)); Tubes=bStaffRoomLook ? 3 : 2; break; // (D320: the staff room's table lamp is a third)
 	case Shop:
 	case Workshop:
 	case RoomCount: break;
 	}
 	const float Lumens=S47MidnightDressing::RoomLumens(FloorM2,Tubes);
-	const double Ceiling=At.Y>9. ? 10.075 : At.Y>8.2 ? 8.40 : At.Y+.045;
+	// (the flush tubes under the bay's and the shop's ceilings; anything else hangs where it is: the washrooms', D320 the staff room's
+	// table lamp on its chains at 2.60 m, which the shop ceiling's 8.40 would have pulled 0.36 m down into the room)
+	const double Ceiling=At.Y>9. ? 10.075 : (At.Y>8.2 && At.Y<8.45) ? 8.40 : At.Y+.045;
 	// the light: a tube-sized source shining down between barn doors, as the shop's tubes (the point light 24 cm under a pale ceiling
 	// lit the ceiling and the walls' tops white: Tom's photos 2 to 4, the back-room pictures of 8 Dec)
 	const int32 GL=Dress.Group();
@@ -1340,6 +1373,7 @@ void FS47MidnightBackrooms::Stop()
 		AS47Props::RemoveFloors(Tag);
 	}
 	RestoreOriginalWall();
+	S47MidnightStaffRoom::Forget(); // STAFF ROOM
 	for(int32 I=Parts.Num()-1;I>=0;--I) if(Parts[I].IsValid()) Parts[I]->DestroyComponent();
 	Parts.Reset(); OpenDoors=0; MirroredWater=0; LatchedDoors=0;
 	for(auto& Cubes:DoorCubes) Cubes.Reset(); // (MODEL-LIFT wave 2: the next night's BuildRear lists its own)
@@ -1370,21 +1404,33 @@ bool FS47MidnightBackrooms::DressCheck(const TCHAR* Mode,TArray<FString>& Lines)
 		TEXT("BackRampHigh"),TEXT("BackEntry"),TEXT("BackYard"),TEXT("BackAisle"),TEXT("BackStockCola"),TEXT("BackStockCrackers"),TEXT("BackStockBatteries"),
 		TEXT("BackExit"),TEXT("BackStaffDoor"),TEXT("BackCustomerEntry"),TEXT("BackPartsDoor"),TEXT("BackDoor1"),TEXT("BackDoor2"),TEXT("BackToilet1"),TEXT("BackToilet2")})
 		Keys.Add(K);
+	// D320 (STAFF ROOM): with the room built, its stands too (not the places inside the locker, on the seats, the lamp or out in the yard)
+	if(bStaffRoomLook)
+		for(const FName& K:S47MidnightStaffRoom::AnchorNames())
+		{
+			const FString Name=K.ToString();
+			if(Name==TEXT("StaffLockerInside") || Name==TEXT("StaffReliefChair") || Name==TEXT("StaffWindowChair") || Name==TEXT("StaffLamp") || Name==TEXT("StaffWindowOutside")) continue;
+			Keys.AddUnique(K);
+		}
 	for(const FName& K:Keys) { FVector Stand,Aim; if(Anchor(K,Stand,Aim)) Points.Emplace(K.ToString(),FVector2D(Stand.X,Stand.Z)); }
 	for(int32 I=0;I<DoorCount;++I) { FVector2D Out,In; HunterStands(I,Out,In); Points.Emplace(FString::Printf(TEXT("hunter out %d"),I),Out); Points.Emplace(FString::Printf(TEXT("hunter in %d"),I),In); }
-	constexpr double Body=.25;
+	// the new walk blocks: 3A's by a body's 0.25 m, the staff room's (and its fallback racks') by the 0.2 m its own self-test keeps
+	constexpr double Body=.25, StaffBody=.2;
 	TArray<FString> Blocked;
 	for(const FS47Rect& R:M->Web->CollidersMutable(Road))
 	{
-		if(!R.bEnabled || !R.Id.Contains(TEXT(":3a:"))) continue;
+		const bool b3A=R.Id.Contains(TEXT(":3a:")), bStaff=R.Id.Contains(TEXT(":staff-"));
+		if(!R.bEnabled || (!b3A && !bStaff)) continue;
+		const double Gap=b3A ? Body : StaffBody;
 		for(const auto& P:Points)
-			if(P.Value.X>R.MinX-Body && P.Value.X<R.MaxX+Body && P.Value.Y>R.MinZ-Body && P.Value.Y<R.MaxZ+Body) Blocked.Add(P.Key+TEXT(" in ")+R.Id);
+			if(P.Value.X>R.MinX-Gap && P.Value.X<R.MaxX+Gap && P.Value.Y>R.MinZ-Gap && P.Value.Y<R.MaxZ+Gap) Blocked.Add(P.Key+TEXT(" in ")+R.Id);
 	}
-	Check(Blocked.IsEmpty(),FString::Printf(TEXT("%d walk points clear of the new walk blocks by %.2f m%s%s"),Points.Num(),Body,Blocked.IsEmpty()?TEXT(""):TEXT(": "),*FString::Join(Blocked,TEXT(", "))));
+	Check(Blocked.IsEmpty(),FString::Printf(TEXT("%d walk points clear of the new walk blocks by %.2f m (the staff room's by %.2f m)%s%s"),Points.Num(),Body,StaffBody,Blocked.IsEmpty()?TEXT(""):TEXT(": "),*FString::Join(Blocked,TEXT(", "))));
 	return bOk;
 }
 bool FS47MidnightBackrooms::Anchor(FName Key,FVector& Stand,FVector& Aim)
 {
+	if(S47MidnightStaffRoom::Anchor(Key,Stand,Aim)) return true; // STAFF ROOM: StaffTimeClock, StaffBoard ... (the routes' StandAt)
 	for(const auto& Switch:LightSwitches)
 	{
 		if(Key!=FName(Switch.Name)) continue;

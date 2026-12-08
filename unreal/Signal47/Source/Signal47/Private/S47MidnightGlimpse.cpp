@@ -3,6 +3,7 @@
 #include "S47CreatureClips.h"
 #include "S47Main.h"
 #include "S47MidnightStation.h"
+#include "S47MidnightStaffRoom.h" // STAFF ROOM
 #include "S47MidnightWatch.h"
 #include "S47Three.h"
 #include "S47TripoCreature.h"
@@ -467,7 +468,7 @@ FVector2D FS47MidnightGlimpse::HuntSpot(S47MidnightGlimpse::EKind What) const
 	switch (What)
 	{
 	case EKind::Road: return S47MidnightGlimpseLocal::RoadHunt;
-	case EKind::Window: return Ctx.WindowSpot;
+	case EKind::Window: return S47MidnightStaffRoom::IsWindowSpot(At) ? At : Ctx.WindowSpot; // STAFF ROOM: the hunt starts where the face was
 	case EKind::Aisle: return Ctx.AisleSpot;
 	case EKind::Pumps: return At;
 	case EKind::UnderCar:
@@ -519,7 +520,7 @@ bool FS47MidnightGlimpse::Start(S47MidnightGlimpse::EKind What)
 		break;
 	case EKind::Window:
 		bBuilt = Build(EBody::Form, Stander, false);
-		At = Ctx.WindowSpot; Face(Clerk);
+		At = Ctx.WindowSpot; S47MidnightStaffRoom::WindowGlimpseSpot(Clerk, At); Face(Clerk); // STAFF ROOM: in the staff room, at its window
 		break;
 	case EKind::Aisle:
 		bBuilt = Build(EBody::Local, Hunter, true);

@@ -1,4 +1,5 @@
 #include "S47Startup.h"
+#include "S47MidnightStaffRoom.h" // STAFF ROOM
 #include "S47MidnightShift.h"
 #include "S47Audio.h"
 #include "S47ThreatNavigation.h"
@@ -50,6 +51,7 @@ namespace
 			{7981.6,2084.15},{7984.95,2084.15},{7986.6,2080.5},{7986.50,2088.65},
 			{7974.44,2084.48},{7972.22,2084.48},{7971.42,2083.93},{7967.82,2083.93},
 			{7967.82,2079.08},{7967.82,2077.26},{7967.82,2076.0},{7963.42,2076.00},
+			{7971.00,2086.27},{7968.70,2086.27},{7968.70,2080.05}, // STAFF ROOM: round the locker row's north end (s47.look.StaffRoom)
 			{7974.30,2067.48},{7971.73,2067.48},{7971.65,2070.57},{7971.65,2067.72},
 			{7969.80,2067.72},{7969.80,2070.57},{7974.20,2075.81},{7972.19,2075.81},
 			{7970.35,2075.81},{7969.0,2074.20},{7968.15,2074.3},{7966.63,2074.17},
@@ -83,6 +85,11 @@ namespace
 void S47MidnightTest::Step(US47Main* M, double Dt)
 {
 #if !UE_BUILD_SHIPPING
+	// STAFF ROOM: -S47MidnightStaffRoomTest (route staff-room); other routes see s47.caliche.StaffRoom at 0 (the room is there to walk round)
+	if(S47MidnightStaffRoom::RouteStep(M,Dt,[M](bool bForce) {
+		if(!M->Midnight) return false;
+		if(bForce && M->Midnight->Stage!=FS47MidnightShift::EStage::Close) M->Midnight->SetStage(FS47MidnightShift::EStage::Close,6*60);
+		return M->Midnight->Stage==FS47MidnightShift::EStage::Close; })) return;
 	using Stage = FS47MidnightShift::EStage;
 	using A = ES47MidnightAction;
 	static bool Finished = false, Entered = false, BackAtTitle = false, Mismatch = false, Secured = false, SawHunt = false;
@@ -480,11 +487,12 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		case EStop::PartsDoor:
 			Door(TEXT("BackPartsDoor"),true,EStop::RearStairs); break;
 		case EStop::RearStairs: {
-			const FVector2D Path[]={{7971.40,2084.48},{7967.82,2084.48},{7967.82,2079.08},{7967.82,2077.20},{7971.40,2075.81}};
+			// STAFF ROOM: round the north end of the locker row (s47.look.StaffRoom) to the stair head; with the look off the same legs are clear.
+			const FVector2D Path[]={{7971.40,2084.48},{7971.00,2086.27},{7968.70,2086.27},{7968.70,2080.05},{7967.82,2079.08},{7967.82,2077.20},{7971.40,2075.81}};
 			if(Leg<UE_ARRAY_COUNT(Path)) {
 				if(Walk(Path[Leg],true)) {
-					if(Leg==2 && FMath::Abs(W->FloorY-6.158)>.21) { Fail(TEXT("Parts room is not at workshop level")); return; }
-					if(Leg==3 && FMath::Abs(W->FloorY-5.446)>.21) { Fail(TEXT("The rear stairs do not reach the stockroom floor")); return; }
+					if(Leg==4 && FMath::Abs(W->FloorY-6.158)>.21) { Fail(TEXT("Parts room is not at workshop level")); return; }
+					if(Leg==5 && FMath::Abs(W->FloorY-5.446)>.21) { Fail(TEXT("The rear stairs do not reach the stockroom floor")); return; }
 					++Leg;
 				}
 				break;
@@ -2769,6 +2777,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	switch (S->Stage)
 	{
 	case Stage::Timecard:
+		// STAFF ROOM (night-all keeps s47.caliche.StaffRoom on): the night opens at the time clock; punch in there, then the same card.
+		if (const FS47MidnightStaffRoom* Room=FS47MidnightStaffRoom::Current(); Room && !Room->PunchedIn() && !M->UI->Modal()) { Use(TEXT("StaffTimeClock"),TEXT("Punch in")); break; }
 		Click(TEXT("Clock in")); break;
 	case Stage::BetweenVisits:
 		if ((!Intervention && !BuyAlarm) || OrderStep == 3) break;
@@ -3219,6 +3229,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (!SawHunt) { SawHunt = true; Shot(TEXT("night-watch")); }
 		break;
 	case Stage::Close:
+		if (FS47MidnightStaffRoom::HoldsRide()) { Use(TEXT("StaffTimeClock"),TEXT("Punch out")); break; } // STAFF ROOM: the day driver waits for the punch out
 		if(Intervention && Cleanup<5)
 		{
 			const TCHAR* Sites[]={TEXT("IncidentParcel"),TEXT("Bin"),TEXT("IncidentMop"),TEXT("IncidentSpill"),TEXT("IncidentMop")};

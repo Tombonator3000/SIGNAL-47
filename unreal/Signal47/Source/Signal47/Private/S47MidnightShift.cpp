@@ -44,6 +44,7 @@
 #include "HAL/IConsoleManager.h"
 #include "S47MidnightRestless.h" // S5 Restless
 #include "S47MidnightOdd.h" // S3 Odd
+#include "S47MidnightStaffRoom.h" // STAFF ROOM
 
 namespace
 {
@@ -553,6 +554,8 @@ void FS47MidnightShift::BeginNight()
 	}
 	if (FS47MidnightStation::ContractEndingOn() && Night >= FS47MidnightStation::ExtensionNight && Night <= FS47MidnightStation::FinalNight)
 		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: contract audit standing night=%d marks=%d allowed=%d"), Night, DeskMarks(false), FS47MidnightStation::MarksAllowed);
+	// STAFF ROOM (s47.caliche.StaffRoom): the night opens in the staff room at the time clock; the same card opens there.
+	if (FS47MidnightStaffRoom::SendToClock(M, Night, ClosedAtClockIn, FS47MidnightStation::ContractEndingOn() && Night >= FS47MidnightStation::ExtensionNight, bCountyFloor)) return;
 	OpenTimecard();
 }
 
@@ -597,6 +600,7 @@ void FS47MidnightShift::OpenTimecard()
 	const auto Clock=Forms::PaperKey(Action(TEXT("Clock in"), [Weak] { if (auto S = Weak.Pin()) {
 		S->M->UI->Close();
 		S->SetStage(EStage::BetweenVisits, 22 * 60);
+		if (FS47MidnightStaffRoom* Room = FS47MidnightStaffRoom::Current()) Room->PunchIn(); // STAFF ROOM: the physical punch
 		if(S->Night==13) S->Station->CallCountyVisitor(S->CountyReply);
 		S->Remaining = 2.;
 	} }));
@@ -2145,6 +2149,7 @@ FString FS47MidnightShift::Objective() const
 {
 	if (AwaySeconds > 0. && Stage != EStage::Report)
 		return FString::Printf(TEXT("Return to the forecourt. Shift will be marked abandoned in %d s."), FMath::CeilToInt(12. - AwaySeconds));
+	if (const FString Staff = FS47MidnightStaffRoom::Objective(Stage == EStage::Timecard, Stage == EStage::Close); !Staff.IsEmpty()) return Staff; // STAFF ROOM
 	switch (Stage)
 	{
 		case EStage::Timecard: return TEXT("Clock in at the counter.");
@@ -2188,6 +2193,7 @@ FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 	if (Target) *Target=nullptr;
 	const FS47MidnightStation::FUseTrace UseTrace; // EASY-USE
 	if (Stage == EStage::Off) return {};
+	FS47MidnightStaffRoom::SetHandsBusy(Poster->HoldingPrint() || Pests->Carrying()); // STAFF ROOM: no hiding in the locker with a print or a carrier
 	const FString Aid=Station->CrewPrompt(bCountyFloor ? 1 : 0);
 	if(!Aid.IsEmpty()) return Aid;
 	if(bCountyFloor) return M->CountyLink->FloorPrompt(Target);
@@ -2207,6 +2213,7 @@ FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 		if (!AnimalTarget.IsEmpty() || Pests->Carrying()) return AnimalTarget;
 	}
 	if (Stage!=EStage::Hunt && Stage!=EStage::Prepare) { const FString Sign=Poster->Prompt(); if(!Sign.IsEmpty()) return Sign; }
+	if (Stage == EStage::Close && Station->MorningRideInReach() && FS47MidnightStaffRoom::HoldsRide()) return TEXT("Punch out at the staff-room clock first"); // STAFF ROOM
 	if (Stage == EStage::Close && Station->MorningRideInReach())
 		return Station->WheelTurning() ? TEXT("Wait for the prize wheel to stop") : TEXT("Hand over closing sheet and ride home");
 	if (Stage != EStage::Hunt && Stage != EStage::Prepare)
@@ -2251,6 +2258,13 @@ FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 			if (Target) *Target=Station->DriverMesh();
 			return TEXT("Talk to driver");
 		}
+	}
+	// STAFF ROOM: the card is in the rack by the time clock; it punches in and out there, and not at the counter.
+	if (FS47MidnightStaffRoom* Room = FS47MidnightStaffRoom::Current())
+	{
+		if (Room->ClockInReach() && Stage == EStage::Timecard) return TEXT("Punch in at the time clock");
+		if (Room->ClockInReach() && Stage == EStage::Close && FS47MidnightStaffRoom::HoldsRide()) return TEXT("Punch out at the time clock");
+		if (Stage == EStage::Timecard) return Station->Prompt();
 	}
 	if (Station->CounterInReach())
 	{
@@ -2335,6 +2349,7 @@ void FS47MidnightShift::Use()
 {
 	if (Stage == EStage::Off || M->UI->Modal()) return;
 	const FS47MidnightStation::FUseTrace UseTrace; // EASY-USE
+	FS47MidnightStaffRoom::SetHandsBusy(Poster->HoldingPrint() || Pests->Carrying()); // STAFF ROOM
 	if(!Station->CrewPrompt(bCountyFloor ? 1 : 0).IsEmpty()) return;
 	if(bCountyFloor) { M->CountyLink->FloorUse(); return; }
 	if (Stage == EStage::Report) { OpenReport(); return; }
@@ -2362,6 +2377,7 @@ void FS47MidnightShift::Use()
 		}
 	}
 	if (Stage!=EStage::Hunt && Stage!=EStage::Prepare && Poster->Use()) return;
+	if (Stage == EStage::Close && Station->MorningRideInReach() && FS47MidnightStaffRoom::HoldsRide()) { M->UI->Toast(TEXT("The day driver taps his watch. Your card is still punched in up in the staff room.")); return; } // STAFF ROOM
 	if (Stage == EStage::Close && Station->MorningRideInReach()) { if (!Station->WheelTurning()) Finish(false); return; }
 	if (Stage != EStage::Hunt && Stage != EStage::Prepare && !Station->ClubPrompt().IsEmpty()) { Station->UseServiceClub(); return; }
 	if ((Stage==EStage::Serving || Stage==EStage::BetweenVisits || Stage==EStage::Dispatch) && Station->PayrollInReach()) { OpenPayrollClaim(); return; }
@@ -2389,6 +2405,13 @@ void FS47MidnightShift::Use()
 			return;
 		}
 		if (Station->DriverInReach()) { OpenLedger(); return; }
+	}
+	// STAFF ROOM: the time clock (see Prompt)
+	if (FS47MidnightStaffRoom* Room = FS47MidnightStaffRoom::Current())
+	{
+		if (Room->ClockInReach() && Stage == EStage::Timecard) { OpenTimecard(); return; }
+		if (Room->ClockInReach() && Stage == EStage::Close && FS47MidnightStaffRoom::HoldsRide()) { Room->PunchOut(); return; }
+		if (Stage == EStage::Timecard) { Station->Use(); return; }
 	}
 	if (Station->CounterInReach())
 	{
