@@ -99,12 +99,19 @@ Bygget og levert; det som gjenstår er at Tom spiller eller lytter. Når han har
 
 
 
-## Caliche Night Shift, D313 til D316
+## Caliche Night Shift, D313 til D318
 
-D313, D314, D315 og D316 er installert (se [STATUS](STATUS.md)). Det som står under er det som gjenstår. Planer: `~/scratch-bm/night-20261207/LOOK-PLAN.md`, `LOOP-AUDIT.md` og `PLAN.md`.
+D313 til D317 er installert. D318 er pakket og under prøving, installasjon ikke bekreftet (se [STATUS](STATUS.md)). Det som står under er det som gjenstår. Planer: `~/scratch-bm/night-20261207/LOOK-PLAN.md`, `LOOP-AUDIT.md` og `PLAN.md`.
 
-- [ ] **D316 SVART GULVFLEKK (L-10, sett i bilde fra installert pakke):** for svart flekk på gulvet ved varestativet. Årsak ikke funnet. Rettes i D317.
-- [ ] **MODELLER IMPORT (seks bygd i Blender, ikke importert):** checkout_kit, counter, gondola, cooler_wall, tube_fixture, yard_bin. Stripepass og import etter `LIFT-RUNBOOK.md` i neste motorvindu; `s47.look.GasModels` gjør ingenting før da. Fire til lages (varer som enkeltenheter, dører, pumpeøy, kalesje). Blender bare i eget vindu.
+- [ ] **D316 SVART GULVFLEKK (sett i bilde fra D316):** funnet å være en skygge ved varestativet, ikke slitasje (finnes også med modellene av, fangst fra D317). Avgjør i spill om skyggen er for hard.
+- [ ] **MODELLER I SPILL (bølge 1 installert i D317, bølge 2 i D318; ikke spilt):** `s47.look.GasModels` og delbryterne. Bølge 1: checkout_kit, counter, gondola, cooler_wall, tube_fixture, yard_bin. Bølge 2: `.Canopy`, `.Doors`, `.Goods`, `.Pumps`. Kontroller utseende og at sikt og skudd ikke går gjennom utbyttede deler (rettet i D318, ikke i D317).
+- [ ] **D318 INSTALLASJON:** bekreft at D318 ble installert (`d318/installed.json` med PASS) og før resultatet av rutekjeden (34 ruter) i STATUS. Ikke antatt.
+- [ ] **D318 RUTE backroom-hunt (og -hide-on):** foreldet, bygger på stasjonens eldre oppsett. Trenger nye veipunkter.
+- [ ] **D318 630 GAMLE VAREFLATER:** ligger igjen i stasjonsmeshet etter stripepass bølge 2. Rydd bort eller ombak.
+- [ ] **D318 BLOD (S2):** bare bedømt fra to bilder av Claude. Kontroller i spill at decalene ikke er svarte firkanter, at dråpene ikke er kuler, og gørrnivå (standard 3, Tom kan snu).
+- [ ] **D318 KJØRETØY:** meshretningen på tre biler er ikke kontrollert (S4).
+- [ ] **D318 I SPILL (ikke spilt):** lyd (ti WAV sendt, ikke hørt), nærblikk, skjulerom og jegerens leting, forvandling (S1), blod (S2), biler som kjører inn (S4), urolige kunder og tyveri (S5).
+- [ ] **RUNDE 3 IKKE BYGD:** S6 glimt (`s47.caliche.Glimpses`, skrevet og gjennomgått, ikke bygd; krok mot S4 `HeadlightsSweep` ikke koblet), S3 spesialgjester og S7 førti lokale er ikke startet (S7 venter på Tom). Åtte spørsmål til Tom i `ROUND3-PLAN.md`: gørrnivå og liggende lik, komiske gjester som aldri jakter, førti lokale og fylkesfoto, Free100-klipp, kopiens bil om morgenen, hatter og briller, om jegeren kan drepe en kunde, og Tripo5-figurer som jegere.
 - [ ] **D316 I SPILL (installert, ikke spilt):** look runde 3 (bildene er bare bedømt av Claude), G-12, G-13 med begge slutter, hel butikk skive 1 (hyllemerkene for gondol, kjøler og sørvegg er antatt), og at hull vises på hyllekanten. Ombaking av varene (ett bakt mesh) i `prepare_backyard.py` trengs før ekte hull.
 - [ ] **ÅPNE VALG FRA CLAUDE (Tom kan snu):** (1) jakt fra G-03 og G-07 teller bare for returnerte kopier, og feil avløser teller ikke i `HuntsSurvived`. (2) Minst 4 av 8 kontoer holdes i live. (3) Pistolkreditt bare fra natt 10 og høyst to. (4) Natt 14: uten avløser, og den høye skikkelsen avgjør ett merke. (5) De åtte modellspørsmålene i `MODEL-PLAN.md` avsnitt 5: kjøpte modeller i butikken, toalettenes plass, vindusbånd og sokkel (krever ombygging av skallet), en tetthet per område, bokstaver som geometri, Blender under leveringer, Tripo-kundene og når `s47.look.GasModels` settes til 1.
 - [ ] **LOOK-BILDER:** Tom bedømmer D314- og D315-looken fra installert spill. Før og etter ligger i `look/capture-20261207-220102` og `-222433` (utenfor Git).

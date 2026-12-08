@@ -2617,3 +2617,11 @@ Fra `claude/loop-int-20261207` (`29d149392`): spilløkka G-01 til G-11 bak `s47.
 ## 08.12.2026 kl. 01.50 · Caliche Night Shift D316
 
 Fra `claude/fix-routes-20261208` (`7c1304dd9`): fotolook runde 3 (myknet etter bilder), L-10 til L-12, G-12 ny prøve stokker om, G-13 kontrakten på 15 netter med to slutter, hel butikk skive 1 og modellkode som ikke virker før import. Installert ca. 01.50 (kvittering PASS). Bygg og selvtest besto i gaten, og 23 av 23 ruter besto mot pakken. En første pakke av samme versjon ble lagt til side: tre ruter feilet på feil i testdriveren, og innelyset var for mørkt. Åpent: en for svart flekk på gulvet ved varestativet (årsak ukjent), seks modeller bygd i Blender men ikke importert. Ikke spilt av Tom. [Status](../Docs/Active/STATUS.md)
+
+## 08.12.2026 kl. 03.09 · Caliche Night Shift D317
+
+Fra `claude/int-d317-20261208` (`37cfe8faf`): modelløft bølge 1 synlig i butikken (`s47.look.GasModels` og seks delbrytere; seks modeller importert). Installert ca. 03.09 (kvittering PASS). Bygg og selvtest besto i gaten, og 23 av 23 ruter besto mot pakken. Den svarte gulvflekken fra D316 er en skygge, ikke slitasje. Kjent feil: modelløftet slipper sikt og skudd gjennom utbyttede objekter, rettet i D318. Ikke spilt av Tom.
+
+## 08.12.2026 kl. 05.00 · Caliche Night Shift D318 (pakket, under prøving)
+
+Fra `claude/int-d318-20261208` (`c20ebfab2`): lyd, nærblikk og skjulerom (`s47.caliche.Sounds`, `CloserLook`, `HideRooms`), modelløft bølge 2 (`.Canopy`, `.Doors`, `.Goods`, `.Pumps`) med varer som enheter, og runde 3: forvandling (`TrueForm`), blod og gørr (`Gore`, `GoreLevel`, `GoreDecals`), biler som kjører inn (`Traffic`) og urolige kunder (`Restless`). Rettet etter første motorkjøring: varemateriale uten instansflagg, mørke kalesjelinser, jeger som så gjennom lukkede bakdører, og modelløft som slapp sikt og skudd gjennom utbyttede objekter. Bygg og gate besto, de nye rutene besto i editorbygg. Rutekjeden mot pakken er startet; installasjon er IKKE bekreftet da dette ble skrevet. Åpent: ruten `backroom-hunt` er foreldet, 630 gamle vareflater, blodlooken er sett i to bilder, tre kjøretøyretninger, S6 glimt er ikke bygd, S3 og S7 er ikke startet. Ikke spilt av Tom. [Status](../Docs/Active/STATUS.md)
