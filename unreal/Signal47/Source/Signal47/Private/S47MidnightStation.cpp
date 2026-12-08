@@ -38,6 +38,7 @@
 #include "S47StationDressing.h"
 #include "S47MidnightPackaging.h"
 #include "S47MidnightStoreLook.h"
+#include "S47MidnightIsland.h" // PLAY-1208
 #include "S47MidnightFocus.h"
 #include "S47Props.h"
 #include "S47CalicheLift.h"
@@ -4331,6 +4332,7 @@ struct FS47MidnightStation::FState
 		Glimpse.Clear(); // S6 Glimpses
 		Odd.Clear(); // S3 Odd
 		Backrooms.Stop();
+		S47MidnightIsland::Stop(M); // PLAY-1208
 		if(InVent) SetVent(false);
 		if(IsValid(M) && M->Web) M->Web->CollidersMutable(TEXT("road")).RemoveAll([](const FS47Rect& B){return B.Id==TEXT("midnight:shop-air-intake") || B.Id==TEXT("midnight:morning-ride");});
 		for(auto C:Duct) if(C.IsValid()) C->DestroyComponent();
@@ -4473,6 +4475,7 @@ void FS47MidnightStation::Start()
 	S.Front(true);
 	S47GasBayDoor::SetOpen(true,true);
 	S.Backrooms.Start(M);
+	S47MidnightIsland::Start(M); // PLAY-1208 (s47.caliche.IslandWalk): over the pump island between the pumps
 	S.StoreLook.FitBodies(M); // PLAY-1208 (s47.caliche.LampBodies): the emergency lenses' boxes and rods, once the back rooms' ceilings stand
 	M->Player->Place(Marks[0].Stand.X,Marks[0].Stand.Z,0);
 	S.Carton=S.Prop(TEXT("/Game/Licensed/CosmosShop/Hospital/Meshes/SM_CardboardBox03"), {Marks[1].Aim.X,ShopFloor,Marks[1].Aim.Z},{43,37,39});
@@ -7016,6 +7019,7 @@ void FS47MidnightStation::TimecardChainSelfTest(TFunctionRef<void(bool,const FSt
 	SoundsSelfTest(Check); // CALICHE-SOUNDS-20261208 likewise
 	S47MidnightTraffic::SelfTest(Check); // S4 TRAFFIC likewise
 	FS47MidnightBackrooms::EasyUseSelfTest(Check); // EASY-USE likewise
+	S47MidnightIsland::SelfTest(Check); // PLAY-1208
 }
 bool FS47MidnightStation::ReliefCopyHunts() { return CVarCalicheReliefCopyHunts.GetValueOnGameThread()!=0; }
 bool FS47MidnightStation::ReliefCopyInside() const
