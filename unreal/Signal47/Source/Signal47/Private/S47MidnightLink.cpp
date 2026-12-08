@@ -985,7 +985,7 @@ void FS47MidnightLink::ShowGuest(bool Index)
 	else
 	Rows.Add(Button(TEXT("Leave county desk"),[Weak] { if(auto L=Weak.Pin()) { L->Stop(); L->Desk->M->UI->Close(); } }));
 	D.ChangingPage=true;
-	D.M->UI->Open(Shell(D.M->UI,TEXT("CALICHE COUNTY  /  REMOTE DESK"),Col(Rows,4.f),790,true),
+	D.M->UI->Open(Shell(D.M->UI,TEXT("SOCORRO COUNTY  /  REMOTE DESK"),Col(Rows,4.f),790,true),
 		[Weak]{ if(auto L=Weak.Pin()) L->GuestClosed(); });
 	D.ChangingPage=false;
 }
