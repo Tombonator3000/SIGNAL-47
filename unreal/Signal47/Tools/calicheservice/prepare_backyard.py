@@ -321,13 +321,16 @@ def export(target, path):
     bpy.ops.export_scene.fbx(filepath=str(path),**FBX)
 
 
-def remove_regular_pump():
+def remove_regular_pump(stripped=False):
     # A restored Freeform scene may already carry its separate REGULAR pump; keep it separate.
+    # (MODEL-LIFT wave 2: on the stripped station the pump island's strip has already taken the REGULAR pump into
+    # SM_CalicheOld_PumpRegular; then only what its material list left, if anything, goes here.)
     bm=bmesh.new(); bm.from_mesh(obj.data)
     p0,p1=local(7989.15,4.48,2053.01),local(7990.35,6.76,2051.79)
     pump_faces=[f for f in bm.faces if not obj.data.materials[f.material_index].name.startswith(('M_Concrete','M_CurbYellow')) and
                 all(all(p0[i]<=v.co[i]<=p1[i] for i in range(3)) for v in f.verts)]
-    assert len(pump_faces)>250
+    assert stripped or len(pump_faces)>250
+    if stripped: print(f'Lift strip: {len(pump_faces)} REGULAR pump faces left after PumpRegular removed for _NoRegularPump_Lift',flush=True)
     bmesh.ops.delete(bm,geom=pump_faces,context='FACES'); bm.to_mesh(obj.data); bm.free()
 
 
@@ -338,7 +341,42 @@ def remove_regular_pump():
 # cooler everything but its bottles. A face goes when all its corners lie in the union of its part's boxes that take its material;
 # a face only partly inside stays and is counted as "straddling" (look at those numbers: each is a sliver left in the shop).
 LIFT_CONFIG = Path(__file__).resolve().parents[2]/'Config/Props/caliche_lift'
-LIFT_PARTS = (('counter','Counter'),('gondola','Gondola'),('cooler_wall','Cooler'),('tube_fixture','Tubes'))
+LIFT_PARTS = (('counter','Counter'),('gondola','Gondola'),('cooler_wall','Cooler'),('tube_fixture','Tubes'),
+              # wave 2 (8 Dec): the front door's old aluminium frame, the canopy, the pump island (its REGULAR pump as a part of its
+              # own, PumpRegular, so the _NoRegularPump stations never show it again), and the baked goods inside the stocked sections
+              ('doors','Doors'),('canopy','Canopy'),('pump_island','Pumps'),('pump_island','PumpRegular'),('goods','Goods'))
+
+# MODEL-LIFT wave 2, stock slice 2: the baked goods on the shelves the game stocks (FS47MidnightShelves) leave the station as
+# SM_CalicheOld_Goods, because S47CalicheLift draws each facing's real count there as instanced units. The same shelves as the game
+# finds (S47MidnightStation.cpp SectionMarks, S47CalicheLift::FitGondolaCap and FitCooler): the east caps of gondola A (MOTOR, centre
+# z 2068.75) and B (SNACKS, 2070.85) over the three old decks (.12, .44, .76; STOCK-DESIGN.md 11: x 7977.439 to 7977.79, height
+# 5.564 to 6.48, the box line 118 already clears on gondola C for the grocery), and the one cooler shelf the COOLER facing is on (the
+# wire level nearest the old deck .985, behind the door nearest z 2069.70, the lower z at a tie). Goods take only faces no earlier
+# part took, so a shelf's own wires stay with the cooler. Every other shelf (the gondolas' sides, B's top deck, the other 19 cooler
+# shelves, the south wall rack where TRAVEL is, the candy racks) keeps its baked goods.
+GOODS_MATERIALS={'M_Goods','M_Cardboard','M_PackWhite','M_BagOrange','M_PackGold','M_CanTop','M_GlassBrown','M_GlassGreen',
+                 'M_PackGreen','M_PackRed'}
+GOODS_COOLER_AIM_Z,GOODS_COOLER_OLD_DECK=2069.70,.985
+
+
+def goods_boxes(gondola,cooler):
+    """[(label, lo3, hi3, materials)] in three-world metres"""
+    rows=[]
+    for run,label in (('A','MOTOR'),('B','SNACKS')):
+        decks=[d for d in gondola['runs'][run]['decks'] if d['id'].split('-')[1]=='E']
+        z0=min(d['first_facing_front_left_three_world'][2] for d in decks)
+        z1=max(d['first_facing_front_left_three_world'][2]+d['facings']*d['facing_width'] for d in decks)
+        rows.append((label+' cap '+run,(7977.439,5.564,z0-.011),(7977.79,6.48,z1+.011),GOODS_MATERIALS))
+    shelves=cooler['shelves']
+    levels=shelves['levels_above_floor_m']
+    level=min(range(len(levels)),key=lambda i:abs(levels[i]-GOODS_COOLER_OLD_DECK))
+    floor=cooler['floor_y']
+    best=min((e for e in shelves['instances'] if e['level']==level),key=lambda e:(round(abs(e['at_town_m'][2]-GOODS_COOLER_AIM_Z),6),e['at_town_m'][2]))
+    x,_,z=best['at_town_m']; half_w=shelves['size_m']['width']*.5; half_d=shelves['size_m']['depth']*.5
+    top=levels[level+1] if level+1<len(levels) else levels[level]+shelves['clear_height_m'][level]
+    rows.append((f'COOLER door {best["door"]} shelf {level}',(8000+x-half_d,floor+levels[level]-.02,z-half_w),(8000+x+half_d,floor+top-.02,z+half_w),
+                 set(cooler['strip']['keep_materials'])|{'M_Wire'}))
+    return rows
 
 
 def lift_boxes():
@@ -351,6 +389,9 @@ def lift_boxes():
         cfg=json.loads((LIFT_CONFIG/(name+'.json')).read_text())
         rows=[]
         strip=cfg.get('strip')
+        def regular(row):
+            # the pump island's REGULAR pump box: the short one over today's remove_regular_pump spot (z 2052.4), not the island's
+            b=row['box_three_world_m']; return b['z'][0]<2052.4<b['z'][1] and b['z'][1]-b['z'][0]<2. and b['x'][0]<7989.75<b['x'][1]
         if name=='counter':
             for row in strip:
                 b=row['box_three_world_m']
@@ -365,6 +406,21 @@ def lift_boxes():
         elif name=='tube_fixture':
             for row in strip:
                 rows.append((row['id'],*box(row['min_three_world'],row['max_three_world']),{row['material']},set()))
+        elif name=='doors':
+            for row in strip:
+                b=row['box_three_world_m']
+                rows.append((row.get('what','box'),*box((b['x'][0],b['y'][0],b['z'][0]),(b['x'][1],b['y'][1],b['z'][1])),set(row['materials']),set()))
+        elif name=='canopy':
+            for row in strip:
+                rows.append((row['id'],*box(row['min_three_world'],row['max_three_world']),set(row['materials']),set()))
+        elif name=='pump_island':
+            for row in strip:
+                if regular(row)!=(part=='PumpRegular'): continue
+                b=row['box_three_world_m']
+                rows.append((row.get('what','box')[:40],*box((b['x'][0],b['y'][0],b['z'][0]),(b['x'][1],b['y'][1],b['z'][1])),set(row['materials']),set()))
+        elif name=='goods':
+            for label,lo3,hi3,mats in goods_boxes(json.loads((LIFT_CONFIG/'gondola.json').read_text()),json.loads((LIFT_CONFIG/'cooler_wall.json').read_text())):
+                rows.append((label,*box(lo3,hi3),set(mats),set()))
         assert rows,name
         plan[part]=rows
     return plan
@@ -382,6 +438,7 @@ def lift_strip():
     for part,rows in plan.items():
         faces=set(); straddle=0; per={row[0]:0 for row in rows}
         for f in bm.faces:
+            if part=='Goods' and f.index in owner: continue  # (goods take only what no earlier part took)
             mat=names[f.material_index]
             fitting=[row for row in rows if takes(row,mat)]
             if not fitting: continue
@@ -414,7 +471,7 @@ def lift_strip():
         for index in faces:
             assert index not in owner,('face claimed twice',part,owner.get(index))
             owner[index]=part
-        assert faces,('nothing to strip',part)
+        assert faces,('nothing to strip',part)  # (a wave-2 box that finds nothing stops here too: look at its config before import)
         taken[part]=faces
         print(f'Lift strip {part}: {len(faces)} faces ({", ".join(f"{k} {v}" for k,v in per.items())}), {straddle} straddling a box edge (left in the station)',flush=True)
     for part,faces in taken.items():
@@ -438,7 +495,7 @@ if LIFT:
     counts=lift_strip()
     obj.name='SM_CalicheBackyard_Lift'
     export(obj,output.with_name(obj.name+'.fbx'))
-    remove_regular_pump()
+    remove_regular_pump(stripped='PumpRegular' in counts)
     obj.name='SM_CalicheBackyard_NoRegularPump_Lift'
     export(obj,output.with_name(obj.name+'.fbx'))
     stripped=obj.data; obj.data=full; bpy.data.meshes.remove(stripped)

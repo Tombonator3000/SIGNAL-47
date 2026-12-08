@@ -29,6 +29,8 @@ public:
 	FDateTime ShiftDate() const;
 	void Step(double Dt);
 	void StepScore(bool bDucked);
+	// s47.caliche.CloserLook: the base game's closer look during the shift (S47MidnightCloserLook.h). Called after Step.
+	void StepCloserLook(double Dt);
 	void Stop();
 	void Use();
 	bool Fire();

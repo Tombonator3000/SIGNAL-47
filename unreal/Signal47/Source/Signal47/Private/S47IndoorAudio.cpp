@@ -28,6 +28,7 @@
 #include "S47Office.h"
 #include "S47SaroInterior.h"
 #include "S47SaroToilet.h"
+#include "S47MidnightStation.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -124,7 +125,12 @@ FProbe Interior01(US47Main* M,const FVector& Feet)
  FProbe P;
  if(!M||!M->Player){P.Why=TEXT("no player");return P;}
  if(M->World&&M->World->bDriving){P.Why=TEXT("driving (the cab keeps its own treatment)");return P;}
- if(M->Space==TEXT("room")||M->Space==TEXT("lab"))
+ // CALICHE-SOUNDS-20261208 (s47.caliche.Sounds): Night Shift sets M->Space from this very probe (S47Main: room above 0.7), so the
+ // "room" answer below held the clerk indoors for good after the first look in the shop (wind, crickets and birds shut out on the
+ // forecourt and in the yard too). There the probe's own answer is not taken from M->Space: the chain below (east wing, Caliche rooms,
+ // traced walls) finds the shop the way it did before the first "room".
+ const bool bNightShiftOpen=M->Midnight.IsValid()&&FS47MidnightStation::SoundsOn();
+ if(!bNightShiftOpen&&(M->Space==TEXT("room")||M->Space==TEXT("lab")))
  {
   P.Interior=1;P.Why=FString::Printf(TEXT("SARO/Story room (space %s)"),*M->Space);
   // (US47Main's spaces: the motel's office is one; Story's areas, the diner among them, say "room" indoors too)

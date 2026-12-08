@@ -1,0 +1,15 @@
+Kalesjen (lift/canopy), SIGNAL / 47, 8. desember 2026.
+
+Alt her er eget arbeid laget for spillet: geometri (canopy_geo.py), teksturer (canopy_paint.py, malt med numpy fra tall,
+fast seed 1986) og skript. Ingen modeller, teksturer eller bilder utenfra er brukt, heller ikke CC0-underlag.
+
+Skrift i teksturene (MESA, NO SMOKING, STOP MOTOR): Nimbus Sans Bold og Nimbus Sans Narrow Bold fra URW++ base35
+(/usr/share/fonts/opentype/urw-base35/), lisens GNU AGPL v3 med skriftunntak (fonten kan brukes i bilder og dokumenter
+uten at de får fontens lisens). Kilde: https://github.com/ArtifexSoftware/urw-base35-fonts
+Fontfilene følger ikke med; bare rasteriserte bokstaver ligger i fargekartene.
+
+Merket MESA med sol og platåfjell er oppdiktet for spillet (samme oppdiktede navn som MESA MOTOR OIL på oljestativet i
+stasjonens kilde). Ingen ekte varemerker.
+
+Mål, plassering og materialspor er lest fra Toms egen stasjonskilde (~/Assets/signal47-free/own/gas_station/src/) og
+Config/Props/town.json.

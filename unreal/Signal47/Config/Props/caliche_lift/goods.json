@@ -1,0 +1,2079 @@
+{
+ "name": "goods",
+ "cvar": "s47.look.GasModels.Goods",
+ "master_cvar": "s47.look.GasModels",
+ "unreal_dir": "/Game/CalicheService/Lift/Goods",
+ "source": "unreal/Signal47/Tools/calicheservice/lift/goods/build_goods.py",
+ "out_dir": "~/scratch-bm/night-20261207/lift/goods/out",
+ "units_note": "meter; FBX: 1 enhet = 1 m (FBX_SCALE_UNITS), forward -Y, up Z",
+ "axes": "Hver enhet: X bredde langs hyllekanten, Y dybde, Z opp. Pivot nederst i midten av fotavtrykket. Forsiden (hovedetiketten) vender mot Blender -Y; etter FBX-import med import_recipe blir det Unreal +Y (samme aksebytte som bølge 1: Unreal Y = -Blender Y). Må bekreftes ved første import: ChileCrackers har ordet LOBO stort på forsiden og strekkode på baksiden.",
+ "use": "Én UInstancedStaticMeshComponent (eller HISM) per mesh, alle med samme materiale. En solgt enhet fjernes med RemoveInstance eller skjules ved å skalere forekomsten til 0. Rekkefølgen innen en facing: rad 0 står på facing-linja (forkanten), rad r står r * pitch_depth lenger inn langs -out.",
+ "material": {
+  "slot": "M_CalicheLift_Goods",
+  "row": "materials.json",
+  "size_px": 4096,
+  "unit_px_per_m": 3072,
+  "carton_px_per_m": 1024,
+  "patches": 126,
+  "atlas_rows_used": 3204,
+  "textures": {
+   "base_color": "T_CalicheLift_Goods_BC.png",
+   "normal_opengl": "T_CalicheLift_Goods_N.png",
+   "normal_directx": "T_CalicheLift_Goods_N_DX.png",
+   "roughness": "T_CalicheLift_Goods_R.png",
+   "metallic": "T_CalicheLift_Goods_M.png"
+  },
+  "note": "Ett felles atlas og ett materialspor for alle 19 enheter og 11 kartonger. Glass og blisterplast er malt (ugjennomsiktig) for å holde ett materiale."
+ },
+ "grids": {
+  "gondola": {
+   "facing_width": 0.11,
+   "depths": {
+    "gondola_side_shelf": 0.39,
+    "gondola_side_base": 0.41,
+    "gondola_cap_shelf": 0.25,
+    "gondola_cap_base": 0.27
+   },
+   "gap_between_units": {
+    "width": 0.004,
+    "depth": 0.003
+   },
+   "rail_allowance": 0.035,
+   "rule": "Enhetens midte i bredden: first_facing_front_left + along * (k + 0.5 * facings_wide) * facing_width (flere i bredden: fordel across_per_span jevnt i spennet). Midten i dybden: -out * (footprint dybde / 2 + r * pitch_depth). Yaw slik at enhetens forside peker langs out.",
+   "deck_clear_height_m": {
+    "A-S1-L0": 0.265,
+    "A-S1-L1": 0.285,
+    "A-S1-L2": 0.285,
+    "A-S1-L3": null,
+    "A-N1-L0": 0.265,
+    "A-N1-L1": 0.285,
+    "A-N1-L2": 0.285,
+    "A-N1-L3": null,
+    "A-S2-L0": 0.265,
+    "A-S2-L1": 0.285,
+    "A-S2-L2": 0.285,
+    "A-S2-L3": null,
+    "A-N2-L0": 0.265,
+    "A-N2-L1": 0.285,
+    "A-N2-L2": 0.285,
+    "A-N2-L3": null,
+    "A-W-L0": 0.345,
+    "A-W-L1": 0.345,
+    "A-W-L2": null,
+    "A-E-L0": 0.345,
+    "A-E-L1": 0.345,
+    "A-E-L2": null,
+    "B-S1-L0": 0.225,
+    "B-S1-L1": 0.245,
+    "B-S1-L2": 0.245,
+    "B-S1-L3": 0.245,
+    "B-S1-L4": null,
+    "B-N1-L0": 0.265,
+    "B-N1-L1": 0.285,
+    "B-N1-L2": 0.265,
+    "B-N1-L3": 0.225,
+    "B-N1-L4": null,
+    "B-S2-L0": 0.225,
+    "B-S2-L1": 0.245,
+    "B-S2-L2": 0.245,
+    "B-S2-L3": 0.245,
+    "B-S2-L4": null,
+    "B-N2-L0": 0.265,
+    "B-N2-L1": 0.285,
+    "B-N2-L2": 0.265,
+    "B-N2-L3": 0.225,
+    "B-N2-L4": null,
+    "B-W-L0": 0.295,
+    "B-W-L1": 0.315,
+    "B-W-L2": 0.315,
+    "B-W-L3": null,
+    "B-E-L0": 0.265,
+    "B-E-L1": 0.265,
+    "B-E-L2": 0.265,
+    "B-E-L3": null,
+    "C-S1-L0": 0.285,
+    "C-S1-L1": 0.285,
+    "C-S1-L2": 0.265,
+    "C-S1-L3": null,
+    "C-N1-L0": 0.285,
+    "C-N1-L1": 0.285,
+    "C-N1-L2": 0.265,
+    "C-N1-L3": null,
+    "C-S2-L0": 0.285,
+    "C-S2-L1": 0.285,
+    "C-S2-L2": 0.265,
+    "C-S2-L3": null,
+    "C-N2-L0": 0.285,
+    "C-N2-L1": 0.285,
+    "C-N2-L2": 0.265,
+    "C-N2-L3": null,
+    "C-W-L0": 0.345,
+    "C-W-L1": 0.345,
+    "C-W-L2": null,
+    "C-E-L0": 0.285,
+    "C-E-L1": 0.285,
+    "C-E-L2": null
+   }
+  },
+  "cooler": {
+   "cell": 0.072,
+   "cols": 10,
+   "rows": 9,
+   "clear_height_m": [
+    0.346,
+    0.326,
+    0.326,
+    0.326,
+    0.325
+   ],
+   "rule": "Som cooler_wall.json facing_grid. Enheter med cells_wide 1 står i hver kolonne; forsiden mot glasset (rad 0)."
+  },
+  "candy_rack": {
+   "decks_over_floor": [
+    0.14,
+    0.44,
+    0.72
+   ],
+   "depth": 0.24,
+   "note": "Trådreolen på disken (counter.json): 0,24 m dyp. MintGum (3 i høyden), SunflowerBag, PeanutsTin og X-varene passer; bruk samme regel som gondolens gavlhylle (dybde 0,24)."
+  }
+ },
+ "units": [
+  {
+   "name": "PeanutsTin",
+   "mesh": "SM_CalicheLift_Goods_PeanutsTin",
+   "fbx": "SM_CalicheLift_Goods_PeanutsTin.fbx",
+   "lod1_fbx": "SM_CalicheLift_Goods_PeanutsTin_LOD1.fbx",
+   "tris": 140,
+   "tris_lod1": 56,
+   "product": "Peanuts",
+   "game_name": "Peanuts",
+   "price_cents": 49,
+   "section": "SNACKS",
+   "extra": false,
+   "brand": "MESA CLUB",
+   "what": "komposittboks med plastlokk, 12 oz",
+   "size_m": [
+    0.0864,
+    0.0864,
+    0.092
+   ],
+   "footprint_m": [
+    0.0864,
+    0.0864
+   ],
+   "height_m": 0.092,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 1,
+   "stack_max": 1,
+   "lean_back_deg": 0.0,
+   "fit": {
+    "facings_wide": 1,
+    "across_per_span": 1,
+    "stack": 1,
+    "gondola_side_shelf": {
+     "rows_deep": 4,
+     "pitch_depth": 0.0894,
+     "units": 4
+    },
+    "gondola_side_base": {
+     "rows_deep": 4,
+     "pitch_depth": 0.0894,
+     "units": 4
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 2,
+     "pitch_depth": 0.0894,
+     "units": 2
+    },
+    "gondola_cap_base": {
+     "rows_deep": 3,
+     "pitch_depth": 0.0894,
+     "units": 3
+    },
+    "cooler_shelf": {
+     "cells_wide": 2,
+     "cells_deep": 2,
+     "rows_deep": 4,
+     "across": 5,
+     "units": 20,
+     "intended": false
+    },
+    "min_clear_height": 0.104
+   },
+   "too_tall_for_gondola_decks": [],
+   "game_size_cm_today": [
+    9,
+    4,
+    13
+   ],
+   "size_cm_for_game": [
+    8.64,
+    8.64,
+    9.2
+   ]
+  },
+  {
+   "name": "SunflowerBag",
+   "mesh": "SM_CalicheLift_Goods_SunflowerBag",
+   "fbx": "SM_CalicheLift_Goods_SunflowerBag.fbx",
+   "lod1_fbx": "SM_CalicheLift_Goods_SunflowerBag_LOD1.fbx",
+   "tris": 72,
+   "tris_lod1": 24,
+   "product": "SunflowerSeeds",
+   "game_name": "Sunflower seeds",
+   "price_cents": 59,
+   "section": "SNACKS",
+   "extra": false,
+   "brand": "HIGH NOON",
+   "what": "putepose, 3 3/4 oz",
+   "size_m": [
+    0.1,
+    0.034,
+    0.145
+   ],
+   "footprint_m": [
+    0.1,
+    0.034
+   ],
+   "height_m": 0.145,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 1,
+   "stack_max": 1,
+   "lean_back_deg": 0.0,
+   "fit": {
+    "facings_wide": 1,
+    "across_per_span": 1,
+    "stack": 1,
+    "gondola_side_shelf": {
+     "rows_deep": 10,
+     "pitch_depth": 0.037,
+     "units": 10
+    },
+    "gondola_side_base": {
+     "rows_deep": 11,
+     "pitch_depth": 0.037,
+     "units": 11
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 6,
+     "pitch_depth": 0.037,
+     "units": 6
+    },
+    "gondola_cap_base": {
+     "rows_deep": 7,
+     "pitch_depth": 0.037,
+     "units": 7
+    },
+    "cooler_shelf": {
+     "cells_wide": 2,
+     "cells_deep": 1,
+     "rows_deep": 9,
+     "across": 5,
+     "units": 45,
+     "intended": false
+    },
+    "min_clear_height": 0.157
+   },
+   "too_tall_for_gondola_decks": [],
+   "game_size_cm_today": [
+    10,
+    4,
+    13
+   ],
+   "size_cm_for_game": [
+    10.0,
+    3.4,
+    14.5
+   ],
+   "note": "posen står på undersveisen og trenger naboer eller bakvegg for å stå"
+  },
+  {
+   "name": "MintGum",
+   "mesh": "SM_CalicheLift_Goods_MintGum",
+   "fbx": "SM_CalicheLift_Goods_MintGum.fbx",
+   "lod1_fbx": null,
+   "tris": 44,
+   "tris_lod1": null,
+   "product": "MintGum",
+   "game_name": "Mint gum",
+   "price_cents": 35,
+   "section": "SNACKS",
+   "extra": false,
+   "brand": "FROSTLINE",
+   "what": "tyggegummipakke, 5 plater, liggende",
+   "size_m": [
+    0.074,
+    0.021,
+    0.012
+   ],
+   "footprint_m": [
+    0.074,
+    0.021
+   ],
+   "height_m": 0.012,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 1,
+   "stack_max": 3,
+   "lean_back_deg": 0.0,
+   "fit": {
+    "facings_wide": 1,
+    "across_per_span": 1,
+    "stack": 3,
+    "gondola_side_shelf": {
+     "rows_deep": 16,
+     "pitch_depth": 0.024,
+     "units": 48
+    },
+    "gondola_side_base": {
+     "rows_deep": 17,
+     "pitch_depth": 0.024,
+     "units": 51
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 10,
+     "pitch_depth": 0.024,
+     "units": 30
+    },
+    "gondola_cap_base": {
+     "rows_deep": 11,
+     "pitch_depth": 0.024,
+     "units": 33
+    },
+    "cooler_shelf": {
+     "cells_wide": 2,
+     "cells_deep": 1,
+     "rows_deep": 9,
+     "across": 5,
+     "units": 135,
+     "intended": false
+    },
+    "min_clear_height": 0.024
+   },
+   "too_tall_for_gondola_decks": [],
+   "game_size_cm_today": [
+    7.9,
+    2.83,
+    1.3
+   ],
+   "size_cm_for_game": [
+    7.4,
+    2.1,
+    1.2
+   ]
+  },
+  {
+   "name": "MotorOilCan",
+   "mesh": "SM_CalicheLift_Goods_MotorOilCan",
+   "fbx": "SM_CalicheLift_Goods_MotorOilCan.fbx",
+   "lod1_fbx": "SM_CalicheLift_Goods_MotorOilCan_LOD1.fbx",
+   "tris": 140,
+   "tris_lod1": 56,
+   "product": "MotorOil",
+   "game_name": "Motor oil",
+   "price_cents": 149,
+   "section": "MOTOR",
+   "extra": false,
+   "brand": "RIMROCK",
+   "what": "komposittboks, én quart, stålender",
+   "size_m": [
+    0.1036,
+    0.1036,
+    0.14
+   ],
+   "footprint_m": [
+    0.1036,
+    0.1036
+   ],
+   "height_m": 0.14,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 1,
+   "stack_max": 1,
+   "lean_back_deg": 0.0,
+   "fit": {
+    "facings_wide": 1,
+    "across_per_span": 1,
+    "stack": 1,
+    "gondola_side_shelf": {
+     "rows_deep": 3,
+     "pitch_depth": 0.1066,
+     "units": 3
+    },
+    "gondola_side_base": {
+     "rows_deep": 3,
+     "pitch_depth": 0.1066,
+     "units": 3
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 2,
+     "pitch_depth": 0.1066,
+     "units": 2
+    },
+    "gondola_cap_base": {
+     "rows_deep": 2,
+     "pitch_depth": 0.1066,
+     "units": 2
+    },
+    "cooler_shelf": {
+     "cells_wide": 2,
+     "cells_deep": 2,
+     "rows_deep": 4,
+     "across": 5,
+     "units": 20,
+     "intended": false
+    },
+    "min_clear_height": 0.152
+   },
+   "too_tall_for_gondola_decks": [],
+   "game_size_cm_today": [
+    11,
+    11,
+    17
+   ],
+   "size_cm_for_game": [
+    10.36,
+    10.36,
+    14.0
+   ]
+  },
+  {
+   "name": "SparkPlugBox",
+   "mesh": "SM_CalicheLift_Goods_SparkPlugBox",
+   "fbx": "SM_CalicheLift_Goods_SparkPlugBox.fbx",
+   "lod1_fbx": null,
+   "tris": 44,
+   "tris_lod1": null,
+   "product": "SparkPlug",
+   "game_name": "Spark plug",
+   "price_cents": 129,
+   "section": "MOTOR",
+   "extra": false,
+   "brand": "ARCFIRE",
+   "what": "tennpluggeske, stående",
+   "size_m": [
+    0.032,
+    0.032,
+    0.094
+   ],
+   "footprint_m": [
+    0.032,
+    0.032
+   ],
+   "height_m": 0.094,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 1,
+   "stack_max": 1,
+   "lean_back_deg": 0.0,
+   "fit": {
+    "facings_wide": 1,
+    "across_per_span": 3,
+    "stack": 1,
+    "gondola_side_shelf": {
+     "rows_deep": 11,
+     "pitch_depth": 0.035,
+     "units": 33
+    },
+    "gondola_side_base": {
+     "rows_deep": 11,
+     "pitch_depth": 0.035,
+     "units": 33
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 7,
+     "pitch_depth": 0.035,
+     "units": 21
+    },
+    "gondola_cap_base": {
+     "rows_deep": 7,
+     "pitch_depth": 0.035,
+     "units": 21
+    },
+    "cooler_shelf": {
+     "cells_wide": 1,
+     "cells_deep": 1,
+     "rows_deep": 9,
+     "across": 10,
+     "units": 90,
+     "intended": false
+    },
+    "min_clear_height": 0.106
+   },
+   "too_tall_for_gondola_decks": [],
+   "game_size_cm_today": [
+    9.8,
+    3.8,
+    2.05
+   ],
+   "size_cm_for_game": [
+    3.2,
+    3.2,
+    9.4
+   ]
+  },
+  {
+   "name": "LampFuseCard",
+   "mesh": "SM_CalicheLift_Goods_LampFuseCard",
+   "fbx": "SM_CalicheLift_Goods_LampFuseCard.fbx",
+   "lod1_fbx": null,
+   "tris": 36,
+   "tris_lod1": null,
+   "product": "LampFuse",
+   "game_name": "Lamp fuse",
+   "price_cents": 125,
+   "section": "MOTOR",
+   "extra": false,
+   "brand": "TRU-BLO",
+   "what": "blisterkort med fem glassikringer",
+   "size_m": [
+    0.07,
+    0.0102,
+    0.1
+   ],
+   "footprint_m": [
+    0.07,
+    0.0102
+   ],
+   "height_m": 0.1,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 1,
+   "stack_max": 1,
+   "lean_back_deg": 6.0,
+   "fit": {
+    "facings_wide": 1,
+    "across_per_span": 1,
+    "stack": 1,
+    "gondola_side_shelf": {
+     "rows_deep": 29,
+     "pitch_depth": 0.0132,
+     "units": 29
+    },
+    "gondola_side_base": {
+     "rows_deep": 31,
+     "pitch_depth": 0.0132,
+     "units": 31
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 19,
+     "pitch_depth": 0.0132,
+     "units": 19
+    },
+    "gondola_cap_base": {
+     "rows_deep": 20,
+     "pitch_depth": 0.0132,
+     "units": 20
+    },
+    "cooler_shelf": {
+     "cells_wide": 1,
+     "cells_deep": 1,
+     "rows_deep": 9,
+     "across": 10,
+     "units": 90,
+     "intended": false
+    },
+    "min_clear_height": 0.112
+   },
+   "too_tall_for_gondola_decks": [],
+   "game_size_cm_today": [
+    9,
+    5,
+    3.5
+   ],
+   "size_cm_for_game": [
+    7.0,
+    1.02,
+    10.0
+   ],
+   "peg_hole_local_m": {
+    "x": 0.0,
+    "z": 0.091,
+    "diameter": 0.0053
+   },
+   "note": "kort på høykant; står i rekke eller henges i hullet (peg_hole)"
+  },
+  {
+   "name": "HoseTape",
+   "mesh": "SM_CalicheLift_Goods_HoseTape",
+   "fbx": "SM_CalicheLift_Goods_HoseTape.fbx",
+   "lod1_fbx": "SM_CalicheLift_Goods_HoseTape_LOD1.fbx",
+   "tris": 120,
+   "tris_lod1": 48,
+   "product": "HoseTape",
+   "game_name": "Cooling hose tape",
+   "price_cents": 175,
+   "section": "MOTOR",
+   "extra": false,
+   "brand": "PATCHRITE",
+   "what": "tape-rull, liggende",
+   "size_m": [
+    0.1,
+    0.1,
+    0.038
+   ],
+   "footprint_m": [
+    0.1,
+    0.1
+   ],
+   "height_m": 0.038,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 1,
+   "stack_max": 2,
+   "lean_back_deg": 0.0,
+   "fit": {
+    "facings_wide": 1,
+    "across_per_span": 1,
+    "stack": 2,
+    "gondola_side_shelf": {
+     "rows_deep": 3,
+     "pitch_depth": 0.103,
+     "units": 6
+    },
+    "gondola_side_base": {
+     "rows_deep": 4,
+     "pitch_depth": 0.103,
+     "units": 8
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 2,
+     "pitch_depth": 0.103,
+     "units": 4
+    },
+    "gondola_cap_base": {
+     "rows_deep": 2,
+     "pitch_depth": 0.103,
+     "units": 4
+    },
+    "cooler_shelf": {
+     "cells_wide": 2,
+     "cells_deep": 2,
+     "rows_deep": 4,
+     "across": 5,
+     "units": 40,
+     "intended": false
+    },
+    "min_clear_height": 0.05
+   },
+   "too_tall_for_gondola_decks": [],
+   "game_size_cm_today": [
+    11,
+    11,
+    3.5
+   ],
+   "size_cm_for_game": [
+    10.0,
+    10.0,
+    3.8
+   ]
+  },
+  {
+   "name": "BulbBox",
+   "mesh": "SM_CalicheLift_Goods_BulbBox",
+   "fbx": "SM_CalicheLift_Goods_BulbBox.fbx",
+   "lod1_fbx": null,
+   "tris": 44,
+   "tris_lod1": null,
+   "product": "FlashlightBulb",
+   "game_name": "Flashlight bulb",
+   "price_cents": 110,
+   "section": "MOTOR",
+   "extra": false,
+   "brand": "NITEBEAM",
+   "what": "eske med to lommelyktpærer",
+   "size_m": [
+    0.05,
+    0.026,
+    0.07
+   ],
+   "footprint_m": [
+    0.05,
+    0.026
+   ],
+   "height_m": 0.07,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 1,
+   "stack_max": 1,
+   "lean_back_deg": 0.0,
+   "fit": {
+    "facings_wide": 1,
+    "across_per_span": 2,
+    "stack": 1,
+    "gondola_side_shelf": {
+     "rows_deep": 13,
+     "pitch_depth": 0.029,
+     "units": 26
+    },
+    "gondola_side_base": {
+     "rows_deep": 14,
+     "pitch_depth": 0.029,
+     "units": 28
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 8,
+     "pitch_depth": 0.029,
+     "units": 16
+    },
+    "gondola_cap_base": {
+     "rows_deep": 9,
+     "pitch_depth": 0.029,
+     "units": 18
+    },
+    "cooler_shelf": {
+     "cells_wide": 1,
+     "cells_deep": 1,
+     "rows_deep": 9,
+     "across": 10,
+     "units": 90,
+     "intended": false
+    },
+    "min_clear_height": 0.082
+   },
+   "too_tall_for_gondola_decks": [],
+   "game_size_cm_today": [
+    7,
+    6,
+    6.5
+   ],
+   "size_cm_for_game": [
+    5.0,
+    2.6,
+    7.0
+   ]
+  },
+  {
+   "name": "OrangeSodaBottle",
+   "mesh": "SM_CalicheLift_Goods_OrangeSodaBottle",
+   "fbx": "SM_CalicheLift_Goods_OrangeSodaBottle.fbx",
+   "lod1_fbx": "SM_CalicheLift_Goods_OrangeSodaBottle_LOD1.fbx",
+   "tris": 156,
+   "tris_lod1": 56,
+   "product": "OrangeSoda",
+   "game_name": "Orange soda",
+   "price_cents": 65,
+   "section": "COOLER",
+   "extra": false,
+   "brand": "DUNE",
+   "what": "returflaske i glass, 10 fl oz",
+   "size_m": [
+    0.059,
+    0.062,
+    0.235
+   ],
+   "footprint_m": [
+    0.062,
+    0.062
+   ],
+   "height_m": 0.235,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 1,
+   "stack_max": 1,
+   "lean_back_deg": 0.0,
+   "fit": {
+    "facings_wide": 1,
+    "across_per_span": 1,
+    "stack": 1,
+    "gondola_side_shelf": {
+     "rows_deep": 6,
+     "pitch_depth": 0.065,
+     "units": 6
+    },
+    "gondola_side_base": {
+     "rows_deep": 6,
+     "pitch_depth": 0.065,
+     "units": 6
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 3,
+     "pitch_depth": 0.065,
+     "units": 3
+    },
+    "gondola_cap_base": {
+     "rows_deep": 4,
+     "pitch_depth": 0.065,
+     "units": 4
+    },
+    "cooler_shelf": {
+     "cells_wide": 1,
+     "cells_deep": 1,
+     "rows_deep": 9,
+     "across": 10,
+     "units": 90,
+     "intended": true
+    },
+    "min_clear_height": 0.247
+   },
+   "too_tall_for_gondola_decks": [
+    "B-N1-L3",
+    "B-N2-L3",
+    "B-S1-L0",
+    "B-S1-L1",
+    "B-S1-L2",
+    "B-S1-L3",
+    "B-S2-L0",
+    "B-S2-L1",
+    "B-S2-L2",
+    "B-S2-L3"
+   ],
+   "game_size_cm_today": [
+    7,
+    7,
+    12
+   ],
+   "size_cm_for_game": [
+    6.2,
+    6.2,
+    23.5
+   ]
+  },
+  {
+   "name": "OrangeSodaCan",
+   "mesh": "SM_CalicheLift_Goods_OrangeSodaCan",
+   "fbx": "SM_CalicheLift_Goods_OrangeSodaCan.fbx",
+   "lod1_fbx": "SM_CalicheLift_Goods_OrangeSodaCan_LOD1.fbx",
+   "tris": 140,
+   "tris_lod1": 68,
+   "product": "OrangeSoda",
+   "game_name": "Orange soda",
+   "price_cents": 65,
+   "section": "COOLER",
+   "extra": false,
+   "brand": "DUNE",
+   "what": "aluminiumsboks, 12 fl oz",
+   "size_m": [
+    0.066,
+    0.066,
+    0.122
+   ],
+   "footprint_m": [
+    0.066,
+    0.066
+   ],
+   "height_m": 0.122,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 1,
+   "stack_max": 1,
+   "lean_back_deg": 0.0,
+   "fit": {
+    "facings_wide": 1,
+    "across_per_span": 1,
+    "stack": 1,
+    "gondola_side_shelf": {
+     "rows_deep": 5,
+     "pitch_depth": 0.069,
+     "units": 5
+    },
+    "gondola_side_base": {
+     "rows_deep": 5,
+     "pitch_depth": 0.069,
+     "units": 5
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 3,
+     "pitch_depth": 0.069,
+     "units": 3
+    },
+    "gondola_cap_base": {
+     "rows_deep": 3,
+     "pitch_depth": 0.069,
+     "units": 3
+    },
+    "cooler_shelf": {
+     "cells_wide": 1,
+     "cells_deep": 1,
+     "rows_deep": 9,
+     "across": 10,
+     "units": 90,
+     "intended": true
+    },
+    "min_clear_height": 0.134
+   },
+   "too_tall_for_gondola_decks": [],
+   "game_size_cm_today": [
+    7,
+    7,
+    12
+   ],
+   "size_cm_for_game": [
+    6.6,
+    6.6,
+    12.2
+   ]
+  },
+  {
+   "name": "RoadAtlas",
+   "mesh": "SM_CalicheLift_Goods_RoadAtlas",
+   "fbx": "SM_CalicheLift_Goods_RoadAtlas.fbx",
+   "lod1_fbx": null,
+   "tris": 44,
+   "tris_lod1": null,
+   "product": "RoadAtlas",
+   "game_name": "Road atlas",
+   "price_cents": 325,
+   "section": "TRAVEL",
+   "extra": false,
+   "brand": "TRAILHEAD MAP CO.",
+   "what": "veiatlas, stående med forsiden ut",
+   "size_m": [
+    0.17,
+    0.012,
+    0.23
+   ],
+   "footprint_m": [
+    0.17,
+    0.012
+   ],
+   "height_m": 0.23,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 2,
+   "stack_max": 1,
+   "lean_back_deg": 8.0,
+   "fit": {
+    "facings_wide": 2,
+    "across_per_span": 1,
+    "stack": 1,
+    "gondola_side_shelf": {
+     "rows_deep": 26,
+     "pitch_depth": 0.015,
+     "units": 26
+    },
+    "gondola_side_base": {
+     "rows_deep": 27,
+     "pitch_depth": 0.015,
+     "units": 27
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 16,
+     "pitch_depth": 0.015,
+     "units": 16
+    },
+    "gondola_cap_base": {
+     "rows_deep": 18,
+     "pitch_depth": 0.015,
+     "units": 18
+    },
+    "cooler_shelf": {
+     "cells_wide": 3,
+     "cells_deep": 1,
+     "rows_deep": 9,
+     "across": 3,
+     "units": 27,
+     "intended": false
+    },
+    "min_clear_height": 0.242
+   },
+   "too_tall_for_gondola_decks": [
+    "B-N1-L3",
+    "B-N2-L3",
+    "B-S1-L0",
+    "B-S2-L0"
+   ],
+   "game_size_cm_today": [
+    23,
+    17,
+    1.5
+   ],
+   "size_cm_for_game": [
+    17.0,
+    1.2,
+    23.0
+   ],
+   "note": "to facinger bred; lenes bakover mot bakveggen eller neste atlas"
+  },
+  {
+   "name": "PostcardStack",
+   "mesh": "SM_CalicheLift_Goods_PostcardStack",
+   "fbx": "SM_CalicheLift_Goods_PostcardStack.fbx",
+   "lod1_fbx": null,
+   "tris": 54,
+   "tris_lod1": null,
+   "product": "Postcards",
+   "game_name": "Postcards",
+   "price_cents": 80,
+   "section": "TRAVEL",
+   "extra": false,
+   "brand": "SUNBELT VIEWS",
+   "what": "bunke postkort, liggende, øverste kort løst",
+   "size_m": [
+    0.1051,
+    0.1514,
+    0.0131
+   ],
+   "footprint_m": [
+    0.105,
+    0.1514
+   ],
+   "height_m": 0.0131,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 1,
+   "stack_max": 1,
+   "lean_back_deg": 0.0,
+   "fit": {
+    "facings_wide": 1,
+    "across_per_span": 1,
+    "stack": 1,
+    "gondola_side_shelf": {
+     "rows_deep": 2,
+     "pitch_depth": 0.1544,
+     "units": 2
+    },
+    "gondola_side_base": {
+     "rows_deep": 2,
+     "pitch_depth": 0.1544,
+     "units": 2
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 1,
+     "pitch_depth": 0.1544,
+     "units": 1
+    },
+    "gondola_cap_base": {
+     "rows_deep": 1,
+     "pitch_depth": 0.1544,
+     "units": 1
+    },
+    "cooler_shelf": {
+     "cells_wide": 2,
+     "cells_deep": 3,
+     "rows_deep": 3,
+     "across": 5,
+     "units": 15,
+     "intended": false
+    },
+    "min_clear_height": 0.0251
+   },
+   "too_tall_for_gondola_decks": [],
+   "game_size_cm_today": [
+    15,
+    10,
+    1.5
+   ],
+   "size_cm_for_game": [
+    10.5,
+    15.14,
+    1.31
+   ]
+  },
+  {
+   "name": "WorkGloves",
+   "mesh": "SM_CalicheLift_Goods_WorkGloves",
+   "fbx": "SM_CalicheLift_Goods_WorkGloves.fbx",
+   "lod1_fbx": "SM_CalicheLift_Goods_WorkGloves_LOD1.fbx",
+   "tris": 96,
+   "tris_lod1": 64,
+   "product": "WorkGloves",
+   "game_name": "Work gloves",
+   "price_cents": 495,
+   "section": "TRAVEL",
+   "extra": false,
+   "brand": "TOUGHPALM",
+   "what": "par arbeidshansker med banderole, liggende",
+   "size_m": [
+    0.105,
+    0.235,
+    0.032
+   ],
+   "footprint_m": [
+    0.105,
+    0.235
+   ],
+   "height_m": 0.032,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 1,
+   "stack_max": 2,
+   "lean_back_deg": 0.0,
+   "fit": {
+    "facings_wide": 1,
+    "across_per_span": 1,
+    "stack": 2,
+    "gondola_side_shelf": {
+     "rows_deep": 1,
+     "pitch_depth": 0.238,
+     "units": 2
+    },
+    "gondola_side_base": {
+     "rows_deep": 1,
+     "pitch_depth": 0.238,
+     "units": 2
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 1,
+     "pitch_depth": 0.238,
+     "units": 2
+    },
+    "gondola_cap_base": {
+     "rows_deep": 1,
+     "pitch_depth": 0.238,
+     "units": 2
+    },
+    "cooler_shelf": {
+     "cells_wide": 2,
+     "cells_deep": 4,
+     "rows_deep": 2,
+     "across": 5,
+     "units": 20,
+     "intended": false
+    },
+    "min_clear_height": 0.044
+   },
+   "too_tall_for_gondola_decks": [],
+   "game_size_cm_today": [
+    15,
+    12,
+    2.8
+   ],
+   "size_cm_for_game": [
+    10.5,
+    23.5,
+    3.2
+   ]
+  },
+  {
+   "name": "ColaCan",
+   "mesh": "SM_CalicheLift_Goods_ColaCan",
+   "fbx": "SM_CalicheLift_Goods_ColaCan.fbx",
+   "lod1_fbx": "SM_CalicheLift_Goods_ColaCan_LOD1.fbx",
+   "tris": 140,
+   "tris_lod1": 68,
+   "product": "Cola",
+   "game_name": "Cola",
+   "price_cents": 65,
+   "section": "GROCERY",
+   "extra": false,
+   "brand": "ARROYO",
+   "what": "aluminiumsboks, 12 fl oz",
+   "size_m": [
+    0.066,
+    0.066,
+    0.122
+   ],
+   "footprint_m": [
+    0.066,
+    0.066
+   ],
+   "height_m": 0.122,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 1,
+   "stack_max": 1,
+   "lean_back_deg": 0.0,
+   "fit": {
+    "facings_wide": 1,
+    "across_per_span": 1,
+    "stack": 1,
+    "gondola_side_shelf": {
+     "rows_deep": 5,
+     "pitch_depth": 0.069,
+     "units": 5
+    },
+    "gondola_side_base": {
+     "rows_deep": 5,
+     "pitch_depth": 0.069,
+     "units": 5
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 3,
+     "pitch_depth": 0.069,
+     "units": 3
+    },
+    "gondola_cap_base": {
+     "rows_deep": 3,
+     "pitch_depth": 0.069,
+     "units": 3
+    },
+    "cooler_shelf": {
+     "cells_wide": 1,
+     "cells_deep": 1,
+     "rows_deep": 9,
+     "across": 10,
+     "units": 90,
+     "intended": true
+    },
+    "min_clear_height": 0.134
+   },
+   "too_tall_for_gondola_decks": [],
+   "game_size_cm_today": [
+    7,
+    7,
+    12
+   ],
+   "size_cm_for_game": [
+    6.6,
+    6.6,
+    12.2
+   ]
+  },
+  {
+   "name": "ChileCrackers",
+   "mesh": "SM_CalicheLift_Goods_ChileCrackers",
+   "fbx": "SM_CalicheLift_Goods_ChileCrackers.fbx",
+   "lod1_fbx": null,
+   "tris": 44,
+   "tris_lod1": null,
+   "product": "Crackers",
+   "game_name": "Chile crackers",
+   "price_cents": 79,
+   "section": "GROCERY",
+   "extra": false,
+   "brand": "LOBO",
+   "what": "kjekseske, 7 oz",
+   "size_m": [
+    0.106,
+    0.06,
+    0.15
+   ],
+   "footprint_m": [
+    0.106,
+    0.06
+   ],
+   "height_m": 0.15,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 1,
+   "stack_max": 1,
+   "lean_back_deg": 0.0,
+   "fit": {
+    "facings_wide": 1,
+    "across_per_span": 1,
+    "stack": 1,
+    "gondola_side_shelf": {
+     "rows_deep": 6,
+     "pitch_depth": 0.063,
+     "units": 6
+    },
+    "gondola_side_base": {
+     "rows_deep": 6,
+     "pitch_depth": 0.063,
+     "units": 6
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 4,
+     "pitch_depth": 0.063,
+     "units": 4
+    },
+    "gondola_cap_base": {
+     "rows_deep": 4,
+     "pitch_depth": 0.063,
+     "units": 4
+    },
+    "cooler_shelf": {
+     "cells_wide": 2,
+     "cells_deep": 1,
+     "rows_deep": 9,
+     "across": 5,
+     "units": 45,
+     "intended": false
+    },
+    "min_clear_height": 0.162
+   },
+   "too_tall_for_gondola_decks": [],
+   "game_size_cm_today": [
+    11,
+    6,
+    15
+   ],
+   "size_cm_for_game": [
+    10.6,
+    6.0,
+    15.0
+   ]
+  },
+  {
+   "name": "AABatteries",
+   "mesh": "SM_CalicheLift_Goods_AABatteries",
+   "fbx": "SM_CalicheLift_Goods_AABatteries.fbx",
+   "lod1_fbx": null,
+   "tris": 36,
+   "tris_lod1": null,
+   "product": "Batteries",
+   "game_name": "AA batteries",
+   "price_cents": 235,
+   "section": "GROCERY",
+   "extra": false,
+   "brand": "POWERHAUL",
+   "what": "blisterkort med fire AA-batterier",
+   "size_m": [
+    0.085,
+    0.0167,
+    0.12
+   ],
+   "footprint_m": [
+    0.085,
+    0.0167
+   ],
+   "height_m": 0.12,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 1,
+   "stack_max": 1,
+   "lean_back_deg": 6.0,
+   "fit": {
+    "facings_wide": 1,
+    "across_per_span": 1,
+    "stack": 1,
+    "gondola_side_shelf": {
+     "rows_deep": 19,
+     "pitch_depth": 0.0197,
+     "units": 19
+    },
+    "gondola_side_base": {
+     "rows_deep": 20,
+     "pitch_depth": 0.0197,
+     "units": 20
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 12,
+     "pitch_depth": 0.0197,
+     "units": 12
+    },
+    "gondola_cap_base": {
+     "rows_deep": 13,
+     "pitch_depth": 0.0197,
+     "units": 13
+    },
+    "cooler_shelf": {
+     "cells_wide": 2,
+     "cells_deep": 1,
+     "rows_deep": 9,
+     "across": 5,
+     "units": 45,
+     "intended": false
+    },
+    "min_clear_height": 0.132
+   },
+   "too_tall_for_gondola_decks": [],
+   "game_size_cm_today": [
+    9,
+    3,
+    8
+   ],
+   "size_cm_for_game": [
+    8.5,
+    1.67,
+    12.0
+   ],
+   "peg_hole_local_m": {
+    "x": 0.0,
+    "z": 0.11,
+    "diameter": 0.0053
+   },
+   "note": "kort på høykant; spillet legger varen flatt i dag (bLayFlat), se README"
+  },
+  {
+   "name": "X_ChiliCan",
+   "mesh": "SM_CalicheLift_Goods_X_ChiliCan",
+   "fbx": "SM_CalicheLift_Goods_X_ChiliCan.fbx",
+   "lod1_fbx": "SM_CalicheLift_Goods_X_ChiliCan_LOD1.fbx",
+   "tris": 140,
+   "tris_lod1": 56,
+   "product": null,
+   "game_name": null,
+   "price_cents": null,
+   "section": "EXTRA",
+   "extra": true,
+   "brand": "RANGE BOSS",
+   "what": "hermetikkboks, chili med bønner, 15 oz",
+   "size_m": [
+    0.0766,
+    0.0766,
+    0.11
+   ],
+   "footprint_m": [
+    0.0766,
+    0.0766
+   ],
+   "height_m": 0.11,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 1,
+   "stack_max": 1,
+   "lean_back_deg": 0.0,
+   "fit": {
+    "facings_wide": 1,
+    "across_per_span": 1,
+    "stack": 1,
+    "gondola_side_shelf": {
+     "rows_deep": 4,
+     "pitch_depth": 0.0796,
+     "units": 4
+    },
+    "gondola_side_base": {
+     "rows_deep": 5,
+     "pitch_depth": 0.0796,
+     "units": 5
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 3,
+     "pitch_depth": 0.0796,
+     "units": 3
+    },
+    "gondola_cap_base": {
+     "rows_deep": 3,
+     "pitch_depth": 0.0796,
+     "units": 3
+    },
+    "cooler_shelf": {
+     "cells_wide": 2,
+     "cells_deep": 2,
+     "rows_deep": 4,
+     "across": 5,
+     "units": 20,
+     "intended": false
+    },
+    "min_clear_height": 0.122
+   },
+   "too_tall_for_gondola_decks": [],
+   "game_size_cm_today": null,
+   "size_cm_for_game": [
+    7.66,
+    7.66,
+    11.0
+   ]
+  },
+  {
+   "name": "X_SoupBox",
+   "mesh": "SM_CalicheLift_Goods_X_SoupBox",
+   "fbx": "SM_CalicheLift_Goods_X_SoupBox.fbx",
+   "lod1_fbx": null,
+   "tris": 44,
+   "tris_lod1": null,
+   "product": null,
+   "game_name": null,
+   "price_cents": null,
+   "section": "EXTRA",
+   "extra": true,
+   "brand": "HEARTHSIDE",
+   "what": "eske med suppeblanding",
+   "size_m": [
+    0.1,
+    0.04,
+    0.16
+   ],
+   "footprint_m": [
+    0.1,
+    0.04
+   ],
+   "height_m": 0.16,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 1,
+   "stack_max": 1,
+   "lean_back_deg": 0.0,
+   "fit": {
+    "facings_wide": 1,
+    "across_per_span": 1,
+    "stack": 1,
+    "gondola_side_shelf": {
+     "rows_deep": 9,
+     "pitch_depth": 0.043,
+     "units": 9
+    },
+    "gondola_side_base": {
+     "rows_deep": 9,
+     "pitch_depth": 0.043,
+     "units": 9
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 5,
+     "pitch_depth": 0.043,
+     "units": 5
+    },
+    "gondola_cap_base": {
+     "rows_deep": 6,
+     "pitch_depth": 0.043,
+     "units": 6
+    },
+    "cooler_shelf": {
+     "cells_wide": 2,
+     "cells_deep": 1,
+     "rows_deep": 9,
+     "across": 5,
+     "units": 45,
+     "intended": false
+    },
+    "min_clear_height": 0.172
+   },
+   "too_tall_for_gondola_decks": [],
+   "game_size_cm_today": null,
+   "size_cm_for_game": [
+    10.0,
+    4.0,
+    16.0
+   ]
+  },
+  {
+   "name": "X_LemonLimeCan",
+   "mesh": "SM_CalicheLift_Goods_X_LemonLimeCan",
+   "fbx": "SM_CalicheLift_Goods_X_LemonLimeCan.fbx",
+   "lod1_fbx": "SM_CalicheLift_Goods_X_LemonLimeCan_LOD1.fbx",
+   "tris": 140,
+   "tris_lod1": 68,
+   "product": null,
+   "game_name": null,
+   "price_cents": null,
+   "section": "EXTRA",
+   "extra": true,
+   "brand": "LIMELITE",
+   "what": "aluminiumsboks, 12 fl oz",
+   "size_m": [
+    0.066,
+    0.066,
+    0.122
+   ],
+   "footprint_m": [
+    0.066,
+    0.066
+   ],
+   "height_m": 0.122,
+   "pivot": "nederst i midten av fotavtrykket",
+   "front": "Blender -Y (Unreal +Y etter import_recipe)",
+   "facings_wide": 1,
+   "stack_max": 1,
+   "lean_back_deg": 0.0,
+   "fit": {
+    "facings_wide": 1,
+    "across_per_span": 1,
+    "stack": 1,
+    "gondola_side_shelf": {
+     "rows_deep": 5,
+     "pitch_depth": 0.069,
+     "units": 5
+    },
+    "gondola_side_base": {
+     "rows_deep": 5,
+     "pitch_depth": 0.069,
+     "units": 5
+    },
+    "gondola_cap_shelf": {
+     "rows_deep": 3,
+     "pitch_depth": 0.069,
+     "units": 3
+    },
+    "gondola_cap_base": {
+     "rows_deep": 3,
+     "pitch_depth": 0.069,
+     "units": 3
+    },
+    "cooler_shelf": {
+     "cells_wide": 1,
+     "cells_deep": 1,
+     "rows_deep": 9,
+     "across": 10,
+     "units": 90,
+     "intended": true
+    },
+    "min_clear_height": 0.134
+   },
+   "too_tall_for_gondola_decks": [],
+   "game_size_cm_today": null,
+   "size_cm_for_game": [
+    6.6,
+    6.6,
+    12.2
+   ]
+  }
+ ],
+ "cartons": [
+  {
+   "name": "Carton_Grocery",
+   "mesh": "SM_CalicheLift_Goods_Carton_Grocery",
+   "fbx": "SM_CalicheLift_Goods_Carton_Grocery.fbx",
+   "lod1_fbx": null,
+   "tris": 44,
+   "kind": "closed",
+   "section": "GROCERY",
+   "size_m": [
+    0.36,
+    0.26,
+    0.22
+   ],
+   "body_m": [
+    0.36,
+    0.26,
+    0.22
+   ],
+   "collision": "UCX_SM_CalicheLift_Goods_Carton_Grocery_01",
+   "content": {
+    "units": [
+     "ColaCan",
+     "ChileCrackers",
+     "AABatteries"
+    ],
+    "each": 15,
+    "label": "MIXED LOT 3 x 15"
+   }
+  },
+  {
+   "name": "CartonOpen_Grocery",
+   "mesh": "SM_CalicheLift_Goods_CartonOpen_Grocery",
+   "fbx": "SM_CalicheLift_Goods_CartonOpen_Grocery.fbx",
+   "lod1_fbx": null,
+   "tris": 68,
+   "kind": "open",
+   "section": "GROCERY",
+   "size_m": [
+    0.4191,
+    0.3191,
+    0.22
+   ],
+   "body_m": [
+    0.36,
+    0.26,
+    0.22
+   ],
+   "collision": "UCX_SM_CalicheLift_Goods_CartonOpen_Grocery_01",
+   "content": {
+    "units": [
+     "ColaCan",
+     "ChileCrackers",
+     "AABatteries"
+    ],
+    "each": 15,
+    "label": "MIXED LOT 3 x 15"
+   }
+  },
+  {
+   "name": "Carton_Snacks",
+   "mesh": "SM_CalicheLift_Goods_Carton_Snacks",
+   "fbx": "SM_CalicheLift_Goods_Carton_Snacks.fbx",
+   "lod1_fbx": null,
+   "tris": 44,
+   "kind": "closed",
+   "section": "SNACKS",
+   "size_m": [
+    0.36,
+    0.26,
+    0.22
+   ],
+   "body_m": [
+    0.36,
+    0.26,
+    0.22
+   ],
+   "collision": "UCX_SM_CalicheLift_Goods_Carton_Snacks_01",
+   "content": {
+    "units": [
+     "PeanutsTin",
+     "SunflowerBag",
+     "MintGum"
+    ],
+    "each": 6,
+    "label": "6 EACH"
+   }
+  },
+  {
+   "name": "CartonOpen_Snacks",
+   "mesh": "SM_CalicheLift_Goods_CartonOpen_Snacks",
+   "fbx": "SM_CalicheLift_Goods_CartonOpen_Snacks.fbx",
+   "lod1_fbx": null,
+   "tris": 68,
+   "kind": "open",
+   "section": "SNACKS",
+   "size_m": [
+    0.4191,
+    0.3191,
+    0.22
+   ],
+   "body_m": [
+    0.36,
+    0.26,
+    0.22
+   ],
+   "collision": "UCX_SM_CalicheLift_Goods_CartonOpen_Snacks_01",
+   "content": {
+    "units": [
+     "PeanutsTin",
+     "SunflowerBag",
+     "MintGum"
+    ],
+    "each": 6,
+    "label": "6 EACH"
+   }
+  },
+  {
+   "name": "Carton_Motor",
+   "mesh": "SM_CalicheLift_Goods_Carton_Motor",
+   "fbx": "SM_CalicheLift_Goods_Carton_Motor.fbx",
+   "lod1_fbx": null,
+   "tris": 44,
+   "kind": "closed",
+   "section": "MOTOR",
+   "size_m": [
+    0.36,
+    0.26,
+    0.22
+   ],
+   "body_m": [
+    0.36,
+    0.26,
+    0.22
+   ],
+   "collision": "UCX_SM_CalicheLift_Goods_Carton_Motor_01",
+   "content": {
+    "units": [
+     "MotorOilCan",
+     "SparkPlugBox",
+     "LampFuseCard",
+     "HoseTape",
+     "BulbBox"
+    ],
+    "each": 4,
+    "label": "4 EACH"
+   }
+  },
+  {
+   "name": "CartonOpen_Motor",
+   "mesh": "SM_CalicheLift_Goods_CartonOpen_Motor",
+   "fbx": "SM_CalicheLift_Goods_CartonOpen_Motor.fbx",
+   "lod1_fbx": null,
+   "tris": 68,
+   "kind": "open",
+   "section": "MOTOR",
+   "size_m": [
+    0.4191,
+    0.3191,
+    0.22
+   ],
+   "body_m": [
+    0.36,
+    0.26,
+    0.22
+   ],
+   "collision": "UCX_SM_CalicheLift_Goods_CartonOpen_Motor_01",
+   "content": {
+    "units": [
+     "MotorOilCan",
+     "SparkPlugBox",
+     "LampFuseCard",
+     "HoseTape",
+     "BulbBox"
+    ],
+    "each": 4,
+    "label": "4 EACH"
+   }
+  },
+  {
+   "name": "Carton_Cooler",
+   "mesh": "SM_CalicheLift_Goods_Carton_Cooler",
+   "fbx": "SM_CalicheLift_Goods_Carton_Cooler.fbx",
+   "lod1_fbx": null,
+   "tris": 44,
+   "kind": "closed",
+   "section": "COOLER",
+   "size_m": [
+    0.36,
+    0.26,
+    0.22
+   ],
+   "body_m": [
+    0.36,
+    0.26,
+    0.22
+   ],
+   "collision": "UCX_SM_CalicheLift_Goods_Carton_Cooler_01",
+   "content": {
+    "units": [
+     "OrangeSodaBottle"
+    ],
+    "each": 12,
+    "label": "12 BOTTLES"
+   }
+  },
+  {
+   "name": "CartonOpen_Cooler",
+   "mesh": "SM_CalicheLift_Goods_CartonOpen_Cooler",
+   "fbx": "SM_CalicheLift_Goods_CartonOpen_Cooler.fbx",
+   "lod1_fbx": null,
+   "tris": 68,
+   "kind": "open",
+   "section": "COOLER",
+   "size_m": [
+    0.4191,
+    0.3191,
+    0.22
+   ],
+   "body_m": [
+    0.36,
+    0.26,
+    0.22
+   ],
+   "collision": "UCX_SM_CalicheLift_Goods_CartonOpen_Cooler_01",
+   "content": {
+    "units": [
+     "OrangeSodaBottle"
+    ],
+    "each": 12,
+    "label": "12 BOTTLES"
+   }
+  },
+  {
+   "name": "Carton_Travel",
+   "mesh": "SM_CalicheLift_Goods_Carton_Travel",
+   "fbx": "SM_CalicheLift_Goods_Carton_Travel.fbx",
+   "lod1_fbx": null,
+   "tris": 44,
+   "kind": "closed",
+   "section": "TRAVEL",
+   "size_m": [
+    0.36,
+    0.26,
+    0.22
+   ],
+   "body_m": [
+    0.36,
+    0.26,
+    0.22
+   ],
+   "collision": "UCX_SM_CalicheLift_Goods_Carton_Travel_01",
+   "content": {
+    "units": [
+     "RoadAtlas",
+     "PostcardStack",
+     "WorkGloves"
+    ],
+    "each": 4,
+    "label": "4 EACH"
+   }
+  },
+  {
+   "name": "CartonOpen_Travel",
+   "mesh": "SM_CalicheLift_Goods_CartonOpen_Travel",
+   "fbx": "SM_CalicheLift_Goods_CartonOpen_Travel.fbx",
+   "lod1_fbx": null,
+   "tris": 68,
+   "kind": "open",
+   "section": "TRAVEL",
+   "size_m": [
+    0.4191,
+    0.3191,
+    0.22
+   ],
+   "body_m": [
+    0.36,
+    0.26,
+    0.22
+   ],
+   "collision": "UCX_SM_CalicheLift_Goods_CartonOpen_Travel_01",
+   "content": {
+    "units": [
+     "RoadAtlas",
+     "PostcardStack",
+     "WorkGloves"
+    ],
+    "each": 4,
+    "label": "4 EACH"
+   }
+  },
+  {
+   "name": "CartonOpen_Empty",
+   "mesh": "SM_CalicheLift_Goods_CartonOpen_Empty",
+   "fbx": "SM_CalicheLift_Goods_CartonOpen_Empty.fbx",
+   "lod1_fbx": null,
+   "tris": 68,
+   "kind": "open_empty",
+   "section": null,
+   "size_m": [
+    0.4191,
+    0.3191,
+    0.22
+   ],
+   "body_m": [
+    0.36,
+    0.26,
+    0.22
+   ],
+   "collision": "UCX_SM_CalicheLift_Goods_CartonOpen_Empty_01",
+   "content": null
+  }
+ ],
+ "planogram_example": {
+  "gondola": {
+   "B-N1-L4": [
+    "PeanutsTin",
+    "PeanutsTin",
+    "PeanutsTin",
+    "SunflowerBag",
+    "SunflowerBag",
+    "MintGum",
+    "ChileCrackers",
+    "ChileCrackers"
+   ],
+   "B-N1-L3": [
+    "MotorOilCan",
+    "MotorOilCan",
+    "MotorOilCan",
+    "SparkPlugBox",
+    "LampFuseCard",
+    "BulbBox",
+    "HoseTape",
+    "HoseTape"
+   ],
+   "B-N1-L2": [
+    "X_ChiliCan",
+    "X_ChiliCan",
+    "X_ChiliCan",
+    "X_SoupBox",
+    "X_SoupBox",
+    "ChileCrackers",
+    "AABatteries",
+    "AABatteries"
+   ],
+   "B-N1-L1": [
+    "RoadAtlas",
+    null,
+    "RoadAtlas",
+    null,
+    "PostcardStack",
+    "PostcardStack",
+    "WorkGloves",
+    "WorkGloves"
+   ],
+   "B-N1-L0": [
+    "ColaCan",
+    "ColaCan",
+    "ColaCan",
+    "X_LemonLimeCan",
+    "X_LemonLimeCan",
+    "OrangeSodaCan",
+    "OrangeSodaCan",
+    "OrangeSodaCan"
+   ]
+  },
+  "cooler_door_1": {
+   "4": [
+    "OrangeSodaBottle",
+    "OrangeSodaBottle",
+    "OrangeSodaBottle",
+    "OrangeSodaBottle",
+    "OrangeSodaBottle",
+    "OrangeSodaCan",
+    "OrangeSodaCan",
+    "OrangeSodaCan",
+    "OrangeSodaCan",
+    "OrangeSodaCan"
+   ],
+   "3": [
+    "OrangeSodaBottle",
+    "OrangeSodaBottle",
+    "OrangeSodaBottle",
+    "OrangeSodaBottle",
+    "OrangeSodaBottle",
+    "OrangeSodaBottle",
+    "ColaCan",
+    "ColaCan",
+    "ColaCan",
+    "ColaCan"
+   ],
+   "2": [
+    "ColaCan",
+    "ColaCan",
+    "ColaCan",
+    "ColaCan",
+    "ColaCan",
+    "X_LemonLimeCan",
+    "X_LemonLimeCan",
+    "X_LemonLimeCan",
+    "X_LemonLimeCan",
+    "X_LemonLimeCan"
+   ],
+   "1": [
+    "OrangeSodaCan",
+    "OrangeSodaCan",
+    "OrangeSodaCan",
+    "OrangeSodaCan",
+    "ColaCan",
+    "ColaCan",
+    "ColaCan",
+    "X_LemonLimeCan",
+    "X_LemonLimeCan",
+    "X_LemonLimeCan"
+   ],
+   "0": [
+    "OrangeSodaBottle",
+    "OrangeSodaBottle",
+    "OrangeSodaBottle",
+    "OrangeSodaBottle",
+    "OrangeSodaBottle",
+    "OrangeSodaBottle",
+    "OrangeSodaBottle",
+    "OrangeSodaBottle",
+    "OrangeSodaBottle",
+    "OrangeSodaBottle"
+   ]
+  },
+  "note": "Bare et eksempel til forhåndsvisningen. Spillets seksjoner og fronter står i FS47MidnightShelves::Facings."
+ },
+ "carton_inner_m": {
+  "width": 0.352,
+  "depth": 0.252,
+  "content_plane_below_rim": 0.035,
+  "note": "CartonOpen_<Seksjon> har en malt flate med enhetenes topper 35 mm under kanten. CartonOpen_Empty har synlig bunn og kan fylles med ekte forekomster."
+ },
+ "integration_notes": [
+  "Spillets SizeCm (S47MidnightProducts.cpp) passer ikke de nye formene: Prop() skalerer meshets boks til SizeCm. Sett SizeCm lik size_cm_for_game per enhet, eller plasser forekomstene uskalert.",
+  "OrangeSoda har to former (flaske og boks). Spillet har én vare; bruk flaska i kjøleren og boksen som variant, eller bare én av dem.",
+  "Peanuts er nå en boks (8,6 cm bred) og ikke en flat pakke (9 x 4 cm): fire i bredden trenger 36 cm, ikke 42 cm som dagens Pitch gir; fire facinger à 11 cm passer.",
+  "WorkGloves, PostcardStack og RoadAtlas er laget smalere enn spillets mål for å gå i 11 cm-rutenettet (atlaset tar to facinger).",
+  "AABatteries står på høykant (blisterkort); spillet har bLayFlat = true for batterier. Kortet kan også legges flatt: roter 90 grader om X, da er målene 8,5 x 12 x 1,7 cm.",
+  "Prislappene er malt med prisene fra S47MidnightProducts.cpp (price_cents). Endres en pris i spillet, må paint_goods.py kjøres på nytt.",
+  "Kartongene har UCX-boks (kroppen 0,36 x 0,26 x 0,22 m, uten klaffene). Enhetene har ingen kollisjon.",
+  "Fjerning av bakte varer fra SM_CalicheBackyard er ikke en del av dette objektet: M_Goods og de andre varematerialene (keep-listene i gondola.json og cooler_wall.json) må strippes når enhetene tar over en hylle."
+ ],
+ "files": [
+  "SM_CalicheLift_Goods_AABatteries.fbx",
+  "SM_CalicheLift_Goods_BulbBox.fbx",
+  "SM_CalicheLift_Goods_CartonOpen_Cooler.fbx",
+  "SM_CalicheLift_Goods_CartonOpen_Empty.fbx",
+  "SM_CalicheLift_Goods_CartonOpen_Grocery.fbx",
+  "SM_CalicheLift_Goods_CartonOpen_Motor.fbx",
+  "SM_CalicheLift_Goods_CartonOpen_Snacks.fbx",
+  "SM_CalicheLift_Goods_CartonOpen_Travel.fbx",
+  "SM_CalicheLift_Goods_Carton_Cooler.fbx",
+  "SM_CalicheLift_Goods_Carton_Grocery.fbx",
+  "SM_CalicheLift_Goods_Carton_Motor.fbx",
+  "SM_CalicheLift_Goods_Carton_Snacks.fbx",
+  "SM_CalicheLift_Goods_Carton_Travel.fbx",
+  "SM_CalicheLift_Goods_ChileCrackers.fbx",
+  "SM_CalicheLift_Goods_ColaCan.fbx",
+  "SM_CalicheLift_Goods_ColaCan_LOD1.fbx",
+  "SM_CalicheLift_Goods_HoseTape.fbx",
+  "SM_CalicheLift_Goods_HoseTape_LOD1.fbx",
+  "SM_CalicheLift_Goods_LampFuseCard.fbx",
+  "SM_CalicheLift_Goods_MintGum.fbx",
+  "SM_CalicheLift_Goods_MotorOilCan.fbx",
+  "SM_CalicheLift_Goods_MotorOilCan_LOD1.fbx",
+  "SM_CalicheLift_Goods_OrangeSodaBottle.fbx",
+  "SM_CalicheLift_Goods_OrangeSodaBottle_LOD1.fbx",
+  "SM_CalicheLift_Goods_OrangeSodaCan.fbx",
+  "SM_CalicheLift_Goods_OrangeSodaCan_LOD1.fbx",
+  "SM_CalicheLift_Goods_PeanutsTin.fbx",
+  "SM_CalicheLift_Goods_PeanutsTin_LOD1.fbx",
+  "SM_CalicheLift_Goods_PostcardStack.fbx",
+  "SM_CalicheLift_Goods_RoadAtlas.fbx",
+  "SM_CalicheLift_Goods_SparkPlugBox.fbx",
+  "SM_CalicheLift_Goods_SunflowerBag.fbx",
+  "SM_CalicheLift_Goods_SunflowerBag_LOD1.fbx",
+  "SM_CalicheLift_Goods_WorkGloves.fbx",
+  "SM_CalicheLift_Goods_WorkGloves_LOD1.fbx",
+  "SM_CalicheLift_Goods_X_ChiliCan.fbx",
+  "SM_CalicheLift_Goods_X_ChiliCan_LOD1.fbx",
+  "SM_CalicheLift_Goods_X_LemonLimeCan.fbx",
+  "SM_CalicheLift_Goods_X_LemonLimeCan_LOD1.fbx",
+  "SM_CalicheLift_Goods_X_SoupBox.fbx",
+  "T_CalicheLift_Goods_BC.png",
+  "T_CalicheLift_Goods_M.png",
+  "T_CalicheLift_Goods_N.png",
+  "T_CalicheLift_Goods_N_DX.png",
+  "T_CalicheLift_Goods_R.png"
+ ]
+}

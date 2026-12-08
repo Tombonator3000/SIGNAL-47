@@ -1,0 +1,1597 @@
+{
+ "_comment": "MODEL-PLAN punkt 8 (bølge 2, 8. des 2026): dørfamilien. Laget av make_config.py fra doors_spec.py. Ikke koblet inn: integrasjonsagenten leser denne.",
+ "name": "doors",
+ "cvar": "s47.look.GasModels.Doors",
+ "unreal_folder": "/Game/CalicheService/Lift/Doors",
+ "source": "Tools/calicheservice/lift/doors/doors_spec.py (geometri og UV), paint_doors.py (kart), build_doors.py (Blender: FBX, bilder, kontroll)",
+ "import": "Tools/calicheservice/lift/doors/import_doors.py",
+ "exports_dir": "~/scratch-bm/night-20261207/lift/doors/out",
+ "units": "FBX i meter (FBX_SCALE_UNITS). Blender (x,y,z) m -> UE (x,-y,z) cm med import_recipe.import_mesh.",
+ "axes": {
+  "three_world": "x øst, y opp, z sør (S47Three::ToUE gir UE (x, z, y) * 100)",
+  "front_door": "UE-lokal X = byens x, Y = byens z, Z = opp; bladet ligger langs +Y fra pivoten når det er lukket",
+  "interior_doors": "UE-lokal X fra hengsel mot lås, Z opp. Lukket gir og åpen gir står per dør i instances (closed_yaw_ue, open_yaw_ue)."
+ },
+ "parts": [
+  {
+   "mesh": "SM_CalicheLift_DoorFrontLeaf",
+   "role": "leaf",
+   "file": "SM_CalicheLift_DoorFrontLeaf.fbx",
+   "lod1_file": "SM_CalicheLift_DoorFrontLeaf_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_DoorFront",
+    "M_GlassNight"
+   ],
+   "lod_triangles": [
+    1530,
+    784
+   ],
+   "bounds_local_m": [
+    [
+     -0.1292,
+     -1.095,
+     0.004
+    ],
+    [
+     0.0914,
+     -0.005,
+     2.187
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx": {
+    "name": "UCX_SM_CalicheLift_DoorFrontLeaf_01",
+    "in_fbx": true,
+    "box_local_m": [
+     [
+      -0.0225,
+      -1.095,
+      0.01
+     ],
+     [
+      0.0225,
+      -0.005,
+      2.187
+     ]
+    ]
+   },
+   "ucx_boxes": 1,
+   "moves": true,
+   "pivot": "hengsellinja (bladets midtplan, åpningskanten z 2066.65) på butikkgulvet 5.4455",
+   "leaf_box_m": {
+    "width": 1.09,
+    "height": 2.177,
+    "thickness": 0.045,
+    "from_hinge": 0.005,
+    "above_floor": 0.01
+   },
+   "axes_unreal_local": "X = byens x (ut, mot forplassen), Y = byens z (fra hengsel mot lås), Z = opp. Samme akser som gas_station_Door, bare med pivot i hengselet.",
+   "measured_fbx": {
+    "lod_triangles": [
+     1530,
+     784
+    ],
+    "bounds_local_m": [
+     [
+      -0.1292,
+      -1.095,
+      0.004
+     ],
+     [
+      0.0914,
+      -0.005,
+      2.187
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_DoorFrontFrame",
+   "role": "frame",
+   "file": "SM_CalicheLift_DoorFrontFrame.fbx",
+   "lod1_file": "SM_CalicheLift_DoorFrontFrame_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_DoorFront"
+   ],
+   "lod_triangles": [
+    190,
+    130
+   ],
+   "bounds_local_m": [
+    [
+     -0.0525,
+     -1.195,
+     -0.01
+    ],
+    [
+     0.0475,
+     0.095,
+     2.287
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx": null,
+   "ucx_boxes": 0,
+   "moves": false,
+   "pivot": "samme punkt som bladet",
+   "opening_m": {
+    "width": 1.1,
+    "height": 2.192
+   },
+   "envelope_note": "Samme ytre mål som de gamle M_Alu-boksene i Station: stolper 95 mm brede og 100 mm dype utenpå stukkaturen, overligger til 2,287 over gulvet. Terskelen er en 8 mm sadel på gulvet (den gamle lå under trappetoppen).",
+   "measured_fbx": {
+    "lod_triangles": [
+     190,
+     130
+    ],
+    "bounds_local_m": [
+     [
+      -0.0525,
+      -1.195,
+      -0.01
+     ],
+     [
+      0.0475,
+      0.095,
+      2.287
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_DoorWood086Leaf",
+   "role": "leaf",
+   "file": "SM_CalicheLift_DoorWood086Leaf.fbx",
+   "lod1_file": "SM_CalicheLift_DoorWood086Leaf_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_DoorWood"
+   ],
+   "lod_triangles": [
+    702,
+    414
+   ],
+   "bounds_local_m": [
+    [
+     0.013,
+     -0.068,
+     0.0
+    ],
+    [
+     0.847,
+     0.068,
+     2.09
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx": {
+    "name": "UCX_SM_CalicheLift_DoorWood086Leaf_01",
+    "in_fbx": true,
+    "box_local_m": [
+     [
+      0.013,
+      -0.0305,
+      0.0
+     ],
+     [
+      0.847,
+      0.0305,
+      2.09
+     ]
+    ]
+   },
+   "ucx_boxes": 1,
+   "kind": "Wood086",
+   "family": "wood",
+   "opening_width_m": 0.86,
+   "hand": 1,
+   "features": [
+    "knob",
+    "louvre"
+   ],
+   "doors_index": [
+    6
+   ],
+   "moves": true,
+   "pivot": "hengselpunktet DoorAt(I, Hinge*Width/2, 0): åpningskanten, veggens midtplan, gulvet",
+   "code_box_m": {
+    "thickness": 0.061,
+    "height": 2.09,
+    "width": 0.834,
+    "from_hinge": 0.013
+   },
+   "visible_slab_thickness_m": 0.045,
+   "hardware_half_depth_m": 0.068,
+   "axes_unreal_local": "X fra hengsel mot lås, Z opp, svingsiden er Y * hand",
+   "measured_fbx": {
+    "lod_triangles": [
+     702,
+     414
+    ],
+    "bounds_local_m": [
+     [
+      0.013,
+      -0.068,
+      0.0
+     ],
+     [
+      0.847,
+      0.068,
+      2.09
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_DoorWood086Frame",
+   "role": "frame",
+   "file": "SM_CalicheLift_DoorWood086Frame.fbx",
+   "lod1_file": "SM_CalicheLift_DoorWood086Frame_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_DoorWood"
+   ],
+   "lod_triangles": [
+    186,
+    138
+   ],
+   "bounds_local_m": [
+    [
+     -0.048,
+     -0.1,
+     0.0
+    ],
+    [
+     0.908,
+     0.1,
+     2.151
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx": null,
+   "ucx_boxes": 0,
+   "kind": "Wood086",
+   "family": "wood",
+   "opening_width_m": 0.86,
+   "hand": 1,
+   "features": [
+    "knob",
+    "louvre"
+   ],
+   "doors_index": [
+    6
+   ],
+   "moves": false,
+   "pivot": "samme punkt som bladet",
+   "deep": false,
+   "profile_m": {
+    "face_width": 0.058,
+    "outer_edge_from_opening": 0.048,
+    "rabbet_inside_opening": 0.01,
+    "stop_inside_opening": 0.029,
+    "depth_pull_side": 0.1,
+    "depth_push_side": 0.1,
+    "head_rabbet_height": 2.093,
+    "top": 2.151
+   },
+   "measured_fbx": {
+    "lod_triangles": [
+     186,
+     138
+    ],
+    "bounds_local_m": [
+     [
+      -0.048,
+      -0.1,
+      0.0
+     ],
+     [
+      0.908,
+      0.1,
+      2.151
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_DoorWood096Leaf",
+   "role": "leaf",
+   "file": "SM_CalicheLift_DoorWood096Leaf.fbx",
+   "lod1_file": "SM_CalicheLift_DoorWood096Leaf_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_DoorWood"
+   ],
+   "lod_triangles": [
+    702,
+    414
+   ],
+   "bounds_local_m": [
+    [
+     0.013,
+     -0.068,
+     0.0
+    ],
+    [
+     0.947,
+     0.068,
+     2.09
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx": {
+    "name": "UCX_SM_CalicheLift_DoorWood096Leaf_01",
+    "in_fbx": true,
+    "box_local_m": [
+     [
+      0.013,
+      -0.0305,
+      0.0
+     ],
+     [
+      0.947,
+      0.0305,
+      2.09
+     ]
+    ]
+   },
+   "ucx_boxes": 1,
+   "kind": "Wood096",
+   "family": "wood",
+   "opening_width_m": 0.96,
+   "hand": -1,
+   "features": [
+    "knob",
+    "louvre"
+   ],
+   "doors_index": [
+    0,
+    1
+   ],
+   "moves": true,
+   "pivot": "hengselpunktet DoorAt(I, Hinge*Width/2, 0): åpningskanten, veggens midtplan, gulvet",
+   "code_box_m": {
+    "thickness": 0.061,
+    "height": 2.09,
+    "width": 0.934,
+    "from_hinge": 0.013
+   },
+   "visible_slab_thickness_m": 0.045,
+   "hardware_half_depth_m": 0.068,
+   "axes_unreal_local": "X fra hengsel mot lås, Z opp, svingsiden er Y * hand",
+   "measured_fbx": {
+    "lod_triangles": [
+     702,
+     414
+    ],
+    "bounds_local_m": [
+     [
+      0.013,
+      -0.068,
+      0.0
+     ],
+     [
+      0.947,
+      0.068,
+      2.09
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_DoorWood096Frame",
+   "role": "frame",
+   "file": "SM_CalicheLift_DoorWood096Frame.fbx",
+   "lod1_file": "SM_CalicheLift_DoorWood096Frame_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_DoorWood"
+   ],
+   "lod_triangles": [
+    186,
+    138
+   ],
+   "bounds_local_m": [
+    [
+     -0.048,
+     -0.1,
+     0.0
+    ],
+    [
+     1.008,
+     0.1,
+     2.151
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx": null,
+   "ucx_boxes": 0,
+   "kind": "Wood096",
+   "family": "wood",
+   "opening_width_m": 0.96,
+   "hand": -1,
+   "features": [
+    "knob",
+    "louvre"
+   ],
+   "doors_index": [
+    0,
+    1
+   ],
+   "moves": false,
+   "pivot": "samme punkt som bladet",
+   "deep": false,
+   "profile_m": {
+    "face_width": 0.058,
+    "outer_edge_from_opening": 0.048,
+    "rabbet_inside_opening": 0.01,
+    "stop_inside_opening": 0.029,
+    "depth_pull_side": 0.1,
+    "depth_push_side": 0.1,
+    "head_rabbet_height": 2.093,
+    "top": 2.151
+   },
+   "measured_fbx": {
+    "lod_triangles": [
+     186,
+     138
+    ],
+    "bounds_local_m": [
+     [
+      -0.048,
+      -0.1,
+      0.0
+     ],
+     [
+      1.008,
+      0.1,
+      2.151
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_DoorWood100Leaf",
+   "role": "leaf",
+   "file": "SM_CalicheLift_DoorWood100Leaf.fbx",
+   "lod1_file": "SM_CalicheLift_DoorWood100Leaf_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_DoorWood",
+    "M_CalicheLift_DoorWireGlass"
+   ],
+   "lod_triangles": [
+    676,
+    416
+   ],
+   "bounds_local_m": [
+    [
+     0.013,
+     -0.068,
+     0.0
+    ],
+    [
+     0.987,
+     0.068,
+     2.09
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx": {
+    "name": "UCX_SM_CalicheLift_DoorWood100Leaf_01",
+    "in_fbx": true,
+    "box_local_m": [
+     [
+      0.013,
+      -0.0305,
+      0.0
+     ],
+     [
+      0.987,
+      0.0305,
+      2.09
+     ]
+    ]
+   },
+   "ucx_boxes": 1,
+   "kind": "Wood100",
+   "family": "wood",
+   "opening_width_m": 1.0,
+   "hand": 1,
+   "features": [
+    "knob",
+    "light",
+    "kick"
+   ],
+   "doors_index": [
+    3
+   ],
+   "moves": true,
+   "pivot": "hengselpunktet DoorAt(I, Hinge*Width/2, 0): åpningskanten, veggens midtplan, gulvet",
+   "code_box_m": {
+    "thickness": 0.061,
+    "height": 2.09,
+    "width": 0.974,
+    "from_hinge": 0.013
+   },
+   "visible_slab_thickness_m": 0.045,
+   "hardware_half_depth_m": 0.068,
+   "axes_unreal_local": "X fra hengsel mot lås, Z opp, svingsiden er Y * hand",
+   "measured_fbx": {
+    "lod_triangles": [
+     676,
+     416
+    ],
+    "bounds_local_m": [
+     [
+      0.013,
+      -0.068,
+      0.0
+     ],
+     [
+      0.987,
+      0.068,
+      2.09
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_DoorWood100Frame",
+   "role": "frame",
+   "file": "SM_CalicheLift_DoorWood100Frame.fbx",
+   "lod1_file": "SM_CalicheLift_DoorWood100Frame_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_DoorWood"
+   ],
+   "lod_triangles": [
+    216,
+    148
+   ],
+   "bounds_local_m": [
+    [
+     -0.048,
+     -0.122,
+     0.0
+    ],
+    [
+     1.048,
+     0.224,
+     2.208
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx": null,
+   "ucx_boxes": 0,
+   "kind": "Wood100",
+   "family": "wood",
+   "opening_width_m": 1.0,
+   "hand": 1,
+   "features": [
+    "knob",
+    "light",
+    "kick"
+   ],
+   "doors_index": [
+    3
+   ],
+   "moves": false,
+   "pivot": "samme punkt som bladet",
+   "deep": true,
+   "profile_m": {
+    "face_width": 0.058,
+    "outer_edge_from_opening": 0.048,
+    "rabbet_inside_opening": 0.01,
+    "stop_inside_opening": 0.029,
+    "depth_pull_side": 0.122,
+    "depth_push_side": 0.224,
+    "head_rabbet_height": 2.093,
+    "top": 2.151
+   },
+   "measured_fbx": {
+    "lod_triangles": [
+     216,
+     148
+    ],
+    "bounds_local_m": [
+     [
+      -0.048,
+      -0.122,
+      0.0
+     ],
+     [
+      1.048,
+      0.224,
+      2.208
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_DoorWood135Leaf",
+   "role": "leaf",
+   "file": "SM_CalicheLift_DoorWood135Leaf.fbx",
+   "lod1_file": "SM_CalicheLift_DoorWood135Leaf_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_DoorWood",
+    "M_CalicheLift_DoorWireGlass"
+   ],
+   "lod_triangles": [
+    676,
+    416
+   ],
+   "bounds_local_m": [
+    [
+     0.013,
+     -0.068,
+     0.0
+    ],
+    [
+     1.337,
+     0.068,
+     2.09
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx": {
+    "name": "UCX_SM_CalicheLift_DoorWood135Leaf_01",
+    "in_fbx": true,
+    "box_local_m": [
+     [
+      0.013,
+      -0.0305,
+      0.0
+     ],
+     [
+      1.337,
+      0.0305,
+      2.09
+     ]
+    ]
+   },
+   "ucx_boxes": 1,
+   "kind": "Wood135",
+   "family": "wood",
+   "opening_width_m": 1.35,
+   "hand": 1,
+   "features": [
+    "knob",
+    "light",
+    "kick"
+   ],
+   "doors_index": [
+    2
+   ],
+   "moves": true,
+   "pivot": "hengselpunktet DoorAt(I, Hinge*Width/2, 0): åpningskanten, veggens midtplan, gulvet",
+   "code_box_m": {
+    "thickness": 0.061,
+    "height": 2.09,
+    "width": 1.324,
+    "from_hinge": 0.013
+   },
+   "visible_slab_thickness_m": 0.045,
+   "hardware_half_depth_m": 0.068,
+   "axes_unreal_local": "X fra hengsel mot lås, Z opp, svingsiden er Y * hand",
+   "measured_fbx": {
+    "lod_triangles": [
+     676,
+     416
+    ],
+    "bounds_local_m": [
+     [
+      0.013,
+      -0.068,
+      0.0
+     ],
+     [
+      1.337,
+      0.068,
+      2.09
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_DoorWood135Frame",
+   "role": "frame",
+   "file": "SM_CalicheLift_DoorWood135Frame.fbx",
+   "lod1_file": "SM_CalicheLift_DoorWood135Frame_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_DoorWood"
+   ],
+   "lod_triangles": [
+    216,
+    148
+   ],
+   "bounds_local_m": [
+    [
+     -0.048,
+     -0.122,
+     0.0
+    ],
+    [
+     1.398,
+     0.224,
+     2.208
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx": null,
+   "ucx_boxes": 0,
+   "kind": "Wood135",
+   "family": "wood",
+   "opening_width_m": 1.35,
+   "hand": 1,
+   "features": [
+    "knob",
+    "light",
+    "kick"
+   ],
+   "doors_index": [
+    2
+   ],
+   "moves": false,
+   "pivot": "samme punkt som bladet",
+   "deep": true,
+   "profile_m": {
+    "face_width": 0.058,
+    "outer_edge_from_opening": 0.048,
+    "rabbet_inside_opening": 0.01,
+    "stop_inside_opening": 0.029,
+    "depth_pull_side": 0.122,
+    "depth_push_side": 0.224,
+    "head_rabbet_height": 2.093,
+    "top": 2.151
+   },
+   "measured_fbx": {
+    "lod_triangles": [
+     216,
+     148
+    ],
+    "bounds_local_m": [
+     [
+      -0.048,
+      -0.122,
+      0.0
+     ],
+     [
+      1.398,
+      0.224,
+      2.208
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_DoorSteel125Leaf",
+   "role": "leaf",
+   "file": "SM_CalicheLift_DoorSteel125Leaf.fbx",
+   "lod1_file": "SM_CalicheLift_DoorSteel125Leaf_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_DoorSteel",
+    "M_CalicheLift_DoorWireGlass"
+   ],
+   "lod_triangles": [
+    994,
+    546
+   ],
+   "bounds_local_m": [
+    [
+     0.013,
+     -0.0675,
+     0.0
+    ],
+    [
+     1.237,
+     0.0675,
+     2.09
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx": {
+    "name": "UCX_SM_CalicheLift_DoorSteel125Leaf_01",
+    "in_fbx": true,
+    "box_local_m": [
+     [
+      0.013,
+      -0.0305,
+      0.0
+     ],
+     [
+      1.237,
+      0.0305,
+      2.09
+     ]
+    ]
+   },
+   "ucx_boxes": 1,
+   "kind": "Steel125",
+   "family": "steel",
+   "opening_width_m": 1.25,
+   "hand": 1,
+   "features": [
+    "lever",
+    "light",
+    "kick",
+    "hasp"
+   ],
+   "doors_index": [
+    5
+   ],
+   "moves": true,
+   "pivot": "hengselpunktet DoorAt(I, Hinge*Width/2, 0): åpningskanten, veggens midtplan, gulvet",
+   "code_box_m": {
+    "thickness": 0.061,
+    "height": 2.09,
+    "width": 1.224,
+    "from_hinge": 0.013
+   },
+   "visible_slab_thickness_m": 0.045,
+   "hardware_half_depth_m": 0.068,
+   "axes_unreal_local": "X fra hengsel mot lås, Z opp, svingsiden er Y * hand",
+   "measured_fbx": {
+    "lod_triangles": [
+     994,
+     546
+    ],
+    "bounds_local_m": [
+     [
+      0.013,
+      -0.0675,
+      0.0
+     ],
+     [
+      1.237,
+      0.0675,
+      2.09
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_DoorSteel125Frame",
+   "role": "frame",
+   "file": "SM_CalicheLift_DoorSteel125Frame.fbx",
+   "lod1_file": "SM_CalicheLift_DoorSteel125Frame_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_DoorSteel"
+   ],
+   "lod_triangles": [
+    216,
+    148
+   ],
+   "bounds_local_m": [
+    [
+     -0.048,
+     -0.122,
+     0.0
+    ],
+    [
+     1.298,
+     0.224,
+     2.208
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx": null,
+   "ucx_boxes": 0,
+   "kind": "Steel125",
+   "family": "steel",
+   "opening_width_m": 1.25,
+   "hand": 1,
+   "features": [
+    "lever",
+    "light",
+    "kick",
+    "hasp"
+   ],
+   "doors_index": [
+    5
+   ],
+   "moves": false,
+   "pivot": "samme punkt som bladet",
+   "deep": true,
+   "profile_m": {
+    "face_width": 0.058,
+    "outer_edge_from_opening": 0.048,
+    "rabbet_inside_opening": 0.01,
+    "stop_inside_opening": 0.029,
+    "depth_pull_side": 0.122,
+    "depth_push_side": 0.224,
+    "head_rabbet_height": 2.093,
+    "top": 2.151
+   },
+   "measured_fbx": {
+    "lod_triangles": [
+     216,
+     148
+    ],
+    "bounds_local_m": [
+     [
+      -0.048,
+      -0.122,
+      0.0
+     ],
+     [
+      1.298,
+      0.224,
+      2.208
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_DoorSteel150Leaf",
+   "role": "leaf",
+   "file": "SM_CalicheLift_DoorSteel150Leaf.fbx",
+   "lod1_file": "SM_CalicheLift_DoorSteel150Leaf_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_DoorSteel"
+   ],
+   "lod_triangles": [
+    624,
+    293
+   ],
+   "bounds_local_m": [
+    [
+     0.013,
+     -0.067,
+     0.0
+    ],
+    [
+     1.487,
+     0.067,
+     2.09
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx": {
+    "name": "UCX_SM_CalicheLift_DoorSteel150Leaf_01",
+    "in_fbx": true,
+    "box_local_m": [
+     [
+      0.013,
+      -0.0305,
+      0.0
+     ],
+     [
+      1.487,
+      0.0305,
+      2.09
+     ]
+    ]
+   },
+   "ucx_boxes": 1,
+   "kind": "Steel150",
+   "family": "steel",
+   "opening_width_m": 1.5,
+   "hand": -1,
+   "features": [
+    "exit",
+    "pull",
+    "kick",
+    "drip"
+   ],
+   "doors_index": [
+    4
+   ],
+   "moves": true,
+   "pivot": "hengselpunktet DoorAt(I, Hinge*Width/2, 0): åpningskanten, veggens midtplan, gulvet",
+   "code_box_m": {
+    "thickness": 0.061,
+    "height": 2.09,
+    "width": 1.474,
+    "from_hinge": 0.013
+   },
+   "visible_slab_thickness_m": 0.045,
+   "hardware_half_depth_m": 0.068,
+   "axes_unreal_local": "X fra hengsel mot lås, Z opp, svingsiden er Y * hand",
+   "measured_fbx": {
+    "lod_triangles": [
+     624,
+     293
+    ],
+    "bounds_local_m": [
+     [
+      0.013,
+      -0.067,
+      0.0
+     ],
+     [
+      1.487,
+      0.067,
+      2.09
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_DoorSteel150Frame",
+   "role": "frame",
+   "file": "SM_CalicheLift_DoorSteel150Frame.fbx",
+   "lod1_file": "SM_CalicheLift_DoorSteel150Frame_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_DoorSteel"
+   ],
+   "lod_triangles": [
+    186,
+    138
+   ],
+   "bounds_local_m": [
+    [
+     -0.048,
+     -0.1,
+     0.0
+    ],
+    [
+     1.548,
+     0.1,
+     2.151
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx": null,
+   "ucx_boxes": 0,
+   "kind": "Steel150",
+   "family": "steel",
+   "opening_width_m": 1.5,
+   "hand": -1,
+   "features": [
+    "exit",
+    "pull",
+    "kick",
+    "drip"
+   ],
+   "doors_index": [
+    4
+   ],
+   "moves": false,
+   "pivot": "samme punkt som bladet",
+   "deep": false,
+   "profile_m": {
+    "face_width": 0.058,
+    "outer_edge_from_opening": 0.048,
+    "rabbet_inside_opening": 0.01,
+    "stop_inside_opening": 0.029,
+    "depth_pull_side": 0.1,
+    "depth_push_side": 0.1,
+    "head_rabbet_height": 2.093,
+    "top": 2.151
+   },
+   "measured_fbx": {
+    "lod_triangles": [
+     186,
+     138
+    ],
+    "bounds_local_m": [
+     [
+      -0.048,
+      -0.1,
+      0.0
+     ],
+     [
+      1.548,
+      0.1,
+      2.151
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ]
+   }
+  }
+ ],
+ "instances": [
+  {
+   "id": "gasDoor",
+   "name": "front door",
+   "leaf": "SM_CalicheLift_DoorFrontLeaf",
+   "frame": "SM_CalicheLift_DoorFrontFrame",
+   "hinge_three_world_m": [
+    7983.0775,
+    5.4455,
+    2066.65
+   ],
+   "hinge_ue_cm": [
+    798307.75,
+    206665.0,
+    544.55
+   ],
+   "opening_width_m": 1.1,
+   "opening_height_m": 2.192,
+   "leaf_width_m": 1.09,
+   "leaf_thickness_m": 0.045,
+   "hinge_side": "z min (DZ0 2066.65)",
+   "closed_yaw_ue": 0.0,
+   "open_yaw_ue": 95.0,
+   "swing_sign": 1,
+   "swing": "town.json gasDoor deg 95: positiv gir i UE, låskanten går mot -x (inn i butikken)",
+   "town_json": {
+    "at": [
+     7983.0775,
+     5.4455,
+     2066.65
+    ],
+    "door": {
+     "use": "gasDoor",
+     "hinge": [
+      0.0,
+      0.0
+     ],
+     "deg": 95,
+     "block": [
+      -0.0774,
+      0.0726,
+      0.0,
+      1.1
+     ]
+    }
+   }
+  },
+  {
+   "id": "midnight:backrooms:door7",
+   "index": 6,
+   "name": "janitor door",
+   "leaf": "SM_CalicheLift_DoorWood086Leaf",
+   "frame": "SM_CalicheLift_DoorWood086Frame",
+   "centre_three_world_m": [
+    7966.63,
+    5.446,
+    2072.2
+   ],
+   "hinge_three_world_m": [
+    7966.2,
+    5.446,
+    2072.2
+   ],
+   "hinge_ue_cm": [
+    796620.0,
+    207220.0,
+    544.6
+   ],
+   "opening_width_m": 0.86,
+   "leaf_width_m": 0.834,
+   "leaf_height_m": 2.09,
+   "code_box_thickness_m": 0.061,
+   "visible_slab_thickness_m": 0.045,
+   "hinge": -1,
+   "hinge_side": "-x",
+   "swing": 1,
+   "swing_towards": "+z",
+   "along_x": true,
+   "closed_yaw_ue": 0.0,
+   "open_yaw_ue": 90.0,
+   "swing_sign": 1,
+   "wall": "tynn vegg"
+  },
+  {
+   "id": "midnight:backrooms:door1",
+   "index": 0,
+   "name": "washroom door",
+   "leaf": "SM_CalicheLift_DoorWood096Leaf",
+   "frame": "SM_CalicheLift_DoorWood096Frame",
+   "centre_three_world_m": [
+    7970.61,
+    5.446,
+    2067.72
+   ],
+   "hinge_three_world_m": [
+    7970.61,
+    5.446,
+    2068.2
+   ],
+   "hinge_ue_cm": [
+    797061.0,
+    206820.0,
+    544.6
+   ],
+   "opening_width_m": 0.96,
+   "leaf_width_m": 0.934,
+   "leaf_height_m": 2.09,
+   "code_box_thickness_m": 0.061,
+   "visible_slab_thickness_m": 0.045,
+   "hinge": 1,
+   "hinge_side": "+z",
+   "swing": -1,
+   "swing_towards": "-x",
+   "along_x": false,
+   "closed_yaw_ue": -90.0,
+   "open_yaw_ue": -180.0,
+   "swing_sign": -1,
+   "wall": "tynn vegg"
+  },
+  {
+   "id": "midnight:backrooms:door2",
+   "index": 1,
+   "name": "washroom door",
+   "leaf": "SM_CalicheLift_DoorWood096Leaf",
+   "frame": "SM_CalicheLift_DoorWood096Frame",
+   "centre_three_world_m": [
+    7970.61,
+    5.446,
+    2070.57
+   ],
+   "hinge_three_world_m": [
+    7970.61,
+    5.446,
+    2071.05
+   ],
+   "hinge_ue_cm": [
+    797061.0,
+    207105.0,
+    544.6
+   ],
+   "opening_width_m": 0.96,
+   "leaf_width_m": 0.934,
+   "leaf_height_m": 2.09,
+   "code_box_thickness_m": 0.061,
+   "visible_slab_thickness_m": 0.045,
+   "hinge": 1,
+   "hinge_side": "+z",
+   "swing": -1,
+   "swing_towards": "-x",
+   "along_x": false,
+   "closed_yaw_ue": -90.0,
+   "open_yaw_ue": -180.0,
+   "swing_sign": -1,
+   "wall": "tynn vegg"
+  },
+  {
+   "id": "midnight:backrooms:door4",
+   "index": 3,
+   "name": "restroom hall door",
+   "leaf": "SM_CalicheLift_DoorWood100Leaf",
+   "frame": "SM_CalicheLift_DoorWood100Frame",
+   "centre_three_world_m": [
+    7973.01,
+    5.446,
+    2067.48
+   ],
+   "hinge_three_world_m": [
+    7973.01,
+    5.446,
+    2066.98
+   ],
+   "hinge_ue_cm": [
+    797301.0,
+    206698.0,
+    544.6
+   ],
+   "opening_width_m": 1.0,
+   "leaf_width_m": 0.974,
+   "leaf_height_m": 2.09,
+   "code_box_thickness_m": 0.061,
+   "visible_slab_thickness_m": 0.045,
+   "hinge": -1,
+   "hinge_side": "-z",
+   "swing": -1,
+   "swing_towards": "-x",
+   "along_x": false,
+   "closed_yaw_ue": 90.0,
+   "open_yaw_ue": 180.0,
+   "swing_sign": 1,
+   "wall": "original vestvegg"
+  },
+  {
+   "id": "midnight:backrooms:door3",
+   "index": 2,
+   "name": "stockroom door",
+   "leaf": "SM_CalicheLift_DoorWood135Leaf",
+   "frame": "SM_CalicheLift_DoorWood135Frame",
+   "centre_three_world_m": [
+    7973.01,
+    5.446,
+    2075.81
+   ],
+   "hinge_three_world_m": [
+    7973.01,
+    5.446,
+    2075.135
+   ],
+   "hinge_ue_cm": [
+    797301.0,
+    207513.5,
+    544.6
+   ],
+   "opening_width_m": 1.35,
+   "leaf_width_m": 1.324,
+   "leaf_height_m": 2.09,
+   "code_box_thickness_m": 0.061,
+   "visible_slab_thickness_m": 0.045,
+   "hinge": -1,
+   "hinge_side": "-z",
+   "swing": -1,
+   "swing_towards": "-x",
+   "along_x": false,
+   "closed_yaw_ue": 90.0,
+   "open_yaw_ue": 180.0,
+   "swing_sign": 1,
+   "wall": "original vestvegg"
+  },
+  {
+   "id": "midnight:backrooms:door6",
+   "index": 5,
+   "name": "parts room door",
+   "leaf": "SM_CalicheLift_DoorSteel125Leaf",
+   "frame": "SM_CalicheLift_DoorSteel125Frame",
+   "centre_three_world_m": [
+    7973.01,
+    6.158,
+    2084.48
+   ],
+   "hinge_three_world_m": [
+    7973.01,
+    6.158,
+    2083.855
+   ],
+   "hinge_ue_cm": [
+    797301.0,
+    208385.5,
+    615.8
+   ],
+   "opening_width_m": 1.25,
+   "leaf_width_m": 1.224,
+   "leaf_height_m": 2.09,
+   "code_box_thickness_m": 0.061,
+   "visible_slab_thickness_m": 0.045,
+   "hinge": -1,
+   "hinge_side": "-z",
+   "swing": -1,
+   "swing_towards": "-x",
+   "along_x": false,
+   "closed_yaw_ue": 90.0,
+   "open_yaw_ue": 180.0,
+   "swing_sign": 1,
+   "wall": "original vestvegg"
+  },
+  {
+   "id": "midnight:backrooms:door5",
+   "index": 4,
+   "name": "receiving door",
+   "leaf": "SM_CalicheLift_DoorSteel150Leaf",
+   "frame": "SM_CalicheLift_DoorSteel150Frame",
+   "centre_three_world_m": [
+    7965.67,
+    5.446,
+    2076.0
+   ],
+   "hinge_three_world_m": [
+    7965.67,
+    5.446,
+    2076.75
+   ],
+   "hinge_ue_cm": [
+    796567.0,
+    207675.0,
+    544.6
+   ],
+   "opening_width_m": 1.5,
+   "leaf_width_m": 1.474,
+   "leaf_height_m": 2.09,
+   "code_box_thickness_m": 0.061,
+   "visible_slab_thickness_m": 0.045,
+   "hinge": 1,
+   "hinge_side": "+z",
+   "swing": -1,
+   "swing_towards": "-x",
+   "along_x": false,
+   "closed_yaw_ue": -90.0,
+   "open_yaw_ue": -180.0,
+   "swing_sign": -1,
+   "wall": "tynn vegg"
+  }
+ ],
+ "instance_rule": {
+  "leaf": "SetWorldLocationAndRotation(S47Three::ToUE(hinge_three_world_m), FRotator(0, Open ? open_yaw_ue : closed_yaw_ue, 0)). Ingen skalering, ingen forskyvning av sentrum.",
+  "frame": "Samme sted, alltid closed_yaw_ue.",
+  "closed_yaw_from_code": "AlongX ? (Hinge < 0 ? 0 : 180) : (Hinge > 0 ? -90 : 90)",
+  "swing_sign_from_code": "AlongX ? -Hinge*Swing : Hinge*Swing; open_yaw = closed_yaw + 90 * swing_sign. Hver mesh er bygd for sin hånd og kan ikke brukes på en dør med motsatt fortegn uten speiling.",
+  "hinge_point_from_code": "DoorAt(I, D.Hinge*D.Width*.5, 0.), det samme punktet DoorState allerede regner ut"
+ },
+ "materials": {
+  "M_CalicheLift_DoorFront": "inngangsdøras blad, karm, terskel, beslag og lapper (T_CalicheLift_DoorFront, 4096 x 2048)",
+  "M_CalicheLift_DoorWood": "de fire brune innerdørene med karm (T_CalicheLift_DoorWood, 4096)",
+  "M_CalicheLift_DoorSteel": "de to stålmalte dørene med karm (T_CalicheLift_DoorSteel, 4096)",
+  "M_GlassNight": "inngangsdøras to ruter. IKKE laget av importen: sporet bindes til /Game/Free/Town/gas_station/Materials/M_GlassNight, som S47StationWindow (L-12) og S47StationSurfaces finner på navnet.",
+  "M_CalicheLift_DoorWireGlass": "trådglasset i Wood100, Wood135 og Steel125: gjennomskinnelig med alfa fra BC. Må prøves i spillet for Lumen-støy; nødløsning er opacity_from_base_color av (da blir ruta tett)."
+ },
+ "textures": {
+  "Front": {
+   "set": "T_CalicheLift_DoorFront",
+   "resolution": [
+    4096,
+    2048
+   ],
+   "fill": 0.357,
+   "rects": 109,
+   "files": {
+    "base_color": "T_CalicheLift_DoorFront_BC.png",
+    "normal_opengl": "T_CalicheLift_DoorFront_N.png",
+    "normal_directx": "T_CalicheLift_DoorFront_N_DX.png",
+    "roughness": "T_CalicheLift_DoorFront_R.png",
+    "metallic": "T_CalicheLift_DoorFront_M.png"
+   },
+   "texel_px_per_m": {
+    "inside_faces_and_edges": 1024,
+    "outside_faces_frame_threshold": 512
+   }
+  },
+  "Wood": {
+   "set": "T_CalicheLift_DoorWood",
+   "resolution": [
+    4096,
+    4096
+   ],
+   "fill": 0.728,
+   "rects": 79,
+   "files": {
+    "base_color": "T_CalicheLift_DoorWood_BC.png",
+    "normal_opengl": "T_CalicheLift_DoorWood_N.png",
+    "normal_directx": "T_CalicheLift_DoorWood_N_DX.png",
+    "roughness": "T_CalicheLift_DoorWood_R.png",
+    "metallic": "T_CalicheLift_DoorWood_M.png"
+   },
+   "texel_px_per_m": {
+    "all": 1024
+   }
+  },
+  "Steel": {
+   "set": "T_CalicheLift_DoorSteel",
+   "resolution": [
+    4096,
+    4096
+   ],
+   "fill": 0.742,
+   "rects": 131,
+   "files": {
+    "base_color": "T_CalicheLift_DoorSteel_BC.png",
+    "normal_opengl": "T_CalicheLift_DoorSteel_N.png",
+    "normal_directx": "T_CalicheLift_DoorSteel_N_DX.png",
+    "roughness": "T_CalicheLift_DoorSteel_R.png",
+    "metallic": "T_CalicheLift_DoorSteel_M.png"
+   },
+   "texel_px_per_m": {
+    "inside": 1024,
+    "receiving_door_outside_face_and_hardware": 512
+   }
+  },
+  "WireGlass": {
+   "set": "T_CalicheLift_DoorWireGlass",
+   "resolution": [
+    128,
+    1024
+   ],
+   "fill": 0.483,
+   "rects": 1,
+   "files": {
+    "base_color": "T_CalicheLift_DoorWireGlass_BC.png"
+   },
+   "texel_px_per_m": {
+    "all": 1024
+   },
+   "note": "RGBA: alfa 1 i tråden, 0,3 til 0,75 i glasset (støv). Ett felt, delt av alle tre rutene."
+  }
+ },
+ "front_door": {
+  "replaces": "prop gasDoor (gas_station_Door, 2 353 trekanter med bokstaver som geometri) og de fire M_Alu-karmboksene som er bakt inn i Station",
+  "town_json_gasDoor": {
+   "at": [
+    7983.0775,
+    5.4455,
+    2066.65
+   ],
+   "door": {
+    "use": "gasDoor",
+    "hinge": [
+     0.0,
+     0.0
+    ],
+    "deg": 95,
+    "block": [
+     -0.0774,
+     0.0726,
+     0.0,
+     1.1
+    ]
+   }
+  },
+  "town_json_note": "Med pivot i hengselet blir \"hinge\" [0, 0] og \"at\" hengselpunktet. \"block\" er samme rektangel som før, regnet om til den nye pivoten. deg 95 og bruken gasDoor er uendret. Karmen legges som egen prop på samme \"at\" uten \"door\".",
+  "swing": "Positiv gir i UE: låskanten går mot byens -x, altså inn i butikken (som i dag). Skyvebøylen sitter ute, trekkhåndtaket inne.",
+  "text_baked": [
+   "SEEN LIGHTS? CALL THE NIGHT LINE 1420 AM MIDNIGHT TO FOUR (lappen, vendt ut)",
+   "OPEN 6 AM - 10 PM (vendt ut)",
+   "CLOSED (ut) / OPEN (inn)",
+   "MESA CHARGE, TRAVEL CHEX, NO SHIRT NO SHOES NO SERVICE (ut)",
+   "THANK YOU COME AGAIN (inn)",
+   "PUSH (ute), PULL (inne)"
+  ],
+  "brace_slat": "Pakkelekta (Bar, 5 x 116 x 7 cm ved x 7983.00, høyde gulv + 0,97 til 1,04) går fritt mellom trekkhåndtakets to fester (0,90 og 1,20) og bak grepet (85 mm klaring); den ligger mot midtsprossen.",
+  "closer": "Lukkerhuset og armen sitter på bladet (ute, øverst ved hengselet) og følger det; festet under overliggerens stopplist blir stående. Armen leddes ikke."
+ },
+ "interior_doors": {
+  "replaces": "Leaves[I] og Grips[I] (kuber) og de to Galv-kubene per dør i FS47MidnightBackrooms::FinishExterior; DoorState setter bare ny transform (se instance_rule)",
+  "unchanged": "Block-rektanglene i DoorState, FacingDoor, DoorPrompt, lyden og merkene (BackExit, BackStaffDoor ...). UCX-boksen i hvert blad er kodens kube: 0,061 x 2,09 x (Width - 0,026).",
+  "header_boxes": "Overstykket over hver dør (fra 2,12) kan stå: karmens overligger går fra 2,093 til 2,151 og dekker underkanten.",
+  "liner_boxes": "De brune foringene {.24, 2.104, .024} ved dør 3, 4 og 6 (indeks 2, 3, 5) ligger inne i den dype karmen og kan fjernes når cvaren er på.",
+  "deep_frame": "Dør 3, 4 og 6 står i den originale vestveggen (0,23 m tykk). Over overliggeren sitter en dekklist (2,143 til 2,208 over gulvet, 2 mm utenpå veggflata på butikksiden, flukt med karmen på bakromssiden) fordi veggen er skåret til 2,18. Karmen der fôrer hele smyget: 0,122 på trekksiden (bakrommet) og 0,224 på skyvesiden (x 7973.234): 30 mm utenpå butikkpanelet og 4 mm foran brystningslista og skiltplanet (x 7973.23). Karmtoppen er 2,151 over gulvet; skiltteksten har midten på 2,21 og må ses i spillet (dekker karmen underkanten av teksten, senk skyvesiden til 0,216).",
+  "open_leaf": "Koden dreier bladet om midtplanet i åpningskanten, ikke om hengseltappen. Åpent blad står derfor om lag 3 cm inn i hengselstolpen (som kuben gjør i dag). Hengseltappene står i karmen og skjules av det åpne bladet.",
+  "wide_leaves": "Dør 3 (1,35), 5 (1,50) og 6 (1,25) er enkeltblad fordi koden dreier ett blad. Et ekte blad er sjelden over 1,2 m; se rapporten."
+ },
+ "strip": [
+  {
+   "what": "gammel aluminiumskarm rundt inngangsdøra (fire bokser, M_Alu)",
+   "materials": [
+    "M_Alu"
+   ],
+   "box_three_world_m": {
+    "x": [
+     7983.023,
+     7983.137
+    ],
+    "y": [
+     5.3755,
+     7.7345
+    ],
+    "z": [
+     2066.553,
+     2067.847
+    ]
+   }
+  }
+ ],
+ "strip_note": "Samme radform som counter.json (what, box_three_world_m, materials). Innerdørene har ingenting i Station. prepare_backyard.py må få (\"doors\", \"Doors\") i LIFT_PARTS og lese radene som for counter. Uten strippen står den nye karmen inni den gamle (samme ytre mål, z-kamp).",
+ "marks_kept": {
+  "gasDoor_use": "town:gasDoor og AS47Props::UseDoor(\"gasDoor\") uendret",
+  "DoorOutside_DoorInside": "(7984.8, 2067.20) og (7982.35, 2067.20) uendret; åpningen er 1,10 m fri (1,074 mellom stopplistene)",
+  "door_aim": "DoorAt(I, 0, 1.07): knott, vrider og trekkhåndtak har midten på 1,07 og 0,087 fra bladets låskant, som Grips"
+ }
+}
