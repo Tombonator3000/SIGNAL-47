@@ -87,7 +87,7 @@ public:
 	// For the closing sheet: an audit note per car left standing, empty when none.
 	FString AuditNote() const;
 	int32 CarsLeftStanding() const;
-	struct FTally { int32 Parked=0, DroveOff=0, LeftStanding=0, Sweeps=0, DarkArrivals=0, Passed=0, Moving=0, OnFoot=0; };
+	struct FTally { int32 Parked=0, DroveOff=0, LeftStanding=0, Sweeps=0, DarkArrivals=0, Passed=0, Moving=0, OnFoot=0, LotFull=0; }; // LotFull: walked up because every allowed bay was taken
 	FTally Tally() const;
 	bool Quiet() const; // nothing moving and no customer held
 	// D320 (with S5 Restless): a car is honking at the clerk standing in its way (the game asks the clerk to step aside), or a

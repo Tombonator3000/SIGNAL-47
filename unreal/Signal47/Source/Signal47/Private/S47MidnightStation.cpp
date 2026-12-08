@@ -6500,11 +6500,11 @@ void FS47MidnightStation::NightAllForTest(int32& Parked,int32& Bells,int32& Take
 #endif
 FString FS47MidnightStation::TrafficAuditNote() const { return State->On && State->Traffic ? State->Traffic->AuditNote() : FString(); }
 #if !UE_BUILD_SHIPPING
-void FS47MidnightStation::TrafficForTest(int32& Parked,int32& DroveOff,int32& LeftStanding,int32& Sweeps,int32& Dark,int32& Passed,bool& bQuiet) const
+void FS47MidnightStation::TrafficForTest(int32& Parked,int32& DroveOff,int32& LeftStanding,int32& Sweeps,int32& Dark,int32& Passed,int32& LotFull,bool& bQuiet) const
 {
 	const auto& S=*State;
 	const FS47MidnightTraffic::FTally T=S.Traffic ? S.Traffic->Tally() : FS47MidnightTraffic::FTally();
-	Parked=T.Parked; DroveOff=T.DroveOff; LeftStanding=T.LeftStanding; Sweeps=T.Sweeps; Dark=T.DarkArrivals; Passed=T.Passed;
+	Parked=T.Parked; DroveOff=T.DroveOff; LeftStanding=T.LeftStanding; Sweeps=T.Sweeps; Dark=T.DarkArrivals; Passed=T.Passed; LotFull=T.LotFull;
 	bQuiet=!S.Traffic || (S.Traffic->Quiet() && !S.TrafficDoor.IsSet());
 }
 #endif
@@ -7647,8 +7647,12 @@ void FS47MidnightStation::ProbeBackroomHuntForTest(double Dt)
 	}
 	if(Waypoint<UE_ARRAY_COUNT(Route) && FVector2D::Distance(Here,Route[Waypoint])<.10)
 	{
-		UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche rear pursuit: waypoint %d clerk %s tracker %s rear %d sight break %d lost %.2f"),
-			Waypoint,*Here.ToString(),*S.Alien.At.ToString(),SawRearPassage,BrokeSight,S.Lost);
+		// D320 diagnosis: what the hunter's eye line meets at each waypoint (D318 to D320 never lost sight here; d294 lost it to a yard mesh)
+		FHitResult Line;
+		const bool LineBlocked=S.VisibleHit(Eye,P->EyeUE(),Line,true);
+		UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche rear pursuit: waypoint %d clerk %s tracker %s rear %d sight break %d lost %.2f; sees %d, eye line %s by %s at %.0f of %.0f cm, shut back door %d, hunter yaw %.0f"),
+			Waypoint,*Here.ToString(),*S.Alien.At.ToString(),SawRearPassage,BrokeSight,S.Lost,S.SeesClerk(0,Eye),LineBlocked ? TEXT("blocked") : TEXT("clear"),
+			*GetNameSafe(Line.GetComponent()),Line.Distance,FVector::Dist(Eye,P->EyeUE()),S.Backrooms.ShutDoorBetween(S.Alien.At,Here),S.Alien.Yaw);
 		++Waypoint;
 	}
 	if(Waypoint==UE_ARRAY_COUNT(Route)) {End(SawRearPassage && BrokeSight && Travel>8.,TEXT("missing pursuit or sight break"));return;}
@@ -7933,6 +7937,8 @@ void FS47MidnightStation::ProbeTurnForTest()
 	case EProbe::Bin:
 	{
 		const FVector Stand=S.AtBin(1.87,0,.04);
+		// D320: the route jumps to the bin in a few frames; one press, one use (s47.input.UseDebounce) swallowed the throw 68 ms after the roll-up
+		if (S47Keys::UseGate().Recent(TEXT("use:midnight:station"),Now,S47Keys::UseDebounce())) { Aim(XZ(Stand),S.AtBin(.42,.95,0)); break; }
 		if(Aim(XZ(Stand),S.AtBin(.42,.95,0)) && Prompt().StartsWith(TEXT("Throw the skin")) && Clerk->OnUse)
 		{
 			Clerk->OnUse(TEXT("midnight:station"));
@@ -8360,6 +8366,20 @@ bool FS47MidnightStation::RetailVisibleForTest() const
 		for (int32 Unit=0; Unit<UE_ARRAY_COUNT(S.ReserveUnits[Row]); ++Unit)
 			if (!S.ReserveUnits[Row][Unit].IsValid() || S.ReserveUnits[Row][Unit]->IsVisible()!=(Unit<S.Retail.ReserveStock(Row))) return false;
 	return !S.bUnpacking || (S.CartonSample.IsValid() && S.CartonSample->IsVisible());
+}
+FString FS47MidnightStation::RetailVisibleWhyForTest() const
+{
+	const auto& S=*State;
+	for (int32 Row=0; Row<UE_ARRAY_COUNT(StockDisplay); ++Row)
+		for (int32 Unit=0; Unit<FS47MidnightRetail::RowCapacity; ++Unit)
+			if (!S.ShelfUnits[Row][Unit].IsValid() || S.ShelfUnits[Row][Unit]->IsVisible()!=(Unit<S.Retail.Stock(Row)))
+				return FString::Printf(TEXT("shelf row %d unit %d %s, stock %d"),Row,Unit,!S.ShelfUnits[Row][Unit].IsValid() ? TEXT("missing") : S.ShelfUnits[Row][Unit]->IsVisible() ? TEXT("shown") : TEXT("hidden"),S.Retail.Stock(Row));
+	for (int32 Row=0; Row<UE_ARRAY_COUNT(StockDisplay); ++Row)
+		for (int32 Unit=0; Unit<UE_ARRAY_COUNT(S.ReserveUnits[Row]); ++Unit)
+			if (!S.ReserveUnits[Row][Unit].IsValid() || S.ReserveUnits[Row][Unit]->IsVisible()!=(Unit<S.Retail.ReserveStock(Row)))
+				return FString::Printf(TEXT("reserve row %d unit %d %s, reserve %d"),Row,Unit,!S.ReserveUnits[Row][Unit].IsValid() ? TEXT("missing") : S.ReserveUnits[Row][Unit]->IsVisible() ? TEXT("shown") : TEXT("hidden"),S.Retail.ReserveStock(Row));
+	if (S.bUnpacking && !(S.CartonSample.IsValid() && S.CartonSample->IsVisible())) return TEXT("open carton sample missing or hidden");
+	return {};
 }
 bool FS47MidnightStation::DriverFacingForTest(bool bAwayFromDoor) const
 {
