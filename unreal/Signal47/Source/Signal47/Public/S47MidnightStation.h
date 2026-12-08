@@ -162,6 +162,8 @@ public:
 	// the patches of blood left at closing (zero with the switch off).
 	void GoreNextVisitor(bool bCopy);
 	int32 GoreCleanupCents() const;
+	// S1 TrueForm + S2 GORE (D319): the shift is paused (a paper, the closing sheet): the tubes on, the red edge and lens spatter off.
+	void Paused();
 	void StartPumpVisit(int32 PumpNumber, int32 Gallons, const FString& Plate);
 	const FString& NotedPlate() const;
 	void StartShiftEvents(int32 Seed, int32 Night);

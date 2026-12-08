@@ -808,7 +808,7 @@ void FS47MidnightShift::NextVisit()
 	SpokenLine = Counter->CustomerName() + TEXT("   ") + (Night == 1 && Counter->Completed() == 0
 		? FString(TEXT("First shift? I left my fuel card on the black reader by your till. Slide it through."))
 		: Counter->Greeting());
-	Station->GoreNextVisitor(Counter->CurrentCopyForTest()); // S2 GORE: a copy walks through blood, a local stops at the door
+	Station->GoreNextVisitor(Counter->CurrentIsCopy()); // S2 GORE: a copy walks through blood, a local stops at the door
 	Station->Arrive(Counter->ObservedAppearance(), Counter->ObservedTagIndex(), Counter->MapPacket(), Counter->ShelfRequest());
 	SetStage(EStage::Serving, 22 * 60 + 62 * Counter->Completed());
 }
@@ -1776,6 +1776,9 @@ void FS47MidnightShift::OpenReport()
 	// G-13: the night-14 choice, said where the clerk reads the night back.
 	if (Station->StaffStruckTonight())
 		Rows.Add(Forms::Ink(bPassed ? TEXT("Handover audit: one mark for striking a member of staff behind the counter.") : TEXT("You struck a member of staff behind the counter. Signed, it would be a mark on the audit.")));
+	// S2 GORE (D319): the cleaning charge is in the net till above, so it is said where the clerk reads the night (none with the switch off).
+	if (const int32 Cleaning=Station->GoreCleanupCents(); Cleaning>0)
+		Rows.Add(Forms::Note(FString::Printf(TEXT("Cleaning charge %s for blood left by the till, taken from the net till."),*PlainMoney(Cleaning))));
 	// s47.caliche.WholeShop: what empty section shelves cost (zero with the switch off).
 	if (const int32 Short=Counter->ShelfShortCents(); Short>0)
 		Rows.Add(Forms::Note(FString::Printf(TEXT("Sales lost at empty shelves %s. The county lowered the target and takes it from the shop funds."),*PlainMoney(Short))));
@@ -2034,6 +2037,7 @@ void FS47MidnightShift::Step(double Dt)
 	if (M->UI->Modal() && !(Stage==EStage::Hunt && Station->TeamHunt()))
 	{
 		if (bTalking && Stage == EStage::Serving) Station->Step(Dt, true);
+		else Station->Paused(); // S1 TrueForm + S2 GORE (D319): tubes on, no red edge or spatter over a paper
 		return;
 	}
 	if (Stage != EStage::Report && M->Player)
@@ -2047,6 +2051,7 @@ void FS47MidnightShift::Step(double Dt)
 	}
 	const bool bArriving = Stage==EStage::Serving && !Station->AtCounter();
 	if (Stage != EStage::Report) Station->Step(Dt);
+	else Station->Paused(); // S1 TrueForm + S2 GORE (D319): the closing sheet clean
 	if (Stage == EStage::Serving && Station->AtCounter())
 	{
 		Station->ShowBasket(*Counter);

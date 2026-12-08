@@ -1074,7 +1074,7 @@ struct FS47MidnightStation::FState
 		FS47MidnightTurn::FContext C;
 		C.M=M; C.Floor=ShopFloor; C.DoorOutside=DoorOutside; C.DoorInside=DoorInside; C.Pavement=Pavement; C.TubeSpot=DoubleSpot(); C.BinAim=AtBin(.42,.95,0);
 		C.Power=[this](bool bLit) { if(CircuitOut) return; StoreLook.SetPower(M,bLit); AS47Props::SetLitPower(TEXT("gasInsideTubes"),bLit); };
-		C.Strike=[this](int32 Hurt,const TCHAR* Touch) { Strike(Hurt,Touch); };
+		C.Strike=[this](int32 Hurt,const TCHAR* Touch) { if(!Caught) Strike(Hurt,Touch); };
 		C.Say=[this](const FString& Said) { Say(Said); };
 		C.Path=[this](const FVector2D& A,const FVector2D& B) { return Path(A,B); };
 		C.HandsFree=[this] { return Hand==EHand::Empty; };
@@ -2476,7 +2476,10 @@ struct FS47MidnightStation::FState
 		LowestHealth=FMath::Min(LowestHealth,ClerkHealth);
 		{ // S2 GORE: spray, lens spatter, red edge, shake and a snap toward whichever figure is nearest
 			TArray<FVector2D,TInlineAllocator<4>> GoreNear;
-			for(const FFigure* Fig:{&Alien,&Leaper,&TallClerk,&BinVisitor}) if(Fig->Root.IsValid() || Fig->Static.IsValid()) GoreNear.Add(Fig->At);
+			for(const FFigure* Fig:{&Alien,&Leaper,&TallClerk,&BinVisitor})
+				if((Fig->Root.IsValid() || Fig->Static.IsValid()) && !(Fig==&Alien && Turn.HoldsHunter())) GoreNear.Add(Fig->At);
+			FVector2D FormAt; double FormHeight=0.; // S1 TrueForm (D319): the form at the counter struck too
+			if(Turn.Target(FormAt,FormHeight)) GoreNear.Add(FormAt);
 			Gore.ClerkStruck(Damage,ClerkHealth,GoreNear);
 		}
 		if(Brace==EBrace::Fitting) { Brace=EBrace::Carried; FitTime=0.; }
@@ -4302,7 +4305,7 @@ void FS47MidnightStation::Depart(ES47CheckoutDeparture Outcome)
 bool FS47MidnightStation::TurnAtTill(int32 Night,int32 Proven)
 {
 	auto& S=*State;
-	if(!S.On || S.Visitor!=EVisitor::Leaving || S.bCopyLeaving || S.Turn.Busy() || !S47MidnightTurn::TurnsAtTill(Night,Proven)) return false;
+	if(!S.On || S.Visitor!=EVisitor::Leaving || S.bCopyLeaving || !S.Turn.CanBegin() || S.RemotePresent || !S47MidnightTurn::TurnsAtTill(Night,Proven)) return false;
 	S.BindTurn();
 	S.CustomerPath.Reset(); S.ClearCarry(); S.Visitor=EVisitor::Away;
 	return S.Turn.Begin(S47MidnightTurn::TakeFigure(S.Patron),S.ShopperRole,Night,S.Punch,S47MidnightTurn::ESite::Till,Proven);
@@ -4906,6 +4909,7 @@ int32 FS47MidnightStation::AisleLossCents() const
 }
 void FS47MidnightStation::GoreNextVisitor(bool bCopy) { State->Gore.NextVisitor(bCopy); } // S2 GORE
 int32 FS47MidnightStation::GoreCleanupCents() const { return State->Gore.CleanupCents(); } // S2 GORE
+void FS47MidnightStation::Paused() { if(State && State->On) { State->Gore.Quiet(); State->Turn.Settle(); } } // S1 TrueForm + S2 GORE (D319)
 FString FS47MidnightStation::EventsReport() const
 {
 	const auto& S=*State;
@@ -5125,7 +5129,21 @@ bool FS47MidnightStation::FireSidearm()
 	}
 	if(AtCounter() && S.AimHitsFigure(S.Patron)) return true;
 	const FVector2D From=XZ(S.M->Player->Pos);
-	const bool HighNear=S.Threats && FVector2D::Distance(S.Alien.At,From)<20.;
+	{ // S1 TrueForm + S2 GORE (D319): a shot form bleeds black-green and recoils as the hunter does, then goes without its strike
+		FVector2D FormAt; double FormHeight=0.;
+		if(S.Turn.Target(FormAt,FormHeight))
+		{
+			FFigure Probe; Probe.At=FormAt; Probe.Stature=FMath::Max(.5,FormHeight/1.85);
+			if(S.AimHitsFigure(Probe))
+			{
+				S.Gore.FigureHit(FormAt,S.M->Player->GroundAt(FormAt.X,FormAt.Y,ShopFloor),FormHeight*.72,FVector(From.X,S.M->Player->FloorY+S.M->Player->Eye,From.Y));
+				S.Turn.Shot();
+				if(S.Threats) { S.HasLast=true; S.LastSeen=From; S.Lost=0.; }
+				return false;
+			}
+		}
+	}
+	const bool HighNear=S.Threats && !S.Turn.HoldsHunter() && FVector2D::Distance(S.Alien.At,From)<20.; // S1 TrueForm: not while held inside the customer
 	const bool LowNear=S.Threats && S.Duo && FVector2D::Distance(S.Leaper.At,From)<20.;
 	if(HighNear || LowNear)
 	{
@@ -6238,6 +6256,7 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	// wears its form. Not with a relief in the bay, a watcher start or a shared shift (their own starts stand).
 	S.BindTurn();
 	const bool bTurnEntry=!bReliefInside && !(WatcherNights() && S.WatcherStep>0) && !S.RemotePresent && S.Turn.PlanDoorEntry(S.ShopperRole,Night,S.Punch);
+	const bool bTurnAdopt=!bTurnEntry && !bReliefInside && !S.RemotePresent && S.Turn.AdoptHunt(); // S1 TrueForm (D319): the form in the shop is the hunter
 	MakeFigure(S.M->Web,S.Alien,0,true);
 	S.Alien.At=Pavement;
 	// G-05 (s47.caliche.WatcherNights): a watcher that has come nearer starts the hunt where it stood. Step 0 keeps d312's pavement.
@@ -6253,7 +6272,8 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 			S.WatcherStep,S.Alien.At.X,S.Alien.At.Y,*WatcherPlace(S.WatcherStep,WatcherCameraOnly(Night)));
 	}
 	S.Alien.Draw(S.M->Player,false);
-	if(bTurnEntry && S.Turn.BeginDoorEntry()) S47MidnightTurn::Show(S.Alien,false); // S1 TrueForm: held inside the customer until the light comes back
+	const bool bWalkedIn=bTurnEntry && S.Turn.BeginDoorEntry();
+	if(bWalkedIn || bTurnAdopt) S47MidnightTurn::Show(S.Alien,false); // S1 TrueForm: held inside the customer until the light comes back
 	// G-01: the copies standing by the hopper are gone when the hunt begins.
 	const bool bWatchersLeft=!S.CopyWatchers.IsEmpty();
 	S.ClearCopyWatchers();
@@ -6296,6 +6316,9 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	if(bWatchersLeft) Opening=TEXT("The red points by the refuse hopper go out. ")+Opening;
 	// s47.caliche.HideRooms: name the new places once, in the same line (none in a shared shift: the latch is not shared).
 	if(S.HideActive()) Opening+=TEXT(" The washrooms latch from inside. The janitor closet shuts.");
+	// S1 TrueForm (D319): the hunt does not start at the pumps when it walks in at the door or is already standing in the shop
+	if(bWalkedIn) Opening.ReplaceInline(TEXT("Footsteps at the pumps."),TEXT("The door chime. A customer walks in out of the dark."));
+	else if(bTurnAdopt) Opening.ReplaceInline(TEXT("Footsteps at the pumps."),TEXT("What stood out of the skin has not left."));
 	S.Say(Opening);
 	if(Extra>0)
 		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hunt chain start, admitted %d, returned %d, relief in bay %d, threats %d, hunter at %.2f,%.2f, %.0f s"),
@@ -6434,7 +6457,7 @@ void FS47MidnightStation::WatchCameraFrame(const FVector& Mount,const FVector& A
 {
 	auto& S=*State;
 	// S1 TrueForm: from night 5 a served copy standing by the hopper (G-01) turns when the station watch shows it.
-	if(S.On && S47MidnightTurn::On() && S.RosterNight>=S47MidnightTurn::FirstNight && !S.Turn.Busy() && !S.Threats)
+	if(S.On && S.Turn.CanBegin() && !S.RemotePresent && S.RosterNight>=S47MidnightTurn::FirstNight && !S.Threats)
 		for(int32 I=0;I<S.CopyWatchers.Num();++I)
 		{
 			const FVector Lens=S47Three::ToUE(Mount), Head=S47Three::ToUE(FVector(S.CopyWatchers[I].At.X,S.YardGround+1.5,S.CopyWatchers[I].At.Y));
@@ -6554,6 +6577,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	if(State->On) { State->WashroomRolls.Step(State->M,Dt); State->Backrooms.StepFixtures(Dt); }
 	if(State->On && State->Visitor==EVisitor::Leaving) State->CarryBag(Dt);
 	auto& S=*State;
+	if(S.On && S.Caught && Dt>0) S.Turn.Step(Dt); // S1 TrueForm (D319): the moment finishes (light, view) with the clerk down
 	if(!S.On || Dt<=0 || !IsValid(S.M) || !S.M->Player || S.Caught) return;
 	S.Backrooms.SetLatchAllowed(S.HideActive()); // s47.caliche.HideRooms: the washroom latch (cleared with the switch off or a partner on)
 	S.StepExtraClerk(Dt);
@@ -6694,7 +6718,12 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	// S1 TrueForm: the hunter stands where the turned customer stood once the light is back; until then the hunt waits.
 	{
 		FVector2D TurnAt; double TurnYaw=0.;
-		if(S.Turn.TakeHunterRelease(TurnAt,TurnYaw)) { S.Alien.At=TurnAt; S.Alien.Yaw=TurnYaw; S47MidnightTurn::Show(S.Alien,true); S.Alien.Draw(S.M->Player,false); }
+		if(S.Turn.TakeHunterRelease(TurnAt,TurnYaw))
+		{
+			S.Alien.At=TurnAt; S.Alien.Yaw=TurnYaw; S47MidnightTurn::Show(S.Alien,true); S.Alien.Draw(S.M->Player,false);
+			// D319: let go inside the shop, it searches from the till as G-07's relief hunter does (shut outer doors never strand it)
+			if(S.Turn.ReleasedFrom()!=S47MidnightTurn::ESite::Bin) { S.Search=AtTill; S.HuntGoal=AtTill; S.AtDoor=2; S.HuntPath.Reset(); S.Repath=0.; }
+		}
 		if(S.Turn.HoldsHunter()) return;
 	}
 	S.HuntTime-=Dt;
@@ -7542,6 +7571,10 @@ void FS47MidnightStation::ProbeTurnForTest()
 		Shot(TEXT("transform-1.4"));
 		if(S.Turn.FormForTest()!=S47MidnightTurn::EForm::Pascagoula || !S.Turn.ShellForTest() || !S.Turn.FormShownForTest() || ShopPowerOut())
 			{ End(false,TEXT("after the dark: no Pascagoula form, no skin on the floor, or the shop left without power")); return; }
+		// D319 (transform-gore, -S47MidnightGoreOn): the skin moment sprays through S2, and the clerk is not charged for it
+		if(FS47MidnightGore::On() && (S.Gore.ClustersLeft()<1 || S.Gore.CleanupCents()!=0))
+			{ End(false,FString::Printf(TEXT("the skin moment left %d patches of blood, charge %d cents"),S.Gore.ClustersLeft(),S.Gore.CleanupCents())); return; }
+		if(FS47MidnightGore::On()) UE_LOG(LogTemp,Display,TEXT("S47 Midnight: transform gore, %d patches from the skin moment, no charge"),S.Gore.ClustersLeft());
 		Stage=EProbe::Leaving; break;
 	case EProbe::Leaving:
 		if(S.Turn.Busy()) break;
@@ -7629,7 +7662,9 @@ void FS47MidnightStation::ProbeGoreForTest()
 			const int32 Left=S.Gore.ClustersLeft();
 			const FString Line=S.Gore.Report();
 			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: gore clusters left %d"),Left);
-			if(Left!=Before-Mop || Left<1 || GoreCleanupCents()!=Left*FS47MidnightGore::CleanupCentsPerCluster || !Line.Contains(TEXT("left on the tile"))
+			// D319: only the patches from the shots at the till are charged, never more than MaxCleanupCents
+			if(Left!=Before-Mop || Left<1 || GoreCleanupCents()!=FS47MidnightGore::CleanupCents(S.Gore.ChargedLeft()) || GoreCleanupCents()>FS47MidnightGore::MaxCleanupCents
+				|| !Line.Contains(TEXT("left on the tile"))
 				|| !ReviewShop(FString()).bBlood)
 			{ Fail(FString::Printf(TEXT("Cleanup did not add up: before %d mopped %d left %d charge %d line '%s'"),Before,Mop,Left,GoreCleanupCents(),*Line)); return; }
 			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight PASS: gore shots, strikes, trail %d drops, %d of %d patches mopped, charge %d cents"),
