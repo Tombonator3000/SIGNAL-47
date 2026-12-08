@@ -404,7 +404,14 @@ namespace
 		}
 		void ShopSetup()
 		{
-			if(auto* Game=US47Main::Get(Walker.Get())) { StoreRooms.Start(Game); WashroomRolls.Start(Game); }
+			if(auto* Game=US47Main::Get(Walker.Get()))
+			{
+				StoreRooms.Start(Game); WashroomRolls.Start(Game);
+				// BACKROOMS-3A: Dead Air's store rooms are dressed as the Night Shift's (Tom 8 Dec: one look in every mode), walk points clear
+				TArray<FString> Lines;
+				StoreRooms.DressCheck(TEXT("Dead Air"),Lines);
+				for(const FString& L:Lines) UE_LOG(LogTemp,Display,TEXT("S47: %s"),*L);
+			}
 			Person(Clerk,TEXT("attendant"),ClerkAt,ClerkHeading);
 			LogClerk(TEXT("shelf"));
 			Tin=Prop(TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Cans_Lattina"),{ClerkAt.X+.14,ShopFloor+.92,ClerkAt.Y+.17},{8,8,13});

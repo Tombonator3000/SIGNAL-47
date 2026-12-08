@@ -13,6 +13,8 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "Components/PointLightComponent.h"
+#include "Components/RectLightComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
@@ -113,6 +115,7 @@ UStaticMeshComponent* FS47MidnightBackrooms::Box(FVector At,FVector Size,const T
 	C->SetWorldScale3D(FVector(Size.X,Size.Z,Size.Y));
 	C->SetWorldLocation(S47Three::ToUE(At));
 	if(Solid) Traceable(C); else C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	DressSurface(C,At,Size,Material); // BACKROOMS-3A: tiled at the station's span while .Backroom shows
 	return C;
 }
 void FS47MidnightBackrooms::Block(double X0,double X1,double Z0,double Z1,const FString& Id)
@@ -203,9 +206,12 @@ bool FS47MidnightBackrooms::UseLightSwitch(const FVector& Eye,const FVector& For
 }
 void FS47MidnightBackrooms::AddTube(ERoom Room,FVector At,double Reach,float Lumens)
 {
-	Box(At,{.22,.09,1.22},TEXT("Galv"));
-	Circuits[Room].Lenses.Add(Box(At-FVector(0,.052,0),{.16,.034,1.16},TEXT("InTube")));
-	Circuits[Room].Lamps.Add(Light(At.X,At.Z,At.Y,Reach,Lumens));
+	auto* Housing=Box(At,{.22,.09,1.22},TEXT("Galv"));
+	auto* Lens=Box(At-FVector(0,.052,0),{.16,.034,1.16},TEXT("InTube"));
+	Circuits[Room].Lenses.Add(Lens);
+	auto* Lamp=Light(At.X,At.Z,At.Y,Reach,Lumens);
+	Circuits[Room].Lamps.Add(Lamp);
+	DressTube(Room,At,Reach,Housing,Lens,Lamp);
 }
 void FS47MidnightBackrooms::OriginalTubes()
 {
@@ -254,6 +260,7 @@ void FS47MidnightBackrooms::DressJanitor()
 	for(double Side:{-.23,.23})
 		for(double End:{-.315,.315}) At(Side,.31,End,{.038,.62,.038},TEXT("Galv"));
 	Block(X-.29,X+.29,Z-.39,Z+.39,Tag);
+	const int32 ShelvesFrom=Parts.Num(); // BACKROOMS-3A: the two planks, the bottles and the bags give way to real shelving
 	for(double H:{1.44,1.81}) At(-.13,H,.69,{.39,.038,.98},TEXT("Galv"));
 	for(int32 I=0;I<4;++I)
 	{
@@ -263,12 +270,20 @@ void FS47MidnightBackrooms::DressJanitor()
 	}
 	At(-.03,1.91,.47,{.24,.16,.28},TEXT("BagBrown"));
 	At(-.03,1.91,.89,{.24,.16,.32},TEXT("BagBrown"));
+	{
+		const int32 G=Dress.Group();
+		const int32 ShelvesTo=Parts.Num();
+		int32 Made=0;
+		if(PlaceItems(TEXT("jan-"),G,Made)) for(int32 I=ShelvesFrom;I<ShelvesTo;++I) if(auto* Old=Parts[I].Get()) Dress.Old(G,Old,false);
+	}
 	Box({7967.28,ShopFloor+1.18,2066.236},{.56,.14,.08},TEXT("WoodTop"));
 	Box({7967.28,ShopFloor+1.18,2066.301},{.057,.034,.083},TEXT("Galv"));
 	Sign(TEXT("JANITOR"),{7966.63,ShopFloor+2.27,StockSouth+.097},90,8.f);
 }
 void FS47MidnightBackrooms::DressParts()
 {
+	const int32 PartsFrom=Parts.Num(); // BACKROOMS-3A: all of this (the wall shelf and the CORE RETURNS island) gives way to the east half's shelving
+	const FString ShelfId=FString(Tag)+TEXT(":old:parts-wallshelf"), IslandId=FString(Tag)+TEXT(":old:parts-island");
 	constexpr double MinX=7966.36, MaxX=7970.90, Z=2087.42, HalfDepth=.35;
 	const double Centre=(MinX+MaxX)*.5;
 	for(double X:{MinX,(MinX+MaxX)*.5,MaxX})
@@ -276,7 +291,7 @@ void FS47MidnightBackrooms::DressParts()
 			Box({X,Bay+1.035,Z+Side},{.045,2.07,.045},TEXT("SteelDark"),true);
 	for(double H:{.17,.75,1.30,1.88})
 		Box({Centre,Bay+H,Z},{MaxX-MinX,.045,2.*HalfDepth},TEXT("Galv"),true);
-	Block(MinX-.03,MaxX+.03,Z-HalfDepth-.025,North,Tag);
+	Block(MinX-.03,MaxX+.03,Z-HalfDepth-.025,North,ShelfId);
 	const TCHAR* Labels[]={TEXT("OIL FILTERS"),TEXT("V-BELTS"),TEXT("SPARK PLUGS"),TEXT("FUSES")};
 	for(int32 I=0;I<4;++I)
 	{
@@ -294,13 +309,36 @@ void FS47MidnightBackrooms::DressParts()
 	}
 	constexpr double IslandX=7969.50, IslandZ=2082.94;
 	Box({IslandX,Bay+1.04,IslandZ},{.64,2.08,1.84},TEXT("SteelDark"),true);
-	Block(IslandX-.32,IslandX+.32,IslandZ-.92,IslandZ+.92,Tag);
+	Block(IslandX-.32,IslandX+.32,IslandZ-.92,IslandZ+.92,IslandId);
 	for(double H:{.27,.87,1.47})
 	{
 		Box({IslandX-.34,Bay+H,IslandZ},{.055,.42,1.70},TEXT("PaintBlueLift"));
 		Box({IslandX-.38,Bay+H+.07,IslandZ},{.018,.025,.15},TEXT("Chrome"));
 	}
 	Sign(TEXT("CORE RETURNS"),{IslandX-.336,Bay+1.89,IslandZ},180,7.f);
+	{
+		const int32 Old=Parts.Num(), G=Dress.Group();
+		int32 Made=0;
+		// the shared items carry the swap (their first, the north shelving, is the key); the d319 layout's own items follow
+		int32 Own=0;
+		if(DressPartsShared(G,Made))
+		{
+			PlaceItems(TEXT("parts-"),G,Own);
+			Made+=Own;
+			for(int32 I=PartsFrom;I<Old;++I) if(auto* C=Parts[I].Get()) Dress.Old(G,C,false); // (gone from sight's and shots' way too: the shelving stands elsewhere)
+			Dress.OldRect(G,ShelfId); Dress.OldRect(G,IslandId);
+			// the returns keep their label, now on the stocked shelf's end by door 6
+			Sign(TEXT("CORE RETURNS"),{7972.44,Bay+2.40,2081.52},180,7.f); // (on the fitted stocked shelf's face, x 7972.47)
+			if(auto* Label=Parts.Last().Get()) Dress.New(G,Label);
+		}
+	}
+}
+UStaticMeshComponent* FS47MidnightBackrooms::DressPartsShared(int32 Group,int32& Made)
+{
+	// BACKROOMS-3A: the parts room's dressing both layouts keep (S47MidnightDressing pshared-: the shelving on the staff room's two rack
+	// footprints, its goods, the south wall's extinguisher, the joists and the conduit), as new parts of Group in Dress; returns the north
+	// shelving (null: nothing placed, the meshes are not here). The staff room (s47.look.StaffRoom) calls it for its own group.
+	return PlaceItems(TEXT("pshared-"),Group,Made);
 }
 void FS47MidnightBackrooms::Cubicle(int32 I)
 {
@@ -389,6 +427,7 @@ void FS47MidnightBackrooms::MirrorFixtures(int32 Mask)
 }
 void FS47MidnightBackrooms::StepFixtures(double Dt)
 {
+	S47MidnightDressing::StepAll(); // BACKROOMS-3A: the two switches, live
 	for(int32 I=0;I<4;++I)
 	{
 		if(FlowTime[I]<=0. || !Water[I].IsValid()) continue;
@@ -984,7 +1023,7 @@ void FS47MidnightBackrooms::BuildRear()
 	Sign(TEXT("STOCK  /  STAFF"),{7973.23,ShopFloor+2.21,Doors[2].Z},0,11.f);
 	Sign(TEXT("PARTS  /  STAFF"),{7973.23,Bay+2.21,Doors[5].Z},0,11.f);
 	Sign(TEXT("RECEIVING"),{Rear-.037,ShopFloor+2.35,Doors[4].Z},180,11.f);
-	Box({Rear-.16,ShopFloor+2.56,Doors[4].Z},{.31,.10,.32},TEXT("PaintCream"));
+	auto* DoorBox=Box({Rear-.16,ShopFloor+2.56,Doors[4].Z},{.31,.10,.32},TEXT("PaintCream"));
 	auto* DoorLamp=Light(Rear-.38,Doors[4].Z,ShopFloor+2.66,4.2,245.);
 	DoorLamp->SetLightColor(FLinearColor(1.,.83,.60));
 	DoorLamp->SetSpecularScale(0.1f);
@@ -1029,6 +1068,199 @@ void FS47MidnightBackrooms::BuildRear()
 		}
 	}
 	DressParts();
+	Dress3A(DoorBox);
+	BuildEmergency(); // BACKROOMS-3A E2: in every mode, on mains until Power says otherwise
+}
+
+// ---------- BACKROOMS-3A (S47MidnightDressing): every mode, swapped live with d319's parts by s47.look.GasModels.Backroom ----------
+UStaticMeshComponent* FS47MidnightBackrooms::PlaceItems(const TCHAR* Prefix,int32 Group,int32& Made)
+{
+	namespace SD=S47MidnightDressing;
+	const TConstArrayView<SD::FItem> Items=SD::BackroomItems();
+	TArray<UStaticMeshComponent*> ByIndex;
+	ByIndex.SetNumZeroed(Items.Num());
+	UStaticMeshComponent* Key=nullptr;
+	bool bFirst=true;
+	Made=0;
+	const int32 PrefixLength=FCString::Strlen(Prefix);
+	auto Model=[](const SD::FItem& It) { UStaticMesh* Found=SD::Mesh(It.Package); return Found || !It.Fallback ? Found : SD::Mesh(It.Fallback); };
+	// A3: the prefix's first item is its key (the shelving the old parts give way to); without its mesh nothing of the prefix is made,
+	// so a room is never half dressed (the old parts stay)
+	const SD::FItem* First=Items.FindByPredicate([&](const SD::FItem& It) { return FCString::Strncmp(It.Id,Prefix,PrefixLength)==0; });
+	if(!First || !Model(*First))
+	{
+		UE_LOG(LogTemp,Display,TEXT("S47: backrooms 3a: %s* left as d319: its key item %s has no mesh here"),Prefix,First ? First->Id : TEXT("(none)"));
+		return nullptr;
+	}
+	for(int32 I=0;I<Items.Num();++I)
+	{
+		const SD::FItem& It=Items[I];
+		if(FCString::Strncmp(It.Id,Prefix,PrefixLength)!=0) continue;
+		UStaticMesh* Mesh=Model(It);
+		SD::FBox3 Where=It.Box;
+		if(It.On>=0)
+		{
+			// stacked: on the top of what stands under it as it was fitted (nothing under it, nothing on it)
+			const UStaticMeshComponent* Under=ByIndex.IsValidIndex(It.On) ? ByIndex[It.On] : nullptr;
+			if(!Under) Mesh=nullptr;
+			else { const double Top=S47Three::ToThree(Under->Bounds.GetBox().Max).Y; Where.Y0=Top; Where.Y1=Top+(It.Box.Y1-It.Box.Y0); }
+		}
+		UStaticMeshComponent* C=Mesh ? SD::Place(M->Web.Get(),Mesh,Where,It.Dx,It.Dz,It.Fit,It.Turn) : nullptr;
+		if(bFirst) { Key=C; bFirst=false; if(!C) return nullptr; } // (A3: the key does not fit: nothing of the prefix)
+		if(!C) continue;
+		C->ComponentTags.Add(TEXT("S47Dress3A"));
+		Parts.Add(C);
+		// A2: a standing item (shelving, a rack, a fridge) stops the hunter's sight, shots and the prompts as the old solid shelves did,
+		// with the station's own responses, and only while it shows; the small things on it stay without collision
+		if(It.bBlock) { Traceable(C); Dress.NewSolid(Group,C); } else Dress.New(Group,C);
+		ByIndex[I]=C;
+		++Made;
+		if(It.bBlock)
+		{
+			// its walk block, enabled only while it shows (the old parts' blocks the other way)
+			const FString Id=FString::Printf(TEXT("%s:3a:%s"),Tag,It.Id);
+			M->Web->CollidersMutable(Road).Add({Where.X0,Where.X1,Where.Z0,Where.Z1,Id,false});
+			Dress.NewRect(Group,Id);
+		}
+	}
+	return Key;
+}
+void FS47MidnightBackrooms::DressTube(ERoom Room,const FVector& At,double Reach,UStaticMeshComponent* OldBox,UStaticMeshComponent* OldLens,UPointLightComponent* OldLight)
+{
+	// The room's floor (three metres) and tubes: its light at the shop's own density (S47MidnightDressing::RoomLumens)
+	double FloorM2=0.;
+	int32 Tubes=1;
+	switch(Room)
+	{
+	case Hall: FloorM2=(Join-7970.67)*((StockSouth-.065)-(South+.17)); break;
+	case Stock: FloorM2=(Join-(Rear+.16))*((Divide-.065)-(StockSouth+.065)); break;
+	case Janitor: FloorM2=(7968.36-(Rear+.16))*((StockSouth-.065)-(South+.17)); break;
+	case Wash1:
+	case Wash2: FloorM2=(4.31-2.31)*(6.86-4.82); break; // (the tiled enclosure inside its panels, Cubicle)
+	case PartsRoom: FloorM2=(Join-(Rear+.16))*((North-.17)-(Divide+.065)); Tubes=2; break;
+	case Shop:
+	case Workshop:
+	case RoomCount: break;
+	}
+	const float Lumens=S47MidnightDressing::RoomLumens(FloorM2,Tubes);
+	const double Ceiling=At.Y>9. ? 10.075 : At.Y>8.2 ? 8.40 : At.Y+.045;
+	// the light: a tube-sized source shining down between barn doors, as the shop's tubes (the point light 24 cm under a pale ceiling
+	// lit the ceiling and the walls' tops white: Tom's photos 2 to 4, the back-room pictures of 8 Dec)
+	const int32 GL=Dress.Group();
+	Dress.Old(GL,OldLight);
+	auto* Rect=Part<URectLightComponent>();
+	Rect->SetWorldLocationAndRotation(S47Three::ToUE(At.X,Ceiling-.10,At.Z),FRotator(-90.,90.,0.)); // facing down, its height along the tube (z)
+	Rect->SetIntensityUnits(ELightUnits::Lumens);
+	Rect->SetIntensity(Lumens);
+	Rect->SetLightColor(FLinearColor(.96f,.99f,.91f)); // (gas_look.json cool.tube_colour: the shop's tubes)
+	Rect->SetAttenuationRadius(float(Reach*100.));
+	Rect->SetSourceWidth(13.f);
+	Rect->SetSourceHeight(118.f);
+	Rect->SetBarnDoorAngle(80.f);
+	Rect->SetBarnDoorLength(12.f);
+	Rect->SetCastShadows(true);
+	Circuits[Room].Lamps.Add(Rect);
+	Dress.NewLight(GL,Rect,Lumens);
+	// the fixture: MODEL-LIFT wave 1's two-tube strip (as the shop's 13), its two lamps on this circuit's glow (ApplyLights)
+	UStaticMesh* Strip=S47CalicheLift::Mesh(S47CalicheLift::EObject::Tubes,TEXT("SM_CalicheLift_TubeStrip"));
+	UStaticMesh* Lamp=S47CalicheLift::Mesh(S47CalicheLift::EObject::Tubes,TEXT("SM_CalicheLift_TubeLamp"));
+	if(!Strip || !Lamp) return;
+	const int32 GF=Dress.Group();
+	Dress.Old(GF,OldBox);
+	Dress.Old(GF,OldLens);
+	const FRotator Along(0.,S47CalicheLift::TubeYaw(TEXT("z"),TEXT("-z")),0.);
+	const FVector Pivot=S47Three::ToUE(At.X,Ceiling,At.Z);
+	auto Make=[&](UStaticMesh* Model,const FVector& Offset,bool bShadow)
+	{
+		auto* C=Part<UStaticMeshComponent>();
+		C->SetStaticMesh(Model);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(bShadow);
+		C->SetWorldTransform(FTransform(Along,Pivot+Along.RotateVector(Offset)));
+		Dress.New(GF,C);
+		return C;
+	};
+	Make(Strip,FVector::ZeroVector,false); // (A5: no shadow from the strip; the rect light under it is the room's only shadow caster here)
+	// (tube_fixture.json lamp_in_fixture_m: 3.5 cm either side of the channel's middle, 7.5 cm under the ceiling)
+	for(double Side:{-3.5,3.5}) Circuits[Room].Lenses.Add(Make(Lamp,FVector(0.,Side,-7.5),false));
+}
+void FS47MidnightBackrooms::DressSurface(UStaticMeshComponent* C,const FVector& At,const FVector& Size,const TCHAR* Material)
+{
+	const double Span=S47MidnightDressing::TileSpan(Material);
+	if(!C || Span<=0. || FMath::Max3(Size.X,Size.Y,Size.Z)<1.) return;
+	UMaterialInterface* Was=C->GetMaterial(0);
+	if(!Was) return;
+	static const TCHAR* const Params[]={TEXT("BaseColorTexture_OffsetScale"),TEXT("NormalTexture_OffsetScale"),TEXT("MetallicRoughnessTexture_OffsetScale")};
+	const FName Key(Material);
+	if(!TiledMaterials.Contains(Key))
+	{
+		// the station's materials are Interchange glTF instances (MI_Default_Opaque_DS): their texture transform is a vector each
+		FLinearColor Probe;
+		bool bAll=true;
+		for(const TCHAR* P:Params) bAll&=Was->GetVectorParameterValue(FMaterialParameterInfo(P),Probe);
+		TiledMaterials.Add(Key,bAll);
+		UE_LOG(LogTemp,Display,TEXT("S47: backrooms 3a: M_%s %s"),Material,bAll ? *FString::Printf(TEXT("tiled at %.2f m (its glTF texture transform)"),Span)
+			: TEXT("has no glTF texture transform: its faces stay stretched (the surface wave's world-aligned master)"));
+	}
+	if(!TiledMaterials[Key]) return;
+	const FVector4 T=S47MidnightDressing::CubeTiling(FVector(Size.X,Size.Z,Size.Y),FVector(At.X-Size.X*.5,At.Z-Size.Z*.5,At.Y-Size.Y*.5),Span);
+	auto* Tiled=UMaterialInstanceDynamic::Create(Was,C);
+	for(const TCHAR* P:Params) Tiled->SetVectorParameterValue(P,FLinearColor(float(T.X),float(T.Y),float(T.Z),float(T.W)));
+	SurfaceMaterials.Emplace(Was); SurfaceMaterials.Emplace(Tiled);
+	if(SurfaceGroup==INDEX_NONE) SurfaceGroup=Dress.Group();
+	Dress.Surface(SurfaceGroup,C,0,Was,Tiled);
+}
+void FS47MidnightBackrooms::Dress3A(UStaticMeshComponent* DoorBox)
+{
+	namespace SD=S47MidnightDressing;
+	int32 Made=0, Dressed=0;
+	// the stockroom's cartons, hand truck, crates, calendar, notices and conduit; the hall's and the bay's extinguishers and the hall's bin
+	for(const TCHAR* Prefix:{TEXT("stock-"),TEXT("hall-"),TEXT("bay-")}) { PlaceItems(Prefix,Dress.Group(),Made); Dressed+=Made; }
+	// the wall pack over the receiving door, its lamp in its glass (L-11: the cream box's lamp stood 22 cm in front of it)
+	{
+		const int32 G=Dress.Group();
+		if(UStaticMeshComponent* Pack=PlaceItems(TEXT("yard-"),G,Made))
+		{
+			Pack->SetCastShadow(false);
+			Dress.Old(G,DoorBox);
+			Dress.Old(G,ReceivingLamp.Get());
+			auto* Lamp=Part<UPointLightComponent>();
+			Lamp->SetWorldLocation(S47Three::ToUE(Rear-.018-.21,ShopFloor+2.50,Doors[4].Z)); // (S47ExteriorFixtures: its emitter 18.5 cm out, 3.7 cm under its middle)
+			Lamp->SetAttenuationRadius(420.f);
+			Lamp->SetIntensityUnits(ELightUnits::Lumens);
+			Lamp->SetIntensity(245.f);
+			Lamp->SetLightColor(FLinearColor(1.,.83,.60));
+			Lamp->SetSpecularScale(.1f);
+			Lamp->SetCastShadows(true);
+			ReceivingLampNew=Lamp;
+			Dress.New(G,Lamp);
+			Dressed+=Made;
+		}
+	}
+	// the service bay: a wide fill under each of its two hanging fixtures, on the bay's circuit (it was black past their narrow pools)
+	{
+		const int32 G=Dress.Group();
+		struct FFill { FVector At; float Lumens; double Reach; };
+		for(const FFill& F:{FFill{{7977.40,9.40,2079.90},120.f,7.},FFill{{7979.60,9.40,2085.60},70.f,6.}})
+		{
+			auto* Rect=Part<URectLightComponent>();
+			Rect->SetWorldLocationAndRotation(S47Three::ToUE(F.At),FRotator(-90.,90.,0.));
+			Rect->SetIntensityUnits(ELightUnits::Lumens);
+			Rect->SetIntensity(F.Lumens);
+			Rect->SetLightColor(FLinearColor(.96f,.99f,.91f));
+			Rect->SetAttenuationRadius(float(F.Reach*100.));
+			Rect->SetSourceWidth(16.f);
+			Rect->SetSourceHeight(120.f);
+			Rect->SetBarnDoorAngle(88.f);
+			Rect->SetCastShadows(true);
+			Circuits[Workshop].Lamps.Add(Rect);
+			Dress.NewLight(G,Rect,F.Lumens);
+		}
+	}
+	// (the shop's cleaner fridge: FS47StationDressing::CleanFridge, BACKROOMS-3A E3)
+	UE_LOG(LogTemp,Display,TEXT("S47: backrooms 3a: %d dressing pieces, %d swap groups ready; back-room tubes as downward sources at %.2f lm/m2 x 0.8 (hall %.0f, stockroom %.0f, janitor %.0f, washroom %.0f, parts room 2 x %.0f lm; d319: 335, 475, 310, 175, 2 x 465 lm point lights)"),
+		Dressed,Dress.ReadyGroups(),SD::ShopLumensPerM2(),SD::RoomLumens((Join-7970.67)*((StockSouth-.065)-(South+.17)),1),SD::RoomLumens((Join-(Rear+.16))*((Divide-.065)-(StockSouth+.065)),1),
+		SD::RoomLumens((7968.36-(Rear+.16))*((StockSouth-.065)-(South+.17)),1),SD::RoomLumens(2.*2.04,1),SD::RoomLumens((Join-(Rear+.16))*((North-.17)-(Divide+.065)),2));
 }
 
 void FS47MidnightBackrooms::Start(US47Main* Owner)
@@ -1036,6 +1268,7 @@ void FS47MidnightBackrooms::Start(US47Main* Owner)
 	Stop();
 	if(!Owner || !Owner->Web || !Owner->Player) return;
 	M=Owner;
+	Dress.Begin(Owner->Web.Get(),Road); // BACKROOMS-3A: in every mode (Tom 8 Dec: the station looks the same everywhere)
 	if(!OpenOriginalWall())
 	{
 		UE_LOG(LogTemp,Error,TEXT("Caliche rear: station portal mesh missing or incompatible"));
@@ -1055,12 +1288,14 @@ void FS47MidnightBackrooms::Start(US47Main* Owner)
 	ApplyLights();
 	FinishExterior();
 	ClearGroundCover();
+	Dress.Step();
 }
 
 void FS47MidnightBackrooms::Power(bool On)
 {
 	HasPower=On;
 	ApplyLights();
+	SetEmergency(On);
 }
 void FS47MidnightBackrooms::ApplyLights()
 {
@@ -1069,6 +1304,7 @@ void FS47MidnightBackrooms::ApplyLights()
 	const bool ShopOn=Circuits[Shop].On, WorkshopOn=Circuits[Workshop].On;
 	AS47Props::SetLitLampMask(TEXT("gasInsideTubes"),(ShopOn?0u:ShopLamps)|(WorkshopOn?0u:WorkshopLamps),ShopOn && WorkshopOn);
 	if(ReceivingLamp.IsValid()) ReceivingLamp->SetVisibility(HasPower);
+	if(ReceivingLampNew.IsValid()) ReceivingLampNew->SetVisibility(HasPower);
 	for(int32 I=0;I<RoomCount;++I)
 	{
 		auto& C=Circuits[I];
@@ -1093,6 +1329,9 @@ void FS47MidnightBackrooms::ApplyLights()
 }
 void FS47MidnightBackrooms::Stop()
 {
+	StopEmergency();
+	Dress.End(); // (BACKROOMS-3A: every old part as it was)
+	SurfaceGroup=INDEX_NONE; TiledMaterials.Reset(); SurfaceMaterials.Reset();
 	RestoreGroundCover();
 	if(M.IsValid() && M->Web)
 	{
@@ -1106,11 +1345,44 @@ void FS47MidnightBackrooms::Stop()
 	for(auto& Cubes:DoorCubes) Cubes.Reset(); // (MODEL-LIFT wave 2: the next night's BuildRear lists its own)
 	if(M.IsValid()) AS47Props::SetLitLampMask(TEXT("gasInsideTubes"),0u,true);
 	for(auto& C:Circuits) C=FCircuit{};
-	ReceivingLamp.Reset(); HasPower=true;
+	ReceivingLamp.Reset(); ReceivingLampNew.Reset(); HasPower=true;
 	for(double& Time:FlowTime) Time=0.;
 	M.Reset();
 }
 double FS47MidnightBackrooms::LowerShelfOffset() { return LowerDeck-StockDeck; }
+bool FS47MidnightBackrooms::DressCheck(const TCHAR* Mode,TArray<FString>& Lines) const
+{
+	// BACKROOMS-3A tests: the rooms of this mode are dressed (both switches as they stand), the emergency lamps are there, and no walk
+	// point of the rooms (every Anchor, the light switches' stands, the hunter's stands at each door) stands in an enabled new walk block
+	namespace SD=S47MidnightDressing;
+	bool bOk=true;
+	auto Check=[&](bool bPass,const FString& What) { Lines.Add(FString::Printf(TEXT("%s backrooms 3a (%s): %s"),bPass?TEXT("PASS"):TEXT("FAIL"),Mode,*What)); bOk&=bPass; };
+	const bool bBackroom=SD::Wanted(SD::EPart::Backroom), bEmergency=SD::Wanted(SD::EPart::Emergency);
+	Check(!bBackroom || (Dress.Shows() && Dress.NewParts()>0),FString::Printf(TEXT("the dressing shows with .Backroom on (%d new parts in %d of its groups)"),Dress.NewParts(),Dress.ReadyGroups()));
+	Check(EmergencyFixtures.Num()==10 && (!bEmergency || (EmergencySwap.Shows() && EmergencyUnitCount()==5)),
+		FString::Printf(TEXT("five emergency lamps (%d d319 parts, %d wall units)"),EmergencyFixtures.Num(),EmergencyUnitCount()));
+	Check(EmergencyMatches(HasPower),FString::Printf(TEXT("the emergency lamps follow the power (%s)"),HasPower?TEXT("mains: cones off, charge lamp lit"):TEXT("cut: cones on")));
+	if(!M.IsValid() || !M->Web) { Check(false,TEXT("the web is there")); return bOk; }
+	TArray<TPair<FString,FVector2D>> Points;
+	TArray<FName> Keys;
+	for(const auto& Switch:LightSwitches) Keys.Add(Switch.Name);
+	for(const TCHAR* K:{TEXT("BackShopApproach"),TEXT("BackHall"),TEXT("BackReceivingApron"),TEXT("BackBay"),TEXT("BackBend"),TEXT("BackRampLow"),
+		TEXT("BackRampHigh"),TEXT("BackEntry"),TEXT("BackYard"),TEXT("BackAisle"),TEXT("BackStockCola"),TEXT("BackStockCrackers"),TEXT("BackStockBatteries"),
+		TEXT("BackExit"),TEXT("BackStaffDoor"),TEXT("BackCustomerEntry"),TEXT("BackPartsDoor"),TEXT("BackDoor1"),TEXT("BackDoor2"),TEXT("BackToilet1"),TEXT("BackToilet2")})
+		Keys.Add(K);
+	for(const FName& K:Keys) { FVector Stand,Aim; if(Anchor(K,Stand,Aim)) Points.Emplace(K.ToString(),FVector2D(Stand.X,Stand.Z)); }
+	for(int32 I=0;I<DoorCount;++I) { FVector2D Out,In; HunterStands(I,Out,In); Points.Emplace(FString::Printf(TEXT("hunter out %d"),I),Out); Points.Emplace(FString::Printf(TEXT("hunter in %d"),I),In); }
+	constexpr double Body=.25;
+	TArray<FString> Blocked;
+	for(const FS47Rect& R:M->Web->CollidersMutable(Road))
+	{
+		if(!R.bEnabled || !R.Id.Contains(TEXT(":3a:"))) continue;
+		for(const auto& P:Points)
+			if(P.Value.X>R.MinX-Body && P.Value.X<R.MaxX+Body && P.Value.Y>R.MinZ-Body && P.Value.Y<R.MaxZ+Body) Blocked.Add(P.Key+TEXT(" in ")+R.Id);
+	}
+	Check(Blocked.IsEmpty(),FString::Printf(TEXT("%d walk points clear of the new walk blocks by %.2f m%s%s"),Points.Num(),Body,Blocked.IsEmpty()?TEXT(""):TEXT(": "),*FString::Join(Blocked,TEXT(", "))));
+	return bOk;
+}
 bool FS47MidnightBackrooms::Anchor(FName Key,FVector& Stand,FVector& Aim)
 {
 	for(const auto& Switch:LightSwitches)

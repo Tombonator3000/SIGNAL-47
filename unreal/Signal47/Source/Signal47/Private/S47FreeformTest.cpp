@@ -1099,6 +1099,14 @@ void FS47FreeformTest::Step(double Dt)
   if(Stage==87014)
   {
    const FString Door=TEXT("ff:caliche-rear");
+   // BACKROOMS-3A: Freeform's Caliche rear is dressed as the Night Shift's (Tom 8 Dec: one look in every mode), its walk points clear
+   {
+    TArray<FString> Lines;
+    const FS47MidnightBackrooms* Rooms=F.Field->CalicheRooms();
+    const bool bDressed=Rooms && Rooms->DressCheck(TEXT("Freeform"),Lines);
+    for(const FString& L:Lines)UE_LOG(LogTemp,Display,TEXT("S47: %s"),*L);
+    if(!Check(bDressed,TEXT("SARO's Caliche rear rooms carry the 3A dressing and emergency lamps, walk points clear")))return;
+   }
    if(!Check(F.Field->Label(Door)==TEXT("Open restroom hall door") && F.Field->Use(Door) &&
        F.Field->Label(Door)==TEXT("Close restroom hall door"),TEXT("SARO can open the shared interior restroom entrance")))return;
    Shot(TEXT("saro-caliche-restroom-hall"));Go(87015,.4);return;

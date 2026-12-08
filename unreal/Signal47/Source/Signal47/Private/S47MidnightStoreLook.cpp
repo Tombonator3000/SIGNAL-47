@@ -1,14 +1,9 @@
 #include "S47MidnightStoreLook.h"
 
-#include "Components/RectLightComponent.h"
-#include "Components/StaticMeshComponent.h"
-#include "Engine/StaticMesh.h"
-#include "Materials/MaterialInstanceDynamic.h"
 #include "S47Audio.h"
 #include "S47Main.h"
+#include "S47MidnightBackrooms.h"
 #include "S47MidnightStation.h"
-#include "S47Three.h"
-#include "S47Web.h"
 
 namespace
 {
@@ -20,62 +15,6 @@ namespace
 	const FVector CoolerTop(7973.75,7.65,2069.70);
 	const TCHAR* CoolerKey=TEXT("midnight:cooler-hum");
 
-	struct FEmergencyLamp
-	{
-		FVector Source, Target;
-		float Lumens, Reach;
-	};
-	const FEmergencyLamp EmergencyRoute[]={
-		// Existing entrance light, then the sales aisle, the internal ramp and the breaker in the service bay.
-		{{7982.56,7.66,2067.38},{7980.55,5.87,2068.62},22.f,255.f},
-		{{7980.40,8.19,2074.98},{7979.95,5.46,2076.58},30.f,270.f},
-		{{7975.47,8.17,2077.35},{7975.46,5.80,2077.96},35.f,275.f},
-		{{7975.55,8.43,2079.18},{7977.36,6.16,2080.00},28.f,270.f},
-		{{7981.72,8.54,2080.26},{7982.24,7.35,2080.20},16.f,190.f},
-	};
-	constexpr int32 FixtureCount=UE_ARRAY_COUNT(EmergencyRoute)*2;
-	constexpr float BatteryGlow=1.15f;
-
-	template<class T> T* BatteryPart(AS47Web* World,const FVector& At)
-	{
-		auto* Part=NewObject<T>(World);
-		World->AddInstanceComponent(Part);
-		Part->SetupAttachment(World->GetRootComponent());
-		Part->SetMobility(EComponentMobility::Movable);
-		Part->SetWorldLocation(S47Three::ToUE(At));
-		Part->SetVisibility(false);
-		return Part;
-	}
-
-	void AddEmergencyLamp(AS47Web* World,const FEmergencyLamp& Lamp,UStaticMesh* LensMesh,
-		UMaterialInterface* LensMaterial,TArray<TWeakObjectPtr<USceneComponent>>& Fixtures)
-	{
-		auto* Lens=BatteryPart<UStaticMeshComponent>(World,Lamp.Source);
-		Lens->SetStaticMesh(LensMesh);
-		Lens->SetMaterial(0,LensMaterial);
-		Lens->SetVisibility(true);
-		Lens->SetWorldScale3D(FVector(.095,.045,.028));
-		Lens->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Lens->SetCastShadow(false);
-		Lens->bAffectDynamicIndirectLighting=false;
-		Lens->bAffectDistanceFieldLighting=false;
-		Lens->RegisterComponent();
-		Fixtures.Add(Lens);
-
-		auto* Light=BatteryPart<URectLightComponent>(World,Lamp.Source-FVector(0.,.03,0.));
-		Light->SetWorldRotation(S47Three::DirToUE(Lamp.Target-Lamp.Source).Rotation());
-		Light->SetIntensityUnits(ELightUnits::Lumens);
-		Light->SetIntensity(Lamp.Lumens);
-		Light->SetLightColor(FLinearColor(1.f,.065f,.031f));
-		Light->SetAttenuationRadius(Lamp.Reach);
-		Light->SetSourceWidth(8.f);
-		Light->SetSourceHeight(4.f);
-		Light->SetBarnDoorAngle(70.f);
-		Light->SetCastShadows(true);
-		Light->SetVolumetricScatteringIntensity(.12f);
-		Light->RegisterComponent();
-		Fixtures.Add(Light);
-	}
 	void Ballast(US47Main* M)
 	{
 		if (!M->Audio) return;
@@ -86,29 +25,16 @@ namespace
 	}
 }
 
-void FS47MidnightStoreLook::Start(US47Main* M)
+void FS47MidnightStoreLook::Start(US47Main* M,FS47MidnightBackrooms* InRooms)
 {
-	auto* World=M->Web.Get();
-	if (!World) return;
-	auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
-	auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
-	if(Mesh && Base)
-	{
-		auto* Lens=UMaterialInstanceDynamic::Create(Base,World);
-		Lens->SetVectorParameterValue(TEXT("Color"),FLinearColor(.12f,.006f,.003f));
-		Lens->SetVectorParameterValue(TEXT("Emissive"),FLinearColor(1.f,.10f,.04f));
-		Lens->SetScalarParameterValue(TEXT("EmissivePower"),0.f);
-		EmergencyLens=Lens;
-		for(const auto& Lamp:EmergencyRoute) AddEmergencyLamp(World,Lamp,Mesh,Lens,EmergencyFixtures);
-	}
+	Rooms=InRooms;
+	if (!M->Web) return;
 	Ballast(M);
 }
 
 void FS47MidnightStoreLook::SetPower(US47Main* M,bool bPowered)
 {
-	if(auto* Lens=EmergencyLens.Get()) Lens->SetScalarParameterValue(TEXT("EmissivePower"),bPowered ? 0.f : BatteryGlow);
-	for(const auto& Part:EmergencyFixtures)
-		if(auto* Light=Cast<URectLightComponent>(Part.Get())) Light->SetVisibility(!bPowered);
+	if(Rooms) Rooms->SetEmergency(bPowered); // (BACKROOMS-3A E2: the lamps are the back rooms' now)
 	if (!M->Audio) return;
 	M->Audio->Stop(HumKey,.08f);
 	M->Audio->Stop(CoolerKey,.6f); // (the compressor runs down; Ballast starts it again with the power)
@@ -136,17 +62,11 @@ void FS47MidnightStoreLook::SaleSound(US47Main* M) const
 
 bool FS47MidnightStoreLook::PowerMatches(bool bPowered) const
 {
-	return EmergencyFixtures.Num()==FixtureCount &&
-		!EmergencyFixtures.ContainsByPredicate([bPowered](const TWeakObjectPtr<USceneComponent>& Part)
-		{
-			return !Part.IsValid() || Part->IsVisible()!=(Part->IsA<UStaticMeshComponent>() || !bPowered);
-		});
+	return Rooms && Rooms->EmergencyMatches(bPowered);
 }
 
 void FS47MidnightStoreLook::Stop(US47Main* M)
 {
 	if (IsValid(M) && M->Audio) { M->Audio->Stop(HumKey,.05f); M->Audio->Stop(CoolerKey,.05f); }
-	for(const auto& Part:EmergencyFixtures) if(Part.IsValid()) Part->DestroyComponent();
-	EmergencyFixtures.Reset();
-	EmergencyLens.Reset();
+	Rooms=nullptr;
 }
