@@ -27,6 +27,8 @@
 #include "S47MidnightCounter.h"
 #include "S47MidnightReview.h"
 #include "S47MidnightStation.h"
+#include "S47MidnightBackrooms.h"
+#include "S47Keys.h" // EASY-USE
 #include "S47MidnightRetail.h"
 #include "S47MidnightPoster.h"
 #include "S47MidnightPests.h"
@@ -1393,7 +1395,8 @@ int32 FS47MidnightShift::NetTill() const
 {
 	return Counter->SalesCents() + WorkPay * Station->WorkDone() + Station->ExtraDutyCents() + Pests->PayCents() + Station->WheelCashCents() - Station->PayrollCost() + WholesaleNet() - DispatchLoss - PlateLoss - Counter->IncidentLossCents() - Counter->StockLossCents() - Station->AisleLossCents()
 		- Station->GoreCleanupCents() // S2 GORE: $1.50 for each patch of blood not mopped (0 with s47.caliche.Gore off)
-		- Station->OddCleanupCents(); // S3 Odd: $1.50 when the torn bags by the yard container are left
+		- Station->OddCleanupCents() // S3 Odd: $1.50 when the torn bags by the yard container are left
+		- Station->TrafficTowCents(); // PLAY-1208 (s47.caliche.TowFee): the wrecker for each car left standing
 }
 
 FS47MidnightReview FS47MidnightShift::StoreReview() const
@@ -1795,6 +1798,9 @@ void FS47MidnightShift::OpenReport()
 	// S2 GORE (D319): the cleaning charge is in the net till above, so it is said where the clerk reads the night (none with the switch off).
 	if (const int32 Cleaning=Station->GoreCleanupCents(); Cleaning>0)
 		Rows.Add(Forms::Note(FString::Printf(TEXT("Cleaning charge %s for blood left by the till, taken from the net till."),*PlainMoney(Cleaning))));
+	// PLAY-1208 (s47.caliche.TowFee): the tow fee is in the net till above as well
+	if (const int32 Tow=Station->TrafficTowCents(); Tow>0)
+		Rows.Add(Forms::Note(FString::Printf(TEXT("Tow fee %s for cars left standing on the forecourt, taken from the net till."),*PlainMoney(Tow))));
 	// s47.caliche.WholeShop: what empty section shelves cost (zero with the switch off).
 	if (const int32 Short=Counter->ShelfShortCents(); Short>0)
 		Rows.Add(Forms::Note(FString::Printf(TEXT("Sales lost at empty shelves %s. The county lowered the target and takes it from the shop funds."),*PlainMoney(Short))));
@@ -2167,6 +2173,7 @@ void FS47MidnightShift::ClearFocus() { Station->FocusOn(nullptr); }
 FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 {
 	if (Target) *Target=nullptr;
+	const FS47MidnightStation::FUseTrace UseTrace; // EASY-USE
 	if (Stage == EStage::Off) return {};
 	const FString Aid=Station->CrewPrompt(bCountyFloor ? 1 : 0);
 	if(!Aid.IsEmpty()) return Aid;
@@ -2179,7 +2186,7 @@ FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 			const auto& Item=S47Products::Get(Station->CountySupplyWaiting());
 			return FString::Printf(TEXT("Pay and collect %s / %s"),Item.Name,*Money(Item.Cents));
 		}
-	const FString Paper=Station->PaperPrompt(!Poster->HoldingPrint() && !Pests->Carrying(),Target);
+	const FString Paper=Station->PaperPrompt(!Poster->HoldingPrint() && !Pests->Carrying() && !Station->CarryingBody(),Target); // PLAY-1208: not with a body
 	if(!Paper.IsEmpty()) return Paper;
 	if (Pests->OccupiesQueue())
 	{
@@ -2301,9 +2308,20 @@ void FS47MidnightShift::OpenStockSheet(int32 Row)
 		[SNew(SBox).WidthOverride(365.f)[SNew(SBorder).Padding(10.f).BorderImage(S47Game::Box(S47Game::C(0xe4ddc5),S47Game::C(0x58523f),4.f))[Controls]]];
 	M->UI->Open(ModalContent(M->UI,Panel));
 }
+FString FS47MidnightShift::UseGateId() const
+{
+	// EASY-USE: empty hands and a load each have their own gate id, so setting down right after lifting is not swallowed; the id
+	// changes only once the debounce window since the last press has passed (a doubled press keeps the id it began with)
+	FString Want=FS47MidnightBackrooms::EasyUse() && Station && Station->HeldItemLabel()!=TEXT("HANDS") ? FString(TEXT("midnight:station:held")) : FString(TEXT("midnight:station"));
+	const double Now=FPlatformTime::Seconds();
+	if(!LastGateId.IsEmpty() && Want!=LastGateId && Now-LastGateAt<S47Keys::UseDebounce()) Want=LastGateId;
+	LastGateId=Want; LastGateAt=Now;
+	return Want;
+}
 void FS47MidnightShift::Use()
 {
 	if (Stage == EStage::Off || M->UI->Modal()) return;
+	const FS47MidnightStation::FUseTrace UseTrace; // EASY-USE
 	if(!Station->CrewPrompt(bCountyFloor ? 1 : 0).IsEmpty()) return;
 	if(bCountyFloor) { M->CountyLink->FloorUse(); return; }
 	if (Stage == EStage::Report) { OpenReport(); return; }
@@ -2320,7 +2338,7 @@ void FS47MidnightShift::Use()
 		}
 		return;
 	}
-	if(Station->UsePaper(!Poster->HoldingPrint() && !Pests->Carrying())) return;
+	if(Station->UsePaper(!Poster->HoldingPrint() && !Pests->Carrying() && !Station->CarryingBody())) return; // PLAY-1208
 	if (Pests->OccupiesQueue())
 	{
 		const bool WasCarrying=Pests->Carrying();

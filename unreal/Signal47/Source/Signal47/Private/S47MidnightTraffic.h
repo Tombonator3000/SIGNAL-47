@@ -31,6 +31,15 @@ namespace S47MidnightTraffic
 	// The car tell a copy shows tonight (pure): nights 1-4 no lights or no engine; 5-8 the wrong way or the wrong car;
 	// 9 and later only the wrong plate. The first copy of the night always shows it, later ones by the seed.
 	ETell TellFor(int32 Seed,int32 Night,int32 CopyOrdinal);
+	// PLAY-1208 (Tom 8 Dec: "natt 1 ren, ingen biltegn"; s47.caliche.CleanFirstNight): no copy's car shows a tell before this night.
+	constexpr int32 FirstTellNight=2;
+	bool CleanNight(int32 Night,bool bSwitch); // pure: true when tonight's copies' cars show nothing
+	bool CleanFirstNightOn();
+	// PLAY-1208 (Tom 8 Dec: "bil som står igjen: gebyr"; s47.caliche.TowFee): each car left standing in the morning is towed, and the
+	// wrecker's fee comes off the night's till (the audit note stays).
+	constexpr int32 TowFeeCents=250;
+	bool TowFeeOn();
+	int32 TowCents(int32 CarsLeft,bool bSwitch); // pure
 	// The plate a copy shows with ETell::WrongPlate: one digit off, never reading 47, never the account's own.
 	FString WrongPlate(int32 Account);
 	// Hose bell: axles of a car whose axles sit AxleHalf either side of its middle, past a hose HoseBefore short of the park point.
@@ -86,6 +95,9 @@ public:
 	void Morning();
 	// For the closing sheet: an audit note per car left standing, empty when none.
 	FString AuditNote() const;
+	// PLAY-1208: the tow fee for the cars left standing this morning (0 before Morning, with the switch off, or none left).
+	int32 TowCents() const;
+	int32 CarsTowed() const { return Towed; }
 	int32 CarsLeftStanding() const;
 	struct FTally { int32 Parked=0, DroveOff=0, LeftStanding=0, Sweeps=0, DarkArrivals=0, Passed=0, Moving=0, OnFoot=0, LotFull=0; }; // LotFull: walked up because every allowed bay was taken
 	FTally Tally() const;
@@ -125,6 +137,7 @@ private:
 	int32 Passes=0;
 	FTally Count;
 	TArray<FString> Notes;
+	int32 Towed=0; // PLAY-1208: cars left standing at Morning
 	FString PendingSay; double SayIn=0.;
 	bool BayFree(S47MidnightTraffic::EBay Bay,int32 Except=INDEX_NONE) const;
 	bool BayAllowed(S47MidnightTraffic::EBay Bay,int32 FleetPump) const;
