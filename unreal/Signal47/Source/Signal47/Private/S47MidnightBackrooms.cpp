@@ -14,7 +14,6 @@
 #include "S47Web.h"
 #include "Components/PointLightComponent.h"
 #include "Components/RectLightComponent.h"
-#include "S47StationDressing.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -1236,23 +1235,7 @@ void FS47MidnightBackrooms::Dress3A(UStaticMeshComponent* DoorBox)
 			Dress.NewLight(G,Rect,F.Lumens);
 		}
 	}
-	// the shop's black Cosmos fridge by the stair (its heavy grime does not fit a shop kept in 1986): a cleaner one in its bounds
-	if(M->StationDressing) if(UStaticMeshComponent* Fridge=M->StationDressing->PlacedModel(TEXT("fridge")))
-	{
-		UStaticMesh* Clean=nullptr;
-		for(const TCHAR* P:{TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Fridge_02"),TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Fridge_03"),TEXT("/Game/EastWing/Props/Lab/SM_EW_LabFridge")})
-			if(!Clean) Clean=SD::Mesh(P);
-		const FBox B=Fridge->Bounds.GetBox();
-		const FVector Lo=S47Three::ToThree(B.Min), Hi=S47Three::ToThree(B.Max);
-		if(UStaticMeshComponent* C=Clean ? SD::Place(M->Web.Get(),Clean,{Lo.X,Hi.X,Lo.Y,Hi.Y,Lo.Z,Hi.Z},0.,-1.,SD::EFit::Fit) : nullptr)
-		{
-			Parts.Add(C);
-			const int32 G=Dress.Group();
-			Dress.Old(G,Fridge);
-			Dress.New(G,C);
-			++Dressed;
-		}
-	}
+	// (the shop's cleaner fridge: FS47StationDressing::CleanFridge, BACKROOMS-3A E3)
 	UE_LOG(LogTemp,Display,TEXT("S47: backrooms 3a: %d dressing pieces, %d swap groups ready; back-room tubes as downward sources at %.2f lm/m2 x 0.8 (hall %.0f, stockroom %.0f, janitor %.0f, washroom %.0f, parts room 2 x %.0f lm; d319: 335, 475, 310, 175, 2 x 465 lm point lights)"),
 		Dressed,Dress.ReadyGroups(),SD::ShopLumensPerM2(),SD::RoomLumens((Join-7970.67)*((StockSouth-.065)-(South+.17)),1),SD::RoomLumens((Join-(Rear+.16))*((Divide-.065)-(StockSouth+.065)),1),
 		SD::RoomLumens((7968.36-(Rear+.16))*((StockSouth-.065)-(South+.17)),1),SD::RoomLumens(2.*2.04,1),SD::RoomLumens((Join-(Rear+.16))*((North-.17)-(Divide+.065)),2));
@@ -1325,7 +1308,7 @@ void FS47MidnightBackrooms::ApplyLights()
 void FS47MidnightBackrooms::Stop()
 {
 	StopEmergency();
-	Dress.End(); // (BACKROOMS-3A: the station's own fridge shown again, every old part as it was)
+	Dress.End(); // (BACKROOMS-3A: every old part as it was)
 	SurfaceGroup=INDEX_NONE; TiledMaterials.Reset();
 	RestoreGroundCover();
 	if(M.IsValid() && M->Web)
