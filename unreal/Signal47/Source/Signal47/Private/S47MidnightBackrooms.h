@@ -45,6 +45,10 @@ public:
 	static FVector2D DoorCentre(int32 Index);
 	static FString DoorName(int32 Index);
 	bool Latched(int32 Index,const FVector2D& Clerk) const;
+	// s47.caliche.HideRooms: whether the straight line A..B crosses a shut back door's leaf (the walk block DoorState gives it).
+	// The hunter's sight uses it: with the modelled doors (s47.look.GasModels .Doors) the traceable cube leaf is hidden in game and
+	// the shown leaf has no collision, so a visibility trace passes through a shut door (hide routes, d318).
+	bool ShutDoorBetween(const FVector2D& A,const FVector2D& B) const;
 	// Off (the switch at 0, a shared shift) clears every latch and gives the d316 prompts.
 	void SetLatchAllowed(bool bAllowed);
 	// The hunter forces a latch: it is gone either way; the door opens unless someone stands in its swing. True if it opened.

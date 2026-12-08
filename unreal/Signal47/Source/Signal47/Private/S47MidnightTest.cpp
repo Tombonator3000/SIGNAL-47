@@ -172,23 +172,48 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	// s47.caliche.HideRooms (8 Dec), night 1 hunt: hide in washroom 1, latched (S47MidnightHideLatch) or only shut.
 	static const bool HideProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightHideTest"));
 	static const bool HideLatch=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightHideLatch"));
+	// S5 Restless (s47.caliche.Restless, 8 Dec), night 2: customers left waiting while the clerk stands in the receiving area.
+	static const bool RestlessProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightRestlessTest"));
 	// Review 8 Dec: the game runs with HideRooms at 1, the older hunt routes hold it at 0. This flag keeps it at 1 for any route,
 	// so the hunt routes can also be run against the default hunter (backroom-hunt-hide-on, footsteps-hide-on, brace-hide-on).
 	static const bool HideOn=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightHideOn"));
+	// S2 GORE (s47.caliche.Gore, round 3): night 1 hunt, blood at the till, two strikes, the trail, half mopped, the closing line.
+	static const bool GoreProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightGoreTest"));
+	// D319: keeps s47.caliche.Gore at 1 for any route (transform-gore: the skin moment sprays through S2).
+	static const bool GoreOn=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightGoreOn"));
+	// S4 TRAFFIC (s47.caliche.Traffic, round 3), night 1 seed 47: the clean route with the customers arriving by car.
+	static const bool TrafficProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTrafficTest"));
+	// D320 night-all (night 5, seed 47): TrueForm, Gore, Traffic and Restless all at 1 (and the whole shop), the ordinary clean-night
+	// driver to the closing sheet. Proves a normal night with everything on completes without a stall.
+	static const bool NightAllProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightNightAllTest"));
 	static int32 ChainStep=0;
 	static double ChainSince=0.;
 	static TArray<FString> ChainClaims;
 	static int32 ChainServed=0;
-	static const bool Hunt = BackroomHunt || HideProof || Listen || Brace || Injury || Caught || Mind || Duo || CopyDepart || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
+	static const bool Hunt = BackroomHunt || HideProof || GoreProof || Listen || Brace || Injury || Caught || Mind || Duo || CopyDepart || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
 	auto Fail = [&](const FString& Detail) {
 		UE_LOG(LogTemp, Error, TEXT("S47 Midnight FAIL: %s (stage %d, work %d, checkout step %d)"), *Detail, LastStage, WorkStep, ActionStep);
 		Finished = true; FPlatformMisc::RequestExitWithStatus(false, 1);
 	};
 	if (Finished || !M || !M->Flow || !M->UI) return;
 	const double Now = FPlatformTime::Seconds();
-	if (Now - Started > ((OrderDelivery || Legacy) ? 420. : 360.) || Now - LastProgress > 90.) { Fail(TEXT("Timed out awaiting next playable interaction")); return; }
+	// S4 TRAFFIC: the cars take their time (review 8 Dec: the comment had swallowed this check's body, so no route could time out)
+	if (Now - Started > (NightAllProof ? 900. : TrafficProof ? 600. : (OrderDelivery || Legacy) ? 420. : 360.) || Now - LastProgress > 90.) { Fail(TEXT("Timed out awaiting next playable interaction")); return; }
 	// Included inside S47MidnightTest::Step. The normal title action supplies the session.
 	// Drive the walker's usual movement axes and the controller's bound Use and Fire inputs.
+	// S1 TrueForm (-S47MidnightTransformTest, night 5): from the first driver waiting at the till the station's probe plays the turn.
+	static const bool TransformProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTransformTest"));
+	static bool bTurnProbe=false;
+	if(TransformProof && Entered && M->Midnight && M->Midnight->Station)
+	{
+		if(!bTurnProbe && M->Midnight->Station->AtCounter()) bTurnProbe=true;
+		if(bTurnProbe)
+		{
+			if(M->UI->Modal()) M->UI->Close();
+			M->Midnight->Station->ProbeTurnForTest();
+			return;
+		}
+	}
 	if(Entered && M->Midnight && M->Midnight->Counter->Completed()>0 && FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTallClerkTest")))
 	{
 		const auto Shift=M->Midnight;
@@ -993,6 +1018,31 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(M->Midnight->Stage==Stage::Hunt || M->Midnight->Stage==Stage::Close) { LastProgress=Now; M->Midnight->Station->ProbeHideForTest(Dt,HideLatch); return; }
 		if(M->Midnight->Stage==Stage::Report) { Fail(TEXT("The hide route reached the report before its check")); return; }
 	}
+	// S5 Restless: every frame while customers come. Copies left alone roam (the route then refuses them); the first local rings,
+	// takes a unit off a section and walks out, and the shift closes that ticket as a lost sale, not a refusal.
+	if(RestlessProof && Entered && M->Midnight && M->Player && (M->Midnight->Stage==Stage::Serving || M->Midnight->Stage==Stage::BetweenVisits))
+	{
+		static FString RestlessLine;
+		static double RestlessLast=0.;
+		auto* Shop=M->Midnight.Get();
+		LastProgress=Now;
+		if(M->UI->Modal()) M->UI->Close();
+		const double StepDt=RestlessLast>0. ? FMath::Min(Now-RestlessLast,.25) : 0.;
+		RestlessLast=Now;
+		if(RestlessLine.IsEmpty())
+		{
+			const int32 Result=Shop->Station->ProbeRestlessForTest(StepDt,RestlessLine);
+			if(Result<0) { Fail(RestlessLine); return; }
+			if(Result==2) { RestlessLine.Reset(); Shop->ResolveVisit(ES47MidnightAction::Refuse); return; }
+			if(Result!=1) { RestlessLine.Reset(); return; }
+		}
+		// The shift closes the walked-out ticket in its own step; wait for it, then read the counter.
+		if(!Shop->Counter->LatestDetail().Contains(TEXT("walked out"))) return;
+		if(Shop->Counter->WrongRefusals()!=0)
+		{ Fail(FString::Printf(TEXT("Restless walkout closed as %s (refusals %d)"),*Shop->Counter->LatestDetail(),Shop->Counter->WrongRefusals())); return; }
+		UE_LOG(LogTemp,Display,TEXT("%s; ticket %d closed without a sale, refusals 0"),*RestlessLine,Shop->Counter->Completed());
+		Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); return;
+	}
 	// Walking and sight need a position sample on every player frame, including while turning at a jamb.
 	if(BackroomHunt && Entered && M->Midnight)
 	{
@@ -1015,6 +1065,21 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// s47.caliche.WholeShop stocks the other sections, adds stockroom prompts and a timecard field. Every route written before it
 		// keeps the d312 shop of three grocery rows; only its own route turns it on. Set before the shift is built.
 		if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(WholeShopProof ? 1 : 0);
+		// S2 GORE: blood changes the till (cleaning charge), the review and the clerk's view; the routes written before it hold it at 0.
+		if(IConsoleVariable* Blood=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Gore"))) Blood->Set(GoreProof || GoreOn ? 1 : 0);
+		// S1 TrueForm (s47.caliche.TrueForm) turns refused copies from night 5 and walks the hunt in at the door; the routes written before
+		// it were measured on D317's walk-out and pavement hunter, so only its own route keeps it on. Set before the shift is built.
+		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.TrueForm"))) Switch->Set(TransformProof ? 1 : 0);
+		// S4 TRAFFIC (s47.caliche.Traffic): customers arriving by car change every route's timing; only its own route keeps it on.
+		if(IConsoleVariable* Cars=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Traffic"))) Cars->Set(TrafficProof ? 1 : 0);
+		// S5 Restless (s47.caliche.Restless) lets waiting customers act; every route written before it expects them to wait, so only its
+		// own route keeps it on, and that route also stocks the whole shop so a take leaves a hole on a section.
+		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Restless"))) Switch->Set(RestlessProof ? 1 : 0);
+		if(RestlessProof) { if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(1); }
+		// D320 night-all: everything on, as the game ships it.
+		if(NightAllProof)
+			for(const TCHAR* On:{TEXT("s47.caliche.TrueForm"),TEXT("s47.caliche.Gore"),TEXT("s47.caliche.Traffic"),TEXT("s47.caliche.Restless"),TEXT("s47.caliche.WholeShop")})
+				if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(On)) Switch->Set(1);
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
 		if(YardRound && (M->Midnight->Night!=3 || M->Midnight->Seed!=47)) { Fail(TEXT("Refuse round requires night three, seed 47")); return; }
 		if(AisleVisitor && (M->Midnight->Night!=6 || M->Midnight->Seed!=47)) { Fail(TEXT("Door check fixture requires shift six, seed 47")); return; }
@@ -1046,6 +1111,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// (backroom pursuit, footsteps, brace, injury, caught, duo) were measured on d316's hunter, so only the hide routes keep it on.
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.HideRooms"))) Switch->Set(HideProof || HideOn ? 1 : 0);
 		if(HideProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Hide routes require night one, seed 47")); return; }
+		if(TransformProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47)) { Fail(TEXT("Transform route requires night five, seed 47")); return; }
+		if(RestlessProof && (M->Midnight->Night!=2 || M->Midnight->Seed!=47)) { Fail(TEXT("Restless route requires night two, seed 47")); return; }
+		if(NightAllProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47)) { Fail(TEXT("Night-all route requires night five, seed 47")); return; } // D320
 		// G-13 (s47.caliche.ContractEnding): the roster route signs night 13 and expects overtime after it, so it holds the ending at 0.
 		// The ending routes run with the ending and the parts of the record it reads switched on.
 		if(Roster) { if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.ContractEnding"))) Switch->Set(0); }
@@ -1064,6 +1132,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			TPair<bool,const TCHAR*>(WatcherProof,TEXT("s47.caliche.WatcherNights")),TPair<bool,const TCHAR*>(CarryProof,TEXT("s47.caliche.CarryInjury"))})
 			if(bOwn) { if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Name)) Switch->Set(1); }
 		if((DinerNight || Rating) && M->Midnight->Night!=2) { Fail(TEXT("Diner closure fixture requires shift two")); return; }
+		if(TrafficProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Traffic route requires night one, seed 47")); return; } // S4 TRAFFIC
 		if(Wire && M->Midnight->Night!=12) { Fail(TEXT("County wire fixture requires a shift-12 timecard")); return; }
 		Entered = true;
 		FParse::Value(FCommandLine::Get(), TEXT("S47MidnightShots="), ShotDir);
@@ -1327,6 +1396,34 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		{ Fail(FString::Printf(TEXT("Copy departures: admitted %d, road %d, hopper %d, watchers %d, eyes %d, farthest %.2f m"),Admitted,Road,Bin,Watchers,Eyes,Farthest)); return; }
 		Shot(TEXT("copy-depart-eyes"));
 		Pass(FString::Printf(TEXT("S47 Midnight copy depart PASS: %d served copies stand by the refuse hopper with %d red eyes, farthest %.2f m, %d locals left by the road"),Admitted,Eyes,Farthest,Road));
+		return;
+	}
+	if(NightAllProof && S->Stage==Stage::Report)
+	{
+		// D320 night-all: the night reached the closing sheet with all four round-3 switches on. The driver stays at the till between
+		// its own counter steps (it only acts with a customer AtCounter), so the restless clocks rarely run; the counts show what happened.
+		int32 Parked=0, Bells=0, Takes=0, Turns=0, Patches=0;
+		S->Station->NightAllForTest(Parked,Bells,Takes,Turns,Patches);
+		Shot(TEXT("night-all-sheet"));
+		Pass(FString::Printf(TEXT("S47 Midnight night-all PASS: night %d to the closing sheet (%s), %d tickets, %d cars parked, %d desk bells, %d shelf takes, %d turns, %d blood patches left, hunt %s"),
+			S->Night,S->bPassed ? TEXT("signed") : TEXT("not passed"),S->Counter->Completed(),Parked,Bells,Takes,Turns,Patches,S->Station->HuntActive() ? TEXT("running") : TEXT("over or none")));
+		return;
+	}
+	if(TrafficProof && S->Stage==Stage::Close)
+	{
+		// S4 TRAFFIC: every customer came by car; the beams crossed the shop windows; the locals drove off, the copies' cars stand and the
+		// morning's audit note names them. Waits on the closing stage until the last car is gone.
+		int32 Parked=0, DroveOff=0, Standing=0, Sweeps=0, Dark=0, Passed=0;
+		bool bQuiet=false;
+		S->Station->TrafficForTest(Parked,DroveOff,Standing,Sweeps,Dark,Passed,bQuiet);
+		if(!bQuiet) return;
+		const FString Note=S->Station->TrafficAuditNote();
+		if(Parked<FS47MidnightCounter::CustomersPerShift-1 || Sweeps+Dark<Parked-1 || DroveOff+Standing!=Parked || Standing<1 || Dark+Sweeps<1
+			|| Note.Contains(TEXT("Audit note"))!=(Standing>0) || Note.Contains(TEXT("47")))
+		{ Fail(FString::Printf(TEXT("Traffic: parked %d, drove off %d, left %d, sweeps %d, dark %d, note '%s'"),Parked,DroveOff,Standing,Sweeps,Dark,*Note)); return; }
+		Shot(TEXT("traffic-morning"));
+		Pass(FString::Printf(TEXT("S47 Midnight traffic PASS: night %d, %d cars parked, %d swept the shop windows, %d came in dark, %d drove off, %d left standing for the morning, %d passed by; %s"),
+			S->Night,Parked,Sweeps,Dark,DroveOff,Standing,Passed,*Note.Replace(TEXT("\n"),TEXT(" / "))));
 		return;
 	}
 	static bool ReliefSheetOpen=false;
@@ -2876,7 +2973,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(S->Prompt().Contains(Bay ? TEXT("Lower the service shutter") : TEXT("Drop the bar")) && M->Player->OnUse) M->Player->OnUse(TEXT("midnight:station"));
 			break;
 		}
-		if (Caught || Injury) { if (!StandAt(M, TEXT("ForecourtWatch"))) { Fail(TEXT("Missing forecourt approach")); return; } break; }
+		if (Caught || Injury || GoreProof) { if (!StandAt(M, TEXT("ForecourtWatch"))) { Fail(TEXT("Missing forecourt approach")); return; } break; } // S2 GORE stands with them
 		if (!Secured)
 		{
 			static int32 SensorStep=0;
@@ -2905,6 +3002,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		if (Brace) { S->Station->ProbeBraceForTest(); return; }
 		if (Injury) { S->Station->ProbeInjuryForTest(); return; }
+		if (GoreProof) { S->Station->ProbeGoreForTest(); return; } // S2 GORE
 		if (Duo)
 		{
 			static bool HasLeaperPicture=false;
@@ -3218,7 +3316,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		for (int32 I = 0; I < 12 && !M->UI->Modal(); ++I)
 		{
 			if (Pests && S->Pests->OccupiesQueue()) break;
-			if ((BackroomHunt || HideProof || Listen || Brace || Injury || Mind || Duo) && S->Stage==Stage::Hunt) break;
+			if ((BackroomHunt || HideProof || GoreProof || Listen || Brace || Injury || Mind || Duo) && S->Stage==Stage::Hunt) break; // S2 GORE: real frames in the hunt
 			S->Step(.10);
 		}
 #endif

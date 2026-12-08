@@ -8,6 +8,7 @@
 #include "S47MidnightStation.h"
 #include "S47Props.h"
 #include "S47CalicheLift.h"
+#include "S47ThreatNavigation.h"
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -525,6 +526,22 @@ FString FS47MidnightBackrooms::DoorName(int32 I)
 bool FS47MidnightBackrooms::Latched(int32 I,const FVector2D& Clerk) const
 {
 	return I>=0 && I<DoorCount && bLatchAllowed && (LatchedDoors&(1<<I))!=0 && !IsOpen(I) && HideRoomAt(Clerk)==I;
+}
+bool FS47MidnightBackrooms::ShutDoorBetween(const FVector2D& A,const FVector2D& B) const
+{
+	TArray<FS47Rect> Shut;
+	for(int32 I=0;I<DoorCount;++I)
+	{
+		if(IsOpen(I)) continue;
+		// The shut leaf as DoorState blocks it: from the hinge along the opening, the leaf's width, 0.031 m each side.
+		const FDoor& D=Doors[I];
+		const double Half=D.Width*.5;
+		const FVector2D Lo=D.AlongX ? FVector2D(D.X-Half,D.Z) : FVector2D(D.X,D.Z-Half);
+		const FVector2D Hi=D.AlongX ? FVector2D(D.X+Half,D.Z) : FVector2D(D.X,D.Z+Half);
+		FS47Rect R; R.MinX=Lo.X-.031; R.MaxX=Hi.X+.031; R.MinZ=Lo.Y-.031; R.MaxZ=Hi.Y+.031;
+		Shut.Add(R);
+	}
+	return !Shut.IsEmpty() && !FS47ThreatNavigation::SegmentClear(A,B,Shut,0.);
 }
 void FS47MidnightBackrooms::SetLatchAllowed(bool bAllowed)
 {

@@ -23,7 +23,35 @@ SCRIPTS = {'import_storm.py': {'STRIKE_USERS': 'NS_S47_Strike', 'RAIN_USERS': 'N
            'import_glow.py': {'GLOW_USERS': 'NS_S47_Glow', 'BEAM_USERS': 'NS_S47_BeamDust', 'RIFT_USERS': 'NS_S47_Rift'},
            'import_ground.py': {'DEVIL_USERS': 'NS_S47_DustDevil', 'SMOKE_USERS': 'NS_S47_Smoke'},
            'import_invasion.py': {'COSMIC_USERS': 'NS_S47_Cosmic', 'UFO_USERS': 'NS_S47_Ufo'}}
-NIAGARA_SCRIPTS = ('import_fx.py', 'arc_trajectory.py', 'import_night.py', 'import_station.py', 's47fx_lib.py', *SCRIPTS)
+NIAGARA_SCRIPTS = ('import_fx.py', 'arc_trajectory.py', 'import_night.py', 'import_station.py', 's47fx_lib.py', 'import_gore.py', *SCRIPTS)
+# S2 GORE (round 3): its owner is S47MidnightGore.cpp, not S47FxPass. Every User.X the C++ writes must be a parameter of the system
+# whose path it loads, with the kind the script gives it.
+GORE_CPP = HERE.parent.parent / 'Source/Signal47/Private/S47MidnightGore.cpp'
+GORE_KIND = {'Int': 'int', 'Float': 'float', 'Vec3': 'vec3', 'Color': 'color'}
+
+
+def gore_check():
+    tree = ast.parse((HERE / 'import_gore.py').read_text())
+    lists = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name) and node.targets[0].id in ('BURST_USERS', 'DRIP_USERS'):
+            lists[node.targets[0].id] = {e.elts[0].value: e.elts[1].value for e in node.value.elts}
+    src = GORE_CPP.read_text()
+    fails = []
+    burst = src[src.index('void FS47MidnightGore::FireFx'):src.index('// ---------- the hooks')]
+    written = dict(re.findall(r'Add\(TEXT\("User\.(\w+)"\),EK::(\w+)', burst))
+    if set(written) != set(lists['BURST_USERS']):
+        fails.append('NS_S47_BloodBurst: C++ writes %s, the script makes %s' % (sorted(written), sorted(lists['BURST_USERS'])))
+    fails += ['NS_S47_BloodBurst User.%s: C++ %s, script %s' % (n, GORE_KIND[k], lists['BURST_USERS'].get(n))
+              for n, k in written.items() if GORE_KIND[k] != lists['BURST_USERS'].get(n)]
+    step = src[src.index('void FS47MidnightGore::Step'):src.index('bool FS47MidnightGore::StartMop')]
+    drip = {n: {'Float': 'float', 'LinearColor': 'color'}[k] for k, n in re.findall(r'SetVariable(Float|LinearColor)\(TEXT\("User\.(\w+)"\)', step)}
+    if drip != lists['DRIP_USERS']:
+        fails.append('NS_S47_BloodDrip: C++ writes %s, the script makes %s' % (drip, lists['DRIP_USERS']))
+    print('gore: %d burst and %d drip writes checked' % (len(written), len(drip)))
+    return fails
+
+
 KIND = {'F': 'float', 'I': 'int', 'V3': 'vec3', 'Col': 'color'}
 
 
@@ -71,6 +99,7 @@ def vm_lint():
 
 def main():
     fails = vm_lint()
+    fails += gore_check()
     py = script_users()
     cpp, written = cpp_users()
     for system in sorted(set(py) | set(cpp)):

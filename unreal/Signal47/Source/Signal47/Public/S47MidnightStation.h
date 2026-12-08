@@ -19,6 +19,7 @@ enum class ES47CountyReply : uint8 { Unanswered, Pickup, Watch };
 
 // The bonus clerk's world at the actual Caliche gas station. Coordinates use web metres, y up.
 struct FS47MidnightReview;
+struct FS47RestlessCard; // S5 Restless
 
 class FS47MidnightStation
 {
@@ -31,6 +32,10 @@ public:
 	void RemoveMapPacket();
 	void ShowDriverTurn(bool bWrongWay);
 	void Depart(ES47CheckoutDeparture Outcome);
+	// S1 TrueForm (S47MidnightTurn, s47.caliche.TrueForm): after Depart(WalkOut) of a refused copy with Proven tells checked, from night 5
+	// the copy turns at the till instead of walking. True: it turns. TurnHoldsQueue: the next customer waits while the form is inside.
+	bool TurnAtTill(int32 Night, int32 Proven);
+	bool TurnHoldsQueue() const;
 	bool SidearmInReach() const;
 	void TakeSidearm();
 	void ReturnSidearm();
@@ -122,6 +127,7 @@ public:
 #if !UE_BUILD_SHIPPING
 	void ProbeInjuryForTest();
 	void ProbeTallClerkForTest(bool Provoke);
+	void ProbeTurnForTest(); // S1 TrueForm: -S47MidnightTransformTest
 	void ProbeBraceForTest();
 	void ProbeBackroomHuntForTest(double Dt);
 	void ProbeHideForTest(double Dt,bool bLatch); // s47.caliche.HideRooms routes (8 Dec)
@@ -148,12 +154,28 @@ public:
 	static FVector2D ServiceBayInsideForTest();
 	// Timecard chain routes (7 Dec): one ordinary tracker contact, without a hunt.
 	void StrikeForTest(int32 Damage);
+	void ProbeGoreForTest(); // S2 GORE route (S47MidnightGoreTest)
 	void ProbeMindForTest();
 	void ProbeDuoForTest();
 	bool CircuitMatchesForTest(bool bPowered) const;
 #endif
+	// S2 GORE (s47.caliche.Gore, S47MidnightGore.h): the shift says whether the next visitor is a copy just before Arrive, and charges
+	// the patches of blood left at closing (zero with the switch off).
+	void GoreNextVisitor(bool bCopy);
+	int32 GoreCleanupCents() const;
+	// S1 TrueForm + S2 GORE (D319): the shift is paused (a paper, the closing sheet): the tubes on, the red edge and lens spatter off.
+	void Paused();
 	void StartPumpVisit(int32 PumpNumber, int32 Gallons, const FString& Plate);
 	const FString& NotedPlate() const;
+	// S4 TRAFFIC (s47.caliche.Traffic): the shift names the next customer before Arrive (the account on the card, a copy or not,
+	// tonight's fleet lane), so a car can bring them; the closing sheet's audit note for cars left standing (empty when none).
+	void TrafficVisit(int32 Account, bool bCopy, int32 Seed, int32 Night, int32 Slot, int32 FleetPump);
+	FString TrafficAuditNote() const;
+#if !UE_BUILD_SHIPPING
+	void TrafficForTest(int32& Parked, int32& DroveOff, int32& LeftStanding, int32& Sweeps, int32& Dark, int32& Passed, bool& bQuiet) const;
+	// D320 night-all route: cars parked, restless bells and shelf takes, S1 turns begun, S2 blood patches left (clusters).
+	void NightAllForTest(int32& Parked, int32& Bells, int32& Takes, int32& Turns, int32& Patches) const;
+#endif
 	void StartShiftEvents(int32 Seed, int32 Night);
 	bool OrderGroceries(int32 Price);
 	ES47Product CountySupplyWaiting() const;
@@ -248,6 +270,16 @@ public:
 	int32 AisleLossCents() const;
 #if !UE_BUILD_SHIPPING
 	void ProbeAisleVisitor(bool LetPass,double Dt,int32 NetTill);
+#endif
+	// S5 Restless (s47.caliche.Restless, S47MidnightRestless.h): the shift says whether tonight's new customer is a copy; a local kept
+	// waiting too long is due to walk out (the shift closes the ticket); the card to sign for the next night.
+	void RestlessVisit(bool bCopy);
+	bool RestlessWalkoutDue() const;
+	FS47RestlessCard RestlessSigned() const;
+#if !UE_BUILD_SHIPPING
+	// The restless route: clerk in the receiving area while customers wait. 0 running, 1 passed (Line), -1 failed (Line), 2 a copy has roamed
+	// and the route should close its ticket.
+	int32 ProbeRestlessForTest(double Dt,FString& Line);
 #endif
 	void ShowBasket(FS47MidnightCounter& Counter);
 	int32 ProductSlotInReach() const;

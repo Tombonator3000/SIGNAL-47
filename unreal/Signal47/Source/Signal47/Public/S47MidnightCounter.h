@@ -51,6 +51,9 @@ public:
 	FString RosterKey() const;
 	bool BeginCustomer();
 	bool HasCustomer() const { return bAtCounter; }
+	// S2 GORE, S4 TRAFFIC and S5 Restless: the customer now at the counter is a copy (a copy walks through blood; their car may carry a tell and
+	// stays behind). In every build (CurrentCopyForTest is test-only, and the shift reads this).
+	bool CurrentIsCopy() const { return bAtCounter && Tickets.IsValidIndex(TicketsClosed) && Tickets[TicketsClosed].Discrepancies != 0; }
 	int32 Completed() const { return TicketsClosed; }
 	int32 EscapedAliens() const { return AliensServed; }
 	int32 WrongRefusals() const { return LocalsRefused; }
@@ -82,6 +85,9 @@ public:
 		return Faces.Num();
 	}
 #endif
+	// S5 Restless (s47.caliche.Restless): a local kept waiting too long walks out (CurrentIsCopy above tells them apart). MarkWalkOut flags
+	// the current local's ticket so the next Refuse closes it as a lost sale (no refusal counted, the basket stays at the till).
+	bool MarkWalkOut();
 	int32 IncidentLossCents() const { return LocalIncidents * 1500; }
 	int32 StockLossCents() const { return StockLoss; }
 	ES47MapPacket MapPacket() const;
@@ -103,6 +109,9 @@ public:
 	bool DinerClaimHeard() const;
 	FString InterviewReply(ES47MidnightAction Action) const;
 	int32 DistinctDriverChecks() const { return DriverChecks.Num(); }
+	// S1 TrueForm: how many of the current copy's tells the clerk has checked (date of birth, key tag, route by question or hand,
+	// collection order, borrowed clothes by face or clothes, the wrong turn). 0 for a local or with no one at the counter.
+	int32 ProvenTells() const;
 	// s47.caliche.LocalPatience: the current local has run out of patience with the questioning.
 	bool LocalOutOfPatience() const;
 	// Stock rows of display extras a local put back during questioning, once; the shop floor returns them to the shelf.
@@ -190,6 +199,7 @@ private:
 		bool bShot = false;
 		bool bPaperPermit = false;
 		bool bImpatient = false, bExtraPutBack = false;
+		bool bWalkedOut = false; // S5 Restless
 		ES47MapPacket Packet = ES47MapPacket::None;
 		bool bPacketHeld = false;
 		FString InterviewCarbon;
