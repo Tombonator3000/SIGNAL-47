@@ -587,6 +587,25 @@ bool S47MidnightDressing::SelfTest(TArray<FString>& Lines)
 			Widths += FString::Printf(TEXT(" %s %.2f m (needs %.2f);"), R.Name, Width, R.Needed);
 		}
 		Check(bWide, TEXT("routes as wide as they need with the dressing:") + Widths);
+		// DressPartsShared: what both parts-room layouts keep stands where the staff room (claude/staffroom-20261208) has room for it
+		struct FFoot { double X0, X1, Z0, Z1; };
+		const FFoot North{ 7969.87, 7972.83, 2087.045, 2087.855 }, East{ 7972.47, 7972.95, 2079.17, 2083.43 };
+		const FFoot Lockers{ 7969.30, 7969.75, 2081.00, 2085.50 }, Cage{ 7970.20, 7971.40, 2078.04, 2078.70 };
+		auto Inside = [](const FItem& I, const FFoot& F) { return I.Box.X0 >= F.X0 - 1e-6 && I.Box.X1 <= F.X1 + 1e-6 && I.Box.Z0 >= F.Z0 - 1e-6 && I.Box.Z1 <= F.Z1 + 1e-6; };
+		auto Touches = [](const FItem& I, const FFoot& F) { return SMD::Overlap(I.Box.X0, I.Box.X1, F.X0, F.X1) && SMD::Overlap(I.Box.Z0, I.Box.Z1, F.Z0, F.Z1); };
+		FString Out;
+		int32 Shared = 0;
+		const FItem* Key = nullptr;
+		for (const FItem& I : BackroomItems())
+		{
+			if (FCString::Strncmp(I.Id, TEXT("pshared-"), 8) != 0) continue;
+			if (!Key) Key = &I;
+			++Shared;
+			if (I.bBlock && !Inside(I, North) && !Inside(I, East)) Out += FString::Printf(TEXT(" %s off the rack footprints;"), I.Id);
+			if (SMD::OnFloor(I) && (Touches(I, Lockers) || Touches(I, Cage))) Out += FString::Printf(TEXT(" %s on the lockers or the CORE RETURNS cage;"), I.Id);
+		}
+		Check(Key && FCString::Strcmp(Key->Id, TEXT("pshared-shelving-n1")) == 0 && Shared == 17 && Out.IsEmpty(),
+			FString::Printf(TEXT("the %d shared parts-room items (key %s) stand on the staff room's two rack footprints, off its lockers and cage%s"), Shared, Key ? Key->Id : TEXT("none"), *Out));
 	}
 	return bOk;
 }

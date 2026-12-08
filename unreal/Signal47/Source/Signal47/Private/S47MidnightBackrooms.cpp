@@ -1350,6 +1350,39 @@ void FS47MidnightBackrooms::Stop()
 	M.Reset();
 }
 double FS47MidnightBackrooms::LowerShelfOffset() { return LowerDeck-StockDeck; }
+bool FS47MidnightBackrooms::DressCheck(const TCHAR* Mode,TArray<FString>& Lines) const
+{
+	// BACKROOMS-3A tests: the rooms of this mode are dressed (both switches as they stand), the emergency lamps are there, and no walk
+	// point of the rooms (every Anchor, the light switches' stands, the hunter's stands at each door) stands in an enabled new walk block
+	namespace SD=S47MidnightDressing;
+	bool bOk=true;
+	auto Check=[&](bool bPass,const FString& What) { Lines.Add(FString::Printf(TEXT("%s backrooms 3a (%s): %s"),bPass?TEXT("PASS"):TEXT("FAIL"),Mode,*What)); bOk&=bPass; };
+	const bool bBackroom=SD::Wanted(SD::EPart::Backroom), bEmergency=SD::Wanted(SD::EPart::Emergency);
+	Check(!bBackroom || (Dress.Shows() && Dress.NewParts()>0),FString::Printf(TEXT("the dressing shows with .Backroom on (%d new parts in %d of its groups)"),Dress.NewParts(),Dress.ReadyGroups()));
+	Check(EmergencyFixtures.Num()==10 && (!bEmergency || (EmergencySwap.Shows() && EmergencyUnitCount()==5)),
+		FString::Printf(TEXT("five emergency lamps (%d d319 parts, %d wall units)"),EmergencyFixtures.Num(),EmergencyUnitCount()));
+	Check(EmergencyMatches(HasPower),FString::Printf(TEXT("the emergency lamps follow the power (%s)"),HasPower?TEXT("mains: cones off, charge lamp lit"):TEXT("cut: cones on")));
+	if(!M.IsValid() || !M->Web) { Check(false,TEXT("the web is there")); return bOk; }
+	TArray<TPair<FString,FVector2D>> Points;
+	TArray<FName> Keys;
+	for(const auto& Switch:LightSwitches) Keys.Add(Switch.Name);
+	for(const TCHAR* K:{TEXT("BackShopApproach"),TEXT("BackHall"),TEXT("BackReceivingApron"),TEXT("BackBay"),TEXT("BackBend"),TEXT("BackRampLow"),
+		TEXT("BackRampHigh"),TEXT("BackEntry"),TEXT("BackYard"),TEXT("BackAisle"),TEXT("BackStockCola"),TEXT("BackStockCrackers"),TEXT("BackStockBatteries"),
+		TEXT("BackExit"),TEXT("BackStaffDoor"),TEXT("BackCustomerEntry"),TEXT("BackPartsDoor"),TEXT("BackDoor1"),TEXT("BackDoor2"),TEXT("BackToilet1"),TEXT("BackToilet2")})
+		Keys.Add(K);
+	for(const FName& K:Keys) { FVector Stand,Aim; if(Anchor(K,Stand,Aim)) Points.Emplace(K.ToString(),FVector2D(Stand.X,Stand.Z)); }
+	for(int32 I=0;I<DoorCount;++I) { FVector2D Out,In; HunterStands(I,Out,In); Points.Emplace(FString::Printf(TEXT("hunter out %d"),I),Out); Points.Emplace(FString::Printf(TEXT("hunter in %d"),I),In); }
+	constexpr double Body=.25;
+	TArray<FString> Blocked;
+	for(const FS47Rect& R:M->Web->CollidersMutable(Road))
+	{
+		if(!R.bEnabled || !R.Id.Contains(TEXT(":3a:"))) continue;
+		for(const auto& P:Points)
+			if(P.Value.X>R.MinX-Body && P.Value.X<R.MaxX+Body && P.Value.Y>R.MinZ-Body && P.Value.Y<R.MaxZ+Body) Blocked.Add(P.Key+TEXT(" in ")+R.Id);
+	}
+	Check(Blocked.IsEmpty(),FString::Printf(TEXT("%d walk points clear of the new walk blocks by %.2f m%s%s"),Points.Num(),Body,Blocked.IsEmpty()?TEXT(""):TEXT(": "),*FString::Join(Blocked,TEXT(", "))));
+	return bOk;
+}
 bool FS47MidnightBackrooms::Anchor(FName Key,FVector& Stand,FVector& Aim)
 {
 	for(const auto& Switch:LightSwitches)

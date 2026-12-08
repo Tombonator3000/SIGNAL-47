@@ -59,6 +59,9 @@ public:
 	void MirrorDoors(int32 Bits);
 	static double LowerShelfOffset();
 	static bool Anchor(FName Key,FVector& Stand,FVector& Aim);
+	// BACKROOMS-3A tests (Freeform's and Dead Air's scripted checks): dressed, the five emergency lamps there and following the power,
+	// every walk point clear of the new walk blocks; one PASS/FAIL line each, prefixed with Mode
+	bool DressCheck(const TCHAR* Mode,TArray<FString>& Lines) const;
 	// s47.caliche.HideRooms (8 Dec). The two washrooms (doors 0 and 1) latch from inside; the janitor closet (door 6) only shuts.
 	// A latch holds only while the clerk is in that washroom, so the clerk can always leave and a stale latch never locks anyone out.
 	static bool Latchable(int32 Index) { return Index==0 || Index==1; }
