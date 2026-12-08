@@ -51,6 +51,8 @@ public:
 	FString RosterKey() const;
 	bool BeginCustomer();
 	bool HasCustomer() const { return bAtCounter; }
+	// S4 TRAFFIC (s47.caliche.Traffic): the driver now at the counter is a copy (their car may carry a tell, and it stays behind).
+	bool CurrentIsCopy() const { return bAtCounter && Tickets.IsValidIndex(TicketsClosed) && Tickets[TicketsClosed].Discrepancies != 0; }
 	int32 Completed() const { return TicketsClosed; }
 	int32 EscapedAliens() const { return AliensServed; }
 	int32 WrongRefusals() const { return LocalsRefused; }
