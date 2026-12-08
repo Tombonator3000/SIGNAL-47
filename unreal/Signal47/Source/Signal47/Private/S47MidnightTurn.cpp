@@ -220,6 +220,14 @@ bool S47MidnightTurn::HunterBody(FString& Skin, FString& Clips)
 	return true;
 }
 
+bool S47MidnightTurn::PinHunter(EForm Form) // S6 Glimpses
+{
+	auto& H = S47MidnightTurnLocal::Hunter();
+	if (!On() || H.bSet || !CanHunt(Form)) return false;
+	H.bSet = true; H.Form = Form;
+	return true;
+}
+
 void S47MidnightTurn::SelfTest(TFunctionRef<void(bool, const FString&)> Check)
 {
 	// the forms: the old Pale One before night 5, the table from night 5, Cosmic from 9, Flatwoods from 11, never a static hunter
