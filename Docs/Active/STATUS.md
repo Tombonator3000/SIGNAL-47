@@ -8,6 +8,36 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Caliche Night Shift 0.9.318: lyd, nærblikk, skjulerom, modelløft bølge 2 og runde 3
+
+**Status:** pakket og under prøving, IKKE bekreftet installert da denne teksten ble skrevet (8. des. ca. kl. 05). Kilde `c20ebfab2` på `codex/caliche-originalbutikk`. Pakken ligger i `d318/candidate`, men `d318/installed.json` fantes ikke, så ingen kvittering PASS er sett. Rollback er D317-pakken. Sjekk kvitteringen før denne bygges videre på. Bygget: gaten (bygg og selvtest) besto på grenen. Prøvd: de nye rutene besto i editorbygg (fire runder, siste `try r4`, alle PASS). Rutekjeden mot selve pakken (34 ruter) er startet, og resultatet er ikke ført her. Ikke spilt av Tom, og utseendet er ikke bedømt av ham.
+
+Innhold, hvert bak egen bryter (1 = ny, 0 = D317):
+
+- Lyd, `s47.caliche.Sounds`: tolv egne lyder (dørklokke inn og ut, slangeklokke per aksel, bilmotor, tut, pistolklikk, kasse, diskklokke, kjøledisk). Naturlyden er åpen på forplassen og i gården. Funn: natta sto låst «innendørs» i hele Night Shift, og jegerens skritt spilte ikke. Begge rettet. Ti av lydene er sendt til Tom som WAV, ikke hørt av ham.
+- Nærblikk, `s47.caliche.CloserLook`: zoom med høyre mus. Øynene teller fra 60 m med linsa. Slippes når skiftet stopper og når betjenten er tatt.
+- Skjulerom, `s47.caliche.HideRooms`: vaskerom låses innenfra. Jegeren følger sporet, leter i skjulerommene, banker på låst dør, kan bryte låsen og åpner aldri varemottaket. Av i samspill.
+- Modelløft bølge 2: `s47.look.GasModels.Canopy`, `.Doors`, `.Goods` og `.Pumps` (kalesje, dører, varer som solgte enheter, pumpeøy). Beholdningen tegnes som enheter etter lagertallene, med kartonger og bakromsdører. Gavlene A, B og C og én kjølerhylle er enheter. Resten av varene er fortsatt bakt.
+- Runde 3, fem nye moduler: `s47.caliche.TrueForm` (forvandling, én per natt, kan skytes og bli nattens jeger), `s47.caliche.Gore` med `GoreLevel` og `GoreDecals` (blod og gørr, Niagara og decals), `s47.caliche.Traffic` (biler som kjører inn, parkerer og kjører ut) og `s47.caliche.Restless` (urolige kunder som stjeler hvis de ikke blir sett til). De er koblet sammen, og ruten `night-all` kjører alt på samtidig.
+- Feil funnet av de første motorkjøringene og rettet: varematerialet manglet instansflagget (varene sto svarte), kalesjens linser var mørke, jegeren så gjennom lukkede bakdører (modelldørene har ingen kollisjon), og modelløftet slapp sikt og skudd gjennom alle utbyttede objekter (disk, hyller, kjøler, pumper, dører). Den siste feilen gjelder også den installerte D317. Dessuten flere rutefeil (`transform`, `traffic`, `night-all`).
+
+Åpent i D318:
+
+- Ruten `backroom-hunt` (og `-hide-on`) er foreldet: den bygger på stasjonens eldre oppsett og trenger nye veipunkter. Den er tatt ut av kjeden.
+- 630 gamle vareflater ligger igjen i stasjonsmeshet (stripepass bølge 2 fant dem på tvers av kant).
+- Blodlooken er bare bedømt fra to bilder av Claude. De svarte firkantene i decalene er ikke lenger sett i siste bilde, men er ikke prøvd av Tom.
+- Meshretningen på tre kjøretøy er ikke kontrollert.
+- Glimt (S6, `s47.caliche.Glimpses`) er skrevet og gjennomgått, men ikke bygd. Spesialgjester (S3) og førti lokale (S7) er ikke startet.
+- Tom har åtte åpne spørsmål om runde 3 i `ROUND3-PLAN.md`. Claudes standarder til da: gørrnivå 3 og spesialgjester som aldri jakter.
+
+## Caliche Night Shift 0.9.317: modelløft bølge 1 synlig i butikken
+
+**Status:** installert 8. des. ca. kl. 03.09 fra `37cfe8faf` på `codex/caliche-originalbutikk` (kvittering PASS, rollback er D316-pakken). Bygd og gatet. Prøvd mot pakken: 23 av 23 ruter besto. Ikke spilt av Tom, og utseendet er ikke bedømt av ham.
+
+Innhold: seks bygde modeller (checkout_kit, counter, gondola, cooler_wall, tube_fixture, yard_bin) er importert og vises i spillet når `s47.look.GasModels` og de seks delbryterne er på. Stripepass fjerner de gamle delene, og lagermerkene følger modellen. Fangsten fra pakken viser alle seks modellene. Fra bildene (Claudes vurdering, ikke Toms): den svarte flekken på gulvet ved varestativet er en skygge, ikke slitasje, og finnes også med modellene av.
+
+Kjent feil: modelløftet slipper sikt og skudd gjennom utbyttede objekter. Rettet først i D318 (`8ded60ad4`).
+
 ## Caliche Night Shift 0.9.316: fotolook runde 3, kontrakt med to slutter og hel butikk skive 1
 
 **Status:** installert 8. des. ca. kl. 01.50 fra `7c1304dd9` på `codex/caliche-originalbutikk` (kvittering PASS, rollback er D315-pakken). Bygd og gatet: bygg og selvtest besto i gaten. Prøvd mot pakken: 23 av 23 ruter besto (åtte nye eller endrede: `retry-reshuffle`, `ending-clean`, `ending-taken`, `whole-shop`, `staff-struck`, `staff-left`, `tall-provoked`, `fullwalk`, pluss de 15 fra D315). Ikke spilt av Tom, og utseendet er ikke bedømt av ham.
@@ -22,7 +52,7 @@ Innhold, hvert bak egen bryter (1 = ny, 0 = D315):
 - Hel butikk, skive 1, `s47.caliche.WholeShop`: fire nye seksjoner, kartonger og bestillinger, lagret på tidskortet. Hull vises på hyllekanten, ennå ikke som manglende varer.
 - Modellkode (`s47.look.GasModels` og seks delbrytere). Gjør ingenting før modellene er importert.
 
-Kjent og åpent: en for svart flekk på gulvet ved varestativet er sett i bilde fra pakken, årsaken er ikke funnet (rettes tidligst i D317). Seks forbedrede modeller er bygd i Blender, men ikke importert (stripepass og import følger `LIFT-RUNBOOK.md`, neste motorvindu). Fire til lages (varer som enkeltenheter, dører, pumpeøy, kalesje). Alt som bare kan sjekkes i spill, står i `PLAN.md` og designene. Hva spilleren merker følger planen, ikke et bevist forløp.
+Kjent og åpent ved D316: en for svart flekk på gulvet ved varestativet ble sett i bilde fra pakken. Senere funnet å være en skygge (se D317). Seks forbedrede modeller er bygd i Blender, men ikke importert (stripepass og import følger `LIFT-RUNBOOK.md`, neste motorvindu). Fire til lages (varer som enkeltenheter, dører, pumpeøy, kalesje). Alt som bare kan sjekkes i spill, står i `PLAN.md` og designene. Hva spilleren merker følger planen, ikke et bevist forløp.
 
 ## Caliche Night Shift 0.9.315: spilløkka i Night Shift (G-01 til G-11)
 
