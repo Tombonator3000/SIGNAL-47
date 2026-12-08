@@ -2173,6 +2173,7 @@ FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 {
 	if (Target) *Target=nullptr;
 	if (Stage == EStage::Off) return {};
+	FS47MidnightStaffRoom::SetHandsBusy(Poster->HoldingPrint() || Pests->Carrying()); // STAFF ROOM: no hiding in the locker with a print or a carrier
 	const FString Aid=Station->CrewPrompt(bCountyFloor ? 1 : 0);
 	if(!Aid.IsEmpty()) return Aid;
 	if(bCountyFloor) return M->CountyLink->FloorPrompt(Target);
@@ -2317,6 +2318,7 @@ void FS47MidnightShift::OpenStockSheet(int32 Row)
 void FS47MidnightShift::Use()
 {
 	if (Stage == EStage::Off || M->UI->Modal()) return;
+	FS47MidnightStaffRoom::SetHandsBusy(Poster->HoldingPrint() || Pests->Carrying()); // STAFF ROOM
 	if(!Station->CrewPrompt(bCountyFloor ? 1 : 0).IsEmpty()) return;
 	if(bCountyFloor) { M->CountyLink->FloorUse(); return; }
 	if (Stage == EStage::Report) { OpenReport(); return; }

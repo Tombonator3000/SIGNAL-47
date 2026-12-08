@@ -1,55 +1,58 @@
 #pragma once
 // STAFF ROOM (8 Dec 2026, the owner's answer: the staff room in the parts room, a physical time clock where the shift starts and ends,
 // a small window to the rear yard; "info about Caliche and the world, the visitors are normal to them and they have started taking
-// precautions... a bit of dark humour"). s47.caliche.StaffRoom, default 1; 0 is today's parts room and today's shift start exactly.
+// precautions... a bit of dark humour"). Owner rule, later the same day: models and look are the same in every mode, only gameplay
+// differs. So two layers:
 //
-// Night Shift only (FS47MidnightStation builds it, nothing else does): the station keeps every placement and look in SARO, Dead Air
-// and every other mode. The parts room (X 7965.76..7972.975, Z 2078.04..2087.855, floor 6.158, web metres) is divided by a row of
-// lockers into the staff room (west) and the parts store (east), with a loop round the row: the stair, the staff room, the north
-// passage, the parts store, door 6 to the bay. Everything here is code-built placeholders with named anchors, so the modelled
-// lockers, time clock and EXIT light (caliche_lift: lockers, time_clock, exit_light; paths in Config/NightShift/staffroom.json
-// "models") drop in where the cubes stand.
+//  A. THE ROOM (look, s47.look.StaffRoom, default 1; 0 is today's parts room and solid west wall exactly, in every mode).
+//     FS47MidnightBackrooms::BuildRear builds it with its own Box, parts list, tag and light circuit (BuildRoom below), wherever the
+//     back rooms are built (the Night Shift station, the county desk, the Dead Air County errand). The parts room (X 7965.76..7972.975,
+//     Z 2078.04..2087.855, floor 6.158, web metres) is divided by a row of lockers into the staff room (west) and the parts store
+//     (east), with a loop round the row. Placeholders with named anchors; the modelled lockers, time clock and EXIT light
+//     (caliche_lift: lockers, time_clock, exit_light; paths in Config/NightShift/staffroom.json "models") drop in where the cubes stand.
+//     The readable items (Config/NightShift/staffroom.json) are read through the back rooms' fixture hooks (SpotBase and up), in every
+//     mode; outside a Night Shift night the room reads as after the contract (night 15, no audit, no death notices).
+//  B. NIGHT SHIFT GAMEPLAY (s47.caliche.StaffRoom, default 1, and the look on; older scripted routes see 0), FS47MidnightStaffRoom:
+//     the shift opens at the time clock and the day driver waits for the punch out; the end locker hides the clerk by the hide rooms'
+//     rules (no latch); S6's window glimpse stands outside the staff window.
 //
-//  - The time clock: with the switch on the night opens in the staff room at the clock, not on the timecard. The same card opens at
-//    the clock ("Punch in at the time clock"), "Clock in" punches it. At the close the day driver waits for the punch out.
-//  - The readable items (Config/NightShift/staffroom.json): notices, poster, swap sheet, coffee fund, lost and found, the chart of
-//    how to tell, calendar, insurance rider, the radio's flyer, the observatory's notice and card, a clipping, postcards, the
-//    previous night clerk's note. They change over the contract (by night, by the locals' county death notices, by the audit).
-//  - The end locker: a hiding place by FS47MidnightHide's rules without a latch: the hunter that reaches its front tries it with
-//    TryChance (still for a while inside counts as quiet, seen going in is no hiding); tried, it is opened and the clerk found.
-//  - The window to the rear yard: a call point for S6 glimpses (WindowGlimpseSpot) and S3 (WindowSees).
-//
-// Hooks (all marked "STAFF ROOM"): S47MidnightStation.cpp (member, start, teardown, power, prompt and use, sight, the hunt step,
-// self-test), S47MidnightShift.cpp (night start, objective, prompt and use, clock in, the ride), S47MidnightBackrooms.cpp (the west
-// wall with the window, the parts dressing), S47MidnightGlimpse.cpp (the window spot), S47MidnightTest.cpp (the route),
-// Signal47.Build.cs (stages Config/NightShift), Scripts/caliche-shift-test.py (route staff-room).
+// Hooks (all marked "STAFF ROOM"): S47MidnightBackrooms.cpp (the west wall, BuildRoom in place of DressParts, the fixture hooks,
+// anchors), S47MidnightStation.cpp (member, start, teardown, locker prompt and use, sight, the hunt step, the leaper, hide switch,
+// self-test, the guest's fixtures), S47MidnightShift.cpp (night start, objective, prompt and use, clock in, the ride, hands),
+// S47MidnightLink.cpp (the guest reads locally), S47MidnightGlimpse.cpp (the window spot), S47MidnightTest.cpp (routes, waypoints round
+// the row, night-all punches), Signal47.Build.cs (stages Config/NightShift), Scripts/caliche-shift-test.py (routes).
 #include "CoreMinimal.h"
 
 class US47Main;
 class UStaticMeshComponent;
-class UPointLightComponent;
-class USceneComponent;
 struct FS47Rect;
 
 namespace S47MidnightStaffRoom
 {
-	// The switch. Older scripted routes (any -S47Midnight* or -S47CountyPair* flag) see 0 unless the route is this one
-	// (-S47MidnightStaffRoomTest), night-all (-S47MidnightNightAllTest) or -S47StaffRoom is given.
+	// The look (every mode, no command-line rule) and the Night Shift gameplay (the look, the switch, and not an older route: any
+	// -S47Midnight* or -S47CountyPair* flag sees 0 unless the route is -S47MidnightStaffRoomTest, -S47MidnightNightAllTest or
+	// -S47StaffRoom is given).
+	bool LookOn();
 	bool On();
 
 	// Web metres. Floor is the service-bay floor the parts room shares.
 	inline constexpr double Floor = 6.158, West = 7965.76, East = 7972.975, South = 2078.04, North = 2087.855;
 	inline constexpr double WallOut = 7965.60, Divide = 2077.975;
 	// The locker row (the divider): the time-clock board at its south end, six single lockers, the double (the hiding place) at the
-	// north end. Fronts face west into the staff room.
+	// north end. Fronts face west into the staff room. The double has its own back and sides so the clerk fits inside it.
 	inline constexpr double RowX0 = 7969.30, RowX1 = 7969.75, BoardZ0 = 2081.00, LockersZ0 = 2081.90, LockerW = .45, DoubleZ0 = 2084.60, RowZ1 = 2085.50;
+	inline constexpr double DoubleBack = .06, DoubleSide = .02;
 	inline constexpr int32 SingleLockers = 6;
-	// The window in the west wall: wire glass 0.9 x 0.6 m, sill 1.55 m over the floor.
-	inline constexpr double WindowZ0 = 2083.60, WindowZ1 = 2084.50, WindowSill = 1.55, WindowHead = 2.15;
-	// Where a figure stands outside to be seen through it: the sill is about 2.3 m over the yard, so it stands back in the yard.
-	inline const FVector2D WindowOutside(7961.70, 2084.05);
+	// The window in the west wall: wire glass 0.9 x 1.0 m, sill 1.10 m over the floor (an eye at 1.62 m sees down into the yard).
+	inline constexpr double WindowZ0 = 2083.60, WindowZ1 = 2084.50, WindowSill = 1.10, WindowHead = 2.10;
+	// Where a figure stands outside to be seen through it: 1.8 m out from the wall, in line with the window's middle.
+	inline const FVector2D WindowOutside(7963.80, 2084.05);
 	// Reach and facing for the room's things (horizontal), and how long still inside the locker counts as quiet.
 	inline constexpr double Reach = 1.70, FacingDot = .93, LockerQuietAfter = 2.0, HunterAtLocker = .60;
+	// The back rooms' fixture index of the first readable spot (washroom fixtures are 0..3).
+	inline constexpr int32 SpotBase = 100;
+	// INTEGRATOR (wave 3A): the parts store east of the row (racks, the core-returns cage and their blocks). False when 3A's shelving owns it.
+	inline constexpr bool OwnPartsStore = true;
 
 	bool InRoom(const FVector2D& P);
 	bool StaffSide(const FVector2D& P);
@@ -63,12 +66,43 @@ namespace S47MidnightStaffRoom
 	// The parts room's west wall with the window cut out: pieces (Z0, Z1, Bottom, Top), from the footing to the coping.
 	struct FWallPiece { double Z0, Z1, Bottom, Top; };
 	TArray<FWallPiece> WestWallPieces(double Footing, double Top);
-	// S6 call point: with the clerk on the staff side, a window glimpse stands outside the staff window instead (true, InOut set).
+	// Sight through the window, standing (eye 1.62 m) at EyeX, to a figure at FigureX (on the window's line) on ground GroundY with its
+	// head HeadHeight up: how far above the sill the lines to its head and to its shoulders (0.28 m lower) pass in the wall's outer face
+	// (metres; negative: hidden by the wall).
+	void SightOverSill(double EyeX, double FigureX, double GroundY, double HeadHeight, double& HeadOver, double& ShoulderOver);
+
+	// ---- A. the room, built by the back rooms ----
+	struct FBuilder
+	{
+		TFunction<UStaticMeshComponent*(const FVector&, const FVector&, const TCHAR*, bool)> Box;   // centre, size (three metres), material, solid
+		TFunction<void(const TCHAR*, const FVector&, double, float)> Label;                       // words, at, yaw, size cm
+		TFunction<void(double, double, double, double, const FString&)> Block;                     // walk block, id suffix
+		TFunction<UStaticMeshComponent*()> Mesh;                                                   // an empty registered part
+		TFunction<void(const FVector&, double, float)> Tube;                                       // a tube fitting on the parts-room circuit
+	};
+	void BuildRoom(const FBuilder& B);
+	// The parts store's racks and the core-returns cage, kept apart so the integrator can switch it off for 3A's shelving.
+	void BuildPartsStore(const FBuilder& B);
+	// The room as the back rooms built it (its locker door, card and glass alive); Forget on the back rooms' Stop.
+	bool Built();
+	void Forget();
+	struct FHandles { TWeakObjectPtr<UStaticMeshComponent> LockerDoor, Card, Glass; };
+	const FHandles& Handles();
+	void PoseLockerDoor(double Open);
+	void PoseCard(bool bIn);
+	// Reading (the back rooms' fixture hooks): the spot looked at (SpotBase and up, INDEX_NONE), its prompt, opening it.
+	int32 SpotAtView(const FVector& EyeUE, const FVector& ForwardUE);
+	FString SpotPrompt(int32 Fixture);
+	bool OpenSpot(US47Main* M, int32 Fixture);
+	bool IsClockSpot(int32 Fixture);
+	// Night Shift sets this: no reading while a hunt is on (a paper would pause it).
+	void SetReadingBlocked(bool bBlocked);
+
+	// S6 call point: with the gameplay on and the clerk on the staff side, a window glimpse stands outside the staff window instead:
+	// the nearest of four spots 1.8 to 4.2 m out where a 1.55 m head shows over the sill from the table (the yard's ground at runtime).
 	bool WindowGlimpseSpot(const FVector2D& Clerk, FVector2D& InOut);
 	bool IsWindowSpot(const FVector2D& P);
-	// S3 call point: whether a figure standing at P (outside) shows through the staff window from the room.
-	bool WindowSees(const FVector2D& P);
-	// The ride waits for the punch out: only with the room built and punched in.
+	// The ride waits for the punch out: only with the gameplay on and punched in.
 	bool RideHeld(bool bActive, bool bPunchedIn, bool bPunchedOut);
 
 	// ---- the writing (Config/NightShift/staffroom.json) ----
@@ -81,7 +115,8 @@ namespace S47MidnightStaffRoom
 		bool bAudit = false;
 		TArray<FPencil> Pencil;
 	};
-	struct FNight { int32 Night = 1; TArray<FString> Dead; bool bAudit = false; };
+	// Tonight (Night Shift's own night) or, in every other mode, the room as after the contract: night 15, no audit, no death list.
+	struct FNight { int32 Night = 15; TArray<FString> Dead; bool bAudit = false; };
 	struct FData
 	{
 		TArray<FNote> Notes;
@@ -98,9 +133,11 @@ namespace S47MidnightStaffRoom
 
 	void SelfTest(TFunctionRef<void(bool, const FString&)> Check);
 #if !UE_BUILD_SHIPPING
-	// -S47MidnightStaffRoomTest: punch in at the clock, read the board, hide in the locker and come out, look out of the window.
-	// True while the route owns the test step.
-	bool RouteStep(US47Main* M, double Dt);
+	// -S47MidnightStaffRoomTest (route staff-room): true while the route owns the test step. Close (passed from inside
+	// S47MidnightTest::Step, a friend of the shift): Close(true) puts the shift at the close; Close(false) says whether it is there.
+	bool RouteStep(US47Main* M, double Dt, TFunctionRef<bool(bool)> Close);
+	// -S47Freeform -S47FreeformTest -S47StaffRoomFreeformTest (route staff-room-freeform), from FS47FreeformTest::Step.
+	bool FreeformRouteStep(US47Main* M, double Dt, TFunctionRef<void(bool, const FString&)> Finish);
 #endif
 }
 
@@ -112,15 +149,15 @@ public:
 	FS47MidnightStaffRoom(const FS47MidnightStaffRoom&) = delete;
 	FS47MidnightStaffRoom& operator=(const FS47MidnightStaffRoom&) = delete;
 
-	// Built at the station's start when the switch is on; Current() is the built room (null otherwise).
+	// After the back rooms: active when the gameplay is on and the room is built. Current() is the active one (null otherwise).
 	void Start(US47Main* Main);
 	void Stop();
 	static FS47MidnightStaffRoom* Current();
-	bool Active() const { return bBuilt; }
-	void Power(bool bOn);
+	bool Active() const { return bActive; }
+	class AS47Walker* Clerk() const;
 
-	// The shift's start: with the room built (not the guest's county floor), the clerk is put at the clock, the card waits in the
-	// rack and true is returned (the shift does not open the card). Also records tonight's night, dead locals and audit for the notes.
+	// The shift's start: records tonight for the notes; with the gameplay active and not the guest's county floor, puts the clerk at
+	// the clock (the card waits in the rack) and returns true (the shift does not open the card).
 	static bool SendToClock(US47Main* Main, int32 Night, const TArray<FString>& ClosedAccounts, bool bAudit, bool bCountyFloor);
 	bool ClockInReach() const;
 	void PunchIn();
@@ -128,14 +165,18 @@ public:
 	bool PunchedIn() const { return bPunchedIn; }
 	bool PunchedOut() const { return bPunchedOut; }
 	static bool HoldsRide();
-	// The objective for the timecard stage and the close (empty: the shift's own).
 	static FString Objective(bool bTimecard, bool bClose);
+	// The shift's poster print or pest carrier is in the clerk's hands (set each step).
+	static void SetHandsBusy(bool bBusy);
 
-	// The room's other things: read, hide, look out. bThreats: a hunt is on (only the locker); bHideOk: the locker may be used.
+	// The end locker. bThreats: a hunt is on (reading is blocked meanwhile); bHideOk: the hide rooms are on and the hands are empty.
 	FString Prompt(bool bThreats, bool bHideOk) const;
 	bool Use(bool bThreats, bool bHideOk);
 	bool InLocker() const { return bInLocker; }
-	void LeaveLocker(bool bQuiet);
+	// bPlace: put the clerk at the locker front (false: the clerk walked out and stays where it is).
+	void LeaveLocker(bool bQuiet, bool bPlace = true);
+	// Each station step: out of the locker when the hide rooms go off (a partner, the switch) or the clerk walks out of it.
+	void Step(bool bHideActive);
 
 	// The hunter at the end locker (called each hunt step). Busy: it stands at the locker (it does not walk); Found: it opened the
 	// locker with the clerk inside (the clerk is out; the station strikes). OutYaw: where it faces while busy (degrees, web x/z).
@@ -144,34 +185,18 @@ public:
 	void HuntEnds();
 #if !UE_BUILD_SHIPPING
 	TOptional<double> TryRollForTest;
-	int32 ReadsForTest = 0;
 #endif
 
 private:
-	enum class ESpot : uint8 { Board, Calendar, Clock, Fridge, Coffee, Radio, Table, LostFound, Kit, Window, Locker, Count };
-	static const TCHAR* SpotId(ESpot Spot);
-	static FName SpotAnchor(ESpot Spot);
-	ESpot Facing() const;
-	void OpenSpot(ESpot Spot);
-	void OpenNote(ESpot Spot, int32 Index);
+	void Clear();
+	bool FacingLocker() const;
 	void EnterLocker();
-	UStaticMeshComponent* Box(const FVector& Centre, const FVector& Size, const TCHAR* Material, bool bTrace = false, int32 Group = INDEX_NONE);
-	void Label(const TCHAR* Words, const FVector& At, double Yaw, float Cm);
-	void Build();
-	void BuildPartsStore();
-	void DropInModels();
-	void PoseLockerDoor(double Open);
-	void PoseCard(bool bIn);
 	void Sound(const TCHAR* Name, float Gain, float Rate, const FVector& At) const;
 
 	TWeakObjectPtr<US47Main> M;
-	bool bBuilt = false, bPunchedIn = false, bPunchedOut = false, bInLocker = false, bAwaitingPunch = false;
-	TArray<TWeakObjectPtr<USceneComponent>> Parts;
-	TArray<TWeakObjectPtr<UStaticMeshComponent>> Groups[3]; // placeholders a model replaces: lockers, time clock, EXIT lights
-	TWeakObjectPtr<UStaticMeshComponent> LockerDoor, Card;
-	TWeakObjectPtr<UPointLightComponent> Lamp;
+	bool bActive = false, bPunchedIn = false, bPunchedOut = false, bInLocker = false, bAwaitingPunch = false;
 	double InLockerFor = 0.;
-	// The hunter at the locker this visit: 0 away, 1 listening, 2 opened; checks this hunt (at most FS47MidnightHide::MaxChecksPerRoom).
+	// The hunter at the locker this visit: 0 away, 1 listening, 2 opening; checks this hunt (at most FS47MidnightHide::MaxChecksPerRoom).
 	int32 HunterPhase = 0, HunterChecks = 0;
 	double HunterClock = 0.;
 	bool bHunterTried = false, bHunterSeen = false;
