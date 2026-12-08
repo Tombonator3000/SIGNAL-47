@@ -1072,22 +1072,30 @@ UStaticMeshComponent* FS47MidnightBackrooms::PlaceItems(const TCHAR* Prefix,int3
 	bool bFirst=true;
 	Made=0;
 	const int32 PrefixLength=FCString::Strlen(Prefix);
+	auto Model=[](const SD::FItem& It) { UStaticMesh* Found=SD::Mesh(It.Package); return Found || !It.Fallback ? Found : SD::Mesh(It.Fallback); };
+	// A3: the prefix's first item is its key (the shelving the old parts give way to); without its mesh nothing of the prefix is made,
+	// so a room is never half dressed (the old parts stay)
+	const SD::FItem* First=Items.FindByPredicate([&](const SD::FItem& It) { return FCString::Strncmp(It.Id,Prefix,PrefixLength)==0; });
+	if(!First || !Model(*First))
+	{
+		UE_LOG(LogTemp,Display,TEXT("S47: backrooms 3a: %s* left as d319: its key item %s has no mesh here"),Prefix,First ? First->Id : TEXT("(none)"));
+		return nullptr;
+	}
 	for(int32 I=0;I<Items.Num();++I)
 	{
 		const SD::FItem& It=Items[I];
 		if(FCString::Strncmp(It.Id,Prefix,PrefixLength)!=0) continue;
-		UStaticMesh* Model=SD::Mesh(It.Package);
-		if(!Model && It.Fallback) Model=SD::Mesh(It.Fallback);
+		UStaticMesh* Mesh=Model(It);
 		SD::FBox3 Where=It.Box;
 		if(It.On>=0)
 		{
 			// stacked: on the top of what stands under it as it was fitted (nothing under it, nothing on it)
 			const UStaticMeshComponent* Under=ByIndex.IsValidIndex(It.On) ? ByIndex[It.On] : nullptr;
-			if(!Under) Model=nullptr;
+			if(!Under) Mesh=nullptr;
 			else { const double Top=S47Three::ToThree(Under->Bounds.GetBox().Max).Y; Where.Y0=Top; Where.Y1=Top+(It.Box.Y1-It.Box.Y0); }
 		}
-		UStaticMeshComponent* C=Model ? SD::Place(M->Web.Get(),Model,Where,It.Dx,It.Dz,It.Fit,It.Turn) : nullptr;
-		if(bFirst) { Key=C; bFirst=false; }
+		UStaticMeshComponent* C=Mesh ? SD::Place(M->Web.Get(),Mesh,Where,It.Dx,It.Dz,It.Fit,It.Turn) : nullptr;
+		if(bFirst) { Key=C; bFirst=false; if(!C) return nullptr; } // (A3: the key does not fit: nothing of the prefix)
 		if(!C) continue;
 		C->ComponentTags.Add(TEXT("S47Dress3A"));
 		Parts.Add(C);

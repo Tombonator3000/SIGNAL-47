@@ -10,6 +10,9 @@
 #include "S47CalicheLift.h"
 #include "S47Three.h"
 #include "S47Web.h"
+#if WITH_EDITOR
+#include "StaticMeshCompiler.h"
+#endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MidnightDressing, Log, All);
 
@@ -248,6 +251,10 @@ UStaticMesh* S47MidnightDressing::Mesh(const TCHAR* Package)
 {
 	if (!Package || !FPackageName::DoesPackageExist(Package)) return nullptr;
 	UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *(FString(Package) + TEXT(".") + FPackageName::GetShortName(Package)), nullptr, LOAD_NoWarn | LOAD_Quiet);
+#if WITH_EDITOR
+	// A3: an editor build compiles meshes after load; finish it here rather than leave the item out (the game cooks them built)
+	if (M && M->IsCompiling()) { TArray<UStaticMesh*> Pending = { M }; FStaticMeshCompilingManager::Get().FinishCompilation(Pending); }
+#endif
 	return M && !M->IsCompiling() ? M : nullptr;
 }
 

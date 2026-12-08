@@ -35,7 +35,7 @@ namespace S47MidnightDressing
 	/** s47.look.BackroomLumens: a trim on the new back-room lights (1: the numbers below) */
 	float LumenScale();
 
-	/** A mesh by package path, null when absent (bought, not in this copy) or still compiling. Never warns. */
+	/** A mesh by package path, null when absent (bought, not in this copy). An editor build finishes its compilation first. Never warns. */
 	UStaticMesh* Mesh(const TCHAR* Package);
 
 	// ---- placing by bounds (pure parts testable) ----
