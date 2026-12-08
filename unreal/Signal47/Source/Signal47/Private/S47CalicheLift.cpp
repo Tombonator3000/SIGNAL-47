@@ -9,6 +9,8 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshSocket.h"
 #include "Engine/World.h"
+#include "StaticMeshResources.h"
+#include "S47FxPass.h"
 #include "GameFramework/Actor.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -48,7 +50,7 @@ namespace S47CalicheLiftLocal
 	const TCHAR* LiftRoot = TEXT("/Game/CalicheService/Lift");
 	const TCHAR* StationRoot = TEXT("/Game/CalicheService");
 
-	struct FRow { const TCHAR* Name; const TCHAR* Config; const TCHAR* Folder; bool bBaked; bool bWave2 = false; bool bNew = false; };
+	struct FRow { const TCHAR* Name; const TCHAR* Config; const TCHAR* Folder; bool bBaked; bool bWave2 = false; bool bNew = false; bool bOptionalOld = false; };
 	// (in EObject's order; the self-test checks each config's own "cvar" against these names)
 	const FRow Rows[NumObjects] = {
 		{ TEXT("Checkout"), TEXT("checkout_kit"), TEXT("CheckoutKit"), false },
@@ -69,8 +71,9 @@ namespace S47CalicheLiftLocal
 		{ TEXT("BayKit"), TEXT("bay_kit"), TEXT("BayKit"), true, true },
 		// SIGNS-20261208 (wave 6): the neon signs new (no old part); the shop front and the station's signs baked as wave 2's
 		{ TEXT("NeonSigns"), TEXT("neon_signs"), TEXT("NeonSigns"), false, false, true },
-		{ TEXT("StoreFront"), TEXT("storefront"), TEXT("StoreFront"), true, true },
-		{ TEXT("StationSigns"), TEXT("station_signs"), TEXT("StationSigns"), true, true },
+		// (SIGNS review: their old parts optional, so a station stripped before wave 6 still opens with the 12 older sets; Step traces it)
+		{ TEXT("StoreFront"), TEXT("storefront"), TEXT("StoreFront"), true, true, false, true },
+		{ TEXT("StationSigns"), TEXT("station_signs"), TEXT("StationSigns"), true, true, false, true },
 	};
 	const FRow& RowOf(EObject O) { return Rows[FMath::Clamp(int32(O), 0, NumObjects - 1)]; }
 
@@ -785,6 +788,8 @@ namespace S47CalicheLiftLocal
 		TArray<bool> SignWindow; // NeonSigns: each sign (by its Index) a window sign
 		int64 TilesKey = -1;
 		double ClockShown = -1.0, SashApplied = -1.0;
+		// SIGNS review (OptionalOld): the stripped mesh traced where this object's old faces stood (1 hit, 0 clear, -1 not yet)
+		int8 StripTrace = -1;
 	};
 
 	struct FState
@@ -935,6 +940,7 @@ namespace S47CalicheLiftLocal
 		for (const FBaked::FLamp& L : B.Lamps) if (ULocalLightComponent* C = L.Light.Get()) C->DestroyComponent();
 		B.Parts.Reset(); B.Olds.Reset(); B.Glows.Reset(); B.Lamps.Reset(); B.SignWindow.Reset();
 		B.TilesKey = -1; B.ClockShown = B.SashApplied = -1.0;
+		B.StripTrace = -1;
 		B.bBuilt = B.bLiftOk = B.bOldMissing = false;
 		B.Shown = -1;
 		B.Vis = -1;
@@ -1298,6 +1304,30 @@ namespace S47CalicheLiftLocal
 			}
 		UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: ShopKit: the extinguisher, bracket and FIRE sign (%d) on the east wall inside the shop at x %.3f, z %.2f (%s)"),
 			N, WallX, FireZ, bHit ? TEXT("the wall's face traced") : TEXT("not traced: the first guess"));
+	}
+
+	// SIGNS review (OptionalOld): whether the stripped station still has the object's own faces, traced as FitFireKit traces the wall.
+	// StoreFront: across the old frame and pane (the strip box x 7983.02..7983.14) at y 6.5, z 2073; StationSigns: across the old pole
+	// at x 7993.15, z 2042 (y 5, below the faces), along x and along z. A station stripped before wave 6 still has them: a hit
+	int8 TraceOldFaces(EObject O, UStaticMeshComponent* Station)
+	{
+		if (!Station) return -1;
+		struct FSeg { FVector A, B; };
+		TArray<FSeg> Segs;
+		if (O == EObject::StoreFront) Segs.Add({ FVector(7982.90, 6.5, 2073.0), FVector(7983.26, 6.5, 2073.0) });
+		else if (O == EObject::StationSigns)
+		{
+			Segs.Add({ FVector(7992.75, 5.0, 2042.0), FVector(7993.55, 5.0, 2042.0) });
+			Segs.Add({ FVector(7993.15, 5.0, 2041.60), FVector(7993.15, 5.0, 2042.40) });
+		}
+		else return -1;
+		for (const FSeg& G : Segs)
+		{
+			FHitResult Hit;
+			if (Station->LineTraceComponent(Hit, S47Three::ToUE(G.A.X, G.A.Y, G.A.Z), S47Three::ToUE(G.B.X, G.B.Y, G.B.Z), FCollisionQueryParams(TEXT("S47OldFacesLeft"), true)))
+				return 1;
+		}
+		return 0;
 	}
 	// MODELS5 review, BayKit: what the bay's routes keep clear (three X and Z): no block may lie in one, nor outside the bay's walls
 	struct FKeep { const TCHAR* What; FBox2D Box; };
@@ -1731,6 +1761,13 @@ namespace S47CalicheLiftLocal
 	// the arrow's chase: A bright and B dim, then the other way, twice a second; a stuttering tube dims to this between its flashes
 	constexpr float BulbDim = .06f, TubeDim = .12f;
 	constexpr double ChaseHz = 2.0;
+	// every light of the three sets: drawn to 30 m, faded over the last 5 m, none on the Low tier (S47FxPass::Tier, as the FX)
+	constexpr float LampDrawCm = 3000.f, LampFadeCm = 500.f;
+	bool LampsAllowed()
+	{
+		const US47Main* M = State().Main.Get();
+		return S47FxPass::Tier(M) != S47FxPass::ETier::Low;
+	}
 
 	int32 SignGroup(int32 Sign, int32 Colour) { return Sign * 8 + Colour; }
 	FString SlotBase(const FName& Slot) { FString S = Slot.ToString(); int32 Dot = INDEX_NONE; if (S.FindChar(TEXT('.'), Dot)) S.LeftInline(Dot); return S; }
@@ -1795,6 +1832,9 @@ namespace S47CalicheLiftLocal
 		L->SetAttenuationRadius(ReachCm);
 		L->SetCastShadows(false);
 		L->SetVolumetricScatteringIntensity(0.f);
+		// (SIGNS review: drawn to 30 m, faded over the last 5 m: a sign's glow, not a street lamp)
+		L->MaxDistanceFadeRange = LampFadeCm;
+		L->SetMaxDrawDistance(LampDrawCm);
 		L->SetVisibility(false);
 		L->RegisterComponent();
 		L->SetWorldLocation(AtUE);
@@ -1844,13 +1884,26 @@ namespace S47CalicheLiftLocal
 				const bool bClock = SignMesh && SignMesh->GetName().EndsWith(TEXT("NeonClock"));
 				const FVector Local = bClock ? FVector(Bx.Max.X + 30.0, 0.0, -20.0) : FVector(Bx.Max.X + 7.0, Bx.GetCenter().Y, Bx.GetCenter().Z);
 				const FVector AtUE = C->GetComponentTransform().TransformPosition(Local);
+				// (SIGNS review: one light per sign, not per colour, tinted to its dominant colour: the slot with the most triangles, its
+				// group's level, so the light stutters with that tube)
 				const TArray<FName> Names = C->GetMaterialSlotNames();
+				const FStaticMeshRenderData* Rd = SignMesh ? SignMesh->GetRenderData() : nullptr;
+				int32 Dominant = INDEX_NONE, DominantTris = -1;
 				for (int32 I = 0; I < Names.Num(); ++I)
 				{
 					const int32 Colour = NeonColourOf(SlotBase(Names[I]));
 					if (Colour == INDEX_NONE || !AddGlow(B, C, I, SignGroup(P.Index, Colour))) continue;
 					++NGlows;
-					AddLamp(B, NewLamp<UPointLightComponent>(Owner, TEXT("S47LiftNeonLight"), AtUE, NeonLightColours[Colour], NeonReachCm), Colour == LitPlastic ? PlasticLumens : NeonLumens, SignGroup(P.Index, Colour));
+					int32 Tris = 0;
+					if (Rd && Rd->LODResources.Num() > 0)
+						for (const FStaticMeshSection& Sec : Rd->LODResources[0].Sections) if (Sec.MaterialIndex == I) Tris += int32(Sec.NumTriangles);
+					// (the lit plastic only when the sign has no tube: the clock's dial, the beer sign)
+					const int32 Rank = Colour == LitPlastic ? Tris : Tris + (1 << 24);
+					if (Rank > DominantTris) { DominantTris = Rank; Dominant = Colour; }
+				}
+				if (Dominant != INDEX_NONE)
+				{
+					AddLamp(B, NewLamp<UPointLightComponent>(Owner, TEXT("S47LiftNeonLight"), AtUE, NeonLightColours[Dominant], NeonReachCm), Dominant == LitPlastic ? PlasticLumens : NeonLumens, SignGroup(P.Index, Dominant));
 					++NLamps;
 				}
 			}
@@ -1883,13 +1936,15 @@ namespace S47CalicheLiftLocal
 				}
 				else if (P.bSeat)
 				{
-					// on the ground found under it (the forecourt's own collision), within half a metre of the plan's height
+					// on the ground found under it (the forecourt's own collision, WorldStatic), within half a metre of the plan's height
 					FHitResult Hit;
 					FCollisionQueryParams Q(TEXT("S47SignSeat"), true);
 					for (const FPart& Other : B.Parts) if (const UStaticMeshComponent* OC = Other.C.Get()) Q.AddIgnoredComponent(OC);
 					const FVector At = C->GetComponentLocation();
 					UWorld* World = C->GetWorld();
-					const bool bHit = World && World->LineTraceSingleByChannel(Hit, At + FVector(0, 0, 100.0), At - FVector(0, 0, 100.0), ECC_Visibility, Q) && FMath::Abs(Hit.ImpactPoint.Z - At.Z) < 50.0;
+					// (SIGNS review: an object query on WorldStatic only, so a car, a customer or the player under it is not taken for ground)
+					const FCollisionObjectQueryParams Ground(ECC_WorldStatic);
+					const bool bHit = World && World->LineTraceSingleByObjectType(Hit, At + FVector(0, 0, 100.0), At - FVector(0, 0, 100.0), Ground, Q) && FMath::Abs(Hit.ImpactPoint.Z - At.Z) < 50.0;
 					if (bHit) { C->SetWorldLocation(FVector(At.X, At.Y, Hit.ImpactPoint.Z)); P.World.SetLocation(C->GetComponentLocation()); }
 					UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: StationSigns: %s %s"), *GetNameSafe(C->GetStaticMesh()),
 						bHit ? *FString::Printf(TEXT("set on the ground %.1f cm from the plan's height"), (Hit.ImpactPoint.Z - At.Z)) : TEXT("on the plan's height (no ground found within 0.5 m)"));
@@ -1923,6 +1978,7 @@ namespace S47CalicheLiftLocal
 	// Each lit group's level written only when it changed (instances and lights), the lights dark while the station is not drawn
 	void ApplyLit(FBaked& B, bool bVis, TFunctionRef<float(int32)> Level)
 	{
+		const bool bLamps = LampsAllowed(); // (the glows stay on the Low tier: only the lights go)
 		for (FBaked::FGlow& G : B.Glows)
 		{
 			UMaterialInstanceDynamic* D = G.Mid.Get();
@@ -1936,7 +1992,7 @@ namespace S47CalicheLiftLocal
 		{
 			ULocalLightComponent* C = L.Light.Get();
 			if (!C) continue;
-			const float F = bVis ? Level(L.Group) : 0.f;
+			const float F = bVis && bLamps ? Level(L.Group) : 0.f;
 			if (FMath::Abs(L.Applied - F) < 1e-3f) continue;
 			L.Applied = F;
 			const bool bOn = F > .01f;
@@ -2042,10 +2098,14 @@ namespace S47CalicheLiftLocal
 		const UWorld* World = Station->GetWorld();
 		const double Time = World ? World->GetTimeSeconds() : FPlatformTime::Seconds();
 		const bool bVis = Station->IsVisible();
-		// the riders follow the door's own visibility (the web's areas), as the Doors leaf
-		if (const UStaticMeshComponent* Door = AS47Props::PlacedMesh(FrontDoorId))
+		// the riders follow the door's own visibility (the web's areas), as the Doors leaf, and show only on the modelled leaf they were
+		// placed for (SIGNS review: with .Doors 0 the old leaf stands there, and the guard and stickers would float on it)
+		{
+			const UStaticMeshComponent* Door = AS47Props::PlacedMesh(FrontDoorId);
+			const bool bRide = Door && Door->GetVisibleFlag() && S47CalicheLift::Shows(EObject::Doors);
 			for (const FPart& P : B.Parts)
-				if (UStaticMeshComponent* C = P.C.Get(); C && P.Role == FPlace::ERole::DoorRider && C->GetVisibleFlag() != Door->GetVisibleFlag()) C->SetVisibility(Door->GetVisibleFlag());
+				if (UStaticMeshComponent* C = P.C.Get(); C && P.Role == FPlace::ERole::DoorRider && C->GetVisibleFlag() != bRide) C->SetVisibility(bRide);
+		}
 		if (O == EObject::NeonSigns)
 		{
 			// the shop's power as the soda machine's panel: the inside tubes' own visibility and level (a cut, the web's areas)
@@ -2114,6 +2174,7 @@ const TCHAR* S47CalicheLift::ConfigName(EObject O) { return SCL::RowOf(O).Config
 const TCHAR* S47CalicheLift::Folder(EObject O) { return SCL::RowOf(O).Folder; }
 bool S47CalicheLift::IsBaked(EObject O) { return O != EObject::Count && SCL::RowOf(O).bBaked; }
 bool S47CalicheLift::IsWave2(EObject O) { return O != EObject::Count && SCL::RowOf(O).bWave2; }
+bool S47CalicheLift::OptionalOld(EObject O) { return O != EObject::Count && SCL::RowOf(O).bOptionalOld; }
 bool S47CalicheLift::IsNew(EObject O) { return O != EObject::Count && SCL::RowOf(O).bNew; }
 
 // ---- MODELS5 ----
@@ -2219,15 +2280,9 @@ FString S47CalicheLift::StationMeshFor(const FString& StationMesh, US47Main* M)
 	const FString Lift = LiftNameOf(StationMesh);
 	// MODELS5 review: the stripped station (re-stripped with wave 5) lacks the faces of every baked object, wave 1, 2 and 5 alike, so it
 	// opens only with every old part imported: then any switch can go to 0 (or an object without its plan fall back) without a hole
+	// (SIGNS review: but the OptionalOld ones, StoreFront and StationSigns, which Step checks by tracing the stripped mesh)
 	TArray<FString> Missing;
-	if (!SCL::LoadMesh(FString::Printf(TEXT("%s/%s"), SCL::StationRoot, *Lift))) Missing.Add(FString::Printf(TEXT("%s/%s"), SCL::StationRoot, *Lift));
-	for (int32 I = 0; I < SCL::NumObjects; ++I)
-		if (IsBaked(EObject(I)) && !SCL::LoadMesh(SCL::OldPartPath(EObject(I)))) Missing.Add(SCL::OldPartPath(EObject(I)));
-	if (!StationMesh.Contains(TEXT("_NoRegularPump")))
-	{
-		const FString Regular = FString::Printf(TEXT("%s/Old/SM_CalicheOld_PumpRegular"), SCL::LiftRoot);
-		if (!SCL::LoadMesh(Regular)) Missing.Add(Regular);
-	}
+	StripMissing(StationMesh, Missing);
 	if (!Missing.IsEmpty())
 	{
 		UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: the baked objects not active: %s not imported (the strip pass, prepare_backyard.py --lift); the night opens on %s"), *FString::Join(Missing, TEXT(", ")), *StationMesh);
@@ -2236,6 +2291,34 @@ FString S47CalicheLift::StationMeshFor(const FString& StationMesh, US47Main* M)
 	UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: the night opens on the stripped station %s"), *Lift);
 	return Lift;
 }
+
+void S47CalicheLift::StripMissing(const FString& StationMesh, TFunctionRef<bool(const FString&)> Has, TArray<FString>& Missing)
+{
+	const FString LiftPath = FString::Printf(TEXT("%s/%s"), SCL::StationRoot, *LiftNameOf(StationMesh));
+	if (!Has(LiftPath)) Missing.Add(LiftPath);
+	for (int32 I = 0; I < SCL::NumObjects; ++I)
+		if (IsBaked(EObject(I)) && !OptionalOld(EObject(I)) && !Has(SCL::OldPartPath(EObject(I)))) Missing.Add(SCL::OldPartPath(EObject(I)));
+	if (!StationMesh.Contains(TEXT("_NoRegularPump")))
+	{
+		const FString Regular = FString::Printf(TEXT("%s/Old/SM_CalicheOld_PumpRegular"), SCL::LiftRoot);
+		if (!Has(Regular)) Missing.Add(Regular);
+	}
+}
+
+void S47CalicheLift::StripMissing(const FString& StationMesh, TArray<FString>& Missing)
+{
+	StripMissing(StationMesh, [](const FString& Path) { return SCL::LoadMesh(Path) != nullptr; }, Missing);
+}
+
+bool S47CalicheLift::WaitsForOld(EObject O, bool bOldPart, int32 Trace)
+{
+	if (!IsWave2(O)) return false;
+	// an OptionalOld object: built only where the trace found the stripped mesh clear (not traced: waits, the station's faces stay)
+	if (OptionalOld(O)) return Trace != 0;
+	return !bOldPart;
+}
+
+bool S47CalicheLift::Unstripped(EObject O) { return OptionalOld(O) && SCL::State().Baked[int32(O)].StripTrace == 1; }
 
 UStaticMesh* S47CalicheLift::Mesh(EObject O, const TCHAR* MeshName)
 {
@@ -2311,7 +2394,7 @@ bool S47CalicheLift::Imported(EObject O)
 	}
 	if (!B.bReadOk) return false;
 	for (const SCL::FPlace& P : B.Places) if (!SCL::LoadMesh(SCL::MeshPath(O, P.Mesh))) return false;
-	return !IsWave2(O) || SCL::LoadMesh(SCL::OldPartPath(O)) != nullptr;
+	return !IsWave2(O) || OptionalOld(O) || SCL::LoadMesh(SCL::OldPartPath(O)) != nullptr;
 }
 
 // ---- SIGNS-20261208 (wave 6) ----
@@ -2423,13 +2506,36 @@ FString S47CalicheLift::PumpsUse()
 	return FString::Printf(TEXT("Regular, %d.9. It has come down all spring. The nozzles are padlocked for the night."), Cents[0]);
 }
 
-void S47CalicheLift::OpenPaySash(double Seconds) { SCL::State().SashUntil = FPlatformTime::Seconds() + (FMath::IsFinite(Seconds) ? FMath::Max(0.0, Seconds) : 0.0); }
+// (SIGNS review: on the world's game time, which stands still while a talk or the menu pauses the game, so the knock's time is not
+// eaten by the conversation it opens)
+void S47CalicheLift::OpenPaySash(double Seconds)
+{
+	const UStaticMeshComponent* Station = AS47Props::PlacedMesh(SCL::StationId);
+	const UWorld* World = Station ? Station->GetWorld() : nullptr;
+	if (!World) return;
+	SCL::State().SashUntil = World->GetTimeSeconds() + (FMath::IsFinite(Seconds) ? FMath::Max(0.0, Seconds) : 0.0);
+}
 double S47CalicheLift::PaySashRaise() { return SCL::State().SashRaise; }
 
 void S47CalicheLift::StoreGlassParts(TArray<UStaticMeshComponent*>& Out)
 {
-	for (const SCL::FPart& P : SCL::State().Baked[int32(EObject::StoreFront)].Parts)
+	const SCL::FBaked& B = SCL::State().Baked[int32(EObject::StoreFront)];
+	for (const SCL::FPart& P : B.Parts)
 		if (UStaticMeshComponent* C = P.C.Get(); C && C->GetMaterialIndex(TEXT("M_StoreGlass")) != INDEX_NONE) Out.Add(C);
+	// SIGNS review (L-12 at .StoreFront 0): the strip moved the shop window's own pane (M_GlassNight, both sides, the station's only
+	// such quad) into SM_CalicheOld_StoreFront. Where the stripped station still has that slot, the old part takes the station's
+	// material every frame (SyncBaked), L-12's instance with it, and is left alone here (two owners would fight); where the slot went
+	// with the pane, the old part keeps the imported M_GlassNight and L-12 mirrors it as its own pane
+	for (const SCL::FOld& Old : B.Olds)
+	{
+		UStaticMeshComponent* C = Old.C.Get();
+		if (!C) continue;
+		const TArray<FName> Names = C->GetMaterialSlotNames();
+		bool bOwn = false;
+		for (int32 I = 0; I < Names.Num(); ++I)
+			if (Names[I].ToString().Contains(TEXT("GlassNight")) && (!Old.ToStation.IsValidIndex(I) || Old.ToStation[I] == INDEX_NONE)) bOwn = true;
+		if (bOwn) Out.Add(C);
+	}
 }
 
 bool S47CalicheLift::NeonSignShows(bool bNeon, bool bWindow, bool bStoreFront) { return bNeon && (!bWindow || bStoreFront); }
@@ -2662,6 +2768,7 @@ void S47CalicheLift::Step(US47Main* M)
 	if (S.For.Get() != Station || S.ForMesh.Get() != StationMesh)
 	{
 		for (int32 I = 0; I < SCL::NumObjects; ++I) { SCL::ClearBaked(EObject(I), S.Baked[I]); S.Baked[I].Said.Reset(); }
+		S.SashUntil = -1.0; // (a new world's game time starts again at 0)
 		S.For = Station;
 		S.ForMesh = StationMesh;
 	}
@@ -2690,7 +2797,8 @@ void S47CalicheLift::Step(US47Main* M)
 		// width while a knock's time runs (only where the shop front shows), else down, at a quarter metre a second
 		S.SignDay = FMath::Max(1, Key);
 		S.bSignShift = bShift;
-		const double SashWant = FPlatformTime::Seconds() < S.SashUntil && Shows(EObject::StoreFront) ? SCL::SashHandWidth : 0.0;
+		const UWorld* SashWorld = Station ? Station->GetWorld() : nullptr;
+		const double SashWant = SashWorld && SashWorld->GetTimeSeconds() < S.SashUntil && Shows(EObject::StoreFront) ? SCL::SashHandWidth : 0.0;
 		const double SashStep = SCL::SashSpeed * double(Dt);
 		S.SashRaise = SashWant > S.SashRaise ? FMath::Min(SashWant, S.SashRaise + SashStep) : FMath::Max(SashWant, S.SashRaise - SashStep);
 	}
@@ -2725,7 +2833,23 @@ void S47CalicheLift::Step(US47Main* M)
 		// (a guard only: StationMeshFor opens the stripped station only with every baked object's old part imported, so this holds
 		// for a station stripped before wave 2, which still has this object's faces. A station stripped later without the old part
 		// would show a hole here: the warning says so)
-		if (IsWave2(O) && !B.bBuilt && !SCL::LoadMesh(SCL::OldPartPath(O)))
+		// SIGNS review: an OptionalOld object waits by the trace, not by its old part (see WaitsForOld)
+		if (OptionalOld(O) && B.StripTrace < 0 && !B.bBuilt)
+		{
+			B.StripTrace = SCL::TraceOldFaces(O, Station);
+			UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: %s: the stripped station %s traced where its old faces stood: %s"), Name(O), *MeshName,
+				B.StripTrace == 1 ? TEXT("still there (stripped before wave 6): left as the station draws it") : B.StripTrace == 0 ? TEXT("clear") : TEXT("not traced"));
+		}
+		if (OptionalOld(O) && !B.bBuilt && WaitsForOld(O, SCL::LoadMesh(SCL::OldPartPath(O)) != nullptr, B.StripTrace))
+		{
+			if (B.Said.IsEmpty() && Wanted(O)) SCL::Say(O, B.Said, FString::Printf(TEXT("the stripped station %s still has its own %s (stripped before wave 6): the new one waits for a re-strip"),
+				*MeshName, Name(O)));
+			continue;
+		}
+		if (OptionalOld(O) && !B.bBuilt && !SCL::LoadMesh(SCL::OldPartPath(O)) && B.Said.IsEmpty())
+			UE_LOG(LogS47CalicheLift, Warning, TEXT("S47: caliche lift: %s: the stripped station %s lacks its old faces and %s is not imported: at switch 0 that part is a hole (run import_backyard.py)"),
+				Name(O), *MeshName, *SCL::OldPartPath(O));
+		if (!OptionalOld(O) && WaitsForOld(O, B.bBuilt || SCL::LoadMesh(SCL::OldPartPath(O)) != nullptr, -1))
 		{
 			if (B.Said.IsEmpty() && Wanted(O)) SCL::Say(O, B.Said, FString::Printf(TEXT("%s not imported: %s has its own %s only if stripped before that wave, else that part of the shop is missing"),
 				*SCL::OldPartPath(O), *MeshName, Name(O)));
@@ -3473,6 +3597,35 @@ bool S47CalicheLift::SelfTest(TArray<FString>& Lines)
 			}
 		}
 		Check(bRead && NIn == Places.Num() && NFire == 3, FString::Printf(TEXT("shop kit: %d of %d placements where they belong: the bucket inside the strip's box, the extinguisher, bracket and FIRE sign (%d of 3) on the east wall's free stretch (z 2075.25..2077.30), clear of the supply rack on the north wall"), NIn, Places.Num(), NFire));
+	}
+	// SIGNS review, pure: a station stripped before wave 6 (no SM_CalicheOld_StoreFront or _StationSigns imported) still opens on the
+	// stripped mesh and shows the 12 older baked sets; any of their own old parts missing still keeps the full station
+	{
+		const FString Base = TEXT("SM_CalicheBackyard");
+		const FString OptA = SCL::OldPartPath(EObject::StoreFront), OptB = SCL::OldPartPath(EObject::StationSigns);
+		TArray<FString> Missing;
+		StripMissing(Base, [&](const FString& P) { return P != OptA && P != OptB; }, Missing);
+		int32 Older = 0, Builds = 0;
+		bool bOthers = true;
+		for (int32 I = 0; I < SCL::NumObjects; ++I)
+		{
+			const EObject O = EObject(I);
+			if (!IsBaked(O) || OptionalOld(O)) continue;
+			++Older;
+			Builds += WaitsForOld(O, true, -1) ? 0 : 1;
+			TArray<FString> One;
+			const FString Own = SCL::OldPartPath(O);
+			StripMissing(Base, [&](const FString& P) { return P != Own; }, One);
+			bOthers &= One.Num() == 1 && One[0] == Own;
+		}
+		const bool bOpt = OptionalOld(EObject::StoreFront) && OptionalOld(EObject::StationSigns) && IsBaked(EObject::StoreFront) && IsBaked(EObject::StationSigns);
+		bool bGuard = true;
+		for (const EObject O : { EObject::StoreFront, EObject::StationSigns })
+			bGuard &= !WaitsForOld(O, false, 0) && !WaitsForOld(O, true, 0) && WaitsForOld(O, false, 1) && WaitsForOld(O, true, 1) && WaitsForOld(O, false, -1);
+		Check(Missing.IsEmpty() && Older == 12 && Builds == 12 && bOthers && bOpt && bGuard,
+			FString::Printf(TEXT("signs: with SM_CalicheOld_StoreFront and _StationSigns not imported the stripped station still opens (%s) and the %d older baked sets build (%d); "
+				"each of their own old parts still holds it back; the two build only where the trace finds the stripped mesh clear of their old faces"),
+				Missing.IsEmpty() ? TEXT("nothing waited for") : *FString::Join(Missing, TEXT(", ")), Older, Builds));
 	}
 	// SIGNS-20261208 (wave 6), pure: the switches' truth table, the 47 rule, the board's lines, the words the game says
 	{

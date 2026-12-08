@@ -4,7 +4,7 @@ Everything in this set is original work made for SIGNAL / 47: geometry built fro
 textures painted from numbers (signs_paint.py), fixed seed 1986. No model, texture or photograph from outside
 was used; no CC0 underlay either.
 
-Brand names and marks (MESA and its sun-over-mesa mark, TRAVEL CHEX, SUNWEST CARD, ROADRUNNER CLUB, CALICHE MOTOR
+Brand names and marks (MESA and its sun-over-mesa mark, TRAVEL CHEX, DRYWASH CARD, ROADRUNNER CLUB, CALICHE MOTOR
 SERVICE) are invented. MESA, its mark and ROADRUNNER follow the owner's own station source (gas_station/src/gs_labels.py)
 and the earlier canopy sign; MESA CHARGE and TRAVEL CHEX are the two cards already on the lifted front door.
 

@@ -135,9 +135,10 @@ namespace S47StationWindowLocal
 			Said.Add(FString::Printf(TEXT("slot %d '%s' (%s, %s, lighting mode %d, front layer %s): %s %s, %s %s, %s %s"), I, *SlotName, *MatName,
 				Blend ? *Blend->GetNameStringByValue(int64(Base->GetBlendMode())) : TEXT("?"), Root ? int32(Root->TranslucencyLightingMode) : -1,
 				Base->IsTranslucencyWritingFrontLayerTransparency() ? TEXT("yes") : TEXT("no"),
-				PBaseColor, G.bColour ? *C4(G.Values.Colour) : TEXT("MISSING"),
-				PMetallic, G.bMetal ? *FString::Printf(TEXT("%.3f"), G.Values.Metallic) : TEXT("MISSING"),
-				PRough, G.bRough ? *FString::Printf(TEXT("%.3f"), G.Values.Roughness) : TEXT("MISSING")));
+				// (SIGNS review: the recipe's glass logged by its own names: Specular, held in Metallic's place, and Roughness; its colour untouched)
+				PBaseColor, G.bColour ? *C4(G.Values.Colour) : bRecipe ? TEXT("the map's (not touched)") : TEXT("MISSING"),
+				bRecipe ? RSpecular : PMetallic, G.bMetal ? *FString::Printf(TEXT("%.3f"), G.Values.Metallic) : TEXT("MISSING"),
+				bRecipe ? RRough : PRough, G.bRough ? *FString::Printf(TEXT("%.3f"), G.Values.Roughness) : TEXT("MISSING")));
 			P.Slots.Add(G);
 		}
 		UE_LOG(LogS47StationWindow, Display, TEXT("S47: station look: window glass on %s (%s): %s"), *P.Id, P.Mesh.IsValid() ? *P.Mesh->GetName() : TEXT("no mesh"),

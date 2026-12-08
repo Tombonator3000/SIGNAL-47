@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Templates/Function.h"
 
 class AActor;
 class UStaticMesh;
@@ -60,6 +61,19 @@ namespace S47CalicheLift
 	bool IsBaked(EObject O);
 	/** Canopy, Doors, Goods, Pumps: stripped only where their own old part is imported (see above) */
 	bool IsWave2(EObject O);
+	/** SIGNS review: StoreFront and StationSigns, whose old parts the stripped station may lack (stripped before wave 6): the station
+	 *  opens without them, and Step traces the stripped mesh where their old faces stood (UnstrippedAt) before it builds them */
+	bool OptionalOld(EObject O);
+	/** What the stripped station of StationMesh waits for (Has: whether an asset path loads): the _Lift mesh, each baked object's old part
+	 *  but the OptionalOld ones, SM_CalicheOld_PumpRegular on a station with the REGULAR pump. Empty: it opens. Pure with Has. */
+	void StripMissing(const FString& StationMesh, TFunctionRef<bool(const FString&)> Has, TArray<FString>& Missing);
+	/** the same with the assets as loaded now (what StationMeshFor asks) */
+	void StripMissing(const FString& StationMesh, TArray<FString>& Missing);
+	/** Step's guard for a baked object on the stripped station: true leaves it unbuilt (the station's own faces stay). Trace: the
+	 *  stripped mesh traced where the old faces stood (1 hit: still there, 0 clear, -1 not traced). Pure. */
+	bool WaitsForOld(EObject O, bool bOldPart, int32 Trace);
+	/** The stripped station still has this OptionalOld object's own faces (the trace hit): it is left as the station draws it */
+	bool Unstripped(EObject O);
 
 	/** master x switch, each clamped to 0..1 (NaN 0) */
 	double StrengthOf(float Master, float Switch);
@@ -237,7 +251,8 @@ namespace S47CalicheLift
 	void OpenPaySash(double Seconds);
 	/** The sash's raise now (metres; 0 shut) */
 	double PaySashRaise();
-	/** The StoreFront parts with an M_StoreGlass slot as built now (L-12 mirrors them at night with the station's own glass) */
+	/** The StoreFront parts with an M_StoreGlass slot as built now, and its old part when its M_GlassNight pane has no slot on the
+	 *  stripped station to follow (L-12 mirrors them at night with the station's own glass) */
 	void StoreGlassParts(TArray<UStaticMeshComponent*>& Out);
 	/** pure: a neon sign shows when NeonSigns shows and, for a window sign, StoreFront shows too */
 	bool NeonSignShows(bool bNeon, bool bWindow, bool bStoreFront);

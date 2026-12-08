@@ -95,7 +95,7 @@ def glyph_name(ch):
 BRACKET_Z, BRACKET_ARM = 2.78, 0.80
 SHINGLE_W, SHINGLE_H, SHINGLE_X, SHINGLE_DROP = 0.56, 0.70, -0.50, 0.075   # the panel's pivot is its hook line; the line is this far under the arm's middle
 CARDS = (('MESA CHARGE', (0.60, 0.11, 0.09), (0.93, 0.90, 0.80)), ('TRAVEL CHEX', (0.11, 0.21, 0.47), (0.93, 0.90, 0.80)),
-         ('SUNWEST CARD', (0.80, 0.56, 0.12), (0.12, 0.10, 0.08)), ('ROADRUNNER CLUB', (0.14, 0.34, 0.22), (0.93, 0.90, 0.80)))
+         ('DRYWASH CARD', (0.80, 0.56, 0.12), (0.12, 0.10, 0.08)), ('ROADRUNNER CLUB', (0.14, 0.34, 0.22), (0.93, 0.90, 0.80)))
 
 # ------------------------------------------------------------------ the fascia sign (pivot: on the awning's roof, under the board's front, mid width)
 BOARD_W, BOARD_H, BOARD_Z0, BOARD_T = 7.20, 0.90, 0.12, 0.05

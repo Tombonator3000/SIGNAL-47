@@ -23,6 +23,14 @@ try:
     unreal.SystemLibrary.execute_console_command(None,switch+' 0')
     lift=os.environ.get('S47_CALICHE_LIFT')=='1'
     names=('SM_CalicheBackyard_Lift','SM_CalicheBackyard_NoRegularPump_Lift') if lift else ('SM_CalicheBackyard','SM_CalicheBackyard_NoRegularPump')
+    if lift:
+        # SIGNS review: a stripped station written by this strip pass lacks the shop window's old frame and the old pole sign, so it
+        # must come with their old parts, or switch 0 (and S47CalicheLift's fallback for a missing plan) shows holes there. The game
+        # opens a station stripped before wave 6 without them (it traces that the faces are still there); this pass may not
+        need=[directory/('SM_CalicheOld_'+part+'.fbx') for part in ('StoreFront','StationSigns')]
+        lacking=[p.name for p in need if not p.is_file()]
+        if (directory/'SM_CalicheBackyard_Lift.fbx').is_file() and lacking:
+            raise RuntimeError('SM_CalicheBackyard_Lift.fbx was written without '+', '.join(lacking)+': rerun prepare_backyard.py --lift (wave 6); nothing imported')
     for name in names:
         mesh=R.import_mesh(directory/(name+'.fbx'),'/Game/CalicheService')
         for index,slot in enumerate(mesh.get_editor_property('static_materials')):
@@ -60,6 +68,7 @@ try:
         # east to the road: its box may reach 150 cm past the plain station's east side, as the lift variants may)
         wave2=('Goods','Doors','Canopy','Pumps','PumpRegular','CarLift','ShopKit','SodaMachine','BayKit','StoreFront','StationSigns')
         for part in ('Counter','Gondola','Cooler','Tubes')+wave2:
+            # (StoreFront and StationSigns are never skipped here: checked above)
             if part in wave2 and not (directory/('SM_CalicheOld_'+part+'.fbx')).is_file():
                 unreal.log('Caliche lift old part SKIPPED (not written by the strip pass) SM_CalicheOld_'+part)
                 continue
