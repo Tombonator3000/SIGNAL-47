@@ -5,21 +5,24 @@
 // that looks like Bigfoot, and the small visitor in a Hawaiian shirt". At most one odd visitor a night from night 3 (each guest from
 // its own first night), each at most MostPerContract times in the contract (carried on the timecard). Never a hunter, never a copy, no
 // county file, never named in what is said. Three guests, all three static bodies without a rig: they only stand, are put down where
-// the clerk is not looking, and go the same way; the hairy one may drift a step or two in the half-dark at the edge of the light.
+// the clerk is not looking, and go the same way; the hairy one may step back a little into the dark, only while nobody sees it.
 //
 //  - The small one in the flowered shirt and straw hat (from night 3): the desk bell, and he waits at the till with a bottle of water
 //    and a ten-dollar bill so new it creaks. No card, no sale is the rule. Take his bill: cash in the till, an audit mark for a sale
 //    without a card, and a small tin pin left on the counter that stays there every night after (the keepsake). Push the water back:
 //    he goes without a word and the closing sheet carries a complaint. Ignore him and he is gone; the water stands on the counter.
 //  - The singer in the white suit (from night 5, only with S4's cars): the pink convertible turns in to a pump, he gets out (where the
-//    clerk is not looking), fills it himself and sings at the pumps (the car radio plays the period record the far station plays,
-//    "Roll On, Silver Moon", public domain, already in the game). While he is there nothing scary starts: no glimpse, no restless
-//    customer, no turn, and the hunt's warning countdown holds. He leaves a five-dollar tip under the nozzle; it is the clerk's if
-//    fetched before closing.
+//    clerk is not looking), fills it himself and sings at the pumps (told in text: the period record in the game is catalogued for the
+//    far station only and its performer is unchecked, so PlayRecord stays false). While he is there nothing scary starts: no glimpse,
+//    no restless customer, no turn, and the hunt's warning countdown holds (at most HuntHoldMost in all). He leaves a five-dollar tip
+//    under the nozzle; it is the clerk's if fetched before closing.
 //  - The big hairy one (from night 7, never on a knock night): a heavy tread behind the building, standing at the edge of the rear
 //    yard light, on the rear-door camera. Then a crash on the pump side: the refuse container's lid thrown back, its bags torn open on
 //    the ground (a cleanup job: three piles; left, it costs SpillCents and an audit note), and it stands past the container at the
 //    edge of the forecourt light. Shot at, it bellows and goes; the next local at the till heard the shot and walks out.
+//  - Shot at, the small one or the singer is not hurt (never killed, no blood): a line, and he is gone at the next look away.
+//  - Statics: put down and taken away only where neither the clerk's eye nor a station-watch picture shows the spot; one stared at
+//    goes once the eye is off it (StareSoft), and past StareHard it is gone anyway, told as a blink.
 //
 // Never stacked: not during a hunt, a turn (S1), a glimpse (S6), a roaming copy or thief (S5), a power cut, the tall clerk, the relief
 // sign-in, the payroll visit, the closing, the finale, a shared shift; the singer alone may come when the hunt's warning is up. Both
@@ -48,10 +51,16 @@ namespace S47MidnightOdd
 	inline constexpr int32 FirstNight = 3, MostPerContract = 2, ChancePercent = 55;
 	// Seconds into the shift: the guest is due FirstDue..+DueSpread; one that never found its calm within Expire of that is dropped.
 	inline constexpr double FirstDue = 95., DueSpread = 170., Expire = 420., CalmBefore = 10.;
-	// The small one waits this long at the till; the singer sings SingFor and is put back in his car at most SingerMost after parking;
-	// the hairy one stands in the rear yard YardFor (less once seen), lingers past the container BinLinger, drifts at most DriftMost.
-	inline constexpr double ShirtWait = 75., SingFor = 38., SingerMost = 150., YardFor = 24., YardAfterSeen = 6., BinLinger = 28.;
-	inline constexpr double Drift = .32, DriftMost = 1.4, ShotDrift = .65, ShotDriftMost = 2.2;
+	// The small one waits this long at the till; the singer sings SingFor; the hairy one stands in the rear yard YardFor (less once
+	// seen), waits at most BinWaitMost for the container to be out of sight, lingers past it BinLinger, and steps back at most
+	// DriftMost into the dark, only while nobody sees it.
+	inline constexpr double ShirtWait = 75., SingFor = 38., YardFor = 24., YardAfterSeen = 6., BinWaitMost = 60., BinLinger = 28.;
+	inline constexpr double Drift = .32, DriftMost = 1.4;
+	// Review 8 Dec: the singer holds the hunt's warning at most this long in all (then it runs on and the hunt sends him off); a guest
+	// stared at goes once the clerk's eye is off it after StareSoft, and after StareHard whatever the clerk does (a blink).
+	inline constexpr double HuntHoldMost = 75., StareSoft = 12., StareHard = 45.;
+	// The period record is catalogued for the far station only and its performer is unchecked (FREE_ASSET_CATALOG, MUSIC-20261113).
+	inline constexpr bool PlayRecord = false;
 	inline constexpr int32 WaterCents = 100, TipCents = 500, SpillCents = 150, SpillPiles = 3;
 	// The pink convertible in S4's model table (FS47MidnightTraffic, "Only passing by (and for S3 to borrow)").
 	inline constexpr int32 ConvertibleModel = 9;
@@ -125,7 +134,8 @@ public:
 	void HuntBegins();
 	FString Prompt() const;
 	bool Use();
-	// A pistol shot: true when it was aimed at the hairy one (it bellows and goes; the next local walks out).
+	// A pistol shot: true when it was aimed at a guest (the hairy one bellows and goes, the next local walks out; the small one and the
+	// singer are not hurt and go at the next look away). Never blood, never a body.
 	bool Shot();
 	// The next local at the till heard the shot: due once; the shift closes the visit as a walkout (bLeft) or the copy did not care.
 	bool SpookPending() const { return bSpook && !bSpookTaken; }
@@ -157,7 +167,10 @@ private:
 	S47MidnightOdd::FCard Card;
 	int32 Night = 0;
 	EPhase Phase = EPhase::Off;
-	double Clock = 0, CalmFor = 0, Age = 0, Held = 0, LastRearFrame = -1., Drifted = 0;
+	double Clock = 0, CalmFor = 0, Age = 0, Held = 0, LastRearFrame = -1., Drifted = 0, Wait = 0, HuntHeld = 0;
+	// The last station-watch picture (UE): nothing is put down or taken away where it shows within .6 s.
+	FVector CamLens = FVector::ZeroVector, CamAxis = FVector::ZeroVector;
+	double CamFov = 0, CamAt = -1.;
 	bool bForced = false; // the route's guest: comes and stays whatever else is on (ForceForTest)
 	bool bShown = false, bSeen = false, bSeenOnCamera = false, bWarnSaid = false, bShotAt = false, bSpook = false, bSpookTaken = false, bSpookLeft = false;
 	// The body
@@ -167,7 +180,7 @@ private:
 	// The small one: his bottle and bill, the outcome, the pin
 	TWeakObjectPtr<UStaticMeshComponent> Bottle, Bill, Pin;
 	TWeakObjectPtr<UTextRenderComponent> BillText;
-	enum class EDeal : uint8 { None, Sold, Refused, Ignored };
+	enum class EDeal : uint8 { None, Sold, Refused, Ignored, Shot };
 	EDeal Deal = EDeal::None;
 	// The singer: his car (S4's id), the pump, the song, the tip
 	int32 CarId = INDEX_NONE, Pump = 0;
@@ -179,7 +192,7 @@ private:
 	double FadingLeft = 0.;
 	TWeakObjectPtr<UStaticMeshComponent> Tip;
 	TWeakObjectPtr<UTextRenderComponent> TipText;
-	bool bTipTaken = false, bTipLeft = false, bSang = false;
+	bool bTipTaken = false, bTipLeft = false, bSang = false, bSingerShot = false;
 	// The hairy one: the spilled bags
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Piles;
 	bool bTipped = false;
@@ -199,8 +212,13 @@ private:
 	void Draw();
 	double GroundAt(const FVector2D& P) const;
 	FVector HeadUE(const FVector2D& P, double Height) const;
-	// The clerk could see this spot (the head or the feet), or is looking right at it (Reach cm, MinDot).
+	// The clerk could see this spot (the head or the feet; by eye or on the station watch), or is looking right at it (Reach cm, MinDot).
 	bool Visible(const FVector2D& P, double Height) const;
+	bool SeenPoint(const FVector& Three) const;   // by eye or on the last station-watch picture
+	bool OnCamera(const FVector& Three) const;
+	double Now() const;
+	// A guest waiting Waited seconds to go may go now (see StareSoft, StareHard).
+	bool MayGo(const FVector2D& P, double Height, double Waited);
 	bool Looking(const FVector2D& P, double Height, double ReachCm, double MinDot) const;
 	bool Facing(const FVector& Target) const;
 	UStaticMeshComponent* Part(const TCHAR* Mesh, const FVector& Bottom, const FVector& SizeCm, const TCHAR* Material, const FColor* Tint = nullptr);

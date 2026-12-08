@@ -54,7 +54,8 @@ namespace S47MidnightOddLocal
 	const TCHAR* const Paper = TEXT("/Game/ArchiveProps/Materials/M_ArchiveProps_Paper.M_ArchiveProps_Paper");
 	const TCHAR* const Brass = TEXT("/Game/Free/Town/gas_station/Materials/M_Brass.M_Brass");
 	const TCHAR* const TrashBag = TEXT("/Game/Free/Town/gas_station/Materials/M_TrashBag.M_TrashBag");
-	// The singer's record: the far station's period song (Docs/Research/FREE_ASSET_CATALOG.md, MUSIC-20261113: Public Domain Mark).
+	// The singer's record: the far station's period song (Docs/Research/FREE_ASSET_CATALOG.md, MUSIC-20261113: Public Domain Mark, but
+	// catalogued for the far station only, performer unchecked): played only if S47MidnightOdd::PlayRecord is turned on.
 	const TCHAR* const Record = TEXT("radio/roll_on_silver_moon.mp3");
 	const TCHAR* const Banned[] = { TEXT("dale"), TEXT("grey"), TEXT("jeep"), TEXT("ford"), TEXT("colour"), TEXT("silhouette"), TEXT("alien"),
 		TEXT("ufo"), TEXT("saucer"), TEXT("abduct"), TEXT("cable"), TEXT("thermos"), TEXT("47") };
@@ -65,7 +66,7 @@ namespace S47MidnightOddLocal
 	const TCHAR* const ShirtSold = TEXT("The bill creaks like new leather. He bows a little and sets a tin pin on the counter, for you.");
 	const TCHAR* const ShirtRefused = TEXT("He nods as if that was the right answer and leaves the water standing on the counter.");
 	const TCHAR* const ShirtIgnored = TEXT("Nobody at the till now. The water stands on the counter, square to the edge.");
-	const TCHAR* const SingerArrives = TEXT("A big man in a white suit climbs out of the pink convertible, fills it himself and sings at the pumps with the car radio.");
+	const TCHAR* const SingerArrives = TEXT("A big man in a white suit climbs out of the pink convertible, fills it himself and sings at the pumps, slow and low, to nobody.");
 	const TCHAR* const SingerHolds = TEXT("Out past the lights, whatever was coming waits while he sings.");
 	const TCHAR* const TipPrompt = TEXT("Take the five dollars tucked under the nozzle");
 	const TCHAR* const TipTaken = TEXT("Five dollars, folded around a guitar pick.");
@@ -85,9 +86,15 @@ namespace S47MidnightOddLocal
 	const TCHAR* const ReportSpill = TEXT("Audit note: torn trash left around the yard container. Cleanup $1.50.");
 	const TCHAR* const ReportPicked = TEXT("Closing cleanup: the torn bags by the yard container picked up.");
 	const TCHAR* const ReportShot = TEXT("Yard: a shot fired at something in the dark. A customer left over it.");
+	const TCHAR* const ShirtShot = TEXT("The report rings off the tubes. The small customer only blinks, and holds on to his bill.");
+	const TCHAR* const SingerShot = TEXT("The song stops mid-line. The man in the white suit looks at the shop a long moment.");
+	const TCHAR* const ReportShirtShot = TEXT("Till: a shot fired in the shop with a customer at the counter. Nobody hurt. No sale.");
+	const TCHAR* const ReportSingerShot = TEXT("Forecourt: a shot fired near a customer at the pumps. Nobody hurt. He drove off.");
+	const TCHAR* const ReportTread = TEXT("Yard: a heavy tread behind the building, then nothing.");
+	const TCHAR* const Blink = TEXT("You blink. Nobody is standing there now.");
 	const TCHAR* const AllLines[] = { ShirtArrives, ShirtSell, ShirtRefuse, ShirtSold, ShirtRefused, ShirtIgnored, SingerArrives, SingerHolds, TipPrompt,
 		TipTaken, HairyTread, HairyOnCamera, HairyCrash, HairyShot, PilePrompt, PilesDone, SpookLeft, ReportSold, ReportRefused, ReportIgnored, ReportTip,
-		ReportTipLeft, ReportYard, ReportSpill, ReportPicked, ReportShot };
+		ReportTipLeft, ReportYard, ReportSpill, ReportPicked, ReportShot, ShirtShot, SingerShot, ReportShirtShot, ReportSingerShot, ReportTread, Blink };
 }
 
 // ---------- pure ----------
@@ -277,7 +284,14 @@ void S47MidnightOdd::SelfTest(TFunctionRef<void(bool, const FString&)> Check)
 
 // ---------- the visitors ----------
 
-FS47MidnightOdd::~FS47MidnightOdd() { Clear(); }
+FS47MidnightOdd::~FS47MidnightOdd()
+{
+	// FState is being torn down: its cars (declared after this member, so already gone) and the game may be going too; nothing is
+	// called back (the car's id is dropped, not handed to a destroyed FS47MidnightTraffic).
+	Ctx = FContext();
+	CarId = INDEX_NONE;
+	Clear();
+}
 
 void FS47MidnightOdd::Bind(FContext In) { Ctx = MoveTemp(In); }
 
@@ -293,9 +307,9 @@ void FS47MidnightOdd::Clear()
 	Bottle.Reset(); Bill.Reset(); Pin.Reset(); Tip.Reset(); BillText.Reset(); TipText.Reset(); Piles.Reset();
 	Plan = S47MidnightOdd::FPlan(); Card = S47MidnightOdd::FCard();
 	Night = 0; Phase = EPhase::Off;
-	Clock = CalmFor = Age = Held = Parked = Drifted = 0.; LastRearFrame = -1.;
+	Clock = CalmFor = Age = Held = Parked = Drifted = Wait = HuntHeld = CamFov = 0.; LastRearFrame = CamAt = -1.;
 	bShown = bSeen = bSeenOnCamera = bWarnSaid = bShotAt = bSpook = bSpookTaken = bSpookLeft = false;
-	bTipTaken = bTipLeft = bSang = bTipped = bForced = false;
+	bTipTaken = bTipLeft = bSang = bSingerShot = bTipped = bForced = false;
 	Deal = EDeal::None; CarId = INDEX_NONE; Pump = 0; PilesLeft = 0; Credit = 0;
 }
 
@@ -319,19 +333,55 @@ double FS47MidnightOdd::GroundAt(const FVector2D& P) const
 
 FVector FS47MidnightOdd::HeadUE(const FVector2D& P, double Height) const { return S47Three::ToUE(P.X, GroundAt(P) + Height * .9, P.Y); }
 
-bool FS47MidnightOdd::Visible(const FVector2D& P, double Height) const
+double FS47MidnightOdd::Now() const
+{
+	const UWorld* World = Ctx.M && Ctx.M->Player ? Ctx.M->Player->GetWorld() : nullptr;
+	return World ? World->GetTimeSeconds() : 0.;
+}
+
+bool FS47MidnightOdd::OnCamera(const FVector& Three) const
+{
+	// Review 8 Dec: the station watch (sales floor at the till, rear door, pumps) shows the same spots; while a picture of it is up,
+	// nothing appears or goes there.
+	if (CamAt < 0. || Now() - CamAt > .6 || !Ctx.M) return false;
+	const FVector Target = S47Three::ToUE(Three);
+	if (!S47MidnightTurn::InPicture(CamLens, CamAxis, Target, CamFov)) return false;
+	FHitResult Block;
+	return !FS47MidnightStation::VisibleSurface(Ctx.M, CamLens + (Target - CamLens).GetSafeNormal() * 50., Target, Block, true);
+}
+
+bool FS47MidnightOdd::SeenPoint(const FVector& Three) const
 {
 	if (!Ctx.M || !Ctx.M->Player) return false;
-	const FVector Eye = Ctx.M->Player->EyeUE(), Forward = Ctx.M->Player->ForwardUE();
-	for (const double Up : { Height * .9, .3 })
+	const FVector Eye = Ctx.M->Player->EyeUE(), Target = S47Three::ToUE(Three);
+	const FVector To = Target - Eye;
+	if (To.SizeSquared() <= FMath::Square(6000.) && To.GetSafeNormal().Dot(Ctx.M->Player->ForwardUE()) >= .35)
 	{
-		const FVector Target = S47Three::ToUE(P.X, GroundAt(P) + Up, P.Y);
-		const FVector To = Target - Eye;
-		if (To.SizeSquared() > FMath::Square(6000.) || To.GetSafeNormal().Dot(Forward) < .35) continue;
 		FHitResult Block;
 		if (!FS47MidnightStation::VisibleSurface(Ctx.M, Eye, Target, Block, true)) return true;
 	}
+	return OnCamera(Three);
+}
+
+bool FS47MidnightOdd::Visible(const FVector2D& P, double Height) const
+{
+	if (!Ctx.M || !Ctx.M->Player) return false;
+	const double Ground = GroundAt(P);
+	for (const double Up : { Height * .9, .3 })
+		if (SeenPoint(FVector(P.X, Ground + Up, P.Y))) return true;
 	return false;
+}
+
+bool FS47MidnightOdd::MayGo(const FVector2D& P, double Height, double Waited)
+{
+	if (!Visible(P, Height)) return true;
+	// Stared at: once the eye is off it (not dead on) and no picture shows it; past StareHard, gone anyway: a blink, said once.
+	const double Ground = GroundAt(P);
+	if (Waited >= S47MidnightOdd::StareSoft && !Looking(P, Height, 6000., .93) && !OnCamera(FVector(P.X, Ground + Height * .9, P.Y))) return true;
+	if (Waited < S47MidnightOdd::StareHard) return false;
+	if (Ctx.Say) Ctx.Say(S47MidnightOddLocal::Blink);
+	UE_LOG(LogS47MidnightOdd, Display, TEXT("S47 Midnight: odd %s gone in view after %.0f s stared at (a blink)"), S47MidnightOdd::GuestId(Plan.Guest), Waited);
+	return true;
 }
 
 bool FS47MidnightOdd::Looking(const FVector2D& P, double Height, double ReachCm, double MinDot) const
@@ -496,13 +546,14 @@ bool FS47MidnightOdd::Start()
 {
 	using S47MidnightOdd::GuestId;
 	if (!Ctx.M || !Ctx.M->Player) return false;
-	Age = Held = Drifted = 0.;
+	Age = Held = Drifted = Wait = 0.;
 	switch (Plan.Guest)
 	{
 	case EGuest::None: return false;
 	case EGuest::Shirt:
 	{
-		if (!TillFreeNow() || Visible(Ctx.ShirtSpot, S47MidnightOdd::HeightOf(EGuest::Shirt))) return false;
+		// Put down unseen: him, and the bottle and bill on the counter in front of him.
+		if (!TillFreeNow() || Visible(Ctx.ShirtSpot, S47MidnightOdd::HeightOf(EGuest::Shirt)) || SeenPoint(Ctx.CounterTop + FVector(0., .12, 0.))) return false;
 		if (!Build(EGuest::Shirt, Ctx.ShirtSpot, Ctx.TillStand)) { Finish(TEXT("no model")); return false; }
 		Bottle = Part(S47MidnightOddLocal::Bottle, Ctx.CounterTop, FVector(7., 7., 22.), nullptr);
 		if (!Bottle.IsValid()) Bottle = Part(S47MidnightOddLocal::Cylinder, Ctx.CounterTop, FVector(7., 7., 22.), S47MidnightOddLocal::Paper);
@@ -564,6 +615,8 @@ void FS47MidnightOdd::Step(double Dt)
 		return;
 	}
 	Age += Dt;
+	// The hunt's warning held by the singer: counted, so it holds at most HuntHoldMost in all.
+	if (Plan.Guest == EGuest::Singer && CarId != INDEX_NONE && Ctx.Warning && Ctx.Warning()) HuntHeld += Dt;
 	switch (Plan.Guest)
 	{
 	case EGuest::None: break;
@@ -582,19 +635,19 @@ void FS47MidnightOdd::StepShirt(double)
 		const bool bStay = CalmNow(false) && TillFreeNow() && Age < S47MidnightOdd::ShirtWait;
 		if (bStay) return;
 		Deal = EDeal::Ignored;
-		if (Bill.IsValid()) Bill->DestroyComponent();
-		if (BillText.IsValid()) BillText->DestroyComponent();
 		Phase = EPhase::Leaving; Age = 0.;
 		UE_LOG(LogS47MidnightOdd, Display, TEXT("S47 Midnight: odd shirt not served, he goes"));
 		return;
 	}
 	if (Phase != EPhase::Leaving) return;
-	// He goes the way he came: while nobody looks.
-	if (Body.IsValid() && Visible(At, Tall) && Age < 90.) return;
-	if (Body.IsValid() && Age >= 90.) UE_LOG(LogS47MidnightOdd, Display, TEXT("S47 Midnight: odd shirt gone in view after %.0f s"), Age);
+	// He goes the way he came, with his bill (the water stays unless he bought it): while nobody looks.
+	if (Body.IsValid() && !MayGo(At, Tall, Age)) return;
 	RemoveBody();
+	if (Bill.IsValid()) Bill->DestroyComponent();
+	if (BillText.IsValid()) BillText->DestroyComponent();
+	Bill.Reset(); BillText.Reset();
 	if (Deal == EDeal::Ignored && Ctx.Say) Ctx.Say(S47MidnightOddLocal::ShirtIgnored);
-	Finish(Deal == EDeal::Sold ? TEXT("sold") : Deal == EDeal::Refused ? TEXT("refused") : TEXT("ignored"));
+	Finish(Deal == EDeal::Sold ? TEXT("sold") : Deal == EDeal::Refused ? TEXT("refused") : Deal == EDeal::Shot ? TEXT("shot at, unhurt") : TEXT("ignored"));
 }
 
 void FS47MidnightOdd::StepSinger(double Dt)
@@ -618,7 +671,7 @@ void FS47MidnightOdd::StepSinger(double Dt)
 			return;
 		}
 		if (!Build(EGuest::Singer, Spot, Ctx.TillStand)) { T->GuestLeave(CarId); Phase = EPhase::Leaving; Age = 0.; return; }
-		StartSong(Spot);
+		if (S47MidnightOdd::PlayRecord) StartSong(Spot);
 		bSang = true;
 		if (Ctx.Say) Ctx.Say(S47MidnightOddLocal::SingerArrives);
 		UE_LOG(LogS47MidnightOdd, Display, TEXT("S47 Midnight: odd singer sings at pump %d, nothing scary starts while he is here"), Pump);
@@ -634,8 +687,9 @@ void FS47MidnightOdd::StepSinger(double Dt)
 			if (Ctx.Say) Ctx.Say(S47MidnightOddLocal::SingerHolds);
 			UE_LOG(LogS47MidnightOdd, Display, TEXT("S47 Midnight: odd singer holds the hunt's warning"));
 		}
-		// The song done, or the night moving on without him (the closing, a hunt from elsewhere): back to the car.
-		if (Age < S47MidnightOdd::SingFor && CalmNow(true)) return;
+		// The song done, or the night moving on without him (the closing, a hunt from elsewhere), or the warning held long enough:
+		// back to the car.
+		if (Age < S47MidnightOdd::SingFor && CalmNow(true) && HuntHeld < S47MidnightOdd::HuntHoldMost) return;
 		StopSong(2.5);
 		Phase = EPhase::Leaving; Age = 0.;
 		return;
@@ -644,11 +698,10 @@ void FS47MidnightOdd::StepSinger(double Dt)
 	Parked += Dt;
 	if (Body.IsValid())
 	{
-		if (Visible(At, Tall) && Parked < S47MidnightOdd::SingerMost) return;
-		if (Parked >= S47MidnightOdd::SingerMost) UE_LOG(LogS47MidnightOdd, Display, TEXT("S47 Midnight: odd singer put back in his car in view"));
+		if (!MayGo(At, Tall, Age)) return;
 		RemoveBody();
-		// The tip under the nozzle of his pump.
-		if (!Tip.IsValid() && Pump > 0)
+		// The tip under the nozzle of his pump (not after a shot).
+		if (!Tip.IsValid() && Pump > 0 && !bSingerShot)
 		{
 			const FVector Nozzle = Ctx.PumpNozzle[Pump - 1];
 			const FColor Green(150, 178, 132);
@@ -657,8 +710,8 @@ void FS47MidnightOdd::StepSinger(double Dt)
 			bTipLeft = Tip.IsValid();
 		}
 		T->GuestLeave(CarId);
-		if (Ctx.Say) Ctx.Say(FString::Printf(TEXT("The pink convertible pulls away. Something is tucked under the nozzle at pump %d."), Pump));
-		UE_LOG(LogS47MidnightOdd, Display, TEXT("S47 Midnight: odd singer drives off, tip left at pump %d"), Pump);
+		if (Ctx.Say && bTipLeft) Ctx.Say(FString::Printf(TEXT("The pink convertible pulls away. Something is tucked under the nozzle at pump %d."), Pump));
+		UE_LOG(LogS47MidnightOdd, Display, TEXT("S47 Midnight: odd singer drives off from pump %d, tip %s"), Pump, bTipLeft ? TEXT("left") : TEXT("none"));
 		return;
 	}
 	if (T->GuestGone(CarId) || Age > 90.) { CarId = INDEX_NONE; Finish(bSang ? TEXT("sang and drove off") : TEXT("drove off")); }
@@ -691,61 +744,72 @@ void FS47MidnightOdd::TipBin()
 void FS47MidnightOdd::StepHairy(double Dt)
 {
 	const double Tall = S47MidnightOdd::HeightOf(EGuest::Hairy);
-	const double Now = Ctx.M->Player->GetWorld()->GetTimeSeconds();
+	const double NowS = Now();
 	if (Body.IsValid() && !bSeen && Looking(At, Tall, 3500., .82)) { bSeen = true; Held = 0.; UE_LOG(LogS47MidnightOdd, Display, TEXT("S47 Midnight: odd hairy seen by the clerk")); }
 	if (bSeen || bSeenOnCamera) Held += Dt;
-	const bool bOnCamera = LastRearFrame >= 0. && Now - LastRearFrame < .6;
+	const bool bOnCamera = LastRearFrame >= 0. && NowS - LastRearFrame < .6;
 	if (Phase == EPhase::Yard)
 	{
 		const bool bGo = Age >= S47MidnightOdd::YardFor || ((bSeen || bSeenOnCamera) && Held >= S47MidnightOdd::YardAfterSeen);
-		if (!bGo || Visible(At, Tall) || bOnCamera) { if (Age < 120.) return; }
-		// Round the building in the dark, to the refuse container on the pump side.
+		if (!bGo) return;
+		Wait += Dt;
+		if (bOnCamera && Wait < S47MidnightOdd::StareHard) return;
+		if (!MayGo(At, Tall, Wait)) return;
+		// Round the building in the dark, to the refuse container on the pump side (knocked open once nobody sees it).
 		RemoveBody();
-		if (!(Ctx.BinFree && Ctx.BinFree())) { Finish(TEXT("the container was taken")); return; }
-		TipBin();
-		Phase = EPhase::Bin; Age = Held = Drifted = 0.; bSeen = false;
-		if (!Visible(Ctx.Beyond[0], Tall)) { Build(EGuest::Hairy, Ctx.Beyond[0], Ctx.Bin); DriftTo = Ctx.Beyond[1]; }
+		Phase = EPhase::Bin; Age = Held = Drifted = Wait = 0.; bSeen = false;
 		return;
 	}
 	if (Phase == EPhase::Bin)
 	{
+		if (!bTipped)
+		{
+			// Review 8 Dec: the lid and the torn bags never change in view (the clerk's eye or the pumps picture); not seen in time, it
+			// went round the other way.
+			if (!(Ctx.BinFree && Ctx.BinFree())) { Finish(TEXT("the container was taken")); return; }
+			if (SeenPoint(FVector(Ctx.Bin.X, GroundAt(Ctx.Bin) + 1.1, Ctx.Bin.Y)) || SeenPoint(FVector(Ctx.Bin.X, GroundAt(Ctx.Bin) + .15, Ctx.Bin.Y - 1.)))
+			{
+				if (Age > S47MidnightOdd::BinWaitMost) Finish(TEXT("the container stayed in sight, it went the other way"));
+				return;
+			}
+			TipBin();
+			Age = Held = Drifted = Wait = 0.;
+			if (!Visible(Ctx.Beyond[0], Tall)) { Build(EGuest::Hairy, Ctx.Beyond[0], Ctx.Bin); DriftTo = Ctx.Beyond[1]; }
+			return;
+		}
 		if (!Body.IsValid()) { if (Age > 2.) Finish(TEXT("already gone from the container")); return; }
-		// A step or two back into the half-dark while the clerk looks from a distance.
-		if (Looking(At, Tall, 4000., .5) && Drifted < S47MidnightOdd::DriftMost && FVector2D::Distance(At, FVector2D(Ctx.M->Player->Pos.X, Ctx.M->Player->Pos.Z)) > 6.)
+		// A step or two back into the half-dark, only while nobody sees it (a static never slides in view).
+		if (Drifted < S47MidnightOdd::DriftMost && !Visible(At, Tall))
 		{
 			const FVector2D Way = (DriftTo - At).GetSafeNormal();
 			const double Step = FMath::Min(S47MidnightOdd::Drift * Dt, S47MidnightOdd::DriftMost - Drifted);
 			if (!Way.IsNearlyZero()) { At += Way * Step; Drifted += Step; Draw(); }
 		}
 		const bool bGo = (bSeen && Held > 3.) || Age > S47MidnightOdd::BinLinger;
-		if (!bGo || (Visible(At, Tall) && Age < S47MidnightOdd::BinLinger * 3.)) return;
+		if (!bGo) return;
+		Wait += Dt;
+		if (!MayGo(At, Tall, Wait)) return;
 		RemoveBody();
 		Finish(bSeen ? TEXT("seen by the container, gone") : TEXT("gone from the container"));
 		return;
 	}
 	if (Phase != EPhase::Leaving) return;
-	// Shot at: it backs off into the dark, then is gone once unseen.
-	if (Body.IsValid())
-	{
-		const FVector2D Away = (At - FVector2D(Ctx.M->Player->Pos.X, Ctx.M->Player->Pos.Z)).GetSafeNormal();
-		if (Drifted < S47MidnightOdd::ShotDriftMost && !Away.IsNearlyZero())
-		{
-			const double Step = FMath::Min(S47MidnightOdd::ShotDrift * Dt, S47MidnightOdd::ShotDriftMost - Drifted);
-			At += Away * Step; Drifted += Step; Draw();
-		}
-		if (Visible(At, Tall) && Age < 40.) return;
-		RemoveBody();
-	}
+	// Shot at: gone once unseen (stared at, see MayGo).
+	if (Body.IsValid() && !MayGo(At, Tall, Age)) return;
+	RemoveBody();
 	Finish(TEXT("shot at, gone"));
 }
 
 void FS47MidnightOdd::CameraFrame(const FVector& Mount, const FVector& Aim, double FovDegrees)
 {
-	if (Plan.Guest != EGuest::Hairy || Phase != EPhase::Yard || !Body.IsValid() || !Ctx.M || !Ctx.M->Player) return;
-	const FVector Lens = S47Three::ToUE(Mount), Head = HeadUE(At, S47MidnightOdd::HeightOf(EGuest::Hairy) * .8);
+	if (Phase == EPhase::Off || Phase == EPhase::Done || !Ctx.M || !Ctx.M->Player) return;
+	// Every picture: what it shows counts as seen (Visible) for .6 s.
+	CamLens = S47Three::ToUE(Mount); CamAxis = S47Three::ToUE(Aim) - CamLens; CamFov = FovDegrees; CamAt = Now();
+	if (Plan.Guest != EGuest::Hairy || Phase != EPhase::Yard || !Body.IsValid()) return;
+	const FVector Lens = CamLens, Head = HeadUE(At, S47MidnightOdd::HeightOf(EGuest::Hairy) * .8);
 	FHitResult Block;
-	if (!S47MidnightTurn::InPicture(Lens, S47Three::ToUE(Aim) - Lens, Head, FovDegrees) || FS47MidnightStation::VisibleSurface(Ctx.M, Lens + (Head - Lens).GetSafeNormal() * 50., Head, Block, true)) return;
-	LastRearFrame = Ctx.M->Player->GetWorld()->GetTimeSeconds();
+	if (!S47MidnightTurn::InPicture(Lens, CamAxis, Head, FovDegrees) || FS47MidnightStation::VisibleSurface(Ctx.M, Lens + (Head - Lens).GetSafeNormal() * 50., Head, Block, true)) return;
+	LastRearFrame = CamAt;
 	if (bSeenOnCamera) return;
 	bSeenOnCamera = true; Held = 0.;
 	if (Ctx.Say) Ctx.Say(S47MidnightOddLocal::HairyOnCamera);
@@ -764,7 +828,9 @@ bool FS47MidnightOdd::HoldsQueue() const
 
 bool FS47MidnightOdd::HoldsHunt() const
 {
-	return Plan.Guest == EGuest::Singer && CarId != INDEX_NONE && (Phase == EPhase::Coming || Phase == EPhase::Here || Phase == EPhase::Leaving);
+	// Review 8 Dec: a hard cap (HuntHoldMost of warning in all): the hunt always comes, the closing always follows.
+	return Plan.Guest == EGuest::Singer && CarId != INDEX_NONE && (Phase == EPhase::Coming || Phase == EPhase::Here || Phase == EPhase::Leaving)
+		&& HuntHeld < S47MidnightOdd::HuntHoldMost;
 }
 
 void FS47MidnightOdd::HuntBegins()
@@ -774,6 +840,13 @@ void FS47MidnightOdd::HuntBegins()
 	StopSong(.4);
 	if (CarId != INDEX_NONE && Ctx.Traffic) if (FS47MidnightTraffic* T = Ctx.Traffic()) T->GuestLeave(CarId);
 	if (Plan.Guest == EGuest::Shirt && Deal == EDeal::None) Deal = EDeal::Ignored;
+	// His bill goes with him (the water stays).
+	if (Plan.Guest == EGuest::Shirt && Deal != EDeal::Sold)
+	{
+		if (Bill.IsValid()) Bill->DestroyComponent();
+		if (BillText.IsValid()) BillText->DestroyComponent();
+		Bill.Reset(); BillText.Reset();
+	}
 	Finish(TEXT("the hunt began"));
 }
 
@@ -848,6 +921,26 @@ bool FS47MidnightOdd::Use()
 
 bool FS47MidnightOdd::Shot()
 {
+	const bool bPerson = Plan.Guest == EGuest::Shirt || Plan.Guest == EGuest::Singer;
+	if (bPerson && Phase == EPhase::Here && Body.IsValid() && Ctx.AimHits && Ctx.AimHits(At, S47MidnightOdd::HeightOf(Plan.Guest)))
+	{
+		// Review 8 Dec: the small one and the singer are never hunters and never killed: no blood, no body; not hurt, he goes at the
+		// next look away (no sale, no tip) and the closing sheet says a shot was fired near a customer.
+		if (Plan.Guest == EGuest::Shirt)
+		{
+			Deal = EDeal::Shot;
+			if (Ctx.Say) Ctx.Say(S47MidnightOddLocal::ShirtShot);
+		}
+		else
+		{
+			bSingerShot = true;
+			StopSong(.3);
+			if (Ctx.Say) Ctx.Say(S47MidnightOddLocal::SingerShot);
+		}
+		UE_LOG(LogS47MidnightOdd, Display, TEXT("S47 Midnight: odd %s shot at, unhurt, he goes at the next look away"), S47MidnightOdd::GuestId(Plan.Guest));
+		Phase = EPhase::Leaving; Age = 0.;
+		return true;
+	}
 	if (Plan.Guest != EGuest::Hairy || !Body.IsValid() || (Phase != EPhase::Yard && Phase != EPhase::Bin) || !Ctx.AimHits) return false;
 	if (!Ctx.AimHits(At, S47MidnightOdd::HeightOf(EGuest::Hairy))) return false;
 	bShotAt = true; bSpook = true;
@@ -889,13 +982,16 @@ TArray<FString> FS47MidnightOdd::ReportLines() const
 	case EGuest::Shirt:
 		if (Deal == EDeal::Sold) Lines.Add(S47MidnightOddLocal::ReportSold);
 		else if (Deal == EDeal::Refused) Lines.Add(S47MidnightOddLocal::ReportRefused);
+		else if (Deal == EDeal::Shot) Lines.Add(S47MidnightOddLocal::ReportShirtShot);
 		else Lines.Add(S47MidnightOddLocal::ReportIgnored);
 		break;
 	case EGuest::Singer:
-		if (bTipTaken) Lines.Add(S47MidnightOddLocal::ReportTip);
+		if (bSingerShot) Lines.Add(S47MidnightOddLocal::ReportSingerShot);
+		else if (bTipTaken) Lines.Add(S47MidnightOddLocal::ReportTip);
 		else if (bTipLeft) Lines.Add(S47MidnightOddLocal::ReportTipLeft);
 		break;
 	case EGuest::Hairy:
+		if (!bTipped) Lines.Add(S47MidnightOddLocal::ReportTread);
 		if (bTipped) Lines.Add(S47MidnightOddLocal::ReportYard);
 		if (bTipped) Lines.Add(PilesLeft > 0 ? S47MidnightOddLocal::ReportSpill : S47MidnightOddLocal::ReportPicked);
 		if (bShotAt && bSpookLeft) Lines.Add(S47MidnightOddLocal::ReportShot);
