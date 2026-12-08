@@ -1,0 +1,842 @@
+{
+ "_comment": "Boelge 5 (8. des 2026): stempelur, kort og kortstativ til personalrommet. Laget av build_time_clock.py; tallene er lest tilbake fra FBX. Ikke koblet inn ennaa: integrasjonsagenten leser denne. Settes bare inn i Night Shift, bak bryter.",
+ "name": "time_clock",
+ "cvar": "s47.look.GasModels.TimeClock",
+ "unreal_folder": "/Game/CalicheService/Lift/TimeClock",
+ "source": "Tools/calicheservice/lift/time_clock/build_time_clock.py (trykkark: paint_clock.py, maal: clock_spec.py)",
+ "import": "Tools/calicheservice/lift/time_clock/import_time_clock.py (ikke kjoert)",
+ "exports_dir": "~/scratch-bm/night-20261207/lift/time_clock/out",
+ "units": "FBX i meter (FBX_SCALE_UNITS). Blender (x,y,z) m -> UE (x,-y,z) cm med import_recipe.import_mesh.",
+ "axes": {
+  "blender": "x = hoeyre sett forfra, veggen er planet y = 0, fronten vender mot -y, z = opp",
+  "unreal_local": "X = hoeyre sett forfra, fronten vender mot +Y (veggen i Y = 0), Z = opp",
+  "placing": "Sett posisjon etter pivot (ikke Prop()). Roter om Z saa lokal +Y peker ut fra veggen. Delene under staar i urets ramme: fest dem som barn av uret (AttachToComponent) med de lokale tallene."
+ },
+ "parts": [
+  {
+   "mesh": "SM_CalicheLift_TimeClock",
+   "file": "SM_CalicheLift_TimeClock.fbx",
+   "lod1_file": "SM_CalicheLift_TimeClock_LOD1.fbx",
+   "material_slots": [
+    "M_CalicheLift_TimeClock"
+   ],
+   "pivot": "i veggplanet rett bak urskivas sentrum (kassen 0,260 x 0,360 x 0,165; skivas sentrum 0,130 under toppen)",
+   "bounds_local_m": [
+    [
+     -0.142,
+     -0.177,
+     -0.246
+    ],
+    [
+     0.142,
+     0.0,
+     0.148
+    ]
+   ],
+   "lod_triangles": [
+    2142,
+    749
+   ],
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_ClockHandHour",
+   "file": "SM_CalicheLift_ClockHandHour.fbx",
+   "lod1_file": null,
+   "material_slots": [
+    "M_CalicheLift_TimeClock"
+   ],
+   "pivot": "akselen (viserens dreiepunkt); viseren peker rett opp (+Z) i hvilestilling",
+   "bounds_local_m": [
+    [
+     -0.0072,
+     -0.0008,
+     -0.013
+    ],
+    [
+     0.0072,
+     0.0004,
+     0.05
+    ]
+   ],
+   "lod_triangles": [
+    54
+   ],
+   "moves": true
+  },
+  {
+   "mesh": "SM_CalicheLift_ClockHandMinute",
+   "file": "SM_CalicheLift_ClockHandMinute.fbx",
+   "lod1_file": null,
+   "material_slots": [
+    "M_CalicheLift_TimeClock"
+   ],
+   "pivot": "akselen; viseren peker rett opp (+Z); navkapselen foelger med",
+   "bounds_local_m": [
+    [
+     -0.0056,
+     -0.0022,
+     -0.017
+    ],
+    [
+     0.0056,
+     0.0004,
+     0.077
+    ]
+   ],
+   "lod_triangles": [
+    78
+   ],
+   "moves": true
+  },
+  {
+   "mesh": "SM_CalicheLift_TimeClockLever",
+   "file": "SM_CalicheLift_TimeClockLever.fbx",
+   "lod1_file": "SM_CalicheLift_TimeClockLever_LOD1.fbx",
+   "material_slots": [
+    "M_CalicheLift_TimeClock"
+   ],
+   "pivot": "akselen i kassens hoeyre side; armen peker rett fram (Blender -y, Unreal +Y) i mesh-rammen",
+   "bounds_local_m": [
+    [
+     -0.0049,
+     -0.128,
+     -0.0139
+    ],
+    [
+     0.0229,
+     0.011,
+     0.0139
+    ]
+   ],
+   "lod_triangles": [
+    734,
+    256
+   ],
+   "moves": true
+  },
+  {
+   "mesh": "SM_CalicheLift_TimeCard",
+   "file": "SM_CalicheLift_TimeCard.fbx",
+   "lod1_file": null,
+   "material_slots": [
+    "M_CalicheLift_TimeClock"
+   ],
+   "pivot": "kortets underkant, midt i bredden og tykkelsen; kortet staar loddrett, trykket vender mot -y (Unreal +Y)",
+   "bounds_local_m": [
+    [
+     -0.043,
+     -0.0002,
+     0.0
+    ],
+    [
+     0.043,
+     0.0002,
+     0.229
+    ]
+   ],
+   "lod_triangles": [
+    16
+   ],
+   "moves": true
+  },
+  {
+   "mesh": "SM_CalicheLift_TimeCardUsed",
+   "file": "SM_CalicheLift_TimeCardUsed.fbx",
+   "lod1_file": null,
+   "material_slots": [
+    "M_CalicheLift_TimeClock"
+   ],
+   "pivot": "som TimeCard",
+   "bounds_local_m": [
+    [
+     -0.043,
+     -0.0002,
+     0.0
+    ],
+    [
+     0.043,
+     0.0002,
+     0.229
+    ]
+   ],
+   "lod_triangles": [
+    16
+   ],
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_CardRack",
+   "file": "SM_CalicheLift_CardRack.fbx",
+   "lod1_file": "SM_CalicheLift_CardRack_LOD1.fbx",
+   "material_slots": [
+    "M_CalicheLift_TimeClock"
+   ],
+   "pivot": "i veggplanet, midt i bredden, stativets underkant",
+   "bounds_local_m": [
+    [
+     -0.056,
+     -0.0377,
+     -0.0
+    ],
+    [
+     0.056,
+     0.0,
+     0.8
+    ]
+   ],
+   "lod_triangles": [
+    550,
+    192
+   ],
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_CardRackCards",
+   "file": "SM_CalicheLift_CardRackCards.fbx",
+   "lod1_file": null,
+   "material_slots": [
+    "M_CalicheLift_TimeClock"
+   ],
+   "pivot": "samme ramme som CardRack (settes i samme transform)",
+   "bounds_local_m": [
+    [
+     -0.043,
+     -0.0219,
+     0.238
+    ],
+    [
+     0.043,
+     -0.0074,
+     0.7526
+    ]
+   ],
+   "lod_triangles": [
+    140
+   ],
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_TimeClockGlass",
+   "file": "SM_CalicheLift_TimeClockGlass.fbx",
+   "lod1_file": null,
+   "material_slots": [
+    "M_CalicheLift_ClockGlass"
+   ],
+   "pivot": "samme ramme som TimeClock (settes i samme transform)",
+   "bounds_local_m": [
+    [
+     -0.0878,
+     -0.1773,
+     -0.0878
+    ],
+    [
+     0.0878,
+     -0.175,
+     0.0878
+    ]
+   ],
+   "lod_triangles": [
+    158
+   ],
+   "moves": false
+  }
+ ],
+ "textures": {
+  "BC": "T_CalicheLift_TimeClock_BC.png",
+  "N": "T_CalicheLift_TimeClock_N.png",
+  "N_DX": "T_CalicheLift_TimeClock_N_DX.png",
+  "R": "T_CalicheLift_TimeClock_R.png",
+  "M": "T_CalicheLift_TimeClock_M.png",
+  "size": 2048,
+  "px_per_m": 998.6,
+  "px_per_m_print": 2396.7,
+  "uv_overlap_fraction": 0.0,
+  "atlas_coverage": 0.566
+ },
+ "triangles": {
+  "lod0_total": 3888,
+  "lod1_total": 1659,
+  "budget_lod0": 12000
+ },
+ "mounting": {
+  "clock_pivot_height_over_floor_m": 1.45,
+  "clock": "pivot = urskivas sentrum 1,45 over gulvet. Kassen gaar fra 1,22 til 1,58, kortspaltens kant 1,598. Bakplata er 0,284 x 0,392.",
+  "rack": "stativets pivot (underkant) 1,02 over gulvet, 0,30 til hoeyre for urets pivot (0,114 luft mellom). Stativet er 0,800 hoyt: spor 1 (oeverst) i 1,77, spor 20 i 1,28. Kan ogsaa staa til venstre; stativet er symmetrisk.",
+  "room": "ROM.md: skaprekkas soerende mot soeraapningen, (7969.28, 2081.7), urskiva 1,45 over verkstedgulvet 6,158 (tre-verden Y 7,608). Uret trenger 0,29 m bredde og stativet 0,12; skapenden er 0,45 bred, saa stativet maa over paa veggen ved siden av eller begge maa paa en vegg. Ikke maalt mot rommet av modellagenten."
+ },
+ "clock_face": {
+  "dial_radius_m": 0.087,
+  "hour_hand": {
+   "mesh": "SM_CalicheLift_ClockHandHour",
+   "local_blender_m": [
+    0,
+    -0.1685,
+    0
+   ],
+   "local_unreal_cm": [
+    0,
+    16.85,
+    0
+   ],
+   "length_m": 0.05
+  },
+  "minute_hand": {
+   "mesh": "SM_CalicheLift_ClockHandMinute",
+   "local_blender_m": [
+    0,
+    -0.171,
+    0
+   ],
+   "local_unreal_cm": [
+    0,
+    17.1,
+    0
+   ],
+   "length_m": 0.077
+  },
+  "rotation": "Viserne ligger i urets XZ-plan og dreier om lokal Y (aksen ut av skiva). Vinkel med klokka sett forfra: time = (h mod 12 + min/60) * 30, minutt = min * 6 grader. Viserspissen skal havne i (sin v, 0, cos v) i urets lokale ramme. I Blender er det rotasjon +v om +y. I Unreal: FRotator(Pitch = -v, 0, 0) etter utledning (FRotator-pitch loefter +X mot +Z); bruk FQuat(FVector::YAxisVector, ...) eller kontroller mot spissformelen for vinkler over 90 grader. IKKE proevd i motoren.",
+  "glass": {
+   "mesh": "SM_CalicheLift_TimeClockGlass",
+   "slot": "M_CalicheLift_ClockGlass",
+   "note": "valgfritt; gjennomskinnelig, samme transform som uret. Uten glasset staar viserne aapent bak kromringen."
+  },
+  "no_second_hand": true
+ },
+ "lever": {
+  "mesh": "SM_CalicheLift_TimeClockLever",
+  "local_blender_m": [
+   0.13,
+   -0.085,
+   -0.11
+  ],
+  "local_unreal_cm": [
+   13.0,
+   8.5,
+   -11.0
+  ],
+  "axis": "lokal X (akselen gaar ut av hoeyre side)",
+  "rest_deg": -25.0,
+  "pulled_deg": 30.0,
+  "rotation": "Vinklene er Blender-rotasjon om +x: negativ = knotten opp. Hvile: knotten 25 grader over vannrett. Trukket: 30 grader under. I Unreal er y speilet, saa fortegnet snur (Roll = -vinkel etter utledning; IKKE proevd). Kontroller mot knottens sentrum under.",
+  "knob_centre_rest_blender_m": [
+   0.139,
+   -0.1883,
+   -0.0618
+  ],
+  "knob_centre_rest_unreal_cm": [
+   13.9,
+   18.832,
+   -6.182
+  ],
+  "knob_centre_pulled_blender_m": [
+   0.139,
+   -0.1837,
+   -0.167
+  ],
+  "knob_centre_pulled_unreal_cm": [
+   13.9,
+   18.373,
+   -16.7
+  ],
+  "suggested_timing_s": {
+   "down": 0.18,
+   "hold": 0.1,
+   "up": 0.35
+  }
+ },
+ "card_slot": {
+  "throat_centre_blender_m": [
+   0,
+   -0.085,
+   0.148
+  ],
+  "throat_centre_unreal_cm": [
+   0,
+   8.5,
+   14.8
+  ],
+  "opening_m": [
+   0.094,
+   0.006
+  ],
+  "card_start_blender_m": [
+   0,
+   -0.085,
+   0.16799999999999998
+  ],
+  "card_start_unreal_cm": [
+   0,
+   8.5,
+   16.8
+  ],
+  "card_punched_blender_m": [
+   0,
+   -0.085,
+   0.03
+  ],
+  "card_punched_unreal_cm": [
+   0,
+   8.5,
+   3.0
+  ],
+  "rule": "Kortets pivot er underkanten. Kortet staar loddrett uten rotasjon i urets ramme (trykket ut mot spilleren) og foeres rett ned fra start til punched (0,138 m). I bunnen stikker 0,111 m av kortet opp over spalten. Spalten er malt moerk, ikke et hull: kortet gaar gjennom toppflaten, og delen under er skjult inne i kassen."
+ },
+ "selector": {
+  "knob_local_blender_m": [
+   -0.0775,
+   -0.165,
+   -0.16
+  ],
+  "positions": 6,
+  "step_m": 0.025,
+  "note": "Knotten er en del av urets mesh og staar i foerste IN. Beveger seg ikke (ingen egen mesh)."
+ },
+ "key_lock": {
+  "local_blender_m": [
+   0.092,
+   -0.165,
+   -0.16
+  ],
+  "note": "del av urets mesh; pynt, eller et sted aa bruke en noekkel senere"
+ },
+ "cards": {
+  "size_m": [
+   0.086,
+   0.229,
+   0.0004
+  ],
+  "player": "SM_CalicheLift_TimeCard",
+  "player_note": "Blankt skjema. Navn og nummer legges paa med TextRender eller en decal i feltet NAME: 22..80 mm fra venstre kant, 3..9,5 mm under overkanten (det som synes i stativet). Merknadene fra G-05/G-06 kan staa i ukeradene (fra 36 mm under overkanten, 22 mm per dag).",
+  "used": "SM_CalicheLift_TimeCardUsed",
+  "used_note": "Samme kort med R. ORTEGA nr. 03 og tre netter stemplet. Til pynt (paa bordet, i hylla), eller som spillerens kort etter foerste natt.",
+  "in_rack_static": "SM_CalicheLift_CardRackCards",
+  "in_rack_static_note": "Sju kort som ett statisk mesh i stativets ramme: spor 1 R. ORTEGA, spor 2 B. WHITLOCK, spor 3 T. SANDOVAL, spor 5 J. PRUITT, spor 6 L. BACA, spor 9 E. KOWALSKI, spor 12 M. TRUJILLO. Spor 9 (E. KOWALSKI) er strooket og stemplet NO SHOW. Bare de oeverste 50 mm har eget trykk; resten er skjult."
+ },
+ "rack": {
+  "mesh": "SM_CalicheLift_CardRack",
+  "slots": 20,
+  "pitch_m": 0.026,
+  "card_tilt_deg": 3.521,
+  "player_slot": 4,
+  "player_slot_index": 3,
+  "tilt_rule": "Kortets topp heller 3.52 grader ut fra veggen. Blender: rotasjon +3.52 om +x. Unreal: kortets opp-vektor skal bli (0, sin, cos) = (0, 0.0614, 0.9981) i stativets ramme (Roll etter utledning -3.52; IKKE proevd).",
+  "slot_poses": [
+   {
+    "slot": 1,
+    "index": 0,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.524
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     52.4
+    ],
+    "dressed": "R. ORTEGA"
+   },
+   {
+    "slot": 2,
+    "index": 1,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.498
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     49.8
+    ],
+    "dressed": "B. WHITLOCK"
+   },
+   {
+    "slot": 3,
+    "index": 2,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.472
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     47.2
+    ],
+    "dressed": "T. SANDOVAL"
+   },
+   {
+    "slot": 4,
+    "index": 3,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.446
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     44.6
+    ],
+    "dressed": null
+   },
+   {
+    "slot": 5,
+    "index": 4,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.42
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     42.0
+    ],
+    "dressed": "J. PRUITT"
+   },
+   {
+    "slot": 6,
+    "index": 5,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.394
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     39.4
+    ],
+    "dressed": "L. BACA"
+   },
+   {
+    "slot": 7,
+    "index": 6,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.368
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     36.8
+    ],
+    "dressed": null
+   },
+   {
+    "slot": 8,
+    "index": 7,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.342
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     34.2
+    ],
+    "dressed": null
+   },
+   {
+    "slot": 9,
+    "index": 8,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.316
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     31.6
+    ],
+    "dressed": "E. KOWALSKI"
+   },
+   {
+    "slot": 10,
+    "index": 9,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.29
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     29.0
+    ],
+    "dressed": null
+   },
+   {
+    "slot": 11,
+    "index": 10,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.264
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     26.4
+    ],
+    "dressed": null
+   },
+   {
+    "slot": 12,
+    "index": 11,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.238
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     23.8
+    ],
+    "dressed": "M. TRUJILLO"
+   },
+   {
+    "slot": 13,
+    "index": 12,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.212
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     21.2
+    ],
+    "dressed": null
+   },
+   {
+    "slot": 14,
+    "index": 13,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.186
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     18.6
+    ],
+    "dressed": null
+   },
+   {
+    "slot": 15,
+    "index": 14,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.16
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     16.0
+    ],
+    "dressed": null
+   },
+   {
+    "slot": 16,
+    "index": 15,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.134
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     13.4
+    ],
+    "dressed": null
+   },
+   {
+    "slot": 17,
+    "index": 16,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.108
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     10.8
+    ],
+    "dressed": null
+   },
+   {
+    "slot": 18,
+    "index": 17,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.082
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     8.2
+    ],
+    "dressed": null
+   },
+   {
+    "slot": 19,
+    "index": 18,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.056
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     5.6
+    ],
+    "dressed": null
+   },
+   {
+    "slot": 20,
+    "index": 19,
+    "card_pivot_blender_m": [
+     0.0,
+     -0.00763,
+     0.03
+    ],
+    "card_pivot_unreal_cm": [
+     0.0,
+     0.763,
+     3.0
+    ],
+    "dressed": null
+   }
+  ],
+  "take_card": "Spilleren tar kortet rett opp langs kortets egen retning (0,10 m) og ut. 0,028 m av kortet synes over leppa; kortet foran dekker resten."
+ },
+ "collision": {
+  "clock_box_blender_m": [
+   [
+    -0.13,
+    -0.165,
+    -0.23
+   ],
+   [
+    0.13,
+    0,
+    0.148
+   ]
+  ],
+  "rack_box_blender_m": [
+   [
+    -0.056,
+    -0.036000000000000004,
+    0
+   ],
+   [
+    0.056,
+    0,
+    0.8
+   ]
+  ],
+  "note": "Ingen UCX i FBX. Uret stikker 0,165 ut i 1,22..1,60 m hoyde: gi det en enkel boks (over) for spiller og sporing, eller bare sporing hvis det staar i en gangvei. Stativet (0,036 dypt) trenger bare sporing. Viser, spak og kort: NoCollision."
+ },
+ "interaction": "Forslag: (1) spilleren ser paa stativet og tar kortet i spor 4; (2) ser paa uret: kortet foeres ned i spalten; (3) spaken gaar ned og opp, lyd; (4) kortet opp igjen og tilbake i stativet. Viserne settes fra spillklokka hvert minutt.",
+ "strip": [],
+ "strip_note": "Ingenting fjernes fra stasjonsnettet. Uret finnes ikke i dag (stemplingen er et kort paa skjermen).",
+ "printed_text": [
+  " 7 01A",
+  " 7 03A",
+  " 7 12A",
+  "03",
+  "05",
+  "08",
+  "1",
+  "1   SET POINTER TO  IN  OR  OUT",
+  "10",
+  "10 55P",
+  "10 58P",
+  "11",
+  "11 02P",
+  "115 V   60 CY   12 W",
+  "12",
+  "13",
+  "14",
+  "15",
+  "16",
+  "17",
+  "18",
+  "19",
+  "2",
+  "2   DROP CARD IN SLOT - PRINTED SIDE OUT",
+  "20",
+  "3",
+  "3   PULL LEVER DOWN ONCE",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "9",
+  "AFTERNOON",
+  "ASSET  No.  0112",
+  "B. WHITLOCK",
+  "CALICHE SERVICE",
+  "CARD IN RACK = YOU ARE NOT HERE",
+  "DAY",
+  "DO NOT FOLD OR BEND",
+  "DO NOT REMOVE",
+  "E. KOWALSKI",
+  "ELECTRIC TIME RECORDER",
+  "EXTRA",
+  "F",
+  "FORM 60-C",
+  "IN",
+  "J. PRUITT",
+  "KEEP CARD IN RACK WHEN NOT IN USE",
+  "L. BACA",
+  "M",
+  "M. TRUJILLO",
+  "MADE IN U.S.A.",
+  "MODEL 60-C    SER. 60-1183",
+  "MORNING",
+  "NAME",
+  "NIGHT CREW",
+  "NO PUNCH  -  NO PAY",
+  "NO SHOW",
+  "No.",
+  "OUT",
+  "OVERTIME HRS",
+  "PAY PERIOD ENDING",
+  "PROPERTY OF",
+  "PULL",
+  "R. ORTEGA",
+  "RATE",
+  "REGULAR HRS",
+  "SA",
+  "SERIES 60",
+  "SU",
+  "T. SANDOVAL",
+  "TALLYMAN",
+  "TALLYMAN TIME RECORDER CO.  DAYTON, OHIO",
+  "TH",
+  "TIME CARD",
+  "TIME RECORDER CO.  ·  DAYTON, OHIO",
+  "TOTAL",
+  "TU",
+  "W"
+ ],
+ "printed_text_note": "Engelsk, oppdiktet merke TALLYMAN (Time Recorder Co., Dayton, Ohio). Kontrollert i paint_clock.py mot de forbudte ordene og sifrene. Stempeltidene paa det brukte kortet er valgt uten sifrene 4 og 7 ved siden av hverandre.",
+ "cvar_note": "MODELS5 integration (Tom 8 Dec: every model behind s47.look.GasModels): was s47.caliche.TimeClock"
+}

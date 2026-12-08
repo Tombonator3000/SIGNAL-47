@@ -1,0 +1,44 @@
+[
+ {
+  "name": "M_CalicheLift_LockersBlue",
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.5,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_LockersBlue_BC.png",
+   "normal": "T_CalicheLift_LockersBlue_N_DX.png",
+   "roughness": "T_CalicheLift_LockersBlue_R.png",
+   "metallic": "T_CalicheLift_LockersBlue_M.png"
+  },
+  "note": "Verkstedblå. Sporet i alle mesh. N_DX fordi import_recipe.material() ikke snur grønn kanal; T_..._N.png er samme kart i OpenGL."
+ },
+ {
+  "name": "M_CalicheLift_LockersGreen",
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.5,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_LockersGreen_BC.png",
+   "normal": "T_CalicheLift_LockersGreen_N_DX.png",
+   "roughness": "T_CalicheLift_LockersGreen_R.png",
+   "metallic": "T_CalicheLift_LockersGreen_M.png"
+  },
+  "note": "Grågrønn for personalrommet. Samme UV; settes av koden på instansene."
+ }
+]

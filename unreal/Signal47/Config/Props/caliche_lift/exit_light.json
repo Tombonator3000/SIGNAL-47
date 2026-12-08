@@ -1,0 +1,384 @@
+{
+ "_comment": "Boelge 5 (8. des 2026): noedlys og EXIT-skilt. Laget av build_exit_light.py; tallene under er lest tilbake fra FBX. Ikke koblet inn ennaa: integrasjonsagenten leser denne. Settes bare inn i Night Shift, bak bryter.",
+ "name": "exit_light",
+ "cvar": "s47.look.GasModels.Emergency",
+ "master_cvar": "s47.look.GasModels",
+ "unreal_folder": "/Game/CalicheService/Lift/ExitLight",
+ "source": "Tools/calicheservice/lift/exit_light/build_exit_light.py (trykkark: paint_exit.py, maal: exit_spec.py)",
+ "import": "Tools/calicheservice/lift/exit_light/import_exit_light.py (ikke kjoert)",
+ "exports_dir": "~/scratch-bm/night-20261207/lift/exit_light/out",
+ "units": "FBX i meter (FBX_SCALE_UNITS). Blender (x,y,z) m -> UE (x,-y,z) cm med import_recipe.import_mesh.",
+ "axes": {
+  "blender": "x = hoeyre sett forfra, veggen er planet y = 0, fronten vender mot -y, z = opp",
+  "unreal_local": "X = hoeyre sett forfra, fronten vender mot +Y (veggen ligger paa -Y-siden, i Y = 0), Z = opp",
+  "placing": "Sett posisjon etter pivot (ikke Prop(), som sentrerer etter bounding box). Roter om Z saa lokal +Y peker ut fra veggen."
+ },
+ "parts": [
+  {
+   "mesh": "SM_CalicheLift_ExitSignWall",
+   "file": "SM_CalicheLift_ExitSignWall.fbx",
+   "lod1_file": "SM_CalicheLift_ExitSignWall_LOD1.fbx",
+   "material_slots": [
+    "M_CalicheLift_ExitLight",
+    "M_ExitFace"
+   ],
+   "pivot": "i veggplanet, midt i skiltkassen (kassen 0,330 x 0,210, 0,070 ut fra veggen)",
+   "bounds_local_m": [
+    [
+     -0.165,
+     -0.07,
+     -0.107
+    ],
+    [
+     0.165,
+     0.0,
+     0.205
+    ]
+   ],
+   "lod_triangles": [
+    628,
+    218
+   ],
+   "collision": "ingen (henger over hodehoyde; NoCollision)",
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_ExitSignCeiling",
+   "file": "SM_CalicheLift_ExitSignCeiling.fbx",
+   "lod1_file": "SM_CalicheLift_ExitSignCeiling_LOD1.fbx",
+   "material_slots": [
+    "M_CalicheLift_ExitLight",
+    "M_ExitFace"
+   ],
+   "pivot": "i himlingsplanet, midt paa dekkplata; skiltet henger under (kassens midte 0,155 under pivot)",
+   "bounds_local_m": [
+    [
+     -0.165,
+     -0.0375,
+     -0.262
+    ],
+    [
+     0.165,
+     0.0375,
+     0.0
+    ]
+   ],
+   "lod_triangles": [
+    804,
+    280
+   ],
+   "collision": "ingen (henger over hodehoyde; NoCollision)",
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_ExitCombo",
+   "file": "SM_CalicheLift_ExitCombo.fbx",
+   "lod1_file": "SM_CalicheLift_ExitCombo_LOD1.fbx",
+   "material_slots": [
+    "M_CalicheLift_ExitLight",
+    "M_ExitFace",
+    "M_Pilot"
+   ],
+   "pivot": "i veggplanet, midt i kassen (0,330 x 0,245, 0,095 ut fra veggen)",
+   "bounds_local_m": [
+    [
+     -0.165,
+     -0.1034,
+     -0.1245
+    ],
+    [
+     0.165,
+     0.0,
+     0.2225
+    ]
+   ],
+   "lod_triangles": [
+    1824,
+    638
+   ],
+   "collision": "ingen (henger over hodehoyde; NoCollision)",
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_EmergencyUnit",
+   "file": "SM_CalicheLift_EmergencyUnit.fbx",
+   "lod1_file": "SM_CalicheLift_EmergencyUnit_LOD1.fbx",
+   "material_slots": [
+    "M_CalicheLift_ExitLight",
+    "M_Pilot"
+   ],
+   "pivot": "i veggplanet, midt i skapet (0,320 x 0,190, 0,115 ut fra veggen)",
+   "bounds_local_m": [
+    [
+     -0.16,
+     -0.1249,
+     -0.095
+    ],
+    [
+     0.1607,
+     0.0,
+     0.195
+    ]
+   ],
+   "lod_triangles": [
+    1890,
+    661
+   ],
+   "collision": "ingen (henger over hodehoyde; NoCollision)",
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_EmergencyHead",
+   "file": "SM_CalicheLift_EmergencyHead.fbx",
+   "lod1_file": "SM_CalicheLift_EmergencyHead_LOD1.fbx",
+   "material_slots": [
+    "M_CalicheLift_ExitLight",
+    "M_LampLens"
+   ],
+   "pivot": "kuleleddets sentrum; lampa peker mot -y (Unreal +Y) i hvilestilling, linsens midte 0,058 over pivot",
+   "bounds_local_m": [
+    [
+     -0.0618,
+     -0.045,
+     -0.008
+    ],
+    [
+     0.0618,
+     0.039,
+     0.1198
+    ]
+   ],
+   "lod_triangles": [
+    1496,
+    523
+   ],
+   "collision": "ingen (henger over hodehoyde; NoCollision)",
+   "moves": true
+  },
+  {
+   "mesh": "SM_CalicheLift_ExitConduit",
+   "file": "SM_CalicheLift_ExitConduit.fbx",
+   "lod1_file": "SM_CalicheLift_ExitConduit_LOD1.fbx",
+   "material_slots": [
+    "M_CalicheLift_ExitLight"
+   ],
+   "pivot": "roerets akse, nederst; roeret gaar 0,500 opp; veggen ligger 0,030 bak aksen (Blender +y, Unreal -Y)",
+   "bounds_local_m": [
+    [
+     -0.0111,
+     -0.0142,
+     0.0
+    ],
+    [
+     0.034,
+     0.03,
+     0.5
+    ]
+   ],
+   "lod_triangles": [
+    374,
+    129
+   ],
+   "collision": "ingen (henger over hodehoyde; NoCollision)",
+   "moves": false
+  }
+ ],
+ "textures": {
+  "BC": "T_CalicheLift_ExitLight_BC.png",
+  "N": "T_CalicheLift_ExitLight_N.png",
+  "N_DX": "T_CalicheLift_ExitLight_N_DX.png",
+  "R": "T_CalicheLift_ExitLight_R.png",
+  "M": "T_CalicheLift_ExitLight_M.png",
+  "size": 2048,
+  "px_per_m": 1175.9,
+  "px_per_m_print": 1763.8,
+  "uv_overlap_fraction": 0.0,
+  "atlas_coverage": 0.498
+ },
+ "triangles": {
+  "lod0_total": 7016,
+  "lod1_total": 2449,
+  "budget_lod0": 12000
+ },
+ "materials": {
+  "M_CalicheLift_ExitLight": "hus, plate, roer, krom, knapp. Ingen lys.",
+  "M_ExitFace": "roed spreder bak bokstavene og den frostede lysspalten i bunnen. Paa naar nettet er paa OG under stroembrudd (batteri).",
+  "M_LampLens": "glasset i lampehodene. Av naar nettet er paa, paa under stroembrudd.",
+  "M_Pilot": "roed ladelampe paa EmergencyUnit og ExitCombo. Paa naar nettet er paa, av under stroembrudd.",
+  "drive": "Alle tre er laget av import_recipe.material(): Emissive = BaseColor-teksturen x vektorparameteren EmissiveFactor. Koden lager en MID per spor (eller per armatur) og setter EmissiveFactor. Fargen ligger i teksturen: bruk noytral faktor (k, k, k), ikke roed. Forslag: M_ExitFace 4 (paa) / 0 (helt doed), M_LampLens 0 / 40 med varm hvit (1, .92, .78), M_Pilot 6 / 0. Slukket leses fortsatt: moerk roed plast bak hvit plate, graatt glass med synlig paere.",
+  "defaults_in_materials_json": "ExitFace lyser (4), Pilot lyser (6), LampLens er moerk (0): riktig for en natt med stroem."
+ },
+ "heads": {
+  "mesh": "SM_CalicheLift_EmergencyHead",
+  "on_EmergencyUnit": {
+   "blender_m": [
+    [
+     -0.095,
+     -0.0575,
+     0.125
+    ],
+    [
+     0.095,
+     -0.0575,
+     0.125
+    ]
+   ],
+   "unreal_cm": [
+    [
+     -9.5,
+     5.75,
+     12.5
+    ],
+    [
+     9.5,
+     5.75,
+     12.5
+    ]
+   ]
+  },
+  "on_ExitCombo": {
+   "blender_m": [
+    [
+     -0.11,
+     -0.0475,
+     0.1525
+    ],
+    [
+     0.11,
+     -0.0475,
+     0.1525
+    ]
+   ],
+   "unreal_cm": [
+    [
+     -11.0,
+     4.75,
+     15.25
+    ],
+    [
+     11.0,
+     4.75,
+     15.25
+    ]
+   ]
+  },
+  "rule": "Ett hode per kule (to per enhet), satt med pivot i kulas sentrum. Lokal +Y (Unreal) er lysretningen. Rett hodet mot EmergencyRoute[i].Target: yaw om Z, saa pitch. Kjeglas kilde: 0,06 foran pivot og 0,058 over (linsens midte).",
+  "limits_deg": "pitch -15 (opp) til 55 (ned), yaw +-70: utenfor dette gaar lampa inn i huset eller veggen",
+  "preview_pose_deg": "pitch 32 ned, yaw 24 utover"
+ },
+ "conduit": {
+  "built_in_stub_m": 0.1,
+  "stub_top_blender_m": {
+   "ExitSignWall": [
+    0,
+    -0.03,
+    0.20500000000000002
+   ],
+   "ExitCombo": [
+    0,
+    -0.03,
+    0.2225
+   ],
+   "EmergencyUnit": [
+    0,
+    -0.03,
+    0.195
+   ]
+  },
+  "piece": "SM_CalicheLift_ExitConduit",
+  "rule": "Valgfritt. Sett roerstykket med pivot i stussens topp og skaler Z saa det naar himlingen (0,5 m i skala 1; klammeret sitter midt paa og taaler skala 0,6 til 2). Uten roerstykket ender stussen 0,10 m over huset."
+ },
+ "mounting": {
+  "door_height_m": 2.03,
+  "ExitSignWall": "over doer: underkant 2,14 over gulvet, pivot 2,245 over gulvet (doer 2,03 + karm 0,07 + 0,04 luft). Midt over doeraapningen.",
+  "ExitSignCeiling": "pivot i himlingen (butikk 8,55 / bakbygg 8,475 i tre-verden); skiltets underkant 0,262 under. Bruk der veggen over doera er for lav eller skiltet skal ses fra to sider (gangen ved STOCK / STAFF).",
+  "ExitCombo": "som veggskiltet, pivot 2,26 over gulvet; hodene rekker 0,285 over pivot. Trenger 2,56 m fri vegghoyde.",
+  "EmergencyUnit": "pivot 2,20 til 2,40 over gulvet (typeskiltet sier minst 7 fot), hodene rekker 0,245 over pivot.",
+  "floors_three_world_y": {
+   "shop": 5.446,
+   "service_bay": 6.158
+  },
+  "suggested_for_emergency_route": [
+   {
+    "route_index": 0,
+    "what": "ExitCombo over inngangsdoera innvendig (erstatter L-01 og ett av L-15-skiltene)",
+    "three_world": [
+     7982.95,
+     7.7059999999999995,
+     2067.2
+    ]
+   },
+   {
+    "route_index": 1,
+    "what": "EmergencyUnit paa nordveggen i salgsgangen, lys mot soer (L-02)",
+    "three_world": [
+     7980.4,
+     7.9,
+     2077.72
+    ]
+   },
+   {
+    "route_index": 2,
+    "what": "ExitSignWall + EmergencyUnit, eller ExitCombo, over trappeaapningen (L-03; det roede lyset i Toms bilde 2)",
+    "three_world": [
+     7975.47,
+     8.05,
+     2077.74
+    ]
+   },
+   {
+    "route_index": 3,
+    "what": "EmergencyUnit paa verkstedets soervegg over loepet, lys mot nord (L-04)",
+    "three_world": [
+     7975.55,
+     8.6,
+     2078.26
+    ]
+   },
+   {
+    "route_index": 4,
+    "what": "EmergencyUnit paa oestveggen over sikringsskapet, hodene ned mot skapet (L-05)",
+    "three_world": [
+     7982.35,
+     8.75,
+     2080.2
+    ]
+   },
+   {
+    "what": "ExitSignWall over mottaksdoera (doer 4) og ved verkstedporten (L-15)",
+    "three_world": "pivot 2,245 over gulvet ved doera; ikke regnet ut her"
+   }
+  ],
+  "note": "Posisjonene er ROM.md sine forslag (L-01..L-05), ikke maalt mot veggene av modellagenten. three_world er pivot; kontroller at pivot ligger i veggflaten og at veggen er minst saa hoy som enheten trenger."
+ },
+ "code_today": "S47MidnightStoreLook.cpp:28..34: fem FEmergencyLamp (Source, Target, Lumens, Reach), hver med en roed kube 9,5 x 4,5 x 2,8 cm. Med bryteren paa skjules kubene, enhetene settes inn, og lyskjeglene flyttes til hodenes linser. Kjeglene, fargen ved stroembrudd og merkene staar.",
+ "strip": [],
+ "strip_note": "Ingenting fjernes fra stasjonsnettet: noedlysene i dag er kodekuber, ikke en del av Toms modell. Gjelder bare Night Shift.",
+ "printed_text": [
+  "120V 60HZ .08A",
+  "2 - 6V 8W SEALED BEAM",
+  "6V 8AH LEAD-CALCIUM",
+  "AND BATTERY LEAD BEFORE SERVICE.",
+  "BATTERY",
+  "BATTERY INSIDE. DISCONNECT A.C.",
+  "BATTERY INSTALLED",
+  "CAUTION",
+  "CHARGE",
+  "EMERGENCY LIGHTING UNIT",
+  "INPUT",
+  "LAMPS",
+  "MAR 12 1982",
+  "MODEL",
+  "MOUNT 7 FT OR MORE ABOVE FLOOR · LISTED 381K",
+  "NEXT DUE  1985",
+  "PUSH TO TEST",
+  "TB-26",
+  "TEST",
+  "TEST 30 SECONDS EVERY MONTH.",
+  "TEST MONTHLY · 6 VOLT SEALED BATTERY · REPLACE LAMPS WITH SAME TYPE",
+  "TRU-BEACON",
+  "TRU-BEACON  SERIES X-6  120V 60HZ  2-20W T6½"
+ ],
+ "printed_text_note": "Engelsk, oppdiktet merke TRU-BEACON. Kontrollert i paint_exit.py mot de forbudte ordene og sifrene.",
+ "paint_over": "Veggmaling (kremgul) er dratt 7 til 15 mm inn paa huset langs veggen paa ExitSignWall, ExitCombo og EmergencyUnit, og langs himlingen paa dekkplata til ExitSignCeiling. Den er bakt i BaseColor og passer best mot lys vegg; mot trepanelet i butikken ser den ut som gammel maling fra foer panelet."
+}

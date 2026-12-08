@@ -26,7 +26,10 @@ class UPrimitiveComponent;
 // parts stay. Walk blocks of a swapped group are enabled with the side that shows.
 namespace S47MidnightDressing
 {
-	enum class EPart : uint8 { Backroom, Emergency, Count };
+	// MODELS5 (8 Dec, wave 5): Lockers (the staff room's row of ten, green, with the hero hide unit; the workshop's bank, blue),
+	// TimeClock (the punch clock, its hands, lever and card, the card racks) and Janitor (the closet's floor sink, shelf and bottles, the
+	// tool rack, mop, broom and wet-floor sign) swap code cubes the same way (s47.look.GasModels.Lockers, .TimeClock, .Janitor)
+	enum class EPart : uint8 { Backroom, Emergency, Lockers, TimeClock, Janitor, Count };
 	const TCHAR* Name(EPart P);
 	/** master x switch, clamped, swap at half (S47CalicheLift::StrengthOf, OnAt) */
 	bool Wanted(EPart P);

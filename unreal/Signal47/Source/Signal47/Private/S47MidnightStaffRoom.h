@@ -63,6 +63,36 @@ namespace S47MidnightStaffRoom
 	TArray<FS47Rect> Rects();
 	// Named anchors: Stand (where the clerk stands, Y the floor) and Aim (the thing, three metres). False for an unknown name.
 	bool Anchor(FName Key, FVector& Stand, FVector& Aim);
+	// MODELS5 (s47.look.GasModels.Lockers / .TimeClock, every mode): the same anchors for a given look (pure): with the modelled row the
+	// end locker is the single hero unit (its front and inside stand at HeroZ), with the modelled clock the clock and its racks sit on the
+	// board's west face (ClockZ, RackInZ, RackOutZ). Anchor() asks this with what shows now (0: today's anchors exactly).
+	bool AnchorFor(FName Key, bool bLockerModel, bool bClockModel, FVector& Stand, FVector& Aim);
+	bool LockersModelShows();
+	bool ClockModelShows();
+	// The modelled row (ten units of 0.36 m from LockersZ0 to RowZ1, the hero unit at the north end) and its hide: the clerk (radius
+	// 0.27) does not fit the hero's 0.357 m, so while inside its walk radius is HeroRadius and its eye the modeller's camera point.
+	inline constexpr double UnitW = .36, UnitPivotX = RowX0 + .225, HeroZ0 = RowZ1 - UnitW, HeroZ = RowZ1 - UnitW * .5;
+	inline constexpr double HeroInsideX = RowX0 + .15, HeroRadius = .12, HeroEye = 1.50, HeroWall = .02, HeroDoorOpenDeg = 105.;
+	// The modelled clock on the board's west face (RowX0), between BoardZ0 and LockersZ0: the clock's dial centre, the IN rack south
+	// of it, the OUT rack north (0.30 m either side, as the modeller's rack offset), the racks' foot over the floor.
+	inline constexpr double ClockZ = 2081.40, ClockUp = 1.45, RackInZ = ClockZ - .30, RackOutZ = ClockZ + .30, RackUp = 1.02;
+	inline constexpr double ClockPlateW = .284, RackW = .112;
+	// The walk blocks for a look: Blocks() (today's row and the double) or, with the modelled row, one block for the board and nine units
+	// and the hero unit's back and two sides (each HeroWall thick)
+	TArray<FBlock> BlocksFor(bool bLockerModel);
+	TArray<FS47Rect> RectsFor(bool bLockerModel);
+	// The clock's hands (pure): clockwise degrees from twelve for a time in hours (0..24), and the hand's turn in the clock's Unreal frame
+	// (about local Y, the axis out of the dial: the tip from straight up to (sin v, 0, cos v)); the lever's turn about local X for the
+	// modeller's Blender angle (rest -25, pulled 30); the punch's legs (0 rack to throat, 1 down into the slot, 2 up out of it, 3 to the
+	// other rack, 4 done) and the lever (degrees, Blender) at T seconds after the punch.
+	void ClockHandAngles(double Hours, double& HourDeg, double& MinuteDeg);
+	FQuat ClockHandQuat(double ClockwiseDeg);
+	FQuat ClockLeverQuat(double BlenderDeg);
+	void PunchPose(double T, int32& Leg, double& K, double& LeverDeg);
+	inline constexpr double PunchSeconds = 1.60;
+	// The hands (every mode: the game's time; called from the reading hook and the Night Shift step) and the punch's motion
+	void StepClock(class US47Main* M);
+	void StartPunch(bool bToIn);
 	const TArray<FName>& AnchorNames();
 	// The parts room's west wall with the window cut out: pieces (Z0, Z1, Bottom, Top), from the footing to the coping.
 	struct FWallPiece { double Z0, Z1, Bottom, Top; };
@@ -203,4 +233,7 @@ private:
 	int32 HunterPhase = 0, HunterChecks = 0;
 	double HunterClock = 0.;
 	bool bHunterTried = false, bHunterSeen = false;
+	// MODELS5: in the modelled hero unit (the walk radius and eye given back on the way out)
+	bool bInHero = false;
+	double SavedRadius = .27, SavedEye = 1.62;
 };

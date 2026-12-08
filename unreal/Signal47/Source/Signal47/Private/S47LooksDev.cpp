@@ -124,6 +124,15 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
      S47CalicheLift::EObject::Goods, TEXT("Gas station goods: the counts as units on the shelves."), TEXT("Gas station goods: the baked goods as before.") },
    { TEXT("Gas models pumps"), TEXT("Gas station pump island: on / off"), TEXT("the modelled pump island, dispensers (the second DIESEL), hoses, nozzles and kit, or the station's own (s47.look.GasModels.Pumps 1/0; the REGULAR pump not beside Freeform's own); nothing saved"),
      S47CalicheLift::EObject::Pumps, TEXT("Gas station pumps: modelled."), TEXT("Gas station pumps: the station's own.") },
+   // MODELS5 (wave 5, 8 Dec): every mode
+   { TEXT("Gas models car lift"), TEXT("Gas station car lift: on / off"), TEXT("the service bay's modelled two-post lift (columns, carriages, rams, arms, overhead, power unit), on some nights and days with a car raised on it, or the station's own blue lift (s47.look.GasModels.CarLift 1/0; on the stripped station only); nothing saved"),
+     S47CalicheLift::EObject::CarLift, TEXT("Gas station car lift: modelled."), TEXT("Gas station car lift: the station's own.") },
+   { TEXT("Gas models soda machine"), TEXT("Gas station soda machine: on / off"), TEXT("the forecourt's modelled soda machine with its lit panel on the shop's power, or the station's own red box (s47.look.GasModels.SodaMachine 1/0; on the stripped station only); nothing saved"),
+     S47CalicheLift::EObject::SodaMachine, TEXT("Gas station soda machine: modelled."), TEXT("Gas station soda machine: the station's own box.") },
+   { TEXT("Gas models shop kit"), TEXT("Gas station extinguisher and bucket: on / off"), TEXT("the shop's modelled extinguisher on its bracket, FIRE EXTINGUISHER sign and mop bucket with wringer by the stair, or the station's own (s47.look.GasModels.ShopKit 1/0; on the stripped station only); nothing saved"),
+     S47CalicheLift::EObject::ShopKit, TEXT("Gas station shop kit: modelled."), TEXT("Gas station shop kit: the station's own.") },
+   { TEXT("Gas models ice box"), TEXT("Gas station ice box: on / off"), TEXT("an outdoor ice box on the shop's front wall by the night window, its doors opened with a use, or none as before (s47.look.GasModels.IceBox 1/0); nothing saved"),
+     S47CalicheLift::EObject::IceBox, TEXT("Gas station ice box: standing by the night window."), TEXT("Gas station ice box: none, as before.") },
   };
   for (const FGasModel& G : GasModels)
    E.AddFreeform(G.Label, G.Title, G.Note, [this, &G]
@@ -143,6 +152,24 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
   const bool bOn = S47MidnightDressing::Toggle(S47MidnightDressing::EPart::Emergency);
   Tell(true, bOn ? TEXT("Gas station emergency lights: wall units.") : TEXT("Gas station emergency lights: the red cubes as d319."), 4);
  });
+ // MODELS5 (wave 5, 8 Dec): the staff room's lockers and clock, the closet's kit (every mode; each times s47.look.GasModels; live; nothing saved)
+ {
+  struct FDressModel { const TCHAR* Label; const TCHAR* Title; const TCHAR* Note; S47MidnightDressing::EPart Part; const TCHAR* On; const TCHAR* Off; };
+  static const FDressModel DressModels[] = {
+   { TEXT("Gas models lockers"), TEXT("Gas station lockers: on / off"), TEXT("the staff room's row of ten modelled steel lockers in green with the hero hide unit and the workshop's bank in blue, or the code-built lockers and the cube bank (s47.look.GasModels.Lockers 1/0); nothing saved"),
+     S47MidnightDressing::EPart::Lockers, TEXT("Gas station lockers: modelled."), TEXT("Gas station lockers: as before.") },
+   { TEXT("Gas models time clock"), TEXT("Gas station time clock: on / off"), TEXT("the staff room's modelled punch clock (hands on the game's time, the lever and card on a punch) and its card racks, or the code-built clock board (s47.look.GasModels.TimeClock 1/0); nothing saved"),
+     S47MidnightDressing::EPart::TimeClock, TEXT("Gas station time clock: modelled."), TEXT("Gas station time clock: as before.") },
+   { TEXT("Gas models janitor"), TEXT("Gas station janitor closet: on / off"), TEXT("the janitor closet's modelled floor sink, supply shelf and bottles, tool rack, mop, push broom and wet-floor sign, or the closet's cubes (s47.look.GasModels.Janitor 1/0); nothing saved"),
+     S47MidnightDressing::EPart::Janitor, TEXT("Gas station janitor closet: modelled."), TEXT("Gas station janitor closet: as before.") },
+  };
+  for (const FDressModel& G : DressModels)
+   E.AddFreeform(G.Label, G.Title, G.Note, [this, &G]
+   {
+    const bool bOn = S47MidnightDressing::Toggle(G.Part);
+    Tell(true, bOn ? G.On : G.Off, 4);
+   });
+ }
  E.AddFreeform(TEXT("Gas window"), TEXT("Gas station night window: on / off"), TEXT("at night the shop's window and door glass faintly reflect the tubes and shelves over the dark forecourt, or plain dark glass as before (s47.look.GasPhoto.Window 1/0, under s47.look.GasPhoto; off by day and at a power cut); nothing saved"), [this]
  {
   const bool bOn = S47StationWindow::Toggle();

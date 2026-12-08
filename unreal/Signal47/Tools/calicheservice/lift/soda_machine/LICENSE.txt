@@ -1,0 +1,23 @@
+Brusautomaten ved kassevinduet (soda_machine), Caliche Night Shift, SIGNAL / 47
+==============================================================================
+
+Alt i denne mappa og alle utdata (FBX, PNG-kart, .blend) er eget arbeid for prosjektet, laget 8. desember 2026
+med soda_spec.py (geometri), paint_soda.py (kart) og lift_blender.py (Blender 5.2.2). Samme vilkaar som resten av repoet.
+
+Geometri: bygget fra tall i soda_spec.py med liftkit.py. Ingen modell utenfra er brukt, heller ikke som form.
+Teksturer: malt prosedyrisk i numpy (liftpaint.py). Ingen nedlastede teksturer, ingen fotokilder, ingen Poly Haven-
+  eller ambientCG-filer er tatt inn.
+Tekst i kartene: rasterisert med systemets skrifter, som ikke ligger i repoet:
+  Liberation Sans / Sans Narrow / Serif (/usr/share/fonts/truetype/liberation/, SIL Open Font License 1.1,
+  https://github.com/liberationfonts/liberation-fonts/blob/main/LICENSE). OFL tillater fri bruk av skriften til bilder.
+Merkenavn: FIZZ COLA, LIME RICKY, SUNNY, DR. PECOS og OLD CORRAL er prosjektets egne oppdiktede merker
+  (~/Assets/signal47-free/own/gas_station/src/gs_labels.py). FIZZ BOTTLING CO., Caliche High Roadrunners og
+  telefonnummeret 555-0126 er oppdiktet. Ingen ekte varemerker, ingen ekte logoer.
+
+Referanser som bare er sett paa (ikke kopiert, ikke brukt som kilde):
+  ~/scratch-bm/play-20261208/tom/1-isboks-ute.jpg og capture-20261208-085805/ute-isboks-naa.png (spillet selv)
+  ~/Assets/signal47-free/own/gas_station/src/gas_station.py:641..656 (Toms egen stasjon: maal og plass)
+Formen er den allmenne staaende boksautomaten fra 1970- og 80-tallet (lysskilt, valgsoeyle, uttak nederst), tegnet etter
+hukommelsen. Ingen bestemt produsents modell er etterlignet.
+
+Ingenting fra andre spill. Ingenting fra kjoepte biblioteker (CosmosShop, Fab, Ultimate SFX).

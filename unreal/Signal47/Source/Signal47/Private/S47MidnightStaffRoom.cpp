@@ -2,6 +2,9 @@
 #include "S47MidnightHide.h"
 #include "S47MidnightCounter.h"
 #include "S47MidnightLocals40.h" // D320: the self-test holds the eight
+#include "S47MidnightDressing.h" // MODELS5: .Lockers and .TimeClock swap the room's cubes
+#include "S47MidnightShift.h"
+#include "S47Sneak.h"
 #include "S47MidnightStation.h"
 #include "S47MidnightShift.h"
 #include "S47CaseFieldTest.h"
@@ -18,7 +21,11 @@
 #include "S47Web.h"
 #include "S47World.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
 #include "Dom/JsonObject.h"
+#include "HAL/PlatformTime.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
@@ -96,11 +103,22 @@ namespace S47MidnightStaffRoomLocal // (D320: named, not anonymous: in a unity b
 	constexpr int32 ClockSpot = 2;
 
 	// The room as built (one at a time: the back rooms of the mode being played) and the gameplay's per-step flags.
+	// MODELS5: the modelled lockers and clock (each its own swap against the room's cubes, live with its switch)
+	struct FModelState
+	{
+		TUniquePtr<S47MidnightDressing::FSwap> Lockers, Clock;
+		TWeakObjectPtr<UStaticMeshComponent> HeroDoor, ClockBody, HandHour, HandMinute, Lever, Card, RackIn, RackOut;
+		double ShownHours = -1.;
+		double PunchAt = -1.; // FPlatformTime seconds of the punch's start (-1: none moving)
+		bool bPunchToIn = false, bCardIn = false;
+		double PunchedInAt = -1.;
+	};
 	struct FRoomState
 	{
 		FHandles H;
 		bool bReadingBlocked = false, bHandsBusy = false;
 		int32 Reads = 0;
+		FModelState Model;
 	};
 	FRoomState RoomState;
 	FS47MidnightStaffRoom* ActiveRoom = nullptr;
@@ -277,14 +295,164 @@ TArray<FS47Rect> S47MidnightStaffRoom::Rects()
 	return Out;
 }
 
-bool S47MidnightStaffRoom::Anchor(FName Key, FVector& Stand, FVector& Aim)
+TArray<S47MidnightStaffRoom::FBlock> S47MidnightStaffRoom::BlocksFor(bool bLockerModel)
+{
+	TArray<FBlock> Out = Blocks();
+	if (!bLockerModel) return Out;
+	// MODELS5: the modelled row stands where today's board, singles and double stand (BoardZ0..RowZ1, RowX0..RowX1): the board and the
+	// nine fixed units one block, the hero unit hollow (its back and sides), so its inside stand is clear by HeroRadius
+	Out.RemoveAll([](const FBlock& B) { const FString Id(B.Id); return Id == TEXT("lockers") || Id.StartsWith(TEXT("locker-")); });
+	Out.Insert({ { RowX0, RowX1, BoardZ0, HeroZ0, TEXT("lockers-model") },
+		{ RowX1 - HeroWall, RowX1, HeroZ0, RowZ1, TEXT("locker-hero-back") },
+		{ RowX0, RowX1 - HeroWall, HeroZ0, HeroZ0 + HeroWall, TEXT("locker-hero-south") },
+		{ RowX0, RowX1 - HeroWall, RowZ1 - HeroWall, RowZ1, TEXT("locker-hero-north") } }, 0);
+	return Out;
+}
+
+TArray<FS47Rect> S47MidnightStaffRoom::RectsFor(bool bLockerModel)
+{
+	TArray<FS47Rect> Out;
+	for (const FBlock& B : BlocksFor(bLockerModel))
+	{
+		FS47Rect R; R.MinX = B.X0; R.MaxX = B.X1; R.MinZ = B.Z0; R.MaxZ = B.Z1; R.Id = FString(TEXT("staff-")) + B.Id;
+		Out.Add(R);
+	}
+	return Out;
+}
+
+bool S47MidnightStaffRoom::AnchorFor(FName Key, bool bLockerModel, bool bClockModel, FVector& Stand, FVector& Aim)
 {
 	const FStaffMark* Mark = FindMark(Key);
 	if (!Mark) return false;
 	Stand = FVector(Mark->SX, Floor, Mark->SZ);
 	Aim = FVector(Mark->AX, Floor + Mark->AY, Mark->AZ);
 	if (Key == FName(TEXT("StaffWindowOutside"))) Stand.Y = 0.; // (the yard's ground: the glimpse finds it)
+	// MODELS5: the hero unit's front and inside, the modelled clock's dial and its OUT rack (the punch stand moves with the clock)
+	if (bLockerModel && Key == FName(TEXT("StaffLocker"))) { Stand.Z = HeroZ; Aim.Z = HeroZ; }
+	if (bLockerModel && Key == FName(TEXT("StaffLockerInside"))) { Stand.X = HeroInsideX; Stand.Z = HeroZ; Aim.Z = HeroZ; }
+	if (bClockModel && Key == FName(TEXT("StaffTimeClock"))) { Stand.Z = ClockZ; Aim = FVector(RowX0 - .09, Floor + ClockUp, ClockZ); }
+	if (bClockModel && Key == FName(TEXT("StaffCardRack"))) { Stand.Z = (ClockZ + RackOutZ) * .5; Aim = FVector(RowX0 - .02, Floor + 1.40, RackOutZ); }
 	return true;
+}
+
+bool S47MidnightStaffRoom::LockersModelShows() { return RoomState.Model.Lockers.IsValid() && RoomState.Model.Lockers->Shows(); }
+bool S47MidnightStaffRoom::ClockModelShows() { return RoomState.Model.Clock.IsValid() && RoomState.Model.Clock->Shows(); }
+
+bool S47MidnightStaffRoom::Anchor(FName Key, FVector& Stand, FVector& Aim)
+{
+	return AnchorFor(Key, LockersModelShows(), ClockModelShows(), Stand, Aim);
+}
+
+// ---------------------------------------------------------------- MODELS5: the clock's motion (pure parts first)
+
+void S47MidnightStaffRoom::ClockHandAngles(double Hours, double& HourDeg, double& MinuteDeg)
+{
+	const double H = FMath::IsFinite(Hours) ? FMath::Fmod(FMath::Fmod(Hours, 24.) + 24., 24.) : 0.;
+	const double Minutes = (H - FMath::FloorToDouble(H)) * 60.;
+	HourDeg = (FMath::Fmod(FMath::FloorToDouble(H), 12.) + Minutes / 60.) * 30.;
+	MinuteDeg = Minutes * 6.;
+}
+
+// (the tip from +Z toward +X: FQuat about +Y by +v takes (0,0,1) to (sin v, 0, cos v); the README's FRotator(Pitch -v) is the same)
+FQuat S47MidnightStaffRoom::ClockHandQuat(double ClockwiseDeg) { return FQuat(FVector::YAxisVector, FMath::DegreesToRadians(ClockwiseDeg)); }
+
+// (Blender turns about +x with y toward the wall; Unreal's local y is mirrored, so the knob's Blender -25 is +25 about Unreal X: up)
+FQuat S47MidnightStaffRoom::ClockLeverQuat(double BlenderDeg) { return FQuat(FVector::XAxisVector, FMath::DegreesToRadians(-BlenderDeg)); }
+
+void S47MidnightStaffRoom::PunchPose(double T, int32& Leg, double& K, double& LeverDeg)
+{
+	// time_clock.json lever.suggested_timing_s: down .18, hold .10, up .35; the card's legs either side
+	constexpr double ToThroat = .30, Down = .15, LeverDown = .18, Hold = .10, LeverUp = .35, Up = .22, ToRack = .30;
+	constexpr double T1 = ToThroat, T2 = T1 + Down, T3 = T2 + LeverDown, T4 = T3 + Hold, T5 = T4 + LeverUp, T6 = T5 + Up, T7 = T6 + ToRack;
+	const double Rest = -25., Pulled = 30.;
+	LeverDeg = Rest;
+	if (T >= T2 && T < T3) LeverDeg = FMath::Lerp(Rest, Pulled, (T - T2) / LeverDown);
+	else if (T >= T3 && T < T4) LeverDeg = Pulled;
+	else if (T >= T4 && T < T5) LeverDeg = FMath::Lerp(Pulled, Rest, (T - T4) / LeverUp);
+	if (T < 0.) { Leg = 0; K = 0.; }
+	else if (T < T1) { Leg = 0; K = T / ToThroat; }
+	else if (T < T5) { Leg = 1; K = FMath::Min(1., (T - T1) / Down); }
+	else if (T < T6) { Leg = 2; K = (T - T5) / Up; }
+	else if (T < T7) { Leg = 3; K = (T - T6) / ToRack; }
+	else { Leg = 4; K = 1.; }
+}
+
+namespace S47MidnightStaffRoomLocal
+{
+	// The card's place in a rack's slot 4 (time_clock.json rack.slot_poses, tilted 3.52 degrees out at the top) and in the clock's throat
+	FTransform RackSlotPose(const USceneComponent* Rack)
+	{
+		return FTransform(FQuat(FVector::XAxisVector, FMath::DegreesToRadians(-3.521)), FVector(0., .763, 44.6)) * Rack->GetComponentTransform();
+	}
+	FTransform ThroatPose(const USceneComponent* Clock, bool bPunched)
+	{
+		return FTransform(FQuat::Identity, FVector(0., 8.5, bPunched ? 3.0 : 16.8)) * Clock->GetComponentTransform();
+	}
+	FTransform Blend(const FTransform& A, const FTransform& B, double K)
+	{
+		const float F = float(FMath::Clamp(K, 0., 1.));
+		return FTransform(FQuat::Slerp(A.GetRotation(), B.GetRotation(), F), FMath::Lerp(A.GetLocation(), B.GetLocation(), double(F)), A.GetScale3D());
+	}
+	// The game's time in hours: Night Shift's shift (10 PM until the punch in, then eight hours over forty minutes after it, 6 AM at the
+	// punch out), Freeform's world clock, else ten at night (the room as after the contract)
+	double ClockHours(US47Main* M)
+	{
+		if (M && M->Midnight.IsValid())
+		{
+			const FS47MidnightStaffRoom* Room = FS47MidnightStaffRoom::Current();
+			if (Room && Room->PunchedOut()) return 6.;
+			const double At = RoomState.Model.PunchedInAt;
+			if (Room && Room->PunchedIn() && At >= 0.) return 22. + FMath::Min(7.9, (FPlatformTime::Seconds() - At) / 300.);
+			return 21.95;
+		}
+		if (M && M->Freeform.IsValid()) return M->Freeform->Clock() / 3600.;
+		return 22.;
+	}
+}
+
+void S47MidnightStaffRoom::StartPunch(bool bToIn)
+{
+	FModelState& S = RoomState.Model;
+	S.PunchAt = FPlatformTime::Seconds();
+	S.bPunchToIn = bToIn;
+	if (bToIn) S.PunchedInAt = S.PunchAt;
+}
+
+void S47MidnightStaffRoom::StepClock(US47Main* M)
+{
+	FModelState& S = RoomState.Model;
+	UStaticMeshComponent* Hour = S.HandHour.Get();
+	UStaticMeshComponent* Minute = S.HandMinute.Get();
+	if (!Hour || !Minute) return;
+	const double Hours = ClockHours(M);
+	if (FMath::Abs(Hours - S.ShownHours) > 1. / 120.)
+	{
+		double HourDeg = 0., MinuteDeg = 0.;
+		ClockHandAngles(Hours, HourDeg, MinuteDeg);
+		Hour->SetRelativeRotation(ClockHandQuat(HourDeg));
+		Minute->SetRelativeRotation(ClockHandQuat(MinuteDeg));
+		S.ShownHours = Hours;
+	}
+	UStaticMeshComponent* Card = S.Card.Get();
+	UStaticMeshComponent* Clock = S.ClockBody.Get();
+	UStaticMeshComponent* Lever = S.Lever.Get();
+	if (S.PunchAt < 0. || !Card || !Clock || !Lever || !S.RackIn.IsValid() || !S.RackOut.IsValid()) return;
+	int32 Leg = 0;
+	double K = 0., LeverDeg = -25.;
+	PunchPose(FPlatformTime::Seconds() - S.PunchAt, Leg, K, LeverDeg);
+	const FTransform From = RackSlotPose(S.bPunchToIn ? S.RackOut.Get() : S.RackIn.Get()), To = RackSlotPose(S.bPunchToIn ? S.RackIn.Get() : S.RackOut.Get());
+	const FTransform Start = ThroatPose(Clock, false), Punched = ThroatPose(Clock, true);
+	FTransform Now = To;
+	switch (Leg)
+	{
+	case 0: Now = Blend(From, Start, K); break;
+	case 1: Now = Blend(Start, Punched, K); break;
+	case 2: Now = Blend(Punched, Start, K); break;
+	case 3: Now = Blend(Start, To, K); break;
+	default: S.PunchAt = -1.; S.bCardIn = S.bPunchToIn; break;
+	}
+	Card->SetWorldTransform(Now);
+	Lever->SetRelativeRotation(ClockLeverQuat(LeverDeg));
 }
 
 const TArray<FName>& S47MidnightStaffRoom::AnchorNames()
@@ -424,6 +592,198 @@ FString S47MidnightStaffRoom::TextFault(const FString& Text, int32 MaxWords)
 
 // ---------------------------------------------------------------- A. the room (built by the back rooms, every mode)
 
+namespace S47MidnightStaffRoomLocal
+{
+	// A label the back rooms make (their Sign: the web's newest instance component), so a swap can hide it
+	USceneComponent* LabelOf(const FBuilder& B, const TCHAR* Words, const FVector& At, double Yaw, float Cm)
+	{
+		UStaticMeshComponent* Probe = B.Mesh();
+		AActor* Owner = Probe ? Probe->GetOwner() : nullptr;
+		B.Label(Words, At, Yaw, Cm);
+		if (Probe) Probe->SetVisibility(false);
+		const TArray<UActorComponent*>& All = Owner ? Owner->GetInstanceComponents() : TArray<UActorComponent*>();
+		return All.Num() ? Cast<UTextRenderComponent>(All.Last()) : nullptr;
+	}
+	UMaterialInterface* LiftMaterial(const TCHAR* Package)
+	{
+		if (!FPackageName::DoesPackageExist(Package)) return nullptr;
+		return LoadObject<UMaterialInterface>(nullptr, *(FString(Package) + TEXT(".") + FPackageName::GetShortName(Package)), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+	UStaticMeshComponent* ModelPart(const FBuilder& B, UStaticMesh* Mesh, UMaterialInterface* Material = nullptr)
+	{
+		UStaticMeshComponent* C = Mesh ? B.Mesh() : nullptr;
+		if (!C) return nullptr;
+		C->SetStaticMesh(Mesh);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(true);
+		if (Material) C->SetMaterial(0, Material);
+		return C;
+	}
+	void Attach(USceneComponent* C, USceneComponent* Parent, const FVector& RelCm, const FQuat& Rel)
+	{
+		if (!C || !Parent) return;
+		C->AttachToComponent(Parent, FAttachmentTransformRules::KeepRelativeTransform);
+		C->SetRelativeLocationAndRotation(RelCm, Rel);
+	}
+	// A swap's rects: today's row blocks (staff-<id>) old, the model's new (added here, off until the swap shows them)
+	void SwapRects(S47MidnightDressing::FSwap& Swap, int32 G, AS47Web* Web, const FBuilder& B)
+	{
+		if (!Web) return;
+		const TArray<FBlock> Model = BlocksFor(true);
+		for (const FBlock& K : Model) if (FString(K.Id).StartsWith(TEXT("lockers-model")) || FString(K.Id).StartsWith(TEXT("locker-hero"))) B.Block(K.X0, K.X1, K.Z0, K.Z1, K.Id);
+		for (FS47Rect& R : Web->CollidersMutable(TEXT("road")))
+		{
+			const bool bNew = R.Id.EndsWith(TEXT(":staff-lockers-model")) || R.Id.Contains(TEXT(":staff-locker-hero-"));
+			const bool bOld = R.Id.EndsWith(TEXT(":staff-lockers")) || (R.Id.Contains(TEXT(":staff-locker-")) && !bNew);
+			if (bNew) { R.bEnabled = false; Swap.NewRect(G, R.Id); }
+			else if (bOld) Swap.OldRect(G, R.Id);
+		}
+	}
+
+	const TCHAR* const LockerRoot = TEXT("/Game/CalicheService/Lift/Lockers/");
+	UStaticMesh* LockerMesh(const TCHAR* Name) { return S47MidnightDressing::Mesh(*(FString(LockerRoot) + Name)); }
+
+	// The staff room's row: Locker3A, Locker3B, Locker3A and the hero unit at the north end, fronts west, green; padlocks on five of
+	// the nine fixed units, number plates 1 to 10 and a few name strips (TextRender on the painted blanks, lockers.json code_text)
+	void BuildLockerModels(const FBuilder& B, const TArray<USceneComponent*>& Old)
+	{
+		namespace SD = S47MidnightDressing;
+		UStaticMesh* A = LockerMesh(TEXT("SM_CalicheLift_Locker3A"));
+		UStaticMesh* Bm = LockerMesh(TEXT("SM_CalicheLift_Locker3B"));
+		UStaticMesh* Body = LockerMesh(TEXT("SM_CalicheLift_LockerHeroBody"));
+		UStaticMesh* Door = LockerMesh(TEXT("SM_CalicheLift_LockerHeroDoor"));
+		UStaticMesh* Lock = LockerMesh(TEXT("SM_CalicheLift_LockerPadlock"));
+		if (!A || !Bm || !Body || !Door)
+		{
+			UE_LOG(LogS47StaffRoom, Display, TEXT("S47 staff room: modelled lockers not imported (%s): today's lockers"), LockerRoot);
+			return;
+		}
+		UMaterialInterface* Green = LiftMaterial(TEXT("/Game/CalicheService/Lift/Lockers/Materials/M_CalicheLift_LockersGreen"));
+		UStaticMeshComponent* First = ModelPart(B, A, Green);
+		AS47Web* Web = First ? Cast<AS47Web>(First->GetOwner()) : nullptr;
+		if (!Web) return;
+		FModelState& S = RoomState.Model;
+		S.Lockers = MakeUnique<SD::FSwap>(SD::EPart::Lockers);
+		SD::FSwap& Swap = *S.Lockers;
+		Swap.Begin(Web, TEXT("road"));
+		const int32 G = Swap.Group();
+		for (USceneComponent* C : Old) Swap.Old(G, C);
+		SwapRects(Swap, G, Web, B);
+		// (yaw 90: the units' front, Unreal +Y, faces west into the staff room; their +X runs north along the row)
+		const FRotator West(0., 90., 0.);
+		UStaticMesh* Banks[] = { A, Bm, A };
+		TArray<UStaticMeshComponent*> Units; // per unit (0..9 from the south): its bank or the hero body
+		TArray<double> UnitX;                 // its centre's offset in that component (cm, local X)
+		for (int32 K = 0; K < 3; ++K)
+		{
+			UStaticMeshComponent* C = K == 0 ? First : ModelPart(B, Banks[K], Green);
+			if (!C) continue;
+			C->SetWorldLocationAndRotation(S47Three::ToUE(UnitPivotX, Floor, LockersZ0 + UnitW * (3 * K + 1.5)), West);
+			Swap.New(G, C);
+			for (int32 U = 0; U < 3; ++U) { Units.Add(C); UnitX.Add((U - 1) * UnitW * 100.); }
+		}
+		UStaticMeshComponent* Hero = ModelPart(B, Body, Green);
+		UStaticMeshComponent* Leaf = ModelPart(B, Door, Green);
+		if (Hero)
+		{
+			Hero->SetWorldLocationAndRotation(S47Three::ToUE(UnitPivotX, Floor, HeroZ), West);
+			Swap.New(G, Hero);
+			Units.Add(Hero); UnitX.Add(0.);
+			if (Leaf) { Attach(Leaf, Hero, FVector(-16.3, 22.9, 0.), FQuat::Identity); Swap.New(G, Leaf); S.HeroDoor = Leaf; }
+		}
+		// padlocks (not on the hero: it must open), plates and name strips
+		const TSet<int32> Locked = { 0, 2, 3, 5, 8 };
+		const TCHAR* Names[] = { TEXT("R. ORTEGA"), TEXT(""), TEXT("T. SANDOVAL"), TEXT("J. PRUITT"), TEXT(""), TEXT("L. BACA"), TEXT("E. KOWALSKI"), TEXT(""), TEXT("M. TRUJILLO"), TEXT("NIGHT CLERK") };
+		auto Text = [&](USceneComponent* On, const FVector& Rel, const TCHAR* Words, float Cm, const FColor& Ink)
+		{
+			if (!On || !*Words) return;
+			USceneComponent* T = LabelOf(B, Words, S47Three::ToThree(On->GetComponentTransform().TransformPosition(Rel)), 180., Cm);
+			if (UTextRenderComponent* R = Cast<UTextRenderComponent>(T))
+			{
+				R->SetTextRenderColor(Ink);
+				Attach(R, On, Rel, FRotator(0., 90., 0.).Quaternion()); // (the text's face, its +X, toward the unit's front, +Y)
+				Swap.New(G, R);
+			}
+		};
+		for (int32 U = 0; U < Units.Num(); ++U)
+		{
+			const bool bHero = U == Units.Num() - 1 && Units[U] == Hero && Hero;
+			// on the hero the plate and strip ride its door (door-local = unit-local minus the hinge's place)
+			USceneComponent* On = bHero && Leaf ? static_cast<USceneComponent*>(Leaf) : Units[U];
+			const FVector Base = bHero && Leaf ? FVector(16.3, .6, 0.) : FVector(UnitX[U], 22.6, 0.);
+			Text(On, Base + FVector(0., 0., 180.), *FString::FromInt(U + 1), 1.6f, FColor(28, 26, 24));
+			Text(On, Base + FVector(0., 0., 174.5), Names[FMath::Min(U, int32(UE_ARRAY_COUNT(Names)) - 1)], 1.1f, FColor(30, 40, 92));
+			if (!bHero && Lock && Locked.Contains(U))
+				if (UStaticMeshComponent* P = ModelPart(B, Lock))
+				{
+					Attach(P, Units[U], FVector(UnitX[U] + 11.8, 21.6, 99.8), FQuat::Identity);
+					Swap.New(G, P);
+				}
+		}
+		Swap.Step();
+		UE_LOG(LogS47StaffRoom, Display, TEXT("S47 staff room: modelled lockers, %d units (hero %s, door %s, green %s), %d new parts; s47.look.GasModels.Lockers %s"),
+			Units.Num(), Hero ? TEXT("yes") : TEXT("no"), Leaf ? TEXT("yes") : TEXT("no"), Green ? TEXT("yes") : TEXT("no"), Swap.NewParts(), Swap.Shows() ? TEXT("shows") : TEXT("off"));
+	}
+
+	const TCHAR* const ClockRoot = TEXT("/Game/CalicheService/Lift/TimeClock/");
+	UStaticMesh* ClockMesh(const TCHAR* Name) { return S47MidnightDressing::Mesh(*(FString(ClockRoot) + Name)); }
+
+	// The clock on the board's west face at ClockZ (dial 1.45 m up), its hands, glass and lever, the IN rack south and the OUT rack north
+	// (the crew's cards in OUT, the clerk's card in OUT's slot 4 until the punch), an IN and an OUT over the racks
+	void BuildClockModels(const FBuilder& B, const TArray<USceneComponent*>& Old)
+	{
+		namespace SD = S47MidnightDressing;
+		UStaticMesh* Body = ClockMesh(TEXT("SM_CalicheLift_TimeClock"));
+		UStaticMesh* HourM = ClockMesh(TEXT("SM_CalicheLift_ClockHandHour"));
+		UStaticMesh* MinuteM = ClockMesh(TEXT("SM_CalicheLift_ClockHandMinute"));
+		UStaticMesh* LeverM = ClockMesh(TEXT("SM_CalicheLift_TimeClockLever"));
+		UStaticMesh* CardM = ClockMesh(TEXT("SM_CalicheLift_TimeCard"));
+		UStaticMesh* RackM = ClockMesh(TEXT("SM_CalicheLift_CardRack"));
+		if (!Body || !HourM || !MinuteM || !LeverM || !CardM || !RackM)
+		{
+			UE_LOG(LogS47StaffRoom, Display, TEXT("S47 staff room: modelled time clock not imported (%s): today's clock board"), ClockRoot);
+			return;
+		}
+		UStaticMeshComponent* Clock = ModelPart(B, Body);
+		AS47Web* Web = Clock ? Cast<AS47Web>(Clock->GetOwner()) : nullptr;
+		if (!Web) return;
+		FModelState& S = RoomState.Model;
+		S.Clock = MakeUnique<SD::FSwap>(SD::EPart::TimeClock);
+		SD::FSwap& Swap = *S.Clock;
+		Swap.Begin(Web, TEXT("road"));
+		const int32 G = Swap.Group();
+		for (USceneComponent* C : Old) Swap.Old(G, C);
+		const FRotator West(0., 90., 0.);
+		auto Add = [&](UStaticMeshComponent* C) { if (C) Swap.New(G, C); return C; };
+		Clock->SetWorldLocationAndRotation(S47Three::ToUE(RowX0, Floor + ClockUp, ClockZ), West);
+		Add(Clock);
+		S.ClockBody = Clock;
+		UStaticMeshComponent* Hour = Add(ModelPart(B, HourM));
+		UStaticMeshComponent* Minute = Add(ModelPart(B, MinuteM));
+		Attach(Hour, Clock, FVector(0., 16.85, 0.), FQuat::Identity);
+		Attach(Minute, Clock, FVector(0., 17.10, 0.), FQuat::Identity);
+		S.HandHour = Hour; S.HandMinute = Minute;
+		if (UStaticMeshComponent* Glass = Add(ModelPart(B, ClockMesh(TEXT("SM_CalicheLift_TimeClockGlass"))))) Attach(Glass, Clock, FVector::ZeroVector, FQuat::Identity);
+		UStaticMeshComponent* Lever = Add(ModelPart(B, LeverM));
+		Attach(Lever, Clock, FVector(13., 8.5, -11.), ClockLeverQuat(-25.));
+		S.Lever = Lever;
+		UStaticMeshComponent* In = Add(ModelPart(B, RackM));
+		UStaticMeshComponent* Out = Add(ModelPart(B, RackM));
+		if (In) In->SetWorldLocationAndRotation(S47Three::ToUE(RowX0, Floor + RackUp, RackInZ), West);
+		if (Out) Out->SetWorldLocationAndRotation(S47Three::ToUE(RowX0, Floor + RackUp, RackOutZ), West);
+		S.RackIn = In; S.RackOut = Out;
+		if (UStaticMeshComponent* Cards = Add(ModelPart(B, ClockMesh(TEXT("SM_CalicheLift_CardRackCards"))))) Attach(Cards, Out, FVector::ZeroVector, FQuat::Identity);
+		UStaticMeshComponent* Card = Add(ModelPart(B, CardM));
+		if (Card && Out) Card->SetWorldTransform(RackSlotPose(Out));
+		S.Card = Card; S.bCardIn = false; S.PunchAt = -1.; S.ShownHours = -1.;
+		for (const auto& [Words, Z] : { TPair<const TCHAR*, double>(TEXT("IN"), RackInZ), TPair<const TCHAR*, double>(TEXT("OUT"), RackOutZ) })
+			if (USceneComponent* T = LabelOf(B, Words, { RowX0 - .006, Floor + RackUp + .87, Z }, 180, 4.f)) Swap.New(G, T);
+		Swap.Step();
+		UE_LOG(LogS47StaffRoom, Display, TEXT("S47 staff room: modelled time clock at z %.2f (racks %.2f and %.2f on the board's west face), %d new parts; s47.look.GasModels.TimeClock %s"),
+			ClockZ, RackInZ, RackOutZ, Swap.NewParts(), Swap.Shows() ? TEXT("shows") : TEXT("off"));
+	}
+}
+
 void S47MidnightStaffRoom::BuildRoom(const FBuilder& B)
 {
 	RoomState = FRoomState();
@@ -468,10 +828,11 @@ void S47MidnightStaffRoom::BuildRoom(const FBuilder& B)
 	for (double Z : { 2081.13, 2081.78 })
 	{
 		Box({ 7969.25, F + 1.25, Z }, { .05, .50, .20 }, TEXT("Galv"), false, &GClock);
-		for (int32 Slot = 0; Slot < 4; ++Slot) Box({ 7969.24, F + 1.06 + Slot * .12, Z }, { .045, .10, .18 }, TEXT("Paper"));
+		for (int32 Slot = 0; Slot < 4; ++Slot) Box({ 7969.24, F + 1.06 + Slot * .12, Z }, { .045, .10, .18 }, TEXT("Paper"), false, &GClock);
 	}
-	B.Label(TEXT("IN"), { 7969.22, F + 1.55, 2081.13 }, 180, 4.f);
-	B.Label(TEXT("OUT"), { 7969.22, F + 1.55, 2081.78 }, 180, 4.f);
+	TArray<USceneComponent*> GClockText; // (MODELS5: the old racks' IN and OUT go with them; PUNCH IN / PUNCH OUT stays over the clock)
+	GClockText.Add(LabelOf(B, TEXT("IN"), { 7969.22, F + 1.55, 2081.13 }, 180, 4.f));
+	GClockText.Add(LabelOf(B, TEXT("OUT"), { 7969.22, F + 1.55, 2081.78 }, 180, 4.f));
 	B.Label(TEXT("PUNCH  IN  /  PUNCH  OUT"), { 7969.24, F + 1.78, 2081.45 }, 180, 4.5f);
 	RoomState.H.Card = Box({ 7969.20, F + 1.40, 2081.78 }, { .01, .18, .09 }, TEXT("PaintCream"));
 	PoseCard(false);
@@ -568,12 +929,23 @@ void S47MidnightStaffRoom::BuildRoom(const FBuilder& B)
 			UE_LOG(LogS47StaffRoom, Display, TEXT("S47 staff room: model %s at its anchor"), Key);
 			return true;
 		};
-		bool bLockers = false;
-		for (int32 I = 0; I < SingleLockers; ++I) bLockers |= Place(TEXT("lockers"), { RowX0, Floor, LockersZ0 + LockerW * (I + .5) }, 0., GLockers);
-		if (bLockers) Place(TEXT("locker_double"), { RowX0, Floor, (DoubleZ0 + RowZ1) * .5 }, 0., GLockers);
-		Place(TEXT("time_clock"), { 7969.30, Floor + 1.20, 2081.45 }, 0., GClock);
-		Place(TEXT("exit_light"), { 7972.96, Floor + 2.22, 2084.48 }, 0., GExit);
-		Place(TEXT("exit_light"), { 7967.82, Floor + 2.46, 2078.08 }, -90., GExit);
+		// (MODELS5: the lockers and the clock are no longer dropped in here but swapped live below, .Lockers and .TimeClock)
+		// (MODELS5: exit_light is SM_CalicheLift_ExitSignWall, pivot on the wall plane at the box's middle, its front Unreal +Y: over door 6
+		// on the wall at x 7972.975 facing -X (yaw 90), and over the stair head on the wall at z 2078.08 facing +Z (yaw 0); 2.245 m over
+		// the floor for a 2.03 m door, the stair head's 0.25 m higher as the placeholder stood)
+		Place(TEXT("exit_light"), { 7972.975, Floor + 2.245, 2084.48 }, 90., GExit);
+		Place(TEXT("exit_light"), { 7967.82, Floor + 2.495, 2078.08 }, 0., GExit);
+	}
+	// MODELS5 (wave 5): the modelled row and clock, each a swap against the cubes above (s47.look.GasModels.Lockers, .TimeClock; live;
+	// absent meshes: nothing made, the cubes stay)
+	{
+		TArray<USceneComponent*> OldLockers, OldClock;
+		for (UStaticMeshComponent* C : GLockers) OldLockers.Add(C);
+		for (UStaticMeshComponent* C : GClock) OldClock.Add(C);
+		OldClock.Append(GClockText);
+		if (UStaticMeshComponent* Old = RoomState.H.Card.Get()) OldClock.Add(Old);
+		BuildLockerModels(B, OldLockers);
+		BuildClockModels(B, OldClock);
 	}
 	UE_LOG(LogS47StaffRoom, Display, TEXT("S47 staff room built: %d blocks, %d notes (%s), parts store %s"), Blocks().Num(), Data().Notes.Num(),
 		Data().Error.IsEmpty() ? TEXT("text ok") : *Data().Error, OwnPartsStore ? TEXT("ours") : TEXT("left to the shelving"));
@@ -654,6 +1026,8 @@ void S47MidnightStaffRoom::PoseLockerDoor(double Open)
 	const FVector Hinge(RowX0 - .01, Floor + .93, RowZ1 - .01);
 	const FVector Middle = Hinge + FVector(-FMath::Sin(Angle), 0, -FMath::Cos(Angle)) * Width * .5;
 	Door->SetWorldLocationAndRotation(S47Three::ToUE(Middle), FRotator(0, -100. * FMath::Clamp(Open, 0., 1.), 0));
+	// MODELS5: the hero unit's door on its own hinge (positive yaw opens it out, lockers.json), whichever of the two shows
+	if (UStaticMeshComponent* Leaf = RoomState.Model.HeroDoor.Get()) Leaf->SetRelativeRotation(FRotator(0., HeroDoorOpenDeg * FMath::Clamp(Open, 0., 1.), 0.));
 }
 
 // ---------------------------------------------------------------- C. reading, in every mode (the back rooms' fixture hooks)
@@ -662,6 +1036,8 @@ void S47MidnightStaffRoom::SetReadingBlocked(bool bBlocked) { RoomState.bReading
 
 int32 S47MidnightStaffRoom::SpotAtView(const FVector& EyeUE, const FVector& ForwardUE)
 {
+	// MODELS5: the clock's hands and the punch's motion (every mode asks for the room's reading place each frame it can prompt)
+	if (UStaticMeshComponent* Hour = RoomState.Model.HandHour.Get()) StepClock(US47Main::Get(Hour));
 	if (!Built() || RoomState.bReadingBlocked) return INDEX_NONE;
 	const int32 Spot = FacingOf(EyeUE, ForwardUE, [](int32 I, FName& Key)
 	{
@@ -764,6 +1140,7 @@ void FS47MidnightStaffRoom::PunchIn()
 	if (!bActive || bPunchedIn || !M.IsValid()) return;
 	bPunchedIn = true; bAwaitingPunch = false;
 	S47MidnightStaffRoom::PoseCard(true);
+	S47MidnightStaffRoom::StartPunch(true); // MODELS5: the modelled card from the OUT rack into the throat, the lever, on to the IN rack
 	const FVector At(7969.20, S47MidnightStaffRoom::Floor + 1.40, 2081.45);
 	Sound(TEXT("click"), .95f, .62f, At); Sound(TEXT("metalTap"), .55f, .80f, At);
 	if (M->UI) M->UI->Toast(TEXT("Ka-chunk. Your card reads IN 10:00 PM. The till is down the stair and through the stockroom."), 4.5f);
@@ -775,6 +1152,7 @@ void FS47MidnightStaffRoom::PunchOut()
 	if (!bActive || !bPunchedIn || bPunchedOut || !M.IsValid()) return;
 	bPunchedOut = true;
 	S47MidnightStaffRoom::PoseCard(false);
+	S47MidnightStaffRoom::StartPunch(false); // MODELS5
 	const FVector At(7969.20, S47MidnightStaffRoom::Floor + 1.40, 2081.45);
 	Sound(TEXT("click"), .95f, .58f, At); Sound(TEXT("metalTap"), .55f, .74f, At);
 	if (M->UI) M->UI->Toast(TEXT("Ka-chunk. OUT 6:00 AM. Take the closing sheet to the day driver at the road-side pump."), 4.5f);
@@ -821,9 +1199,14 @@ bool FS47MidnightStaffRoom::Use(bool bThreats, bool bHideOk)
 
 void FS47MidnightStaffRoom::Step(bool bHideActive)
 {
+	if (bActive && M.IsValid()) S47MidnightStaffRoom::StepClock(M.Get()); // MODELS5: the hands and the punch
 	if (!bActive || !bInLocker || !M.IsValid() || !M->Player) return;
 	// The hide rooms switched off (a partner joined, the switch): out at once. Walked out of the locker: out where the clerk is.
 	if (!bHideActive) { LeaveLocker(true); return; }
+	// MODELS5: the look changed under the clerk (.Lockers switched): out, as the hide switch going off
+	if (bInHero != S47MidnightStaffRoom::LockersModelShows()) { LeaveLocker(true); return; }
+	// in the hero unit the eye is the modeller's camera point (1.50 m) whatever the hide's own drop
+	if (bInHero) M->Player->Eye = S47MidnightStaffRoom::HeroEye + S47Sneak::HideEyeDrop * M->Player->HideK;
 	FVector Stand, Aim;
 	S47MidnightStaffRoom::Anchor(TEXT("StaffLockerInside"), Stand, Aim);
 	if (FVector2D::Distance(FVector2D(M->Player->Pos.X, M->Player->Pos.Z), FVector2D(Stand.X, Stand.Z)) > .35) LeaveLocker(true, false);
@@ -835,6 +1218,10 @@ void FS47MidnightStaffRoom::EnterLocker()
 	FVector Stand, Aim;
 	S47MidnightStaffRoom::Anchor(TEXT("StaffLockerInside"), Stand, Aim);
 	AS47Walker* P = M->Player;
+	// MODELS5: the hero unit is 0.357 m inside, the clerk 0.27 m round: inside it the walk radius is HeroRadius (its hollow blocks clear
+	// that), the eye at the modeller's camera point, looking out through the upper slots; both given back on the way out
+	bInHero = S47MidnightStaffRoom::LockersModelShows();
+	if (bInHero) { SavedRadius = P->Radius; SavedEye = P->Eye; P->Radius = S47MidnightStaffRoom::HeroRadius; P->Eye = S47MidnightStaffRoom::HeroEye; }
 	P->Place(Stand.X, Stand.Z, FMath::Atan2(-(Aim.X - Stand.X), -(Aim.Z - Stand.Z)));
 	P->bHideLock = true; P->Pitch = 0.;
 	bInLocker = true; InLockerFor = 0.; HunterPhase = 0; bHunterTried = false;
@@ -854,6 +1241,8 @@ void FS47MidnightStaffRoom::LeaveLocker(bool bQuiet, bool bPlace)
 	if (M.IsValid() && M->Player)
 	{
 		M->Player->bHideLock = false;
+		if (bInHero) { M->Player->Radius = SavedRadius; M->Player->Eye = SavedEye; } // MODELS5: before being put at the front
+		bInHero = false;
 		if (bPlace)
 		{
 			FVector Stand, Aim;
@@ -989,7 +1378,7 @@ void S47MidnightStaffRoom::SelfTest(TFunctionRef<void(bool, const FString&)> Che
 	for (const FName& Name : AnchorNames())
 	{
 		FVector Stand, Aim;
-		Anchor(Name, Stand, Aim);
+		AnchorFor(Name, false, false, Stand, Aim); // (today's look; the modelled one below)
 		const FString Key = Name.ToString();
 		if (Key == TEXT("StaffWindowOutside")) { if (Stand.X >= WallOut - 1. || !IsWindowSpot(FVector2D(Stand.X, Stand.Z))) Bad = Key; continue; }
 		// (inside the locker, the two seats and the lamp over the table are places, not stands)
@@ -1004,7 +1393,7 @@ void S47MidnightStaffRoom::SelfTest(TFunctionRef<void(bool, const FString&)> Che
 	// The clerk (0.27 m) fits inside the double locker at its inside stand: nothing pushes it out when it is put there.
 	{
 		FVector Stand, Aim;
-		Anchor(TEXT("StaffLockerInside"), Stand, Aim);
+		AnchorFor(TEXT("StaffLockerInside"), false, false, Stand, Aim);
 		double Nearest = 10.;
 		for (const FS47Rect& R : Blocked)
 		{
@@ -1032,6 +1421,71 @@ void S47MidnightStaffRoom::SelfTest(TFunctionRef<void(bool, const FString&)> Che
 		Free &= R.MaxX <= 7971.70 || R.MaxZ <= 2083.80 || R.MinZ >= 2085.15;
 	}
 	Check(Loop && Aisles && Round && Free, TEXT("staff room: the loop stair, staff room, north passage, parts store, back to the stair and on to door 6 is 0.9 m clear on every leg, 1.2 m in the aisles (1.1 m north); the service route door 6, north end, stair head clears the clerk; the stair landing and door 6's swing free"));
+	// MODELS5 (.Lockers): the modelled row keeps the same loop, route, landing and door swing; ten units of 0.36 m fill LockersZ0..RowZ1;
+	// the hero's inside stand is inside its hollow and clear of its walls by the walk radius it gets there; its front stand and every
+	// moved anchor clear of the furniture as today's
+	{
+		const TArray<FS47Rect> ModelBlocked = RectsFor(true);
+		bool MLoop = true, MRound = true, MFree = true;
+		for (const auto& [A, B] : TArray<TPair<FVector2D, FVector2D>>{ { Stair, SW }, { SW, NW }, { NW, NE }, { NE, SE }, { SE, SW }, { Door6Aisle, Door6 } })
+			MLoop &= FS47ThreatNavigation::SegmentClear(A, B, ModelBlocked, .45);
+		for (int32 I = 0; I + 1 < UE_ARRAY_COUNT(Route); ++I) MRound &= FS47ThreatNavigation::SegmentClear(Route[I], Route[I + 1], ModelBlocked, .28);
+		for (const FS47Rect& R : ModelBlocked) { MFree &= R.MaxX <= 7966.9 || R.MinX >= 7968.7 || R.MinZ >= 2079.3; MFree &= R.MaxX <= 7971.70 || R.MaxZ <= 2083.80 || R.MinZ >= 2085.15; }
+		FVector In, InAim, Front, FrontAim;
+		AnchorFor(TEXT("StaffLockerInside"), true, false, In, InAim);
+		AnchorFor(TEXT("StaffLocker"), true, false, Front, FrontAim);
+		double Nearest = 10.;
+		for (const FS47Rect& R : ModelBlocked)
+		{
+			const double DX = FMath::Max3(R.MinX - In.X, 0., In.X - R.MaxX), DZ = FMath::Max3(R.MinZ - In.Z, 0., In.Z - R.MaxZ);
+			Nearest = FMath::Min(Nearest, FMath::Sqrt(DX * DX + DZ * DZ));
+		}
+		bool FrontClear = true;
+		for (const FS47Rect& R : ModelBlocked) FrontClear &= Front.X < R.MinX - .2 || Front.X > R.MaxX + .2 || Front.Z < R.MinZ - .2 || Front.Z > R.MaxZ + .2;
+		Check(MLoop && MRound && MFree && FMath::IsNearlyEqual(LockersZ0 + 10 * UnitW, RowZ1, 1e-9) && Nearest > HeroRadius + .005 && In.X > RowX0 && In.X < RowX1 - HeroWall
+			&& In.Z > HeroZ0 + HeroWall && In.Z < RowZ1 - HeroWall && FrontClear && FMath::Abs(Front.Z - In.Z) < 1e-9 && HeroRadius < .27,
+			FString::Printf(TEXT("staff room, modelled row: ten units of %.2f m fill %.2f..%.2f; the loop, the service route, the landing and door 6's swing as today; the hero's inside stand %.2f m behind its front, %.3f m from its hollow's walls (walk radius %.2f inside), its front stand clear"),
+				UnitW, LockersZ0, RowZ1, In.X - RowX0, Nearest, HeroRadius));
+	}
+	// MODELS5 (.TimeClock): the clock's back plate and both racks on the board's west face (BoardZ0..LockersZ0) with 2 cm to spare and
+	// 5 cm between them (the modeller's fit problem: 0.29 + 0.12 m do not fit the row's 0.45 m end, they fit the 0.90 m board); the punch
+	// stand moved with the clock and clear; the hands' tips (sin v, 0, cos v) for v = 0, 90, 180, 270, and 22:30 is 315 and 180 degrees;
+	// the lever's knob at the modeller's rest and pulled centres; the punch's legs in order, the lever at rest before and after
+	{
+		const double ClockLo = ClockZ - ClockPlateW * .5, ClockHi = ClockZ + ClockPlateW * .5;
+		const bool bFit = RackInZ - RackW * .5 >= BoardZ0 + .02 && RackOutZ + RackW * .5 <= LockersZ0 - .02 && RackInZ + RackW * .5 + .05 <= ClockLo && ClockHi + .05 <= RackOutZ - RackW * .5
+			&& ClockUp + .148 < 2.20 && RackUp + .80 < 2.20;
+		FVector Stand, Aim;
+		AnchorFor(TEXT("StaffTimeClock"), false, true, Stand, Aim);
+		bool bStand = InRoom(FVector2D(Stand.X, Stand.Z)) && FMath::IsNearlyEqual(Aim.Z, ClockZ, 1e-9) && FMath::IsNearlyEqual(Stand.Z, ClockZ, 1e-9);
+		for (const FS47Rect& R : RectsFor(true)) bStand &= Stand.X < R.MinX - .2 || Stand.X > R.MaxX + .2 || Stand.Z < R.MinZ - .2 || Stand.Z > R.MaxZ + .2;
+		bool bHands = true;
+		for (const double V : { 0., 90., 180., 270., 37.5 })
+		{
+			const double R = FMath::DegreesToRadians(V);
+			bHands &= ClockHandQuat(V).RotateVector(FVector::UpVector).Equals(FVector(FMath::Sin(R), 0., FMath::Cos(R)), 1e-6);
+		}
+		double H = 0., Mi = 0.;
+		ClockHandAngles(22.5, H, Mi);
+		bHands &= FMath::IsNearlyEqual(H, 315., 1e-6) && FMath::IsNearlyEqual(Mi, 180., 1e-6);
+		ClockHandAngles(6., H, Mi);
+		bHands &= FMath::IsNearlyEqual(H, 180., 1e-6) && FMath::IsNearlyEqual(Mi, 0., 1e-6);
+		// (time_clock.json lever: pivot (13, 8.5, -11) cm, knob (13.9, 18.832, -6.182) at rest and (13.9, 18.373, -16.7) pulled; the knob
+		// 11.4 cm out along +Y with the lever square)
+		const FVector Pivot(13., 8.5, -11.), Knob0(.9, FVector2D(10.332, 4.818).Size(), 0.);
+		const bool bLever = (Pivot + ClockLeverQuat(-25.).RotateVector(Knob0)).Equals(FVector(13.9, 18.832, -6.182), .15)
+			&& (Pivot + ClockLeverQuat(30.).RotateVector(FVector(.9, FVector2D(9.873, 5.7).Size(), 0.))).Equals(FVector(13.9, 18.373, -16.7), .15);
+		int32 Leg = 0, Last = -1;
+		double K = 0., Lev = 0., MaxLev = -90.;
+		bool bLegs = true;
+		for (double T = 0.; T <= PunchSeconds + .05; T += .01) { PunchPose(T, Leg, K, Lev); bLegs &= Leg >= Last && K >= 0. && K <= 1.; Last = Leg; MaxLev = FMath::Max(MaxLev, Lev); }
+		PunchPose(0., Leg, K, Lev); bLegs &= Lev == -25.;
+		PunchPose(PunchSeconds + .01, Leg, K, Lev); bLegs &= Leg == 4 && Lev == -25. && FMath::IsNearlyEqual(MaxLev, 30., .5);
+		const FVector CardUp = FQuat(FVector::XAxisVector, FMath::DegreesToRadians(-3.521)).RotateVector(FVector::UpVector);
+		Check(bFit && bStand && bHands && bLever && bLegs && CardUp.Equals(FVector(0., .0614, .9981), .001),
+			FString::Printf(TEXT("staff room, modelled clock: plate %.3f..%.3f and racks at %.2f and %.2f on the board %.2f..%.2f; the punch stand at z %.2f clear; hands, lever knob, punch legs and the card's tilt as the modeller's numbers"),
+				ClockLo, ClockHi, RackInZ, RackOutZ, BoardZ0, LockersZ0, Stand.Z));
+	}
 	// The window: the wall pieces close everything but the opening (0.9 x 1.0 m, sill 1.10 m); a figure outside shows head and shoulders.
 	double Span = 0.;
 	for (const FWallPiece& P : WestWallPieces(4.05, 10.823)) if (P.Bottom <= 4.05 + 1e-6 && P.Top >= 10.823 - 1e-6) Span += P.Z1 - P.Z0;

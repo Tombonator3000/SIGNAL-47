@@ -1,5 +1,6 @@
 #include "S47MidnightLink.h"
 #include "S47MidnightStaffRoom.h" // STAFF ROOM
+#include "S47CalicheLift.h" // MODELS5
 #include "S47MidnightBackrooms.h"
 
 #include "S47Flow.h"
@@ -514,6 +515,7 @@ void FS47MidnightLink::FloorUse()
 	}
 	if(S->Station->TeamHunt()) return;
 	const int32 Fixture=S->Station->WashFixtureAt(D.M->Player->EyeUE(),D.M->Player->ForwardUE());
+	if(Fixture>=S47CalicheLift::IceFixtureBase) { S47CalicheLift::UseIceDoor(Fixture-S47CalicheLift::IceFixtureBase); return; } // MODELS5: the ice box's doors are a look on each screen
 	if(Fixture>=S47MidnightStaffRoom::SpotBase) { S47MidnightStaffRoom::OpenSpot(D.M,Fixture); return; } // STAFF ROOM: the guest reads the staff room's notes on its own screen
 	if(Fixture!=INDEX_NONE && !ShiftKey.IsEmpty())
 	{

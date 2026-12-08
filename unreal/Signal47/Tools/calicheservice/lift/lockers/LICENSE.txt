@@ -1,0 +1,25 @@
+Garderobeskap og benk (lockers), Caliche Night Shift, SIGNAL / 47
+================================================================
+
+Alt i denne mappa og alle utdata (FBX, PNG-kart, .blend) er eget arbeid for prosjektet,
+laget 8. desember 2026 med lockers_spec.py, paint_lockers.py og build_lockers.py (Blender 5.2.2).
+Samme vilkår som resten av repoet.
+
+Geometri: bygget fra tall i lockers_spec.py. Ingen modell utenfra er brukt, heller ikke som form.
+Teksturer: malt med numpy og Pillow i paint_lockers.py (egen støy, egne masker). Ingen nedlastede
+  teksturer, ingen fotokilder, ingen Poly Haven- eller ambientCG-filer er tatt inn.
+Tekst på klistremerkene: tegnet med DejaVu Sans Bold
+  (/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf, Bitstream Vera/DejaVu-lisensen,
+  https://dejavu-fonts.github.io/License.html) og Liberation Sans Narrow Bold
+  (/usr/share/fonts/truetype/liberation/LiberationSansNarrow-Bold.ttf, SIL Open Font License 1.1,
+  https://github.com/liberationfonts/liberation-fonts). Begge lisensene tillater fri bruk av skriften
+  til å lage bilder; skriftfilene ligger ikke i repoet.
+Navnene på klistremerkene er påfunn for Caliche og viser ikke til ekte merker eller stasjoner:
+  LOBO MOTOR OIL, DUST DEVIL SPEEDWAY, RATTLER 99 FM, GO COYOTES!, MESA BOWL LEAGUE NIGHT, I (hjerte) CALICHE.
+  Initialene skåret i benken (R.L + M) er også påfunn.
+
+Referanser som bare er sett på (ikke kopiert, ikke brukt som kilde):
+  play-20261208/capture-20261208-085805/verksted-skapbank-naa.png og deler-*-naa.png (spillet selv)
+  play-20261208/ROM.md (planen for personalrommet)
+
+Ingenting fra andre spill. Ingenting fra kjøpte biblioteker (CosmosShop, Fab, Ultimate SFX).
