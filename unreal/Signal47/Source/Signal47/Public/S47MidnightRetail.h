@@ -135,6 +135,11 @@ public:
 	int SoldUnits() const { return Sold; }
 	int SoldCents() const { return SoldValue; }
 	int ShortUnits() const { return Short; }
+	// S5 Restless (s47.caliche.Restless): one unit off a facing without a basket (pocketed, carried off, spoiled in an open cooler),
+	// and one put back on the same facing; both false when the facing has none to give or no room.
+	bool Lift(int Facing);
+	bool Restore(int Facing);
+	int LiftedUnits() const { return Lifted; }
 
 	// Start of a night: van top-up on nights 1, 5, 9, 13, cases ordered on the last card, then the day clerk's sales.
 	void DayShift(int Seed,int Night);
@@ -166,6 +171,7 @@ private:
 	static std::array<int,FacingCount> Full();
 	static std::array<int,FacingCount> Standing();
 	int Carton=-1, Shelved=0, Ordered=0, Debit=0, Sold=0, SoldValue=0, Short=0, DaySold=0;
+	int Lifted=0; // S5 Restless
 };
 
 class FJsonObject;
