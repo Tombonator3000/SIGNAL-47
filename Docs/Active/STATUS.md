@@ -1,12 +1,21 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 8. desember 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 9. desember 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
 [Overleveringen for bonusmodusene](../CURRENT_HANDOFF.md) samler spillflyt, innhold, testgrunnlag og åpne punkter for Caliche Night Shift og Dead Air County.
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
+
+## Caliche Night Shift 0.9.323–0.9.325 (kandidat D325)
+
+- **D321 er fortsatt standardinstallasjonen.** D325 er flettet gjennom full flettegate til `codex/caliche-originalbutikk` (`72cff6df8d8996d53ddc7af0bb934a62a176d7c3`) og pakket som egen spillbar kandidat i `~/scratch-bm/Signal47-day-20261106/d325/candidate/Play.sh` (`Linux/Signal47.sh`). Verifisert `d322` er ryddet for diskplass (118 GB ledig etter pakking av D325); `d321` er bevart urørt.
+- **Etappe 1 (D323, `9a8bac908` / `86eb20b8f`):** Caliche AAA Lookdev (`s47.look.CalicheAAA`, `s47.look.CalicheAtmos`, dempet fasadelys, `s47.caliche.NpcOutline 0`), fikset `FS47InvasionStage`-avslutningssperre (`WM_DELETE_WINDOW` exit 0 uten SIGSEGV) og 4 Niagara-effekter (`NS_S47_ShopDust`, `NS_S47_CoolerMist`, `NS_S47_DesertDrift`, `NS_S47_CarExhaust` + `NS_S47_ArcSparks`).
+- **Etappe 2 (D324, `1ef86b11d` / `5546aebf9`):** Nano Banana 1986-referanser -> 9 nye PBR-assets i Blender (`SM_CalicheLift_PaperBag`, `WasteSack`, `CheckFuelNote`, `PrizeWheelStand`, `PrizeWheelPointer`, `TradeToken`, `CeilingTBars`, `ShopPlinth`, `EastWindowBand`), våt/blank oljesheen på forplassen (`gas_grime.json`), `GooseTrim 0.18` for skarpt takskilt, økt strip av bakte varer (5 196 flater fjernet, 200 gjenstående på tvers) og `CircuitMatchesForTest` rettet for `ScannerBeam`/`ScannerBeamLift` (`GetVisibleFlag()`).
+- **Etappe 3 (D325, `e0f957bc2` -> flettet `72cff6df8`):** Vekslebart 365 nm UV-filter på lommelykten i Night Shift (`s47.caliche.UvFlashlight`, `U`-tast, synkronisert med ID-kortsjekk fra natt 9 og 3 UV-merkinger), 3-fase `Prepare -> Hunt`-spenning (`s47.caliche.HuntTension`), sikringsboks-drønn etter strømbrudd, 8 s jegeragitasjon ved nært pistolskudd, tørre 1986 New Mexico-kundekommentarer ved blod/tomme hyller fra natt 2, responsivt nærblikk (`s47.caliche.LiveCounter`), `Muteki Taiga` retning rettet (`YawOverride = 90.`) og oppdatert `caliche-shift-test.py:49` for `outage`.
+- **Verifisert i D325:** Full `gate.py` **PASS** (`syntax` 19s, `build` 208.0s, `self` 131.1s, `rx` 190.8s, `evidence` 253.3s, `regress` 444.8s). Pakke `smoke` PASS. Pakkede ruter **PASS:** `outage`, `first-sale`, `focus`, `take-fx`, `traffic-1208`, `gore-carry`, `staff-room`, `night-all`. Stasjonsprøve `one-station` **PASS** i både `invasion` (`WM_DELETE_WINDOW` exit 0, 7 bilder) og `nightshift` (`PASS one station (Night Shift)`, 5 bilder inspisert fra `~/scratch-bm/d322-codex/one-station-20261209-003738/nightshift/`, tidsavbrudd 40s på bilde 13).
+- **Kjent pre-eksisterende FAIL & UNVERIFIED:** `backroom-hunt-hide-on` feiler på det eksisterende D318–D320 siktbrudd-veipunktet (`S47MidnightStation.cpp:8362`, `rear 0 sight break 0`). Live spilling av Tom (inkludert visuell kontroll av 365 nm UV-stråle og nye hendelser i Night Shift) er **UNVERIFIED** til Tom spiller kandidaten.
 
 ## Caliche Night Shift 0.9.321 og 0.9.322
 

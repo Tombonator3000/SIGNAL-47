@@ -5,9 +5,10 @@
 ## D323–D325 · Nattskift 8.–9. desember 2026 (Caliche AAA grafikk, FX, modeller og spillflyt)
 
 Samordning gjennom `codex/caliche-originalbutikk` med én Unreal/Blender-kjøring om gangen via `q.py`:
-- **D323 (`wt-n2` -> flettet i `codex/caliche-originalbutikk`):** Invasion-avslutningssperre (`S47InvasionStage`), Caliche AAA Lookdev (`s47.look.CalicheAAA`, `BM_SOG`-bloom, GTAO, kontaktskygger, dempet fasadelys, `s47.caliche.NpcOutline 0`), og fire Niagara-effekter (`NS_S47_ShopDust`, `NS_S47_CoolerMist`, `NS_S47_DesertDrift`, `NS_S47_CarExhaust` + strømfeilgnist `NS_S47_ArcSparks`).
-- **D324 (`wt-lift` / `wt-n1`, planlagt):** Nano Banana 1986-referanser -> Blender 4K PBR for disk-rekvisitter, østvindu ved kasse, sokkel, tak-T-skinner, siste 630-baked-vareriper og olje-/våtflekker på forplassen.
-- **D325 (`wt-ai`, planlagt):** Skift-mot-midnatt-inspirert spillspenning, vekslebart UV-lommelyktfilter (`s47.caliche.UvFlashlight`), tre-fase strømbrudd/jakt, skudd-agitasjon, sikringsboks-skrekk, reaktiv butikktilstand og `backroom-hunt`-fiks.
+- **D323 (`wt-n2` -> flettet i `codex/caliche-originalbutikk`, `9a8bac908` / `86eb20b8f`):** FERDIG og verifisert i pakke. Invasion-avslutningssperre (`S47InvasionStage`), Caliche AAA Lookdev (`s47.look.CalicheAAA`, `CalicheAtmos`, `s47.caliche.NpcOutline 0`), fire Niagara-effekter (`NS_S47_ShopDust`, `NS_S47_CoolerMist`, `NS_S47_DesertDrift`, `NS_S47_CarExhaust` + `NS_S47_ArcSparks`).
+- **D324 (`wt-lift` / `wt-n1` -> flettet `1ef86b11d` / `5546aebf9`):** FERDIG og verifisert i pakke (`first-sale`, `take-fx`, `rooms`, `focus`, `PowerTest` + bilder). Nano Banana 1986-referanser -> 9 PBR-modeller i Blender (`CounterExtras`/`ShellExtras`), økt strip (5 196 flater), oljesheen, `GooseTrim 0.18`, og `CircuitMatchesForTest`-retting.
+- **D325 (`wt-ai` -> flettet via full `gate.py` `72cff6df8`, pakket `d325`):** FERDIG og verifisert i pakke. Vekslebart UV-lommelyktfilter (`U`, `s47.caliche.UvFlashlight` + 3 UV-merker + kortleser-synk), `HuntTension` (3-fase `Prepare->Hunt`, sikringsboks-drønn, 8 s skudd-agitasjon), tørre Natt 2+ kommentarer, `LiveCounter`, `Muteki Taiga` retning (`YawOverride = 90.`) og `outage`-streng i `caliche-shift-test.py`.
+- **Disk & kopier:** Verifisert `d322` slettet for plass (`d321` bevart som standard); 118 GB ledig etter D325-pakking. Arbeidskopiene `wt-n2`, `wt-n1` og `wt-ai` er ferdige og kan ryddes ved neste samlede kjøring. `backroom-hunt-hide-on` har fortsatt pre-eksisterende veipunktfeil (`D318–D320`).
 
 ## D310 · Veikant og overlevering for bonusmodusene
 
