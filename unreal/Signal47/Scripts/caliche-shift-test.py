@@ -83,6 +83,8 @@ ROUTES = {
     "backroom-hunt-hide-on": (1, ["BackroomHuntTest", "HideOn"], "S47 Midnight PASS: backroom tracker saw clerk, entered stockroom and lost sight during north exit"),
     "footsteps-hide-on": (1, ["FootstepTest", "HideOn"], "S47 Midnight PASS: brief noise faded, tracker followed last heard footsteps, crouched clerk escaped and reported the shift"),
     "brace-hide-on": (1, ["BraceTest", "HideOn"], "S47 Midnight PASS: breach, interrupted fitting preserved material, one repair, two tracker impacts, reopened entry"),
+    # S4 TRAFFIC (round 3, 8 Dec): s47.caliche.Traffic, the clean night one with every customer arriving by car; every other route holds it at 0.
+    "traffic": (1, ["TrafficTest"], "S47 Midnight traffic PASS:"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {

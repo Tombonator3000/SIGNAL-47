@@ -45,6 +45,7 @@ void S47MidnightTest::Walk(US47Main* M,double Dt)
 		if(!FPaths::ConvertRelativePathToFull(M->Flow->Saves.Dir).StartsWith(TEXT("/tmp/"))) {Finish(false,TEXT("requires isolated profile")); return;}
 		// s47.caliche.WholeShop: the walk probe keeps the d312 shop of three grocery rows; set before the shift is built.
 		if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(0);
+		if(IConsoleVariable* Cars=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Traffic"))) Cars->Set(0); // S4 TRAFFIC: customers on the pavement as written
 		if(M->Flow->SelectMidnightFromTitleForTest()) SetPhase(EPass::Clock);
 		return;
 	}
