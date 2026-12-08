@@ -201,6 +201,7 @@
 #include "S47StationShelves.h"
 #include "S47StationWindow.h"
 #include "S47CalicheLift.h"
+#include "S47OneStation.h"
 #include "S47MidnightDressing.h"
 #include "S47TownDay.h"
 #include "S47PropCatalogue.h"
@@ -649,6 +650,8 @@ void AS47HUD::Start()
 		bOk &= S47StationWindow::SelfTest(Lines); // (GAS-PHOTO-20261207 L-12: the night window reflects the room, never opaque)
 		S47SelfTestStep(TEXT("S47CalicheLift::SelfTest"));
 		bOk &= S47CalicheLift::SelfTest(Lines); // (MODEL-LIFT-20261207: the six model switches, their configs, the cooler's and lid's axes, the stock display's decks)
+		S47SelfTestStep(TEXT("S47OneStation::SelfTest"));
+		bOk &= S47OneStation::SelfTest(Lines); // (ONE-STATION-20261208: one station in every mode: the gates, the REGULAR pump's choice, the rear yard, the SARO rack)
 		S47SelfTestStep(TEXT("S47MidnightDressing::SelfTest"));
 		bOk &= S47MidnightDressing::SelfTest(Lines); // (BACKROOMS-3A: the two switches, placing by bounds, the light budget, the tiling, the dressing off the routes)
 		S47SelfTestStep(TEXT("S47RecordsRoom::SelfTest"));

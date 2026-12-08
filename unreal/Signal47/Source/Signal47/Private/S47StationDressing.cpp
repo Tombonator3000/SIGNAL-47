@@ -1,4 +1,5 @@
 #include "S47StationDressing.h"
+#include "S47OneStation.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
@@ -238,7 +239,7 @@ void FS47StationDressing::Step()
 {
 	AS47Web* W = M ? M->Web.Get() : nullptr;
 	if (!W) return;
-	const bool bFree = M->IsFreeform() || M->Midnight.IsValid();
+	const bool bFree = S47OneStation::LookDrawn(M); // ONE-STATION-20261208 (s47.look.OneStation.Gate): every mode; 0 Freeform or the Night Shift, as before
 	if (bFree)
 		if (UStaticMeshComponent* Station = AS47Props::PlacedMesh(SSD::StationId); Station && BuiltFor.Get() != Station) Build(Station);
 	SetVisible(bFree);

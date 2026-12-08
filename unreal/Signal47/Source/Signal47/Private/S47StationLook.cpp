@@ -1,4 +1,5 @@
 #include "S47StationLook.h"
+#include "S47OneStation.h"
 #include "S47CalicheLift.h"
 
 #include "Components/BoxComponent.h"
@@ -1234,7 +1235,7 @@ void FS47StationLook::Step()
 {
 	AS47Web* W = M ? M->Web.Get() : nullptr;
 	if (!W) return;
-	const bool bFree = M->IsFreeform() || M->Midnight.IsValid();
+	const bool bFree = S47OneStation::LookDrawn(M); // ONE-STATION-20261208 (s47.look.OneStation.Gate): every mode; 0 Freeform or the Night Shift, as before
 	if (bFree)
 		if (UStaticMeshComponent* Station = AS47Props::PlacedMesh(SSL::StationId); Station && BuiltFor.Get() != Station) Build(Station);
 	SetOn(bFree);

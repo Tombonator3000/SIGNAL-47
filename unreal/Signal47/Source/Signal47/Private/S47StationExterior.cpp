@@ -1,4 +1,5 @@
 #include "S47StationExterior.h"
+#include "S47OneStation.h"
 
 #include "Components/RectLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -482,7 +483,7 @@ void S47StationExterior::Step(US47Main* M)
 {
 	if (!M) return;
 	S47SExtL::FState& S = S47SExtL::State();
-	const bool bFree = M->IsFreeform() || M->Midnight.IsValid();
+	const bool bFree = S47OneStation::LookDrawn(M); // ONE-STATION-20261208 (s47.look.OneStation.Gate): every mode; 0 Freeform or the Night Shift, as before
 	const double Kc = bFree ? CanopyStrength() : 0.0, Kn = bFree ? NeonStrength() : 0.0;
 
 	UStaticMeshComponent* Canopy = AS47Props::PlacedMesh(S47SExtL::CanopyId);

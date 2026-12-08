@@ -1,4 +1,5 @@
 #include "S47StationGrime.h"
+#include "S47OneStation.h"
 
 #include "CollisionQueryParams.h"
 #include "Components/DecalComponent.h"
@@ -595,7 +596,9 @@ void S47StationGrime::Step(US47Main* M)
 	if (!M) return;
 	S47SGrL::FState& S = S47SGrL::State();
 	AS47Web* W = M->Web.Get();
-	const int32 Mode = M->Midnight.IsValid() ? 2 : M->IsFreeform() ? 1 : 0;
+	// ONE-STATION-20261208 (s47.look.OneStation.Gate): one build for every mode (1 wherever the station stands: no teardown when the mode
+	// changes); 0 as before, 2 the Night Shift, 1 Freeform, 0 neither
+	const int32 Mode = S47OneStation::Wants(S47OneStation::EPart::Gate) ? 1 : M->Midnight.IsValid() ? 2 : M->IsFreeform() ? 1 : 0;
 	UStaticMeshComponent* Station = Mode ? AS47Props::PlacedMesh(S47SGrL::StationId()) : nullptr;
 	if (S.bBuilt || S.Made.Num())
 	{

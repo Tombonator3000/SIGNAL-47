@@ -1,4 +1,5 @@
 #include "S47StationShelves.h"
+#include "S47OneStation.h"
 #include "S47CalicheLift.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
@@ -409,7 +410,7 @@ void S47StationShelves::Step(US47Main* M)
 	S47ShelfL::FState& S = S47ShelfL::State();
 	UStaticMeshComponent* Station = AS47Props::PlacedMesh(S47ShelfL::StationId);
 	if (!Station) return;
-	const bool bFree = M->IsFreeform() || M->Midnight.IsValid();
+	const bool bFree = S47OneStation::LookDrawn(M); // ONE-STATION-20261208 (s47.look.OneStation.Gate): every mode; 0 Freeform or the Night Shift, as before
 	const double K = bFree ? Strength() : 0.0;
 	if (S.For.Get() != Station)
 	{
