@@ -5570,7 +5570,8 @@ int32 FS47MidnightStation::ProbeRestlessForTest(double Dt,FString& Line)
 		return 2;
 	}
 	if(P.Walkouts==0) return 0;
-	const bool Hole=P.Takes==0 || (P.GapsAfter==P.GapsBefore+1 && S.Shelves.Gaps(P.Section)>=P.GapsAfter);
+	// The take is a hole on the section (the light-fingered local may have taken from the same one meanwhile), and nobody restocked it.
+	const bool Hole=P.Takes==1 && P.GapsAfter>=P.GapsBefore+1 && S.Shelves.Gaps(P.Section)>=P.GapsAfter;
 	if(P.Bells<2 || !Hole || (P.Takes>0 && P.Shrink<=0) || AisleLossCents()<P.Shrink+P.TillShort)
 	{
 		Line=FString::Printf(TEXT("restless walkout: bells %d, takes %d, gaps %d->%d (now %d), shrink %d, loss %d"),P.Bells,P.Takes,P.GapsBefore,P.GapsAfter,S.Shelves.Gaps(P.Section),P.Shrink,AisleLossCents());
