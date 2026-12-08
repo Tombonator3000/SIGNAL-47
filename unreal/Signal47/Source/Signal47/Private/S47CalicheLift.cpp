@@ -460,7 +460,7 @@ namespace S47CalicheLiftLocal
 				FVector At;
 				if (!Pl->TryGetBoolField(TEXT("needs_strip"), bStrip) || !bStrip || !Vec(Pl, TEXT("pivot_three_world"), At)) continue;
 				const FString Mesh = Str(Pl, TEXT("mesh"));
-				// MODELS5 review: the SARO supply rack now stands on the north wall over x 7976.10..7978.78 (the other branch), over the
+				// MODELS5 review: the SARO supply rack now stands on the north wall over x 7975.95..7978.63 (ONE-STATION .Shelf 1.44), over the
 				// modeller's spot for the fire kit (7976.3, z 2077.776). The three move to the shop's east wall (inner face x 7982.75, the
 				// other branch's wall survey), on its free stretch z 2075.25..2077.30 on the customers' side by the way out: centre z
 				// 2076.30, its front into the shop (yaw 90), the bracket at the modeller's hand height, the sign above. Clear of the north
@@ -1162,6 +1162,9 @@ namespace S47CalicheLiftLocal
 			{ TEXT("the north-east corner (1.2 m north of the gate's jamb, Z 2084.8)"), FBox2D(FVector2D(7980.4, 2084.8), FVector2D(7982.4, 2086.0)) },
 			{ TEXT("the gate and its jambs (Z 2081.2..2084.8)"), FBox2D(FVector2D(7981.2, 2081.0), FVector2D(7982.4, 2085.0)) },
 			{ TEXT("the breaker stand (7981.55, 2080.32)"), FBox2D(FVector2D(7981.25, 2080.02), FVector2D(7981.85, 2080.62)) },
+			// INT-D321: the workshop locker bank (FS47MidnightStation::SetPartsCabinets, x 7978.10 +- 1.63 against the north wall, the cube's
+			// 0.81 m deep; the modelled bank 0.45 m), which stands in every mode now (ONE-STATION .Fixtures): no EastWing spot into it
+			{ TEXT("the workshop locker bank (x 7976.47..7979.73, Z 2086.97..)"), FBox2D(FVector2D(7976.47, 2086.97), FVector2D(7979.73, 2087.78)) },
 		};
 		return MakeArrayView(Keeps);
 	}
@@ -1651,7 +1654,9 @@ bool S47CalicheLift::Wanted(EObject O)
 FString S47CalicheLift::LiftNameOf(const FString& StationMesh) { return StationMesh + TEXT("_Lift"); }
 bool S47CalicheLift::IsStationNamed(const FString& MeshName, const FString& Base) { return MeshName == Base || MeshName == LiftNameOf(Base); }
 
-bool S47CalicheLift::LookDrawn(US47Main* M) { return M && (M->IsFreeform() || M->Midnight.IsValid()); }
+// INT-D321 (the one-station merge): the gate Step draws by (S47OneStation::LookDrawn: every mode with s47.look.OneStation.Gate, else
+// Freeform or the Night Shift as before), so the stripped station opens exactly where its modelled parts are drawn
+bool S47CalicheLift::LookDrawn(US47Main* M) { return S47OneStation::LookDrawn(M); }
 
 FString S47CalicheLift::StationMeshFor(const FString& StationMesh, US47Main* M)
 {
@@ -2689,7 +2694,7 @@ bool S47CalicheLift::SelfTest(TArray<FString>& Lines)
 			Boxes.Add(P.Block);
 		}
 		Check(bRead && NBlocks == 8 && NEw == 10 && NHung == 3 && bInBay && bClear && bApart,
-			FString::Printf(TEXT("bay kit: %d walk blocks (8) inside the bay, clear of Cover, the bell and first-aid stand, the breaker, door 6, the north lane, the north-east corner and the gate, none overlapping; %d EastWing models (10), %d pieces hung on the boards (3)"), NBlocks, NEw, NHung));
+			FString::Printf(TEXT("bay kit: %d walk blocks (8) inside the bay, clear of Cover, the bell and first-aid stand, the breaker, door 6, the north lane, the north-east corner, the gate and the workshop locker bank, none overlapping; %d EastWing models (10), %d pieces hung on the boards (3)"), NBlocks, NEw, NHung));
 		// MODELS5 review: the EastWing models as fitted in this run (their bounds, at runtime): every block clear of the keeps and of each other
 		const SCL::FBaked& Built = SCL::State().Baked[int32(EObject::BayKit)];
 		if (Built.bBuilt && Built.bLiftOk)

@@ -69,7 +69,7 @@ namespace S47CalicheLift
 	 *  and at least one baked switch are on, /Game/CalicheService/<Name>_Lift loads and every baked object's old part is imported (plus
 	 *  SM_CalicheOld_PumpRegular for a station with the REGULAR pump); otherwise Name unchanged. */
 	FString StationMeshFor(const FString& Name, US47Main* M);
-	/** The modes whose Step draws the look layer on the station (the gate in Step; S47OneStation::LookDrawn replaces both) */
+	/** The modes whose Step draws the look layer on the station: S47OneStation::LookDrawn (every mode with s47.look.OneStation.Gate) */
 	bool LookDrawn(US47Main* M);
 
 	/** A lift uasset of the object's folder (/Game/CalicheService/Lift/<Folder>/<MeshName>), null when it is not imported */

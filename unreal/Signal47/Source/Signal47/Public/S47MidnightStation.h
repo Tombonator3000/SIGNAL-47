@@ -36,6 +36,8 @@ public:
 	void Dress(bool bGoods = true);
 	void Undress();
 	bool Dressed() const;
+	/** INT-D321: each frame while dressed (S47OneStation): its swaps stepped, the cube mop hidden while the back rooms' modelled one shows */
+	void StepDressed();
 	/** every floor point the night's figures and the clerk use in the shop and the yard (marks' stands, the hunter's seeds and patrol,
 	 *  the customers' points, the tokens where they lie), three x and z as the code uses them now: the ONE-STATION self-test */
 	static void ForEachPoint(TFunctionRef<void(const TCHAR* Name, const FVector2D& At)> Visit);

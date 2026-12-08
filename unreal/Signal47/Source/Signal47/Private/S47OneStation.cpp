@@ -20,7 +20,9 @@
 #include "S47Drive.h"
 #include "S47FabFactory.h"
 #include "S47Main.h"
+#include "S47MidnightDressing.h"
 #include "S47MidnightLink.h"
+#include "S47MidnightStaffRoom.h"
 #include "S47MidnightStation.h"
 #include "S47Obj.h"
 #include "S47Props.h"
@@ -73,6 +75,9 @@ namespace S47OneStationLocal
 	const TCHAR* CanopyId = TEXT("gasCanopyTubes");
 	const TCHAR* InsideId = TEXT("gasInsideTubes");
 
+	// the truck's obstacles: the yard bin, the air intake, and (INT-D321) MODELS5's ice box (its block while it shows) and the soda
+	// machine on the forecourt by the front wall (soda_machine.json's old box: the station's own red box or the modelled one, both there)
+	constexpr int32 NumObst = 4;
 	// .Fixtures: one FS47MidnightStation dressed (never started) and every component it made, with its visibility as built
 	struct FFixtures
 	{
@@ -84,11 +89,12 @@ namespace S47OneStationLocal
 		double TriedAt = -1e9;
 		// the truck's obstacles for the yard bin and the air intake (as their walk blocks), added once to the road's leg (others keep
 		// places by index, as S47FabFactory's), sent far away while the fixtures are down
-		FS47Obstacle Obst[2];
-		int32 ObstIndex[2] = { INDEX_NONE, INDEX_NONE };
+		FS47Obstacle Obst[NumObst];
+		int32 ObstIndex[NumObst] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE };
 		const IS47DriveArea* DriveFor = nullptr;
 	};
-	const TCHAR* const ObstIds[2] = { TEXT("midnight:yard-bin"), TEXT("midnight:shop-air-intake") };
+	const TCHAR* const ObstIds[NumObst] = { TEXT("midnight:yard-bin"), TEXT("midnight:shop-air-intake"), TEXT("lift:icebox"), nullptr };
+	constexpr int32 IceObst = 2, SodaObst = 3;
 	// -S47OneStationCheck: one check per mode, once the station has stood still a while
 	struct FCheck
 	{
@@ -148,7 +154,7 @@ namespace S47OneStationLocal
 		if (!Area) return;
 		FS47Obstacle Far; Far.X = Far.Z = 1e9; Far.MinX = Far.MaxX = Far.MinZ = Far.MaxZ = 1e9;
 		if (Area != F.DriveFor) { for (int32& I : F.ObstIndex) I = Area->Obstacles.Add(Far); F.DriveFor = Area; }
-		for (int32 I = 0; I < 2; ++I)
+		for (int32 I = 0; I < NumObst; ++I)
 			if (Area->Obstacles.IsValidIndex(F.ObstIndex[I])) Area->Obstacles[F.ObstIndex[I]] = bOn && F.Obst[I].MaxX > F.Obst[I].MinX ? F.Obst[I] : Far;
 	}
 
@@ -191,16 +197,26 @@ namespace S47OneStationLocal
 			F.bGoods = bGoods;
 			const TArray<UActorComponent*>& Now2 = W->GetInstanceComponents();
 			for (int32 I = Had; I < Now2.Num(); ++I) if (USceneComponent* C = Cast<USceneComponent>(Now2[I])) F.Parts.Emplace(C, C->GetVisibleFlag());
-			// the truck: the yard bin and the air intake as their walk blocks
-			for (int32 I = 0; I < 2; ++I)
+			// the truck: the yard bin and the air intake as their walk blocks; the ice box's (followed below) and the soda machine's box
+			for (int32 I = 0; I <= IceObst; ++I)
 			{
 				F.Obst[I] = FS47Obstacle::Box(0, 0, 0, 0);
-				for (const FS47Rect& R : W->CollidersMutable(TEXT("road"))) if (R.Id == ObstIds[I]) F.Obst[I] = FS47Obstacle::Box(R.MinX, R.MaxX, R.MinZ, R.MaxZ);
+				for (const FS47Rect& R : W->CollidersMutable(TEXT("road"))) if (R.Id == ObstIds[I] && R.bEnabled) F.Obst[I] = FS47Obstacle::Box(R.MinX, R.MaxX, R.MinZ, R.MaxZ);
 			}
+			F.Obst[SodaObst] = FS47Obstacle::Box(7983.00, 7983.86, 2075.99, 2077.01);
 			SetObstacles(M, F, true);
 			UE_LOG(LogS47OneStation, Display, TEXT("S47: one station: the Night Shift's fixtures as static dressing in %s: %d parts, goods as units %s (s47.look.OneStation.Fixtures)"),
 				*S47OneStation::ModeName(M), F.Parts.Num(), bGoods ? TEXT("yes") : TEXT("no (the plain station's own)"));
 		}
+		// INT-D321: the ice box's block comes and goes with its switch (S47CalicheLift's lift:icebox): the truck's obstacle follows it
+		{
+			FS47Obstacle Ice = FS47Obstacle::Box(0, 0, 0, 0);
+			for (const FS47Rect& R : W->CollidersMutable(TEXT("road"))) if (R.Id == ObstIds[IceObst] && R.bEnabled) { Ice = FS47Obstacle::Box(R.MinX, R.MaxX, R.MinZ, R.MaxZ); break; }
+			const FS47Obstacle& Was = F.Obst[IceObst];
+			if (Ice.MinX != Was.MinX || Ice.MaxX != Was.MaxX || Ice.MinZ != Was.MinZ || Ice.MaxZ != Was.MaxZ) { F.Obst[IceObst] = Ice; SetObstacles(M, F, true); }
+		}
+		// INT-D321: its swaps (the workshop lockers) live in every mode, the cube mop against the back rooms' modelled one
+		F.Station->StepDressed();
 		// the parts follow the station's own visibility (the web's areas), each as it was built (a unit past the count stays hidden)
 		const bool bVis = Station && Station->IsVisible();
 		if (F.Vis != int8(bVis))
@@ -534,6 +550,16 @@ bool S47OneStation::Check(US47Main* M, const FString& Mode, TArray<FString>& Par
 		else if (Wants(EPart::Fixtures)) Missing.Add(TEXT("fixtures"));
 	}
 	else Parts.Add(TEXT("fixtures (the Night Shift's)"));
+	// INT-D321: MODELS5's swaps of code cubes (S47MidnightDressing: the lockers, the time clock, the janitor closet; the back rooms and
+	// their emergency lamps): each made one (its meshes here) shows where its switch wants it
+	for (int32 I = 0; I < int32(S47MidnightDressing::EPart::Count); ++I)
+	{
+		const S47MidnightDressing::EPart P = S47MidnightDressing::EPart(I);
+		int32 Showing = 0;
+		const int32 Made = S47MidnightDressing::LiveSwaps(P, Showing);
+		if (Showing > 0) Parts.Add(FString::Printf(TEXT("%s (%d of %d)"), S47MidnightDressing::Name(P), Showing, Made));
+		else if (Made > 0 && S47MidnightDressing::Wanted(P)) Missing.Add(S47MidnightDressing::Name(P));
+	}
 	// the lamps at night: the canopy always (no mode cuts it), the shop's tubes unless the Night Shift's power is out
 	const int32 Town = M->Web->FloodSet(TEXT("town"));
 	const bool bNight = Town >= 0 && M->Web->ExteriorDaylightMask(Town, 8) > .5f;
@@ -552,6 +578,9 @@ void S47OneStation::Step(US47Main* M)
 	if (!M || !M->Web) return;
 	UStaticMeshComponent* Station = AS47Props::PlacedMesh(SOS::StationId);
 	SOS::StepFixtures(M, Station);
+	// INT-D321: the staff room's modelled clock (built by the back rooms in every mode) keeps the mode's time outside the Night Shift,
+	// whose staff room steps it (Freeform's world clock; ten at night elsewhere: S47MidnightStaffRoom's ClockHours)
+	if (!M->Midnight.IsValid()) S47MidnightStaffRoom::StepClock(M);
 	SOS::StepRack(M, Station);
 	SOS::StepPump(M);
 	SOS::StepWheel(M);

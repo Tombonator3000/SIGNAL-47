@@ -128,6 +128,7 @@ namespace S47MidnightDressing
 		/** Everything back as it was before Begin (the new parts are the caller's to destroy); unregisters */
 		void End();
 		bool Shows() const { return Applied == 1; }
+		EPart Kind() const { return Part; }
 		int32 ReadyGroups() const;
 		int32 NewParts() const;
 	private:
@@ -155,6 +156,9 @@ namespace S47MidnightDressing
 	};
 	/** Steps every live swap (called once a frame from the back rooms' step) */
 	void StepAll();
+	/** INT-D321 (S47OneStation's per-mode check): the live swaps of a part that have new parts (made: the meshes are here), and how many of
+	 *  them show now */
+	int32 LiveSwaps(EPart P, int32& Showing);
 
 	bool SelfTest(TArray<FString>& Lines);
 }

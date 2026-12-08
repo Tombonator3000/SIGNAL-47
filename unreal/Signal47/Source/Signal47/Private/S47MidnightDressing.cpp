@@ -541,6 +541,15 @@ void S47MidnightDressing::StepAll()
 	for (FSwap* S : Now) if (S) S->Step();
 }
 
+int32 S47MidnightDressing::LiveSwaps(EPart P, int32& Showing)
+{
+	int32 N = 0;
+	Showing = 0;
+	for (const FSwap* S : SMD::Live())
+		if (S && S->Kind() == P && S->NewParts() > 0) { ++N; Showing += S->Shows() ? 1 : 0; }
+	return N;
+}
+
 // ---------- self-test (the pure parts) ----------
 bool S47MidnightDressing::SelfTest(TArray<FString>& Lines)
 {

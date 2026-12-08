@@ -1115,6 +1115,7 @@ struct FS47MidnightStation::FState
 	int32 HeldSection=INDEX_NONE, SectionPickSerial=INDEX_NONE;
 	bool bSectionsBuilt=false;
 	bool bDressOnly=false; // ONE-STATION-20261208: built by Dress() as static dressing outside the Night Shift (no shift runs on it)
+	bool bRackMopModel=false; int8 CubeMopHidden=-1; // INT-D321: the dress-only cube mop against the back rooms' modelled one (StepDressed)
 	TWeakObjectPtr<UStaticMeshComponent> SectionCartons[FS47MidnightShelves::SectionCount];
 	TWeakObjectPtr<UTextRenderComponent> SectionCartonLabels[FS47MidnightShelves::SectionCount];
 	FTransform SectionCartonHome[FS47MidnightShelves::SectionCount];
@@ -1406,6 +1407,9 @@ struct FS47MidnightStation::FState
 		// MODELS5 (s47.look.GasModels.Janitor): the modelled string mop (janitor_kit.json: pivot under its head, the handle up +Z) on the
 		// same root, so it hangs, is carried and swings as the cubes did; at home in the tool rack's middle clip (7967.28, 2066.191),
 		// 17 cm nearer the wall than the cubes' foot. The cubes are its old side.
+		// INT-D321: not on the dress-only station (ONE-STATION Dress): there the back rooms' own hung mop (S47MidnightDressing::MakeRackMop,
+		// DressJanitor in every mode) is the modelled one, and StepDressed hides these cubes while it shows: never two mops
+		if (bDressOnly) return;
 		MopSwap.Begin(M->Web.Get(),nullptr);
 		if (UStaticMesh* Model=S47MidnightDressing::Mesh(TEXT("/Game/CalicheService/Lift/JanitorKit/SM_CalicheLift_JK_Mop")))
 		{
@@ -4809,7 +4813,12 @@ void FS47MidnightStation::Dress(bool bGoods)
 	S.DrawShopLiner();
 	// the mop at home on its clip in the janitor closet
 	S.PlaceMop();
-	// ONE-STATION hook (MODELS5, claude/models5-20261208): the modelled mop at its clip (7967.28, 2066.191) stands in for PlaceMop's here
+	// INT-D321 (the ONE-STATION hook for MODELS5): the modelled mop at its clip (7967.28, 2066.191) is the back rooms' (DressJanitor's
+	// MakeRackMop, built wherever the rooms are: Freeform, INVASION, Dead Air's errand; the Night Shift's own takes its place), so Dress
+	// makes no second one: PlaceMop leaves out its model here, and StepDressed hides these cubes while that one shows (.Janitor on and
+	// the mesh imported); with .Janitor 0 the cubes hang there
+	S.bRackMopModel=S47MidnightDressing::Mesh(TEXT("/Game/CalicheService/Lift/JanitorKit/SM_CalicheLift_JK_Mop"))!=nullptr;
+	S.CubeMopHidden=-1;
 	// the service club's prize wheel on the wall (no tokens: they are the night's) and the corkboard's orders (night 1's heading)
 	S.PutUpWheel(47,1,0,0);
 	for(auto& Token:S.TokensInShop) { if(Token.IsValid()) Token->DestroyComponent(); Token.Reset(); }
@@ -4834,6 +4843,18 @@ void FS47MidnightStation::Undress()
 	State=MakeUnique<FState>(M);
 }
 bool FS47MidnightStation::Dressed() const { return State && State->bDressOnly; }
+void FS47MidnightStation::StepDressed()
+{
+	if(!State || !State->bDressOnly) return;
+	auto& S=*State;
+	// INT-D321: the dress-only swaps (the workshop lockers) live in modes without back rooms too (the title in the town), and the cube mop
+	// gives way to the back rooms' modelled one (S47MidnightDressing::StepAll steps each live swap; a second call in a frame does nothing)
+	S47MidnightDressing::StepAll();
+	const int8 Hide=int8(S.bRackMopModel && S47MidnightDressing::Wanted(S47MidnightDressing::EPart::Janitor));
+	if(Hide==S.CubeMopHidden) return;
+	S.CubeMopHidden=Hide;
+	for(const auto& Part:S.MopParts) if(Part.IsValid()) Part->SetHiddenInGame(Hide!=0);
+}
 // ONE-STATION-20261208: the points as the code uses them (HuntSeeds and the patrol off the rack as the switch has it)
 void FS47MidnightStation::ForEachPoint(TFunctionRef<void(const TCHAR* Name, const FVector2D& At)> Visit)
 {
