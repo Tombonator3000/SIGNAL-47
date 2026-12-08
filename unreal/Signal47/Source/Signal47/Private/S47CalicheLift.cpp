@@ -17,6 +17,7 @@
 #include "S47Freeform.h"
 #include "S47Main.h"
 #include "S47MidnightShift.h"
+#include "S47MidnightStation.h" // MODELS5 review: VisibleSurface for the ice box's handle
 #include "S47Props.h"
 #include "S47Three.h"
 #include "S47Web.h"
@@ -186,13 +187,21 @@ namespace S47CalicheLiftLocal
 		enum class ERole : uint8 { Mesh, NeedOnly, FrontLeaf, CanopyLamp, Hose, AwningStrip, LiftCarriage, LiftRam, LiftArm, LiftArmExt, SodaPanel, MopWater, IceDoor,
 			// BayKit: an EastWing model placed by its bounds against a wall (Index: 0 free floor, 1 west wall, 2 north, 3 east, 4 on a pegboard's
 			// front), and a modelled piece that hangs on a pegboard's face (moved onto the face as measured)
-			EastWing, PegHung };
+			EastWing, PegHung,
+			// MODELS5 review, ShopKit: the extinguisher, its bracket and the FIRE sign, moved off the north wall to the east wall (FitFireKit)
+			FireKit };
 		ERole Role = ERole::Mesh;
 		bool bRegular = false;  // Pumps: the REGULAR pump's (not placed on a _NoRegularPump station)
 		int32 HoseSide = 0;     // Pumps: the REGULAR pump's stowed hose or nozzle on this side (+1 east, -1 west)
 		int32 Index = 0;        // MODELS5: the car lift's arm (0 AE, 1 AW, 2 BW, 3 BE), the ice box's door (0 L, 1 R), BayKit's wall
 		bool bBlock = false;    // MODELS5 BayKit: a walk block (Block, three X and Z) while the lift shows
 		FBox2D Block = FBox2D(ForceInit);
+		// MODELS5 review, BayKit's EastWing models: the spots tried in order at the fit (pivot three metres, yaw, wall as Index); the first
+		// whose fitted footprint keeps every route mark clear wins. bFollow: takes the spot number the model before it took (the hose reel
+		// over its compressor)
+		struct FSpot { FVector Three; double Yaw = 0; int32 Wall = 0; };
+		TArray<FSpot> Spots;
+		bool bFollow = false;
 		TArray<TPair<FName, FString>> Materials; // slot -> material asset path (the DIESEL dispenser)
 	};
 	FTransform Placed(const FVector& Three, double YawUE, const FVector& Scale = FVector::OneVector)
@@ -200,6 +209,8 @@ namespace S47CalicheLiftLocal
 		return FTransform(FRotator(0, YawUE, 0), S47Three::ToUE(Three), Scale);
 	}
 
+	// MODELS5 review: the fire kit's spot on the east wall (three X the surveyed inner face for the wall's inner face, traced at the build)
+	constexpr double FireWallX = 7982.75, FireZ = 2076.30;
 	bool ReadPlaces(EObject O, TArray<FPlace>& Out, FString& Error)
 	{
 		Out.Reset();
@@ -447,8 +458,18 @@ namespace S47CalicheLiftLocal
 				bool bStrip = false;
 				FVector At;
 				if (!Pl->TryGetBoolField(TEXT("needs_strip"), bStrip) || !bStrip || !Vec(Pl, TEXT("pivot_three_world"), At)) continue;
-				FPlace& P = Add(Str(Pl, TEXT("mesh")), Str(Pl, TEXT("mesh")).RightChop(18), At, Placed(At, Num(Pl, TEXT("yaw_ue"), 0)), false);
+				const FString Mesh = Str(Pl, TEXT("mesh"));
+				// MODELS5 review: the SARO supply rack now stands on the north wall over x 7976.10..7978.78 (the other branch), over the
+				// modeller's spot for the fire kit (7976.3, z 2077.776). The three move to the shop's east wall (inner face x 7982.75, the
+				// other branch's wall survey), on its free stretch z 2075.25..2077.30 on the customers' side by the way out: centre z
+				// 2076.30, its front into the shop (yaw 90), the bracket at the modeller's hand height, the sign above. Clear of the north
+				// wall's block from x 7980.02, the Bin stand (1.8 m), Carton and TokenCarton (2 m) and every other Night Shift mark by
+				// more than 0.45 m. The wall's inner face is traced at the build (FitFireKit)
+				const bool bFire = Mesh.EndsWith(TEXT("Extinguisher")) || Mesh.EndsWith(TEXT("ExtBracket")) || Mesh.EndsWith(TEXT("FireSign"));
+				if (bFire) At = FVector(FireWallX, At.Y, FireZ);
+				FPlace& P = Add(Mesh, Mesh.RightChop(18), At, Placed(At, bFire ? 90.0 : Num(Pl, TEXT("yaw_ue"), 0)), false);
 				if (P.Mesh.EndsWith(TEXT("MopWater"))) P.Role = FPlace::ERole::MopWater;
+				if (bFire) P.Role = FPlace::ERole::FireKit;
 			}
 			break;
 		}
@@ -502,6 +523,9 @@ namespace S47CalicheLiftLocal
 				double Box[3], R = Num(Col, TEXT("cylinder_r_m"), 0);
 				if (Nums(Col, TEXT("box_m"), 3, Box)) R = 0, P.bBlock = true;
 				if (R > 0) P.bBlock = true;
+				// MODELS5 review: a piece with a walk block collides too (its UCX, the station's profile): sight, shots and prompts stop where
+				// it is seen, and the hidden old part's collision goes while the lift shows (ShowBaked)
+				P.bCollide = P.bBlock;
 				if (P.bBlock)
 				{
 					// (the box turned by the yaw: Unreal yaw turns local X toward three +Z)
@@ -512,28 +536,38 @@ namespace S47CalicheLiftLocal
 				const FTransform W = P.World;
 				Children(Pl, W, Role);
 			}
-			// the EastWing models (full paths; each optional: a copy without one simply has no such piece). Where: the modeller's list, with
-			// the compressor and its hose reel moved to the east wall north of the gate (between the drain pan and the bay's extinguisher:
-			// the north wall between the locker bank and the oil caddy is 0.55 m) and the floor jack out on the open floor north-west of
-			// the lift's south column (the tyre rack's corner took its spot)
-			struct FEw { const TCHAR* Path; double X, Up, Z, Yaw; int32 Wall; bool bBlock; };
+			// the EastWing models (full paths; each optional: a copy without one simply has no such piece), each with the spots tried in order
+			// (MODELS5 review): the modeller's first (skipped_existing_models), then nearby ones; FitBayKit takes the first whose fitted
+			// footprint keeps the route marks clear (BayKitKeeps) and overlaps no other block, else leaves the model out. The floor jack
+			// before the tyre stack (both want the north-west corner: the jack the modeller's spot); the compressor on the north wall
+			// between the balancer and the oil caddy (the east wall north of the gate would narrow the north-east corner under 1.2 m), the
+			// hose reel over it
+			struct FEw { const TCHAR* Path; int32 Wall; bool bBlock; bool bFollow; TArray<FPlace::FSpot> Spots; };
+			auto Spot = [Bay](double X, double Up, double Z, double Yaw, int32 Wall) { return FPlace::FSpot{ FVector(X, Bay + Up, Z), Yaw, Wall }; };
 			const FEw Ew[] = {
-				{ TEXT("/Game/EastWing/Props/Extras/SM_EW_MechanicBench"), 7973.6, 0.0, 2079.90, -90.0, 1, true },
-				{ TEXT("/Game/EastWing/Props/Workshop/SM_EW_Pegboard"), 7973.2, 1.05, 2079.48, -90.0, 1, false },
-				{ TEXT("/Game/EastWing/Props/Workshop/SM_EW_Pegboard"), 7973.2, 1.05, 2080.70, -90.0, 1, false },
-				{ TEXT("/Game/EastWing/Props/Workshop/SM_EW_Pegboard"), 7973.2, 1.05, 2081.92, -90.0, 1, false },
-				{ TEXT("/Game/EastWing/Props/Workshop/SM_EW_WallTools"), 7973.2, 1.25, 2081.92, -90.0, 4, false },
-				{ TEXT("/Game/EastWing/Props/Workshop/SM_EW_RedToolChest"), 7973.47, 0.0, 2083.40, -90.0, 1, true },
-				{ TEXT("/Game/EastWing/Props/Workshop/SM_EW_TyreStack"), 7973.65, 0.0, 2086.55, -90.0, 1, true },
-				{ TEXT("/Game/EastWing/Props/Extras/SM_EW_FloorJack"), 7976.45, 0.0, 2086.35, 180.0, 0, true },
-				{ TEXT("/Game/EastWing/Props/Extras/SM_EW_AirCompressor"), 7982.0, 0.0, 2085.95, 90.0, 3, true },
-				{ TEXT("/Game/EastWing/Props/Extras/SM_EW_HoseReel"), 7982.2, 1.50, 2085.95, 90.0, 3, false },
+				{ TEXT("/Game/EastWing/Props/Extras/SM_EW_MechanicBench"), 1, true, false, { Spot(7973.6, 0.0, 2079.90, -90.0, 1) } },
+				{ TEXT("/Game/EastWing/Props/Workshop/SM_EW_Pegboard"), 1, false, false, { Spot(7973.2, 1.05, 2079.48, -90.0, 1) } },
+				{ TEXT("/Game/EastWing/Props/Workshop/SM_EW_Pegboard"), 1, false, false, { Spot(7973.2, 1.05, 2080.70, -90.0, 1) } },
+				{ TEXT("/Game/EastWing/Props/Workshop/SM_EW_Pegboard"), 1, false, false, { Spot(7973.2, 1.05, 2081.92, -90.0, 1) } },
+				{ TEXT("/Game/EastWing/Props/Workshop/SM_EW_WallTools"), 4, false, false, { Spot(7973.2, 1.25, 2081.92, -90.0, 4) } },
+				// (the chest as today's, then nudged south out of door 6's opening if it is wider than today's 0.90 m)
+				{ TEXT("/Game/EastWing/Props/Workshop/SM_EW_RedToolChest"), 1, true, false,
+					{ Spot(7973.47, 0.0, 2083.40, -90.0, 1), Spot(7973.47, 0.0, 2083.30, -90.0, 1), Spot(7973.47, 0.0, 2083.20, -90.0, 1) } },
+				{ TEXT("/Game/EastWing/Props/Extras/SM_EW_FloorJack"), 0, true, false,
+					{ Spot(7973.60, 0.0, 2086.95, 180.0, 0), Spot(7973.60, 0.0, 2086.95, 90.0, 0), Spot(7973.60, 0.0, 2087.20, 90.0, 0) } },
+				{ TEXT("/Game/EastWing/Props/Workshop/SM_EW_TyreStack"), 1, true, false,
+					{ Spot(7973.65, 0.0, 2086.55, -90.0, 1), Spot(7973.65, 0.0, 2086.35, -90.0, 1) } },
+				{ TEXT("/Game/EastWing/Props/Extras/SM_EW_AirCompressor"), 2, true, false,
+					{ Spot(7979.98, 0.0, 2087.45, 180.0, 2), Spot(7979.75, 0.0, 2087.45, 180.0, 2), Spot(7979.55, 0.0, 2087.45, 180.0, 2) } },
+				{ TEXT("/Game/EastWing/Props/Extras/SM_EW_HoseReel"), 2, false, true,
+					{ Spot(7979.98, 1.50, 2087.78, 180.0, 2), Spot(7979.75, 1.50, 2087.78, 180.0, 2), Spot(7979.55, 1.50, 2087.78, 180.0, 2) } },
 			};
 			for (const FEw& E : Ew)
 			{
-				const FVector At(E.X, Bay + E.Up, E.Z);
-				FPlace& P = Add(E.Path, FPaths::GetBaseFilename(E.Path), At, Placed(At, E.Yaw), false);
-				P.Role = FPlace::ERole::EastWing; P.Index = E.Wall; P.bBlock = E.bBlock;
+				const FPlace::FSpot& First = E.Spots[0];
+				// (a floor model that collides: sight, shots and prompts stop on it as on the station's own; MODELS5 review)
+				FPlace& P = Add(E.Path, FPaths::GetBaseFilename(E.Path), First.Three, Placed(First.Three, First.Yaw), E.bBlock);
+				P.Role = FPlace::ERole::EastWing; P.Index = First.Wall; P.bBlock = E.bBlock; P.Spots = E.Spots; P.bFollow = E.bFollow;
 			}
 			break;
 		}
@@ -603,6 +637,10 @@ namespace S47CalicheLiftLocal
 		int32 Index = 0;
 		bool bBlock = false; // BayKit: a walk block while shown (Block, three X and Z; an EastWing model's from its fitted bounds)
 		FBox2D Block = FBox2D(ForceInit);
+		TArray<FPlace::FSpot> Spots; // BayKit's EastWing: the spots tried (FPlace::Spots)
+		bool bFollow = false;
+		int32 Spot = INDEX_NONE;     // the spot it took (INDEX_NONE: none clear, the model not drawn)
+		FVector Handle = FVector::ZeroVector; // IceDoor: the handle in the door's own frame (ice_box.json marks), read once at the build
 	};
 	// an old part (SM_CalicheOld_<Name>; Pumps has a second, SM_CalicheOld_PumpRegular, on a station that has the REGULAR pump)
 	struct FOld
@@ -648,6 +686,11 @@ namespace S47CalicheLiftLocal
 		float IceOpen[2] = { 0.f, 0.f }, IceWant[2] = { 0.f, 0.f }, IceApplied[2] = { -1.f, -1.f };
 		float PanelApplied = -1.f;
 		TWeakObjectPtr<AS47Web> IceWeb; // (the web the lift's walk blocks go into: the ice box's, the bay kit's)
+		// MODELS5 review
+		TWeakObjectPtr<US47Main> Main;  // (VisibleSurface for the ice box's handle)
+		int32 HostNight = 0;            // a co-op guest's: the host's night from the floor snapshot (0: none)
+		int32 ModeKey = -1;             // the mode the doors were last stepped in (a change shuts the ice box)
+		bool bCarMissingSaid = false;   // the plan's car not imported: said once, not posed again each frame
 	};
 	FState& State() { static FState S; return S; }
 
@@ -743,6 +786,8 @@ namespace S47CalicheLiftLocal
 	void WalkRects(FBaked& B, bool bOn);
 	FS47Rect LiftRect(const FBox2D& Box, const FString& Id);
 	void FitBayKit(FBaked& B);
+	void FitFireKit(FBaked& B, UStaticMeshComponent* Station);
+	FVector IceHandleLocal(const FPart& P);
 	void ClearBaked(EObject O, FBaked& B)
 	{
 		if (O == EObject::CarLift) ClearCar();
@@ -836,6 +881,8 @@ namespace S47CalicheLiftLocal
 			FPart& Part = B.Parts.AddDefaulted_GetRef();
 			Part.C = C; Part.Glass = P.Glass; Part.bCollide = P.bCollide; Part.Role = P.Role; Part.bRegular = P.bRegular; Part.HoseSide = P.HoseSide;
 			Part.World = P.World; Part.Three = P.Three; Part.Index = P.Index; Part.bBlock = P.bBlock; Part.Block = P.Block;
+			Part.Spots = P.Spots; Part.bFollow = P.bFollow;
+			if (P.Role == FPlace::ERole::IceDoor) Part.Handle = IceHandleLocal(Part); // (MODELS5 review: read once, not each frame's look)
 			// MODELS5: the soda machine's panel and the bucket's water as instances the code drives (SyncBaked)
 			if (P.Role == FPlace::ERole::SodaPanel || P.Role == FPlace::ERole::MopWater)
 			{
@@ -897,6 +944,7 @@ namespace S47CalicheLiftLocal
 		// MODELS5: the ice box's walk block; the bay kit's fit against its walls, its boards' measured face and its blocks
 		if (O == EObject::IceBox) B.Rects.Add(LiftRect(FBox2D(FVector2D(7983.00, 2068.315), FVector2D(7983.82, 2069.685)), TEXT("lift:icebox")));
 		if (O == EObject::BayKit) FitBayKit(B);
+		if (O == EObject::ShopKit) FitFireKit(B, Station);
 		if (NMats + NMatsMissing > 0)
 			UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: %s: %d grade materials set by slot name, %d not imported (the REGULAR pair stays there)"), RowOf(O).Name, NMats, NMatsMissing);
 		B.bLiftOk = true;
@@ -922,9 +970,13 @@ namespace S47CalicheLiftLocal
 				C->SetHiddenInGame(bLift);
 				// D320: the old part keeps the station's collision under the lift (the lift parts have none but the canopy's two columns),
 				// tagged so sight and shots stop on it exactly as with the lift off; before, the counter, gondolas, cooler, pumps and door
-				// frame let the hunter's eye and the pistol through
-				C->SetCollisionEnabled(Col);
-				if (bLift) C->ComponentTags.AddUnique(S47CalicheLift::HiddenOldTag()); else C->ComponentTags.Remove(S47CalicheLift::HiddenOldTag());
+				// frame let the hunter's eye and the pistol through.
+				// MODELS5 review: the bay kit's pieces do not stand where the old bench, tyres, drums and compressor stood (the rack from
+				// Z 2087.11, the EastWing models by their own bounds): its hidden old part would stop sight and shots in air. Its collision
+				// goes while the lift shows; the bay kit's floor pieces collide themselves (bCollide), so what stops a trace is what is seen
+				const bool bOldSolid = !(bLift && O == EObject::BayKit);
+				C->SetCollisionEnabled(bOldSolid ? Col : ECollisionEnabled::NoCollision);
+				if (bLift && bOldSolid) C->ComponentTags.AddUnique(S47CalicheLift::HiddenOldTag()); else C->ComponentTags.Remove(S47CalicheLift::HiddenOldTag());
 			}
 		// the game's own props a lift stands in for: hidden in game only (their collision, the door's block and hinge stay); back at 0
 		if (O == EObject::Doors) if (UStaticMeshComponent* Door = AS47Props::PlacedMesh(FrontDoorId))
@@ -997,7 +1049,10 @@ namespace S47CalicheLiftLocal
 		if (!Mesh) return F;
 		const FBox Box = Mesh->GetBoundingBox();
 		const FVector Size = Box.GetSize() / 100.0;
-		F.Length = Size.X; F.Width = Size.Y; F.Height = Size.Z; F.WheelBottom = Box.Min.Z / 100.0;
+		// (MODELS5 review: the length on the mesh's longer horizontal axis; a car modelled along Y is turned 90 degrees on the pads)
+		F.bAlongY = Size.Y > Size.X;
+		const FVector Along = F.bAlongY ? FVector(0, 1, 0) : FVector(1, 0, 0), Across = F.bAlongY ? FVector(1, 0, 0) : FVector(0, 1, 0);
+		F.Length = F.bAlongY ? Size.Y : Size.X; F.Width = F.bAlongY ? Size.X : Size.Y; F.Height = Size.Z; F.WheelBottom = Box.Min.Z / 100.0;
 		const FVector Mid = Box.GetCenter();
 		TArray<FVector> Wheels;
 		for (const UStaticMeshSocket* So : Mesh->Sockets)
@@ -1005,35 +1060,39 @@ namespace S47CalicheLiftLocal
 		if (Wheels.Num() >= 4)
 		{
 			double Front = -1e9, Rear = 1e9;
-			for (const FVector& W : Wheels) { Front = FMath::Max(Front, W.X); Rear = FMath::Min(Rear, W.X); }
+			for (const FVector& W : Wheels) { const double A = FVector::DotProduct(W, Along); Front = FMath::Max(Front, A); Rear = FMath::Min(Rear, A); }
 			F.PointAlong = FMath::Max(.3, ((Front - Rear) * .5) / 100.0 - .30);
 			F.bSockets = true;
 		}
 		else F.PointAlong = .215 * F.Length;
 		F.PointAcross = .356 * F.Width;
-		double Sill = 0.0;
-		int32 Hits = 0;
+		// the sill: traces up its own collision at ten points along both sides between the lift points (a tyre's tread under a lift point
+		// would read near 0, a wheel arch high), only heights 0.08..0.45 m over the wheels' bottom kept, the median of those
+		TArray<double> Sills;
 		if (Probe)
 		{
 			const FTransform T = Probe->GetComponentTransform();
-			for (const double Sa : { 1.0, -1.0 })
-				for (const double Sb : { 1.0, -1.0 })
+			for (const double Sb : { 1.0, -1.0 })
+				for (const double K : { -1.0, -.5, 0.0, .5, 1.0 })
 				{
-					const FVector Local(Mid.X + Sa * F.PointAlong * 100.0, Mid.Y + Sb * F.PointAcross * 100.0, Box.Min.Z - 20.0);
+					const FVector Local = Mid + Along * (K * F.PointAlong * 100.0) + Across * (Sb * F.PointAcross * 100.0) + FVector(0, 0, Box.Min.Z - Mid.Z - 20.0);
 					FHitResult Hit;
 					FCollisionQueryParams Q(TEXT("S47CarLiftSill"), true);
+					++F.Points;
 					if (Probe->LineTraceComponent(Hit, T.TransformPosition(Local), T.TransformPosition(Local + FVector(0, 0, F.Height * 60.0 + 20.0)), Q))
 					{
-						Sill += T.InverseTransformPosition(Hit.ImpactPoint).Z / 100.0 - F.WheelBottom;
-						++Hits;
+						const double Over = T.InverseTransformPosition(Hit.ImpactPoint).Z / 100.0 - F.WheelBottom;
+						if (Over >= .08 && Over <= .45) Sills.Add(Over);
 					}
 				}
 		}
-		F.bTraced = Hits > 0;
-		F.SillOverWheels = Hits > 0 ? FMath::Clamp(Sill / Hits, .08, .45) : .17;
-		F.How = FString::Printf(TEXT("%s %.2f x %.2f x %.2f m, points %.2f along and %.2f across (%s), sill %.3f m over the wheels' bottom (%s)"),
-			*Mesh->GetName(), F.Length, F.Width, F.Height, F.PointAlong, F.PointAcross, F.bSockets ? TEXT("from its wheel sockets") : TEXT("from its bounds: no wheel sockets"),
-			F.SillOverWheels, F.bTraced ? *FString::Printf(TEXT("traced at %d of 4 points"), Hits) : TEXT("not traced: the modeller's 0.17"));
+		Sills.Sort();
+		F.Hits = Sills.Num();
+		F.bTraced = F.Hits > 0;
+		F.SillOverWheels = F.bTraced ? (F.Hits % 2 ? Sills[F.Hits / 2] : (Sills[F.Hits / 2 - 1] + Sills[F.Hits / 2]) * .5) : .17;
+		F.How = FString::Printf(TEXT("%s %.2f x %.2f x %.2f m (length along %s), points %.2f along and %.2f across (%s), sill %.3f m over the wheels' bottom (%s)"),
+			*Mesh->GetName(), F.Length, F.Width, F.Height, F.bAlongY ? TEXT("Y") : TEXT("X"), F.PointAlong, F.PointAcross, F.bSockets ? TEXT("from its wheel sockets") : TEXT("from its bounds: no wheel sockets"),
+			F.SillOverWheels, F.bTraced ? *FString::Printf(TEXT("median of %d of %d traces in 0.08..0.45 m"), F.Hits, F.Points) : TEXT("not traced: the modeller's 0.17"));
 		return F;
 	}
 	void ClearCar()
@@ -1059,44 +1118,138 @@ namespace S47CalicheLiftLocal
 		R.MinX = Box.Min.X; R.MaxX = Box.Max.X; R.MinZ = Box.Min.Y; R.MaxZ = Box.Max.Y; R.Id = Id;
 		return R;
 	}
+	// MODELS5 review: the fire kit onto the east wall's inner face, traced on the station from inside the shop at the kit's height (no
+	// hit between x 7982.6 and 7983.2: the first guess stays, said)
+	void FitFireKit(FBaked& B, UStaticMeshComponent* Station)
+	{
+		double WallX = FireWallX;
+		bool bHit = false;
+		if (Station)
+		{
+			FHitResult Hit;
+			const FVector From = S47Three::ToUE(7982.2, 6.60, FireZ), To = S47Three::ToUE(7983.6, 6.60, FireZ);
+			if (Station->LineTraceComponent(Hit, From, To, FCollisionQueryParams(TEXT("S47FireKitWall"), true)))
+			{
+				const double X = Hit.ImpactPoint.X / 100.0;
+				if (X > 7982.6 && X < 7983.2) { WallX = X; bHit = true; }
+			}
+		}
+		int32 N = 0;
+		for (FPart& P : B.Parts)
+			if (UStaticMeshComponent* C = P.C.Get(); C && P.Role == FPlace::ERole::FireKit)
+			{
+				FVector L = C->GetComponentLocation();
+				L.X = WallX * 100.0;
+				C->SetWorldLocation(L);
+				P.World.SetLocation(L);
+				P.Three.X = WallX;
+				++N;
+			}
+		UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: ShopKit: the extinguisher, bracket and FIRE sign (%d) on the east wall inside the shop at x %.3f, z %.2f (%s)"),
+			N, WallX, FireZ, bHit ? TEXT("the wall's face traced") : TEXT("not traced: the first guess"));
+	}
+	// MODELS5 review, BayKit: what the bay's routes keep clear (three X and Z): no block may lie in one, nor outside the bay's walls
+	struct FKeep { const TCHAR* What; FBox2D Box; };
+	TConstArrayView<FKeep> BayKitKeeps()
+	{
+		static const FKeep Keeps[] = {
+			{ TEXT("door 6's opening (Z 2083.855..2085.105, 1.05 m in)"), FBox2D(FVector2D(7973.2, 2083.855), FVector2D(7974.25, 2085.105)) },
+			{ TEXT("the Cover stand (7974.18, 2085.51)"), FBox2D(FVector2D(7973.88, 2085.21), FVector2D(7974.48, 2085.81)) },
+			{ TEXT("the BellSwitch stand (7976.70, 2085.89)"), FBox2D(FVector2D(7976.40, 2085.59), FVector2D(7977.00, 2086.19)) },
+			{ TEXT("the FirstAid stand (7977.55, 2085.89)"), FBox2D(FVector2D(7977.25, 2085.59), FVector2D(7977.85, 2086.19)) },
+			{ TEXT("the north lane (Z 2085.27..2087.0 east of the west corner: 1.73 m of the modeller's 1.84 kept)"), FBox2D(FVector2D(7974.0, 2085.27), FVector2D(7980.4, 2087.0)) },
+			{ TEXT("the north-east corner (1.2 m north of the gate's jamb, Z 2084.8)"), FBox2D(FVector2D(7980.4, 2084.8), FVector2D(7982.4, 2086.0)) },
+			{ TEXT("the gate and its jambs (Z 2081.2..2084.8)"), FBox2D(FVector2D(7981.2, 2081.0), FVector2D(7982.4, 2085.0)) },
+			{ TEXT("the breaker stand (7981.55, 2080.32)"), FBox2D(FVector2D(7981.25, 2080.02), FVector2D(7981.85, 2080.62)) },
+		};
+		return MakeArrayView(Keeps);
+	}
+	// The first keep or other block a footprint lies in (by more than a centimetre), or the bay's walls it crosses; empty when clear
+	FString BayKitClash(const FBox2D& Box, const TArray<TPair<FString, FBox2D>>& Others)
+	{
+		auto Into = [&Box](const FBox2D& O) { return Box.Min.X < O.Max.X - .01 && Box.Max.X > O.Min.X + .01 && Box.Min.Y < O.Max.Y - .01 && Box.Max.Y > O.Min.Y + .01; };
+		if (Box.Min.X < 7973.2 - .01 || Box.Max.X > 7982.4 + .01 || Box.Min.Y < 2078.22 - .01 || Box.Max.Y > 2087.78 + .01) return TEXT("the bay's walls");
+		for (const FKeep& K : BayKitKeeps()) if (Into(K.Box)) return K.What;
+		for (const TPair<FString, FBox2D>& O : Others) if (Into(O.Value)) return O.Key;
+		return FString();
+	}
+	FBox2D FootOf(const UStaticMeshComponent* C) { const FBox Bx = C->Bounds.GetBox(); return FBox2D(FVector2D(Bx.Min.X, Bx.Min.Y) / 100.0, FVector2D(Bx.Max.X, Bx.Max.Y) / 100.0); }
+	FString PartName(const FPart& P) { const UStaticMeshComponent* C = P.C.Get(); return C && C->GetStaticMesh() ? C->GetStaticMesh()->GetName() : FString(TEXT("?")); }
+
 	// MODELS5 BayKit: the EastWing models put against their walls by their own bounds (bottom on the bay floor or at its height, the
-	// footprint centred on the plan's point, the back on the wall plane: west X 7973.2, north Z 2087.78, east X 7982.4), the pegboards'
-	// front measured from the placed boards and the dress, its tools and the wall tools hung on it; the walk blocks from the placements'
-	// collision and the floor models' bounds
+	// footprint centred on the plan's point, the back on the wall plane: west X 7973.2, north Z 2087.78, east X 7982.4), each at the first
+	// of its spots whose footprint keeps the routes clear (else left out, said), the pegboards' front measured from the placed boards and
+	// the dress, its tools and the wall tools hung on it; the walk blocks from the placements' collision and the floor models' bounds
 	void FitBayKit(FBaked& B)
 	{
 		constexpr double WestX = 7973.2, NorthZ = 2087.78, EastX = 7982.4;
 		double Face = -1e9;
-		int32 NBoards = 0;
+		int32 NBoards = 0, NLeft = 0;
 		auto Fit = [](UStaticMeshComponent* C, const FPart& P, double WallFace)
 		{
 			const FBox Bx = C->Bounds.GetBox(); // (Unreal cm; X three X, Y three Z, Z up)
 			const FVector Want = S47Three::ToUE(P.Three);
 			FVector Move(Want.X - Bx.GetCenter().X, Want.Y - Bx.GetCenter().Y, Want.Z - Bx.Min.Z);
-			switch (P.Index)
-			{
-			case 1: Move.X = WestX * 100.0 - Bx.Min.X; break;
-			case 2: Move.Y = NorthZ * 100.0 - Bx.Max.Y; break;
-			case 3: Move.X = EastX * 100.0 - Bx.Max.X; break;
-			case 4: Move.X = WallFace * 100.0 - Bx.Min.X; break;
-			default: break;
-			}
+			if (P.Index == 1) Move.X = WestX * 100.0 - Bx.Min.X;
+			else if (P.Index == 2) Move.Y = NorthZ * 100.0 - Bx.Max.Y;
+			else if (P.Index == 3) Move.X = EastX * 100.0 - Bx.Max.X;
+			else if (P.Index == 4) Move.X = WallFace * 100.0 - Bx.Min.X;
 			C->SetWorldLocation(C->GetComponentLocation() + Move);
 			C->UpdateBounds();
 		};
+		// the placements' own blocks first (the modeller's, checked offline in the self-test), then each EastWing model's as it is fitted
+		TArray<TPair<FString, FBox2D>> Taken;
+		for (const FPart& P : B.Parts) if (P.C.IsValid() && P.bBlock && P.Role != FPlace::ERole::EastWing) Taken.Add({ PartName(P), P.Block });
+		int32 LastSpot = INDEX_NONE;
 		for (FPart& P : B.Parts)
-			if (UStaticMeshComponent* C = P.C.Get(); C && P.Role == FPlace::ERole::EastWing && P.Index != 4)
+		{
+			UStaticMeshComponent* C = P.C.Get();
+			if (!C || P.Role != FPlace::ERole::EastWing || P.Index == 4) continue;
+			const FString Name = PartName(P);
+			FString Why;
+			P.Spot = INDEX_NONE;
+			for (int32 K = 0; K < P.Spots.Num(); ++K)
 			{
+				if (P.bFollow && K != LastSpot) continue;
+				const FPlace::FSpot& Sp = P.Spots[K];
+				P.Three = Sp.Three; P.Index = Sp.Wall;
+				C->SetWorldLocationAndRotation(S47Three::ToUE(Sp.Three), FRotator(0, Sp.Yaw, 0));
+				C->UpdateBounds();
 				Fit(C, P, 0.0);
-				if (C->GetStaticMesh() && C->GetStaticMesh()->GetName() == TEXT("SM_EW_Pegboard")) { Face = FMath::Max(Face, C->Bounds.GetBox().Max.X / 100.0); ++NBoards; }
+				const FBox2D Foot = FootOf(C);
+				const FString Clash = P.bBlock ? BayKitClash(Foot, Taken) : FString();
+				if (!Clash.IsEmpty()) { Why += FString::Printf(TEXT(" spot %d: in %s;"), K + 1, *Clash); continue; }
+				P.Spot = K;
+				P.World = C->GetComponentTransform();
+				if (P.bBlock)
+				{
+					P.Block = Foot;
+					Taken.Add({ Name, Foot });
+					UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: BayKit: %s at spot %d of %d%s: block x %.3f..%.3f z %.3f..%.3f, clear of the route marks and the other blocks%s"),
+						*Name, K + 1, P.Spots.Num(), K == 0 ? TEXT(" (the plan's)") : TEXT(""), Foot.Min.X, Foot.Max.X, Foot.Min.Y, Foot.Max.Y, *Why);
+				}
+				break;
 			}
+			LastSpot = P.Spot;
+			if (P.Spot == INDEX_NONE)
+			{
+				// (no spot clear: left out rather than standing in a route; the bay has the same things without it)
+				UE_LOG(LogS47CalicheLift, Warning, TEXT("S47: caliche lift: BayKit: %s left out: no spot keeps the routes clear (%s)"), *Name, P.bFollow ? TEXT(" the model it hangs over is left out") : *Why);
+				C->DestroyComponent();
+				P.C.Reset();
+				P.bBlock = false;
+				++NLeft;
+				continue;
+			}
+			if (C->GetStaticMesh() && C->GetStaticMesh()->GetName() == TEXT("SM_EW_Pegboard")) { Face = FMath::Max(Face, C->Bounds.GetBox().Max.X / 100.0); ++NBoards; }
+		}
 		if (NBoards == 0) Face = WestX + .012; // (no board: the modeller's assumed face, 7973.212)
 		int32 NHung = 0;
 		for (FPart& P : B.Parts)
 		{
 			UStaticMeshComponent* C = P.C.Get();
 			if (!C) continue;
-			if (P.Role == FPlace::ERole::EastWing && P.Index == 4) Fit(C, P, Face);
+			if (P.Role == FPlace::ERole::EastWing && P.Index == 4) { Fit(C, P, Face); P.Spot = 0; }
 			if (P.Role == FPlace::ERole::PegHung)
 			{
 				// y = 0 of the dress is the board's face: the pivot's X onto the measured face (yaw -90: the local -Y is the wall side)
@@ -1112,15 +1265,20 @@ namespace S47CalicheLiftLocal
 		{
 			UStaticMeshComponent* C = P.C.Get();
 			if (!C || !P.bBlock) continue;
-			FBox2D Box = P.Block;
-			if (P.Role == FPlace::ERole::EastWing) { const FBox Bx = C->Bounds.GetBox(); Box = FBox2D(FVector2D(Bx.Min.X, Bx.Min.Y) / 100.0, FVector2D(Bx.Max.X, Bx.Max.Y) / 100.0); }
-			B.Rects.Add(LiftRect(Box, FString::Printf(TEXT("lift:baykit:%d"), B.Rects.Num())));
+			B.Rects.Add(LiftRect(P.Block, FString::Printf(TEXT("lift:baykit:%d"), B.Rects.Num())));
 		}
-		UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: BayKit: %d EastWing pegboards, their front measured at x %.4f (%.1f cm off the wall; the modeller assumed 1.2 cm), %d pieces hung on it, %d walk blocks"),
-			NBoards, Face, (Face - WestX) * 100.0, NHung, B.Rects.Num());
+		UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: BayKit: %d EastWing pegboards, their front measured at x %.4f (%.1f cm off the wall; the modeller assumed 1.2 cm), %d pieces hung on it, %d walk blocks, %d EastWing models left out"),
+			NBoards, Face, (Face - WestX) * 100.0, NHung, B.Rects.Num(), NLeft);
 	}
 	const FVector IceAxis = FVector(-0.3796, 0.0, 0.9252).GetSafeNormal();
 	constexpr float IceFull = 105.f, IceSpeed = 170.f;
+	// a component of the ice box (its cabinet, doors and bags): the handle's sight line may end on it
+	bool IsIcePart(const UPrimitiveComponent* C)
+	{
+		if (!C) return false;
+		for (const FPart& P : State().Baked[int32(EObject::IceBox)].Parts) if (P.C.Get() == C) return true;
+		return false;
+	}
 	// a door's handle in the door's own frame (closed), from ice_box.json marks
 	FVector IceHandleLocal(const FPart& P)
 	{
@@ -1251,17 +1409,23 @@ namespace S47CalicheLiftLocal
 			// the plan's raise and car (posed only when it changed): carriages and rams up, the arms to the car's measured points or home
 			FState& S = State();
 			const S47CalicheLift::FCarLiftPlan Plan = S.CarPlan;
-			if (Plan.Raise == S.CarApplied.Raise && Plan.Car == S.CarApplied.Car && (Plan.Car == INDEX_NONE || S.Car.IsValid())) break;
+			// (MODELS5 review: applied once per plan even when its car does not load, said once: nothing re-poses every frame)
+			if (Plan.Raise == S.CarApplied.Raise && Plan.Car == S.CarApplied.Car && Plan.bTurned == S.CarApplied.bTurned) break;
 			ClearCar();
 			S.CarApplied = Plan;
 			const double Raise = FMath::Clamp(Plan.Raise, 0.0, RaiseMax);
 			UStaticMesh* CarM = Plan.Car != INDEX_NONE ? CarMesh(Plan.Car) : nullptr;
+			if (Plan.Car != INDEX_NONE && !CarM && !S.bCarMissingSaid)
+			{
+				S.bCarMissingSaid = true;
+				UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: CarLift: the plan's car (%s) is not imported: the lift goes up empty"), *FString(S47CalicheLift::CarLiftCars()[Plan.Car]));
+			}
 			FVector2D Points[4];
 			for (int32 K = 0; K < 4; ++K) Points[K] = ArmPin[K] + PadReach0 * FVector2D(FMath::Cos(FMath::DegreesToRadians(ArmHomeYaw[K])), -FMath::Sin(FMath::DegreesToRadians(ArmHomeYaw[K])));
 			if (CarM)
 			{
 				AActor* Owner = Station->GetOwner();
-				UStaticMeshComponent* C = Owner ? NewComponent(Owner, TEXT("S47LiftCar"), CarM, FTransform(FRotator(0, (Plan.Car % 2) ? 180.0 : 0.0, 0), S47Three::ToUE(LiftOriginX, BayFloor + 3.0, LiftOriginZ))) : nullptr;
+				UStaticMeshComponent* C = Owner ? NewComponent(Owner, TEXT("S47LiftCar"), CarM, FTransform(FRotator(0, Plan.bTurned ? 180.0 : 0.0, 0), S47Three::ToUE(LiftOriginX, BayFloor + 3.0, LiftOriginZ))) : nullptr;
 				if (C)
 				{
 					// measured once per car, on the car itself before it is put on the pads (its collision on for the trace only)
@@ -1269,8 +1433,25 @@ namespace S47CalicheLiftLocal
 					C->SetCollisionResponseToAllChannels(ECR_Ignore);
 					C->RecreatePhysicsState();
 					S.CarFit = MeasureCar(CarM, C);
-					C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 					const S47CalicheLift::FCarFit& F = S.CarFit;
+					if (F.Length > 5.6 || F.Width > 2.05)
+					{
+						UE_LOG(LogS47CalicheLift, Warning, TEXT("S47: caliche lift: CarLift: %s is too big for the pads (5.6 x 2.05 m at most): the lift goes up empty"), *F.How);
+						C->DestroyComponent();
+						CarM = nullptr;
+					}
+				}
+				if (CarM && C)
+				{
+					const S47CalicheLift::FCarFit& F = S.CarFit;
+					// (a car modelled along Y turned a quarter more, so its length lies along the lift's X as the arms expect)
+					if (F.bAlongY) C->SetWorldRotation(C->GetComponentRotation() + FRotator(0, 90.0, 0));
+					// MODELS5 review: sight and shots stop on the raised car (Visibility only: the clerk's walk is the web's, not physics; the
+					// figures' paths take its footprint, CarLiftFigureBlock)
+					C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+					C->SetCollisionResponseToAllChannels(ECR_Ignore);
+					C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+					C->RecreatePhysicsState();
 					const FBox Box = CarM->GetBoundingBox();
 					const FRotator Yaw = C->GetComponentRotation();
 					const FVector Mid = Box.GetCenter();
@@ -1292,21 +1473,16 @@ namespace S47CalicheLiftLocal
 				UStaticMeshComponent* C = P.C.Get();
 				if (!C) continue;
 				const FVector Up(0, 0, Raise * 100.0);
-				switch (P.Role)
-				{
-				case FPlace::ERole::LiftCarriage: C->SetWorldLocation(P.World.GetLocation() + Up); break;
-				case FPlace::ERole::LiftRam: C->SetWorldLocation(P.World.GetLocation() + Up * .5); break;
-				case FPlace::ERole::LiftArm:
-				case FPlace::ERole::LiftArmExt:
+				// (if/else, not a switch over ERole: -Wswitch-enum)
+				if (P.Role == FPlace::ERole::LiftCarriage) C->SetWorldLocation(P.World.GetLocation() + Up);
+				else if (P.Role == FPlace::ERole::LiftRam) C->SetWorldLocation(P.World.GetLocation() + Up * .5);
+				else if (P.Role == FPlace::ERole::LiftArm || P.Role == FPlace::ERole::LiftArmExt)
 				{
 					const FArmPose A = ArmTo(P.Index, Points[P.Index]);
 					NReach += P.Role == FPlace::ERole::LiftArm && A.bReach ? 1 : 0;
 					const FRotator R(0, A.YawUE, 0);
 					const double Out = P.Role == FPlace::ERole::LiftArmExt ? A.Ext * 100.0 : 0.0;
 					C->SetWorldLocationAndRotation(P.World.GetLocation() + Up + R.RotateVector(FVector(Out, 0, 0)), R);
-					break;
-				}
-				default: break;
 				}
 			}
 			if (CarM && NReach < 4) UE_LOG(LogS47CalicheLift, Warning, TEXT("S47: caliche lift: CarLift: %d of 4 arms reach the car's points (0.95 to 1.50 m from the pins); the others stop at their limit"), NReach);
@@ -1360,6 +1536,7 @@ namespace S47CalicheLiftLocal
 		case EObject::Cooler:
 		case EObject::YardBin:
 		case EObject::Goods:
+		case EObject::BayKit: // (nothing moves: placed once by FitBayKit)
 		case EObject::Count:
 			break;
 		}
@@ -1387,25 +1564,37 @@ bool S47CalicheLift::IsNew(EObject O) { return O != EObject::Count && SCL::RowOf
 // ---- MODELS5 ----
 TConstArrayView<const TCHAR*> S47CalicheLift::CarLiftCars()
 {
-	// the game's own sedans and wagon that fit between the columns (S47MidnightTraffic's set): none over 5.3 x 1.95 m
+	// MODELS5 review: a car no local owns or drives in (S47MidnightTraffic's models: the eight's, the plain Fairheaven, the convertible,
+	// the motorhome, the heavy truck; a copy's "wrong car" from the same set): the county motor pool's sedan, in for service. Night
+	// Shift's customers can never be the car on the lift. (Measured at runtime; a car over 5.6 x 2.05 m or with its length across is
+	// turned or left off, said)
 	static const TCHAR* const Cars[] = {
-		TEXT("/Game/Free/Vehicles/el_alamo_78/StaticMeshes/el_alamo_78"),
-		TEXT("/Game/Free/Vehicles/negotiator_80/StaticMeshes/negotiator_80"),
-		TEXT("/Game/Free/Vehicles/fairheaven_lt80/StaticMeshes/fairheaven_lt80"),
-		TEXT("/Game/Free/Vehicles/riverside/StaticMeshes/riverside"),
+		TEXT("/Game/Free/ServiceFleet/SM_SaroPark_Sedan"),
 	};
 	return MakeArrayView(Cars);
 }
 S47CalicheLift::FCarLiftPlan S47CalicheLift::CarLiftPlan(int32 NightOrDay, bool bNightShift)
 {
 	// about one night or day in three a car stands raised (never Night Shift's first night: the owner wants night 1 clean); the same key
-	// the same car, the car's index odd: turned nose west
+	// the same plan (NightOrDay: Night Shift's night number, which the co-op guest takes from the host; the other modes' Freeform day)
 	FCarLiftPlan P;
 	const uint32 H = HashCombine(GetTypeHash(NightOrDay), bNightShift ? 0x5ca1ab1eu : 0x0ddba11u);
 	if (NightOrDay <= 0 || (bNightShift && NightOrDay <= 1) || H % 3u != 0u) return P;
 	P.Raise = SCL::RaiseMax;
 	P.Car = int32((H / 3u) % uint32(CarLiftCars().Num()));
+	P.bTurned = ((H / 7u) & 1u) != 0u;
 	return P;
+}
+void S47CalicheLift::SetHostNight(int32 Night) { SCL::State().HostNight = FMath::Max(0, Night); }
+bool S47CalicheLift::CarLiftFigureBlock(FBox2D& Out)
+{
+	// the raised car's footprint (three X and Z) for the figures' paths only (Night Shift's Blocks): a tall figure does not walk under
+	// the car's belly; the clerk walks under it (no web rectangle)
+	const SCL::FState& S = SCL::State();
+	const UStaticMeshComponent* Car = S.Car.Get();
+	if (!Car || Car->bHiddenInGame || !Car->IsVisible() || S.CarApplied.Raise <= 0.0) return false;
+	Out = SCL::FootOf(Car);
+	return true;
 }
 void S47CalicheLift::SetCarLift(const FCarLiftPlan& Plan) { SCL::State().CarPlan = Plan; }
 double S47CalicheLift::CarLiftReach(double Along, double Across) { return FMath::Sqrt(FMath::Square(Along - .19) + FMath::Square(1.725 - Across)); }
@@ -1419,11 +1608,19 @@ int32 S47CalicheLift::IceDoorAtView(const FVector& EyeUE, const FVector& Forward
 	{
 		const UStaticMeshComponent* C = P.C.Get();
 		if (!C || P.Role != SCL::FPlace::ERole::IceDoor || !C->IsVisible()) continue;
-		// the handle where the door stands now (open or shut), within 2 m and looked at
-		const FVector To = C->GetComponentTransform().TransformPosition(SCL::IceHandleLocal(P)) - EyeUE;
+		// the handle where the door stands now (open or shut), within 2 m and looked at (its place read once at the build)
+		const FVector Handle = C->GetComponentTransform().TransformPosition(P.Handle);
+		const FVector To = Handle - EyeUE;
 		const double Dist = To.Size();
 		const double Dot = Dist > 1.0 ? FVector::DotProduct(To / Dist, ForwardUE.GetSafeNormal()) : 1.0;
-		if (Dist <= 200.0 && Dot > BestDot) { BestDot = Dot; Best = FMath::Clamp(P.Index, 0, 1); }
+		if (Dist > 200.0 || Dot <= BestDot) continue;
+		// MODELS5 review: and seen: nothing drawn between the eye and the handle (a wall, the pump island, a car: no prompt through it)
+		if (US47Main* M = SCL::State().Main.Get())
+		{
+			FHitResult Hit;
+			if (FS47MidnightStation::VisibleSurface(M, EyeUE, Handle, Hit) && Hit.Distance < Dist - 6.0 && !SCL::IsIcePart(Hit.GetComponent())) continue;
+		}
+		BestDot = Dot; Best = FMath::Clamp(P.Index, 0, 1);
 	}
 	return Best;
 }
@@ -1453,21 +1650,30 @@ bool S47CalicheLift::Wanted(EObject O)
 FString S47CalicheLift::LiftNameOf(const FString& StationMesh) { return StationMesh + TEXT("_Lift"); }
 bool S47CalicheLift::IsStationNamed(const FString& MeshName, const FString& Base) { return MeshName == Base || MeshName == LiftNameOf(Base); }
 
-FString S47CalicheLift::StationMeshFor(const FString& StationMesh)
+bool S47CalicheLift::LookDrawn(US47Main* M) { return M && (M->IsFreeform() || M->Midnight.IsValid()); }
+
+FString S47CalicheLift::StationMeshFor(const FString& StationMesh, US47Main* M)
 {
+	// MODELS5 review: a mode where Step draws nothing opens on the full station (the stripped one there would be holes only)
+	if (!LookDrawn(M)) return StationMesh;
 	bool bAny = false;
 	for (int32 I = 0; I < SCL::NumObjects; ++I) if (IsBaked(EObject(I)) && Wanted(EObject(I))) bAny = true;
 	if (!bAny) return StationMesh;
 	const FString Lift = LiftNameOf(StationMesh);
-	// the stripped station has none of the four; only with all four old parts imported can any switch go to 0 without a hole in the shop
+	// MODELS5 review: the stripped station (re-stripped with wave 5) lacks the faces of every baked object, wave 1, 2 and 5 alike, so it
+	// opens only with every old part imported: then any switch can go to 0 (or an object without its plan fall back) without a hole
 	TArray<FString> Missing;
 	if (!SCL::LoadMesh(FString::Printf(TEXT("%s/%s"), SCL::StationRoot, *Lift))) Missing.Add(FString::Printf(TEXT("%s/%s"), SCL::StationRoot, *Lift));
-	// (wave 1's four; a wave-2 object without its old part keeps its faces on the stripped station and waits, see Step)
 	for (int32 I = 0; I < SCL::NumObjects; ++I)
-		if (IsBaked(EObject(I)) && !IsWave2(EObject(I)) && !SCL::LoadMesh(SCL::OldPartPath(EObject(I)))) Missing.Add(SCL::OldPartPath(EObject(I)));
+		if (IsBaked(EObject(I)) && !SCL::LoadMesh(SCL::OldPartPath(EObject(I)))) Missing.Add(SCL::OldPartPath(EObject(I)));
+	if (!StationMesh.Contains(TEXT("_NoRegularPump")))
+	{
+		const FString Regular = FString::Printf(TEXT("%s/Old/SM_CalicheOld_PumpRegular"), SCL::LiftRoot);
+		if (!SCL::LoadMesh(Regular)) Missing.Add(Regular);
+	}
 	if (!Missing.IsEmpty())
 	{
-		UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: counter, gondola, cooler and tubes not active: %s not imported (the strip pass, prepare_backyard.py --lift); the night opens on %s"), *FString::Join(Missing, TEXT(", ")), *StationMesh);
+		UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: the baked objects not active: %s not imported (the strip pass, prepare_backyard.py --lift); the night opens on %s"), *FString::Join(Missing, TEXT(", ")), *StationMesh);
 		return StationMesh;
 	}
 	UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: the night opens on the stripped station %s"), *Lift);
@@ -1739,11 +1945,20 @@ void S47CalicheLift::Step(US47Main* M)
 	S.bNoRegular = MeshName.Contains(TEXT("_NoRegularPump"));
 	// MODELS5: tonight's (Night Shift) or today's (the other modes) car on the lift; the ice box's web for its walk block and its doors
 	{
+		// (MODELS5 review: Night Shift by its night number, a co-op guest's from the host's snapshot, so both see the same car)
 		const bool bShift = M->Midnight.IsValid();
-		const FDateTime Date = bShift ? M->Midnight->ShiftDate() : FDateTime();
-		const int32 Key = bShift ? int32(Date.GetTicks() / ETimespan::TicksPerDay) : (M->Freeform ? M->Freeform->Day() : 0);
+		if (!bShift) S.HostNight = 0;
+		const int32 Key = bShift ? (M->Midnight->IsCountyFloor() && S.HostNight > 0 ? S.HostNight : M->Midnight->NightNumber()) : (M->Freeform ? M->Freeform->Day() : 0);
 		S.CarPlan = CarLiftPlan(Key, bShift);
 		S.IceWeb = M->Web.Get();
+		S.Main = M;
+		// MODELS5 review: a new mode shuts the ice box (a door left open in one mode is not open in the next)
+		const int32 ModeKey = int32(M->SessionMode) * 2 + (bShift ? 1 : 0);
+		if (ModeKey != S.ModeKey)
+		{
+			S.ModeKey = ModeKey;
+			for (int32 D = 0; D < 2; ++D) S.IceWant[D] = S.IceOpen[D] = 0.f;
+		}
 		const float Dt = FMath::Clamp(float(FApp::GetDeltaTime()), 0.f, .1f);
 		for (int32 D = 0; D < 2; ++D) S.IceOpen[D] = FMath::FInterpConstantTo(S.IceOpen[D], S.IceWant[D], Dt, SCL::IceSpeed);
 	}
@@ -1775,10 +1990,12 @@ void S47CalicheLift::Step(US47Main* M)
 				*MeshName, Name(O)));
 			continue;
 		}
-		// wave 2: a station stripped before wave 2 still has this object's faces; only its own old part says they left with the strip
+		// (a guard only: StationMeshFor opens the stripped station only with every baked object's old part imported, so this holds
+		// for a station stripped before wave 2, which still has this object's faces. A station stripped later without the old part
+		// would show a hole here: the warning says so)
 		if (IsWave2(O) && !B.bBuilt && !SCL::LoadMesh(SCL::OldPartPath(O)))
 		{
-			if (B.Said.IsEmpty() && Wanted(O)) SCL::Say(O, B.Said, FString::Printf(TEXT("%s not imported: %s still has its own %s (the strip pass before wave 2)"),
+			if (B.Said.IsEmpty() && Wanted(O)) SCL::Say(O, B.Said, FString::Printf(TEXT("%s not imported: %s has its own %s only if stripped before that wave, else that part of the shop is missing"),
 				*SCL::OldPartPath(O), *MeshName, Name(O)));
 			continue;
 		}
@@ -2072,7 +2289,11 @@ bool S47CalicheLift::SelfTest(TArray<FString>& Lines)
 	bool bNames = true;
 	for (int32 I = 0; I < SCL::NumObjects; ++I)
 		bNames &= IConsoleManager::Get().FindConsoleVariable(*(FString(SCL::MasterName) + TEXT(".") + Name(EObject(I)))) != nullptr;
-	Check(bNames && SCL::Master() != nullptr, TEXT("the master and fourteen switches are registered (Checkout, Counter, Gondola, Cooler, Tubes, YardBin; wave 2: Canopy, Doors, Goods, Pumps; wave 5: CarLift, SodaMachine, ShopKit, IceBox)"));
+	{
+		TArray<FString> Listed;
+		for (int32 I = 0; I < SCL::NumObjects; ++I) Listed.Add(Name(EObject(I)));
+		Check(bNames && SCL::Master() != nullptr, FString::Printf(TEXT("the master and %d switches are registered (%s)"), SCL::NumObjects, *FString::Join(Listed, TEXT(", "))));
+	}
 	// MODELS5: wave 5's code-cube swaps live in S47MidnightDressing (the staff room, the closet, the emergency units): the same master
 	{
 		bool bDressing = true;
@@ -2146,8 +2367,9 @@ bool S47CalicheLift::SelfTest(TArray<FString>& Lines)
 		// (wave 5: the lift's 17 parts, none colliding: the old lift's part keeps the station's; the soda machine and its flap; the shop
 		// kit's seven; the ice box's cabinet (colliding: no old part), two doors and its bags)
 		{ EObject::CarLift, 17, 0 }, { EObject::SodaMachine, 2, 0 }, { EObject::ShopKit, 7, 0 }, { EObject::IceBox, 4, 1 },
-		// (the bay kit's 12 placements and their 9 children, and 10 EastWing models; walk blocks, not collision)
-		{ EObject::BayKit, 31, 0 } };
+		// (the bay kit's 12 placements and their 9 children, and 10 EastWing models; MODELS5 review: the 8 placements with a walk block
+		// and the 5 floor EastWing models collide, the old part's collision off while they show)
+		{ EObject::BayKit, 31, 13 } };
 	for (const auto& E : Expect)
 	{
 		if (!Has(E.O)) continue;
@@ -2461,11 +2683,31 @@ bool S47CalicheLift::SelfTest(TArray<FString>& Lines)
 			for (const FVector2D& Mark : { FVector2D(7974.18, 2085.51), FVector2D(7978.1, 2085.89), FVector2D(7981.55, 2080.32) })
 				bClear &= FMath::Sqrt(P.Block.ComputeSquaredDistanceToPoint(Mark)) >= .25;
 			bClear &= !(P.Block.Min.X < 7973.2 + .3 && P.Block.Max.Y > 2083.855 && P.Block.Min.Y < 2085.105);
+			bClear &= SCL::BayKitClash(P.Block, {}).IsEmpty(); // (MODELS5 review: the same keeps the fit uses for the EastWing models)
 			for (const FBox2D& O : Boxes) bApart &= !O.Intersect(P.Block) || (O.Overlap(P.Block).GetArea() < 1e-4);
 			Boxes.Add(P.Block);
 		}
 		Check(bRead && NBlocks == 8 && NEw == 10 && NHung == 3 && bInBay && bClear && bApart,
-			FString::Printf(TEXT("bay kit: %d walk blocks (8) inside the bay, clear of Cover, the bell and first-aid stand, the breaker and door 6, none overlapping; %d EastWing models (10), %d pieces hung on the boards (3)"), NBlocks, NEw, NHung));
+			FString::Printf(TEXT("bay kit: %d walk blocks (8) inside the bay, clear of Cover, the bell and first-aid stand, the breaker, door 6, the north lane, the north-east corner and the gate, none overlapping; %d EastWing models (10), %d pieces hung on the boards (3)"), NBlocks, NEw, NHung));
+		// MODELS5 review: the EastWing models as fitted in this run (their bounds, at runtime): every block clear of the keeps and of each other
+		const SCL::FBaked& Built = SCL::State().Baked[int32(EObject::BayKit)];
+		if (Built.bBuilt && Built.bLiftOk)
+		{
+			TArray<TPair<FString, FBox2D>> All;
+			for (const SCL::FPart& P : Built.Parts) if (P.C.IsValid() && P.bBlock) All.Add({ SCL::PartName(P), P.Block });
+			int32 NEwBlocks = 0, NEwPlaced = 0;
+			FString Clashes;
+			for (int32 I = 0; I < All.Num(); ++I)
+			{
+				TArray<TPair<FString, FBox2D>> Others = All;
+				Others.RemoveAt(I);
+				const FString Clash = SCL::BayKitClash(All[I].Value, Others);
+				if (!Clash.IsEmpty()) Clashes += FString::Printf(TEXT(" %s in %s;"), *All[I].Key, *Clash);
+			}
+			for (const SCL::FPart& P : Built.Parts) if (P.Role == SCL::FPlace::ERole::EastWing && P.C.IsValid()) { ++NEwPlaced; NEwBlocks += P.bBlock ? 1 : 0; }
+			Check(Clashes.IsEmpty(), FString::Printf(TEXT("bay kit as fitted: %d blocks (%d of them EastWing models, %d EastWing models placed) clear of the route marks and each other%s"), All.Num(), NEwBlocks, NEwPlaced, *Clashes));
+		}
+		else Lines.Add(TEXT("PASS caliche lift: bay kit as fitted: not built in this run (each EastWing block is checked and logged at its fit)"));
 	}
 	if (Has(EObject::ShopKit))
 	{
@@ -2473,8 +2715,16 @@ bool S47CalicheLift::SelfTest(TArray<FString>& Lines)
 		TArray<SCL::FPlace> Places;
 		FString Error;
 		const bool bRead = SCL::ReadPlaces(EObject::ShopKit, Places, Error);
-		int32 NIn = 0;
+		int32 NIn = 0, NFire = 0;
 		for (const SCL::FPlace& P : Places)
+		{
+			// (MODELS5 review: the fire kit stands on the east wall, away from its old place: the old part shows the station's own there)
+			if (P.Role == SCL::FPlace::ERole::FireKit)
+			{
+				++NFire;
+				NIn += P.Three.Z > 2075.25 && P.Three.Z < 2077.30 && P.Three.X > 7982.6 && P.Three.X < 7983.2 ? 1 : 0;
+				continue;
+			}
 			for (const TSharedPtr<FJsonObject>& Row : SCL::Objs(SCL::Config(EObject::ShopKit), TEXT("strip")))
 			{
 				const TSharedPtr<FJsonObject> Bx = SCL::Obj(Row, TEXT("box_three_world_m"));
@@ -2482,7 +2732,8 @@ bool S47CalicheLift::SelfTest(TArray<FString>& Lines)
 				if (SCL::Nums(Bx, TEXT("x"), 2, X) && SCL::Nums(Bx, TEXT("y"), 2, Y) && SCL::Nums(Bx, TEXT("z"), 2, Z)
 					&& P.Three.X > X[0] - .05 && P.Three.X < X[1] + .05 && P.Three.Y > Y[0] - .05 && P.Three.Y < Y[1] + .05 && P.Three.Z > Z[0] - .05 && P.Three.Z < Z[1] + .05) { ++NIn; break; }
 			}
-		Check(bRead && NIn == Places.Num(), FString::Printf(TEXT("shop kit: %d of %d placements stand inside the strip's boxes (the station's own extinguisher, sign and bucket)"), NIn, Places.Num()));
+		}
+		Check(bRead && NIn == Places.Num() && NFire == 3, FString::Printf(TEXT("shop kit: %d of %d placements where they belong: the bucket inside the strip's box, the extinguisher, bracket and FIRE sign (%d of 3) on the east wall's free stretch (z 2075.25..2077.30), clear of the supply rack on the north wall"), NIn, Places.Num(), NFire));
 	}
 	// what is in the game now (informational: before the import every line says absent)
 	TArray<FString> Have;

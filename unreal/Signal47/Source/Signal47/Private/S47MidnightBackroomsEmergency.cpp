@@ -7,6 +7,7 @@
 #include "Math/RotationMatrix.h"
 #include "S47Main.h"
 #include "S47MidnightDressing.h"
+#include "S47MidnightStaffRoom.h"
 #include "S47Three.h"
 #include "S47Web.h"
 
@@ -232,6 +233,22 @@ void FS47MidnightBackrooms::BuildEmergency()
 			if(auto* Pipe=Conduit(World,ConduitMesh,Pivot+FRotator(0,Yaw,0).RotateVector(FVector(0.,StubOut,WallStubZ)),Yaw,E.Ceiling)) { EmergencyParts.Add(Pipe); EmergencySwap.New(G,Pipe); }
 		}
 		if(Signs) UE_LOG(LogTemp,Display,TEXT("S47: backrooms 3a: %d modelled EXIT signs (receiving door, the bay's gate)%s"),Signs,Combo ? TEXT(" and the front door's combo") : TEXT(""));
+	}
+	// MODELS5 review: the staff room's two EXIT signs (door 6, the stair head), each a group with the room's cube and words as its old
+	// side: live on .Emergency like the others, their faces in ExitFaces (lit by SetEmergency on mains and battery)
+	if(UStaticMesh* Wall=SD::Mesh(ModelledExitWall))
+	{
+		int32 Staff=0;
+		for(int32 K=0;K<2;++K)
+		{
+			FVector At; double Yaw=0.; TArray<USceneComponent*> Olds;
+			if(!S47MidnightStaffRoom::ExitSign(K,At,Yaw,Olds)) continue;
+			const int32 G=EmergencySwap.Group();
+			auto* Sign=ModelPart(World,Wall,S47Three::ToUE(At),FRotator(0,Yaw,0).Quaternion(),ExitFaces,LampLenses,Pilots);
+			EmergencyParts.Add(Sign); EmergencySwap.New(G,Sign); ++Staff;
+			for(USceneComponent* Old:Olds) EmergencySwap.Old(G,Old);
+		}
+		if(Staff) UE_LOG(LogTemp,Display,TEXT("S47: backrooms 3a: %d modelled EXIT signs in the staff room (door 6, the stair head), .Emergency"),Staff);
 	}
 	if(!Cylinder && !Modelled) { EmergencySwap.Step(); SetEmergency(HasPower); return; }
 	auto* Housing=UnitPaint(Base,World,FLinearColor(.56f,.54f,.48f),.55f);

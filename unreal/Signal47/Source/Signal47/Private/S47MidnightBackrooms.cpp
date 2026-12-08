@@ -143,13 +143,14 @@ void FS47MidnightBackrooms::Floor(double X0,double X1,double Z0,double Z1,double
 	M->Web->ZonesMutable(Road).Add({X0-Seam,X1+Seam,Z0-Seam,Z1+Seam,Tag});
 	AS47Props::AddFloor(X0,X1,Z0,Z1,Y0,Y1,AlongX?TEXT("x"):TEXT("z"),true,Tag);
 }
-void FS47MidnightBackrooms::Sign(const TCHAR* Words,FVector At,double Yaw,float Cm)
+UTextRenderComponent* FS47MidnightBackrooms::Sign(const TCHAR* Words,FVector At,double Yaw,float Cm)
 {
 	auto* T=Part<UTextRenderComponent>();
 	T->SetText(FText::FromString(Words)); T->SetWorldSize(Cm);
 	T->SetHorizontalAlignment(EHTA_Center); T->SetVerticalAlignment(EVRTA_TextCenter);
 	T->SetTextRenderColor(FColor(229,219,177));
 	T->SetWorldLocationAndRotation(S47Three::ToUE(At),FRotator(0,Yaw,0));
+	return T;
 }
 UPointLightComponent* FS47MidnightBackrooms::Light(double X,double Z,double H,double Radius,float Lumens)
 {
@@ -342,6 +343,10 @@ void FS47MidnightBackrooms::DressJanitor()
 			if(auto* Broom=JanitorModel(TEXT("PushBroomStored"),{7967.66,ShopFloor,2066.145},0.)) JanitorSwap.New(G,Broom);
 			if(auto* Wet=JanitorModel(TEXT("WetFloorSign"),{7967.95,ShopFloor,2066.75},25.)) JanitorSwap.New(G,Wet);
 		}
+		// MODELS5 review: the string mop on the rack's middle clip in every mode (the closet is a look part everywhere), outside the
+		// swap: StepJanitor shows it while the rack's modelled side shows and no carryable mop (Night Shift's, SetRackMopTaken) hangs there
+		RackMop=S47MidnightDressing::MakeRackMop(M->Web.Get(),ShopFloor);
+		if(RackMop.IsValid()) Parts.Add(RackMop.Get());
 	}
 	JanitorSwap.Step();
 	Sign(TEXT("JANITOR"),{7966.63,ShopFloor+2.27,StockSouth+.097},90,8.f);
@@ -520,6 +525,7 @@ void FS47MidnightBackrooms::StepJanitor()
 {
 	// (.Janitor's shelf over the sink stands where d319's planks and 3A's shelving stood: while it shows both hide, 3A's without its
 	// collision and walk block; otherwise each as the Dress swap has it: the planks hidden while 3A's shelving shows, and the reverse)
+	if(auto* Hung=RackMop.Get()) Hung->SetHiddenInGame(bRackMopTaken || !JanitorSwap.Shows()); // (SetHiddenInGame returns at once when unchanged)
 	const bool bJan=bJanShelfNew && JanitorSwap.Shows(), bDress=Dress.Shows() && !JanShelf3A.IsEmpty();
 	const int8 Key=int8((bJan?2:0)|(bDress?1:0));
 	if(Key==JanApplied || (JanShelf319.IsEmpty() && JanShelf3A.IsEmpty())) return;
@@ -886,7 +892,7 @@ bool FS47MidnightBackrooms::OpenOriginalWall()
 	// MODEL-LIFT (S47CalicheLift): the stripped variant (<name>_Lift, without the old counter, gondolas, cooler and ceiling channels) when
 	// s47.look.GasModels and a baked object's switch are on and it is imported; otherwise the same name as before
 	const FString Plain=bSeparatePump?TEXT("SM_CalicheBackyard_NoRegularPump"):TEXT("SM_CalicheBackyard");
-	const FString Name=S47CalicheLift::StationMeshFor(Plain);
+	const FString Name=S47CalicheLift::StationMeshFor(Plain,M.Get());
 	// (each material slot of the rear-build mesh by name on the station's; a stripped variant whose slots do not all match falls back
 	// to the plain mesh instead of leaving the night without its back rooms)
 	TArray<int32> Slots;
@@ -1173,7 +1179,7 @@ void FS47MidnightBackrooms::BuildRear()
 	{
 		S47MidnightStaffRoom::FBuilder Room;
 		Room.Box=[this](const FVector& At,const FVector& Size,const TCHAR* Material,bool Solid){return Box(At,Size,Material,Solid);};
-		Room.Label=[this](const TCHAR* Words,const FVector& At,double Yaw,float Cm){Sign(Words,At,Yaw,Cm);};
+		Room.Label=[this](const TCHAR* Words,const FVector& At,double Yaw,float Cm)->USceneComponent*{return Sign(Words,At,Yaw,Cm);};
 		Room.Block=[this](double X0,double X1,double Z0,double Z1,const FString& Id){Block(X0,X1,Z0,Z1,FString(Tag)+TEXT(":staff-")+Id);};
 		Room.Mesh=[this]{return Part<UStaticMeshComponent>();};
 		Room.Tube=[this](const FVector& At,double Reach,float Lumens){AddTube(PartsRoom,At,Reach,Lumens);}; // (D320: 3A's DressTube fixture, the parts room's budget over three tubes)

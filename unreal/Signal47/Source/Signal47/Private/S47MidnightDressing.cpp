@@ -62,7 +62,9 @@ namespace S47MidnightDressingLocal
 		return CvBackroom;
 	}
 
-	TArray<S47MidnightDressing::FSwap*>& Live() { static TArray<S47MidnightDressing::FSwap*> List; return List; }
+	// (MODELS5 review: never destroyed, so a swap held by a long-lived static, the staff room's RoomState, that goes after the function
+	// statics at exit does not reach a destroyed list)
+	TArray<S47MidnightDressing::FSwap*>& Live() { static TArray<S47MidnightDressing::FSwap*>* List = new TArray<S47MidnightDressing::FSwap*>(); return *List; }
 
 	constexpr double SF = 5.446, BAY = 6.158;
 	double FloorOf(ERoomId R)
@@ -270,6 +272,22 @@ float S47MidnightDressing::LumenScale()
 	return FMath::IsFinite(V) ? FMath::Clamp(V, 0.f, 8.f) : 1.f;
 }
 
+UStaticMeshComponent* S47MidnightDressing::MakeRackMop(AActor* Owner, double ShopFloor)
+{
+	UStaticMesh* Found = Owner ? Mesh(TEXT("/Game/CalicheService/Lift/JanitorKit/SM_CalicheLift_JK_Mop")) : nullptr;
+	if (!Found) return nullptr;
+	auto* C = NewObject<UStaticMeshComponent>(Owner);
+	Owner->AddInstanceComponent(C);
+	C->SetMobility(EComponentMobility::Movable);
+	C->SetupAttachment(Owner->GetRootComponent());
+	C->SetStaticMesh(Found);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetCanEverAffectNavigation(false);
+	C->RegisterComponent();
+	C->SetWorldLocationAndRotation(S47Three::ToUE(7967.28, ShopFloor, 2066.191), FRotator::ZeroRotator);
+	return C;
+}
+
 UStaticMesh* S47MidnightDressing::Mesh(const TCHAR* Package)
 {
 	if (!Package || !FPackageName::DoesPackageExist(Package)) return nullptr;
@@ -403,7 +421,8 @@ S47MidnightDressing::FSwap::~FSwap()
 {
 	// (not while the collector runs or the engine exits: the owner then goes with the world, and touching components is unsafe)
 	if (!IsEngineExitRequested() && !IsGarbageCollecting()) End();
-	SMD::Live().Remove(this);
+	// (MODELS5 review: at engine exit the list is left alone; nothing steps it any more)
+	if (bRegistered && !IsEngineExitRequested()) SMD::Live().Remove(this);
 }
 
 void S47MidnightDressing::FSwap::Begin(AS47Web* InWeb, const TCHAR* InArea)

@@ -5,6 +5,7 @@
 #include "S47MidnightDressing.h" // MODELS5: .Lockers and .TimeClock swap the room's cubes
 #include "S47MidnightShift.h"
 #include "S47Sneak.h"
+#include "S47Story.h" // MODELS5 review: the shift's own clock on the staff room's clock
 #include "S47MidnightStation.h"
 #include "S47MidnightShift.h"
 #include "S47CaseFieldTest.h"
@@ -111,7 +112,6 @@ namespace S47MidnightStaffRoomLocal // (D320: named, not anonymous: in a unity b
 		double ShownHours = -1.;
 		double PunchAt = -1.; // FPlatformTime seconds of the punch's start (-1: none moving)
 		bool bPunchToIn = false, bCardIn = false;
-		double PunchedInAt = -1.;
 	};
 	struct FRoomState
 	{
@@ -119,6 +119,7 @@ namespace S47MidnightStaffRoomLocal // (D320: named, not anonymous: in a unity b
 		bool bReadingBlocked = false, bHandsBusy = false;
 		int32 Reads = 0;
 		FModelState Model;
+		TArray<TWeakObjectPtr<USceneComponent>> ExitOld[2]; // MODELS5 review: the EXIT cubes and words (door 6, the stair head)
 	};
 	FRoomState RoomState;
 	FS47MidnightStaffRoom* ActiveRoom = nullptr;
@@ -393,17 +394,17 @@ namespace S47MidnightStaffRoomLocal
 		const float F = float(FMath::Clamp(K, 0., 1.));
 		return FTransform(FQuat::Slerp(A.GetRotation(), B.GetRotation(), F), FMath::Lerp(A.GetLocation(), B.GetLocation(), double(F)), A.GetScale3D());
 	}
-	// The game's time in hours: Night Shift's shift (10 PM until the punch in, then eight hours over forty minutes after it, 6 AM at the
-	// punch out), Freeform's world clock, else ten at night (the room as after the contract)
+	// The game's time in hours: in Night Shift 9:57 PM until the punch in (the card not yet in), then the shift's own clock (the story
+	// clock the shift runs: it stands still in the pause menu, and with s47.caliche.StaffRoom 0, no room, the clock still shows it);
+	// Freeform's world clock; else ten at night (the room as after the contract)
 	double ClockHours(US47Main* M)
 	{
 		if (M && M->Midnight.IsValid())
 		{
 			const FS47MidnightStaffRoom* Room = FS47MidnightStaffRoom::Current();
-			if (Room && Room->PunchedOut()) return 6.;
-			const double At = RoomState.Model.PunchedInAt;
-			if (Room && Room->PunchedIn() && At >= 0.) return 22. + FMath::Min(7.9, (FPlatformTime::Seconds() - At) / 300.);
-			return 21.95;
+			if (Room && !Room->PunchedIn() && !Room->PunchedOut()) return 21.95;
+			if (M->Story) return FMath::Fmod(FMath::Max(0., M->Story->Clock()), 86400.) / 3600.;
+			return 22.;
 		}
 		if (M && M->Freeform.IsValid()) return M->Freeform->Clock() / 3600.;
 		return 22.;
@@ -415,7 +416,6 @@ void S47MidnightStaffRoom::StartPunch(bool bToIn)
 	FModelState& S = RoomState.Model;
 	S.PunchAt = FPlatformTime::Seconds();
 	S.bPunchToIn = bToIn;
-	if (bToIn) S.PunchedInAt = S.PunchAt;
 }
 
 void S47MidnightStaffRoom::StepClock(US47Main* M)
@@ -594,15 +594,10 @@ FString S47MidnightStaffRoom::TextFault(const FString& Text, int32 MaxWords)
 
 namespace S47MidnightStaffRoomLocal
 {
-	// A label the back rooms make (their Sign: the web's newest instance component), so a swap can hide it
+	// A label the back rooms make (their Sign, returned by the builder), so a swap can hide it (MODELS5 review: no probe part left behind)
 	USceneComponent* LabelOf(const FBuilder& B, const TCHAR* Words, const FVector& At, double Yaw, float Cm)
 	{
-		UStaticMeshComponent* Probe = B.Mesh();
-		AActor* Owner = Probe ? Probe->GetOwner() : nullptr;
-		B.Label(Words, At, Yaw, Cm);
-		if (Probe) Probe->SetVisibility(false);
-		const TArray<UActorComponent*>& All = Owner ? Owner->GetInstanceComponents() : TArray<UActorComponent*>();
-		return All.Num() ? Cast<UTextRenderComponent>(All.Last()) : nullptr;
+		return B.Label ? B.Label(Words, At, Yaw, Cm) : nullptr;
 	}
 	UMaterialInterface* LiftMaterial(const TCHAR* Package)
 	{
@@ -896,10 +891,11 @@ void S47MidnightStaffRoom::BuildRoom(const FBuilder& B)
 	Box({ West + .07, F + WindowSill - .01, (WindowZ0 + WindowZ1) * .5 }, { .14, .025, WindowZ1 - WindowZ0 + .1 }, TEXT("WoodTop"));
 
 	// EXIT signs over door 6 and over the stair head (placeholders for exit_light).
-	Box({ 7972.92, F + 2.30, 2084.48 }, { .08, .16, .36 }, TEXT("PaintCream"), true, &GExit);
-	B.Label(TEXT("EXIT"), { 7972.875, F + 2.30, 2084.48 }, 0, 9.f);
-	Box({ 7967.82, F + 2.54, 2078.12 }, { .36, .16, .08 }, TEXT("PaintCream"), true, &GExit);
-	B.Label(TEXT("EXIT"), { 7967.82, F + 2.54, 2078.165 }, -90, 9.f);
+	// (MODELS5 review: each cube and its words are the old side of that sign's group in the back rooms' EmergencySwap, ExitSign below)
+	RoomState.ExitOld[0].Add(Box({ 7972.92, F + 2.30, 2084.48 }, { .08, .16, .36 }, TEXT("PaintCream"), true, &GExit));
+	RoomState.ExitOld[0].Add(B.Label(TEXT("EXIT"), { 7972.875, F + 2.30, 2084.48 }, 0, 9.f));
+	RoomState.ExitOld[1].Add(Box({ 7967.82, F + 2.54, 2078.12 }, { .36, .16, .08 }, TEXT("PaintCream"), true, &GExit));
+	RoomState.ExitOld[1].Add(B.Label(TEXT("EXIT"), { 7967.82, F + 2.54, 2078.165 }, -90, 9.f));
 
 	// The lamp over the table: a two-tube fitting on chains, on the parts room's light circuit (its switch by door 6, the station's power).
 	B.Tube({ 7967.20, F + 2.60, 2083.40 }, 5.2, 430.f);
@@ -909,33 +905,8 @@ void S47MidnightStaffRoom::BuildRoom(const FBuilder& B)
 	if (OwnPartsStore) BuildPartsRacks(B);
 	BuildCoreReturns(B);
 
-	// caliche_lift's lockers, time_clock and exit_light, once imported: each model stands at its anchor (pivot at the floor under the
-	// middle of its front, front toward -X at yaw 0) and the cubes it stands for are hidden (their collision and traces stay).
-	static IConsoleVariable* Master = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.GasModels"));
-	if (!Master || Master->GetInt() != 0)
-	{
-		const auto& Models = Data().Models;
-		auto Place = [&](const TCHAR* Key, const FVector& At, double Yaw, const TArray<UStaticMeshComponent*>& Group) -> bool
-		{
-			const FString* Path = Models.Find(Key);
-			if (!Path || Path->IsEmpty()) return false;
-			const FString Name = FPaths::GetBaseFilename(*Path);
-			UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("%s.%s"), **Path, *Name));
-			UStaticMeshComponent* C = Mesh ? B.Mesh() : nullptr;
-			if (!C) return false;
-			C->SetStaticMesh(Mesh); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			C->SetWorldLocationAndRotation(S47Three::ToUE(At), FRotator(0, Yaw, 0));
-			for (UStaticMeshComponent* Old : Group) if (Old) Old->SetVisibility(false);
-			UE_LOG(LogS47StaffRoom, Display, TEXT("S47 staff room: model %s at its anchor"), Key);
-			return true;
-		};
-		// (MODELS5: the lockers and the clock are no longer dropped in here but swapped live below, .Lockers and .TimeClock)
-		// (MODELS5: exit_light is SM_CalicheLift_ExitSignWall, pivot on the wall plane at the box's middle, its front Unreal +Y: over door 6
-		// on the wall at x 7972.975 facing -X (yaw 90), and over the stair head on the wall at z 2078.08 facing +Z (yaw 0); 2.245 m over
-		// the floor for a 2.03 m door, the stair head's 0.25 m higher as the placeholder stood)
-		Place(TEXT("exit_light"), { 7972.975, Floor + 2.245, 2084.48 }, 90., GExit);
-		Place(TEXT("exit_light"), { 7967.82, Floor + 2.495, 2078.08 }, 0., GExit);
-	}
+	// (MODELS5: the lockers and the clock are swapped live below, .Lockers and .TimeClock; MODELS5 review: the two EXIT signs are the
+	// back rooms' EmergencySwap's, .Emergency, their faces lit by the power with the other emergency units: ExitSign)
 	// MODELS5 (wave 5): the modelled row and clock, each a swap against the cubes above (s47.look.GasModels.Lockers, .TimeClock; live;
 	// absent meshes: nothing made, the cubes stay)
 	{
@@ -1011,6 +982,20 @@ bool S47MidnightStaffRoom::Built() { return RoomState.H.LockerDoor.IsValid() && 
 const S47MidnightStaffRoom::FHandles& S47MidnightStaffRoom::Handles() { return RoomState.H; }
 
 void S47MidnightStaffRoom::Forget() { RoomState = FRoomState(); }
+
+bool S47MidnightStaffRoom::ExitSign(int32 I, FVector& Three, double& Yaw, TArray<USceneComponent*>& Olds)
+{
+	// exit_light's SM_CalicheLift_ExitSignWall: pivot on the wall plane at the box's middle, its front Unreal +Y. Over door 6 on the wall
+	// at x 7972.975 facing -X (yaw 90), over the stair head on the wall at z 2078.08 facing +Z (yaw 0); 2.245 m over the floor for a
+	// 2.03 m door, the stair head's 0.25 m higher as the placeholder stood
+	Olds.Reset();
+	if (I < 0 || I > 1) return false;
+	for (const auto& C : RoomState.ExitOld[I]) if (C.IsValid()) Olds.Add(C.Get());
+	if (Olds.IsEmpty()) return false;
+	Three = I == 0 ? FVector(7972.975, Floor + 2.245, 2084.48) : FVector(7967.82, Floor + 2.495, 2078.08);
+	Yaw = I == 0 ? 90. : 0.;
+	return true;
+}
 
 void S47MidnightStaffRoom::PoseCard(bool bIn)
 {

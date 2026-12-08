@@ -272,6 +272,7 @@ void FS47MidnightLink::ApplyFloorSnapshot()
 		S47J::Num(Y,TEXT("lid")),S47J::Num(Y,TEXT("yaw")),S47J::Num(Y,TEXT("lift")),{S47J::Num(Y,TEXT("x")),S47J::Num(Y,TEXT("z"))},false,S47J::Bool(Y,TEXT("camOnly"))});
 	G->Station->MirrorWashroomDoors(S47J::Int(D.View,TEXT("washroomDoors")));
 	G->Station->MirrorWashFixtures(S47J::Int(D.View,TEXT("waterRunning")));
+	S47CalicheLift::SetHostNight(S47J::Int(D.View,TEXT("night"))); // MODELS5 review: the host's night, so the car on the lift is the host's
 	G->Station->MirrorTallClerk(S47J::Bool(D.View,TEXT("tall")), {S47J::Num(D.View,TEXT("tallX")),S47J::Num(D.View,TEXT("tallZ"))},
 		S47J::Num(D.View,TEXT("tallYaw")),S47J::Bool(D.View,TEXT("tallMoving")));
 	G->Station->MirrorExtraClerk(S47J::Bool(D.View,TEXT("payroll")), {S47J::Num(D.View,TEXT("px")),S47J::Num(D.View,TEXT("pz"))},

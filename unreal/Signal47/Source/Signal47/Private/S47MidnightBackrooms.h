@@ -34,6 +34,8 @@ public:
 	int32 RunningFixtures() const;
 	void MirrorFixtures(int32 Mask);
 	void StepFixtures(double Dt);
+	/** MODELS5 review: a carryable mop (Night Shift's) owns the tool rack's middle clip: the closet's own hung mop hides */
+	void SetRackMopTaken(bool bTaken) { bRackMopTaken=bTaken; }
 	// EASY-USE (s47.caliche.EasyUse, 8 Dec, Tom: "problems opening and closing doors"). bWide: the forgiving look (EasyUseReach and
 	// EasyUseDot, the leaf and the handle where they are now, both jambs); the station asks for it only after everything else. Off (0):
 	// bWide finds nothing and a door refuses whenever someone stands in its old opening box, exactly as d319.
@@ -126,7 +128,7 @@ private:
 	void Wall(double X0,double X1,double Z0,double Z1,double Bottom,double Top);
 	void Floor(double X0,double X1,double Z0,double Z1,double Y0,double Y1,bool AlongX=false);
 	void Block(double X0,double X1,double Z0,double Z1,const FString& Id);
-	void Sign(const TCHAR* Words,FVector At,double Yaw,float Cm);
+	class UTextRenderComponent* Sign(const TCHAR* Words,FVector At,double Yaw,float Cm);
 	UStaticMeshComponent* Box(FVector Centre,FVector Size,const TCHAR* Material,bool Solid=false);
 	template<class T> T* Part();
 
@@ -184,6 +186,8 @@ private:
 	FString JanShelfRect;
 	bool bJanShelfNew=false;
 	int8 JanApplied=-1;
+	TWeakObjectPtr<UStaticMeshComponent> RackMop; // MODELS5 review: the hung mop in every mode
+	bool bRackMopTaken=false;
 	void StepJanitor();
 	UStaticMeshComponent* JanitorModel(const TCHAR* Mesh,const FVector& Three,double Yaw);
 };

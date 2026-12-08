@@ -2650,6 +2650,12 @@ struct FS47MidnightStation::FState
 		for (const FS47Rect& R:M->Web->Colliders())
 			if(R.bEnabled && !(Crew.Active && R.Id==TEXT("midnight:partner")) && R.MaxX>7958.5 && R.MinX<8004 && R.MaxZ>2045 && R.MinZ<2101)
 				Local.Add(R);
+		// MODELS5 review: the raised car on the lift (its footprint): the figures go round it, not through its belly
+		if(FBox2D LiftCar(ForceInit); S47CalicheLift::CarLiftFigureBlock(LiftCar))
+		{
+			FS47Rect R; R.MinX=LiftCar.Min.X; R.MaxX=LiftCar.Max.X; R.MinZ=LiftCar.Min.Y; R.MaxZ=LiftCar.Max.Y; R.Id=TEXT("lift:car");
+			Local.Add(R);
+		}
 		return Local;
 	}
 	// D320 (S4 TRAFFIC with S1): a point inside a parked customer's car (its walk block) moved just past the nearest side, so a figure
@@ -4567,6 +4573,7 @@ struct FS47MidnightStation::FState
 		if(M->Audio) M->Audio->Buf.Remove(TEXT("midnight:pistol"));
 		HoseVisible(false);
 		if(IsValid(M) && M->Web) { SetPartsCabinets(false); CarBlock(false); DeliveryBlock(false); Front(OldFront); S47GasBayDoor::SetOpen(OldBay,true); }
+		S47CalicheLift::SetMopWater(0.f); // MODELS5 review: the shop bucket's water clean again after the night
 		On=false;
 	}
 };
@@ -4644,6 +4651,7 @@ void FS47MidnightStation::Start()
 	S47GasBayDoor::SetOpen(true,true);
 	S.Backrooms.Start(M);
 	S.Backrooms.SetEasyHands(true); // PLAY-1208 (s47.caliche.EasyUse): the Night Shift's doors only
+	S.Backrooms.SetRackMopTaken(true); // MODELS5 review: Night Shift's carryable mop hangs on the clip; the closet's look mop gives way
 	S47MidnightIsland::Start(M); // PLAY-1208 (s47.caliche.IslandWalk): over the pump island between the pumps
 	S.StaffRoom.Start(M); // STAFF ROOM: after the back rooms (it uses their west wall and parts room); the shift puts the clerk at its clock
 	M->Player->Place(Marks[0].Stand.X,Marks[0].Stand.Z,0);
@@ -6504,7 +6512,7 @@ FString FS47MidnightStation::Prompt() const
 	const int32 Fixture=WashFixtureAt(S.M->Player->EyeUE(),S.M->Player->ForwardUE());
 	// PLAY-1208: the janitor's or a washroom sink (fixtures 2 and 3; the staff room's notes read through the same hook from SpotBase up)
 	if(S.Hand==EHand::Mop && S.Gore.MopWaterDirty() && !S.Faces(IncidentMop) && ((Fixture>=2 && Fixture<4) || S.Faces(JanitorSink))) return TEXT("Change the mop water");
-	if(Fixture!=INDEX_NONE) return WashFixturePrompt(Fixture);
+	if(Fixture!=INDEX_NONE && Fixture<S47CalicheLift::IceFixtureBase) return WashFixturePrompt(Fixture); // (MODELS5 review: the ice box's doors after the pump, plate, first-aid and door actions, below)
 	if(S.AtFirstAid())
 	{
 		if(S.DressingUsed) return TEXT("First-aid tin / empty");
@@ -6570,6 +6578,7 @@ FString FS47MidnightStation::Prompt() const
 		return AS47Props::IsDoorOpen(TEXT("gasDoor"))?TEXT("Drop the bar on the shop door"):TEXT("Lift the bar and open the shop door");
 	}
 	if(S.BrokenDoor!=1 && S.Faces(Marks[7])) return S47GasBayDoor::IsOpen()?TEXT("Lower the service shutter"):TEXT("Raise the service shutter");
+	if(Fixture>=S47CalicheLift::IceFixtureBase) return WashFixturePrompt(Fixture); // MODELS5 review: the ice box on the front wall, never before the forecourt's own actions
 	if(HandsFreeForCarrier()) if(const FString Door=S.Backrooms.DoorPrompt(true); !Door.IsEmpty()) return Door; // EASY-USE: a back door seen more loosely, last of all, empty hands only
 	return S.DropLabel();
 }
@@ -6607,7 +6616,7 @@ bool FS47MidnightStation::Use()
 		S.Say(TEXT("Fresh water. The mop is clean."));
 		return true;
 	}
-	if(Fixture!=INDEX_NONE) { S.Backrooms.RunFixture(Fixture); return true; }
+	if(Fixture!=INDEX_NONE && Fixture<S47CalicheLift::IceFixtureBase) { S.Backrooms.RunFixture(Fixture); return true; } // (MODELS5 review: the ice box below)
 	if (S.CanQuestionAisleVisitor()) { S.SpeakToAisleVisitor(); return true; }
 	if (S.Restless.Confront(S.RestlessFloor)) return true; // S5 Restless
 	if(S.AtFirstAid())
@@ -6803,6 +6812,7 @@ bool FS47MidnightStation::Use()
 		S.HuntPath.Reset(); S.Repath=0;
 		S.Say(S47GasBayDoor::IsOpen()?TEXT("The bay shutter rolls up."):TEXT("The bay shutter rattles down.")); return true;
 	}
+	if(Fixture>=S47CalicheLift::IceFixtureBase) { S.Backrooms.RunFixture(Fixture); return true; } // MODELS5 review: the ice box's door, as the prompt
 	// EASY-USE: the back door the prompt named last of all (DoorPrompt(true))
 	if(HandsFreeForCarrier() && S.Backrooms.UseDoor(WithPartner ? TOptional<FVector2D>(S.Partner.At) : TOptional<FVector2D>(),true))
 	{

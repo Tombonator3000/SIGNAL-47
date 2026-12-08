@@ -40,6 +40,11 @@ namespace S47MidnightDressing
 
 	/** A mesh by package path, null when absent (bought, not in this copy). An editor build finishes its compilation first. Never warns. */
 	UStaticMesh* Mesh(const TCHAR* Package);
+	/** MODELS5 review: the closet's string mop hung on the tool rack's middle clip (janitor_kit.json SM_CalicheLift_JK_Mop: pivot
+	 *  7967.28, floor, 2066.191 three metres, yaw 0), a look part for every mode: a registered movable component on Owner (no collision),
+	 *  null when not imported. The caller owns it (destroys it with its room) and hides it while a carryable mop hangs there (Night
+	 *  Shift's) or the closet's modelled side is off (.Janitor). */
+	class UStaticMeshComponent* MakeRackMop(class AActor* Owner, double ShopFloor);
 
 	// ---- placing by bounds (pure parts testable) ----
 	/** Three metres: X east, Y up, Z north. */

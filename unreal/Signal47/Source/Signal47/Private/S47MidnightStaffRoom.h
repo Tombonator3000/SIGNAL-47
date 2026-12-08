@@ -106,7 +106,7 @@ namespace S47MidnightStaffRoom
 	struct FBuilder
 	{
 		TFunction<UStaticMeshComponent*(const FVector&, const FVector&, const TCHAR*, bool)> Box;   // centre, size (three metres), material, solid
-		TFunction<void(const TCHAR*, const FVector&, double, float)> Label;                       // words, at, yaw, size cm
+		TFunction<USceneComponent*(const TCHAR*, const FVector&, double, float)> Label;           // words, at, yaw, size cm
 		TFunction<void(double, double, double, double, const FString&)> Block;                     // walk block, id suffix
 		TFunction<UStaticMeshComponent*()> Mesh;                                                   // an empty registered part
 		TFunction<void(const FVector&, double, float)> Tube;                                       // a tube fitting on the parts-room circuit
@@ -119,6 +119,9 @@ namespace S47MidnightStaffRoom
 	// The room as the back rooms built it (its locker door, card and glass alive); Forget on the back rooms' Stop.
 	bool Built();
 	void Forget();
+	// MODELS5 review: the room's EXIT sign I (0 over door 6, 1 over the stair head) for the back rooms' EmergencySwap (.Emergency): the
+	// modelled sign's pivot (three metres) and yaw, and the cube and words it stands for. False when the room is not built.
+	bool ExitSign(int32 I, FVector& Three, double& Yaw, TArray<USceneComponent*>& Olds);
 	struct FHandles { TWeakObjectPtr<UStaticMeshComponent> LockerDoor, Card, Glass; };
 	const FHandles& Handles();
 	void PoseLockerDoor(double Open);
