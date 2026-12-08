@@ -31,6 +31,7 @@
 #include "S47MidnightPoster.h"
 #include "S47MidnightPests.h"
 #include "S47MidnightFuelCard.h"
+#include "S47MidnightCloserLook.h"
 #include "S47Saves.h"
 #include "S47Story.h"
 #include "S47UI.h"
@@ -1937,6 +1938,18 @@ void FS47MidnightShift::FScoreDeck::Clear()
 	if(Gain) Gain->Disconnect();
 	Source.Reset();
 	Gain.Reset();
+}
+
+void FS47MidnightShift::StepCloserLook(double Dt)
+{
+	// s47.caliche.CloserLook: right mouse is free in the shift (the pistol fires on the left button and trigger), so the lens
+	// only steps aside for the pistol held up, any paper or panel, the card held up and a clerk who is down.
+	const bool bLive=Stage!=EStage::Off && Stage!=EStage::Report;
+	const bool bAllowed=S47MidnightCloserLook::Allowed(S47MidnightCloserLook::On(),M->Player && M->Player->IsActive(),bLive,
+		M->UI && M->UI->Modal(),Station && Station->Armed(),FuelCard && FuelCard->Examining(),Station && Station->CrewUnable(0));
+	// With the switch off and the lens at rest nothing is touched (d316).
+	if(!S47MidnightCloserLook::On() && M->ZoomK<=0.) return;
+	S47MidnightCloserLook::Step(M,Dt,bAllowed);
 }
 
 void FS47MidnightShift::StepScore(bool bDucked)

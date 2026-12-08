@@ -17,6 +17,7 @@
 #include "S47MidnightTerminal.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "S47MidnightStation.h"
+#include "S47MidnightCloserLook.h"
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Three.h"
@@ -943,6 +944,43 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		return;
 	}
 
+	// s47.caliche.CloserLook (8 Dec), night 1, seed 47: at the first free moment on the floor the lens comes in while the key is held,
+	// returns exactly to the settings' field on release, and does nothing with the switch at 0. The shift waits meanwhile.
+	static const bool CloserLookProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCloserLookTest"));
+	if(CloserLookProof && Entered && M->Midnight && M->Player && !M->UI->Modal()
+		&& (M->Midnight->Stage==Stage::Serving || M->Midnight->Stage==Stage::BetweenVisits))
+	{
+		static int32 LensStep=0;
+		static double LensAt=0.;
+		static float Narrowed=0.f;
+		const float Base=M->Flow->BaseFov;
+		IConsoleVariable* Lens=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.CloserLook"));
+		if(!Lens) { Fail(TEXT("s47.caliche.CloserLook is not registered")); return; }
+		if(LensStep<4)
+		{
+			LastProgress=Now;
+			if(LensStep==0) { Lens->Set(1); S47MidnightCloserLook::bHeldForTest=true; LensAt=Now; LensStep=1; return; }
+			if(Now-LensAt<.8) return;
+			if(LensStep==1)
+			{
+				Narrowed=M->Player->Fov;
+				if(M->ZoomK<S47MidnightCloserLook::ReadK || Narrowed>Base*.6f || M->Player->LookFine>.7)
+				{ Fail(FString::Printf(TEXT("Closer look held: zoom %.2f, field %.1f of %.1f, aim %.2f"),M->ZoomK,Narrowed,Base,M->Player->LookFine)); return; }
+				if(ShotDir.StartsWith(TEXT("/tmp/"))) FScreenshotRequest::RequestScreenshot(ShotDir/TEXT("closer-look-held.png"),true,false);
+				S47MidnightCloserLook::bHeldForTest=false; LensAt=Now; LensStep=2; return;
+			}
+			if(LensStep==2)
+			{
+				if(M->ZoomK!=0. || M->Player->Fov!=Base || M->Player->LookFine!=1.)
+				{ Fail(FString::Printf(TEXT("Closer look released: zoom %.3f, field %.2f of %.1f"),M->ZoomK,M->Player->Fov,Base)); return; }
+				Lens->Set(0); S47MidnightCloserLook::bHeldForTest=true; LensAt=Now; LensStep=3; return;
+			}
+			S47MidnightCloserLook::bHeldForTest=false; Lens->Set(1);
+			if(M->ZoomK!=0. || M->Player->Fov!=Base) { Fail(TEXT("Closer look moved the lens with the switch at 0")); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight closer look PASS: field %.1f to %.1f while held, back to %.1f on release, no zoom with the switch at 0"),Base,Narrowed,Base);
+			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); return;
+		}
+	}
 	// Walking and sight need a position sample on every player frame, including while turning at a jamb.
 	if(BackroomHunt && Entered && M->Midnight)
 	{

@@ -175,6 +175,7 @@ void US47Main::Step(double Dt)
 		if (bPausedByMenu) { Shift->ClearFocus(); if(Shift->SharedHuntRunning()) Shift->Step(Dt); if(Midnight==Shift) Shift->StepScore(true); return; }
 		Shift->Step(Dt);
 		if (Midnight != Shift) return;
+		Shift->StepCloserLook(Dt); // s47.caliche.CloserLook: the closer look in Night Shift (it returns below, before US47Phones::LookStep)
 		if (Life) Life->Step(Dt);
 		if (!TripoNpcs) TripoNpcs = MakeShared<FS47TripoNpcs>(this);
 		TripoNpcs->Step();

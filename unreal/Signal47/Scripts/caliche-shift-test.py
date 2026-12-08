@@ -74,6 +74,8 @@ ROUTES = {
     "staff-left": (14, ["TallClerkTest", "StaffMarkTest"], "S47 Midnight tall-clerk PASS: night 14 counter clerk left alone, gone without contact, staff mark 0"),
     # Whole shop (s47.caliche.WholeShop): every other route holds the switch at 0 and keeps the three grocery rows.
     "whole-shop": (1, ["WholeShopTest"], "S47 Midnight whole shop PASS:"),
+    # 8 Dec: the closer look in Night Shift (s47.caliche.CloserLook): held, released, and nothing with the switch at 0.
+    "closer-look": (1, ["CloserLookTest"], "S47 Midnight closer look PASS:"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {

@@ -53,6 +53,7 @@
 #include "S47Web.h"
 #include "S47TripoCreature.h"
 #include "S47MidnightWatch.h"
+#include "S47MidnightCloserLook.h"
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MidnightStation, Log, All);
@@ -779,7 +780,14 @@ struct FS47MidnightStation::FState
 			BinVisitor.Draw(M->Player,false);
 			if(BinVisit==EBin::Watching)
 			{
-				if(!bWatcherCameraOnly && AimHitsFigure(BinVisitor)) NoteWatcherSeen(false);
+				// s47.caliche.CloserLook: through the lens the eyes count from 60 m, so the till can see the road (30 m without it).
+				double EyeDepth=0.;
+				if(!bWatcherCameraOnly && AimHitsFigure(BinVisitor,&EyeDepth,S47MidnightCloserLook::WatcherReach(M->ZoomK,S47MidnightCloserLook::On())))
+				{
+					if(!SawWatcher && EyeDepth>S47MidnightCloserLook::EyeReach)
+						UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: closer look counted the eyes at %.1f m"),EyeDepth*.01);
+					NoteWatcherSeen(false);
+				}
 				FVector2D Near=XZ(M->Player->Pos);
 				if(RemotePresent && FVector2D::DistSquared(Partner.At,BinVisitor.At)<FVector2D::DistSquared(Near,BinVisitor.At)) Near=Partner.At;
 				const FVector2D Delta=Near-BinVisitor.At;
@@ -2152,7 +2160,7 @@ struct FS47MidnightStation::FState
 			}
 		}
 	}
-	bool AimHitsFigure(const FFigure& Figure, double* Depth=nullptr) const
+	bool AimHitsFigure(const FFigure& Figure, double* Depth=nullptr, double Reach=3000.) const
 	{
 		const FVector Eye=M->Player->EyeUE(), Direction=M->Player->ForwardUE();
 		const double Floor=M->Player->GroundAt(Figure.At.X,Figure.At.Y,ShopFloor);
@@ -2161,7 +2169,7 @@ struct FS47MidnightStation::FState
 		const FVector Extent=Figure.Crawling ? FVector(38.,38.,40.) : FVector(26.,26.,80.)*Figure.Stature;
 		FVector Contact,Normal;
 		float Along=0.f;
-		if (!FMath::LineExtentBoxIntersection(FBox(Centre-Extent,Centre+Extent),Eye,Eye+Direction*3000.,
+		if (!FMath::LineExtentBoxIntersection(FBox(Centre-Extent,Centre+Extent),Eye,Eye+Direction*Reach,
 			FVector::ZeroVector,Contact,Normal,Along)) return false;
 		FHitResult Obstacle;
 		if(VisibleHit(Eye,Contact,Obstacle,true)) return false;
@@ -5932,6 +5940,8 @@ void FS47MidnightStation::HuntChainSelfTest(TFunctionRef<void(bool,const FString
 			&& Refused.ReturningCopies()>=2 && Shot.ReturningCopies()==0 && Shot.AliensStopped()==Refused.ReturningCopies() && !Refused.EscapedAliens();
 	}
 	Check(Count,TEXT("Caliche returning copies: every refused copy counts, a shot copy never returns, locals never count"));
+	// 8 Dec: the closer look (s47.caliche.CloserLook) runs its pure checks with the hunt chain's.
+	S47MidnightCloserLook::SelfTest(Check);
 }
 void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 {
@@ -6025,8 +6035,11 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 				{
 					S.Visitor=EVisitor::Waiting; S.Patron.Yaw=90.; S.DriverLookTime=0.;
 					S.ShowTag(); S.PutPacketOnCounter(); S.Bell();
-					S.Say(S.Packet==ES47MapPacket::None ? TEXT("The customer lays a brass key tag beside the till.")
-						: TEXT("The customer puts a key tag down and a separate packet of county maps beside the groceries."));
+					// s47.caliche.CloserLook: the first tag of the session says how to read it closer (once; nothing with the switch off).
+					const FString LensHint=S47MidnightCloserLook::On() && S47MidnightCloserLook::TakeHint()
+						? S47Gamepad::Hint(TEXT(" Hold right mouse for a closer look."),TEXT(" Hold LT for a closer look.")) : FString();
+					S.Say(FString(S.Packet==ES47MapPacket::None ? TEXT("The customer lays a brass key tag beside the till.")
+						: TEXT("The customer puts a key tag down and a separate packet of county maps beside the groceries."))+LensHint);
 					if(S.Patron.Rig && S.Patron.Rig->Mesh.IsValid())
 					{
 						const auto* Skin=S.Patron.Rig->Mesh.Get();
