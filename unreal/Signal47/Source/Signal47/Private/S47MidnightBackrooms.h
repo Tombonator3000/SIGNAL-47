@@ -1,11 +1,13 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Web.h"
+#include "S47MidnightDressing.h"
 
 class US47Main;
 class USceneComponent;
 class UStaticMeshComponent;
 class UPointLightComponent;
+class ULocalLightComponent;
 class UMaterialInterface;
 
 class FS47MidnightBackrooms
@@ -17,6 +19,11 @@ public:
 	static constexpr int32 DoorCount=7;
 	static FString DoorAction(int32 Index,bool Open);
 	void Power(bool On);
+	// BACKROOMS-3A E2: the five battery emergency lights (S47MidnightBackroomsEmergency.cpp), in every mode. Power drives them; the
+	// Night Shift's turn flickers them alone through FS47MidnightStoreLook::SetPower. bPowered: cones off, the unit's charge lamp lit.
+	void SetEmergency(bool bPowered);
+	bool EmergencyMatches(bool bPowered) const;
+	int32 EmergencyUnitCount() const;
 	FString LightPrompt() const;
 	FString LightPrompt(const FVector& Eye,const FVector& Forward) const;
 	bool UseLightSwitch();
@@ -52,6 +59,9 @@ public:
 	void MirrorDoors(int32 Bits);
 	static double LowerShelfOffset();
 	static bool Anchor(FName Key,FVector& Stand,FVector& Aim);
+	// BACKROOMS-3A tests (Freeform's and Dead Air's scripted checks): dressed, the five emergency lamps there and following the power,
+	// every walk point clear of the new walk blocks; one PASS/FAIL line each, prefixed with Mode
+	bool DressCheck(const TCHAR* Mode,TArray<FString>& Lines) const;
 	// s47.caliche.HideRooms (8 Dec). The two washrooms (doors 0 and 1) latch from inside; the janitor closet (door 6) only shuts.
 	// A latch holds only while the clerk is in that washroom, so the clerk can always leave and a stale latch never locks anyone out.
 	static bool Latchable(int32 Index) { return Index==0 || Index==1; }
@@ -79,7 +89,7 @@ private:
 	struct FCircuit
 	{
 		TWeakObjectPtr<UStaticMeshComponent> Switch, Toggle;
-		TArray<TWeakObjectPtr<UPointLightComponent>> Lamps;
+		TArray<TWeakObjectPtr<ULocalLightComponent>> Lamps;
 		TArray<TWeakObjectPtr<UStaticMeshComponent>> Lenses;
 		bool On=true;
 	};
@@ -122,6 +132,7 @@ private:
 	FCircuit Circuits[RoomCount];
 	TWeakObjectPtr<UPointLightComponent> ReceivingLamp;
 	bool HasPower=true;
+	bool bStaffRoomLook=false; // D320: BuildRear built the staff room (s47.look.StaffRoom): its table lamp is the parts room's third tube
 	TWeakObjectPtr<UStaticMeshComponent> Leaves[DoorCount], Grips[DoorCount];
 	// MODEL-LIFT wave 2 (s47.look.GasModels.Doors): each door's modelled leaf (turned by DoorState with the cube) and the cubes it stands in
 	// for besides the leaf and grip (the two Galv jambs, and the brown liners at doors 3, 4 and 6)
@@ -135,4 +146,24 @@ private:
 	// the base game's Caliche rear rooms (S47FreeformWorld) and Dead Air's store rooms (S47BroadcastErrand) leave it false.
 	bool bEasyHands=false;
 	bool ClerkInside(int32 Index) const;
+	// BACKROOMS-3A (S47MidnightDressing, s47.look.GasModels.Backroom): the dressing in every mode, swapped live with d319's parts
+	S47MidnightDressing::FSwap Dress{S47MidnightDressing::EPart::Backroom};
+	int32 SurfaceGroup=INDEX_NONE;
+	TMap<FName,bool> TiledMaterials;
+	// A1: the swap keeps its surfaces' materials weakly; the one not on the face would be collected (a tiled MID while the switch is 0,
+	// the d319 material while it is 1), so the back rooms hold both until Stop
+	TArray<TStrongObjectPtr<UMaterialInterface>> SurfaceMaterials;
+	TWeakObjectPtr<UPointLightComponent> ReceivingLampNew;
+	UStaticMeshComponent* PlaceItems(const TCHAR* Prefix,int32 Group,int32& Made);
+	// BACKROOMS-3A: the parts room's items both layouts keep (pshared-), placed as new parts of Group in Dress; DressParts (d319's layout)
+	// and the staff room's (claude/staffroom-20261208) both call it; returns the key (the north shelving) or null when nothing was placed
+	UStaticMeshComponent* DressPartsShared(int32 Group,int32& Made);
+	void DressTube(ERoom Room,const FVector& At,double Reach,UStaticMeshComponent* OldBox,UStaticMeshComponent* OldLens,UPointLightComponent* OldLight);
+	void DressSurface(UStaticMeshComponent* C,const FVector& At,const FVector& Size,const TCHAR* Material);
+	void Dress3A(UStaticMeshComponent* DoorBox);
+	void BuildEmergency();
+	void StopEmergency();
+	TArray<TWeakObjectPtr<USceneComponent>> EmergencyFixtures, EmergencyParts, EmergencyLights;
+	TWeakObjectPtr<class UMaterialInstanceDynamic> EmergencyLens, ChargeLamp;
+	S47MidnightDressing::FSwap EmergencySwap{S47MidnightDressing::EPart::Emergency};
 };

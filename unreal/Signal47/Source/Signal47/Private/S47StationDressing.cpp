@@ -7,6 +7,7 @@
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "S47Main.h"
+#include "S47MidnightDressing.h"
 #include "S47Props.h"
 #include "S47PropCatalogue.h"
 #include "S47Three.h"
@@ -41,6 +42,9 @@ namespace S47StationDressingLocal
 	bool Here(const FString& Asset) { return FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Asset)); }
 }
 namespace SSD = S47StationDressingLocal;
+
+FS47StationDressing::FS47StationDressing(US47Main* Main) : M(Main) {}
+FS47StationDressing::~FS47StationDressing() = default;
 
 bool FS47StationDressing::ReadFile(FVector& Origin, TArray<FPiece>& Out, FString* Error)
 {
@@ -101,6 +105,7 @@ void FS47StationDressing::Build(UStaticMeshComponent* Station)
 	BuiltFor = Station;
 	AS47Web* W = M ? M->Web.Get() : nullptr;
 	if (!W) return;
+	if (FridgeSwap) FridgeSwap->End(); // (BACKROOMS-3A E3: the old fridge shown before the pieces go)
 	for (const TWeakObjectPtr<UStaticMeshComponent>& C : Comps)
 		if (UStaticMeshComponent* P = C.Get()) P->DestroyComponent();
 	Comps.Reset();
@@ -186,12 +191,41 @@ void FS47StationDressing::Build(UStaticMeshComponent* Station)
 			if (R.MaxX > R.MinX && R.MaxZ > R.MinZ) { W->CollidersMutable(SSD::Walk).Add(R); ++Blocks; }
 		}
 	}
+	CleanFridge(W);
 	if (Missing.Num())
 		UE_LOG(LogS47StationDressing, Display, TEXT("S47: station dressing: %d of %d Cosmos pieces not here (Tools/cosmosshop), the shop as before without them: %s"),
 			Missing.Num(), Pieces.Num(), *FString::Join(Missing, TEXT(", ")));
 	if (Comps.Num()) UE_LOG(LogS47StationDressing, Display, TEXT("S47: station dressing: %d pieces in the shop (%d of them old stand-ins), %d in the way"), Comps.Num(), Standins, Blocks);
 	if (Waiting) UE_LOG(LogS47StationDressing, Display, TEXT("S47: station dressing: %d real models wait until the station model has their stand-ins as parts of their own (a new Blender build, then Tools/freemodels/import_free.sh)"), Waiting);
 	++Builds;
+}
+
+void FS47StationDressing::CleanFridge(AS47Web* W)
+{
+	// BACKROOMS-3A E3: the shop's black Cosmos fridge by the stair (its heavy grime does not fit a shop kept in 1986): a cleaner one in its
+	// bounds, facing the aisle (three -z). Here, not in the back rooms: Build runs once per station in every mode that has the pieces,
+	// where the back rooms asked PlacedModel at their start and got null whenever the pieces were still hidden (a cold start).
+	namespace SD = S47MidnightDressing;
+	const TWeakObjectPtr<UStaticMeshComponent>* Found = Models.Find(TEXT("fridge"));
+	UStaticMeshComponent* Fridge = Found ? Found->Get() : nullptr;
+	if (!Fridge) return;
+	UStaticMesh* Clean = nullptr;
+	for (const TCHAR* P : { TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Fridge_02"), TEXT("/Game/Licensed/CosmosShop/CoffeeShop/Meshes/SM_Fridge_03"), TEXT("/Game/EastWing/Props/Lab/SM_EW_LabFridge") })
+		if (!Clean) Clean = SD::Mesh(P);
+	if (!Clean) return;
+	const FBox B = Fridge->Bounds.GetBox();
+	const FVector Lo = S47Three::ToThree(B.Min), Hi = S47Three::ToThree(B.Max);
+	UStaticMeshComponent* C = SD::Place(W, Clean, { FMath::Min(Lo.X, Hi.X), FMath::Max(Lo.X, Hi.X), FMath::Min(Lo.Y, Hi.Y), FMath::Max(Lo.Y, Hi.Y), FMath::Min(Lo.Z, Hi.Z), FMath::Max(Lo.Z, Hi.Z) }, 0., -1., SD::EFit::Fit);
+	if (!C) return;
+	C->SetVisibility(bVisible);
+	Comps.Add(C);
+	if (!FridgeSwap) FridgeSwap = MakeUnique<SD::FSwap>(SD::EPart::Backroom);
+	FridgeSwap->Begin(W, SSD::Walk);
+	const int32 G = FridgeSwap->Group();
+	FridgeSwap->Old(G, Fridge);
+	FridgeSwap->New(G, C);
+	FridgeSwap->Step();
+	UE_LOG(LogS47StationDressing, Display, TEXT("S47: station dressing: the fridge's cleaner twin %s in its bounds (s47.look.GasModels.Backroom)"), *GetNameSafe(Clean));
 }
 
 UStaticMeshComponent* FS47StationDressing::PlacedModel(FName Id) const
@@ -208,6 +242,7 @@ void FS47StationDressing::Step()
 	if (bFree)
 		if (UStaticMeshComponent* Station = AS47Props::PlacedMesh(SSD::StationId); Station && BuiltFor.Get() != Station) Build(Station);
 	SetVisible(bFree);
+	if (FridgeSwap) FridgeSwap->Step(); // (BACKROOMS-3A E3: the switch, live, wherever the back rooms are not built)
 }
 
 bool FS47StationDressing::SelfTest(TArray<FString>& Lines)

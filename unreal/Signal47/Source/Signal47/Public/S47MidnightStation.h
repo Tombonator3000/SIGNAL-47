@@ -166,6 +166,7 @@ public:
 	// Timecard chain routes (7 Dec): one ordinary tracker contact, without a hunt.
 	void StrikeForTest(int32 Damage);
 	void ProbeGoreForTest(); // S2 GORE route (S47MidnightGoreTest)
+	void ProbeDeathAnimForTest(); // DEATHANIM route (S47MidnightDeathAnimTest)
 	void ProbeMindForTest();
 	void ProbeDuoForTest();
 	bool CircuitMatchesForTest(bool bPowered) const;
@@ -323,6 +324,7 @@ public:
 		double Heading=0.;
 		bool Carrying=false;
 		TArray<ES47Product> Bag;
+		int32 Look=INDEX_NONE; // LOCALS40: the look code the shopper wears (S47MidnightLocals40), for the guest's mirror
 	};
 	FShopperView ShopperView() const;
 	void MirrorShopper(const FShopperView& View);

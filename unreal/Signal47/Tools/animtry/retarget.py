@@ -41,7 +41,8 @@ from pathlib import Path
 import unreal
 
 HERE = Path(__file__).resolve().parent
-SEL = json.loads((HERE / 'selection.json').read_text())
+# DEATHANIM-20261208: S47_ANIMTRY_SELECTION names another selection (selection-deaths.json: the death and hit clips)
+SEL = json.loads((HERE / os.environ.get('S47_ANIMTRY_SELECTION', 'selection.json')).read_text())
 DEST = SEL['dest']
 RIGS = DEST + '/Rigs'
 OUT = DEST + '/Retargeted'
@@ -448,6 +449,47 @@ def measure(seq, clip):
                 v = (((p[i + 1].x - p[i - 1].x) ** 2 + (p[i + 1].y - p[i - 1].y) ** 2) ** .5) * (n - 1) / max(.01, length) / 2.
                 planted += v < speed * .3 and p[i].z < low + travel * .04
             out[foot + '_stance_share'] = round(planted / max(1, n - 2), 2)
+    if clip in SEL.get('kinds', {}):
+        out.update(measure_fall(frames, SEL['kinds'][clip]))
+    return out
+
+
+def measure_fall(frames, kind):
+    """DEATHANIM-20261208: for a death or a hit, which way it goes and whether it lies ON the floor. The body's facing is read from
+    its own feet at the first frame (heel to ball), so it does not hang on the skin's axes. fall_deg: the way the hips go over the
+    clip, against that facing (0 forward, 180 back, +90 to its right, -90 to its left). Bone heights are bone centres in component
+    cm (the Tripo skins stand with their feet at 0): a body has flesh round them, so a lying one's lowest centre is a few cm up."""
+    first, last = frames[0], frames[-1]
+    fwd = (0., 0.)
+    for s in 'lr':
+        a, b = at(first, 'foot_' + s, True).translation, at(first, 'ball_' + s, True).translation
+        fwd = (fwd[0] + b.x - a.x, fwd[1] + b.y - a.y)
+    norm = (fwd[0] ** 2 + fwd[1] ** 2) ** .5 or 1.
+    fwd = (fwd[0] / norm, fwd[1] / norm)
+    right = (-fwd[1], fwd[0])  # UE: facing +X, its right is +Y
+    p0, p1 = at(first, 'pelvis', True).translation, at(last, 'pelvis', True).translation
+    d = (p1.x - p0.x, p1.y - p0.y)
+    along, side = d[0] * fwd[0] + d[1] * fwd[1], d[0] * right[0] + d[1] * right[1]
+    names = [str(b) for b in unreal.AnimPoseExtensions.get_bone_names(first) if str(b) != 'root']  # root stays at rest, on the floor
+    lowest_any, lowest_bone = 1e9, ''
+    for p in frames:
+        for b in names:
+            z = at(p, b, True).translation.z
+            if z < lowest_any:
+                lowest_any, lowest_bone = z, b
+    end = {b: at(last, b, True).translation.z for b in names}
+    end_low = min(end, key=end.get)
+    head = at(last, 'head', True).translation
+    hd = (head.x - p1.x, head.y - p1.y)
+    out = {'kind': kind, 'facing_xy': [round(fwd[0], 3), round(fwd[1], 3)],
+           'fall_cm': [round(along, 1), round(side, 1)],
+           'fall_deg': round(unreal.MathLibrary.deg_atan2(side, along), 1) if (along * along + side * side) > 25 else None,
+           'head_from_hips_deg': round(unreal.MathLibrary.deg_atan2(hd[0] * right[0] + hd[1] * right[1], hd[0] * fwd[0] + hd[1] * fwd[1]), 1),
+           'end_pelvis_z_cm': round(p1.z, 1), 'end_head_z_cm': round(head.z, 1),
+           'end_lowest_bone': [end_low, round(end[end_low], 1)], 'lowest_bone_any_frame': [lowest_bone, round(lowest_any, 1)]}
+    # The rifle's hold: how far in front of the hips each hand is at the first frame (the hit clips come from Epic's rifle set).
+    out['hands_ahead_cm_at_start'] = [round((at(first, 'hand_' + s, True).translation.x - p0.x) * fwd[0] +
+                                            (at(first, 'hand_' + s, True).translation.y - p0.y) * fwd[1], 1) for s in 'lr']
     return out
 
 
@@ -523,6 +565,21 @@ def verify():
             drop = c['idle']['pelvis_z_cm'][0] - c['sit']['pelvis_z_cm'][0]
             c['sit']['hip_drop_cm'] = round(drop, 1)
             check(name + ': sit lowers the hips 25-70 cm', 25 <= drop <= 70, drop)
+        # DEATHANIM-20261208: Epic's death clips are the first second of a fall that the template hands to a ragdoll: the body
+        # staggers 1.3-2.1 m away from the hit and ends with its hips still ~85 cm up (first run, 8 Dec). So a death is checked for
+        # going somewhere and staying over the floor; the game plays its first part and topples the body onto the floor itself
+        # (S47MidnightDeathAnim). The game also lifts any bone centre that would go under the floor; the rest is a warning.
+        for clip, m in c.items():
+            if m.get('kind') == 'death':
+                check(name + ': ' + clip + ' travels away from the hit (40-300 cm)', 40 <= (m['fall_cm'][0] ** 2 + m['fall_cm'][1] ** 2) ** .5 <= 300, m['fall_cm'])
+                check(name + ': ' + clip + ' keeps its bones over the floor (no centre under -10 cm)', m['lowest_bone_any_frame'][1] > -10, m['lowest_bone_any_frame'])
+                if m['end_lowest_bone'][1] < -2 or m['lowest_bone_any_frame'][1] < -6:
+                    report.setdefault('warnings', []).append('%s %s: a bone centre under the floor (%s at the end, %s at worst)' %
+                                                             (name, clip, m['end_lowest_bone'], m['lowest_bone_any_frame']))
+                if m['end_lowest_bone'][1] > 14:
+                    report.setdefault('warnings', []).append('%s %s: lies %.1f cm over the floor at the end' % (name, clip, m['end_lowest_bone'][1]))
+            elif m.get('kind') == 'hit' and m['end_pelvis_z_cm'] <= 60:
+                report.setdefault('warnings', []).append('%s %s: a hit that ends low (hips %.1f cm)' % (name, clip, m['end_pelvis_z_cm']))
 
 
 try:

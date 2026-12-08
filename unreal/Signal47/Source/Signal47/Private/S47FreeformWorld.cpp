@@ -2201,6 +2201,9 @@ void FS47FreeformWorld::Step(double Dt)
  {
   CalicheRear=MakeUnique<FS47MidnightBackrooms>();
   CalicheRear->Start(M);
+  TArray<FString> Lines; // (BACKROOMS-3A: one line each, so a run's log shows the dressing in Freeform too)
+  CalicheRear->DressCheck(TEXT("Freeform"),Lines);
+  for(const FString& L:Lines)UE_LOG(LogTemp,Display,TEXT("S47: %s"),*L);
  }
  if(CalicheRear)CalicheRear->StepFixtures(Dt);
  S47FabFactory::Step(M,bActive); // FAB-FACTORY2-20261120: F10 at once, and Caliche's FAB pieces when the town is first drawn

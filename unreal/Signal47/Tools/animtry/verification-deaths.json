@@ -1,0 +1,307 @@
+{
+ "bytes_on_disk": 69794311,
+ "checks": [
+  {
+   "detail": "/home/tom/scratch-bm/animtry-deaths/proj58/Content/Licensed/Free100",
+   "name": "packages on disk under Content/Licensed/Free100",
+   "pass": true
+  },
+  {
+   "detail": [],
+   "name": "every package saved by UE5 (legacy file version -8 or lower)",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Mannequins/Meshes/SK_Mannequin",
+   "name": "source skeleton loads",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Mannequins/Meshes/SKM_Manny_Simple",
+   "name": "source mesh loads on that skeleton",
+   "pass": true
+  },
+  {
+   "detail": {},
+   "name": "every chosen clip (walk, idle, run, sit) passes",
+   "pass": true
+  }
+ ],
+ "clips": {
+  "death_back": {
+   "foot_l_travel_cm": [
+    1.7,
+    186.8,
+    7.0
+   ],
+   "foot_r_travel_cm": [
+    -21.7,
+    203.2,
+    2.8
+   ],
+   "frame_rate": null,
+   "frames": 33,
+   "length_s": 1.1,
+   "path": "/Game/Licensed/Free100/Mannequins/Anims/Death/MM_Death_Back_01",
+   "pelvis_travel_cm": [
+    -9.9,
+    170.4,
+    -9.2
+   ],
+   "root_motion": false,
+   "root_travel_cm": [
+    -11.3,
+    194.7,
+    0.0
+   ]
+  },
+  "death_front1": {
+   "foot_l_travel_cm": [
+    -17.3,
+    -140.7,
+    2.2
+   ],
+   "foot_r_travel_cm": [
+    -26.4,
+    -102.0,
+    4.9
+   ],
+   "frame_rate": null,
+   "frames": 33,
+   "length_s": 1.1,
+   "path": "/Game/Licensed/Free100/Mannequins/Anims/Death/MM_Death_Front_01",
+   "pelvis_travel_cm": [
+    -20.7,
+    -140.6,
+    -4.4
+   ],
+   "root_motion": false,
+   "root_travel_cm": [
+    -17.1,
+    -125.7,
+    0.0
+   ]
+  },
+  "death_front2": {
+   "foot_l_travel_cm": [
+    -235.2,
+    -45.9,
+    2.0
+   ],
+   "foot_r_travel_cm": [
+    -122.0,
+    13.3,
+    2.5
+   ],
+   "frame_rate": null,
+   "frames": 34,
+   "length_s": 1.1333,
+   "path": "/Game/Licensed/Free100/Mannequins/Anims/Death/MM_Death_Front_02",
+   "pelvis_travel_cm": [
+    -179.2,
+    3.4,
+    -10.3
+   ],
+   "root_motion": false,
+   "root_travel_cm": [
+    -188.0,
+    -17.9,
+    0.0
+   ]
+  },
+  "death_front3": {
+   "foot_l_travel_cm": [
+    127.6,
+    12.8,
+    1.1
+   ],
+   "foot_r_travel_cm": [
+    190.0,
+    13.1,
+    15.7
+   ],
+   "frame_rate": null,
+   "frames": 28,
+   "length_s": 0.9333,
+   "path": "/Game/Licensed/Free100/Mannequins/Anims/Death/MM_Death_Front_03",
+   "pelvis_travel_cm": [
+    167.0,
+    16.1,
+    -7.1
+   ],
+   "root_motion": false,
+   "root_travel_cm": [
+    165.8,
+    0.0,
+    0.0
+   ]
+  },
+  "death_left": {
+   "foot_l_travel_cm": [
+    -197.1,
+    -38.6,
+    11.6
+   ],
+   "foot_r_travel_cm": [
+    -186.1,
+    -30.9,
+    3.2
+   ],
+   "frame_rate": null,
+   "frames": 29,
+   "length_s": 0.9667,
+   "path": "/Game/Licensed/Free100/Mannequins/Anims/Death/MM_Death_Left_01",
+   "pelvis_travel_cm": [
+    -189.0,
+    -40.7,
+    -8.4
+   ],
+   "root_motion": false,
+   "root_travel_cm": [
+    -201.2,
+    -27.0,
+    0.0
+   ]
+  },
+  "death_right": {
+   "foot_l_travel_cm": [
+    242.4,
+    -16.2,
+    4.7
+   ],
+   "foot_r_travel_cm": [
+    193.3,
+    13.0,
+    1.7
+   ],
+   "frame_rate": null,
+   "frames": 33,
+   "length_s": 1.1,
+   "path": "/Game/Licensed/Free100/Mannequins/Anims/Death/MM_Death_Right_01",
+   "pelvis_travel_cm": [
+    213.0,
+    -17.9,
+    -10.0
+   ],
+   "root_motion": false,
+   "root_travel_cm": [
+    217.7,
+    1.7,
+    0.0
+   ]
+  },
+  "hit_back": {
+   "foot_l_travel_cm": [
+    -0.1,
+    0.1,
+    0.2
+   ],
+   "foot_r_travel_cm": [
+    -0.0,
+    0.0,
+    0.1
+   ],
+   "frame_rate": null,
+   "frames": 26,
+   "length_s": 0.8667,
+   "path": "/Game/Licensed/Free100/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Back_Med_01",
+   "pelvis_travel_cm": [
+    0.0,
+    -0.0,
+    0.1
+   ],
+   "root_motion": false,
+   "root_travel_cm": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "hit_heavy": {
+   "foot_l_travel_cm": [
+    -1.0,
+    -0.4,
+    -0.4
+   ],
+   "foot_r_travel_cm": [
+    0.1,
+    0.3,
+    0.2
+   ],
+   "frame_rate": null,
+   "frames": 24,
+   "length_s": 0.8,
+   "path": "/Game/Licensed/Free100/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Hvy_01",
+   "pelvis_travel_cm": [
+    -0.0,
+    -0.7,
+    0.4
+   ],
+   "root_motion": false,
+   "root_travel_cm": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "hit_light": {
+   "foot_l_travel_cm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "foot_r_travel_cm": [
+    -0.0,
+    0.0,
+    0.0
+   ],
+   "frame_rate": null,
+   "frames": 21,
+   "length_s": 0.7,
+   "path": "/Game/Licensed/Free100/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Lgt_01",
+   "pelvis_travel_cm": [
+    0.1,
+    -0.2,
+    -0.1
+   ],
+   "root_motion": false,
+   "root_travel_cm": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "hit_medium": {
+   "foot_l_travel_cm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "foot_r_travel_cm": [
+    0.0,
+    0.0,
+    -0.0
+   ],
+   "frame_rate": null,
+   "frames": 23,
+   "length_s": 0.7667,
+   "path": "/Game/Licensed/Free100/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Med_01",
+   "pelvis_travel_cm": [
+    0.0,
+    -0.1,
+    -0.1
+   ],
+   "root_motion": false,
+   "root_travel_cm": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  }
+ },
+ "destination": "/Game/Licensed/Free100",
+ "engine": "5.8.4-58902052+++UE5+Release-5.8",
+ "failed": {},
+ "mode": "verify",
+ "status": "PASS"
+}

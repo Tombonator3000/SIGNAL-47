@@ -23,7 +23,8 @@ import unreal
 HERE = Path(__file__).resolve().parent
 MODE = os.environ.get('S47_ANIMTRY_MODE', 'import')
 REPORT = Path(os.environ.get('S47_ANIMTRY_REPORT', str(HERE / 'verification.json')))
-SEL = json.loads((HERE / 'selection.json').read_text())
+# DEATHANIM-20261208: S47_ANIMTRY_SELECTION names another selection (selection-deaths.json: the death and hit clips)
+SEL = json.loads((HERE / os.environ.get('S47_ANIMTRY_SELECTION', 'selection.json')).read_text())
 DEST = SEL['dest']
 E = unreal.EditorAssetLibrary
 report = {'status': 'RUNNING', 'mode': MODE, 'engine': unreal.SystemLibrary.get_engine_version(), 'destination': DEST,

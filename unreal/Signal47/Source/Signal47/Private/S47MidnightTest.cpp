@@ -1,4 +1,5 @@
 #include "S47Startup.h"
+#include "S47MidnightStaffRoom.h" // STAFF ROOM
 #include "S47MidnightShift.h"
 #include "S47Audio.h"
 #include "S47ThreatNavigation.h"
@@ -30,6 +31,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "HAL/IConsoleManager.h"
+#include "S47MidnightLocals40.h" // LOCALS40
 #include "UnrealClient.h"
 #include "S47GasBayDoor.h"
 #include "S47ThreatNavigation.h"
@@ -49,6 +51,7 @@ namespace
 			{7981.6,2084.15},{7984.95,2084.15},{7986.6,2080.5},{7986.50,2088.65},
 			{7974.44,2084.48},{7972.22,2084.48},{7971.42,2083.93},{7967.82,2083.93},
 			{7967.82,2079.08},{7967.82,2077.26},{7967.82,2076.0},{7963.42,2076.00},
+			{7971.00,2086.27},{7968.70,2086.27},{7968.70,2080.05}, // STAFF ROOM: round the locker row's north end (s47.look.StaffRoom)
 			{7974.30,2067.48},{7971.73,2067.48},{7971.65,2070.57},{7971.65,2067.72},
 			{7969.80,2067.72},{7969.80,2070.57},{7974.20,2075.81},{7972.19,2075.81},
 			{7970.35,2075.81},{7969.0,2074.20},{7968.15,2074.3},{7966.63,2074.17},
@@ -82,6 +85,11 @@ namespace
 void S47MidnightTest::Step(US47Main* M, double Dt)
 {
 #if !UE_BUILD_SHIPPING
+	// STAFF ROOM: -S47MidnightStaffRoomTest (route staff-room); other routes see s47.caliche.StaffRoom at 0 (the room is there to walk round)
+	if(S47MidnightStaffRoom::RouteStep(M,Dt,[M](bool bForce) {
+		if(!M->Midnight) return false;
+		if(bForce && M->Midnight->Stage!=FS47MidnightShift::EStage::Close) M->Midnight->SetStage(FS47MidnightShift::EStage::Close,6*60);
+		return M->Midnight->Stage==FS47MidnightShift::EStage::Close; })) return;
 	using Stage = FS47MidnightShift::EStage;
 	using A = ES47MidnightAction;
 	static bool Finished = false, Entered = false, BackAtTitle = false, Mismatch = false, Secured = false, SawHunt = false;
@@ -183,11 +191,15 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool GoreProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightGoreTest"));
 	// D319: keeps s47.caliche.Gore at 1 for any route (transform-gore: the skin moment sprays through S2).
 	static const bool GoreOn=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightGoreOn"));
+	// DEATHANIM (s47.caliche.DeathAnims), night 1 seed 47: the first driver at the till is shot, falls and lies; the tall clerk flinches.
+	static const bool DeathAnimProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightDeathAnimTest"));
 	// S4 TRAFFIC (s47.caliche.Traffic, round 3), night 1 seed 47: the clean route with the customers arriving by car.
 	static const bool TrafficProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTrafficTest"));
-	// D320 night-all (night 5, seed 47): TrueForm, Gore, Traffic and Restless all at 1 (and the whole shop), the ordinary clean-night
-	// driver to the closing sheet. Proves a normal night with everything on completes without a stall.
+	// D320 night-all (night 5, seed 47): TrueForm, Gore, Traffic, Restless, Glimpses, Odd, PLAY-1208's eight, DeathAnims and Locals40 all
+	// at 1 (and the whole shop), the ordinary clean-night driver to the closing sheet. Proves a normal night as it ships completes without a stall.
 	static const bool NightAllProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightNightAllTest"));
+	// LOCALS40 (s47.caliche.Locals40), night 1 seed 47: the clean night with forty locals, dressed figures and county photos taken in the game.
+	static const bool Locals40Proof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightLocals40Test"));
 	// PLAY-1208 (Tom after d319), night 1 seed 47: back doors from both sides and a section carton set down and picked up at every
 	// section (s47.caliche.EasyUse and s47.caliche.WholeShop at 1).
 	static const bool EasyUseProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightEasyUseTest"));
@@ -219,6 +231,19 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		{
 			if(M->UI->Modal()) M->UI->Close();
 			M->Midnight->Station->ProbeTurnForTest();
+			return;
+		}
+	}
+	// DEATHANIM (-S47MidnightDeathAnimTest, night 1): from the first driver at the till the station's probe shoots, watches the fall and the flinch.
+	static bool bDeathProbe=false;
+	if(DeathAnimProof && Entered && M->Midnight && M->Midnight->Station)
+	{
+		if(!bDeathProbe && M->Midnight->Station->AtCounter()) bDeathProbe=true;
+		if(bDeathProbe)
+		{
+			LastProgress=Now;
+			if(M->UI->Modal()) M->UI->Close();
+			M->Midnight->Station->ProbeDeathAnimForTest();
 			return;
 		}
 	}
@@ -462,11 +487,12 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		case EStop::PartsDoor:
 			Door(TEXT("BackPartsDoor"),true,EStop::RearStairs); break;
 		case EStop::RearStairs: {
-			const FVector2D Path[]={{7971.40,2084.48},{7967.82,2084.48},{7967.82,2079.08},{7967.82,2077.20},{7971.40,2075.81}};
+			// STAFF ROOM: round the north end of the locker row (s47.look.StaffRoom) to the stair head; with the look off the same legs are clear.
+			const FVector2D Path[]={{7971.40,2084.48},{7971.00,2086.27},{7968.70,2086.27},{7968.70,2080.05},{7967.82,2079.08},{7967.82,2077.20},{7971.40,2075.81}};
 			if(Leg<UE_ARRAY_COUNT(Path)) {
 				if(Walk(Path[Leg],true)) {
-					if(Leg==2 && FMath::Abs(W->FloorY-6.158)>.21) { Fail(TEXT("Parts room is not at workshop level")); return; }
-					if(Leg==3 && FMath::Abs(W->FloorY-5.446)>.21) { Fail(TEXT("The rear stairs do not reach the stockroom floor")); return; }
+					if(Leg==4 && FMath::Abs(W->FloorY-6.158)>.21) { Fail(TEXT("Parts room is not at workshop level")); return; }
+					if(Leg==5 && FMath::Abs(W->FloorY-5.446)>.21) { Fail(TEXT("The rear stairs do not reach the stockroom floor")); return; }
 					++Leg;
 				}
 				break;
@@ -1176,13 +1202,17 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				Switch->Set(NightAllProof || Named.Contains(Short) || (EasyUseProof && Short==TEXT("EasyUse")) || (IslandProof && Short==TEXT("IslandWalk")) ? 1 : 0);
 		}
 		// S2 GORE: blood changes the till (cleaning charge), the review and the clerk's view; the routes written before it hold it at 0.
-		if(IConsoleVariable* Blood=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Gore"))) Blood->Set(GoreProof || GoreOn ? 1 : 0);
+		if(IConsoleVariable* Blood=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Gore"))) Blood->Set(GoreProof || GoreOn || DeathAnimProof ? 1 : 0);
+		// DEATHANIM: a shot customer falls and stays (the gore body moves under it); the routes written before it hold it at 0.
+		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.DeathAnims"))) Switch->Set(DeathAnimProof ? 1 : 0);
 		// S1 TrueForm (s47.caliche.TrueForm) turns refused copies from night 5 and walks the hunt in at the door; the routes written before
 		// it were measured on D317's walk-out and pavement hunter, so only its own route keeps it on. Set before the shift is built.
 		// S6 Glimpses' routes also keep TrueForm on (the glimpse names the hunter).
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.TrueForm"))) Switch->Set(TransformProof || GlimpseProof ? 1 : 0);
 		// S4 TRAFFIC (s47.caliche.Traffic): customers arriving by car change every route's timing; only its own route keeps it on.
 		if(IConsoleVariable* Cars=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Traffic"))) Cars->Set(TrafficProof ? 1 : 0);
+		// LOCALS40: forty locals change who comes and how they look; the routes written before it hold it at 0, its own route at 1.
+		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Locals40"))) Switch->Set(Locals40Proof ? 1 : 0);
 		// S5 Restless (s47.caliche.Restless) lets waiting customers act; every route written before it expects them to wait, so only its
 		// own route keeps it on, and that route also stocks the whole shop so a take leaves a hole on a section.
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Restless"))) Switch->Set(RestlessProof ? 1 : 0);
@@ -1194,10 +1224,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// shot; the routes written before it hold it at 0, its own routes at 1 (with S4's cars, which bring the singer).
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.OddVisitors"))) Switch->Set(OddProof ? 1 : 0);
 		if(OddProof) { if(IConsoleVariable* Cars=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Traffic"))) Cars->Set(1); }
-		// D320 night-all: everything on, as the game ships it.
+		// D320 night-all: everything on, as the game ships it (PLAY-1208's eight are set on above; D320 adds the death clips and the forty locals).
 		if(NightAllProof)
 			for(const TCHAR* On:{TEXT("s47.caliche.TrueForm"),TEXT("s47.caliche.Gore"),TEXT("s47.caliche.Traffic"),TEXT("s47.caliche.Restless"),TEXT("s47.caliche.WholeShop"),TEXT("s47.caliche.Glimpses"),
-				TEXT("s47.caliche.OddVisitors")}) // S3 Odd
+				TEXT("s47.caliche.OddVisitors"), // S3 Odd
+				TEXT("s47.caliche.DeathAnims"),TEXT("s47.caliche.Locals40")}) // D320: DEATHANIM, LOCALS40
 				if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(On)) Switch->Set(1);
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
 		if(YardRound && (M->Midnight->Night!=3 || M->Midnight->Seed!=47)) { Fail(TEXT("Refuse round requires night three, seed 47")); return; }
@@ -1231,6 +1262,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.HideRooms"))) Switch->Set(HideProof || HideOn ? 1 : 0);
 		if(HideProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Hide routes require night one, seed 47")); return; }
 		if(TransformProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47)) { Fail(TEXT("Transform route requires night five, seed 47")); return; }
+		if(DeathAnimProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Death-anims route requires night one, seed 47")); return; } // DEATHANIM
 		if(RestlessProof && (M->Midnight->Night!=2 || M->Midnight->Seed!=47)) { Fail(TEXT("Restless route requires night two, seed 47")); return; }
 		if(NightAllProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47)) { Fail(TEXT("Night-all route requires night five, seed 47")); return; } // D320
 		if(GlimpseProof && M->Midnight->Seed!=47) { Fail(TEXT("Glimpse routes require seed 47")); return; }
@@ -1254,6 +1286,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(bOwn) { if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Name)) Switch->Set(1); }
 		if((DinerNight || Rating) && M->Midnight->Night!=2) { Fail(TEXT("Diner closure fixture requires shift two")); return; }
 		if(TrafficProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Traffic route requires night one, seed 47")); return; } // S4 TRAFFIC
+		if(Locals40Proof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Locals40 route requires night one, seed 47")); return; } // LOCALS40
 		if(Wire && M->Midnight->Night!=12) { Fail(TEXT("County wire fixture requires a shift-12 timecard")); return; }
 		Entered = true;
 		FParse::Value(FCommandLine::Get(), TEXT("S47MidnightShots="), ShotDir);
@@ -1519,15 +1552,63 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		Pass(FString::Printf(TEXT("S47 Midnight copy depart PASS: %d served copies stand by the refuse hopper with %d red eyes, farthest %.2f m, %d locals left by the road"),Admitted,Eyes,Farthest,Road));
 		return;
 	}
+	// LOCALS40: each customer's look at the counter, in order; at the closing sheet it must match what the station dressed, with a
+	// county photo taken in the game for every face that came.
+	static TArray<int32> Locals40Looks;
+	static bool Locals40LocalShot=false, Locals40CopyShot=false, Locals40CopySeen=false, Locals40LocalSeen=false;
+	if(Locals40Proof && S->Counter->HasCustomer() && Locals40Looks.Num()==S->Counter->Completed()) Locals40Looks.Add(S->Counter->ObservedAppearance());
+	// A close picture at the till: the first new local, dressed, and the first copy with its one wrong part (the station's own light).
+	if(Locals40Proof && S->Counter->HasCustomer() && S->Station->AtCounter())
+	{
+		const int32 Look=S->Counter->ObservedAppearance();
+		const bool bShots=ShotDir.StartsWith(TEXT("/tmp/"));
+		if(Look>=S47MidnightLocals40::Count && !Locals40CopySeen)
+		{
+			Locals40CopySeen=true;
+			Locals40CopyShot=!bShots || S47MidnightLocals40::CloseShotForTest(ShotDir/FString::Printf(TEXT("locals40-close-copy-%s.png"),S47MidnightLocals40::WrongName(S47MidnightLocals40::LookWrong(Look))).Replace(TEXT(" "),TEXT("-")));
+		}
+		else if(Look>=S47MidnightLocals40::OldCount && Look<S47MidnightLocals40::Count && !Locals40LocalSeen)
+		{
+			Locals40LocalSeen=true;
+			Locals40LocalShot=!bShots || S47MidnightLocals40::CloseShotForTest(ShotDir/TEXT("locals40-close-local.png"));
+		}
+	}
+	if(Locals40Proof && S->Stage==Stage::Report)
+	{
+		const auto& Dressed=S47MidnightLocals40::RouteStats();
+		int32 New=0, Photos=0;
+		TArray<FString> Faces;
+		for(int32 Look:Locals40Looks)
+		{
+			const int32 Account=S47MidnightLocals40::LookAccount(Look);
+			New+=Account>=S47MidnightLocals40::OldCount; Photos+=S47MidnightLocals40::HasTakenPhoto(Account);
+			Faces.Add(FS47MidnightCounter::AccountLabel(Account)+(Look>=S47MidnightLocals40::Count ? FString(TEXT(" (wrong ")) + S47MidnightLocals40::WrongName(S47MidnightLocals40::LookWrong(Look)) + TEXT(")") : FString()));
+		}
+		bool bWorn=Dressed.PartsMade.Num()==Dressed.Dressed.Num();
+		for(int32 I=0;bWorn && I<Dressed.Dressed.Num();++I)
+			if(S47MidnightLocals40::LookAccount(Dressed.Dressed[I])>=S47MidnightLocals40::OldCount || Dressed.Dressed[I]>=S47MidnightLocals40::Count) bWorn&=Dressed.PartsMade[I]>0;
+		if(!S->Counter->FortyTonight() || Locals40Looks.Num()!=S->Counter->Completed() || Dressed.Dressed!=Locals40Looks || New<1 || Photos!=Locals40Looks.Num()
+			|| !bWorn || !Locals40CopySeen || !Locals40CopyShot || (Locals40LocalSeen && !Locals40LocalShot))
+		{ Fail(FString::Printf(TEXT("Locals40: forty %d, looks %d of %d tickets, dressed %d, parts on every new local and copy %d, new locals %d, photos taken %d (refused %d), copy seen %d, close shots local %d copy %d: %s"),
+			S->Counter->FortyTonight(),Locals40Looks.Num(),S->Counter->Completed(),Dressed.Dressed.Num(),bWorn,New,Photos,Dressed.PhotoFails,Locals40CopySeen,Locals40LocalShot,Locals40CopyShot,
+			*FString::Join(Faces,TEXT(", ")))); return; }
+		Shot(TEXT("locals40-sheet"));
+		Pass(FString::Printf(TEXT("S47 Midnight locals40 PASS: night %d, %d customers (%d new locals), %d parts worn, %d county photos taken in the game (%d this night's faces); %s"),
+			S->Night,Locals40Looks.Num(),New,Dressed.Parts,Dressed.Photos,Photos,*FString::Join(Faces,TEXT(", "))));
+		return;
+	}
 	if(NightAllProof && S->Stage==Stage::Report)
 	{
 		// D320 night-all: the night reached the closing sheet with all four round-3 switches on. The driver stays at the till between
 		// its own counter steps (it only acts with a customer AtCounter), so the restless clocks rarely run; the counts show what happened.
 		int32 Parked=0, Bells=0, Takes=0, Turns=0, Patches=0, Glimpses=0;
 		S->Station->NightAllForTest(Parked,Bells,Takes,Turns,Patches,Glimpses);
+		// D320: with LOCALS40 on the night drew from the forty accounts (latched at clock-in); every customer, a new local too, came by car.
+		if(S47MidnightLocals40::On() && !S->Counter->FortyTonight()) { Fail(TEXT("Night-all: s47.caliche.Locals40 is on but the night drew from the eight")); return; }
 		Shot(TEXT("night-all-sheet"));
-		Pass(FString::Printf(TEXT("S47 Midnight night-all PASS: night %d to the closing sheet (%s), %d tickets, %d cars parked, %d desk bells, %d shelf takes, %d turns, %d blood patches left, %d glimpses, hunt %s"),
-			S->Night,S->bPassed ? TEXT("signed") : TEXT("not passed"),S->Counter->Completed(),Parked,Bells,Takes,Turns,Patches,Glimpses,S->Station->HuntActive() ? TEXT("running") : TEXT("over or none")));
+		Pass(FString::Printf(TEXT("S47 Midnight night-all PASS: night %d to the closing sheet (%s), %d tickets, %d cars parked, %d desk bells, %d shelf takes, %d turns, %d blood patches left, %d glimpses, %s locals, hunt %s"),
+			S->Night,S->bPassed ? TEXT("signed") : TEXT("not passed"),S->Counter->Completed(),Parked,Bells,Takes,Turns,Patches,Glimpses,S->Counter->FortyTonight() ? TEXT("forty") : TEXT("eight"),
+			S->Station->HuntActive() ? TEXT("running") : TEXT("over or none")));
 		return;
 	}
 	if(TrafficProof && S->Stage==Stage::Close)
@@ -2696,6 +2777,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	switch (S->Stage)
 	{
 	case Stage::Timecard:
+		// STAFF ROOM (night-all keeps s47.caliche.StaffRoom on): the night opens at the time clock; punch in there, then the same card.
+		if (const FS47MidnightStaffRoom* Room=FS47MidnightStaffRoom::Current(); Room && !Room->PunchedIn() && !M->UI->Modal()) { Use(TEXT("StaffTimeClock"),TEXT("Punch in")); break; }
 		Click(TEXT("Clock in")); break;
 	case Stage::BetweenVisits:
 		if ((!Intervention && !BuyAlarm) || OrderStep == 3) break;
@@ -3146,6 +3229,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (!SawHunt) { SawHunt = true; Shot(TEXT("night-watch")); }
 		break;
 	case Stage::Close:
+		if (FS47MidnightStaffRoom::HoldsRide()) { Use(TEXT("StaffTimeClock"),TEXT("Punch out")); break; } // STAFF ROOM: the day driver waits for the punch out
 		if(Intervention && Cleanup<5)
 		{
 			const TCHAR* Sites[]={TEXT("IncidentParcel"),TEXT("Bin"),TEXT("IncidentMop"),TEXT("IncidentSpill"),TEXT("IncidentMop")};

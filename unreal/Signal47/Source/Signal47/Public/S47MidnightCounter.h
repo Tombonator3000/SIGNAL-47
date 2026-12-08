@@ -149,6 +149,9 @@ public:
 	// G-02 (s47.caliche.CopyClaimsAccount). A copy rung up at the till takes the account whose face it wore: the county closes it
 	// when the shift is signed. Never so many that fewer than MinLivingAccounts stay open, so the roster always keeps locals.
 	static constexpr int32 MinLivingAccounts = 4;
+	// LOCALS40: with forty accounts the same share stays open (half): at most twenty faces can be claimed over a contract.
+	static constexpr int32 MinLivingForty = 20;
+	int32 MinLiving() const { return bForty ? MinLivingForty : MinLivingAccounts; }
 	int32 LivingAccounts() const;
 	// Living accounts worn by copies served tonight, in visit order, already capped. Empty until a copy is served.
 	TArray<FString> AccountsClaimedByServedCopies() const;
@@ -169,6 +172,12 @@ public:
 	bool AskFromFile(int32 FileAccount, ES47MidnightAction Field);
 	const FString& FileQuestion() const { return QuestionOnFile; }
 	int32 InterviewPhoto() const { return bAtCounter ? ShownPhoto : INDEX_NONE; }
+	// LOCALS40 (s47.caliche.Locals40): locals the clerk turned away tonight (account numbers), for the turned-away memory at signing.
+	TArray<FString> TurnedAwayLocals() const;
+	// LOCALS40: locals served tonight (a remembered one served properly forgets the refusal).
+	TArray<FString> ServedLocals() const;
+	// LOCALS40: tonight's roster draws from the forty (the switch as it stood when the night began).
+	bool FortyTonight() const { return bForty; }
 	bool IsCurrentStatementKept() const { return HasStatementToKeep() && PendingStatement == RetainedStatement(); }
 	bool KeepStatement();
 	const FString& RetainedStatement() const;
@@ -200,6 +209,7 @@ private:
 		bool bPaperPermit = false;
 		bool bImpatient = false, bExtraPutBack = false;
 		bool bWalkedOut = false; // S5 Restless
+		uint8 Wrong = 0; // LOCALS40: S47MidnightLocals40::EWrong, the part a clothes-tell copy gets wrong
 		ES47MapPacket Packet = ES47MapPacket::None;
 		bool bPacketHeld = false;
 		FString InterviewCarbon;
@@ -232,4 +242,11 @@ private:
 	FString PatienceCue;
 	int32 PutBackRows = 0;
 	int8 PatienceOverride = -1; // Self test only: -1 follows s47.caliche.LocalPatience.
+	// LOCALS40
+	bool bForty = false;
+	FString FiledClothesText(int32 Index) const;
+	FString FiledFaceText(int32 Index) const;
+	FString SeenClothes() const;
+	FString SeenFace() const;
+	bool RemembersRefusal() const;
 };

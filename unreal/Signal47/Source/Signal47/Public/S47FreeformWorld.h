@@ -41,6 +41,7 @@ public:
  bool Use(const FString& Id);
  FString Label(const FString& Id) const;
  FString CalicheRearPrompt() const;
+ const FS47MidnightBackrooms* CalicheRooms() const { return CalicheRear.Get(); } // BACKROOMS-3A: the Freeform test's dressing check
  int32 InventoryCount(const FString& Item) const;
  void AddItem(const FString& Item, int32 Count = 1);
  bool Consume(const FString& Item);

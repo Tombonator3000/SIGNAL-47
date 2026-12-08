@@ -63,6 +63,9 @@
 #include "S47MidnightRestless.h" // S5 Restless
 #include "S47MidnightGlimpse.h" // S6 Glimpses
 #include "S47MidnightOdd.h" // S3 Odd
+#include "S47MidnightDeathAnim.h" // DEATHANIM
+#include "S47MidnightLocals40.h" // LOCALS40
+#include "S47MidnightStaffRoom.h" // STAFF ROOM
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MidnightStation, Log, All);
@@ -444,6 +447,7 @@ struct FS47MidnightStation::FState
 	void PlaceDouble(const FVector2D& At,double Yaw=180.)
 	{
 		MakeFigure(M->Web,TallClerk,0,false);
+		DeathAnim.Preload(TallClerk.Rig.Get()); // DEATHANIM: its hit clips in the background
 		TallClerk.At=At; TallClerk.Yaw=Yaw; TallClerk.Stature=1.25;
 		if(auto* Mesh=TallClerk.Static.Get()) Mesh->SetWorldScale3D(Mesh->GetComponentScale()*TallClerk.Stature);
 		TallClerk.Draw(M->Player,false);
@@ -514,6 +518,7 @@ struct FS47MidnightStation::FState
 	bool HitDouble()
 	{
 		if(!HasDouble() || !SideTargetFirst(TallClerk)) return false;
+		DeathAnim.Hit(TallClerk.Rig.Get(),M->Player->EyeUE(),.9); // DEATHANIM: it takes the shot (a heavy flinch), then comes on
 		if(!RousedDouble)
 		{
 			SawDouble=RousedDouble=true; Double=EDouble::Rushing; DoubleClock=8.; DoubleRepath=0.;
@@ -1145,6 +1150,7 @@ struct FS47MidnightStation::FState
 	}
 	// S3 Odd (S47MidnightOdd, s47.caliche.OddVisitors): the odd visitors; bound at clock-in.
 	FS47MidnightOdd Odd;
+	FS47MidnightStaffRoom StaffRoom; // STAFF ROOM (S47MidnightStaffRoom.h, s47.caliche.StaffRoom): the staff room in the parts room
 	void BindOdd()
 	{
 		FS47MidnightOdd::FContext C;
@@ -1280,6 +1286,7 @@ struct FS47MidnightStation::FState
 	FFigure Partner;
 	FString MirroredTicket;
 	int32 ShopperSerial=0, ShopperRole=0;
+	int32 ShopperLook=INDEX_NONE; // LOCALS40
 	TArray<ES47Product> LastPackedStock;
 	TArray<FVector2D> ReliefExit;
 	int32 ExpectedBadge=0, ShownBadge=0;
@@ -1321,6 +1328,7 @@ struct FS47MidnightStation::FState
 	TArray<TWeakObjectPtr<USceneComponent>> Debris;
 	TArray<TWeakObjectPtr<USceneComponent>> CheckoutStains;
 	FS47MidnightGore Gore; // S2 GORE (s47.caliche.Gore): blood that stays the night, the trail, the mop, the screen
+	FS47MidnightDeathAnim DeathAnim; // DEATHANIM (s47.caliche.DeathAnims): the shot fall and stay lying, the tall clerk flinches
 	TWeakObjectPtr<USceneComponent> Mop;
 	TArray<TWeakObjectPtr<USceneComponent>> MopParts;
 	FTransform MopHome;
@@ -2559,7 +2567,8 @@ struct FS47MidnightStation::FState
 			{7974.20,2075.81},{7972.25,2075.81},{7970.30,2075.81},{7966.55,2076.00},{7964.90,2076.00},
 			{7962.96,2076.00},{7962.96,2090.20},{7986.69,2090.20},{7986.69,2083.25},
 			{7978.1,2080.6},{7981.6,2084.15},{7974.44,2084.48},{7972.27,2084.48},{7967.82,2084.48},
-			{7967.82,2079.08},{7967.82,2077.26},{7967.82,2076.10}};
+			{7967.82,2079.08},{7967.82,2077.26},{7967.82,2076.10},
+			{7971.00,2086.27},{7968.70,2086.27},{7968.70,2080.05}}; // STAFF ROOM: round the locker row's north end (s47.look.StaffRoom)
 		return Seeds;
 	}
 	TArray<FVector2D> Path(const FVector2D& From,const FVector2D& To,double Clearance=.14) const
@@ -2841,7 +2850,7 @@ struct FS47MidnightStation::FState
 			Leaper.Draw(M->Player,true);
 			const double Span=(Leaper.At-Previous).SizeSquared();
 			const double Nearest=Span>.0001 ? FMath::Clamp(FVector2D::DotProduct(Clerk-Previous,Leaper.At-Previous)/Span,0.,1.) : 0.;
-			const bool Touched=!InVent && FVector2D::Distance(Clerk,FMath::Lerp(Previous,Leaper.At,Nearest))<.65 && OpenLine(Leaper.At,Clerk);
+			const bool Touched=!InVent && !StaffRoom.InLocker() && FVector2D::Distance(Clerk,FMath::Lerp(Previous,Leaper.At,Nearest))<.65 && OpenLine(Leaper.At,Clerk); // STAFF ROOM
 			if(Clear && Alpha<1. && !Touched) return;
 			++Lunges;
 			Leaper.Lift=0.; Leaper.Draw(M->Player,false);
@@ -2860,7 +2869,7 @@ struct FS47MidnightStation::FState
 			if((LeapTime-=Dt)<=0.) { Leap=ELeap::Patrol; CrawlRepath=0.; }
 			return;
 		}
-		const bool Sees=!InVent && Range<11. && OpenLine(Leaper.At,Clerk);
+		const bool Sees=!InVent && !StaffRoom.InLocker() && Range<11. && OpenLine(Leaper.At,Clerk); // STAFF ROOM: the leaper does not see or reach into the end locker
 		SearchShot=Sees?0.:FMath::Max(0.,SearchShot-Dt);
 		if(Sees && Range<6.)
 		{
@@ -4065,6 +4074,7 @@ struct FS47MidnightStation::FState
 	{
 		if(Crew.Active && Crew.Clerk[Which].Condition!=ES47ClerkCondition::Working) return false;
 		if(Which ? (!RemotePresent || FPlatformTime::Seconds()-RemoteUpdate>.7) : InVent) return false;
+		if(!Which && StaffRoom.InLocker()) return false; // STAFF ROOM: shut in the end locker
 		const auto To=CrewPosition(Which)-Alien.At;
 		const double Radians=FMath::DegreesToRadians(Alien.Yaw);
 		const bool Facing=FVector2D::DotProduct(To.GetSafeNormal(),{FMath::Cos(Radians),FMath::Sin(Radians)})>-.2;
@@ -4373,6 +4383,7 @@ struct FS47MidnightStation::FState
 		Turn.Clear(); // S1 TrueForm
 		Glimpse.Clear(); // S6 Glimpses
 		Odd.Clear(); // S3 Odd
+		StaffRoom.Stop(); // STAFF ROOM
 		Backrooms.Stop();
 		S47MidnightIsland::Stop(M); // PLAY-1208
 		if(InVent) SetVent(false);
@@ -4419,6 +4430,7 @@ struct FS47MidnightStation::FState
 		RemoveDebris();
 		RemoveCheckoutStains();
 		Gore.End(); // S2 GORE
+		DeathAnim.End(); // DEATHANIM
 		for (const auto& Part:MopParts) if (Part.IsValid()) Part->DestroyComponent();
 		MopDirt.Reset(); bMopTinted=false; // PLAY-1208
 		if (Mop.IsValid()) Mop->DestroyComponent();
@@ -4501,7 +4513,7 @@ void FS47MidnightStation::Start()
 	S.FitTillLane();
 	S.PlaceMop();
 	S.Gore.Begin(M,[&S](const FString& Line){ S.Say(Line); }); // S2 GORE
-	S.StoreLook.Start(M);
+	S.StoreLook.Start(M,&S.Backrooms); // (BACKROOMS-3A E2: its emergency lamps are the back rooms')
 	S.Focus.Start(M->Web.Get());
 	// S4 TRAFFIC: the cars, with the pavement the drivers walk round to and the driveway bell's box
 	S.Traffic=MakeUnique<FS47MidnightTraffic>(M,FS47MidnightTraffic::FPlaces{Pavement,FState::HoseBellAt()},[M](const FString& Line) { if(IsValid(M) && M->UI) M->UI->Toast(Line,3.5); });
@@ -4520,6 +4532,7 @@ void FS47MidnightStation::Start()
 	S.Backrooms.Start(M);
 	S.Backrooms.SetEasyHands(true); // PLAY-1208 (s47.caliche.EasyUse): the Night Shift's doors only
 	S47MidnightIsland::Start(M); // PLAY-1208 (s47.caliche.IslandWalk): over the pump island between the pumps
+	S.StaffRoom.Start(M); // STAFF ROOM: after the back rooms (it uses their west wall and parts room); the shift puts the clerk at its clock
 	M->Player->Place(Marks[0].Stand.X,Marks[0].Stand.Z,0);
 	S.Carton=S.Prop(TEXT("/Game/Licensed/CosmosShop/Hospital/Meshes/SM_CardboardBox03"), {Marks[1].Aim.X,ShopFloor,Marks[1].Aim.Z},{43,37,39});
 	if (S.Carton.IsValid()) S.CartonHome=S.Carton->GetComponentTransform();
@@ -4576,8 +4589,11 @@ void FS47MidnightStation::Arrive(int32 Appearance,int32 ObservedTagIndex,ES47Map
 	S.RemoveTag();
 	S.ObservedTag=ObservedTagIndex;
 	S.Packet=Packet;
+	const int32 Look=Appearance; Appearance=S47MidnightLocals40::Body(Look); // LOCALS40: one of forty locals wears one of the eight bodies (0-7 unchanged)
 	MakeFigure(S.M->Web,S.Patron,Appearance,false);
-	++S.ShopperSerial; S.ShopperRole=Appearance;
+	S47MidnightLocals40::Dress(S.M->Web,S.Patron.Root.Get(),S.Patron.Rig?S.Patron.Rig->Mesh.Get():nullptr,S.Patron.Static.Get(),Look,S.Patron.Stature); // LOCALS40
+	S.DeathAnim.Preload(S.Patron.Rig.Get()); // DEATHANIM: this body's clips in the background, nothing loaded on the shot
+	++S.ShopperSerial; S.ShopperRole=Appearance; S.ShopperLook=Look; // LOCALS40
 	S.Gore.VisitorArrives(); // S2 GORE: a copy (set by the shift) walks through blood; a local stops at it
 	S.Patron.At=Pavement;
 	S.Patron.Draw(S.M->Player,false);
@@ -4682,6 +4698,9 @@ void FS47MidnightStation::Depart(ES47CheckoutDeparture Outcome)
 		S.Gore.CustomerShot(bCopy,S.Patron.At,S.M->Player->GroundAt(S.Patron.At.X,S.Patron.At.Y,ShopFloor),S.Patron.Yaw,S.ShopperRole,
 			FVector(S.M->Player->Pos.X,S.M->Player->FloorY+S.M->Player->Eye,S.M->Player->Pos.Z)); // S2 GORE
 		if (bCopy) S.Say(TEXT("Green all over the tile. That's coming out of the mop, somehow."));
+		// DEATHANIM (s47.caliche.DeathAnims): the customer falls by a death clip and lies in place of S2's body (0 or no clip: as d319)
+		if(S.DeathAnim.Die(S.Patron.Rig,S.Patron.Root,bCopy,S.M->Player->EyeUE(),uint32(S.ShopperSerial*7919+S.RosterNight)))
+			S.DeathAnim.Follow(&S.Gore,S.Gore.LastShotBody());
 		S.ClearCarry(); S.Patron.Remove();
 		S.CustomerPath.Reset();
 		S.Visitor=EVisitor::Away;
@@ -5326,7 +5345,7 @@ int32 FS47MidnightStation::AisleLossCents() const
 }
 void FS47MidnightStation::GoreNextVisitor(bool bCopy) { State->Gore.NextVisitor(bCopy); } // S2 GORE
 int32 FS47MidnightStation::GoreCleanupCents() const { return State->Gore.CleanupCents(); } // S2 GORE
-void FS47MidnightStation::Paused() { if(State && State->On) { State->Gore.Quiet(); State->Turn.Settle(); State->Glimpse.Settle(); } } // S1 TrueForm + S2 GORE (D319), S6 Glimpses
+void FS47MidnightStation::Paused() { if(State && State->On) { State->Gore.Quiet(); State->Turn.Settle(); State->Glimpse.Settle(); if(State->DeathAnim.Falling()) State->DeathAnim.StepFalls(1./60.); } } // DEATHANIM: a fall finishes under a paper // S1 TrueForm + S2 GORE (D319), S6 Glimpses
 FString FS47MidnightStation::EventsReport() const
 {
 	const auto& S=*State;
@@ -5601,7 +5620,9 @@ bool FS47MidnightStation::FireSidearm()
 FS47MidnightStation::FShopperView FS47MidnightStation::ShopperView() const
 {
 	const auto& S=*State;
-	return {S.ShopperSerial,S.ShopperRole,int32(S.Visitor),S.Patron.At,S.Patron.Yaw,S.CarryPivot.IsValid(),S.LastPackedStock};
+	FShopperView View{S.ShopperSerial,S.ShopperRole,int32(S.Visitor),S.Patron.At,S.Patron.Yaw,S.CarryPivot.IsValid(),S.LastPackedStock};
+	View.Look=S.ShopperLook; // LOCALS40
+	return View;
 }
 void FS47MidnightStation::MirrorShopper(const FShopperView& View)
 {
@@ -5615,7 +5636,10 @@ void FS47MidnightStation::MirrorShopper(const FShopperView& View)
 	if(Phase!=EVisitor::Away)
 	{
 		if(!S.Patron.Root.IsValid() && !S.Patron.Static.IsValid())
+		{
 			MakeFigure(S.M->Web,S.Patron,FMath::Clamp(View.Role,0,7),false);
+			if(View.Look>=0) S47MidnightLocals40::Dress(S.M->Web,S.Patron.Root.Get(),S.Patron.Rig?S.Patron.Rig->Mesh.Get():nullptr,S.Patron.Static.Get(),View.Look,S.Patron.Stature); // LOCALS40: the host's parts on the guest's figure
+		}
 		if(View.Carrying && !S.CarryPivot.IsValid() && !View.Bag.IsEmpty())
 		{
 			const bool LateJoin=S.DisplayedCount==INDEX_NONE;
@@ -6359,6 +6383,7 @@ FString FS47MidnightStation::Prompt() const
 	if(!SectionWork.IsEmpty()) return SectionWork;
 	const FString Brace=S.BracePrompt();
 	if(!Brace.IsEmpty()) return Brace;
+	if(const FString Staff=S.StaffRoom.Prompt(S.Threats>0,S.HideActive() && S.Hand==EHand::Empty); !Staff.IsEmpty()) return Staff; // STAFF ROOM: the end locker (the notes and the window read through the fixture below, every mode)
 	const FString Light=S.Backrooms.LightPrompt();
 	if(!Light.IsEmpty()) return Light;
 	const FString Washroom=S.Backrooms.DoorPrompt();
@@ -6451,6 +6476,7 @@ bool FS47MidnightStation::Use()
 	if(Action.IsEmpty()) return false;
 	if(Action==S.DropLabel()) return S.SetBoxDown();
 	if(Action==S.SectionPrompt()) return S.UseSection();
+	if(Action==S.StaffRoom.Prompt(S.Threats>0,S.HideActive() && S.Hand==EHand::Empty) && S.StaffRoom.Use(S.Threats>0,S.HideActive() && S.Hand==EHand::Empty)) return true; // STAFF ROOM
 	if(S.Backrooms.UseLightSwitch() || S.UseBrace()) return true;
 	const bool WithPartner=S.Partner.Root.IsValid() || S.Partner.Static.IsValid();
 	if(S.Backrooms.UseDoor(WithPartner ? TOptional<FVector2D>(S.Partner.At) : TOptional<FVector2D>()))
@@ -7122,6 +7148,8 @@ void FS47MidnightStation::HuntChainSelfTest(TFunctionRef<void(bool,const FString
 	FS47MidnightRestless::SelfTest(Check); // S5 Restless
 	S47MidnightGlimpse::SelfTest(Check); // S6 Glimpses
 	S47MidnightOdd::SelfTest(Check); // S3 Odd
+	S47MidnightDeathAnim::SelfTest(Check); // DEATHANIM
+	S47MidnightStaffRoom::SelfTest(Check); // STAFF ROOM
 }
 void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 {
@@ -7131,6 +7159,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	if(S.On && S.Caught && Dt>0) S.Turn.Step(Dt); // S1 TrueForm (D319): the moment finishes (light, view) with the clerk down
 	if(!S.On || Dt<=0 || !IsValid(S.M) || !S.M->Player || S.Caught) return;
 	S.Backrooms.SetLatchAllowed(S.HideActive()); // s47.caliche.HideRooms: the washroom latch (cleared with the switch off or a partner on)
+	S.StaffRoom.Step(S.HideActive()); // STAFF ROOM: out of the end locker when the hide rooms go off or the clerk walks out
 	S.StepExtraClerk(Dt);
 	S.StepDouble(Dt); S.StepBin(Dt);
 	S.StepCopyWatchers(Dt);
@@ -7146,6 +7175,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	S.WipeCheckout(Dt);
 	S.Gore.Step(Dt,S.M->Player->Pos,S.M->Player->FloorY,S.ClerkHealth,S.Hand==EHand::Mop ? S.Mop.Get() : nullptr); // S2 GORE
 	S.TintMop(S.Gore.MopWaterDirty()); // PLAY-1208 (s47.caliche.MopWater)
+	S.DeathAnim.Step(Dt); // DEATHANIM: after the figures are drawn (a hit plays over the tall clerk's own clips)
 	if (S.MorningDriver.Root.IsValid() || S.MorningDriver.Static.IsValid())
 		S.MorningDriver.Draw(S.M->Player, false);
 	S.AdvanceShiftEvents(Dt);
@@ -7302,6 +7332,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 		if(S.Hand==EHand::Sensor) { S.Hand=EHand::Empty; S.SensorPlace=ESensorPlace::Rack; S.SetSensorAt(SensorRack); }
 		S.Threats=0; if(S.Brace==FState::EBrace::Fastened) S.BraceDoorOpen(true); S.ClearBrace(); S.Alien.Remove(); S.Leaper.Remove(); S.Say(TEXT("The footfalls recede beyond the pump island.")); 
 		S.ClearHide(false); // s47.caliche.HideRooms: the round ends with the hunt; a latched clerk lifts the latch to leave
+		S.StaffRoom.HuntEnds(); // STAFF ROOM
 		return;
 	}
 	FVector2D Player=XZ(S.M->Player->Pos);
@@ -7324,6 +7355,22 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	// s47.caliche.HideRooms: at a back door it opens, listens or knocks; while it does, it does not walk.
 	const bool bHide=S.HideActive();
 	if(bHide) { S.ClerkPace=Pace; if(S.StepHideRooms(Dt)) { S.Footsteps.Fade(Dt); return; } }
+	// STAFF ROOM: the end locker by the hide rooms' rules (no latch): at its front it tries the door or listens and moves on.
+	if(bHide)
+	{
+		double LockerYaw=S.Alien.Yaw;
+		switch(S.StaffRoom.StepHunter(Dt,S.Alien.At,S.HideNow-S.LastSightAt,S.LastSightPos,LockerYaw))
+		{
+		case FS47MidnightStaffRoom::EHunter::Busy: S.Alien.Yaw=LockerYaw; S.Alien.Draw(S.M->Player,false); S.Footsteps.Fade(Dt); return;
+		case FS47MidnightStaffRoom::EHunter::Found:
+			S.HasLast=true; S.LastSeen=XZ(S.M->Player->Pos); S.Lost=0.; ++S.HideFound;
+			S.Strike(25,TEXT("The locker door is torn open. Cold fingers drag you out by the collar."));
+			S.TrackerRecovery=FMath::Max(S.TrackerRecovery,FS47MidnightHide::BreakStun);
+			if(S.Caught) return;
+			break;
+		case FS47MidnightStaffRoom::EHunter::None: break;
+		}
+	}
 	const FVector Origin=S47Three::ToUE(S.Alien.At.X,Y+1.55,S.Alien.At.Y);
 	const bool LocalSeen=S.SeesClerk(0,Origin);
 	const bool ReliefSeen=S.Crew.Active && S.SeesClerk(1,Origin);
@@ -8116,7 +8163,7 @@ void FS47MidnightStation::ProbeTurnForTest()
 	case EProbe::Start:
 		if(S.Visitor!=EVisitor::Waiting) return;
 		if(S.RosterNight<S47MidnightTurn::FirstNight || !S47MidnightTurn::On()) { End(false,TEXT("needs night 5 or later and s47.caliche.TrueForm 1")); return; }
-		MakeFigure(S.M->Web,S.Patron,0,false); S.ShopperRole=0;
+		MakeFigure(S.M->Web,S.Patron,0,false); S.ShopperRole=0; S.ShopperLook=INDEX_NONE; // LOCALS40
 		S.Patron.At=AtTill; S.Patron.Yaw=90.; S.Patron.Draw(Clerk,false);
 		Aim(XZ(Marks[0].Stand),Head);
 		Health=S.ClerkHealth;
@@ -8328,6 +8375,178 @@ void FS47MidnightStation::ProbeGoreForTest()
 			break;
 		}
 		case EProbe::Done: break;
+	}
+}
+// DEATHANIM route (-S47MidnightDeathAnimTest -S47MidnightPlay1208=CarryBodies, night 1, Gore and DeathAnims at 1): the clerk takes up the
+// station pistol and shoots the first driver at the till through Fire (the shift's ResolveVisit, Depart); if the shift is not serving
+// yet, through Depart. Two more bodies fall the same way as Depart lays them, shot from the side and from behind. Each must land on the
+// floor as the world has it (bones over the floor traced under them, hips and head low, S2's body hidden within 5 cm of the hips, a pool
+// under each). Then every body is rolled up, carried and thrown into the refuse container (no figure left lying), and the tall clerk
+// takes a shot through Fire and flinches. A PASS line.
+void FS47MidnightStation::ProbeDeathAnimForTest()
+{
+	auto& S=*State;
+	enum class EProbe { Arm, Shoot, Falling, Extra, ExtraFalling, Carry, Bin, Gone, Hit, Done };
+	static EProbe Stage=EProbe::Arm;
+	static double Since=0., Began=FPlatformTime::Seconds();
+	static int32 Extra=0, Carried=0;
+	static FString Fell, How;
+	static FFigure Victim;
+	const double Now=FPlatformTime::Seconds();
+	auto End=[&](bool Ok,const FString& Detail)
+	{
+		Stage=EProbe::Done;
+		if(Ok) { UE_LOG(LogTemp,Display,TEXT("S47 Midnight death anims PASS: %s"),*Detail); }
+		else { UE_LOG(LogTemp,Error,TEXT("S47 Midnight death anims FAIL: %s (stage %d)"),*Detail,int32(Stage)); }
+		FPlatformMisc::RequestExitWithStatus(false,Ok?0:1);
+	};
+	auto Shot=[](const FString& Name)
+	{
+		FString Dir;
+		if(FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),Dir)) FScreenshotRequest::RequestScreenshot(Dir/(Name+TEXT(".png")),true,false);
+	};
+	if(Stage==EProbe::Done) return;
+	if(Now-Began>180.) { End(false,TEXT("timed out")); return; }
+	auto* Clerk=S.M->Player.Get();
+	auto Aim=[&](FVector2D At,const FVector& Target)
+	{
+		if(FVector2D::Distance(XZ(Clerk->Pos),At)>.045) Clerk->Place(At.X,At.Y,0.);
+		const FVector D=S47Three::ToUE(Target)-Clerk->EyeUE();
+		Clerk->Yaw=FMath::Atan2(-D.X,-D.Y); Clerk->Pitch=FMath::Atan2(D.Z,FVector2D(D.X,D.Y).Size());
+		return D.GetSafeNormal().Dot(Clerk->ForwardUE())>.99;
+	};
+	const FVector2D Till=XZ(Marks[0].Stand);
+	auto Landed=[&](int32 Before,const TCHAR* Name)->bool
+	{
+		if(S.DeathAnim.Falling()) { if(Now-Since>6.) End(false,FString(Name)+TEXT(": still falling after 6 s")); return false; }
+		FString Why;
+		if(!S.DeathAnim.LyingForTest(-1,Why)) { End(false,FString(Name)+TEXT(" did not land lying on the floor: ")+Why); return false; }
+		if(S.Gore.FellPoolsForTest()<=Before) { End(false,FString(Name)+TEXT(": no pool laid under the fallen body")); return false; }
+		Fell+=FString(Name)+TEXT(": ")+Why+TEXT("; ");
+		Shot(FString(TEXT("death-"))+Name+TEXT("-lying"));
+		return true;
+	};
+	static int32 Pools=0;
+	switch(Stage)
+	{
+	case EProbe::Arm:
+		if(S.Visitor!=EVisitor::Waiting) return;
+		if(!S47MidnightDeathAnim::On() || !FS47MidnightGore::On() || FS47MidnightGore::Level()<2 || !FS47MidnightGore::CarryBodiesOn())
+			{ End(false,TEXT("needs s47.caliche.DeathAnims, Gore (level 2 or more) and CarryBodies at 1")); return; }
+		if(Armed()) { Stage=EProbe::Shoot; break; }
+		if(Aim(XZ(SidearmMark.Stand),SidearmMark.Aim) && SidearmInReach() && Clerk->OnUse)
+		{
+			Clerk->OnUse(TEXT("midnight:station"));
+			if(!Armed()) { End(false,TEXT("could not take up the station pistol")); return; }
+			Stage=EProbe::Shoot;
+		}
+		break;
+	case EProbe::Shoot:
+	{
+		if(!S.Patron.Rig) { End(false,TEXT("the driver at the till wears no skinned body (Content/Licensed/TripoNPC missing?)")); return; }
+		S.Patron.Yaw=FMath::RadiansToDegrees(FMath::Atan2(Till.Y-S.Patron.At.Y,Till.X-S.Patron.At.X)); // facing the clerk
+		S.Patron.Draw(Clerk,false);
+		if(!Aim(Till,{S.Patron.At.X,ShopFloor+1.3,S.Patron.At.Y}) || !S.AimHitsFigure(S.Patron)) break;
+		Shot(TEXT("death-front-standing"));
+		Pools=S.Gore.FellPoolsForTest();
+		S.M->Midnight->Fire();
+		How=TEXT("through Fire");
+		if(!S.DeathAnim.Falling() && S.Visitor!=EVisitor::Away) { Depart(ES47CheckoutDeparture::ShotLocal); How=TEXT("through Depart (the shift was not serving)"); }
+		if(!S.DeathAnim.Falling()) { End(false,TEXT("the shot customer did not fall by a death clip (Content/Licensed/Free100/Retargeted missing?)")); return; }
+		if(!S.Gore.LastShotBody() || S.Gore.LastShotBody()->IsVisible()) { End(false,TEXT("S2 left no body for the shot, or it is shown under the falling one")); return; }
+		if(!S.Gore.BodyPrompt(S.AtBin(.42,.95,0),true).IsEmpty() && FVector2D::Distance(XZ(Clerk->Pos),S.Patron.At)<1.7) { End(false,TEXT("the body could be rolled up mid-fall")); return; }
+		Since=Now; Stage=EProbe::Falling;
+		break;
+	}
+	case EProbe::Falling:
+		Aim(Till,{AtTill.X,ShopFloor+.3,AtTill.Y});
+		if(!Landed(Pools,TEXT("front"))) return;
+		Stage=EProbe::Extra; break;
+	case EProbe::Extra:
+	{
+		// shot from its side, then from behind: a body stands at the till turned away, falls the way Depart lays it
+		const double Toward=FMath::RadiansToDegrees(FMath::Atan2(Till.Y-AtTill.Y,Till.X-AtTill.X));
+		MakeFigure(S.M->Web,Victim,Extra==0 ? 3 : 6,false);
+		if(!Victim.Rig) { End(false,TEXT("no skinned body for the side or back shot")); return; }
+		S.DeathAnim.Preload(Victim.Rig.Get());
+		Victim.At=AtTill+FVector2D(Extra==0 ? .35 : -.35,.2); Victim.Yaw=Toward+(Extra==0 ? 90. : 180.); Victim.Draw(Clerk,false);
+		Aim(Till,{Victim.At.X,ShopFloor+1.3,Victim.At.Y});
+		const FVector Eye=Clerk->EyeUE();
+		Pools=S.Gore.FellPoolsForTest();
+		S.Gore.CustomerShot(false,Victim.At,ShopFloor,Victim.Yaw,Extra==0 ? 3 : 6,FVector(Clerk->Pos.X,Clerk->FloorY+Clerk->Eye,Clerk->Pos.Z));
+		if(!S.DeathAnim.Die(Victim.Rig,Victim.Root,false,Eye,uint32(4711+Extra))) { End(false,TEXT("the side or back shot did not fall")); return; }
+		S.DeathAnim.Follow(&S.Gore,S.Gore.LastShotBody());
+		Victim.Remove();
+		const S47MidnightDeathAnim::EDeath Picked=S.DeathAnim.PickedForTest(-1);
+		const bool bRight=Extra==0 ? (Picked==S47MidnightDeathAnim::EDeath::Left || Picked==S47MidnightDeathAnim::EDeath::Right) : Picked==S47MidnightDeathAnim::EDeath::Back;
+		if(!bRight) { End(false,FString::Printf(TEXT("%s shot picked %s"),Extra==0 ? TEXT("side") : TEXT("back"),S47MidnightDeathAnim::ClipName(Picked))); return; }
+		Since=Now; Stage=EProbe::ExtraFalling;
+		break;
+	}
+	case EProbe::ExtraFalling:
+		if(!Landed(Pools,Extra==0 ? TEXT("side") : TEXT("back"))) return;
+		if(++Extra<2) { Stage=EProbe::Extra; break; }
+		if(S.DeathAnim.Lying()!=3 || S.Gore.BodiesLeft()!=3) { End(false,FString::Printf(TEXT("three shots: %d lying, %d gore bodies"),S.DeathAnim.Lying(),S.Gore.BodiesLeft())); return; }
+		Since=Now; Stage=EProbe::Carry;
+		break;
+	case EProbe::Carry:
+	{
+		// stand a step from a body (on the till side of it) and roll it up through Use, as the clerk would
+		if(S.Gore.CarryingBody()) { Stage=EProbe::Bin; break; }
+		if(S.Gore.BodiesLeft()==0) { Since=Now; Stage=EProbe::Gone; break; }
+		if(Now-Since>20.) { End(false,FString::Printf(TEXT("no roll-up prompt at a fallen body (%d carried, prompt '%s')"),Carried,*Prompt())); return; }
+		const FVector Hips=S.DeathAnim.HipsForTest(0); // the oldest still lying (a body carried out goes from the list)
+		const FVector2D At(Hips.X/100.,Hips.Y/100.);
+		FVector2D Away=AtTill-At; if(Away.SizeSquared()<.01) Away=DoorInside-At;
+		const FVector2D Stand=At+Away.GetSafeNormal()*1.1;
+		if(Aim(Stand,{At.X,ShopFloor+.2,At.Y}) && Prompt()==TEXT("Roll up the body") && Clerk->OnUse
+			&& !S47Keys::UseGate().Recent(TEXT("use:midnight:station"),Now,S47Keys::UseDebounce()))
+		{
+			Clerk->OnUse(TEXT("midnight:station"));
+			if(!S.Gore.CarryingBody()) { End(false,TEXT("the fallen body was not rolled up")); return; }
+			Stage=EProbe::Bin;
+		}
+		break;
+	}
+	case EProbe::Bin:
+	{
+		const FVector Stand=S.AtBin(1.87,0,.04);
+		if (S47Keys::UseGate().Recent(TEXT("use:midnight:station"),Now,S47Keys::UseDebounce())) { Aim(XZ(Stand),S.AtBin(.42,.95,0)); break; }
+		if(Aim(XZ(Stand),S.AtBin(.42,.95,0)) && Prompt().StartsWith(TEXT("Throw the body")) && Clerk->OnUse)
+		{
+			Clerk->OnUse(TEXT("midnight:station"));
+			if(S.Gore.CarryingBody()) { End(false,TEXT("the body did not go into the refuse container")); return; }
+			++Carried; Since=Now; Stage=EProbe::Carry;
+		}
+		break;
+	}
+	case EProbe::Gone:
+		if(S.DeathAnim.Lying()>0) { if(Now-Since>1.) End(false,FString::Printf(TEXT("%d figures still lying after their bodies were carried out"),S.DeathAnim.Lying())); return; }
+		S.PlaceDouble(FState::DoubleSpot(),180.);
+		if(!S.TallClerk.Rig) { End(false,TEXT("the tall clerk wears no skinned body")); return; }
+		Since=Now; Stage=EProbe::Hit;
+		break;
+	case EProbe::Hit:
+	{
+		static bool bFired=false, bMid=false;
+		if(!bFired)
+		{
+			if(!Aim(Till,{S.TallClerk.At.X,ShopFloor+1.6,S.TallClerk.At.Y}) || !S.AimHitsFigure(S.TallClerk)) { if(Now-Since>5.) End(false,TEXT("cannot aim at the tall clerk")); break; }
+			bFired=true; Since=Now;
+			S.M->Midnight->Fire();
+			if(!S.DeathAnim.Hitting()) { S.DeathAnim.Hit(S.TallClerk.Rig.Get(),Clerk->EyeUE(),.9); How+=TEXT(", the hit directly (Fire did not reach the clerk)"); }
+			else How+=TEXT(", the hit through Fire");
+			if(!S.DeathAnim.Hitting()) { End(false,TEXT("no hit clip for the tall clerk")); return; }
+			break;
+		}
+		if(!bMid && Now-Since>.25) { bMid=true; Shot(TEXT("death-hit")); }
+		if(S.DeathAnim.Hitting()) { if(Now-Since>4.) End(false,TEXT("the hit reaction did not end")); return; }
+		FString Hit;
+		if(!S.DeathAnim.HitSeenForTest(Hit)) { End(false,TEXT("the hit reaction did not move the body: ")+Hit); return; }
+		End(true,FString::Printf(TEXT("%s; %d carried out, none left lying; tall clerk %s; %s"),*Fell,Carried,*Hit,*How));
+		break;
+	}
+	case EProbe::Done: break;
 	}
 }
 void FS47MidnightStation::ProbeInjuryForTest()

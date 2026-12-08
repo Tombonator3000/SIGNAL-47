@@ -46,8 +46,11 @@ void S47MidnightTest::Walk(US47Main* M,double Dt)
 		// s47.caliche.WholeShop: the walk probe keeps the d312 shop of three grocery rows; set before the shift is built.
 		if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(0);
 		// S1 TrueForm, S2 GORE, S4 TRAFFIC, S5 Restless, S6 Glimpses and S3 Odd: written before them; all held at 0 (the walk-out, the pavement
-		// hunter, no blood or charge, customers on foot who wait, no figures and the hunt's own start).
-		for(const TCHAR* Off:{TEXT("s47.caliche.TrueForm"),TEXT("s47.caliche.Gore"),TEXT("s47.caliche.Traffic"),TEXT("s47.caliche.Restless"),TEXT("s47.caliche.Glimpses"),TEXT("s47.caliche.OddVisitors")}) if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Off)) Switch->Set(0);
+		// hunter, no blood or charge, customers on foot who wait, no figures and the hunt's own start; LOCALS40: D319's eight locals).
+		// D320: DEATHANIM (a shot figure vanishes as in D319) and PLAY-1208's eight (doors, prompts, island, mop, eyes, cars, bodies) too.
+		for(const TCHAR* Off:{TEXT("s47.caliche.TrueForm"),TEXT("s47.caliche.Gore"),TEXT("s47.caliche.Traffic"),TEXT("s47.caliche.Restless"),TEXT("s47.caliche.Glimpses"),TEXT("s47.caliche.OddVisitors"),TEXT("s47.caliche.Locals40"),
+			TEXT("s47.caliche.DeathAnims"),TEXT("s47.caliche.EasyUse"),TEXT("s47.caliche.IslandWalk"),TEXT("s47.caliche.MopWater"),TEXT("s47.caliche.EyesOnHead"),TEXT("s47.caliche.CleanFirstNight"),
+			TEXT("s47.caliche.TowFee"),TEXT("s47.caliche.CarryBodies"),TEXT("s47.caliche.RealCarSounds")}) if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Off)) Switch->Set(0);
 		if(M->Flow->SelectMidnightFromTitleForTest()) SetPhase(EPass::Clock);
 		return;
 	}

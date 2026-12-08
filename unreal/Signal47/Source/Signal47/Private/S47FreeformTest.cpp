@@ -9,6 +9,7 @@
 #include "S47PhotoOwn.h"
 #include "S47FreeformWorld.h"
 #include "S47MidnightBackrooms.h"
+#include "S47MidnightStaffRoom.h" // STAFF ROOM
 #include "Engine/StaticMesh.h"
 #include "S47Main.h"
 #include "SS47ScreenView.h"
@@ -246,6 +247,9 @@ void FS47FreeformTest::Step(double Dt)
   if(IConsoleVariable* Pa=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.PartsAtHand")))Pa->Set(0,ECVF_SetByCode); // PARTS-AT-HAND-20261124: the shop, service, mail, broke, rescue and array wear journeys walk the old supply steps (the parcel collected, carried, loaded, unpacked at GARAGE RECEIVING; parts from the pouch only); the new rule is in FS47FreeformWorld::PartsSelfTest
   if(IConsoleVariable* Sc=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.ui.ShopClear")))Sc->Set(0,ECVF_SetByCode); // SHOP-CLEAR-20261125: these journeys press the old counter's keys by their labels ("drive relay / $25"); the plain list is checked by S47ShopClear::SelfTest
  }
+#if !UE_BUILD_SHIPPING
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47StaffRoomFreeformTest"))){S47MidnightStaffRoom::FreeformRouteStep(M,Dt,[this](bool bGood,const FString& Why){Finish(bGood,Why);});return;} // STAFF ROOM (route staff-room-freeform)
+#endif
  if(FParse::Param(FCommandLine::Get(),TEXT("S47LoggerJourneyTest"))){StepLoggerJourney(Dt);return;}
  if(FParse::Param(FCommandLine::Get(),TEXT("S47FreeLifeTest"))){StepFreeLife(Dt);return;}
  if(FParse::Param(FCommandLine::Get(),TEXT("S47ReyesTest"))){StepReyes(Dt);return;}
@@ -1099,6 +1103,14 @@ void FS47FreeformTest::Step(double Dt)
   if(Stage==87014)
   {
    const FString Door=TEXT("ff:caliche-rear");
+   // BACKROOMS-3A: Freeform's Caliche rear is dressed as the Night Shift's (Tom 8 Dec: one look in every mode), its walk points clear
+   {
+    TArray<FString> Lines;
+    const FS47MidnightBackrooms* Rooms=F.Field->CalicheRooms();
+    const bool bDressed=Rooms && Rooms->DressCheck(TEXT("Freeform"),Lines);
+    for(const FString& L:Lines)UE_LOG(LogTemp,Display,TEXT("S47: %s"),*L);
+    if(!Check(bDressed,TEXT("SARO's Caliche rear rooms carry the 3A dressing and emergency lamps, walk points clear")))return;
+   }
    if(!Check(F.Field->Label(Door)==TEXT("Open restroom hall door") && F.Field->Use(Door) &&
        F.Field->Label(Door)==TEXT("Close restroom hall door"),TEXT("SARO can open the shared interior restroom entrance")))return;
    Shot(TEXT("saro-caliche-restroom-hall"));Go(87015,.4);return;

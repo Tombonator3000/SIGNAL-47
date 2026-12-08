@@ -44,6 +44,7 @@
 #include "HAL/IConsoleManager.h"
 #include "S47MidnightRestless.h" // S5 Restless
 #include "S47MidnightOdd.h" // S3 Odd
+#include "S47MidnightStaffRoom.h" // STAFF ROOM
 
 namespace
 {
@@ -224,7 +225,7 @@ namespace
 	{
 		Chain = FChainCard();
 		for (const FString& Account : S47J::Strs(Card, TEXT("deathNotices")))
-			if (ClosedAccounts.Contains(Account) && !Chain.DeathNotices.Contains(Account) && Chain.DeathNotices.Num() < 8) Chain.DeathNotices.Add(Account);
+			if (ClosedAccounts.Contains(Account) && !Chain.DeathNotices.Contains(Account) && Chain.DeathNotices.Num() < S47MidnightLocals40::Count) Chain.DeathNotices.Add(Account); // LOCALS40: forty accounts
 		Chain.WatcherStep = FMath::Clamp(S47J::Int(Card, TEXT("watcherStep")), 0, FS47MidnightStation::MaxWatcherStep);
 		Chain.HealthCap = FMath::Clamp(S47J::Int(Card, TEXT("healthCap"), 100), FS47MidnightStation::MinCarriedHealth, 100);
 		Chain.Attempt = FMath::Clamp(S47J::Int(Card, TEXT("attempt")), 0, FS47MidnightCounter::MaxAttempt);
@@ -236,7 +237,7 @@ namespace
 		Chain.CopiesShotAudited = FMath::Clamp(S47J::Int(Card, TEXT("copiesShotAudited")), 0, 1000);
 		Chain.StaffStruck = FMath::Clamp(S47J::Int(Card, TEXT("staffStruck")), 0, 1000);
 		for (const FString& Account : S47J::Strs(Card, TEXT("claimedAccounts")))
-			if (ClosedAccounts.Contains(Account) && !Chain.ClaimedFaces.Contains(Account) && Chain.ClaimedFaces.Num() < 8) Chain.ClaimedFaces.Add(Account);
+			if (ClosedAccounts.Contains(Account) && !Chain.ClaimedFaces.Contains(Account) && Chain.ClaimedFaces.Num() < S47MidnightLocals40::Count) Chain.ClaimedFaces.Add(Account); // LOCALS40: forty accounts
 		const TArray<double> Parts = S47J::Nums(Card, TEXT("auditRecord"));
 		if (Parts.Num() == 5 && Chain.AuditMarks >= 0)
 			for (const double Part : Parts) Chain.AuditParts.Add(FMath::Clamp(int32(Part), 0, 1000));
@@ -356,6 +357,7 @@ bool FS47MidnightShift::WriteProgress(int32 NextNight)
 	if(!ClaimedFaces.IsEmpty()) S47J::Set(Card,TEXT("claimedAccounts"),ClaimedFaces);
 	FS47MidnightRestless::WriteCard(Card,FS47MidnightRestless::Signed()); // S5 Restless: written only when something is carried
 	S47MidnightOdd::WriteCard(Card,S47MidnightOdd::Signed()); // S3 Odd: likewise
+	S47MidnightLocals40::WriteCard(Card); // LOCALS40: locals turned away on signed nights, written only when someone remembers
 	if(ContractEnd!=EContractEnd::None)
 	{
 		S47J::Set(Card,TEXT("contractEnd"),FString(ContractEnd==EContractEnd::Clean ? TEXT("clean") : TEXT("taken")));
@@ -385,6 +387,7 @@ void FS47MidnightShift::Begin()
 	CopiesShotAudited = Chain.CopiesShotAudited; StaffStruck = Chain.StaffStruck; ClaimedFaces = Chain.ClaimedFaces;
 	FS47MidnightRestless::Signed() = Chain.Restless; // S5 Restless
 	S47MidnightOdd::Signed() = Chain.Odd; // S3 Odd
+	S47MidnightLocals40::Remembered() = bRead ? S47MidnightLocals40::ReadCardFile(Path) : TArray<FString>(); // LOCALS40
 	bRetriedNight = false;
 	ContractEnd = Chain.ContractEnd == TEXT("clean") ? EContractEnd::Clean : Chain.ContractEnd == TEXT("taken") ? EContractEnd::Taken : EContractEnd::None;
 	FinaleMarks = ContractEnd != EContractEnd::None ? Chain.AuditMarks : -1;
@@ -551,6 +554,8 @@ void FS47MidnightShift::BeginNight()
 	}
 	if (FS47MidnightStation::ContractEndingOn() && Night >= FS47MidnightStation::ExtensionNight && Night <= FS47MidnightStation::FinalNight)
 		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: contract audit standing night=%d marks=%d allowed=%d"), Night, DeskMarks(false), FS47MidnightStation::MarksAllowed);
+	// STAFF ROOM (s47.caliche.StaffRoom): the night opens in the staff room at the time clock; the same card opens there.
+	if (FS47MidnightStaffRoom::SendToClock(M, Night, ClosedAtClockIn, FS47MidnightStation::ContractEndingOn() && Night >= FS47MidnightStation::ExtensionNight, bCountyFloor)) return;
 	OpenTimecard();
 }
 
@@ -595,6 +600,7 @@ void FS47MidnightShift::OpenTimecard()
 	const auto Clock=Forms::PaperKey(Action(TEXT("Clock in"), [Weak] { if (auto S = Weak.Pin()) {
 		S->M->UI->Close();
 		S->SetStage(EStage::BetweenVisits, 22 * 60);
+		if (FS47MidnightStaffRoom* Room = FS47MidnightStaffRoom::Current()) Room->PunchIn(); // STAFF ROOM: the physical punch
 		if(S->Night==13) S->Station->CallCountyVisitor(S->CountyReply);
 		S->Remaining = 2.;
 	} }));
@@ -1048,7 +1054,8 @@ void FS47MidnightShift::OpenTerminal(bool ReviewsPage)
 	Rows.Add(S47MidnightTerminal::SearchKeyboard(QueryEntry,Search));
 	if (bSearchResults && TerminalAccount == INDEX_NONE)
 	{
-		const auto Matches = FS47MidnightCounter::FindAccounts(TerminalQuery);
+		const auto Found = FS47MidnightCounter::FindAccounts(TerminalQuery);
+		const auto Matches = S47MidnightLocals40::Page(Found, S47MidnightLocals40::TerminalPage()); // LOCALS40: ten a page past ten
 		if (Matches.IsEmpty()) Rows.Add(CRT::Text(TEXT("No matching county account. Try another name or account number.")));
 		TArray<FW> Left, Right;
 		for (int32 I = 0; I < Matches.Num(); ++I)
@@ -1063,6 +1070,14 @@ void FS47MidnightShift::OpenTerminal(bool ReviewsPage)
 			}));
 		}
 		if (!Matches.IsEmpty()) Rows.Add(Two(Col(Left,3.f), Col(Right,3.f)));
+		if (Found.Num() > S47MidnightLocals40::PageSize) // LOCALS40: previous and next page of the county index
+		{
+			const int32 Pages = (Found.Num() + S47MidnightLocals40::PageSize - 1) / S47MidnightLocals40::PageSize, At = S47MidnightLocals40::TerminalPage();
+			Rows.Add(Two(CRT::Button(FString::Printf(TEXT("Previous page   (%d of %d)"), At + 1, Pages), [Weak] {
+				if (auto S = Weak.Pin()) { S47MidnightLocals40::TerminalPage() = FMath::Max(0, S47MidnightLocals40::TerminalPage() - 1); S->OpenTerminal(); } }),
+				CRT::Button(TEXT("Next page"), [Weak, Pages] {
+				if (auto S = Weak.Pin()) { S47MidnightLocals40::TerminalPage() = FMath::Min(Pages - 1, S47MidnightLocals40::TerminalPage() + 1); S->OpenTerminal(); } }), .5f, .5f));
+		}
 	}
 	if (TerminalAccount != INDEX_NONE)
 	{
@@ -1741,7 +1756,8 @@ void FS47MidnightShift::Finish(bool Caught)
 		StaffStruck += Station->StaffStruckTonight() ? 1 : 0;
 		if (FS47MidnightRestless::On()) FS47MidnightRestless::Signed() = Station->RestlessSigned(); // S5 Restless: with the signature only
 		if (S47MidnightOdd::On()) S47MidnightOdd::Signed() = Station->OddSigned(); // S3 Odd: likewise
-		for (const FString& Account : DeathNotices) if (!ClaimedFaces.Contains(Account) && ClaimedFaces.Num() < 8) ClaimedFaces.Add(Account);
+		if (Counter->FortyTonight()) S47MidnightLocals40::SignNight(Counter->TurnedAwayLocals(), Counter->ServedLocals()); // LOCALS40: with the signature only
+		for (const FString& Account : DeathNotices) if (!ClaimedFaces.Contains(Account) && ClaimedFaces.Num() < S47MidnightLocals40::Count) ClaimedFaces.Add(Account); // LOCALS40
 		if (Station->StaffStruckTonight())
 			UE_LOG(LogTemp, Display, TEXT("S47 Midnight: staff struck night=%d staffStruck=%d marks=%d"), Night, StaffStruck, DeskMarks(false));
 	}
@@ -1954,6 +1970,7 @@ void FS47MidnightShift::StartNewContract()
 	ClaimedFaces.Reset();
 	FS47MidnightRestless::Signed() = FS47RestlessCard(); // S5 Restless
 	S47MidnightOdd::Signed() = S47MidnightOdd::FCard(); // S3 Odd: a new contract, nobody seen yet, no pin
+	S47MidnightLocals40::Remembered().Reset(); // LOCALS40: a new contract, nobody turned away yet
 	bRetriedNight = false;
 	ContractEnd = EContractEnd::None;
 	FinaleMarks = -1;
@@ -2132,6 +2149,7 @@ FString FS47MidnightShift::Objective() const
 {
 	if (AwaySeconds > 0. && Stage != EStage::Report)
 		return FString::Printf(TEXT("Return to the forecourt. Shift will be marked abandoned in %d s."), FMath::CeilToInt(12. - AwaySeconds));
+	if (const FString Staff = FS47MidnightStaffRoom::Objective(Stage == EStage::Timecard, Stage == EStage::Close); !Staff.IsEmpty()) return Staff; // STAFF ROOM
 	switch (Stage)
 	{
 		case EStage::Timecard: return TEXT("Clock in at the counter.");
@@ -2175,6 +2193,7 @@ FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 	if (Target) *Target=nullptr;
 	const FS47MidnightStation::FUseTrace UseTrace; // EASY-USE
 	if (Stage == EStage::Off) return {};
+	FS47MidnightStaffRoom::SetHandsBusy(Poster->HoldingPrint() || Pests->Carrying()); // STAFF ROOM: no hiding in the locker with a print or a carrier
 	const FString Aid=Station->CrewPrompt(bCountyFloor ? 1 : 0);
 	if(!Aid.IsEmpty()) return Aid;
 	if(bCountyFloor) return M->CountyLink->FloorPrompt(Target);
@@ -2194,6 +2213,7 @@ FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 		if (!AnimalTarget.IsEmpty() || Pests->Carrying()) return AnimalTarget;
 	}
 	if (Stage!=EStage::Hunt && Stage!=EStage::Prepare) { const FString Sign=Poster->Prompt(); if(!Sign.IsEmpty()) return Sign; }
+	if (Stage == EStage::Close && Station->MorningRideInReach() && FS47MidnightStaffRoom::HoldsRide()) return TEXT("Punch out at the staff-room clock first"); // STAFF ROOM
 	if (Stage == EStage::Close && Station->MorningRideInReach())
 		return Station->WheelTurning() ? TEXT("Wait for the prize wheel to stop") : TEXT("Hand over closing sheet and ride home");
 	if (Stage != EStage::Hunt && Stage != EStage::Prepare)
@@ -2238,6 +2258,13 @@ FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 			if (Target) *Target=Station->DriverMesh();
 			return TEXT("Talk to driver");
 		}
+	}
+	// STAFF ROOM: the card is in the rack by the time clock; it punches in and out there, and not at the counter.
+	if (FS47MidnightStaffRoom* Room = FS47MidnightStaffRoom::Current())
+	{
+		if (Room->ClockInReach() && Stage == EStage::Timecard) return TEXT("Punch in at the time clock");
+		if (Room->ClockInReach() && Stage == EStage::Close && FS47MidnightStaffRoom::HoldsRide()) return TEXT("Punch out at the time clock");
+		if (Stage == EStage::Timecard) return Station->Prompt();
 	}
 	if (Station->CounterInReach())
 	{
@@ -2322,6 +2349,7 @@ void FS47MidnightShift::Use()
 {
 	if (Stage == EStage::Off || M->UI->Modal()) return;
 	const FS47MidnightStation::FUseTrace UseTrace; // EASY-USE
+	FS47MidnightStaffRoom::SetHandsBusy(Poster->HoldingPrint() || Pests->Carrying()); // STAFF ROOM
 	if(!Station->CrewPrompt(bCountyFloor ? 1 : 0).IsEmpty()) return;
 	if(bCountyFloor) { M->CountyLink->FloorUse(); return; }
 	if (Stage == EStage::Report) { OpenReport(); return; }
@@ -2349,6 +2377,7 @@ void FS47MidnightShift::Use()
 		}
 	}
 	if (Stage!=EStage::Hunt && Stage!=EStage::Prepare && Poster->Use()) return;
+	if (Stage == EStage::Close && Station->MorningRideInReach() && FS47MidnightStaffRoom::HoldsRide()) { M->UI->Toast(TEXT("The day driver taps his watch. Your card is still punched in up in the staff room.")); return; } // STAFF ROOM
 	if (Stage == EStage::Close && Station->MorningRideInReach()) { if (!Station->WheelTurning()) Finish(false); return; }
 	if (Stage != EStage::Hunt && Stage != EStage::Prepare && !Station->ClubPrompt().IsEmpty()) { Station->UseServiceClub(); return; }
 	if ((Stage==EStage::Serving || Stage==EStage::BetweenVisits || Stage==EStage::Dispatch) && Station->PayrollInReach()) { OpenPayrollClaim(); return; }
@@ -2376,6 +2405,13 @@ void FS47MidnightShift::Use()
 			return;
 		}
 		if (Station->DriverInReach()) { OpenLedger(); return; }
+	}
+	// STAFF ROOM: the time clock (see Prompt)
+	if (FS47MidnightStaffRoom* Room = FS47MidnightStaffRoom::Current())
+	{
+		if (Room->ClockInReach() && Stage == EStage::Timecard) { OpenTimecard(); return; }
+		if (Room->ClockInReach() && Stage == EStage::Close && FS47MidnightStaffRoom::HoldsRide()) { Room->PunchOut(); return; }
+		if (Stage == EStage::Timecard) { Station->Use(); return; }
 	}
 	if (Station->CounterInReach())
 	{

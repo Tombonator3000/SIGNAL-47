@@ -93,8 +93,12 @@ ROUTES = {
     "gore": (1, ["GoreTest"], "S47 Midnight PASS: gore shots, strikes, trail"),
     # S4 TRAFFIC (round 3, 8 Dec): s47.caliche.Traffic, the clean night one with every customer arriving by car; every other route holds it at 0.
     "traffic": (1, ["TrafficTest"], "S47 Midnight traffic PASS:"),
-    # D320/D321: night 5 with TrueForm, Gore, Traffic, Restless and Glimpses all on (and the whole shop); the clean driver to the closing sheet.
+    # D320/D321: night 5 as the game ships: TrueForm, Gore, Traffic, Restless, Glimpses, Odd, the whole shop, PLAY-1208's eight
+    # (EasyUse, IslandWalk, MopWater, EyesOnHead, CleanFirstNight, TowFee, CarryBodies, RealCarSounds), DeathAnims and Locals40 all on;
+    # the clean driver to the closing sheet (it fails if Locals40 is on and the night drew from the eight).
     "night-all": (5, ["NightAllTest"], "S47 Midnight night-all PASS:"),
+    # LOCALS40 (round 3 S7, s47.caliche.Locals40): the clean night one with forty locals; every face dressed from its recipe and photographed in the game.
+    "locals40": (1, ["Locals40Test"], "S47 Midnight locals40 PASS:"),
     # S6 Glimpses (round 3, s47.caliche.Glimpses): one forced glimpse per route, looked at as the clerk would, then the hunt from there.
     "glimpses-1": (1, ["GlimpseTest"], "S47 Midnight glimpses PASS: night 1 road"),
     "glimpses-4": (4, ["GlimpseTest"], "S47 Midnight glimpses PASS: night 4 window"),
@@ -116,6 +120,15 @@ ROUTES = {
     # PLAY-1208 (s47.caliche.IslandWalk): across the pump island between the pumps, a pump still blocks, the town's block back after.
     "island-walk": (1, ["IslandTest"], "S47 Midnight island walk PASS:"),
     "traffic-1208": (1, ["TrafficTest", "Play1208=CleanFirstNight,TowFee"], "S47 Midnight traffic PASS:"),
+    # DEATHANIM (8 Dec, s47.caliche.DeathAnims): night 1, the first driver at the till shot with the station pistol (Fire) falls by its Free100
+    # death clip, two more from the side and from behind; each lies on the floor in place of S2's body with a pool; all three are carried
+    # out (CarryBodies); then the tall clerk is shot and flinches. Others hold DeathAnims at 0.
+    "death-anims": (1, ["DeathAnimTest", "Play1208=CarryBodies"], "S47 Midnight death anims PASS:"),
+    # STAFF ROOM (s47.caliche.StaffRoom): the night opens at the time clock; punch in, walk to the board and read it, hide in the end
+    # locker (the hunter listens, then tries it), look out of the window, punch out at the close and the ride is let go.
+    "staff-room": (1, ["StaffRoomTest"], "S47 Midnight staff room PASS:"),
+    # STAFF ROOM (s47.look.StaffRoom): the base game at the station; the room, its window and blocks, a note read, no punch or locker.
+    "staff-room-freeform": (1, ["!-S47Freeform", "!-S47FreeformTest", "!-S47StaffRoomFreeformTest"], "S47 Freeform result PASS: staff room"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {
@@ -182,7 +195,9 @@ def main():
         command = [str(launcher)]
         if args.editor:
             command.extend([str(PROJECT / "Signal47.uproject"), "-game"])
-        command.extend(["-S47Title", "-S47MidnightTest", *["-S47Midnight" + flag for flag in flags],
+        freeform = any(flag.startswith("!") for flag in flags)  # STAFF ROOM: a base-game route passes its own flags
+        command.extend(([] if freeform else ["-S47Title", "-S47MidnightTest"]) +
+                       [flag[1:] if flag.startswith("!") else "-S47Midnight" + flag for flag in flags] + [
                         f"-UserDir={profile}", f"-S47MidnightShots={shots}", "-unattended",
                         "-windowed", "-ResX=1600", "-ResY=900", "-ExecCmds=t.MaxFPS 45", "-log"])
         log = run / "game.log"
@@ -192,7 +207,7 @@ def main():
         result = run_owned(command, log, timeout=timeout, env=os.environ.copy(), cwd=PROJECT)
         lines = log.read_text(errors="replace").splitlines()
         hits = [line for line in lines if marker in line]
-        failed = any("Midnight FAIL:" in line or "Midnight walk FAIL:" in line or "Midnight full walk FAIL:" in line for line in lines)
+        failed = any("Freeform result FAIL" in line or "Midnight staff room FAIL:" in line or "Midnight FAIL:" in line or "Midnight walk FAIL:" in line or "Midnight full walk FAIL:" in line for line in lines)
         verified = not args.case_save or fixture.is_file() and checksum(fixture) == before
         signed_digest = None
         if args.midnight_card:

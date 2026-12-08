@@ -1,0 +1,6214 @@
+{
+ "checks": [
+  {
+   "detail": [
+    "attendant",
+    "deputy",
+    "earl",
+    "nora",
+    "patron",
+    "radio_woman",
+    "souvenir_man",
+    "waitress"
+   ],
+   "name": "known target attendant",
+   "pass": true
+  },
+  {
+   "detail": [
+    "attendant",
+    "deputy",
+    "earl",
+    "nora",
+    "patron",
+    "radio_woman",
+    "souvenir_man",
+    "waitress"
+   ],
+   "name": "known target deputy",
+   "pass": true
+  },
+  {
+   "detail": [
+    "attendant",
+    "deputy",
+    "earl",
+    "nora",
+    "patron",
+    "radio_woman",
+    "souvenir_man",
+    "waitress"
+   ],
+   "name": "known target earl",
+   "pass": true
+  },
+  {
+   "detail": [
+    "attendant",
+    "deputy",
+    "earl",
+    "nora",
+    "patron",
+    "radio_woman",
+    "souvenir_man",
+    "waitress"
+   ],
+   "name": "known target nora",
+   "pass": true
+  },
+  {
+   "detail": [
+    "attendant",
+    "deputy",
+    "earl",
+    "nora",
+    "patron",
+    "radio_woman",
+    "souvenir_man",
+    "waitress"
+   ],
+   "name": "known target patron",
+   "pass": true
+  },
+  {
+   "detail": [
+    "attendant",
+    "deputy",
+    "earl",
+    "nora",
+    "patron",
+    "radio_woman",
+    "souvenir_man",
+    "waitress"
+   ],
+   "name": "known target radio_woman",
+   "pass": true
+  },
+  {
+   "detail": [
+    "attendant",
+    "deputy",
+    "earl",
+    "nora",
+    "patron",
+    "radio_woman",
+    "souvenir_man",
+    "waitress"
+   ],
+   "name": "known target souvenir_man",
+   "pass": true
+  },
+  {
+   "detail": [
+    "attendant",
+    "deputy",
+    "earl",
+    "nora",
+    "patron",
+    "radio_woman",
+    "souvenir_man",
+    "waitress"
+   ],
+   "name": "known target waitress",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_death_back",
+   "name": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_death_back loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_death_front1",
+   "name": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_death_front1 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_death_front2",
+   "name": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_death_front2 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_death_front3",
+   "name": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_death_front3 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_death_left",
+   "name": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_death_left loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_death_right",
+   "name": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_death_right loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_hit_light",
+   "name": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_hit_light loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_hit_medium",
+   "name": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_hit_medium loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_hit_heavy",
+   "name": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_hit_heavy loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_hit_back",
+   "name": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_hit_back loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": [
+    159.0,
+    -68.3
+   ],
+   "name": "attendant: death_back travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    0.7
+   ],
+   "name": "attendant: death_back keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -118.4,
+    82.9
+   ],
+   "name": "attendant: death_front1 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_l",
+    3.2
+   ],
+   "name": "attendant: death_front1 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    85.1,
+    162.0
+   ],
+   "name": "attendant: death_front2 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "RightToe_End",
+    3.8
+   ],
+   "name": "attendant: death_front2 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -63.4,
+    -161.8
+   ],
+   "name": "attendant: death_front3 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    3.1
+   ],
+   "name": "attendant: death_front3 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    49.6,
+    193.0
+   ],
+   "name": "attendant: death_left travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_l",
+    4.2
+   ],
+   "name": "attendant: death_left keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -113.3,
+    -186.7
+   ],
+   "name": "attendant: death_right travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_l",
+    4.0
+   ],
+   "name": "attendant: death_right keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_death_back",
+   "name": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_death_back loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_death_front1",
+   "name": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_death_front1 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_death_front2",
+   "name": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_death_front2 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_death_front3",
+   "name": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_death_front3 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_death_left",
+   "name": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_death_left loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_death_right",
+   "name": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_death_right loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_hit_light",
+   "name": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_hit_light loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_hit_medium",
+   "name": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_hit_medium loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_hit_heavy",
+   "name": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_hit_heavy loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_hit_back",
+   "name": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_hit_back loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": [
+    163.8,
+    -71.0
+   ],
+   "name": "deputy: death_back travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    1.5
+   ],
+   "name": "deputy: death_back keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -121.9,
+    85.9
+   ],
+   "name": "deputy: death_front1 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_l",
+    3.3
+   ],
+   "name": "deputy: death_front1 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    88.3,
+    166.8
+   ],
+   "name": "deputy: death_front2 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "RightToe_End",
+    4.2
+   ],
+   "name": "deputy: death_front2 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -65.9,
+    -166.7
+   ],
+   "name": "deputy: death_front3 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    3.4
+   ],
+   "name": "deputy: death_front3 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    51.8,
+    198.9
+   ],
+   "name": "deputy: death_left travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_l",
+    4.8
+   ],
+   "name": "deputy: death_left keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -117.5,
+    -192.2
+   ],
+   "name": "deputy: death_right travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_l",
+    3.9
+   ],
+   "name": "deputy: death_right keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_death_back",
+   "name": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_death_back loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_death_front1",
+   "name": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_death_front1 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_death_front2",
+   "name": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_death_front2 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_death_front3",
+   "name": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_death_front3 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_death_left",
+   "name": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_death_left loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_death_right",
+   "name": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_death_right loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_hit_light",
+   "name": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_hit_light loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_hit_medium",
+   "name": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_hit_medium loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_hit_heavy",
+   "name": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_hit_heavy loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_hit_back",
+   "name": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_hit_back loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": [
+    155.7,
+    -67.2
+   ],
+   "name": "earl: death_back travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    -4.5
+   ],
+   "name": "earl: death_back keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -115.9,
+    81.4
+   ],
+   "name": "earl: death_front1 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    -0.7
+   ],
+   "name": "earl: death_front1 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    83.6,
+    158.6
+   ],
+   "name": "earl: death_front2 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "RightToe_End",
+    -2.1
+   ],
+   "name": "earl: death_front2 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -62.4,
+    -158.4
+   ],
+   "name": "earl: death_front3 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    -2.6
+   ],
+   "name": "earl: death_front3 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    49.0,
+    189.0
+   ],
+   "name": "earl: death_left travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    -0.7
+   ],
+   "name": "earl: death_left keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -111.3,
+    -182.7
+   ],
+   "name": "earl: death_right travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    -0.5
+   ],
+   "name": "earl: death_right keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_death_back",
+   "name": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_death_back loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_death_front1",
+   "name": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_death_front1 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_death_front2",
+   "name": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_death_front2 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_death_front3",
+   "name": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_death_front3 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_death_left",
+   "name": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_death_left loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_death_right",
+   "name": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_death_right loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_hit_light",
+   "name": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_hit_light loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_hit_medium",
+   "name": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_hit_medium loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_hit_heavy",
+   "name": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_hit_heavy loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_hit_back",
+   "name": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_hit_back loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": [
+    150.4,
+    -65.1
+   ],
+   "name": "nora: death_back travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    -7.3
+   ],
+   "name": "nora: death_back keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -111.9,
+    78.8
+   ],
+   "name": "nora: death_front1 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    -4.7
+   ],
+   "name": "nora: death_front1 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    80.9,
+    153.2
+   ],
+   "name": "nora: death_front2 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "RightToe_End",
+    -4.5
+   ],
+   "name": "nora: death_front2 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -60.4,
+    -153.0
+   ],
+   "name": "nora: death_front3 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    -7.4
+   ],
+   "name": "nora: death_front3 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    47.5,
+    182.6
+   ],
+   "name": "nora: death_left travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    -4.9
+   ],
+   "name": "nora: death_left keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -107.7,
+    -176.5
+   ],
+   "name": "nora: death_right travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    -5.5
+   ],
+   "name": "nora: death_right keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_death_back",
+   "name": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_death_back loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_death_front1",
+   "name": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_death_front1 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_death_front2",
+   "name": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_death_front2 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_death_front3",
+   "name": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_death_front3 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_death_left",
+   "name": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_death_left loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_death_right",
+   "name": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_death_right loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_hit_light",
+   "name": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_hit_light loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_hit_medium",
+   "name": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_hit_medium loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_hit_heavy",
+   "name": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_hit_heavy loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_hit_back",
+   "name": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_hit_back loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": [
+    157.9,
+    -68.4
+   ],
+   "name": "patron: death_back travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_l",
+    -2.9
+   ],
+   "name": "patron: death_back keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -117.5,
+    82.8
+   ],
+   "name": "patron: death_front1 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_l",
+    -2.3
+   ],
+   "name": "patron: death_front1 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    85.1,
+    160.8
+   ],
+   "name": "patron: death_front2 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_r",
+    -0.3
+   ],
+   "name": "patron: death_front2 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -63.5,
+    -160.7
+   ],
+   "name": "patron: death_front3 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_l",
+    -0.6
+   ],
+   "name": "patron: death_front3 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    49.9,
+    191.7
+   ],
+   "name": "patron: death_left travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_l",
+    -1.6
+   ],
+   "name": "patron: death_left keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -113.2,
+    -185.3
+   ],
+   "name": "patron: death_right travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_l",
+    -1.2
+   ],
+   "name": "patron: death_right keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_death_back",
+   "name": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_death_back loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_death_front1",
+   "name": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_death_front1 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_death_front2",
+   "name": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_death_front2 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_death_front3",
+   "name": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_death_front3 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_death_left",
+   "name": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_death_left loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_death_right",
+   "name": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_death_right loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_hit_light",
+   "name": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_hit_light loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_hit_medium",
+   "name": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_hit_medium loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_hit_heavy",
+   "name": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_hit_heavy loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_hit_back",
+   "name": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_hit_back loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": [
+    149.5,
+    -64.5
+   ],
+   "name": "radio_woman: death_back travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    -1.6
+   ],
+   "name": "radio_woman: death_back keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -111.3,
+    78.2
+   ],
+   "name": "radio_woman: death_front1 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_l",
+    0.7
+   ],
+   "name": "radio_woman: death_front1 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    80.3,
+    152.3
+   ],
+   "name": "radio_woman: death_front2 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "RightToe_End",
+    0.2
+   ],
+   "name": "radio_woman: death_front2 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -59.9,
+    -152.1
+   ],
+   "name": "radio_woman: death_front3 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    -0.3
+   ],
+   "name": "radio_woman: death_front3 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    47.0,
+    181.5
+   ],
+   "name": "radio_woman: death_left travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_l",
+    1.7
+   ],
+   "name": "radio_woman: death_left keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -106.9,
+    -175.5
+   ],
+   "name": "radio_woman: death_right travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "RightToe_End",
+    1.6
+   ],
+   "name": "radio_woman: death_right keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_death_back",
+   "name": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_death_back loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_death_front1",
+   "name": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_death_front1 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_death_front2",
+   "name": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_death_front2 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_death_front3",
+   "name": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_death_front3 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_death_left",
+   "name": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_death_left loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_death_right",
+   "name": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_death_right loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_hit_light",
+   "name": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_hit_light loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_hit_medium",
+   "name": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_hit_medium loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_hit_heavy",
+   "name": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_hit_heavy loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_hit_back",
+   "name": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_hit_back loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": [
+    162.1,
+    -70.0
+   ],
+   "name": "souvenir_man: death_back travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    0.8
+   ],
+   "name": "souvenir_man: death_back keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -120.7,
+    84.8
+   ],
+   "name": "souvenir_man: death_front1 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_l",
+    2.3
+   ],
+   "name": "souvenir_man: death_front1 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    87.1,
+    165.1
+   ],
+   "name": "souvenir_man: death_front2 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "RightToe_End",
+    3.0
+   ],
+   "name": "souvenir_man: death_front2 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -65.0,
+    -165.0
+   ],
+   "name": "souvenir_man: death_front3 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    2.0
+   ],
+   "name": "souvenir_man: death_front3 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    51.0,
+    196.8
+   ],
+   "name": "souvenir_man: death_left travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_l",
+    3.5
+   ],
+   "name": "souvenir_man: death_left keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -115.9,
+    -190.3
+   ],
+   "name": "souvenir_man: death_right travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_l",
+    3.3
+   ],
+   "name": "souvenir_man: death_right keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_death_back",
+   "name": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_death_back loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_death_front1",
+   "name": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_death_front1 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_death_front2",
+   "name": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_death_front2 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_death_front3",
+   "name": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_death_front3 loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_death_left",
+   "name": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_death_left loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_death_right",
+   "name": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_death_right loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_hit_light",
+   "name": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_hit_light loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_hit_medium",
+   "name": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_hit_medium loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_hit_heavy",
+   "name": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_hit_heavy loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_hit_back",
+   "name": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_hit_back loads on the target skeleton",
+   "pass": true
+  },
+  {
+   "detail": [
+    154.4,
+    -67.1
+   ],
+   "name": "waitress: death_back travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    0.6
+   ],
+   "name": "waitress: death_back keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -114.9,
+    81.2
+   ],
+   "name": "waitress: death_front1 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_l",
+    1.6
+   ],
+   "name": "waitress: death_front1 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    83.4,
+    157.3
+   ],
+   "name": "waitress: death_front2 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "RightToe_End",
+    1.4
+   ],
+   "name": "waitress: death_front2 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -62.4,
+    -157.2
+   ],
+   "name": "waitress: death_front3 travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "LeftToe_End",
+    2.0
+   ],
+   "name": "waitress: death_front3 keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    49.1,
+    187.5
+   ],
+   "name": "waitress: death_left travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_l",
+    2.6
+   ],
+   "name": "waitress: death_left keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    -111.0,
+    -181.2
+   ],
+   "name": "waitress: death_right travels away from the hit (40-300 cm)",
+   "pass": true
+  },
+  {
+   "detail": [
+    "ball_r",
+    2.0
+   ],
+   "name": "waitress: death_right keeps its bones over the floor (no centre under -10 cm)",
+   "pass": true
+  }
+ ],
+ "engine": "5.8.4-58902052+++UE5+Release-5.8",
+ "mode": "verify",
+ "status": "PASS",
+ "targets": {
+  "attendant": {
+   "clips": {
+    "death_back": {
+     "ball_l_z_cm": [
+      1.8,
+      19.6
+     ],
+     "ball_r_z_cm": [
+      4.9,
+      16.4
+     ],
+     "end_head_z_cm": 119.3,
+     "end_lowest_bone": [
+      "ball_r",
+      6.6
+     ],
+     "end_pelvis_z_cm": 84.6,
+     "facing_xy": [
+      -0.446,
+      0.895
+     ],
+     "fall_cm": [
+      159.0,
+      -68.3
+     ],
+     "fall_deg": -23.2,
+     "foot_l_z_cm": [
+      12.5,
+      30.6
+     ],
+     "foot_r_z_cm": [
+      12.8,
+      28.8
+     ],
+     "hands_ahead_cm_at_start": [
+      39.0,
+      22.7
+     ],
+     "head_from_hips_deg": 4.1,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      6.4,
+      67.1
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      0.7
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_death_back",
+     "pelvis_travel_cm": 173.1,
+     "pelvis_z_cm": [
+      80.0,
+      92.7
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_attendant_Skeleton.SK_Tripo_attendant_Skeleton",
+     "speed_mps": 1.573,
+     "toe_under_ankle_cm": [
+      7.7,
+      7.6
+     ]
+    },
+    "death_front1": {
+     "ball_l_z_cm": [
+      3.2,
+      14.2
+     ],
+     "ball_r_z_cm": [
+      4.4,
+      14.0
+     ],
+     "end_head_z_cm": 90.5,
+     "end_lowest_bone": [
+      "ball_l",
+      7.1
+     ],
+     "end_pelvis_z_cm": 87.7,
+     "facing_xy": [
+      -0.446,
+      0.895
+     ],
+     "fall_cm": [
+      -118.4,
+      82.9
+     ],
+     "fall_deg": 145.0,
+     "foot_l_z_cm": [
+      7.5,
+      22.8
+     ],
+     "foot_r_z_cm": [
+      8.9,
+      26.0
+     ],
+     "hands_ahead_cm_at_start": [
+      39.0,
+      22.7
+     ],
+     "head_from_hips_deg": -35.6,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      6.4,
+      79.5
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "ball_l",
+      3.2
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_death_front1",
+     "pelvis_travel_cm": 144.5,
+     "pelvis_z_cm": [
+      81.5,
+      92.7
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_attendant_Skeleton.SK_Tripo_attendant_Skeleton",
+     "speed_mps": 1.314,
+     "toe_under_ankle_cm": [
+      7.7,
+      7.6
+     ]
+    },
+    "death_front2": {
+     "ball_l_z_cm": [
+      5.4,
+      16.4
+     ],
+     "ball_r_z_cm": [
+      5.3,
+      14.6
+     ],
+     "end_head_z_cm": 94.3,
+     "end_lowest_bone": [
+      "ball_l",
+      6.3
+     ],
+     "end_pelvis_z_cm": 83.4,
+     "facing_xy": [
+      -0.446,
+      0.895
+     ],
+     "fall_cm": [
+      85.1,
+      162.0
+     ],
+     "fall_deg": 62.3,
+     "foot_l_z_cm": [
+      12.4,
+      25.2
+     ],
+     "foot_r_z_cm": [
+      12.8,
+      28.3
+     ],
+     "hands_ahead_cm_at_start": [
+      39.0,
+      22.7
+     ],
+     "head_from_hips_deg": -173.0,
+     "keys": 35,
+     "kind": "death",
+     "lean_deg": [
+      6.4,
+      41.3
+     ],
+     "length_s": 1.133,
+     "lowest_bone_any_frame": [
+      "RightToe_End",
+      3.8
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_death_front2",
+     "pelvis_travel_cm": 183.0,
+     "pelvis_z_cm": [
+      81.4,
+      92.7
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_attendant_Skeleton.SK_Tripo_attendant_Skeleton",
+     "speed_mps": 1.614,
+     "toe_under_ankle_cm": [
+      7.7,
+      7.6
+     ]
+    },
+    "death_front3": {
+     "ball_l_z_cm": [
+      5.4,
+      13.5
+     ],
+     "ball_r_z_cm": [
+      5.0,
+      15.0
+     ],
+     "end_head_z_cm": 103.5,
+     "end_lowest_bone": [
+      "ball_l",
+      6.4
+     ],
+     "end_pelvis_z_cm": 87.1,
+     "facing_xy": [
+      -0.446,
+      0.895
+     ],
+     "fall_cm": [
+      -63.4,
+      -161.8
+     ],
+     "fall_deg": -111.4,
+     "foot_l_z_cm": [
+      13.2,
+      27.8
+     ],
+     "foot_r_z_cm": [
+      12.0,
+      28.1
+     ],
+     "hands_ahead_cm_at_start": [
+      39.0,
+      22.7
+     ],
+     "head_from_hips_deg": 82.0,
+     "keys": 29,
+     "kind": "death",
+     "lean_deg": [
+      6.4,
+      31.8
+     ],
+     "length_s": 0.933,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      3.1
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_death_front3",
+     "pelvis_travel_cm": 173.8,
+     "pelvis_z_cm": [
+      80.6,
+      92.7
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_attendant_Skeleton.SK_Tripo_attendant_Skeleton",
+     "speed_mps": 1.862,
+     "toe_under_ankle_cm": [
+      7.7,
+      7.6
+     ]
+    },
+    "death_left": {
+     "ball_l_z_cm": [
+      4.2,
+      18.3
+     ],
+     "ball_r_z_cm": [
+      5.3,
+      17.7
+     ],
+     "end_head_z_cm": 100.1,
+     "end_lowest_bone": [
+      "ball_r",
+      7.2
+     ],
+     "end_pelvis_z_cm": 84.7,
+     "facing_xy": [
+      -0.446,
+      0.895
+     ],
+     "fall_cm": [
+      49.6,
+      193.0
+     ],
+     "fall_deg": 75.6,
+     "foot_l_z_cm": [
+      10.9,
+      31.2
+     ],
+     "foot_r_z_cm": [
+      12.8,
+      33.4
+     ],
+     "hands_ahead_cm_at_start": [
+      39.0,
+      22.7
+     ],
+     "head_from_hips_deg": -7.8,
+     "keys": 30,
+     "kind": "death",
+     "lean_deg": [
+      6.4,
+      65.8
+     ],
+     "length_s": 0.967,
+     "lowest_bone_any_frame": [
+      "ball_l",
+      4.2
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_death_left",
+     "pelvis_travel_cm": 199.3,
+     "pelvis_z_cm": [
+      81.4,
+      92.7
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_attendant_Skeleton.SK_Tripo_attendant_Skeleton",
+     "speed_mps": 2.061,
+     "toe_under_ankle_cm": [
+      7.7,
+      7.6
+     ]
+    },
+    "death_right": {
+     "ball_l_z_cm": [
+      4.0,
+      20.9
+     ],
+     "ball_r_z_cm": [
+      4.9,
+      15.9
+     ],
+     "end_head_z_cm": 81.7,
+     "end_lowest_bone": [
+      "ball_l",
+      5.6
+     ],
+     "end_pelvis_z_cm": 82.2,
+     "facing_xy": [
+      -0.446,
+      0.895
+     ],
+     "fall_cm": [
+      -113.3,
+      -186.7
+     ],
+     "fall_deg": -121.3,
+     "foot_l_z_cm": [
+      10.2,
+      31.9
+     ],
+     "foot_r_z_cm": [
+      12.1,
+      29.5
+     ],
+     "hands_ahead_cm_at_start": [
+      45.6,
+      22.7
+     ],
+     "head_from_hips_deg": -1.3,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      6.4,
+      43.2
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "ball_l",
+      4.0
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_death_right",
+     "pelvis_travel_cm": 218.4,
+     "pelvis_z_cm": [
+      82.2,
+      92.7
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_attendant_Skeleton.SK_Tripo_attendant_Skeleton",
+     "speed_mps": 1.985,
+     "toe_under_ankle_cm": [
+      7.7,
+      7.6
+     ]
+    },
+    "hit_back": {
+     "ball_l_z_cm": [
+      5.1,
+      5.5
+     ],
+     "ball_r_z_cm": [
+      5.1,
+      5.5
+     ],
+     "end_head_z_cm": 152.4,
+     "end_lowest_bone": [
+      "ball_r",
+      5.3
+     ],
+     "end_pelvis_z_cm": 92.7,
+     "facing_xy": [
+      -0.446,
+      0.895
+     ],
+     "fall_cm": [
+      -0.0,
+      0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      13.0,
+      14.0
+     ],
+     "foot_r_z_cm": [
+      12.5,
+      13.0
+     ],
+     "hands_ahead_cm_at_start": [
+      45.3,
+      22.7
+     ],
+     "head_from_hips_deg": 10.3,
+     "keys": 27,
+     "kind": "hit",
+     "lean_deg": [
+      6.4,
+      14.3
+     ],
+     "length_s": 0.867,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      5.1
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_hit_back",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      87.3,
+      92.8
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_attendant_Skeleton.SK_Tripo_attendant_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      7.7,
+      7.6
+     ]
+    },
+    "hit_heavy": {
+     "ball_l_z_cm": [
+      5.4,
+      7.0
+     ],
+     "ball_r_z_cm": [
+      4.3,
+      5.4
+     ],
+     "end_head_z_cm": 152.6,
+     "end_lowest_bone": [
+      "ball_r",
+      5.3
+     ],
+     "end_pelvis_z_cm": 92.9,
+     "facing_xy": [
+      -0.446,
+      0.895
+     ],
+     "fall_cm": [
+      -0.4,
+      0.1
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      12.3,
+      14.9
+     ],
+     "foot_r_z_cm": [
+      12.1,
+      16.1
+     ],
+     "hands_ahead_cm_at_start": [
+      45.6,
+      22.7
+     ],
+     "head_from_hips_deg": 9.1,
+     "keys": 25,
+     "kind": "hit",
+     "lean_deg": [
+      6.4,
+      2.8
+     ],
+     "length_s": 0.8,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      4.3
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_hit_heavy",
+     "pelvis_travel_cm": 0.4,
+     "pelvis_z_cm": [
+      82.4,
+      93.1
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_attendant_Skeleton.SK_Tripo_attendant_Skeleton",
+     "speed_mps": 0.005,
+     "toe_under_ankle_cm": [
+      7.7,
+      7.6
+     ]
+    },
+    "hit_light": {
+     "ball_l_z_cm": [
+      5.4,
+      5.7
+     ],
+     "ball_r_z_cm": [
+      5.0,
+      5.5
+     ],
+     "end_head_z_cm": 149.4,
+     "end_lowest_bone": [
+      "ball_r",
+      5.2
+     ],
+     "end_pelvis_z_cm": 91.3,
+     "facing_xy": [
+      -0.446,
+      0.895
+     ],
+     "fall_cm": [
+      0.0,
+      -0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      13.0,
+      14.5
+     ],
+     "foot_r_z_cm": [
+      12.5,
+      14.1
+     ],
+     "hands_ahead_cm_at_start": [
+      52.5,
+      30.4
+     ],
+     "head_from_hips_deg": 0.7,
+     "keys": 22,
+     "kind": "hit",
+     "lean_deg": [
+      11.6,
+      6.2
+     ],
+     "length_s": 0.7,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      5.0
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_hit_light",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      89.2,
+      91.4
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_attendant_Skeleton.SK_Tripo_attendant_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      7.7,
+      7.6
+     ]
+    },
+    "hit_medium": {
+     "ball_l_z_cm": [
+      5.3,
+      5.5
+     ],
+     "ball_r_z_cm": [
+      4.9,
+      5.4
+     ],
+     "end_head_z_cm": 152.4,
+     "end_lowest_bone": [
+      "ball_r",
+      5.3
+     ],
+     "end_pelvis_z_cm": 92.7,
+     "facing_xy": [
+      -0.446,
+      0.895
+     ],
+     "fall_cm": [
+      0.0,
+      -0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      12.8,
+      14.6
+     ],
+     "foot_r_z_cm": [
+      12.0,
+      13.6
+     ],
+     "hands_ahead_cm_at_start": [
+      45.6,
+      22.7
+     ],
+     "head_from_hips_deg": 10.3,
+     "keys": 24,
+     "kind": "hit",
+     "lean_deg": [
+      6.4,
+      2.3
+     ],
+     "length_s": 0.767,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      4.9
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/attendant/A_F100_attendant_hit_medium",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      88.4,
+      92.7
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_attendant_Skeleton.SK_Tripo_attendant_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      7.7,
+      7.6
+     ]
+    }
+   },
+   "mesh": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_attendant"
+  },
+  "deputy": {
+   "clips": {
+    "death_back": {
+     "ball_l_z_cm": [
+      2.2,
+      20.7
+     ],
+     "ball_r_z_cm": [
+      4.9,
+      17.5
+     ],
+     "end_head_z_cm": 123.3,
+     "end_lowest_bone": [
+      "ball_r",
+      7.2
+     ],
+     "end_pelvis_z_cm": 87.3,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      163.8,
+      -71.0
+     ],
+     "fall_deg": -23.4,
+     "foot_l_z_cm": [
+      12.7,
+      32.4
+     ],
+     "foot_r_z_cm": [
+      13.3,
+      30.3
+     ],
+     "hands_ahead_cm_at_start": [
+      40.6,
+      24.3
+     ],
+     "head_from_hips_deg": 3.4,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      8.0,
+      67.0
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      1.5
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_death_back",
+     "pelvis_travel_cm": 178.5,
+     "pelvis_z_cm": [
+      82.5,
+      95.6
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_deputy_Skeleton.SK_Tripo_deputy_Skeleton",
+     "speed_mps": 1.623,
+     "toe_under_ankle_cm": [
+      7.8,
+      7.8
+     ]
+    },
+    "death_front1": {
+     "ball_l_z_cm": [
+      3.3,
+      15.3
+     ],
+     "ball_r_z_cm": [
+      4.8,
+      14.3
+     ],
+     "end_head_z_cm": 94.2,
+     "end_lowest_bone": [
+      "ball_l",
+      8.0
+     ],
+     "end_pelvis_z_cm": 90.4,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      -121.9,
+      85.9
+     ],
+     "fall_deg": 144.8,
+     "foot_l_z_cm": [
+      7.7,
+      24.2
+     ],
+     "foot_r_z_cm": [
+      9.5,
+      27.1
+     ],
+     "hands_ahead_cm_at_start": [
+      40.6,
+      24.3
+     ],
+     "head_from_hips_deg": -35.7,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      8.0,
+      78.5
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "ball_l",
+      3.3
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_death_front1",
+     "pelvis_travel_cm": 149.1,
+     "pelvis_z_cm": [
+      84.0,
+      95.6
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_deputy_Skeleton.SK_Tripo_deputy_Skeleton",
+     "speed_mps": 1.355,
+     "toe_under_ankle_cm": [
+      7.8,
+      7.8
+     ]
+    },
+    "death_front2": {
+     "ball_l_z_cm": [
+      5.8,
+      17.0
+     ],
+     "ball_r_z_cm": [
+      5.5,
+      15.5
+     ],
+     "end_head_z_cm": 97.6,
+     "end_lowest_bone": [
+      "ball_l",
+      7.0
+     ],
+     "end_pelvis_z_cm": 86.0,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      88.3,
+      166.8
+     ],
+     "fall_deg": 62.1,
+     "foot_l_z_cm": [
+      12.8,
+      26.9
+     ],
+     "foot_r_z_cm": [
+      13.3,
+      29.6
+     ],
+     "hands_ahead_cm_at_start": [
+      40.6,
+      24.3
+     ],
+     "head_from_hips_deg": -172.8,
+     "keys": 35,
+     "kind": "death",
+     "lean_deg": [
+      8.0,
+      41.5
+     ],
+     "length_s": 1.133,
+     "lowest_bone_any_frame": [
+      "RightToe_End",
+      4.2
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_death_front2",
+     "pelvis_travel_cm": 188.7,
+     "pelvis_z_cm": [
+      84.0,
+      95.6
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_deputy_Skeleton.SK_Tripo_deputy_Skeleton",
+     "speed_mps": 1.665,
+     "toe_under_ankle_cm": [
+      7.8,
+      7.8
+     ]
+    },
+    "death_front3": {
+     "ball_l_z_cm": [
+      5.6,
+      14.9
+     ],
+     "ball_r_z_cm": [
+      5.4,
+      15.9
+     ],
+     "end_head_z_cm": 107.2,
+     "end_lowest_bone": [
+      "ball_l",
+      7.2
+     ],
+     "end_pelvis_z_cm": 89.9,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      -65.9,
+      -166.7
+     ],
+     "fall_deg": -111.6,
+     "foot_l_z_cm": [
+      13.6,
+      29.3
+     ],
+     "foot_r_z_cm": [
+      12.6,
+      29.1
+     ],
+     "hands_ahead_cm_at_start": [
+      40.6,
+      24.3
+     ],
+     "head_from_hips_deg": 81.6,
+     "keys": 29,
+     "kind": "death",
+     "lean_deg": [
+      8.0,
+      32.0
+     ],
+     "length_s": 0.933,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      3.4
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_death_front3",
+     "pelvis_travel_cm": 179.3,
+     "pelvis_z_cm": [
+      83.2,
+      95.6
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_deputy_Skeleton.SK_Tripo_deputy_Skeleton",
+     "speed_mps": 1.921,
+     "toe_under_ankle_cm": [
+      7.8,
+      7.8
+     ]
+    },
+    "death_left": {
+     "ball_l_z_cm": [
+      4.8,
+      19.8
+     ],
+     "ball_r_z_cm": [
+      5.5,
+      18.2
+     ],
+     "end_head_z_cm": 103.6,
+     "end_lowest_bone": [
+      "ball_r",
+      7.1
+     ],
+     "end_pelvis_z_cm": 87.3,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      51.8,
+      198.9
+     ],
+     "fall_deg": 75.4,
+     "foot_l_z_cm": [
+      11.4,
+      32.8
+     ],
+     "foot_r_z_cm": [
+      13.3,
+      34.2
+     ],
+     "hands_ahead_cm_at_start": [
+      40.6,
+      24.3
+     ],
+     "head_from_hips_deg": -7.4,
+     "keys": 30,
+     "kind": "death",
+     "lean_deg": [
+      8.0,
+      65.7
+     ],
+     "length_s": 0.967,
+     "lowest_bone_any_frame": [
+      "ball_l",
+      4.8
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_death_left",
+     "pelvis_travel_cm": 205.5,
+     "pelvis_z_cm": [
+      84.0,
+      95.6
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_deputy_Skeleton.SK_Tripo_deputy_Skeleton",
+     "speed_mps": 2.126,
+     "toe_under_ankle_cm": [
+      7.8,
+      7.8
+     ]
+    },
+    "death_right": {
+     "ball_l_z_cm": [
+      3.9,
+      22.5
+     ],
+     "ball_r_z_cm": [
+      5.1,
+      16.5
+     ],
+     "end_head_z_cm": 85.1,
+     "end_lowest_bone": [
+      "ball_l",
+      5.9
+     ],
+     "end_pelvis_z_cm": 84.8,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      -117.5,
+      -192.2
+     ],
+     "fall_deg": -121.4,
+     "foot_l_z_cm": [
+      10.2,
+      33.7
+     ],
+     "foot_r_z_cm": [
+      12.5,
+      30.8
+     ],
+     "hands_ahead_cm_at_start": [
+      47.8,
+      24.3
+     ],
+     "head_from_hips_deg": -1.6,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      8.0,
+      43.4
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "ball_l",
+      3.9
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_death_right",
+     "pelvis_travel_cm": 225.3,
+     "pelvis_z_cm": [
+      84.8,
+      95.6
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_deputy_Skeleton.SK_Tripo_deputy_Skeleton",
+     "speed_mps": 2.048,
+     "toe_under_ankle_cm": [
+      7.8,
+      7.8
+     ]
+    },
+    "hit_back": {
+     "ball_l_z_cm": [
+      5.6,
+      6.0
+     ],
+     "ball_r_z_cm": [
+      5.2,
+      5.6
+     ],
+     "end_head_z_cm": 157.3,
+     "end_lowest_bone": [
+      "ball_r",
+      5.5
+     ],
+     "end_pelvis_z_cm": 95.6,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      -0.0,
+      0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      13.4,
+      14.5
+     ],
+     "foot_r_z_cm": [
+      12.9,
+      13.4
+     ],
+     "hands_ahead_cm_at_start": [
+      47.5,
+      24.3
+     ],
+     "head_from_hips_deg": 8.2,
+     "keys": 27,
+     "kind": "hit",
+     "lean_deg": [
+      8.0,
+      15.5
+     ],
+     "length_s": 0.867,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      5.2
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_hit_back",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      90.0,
+      95.7
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_deputy_Skeleton.SK_Tripo_deputy_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      7.8,
+      7.8
+     ]
+    },
+    "hit_heavy": {
+     "ball_l_z_cm": [
+      5.8,
+      7.3
+     ],
+     "ball_r_z_cm": [
+      4.2,
+      5.6
+     ],
+     "end_head_z_cm": 157.5,
+     "end_lowest_bone": [
+      "ball_r",
+      5.5
+     ],
+     "end_pelvis_z_cm": 95.8,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      -0.4,
+      0.1
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      12.7,
+      15.4
+     ],
+     "foot_r_z_cm": [
+      12.3,
+      16.5
+     ],
+     "hands_ahead_cm_at_start": [
+      47.8,
+      24.3
+     ],
+     "head_from_hips_deg": 7.2,
+     "keys": 25,
+     "kind": "hit",
+     "lean_deg": [
+      8.0,
+      2.8
+     ],
+     "length_s": 0.8,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      4.2
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_hit_heavy",
+     "pelvis_travel_cm": 0.4,
+     "pelvis_z_cm": [
+      85.0,
+      96.0
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_deputy_Skeleton.SK_Tripo_deputy_Skeleton",
+     "speed_mps": 0.005,
+     "toe_under_ankle_cm": [
+      7.8,
+      7.8
+     ]
+    },
+    "hit_light": {
+     "ball_l_z_cm": [
+      5.8,
+      6.1
+     ],
+     "ball_r_z_cm": [
+      5.1,
+      5.7
+     ],
+     "end_head_z_cm": 154.0,
+     "end_lowest_bone": [
+      "ball_r",
+      5.3
+     ],
+     "end_pelvis_z_cm": 94.2,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      0.0,
+      -0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      13.4,
+      14.9
+     ],
+     "foot_r_z_cm": [
+      12.9,
+      14.5
+     ],
+     "hands_ahead_cm_at_start": [
+      54.9,
+      32.3
+     ],
+     "head_from_hips_deg": -0.5,
+     "keys": 22,
+     "kind": "hit",
+     "lean_deg": [
+      13.1,
+      7.6
+     ],
+     "length_s": 0.7,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      5.1
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_hit_light",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      92.0,
+      94.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_deputy_Skeleton.SK_Tripo_deputy_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      7.8,
+      7.8
+     ]
+    },
+    "hit_medium": {
+     "ball_l_z_cm": [
+      5.6,
+      5.8
+     ],
+     "ball_r_z_cm": [
+      5.0,
+      5.6
+     ],
+     "end_head_z_cm": 157.3,
+     "end_lowest_bone": [
+      "ball_r",
+      5.5
+     ],
+     "end_pelvis_z_cm": 95.6,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      0.0,
+      -0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      13.2,
+      14.9
+     ],
+     "foot_r_z_cm": [
+      12.4,
+      14.0
+     ],
+     "hands_ahead_cm_at_start": [
+      47.8,
+      24.3
+     ],
+     "head_from_hips_deg": 8.2,
+     "keys": 24,
+     "kind": "hit",
+     "lean_deg": [
+      8.0,
+      1.0
+     ],
+     "length_s": 0.767,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      5.0
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/deputy/A_F100_deputy_hit_medium",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      91.2,
+      95.6
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_deputy_Skeleton.SK_Tripo_deputy_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      7.8,
+      7.8
+     ]
+    }
+   },
+   "mesh": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_deputy"
+  },
+  "earl": {
+   "clips": {
+    "death_back": {
+     "ball_l_z_cm": [
+      -1.8,
+      15.5
+     ],
+     "ball_r_z_cm": [
+      0.5,
+      11.2
+     ],
+     "end_head_z_cm": 118.3,
+     "end_lowest_bone": [
+      "RightToe_End",
+      0.5
+     ],
+     "end_pelvis_z_cm": 82.9,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      155.7,
+      -67.2
+     ],
+     "fall_deg": -23.3,
+     "foot_l_z_cm": [
+      9.9,
+      26.4
+     ],
+     "foot_r_z_cm": [
+      10.4,
+      24.3
+     ],
+     "hands_ahead_cm_at_start": [
+      38.6,
+      23.0
+     ],
+     "head_from_hips_deg": 4.0,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      6.1,
+      65.7
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      -4.5
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_death_back",
+     "pelvis_travel_cm": 169.6,
+     "pelvis_z_cm": [
+      78.4,
+      90.8
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_earl_Skeleton.SK_Tripo_earl_Skeleton",
+     "speed_mps": 1.542,
+     "toe_under_ankle_cm": [
+      9.1,
+      9.1
+     ]
+    },
+    "death_front1": {
+     "ball_l_z_cm": [
+      -0.7,
+      10.2
+     ],
+     "ball_r_z_cm": [
+      0.4,
+      9.6
+     ],
+     "end_head_z_cm": 90.0,
+     "end_lowest_bone": [
+      "LeftToe_End",
+      3.3
+     ],
+     "end_pelvis_z_cm": 85.9,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      -115.9,
+      81.4
+     ],
+     "fall_deg": 144.9,
+     "foot_l_z_cm": [
+      5.2,
+      19.2
+     ],
+     "foot_r_z_cm": [
+      6.5,
+      21.6
+     ],
+     "hands_ahead_cm_at_start": [
+      38.6,
+      23.0
+     ],
+     "head_from_hips_deg": -35.9,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      6.1,
+      77.8
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      -0.7
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_death_front1",
+     "pelvis_travel_cm": 141.6,
+     "pelvis_z_cm": [
+      79.8,
+      90.8
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_earl_Skeleton.SK_Tripo_earl_Skeleton",
+     "speed_mps": 1.288,
+     "toe_under_ankle_cm": [
+      9.1,
+      9.1
+     ]
+    },
+    "death_front2": {
+     "ball_l_z_cm": [
+      1.5,
+      12.7
+     ],
+     "ball_r_z_cm": [
+      1.3,
+      9.6
+     ],
+     "end_head_z_cm": 93.6,
+     "end_lowest_bone": [
+      "LeftToe_End",
+      2.4
+     ],
+     "end_pelvis_z_cm": 81.7,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      83.6,
+      158.6
+     ],
+     "fall_deg": 62.2,
+     "foot_l_z_cm": [
+      10.0,
+      21.5
+     ],
+     "foot_r_z_cm": [
+      10.4,
+      23.8
+     ],
+     "hands_ahead_cm_at_start": [
+      38.6,
+      23.0
+     ],
+     "head_from_hips_deg": -173.3,
+     "keys": 35,
+     "kind": "death",
+     "lean_deg": [
+      6.1,
+      40.3
+     ],
+     "length_s": 1.133,
+     "lowest_bone_any_frame": [
+      "RightToe_End",
+      -2.1
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_death_front2",
+     "pelvis_travel_cm": 179.3,
+     "pelvis_z_cm": [
+      79.8,
+      90.8
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_earl_Skeleton.SK_Tripo_earl_Skeleton",
+     "speed_mps": 1.582,
+     "toe_under_ankle_cm": [
+      9.1,
+      9.1
+     ]
+    },
+    "death_front3": {
+     "ball_l_z_cm": [
+      1.0,
+      8.6
+     ],
+     "ball_r_z_cm": [
+      1.0,
+      11.4
+     ],
+     "end_head_z_cm": 102.8,
+     "end_lowest_bone": [
+      "LeftToe_End",
+      2.5
+     ],
+     "end_pelvis_z_cm": 85.4,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      -62.4,
+      -158.4
+     ],
+     "fall_deg": -111.5,
+     "foot_l_z_cm": [
+      10.7,
+      23.6
+     ],
+     "foot_r_z_cm": [
+      9.8,
+      23.7
+     ],
+     "hands_ahead_cm_at_start": [
+      38.6,
+      23.0
+     ],
+     "head_from_hips_deg": 82.1,
+     "keys": 29,
+     "kind": "death",
+     "lean_deg": [
+      6.1,
+      31.1
+     ],
+     "length_s": 0.933,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      -2.6
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_death_front3",
+     "pelvis_travel_cm": 170.3,
+     "pelvis_z_cm": [
+      79.0,
+      90.8
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_earl_Skeleton.SK_Tripo_earl_Skeleton",
+     "speed_mps": 1.824,
+     "toe_under_ankle_cm": [
+      9.1,
+      9.1
+     ]
+    },
+    "death_left": {
+     "ball_l_z_cm": [
+      -0.2,
+      13.9
+     ],
+     "ball_r_z_cm": [
+      1.1,
+      12.5
+     ],
+     "end_head_z_cm": 99.5,
+     "end_lowest_bone": [
+      "RightToe_End",
+      0.6
+     ],
+     "end_pelvis_z_cm": 83.0,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      49.0,
+      189.0
+     ],
+     "fall_deg": 75.5,
+     "foot_l_z_cm": [
+      7.9,
+      27.4
+     ],
+     "foot_r_z_cm": [
+      10.4,
+      28.6
+     ],
+     "hands_ahead_cm_at_start": [
+      38.6,
+      23.0
+     ],
+     "head_from_hips_deg": -8.1,
+     "keys": 30,
+     "kind": "death",
+     "lean_deg": [
+      6.1,
+      64.5
+     ],
+     "length_s": 0.967,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      -0.7
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_death_left",
+     "pelvis_travel_cm": 195.2,
+     "pelvis_z_cm": [
+      79.8,
+      90.8
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_earl_Skeleton.SK_Tripo_earl_Skeleton",
+     "speed_mps": 2.02,
+     "toe_under_ankle_cm": [
+      9.1,
+      9.1
+     ]
+    },
+    "death_right": {
+     "ball_l_z_cm": [
+      0.9,
+      16.2
+     ],
+     "ball_r_z_cm": [
+      0.7,
+      11.8
+     ],
+     "end_head_z_cm": 81.2,
+     "end_lowest_bone": [
+      "LeftToe_End",
+      1.5
+     ],
+     "end_pelvis_z_cm": 80.6,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      -111.3,
+      -182.7
+     ],
+     "fall_deg": -121.4,
+     "foot_l_z_cm": [
+      8.4,
+      27.8
+     ],
+     "foot_r_z_cm": [
+      9.6,
+      25.6
+     ],
+     "hands_ahead_cm_at_start": [
+      45.1,
+      23.0
+     ],
+     "head_from_hips_deg": -1.6,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      6.1,
+      42.0
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      -0.5
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_death_right",
+     "pelvis_travel_cm": 214.0,
+     "pelvis_z_cm": [
+      80.6,
+      90.8
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_earl_Skeleton.SK_Tripo_earl_Skeleton",
+     "speed_mps": 1.945,
+     "toe_under_ankle_cm": [
+      9.1,
+      9.1
+     ]
+    },
+    "hit_back": {
+     "ball_l_z_cm": [
+      1.1,
+      1.7
+     ],
+     "ball_r_z_cm": [
+      0.7,
+      1.4
+     ],
+     "end_head_z_cm": 151.5,
+     "end_lowest_bone": [
+      "RightToe_End",
+      0.3
+     ],
+     "end_pelvis_z_cm": 90.8,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      -0.0,
+      0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      10.4,
+      11.4
+     ],
+     "foot_r_z_cm": [
+      9.9,
+      10.4
+     ],
+     "hands_ahead_cm_at_start": [
+      44.8,
+      23.0
+     ],
+     "head_from_hips_deg": 11.2,
+     "keys": 27,
+     "kind": "hit",
+     "lean_deg": [
+      6.1,
+      13.7
+     ],
+     "length_s": 0.867,
+     "lowest_bone_any_frame": [
+      "RightToe_End",
+      -0.6
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_hit_back",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      85.5,
+      90.9
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_earl_Skeleton.SK_Tripo_earl_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      9.1,
+      9.1
+     ]
+    },
+    "hit_heavy": {
+     "ball_l_z_cm": [
+      1.5,
+      3.1
+     ],
+     "ball_r_z_cm": [
+      0.0,
+      1.4
+     ],
+     "end_head_z_cm": 151.7,
+     "end_lowest_bone": [
+      "RightToe_End",
+      0.3
+     ],
+     "end_pelvis_z_cm": 91.0,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      -0.4,
+      0.1
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      9.7,
+      12.3
+     ],
+     "foot_r_z_cm": [
+      9.5,
+      13.4
+     ],
+     "hands_ahead_cm_at_start": [
+      45.1,
+      23.0
+     ],
+     "head_from_hips_deg": 10.1,
+     "keys": 25,
+     "kind": "hit",
+     "lean_deg": [
+      6.1,
+      2.7
+     ],
+     "length_s": 0.8,
+     "lowest_bone_any_frame": [
+      "RightToe_End",
+      -1.3
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_hit_heavy",
+     "pelvis_travel_cm": 0.4,
+     "pelvis_z_cm": [
+      80.7,
+      91.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_earl_Skeleton.SK_Tripo_earl_Skeleton",
+     "speed_mps": 0.005,
+     "toe_under_ankle_cm": [
+      9.1,
+      9.1
+     ]
+    },
+    "hit_light": {
+     "ball_l_z_cm": [
+      1.4,
+      1.8
+     ],
+     "ball_r_z_cm": [
+      0.9,
+      1.4
+     ],
+     "end_head_z_cm": 148.6,
+     "end_lowest_bone": [
+      "RightToe_End",
+      0.1
+     ],
+     "end_pelvis_z_cm": 89.5,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      0.0,
+      -0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      10.4,
+      11.8
+     ],
+     "foot_r_z_cm": [
+      10.0,
+      11.4
+     ],
+     "hands_ahead_cm_at_start": [
+      51.8,
+      30.1
+     ],
+     "head_from_hips_deg": 1.1,
+     "keys": 22,
+     "kind": "hit",
+     "lean_deg": [
+      11.2,
+      5.9
+     ],
+     "length_s": 0.7,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      -0.4
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_hit_light",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      87.4,
+      89.5
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_earl_Skeleton.SK_Tripo_earl_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      9.1,
+      9.1
+     ]
+    },
+    "hit_medium": {
+     "ball_l_z_cm": [
+      1.4,
+      1.7
+     ],
+     "ball_r_z_cm": [
+      1.0,
+      1.4
+     ],
+     "end_head_z_cm": 151.5,
+     "end_lowest_bone": [
+      "RightToe_End",
+      0.3
+     ],
+     "end_pelvis_z_cm": 90.8,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      0.0,
+      -0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      10.4,
+      11.9
+     ],
+     "foot_r_z_cm": [
+      9.6,
+      11.1
+     ],
+     "hands_ahead_cm_at_start": [
+      45.1,
+      23.0
+     ],
+     "head_from_hips_deg": 11.2,
+     "keys": 24,
+     "kind": "hit",
+     "lean_deg": [
+      6.1,
+      2.5
+     ],
+     "length_s": 0.767,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      -0.4
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/earl/A_F100_earl_hit_medium",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      86.7,
+      90.8
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_earl_Skeleton.SK_Tripo_earl_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      9.1,
+      9.1
+     ]
+    }
+   },
+   "mesh": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_earl"
+  },
+  "nora": {
+   "clips": {
+    "death_back": {
+     "ball_l_z_cm": [
+      -4.1,
+      12.5
+     ],
+     "ball_r_z_cm": [
+      -1.4,
+      10.0
+     ],
+     "end_head_z_cm": 113.1,
+     "end_lowest_bone": [
+      "RightToe_End",
+      -2.1
+     ],
+     "end_pelvis_z_cm": 80.1,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      150.4,
+      -65.1
+     ],
+     "fall_deg": -23.4,
+     "foot_l_z_cm": [
+      9.3,
+      25.6
+     ],
+     "foot_r_z_cm": [
+      9.9,
+      23.9
+     ],
+     "hands_ahead_cm_at_start": [
+      33.4,
+      20.2
+     ],
+     "head_from_hips_deg": 3.9,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      6.5,
+      65.3
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      -7.3
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_death_back",
+     "pelvis_travel_cm": 163.9,
+     "pelvis_z_cm": [
+      75.7,
+      87.7
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_nora_Skeleton.SK_Tripo_nora_Skeleton",
+     "speed_mps": 1.49,
+     "toe_under_ankle_cm": [
+      11.5,
+      10.7
+     ]
+    },
+    "death_front1": {
+     "ball_l_z_cm": [
+      -3.8,
+      7.7
+     ],
+     "ball_r_z_cm": [
+      -1.6,
+      7.8
+     ],
+     "end_head_z_cm": 87.6,
+     "end_lowest_bone": [
+      "LeftToe_End",
+      -0.8
+     ],
+     "end_pelvis_z_cm": 83.0,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      -111.9,
+      78.8
+     ],
+     "fall_deg": 144.8,
+     "foot_l_z_cm": [
+      4.8,
+      18.8
+     ],
+     "foot_r_z_cm": [
+      6.2,
+      21.4
+     ],
+     "hands_ahead_cm_at_start": [
+      33.4,
+      20.2
+     ],
+     "head_from_hips_deg": -36.0,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      6.5,
+      76.9
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      -4.7
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_death_front1",
+     "pelvis_travel_cm": 136.9,
+     "pelvis_z_cm": [
+      77.1,
+      87.7
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_nora_Skeleton.SK_Tripo_nora_Skeleton",
+     "speed_mps": 1.244,
+     "toe_under_ankle_cm": [
+      11.5,
+      10.7
+     ]
+    },
+    "death_front2": {
+     "ball_l_z_cm": [
+      -1.3,
+      9.3
+     ],
+     "ball_r_z_cm": [
+      -0.8,
+      7.8
+     ],
+     "end_head_z_cm": 90.4,
+     "end_lowest_bone": [
+      "LeftToe_End",
+      -1.6
+     ],
+     "end_pelvis_z_cm": 78.9,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      80.9,
+      153.2
+     ],
+     "fall_deg": 62.1,
+     "foot_l_z_cm": [
+      9.5,
+      21.2
+     ],
+     "foot_r_z_cm": [
+      9.9,
+      23.4
+     ],
+     "hands_ahead_cm_at_start": [
+      33.4,
+      20.2
+     ],
+     "head_from_hips_deg": -173.3,
+     "keys": 35,
+     "kind": "death",
+     "lean_deg": [
+      6.5,
+      40.1
+     ],
+     "length_s": 1.133,
+     "lowest_bone_any_frame": [
+      "RightToe_End",
+      -4.5
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_death_front2",
+     "pelvis_travel_cm": 173.2,
+     "pelvis_z_cm": [
+      77.1,
+      87.7
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_nora_Skeleton.SK_Tripo_nora_Skeleton",
+     "speed_mps": 1.529,
+     "toe_under_ankle_cm": [
+      11.5,
+      10.7
+     ]
+    },
+    "death_front3": {
+     "ball_l_z_cm": [
+      -2.2,
+      6.4
+     ],
+     "ball_r_z_cm": [
+      -1.0,
+      9.2
+     ],
+     "end_head_z_cm": 99.1,
+     "end_lowest_bone": [
+      "LeftToe_End",
+      -1.7
+     ],
+     "end_pelvis_z_cm": 82.5,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      -60.4,
+      -153.0
+     ],
+     "fall_deg": -111.6,
+     "foot_l_z_cm": [
+      10.3,
+      22.9
+     ],
+     "foot_r_z_cm": [
+      9.5,
+      23.5
+     ],
+     "hands_ahead_cm_at_start": [
+      33.4,
+      20.2
+     ],
+     "head_from_hips_deg": 82.1,
+     "keys": 29,
+     "kind": "death",
+     "lean_deg": [
+      6.5,
+      31.3
+     ],
+     "length_s": 0.933,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      -7.4
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_death_front3",
+     "pelvis_travel_cm": 164.5,
+     "pelvis_z_cm": [
+      76.3,
+      87.7
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_nora_Skeleton.SK_Tripo_nora_Skeleton",
+     "speed_mps": 1.763,
+     "toe_under_ankle_cm": [
+      11.5,
+      10.7
+     ]
+    },
+    "death_left": {
+     "ball_l_z_cm": [
+      -3.0,
+      12.1
+     ],
+     "ball_r_z_cm": [
+      -0.9,
+      11.3
+     ],
+     "end_head_z_cm": 96.0,
+     "end_lowest_bone": [
+      "RightToe_End",
+      -1.9
+     ],
+     "end_pelvis_z_cm": 80.2,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      47.5,
+      182.6
+     ],
+     "fall_deg": 75.4,
+     "foot_l_z_cm": [
+      7.7,
+      27.2
+     ],
+     "foot_r_z_cm": [
+      9.9,
+      27.7
+     ],
+     "hands_ahead_cm_at_start": [
+      33.4,
+      20.2
+     ],
+     "head_from_hips_deg": -8.2,
+     "keys": 30,
+     "kind": "death",
+     "lean_deg": [
+      6.5,
+      64.0
+     ],
+     "length_s": 0.967,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      -4.9
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_death_left",
+     "pelvis_travel_cm": 188.7,
+     "pelvis_z_cm": [
+      77.1,
+      87.7
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_nora_Skeleton.SK_Tripo_nora_Skeleton",
+     "speed_mps": 1.952,
+     "toe_under_ankle_cm": [
+      11.5,
+      10.7
+     ]
+    },
+    "death_right": {
+     "ball_l_z_cm": [
+      -2.7,
+      14.0
+     ],
+     "ball_r_z_cm": [
+      -1.3,
+      9.6
+     ],
+     "end_head_z_cm": 79.2,
+     "end_lowest_bone": [
+      "LeftToe_End",
+      -2.8
+     ],
+     "end_pelvis_z_cm": 77.9,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      -107.7,
+      -176.5
+     ],
+     "fall_deg": -121.4,
+     "foot_l_z_cm": [
+      7.4,
+      27.0
+     ],
+     "foot_r_z_cm": [
+      9.3,
+      25.1
+     ],
+     "hands_ahead_cm_at_start": [
+      39.0,
+      20.2
+     ],
+     "head_from_hips_deg": -1.7,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      6.5,
+      41.7
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      -5.5
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_death_right",
+     "pelvis_travel_cm": 206.8,
+     "pelvis_z_cm": [
+      77.9,
+      87.7
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_nora_Skeleton.SK_Tripo_nora_Skeleton",
+     "speed_mps": 1.88,
+     "toe_under_ankle_cm": [
+      11.5,
+      10.7
+     ]
+    },
+    "hit_back": {
+     "ball_l_z_cm": [
+      -1.9,
+      -1.2
+     ],
+     "ball_r_z_cm": [
+      -1.4,
+      -0.7
+     ],
+     "end_head_z_cm": 143.2,
+     "end_lowest_bone": [
+      "LeftToe_End",
+      -4.1
+     ],
+     "end_pelvis_z_cm": 87.7,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      -0.0,
+      0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      9.9,
+      11.0
+     ],
+     "foot_r_z_cm": [
+      9.6,
+      10.0
+     ],
+     "hands_ahead_cm_at_start": [
+      38.7,
+      20.2
+     ],
+     "head_from_hips_deg": 10.6,
+     "keys": 27,
+     "kind": "hit",
+     "lean_deg": [
+      6.5,
+      13.7
+     ],
+     "length_s": 0.867,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      -4.8
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_hit_back",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      82.6,
+      87.8
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_nora_Skeleton.SK_Tripo_nora_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      11.5,
+      10.7
+     ]
+    },
+    "hit_heavy": {
+     "ball_l_z_cm": [
+      -1.6,
+      0.0
+     ],
+     "ball_r_z_cm": [
+      -2.3,
+      -0.7
+     ],
+     "end_head_z_cm": 143.4,
+     "end_lowest_bone": [
+      "LeftToe_End",
+      -3.9
+     ],
+     "end_pelvis_z_cm": 87.9,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      -0.4,
+      0.1
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      9.2,
+      11.8
+     ],
+     "foot_r_z_cm": [
+      9.0,
+      12.8
+     ],
+     "hands_ahead_cm_at_start": [
+      39.0,
+      20.2
+     ],
+     "head_from_hips_deg": 9.6,
+     "keys": 25,
+     "kind": "hit",
+     "lean_deg": [
+      6.5,
+      2.4
+     ],
+     "length_s": 0.8,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      -4.6
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_hit_heavy",
+     "pelvis_travel_cm": 0.4,
+     "pelvis_z_cm": [
+      78.0,
+      88.1
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_nora_Skeleton.SK_Tripo_nora_Skeleton",
+     "speed_mps": 0.005,
+     "toe_under_ankle_cm": [
+      11.5,
+      10.7
+     ]
+    },
+    "hit_light": {
+     "ball_l_z_cm": [
+      -1.6,
+      -1.1
+     ],
+     "ball_r_z_cm": [
+      -1.3,
+      -0.7
+     ],
+     "end_head_z_cm": 140.6,
+     "end_lowest_bone": [
+      "LeftToe_End",
+      -4.2
+     ],
+     "end_pelvis_z_cm": 86.4,
+     "facing_xy": [
+      -0.449,
+      0.893
+     ],
+     "fall_cm": [
+      0.0,
+      -0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      10.0,
+      11.2
+     ],
+     "foot_r_z_cm": [
+      9.5,
+      10.9
+     ],
+     "hands_ahead_cm_at_start": [
+      44.3,
+      27.3
+     ],
+     "head_from_hips_deg": 0.9,
+     "keys": 22,
+     "kind": "hit",
+     "lean_deg": [
+      11.5,
+      6.3
+     ],
+     "length_s": 0.7,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      -4.9
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_hit_light",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      84.4,
+      86.5
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_nora_Skeleton.SK_Tripo_nora_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      11.6,
+      10.8
+     ]
+    },
+    "hit_medium": {
+     "ball_l_z_cm": [
+      -1.7,
+      -1.3
+     ],
+     "ball_r_z_cm": [
+      -1.3,
+      -0.7
+     ],
+     "end_head_z_cm": 143.2,
+     "end_lowest_bone": [
+      "LeftToe_End",
+      -4.1
+     ],
+     "end_pelvis_z_cm": 87.7,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      0.0,
+      -0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      9.9,
+      11.3
+     ],
+     "foot_r_z_cm": [
+      9.1,
+      10.6
+     ],
+     "hands_ahead_cm_at_start": [
+      39.0,
+      20.2
+     ],
+     "head_from_hips_deg": 10.6,
+     "keys": 24,
+     "kind": "hit",
+     "lean_deg": [
+      6.5,
+      2.1
+     ],
+     "length_s": 0.767,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      -5.0
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/nora/A_F100_nora_hit_medium",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      83.7,
+      87.7
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_nora_Skeleton.SK_Tripo_nora_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      11.5,
+      10.7
+     ]
+    }
+   },
+   "mesh": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_nora"
+  },
+  "patron": {
+   "clips": {
+    "death_back": {
+     "ball_l_z_cm": [
+      -2.9,
+      14.3
+     ],
+     "ball_r_z_cm": [
+      -0.8,
+      11.4
+     ],
+     "end_head_z_cm": 122.6,
+     "end_lowest_bone": [
+      "ball_r",
+      1.0
+     ],
+     "end_pelvis_z_cm": 84.1,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      157.9,
+      -68.4
+     ],
+     "fall_deg": -23.4,
+     "foot_l_z_cm": [
+      10.9,
+      28.0
+     ],
+     "foot_r_z_cm": [
+      11.4,
+      26.0
+     ],
+     "hands_ahead_cm_at_start": [
+      40.2,
+      22.6
+     ],
+     "head_from_hips_deg": 3.9,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      6.0,
+      64.8
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "ball_l",
+      -2.9
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_death_back",
+     "pelvis_travel_cm": 172.1,
+     "pelvis_z_cm": [
+      79.5,
+      92.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_patron_Skeleton.SK_Tripo_patron_Skeleton",
+     "speed_mps": 1.565,
+     "toe_under_ankle_cm": [
+      11.6,
+      11.6
+     ]
+    },
+    "death_front1": {
+     "ball_l_z_cm": [
+      -2.3,
+      9.2
+     ],
+     "ball_r_z_cm": [
+      -1.2,
+      8.8
+     ],
+     "end_head_z_cm": 92.8,
+     "end_lowest_bone": [
+      "ball_l",
+      2.2
+     ],
+     "end_pelvis_z_cm": 87.2,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      -117.5,
+      82.8
+     ],
+     "fall_deg": 144.8,
+     "foot_l_z_cm": [
+      6.2,
+      20.9
+     ],
+     "foot_r_z_cm": [
+      7.4,
+      23.6
+     ],
+     "hands_ahead_cm_at_start": [
+      40.2,
+      22.6
+     ],
+     "head_from_hips_deg": -36.1,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      6.0,
+      76.4
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "ball_l",
+      -2.3
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_death_front1",
+     "pelvis_travel_cm": 143.7,
+     "pelvis_z_cm": [
+      81.0,
+      92.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_patron_Skeleton.SK_Tripo_patron_Skeleton",
+     "speed_mps": 1.307,
+     "toe_under_ankle_cm": [
+      11.6,
+      11.6
+     ]
+    },
+    "death_front2": {
+     "ball_l_z_cm": [
+      0.3,
+      11.1
+     ],
+     "ball_r_z_cm": [
+      -0.3,
+      9.1
+     ],
+     "end_head_z_cm": 96.5,
+     "end_lowest_bone": [
+      "ball_l",
+      1.3
+     ],
+     "end_pelvis_z_cm": 82.9,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      85.1,
+      160.8
+     ],
+     "fall_deg": 62.1,
+     "foot_l_z_cm": [
+      11.1,
+      23.3
+     ],
+     "foot_r_z_cm": [
+      11.4,
+      25.5
+     ],
+     "hands_ahead_cm_at_start": [
+      40.2,
+      22.6
+     ],
+     "head_from_hips_deg": -173.3,
+     "keys": 35,
+     "kind": "death",
+     "lean_deg": [
+      6.0,
+      39.7
+     ],
+     "length_s": 1.133,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      -0.3
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_death_front2",
+     "pelvis_travel_cm": 182.0,
+     "pelvis_z_cm": [
+      81.0,
+      92.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_patron_Skeleton.SK_Tripo_patron_Skeleton",
+     "speed_mps": 1.605,
+     "toe_under_ankle_cm": [
+      11.6,
+      11.6
+     ]
+    },
+    "death_front3": {
+     "ball_l_z_cm": [
+      -0.6,
+      8.4
+     ],
+     "ball_r_z_cm": [
+      -0.6,
+      10.0
+     ],
+     "end_head_z_cm": 106.2,
+     "end_lowest_bone": [
+      "ball_l",
+      1.3
+     ],
+     "end_pelvis_z_cm": 86.6,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      -63.5,
+      -160.7
+     ],
+     "fall_deg": -111.6,
+     "foot_l_z_cm": [
+      11.9,
+      25.3
+     ],
+     "foot_r_z_cm": [
+      10.9,
+      25.8
+     ],
+     "hands_ahead_cm_at_start": [
+      40.2,
+      22.6
+     ],
+     "head_from_hips_deg": 81.9,
+     "keys": 29,
+     "kind": "death",
+     "lean_deg": [
+      6.0,
+      30.8
+     ],
+     "length_s": 0.933,
+     "lowest_bone_any_frame": [
+      "ball_l",
+      -0.6
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_death_front3",
+     "pelvis_travel_cm": 172.8,
+     "pelvis_z_cm": [
+      80.2,
+      92.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_patron_Skeleton.SK_Tripo_patron_Skeleton",
+     "speed_mps": 1.852,
+     "toe_under_ankle_cm": [
+      11.6,
+      11.6
+     ]
+    },
+    "death_left": {
+     "ball_l_z_cm": [
+      -1.6,
+      14.1
+     ],
+     "ball_r_z_cm": [
+      -0.4,
+      12.7
+     ],
+     "end_head_z_cm": 102.9,
+     "end_lowest_bone": [
+      "ball_r",
+      1.4
+     ],
+     "end_pelvis_z_cm": 84.2,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      49.9,
+      191.7
+     ],
+     "fall_deg": 75.4,
+     "foot_l_z_cm": [
+      9.2,
+      29.5
+     ],
+     "foot_r_z_cm": [
+      11.4,
+      29.9
+     ],
+     "hands_ahead_cm_at_start": [
+      40.2,
+      22.6
+     ],
+     "head_from_hips_deg": -8.3,
+     "keys": 30,
+     "kind": "death",
+     "lean_deg": [
+      6.0,
+      63.5
+     ],
+     "length_s": 0.967,
+     "lowest_bone_any_frame": [
+      "ball_l",
+      -1.6
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_death_left",
+     "pelvis_travel_cm": 198.1,
+     "pelvis_z_cm": [
+      80.9,
+      92.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_patron_Skeleton.SK_Tripo_patron_Skeleton",
+     "speed_mps": 2.05,
+     "toe_under_ankle_cm": [
+      11.6,
+      11.6
+     ]
+    },
+    "death_right": {
+     "ball_l_z_cm": [
+      -1.2,
+      16.1
+     ],
+     "ball_r_z_cm": [
+      -0.8,
+      10.5
+     ],
+     "end_head_z_cm": 83.6,
+     "end_lowest_bone": [
+      "ball_l",
+      0.2
+     ],
+     "end_pelvis_z_cm": 81.8,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      -113.2,
+      -185.3
+     ],
+     "fall_deg": -121.4,
+     "foot_l_z_cm": [
+      9.0,
+      29.4
+     ],
+     "foot_r_z_cm": [
+      10.7,
+      27.3
+     ],
+     "hands_ahead_cm_at_start": [
+      47.1,
+      22.6
+     ],
+     "head_from_hips_deg": -1.9,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      6.0,
+      41.4
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "ball_l",
+      -1.2
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_death_right",
+     "pelvis_travel_cm": 217.2,
+     "pelvis_z_cm": [
+      81.8,
+      92.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_patron_Skeleton.SK_Tripo_patron_Skeleton",
+     "speed_mps": 1.974,
+     "toe_under_ankle_cm": [
+      11.6,
+      11.6
+     ]
+    },
+    "hit_back": {
+     "ball_l_z_cm": [
+      -0.3,
+      0.3
+     ],
+     "ball_r_z_cm": [
+      -0.9,
+      -0.1
+     ],
+     "end_head_z_cm": 156.5,
+     "end_lowest_bone": [
+      "ball_r",
+      -0.3
+     ],
+     "end_pelvis_z_cm": 92.2,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      -0.0,
+      0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      11.6,
+      12.6
+     ],
+     "foot_r_z_cm": [
+      11.0,
+      11.5
+     ],
+     "hands_ahead_cm_at_start": [
+      46.8,
+      22.6
+     ],
+     "head_from_hips_deg": 10.4,
+     "keys": 27,
+     "kind": "hit",
+     "lean_deg": [
+      6.0,
+      13.4
+     ],
+     "length_s": 0.867,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      -0.9
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_hit_back",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      86.8,
+      92.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_patron_Skeleton.SK_Tripo_patron_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      11.6,
+      11.6
+     ]
+    },
+    "hit_heavy": {
+     "ball_l_z_cm": [
+      0.1,
+      1.6
+     ],
+     "ball_r_z_cm": [
+      -2.0,
+      -0.2
+     ],
+     "end_head_z_cm": 156.7,
+     "end_lowest_bone": [
+      "ball_r",
+      -0.2
+     ],
+     "end_pelvis_z_cm": 92.4,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      -0.4,
+      0.1
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      10.9,
+      13.5
+     ],
+     "foot_r_z_cm": [
+      10.2,
+      14.2
+     ],
+     "hands_ahead_cm_at_start": [
+      47.1,
+      22.6
+     ],
+     "head_from_hips_deg": 9.4,
+     "keys": 25,
+     "kind": "hit",
+     "lean_deg": [
+      6.0,
+      2.8
+     ],
+     "length_s": 0.8,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      -2.0
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_hit_heavy",
+     "pelvis_travel_cm": 0.4,
+     "pelvis_z_cm": [
+      81.9,
+      92.5
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_patron_Skeleton.SK_Tripo_patron_Skeleton",
+     "speed_mps": 0.005,
+     "toe_under_ankle_cm": [
+      11.6,
+      11.6
+     ]
+    },
+    "hit_light": {
+     "ball_l_z_cm": [
+      0.0,
+      0.4
+     ],
+     "ball_r_z_cm": [
+      -0.8,
+      -0.2
+     ],
+     "end_head_z_cm": 153.6,
+     "end_lowest_bone": [
+      "ball_r",
+      -0.5
+     ],
+     "end_pelvis_z_cm": 90.8,
+     "facing_xy": [
+      -0.449,
+      0.893
+     ],
+     "fall_cm": [
+      0.0,
+      -0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      11.6,
+      13.0
+     ],
+     "foot_r_z_cm": [
+      11.0,
+      12.3
+     ],
+     "hands_ahead_cm_at_start": [
+      53.4,
+      31.1
+     ],
+     "head_from_hips_deg": 1.1,
+     "keys": 22,
+     "kind": "hit",
+     "lean_deg": [
+      11.0,
+      5.8
+     ],
+     "length_s": 0.7,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      -0.8
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_hit_light",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      88.7,
+      90.8
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_patron_Skeleton.SK_Tripo_patron_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      11.6,
+      11.7
+     ]
+    },
+    "hit_medium": {
+     "ball_l_z_cm": [
+      -0.0,
+      0.3
+     ],
+     "ball_r_z_cm": [
+      -0.9,
+      -0.2
+     ],
+     "end_head_z_cm": 156.5,
+     "end_lowest_bone": [
+      "ball_r",
+      -0.3
+     ],
+     "end_pelvis_z_cm": 92.2,
+     "facing_xy": [
+      -0.448,
+      0.894
+     ],
+     "fall_cm": [
+      0.0,
+      -0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      11.5,
+      13.1
+     ],
+     "foot_r_z_cm": [
+      10.6,
+      12.0
+     ],
+     "hands_ahead_cm_at_start": [
+      47.1,
+      22.6
+     ],
+     "head_from_hips_deg": 10.4,
+     "keys": 24,
+     "kind": "hit",
+     "lean_deg": [
+      6.0,
+      2.6
+     ],
+     "length_s": 0.767,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      -0.9
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/patron/A_F100_patron_hit_medium",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      87.9,
+      92.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_patron_Skeleton.SK_Tripo_patron_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      11.6,
+      11.6
+     ]
+    }
+   },
+   "mesh": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_patron"
+  },
+  "radio_woman": {
+   "clips": {
+    "death_back": {
+     "ball_l_z_cm": [
+      0.4,
+      17.1
+     ],
+     "ball_r_z_cm": [
+      2.2,
+      12.7
+     ],
+     "end_head_z_cm": 112.2,
+     "end_lowest_bone": [
+      "RightToe_End",
+      3.2
+     ],
+     "end_pelvis_z_cm": 79.6,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      149.5,
+      -64.5
+     ],
+     "fall_deg": -23.3,
+     "foot_l_z_cm": [
+      10.6,
+      27.2
+     ],
+     "foot_r_z_cm": [
+      10.8,
+      24.9
+     ],
+     "hands_ahead_cm_at_start": [
+      35.6,
+      21.7
+     ],
+     "head_from_hips_deg": 4.2,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      6.3,
+      66.9
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      -1.6
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_death_back",
+     "pelvis_travel_cm": 162.8,
+     "pelvis_z_cm": [
+      75.3,
+      87.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_radio_woman_Skeleton.SK_Tripo_radio_woman_Skeleton",
+     "speed_mps": 1.48,
+     "toe_under_ankle_cm": [
+      8.0,
+      8.0
+     ]
+    },
+    "death_front1": {
+     "ball_l_z_cm": [
+      0.7,
+      12.0
+     ],
+     "ball_r_z_cm": [
+      2.1,
+      11.2
+     ],
+     "end_head_z_cm": 85.3,
+     "end_lowest_bone": [
+      "ball_l",
+      5.4
+     ],
+     "end_pelvis_z_cm": 82.5,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      -111.3,
+      78.2
+     ],
+     "fall_deg": 144.9,
+     "foot_l_z_cm": [
+      5.5,
+      19.9
+     ],
+     "foot_r_z_cm": [
+      7.2,
+      22.4
+     ],
+     "hands_ahead_cm_at_start": [
+      35.6,
+      21.7
+     ],
+     "head_from_hips_deg": -35.8,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      6.3,
+      78.9
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "ball_l",
+      0.7
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_death_front1",
+     "pelvis_travel_cm": 136.0,
+     "pelvis_z_cm": [
+      76.7,
+      87.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_radio_woman_Skeleton.SK_Tripo_radio_woman_Skeleton",
+     "speed_mps": 1.236,
+     "toe_under_ankle_cm": [
+      8.0,
+      8.0
+     ]
+    },
+    "death_front2": {
+     "ball_l_z_cm": [
+      2.7,
+      13.6
+     ],
+     "ball_r_z_cm": [
+      2.8,
+      11.4
+     ],
+     "end_head_z_cm": 88.5,
+     "end_lowest_bone": [
+      "ball_l",
+      4.6
+     ],
+     "end_pelvis_z_cm": 78.5,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      80.3,
+      152.3
+     ],
+     "fall_deg": 62.2,
+     "foot_l_z_cm": [
+      10.1,
+      22.1
+     ],
+     "foot_r_z_cm": [
+      10.8,
+      24.2
+     ],
+     "hands_ahead_cm_at_start": [
+      35.6,
+      21.7
+     ],
+     "head_from_hips_deg": -173.1,
+     "keys": 35,
+     "kind": "death",
+     "lean_deg": [
+      6.3,
+      41.1
+     ],
+     "length_s": 1.133,
+     "lowest_bone_any_frame": [
+      "RightToe_End",
+      0.2
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_death_front2",
+     "pelvis_travel_cm": 172.2,
+     "pelvis_z_cm": [
+      76.6,
+      87.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_radio_woman_Skeleton.SK_Tripo_radio_woman_Skeleton",
+     "speed_mps": 1.519,
+     "toe_under_ankle_cm": [
+      8.0,
+      8.0
+     ]
+    },
+    "death_front3": {
+     "ball_l_z_cm": [
+      2.9,
+      10.2
+     ],
+     "ball_r_z_cm": [
+      2.1,
+      11.9
+     ],
+     "end_head_z_cm": 97.4,
+     "end_lowest_bone": [
+      "ball_l",
+      4.6
+     ],
+     "end_pelvis_z_cm": 82.0,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      -59.9,
+      -152.1
+     ],
+     "fall_deg": -111.5,
+     "foot_l_z_cm": [
+      11.2,
+      24.2
+     ],
+     "foot_r_z_cm": [
+      9.6,
+      24.2
+     ],
+     "hands_ahead_cm_at_start": [
+      35.6,
+      21.7
+     ],
+     "head_from_hips_deg": 82.6,
+     "keys": 29,
+     "kind": "death",
+     "lean_deg": [
+      6.3,
+      32.8
+     ],
+     "length_s": 0.933,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      -0.3
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_death_front3",
+     "pelvis_travel_cm": 163.5,
+     "pelvis_z_cm": [
+      75.9,
+      87.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_radio_woman_Skeleton.SK_Tripo_radio_woman_Skeleton",
+     "speed_mps": 1.752,
+     "toe_under_ankle_cm": [
+      8.0,
+      8.0
+     ]
+    },
+    "death_left": {
+     "ball_l_z_cm": [
+      1.7,
+      14.7
+     ],
+     "ball_r_z_cm": [
+      2.7,
+      14.2
+     ],
+     "end_head_z_cm": 94.5,
+     "end_lowest_bone": [
+      "RightToe_End",
+      3.4
+     ],
+     "end_pelvis_z_cm": 79.7,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      47.0,
+      181.5
+     ],
+     "fall_deg": 75.5,
+     "foot_l_z_cm": [
+      8.8,
+      27.4
+     ],
+     "foot_r_z_cm": [
+      10.8,
+      29.6
+     ],
+     "hands_ahead_cm_at_start": [
+      35.6,
+      21.7
+     ],
+     "head_from_hips_deg": -8.1,
+     "keys": 30,
+     "kind": "death",
+     "lean_deg": [
+      6.3,
+      65.7
+     ],
+     "length_s": 0.967,
+     "lowest_bone_any_frame": [
+      "ball_l",
+      1.7
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_death_left",
+     "pelvis_travel_cm": 187.5,
+     "pelvis_z_cm": [
+      76.6,
+      87.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_radio_woman_Skeleton.SK_Tripo_radio_woman_Skeleton",
+     "speed_mps": 1.94,
+     "toe_under_ankle_cm": [
+      8.0,
+      8.0
+     ]
+    },
+    "death_right": {
+     "ball_l_z_cm": [
+      2.2,
+      17.5
+     ],
+     "ball_r_z_cm": [
+      1.9,
+      13.3
+     ],
+     "end_head_z_cm": 76.6,
+     "end_lowest_bone": [
+      "ball_l",
+      4.0
+     ],
+     "end_pelvis_z_cm": 77.4,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      -106.9,
+      -175.5
+     ],
+     "fall_deg": -121.4,
+     "foot_l_z_cm": [
+      8.7,
+      28.1
+     ],
+     "foot_r_z_cm": [
+      9.6,
+      25.2
+     ],
+     "hands_ahead_cm_at_start": [
+      41.6,
+      21.7
+     ],
+     "head_from_hips_deg": -1.5,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      6.3,
+      43.3
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "RightToe_End",
+      1.6
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_death_right",
+     "pelvis_travel_cm": 205.5,
+     "pelvis_z_cm": [
+      77.4,
+      87.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_radio_woman_Skeleton.SK_Tripo_radio_woman_Skeleton",
+     "speed_mps": 1.868,
+     "toe_under_ankle_cm": [
+      8.0,
+      8.0
+     ]
+    },
+    "hit_back": {
+     "ball_l_z_cm": [
+      2.7,
+      3.3
+     ],
+     "ball_r_z_cm": [
+      2.5,
+      3.0
+     ],
+     "end_head_z_cm": 142.4,
+     "end_lowest_bone": [
+      "RightToe_End",
+      2.7
+     ],
+     "end_pelvis_z_cm": 87.2,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      -0.0,
+      0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      10.9,
+      12.0
+     ],
+     "foot_r_z_cm": [
+      10.4,
+      10.9
+     ],
+     "hands_ahead_cm_at_start": [
+      41.3,
+      21.7
+     ],
+     "head_from_hips_deg": 9.3,
+     "keys": 27,
+     "kind": "hit",
+     "lean_deg": [
+      6.3,
+      14.1
+     ],
+     "length_s": 0.867,
+     "lowest_bone_any_frame": [
+      "RightToe_End",
+      2.0
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_hit_back",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      82.1,
+      87.3
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_radio_woman_Skeleton.SK_Tripo_radio_woman_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      8.0,
+      8.0
+     ]
+    },
+    "hit_heavy": {
+     "ball_l_z_cm": [
+      2.8,
+      4.5
+     ],
+     "ball_r_z_cm": [
+      1.6,
+      2.9
+     ],
+     "end_head_z_cm": 142.6,
+     "end_lowest_bone": [
+      "RightToe_End",
+      2.7
+     ],
+     "end_pelvis_z_cm": 87.4,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      -0.4,
+      0.1
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      9.9,
+      12.5
+     ],
+     "foot_r_z_cm": [
+      9.9,
+      13.7
+     ],
+     "hands_ahead_cm_at_start": [
+      41.6,
+      21.7
+     ],
+     "head_from_hips_deg": 8.2,
+     "keys": 25,
+     "kind": "hit",
+     "lean_deg": [
+      6.3,
+      2.4
+     ],
+     "length_s": 0.8,
+     "lowest_bone_any_frame": [
+      "RightToe_End",
+      1.1
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_hit_heavy",
+     "pelvis_travel_cm": 0.4,
+     "pelvis_z_cm": [
+      77.5,
+      87.6
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_radio_woman_Skeleton.SK_Tripo_radio_woman_Skeleton",
+     "speed_mps": 0.005,
+     "toe_under_ankle_cm": [
+      8.0,
+      8.0
+     ]
+    },
+    "hit_light": {
+     "ball_l_z_cm": [
+      2.8,
+      3.4
+     ],
+     "ball_r_z_cm": [
+      2.4,
+      3.0
+     ],
+     "end_head_z_cm": 139.9,
+     "end_lowest_bone": [
+      "RightToe_End",
+      2.6
+     ],
+     "end_pelvis_z_cm": 85.9,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      0.0,
+      -0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      10.9,
+      12.1
+     ],
+     "foot_r_z_cm": [
+      10.5,
+      11.9
+     ],
+     "hands_ahead_cm_at_start": [
+      48.2,
+      28.5
+     ],
+     "head_from_hips_deg": 1.5,
+     "keys": 22,
+     "kind": "hit",
+     "lean_deg": [
+      11.5,
+      6.2
+     ],
+     "length_s": 0.7,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      1.9
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_hit_light",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      83.9,
+      86.0
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_radio_woman_Skeleton.SK_Tripo_radio_woman_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      8.0,
+      8.0
+     ]
+    },
+    "hit_medium": {
+     "ball_l_z_cm": [
+      2.7,
+      3.2
+     ],
+     "ball_r_z_cm": [
+      2.4,
+      2.9
+     ],
+     "end_head_z_cm": 142.4,
+     "end_lowest_bone": [
+      "RightToe_End",
+      2.7
+     ],
+     "end_pelvis_z_cm": 87.2,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      0.0,
+      -0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      10.8,
+      12.1
+     ],
+     "foot_r_z_cm": [
+      10.0,
+      11.4
+     ],
+     "hands_ahead_cm_at_start": [
+      41.6,
+      21.7
+     ],
+     "head_from_hips_deg": 9.3,
+     "keys": 24,
+     "kind": "hit",
+     "lean_deg": [
+      6.3,
+      2.3
+     ],
+     "length_s": 0.767,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      1.8
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/radio_woman/A_F100_radio_woman_hit_medium",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      83.2,
+      87.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_radio_woman_Skeleton.SK_Tripo_radio_woman_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      8.0,
+      8.0
+     ]
+    }
+   },
+   "mesh": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_radio_woman"
+  },
+  "souvenir_man": {
+   "clips": {
+    "death_back": {
+     "ball_l_z_cm": [
+      2.0,
+      19.6
+     ],
+     "ball_r_z_cm": [
+      4.2,
+      15.8
+     ],
+     "end_head_z_cm": 119.8,
+     "end_lowest_bone": [
+      "RightToe_End",
+      5.9
+     ],
+     "end_pelvis_z_cm": 86.3,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      162.1,
+      -70.0
+     ],
+     "fall_deg": -23.3,
+     "foot_l_z_cm": [
+      13.4,
+      31.3
+     ],
+     "foot_r_z_cm": [
+      13.8,
+      29.1
+     ],
+     "hands_ahead_cm_at_start": [
+      37.3,
+      21.1
+     ],
+     "head_from_hips_deg": 4.1,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      7.1,
+      68.1
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      0.8
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_death_back",
+     "pelvis_travel_cm": 176.6,
+     "pelvis_z_cm": [
+      81.6,
+      94.6
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_souvenir_man_Skeleton.SK_Tripo_souvenir_man_Skeleton",
+     "speed_mps": 1.605,
+     "toe_under_ankle_cm": [
+      9.0,
+      9.0
+     ]
+    },
+    "death_front1": {
+     "ball_l_z_cm": [
+      2.3,
+      14.3
+     ],
+     "ball_r_z_cm": [
+      3.8,
+      13.9
+     ],
+     "end_head_z_cm": 90.6,
+     "end_lowest_bone": [
+      "ball_l",
+      7.2
+     ],
+     "end_pelvis_z_cm": 89.5,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      -120.7,
+      84.8
+     ],
+     "fall_deg": 144.9,
+     "foot_l_z_cm": [
+      8.0,
+      23.6
+     ],
+     "foot_r_z_cm": [
+      9.7,
+      26.5
+     ],
+     "hands_ahead_cm_at_start": [
+      37.3,
+      21.1
+     ],
+     "head_from_hips_deg": -35.4,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      7.1,
+      81.0
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "ball_l",
+      2.3
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_death_front1",
+     "pelvis_travel_cm": 147.5,
+     "pelvis_z_cm": [
+      83.1,
+      94.6
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_souvenir_man_Skeleton.SK_Tripo_souvenir_man_Skeleton",
+     "speed_mps": 1.341,
+     "toe_under_ankle_cm": [
+      9.0,
+      9.0
+     ]
+    },
+    "death_front2": {
+     "ball_l_z_cm": [
+      4.8,
+      15.7
+     ],
+     "ball_r_z_cm": [
+      4.8,
+      13.7
+     ],
+     "end_head_z_cm": 94.3,
+     "end_lowest_bone": [
+      "ball_l",
+      6.3
+     ],
+     "end_pelvis_z_cm": 85.1,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      87.1,
+      165.1
+     ],
+     "fall_deg": 62.2,
+     "foot_l_z_cm": [
+      13.1,
+      26.0
+     ],
+     "foot_r_z_cm": [
+      13.8,
+      28.5
+     ],
+     "hands_ahead_cm_at_start": [
+      37.3,
+      21.1
+     ],
+     "head_from_hips_deg": -173.2,
+     "keys": 35,
+     "kind": "death",
+     "lean_deg": [
+      7.1,
+      42.4
+     ],
+     "length_s": 1.133,
+     "lowest_bone_any_frame": [
+      "RightToe_End",
+      3.0
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_death_front2",
+     "pelvis_travel_cm": 186.7,
+     "pelvis_z_cm": [
+      83.1,
+      94.6
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_souvenir_man_Skeleton.SK_Tripo_souvenir_man_Skeleton",
+     "speed_mps": 1.647,
+     "toe_under_ankle_cm": [
+      9.0,
+      9.0
+     ]
+    },
+    "death_front3": {
+     "ball_l_z_cm": [
+      4.7,
+      13.0
+     ],
+     "ball_r_z_cm": [
+      4.3,
+      14.6
+     ],
+     "end_head_z_cm": 103.8,
+     "end_lowest_bone": [
+      "ball_l",
+      6.3
+     ],
+     "end_pelvis_z_cm": 88.9,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      -65.0,
+      -165.0
+     ],
+     "fall_deg": -111.5,
+     "foot_l_z_cm": [
+      14.2,
+      28.2
+     ],
+     "foot_r_z_cm": [
+      12.8,
+      28.7
+     ],
+     "hands_ahead_cm_at_start": [
+      37.3,
+      21.1
+     ],
+     "head_from_hips_deg": 83.0,
+     "keys": 29,
+     "kind": "death",
+     "lean_deg": [
+      7.1,
+      33.2
+     ],
+     "length_s": 0.933,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      2.0
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_death_front3",
+     "pelvis_travel_cm": 177.3,
+     "pelvis_z_cm": [
+      82.2,
+      94.6
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_souvenir_man_Skeleton.SK_Tripo_souvenir_man_Skeleton",
+     "speed_mps": 1.9,
+     "toe_under_ankle_cm": [
+      9.0,
+      9.0
+     ]
+    },
+    "death_left": {
+     "ball_l_z_cm": [
+      3.5,
+      18.3
+     ],
+     "ball_r_z_cm": [
+      4.7,
+      17.3
+     ],
+     "end_head_z_cm": 100.5,
+     "end_lowest_bone": [
+      "RightToe_End",
+      6.5
+     ],
+     "end_pelvis_z_cm": 86.4,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      51.0,
+      196.8
+     ],
+     "fall_deg": 75.5,
+     "foot_l_z_cm": [
+      11.6,
+      32.1
+     ],
+     "foot_r_z_cm": [
+      13.8,
+      33.6
+     ],
+     "hands_ahead_cm_at_start": [
+      37.3,
+      21.1
+     ],
+     "head_from_hips_deg": -7.6,
+     "keys": 30,
+     "kind": "death",
+     "lean_deg": [
+      7.1,
+      67.3
+     ],
+     "length_s": 0.967,
+     "lowest_bone_any_frame": [
+      "ball_l",
+      3.5
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_death_left",
+     "pelvis_travel_cm": 203.3,
+     "pelvis_z_cm": [
+      83.1,
+      94.6
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_souvenir_man_Skeleton.SK_Tripo_souvenir_man_Skeleton",
+     "speed_mps": 2.103,
+     "toe_under_ankle_cm": [
+      9.0,
+      9.0
+     ]
+    },
+    "death_right": {
+     "ball_l_z_cm": [
+      3.3,
+      20.6
+     ],
+     "ball_r_z_cm": [
+      4.0,
+      15.7
+     ],
+     "end_head_z_cm": 81.5,
+     "end_lowest_bone": [
+      "ball_l",
+      5.4
+     ],
+     "end_pelvis_z_cm": 83.9,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      -115.9,
+      -190.3
+     ],
+     "fall_deg": -121.3,
+     "foot_l_z_cm": [
+      10.9,
+      32.4
+     ],
+     "foot_r_z_cm": [
+      12.8,
+      29.8
+     ],
+     "hands_ahead_cm_at_start": [
+      44.0,
+      21.1
+     ],
+     "head_from_hips_deg": -1.0,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      7.1,
+      44.4
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "ball_l",
+      3.3
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_death_right",
+     "pelvis_travel_cm": 222.8,
+     "pelvis_z_cm": [
+      83.9,
+      94.6
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_souvenir_man_Skeleton.SK_Tripo_souvenir_man_Skeleton",
+     "speed_mps": 2.026,
+     "toe_under_ankle_cm": [
+      9.0,
+      9.0
+     ]
+    },
+    "hit_back": {
+     "ball_l_z_cm": [
+      4.6,
+      5.2
+     ],
+     "ball_r_z_cm": [
+      4.3,
+      5.0
+     ],
+     "end_head_z_cm": 154.6,
+     "end_lowest_bone": [
+      "ball_r",
+      4.8
+     ],
+     "end_pelvis_z_cm": 94.6,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      -0.0,
+      0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      13.8,
+      14.9
+     ],
+     "foot_r_z_cm": [
+      13.4,
+      13.9
+     ],
+     "hands_ahead_cm_at_start": [
+      43.7,
+      21.1
+     ],
+     "head_from_hips_deg": 10.2,
+     "keys": 27,
+     "kind": "hit",
+     "lean_deg": [
+      7.1,
+      14.9
+     ],
+     "length_s": 0.867,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      4.3
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_hit_back",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      89.0,
+      94.6
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_souvenir_man_Skeleton.SK_Tripo_souvenir_man_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      9.0,
+      9.0
+     ]
+    },
+    "hit_heavy": {
+     "ball_l_z_cm": [
+      4.7,
+      6.4
+     ],
+     "ball_r_z_cm": [
+      3.2,
+      4.9
+     ],
+     "end_head_z_cm": 154.7,
+     "end_lowest_bone": [
+      "ball_r",
+      4.8
+     ],
+     "end_pelvis_z_cm": 94.8,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      -0.4,
+      0.1
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      12.8,
+      15.7
+     ],
+     "foot_r_z_cm": [
+      12.7,
+      16.8
+     ],
+     "hands_ahead_cm_at_start": [
+      44.0,
+      21.1
+     ],
+     "head_from_hips_deg": 9.2,
+     "keys": 25,
+     "kind": "hit",
+     "lean_deg": [
+      7.1,
+      2.2
+     ],
+     "length_s": 0.8,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      3.2
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_hit_heavy",
+     "pelvis_travel_cm": 0.4,
+     "pelvis_z_cm": [
+      84.1,
+      95.0
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_souvenir_man_Skeleton.SK_Tripo_souvenir_man_Skeleton",
+     "speed_mps": 0.005,
+     "toe_under_ankle_cm": [
+      9.0,
+      9.0
+     ]
+    },
+    "hit_light": {
+     "ball_l_z_cm": [
+      4.8,
+      5.3
+     ],
+     "ball_r_z_cm": [
+      4.2,
+      5.0
+     ],
+     "end_head_z_cm": 151.5,
+     "end_lowest_bone": [
+      "ball_r",
+      4.6
+     ],
+     "end_pelvis_z_cm": 93.1,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      0.0,
+      -0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      13.9,
+      15.2
+     ],
+     "foot_r_z_cm": [
+      13.4,
+      14.8
+     ],
+     "hands_ahead_cm_at_start": [
+      50.4,
+      29.0
+     ],
+     "head_from_hips_deg": 0.8,
+     "keys": 22,
+     "kind": "hit",
+     "lean_deg": [
+      12.4,
+      6.9
+     ],
+     "length_s": 0.7,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      4.2
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_hit_light",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      91.0,
+      93.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_souvenir_man_Skeleton.SK_Tripo_souvenir_man_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      9.0,
+      9.0
+     ]
+    },
+    "hit_medium": {
+     "ball_l_z_cm": [
+      4.7,
+      5.1
+     ],
+     "ball_r_z_cm": [
+      4.2,
+      4.9
+     ],
+     "end_head_z_cm": 154.6,
+     "end_lowest_bone": [
+      "ball_r",
+      4.8
+     ],
+     "end_pelvis_z_cm": 94.6,
+     "facing_xy": [
+      -0.447,
+      0.894
+     ],
+     "fall_cm": [
+      0.0,
+      -0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      13.7,
+      15.3
+     ],
+     "foot_r_z_cm": [
+      12.9,
+      14.4
+     ],
+     "hands_ahead_cm_at_start": [
+      44.0,
+      21.1
+     ],
+     "head_from_hips_deg": 10.2,
+     "keys": 24,
+     "kind": "hit",
+     "lean_deg": [
+      7.1,
+      1.7
+     ],
+     "length_s": 0.767,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      4.2
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/souvenir_man/A_F100_souvenir_man_hit_medium",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      90.2,
+      94.6
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_souvenir_man_Skeleton.SK_Tripo_souvenir_man_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      9.0,
+      9.0
+     ]
+    }
+   },
+   "mesh": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_souvenir_man"
+  },
+  "waitress": {
+   "clips": {
+    "death_back": {
+     "ball_l_z_cm": [
+      1.1,
+      17.9
+     ],
+     "ball_r_z_cm": [
+      2.3,
+      13.6
+     ],
+     "end_head_z_cm": 115.7,
+     "end_lowest_bone": [
+      "RightToe_End",
+      4.0
+     ],
+     "end_pelvis_z_cm": 82.3,
+     "facing_xy": [
+      -0.449,
+      0.893
+     ],
+     "fall_cm": [
+      154.4,
+      -67.1
+     ],
+     "fall_deg": -23.5,
+     "foot_l_z_cm": [
+      11.6,
+      28.7
+     ],
+     "foot_r_z_cm": [
+      12.0,
+      26.6
+     ],
+     "hands_ahead_cm_at_start": [
+      35.3,
+      21.0
+     ],
+     "head_from_hips_deg": 3.8,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      5.8,
+      64.6
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      0.6
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_death_back",
+     "pelvis_travel_cm": 168.4,
+     "pelvis_z_cm": [
+      77.8,
+      90.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_waitress_Skeleton.SK_Tripo_waitress_Skeleton",
+     "speed_mps": 1.531,
+     "toe_under_ankle_cm": [
+      8.2,
+      9.2
+     ]
+    },
+    "death_front1": {
+     "ball_l_z_cm": [
+      1.6,
+      12.9
+     ],
+     "ball_r_z_cm": [
+      2.0,
+      11.7
+     ],
+     "end_head_z_cm": 91.1,
+     "end_lowest_bone": [
+      "ball_l",
+      6.3
+     ],
+     "end_pelvis_z_cm": 85.3,
+     "facing_xy": [
+      -0.449,
+      0.893
+     ],
+     "fall_cm": [
+      -114.9,
+      81.2
+     ],
+     "fall_deg": 144.8,
+     "foot_l_z_cm": [
+      6.6,
+      21.4
+     ],
+     "foot_r_z_cm": [
+      8.2,
+      24.2
+     ],
+     "hands_ahead_cm_at_start": [
+      35.3,
+      21.0
+     ],
+     "head_from_hips_deg": -36.5,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      5.8,
+      75.6
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "ball_l",
+      1.6
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_death_front1",
+     "pelvis_travel_cm": 140.6,
+     "pelvis_z_cm": [
+      79.3,
+      90.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_waitress_Skeleton.SK_Tripo_waitress_Skeleton",
+     "speed_mps": 1.278,
+     "toe_under_ankle_cm": [
+      8.2,
+      9.2
+     ]
+    },
+    "death_front2": {
+     "ball_l_z_cm": [
+      3.9,
+      14.4
+     ],
+     "ball_r_z_cm": [
+      2.9,
+      11.7
+     ],
+     "end_head_z_cm": 93.7,
+     "end_lowest_bone": [
+      "ball_l",
+      5.3
+     ],
+     "end_pelvis_z_cm": 81.1,
+     "facing_xy": [
+      -0.449,
+      0.893
+     ],
+     "fall_cm": [
+      83.4,
+      157.3
+     ],
+     "fall_deg": 62.1,
+     "foot_l_z_cm": [
+      11.4,
+      23.6
+     ],
+     "foot_r_z_cm": [
+      12.0,
+      25.9
+     ],
+     "hands_ahead_cm_at_start": [
+      35.3,
+      21.0
+     ],
+     "head_from_hips_deg": -173.8,
+     "keys": 35,
+     "kind": "death",
+     "lean_deg": [
+      5.8,
+      39.1
+     ],
+     "length_s": 1.133,
+     "lowest_bone_any_frame": [
+      "RightToe_End",
+      1.4
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_death_front2",
+     "pelvis_travel_cm": 178.0,
+     "pelvis_z_cm": [
+      79.2,
+      90.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_waitress_Skeleton.SK_Tripo_waitress_Skeleton",
+     "speed_mps": 1.571,
+     "toe_under_ankle_cm": [
+      8.2,
+      9.2
+     ]
+    },
+    "death_front3": {
+     "ball_l_z_cm": [
+      3.9,
+      11.6
+     ],
+     "ball_r_z_cm": [
+      2.3,
+      12.2
+     ],
+     "end_head_z_cm": 102.3,
+     "end_lowest_bone": [
+      "ball_l",
+      5.4
+     ],
+     "end_pelvis_z_cm": 84.7,
+     "facing_xy": [
+      -0.449,
+      0.893
+     ],
+     "fall_cm": [
+      -62.4,
+      -157.2
+     ],
+     "fall_deg": -111.6,
+     "foot_l_z_cm": [
+      12.4,
+      25.7
+     ],
+     "foot_r_z_cm": [
+      11.0,
+      26.1
+     ],
+     "hands_ahead_cm_at_start": [
+      35.3,
+      21.0
+     ],
+     "head_from_hips_deg": 81.4,
+     "keys": 29,
+     "kind": "death",
+     "lean_deg": [
+      5.8,
+      30.8
+     ],
+     "length_s": 0.933,
+     "lowest_bone_any_frame": [
+      "LeftToe_End",
+      2.0
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_death_front3",
+     "pelvis_travel_cm": 169.1,
+     "pelvis_z_cm": [
+      78.4,
+      90.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_waitress_Skeleton.SK_Tripo_waitress_Skeleton",
+     "speed_mps": 1.812,
+     "toe_under_ankle_cm": [
+      8.2,
+      9.2
+     ]
+    },
+    "death_left": {
+     "ball_l_z_cm": [
+      2.6,
+      16.5
+     ],
+     "ball_r_z_cm": [
+      2.8,
+      15.0
+     ],
+     "end_head_z_cm": 99.1,
+     "end_lowest_bone": [
+      "RightToe_End",
+      4.4
+     ],
+     "end_pelvis_z_cm": 82.4,
+     "facing_xy": [
+      -0.449,
+      0.893
+     ],
+     "fall_cm": [
+      49.1,
+      187.5
+     ],
+     "fall_deg": 75.3,
+     "foot_l_z_cm": [
+      9.9,
+      29.3
+     ],
+     "foot_r_z_cm": [
+      12.0,
+      30.9
+     ],
+     "hands_ahead_cm_at_start": [
+      35.3,
+      21.0
+     ],
+     "head_from_hips_deg": -9.3,
+     "keys": 30,
+     "kind": "death",
+     "lean_deg": [
+      5.8,
+      62.7
+     ],
+     "length_s": 0.967,
+     "lowest_bone_any_frame": [
+      "ball_l",
+      2.6
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_death_left",
+     "pelvis_travel_cm": 193.9,
+     "pelvis_z_cm": [
+      79.2,
+      90.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_waitress_Skeleton.SK_Tripo_waitress_Skeleton",
+     "speed_mps": 2.005,
+     "toe_under_ankle_cm": [
+      8.2,
+      9.2
+     ]
+    },
+    "death_right": {
+     "ball_l_z_cm": [
+      2.8,
+      18.8
+     ],
+     "ball_r_z_cm": [
+      2.0,
+      13.5
+     ],
+     "end_head_z_cm": 82.7,
+     "end_lowest_bone": [
+      "ball_l",
+      4.5
+     ],
+     "end_pelvis_z_cm": 80.0,
+     "facing_xy": [
+      -0.449,
+      0.893
+     ],
+     "fall_cm": [
+      -111.0,
+      -181.2
+     ],
+     "fall_deg": -121.5,
+     "foot_l_z_cm": [
+      9.7,
+      29.8
+     ],
+     "foot_r_z_cm": [
+      10.9,
+      27.1
+     ],
+     "hands_ahead_cm_at_start": [
+      41.1,
+      21.0
+     ],
+     "head_from_hips_deg": -2.3,
+     "keys": 34,
+     "kind": "death",
+     "lean_deg": [
+      5.8,
+      40.6
+     ],
+     "length_s": 1.1,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      2.0
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_death_right",
+     "pelvis_travel_cm": 212.5,
+     "pelvis_z_cm": [
+      80.0,
+      90.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_waitress_Skeleton.SK_Tripo_waitress_Skeleton",
+     "speed_mps": 1.932,
+     "toe_under_ankle_cm": [
+      8.2,
+      9.2
+     ]
+    },
+    "hit_back": {
+     "ball_l_z_cm": [
+      3.7,
+      4.2
+     ],
+     "ball_r_z_cm": [
+      2.4,
+      3.0
+     ],
+     "end_head_z_cm": 144.2,
+     "end_lowest_bone": [
+      "ball_r",
+      2.9
+     ],
+     "end_pelvis_z_cm": 90.2,
+     "facing_xy": [
+      -0.449,
+      0.893
+     ],
+     "fall_cm": [
+      -0.0,
+      0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      12.1,
+      13.1
+     ],
+     "foot_r_z_cm": [
+      11.6,
+      12.1
+     ],
+     "hands_ahead_cm_at_start": [
+      40.8,
+      21.0
+     ],
+     "head_from_hips_deg": 10.4,
+     "keys": 27,
+     "kind": "hit",
+     "lean_deg": [
+      5.8,
+      12.9
+     ],
+     "length_s": 0.867,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      2.4
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_hit_back",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      84.9,
+      90.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_waitress_Skeleton.SK_Tripo_waitress_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      8.2,
+      9.2
+     ]
+    },
+    "hit_heavy": {
+     "ball_l_z_cm": [
+      3.9,
+      5.5
+     ],
+     "ball_r_z_cm": [
+      1.3,
+      3.0
+     ],
+     "end_head_z_cm": 144.4,
+     "end_lowest_bone": [
+      "ball_r",
+      2.9
+     ],
+     "end_pelvis_z_cm": 90.4,
+     "facing_xy": [
+      -0.449,
+      0.893
+     ],
+     "fall_cm": [
+      -0.4,
+      0.1
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      11.2,
+      13.9
+     ],
+     "foot_r_z_cm": [
+      10.9,
+      14.8
+     ],
+     "hands_ahead_cm_at_start": [
+      41.1,
+      21.0
+     ],
+     "head_from_hips_deg": 9.4,
+     "keys": 25,
+     "kind": "hit",
+     "lean_deg": [
+      5.8,
+      2.7
+     ],
+     "length_s": 0.8,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      1.3
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_hit_heavy",
+     "pelvis_travel_cm": 0.4,
+     "pelvis_z_cm": [
+      80.1,
+      90.5
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_waitress_Skeleton.SK_Tripo_waitress_Skeleton",
+     "speed_mps": 0.005,
+     "toe_under_ankle_cm": [
+      8.2,
+      9.2
+     ]
+    },
+    "hit_light": {
+     "ball_l_z_cm": [
+      3.9,
+      4.4
+     ],
+     "ball_r_z_cm": [
+      2.3,
+      3.0
+     ],
+     "end_head_z_cm": 141.8,
+     "end_lowest_bone": [
+      "ball_r",
+      2.7
+     ],
+     "end_pelvis_z_cm": 88.8,
+     "facing_xy": [
+      -0.45,
+      0.893
+     ],
+     "fall_cm": [
+      0.0,
+      -0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      12.1,
+      13.4
+     ],
+     "foot_r_z_cm": [
+      11.7,
+      13.0
+     ],
+     "hands_ahead_cm_at_start": [
+      47.1,
+      27.3
+     ],
+     "head_from_hips_deg": 0.5,
+     "keys": 22,
+     "kind": "hit",
+     "lean_deg": [
+      10.7,
+      5.5
+     ],
+     "length_s": 0.7,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      2.3
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_hit_light",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      86.8,
+      88.9
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_waitress_Skeleton.SK_Tripo_waitress_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      8.2,
+      9.2
+     ]
+    },
+    "hit_medium": {
+     "ball_l_z_cm": [
+      3.8,
+      4.2
+     ],
+     "ball_r_z_cm": [
+      2.3,
+      2.9
+     ],
+     "end_head_z_cm": 144.2,
+     "end_lowest_bone": [
+      "ball_r",
+      2.9
+     ],
+     "end_pelvis_z_cm": 90.2,
+     "facing_xy": [
+      -0.449,
+      0.893
+     ],
+     "fall_cm": [
+      0.0,
+      -0.0
+     ],
+     "fall_deg": null,
+     "foot_l_z_cm": [
+      12.0,
+      13.5
+     ],
+     "foot_r_z_cm": [
+      11.2,
+      12.6
+     ],
+     "hands_ahead_cm_at_start": [
+      41.1,
+      21.0
+     ],
+     "head_from_hips_deg": 10.4,
+     "keys": 24,
+     "kind": "hit",
+     "lean_deg": [
+      5.8,
+      2.7
+     ],
+     "length_s": 0.767,
+     "lowest_bone_any_frame": [
+      "ball_r",
+      2.3
+     ],
+     "path": "/Game/Licensed/Free100/Retargeted/waitress/A_F100_waitress_hit_medium",
+     "pelvis_travel_cm": 0.0,
+     "pelvis_z_cm": [
+      86.0,
+      90.2
+     ],
+     "skeleton": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_waitress_Skeleton.SK_Tripo_waitress_Skeleton",
+     "speed_mps": 0.0,
+     "toe_under_ankle_cm": [
+      8.2,
+      9.2
+     ]
+    }
+   },
+   "mesh": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_waitress"
+  }
+ },
+ "warnings": [
+  "nora death_back: a bone centre under the floor (['RightToe_End', -2.1] at the end, ['LeftToe_End', -7.3] at worst)",
+  "nora death_front3: a bone centre under the floor (['LeftToe_End', -1.7] at the end, ['LeftToe_End', -7.4] at worst)",
+  "nora death_right: a bone centre under the floor (['LeftToe_End', -2.8] at the end, ['LeftToe_End', -5.5] at worst)"
+ ]
+}

@@ -1,4 +1,5 @@
 #include "S47MidnightLink.h"
+#include "S47MidnightStaffRoom.h" // STAFF ROOM
 #include "S47MidnightBackrooms.h"
 
 #include "S47Flow.h"
@@ -302,6 +303,7 @@ void FS47MidnightLink::ApplyFloorSnapshot()
 	FS47MidnightStation::FShopperView Shopper={S47J::Int(D.View,TEXT("shopper")),S47J::Int(D.View,TEXT("rig")),S47J::Int(D.View,TEXT("phase")),
 		{S47J::Num(D.View,TEXT("sx")),S47J::Num(D.View,TEXT("sz"))},S47J::Num(D.View,TEXT("syaw")),false,{}};
 	Shopper.Carrying=S47J::Bool(D.View,TEXT("carrying"));
+	Shopper.Look=S47J::Int(D.View,TEXT("look"),INDEX_NONE); // LOCALS40: missing (an older host) = the body only
 	for (const FString& Sku:S47J::Strs(D.View,TEXT("carryBag")))
 	{
 		int32 ProductId;
@@ -512,6 +514,7 @@ void FS47MidnightLink::FloorUse()
 	}
 	if(S->Station->TeamHunt()) return;
 	const int32 Fixture=S->Station->WashFixtureAt(D.M->Player->EyeUE(),D.M->Player->ForwardUE());
+	if(Fixture>=S47MidnightStaffRoom::SpotBase) { S47MidnightStaffRoom::OpenSpot(D.M,Fixture); return; } // STAFF ROOM: the guest reads the staff room's notes on its own screen
 	if(Fixture!=INDEX_NONE && !ShiftKey.IsEmpty())
 	{
 		SendPose();
@@ -598,6 +601,7 @@ FString FS47MidnightLink::Snapshot() const
 			for (ES47Product Product:Shopper.Bag) Bag.Add(FString::FromInt(S47Products::Encode(Product)));
 			S47J::Set(O,TEXT("carryBag"),Bag);
 		} S47J::Set(O,TEXT("rig"),Shopper.Role); S47J::Set(O,TEXT("phase"),Shopper.Phase);
+		S47J::Set(O,TEXT("look"),Shopper.Look); // LOCALS40
 		S47J::Set(O,TEXT("sx"),Shopper.Position.X); S47J::Set(O,TEXT("sz"),Shopper.Position.Y); S47J::Set(O,TEXT("syaw"),Shopper.Heading);
 		S47J::Set(O,TEXT("power"),!S->Station->ShopPowerOut());
 		S47J::Set(O,TEXT("washroomDoors"),S->Station->WashroomDoors());
@@ -711,10 +715,12 @@ void FS47MidnightLink::ProcessCommand(const FString& Line)
 		}
 		return;
 	}
-	if(Parts[2].Len()!=1 || Parts[2][0]<'0' || Parts[2][0]>'9') return;
-	const int32 Index=Parts[2][0]-'0';
+	// LOCALS40: an index of up to forty accounts (two digits), checked against tonight's county index.
+	int32 Index=INDEX_NONE;
+	if(Parts[2].Len()<1 || Parts[2].Len()>2 || !FDefaultValueHelper::ParseInt(Parts[2],Index) || Index<0) return;
 	if(Parts[0]==TEXT("FILE"))
 	{
+		if(Index>=FS47MidnightCounter::FindAccounts(FString()).Num()) return;
 		D.OpenFile=S->Counter->AccountFile(Index); D.OpenFileTicket=Active; D.FileIndex=Index;
 	}
 	else if(Parts[0]==TEXT("NOTE") && Index<UE_ARRAY_COUNT(Notes) && D.OpenFileTicket==Active && !D.OpenFile.IsEmpty())
@@ -908,13 +914,23 @@ void FS47MidnightLink::ShowGuest(bool Index)
 		if(Index)
 		{
 			TArray<FW> Left,Right;
-			for(int32 Account:FS47MidnightCounter::FindAccounts(TEXT("")))
+			const TArray<int32> Found=FS47MidnightCounter::FindAccounts(TEXT(""));
+			int32 Slot=0;
+			for(int32 Account:S47MidnightLocals40::Page(Found,S47MidnightLocals40::GuestPage())) // LOCALS40: ten a page past ten
 			{
-				(Account%2 ? Right : Left).Add(Button(FS47MidnightCounter::AccountLabel(Account),[Weak,Account]{
+				(Slot++%2 ? Right : Left).Add(Button(FS47MidnightCounter::AccountLabel(Account),[Weak,Account]{
 					if(auto L=Weak.Pin()) { L->SendRequest(TEXT("FILE"),FString::FromInt(Account)); L->ShowGuest(); }
 				},false,Active));
 			}
 			Rows.Add(Two(Col(Left),Col(Right)));
+			if(Found.Num()>S47MidnightLocals40::PageSize) // LOCALS40
+			{
+				const int32 Pages=(Found.Num()+S47MidnightLocals40::PageSize-1)/S47MidnightLocals40::PageSize;
+				Rows.Add(Two(Button(FString::Printf(TEXT("Previous page   (%d of %d)"),S47MidnightLocals40::GuestPage()+1,Pages),[Weak]{
+					if(auto L=Weak.Pin()) { S47MidnightLocals40::GuestPage()=FMath::Max(0,S47MidnightLocals40::GuestPage()-1); L->ShowGuest(true); } },false,Active),
+					Button(TEXT("Next page"),[Weak,Pages]{
+					if(auto L=Weak.Pin()) { S47MidnightLocals40::GuestPage()=FMath::Min(Pages-1,S47MidnightLocals40::GuestPage()+1); L->ShowGuest(true); } },false,Active)));
+			}
 			Rows.Add(Button(TEXT("Back to driver"),[Weak]{ if(auto L=Weak.Pin()) L->ShowGuest(); }));
 		}
 		else
@@ -1090,8 +1106,11 @@ void FS47MidnightLink::TestTick(US47Main* M)
 			// s47.caliche.WholeShop: the county pair test keeps the d312 shop of three grocery rows; set before the shift is built.
 			if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(0);
 			// S1 TrueForm, S2 GORE, S4 TRAFFIC, S5 Restless, S6 Glimpses and S3 Odd: written before them; all held at 0 (the walk-out, the pavement
-			// hunter, no blood or charge, customers on foot who wait, no figures and the hunt's own start).
-			for(const TCHAR* Off:{TEXT("s47.caliche.TrueForm"),TEXT("s47.caliche.Gore"),TEXT("s47.caliche.Traffic"),TEXT("s47.caliche.Restless"),TEXT("s47.caliche.Glimpses"),TEXT("s47.caliche.OddVisitors")}) if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Off)) Switch->Set(0);
+			// hunter, no blood or charge, customers on foot who wait, no figures and the hunt's own start; LOCALS40: D319's eight locals).
+			// D320: DEATHANIM (a shot figure vanishes as in D319) and PLAY-1208's eight (doors, prompts, island, mop, eyes, cars, bodies) too.
+			for(const TCHAR* Off:{TEXT("s47.caliche.TrueForm"),TEXT("s47.caliche.Gore"),TEXT("s47.caliche.Traffic"),TEXT("s47.caliche.Restless"),TEXT("s47.caliche.Glimpses"),TEXT("s47.caliche.OddVisitors"),TEXT("s47.caliche.Locals40"),
+				TEXT("s47.caliche.DeathAnims"),TEXT("s47.caliche.EasyUse"),TEXT("s47.caliche.IslandWalk"),TEXT("s47.caliche.MopWater"),TEXT("s47.caliche.EyesOnHead"),TEXT("s47.caliche.CleanFirstNight"),
+				TEXT("s47.caliche.TowFee"),TEXT("s47.caliche.CarryBodies"),TEXT("s47.caliche.RealCarSounds")}) if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Off)) Switch->Set(0);
 			if(!M->Flow->SelectMidnightFromTitleForTest()) return;
 		}
 		else if(!M->Flow->SelectCountyDeskFromTitleForTest()) return;
