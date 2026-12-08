@@ -31,6 +31,13 @@ def main():
     R.check('goods source directory', SRC.is_dir(), str(SRC))
     rows = json.loads((HERE / 'materials.json').read_text())
     mat = {row['name']: R.material(row, DEST + '/Materials', SRC) for row in rows}['M_CalicheLift_Goods']
+    # the units are drawn as instanced static meshes (S47CalicheLift FGoodsDrawer): without the usage flag a packaged game draws
+    # the default material, and they stand black on the shelves (first pictures 8 Dec)
+    base = mat.get_base_material() if hasattr(mat, 'get_base_material') else mat
+    base.set_editor_property('used_with_instanced_static_meshes', True)
+    unreal.MaterialEditingLibrary.recompile_material(base)
+    R.check('goods material usable on instances', base.get_editor_property('used_with_instanced_static_meshes'))
+    R.check('goods material saved', unreal.EditorAssetLibrary.save_loaded_asset(base))
     done = []
     for row in CFG['units'] + CFG['cartons']:
         name = row['mesh']
