@@ -1,4 +1,5 @@
 #include "S47FreeformJourneyTest.h"
+#include "S47OneStation.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47FreeformWorld.h"
@@ -34,7 +35,8 @@ void FS47FreeformJourneyTest::PlaceAt(const FString& Id,double Offset)
  if(Id==TEXT("ff:shop")||(Id==TEXT("ff:parcel")&&M->Freeform->Field->ParcelStage()==1))
  {
   // Explicit workstation approach fixture: customer side of the real indoor counter.
-  M->Player->Place(7981.8,2068.8,0);return;
+  // (ONE-STATION: the parcel on the counter's long run is 2.9 m from here; 7981.0 is the till's customer spot, within reach of both)
+  M->Player->Place(Id==TEXT("ff:parcel")&&S47OneStation::Wants(S47OneStation::EPart::Fixtures)?7981.0:7981.8,2068.8,0);return;
  }
  if(Id==TEXT("ff:bench")||Id==TEXT("ff:sample")){const FVector S=M->Freeform->Field->StandPoint(Id);M->Player->Place(S.X,S.Z,0);return;}
  const bool RoadFront=Id==TEXT("ff:shop")||(Id==TEXT("ff:parcel")&&M->Web->Area()!=TEXT("saro"));

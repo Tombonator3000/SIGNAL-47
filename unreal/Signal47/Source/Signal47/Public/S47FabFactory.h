@@ -54,5 +54,7 @@ namespace S47FabFactory
  // GENERATOR-20261120: while the FAB set stands (built and shown), the top of its stack (Exhaust) and, when its disconnect is on the
  // annex wall, the place for that panel's pilot lamp on its door, in three.js metres. False while the old housing stands.
  bool GeneratorPoints(US47Main* M, FVector& Exhaust, FVector& DisconnectLamp, bool& bDisconnect);
+ // ONE-STATION-20261208: each town piece's walk box (three x, z) where it is built (the rear yard's moved ones at their new spots)
+ void ForEachTownBlock(TFunctionRef<void(const TCHAR* Id, double MinX, double MaxX, double MinZ, double MaxZ)> Visit);
  bool SelfTest(TArray<FString>& Lines);
 }

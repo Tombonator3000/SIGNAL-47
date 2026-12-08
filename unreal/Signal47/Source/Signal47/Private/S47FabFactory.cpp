@@ -1,4 +1,5 @@
 #include "S47FabFactory.h"
+#include "S47OneStation.h"
 #include "S47Main.h"
 #include "S47Three.h"
 #include "S47Walker.h"
@@ -551,18 +552,22 @@ namespace S47FabFactoryLocal
   for (const FTownPiece& P : TownPieces)
   {
    double Y = P.Y;
+   // ONE-STATION-20261208 (s47.look.OneStation.Rear): the five pieces that stood behind the old west wall, inside the back rooms since
+   // they were built, out in the rear yard; every other piece (and the switch at 0) where the table has it
+   double PX = P.X, PZ = P.Z;
+   if (S47OneStation::RearSpot(P.Id, PX, PZ)) UE_LOG(LogS47FabFactory, Display, TEXT("S47: fab factory: %s to the rear yard at (%.2f, %.2f), out of the back rooms (s47.look.OneStation.Rear)"), P.Id, PX, PZ);
    bool bHit = false;
    // (20 November: the terrain function stood two drums 2 m over the drawn ground behind the gas station and the radio station)
-   if (P.Stand == EStand::Ground) { const double Terrain = TownGround(W, P.X, P.Z); Y = RayDown(W, T.Pieces, P.X, P.Z, Terrain, 1.0, 6.0, 5.0, bHit); ++T.Grounds; T.GroundsHit += bHit ? 1 : 0;
+   if (P.Stand == EStand::Ground) { const double Terrain = TownGround(W, PX, PZ); Y = RayDown(W, T.Pieces, PX, PZ, Terrain, 1.0, 6.0, 5.0, bHit); ++T.Grounds; T.GroundsHit += bHit ? 1 : 0;
     if (FMath::Abs(Y - Terrain) > .1) UE_LOG(LogS47FabFactory, Display, TEXT("S47: fab factory: %s stands on the drawn ground at %.2f, the terrain says %.2f"), P.Id, Y, Terrain); }
-   else if (P.Stand == EStand::Roof) { Y = RayDown(W, T.Pieces, P.X, P.Z, P.Y, 2.5, 1.5, 1.2, bHit); ++T.Roofs; T.RoofsHit += bHit ? 1 : 0; }
-   if (!PlaceTurned(W, T.Pieces, Group, FString::Printf(TEXT("FabTown_%s"), P.Id).Replace(TEXT(":"), TEXT("_")), P.Mesh, FVector(P.X, Y, P.Z), FRotator(P.Pitch, P.Yaw, 0), P.Scale)) continue;
+   else if (P.Stand == EStand::Roof) { Y = RayDown(W, T.Pieces, PX, PZ, P.Y, 2.5, 1.5, 1.2, bHit); ++T.Roofs; T.RoofsHit += bHit ? 1 : 0; }
+   if (!PlaceTurned(W, T.Pieces, Group, FString::Printf(TEXT("FabTown_%s"), P.Id).Replace(TEXT(":"), TEXT("_")), P.Mesh, FVector(PX, Y, PZ), FRotator(P.Pitch, P.Yaw, 0), P.Scale)) continue;
    if (P.HalfX > 0)
    {
-    FS47Rect R; R.MinX = P.X - P.HalfX; R.MaxX = P.X + P.HalfX; R.MinZ = P.Z - P.HalfZ; R.MaxZ = P.Z + P.HalfZ; R.Id = FString(TEXT("fab:town:")) + P.Id; R.bEnabled = false;
+    FS47Rect R; R.MinX = PX - P.HalfX; R.MaxX = PX + P.HalfX; R.MinZ = PZ - P.HalfZ; R.MaxZ = PZ + P.HalfZ; R.Id = FString(TEXT("fab:town:")) + P.Id; R.bEnabled = false;
     for (const TCHAR* Area : { TEXT("road"), TEXT("diner") }) W->CollidersMutable(Area).Add(R);
    }
-   if (P.bTruck) { FObst O; O.O = FS47Obstacle::Circle(P.X, P.Z, FMath::Max(P.HalfX, P.HalfZ) + .1); T.Obstacles.Add(O); }
+   if (P.bTruck) { FObst O; O.O = FS47Obstacle::Circle(PX, PZ, FMath::Max(P.HalfX, P.HalfZ) + .1); T.Obstacles.Add(O); }
   }
   const FS47WebNode* G = W->Node(Group);
   for (const FTownDecal& D : TownDecals)
@@ -839,6 +844,17 @@ namespace S47FabFactory
   return true;
  }
 
+ // ONE-STATION-20261208 (S47OneStation's self-test): the walk boxes as BuildTown makes them
+ void ForEachTownBlock(TFunctionRef<void(const TCHAR* Id, double MinX, double MaxX, double MinZ, double MaxZ)> Visit)
+ {
+  for (const S47FabFactoryLocal::FTownPiece& P : S47FabFactoryLocal::TownPieces)
+  {
+   if (P.HalfX <= 0) continue;
+   double PX = P.X, PZ = P.Z;
+   S47OneStation::RearSpot(P.Id, PX, PZ);
+   Visit(P.Id, PX - P.HalfX, PX + P.HalfX, PZ - P.HalfZ, PZ + P.HalfZ);
+  }
+ }
  bool SelfTest(TArray<FString>& Lines)
  {
   // The tables: every garage piece inside the garage, off the roll-up door's opening and the partition's doorways; drums on distinct dishes.

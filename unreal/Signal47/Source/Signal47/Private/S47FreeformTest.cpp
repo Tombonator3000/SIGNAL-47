@@ -1,4 +1,5 @@
 #include "S47FreeformTest.h"
+#include "S47OneStation.h"
 #include "S47SmallHints.h"
 #include "S47CalicheLift.h"
 #include "S47CaseFieldTest.h"
@@ -1094,8 +1095,11 @@ void FS47FreeformTest::Step(double Dt)
      if(const auto* Mesh=Cast<UStaticMeshComponent>(Node->Comp.Get()))Station=Mesh->GetStaticMesh();
      break;
     }
-   if(!Check(Station && S47CalicheLift::IsStationNamed(Station->GetName(),TEXT("SM_CalicheBackyard_NoRegularPump")) && F.Field->TripoPumpLoaded(), // (MODEL-LIFT: or its stripped _Lift variant)
-       TEXT("SARO visits the same Caliche rear-build mesh with its regular pump")))return;
+   // ONE-STATION-20261208 (s47.look.GasModels.RegularPump): the Tripo pump on the trimmed station, or (1, the default) the station's own
+   // modelled REGULAR pump on the rear build every mode opens
+   const bool bTripo=S47OneStation::FreeformTripo();
+   if(!Check(Station && S47CalicheLift::IsStationNamed(Station->GetName(),bTripo?TEXT("SM_CalicheBackyard_NoRegularPump"):TEXT("SM_CalicheBackyard")) && F.Field->TripoPumpLoaded()==bTripo, // (MODEL-LIFT: or its stripped _Lift variant)
+       bTripo?TEXT("SARO visits the same Caliche rear-build mesh with its regular pump"):TEXT("SARO visits the same Caliche rear-build mesh with the modelled REGULAR pump of every mode")))return;
    FVector Stand,Target;
    FS47MidnightBackrooms::Anchor(TEXT("BackCustomerEntry"),Stand,Target);
    Place(Stand);Aim(Target);Go(87014,.4);return;
@@ -1177,7 +1181,7 @@ void FS47FreeformTest::Step(double Dt)
   {
    if(M->World->bBusy)return;
    if(!Check(F.Field->ParcelStage()==1&&Contents()&&StockUnchanged()&&F.Budget()==ShopCash-35&&F.Field->DeliveredParcels()==ShopDelivered&&F.Field->CargoDeliveries()==ShopCargo,TEXT("disk Continue before pickup retains the complete paid counter basket without charge, stock or delivery credit")))return;
-   F.Director->Stop();M->UI->Close(true);const FVector Parcel=F.Field->InteractionPoint(TEXT("ff:parcel"));Place(FVector(7981.8,0,2068.8));Aim(Parcel);Go(87051,.3);return;
+   F.Director->Stop();M->UI->Close(true);const FVector Parcel=F.Field->InteractionPoint(TEXT("ff:parcel"));Place(FVector(S47OneStation::Wants(S47OneStation::EPart::Fixtures)?7981.0:7981.8,0,2068.8)); /* ONE-STATION: within reach of the parcel on the long run */Aim(Parcel);Go(87051,.3);return;
   }
   if(Stage==87051)
   {

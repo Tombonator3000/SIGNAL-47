@@ -1,4 +1,5 @@
 #include "S47StationSurfaces.h"
+#include "S47OneStation.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
@@ -304,7 +305,7 @@ void FS47StationSurfaces::Apply(UStaticMeshComponent* Station, const FK& K)
 void FS47StationSurfaces::Step()
 {
 	if (!M) return;
-	const bool bFree = M->IsFreeform() || M->Midnight.IsValid();
+	const bool bFree = S47OneStation::LookDrawn(M); // ONE-STATION-20261208 (s47.look.OneStation.Gate): every mode; 0 Freeform or the Night Shift, as before
 	UStaticMeshComponent* Station = AS47Props::PlacedMesh(SSS::StationId());
 	if (!Station) return;
 	if (!bRead)
