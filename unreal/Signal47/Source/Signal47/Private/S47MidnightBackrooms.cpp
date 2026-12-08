@@ -116,7 +116,7 @@ UStaticMeshComponent* FS47MidnightBackrooms::Box(FVector At,FVector Size,const T
 	C->SetWorldScale3D(FVector(Size.X,Size.Z,Size.Y));
 	C->SetWorldLocation(S47Three::ToUE(At));
 	if(Solid) Traceable(C); else C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	NightSurface(C,At,Size,Material); // BACKROOMS-3A: tiled at the station's span while .Backroom shows
+	DressSurface(C,At,Size,Material); // BACKROOMS-3A: tiled at the station's span while .Backroom shows
 	return C;
 }
 void FS47MidnightBackrooms::Block(double X0,double X1,double Z0,double Z1,const FString& Id)
@@ -212,7 +212,7 @@ void FS47MidnightBackrooms::AddTube(ERoom Room,FVector At,double Reach,float Lum
 	Circuits[Room].Lenses.Add(Lens);
 	auto* Lamp=Light(At.X,At.Z,At.Y,Reach,Lumens);
 	Circuits[Room].Lamps.Add(Lamp);
-	NightTube(Room,At,Reach,Housing,Lens,Lamp);
+	DressTube(Room,At,Reach,Housing,Lens,Lamp);
 }
 void FS47MidnightBackrooms::OriginalTubes()
 {
@@ -1061,7 +1061,7 @@ void FS47MidnightBackrooms::BuildRear()
 	Dress3A(DoorBox);
 }
 
-// ---------- BACKROOMS-3A (S47MidnightDressing): Night Shift only, swapped live with d319's parts by s47.look.GasModels.Backroom ----------
+// ---------- BACKROOMS-3A (S47MidnightDressing): every mode, swapped live with d319's parts by s47.look.GasModels.Backroom ----------
 UStaticMeshComponent* FS47MidnightBackrooms::PlaceItems(const TCHAR* Prefix,int32 Group,int32& Made)
 {
 	namespace SD=S47MidnightDressing;
@@ -1104,7 +1104,7 @@ UStaticMeshComponent* FS47MidnightBackrooms::PlaceItems(const TCHAR* Prefix,int3
 	}
 	return Key;
 }
-void FS47MidnightBackrooms::NightTube(ERoom Room,const FVector& At,double Reach,UStaticMeshComponent* OldBox,UStaticMeshComponent* OldLens,UPointLightComponent* OldLight)
+void FS47MidnightBackrooms::DressTube(ERoom Room,const FVector& At,double Reach,UStaticMeshComponent* OldBox,UStaticMeshComponent* OldLens,UPointLightComponent* OldLight)
 {
 	// The room's floor (three metres) and tubes: its light at the shop's own density (S47MidnightDressing::RoomLumens)
 	double FloorM2=0.;
@@ -1163,7 +1163,7 @@ void FS47MidnightBackrooms::NightTube(ERoom Room,const FVector& At,double Reach,
 	// (tube_fixture.json lamp_in_fixture_m: 3.5 cm either side of the channel's middle, 7.5 cm under the ceiling)
 	for(double Side:{-3.5,3.5}) Circuits[Room].Lenses.Add(Make(Lamp,FVector(0.,Side,-7.5),false));
 }
-void FS47MidnightBackrooms::NightSurface(UStaticMeshComponent* C,const FVector& At,const FVector& Size,const TCHAR* Material)
+void FS47MidnightBackrooms::DressSurface(UStaticMeshComponent* C,const FVector& At,const FVector& Size,const TCHAR* Material)
 {
 	const double Span=S47MidnightDressing::TileSpan(Material);
 	if(!C || Span<=0. || FMath::Max3(Size.X,Size.Y,Size.Z)<1.) return;

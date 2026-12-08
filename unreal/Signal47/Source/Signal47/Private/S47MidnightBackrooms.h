@@ -143,7 +143,7 @@ private:
 	TMap<FName,bool> TiledMaterials;
 	TWeakObjectPtr<UPointLightComponent> ReceivingLampNew;
 	UStaticMeshComponent* PlaceItems(const TCHAR* Prefix,int32 Group,int32& Made);
-	void NightTube(ERoom Room,const FVector& At,double Reach,UStaticMeshComponent* OldBox,UStaticMeshComponent* OldLens,UPointLightComponent* OldLight);
-	void NightSurface(UStaticMeshComponent* C,const FVector& At,const FVector& Size,const TCHAR* Material);
+	void DressTube(ERoom Room,const FVector& At,double Reach,UStaticMeshComponent* OldBox,UStaticMeshComponent* OldLens,UPointLightComponent* OldLight);
+	void DressSurface(UStaticMeshComponent* C,const FVector& At,const FVector& Size,const TCHAR* Material);
 	void Dress3A(UStaticMeshComponent* DoorBox);
 };

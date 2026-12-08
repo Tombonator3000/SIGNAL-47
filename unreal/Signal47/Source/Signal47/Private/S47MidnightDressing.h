@@ -12,8 +12,8 @@ class UPrimitiveComponent;
 
 // BACKROOMS-3A-20261208 (Tom 8 Dec after d319: "tomme kjedelige rom", the red light floating, the extinguisher we have real models of,
 // "vegg med skeiv textur"; ~/scratch-bm/play-20261208 PLAN.md wave 3A: code and config only, assets already in the project).
-// Night Shift only: the base game (Freeform, SARO) and Dead Air County build the same back rooms without any of this (FS47MidnightBackrooms
-// is told by S47MidnightStation alone; FS47MidnightStoreLook is made only there).
+// Every mode (Tom 8 Dec: models and look are the same in Freeform/SARO, Dead Air County, County Desk, Invasion and Night Shift; only gameplay
+// differs): FS47MidnightBackrooms dresses its rooms wherever it is built, and the switches below are the only off switch.
 // Two switches under the master, each times s47.look.GasModels as the other model switches, live, default 1; 0 = d319 exactly:
 //   s47.look.GasModels.Backroom   the back rooms' light (tube-sized downward sources at the station's density instead of bare point
 //                                 lights), the modelled tube fixture (S47CalicheLift tubes), real shelving, extinguishers on brackets,

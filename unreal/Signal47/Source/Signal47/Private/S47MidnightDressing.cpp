@@ -23,12 +23,12 @@ namespace S47MidnightDressingLocal
 	using S47MidnightDressing::FRoute;
 
 	TAutoConsoleVariable<float> CvBackroom(TEXT("s47.look.GasModels.Backroom"), 1.f,
-		TEXT("BACKROOMS-3A (times s47.look.GasModels), Night Shift only: the back rooms' light as tube-sized downward sources at the shop's density "
+		TEXT("BACKROOMS-3A (times s47.look.GasModels), every mode: the back rooms' light as tube-sized downward sources at the shop's density "
 			"(not bare point lights), the modelled tube fixture, real shelving, extinguishers on brackets, cartons, a hand truck, calendar, conduit "
 			"and joists, the wall pack over the receiving door, the shop's cleaner fridge, the cube faces tiled at the station's texture spans; "
 			"live; 0: the back rooms exactly as d319."));
 	TAutoConsoleVariable<float> CvEmergency(TEXT("s47.look.GasModels.Emergency"), 1.f,
-		TEXT("BACKROOMS-3A (times s47.look.GasModels), Night Shift only: the five battery emergency lights as wall units (housing, two heads, "
+		TEXT("BACKROOMS-3A (times s47.look.GasModels), every mode: the five battery emergency lights as wall units (housing, two heads, "
 			"lenses, charge lamp, conduit), the same red cones at a power cut; live; 0: the five red cubes as d319."));
 	TAutoConsoleVariable<float> CvLumens(TEXT("s47.look.BackroomLumens"), 1.f,
 		TEXT("BACKROOMS-3A: a trim on the back rooms' new lights (s47.look.GasModels.Backroom), live; 1: the shop's own density (5.25 lm/m2 x 0.8)."));
