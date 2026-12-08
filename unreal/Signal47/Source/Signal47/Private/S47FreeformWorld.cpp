@@ -7,6 +7,7 @@
 #include "S47TonightNote.h"
 #include "S47HudGauges.h"
 #include "S47FabFactory.h"
+#include "S47OneStation.h"
 #include "S47SaroBatchB.h"
 #include "S47Openings.h"
 #include "S47PhotoOwn.h"
@@ -133,6 +134,9 @@ namespace
   {TEXT("tubes"),TEXT("LIGHT TUBES"),{7976.76,6.31,2077.24},{.72,.12,.13},0xc0ab85},
   {TEXT("cigarettes"),TEXT("CIGARETTES"),{7976.88,6.85,2077.24},{.18,.13,.13},0x86453e},
  };
+ // ONE-STATION-20261208 (s47.look.OneStation.Shelf): the rack's move along the north wall, off the workshop doorway (read in Build)
+ double SupplyShelfDX=0;
+ FVector SupplyCentre(const FSupplyShelfSlot& Slot){return Slot.Centre+FVector(SupplyShelfDX,0,0);}
  constexpr TCHAR SupplyShelfPrefix[]=TEXT("ff:shelf:");
  constexpr TCHAR SupplyReturnPrefix[]=TEXT("ff:shelf-return:");
  constexpr int32 ShelfPickLimit=3;
@@ -406,7 +410,7 @@ void FS47FreeformWorld::SetPickedSupplyCount(const FString& Id,int32 Count)
 bool FS47FreeformWorld::UseSupplyShelf(const FString& Id,bool bReturn)
 {
  const FSupplyShelfSlot* Slot=FindSupplySlot(Id);
- if(!Slot||!InsideShop()||!Near(Slot->Centre,1.60))return false;
+ if(!Slot||!InsideShop()||!Near(SupplyCentre(*Slot),1.60))return false;
  const int32 Count=PickedSupplies.FindRef(Id);
  if(bReturn)
  {
@@ -464,7 +468,7 @@ FVector FS47FreeformWorld::InteractionPoint(const FString& Id) const
  if(Id==TEXT("ff:logger-b"))return LoggerPoint(1);
  if(Id==TEXT("ff:pump")||Id==TEXT("town:pumps"))return PumpPoint();
  if(Id.StartsWith(SupplyShelfPrefix))
-  if(const FSupplyShelfSlot* Slot=FindSupplySlot(Id.Mid(UE_ARRAY_COUNT(SupplyShelfPrefix)-1)))return Slot->Centre;
+  if(const FSupplyShelfSlot* Slot=FindSupplySlot(Id.Mid(UE_ARRAY_COUNT(SupplyShelfPrefix)-1)))return SupplyCentre(*Slot);
  if(Id==TEXT("ff:shop"))return ShopPoint();
  if(Id==TEXT("ff:bench"))return BenchAt+FVector(0,.90,0);
  if(Id==TEXT("ff:depot"))return DepotAt+FVector(0,.90,0);
@@ -477,6 +481,11 @@ FVector FS47FreeformWorld::InteractionPoint(const FString& Id) const
  if(Id==TEXT("ff:cargo"))return TruckPoint();
  if(Id==TEXT("ff:parcel"))return Payload==1?ParcelShopPoint():Payload==3?TruckPoint():Payload==4?ParcelPosition():M&&M->Player?FVector(M->Player->Pos.X,M->Player->FloorY+1.,M->Player->Pos.Z):FVector::ZeroVector;
  return FVector::ZeroVector;
+}
+// ONE-STATION-20261208: the SARO rack's slots for its static copy in the other modes (S47OneStation)
+void S47OneStation::ForEachSupplySlot(TFunctionRef<void(const TCHAR* Label,const FVector& Centre,const FVector& Size,uint32 Colour)> Visit)
+{
+ for(const FSupplyShelfSlot& Slot:SupplyShelf)Visit(Slot.Label,Slot.Centre,Slot.Size,Slot.Colour);
 }
 FVector FS47FreeformWorld::PumpPoint() const
 {
@@ -918,23 +927,25 @@ bool FS47FreeformWorld::Build()
   if(FString(Name)==TEXT("FreeformS03Text"))ServiceText=C;
  };
  // Shallow displays keep the stock in the shop, out of the customer's route past the counter.
- Box(TEXT("SaroSupplyRackBack"),FVector(7975.85,6.30,2077.487),FVector(2.68,1.42,.045),0x534f42,Road);
+ SupplyShelfDX=S47OneStation::ShelfShiftX(); // ONE-STATION-20261208: off the workshop doorway (0: in front of it, as before)
+ Box(TEXT("SaroSupplyRackBack"),FVector(7975.85+SupplyShelfDX,6.30,2077.487),FVector(2.68,1.42,.045),0x534f42,Road);
  for(double Deck:{5.645,6.245,6.777})
-  Box(FString::Printf(TEXT("SaroSupplyDeck%.0f"),Deck*100),FVector(7975.85,Deck,2077.24),FVector(2.68,.038,.46),0x493f34,Road);
+  Box(FString::Printf(TEXT("SaroSupplyDeck%.0f"),Deck*100),FVector(7975.85+SupplyShelfDX,Deck,2077.24),FVector(2.68,.038,.46),0x493f34,Road);
  ShelfGoods.Reset();
  for(const FSupplyShelfSlot& Slot:SupplyShelf)
  {
   const FString Name=FString(TEXT("SaroShelf_"))+Slot.Id;
   const FString Id=FString(SupplyShelfPrefix)+Slot.Id;
-  const FS47Obj Goods=Box(Name,Slot.Centre,Slot.Size,Slot.Colour,Road);
+  const FVector Centre=SupplyCentre(Slot);
+  const FS47Obj Goods=Box(Name,Centre,Slot.Size,Slot.Colour,Road);
   ShelfGoods.Add(Goods);
   Bind(Goods,Id,1.60);
-  const FVector Tag(Slot.Centre.X,Slot.Centre.Y-Slot.Size.Y*.5+.017,2077.001);
+  const FVector Tag(Centre.X,Centre.Y-Slot.Size.Y*.5+.017,2077.001);
   const FS47Obj TagBody=Box(Name+TEXT("_tag"),Tag,FVector(FMath::Max(.30,Slot.Size.X),.039,.019),0x3a3730,Road);
   Bind(TagBody,FString(SupplyReturnPrefix)+Slot.Id,1.60);
   LabelPart(*(Name+TEXT("_name")),Slot.Label,Tag+FVector(0,0,-.012),-90,2.2,Road);
  }
- LabelPart(TEXT("SaroShelfSign"),TEXT("SARO FIELD SUPPLIES"),FVector(7975.85,7.035,2077.47),-90,5.1,Road);
+ LabelPart(TEXT("SaroShelfSign"),TEXT("SARO FIELD SUPPLIES"),FVector(7975.85+SupplyShelfDX,7.035,2077.47),-90,5.1,Road);
  // LOGGER-KISS-20261115 (Tom: «Hvordan sette ut logger??»): each logger post gets a small stencilled plate, «SARO FIELD POST n», read
  // from either side, as the relay hatch's plate is lettered. The plate is part of the post: using it sets the logger there.
  for(int32 I=0;I<2;++I)

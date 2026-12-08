@@ -2,6 +2,9 @@
 
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
@@ -10,11 +13,13 @@
 #include "S47BroadcastErrand.h"
 #include "S47CalicheLift.h"
 #include "S47DevWaves.h"
+#include "S47FabFactory.h"
 #include "S47Main.h"
 #include "S47MidnightLink.h"
 #include "S47MidnightStation.h"
 #include "S47Props.h"
 #include "S47StationInsects.h"
+#include "S47Three.h"
 #include "S47Web.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47OneStation, Log, All);
@@ -74,10 +79,18 @@ namespace S47OneStationLocal
 		FString Mode, Mesh;
 		double Since = 0;
 	};
+	// .Shelf: the SARO rack as static dressing outside Freeform (Freeform builds its own, with its use)
+	struct FRack
+	{
+		TArray<TWeakObjectPtr<USceneComponent>> Parts;
+		TWeakObjectPtr<AS47Web> Web;
+		int8 Vis = -1;
+	};
 	struct FState
 	{
 		FFixtures Fix;
 		FCheck Chk;
+		FRack Rack;
 	};
 	FState& State() { static FState S; return S; }
 
@@ -130,6 +143,87 @@ namespace S47OneStationLocal
 		}
 	}
 }
+
+namespace S47OneStationLocal
+{
+	// .Rear: the back rooms span x 7965.60 (their rear wall) to 7972.975 and z 2065.975 to 2088.025 (S47MidnightBackrooms); the receiving
+	// door's landing is z 2074.90 to 2077.12 west of the rear wall. The five FAB pieces that stood behind the old west wall (x 7971.65 to
+	// 7971.9) stand in the rear yard south of the landing, their walk boxes (0.34 m) clear of the wall.
+	struct FRearSpot { const TCHAR* Id; double X, Z; };
+	const FRearSpot RearSpots[] = {
+		{ TEXT("gas:bin"), 7964.80, 2069.60 },
+		{ TEXT("gas:cartons"), 7964.70, 2071.05 },
+		{ TEXT("gas:cone"), 7964.95, 2072.30 },
+		{ TEXT("gas:drum3"), 7964.80, 2067.40 },
+		{ TEXT("gas:drum4"), 7964.85, 2068.15 },
+	};
+	constexpr double RearWall = 7965.60, RoomsSouth = 2065.975, RoomsNorth = 2088.025, LandingSouth = 2074.90, PieceHalf = .34;
+	// .Shelf: the rack (2.68 m wide, centred x 7975.85 against the north wall z 2077.49) and the workshop doorway (x 7975.45 +- .5: the
+	// hunt's way through at 7975.45, the emergency lamp over it at 7975.47), the Night Shift's prize wheel on the wall at x 7979.2
+	constexpr double RackX = 7975.85, RackHalf = 1.34, DoorX = 7975.45, DoorHalf = .50, WheelX = 7979.20, WheelHalf = .30;
+
+	UStaticMeshComponent* RackBox(AS47Web* W, const FVector& At, const FVector& Size, uint32 Colour)
+	{
+		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+		if (!Mesh || !Base) return nullptr;
+		UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(Base, W);
+		Mat->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(Colour)); Mat->SetScalarParameterValue(TEXT("Roughness"), .75f); Mat->SetScalarParameterValue(TEXT("NativeLighting"), 1.f);
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W);
+		W->AddInstanceComponent(C);
+		C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(W->GetRootComponent()); C->SetStaticMesh(Mesh); C->SetMaterial(0, Mat);
+		C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore); C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		C->RegisterComponent();
+		C->SetWorldLocation(S47Three::ToUE(At)); C->SetWorldScale3D(S47Three::DirToUE(Size));
+		return C;
+	}
+	UTextRenderComponent* RackLabel(AS47Web* W, const FString& Text, const FVector& At, float Size)
+	{
+		UTextRenderComponent* C = NewObject<UTextRenderComponent>(W);
+		W->AddInstanceComponent(C);
+		C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(W->GetRootComponent());
+		C->SetText(FText::FromString(Text)); C->SetWorldSize(Size); C->SetHorizontalAlignment(EHTA_Center); C->SetVerticalAlignment(EVRTA_TextCenter);
+		C->SetTextRenderColor(FColor(221, 210, 171)); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->RegisterComponent();
+		C->SetWorldLocation(S47Three::ToUE(At)); C->SetWorldRotation(FRotator(0, -90, 0));
+		return C;
+	}
+	void ReleaseRack(FRack& R)
+	{
+		for (const TWeakObjectPtr<USceneComponent>& P : R.Parts) if (USceneComponent* C = P.Get()) C->DestroyComponent();
+		R.Parts.Reset(); R.Vis = -1; R.Web.Reset();
+	}
+	// the same rack as Freeform's (S47FreeformWorld Build), moved as there, without its use
+	void StepRack(US47Main* M, UStaticMeshComponent* Station)
+	{
+		FRack& R = State().Rack;
+		AS47Web* W = M->Web.Get();
+		if (R.Web.Get() != W) { R.Parts.Reset(); R.Vis = -1; R.Web.Reset(); }
+		if (M->IsFreeform() || !S47OneStation::Wants(S47OneStation::EPart::Shelf)) { if (!R.Parts.IsEmpty()) ReleaseRack(R); return; }
+		if (R.Parts.IsEmpty())
+		{
+			if (!Station || !W || !InTown(W)) return;
+			const double DX = S47OneStation::ShelfShiftX();
+			R.Web = W;
+			auto Add = [&R](USceneComponent* C) { if (C) R.Parts.Add(C); };
+			Add(RackBox(W, FVector(RackX + DX, 6.30, 2077.487), FVector(2.68, 1.42, .045), 0x534f42));
+			for (double Deck : { 5.645, 6.245, 6.777 }) Add(RackBox(W, FVector(RackX + DX, Deck, 2077.24), FVector(2.68, .038, .46), 0x493f34));
+			S47OneStation::ForEachSupplySlot([&](const TCHAR* Label, const FVector& Centre, const FVector& Size, uint32 Colour)
+			{
+				const FVector At = Centre + FVector(DX, 0, 0);
+				Add(RackBox(W, At, Size, Colour));
+				const FVector Tag(At.X, At.Y - Size.Y * .5 + .017, 2077.001);
+				Add(RackBox(W, Tag, FVector(FMath::Max(.30, Size.X), .039, .019), 0x3a3730));
+				Add(RackLabel(W, Label, Tag + FVector(0, 0, -.012), 2.2f));
+			});
+			Add(RackLabel(W, TEXT("SARO FIELD SUPPLIES"), FVector(RackX + DX, 7.035, 2077.47), 5.1f));
+			UE_LOG(LogS47OneStation, Display, TEXT("S47: one station: the SARO rack as static dressing in %s, %d parts, %.2f m east of where Freeform first had it (s47.look.OneStation.Shelf)"),
+				*S47OneStation::ModeName(M), R.Parts.Num(), DX);
+		}
+		const bool bVis = Station && Station->IsVisible();
+		if (R.Vis != int8(bVis)) { R.Vis = int8(bVis); for (const TWeakObjectPtr<USceneComponent>& P : R.Parts) if (USceneComponent* C = P.Get()) C->SetVisibility(bVis); }
+	}
+}
 namespace SOS = S47OneStationLocal;
 
 bool S47OneStation::On() { return SOS::CvOne.GetValueOnGameThread() != 0; }
@@ -159,6 +253,32 @@ bool S47OneStation::SelfTest(TArray<FString>& Lines)
 		bGate &= DrawnFor(true, bFree, bNight) && DrawnFor(false, bFree, bNight) == (bFree || bNight);
 	}
 	Check(bGate, TEXT("the look layer's gate: every mode at 1 (Dead Air, the title's town), Freeform or the Night Shift at 0 as before"));
+	Check(InsectsFor(true, false, false) && InsectsFor(false, true, true) && !InsectsFor(false, true, false) && !InsectsFor(false, false, true),
+		TEXT("the canopy's moths: every mode at 1, Freeform's play only at 0 as before"));
+	// the rear yard: every moved piece's walk box outside the back rooms (west of their rear wall) and south of the receiving landing,
+	// none on another; the table's old spots were inside the rooms (why they move)
+	bool bRear = true;
+	for (int32 I = 0; I < UE_ARRAY_COUNT(SOS::RearSpots); ++I)
+	{
+		const SOS::FRearSpot& R = SOS::RearSpots[I];
+		bRear &= R.X + SOS::PieceHalf < SOS::RearWall && R.Z - SOS::PieceHalf >= SOS::RoomsSouth && R.Z + SOS::PieceHalf <= SOS::LandingSouth - .2;
+		for (int32 J = I + 1; J < UE_ARRAY_COUNT(SOS::RearSpots); ++J)
+		{
+			const SOS::FRearSpot& O = SOS::RearSpots[J];
+			// (the cartons lie flat: no walk box of their own, only clear of the pieces' middles)
+			const bool bFlat = FCString::Strcmp(R.Id, TEXT("gas:cartons")) == 0 || FCString::Strcmp(O.Id, TEXT("gas:cartons")) == 0;
+			bRear &= FMath::Abs(R.Z - O.Z) >= (bFlat ? .5 : 2 * SOS::PieceHalf);
+		}
+	}
+	const double OldX[] = { 7971.75, 7971.9, 7971.65, 7971.75, 7971.7 }, OldZ[] = { 2069.6, 2071.05, 2072.3, 2085.55, 2086.32 };
+	bool bWereIn = true;
+	for (int32 I = 0; I < 5; ++I) bWereIn &= OldX[I] > SOS::RearWall && OldX[I] < 7972.975 && OldZ[I] > SOS::RoomsSouth && OldZ[I] < SOS::RoomsNorth;
+	Check(bRear && bWereIn, TEXT("the FAB drum, cartons, cone and two drums: their old spots inside the back hall and the parts room, the new ones in the rear yard clear of the wall, the landing and each other"));
+	// the rack: off the doorway with a hand's room, short of the prize wheel; at 0 exactly where it stood (over the doorway)
+	const double Lo = SOS::RackX + ShelfMoveX - SOS::RackHalf, Hi = SOS::RackX + ShelfMoveX + SOS::RackHalf;
+	Check(Lo >= SOS::DoorX + SOS::DoorHalf + .1 && Hi <= SOS::WheelX - SOS::WheelHalf && SOS::RackX - SOS::RackHalf < SOS::DoorX + SOS::DoorHalf,
+		FString::Printf(TEXT("the SARO rack moved %.2f m: x %.2f to %.2f, clear of the workshop doorway (to %.2f) and the prize wheel (from %.2f); before it covered the doorway"),
+			ShelfMoveX, Lo, Hi, SOS::DoorX + SOS::DoorHalf, SOS::WheelX - SOS::WheelHalf));
 	return bOk;
 }
 
@@ -228,6 +348,9 @@ void S47OneStation::Step(US47Main* M)
 	if (!M || !M->Web) return;
 	UStaticMeshComponent* Station = AS47Props::PlacedMesh(SOS::StationId);
 	SOS::StepFixtures(M, Station);
+	SOS::StepRack(M, Station);
+	// the town's FAB pieces (the bay's tyres and drums, the rear yard's bin and drums: D12) in every mode, not only Freeform's (which steps them itself)
+	if (!M->IsFreeform() && Wants(EPart::Gate)) S47FabFactory::ReconcileTown(M, true);
 #if !UE_BUILD_SHIPPING
 	// -S47OneStationCheck: once per mode, 20 s after the station's mesh last changed in the town (the back rooms open, a pump trim)
 	static const bool bCheck = FParse::Param(FCommandLine::Get(), TEXT("S47OneStationCheck"));
@@ -244,3 +367,13 @@ void S47OneStation::Step(US47Main* M)
 	else { UE_LOG(LogS47OneStation, Display, TEXT("S47: FAIL one station (%s): missing %s; present %s"), *Mode, *FString::Join(Missing, TEXT(", ")), *FString::Join(Parts, TEXT(", "))); }
 #endif
 }
+
+bool S47OneStation::RearSpot(const TCHAR* Id, double& X, double& Z)
+{
+	if (!Id || !Wants(EPart::Rear)) return false;
+	for (const SOS::FRearSpot& R : SOS::RearSpots)
+		if (FCString::Strcmp(R.Id, Id) == 0) { X = R.X; Z = R.Z; return true; }
+	return false;
+}
+
+double S47OneStation::ShelfShiftX() { return Wants(EPart::Shelf) ? ShelfMoveX : 0.0; }
