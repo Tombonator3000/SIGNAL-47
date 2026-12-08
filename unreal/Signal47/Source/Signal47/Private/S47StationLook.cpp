@@ -1,4 +1,5 @@
 #include "S47StationLook.h"
+#include "S47OneStation.h"
 #include "S47CalicheLift.h"
 
 #include "Components/BoxComponent.h"
@@ -1178,6 +1179,30 @@ void FS47StationLook::StepCool(bool bFree)
 	else bEyeIn = false;
 }
 
+// ONE-STATION-20261208 (D2, the canopy bright in the Night Shift's pictures and dark in Freeform's): not a lamp. The forecourt's grade is
+// handed over to the shop's box by the player camera's place (below), while the engine weighs the volumes by the view drawn. The mode
+// pictures (play-20261208/modes) were taken with r.LockView: Freeform's player stood on the forecourt (the grade whole), the Night Shift's
+// clerk at the till inside the shop's box (the forecourt's look written to 0), so the Night Shift's forecourt and sky were drawn without
+// the forecourt's grade. s47.look.ForecourtEyeAt "x y z" (Unreal cm; the capture writes the locked view's eye): the handover reads that
+// place instead of the player camera's; empty (the default): the player camera's, as before. Not in a shipping build.
+#if !UE_BUILD_SHIPPING
+namespace S47StationLookLocal
+{
+	TAutoConsoleVariable<FString> CvForecourtEyeAt(TEXT("s47.look.ForecourtEyeAt"), TEXT(""),
+		TEXT("ONE-STATION (D2): \"x y z\" in Unreal cm: the forecourt's grade handed over to the shop's box by this eye (a locked view's, for pictures) instead of the player camera's; empty: the player camera's, as before."));
+	bool ForecourtEyeAt(FVector& Eye)
+	{
+		TArray<FString> P;
+		CvForecourtEyeAt.GetValueOnGameThread().ParseIntoArrayWS(P);
+		if (P.Num() != 3) return false;
+		const FVector At(FCString::Atod(*P[0]), FCString::Atod(*P[1]), FCString::Atod(*P[2]));
+		if (At.ContainsNaN()) return false;
+		Eye = At;
+		return true;
+	}
+}
+#endif
+
 void FS47StationLook::StepForecourt(bool bFree)
 {
 	// Cheap every frame: one cvar and the volume; the work only when one of them changed (LOOK-VOLUMES-20261123)
@@ -1205,7 +1230,10 @@ void FS47StationLook::StepForecourt(bool bFree)
 	AS47Web* W = M ? M->Web.Get() : nullptr;
 	const APlayerController* PC = Want && W && W->GetWorld() ? W->GetWorld()->GetFirstPlayerController() : nullptr;
 	const bool bEye = PC && PC->PlayerCameraManager;
-	const FVector Eye = bEye ? PC->PlayerCameraManager->GetCameraLocation() : FVector::ZeroVector;
+	FVector Eye = bEye ? PC->PlayerCameraManager->GetCameraLocation() : FVector::ZeroVector;
+#if !UE_BUILD_SHIPPING
+	if (bEye) SSL::ForecourtEyeAt(Eye); // ONE-STATION (D2): a locked view's eye for the pictures (empty: the player camera's)
+#endif
 	// FORECOURT-HANDOVER-20261123 (S47StationLook.h): the forecourt's look material handed over to the shop's box, 1 less the box's own
 	// weight for this eye as the engine finds it (0 without its body, at s47.look.GasCool 0: the forecourt whole, as before); 1 while not
 	// drawn (as built). One float written, nothing allocated.
@@ -1234,7 +1262,7 @@ void FS47StationLook::Step()
 {
 	AS47Web* W = M ? M->Web.Get() : nullptr;
 	if (!W) return;
-	const bool bFree = M->IsFreeform() || M->Midnight.IsValid();
+	const bool bFree = S47OneStation::LookDrawn(M); // ONE-STATION-20261208 (s47.look.OneStation.Gate): every mode; 0 Freeform or the Night Shift, as before
 	if (bFree)
 		if (UStaticMeshComponent* Station = AS47Props::PlacedMesh(SSL::StationId); Station && BuiltFor.Get() != Station) Build(Station);
 	SetOn(bFree);

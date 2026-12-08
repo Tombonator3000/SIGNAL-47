@@ -143,6 +143,13 @@ public:
 	bool UseBody(const FVector& BinAim,bool bHandsFree);
 	bool CarryingBody() const { return CarriedBody!=INDEX_NONE; }
 	int32 BodiesCarriedOut() const { return BodiesOut; }
+	// BINPILE (S47MidnightBinPile, s47.caliche.BinPile): told of each body thrown into the refuse container (bCopy); true when the heap
+	// took it and said its own line (then the old line is not said). Unset or false: as before.
+	TFunction<bool(bool)> OnBinned;
+	// BINPILE: one of these marks (the decal, or the flattened drop without it) laid on any surface and handed to the caller, who destroys
+	// it: never a cluster, so never mopped, charged, smelt or seen from the door. SizeCm: across, and along the surface's up (a streak);
+	// AgeK 0 fresh .. 1 dried; SpinDeg about the normal. Null with the switch off or no shift.
+	USceneComponent* LooseMark(const FVector& PointUE,const FVector& NormalUE,const FVector2D& SizeCm,bool bCopy,double AgeK,uint32 Seed,double SpinDeg);
 	// DEATHANIM (S47MidnightDeathAnim, s47.caliche.DeathAnims): the body the last CustomerShot left on the tile (null: none), which the
 	// falling figure hides and lies in place of; FellAt moves that body to where the figure's hips came to rest (so whatever reads where
 	// the body is finds it there) and lays a pool under them, charged as the shot's own patches are.

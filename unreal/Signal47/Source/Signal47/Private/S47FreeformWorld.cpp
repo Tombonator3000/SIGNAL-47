@@ -7,6 +7,8 @@
 #include "S47TonightNote.h"
 #include "S47HudGauges.h"
 #include "S47FabFactory.h"
+#include "S47OneStation.h"
+#include "S47CalicheLift.h"
 #include "S47SaroBatchB.h"
 #include "S47Openings.h"
 #include "S47PhotoOwn.h"
@@ -133,6 +135,12 @@ namespace
   {TEXT("tubes"),TEXT("LIGHT TUBES"),{7976.76,6.31,2077.24},{.72,.12,.13},0xc0ab85},
   {TEXT("cigarettes"),TEXT("CIGARETTES"),{7976.88,6.85,2077.24},{.18,.13,.13},0x86453e},
  };
+ // ONE-STATION-20261208 (s47.look.OneStation.Shelf): the rack's move along the north wall, off the workshop doorway (read in Build)
+ double SupplyShelfDX=0;
+ // ONE-STATION-20261208 (s47.look.OneStation.Fixtures, read in Build): the supply card between the till's pad and the card reader, the
+ // parcel on the floor at the counter's front: the 3278 terminal and the reader stand where they lay (D5, the green card's source)
+ bool ShopClearOfTill=false;
+ FVector SupplyCentre(const FSupplyShelfSlot& Slot){return Slot.Centre+FVector(SupplyShelfDX,0,0);}
  constexpr TCHAR SupplyShelfPrefix[]=TEXT("ff:shelf:");
  constexpr TCHAR SupplyReturnPrefix[]=TEXT("ff:shelf-return:");
  constexpr int32 ShelfPickLimit=3;
@@ -384,9 +392,12 @@ bool FS47FreeformWorld::Near(const FVector& At,double Range) const
 FVector FS47FreeformWorld::ShopPoint() const
 {
  // Native gas_station/src/gs_interior.py: existing L-counter, floor 5.446 m.
- return FVector(7981.8,6.506,2070.1);
+ // (ONE-STATION: 7980.90 to 7981.37 is clear between the pad and the reader; the terminal stands from about 7981.95)
+ return ShopClearOfTill?FVector(7981.135,6.506,2070.1):FVector(7981.8,6.506,2070.1);
 }
-FVector FS47FreeformWorld::ParcelShopPoint() const{return FVector(7982.4,6.556,2070.1);}
+// (ONE-STATION: on the counter's long run by its corner, x 7979.22 to 7980.01, past the pistol tray and short of the PAY HERE card's clear
+// patch from z 2072.75: the text says it is on the shop counter, and it is)
+FVector FS47FreeformWorld::ParcelShopPoint() const{return ShopClearOfTill?FVector(7979.615,6.556,2070.70):FVector(7982.4,6.556,2070.1);}
 bool FS47FreeformWorld::InsideShop() const
 {
  if(!Ready()||!M->World||M->World->bDriving)return false;
@@ -406,7 +417,7 @@ void FS47FreeformWorld::SetPickedSupplyCount(const FString& Id,int32 Count)
 bool FS47FreeformWorld::UseSupplyShelf(const FString& Id,bool bReturn)
 {
  const FSupplyShelfSlot* Slot=FindSupplySlot(Id);
- if(!Slot||!InsideShop()||!Near(Slot->Centre,1.60))return false;
+ if(!Slot||!InsideShop()||!Near(SupplyCentre(*Slot),1.60))return false;
  const int32 Count=PickedSupplies.FindRef(Id);
  if(bReturn)
  {
@@ -464,7 +475,7 @@ FVector FS47FreeformWorld::InteractionPoint(const FString& Id) const
  if(Id==TEXT("ff:logger-b"))return LoggerPoint(1);
  if(Id==TEXT("ff:pump")||Id==TEXT("town:pumps"))return PumpPoint();
  if(Id.StartsWith(SupplyShelfPrefix))
-  if(const FSupplyShelfSlot* Slot=FindSupplySlot(Id.Mid(UE_ARRAY_COUNT(SupplyShelfPrefix)-1)))return Slot->Centre;
+  if(const FSupplyShelfSlot* Slot=FindSupplySlot(Id.Mid(UE_ARRAY_COUNT(SupplyShelfPrefix)-1)))return SupplyCentre(*Slot);
  if(Id==TEXT("ff:shop"))return ShopPoint();
  if(Id==TEXT("ff:bench"))return BenchAt+FVector(0,.90,0);
  if(Id==TEXT("ff:depot"))return DepotAt+FVector(0,.90,0);
@@ -477,6 +488,11 @@ FVector FS47FreeformWorld::InteractionPoint(const FString& Id) const
  if(Id==TEXT("ff:cargo"))return TruckPoint();
  if(Id==TEXT("ff:parcel"))return Payload==1?ParcelShopPoint():Payload==3?TruckPoint():Payload==4?ParcelPosition():M&&M->Player?FVector(M->Player->Pos.X,M->Player->FloorY+1.,M->Player->Pos.Z):FVector::ZeroVector;
  return FVector::ZeroVector;
+}
+// ONE-STATION-20261208: the SARO rack's slots for its static copy in the other modes (S47OneStation)
+void S47OneStation::ForEachSupplySlot(TFunctionRef<void(const TCHAR* Label,const FVector& Centre,const FVector& Size,uint32 Colour)> Visit)
+{
+ for(const FSupplyShelfSlot& Slot:SupplyShelf)Visit(Slot.Label,Slot.Centre,Slot.Size,Slot.Colour);
 }
 FVector FS47FreeformWorld::PumpPoint() const
 {
@@ -559,6 +575,7 @@ bool FS47FreeformWorld::InstallPumpModel(int32 RoadParent)
 {
  if(!M||!M->Web||RoadParent<0)return false;
  if(TripoPumpLoaded())return true;
+ S47OneStation::BeforeFreeformPump(M); // ONE-STATION: a station another mode trimmed is given back before Freeform keeps it as its own
  auto* Trim=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Licensed/TripoPump/Station/SM_CalicheStation_NoRegularPump.SM_CalicheStation_NoRegularPump"));
  auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Licensed/TripoPump/caliche_regular_pump/SM_Tripo_CalicheRegularPump.SM_Tripo_CalicheRegularPump"));
  if(!Trim||!Mesh)return false;
@@ -883,6 +900,7 @@ bool FS47FreeformWorld::Build()
  BenchSample=Model(TEXT("FreeformBenchSampleHolder"),TEXT("/Game/EastWing/Props/Extras/SM_EW_SampleHolder.SM_EW_SampleHolder"),SampleAt+FVector(.03,CaseTop,.05),.15,Saro);
  if(!BenchSample)BenchSample=Box(TEXT("FreeformBenchSampleHolder"),SampleAt+FVector(.03,CaseTop+.06,.05),FVector(.15,.045,.12),0x9f9b89,Saro);
  M->Web->MarkUsable(BenchLamp.I,TEXT("ff:bench"));M->Web->MarkUsable(BenchSample.I,TEXT("ff:sample"));
+ ShopClearOfTill=S47OneStation::Wants(S47OneStation::EPart::Fixtures); // ONE-STATION: the till's own kit stands on the counter in every mode
  Shop=Box(TEXT("FreeformGasSupplyCard"),ShopPoint(),FVector(.44,.20,.025),0x243d35,Road,TEXT("ff:shop"));
  Box(TEXT("FreeformGasSupplyFoot"),ShopPoint()+FVector(0,-.098,0),FVector(.46,.025,.16),0x243d35,Road);
  ParcelSaro=Box(TEXT("FreeformParcelSaro"),DeliveryAt+FVector(0,1.0,0),FVector(.46,.32,.38),0x9f8250,Saro);
@@ -918,23 +936,25 @@ bool FS47FreeformWorld::Build()
   if(FString(Name)==TEXT("FreeformS03Text"))ServiceText=C;
  };
  // Shallow displays keep the stock in the shop, out of the customer's route past the counter.
- Box(TEXT("SaroSupplyRackBack"),FVector(7975.85,6.30,2077.487),FVector(2.68,1.42,.045),0x534f42,Road);
+ SupplyShelfDX=S47OneStation::ShelfShiftX(); // ONE-STATION-20261208: off the workshop doorway (0: in front of it, as before)
+ Box(TEXT("SaroSupplyRackBack"),FVector(7975.85+SupplyShelfDX,6.30,2077.487),FVector(2.68,1.42,.045),0x534f42,Road);
  for(double Deck:{5.645,6.245,6.777})
-  Box(FString::Printf(TEXT("SaroSupplyDeck%.0f"),Deck*100),FVector(7975.85,Deck,2077.24),FVector(2.68,.038,.46),0x493f34,Road);
+  Box(FString::Printf(TEXT("SaroSupplyDeck%.0f"),Deck*100),FVector(7975.85+SupplyShelfDX,Deck,2077.24),FVector(2.68,.038,.46),0x493f34,Road);
  ShelfGoods.Reset();
  for(const FSupplyShelfSlot& Slot:SupplyShelf)
  {
   const FString Name=FString(TEXT("SaroShelf_"))+Slot.Id;
   const FString Id=FString(SupplyShelfPrefix)+Slot.Id;
-  const FS47Obj Goods=Box(Name,Slot.Centre,Slot.Size,Slot.Colour,Road);
+  const FVector Centre=SupplyCentre(Slot);
+  const FS47Obj Goods=Box(Name,Centre,Slot.Size,Slot.Colour,Road);
   ShelfGoods.Add(Goods);
   Bind(Goods,Id,1.60);
-  const FVector Tag(Slot.Centre.X,Slot.Centre.Y-Slot.Size.Y*.5+.017,2077.001);
+  const FVector Tag(Centre.X,Centre.Y-Slot.Size.Y*.5+.017,2077.001);
   const FS47Obj TagBody=Box(Name+TEXT("_tag"),Tag,FVector(FMath::Max(.30,Slot.Size.X),.039,.019),0x3a3730,Road);
   Bind(TagBody,FString(SupplyReturnPrefix)+Slot.Id,1.60);
   LabelPart(*(Name+TEXT("_name")),Slot.Label,Tag+FVector(0,0,-.012),-90,2.2,Road);
  }
- LabelPart(TEXT("SaroShelfSign"),TEXT("SARO FIELD SUPPLIES"),FVector(7975.85,7.035,2077.47),-90,5.1,Road);
+ LabelPart(TEXT("SaroShelfSign"),TEXT("SARO FIELD SUPPLIES"),FVector(7975.85+SupplyShelfDX,7.035,2077.47),-90,5.1,Road);
  // LOGGER-KISS-20261115 (Tom: «Hvordan sette ut logger??»): each logger post gets a small stencilled plate, «SARO FIELD POST n», read
  // from either side, as the relay hatch's plate is lettered. The plate is part of the post: using it sets the logger there.
  for(int32 I=0;I<2;++I)
@@ -970,7 +990,9 @@ bool FS47FreeformWorld::Build()
  // DIESEL body stays authored and is deliberately incompatible with the Jeep.
  if(M->Web->Obj(TEXT("world.town.proxies.pumps")))
  {
-  const bool NewPump=InstallPumpModel(Road);
+  // ONE-STATION-20261208 (s47.look.GasModels.RegularPump 1, the default): the modelled REGULAR pump as in every mode; its meter plates on the
+  // pump's own windows as before the Tripo pump. 0, or s47.look.OneStation 0: Tom's Tripo pump, as before
+  const bool NewPump=S47OneStation::FreeformTripo()&&InstallPumpModel(Road);
   const FVector At=PumpPoint()+FVector(0,NewPump?-.10:0,0);const double Face=NewPump?.27:.348,Height=NewPump?.18:.50,Width=NewPump?.26:.55;
   const FVector Left=At+FVector(Face,0,NewPump?-.19:0),Right=At+FVector(NewPump?Face:-Face,0,NewPump?.19:0);
   Box(TEXT("FreeformRegularMeterEast"),Left,FVector(.012,Height,Width),0x202821,Road,TEXT("ff:pump"));
@@ -2227,6 +2249,8 @@ void FS47FreeformWorld::Step(double Dt)
   UE_LOG(LogTemp,Display,TEXT("S47: transfer switch: generator %s"),bGenerator?TEXT("started"):TEXT("dry"));
  }
  if(Carry)Carry->Step(Dt,Payload,Item,Payload==1?ParcelShopPoint():Payload==3?TruckPoint():Dropped);
+ // ONE-STATION-20261208: the modelled REGULAR pump's stowed hose and nozzle on the truck's side hide while it fills (as the Night Shift's car)
+ if(!bTripoPump){static int32 LastFilling=0;const int32 Filling=bPumping?(TruckPoint().X>PumpPoint().X?1:-1):0;if(Filling!=LastFilling){LastFilling=Filling;S47CalicheLift::SetPumpFilling(Filling);}}
  const double Now=M->Freeform->Clock();if(LastClock<0)LastClock=Now;
  const double WorldDelta=FMath::Max(0.,Now-LastClock);
  if(M->Freeform->Held()||WorldDelta>3.){AdvanceUnobservedTo(Now);Apply();StepGeneratorSound(Dt);StepGeneratorShow(Dt);return;} // D45-20261110: a jump that drained the tank fades the loop

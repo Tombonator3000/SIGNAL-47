@@ -1,4 +1,5 @@
 #include "S47StationWindow.h"
+#include "S47OneStation.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/PostProcessComponent.h"
@@ -289,7 +290,7 @@ void S47StationWindow::Step(US47Main* M)
 			*S.Cfg.Light, S.Cfg.bFrontLayer ? TEXT("on") : TEXT("off"));
 		for (const FString& Id : S.Cfg.Props) { S47WinL::FPane P; P.Id = Id; S.Panes.Add(P); }
 	}
-	const bool bFree = M->IsFreeform() || M->Midnight.IsValid();
+	const bool bFree = S47OneStation::LookDrawn(M); // ONE-STATION-20261208 (s47.look.OneStation.Gate): every mode; 0 Freeform or the Night Shift, as before
 	const double K = bFree ? Strength(S.Cfg) : 0.0;
 	UWorld* World = nullptr;
 	bool bChanged = false, bAny = false;

@@ -688,7 +688,8 @@ bool FS47MidnightGore::UseBody(const FVector& BinAim,bool bHandsFree)
 		Bodies[I].Reset(); BodyState[I]=3; ++BodiesOut;
 		--(BodyCopy[I] ? BodiesCopy : BodiesLocal);
 		if(M->Audio) M->Audio->Sfx(TEXT("metalTap"),FS47Sound{.Gain=.5f,.Rate=.42f,.At=BinAim});
-		if(Say) Say(TEXT("It goes into the refuse container. The lid will not shut on it."));
+		const bool bPiled=OnBinned && OnBinned(BodyCopy[I]); // BINPILE: it stays in the bin, and the heap says its own line
+		if(Say && !bPiled) Say(TEXT("It goes into the refuse container. The lid will not shut on it."));
 		UE_LOG(LogS47MidnightGore,Display,TEXT("S47 Midnight: gore body %d carried out to the refuse container, %d out tonight, %d left"),I,BodiesOut,BodiesLeft());
 		return true;
 	}
@@ -704,6 +705,38 @@ bool FS47MidnightGore::UseBody(const FVector& BinAim,bool bHandsFree)
 	}
 	UE_LOG(LogS47MidnightGore,Display,TEXT("S47 Midnight: gore body %d set down at %.2f,%.2f"),I,Spot.X,Spot.Y);
 	return true;
+}
+
+// BINPILE (S47MidnightBinPile): a mark like AddMark's, outside the pool and the clusters; the caller owns it.
+USceneComponent* FS47MidnightGore::LooseMark(const FVector& PointUE,const FVector& NormalUE,const FVector2D& SizeCm,bool bCopy,double AgeK,uint32 Seed,double SpinDeg)
+{
+	if(!On() || !bLive || !M || !M->Web) return nullptr;
+	const FVector N=NormalUE.GetSafeNormal(UE_SMALL_NUMBER,FVector::UpVector);
+	const int32 L=Level();
+	if(UMaterialInterface* Mat=DecalMaterial())
+	{
+		AS47Web* W=M->Web.Get();
+		UDecalComponent* D=NewObject<UDecalComponent>(W);
+		W->AddInstanceComponent(D);
+		D->SetupAttachment(W->GetRootComponent());
+		if(UMaterialInstanceDynamic* Mid=UMaterialInstanceDynamic::Create(Mat,W))
+		{
+			Mid->SetTextureParameterValue(TEXT("Mask"),Mask(Seed));
+			Mid->SetVectorParameterValue(TEXT("Color"),MarkColor(bCopy,AgeK,L));
+			Mid->SetScalarParameterValue(TEXT("Opacity"),L<=1 ? .75f : .97f);
+			Mid->SetScalarParameterValue(TEXT("Wetness"),L<=1 ? .2f : float(1.-.7*FMath::Clamp(AgeK,0.,1.)));
+			D->SetDecalMaterial(Mid);
+		}
+		D->DecalSize=FVector(4.,SizeCm.X*.5,SizeCm.Y*.5);
+		D->SortOrder=2;
+		D->SetFadeScreenSize(.001f);
+		D->RegisterComponent();
+		const FQuat Face=FRotationMatrix::MakeFromX(-N).ToQuat();
+		D->SetWorldLocationAndRotation(PointUE,FQuat(-N,FMath::DegreesToRadians(SpinDeg))*Face);
+		return D;
+	}
+	const FQuat Lie=FQuat(N,FMath::DegreesToRadians(SpinDeg))*FRotationMatrix::MakeFromZ(N).ToQuat();
+	return Blob(PointUE+N*.25,Lie.Rotator(),FVector(SizeCm.X,SizeCm.Y,.5),bCopy);
 }
 
 void FS47MidnightGore::ClerkStruck(int32 Damage,int32 Health,TConstArrayView<FVector2D> Attackers)

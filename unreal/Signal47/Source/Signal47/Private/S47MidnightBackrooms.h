@@ -34,6 +34,8 @@ public:
 	int32 RunningFixtures() const;
 	void MirrorFixtures(int32 Mask);
 	void StepFixtures(double Dt);
+	/** MODELS5 review: a carryable mop (Night Shift's) owns the tool rack's middle clip: the closet's own hung mop hides */
+	void SetRackMopTaken(bool bTaken) { bRackMopTaken=bTaken; }
 	// EASY-USE (s47.caliche.EasyUse, 8 Dec, Tom: "problems opening and closing doors"). bWide: the forgiving look (EasyUseReach and
 	// EasyUseDot, the leaf and the handle where they are now, both jambs); the station asks for it only after everything else. Off (0):
 	// bWide finds nothing and a door refuses whenever someone stands in its old opening box, exactly as d319.
@@ -62,6 +64,13 @@ public:
 	// BACKROOMS-3A tests (Freeform's and Dead Air's scripted checks): dressed, the five emergency lamps there and following the power,
 	// every walk point clear of the new walk blocks; one PASS/FAIL line each, prefixed with Mode
 	bool DressCheck(const TCHAR* Mode,TArray<FString>& Lines) const;
+	// MODELS5 (s47.look.GasModels.Emergency, exit_light.json heads): a lamp head on a unit whose front (Unreal +Y local) is turned by
+	// UnitYaw (Unreal degrees), aimed along Dir (Unreal): the yaw from the unit's front (+ toward Unreal +X->+Y) and the pitch down,
+	// clamped to the modeller's limits (yaw within 70, pitch 15 up to 55 down); false when it had to clamp. Pure.
+	static constexpr double HeadYawLimit=70., HeadPitchUp=15., HeadPitchDown=55.;
+	static bool EmergencyHeadAim(double UnitYaw,const FVector& Dir,double& YawRel,double& PitchDown);
+	/** The head's world rotation for that aim: its rest +Y turned by the yaw, then tipped down by the pitch */
+	static FQuat EmergencyHeadQuat(double UnitYaw,double YawRel,double PitchDown);
 	// s47.caliche.HideRooms (8 Dec). The two washrooms (doors 0 and 1) latch from inside; the janitor closet (door 6) only shuts.
 	// A latch holds only while the clerk is in that washroom, so the clerk can always leave and a stale latch never locks anyone out.
 	static bool Latchable(int32 Index) { return Index==0 || Index==1; }
@@ -119,7 +128,7 @@ private:
 	void Wall(double X0,double X1,double Z0,double Z1,double Bottom,double Top);
 	void Floor(double X0,double X1,double Z0,double Z1,double Y0,double Y1,bool AlongX=false);
 	void Block(double X0,double X1,double Z0,double Z1,const FString& Id);
-	void Sign(const TCHAR* Words,FVector At,double Yaw,float Cm);
+	class UTextRenderComponent* Sign(const TCHAR* Words,FVector At,double Yaw,float Cm);
 	UStaticMeshComponent* Box(FVector Centre,FVector Size,const TCHAR* Material,bool Solid=false);
 	template<class T> T* Part();
 
@@ -166,4 +175,19 @@ private:
 	TArray<TWeakObjectPtr<USceneComponent>> EmergencyFixtures, EmergencyParts, EmergencyLights;
 	TWeakObjectPtr<class UMaterialInstanceDynamic> EmergencyLens, ChargeLamp;
 	S47MidnightDressing::FSwap EmergencySwap{S47MidnightDressing::EPart::Emergency};
+	// MODELS5: the modelled units' and EXIT signs' glow slots (exit_light.json: M_ExitFace, M_LampLens, M_Pilot), driven by SetEmergency
+	TArray<TWeakObjectPtr<class UMaterialInstanceDynamic>> ExitFaces, LampLenses, Pilots;
+	// MODELS5 (s47.look.GasModels.Janitor): the closet's modelled sink, shelf and bottles, tool rack, broom and wet-floor sign against its
+	// cubes. The shelf replaces both d319's planks and 3A's shelving (.Backroom): StepJanitor keeps those two hidden while the modelled
+	// shelf shows, and as the Dress swap has them otherwise.
+	S47MidnightDressing::FSwap JanitorSwap{S47MidnightDressing::EPart::Janitor};
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> JanShelf319, JanShelf3A;
+	TArray<uint8> JanShelf3ACollision;
+	FString JanShelfRect;
+	bool bJanShelfNew=false;
+	int8 JanApplied=-1;
+	TWeakObjectPtr<UStaticMeshComponent> RackMop; // MODELS5 review: the hung mop in every mode
+	bool bRackMopTaken=false;
+	void StepJanitor();
+	UStaticMeshComponent* JanitorModel(const TCHAR* Mesh,const FVector& Three,double Yaw);
 };

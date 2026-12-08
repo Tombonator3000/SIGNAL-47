@@ -1,0 +1,1029 @@
+{
+ "_comment": "Bølge 5 (8. des 2026): garderobeskap og benk til personalrommet og verkstedet. Laget av make_config.py fra lockers_spec.py. Ikke koblet inn: integrasjonsagenten leser denne.",
+ "name": "lockers",
+ "cvar": "s47.look.GasModels.Lockers",
+ "related_cvars": {
+  "s47.caliche.StaffRoom": "planløsning og kollisjon for skaprekka (PLAN.md)",
+  "s47.caliche.LockerHide": "skjul i heroskapet"
+ },
+ "unreal_folder": "/Game/CalicheService/Lift/Lockers",
+ "source": "Tools/calicheservice/lift/lockers/lockers_spec.py (geometri og UV), paint_lockers.py (kart), build_lockers.py (Blender: FBX, bilder, kontroll)",
+ "import": "Tools/calicheservice/lift/lockers/import_lockers.py",
+ "exports_dir": "~/scratch-bm/night-20261207/lift/lockers/out",
+ "units": "FBX i meter (FBX_SCALE_UNITS). Blender (x,y,z) m -> UE (x,-y,z) cm med import_recipe.import_mesh.",
+ "axes": {
+  "blender_local": "x = bredde (hengsel på -x, grep og lås på +x), fronten på -y, z opp fra gulvet",
+  "unreal_local": "X = bredde, fronten vender mot +Y, Z opp. Pivot på gulvet midt i fotavtrykket (unntak: dør og hengelås)."
+ },
+ "unit_m": {
+  "width": 0.36,
+  "depth": 0.45,
+  "base_height": 0.1,
+  "body_height": 1.83,
+  "total_height": 1.9300000000000002,
+  "kick_recess": 0.015,
+  "note": "Sokkelen er trukket inn 15 mm foran og bak; endene går rett ned. Hengslene stikker 8 mm foran fronten."
+ },
+ "parts": [
+  {
+   "mesh": "SM_CalicheLift_Locker3A",
+   "role": "bank",
+   "file": "SM_CalicheLift_Locker3A.fbx",
+   "lod1_file": "SM_CalicheLift_Locker3A_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_LockersBlue"
+   ],
+   "lod_triangles": [
+    2148,
+    118
+   ],
+   "bounds_local_m": [
+    [
+     -0.54,
+     -0.233,
+     0.0
+    ],
+    [
+     0.54,
+     0.225,
+     1.93
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx_boxes": 1,
+   "ucx": [
+    {
+     "name": "UCX_SM_CalicheLift_Locker3A_01",
+     "in_fbx": true,
+     "hull_local_m": [
+      [
+       -0.54,
+       -0.225,
+       0
+      ],
+      [
+       0.54,
+       0.225,
+       1.93
+      ]
+     ]
+    }
+   ],
+   "moves": false,
+   "units": 3,
+   "fronts": [
+    "A",
+    "B",
+    "C"
+   ],
+   "size_m": [
+    1.08,
+    0.45,
+    1.9300000000000002
+   ],
+   "pivot": "Pivot nederst midt i fotavtrykket (gulvet). Fronten vender mot Blender -Y = UE +Y. Ryggen er ferdig lakkert.",
+   "measured_fbx": {
+    "lod_triangles": [
+     2148,
+     118
+    ],
+    "bounds_local_m": [
+     [
+      -0.54,
+      -0.233,
+      0.0
+     ],
+     [
+      0.54,
+      0.225,
+      1.93
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ],
+    "ucx": [
+     "UCX_SM_CalicheLift_Locker3A_01"
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_Locker3B",
+   "role": "bank",
+   "file": "SM_CalicheLift_Locker3B.fbx",
+   "lod1_file": "SM_CalicheLift_Locker3B_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_LockersBlue"
+   ],
+   "lod_triangles": [
+    2148,
+    118
+   ],
+   "bounds_local_m": [
+    [
+     -0.54,
+     -0.233,
+     0.0
+    ],
+    [
+     0.54,
+     0.225,
+     1.93
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx_boxes": 1,
+   "ucx": [
+    {
+     "name": "UCX_SM_CalicheLift_Locker3B_01",
+     "in_fbx": true,
+     "hull_local_m": [
+      [
+       -0.54,
+       -0.225,
+       0
+      ],
+      [
+       0.54,
+       0.225,
+       1.93
+      ]
+     ]
+    }
+   ],
+   "moves": false,
+   "units": 3,
+   "fronts": [
+    "D",
+    "E",
+    "F"
+   ],
+   "size_m": [
+    1.08,
+    0.45,
+    1.9300000000000002
+   ],
+   "pivot": "Pivot nederst midt i fotavtrykket (gulvet). Fronten vender mot Blender -Y = UE +Y. Ryggen er ferdig lakkert.",
+   "note": "Samme skrog, andre fronter: veksle A og B i en rekke så klistremerkene ikke gjentas side om side.",
+   "measured_fbx": {
+    "lod_triangles": [
+     2148,
+     118
+    ],
+    "bounds_local_m": [
+     [
+      -0.54,
+      -0.233,
+      0.0
+     ],
+     [
+      0.54,
+      0.225,
+      1.93
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ],
+    "ucx": [
+     "UCX_SM_CalicheLift_Locker3B_01"
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_Locker1",
+   "role": "single",
+   "file": "SM_CalicheLift_Locker1.fbx",
+   "lod1_file": "SM_CalicheLift_Locker1_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_LockersBlue"
+   ],
+   "lod_triangles": [
+    740,
+    50
+   ],
+   "bounds_local_m": [
+    [
+     -0.18,
+     -0.233,
+     0.0
+    ],
+    [
+     0.18,
+     0.225,
+     1.93
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx_boxes": 1,
+   "ucx": [
+    {
+     "name": "UCX_SM_CalicheLift_Locker1_01",
+     "in_fbx": true,
+     "hull_local_m": [
+      [
+       -0.18,
+       -0.225,
+       0
+      ],
+      [
+       0.18,
+       0.225,
+       1.93
+      ]
+     ]
+    }
+   ],
+   "moves": false,
+   "units": 1,
+   "fronts": [
+    "E"
+   ],
+   "size_m": [
+    0.36,
+    0.45,
+    1.9300000000000002
+   ],
+   "pivot": "Pivot nederst midt i fotavtrykket (gulvet). Fronten vender mot Blender -Y = UE +Y. Ryggen er ferdig lakkert.",
+   "note": "Ett fast skap for å fylle en rekke som ikke går opp i tre.",
+   "measured_fbx": {
+    "lod_triangles": [
+     740,
+     50
+    ],
+    "bounds_local_m": [
+     [
+      -0.18,
+      -0.233,
+      0.0
+     ],
+     [
+      0.18,
+      0.225,
+      1.93
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ],
+    "ucx": [
+     "UCX_SM_CalicheLift_Locker1_01"
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_LockerHeroBody",
+   "role": "hero_body",
+   "file": "SM_CalicheLift_LockerHeroBody.fbx",
+   "lod1_file": "SM_CalicheLift_LockerHeroBody_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_LockersBlue"
+   ],
+   "lod_triangles": [
+    234,
+    54
+   ],
+   "bounds_local_m": [
+    [
+     -0.18,
+     -0.233,
+     0.0
+    ],
+    [
+     0.18,
+     0.225,
+     1.93
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx_boxes": 5,
+   "ucx": [
+    {
+     "name": "UCX_SM_CalicheLift_LockerHeroBody_01",
+     "in_fbx": true,
+     "hull_local_m": [
+      [
+       -0.18,
+       -0.225,
+       0
+      ],
+      [
+       0.18,
+       0.225,
+       0.122
+      ]
+     ]
+    },
+    {
+     "name": "UCX_SM_CalicheLift_LockerHeroBody_02",
+     "in_fbx": true,
+     "hull_local_m": [
+      [
+       -0.18,
+       -0.225,
+       0.122
+      ],
+      [
+       -0.16,
+       0.225,
+       1.93
+      ]
+     ]
+    },
+    {
+     "name": "UCX_SM_CalicheLift_LockerHeroBody_03",
+     "in_fbx": true,
+     "hull_local_m": [
+      [
+       0.16,
+       -0.225,
+       0.122
+      ],
+      [
+       0.18,
+       0.225,
+       1.93
+      ]
+     ]
+    },
+    {
+     "name": "UCX_SM_CalicheLift_LockerHeroBody_04",
+     "in_fbx": true,
+     "hull_local_m": [
+      [
+       -0.16,
+       0.205,
+       0.122
+      ],
+      [
+       0.16,
+       0.225,
+       1.93
+      ]
+     ]
+    },
+    {
+     "name": "UCX_SM_CalicheLift_LockerHeroBody_05",
+     "in_fbx": true,
+     "hull_local_m": [
+      [
+       -0.16,
+       -0.225,
+       1.91
+      ],
+      [
+       0.16,
+       0.205,
+       1.93
+      ]
+     ]
+    }
+   ],
+   "moves": false,
+   "units": 1,
+   "fronts": [
+    "D"
+   ],
+   "size_m": [
+    0.36,
+    0.45,
+    1.9300000000000002
+   ],
+   "pivot": "Pivot nederst midt i fotavtrykket (gulvet). Fronten vender mot Blender -Y = UE +Y. Ryggen er ferdig lakkert.",
+   "note": "Åpent skrog med innside, hylle, stang og to kroker. Døra er eget mesh. Kollisjonen er fem bokser (bunn, to sider, rygg, tak) med 2 cm vegg, så innsiden er hul.",
+   "interior_clear_m": {
+    "width": 0.357,
+    "depth_frame_to_back": 0.4325,
+    "depth_closed_door_to_back": 0.4275,
+    "floor_z": 0.122,
+    "under_shelf_z": 1.63,
+    "height_floor_to_shelf": 1.508,
+    "ceiling_z": 1.9285
+   },
+   "opening_m": {
+    "width": 0.328,
+    "z0": 0.122,
+    "z1": 1.908
+   },
+   "shelf_m": {
+    "z_top": 1.644,
+    "y_front": -0.185
+   },
+   "coat_rod_m": {
+    "y": 0.06,
+    "z": 1.585,
+    "radius": 0.008
+   },
+   "hooks_m": {
+    "y": 0.11,
+    "z": 1.5,
+    "note": "én på hver sidevegg, 4,8 cm ut"
+   },
+   "measured_fbx": {
+    "lod_triangles": [
+     234,
+     54
+    ],
+    "bounds_local_m": [
+     [
+      -0.18,
+      -0.233,
+      0.0
+     ],
+     [
+      0.18,
+      0.225,
+      1.93
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ],
+    "ucx": [
+     "UCX_SM_CalicheLift_LockerHeroBody_01",
+     "UCX_SM_CalicheLift_LockerHeroBody_02",
+     "UCX_SM_CalicheLift_LockerHeroBody_03",
+     "UCX_SM_CalicheLift_LockerHeroBody_04",
+     "UCX_SM_CalicheLift_LockerHeroBody_05"
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_LockerHeroDoor",
+   "role": "hero_door",
+   "file": "SM_CalicheLift_LockerHeroDoor.fbx",
+   "lod1_file": "SM_CalicheLift_LockerHeroDoor_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_LockersBlue"
+   ],
+   "lod_triangles": [
+    1104,
+    28
+   ],
+   "bounds_local_m": [
+    [
+     0.0015,
+     -0.001,
+     0.1245
+    ],
+    [
+     0.3245,
+     0.025,
+     1.9055
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx_boxes": 1,
+   "ucx": [
+    {
+     "name": "UCX_SM_CalicheLift_LockerHeroDoor_01",
+     "in_fbx": true,
+     "hull_local_m": [
+      [
+       0.0015,
+       0.007,
+       0.1245
+      ],
+      [
+       0.3245,
+       0.025,
+       1.9055
+      ]
+     ]
+    }
+   ],
+   "moves": true,
+   "pivot": "Hengsellinja (stiften), på gulvnivå. Døra ligger langs +X fra pivoten når den er lukket (hengsel mot lås), fronten mot UE +Y.",
+   "attach_to_body_local_m": [
+    -0.163,
+    -0.229,
+    0.0
+   ],
+   "attach_to_body_local_ue_cm": [
+    -16.3,
+    22.9,
+    0.0
+   ],
+   "closed_yaw_ue": 0.0,
+   "open_yaw_ue": 105.0,
+   "open_note": "Positiv Unreal-gir (yaw) åpner døra utover. 0 er lukket. 105 er fullt åpen; ved 90 står døra rett ut og holder seg innenfor sitt eget skaps bredde.",
+   "leaf_box_m": {
+    "width": 0.323,
+    "height": 1.781,
+    "thickness": 0.018,
+    "above_floor": 0.1245
+   },
+   "louvres": {
+    "through": true,
+    "slit_clear_height_m": 0.006,
+    "width_m": 0.2,
+    "upper_tops_z_m": [
+     1.43,
+     1.46,
+     1.49,
+     1.52,
+     1.55,
+     1.58
+    ],
+    "lower_tops_z_m": [
+     0.25,
+     0.28,
+     0.31,
+     0.34,
+     0.37,
+     0.4
+    ],
+    "note": "Hullene går tvers gjennom bare i LOD0. Hver spalte har 6 mm fri, vannrett sikt under hetta."
+   },
+   "measured_fbx": {
+    "lod_triangles": [
+     1104,
+     28
+    ],
+    "bounds_local_m": [
+     [
+      0.0015,
+      -0.001,
+      0.1245
+     ],
+     [
+      0.3245,
+      0.025,
+      1.9055
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ],
+    "ucx": [
+     "UCX_SM_CalicheLift_LockerHeroDoor_01"
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_LockerPadlock",
+   "role": "padlock",
+   "file": "SM_CalicheLift_LockerPadlock.fbx",
+   "lod1_file": "SM_CalicheLift_LockerPadlock_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_LockersBlue"
+   ],
+   "lod_triangles": [
+    140,
+    52
+   ],
+   "bounds_local_m": [
+    [
+     -0.019,
+     -0.008,
+     -0.0482
+    ],
+    [
+     0.019,
+     0.008,
+     0.0056
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx_boxes": 0,
+   "ucx": [],
+   "moves": true,
+   "pivot": "Innsiden av bøylens topp (der låsen henger på haspen). Låsen henger ned langs -Z, flatsiden mot UE +Y.",
+   "attach_unit_local_m": [
+    0.118,
+    -0.216,
+    0.998
+   ],
+   "attach_unit_local_ue_cm": [
+    11.8,
+    21.6,
+    99.8
+   ],
+   "note": "Egen instans per skap som skal være låst. Heroskapet skal ikke ha lås (skjulestedet). Litt gir (±10 grader) per instans ser naturlig ut.",
+   "measured_fbx": {
+    "lod_triangles": [
+     140,
+     52
+    ],
+    "bounds_local_m": [
+     [
+      -0.019,
+      -0.008,
+      -0.0482
+     ],
+     [
+      0.019,
+      0.008,
+      0.0056
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ],
+    "ucx": []
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_LockerSlopeTop3",
+   "role": "slope_top",
+   "file": "SM_CalicheLift_LockerSlopeTop3.fbx",
+   "lod1_file": "SM_CalicheLift_LockerSlopeTop3_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_LockersBlue"
+   ],
+   "lod_triangles": [
+    6,
+    6
+   ],
+   "bounds_local_m": [
+    [
+     -0.54,
+     -0.225,
+     -0.0
+    ],
+    [
+     0.54,
+     0.225,
+     0.16
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx_boxes": 1,
+   "ucx": [
+    {
+     "name": "UCX_SM_CalicheLift_LockerSlopeTop3_01",
+     "in_fbx": true,
+     "hull_local_m": [
+      [
+       -0.54,
+       -0.225,
+       -0.02
+      ],
+      [
+       0.54,
+       0.225,
+       0.16
+      ]
+     ]
+    }
+   ],
+   "moves": false,
+   "pivot": "Nederst midt i fotavtrykket; settes på toppen av et treskap (z = 1.93 m over skapets pivot).",
+   "place_z_m": 1.9300000000000002,
+   "rise_m": 0.16,
+   "optional": true,
+   "measured_fbx": {
+    "lod_triangles": [
+     6,
+     6
+    ],
+    "bounds_local_m": [
+     [
+      -0.54,
+      -0.225,
+      0.0
+     ],
+     [
+      0.54,
+      0.225,
+      0.16
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ],
+    "ucx": [
+     "UCX_SM_CalicheLift_LockerSlopeTop3_01"
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_LockerSlopeTop1",
+   "role": "slope_top",
+   "file": "SM_CalicheLift_LockerSlopeTop1.fbx",
+   "lod1_file": "SM_CalicheLift_LockerSlopeTop1_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_LockersBlue"
+   ],
+   "lod_triangles": [
+    6,
+    6
+   ],
+   "bounds_local_m": [
+    [
+     -0.18,
+     -0.225,
+     -0.0
+    ],
+    [
+     0.18,
+     0.225,
+     0.16
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx_boxes": 1,
+   "ucx": [
+    {
+     "name": "UCX_SM_CalicheLift_LockerSlopeTop1_01",
+     "in_fbx": true,
+     "hull_local_m": [
+      [
+       -0.18,
+       -0.225,
+       -0.02
+      ],
+      [
+       0.18,
+       0.225,
+       0.16
+      ]
+     ]
+    }
+   ],
+   "moves": false,
+   "pivot": "Som SlopeTop3, for ett skap.",
+   "place_z_m": 1.9300000000000002,
+   "rise_m": 0.16,
+   "optional": true,
+   "measured_fbx": {
+    "lod_triangles": [
+     6,
+     6
+    ],
+    "bounds_local_m": [
+     [
+      -0.18,
+      -0.225,
+      0.0
+     ],
+     [
+      0.18,
+      0.225,
+      0.16
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ],
+    "ucx": [
+     "UCX_SM_CalicheLift_LockerSlopeTop1_01"
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_LockerBench",
+   "role": "bench",
+   "file": "SM_CalicheLift_LockerBench.fbx",
+   "lod1_file": "SM_CalicheLift_LockerBench_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_LockersBlue"
+   ],
+   "lod_triangles": [
+    408,
+    176
+   ],
+   "bounds_local_m": [
+    [
+     -0.6,
+     -0.15,
+     0
+    ],
+    [
+     0.6,
+     0.15,
+     0.44
+    ]
+   ],
+   "bounds_note": "Blender-meter; UE-lokal er (x, -y, z) * 100",
+   "ucx_boxes": 3,
+   "ucx": [
+    {
+     "name": "UCX_SM_CalicheLift_LockerBench_01",
+     "in_fbx": true,
+     "hull_local_m": [
+      [
+       -0.6,
+       -0.15,
+       0.402
+      ],
+      [
+       0.6,
+       0.15,
+       0.44
+      ]
+     ]
+    },
+    {
+     "name": "UCX_SM_CalicheLift_LockerBench_02",
+     "in_fbx": true,
+     "hull_local_m": [
+      [
+       -0.47,
+       -0.07,
+       0
+      ],
+      [
+       -0.33,
+       0.07,
+       0.402
+      ]
+     ]
+    },
+    {
+     "name": "UCX_SM_CalicheLift_LockerBench_03",
+     "in_fbx": true,
+     "hull_local_m": [
+      [
+       0.33,
+       -0.07,
+       0
+      ],
+      [
+       0.47,
+       0.07,
+       0.402
+      ]
+     ]
+    }
+   ],
+   "moves": false,
+   "pivot": "Nederst midt i fotavtrykket (gulvet). Lengden går langs X.",
+   "size_m": [
+    1.2,
+    0.3,
+    0.44
+   ],
+   "pedestals_x_m": [
+    -0.4,
+    0.4
+   ],
+   "seat_height_m": 0.44,
+   "measured_fbx": {
+    "lod_triangles": [
+     408,
+     176
+    ],
+    "bounds_local_m": [
+     [
+      -0.6,
+      -0.15,
+      0.0
+     ],
+     [
+      0.6,
+      0.15,
+      0.44
+     ]
+    ],
+    "uv_overlap_px_2048": [
+     0,
+     0
+    ],
+    "ucx": [
+     "UCX_SM_CalicheLift_LockerBench_01",
+     "UCX_SM_CalicheLift_LockerBench_02",
+     "UCX_SM_CalicheLift_LockerBench_03"
+    ]
+   }
+  }
+ ],
+ "materials": {
+  "file": "Tools/calicheservice/lift/lockers/materials.json",
+  "slot": "M_CalicheLift_LockersBlue",
+  "variants": {
+   "M_CalicheLift_LockersBlue": "verkstedblå: fettete ved grepet, flere bulker og riper (verkstedets skapbank)",
+   "M_CalicheLift_LockersGreen": "grågrønn: renere, mer støv, flere klistremerker (personalrommet). Settes av koden med SetMaterial(0, ...)."
+  },
+  "note": "Begge settene deler UV. Benken, hengelåsen og skråtoppene ligger i samme ark; treet og de svarte føttene på benken er like i begge.",
+  "texture_size": 2048,
+  "atlas_scale": 1.0399999999999996,
+  "px_per_m": {
+   "front_A": 625,
+   "side_l": 500,
+   "back": 499,
+   "top": 399,
+   "kick_f": 499,
+   "in_l": 375,
+   "door_in": 375,
+   "slat0_top": 562
+  }
+ },
+ "code_text": {
+  "note": "Nummerskilt og navnelomme er malt blanke på hver dør; tall og navn settes med TextRender. Posisjoner er skaplokale (ett skaps midtlinje er x = 0).",
+  "number_plate": {
+   "centre_unit_local_m": [
+    0.0,
+    -0.222,
+    1.8
+   ],
+   "centre_unit_local_ue_cm": [
+    0.0,
+    22.3,
+    180.0
+   ],
+   "size_m": [
+    0.05,
+    0.024
+   ],
+   "text_height_cm": 1.6,
+   "colour": "svart, preget"
+  },
+  "name_strip": {
+   "centre_unit_local_m": [
+    0.0,
+    -0.222,
+    1.745
+   ],
+   "centre_unit_local_ue_cm": [
+    0.0,
+    22.3,
+    174.5
+   ],
+   "card_size_m": [
+    0.077,
+    0.019
+   ],
+   "text_height_cm": 1.3,
+   "colour": "blå kulepenn eller svart tusj, håndskrift"
+  },
+  "unit_centres_x_m": {
+   "bank3": [
+    -0.36,
+    0.0,
+    0.36
+   ],
+   "single": [
+    0.0
+   ]
+  },
+  "facing": "Teksten vender mot UE +Y (ut fra fronten). På heroskapet må teksten festes til døra: trekk fra dørens feste (attach_to_body_local_m)."
+ },
+ "hide": {
+  "cvar": "s47.caliche.LockerHide",
+  "camera_body_local_m": [
+   0.0,
+   -0.075,
+   1.5
+  ],
+  "camera_body_local_ue_cm": [
+   0.0,
+   7.5,
+   150.0
+  ],
+  "look_dir_ue": [
+   0,
+   1,
+   0
+  ],
+  "note": "Kameraet står 15 cm bak fronten, 1,50 m over gulvet, og ser ut gjennom de seks øvre spaltene (overkant 1,43 til 1,58 m). Hylla er over hodet (underkant 1,63 m), stanga 13,5 cm bak kameraet. Nærklipp må være 1 cm eller mindre: det er 14 cm til døras innside. Innvendig fri bredde er 0,357 m: spillerkapselen får ikke plass, så skjulet må være skriptet (kamera flyttes inn, kapselen står igjen foran eller kollisjonen slås av), slik FS47MidnightHide gjør i luftinntaket.",
+  "enter_point_body_local_m": [
+   0.0,
+   -0.675,
+   0.0
+  ],
+  "door_must_open_deg": 75
+ },
+ "placement": {
+  "staff_room_row": {
+   "from": "play-20261208/ROM.md: X 7969.30..7969.75 (0,45 m dyp), Z 2082.0..2085.6 (3,60 m)",
+   "fits": "Ti skap à 0,36 m = 3,60 m nøyaktig: Locker3A, Locker3B, Locker3A og heroskapet ytterst (anbefalt i sørenden, ved åpningen mot trappa).",
+   "offsets_along_row_m": {
+    "SM_CalicheLift_Locker3A#1": -1.26,
+    "SM_CalicheLift_Locker3B": -0.18,
+    "SM_CalicheLift_Locker3A#2": 0.9,
+    "SM_CalicheLift_LockerHeroBody": 1.62
+   },
+   "material": "M_CalicheLift_LockersGreen",
+   "facing": "Fronten (UE +Y) mot personalrommet (vest). Ryggen mot delelageret er ferdig lakkert med skjøter og bolter; hullplate og plakater kan henges utenpå.",
+   "deviation": "ROM.md regnet åtte skap à 0,45 m og et dobbelt skjuleskap på 0,9 m. Oppdraget satte bredden til 0,30 til 0,38 m, så rekka er ti skap à 0,36 m og skjulet er ett enkelt skap."
+  },
+  "workshop_bank": {
+   "from": "SetPartsCabinets() S47MidnightStation.cpp :2406..2449: (7978.10, 2087.40), 3,26 x 0,76 x 1,94 m",
+   "fits": "Ni skap = 3,24 m: Locker3A, Locker3B, Locker3A, med skråtopp (SlopeTop3) hvis ønsket. Dybden er 0,45 m mot 0,76 m i dag: sett ryggen mot veggen.",
+   "material": "M_CalicheLift_LockersBlue",
+   "keep": "Førstehjelpsskrinet og bjelletavla skal stå på samme punkt (ROM.md); de henger nå 0,31 m foran den nye fronten hvis de ikke flyttes inn."
+  },
+  "bench": "Én benk foran hver rekke, 0,6 til 0,8 m fra fronten, lengden langs rekka."
+ },
+ "collision": "UCX i FBX-ene (se parts[].ucx). Gangrektangler i koden: rekka er n x 0,36 m bred og 0,45 m dyp. Benken: 1,20 x 0,30 m, 0,44 m høy.",
+ "strip": {
+  "boxes": [],
+  "note": "Ingenting skal fjernes fra stasjonsnettet. Skapene erstatter kodekuber i Night Shift: SetPartsCabinets() (én kube og seks blå plater) og plassholderne i personalrommet. Disse skjules bak bryteren, ikke slettes, så SARO og Dead Air beholder stasjonen som den er."
+ },
+ "lod": {
+  "lod1_note": "LOD1 er flat front med malt fuge og spalter, uten hull, hengsler og småbeslag (5 til 10 prosent av LOD0, lavere enn 35 prosent fordi rekkene er billige fra før). Sett LOD1 først når skapet er under cirka 12 prosent av skjermhøyden: spaltene mister dybden."
+ },
+ "check_report": {
+  "status": "PASS",
+  "file": "check_report.json"
+ }
+}

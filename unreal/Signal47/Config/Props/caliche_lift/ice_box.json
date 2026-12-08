@@ -1,0 +1,393 @@
+{
+  "_comment": "Boelge 5 (8. des 2026): isboks for poseis paa frontveggen. Laget av ice_spec.py + paint_ice.py + lift_blender.py. NYTT objekt (finnes ikke i stasjonen i dag). Ikke importert og ikke koblet inn.",
+  "name": "ice_box",
+  "cvar": "s47.look.GasModels.IceBox",
+  "master_cvar": "s47.look.GasModels",
+  "mode": "bare Night Shift, bak bryter. Verdien 0 = ingen isboks (som i dag).",
+  "unreal_folder": "/Game/CalicheService/Lift/IceBox",
+  "source": [
+    "Tools/calicheservice/lift/ice_box/ice_spec.py",
+    "Tools/calicheservice/lift/ice_box/paint_ice.py",
+    "Tools/calicheservice/lift/ice_box/lift_blender.py"
+  ],
+  "import": "Tools/calicheservice/lift/ice_box/import_ice_box.py",
+  "materials": "Tools/calicheservice/lift/ice_box/materials.json",
+  "exports_dir": "~/scratch-bm/night-20261207/lift/ice_box/out",
+  "units": "FBX i meter (FBX_SCALE_UNITS). Blender (x,y,z) m -> UE (x,-y,z) cm med import_recipe.import_mesh.",
+  "axes": {
+    "blender": "x = tre X (front mot +x, ut paa forplassen), y = minus tre Z, z = opp",
+    "unreal_local": "X = tre X, Y = tre Z, Z = tre Y. Ingen rotasjon: FRotator(0,0,0), skala 1."
+  },
+  "placement": {
+    "pivot_three_m": [
+      7983.41,
+      4.78,
+      2069.0
+    ],
+    "rotation_ue": [
+      0,
+      0,
+      0
+    ],
+    "scale": 1.0,
+    "code": "SetWorldLocation(S47Three::ToUE(7983.41, 4.78, 2069.0)) for skapet og posene; doerene paa sine pivot_three_m. Plasser etter pivot, ikke med Prop().",
+    "bounds_three_m": {
+      "x": [
+        7983.0,
+        7983.817
+      ],
+      "y": [
+        4.66,
+        6.6
+      ],
+      "z": [
+        2068.315,
+        2069.72
+      ]
+    },
+    "why_here": "Frontveggen (tre X 7983.0) mellom trappa til inngangsdoera (Z 2066.3..2068.1) og ringeknappen ved nattluka (Z 2070.25). Boksen dekker Z 2068.315..2069.685 (avloepsroeret til 2069.72) og staar 2 cm fra veggen, 0,80 m ut. Lysroeret under markisen (Z 2068.9) henger rett over.",
+    "clear_of": [
+      "trappa og rekkverket (21 cm klaring mot trappas side, Z 2068.1)",
+      "skiltet NIGHT WINDOW og ringeknappen (Z 2070.02..2070.48; 30 cm klaring, knappen naas fra siden)",
+      "nattluka og skuffen (Z 2070.6..2075.4)",
+      "kundenes rute DoorOutside (7984.8, 2067.2): 1,0 m oest for boksens front",
+      "skadedyrbanen (7985.12, 2068.65) og betrakterplassen (7985.4, 2070.4): 1,3 m og 1,6 m fra fronten",
+      "S47MidnightLink-rutene langs X 7986.97"
+    ],
+    "check": "Ikke maalt i spillet. Doerene trenger 0,65 m fri plass foran naar de svinger ut (til tre X 7984.45). Se at inngangsdoeras blad og den lokale som staar ved doera ikke kolliderer med boksen.",
+    "alternative": "Passer den ikke: speilvend plassen til soer for trappa, pivot (7983.41, ~4.62, 2064.4) ved siden av avisboksen (Z 2065.6). Da maa bakkehoeyden leses paa nytt (ground() i gs_ground.py)."
+  },
+  "parts": [
+    {
+      "mesh": "SM_CalicheLift_IceBox",
+      "file": "SM_CalicheLift_IceBox.fbx",
+      "lod1_file": "SM_CalicheLift_IceBox_LOD1.fbx",
+      "slots": [
+        "M_CalicheLift_IceBox"
+      ],
+      "material_slots": [
+        "M_CalicheLift_IceBox"
+      ],
+      "pivot_object_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pivot_three_m": [
+        7983.41,
+        4.78,
+        2069.0
+      ],
+      "bounds_local_m": [
+        [
+          -0.41,
+          -0.72,
+          -0.12
+        ],
+        [
+          0.4068,
+          0.685,
+          1.82
+        ]
+      ],
+      "lod_triangles": [
+        822,
+        312
+      ],
+      "ucx_boxes": 3,
+      "ucx_object_m": [
+        [
+          [
+            -0.39,
+            -0.685,
+            -0.12
+          ],
+          [
+            0.39,
+            0.685,
+            0.82
+          ]
+        ],
+        [
+          [
+            -0.39,
+            -0.685,
+            0.82
+          ],
+          [
+            0.07,
+            0.685,
+            1.82
+          ]
+        ],
+        [
+          [
+            0.07,
+            -0.685,
+            0.82
+          ],
+          [
+            0.23,
+            0.685,
+            1.21
+          ]
+        ]
+      ],
+      "moves": false,
+      "pivot": "midt i fotavtrykket, paa hoeyeste bakkepunkt under boksen; sokkel og bein gaar 0,12 m under pivot fordi plata heller"
+    },
+    {
+      "mesh": "SM_CalicheLift_IceDoorL",
+      "file": "SM_CalicheLift_IceDoorL.fbx",
+      "lod1_file": "SM_CalicheLift_IceDoorL_LOD1.fbx",
+      "slots": [
+        "M_CalicheLift_IceBox"
+      ],
+      "material_slots": [
+        "M_CalicheLift_IceBox"
+      ],
+      "pivot_object_m": [
+        0.4007,
+        -0.652,
+        0.873
+      ],
+      "pivot_three_m": [
+        7983.8107,
+        5.653,
+        2069.652
+      ],
+      "bounds_local_m": [
+        [
+          -0.3098,
+          -0.011,
+          -0.0068
+        ],
+        [
+          0.0236,
+          0.642,
+          0.7069
+        ]
+      ],
+      "lod_triangles": [
+        352,
+        144
+      ],
+      "ucx_boxes": 0,
+      "ucx_object_m": [],
+      "moves": true,
+      "pivot": "nederst paa hengselaksen i ytterkanten (betrakterens venstre, mot nord (stoerre tre Z))",
+      "hinge_axis_ue_local": [
+        -0.3796,
+        0.0,
+        0.9252
+      ],
+      "open_sign": 1,
+      "pose": "Lukket: samme rotasjon som skapet, plassert paa pivot_three_m. Aapen: SetWorldLocationAndRotation(ToUE(pivot_three_m), FQuat(FVector(-0.3796, 0, 0.9252), FMath::DegreesToRadians(1 * Angle))), Angle 0..105. Fortegnet er regnet fra Blender (speilet y), ikke proevd i motoren: doerene skal svinge UT og FRA hverandre."
+    },
+    {
+      "mesh": "SM_CalicheLift_IceDoorR",
+      "file": "SM_CalicheLift_IceDoorR.fbx",
+      "lod1_file": "SM_CalicheLift_IceDoorR_LOD1.fbx",
+      "slots": [
+        "M_CalicheLift_IceBox"
+      ],
+      "material_slots": [
+        "M_CalicheLift_IceBox"
+      ],
+      "pivot_object_m": [
+        0.4007,
+        0.652,
+        0.873
+      ],
+      "pivot_three_m": [
+        7983.8107,
+        5.653,
+        2068.348
+      ],
+      "bounds_local_m": [
+        [
+          -0.3098,
+          -0.642,
+          -0.0068
+        ],
+        [
+          0.0236,
+          0.011,
+          0.7069
+        ]
+      ],
+      "lod_triangles": [
+        352,
+        144
+      ],
+      "ucx_boxes": 0,
+      "ucx_object_m": [],
+      "moves": true,
+      "pivot": "nederst paa hengselaksen i ytterkanten (betrakterens hoeyre, mot soer (inngangsdoera))",
+      "hinge_axis_ue_local": [
+        -0.3796,
+        0.0,
+        0.9252
+      ],
+      "open_sign": -1,
+      "pose": "Lukket: samme rotasjon som skapet, plassert paa pivot_three_m. Aapen: SetWorldLocationAndRotation(ToUE(pivot_three_m), FQuat(FVector(-0.3796, 0, 0.9252), FMath::DegreesToRadians(-1 * Angle))), Angle 0..105. Fortegnet er regnet fra Blender (speilet y), ikke proevd i motoren: doerene skal svinge UT og FRA hverandre."
+    },
+    {
+      "mesh": "SM_CalicheLift_IceBags",
+      "file": "SM_CalicheLift_IceBags.fbx",
+      "lod1_file": "SM_CalicheLift_IceBags_LOD1.fbx",
+      "slots": [
+        "M_CalicheLift_IceBox"
+      ],
+      "material_slots": [
+        "M_CalicheLift_IceBox"
+      ],
+      "pivot_object_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pivot_three_m": [
+        7983.41,
+        4.78,
+        2069.0
+      ],
+      "bounds_local_m": [
+        [
+          -0.2697,
+          -0.6679,
+          0.6154
+        ],
+        [
+          0.3096,
+          0.656,
+          0.888
+        ]
+      ],
+      "lod_triangles": [
+        3920,
+        1160
+      ],
+      "ucx_boxes": 0,
+      "ucx_object_m": [],
+      "moves": false,
+      "pivot": "samme som skapet (plasseres paa samme transform). Ti poser stablet i fryserommet.",
+      "note": "Alle posene deler ett trykk (UV-ene ligger med vilje oppaa hverandre). Skjul eller bytt meshet naar boksen er tom."
+    },
+    {
+      "mesh": "SM_CalicheLift_IceBag",
+      "file": "SM_CalicheLift_IceBag.fbx",
+      "lod1_file": "SM_CalicheLift_IceBag_LOD1.fbx",
+      "slots": [
+        "M_CalicheLift_IceBox"
+      ],
+      "material_slots": [
+        "M_CalicheLift_IceBox"
+      ],
+      "pivot_object_m": [
+        0.8,
+        0.35,
+        -0.045
+      ],
+      "pivot_three_m": [
+        7984.21,
+        4.735,
+        2068.65
+      ],
+      "bounds_local_m": [
+        [
+          -0.1933,
+          -0.232,
+          -0.0066
+        ],
+        [
+          0.1933,
+          0.232,
+          0.0963
+        ]
+      ],
+      "lod_triangles": [
+        392,
+        116
+      ],
+      "ucx_boxes": 0,
+      "ucx_object_m": [],
+      "moves": true,
+      "pivot": "midt under posen (loes rekvisitt, 0,24 x 0,40 x 0,09 m). Kan baeres, legges paa disken eller i en kjoelebag."
+    }
+  ],
+  "textures": {
+    "set": "T_CalicheLift_IceBox",
+    "resolution": 2048,
+    "px_per_m": 503.9,
+    "atlas_fill": 0.804,
+    "density_note": "ca. 504 px/m paa front, sider og poser, 605 paa doerer og skiltkasse, 302 inne i fryserommet og paa toppen, 252 paa baksiden",
+    "files": {
+      "base_color": "T_CalicheLift_IceBox_BC.png",
+      "normal_opengl": "T_CalicheLift_IceBox_N.png",
+      "normal_directx": "T_CalicheLift_IceBox_N_DX.png",
+      "roughness": "T_CalicheLift_IceBox_R.png",
+      "metallic": "T_CalicheLift_IceBox_M.png"
+    }
+  },
+  "marks": {
+    "handle_left": {
+      "centre_three_m": [
+        7983.7238,
+        6.0335,
+        2069.085
+      ],
+      "use": "grep paa venstre doer"
+    },
+    "handle_right": {
+      "centre_three_m": [
+        7983.7238,
+        6.0335,
+        2068.915
+      ],
+      "use": "grep paa hoeyre doer"
+    },
+    "cavity": {
+      "min_three_m": [
+        7983.08,
+        5.4,
+        2068.37
+      ],
+      "max_three_m": [
+        7983.74,
+        6.32,
+        2069.63
+      ],
+      "use": "fryserommet (gulv 0,62 over pivot). Plass til gjemte ting, en haand, noe som ikke skal ligge der."
+    },
+    "bag_pile_top": {
+      "centre_three_m": [
+        7983.51,
+        5.66,
+        2069.0
+      ]
+    },
+    "thermometer": {
+      "centre_three_m": [
+        7983.812,
+        5.525,
+        2068.415
+      ]
+    },
+    "header_sign": {
+      "centre_three_m": [
+        7983.47,
+        6.49,
+        2069.0
+      ],
+      "size_m": [
+        1.37,
+        0.22
+      ],
+      "use": "malt blikkskilt, ikke lyst. Skal det lyse: eget spor maa lages (ikke gjort)."
+    },
+    "collider": "tre UCX-bokser i skapets FBX (sokkel og nedre del, oevre bakdel, et trinn for skraaflaten). Doerene har ingen kollisjon."
+  },
+  "strip": [],
+  "strip_note": "Ingenting fjernes fra Station: isboksen er ny. Med cvar 0 finnes den ikke. Stasjonen ellers er uroert i alle modi."
+}

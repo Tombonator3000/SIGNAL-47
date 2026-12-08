@@ -1,0 +1,103 @@
+[
+ {
+  "name": "M_CalicheLift_ExitLight",
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.6,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_ExitLight_BC.png",
+   "normal": "T_CalicheLift_ExitLight_N_DX.png",
+   "roughness": "T_CalicheLift_ExitLight_R.png",
+   "metallic": "T_CalicheLift_ExitLight_M.png"
+  }
+ },
+ {
+  "name": "M_ExitFace",
+  "emission": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "emission_strength": 4.0,
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.6,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_ExitLight_BC.png",
+   "normal": "T_CalicheLift_ExitLight_N_DX.png",
+   "roughness": "T_CalicheLift_ExitLight_R.png",
+   "metallic": "T_CalicheLift_ExitLight_M.png"
+  }
+ },
+ {
+  "name": "M_LampLens",
+  "emission": [
+   1,
+   0.92,
+   0.78,
+   1
+  ],
+  "emission_strength": 0.0,
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.6,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_ExitLight_BC.png",
+   "normal": "T_CalicheLift_ExitLight_N_DX.png",
+   "roughness": "T_CalicheLift_ExitLight_R.png",
+   "metallic": "T_CalicheLift_ExitLight_M.png"
+  }
+ },
+ {
+  "name": "M_Pilot",
+  "emission": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "emission_strength": 6.0,
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.6,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_ExitLight_BC.png",
+   "normal": "T_CalicheLift_ExitLight_N_DX.png",
+   "roughness": "T_CalicheLift_ExitLight_R.png",
+   "metallic": "T_CalicheLift_ExitLight_M.png"
+  }
+ }
+]

@@ -117,6 +117,10 @@ ROUTES = {
     # PLAY-1208: the gore route with s47.caliche.CarryBodies (a body rolled up, carried and thrown into the refuse container) and the
     # traffic route with s47.caliche.CleanFirstNight and s47.caliche.TowFee (no car in dark on night 1, the fee per car left standing).
     "gore-carry": (1, ["GoreTest", "Play1208=CarryBodies,MopWater"], "changed at the janitor's sink"),
+    # BINPILE (s47.caliche.BinPile): the gore-carry route, then four more bodies thrown into the yard bin: the lid props further open with
+    # each, an arm over the rim from the third, the fifth against the side (walk block, overflow charge); the card carries the heap into
+    # night 2 and the truck after night 3 empties it. Every other route holds BinPile at 0 (night-all at 1, as the game ships).
+    "bin-pile": (1, ["GoreTest", "Play1208=CarryBodies,MopWater", "BinPileTest"], "S47 Midnight bin pile PASS:"),
     # PLAY-1208 (s47.caliche.IslandWalk): across the pump island between the pumps, a pump still blocks, the town's block back after.
     "island-walk": (1, ["IslandTest"], "S47 Midnight island walk PASS:"),
     "traffic-1208": (1, ["TrafficTest", "Play1208=CleanFirstNight,TowFee"], "S47 Midnight traffic PASS:"),

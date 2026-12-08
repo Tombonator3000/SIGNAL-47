@@ -1918,6 +1918,17 @@ void US47Flow::ShowTitle()
  O.OnSettings=Leaving(MoveTemp(O.OnSettings));O.OnDev=Leaving(MoveTemp(O.OnDev));O.OnDevWaves=Leaving(MoveTemp(O.OnDevWaves));O.OnQuit=Leaving(MoveTemp(O.OnQuit));
 	M->UI->RemoveScreen(TitleEl);
 	TitleEl = M->UI->Title(O);
+#if !UE_BUILD_SHIPPING
+	// ONE-STATION-20261208: -S47DeadAirShop goes from the first title straight into DEAD AIR COUNTY (5 s for the title's town and camera),
+	// which then opens its shop (StartLastBroadcast): the station's pictures and check in Dead Air without the menu
+	static bool bDeadAirAsked = false;
+	if (!bDeadAirAsked && FParse::Param(FCommandLine::Get(), TEXT("S47DeadAirShop")))
+	{
+		bDeadAirAsked = true;
+		TWeakObjectPtr<US47Flow> WeakFlow = this;
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakFlow](float) { if (WeakFlow.IsValid() && WeakFlow->M && WeakFlow->M->Mode == EMode::Title) { WeakFlow->RememberTitleErasure(); WeakFlow->StartLastBroadcast(); } return false; }), 5.f);
+	}
+#endif
 	TitleView(true);
 	// SAVE-SAFETY-20261116: what the save store set aside or recovered when it opened, said once on the title
 	for (const FString& Notice : Saves.TakeNotices()) M->UI->Toast(Notice, 8);
@@ -2122,6 +2133,11 @@ void US47Flow::StartLastBroadcast()
   Pages->SetActiveWidgetIndex(1);
   FSlateApplication::Get().SetAllUserFocus(Show->Panel,EFocusCause::SetDirectly);
  };
+#if !UE_BUILD_SHIPPING
+ // ONE-STATION-20261208: -S47DeadAirShop opens the shop at once after the studio (browse only, as walking in without the errand): the
+ // station's pictures and -S47OneStationCheck reach Dead Air's shop without playing a broadcast to the cassette run
+ const auto OpenShopForTest=AtStation;
+#endif
  const auto Walk=S47ArchiveWalk::MakeStudio(M->Player,TitleCamera,MoveTemp(AtStation),Session->Tape,Session->Objective,Session->TickFloor,Leave);
  Studio->AddSlot()[Walk];
  Studio->AddSlot()[Session->Panel.ToSharedRef()];
@@ -2138,6 +2154,13 @@ void US47Flow::StartLastBroadcast()
  });
  Floor();
  UE_LOG(LogS47Flow,Display,TEXT("S47: DEAD AIR COUNTY opened on the studio floor at 1420 AM"));
+#if !UE_BUILD_SHIPPING
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47DeadAirShop")))
+ {
+  OpenShopForTest(TEXT("shop"));
+  UE_LOG(LogS47Flow,Display,TEXT("S47: DEAD AIR COUNTY shop opened for a test (-S47DeadAirShop), errand %s"),S47BroadcastErrand::Active()?TEXT("on"):TEXT("NOT on"));
+ }
+#endif
 }
 
 void US47Flow::StartMidnight(bool bCountyFloor)

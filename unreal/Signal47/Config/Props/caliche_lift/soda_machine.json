@@ -1,0 +1,340 @@
+{
+  "_comment": "Boelge 5 (8. des 2026): brusautomaten ved kassevinduet. Laget av soda_spec.py + paint_soda.py + lift_blender.py. Ikke importert og ikke koblet inn: integrasjonsagenten leser denne.",
+  "name": "soda_machine",
+  "cvar": "s47.look.GasModels.SodaMachine",
+  "master_cvar": "s47.look.GasModels",
+  "mode": "bare Night Shift, bak bryter",
+  "unreal_folder": "/Game/CalicheService/Lift/SodaMachine",
+  "source": [
+    "Tools/calicheservice/lift/soda_machine/soda_spec.py",
+    "Tools/calicheservice/lift/soda_machine/paint_soda.py",
+    "Tools/calicheservice/lift/soda_machine/lift_blender.py"
+  ],
+  "import": "Tools/calicheservice/lift/soda_machine/import_soda_machine.py",
+  "materials": "Tools/calicheservice/lift/soda_machine/materials.json",
+  "exports_dir": "~/scratch-bm/night-20261207/lift/soda_machine/out",
+  "units": "FBX i meter (FBX_SCALE_UNITS). Blender (x,y,z) m -> UE (x,-y,z) cm med import_recipe.import_mesh.",
+  "axes": {
+    "blender": "x = tre X (front mot +x, ut paa forplassen), y = minus tre Z, z = opp",
+    "unreal_local": "X = tre X, Y = tre Z, Z = tre Y. Ingen rotasjon: FRotator(0,0,0), skala 1."
+  },
+  "placement": {
+    "pivot_three_m": [
+      7983.43,
+      5.135,
+      2076.5
+    ],
+    "rotation_ue": [
+      0,
+      0,
+      0
+    ],
+    "scale": 1.0,
+    "code": "SetWorldLocation(S47Three::ToUE(7983.43, 5.135, 2076.5)). Plasser etter pivot, ikke med Prop() (Prop() sentrerer og skalerer etter bounding box).",
+    "old_box_three_m": {
+      "x": [
+        7983.0,
+        7983.86
+      ],
+      "y": [
+        5.07,
+        7.03
+      ],
+      "z": [
+        2075.99,
+        2077.01
+      ]
+    },
+    "new_bounds_three_m": {
+      "x": [
+        7983.002,
+        7983.864
+      ],
+      "y": [
+        5.025,
+        6.997
+      ],
+      "z": [
+        2075.988,
+        2077.0
+      ]
+    },
+    "note": "Samme fotavtrykk og plass som dagens boks (innen 1,5 cm; hengelaasen paa soersiden stikker 1,2 cm ut). Bakken under heller fra 5,047 til 5,135; automaten staar i vater paa bein, og beina synker ned i plata paa oppsiden."
+  },
+  "parts": [
+    {
+      "mesh": "SM_CalicheLift_SodaMachine",
+      "file": "SM_CalicheLift_SodaMachine.fbx",
+      "lod1_file": "SM_CalicheLift_SodaMachine_LOD1.fbx",
+      "slots": [
+        "M_CalicheLift_SodaMachine",
+        "M_SodaPanel"
+      ],
+      "material_slots": [
+        "M_CalicheLift_SodaMachine",
+        "M_SodaPanel"
+      ],
+      "pivot_object_m": [
+        0,
+        0,
+        0
+      ],
+      "pivot_three_m": [
+        7983.43,
+        5.135,
+        2076.5
+      ],
+      "bounds_local_m": [
+        [
+          -0.4276,
+          -0.5,
+          -0.11
+        ],
+        [
+          0.434,
+          0.5125,
+          1.862
+        ]
+      ],
+      "lod_triangles": [
+        2260,
+        706
+      ],
+      "ucx_boxes": 1,
+      "ucx_object_m": [
+        [
+          [
+            -0.41,
+            -0.49,
+            -0.1
+          ],
+          [
+            0.42,
+            0.49,
+            1.86
+          ]
+        ]
+      ],
+      "moves": false,
+      "pivot": "midt i fotavtrykket, paa hoeyeste bakkepunkt under automaten; sokkel og bein gaar 0,11 m under pivot fordi plata heller"
+    },
+    {
+      "mesh": "SM_CalicheLift_SodaFlap",
+      "file": "SM_CalicheLift_SodaFlap.fbx",
+      "lod1_file": "SM_CalicheLift_SodaFlap_LOD1.fbx",
+      "slots": [
+        "M_CalicheLift_SodaMachine"
+      ],
+      "material_slots": [
+        "M_CalicheLift_SodaMachine"
+      ],
+      "pivot_object_m": [
+        0.382,
+        -0.12,
+        0.396
+      ],
+      "pivot_three_m": [
+        7983.812,
+        5.531,
+        2076.62
+      ],
+      "bounds_local_m": [
+        [
+          -0.004,
+          -0.256,
+          -0.181
+        ],
+        [
+          0.004,
+          0.256,
+          0.0
+        ]
+      ],
+      "lod_triangles": [
+        44,
+        12
+      ],
+      "ucx_boxes": 0,
+      "ucx_object_m": [],
+      "moves": true,
+      "pivot": "hengselaksen oeverst paa klaffen (langs UE-lokal Y), midt paa",
+      "pose": "SetWorldLocationAndRotation(ToUE(pivot_three_m), FRotator(-Angle, 0, 0)); Angle 0 = lukket, 35..60 = skjoevet inn. Fortegnet er regnet, ikke proevd i motoren: underkanten skal gaa INN i automaten."
+    }
+  ],
+  "materials_note": {
+    "M_CalicheLift_SodaMachine": "hele automaten, ett 2K-sett",
+    "M_SodaPanel": "lysskiltet og de seks valgknappenes front. Samme kart; emisjon = BC x EmissiveFactor (materials.json: emission 1,1,1 x 1.6). Props::ApplyLit kan slaa den av ved stroembrudd. NB: stasjonen har et gammelt materiale med samme navn i /Game/Free/Town/gas_station/Materials; dette ligger i /Game/CalicheService/Lift/SodaMachine/Materials."
+  },
+  "textures": {
+    "set": "T_CalicheLift_SodaMachine",
+    "resolution": 2048,
+    "px_per_m": 512.0,
+    "atlas_fill": 0.751,
+    "density_note": "512 px/m paa sidene, 768 paa doerfront, lysskilt og valgsoeyle, 358 paa baksiden og toppen",
+    "files": {
+      "base_color": "T_CalicheLift_SodaMachine_BC.png",
+      "normal_opengl": "T_CalicheLift_SodaMachine_N.png",
+      "normal_directx": "T_CalicheLift_SodaMachine_N_DX.png",
+      "roughness": "T_CalicheLift_SodaMachine_R.png",
+      "metallic": "T_CalicheLift_SodaMachine_M.png"
+    }
+  },
+  "marks": {
+    "lit_panel": {
+      "centre_three_m": [
+        7983.8425,
+        6.305,
+        2076.63
+      ],
+      "size_m": [
+        0.544,
+        1.084
+      ],
+      "normal_three": [
+        1,
+        0,
+        0
+      ],
+      "use": "rektangellys eller glød foran skiltet"
+    },
+    "buttons": [
+      {
+        "label": "FIZZ COLA",
+        "centre_three_m": [
+          7983.856,
+          6.775,
+          2076.18
+        ],
+        "size_m": [
+          0.17,
+          0.08
+        ]
+      },
+      {
+        "label": "FIZZ COLA",
+        "centre_three_m": [
+          7983.856,
+          6.67,
+          2076.18
+        ],
+        "size_m": [
+          0.17,
+          0.08
+        ]
+      },
+      {
+        "label": "LIME RICKY",
+        "centre_three_m": [
+          7983.856,
+          6.565,
+          2076.18
+        ],
+        "size_m": [
+          0.17,
+          0.08
+        ]
+      },
+      {
+        "label": "SUNNY ORANGE",
+        "centre_three_m": [
+          7983.856,
+          6.46,
+          2076.18
+        ],
+        "size_m": [
+          0.17,
+          0.08
+        ]
+      },
+      {
+        "label": "DR. PECOS",
+        "centre_three_m": [
+          7983.856,
+          6.355,
+          2076.18
+        ],
+        "size_m": [
+          0.17,
+          0.08
+        ]
+      },
+      {
+        "label": "OLD CORRAL",
+        "centre_three_m": [
+          7983.856,
+          6.25,
+          2076.18
+        ],
+        "size_m": [
+          0.17,
+          0.08
+        ]
+      }
+    ],
+    "coin_slot": {
+      "centre_three_m": [
+        7983.857,
+        6.055,
+        2076.135
+      ]
+    },
+    "coin_return": {
+      "centre_three_m": [
+        7983.854,
+        5.8475,
+        2076.18
+      ]
+    },
+    "chute_opening": {
+      "min_three_m": [
+        7983.715,
+        5.305,
+        2076.36
+      ],
+      "max_three_m": [
+        7983.84,
+        5.535,
+        2076.88
+      ],
+      "use": "her faller boksen ned; klaffen henger 2,4 cm innenfor fronten"
+    },
+    "padlock": {
+      "centre_three_m": [
+        7983.7525,
+        6.095,
+        2075.9975
+      ],
+      "use": "hengelaas paa soersiden (pynt)"
+    },
+    "collider": "UCX-boks 0,83 x 0,98 x 1,96 m i samme FBX; dagens kolliderer kan staa uendret"
+  },
+  "strip": [
+    {
+      "what": "dagens brusautomat soda() i gas_station.py:641..656: roed boks, galv topp, hvit plakat, bokstaver, seks kromknapper, myntplate, svart uttak",
+      "materials": [
+        "M_PaintRed",
+        "M_Galv",
+        "M_SodaPanel",
+        "M_SodaRedLit",
+        "M_Chrome",
+        "M_Black"
+      ],
+      "box_three_world_m": {
+        "x": [
+          7982.99,
+          7983.9
+        ],
+        "y": [
+          5.05,
+          7.05
+        ],
+        "z": [
+          2075.97,
+          2077.03
+        ]
+      },
+      "note": "Boksen ligger 3 cm utenfor den gamle automaten paa alle sider. Veggen bak er M_Stucco og sokkelen M_ConcreteClean (ikke i lista). Kontroller antall flater: bare soda() skal treffes; veggens roede og blaa baand er bredere enn boksen og blir staaende."
+    }
+  ],
+  "strip_note": "Samme radform som counter.json og doors.json (what, box_three_world_m, materials). Stasjonen deles med grunnspillet og Dead Air County: stripen gjelder bare _Lift-varianten som Night Shift bruker. Uten stripen staar den nye automaten inni den gamle."
+}

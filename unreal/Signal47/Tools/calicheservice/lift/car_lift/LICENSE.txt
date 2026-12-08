@@ -1,0 +1,20 @@
+Bilheisen i verkstedet (car_lift), Caliche Night Shift, SIGNAL / 47
+===================================================================
+
+Alt i denne mappa og alle utdata (FBX, PNG-kart, .blend) er eget arbeid for prosjektet, laget 8. desember 2026 med
+prosedyreskriptene lift_geo.py, lift_spec.py, lift_paint.py og build_car_lift.py (Blender 5.2.2, numpy, Pillow).
+Samme vilkaar som resten av repoet.
+
+Geometri: bygget fra tall i lift_spec.py. Ingen modell utenfra er brukt, heller ikke som form.
+Teksturer: malt i UV-rommet av lift_paint.py fra egen stoy (numpy, fast fro) og AO bakt i Blender.
+  Ingen nedlastede teksturer, ingen fotokilder, ingen Poly Haven- eller ambientCG-filer.
+Skrift i merker og sjablonger: Liberation Sans Bold og Liberation Sans Narrow Bold
+  (/usr/share/fonts/truetype/liberation/, SIL Open Font License 1.1, https://github.com/liberationfonts/liberation-fonts).
+  Lisensen tillater fri bruk av skriften til aa lage bilder; skriftfilene ligger ikke i repoet.
+Merkenavn: VANTREL HOIST CO., TULSA, OKLA., modell TWIN-POST 7 / TP-7 er oppdiktet for spillet. Ingen ekte varemerker,
+  logoer eller typeskilt er etterlignet.
+import_car_lift.py er skrevet etter lift/pump_island/import_pump_island.py (prosjektets egen kode).
+
+Referanser som bare er sett paa (ikke kopiert): spillets egne bilder (play-20261208/tom/5-servicehall-lofter.jpg,
+capture-20261208-085805/verksted-loft-naa.png, verksted-trapp-naa.png) og Toms kilde gs_interior.py:343-357.
+Formen bygger paa allmenn kunnskap om symmetriske tostolpers heiser fra 1980-tallet; ingen bestemt modell er tegnet av.

@@ -1,0 +1,51 @@
+[
+ {
+  "name": "M_CalicheLift_SodaMachine",
+  "base_color_linear": [
+   1.0,
+   1.0,
+   1.0,
+   1.0
+  ],
+  "metallic": 0.0,
+  "roughness": 0.6,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "normal_convention": "DirectX",
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_SodaMachine_BC.png",
+   "normal": "T_CalicheLift_SodaMachine_N_DX.png",
+   "roughness": "T_CalicheLift_SodaMachine_R.png",
+   "metallic": "T_CalicheLift_SodaMachine_M.png"
+  }
+ },
+ {
+  "name": "M_SodaPanel",
+  "base_color_linear": [
+   1.0,
+   1.0,
+   1.0,
+   1.0
+  ],
+  "metallic": 0.0,
+  "roughness": 0.6,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "normal_convention": "DirectX",
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_SodaMachine_BC.png",
+   "normal": "T_CalicheLift_SodaMachine_N_DX.png",
+   "roughness": "T_CalicheLift_SodaMachine_R.png",
+   "metallic": "T_CalicheLift_SodaMachine_M.png"
+  },
+  "emission": [
+   1.0,
+   1.0,
+   1.0,
+   1.0
+  ],
+  "emission_strength": 1.6
+ }
+]

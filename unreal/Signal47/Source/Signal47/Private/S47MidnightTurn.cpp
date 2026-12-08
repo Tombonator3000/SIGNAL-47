@@ -999,7 +999,8 @@ bool FS47MidnightTurn::UseShell()
 		Bundle.Reset();
 		Shell = EShell::Disposed;
 		if (Ctx.M->Audio) Ctx.M->Audio->Sfx(TEXT("metalTap"), FS47Sound{ .Gain = .45f, .Rate = .5f, .At = Ctx.BinAim });
-		if (Ctx.Say) Ctx.Say(TEXT("It goes into the refuse container. The lid barely closes on it."));
+		const bool bPiled = Ctx.Binned && Ctx.Binned(); // BINPILE: it stays in the bin, and the heap says its own line
+		if (Ctx.Say && !bPiled) Ctx.Say(TEXT("It goes into the refuse container. The lid barely closes on it."));
 		UE_LOG(LogS47MidnightTurn, Display, TEXT("S47 Midnight: true form skin carried out to the refuse container"));
 		return true;
 	}

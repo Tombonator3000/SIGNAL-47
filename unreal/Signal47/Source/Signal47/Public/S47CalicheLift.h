@@ -35,7 +35,15 @@ class US47Main;
 // _NoRegularPump, where Freeform's own pump stands), its stowed hose and nozzle hidden on the side being filled.
 namespace S47CalicheLift
 {
-	enum class EObject : uint8 { Checkout, Counter, Gondola, Cooler, Tubes, YardBin, Canopy, Doors, Goods, Pumps, Count };
+	// MODELS5 (wave 5, 8 Dec; every mode: the station is one model in Freeform/SARO, Dead Air County, County Desk, Invasion and Night
+	// Shift): CarLift (the service bay's two-post lift, out of the station mesh by the strip pass as SM_CalicheOld_CarLift), SodaMachine
+	// (the forecourt's soda box, SM_CalicheOld_SodaMachine), ShopKit (the shop's extinguisher, FIRE sign and mop bucket by the stair,
+	// SM_CalicheOld_ShopKit) are baked as wave 2's (each only where its own old part is imported); IceBox is new (no old part: at 0 there
+	// is no ice box, as before), placed on every station. The staff room's lockers and clock and the janitor closet are code cubes:
+	// S47MidnightDressing's .Lockers, .TimeClock and .Janitor swap those. BayKit (the service bay's loose kit: drums, pump, caddy, rack of
+	// tyres, balancer, jack stands, creeper, the pegboards' dress, and the EastWing bench, pegboards, tool chest, compressor and the rest
+	// in place of the station's bench, boards, chest, tyres and drum, SM_CalicheOld_BayKit) is baked as the three above.
+	enum class EObject : uint8 { Checkout, Counter, Gondola, Cooler, Tubes, YardBin, Canopy, Doors, Goods, Pumps, CarLift, SodaMachine, ShopKit, IceBox, BayKit, Count };
 
 	/** The switch's suffix (s47.look.GasModels.<Name>), the config's file name (Config/Props/caliche_lift/<Config>.json), the uasset folder. */
 	const TCHAR* Name(EObject O);
@@ -57,9 +65,12 @@ namespace S47CalicheLift
 	FString LiftNameOf(const FString& StationMesh);
 	/** Name is Base or Base's lift variant */
 	bool IsStationNamed(const FString& Name, const FString& Base);
-	/** S47MidnightBackrooms' choice of station mesh: the stripped variant when the master and at least one baked switch are on and
-	 *  /Game/CalicheService/<Name>_Lift loads; otherwise Name unchanged. */
-	FString StationMeshFor(const FString& Name);
+	/** S47MidnightBackrooms' choice of station mesh: the stripped variant when the look layer runs in M's mode (LookDrawn), the master
+	 *  and at least one baked switch are on, /Game/CalicheService/<Name>_Lift loads and every baked object's old part is imported (plus
+	 *  SM_CalicheOld_PumpRegular for a station with the REGULAR pump); otherwise Name unchanged. */
+	FString StationMeshFor(const FString& Name, US47Main* M);
+	/** The modes whose Step draws the look layer on the station: S47OneStation::LookDrawn (every mode with s47.look.OneStation.Gate) */
+	bool LookDrawn(US47Main* M);
 
 	/** A lift uasset of the object's folder (/Game/CalicheService/Lift/<Folder>/<MeshName>), null when it is not imported */
 	UStaticMesh* Mesh(EObject O, const TCHAR* MeshName);
@@ -162,6 +173,38 @@ namespace S47CalicheLift
 	 *  snack and motor caps and the cooler shelf drawn). Only then do the baked goods (SM_CalicheOld_Goods) go: with
 	 *  s47.caliche.WholeShop 0, or a facing that did not fit, they stay, and so do the code's packages. False again when the night stops. */
 	void SetGoodsCovered(bool bCovered);
+
+	/** MODELS5: an object with no old part (IceBox): placed on any station, nothing at its switch's 0 */
+	bool IsNew(EObject O);
+
+	/** MODELS5 CarLift: the carriage's raise (metres, 0..1.80) and the car standing on it, as the code wants it now. Night Shift sets
+	 *  it for its night, the other modes for their day (CarLiftPlan); 0 and no car by default. */
+	struct FCarLiftPlan { double Raise = 0.0; int32 Car = INDEX_NONE; bool bTurned = false; };
+	/** Which nights (Night Shift) or days (the other modes) a car stands raised, and which car (pure: the same night the same car) */
+	FCarLiftPlan CarLiftPlan(int32 NightOrDay, bool bNightShift);
+	void SetCarLift(const FCarLiftPlan& Plan);
+	/** MODELS5 review: a co-op guest's night (the host's, from the floor snapshot), so host and guest plan the same car */
+	void SetHostNight(int32 Night);
+	/** MODELS5 review: the raised car's footprint (three X and Z) while one stands on the lift: Night Shift's figures path around it
+	 *  (a tall figure does not walk through its belly); the clerk walks under it */
+	bool CarLiftFigureBlock(FBox2D& Out);
+	/** The car set the lift draws from (package paths, all from the game's existing vehicles) */
+	TConstArrayView<const TCHAR*> CarLiftCars();
+	/** A car's lift points measured from its mesh: its bounds and wheel sockets (if any) give the wheels' bottom and the axles, a trace
+	 *  up from under it (its own collision) gives the sill height at each lift point. Lengths in metres in the car's frame (X along). */
+	struct FCarFit { double Length = 0, Width = 0, Height = 0, WheelBottom = 0, SillOverWheels = 0, PointAlong = 0, PointAcross = 0; bool bSockets = false, bTraced = false, bAlongY = false; int32 Hits = 0, Points = 0; FString How; };
+	/** The arm's reach to a lift point (a along the car, b across, from the lift's origin, metres): hypot(a - .19, 1.725 - b) (car_lift.json rule) */
+	double CarLiftReach(double Along, double Across);
+
+	/** MODELS5 ShopKit: the mop water's dirt (0 clean .. 1 dirty) for M_MopWater's Color (Night Shift's mop water; other modes clean) */
+	void SetMopWater(float Dirt);
+
+	/** MODELS5 IceBox: its two doors as the back rooms' fixtures (every mode uses those hooks): the door looked at (0 left, 1 right) within
+	 *  reach, INDEX_NONE else; its prompt; open or shut it. IceFixtureBase + door is the fixture index the back rooms hand out. */
+	inline constexpr int32 IceFixtureBase = 900;
+	int32 IceDoorAtView(const FVector& EyeUE, const FVector& ForwardUE);
+	FString IceDoorPrompt(int32 Door);
+	bool UseIceDoor(int32 Door);
 
 	/** S47StationLook::StepExposure's cooler glow factor (1: the material as imported), for the lift cooler's M_CoolerLit and the old part's */
 	void SetCoolerGlow(float Factor);

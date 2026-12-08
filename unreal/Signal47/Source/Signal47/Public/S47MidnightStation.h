@@ -21,6 +21,7 @@ enum class ES47CountyReply : uint8 { Unanswered, Pickup, Watch };
 struct FS47MidnightReview;
 struct FS47RestlessCard; // S5 Restless
 namespace S47MidnightOdd { struct FCard; } // S3 Odd
+namespace S47MidnightBinPile { struct FCard; } // BINPILE
 
 class FS47MidnightStation
 {
@@ -29,6 +30,17 @@ public:
 	~FS47MidnightStation();
 	void Start();
 	void Stop();
+	// ONE-STATION-20261208 (s47.look.OneStation.Fixtures, S47OneStation.h): the station's fixed things as static dressing outside the
+	// Night Shift (no shift, no use; a station whose night runs is left alone); Undress takes exactly those down
+	// (bGoods: the goods as units with their labels too; only on the stripped station, whose baked goods the units stand for)
+	void Dress(bool bGoods = true);
+	void Undress();
+	bool Dressed() const;
+	/** INT-D321: each frame while dressed (S47OneStation): its swaps stepped, the cube mop hidden while the back rooms' modelled one shows */
+	void StepDressed();
+	/** every floor point the night's figures and the clerk use in the shop and the yard (marks' stands, the hunter's seeds and patrol,
+	 *  the customers' points, the tokens where they lie), three x and z as the code uses them now: the ONE-STATION self-test */
+	static void ForEachPoint(TFunctionRef<void(const TCHAR* Name, const FVector2D& At)> Visit);
 	void Arrive(int32 Appearance, int32 ObservedTagIndex, ES47MapPacket Packet, int32 ShelfRequest);
 	void RemoveMapPacket();
 	void ShowDriverTurn(bool bWrongWay);
@@ -259,6 +271,10 @@ public:
 		bool EyesOnly=false;
 		// G-05: watching eyes that only the station watch shows (night 7 on); the co-op partner hides them too.
 		bool CameraOnly=false;
+		// BINPILE (review 8 Dec): the host's heap in the yard bin (count; kinds as the timecard writes them, capped), so the guest's lid is not
+		// propped open over an empty bin. A packet without them reads as an empty bin.
+		int32 Pile=0;
+		FString PileKinds;
 	};
 	FYardBinView YardBinView() const;
 	void MirrorYardBin(const FYardBinView& View);
@@ -300,6 +316,10 @@ public:
 	void OddWalkout(bool bLeft);
 	int32 OddCleanupCents() const;
 	S47MidnightOdd::FCard OddSigned() const;
+	// BINPILE (S47MidnightBinPile.h, s47.caliche.BinPile): the overflow charge at closing (0 with the switch off) and the heap the card
+	// carries into the next night (after the morning: the truck may have come).
+	int32 BinPileCents() const;
+	S47MidnightBinPile::FCard BinPileSigned() const;
 #if !UE_BUILD_SHIPPING
 	// The restless route: clerk in the receiving area while customers wait. 0 running, 1 passed (Line), -1 failed (Line), 2 a copy has roamed
 	// and the route should close its ticket.

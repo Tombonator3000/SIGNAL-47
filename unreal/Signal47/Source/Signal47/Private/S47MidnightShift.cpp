@@ -33,6 +33,7 @@
 #include "S47MidnightPoster.h"
 #include "S47MidnightPests.h"
 #include "S47MidnightFuelCard.h"
+#include "S47MidnightBinPile.h" // BINPILE
 #include "S47MidnightCloserLook.h"
 #include "S47Saves.h"
 #include "S47Story.h"
@@ -220,6 +221,7 @@ namespace
 		TArray<int32> AuditParts;
 		FS47RestlessCard Restless; // S5 Restless: last night's thief and a timecard read by a copy; missing = none
 		S47MidnightOdd::FCard Odd; // S3 Odd: the odd visitors seen this contract and the small one's pin; missing = none
+		S47MidnightBinPile::FCard BinPile; // BINPILE: the heap in the yard bin; missing = an empty bin
 	};
 	void ReadChain(const S47J::FObj& Card, const TArray<FString>& ClosedAccounts, FChainCard& Chain)
 	{
@@ -243,6 +245,7 @@ namespace
 			for (const double Part : Parts) Chain.AuditParts.Add(FMath::Clamp(int32(Part), 0, 1000));
 		FS47MidnightRestless::ReadCard(Card, Chain.Restless); // S5 Restless
 		S47MidnightOdd::ReadCard(Card, Chain.Odd); // S3 Odd
+		S47MidnightBinPile::ReadCard(Card, Chain.BinPile); // BINPILE
 	}
 
 	// G-12: a lost night stamps only its attempt number on the card on disk. Everything else stays as the last signature left it
@@ -357,6 +360,7 @@ bool FS47MidnightShift::WriteProgress(int32 NextNight)
 	if(!ClaimedFaces.IsEmpty()) S47J::Set(Card,TEXT("claimedAccounts"),ClaimedFaces);
 	FS47MidnightRestless::WriteCard(Card,FS47MidnightRestless::Signed()); // S5 Restless: written only when something is carried
 	S47MidnightOdd::WriteCard(Card,S47MidnightOdd::Signed()); // S3 Odd: likewise
+	S47MidnightBinPile::WriteCard(Card,S47MidnightBinPile::Signed()); // BINPILE: likewise, only with something in the bin
 	S47MidnightLocals40::WriteCard(Card); // LOCALS40: locals turned away on signed nights, written only when someone remembers
 	if(ContractEnd!=EContractEnd::None)
 	{
@@ -387,6 +391,7 @@ void FS47MidnightShift::Begin()
 	CopiesShotAudited = Chain.CopiesShotAudited; StaffStruck = Chain.StaffStruck; ClaimedFaces = Chain.ClaimedFaces;
 	FS47MidnightRestless::Signed() = Chain.Restless; // S5 Restless
 	S47MidnightOdd::Signed() = Chain.Odd; // S3 Odd
+	S47MidnightBinPile::Signed() = Chain.BinPile; // BINPILE
 	S47MidnightLocals40::Remembered() = bRead ? S47MidnightLocals40::ReadCardFile(Path) : TArray<FString>(); // LOCALS40
 	bRetriedNight = false;
 	ContractEnd = Chain.ContractEnd == TEXT("clean") ? EContractEnd::Clean : Chain.ContractEnd == TEXT("taken") ? EContractEnd::Taken : EContractEnd::None;
@@ -1411,6 +1416,7 @@ int32 FS47MidnightShift::NetTill() const
 	return Counter->SalesCents() + WorkPay * Station->WorkDone() + Station->ExtraDutyCents() + Pests->PayCents() + Station->WheelCashCents() - Station->PayrollCost() + WholesaleNet() - DispatchLoss - PlateLoss - Counter->IncidentLossCents() - Counter->StockLossCents() - Station->AisleLossCents()
 		- Station->GoreCleanupCents() // S2 GORE: $1.50 for each patch of blood not mopped (0 with s47.caliche.Gore off)
 		- Station->OddCleanupCents() // S3 Odd: $1.50 when the torn bags by the yard container are left
+		- Station->BinPileCents() // BINPILE: the overflow charge for liners left outside the yard bin (0 with s47.caliche.BinPile off)
 		- Station->TrafficTowCents(); // PLAY-1208 (s47.caliche.TowFee): the wrecker for each car left standing
 }
 
@@ -1756,6 +1762,7 @@ void FS47MidnightShift::Finish(bool Caught)
 		StaffStruck += Station->StaffStruckTonight() ? 1 : 0;
 		if (FS47MidnightRestless::On()) FS47MidnightRestless::Signed() = Station->RestlessSigned(); // S5 Restless: with the signature only
 		if (S47MidnightOdd::On()) S47MidnightOdd::Signed() = Station->OddSigned(); // S3 Odd: likewise
+		if (S47MidnightBinPile::On()) S47MidnightBinPile::Signed() = Station->BinPileSigned(); // BINPILE: the heap after the morning (the truck may have come)
 		if (Counter->FortyTonight()) S47MidnightLocals40::SignNight(Counter->TurnedAwayLocals(), Counter->ServedLocals()); // LOCALS40: with the signature only
 		for (const FString& Account : DeathNotices) if (!ClaimedFaces.Contains(Account) && ClaimedFaces.Num() < S47MidnightLocals40::Count) ClaimedFaces.Add(Account); // LOCALS40
 		if (Station->StaffStruckTonight())
@@ -1814,6 +1821,9 @@ void FS47MidnightShift::OpenReport()
 	// S2 GORE (D319): the cleaning charge is in the net till above, so it is said where the clerk reads the night (none with the switch off).
 	if (const int32 Cleaning=Station->GoreCleanupCents(); Cleaning>0)
 		Rows.Add(Forms::Note(FString::Printf(TEXT("Cleaning charge %s for blood left by the till, taken from the net till."),*PlainMoney(Cleaning))));
+	// BINPILE (s47.caliche.BinPile): the overflow charge is in the net till above as well
+	if (const int32 Overflow=Station->BinPileCents(); Overflow>0)
+		Rows.Add(Forms::Note(FString::Printf(TEXT("Overflow charge %s for liners left outside the refuse container, taken from the net till."),*PlainMoney(Overflow))));
 	// PLAY-1208 (s47.caliche.TowFee): the tow fee is in the net till above as well
 	if (const int32 Tow=Station->TrafficTowCents(); Tow>0)
 		Rows.Add(Forms::Note(FString::Printf(TEXT("Tow fee %s for cars left standing on the forecourt, taken from the net till."),*PlainMoney(Tow))));
@@ -1970,6 +1980,7 @@ void FS47MidnightShift::StartNewContract()
 	ClaimedFaces.Reset();
 	FS47MidnightRestless::Signed() = FS47RestlessCard(); // S5 Restless
 	S47MidnightOdd::Signed() = S47MidnightOdd::FCard(); // S3 Odd: a new contract, nobody seen yet, no pin
+	S47MidnightBinPile::Signed() = S47MidnightBinPile::FCard(); // BINPILE: a new contract, an empty bin
 	S47MidnightLocals40::Remembered().Reset(); // LOCALS40: a new contract, nobody turned away yet
 	bRetriedNight = false;
 	ContractEnd = EContractEnd::None;
