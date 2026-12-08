@@ -33,6 +33,13 @@ public:
 	void StepCloserLook(double Dt);
 	void Stop();
 	void Use();
+	// EASY-USE (s47.caliche.EasyUse): the use gate's target (s47.input.UseDebounce): one for hands empty and one for a load, so setting a
+	// box down right after lifting it is never swallowed as the same press; with the switch at 0 the one "midnight:station" of d319.
+	FString UseGateId() const;
+	// EASY-USE (review): the gate id a press last went through and when; the id changes only after the debounce window, so one
+	// doubled press cannot pick up and then set down
+	mutable FString LastGateId;
+	mutable double LastGateAt=-1e9;
 	bool Fire();
 	bool Reload();
 	bool SelectBelt(bool bDraw);

@@ -29,6 +29,12 @@ namespace
 		TEXT("lists each account's car and plate, and a copy's car is a tell (no lights, no engine, the wrong way, the wrong car or plate) and is ")
 		TEXT("left standing for the day driver to ask about. 0 as D318 (customers appear on the pavement, nothing drives)."));
 
+	TAutoConsoleVariable<int32> CVarCalicheRealCarSounds(TEXT("s47.caliche.RealCarSounds"),1,
+		TEXT("Night Shift, Tom 8 Dec: 1 the customers' cars use the game's recorded engine (engineIdle, engineStart, engineOff, engineDrive, the player's truck) and a door shutting (doorClose) as the driver gets out and back in; 0: d319, the made v8in/v8idle/v8out clips. The horns stay the made ones (no recorded horn exists). Read each time."));
+	TAutoConsoleVariable<int32> CVarCalicheCleanFirstNight(TEXT("s47.caliche.CleanFirstNight"),1,
+		TEXT("Night Shift, Tom 8 Dec: 1 night 1 is clean, no copy's car shows a tell (they start on night 2); 0: d319, the first copy's car shows one on night 1 too."));
+	TAutoConsoleVariable<int32> CVarCalicheTowFee(TEXT("s47.caliche.TowFee"),1,
+		TEXT("Night Shift, Tom 8 Dec: 1 every car left standing in the morning is towed and the fee (S47MidnightTraffic::TowFeeCents each) comes off the net till, with its own line on the closing sheet; 0: d319, an audit note only."));
 	// ---- Where things are (web metres: x east, z along the highway, increasing to the south; the shop's front wall faces east) ----
 	constexpr double RoadSouth=7998.2, RoadNorth=8001.8;   // the highway's lanes (S47DeputyRound: road x 8000 -/+ 1.8)
 	constexpr double Lane1=7993.45, Lane2=7986.05;          // the fleet car's lanes (FState::CarX: island 7989.75 +/- 3.7)
@@ -310,6 +316,10 @@ namespace S47MidnightTraffic
 		if(!On() || Account<0 || Account>=AccountCount) return {};
 		return FString::Printf(TEXT("\nVehicle: %s   /   plate NM %s"),Models[Account].Label,Plates[Account]);
 	}
+	bool CleanFirstNightOn() { return CVarCalicheCleanFirstNight.GetValueOnGameThread()!=0; }
+	bool CleanNight(int32 Night,bool bSwitch) { return bSwitch && Night<FirstTellNight; }
+	bool TowFeeOn() { return CVarCalicheTowFee.GetValueOnGameThread()!=0; }
+	int32 TowCents(int32 CarsLeft,bool bSwitch) { return bSwitch ? FMath::Max(0,CarsLeft)*TowFeeCents : 0; }
 	ETell TellFor(int32 Seed,int32 Night,int32 CopyOrdinal)
 	{
 		if(Night<=0) return ETell::None;
@@ -370,6 +380,9 @@ namespace S47MidnightTraffic
 					Ramp&=T==TellFor(Seed,Night,Ord); // the same for a seed and night
 				}
 		Check(Ramp,TEXT("Caliche traffic: a copy's car tell ramps like G-04 (no lights or no engine to night 4, the wrong way or car to 8, the plate after), the night's first copy always shows it"));
+		// PLAY-1208
+		Check(CleanNight(1,true) && !CleanNight(2,true) && !CleanNight(1,false) && FirstTellNight==2,TEXT("Caliche traffic: night 1 is clean of car tells with the switch on, they start on night 2; off, as before"));
+		Check(TowCents(0,true)==0 && TowCents(2,true)==2*TowFeeCents && TowCents(3,false)==0 && !FString::FromInt(TowFeeCents).Contains(TEXT("47")),TEXT("Caliche traffic: the tow fee is per car left standing, none with the switch off"));
 		// Every route keeps every car (with 10 cm to spare) off the island, the sign pole and the front wall, and off the cars parked in the
 		// other bays; the long truck only uses the road-side lane, the window bay only short cars.
 		bool Clear=true;
@@ -644,11 +657,21 @@ public:
 		FS47Sound S; S.Gain=.3f; S.Rate=.9f; S.bLoop=true; S.DestNode=Pan; S.Lp=1600.f;
 		Road=M()->Audio->Sfx(TEXT("engineDrive"),S);
 	}
+	static bool Real(); // PLAY-1208 (s47.caliche.RealCarSounds)
+	// PLAY-1208: one of the game's own recorded sounds (an Sfx key) from the car
+	bool Key(const TCHAR* SfxKey,float Gain,float Rate=1.f)
+	{
+		if(!Sounds()) return false;
+		EnsurePan();
+		if(!Pan.IsValid()) return false;
+		FS47Sound S; S.Gain=Gain; S.Rate=Rate; S.DestNode=Pan;
+		return bool(M()->Audio->Sfx(SfxKey,S));
+	}
 	void Idle(bool bOn,float When=0.f)
 	{
 		if(!Sounds()) return;
 		if(!bOn) { if(bIdle) M()->Audio->Stop(LoopKey,.45f); bIdle=false; return; }
-		const FString Name=M()->Audio->Recorded(TEXT("v8idle"));
+		const FString Name=Real() ? FString(TEXT("engineIdle")) : M()->Audio->Recorded(TEXT("v8idle"));
 		EnsurePan();
 		if(Name.IsEmpty() || !Pan.IsValid() || bIdle) return;
 		M()->Audio->LoopSfx(LoopKey,Name,FS47Sound{.Gain=.6f,.When=When,.DestNode=Pan});
@@ -781,6 +804,7 @@ static bool CalicheSoundsOn()
 	static IConsoleVariable* Sounds=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Sounds"));
 	return !Sounds || Sounds->GetInt()!=0;
 }
+bool FS47MidnightTrafficCar::Real() { return CVarCalicheRealCarSounds.GetValueOnGameThread()!=0; }
 bool FS47MidnightTrafficCar::Sounds() const { return Heard() && CalicheSoundsOn() && IsValid(M()) && M()->Audio && M()->Audio->Ctx.IsValid(); }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -874,6 +898,11 @@ bool FS47MidnightTraffic::Hold()
 	Next.Reset();
 	if(!S47MidnightTraffic::On() || !IsValid(M) || !M->Web || !M->Player || Last.bHunt || E.Account<0 || E.Account>=S47MidnightTraffic::AccountCount) return false;
 	ETell Tell=E.bCopy ? S47MidnightTraffic::TellFor(E.Seed,E.Night,CopiesTonight++) : ETell::None;
+	if(Tell!=ETell::None && S47MidnightTraffic::CleanNight(E.Night,S47MidnightTraffic::CleanFirstNightOn())) // PLAY-1208: night 1 is clean
+	{
+		UE_LOG(LogS47MidnightTraffic,Display,TEXT("S47 Midnight: traffic: night %d is clean, the copy's car shows no tell (would be %s)"),E.Night,S47MidnightTraffic::TellName(Tell));
+		Tell=ETell::None;
+	}
 	int32 Model=E.Account;
 	FString PlateText=Plates[E.Account];
 	if(Tell==ETell::WrongCar)
@@ -940,6 +969,7 @@ bool FS47MidnightTraffic::TakeDriver(FVector2D& Door)
 		Car->State=ECarState::DriverOut;
 		Handed=Car->Id;
 		Door=Car->bOnFoot ? Places.Pavement : DoorWalk(Car->Bay,Car->WrongWay(),Car->Width,Places.Pavement)[0];
+		if(!Car->bOnFoot && FS47MidnightTrafficCar::Real()) Car->Key(TEXT("doorClose"),.7f,.82f); // PLAY-1208: the driver's door shuts
 		UE_LOG(LogS47MidnightTraffic,Display,TEXT("S47 Midnight: the driver gets out of %s at %s"),*Car->Name(),S47MidnightTraffic::BayName(Car->Bay));
 		return true;
 	}
@@ -979,6 +1009,7 @@ void FS47MidnightTraffic::DriverLeft()
 	if(!Car->bCopy)
 	{
 		Car->State=ECarState::Starting; Car->Clock=0.; Car->bTold=false;
+		if(FS47MidnightTrafficCar::Real()) Car->Key(TEXT("doorClose"),.7f,.82f); // PLAY-1208
 		UE_LOG(LogS47MidnightTraffic,Display,TEXT("S47 Midnight: the driver is back in %s"),*Car->Name());
 		return;
 	}
@@ -1098,8 +1129,10 @@ void FS47MidnightTraffic::Step(double Dt,const FFrame& Frame)
 			{
 				// Off the road and onto the forecourt: the fleet car's in-take, then its idle (the road engine if they are not staged).
 				Car.bTold=true;
-				if(Car.Clip(TEXT("v8in"),.8f)) { Car.RoadEngine(false); Car.Idle(true,4.3f); }
+				if(!FS47MidnightTrafficCar::Real() && Car.Clip(TEXT("v8in"),.8f)) { Car.RoadEngine(false); Car.Idle(true,4.3f); }
 			}
+			// PLAY-1208 (s47.caliche.RealCarSounds): the recorded engine drives in and drops to its idle as the car slows to its bay
+			if(FS47MidnightTrafficCar::Real() && Car.bTold && Left<5. && Car.Road.IsValid()) { Car.RoadEngine(false); Car.Idle(true); }
 			// The moment the clerk learns to read: the beams cross the shop. A dark car crosses the same spot with nothing.
 			const bool bAcross=Car.BeamsInShop();
 			if(bAcross && !Car.bSwept && Car.Lit())
@@ -1132,17 +1165,24 @@ void FS47MidnightTraffic::Step(double Dt,const FFrame& Frame)
 			Car.Clock+=Dt;
 			if(Car.Clock>=ParkedIdle && (Car.bIdle || Car.Road.IsValid() || Car.bLightsOn))
 			{
+				if(FS47MidnightTrafficCar::Real() && (Car.bIdle || Car.Road.IsValid())) Car.Key(TEXT("engineOff"),.55f); // PLAY-1208
 				Car.Idle(false); Car.RoadEngine(false); Car.Lights(false); Car.Brakes(false);
 				UE_LOG(LogS47MidnightTraffic,Display,TEXT("S47 Midnight: engine off, lights off, %s"),*Car.Name());
 			}
 			break;
 		case ECarState::Starting:
 			Car.Clock+=Dt;
+			if(Car.Clock>=StartDelay && !Car.bTold && FS47MidnightTrafficCar::Real()) // PLAY-1208: the recorded start, then its idle
+			{
+				Car.bTold=true; Car.Lights(true);
+				if(Car.Key(TEXT("engineStart"),.6f)) Car.Idle(true,1.1f); else Car.RoadEngine(true);
+			}
 			if(Car.Clock>=StartDelay && !Car.bTold) { Car.bTold=true; Car.Lights(true); Car.Idle(true); if(!Car.bIdle) Car.RoadEngine(true); }
 			if(Car.Clock<StartDelay+PullAway || ForecourtTaken(Car.Id) || InMotion>=MaxMoving) break;
 			Car.Path=Route(OutRoute(Car.Bay)); Car.Along=0.; Car.Speed=0.; Car.State=ECarState::Leaving; Car.bTold=false;
 			Car.Block(false); Car.Lights(true);
-			if(!Car.Clip(TEXT("v8out"),.85f)) Car.RoadEngine(true);
+			if(FS47MidnightTrafficCar::Real()) { Car.Idle(false); Car.RoadEngine(true); } // PLAY-1208: straight onto the recorded drive
+			else if(!Car.Clip(TEXT("v8out"),.85f)) Car.RoadEngine(true);
 			++InMotion;
 			UE_LOG(LogS47MidnightTraffic,Display,TEXT("S47 Midnight: %s pulls away from %s"),*Car.Name(),S47MidnightTraffic::BayName(Car.Bay));
 			break;
@@ -1211,6 +1251,9 @@ void FS47MidnightTraffic::Morning()
 			|| ((Car->State==ECarState::Waiting || Car->State==ECarState::DriverOut) && (Car->bCopy || Car->Id!=Current)))) // a local still walking back is not left
 			Left.Add(Car.Get());
 	if(Left.IsEmpty()) return;
+	// PLAY-1208 (s47.caliche.TowFee, review): the fee is for a copy's car left standing at close, not a local's still about
+	Towed=0;
+	for(const FS47MidnightTrafficCar* Car:Left) Towed+=Car->bCopy ? 1 : 0;
 	bool bTow=false;
 	for(FS47MidnightTrafficCar* Car:Left)
 	{
@@ -1229,6 +1272,13 @@ void FS47MidnightTraffic::Morning()
 		Models[First.Model].Label,S47MidnightTraffic::BayName(First.Bay));
 	if(Left.Num()>1) PendingSay+=FString::Printf(TEXT(" \"And %s more nobody came back for.\""),Left.Num()==2 ? TEXT("one") : TEXT("a couple"));
 	if(bTow) PendingSay+=TEXT(" \"I'll have the wrecker pull it off the road-side pump.\"");
+	if(TowCents()>0) // PLAY-1208
+	{
+		PendingSay+=FString::Printf(TEXT(" \"The wrecker hauls %s. The county takes $%d.%02d from your till.\""),Towed==1 ? TEXT("it") : TEXT("them"),TowCents()/100,TowCents()%100);
+		// the amount is on the closing sheet's own row (S47MidnightShift.cpp); the note names the cars only
+		Notes.Add(FString::Printf(TEXT("Towed: %d abandoned %s, wrecker called by the day driver."),Towed,Towed==1 ? TEXT("car") : TEXT("cars")));
+		UE_LOG(LogS47MidnightTraffic,Display,TEXT("S47 Midnight: morning, tow fee %d cents for %d cars left standing"),TowCents(),Towed);
+	}
 	SayIn=4.;
 	Prune();
 }
@@ -1246,6 +1296,7 @@ bool FS47MidnightTraffic::InLane(double LaneX,double Z0,double Z1) const
 	return false;
 }
 FString FS47MidnightTraffic::AuditNote() const { return FString::Join(Notes,TEXT("\n")); }
+int32 FS47MidnightTraffic::TowCents() const { return S47MidnightTraffic::TowCents(Towed,S47MidnightTraffic::TowFeeOn()); }
 int32 FS47MidnightTraffic::CarsLeftStanding() const
 {
 	int32 N=0;
