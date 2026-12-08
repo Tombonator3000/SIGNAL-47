@@ -137,7 +137,8 @@ public:
 	// A pistol shot: true when it was aimed at a guest (the hairy one bellows and goes, the next local walks out; the small one and the
 	// singer are not hurt and go at the next look away). Never blood, never a body.
 	bool Shot();
-	// The next local at the till heard the shot: due once; the shift closes the visit as a walkout (bLeft) or the copy did not care.
+	// The next local to reach the till after the shot heard it: due once; the shift closes that visit as a walkout (bLeft). A copy
+	// arriving does not care and does not take it (bLeft false only logs).
 	bool SpookPending() const { return bSpook && !bSpookTaken; }
 	void TakeSpook(bool bLeft);
 	// A figure standing outside (for S4's cars to stop for).
