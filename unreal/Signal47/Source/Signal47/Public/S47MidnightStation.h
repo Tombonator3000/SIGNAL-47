@@ -52,6 +52,13 @@ public:
 #endif
 	void OpenAnimalTransferDoor();
 	static bool VisibleSurface(US47Main* M, const FVector& From, const FVector& To, FHitResult& Hit, bool bRequireClearPath=false);
+	// EASY-USE (s47.caliche.EasyUse): while one of these is alive (the shift's and the station's Prompt and Use), VisibleSurface lets a
+	// prompt pass the hidden old parts the model lift stands in for (as d317), except the back doors' own cubes, which turn with the
+	// modelled leaf. Sight and shots keep stopping on every one of them (8ded60ad4). With the switch at 0 nothing changes.
+	struct FUseTrace { FUseTrace(); ~FUseTrace(); FUseTrace(const FUseTrace&)=delete; FUseTrace& operator=(const FUseTrace&)=delete; };
+	// EASY-USE: -S47MidnightEasyUseTest, night 1: every back door opened and shut by hand from both sides, every section carton picked up,
+	// set down where the clerk stands and picked up again. Exits 0 with a PASS line.
+	void ProbeEasyUseForTest(double Dt);
 	bool HasSidearm() const;
 	bool SelectBelt(bool bDraw);
 	int32 Rounds() const;
@@ -176,6 +183,9 @@ public:
 	// tonight's fleet lane), so a car can bring them; the closing sheet's audit note for cars left standing (empty when none).
 	void TrafficVisit(int32 Account, bool bCopy, int32 Seed, int32 Night, int32 Slot, int32 FleetPump);
 	FString TrafficAuditNote() const;
+	int32 TrafficTowCents() const;
+	bool CarryingBody() const;
+	int32 TrafficTowedCars() const; // PLAY-1208: the copies' cars towed this morning // PLAY-1208 (s47.caliche.CarryBodies): a body rolled up in the clerk's arms // PLAY-1208 (s47.caliche.TowFee): the morning's tow fee, 0 before it or with the switch off
 #if !UE_BUILD_SHIPPING
 	void TrafficForTest(int32& Parked, int32& DroveOff, int32& LeftStanding, int32& Sweeps, int32& Dark, int32& Passed, int32& LotFull, bool& bQuiet) const;
 	// D320 night-all route: cars parked, restless bells and shelf takes, S1 turns begun, S2 blood patches left (clusters); D321 S6 glimpses shown.

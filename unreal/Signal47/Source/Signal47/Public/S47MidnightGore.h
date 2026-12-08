@@ -110,6 +110,17 @@ public:
 	// The mop held at a cluster: starts a MopSeconds wipe; true when one started (or is running).
 	bool StartMop(const FVector2D& ClerkXZ);
 	FString MopPrompt(const FVector2D& ClerkXZ) const;
+	// PLAY-1208 (s47.caliche.MopWater; Tom 8 Dec: «la vaskebøtta stå der … men må bytte vann innimellom på vaskerommet»): after
+	// PatchesPerBucket patches the water is dirty and a patch takes DirtyMopFactor times as long until it is changed at a washroom sink.
+	static bool MopWaterOn();
+	static constexpr int32 PatchesPerBucket=3;
+	static constexpr double DirtyMopFactor=2.;
+	static double MopTime(bool bDirty,bool bSwitch) { return bSwitch && bDirty ? MopSeconds*DirtyMopFactor : MopSeconds; } // pure
+	bool MopWaterDirty() const { return MopWaterOn() && bDirtyWater; }
+	int32 PatchesOnWaterForTest() const { return PatchesOnWater; }
+	bool MoppingForTest() const { return MopLeft>0.; }
+	void FreshWater();
+	static void MopWaterSelfTest(TFunctionRef<void(bool,const FString&)> Check);
 	FString WorkHint() const;
 	// Clusters within Radius of At are cleaned at once (the d318 checkout wipe finishing clears the blood at the till too).
 	void CleanNear(const FVector2D& At,double Radius);
@@ -122,6 +133,16 @@ public:
 	int32 CleanupCents() const { return On() ? CleanupCents(ChargedLeft()) : 0; }
 	// The closing sheet's line; empty when nothing was spilt or the switch is off.
 	FString Report() const;
+	// ---------- PLAY-1208 (s47.caliche.CarryBodies, Tom 8 Dec: shot bodies can be carried out) ----------
+	// A body left on the tile is rolled up, carried and thrown into the refuse container on the pump side, the way the turned one's
+	// skin is (FS47MidnightTurn::UseShell): the same reach, the same hold in front of the camera, the same throw at the container. One
+	// still in the shop at closing (lying, rolled up or carried) counts as today. BinAim: the container's throw point (three-space).
+	static bool CarryBodiesOn();
+	static constexpr double BodyReach=1.7, BodyDot=.55, BinReach=2.4, BinDot=.7;
+	FString BodyPrompt(const FVector& BinAim,bool bHandsFree) const;
+	bool UseBody(const FVector& BinAim,bool bHandsFree);
+	bool CarryingBody() const { return CarriedBody!=INDEX_NONE; }
+	int32 BodiesCarriedOut() const { return BodiesOut; }
 	// DEATHANIM (S47MidnightDeathAnim, s47.caliche.DeathAnims): the body the last CustomerShot left on the tile (null: none), which the
 	// falling figure hides and lies in place of; FellAt moves that body to where the figure's hips came to rest (so whatever reads where
 	// the body is finds it there) and lays a pool under them, charged as the shot's own patches are.
@@ -174,6 +195,12 @@ private:
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Bodies;
 	TWeakObjectPtr<UStaticMeshComponent> LastShotBodyPtr; // DEATHANIM
 	int32 BodiesLocal=0, BodiesCopy=0;
+	// PLAY-1208: each body's state (0 on the tile, 1 rolled up on the floor, 2 carried, 3 in the container), whose, where (three xz, floor)
+	TArray<uint8> BodyState;
+	TArray<bool> BodyCopy;
+	TArray<FVector> BodyAt;
+	int32 CarriedBody=INDEX_NONE, BodiesOut=0;
+	int32 BodyFacing(bool bHandsFree) const;
 	TWeakObjectPtr<UNiagaraComponent> Bursts[MaxLiveBursts];
 	int32 NextBurst=0;
 	TWeakObjectPtr<UNiagaraComponent> Drip;
@@ -205,6 +232,7 @@ private:
 	int32 DoorHolds=0;
 	// the mop
 	double MopLeft=0;
+	int32 PatchesOnWater=0; bool bDirtyWater=false; // PLAY-1208
 	int32 MopCluster=INDEX_NONE;
 	int32 Mopped=0;
 	int32 Spilt=0; // clusters ever made tonight

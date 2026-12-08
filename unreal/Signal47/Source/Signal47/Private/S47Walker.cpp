@@ -601,7 +601,7 @@ void AS47Walker::Tick(float DeltaSeconds)
 				if(Main->Midnight->SelectBelt(true)) return;
 			if ((PC->WasInputKeyJustPressed(EKeys::R) || S47Gamepad::Pressed(EKeys::Gamepad_LeftShoulder)) && Main->Midnight->Reload()) return;
 			if ((Click || Trigger) && Main->Midnight->Fire()) return;
-			if (OnUse && (S47Keys::Pressed(PC,TEXT("use")) || Click)) OnUse(TEXT("midnight:station"));
+			if (OnUse && (S47Keys::Pressed(PC,TEXT("use")) || Click)) OnUse(Main->Midnight->UseGateId()); // EASY-USE: held or not
 		}
 		return;
 	}
