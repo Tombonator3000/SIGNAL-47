@@ -188,7 +188,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	};
 	if (Finished || !M || !M->Flow || !M->UI) return;
 	const double Now = FPlatformTime::Seconds();
-	if (Now - Started > (TrafficProof ? 600. : (OrderDelivery || Legacy) ? 420. : 360.) || Now - LastProgress > 90.) // S4 TRAFFIC: the cars take their time { Fail(TEXT("Timed out awaiting next playable interaction")); return; }
+	// S4 TRAFFIC: the cars take their time (review 8 Dec: the comment had swallowed this check's body, so no route could time out)
+	if (Now - Started > (TrafficProof ? 600. : (OrderDelivery || Legacy) ? 420. : 360.) || Now - LastProgress > 90.) { Fail(TEXT("Timed out awaiting next playable interaction")); return; }
 	// Included inside S47MidnightTest::Step. The normal title action supplies the session.
 	// Drive the walker's usual movement axes and the controller's bound Use and Fire inputs.
 	if(Entered && M->Midnight && M->Midnight->Counter->Completed()>0 && FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTallClerkTest")))

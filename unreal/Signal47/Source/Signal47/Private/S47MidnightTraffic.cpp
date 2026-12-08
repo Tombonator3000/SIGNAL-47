@@ -2,6 +2,7 @@
 #include "S47Audio.h"
 #include "S47LampLift.h"
 #include "S47Main.h"
+#include "S47MidnightCounter.h"
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -68,6 +69,12 @@ namespace
 		{TEXT("/Game/Licensed/TripoNew/SM_Tripo_Motorhome.SM_Tripo_Motorhome"),TEXT("motorhome"),7.3,2.4,true}
 	};
 	constexpr int32 MotorhomeModel=10;
+	// Review 8 Dec: the county Fairheaven's body has no driver's door; its door is a mesh of its own on the same pivot (S47DeputyRound,
+	// S47HighwayUfo put it on with the body's transform). Without it Perea's car drove in with a hole in its side.
+	const TCHAR* DoorFor(int32 Model)
+	{
+		return Model==1 ? TEXT("/Game/Free/Vehicles/fairheaven_lt80_cop/StaticMeshes/fairheaven_lt80_cop_door_driver.fairheaven_lt80_cop_door_driver") : nullptr;
+	}
 	static_assert(UE_ARRAY_COUNT(Models)>=S47MidnightTraffic::AccountCount);
 	// Plates in the county's letters-and-digits style (the fleet's are NMJ 403 and the like), none reading 47.
 	const TCHAR* const Plates[S47MidnightTraffic::AccountCount]={TEXT("TRE 128"),TEXT("CTY 205"),TEXT("AMW 390"),TEXT("SUR 536"),TEXT("BCA 681"),TEXT("TEL 713"),TEXT("GEO 852"),TEXT("PIE 960")};
@@ -255,15 +262,18 @@ namespace
 		return CarBox(BaySpot(Bay),Bay==S47MidnightTraffic::EBay::Windows ? FVector2D(-1,0) : FVector2D(0,1),Length,Width);
 	}
 	// The driver's door and the walk from it to the pavement (US cars: the driver's side is the left).
+	// Review 8 Dec: web metres are right-handed with y up, so a car facing +z (south) has its left on +x (east); facing -x (west,
+	// nose-in at the windows) its left is +z. The first version put every driver out of the passenger's door. The window bay's
+	// driver comes round the nose (between it and the shop front) to the pavement, which lies north of the car.
 	TArray<FVector2D> DoorWalk(S47MidnightTraffic::EBay Bay,bool bWrongWay,double Width,const FVector2D& Pavement)
 	{
 		using S47MidnightTraffic::EBay;
 		const FVector2D Spot=BaySpot(Bay);
 		const double Out=Width*.5+.45;
-		if(Bay==EBay::Windows) return {{Spot.X-.55,Spot.Y-Out},Pavement};
-		if(Bay==EBay::Pump1 && bWrongWay) return {{Spot.X+Out,Spot.Y-.45},{Spot.X+Out,2064.2},{Lane1-1.5,2064.2},Pavement};
-		if(Bay==EBay::Pump1) return {{Spot.X-Out,Spot.Y+.45},{Spot.X-Out,2064.2},Pavement};
-		return {{Spot.X-Out,Spot.Y+.45},{Spot.X-Out,2062.5},Pavement};
+		if(Bay==EBay::Windows) return {{Spot.X-.55,Spot.Y+Out},{WindowBay.X-WindowBayMaxLength*.5-.55,Spot.Y+Out},{WindowBay.X-WindowBayMaxLength*.5-.55,Spot.Y-Out},Pavement};
+		if(Bay==EBay::Pump1 && bWrongWay) return {{Spot.X-Out,Spot.Y-.45},{Spot.X-Out,2064.2},Pavement};
+		if(Bay==EBay::Pump1) return {{Spot.X+Out,Spot.Y+.45},{Spot.X+Out,2064.2},Pavement};
+		return {{Spot.X+Out,Spot.Y+.45},{Spot.X+Out,2062.5},Pavement};
 	}
 }
 
@@ -386,6 +396,32 @@ namespace S47MidnightTraffic
 			Try(ERoute::OutWindows,TEXT("out from the windows"),{EBay::Pump1,EBay::Pump2},Length,Width);
 		}
 		Check(Clear,TEXT("Caliche traffic: every way in and out of the three bays clears the island, the sign pole, the front wall and the other bays' cars")+Where);
+		// Review 8 Dec: the driver gets out on the car's left (web metres are right-handed, y up: facing +z the left is +x) and walks
+		// to the pavement clear of the island, the sign pole, the front wall, their own car and the other bays' cars.
+		bool Doors=true;
+		FString DoorWhere;
+		const FVector2D Pavement(7987.4,2063.65); // FS47MidnightStation's Pavement
+		auto TryDoor=[&](EBay Bay,bool bWrongWay,double Length,double Width)
+		{
+			const FVector2D Face=Bay==EBay::Windows ? FVector2D(-1,0) : bWrongWay ? FVector2D(0,-1) : FVector2D(0,1);
+			const FVector2D Left(Face.Y,-Face.X);
+			const TArray<FVector2D> Walk=DoorWalk(Bay,bWrongWay,Width,Pavement);
+			bool bOk=FVector2D::DotProduct(Walk[0]-BaySpot(Bay),Left)>Width*.5;
+			TArray<FBox2> Obstacles=Fixed;
+			Obstacles.Add(CarBox(BaySpot(Bay),Face,Length,Width));
+			for(EBay Other:{EBay::Pump1,EBay::Pump2,EBay::Windows})
+				if(Other!=Bay) Obstacles.Add(ParkedBox(Other,Other==EBay::Windows ? WindowBayMaxLength : 7.,Other==EBay::Windows ? 2. : 2.5));
+			for(int32 I=0;I+1<Walk.Num();++I)
+			{
+				const FVector2D Leg=Walk[I+1]-Walk[I];
+				const FBox2 Body=CarBox((Walk[I]+Walk[I+1])*.5,Leg,Leg.Size(),.5);
+				for(const FBox2& O:Obstacles) bOk&=!Overlap(Body,O);
+			}
+			if(!bOk) { Doors=false; DoorWhere+=FString::Printf(TEXT(" %s%s;"),BayName(Bay),bWrongWay ? TEXT(" wrong way") : TEXT("")); }
+		};
+		TryDoor(EBay::Pump1,false,7.,2.5); TryDoor(EBay::Pump1,false,5.,2.); TryDoor(EBay::Pump1,true,5.3,2.);
+		TryDoor(EBay::Pump2,false,5.3,2.); TryDoor(EBay::Windows,false,WindowBayMaxLength,2.); TryDoor(EBay::Windows,false,4.2,1.8);
+		Check(Doors,TEXT("Caliche traffic: the driver gets out on the car's left and walks round to the pavement clear of the island, the front wall and the cars")+DoorWhere);
 		// The window bay's car points its beams through the windows; a pump car's beams sweep across them on the way in.
 		bool Sweep=false;
 		{
@@ -441,7 +477,7 @@ public:
 	double Along=0., Speed=0., Clock=0., Y=4.7, Blocked=0., Length=5., Width=1.9;
 	int32 Horns=0, AxlesRung=0;
 	FVector2D At=FVector2D::ZeroVector, Facing=FVector2D(1,0);
-	bool bLightsOn=false, bSwept=false, bDarkSaid=false, bShadows=false, bTold=false;
+	bool bLightsOn=false, bSwept=false, bDarkSaid=false, bShadows=false, bTold=false, bClerkBlocks=false;
 	TWeakObjectPtr<USceneComponent> Root;
 	TArray<TWeakObjectPtr<USceneComponent>> Parts;
 	TArray<TWeakObjectPtr<USpotLightComponent>> Heads;
@@ -490,6 +526,13 @@ public:
 		Body->SetRelativeRotation(Turn);
 		Body->SetRelativeLocation(-Turn.RotateVector(FVector(Box.GetCenter().X,Box.GetCenter().Y,Box.Min.Z)*Scale));
 		Body->RegisterComponent(); Parts.Add(Body);
+		if(UStaticMesh* DoorMesh=Load<UStaticMesh>(DoorFor(Model))) // (missing: the body alone, as before)
+		{
+			auto* Door=NewObject<UStaticMeshComponent>(Web); Door->SetupAttachment(R); Door->SetMobility(EComponentMobility::Movable);
+			Door->SetStaticMesh(DoorMesh); Door->SetCollisionEnabled(ECollisionEnabled::NoCollision); Door->SetCastShadow(true);
+			Door->SetRelativeScale3D(Body->GetRelativeScale3D()); Door->SetRelativeRotation(Turn); Door->SetRelativeLocation(Body->GetRelativeLocation());
+			Door->RegisterComponent(); Parts.Add(Door);
+		}
 		Width=FMath::Max(1.6,FMath::Min(2.6,(bLongY ? Size.X : Size.Y)*Scale/100.));
 		const double HeadZ=FMath::Clamp(Size.Z*Scale*.36,55.,95.), HalfL=Length*50., HalfW=Width*50.;
 		UE_LOG(LogS47MidnightTraffic,Display,TEXT("S47 Midnight: traffic car %s, %s, %.2f x %.2f m, mesh long side %s"),*Name(),Spec.Label,Length,Width,bLongY ? TEXT("Y") : TEXT("X"));
@@ -674,7 +717,17 @@ public:
 		const FVector2D Way=bBack ? -Face : Face;
 		const FVector2D R=Clerk-At;
 		const double Ahead=FVector2D::DotProduct(R,Way), Side=FMath::Abs(FVector2D::CrossProduct(Way,R));
-		return Ahead>0. && Ahead<Length*.5+2.2 && Side<Width*.5+.35;
+		// Review 8 Dec: never further than the car still has to go (plus a step), so someone standing in front of a bay (a copy
+		// watcher by the till window, the clerk by the shop front) does not keep a car from pulling into it.
+		const double Reach=Length*.5+FMath::Min(2.2,FMath::Max(0.,Path.Length()-Along)+.6);
+		return Ahead>0. && Ahead<Reach && Side<Width*.5+.35;
+	}
+	// Review 8 Dec: someone is inside this car's parked footprint (with a step round it).
+	bool InFootprint(const FVector2D& P) const
+	{
+		const FVector2D Spot=BaySpot(Bay), Face=Bay==EBay::Windows ? FVector2D(-1,0) : FVector2D(0,1);
+		const FVector2D R=P-Spot;
+		return FMath::Abs(FVector2D::DotProduct(R,Face))<Length*.5+.5 && FMath::Abs(FVector2D::CrossProduct(Face,R))<Width*.5+.5;
 	}
 	void Horn()
 	{
@@ -695,7 +748,9 @@ public:
 		// Wait off the forecourt while another car (or the fleet car) moves on it.
 		if(bForecourtTaken && Path.Enter>=0. && Along<Path.Enter) Target=FMath::Min(Target,FMath::Sqrt(FMath::Max(0.,2.*Brake*(Path.Enter-.6-Along))));
 		if(Frame.bFleetMoving && Path.Enter>=0. && Along<Path.Enter) Target=FMath::Min(Target,FMath::Sqrt(FMath::Max(0.,2.*Brake*(Path.Enter-.6-Along))));
-		const bool bBlocked=!bPassing && (ClerkInTheWay(Frame.Clerk) || (Frame.bWalker && ClerkInTheWay(Frame.Walker)));
+		bClerkBlocks=!bPassing && ClerkInTheWay(Frame.Clerk);
+		bool bBlocked=bClerkBlocks || (!bPassing && Frame.bWalker && ClerkInTheWay(Frame.Walker));
+		for(const FVector2D& Other:Frame.Others) bBlocked|=!bPassing && ClerkInTheWay(Other);
 		if(bBlocked) { Target=0.; Blocked+=Dt; Horn(); } else { Blocked=0.; Horns=0; }
 		const double Was=Speed;
 		Speed=Speed<Target ? FMath::Min(Target,Speed+Accel*Dt) : FMath::Max(Target,Speed-(bBlocked ? 12. : HardBrake)*Dt);
@@ -842,6 +897,10 @@ bool FS47MidnightTraffic::Hold()
 		}
 		for(const EBay Bay:Order)
 		{
+			// Review 8 Dec: the day driver's sedan appears in the road-side lane at closing (CallMorningRide) while the night's last
+			// customer may still be walking back to their car: that car never parks at pump 1 (the truck, which fits nowhere else,
+			// then comes up from the road on foot).
+			if(Bay==EBay::Pump1 && E.Slot>=FS47MidnightCounter::CustomersPerShift-1) continue;
 			if(CarLength>LongCar && Bay!=EBay::Pump1) continue;
 			if(Bay==EBay::Windows && CarLength>WindowBayMaxLength) continue;
 			if(BayAllowed(Bay,E.FleetPump) && BayFree(Bay)) return Bay;
@@ -968,6 +1027,8 @@ void FS47MidnightTraffic::Step(double Dt,const FFrame& Frame)
 			PassAt[K]=-1.;
 			StartPass(); InMotion=Moving();
 		}
+	int32 Shadowing=0;
+	for(const auto& Each:Cars) if(Each && Each->bShadows && Each->State!=ECarState::Arriving) Each->Shadows(false);
 	for(int32 I=0;I<Cars.Num();++I)
 	{
 		FS47MidnightTrafficCar& Car=*Cars[I];
@@ -998,7 +1059,10 @@ void FS47MidnightTraffic::Step(double Dt,const FFrame& Frame)
 		case ECarState::Arriving:
 		{
 			bool bDone=Car.Drive(Dt,Frame,ForecourtTaken(Car.Id));
-			if((Car.Clock+=Dt)>Watchdog && !bDone)
+			// Review 8 Dec: the clerk standing in the car's way (or in its bay) holds it, horn and all, as the fleet car is held; the car
+			// is never put down on top of them. Anyone else in the way, or a car that cannot get on, is put in its bay after the watchdog.
+			const bool bClerkInBay=Car.InFootprint(Frame.Clerk) || (Frame.bWalker && Car.InFootprint(Frame.Walker));
+			if((Car.Clock+=Dt)>Watchdog && !bDone && !Car.bClerkBlocks && !bClerkInBay)
 			{
 				Car.Along=Car.Path.Length(); Car.Speed=0.; Car.Place(); bDone=true;
 				UE_LOG(LogS47MidnightTraffic,Display,TEXT("S47 Midnight: traffic: %s held up too long, put in its bay"),*Car.Name());
@@ -1024,7 +1088,10 @@ void FS47MidnightTraffic::Step(double Dt,const FFrame& Frame)
 				UE_LOG(LogS47MidnightTraffic,Display,TEXT("S47 Midnight: dark car rolls in, no headlights, car %s to %s"),*Car.Name(),S47MidnightTraffic::BayName(Car.Bay));
 				if(Say) Say(TEXT("Tires crunch on the apron. No headlights came with them."));
 			}
-			Car.Shadows(Car.bLightsOn && bAcross && FVector2D::Distance(Car.At,FVector2D(WindowX,(WindowZ0+WindowZ1)*.5))<ShadowNear);
+			// Review 8 Dec: one car's pair of beams throws shadows at a time (two cars may move at once: four shadowed spots was the most).
+			const bool bWantShadows=Car.bLightsOn && bAcross && FVector2D::Distance(Car.At,FVector2D(WindowX,(WindowZ0+WindowZ1)*.5))<ShadowNear;
+			Car.Shadows(bWantShadows && Shadowing==0);
+			Shadowing+=Car.bShadows ? 1 : 0;
 			if(!bDone) break;
 			Car.State=ECarState::Parked; Car.Clock=0.; Car.Speed=0.; Car.Shadows(false);
 			Car.Block(true); ++Count.Parked;
@@ -1085,6 +1152,17 @@ void FS47MidnightTraffic::Prune()
 
 void FS47MidnightTraffic::Morning()
 {
+	// Review 8 Dec: the day driver's sedan is put in the road-side lane at once (z 2052 to 2057). A local's car still there (held by
+	// the clerk standing in its way, or waiting for the forecourt) or still pulling out of it is gone down the road by then; the
+	// last customer never parks there (Hold), so no driver is still walking back to it.
+	for(const auto& Car:Cars)
+	{
+		if(!Car || Car->bPassing || Car->bCopy || Car->Bay!=EBay::Pump1 || Car->Id==Current || Car->Id==Handed) continue;
+		const bool bInLane=Car->State==ECarState::Starting || (Car->State==ECarState::Leaving && Car->Along<20.);
+		if(!bInLane) continue;
+		Car->Remove(); Car->State=ECarState::Done; ++Count.DroveOff;
+		UE_LOG(LogS47MidnightTraffic,Display,TEXT("S47 Midnight: morning, %s already gone from pump 1 for the day driver"),*Car->Name());
+	}
 	TArray<FS47MidnightTrafficCar*> Left;
 	for(const auto& Car:Cars)
 		if(Car && !Car->bPassing && Car->Root.IsValid() && (Car->State==ECarState::Standing
@@ -1111,6 +1189,19 @@ void FS47MidnightTraffic::Morning()
 	if(bTow) PendingSay+=TEXT(" \"I'll have the wrecker pull it off the road-side pump.\"");
 	SayIn=4.;
 	Prune();
+}
+bool FS47MidnightTraffic::InLane(double LaneX,double Z0,double Z1) const
+{
+	// The fleet car (about 1.9 m wide) in its lane from Z0 to Z1 against each moving traffic car's body where it is now. Parked cars
+	// are left out: every bay clears both lanes by design (the window bay's tail by a few centimetres), and a parked car never moves
+	// out of the fleet's way, so counting one would hold the fleet car for good.
+	const FBox2 Lane=RectBox(LaneX-1.,LaneX+1.,FMath::Min(Z0,Z1),FMath::Max(Z0,Z1));
+	for(const auto& Car:Cars)
+	{
+		if(!Car || Car->bPassing || !Car->Root.IsValid() || (Car->State!=ECarState::Arriving && Car->State!=ECarState::Leaving)) continue;
+		if(Overlap(CarBox(Car->At,Car->Facing,Car->Length,Car->Width),Lane)) return true;
+	}
+	return false;
 }
 FString FS47MidnightTraffic::AuditNote() const { return FString::Join(Notes,TEXT("\n")); }
 int32 FS47MidnightTraffic::CarsLeftStanding() const

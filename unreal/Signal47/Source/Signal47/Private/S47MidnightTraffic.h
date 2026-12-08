@@ -54,6 +54,9 @@ public:
 		bool bHunt=false;        // a hunt is on: nothing new turns in
 		bool bWalker=false;      // a customer is on foot (cars wait for them as for the clerk)
 		FVector2D Walker=FVector2D::ZeroVector;
+		// Review 8 Dec: every other figure standing or walking out there (the hunter, the leaper, the relief and extra clerks, the
+		// copy watchers, the bin visitor, the aisle walker, the partner, the day driver): a moving car stops for them too.
+		TArray<FVector2D,TInlineAllocator<16>> Others;
 	};
 	FS47MidnightTraffic(US47Main* Main,const FPlaces& InPlaces,TFunction<void(const FString&)> InSay);
 	~FS47MidnightTraffic();
@@ -83,6 +86,8 @@ public:
 	struct FTally { int32 Parked=0, DroveOff=0, LeftStanding=0, Sweeps=0, DarkArrivals=0, Passed=0, Moving=0, OnFoot=0; };
 	FTally Tally() const;
 	bool Quiet() const; // nothing moving and no customer held
+	// Review 8 Dec: a traffic car's body (moving or parked) is in this stretch of a pump lane: the fleet car waits for it.
+	bool InLane(double LaneX,double Z0,double Z1) const;
 
 private:
 	friend class FS47MidnightTrafficCar;

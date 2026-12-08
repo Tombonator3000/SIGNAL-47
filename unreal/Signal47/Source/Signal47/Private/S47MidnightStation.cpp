@@ -1124,6 +1124,9 @@ struct FS47MidnightStation::FState
 		Frame.bFleetGone=Pump==EPump::Gone;
 		Frame.bHunt=Threats>0;
 		Frame.bWalker=Visitor!=EVisitor::Away; Frame.Walker=Patron.At;
+		for(const FFigure* Fig:{&Alien,&Leaper,&ReliefWorker,&Partner,&ExtraClerk,&TallClerk,&BinVisitor,&AisleWalker,&MorningDriver}) // review 8 Dec
+			if(Fig->Root.IsValid() || Fig->Static.IsValid()) Frame.Others.Add(Fig->At);
+		for(const FFigure& Fig:CopyWatchers) if(Fig.Root.IsValid() || Fig.Static.IsValid()) Frame.Others.Add(Fig.At);
 		Traffic->Step(Dt,Frame);
 	}
 	static constexpr double IslandX=7989.75, ParkZ=2052.75, ExitZ=2075.;
@@ -3403,6 +3406,7 @@ struct FS47MidnightStation::FState
 		const double Next=FMath::Min(Target,CarZ+3.35*Dt);
 		const FVector2D P=XZ(M->Player->Pos);
 		if(FMath::Abs(P.X-CarX())<1.26 && P.Y>=CarZ-2.8 && P.Y<Next+2.9) return;
+		if(Traffic && Traffic->InLane(CarX(),CarZ-2.8,Next+2.9)) return; // S4 TRAFFIC (review 8 Dec): a customer's car crossing the lane
 		// CALICHE-SOUNDS-20261208: each axle over the driveway hose rings the bell; the car's sound goes with it
 		const int32 AxlesBefore=AxlesOverHose(CarZ,ParkZ);
 		CarZ=Next;
@@ -6159,6 +6163,7 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	}
 	S.GazeHintGiven=false; S.GazeHeld=false; S.GazeSoundIn=0.;
 	S.CallCooldown=0.; S.ListenForBell=0.;
+	if(S.Traffic) S.Traffic->DriverGone(); // S4 TRAFFIC (review 8 Dec): a local still walking back to their car is gone; the car stays
 	S.ClearCarry(); S.Patron.Remove(); S.RemoveTag(); S.Visitor=EVisitor::Away;
 	MakeFigure(S.M->Web,S.Alien,0,true);
 	S.Alien.At=Pavement;
