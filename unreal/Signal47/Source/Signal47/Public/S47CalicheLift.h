@@ -5,6 +5,7 @@
 class AActor;
 class UStaticMesh;
 class UStaticMeshComponent;
+class UInstancedStaticMeshComponent;
 class USceneComponent;
 class US47Main;
 
@@ -23,9 +24,18 @@ class US47Main;
 //               On the full mesh (no strip, or the master 0 when the night opened) the baked four do nothing and say why, once:
 //               "S47: caliche lift: <name> not active: <reason>". So the new mesh never stands inside the old one.
 // Every asset may be absent: then nothing is made and the game is exactly as before the import.
+// MODEL-LIFT wave 2 (8 Dec): Canopy, Doors, Goods and Pumps, baked too (their parts of the station leave it in the same strip pass as
+// SM_CalicheOld_<Name>), but a wave-2 object counts the stripped station as stripped of it only when its own old part is imported, so a
+// station stripped before wave 2 keeps its canopy, door frame, pumps and goods and these four say why they wait. Canopy: deck, columns,
+// fixtures and lamps (the lamps on gasCanopyTubes' own glow instances by slot name, its own mesh hidden, its lights kept; the sign boxes
+// follow its flood level). Doors: the front door's leaf on gasDoor's own hinge motion and its frame, and the seven back-room doors
+// (S47MidnightBackrooms hides the cubes, keeps every block, hinge, prompt and brace). Goods: the stocked sections' real counts as
+// instanced units (FGoodsDrawer, S47MidnightStation), only while the modelled gondolas and cooler show too. Pumps: the island, the
+// dispensers (the second DIESEL), hoses, nozzles and the island's kit; the REGULAR pump only on a station that has it (not on
+// _NoRegularPump, where Freeform's own pump stands), its stowed hose and nozzle hidden on the side being filled.
 namespace S47CalicheLift
 {
-	enum class EObject : uint8 { Checkout, Counter, Gondola, Cooler, Tubes, YardBin, Count };
+	enum class EObject : uint8 { Checkout, Counter, Gondola, Cooler, Tubes, YardBin, Canopy, Doors, Goods, Pumps, Count };
 
 	/** The switch's suffix (s47.look.GasModels.<Name>), the config's file name (Config/Props/caliche_lift/<Config>.json), the uasset folder. */
 	const TCHAR* Name(EObject O);
@@ -33,6 +43,8 @@ namespace S47CalicheLift
 	const TCHAR* Folder(EObject O);
 	/** Counter, Gondola, Cooler and Tubes: baked into the station mesh, switched through the strip pass. */
 	bool IsBaked(EObject O);
+	/** Canopy, Doors, Goods, Pumps: stripped only where their own old part is imported (see above) */
+	bool IsWave2(EObject O);
 
 	/** master x switch, each clamped to 0..1 (NaN 0) */
 	double StrengthOf(float Master, float Switch);
@@ -82,6 +94,13 @@ namespace S47CalicheLift
 		double HolderX = 0.0; // the price holder's centre (1.3 cm deep, its back on the deck's price strip or the wire shelf's front)
 		double AlongFacings = 0.0, DeckFacings = 0.0; // gondola caps: the mark's centre in facings from the deck's left edge, and the deck's facings
 		FString Deck;         // the deck's id or the shelf's door and level, for the log
+		// wave 2 (the goods' grid): the deck's first facing's front-left corner on its top, the way out to the aisle (or the glass) and
+		// along the facings (three, unit vectors), the facing width (the cooler's cell), the usable depth, the facings (columns), the
+		// cooler's wire level (-1 on a gondola) and whether a gondola deck is the base
+		FVector Origin3 = FVector::ZeroVector, Out3 = FVector::ZeroVector, Along3 = FVector::ZeroVector;
+		double Pitch = 0.0, Depth = 0.0;
+		int32 Columns = 0, Level = -1;
+		bool bBase = false;
 	};
 	/** A mark on a gondola's east cap: the cap whose facings cover AimZ, the deck nearest OldDeckUp (within 15 cm, else false), a
 	 *  half-width tag (Across not 0) on its nearest facing's centre, kept on the deck */
@@ -96,6 +115,47 @@ namespace S47CalicheLift
 	/** A gas_shop_photo.json channel (station-local metres, A to B) on one of the modelled gondolas (gondola.json walk rects) */
 	bool OnGondola(const FVector& A, const FVector& B);
 
+	/** MODEL-LIFT wave 2, stock slice 2: one unit on a shelf (its pivot, bottom centre, in three metres; its Unreal yaw) */
+	struct FGoodsSlot { FVector Three = FVector::ZeroVector; double YawUE = 0.0; };
+	/** goods.json's unit for a game product (S47Products' name: "Peanuts", "Orange soda" ...); the cooler takes the bottle where a
+	 *  product has two shapes. Empty when goods.json has none. */
+	FString GoodsUnitFor(const FString& GameName, bool bCooler);
+	/** The slots of Capacity units of Unit on a facing (pure, from goods.json and the fit): bHalf takes the half of the deck the mark is
+	 *  on, else the whole deck (the cooler: the whole shelf). The used columns are contiguous and centred, the front row first, stacked
+	 *  where the unit stacks and the clear height allows, then the next row back; the order is a seeded shuffle of those places, so
+	 *  drawing the first N of them leaves the holes where a customer took one. Each slot has a small seeded yaw (round units more) and
+	 *  offset, kept inside its column and row. False and Why when the unit, its fit or the deck does not read, or not one unit fits. */
+	bool GoodsSlots(const FString& Unit, bool bCooler, const FShelfFit& Fit, bool bHalf, int32 Capacity, uint32 Seed, TArray<FGoodsSlot>& Out, FString& Why);
+	/** A section's carton mesh (SM_CalicheLift_Goods_Carton_<Label as Snacks>) */
+	FString GoodsCartonFor(const FString& SectionLabel);
+	/** The units the game's counts say, one instanced component per unit mesh (not one per item); registered as Goods lift parts, so
+	 *  they show only while Goods does. Owned by whoever draws the stock (S47MidnightStation's shift state). */
+	class FGoodsDrawer
+	{
+	public:
+		/** A facing's slots drawn with Unit's mesh on Owner; its handle, INDEX_NONE when the mesh is not imported. A new instanced
+		 *  component goes to Made (the caller destroys it with its fixtures). Nothing is drawn until SetCount. */
+		int32 Add(AActor* Owner, const FString& Unit, const TArray<FGoodsSlot>& Slots, TArray<USceneComponent*>& Made);
+		/** The facing's first Count slots drawn (clamped to its slots); redraws only that mesh's instances, only when it changed */
+		void SetCount(int32 Handle, int32 Count);
+		int32 Drawn(int32 Handle) const;
+		int32 Num() const { return Facings.Num(); }
+	private:
+		struct FSet { FString Unit; TWeakObjectPtr<UInstancedStaticMeshComponent> C; };
+		struct FFacing { int32 Set = INDEX_NONE; TArray<FTransform> Slots; int32 Count = 0; };
+		TArray<FSet> Sets;
+		TArray<FFacing> Facings;
+		void Redraw(int32 Set);
+	};
+
+	/** Doors: the back-room door's lift leaf and frame (doors.json instances by the code's index); false when it has none */
+	bool DoorMeshes(int32 Index, FString& Leaf, FString& Frame);
+	/** A back-room door's yaw (Unreal degrees) from the code's own numbers (doors.json instance_rule) */
+	double DoorYaw(bool bAlongX, int32 Hinge, int32 Swing, bool bOpen);
+	/** Pumps: the side of the REGULAR pump being filled (+1 east, -1 west, 0 none): its stowed hose and nozzle hide while the code's
+	 *  hose shows */
+	void SetPumpFilling(int32 Side);
+
 	/** S47StationLook::StepExposure's cooler glow factor (1: the material as imported), for the lift cooler's M_CoolerLit and the old part's */
 	void SetCoolerGlow(float Factor);
 
@@ -105,5 +165,7 @@ namespace S47CalicheLift
 	void Step(US47Main* M);
 	/** LooksDev: the master on (1) or off (0); returns whether it is now on */
 	bool Toggle();
+	/** LooksDev: one object's switch on or off; returns whether it is now on */
+	bool ToggleObject(EObject O);
 	bool SelfTest(TArray<FString>& Lines);
 }

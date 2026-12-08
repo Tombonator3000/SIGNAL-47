@@ -1,7 +1,7 @@
 {
  "_comment": "MODEL-PLAN punkt 9 (bolge 2, 8. des 2026): pumpeoya. Laget av Tools/calicheservice/lift/pump_island (pump_geo.py, pump_paint.py, build_pump_island.py). Ikke koblet inn ennaa: integrasjonsagenten leser denne.",
  "name": "pump_island",
- "cvar": "s47.look.GasModels.PumpIsland",
+ "cvar": "s47.look.GasModels.Pumps",
  "master_cvar": "s47.look.GasModels",
  "unreal_folder": "/Game/CalicheService/Lift/PumpIsland",
  "source": "Tools/calicheservice/lift/pump_island/build_pump_island.py",
