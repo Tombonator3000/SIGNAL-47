@@ -410,7 +410,8 @@ void FS47MidnightGore::AddMark(const FVector& PointUE,const FVector& NormalUE,do
 void FS47MidnightGore::Lay(const FVector2D& At,double FloorY,double SizeCm,bool bCopy,bool bTrail,uint32 Seed)
 {
 	FVector P,N;
-	if(Trace(S47Three::ToUE(At.X,FloorY+.6,At.Y),S47Three::ToUE(At.X,FloorY-.6,At.Y),P,N)) AddMark(P,N,SizeCm,bCopy,bTrail,Seed);
+	// a generous window: the walker's floor height can lag a step behind between the forecourt and the shop (.75 m apart)
+	if(Trace(S47Three::ToUE(At.X,FloorY+.95,At.Y),S47Three::ToUE(At.X,FloorY-1.,At.Y),P,N)) AddMark(P,N,SizeCm,bCopy,bTrail,Seed);
 }
 
 void FS47MidnightGore::Print(const FVector2D& At,double FloorY,double Yaw,bool bCopy,int32 Side)

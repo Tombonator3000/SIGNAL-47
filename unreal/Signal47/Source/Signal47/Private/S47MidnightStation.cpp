@@ -7392,8 +7392,8 @@ void FS47MidnightStation::ProbeGoreForTest()
 			break;
 		}
 		case EProbe::Struck:
-			// the tracker's own strikes when it reaches the clerk; two forced ones if it has not after 12 s
-			if(S.ClerkHealth>=FS47MidnightGore::BleedBelow && Now-Since>12.) { S.Strike(25,TEXT("Test contact.")); S.Strike(26,TEXT("Test contact.")); }
+			// the tracker's own strikes when it reaches the clerk; after 12 s without them, one forced strike down to 45
+			if(S.ClerkHealth>=FS47MidnightGore::BleedBelow && Now-Since>12.) S.Strike(FMath::Max(1,S.ClerkHealth-45),TEXT("Test contact."));
 			if(S.ClerkHealth>=FS47MidnightGore::BleedBelow) return;
 			if(S.ClerkHealth<=0) { Fail(TEXT("The clerk went down before the trail")); return; }
 			Phase=EProbe::Walk; Since=Now; WalkStep=0;
