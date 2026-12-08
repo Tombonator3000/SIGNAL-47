@@ -1065,6 +1065,48 @@
     "outside": false,
     "window": 0.2,
     "must_snap": false
+   },
+   {
+    "id": "floor-aisle-wear",
+    "kind": "traffic",
+    "cause": "worn vinyl traffic lane through the open main sales aisle",
+    "at": [
+     7978.38,
+     2071.4
+    ],
+    "y": 5.446,
+    "r": [
+     1.25,
+     0.42
+    ],
+    "turn": 90,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.62,
+    "outside": false,
+    "window": 0.14,
+    "must_snap": false
+   },
+   {
+    "id": "floor-counter-front-wear",
+    "kind": "traffic",
+    "cause": "customer standing wear in front of the checkout approach",
+    "at": [
+     7979.6,
+     2069.2
+    ],
+    "y": 5.446,
+    "r": [
+     0.48,
+     0.22
+    ],
+    "turn": 0,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.68,
+    "outside": false,
+    "window": 0.14,
+    "must_snap": false
    }
   ]
  }

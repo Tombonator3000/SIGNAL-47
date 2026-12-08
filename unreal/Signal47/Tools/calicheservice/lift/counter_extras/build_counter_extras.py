@@ -53,7 +53,7 @@ def normal_from_height(h_arr, strength=2.5):
     """Compute OpenGL (+Y) and DirectX (-Y) uint8 normal RGB arrays from scalar height map."""
     dy, dx = np.gradient(h_arr.astype(np.float32))
     nx = -dx * strength
-    ny_gl = -dy * strength
+    ny_gl = dy * strength
     nz = np.ones_like(nx)
     norm = np.sqrt(nx * nx + ny_gl * ny_gl + nz * nz) + 1e-8
     nx /= norm
@@ -192,39 +192,57 @@ def generate_counter_extras_atlas(out_dir: Path):
 
 
 def generate_shell_extras_atlas(out_dir: Path):
-    """Build 1024x1024 PBR atlas for ShellExtras (Aluminum T-bars, Dark Plinth, East Clerestory Trim)."""
+    """Build 1024x1024 PBR atlas for ShellExtras (Aluminum T-bars, Dark Cove Plinth, Louvered HVAC Vents, Steel Junction Box)."""
     S = 1024
     n_fine = fbm_noise(S, (12, 48, 128), seed=86)
+    n_med = fbm_noise(S, (6, 16, 36), seed=1986)
     bc = np.zeros((S, S, 3), dtype=np.float32)
     r = np.full((S, S), 0.5, dtype=np.float32)
     m = np.zeros((S, S), dtype=np.float32)
     h = 0.5 + 0.08 * (n_fine - 0.5)
     H = S // 2
 
-    # Top-left: Brushed Anodized Aluminum (T-bars & window mullions)
+    # Top-left (Blender V 0.5..1.0, U 0.0..0.5): Brushed Anodized Aluminum (T-bars)
     alu = np.array([0.52, 0.54, 0.55], dtype=np.float32)
     streak = np.repeat(fbm_noise(S // 2, (16, 48), seed=12)[:, :1], H, axis=1)
     bc[:H, :H] = alu * (0.88 + 0.22 * streak[..., None])
     r[:H, :H] = 0.32 + 0.14 * n_fine[:H, :H]
     m[:H, :H] = 0.88
 
-    # Top-right: Dark charcoal-brown vinyl cove baseboard plinth
+    # Top-right (Blender V 0.5..1.0, U 0.5..1.0): Dark charcoal-brown vinyl cove baseboard plinth
     cove = np.array([0.075, 0.068, 0.062], dtype=np.float32)
     bc[:H, H:] = cove * (0.85 + 0.25 * n_fine[:H, H:])[..., None]
     r[:H, H:] = 0.58 + 0.15 * n_fine[:H, H:]
     m[:H, H:] = 0.0
 
-    # Bottom-left: Warm weathered oak interior window casing
-    oak = np.array([0.32, 0.20, 0.11], dtype=np.float32)
-    bc[H:, :H] = oak * (0.85 + 0.28 * n_fine[H:, :H])[..., None]
-    r[H:, :H] = 0.62 + 0.12 * n_fine[H:, :H]
-    m[H:, :H] = 0.0
+    # Bottom-left (Blender V 0.0..0.5, U 0.0..0.5): Recessed Louvered HVAC Ceiling Grille (cream-grey painted aluminum + dark plenum cavities)
+    vent_paint = np.array([0.58, 0.56, 0.51], dtype=np.float32)
+    bc[H:, :H] = vent_paint * (0.88 + 0.18 * n_fine[H:, :H])[..., None]
+    r[H:, :H] = 0.44 + 0.16 * n_fine[H:, :H]
+    m[H:, :H] = 0.38
+    # Horizontal louver slats inside inner cavity + dust streaking
+    yy = np.linspace(0.0, 1.0, H)[:, None]
+    xx = np.linspace(0.0, 1.0, H)[None, :]
+    in_cavity = (xx > 0.10) & (xx < 0.90) & (yy > 0.10) & (yy < 0.90)
+    slat_wave = np.broadcast_to(0.5 + 0.5 * np.sin((yy - 0.10) * 14.0 * 2.0 * math.pi), (H, H))
+    dark_slot = np.clip((0.28 + 0.72 * slat_wave) * (0.82 + 0.20 * n_med[H:, :H]), 0.08, 1.0)
+    bc[H:, :H][in_cavity] *= dark_slot[in_cavity][..., None]
+    h[H:, :H][in_cavity] = 0.30 + 0.40 * slat_wave[in_cavity]
+    r[H:, :H][in_cavity] = np.clip(0.82 - 0.35 * slat_wave[in_cavity], 0.35, 0.95)
 
-    # Bottom-right: Smoked tinted transom glass strip (dark green-slate)
-    glass = np.array([0.05, 0.075, 0.08], dtype=np.float32)
-    bc[H:, H:] = glass * (0.85 + 0.22 * n_fine[H:, H:])[..., None]
-    r[H:, H:] = 0.10 + 0.06 * n_fine[H:, H:]
-    m[H:, H:] = 0.12
+    # Bottom-right (Blender V 0.0..0.5, U 0.5..1.0): 1986 Institutional Painted Grey Steel Junction Box (lower V 0.0..0.25) & Plain Steel Conduit (upper V 0.25..0.5)
+    jbox = np.array([0.34, 0.37, 0.36], dtype=np.float32)
+    bc[H:, H:] = jbox * (0.82 + 0.24 * n_med[H:, H:] + 0.10 * n_fine[H:, H:])[..., None]
+    r[H:, H:] = 0.46 + 0.22 * n_fine[H:, H:]
+    m[H:, H:] = 0.55
+    # Label placed on lower half of quadrant (PIL rows H + H//2 .. S -> Blender V 0.02 .. 0.24)
+    jbox_im = Image.fromarray((np.clip(bc[H + H // 2:, H:], 0, 1) * 255).astype(np.uint8))
+    jd = ImageDraw.Draw(jbox_im)
+    jh = H // 2
+    jd.rectangle((14, 14, H - 14, jh - 14), outline=(58, 63, 61), width=4)
+    jd.rectangle((H // 2 - 58, jh - 80, H // 2 + 58, jh - 44), fill=(182, 136, 44), outline=(42, 34, 24), width=2)
+    jd.text((H // 2, jh - 62), "120 / 240V", fill=(28, 24, 20), font=get_font(18, True), anchor="mm")
+    bc[H + H // 2:, H:] = np.asarray(jbox_im, dtype=np.float32) / 255.0
 
     n_gl, n_dx = normal_from_height(h, strength=1.8)
     for suffix, arr in [("BC", (np.clip(bc, 0, 1) * 255).astype(np.uint8)), ("N", n_gl), ("N_DX", n_dx)]:
@@ -534,26 +552,93 @@ def build_shell_plinth(mat):
     return finalize_object("SM_CalicheLift_ShopPlinth", bm, mat, (0.52, 0.52, 0.98, 0.98), bottom_center=False)
 
 
-def build_shell_east_window_band(mat):
-    """Upper transom clerestory aluminum frame on east wall north of StoreFront (Z 2075.55..2077.60, Y 7.55..8.12)."""
+def build_shell_ceiling_vents(mat):
+    """Two recessed louvered aluminum HVAC ceiling supply grilles aligned inside ceiling T-bar bays."""
     bm = bmesh.new()
-    x_w = 7983.035
-    z0, z1, y0, y1 = 2075.56, 2077.60, 7.55, 8.12
-    bars = [
-        ((z0 + z1) * 0.5, y0, (z1 - z0), 0.045, 0.14),  # bottom sill
-        ((z0 + z1) * 0.5, y1, (z1 - z0), 0.045, 0.14),  # top lintel
-        (z0 + 0.02, (y0 + y1) * 0.5, 0.04, (y1 - y0), 0.13),  # left jamb
-        (z1 - 0.02, (y0 + y1) * 0.5, 0.04, (y1 - y0), 0.13),  # right jamb
-        ((z0 + z1) * 0.5, (y0 + y1) * 0.5, 0.032, (y1 - y0) - 0.04, 0.11),  # center mullion
-    ]
-    for cz, cy, dz, dy, dx in bars:
-        c = to_blender_station(x_w, cy, cz)
-        bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(c) @ Matrix.Diagonal((dx, dz, dy, 1.0)))
-    return finalize_object("SM_CalicheLift_EastWindowBand", bm, mat, (0.02, 0.52, 0.48, 0.98), bottom_center=False)
+    y_ceil = 8.541
+    for vx, vz in [(7975.60, 2070.155), (7979.20, 2074.425)]:
+        c0 = to_blender_station(vx, y_ceil, vz)
+        # Perimeter trim collar (60 x 56 cm)
+        for dx, dy, ox, oy in [
+            (0.60, 0.045, 0.0, -0.258),
+            (0.60, 0.045, 0.0,  0.258),
+            (0.045, 0.56, -0.278, 0.0),
+            (0.045, 0.56,  0.278, 0.0),
+        ]:
+            bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(c0 + Vector((ox, oy, -0.006))) @ Matrix.Diagonal((dx, dy, 0.014, 1.0)))
+        # Recessed ceiling plenum backing plate
+        bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(c0 + Vector((0.0, 0.0, 0.004))) @ Matrix.Diagonal((0.52, 0.48, 0.008, 1.0)))
+        # 7 angled louver blades across cavity
+        for k in range(-3, 4):
+            by = k * 0.062
+            bmesh.ops.create_cube(
+                bm, size=1.0,
+                matrix=Matrix.Translation(c0 + Vector((0.0, by, -0.007)))
+                @ Matrix.Rotation(math.radians(32.0), 4, "X")
+                @ Matrix.Diagonal((0.50, 0.028, 0.005, 1.0)),
+            )
+    return finalize_object("SM_CalicheLift_CeilingVents", bm, mat, (0.02, 0.02, 0.48, 0.48), bottom_center=False)
+
+
+def build_shell_wall_junction_box(mat):
+    """1986 painted grey steel electrical junction box + twin vertical EMT conduits on interior east wall beside front window."""
+    bm = bmesh.new()
+    # East wall inner face sits near X = 7982.75; Z = 2075.88 clears StoreFront window (2075.48) and fuseBox (2076.363).
+    bx, bz = 7982.715, 2075.88
+    c_box = to_blender_station(bx, 7.42, bz)
+    # Main steel enclosure body (8.5 cm deep x 32 cm wide x 38 cm tall)
+    bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(c_box) @ Matrix.Diagonal((0.085, 0.32, 0.38, 1.0)))
+    # Hinged front lid slightly proud facing -X (shop interior)
+    bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(c_box + Vector((-0.045, 0.0, 0.0))) @ Matrix.Diagonal((0.016, 0.335, 0.395, 1.0)))
+    # Latch hasp on left edge (-Z / +Y Blender)
+    bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(c_box + Vector((-0.052, 0.165, 0.0))) @ Matrix.Diagonal((0.018, 0.028, 0.075, 1.0)))
+    # Twin vertical rigid EMT conduits rising flush up into the ceiling (Y = 7.61 -> 8.54 m)
+    conduit_h = 8.54 - 7.60
+    conduit_mid = 7.60 + conduit_h * 0.5
+    for off_z in (-0.065, 0.065):
+        c_pipe = to_blender_station(bx + 0.012, conduit_mid, bz + off_z)
+        bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=10, radius1=0.014, radius2=0.014, depth=conduit_h,
+                              matrix=Matrix.Translation(c_pipe))
+    # Wall saddle clamps binding conduits at Y = 7.95 & 8.32
+    for cy in (7.95, 8.32):
+        c_clamp = to_blender_station(bx + 0.014, cy, bz)
+        bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(c_clamp) @ Matrix.Diagonal((0.022, 0.21, 0.024, 1.0)))
+    ob = finalize_object("SM_CalicheLift_WallJunctionBox", bm, mat, (0.52, 0.28, 0.98, 0.48), bottom_center=False)
+    # Remap lower box/lid faces (Blender Z <= 3.70, i.e. world Y <= 7.64 m) unmirrored onto labelled lower half [0.52..0.98] x [0.02..0.24]
+    bm2 = bmesh.new()
+    bm2.from_mesh(ob.data)
+    uv = bm2.loops.layers.uv.verify()
+    z_split = to_blender_station(bx, 7.625, bz).z
+    box_faces = [f for f in bm2.faces if all(v.co.z <= z_split for v in f.verts)]
+    if box_faces:
+        lo_y = min(v.co.y for f in box_faces for v in f.verts)
+        hi_y = max(v.co.y for f in box_faces for v in f.verts)
+        lo_z = min(v.co.z for f in box_faces for v in f.verts)
+        hi_z = max(v.co.z for f in box_faces for v in f.verts)
+        lo_x = min(v.co.x for f in box_faces for v in f.verts)
+        hi_x = max(v.co.x for f in box_faces for v in f.verts)
+        for f in box_faces:
+            ax = max(range(3), key=lambda k: abs(f.normal[k]))
+            for loop in f.loops:
+                if ax == 0:
+                    s = (loop.vert.co.y - lo_y) / max(hi_y - lo_y, 1e-4)
+                    if f.normal.x < 0.0:
+                        s = 1.0 - s  # Read left-to-right when facing East (-X wall face)
+                    t = (loop.vert.co.z - lo_z) / max(hi_z - lo_z, 1e-4)
+                elif ax == 1:
+                    s = (loop.vert.co.x - lo_x) / max(hi_x - lo_x, 1e-4)
+                    t = (loop.vert.co.z - lo_z) / max(hi_z - lo_z, 1e-4)
+                else:
+                    s = (loop.vert.co.x - lo_x) / max(hi_x - lo_x, 1e-4)
+                    t = (loop.vert.co.y - lo_y) / max(hi_y - lo_y, 1e-4)
+                loop[uv].uv = (0.52 + s * 0.46, 0.02 + t * 0.22)
+        bm2.to_mesh(ob.data)
+    bm2.free()
+    return ob
 
 
 def render_cycles_preview(objs, preview_path: Path):
-    """Arrange counter props cleanly on studio sweep and render Cycles CPU QA preview."""
+    """Arrange counter props + locked shell extras cleanly on studio sweep and render Cycles CPU QA preview."""
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
@@ -563,18 +648,26 @@ def render_cycles_preview(objs, preview_path: Path):
     scene.render.resolution_y = 900
     scene.view_settings.view_transform = "AgX"
 
-    # Line up the 6 counter props cleanly for side-by-side inspection
+    # Line up the 6 counter props + inspect the new CeilingVents & WallJunctionBox in the same frame
     poses = {
-        "SM_CalicheLift_PaperBag":          (-0.78, 0.0, 0.0),
-        "SM_CalicheLift_WasteSack":         (-0.36, 0.0, 0.0),
-        "SM_CalicheLift_CheckFuelNote":     ( 0.06, 0.0, 0.02),
-        "SM_CalicheLift_TradeToken":        ( 0.42, 0.0, 0.0),
-        "SM_CalicheLift_PrizeWheelPointer": ( 0.62, 0.0, 0.0),
-        "SM_CalicheLift_PrizeWheelStand":   ( 1.28, 0.28, 0.0),
+        "SM_CalicheLift_PaperBag":          (-0.92, 0.0, 0.0),
+        "SM_CalicheLift_WasteSack":         (-0.52, 0.0, 0.0),
+        "SM_CalicheLift_CheckFuelNote":     (-0.10, 0.0, 0.02),
+        "SM_CalicheLift_TradeToken":        ( 0.25, 0.0, 0.0),
+        "SM_CalicheLift_PrizeWheelPointer": ( 0.45, 0.0, 0.0),
+        "SM_CalicheLift_PrizeWheelStand":   ( 1.05, 0.28, 0.0),
     }
     for ob in objs:
         if ob.name in poses:
             ob.location = Vector(poses[ob.name])
+        elif ob.name == "SM_CalicheLift_WallJunctionBox":
+            pts = np.array([ob.matrix_world @ v.co for v in ob.data.vertices])
+            bc = Vector(((pts[:, 0].min() + pts[:, 0].max()) * 0.5, (pts[:, 1].min() + pts[:, 1].max()) * 0.5, pts[:, 2].min()))
+            ob.location = Vector((-1.10, 0.55, 0.0)) - bc
+        elif ob.name == "SM_CalicheLift_CeilingVents":
+            pts = np.array([ob.matrix_world @ v.co for v in ob.data.vertices])
+            bc = Vector(((pts[:, 0].min() + pts[:, 0].max()) * 0.5, (pts[:, 1].min() + pts[:, 1].max()) * 0.5, pts[:, 2].min()))
+            ob.location = Vector((0.0, 1.50, 0.45)) - bc
         else:
             ob.hide_render = True
 
@@ -630,7 +723,8 @@ def main():
         build_trade_token(mat_c),
         build_shell_ceiling_tbars(mat_s),
         build_shell_plinth(mat_s),
-        build_shell_east_window_band(mat_s),
+        build_shell_ceiling_vents(mat_s),
+        build_shell_wall_junction_box(mat_s),
     ]
     render_cycles_preview(list(objs), PREVIEW_PNG)
     print("PREVIEW_RENDERED", PREVIEW_PNG, flush=True)

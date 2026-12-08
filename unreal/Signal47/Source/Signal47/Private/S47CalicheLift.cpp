@@ -1088,9 +1088,9 @@ namespace S47CalicheLiftLocal
 					}
 		// SIGNS-20261208: the lit slots, their lights, the door's riders, the tyre A-frame on the ground and its walk block
 		if (O == EObject::NeonSigns || O == EObject::StoreFront || O == EObject::StationSigns) BuildSigns(O, B, Owner, Station);
-		// D324 Shell Extras: 3D aluminum ceiling T-bar grid, perimeter cove plinth, and east wall transom trim in Station frame
+		// D324+D326 Shell Extras: 3D aluminum ceiling T-bar grid, perimeter cove plinth, louvered ceiling HVAC grilles, and steel wall junction box + conduit in Station frame
 		if (O == EObject::StoreFront)
-			for (const TCHAR* ShellName : { TEXT("SM_CalicheLift_CeilingTBars"), TEXT("SM_CalicheLift_ShopPlinth"), TEXT("SM_CalicheLift_EastWindowBand") })
+			for (const TCHAR* ShellName : { TEXT("SM_CalicheLift_CeilingTBars"), TEXT("SM_CalicheLift_ShopPlinth"), TEXT("SM_CalicheLift_CeilingVents"), TEXT("SM_CalicheLift_WallJunctionBox") })
 				if (UStaticMesh* ShellMesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/CalicheService/Lift/CounterExtras/%s.%s"), ShellName, ShellName), nullptr, LOAD_NoWarn | LOAD_Quiet))
 				{
 					UStaticMeshComponent* C = NewComponent(Owner, ShellName, ShellMesh, Station->GetComponentTransform());

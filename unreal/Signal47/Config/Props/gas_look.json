@@ -97,7 +97,7 @@
    "canopy": {
     "colour": [1.0, 0.88, 0.7],
     "keep_luminance": true,
-    "gains": [1.8, 0.75, 0.45, 0.45],
+    "gains": [1.8, 0.28, 0.45, 0.25],
     "barn": [60, -1, -1, 70],
     "barn_length": [50, -1, -1, 30],
     "haze_scale": 0.5,
@@ -131,15 +131,15 @@
    "floor": {
     "slot": "Vinyl",
     "tint": [0.7, 0.72, 0.64],
-    "roughness": 0.45,
-    "normal_scale": 1.3,
-    "specular": 0.6
+    "roughness": 0.56,
+    "normal_scale": 1.6,
+    "specular": 0.48
    },
    "wood": {
     "panel": {
      "slot": "WoodPanel",
      "tint": [0.84, 0.88, 0.95],
-     "roughness": 0.9,
+     "roughness": 0.58,
      "uv_scale": 1.6
     },
     "top": {
@@ -156,8 +156,8 @@
    },
    "ceiling": {
     "slot": "Ceiling",
-    "tint": [0.98, 0.955, 0.87],
-    "normal_scale": 1.5
+    "tint": [0.92, 0.89, 0.80],
+    "normal_scale": 2.0
    }
   }
  }

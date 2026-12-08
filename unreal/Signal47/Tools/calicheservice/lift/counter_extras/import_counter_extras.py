@@ -30,7 +30,8 @@ MESHES = {
     "SM_CalicheLift_TradeToken":       ((7.5,   7.5,  1.4),  0, True),
     "SM_CalicheLift_CeilingTBars":     (None, 1, False),
     "SM_CalicheLift_ShopPlinth":       (None, 1, False),
-    "SM_CalicheLift_EastWindowBand":   (None, 1, False),
+    "SM_CalicheLift_CeilingVents":     (None, 1, False),
+    "SM_CalicheLift_WallJunctionBox":  (None, 1, False),
 }
 
 mats = [recipe.material(row, DEST + "/Materials", SRC) for row in ROWS]
