@@ -172,6 +172,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	// s47.caliche.HideRooms (8 Dec), night 1 hunt: hide in washroom 1, latched (S47MidnightHideLatch) or only shut.
 	static const bool HideProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightHideTest"));
 	static const bool HideLatch=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightHideLatch"));
+	// Review 8 Dec: the game runs with HideRooms at 1, the older hunt routes hold it at 0. This flag keeps it at 1 for any route,
+	// so the hunt routes can also be run against the default hunter (backroom-hunt-hide-on, footsteps-hide-on, brace-hide-on).
+	static const bool HideOn=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightHideOn"));
 	static int32 ChainStep=0;
 	static double ChainSince=0.;
 	static TArray<FString> ChainClaims;
@@ -1041,7 +1044,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.RetryReshuffle"))) Switch->Set(RetryProof ? 1 : 0);
 		// s47.caliche.HideRooms lets the hunter open back doors and search the washrooms; the hunt routes written before it
 		// (backroom pursuit, footsteps, brace, injury, caught, duo) were measured on d316's hunter, so only the hide routes keep it on.
-		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.HideRooms"))) Switch->Set(HideProof ? 1 : 0);
+		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.HideRooms"))) Switch->Set(HideProof || HideOn ? 1 : 0);
 		if(HideProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Hide routes require night one, seed 47")); return; }
 		// G-13 (s47.caliche.ContractEnding): the roster route signs night 13 and expects overtime after it, so it holds the ending at 0.
 		// The ending routes run with the ending and the parts of the record it reads switched on.
