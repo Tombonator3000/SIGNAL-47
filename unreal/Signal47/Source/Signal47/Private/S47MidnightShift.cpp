@@ -2072,8 +2072,9 @@ void FS47MidnightShift::Step(double Dt)
 	else Station->Paused(); // S1 TrueForm + S2 GORE (D319): the closing sheet clean
 	// S5 Restless: a local kept waiting past the limit walks out; the visit closes as a lost sale, never a refusal.
 	if (Stage == EStage::Serving && Station->RestlessWalkoutDue() && Counter->MarkWalkOut()) ResolveVisit(ES47MidnightAction::Refuse);
-	// S3 Odd: the next local at the till heard the shot out back and walks out (a copy does not care); a lost sale, never a refusal.
-	if (Stage == EStage::Serving && Station->OddWalkoutDue()) { const bool bLeft = Counter->MarkWalkOut(); Station->OddWalkout(bLeft); if (bLeft) ResolveVisit(ES47MidnightAction::Refuse); }
+	// S3 Odd: the next local to reach the till after the shot out back walks out; a lost sale, never a refusal. Only on arrival: the
+	// visitor already at the till when the shot fell is not it, and a copy does not care but leaves the spook for the next local.
+	if (Stage == EStage::Serving && bArriving && Station->OddWalkoutDue()) { const bool bLeft = Counter->MarkWalkOut(); Station->OddWalkout(bLeft); if (bLeft) ResolveVisit(ES47MidnightAction::Refuse); }
 	if (Stage == EStage::Serving && Station->AtCounter())
 	{
 		Station->ShowBasket(*Counter);

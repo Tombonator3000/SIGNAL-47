@@ -957,9 +957,11 @@ bool FS47MidnightOdd::Shot()
 void FS47MidnightOdd::TakeSpook(bool bLeft)
 {
 	if (!SpookPending()) return;
-	bSpookTaken = true; bSpookLeft = bLeft;
-	if (bLeft && Ctx.Say) Ctx.Say(S47MidnightOddLocal::SpookLeft);
-	UE_LOG(LogS47MidnightOdd, Display, TEXT("S47 Midnight: odd spooked customer %s"), bLeft ? TEXT("walks out over the shot") : TEXT("does not care (not a local)"));
+	// A copy does not care, and the spook stays for the next local who reaches the till.
+	if (!bLeft) { UE_LOG(LogS47MidnightOdd, Display, TEXT("S47 Midnight: odd spooked customer does not care (not a local), the next local still will")); return; }
+	bSpookTaken = true; bSpookLeft = true;
+	if (Ctx.Say) Ctx.Say(S47MidnightOddLocal::SpookLeft);
+	UE_LOG(LogS47MidnightOdd, Display, TEXT("S47 Midnight: odd spooked customer walks out over the shot"));
 }
 
 bool FS47MidnightOdd::FigureAt(FVector2D& Out) const
