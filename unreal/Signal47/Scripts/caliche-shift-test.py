@@ -93,7 +93,9 @@ ROUTES = {
     "gore": (1, ["GoreTest"], "S47 Midnight PASS: gore shots, strikes, trail"),
     # S4 TRAFFIC (round 3, 8 Dec): s47.caliche.Traffic, the clean night one with every customer arriving by car; every other route holds it at 0.
     "traffic": (1, ["TrafficTest"], "S47 Midnight traffic PASS:"),
-    # D320/D321: night 5 with TrueForm, Gore, Traffic, Restless and Glimpses all on (and the whole shop); the clean driver to the closing sheet.
+    # D320/D321: night 5 as the game ships: TrueForm, Gore, Traffic, Restless, Glimpses, Odd, the whole shop, PLAY-1208's eight
+    # (EasyUse, IslandWalk, MopWater, EyesOnHead, CleanFirstNight, TowFee, CarryBodies, RealCarSounds), DeathAnims and Locals40 all on;
+    # the clean driver to the closing sheet (it fails if Locals40 is on and the night drew from the eight).
     "night-all": (5, ["NightAllTest"], "S47 Midnight night-all PASS:"),
     # LOCALS40 (round 3 S7, s47.caliche.Locals40): the clean night one with forty locals; every face dressed from its recipe and photographed in the game.
     "locals40": (1, ["Locals40Test"], "S47 Midnight locals40 PASS:"),

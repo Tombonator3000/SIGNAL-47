@@ -188,8 +188,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool DeathAnimProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightDeathAnimTest"));
 	// S4 TRAFFIC (s47.caliche.Traffic, round 3), night 1 seed 47: the clean route with the customers arriving by car.
 	static const bool TrafficProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTrafficTest"));
-	// D320 night-all (night 5, seed 47): TrueForm, Gore, Traffic and Restless all at 1 (and the whole shop), the ordinary clean-night
-	// driver to the closing sheet. Proves a normal night with everything on completes without a stall.
+	// D320 night-all (night 5, seed 47): TrueForm, Gore, Traffic, Restless, Glimpses, Odd, PLAY-1208's eight, DeathAnims and Locals40 all
+	// at 1 (and the whole shop), the ordinary clean-night driver to the closing sheet. Proves a normal night as it ships completes without a stall.
 	static const bool NightAllProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightNightAllTest"));
 	// LOCALS40 (s47.caliche.Locals40), night 1 seed 47: the clean night with forty locals, dressed figures and county photos taken in the game.
 	static const bool Locals40Proof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightLocals40Test"));
@@ -1216,10 +1216,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// shot; the routes written before it hold it at 0, its own routes at 1 (with S4's cars, which bring the singer).
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.OddVisitors"))) Switch->Set(OddProof ? 1 : 0);
 		if(OddProof) { if(IConsoleVariable* Cars=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Traffic"))) Cars->Set(1); }
-		// D320 night-all: everything on, as the game ships it.
+		// D320 night-all: everything on, as the game ships it (PLAY-1208's eight are set on above; D320 adds the death clips and the forty locals).
 		if(NightAllProof)
 			for(const TCHAR* On:{TEXT("s47.caliche.TrueForm"),TEXT("s47.caliche.Gore"),TEXT("s47.caliche.Traffic"),TEXT("s47.caliche.Restless"),TEXT("s47.caliche.WholeShop"),TEXT("s47.caliche.Glimpses"),
-				TEXT("s47.caliche.OddVisitors")}) // S3 Odd
+				TEXT("s47.caliche.OddVisitors"), // S3 Odd
+				TEXT("s47.caliche.DeathAnims"),TEXT("s47.caliche.Locals40")}) // D320: DEATHANIM, LOCALS40
 				if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(On)) Switch->Set(1);
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
 		if(YardRound && (M->Midnight->Night!=3 || M->Midnight->Seed!=47)) { Fail(TEXT("Refuse round requires night three, seed 47")); return; }
@@ -1594,9 +1595,12 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// its own counter steps (it only acts with a customer AtCounter), so the restless clocks rarely run; the counts show what happened.
 		int32 Parked=0, Bells=0, Takes=0, Turns=0, Patches=0, Glimpses=0;
 		S->Station->NightAllForTest(Parked,Bells,Takes,Turns,Patches,Glimpses);
+		// D320: with LOCALS40 on the night drew from the forty accounts (latched at clock-in); every customer, a new local too, came by car.
+		if(S47MidnightLocals40::On() && !S->Counter->FortyTonight()) { Fail(TEXT("Night-all: s47.caliche.Locals40 is on but the night drew from the eight")); return; }
 		Shot(TEXT("night-all-sheet"));
-		Pass(FString::Printf(TEXT("S47 Midnight night-all PASS: night %d to the closing sheet (%s), %d tickets, %d cars parked, %d desk bells, %d shelf takes, %d turns, %d blood patches left, %d glimpses, hunt %s"),
-			S->Night,S->bPassed ? TEXT("signed") : TEXT("not passed"),S->Counter->Completed(),Parked,Bells,Takes,Turns,Patches,Glimpses,S->Station->HuntActive() ? TEXT("running") : TEXT("over or none")));
+		Pass(FString::Printf(TEXT("S47 Midnight night-all PASS: night %d to the closing sheet (%s), %d tickets, %d cars parked, %d desk bells, %d shelf takes, %d turns, %d blood patches left, %d glimpses, %s locals, hunt %s"),
+			S->Night,S->bPassed ? TEXT("signed") : TEXT("not passed"),S->Counter->Completed(),Parked,Bells,Takes,Turns,Patches,Glimpses,S->Counter->FortyTonight() ? TEXT("forty") : TEXT("eight"),
+			S->Station->HuntActive() ? TEXT("running") : TEXT("over or none")));
 		return;
 	}
 	if(TrafficProof && S->Stage==Stage::Close)

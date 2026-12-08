@@ -109,6 +109,11 @@ namespace S47MidnightLocals40
 	// Puts the recipe for Code on a figure just made by the station (before its first pose); Stature is the figure's own.
 	// With the switch off, or a plain recipe, nothing is added. Also queues the account's county photo (card creation).
 	void Dress(AS47Web* W, USceneComponent* Root, UPoseableMeshComponent* Rig, UStaticMeshComponent* Static, int32 Code, double& Stature);
+	// D320 (DEATHANIM with LOCALS40): a dressed figure shot down (FS47MidnightDeathAnim::Die). Its cowboy hat and what it held come off
+	// as it starts to fall and drop straight to the floor where it stood (upright; papers flat), so neither is driven into the floor
+	// under the lying body (the brim is 43 cm across; the death clip keeps only the bones over the floor). The cap, the hairnet and the
+	// glasses stay on. The dropped parts still go and hide with the body. Returns the parts dropped (0: nothing loose, or no floor found).
+	int32 DropLoose(USceneComponent* Body);
 	// The account's county photo: one texture per account for the session. It shows a "PHOTO ON FILE" card while the picture is
 	// being taken (the textures stream in for half a second first) and is overwritten in place with the print, so a file already
 	// open swaps by itself; "NO PHOTO ON FILE" if two tries fail. Null (the painted portrait) with the switch off, for the eight with

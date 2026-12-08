@@ -547,6 +547,10 @@ namespace S47MidnightLocals40Local
 	// The worn parts of every dressed figure: removed with the body (the station's FFigure::Remove does not know them) and hidden with it.
 	struct FWorn { TWeakObjectPtr<USceneComponent> Body; TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts; };
 	TArray<FWorn>& Worn() { static TArray<FWorn> List; return List; }
+	// D320 (DEATHANIM with LOCALS40): parts that come off a figure shot down (S47MidnightLocals40::DropLoose), falling to the floor together.
+	const FName LooseHatTag(TEXT("S47L40LooseHat")), LooseHandTag(TEXT("S47L40LooseHand")), LooseFlatTag(TEXT("S47L40LooseFlat"));
+	struct FDropping { TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts; double Speed = 0., Left = 0.; };
+	TArray<FDropping>& Dropping() { static TArray<FDropping> List; return List; }
 
 #if !UE_BUILD_SHIPPING
 	S47MidnightLocals40::FRouteStats& Stats() { static S47MidnightLocals40::FRouteStats Route; return Route; }
@@ -592,6 +596,8 @@ namespace S47MidnightLocals40Local
 		if (OutTop) *OutTop = Top;
 		const int32 Before = Out.Num();
 		auto Add = [&Out](UStaticMeshComponent* C) { if (C) Out.Add(C); };
+		// D320: the wide-brimmed hat and what the hand holds come off if the figure is shot down (DropLoose); papers land flat
+		auto AddLoose = [&Out](UStaticMeshComponent* C, FName Tag, bool bFlat) { if (!C) return; C->ComponentTags.Add(Tag); if (bFlat) C->ComponentTags.Add(LooseFlatTag); Out.Add(C); };
 		const FQuat Upright = FQuat::Identity;
 		const FVector Crown(Head.X, Head.Y, Top);
 		if (Look.Hat != EHat::None)
@@ -607,8 +613,8 @@ namespace S47MidnightLocals40Local
 					FQuat(FVector(1., 0., 0.), FMath::DegreesToRadians(-8.)), Felt, false));
 				break;
 			case EHat::Cowboy:
-				Add(PartOn(W, Body, HeadBone, HeadRest, CylinderMesh, FVector(17., 19.5, 11.), Crown + FVector(0., 0., 1.), Upright, Felt, false));
-				Add(PartOn(W, Body, HeadBone, HeadRest, CylinderMesh, FVector(40., 43., 1.2), Crown - FVector(0., 0., BrimSink), Upright, Felt, false));
+				AddLoose(PartOn(W, Body, HeadBone, HeadRest, CylinderMesh, FVector(17., 19.5, 11.), Crown + FVector(0., 0., 1.), Upright, Felt, false), LooseHatTag, false);
+				AddLoose(PartOn(W, Body, HeadBone, HeadRest, CylinderMesh, FVector(40., 43., 1.2), Crown - FVector(0., 0., BrimSink), Upright, Felt, false), LooseHatTag, false);
 				break;
 			case EHat::Hairnet:
 				Add(PartOn(W, Body, HeadBone, HeadRest, SphereMesh, FVector(20.5, 22.5, 10.), Crown - FVector(0., 0., 5.), Upright, Felt, false));
@@ -659,10 +665,10 @@ namespace S47MidnightLocals40Local
 				switch (Look.Hand)
 				{
 				case EHand::None: break;
-				case EHand::Cup: Add(PartOn(W, Body, HandBone, HandRest, CupModel, FVector(10.), Grip, Grasp, nullptr, true)); break;
-				case EHand::Bottle: Add(PartOn(W, Body, HandBone, HandRest, BottleModel, FVector(22.), Grip, Grasp, nullptr, true)); break;
-				case EHand::Walkie: Add(PartOn(W, Body, HandBone, HandRest, WalkieModel, FVector(20.), Grip, Grasp, nullptr, true)); break;
-				case EHand::Papers: Add(PartOn(W, Body, HandBone, HandRest, CubeMesh, FVector(21.5, .6, 28.), Grip, Grasp, LoadL40<UMaterialInterface>(PaperMaterial), false)); break;
+				case EHand::Cup: AddLoose(PartOn(W, Body, HandBone, HandRest, CupModel, FVector(10.), Grip, Grasp, nullptr, true), LooseHandTag, false); break;
+				case EHand::Bottle: AddLoose(PartOn(W, Body, HandBone, HandRest, BottleModel, FVector(22.), Grip, Grasp, nullptr, true), LooseHandTag, false); break;
+				case EHand::Walkie: AddLoose(PartOn(W, Body, HandBone, HandRest, WalkieModel, FVector(20.), Grip, Grasp, nullptr, true), LooseHandTag, false); break;
+				case EHand::Papers: AddLoose(PartOn(W, Body, HandBone, HandRest, CubeMesh, FVector(21.5, .6, 28.), Grip, Grasp, LoadL40<UMaterialInterface>(PaperMaterial), false), LooseHandTag, true); break;
 				}
 		}
 		return Out.Num() - Before;
@@ -983,8 +989,18 @@ namespace S47MidnightLocals40Local
 		else PhotoQueue().Add(Account);
 	}
 
-	bool Tick(float)
+	bool Tick(float DeltaTime)
 	{
+		// D320: loose parts off a figure shot down fall straight to the floor (a gravity drop), then lie there with the body's other parts
+		for (int32 I = Dropping().Num() - 1; I >= 0; --I)
+		{
+			FDropping& D = Dropping()[I];
+			D.Speed += 980. * FMath::Clamp<double>(DeltaTime, 0., .1);
+			const double Step = FMath::Min(D.Left, D.Speed * FMath::Clamp<double>(DeltaTime, 0., .1));
+			D.Left -= Step;
+			for (auto& Part : D.Parts) if (Part.IsValid()) Part->AddWorldOffset(FVector(0., 0., -Step));
+			if (D.Left <= 0. || !D.Parts.ContainsByPredicate([](const TWeakObjectPtr<UStaticMeshComponent>& P) { return P.IsValid(); })) Dropping().RemoveAtSwap(I);
+		}
 		// The worn parts follow their body: gone with it, hidden with it.
 		for (int32 I = Worn().Num() - 1; I >= 0; --I)
 		{
@@ -1062,6 +1078,44 @@ void S47MidnightLocals40::Dress(AS47Web* W, USceneComponent* Root, UPoseableMesh
 	UE_LOG(LogTemp, Display, TEXT("S47 Midnight: locals40 dressed account=%d look=%d body=%s %s wrong=%s parts=%d stature=%.3f"), Account, Code,
 		Roles[Look.Body % OldCount], Rig ? TEXT("rig") : TEXT("baked"), WrongName(LookWrong(Code)), Made, Stature);
 	(void)Root;
+}
+
+int32 S47MidnightLocals40::DropLoose(USceneComponent* Body)
+{
+	FWorn* Entry = Body ? Worn().FindByPredicate([Body](const FWorn& E) { return E.Body.Get() == Body; }) : nullptr;
+	UWorld* World = Body ? Body->GetWorld() : nullptr;
+	if (!Entry || !World) return 0;
+	int32 Dropped = 0;
+	for (const FName Tag : { LooseHatTag, LooseHandTag })
+	{
+		TArray<UStaticMeshComponent*> Group;
+		for (auto& Part : Entry->Parts) if (Part.IsValid() && Part->ComponentHasTag(Tag)) Group.Add(Part.Get());
+		if (Group.IsEmpty()) continue;
+		FBox Box(ForceInit);
+		for (UStaticMeshComponent* C : Group) Box += C->Bounds.GetBox();
+		const FVector Pivot = Box.GetCenter();
+		// the floor under it (the parts themselves have no collision); none found: it stays on the body
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(S47Locals40Drop), false);
+		if (!World->LineTraceSingleByChannel(Hit, Pivot, Pivot - FVector(0., 0., 300.), ECC_Visibility, Params)) continue;
+		// upright as it was worn or held (the hat on its brim, a cup or bottle on its base), papers flat on their face
+		const bool bFlat = Group[0]->ComponentHasTag(LooseFlatTag);
+		const FVector Axis = bFlat ? Group[0]->GetRightVector() : Group[0]->GetUpVector();
+		const FQuat Turn = FQuat::FindBetweenNormals(Axis, FVector(0., 0., (bFlat && Axis.Z < 0.) ? -1. : 1.));
+		Box.Init();
+		for (UStaticMeshComponent* C : Group)
+		{
+			C->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+			C->SetWorldLocationAndRotation(Pivot + Turn.RotateVector(C->GetComponentLocation() - Pivot), Turn * C->GetComponentQuat());
+			Box += C->Bounds.GetBox();
+		}
+		FDropping Drop;
+		for (UStaticMeshComponent* C : Group) Drop.Parts.Add(C);
+		Drop.Left = FMath::Max(0., Box.Min.Z - Hit.ImpactPoint.Z - .2);
+		Dropping().Add(MoveTemp(Drop));
+		Dropped += Group.Num();
+	}
+	return Dropped;
 }
 
 UTexture2D* S47MidnightLocals40::CountyPhoto(int32 Account)

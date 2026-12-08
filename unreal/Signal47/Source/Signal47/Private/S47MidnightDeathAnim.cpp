@@ -1,4 +1,5 @@
 #include "S47MidnightDeathAnim.h"
+#include "S47MidnightLocals40.h" // D320: worn parts drop off a falling body
 #include "S47MidnightGore.h"
 #include "S47TripoCreature.h"
 #include "Animation/AnimSequence.h"
@@ -436,6 +437,9 @@ bool FS47MidnightDeathAnim::Die(TUniquePtr<FS47TripoCreature>& Rig,TWeakObjectPt
 	const FBoxSphereBounds Sk=Mesh->GetSkinnedAsset()->GetBounds();
 	Mesh->SetBoundsScale(float(FMath::Max(1.35,300./FMath::Max(10.,FMath::Min(Sk.BoxExtent.X,Sk.BoxExtent.Y)))));
 	B->Rig=MoveTemp(Rig); B->Root=Root; Root.Reset();
+	// D320 (LOCALS40): a dressed local's cowboy hat and what it held come off and drop where it stood, not into the floor under it
+	const int32 Dropped=S47MidnightLocals40::DropLoose(Mesh);
+	if(Dropped>0) UE_LOG(LogS47MidnightDeathAnim,Display,TEXT("S47 Midnight: death anim %d worn parts dropped to the floor"),Dropped);
 	UE_LOG(LogS47MidnightDeathAnim,Display,TEXT("S47 Midnight: death anim %s %s (picked %s), shot from %.0f deg, clip %.2f s travels %.0f cm, %s, falls %s"),
 		*Mesh->GetSkinnedAsset()->GetName(),SMD::ClipName(B->Clip),SMD::ClipName(B->Picked),Deg,B->Anim.Length,B->ClipTravel.Size(),
 		bChosen ? TEXT("way free") : TEXT("hemmed in: no travel"),bFaceDown ? TEXT("face down") : TEXT("on its back"));
