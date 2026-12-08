@@ -6,6 +6,8 @@
 #include "S47Web.h"
 #include "S47Three.h"
 #include "S47Audio.h"
+#include "S47Obj.h"
+#include "Components/SkinnedMeshComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -283,11 +285,25 @@ UStaticMeshComponent* FS47MidnightGore::Blob(const FVector& At,const FRotator& R
 bool FS47MidnightGore::Trace(const FVector& From,const FVector& To,FVector& Point,FVector& Normal) const
 {
 	if(!M || !M->Web || !M->Web->GetWorld()) return false;
+	// As FS47MidnightStation::VisibleSurface: past the shop's invisible collision blocks and hidden parts, and past the figures too
+	// (a mark on a body would hang in the air once it walks on).
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(MidnightGore),true,M->Player.Get());
 	FHitResult Hit;
-	if(!M->Web->GetWorld()->LineTraceSingleByChannel(Hit,From,To,ECC_Visibility,Q)) return false;
-	Point=Hit.ImpactPoint; Normal=Hit.ImpactNormal.GetSafeNormal(UE_SMALL_NUMBER,FVector::UpVector);
-	return true;
+	for(int32 I=0;I<12;++I)
+	{
+		if(!M->Web->GetWorld()->LineTraceSingleByChannel(Hit,From,To,ECC_Visibility,Q)) return false;
+		UPrimitiveComponent* C=Hit.GetComponent();
+		if(!C) return false;
+		const int32 Node=M->Web->NodeOf(C);
+		if(!Hit.bStartPenetrating && C->IsVisible() && !C->bHiddenInGame && !C->IsA<USkinnedMeshComponent>()
+			&& (Node<0 || FS47Obj(M->Web.Get(),Node).Shown()))
+		{
+			Point=Hit.ImpactPoint; Normal=Hit.ImpactNormal.GetSafeNormal(UE_SMALL_NUMBER,FVector::UpVector);
+			return true;
+		}
+		Q.AddIgnoredComponent(C);
+	}
+	return false;
 }
 
 int32 FS47MidnightGore::ClusterFor(const FVector2D& At,bool bCopy,bool bTrail)
@@ -514,7 +530,7 @@ void FS47MidnightGore::LeaveBody(const FVector2D& At,double FloorY,double Yaw,in
 	const FQuat Back(FVector::ForwardVector,FMath::DegreesToRadians(90.));
 	const FBox Box=Mesh->GetBoundingBox();
 	const double Thick=FMath::Max(10.,Box.GetSize().Y*.5);
-	C->SetWorldLocationAndRotation(S47Three::ToUE(At.X,FloorY,At.Y)+FVector(0,0,Thick*.6),(Stand*Back).Rotator());
+	C->SetWorldLocationAndRotation(S47Three::ToUE(At.X,FloorY,At.Y)+FVector(0,0,Thick*.9),(Stand*Back).Rotator());
 	if(bCopy)
 		if(UMaterialInstanceDynamic* Mid=C->CreateAndSetMaterialInstanceDynamic(0)) Mid->SetVectorParameterValue(TEXT("TextureTint"),FLinearColor(.32f,.4f,.28f));
 	Bodies.Add(C);
@@ -623,7 +639,7 @@ bool FS47MidnightGore::HoldAtDoor(double Dt,const FVector2D& At,bool bEntering,c
 		if(DoorHold<=0.) { DoorHold=0.; bDoorDone=true; return false; }
 		return true;
 	}
-	if(bVisitorCopy || bDoorDone || !bEntering || FVector2D::Distance(At,DoorOutside)>.6) return false;
+	if(bVisitorCopy || bDoorDone || !bEntering || FMath::Min(FVector2D::Distance(At,DoorOutside),FVector2D::Distance(At,DoorInside))>.8) return false;
 	if(!DirtyNear(DoorInside,DoorSight)) return false;
 	DoorHold=DoorHoldSeconds; ++DoorHolds;
 	if(Say) Say(TEXT("The customer stops in the doorway, looks at the floor, and half turns back to the road."));
