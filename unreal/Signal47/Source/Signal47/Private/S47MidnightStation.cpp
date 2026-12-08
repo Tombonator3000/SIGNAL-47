@@ -2982,7 +2982,9 @@ struct FS47MidnightStation::FState
 	{
 		CarPan.Reset(); HoseRung=false; PumpWait=0.; PumpHorns=0; HornStage=EPump::Off;
 		if(!FS47MidnightStation::SoundsOn() || !M->Audio || !M->Audio->Ctx.IsValid()) return;
-		const FString In=M->Audio->Recorded(TEXT("v8in")), Idle=M->Audio->Recorded(TEXT("v8idle"));
+		// PLAY-1208 (s47.caliche.RealCarSounds, in S47MidnightTraffic.cpp): the game's recorded idle, no made in-take
+		const bool bReal=RealCarSounds();
+		const FString In=bReal ? FString() : M->Audio->Recorded(TEXT("v8in")), Idle=bReal ? FString(TEXT("engineIdle")) : M->Audio->Recorded(TEXT("v8idle"));
 		if(In.IsEmpty() && Idle.IsEmpty()) return;
 		CarPan=M->Audio->Spatial(CarSoundAt(),2.f);
 		if(!CarPan.IsValid()) return;
@@ -2994,8 +2996,14 @@ struct FS47MidnightStation::FState
 	{
 		if(!M->Audio || !CarPan.IsValid()) return;
 		M->Audio->Stop(CarLoopKey,.35f);
+		if(RealCarSounds()) { M->Audio->Sfx(TEXT("engineDrive"),FS47Sound{.Gain=.5f,.DestNode=CarPan}); return; } // PLAY-1208: the recorded drive away
 		const FString Out=M->Audio->Recorded(TEXT("v8out"));
 		if(!Out.IsEmpty()) M->Audio->Sfx(Out,FS47Sound{.Gain=.85f,.DestNode=CarPan});
+	}
+	static bool RealCarSounds()
+	{
+		static IConsoleVariable* Real=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.RealCarSounds"));
+		return Real && Real->GetInt()!=0;
 	}
 	void CarSoundStop()
 	{
