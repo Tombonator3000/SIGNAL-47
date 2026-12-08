@@ -816,7 +816,9 @@ namespace S47CalicheLiftLocal
 				B.GlowShared = int8(bShare);
 			}
 			if (Ct && Ct->bHiddenInGame != bShare) Ct->SetHiddenInGame(bShare);
-			const bool bLit = bShare && Ct->IsVisible();
+			// GetVisibleFlag, not IsVisible: this code hides Ct's own mesh in game just above, and IsVisible is false for a component hidden
+			// in game, so the lenses went out with it (first pictures 8 Dec: empty frames over a lit forecourt)
+			const bool bLit = bShare && Ct->GetVisibleFlag();
 			const float Level = AS47Props::LitLevel(CanopyTubesId);
 			const float K = Level < 0.f ? 1.f : Level;
 			for (FPart& P : B.Parts)
