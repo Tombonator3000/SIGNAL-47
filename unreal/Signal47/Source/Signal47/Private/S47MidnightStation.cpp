@@ -3470,6 +3470,8 @@ struct FS47MidnightStation::FState
 	EHide HidePhase=EHide::Walk;
 	bool HideFromOut=true, HideSeenGoIn=false, HideReachLogged=false;
 	int32 HideKnocks=0;
+	// The back door OpenTheWay put first in the queue (a door in the way of the current goal), INDEX_NONE when the head is a room check.
+	int32 HideWayDoor=INDEX_NONE;
 	int32 HideChecks[FS47MidnightBackrooms::DoorCount]={};
 	// Tonight's tally, read by the routes: knocks heard, latches that held and gave, rooms where it found the clerk.
 	int32 HideKnocksHeard=0, HideHeld=0, HideBroken=0, HideFound=0, HideOpened=0;
@@ -3492,13 +3494,14 @@ struct FS47MidnightStation::FState
 	void ClearHide(bool bTally)
 	{
 		HideQueue.Reset(); HidePhase=EHide::Walk; HideFromOut=true; HideSeenGoIn=false;
-		HideKnocks=0; HideClock=0.; HideWayRest=0.; LastSightAt=-100.;
+		HideKnocks=0; HideClock=0.; HideWayRest=0.; LastSightAt=-100.; HideWayDoor=INDEX_NONE;
 		for(int32& Checks:HideChecks) Checks=0;
 		if(bTally) { HideNow=0.; HideKnocksHeard=HideHeld=HideBroken=HideFound=HideOpened=0; }
 	}
 	void EndHide()
 	{
 		if(!HideQueue.IsEmpty()) HideQueue.RemoveAt(0);
+		HideWayDoor=INDEX_NONE;
 		HidePhase=EHide::Walk; HideFromOut=true; HideKnocks=0; HideClock=0.; HideWayRest=0.;
 		HuntPath.Reset(); Repath=0.;
 	}
@@ -3520,16 +3523,19 @@ struct FS47MidnightStation::FState
 		return true;
 	}
 	// The way to Goal is shut: take the nearest shut back door whose stand on this side can be reached, and put it first.
-	// Only from inside the building, and the receiving door only from its stockroom side, so the front bar and the bay
-	// shutter stay the only ways in (the brace keeps its worth).
-	// 1: a door is now first in the queue; 0: looked and found none; -1: not looked (resting, or outside the building).
+	// Only from inside the building, and never the receiving door: the front bar and the bay shutter stay the only ways in
+	// (the brace keeps its worth), the building is not left open to the yard after the hunt, and an opened receiving door
+	// would let a waiting supply truck unload (review 8 Dec).
+	// 1: a door is now first in the queue; 0: looked and found none, or outside the building; -1: resting.
 	int32 OpenTheWay(const FVector2D& Goal)
 	{
-		if(HideWayRest>0. || !InsideBuilding(Alien.At)) return -1;
+		if(HideWayRest>0.) return -1;
+		// Outside, a room it queued inside is out of reach by the back: it is dropped and the patrol (and the front door) takes over.
+		if(!InsideBuilding(Alien.At)) return 0;
 		HideWayRest=FS47MidnightHide::WayRest;
 		TArray<int32> Shut;
 		for(int32 Door=0;Door<FS47MidnightBackrooms::DoorCount;++Door)
-			if(!Backrooms.IsOpen(Door) && !HideQueue.Contains(Door)) Shut.Add(Door);
+			if(Door!=4 && !Backrooms.IsOpen(Door) && Door!=HideWayDoor) Shut.Add(Door);
 		Shut.Sort([&Goal](int32 A,int32 B){
 			return FVector2D::DistSquared(FS47MidnightBackrooms::DoorCentre(A),Goal)<FVector2D::DistSquared(FS47MidnightBackrooms::DoorCentre(B),Goal);
 		});
@@ -3540,11 +3546,11 @@ struct FS47MidnightStation::FState
 			FS47MidnightBackrooms::HunterStands(Door,Out,In);
 			for(const bool bOut:{true,false})
 			{
-				if(Door==4 && bOut) continue;
 				const FVector2D Stand=bOut ? Out : In;
 				TArray<FVector2D> Route=FVector2D::Distance(Alien.At,Stand)<.40 ? TArray<FVector2D>{Stand} : Path(Alien.At,Stand);
 				if(Route.IsEmpty()) continue;
-				HideQueue.Insert(Door,0); HidePhase=EHide::Walk; HideFromOut=bOut; HideKnocks=0; HideClock=0.;
+				// A room already queued for a later check moves to the front (the trail leads into it).
+				HideQueue.Remove(Door); HideQueue.Insert(Door,0); HideWayDoor=Door; HidePhase=EHide::Walk; HideFromOut=bOut; HideKnocks=0; HideClock=0.;
 				HuntPath=MoveTemp(Route);
 				UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide way through %s from the %s side"),*FS47MidnightBackrooms::DoorName(Door),bOut?TEXT("near"):TEXT("far"));
 				return 1;
@@ -3597,6 +3603,8 @@ struct FS47MidnightStation::FState
 		{
 		case EHide::Walk:
 		{
+			// A clerk on the trail comes first: a room check waits until the trail is cold (review 8 Dec).
+			if(HasLast && Door!=HideWayDoor) return false;
 			if(FVector2D::Distance(Alien.At,Stand)>.40) return false;
 			HuntPath.Reset(); Repath=0.;
 			const bool LookIn=Room && HideFromOut;
@@ -3626,7 +3634,7 @@ struct FS47MidnightStation::FState
 			}
 			++HideOpened;
 			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide opened %s"),*Name);
-			if(Inside) Say(TEXT("The handle turns. The door swings in."));
+			if(Inside) Say(TEXT("The handle turns. The door opens."));
 			if(LookIn) HidePhase=EHide::Look; else EndHide();
 			return false;
 		}
@@ -3646,7 +3654,10 @@ struct FS47MidnightStation::FState
 			Face();
 			if(!Backrooms.Latched(Door,Clerk))
 			{
-				UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide latch lifted at %s after %d knocks"),*Name,HideKnocks);
+				// The clerk lifted the latch with it at the door: it does not walk away, it comes in (review 8 Dec).
+				const bool Opened=Backrooms.IsOpen(Door) || Backrooms.SetDoor(Door,true,Clerk,TOptional<FVector2D>());
+				UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide latch lifted at %s after %d knocks, open %d"),*Name,HideKnocks,Opened);
+				if(Opened) { HidePhase=EHide::Look; return false; }
 				EndHide(); return false;
 			}
 			if((HideClock-=Dt)>0.) return true;
@@ -6262,7 +6273,8 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 					S.ShowTag(); S.PutPacketOnCounter(); S.Bell();
 					// s47.caliche.CloserLook: the first tag of the session says how to read it closer (once; nothing with the switch off).
 					const FString LensHint=S47MidnightCloserLook::On() && S47MidnightCloserLook::TakeHint()
-						? S47Gamepad::Hint(TEXT(" Hold right mouse for a closer look."),TEXT(" Hold LT for a closer look.")) : FString();
+						? S47Gamepad::Hint(FString::Printf(TEXT(" Hold %s for a closer look."),*S47Keys::Said(TEXT("zoom"))),
+							FString::Printf(TEXT(" Hold %s for a closer look."),*S47Gamepad::Label(TEXT("zoom")))) : FString();
 					S.Say(FString(S.Packet==ES47MapPacket::None ? TEXT("The customer lays a brass key tag beside the till.")
 						: TEXT("The customer puts a key tag down and a separate packet of county maps beside the groceries."))+LensHint);
 					if(S.Patron.Rig && S.Patron.Rig->Mesh.IsValid())
@@ -6401,8 +6413,8 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 		S.Repath=.75;
 		if(S.ListenForBell>0.) S.HuntGoal=AtTill;
 		else if(S.InspectVent) S.HuntGoal=XZ(Vent.Stand);
-		// s47.caliche.HideRooms: a door it is working on comes before an old trail, not before a clerk in sight.
-		else if(S.HasLast && !(bHide && !S.HideQueue.IsEmpty() && !Seen)) S.HuntGoal=S.LastSeen;
+		// s47.caliche.HideRooms: a door in the way of the trail (OpenTheWay) comes first; a room check waits for the trail to go cold.
+		else if(S.HasLast && !(bHide && !S.HideQueue.IsEmpty() && S.HideQueue[0]==S.HideWayDoor)) S.HuntGoal=S.LastSeen;
 		else if(bHide && !S.HideQueue.IsEmpty()) S.HuntGoal=S.HideGoal();
 		else
 		{
