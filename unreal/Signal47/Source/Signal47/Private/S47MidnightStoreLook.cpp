@@ -9,6 +9,9 @@
 #include "S47MidnightStation.h"
 #include "S47Three.h"
 #include "S47Web.h"
+#include "S47Walker.h"
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
 
 namespace
 {
@@ -34,6 +37,8 @@ namespace
 		{{7981.72,8.54,2080.26},{7982.24,7.35,2080.20},16.f,190.f},
 	};
 	constexpr int32 FixtureCount=UE_ARRAY_COUNT(EmergencyRoute)*2;
+	TAutoConsoleVariable<int32> CVarCalicheLampBodies(TEXT("s47.caliche.LampBodies"),1,
+		TEXT("Night Shift, Tom 8 Dec: 1 the red emergency lenses on the battery route have a box and a rod up to the ceiling (one with its ceiling more than 0.45 m above is lifted to it); 0: the bare lenses of d319. Read when the shift starts."));
 	constexpr float BatteryGlow=1.15f;
 
 	template<class T> T* BatteryPart(AS47Web* World,const FVector& At)
@@ -104,6 +109,59 @@ void FS47MidnightStoreLook::Start(US47Main* M)
 	Ballast(M);
 }
 
+void FS47MidnightStoreLook::FitBodies(US47Main* M)
+{
+	auto* World=M ? M->Web.Get() : nullptr;
+	if(!World || !World->GetWorld() || CVarCalicheLampBodies.GetValueOnGameThread()==0 || EmergencyFixtures.Num()!=FixtureCount) return;
+	auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+	auto* Rod=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+	if(!Cube || !Rod || !Base) return;
+	auto* Paint=UMaterialInstanceDynamic::Create(Base,World);
+	Paint->SetVectorParameterValue(TEXT("Color"),FLinearColor(.50f,.48f,.43f));
+	Paint->SetVectorParameterValue(TEXT("Emissive"),FLinearColor::Black);
+	Paint->SetScalarParameterValue(TEXT("EmissivePower"),0.f);
+	auto Body=[&](UStaticMesh* Mesh,const FVector& At,const FVector& Scale)
+	{
+		auto* C=BatteryPart<UStaticMeshComponent>(World,S47Three::ToThree(At));
+		C->SetStaticMesh(Mesh); C->SetMaterial(0,Paint); C->SetVisibility(true);
+		C->SetWorldScale3D(Scale); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->RegisterComponent();
+		LampBodies.Add(C);
+	};
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(MidnightLampCeiling),true);
+	if(M->Player) Q.AddIgnoredActor(M->Player.Get());
+	int32 Lifted=0, Rods=0, Bare=0;
+	for(int32 I=0;I+1<EmergencyFixtures.Num();I+=2)
+	{
+		USceneComponent* Lens=EmergencyFixtures[I].Get();
+		USceneComponent* Light=EmergencyFixtures[I+1].Get();
+		if(!Lens) continue;
+		FVector At=Lens->GetComponentLocation();
+		FHitResult Hit;
+		const bool bCeiling=World->GetWorld()->LineTraceSingleByChannel(Hit,At+FVector(0,0,2.),At+FVector(0,0,CeilingSearchCm),ECC_Visibility,Q);
+		double Gap=bCeiling ? Hit.Distance+2. : -1.;
+		if(bCeiling && Gap>RodMaxCm)
+		{
+			// Nothing within reach above it: it goes up under the ceiling with its light (the doorway lens of Tom's picture)
+			const FVector Up(0,0,Gap-UnderCeilingCm);
+			Lens->AddWorldOffset(Up); if(Light) Light->AddWorldOffset(Up);
+			At+=Up; Gap=UnderCeilingCm; ++Lifted;
+		}
+		// the battery box on top of the lens, 16 x 9 x 6 cm, and a rod to the ceiling above it
+		Body(Cube,At+FVector(0,0,4.2),FVector(.16,.09,.06));
+		const double Top=At.Z+7.2;
+		if(bCeiling && At.Z+Gap-Top>1.)
+		{
+			const double Len=At.Z+Gap-Top;
+			Body(Rod,FVector(At.X,At.Y,Top+Len*.5),FVector(.016,.016,Len/100.));
+			++Rods;
+		}
+		if(!bCeiling) ++Bare;
+	}
+	UE_LOG(LogTemp,Display,TEXT("S47 Midnight: emergency lamps fitted: %d boxes, %d rods, %d lifted under the ceiling, %d with no ceiling found"),FixtureCount/2,Rods,Lifted,Bare);
+}
+
 void FS47MidnightStoreLook::SetPower(US47Main* M,bool bPowered)
 {
 	if(auto* Lens=EmergencyLens.Get()) Lens->SetScalarParameterValue(TEXT("EmissivePower"),bPowered ? 0.f : BatteryGlow);
@@ -148,5 +206,7 @@ void FS47MidnightStoreLook::Stop(US47Main* M)
 	if (IsValid(M) && M->Audio) { M->Audio->Stop(HumKey,.05f); M->Audio->Stop(CoolerKey,.05f); }
 	for(const auto& Part:EmergencyFixtures) if(Part.IsValid()) Part->DestroyComponent();
 	EmergencyFixtures.Reset();
+	for(const auto& Part:LampBodies) if(Part.IsValid()) Part->DestroyComponent(); // PLAY-1208
+	LampBodies.Reset();
 	EmergencyLens.Reset();
 }
