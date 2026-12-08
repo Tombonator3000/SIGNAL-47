@@ -577,7 +577,7 @@ void FS47MidnightGore::RestorePost()
 {
 	if(!bPostTouched) return;
 	bPostTouched=false;
-	AS47Walker* P=M ? M->Player.Get() : nullptr;
+	AS47Walker* P=IsValid(M) ? M->Player.Get() : nullptr;
 	UCameraComponent* Cam=P ? P->FindComponentByClass<UCameraComponent>() : nullptr;
 	if(!Cam) return;
 	FPostProcessSettings& S=Cam->PostProcessSettings;

@@ -56,6 +56,7 @@
 #include "S47MidnightWatch.h"
 #include "S47MidnightCloserLook.h"
 #include "S47MidnightHide.h"
+#include "S47MidnightGore.h" // S2 GORE
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MidnightStation, Log, All);
@@ -1188,6 +1189,7 @@ struct FS47MidnightStation::FState
 	double WipeSeconds=0.;
 	TArray<TWeakObjectPtr<USceneComponent>> Debris;
 	TArray<TWeakObjectPtr<USceneComponent>> CheckoutStains;
+	FS47MidnightGore Gore; // S2 GORE (s47.caliche.Gore): blood that stays the night, the trail, the mop, the screen
 	TWeakObjectPtr<USceneComponent> Mop;
 	TArray<TWeakObjectPtr<USceneComponent>> MopParts;
 	FTransform MopHome;
@@ -1482,6 +1484,7 @@ struct FS47MidnightStation::FState
 		if (WipeSeconds>0.) return;
 		WipedThrough=Incidents;
 		RemoveCheckoutStains();
+		Gore.CleanNear(XZ(IncidentSpill.Aim),FS47MidnightGore::MopReach); // S2 GORE: the checkout wipe takes the blood at the till too
 		Mop->SetRelativeLocation(FVector(78,27,-58));
 		Say(TEXT("The checkout tiles are dry. Mop goes back on the hook."));
 	}
@@ -2388,6 +2391,11 @@ struct FS47MidnightStation::FState
 		if(Crew.Active) { Crew.Hit(0,Damage); ClerkHealth=Crew.Clerk[0].Health; }
 		else ClerkHealth=FMath::Max(0,ClerkHealth-Damage);
 		LowestHealth=FMath::Min(LowestHealth,ClerkHealth);
+		{ // S2 GORE: spray, lens spatter, red edge, shake and a snap toward whichever figure is nearest
+			TArray<FVector2D,TInlineAllocator<4>> GoreNear;
+			for(const FFigure* Fig:{&Alien,&Leaper,&TallClerk,&BinVisitor}) if(Fig->Root.IsValid() || Fig->Static.IsValid()) GoreNear.Add(Fig->At);
+			Gore.ClerkStruck(Damage,ClerkHealth,GoreNear);
+		}
 		if(Brace==EBrace::Fitting) { Brace=EBrace::Carried; FitTime=0.; }
 		DressingTime=0.;
 		NextHealthPoint=5.;
@@ -3941,6 +3949,7 @@ struct FS47MidnightStation::FState
 		ClearBasket();
 		RemoveDebris();
 		RemoveCheckoutStains();
+		Gore.End(); // S2 GORE
 		for (const auto& Part:MopParts) if (Part.IsValid()) Part->DestroyComponent();
 		if (Mop.IsValid()) Mop->DestroyComponent();
 		if(HeldWasteSack.IsValid()) HeldWasteSack->DestroyComponent();
@@ -4020,6 +4029,7 @@ void FS47MidnightStation::Start()
 	S.WashroomRolls.Start(M);
 	S.FitTillLane();
 	S.PlaceMop();
+	S.Gore.Begin(M,[&S](const FString& Line){ S.Say(Line); }); // S2 GORE
 	S.StoreLook.Start(M);
 	S.Focus.Start(M->Web.Get());
 	S.BreakerBox=S.Prop(TEXT("/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_ElectricalBox"),
@@ -4081,6 +4091,7 @@ void FS47MidnightStation::Arrive(int32 Appearance,int32 ObservedTagIndex,ES47Map
 	S.Packet=Packet;
 	MakeFigure(S.M->Web,S.Patron,Appearance,false);
 	++S.ShopperSerial; S.ShopperRole=Appearance;
+	S.Gore.VisitorArrives(); // S2 GORE: a copy (set by the shift) walks through blood; a local stops at it
 	S.Patron.At=Pavement;
 	S.Patron.Draw(S.M->Player,false);
 	S.Visitor=EVisitor::Browsing;
@@ -4172,6 +4183,8 @@ void FS47MidnightStation::Depart(ES47CheckoutDeparture Outcome)
 	{
 		const bool bCopy=Outcome==ES47CheckoutDeparture::ShotCopy;
 		S.DropBrokenStock(bCopy);
+		S.Gore.CustomerShot(bCopy,S.Patron.At,S.M->Player->GroundAt(S.Patron.At.X,S.Patron.At.Y,ShopFloor),S.Patron.Yaw,S.ShopperRole,
+			FVector(S.M->Player->Pos.X,S.M->Player->FloorY+S.M->Player->Eye,S.M->Player->Pos.Z)); // S2 GORE
 		if (bCopy) S.Say(TEXT("Green all over the tile. That's coming out of the mop, somehow."));
 		S.ClearCarry(); S.Patron.Remove();
 		S.CustomerPath.Reset();
@@ -4794,6 +4807,8 @@ int32 FS47MidnightStation::AisleLossCents() const
 {
 	return State->AisleLost ? S47Products::Get(ES47Product::Cola).Cents : 0;
 }
+void FS47MidnightStation::GoreNextVisitor(bool bCopy) { State->Gore.NextVisitor(bCopy); } // S2 GORE
+int32 FS47MidnightStation::GoreCleanupCents() const { return State->Gore.CleanupCents(); } // S2 GORE
 FString FS47MidnightStation::EventsReport() const
 {
 	const auto& S=*State;
@@ -4850,6 +4865,7 @@ FString FS47MidnightStation::EventsReport() const
 	if(S.BrokenDoor!=INDEX_NONE) Entries.Add(FString::Printf(TEXT("%s breached. Temporary braces fitted %d, splintered %d."),
 		S.BrokenDoor==0 ? TEXT("Front door") : TEXT("Service shutter"),S.FittedBraces,S.SplinteredBraces));
 	if(S.Crew.Closed) Entries.Add(S.Crew.Outcome);
+	if(const FString Blood=S.Gore.Report(); !Blood.IsEmpty()) Entries.Add(Blood); // S2 GORE
 	return FString::Join(Entries,TEXT("\n"));
 }
 bool FS47MidnightStation::SidearmInReach() const
@@ -5026,11 +5042,13 @@ bool FS47MidnightStation::FireSidearm()
 		const bool Low=LowNear && S.AimHitsFigure(S.Leaper,&LowDepth);
 		if(Low && (!High || LowDepth<HighDepth))
 		{
+			S.Gore.FigureHit(S.Leaper.At,S.M->Player->GroundAt(S.Leaper.At.X,S.Leaper.At.Y,ShopFloor),.45,FVector(From.X,S.M->Player->FloorY+S.M->Player->Eye,From.Y)); // S2 GORE
 			S.Leap=ELeap::Recover; S.LeapTime=2.; S.Leaper.Lift=0.; S.Leaper.Draw(S.M->Player,false);
 			S.Say(FString::Printf(TEXT("The low one tumbles away. %d rounds left."),S.Cartridges)); return false;
 		}
 		if(High && !S.GazeHeld)
 		{
+			S.Gore.FigureHit(S.Alien.At,S.M->Player->GroundAt(S.Alien.At.X,S.Alien.At.Y,ShopFloor),1.45,FVector(From.X,S.M->Player->FloorY+S.M->Player->Eye,From.Y)); // S2 GORE
 			S.ShotStun=1.5;
 			S.Say(FString::Printf(TEXT("It recoils, then turns toward the report. %d rounds left."),S.Cartridges));
 			return false;
@@ -5600,6 +5618,8 @@ FS47MidnightReview FS47MidnightStation::ReviewShop(const FString& CustomerSign) 
 	Result.bApronClean=State->Clean;
 	Result.bAisleClear=State->Binned;
 	Result.bCounterClear=State->WipedThrough==State->Incidents && State->DisposedIncidents==State->Incidents;
+	// S2 GORE: blood left in the shop (or a body on the tile) is the counter needing cleanup, in the customer's own words
+	if(State->Gore.ClustersLeft()>0 || State->Gore.BodiesLeft()>0) { Result.bCounterClear=false; Result.bBlood=FS47MidnightGore::On(); }
 	Result.Sign=CustomerSign;
 	return Result;
 }
@@ -5698,6 +5718,7 @@ FString FS47MidnightStation::WorkHint() const
 	if(S.Hand==EHand::StockPack) return FString::Printf(TEXT("Carry the %s pack to its grocery shelf, or return it to the labelled bin."),StockProduct(S.Retail.CarriedRow()).Name);
 	if(S.Hand==EHand::IncidentSack) return TEXT("Take the incident sack to the waste bin by the back wall.");
 	if(S.Hand==EHand::Empty && S.DisposedIncidents<S.Incidents) return TEXT("Bag the broken stock on the customer side of the counter and carry it to the waste bin.");
+	if(S.Hand==EHand::Mop && S.WipedThrough>=S.Incidents) if(const FString Blood=S.Gore.WorkHint(); !Blood.IsEmpty()) return Blood; // S2 GORE
 	if(S.Hand==EHand::Mop) return S.WipedThrough<S.Incidents ? TEXT("Mop the spill by the checkout.") : TEXT("Hang the mop back in the janitor room.");
 	if(S.Hand==EHand::Empty && S.WipedThrough<S.Incidents) return TEXT("Get the mop from the janitor room off the stockroom and clean the checkout tiles.");
 	if(S.Hand==EHand::SupplyCrate) return TEXT("Receiving: carry the signed crate to the backroom bins or the grocery display. Handling fee $1.50.");
@@ -5769,6 +5790,7 @@ FString FS47MidnightStation::Prompt() const
 		if(S.Hand==EHand::Empty) return TEXT("Take the mop");
 		if(S.Hand==EHand::Mop) return TEXT("Hang up the mop");
 	}
+	if(S.Hand==EHand::Mop) if(const FString Blood=S.Gore.MopPrompt(XZ(S.M->Player->Pos)); !Blood.IsEmpty()) return Blood; // S2 GORE
 	if(!S.SlipSigned && S.SupplyPaper.IsValid() && S.Faces(DeliverySlip)) return TEXT("Sign the prepaid delivery slip");
 	if(S.RosterNight>=5 && S.SlipSigned && !S.CrateShelved && S.SupplyCrate.IsValid())
 	{
@@ -5870,6 +5892,7 @@ bool FS47MidnightStation::Use()
 		if (S.WipeSeconds<=0.) { S.WipeSeconds=1.8; S.Say(TEXT("Mopping the checkout tiles. Stay by the spill.")); }
 		return true;
 	}
+	if(S.Hand==EHand::Mop && S.Gore.StartMop(XZ(S.M->Player->Pos))) return true; // S2 GORE: any patch within reach, three seconds each
 	if(const FMark* Site=S.SensorInteraction()) { S.UseSensor(*Site); return true; }
 	if(S.InVent || (S.Threats>0 && S.Faces(Vent))) { S.SetVent(!S.InVent); return true; }
 	if(!S.SlipSigned && S.SupplyPaper.IsValid() && S.Faces(DeliverySlip))
@@ -6406,6 +6429,7 @@ void FS47MidnightStation::HuntChainSelfTest(TFunctionRef<void(bool,const FString
 	// 8 Dec: the closer look (s47.caliche.CloserLook) and the hiding rooms (s47.caliche.HideRooms) run their pure checks with the hunt chain's.
 	S47MidnightCloserLook::SelfTest(Check);
 	FS47MidnightHide::SelfTest(Check);
+	FS47MidnightGore::SelfTest(Check); // S2 GORE
 }
 void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 {
@@ -6422,6 +6446,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	S.DrivePump(Dt);
 	S.BagGroceries(Dt);
 	S.WipeCheckout(Dt);
+	S.Gore.Step(Dt,S.M->Player->Pos,S.M->Player->FloorY,S.ClerkHealth,S.Hand==EHand::Mop ? S.Mop.Get() : nullptr); // S2 GORE
 	if (S.MorningDriver.Root.IsValid() || S.MorningDriver.Static.IsValid())
 		S.MorningDriver.Draw(S.M->Player, false);
 	S.AdvanceShiftEvents(Dt);
@@ -6445,7 +6470,11 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	if(S.Visitor!=EVisitor::Away)
 	{
 		const FVector2D Before=S.Patron.At;
-		const bool Moved=S.Move(S.Patron,S.CustomerPath,1.55,Dt);
+		// S2 GORE: a local stops in the doorway at blood in the shop; a copy walks through it and leaves prints
+		const bool GoreHold=S.Gore.HoldAtDoor(Dt,S.Patron.At,S.Visitor==EVisitor::Browsing,DoorOutside,DoorInside,S.Patron.Yaw);
+		const bool Moved=!GoreHold && S.Move(S.Patron,S.CustomerPath,1.55,Dt);
+		if(GoreHold) S.Patron.Draw(S.M->Player,false);
+		S.Gore.VisitorStep(Before,S.Patron.At,S.M->Player->GroundAt(S.Patron.At.X,S.Patron.At.Y,ShopFloor));
 		S.ChimeIfCrossed(Before,S.Patron.At); // CALICHE-SOUNDS-20261208
 		if(S.CustomerPath.IsEmpty())
 		{
@@ -6624,6 +6653,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 		S.HasLast=true; S.LastSeen=Located ? S.Footsteps.LastSound : Player; S.Lost=0.;
 	}
 	else if(S.HasLast && (S.Lost+=Dt)>4.5) S.HasLast=false;
+	if(!Seen && !S.HasLast && !S.ChasingGuest && S.Gore.Scent(S.Alien.At,S.LastSeen)) { S.HasLast=true; S.Lost=0.; } // S2 GORE: it follows the blood trail
 	if(Seen && Range<.95)
 	{
 		if(S.TrackerRecovery<=0.)
@@ -6687,6 +6717,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	const FVector2D HunterWas=S.Alien.At;
 	S.Move(S.Alien,S.HuntPath,(S.HasLast||S.ListenForBell>0.)?2.65:1.45,Dt);
 	S.HunterFootfall(FVector2D::Distance(HunterWas,S.Alien.At)); // CALICHE-SOUNDS-20261208
+	S.Gore.HunterStep(HunterWas,S.Alien.At,Y); // S2 GORE: prints where it trod in blood
 }
 
 #if !UE_BUILD_SHIPPING
@@ -7329,6 +7360,73 @@ void FS47MidnightStation::ProbeTallClerkForTest(bool Provoke)
 }
 
 void FS47MidnightStation::StrikeForTest(int32 Damage) { State->Strike(Damage,TEXT("Test contact.")); }
+// S2 GORE route (-S47MidnightGoreTest, night 1 hunt): shoot a copy and a local at the till, take two strikes from the tracker, walk
+// the bleeding clerk so the trail is laid, mop half the patches and read the closing line. Ends on a PASS line.
+void FS47MidnightStation::ProbeGoreForTest()
+{
+	auto& S=*State;
+	enum class EProbe { Shots, Struck, Walk, Mop, Done };
+	static EProbe Phase=EProbe::Shots;
+	static double Since=FPlatformTime::Seconds();
+	static int32 WalkStep=0;
+	const double Now=FPlatformTime::Seconds();
+	auto Fail=[&](const FString& Reason)
+	{
+		UE_LOG(LogS47MidnightStation,Error,TEXT("S47 Midnight FAIL: gore phase %d health %d clusters %d marks %d trail %d: %s"),
+			int32(Phase),S.ClerkHealth,S.Gore.ClustersLeft(),S.Gore.MarksForTest(),S.Gore.TrailDropsForTest(),*Reason);
+		Phase=EProbe::Done; FPlatformMisc::RequestExitWithStatus(false,1);
+	};
+	if(Phase==EProbe::Done) return;
+	if(!FS47MidnightGore::On()) { Fail(TEXT("s47.caliche.Gore is off")); return; }
+	if(Now-Since>40.) { Fail(TEXT("Timed out")); return; }
+	switch(Phase)
+	{
+		case EProbe::Shots:
+		{
+			const FVector Eye(S.M->Player->Pos.X,S.M->Player->FloorY+S.M->Player->Eye,S.M->Player->Pos.Z);
+			S.Gore.CustomerShot(true,AtTill,ShopFloor,90.,2,Eye);
+			S.Gore.CustomerShot(false,AtTill+FVector2D(.4,.3),ShopFloor,90.,3,Eye);
+			if(S.Gore.ClustersLeft()<1 || S.Gore.MarksForTest()<4) { Fail(TEXT("Shots at the till left no blood")); return; }
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: gore route shots, clusters %d marks %d bodies %d"),S.Gore.ClustersLeft(),S.Gore.MarksForTest(),S.Gore.BodiesLeft());
+			Phase=EProbe::Struck; Since=Now;
+			break;
+		}
+		case EProbe::Struck:
+			// the tracker's own strikes when it reaches the clerk; two forced ones if it has not after 12 s
+			if(S.ClerkHealth>=FS47MidnightGore::BleedBelow && Now-Since>12.) { S.Strike(25,TEXT("Test contact.")); S.Strike(26,TEXT("Test contact.")); }
+			if(S.ClerkHealth>=FS47MidnightGore::BleedBelow) return;
+			if(S.ClerkHealth<=0) { Fail(TEXT("The clerk went down before the trail")); return; }
+			Phase=EProbe::Walk; Since=Now; WalkStep=0;
+			S.TrackerRecovery=30.; // the tracker stands back while the route reads the blood
+			break;
+		case EProbe::Walk:
+		{
+			const FVector2D Route[]={XZ(Marks[6].Stand),DoorInside,AtTill,ShelfVisit,ReserveVisit,XZ(Marks[2].Stand)};
+			if(WalkStep<UE_ARRAY_COUNT(Route)) { S.M->Player->Place(Route[WalkStep].X,Route[WalkStep].Y,0.); ++WalkStep; return; }
+			if(S.Gore.TrailDropsForTest()<2) { Fail(TEXT("A bleeding clerk left no trail")); return; }
+			FVector2D Smell;
+			if(!S.Gore.Scent(DoorOutside,Smell) && !S.Gore.Scent(AtTill,Smell)) { Fail(TEXT("The trail cannot be followed")); return; }
+			Phase=EProbe::Mop; Since=Now;
+			break;
+		}
+		case EProbe::Mop:
+		{
+			const int32 Before=S.Gore.ClustersLeft(), Mop=Before/2;
+			for(int32 I=0;I<Mop;++I) S.Gore.CleanOneForTest();
+			const int32 Left=S.Gore.ClustersLeft();
+			const FString Line=S.Gore.Report();
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: gore clusters left %d"),Left);
+			if(Left!=Before-Mop || Left<1 || GoreCleanupCents()!=Left*FS47MidnightGore::CleanupCentsPerCluster || !Line.Contains(TEXT("left on the tile"))
+				|| !ReviewShop(FString()).bBlood)
+			{ Fail(FString::Printf(TEXT("Cleanup did not add up: before %d mopped %d left %d charge %d line '%s'"),Before,Mop,Left,GoreCleanupCents(),*Line)); return; }
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight PASS: gore shots, strikes, trail %d drops, %d of %d patches mopped, charge %d cents"),
+				S.Gore.TrailDropsForTest(),Mop,Before,GoreCleanupCents());
+			Phase=EProbe::Done; FPlatformMisc::RequestExitWithStatus(false,0);
+			break;
+		}
+		case EProbe::Done: break;
+	}
+}
 void FS47MidnightStation::ProbeInjuryForTest()
 {
 	auto& S=*State;

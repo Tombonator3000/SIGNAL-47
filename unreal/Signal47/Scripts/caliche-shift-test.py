@@ -83,6 +83,8 @@ ROUTES = {
     "backroom-hunt-hide-on": (1, ["BackroomHuntTest", "HideOn"], "S47 Midnight PASS: backroom tracker saw clerk, entered stockroom and lost sight during north exit"),
     "footsteps-hide-on": (1, ["FootstepTest", "HideOn"], "S47 Midnight PASS: brief noise faded, tracker followed last heard footsteps, crouched clerk escaped and reported the shift"),
     "brace-hide-on": (1, ["BraceTest", "HideOn"], "S47 Midnight PASS: breach, interrupted fitting preserved material, one repair, two tracker impacts, reopened entry"),
+    # S2 GORE (round 3, s47.caliche.Gore): blood at the till, two strikes, the trail the hunter can follow, half mopped, the cleaning charge.
+    "gore": (1, ["GoreTest"], "S47 Midnight PASS: gore shots, strikes, trail"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {

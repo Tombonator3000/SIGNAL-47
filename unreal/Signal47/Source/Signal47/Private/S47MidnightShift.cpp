@@ -808,6 +808,7 @@ void FS47MidnightShift::NextVisit()
 	SpokenLine = Counter->CustomerName() + TEXT("   ") + (Night == 1 && Counter->Completed() == 0
 		? FString(TEXT("First shift? I left my fuel card on the black reader by your till. Slide it through."))
 		: Counter->Greeting());
+	Station->GoreNextVisitor(Counter->CurrentCopyForTest()); // S2 GORE: a copy walks through blood, a local stops at the door
 	Station->Arrive(Counter->ObservedAppearance(), Counter->ObservedTagIndex(), Counter->MapPacket(), Counter->ShelfRequest());
 	SetStage(EStage::Serving, 22 * 60 + 62 * Counter->Completed());
 }
@@ -1374,7 +1375,8 @@ int32 FS47MidnightShift::BuyingCash() const
 }
 int32 FS47MidnightShift::NetTill() const
 {
-	return Counter->SalesCents() + WorkPay * Station->WorkDone() + Station->ExtraDutyCents() + Pests->PayCents() + Station->WheelCashCents() - Station->PayrollCost() + WholesaleNet() - DispatchLoss - PlateLoss - Counter->IncidentLossCents() - Counter->StockLossCents() - Station->AisleLossCents();
+	return Counter->SalesCents() + WorkPay * Station->WorkDone() + Station->ExtraDutyCents() + Pests->PayCents() + Station->WheelCashCents() - Station->PayrollCost() + WholesaleNet() - DispatchLoss - PlateLoss - Counter->IncidentLossCents() - Counter->StockLossCents() - Station->AisleLossCents()
+		- Station->GoreCleanupCents(); // S2 GORE: $1.50 for each patch of blood not mopped (0 with s47.caliche.Gore off)
 }
 
 FS47MidnightReview FS47MidnightShift::StoreReview() const
