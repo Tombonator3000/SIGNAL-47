@@ -3190,12 +3190,15 @@ struct FS47MidnightStation::FState
 		}
 		int32 Spawn(int32 Role,bool bExact) override
 		{
-			const int32 Body=(!bExact && Role==S.ShopperRole) ? (Role+3)%8 : FMath::Clamp(Role,0,7);
+			// Review 8 Dec: never the coveralls (body 0) for a new thief, and never the body at the till (1 to 7 without it).
+			int32 Body=FMath::Clamp(Role,0,7);
+			if(!bExact) { Body=FMath::Max(Body,1); if(Body==S.ShopperRole) Body=1+(Body+2)%7; }
 			MakeFigure(S.M->Web,Thief,Body,false);
 			if(!Thief.Root.IsValid() && !Thief.Static.IsValid()) { Thief.Remove(); return INDEX_NONE; }
 			Thief.At=Pavement; Thief.Draw(S.M->Player,false); ThiefPath.Reset(); ThiefRepath=0.;
 			return Body;
 		}
+		bool BodyAtTill(int32 Role) const override { return S.Visitor==EVisitor::Waiting && S.ShopperRole==Role; }
 		void Remove() override { Thief.Remove(); ThiefPath.Reset(); }
 		bool Present(int32 Who) const override { return Who==0 ? (S.Patron.Root.IsValid() || S.Patron.Static.IsValid()) : (Thief.Root.IsValid() || Thief.Static.IsValid()); }
 		FVector2D At(int32 Who) const override { return Who==0 ? S.Patron.At : Thief.At; }

@@ -48,6 +48,8 @@ public:
 	virtual bool ClerkSees(const FVector2D& At,double Reach,double MinDot) const=0;
 	// The extra local at the pavement: Role's body (another body when the customer at the till wears it, unless bExact). The body used, or INDEX_NONE.
 	virtual int32 Spawn(int32 Role,bool bExact)=0;
+	// The customer at the till wears this body (review 8 Dec: last night's thief waits for another customer rather than stand beside his twin).
+	virtual bool BodyAtTill(int32 Role) const=0;
 	virtual void Remove()=0;
 	virtual bool Present(int32 Who) const=0;
 	virtual FVector2D At(int32 Who) const=0;

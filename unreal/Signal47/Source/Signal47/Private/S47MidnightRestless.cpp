@@ -110,7 +110,8 @@ void FS47MidnightRestless::StartNight(int32 InSeed,int32 InNight,int32 InPunch,c
 	else if(const int32 Ticket=ThiefTicket(Seed,Night,Night==6))
 	{
 		ThiefAt=Ticket; Thief=EThief::Waiting;
-		ThiefRole=int32(RestlessMix(Seed,Night,4,0x524f4c45u)%8u);
+		// Bodies 1 to 7: body 0 is the station coveralls the staff wear (the drawer-pay clerk, the relief, the tall clerk).
+		ThiefRole=1+int32(RestlessMix(Seed,Night,4,0x524f4c45u)%7u);
 		ThiefSect=ThiefSection(Seed,Night);
 	}
 }
@@ -326,6 +327,7 @@ void FS47MidnightRestless::StepThief(FS47RestlessHost& Host,double Dt,bool bWait
 	{
 	case EThief::Waiting:
 		if(Serial<ThiefAt || !bWaiting) return;
+		if(bReturning && Host.BodyAtTill(ThiefRole)) { ThiefClock=0.; return; }
 		if((ThiefClock+=Dt)<8.) return;
 		ThiefClock=0.;
 		{
