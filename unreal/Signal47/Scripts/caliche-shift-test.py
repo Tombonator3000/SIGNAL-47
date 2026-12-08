@@ -107,6 +107,8 @@ ROUTES = {
     "odd-visitors-3": (3, ["OddTest"], "S47 Midnight odd visitors PASS: night 3 shirt"),
     "odd-visitors-5": (5, ["OddTest"], "S47 Midnight odd visitors PASS: night 5 singer"),
     "odd-visitors-9": (9, ["OddTest"], "S47 Midnight odd visitors PASS: night 9 hairy"),
+    # STAFF ROOM (s47.caliche.StaffRoom): the night opens at the time clock; punch in, read the board, hide in the end locker, look out.
+    "staff-room": (1, ["StaffRoomTest"], "S47 Midnight staff room PASS:"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {

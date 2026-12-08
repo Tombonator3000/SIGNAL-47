@@ -27,6 +27,7 @@ public class Signal47 : ModuleRules
 		RuntimeDependencies.Add("$(ProjectDir)/Config/TownMap/*.json", StagedFileType.UFS); // PCG-CALICHE-20261123: the town maps and styles (S47TownMap), read only when s47.townmap.Enable is 1
 		// ROCK-STRIPS-BAKED-20261125: the rocks' feet at walking height (Tools/routenature/bake_rock_strips.py), read by S47RouteNature where a cooked mesh's vertices cannot be
 		RuntimeDependencies.Add("$(ProjectDir)/Config/Walk/*.json", StagedFileType.UFS);
+		RuntimeDependencies.Add("$(ProjectDir)/Config/NightShift/*.json", StagedFileType.UFS); // STAFF ROOM: the staff room's readable items (S47MidnightStaffRoom)
 		RuntimeDependencies.Add("$(ProjectDir)/Content/Free/*.json", StagedFileType.UFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Content/Ledger/*.jpg", StagedFileType.UFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Content/RadioArray/Station/*.json", StagedFileType.UFS);

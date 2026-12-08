@@ -1,4 +1,5 @@
 #include "S47Startup.h"
+#include "S47MidnightStaffRoom.h" // STAFF ROOM
 #include "S47MidnightShift.h"
 #include "S47Audio.h"
 #include "S47ThreatNavigation.h"
@@ -80,6 +81,7 @@ namespace
 void S47MidnightTest::Step(US47Main* M, double Dt)
 {
 #if !UE_BUILD_SHIPPING
+	if(S47MidnightStaffRoom::RouteStep(M,Dt)) return; // STAFF ROOM: -S47MidnightStaffRoomTest (route staff-room); other routes see the switch at 0
 	using Stage = FS47MidnightShift::EStage;
 	using A = ES47MidnightAction;
 	static bool Finished = false, Entered = false, BackAtTitle = false, Mismatch = false, Secured = false, SawHunt = false;
