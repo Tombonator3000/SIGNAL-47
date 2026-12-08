@@ -135,4 +135,5 @@ private:
 	FS47MidnightTrafficCar* Find(int32 Id) const;
 	bool ForecourtTaken(int32 Except) const;
 	int32 PassSeed=0, PassNight=1;
+	int32 GuestFleetPump=0; // S3 Odd: tonight's fleet lane as Expect named it; a guest's car keeps out of it until the fleet is gone
 };
