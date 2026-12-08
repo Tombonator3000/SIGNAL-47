@@ -219,6 +219,8 @@ public:
 	// locker with the clerk inside (the clerk is out; the station strikes). OutYaw: where it faces while busy (degrees, web x/z).
 	enum class EHunter : uint8 { None, Busy, Found };
 	EHunter StepHunter(double Dt, const FVector2D& Hunter, double SinceSeen, const FVector2D& SeenAt, double& OutYaw);
+	// TAKE-FX: the hunter stands at the clerk's locker listening (it chose not to try the door; it moves on when the listen is over)
+	bool HunterListening() const { return bActive && bInLocker && HunterPhase == 1; }
 	void HuntEnds();
 #if !UE_BUILD_SHIPPING
 	TOptional<double> TryRollForTest;

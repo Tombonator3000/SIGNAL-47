@@ -70,6 +70,8 @@
 #include "S47MidnightDeathAnim.h" // DEATHANIM
 #include "S47MidnightLocals40.h" // LOCALS40
 #include "S47MidnightStaffRoom.h" // STAFF ROOM
+#include "S47MidnightTakeFx.h" // TAKE-FX
+#include "S47Fx.h" // TAKE-FX route: -S47FxOff
 #include "S47MidnightDressing.h" // MODELS5: the workshop's locker bank swaps its cube (s47.look.GasModels.Lockers)
 #include "HAL/IConsoleManager.h"
 
@@ -1381,6 +1383,16 @@ struct FS47MidnightStation::FState
 	TArray<TWeakObjectPtr<USceneComponent>> Debris;
 	TArray<TWeakObjectPtr<USceneComponent>> CheckoutStains;
 	FS47MidnightGore Gore; // S2 GORE (s47.caliche.Gore): blood that stays the night, the trail, the mop, the screen
+	// TAKE-FX (S47MidnightTakeFx.h, s47.caliche.TakeFx): the SARO abduction's light and sound on the take moments in the back
+	FS47MidnightTakeFx TakeFx;
+	bool TakeLockerNear=false;
+	// Who 0: this clerk (its own floor, the camera and the screen); 1: the relief (co-op), seen from here
+	void TakeFxPlay(S47MidnightTakeFx::EKind Kind,const FVector2D& At,int32 Who,int32 Door=INDEX_NONE)
+	{
+		if(!IsValid(M) || !M->Player) return;
+		const double Floor=Who==0 ? M->Player->FloorY : M->Player->GroundAt(At.X,At.Y,ShopFloor);
+		TakeFx.Play(Kind,At,Floor,Who==0,Who,Door);
+	}
 	FS47MidnightBinPile BinPile; // BINPILE (s47.caliche.BinPile): what is thrown into the yard bin stays and piles up
 	FS47MidnightDeathAnim DeathAnim; // DEATHANIM (s47.caliche.DeathAnims): the shot fall and stay lying, the tall clerk flinches
 	TWeakObjectPtr<USceneComponent> Mop;
@@ -2862,10 +2874,12 @@ struct FS47MidnightStation::FState
 			Say(FString::Printf(TEXT("%s  Health %d/100. %s"),Contact,ClerkHealth,DressingUsed ? TEXT("Break contact.") : TEXT("There's a first-aid tin on the blue parts cabinets.")));
 		else
 		{
-			if(Crew.Active) { ApplyClerkCondition(0); Say(TEXT("You are down. Call your colleague over.")); return; }
+			if(Crew.Active) { ApplyClerkCondition(0); Say(TEXT("You are down. Call your colleague over.")); TakeFxPlay(S47MidnightTakeFx::EKind::Grab,XZ(M->Player->Pos),0); return; }
 			Caught=true; Threats=0;
 			Say(TEXT("Your knees give way. The footsteps stop beside you."));
 		}
+		// TAKE-FX: struck in the back, it tries to take the clerk (the light from above); down for good, it does
+		TakeFxPlay(Caught ? S47MidnightTakeFx::EKind::Taken : S47MidnightTakeFx::EKind::Grab,XZ(M->Player->Pos),0);
 	}
 	void StepRecovery(double Dt)
 	{
@@ -4255,6 +4269,7 @@ struct FS47MidnightStation::FState
 		if(Crew.BothUnable())
 		{
 			Crew.Close(TEXT("no clerk standing")); Caught=true; Threats=0; ApplyClerkCondition(0); Alien.Remove();
+			TakeFxPlay(S47MidnightTakeFx::EKind::Taken,XZ(M->Player->Pos),0); // TAKE-FX
 		}
 	}
 	bool SeesClerk(int32 Which,const FVector& From) const
@@ -4472,6 +4487,7 @@ struct FS47MidnightStation::FState
 		{
 			HasLast=true; LastSeen=Clerk; Lost=0.; ++HideFound;
 			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide found in %s (%s)"),*Name,How);
+			TakeFxPlay(S47MidnightTakeFx::EKind::Grab,Clerk,0,Door); // TAKE-FX: found, the light comes through the door behind it
 		};
 		switch(HidePhase)
 		{
@@ -4497,7 +4513,7 @@ struct FS47MidnightStation::FState
 				*Name,Inside,Quiet,HideSeenGoIn,Chance,Try,Backrooms.Latched(Door,Clerk));
 			if(!Try)
 			{
-				if(Inside) Say(TEXT("Footsteps stop outside the door. A long breath. Then they move on."));
+				if(Inside) { Say(TEXT("Footsteps stop outside the door. A long breath. Then they move on.")); TakeFxPlay(S47MidnightTakeFx::EKind::Near,Clerk,0,Door); } // TAKE-FX: near
 				HidePhase=EHide::Listen; HideClock=FS47MidnightHide::ListenSeconds; return true;
 			}
 			if(Backrooms.Latched(Door,Clerk)) { HidePhase=EHide::Knock; HideKnocks=0; HideClock=0.; return true; }
@@ -4557,6 +4573,7 @@ struct FS47MidnightStation::FState
 				++HideHeld;
 				UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide latch held at %s after %d knocks"),*Name,HideKnocks);
 				Say(TEXT("The knocking stops. Footsteps move away from the door."));
+				if(Inside) TakeFxPlay(S47MidnightTakeFx::EKind::Near,Clerk,0,Door); // TAKE-FX: the latch held
 				EndHide(); return false;
 			}
 			return true;
@@ -4603,6 +4620,7 @@ struct FS47MidnightStation::FState
 		Turn.Clear(); // S1 TrueForm
 		Glimpse.Clear(); // S6 Glimpses
 		Odd.Clear(); // S3 Odd
+		TakeFx.Stop(); // TAKE-FX: before the rooms, so their lamps, glass and heads are given back while they stand
 		StaffRoom.Stop(); // STAFF ROOM
 		Backrooms.Stop();
 		S47MidnightIsland::Stop(M); // PLAY-1208
@@ -4758,6 +4776,7 @@ void FS47MidnightStation::Start()
 	S.Backrooms.SetRackMopTaken(true); // MODELS5 review: Night Shift's carryable mop hangs on the clip; the closet's look mop gives way
 	S47MidnightIsland::Start(M); // PLAY-1208 (s47.caliche.IslandWalk): over the pump island between the pumps
 	S.StaffRoom.Start(M); // STAFF ROOM: after the back rooms (it uses their west wall and parts room); the shift puts the clerk at its clock
+	S.TakeFx.Start(M,&S.Backrooms); // TAKE-FX
 	M->Player->Place(Marks[0].Stand.X,Marks[0].Stand.Z,0);
 	S.Carton=S.Prop(TEXT("/Game/Licensed/CosmosShop/Hospital/Meshes/SM_CardboardBox03"), {Marks[1].Aim.X,ShopFloor,Marks[1].Aim.Z},{43,37,39});
 	if (S.Carton.IsValid()) S.CartonHome=S.Carton->GetComponentTransform();
@@ -5671,7 +5690,7 @@ void FS47MidnightStation::GoreNextVisitor(bool bCopy) { State->Gore.NextVisitor(
 int32 FS47MidnightStation::BinPileCents() const { return State->BinPile.FeeCents(); } // BINPILE
 S47MidnightBinPile::FCard FS47MidnightStation::BinPileSigned() const { return State->BinPile.SignedCard(); } // BINPILE
 int32 FS47MidnightStation::GoreCleanupCents() const { return State->Gore.CleanupCents(); } // S2 GORE
-void FS47MidnightStation::Paused() { if(State && State->On) { State->Gore.Quiet(); State->Turn.Settle(); State->Glimpse.Settle(); if(State->DeathAnim.Falling()) State->DeathAnim.StepFalls(1./60.); } } // DEATHANIM: a fall finishes under a paper // S1 TrueForm + S2 GORE (D319), S6 Glimpses
+void FS47MidnightStation::Paused() { if(State && State->On) { State->TakeFx.Settle(); /* TAKE-FX: no light or white over a paper */ State->Gore.Quiet(); State->Turn.Settle(); State->Glimpse.Settle(); if(State->DeathAnim.Falling()) State->DeathAnim.StepFalls(1./60.); } } // DEATHANIM: a fall finishes under a paper // S1 TrueForm + S2 GORE (D319), S6 Glimpses
 FString FS47MidnightStation::EventsReport() const
 {
 	const auto& S=*State;
@@ -6173,6 +6192,7 @@ void FS47MidnightStation::StepCountyFloor(double Dt)
 	State->Backrooms.StepFixtures(Dt);
 	auto& S=*State;
 	if(!S.On) return;
+	if(Dt>0) S.TakeFx.Step(Dt); // TAKE-FX: the host's takes, mirrored here (MirrorTakeFx)
 	S.DriverSpeech.Step(Dt);
 	if(S.BinVisit==FState::EBin::Rattling && (S.BinKnock-=Dt)<=0.)
 	{
@@ -6542,6 +6562,19 @@ FString FS47MidnightStation::HuntCondition() const
 	return FString::Printf(TEXT("Health %d/100%s%s"),State->ClerkHealth,*Shoulder,State->DressingUsed ? TEXT(" / first-aid tin empty") : TEXT(""));
 }
 bool FS47MidnightStation::WasCaught() const { return State->Caught; }
+// TAKE-FX (S47MidnightTakeFx.h): the closing sheet waits for a taking's white; the host's last take for the co-op snapshot and the guest's copy
+bool FS47MidnightStation::TakeFxHolds() const { return State->On && State->TakeFx.HoldsReport(); }
+bool FS47MidnightStation::TakeFxView(int32& Serial,int32& Kind,FVector2D& At,double& Floor,int32& Who,int32& Door) const
+{
+	Serial=State->TakeFx.Serial();
+	if(!State->On || Serial<=0) return false;
+	State->TakeFx.Last(Kind,At,Floor,Who,Door);
+	return true;
+}
+void FS47MidnightStation::MirrorTakeFx(int32 Serial,int32 Kind,const FVector2D& At,double Floor,int32 Who,int32 Door)
+{
+	if(State->On) State->TakeFx.Mirror(Serial,Kind,At,Floor,Who,Door,1); // (the guest is the relief, 1)
+}
 int32 FS47MidnightStation::WorkDone() const { return int32(State->Retail.StockWorkDone())+int32(State->Clean)+int32(State->Binned); }
 FS47MidnightReview FS47MidnightStation::ReviewShop(const FString& CustomerSign) const
 {
@@ -7487,6 +7520,7 @@ void FS47MidnightStation::HuntChainSelfTest(TFunctionRef<void(bool,const FString
 	S47MidnightOdd::SelfTest(Check); // S3 Odd
 	S47MidnightDeathAnim::SelfTest(Check); // DEATHANIM
 	S47MidnightStaffRoom::SelfTest(Check); // STAFF ROOM
+	S47MidnightTakeFx::SelfTest(Check); // TAKE-FX
 }
 void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 {
@@ -7494,6 +7528,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	if(State->On && State->Visitor==EVisitor::Leaving) State->CarryBag(Dt);
 	auto& S=*State;
 	if(S.On && S.Caught && Dt>0) S.Turn.Step(Dt); // S1 TrueForm (D319): the moment finishes (light, view) with the clerk down
+	if(S.On && Dt>0) S.TakeFx.Step(Dt); // TAKE-FX: before the caught return, so a taking runs to its white with the clerk down
 	if(!S.On || Dt<=0 || !IsValid(S.M) || !S.M->Player || S.Caught) return;
 	S.Backrooms.SetLatchAllowed(S.HideActive()); // s47.caliche.HideRooms: the washroom latch (cleared with the switch off or a partner on)
 	S.StaffRoom.Step(S.HideActive(),Dt); // STAFF ROOM: out of the end locker when the hide rooms go off or the clerk walks out
@@ -7665,6 +7700,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 			if(S.Crew.Downed()!=INDEX_NONE) { S.Alien.Remove(); return; }
 			S.Crew.Close(S.Crew.Clerk[0].Condition==ES47ClerkCondition::Lost ? TEXT("station clerk missing") : TEXT("shift survived"));
 			S.Caught=S.Crew.Clerk[0].Condition==ES47ClerkCondition::Lost; S.ApplyClerkCondition(0);
+			if(S.Caught) S.TakeFxPlay(S47MidnightTakeFx::EKind::Taken,XZ(S.M->Player->Pos),0); // TAKE-FX: the one left down is gone
 		}
 		if(S.InVent) S.SetVent(false);
 		S.SensorReady=false;
@@ -7700,14 +7736,21 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 		double LockerYaw=S.Alien.Yaw;
 		switch(S.StaffRoom.StepHunter(Dt,S.Alien.At,S.HideNow-S.LastSightAt,S.LastSightPos,LockerYaw))
 		{
-		case FS47MidnightStaffRoom::EHunter::Busy: S.Alien.Yaw=LockerYaw; S.Alien.Draw(S.M->Player,false); S.Footsteps.Fade(Dt); return;
+		case FS47MidnightStaffRoom::EHunter::Busy:
+		{
+			// TAKE-FX: it stands at the clerk's locker and listens, then moves on (near); a locker torn open strikes below (grab)
+			const bool bListen=S.StaffRoom.HunterListening();
+			if(bListen && !S.TakeLockerNear) S.TakeFxPlay(S47MidnightTakeFx::EKind::Near,XZ(S.M->Player->Pos),0);
+			S.TakeLockerNear=bListen;
+			S.Alien.Yaw=LockerYaw; S.Alien.Draw(S.M->Player,false); S.Footsteps.Fade(Dt); return;
+		}
 		case FS47MidnightStaffRoom::EHunter::Found:
 			S.HasLast=true; S.LastSeen=XZ(S.M->Player->Pos); S.Lost=0.; ++S.HideFound;
 			S.Strike(25,TEXT("The locker door is torn open. Cold fingers drag you out by the collar."));
 			S.TrackerRecovery=FMath::Max(S.TrackerRecovery,FS47MidnightHide::BreakStun);
 			if(S.Caught) return;
 			break;
-		case FS47MidnightStaffRoom::EHunter::None: break;
+		case FS47MidnightStaffRoom::EHunter::None: S.TakeLockerNear=false; break;
 		}
 	}
 	const FVector Origin=S47Three::ToUE(S.Alien.At.X,Y+1.55,S.Alien.At.Y);
@@ -7755,7 +7798,8 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	{
 		if(S.TrackerRecovery<=0.)
 		{
-			if(S.ChasingGuest) S.Crew.Hit(1,25); else S.Strike(25,TEXT("Cold fingers rake your sleeve."));
+			if(S.ChasingGuest) { S.Crew.Hit(1,25); S.TakeFxPlay(S47MidnightTakeFx::EKind::Grab,S.Partner.At,1); } // TAKE-FX: the relief, seen from here
+			else S.Strike(25,TEXT("Cold fingers rake your sleeve."));
 			S.TrackerRecovery=1.3;
 			UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche hunt: tracker struck at %.2f m, clerk health %d"),Range,S.ClerkHealth);
 		}
@@ -8282,18 +8326,82 @@ void FS47MidnightStation::ProbeHideForTest(double Dt,bool bLatch)
 	static int32 Phase=0;
 	static double Started=0.;
 	static int32 HealthBefore=100;
+	// TAKE-FX (-S47MidnightTakeFxTest, route take-fx): the unlatched route goes on past the find: the find's grab plays, then the clerk is
+	// struck down and the taking plays to its white; the stages, their times, the white and the held closing sheet are checked, with
+	// pictures at the grab's pillar and the taking's peak.
+	static const bool TakeFxProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTakeFxTest"));
+	static int32 TakeShots=0;
+	static FString GrabStages;
+	static bool bGrabLift=false;
+	static int32 HeldFrames=0;
 	const double Now=FPlatformTime::Seconds();
 	const FVector2D Hiding(7969.30,2067.30);
 	auto End=[&](bool Pass,const FString& Detail)
 	{
 		P->TestMove.Reset(); P->SetCrouch(false);
 		S.HideTryRollForTest.Reset(); S.HideBreakRollForTest.Reset();
-		if(Pass) { UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight hide PASS: %s"),*Detail); }
+		if(Pass && TakeFxProof) { UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight take fx PASS: %s"),*Detail); }
+		else if(Pass) { UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight hide PASS: %s"),*Detail); }
 		else { UE_LOG(LogS47MidnightStation,Error,TEXT("S47 Midnight FAIL: hide %s (phase %d, hunter %.2f,%.2f, queue %d, knocks %d, held %d, broken %d, found %d, health %d, opened %d, last sight %.1f s ago, checks wc1 %d)"),
 			*Detail,Phase,S.Alien.At.X,S.Alien.At.Y,S.HideQueue.Num(),S.HideKnocksHeard,S.HideHeld,S.HideBroken,S.HideFound,S.ClerkHealth,S.HideOpened,S.HideNow-S.LastSightAt,S.HideChecks[0]); }
 		Phase=9; FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);
 	};
 	if(Phase==9) return;
+	if(Phase>=6)
+	{
+		using namespace S47MidnightTakeFx;
+		const auto Shot=[&](const TCHAR* Name)
+		{
+			FString Dir;
+			if(FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),Dir) && Dir.StartsWith(TEXT("/tmp/"))) FScreenshotRequest::RequestScreenshot(Dir/Name,true,false);
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight take fx: picture %s at %.2f s (%s)"),Name,S.TakeFx.Age(),KindId(S.TakeFx.Kind()));
+		};
+		if(Phase==6)
+		{
+			// the find's grab: its pillar (a picture), then on to the taking; a hunter's strike in between may raise it itself
+			S.HuntTime=FMath::Max(S.HuntTime,12.);
+			if(S.TakeFx.Busy() && S.TakeFx.Kind()==EKind::Grab && TakeShots==0 && S.TakeFx.Age()>=PillarAt(EKind::Grab)+.25)
+			{
+				Shot(TEXT("take-fx-grab.png")); ++TakeShots; bGrabLift=S.TakeFx.LiftShownForTest() || S47Fx::Off();
+				GrabStages=S.TakeFx.StagesForTest();
+			}
+			const bool bTaking=S.Caught || (S.TakeFx.Busy() && S.TakeFx.Kind()==EKind::Taken);
+			if(!bTaking && (Now-Started<4.5 || TakeShots==0) && Now-Started<9.) return;
+			if(TakeShots==0) { End(false,TEXT("take fx: the find's grab never reached its pillar")); return; }
+			if(!S.Caught) S.Strike(FMath::Max(1,S.ClerkHealth),TEXT("Test contact."));
+			if(!S.Caught) { End(false,TEXT("take fx: the test strike did not take the clerk")); return; }
+			if(!S.TakeFx.Busy() || S.TakeFx.Kind()!=EKind::Taken) { End(false,TEXT("take fx: the clerk went down in the back and no taking played")); return; }
+			Started=Now; Phase=7; return;
+		}
+		if(Phase==7)
+		{
+			// the taking: the sheet held while it runs (this probe runs only in the hunt: a closing sheet first fails the route in
+			// S47MidnightTest), a picture at its peak and in its white, then its cut
+			if(S.Caught && S.TakeFx.Busy()) ++HeldFrames;
+			if(TakeShots==1 && S.TakeFx.Busy() && S.TakeFx.Age()>=PillarAt(EKind::Taken)+.8) { Shot(TEXT("take-fx-peak.png")); ++TakeShots; }
+			if(TakeShots==2 && S.TakeFx.Busy() && S.TakeFx.Age()>=4.5) { Shot(TEXT("take-fx-white.png")); ++TakeShots; }
+			if(!S.TakeFx.CutForTest()) { if(Now-Started>9.) End(false,TEXT("take fx: the taking never reached its cut")); return; }
+			const FString Stages=S.TakeFx.StagesForTest();
+			const auto At=[&Stages](const TCHAR* Stage)->double
+			{
+				const int32 I=Stages.Find(FString(Stage)+TEXT("@"));
+				return I==INDEX_NONE ? -1. : FCString::Atod(*Stages.Mid(I+FCString::Strlen(Stage)+1,5));
+			};
+			// (raised from the grab into the taking's pillar: its own strobe may be behind it; the pillar, the white and the cut are not)
+			const double Pillar=At(TEXT("pillar")), White=At(TEXT("white")), Cut=At(TEXT("cut"));
+			const bool bTimes=Pillar>=0 && White>Pillar && Cut>White && FMath::Abs(White-EndAt(EKind::Taken))<.15 && FMath::Abs(Cut-4.4)<.15;
+			const bool bGrab=GrabStages.Contains(TEXT("strobe@")) && GrabStages.Contains(TEXT("pillar@"));
+			const bool bHeldSheet=HeldFrames>=30; // (4.8 s at 45 frames a second is some 200)
+			if(!bTimes || !bGrab || S.TakeFx.PeakBleachForTest()<.99 || !bHeldSheet || !bGrabLift)
+			{
+				End(false,FString::Printf(TEXT("take fx: grab [%s], taking [%s], white %.2f, sheet held %d frames, craft rig shown %d"),*GrabStages,*Stages,S.TakeFx.PeakBleachForTest(),HeldFrames,bGrabLift));
+				return;
+			}
+			End(true,FString::Printf(TEXT("found in washroom 1: grab [%s]; struck down: taking [%s], white %.2f, closing sheet held %d frames to the cut, %d pictures"),
+				*GrabStages,*Stages,S.TakeFx.PeakBleachForTest(),HeldFrames,TakeShots));
+		}
+		return;
+	}
 	// Look at the middle of washroom 1's door from wherever the eye is now (the walker turns the camera on its next frame).
 	const auto AimAtDoor=[&]()
 	{
@@ -8341,6 +8449,13 @@ void FS47MidnightStation::ProbeHideForTest(double Dt,bool bLatch)
 	if(Now-Started>30.) { End(false,TEXT("timed out")); return; }
 	if(Phase==3 && !bLatch)
 	{
+		if(S.HideFound>0 && S.HasLast && S.Backrooms.IsOpen(0) && S.HideOpened>0 && TakeFxProof)
+		{
+			// TAKE-FX: the find started the grab (the light through the door behind the hunter)
+			if(!S47MidnightTakeFx::On() || !S.TakeFx.Busy() || S.TakeFx.Kind()==S47MidnightTakeFx::EKind::Near) { End(false,TEXT("take fx: the find did not start the grab")); return; }
+			UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche take fx route: found after %.1f s, grab running %.2f s, loose %d"),Now-Started,S.TakeFx.Age(),S.TakeFx.LooseForTest());
+			Started=Now; TakeShots=0; GrabStages.Reset(); bGrabLift=false; HeldFrames=0; Phase=6; return;
+		}
 		if(S.HideFound>0 && S.HasLast && S.Backrooms.IsOpen(0) && S.HideOpened>0)
 		{
 			End(true,FString::Printf(TEXT("unlatched washroom opened and clerk found after %.1f s, %d knocks"),Now-Started,S.HideKnocksHeard));

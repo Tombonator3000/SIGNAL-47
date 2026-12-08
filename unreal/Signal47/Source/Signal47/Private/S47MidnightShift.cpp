@@ -2149,7 +2149,8 @@ void FS47MidnightShift::Step(double Dt)
 	}
 	else if (Stage == EStage::Hunt)
 	{
-		if (Station->WasCaught()) Finish(true);
+		// TAKE-FX (s47.caliche.TakeFx): a taking in the back runs to its white before the closing sheet (at most 5.1 s; 0: at once, as before)
+		if (Station->WasCaught()) { if (!Station->TakeFxHolds()) Finish(true); }
 		else if (!Station->HuntActive()) SetStage(EStage::Close, 6 * 60);
 	}
 	const FString Goal = Objective();
