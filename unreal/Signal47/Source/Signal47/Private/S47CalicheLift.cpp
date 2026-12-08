@@ -502,6 +502,8 @@ namespace S47CalicheLiftLocal
 		for (const FSwap& S : C.Swaps)
 		{
 			S.C->SetHiddenInGame(S.bLift != bOn);
+			// D320: an old part hidden by the lift still stands for what is seen there (its collision stays; the lift part has none)
+			if (!S.bLift) { if (bOn) S.C->ComponentTags.AddUnique(S47CalicheLift::HiddenOldTag()); else S.C->ComponentTags.Remove(S47CalicheLift::HiddenOldTag()); }
 			if (S.bLift && S.RestY > 0) S.C->SetWorldTransform(Lowered(S.Put, SinkOf(S.RestY, bCounter)));
 		}
 		int32 Moved = 0;
@@ -544,7 +546,7 @@ namespace S47CalicheLiftLocal
 	// What a wave-2 object hid of the game's own props while its lift showed (the front door's leaf, gasCanopyTubes' mesh), back as it was
 	void RestoreProps(EObject O)
 	{
-		if (O == EObject::Doors) if (UStaticMeshComponent* Door = AS47Props::PlacedMesh(FrontDoorId)) Door->SetHiddenInGame(false);
+		if (O == EObject::Doors) if (UStaticMeshComponent* Door = AS47Props::PlacedMesh(FrontDoorId)) { Door->SetHiddenInGame(false); Door->ComponentTags.Remove(S47CalicheLift::HiddenOldTag()); }
 		if (O == EObject::Canopy) if (UStaticMeshComponent* Ct = AS47Props::PlacedMesh(CanopyTubesId)) Ct->SetHiddenInGame(false);
 	}
 
@@ -710,10 +712,19 @@ namespace S47CalicheLiftLocal
 			if (UStaticMeshComponent* C = Old.C.Get())
 			{
 				C->SetHiddenInGame(bLift);
-				C->SetCollisionEnabled(bLift ? ECollisionEnabled::NoCollision : Col);
+				// D320: the old part keeps the station's collision under the lift (the lift parts have none but the canopy's two columns),
+				// tagged so sight and shots stop on it exactly as with the lift off; before, the counter, gondolas, cooler, pumps and door
+				// frame let the hunter's eye and the pistol through
+				C->SetCollisionEnabled(Col);
+				if (bLift) C->ComponentTags.AddUnique(S47CalicheLift::HiddenOldTag()); else C->ComponentTags.Remove(S47CalicheLift::HiddenOldTag());
 			}
 		// the game's own props a lift stands in for: hidden in game only (their collision, the door's block and hinge stay); back at 0
-		if (O == EObject::Doors) if (UStaticMeshComponent* Door = AS47Props::PlacedMesh(FrontDoorId)) Door->SetHiddenInGame(bLift);
+		if (O == EObject::Doors) if (UStaticMeshComponent* Door = AS47Props::PlacedMesh(FrontDoorId))
+		{
+			Door->SetHiddenInGame(bLift);
+			// D320: the shop door's own leaf keeps its block and collision: a shut front door stops sight under the modelled leaf too
+			if (bLift) Door->ComponentTags.AddUnique(S47CalicheLift::HiddenOldTag()); else Door->ComponentTags.Remove(S47CalicheLift::HiddenOldTag());
+		}
 		if (O == EObject::Canopy && !bLift) RestoreProps(O);
 		if (B.Shown != -1 || bLift)
 			UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: %s %s (s47.look.GasModels x .%s): %d lift parts %s, %s %s"), RowOf(O).Name,
@@ -931,6 +942,7 @@ UStaticMeshComponent* S47CalicheLift::MakePart(AActor* Owner, EObject O, const T
 	return Found ? SCL::NewComponent(Owner, TEXT("S47LiftPart"), Found, World) : nullptr;
 }
 
+FName S47CalicheLift::HiddenOldTag() { static const FName Tag(TEXT("S47LiftHiddenOld")); return Tag; }
 void S47CalicheLift::RegisterOld(EObject O, USceneComponent* C)
 {
 	if (!C || O == EObject::Count) return;

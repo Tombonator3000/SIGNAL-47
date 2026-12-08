@@ -46,6 +46,14 @@ namespace S47MidnightGoreLocal
 	// fresh blood, a copy's black-green, level 1's small brown stain; dried blood toward the morning
 	const FLinearColor Fresh(.075f,.004f,.003f), CopyInk(.008f,.022f,.006f), Brown(.06f,.025f,.012f), Dried(.03f,.006f,.004f);
 
+	// What the shop shows of a mark colour: the dark fresh red (.075) and the copy's black-green read as black under the tubes.
+	// Red x2.6, green-dominant x5.2: the same lift M_S47_BloodDecal (Tools/fx/import_gore.py) gives the decals.
+	FLinearColor Wet(const FLinearColor& C)
+	{
+		const float K=FMath::Lerp(2.6f,5.2f,FMath::Clamp((C.G-C.R)*60.f,0.f,1.f));
+		return FLinearColor(C.R*K,C.G*K,C.B*K,1.f);
+	}
+
 	uint32 Hash(uint32 X)
 	{
 		X^=X>>16; X*=0x7feb352dU; X^=X>>15; X*=0x846ca68bU; X^=X>>16;
@@ -258,7 +266,7 @@ UMaterialInstanceDynamic* FS47MidnightGore::BlobMaterial(bool bCopy)
 	if(!Base || !M || !M->Web) return nullptr;
 	UMaterialInstanceDynamic* Mid=UMaterialInstanceDynamic::Create(Base,M->Web.Get());
 	if(!Mid) return nullptr;
-	Mid->SetVectorParameterValue(TEXT("Color"),MarkColor(bCopy,0.,L));
+	Mid->SetVectorParameterValue(TEXT("Color"),SGL::Wet(MarkColor(bCopy,0.,L)));
 	Mid->SetScalarParameterValue(TEXT("Roughness"),I==2 ? .65f : .1f);
 	Mid->SetScalarParameterValue(TEXT("Metalness"),0.f);
 	Mid->SetScalarParameterValue(TEXT("Specular"),I==2 ? .3f : .65f);
@@ -460,11 +468,13 @@ void FS47MidnightGore::Splash(const FVector& WoundUE,const FVector& DirUE,bool b
 	for(int32 I=0;I<P.Flying && Flying.Num()<MaxFlying;++I)
 	{
 		const double Size=1.2+2.2*SGL::Unit(Seed,400+I);
-		UStaticMeshComponent* Drop=Blob(WoundUE,FRotator::ZeroRotator,FVector(Size,Size,Size*1.6),bCopy);
+		const FVector Velocity=ConeDir(Dir,P.ConeDeg,Seed+99u,I)*(P.SpeedMs*100.*(.4+.7*SGL::Unit(Seed,500+I)))+FVector(0,0,120.*SGL::Unit(Seed,600+I));
+		// a streak, not a ball: long along its flight (X, turned with the velocity each frame in Step), thin across
+		UStaticMeshComponent* Drop=Blob(WoundUE,Velocity.Rotation(),FVector(Size*3.4,Size*.7,Size*.7),bCopy);
 		if(!Drop) break;
 		FFlying F;
 		F.Drop=Drop; F.From=WoundUE; F.Last=WoundUE; F.SizeCm=Size*4.; F.bCopy=bCopy; F.bCharged=bCharging;
-		F.Velocity=ConeDir(Dir,P.ConeDeg,Seed+99u,I)*(P.SpeedMs*100.*(.4+.7*SGL::Unit(Seed,500+I)))+FVector(0,0,120.*SGL::Unit(Seed,600+I));
+		F.Velocity=Velocity;
 		Flying.Add(F);
 	}
 	if(bWithFx) FireFx(WoundUE,Dir,bCopy,P,Seed);
@@ -775,7 +785,7 @@ void FS47MidnightGore::Step(double Dt,const FVector& ClerkPos,double FloorY,int3
 			Flying.RemoveAtSwap(I);
 			continue;
 		}
-		F.Drop->SetWorldLocation(Next);
+		F.Drop->SetWorldLocationAndRotation(Next,(F.Velocity+FVector(0,0,-Gravity*100.*F.T)).Rotation());
 		F.Last=Next;
 	}
 	// spatter on the lens slides down and shrinks

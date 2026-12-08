@@ -4401,7 +4401,10 @@ bool FS47MidnightStation::VisibleSurface(US47Main* M,const FVector& From,const F
 		auto* C=Hit.GetComponent();
 		if(!C) return false;
 		const int32 Node=M->Web->NodeOf(C);
-		if(!Hit.bStartPenetrating && C->IsVisible() && !C->bHiddenInGame &&
+		// D320: an old part the model lift hides in game still stands where the modelled one is drawn (S47CalicheLift::HiddenOldTag;
+		// IsVisible() is false for anything hidden in game, so its own visible flag decides: a sold can stays out of the way)
+		const bool bStandsIn=C->bHiddenInGame && C->ComponentHasTag(S47CalicheLift::HiddenOldTag()) && C->GetVisibleFlag();
+		if(!Hit.bStartPenetrating && (C->IsVisible() || bStandsIn) &&
 			(Node<0 || FS47Obj(M->Web.Get(),Node).Shown())) return true;
 		Q.AddIgnoredComponent(C);
 	}
@@ -8335,7 +8338,7 @@ int32 FS47MidnightStation::ShelfVisibleForTest(int32 Row) const
 {
 	if(Row<0 || Row>=FS47MidnightRetail::RowCount) return INDEX_NONE;
 	int32 Visible=0;
-	for(auto Part:State->ShelfUnits[Row]) if(Part.IsValid() && Part->IsRegistered() && Part->IsVisible()) ++Visible;
+	for(auto Part:State->ShelfUnits[Row]) if(Part.IsValid() && Part->IsRegistered() && Part->GetVisibleFlag()) ++Visible; // D320: the count's flag (the goods lift hides them in game)
 	return Visible;
 }
 int32 FS47MidnightStation::BinVisibleForTest(int32 Row) const
@@ -8356,15 +8359,17 @@ bool FS47MidnightStation::CarryingStockForTest(int32 Row) const
 		&& S47MidnightPackaging::HasPrint(S.CarriedStockPack.Get(),S47Products::Backstock[Row])
 		&& S.CarriedStockPack->IsVisible() && S.CarriedStockPack->GetAttachParent()==S.M->Player->FindComponentByClass<UCameraComponent>();
 }
+// D320: each package's own visible flag, which the count sets (UpdateStockDisplay). With the whole shop the goods lift (.Goods) hides the
+// packages in game and draws the same count as modelled units (Goods.SetCount), and IsVisible() is false for anything hidden in game.
 bool FS47MidnightStation::RetailVisibleForTest() const
 {
 	const auto& S=*State;
 	for (int32 Row=0; Row<UE_ARRAY_COUNT(StockDisplay); ++Row)
 		for (int32 Unit=0; Unit<FS47MidnightRetail::RowCapacity; ++Unit)
-			if (!S.ShelfUnits[Row][Unit].IsValid() || S.ShelfUnits[Row][Unit]->IsVisible()!=(Unit<S.Retail.Stock(Row))) return false;
+			if (!S.ShelfUnits[Row][Unit].IsValid() || S.ShelfUnits[Row][Unit]->GetVisibleFlag()!=(Unit<S.Retail.Stock(Row))) return false;
 	for (int32 Row=0; Row<UE_ARRAY_COUNT(StockDisplay); ++Row)
 		for (int32 Unit=0; Unit<UE_ARRAY_COUNT(S.ReserveUnits[Row]); ++Unit)
-			if (!S.ReserveUnits[Row][Unit].IsValid() || S.ReserveUnits[Row][Unit]->IsVisible()!=(Unit<S.Retail.ReserveStock(Row))) return false;
+			if (!S.ReserveUnits[Row][Unit].IsValid() || S.ReserveUnits[Row][Unit]->GetVisibleFlag()!=(Unit<S.Retail.ReserveStock(Row))) return false;
 	return !S.bUnpacking || (S.CartonSample.IsValid() && S.CartonSample->IsVisible());
 }
 FString FS47MidnightStation::RetailVisibleWhyForTest() const
@@ -8372,12 +8377,12 @@ FString FS47MidnightStation::RetailVisibleWhyForTest() const
 	const auto& S=*State;
 	for (int32 Row=0; Row<UE_ARRAY_COUNT(StockDisplay); ++Row)
 		for (int32 Unit=0; Unit<FS47MidnightRetail::RowCapacity; ++Unit)
-			if (!S.ShelfUnits[Row][Unit].IsValid() || S.ShelfUnits[Row][Unit]->IsVisible()!=(Unit<S.Retail.Stock(Row)))
-				return FString::Printf(TEXT("shelf row %d unit %d %s, stock %d"),Row,Unit,!S.ShelfUnits[Row][Unit].IsValid() ? TEXT("missing") : S.ShelfUnits[Row][Unit]->IsVisible() ? TEXT("shown") : TEXT("hidden"),S.Retail.Stock(Row));
+			if (!S.ShelfUnits[Row][Unit].IsValid() || S.ShelfUnits[Row][Unit]->GetVisibleFlag()!=(Unit<S.Retail.Stock(Row)))
+				return FString::Printf(TEXT("shelf row %d unit %d %s, stock %d"),Row,Unit,!S.ShelfUnits[Row][Unit].IsValid() ? TEXT("missing") : S.ShelfUnits[Row][Unit]->GetVisibleFlag() ? TEXT("shown") : TEXT("hidden"),S.Retail.Stock(Row));
 	for (int32 Row=0; Row<UE_ARRAY_COUNT(StockDisplay); ++Row)
 		for (int32 Unit=0; Unit<UE_ARRAY_COUNT(S.ReserveUnits[Row]); ++Unit)
-			if (!S.ReserveUnits[Row][Unit].IsValid() || S.ReserveUnits[Row][Unit]->IsVisible()!=(Unit<S.Retail.ReserveStock(Row)))
-				return FString::Printf(TEXT("reserve row %d unit %d %s, reserve %d"),Row,Unit,!S.ReserveUnits[Row][Unit].IsValid() ? TEXT("missing") : S.ReserveUnits[Row][Unit]->IsVisible() ? TEXT("shown") : TEXT("hidden"),S.Retail.ReserveStock(Row));
+			if (!S.ReserveUnits[Row][Unit].IsValid() || S.ReserveUnits[Row][Unit]->GetVisibleFlag()!=(Unit<S.Retail.ReserveStock(Row)))
+				return FString::Printf(TEXT("reserve row %d unit %d %s, reserve %d"),Row,Unit,!S.ReserveUnits[Row][Unit].IsValid() ? TEXT("missing") : S.ReserveUnits[Row][Unit]->GetVisibleFlag() ? TEXT("shown") : TEXT("hidden"),S.Retail.ReserveStock(Row));
 	if (S.bUnpacking && !(S.CartonSample.IsValid() && S.CartonSample->IsVisible())) return TEXT("open carton sample missing or hidden");
 	return {};
 }
