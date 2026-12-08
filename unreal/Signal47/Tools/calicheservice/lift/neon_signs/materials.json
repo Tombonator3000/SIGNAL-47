@@ -1,0 +1,39 @@
+[
+ {
+  "name": "M_CalicheLift_NeonSigns",
+  "base_color_linear": [1.0, 1.0, 1.0, 1.0],
+  "metallic": 0.0,
+  "roughness": 0.5,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "normal_convention": "DirectX",
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_NeonSigns_BC.png",
+   "normal": "T_CalicheLift_NeonSigns_N_DX.png",
+   "roughness": "T_CalicheLift_NeonSigns_R.png",
+   "metallic": "T_CalicheLift_NeonSigns_M.png"
+  },
+  "note": "Rammer, trafo, kjetting, ledninger, svartmalte roerstykker, klokkehus, prisliste, klistremerker, oppslag."
+ },
+ {
+  "name": "M_SignLit",
+  "base_color_linear": [1.0, 1.0, 1.0, 1.0],
+  "metallic": 0.0,
+  "roughness": 0.25,
+  "specular": 0.5,
+  "emission": [1.0, 0.93, 0.80, 1],
+  "emission_strength": 1.6,
+  "textures": {
+   "base_color": "T_CalicheLift_NeonSigns_BC.png"
+  },
+  "note": "Gjennomlyst plast: lysskiltets motivpanel og urskiva. Gloeden er BC ganget med EmissiveFactor, saa trykket lyser i sine egne farger. Sett EmissiveFactor til 0 for slukket skilt."
+ },
+ {"name": "M_NeonRed", "base_color_linear": [0.80, 0.74, 0.72, 1.0], "metallic": 0.0, "roughness": 0.08, "specular": 0.5, "emission": [1.0, 0.05, 0.02, 1], "emission_strength": 20.0,
+  "note": "Glassroer, roed (neon i klart glass). Uten kart. Koden driver EmissiveFactor (blink, flimmer, av) for hver farge for seg."},
+ {"name": "M_NeonBlue", "base_color_linear": [0.74, 0.78, 0.84, 1.0], "metallic": 0.0, "roughness": 0.08, "specular": 0.5, "emission": [0.08, 0.25, 1.0, 1], "emission_strength": 20.0, "note": "Glassroer, blaa (argon/kvikksoelv)."},
+ {"name": "M_NeonGreen", "base_color_linear": [0.76, 0.84, 0.76, 1.0], "metallic": 0.0, "roughness": 0.08, "specular": 0.5, "emission": [0.06, 1.0, 0.20, 1], "emission_strength": 20.0, "note": "Glassroer, groenn."},
+ {"name": "M_NeonAmber", "base_color_linear": [0.86, 0.80, 0.66, 1.0], "metallic": 0.0, "roughness": 0.08, "specular": 0.5, "emission": [1.0, 0.45, 0.03, 1], "emission_strength": 20.0, "note": "Glassroer, gult/rav."},
+ {"name": "M_NeonWhite", "base_color_linear": [0.86, 0.87, 0.88, 1.0], "metallic": 0.0, "roughness": 0.08, "specular": 0.5, "emission": [0.80, 0.90, 1.0, 1], "emission_strength": 20.0, "note": "Glassroer, kaldhvitt."},
+ {"name": "M_NeonPink", "base_color_linear": [0.86, 0.76, 0.80, 1.0], "metallic": 0.0, "roughness": 0.08, "specular": 0.5, "emission": [1.0, 0.10, 0.42, 1], "emission_strength": 20.0, "note": "Glassroer, rosa."}
+]

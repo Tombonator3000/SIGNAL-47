@@ -23,6 +23,14 @@ try:
     unreal.SystemLibrary.execute_console_command(None,switch+' 0')
     lift=os.environ.get('S47_CALICHE_LIFT')=='1'
     names=('SM_CalicheBackyard_Lift','SM_CalicheBackyard_NoRegularPump_Lift') if lift else ('SM_CalicheBackyard','SM_CalicheBackyard_NoRegularPump')
+    if lift:
+        # SIGNS review: a stripped station written by this strip pass lacks the shop window's old frame and the old pole sign, so it
+        # must come with their old parts, or switch 0 (and S47CalicheLift's fallback for a missing plan) shows holes there. The game
+        # opens a station stripped before wave 6 without them (it traces that the faces are still there); this pass may not
+        need=[directory/('SM_CalicheOld_'+part+'.fbx') for part in ('StoreFront','StationSigns')]
+        lacking=[p.name for p in need if not p.is_file()]
+        if (directory/'SM_CalicheBackyard_Lift.fbx').is_file() and lacking:
+            raise RuntimeError('SM_CalicheBackyard_Lift.fbx was written without '+', '.join(lacking)+': rerun prepare_backyard.py --lift (wave 6); nothing imported')
     for name in names:
         mesh=R.import_mesh(directory/(name+'.fbx'),'/Game/CalicheService')
         for index,slot in enumerate(mesh.get_editor_property('static_materials')):
@@ -56,8 +64,11 @@ try:
         # frame, Canopy, Pumps and PumpRegular: the REGULAR pump on its own, shown only on the plain _Lift station) when the strip pass
         # wrote them. S47CalicheLift takes a wave-2 object as stripped only when its old part is imported.
         # (wave 5, 8 Dec: CarLift, ShopKit and SodaMachine the same way: each only when written)
-        wave2=('Goods','Doors','Canopy','Pumps','PumpRegular','CarLift','ShopKit','SodaMachine','BayKit')
+        # (wave 6, 8 Dec, SIGNS: StoreFront, the shop window's old frame and tray, and StationSigns, the old roadside sign as moved
+        # east to the road: its box may reach 150 cm past the plain station's east side, as the lift variants may)
+        wave2=('Goods','Doors','Canopy','Pumps','PumpRegular','CarLift','ShopKit','SodaMachine','BayKit','StoreFront','StationSigns')
         for part in ('Counter','Gondola','Cooler','Tubes')+wave2:
+            # (StoreFront and StationSigns are never skipped here: checked above)
             if part in wave2 and not (directory/('SM_CalicheOld_'+part+'.fbx')).is_file():
                 unreal.log('Caliche lift old part SKIPPED (not written by the strip pass) SM_CalicheOld_'+part)
                 continue
@@ -71,7 +82,7 @@ try:
             body.set_editor_property('collision_trace_flag',unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
             bounds=mesh.get_bounds(); low,high=bounds.origin-bounds.box_extent,bounds.origin+bounds.box_extent
             # inside the station's own box, and small: a part of the shop, not the station
-            assert all(getattr(low,a)>=getattr(b_low,a)-3. and getattr(high,a)<=getattr(b_high,a)+3. for a in 'xyz'),(part,bounds,baseline)
+            assert all(getattr(low,a)>=getattr(b_low,a)-3. and getattr(high,a)<=getattr(b_high,a)+(150. if part=='StationSigns' and a=='x' else 3.) for a in 'xyz'),(part,bounds,baseline)
             assert max(bounds.box_extent.x,bounds.box_extent.y,bounds.box_extent.z)<1200.,(part,bounds)
             assert unreal.EditorAssetLibrary.save_loaded_asset(mesh,only_if_is_dirty=False)
             unreal.log('Caliche lift old part imported '+mesh.get_path_name()+' sections '+str(mesh.get_num_sections(0))+' triangles '+str(mesh.get_num_triangles(0)))

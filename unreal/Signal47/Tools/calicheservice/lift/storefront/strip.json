@@ -1,0 +1,8 @@
+[
+ {"what": "gammel hvit vinduskarm (fire M_Alu-bokser), ruta (M_GlassNight, begge sider), skyverammas tre M_Alu-lister og hoyttaleren (M_Chrome)",
+  "materials": ["M_Alu", "M_GlassNight", "M_Chrome"],
+  "box_three_world_m": {"x": [7983.02, 7983.14], "y": [5.9875, 7.9475], "z": [2070.595, 2075.405]}},
+ {"what": "gammelt skuffebrett under luka (to M_Galv-bokser)",
+  "materials": ["M_Galv"],
+  "box_three_world_m": {"x": [7983.02, 7983.23], "y": [6.05, 6.13], "z": [2072.69, 2073.31]}}
+]

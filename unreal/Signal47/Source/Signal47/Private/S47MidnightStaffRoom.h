@@ -92,6 +92,9 @@ namespace S47MidnightStaffRoom
 	inline constexpr double PunchSeconds = 1.60;
 	// The hands (every mode: the game's time; called from the reading hook and the Night Shift step) and the punch's motion
 	void StepClock(class US47Main* M);
+	// SIGNS-20261208: the game's time in hours as the hands show it (Night Shift's shift clock, 9:57 PM before the punch in; Freeform's
+	// world clock; else ten at night): the shop's neon clock keeps the same time
+	double GameClockHours(class US47Main* M);
 	void StartPunch(bool bToIn);
 	const TArray<FName>& AnchorNames();
 	// The parts room's west wall with the window cut out: pieces (Z0, Z1, Bottom, Top), from the footing to the coping.

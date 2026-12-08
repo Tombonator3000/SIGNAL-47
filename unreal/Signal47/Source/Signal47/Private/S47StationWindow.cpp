@@ -1,5 +1,6 @@
 #include "S47StationWindow.h"
 #include "S47OneStation.h"
+#include "S47CalicheLift.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/PostProcessComponent.h"
@@ -33,6 +34,15 @@ namespace S47StationWindowLocal
 	const TCHAR* PBaseColor = TEXT("BaseColorFactor"); // Interchange's glTF parameters (InterchangeGLTFMaterial.h), in M_Default
 	const TCHAR* PMetallic = TEXT("MetallicFactor");
 	const TCHAR* PRough = TEXT("RoughnessFactor");
+	// SIGNS-20261208: the shop front's glass (S47CalicheLift StoreFront, slot M_StoreGlass) is import_recipe.material()'s: its opacity is
+	// the glass map's alpha (the sign painter's letters on it .97), not a parameter, and its colour is the map's. Made metallic and grey
+	// as M_GlassNight is, the painted transoms would turn to mirror at night; so only its Specular goes up (to 1: twice the F0 of .5)
+	// and its Roughness down to the file's, the paint keeping its colour: a fainter mirror than the station's own pane, never a grey one
+	const TCHAR* StoreGlassSlot = TEXT("StoreGlass");
+	const TCHAR* RSpecular = TEXT("Specular");
+	const TCHAR* RRough = TEXT("Roughness");
+	constexpr float RSpecularNight = 1.f;
+	const TCHAR* LiftPaneId = TEXT("lift:StoreFront");
 
 	TAutoConsoleVariable<float> CvWindow(TEXT("s47.look.GasPhoto.Window"), 1.f,
 		TEXT("LOOK-PLAN L-12 (times s47.look.GasPhoto, and the shop tubes' level: night only, gone at a power cut): the shop's night window and the door's glass reflect the room faintly (a half-silvered M_GlassNight, about a tenth back, the forecourt still seen through it) with Lumen's front-layer translucency reflections in the shop (Config/Props/gas_shop_photo.json window), 0..1; 0: exactly as d312."));
@@ -70,6 +80,7 @@ namespace S47StationWindowLocal
 		TWeakObjectPtr<UMaterialInstanceDynamic> Mid;
 		S47StationWindow::FGlass Values;
 		bool bColour = false, bMetal = false, bRough = false;
+		bool bRecipe = false; // SIGNS: the shop front's M_StoreGlass (the recipe's parameter names; alpha its map's)
 	};
 	struct FPane
 	{
@@ -108,23 +119,26 @@ namespace S47StationWindowLocal
 				if (S.Made.Contains(TWeakObjectPtr<UMaterialInstanceDynamic>(D)) && D->Parent) Base = D->Parent;
 			const FString SlotName = Names.IsValidIndex(I) ? Names[I].ToString() : FString();
 			const FString MatName = Base ? Base->GetName() : FString();
-			if (!Base || !(Matches(SlotName, S.Cfg.Slot) || Matches(MatName, S.Cfg.Slot))) continue;
+			const bool bRecipe = Base && (Matches(SlotName, StoreGlassSlot) || Matches(MatName, StoreGlassSlot));
+			if (!Base || !(bRecipe || Matches(SlotName, S.Cfg.Slot) || Matches(MatName, S.Cfg.Slot))) continue;
 			FSlot G;
-			G.Index = I; G.Base = Base;
+			G.Index = I; G.Base = Base; G.bRecipe = bRecipe;
 			FLinearColor C;
 			float F = 0.f;
-			if ((G.bColour = Base->GetVectorParameterValue(FHashedMaterialParameterInfo(PBaseColor), C))) G.Values.Colour = C;
-			if ((G.bMetal = Base->GetScalarParameterValue(FHashedMaterialParameterInfo(PMetallic), F))) G.Values.Metallic = F;
-			if ((G.bRough = Base->GetScalarParameterValue(FHashedMaterialParameterInfo(PRough), F))) G.Values.Roughness = F;
+			// (the recipe's glass: its Specular held in Metallic's place, its colour never touched)
+			if ((G.bColour = !bRecipe && Base->GetVectorParameterValue(FHashedMaterialParameterInfo(PBaseColor), C))) G.Values.Colour = C;
+			if ((G.bMetal = Base->GetScalarParameterValue(FHashedMaterialParameterInfo(bRecipe ? RSpecular : PMetallic), F))) G.Values.Metallic = F;
+			if ((G.bRough = Base->GetScalarParameterValue(FHashedMaterialParameterInfo(bRecipe ? RRough : PRough), F))) G.Values.Roughness = F;
 			for (const TWeakObjectPtr<UMaterialInstanceDynamic>& W : S.Made) if (W.IsValid() && W->Parent == Base && W->GetOuter() == Comp) { G.Mid = W; break; }
 			const UMaterial* Root = Base->GetMaterial();
 			const UEnum* Blend = StaticEnum<EBlendMode>();
 			Said.Add(FString::Printf(TEXT("slot %d '%s' (%s, %s, lighting mode %d, front layer %s): %s %s, %s %s, %s %s"), I, *SlotName, *MatName,
 				Blend ? *Blend->GetNameStringByValue(int64(Base->GetBlendMode())) : TEXT("?"), Root ? int32(Root->TranslucencyLightingMode) : -1,
 				Base->IsTranslucencyWritingFrontLayerTransparency() ? TEXT("yes") : TEXT("no"),
-				PBaseColor, G.bColour ? *C4(G.Values.Colour) : TEXT("MISSING"),
-				PMetallic, G.bMetal ? *FString::Printf(TEXT("%.3f"), G.Values.Metallic) : TEXT("MISSING"),
-				PRough, G.bRough ? *FString::Printf(TEXT("%.3f"), G.Values.Roughness) : TEXT("MISSING")));
+				// (SIGNS review: the recipe's glass logged by its own names: Specular, held in Metallic's place, and Roughness; its colour untouched)
+				PBaseColor, G.bColour ? *C4(G.Values.Colour) : bRecipe ? TEXT("the map's (not touched)") : TEXT("MISSING"),
+				bRecipe ? RSpecular : PMetallic, G.bMetal ? *FString::Printf(TEXT("%.3f"), G.Values.Metallic) : TEXT("MISSING"),
+				bRecipe ? RRough : PRough, G.bRough ? *FString::Printf(TEXT("%.3f"), G.Values.Roughness) : TEXT("MISSING")));
 			P.Slots.Add(G);
 		}
 		UE_LOG(LogS47StationWindow, Display, TEXT("S47: station look: window glass on %s (%s): %s"), *P.Id, P.Mesh.IsValid() ? *P.Mesh->GetName() : TEXT("no mesh"),
@@ -155,8 +169,8 @@ namespace S47StationWindowLocal
 			}
 			const S47StationWindow::FGlass V = S47StationWindow::At(G.Values, S.Cfg, K);
 			if (G.bColour) D->SetVectorParameterValue(PBaseColor, V.Colour);
-			if (G.bMetal) D->SetScalarParameterValue(PMetallic, V.Metallic);
-			if (G.bRough) D->SetScalarParameterValue(PRough, V.Roughness);
+			if (G.bMetal) D->SetScalarParameterValue(G.bRecipe ? RSpecular : PMetallic, G.bRecipe ? FMath::Lerp(G.Values.Metallic, RSpecularNight, float(FMath::Min(K, 1.0))) : V.Metallic);
+			if (G.bRough) D->SetScalarParameterValue(G.bRecipe ? RRough : PRough, V.Roughness);
 			if (Comp->GetMaterial(G.Index) != D) Comp->SetMaterial(G.Index, D);
 		}
 	}
@@ -294,9 +308,27 @@ void S47StationWindow::Step(US47Main* M)
 	const double K = bFree ? Strength(S.Cfg) : 0.0;
 	UWorld* World = nullptr;
 	bool bChanged = false, bAny = false;
+	// SIGNS-20261208: the shop front's panes (S47CalicheLift StoreFront: its frame's glass and the pay sash's) beside the props' glass, one
+	// pane each as built now; a pane whose part is gone (the night closed, the lift rebuilt) leaves the list
+	{
+		TArray<UStaticMeshComponent*> Lift;
+		S47CalicheLift::StoreGlassParts(Lift);
+		const int32 Was = S.Panes.Num();
+		S.Panes.RemoveAll([&Lift](const S47WinL::FPane& P) { return P.Id == S47WinL::LiftPaneId && (!P.Comp.IsValid() || !Lift.Contains(P.Comp.Get())); });
+		bool bAdded = false;
+		for (UStaticMeshComponent* C : Lift)
+			if (!S.Panes.ContainsByPredicate([C](const S47WinL::FPane& P) { return P.Id == S47WinL::LiftPaneId && P.Comp.Get() == C; }))
+			{
+				S47WinL::FPane& P = S.Panes.AddDefaulted_GetRef();
+				P.Id = S47WinL::LiftPaneId;
+				S47WinL::Resolve(S, P, C);
+				bAdded = true;
+			}
+		if (bAdded || S.Panes.Num() != Was) { S.Reapplied = 0; bChanged = bAdded; }
+	}
 	for (S47WinL::FPane& P : S.Panes)
 	{
-		UStaticMeshComponent* Comp = AS47Props::PlacedMesh(P.Id);
+		UStaticMeshComponent* Comp = P.Id == S47WinL::LiftPaneId ? P.Comp.Get() : AS47Props::PlacedMesh(P.Id);
 		if (!Comp) continue;
 		bAny = true;
 		if (!World) World = Comp->GetWorld();

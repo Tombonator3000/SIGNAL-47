@@ -1,0 +1,31 @@
+Neonskilt, lysskilt, prisliste, klistremerker og oppslag (neon_signs), Caliche Motor Service, SIGNAL / 47
+==============================================================================
+
+Alt i denne mappa og alle utdata (FBX, PNG-kart, .blend) er eget arbeid for prosjektet, laget 8. desember 2026
+med neon_spec.py (geometri og strekfont), paint_neon.py (kart) og lift2_blender.py (Blender 5.2.2). Samme vilkaar som
+resten av repoet.
+
+Geometri: bygget fra tall i neon_spec.py med sfkit.py. Bokstavene i roerene er en egen strekfont (17 versaler som
+  polylinjer i neon_spec.FONT), ikke hentet fra noen skriftfil. Ingen modell utenfra er brukt.
+Teksturer: malt prosedyrisk i numpy og Pillow (sfpaint.py). Motivpanelet i lysskiltet (mesa i solnedgang over en
+  arroyo) er tegnet med kode. Ingen nedlastede teksturer, ingen fotokilder.
+Tekst i kartene: rasterisert med systemets skrifter, som ikke ligger i repoet:
+  URW Base 35 (/usr/share/fonts/opentype/urw-base35/: Nimbus Sans, Nimbus Sans Narrow, URW Bookman, URW Gothic,
+  Z003), (c) URW++, GNU AGPL v3 med skriftunntak
+  (https://github.com/ArtifexSoftware/urw-base35-fonts/blob/master/LICENSE). Skriftunntaket lar bilder laget med
+  skriften brukes fritt.
+Merkenavn, alle oppdiktet for prosjektet:
+  ARROYO GOLD LAGER og YUCCA LIGHT (nye, dette settet), HI-MESA SIGN WORKS (trafoens merkeskilt, nytt),
+  PALOMINO, MESA LIGHTS, COYOTE, SILVER SAGE, RANCHO, TUMBLEWEED (Toms sigarettmerker i gs_labels.py),
+  LUCKY MESA (Toms skrapelodd), BLUE NORTHER (isboksens merke, ice_box).
+  Ingen ekte varemerker, ingen ekte logoer, ingen ekte personer. Oppslaget om legitimasjon har egen ordlyd
+  (NO I.D. NO SALE ...), ikke noen ekte kampanjes tekst eller merke. Prisene er oppdiktet.
+
+Referanser som bare er sett paa (ikke kopiert, ikke brukt som kilde):
+  ~/scratch-bm/play-20261208/modes/run-20261208-103207/sheet-0{1,3,4,5}-*.jpg og ~/scratch-bm/play-20261208/tom/1-isboks-ute.jpg
+  ~/Assets/signal47-free/own/gas_station/src/gs_labels.py (Toms egne merker)
+Skiltene er den allmenne typen fra amerikanske naerbutikker paa 1980-tallet (boeyd glassroer paa svart staalramme med
+trafo og trekkjede; gjennomlyst plastskilt med motiv; reklameklokke), tegnet etter hukommelsen. Ingen bestemt
+produsents skilt er etterlignet.
+
+Ingenting fra andre spill. Ingenting fra kjoepte biblioteker (CosmosShop, Fab, Ultimate SFX).
