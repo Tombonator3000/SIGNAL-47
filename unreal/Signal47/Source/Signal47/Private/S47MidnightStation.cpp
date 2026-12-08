@@ -3679,7 +3679,9 @@ struct FS47MidnightStation::FState
 		// s47.caliche.HideRooms: a shut back door hides the clerk. The modelled door leaves carry no collision and the cube leaf under
 		// them is hidden in game, which VisibleHit skips, so without this the hunter saw through a shut washroom door (d318 hide routes).
 		// Only with the round on: at 0 the sight stays exactly as it was.
-		if(HideActive() && Backrooms.ShutDoorBetween(Alien.At,CrewPosition(Which))) return false;
+		// every mode, not only hide rooms: with the modelled doors (s47.look.GasModels x .Doors) the traceable cube leaf is hidden in game
+		// and the modelled leaf has no collision, so a shut back door stopped blocking sight; the geometric test restores what the cubes did
+		if(Backrooms.ShutDoorBetween(Alien.At,CrewPosition(Which))) return false;
 		return To.Size()<(Low?9.:16.) && (Facing || To.Size()<2.8) && !VisibleHit(From,CrewEye(Which),Hit,true);
 	}
 	bool Shut(int32 Which) const
