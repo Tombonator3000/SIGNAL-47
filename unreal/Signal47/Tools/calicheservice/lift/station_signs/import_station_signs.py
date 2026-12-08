@@ -23,6 +23,7 @@ def no_nanite(mesh):
     mesh.set_editor_property('nanite_settings', settings)
 
 
+export = json.loads((SRC / 'build_report.json').read_text())
 try:
     rows = json.loads((HERE / 'materials.json').read_text())
     mats = {row['name']: R.material(row, DEST + '/Materials', SRC) for row in rows}
@@ -37,7 +38,9 @@ try:
         R.check(name + ' LOD1', R.import_lod_same_frame(mesh, 1, SRC / part['lod1_fbx'], DEST) == 1)
         if part.get('lod2_fbx'):
             R.check(name + ' LOD2', R.import_lod_same_frame(mesh, 2, SRC / part['lod2_fbx'], DEST) == 2)
-        R.check_lod_frames(mesh, name)
+        for lod in range(1, mesh.get_num_lods()):
+            bounds = export[f'lod{lod}'][f'{name}_LOD{lod}']
+            R.check_authored_lod_box(mesh, lod, name, bounds['min_m'], bounds['max_m'])
         no_nanite(mesh)
         E.save_loaded_asset(mesh)
         for lod, want in enumerate(part['lod_triangles']):

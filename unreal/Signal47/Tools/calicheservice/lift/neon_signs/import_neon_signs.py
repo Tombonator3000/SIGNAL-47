@@ -15,6 +15,7 @@ R.REPORT = SRC / 'native-import.json'
 R.report = {'status': 'RUNNING', 'checks': [], 'meshes': []}
 E = R.E
 contract = json.loads((HERE.parents[3] / 'Config/Props/caliche_lift/neon_signs.json').read_text())
+export = json.loads((SRC / 'check_report.json').read_text())
 try:
     rows = json.loads((HERE / 'materials.json').read_text())
     mats = {row['name']: R.material(row, DEST + '/Materials', SRC) for row in rows}
@@ -26,7 +27,8 @@ try:
         for index, slot in enumerate(slots):
             mesh.set_material(index, mats[slot])
         R.check(name + ' LOD1', R.import_lod_same_frame(mesh, 1, SRC / (name + '_LOD1.fbx'), DEST) == 1)
-        R.check_lod_frames(mesh, name)
+        lod = next(v for k, v in export[name + '_LOD1.fbx'].items() if not k.startswith('UCX_'))
+        R.check_authored_lod_box(mesh, 1, name, lod['min_m'], lod['max_m'])
         settings = mesh.get_editor_property('nanite_settings'); settings.enabled = False
         mesh.set_editor_property('nanite_settings', settings)
         E.save_loaded_asset(mesh)
