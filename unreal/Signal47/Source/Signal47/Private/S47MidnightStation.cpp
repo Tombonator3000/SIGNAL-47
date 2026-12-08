@@ -3676,6 +3676,10 @@ struct FS47MidnightStation::FState
 		const bool Facing=FVector2D::DotProduct(To.GetSafeNormal(),{FMath::Cos(Radians),FMath::Sin(Radians)})>-.2;
 		const bool Low=Which ? RemoteEye<1.31 : M->Player->CrouchK>.5;
 		FHitResult Hit;
+		// s47.caliche.HideRooms: a shut back door hides the clerk. The modelled door leaves carry no collision and the cube leaf under
+		// them is hidden in game, which VisibleHit skips, so without this the hunter saw through a shut washroom door (d318 hide routes).
+		// Only with the round on: at 0 the sight stays exactly as it was.
+		if(HideActive() && Backrooms.ShutDoorBetween(Alien.At,CrewPosition(Which))) return false;
 		return To.Size()<(Low?9.:16.) && (Facing || To.Size()<2.8) && !VisibleHit(From,CrewEye(Which),Hit,true);
 	}
 	bool Shut(int32 Which) const
@@ -7228,8 +7232,8 @@ void FS47MidnightStation::ProbeHideForTest(double Dt,bool bLatch)
 		P->TestMove.Reset(); P->SetCrouch(false);
 		S.HideTryRollForTest.Reset(); S.HideBreakRollForTest.Reset();
 		if(Pass) { UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight hide PASS: %s"),*Detail); }
-		else { UE_LOG(LogS47MidnightStation,Error,TEXT("S47 Midnight FAIL: hide %s (phase %d, hunter %.2f,%.2f, queue %d, knocks %d, held %d, broken %d, found %d, health %d)"),
-			*Detail,Phase,S.Alien.At.X,S.Alien.At.Y,S.HideQueue.Num(),S.HideKnocksHeard,S.HideHeld,S.HideBroken,S.HideFound,S.ClerkHealth); }
+		else { UE_LOG(LogS47MidnightStation,Error,TEXT("S47 Midnight FAIL: hide %s (phase %d, hunter %.2f,%.2f, queue %d, knocks %d, held %d, broken %d, found %d, health %d, opened %d, last sight %.1f s ago, checks wc1 %d)"),
+			*Detail,Phase,S.Alien.At.X,S.Alien.At.Y,S.HideQueue.Num(),S.HideKnocksHeard,S.HideHeld,S.HideBroken,S.HideFound,S.ClerkHealth,S.HideOpened,S.HideNow-S.LastSightAt,S.HideChecks[0]); }
 		Phase=9; FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);
 	};
 	if(Phase==9) return;
@@ -7270,8 +7274,10 @@ void FS47MidnightStation::ProbeHideForTest(double Dt,bool bLatch)
 		S.ClearHide(true); S.HideQueue={0}; S.HideFromOut=true;
 		S.HuntTime=FMath::Min(S.HuntTime,16.);
 		Started=Now; HealthBefore=S.ClerkHealth; Phase=3;
-		UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche hide route: clerk in washroom 1 (%s), hall door %s, hunter at %.2f,%.2f, %.0f s left"),
-			bLatch?TEXT("latched"):TEXT("shut"),S.Backrooms.IsOpen(3)?TEXT("open"):TEXT("shut"),S.Alien.At.X,S.Alien.At.Y,S.HuntTime);
+		UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche hide route: clerk in washroom 1 (%s), hall door %s, hunter at %.2f,%.2f, %.0f s left, a shut door between them %d, sees the clerk %d"),
+			bLatch?TEXT("latched"):TEXT("shut"),S.Backrooms.IsOpen(3)?TEXT("open"):TEXT("shut"),S.Alien.At.X,S.Alien.At.Y,S.HuntTime,
+			S.Backrooms.ShutDoorBetween(S.Alien.At,XZ(P->Pos)),
+			S.SeesClerk(0,S47Three::ToUE(S.Alien.At.X,P->GroundAt(S.Alien.At.X,S.Alien.At.Y,ShopFloor)+1.55,S.Alien.At.Y)));
 		return;
 	}
 	if(FVector2D::Distance(XZ(P->Pos),Hiding)>.25) { End(false,TEXT("the clerk moved")); return; }
