@@ -239,7 +239,8 @@ namespace S47MidnightYard
 	const FVector2D VentPocket(7983.54,2079.21);
 	const FMark Breaker{TEXT("ShopBreaker"), {7981.55,6.158,2080.32}, {7982.26,7.40,2080.20}};
 	const FMark WatchPumps{TEXT("WatchPumps"), {7991.7,4.7,2063.65}, {7987.4,6.1,2063.65}};
-	const FMark SidearmMark{TEXT("Sidearm"), {7979.80,ShopFloor,2071.39}, {7979.81,6.46,2070.28}};
+	// stood at x 7980.28: at 7979.80 the clerk stood inside a walk box behind the counter and every Place put it out to 7980.27 (d320 runs, S47Walker 'out of a collider')
+	const FMark SidearmMark{TEXT("Sidearm"), {7980.28,ShopFloor,2071.39}, {7979.81,6.46,2070.28}};
 	const FMark CustomerMark{TEXT("CustomerTarget"), Marks[0].Stand, {7981.10,ShopFloor+1.40,2068.88}};
 	const FVector2D Pavement(7987.4,2063.65), AtTill(7981.1,2068.88);
 	const FVector2D DoorOutside(7984.8,2067.20), DoorInside(7982.35,2067.20);
@@ -1444,11 +1445,20 @@ struct FS47MidnightStation::FState
 	void Carry(EHand Load)
 	{
 		Hand=Load;
+		HolsterForLoad();
+	}
+	// A load in the arms puts a drawn pistol on the belt (Carry; PLAY-1208: a body rolled up too)
+	void HolsterForLoad()
+	{
 		if(!HoldingSidearm || Holstered) return;
 		Holstered=true;
 		ReloadTime=0.;
 		if(Sidearm.IsValid()) Sidearm->SetVisibility(false);
 	}
+	// PLAY-1208 review (death-anims run 2): a body can be rolled up with the pistol drawn, as any load is lifted (it goes on the
+	// belt); only something else in the hands or the skin stops it. HandsFreeForCarrier also says no to a drawn pistol, and with it
+	// a clerk who had just shot a customer saw the next prompt behind the body ("Bag the broken stock") and could not take it up.
+	bool BodyHandsFree() const { return Hand==EHand::Empty && !Turn.Carrying(); }
 	UStaticMeshComponent* HeldBox() const
 	{
 		if (Hand==EHand::TrashBag) return ShopBag.Get();
@@ -5095,8 +5105,8 @@ FString FS47MidnightStation::NoticeText() const
 			: TEXT("Expect relief at the service door. Dispatch will phone the badge number. Write it down before you answer the knock."));
 	if(BreakerDue(S.RosterNight))
 		Notes.Add(S.BreakerReset ? TEXT("Electrical: shop circuit restored.") : S.RosterNight>=7
-			? TEXT("Electrical standby pays $1.25. If the shop goes dark, reset the grey breaker beside the service shutter.")
-			: TEXT("The shop relay is overheating. If the lights and terminal go out, use the grey breaker beside the service shutter."));
+			? TEXT("Electrical standby pays $1.25. If the shop goes dark, reset the gray breaker beside the service shutter.")
+			: TEXT("The shop relay is overheating. If the lights and terminal go out, use the gray breaker beside the service shutter."));
 	if(S.RosterNight>=9) Notes.Add(TEXT("The county UV card reader is in service. Use it to inspect the security print."));
 	if(S.RosterNight>=2) Notes.Add(TEXT("County maps come in separate packets. Check for a pump receipt before holding a packet."));
 	Notes.Add(TEXT("Service club: look for lost brass tokens beside the shelves, cartons, bin, workshop and pumps. Five buy a spin at the wheel beside this board."));
@@ -6356,7 +6366,7 @@ FString FS47MidnightStation::Prompt() const
 	if(!S.On || S.Caught) return {};
 	const FUseTrace UseTrace; // EASY-USE
 	if(const FString Skin=S.Turn.ShellPrompt(); !Skin.IsEmpty()) return Skin; // S1 TrueForm: the skin on the floor or in hand
-	if(const FString Body=S.Gore.BodyPrompt(S.AtBin(.42,.95,0),HandsFreeForCarrier()); !Body.IsEmpty()) return Body; // PLAY-1208: a shot body carried out
+	if(const FString Body=S.Gore.BodyPrompt(S.AtBin(.42,.95,0),S.BodyHandsFree()); !Body.IsEmpty()) return Body; // PLAY-1208: a shot body carried out
 	if(!S.Threats && S.Hand==EHand::Empty) if(const FString OddAsk=S.Odd.Prompt(); !OddAsk.IsEmpty()) return OddAsk; // S3 Odd: the water, the tip, the torn bags
 	if(const int32 Action=S.LocalBinAction(HandsFreeForCarrier())) return S.BinLabel(Action);
 	if(const auto Waste=S.WasteUse(HandsFreeForCarrier()); Waste!=FState::EWasteUse::None) return S.WastePrompt(Waste);
@@ -6467,7 +6477,11 @@ bool FS47MidnightStation::Use()
 	if(S.On)
 	{
 		if(!S.Caught && S.Turn.UseShell()) return true; // S1 TrueForm
-		if(!S.Caught && S.Gore.UseBody(S.AtBin(.42,.95,0),HandsFreeForCarrier())) return true; // PLAY-1208 (s47.caliche.CarryBodies)
+		if(!S.Caught) // PLAY-1208 (s47.caliche.CarryBodies): rolled up with the pistol drawn, it goes on the belt
+		{
+			const bool bWasCarrying=S.Gore.CarryingBody();
+			if(S.Gore.UseBody(S.AtBin(.42,.95,0),S.BodyHandsFree())) { if(!bWasCarrying && S.Gore.CarryingBody()) S.HolsterForLoad(); return true; }
+		}
 		if(!S.Caught && !S.Threats && S.Hand==EHand::Empty && S.Odd.Use()) return true; // S3 Odd
 		if(const int32 Action=S.LocalBinAction(HandsFreeForCarrier())) { S.Say(S.ActAtBin(Action)); return true; }
 		if(S.UseWaste(S.WasteUse(HandsFreeForCarrier()))) return true;
@@ -8553,6 +8567,7 @@ void FS47MidnightStation::ProbeDeathAnimForTest()
 		static bool bFired=false, bMid=false;
 		if(!bFired)
 		{
+			if(HasSidearm() && !Armed()) SelectBelt(true); // the roll-up put the pistol on the belt: drawn again as the clerk would (2)
 			if(!Aim(Till,{S.TallClerk.At.X,ShopFloor+1.6,S.TallClerk.At.Y}) || !S.AimHitsFigure(S.TallClerk)) { if(Now-Since>5.) End(false,TEXT("cannot aim at the tall clerk")); break; }
 			bFired=true; Since=Now;
 			S.M->Midnight->Fire();
