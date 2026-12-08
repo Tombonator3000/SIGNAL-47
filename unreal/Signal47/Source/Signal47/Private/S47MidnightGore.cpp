@@ -197,6 +197,7 @@ void FS47MidnightGore::End()
 	if(Drip.IsValid()) Drip->DestroyComponent();
 	Marks.Reset(); Clusters.Reset(); Flying.Reset(); Lens.Reset(); Bodies.Reset(); Drip.Reset();
 	BodyState.Reset(); BodyCopy.Reset(); BodyAt.Reset(); CarriedBody=INDEX_NONE; BodiesOut=0; // PLAY-1208
+	FallPending.Reset(); LastShotBodyPtr.Reset(); FellPools=0; // DEATHANIM
 	PatchesOnWater=0; bDirtyWater=false;
 	BodiesLocal=BodiesCopy=0; NextBurst=0; HurtK=LowK=0; bHasDrop=false; Walked=0; TrailDrops=0; ScentDrops.Reset();
 	HunterSoak=VisitorSoak=0; HunterWalked=VisitorWalked=0; HunterPrints=VisitorPrints=0; bPendingCopy=bVisitorCopy=bDoorDone=false;
@@ -532,6 +533,7 @@ void FS47MidnightGore::FireFx(const FVector& WoundUE,const FVector& DirUE,bool b
 
 void FS47MidnightGore::CustomerShot(bool bCopy,const FVector2D& At,double FloorY,double Yaw,int32 Role,const FVector& From)
 {
+	LastShotBodyPtr.Reset(); // DEATHANIM
 	if(!On() || !bLive) return;
 	const FVector Wound=S47Three::ToUE(At.X,FloorY+1.32,At.Y);
 	const FVector Dir=(Wound-S47Three::ToUE(From)).GetSafeNormal()+FVector(0,0,.12);
@@ -579,7 +581,30 @@ void FS47MidnightGore::LeaveBody(const FVector2D& At,double FloorY,double Yaw,in
 		if(UMaterialInstanceDynamic* Mid=C->CreateAndSetMaterialInstanceDynamic(0)) Mid->SetVectorParameterValue(TEXT("TextureTint"),FLinearColor(.32f,.4f,.28f));
 	Bodies.Add(C);
 	BodyState.Add(0); BodyCopy.Add(bCopy); BodyAt.Add(FVector(At.X,At.Y,FloorY)); // PLAY-1208
+	LastShotBodyPtr=C; // DEATHANIM
 	++(bCopy ? BodiesCopy : BodiesLocal);
+}
+
+// DEATHANIM (S47MidnightDeathAnim): the shot figure has fallen and lies with its hips here: its counted body goes there (hidden under
+// it), BodyAt follows (so the roll-up prompt is where the body is), and the blood runs out under it. It may be rolled up from now.
+void FS47MidnightGore::FellAt(UStaticMeshComponent* Body,const FVector& HipsUE,bool bCopy,bool bLanded)
+{
+	if(FallPending.Get()==Body) FallPending.Reset();
+	if(!bLanded || !On() || !bLive) return;
+	FVector Pt, Nm;
+	const double FloorY=Trace(HipsUE+FVector(0,0,20),HipsUE-FVector(0,0,200),Pt,Nm) ? Pt.Z/100. : HipsUE.Z/100.-.1;
+	const int32 I=Body ? Bodies.IndexOfByKey(Body) : INDEX_NONE;
+	if(I!=INDEX_NONE)
+	{
+		Body->SetWorldLocation(FVector(HipsUE.X,HipsUE.Y,Body->GetComponentLocation().Z));
+		if(BodyState.IsValidIndex(I) && BodyState[I]==0) BodyAt[I]=FVector(HipsUE.X/100.,HipsUE.Y/100.,FloorY);
+	}
+	const int32 L=Level();
+	bCharging=true; // as the shot's own patches
+	Lay(FVector2D(HipsUE.X/100.,HipsUE.Y/100.),FloorY,L>=3 ? 70. : L==2 ? 50. : 25.,bCopy,false,uint32(Spilt*131+Marks.Num()*7+11));
+	bCharging=false;
+	++FellPools;
+	UE_LOG(LogS47MidnightGore,Display,TEXT("S47 Midnight: gore pool under the fallen body %d, clusters %d marks %d"),I,ClustersLeft(),Marks.Num());
 }
 
 // ---------- PLAY-1208: carrying a body out (s47.caliche.CarryBodies) ----------
@@ -593,6 +618,7 @@ int32 FS47MidnightGore::BodyFacing(bool bHandsFree) const
 	for(int32 I=0;I<Bodies.Num();++I)
 	{
 		if(!Bodies[I].IsValid() || !BodyState.IsValidIndex(I) || BodyState[I]>1) continue;
+		if(FallPending.IsValid() && Bodies[I]==FallPending) continue; // DEATHANIM: still falling
 		const FVector2D At(BodyAt[I].X,BodyAt[I].Y);
 		const double D=FVector2D::Distance(Here,At);
 		const FVector Point=S47Three::ToUE(At.X,BodyAt[I].Z+.2,At.Y);

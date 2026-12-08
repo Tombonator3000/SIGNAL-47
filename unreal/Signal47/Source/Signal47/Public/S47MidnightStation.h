@@ -166,6 +166,7 @@ public:
 	// Timecard chain routes (7 Dec): one ordinary tracker contact, without a hunt.
 	void StrikeForTest(int32 Damage);
 	void ProbeGoreForTest(); // S2 GORE route (S47MidnightGoreTest)
+	void ProbeDeathAnimForTest(); // DEATHANIM route (S47MidnightDeathAnimTest)
 	void ProbeMindForTest();
 	void ProbeDuoForTest();
 	bool CircuitMatchesForTest(bool bPowered) const;

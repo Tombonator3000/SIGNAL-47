@@ -183,6 +183,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool GoreProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightGoreTest"));
 	// D319: keeps s47.caliche.Gore at 1 for any route (transform-gore: the skin moment sprays through S2).
 	static const bool GoreOn=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightGoreOn"));
+	// DEATHANIM (s47.caliche.DeathAnims), night 1 seed 47: the first driver at the till is shot, falls and lies; the tall clerk flinches.
+	static const bool DeathAnimProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightDeathAnimTest"));
 	// S4 TRAFFIC (s47.caliche.Traffic, round 3), night 1 seed 47: the clean route with the customers arriving by car.
 	static const bool TrafficProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTrafficTest"));
 	// D320 night-all (night 5, seed 47): TrueForm, Gore, Traffic and Restless all at 1 (and the whole shop), the ordinary clean-night
@@ -219,6 +221,19 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		{
 			if(M->UI->Modal()) M->UI->Close();
 			M->Midnight->Station->ProbeTurnForTest();
+			return;
+		}
+	}
+	// DEATHANIM (-S47MidnightDeathAnimTest, night 1): from the first driver at the till the station's probe shoots, watches the fall and the flinch.
+	static bool bDeathProbe=false;
+	if(DeathAnimProof && Entered && M->Midnight && M->Midnight->Station)
+	{
+		if(!bDeathProbe && M->Midnight->Station->AtCounter()) bDeathProbe=true;
+		if(bDeathProbe)
+		{
+			LastProgress=Now;
+			if(M->UI->Modal()) M->UI->Close();
+			M->Midnight->Station->ProbeDeathAnimForTest();
 			return;
 		}
 	}
@@ -1176,7 +1191,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				Switch->Set(NightAllProof || Named.Contains(Short) || (EasyUseProof && Short==TEXT("EasyUse")) || (IslandProof && Short==TEXT("IslandWalk")) ? 1 : 0);
 		}
 		// S2 GORE: blood changes the till (cleaning charge), the review and the clerk's view; the routes written before it hold it at 0.
-		if(IConsoleVariable* Blood=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Gore"))) Blood->Set(GoreProof || GoreOn ? 1 : 0);
+		if(IConsoleVariable* Blood=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Gore"))) Blood->Set(GoreProof || GoreOn || DeathAnimProof ? 1 : 0);
+		// DEATHANIM: a shot customer falls and stays (the gore body moves under it); the routes written before it hold it at 0.
+		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.DeathAnims"))) Switch->Set(DeathAnimProof ? 1 : 0);
 		// S1 TrueForm (s47.caliche.TrueForm) turns refused copies from night 5 and walks the hunt in at the door; the routes written before
 		// it were measured on D317's walk-out and pavement hunter, so only its own route keeps it on. Set before the shift is built.
 		// S6 Glimpses' routes also keep TrueForm on (the glimpse names the hunter).
@@ -1231,6 +1248,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.HideRooms"))) Switch->Set(HideProof || HideOn ? 1 : 0);
 		if(HideProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Hide routes require night one, seed 47")); return; }
 		if(TransformProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47)) { Fail(TEXT("Transform route requires night five, seed 47")); return; }
+		if(DeathAnimProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Death-anims route requires night one, seed 47")); return; } // DEATHANIM
 		if(RestlessProof && (M->Midnight->Night!=2 || M->Midnight->Seed!=47)) { Fail(TEXT("Restless route requires night two, seed 47")); return; }
 		if(NightAllProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47)) { Fail(TEXT("Night-all route requires night five, seed 47")); return; } // D320
 		if(GlimpseProof && M->Midnight->Seed!=47) { Fail(TEXT("Glimpse routes require seed 47")); return; }
