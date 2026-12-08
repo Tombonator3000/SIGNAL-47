@@ -354,6 +354,7 @@ bool FS47MidnightShift::WriteProgress(int32 NextNight)
 	if(!ClaimedFaces.IsEmpty()) S47J::Set(Card,TEXT("claimedAccounts"),ClaimedFaces);
 	FS47MidnightRestless::WriteCard(Card,FS47MidnightRestless::Signed()); // S5 Restless: written only when something is carried
 	S47MidnightOdd::WriteCard(Card,S47MidnightOdd::Signed()); // S3 Odd: likewise
+	S47MidnightLocals40::WriteCard(Card); // LOCALS40: locals turned away on signed nights, written only when someone remembers
 	if(ContractEnd!=EContractEnd::None)
 	{
 		S47J::Set(Card,TEXT("contractEnd"),FString(ContractEnd==EContractEnd::Clean ? TEXT("clean") : TEXT("taken")));
@@ -383,6 +384,7 @@ void FS47MidnightShift::Begin()
 	CopiesShotAudited = Chain.CopiesShotAudited; StaffStruck = Chain.StaffStruck; ClaimedFaces = Chain.ClaimedFaces;
 	FS47MidnightRestless::Signed() = Chain.Restless; // S5 Restless
 	S47MidnightOdd::Signed() = Chain.Odd; // S3 Odd
+	S47MidnightLocals40::Remembered() = bRead ? S47MidnightLocals40::ReadCardFile(Path) : TArray<FString>(); // LOCALS40
 	bRetriedNight = false;
 	ContractEnd = Chain.ContractEnd == TEXT("clean") ? EContractEnd::Clean : Chain.ContractEnd == TEXT("taken") ? EContractEnd::Taken : EContractEnd::None;
 	FinaleMarks = ContractEnd != EContractEnd::None ? Chain.AuditMarks : -1;
@@ -1738,6 +1740,7 @@ void FS47MidnightShift::Finish(bool Caught)
 		StaffStruck += Station->StaffStruckTonight() ? 1 : 0;
 		if (FS47MidnightRestless::On()) FS47MidnightRestless::Signed() = Station->RestlessSigned(); // S5 Restless: with the signature only
 		if (S47MidnightOdd::On()) S47MidnightOdd::Signed() = Station->OddSigned(); // S3 Odd: likewise
+		if (Counter->FortyTonight()) S47MidnightLocals40::SignNight(Counter->TurnedAwayLocals()); // LOCALS40: with the signature only
 		for (const FString& Account : DeathNotices) if (!ClaimedFaces.Contains(Account) && ClaimedFaces.Num() < 8) ClaimedFaces.Add(Account);
 		if (Station->StaffStruckTonight())
 			UE_LOG(LogTemp, Display, TEXT("S47 Midnight: staff struck night=%d staffStruck=%d marks=%d"), Night, StaffStruck, DeskMarks(false));
@@ -1948,6 +1951,7 @@ void FS47MidnightShift::StartNewContract()
 	ClaimedFaces.Reset();
 	FS47MidnightRestless::Signed() = FS47RestlessCard(); // S5 Restless
 	S47MidnightOdd::Signed() = S47MidnightOdd::FCard(); // S3 Odd: a new contract, nobody seen yet, no pin
+	S47MidnightLocals40::Remembered().Reset(); // LOCALS40: a new contract, nobody turned away yet
 	bRetriedNight = false;
 	ContractEnd = EContractEnd::None;
 	FinaleMarks = -1;

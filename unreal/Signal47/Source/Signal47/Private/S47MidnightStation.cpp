@@ -62,6 +62,7 @@
 #include "S47MidnightRestless.h" // S5 Restless
 #include "S47MidnightGlimpse.h" // S6 Glimpses
 #include "S47MidnightOdd.h" // S3 Odd
+#include "S47MidnightLocals40.h" // LOCALS40
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MidnightStation, Log, All);
@@ -4482,7 +4483,9 @@ void FS47MidnightStation::Arrive(int32 Appearance,int32 ObservedTagIndex,ES47Map
 	S.RemoveTag();
 	S.ObservedTag=ObservedTagIndex;
 	S.Packet=Packet;
+	const int32 Look=Appearance; Appearance=S47MidnightLocals40::Body(Look); // LOCALS40: one of forty locals wears one of the eight bodies (0-7 unchanged)
 	MakeFigure(S.M->Web,S.Patron,Appearance,false);
+	S47MidnightLocals40::Dress(S.M->Web,S.Patron.Root.Get(),S.Patron.Rig?S.Patron.Rig->Mesh.Get():nullptr,S.Patron.Static.Get(),Look,S.Patron.Stature); // LOCALS40
 	++S.ShopperSerial; S.ShopperRole=Appearance;
 	S.Gore.VisitorArrives(); // S2 GORE: a copy (set by the shift) walks through blood; a local stops at it
 	S.Patron.At=Pavement;
