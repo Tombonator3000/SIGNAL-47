@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gather the six model agents' sources into this tree and write MANIFEST.json (MODEL-LIFT-20261207).
+"""Gather the model agents' sources (wave 1: six, wave 2: goods, doors, canopy, pump_island) into this tree and write MANIFEST.json (MODEL-LIFT-20261207).
 
   python3 make_manifest.py [--copy] [--from WT_LIFT] [--out OUT_ROOT]
 
@@ -18,7 +18,7 @@ import shutil
 import time
 from pathlib import Path
 
-NAMES = ('checkout_kit', 'counter', 'gondola', 'cooler_wall', 'tube_fixture', 'yard_bin')
+NAMES = ('checkout_kit', 'counter', 'gondola', 'cooler_wall', 'tube_fixture', 'yard_bin', 'goods', 'doors', 'canopy', 'pump_island')
 TEXT = {'.py', '.json', '.md', '.txt', '.sh'}
 BINARY = {'.fbx', '.png', '.jpg', '.blend', '.npy'}
 HERE = Path(__file__).resolve().parent

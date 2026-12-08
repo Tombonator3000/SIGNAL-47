@@ -1,0 +1,19 @@
+Varene som enkeltenheter (SM_CalicheLift_Goods_*, T_CalicheLift_Goods_*)
+
+All geometri og alle teksturkart er eget arbeid for SIGNAL / 47, laget 8. desember 2026 av skriptene i denne mappa
+(goods_spec.py, goods_art.py, paint_goods.py, build_goods.py), fast seed 1986.
+
+Ingen eksterne bilder, teksturer eller modeller er brukt: ingenting fra Poly Haven eller ambientCG, ingenting fra andre
+spill, ingen kjøpte biblioteker (CosmosShop, Fab, FPSHandguns) som kilde eller referanse.
+
+Skrifter: etikettene er satt med URW Base 35 (Nimbus Sans, Nimbus Sans Narrow, URW Gothic, URW Bookman, C059, Z003,
+Nimbus Mono PS) fra /usr/share/fonts/opentype/urw-base35. Skriftene er lisensiert under AGPL 3 med skriftunntak
+(dokumenter og bilder satt med skriftene er ikke omfattet) og under SIL OFL 1.1. Skriftfilene selv følger ikke med
+spillet, bare bokstavene som bilde i teksturen.
+
+Alle merkenavn er oppdiktet for spillet (MESA CLUB, HIGH NOON, FROSTLINE, RIMROCK, ARCFIRE, TRU-BLO, PATCHRITE,
+NITEBEAM, DUNE, ARROYO, LOBO, POWERHAUL, TRAILHEAD MAP CO., SUNBELT VIEWS, TOUGHPALM, RANGE BOSS, HEARTHSIDE,
+LIMELITE, TRI-COUNTY). Ingen logo, etikett eller emballasje er tegnet av etter et ekte produkt. Navnene er ikke
+kontrollert mot varemerkeregistre; se README.md.
+
+Lisens for filene i denne mappa: som resten av prosjektet (Toms eget).

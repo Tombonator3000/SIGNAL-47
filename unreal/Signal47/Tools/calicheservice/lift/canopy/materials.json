@@ -1,0 +1,64 @@
+[
+ {
+  "name": "M_CalicheLift_Canopy",
+  "base_color": [1.0, 1.0, 1.0, 1.0],
+  "roughness": 0.5,
+  "metallic": 0.0,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "normal_convention": "DirectX",
+  "textures": {
+   "base_color": "T_CalicheLift_Canopy_BC.png",
+   "normal": "T_CalicheLift_Canopy_N_DX.png",
+   "roughness": "T_CalicheLift_Canopy_R.png",
+   "metallic": "T_CalicheLift_Canopy_M.png"
+  }
+ },
+ {
+  "name": "M_CalicheLift_CanopySignLit",
+  "base_color": [1.0, 1.0, 1.0, 1.0],
+  "roughness": 0.3,
+  "metallic": 0.0,
+  "specular": 0.5,
+  "emission": [1.0, 0.93, 0.80, 1.0],
+  "emission_strength": 3.0,
+  "normal_strength": 1.0,
+  "normal_convention": "DirectX",
+  "textures": {
+   "base_color": "T_CalicheLift_Canopy_BC.png",
+   "normal": "T_CalicheLift_Canopy_N_DX.png",
+   "roughness": "T_CalicheLift_Canopy_R.png",
+   "metallic": "T_CalicheLift_Canopy_M.png"
+  }
+ },
+ {
+  "name": "M_CalicheLift_CanopyColumn",
+  "base_color": [1.0, 1.0, 1.0, 1.0],
+  "roughness": 0.5,
+  "metallic": 0.0,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "normal_convention": "DirectX",
+  "textures": {
+   "base_color": "T_CalicheLift_CanopyColumn_BC.png",
+   "normal": "T_CalicheLift_CanopyColumn_N_DX.png",
+   "roughness": "T_CalicheLift_CanopyColumn_R.png",
+   "metallic": "T_CalicheLift_CanopyColumn_M.png"
+  }
+ },
+ {
+  "name": "M_CalicheLift_CanopyFixture",
+  "base_color": [1.0, 1.0, 1.0, 1.0],
+  "roughness": 0.45,
+  "metallic": 0.0,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "normal_convention": "DirectX",
+  "textures": {
+   "base_color": "T_CalicheLift_CanopyFixture_BC.png",
+   "normal": "T_CalicheLift_CanopyFixture_N_DX.png",
+   "roughness": "T_CalicheLift_CanopyFixture_R.png",
+   "metallic": "T_CalicheLift_CanopyFixture_M.png"
+  }
+ }
+]

@@ -1,0 +1,23 @@
+[
+ {
+  "name": "M_CalicheLift_Goods",
+  "base_color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "roughness": 0.5,
+  "metallic": 0.0,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_Goods_BC.png",
+   "normal": "T_CalicheLift_Goods_N_DX.png",
+   "roughness": "T_CalicheLift_Goods_R.png",
+   "metallic": "T_CalicheLift_Goods_M.png"
+  },
+  "note": "import_recipe.material() setter flip_green_channel = False, derfor DirectX-kartet (N_DX). T_CalicheLift_Goods_N.png er samme kart i OpenGL (+Y)."
+ }
+]

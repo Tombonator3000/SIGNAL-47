@@ -1,4 +1,5 @@
-"""MODEL-LIFT-20261207: one import for the six modelled objects and the stripped station (runs inside the editor).
+"""MODEL-LIFT-20261207: one import for the modelled objects (wave 1: six; wave 2, 8 Dec: goods, doors, canopy, pump_island) and the
+stripped station (runs inside the editor).
 
   UnrealEditor <project>/Signal47.uproject -run=pythonscript -script=<this file> -unattended -NullRHI -NoSound -nosplash
       "-ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=0"
@@ -9,7 +10,8 @@ Environment:
                         FBX and textures
   S47_CALICHE_DOOR_FBX  the folder prepare_backyard.py --lift wrote to (SM_CalicheBackyard_Lift.fbx, ..._NoRegularPump_Lift.fbx,
                         SM_CalicheOld_<Part>.fbx); unset: the stripped station is not imported (the baked four stay inactive)
-  S47_LIFT_ONLY         comma-separated names to import (checkout_kit,counter,gondola,cooler_wall,tube_fixture,yard_bin,backyard);
+  S47_LIFT_ONLY         comma-separated names to import (checkout_kit,counter,gondola,cooler_wall,tube_fixture,yard_bin,goods,doors,
+                        canopy,pump_island,backyard);
                         empty: all
   S47_LIFT_SUMMARY      where the summary goes (default <root>/import-summary.json)
 
@@ -32,7 +34,7 @@ import unreal
 
 HERE = Path(__file__).resolve().parent
 ROOT = Path(os.path.expanduser(os.environ.get('S47_LIFT_OUT', '~/scratch-bm/night-20261207/lift'))).resolve()
-ORDER = ('checkout_kit', 'counter', 'gondola', 'cooler_wall', 'tube_fixture', 'yard_bin', 'backyard')
+ORDER = ('checkout_kit', 'counter', 'gondola', 'cooler_wall', 'tube_fixture', 'yard_bin', 'goods', 'doors', 'canopy', 'pump_island', 'backyard')
 ONLY = [n for n in os.environ.get('S47_LIFT_ONLY', '').split(',') if n]
 SUMMARY = Path(os.environ.get('S47_LIFT_SUMMARY', str(ROOT / 'import-summary.json')))
 
