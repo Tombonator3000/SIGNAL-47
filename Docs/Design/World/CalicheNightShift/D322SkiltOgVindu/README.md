@@ -5,3 +5,5 @@
 I alle fire moduser fant spillprøven de importerte modellene for neonskilt, butikkvindu og stasjonsskilt. Den registrerte ni aktive neonskilt, fire av fire vindusskilt og betalingsluka. [Veiskiltet fra Night Shift](D322-veiskilt.jpg)
 
 Veiskiltet kan leses på avstand. På det lille fasadeskiltet gjør nattbelysningen enkelte bokstaver vanskelige å lese fra nært hold.
+
+Den automatiske Invasion-prøven nådde første bølge og tok begge bildene. Da testvinduet ble lukket med vindusbehandleren, krasjet spillet i oppryddingen av musikk for Invasion. `~/scratch-bm/d322-codex/one-station-20261208-191007/invasion/game.log` har stakken.
