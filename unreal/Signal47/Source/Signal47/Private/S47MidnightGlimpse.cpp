@@ -777,7 +777,10 @@ void FS47MidnightGlimpse::CameraFrame(const FVector& Mount, const FVector& Aim, 
 	if (bCameraOnly)
 	{
 		Draw(0.);
-		if (!bSeenThis) { if (InPicture(Head)) Seen(true); }
+		// D319 fix: behind the counter the cigarette canopy hides every head above about 1.85 m from CAM 01 (Cosmic 2.3 m, Flatwoods
+		// 3 m); the picture still shows the body under it, so its upper chest (at most 1.6 m up) counts there too.
+		const FVector Chest = S47Three::ToUE(At.X, GroundAt(At) + FMath::Min(HeadHeight() * .78, 1.6), At.Y);
+		if (!bSeenThis) { if (InPicture(Head) || (Kind == EKind::Behind && InPicture(Chest))) Seen(true); }
 		else if (Now - SeenAt >= S47MidnightGlimpse::CameraHold) Gone(); // the next picture shows the place empty
 		return;
 	}
