@@ -3810,8 +3810,9 @@ struct FS47MidnightStation::FState
 		{
 		case EHide::Walk:
 		{
-			// A clerk on the trail comes first: a room check waits until the trail is cold (review 8 Dec).
-			if(HasLast && Door!=HideWayDoor) return false;
+			// A clerk on the trail comes first: a room check waits until the trail is cold, and a door in the way waits while the
+			// clerk is in plain sight (review 8 Dec).
+			if(HasLast && (Door!=HideWayDoor || HideNow-LastSightAt<.5)) return false;
 			if(FVector2D::Distance(Alien.At,Stand)>.40) return false;
 			HuntPath.Reset(); Repath=0.;
 			const bool LookIn=Room && HideFromOut;
@@ -6643,8 +6644,8 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 		S.Repath=.75;
 		if(S.ListenForBell>0.) S.HuntGoal=AtTill;
 		else if(S.InspectVent) S.HuntGoal=XZ(Vent.Stand);
-		// s47.caliche.HideRooms: a door in the way of the trail (OpenTheWay) comes first; a room check waits for the trail to go cold.
-		else if(S.HasLast && !(bHide && !S.HideQueue.IsEmpty() && S.HideQueue[0]==S.HideWayDoor)) S.HuntGoal=S.LastSeen;
+		// s47.caliche.HideRooms: out of sight, a door in the way of the trail (OpenTheWay) comes first; a room check waits for the trail to go cold.
+		else if(S.HasLast && !(bHide && !Seen && !S.HideQueue.IsEmpty() && S.HideQueue[0]==S.HideWayDoor)) S.HuntGoal=S.LastSeen;
 		else if(bHide && !S.HideQueue.IsEmpty()) S.HuntGoal=S.HideGoal();
 		else
 		{
