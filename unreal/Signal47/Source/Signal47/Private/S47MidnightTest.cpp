@@ -206,6 +206,21 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			return;
 		}
 	}
+	// S6 Glimpses (-S47MidnightGlimpseTest, nights 1, 4, 6, 9; -S47MidnightGlimpseKind=<id>): from the first driver at the till the probe
+	// forces the night's glimpse, looks at it as the clerk would, and starts the hunt where it was seen.
+	static const bool GlimpseProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightGlimpseTest"));
+	static bool bGlimpseProbe=false;
+	if(GlimpseProof && Entered && M->Midnight && M->Midnight->Station)
+	{
+		if(!bGlimpseProbe && M->Midnight->Station->AtCounter()) bGlimpseProbe=true;
+		if(bGlimpseProbe)
+		{
+			LastProgress=Now;
+			if(M->UI->Modal()) M->UI->Close();
+			M->Midnight->Station->ProbeGlimpseForTest();
+			return;
+		}
+	}
 	if(Entered && M->Midnight && M->Midnight->Counter->Completed()>0 && FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTallClerkTest")))
 	{
 		const auto Shift=M->Midnight;
@@ -1036,7 +1051,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(IConsoleVariable* Blood=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Gore"))) Blood->Set(GoreProof || GoreOn ? 1 : 0);
 		// S1 TrueForm (s47.caliche.TrueForm) turns refused copies from night 5 and walks the hunt in at the door; the routes written before
 		// it were measured on D317's walk-out and pavement hunter, so only its own route keeps it on. Set before the shift is built.
-		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.TrueForm"))) Switch->Set(TransformProof ? 1 : 0);
+		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.TrueForm"))) Switch->Set(TransformProof || GlimpseProof ? 1 : 0);
+		// S6 Glimpses (s47.caliche.Glimpses) moves the hunt's start and puts figures on CAM 01 and outside; the routes written before it
+		// hold it at 0, its own routes (with TrueForm on, so the glimpse names the hunter) at 1.
+		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Glimpses"))) Switch->Set(GlimpseProof ? 1 : 0);
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
 		if(YardRound && (M->Midnight->Night!=3 || M->Midnight->Seed!=47)) { Fail(TEXT("Refuse round requires night three, seed 47")); return; }
 		if(AisleVisitor && (M->Midnight->Night!=6 || M->Midnight->Seed!=47)) { Fail(TEXT("Door check fixture requires shift six, seed 47")); return; }
@@ -1069,6 +1087,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.HideRooms"))) Switch->Set(HideProof || HideOn ? 1 : 0);
 		if(HideProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Hide routes require night one, seed 47")); return; }
 		if(TransformProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47)) { Fail(TEXT("Transform route requires night five, seed 47")); return; }
+		if(GlimpseProof && M->Midnight->Seed!=47) { Fail(TEXT("Glimpse routes require seed 47")); return; }
 		// G-13 (s47.caliche.ContractEnding): the roster route signs night 13 and expects overtime after it, so it holds the ending at 0.
 		// The ending routes run with the ending and the parts of the record it reads switched on.
 		if(Roster) { if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.ContractEnding"))) Switch->Set(0); }

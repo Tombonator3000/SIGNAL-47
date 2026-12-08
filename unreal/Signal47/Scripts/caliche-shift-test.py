@@ -89,6 +89,13 @@ ROUTES = {
     "brace-hide-on": (1, ["BraceTest", "HideOn"], "S47 Midnight PASS: breach, interrupted fitting preserved material, one repair, two tracker impacts, reopened entry"),
     # S2 GORE (round 3, s47.caliche.Gore): blood at the till, two strikes, the trail the hunter can follow, half mopped, the cleaning charge.
     "gore": (1, ["GoreTest"], "S47 Midnight PASS: gore shots, strikes, trail"),
+    # S6 Glimpses (round 3, s47.caliche.Glimpses): one forced glimpse per route, looked at as the clerk would, then the hunt from there.
+    "glimpses-1": (1, ["GlimpseTest"], "S47 Midnight glimpses PASS: night 1 road"),
+    "glimpses-4": (4, ["GlimpseTest"], "S47 Midnight glimpses PASS: night 4 window"),
+    "glimpses-6": (6, ["GlimpseTest"], "S47 Midnight glimpses PASS: night 6 aisle"),
+    "glimpses-9": (9, ["GlimpseTest"], "S47 Midnight glimpses PASS: night 9 behind"),
+    "glimpses-pumps": (7, ["GlimpseTest", "GlimpseKind=pumps"], "S47 Midnight glimpses PASS: night 7 pumps"),
+    "glimpses-car": (6, ["GlimpseTest", "GlimpseKind=undercar"], "S47 Midnight glimpses PASS: night 6 undercar"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {

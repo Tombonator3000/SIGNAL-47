@@ -127,6 +127,7 @@ public:
 	void ProbeInjuryForTest();
 	void ProbeTallClerkForTest(bool Provoke);
 	void ProbeTurnForTest(); // S1 TrueForm: -S47MidnightTransformTest
+	void ProbeGlimpseForTest(); // S6 Glimpses: -S47MidnightGlimpseTest (S47MidnightGlimpse::ProbeForTest)
 	void ProbeBraceForTest();
 	void ProbeBackroomHuntForTest(double Dt);
 	void ProbeHideForTest(double Dt,bool bLatch); // s47.caliche.HideRooms routes (8 Dec)
