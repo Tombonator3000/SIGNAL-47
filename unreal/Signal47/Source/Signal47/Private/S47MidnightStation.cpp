@@ -2727,7 +2727,7 @@ struct FS47MidnightStation::FState
 	// the driver waiting at the pump with the clerk away from the car: a tap, then a long blast, again while it lasts
 	void StepHorn(double Dt)
 	{
-		if(!FS47MidnightStation::SoundsOn() || (Pump!=EPump::Parked && Pump!=EPump::Paid)) { PumpWait=0.; PumpHorns=0; HornStage=Pump; return; }
+		if(!FS47MidnightStation::SoundsOn() || Threats>0 || (Pump!=EPump::Parked && Pump!=EPump::Paid)) { PumpWait=0.; PumpHorns=0; HornStage=Pump; return; }
 		if(HornStage!=Pump) { HornStage=Pump; PumpWait=0.; PumpHorns=0; }
 		if(FVector2D::Distance(XZ(M->Player->Pos),FVector2D(CarX(),CarZ))<HornNear) { PumpWait=0.; PumpHorns=0; return; }
 		PumpWait+=Dt;
