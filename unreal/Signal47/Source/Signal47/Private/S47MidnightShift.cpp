@@ -2092,7 +2092,7 @@ void FS47MidnightShift::Step(double Dt)
 		else Station->Paused(); // S1 TrueForm + S2 GORE (D319): tubes on, no red edge or spatter over a paper
 		return;
 	}
-	if (Stage != EStage::Report && M->Player)
+	if (Stage != EStage::Report && M->Player && !Station->WasCaught()) // TAKE-FX: the taking's hold is not walking away
 	{
 		FVector Stand, Aim;
 		FS47MidnightStation::Anchor(TEXT("Counter"), Stand, Aim);
@@ -2292,7 +2292,7 @@ FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 
 bool FS47MidnightShift::SelectBelt(bool bDraw)
 {
-	if(bCountyFloor || Station->CrewUnable(0)) return false;
+	if(bCountyFloor || Station->CrewUnable(0) || Station->WasCaught()) return false; // TAKE-FX: nothing in the hands while it takes you
 	if(Stage==EStage::Off || Stage==EStage::Report || M->UI->Modal()) return false;
 	if(bDraw && (Poster->HoldingPrint() || Pests->Carrying()))
 	{
@@ -2304,13 +2304,13 @@ bool FS47MidnightShift::SelectBelt(bool bDraw)
 
 bool FS47MidnightShift::Reload()
 {
-	if(bCountyFloor || Station->CrewUnable(0)) return false;
+	if(bCountyFloor || Station->CrewUnable(0) || Station->WasCaught()) return false; // TAKE-FX
 	return Stage != EStage::Off && Stage != EStage::Report && !M->UI->Modal() && Station->StartReload();
 }
 
 bool FS47MidnightShift::Fire()
 {
-	if(bCountyFloor || Station->CrewUnable(0)) return false;
+	if(bCountyFloor || Station->CrewUnable(0) || Station->WasCaught()) return false; // TAKE-FX
 	if (Stage == EStage::Off || Stage == EStage::Report || M->UI->Modal()) return false;
 	if(Station->TossPaper()) return true;
 	if(!Station->Armed()) return false;
@@ -2365,6 +2365,7 @@ void FS47MidnightShift::Use()
 	if(!Station->CrewPrompt(bCountyFloor ? 1 : 0).IsEmpty()) return;
 	if(bCountyFloor) { M->CountyLink->FloorUse(); return; }
 	if (Stage == EStage::Report) { OpenReport(); return; }
+	if (Station->WasCaught()) return; // TAKE-FX: no papers or work while the taking runs to its white
 	if (CountySupplySalesOpen() && !Poster->HoldingPrint() && !Pests->Carrying() && Station->HandsFreeForCarrier() && Station->CountySupplyInReach())
 	{
 		const auto& Item=S47Products::Get(Station->CountySupplyWaiting());

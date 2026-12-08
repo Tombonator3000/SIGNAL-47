@@ -271,6 +271,7 @@ void FS47MidnightLink::ApplyFloorSnapshot()
 	if(const auto Take=S47J::Obj(D.View,TEXT("takeFx")); Take.IsValid())
 		G->Station->MirrorTakeFx(S47J::Int(Take,TEXT("n")),S47J::Int(Take,TEXT("k")),{S47J::Num(Take,TEXT("x")),S47J::Num(Take,TEXT("z"))},
 			S47J::Num(Take,TEXT("y")),S47J::Int(Take,TEXT("who")),S47J::Int(Take,TEXT("door"),INDEX_NONE));
+	else G->Station->MirrorTakeFx(0,0,FVector2D::ZeroVector,0.,0,INDEX_NONE); // (none yet tonight: the first one the host sends is played)
 	const auto Y=S47J::Obj(D.View,TEXT("yardBin"));
 	G->Station->MirrorYardBin({S47J::Int(Y,TEXT("phase")),Y.IsValid(),S47J::Bool(Y,TEXT("taken")),S47J::Bool(Y,TEXT("figure")),S47J::Bool(Y,TEXT("answered")),
 		S47J::Num(Y,TEXT("lid")),S47J::Num(Y,TEXT("yaw")),S47J::Num(Y,TEXT("lift")),{S47J::Num(Y,TEXT("x")),S47J::Num(Y,TEXT("z"))},false,S47J::Bool(Y,TEXT("camOnly")),

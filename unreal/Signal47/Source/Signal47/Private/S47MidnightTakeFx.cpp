@@ -73,8 +73,8 @@ const TCHAR* S47MidnightTakeFx::KindId(EKind Kind)
 }
 double S47MidnightTakeFx::Length(EKind Kind) { return Kind == EKind::Taken ? 4.8 : Kind == EKind::Grab ? 3.0 : 2.2; }
 double S47MidnightTakeFx::StrobeAt(EKind Kind) { return Kind == EKind::Taken ? 1.0 : Kind == EKind::Grab ? .6 : .5; }
-double S47MidnightTakeFx::PillarAt(EKind Kind) { return Kind == EKind::Taken ? 2.2 : Kind == EKind::Grab ? 1.6 : .5; }
-double S47MidnightTakeFx::EndAt(EKind Kind) { return Kind == EKind::Taken ? 3.6 : Kind == EKind::Grab ? 2.2 : 1.4; }
+double S47MidnightTakeFx::PillarAt(EKind Kind) { return Kind == EKind::Taken ? 2.2 : Kind == EKind::Grab ? 1.75 : .5; }
+double S47MidnightTakeFx::EndAt(EKind Kind) { return Kind == EKind::Taken ? 3.6 : Kind == EKind::Grab ? 2.3 : 1.4; }
 double S47MidnightTakeFx::PushFov(EKind Kind) { return Kind == EKind::Taken ? 46. : Kind == EKind::Grab ? 54. : 0.; }
 
 double S47MidnightTakeFx::StrobeLights(double S, bool bCalm)
@@ -167,15 +167,32 @@ S47MidnightTakeFx::FLook S47MidnightTakeFx::LookAt(EKind Kind, double T, double 
 
 int32 S47MidnightTakeFx::Flashes(EKind Kind, double From, double To, bool bCalm)
 {
+	TArray<bool> Lit;
+	for (double X = FMath::Max(0.0, From); X < To; X += 1. / 240.) Lit.Add(FlashLit(LookAt(Kind, X, 1, bCalm)));
 	int32 N = 0;
-	bool bWas = LookAt(Kind, FMath::Max(0.0, From), 1, bCalm).Lights >= .5;
-	for (double X = FMath::Max(0.0, From) + 1. / 240.; X < To; X += 1. / 240.)
-	{
-		const bool bNow = LookAt(Kind, X, 1, bCalm).Lights >= .5;
-		N += bNow && !bWas;
-		bWas = bNow;
-	}
+	for (int32 I = 1; I < Lit.Num(); ++I) N += Lit[I] && !Lit[I - 1];
 	return N;
+}
+
+bool S47MidnightTakeFx::FlashLit(const FLook& L) { return L.Lights >= .5 || L.Bleach > .2; }
+
+int32 S47MidnightTakeFx::WorstRaised(EKind From, EKind To, double RaiseT, bool bCalm)
+{
+	// From's timeline to RaiseT, then To's from RaiseAt onward, sampled at 240 Hz; the most flashes in any one second of it
+	TArray<bool> Lit;
+	const double Dt = 1. / 240.;
+	for (double X = 0; X < RaiseT; X += Dt) Lit.Add(FlashLit(LookAt(From, X, 1, bCalm)));
+	for (double X = RaiseAt(From, To, RaiseT); X < Length(To) + .5; X += Dt) Lit.Add(FlashLit(LookAt(To, X, 1, bCalm)));
+	TArray<int32> Rise;
+	for (int32 I = 1; I < Lit.Num(); ++I) if (Lit[I] && !Lit[I - 1]) Rise.Add(I);
+	int32 Worst = 0;
+	for (int32 I = 0; I < Rise.Num(); ++I)
+	{
+		int32 N = 0;
+		for (int32 J = I; J < Rise.Num() && Rise[J] - Rise[I] <= 240; ++J) ++N; // (a closed second: the strictest reading)
+		Worst = FMath::Max(Worst, N);
+	}
+	return Worst;
 }
 
 bool S47MidnightTakeFx::InBack(const FVector2D& P)
@@ -184,7 +201,8 @@ bool S47MidnightTakeFx::InBack(const FVector2D& P)
 	const bool bRear = P.X >= STFL::TakeRear - .2 && P.X <= STFL::TakeJoin + .08 && P.Y >= STFL::TakeSouth - .2 && P.Y <= STFL::TakeNorth + .2;   // hall, washrooms, closet, stockroom, parts and staff room
 	const bool bBay = P.X > STFL::TakeJoin + .08 && P.X <= STFL::TakeBayEast && P.Y >= STFL::TakeDivide + .12 && P.Y <= STFL::TakeNorth + .2;    // the service bay
 	const bool bWestYard = P.X >= 7955. && P.X < STFL::TakeRear - .2 && P.Y >= 2058. && P.Y <= 2096.;                          // behind the receiving door
-	const bool bBinYard = P.Y < STFL::TakeSouth - .2 && FVector2D::Distance(P, STFL::TakeYardBin) < 6.;                               // the refuse hopper's yard
+	// the refuse hopper's yard: south of the shop and west of its front (the forecourt starts at the shop's east wall, x 7983.3)
+	const bool bBinYard = P.Y < STFL::TakeSouth - .2 && P.X >= 7972.5 && P.X < 7983.0 && FVector2D::Distance(P, STFL::TakeYardBin) < 6.;
 	const bool bVent = FVector2D::Distance(P, STFL::TakeVent) < 1.0;                                                             // the service intake
 	return bRear || bBay || bWestYard || bBinYard || bVent;
 }
@@ -204,9 +222,14 @@ double S47MidnightTakeFx::CeilingAt(const FVector2D& P, double Floor, bool& bOpe
 double S47MidnightTakeFx::RaiseAt(EKind From, EKind To, double T)
 {
 	if (!FMath::IsFinite(T) || T < 0) return 0;
-	// already at its pillar (or after it): straight into the new pillar; before it, the new timeline's leak or strobe at the same time
-	if (T >= PillarAt(From) && From != EKind::Near) return PillarAt(To);
-	return FMath::Clamp(T, 0.0, PillarAt(To));
+	// the same again: while it runs it goes on; once letting go, back to its pillar (never its strobe again: no new blips)
+	if (From == To) return T >= EndAt(To) ? PillarAt(To) : T;
+	// in the leak: the same share of the new leak (the lamps only go on falling)
+	if (T < StrobeAt(From)) return T * StrobeAt(To) / StrobeAt(From);
+	// a grab in its strobe: the taking's strobe at the same phase (the blips keep their rhythm), short of its pillar
+	if (From == EKind::Grab && T < PillarAt(From)) return FMath::Min(StrobeAt(To) + (T - StrobeAt(From)), PillarAt(To) - .001);
+	// after a near miss's leak, or a grab's pillar or release: straight into the new pillar
+	return PillarAt(To);
 }
 
 void S47MidnightTakeFx::SelfTest(TFunctionRef<void(bool, const FString&)> Check)
@@ -251,9 +274,27 @@ void S47MidnightTakeFx::SelfTest(TFunctionRef<void(bool, const FString&)> Check)
 		const bool bPillar = LookAt(EKind::Grab, 1.8, 1, false).Beam == 1 && LookAt(EKind::Grab, 1.8, 1, false).Lights < .05 && LookAt(EKind::Taken, 3.0, 1, false).Lift >= .5;
 		Check(bPillar, TEXT("take fx: in the pillar the beam is full, the rooms' own lamps are out and the loose things are up"));
 	}
-	Check(RaiseAt(EKind::Grab, EKind::Taken, 2.5) == PillarAt(EKind::Taken) && RaiseAt(EKind::Near, EKind::Grab, .3) == .3
-		&& RaiseAt(EKind::Near, EKind::Taken, 1.0) <= PillarAt(EKind::Taken) && RaiseAt(EKind::Grab, EKind::Taken, .3) == .3,
-		TEXT("take fx: a take raised from a grab in its pillar goes straight to the taking's pillar; an early one keeps its place"));
+	Check(RaiseAt(EKind::Grab, EKind::Taken, 2.5) == PillarAt(EKind::Taken) && FMath::IsNearlyEqual(RaiseAt(EKind::Near, EKind::Grab, .3), .36)
+		&& RaiseAt(EKind::Near, EKind::Taken, 1.0) == PillarAt(EKind::Taken) && FMath::IsNearlyEqual(RaiseAt(EKind::Grab, EKind::Taken, .3), .5)
+		&& FMath::IsNearlyEqual(RaiseAt(EKind::Grab, EKind::Taken, 1.0), 1.4) && RaiseAt(EKind::Grab, EKind::Grab, 2.5) == PillarAt(EKind::Grab)
+		&& RaiseAt(EKind::Grab, EKind::Grab, 1.0) == 1.0,
+		TEXT("take fx: a raise keeps the leak's share and the strobe's phase; from a pillar or a release straight to the new pillar; the same again only from its pillar"));
+	{
+		// the strobe rule across every raise (and every same-again) at every twentieth of a second, the white counted as a flash
+		int32 WorstAny = 0, WorstCalm = 0;
+		const EKind All[] = { EKind::Near, EKind::Grab, EKind::Taken };
+		for (EKind From : All)
+			for (EKind To : All)
+			{
+				if (To < From) continue;
+				for (double R = .05; R < Length(From); R += .05)
+				{
+					WorstAny = FMath::Max(WorstAny, WorstRaised(From, To, R, false));
+					WorstCalm = FMath::Max(WorstCalm, WorstRaised(From, To, R, true));
+				}
+			}
+		Check(WorstAny <= 3 && WorstCalm <= 2, FString::Printf(TEXT("take fx: with any raise, never more than three flashes in any second (worst %d; Calm flashes %d, the lamps back and the white only)"), WorstAny, WorstCalm));
+	}
 	{
 		bool bBack = true;
 		for (const FVector2D& P : { FVector2D(7969.30, 2067.30), FVector2D(7969.80, 2070.07), FVector2D(7966.70, 2071.10), FVector2D(7968.52, 2074.70),
@@ -261,7 +302,7 @@ void S47MidnightTakeFx::SelfTest(TFunctionRef<void(bool, const FString&)> Check)
 			FVector2D(7983.54, 2079.21) })
 			bBack &= InBack(P);
 		for (const FVector2D& P : { FVector2D(7981.15, 2071.55), FVector2D(7982.35, 2067.20), FVector2D(7984.8, 2067.20), FVector2D(7976.0, 2070.0),
-			FVector2D(7990.0, 2075.0) })
+			FVector2D(7990.0, 2075.0), FVector2D(7983.6, 2064.0), FVector2D(7985.5, 2063.0), FVector2D(7984.8, 2065.5) })
 			bBack &= !InBack(P);
 		Check(bBack, TEXT("take fx: the washrooms, closet, stockroom, parts room, bay, receiving and hopper yards are the back; the till, the shop and the forecourt are not"));
 	}
@@ -283,6 +324,8 @@ void FS47MidnightTakeFx::Start(US47Main* Main, FS47MidnightBackrooms* InRooms)
 {
 	Stop();
 	M = Main; Rooms = InRooms; Mirrored = INDEX_NONE; Played = 0;
+	// built once with the night (no hitch at the first take); a switch turned on later builds it at its first take
+	if (S47MidnightTakeFx::On() && STFL::CanTouch(M)) Build();
 }
 
 void FS47MidnightTakeFx::Stop()
@@ -331,9 +374,9 @@ bool FS47MidnightTakeFx::Play(S47MidnightTakeFx::EKind NewKind, const FVector2D&
 		if (NewKind < Current) return false;
 		if (NewKind == Current)
 		{
-			// the same again while it runs: only once it is letting go, and then from its strobe
+			// the same again while it runs: only once it is letting go, and then back to its pillar (RaiseAt)
 			if (T < EndAt(NewKind)) return false;
-			T = StrobeAt(NewKind);
+			T = RaiseAt(NewKind, NewKind, T);
 			Beat(TEXT("again"));
 			return true;
 		}
@@ -393,7 +436,7 @@ void FS47MidnightTakeFx::Build()
 	AS47Web* W = M ? M->Web.Get() : nullptr;
 	if (!W) return;
 	if (!Lift) Lift = MakeUnique<FS47FxUfoLift>();
-	bLiftReady = Lift->Build(W);
+	bLiftReady = Lift->Build(W, TEXT("_TakeFx")); // (its own names: never another lift's components)
 	USceneComponent* Root = W->GetRootComponent();
 	const S47FxPass::ETier Tier = S47FxPass::Tier(M);
 	const bool bFog = W->GetGraphicsSettings().Fog > 0;
@@ -403,29 +446,35 @@ void FS47MidnightTakeFx::Build()
 		L->SetupAttachment(Root); L->SetMobility(EComponentMobility::Movable);
 		L->SetIntensityUnits(ELightUnits::Candelas); L->SetUseInverseSquaredFalloff(true); L->SetIntensity(0);
 		L->SetAttenuationRadius(700.f); L->SetInnerConeAngle(14.f); L->SetOuterConeAngle(34.f); L->SetSourceRadius(20.f);
-		L->SetCastVolumetricShadow(false); L->SetIndirectLightingIntensity(1.f); L->SetSpecularScale(.6f);
+		L->SetIndirectLightingIntensity(1.f); L->SetSpecularScale(.6f);
 		L->SetVisibility(false); L->RegisterComponent();
 		KeyLight = L;
 	}
 	if (USpotLightComponent* L = KeyLight.Get())
 	{
-		// the one shadow of the effect (the hunter's, the shelving's) on High; the haze it lights only with the fog on
-		L->SetCastShadows(Tier == S47FxPass::ETier::High);
+		// shadowed on Medium and up, the haze too, so it stays in the room (on Low it is not lit at all: Apply)
+		L->SetCastShadows(Tier != S47FxPass::ETier::Low);
+		L->SetCastVolumetricShadow(Tier != S47FxPass::ETier::Low);
 		L->SetVolumetricScatteringIntensity(bFog && Tier != S47FxPass::ETier::Low ? 3.f : 0.f);
 	}
+	// the tube's sparks (S1 TrueForm's NS_S47_ArcSparks): one component, made once, re-fired at each strobe
+	if (!Sparks.IsValid() && S47FxPass::Has(STFL::ArcSparksPath))
+		Sparks = S47FxPass::Make(W, Root, STFL::ArcSparksPath, *MakeUniqueObjectName(W, UNiagaraComponent::StaticClass(), FName(TEXT("S47TakeFxSparks"))).ToString());
+	if (UNiagaraComponent* C = Sparks.Get()) { C->DeactivateImmediate(); C->SetVisibility(false); }
 	if (!DoorLight.IsValid())
 	{
 		auto* L = NewObject<UPointLightComponent>(W, MakeUniqueObjectName(W, UPointLightComponent::StaticClass(), FName(TEXT("S47TakeFxDoor"))));
 		L->SetupAttachment(Root); L->SetMobility(EComponentMobility::Movable);
 		L->SetIntensityUnits(ELightUnits::Candelas); L->SetUseInverseSquaredFalloff(true); L->SetIntensity(0);
-		L->SetAttenuationRadius(650.f); L->SetSourceRadius(30.f); L->SetCastVolumetricShadow(false); L->SetIndirectLightingIntensity(.8f);
+		L->SetAttenuationRadius(650.f); L->SetSourceRadius(30.f); L->SetIndirectLightingIntensity(.8f);
 		L->SetVisibility(false); L->RegisterComponent();
 		DoorLight = L;
 	}
 	if (UPointLightComponent* L = DoorLight.Get())
 	{
-		// through the doorway only where the walls hold it back (a shadow), so it reads as light behind the door
+		// through the doorway only where the walls hold it back (a shadow), so it reads as light behind the door (not lit on Low)
 		L->SetCastShadows(Tier != S47FxPass::ETier::Low);
+		L->SetCastVolumetricShadow(Tier != S47FxPass::ETier::Low);
 		L->SetVolumetricScatteringIntensity(bFog && Tier != S47FxPass::ETier::Low ? 2.f : 0.f);
 	}
 }
@@ -451,12 +500,9 @@ void FS47MidnightTakeFx::Beat(const TCHAR* Stage)
 		// the low beep of 02:13 and the small one over it, as at SARO's :16 (in the head: this clerk's only)
 		if (A && bSelf) { A->Beep(52, 2.8f, .09f, 0, TEXT("sine")); A->Beep(1046, .05f, .035f, 0, TEXT("sine")); }
 		// sparks out of the tube overhead (S1 TrueForm's), not for a near miss
-		if (Current != EKind::Near && S47FxPass::Has(STFL::ArcSparksPath) && M && M->Web)
+		if (Current != EKind::Near)
 		{
-			AS47Web* W = M->Web.Get();
-			if (UNiagaraComponent* Old = Sparks.Get()) Old->DestroyComponent();
-			Sparks.Reset();
-			if (UNiagaraComponent* C = S47FxPass::Make(W, W->GetRootComponent(), STFL::ArcSparksPath, *MakeUniqueObjectName(W, UNiagaraComponent::StaticClass(), FName(TEXT("S47TakeFxSparks"))).ToString()))
+			if (UNiagaraComponent* C = Sparks.Get())
 			{
 				const S47FxPass::ETier Tier = S47FxPass::Tier(M);
 				C->SetWorldLocation(TubeUE);
@@ -465,7 +511,6 @@ void FS47MidnightTakeFx::Beat(const TCHAR* Stage)
 				C->SetVariableVec3(TEXT("User.Direction"), FVector(.15, -.1, -1.));
 				C->SetVariableFloat(TEXT("User.GroundZ"), float(-(TubeUE.Z - Floor * 100.)));
 				C->SetVisibility(true); C->Activate(true);
-				Sparks = C;
 			}
 		}
 	}
@@ -526,10 +571,11 @@ void FS47MidnightTakeFx::Apply(const S47MidnightTakeFx::FLook& L, double Dt)
 		if (L.Beam > .002)
 		{
 			FS47FxUfoLift::FFrame F;
-			F.BellyUE = S47Three::ToUE(At.X, Ceiling + (bOpenSky ? 0. : .6), At.Y);
+			// indoors the craft is just under the ceiling with no rim (bIndoor): nothing of it over the roof, no light through the walls
+			F.BellyUE = S47Three::ToUE(At.X, bOpenSky ? Ceiling : Ceiling - .02, At.Y);
 			F.GroundUE = S47Three::ToUE(At.X, Floor + .02, At.Y);
 			F.EyeUE = P->EyeUE();
-			F.WidthM = bOpenSky ? 7. : 2.6; F.RadiusM = bOpenSky ? 3. : 1.1; F.OuterDeg = bOpenSky ? 14. : 24.;
+			F.WidthM = bOpenSky ? 7. : 2.2; F.bIndoor = !bOpenSky; F.RadiusM = bOpenSky ? 3. : 1.1; F.OuterDeg = bOpenSky ? 14. : 24.;
 			F.Opacity = L.Beam; F.Beam = L.Beam; F.NearWhite = .85; F.Seconds = Clock;
 			F.Light = STFL::TakeCold; F.Lamp = STFL::TakeViolet;
 			F.bLowFx = Tier == S47FxPass::ETier::Low; F.bCalm = bCalm; F.bFog = W->GetGraphicsSettings().Fog > 0; F.Tier = Tier;
@@ -540,7 +586,7 @@ void FS47MidnightTakeFx::Apply(const S47MidnightTakeFx::FLook& L, double Dt)
 	// the key: straight down onto the clerk from just under the ceiling, its slow pulse going violet
 	if (USpotLightComponent* K = KeyLight.Get())
 	{
-		const double Cd = L.Key * STFL::KeyCandela;
+		const double Cd = Tier == S47FxPass::ETier::Low ? 0. : L.Key * STFL::KeyCandela; // (unshadowed on Low it would light the shop)
 		if (Cd > .5)
 		{
 			const double Y = bOpenSky ? Floor + 4.5 : FMath::Min(Ceiling - .12, Floor + 2.45);
@@ -554,7 +600,7 @@ void FS47MidnightTakeFx::Apply(const S47MidnightTakeFx::FLook& L, double Dt)
 	// the doorway it came through: the same light behind it, pouring in past the hunter
 	if (UPointLightComponent* D = DoorLight.Get())
 	{
-		const double Cd = Door != INDEX_NONE ? L.Door * STFL::DoorCandela : 0.;
+		const double Cd = Door != INDEX_NONE && Tier != S47FxPass::ETier::Low ? L.Door * STFL::DoorCandela : 0.;
 		if (Cd > .5)
 		{
 			FVector2D Out, In;
@@ -702,8 +748,7 @@ void FS47MidnightTakeFx::Release(bool bTaken)
 	if (Lift) Lift->Hide();
 	if (USpotLightComponent* K = KeyLight.Get()) { K->SetIntensity(0); K->SetVisibility(false); }
 	if (UPointLightComponent* D = DoorLight.Get()) { D->SetIntensity(0); D->SetVisibility(false); }
-	if (UNiagaraComponent* C = Sparks.Get()) C->DestroyComponent();
-	Sparks.Reset();
+	if (UNiagaraComponent* C = Sparks.Get()) { C->DeactivateImmediate(); C->SetVisibility(false); } // (kept for the next take)
 	ToneOff();
 	if (bTaken)
 	{

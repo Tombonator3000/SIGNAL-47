@@ -77,11 +77,15 @@ namespace S47MidnightTakeFx
 	double StrobeLights(double S, bool bCalm);
 	/** How many times the lamps flash up (cross .5 rising) between From and To seconds of a timeline (pure; the photosensitivity check). */
 	int32 Flashes(EKind Kind, double From, double To, bool bCalm);
+	/** A flash: the lamps up over half, or the white over a fifth. */
+	bool FlashLit(const FLook& L);
+	/** The most flashes in any (closed) second of From's timeline raised to To at RaiseT (pure; the self-test's proof across raises). */
+	int32 WorstRaised(EKind From, EKind To, double RaiseT, bool bCalm);
 	/** The back of the station (the back rooms west of the shop, the service bay, the rear yards); the shop and the forecourt are not. */
 	bool InBack(const FVector2D& P);
 	/** Where the light comes from over P: just over the ceiling indoors (scene metres), high over the yards (a craft over you). */
 	double CeilingAt(const FVector2D& P, double Floor, bool& bOpenSky);
-	/** A take already running is raised to Kind (Near -> Grab -> Taken) at this time into the new timeline. */
+	/** A take already running is raised to Kind (Near -> Grab -> Taken) at this time into the new timeline; From == To: the same again. */
 	double RaiseAt(EKind From, EKind To, double T);
 	void SelfTest(TFunctionRef<void(bool, const FString&)> Check);
 }

@@ -114,10 +114,14 @@ public:
 		double WidthM = 8, RadiusM = 4, OuterDeg = 10, Opacity = 0, Beam = 0, NearWhite = 0, Seconds = 0;
 		FLinearColor Light = FLinearColor::White, Lamp = FLinearColor::White;
 		bool bLowFx = false, bCalm = false, bFog = true;
+		// TAKE-FX (S47MidnightTakeFx.h): a beam inside a room: no rim lights on the craft, and none of the shadowless lights or the fog
+		// pocket that would reach through the walls (the cone, the bounce, the air); the column, its sparks and dust stay. False: as before.
+		bool bIndoor = false;
 		S47FxPass::ETier Tier = S47FxPass::ETier::High;
 	};
 	~FS47FxUfoLift();
-	bool Build(AS47Web* W);
+	/** Suffix (TAKE-FX): appended to the component names, so a second rig on the same web never takes another's; null: the old names. */
+	bool Build(AS47Web* W, const TCHAR* Suffix = nullptr);
 	void Frame(const FFrame& F);
 	void Hide();
 	bool Shown() const { return bShown; }

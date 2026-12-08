@@ -1482,8 +1482,12 @@ void FS47MidnightBackrooms::TakeLights(double K,bool bBattery)
 	if(bDead!=bTakeDead)
 	{
 		bTakeDead=bDead;
-		if(bDead) { auto* Dead=Finish(TEXT("InTubeDead")); for(ERoom R:Back) for(auto T:Circuits[R].Lenses) if(T.IsValid()) T->SetMaterial(0,Dead); }
-		else ApplyLights();
+		// only the back rooms' own glass, as ApplyLights would set it (never the shop-wide tube mask, per blip)
+		for(ERoom R:Back)
+		{
+			auto* Glass=Finish(!bDead && HasPower && Circuits[R].On ? TEXT("InTube") : TEXT("InTubeDead"));
+			for(auto T:Circuits[R].Lenses) if(T.IsValid()) T->SetMaterial(0,Glass);
+		}
 	}
 	const bool bBatt=!bRelease && bBattery;
 	if(bBatt!=bTakeBattery) { bTakeBattery=bBatt; SetEmergency(bBatt ? false : HasPower); }
@@ -1528,7 +1532,7 @@ void FS47MidnightBackrooms::TakeLoose(const FVector& AtUE,double RadiusCm,double
 	for(const auto& Part:Parts)
 	{
 		UStaticMeshComponent* C=Cast<UStaticMeshComponent>(Part.Get());
-		if(!C || C->IsA<UInstancedStaticMeshComponent>() || !C->GetStaticMesh() || !C->IsVisible() || C->Mobility!=EComponentMobility::Movable) continue;
+		if(!C || C->IsA<UInstancedStaticMeshComponent>() || !C->GetStaticMesh() || !C->IsVisible() || C->bHiddenInGame || C->Mobility!=EComponentMobility::Movable) continue;
 		if(Fixed.Contains(C) || C->ComponentHasTag(DoorPartTag())) continue;
 		const FBoxSphereBounds B=C->Bounds;
 		if(B.SphereRadius<3. || B.SphereRadius>MaxRadiusCm) continue;

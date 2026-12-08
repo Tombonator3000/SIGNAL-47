@@ -1386,6 +1386,15 @@ struct FS47MidnightStation::FState
 	// TAKE-FX (S47MidnightTakeFx.h, s47.caliche.TakeFx): the SARO abduction's light and sound on the take moments in the back
 	FS47MidnightTakeFx TakeFx;
 	bool TakeLockerNear=false;
+	// TAKE-FX: the clerk held still and down while a taking runs (as a downed crew clerk is held, ApplyClerkCondition); given back after
+	TOptional<double> TakeMoveScale;
+	void TakeFreeze(bool bHold)
+	{
+		AS47Walker* P=IsValid(M) ? M->Player.Get() : nullptr;
+		if(!P) { TakeMoveScale.Reset(); return; }
+		if(bHold && !TakeMoveScale) { TakeMoveScale=P->MoveScale; P->MoveScale=0.; P->SetCrouch(true); }
+		else if(!bHold && TakeMoveScale) { P->MoveScale=TakeMoveScale.GetValue(); TakeMoveScale.Reset(); P->SetCrouch(false); }
+	}
 	// Who 0: this clerk (its own floor, the camera and the screen); 1: the relief (co-op), seen from here
 	void TakeFxPlay(S47MidnightTakeFx::EKind Kind,const FVector2D& At,int32 Who,int32 Door=INDEX_NONE)
 	{
@@ -4621,6 +4630,7 @@ struct FS47MidnightStation::FState
 		Glimpse.Clear(); // S6 Glimpses
 		Odd.Clear(); // S3 Odd
 		TakeFx.Stop(); // TAKE-FX: before the rooms, so their lamps, glass and heads are given back while they stand
+		TakeFreeze(false);
 		StaffRoom.Stop(); // STAFF ROOM
 		Backrooms.Stop();
 		S47MidnightIsland::Stop(M); // PLAY-1208
@@ -5690,7 +5700,7 @@ void FS47MidnightStation::GoreNextVisitor(bool bCopy) { State->Gore.NextVisitor(
 int32 FS47MidnightStation::BinPileCents() const { return State->BinPile.FeeCents(); } // BINPILE
 S47MidnightBinPile::FCard FS47MidnightStation::BinPileSigned() const { return State->BinPile.SignedCard(); } // BINPILE
 int32 FS47MidnightStation::GoreCleanupCents() const { return State->Gore.CleanupCents(); } // S2 GORE
-void FS47MidnightStation::Paused() { if(State && State->On) { State->TakeFx.Settle(); /* TAKE-FX: no light or white over a paper */ State->Gore.Quiet(); State->Turn.Settle(); State->Glimpse.Settle(); if(State->DeathAnim.Falling()) State->DeathAnim.StepFalls(1./60.); } } // DEATHANIM: a fall finishes under a paper // S1 TrueForm + S2 GORE (D319), S6 Glimpses
+void FS47MidnightStation::Paused() { if(State && State->On) { State->TakeFx.Settle(); State->TakeFreeze(false); /* TAKE-FX: no light or white over a paper */ State->Gore.Quiet(); State->Turn.Settle(); State->Glimpse.Settle(); if(State->DeathAnim.Falling()) State->DeathAnim.StepFalls(1./60.); } } // DEATHANIM: a fall finishes under a paper // S1 TrueForm + S2 GORE (D319), S6 Glimpses
 FString FS47MidnightStation::EventsReport() const
 {
 	const auto& S=*State;
@@ -5897,7 +5907,7 @@ int32 FS47MidnightStation::Rounds() const { return State->Cartridges; }
 bool FS47MidnightStation::FireSidearm()
 {
 	auto& S=*State;
-	if(!Armed()) return false;
+	if(!Armed() || S.Caught) return false; // TAKE-FX: no shot from a clerk who is being taken
 	if (S.ReloadTime > 0.) return false;
 	if(!S.Cartridges)
 	{
@@ -6567,7 +6577,7 @@ bool FS47MidnightStation::TakeFxHolds() const { return State->On && State->TakeF
 bool FS47MidnightStation::TakeFxView(int32& Serial,int32& Kind,FVector2D& At,double& Floor,int32& Who,int32& Door) const
 {
 	Serial=State->TakeFx.Serial();
-	if(!State->On || Serial<=0) return false;
+	if(!State->On || Serial<=0 || !S47MidnightTakeFx::On()) return false;
 	State->TakeFx.Last(Kind,At,Floor,Who,Door);
 	return true;
 }
@@ -7529,6 +7539,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	auto& S=*State;
 	if(S.On && S.Caught && Dt>0) S.Turn.Step(Dt); // S1 TrueForm (D319): the moment finishes (light, view) with the clerk down
 	if(S.On && Dt>0) S.TakeFx.Step(Dt); // TAKE-FX: before the caught return, so a taking runs to its white with the clerk down
+	if(S.On) S.TakeFreeze(S.Caught && !S.Crew.Active && S.TakeFx.HoldsReport()); // TAKE-FX: held still on the floor while it takes the clerk
 	if(!S.On || Dt<=0 || !IsValid(S.M) || !S.M->Player || S.Caught) return;
 	S.Backrooms.SetLatchAllowed(S.HideActive()); // s47.caliche.HideRooms: the washroom latch (cleared with the switch off or a partner on)
 	S.StaffRoom.Step(S.HideActive(),Dt); // STAFF ROOM: out of the end locker when the hide rooms go off or the clerk walks out
