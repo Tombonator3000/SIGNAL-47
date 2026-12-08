@@ -40,6 +40,7 @@
 #include "Misc/FileHelper.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "HAL/IConsoleManager.h"
+#include "S47MidnightRestless.h" // S5 Restless
 
 namespace
 {
@@ -213,6 +214,7 @@ namespace
 		int32 StaffStruck = 0;
 		TArray<FString> ClaimedFaces;
 		TArray<int32> AuditParts;
+		FS47RestlessCard Restless; // S5 Restless: last night's thief and a timecard read by a copy; missing = none
 	};
 	void ReadChain(const S47J::FObj& Card, const TArray<FString>& ClosedAccounts, FChainCard& Chain)
 	{
@@ -234,6 +236,7 @@ namespace
 		const TArray<double> Parts = S47J::Nums(Card, TEXT("auditRecord"));
 		if (Parts.Num() == 5 && Chain.AuditMarks >= 0)
 			for (const double Part : Parts) Chain.AuditParts.Add(FMath::Clamp(int32(Part), 0, 1000));
+		FS47MidnightRestless::ReadCard(Card, Chain.Restless); // S5 Restless
 	}
 
 	// G-12: a lost night stamps only its attempt number on the card on disk. Everything else stays as the last signature left it
@@ -346,6 +349,7 @@ bool FS47MidnightShift::WriteProgress(int32 NextNight)
 	if(CopiesShotAudited>0) S47J::Set(Card,TEXT("copiesShotAudited"),CopiesShotAudited);
 	if(StaffStruck>0) S47J::Set(Card,TEXT("staffStruck"),StaffStruck);
 	if(!ClaimedFaces.IsEmpty()) S47J::Set(Card,TEXT("claimedAccounts"),ClaimedFaces);
+	FS47MidnightRestless::WriteCard(Card,FS47MidnightRestless::Signed()); // S5 Restless: written only when something is carried
 	if(ContractEnd!=EContractEnd::None)
 	{
 		S47J::Set(Card,TEXT("contractEnd"),FString(ContractEnd==EContractEnd::Clean ? TEXT("clean") : TEXT("taken")));
@@ -372,6 +376,7 @@ void FS47MidnightShift::Begin()
 	DeathNotices = Chain.DeathNotices; WatcherStep = Chain.WatcherStep; HealthCapAtClockIn = Chain.HealthCap;
 	Attempt = Chain.Attempt; WrongReliefs = Chain.WrongReliefs; CopiesShot = Chain.CopiesShot;
 	CopiesShotAudited = Chain.CopiesShotAudited; StaffStruck = Chain.StaffStruck; ClaimedFaces = Chain.ClaimedFaces;
+	FS47MidnightRestless::Signed() = Chain.Restless; // S5 Restless
 	bRetriedNight = false;
 	ContractEnd = Chain.ContractEnd == TEXT("clean") ? EContractEnd::Clean : Chain.ContractEnd == TEXT("taken") ? EContractEnd::Taken : EContractEnd::None;
 	FinaleMarks = ContractEnd != EContractEnd::None ? Chain.AuditMarks : -1;
@@ -809,6 +814,7 @@ void FS47MidnightShift::NextVisit()
 		? FString(TEXT("First shift? I left my fuel card on the black reader by your till. Slide it through."))
 		: Counter->Greeting());
 	Station->Arrive(Counter->ObservedAppearance(), Counter->ObservedTagIndex(), Counter->MapPacket(), Counter->ShelfRequest());
+	Station->RestlessVisit(Counter->CurrentIsCopy()); // S5 Restless
 	SetStage(EStage::Serving, 22 * 60 + 62 * Counter->Completed());
 }
 
@@ -1717,6 +1723,7 @@ void FS47MidnightShift::Finish(bool Caught)
 		// The pistol credit counts only copies stopped once the audit is announced; the old total stays for old cards.
 		if (Night >= FS47MidnightStation::PistolCreditFromNight) CopiesShotAudited += Counter->AliensStopped();
 		StaffStruck += Station->StaffStruckTonight() ? 1 : 0;
+		if (FS47MidnightRestless::On()) FS47MidnightRestless::Signed() = Station->RestlessSigned(); // S5 Restless: with the signature only
 		for (const FString& Account : DeathNotices) if (!ClaimedFaces.Contains(Account) && ClaimedFaces.Num() < 8) ClaimedFaces.Add(Account);
 		if (Station->StaffStruckTonight())
 			UE_LOG(LogTemp, Display, TEXT("S47 Midnight: staff struck night=%d staffStruck=%d marks=%d"), Night, StaffStruck, DeskMarks(false));
@@ -1922,6 +1929,7 @@ void FS47MidnightShift::StartNewContract()
 	WrongReliefs = CopiesShot = 0;
 	CopiesShotAudited = StaffStruck = 0;
 	ClaimedFaces.Reset();
+	FS47MidnightRestless::Signed() = FS47RestlessCard(); // S5 Restless
 	bRetriedNight = false;
 	ContractEnd = EContractEnd::None;
 	FinaleMarks = -1;
@@ -2042,6 +2050,8 @@ void FS47MidnightShift::Step(double Dt)
 	}
 	const bool bArriving = Stage==EStage::Serving && !Station->AtCounter();
 	if (Stage != EStage::Report) Station->Step(Dt);
+	// S5 Restless: a local kept waiting past the limit walks out; the visit closes as a lost sale, never a refusal.
+	if (Stage == EStage::Serving && Station->RestlessWalkoutDue() && Counter->MarkWalkOut()) ResolveVisit(ES47MidnightAction::Refuse);
 	if (Stage == EStage::Serving && Station->AtCounter())
 	{
 		Station->ShowBasket(*Counter);

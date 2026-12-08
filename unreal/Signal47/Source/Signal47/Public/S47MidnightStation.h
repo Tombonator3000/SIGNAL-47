@@ -19,6 +19,7 @@ enum class ES47CountyReply : uint8 { Unanswered, Pickup, Watch };
 
 // The bonus clerk's world at the actual Caliche gas station. Coordinates use web metres, y up.
 struct FS47MidnightReview;
+struct FS47RestlessCard; // S5 Restless
 
 class FS47MidnightStation
 {
@@ -248,6 +249,16 @@ public:
 	int32 AisleLossCents() const;
 #if !UE_BUILD_SHIPPING
 	void ProbeAisleVisitor(bool LetPass,double Dt,int32 NetTill);
+#endif
+	// S5 Restless (s47.caliche.Restless, S47MidnightRestless.h): the shift says whether tonight's new customer is a copy; a local kept
+	// waiting too long is due to walk out (the shift closes the ticket); the card to sign for the next night.
+	void RestlessVisit(bool bCopy);
+	bool RestlessWalkoutDue() const;
+	FS47RestlessCard RestlessSigned() const;
+#if !UE_BUILD_SHIPPING
+	// The restless route: clerk in the receiving area while customers wait. 0 running, 1 passed (Line), -1 failed (Line), 2 a copy has roamed
+	// and the route should close its ticket.
+	int32 ProbeRestlessForTest(double Dt,FString& Line);
 #endif
 	void ShowBasket(FS47MidnightCounter& Counter);
 	int32 ProductSlotInReach() const;
