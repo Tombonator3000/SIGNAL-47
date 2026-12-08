@@ -15,6 +15,11 @@
 #include "Widgets/Layout/SScaleBox.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/StrongObjectPtr.h"
+#include "HAL/IConsoleManager.h"
+
+static TAutoConsoleVariable<int32> CVarS47RearCamOutside(TEXT("s47.caliche.RearCamOutside"),1,
+	TEXT("D319: CAM 02 (rear door) outside on the rear wall looking at the receiving door, its landing and the yard light (1), or inside the stockroom on the shut door as before (0)."));
+bool S47MidnightWatch::RearCamOutside() { return CVarS47RearCamOutside.GetValueOnGameThread()!=0; }
 
 namespace
 {
@@ -92,7 +97,7 @@ namespace
 			if(auto* Sensor=Capture.Get())
 			{
 				Channel=Index;
-				const auto& Camera=Cameras[Index];
+				const auto& Camera=S47MidnightWatch::Camera(Index);
 				Sensor->SetWorldLocationAndRotation(S47Three::ToUE(Camera.Mount),S47Three::DirToUE(Camera.Aim-Camera.Mount).Rotation());
 				Sensor->bCameraCutThisFrame=true;
 				Sensor->CaptureScene();
@@ -131,7 +136,7 @@ void FS47MidnightShift::OpenStationWatch()
 	const auto Seen=[Weak](int32 Channel)
 	{
 		if(auto Shift=Weak.Pin(); Shift && Channel>=0 && Channel<UE_ARRAY_COUNT(Cameras))
-			Shift->Station->WatchCameraFrame(Cameras[Channel].Mount,Cameras[Channel].Aim,78.);
+			Shift->Station->WatchCameraFrame(S47MidnightWatch::Camera(Channel).Mount,S47MidnightWatch::Camera(Channel).Aim,78.);
 	};
 	const auto Page=SNew(SStationWatch).Game(M).OnReturn(Return).OnFrame(Seen);
 	Screen->SetScreen(Page,Page,true,Return);

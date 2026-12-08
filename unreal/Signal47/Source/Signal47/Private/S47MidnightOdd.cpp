@@ -1080,9 +1080,11 @@ void FS47MidnightOdd::ProbeForTest(const FProbe& P)
 			ProbeStage = 3; ProbeMark = Now;
 			return;
 		}
-		// The hairy one: on the rear-door camera, then the container, then a shot at it.
+		// The hairy one: on the rear-door camera, then the container, then a shot at it. With s47.caliche.RearCamOutside 0 CAM 02 is
+		// inside on the shut door and can never show the yard: the camera step is skipped, the container still follows.
+		if (!S47MidnightWatch::RearCamOutside()) { Look(P.Till, AwayEast); ProbeStage = 3; ProbeMark = Now; return; }
 		{
-			const auto& Rear = S47MidnightWatch::Cameras[1];
+			const auto& Rear = S47MidnightWatch::Camera(1);
 			CameraFrame(Rear.Mount, Rear.Aim, 78.);
 			if (!bSeenOnCamera) { if (Now - ProbeMark > 10.) End(false, TEXT("not on the rear camera")); return; }
 			Look(P.Till, AwayEast);
@@ -1155,8 +1157,8 @@ void FS47MidnightOdd::ProbeForTest(const FProbe& P)
 			if (PilesLeft > 0 || CleanupCents() != 0) { End(false, TEXT("bags still on the ground")); return; }
 			if (!SpookPending()) { End(false, TEXT("the shot did not spook the next local")); return; }
 			const TArray<FString> Lines = ReportLines();
-			End(true, FString::Printf(TEXT("night %d hairy on the rear camera, container knocked open, %s, %d bags picked up, next local spooked; report \"%s\""),
-				Night, bShotAt ? TEXT("shot at and gone") : TEXT("gone before the shot"), S47MidnightOdd::SpillPiles, *FString::Join(Lines, TEXT(" / "))));
+			End(true, FString::Printf(TEXT("night %d hairy %s, container knocked open, %s, %d bags picked up, next local spooked; report \"%s\""),
+				Night, bSeenOnCamera ? TEXT("on the rear camera") : TEXT("(rear camera inside, s47.caliche.RearCamOutside 0)"), bShotAt ? TEXT("shot at and gone") : TEXT("gone before the shot"), S47MidnightOdd::SpillPiles, *FString::Join(Lines, TEXT(" / "))));
 			return;
 		}
 	default: return;

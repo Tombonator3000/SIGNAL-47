@@ -953,8 +953,9 @@ void FS47MidnightBackrooms::Start(US47Main* Owner)
 		UE_LOG(LogTemp,Error,TEXT("Caliche rear: station portal mesh missing or incompatible"));
 		return;
 	}
-	for(const auto& Camera:S47MidnightWatch::Cameras)
+	for(int32 CamI=0;CamI<S47MidnightWatch::CameraCount;++CamI)
 	{
+		const auto& Camera=S47MidnightWatch::Camera(CamI); // s47.caliche.RearCamOutside: the housing where CAM 02 is
 		const FVector Direction=(Camera.Aim-Camera.Mount).GetSafeNormal();
 		const FRotator Rotation=S47Three::DirToUE(Direction).Rotation();
 		Box(Camera.Mount-Direction*.24+FVector(0,.14,0),{.05,.27,.05},TEXT("Galv"));
