@@ -133,6 +133,8 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
      S47CalicheLift::EObject::ShopKit, TEXT("Gas station shop kit: modelled."), TEXT("Gas station shop kit: the station's own.") },
    { TEXT("Gas models ice box"), TEXT("Gas station ice box: on / off"), TEXT("an outdoor ice box on the shop's front wall by the night window, its doors opened with a use, or none as before (s47.look.GasModels.IceBox 1/0); nothing saved"),
      S47CalicheLift::EObject::IceBox, TEXT("Gas station ice box: standing by the night window."), TEXT("Gas station ice box: none, as before.") },
+   { TEXT("Gas models bay kit"), TEXT("Gas station bay kit: on / off"), TEXT("the service bay's modelled drums, pump, caddy, tyre rack, balancer, jack stands, creeper and pegboard tools, with the EastWing bench, pegboards, tool chest, tyre stack, jack, compressor and hose reel, or the station's own bench, boards, chest, tyres and drum (s47.look.GasModels.BayKit 1/0; on the stripped station only); nothing saved"),
+     S47CalicheLift::EObject::BayKit, TEXT("Gas station bay kit: modelled."), TEXT("Gas station bay kit: the station's own.") },
   };
   for (const FGasModel& G : GasModels)
    E.AddFreeform(G.Label, G.Title, G.Note, [this, &G]

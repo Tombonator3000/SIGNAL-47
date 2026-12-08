@@ -40,8 +40,10 @@ namespace S47CalicheLift
 	// (the forecourt's soda box, SM_CalicheOld_SodaMachine), ShopKit (the shop's extinguisher, FIRE sign and mop bucket by the stair,
 	// SM_CalicheOld_ShopKit) are baked as wave 2's (each only where its own old part is imported); IceBox is new (no old part: at 0 there
 	// is no ice box, as before), placed on every station. The staff room's lockers and clock and the janitor closet are code cubes:
-	// S47MidnightDressing's .Lockers, .TimeClock and .Janitor swap those.
-	enum class EObject : uint8 { Checkout, Counter, Gondola, Cooler, Tubes, YardBin, Canopy, Doors, Goods, Pumps, CarLift, SodaMachine, ShopKit, IceBox, Count };
+	// S47MidnightDressing's .Lockers, .TimeClock and .Janitor swap those. BayKit (the service bay's loose kit: drums, pump, caddy, rack of
+	// tyres, balancer, jack stands, creeper, the pegboards' dress, and the EastWing bench, pegboards, tool chest, compressor and the rest
+	// in place of the station's bench, boards, chest, tyres and drum, SM_CalicheOld_BayKit) is baked as the three above.
+	enum class EObject : uint8 { Checkout, Counter, Gondola, Cooler, Tubes, YardBin, Canopy, Doors, Goods, Pumps, CarLift, SodaMachine, ShopKit, IceBox, BayKit, Count };
 
 	/** The switch's suffix (s47.look.GasModels.<Name>), the config's file name (Config/Props/caliche_lift/<Config>.json), the uasset folder. */
 	const TCHAR* Name(EObject O);

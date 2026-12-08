@@ -1,0 +1,13 @@
+bay_kit (Caliche Night Shift, verkstedets loese utstyr)
+
+All geometri, alle teksturer og alle trykk er laget av prosjektets egen agent 8. desember 2026
+med skriptene i denne mappa (bay_geo.py, bay_labels.py, build_bay_kit.py). Eget arbeid, ingen tredjepartskilder:
+ingen modeller, teksturer eller fotografier utenfra, ingenting fra andre spill og ingenting fra kjoepte biblioteker.
+
+Merkenavnene i trykkene er oppdiktet: ARROYO (motorolje), TRES PIEDRAS (girolje), ROTO-FLO (fatpumpe),
+BASIN & RANGE EQUIPMENT (spilloljevogn), CIMARRON HIGHWAY KING (dekk), TRU-SPIN / LLANO TOOL WORKS (balanserer),
+ZIA BELT & HOSE (kileremmer), SANGRE (pakninger).
+
+Skrift i trykkene: URW Nimbus Sans Bold og Nimbus Sans Narrow Bold
+(/usr/share/fonts/opentype/urw-base35, AGPL v3 med fontunntak: innbakt bruk i bilder er tillatt).
+Fontfilene foelger ikke med leveransen.

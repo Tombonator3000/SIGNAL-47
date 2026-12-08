@@ -58,6 +58,7 @@ namespace S47CalicheLiftLocal
 		{ TEXT("SodaMachine"), TEXT("soda_machine"), TEXT("SodaMachine"), true, true },
 		{ TEXT("ShopKit"), TEXT("janitor_kit"), TEXT("JanitorKit"), true, true },
 		{ TEXT("IceBox"), TEXT("ice_box"), TEXT("IceBox"), false, false, true },
+		{ TEXT("BayKit"), TEXT("bay_kit"), TEXT("BayKit"), true, true },
 	};
 	const FRow& RowOf(EObject O) { return Rows[FMath::Clamp(int32(O), 0, NumObjects - 1)]; }
 
@@ -89,6 +90,8 @@ namespace S47CalicheLiftLocal
 		TEXT("MODELS5 (times s47.look.GasModels), every mode: the shop's extinguisher on its bracket, the FIRE EXTINGUISHER sign and the mop bucket with wringer by the stair modelled, the bucket's water tinted by Night Shift's mop water; live; 0: the station's own (SM_CalicheOld_ShopKit). Needs the wave-5 strip pass and the import."));
 	TAutoConsoleVariable<float> CvIceBox(TEXT("s47.look.GasModels.IceBox"), 1.f,
 		TEXT("MODELS5 (times s47.look.GasModels), every mode: an outdoor ice box (BLUE NORTHER) on the shop's front wall between the stair and the night window, its doors opened by a use; live; 0: no ice box, as before. Needs the import."));
+	TAutoConsoleVariable<float> CvBayKit(TEXT("s47.look.GasModels.BayKit"), 1.f,
+		TEXT("MODELS5 (times s47.look.GasModels), every mode: the service bay's loose kit modelled (two oil drums with pump and rag, drain pan, oil caddy, rags bin, tyre rack with tyres, wheel balancer, jack stands, creeper, the pegboards' tools and belts) and the EastWing bench, three pegboards, wall tools, tool chest, tyre stack, floor jack, compressor and hose reel in place of the station's own bench, boards, chest, tyres, drum and compressor; live; 0: the station's own (SM_CalicheOld_BayKit). Needs the wave-5 strip pass and the import."));
 	TAutoConsoleVariable<float>& SwitchOf(EObject O)
 	{
 		switch (O)
@@ -107,6 +110,7 @@ namespace S47CalicheLiftLocal
 		case EObject::SodaMachine: return CvSodaMachine;
 		case EObject::ShopKit: return CvShopKit;
 		case EObject::IceBox: return CvIceBox;
+		case EObject::BayKit: return CvBayKit;
 		case EObject::Count: break;
 		}
 		return CvCheckout;
@@ -179,11 +183,16 @@ namespace S47CalicheLiftLocal
 		// wave 2: what the part is beyond a placed mesh
 		// MODELS5: the car lift's moving parts (carriage and ram follow the raise, arm and its extension swing to the car's points: Index
 		// the arm 0..3 AE, AW, BW, BE), the soda machine's lit panel, the bucket's water, the ice box's doors (Index 0 left, 1 right)
-		enum class ERole : uint8 { Mesh, NeedOnly, FrontLeaf, CanopyLamp, Hose, AwningStrip, LiftCarriage, LiftRam, LiftArm, LiftArmExt, SodaPanel, MopWater, IceDoor };
+		enum class ERole : uint8 { Mesh, NeedOnly, FrontLeaf, CanopyLamp, Hose, AwningStrip, LiftCarriage, LiftRam, LiftArm, LiftArmExt, SodaPanel, MopWater, IceDoor,
+			// BayKit: an EastWing model placed by its bounds against a wall (Index: 0 free floor, 1 west wall, 2 north, 3 east, 4 on a pegboard's
+			// front), and a modelled piece that hangs on a pegboard's face (moved onto the face as measured)
+			EastWing, PegHung };
 		ERole Role = ERole::Mesh;
 		bool bRegular = false;  // Pumps: the REGULAR pump's (not placed on a _NoRegularPump station)
 		int32 HoseSide = 0;     // Pumps: the REGULAR pump's stowed hose or nozzle on this side (+1 east, -1 west)
-		int32 Index = 0;        // MODELS5: the car lift's arm (0 AE, 1 AW, 2 BW, 3 BE), the ice box's door (0 L, 1 R)
+		int32 Index = 0;        // MODELS5: the car lift's arm (0 AE, 1 AW, 2 BW, 3 BE), the ice box's door (0 L, 1 R), BayKit's wall
+		bool bBlock = false;    // MODELS5 BayKit: a walk block (Block, three X and Z) while the lift shows
+		FBox2D Block = FBox2D(ForceInit);
 		TArray<TPair<FName, FString>> Materials; // slot -> material asset path (the DIESEL dispenser)
 	};
 	FTransform Placed(const FVector& Three, double YawUE, const FVector& Scale = FVector::OneVector)
@@ -458,6 +467,76 @@ namespace S47CalicheLiftLocal
 			}
 			break;
 		}
+		case EObject::BayKit:
+		{
+			// bay_kit.json placement[]: each piece by its pivot (three_m x and z, three_y) and yaw, its children by their Unreal-local offsets
+			// (the rag on drum B turned 20 degrees), its walk block from collision (a box w x d turned by the yaw, or a cylinder); the two
+			// pegboard pieces and their tools hang on a board's face (PegHung). Then the EastWing models the modeller did not make again
+			// (skipped_existing_models), placed by their own bounds against the walls at runtime (FitBayKit).
+			const double Bay = Num(J, TEXT("bay_floor_y"), 6.158);
+			TFunction<void(const TSharedPtr<FJsonObject>&, const FTransform&, FPlace::ERole)> Children;
+			Children = [&](const TSharedPtr<FJsonObject>& Parent, const FTransform& ParentWorld, FPlace::ERole Role)
+			{
+				for (const TSharedPtr<FJsonObject>& C : Objs(Parent, TEXT("children")))
+				{
+					FVector Off;
+					if (!Vec(C, TEXT("offset_ue_local_cm"), Off)) continue;
+					const FString Mesh = Str(C, TEXT("mesh"));
+					const FTransform W = FTransform(FRotator(0, Mesh.EndsWith(TEXT("ShopRag")) ? 20.0 : 0.0, 0), Off) * ParentWorld;
+					Add(Mesh, Mesh.RightChop(15), S47Three::ToThree(W.GetLocation()), W, false).Role = Role;
+					Children(C, W, Role);
+				}
+			};
+			for (const TSharedPtr<FJsonObject>& Pl : Objs(J, TEXT("placement")))
+			{
+				const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+				double X = 0, Z = 0;
+				if (!Pl->TryGetArrayField(TEXT("three_m"), A) || !A || A->Num() != 3 || !(*A)[0]->TryGetNumber(X) || !(*A)[2]->TryGetNumber(Z)) continue;
+				const FString Mesh = Str(Pl, TEXT("mesh"));
+				const double Yaw = Num(Pl, TEXT("yaw_ue"), 0);
+				const FVector At(X, Num(Pl, TEXT("three_y"), Bay), Z);
+				const FPlace::ERole Role = Mesh.Contains(TEXT("BayPeg")) ? FPlace::ERole::PegHung : FPlace::ERole::Mesh;
+				FPlace& P = Add(Mesh, Mesh.RightChop(15), At, Placed(At, Yaw), false);
+				P.Role = Role;
+				const TSharedPtr<FJsonObject> Col = Obj(Pl, TEXT("collision"));
+				double Box[3], R = Num(Col, TEXT("cylinder_r_m"), 0);
+				if (Nums(Col, TEXT("box_m"), 3, Box)) R = 0, P.bBlock = true;
+				if (R > 0) P.bBlock = true;
+				if (P.bBlock)
+				{
+					// (the box turned by the yaw: Unreal yaw turns local X toward three +Z)
+					const double C = FMath::Abs(FMath::Cos(FMath::DegreesToRadians(Yaw))), S = FMath::Abs(FMath::Sin(FMath::DegreesToRadians(Yaw)));
+					const double HX = R > 0 ? R : (Box[0] * C + Box[1] * S) * .5, HZ = R > 0 ? R : (Box[0] * S + Box[1] * C) * .5;
+					P.Block = FBox2D(FVector2D(X - HX, Z - HZ), FVector2D(X + HX, Z + HZ));
+				}
+				const FTransform W = P.World;
+				Children(Pl, W, Role);
+			}
+			// the EastWing models (full paths; each optional: a copy without one simply has no such piece). Where: the modeller's list, with
+			// the compressor and its hose reel moved to the east wall north of the gate (between the drain pan and the bay's extinguisher:
+			// the north wall between the locker bank and the oil caddy is 0.55 m) and the floor jack out on the open floor north-west of
+			// the lift's south column (the tyre rack's corner took its spot)
+			struct FEw { const TCHAR* Path; double X, Up, Z, Yaw; int32 Wall; bool bBlock; };
+			const FEw Ew[] = {
+				{ TEXT("/Game/EastWing/Props/Extras/SM_EW_MechanicBench"), 7973.6, 0.0, 2079.90, -90.0, 1, true },
+				{ TEXT("/Game/EastWing/Props/Workshop/SM_EW_Pegboard"), 7973.2, 1.05, 2079.48, -90.0, 1, false },
+				{ TEXT("/Game/EastWing/Props/Workshop/SM_EW_Pegboard"), 7973.2, 1.05, 2080.70, -90.0, 1, false },
+				{ TEXT("/Game/EastWing/Props/Workshop/SM_EW_Pegboard"), 7973.2, 1.05, 2081.92, -90.0, 1, false },
+				{ TEXT("/Game/EastWing/Props/Workshop/SM_EW_WallTools"), 7973.2, 1.25, 2081.92, -90.0, 4, false },
+				{ TEXT("/Game/EastWing/Props/Workshop/SM_EW_RedToolChest"), 7973.47, 0.0, 2083.40, -90.0, 1, true },
+				{ TEXT("/Game/EastWing/Props/Workshop/SM_EW_TyreStack"), 7973.65, 0.0, 2086.55, -90.0, 1, true },
+				{ TEXT("/Game/EastWing/Props/Extras/SM_EW_FloorJack"), 7976.45, 0.0, 2086.35, 180.0, 0, true },
+				{ TEXT("/Game/EastWing/Props/Extras/SM_EW_AirCompressor"), 7982.0, 0.0, 2085.95, 90.0, 3, true },
+				{ TEXT("/Game/EastWing/Props/Extras/SM_EW_HoseReel"), 7982.2, 1.50, 2085.95, 90.0, 3, false },
+			};
+			for (const FEw& E : Ew)
+			{
+				const FVector At(E.X, Bay + E.Up, E.Z);
+				FPlace& P = Add(E.Path, FPaths::GetBaseFilename(E.Path), At, Placed(At, E.Yaw), false);
+				P.Role = FPlace::ERole::EastWing; P.Index = E.Wall; P.bBlock = E.bBlock;
+			}
+			break;
+		}
 		case EObject::Checkout:
 		case EObject::YardBin:
 		case EObject::Count:
@@ -489,7 +568,7 @@ namespace S47CalicheLiftLocal
 		else A.Missing.Add(Path);
 		return M;
 	}
-	FString MeshPath(EObject O, const FString& MeshName) { return FString::Printf(TEXT("%s/%s/%s"), LiftRoot, RowOf(O).Folder, *MeshName); }
+	FString MeshPath(EObject O, const FString& MeshName) { return MeshName.StartsWith(TEXT("/Game/")) ? MeshName : FString::Printf(TEXT("%s/%s/%s"), LiftRoot, RowOf(O).Folder, *MeshName); }
 	FString OldPartName(EObject O) { return FString(TEXT("SM_CalicheOld_")) + RowOf(O).Name; }
 	FString OldPartPath(EObject O) { return FString::Printf(TEXT("%s/Old/%s"), LiftRoot, *OldPartName(O)); }
 
@@ -522,6 +601,8 @@ namespace S47CalicheLiftLocal
 		FTransform World = FTransform::Identity;
 		FVector Three = FVector::ZeroVector;
 		int32 Index = 0;
+		bool bBlock = false; // BayKit: a walk block while shown (Block, three X and Z; an EastWing model's from its fitted bounds)
+		FBox2D Block = FBox2D(ForceInit);
 	};
 	// an old part (SM_CalicheOld_<Name>; Pumps has a second, SM_CalicheOld_PumpRegular, on a station that has the REGULAR pump)
 	struct FOld
@@ -542,6 +623,9 @@ namespace S47CalicheLiftLocal
 		bool bLiftOk = false;
 		bool bOldMissing = false;
 		int8 GlowShared = -1; // Canopy: whether the lenses took gasCanopyTubes' glow last frame (-1: not yet; said when it changes)
+		// MODELS5: the walk blocks the lift adds while it shows (IceBox, BayKit), in the web's road area
+		TArray<FS47Rect> Rects;
+		bool bRectsOn = false;
 	};
 
 	struct FState
@@ -562,9 +646,8 @@ namespace S47CalicheLiftLocal
 		S47CalicheLift::FCarFit CarFit;
 		float MopDirt = 0.f, MopDirtApplied = -1.f;
 		float IceOpen[2] = { 0.f, 0.f }, IceWant[2] = { 0.f, 0.f }, IceApplied[2] = { -1.f, -1.f };
-		bool bIceRect = false;
 		float PanelApplied = -1.f;
-		TWeakObjectPtr<AS47Web> IceWeb;
+		TWeakObjectPtr<AS47Web> IceWeb; // (the web the lift's walk blocks go into: the ice box's, the bay kit's)
 	};
 	FState& State() { static FState S; return S; }
 
@@ -657,11 +740,13 @@ namespace S47CalicheLiftLocal
 	}
 
 	void ClearCar();
-	void IceRect(bool bOn);
+	void WalkRects(FBaked& B, bool bOn);
+	FS47Rect LiftRect(const FBox2D& Box, const FString& Id);
+	void FitBayKit(FBaked& B);
 	void ClearBaked(EObject O, FBaked& B)
 	{
 		if (O == EObject::CarLift) ClearCar();
-		if (O == EObject::IceBox) IceRect(false);
+		WalkRects(B, false); B.Rects.Reset();
 		if (B.Shown == 1) RestoreProps(O);
 		for (const FPart& P : B.Parts) if (UStaticMeshComponent* C = P.C.Get()) C->DestroyComponent();
 		for (const FOld& Old : B.Olds) if (UStaticMeshComponent* C = Old.C.Get()) C->DestroyComponent();
@@ -729,7 +814,7 @@ namespace S47CalicheLiftLocal
 		auto ShouldPlace = [bNoRegular](const FPlace& P) { return P.Role != FPlace::ERole::NeedOnly && !(P.bRegular && bNoRegular); };
 		// the lift, all or nothing
 		TArray<FString> Missing;
-		for (const FPlace& P : B.Places) if (!LoadMesh(MeshPath(O, P.Mesh))) Missing.AddUnique(P.Mesh);
+		for (const FPlace& P : B.Places) if (P.Role != FPlace::ERole::EastWing && !LoadMesh(MeshPath(O, P.Mesh))) Missing.AddUnique(P.Mesh); // (MODELS5: an EastWing model is optional)
 		UStaticMeshComponent* Door = O == EObject::Doors ? AS47Props::PlacedMesh(FrontDoorId) : nullptr;
 		if (O == EObject::Doors && !Door) Missing.Add(TEXT("the gasDoor prop (not placed)"));
 		if (!Missing.IsEmpty())
@@ -741,7 +826,7 @@ namespace S47CalicheLiftLocal
 		int32 NMats = 0, NMatsMissing = 0;
 		for (const FPlace& P : B.Places)
 		{
-			if (!ShouldPlace(P)) continue;
+			if (!ShouldPlace(P) || !LoadMesh(MeshPath(O, P.Mesh))) continue;
 			UStaticMeshComponent* C = NewComponent(Owner, *(FString(TEXT("S47Lift")) + RowOf(O).Name), LoadMesh(MeshPath(O, P.Mesh)), P.World);
 			C->SetCastShadow(true);
 			if (P.bCollide) C->SetCollisionProfileName(Station->GetCollisionProfileName());
@@ -750,7 +835,7 @@ namespace S47CalicheLiftLocal
 			if (O == EObject::Cooler) TrackCoolerLit(C);
 			FPart& Part = B.Parts.AddDefaulted_GetRef();
 			Part.C = C; Part.Glass = P.Glass; Part.bCollide = P.bCollide; Part.Role = P.Role; Part.bRegular = P.bRegular; Part.HoseSide = P.HoseSide;
-			Part.World = P.World; Part.Three = P.Three; Part.Index = P.Index;
+			Part.World = P.World; Part.Three = P.Three; Part.Index = P.Index; Part.bBlock = P.bBlock; Part.Block = P.Block;
 			// MODELS5: the soda machine's panel and the bucket's water as instances the code drives (SyncBaked)
 			if (P.Role == FPlace::ERole::SodaPanel || P.Role == FPlace::ERole::MopWater)
 			{
@@ -809,6 +894,9 @@ namespace S47CalicheLiftLocal
 						FPart& Part = B.Parts.AddDefaulted_GetRef();
 						Part.C = C; Part.Role = FPlace::ERole::AwningStrip; Part.Glass = bLens ? TEXT("M_TubeLens") : TEXT("M_TubeBody");
 					}
+		// MODELS5: the ice box's walk block; the bay kit's fit against its walls, its boards' measured face and its blocks
+		if (O == EObject::IceBox) B.Rects.Add(LiftRect(FBox2D(FVector2D(7983.00, 2068.315), FVector2D(7983.82, 2069.685)), TEXT("lift:icebox")));
+		if (O == EObject::BayKit) FitBayKit(B);
 		if (NMats + NMatsMissing > 0)
 			UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: %s: %d grade materials set by slot name, %d not imported (the REGULAR pair stays there)"), RowOf(O).Name, NMats, NMatsMissing);
 		B.bLiftOk = true;
@@ -848,7 +936,7 @@ namespace S47CalicheLiftLocal
 		if (O == EObject::Canopy && !bLift) RestoreProps(O);
 		// MODELS5: the car stands on the modelled lift only; the ice box's walk block only while it stands
 		if (O == EObject::CarLift && !bLift) ClearCar();
-		if (O == EObject::IceBox) IceRect(bLift);
+		WalkRects(B, bLift);
 		if (B.Shown != -1 || bLift)
 			UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: %s %s (s47.look.GasModels x .%s): %d lift parts %s, %s %s"), RowOf(O).Name,
 				bLift ? TEXT("on") : TEXT("off, the station's own faces"), RowOf(O).Name, B.Parts.Num(), bLift ? TEXT("shown") : TEXT("hidden"),
@@ -955,21 +1043,81 @@ namespace S47CalicheLiftLocal
 		S.Car.Reset();
 		S.CarApplied = { -1.0, -2 };
 	}
-	// The ice box's walk block while it shows (the web's own rectangles; its UCX stops the rest)
-	void IceRect(bool bOn)
+	// The lift's walk blocks (the ice box's, the bay kit's) while it shows: the web's own rectangles in the road area
+	void WalkRects(FBaked& B, bool bOn)
 	{
-		FState& S = State();
-		AS47Web* Web = S.IceWeb.Get();
-		if (!Web || S.bIceRect == bOn) return;
+		AS47Web* Web = State().IceWeb.Get();
+		if (!Web || B.Rects.IsEmpty() || B.bRectsOn == bOn) return;
 		TArray<FS47Rect>& Rects = Web->CollidersMutable(TEXT("road"));
-		Rects.RemoveAll([](const FS47Rect& R) { return R.Id == TEXT("lift:icebox"); });
-		if (bOn)
+		for (const FS47Rect& Mine : B.Rects) Rects.RemoveAll([&Mine](const FS47Rect& R) { return R.Id == Mine.Id; });
+		if (bOn) Rects.Append(B.Rects);
+		B.bRectsOn = bOn;
+	}
+	FS47Rect LiftRect(const FBox2D& Box, const FString& Id)
+	{
+		FS47Rect R;
+		R.MinX = Box.Min.X; R.MaxX = Box.Max.X; R.MinZ = Box.Min.Y; R.MaxZ = Box.Max.Y; R.Id = Id;
+		return R;
+	}
+	// MODELS5 BayKit: the EastWing models put against their walls by their own bounds (bottom on the bay floor or at its height, the
+	// footprint centred on the plan's point, the back on the wall plane: west X 7973.2, north Z 2087.78, east X 7982.4), the pegboards'
+	// front measured from the placed boards and the dress, its tools and the wall tools hung on it; the walk blocks from the placements'
+	// collision and the floor models' bounds
+	void FitBayKit(FBaked& B)
+	{
+		constexpr double WestX = 7973.2, NorthZ = 2087.78, EastX = 7982.4;
+		double Face = -1e9;
+		int32 NBoards = 0;
+		auto Fit = [](UStaticMeshComponent* C, const FPart& P, double WallFace)
 		{
-			FS47Rect R;
-			R.MinX = 7983.00; R.MaxX = 7983.82; R.MinZ = 2068.315; R.MaxZ = 2069.685; R.Id = TEXT("lift:icebox");
-			Rects.Add(R);
+			const FBox Bx = C->Bounds.GetBox(); // (Unreal cm; X three X, Y three Z, Z up)
+			const FVector Want = S47Three::ToUE(P.Three);
+			FVector Move(Want.X - Bx.GetCenter().X, Want.Y - Bx.GetCenter().Y, Want.Z - Bx.Min.Z);
+			switch (P.Index)
+			{
+			case 1: Move.X = WestX * 100.0 - Bx.Min.X; break;
+			case 2: Move.Y = NorthZ * 100.0 - Bx.Max.Y; break;
+			case 3: Move.X = EastX * 100.0 - Bx.Max.X; break;
+			case 4: Move.X = WallFace * 100.0 - Bx.Min.X; break;
+			default: break;
+			}
+			C->SetWorldLocation(C->GetComponentLocation() + Move);
+			C->UpdateBounds();
+		};
+		for (FPart& P : B.Parts)
+			if (UStaticMeshComponent* C = P.C.Get(); C && P.Role == FPlace::ERole::EastWing && P.Index != 4)
+			{
+				Fit(C, P, 0.0);
+				if (C->GetStaticMesh() && C->GetStaticMesh()->GetName() == TEXT("SM_EW_Pegboard")) { Face = FMath::Max(Face, C->Bounds.GetBox().Max.X / 100.0); ++NBoards; }
+			}
+		if (NBoards == 0) Face = WestX + .012; // (no board: the modeller's assumed face, 7973.212)
+		int32 NHung = 0;
+		for (FPart& P : B.Parts)
+		{
+			UStaticMeshComponent* C = P.C.Get();
+			if (!C) continue;
+			if (P.Role == FPlace::ERole::EastWing && P.Index == 4) Fit(C, P, Face);
+			if (P.Role == FPlace::ERole::PegHung)
+			{
+				// y = 0 of the dress is the board's face: the pivot's X onto the measured face (yaw -90: the local -Y is the wall side)
+				FVector L = C->GetComponentLocation();
+				const double Shift = Face * 100.0 - P.World.GetLocation().X;
+				L.X += Shift;
+				C->SetWorldLocation(L);
+				P.World.SetLocation(L);
+				++NHung;
+			}
 		}
-		S.bIceRect = bOn;
+		for (FPart& P : B.Parts)
+		{
+			UStaticMeshComponent* C = P.C.Get();
+			if (!C || !P.bBlock) continue;
+			FBox2D Box = P.Block;
+			if (P.Role == FPlace::ERole::EastWing) { const FBox Bx = C->Bounds.GetBox(); Box = FBox2D(FVector2D(Bx.Min.X, Bx.Min.Y) / 100.0, FVector2D(Bx.Max.X, Bx.Max.Y) / 100.0); }
+			B.Rects.Add(LiftRect(Box, FString::Printf(TEXT("lift:baykit:%d"), B.Rects.Num())));
+		}
+		UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: BayKit: %d EastWing pegboards, their front measured at x %.4f (%.1f cm off the wall; the modeller assumed 1.2 cm), %d pieces hung on it, %d walk blocks"),
+			NBoards, Face, (Face - WestX) * 100.0, NHung, B.Rects.Num());
 	}
 	const FVector IceAxis = FVector(-0.3796, 0.0, 0.9252).GetSafeNormal();
 	constexpr float IceFull = 105.f, IceSpeed = 170.f;
@@ -1997,7 +2145,9 @@ bool S47CalicheLift::SelfTest(TArray<FString>& Lines)
 		{ EObject::Canopy, 19, 3 }, { EObject::Doors, 2, 0 }, { EObject::Goods, 19, 0 }, { EObject::Pumps, 19, 3 },
 		// (wave 5: the lift's 17 parts, none colliding: the old lift's part keeps the station's; the soda machine and its flap; the shop
 		// kit's seven; the ice box's cabinet (colliding: no old part), two doors and its bags)
-		{ EObject::CarLift, 17, 0 }, { EObject::SodaMachine, 2, 0 }, { EObject::ShopKit, 7, 0 }, { EObject::IceBox, 4, 1 } };
+		{ EObject::CarLift, 17, 0 }, { EObject::SodaMachine, 2, 0 }, { EObject::ShopKit, 7, 0 }, { EObject::IceBox, 4, 1 },
+		// (the bay kit's 12 placements and their 9 children, and 10 EastWing models; walk blocks, not collision)
+		{ EObject::BayKit, 31, 0 } };
 	for (const auto& E : Expect)
 	{
 		if (!Has(E.O)) continue;
@@ -2015,7 +2165,7 @@ bool S47CalicheLift::SelfTest(TArray<FString>& Lines)
 			// (x 7960..7995, 4 to 10 m up, z 2040..2090: the forecourt, the canopy, the island)
 			bInShop &= IsWave2(E.O) || IsNew(E.O) ? P.Three.X > 7960.0 && P.Three.X < 7995.0 && P.Three.Y > 4.0 && P.Three.Y < 10.0 && P.Three.Z > 2040.0 && P.Three.Z < 2090.0
 				: P.Three.X > 7973.0 && P.Three.X < 7983.5 && P.Three.Y > 5.4 && P.Three.Y < 8.6 && P.Three.Z > 2066.0 && P.Three.Z < 2078.0;
-			bInShop &= P.Mesh.StartsWith(TEXT("SM_CalicheLift_"));
+			bInShop &= P.Mesh.StartsWith(TEXT("SM_CalicheLift_")) || (E.O == EObject::BayKit && P.Mesh.StartsWith(TEXT("/Game/EastWing/")));
 		}
 		Check(bRead && Places.Num() == E.Parts && NCollide == E.Collide && bInShop && (E.O != EObject::Tubes || NGlass == 26),
 			bRead ? FString::Printf(TEXT("%s.json: %d lift parts (expected %d), %d with collision (%d), %d lamps, all SM_CalicheLift_* inside the shop"), ConfigName(E.O), Places.Num(), E.Parts, NCollide, E.Collide, NGlass) : Error);
@@ -2289,6 +2439,33 @@ bool S47CalicheLift::SelfTest(TArray<FString>& Lines)
 		}
 		Check(Clear >= .5 && NDoors == 2 && bOut && IceFixtureBase > 200,
 			FString::Printf(TEXT("ice box: its block and doors' swing %.2f m clear of DoorOutside, the pest lane and the watcher's spot; both doors open out and away from each other; its fixtures (%d, %d) above the staff room's spots"), Clear, IceFixtureBase, IceFixtureBase + 1));
+	}
+	if (Has(EObject::BayKit))
+	{
+		// the bay kit (pure, bay_kit.json): its walk blocks inside the bay (X 7973.2..7982.4, Z 2078.22..2087.78) and clear of the marks the
+		// routes keep (Cover 7974.18/2085.51, the bell and first aid stand Z 2085.89 at x 7978.1, the breaker's 7981.55/2080.32, the gate's
+		// Bay mark, door 6's opening Z 2083.855..2085.105 by 0.3 m), and no two of the modelled pieces' blocks overlapping
+		TArray<SCL::FPlace> Places;
+		FString Error;
+		const bool bRead = SCL::ReadPlaces(EObject::BayKit, Places, Error);
+		int32 NBlocks = 0, NEw = 0, NHung = 0;
+		bool bInBay = true, bClear = true, bApart = true;
+		TArray<FBox2D> Boxes;
+		for (const SCL::FPlace& P : Places)
+		{
+			NEw += P.Role == SCL::FPlace::ERole::EastWing ? 1 : 0;
+			NHung += P.Role == SCL::FPlace::ERole::PegHung ? 1 : 0;
+			if (!P.bBlock || P.Role == SCL::FPlace::ERole::EastWing) continue;
+			++NBlocks;
+			bInBay &= P.Block.Min.X >= 7973.2 - .01 && P.Block.Max.X <= 7982.4 + .01 && P.Block.Min.Y >= 2078.22 && P.Block.Max.Y <= 2087.78 + .01;
+			for (const FVector2D& Mark : { FVector2D(7974.18, 2085.51), FVector2D(7978.1, 2085.89), FVector2D(7981.55, 2080.32) })
+				bClear &= FMath::Sqrt(P.Block.ComputeSquaredDistanceToPoint(Mark)) >= .25;
+			bClear &= !(P.Block.Min.X < 7973.2 + .3 && P.Block.Max.Y > 2083.855 && P.Block.Min.Y < 2085.105);
+			for (const FBox2D& O : Boxes) bApart &= !O.Intersect(P.Block) || (O.Overlap(P.Block).GetArea() < 1e-4);
+			Boxes.Add(P.Block);
+		}
+		Check(bRead && NBlocks == 8 && NEw == 10 && NHung == 3 && bInBay && bClear && bApart,
+			FString::Printf(TEXT("bay kit: %d walk blocks (8) inside the bay, clear of Cover, the bell and first-aid stand, the breaker and door 6, none overlapping; %d EastWing models (10), %d pieces hung on the boards (3)"), NBlocks, NEw, NHung));
 	}
 	if (Has(EObject::ShopKit))
 	{

@@ -1,0 +1,1847 @@
+{
+ "_comment": "bay_kit: verkstedets loese utstyr (boelge 5, 8. desember 2026). Maalene er lest fra bay_kit_report.json.",
+ "name": "bay_kit",
+ "cvar": "s47.look.GasModels.BayKit",
+ "master_cvar": "s47.look.GasModels",
+ "unreal_dir": "/Game/CalicheService/Lift/BayKit",
+ "source": "unreal/Signal47/Tools/calicheservice/lift/bay_kit/build_bay_kit.py",
+ "import_script": "unreal/Signal47/Tools/calicheservice/lift/bay_kit/import_bay_kit.py",
+ "out_dir": "~/scratch-bm/night-20261207/lift/bay_kit/out",
+ "units": "meter; FBX: 1 enhet = 1 m (FBX_SCALE_UNITS), forward -Y, up Z",
+ "axes": {
+  "blender": "x = hoeyre sett forfra, -y = front, z = opp",
+  "unreal_local": "(x, -y, z) i cm etter import_recipe.import_mesh: fronten er Unreal lokal +Y",
+  "yaw": "yaw_ue er FRotator(0, yaw, 0) i S47CalicheLift::Placed(). yaw 0: fronten mot tre +Z; yaw 180: fronten mot tre -Z (ut fra nordveggen); yaw -90: fronten mot tre +X (ut fra vestveggen), lokal +x mot tre -Z.",
+  "children": "offset_ue_local_cm er barnets pivot i forelderens lokale Unreal-akser; samme yaw som forelderen hvis ikke annet staar"
+ },
+ "bay_floor_y": 6.158,
+ "materials": {
+  "rows": "materials.json",
+  "size_px": 2048,
+  "sets": {
+   "M_CalicheLift_BayOil": {
+    "textures_prefix": "T_CalicheLift_BayOil",
+    "px_per_m": 520.0,
+    "meshes": [
+     "SM_CalicheLift_BayDrainPan",
+     "SM_CalicheLift_BayDrumA",
+     "SM_CalicheLift_BayDrumB",
+     "SM_CalicheLift_BayDrumPump",
+     "SM_CalicheLift_BayDrumPumpCrank",
+     "SM_CalicheLift_BayOilCaddy",
+     "SM_CalicheLift_BayOilCaddyFunnel",
+     "SM_CalicheLift_BayRagsBin",
+     "SM_CalicheLift_BayRagsBinLid",
+     "SM_CalicheLift_BayShopRag"
+    ],
+    "uv_overlap_fraction": 0.0,
+    "atlas_coverage": 0.521
+   },
+   "M_CalicheLift_BayTyre": {
+    "textures_prefix": "T_CalicheLift_BayTyre",
+    "px_per_m": 560.4,
+    "meshes": [
+     "SM_CalicheLift_BayBalancer",
+     "SM_CalicheLift_BayCreeper",
+     "SM_CalicheLift_BayJackStand",
+     "SM_CalicheLift_BayJackStandPost",
+     "SM_CalicheLift_BayTyre",
+     "SM_CalicheLift_BayTyreRack",
+     "SM_CalicheLift_BayTyreRackLoad"
+    ],
+    "uv_overlap_fraction": 0.0,
+    "atlas_coverage": 0.497
+   },
+   "M_CalicheLift_BayWall": {
+    "textures_prefix": "T_CalicheLift_BayWall",
+    "px_per_m": 1161.4,
+    "meshes": [
+     "SM_CalicheLift_BayPegBelts",
+     "SM_CalicheLift_BayPegDress",
+     "SM_CalicheLift_BayPegToolsSet",
+     "SM_CalicheLift_BayToolBallPeen",
+     "SM_CalicheLift_BayToolHacksaw",
+     "SM_CalicheLift_BayToolMallet",
+     "SM_CalicheLift_BayToolPliersGroove",
+     "SM_CalicheLift_BayToolPliersNeedle",
+     "SM_CalicheLift_BayToolPliersSlip",
+     "SM_CalicheLift_BayToolSnips",
+     "SM_CalicheLift_BayToolWrench"
+    ],
+    "uv_overlap_fraction": 0.0,
+    "atlas_coverage": 0.383
+   }
+  },
+  "note": "BC (sRGB, AO bakt inn), N (OpenGL), N_DX (det materials.json peker paa), R, M og AO. TyreRackLoad og PegToolsSet deler UV med Tyre og enkeltverktoeyene med vilje."
+ },
+ "meshes": {
+  "SM_CalicheLift_BayDrumA": {
+   "file": "SM_CalicheLift_BayDrumA.fbx",
+   "lod1_file": "SM_CalicheLift_BayDrumA_LOD1.fbx",
+   "lod_triangles": [
+    1704,
+    596
+   ],
+   "material": "M_CalicheLift_BayOil",
+   "material_slots": [
+    "M_CalicheLift_BayOil"
+   ],
+   "bounds_local_m": [
+    [
+     -0.294,
+     -0.294,
+     0.0
+    ],
+    [
+     0.294,
+     0.294,
+     0.88
+    ]
+   ],
+   "size_cm": [
+    58.8,
+    58.8,
+    88.0
+   ],
+   "bounds_ue_cm": [
+    [
+     -29.4,
+     -29.4,
+     0.0
+    ],
+    [
+     29.4,
+     29.4,
+     88.0
+    ]
+   ],
+   "px_per_m": 520.0,
+   "pivot": "gulvet, midt i fatet. Logoene vender mot lokal -y (Unreal +Y) og +y. Stort spuns foran.",
+   "moves": false
+  },
+  "SM_CalicheLift_BayDrumB": {
+   "file": "SM_CalicheLift_BayDrumB.fbx",
+   "lod1_file": "SM_CalicheLift_BayDrumB_LOD1.fbx",
+   "lod_triangles": [
+    1704,
+    596
+   ],
+   "material": "M_CalicheLift_BayOil",
+   "material_slots": [
+    "M_CalicheLift_BayOil"
+   ],
+   "bounds_local_m": [
+    [
+     -0.294,
+     -0.294,
+     0.0
+    ],
+    [
+     0.294,
+     0.294,
+     0.88
+    ]
+   ],
+   "size_cm": [
+    58.8,
+    58.8,
+    88.0
+   ],
+   "bounds_ue_cm": [
+    [
+     -29.4,
+     -29.4,
+     0.0
+    ],
+    [
+     29.4,
+     29.4,
+     88.0
+    ]
+   ],
+   "px_per_m": 520.0,
+   "pivot": "som DrumA",
+   "moves": false
+  },
+  "SM_CalicheLift_BayDrumPump": {
+   "file": "SM_CalicheLift_BayDrumPump.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    756
+   ],
+   "material": "M_CalicheLift_BayOil",
+   "material_slots": [
+    "M_CalicheLift_BayOil"
+   ],
+   "bounds_local_m": [
+    [
+     -0.033,
+     -0.283,
+     0.0
+    ],
+    [
+     0.04,
+     0.076,
+     0.3765
+    ]
+   ],
+   "size_cm": [
+    7.3,
+    35.9,
+    37.6
+   ],
+   "bounds_ue_cm": [
+    [
+     -3.3,
+     -7.6,
+     0.0
+    ],
+    [
+     4.0,
+     28.3,
+     37.65
+    ]
+   ],
+   "px_per_m": 520.0,
+   "pivot": "midt i det store spunset paa lokket (fatets pivot + (0, -0.19, 0.86) m i Blender). Tut mot -y, sveiv paa +x.",
+   "moves": false
+  },
+  "SM_CalicheLift_BayDrumPumpCrank": {
+   "file": "SM_CalicheLift_BayDrumPumpCrank.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    216
+   ],
+   "material": "M_CalicheLift_BayOil",
+   "material_slots": [
+    "M_CalicheLift_BayOil"
+   ],
+   "bounds_local_m": [
+    [
+     -0.0,
+     -0.0162,
+     -0.017
+    ],
+    [
+     0.126,
+     0.0162,
+     0.1655
+    ]
+   ],
+   "size_cm": [
+    12.6,
+    3.2,
+    18.2
+   ],
+   "bounds_ue_cm": [
+    [
+     -0.0,
+     -1.62,
+     -1.7
+    ],
+    [
+     12.6,
+     1.62,
+     16.55
+    ]
+   ],
+   "px_per_m": 520.0,
+   "pivot": "navet paa pumpehuset; dreies om lokal X (pumpas pivot + (0.04, 0, 0.262) m)",
+   "moves": "dreies om lokal X"
+  },
+  "SM_CalicheLift_BayDrainPan": {
+   "file": "SM_CalicheLift_BayDrainPan.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    676
+   ],
+   "material": "M_CalicheLift_BayOil",
+   "material_slots": [
+    "M_CalicheLift_BayOil"
+   ],
+   "bounds_local_m": [
+    [
+     -0.2758,
+     -0.262,
+     0.0
+    ],
+    [
+     0.2758,
+     0.247,
+     0.118
+    ]
+   ],
+   "size_cm": [
+    55.2,
+    50.9,
+    11.8
+   ],
+   "bounds_ue_cm": [
+    [
+     -27.58,
+     -24.7,
+     0.0
+    ],
+    [
+     27.58,
+     26.2,
+     11.8
+    ]
+   ],
+   "px_per_m": 520.0,
+   "pivot": "gulvet, midt i panna",
+   "moves": false
+  },
+  "SM_CalicheLift_BayOilCaddy": {
+   "file": "SM_CalicheLift_BayOilCaddy.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    1168
+   ],
+   "material": "M_CalicheLift_BayOil",
+   "material_slots": [
+    "M_CalicheLift_BayOil"
+   ],
+   "bounds_local_m": [
+    [
+     -0.1987,
+     -0.235,
+     0.0
+    ],
+    [
+     0.205,
+     0.2644,
+     0.8
+    ]
+   ],
+   "size_cm": [
+    40.4,
+    49.9,
+    80.0
+   ],
+   "bounds_ue_cm": [
+    [
+     -19.87,
+     -26.44,
+     0.0
+    ],
+    [
+     20.5,
+     23.5,
+     80.0
+    ]
+   ],
+   "px_per_m": 520.0,
+   "pivot": "gulvet, midt i tanken. Skiltet vender mot lokal -y.",
+   "moves": false
+  },
+  "SM_CalicheLift_BayOilCaddyFunnel": {
+   "file": "SM_CalicheLift_BayOilCaddyFunnel.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    452
+   ],
+   "material": "M_CalicheLift_BayOil",
+   "material_slots": [
+    "M_CalicheLift_BayOil"
+   ],
+   "bounds_local_m": [
+    [
+     -0.21,
+     -0.21,
+     0.005
+    ],
+    [
+     0.21,
+     0.21,
+     0.638
+    ]
+   ],
+   "size_cm": [
+    42.0,
+    42.0,
+    63.3
+   ],
+   "bounds_ue_cm": [
+    [
+     -21.0,
+     -21.0,
+     0.5
+    ],
+    [
+     21.0,
+     21.0,
+     63.8
+    ]
+   ],
+   "px_per_m": 520.0,
+   "pivot": "toppen av tanken (vognas pivot + (0, 0, 0.695)); loeftes langs Z, 0 til 45 cm",
+   "moves": "loeftes langs Z"
+  },
+  "SM_CalicheLift_BayRagsBin": {
+   "file": "SM_CalicheLift_BayRagsBin.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    990
+   ],
+   "material": "M_CalicheLift_BayOil",
+   "material_slots": [
+    "M_CalicheLift_BayOil"
+   ],
+   "bounds_local_m": [
+    [
+     -0.2095,
+     -0.275,
+     0.0
+    ],
+    [
+     0.2095,
+     0.201,
+     0.46
+    ]
+   ],
+   "size_cm": [
+    41.9,
+    47.6,
+    46.0
+   ],
+   "bounds_ue_cm": [
+    [
+     -20.95,
+     -20.1,
+     0.0
+    ],
+    [
+     20.95,
+     27.5,
+     46.0
+    ]
+   ],
+   "px_per_m": 520.0,
+   "pivot": "gulvet, midt i boksen. Pedal og tekst mot lokal -y, hengsel mot +y.",
+   "moves": false
+  },
+  "SM_CalicheLift_BayRagsBinLid": {
+   "file": "SM_CalicheLift_BayRagsBinLid.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    536
+   ],
+   "material": "M_CalicheLift_BayOil",
+   "material_slots": [
+    "M_CalicheLift_BayOil"
+   ],
+   "bounds_local_m": [
+    [
+     -0.191,
+     -0.377,
+     -0.012
+    ],
+    [
+     0.191,
+     0.01,
+     0.0808
+    ]
+   ],
+   "size_cm": [
+    38.2,
+    38.7,
+    9.3
+   ],
+   "bounds_ue_cm": [
+    [
+     -19.1,
+     -1.0,
+     -1.2
+    ],
+    [
+     19.1,
+     37.7,
+     8.08
+    ]
+   ],
+   "px_per_m": 520.0,
+   "pivot": "hengselaksen (lokal X) bak paa boksen: boksens pivot + (0.0, 0.186, 0.452) m. Aapnes ved aa dreie om X slik at forkanten loefter seg.",
+   "moves": "dreies om lokal X"
+  },
+  "SM_CalicheLift_BayShopRag": {
+   "file": "SM_CalicheLift_BayShopRag.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    264
+   ],
+   "material": "M_CalicheLift_BayOil",
+   "material_slots": [
+    "M_CalicheLift_BayOil"
+   ],
+   "bounds_local_m": [
+    [
+     -0.1916,
+     -0.16,
+     0.0015
+    ],
+    [
+     0.1919,
+     0.1596,
+     0.0324
+    ]
+   ],
+   "size_cm": [
+    38.4,
+    32.0,
+    3.1
+   ],
+   "bounds_ue_cm": [
+    [
+     -19.16,
+     -15.96,
+     0.15
+    ],
+    [
+     19.19,
+     16.0,
+     3.24
+    ]
+   ],
+   "px_per_m": 520.0,
+   "pivot": "underkant, midt i fillen (ligger flatt, ensidig)",
+   "moves": false
+  },
+  "SM_CalicheLift_BayTyreRack": {
+   "file": "SM_CalicheLift_BayTyreRack.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    1044
+   ],
+   "material": "M_CalicheLift_BayTyre",
+   "material_slots": [
+    "M_CalicheLift_BayTyre"
+   ],
+   "bounds_local_m": [
+    [
+     -0.785,
+     -0.275,
+     0.0
+    ],
+    [
+     0.785,
+     0.275,
+     1.8
+    ]
+   ],
+   "size_cm": [
+    157.0,
+    55.0,
+    180.0
+   ],
+   "bounds_ue_cm": [
+    [
+     -78.5,
+     -27.5,
+     0.0
+    ],
+    [
+     78.5,
+     27.5,
+     180.0
+    ]
+   ],
+   "px_per_m": 448.3,
+   "pivot": "gulvet, midt i stativet (1,57 x 0,55 m med fotplatene). Skiltet vender mot lokal -y.",
+   "moves": false
+  },
+  "SM_CalicheLift_BayTyre": {
+   "file": "SM_CalicheLift_BayTyre.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    1344
+   ],
+   "material": "M_CalicheLift_BayTyre",
+   "material_slots": [
+    "M_CalicheLift_BayTyre"
+   ],
+   "bounds_local_m": [
+    [
+     -0.104,
+     -0.33,
+     -0.33
+    ],
+    [
+     0.104,
+     0.33,
+     0.33
+    ]
+   ],
+   "size_cm": [
+    20.8,
+    66.0,
+    66.0
+   ],
+   "bounds_ue_cm": [
+    [
+     -10.4,
+     -33.0,
+     -33.0
+    ],
+    [
+     10.4,
+     33.0,
+     33.0
+    ]
+   ],
+   "px_per_m": 560.4,
+   "pivot": "dekkets senter, akse langs lokal X",
+   "moves": false
+  },
+  "SM_CalicheLift_BayBalancer": {
+   "file": "SM_CalicheLift_BayBalancer.fbx",
+   "lod1_file": "SM_CalicheLift_BayBalancer_LOD1.fbx",
+   "lod_triangles": [
+    2368,
+    828
+   ],
+   "material": "M_CalicheLift_BayTyre",
+   "material_slots": [
+    "M_CalicheLift_BayTyre"
+   ],
+   "bounds_local_m": [
+    [
+     -0.26,
+     -0.26,
+     0.0
+    ],
+    [
+     0.26,
+     0.26,
+     0.84
+    ]
+   ],
+   "size_cm": [
+    52.0,
+    52.0,
+    84.0
+   ],
+   "bounds_ue_cm": [
+    [
+     -26.0,
+     -26.0,
+     0.0
+    ],
+    [
+     26.0,
+     26.0,
+     84.0
+    ]
+   ],
+   "px_per_m": 560.4,
+   "pivot": "gulvet, midt i foten. Merkeplata mot lokal -y.",
+   "moves": false
+  },
+  "SM_CalicheLift_BayCreeper": {
+   "file": "SM_CalicheLift_BayCreeper.fbx",
+   "lod1_file": "SM_CalicheLift_BayCreeper_LOD1.fbx",
+   "lod_triangles": [
+    1504,
+    526
+   ],
+   "material": "M_CalicheLift_BayTyre",
+   "material_slots": [
+    "M_CalicheLift_BayTyre"
+   ],
+   "bounds_local_m": [
+    [
+     -0.51,
+     -0.225,
+     0.0
+    ],
+    [
+     0.51,
+     0.2255,
+     0.128
+    ]
+   ],
+   "size_cm": [
+    102.0,
+    45.1,
+    12.8
+   ],
+   "bounds_ue_cm": [
+    [
+     -51.0,
+     -22.55,
+     0.0
+    ],
+    [
+     51.0,
+     22.5,
+     12.8
+    ]
+   ],
+   "px_per_m": 560.4,
+   "pivot": "gulvet, midt i brettet. Lengde langs lokal X, hodeputa mot +X.",
+   "moves": false
+  },
+  "SM_CalicheLift_BayJackStand": {
+   "file": "SM_CalicheLift_BayJackStand.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    276
+   ],
+   "material": "M_CalicheLift_BayTyre",
+   "material_slots": [
+    "M_CalicheLift_BayTyre"
+   ],
+   "bounds_local_m": [
+    [
+     -0.1355,
+     -0.134,
+     0.0
+    ],
+    [
+     0.134,
+     0.134,
+     0.275
+    ]
+   ],
+   "size_cm": [
+    27.0,
+    26.8,
+    27.5
+   ],
+   "bounds_ue_cm": [
+    [
+     -13.55,
+     -13.4,
+     0.0
+    ],
+    [
+     13.4,
+     13.4,
+     27.5
+    ]
+   ],
+   "px_per_m": 560.4,
+   "pivot": "gulvet, midt i foten. Spaken mot -X, merkelappen mot -y.",
+   "moves": false
+  },
+  "SM_CalicheLift_BayJackStandPost": {
+   "file": "SM_CalicheLift_BayJackStandPost.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    248
+   ],
+   "material": "M_CalicheLift_BayTyre",
+   "material_slots": [
+    "M_CalicheLift_BayTyre"
+   ],
+   "bounds_local_m": [
+    [
+     -0.046,
+     -0.022,
+     -0.16
+    ],
+    [
+     0.046,
+     0.022,
+     0.137
+    ]
+   ],
+   "size_cm": [
+    9.2,
+    4.4,
+    29.7
+   ],
+   "bounds_ue_cm": [
+    [
+     -4.6,
+     -2.2,
+     -16.0
+    ],
+    [
+     4.6,
+     2.2,
+     13.7
+    ]
+   ],
+   "px_per_m": 560.4,
+   "pivot": "toppen av hylsa naar stanga er helt nede (bukkens pivot + (0, 0, 0.275)); loeftes langs Z, 0 til 12 cm i trinn paa 2,4 cm",
+   "moves": "loeftes langs Z"
+  },
+  "SM_CalicheLift_BayPegBelts": {
+   "file": "SM_CalicheLift_BayPegBelts.fbx",
+   "lod1_file": "SM_CalicheLift_BayPegBelts_LOD1.fbx",
+   "lod_triangles": [
+    3676,
+    1286
+   ],
+   "material": "M_CalicheLift_BayWall",
+   "material_slots": [
+    "M_CalicheLift_BayWall"
+   ],
+   "bounds_local_m": [
+    [
+     -0.55,
+     -0.0637,
+     0.235
+    ],
+    [
+     0.54,
+     0.0016,
+     1.195
+    ]
+   ],
+   "size_cm": [
+    109.0,
+    6.5,
+    96.0
+   ],
+   "bounds_ue_cm": [
+    [
+     -55.0,
+     -0.16,
+     23.5
+    ],
+    [
+     54.0,
+     6.37,
+     119.5
+    ]
+   ],
+   "px_per_m": 1161.4,
+   "pivot": "hullplatas nedre midtpunkt, y = 0 er plateflata",
+   "moves": false
+  },
+  "SM_CalicheLift_BayToolBallPeen": {
+   "file": "SM_CalicheLift_BayToolBallPeen.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    272
+   ],
+   "material": "M_CalicheLift_BayWall",
+   "material_slots": [
+    "M_CalicheLift_BayWall"
+   ],
+   "bounds_local_m": [
+    [
+     -0.052,
+     -0.0372,
+     -0.3
+    ],
+    [
+     0.0475,
+     -0.0058,
+     0.0165
+    ]
+   ],
+   "size_cm": [
+    10.0,
+    3.1,
+    31.6
+   ],
+   "bounds_ue_cm": [
+    [
+     -5.2,
+     0.58,
+     -30.0
+    ],
+    [
+     4.75,
+     3.72,
+     1.65
+    ]
+   ],
+   "px_per_m": 1161.4,
+   "pivot": "opphenget paa plateflata (y = 0): kroken verktoeyet henger paa",
+   "moves": false
+  },
+  "SM_CalicheLift_BayToolMallet": {
+   "file": "SM_CalicheLift_BayToolMallet.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    136
+   ],
+   "material": "M_CalicheLift_BayWall",
+   "material_slots": [
+    "M_CalicheLift_BayWall"
+   ],
+   "bounds_local_m": [
+    [
+     -0.058,
+     -0.0662,
+     -0.29
+    ],
+    [
+     0.058,
+     -0.0058,
+     0.031
+    ]
+   ],
+   "size_cm": [
+    11.6,
+    6.0,
+    32.1
+   ],
+   "bounds_ue_cm": [
+    [
+     -5.8,
+     0.58,
+     -29.0
+    ],
+    [
+     5.8,
+     6.62,
+     3.1
+    ]
+   ],
+   "px_per_m": 1161.4,
+   "pivot": "opphenget paa plateflata (y = 0): kroken verktoeyet henger paa",
+   "moves": false
+  },
+  "SM_CalicheLift_BayToolHacksaw": {
+   "file": "SM_CalicheLift_BayToolHacksaw.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    120
+   ],
+   "material": "M_CalicheLift_BayWall",
+   "material_slots": [
+    "M_CalicheLift_BayWall"
+   ],
+   "bounds_local_m": [
+    [
+     -0.205,
+     -0.028,
+     -0.115
+    ],
+    [
+     0.225,
+     -0.004,
+     0.012
+    ]
+   ],
+   "size_cm": [
+    43.0,
+    2.4,
+    12.7
+   ],
+   "bounds_ue_cm": [
+    [
+     -20.5,
+     0.4,
+     -11.5
+    ],
+    [
+     22.5,
+     2.8,
+     1.2
+    ]
+   ],
+   "px_per_m": 1161.4,
+   "pivot": "opphenget paa plateflata (y = 0): kroken verktoeyet henger paa",
+   "moves": false
+  },
+  "SM_CalicheLift_BayToolPliersSlip": {
+   "file": "SM_CalicheLift_BayToolPliersSlip.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    144
+   ],
+   "material": "M_CalicheLift_BayWall",
+   "material_slots": [
+    "M_CalicheLift_BayWall"
+   ],
+   "bounds_local_m": [
+    [
+     -0.029,
+     -0.0165,
+     -0.152
+    ],
+    [
+     0.029,
+     -0.0035,
+     0.06
+    ]
+   ],
+   "size_cm": [
+    5.8,
+    1.3,
+    21.2
+   ],
+   "bounds_ue_cm": [
+    [
+     -2.9,
+     0.35,
+     -15.2
+    ],
+    [
+     2.9,
+     1.65,
+     6.0
+    ]
+   ],
+   "px_per_m": 1161.4,
+   "pivot": "opphenget paa plateflata (y = 0): kroken verktoeyet henger paa",
+   "moves": false
+  },
+  "SM_CalicheLift_BayToolPliersGroove": {
+   "file": "SM_CalicheLift_BayToolPliersGroove.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    144
+   ],
+   "material": "M_CalicheLift_BayWall",
+   "material_slots": [
+    "M_CalicheLift_BayWall"
+   ],
+   "bounds_local_m": [
+    [
+     -0.0421,
+     -0.021,
+     -0.2204
+    ],
+    [
+     0.0421,
+     -0.0035,
+     0.08
+    ]
+   ],
+   "size_cm": [
+    8.4,
+    1.8,
+    30.0
+   ],
+   "bounds_ue_cm": [
+    [
+     -4.21,
+     0.35,
+     -22.04
+    ],
+    [
+     4.21,
+     2.1,
+     8.0
+    ]
+   ],
+   "px_per_m": 1161.4,
+   "pivot": "opphenget paa plateflata (y = 0): kroken verktoeyet henger paa",
+   "moves": false
+  },
+  "SM_CalicheLift_BayToolPliersNeedle": {
+   "file": "SM_CalicheLift_BayToolPliersNeedle.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    144
+   ],
+   "material": "M_CalicheLift_BayWall",
+   "material_slots": [
+    "M_CalicheLift_BayWall"
+   ],
+   "bounds_local_m": [
+    [
+     -0.0304,
+     -0.017,
+     -0.1596
+    ],
+    [
+     0.0304,
+     -0.0035,
+     0.0932
+    ]
+   ],
+   "size_cm": [
+    6.1,
+    1.4,
+    25.3
+   ],
+   "bounds_ue_cm": [
+    [
+     -3.04,
+     0.35,
+     -15.96
+    ],
+    [
+     3.04,
+     1.7,
+     9.32
+    ]
+   ],
+   "px_per_m": 1161.4,
+   "pivot": "opphenget paa plateflata (y = 0): kroken verktoeyet henger paa",
+   "moves": false
+  },
+  "SM_CalicheLift_BayToolSnips": {
+   "file": "SM_CalicheLift_BayToolSnips.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    240
+   ],
+   "material": "M_CalicheLift_BayWall",
+   "material_slots": [
+    "M_CalicheLift_BayWall"
+   ],
+   "bounds_local_m": [
+    [
+     -0.0362,
+     -0.0164,
+     -0.1891
+    ],
+    [
+     0.0362,
+     -0.0016,
+     0.09
+    ]
+   ],
+   "size_cm": [
+    7.2,
+    1.5,
+    27.9
+   ],
+   "bounds_ue_cm": [
+    [
+     -3.62,
+     0.16,
+     -18.91
+    ],
+    [
+     3.62,
+     1.64,
+     9.0
+    ]
+   ],
+   "px_per_m": 1161.4,
+   "pivot": "opphenget paa plateflata (y = 0): kroken verktoeyet henger paa",
+   "moves": false
+  },
+  "SM_CalicheLift_BayToolWrench": {
+   "file": "SM_CalicheLift_BayToolWrench.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    156
+   ],
+   "material": "M_CalicheLift_BayWall",
+   "material_slots": [
+    "M_CalicheLift_BayWall"
+   ],
+   "bounds_local_m": [
+    [
+     -0.0195,
+     -0.0119,
+     -0.2579
+    ],
+    [
+     0.0195,
+     -0.005,
+     0.0155
+    ]
+   ],
+   "size_cm": [
+    3.9,
+    0.7,
+    27.3
+   ],
+   "bounds_ue_cm": [
+    [
+     -1.95,
+     0.5,
+     -25.79
+    ],
+    [
+     1.95,
+     1.19,
+     1.55
+    ]
+   ],
+   "px_per_m": 1161.4,
+   "pivot": "opphenget paa plateflata (y = 0): kroken verktoeyet henger paa",
+   "moves": false
+  },
+  "SM_CalicheLift_BayPegDress": {
+   "file": "SM_CalicheLift_BayPegDress.fbx",
+   "lod1_file": "SM_CalicheLift_BayPegDress_LOD1.fbx",
+   "lod_triangles": [
+    2169,
+    759
+   ],
+   "material": "M_CalicheLift_BayWall",
+   "material_slots": [
+    "M_CalicheLift_BayWall"
+   ],
+   "bounds_local_m": [
+    [
+     -0.5217,
+     -0.0482,
+     0.0473
+    ],
+    [
+     0.5284,
+     0.0011,
+     1.195
+    ]
+   ],
+   "size_cm": [
+    105.0,
+    4.9,
+    114.8
+   ],
+   "bounds_ue_cm": [
+    [
+     -52.17,
+     -0.11,
+     4.73
+    ],
+    [
+     52.84,
+     4.82,
+     119.5
+    ]
+   ],
+   "px_per_m": null,
+   "pivot": "hullplatas nedre midtpunkt, y = 0 er plateflata (forsiden av hardboardet). Kroker, malte omriss og skilt.",
+   "moves": false
+  },
+  "SM_CalicheLift_BayTyreRackLoad": {
+   "file": "SM_CalicheLift_BayTyreRackLoad.fbx",
+   "lod1_file": "SM_CalicheLift_BayTyreRackLoad_LOD1.fbx",
+   "lod_triangles": [
+    10752,
+    3762
+   ],
+   "material": "M_CalicheLift_BayTyre",
+   "material_slots": [
+    "M_CalicheLift_BayTyre"
+   ],
+   "bounds_local_m": [
+    [
+     -0.704,
+     -0.3299,
+     0.1839
+    ],
+    [
+     0.6548,
+     0.3299,
+     1.6466
+    ]
+   ],
+   "size_cm": [
+    135.9,
+    66.0,
+    146.3
+   ],
+   "bounds_ue_cm": [
+    [
+     -70.4,
+     -32.99,
+     18.39
+    ],
+    [
+     65.48,
+     32.99,
+     164.66
+    ]
+   ],
+   "px_per_m": null,
+   "pivot": "samme pivot som TyreRack (aatte dekk paa plass i stativet)",
+   "moves": false
+  },
+  "SM_CalicheLift_BayPegToolsSet": {
+   "file": "SM_CalicheLift_BayPegToolsSet.fbx",
+   "lod1_file": null,
+   "lod_triangles": [
+    1356
+   ],
+   "material": "M_CalicheLift_BayWall",
+   "material_slots": [
+    "M_CalicheLift_BayWall"
+   ],
+   "bounds_local_m": [
+    [
+     -0.519,
+     -0.0662,
+     0.2996
+    ],
+    [
+     0.525,
+     -0.0016,
+     0.991
+    ]
+   ],
+   "size_cm": [
+    104.4,
+    6.5,
+    69.1
+   ],
+   "bounds_ue_cm": [
+    [
+     -51.9,
+     0.16,
+     29.96
+    ],
+    [
+     52.5,
+     6.62,
+     99.1
+    ]
+   ],
+   "px_per_m": null,
+   "pivot": "samme pivot som PegDress (alle aatte verktoey paa plass)",
+   "moves": false
+  }
+ },
+ "tool_layout": {
+  "note": "Verktoeyenes oppheng paa plata i PegDress sine lokale akser (Blender-meter x, z; y = 0). Unreal lokal cm = (x*100, 0, z*100). Tar spillet et verktoey bort, staar kroken og det malte omrisset igjen.",
+  "tools": {
+   "SM_CalicheLift_BayToolBallPeen": {
+    "x_m": -0.46,
+    "z_m": 0.96
+   },
+   "SM_CalicheLift_BayToolMallet": {
+    "x_m": -0.25,
+    "z_m": 0.96
+   },
+   "SM_CalicheLift_BayToolHacksaw": {
+    "x_m": 0.3,
+    "z_m": 0.97
+   },
+   "SM_CalicheLift_BayToolPliersSlip": {
+    "x_m": -0.49,
+    "z_m": 0.5
+   },
+   "SM_CalicheLift_BayToolPliersGroove": {
+    "x_m": -0.36,
+    "z_m": 0.52
+   },
+   "SM_CalicheLift_BayToolPliersNeedle": {
+    "x_m": -0.22,
+    "z_m": 0.49
+   },
+   "SM_CalicheLift_BayToolSnips": {
+    "x_m": -0.06,
+    "z_m": 0.5
+   },
+   "SM_CalicheLift_BayToolWrench": {
+    "x_m": 0.3,
+    "z_m": 0.56
+   }
+  }
+ },
+ "tyre_rack": {
+  "rail_y_m": 0.18,
+  "tier_rail_z_m": [
+   0.22,
+   1.02
+  ],
+  "tyre_centre_above_rail_m": 0.2967,
+  "note": "Loese dekk (SM_CalicheLift_BayTyre) settes med senter i (x, 0, skinne + 0.2967), akse langs X. Hvert lag har plass til seks."
+ },
+ "placement": [
+  {
+   "mesh": "SM_CalicheLift_BayPegBelts",
+   "three_m": [
+    7973.212,
+    "Bay+1.050",
+    2079.48
+   ],
+   "three_y": 7.208,
+   "yaw_ue": -90,
+   "note": "soerligste av tre hullplater (SM_EW_Pegboard, 1,22 x 1,22 m). y = 0 skal ligge paa platas forside: maal den i motoren."
+  },
+  {
+   "mesh": "SM_CalicheLift_BayPegDress",
+   "three_m": [
+    7973.212,
+    "Bay+1.050",
+    2080.7
+   ],
+   "three_y": 7.208,
+   "yaw_ue": -90,
+   "note": "midtre hullplate",
+   "children": [
+    {
+     "mesh": "SM_CalicheLift_BayPegToolsSet",
+     "offset_blender_m": [
+      0,
+      0,
+      0
+     ],
+     "offset_ue_local_cm": [
+      0,
+      0,
+      0
+     ],
+     "note": "eller de aatte verktoeyene hver for seg, se tool_layout"
+    }
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_BayRagsBin",
+   "three_m": [
+    7973.45,
+    "Bay",
+    2082.75
+   ],
+   "three_y": 6.158,
+   "yaw_ue": -90,
+   "note": "mellom benken og verktoeykista",
+   "children": [
+    {
+     "mesh": "SM_CalicheLift_BayRagsBinLid",
+     "offset_blender_m": [
+      0.0,
+      0.186,
+      0.452
+     ],
+     "offset_ue_local_cm": [
+      0.0,
+      -18.6,
+      45.2
+     ],
+     "note": "lukket ved rotasjon 0"
+    }
+   ],
+   "collision": {
+    "cylinder_r_m": 0.19,
+    "height_m": 0.5
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_BayJackStand",
+   "three_m": [
+    7973.45,
+    "Bay",
+    2085.62
+   ],
+   "three_y": 6.158,
+   "yaw_ue": -90,
+   "children": [
+    {
+     "mesh": "SM_CalicheLift_BayJackStandPost",
+     "offset_blender_m": [
+      0,
+      0,
+      0.275
+     ],
+     "offset_ue_local_cm": [
+      0,
+      0,
+      27.5
+     ]
+    }
+   ],
+   "collision": {
+    "box_m": [
+     0.26,
+     0.26,
+     0.4
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_BayJackStand",
+   "three_m": [
+    7973.47,
+    "Bay",
+    2085.93
+   ],
+   "three_y": 6.158,
+   "yaw_ue": -70,
+   "children": [
+    {
+     "mesh": "SM_CalicheLift_BayJackStandPost",
+     "offset_blender_m": [
+      0,
+      0,
+      0.347
+     ],
+     "offset_ue_local_cm": [
+      0,
+      0,
+      34.7
+     ],
+     "note": "tre hakk opp"
+    }
+   ],
+   "collision": {
+    "box_m": [
+     0.26,
+     0.26,
+     0.47
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_BayTyreRack",
+   "three_m": [
+    7974.75,
+    "Bay",
+    2087.44
+   ],
+   "three_y": 6.158,
+   "yaw_ue": 180,
+   "note": "erstatter de tre dekkstablene i nordvesthjoernet",
+   "children": [
+    {
+     "mesh": "SM_CalicheLift_BayTyreRackLoad",
+     "offset_blender_m": [
+      0,
+      0,
+      0
+     ],
+     "offset_ue_local_cm": [
+      0,
+      0,
+      0
+     ]
+    }
+   ],
+   "collision": {
+    "box_m": [
+     1.57,
+     0.66,
+     1.8
+    ],
+    "note": "0,66 dyp med dekkene"
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_BayBalancer",
+   "three_m": [
+    7976.0,
+    "Bay",
+    2087.38
+   ],
+   "three_y": 6.158,
+   "yaw_ue": 180,
+   "collision": {
+    "cylinder_r_m": 0.26,
+    "height_m": 0.84
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_BayOilCaddy",
+   "three_m": [
+    7980.5,
+    "Bay",
+    2087.36
+   ],
+   "three_y": 6.158,
+   "yaw_ue": 180,
+   "children": [
+    {
+     "mesh": "SM_CalicheLift_BayOilCaddyFunnel",
+     "offset_blender_m": [
+      0,
+      0,
+      0.695
+     ],
+     "offset_ue_local_cm": [
+      0,
+      0,
+      69.5
+     ]
+    }
+   ],
+   "collision": {
+    "cylinder_r_m": 0.23,
+    "height_m": 1.33
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_BayDrumA",
+   "three_m": [
+    7981.15,
+    "Bay",
+    2087.42
+   ],
+   "three_y": 6.158,
+   "yaw_ue": 180,
+   "children": [
+    {
+     "mesh": "SM_CalicheLift_BayDrumPump",
+     "offset_blender_m": [
+      0.0,
+      -0.19,
+      0.86
+     ],
+     "offset_ue_local_cm": [
+      0.0,
+      19.0,
+      86.0
+     ],
+     "children": [
+      {
+       "mesh": "SM_CalicheLift_BayDrumPumpCrank",
+       "offset_blender_m": [
+        0.04,
+        0,
+        0.262
+       ],
+       "offset_ue_local_cm": [
+        4.0,
+        0,
+        26.2
+       ]
+      }
+     ]
+    }
+   ],
+   "collision": {
+    "cylinder_r_m": 0.295,
+    "height_m": 0.88
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_BayDrumB",
+   "three_m": [
+    7981.8,
+    "Bay",
+    2087.42
+   ],
+   "three_y": 6.158,
+   "yaw_ue": 205,
+   "children": [
+    {
+     "mesh": "SM_CalicheLift_BayShopRag",
+     "offset_blender_m": [
+      0.03,
+      -0.02,
+      0.861
+     ],
+     "offset_ue_local_cm": [
+      3.0,
+      2.0,
+      86.1
+     ],
+     "note": "dreid 20 grader om Z"
+    }
+   ],
+   "collision": {
+    "cylinder_r_m": 0.295,
+    "height_m": 0.88
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_BayDrainPan",
+   "three_m": [
+    7981.15,
+    "Bay",
+    2086.86
+   ],
+   "three_y": 6.158,
+   "yaw_ue": 180,
+   "note": "under tuten paa fatpumpa"
+  },
+  {
+   "mesh": "SM_CalicheLift_BayCreeper",
+   "three_m": [
+    7979.3,
+    "Bay",
+    2083.1
+   ],
+   "three_y": 6.158,
+   "yaw_ue": 90,
+   "note": "samme sted og retning som dagens liggebrett; ingen kollisjon (12,8 cm hoeyt), som i dag"
+  }
+ ],
+ "skipped_existing_models": [
+  {
+   "asked": "arbeidsbenk med skrustikke",
+   "use": "/Game/EastWing/Props/Extras/SM_EW_MechanicBench (200 x 91 x 109 cm) og SM_EW_GreenBench eller SM_EW_DrawerCabinet for resten av de 3,6 m",
+   "where": "vestveggen Z 2078.9..2082.5"
+  },
+  {
+   "asked": "hullplate og skrunoekler/skrutrekkere",
+   "use": "/Game/EastWing/Props/Workshop/SM_EW_Pegboard (tre stk, 122 x 122 cm) og SM_EW_WallTools paa den nordligste",
+   "where": "X 7973.212, underkant Bay+1.05, senter Z 2079.48, 2080.70, 2081.92"
+  },
+  {
+   "asked": "kompressor",
+   "use": "/Game/EastWing/Props/Extras/SM_EW_AirCompressor",
+   "where": "(7979.98, Bay, 2087.45), yaw 180"
+  },
+  {
+   "asked": "slangetrommel paa vegg",
+   "use": "/Game/EastWing/Props/Extras/SM_EW_HoseReel",
+   "where": "nordveggen over kompressoren, for eksempel (7979.98, Bay+1.5, 2087.78)"
+  },
+  {
+   "asked": "rullende verktoeykiste",
+   "use": "/Game/EastWing/Props/Workshop/SM_EW_RedToolChest",
+   "where": "(7973.47, Bay, 2083.40), som dagens kiste"
+  },
+  {
+   "asked": "dekkstabel",
+   "use": "/Game/EastWing/Props/Workshop/SM_EW_TyreStack",
+   "where": "for eksempel (7973.65, Bay, 2086.55) ved vestveggen nord for doer 6"
+  },
+  {
+   "asked": "garasjejekk",
+   "use": "/Game/EastWing/Props/Extras/SM_EW_FloorJack",
+   "where": "for eksempel (7973.60, Bay, 2086.95)"
+  },
+  {
+   "asked": "sikringsskap med roer",
+   "use": "/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_ElectricalBox (staar allerede, S47MidnightStation.cpp:4423) og /Game/EastWing/Props/Extras/SM_EW_CeilingConduit",
+   "where": "uendret"
+  }
+ ],
+ "strip": [
+  {
+   "what": "benk, hullplate, verktoey, skrustikke, verktoeykasse og faktura (gs_interior.py:358..377)",
+   "materials": [
+    "M_WoodTop",
+    "M_SteelDark",
+    "M_Pegboard",
+    "M_PaintBlueLift",
+    "M_Chrome",
+    "M_PackRed",
+    "M_BagYellow",
+    "M_Black",
+    "M_PaintChest",
+    "M_Paper"
+   ],
+   "box_three_world_m": {
+    "x": [
+     7973.2,
+     7974.0
+    ],
+    "y": [
+     6.158,
+     8.458
+    ],
+    "z": [
+     2078.85,
+     2082.55
+    ]
+   }
+  },
+  {
+   "what": "den roede verktoeykista (gs_interior.py:378..381)",
+   "materials": [
+    "M_PaintChest",
+    "M_Chrome"
+   ],
+   "box_three_world_m": {
+    "x": [
+     7973.2,
+     7973.73
+    ],
+    "y": [
+     6.158,
+     7.3580000000000005
+    ],
+    "z": [
+     2082.95,
+     2083.85
+    ]
+   }
+  },
+  {
+   "what": "de tre dekkstablene (gs_interior.py:383..388)",
+   "materials": [
+    "M_Tyre"
+   ],
+   "box_three_world_m": {
+    "x": [
+     7973.5,
+     7975.7
+    ],
+    "y": [
+     6.158,
+     7.308
+    ],
+    "z": [
+     2086.7,
+     2087.6
+    ]
+   }
+  },
+  {
+   "what": "oljefat, haandpumpe og kompressor (gs_interior.py:389..397)",
+   "materials": [
+    "M_PaintBlueLift",
+    "M_Steel",
+    "M_PaintChest",
+    "M_SteelDark"
+   ],
+   "box_three_world_m": {
+    "x": [
+     7980.3,
+     7982.05
+    ],
+    "y": [
+     6.158,
+     7.458
+    ],
+    "z": [
+     2086.9,
+     2087.65
+    ]
+   }
+  },
+  {
+   "what": "liggebrettet (gs_interior.py:399)",
+   "materials": [
+    "M_PaintChest"
+   ],
+   "box_three_world_m": {
+    "x": [
+     7978.95,
+     7979.65
+    ],
+    "y": [
+     6.158,
+     6.2780000000000005
+    ],
+    "z": [
+     2082.55,
+     2083.65
+    ]
+   }
+  }
+ ],
+ "strip_note": "Boksene er de samme som PLAN.md boelge 3B (regnet fra Toms kilde, ikke kjoert). De maa kontrolleres i strip.log. Stasjonen er felles for alle spillmoduser: stripingen gjelder bare _Lift-nettet som Night Shift viser bak bryteren.",
+ "routes": {
+  "note": "Alt staar inntil vegg der dagens klosser staar. Ingen ny gjenstand staar i en gangrute.",
+  "clear_widths_m": [
+   {
+    "route": "doer 6 til delelageret (aapning Z 2083.855..2085.105)",
+    "clear": "1,25 m aapning uendret; naermeste nye ting er en jekkbukk 0,39 m nord for karmen og 0,38 m ut fra veggen"
+   },
+   {
+    "route": "merket Cover (7974.18, 2085.51)",
+    "clear": "0,60 m fra bukkens ytterkant til staastedet"
+   },
+   {
+    "route": "langs nordveggen foran dekkstativet",
+    "clear": "1,84 m fra dekkenes forkant (Z 2087.11) til den nordre loeftestolpen (Z 2085.27); 0,33 m mer enn i dag"
+   },
+   {
+    "route": "BellSwitch og FirstAid (staasted Z 2085.89)",
+    "clear": "balansereren staar 0,21 m vest for skapbanken og 0,44 m vest for bjellemerket; staastedene er frie"
+   },
+   {
+    "route": "nordoesthjoernet",
+    "clear": "oljepanna stikker til Z 2086.61, 0,35 m lenger ut enn dagens fat; 1,81 m til portens nordre karm (Z 2084.8)"
+   },
+   {
+    "route": "porten, merkene Bay og TokenBay",
+    "clear": "liggebrettet ligger der dagens ligger (X 7979.08..7979.52, Z 2082.59..2083.61), uten kollisjon"
+   },
+   {
+    "route": "sikringen (staasted 7981.55, 2080.32) og trappa fra butikken",
+    "clear": "ingen nye gjenstander"
+   }
+  ]
+ },
+ "integrator_checklist": [
+  "Plasser med pivot (S47CalicheLift::Placed), ikke med Prop(): Prop() sentrerer og skalerer etter bounding box.",
+  "Prop() og annen kode maa ikke overstyre materialet paa lift-meshene.",
+  "PegDress og PegBelts: y = 0 er hullplatas forside. Maal SM_EW_Pegboard i motoren og legg dem paa flata (omrissene er 0,5 mm tykke og ligger 0,5 mm foran).",
+  "LOD1 finnes bare for mesh over 1 500 trekanter (lod1_file). Importer med import_lod_same_frame.",
+  "Kollisjon staar i placement[].collision (enkle bokser eller sylindre i meter); FBX-ene har ingen UCX.",
+  "Bevegelige deler er egne mesh: sveiv, lokk, trakt og tannstang (meshes[].moves).",
+  "ShopRag er ensidig og ligger paa lokket til fat B."
+ ],
+ "problems": [],
+ "tris_total_lod0": 34559
+}

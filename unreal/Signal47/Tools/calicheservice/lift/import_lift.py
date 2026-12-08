@@ -11,7 +11,7 @@ Environment:
   S47_CALICHE_DOOR_FBX  the folder prepare_backyard.py --lift wrote to (SM_CalicheBackyard_Lift.fbx, ..._NoRegularPump_Lift.fbx,
                         SM_CalicheOld_<Part>.fbx); unset: the stripped station is not imported (the baked four stay inactive)
   S47_LIFT_ONLY         comma-separated names to import (checkout_kit,counter,gondola,cooler_wall,tube_fixture,yard_bin,goods,doors,
-                        canopy,pump_island,car_lift,lockers,exit_light,time_clock,soda_machine,ice_box,janitor_kit,backyard);
+                        canopy,pump_island,car_lift,lockers,exit_light,time_clock,soda_machine,ice_box,janitor_kit,bay_kit,backyard);
                         empty: all
   S47_LIFT_SUMMARY      where the summary goes (default <root>/import-summary.json)
 
@@ -36,7 +36,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = Path(os.path.expanduser(os.environ.get('S47_LIFT_OUT', '~/scratch-bm/night-20261207/lift'))).resolve()
 ORDER = ('checkout_kit', 'counter', 'gondola', 'cooler_wall', 'tube_fixture', 'yard_bin', 'goods', 'doors', 'canopy', 'pump_island',
          # wave 5 (8 Dec, MODELS5): the car lift, lockers, exit lights, time clock, soda machine, ice box and janitor kit
-         'car_lift', 'lockers', 'exit_light', 'time_clock', 'soda_machine', 'ice_box', 'janitor_kit', 'backyard')
+         'car_lift', 'lockers', 'exit_light', 'time_clock', 'soda_machine', 'ice_box', 'janitor_kit', 'bay_kit', 'backyard')
 ONLY = [n for n in os.environ.get('S47_LIFT_ONLY', '').split(',') if n]
 SUMMARY = Path(os.environ.get('S47_LIFT_SUMMARY', str(ROOT / 'import-summary.json')))
 

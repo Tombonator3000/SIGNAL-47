@@ -56,7 +56,7 @@ try:
         # frame, Canopy, Pumps and PumpRegular: the REGULAR pump on its own, shown only on the plain _Lift station) when the strip pass
         # wrote them. S47CalicheLift takes a wave-2 object as stripped only when its old part is imported.
         # (wave 5, 8 Dec: CarLift, ShopKit and SodaMachine the same way: each only when written)
-        wave2=('Goods','Doors','Canopy','Pumps','PumpRegular','CarLift','ShopKit','SodaMachine')
+        wave2=('Goods','Doors','Canopy','Pumps','PumpRegular','CarLift','ShopKit','SodaMachine','BayKit')
         for part in ('Counter','Gondola','Cooler','Tubes')+wave2:
             if part in wave2 and not (directory/('SM_CalicheOld_'+part+'.fbx')).is_file():
                 unreal.log('Caliche lift old part SKIPPED (not written by the strip pass) SM_CalicheOld_'+part)
