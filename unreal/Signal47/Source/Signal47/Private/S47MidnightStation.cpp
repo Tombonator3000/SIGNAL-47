@@ -200,6 +200,9 @@ namespace S47MidnightYard
 	const FMark IncidentParcel{TEXT("IncidentParcel"),{7979.76,ShopFloor,2068.64},{7980.53,ShopFloor+.10,2068.61}};
 	const FMark IncidentSpill{TEXT("IncidentSpill"),{7982.42,ShopFloor,2068.37},{7981.76,ShopFloor+.025,2068.79}};
 	const FMark IncidentMop{TEXT("IncidentMop"),{7967.28,ShopFloor,2068.04},{7967.28,ShopFloor+.95,2066.36}};
+	// PLAY-1208 (s47.caliche.MopWater): the janitor closet's utility sink (FS47MidnightBackrooms::DressJanitor, x 7966.10 z 2069.43),
+	// where the mop water is changed (the washroom sinks do too); aimed at the basin, stood at from the closet floor
+	const FMark JanitorSink{TEXT("JanitorSink"),{7966.95,ShopFloor,2069.43},{7966.10,ShopFloor+.80,2069.43}};
 	const FMark RegisterKeys{TEXT("CashRegister"), Marks[0].Stand, {7981.10,6.59,2070.245}};
 	// Staff side of the shop, above the back cabinet and clear of the coffee machine.
 	const FMark WheelMark{TEXT("PrizeWheel"), {7979.20,ShopFloor,2076.0}, {7979.20,7.13,2077.59}};
@@ -321,8 +324,9 @@ namespace S47MidnightYard
 			for(int32 I=0;I<2;++I) if(auto* Eye=DistantEyes[I].Get())
 				Eye->SetWorldLocation(World+FVector(0,0,158.)+Rot.RotateVector(FVector(I==0?-7.5:7.5,0,0)));
 		}
-		// PLAY-1208: from the head bone (a Tripo body's skull base) up and forward to the eyes, half the gap between them; the sphere's size
-		static constexpr double EyeUpCm=8., EyeFwdCm=10., EyeHalfCm=3.3, EyeOnHeadScale=.028;
+		// PLAY-1208: from the head bone (a Tripo body's skull base) up and forward to just in front of the face (outside the mesh, so the
+		// glow is never buried), half the gap between them; the glowing sphere's size (d319: .045 at 1.58 m, the same emissive)
+		static constexpr double EyeUpCm=8., EyeFwdCm=13., EyeHalfCm=3.4, EyeOnHeadScale=.034;
 	};
 	template<class T> T* Component(AS47Web* W)
 	{
@@ -6341,7 +6345,7 @@ FString FS47MidnightStation::Prompt() const
 	const FString Washroom=S.Backrooms.DoorPrompt();
 	if(!Washroom.IsEmpty()) return Washroom;
 	const int32 Fixture=WashFixtureAt(S.M->Player->EyeUE(),S.M->Player->ForwardUE());
-	if(Fixture>=2 && S.Hand==EHand::Mop && S.Gore.MopWaterDirty()) return TEXT("Change the mop water"); // PLAY-1208: at a washroom sink
+	if(S.Hand==EHand::Mop && S.Gore.MopWaterDirty() && (Fixture>=2 || S.Faces(JanitorSink))) return TEXT("Change the mop water"); // PLAY-1208: the janitor's or a washroom sink
 	if(Fixture!=INDEX_NONE) return WashFixturePrompt(Fixture);
 	if(S.AtFirstAid())
 	{
@@ -6436,9 +6440,10 @@ bool FS47MidnightStation::Use()
 		return true;
 	}
 	const int32 Fixture=WashFixtureAt(S.M->Player->EyeUE(),S.M->Player->ForwardUE());
-	if(Fixture>=2 && S.Hand==EHand::Mop && S.Gore.MopWaterDirty()) // PLAY-1208 (s47.caliche.MopWater)
+	if(S.Hand==EHand::Mop && S.Gore.MopWaterDirty() && (Fixture>=2 || S.Faces(JanitorSink))) // PLAY-1208 (s47.caliche.MopWater)
 	{
-		S.Backrooms.RunFixture(Fixture);
+		if(Fixture>=2) S.Backrooms.RunFixture(Fixture);
+		else if(S.M->Audio) S.M->Audio->PourThree(JanitorSink.Aim);
 		S.Gore.FreshWater(); S.TintMop(false);
 		S.Say(TEXT("Fresh water. The mop is clean."));
 		return true;

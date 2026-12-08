@@ -42,14 +42,33 @@ bool S47MidnightIsland::Walkable(double X,double Z)
 	return true;
 }
 
+namespace S47MidnightIslandLocal
+{
+	bool IsIsland(const FS47Rect& R)
+	{
+		return R.Id.StartsWith(TEXT("prop:gasStation:")) && Near(R.MinX,S47MidnightIsland::IslandMinX) && Near(R.MaxX,S47MidnightIsland::IslandMaxX)
+			&& Near(R.MinZ,S47MidnightIsland::IslandMinZ) && Near(R.MaxZ,S47MidnightIsland::IslandMaxZ);
+	}
+	// Back to the town's own walk: the island one block, none of this module's blocks or floors (also when a world was left without Stop)
+	void Restore(US47Main* M)
+	{
+		AS47Props::RemoveFloors(FloorTag);
+		if(!M || !M->Web) return;
+		TArray<FS47Rect>& Rects=M->Web->CollidersMutable(Walk);
+		Rects.RemoveAll([](const FS47Rect& R){ return R.Id.StartsWith(IdPrefix); });
+		for(FS47Rect& R:Rects) if(IsIsland(R)) R.bEnabled=true;
+	}
+}
+
+// Night Shift only: called from FS47MidnightStation::Start and its TearDown. The base game and Dead Air never call it, and Stop
+// leaves the town's walk exactly as town.json lays it (the island block back on, nothing of this module left).
 void S47MidnightIsland::Start(US47Main* M)
 {
-	if(bApplied || !On() || !M || !M->Web) return;
+	Restore(M);
+	bApplied=false;
+	if(!On() || !M || !M->Web) return;
 	TArray<FS47Rect>& Rects=M->Web->CollidersMutable(Walk);
-	FS47Rect* Island=Rects.FindByPredicate([](const FS47Rect& R)
-	{
-		return R.bEnabled && R.Id.StartsWith(TEXT("prop:gasStation:")) && Near(R.MinX,IslandMinX) && Near(R.MaxX,IslandMaxX) && Near(R.MinZ,IslandMinZ) && Near(R.MaxZ,IslandMaxZ);
-	});
+	FS47Rect* Island=Rects.FindByPredicate([](const FS47Rect& R){ return IsIsland(R); });
 	if(!Island)
 	{
 		UE_LOG(LogS47MidnightIsland,Warning,TEXT("S47 Midnight: island walk: the pump island's block (x %.2f..%.2f z %.2f..%.2f) not found; it stays as it is"),IslandMinX,IslandMaxX,IslandMinZ,IslandMaxZ);
@@ -61,7 +80,6 @@ void S47MidnightIsland::Start(US47Main* M)
 		FS47Rect R; R.MinX=B.MinX; R.MaxX=B.MaxX; R.MinZ=B.MinZ; R.MaxZ=B.MaxZ; R.Id=FString(IdPrefix)+B.Name;
 		Rects.Add(R);
 	}
-	AS47Props::RemoveFloors(FloorTag);
 	for(int32 I=0;I+1<UE_ARRAY_COUNT(CurbPoints);++I)
 		AS47Props::AddFloor(IslandMinX,IslandMaxX,CurbPoints[I].X,CurbPoints[I+1].X,CurbPoints[I].Y,CurbPoints[I+1].Y,TEXT("z"),true,FloorTag);
 	bApplied=true;
@@ -72,11 +90,7 @@ void S47MidnightIsland::Stop(US47Main* M)
 {
 	if(!bApplied) return;
 	bApplied=false;
-	AS47Props::RemoveFloors(FloorTag);
-	if(!M || !M->Web) return;
-	TArray<FS47Rect>& Rects=M->Web->CollidersMutable(Walk);
-	Rects.RemoveAll([](const FS47Rect& R){ return R.Id.StartsWith(IdPrefix); });
-	for(FS47Rect& R:Rects) if(R.Id==Lifted && Near(R.MinX,IslandMinX) && Near(R.MinZ,IslandMinZ)) R.bEnabled=true;
+	Restore(M);
 }
 
 void S47MidnightIsland::SelfTest(TFunctionRef<void(bool,const FString&)> Check)
