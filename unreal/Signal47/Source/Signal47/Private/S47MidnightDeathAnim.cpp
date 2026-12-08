@@ -262,7 +262,7 @@ void S47MidnightDeathAnim::AddClip(const TArray<FTransform>& Base,const TArray<F
 
 // ---------- the bodies ----------
 
-namespace SMD=S47MidnightDeathAnim;
+namespace SDAN=S47MidnightDeathAnim; // (D320: not SMD, which S47MidnightDressing.cpp names for its own in the same unity blob)
 
 void FS47MidnightDeathAnim::FClip::Sample(const TArray<FTransform>& Rest,double Time,TArray<FTransform>& Out) const
 {
@@ -289,14 +289,14 @@ FS47MidnightDeathAnim::~FS47MidnightDeathAnim()
 void FS47MidnightDeathAnim::Preload(const FS47TripoCreature* Rig)
 {
 	const USkinnedAsset* Skin=Rig && Rig->Mesh.IsValid() ? Rig->Mesh->GetSkinnedAsset() : nullptr;
-	if(!SMD::On() || !Skin) return;
+	if(!SDAN::On() || !Skin) return;
 	TArray<const TCHAR*> Names;
-	for(int32 I=0;I<int32(SMD::EDeath::Num);++I) Names.Add(SMD::ClipName(SMD::EDeath(I)));
-	for(int32 I=0;I<int32(SMD::EHit::Num);++I) Names.Add(SMD::ClipName(SMD::EHit(I)));
+	for(int32 I=0;I<int32(SDAN::EDeath::Num);++I) Names.Add(SDAN::ClipName(SDAN::EDeath(I)));
+	for(int32 I=0;I<int32(SDAN::EHit::Num);++I) Names.Add(SDAN::ClipName(SDAN::EHit(I)));
 	for(const TCHAR* Name:Names)
 	{
 		FString Package, Object;
-		if(!SMD::ClipPath(Skin->GetName(),Name,Package,Object) || Cache->Clips.Contains(Object)) continue;
+		if(!SDAN::ClipPath(Skin->GetName(),Name,Package,Object) || Cache->Clips.Contains(Object)) continue;
 		if(UAnimSequence* Here=FindObject<UAnimSequence>(nullptr,*Object)) { Cache->Clips.Add(Object,TStrongObjectPtr<UAnimSequence>(Here)); continue; }
 		if(!FPackageName::DoesPackageExist(Package)) continue;
 		Cache->Clips.Add(Object); // asked for
@@ -315,7 +315,7 @@ bool FS47MidnightDeathAnim::LoadClip(const UPoseableMeshComponent* Mesh,const TC
 	const USkeletalMesh* Skin=Mesh ? Cast<USkeletalMesh>(Mesh->GetSkinnedAsset()) : nullptr;
 	const USkeleton* Skeleton=Skin ? Skin->GetSkeleton() : nullptr;
 	FString Package, Object;
-	if(!Skeleton || !SMD::ClipPath(Skin->GetName(),Name,Package,Object)) return false;
+	if(!Skeleton || !SDAN::ClipPath(Skin->GetName(),Name,Package,Object)) return false;
 	// preloaded (Preload at Arrive), or in memory anyway; only else from disk now
 	UAnimSequence* Seq=nullptr;
 	if(const TStrongObjectPtr<UAnimSequence>* Had=Cache->Clips.Find(Object)) Seq=Had->Get();
@@ -369,21 +369,21 @@ void FS47MidnightDeathAnim::FBody::Remove()
 
 bool FS47MidnightDeathAnim::Die(TUniquePtr<FS47TripoCreature>& Rig,TWeakObjectPtr<USceneComponent>& Root,bool bCopy,const FVector& ShooterUE,uint32 Seed)
 {
-	if(!SMD::On() || !Rig || !Rig->Mesh.IsValid() || !Root.IsValid()) return false;
+	if(!SDAN::On() || !Rig || !Rig->Mesh.IsValid() || !Root.IsValid()) return false;
 	UPoseableMeshComponent* Mesh=Rig->Mesh.Get();
-	const SMD::FBones Bones=SMD::FindBones(Rig->Names);
+	const SDAN::FBones Bones=SDAN::FindBones(Rig->Names);
 	if(!Bones.bOk || Rig->Rest.Num()!=Rig->Names.Num()) return false;
 	TArray<FTransform> RestComp;
-	SMD::ToComponent(Rig->Rest,Rig->Parents,RestComp);
-	const FVector FacingC=SMD::RestFacing(RestComp,Bones,Rig->Parents,Rig->Names), RightC(-FacingC.Y,FacingC.X,0);
+	SDAN::ToComponent(Rig->Rest,Rig->Parents,RestComp);
+	const FVector FacingC=SDAN::RestFacing(RestComp,Bones,Rig->Parents,Rig->Names), RightC(-FacingC.Y,FacingC.X,0);
 	const FTransform W=Mesh->GetComponentTransform();
-	const double Deg=SMD::ShooterAngle(W.GetLocation(),W.TransformVectorNoScale(FacingC).GetSafeNormal2D(),W.TransformVectorNoScale(RightC).GetSafeNormal2D(),ShooterUE);
+	const double Deg=SDAN::ShooterAngle(W.GetLocation(),W.TransformVectorNoScale(FacingC).GetSafeNormal2D(),W.TransformVectorNoScale(RightC).GetSafeNormal2D(),ShooterUE);
 	TUniquePtr<FBody> B=MakeUnique<FBody>();
 	B->Bones=Bones; B->bCopy=bCopy; B->ShooterDeg=Deg;
-	B->Picked=SMD::PickDeath(Deg,Seed);
+	B->Picked=SDAN::PickDeath(Deg,Seed);
 	B->Base=Mesh->BoneSpaceTransforms.Num()==Rig->Rest.Num() ? Mesh->BoneSpaceTransforms : Rig->Rest;
 	TArray<FTransform> BaseC;
-	SMD::ToComponent(B->Base,Rig->Parents,BaseC);
+	SDAN::ToComponent(B->Base,Rig->Parents,BaseC);
 	B->StartPelvis=BaseC[Bones.Pelvis].GetLocation();
 	// the way must be free: from 30 cm over the feet along the fall, FreeNeedCm on the visibility channel
 	const FVector FeetW=W.TransformPosition((BaseC[Bones.Foot[0]].GetLocation()+BaseC[Bones.Foot[1]].GetLocation())*.5);
@@ -400,15 +400,15 @@ bool FS47MidnightDeathAnim::Die(TUniquePtr<FS47TripoCreature>& Rig,TWeakObjectPt
 	{
 		TArray<FTransform> Last, FirstC, LastC;
 		Clip.Sample(Rig->Rest,Clip.Length,Last);
-		SMD::ToComponent(Clip.First,Rig->Parents,FirstC); SMD::ToComponent(Last,Rig->Parents,LastC);
+		SDAN::ToComponent(Clip.First,Rig->Parents,FirstC); SDAN::ToComponent(Last,Rig->Parents,LastC);
 		FVector T=LastC[Bones.Pelvis].GetLocation()-FirstC[Bones.Pelvis].GetLocation(); T.Z=0;
 		return T;
 	};
 	bool bChosen=false;
-	for(const SMD::EDeath Try:{B->Picked,SMD::EDeath::Front1,SMD::Opposite(B->Picked)})
+	for(const SDAN::EDeath Try:{B->Picked,SDAN::EDeath::Front1,SDAN::Opposite(B->Picked)})
 	{
 		FClip Clip;
-		if(!LoadClip(Mesh,SMD::ClipName(Try),Clip)) continue;
+		if(!LoadClip(Mesh,SDAN::ClipName(Try),Clip)) continue;
 		const FVector T=TravelOf(Clip);
 		const FVector Dir=T.Size()>20. ? T.GetSafeNormal() : -FacingC;
 		if(!B->Anim.Seq.IsValid() || Free(Dir)>=FreeNeedCm-1.)
@@ -426,9 +426,9 @@ bool FS47MidnightDeathAnim::Die(TUniquePtr<FS47TripoCreature>& Rig,TWeakObjectPt
 		for(const FVector& Dir:{-FacingC,FacingC,RightC,-RightC}) { const double F=Free(Dir); if(F>Best) { Best=F; B->Fall=Dir; } }
 	}
 	const bool bFaceDown=FVector::DotProduct(B->Fall,FacingC)>.35;
-	SMD::LiePose(Rig->Rest,Rig->Parents,Bones,FacingC,bFaceDown ? B->Fall : -B->Fall,bFaceDown,Seed,B->Lie);
-	SMD::ToComponent(B->Lie,Rig->Parents,B->LieComp);
-	SMD::ToComponent(B->Anim.First,Rig->Parents,B->FirstComp);
+	SDAN::LiePose(Rig->Rest,Rig->Parents,Bones,FacingC,bFaceDown ? B->Fall : -B->Fall,bFaceDown,Seed,B->Lie);
+	SDAN::ToComponent(B->Lie,Rig->Parents,B->LieComp);
+	SDAN::ToComponent(B->Anim.First,Rig->Parents,B->FirstComp);
 	// LOCALS40 builds are wider (X, Y): lying, that would stretch the body along its length; it eases to one scale as it falls
 	B->ScaleFrom=Mesh->GetRelativeScale3D();
 	const double Even=FMath::Pow(FMath::Max(1e-3,B->ScaleFrom.X*B->ScaleFrom.Y*B->ScaleFrom.Z),1./3.);
@@ -441,7 +441,7 @@ bool FS47MidnightDeathAnim::Die(TUniquePtr<FS47TripoCreature>& Rig,TWeakObjectPt
 	const int32 Dropped=S47MidnightLocals40::DropLoose(Mesh);
 	if(Dropped>0) UE_LOG(LogS47MidnightDeathAnim,Display,TEXT("S47 Midnight: death anim %d worn parts dropped to the floor"),Dropped);
 	UE_LOG(LogS47MidnightDeathAnim,Display,TEXT("S47 Midnight: death anim %s %s (picked %s), shot from %.0f deg, clip %.2f s travels %.0f cm, %s, falls %s"),
-		*Mesh->GetSkinnedAsset()->GetName(),SMD::ClipName(B->Clip),SMD::ClipName(B->Picked),Deg,B->Anim.Length,B->ClipTravel.Size(),
+		*Mesh->GetSkinnedAsset()->GetName(),SDAN::ClipName(B->Clip),SDAN::ClipName(B->Picked),Deg,B->Anim.Length,B->ClipTravel.Size(),
 		bChosen ? TEXT("way free") : TEXT("hemmed in: no travel"),bFaceDown ? TEXT("face down") : TEXT("on its back"));
 	Bodies.Add(MoveTemp(B));
 	StepBody(*Bodies.Last(),0.);
@@ -465,18 +465,18 @@ void FS47MidnightDeathAnim::StepBody(FBody& B,double Dt)
 	UPoseableMeshComponent* Mesh=B.Rig ? B.Rig->Mesh.Get() : nullptr;
 	if(!Mesh) return;
 	const TArray<int32>& Parents=B.Rig->Parents;
-	const SMD::FBones& Bo=B.Bones;
+	const SDAN::FBones& Bo=B.Bones;
 	B.Time+=Dt;
-	const bool bTopple=B.Time>=SMD::ImpactSeconds;
-	const double U=bTopple ? FMath::Clamp((B.Time-SMD::ImpactSeconds)/SMD::ToppleSeconds,0.,1.) : 0.;
-	const double ClipT=bTopple ? SMD::ImpactSeconds+(B.Time-SMD::ImpactSeconds)*SMD::ToppleClipRate : B.Time;
+	const bool bTopple=B.Time>=SDAN::ImpactSeconds;
+	const double U=bTopple ? FMath::Clamp((B.Time-SDAN::ImpactSeconds)/SDAN::ToppleSeconds,0.,1.) : 0.;
+	const double ClipT=bTopple ? SDAN::ImpactSeconds+(B.Time-SDAN::ImpactSeconds)*SDAN::ToppleClipRate : B.Time;
 	// the clip as a change on the pose it stood in, its travel shortened
 	B.Anim.Sample(B.Rig->Rest,FMath::Min(ClipT,B.Anim.Length),B.Now);
-	SMD::AddClip(B.Base,B.Anim.First,B.Now,Bo.Root,1.,B.Mixed);
-	SMD::ToComponent(B.Now,Parents,B.NowComp);
+	SDAN::AddClip(B.Base,B.Anim.First,B.Now,Bo.Root,1.,B.Mixed);
+	SDAN::ToComponent(B.Now,Parents,B.NowComp);
 	FVector Travel=B.NowComp[Bo.Pelvis].GetLocation()-B.FirstComp[Bo.Pelvis].GetLocation();
 	Travel.X*=B.TravelK; Travel.Y*=B.TravelK;
-	SMD::ToComponent(B.Mixed,Parents,B.Comp);
+	SDAN::ToComponent(B.Mixed,Parents,B.Comp);
 	FTransform Hips=B.Comp[Bo.Pelvis];
 	Hips.SetLocation(B.StartPelvis+Travel);
 	const double Wt=SDA::Ease(U);
@@ -500,7 +500,7 @@ void FS47MidnightDeathAnim::StepBody(FBody& B,double Dt)
 	}
 	const int32 Up=Parents[Bo.Pelvis];
 	B.Mixed[Bo.Pelvis]=Up>=0 ? Hips.GetRelativeTransform(B.Comp[Up]) : Hips;
-	SMD::ToComponent(B.Mixed,Parents,B.Comp);
+	SDAN::ToComponent(B.Mixed,Parents,B.Comp);
 	if(bTopple)
 	{
 		if(!B.bPivot)
@@ -508,14 +508,14 @@ void FS47MidnightDeathAnim::StepBody(FBody& B,double Dt)
 			B.bPivot=true;
 			B.Pivot=(B.Comp[Bo.Foot[0]].GetLocation()+B.Comp[Bo.Foot[1]].GetLocation())*.5; B.Pivot.Z=0;
 		}
-		SMD::Topple(B.Comp,Parents,Bo,B.Pivot,B.Fall,90.*U*U); // falling faster as it goes
+		SDAN::Topple(B.Comp,Parents,Bo,B.Pivot,B.Fall,90.*U*U); // falling faster as it goes
 		// the feet slide on along the fall: the till spot is left clear
 		const FVector Slide=B.Fall*(B.Slide*Wt);
-		for(int32 I=0;I<B.Comp.Num();++I) if(SMD::Below(Parents,I,Bo.Pelvis)) B.Comp[I].AddToTranslation(Slide);
+		for(int32 I=0;I<B.Comp.Num();++I) if(SDAN::Below(Parents,I,Bo.Pelvis)) B.Comp[I].AddToTranslation(Slide);
 		Mesh->SetRelativeScale3D(FMath::Lerp(B.ScaleFrom,B.ScaleTo,Wt));
 	}
 	// never in the floor; set down onto it as it lands; the floor where the hips come down as the world has it (a step, a mat)
-	const double Gap=SMD::FloorGap(B.Comp,B.Rig->Names,Bo);
+	const double Gap=SDAN::FloorGap(B.Comp,B.Rig->Names,Bo);
 	B.Lift=Gap<0. ? -Gap : -Gap*Wt;
 	const FVector Scale=Mesh->GetRelativeScale3D();
 	if(U>.6)
@@ -527,7 +527,7 @@ void FS47MidnightDeathAnim::StepBody(FBody& B,double Dt)
 			B.FloorDelta=(FloorZ-Assumed.Z)/FMath::Max(.01,Mesh->GetComponentScale().Z)*SDA::Ease((U-.6)/.4);
 	}
 	Mesh->SetRelativeLocation(FVector(0,0,(B.Lift+B.FloorDelta)*Scale.Z));
-	SMD::ToLocal(B.Comp,Parents,B.Work);
+	SDAN::ToLocal(B.Comp,Parents,B.Work);
 	Write(Mesh,B.Work);
 	if(U>=1.) Land(B);
 }
@@ -542,30 +542,30 @@ void FS47MidnightDeathAnim::Land(FBody& B)
 	double FloorZ=Hips.Z-10.;
 	FloorUnder(Mesh,Hips,FloorZ);
 	UE_LOG(LogS47MidnightDeathAnim,Display,TEXT("S47 Midnight: death anim landed %s %s, %.0f cm from where it stood, hips %.1f cm over the floor traced, floor %+.1f cm from its own, gore body %s"),
-		*Mesh->GetSkinnedAsset()->GetName(),SMD::ClipName(B.Clip),FVector::Dist2D(B.Comp[B.Bones.Pelvis].GetLocation(),B.StartPelvis),Hips.Z-FloorZ,B.FloorDelta,
+		*Mesh->GetSkinnedAsset()->GetName(),SDAN::ClipName(B.Clip),FVector::Dist2D(B.Comp[B.Bones.Pelvis].GetLocation(),B.StartPelvis),Hips.Z-FloorZ,B.FloorDelta,
 		B.bHasGoreBody ? TEXT("hidden under it") : TEXT("none (it goes when unseen)"));
 }
 
 bool FS47MidnightDeathAnim::Hit(FS47TripoCreature* Rig,const FVector& ShooterUE,double Weight)
 {
-	if(!SMD::On() || !Rig || !Rig->Mesh.IsValid()) return false;
+	if(!SDAN::On() || !Rig || !Rig->Mesh.IsValid()) return false;
 	UPoseableMeshComponent* Mesh=Rig->Mesh.Get();
-	const SMD::FBones Bones=SMD::FindBones(Rig->Names);
+	const SDAN::FBones Bones=SDAN::FindBones(Rig->Names);
 	if(!Bones.bOk) return false;
 	TArray<FTransform> RestComp;
-	SMD::ToComponent(Rig->Rest,Rig->Parents,RestComp);
-	const FVector FacingC=SMD::RestFacing(RestComp,Bones,Rig->Parents,Rig->Names), RightC(-FacingC.Y,FacingC.X,0);
+	SDAN::ToComponent(Rig->Rest,Rig->Parents,RestComp);
+	const FVector FacingC=SDAN::RestFacing(RestComp,Bones,Rig->Parents,Rig->Names), RightC(-FacingC.Y,FacingC.X,0);
 	const FTransform W=Mesh->GetComponentTransform();
-	const double Deg=SMD::ShooterAngle(W.GetLocation(),W.TransformVectorNoScale(FacingC).GetSafeNormal2D(),W.TransformVectorNoScale(RightC).GetSafeNormal2D(),ShooterUE);
+	const double Deg=SDAN::ShooterAngle(W.GetLocation(),W.TransformVectorNoScale(FacingC).GetSafeNormal2D(),W.TransformVectorNoScale(RightC).GetSafeNormal2D(),ShooterUE);
 	FHit H;
-	H.Clip=SMD::PickHit(Deg,Weight);
-	if(!LoadClip(Mesh,SMD::ClipName(H.Clip),H.Anim)) return false;
+	H.Clip=SDAN::PickHit(Deg,Weight);
+	if(!LoadClip(Mesh,SDAN::ClipName(H.Clip),H.Anim)) return false;
 	// the body's own arrays copied: the figure may be rebuilt or removed while it plays (the mesh pointer is weak)
 	H.Mesh=Mesh; H.Rest=Rig->Rest; H.Parents=Rig->Parents; H.RootBone=Bones.Root;
 	H.Chest=Rig->Names.IndexOfByKey(FName(TEXT("spine_02")));
 	H.Base=Mesh->BoneSpaceTransforms.Num()==Rig->Rest.Num() ? Mesh->BoneSpaceTransforms : Rig->Rest;
 	Hits.RemoveAll([Mesh](const FHit& Old){ return Old.Mesh.Get()==Mesh; });
-	UE_LOG(LogS47MidnightDeathAnim,Display,TEXT("S47 Midnight: hit anim %s %s, shot from %.0f deg"),*Mesh->GetSkinnedAsset()->GetName(),SMD::ClipName(H.Clip),Deg);
+	UE_LOG(LogS47MidnightDeathAnim,Display,TEXT("S47 Midnight: hit anim %s %s, shot from %.0f deg"),*Mesh->GetSkinnedAsset()->GetName(),SDAN::ClipName(H.Clip),Deg);
 	Hits.Add(MoveTemp(H));
 	return true;
 }
@@ -607,16 +607,16 @@ void FS47MidnightDeathAnim::Step(double Dt)
 		{
 			if(!H.Written.IsEmpty() && SDA::SamePose(Mesh->BoneSpaceTransforms,H.Written)) Write(Mesh,H.Base);
 			LastHitMostDeg=H.MostDeg; LastHit=H.Clip;
-			UE_LOG(LogS47MidnightDeathAnim,Display,TEXT("S47 Midnight: hit anim %s over, the chest turned %.1f deg at most"),SMD::ClipName(H.Clip),H.MostDeg);
+			UE_LOG(LogS47MidnightDeathAnim,Display,TEXT("S47 Midnight: hit anim %s over, the chest turned %.1f deg at most"),SDAN::ClipName(H.Clip),H.MostDeg);
 			Hits.RemoveAt(I); continue;
 		}
 		H.Anim.Sample(H.Rest,H.Time,H.Now);
-		const double W=FMath::Min(1.,FMath::Min(H.Time/.04,(H.Anim.Length-H.Time)/SMD::HitFadeSeconds));
-		SMD::AddClip(H.Base,H.Anim.First,H.Now,H.RootBone,W,H.Work);
+		const double W=FMath::Min(1.,FMath::Min(H.Time/.04,(H.Anim.Length-H.Time)/SDAN::HitFadeSeconds));
+		SDAN::AddClip(H.Base,H.Anim.First,H.Now,H.RootBone,W,H.Work);
 		if(H.Chest>=0)
 		{
 			// how far the chest turns in the body's space (its parents' turns count)
-			SMD::ToComponent(H.Base,H.Parents,H.BaseComp); SMD::ToComponent(H.Work,H.Parents,H.WorkComp);
+			SDAN::ToComponent(H.Base,H.Parents,H.BaseComp); SDAN::ToComponent(H.Work,H.Parents,H.WorkComp);
 			H.MostDeg=FMath::Max(H.MostDeg,SDA::TurnDeg(H.BaseComp[H.Chest].GetRotation(),H.WorkComp[H.Chest].GetRotation()));
 		}
 		Write(Mesh,H.Work);
@@ -629,7 +629,7 @@ void FS47MidnightDeathAnim::End()
 	for(auto& B:Bodies) if(B) { B->Gore=nullptr; B->Remove(); } // S2 ends its own state
 	Bodies.Reset(); Hits.Reset();
 	Cache=MakeShared<FCache>(); // pending loads fill the old one, which is gone
-	LastHitMostDeg=-1; LastHit=SMD::EHit::Num;
+	LastHitMostDeg=-1; LastHit=SDAN::EHit::Num;
 }
 
 int32 FS47MidnightDeathAnim::Lying() const
@@ -666,7 +666,7 @@ bool FS47MidnightDeathAnim::LyingForTest(int32 Body,FString& Detail) const
 		if(!FloorUnder(Mesh,At,FloorZ)) { bTraced=false; continue; }
 		const double Over=At.Z-FloorZ;
 		if(Over<Lowest) { Lowest=Over; LowBone=B.Rig->Names[K]; }
-		Touch=FMath::Min(Touch,Over-SMD::FloorMargin(B.Rig->Names[K])*ScaleZ);
+		Touch=FMath::Min(Touch,Over-SDAN::FloorMargin(B.Rig->Names[K])*ScaleZ);
 	}
 	const FVector HipsW=Mesh->GetBoneLocationByName(TEXT("pelvis"),EBoneSpaces::WorldSpace), HeadW=Mesh->GetBoneLocationByName(TEXT("head"),EBoneSpaces::WorldSpace);
 	double HipsFloor=HipsW.Z, HeadFloor=HeadW.Z;
@@ -676,7 +676,7 @@ bool FS47MidnightDeathAnim::LyingForTest(int32 Body,FString& Detail) const
 	const double Plan=Counted ? FVector::Dist2D(Counted->GetComponentLocation(),HipsW) : -1.;
 	const bool bGoreOk=!B.bHasGoreBody || (Counted && !Counted->IsVisible() && Plan<=5.);
 	Detail=FString::Printf(TEXT("%s %s (picked %s) from %.0f deg, hips %.1f cm and head %.1f cm over the floor, lowest %s %.1f cm, touching %+.1f cm, gore body %s %.1f cm off the hips"),
-		*Mesh->GetSkinnedAsset()->GetName(),SMD::ClipName(B.Clip),SMD::ClipName(B.Picked),B.ShooterDeg,Hips,Head,*LowBone.ToString(),Lowest,Touch,
+		*Mesh->GetSkinnedAsset()->GetName(),SDAN::ClipName(B.Clip),SDAN::ClipName(B.Picked),B.ShooterDeg,Hips,Head,*LowBone.ToString(),Lowest,Touch,
 		B.bHasGoreBody ? (Counted && !Counted->IsVisible() ? TEXT("hidden") : TEXT("SHOWN or gone")) : TEXT("none"),Plan);
 	return bTraced && Lowest>0. && Touch>-1. && Touch<3. && Hips<35. && Head<40. && bGoreOk && Mesh->IsVisible();
 }
@@ -684,7 +684,7 @@ bool FS47MidnightDeathAnim::LyingForTest(int32 Body,FString& Detail) const
 S47MidnightDeathAnim::EDeath FS47MidnightDeathAnim::PickedForTest(int32 Body) const
 {
 	const int32 I=Body<0 ? Bodies.Num()-1 : Body;
-	return Bodies.IsValidIndex(I) && Bodies[I] ? Bodies[I]->Picked : SMD::EDeath::Num;
+	return Bodies.IsValidIndex(I) && Bodies[I] ? Bodies[I]->Picked : SDAN::EDeath::Num;
 }
 
 FVector FS47MidnightDeathAnim::HipsForTest(int32 Body) const
@@ -695,8 +695,8 @@ FVector FS47MidnightDeathAnim::HipsForTest(int32 Body) const
 
 bool FS47MidnightDeathAnim::HitSeenForTest(FString& Detail) const
 {
-	Detail=FString::Printf(TEXT("%s, chest turned %.1f deg at most"),SMD::ClipName(LastHit),LastHitMostDeg);
-	return Hits.IsEmpty() && LastHit!=SMD::EHit::Num && LastHitMostDeg>3.;
+	Detail=FString::Printf(TEXT("%s, chest turned %.1f deg at most"),SDAN::ClipName(LastHit),LastHitMostDeg);
+	return Hits.IsEmpty() && LastHit!=SDAN::EHit::Num && LastHitMostDeg>3.;
 }
 #endif
 
