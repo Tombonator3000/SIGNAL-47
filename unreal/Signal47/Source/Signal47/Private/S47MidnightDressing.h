@@ -26,7 +26,10 @@ class UPrimitiveComponent;
 // parts stay. Walk blocks of a swapped group are enabled with the side that shows.
 namespace S47MidnightDressing
 {
-	enum class EPart : uint8 { Backroom, Emergency, Count };
+	// MODELS5 (8 Dec, wave 5): Lockers (the staff room's row of ten, green, with the hero hide unit; the workshop's bank, blue),
+	// TimeClock (the punch clock, its hands, lever and card, the card racks) and Janitor (the closet's floor sink, shelf and bottles, the
+	// tool rack, mop, broom and wet-floor sign) swap code cubes the same way (s47.look.GasModels.Lockers, .TimeClock, .Janitor)
+	enum class EPart : uint8 { Backroom, Emergency, Lockers, TimeClock, Janitor, Count };
 	const TCHAR* Name(EPart P);
 	/** master x switch, clamped, swap at half (S47CalicheLift::StrengthOf, OnAt) */
 	bool Wanted(EPart P);
@@ -37,6 +40,11 @@ namespace S47MidnightDressing
 
 	/** A mesh by package path, null when absent (bought, not in this copy). An editor build finishes its compilation first. Never warns. */
 	UStaticMesh* Mesh(const TCHAR* Package);
+	/** MODELS5 review: the closet's string mop hung on the tool rack's middle clip (janitor_kit.json SM_CalicheLift_JK_Mop: pivot
+	 *  7967.28, floor, 2066.191 three metres, yaw 0), a look part for every mode: a registered movable component on Owner (no collision),
+	 *  null when not imported. The caller owns it (destroys it with its room) and hides it while a carryable mop hangs there (Night
+	 *  Shift's) or the closet's modelled side is off (.Janitor). */
+	class UStaticMeshComponent* MakeRackMop(class AActor* Owner, double ShopFloor);
 
 	// ---- placing by bounds (pure parts testable) ----
 	/** Three metres: X east, Y up, Z north. */

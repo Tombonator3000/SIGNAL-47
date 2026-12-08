@@ -1,0 +1,35 @@
+[
+ {
+  "name": "M_CalicheLift_TimeClock",
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.6,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_TimeClock_BC.png",
+   "normal": "T_CalicheLift_TimeClock_N_DX.png",
+   "roughness": "T_CalicheLift_TimeClock_R.png",
+   "metallic": "T_CalicheLift_TimeClock_M.png"
+  }
+ },
+ {
+  "name": "M_CalicheLift_ClockGlass",
+  "base_color_linear": [
+   0.9,
+   0.95,
+   0.92,
+   1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.06,
+  "specular": 0.5,
+  "alpha": 0.12
+ }
+]

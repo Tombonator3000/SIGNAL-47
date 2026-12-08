@@ -2,10 +2,7 @@
  "about": "STAFF ROOM (s47.caliche.StaffRoom): the readable items in the Caliche Night Shift staff room, read by S47MidnightStaffRoom.cpp. Player text is title, body and pencil[].text; src is for writers only and never shown. Shown from night 'from' to 'to'; 'ifDead' needs that local's county death notice, 'unlessDead' goes when it comes; 'audit' only once the handover audit runs (night 10 on). Spots: board, calendar, clock, fridge, coffee, radio, table, lostfound, kit, window, locker. Rules (self-test): at most 45 words in a body, 20 in a pencil line; never the banned words of BRIEF-LOOP.md nor the digits four-seven.",
  "version": 1,
  "models": {
-  "lockers": "/Game/CalicheService/Lift/Lockers/SM_CalicheLift_LockerSingle",
-  "locker_double": "/Game/CalicheService/Lift/Lockers/SM_CalicheLift_LockerDouble",
-  "time_clock": "/Game/CalicheService/Lift/TimeClock/SM_CalicheLift_TimeClock",
-  "exit_light": "/Game/CalicheService/Lift/ExitLight/SM_CalicheLift_ExitLight"
+  "exit_light": "/Game/CalicheService/Lift/ExitLight/SM_CalicheLift_ExitSignWall"
  },
  "notes": [
   {"id": "wet-floor", "spot": "board", "title": "NIGHT DESK / PRECAUTIONS",

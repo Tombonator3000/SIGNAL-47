@@ -1,5 +1,6 @@
 #include "S47MidnightLink.h"
 #include "S47MidnightStaffRoom.h" // STAFF ROOM
+#include "S47CalicheLift.h" // MODELS5
 #include "S47MidnightBackrooms.h"
 
 #include "S47Flow.h"
@@ -272,6 +273,7 @@ void FS47MidnightLink::ApplyFloorSnapshot()
 		FMath::Clamp(S47J::Int(Y,TEXT("pile")),0,1000),S47J::Str(Y,TEXT("pileKinds")).Left(16)}); // BINPILE
 	G->Station->MirrorWashroomDoors(S47J::Int(D.View,TEXT("washroomDoors")));
 	G->Station->MirrorWashFixtures(S47J::Int(D.View,TEXT("waterRunning")));
+	S47CalicheLift::SetHostNight(S47J::Int(D.View,TEXT("night"))); // MODELS5 review: the host's night, so the car on the lift is the host's
 	G->Station->MirrorTallClerk(S47J::Bool(D.View,TEXT("tall")), {S47J::Num(D.View,TEXT("tallX")),S47J::Num(D.View,TEXT("tallZ"))},
 		S47J::Num(D.View,TEXT("tallYaw")),S47J::Bool(D.View,TEXT("tallMoving")));
 	G->Station->MirrorExtraClerk(S47J::Bool(D.View,TEXT("payroll")), {S47J::Num(D.View,TEXT("px")),S47J::Num(D.View,TEXT("pz"))},
@@ -515,6 +517,7 @@ void FS47MidnightLink::FloorUse()
 	}
 	if(S->Station->TeamHunt()) return;
 	const int32 Fixture=S->Station->WashFixtureAt(D.M->Player->EyeUE(),D.M->Player->ForwardUE());
+	if(Fixture>=S47CalicheLift::IceFixtureBase) { S47CalicheLift::UseIceDoor(Fixture-S47CalicheLift::IceFixtureBase); return; } // MODELS5: the ice box's doors are a look on each screen
 	if(Fixture>=S47MidnightStaffRoom::SpotBase) { S47MidnightStaffRoom::OpenSpot(D.M,Fixture); return; } // STAFF ROOM: the guest reads the staff room's notes on its own screen
 	if(Fixture!=INDEX_NONE && !ShiftKey.IsEmpty())
 	{

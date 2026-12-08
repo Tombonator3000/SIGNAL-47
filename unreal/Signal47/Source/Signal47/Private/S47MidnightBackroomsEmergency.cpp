@@ -7,6 +7,7 @@
 #include "Math/RotationMatrix.h"
 #include "S47Main.h"
 #include "S47MidnightDressing.h"
+#include "S47MidnightStaffRoom.h"
 #include "S47Three.h"
 #include "S47Web.h"
 
@@ -50,9 +51,34 @@ namespace S47BackroomEmergency
 		{{7982.40,8.75,2080.20},{-1.,0.},10.30},	// L-05 the bay's east wall over the breaker
 	};
 	static_assert(UE_ARRAY_COUNT(EmergencyUnits)==UE_ARRAY_COUNT(EmergencyRoute));
-	// Wave 5's modelled unit (the emergency light with its EXIT sign, being modelled): put its package here and it stands on the same
-	// anchor and switch in place of the code-built housing, heads and conduit (fitted into a 0.40 x 0.28 x 0.14 m box on the wall).
-	const TCHAR* const ModelledUnit=nullptr;
+	// MODELS5 (wave 5, exit_light.json): the modelled TRU-BEACON battery unit stands on the same anchor and switch in place of the
+	// code-built housing, heads and conduit, by its own pivot (the wall plane at the housing's middle, front Unreal +Y), with two
+	// EmergencyHead per unit on its ball joints aimed at the lamp's target, and a conduit piece up to the ceiling. L-01 over the front
+	// door is the ExitCombo (EXIT sign and lamps in one) when that is imported. Absent meshes: the code-built unit as before.
+	const TCHAR* const ModelledUnit=TEXT("/Game/CalicheService/Lift/ExitLight/SM_CalicheLift_EmergencyUnit");
+	const TCHAR* const ModelledCombo=TEXT("/Game/CalicheService/Lift/ExitLight/SM_CalicheLift_ExitCombo");
+	const TCHAR* const ModelledHead=TEXT("/Game/CalicheService/Lift/ExitLight/SM_CalicheLift_EmergencyHead");
+	const TCHAR* const ModelledConduit=TEXT("/Game/CalicheService/Lift/ExitLight/SM_CalicheLift_ExitConduit");
+	const TCHAR* const ModelledExitWall=TEXT("/Game/CalicheService/Lift/ExitLight/SM_CalicheLift_ExitSignWall");
+	const TCHAR* const ModelledExitCeiling=TEXT("/Game/CalicheService/Lift/ExitLight/SM_CalicheLift_ExitSignCeiling");
+	// The heads' ball centres and the conduit stub's top in each housing's frame (Unreal cm; exit_light.json heads, conduit)
+	constexpr double UnitHeadX=9.5, UnitHeadY=5.75, UnitHeadZ=12.5, ComboHeadX=11., ComboHeadY=4.75, ComboHeadZ=15.25;
+	constexpr double UnitStubZ=19.5, ComboStubZ=22.25, WallStubZ=20.5, StubOut=3.;
+	// A head's lens centre from its pivot in its own frame (cm): 0.06 m ahead, 0.058 m up
+	const FVector HeadLens(0.,6.,5.8);
+	// EmissiveFactor per power state (exit_light.json: mains, battery); the lens's warm white
+	constexpr float FaceGlow=4.f, PilotGlow=6.f, LensGlow=40.f;
+	const FLinearColor LensWarm(1.f,.92f,.78f);
+	// MODELS5 EXIT signs (ROM.md L-15: the front door, the receiving door and the bay's gate). The front door's is L-01's ExitCombo; the
+	// receiving door's on its header's inner face (Rear+.07+.085), centred over the 1.50 m door, pivot 2.245 m up (the leaf is 2.09 m:
+	// the box's foot at 2.14 is on the header that starts at 2.12); the gate's hangs from the bay's ceiling (10.30) 0.78 m inside the
+	// 3.6 m roll-up opening at z 2083.0 (the opening's top is 9.258, the roll's hood is at the wall), two-sided, so it reads from the
+	// lift and from the stair. Ceiling: the conduit goes up to it (0: none).
+	struct FExitSign { const TCHAR* Mesh; FVector At; FVector2D Out; double Ceiling; };
+	const FExitSign ExitSigns[]={
+		{ModelledExitWall,{7965.755,5.446+2.245,2076.00},{1.,0.},8.40},
+		{ModelledExitCeiling,{7981.60,10.30,2083.00},{-1.,0.},0.},
+	};
 	// The unit's parts in its own frame (metres): across the wall, out of it, up from the housing's middle
 	constexpr double UnitHousingW=.30, UnitHousingH=.12, UnitHousingD=.09, UnitHeadR=.04, UnitHeadL=.06, UnitHeadTilt=30.;
 	FVector UnitPoint(const FEmergencyUnit& U,double Across,double Out,double Up)
@@ -61,6 +87,48 @@ namespace S47BackroomEmergency
 		return U.Wall+T*Across+N*Out+FVector(0.,Up,0.);
 	}
 	FVector UnitSource(const FEmergencyUnit& U) { return UnitPoint(U,0.,.13,.075); }
+
+	// MODELS5: a modelled part by its pivot (three metres) and yaw, no collision, its glow slots as instances the power drives
+	UStaticMeshComponent* ModelPart(AS47Web* World,UStaticMesh* Mesh,const FVector& UE,const FQuat& Rotation,
+		TArray<TWeakObjectPtr<UMaterialInstanceDynamic>>& Faces,TArray<TWeakObjectPtr<UMaterialInstanceDynamic>>& Lenses,TArray<TWeakObjectPtr<UMaterialInstanceDynamic>>& Pilots)
+	{
+		auto* Part=NewObject<UStaticMeshComponent>(World);
+		World->AddInstanceComponent(Part);
+		Part->SetupAttachment(World->GetRootComponent());
+		Part->SetMobility(EComponentMobility::Movable);
+		Part->SetStaticMesh(Mesh);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part->SetCastShadow(true);
+		Part->SetWorldLocationAndRotation(UE,Rotation);
+		Part->RegisterComponent();
+		const TPair<const TCHAR*,TArray<TWeakObjectPtr<UMaterialInstanceDynamic>>*> Slots[]={{TEXT("M_ExitFace"),&Faces},{TEXT("M_LampLens"),&Lenses},{TEXT("M_Pilot"),&Pilots}};
+		for(const auto& Slot:Slots)
+		{
+			const int32 Index=Part->GetMaterialIndex(FName(Slot.Key));
+			if(Index!=INDEX_NONE) if(UMaterialInstanceDynamic* D=Part->CreateDynamicMaterialInstance(Index)) Slot.Value->Add(D);
+		}
+		return Part;
+	}
+	// The conduit piece from a stub's top (Unreal cm) up to Ceiling (three metres), scaled in Z (0.5 m at scale 1; its clamp takes 0.6..2;
+	// outside 0.2..4 or under 5 cm of rise it is left out)
+	UStaticMeshComponent* Conduit(AS47Web* World,UStaticMesh* Mesh,const FVector& StubTopUE,double Yaw,double Ceiling)
+	{
+		const double Rise=Ceiling-S47Three::ToThree(StubTopUE).Y;
+		if(!Mesh || Ceiling<=0. || Rise<.05) return nullptr;
+		const double Scale=Rise/.5;
+		if(Scale<.2 || Scale>4.) return nullptr;
+		auto* Part=NewObject<UStaticMeshComponent>(World);
+		World->AddInstanceComponent(Part);
+		Part->SetupAttachment(World->GetRootComponent());
+		Part->SetMobility(EComponentMobility::Movable);
+		Part->SetStaticMesh(Mesh);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part->SetCastShadow(false);
+		Part->SetWorldLocationAndRotation(StubTopUE,FRotator(0,Yaw,0));
+		Part->SetWorldScale3D(FVector(1.,1.,Scale));
+		Part->RegisterComponent();
+		return Part;
+	}
 
 	UStaticMeshComponent* UnitPart(AS47Web* World,UStaticMesh* Mesh,UMaterialInterface* Material,const FVector& At,const FRotator& Rotation,const FVector& Scale)
 	{
@@ -147,7 +215,42 @@ void FS47MidnightBackrooms::BuildEmergency()
 
 	auto* Cylinder=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	UStaticMesh* Modelled=ModelledUnit ? SD::Mesh(ModelledUnit) : nullptr;
-	if(!Cylinder && !Modelled) { SetEmergency(HasPower); return; }
+	UStaticMesh* Combo=Modelled ? SD::Mesh(ModelledCombo) : nullptr;
+	UStaticMesh* HeadMesh=Modelled ? SD::Mesh(ModelledHead) : nullptr;
+	UStaticMesh* ConduitMesh=Modelled ? SD::Mesh(ModelledConduit) : nullptr;
+	// MODELS5: the two EXIT signs (the third, over the front door, is L-01's combo), a group of their own with nothing old: at 0 none
+	{
+		const int32 G=EmergencySwap.Group();
+		int32 Signs=0;
+		for(const FExitSign& E:ExitSigns)
+		{
+			UStaticMesh* Mesh=SD::Mesh(E.Mesh);
+			if(!Mesh) continue;
+			const double Yaw=SD::YawFor(E.Out.X,E.Out.Y);
+			const FVector Pivot=S47Three::ToUE(E.At);
+			auto* Sign=ModelPart(World,Mesh,Pivot,FRotator(0,Yaw,0).Quaternion(),ExitFaces,LampLenses,Pilots);
+			EmergencyParts.Add(Sign); EmergencySwap.New(G,Sign); ++Signs;
+			if(auto* Pipe=Conduit(World,ConduitMesh,Pivot+FRotator(0,Yaw,0).RotateVector(FVector(0.,StubOut,WallStubZ)),Yaw,E.Ceiling)) { EmergencyParts.Add(Pipe); EmergencySwap.New(G,Pipe); }
+		}
+		if(Signs) UE_LOG(LogTemp,Display,TEXT("S47: backrooms 3a: %d modelled EXIT signs (receiving door, the bay's gate)%s"),Signs,Combo ? TEXT(" and the front door's combo") : TEXT(""));
+	}
+	// MODELS5 review: the staff room's two EXIT signs (door 6, the stair head), each a group with the room's cube and words as its old
+	// side: live on .Emergency like the others, their faces in ExitFaces (lit by SetEmergency on mains and battery)
+	if(UStaticMesh* Wall=SD::Mesh(ModelledExitWall))
+	{
+		int32 Staff=0;
+		for(int32 K=0;K<2;++K)
+		{
+			FVector At; double Yaw=0.; TArray<USceneComponent*> Olds;
+			if(!S47MidnightStaffRoom::ExitSign(K,At,Yaw,Olds)) continue;
+			const int32 G=EmergencySwap.Group();
+			auto* Sign=ModelPart(World,Wall,S47Three::ToUE(At),FRotator(0,Yaw,0).Quaternion(),ExitFaces,LampLenses,Pilots);
+			EmergencyParts.Add(Sign); EmergencySwap.New(G,Sign); ++Staff;
+			for(USceneComponent* Old:Olds) EmergencySwap.Old(G,Old);
+		}
+		if(Staff) UE_LOG(LogTemp,Display,TEXT("S47: backrooms 3a: %d modelled EXIT signs in the staff room (door 6, the stair head), .Emergency"),Staff);
+	}
+	if(!Cylinder && !Modelled) { EmergencySwap.Step(); SetEmergency(HasPower); return; }
 	auto* Housing=UnitPaint(Base,World,FLinearColor(.56f,.54f,.48f),.55f);
 	auto* Pipe=UnitPaint(Base,World,FLinearColor(.22f,.23f,.23f),.4f);
 	auto* Slot=UnitPaint(Base,World,FLinearColor(.02f,.02f,.02f),.7f);
@@ -165,11 +268,35 @@ void FS47MidnightBackrooms::BuildEmergency()
 		const FVector N(U.Out.X,0.,U.Out.Y), T(U.Out.Y,0.,-U.Out.X);
 		const FRotator Square=FRotationMatrix::MakeFromXY(S47Three::DirToUE(T),S47Three::DirToUE(N)).Rotator();
 		TArray<UStaticMeshComponent*> Made;
+		FVector ModelSource=FVector::ZeroVector;
+		FVector ModelAim=FVector::ZeroVector;
 		if(Modelled)
 		{
-			const FVector Lo=UnitPoint(U,-.20,0.,-.14), Hi=UnitPoint(U,.20,.14,.14);
-			const SD::FBox3 Box{FMath::Min(Lo.X,Hi.X),FMath::Max(Lo.X,Hi.X),Lo.Y,Hi.Y,FMath::Min(Lo.Z,Hi.Z),FMath::Max(Lo.Z,Hi.Z)};
-			if(auto* C=SD::Place(World,Modelled,Box,U.Out.X,U.Out.Y,SD::EFit::Fit)) Made.Add(C);
+			// the housing on its pivot (L-01: the EXIT combo when imported), its two heads aimed at the target, the conduit up to the ceiling
+			const bool bCombo=I==0 && Combo;
+			UStaticMesh* Case=bCombo ? Combo : Modelled;
+			const double Yaw=SD::YawFor(U.Out.X,U.Out.Y);
+			const FRotator Turn(0,Yaw,0);
+			const FVector Pivot=S47Three::ToUE(U.Wall);
+			Made.Add(ModelPart(World,Case,Pivot,Turn.Quaternion(),ExitFaces,LampLenses,Pilots));
+			if(auto* Up=Conduit(World,ConduitMesh,Pivot+Turn.RotateVector(FVector(0.,StubOut,bCombo ? ComboStubZ : UnitStubZ)),Yaw,U.Ceiling)) Made.Add(Up);
+			if(HeadMesh)
+			{
+				int32 Lenses=0;
+				for(const double Side:{-1.,1.})
+				{
+					const FVector Ball=Pivot+Turn.RotateVector(bCombo ? FVector(Side*ComboHeadX,ComboHeadY,ComboHeadZ) : FVector(Side*UnitHeadX,UnitHeadY,UnitHeadZ));
+					double YawRel=0., Down=0.;
+					EmergencyHeadAim(Yaw,S47Three::ToUE(Lamp.Target)-Ball,YawRel,Down);
+					const FQuat Q=EmergencyHeadQuat(Yaw,YawRel,Down);
+					Made.Add(ModelPart(World,HeadMesh,Ball,Q,ExitFaces,LampLenses,Pilots));
+					ModelSource+=Ball+Q.RotateVector(HeadLens);
+					ModelAim+=Q.RotateVector(FVector(0.,1.,0.));
+					++Lenses;
+				}
+				ModelSource/=Lenses;
+			}
+			else ModelSource=S47Three::ToUE(UnitSource(U));
 		}
 		else
 		{
@@ -191,10 +318,12 @@ void FS47MidnightBackrooms::BuildEmergency()
 		}
 		for(auto* C:Made) { EmergencyParts.Add(C); EmergencySwap.New(G,C); }
 		if(Made.IsEmpty()) continue;
-		// the cone from the unit's heads to the same target, as AddEmergencyLamp's
+		// the cone from the unit's heads to the same target, as AddEmergencyLamp's (the modelled heads': from their lenses along their aim)
 		const FVector Source=UnitSource(U);
 		auto* Light=BatteryPart<URectLightComponent>(World,Source);
-		Light->SetWorldRotation(S47Three::DirToUE(Lamp.Target-Source).Rotation());
+		if(Modelled && !ModelAim.IsNearlyZero()) { Light->SetWorldLocation(ModelSource); Light->SetWorldRotation(ModelAim.GetSafeNormal().Rotation()); }
+		else if(Modelled) { Light->SetWorldLocation(ModelSource); Light->SetWorldRotation((S47Three::ToUE(Lamp.Target)-ModelSource).Rotation()); }
+		else Light->SetWorldRotation(S47Three::DirToUE(Lamp.Target-Source).Rotation());
 		Light->SetIntensityUnits(ELightUnits::Lumens);
 		Light->SetIntensity(Lamp.Lumens);
 		Light->SetLightColor(FLinearColor(1.f,.065f,.031f));
@@ -210,7 +339,7 @@ void FS47MidnightBackrooms::BuildEmergency()
 		EmergencySwap.New(G,Light);
 	}
 	EmergencySwap.Step();
-	UE_LOG(LogTemp,Display,TEXT("S47: backrooms 3a: %d emergency units on their walls (%s), %d lights"),EmergencyLights.Num(),Modelled ? ModelledUnit : TEXT("code-built housing, heads, lenses, charge lamp, conduit"),EmergencyLights.Num());
+	UE_LOG(LogTemp,Display,TEXT("S47: backrooms 3a: %d emergency units on their walls (%s), %d lights"),EmergencyLights.Num(),Modelled ? (HeadMesh ? TEXT("the modelled TRU-BEACON units with aimed heads") : ModelledUnit) : TEXT("code-built housing, heads, lenses, charge lamp, conduit"),EmergencyLights.Num());
 	SetEmergency(HasPower);
 }
 
@@ -223,6 +352,28 @@ void FS47MidnightBackrooms::SetEmergency(bool bPowered)
 	// the units' cones as the cubes', the charge lamp lit on mains (whichever the switch shows; the other is hidden in game)
 	for(const auto& Part:EmergencyLights) if(Part.IsValid()) Part->SetVisibility(!bPowered);
 	if(auto* Charge=ChargeLamp.Get()) Charge->SetScalarParameterValue(TEXT("EmissivePower"),bPowered ? 2.5f : 0.f);
+	// MODELS5: the modelled units and signs (exit_light.json): the EXIT faces lit on mains and battery, the lenses warm white only on
+	// battery, the charge pilots only on mains (the game has no flat-battery state: the faces never go out)
+	const FLinearColor Face(FaceGlow,FaceGlow,FaceGlow), Lens=bPowered ? FLinearColor::Black : LensWarm*LensGlow, Pilot=bPowered ? FLinearColor(PilotGlow,PilotGlow,PilotGlow) : FLinearColor::Black;
+	for(const auto& D:ExitFaces) if(D.IsValid()) D->SetVectorParameterValue(TEXT("EmissiveFactor"),Face);
+	for(const auto& D:LampLenses) if(D.IsValid()) D->SetVectorParameterValue(TEXT("EmissiveFactor"),FLinearColor(Lens.R,Lens.G,Lens.B,1.f));
+	for(const auto& D:Pilots) if(D.IsValid()) D->SetVectorParameterValue(TEXT("EmissiveFactor"),Pilot);
+}
+
+bool FS47MidnightBackrooms::EmergencyHeadAim(double UnitYaw,const FVector& Dir,double& YawRel,double& PitchDown)
+{
+	const FVector Front=FRotator(0,UnitYaw,0).RotateVector(FVector(0.,1.,0.));
+	const FVector2D H(Dir.X,Dir.Y);
+	const double Flat=H.Size();
+	const double Yaw=Flat>1e-9 ? FMath::RadiansToDegrees(FMath::Atan2(Front.X*Dir.Y-Front.Y*Dir.X,Front.X*Dir.X+Front.Y*Dir.Y)) : 0.;
+	const double Down=FMath::RadiansToDegrees(FMath::Atan2(-Dir.Z,Flat));
+	YawRel=FMath::Clamp(Yaw,-HeadYawLimit,HeadYawLimit);
+	PitchDown=FMath::Clamp(Down,-HeadPitchUp,HeadPitchDown);
+	return YawRel==Yaw && PitchDown==Down;
+}
+FQuat FS47MidnightBackrooms::EmergencyHeadQuat(double UnitYaw,double YawRel,double PitchDown)
+{
+	return FQuat(FVector::UpVector,FMath::DegreesToRadians(UnitYaw+YawRel))*FQuat(FVector::ForwardVector,FMath::DegreesToRadians(-PitchDown));
 }
 
 bool FS47MidnightBackrooms::EmergencyMatches(bool bPowered) const
@@ -247,6 +398,7 @@ void FS47MidnightBackrooms::StopEmergency()
 	EmergencyFixtures.Reset();
 	EmergencyParts.Reset();
 	EmergencyLights.Reset();
+	ExitFaces.Reset(); LampLenses.Reset(); Pilots.Reset();
 	EmergencyLens.Reset();
 	ChargeLamp.Reset();
 }

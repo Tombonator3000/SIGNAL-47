@@ -1,0 +1,57 @@
+[
+ {
+  "name": "M_CalicheLift_JanitorA",
+  "base_color_linear": [
+   1.0,
+   1.0,
+   1.0,
+   1.0
+  ],
+  "metallic": 0.0,
+  "roughness": 0.6,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_JanitorA_BC.png",
+   "normal": "T_CalicheLift_JanitorA_N_DX.png",
+   "roughness": "T_CalicheLift_JanitorA_R.png",
+   "metallic": "T_CalicheLift_JanitorA_M.png"
+  }
+ },
+ {
+  "name": "M_CalicheLift_JanitorB",
+  "base_color_linear": [
+   1.0,
+   1.0,
+   1.0,
+   1.0
+  ],
+  "metallic": 0.0,
+  "roughness": 0.6,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_JanitorB_BC.png",
+   "normal": "T_CalicheLift_JanitorB_N_DX.png",
+   "roughness": "T_CalicheLift_JanitorB_R.png",
+   "metallic": "T_CalicheLift_JanitorB_M.png"
+  }
+ },
+ {
+  "name": "M_MopWater",
+  "base_color_linear": [
+   0.03,
+   0.045,
+   0.04,
+   1.0
+  ],
+  "metallic": 0.0,
+  "roughness": 0.06,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "two_sided": false,
+  "note": "Ingen kart. Oppskriften lager vektorparameteren Color: koden lager en MID og setter Color fra rent (0.030, 0.045, 0.040) til skittent (forslag 0.11, 0.085, 0.045) og Roughness opp mot 0.25."
+ }
+]

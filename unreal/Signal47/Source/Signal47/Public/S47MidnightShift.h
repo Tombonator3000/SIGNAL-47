@@ -25,6 +25,7 @@ public:
 	void Begin();
 	void BeginCountyFloor();
 	bool IsCountyFloor() const { return bCountyFloor; }
+	int32 NightNumber() const { return Night; } // MODELS5 review: the car lift's plan
 	bool SharedHuntRunning() const;
 	FDateTime ShiftDate() const;
 	void Step(double Dt);

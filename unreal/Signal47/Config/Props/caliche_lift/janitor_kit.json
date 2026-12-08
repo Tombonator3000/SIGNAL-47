@@ -1,0 +1,1586 @@
+{
+ "_comment": "Bølge 5 (8. des 2026): renholdssettet ved trappa og i vaskerommet. Laget av make_config.py fra målte tall. Ikke koblet inn: integrasjonen leser denne.",
+ "name": "janitor_kit",
+ "cvar": "s47.look.GasModels.ShopKit",
+ "master_cvar": "s47.look.GasModels",
+ "mode_rule": "Bare Night Shift. Stasjonen er felles for Dead Air og grunnspillet: der skal Toms bakte brannslukker, FIRE-skilt og bøtte stå som i dag (ikke strippet stasjon).",
+ "unreal_folder": "/Game/CalicheService/Lift/JanitorKit",
+ "source": "Tools/calicheservice/lift/janitor_kit/ (jk_core.py, jk_spec.py, paint_janitor.py, build_janitor.py, preview_janitor.py, run_all.sh)",
+ "import_script": "Tools/calicheservice/lift/janitor_kit/import_janitor_kit.py",
+ "exports_dir": "~/scratch-bm/night-20261207/lift/janitor_kit/out",
+ "units": "FBX i meter (FBX_SCALE_UNITS), forward -Y, up Z. Blender (x, y, z) m -> UE (x, -y, z) cm med import_recipe.import_mesh.",
+ "axes": {
+  "blender": "x mot høyre sett forfra, -y er forsiden (mot rommet), +y mot veggen, z opp",
+  "unreal_local": "X = Blender x, Y = -Blender y (forsiden er +Y), Z opp",
+  "placement_rule": "SetWorldLocationAndRotation(ToUE(pivot_three_world), FRotator(0, yaw_ue, 0)). yaw 0: forsiden vender mot tre +Z (nord). yaw 180: mot -Z (sør). yaw -90: mot +X (øst). Sett etter pivot, ikke med Prop() (Prop sentrerer og skalerer etter bounding box).",
+  "check": "Etter import: FIRE EXTINGUISHER og etiketten på apparatet skal kunne leses fra butikken; slangen henger på apparatets høyre side sett forfra (tre -X, vest); wringeren står på bøttas østende."
+ },
+ "floor_y": 5.446,
+ "shop_north_panel_z": 2077.776,
+ "janitor_west_wall_x": 7965.76,
+ "janitor_south_wall_z": 2066.145,
+ "wall_note": "Vaskerommets vegger er regnet fra Shell() i S47MidnightBackrooms.cpp (Rear + 0,16 og South + 0,17). Dagens kuber står 4 til 5 cm ut fra de planene (karets bakkant 7965,80, krokbrettet 2066,196): se på første bilde om karet og brettet sitter i veggen, og flytt pivot ut om veggen har en kledning.",
+ "parts": [
+  {
+   "mesh": "SM_CalicheLift_JK_AmmoniaJug",
+   "file": "SM_CalicheLift_JK_AmmoniaJug.fbx",
+   "lod1_file": "SM_CalicheLift_JK_AmmoniaJug_LOD1.fbx",
+   "material": "M_CalicheLift_JanitorB",
+   "material_slots": [
+    "M_CalicheLift_JanitorB"
+   ],
+   "pivot": "bunnen, midt i fotavtrykket; forsiden med etikett er lokal -y",
+   "bounds_local_m": [
+    [
+     -0.059,
+     -0.045,
+     0.0
+    ],
+    [
+     0.0677,
+     0.045,
+     0.254
+    ]
+   ],
+   "lod_triangles": [
+    352,
+    198
+   ],
+   "px_per_m": 824.6,
+   "collision": null,
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_BleachJug",
+   "file": "SM_CalicheLift_JK_BleachJug.fbx",
+   "lod1_file": "SM_CalicheLift_JK_BleachJug_LOD1.fbx",
+   "material": "M_CalicheLift_JanitorB",
+   "material_slots": [
+    "M_CalicheLift_JanitorB"
+   ],
+   "pivot": "bunnen, midt i fotavtrykket; forsiden med etikett er lokal -y",
+   "bounds_local_m": [
+    [
+     -0.075,
+     -0.056,
+     0.0
+    ],
+    [
+     0.0832,
+     0.056,
+     0.294
+    ]
+   ],
+   "lod_triangles": [
+    352,
+    198
+   ],
+   "px_per_m": 823.4,
+   "collision": null,
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_CleanserCan",
+   "file": "SM_CalicheLift_JK_CleanserCan.fbx",
+   "lod1_file": "SM_CalicheLift_JK_CleanserCan_LOD1.fbx",
+   "material": "M_CalicheLift_JanitorB",
+   "material_slots": [
+    "M_CalicheLift_JanitorB"
+   ],
+   "pivot": "bunnen, midt i fotavtrykket; forsiden med etikett er lokal -y",
+   "bounds_local_m": [
+    [
+     -0.0375,
+     -0.0375,
+     0.0
+    ],
+    [
+     0.0375,
+     0.0375,
+     0.126
+    ]
+   ],
+   "lod_triangles": [
+    80,
+    40
+   ],
+   "px_per_m": 830.8,
+   "collision": null,
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_ExtBracket",
+   "file": "SM_CalicheLift_JK_ExtBracket.fbx",
+   "lod1_file": null,
+   "material": "M_CalicheLift_JanitorA",
+   "material_slots": [
+    "M_CalicheLift_JanitorA"
+   ],
+   "pivot": "samme punkt som Extinguisher (settes på samme sted)",
+   "bounds_local_m": [
+    [
+     -0.0657,
+     -0.1596,
+     0.0707
+    ],
+    [
+     0.0657,
+     -0.0007,
+     0.441
+    ]
+   ],
+   "lod_triangles": [
+    356
+   ],
+   "px_per_m": 979.7,
+   "collision": null,
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_Extinguisher",
+   "file": "SM_CalicheLift_JK_Extinguisher.fbx",
+   "lod1_file": "SM_CalicheLift_JK_Extinguisher_LOD1.fbx",
+   "material": "M_CalicheLift_JanitorA",
+   "material_slots": [
+    "M_CalicheLift_JanitorA"
+   ],
+   "pivot": "veggplanet bak apparatet, i høyde med bunnen av sylinderen; aksen står 0,090 m ut fra veggen",
+   "bounds_local_m": [
+    [
+     -0.1319,
+     -0.1648,
+     0.0
+    ],
+    [
+     0.103,
+     -0.0247,
+     0.4943
+    ]
+   ],
+   "lod_triangles": [
+    1976,
+    714
+   ],
+   "px_per_m": 1346.2,
+   "collision": null,
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_FireSign",
+   "file": "SM_CalicheLift_JK_FireSign.fbx",
+   "lod1_file": null,
+   "material": "M_CalicheLift_JanitorA",
+   "material_slots": [
+    "M_CalicheLift_JanitorA"
+   ],
+   "pivot": "veggplanet, midt på skiltet",
+   "bounds_local_m": [
+    [
+     -0.1,
+     -0.0016,
+     -0.14
+    ],
+    [
+     0.1,
+     0.0,
+     0.14
+    ]
+   ],
+   "lod_triangles": [
+    6
+   ],
+   "px_per_m": 1500.5,
+   "collision": null,
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_Mop",
+   "file": "SM_CalicheLift_JK_Mop.fbx",
+   "lod1_file": "SM_CalicheLift_JK_Mop_LOD1.fbx",
+   "material": "M_CalicheLift_JanitorA",
+   "material_slots": [
+    "M_CalicheLift_JanitorA"
+   ],
+   "pivot": "gulvet midt under mopphodet; skaftet går rett opp langs +z (1,505 m)",
+   "bounds_local_m": [
+    [
+     -0.1579,
+     -0.1032,
+     -0.001
+    ],
+    [
+     0.1565,
+     0.1024,
+     1.505
+    ]
+   ],
+   "lod_triangles": [
+    5098,
+    1395
+   ],
+   "px_per_m": 798.1,
+   "collision": null,
+   "moves": "bæres (eget mesh). I bøtta: se marks.bucket.mop_in_bucket."
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_MopBucket",
+   "file": "SM_CalicheLift_JK_MopBucket.fbx",
+   "lod1_file": "SM_CalicheLift_JK_MopBucket_LOD1.fbx",
+   "material": "M_CalicheLift_JanitorA",
+   "material_slots": [
+    "M_CalicheLift_JanitorA"
+   ],
+   "pivot": "gulvet, midt i fotavtrykket; wringer-enden er lokal -x, forsiden med etikett lokal -y",
+   "bounds_local_m": [
+    [
+     -0.24,
+     -0.1702,
+     0.0
+    ],
+    [
+     0.2545,
+     0.1702,
+     0.385
+    ]
+   ],
+   "lod_triangles": [
+    1876,
+    1012
+   ],
+   "px_per_m": 926.0,
+   "collision": [
+    {
+     "name": "UCX_SM_CalicheLift_JK_MopBucket_01",
+     "box_min_m": [
+      -0.24,
+      -0.165,
+      0.0
+     ],
+     "box_max_m": [
+      0.24,
+      0.165,
+      0.39
+     ],
+     "in_fbx": true
+    }
+   ],
+   "moves": "kan trilles eller bæres; wringer, arm og vann følger samme transform."
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_MopSink",
+   "file": "SM_CalicheLift_JK_MopSink.fbx",
+   "lod1_file": "SM_CalicheLift_JK_MopSink_LOD1.fbx",
+   "material": "M_CalicheLift_JanitorB",
+   "material_slots": [
+    "M_CalicheLift_JanitorB"
+   ],
+   "pivot": "veggplanet på gulvet, midt på karet langs veggen",
+   "bounds_local_m": [
+    [
+     -0.43,
+     -0.624,
+     0.0
+    ],
+    [
+     0.43,
+     0.0075,
+     1.3408
+    ]
+   ],
+   "lod_triangles": [
+    2134,
+    875
+   ],
+   "px_per_m": 812.6,
+   "collision": [
+    {
+     "name": "UCX_SM_CalicheLift_JK_MopSink_01",
+     "box_min_m": [
+      -0.38,
+      -0.62,
+      0.0
+     ],
+     "box_max_m": [
+      0.38,
+      0.0,
+      0.3
+     ],
+     "in_fbx": true
+    }
+   ],
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_MopWater",
+   "file": "SM_CalicheLift_JK_MopWater.fbx",
+   "lod1_file": null,
+   "material": "M_MopWater",
+   "material_slots": [
+    "M_MopWater"
+   ],
+   "pivot": "samme punkt som MopBucket; flaten ligger i z = 0,270",
+   "bounds_local_m": [
+    [
+     -0.2168,
+     -0.144,
+     0.27
+    ],
+    [
+     0.2168,
+     0.144,
+     0.27
+    ]
+   ],
+   "lod_triangles": [
+    29
+   ],
+   "px_per_m": 5795.8,
+   "collision": null,
+   "moves": "kan senkes inntil 4 cm (flaten er 3 mm større enn karet der den står) og skjules når bøtta er tom. Koden farger M_MopWater fra rent til skittent."
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_MopWringer",
+   "file": "SM_CalicheLift_JK_MopWringer.fbx",
+   "lod1_file": "SM_CalicheLift_JK_MopWringer_LOD1.fbx",
+   "material": "M_CalicheLift_JanitorA",
+   "material_slots": [
+    "M_CalicheLift_JanitorA"
+   ],
+   "pivot": "samme punkt som MopBucket (henger på -x-enden)",
+   "bounds_local_m": [
+    [
+     -0.256,
+     -0.15,
+     0.315
+    ],
+    [
+     -0.036,
+     0.15,
+     0.5
+    ]
+   ],
+   "lod_triangles": [
+    302,
+    214
+   ],
+   "px_per_m": 901.7,
+   "collision": null,
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_PadBox",
+   "file": "SM_CalicheLift_JK_PadBox.fbx",
+   "lod1_file": null,
+   "material": "M_CalicheLift_JanitorB",
+   "material_slots": [
+    "M_CalicheLift_JanitorB"
+   ],
+   "pivot": "bunnen, midt i fotavtrykket; forsiden med etikett er lokal -y",
+   "bounds_local_m": [
+    [
+     -0.0575,
+     -0.0375,
+     0.0
+    ],
+    [
+     0.0575,
+     0.0375,
+     0.05
+    ]
+   ],
+   "lod_triangles": [
+    44
+   ],
+   "px_per_m": 726.2,
+   "collision": null,
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_PineCleaner",
+   "file": "SM_CalicheLift_JK_PineCleaner.fbx",
+   "lod1_file": "SM_CalicheLift_JK_PineCleaner_LOD1.fbx",
+   "material": "M_CalicheLift_JanitorB",
+   "material_slots": [
+    "M_CalicheLift_JanitorB"
+   ],
+   "pivot": "bunnen, midt i fotavtrykket; forsiden med etikett er lokal -y",
+   "bounds_local_m": [
+    [
+     -0.045,
+     -0.028,
+     0.0
+    ],
+    [
+     0.045,
+     0.028,
+     0.23
+    ]
+   ],
+   "lod_triangles": [
+    256,
+    174
+   ],
+   "px_per_m": 830.2,
+   "collision": null,
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_PowderBox",
+   "file": "SM_CalicheLift_JK_PowderBox.fbx",
+   "lod1_file": null,
+   "material": "M_CalicheLift_JanitorB",
+   "material_slots": [
+    "M_CalicheLift_JanitorB"
+   ],
+   "pivot": "bunnen, midt i fotavtrykket; forsiden med etikett er lokal -y",
+   "bounds_local_m": [
+    [
+     -0.075,
+     -0.03,
+     0.0
+    ],
+    [
+     0.075,
+     0.03,
+     0.21
+    ]
+   ],
+   "lod_triangles": [
+    44
+   ],
+   "px_per_m": 788.7,
+   "collision": null,
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_PushBroom",
+   "file": "SM_CalicheLift_JK_PushBroom.fbx",
+   "lod1_file": "SM_CalicheLift_JK_PushBroom_LOD1.fbx",
+   "material": "M_CalicheLift_JanitorA",
+   "material_slots": [
+    "M_CalicheLift_JanitorA"
+   ],
+   "pivot": "gulvet midt under busta; skaftet heller 38 grader bakover (+y)",
+   "bounds_local_m": [
+    [
+     -0.313,
+     -0.042,
+     0.0
+    ],
+    [
+     0.313,
+     0.9026,
+     1.261
+    ]
+   ],
+   "lod_triangles": [
+    243,
+    126
+   ],
+   "px_per_m": 856.1,
+   "collision": null,
+   "moves": "bruksstilling; PushBroomStored er samme kost satt bort."
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_PushBroomStored",
+   "file": "SM_CalicheLift_JK_PushBroomStored.fbx",
+   "lod1_file": "SM_CalicheLift_JK_PushBroomStored_LOD1.fbx",
+   "material": "M_CalicheLift_JanitorA",
+   "material_slots": [
+    "M_CalicheLift_JanitorA"
+   ],
+   "pivot": "veggplanet på gulvet under skaftenden; hodet opp, busta mot veggen",
+   "bounds_local_m": [
+    [
+     -0.313,
+     -0.1077,
+     0.0
+    ],
+    [
+     0.313,
+     0.0228,
+     1.5705
+    ]
+   ],
+   "lod_triangles": [
+    243,
+    126
+   ],
+   "px_per_m": 856.1,
+   "collision": null,
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_SprayBottle",
+   "file": "SM_CalicheLift_JK_SprayBottle.fbx",
+   "lod1_file": "SM_CalicheLift_JK_SprayBottle_LOD1.fbx",
+   "material": "M_CalicheLift_JanitorB",
+   "material_slots": [
+    "M_CalicheLift_JanitorB"
+   ],
+   "pivot": "bunnen, midt i fotavtrykket; forsiden med etikett er lokal -y",
+   "bounds_local_m": [
+    [
+     -0.034,
+     -0.062,
+     0.0
+    ],
+    [
+     0.034,
+     0.034,
+     0.227
+    ]
+   ],
+   "lod_triangles": [
+    284,
+    122
+   ],
+   "px_per_m": 818.1,
+   "collision": null,
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_SupplyShelf",
+   "file": "SM_CalicheLift_JK_SupplyShelf.fbx",
+   "lod1_file": "SM_CalicheLift_JK_SupplyShelf_LOD1.fbx",
+   "material": "M_CalicheLift_JanitorB",
+   "material_slots": [
+    "M_CalicheLift_JanitorB"
+   ],
+   "pivot": "veggplanet, midt på hylla langs veggen, i høyde med oversiden av nedre hylle",
+   "bounds_local_m": [
+    [
+     -0.49,
+     -0.292,
+     -0.215
+    ],
+    [
+     0.49,
+     0.0,
+     0.445
+    ]
+   ],
+   "lod_triangles": [
+    148,
+    84
+   ],
+   "px_per_m": 684.2,
+   "collision": null,
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_ToolRack",
+   "file": "SM_CalicheLift_JK_ToolRack.fbx",
+   "lod1_file": null,
+   "material": "M_CalicheLift_JanitorA",
+   "material_slots": [
+    "M_CalicheLift_JanitorA"
+   ],
+   "pivot": "veggplanet, midt på brettet",
+   "bounds_local_m": [
+    [
+     -0.28,
+     -0.0573,
+     -0.045
+    ],
+    [
+     0.28,
+     0.0,
+     0.045
+    ]
+   ],
+   "lod_triangles": [
+    146
+   ],
+   "px_per_m": 895.4,
+   "collision": null,
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_TowelCarton",
+   "file": "SM_CalicheLift_JK_TowelCarton.fbx",
+   "lod1_file": null,
+   "material": "M_CalicheLift_JanitorB",
+   "material_slots": [
+    "M_CalicheLift_JanitorB"
+   ],
+   "pivot": "bunnen, midt i fotavtrykket; forsiden med etikett er lokal -y",
+   "bounds_local_m": [
+    [
+     -0.15,
+     -0.11,
+     0.0
+    ],
+    [
+     0.15,
+     0.11,
+     0.2
+    ]
+   ],
+   "lod_triangles": [
+    44
+   ],
+   "px_per_m": 597.2,
+   "collision": null,
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_WaxCan",
+   "file": "SM_CalicheLift_JK_WaxCan.fbx",
+   "lod1_file": "SM_CalicheLift_JK_WaxCan_LOD1.fbx",
+   "material": "M_CalicheLift_JanitorB",
+   "material_slots": [
+    "M_CalicheLift_JanitorB"
+   ],
+   "pivot": "bunnen, midt i fotavtrykket; forsiden med etikett er lokal -y",
+   "bounds_local_m": [
+    [
+     -0.0825,
+     -0.0525,
+     0.0
+    ],
+    [
+     0.0825,
+     0.0525,
+     0.2723
+    ]
+   ],
+   "lod_triangles": [
+    184,
+    67
+   ],
+   "px_per_m": 781.3,
+   "collision": null,
+   "moves": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_WetFloorSign",
+   "file": "SM_CalicheLift_JK_WetFloorSign.fbx",
+   "lod1_file": "SM_CalicheLift_JK_WetFloorSign_LOD1.fbx",
+   "material": "M_CalicheLift_JanitorA",
+   "material_slots": [
+    "M_CalicheLift_JanitorA"
+   ],
+   "pivot": "gulvet midt mellom de to platene",
+   "bounds_local_m": [
+    [
+     -0.15,
+     -0.1479,
+     -0.0003
+    ],
+    [
+     0.15,
+     0.1479,
+     0.6253
+    ]
+   ],
+   "lod_triangles": [
+    128,
+    46
+   ],
+   "px_per_m": 935.1,
+   "collision": null,
+   "moves": "flyttes dit det er vått."
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_WringerLever",
+   "file": "SM_CalicheLift_JK_WringerLever.fbx",
+   "lod1_file": "SM_CalicheLift_JK_WringerLever_LOD1.fbx",
+   "material": "M_CalicheLift_JanitorA",
+   "material_slots": [
+    "M_CalicheLift_JanitorA"
+   ],
+   "pivot": "akslingen (dreier om meshets lokale Y); settes i MopBucket + lever.pivot_in_bucket_frame",
+   "bounds_local_m": [
+    [
+     -0.1137,
+     -0.0171,
+     -0.018
+    ],
+    [
+     0.018,
+     0.011,
+     0.4874
+    ]
+   ],
+   "lod_triangles": [
+    214,
+    87
+   ],
+   "px_per_m": 948.3,
+   "collision": null,
+   "moves": "dreier om lokal Y i pivot. Hvile = som modellert (12 grader fra lodd mot wringer-enden). Press: toppen av håndtaket føres mot bøttas +x-ende, inntil 70 grader. Fortegnet på pitch er ikke prøvd i motoren."
+  }
+ ],
+ "placements": [
+  {
+   "mesh": "SM_CalicheLift_JK_Extinguisher",
+   "pivot_three_world": [
+    7976.3,
+    6.066,
+    2077.776
+   ],
+   "yaw_ue": 180,
+   "where": "butikken, nordveggen ved trappa; erstatter I-03",
+   "needs_strip": true
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_ExtBracket",
+   "pivot_three_world": [
+    7976.3,
+    6.066,
+    2077.776
+   ],
+   "yaw_ue": 180,
+   "where": "samme",
+   "needs_strip": true
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_FireSign",
+   "pivot_three_world": [
+    7976.3,
+    6.916,
+    2077.776
+   ],
+   "yaw_ue": 180,
+   "where": "over brannslukkeren (gammelt FIRE-skilt hadde senter FLO+1,45)",
+   "needs_strip": true
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_MopBucket",
+   "pivot_three_world": [
+    7974.25,
+    5.446,
+    2077.4
+   ],
+   "yaw_ue": 180,
+   "where": "ved STOCK / STAFF, under hullplata; erstatter I-02. Wringeren vender mot trappa (øst)",
+   "needs_strip": true
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_MopWringer",
+   "pivot_three_world": [
+    7974.25,
+    5.446,
+    2077.4
+   ],
+   "yaw_ue": 180,
+   "where": "på bøtta",
+   "needs_strip": true
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_MopWater",
+   "pivot_three_world": [
+    7974.25,
+    5.446,
+    2077.4
+   ],
+   "yaw_ue": 180,
+   "where": "i bøtta",
+   "needs_strip": true
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_WringerLever",
+   "pivot_three_world": [
+    7974.355,
+    5.924,
+    2077.254
+   ],
+   "yaw_ue": 180,
+   "where": "på wringeren",
+   "needs_strip": true
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_MopSink",
+   "pivot_three_world": [
+    7965.76,
+    5.446,
+    2069.43
+   ],
+   "yaw_ue": -90,
+   "where": "vaskerommet, vestveggen; erstatter kubene i DressJanitor() :236..246 (I-16)",
+   "needs_strip": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_SupplyShelf",
+   "pivot_three_world": [
+    7965.76,
+    6.905,
+    2070.12
+   ],
+   "yaw_ue": -90,
+   "where": "vaskerommet, vestveggen nord for karet; erstatter hyllekubene :247 (I-17)",
+   "needs_strip": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_ToolRack",
+   "pivot_three_world": [
+    7967.28,
+    6.626,
+    2066.145
+   ],
+   "yaw_ue": 0,
+   "where": "vaskerommet, sørveggen; erstatter krokbrettet :256..257 (I-50)",
+   "needs_strip": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_Mop",
+   "pivot_three_world": [
+    7967.28,
+    5.446,
+    2066.191
+   ],
+   "yaw_ue": 0,
+   "where": "hjemme i midtre klype på brettet; erstatter PlaceMop() (I-18). IncidentMop-merket står urørt",
+   "needs_strip": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_PushBroomStored",
+   "pivot_three_world": [
+    7967.46,
+    5.446,
+    2066.145
+   ],
+   "yaw_ue": 0,
+   "where": "i klypa til høyre for moppen (ny gjenstand)",
+   "needs_strip": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_WetFloorSign",
+   "pivot_three_world": [
+    7967.95,
+    5.446,
+    2066.75
+   ],
+   "yaw_ue": 25,
+   "where": "forslag: hjemme i vaskerommet ved sørveggen; koden kan sette det ved sølet (ny gjenstand)",
+   "needs_strip": false
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_BleachJug",
+   "pivot_three_world": [
+    7965.89,
+    6.905,
+    2070.505
+   ],
+   "yaw_ue": -98,
+   "where": "hylle 1",
+   "needs_strip": false,
+   "local_on_shelf_m": [
+    -0.385,
+    -0.13,
+    0.0
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_AmmoniaJug",
+   "pivot_three_world": [
+    7965.88,
+    6.905,
+    2070.335
+   ],
+   "yaw_ue": -84,
+   "where": "hylle 1",
+   "needs_strip": false,
+   "local_on_shelf_m": [
+    -0.215,
+    -0.12,
+    0.0
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_PineCleaner",
+   "pivot_three_world": [
+    7965.865,
+    6.905,
+    2070.205
+   ],
+   "yaw_ue": -94,
+   "where": "hylle 1",
+   "needs_strip": false,
+   "local_on_shelf_m": [
+    -0.085,
+    -0.105,
+    0.0
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_SprayBottle",
+   "pivot_three_world": [
+    7965.895,
+    6.905,
+    2070.1
+   ],
+   "yaw_ue": -114,
+   "where": "hylle 1",
+   "needs_strip": false,
+   "local_on_shelf_m": [
+    0.02,
+    -0.135,
+    0.0
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_CleanserCan",
+   "pivot_three_world": [
+    7965.91,
+    6.905,
+    2069.995
+   ],
+   "yaw_ue": -60,
+   "where": "hylle 1",
+   "needs_strip": false,
+   "local_on_shelf_m": [
+    0.125,
+    -0.15,
+    0.0
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_CleanserCan",
+   "pivot_three_world": [
+    7965.845,
+    6.905,
+    2069.93
+   ],
+   "yaw_ue": -155,
+   "where": "hylle 1",
+   "needs_strip": false,
+   "local_on_shelf_m": [
+    0.19,
+    -0.085,
+    0.0
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_WaxCan",
+   "pivot_three_world": [
+    7965.89,
+    6.905,
+    2069.765
+   ],
+   "yaw_ue": -86,
+   "where": "hylle 1",
+   "needs_strip": false,
+   "local_on_shelf_m": [
+    0.355,
+    -0.13,
+    0.0
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_TowelCarton",
+   "pivot_three_world": [
+    7965.91,
+    7.275,
+    2070.41
+   ],
+   "yaw_ue": -93,
+   "where": "hylle 2",
+   "needs_strip": false,
+   "local_on_shelf_m": [
+    -0.29,
+    -0.15,
+    0.37
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_PowderBox",
+   "pivot_three_world": [
+    7965.845,
+    7.275,
+    2070.15
+   ],
+   "yaw_ue": -85,
+   "where": "hylle 2",
+   "needs_strip": false,
+   "local_on_shelf_m": [
+    -0.03,
+    -0.085,
+    0.37
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_PowderBox",
+   "pivot_three_world": [
+    7965.93,
+    7.275,
+    2070.115
+   ],
+   "yaw_ue": -102,
+   "where": "hylle 2",
+   "needs_strip": false,
+   "local_on_shelf_m": [
+    0.005,
+    -0.17,
+    0.37
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_PadBox",
+   "pivot_three_world": [
+    7965.87,
+    7.275,
+    2069.94
+   ],
+   "yaw_ue": -96,
+   "where": "hylle 2",
+   "needs_strip": false,
+   "local_on_shelf_m": [
+    0.18,
+    -0.11,
+    0.37
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_JK_PadBox",
+   "pivot_three_world": [
+    7965.88,
+    7.275,
+    2069.79
+   ],
+   "yaw_ue": -76,
+   "where": "hylle 2",
+   "needs_strip": false,
+   "local_on_shelf_m": [
+    0.33,
+    -0.12,
+    0.37
+   ]
+  }
+ ],
+ "mop_in_bucket": {
+  "mesh": "SM_CalicheLift_JK_Mop",
+  "pivot_three_world": [
+   7974.22,
+   5.534,
+   2077.4
+  ],
+  "handle_dir_three_world": [
+   -0.1,
+   0.95,
+   0.29
+  ],
+  "how": "FRotationMatrix::MakeFromZ(S47Three::DirToUE(handle_dir)) i pivot: skaftet lener seg mot hullplata. Mopphodet står på bøttebunnen, garnet ligger under vannflaten.",
+  "note": "Valgfritt: Tom vil kanskje ha bøtta ved trappa og moppen i den. Hjemme på brettet i vaskerommet er den andre plasseringen."
+ },
+ "marks": {
+  "extinguisher": {
+   "axis_from_wall_m": 0.09,
+   "radius_m": 0.0635,
+   "body_top_z": 0.393,
+   "top_z": 0.49
+  },
+  "bucket": {
+   "water_z": 0.27,
+   "rim_z": 0.385,
+   "inner_floor_z": 0.086,
+   "footprint_m": [
+    0.48,
+    0.33
+   ],
+   "mop_in_bucket": {
+    "pivot_local": [
+     0.03,
+     0.0,
+     0.088
+    ],
+    "handle_dir_local": [
+     0.1,
+     0.29,
+     0.95
+    ]
+   }
+  },
+  "lever": {
+   "pivot_in_bucket_frame": [
+    -0.105,
+    -0.146,
+    0.478
+   ],
+   "rest_lean_deg": 12,
+   "travel_deg": 70,
+   "length_m": 0.497
+  },
+  "mop": {
+   "length_m": 1.505,
+   "grip_z": 0.95,
+   "head_footprint_m": [
+    0.26,
+    0.21
+   ]
+  },
+  "broom": {
+   "handle_tilt_from_vertical_deg": 38.0,
+   "handle_len_m": 1.458,
+   "head_m": [
+    0.626,
+    0.084,
+    0.111
+   ]
+  },
+  "wet_sign": {
+   "height_m": 0.6254,
+   "foot_spread_m": 0.2914,
+   "width_m": 0.3
+  },
+  "tool_rack": {
+   "clips_x_m": [
+    -0.18,
+    0.0,
+    0.18
+   ],
+   "clip_reach_m": 0.058
+  },
+  "sink": {
+   "basin_m": [
+    0.76,
+    0.62,
+    0.3
+   ],
+   "faucet_z": 0.95,
+   "spout_tip_local": [
+    0,
+    -0.262,
+    0.89
+   ],
+   "hose_bib_local": [
+    0.3,
+    -0.086,
+    0.465
+   ],
+   "panel_m": [
+    0.86,
+    0.8
+   ],
+   "panel_z": [
+    0.32,
+    1.12
+   ],
+   "pipe_top_z": 1.335
+  },
+  "shelf": {
+   "shelf_top_z": [
+    0.0,
+    0.37
+   ],
+   "length_m": 0.98,
+   "depth_m": 0.28,
+   "front_y": -0.292
+  }
+ },
+ "collision": {
+  "note": "UCX-bokser ligger i FBX for MopBucket og MopSink. Dagens Block(X-.29, X+.29, Z-.39, Z+.39) for karet kan stå; nytt fotavtrykk er 0,62 dypt x 0,76 bredt fra veggen. Bøtta: 0,48 x 0,33 m, wringer-armen når 0,97 m opp.",
+  "sink_block_three_world": {
+   "x": [
+    7965.76,
+    7966.38
+   ],
+   "z": [
+    2069.05,
+    2069.81
+   ]
+  },
+  "bucket_block_three_world": {
+   "x": [
+    7973.995,
+    7974.49
+   ],
+   "z": [
+    2077.23,
+    2077.57
+   ]
+  }
+ },
+ "textures": {
+  "sets": [
+   "T_CalicheLift_JanitorA",
+   "T_CalicheLift_JanitorB"
+  ],
+  "resolution": 2048,
+  "suffixes": {
+   "base_color": "_BC.png",
+   "normal_directx": "_N_DX.png",
+   "normal_opengl": "_N.png",
+   "roughness": "_R.png",
+   "metallic": "_M.png"
+  },
+  "px_per_m": {
+   "A": {
+    "base": 936.5,
+    "min": 328,
+    "median": 936,
+    "max": 2809,
+    "fill": 0.811
+   },
+   "B": {
+    "base": 819.2,
+    "min": 164,
+    "median": 819,
+    "max": 1229,
+    "fill": 0.777
+   }
+  },
+  "note": "Malt i numpy (ikke bakt): ingen AO-kart. materials.json bruker N_DX. Mesh i sett A: brannslukker, brakett, skilt, bøtte, wringer, arm, mopp, kost, gulvskilt, krokbrett. Sett B: kar, hylle og alle flasker og esker. MopWater har eget spor M_MopWater uten kart."
+ },
+ "strip": [
+  {
+   "what": "brannslukker: sylinder, ventil, slange og veggbrakett",
+   "box_three_world_m": {
+    "x": [
+     7976.16,
+     7976.44
+    ],
+    "y": [
+     6.026,
+     6.646
+    ],
+    "z": [
+     2077.57,
+     2077.8
+    ]
+   },
+   "materials": [
+    "M_ExtRed",
+    "M_Black",
+    "M_SteelDark"
+   ]
+  },
+  {
+   "what": "FIRE-skiltet over brannslukkeren (rod plate og hvite bokstaver)",
+   "box_three_world_m": {
+    "x": [
+     7976.16,
+     7976.44
+    ],
+    "y": [
+     6.6659999999999995,
+     7.1259999999999994
+    ],
+    "z": [
+     2077.74,
+     2077.8
+    ]
+   },
+   "materials": [
+    "M_PaintRed",
+    "M_LetterWhite"
+   ]
+  },
+  {
+   "what": "vaskebotte: gul sylinder, vannflate, moppstrimler og skaft",
+   "box_three_world_m": {
+    "x": [
+     7974.02,
+     7974.47
+    ],
+    "y": [
+     5.441,
+     6.936
+    ],
+    "z": [
+     2077.19,
+     2077.768
+    ]
+   },
+   "materials": [
+    "M_BucketYellow",
+    "M_Brine",
+    "M_Mop",
+    "M_WoodTop"
+   ]
+  }
+ ],
+ "strip_note": "Samme radform som counter.json og doors.json (what, box_three_world_m, materials). prepare_backyard.py må få (\"janitor_kit\", \"ShopKit\") i LIFT_PARTS og lese radene som for counter. En flate tas når alle hjørner og midtpunktet ligger i boksen og materialet står i lista. M_Goods (kileremkortene på hullplata, 8 flater krysser bøtteboksen) står ikke i lista og blir stående. Dead Air og grunnspillet skal bruke stasjonen som IKKE er strippet for disse tre radene.",
+ "strip_check": {
+  "source": "~/Assets/signal47-free/own/gas_station/s47_gas_station.blend, lest 8. des 2026 med strip_check.py (samme regel som lift_strip)",
+  "rows": [
+   {
+    "what": "brannslukker: sylinder, ventil, slange og veggbrakett",
+    "taken": {
+     "M_SteelDark": 6,
+     "M_ExtRed": 60,
+     "M_Black": 24
+    },
+    "taken_total": 90,
+    "straddle": {},
+    "other_materials_fully_inside": {},
+    "taken_bounds_three_world": [
+     [
+      7976.225,
+      6.0655,
+      2077.5981
+     ],
+     [
+      7976.4103,
+      6.6055,
+      2077.776
+     ]
+    ]
+   },
+   {
+    "what": "FIRE-skiltet over brannslukkeren (rod plate og hvite bokstaver)",
+    "taken": {
+     "M_PaintRed": 1,
+     "M_LetterWhite": 204
+    },
+    "taken_total": 205,
+    "straddle": {},
+    "other_materials_fully_inside": {},
+    "taken_bounds_three_world": [
+     [
+      7976.24,
+      6.7955,
+      2077.7725
+     ],
+     [
+      7976.36,
+      6.9955,
+      2077.774
+     ]
+    ]
+   },
+   {
+    "what": "vaskebotte: gul sylinder, vannflate, moppstrimler og skaft",
+    "taken": {
+     "M_BucketYellow": 42,
+     "M_Brine": 42,
+     "M_Mop": 60,
+     "M_WoodTop": 18
+    },
+    "taken_total": 162,
+    "straddle": {
+     "M_Goods": 8
+    },
+    "other_materials_fully_inside": {
+     "M_Goods": 2
+    },
+    "taken_bounds_three_world": [
+     [
+      7974.0389,
+      5.4555,
+      2077.21
+     ],
+     [
+      7974.4352,
+      6.8991,
+      2077.7625
+     ]
+    ]
+   }
+  ]
+ },
+ "printed_text": {
+  "bucket_label": [
+   "MESA-MAID",
+   "26 QT. MOP BUCKET",
+   "HEAVY DUTY  ·  MADE IN U.S.A."
+  ],
+  "bucket_stencil": [
+   "PROPERTY OF CALICHE SERVICE"
+  ],
+  "broom_stamp": [
+   "MESA BRUSH WORKS",
+   "24 IN. SHOP  ·  NO. 2"
+  ],
+  "ext_label": [
+   "REDROCK",
+   "DRY CHEMICAL",
+   "FIRE EXTINGUISHER",
+   "A",
+   "B",
+   "C",
+   "TRASH · WOOD",
+   "PAPER",
+   "LIQUIDS",
+   "GREASE",
+   "ELECTRICAL",
+   "EQUIPMENT",
+   "1  PULL PIN",
+   "2  AIM LOW AT BASE OF FIRE",
+   "3  SQUEEZE LEVER",
+   "4  SWEEP SIDE TO SIDE",
+   "MODEL RX-10  ·  10 LB.  ·  RECHARGE AFTER ANY USE",
+   "REDROCK FIRE EQUIPMENT CO.  ·  GALLUP, N.M.",
+   "TEST HYDROSTATICALLY EVERY 12 YEARS",
+   "KEEP UPRIGHT  ·  DO NOT DROP"
+  ],
+  "ext_sticker": [
+   "SERVICED",
+   "1985",
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "HIGH DESERT",
+   "FIRE & SAFETY"
+  ],
+  "gauge": [
+   "RECHARGE",
+   "OVERCHARGED",
+   "REDROCK"
+  ],
+  "tag_front": [
+   "FIRE EXTINGUISHER",
+   "INSPECTION RECORD",
+   "DATE",
+   "BY",
+   "3-84",
+   "R.L.",
+   "9-84",
+   "4-85",
+   "10-85",
+   "T.M.",
+   "5-86"
+  ],
+  "tag_back": [
+   "DO NOT",
+   "REMOVE",
+   "HIGH DESERT",
+   "FIRE & SAFETY",
+   "GALLUP, N.M.",
+   "PHONE 555-0162",
+   "CHECK MONTHLY"
+  ],
+  "fire_sign": [
+   "FIRE",
+   "EXTINGUISHER",
+   "KEEP THIS SPACE CLEAR"
+  ],
+  "wet_back": [
+   "CAUTION",
+   "MOPPING",
+   "IN PROGRESS",
+   "MESA-MAID JANITORIAL"
+  ],
+  "wet_front": [
+   "CAUTION",
+   "WET",
+   "FLOOR",
+   "MOPPED TONIGHT  ·  WALK SOFT"
+  ],
+  "lab_cleanser": [
+   "GRIT-OFF",
+   "CLEANSER",
+   "WITH CHLORINE BLEACH",
+   "NET WT. 14 OZ.",
+   "DIRECTIONS",
+   "WET THE SURFACE.",
+   "SPRINKLE. RUB.",
+   "RINSE WELL.",
+   "SCOURS SINKS,",
+   "TILE AND PANS."
+  ],
+  "lab_carton": [
+   "TRI-COUNTY PAPER",
+   "ROLL TOWELS",
+   "12 ROLLS  ·  2 PLY  ·  WHITE",
+   "STOCK NO. TC-1220"
+  ],
+  "lab_carton_side": [
+   "ROLL TOWELS",
+   "THIS SIDE UP",
+   "KEEP DRY",
+   "TRI-COUNTY PAPER  ·  LAS CRUCES, N.M."
+  ],
+  "lab_ammonia": [
+   "ARROYO",
+   "SUDSY",
+   "AMMONIA",
+   "CUTS GREASE FAST",
+   "HALF GALLON",
+   "NEVER MIX WITH BLEACH"
+  ],
+  "lab_bleach": [
+   "WHITE",
+   "MESA",
+   "BLEACH",
+   "WHITENS  ·  DISINFECTS",
+   "ONE GALLON",
+   "CAUTION: KEEP OUT OF REACH OF CHILDREN"
+  ],
+  "lab_pine": [
+   "PINYON",
+   "PINE OIL CLEANER",
+   "DISINFECTS",
+   "DEODORIZES",
+   "28 FL. OZ."
+  ],
+  "lab_pad": [
+   "RANGE BOSS",
+   "STEEL WOOL SOAP PADS",
+   "12 PADS"
+  ],
+  "lab_pad_side": [
+   "RANGE BOSS",
+   "12 PADS"
+  ],
+  "lab_pad_top": [
+   "RANGE BOSS",
+   "STEEL WOOL SOAP PADS",
+   "12 PADS"
+  ],
+  "lab_powder": [
+   "DUNE",
+   "SUDS",
+   "SHOP & LAUNDRY",
+   "DETERGENT",
+   "LIFTS OIL AND ROAD GRIME",
+   "NET WT. 3 LB. 1 OZ."
+  ],
+  "lab_powder_side": [
+   "DUNE SUDS"
+  ],
+  "lab_powder_top": [
+   "DUNE SUDS",
+   "PRESS HERE  ·  LIFT TO POUR"
+  ],
+  "sink_notice": [
+   "MOP WATER ONLY",
+   "NO GREASE  ·  NO PAINT  ·  NO BAIT",
+   "RINSE THE BASIN WHEN YOU ARE DONE.  MGMT."
+  ],
+  "lab_glass": [
+   "BLU-VIEW",
+   "GLASS CLEANER",
+   "STREAK FREE",
+   "22 FL. OZ."
+  ],
+  "lab_wax": [
+   "HI-DESERT",
+   "FLOOR WAX",
+   "SELF POLISHING",
+   "ONE U.S. GALLON",
+   "HI-DESERT CHEMICAL CO.  ·  ALBUQUERQUE, N.M."
+  ],
+  "lab_wax_side": [
+   "DIRECTIONS",
+   "SWEEP AND DAMP MOP.",
+   "LET THE FLOOR DRY.",
+   "SPREAD A THIN COAT",
+   "WITH A CLEAN MOP.",
+   "DRIES TO A SHINE",
+   "IN 20 MINUTES.",
+   "ONE GALLON COVERS",
+   "ABOUT 2000 SQ. FT.",
+   "CAUTION",
+   "FLOORS ARE SLICK",
+   "UNTIL DRY."
+  ]
+ },
+ "totals": {
+  "lod0_triangles": 14539,
+  "lod1_triangles": 5478,
+  "meshes": 23
+ },
+ "cvar_closet": "s47.look.GasModels.Janitor",
+ "cvar_note": "MODELS5 integration: ShopKit (the shop's extinguisher, sign and bucket: strip pass) is this file's cvar for S47CalicheLift; the closet's Janitor switch is S47MidnightDressing's. Was: s47.look.GasModels.ShopKit (brannslukker, skilt, bøtte: avhenger av stripe-passet) og s47.look.GasModels.Janitor (vaskerommet: bare kodekuber, ingen strip). Forslag, navnene følger play-20261208/PLAN.md."
+}

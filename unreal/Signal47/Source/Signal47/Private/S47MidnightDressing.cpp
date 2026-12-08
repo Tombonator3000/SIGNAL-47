@@ -8,6 +8,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
 #include "S47CalicheLift.h"
+#include "S47MidnightBackrooms.h" // MODELS5: the emergency heads' aim (pure)
 #include "S47Three.h"
 #include "S47Web.h"
 #if WITH_EDITOR
@@ -33,6 +34,16 @@ namespace S47MidnightDressingLocal
 	TAutoConsoleVariable<float> CvEmergency(TEXT("s47.look.GasModels.Emergency"), 1.f,
 		TEXT("BACKROOMS-3A (times s47.look.GasModels), every mode: the five battery emergency lights as wall units (housing, two heads, "
 			"lenses, charge lamp, conduit), the same red cones at a power cut; live; 0: the five red cubes as d319."));
+	TAutoConsoleVariable<float> CvLockers(TEXT("s47.look.GasModels.Lockers"), 1.f,
+		TEXT("MODELS5 (times s47.look.GasModels), every mode: the staff room's row of ten modelled steel lockers in green with the hero hide "
+			"unit (its door on its hinge) and the workshop's bank of nine in blue, padlocks and name strips varied; live; 0: the code-built "
+			"lockers and the workshop's cube bank exactly as before."));
+	TAutoConsoleVariable<float> CvTimeClock(TEXT("s47.look.GasModels.TimeClock"), 1.f,
+		TEXT("MODELS5 (times s47.look.GasModels), every mode: the staff room's modelled punch clock (hands showing the game's time, the lever "
+			"on a punch, the card from rack to throat) and its card racks; live; 0: the code-built clock board exactly as before."));
+	TAutoConsoleVariable<float> CvJanitor(TEXT("s47.look.GasModels.Janitor"), 1.f,
+		TEXT("MODELS5 (times s47.look.GasModels), every mode: the janitor closet's modelled floor sink, supply shelf and bottles, tool rack, "
+			"mop, push broom and wet-floor sign; live; 0: the closet's cubes exactly as before."));
 	TAutoConsoleVariable<float> CvLumens(TEXT("s47.look.BackroomLumens"), 1.f,
 		TEXT("BACKROOMS-3A: a trim on the back rooms' new lights (s47.look.GasModels.Backroom), live; 1: the shop's own density (5.25 lm/m2 x 0.8)."));
 
@@ -41,6 +52,9 @@ namespace S47MidnightDressingLocal
 		switch (P)
 		{
 		case EPart::Emergency: return CvEmergency;
+		case EPart::Lockers: return CvLockers;
+		case EPart::TimeClock: return CvTimeClock;
+		case EPart::Janitor: return CvJanitor;
 		case EPart::Backroom:
 		case EPart::Count:
 			break;
@@ -48,7 +62,9 @@ namespace S47MidnightDressingLocal
 		return CvBackroom;
 	}
 
-	TArray<S47MidnightDressing::FSwap*>& Live() { static TArray<S47MidnightDressing::FSwap*> List; return List; }
+	// (MODELS5 review: never destroyed, so a swap held by a long-lived static, the staff room's RoomState, that goes after the function
+	// statics at exit does not reach a destroyed list)
+	TArray<S47MidnightDressing::FSwap*>& Live() { static TArray<S47MidnightDressing::FSwap*>* List = new TArray<S47MidnightDressing::FSwap*>(); return *List; }
 
 	constexpr double SF = 5.446, BAY = 6.158;
 	double FloorOf(ERoomId R)
@@ -226,6 +242,9 @@ const TCHAR* S47MidnightDressing::Name(EPart P)
 	switch (P)
 	{
 	case EPart::Emergency: return TEXT("Emergency");
+	case EPart::Lockers: return TEXT("Lockers");
+	case EPart::TimeClock: return TEXT("TimeClock");
+	case EPart::Janitor: return TEXT("Janitor");
 	case EPart::Backroom:
 	case EPart::Count:
 		break;
@@ -251,6 +270,22 @@ float S47MidnightDressing::LumenScale()
 {
 	const float V = SMD::CvLumens.GetValueOnGameThread();
 	return FMath::IsFinite(V) ? FMath::Clamp(V, 0.f, 8.f) : 1.f;
+}
+
+UStaticMeshComponent* S47MidnightDressing::MakeRackMop(AActor* Owner, double ShopFloor)
+{
+	UStaticMesh* Found = Owner ? Mesh(TEXT("/Game/CalicheService/Lift/JanitorKit/SM_CalicheLift_JK_Mop")) : nullptr;
+	if (!Found) return nullptr;
+	auto* C = NewObject<UStaticMeshComponent>(Owner);
+	Owner->AddInstanceComponent(C);
+	C->SetMobility(EComponentMobility::Movable);
+	C->SetupAttachment(Owner->GetRootComponent());
+	C->SetStaticMesh(Found);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetCanEverAffectNavigation(false);
+	C->RegisterComponent();
+	C->SetWorldLocationAndRotation(S47Three::ToUE(7967.28, ShopFloor, 2066.191), FRotator::ZeroRotator);
+	return C;
 }
 
 UStaticMesh* S47MidnightDressing::Mesh(const TCHAR* Package)
@@ -386,7 +421,8 @@ S47MidnightDressing::FSwap::~FSwap()
 {
 	// (not while the collector runs or the engine exits: the owner then goes with the world, and touching components is unsafe)
 	if (!IsEngineExitRequested() && !IsGarbageCollecting()) End();
-	SMD::Live().Remove(this);
+	// (MODELS5 review: at engine exit the list is left alone; nothing steps it any more)
+	if (bRegistered && !IsEngineExitRequested()) SMD::Live().Remove(this);
 }
 
 void S47MidnightDressing::FSwap::Begin(AS47Web* InWeb, const TCHAR* InArea)
@@ -513,6 +549,37 @@ bool S47MidnightDressing::SelfTest(TArray<FString>& Lines)
 
 	Check(IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.GasModels.Backroom")) && IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.GasModels.Emergency"))
 		&& IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.BackroomLumens")), TEXT("the switches .Backroom and .Emergency and the lumen trim are registered"));
+	// MODELS5: the wave-5 swaps' switches, each its own name
+	Check(IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.GasModels.Lockers")) && IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.GasModels.TimeClock"))
+		&& IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.GasModels.Janitor")) && FCString::Strcmp(Name(EPart::Lockers), TEXT("Lockers")) == 0
+		&& FCString::Strcmp(Name(EPart::TimeClock), TEXT("TimeClock")) == 0 && FCString::Strcmp(Name(EPart::Janitor), TEXT("Janitor")) == 0,
+		TEXT("MODELS5: the switches .Lockers, .TimeClock and .Janitor are registered under their names"));
+	// MODELS5: an emergency head aimed (exit_light.json limits): ahead and 30 down as asked; a target 90 degrees aside stops at 70; one
+	// overhead stops 15 up; one under the unit stops 55 down; the head's rest +Y turned by the aim points along the asked direction
+	{
+		using B = FS47MidnightBackrooms;
+		bool bAim = true;
+		for (const double UnitYaw : { 0.0, -90.0, 90.0, 180.0 })
+		{
+			const FVector Front = FRotator(0, UnitYaw, 0).RotateVector(FVector(0, 1, 0)), Side = FRotator(0, UnitYaw, 0).RotateVector(FVector(1, 0, 0));
+			const FVector Want = (Front * FMath::Cos(FMath::DegreesToRadians(30.0)) - FVector(0, 0, FMath::Sin(FMath::DegreesToRadians(30.0))) + Side * .3).GetSafeNormal();
+			double Y = 0, P = 0;
+			const bool bFree = B::EmergencyHeadAim(UnitYaw, Want * 250.0, Y, P);
+			bAim &= bFree && B::EmergencyHeadQuat(UnitYaw, Y, P).RotateVector(FVector(0, 1, 0)).Equals(Want, 1e-6);
+			bAim &= !B::EmergencyHeadAim(UnitYaw, Side * 100.0, Y, P) && FMath::IsNearlyEqual(FMath::Abs(Y), B::HeadYawLimit) && FMath::IsNearlyEqual(P, 0.0, 1e-9);
+			bAim &= !B::EmergencyHeadAim(UnitYaw, Front + FVector(0, 0, 3), Y, P) && FMath::IsNearlyEqual(P, -B::HeadPitchUp);
+			bAim &= !B::EmergencyHeadAim(UnitYaw, Front * .1 - FVector(0, 0, 3), Y, P) && FMath::IsNearlyEqual(P, B::HeadPitchDown);
+		}
+		Check(bAim, TEXT("MODELS5: an emergency head aims at its target within the modeller's limits (yaw 70, 15 up, 55 down), its lens along the aim"));
+	}
+	// MODELS5 (.Janitor): the closet's new floor things keep the closet's walk (KeptRoutes' janitor route, x 7966.63, 0.9 m): the
+	// wet-floor sign (0.30 x 0.30 at 7967.95, 2066.75, turned 25: its corners within 0.21 m) and the broom's head against the south
+	// wall (7967.66 +-0.313, 0.13 deep) leave the route's half-width clear to the west wall or the sink's block (7966.39)
+	{
+		const double Half = .45, Centre = 7966.63, Sign0 = 7967.95 - .2121, WestSink = 7966.39;
+		Check(Sign0 - (Centre + Half) > 0. && Centre - Half - WestSink >= -.25 && Sign0 - WestSink >= .9 && 2066.145 + .131 < 2066.75 - .2121,
+			FString::Printf(TEXT("MODELS5: the janitor route keeps %.2f m between the sink's block and the wet-floor sign (0.9 needed); the broom stays on the wall"), Sign0 - WestSink));
+	}
 
 	// yaw: a front toward +z is 0, +x is -90, -x 90, -z 180 (the east wing's and the records room's convention)
 	auto Near = [](double A, double B) { return FMath::Abs(FMath::UnwindDegrees(A - B)) < 1e-6; };

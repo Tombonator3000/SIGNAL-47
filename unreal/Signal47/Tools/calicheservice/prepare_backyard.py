@@ -344,7 +344,12 @@ LIFT_CONFIG = Path(__file__).resolve().parents[2]/'Config/Props/caliche_lift'
 LIFT_PARTS = (('counter','Counter'),('gondola','Gondola'),('cooler_wall','Cooler'),('tube_fixture','Tubes'),
               # wave 2 (8 Dec): the front door's old aluminium frame, the canopy, the pump island (its REGULAR pump as a part of its
               # own, PumpRegular, so the _NoRegularPump stations never show it again), and the baked goods inside the stocked sections
-              ('doors','Doors'),('canopy','Canopy'),('pump_island','Pumps'),('pump_island','PumpRegular'),('goods','Goods'))
+              ('doors','Doors'),('canopy','Canopy'),('pump_island','Pumps'),('pump_island','PumpRegular'),('goods','Goods'),
+              # wave 5 (8 Dec, MODELS5): the service bay's old two-post lift (three boxes), the shop's baked extinguisher, FIRE sign and
+              # mop bucket by the stair (ShopKit), and the forecourt's red soda box (SodaMachine)
+              ('car_lift','CarLift'),('janitor_kit','ShopKit'),('soda_machine','SodaMachine'),
+              # and the bay's loose kit (bay_kit: bench, pegboard and tools, tool chest, tyre stacks, drum, pump and compressor, creeper)
+              ('bay_kit','BayKit'))
 
 # MODEL-LIFT wave 2, stock slice 2: the baked goods on the shelves the game stocks (FS47MidnightShelves) leave the station as
 # SM_CalicheOld_Goods, because S47CalicheLift draws each facing's real count there as instanced units. The same shelves as the game
@@ -392,7 +397,7 @@ def lift_boxes():
         def regular(row):
             # the pump island's REGULAR pump box: the short one over today's remove_regular_pump spot (z 2052.4), not the island's
             b=row['box_three_world_m']; return b['z'][0]<2052.4<b['z'][1] and b['z'][1]-b['z'][0]<2. and b['x'][0]<7989.75<b['x'][1]
-        if name=='counter':
+        if name in ('counter','car_lift','janitor_kit','soda_machine','bay_kit'):
             for row in strip:
                 b=row['box_three_world_m']
                 rows.append((row.get('what','box'),*box((b['x'][0],b['y'][0],b['z'][0]),(b['x'][1],b['y'][1],b['z'][1])),set(row['materials']),set()))

@@ -21,6 +21,7 @@
 #include "Components/TextRenderComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "Misc/PackageName.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
@@ -43,6 +44,7 @@
 #include "S47MidnightFocus.h"
 #include "S47Props.h"
 #include "S47CalicheLift.h"
+#include "S47MidnightDressing.h" // MODELS5: the mop's swap
 #include "S47Obj.h"
 #include "S47ThreatNavigation.h"
 #include "S47Three.h"
@@ -68,6 +70,7 @@
 #include "S47MidnightDeathAnim.h" // DEATHANIM
 #include "S47MidnightLocals40.h" // LOCALS40
 #include "S47MidnightStaffRoom.h" // STAFF ROOM
+#include "S47MidnightDressing.h" // MODELS5: the workshop's locker bank swaps its cube (s47.look.GasModels.Lockers)
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MidnightStation, Log, All);
@@ -1245,6 +1248,7 @@ struct FS47MidnightStation::FState
 	ES47MapPacket Packet=ES47MapPacket::None, PendingPacket=ES47MapPacket::None;
 	TArray<TWeakObjectPtr<USceneComponent>> MapParts;
 	TArray<TWeakObjectPtr<USceneComponent>> TagParts, PartsCabinets;
+	TUniquePtr<S47MidnightDressing::FSwap> CabinetSwap; // MODELS5: the modelled bank against the cube bank
 	TWeakObjectPtr<UStaticMeshComponent> Sidearm, SidearmTray, SidearmTrayLift; // (SidearmTrayLift: MODEL-LIFT A)
 	bool HoldingSidearm=false, Holstered=false;
 	int32 Cartridges=6;
@@ -1399,7 +1403,30 @@ struct FS47MidnightStation::FState
 		Part(TEXT("/Engine/BasicShapes/Cylinder"),{0,.075,0},{6,6,9},TEXT("/Game/Free/Town/gas_station/Materials/M_Steel"));
 		for (int32 Strand=-3; Strand<=3; ++Strand)
 			Part(TEXT("/Engine/BasicShapes/Sphere"),{Strand*.027,0,0},{5,12,8},TEXT("/Game/Free/Town/gas_station/Materials/M_PaintCream"));
+		// MODELS5 (s47.look.GasModels.Janitor): the modelled string mop (janitor_kit.json: pivot under its head, the handle up +Z) on the
+		// same root, so it hangs, is carried and swings as the cubes did; at home in the tool rack's middle clip (7967.28, 2066.191),
+		// 17 cm nearer the wall than the cubes' foot. The cubes are its old side.
+		MopSwap.Begin(M->Web.Get(),nullptr);
+		if (UStaticMesh* Model=S47MidnightDressing::Mesh(TEXT("/Game/CalicheService/Lift/JanitorKit/SM_CalicheLift_JK_Mop")))
+		{
+			auto* C=NewObject<UStaticMeshComponent>(M->Web.Get());
+			M->Web->AddInstanceComponent(C);
+			C->SetMobility(EComponentMobility::Movable);
+			C->SetStaticMesh(Model);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetupAttachment(Mop.Get());
+			C->RegisterComponent();
+			C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(7967.28,ShopFloor,2066.191)),FRotator::ZeroRotator);
+			MopModel=C;
+			const int32 G=MopSwap.Group();
+			MopSwap.New(G,C);
+			for (const auto& Old:MopParts) if (Old.IsValid()) MopSwap.Old(G,Old.Get());
+			MopSwap.Step();
+		}
 	}
+	S47MidnightDressing::FSwap MopSwap{S47MidnightDressing::EPart::Janitor};
+	TWeakObjectPtr<UStaticMeshComponent> MopModel;
+	TWeakObjectPtr<UMaterialInstanceDynamic> MopModelTint;
 	// PLAY-1208 (s47.caliche.MopWater): the strands (MopParts from the third on) go dark with dirty water
 	TWeakObjectPtr<UMaterialInstanceDynamic> MopDirt;
 	bool bMopTinted=false;
@@ -1407,6 +1434,13 @@ struct FS47MidnightStation::FState
 	{
 		if(bDirty==bMopTinted) return;
 		bMopTinted=bDirty;
+		S47CalicheLift::SetMopWater(bDirty ? 1.f : 0.f); // MODELS5: the shop bucket's water (ShopKit) follows the mop water
+		// MODELS5: the modelled mop (one slot, its atlas) darkened as a whole through the lift material's TextureTint
+		if(MopModel.IsValid())
+		{
+			if(!MopModelTint.IsValid()) MopModelTint=MopModel->CreateDynamicMaterialInstance(0);
+			if(auto* T=MopModelTint.Get()) T->SetVectorParameterValue(TEXT("TextureTint"),bDirty ? FLinearColor(.42f,.33f,.24f) : FLinearColor::White);
+		}
 		if(!MopDirt.IsValid())
 			if(auto* Base=Asset<UMaterialInterface>(TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque")))
 			{
@@ -2543,8 +2577,9 @@ struct FS47MidnightStation::FState
 	}
 	void SetPartsCabinets(bool Install)
 	{
+		if(CabinetSwap) { CabinetSwap->End(); CabinetSwap.Reset(); } // MODELS5: the cube bank as it was, then gone with it
 		auto& Walk=M->Web->CollidersMutable(TEXT("road"));
-		Walk.RemoveAll([](const FS47Rect& R){return R.Id==TEXT("midnight:parts-cabinets");});
+		Walk.RemoveAll([](const FS47Rect& R){return R.Id==TEXT("midnight:parts-cabinets") || R.Id==TEXT("midnight:parts-cabinets-lift");});
 		for(auto C:PartsCabinets) if(C.IsValid()) C->DestroyComponent();
 		PartsCabinets.Reset();
 		if(!Install) return;
@@ -2594,6 +2629,83 @@ struct FS47MidnightStation::FState
 			const double LatchX=DoorX+(Door%2==0?.19:-.19);
 			Box({LatchX,Floor+1.03,Z-.407},{2.5,3.2,14.},TEXT("/Game/Free/Town/gas_station/Materials/M_Chrome"));
 		}
+		SetPartsLockers(X,Z,Floor);
+	}
+	// MODELS5 (s47.look.GasModels.Lockers, live): nine modelled lockers in blue (Locker3A, 3B, 3A, lockers.json workshop_bank) with their
+	// backs on the north wall (2087.78), 0.45 m deep where the cube bank is 0.76; padlocks on four; the first-aid box and the bell panel
+	// drawn again 0.31 m further in on their new front (their prompts keep their marks). The cube bank is the swap's old side; without
+	// the meshes nothing is made.
+	void SetPartsLockers(double X,double Z,double Floor)
+	{
+		namespace SD=S47MidnightDressing;
+		const FString Root=TEXT("/Game/CalicheService/Lift/Lockers/");
+		UStaticMesh* A=SD::Mesh(*(Root+TEXT("SM_CalicheLift_Locker3A")));
+		UStaticMesh* Bm=SD::Mesh(*(Root+TEXT("SM_CalicheLift_Locker3B")));
+		UStaticMesh* Lock=SD::Mesh(*(Root+TEXT("SM_CalicheLift_LockerPadlock")));
+		if(!A || !Bm) { UE_LOG(LogTemp,Display,TEXT("S47 Midnight: workshop lockers not imported (%s): the cube bank"),*Root); return; }
+		CabinetSwap=MakeUnique<SD::FSwap>(SD::EPart::Lockers);
+		CabinetSwap->Begin(M->Web,TEXT("road"));
+		const int32 G=CabinetSwap->Group();
+		for(const auto& C:PartsCabinets) if(C.IsValid()) CabinetSwap->Old(G,C.Get());
+		UMaterialInterface* Blue=nullptr;
+		if(FPackageName::DoesPackageExist(TEXT("/Game/CalicheService/Lift/Lockers/Materials/M_CalicheLift_LockersBlue")))
+			Blue=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/CalicheService/Lift/Lockers/Materials/M_CalicheLift_LockersBlue.M_CalicheLift_LockersBlue"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+		constexpr double Wall=2087.78, Half=.225, Shift=.31; // (the cube's back on the wall: Z+.38; the model's front Wall-2*Half)
+		const double PivotZ=Wall-Half;
+		auto Part=[&](UStaticMesh* Mesh)
+		{
+			auto* C=Component<UStaticMeshComponent>(M->Web);
+			C->SetStaticMesh(Mesh);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			if(Blue && Mesh!=Lock) C->SetMaterial(0,Blue);
+			PartsCabinets.Add(C);
+			CabinetSwap->New(G,C);
+			return C;
+		};
+		UStaticMesh* Banks[]={A,Bm,A};
+		const TSet<int32> Locked={1,3,4,7};
+		for(int32 K=0;K<3;++K)
+		{
+			// (yaw 180: the front, Unreal +Y, faces south into the bay; the bank's +X runs west)
+			auto* Bank=Part(Banks[K]);
+			Bank->SetWorldLocationAndRotation(S47Three::ToUE(X+(K-1)*1.08,Floor,PivotZ),FRotator(0,180,0));
+			for(int32 U=0;U<3;++U)
+				if(Lock && Locked.Contains(K*3+U))
+				{
+					auto* P=Part(Lock);
+					P->AttachToComponent(Bank,FAttachmentTransformRules::KeepRelativeTransform);
+					P->SetRelativeLocationAndRotation(FVector((U-1)*36.+11.8,21.6,99.8),FQuat::Identity);
+				}
+		}
+		// the walk block on the new footprint (off until the swap shows it); the cube's own block is the old side's
+		FS47Rect R;
+		R.Id=TEXT("midnight:parts-cabinets-lift");
+		R.MinX=X-1.62; R.MaxX=X+1.62; R.MinZ=Wall-2*Half; R.MaxZ=Wall;
+		R.bEnabled=false;
+		M->Web->CollidersMutable(TEXT("road")).Add(R);
+		CabinetSwap->OldRect(G,TEXT("midnight:parts-cabinets"));
+		CabinetSwap->NewRect(G,R.Id);
+		// the first-aid box and the bell panel on the new front (copies; the old ones hide with the cube, the prompts keep FirstAid and BellSwitch)
+		if(auto* Aid=Prop(TEXT("/Game/EastWing/Props/Extras/SM_EW_FirstAidBox"),{FirstAid.Aim.X,FirstAid.Aim.Y-.15,FirstAid.Aim.Z+Shift},{36,14.4,30}))
+		{
+			Aid->SetWorldRotation(FRotator::ZeroRotator);
+			PartsCabinets.Add(Aid); CabinetSwap->New(G,Aid);
+		}
+		if(auto* Panel=Prop(TEXT("/Game/ArchiveProps/SM_ArchiveProps_Switchboard"),{BellSwitch.Aim.X,BellSwitch.Aim.Y-.19,BellSwitch.Aim.Z+Shift},{15,44,37}))
+		{
+			Panel->SetWorldRotation(FRotator(0,90,0));
+			PartsCabinets.Add(Panel); CabinetSwap->New(G,Panel);
+			auto* Label=Component<UTextRenderComponent>(M->Web);
+			Label->SetText(FText::FromString(TEXT("SHOP BELL TEST")));
+			Label->SetHorizontalAlignment(EHTA_Center);
+			Label->SetWorldSize(4.f);
+			Label->SetTextRenderColor(FColor(236,216,172));
+			Label->SetWorldLocationAndRotation(S47Three::ToUE(BellSwitch.Aim.X,BellSwitch.Aim.Y+.25,BellSwitch.Aim.Z-.08+Shift),FRotator(0,-90,0));
+			Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			PartsCabinets.Add(Label); CabinetSwap->New(G,Label);
+		}
+		CabinetSwap->Step();
+		UE_LOG(LogTemp,Display,TEXT("S47 Midnight: workshop lockers modelled (%d new parts, blue %s); s47.look.GasModels.Lockers %s"),CabinetSwap->NewParts(),Blue?TEXT("yes"):TEXT("no"),CabinetSwap->Shows()?TEXT("shows"):TEXT("off"));
 	}
 	TArray<FS47Rect> Blocks() const
 	{
@@ -2601,6 +2713,12 @@ struct FS47MidnightStation::FState
 		for (const FS47Rect& R:M->Web->Colliders())
 			if(R.bEnabled && !(Crew.Active && R.Id==TEXT("midnight:partner")) && R.MaxX>7958.5 && R.MinX<8004 && R.MaxZ>2045 && R.MinZ<2101)
 				Local.Add(R);
+		// MODELS5 review: the raised car on the lift (its footprint): the figures go round it, not through its belly
+		if(FBox2D LiftCar(ForceInit); S47CalicheLift::CarLiftFigureBlock(LiftCar))
+		{
+			FS47Rect R; R.MinX=LiftCar.Min.X; R.MaxX=LiftCar.Max.X; R.MinZ=LiftCar.Min.Y; R.MaxZ=LiftCar.Max.Y; R.Id=TEXT("lift:car");
+			Local.Add(R);
+		}
 		return Local;
 	}
 	// D320 (S4 TRAFFIC with S1): a point inside a parked customer's car (its walk block) moved just past the nearest side, so a figure
@@ -4530,6 +4648,7 @@ struct FS47MidnightStation::FState
 		Gore.End(); // S2 GORE
 		BinPile.End(); // BINPILE
 		DeathAnim.End(); // DEATHANIM
+		MopSwap.End(); if (MopModel.IsValid()) MopModel->DestroyComponent(); MopModel.Reset(); MopModelTint.Reset(); // MODELS5
 		for (const auto& Part:MopParts) if (Part.IsValid()) Part->DestroyComponent();
 		MopDirt.Reset(); bMopTinted=false; // PLAY-1208
 		if (Mop.IsValid()) Mop->DestroyComponent();
@@ -4553,6 +4672,7 @@ struct FS47MidnightStation::FState
 		if(M->Audio) M->Audio->Buf.Remove(TEXT("midnight:pistol"));
 		HoseVisible(false);
 		if(IsValid(M) && M->Web) { SetPartsCabinets(false); CarBlock(false); DeliveryBlock(false); Front(OldFront); S47GasBayDoor::SetOpen(OldBay,true); }
+		S47CalicheLift::SetMopWater(0.f); // MODELS5 review: the shop bucket's water clean again after the night
 		On=false;
 	}
 };
@@ -4631,6 +4751,7 @@ void FS47MidnightStation::Start()
 	S47GasBayDoor::SetOpen(true,true);
 	S.Backrooms.Start(M);
 	S.Backrooms.SetEasyHands(true); // PLAY-1208 (s47.caliche.EasyUse): the Night Shift's doors only
+	S.Backrooms.SetRackMopTaken(true); // MODELS5 review: Night Shift's carryable mop hangs on the clip; the closet's look mop gives way
 	S47MidnightIsland::Start(M); // PLAY-1208 (s47.caliche.IslandWalk): over the pump island between the pumps
 	S.StaffRoom.Start(M); // STAFF ROOM: after the back rooms (it uses their west wall and parts room); the shift puts the clerk at its clock
 	M->Player->Place(Marks[0].Stand.X,Marks[0].Stand.Z,0);
@@ -6578,7 +6699,7 @@ FString FS47MidnightStation::Prompt() const
 	const int32 Fixture=WashFixtureAt(S.M->Player->EyeUE(),S.M->Player->ForwardUE());
 	// PLAY-1208: the janitor's or a washroom sink (fixtures 2 and 3; the staff room's notes read through the same hook from SpotBase up)
 	if(S.Hand==EHand::Mop && S.Gore.MopWaterDirty() && !S.Faces(IncidentMop) && ((Fixture>=2 && Fixture<4) || S.Faces(JanitorSink))) return TEXT("Change the mop water");
-	if(Fixture!=INDEX_NONE) return WashFixturePrompt(Fixture);
+	if(Fixture!=INDEX_NONE && Fixture<S47CalicheLift::IceFixtureBase) return WashFixturePrompt(Fixture); // (MODELS5 review: the ice box's doors after the pump, plate, first-aid and door actions, below)
 	if(S.AtFirstAid())
 	{
 		if(S.DressingUsed) return TEXT("First-aid tin / empty");
@@ -6644,6 +6765,7 @@ FString FS47MidnightStation::Prompt() const
 		return AS47Props::IsDoorOpen(TEXT("gasDoor"))?TEXT("Drop the bar on the shop door"):TEXT("Lift the bar and open the shop door");
 	}
 	if(S.BrokenDoor!=1 && S.Faces(Marks[7])) return S47GasBayDoor::IsOpen()?TEXT("Lower the service shutter"):TEXT("Raise the service shutter");
+	if(Fixture>=S47CalicheLift::IceFixtureBase) return WashFixturePrompt(Fixture); // MODELS5 review: the ice box on the front wall, never before the forecourt's own actions
 	if(HandsFreeForCarrier()) if(const FString Door=S.Backrooms.DoorPrompt(true); !Door.IsEmpty()) return Door; // EASY-USE: a back door seen more loosely, last of all, empty hands only
 	return S.DropLabel();
 }
@@ -6685,7 +6807,7 @@ bool FS47MidnightStation::Use()
 		S.Say(TEXT("Fresh water. The mop is clean."));
 		return true;
 	}
-	if(Fixture!=INDEX_NONE) { S.Backrooms.RunFixture(Fixture); return true; }
+	if(Fixture!=INDEX_NONE && Fixture<S47CalicheLift::IceFixtureBase) { S.Backrooms.RunFixture(Fixture); return true; } // (MODELS5 review: the ice box below)
 	if (S.CanQuestionAisleVisitor()) { S.SpeakToAisleVisitor(); return true; }
 	if (S.Restless.Confront(S.RestlessFloor)) return true; // S5 Restless
 	if(S.AtFirstAid())
@@ -6881,6 +7003,7 @@ bool FS47MidnightStation::Use()
 		S.HuntPath.Reset(); S.Repath=0;
 		S.Say(S47GasBayDoor::IsOpen()?TEXT("The bay shutter rolls up."):TEXT("The bay shutter rattles down.")); return true;
 	}
+	if(Fixture>=S47CalicheLift::IceFixtureBase) { S.Backrooms.RunFixture(Fixture); return true; } // MODELS5 review: the ice box's door, as the prompt
 	// EASY-USE: the back door the prompt named last of all (DoorPrompt(true))
 	if(HandsFreeForCarrier() && S.Backrooms.UseDoor(WithPartner ? TOptional<FVector2D>(S.Partner.At) : TOptional<FVector2D>(),true))
 	{

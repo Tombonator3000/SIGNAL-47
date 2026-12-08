@@ -1,0 +1,22 @@
+Isboksen paa frontveggen (ice_box), Caliche Night Shift, SIGNAL / 47
+==============================================================================
+
+Alt i denne mappa og alle utdata (FBX, PNG-kart, .blend) er eget arbeid for prosjektet, laget 8. desember 2026
+med ice_spec.py (geometri), paint_ice.py (kart) og lift_blender.py (Blender 5.2.2). Samme vilkaar som resten av repoet.
+
+Geometri: bygget fra tall i ice_spec.py med liftkit.py. Ingen modell utenfra er brukt, heller ikke som form.
+Teksturer: malt prosedyrisk i numpy (liftpaint.py). Ingen nedlastede teksturer, ingen fotokilder, ingen Poly Haven-
+  eller ambientCG-filer er tatt inn.
+Tekst i kartene: rasterisert med systemets skrifter, som ikke ligger i repoet:
+  Liberation Sans / Sans Narrow / Serif (/usr/share/fonts/truetype/liberation/, SIL Open Font License 1.1,
+  https://github.com/liberationfonts/liberation-fonts/blob/main/LICENSE). OFL tillater fri bruk av skriften til bilder.
+Merkenavn: BLUE NORTHER ICE CO. og Party Ice er oppdiktet for prosjektet (en "blue norther" er en kaldfront paa
+  sletta). Ingen ekte varemerker, ingen ekte logoer. Prisene (89 og 69 cent) er oppdiktet.
+
+Referanser som bare er sett paa (ikke kopiert, ikke brukt som kilde):
+  ~/scratch-bm/play-20261208/capture-20261208-085805/ute-*.png (spillet selv: frontveggen)
+  ~/Assets/signal47-free/own/gas_station/src/gas_station.py og gs_ground.py (Toms egen stasjon: vegg, trapp, luke, bakke)
+Formen er den allmenne utendoers isboksen med to skraa doerer, tegnet etter hukommelsen. Ingen bestemt produsents
+modell er etterlignet.
+
+Ingenting fra andre spill. Ingenting fra kjoepte biblioteker (CosmosShop, Fab, Ultimate SFX).
