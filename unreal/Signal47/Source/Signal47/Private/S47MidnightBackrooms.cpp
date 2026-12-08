@@ -445,6 +445,9 @@ int32 FS47MidnightBackrooms::FacingDoor(const FVector& Eye,const FVector& Forwar
 FString FS47MidnightBackrooms::DoorPrompt() const
 {
 	const int32 I=FacingDoor(); if(I==INDEX_NONE) return {};
+	// s47.caliche.HideRooms: inside a shut washroom the door latches; latched, one press lifts the latch and opens it.
+	if(bLatchAllowed && Latchable(I) && !IsOpen(I) && ClerkInside(I))
+		return (LatchedDoors&(1<<I)) ? TEXT("Unlatch and open washroom door") : TEXT("Latch washroom door");
 	return DoorAction(I,(OpenDoors&(1<<I))!=0);
 }
 FString FS47MidnightBackrooms::DoorAction(int32 I,bool Open)
@@ -455,12 +458,88 @@ bool FS47MidnightBackrooms::UseDoor(const TOptional<FVector2D>& Partner)
 {
 	const int32 I=FacingDoor(); if(I==INDEX_NONE) return false;
 	const FVector P=M->Player->Pos;
+	if(bLatchAllowed && Latchable(I) && !IsOpen(I) && ClerkInside(I))
+	{
+		const FVector At=DoorAt(I,0.,1.07);
+		if(LatchedDoors&(1<<I))
+		{
+			LatchedDoors&=~(1<<I);
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight: washroom %d unlatched from inside"),I+1);
+			if(M->Audio) M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.5f,.Rate=.8f,.At=At});
+			SetDoor(I,true,FVector2D(P.X,P.Z),Partner);
+		}
+		else
+		{
+			LatchedDoors|=1<<I;
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight: washroom %d latched from inside"),I+1);
+			if(M->Audio) M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.6f,.Rate=1.15f,.At=At});
+		}
+		return true;
+	}
+	LatchedDoors&=~(1<<I);
 	SetDoor(I,(OpenDoors&(1<<I))==0,FVector2D(P.X,P.Z),Partner);
 	return true;
+}
+bool FS47MidnightBackrooms::ClerkInside(int32 I) const
+{
+	if(!M.IsValid() || !M->Player) return false;
+	const FVector P=M->Player->Pos;
+	return HideRoomAt(FVector2D(P.X,P.Z))==I;
+}
+int32 FS47MidnightBackrooms::HideRoomAt(const FVector2D& P)
+{
+	// Inside the tiled enclosures (Cubicle: front panel 2.21 to 2.31, back panel 4.31, side panels 4.72 and 6.96 in room units).
+	for(int32 I=0;I<2;++I)
+		if(P.X>Doors[I].X-2.14 && P.X<Doors[I].X-.02 && P.Y>Doors[I].Z-1.16 && P.Y<Doors[I].Z+.88) return I;
+	// The janitor closet: behind the washrooms, south of the stockroom wall.
+	if(P.X>Rear+.16 && P.X<7968.36 && P.Y>South+.17 && P.Y<StockSouth-.065) return 6;
+	return INDEX_NONE;
+}
+void FS47MidnightBackrooms::HunterStands(int32 I,FVector2D& Out,FVector2D& In)
+{
+	// Measured clear of each open leaf, the frames and the fixtures by more than the hunter's 0.14 m body clearance.
+	static const FVector2D Stands[DoorCount][2]={
+		{{7971.30,2067.72},{7969.80,2067.22}},	// washroom 1: hall, inside past the basin
+		{{7971.30,2070.57},{7969.80,2070.07}},	// washroom 2
+		{{7974.20,2075.81},{7972.25,2075.81}},	// stockroom door: shop, stockroom
+		{{7974.47,2067.48},{7972.25,2067.48}},	// restroom hall door: shop, hall
+		{{7964.90,2076.00},{7966.55,2076.00}},	// receiving door: yard, stockroom
+		{{7974.44,2084.48},{7972.27,2084.48}},	// parts room door: service bay, parts room
+		{{7966.75,2072.95},{7966.70,2071.10}}};	// janitor door: stockroom, closet
+	Out=FVector2D::ZeroVector; In=FVector2D::ZeroVector;
+	if(I<0 || I>=DoorCount) return;
+	Out=Stands[I][0]; In=Stands[I][1];
+}
+FVector2D FS47MidnightBackrooms::DoorCentre(int32 I)
+{
+	return I>=0 && I<DoorCount ? FVector2D(Doors[I].X,Doors[I].Z) : FVector2D::ZeroVector;
+}
+FString FS47MidnightBackrooms::DoorName(int32 I)
+{
+	if(I==0) return TEXT("washroom 1");
+	if(I==1) return TEXT("washroom 2");
+	return I>=0 && I<DoorCount ? FString(Doors[I].Name) : FString();
+}
+bool FS47MidnightBackrooms::Latched(int32 I,const FVector2D& Clerk) const
+{
+	return I>=0 && I<DoorCount && bLatchAllowed && (LatchedDoors&(1<<I))!=0 && !IsOpen(I) && HideRoomAt(Clerk)==I;
+}
+void FS47MidnightBackrooms::SetLatchAllowed(bool bAllowed)
+{
+	bLatchAllowed=bAllowed;
+	if(!bAllowed) LatchedDoors=0;
+}
+bool FS47MidnightBackrooms::BreakLatch(int32 I,const FVector2D& Clerk)
+{
+	if(I<0 || I>=DoorCount || !M.IsValid()) return false;
+	LatchedDoors&=~(1<<I);
+	return SetDoor(I,true,Clerk,TOptional<FVector2D>());
 }
 bool FS47MidnightBackrooms::SetDoor(int32 I,bool Open,const FVector2D& Clerk,const TOptional<FVector2D>& Partner)
 {
 	if(I<0 || I>=DoorCount || !Leaves[I].IsValid() || !M.IsValid() || ((OpenDoors&(1<<I))!=0)==Open) return false;
+	// s47.caliche.HideRooms: a latched washroom door stays shut until the clerk inside lifts the latch or it is forced.
+	if(Open && Latched(I,Clerk)) return false;
 	const FVector At=DoorAt(I,0.,1.07);
 	const FDoor& D=Doors[I];
 	auto InOpening=[&D](const FVector2D& P){
@@ -894,7 +973,7 @@ void FS47MidnightBackrooms::Stop()
 	}
 	RestoreOriginalWall();
 	for(int32 I=Parts.Num()-1;I>=0;--I) if(Parts[I].IsValid()) Parts[I]->DestroyComponent();
-	Parts.Reset(); OpenDoors=0; MirroredWater=0;
+	Parts.Reset(); OpenDoors=0; MirroredWater=0; LatchedDoors=0;
 	if(M.IsValid()) AS47Props::SetLitLampMask(TEXT("gasInsideTubes"),0u,true);
 	for(auto& C:Circuits) C=FCircuit{};
 	ReceivingLamp.Reset(); HasPower=true;

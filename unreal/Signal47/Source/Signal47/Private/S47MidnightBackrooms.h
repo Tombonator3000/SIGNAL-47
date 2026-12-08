@@ -35,6 +35,21 @@ public:
 	void MirrorDoors(int32 Bits);
 	static double LowerShelfOffset();
 	static bool Anchor(FName Key,FVector& Stand,FVector& Aim);
+	// s47.caliche.HideRooms (8 Dec). The two washrooms (doors 0 and 1) latch from inside; the janitor closet (door 6) only shuts.
+	// A latch holds only while the clerk is in that washroom, so the clerk can always leave and a stale latch never locks anyone out.
+	static bool Latchable(int32 Index) { return Index==0 || Index==1; }
+	// The hiding room that holds P: 0 or 1 for a washroom, 6 for the janitor closet, INDEX_NONE elsewhere.
+	static int32 HideRoomAt(const FVector2D& P);
+	// Where the hunter stands at a door: Out on the shop, hall, stockroom or yard side, In on the far side (inside a hiding room).
+	static void HunterStands(int32 Index,FVector2D& Out,FVector2D& In);
+	static FVector2D DoorCentre(int32 Index);
+	static FString DoorName(int32 Index);
+	bool Latched(int32 Index,const FVector2D& Clerk) const;
+	// Off (the switch at 0, a shared shift) clears every latch and gives the d316 prompts.
+	void SetLatchAllowed(bool bAllowed);
+	// The hunter forces a latch: it is gone either way; the door opens unless someone stands in its swing. True if it opened.
+	bool BreakLatch(int32 Index,const FVector2D& Clerk);
+	bool IsOpen(int32 Index) const { return Index>=0 && Index<DoorCount && (OpenDoors&(1<<Index))!=0; }
 
 private:
 	void DoorState(int32 Index,bool Open);
@@ -89,5 +104,7 @@ private:
 	TWeakObjectPtr<UStaticMeshComponent> Leaves[DoorCount], Grips[DoorCount];
 	TWeakObjectPtr<UStaticMeshComponent> Fixtures[4], Water[4];
 	double FlowTime[4]={};
-	int32 MirroredWater=0, OpenDoors=0;
+	int32 MirroredWater=0, OpenDoors=0, LatchedDoors=0;
+	bool bLatchAllowed=false;
+	bool ClerkInside(int32 Index) const;
 };

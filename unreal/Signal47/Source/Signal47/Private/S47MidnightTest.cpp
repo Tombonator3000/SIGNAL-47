@@ -17,6 +17,7 @@
 #include "S47MidnightTerminal.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "S47MidnightStation.h"
+#include "S47MidnightCloserLook.h"
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Three.h"
@@ -168,11 +169,17 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool EndingTaken=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightEndingTaken"));   // G-13 variant: a card with too many marks
 	// Whole shop (s47.caliche.WholeShop), night 1: snack carton from the stockroom rack, wrong shelf refused, section case, timecard.
 	static const bool WholeShopProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWholeShopTest"));
+	// s47.caliche.HideRooms (8 Dec), night 1 hunt: hide in washroom 1, latched (S47MidnightHideLatch) or only shut.
+	static const bool HideProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightHideTest"));
+	static const bool HideLatch=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightHideLatch"));
+	// Review 8 Dec: the game runs with HideRooms at 1, the older hunt routes hold it at 0. This flag keeps it at 1 for any route,
+	// so the hunt routes can also be run against the default hunter (backroom-hunt-hide-on, footsteps-hide-on, brace-hide-on).
+	static const bool HideOn=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightHideOn"));
 	static int32 ChainStep=0;
 	static double ChainSince=0.;
 	static TArray<FString> ChainClaims;
 	static int32 ChainServed=0;
-	static const bool Hunt = BackroomHunt || Listen || Brace || Injury || Caught || Mind || Duo || CopyDepart || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
+	static const bool Hunt = BackroomHunt || HideProof || Listen || Brace || Injury || Caught || Mind || Duo || CopyDepart || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
 	auto Fail = [&](const FString& Detail) {
 		UE_LOG(LogTemp, Error, TEXT("S47 Midnight FAIL: %s (stage %d, work %d, checkout step %d)"), *Detail, LastStage, WorkStep, ActionStep);
 		Finished = true; FPlatformMisc::RequestExitWithStatus(false, 1);
@@ -943,6 +950,49 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		return;
 	}
 
+	// s47.caliche.CloserLook (8 Dec), night 1, seed 47: at the first free moment on the floor the lens comes in while the key is held,
+	// returns exactly to the settings' field on release, and does nothing with the switch at 0. The shift waits meanwhile.
+	static const bool CloserLookProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightCloserLookTest"));
+	if(CloserLookProof && Entered && M->Midnight && M->Player && !M->UI->Modal()
+		&& (M->Midnight->Stage==Stage::Serving || M->Midnight->Stage==Stage::BetweenVisits))
+	{
+		static int32 LensStep=0;
+		static double LensAt=0.;
+		static float Narrowed=0.f;
+		const float Base=M->Flow->BaseFov;
+		IConsoleVariable* Lens=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.CloserLook"));
+		if(!Lens) { Fail(TEXT("s47.caliche.CloserLook is not registered")); return; }
+		if(LensStep<4)
+		{
+			LastProgress=Now;
+			if(LensStep==0) { Lens->Set(1); S47MidnightCloserLook::bHeldForTest=true; LensAt=Now; LensStep=1; return; }
+			if(Now-LensAt<.8) return;
+			if(LensStep==1)
+			{
+				Narrowed=M->Player->Fov;
+				if(M->ZoomK<S47MidnightCloserLook::ReadK || Narrowed>Base*.6f || M->Player->LookFine>.7)
+				{ Fail(FString::Printf(TEXT("Closer look held: zoom %.2f, field %.1f of %.1f, aim %.2f"),M->ZoomK,Narrowed,Base,M->Player->LookFine)); return; }
+				if(ShotDir.StartsWith(TEXT("/tmp/"))) FScreenshotRequest::RequestScreenshot(ShotDir/TEXT("closer-look-held.png"),true,false);
+				S47MidnightCloserLook::bHeldForTest=false; LensAt=Now; LensStep=2; return;
+			}
+			if(LensStep==2)
+			{
+				if(M->ZoomK!=0. || M->Player->Fov!=Base || M->Player->LookFine!=1.)
+				{ Fail(FString::Printf(TEXT("Closer look released: zoom %.3f, field %.2f of %.1f"),M->ZoomK,M->Player->Fov,Base)); return; }
+				Lens->Set(0); S47MidnightCloserLook::bHeldForTest=true; LensAt=Now; LensStep=3; return;
+			}
+			S47MidnightCloserLook::bHeldForTest=false; Lens->Set(1);
+			if(M->ZoomK!=0. || M->Player->Fov!=Base) { Fail(TEXT("Closer look moved the lens with the switch at 0")); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight closer look PASS: field %.1f to %.1f while held, back to %.1f on release, no zoom with the switch at 0"),Base,Narrowed,Base);
+			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); return;
+		}
+	}
+	// s47.caliche.HideRooms: the hide routes watch every frame from the hunt's start until the latch is lifted after it.
+	if(HideProof && Entered && M->Midnight)
+	{
+		if(M->Midnight->Stage==Stage::Hunt || M->Midnight->Stage==Stage::Close) { LastProgress=Now; M->Midnight->Station->ProbeHideForTest(Dt,HideLatch); return; }
+		if(M->Midnight->Stage==Stage::Report) { Fail(TEXT("The hide route reached the report before its check")); return; }
+	}
 	// Walking and sight need a position sample on every player frame, including while turning at a jamb.
 	if(BackroomHunt && Entered && M->Midnight)
 	{
@@ -992,6 +1042,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// G-12 (s47.caliche.RetryReshuffle): the routes written before it that retry a night (county wire, order carry, caught, wrong customer)
 		// were built on a retry with the same customers, so every route except its own holds it at 0.
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.RetryReshuffle"))) Switch->Set(RetryProof ? 1 : 0);
+		// s47.caliche.HideRooms lets the hunter open back doors and search the washrooms; the hunt routes written before it
+		// (backroom pursuit, footsteps, brace, injury, caught, duo) were measured on d316's hunter, so only the hide routes keep it on.
+		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.HideRooms"))) Switch->Set(HideProof || HideOn ? 1 : 0);
+		if(HideProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Hide routes require night one, seed 47")); return; }
 		// G-13 (s47.caliche.ContractEnding): the roster route signs night 13 and expects overtime after it, so it holds the ending at 0.
 		// The ending routes run with the ending and the parts of the record it reads switched on.
 		if(Roster) { if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.ContractEnding"))) Switch->Set(0); }
@@ -2781,7 +2835,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		else Click(S->FuelTicket(true) == S->FuelTicket() ? TEXT("Confirm driver's figures") : TEXT("Dispute figures and send the carbon copy"));
 		break;
 	case Stage::Prepare:
-		if(BackroomHunt) break;
+		if(BackroomHunt || HideProof) break;
 		if (Duo) { StandAt(M, TEXT("JumpWatch")); break; }
 		if (!Hunt) { Fail(TEXT("Correct identifications triggered a hunt")); return; }
 		if (Mind)
@@ -3164,7 +3218,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		for (int32 I = 0; I < 12 && !M->UI->Modal(); ++I)
 		{
 			if (Pests && S->Pests->OccupiesQueue()) break;
-			if ((BackroomHunt || Listen || Brace || Injury || Mind || Duo) && S->Stage==Stage::Hunt) break;
+			if ((BackroomHunt || HideProof || Listen || Brace || Injury || Mind || Duo) && S->Stage==Stage::Hunt) break;
 			S->Step(.10);
 		}
 #endif

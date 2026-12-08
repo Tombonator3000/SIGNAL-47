@@ -74,6 +74,15 @@ ROUTES = {
     "staff-left": (14, ["TallClerkTest", "StaffMarkTest"], "S47 Midnight tall-clerk PASS: night 14 counter clerk left alone, gone without contact, staff mark 0"),
     # Whole shop (s47.caliche.WholeShop): every other route holds the switch at 0 and keeps the three grocery rows.
     "whole-shop": (1, ["WholeShopTest"], "S47 Midnight whole shop PASS:"),
+    # 8 Dec: the closer look in Night Shift (s47.caliche.CloserLook): held, released, and nothing with the switch at 0.
+    "closer-look": (1, ["CloserLookTest"], "S47 Midnight closer look PASS:"),
+    # 8 Dec: hiding rooms (s47.caliche.HideRooms), night 1 hunt, clerk crouched in washroom 1.
+    "hide-latched": (1, ["HideTest", "HideLatch"], "S47 Midnight hide PASS: latched washroom held"),
+    "hide-found": (1, ["HideTest"], "S47 Midnight hide PASS: unlatched washroom opened and clerk found"),
+    # Review 8 Dec: three older hunt routes with HideRooms left at its default 1 (they hold it at 0 otherwise).
+    "backroom-hunt-hide-on": (1, ["BackroomHuntTest", "HideOn"], "S47 Midnight PASS: backroom tracker saw clerk, entered stockroom and lost sight during north exit"),
+    "footsteps-hide-on": (1, ["FootstepTest", "HideOn"], "S47 Midnight PASS: brief noise faded, tracker followed last heard footsteps, crouched clerk escaped and reported the shift"),
+    "brace-hide-on": (1, ["BraceTest", "HideOn"], "S47 Midnight PASS: breach, interrupted fitting preserved material, one repair, two tracker impacts, reopened entry"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {

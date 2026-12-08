@@ -105,6 +105,10 @@ public:
 	static int32 FinaleThreats(int32 AuditMarks) { return 1+(AuditMarks>MarksAllowed ? 1 : 0); }
 	static FString EndingHeadline(bool bClean,int32 Punch);
 	static void EndingSelfTest(TFunctionRef<void(bool,const FString&)> Check);
+	// CALICHE-SOUNDS-20261208 (s47.caliche.Sounds, read each time): the station's made sounds instead of the beeps, the car and hunter
+	// heard, the outdoors open outside the shop (S47IndoorAudio). The self test rides on TimecardChainSelfTest.
+	static bool SoundsOn();
+	static void SoundsSelfTest(TFunctionRef<void(bool,const FString&)> Check);
 	// Set at the final night's closing gate: the audit's marks, the outcome the morning ride shows, the faces the copies took and
 	// whether a station uniform walks with the hunter. The hunt and the morning ride read it; a new night clears it.
 	void SetContractFinale(int32 AuditMarks,bool bTaken,const FString& TakenFaces,bool bUniform);
@@ -120,6 +124,7 @@ public:
 	void ProbeTallClerkForTest(bool Provoke);
 	void ProbeBraceForTest();
 	void ProbeBackroomHuntForTest(double Dt);
+	void ProbeHideForTest(double Dt,bool bLatch); // s47.caliche.HideRooms routes (8 Dec)
 	bool ProbeFootstepsForTest();
 	FName RetailShelfForTest() const;
 	int32 RetailRemainingForTest() const;

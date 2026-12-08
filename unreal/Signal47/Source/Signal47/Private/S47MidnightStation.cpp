@@ -27,6 +27,7 @@
 #include "Misc/Paths.h"
 #include "Misc/TVariant.h"
 #include "S47Audio.h"
+#include "S47WebAudio.h"
 #include "S47GasBayDoor.h"
 #include "S47MidnightBackrooms.h"
 #include "S47Main.h"
@@ -53,6 +54,8 @@
 #include "S47Web.h"
 #include "S47TripoCreature.h"
 #include "S47MidnightWatch.h"
+#include "S47MidnightCloserLook.h"
+#include "S47MidnightHide.h"
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MidnightStation, Log, All);
@@ -77,6 +80,13 @@ namespace
 		TEXT("G-13: 1 on night 10 the contract is extended to 15 shifts with a handover audit; night 14 brings back the knock, the tall clerk and the outage; ")
 		TEXT("night 15 always ends in a hunt built from the contract (accounts closed, where the eyes stand, wrong badges, hunts survived) and the audit decides ")
 		TEXT("between a clean handover and the day shift taken by whoever wears the clerk's punch. No overtime; a new contract instead. 0 as d312 (13 nights, then overtime)."));
+	// CALICHE-SOUNDS-20261208 (Tom 8 Dec: a proper shop ding-dong, cars that honk for fuel, the night's sounds that work). Read each time.
+	TAutoConsoleVariable<int32> CVarCalicheSounds(TEXT("s47.caliche.Sounds"),1,
+		TEXT("1 the station's own made sounds (Scripts/make-caliche-sounds.py, staged in Audio/Raw/night): the door chime rings as a customer or a copy crosses the front door ")
+		TEXT("(ding-dong in, one soft note out; never the hunter or the clerk), the driveway hose bell rings once per axle as the fleet car rolls in, the car idles, ")
+		TEXT("arrives and pulls away where it is and honks (a tap, then a long blast) while the clerk keeps it waiting at the pump, the nozzle clicks off, the till rings ")
+		TEXT("its drawer bell, the cooler hums with the shop's power, the hunter's footfalls are heard, and the outdoors is heard open on the forecourt and in the yard ")
+		TEXT("(Night Shift traced the shop's walls once and then held the clerk indoors for good). 0 as d316 (sine beeps, a silent car and hunter, indoors everywhere)."));
 	bool CalicheEchoNights() { return CVarCalicheEchoNights.GetValueOnGameThread()!=0; }
 	bool CalicheNight13Mirror() { return CVarCalicheNight13Mirror.GetValueOnGameThread()!=0; }
 }
@@ -333,6 +343,41 @@ namespace S47MidnightYard
 			}
 		}
 	}
+}
+
+// CALICHE-SOUNDS-20261208 (s47.caliche.Sounds): where the sounds are and when they come (pure, held by SoundsSelfTest)
+namespace S47MidnightYard
+{
+	// The front door's threshold: halfway between the marks either side of it, a door's width either way along it.
+	const double DoorLineX=(DoorInside.X+DoorOutside.X)*.5, DoorHalfWidth=1.2;
+	// +1 a step from outside the front door to inside it, -1 the other way, 0 anything else (along the wall, through another door).
+	int32 DoorCrossing(const FVector2D& Before,const FVector2D& After)
+	{
+		if(FMath::Abs(Before.Y-DoorInside.Y)>DoorHalfWidth || FMath::Abs(After.Y-DoorInside.Y)>DoorHalfWidth) return 0;
+		if(Before.X>DoorLineX && After.X<=DoorLineX) return 1;
+		if(Before.X<=DoorLineX && After.X>DoorLineX) return -1;
+		return 0;
+	}
+	// The driveway's air hose lies across the lane 2.2 m short of the parked car's middle; the fleet sedan's axles are 1.45 m either
+	// side of its middle, so at the fleet car's 3.35 m/s the bell rings twice, 0.87 s apart, and both before it stops.
+	constexpr double HoseBeforePark=2.2, AxleHalf=1.45;
+	int32 AxlesOverHose(double CarMiddleZ,double ParkZ)
+	{
+		const double HoseZ=ParkZ-HoseBeforePark;
+		return (CarMiddleZ+AxleHalf>=HoseZ ? 1 : 0)+(CarMiddleZ-AxleHalf>=HoseZ ? 1 : 0);
+	}
+	// The driver's patience at the pump (no new penalty: the shift's pump stage simply holds the next visit until the ticket): a tap
+	// after HornTapAfter seconds with the clerk away from the car, a long blast at HornLongAfter, and again every HornRepeatEvery.
+	// Returns 0 (nothing), 1 (the tap) or 2 (the long blast) for how long the driver has waited and how many times they have honked.
+	constexpr double HornTapAfter=20., HornLongAfter=45., HornRepeatEvery=60., HornNear=4.5;
+	int32 HornDue(double Waited,int32 Sounded)
+	{
+		if(Sounded<=0) return Waited>=HornTapAfter ? 1 : 0;
+		return Waited>=HornLongAfter+HornRepeatEvery*(Sounded-1) ? 2 : 0;
+	}
+	// The hunter's stride between footfalls (metres), heavier and slower than a person's.
+	constexpr double HunterStride=.82;
+	const TCHAR* CarLoopKey=TEXT("midnight:fleet-car");
 }
 
 using namespace S47MidnightYard;
@@ -779,7 +824,14 @@ struct FS47MidnightStation::FState
 			BinVisitor.Draw(M->Player,false);
 			if(BinVisit==EBin::Watching)
 			{
-				if(!bWatcherCameraOnly && AimHitsFigure(BinVisitor)) NoteWatcherSeen(false);
+				// s47.caliche.CloserLook: through the lens the eyes count from 60 m, so the till can see the road (30 m without it).
+				double EyeDepth=0.;
+				if(!bWatcherCameraOnly && AimHitsFigure(BinVisitor,&EyeDepth,S47MidnightCloserLook::WatcherReach(M->ZoomK,S47MidnightCloserLook::On())))
+				{
+					if(!SawWatcher && EyeDepth>S47MidnightCloserLook::EyeReach)
+						UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: closer look counted the eyes at %.1f m"),EyeDepth*.01);
+					NoteWatcherSeen(false);
+				}
 				FVector2D Near=XZ(M->Player->Pos);
 				if(RemotePresent && FVector2D::DistSquared(Partner.At,BinVisitor.At)<FVector2D::DistSquared(Near,BinVisitor.At)) Near=Partner.At;
 				const FVector2D Delta=Near-BinVisitor.At;
@@ -1049,6 +1101,13 @@ struct FS47MidnightStation::FState
 	double CarZ=2039.0, Fuel=0;
 	TWeakObjectPtr<UStaticMeshComponent> Car;
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Hose;
+	// CALICHE-SOUNDS-20261208 (s47.caliche.Sounds): the car's place in the sound (a panner moved with it), the driver's wait and
+	// honks, the hose bell rung on this visit, the hunter's stride to its next footfall
+	TSharedPtr<FS47AudioNode> CarPan;
+	double PumpWait=0., HunterStrideLeft=0.;
+	int32 PumpHorns=0, HunterFootfalls=0;
+	EPump HornStage=EPump::Off;
+	bool HoseRung=false;
 	static constexpr double IslandX=7989.75, ParkZ=2052.75, ExitZ=2075.;
 	double Side() const { return Number==2?-1.:1.; }
 	double CarX() const { return IslandX+3.7*Side(); }
@@ -2152,7 +2211,7 @@ struct FS47MidnightStation::FState
 			}
 		}
 	}
-	bool AimHitsFigure(const FFigure& Figure, double* Depth=nullptr) const
+	bool AimHitsFigure(const FFigure& Figure, double* Depth=nullptr, double Reach=3000.) const
 	{
 		const FVector Eye=M->Player->EyeUE(), Direction=M->Player->ForwardUE();
 		const double Floor=M->Player->GroundAt(Figure.At.X,Figure.At.Y,ShopFloor);
@@ -2161,7 +2220,7 @@ struct FS47MidnightStation::FState
 		const FVector Extent=Figure.Crawling ? FVector(38.,38.,40.) : FVector(26.,26.,80.)*Figure.Stature;
 		FVector Contact,Normal;
 		float Along=0.f;
-		if (!FMath::LineExtentBoxIntersection(FBox(Centre-Extent,Centre+Extent),Eye,Eye+Direction*3000.,
+		if (!FMath::LineExtentBoxIntersection(FBox(Centre-Extent,Centre+Extent),Eye,Eye+Direction*Reach,
 			FVector::ZeroVector,Contact,Normal,Along)) return false;
 		FHitResult Obstacle;
 		if(VisibleHit(Eye,Contact,Obstacle,true)) return false;
@@ -2230,16 +2289,20 @@ struct FS47MidnightStation::FState
 				Local.Add(R);
 		return Local;
 	}
-	TArray<FVector2D> Path(const FVector2D& From,const FVector2D& To,double Clearance=.14) const
+	static const TArray<FVector2D>& HuntSeeds()
 	{
-		const TArray<FVector2D> Seeds={DoorOutside,DoorInside,BayInside,BayOutside,
+		static const TArray<FVector2D> Seeds={DoorOutside,DoorInside,BayInside,BayOutside,
 			{7975.45,2077.4},{7975.45,2078.8},{7977.96,2067.55},{7978.60,2076.98},{7978.53,2072.0},
 			{7974.8,2074.1},{7980.,2076.95},{7974.47,2067.48},{7972.25,2067.48},{7971.65,2070.57},
 			{7974.20,2075.81},{7972.25,2075.81},{7970.30,2075.81},{7966.55,2076.00},{7964.90,2076.00},
 			{7962.96,2076.00},{7962.96,2090.20},{7986.69,2090.20},{7986.69,2083.25},
 			{7978.1,2080.6},{7981.6,2084.15},{7974.44,2084.48},{7972.27,2084.48},{7967.82,2084.48},
 			{7967.82,2079.08},{7967.82,2077.26},{7967.82,2076.10}};
-		return FS47ThreatNavigation::FindPath(From,To,Seeds,Blocks(),Clearance,
+		return Seeds;
+	}
+	TArray<FVector2D> Path(const FVector2D& From,const FVector2D& To,double Clearance=.14) const
+	{
+		return FS47ThreatNavigation::FindPath(From,To,HuntSeeds(),Blocks(),Clearance,
 			[](const FVector2D&,const FVector2D&){return true;});
 	}
 	bool Move(FFigure& Fig,TArray<FVector2D>& Route,double Speed,double Dt) const
@@ -2612,6 +2675,152 @@ struct FS47MidnightStation::FState
 		return false;
 	}
 	void Bell() const { if(M->Audio) M->Audio->Beep(870,.12,.08); }
+	// ---- CALICHE-SOUNDS-20261208 (s47.caliche.Sounds; each falls back to the old beep, or to nothing, without its staged file) ----
+	// The chime box over the inside of the front door, the driveway bell's box on the front wall beside it (inside: it is the
+	// clerk's cue), the car's tailpipe end.
+	static FVector ChimeAt() { return FVector(DoorInside.X-.12,ShopFloor+2.2,DoorInside.Y); }
+	static FVector HoseBellAt() { return FVector(DoorInside.X+.05,ShopFloor+2.35,DoorInside.Y-1.25); }
+	FVector CarSoundAt() const { return FVector(CarX(),M->Player->GroundAt(CarX(),CarZ,4.7)+.45,CarZ-1.9); }
+	// +1 someone came in through the front door, -1 went out: ding-dong, or one soft note
+	void DoorChime(int32 Way) const
+	{
+		if(!M->Audio || Way==0) return;
+		const FString Name=M->Audio->Recorded(Way>0 ? TEXT("shopchime") : TEXT("shopchimeout"));
+		if(Name.IsEmpty()) { if(Way>0) Bell(); return; }
+		M->Audio->Sfx(Name,FS47Sound{.Gain=Way>0 ? .62f : .38f,.At=ChimeAt()});
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: door chime %s"),Way>0 ? TEXT("in") : TEXT("out"));
+	}
+	// a customer, a copy or the aisle shopper moved from Before to where they are: the chime if that crossed the front door
+	void ChimeIfCrossed(const FVector2D& Before,const FVector2D& After) const
+	{
+		if(FS47MidnightStation::SoundsOn()) DoorChime(DoorCrossing(Before,After));
+	}
+	void HoseBell()
+	{
+		if(!M->Audio) return;
+		const FString Name=M->Audio->Recorded(TEXT("hosebell"));
+		if(Name.IsEmpty()) return;
+		M->Audio->Sfx(Name,FS47Sound{.Gain=.6f,.Rate=FMath::FRandRange(.99f,1.01f),.At=HoseBellAt()});
+		HoseRung=true;
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: driveway bell, pump %d, car at %.2f"),Number,CarZ);
+	}
+	void MoveCarSound() const
+	{
+		const TSharedPtr<FS47PannerNode> Pan=StaticCastSharedPtr<FS47PannerNode>(CarPan);
+		if(!Pan.IsValid() || !M->Audio || !M->Audio->Ctx.IsValid()) return;
+		FS47AudioContext::FBatch Batch(*M->Audio->Ctx);
+		const FVector At=CarSoundAt();
+		Pan->SetPosition(At.X,At.Y,At.Z);
+	}
+	// the car rolls in: its in-take now, its idle loop from where the in-take settles, both on the panner that follows it
+	void CarSoundStart()
+	{
+		CarPan.Reset(); HoseRung=false; PumpWait=0.; PumpHorns=0; HornStage=EPump::Off;
+		if(!FS47MidnightStation::SoundsOn() || !M->Audio || !M->Audio->Ctx.IsValid()) return;
+		const FString In=M->Audio->Recorded(TEXT("v8in")), Idle=M->Audio->Recorded(TEXT("v8idle"));
+		if(In.IsEmpty() && Idle.IsEmpty()) return;
+		CarPan=M->Audio->Spatial(CarSoundAt(),2.f);
+		if(!CarPan.IsValid()) return;
+		if(!In.IsEmpty()) M->Audio->Sfx(In,FS47Sound{.Gain=.8f,.DestNode=CarPan});
+		if(!Idle.IsEmpty()) M->Audio->LoopSfx(CarLoopKey,Idle,FS47Sound{.Gain=.6f,.When=In.IsEmpty() ? 0.f : 4.3f,.DestNode=CarPan});
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: fleet car engine, pump %d"),Number);
+	}
+	void CarSoundLeave()
+	{
+		if(!M->Audio || !CarPan.IsValid()) return;
+		M->Audio->Stop(CarLoopKey,.35f);
+		const FString Out=M->Audio->Recorded(TEXT("v8out"));
+		if(!Out.IsEmpty()) M->Audio->Sfx(Out,FS47Sound{.Gain=.85f,.DestNode=CarPan});
+	}
+	void CarSoundStop()
+	{
+		if(M && M->Audio) M->Audio->Stop(CarLoopKey,.2f);
+		CarPan.Reset();
+	}
+	// the driver waiting at the pump with the clerk away from the car: a tap, then a long blast, again while it lasts
+	void StepHorn(double Dt)
+	{
+		if(!FS47MidnightStation::SoundsOn() || Threats>0 || (Pump!=EPump::Parked && Pump!=EPump::Paid)) { PumpWait=0.; PumpHorns=0; HornStage=Pump; return; }
+		if(HornStage!=Pump) { HornStage=Pump; PumpWait=0.; PumpHorns=0; }
+		if(FVector2D::Distance(XZ(M->Player->Pos),FVector2D(CarX(),CarZ))<HornNear) { PumpWait=0.; PumpHorns=0; return; }
+		PumpWait+=Dt;
+		const int32 Due=HornDue(PumpWait,PumpHorns);
+		if(Due==0 || !M->Audio) return;
+		++PumpHorns;
+		const FString Name=M->Audio->Recorded(Due==2 ? TEXT("carhornlong") : TEXT("carhorntap"));
+		if(Name.IsEmpty()) return;
+		FS47Sound O; O.Gain=Due==2 ? .95f : .8f;
+		if(CarPan.IsValid()) O.DestNode=CarPan; else O.At=CarSoundAt()+FVector(0,.3,3.8);
+		M->Audio->Sfx(Name,O);
+		Say(Due==2 ? FString::Printf(TEXT("The driver at pump %d leans on the horn."),Number) : FString(TEXT("A short honk from the pumps.")));
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: pump horn %s after %.0f s, pump %d, stage %d"),Due==2 ? TEXT("long") : TEXT("tap"),PumpWait,Number,int32(Pump));
+	}
+	// the customer at the till rings the desk bell on the counter (false: the old beep is for the caller to ring)
+	bool CounterBell() const
+	{
+		const FString Name=FS47MidnightStation::SoundsOn() && M->Audio ? M->Audio->Recorded(TEXT("counterbell")) : FString();
+		if(Name.IsEmpty()) return false;
+		M->Audio->Sfx(Name,FS47Sound{.Gain=.5f,.Rate=FMath::FRandRange(.985f,1.015f),.At=Marks[0].Aim+FVector(0,.05,-.25)});
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: counter bell"));
+		return true;
+	}
+	// the nozzle's automatic shut-off at the pump (the old cue: the beep)
+	void NozzleClick() const
+	{
+		const FString Name=FS47MidnightStation::SoundsOn() && M->Audio ? M->Audio->Recorded(TEXT("nozzleclick")) : FString();
+		if(Name.IsEmpty()) { Bell(); return; }
+		M->Audio->Sfx(Name,FS47Sound{.Gain=.75f,.At=Aim(PumpMark())});
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: nozzle click-off, pump %d"),Number);
+	}
+	// the hunter's footfalls on the concrete, a stride apart, where it walks
+	void HunterFootfall(double Moved)
+	{
+		if(!FS47MidnightStation::SoundsOn() || !M->Audio || Moved<=0.) return;
+		HunterStrideLeft-=Moved;
+		if(HunterStrideLeft>0.) return;
+		HunterStrideLeft+=HunterStride;
+		if(HunterStrideLeft<0.) HunterStrideLeft=HunterStride;
+		if(HunterFootfalls==0) UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hunter footfalls heard at %.2f,%.2f"),Alien.At.X,Alien.At.Y);
+		const double Floor=M->Player->GroundAt(Alien.At.X,Alien.At.Y,ShopFloor);
+		// s47.caliche.HideRooms: a placed sound behind a shut door is cut to 800 Hz and -8 dB (s47.audio.Obstruct); with the clerk in
+		// a washroom or the closet the stride is struck harder, so it still comes through the door about as loud as in the open (HideStepGain)
+		const bool bBehindDoor=HideActive() && FS47MidnightBackrooms::HideRoomAt(XZ(M->Player->Pos))!=INDEX_NONE;
+		M->Audio->Sfx(FString::Printf(TEXT("stepConcrete%d"),HunterFootfalls++%5),
+			FS47Sound{.Gain=bBehindDoor ? HideStepGain : .5f,.Rate=FMath::FRandRange(.74f,.82f),.At=FVector(Alien.At.X,Floor+.05,Alien.At.Y)});
+	}
+	// ---- s47.caliche.HideRooms with s47.caliche.Sounds (8 Dec): the hunter at a back door is heard at that door ----
+	// The base game's door-visit sounds (the recorded knock, else thudSoft; doorCreak0) placed in the doorway, so a clerk behind
+	// one door hears which door it is at, muffled by the walls between (s47.audio.Obstruct). With Sounds at 0 the HideRooms knock
+	// stays the single door_metal it was; the door's own door_metal (SetDoor) plays either way.
+	static constexpr float HideStepGain=.9f;
+	static FVector HideDoorSoundAt(int32 Door,double Up)
+	{
+		const FVector2D C=FS47MidnightBackrooms::DoorCentre(Door);
+		return FVector(C.X,ShopFloor+Up,C.Y);
+	}
+	void HideKnockSound(int32 Door,int32 Knock) const
+	{
+		if(!M->Audio) return;
+		const FVector At=HideDoorSoundAt(Door,1.1);
+		if(!FS47MidnightStation::SoundsOn())
+		{
+			M->Audio->Play(TEXT("door_metal"),.55f,S47Three::ToUE(At),float(.70+.07*Knock));
+			return;
+		}
+		const FString Rap=M->Audio->Recorded(TEXT("knock"),TEXT("thudSoft"));
+		const bool bWeight=Knock>=FS47MidnightHide::KnocksBeforeBreak;
+		for(int32 K=0;K<(bWeight ? 3 : 2);++K)
+			M->Audio->Sfx(Rap,FS47Sound{.Gain=bWeight ? .95f : .75f,.Rate=FMath::FRandRange(.90f,.98f),.At=HideDoorSoundAt(Door,1.25),.When=.26f*K});
+		// from the third knock it leans on the door: the latch rattles in its keeper
+		if(bWeight) M->Audio->Play(TEXT("door_metal"),.45f,S47Three::ToUE(At),float(.62+.04*Knock));
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide knock sound %d at %s"),Knock,*FS47MidnightBackrooms::DoorName(Door));
+	}
+	// the hunter opens a back door (or forces the latch): a slow creak in the doorway on top of the door's own sound
+	void HideDoorOpenSound(int32 Door) const
+	{
+		if(!FS47MidnightStation::SoundsOn() || !M->Audio) return;
+		M->Audio->Sfx(TEXT("doorCreak0"),FS47Sound{.Gain=.7f,.Rate=.6f,.At=HideDoorSoundAt(Door,1.0)});
+	}
 	void RemoveTag()
 	{
 		for(auto Part:TagParts) if(Part.IsValid()) Part->DestroyComponent();
@@ -2795,7 +3004,11 @@ struct FS47MidnightStation::FState
 			AislePath=Path(AisleWalker.At,Goal); AisleRepath=1.;
 		}
 		if (!AislePath.IsEmpty() && FS47ThreatNavigation::SegmentClear(AisleWalker.At,AislePath[0],Blocks(),.14))
+		{
+			const FVector2D Before=AisleWalker.At;
 			Move(AisleWalker,AislePath,1.42,Dt);
+			ChimeIfCrossed(Before,AisleWalker.At);
+		}
 		else AisleWalker.Draw(M->Player,false);
 		DrawAisleCan();
 		return AisleWalker.At.Equals(Goal,.09);
@@ -2811,7 +3024,8 @@ struct FS47MidnightStation::FState
 			if (AislePickedReserve && Retail.ReserveStock(0)<=0) { AislePhase=EAisle::Done; return; }
 			MakeFigure(M->Web,AisleWalker,(ShopperRole+3)%8,false);
 			if (!AisleWalker.Root.IsValid() && !AisleWalker.Static.IsValid()) { ClearAisleVisitor(); return; }
-			AisleWalker.At=Pavement; AisleWalker.Draw(M->Player,false); AislePhase=EAisle::Entering; Bell();
+			AisleWalker.At=Pavement; AisleWalker.Draw(M->Player,false); AislePhase=EAisle::Entering;
+			if(!FS47MidnightStation::SoundsOn()) Bell(); // CALICHE-SOUNDS-20261208: the door chime at the threshold instead (AisleReached)
 		}
 		switch (AislePhase)
 		{
@@ -3159,10 +3373,11 @@ struct FS47MidnightStation::FState
 	}
 	void DrivePump(double Dt)
 	{
+		StepHorn(Dt); // CALICHE-SOUNDS-20261208
 		if(Pump==EPump::Filling)
 		{
 			Fuel=FMath::Min(double(Gallons),Fuel+Dt*1.8);
-			if(Fuel>=Gallons) { Pump=EPump::Paid; Bell(); Say(TEXT("The nozzle clicked off. Return it and tear off the driver's ticket.")); }
+			if(Fuel>=Gallons) { Pump=EPump::Paid; NozzleClick(); Say(TEXT("The nozzle clicked off. Return it and tear off the driver's ticket.")); }
 			return;
 		}
 		if(Pump!=EPump::Arriving && Pump!=EPump::Leaving) return;
@@ -3170,12 +3385,17 @@ struct FS47MidnightStation::FState
 		const double Next=FMath::Min(Target,CarZ+3.35*Dt);
 		const FVector2D P=XZ(M->Player->Pos);
 		if(FMath::Abs(P.X-CarX())<1.26 && P.Y>=CarZ-2.8 && P.Y<Next+2.9) return;
+		// CALICHE-SOUNDS-20261208: each axle over the driveway hose rings the bell; the car's sound goes with it
+		const int32 AxlesBefore=AxlesOverHose(CarZ,ParkZ);
 		CarZ=Next;
 		if(Car.IsValid()) Car->SetWorldLocation(S47Three::ToUE(CarX(),M->Player->GroundAt(CarX(),CarZ,4.7),CarZ));
+		if(Pump==EPump::Arriving && FS47MidnightStation::SoundsOn()) for(int32 K=AxlesBefore;K<AxlesOverHose(CarZ,ParkZ);++K) HoseBell();
+		MoveCarSound();
 		if(CarZ<Target) return;
 		if(Pump==EPump::Arriving)
 		{
-			Pump=EPump::Parked; CarBlock(true); MountPlate(); Bell();
+			Pump=EPump::Parked; CarBlock(true); MountPlate();
+			if(!(HoseRung && FS47MidnightStation::SoundsOn())) Bell();
 			Say(FString::Printf(TEXT("The driver rolls down the window. Pump %d, %d gallons of regular."),Number,Gallons));
 		}
 		else
@@ -3449,6 +3669,234 @@ struct FS47MidnightStation::FState
 		DoorUnderPressure=INDEX_NONE; DoorRest=6.; Repath=0; HuntPath.Reset();
 		return false;
 	}
+	// s47.caliche.HideRooms (8 Dec, S47MidnightHide.h): the hunter's round of the hiding rooms and the back doors on its way.
+	// HideQueue holds back-room doors to work, the first is the current one. With the switch off (or in a shared shift) the
+	// queue stays empty and none of this runs: closed back doors stop the hunter as in d316.
+	enum class EHide : uint8 { Walk, Knock, Look, Listen };
+	TArray<int32> HideQueue;
+	EHide HidePhase=EHide::Walk;
+	bool HideFromOut=true, HideSeenGoIn=false, HideReachLogged=false;
+	int32 HideKnocks=0;
+	// The back door OpenTheWay put first in the queue (a door in the way of the current goal), INDEX_NONE when the head is a room check.
+	int32 HideWayDoor=INDEX_NONE;
+	int32 HideChecks[FS47MidnightBackrooms::DoorCount]={};
+	// Tonight's tally, read by the routes: knocks heard, latches that held and gave, rooms where it found the clerk.
+	int32 HideKnocksHeard=0, HideHeld=0, HideBroken=0, HideFound=0, HideOpened=0;
+	double HideClock=0., HideWayRest=0., HideNow=0., ClerkPace=0., LastSightAt=-100.;
+	FVector2D LastSightPos=FVector2D::ZeroVector;
+#if !UE_BUILD_SHIPPING
+	TOptional<double> HideTryRollForTest, HideBreakRollForTest;
+#endif
+	// Not in a shared shift on either machine (a partner figure is drawn on both): the latch and the round are not sent over the link.
+	bool HideActive() const { return FS47MidnightHide::On() && !Crew.Active && !RemotePresent && !Partner.Root.IsValid() && !Partner.Static.IsValid(); }
+	double HideRoll(bool bBreak) const
+	{
+#if !UE_BUILD_SHIPPING
+		const TOptional<double>& Forced=bBreak ? HideBreakRollForTest : HideTryRollForTest;
+		if(Forced.IsSet()) return Forced.GetValue();
+#endif
+		return FMath::FRand();
+	}
+	static bool InsideBuilding(const FVector2D& P) { return P.X>7965.6 && P.X<7983.3 && P.Y>2065.97 && P.Y<2088.03; }
+	void ClearHide(bool bTally)
+	{
+		HideQueue.Reset(); HidePhase=EHide::Walk; HideFromOut=true; HideSeenGoIn=false;
+		HideKnocks=0; HideClock=0.; HideWayRest=0.; LastSightAt=-100.; HideWayDoor=INDEX_NONE;
+		for(int32& Checks:HideChecks) Checks=0;
+		if(bTally) { HideNow=0.; HideKnocksHeard=HideHeld=HideBroken=HideFound=HideOpened=0; }
+	}
+	void EndHide()
+	{
+		if(!HideQueue.IsEmpty()) HideQueue.RemoveAt(0);
+		HideWayDoor=INDEX_NONE;
+		HidePhase=EHide::Walk; HideFromOut=true; HideKnocks=0; HideClock=0.; HideWayRest=0.;
+		HuntPath.Reset(); Repath=0.;
+	}
+	FVector2D HideGoal() const
+	{
+		FVector2D Out, In;
+		FS47MidnightBackrooms::HunterStands(HideQueue.IsEmpty() ? INDEX_NONE : HideQueue[0],Out,In);
+		return (HideFromOut!=(HidePhase==EHide::Look)) ? Out : In;
+	}
+	// After the till the two washrooms, after the stockroom the janitor closet; each at most MaxChecksPerRoom times a hunt.
+	bool QueueRoomsAfter(const FVector2D& Reached)
+	{
+		TArray<int32> Rooms;
+		if(Reached.Equals(AtTill,.01)) Rooms={0,1};
+		else if(Reached.Equals(FVector2D(7971.40,2075.81),.01)) Rooms={6};
+		for(int32 Door:Rooms) if(HideChecks[Door]<FS47MidnightHide::MaxChecksPerRoom && !HideQueue.Contains(Door)) HideQueue.Add(Door);
+		if(HideQueue.IsEmpty()) return false;
+		HidePhase=EHide::Walk; HideFromOut=true;
+		return true;
+	}
+	// The way to Goal is shut: take the nearest shut back door whose stand on this side can be reached, and put it first.
+	// Only from inside the building, and never the receiving door: the front bar and the bay shutter stay the only ways in
+	// (the brace keeps its worth), the building is not left open to the yard after the hunt, and an opened receiving door
+	// would let a waiting supply truck unload (review 8 Dec).
+	// 1: a door is now first in the queue; 0: looked and found none, or outside the building; -1: resting.
+	int32 OpenTheWay(const FVector2D& Goal)
+	{
+		if(HideWayRest>0.) return -1;
+		// Outside, a room it queued inside is out of reach by the back: it is dropped and the patrol (and the front door) takes over.
+		if(!InsideBuilding(Alien.At)) return 0;
+		HideWayRest=FS47MidnightHide::WayRest;
+		TArray<int32> Shut;
+		for(int32 Door=0;Door<FS47MidnightBackrooms::DoorCount;++Door)
+			if(Door!=4 && !Backrooms.IsOpen(Door) && Door!=HideWayDoor) Shut.Add(Door);
+		Shut.Sort([&Goal](int32 A,int32 B){
+			return FVector2D::DistSquared(FS47MidnightBackrooms::DoorCentre(A),Goal)<FVector2D::DistSquared(FS47MidnightBackrooms::DoorCentre(B),Goal);
+		});
+		for(int32 I=0;I<FMath::Min(3,Shut.Num());++I)
+		{
+			const int32 Door=Shut[I];
+			FVector2D Out, In;
+			FS47MidnightBackrooms::HunterStands(Door,Out,In);
+			for(const bool bOut:{true,false})
+			{
+				const FVector2D Stand=bOut ? Out : In;
+				TArray<FVector2D> Route=FVector2D::Distance(Alien.At,Stand)<.40 ? TArray<FVector2D>{Stand} : Path(Alien.At,Stand);
+				if(Route.IsEmpty()) continue;
+				// A room already queued for a later check moves to the front (the trail leads into it).
+				HideQueue.Remove(Door); HideQueue.Insert(Door,0); HideWayDoor=Door; HidePhase=EHide::Walk; HideFromOut=bOut; HideKnocks=0; HideClock=0.;
+				HuntPath=MoveTemp(Route);
+				UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide way through %s from the %s side"),*FS47MidnightBackrooms::DoorName(Door),bOut?TEXT("near"):TEXT("far"));
+				return 1;
+			}
+		}
+		return 0;
+	}
+	// Once a session: can the hunter reach each door's stands with every back door open (the walk blocks of town.json and the shell)?
+	void LogHideReach()
+	{
+		if(HideReachLogged) return;
+		HideReachLogged=true;
+		TArray<FS47Rect> Open=Blocks();
+		Open.RemoveAll([](const FS47Rect& R){ return R.Id.StartsWith(TEXT("midnight:backrooms:door")); });
+		for(int32 Door=0;Door<FS47MidnightBackrooms::DoorCount;++Door)
+		{
+			FVector2D Out, In;
+			FS47MidnightBackrooms::HunterStands(Door,Out,In);
+			const auto Reach=[&](const FVector2D& From,const FVector2D& To){
+				return !FS47ThreatNavigation::FindPath(From,To,HuntSeeds(),Open,.14,[](const FVector2D&,const FVector2D&){return true;}).IsEmpty();
+			};
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide reach %s: till to near side %d, near to far side %d"),
+				*FS47MidnightBackrooms::DoorName(Door),Reach(AtTill,Out),Reach(Out,In));
+		}
+	}
+	bool StepHideRooms(double Dt)
+	{
+		HideNow+=Dt; HideWayRest=FMath::Max(0.,HideWayRest-Dt);
+		if(HideQueue.IsEmpty()) return false;
+		const int32 Door=HideQueue[0];
+		FVector2D Out, In;
+		FS47MidnightBackrooms::HunterStands(Door,Out,In);
+		const FVector2D Stand=HideFromOut ? Out : In, Far=HideFromOut ? In : Out, Centre=FS47MidnightBackrooms::DoorCentre(Door);
+		const FVector2D Clerk=XZ(M->Player->Pos);
+		const bool Room=FS47MidnightHide::IsHideRoom(Door);
+		const bool Inside=Room && FS47MidnightBackrooms::HideRoomAt(Clerk)==Door;
+		const bool Quiet=M->Player->CrouchK>.5 && ClerkPace<FS47MidnightHide::StillPace;
+		const FString Name=FS47MidnightBackrooms::DoorName(Door);
+		const auto Face=[this,&Centre]()
+		{
+			const FVector2D To=Centre-Alien.At;
+			Alien.Yaw=FMath::RadiansToDegrees(FMath::Atan2(To.Y,To.X)); Alien.Draw(M->Player,false);
+		};
+		const auto Found=[&](const TCHAR* How)
+		{
+			HasLast=true; LastSeen=Clerk; Lost=0.; ++HideFound;
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide found in %s (%s)"),*Name,How);
+		};
+		switch(HidePhase)
+		{
+		case EHide::Walk:
+		{
+			// A clerk on the trail comes first: a room check waits until the trail is cold, and a door in the way waits while the
+			// clerk is in plain sight (review 8 Dec).
+			if(HasLast && (Door!=HideWayDoor || HideNow-LastSightAt<.5)) return false;
+			if(FVector2D::Distance(Alien.At,Stand)>.40) return false;
+			HuntPath.Reset(); Repath=0.;
+			const bool LookIn=Room && HideFromOut;
+			if(Backrooms.IsOpen(Door))
+			{
+				if(LookIn) { HidePhase=EHide::Look; return false; }
+				EndHide(); return false;
+			}
+			Face();
+			HideSeenGoIn=Inside && HideNow-LastSightAt<FS47MidnightHide::SeenMemory && FVector2D::Distance(LastSightPos,Centre)<FS47MidnightHide::SeenNear;
+			++HideChecks[Door];
+			const double Chance=LookIn ? FS47MidnightHide::TryChance(Inside,Quiet,HideSeenGoIn) : 1.;
+			const bool Try=HideRoll(false)<Chance;
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide door %s inside=%d quiet=%d seen=%d chance=%.2f try=%d latched=%d"),
+				*Name,Inside,Quiet,HideSeenGoIn,Chance,Try,Backrooms.Latched(Door,Clerk));
+			if(!Try)
+			{
+				if(Inside) Say(TEXT("Footsteps stop outside the door. A long breath. Then they move on."));
+				HidePhase=EHide::Listen; HideClock=FS47MidnightHide::ListenSeconds; return true;
+			}
+			if(Backrooms.Latched(Door,Clerk)) { HidePhase=EHide::Knock; HideKnocks=0; HideClock=0.; return true; }
+			if(!Backrooms.SetDoor(Door,true,Clerk,TOptional<FVector2D>()))
+			{
+				// Someone stands in its swing: the clerk is right behind it.
+				if(FVector2D::Distance(Clerk,Centre)<1.6) Found(TEXT("held the door"));
+				EndHide(); return false;
+			}
+			++HideOpened; HideDoorOpenSound(Door);
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide opened %s"),*Name);
+			if(Inside) Say(TEXT("The handle turns. The door opens."));
+			if(LookIn) HidePhase=EHide::Look; else EndHide();
+			return false;
+		}
+		case EHide::Look:
+			// It walks in to the far stand. A clerk in the room is found there, or as soon as it has sight.
+			if(!Inside) { if(FVector2D::Distance(Alien.At,Far)<=.40 || !Backrooms.IsOpen(Door)) EndHide(); return false; }
+			if(FVector2D::Distance(Alien.At,Far)>.40 && !HasLast) return false;
+			Found(HasLast ? TEXT("seen from the doorway") : TEXT("walked in"));
+			Say(TEXT("It steps into the room and turns to you."));
+			EndHide(); return false;
+		case EHide::Listen:
+			Face();
+			if((HideClock-=Dt)>0.) return true;
+			EndHide(); return false;
+		case EHide::Knock:
+		{
+			Face();
+			if(!Backrooms.Latched(Door,Clerk))
+			{
+				// The clerk lifted the latch with it at the door: it does not walk away, it comes in (review 8 Dec).
+				const bool Opened=Backrooms.IsOpen(Door) || Backrooms.SetDoor(Door,true,Clerk,TOptional<FVector2D>());
+				UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide latch lifted at %s after %d knocks, open %d"),*Name,HideKnocks,Opened);
+				if(Opened) { HideDoorOpenSound(Door); HidePhase=EHide::Look; return false; }
+				EndHide(); return false;
+			}
+			if((HideClock-=Dt)>0.) return true;
+			++HideKnocks; ++HideKnocksHeard; HideClock=FS47MidnightHide::KnockGap;
+			HideKnockSound(Door,HideKnocks);
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide knock %d at %s quiet=%d"),HideKnocks,*Name,Quiet);
+			if(HideKnocks==1) Say(TEXT("Knuckles on the washroom door. The latch rattles in its keeper."));
+			else if(HideKnocks==FS47MidnightHide::KnocksBeforeBreak) Say(TEXT("A weight leans on the door. The latch screws creak."));
+			if(HideRoll(true)<FS47MidnightHide::BreakChance(HideKnocks,Inside,Quiet,HideSeenGoIn))
+			{
+				++HideBroken;
+				const bool Opened=Backrooms.BreakLatch(Door,Clerk);
+				if(Opened) HideDoorOpenSound(Door);
+				UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide latch broke at %s on knock %d, opened %d"),*Name,HideKnocks,Opened);
+				Say(Opened ? TEXT("The latch tears out of the frame. The door bangs open.") : TEXT("The latch tears out of the frame. The door shudders against you."));
+				if(Inside) Found(TEXT("forced the latch"));
+				TrackerRecovery=FMath::Max(TrackerRecovery,FS47MidnightHide::BreakStun);
+				EndHide(); return true;
+			}
+			if(FS47MidnightHide::GivesUp(HideKnocks))
+			{
+				++HideHeld;
+				UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide latch held at %s after %d knocks"),*Name,HideKnocks);
+				Say(TEXT("The knocking stops. Footsteps move away from the door."));
+				EndHide(); return false;
+			}
+			return true;
+		}
+		}
+		return false;
+	}
 	void TearDown()
 	{
 		if(!On) return;
@@ -3458,7 +3906,7 @@ struct FS47MidnightStation::FState
 		for(auto C:Duct) if(C.IsValid()) C->DestroyComponent();
 		Duct.Reset();
 		if(NormalMoveScale && IsValid(M) && M->Player) { M->Player->MoveScale=NormalMoveScale.GetValue(); M->Player->SetCrouch(false); NormalMoveScale.Reset(); }
-		ClearBrace();
+		ClearBrace(); ClearHide(true);
 		Leaper.Remove();
 		ClearYardBin(); ClearExtraClerk(); TallClerk.Remove(); DoubleRoute.Reset();
 		Partner.Remove();
@@ -3507,6 +3955,7 @@ struct FS47MidnightStation::FState
 		for(auto& Row:ShelfUnits) for(auto Unit:Row) if(Unit.IsValid()) Unit->DestroyComponent();
 		for(auto C:{Carton,Rubbish,Stain,Bar}) if(C.IsValid()) C->DestroyComponent();
 		if(Car.IsValid()) Car->DestroyComponent();
+		CarSoundStop();
 		if(Sidearm.IsValid()) Sidearm->DestroyComponent();
 		if(SidearmTray.IsValid()) SidearmTray->DestroyComponent();
 		if(SidearmTrayLift.IsValid()) SidearmTrayLift->DestroyComponent();
@@ -3642,7 +4091,7 @@ void FS47MidnightStation::Arrive(int32 Appearance,int32 ObservedTagIndex,ES47Map
 	if (S.CustomerPath.IsEmpty()) S.CustomerPath=S.Path(Pavement,ShelfVisit);
 	S.BrowseTime=1.4+(Appearance%3)*.65;
 	UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche shift: customer %d leaves pavement for aisle, %d legs; rig %s"),Appearance,S.CustomerPath.Num(),S.Patron.Rig?TEXT("present"):TEXT("static fallback"));
-	S.Bell();
+	if(!SoundsOn()) S.Bell(); // CALICHE-SOUNDS-20261208: the door chime rings as they cross the threshold instead
 }
 void FS47MidnightStation::ShowDriverTurn(bool bWrongWay)
 {
@@ -5510,7 +5959,7 @@ bool FS47MidnightStation::Use()
 		if(S.Pump==EPump::Parked) { S.Pump=EPump::Filling; S.HoseVisible(true); S.Say(TEXT("Nozzle latched. The meter starts turning.")); }
 		else if(S.Pump==EPump::Paid)
 		{
-			S.Pump=EPump::Leaving; S.HoseVisible(false); S.CarBlock(false);
+			S.Pump=EPump::Leaving; S.HoseVisible(false); S.CarBlock(false); S.CarSoundLeave();
 			UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche shift: fuel ticket pump %d, %d gallons, %d cents"),S.Number,S.Gallons,S.Gallons*90);
 			S.Say(FString::Printf(TEXT("Ticket: pump %d, %d gallons at 90 cents. Paid $%d.%02d."),S.Number,S.Gallons,S.Gallons*90/100,S.Gallons*90%100));
 		}
@@ -5598,6 +6047,7 @@ void FS47MidnightStation::StartPumpVisit(int32 PumpNumber,int32 Gallons,const FS
 	S.Pump=EPump::Arriving;
 	S.Car=S.Prop(TEXT("/Game/Free/Vehicles/el_alamo_78/StaticMeshes/el_alamo_78"),{S.CarX(),S.M->Player->GroundAt(S.CarX(),S.CarZ,4.7),S.CarZ},{512.6,190.9,138.2});
 	if(S.Car.IsValid()) S.Car->SetWorldRotation(FRotator(0,90,0));
+	S.CarSoundStart(); // CALICHE-SOUNDS-20261208
 	S.Say(S.Number==2?TEXT("A sedan rolls up on the shop side of the regular pump."):TEXT("A sedan rolls up on the road side of the regular pump."));
 }
 bool FS47MidnightStation::PumpVisitDone() const
@@ -5683,6 +6133,7 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	if(bFinale) S.HuntTime=30+FMath::Min(S.Threats-1,3)*6;
 	S.HasLast=false; S.Repath=0; S.Lost=0; S.PreviousPlayer=XZ(S.M->Player->Pos);
 	S.Footsteps={}; S.HeardRest=0.;
+	S.ClearHide(true); if(S.HideActive()) S.LogHideReach(); // s47.caliche.HideRooms: a fresh round of the rooms each hunt
 	S.Search=DoorOutside; S.HuntGoal=DoorOutside;
 	// G-07: a hunter that starts inside the bay searches inside first (the till, then the patrol after it), so shut
 	// outer doors never leave it without a path (review of 58dc07172, item 6a).
@@ -5715,6 +6166,8 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	if(!Cause.IsEmpty())
 		Opening=Cause+(S.GazeSensitive ? FString(TEXT(" It clicks. Keep it in view. The bell switch on the back of the parts cabinets rings the shop till.")) : Hide);
 	if(bWatchersLeft) Opening=TEXT("The red points by the refuse hopper go out. ")+Opening;
+	// s47.caliche.HideRooms: name the new places once, in the same line (none in a shared shift: the latch is not shared).
+	if(S.HideActive()) Opening+=TEXT(" The washrooms latch from inside. The janitor closet shuts.");
 	S.Say(Opening);
 	if(Extra>0)
 		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hunt chain start, admitted %d, returned %d, relief in bay %d, threats %d, hunter at %.2f,%.2f, %.0f s"),
@@ -5728,6 +6181,23 @@ int32 FS47MidnightStation::HuntExtraThreats() const { return State->HuntExtra; }
 
 // ---- G-13 contract ending (s47.caliche.ContractEnding) ----
 bool FS47MidnightStation::ContractEndingOn() { return CVarCalicheContractEnding.GetValueOnGameThread()!=0; }
+bool FS47MidnightStation::SoundsOn() { return CVarCalicheSounds.GetValueOnGameThread()!=0; }
+void FS47MidnightStation::SoundsSelfTest(TFunctionRef<void(bool,const FString&)> Check)
+{
+	// CALICHE-SOUNDS-20261208: the door chime's threshold, the hose bell's axles and the driver's horn (pure)
+	const FVector2D Out(DoorOutside.X,DoorOutside.Y), In(DoorInside.X,DoorInside.Y);
+	Check(DoorCrossing(Out,In)==1 && DoorCrossing(In,Out)==-1 && DoorCrossing(In,In)==0 && DoorCrossing(Out,Out)==0
+		&& DoorCrossing(FVector2D(Out.X,Out.Y+3.),FVector2D(In.X,In.Y+3.))==0 && DoorCrossing(Pavement,DoorOutside)==0,
+		TEXT("Caliche door chime: in through the front door rings, out rings once, standing or passing along the wall does not"));
+	int32 Rung=0; double Z=2039.;
+	const double Park=2052.75;
+	while(Z<Park) { const int32 Was=AxlesOverHose(Z,Park); Z=FMath::Min(Park,Z+3.35/60.); Rung+=AxlesOverHose(Z,Park)-Was; }
+	Check(Rung==2 && AxlesOverHose(2039.,Park)==0 && AxlesOverHose(Park,Park)==2,
+		FString::Printf(TEXT("Caliche driveway bell: the fleet car's two axles cross the hose before it stops (%d rings)"),Rung));
+	bool Horn=HornDue(0.,0)==0 && HornDue(HornTapAfter-.1,0)==0 && HornDue(HornTapAfter,0)==1 && HornDue(HornTapAfter+1.,1)==0
+		&& HornDue(HornLongAfter,1)==2 && HornDue(HornLongAfter+1.,2)==0 && HornDue(HornLongAfter+HornRepeatEvery,2)==2;
+	Check(Horn && HornTapAfter<HornLongAfter,TEXT("Caliche pump horn: a tap after 20 s kept waiting, a long blast at 45 s, again every minute"));
+}
 int32 FS47MidnightStation::ContractLength(int32 Night,bool bEnding) { return bEnding && Night>=ExtensionNight ? FinalNight : RosterLength; }
 bool FS47MidnightStation::ReturnNight(int32 Night,bool bEnding) { return bEnding && Night==FinalNight-1; }
 int32 FS47MidnightStation::DeskMarks(int32 ClosedAccounts,int32 WatcherStep,int32 WrongReliefs,int32 AuditedShots,int32 StaffStruck)
@@ -5894,6 +6364,7 @@ void FS47MidnightStation::TimecardChainSelfTest(TFunctionRef<void(bool,const FSt
 	Check(Injury && Cap==100,FString::Printf(TEXT("Caliche carried injury: half the worst damage stays, never below %d; unhurt nights heal it to 100 in %d nights"),MinCarriedHealth,Nights));
 	// G-13 rides on this registered test so the HUD self-test list needs no new entry.
 	EndingSelfTest(Check);
+	SoundsSelfTest(Check); // CALICHE-SOUNDS-20261208 likewise
 }
 bool FS47MidnightStation::ReliefCopyHunts() { return CVarCalicheReliefCopyHunts.GetValueOnGameThread()!=0; }
 bool FS47MidnightStation::ReliefCopyInside() const
@@ -5932,6 +6403,9 @@ void FS47MidnightStation::HuntChainSelfTest(TFunctionRef<void(bool,const FString
 			&& Refused.ReturningCopies()>=2 && Shot.ReturningCopies()==0 && Shot.AliensStopped()==Refused.ReturningCopies() && !Refused.EscapedAliens();
 	}
 	Check(Count,TEXT("Caliche returning copies: every refused copy counts, a shot copy never returns, locals never count"));
+	// 8 Dec: the closer look (s47.caliche.CloserLook) and the hiding rooms (s47.caliche.HideRooms) run their pure checks with the hunt chain's.
+	S47MidnightCloserLook::SelfTest(Check);
+	FS47MidnightHide::SelfTest(Check);
 }
 void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 {
@@ -5939,6 +6413,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	if(State->On && State->Visitor==EVisitor::Leaving) State->CarryBag(Dt);
 	auto& S=*State;
 	if(!S.On || Dt<=0 || !IsValid(S.M) || !S.M->Player || S.Caught) return;
+	S.Backrooms.SetLatchAllowed(S.HideActive()); // s47.caliche.HideRooms: the washroom latch (cleared with the switch off or a partner on)
 	S.StepExtraClerk(Dt);
 	S.StepDouble(Dt); S.StepBin(Dt);
 	S.StepCopyWatchers(Dt);
@@ -5969,7 +6444,9 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	}
 	if(S.Visitor!=EVisitor::Away)
 	{
+		const FVector2D Before=S.Patron.At;
 		const bool Moved=S.Move(S.Patron,S.CustomerPath,1.55,Dt);
+		S.ChimeIfCrossed(Before,S.Patron.At); // CALICHE-SOUNDS-20261208
 		if(S.CustomerPath.IsEmpty())
 		{
 			if(S.Visitor==EVisitor::Browsing)
@@ -6024,9 +6501,13 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 				if(FVector2D::Distance(S.Patron.At,AtTill)<.15)
 				{
 					S.Visitor=EVisitor::Waiting; S.Patron.Yaw=90.; S.DriverLookTime=0.;
-					S.ShowTag(); S.PutPacketOnCounter(); S.Bell();
-					S.Say(S.Packet==ES47MapPacket::None ? TEXT("The customer lays a brass key tag beside the till.")
-						: TEXT("The customer puts a key tag down and a separate packet of county maps beside the groceries."));
+					S.ShowTag(); S.PutPacketOnCounter(); if(!S.CounterBell()) S.Bell(); // CALICHE-SOUNDS-20261208: the desk bell
+					// s47.caliche.CloserLook: the first tag of the session says how to read it closer (once; nothing with the switch off).
+					const FString LensHint=S47MidnightCloserLook::On() && S47MidnightCloserLook::TakeHint()
+						? S47Gamepad::Hint(FString::Printf(TEXT(" Hold %s for a closer look."),*S47Keys::Said(TEXT("zoom"))),
+							FString::Printf(TEXT(" Hold %s for a closer look."),*S47Gamepad::Label(TEXT("zoom")))) : FString();
+					S.Say(FString(S.Packet==ES47MapPacket::None ? TEXT("The customer lays a brass key tag beside the till.")
+						: TEXT("The customer puts a key tag down and a separate packet of county maps beside the groceries."))+LensHint);
 					if(S.Patron.Rig && S.Patron.Rig->Mesh.IsValid())
 					{
 						const auto* Skin=S.Patron.Rig->Mesh.Get();
@@ -6079,7 +6560,9 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 		if(S.InVent) S.SetVent(false);
 		S.SensorReady=false;
 		if(S.Hand==EHand::Sensor) { S.Hand=EHand::Empty; S.SensorPlace=ESensorPlace::Rack; S.SetSensorAt(SensorRack); }
-		S.Threats=0; if(S.Brace==FState::EBrace::Fastened) S.BraceDoorOpen(true); S.ClearBrace(); S.Alien.Remove(); S.Leaper.Remove(); S.Say(TEXT("The footfalls recede beyond the pump island.")); return;
+		S.Threats=0; if(S.Brace==FState::EBrace::Fastened) S.BraceDoorOpen(true); S.ClearBrace(); S.Alien.Remove(); S.Leaper.Remove(); S.Say(TEXT("The footfalls recede beyond the pump island.")); 
+		S.ClearHide(false); // s47.caliche.HideRooms: the round ends with the hunt; a latched clerk lifts the latch to leave
+		return;
 	}
 	FVector2D Player=XZ(S.M->Player->Pos);
 	double Range=FVector2D::Distance(S.Alien.At,Player);
@@ -6098,6 +6581,9 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	if(S.ShotStun>0.) { S.ShotStun=FMath::Max(0.,S.ShotStun-Dt); S.Footsteps.Fade(Dt); return; }
 	S.StepBrace(Dt);
 	if(S.CheckDoors(Dt) || S.InspectGrille(Dt)) { S.Footsteps.Fade(Dt); return; }
+	// s47.caliche.HideRooms: at a back door it opens, listens or knocks; while it does, it does not walk.
+	const bool bHide=S.HideActive();
+	if(bHide) { S.ClerkPace=Pace; if(S.StepHideRooms(Dt)) { S.Footsteps.Fade(Dt); return; } }
 	const FVector Origin=S47Three::ToUE(S.Alien.At.X,Y+1.55,S.Alien.At.Y);
 	const bool LocalSeen=S.SeesClerk(0,Origin);
 	const bool ReliefSeen=S.Crew.Active && S.SeesClerk(1,Origin);
@@ -6105,6 +6591,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	if(S.ChasingGuest) { Player=S.Partner.At; Range=FVector2D::Distance(S.Alien.At,Player); Pace=S.RemotePace; }
 	const bool Low=S.ChasingGuest ? S.RemoteEye<1.31 : S.M->Player->CrouchK>.5;
 	const bool Seen=LocalSeen || ReliefSeen;
+	if(bHide && Seen) { S.LastSightAt=S.HideNow; S.LastSightPos=Player; }
 	S.HeardRest=FMath::Max(0.,S.HeardRest-Dt);
 	const bool Shared=S.Crew.Active;
 	const bool Stepping=Shared && (S.ChasingGuest || S.Crew.Clerk[0].Condition==ES47ClerkCondition::Working) &&
@@ -6157,19 +6644,34 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 		S.Repath=.75;
 		if(S.ListenForBell>0.) S.HuntGoal=AtTill;
 		else if(S.InspectVent) S.HuntGoal=XZ(Vent.Stand);
-		else if(S.HasLast) S.HuntGoal=S.LastSeen;
+		// s47.caliche.HideRooms: out of sight, a door in the way of the trail (OpenTheWay) comes first; a room check waits for the trail to go cold.
+		else if(S.HasLast && !(bHide && !Seen && !S.HideQueue.IsEmpty() && S.HideQueue[0]==S.HideWayDoor)) S.HuntGoal=S.LastSeen;
+		else if(bHide && !S.HideQueue.IsEmpty()) S.HuntGoal=S.HideGoal();
 		else
 		{
 			const FVector2D Patrol[]={DoorOutside, AtTill, {7978.48,2076.78}, BayInside,
 				{7971.42,2084.48},{7967.82,2079.08},{7971.40,2075.81},BayOutside,Pavement};
-			if(FVector2D::Distance(S.Alien.At,S.Search)<.45 || S.HuntPath.IsEmpty())
+			const bool Reached=FVector2D::Distance(S.Alien.At,S.Search)<.45;
+			bool Rooms=false;
+			if(Reached || S.HuntPath.IsEmpty())
 			{
-				S.Search=Patrol[S.AtDoor%UE_ARRAY_COUNT(Patrol)];
-				++S.AtDoor;
+				// s47.caliche.HideRooms: after the till it looks into the washrooms, after the stockroom the janitor closet.
+				Rooms=bHide && Reached && S.QueueRoomsAfter(S.Search);
+				if(!Rooms)
+				{
+					S.Search=Patrol[S.AtDoor%UE_ARRAY_COUNT(Patrol)];
+					++S.AtDoor;
+				}
 			}
-			S.HuntGoal=S.Search;
+			S.HuntGoal=Rooms ? S.HideGoal() : S.Search;
 		}
 		S.HuntPath=S.Path(S.Alien.At,S.HuntGoal);
+		// s47.caliche.HideRooms: a shut back door in the way is opened, not walked round by the front; a room it cannot reach is dropped.
+		if(bHide && S.HuntPath.IsEmpty() && S.OpenTheWay(S.HuntGoal)==0 && !S.HideQueue.IsEmpty() && S.HuntGoal.Equals(S.HideGoal(),.01))
+		{
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide gave up on %s, no way there"),*FS47MidnightBackrooms::DoorName(S.HideQueue[0]));
+			S.EndHide();
+		}
 		if(S.HuntPath.IsEmpty() && S.DoorRest<=0)
 		{
 			const int32 Near=FVector2D::DistSquared(S.Alien.At,DoorOutside)<FVector2D::DistSquared(S.Alien.At,BayOutside)?0:1;
@@ -6182,7 +6684,9 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 			}
 		}
 	}
+	const FVector2D HunterWas=S.Alien.At;
 	S.Move(S.Alien,S.HuntPath,(S.HasLast||S.ListenForBell>0.)?2.65:1.45,Dt);
+	S.HunterFootfall(FVector2D::Distance(HunterWas,S.Alien.At)); // CALICHE-SOUNDS-20261208
 }
 
 #if !UE_BUILD_SHIPPING
@@ -6631,6 +7135,104 @@ void FS47MidnightStation::ProbeBackroomHuntForTest(double Dt)
 	P->bTestRun=Waypoint<4;
 	const double Speed=P->Speed*(P->bTestRun?1.6:1.);
 	P->TestMove=FVector2D(0,-FMath::Clamp(D.Size()/(FMath::Max(.012,Dt)*Speed),.10,1.));
+}
+
+// s47.caliche.HideRooms routes (8 Dec), night 1 hunt. The clerk crouches still in washroom 1 with its door shut; the hunter
+// is put in the shop by the restroom hall and sent to check that washroom. The rolls are fixed so the route is repeatable:
+// it always tries the door, and (latched) the latch never gives, so it knocks five times and moves on.
+// Latched: the hall door is left shut (the hunter opens it on its way), the clerk latches from inside with the real door
+// prompt, survives the hunt unhurt after at least one knock, then lifts the latch and opens the door with one press.
+// Unlatched: the hall door is open, the washroom door only shut; the hunter opens it and finds the clerk.
+void FS47MidnightStation::ProbeHideForTest(double Dt,bool bLatch)
+{
+	auto& S=*State;
+	auto* P=S.M->Player.Get();
+	static int32 Phase=0;
+	static double Started=0.;
+	static int32 HealthBefore=100;
+	const double Now=FPlatformTime::Seconds();
+	const FVector2D Hiding(7969.30,2067.30);
+	auto End=[&](bool Pass,const FString& Detail)
+	{
+		P->TestMove.Reset(); P->SetCrouch(false);
+		S.HideTryRollForTest.Reset(); S.HideBreakRollForTest.Reset();
+		if(Pass) { UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight hide PASS: %s"),*Detail); }
+		else { UE_LOG(LogS47MidnightStation,Error,TEXT("S47 Midnight FAIL: hide %s (phase %d, hunter %.2f,%.2f, queue %d, knocks %d, held %d, broken %d, found %d, health %d)"),
+			*Detail,Phase,S.Alien.At.X,S.Alien.At.Y,S.HideQueue.Num(),S.HideKnocksHeard,S.HideHeld,S.HideBroken,S.HideFound,S.ClerkHealth); }
+		Phase=9; FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);
+	};
+	if(Phase==9) return;
+	// Look at the middle of washroom 1's door from wherever the eye is now (the walker turns the camera on its next frame).
+	const auto AimAtDoor=[&]()
+	{
+		const FVector Eye=S47Three::ToThree(P->EyeUE());
+		const FVector2D D=FS47MidnightBackrooms::DoorCentre(0)-FVector2D(Eye.X,Eye.Z);
+		P->Yaw=FMath::Atan2(-D.X,-D.Y); P->Pitch=FMath::Atan2(ShopFloor+1.07-Eye.Y,D.Size());
+	};
+	if(Phase==0)
+	{
+		if(!S.HideActive()) { End(false,TEXT("switch off or shared shift")); return; }
+		S.HideTryRollForTest=0.; S.HideBreakRollForTest=.999;
+		if(S.Backrooms.IsOpen(3)!=!bLatch) S.Backrooms.SetDoor(3,!bLatch,XZ(P->Pos),TOptional<FVector2D>());
+		// Into washroom 1, clear of the door's swing, facing the door; then shut it from inside.
+		P->Place(Hiding.X,Hiding.Y,-UE_HALF_PI); P->Pitch=0.;
+		S.PreviousPlayer=Hiding;
+		if(!S.Backrooms.IsOpen(0)) S.Backrooms.SetDoor(0,true,Hiding,TOptional<FVector2D>());
+		if(!S.Backrooms.SetDoor(0,false,Hiding,TOptional<FVector2D>()) || S.Backrooms.IsOpen(0)) { End(false,TEXT("could not shut washroom 1 from inside")); return; }
+		if(FS47MidnightBackrooms::HideRoomAt(XZ(P->Pos))!=0) { End(false,TEXT("clerk not inside washroom 1")); return; }
+		Phase=1; return;
+	}
+	if(Phase==1) { AimAtDoor(); Phase=2; return; }
+	if(Phase==2)
+	{
+		// The real prompt and Use at the door.
+		const FString Prompt=S.Backrooms.DoorPrompt();
+		if(bLatch)
+		{
+			if(Prompt!=TEXT("Latch washroom door")) { End(false,FString::Printf(TEXT("inside prompt was '%s'"),*Prompt)); return; }
+			S.Backrooms.UseDoor(TOptional<FVector2D>());
+			if(!S.Backrooms.Latched(0,XZ(P->Pos))) { End(false,TEXT("Use did not latch washroom 1")); return; }
+		}
+		P->SetCrouch(true); P->TestMove=FVector2D::ZeroVector;
+		S.Alien.At={7977.96,2067.55}; S.Alien.Draw(P,false); // an aisle seed of the hunter's paths, in the shop by the restroom hall
+		S.HuntPath.Reset(); S.HasLast=false; S.Lost=0.; S.Repath=0.; S.ListenForBell=0.; S.InspectVent=false;
+		S.ClearHide(true); S.HideQueue={0}; S.HideFromOut=true;
+		S.HuntTime=FMath::Min(S.HuntTime,16.);
+		Started=Now; HealthBefore=S.ClerkHealth; Phase=3;
+		UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche hide route: clerk in washroom 1 (%s), hall door %s, hunter at %.2f,%.2f, %.0f s left"),
+			bLatch?TEXT("latched"):TEXT("shut"),S.Backrooms.IsOpen(3)?TEXT("open"):TEXT("shut"),S.Alien.At.X,S.Alien.At.Y,S.HuntTime);
+		return;
+	}
+	if(FVector2D::Distance(XZ(P->Pos),Hiding)>.25) { End(false,TEXT("the clerk moved")); return; }
+	if(Now-Started>30.) { End(false,TEXT("timed out")); return; }
+	if(Phase==3 && !bLatch)
+	{
+		if(S.HideFound>0 && S.HasLast && S.Backrooms.IsOpen(0) && S.HideOpened>0)
+		{
+			End(true,FString::Printf(TEXT("unlatched washroom opened and clerk found after %.1f s, %d knocks"),Now-Started,S.HideKnocksHeard));
+			return;
+		}
+		if(!HuntActive()) End(false,TEXT("hunt ended without finding the clerk behind a shut door"));
+		return;
+	}
+	if(Phase==3)
+	{
+		if(S.HideBroken>0 || S.Backrooms.IsOpen(0) || S.ClerkHealth<HealthBefore) { End(false,TEXT("the latch did not hold")); return; }
+		if(HuntActive()) return;
+		if(S.HideKnocksHeard<1 || S.Caught) { End(false,TEXT("hunt ended without a knock")); return; }
+		P->SetCrouch(false); Started=Now; Phase=4; return;
+	}
+	if(Phase==4) { if(Now-Started>.7) { AimAtDoor(); Phase=5; } return; }
+	if(Phase==5)
+	{
+		// The clerk can always leave: one press lifts the latch and opens the door.
+		const FString Prompt=S.Backrooms.DoorPrompt();
+		if(Prompt!=TEXT("Unlatch and open washroom door")) { End(false,FString::Printf(TEXT("latched prompt was '%s'"),*Prompt)); return; }
+		S.Backrooms.UseDoor(TOptional<FVector2D>());
+		if(!S.Backrooms.IsOpen(0)) { End(false,TEXT("one press did not open the latched door")); return; }
+		End(true,FString::Printf(TEXT("latched washroom held through %d knocks (%d held, 0 broken), clerk unhurt at %d, one press opened it"),
+			S.HideKnocksHeard,S.HideHeld,S.ClerkHealth));
+	}
 }
 
 void FS47MidnightStation::ProbeTallClerkForTest(bool Provoke)
