@@ -76,6 +76,9 @@ ROUTES = {
     "whole-shop": (1, ["WholeShopTest"], "S47 Midnight whole shop PASS:"),
     # 8 Dec: the closer look in Night Shift (s47.caliche.CloserLook): held, released, and nothing with the switch at 0.
     "closer-look": (1, ["CloserLookTest"], "S47 Midnight closer look PASS:"),
+    # 8 Dec: hiding rooms (s47.caliche.HideRooms), night 1 hunt, clerk crouched in washroom 1.
+    "hide-latched": (1, ["HideTest", "HideLatch"], "S47 Midnight hide PASS: latched washroom held"),
+    "hide-found": (1, ["HideTest"], "S47 Midnight hide PASS: unlatched washroom opened and clerk found"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {

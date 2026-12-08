@@ -54,6 +54,7 @@
 #include "S47TripoCreature.h"
 #include "S47MidnightWatch.h"
 #include "S47MidnightCloserLook.h"
+#include "S47MidnightHide.h"
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MidnightStation, Log, All);
@@ -2238,16 +2239,20 @@ struct FS47MidnightStation::FState
 				Local.Add(R);
 		return Local;
 	}
-	TArray<FVector2D> Path(const FVector2D& From,const FVector2D& To,double Clearance=.14) const
+	static const TArray<FVector2D>& HuntSeeds()
 	{
-		const TArray<FVector2D> Seeds={DoorOutside,DoorInside,BayInside,BayOutside,
+		static const TArray<FVector2D> Seeds={DoorOutside,DoorInside,BayInside,BayOutside,
 			{7975.45,2077.4},{7975.45,2078.8},{7977.96,2067.55},{7978.60,2076.98},{7978.53,2072.0},
 			{7974.8,2074.1},{7980.,2076.95},{7974.47,2067.48},{7972.25,2067.48},{7971.65,2070.57},
 			{7974.20,2075.81},{7972.25,2075.81},{7970.30,2075.81},{7966.55,2076.00},{7964.90,2076.00},
 			{7962.96,2076.00},{7962.96,2090.20},{7986.69,2090.20},{7986.69,2083.25},
 			{7978.1,2080.6},{7981.6,2084.15},{7974.44,2084.48},{7972.27,2084.48},{7967.82,2084.48},
 			{7967.82,2079.08},{7967.82,2077.26},{7967.82,2076.10}};
-		return FS47ThreatNavigation::FindPath(From,To,Seeds,Blocks(),Clearance,
+		return Seeds;
+	}
+	TArray<FVector2D> Path(const FVector2D& From,const FVector2D& To,double Clearance=.14) const
+	{
+		return FS47ThreatNavigation::FindPath(From,To,HuntSeeds(),Blocks(),Clearance,
 			[](const FVector2D&,const FVector2D&){return true;});
 	}
 	bool Move(FFigure& Fig,TArray<FVector2D>& Route,double Speed,double Dt) const
@@ -3457,6 +3462,220 @@ struct FS47MidnightStation::FState
 		DoorUnderPressure=INDEX_NONE; DoorRest=6.; Repath=0; HuntPath.Reset();
 		return false;
 	}
+	// s47.caliche.HideRooms (8 Dec, S47MidnightHide.h): the hunter's round of the hiding rooms and the back doors on its way.
+	// HideQueue holds back-room doors to work, the first is the current one. With the switch off (or in a shared shift) the
+	// queue stays empty and none of this runs: closed back doors stop the hunter as in d316.
+	enum class EHide : uint8 { Walk, Knock, Look, Listen };
+	TArray<int32> HideQueue;
+	EHide HidePhase=EHide::Walk;
+	bool HideFromOut=true, HideSeenGoIn=false, HideReachLogged=false;
+	int32 HideKnocks=0;
+	int32 HideChecks[FS47MidnightBackrooms::DoorCount]={};
+	// Tonight's tally, read by the routes: knocks heard, latches that held and gave, rooms where it found the clerk.
+	int32 HideKnocksHeard=0, HideHeld=0, HideBroken=0, HideFound=0, HideOpened=0;
+	double HideClock=0., HideWayRest=0., HideNow=0., ClerkPace=0., LastSightAt=-100.;
+	FVector2D LastSightPos=FVector2D::ZeroVector;
+#if !UE_BUILD_SHIPPING
+	TOptional<double> HideTryRollForTest, HideBreakRollForTest;
+#endif
+	bool HideActive() const { return FS47MidnightHide::On() && !Crew.Active && !RemotePresent; }
+	double HideRoll(bool bBreak) const
+	{
+#if !UE_BUILD_SHIPPING
+		const TOptional<double>& Forced=bBreak ? HideBreakRollForTest : HideTryRollForTest;
+		if(Forced.IsSet()) return Forced.GetValue();
+#endif
+		return FMath::FRand();
+	}
+	static bool InsideBuilding(const FVector2D& P) { return P.X>7965.6 && P.X<7983.3 && P.Y>2065.97 && P.Y<2088.03; }
+	void ClearHide(bool bTally)
+	{
+		HideQueue.Reset(); HidePhase=EHide::Walk; HideFromOut=true; HideSeenGoIn=false;
+		HideKnocks=0; HideClock=0.; HideWayRest=0.; LastSightAt=-100.;
+		for(int32& Checks:HideChecks) Checks=0;
+		if(bTally) { HideNow=0.; HideKnocksHeard=HideHeld=HideBroken=HideFound=HideOpened=0; }
+	}
+	void EndHide()
+	{
+		if(!HideQueue.IsEmpty()) HideQueue.RemoveAt(0);
+		HidePhase=EHide::Walk; HideFromOut=true; HideKnocks=0; HideClock=0.; HideWayRest=0.;
+		HuntPath.Reset(); Repath=0.;
+	}
+	FVector2D HideGoal() const
+	{
+		FVector2D Out, In;
+		FS47MidnightBackrooms::HunterStands(HideQueue.IsEmpty() ? INDEX_NONE : HideQueue[0],Out,In);
+		return (HideFromOut!=(HidePhase==EHide::Look)) ? Out : In;
+	}
+	// After the till the two washrooms, after the stockroom the janitor closet; each at most MaxChecksPerRoom times a hunt.
+	bool QueueRoomsAfter(const FVector2D& Reached)
+	{
+		TArray<int32> Rooms;
+		if(Reached.Equals(AtTill,.01)) Rooms={0,1};
+		else if(Reached.Equals(FVector2D(7971.40,2075.81),.01)) Rooms={6};
+		for(int32 Door:Rooms) if(HideChecks[Door]<FS47MidnightHide::MaxChecksPerRoom && !HideQueue.Contains(Door)) HideQueue.Add(Door);
+		if(HideQueue.IsEmpty()) return false;
+		HidePhase=EHide::Walk; HideFromOut=true;
+		return true;
+	}
+	// The way to Goal is shut: take the nearest shut back door whose stand on this side can be reached, and put it first.
+	// Only from inside the building, and the receiving door only from its stockroom side, so the front bar and the bay
+	// shutter stay the only ways in (the brace keeps its worth).
+	// 1: a door is now first in the queue; 0: looked and found none; -1: not looked (resting, or outside the building).
+	int32 OpenTheWay(const FVector2D& Goal)
+	{
+		if(HideWayRest>0. || !InsideBuilding(Alien.At)) return -1;
+		HideWayRest=FS47MidnightHide::WayRest;
+		TArray<int32> Shut;
+		for(int32 Door=0;Door<FS47MidnightBackrooms::DoorCount;++Door)
+			if(!Backrooms.IsOpen(Door) && !HideQueue.Contains(Door)) Shut.Add(Door);
+		Shut.Sort([&Goal](int32 A,int32 B){
+			return FVector2D::DistSquared(FS47MidnightBackrooms::DoorCentre(A),Goal)<FVector2D::DistSquared(FS47MidnightBackrooms::DoorCentre(B),Goal);
+		});
+		for(int32 I=0;I<FMath::Min(3,Shut.Num());++I)
+		{
+			const int32 Door=Shut[I];
+			FVector2D Out, In;
+			FS47MidnightBackrooms::HunterStands(Door,Out,In);
+			for(const bool bOut:{true,false})
+			{
+				if(Door==4 && bOut) continue;
+				const FVector2D Stand=bOut ? Out : In;
+				TArray<FVector2D> Route=FVector2D::Distance(Alien.At,Stand)<.40 ? TArray<FVector2D>{Stand} : Path(Alien.At,Stand);
+				if(Route.IsEmpty()) continue;
+				HideQueue.Insert(Door,0); HidePhase=EHide::Walk; HideFromOut=bOut; HideKnocks=0; HideClock=0.;
+				HuntPath=MoveTemp(Route);
+				UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide way through %s from the %s side"),*FS47MidnightBackrooms::DoorName(Door),bOut?TEXT("near"):TEXT("far"));
+				return 1;
+			}
+		}
+		return 0;
+	}
+	// Once a session: can the hunter reach each door's stands with every back door open (the walk blocks of town.json and the shell)?
+	void LogHideReach()
+	{
+		if(HideReachLogged) return;
+		HideReachLogged=true;
+		TArray<FS47Rect> Open=Blocks();
+		Open.RemoveAll([](const FS47Rect& R){ return R.Id.StartsWith(TEXT("midnight:backrooms:door")); });
+		for(int32 Door=0;Door<FS47MidnightBackrooms::DoorCount;++Door)
+		{
+			FVector2D Out, In;
+			FS47MidnightBackrooms::HunterStands(Door,Out,In);
+			const auto Reach=[&](const FVector2D& From,const FVector2D& To){
+				return !FS47ThreatNavigation::FindPath(From,To,HuntSeeds(),Open,.14,[](const FVector2D&,const FVector2D&){return true;}).IsEmpty();
+			};
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide reach %s: till to near side %d, near to far side %d"),
+				*FS47MidnightBackrooms::DoorName(Door),Reach(AtTill,Out),Reach(Out,In));
+		}
+	}
+	bool StepHideRooms(double Dt)
+	{
+		HideNow+=Dt; HideWayRest=FMath::Max(0.,HideWayRest-Dt);
+		if(HideQueue.IsEmpty()) return false;
+		const int32 Door=HideQueue[0];
+		FVector2D Out, In;
+		FS47MidnightBackrooms::HunterStands(Door,Out,In);
+		const FVector2D Stand=HideFromOut ? Out : In, Far=HideFromOut ? In : Out, Centre=FS47MidnightBackrooms::DoorCentre(Door);
+		const FVector2D Clerk=XZ(M->Player->Pos);
+		const bool Room=FS47MidnightHide::IsHideRoom(Door);
+		const bool Inside=Room && FS47MidnightBackrooms::HideRoomAt(Clerk)==Door;
+		const bool Quiet=M->Player->CrouchK>.5 && ClerkPace<FS47MidnightHide::StillPace;
+		const FString Name=FS47MidnightBackrooms::DoorName(Door);
+		const auto Face=[this,&Centre]()
+		{
+			const FVector2D To=Centre-Alien.At;
+			Alien.Yaw=FMath::RadiansToDegrees(FMath::Atan2(To.Y,To.X)); Alien.Draw(M->Player,false);
+		};
+		const auto Found=[&](const TCHAR* How)
+		{
+			HasLast=true; LastSeen=Clerk; Lost=0.; ++HideFound;
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide found in %s (%s)"),*Name,How);
+		};
+		switch(HidePhase)
+		{
+		case EHide::Walk:
+		{
+			if(FVector2D::Distance(Alien.At,Stand)>.40) return false;
+			HuntPath.Reset(); Repath=0.;
+			const bool LookIn=Room && HideFromOut;
+			if(Backrooms.IsOpen(Door))
+			{
+				if(LookIn) { HidePhase=EHide::Look; return false; }
+				EndHide(); return false;
+			}
+			Face();
+			HideSeenGoIn=Inside && HideNow-LastSightAt<FS47MidnightHide::SeenMemory && FVector2D::Distance(LastSightPos,Centre)<FS47MidnightHide::SeenNear;
+			++HideChecks[Door];
+			const double Chance=LookIn ? FS47MidnightHide::TryChance(Inside,Quiet,HideSeenGoIn) : 1.;
+			const bool Try=HideRoll(false)<Chance;
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide door %s inside=%d quiet=%d seen=%d chance=%.2f try=%d latched=%d"),
+				*Name,Inside,Quiet,HideSeenGoIn,Chance,Try,Backrooms.Latched(Door,Clerk));
+			if(!Try)
+			{
+				if(Inside) Say(TEXT("Footsteps stop outside the door. A long breath. Then they move on."));
+				HidePhase=EHide::Listen; HideClock=FS47MidnightHide::ListenSeconds; return true;
+			}
+			if(Backrooms.Latched(Door,Clerk)) { HidePhase=EHide::Knock; HideKnocks=0; HideClock=0.; return true; }
+			if(!Backrooms.SetDoor(Door,true,Clerk,TOptional<FVector2D>()))
+			{
+				// Someone stands in its swing: the clerk is right behind it.
+				if(FVector2D::Distance(Clerk,Centre)<1.6) Found(TEXT("held the door"));
+				EndHide(); return false;
+			}
+			++HideOpened;
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide opened %s"),*Name);
+			if(Inside) Say(TEXT("The handle turns. The door swings in."));
+			if(LookIn) HidePhase=EHide::Look; else EndHide();
+			return false;
+		}
+		case EHide::Look:
+			// It walks in to the far stand. A clerk in the room is found there, or as soon as it has sight.
+			if(!Inside) { if(FVector2D::Distance(Alien.At,Far)<=.40 || !Backrooms.IsOpen(Door)) EndHide(); return false; }
+			if(FVector2D::Distance(Alien.At,Far)>.40 && !HasLast) return false;
+			Found(HasLast ? TEXT("seen from the doorway") : TEXT("walked in"));
+			Say(TEXT("It steps into the room and turns to you."));
+			EndHide(); return false;
+		case EHide::Listen:
+			Face();
+			if((HideClock-=Dt)>0.) return true;
+			EndHide(); return false;
+		case EHide::Knock:
+		{
+			Face();
+			if(!Backrooms.Latched(Door,Clerk))
+			{
+				UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide latch lifted at %s after %d knocks"),*Name,HideKnocks);
+				EndHide(); return false;
+			}
+			if((HideClock-=Dt)>0.) return true;
+			++HideKnocks; ++HideKnocksHeard; HideClock=FS47MidnightHide::KnockGap;
+			if(M->Audio) M->Audio->Play(TEXT("door_metal"),.55f,S47Three::ToUE(Centre.X,ShopFloor+1.1,Centre.Y),float(.70+.07*HideKnocks));
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide knock %d at %s quiet=%d"),HideKnocks,*Name,Quiet);
+			if(HideKnocks==1) Say(TEXT("Knuckles on the washroom door. The latch rattles in its keeper."));
+			else if(HideKnocks==FS47MidnightHide::KnocksBeforeBreak) Say(TEXT("A weight leans on the door. The latch screws creak."));
+			if(HideRoll(true)<FS47MidnightHide::BreakChance(HideKnocks,Inside,Quiet,HideSeenGoIn))
+			{
+				++HideBroken;
+				const bool Opened=Backrooms.BreakLatch(Door,Clerk);
+				UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide latch broke at %s on knock %d, opened %d"),*Name,HideKnocks,Opened);
+				Say(Opened ? TEXT("The latch tears out of the frame. The door bangs open.") : TEXT("The latch tears out of the frame. The door shudders against you."));
+				if(Inside) Found(TEXT("forced the latch"));
+				TrackerRecovery=FMath::Max(TrackerRecovery,FS47MidnightHide::BreakStun);
+				EndHide(); return true;
+			}
+			if(FS47MidnightHide::GivesUp(HideKnocks))
+			{
+				++HideHeld;
+				UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide latch held at %s after %d knocks"),*Name,HideKnocks);
+				Say(TEXT("The knocking stops. Footsteps move off down the hall."));
+				EndHide(); return false;
+			}
+			return true;
+		}
+		}
+		return false;
+	}
 	void TearDown()
 	{
 		if(!On) return;
@@ -3466,7 +3685,7 @@ struct FS47MidnightStation::FState
 		for(auto C:Duct) if(C.IsValid()) C->DestroyComponent();
 		Duct.Reset();
 		if(NormalMoveScale && IsValid(M) && M->Player) { M->Player->MoveScale=NormalMoveScale.GetValue(); M->Player->SetCrouch(false); NormalMoveScale.Reset(); }
-		ClearBrace();
+		ClearBrace(); ClearHide(true);
 		Leaper.Remove();
 		ClearYardBin(); ClearExtraClerk(); TallClerk.Remove(); DoubleRoute.Reset();
 		Partner.Remove();
@@ -5691,6 +5910,7 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	if(bFinale) S.HuntTime=30+FMath::Min(S.Threats-1,3)*6;
 	S.HasLast=false; S.Repath=0; S.Lost=0; S.PreviousPlayer=XZ(S.M->Player->Pos);
 	S.Footsteps={}; S.HeardRest=0.;
+	S.ClearHide(true); if(S.HideActive()) S.LogHideReach(); // s47.caliche.HideRooms: a fresh round of the rooms each hunt
 	S.Search=DoorOutside; S.HuntGoal=DoorOutside;
 	// G-07: a hunter that starts inside the bay searches inside first (the till, then the patrol after it), so shut
 	// outer doors never leave it without a path (review of 58dc07172, item 6a).
@@ -5723,6 +5943,8 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	if(!Cause.IsEmpty())
 		Opening=Cause+(S.GazeSensitive ? FString(TEXT(" It clicks. Keep it in view. The bell switch on the back of the parts cabinets rings the shop till.")) : Hide);
 	if(bWatchersLeft) Opening=TEXT("The red points by the refuse hopper go out. ")+Opening;
+	// s47.caliche.HideRooms: name the new places once, in the same line (none in a shared shift: the latch is not shared).
+	if(S.HideActive()) Opening+=TEXT(" The washrooms latch from inside. The janitor closet shuts.");
 	S.Say(Opening);
 	if(Extra>0)
 		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hunt chain start, admitted %d, returned %d, relief in bay %d, threats %d, hunter at %.2f,%.2f, %.0f s"),
@@ -5940,8 +6162,9 @@ void FS47MidnightStation::HuntChainSelfTest(TFunctionRef<void(bool,const FString
 			&& Refused.ReturningCopies()>=2 && Shot.ReturningCopies()==0 && Shot.AliensStopped()==Refused.ReturningCopies() && !Refused.EscapedAliens();
 	}
 	Check(Count,TEXT("Caliche returning copies: every refused copy counts, a shot copy never returns, locals never count"));
-	// 8 Dec: the closer look (s47.caliche.CloserLook) runs its pure checks with the hunt chain's.
+	// 8 Dec: the closer look (s47.caliche.CloserLook) and the hiding rooms (s47.caliche.HideRooms) run their pure checks with the hunt chain's.
 	S47MidnightCloserLook::SelfTest(Check);
+	FS47MidnightHide::SelfTest(Check);
 }
 void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 {
@@ -5949,6 +6172,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	if(State->On && State->Visitor==EVisitor::Leaving) State->CarryBag(Dt);
 	auto& S=*State;
 	if(!S.On || Dt<=0 || !IsValid(S.M) || !S.M->Player || S.Caught) return;
+	S.Backrooms.SetLatchAllowed(S.HideActive()); // s47.caliche.HideRooms: the washroom latch (cleared with the switch off or a partner on)
 	S.StepExtraClerk(Dt);
 	S.StepDouble(Dt); S.StepBin(Dt);
 	S.StepCopyWatchers(Dt);
@@ -6092,7 +6316,9 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 		if(S.InVent) S.SetVent(false);
 		S.SensorReady=false;
 		if(S.Hand==EHand::Sensor) { S.Hand=EHand::Empty; S.SensorPlace=ESensorPlace::Rack; S.SetSensorAt(SensorRack); }
-		S.Threats=0; if(S.Brace==FState::EBrace::Fastened) S.BraceDoorOpen(true); S.ClearBrace(); S.Alien.Remove(); S.Leaper.Remove(); S.Say(TEXT("The footfalls recede beyond the pump island.")); return;
+		S.Threats=0; if(S.Brace==FState::EBrace::Fastened) S.BraceDoorOpen(true); S.ClearBrace(); S.Alien.Remove(); S.Leaper.Remove(); S.Say(TEXT("The footfalls recede beyond the pump island.")); 
+		S.ClearHide(false); // s47.caliche.HideRooms: the round ends with the hunt; a latched clerk lifts the latch to leave
+		return;
 	}
 	FVector2D Player=XZ(S.M->Player->Pos);
 	double Range=FVector2D::Distance(S.Alien.At,Player);
@@ -6111,6 +6337,9 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	if(S.ShotStun>0.) { S.ShotStun=FMath::Max(0.,S.ShotStun-Dt); S.Footsteps.Fade(Dt); return; }
 	S.StepBrace(Dt);
 	if(S.CheckDoors(Dt) || S.InspectGrille(Dt)) { S.Footsteps.Fade(Dt); return; }
+	// s47.caliche.HideRooms: at a back door it opens, listens or knocks; while it does, it does not walk.
+	const bool bHide=S.HideActive();
+	if(bHide) { S.ClerkPace=Pace; if(S.StepHideRooms(Dt)) { S.Footsteps.Fade(Dt); return; } }
 	const FVector Origin=S47Three::ToUE(S.Alien.At.X,Y+1.55,S.Alien.At.Y);
 	const bool LocalSeen=S.SeesClerk(0,Origin);
 	const bool ReliefSeen=S.Crew.Active && S.SeesClerk(1,Origin);
@@ -6118,6 +6347,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	if(S.ChasingGuest) { Player=S.Partner.At; Range=FVector2D::Distance(S.Alien.At,Player); Pace=S.RemotePace; }
 	const bool Low=S.ChasingGuest ? S.RemoteEye<1.31 : S.M->Player->CrouchK>.5;
 	const bool Seen=LocalSeen || ReliefSeen;
+	if(bHide && Seen) { S.LastSightAt=S.HideNow; S.LastSightPos=Player; }
 	S.HeardRest=FMath::Max(0.,S.HeardRest-Dt);
 	const bool Shared=S.Crew.Active;
 	const bool Stepping=Shared && (S.ChasingGuest || S.Crew.Clerk[0].Condition==ES47ClerkCondition::Working) &&
@@ -6170,19 +6400,34 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 		S.Repath=.75;
 		if(S.ListenForBell>0.) S.HuntGoal=AtTill;
 		else if(S.InspectVent) S.HuntGoal=XZ(Vent.Stand);
-		else if(S.HasLast) S.HuntGoal=S.LastSeen;
+		// s47.caliche.HideRooms: a door it is working on comes before an old trail, not before a clerk in sight.
+		else if(S.HasLast && !(bHide && !S.HideQueue.IsEmpty() && !Seen)) S.HuntGoal=S.LastSeen;
+		else if(bHide && !S.HideQueue.IsEmpty()) S.HuntGoal=S.HideGoal();
 		else
 		{
 			const FVector2D Patrol[]={DoorOutside, AtTill, {7978.48,2076.78}, BayInside,
 				{7971.42,2084.48},{7967.82,2079.08},{7971.40,2075.81},BayOutside,Pavement};
-			if(FVector2D::Distance(S.Alien.At,S.Search)<.45 || S.HuntPath.IsEmpty())
+			const bool Reached=FVector2D::Distance(S.Alien.At,S.Search)<.45;
+			bool Rooms=false;
+			if(Reached || S.HuntPath.IsEmpty())
 			{
-				S.Search=Patrol[S.AtDoor%UE_ARRAY_COUNT(Patrol)];
-				++S.AtDoor;
+				// s47.caliche.HideRooms: after the till it looks into the washrooms, after the stockroom the janitor closet.
+				Rooms=bHide && Reached && S.QueueRoomsAfter(S.Search);
+				if(!Rooms)
+				{
+					S.Search=Patrol[S.AtDoor%UE_ARRAY_COUNT(Patrol)];
+					++S.AtDoor;
+				}
 			}
-			S.HuntGoal=S.Search;
+			S.HuntGoal=Rooms ? S.HideGoal() : S.Search;
 		}
 		S.HuntPath=S.Path(S.Alien.At,S.HuntGoal);
+		// s47.caliche.HideRooms: a shut back door in the way is opened, not walked round by the front; a room it cannot reach is dropped.
+		if(bHide && S.HuntPath.IsEmpty() && S.OpenTheWay(S.HuntGoal)==0 && !S.HideQueue.IsEmpty() && S.HuntGoal.Equals(S.HideGoal(),.01))
+		{
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide gave up on %s, no way there"),*FS47MidnightBackrooms::DoorName(S.HideQueue[0]));
+			S.EndHide();
+		}
 		if(S.HuntPath.IsEmpty() && S.DoorRest<=0)
 		{
 			const int32 Near=FVector2D::DistSquared(S.Alien.At,DoorOutside)<FVector2D::DistSquared(S.Alien.At,BayOutside)?0:1;
@@ -6644,6 +6889,104 @@ void FS47MidnightStation::ProbeBackroomHuntForTest(double Dt)
 	P->bTestRun=Waypoint<4;
 	const double Speed=P->Speed*(P->bTestRun?1.6:1.);
 	P->TestMove=FVector2D(0,-FMath::Clamp(D.Size()/(FMath::Max(.012,Dt)*Speed),.10,1.));
+}
+
+// s47.caliche.HideRooms routes (8 Dec), night 1 hunt. The clerk crouches still in washroom 1 with its door shut; the hunter
+// is put in the shop by the restroom hall and sent to check that washroom. The rolls are fixed so the route is repeatable:
+// it always tries the door, and (latched) the latch never gives, so it knocks five times and moves on.
+// Latched: the hall door is left shut (the hunter opens it on its way), the clerk latches from inside with the real door
+// prompt, survives the hunt unhurt after at least one knock, then lifts the latch and opens the door with one press.
+// Unlatched: the hall door is open, the washroom door only shut; the hunter opens it and finds the clerk.
+void FS47MidnightStation::ProbeHideForTest(double Dt,bool bLatch)
+{
+	auto& S=*State;
+	auto* P=S.M->Player.Get();
+	static int32 Phase=0;
+	static double Started=0.;
+	static int32 HealthBefore=100;
+	const double Now=FPlatformTime::Seconds();
+	const FVector2D Hiding(7969.30,2067.30);
+	auto End=[&](bool Pass,const FString& Detail)
+	{
+		P->TestMove.Reset(); P->SetCrouch(false);
+		S.HideTryRollForTest.Reset(); S.HideBreakRollForTest.Reset();
+		if(Pass) { UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight hide PASS: %s"),*Detail); }
+		else { UE_LOG(LogS47MidnightStation,Error,TEXT("S47 Midnight FAIL: hide %s (phase %d, hunter %.2f,%.2f, queue %d, knocks %d, held %d, broken %d, found %d, health %d)"),
+			*Detail,Phase,S.Alien.At.X,S.Alien.At.Y,S.HideQueue.Num(),S.HideKnocksHeard,S.HideHeld,S.HideBroken,S.HideFound,S.ClerkHealth); }
+		Phase=9; FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);
+	};
+	if(Phase==9) return;
+	// Look at the middle of washroom 1's door from wherever the eye is now (the walker turns the camera on its next frame).
+	const auto AimAtDoor=[&]()
+	{
+		const FVector Eye=S47Three::ToThree(P->EyeUE());
+		const FVector2D D=FS47MidnightBackrooms::DoorCentre(0)-FVector2D(Eye.X,Eye.Z);
+		P->Yaw=FMath::Atan2(-D.X,-D.Y); P->Pitch=FMath::Atan2(ShopFloor+1.07-Eye.Y,D.Size());
+	};
+	if(Phase==0)
+	{
+		if(!S.HideActive()) { End(false,TEXT("switch off or shared shift")); return; }
+		S.HideTryRollForTest=0.; S.HideBreakRollForTest=.999;
+		if(S.Backrooms.IsOpen(3)!=!bLatch) S.Backrooms.SetDoor(3,!bLatch,XZ(P->Pos),TOptional<FVector2D>());
+		// Into washroom 1, clear of the door's swing, facing the door; then shut it from inside.
+		P->Place(Hiding.X,Hiding.Y,-UE_HALF_PI); P->Pitch=0.;
+		S.PreviousPlayer=Hiding;
+		if(!S.Backrooms.IsOpen(0)) S.Backrooms.SetDoor(0,true,Hiding,TOptional<FVector2D>());
+		if(!S.Backrooms.SetDoor(0,false,Hiding,TOptional<FVector2D>()) || S.Backrooms.IsOpen(0)) { End(false,TEXT("could not shut washroom 1 from inside")); return; }
+		if(FS47MidnightBackrooms::HideRoomAt(XZ(P->Pos))!=0) { End(false,TEXT("clerk not inside washroom 1")); return; }
+		Phase=1; return;
+	}
+	if(Phase==1) { AimAtDoor(); Phase=2; return; }
+	if(Phase==2)
+	{
+		// The real prompt and Use at the door.
+		const FString Prompt=S.Backrooms.DoorPrompt();
+		if(bLatch)
+		{
+			if(Prompt!=TEXT("Latch washroom door")) { End(false,FString::Printf(TEXT("inside prompt was '%s'"),*Prompt)); return; }
+			S.Backrooms.UseDoor(TOptional<FVector2D>());
+			if(!S.Backrooms.Latched(0,XZ(P->Pos))) { End(false,TEXT("Use did not latch washroom 1")); return; }
+		}
+		P->SetCrouch(true); P->TestMove=FVector2D::ZeroVector;
+		S.Alien.At={7977.96,2067.55}; S.Alien.Draw(P,false); // an aisle seed of the hunter's paths, in the shop by the restroom hall
+		S.HuntPath.Reset(); S.HasLast=false; S.Lost=0.; S.Repath=0.; S.ListenForBell=0.; S.InspectVent=false;
+		S.ClearHide(true); S.HideQueue={0}; S.HideFromOut=true;
+		S.HuntTime=FMath::Min(S.HuntTime,16.);
+		Started=Now; HealthBefore=S.ClerkHealth; Phase=3;
+		UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche hide route: clerk in washroom 1 (%s), hall door %s, hunter at %.2f,%.2f, %.0f s left"),
+			bLatch?TEXT("latched"):TEXT("shut"),S.Backrooms.IsOpen(3)?TEXT("open"):TEXT("shut"),S.Alien.At.X,S.Alien.At.Y,S.HuntTime);
+		return;
+	}
+	if(FVector2D::Distance(XZ(P->Pos),Hiding)>.25) { End(false,TEXT("the clerk moved")); return; }
+	if(Now-Started>30.) { End(false,TEXT("timed out")); return; }
+	if(Phase==3 && !bLatch)
+	{
+		if(S.HideFound>0 && S.HasLast && S.Backrooms.IsOpen(0) && S.HideOpened>0)
+		{
+			End(true,FString::Printf(TEXT("unlatched washroom opened and clerk found after %.1f s, %d knocks"),Now-Started,S.HideKnocksHeard));
+			return;
+		}
+		if(!HuntActive()) End(false,TEXT("hunt ended without finding the clerk behind a shut door"));
+		return;
+	}
+	if(Phase==3)
+	{
+		if(S.HideBroken>0 || S.Backrooms.IsOpen(0) || S.ClerkHealth<HealthBefore) { End(false,TEXT("the latch did not hold")); return; }
+		if(HuntActive()) return;
+		if(S.HideKnocksHeard<1 || S.Caught) { End(false,TEXT("hunt ended without a knock")); return; }
+		P->SetCrouch(false); Started=Now; Phase=4; return;
+	}
+	if(Phase==4) { if(Now-Started>.7) { AimAtDoor(); Phase=5; } return; }
+	if(Phase==5)
+	{
+		// The clerk can always leave: one press lifts the latch and opens the door.
+		const FString Prompt=S.Backrooms.DoorPrompt();
+		if(Prompt!=TEXT("Unlatch and open washroom door")) { End(false,FString::Printf(TEXT("latched prompt was '%s'"),*Prompt)); return; }
+		S.Backrooms.UseDoor(TOptional<FVector2D>());
+		if(!S.Backrooms.IsOpen(0)) { End(false,TEXT("one press did not open the latched door")); return; }
+		End(true,FString::Printf(TEXT("latched washroom held through %d knocks (%d held, 0 broken), clerk unhurt at %d, one press opened it"),
+			S.HideKnocksHeard,S.HideHeld,S.ClerkHealth));
+	}
 }
 
 void FS47MidnightStation::ProbeTallClerkForTest(bool Provoke)

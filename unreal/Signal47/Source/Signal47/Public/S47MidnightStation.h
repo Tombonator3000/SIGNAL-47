@@ -120,6 +120,7 @@ public:
 	void ProbeTallClerkForTest(bool Provoke);
 	void ProbeBraceForTest();
 	void ProbeBackroomHuntForTest(double Dt);
+	void ProbeHideForTest(double Dt,bool bLatch); // s47.caliche.HideRooms routes (8 Dec)
 	bool ProbeFootstepsForTest();
 	FName RetailShelfForTest() const;
 	int32 RetailRemainingForTest() const;
