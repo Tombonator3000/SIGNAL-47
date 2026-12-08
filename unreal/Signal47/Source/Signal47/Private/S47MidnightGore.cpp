@@ -656,7 +656,7 @@ void FS47MidnightGore::VisitorStep(const FVector2D& Before,const FVector2D& Afte
 	if(!On() || !bLive || !bVisitorCopy) return;
 	const double D=FVector2D::Distance(Before,After);
 	if(D<=0.) return;
-	if(VisitorSoak<=0 && DirtyNear(After,.6))
+	if(VisitorSoak<=0 && DirtyNear(After,.6,true))
 	{
 		VisitorSoak=PrintsPerSoak; VisitorWalked=0.;
 		UE_LOG(LogS47MidnightGore,Display,TEXT("S47 Midnight: gore copy walks straight through the blood at %.2f,%.2f"),After.X,After.Y);
@@ -673,7 +673,7 @@ void FS47MidnightGore::HunterStep(const FVector2D& Before,const FVector2D& After
 	if(!On() || !bLive) return;
 	const double D=FVector2D::Distance(Before,After);
 	if(D<=0.) return;
-	if(HunterSoak<=0 && DirtyNear(After,.55)) { HunterSoak=PrintsPerSoak; HunterWalked=0.; }
+	if(HunterSoak<=0 && DirtyNear(After,.55,true)) { HunterSoak=PrintsPerSoak; HunterWalked=0.; }
 	if(HunterSoak<=0 || (HunterWalked+=D)<PrintStep) return;
 	HunterWalked=0.;
 	const FVector2D Way=After-Before;
@@ -852,11 +852,11 @@ int32 FS47MidnightGore::BodiesLeft() const
 	return N;
 }
 
-bool FS47MidnightGore::DirtyNear(const FVector2D& At,double Radius) const
+bool FS47MidnightGore::DirtyNear(const FVector2D& At,double Radius,bool bPoolsOnly) const
 {
 	if(!On()) return false;
 	for(const FMark& K:Marks)
-		if(Clusters.IsValidIndex(K.Cluster) && Clusters[K.Cluster].bLive && FVector2D::Distance(SGL::UEToXZ(K.At),At)<=Radius) return true;
+		if((!bPoolsOnly || !K.bTrail) && Clusters.IsValidIndex(K.Cluster) && Clusters[K.Cluster].bLive && FVector2D::Distance(SGL::UEToXZ(K.At),At)<=Radius) return true;
 	return false;
 }
 

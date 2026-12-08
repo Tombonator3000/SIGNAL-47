@@ -107,7 +107,8 @@ public:
 	void CleanNear(const FVector2D& At,double Radius);
 	int32 ClustersLeft() const;
 	int32 BodiesLeft() const;
-	bool DirtyNear(const FVector2D& At,double Radius) const;
+	// bPoolsOnly: only splashes and pools, not trail drops or prints (feet soak in a pool, never in their own prints).
+	bool DirtyNear(const FVector2D& At,double Radius,bool bPoolsOnly=false) const;
 	int32 CleanupCents() const { return On() ? CleanupCents(ClustersLeft()) : 0; }
 	// The closing sheet's line; empty when nothing was spilt or the switch is off.
 	FString Report() const;
