@@ -101,7 +101,7 @@ Bygget og levert; det som gjenstår er at Tom spiller eller lytter. Når han har
 
 ## Caliche Night Shift, D313 til D319
 
-D313 til D318 er installert. D319 er pakket og under prøving, installasjon ikke bekreftet (se [STATUS](STATUS.md)). Det som står under er det som gjenstår. Planer: `~/scratch-bm/night-20261207/LOOK-PLAN.md`, `LOOP-AUDIT.md` og `PLAN.md`.
+D313 til D319 er installert (se [STATUS](STATUS.md)). Ingen av dem er prøvd av Tom. Det som står under er det som gjenstår. Planer: `~/scratch-bm/night-20261207/LOOK-PLAN.md`, `LOOP-AUDIT.md` og `PLAN.md`.
 
 - [ ] **D316 SVART GULVFLEKK (sett i bilde fra D316):** funnet å være en skygge ved varestativet, ikke slitasje (finnes også med modellene av, fangst fra D317). Avgjør i spill om skyggen er for hard.
 - [ ] **MODELLER I SPILL (bølge 1 installert i D317, bølge 2 i D318; ikke spilt):** `s47.look.GasModels` og delbryterne. Bølge 1: checkout_kit, counter, gondola, cooler_wall, tube_fixture, yard_bin. Bølge 2: `.Canopy`, `.Doors`, `.Goods`, `.Pumps`. Kontroller utseende og at sikt og skudd ikke går gjennom utbyttede deler (rettet i D318, ikke i D317).

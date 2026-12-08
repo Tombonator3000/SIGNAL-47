@@ -32,7 +32,7 @@ Innhold, hvert bak egen bryter (1 = ny, 0 = D317):
 
 ## Caliche Night Shift 0.9.319: glimt, spesialgjester og bakkamera ute
 
-**Status:** pakket, under prøving, IKKE bekreftet installert da denne teksten ble skrevet (8. des. ca. kl. 06.35). Kilde `638a26d71` på `claude/int-d319-20261208`. Pakkingen pågikk (cook ca. 60 prosent), og `d319/installed.json` fantes ikke, så ingen kvittering PASS er sett og rutekjeden mot pakken er ikke kjørt ferdig. Rollback er D318-pakken. Sjekk kvitteringen før denne bygges videre på. Bygget: gaten besto på `int-d319` (kl. 06.12), og pakken bygger på D318 pluss det under. Prøvd mot editorbygg (runde r5 og r6): glimpses-1, -4, -6, -pumps, -car, odd-visitors-3, -5, night-all, glimpses-9 og station-watch besto. Ikke spilt av Tom, og alt fra denne natta er uprøvd av menneske.
+**Status:** installert 8. des. ca. kl. 07.30 (`d319/installed.json` PASS). 42 av 42 ruter besto mot pakken. Kilde `638a26d71`. Ruta `odd-visitors-9` var tatt ut av kjeden (se under). Ikke prøvd av Tom.
 
 Innhold, hvert bak egen bryter (1 = ny, 0 = D318):
 
