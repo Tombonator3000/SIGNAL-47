@@ -177,6 +177,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool HideOn=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightHideOn"));
 	// S2 GORE (s47.caliche.Gore, round 3): night 1 hunt, blood at the till, two strikes, the trail, half mopped, the closing line.
 	static const bool GoreProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightGoreTest"));
+	// D319: keeps s47.caliche.Gore at 1 for any route (transform-gore: the skin moment sprays through S2).
+	static const bool GoreOn=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightGoreOn"));
 	static int32 ChainStep=0;
 	static double ChainSince=0.;
 	static TArray<FString> ChainClaims;
@@ -1031,7 +1033,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// keeps the d312 shop of three grocery rows; only its own route turns it on. Set before the shift is built.
 		if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(WholeShopProof ? 1 : 0);
 		// S2 GORE: blood changes the till (cleaning charge), the review and the clerk's view; the routes written before it hold it at 0.
-		if(IConsoleVariable* Blood=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Gore"))) Blood->Set(GoreProof ? 1 : 0);
+		if(IConsoleVariable* Blood=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Gore"))) Blood->Set(GoreProof || GoreOn ? 1 : 0);
+		// S1 TrueForm (s47.caliche.TrueForm) turns refused copies from night 5 and walks the hunt in at the door; the routes written before
+		// it were measured on D317's walk-out and pavement hunter, so only its own route keeps it on. Set before the shift is built.
+		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.TrueForm"))) Switch->Set(TransformProof ? 1 : 0);
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
 		if(YardRound && (M->Midnight->Night!=3 || M->Midnight->Seed!=47)) { Fail(TEXT("Refuse round requires night three, seed 47")); return; }
 		if(AisleVisitor && (M->Midnight->Night!=6 || M->Midnight->Seed!=47)) { Fail(TEXT("Door check fixture requires shift six, seed 47")); return; }
@@ -1063,9 +1068,6 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// (backroom pursuit, footsteps, brace, injury, caught, duo) were measured on d316's hunter, so only the hide routes keep it on.
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.HideRooms"))) Switch->Set(HideProof || HideOn ? 1 : 0);
 		if(HideProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Hide routes require night one, seed 47")); return; }
-		// S1 TrueForm (s47.caliche.TrueForm) turns refused copies from night 5 and walks the hunt in at the door; the routes written before
-		// it were measured on D317's walk-out and pavement hunter, so only its own route keeps it on.
-		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.TrueForm"))) Switch->Set(TransformProof ? 1 : 0);
 		if(TransformProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47)) { Fail(TEXT("Transform route requires night five, seed 47")); return; }
 		// G-13 (s47.caliche.ContractEnding): the roster route signs night 13 and expects overtime after it, so it holds the ending at 0.
 		// The ending routes run with the ending and the parts of the record it reads switched on.

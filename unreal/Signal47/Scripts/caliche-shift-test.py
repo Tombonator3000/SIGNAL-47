@@ -84,6 +84,8 @@ ROUTES = {
     "footsteps-hide-on": (1, ["FootstepTest", "HideOn"], "S47 Midnight PASS: brief noise faded, tracker followed last heard footsteps, crouched clerk escaped and reported the shift"),
     # Round 3 S1 (8 Dec): the true form (s47.caliche.TrueForm) at the till on night 5; every other route holds it at 0.
     "transform": (5, ["TransformTest"], "S47 Midnight transform PASS:"),
+    # D319: the same route with s47.caliche.Gore at 1: the skin moment sprays black-green and costs the clerk nothing.
+    "transform-gore": (5, ["TransformTest", "GoreOn"], "S47 Midnight transform PASS:"),
     "brace-hide-on": (1, ["BraceTest", "HideOn"], "S47 Midnight PASS: breach, interrupted fitting preserved material, one repair, two tracker impacts, reopened entry"),
     # S2 GORE (round 3, s47.caliche.Gore): blood at the till, two strikes, the trail the hunter can follow, half mopped, the cleaning charge.
     "gore": (1, ["GoreTest"], "S47 Midnight PASS: gore shots, strikes, trail"),
