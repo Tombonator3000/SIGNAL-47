@@ -1099,6 +1099,16 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			for(int32 I=0;I+1<N;++I) if(Z>=Points[I].X && Z<=Points[I+1].X) return FMath::Lerp(Points[I].Y,Points[I+1].Y,(Z-Points[I].X)/(Points[I+1].X-Points[I].X));
 			return Points[0].Y;
 		};
+		// on a hold: every enabled walk box within the walker's reach of the next step, and whether the step is in a zone
+		const auto HeldBy=[&]()
+		{
+			const double R=P->Radius;
+			for(const FS47Rect& C:M->Web->Colliders())
+				if(C.bEnabled && P->Pos.Z>C.MinZ-R && P->Pos.Z<C.MaxZ+R && P->Pos.X>C.MinX-R-.1 && P->Pos.X<C.MaxX+R+.1)
+					UE_LOG(LogTemp,Display,TEXT("S47 Midnight island: held by walk box '%s' x %.3f..%.3f z %.3f..%.3f (feet %.2f..%.2f)"),*C.Id,C.MinX,C.MaxX,C.MinZ,C.MaxZ,C.MinY,C.MaxY);
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight island: walkable ahead east %d west %d, floor %.3f, curb %.3f"),
+				P->Walkable(P->Pos.X+.04,P->Pos.Z),P->Walkable(P->Pos.X-.04,P->Pos.Z),P->FloorY,Curb(P->Pos.Z));
+		};
 		if(IslandStep==0) { P->Place(7988.20,2055.0,-UE_HALF_PI); IslandStep=1; IslandMoves=0; return; }
 		if(IslandStep==1)
 		{
@@ -1109,9 +1119,24 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			{
 				if(OnTop<5 || TopWorst>.06) { Fail(FString::Printf(TEXT("Island walk: %d steps on top, floor off the curb by %.3f m"),OnTop,TopWorst)); return; }
 				UE_LOG(LogTemp,Display,TEXT("S47 Midnight island: crossed in %d moves, %d on top, floor within %.3f m of the curb"),IslandMoves,OnTop,TopWorst);
+				P->Place(7991.30,2055.0,UE_HALF_PI); IslandStep=3; IslandMoves=0; return;
+			}
+			if(IslandMoves>200) { HeldBy(); Fail(FString::Printf(TEXT("Island walk: held at x %.2f z %.2f (the island still blocks between the pumps)"),P->Pos.X,P->Pos.Z)); return; }
+			return;
+		}
+		if(IslandStep==3)
+		{
+			// and back from the pump-lane side, west over the curb and down onto the forecourt
+			P->MoveBy(-.04,0.); P->SettleOnFloor(); ++IslandMoves;
+			if(P->Pos.X>S47MidnightIsland::IslandMinX+.3 && P->Pos.X<S47MidnightIsland::IslandMaxX-.3)
+			{ ++OnTop; TopWorst=FMath::Max(TopWorst,FMath::Abs(P->FloorY-Curb(P->Pos.Z))); }
+			if(P->Pos.X<S47MidnightIsland::IslandMinX-.35)
+			{
+				if(TopWorst>.06) { Fail(FString::Printf(TEXT("Island walk back: floor off the curb by %.3f m"),TopWorst)); return; }
+				UE_LOG(LogTemp,Display,TEXT("S47 Midnight island: crossed back west in %d moves, %d on top both ways, floor %.2f off the island"),IslandMoves,OnTop,P->FloorY);
 				P->Place(7988.20,2052.4,-UE_HALF_PI); IslandStep=2; IslandMoves=0; return;
 			}
-			if(IslandMoves>200) { Fail(FString::Printf(TEXT("Island walk: held at x %.2f z %.2f (the island still blocks between the pumps)"),P->Pos.X,P->Pos.Z)); return; }
+			if(IslandMoves>200) { HeldBy(); Fail(FString::Printf(TEXT("Island walk back: held at x %.2f z %.2f (the island still blocks from the pump-lane side)"),P->Pos.X,P->Pos.Z)); return; }
 			return;
 		}
 		if(IslandStep==2)
@@ -1121,14 +1146,15 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(IslandMoves<80) return;
 			const double Held=P->Pos.X;
 			M->Midnight->Station->Stop();
-			bool bBack=false, bLeft=false;
+			bool bBack=false, bLeft=false, bExportOff=false;
 			for(const FS47Rect& R:M->Web->CollidersMutable(TEXT("road")))
 			{
 				bBack|=R.bEnabled && R.Id.StartsWith(TEXT("prop:gasStation:")) && FMath::Abs(R.MinX-S47MidnightIsland::IslandMinX)<.08 && FMath::Abs(R.MinZ-S47MidnightIsland::IslandMinZ)<.08;
+				bExportOff|=!R.bEnabled && R.Id.IsEmpty() && FMath::Abs(R.MinX-S47MidnightIsland::ExportMinX)<.08 && FMath::Abs(R.MinZ-S47MidnightIsland::ExportMinZ)<.08;
 				bLeft|=R.Id.StartsWith(TEXT("midnight:island:"));
 			}
-			if(!bBack || bLeft || AS47Props::FloorCount(TEXT("midnight-island"))!=0) { Fail(FString::Printf(TEXT("Island walk: after the night the island block back %d, island blocks left %d, curb floors %d"),bBack,bLeft,AS47Props::FloorCount(TEXT("midnight-island")))); return; }
-			UE_LOG(LogTemp,Display,TEXT("S47 Midnight island walk PASS: crossed between the pumps on the curb (within %.3f m), pump 1 held the clerk at x %.2f, the town's island block back after the night"),TopWorst,Held);
+			if(!bBack || bLeft || bExportOff || AS47Props::FloorCount(TEXT("midnight-island"))!=0) { Fail(FString::Printf(TEXT("Island walk: after the night the island block back %d, island blocks left %d, export island box still off %d, curb floors %d"),bBack,bLeft,bExportOff,AS47Props::FloorCount(TEXT("midnight-island")))); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight island walk PASS: crossed between the pumps both ways on the curb (within %.3f m), pump 1 held the clerk at x %.2f, the town's island block back after the night"),TopWorst,Held);
 			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0);
 			return;
 		}
