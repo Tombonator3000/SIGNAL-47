@@ -1099,7 +1099,9 @@ UStaticMeshComponent* FS47MidnightBackrooms::PlaceItems(const TCHAR* Prefix,int3
 		if(!C) continue;
 		C->ComponentTags.Add(TEXT("S47Dress3A"));
 		Parts.Add(C);
-		Dress.New(Group,C);
+		// A2: a standing item (shelving, a rack, a fridge) stops the hunter's sight, shots and the prompts as the old solid shelves did,
+		// with the station's own responses, and only while it shows; the small things on it stay without collision
+		if(It.bBlock) { Traceable(C); Dress.NewSolid(Group,C); } else Dress.New(Group,C);
 		ByIndex[I]=C;
 		++Made;
 		if(It.bBlock)

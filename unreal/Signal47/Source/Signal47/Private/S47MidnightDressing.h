@@ -106,6 +106,9 @@ namespace S47MidnightDressing
 		 *  part stands in its place); false: it is moved out of the way (its collision off while hidden: the new part stands elsewhere) */
 		void Old(int32 G, USceneComponent* C, bool bKeepCollision = true);
 		void New(int32 G, USceneComponent* C);
+		/** A2: a new part that stops sight, shots and prompts as the old solid parts did: its collision as it is now (the caller set the
+		 *  station's responses) only while the new side shows, none while it is hidden (the mirror of Old's bKeepCollision false) */
+		void NewSolid(int32 G, UPrimitiveComponent* C);
 		void OldRect(int32 G, const FString& Id);
 		void NewRect(int32 G, const FString& Id);
 		/** A new light, its lumens trimmed live by LumenScale */
@@ -125,6 +128,7 @@ namespace S47MidnightDressing
 			TArray<TWeakObjectPtr<USceneComponent>> Olds, News;
 			struct FDrop { TWeakObjectPtr<UPrimitiveComponent> C; uint8 Was = 0; };
 			TArray<FDrop> Drops; // (old parts whose collision goes while hidden; Was: their ECollisionEnabled)
+			TArray<FDrop> Solids; // (A2: new parts whose collision is there only while they show)
 			TArray<FString> OldRects, NewRects;
 			struct FSurf { TWeakObjectPtr<UPrimitiveComponent> C; int32 Slot = 0; TWeakObjectPtr<UMaterialInterface> Was, Now; };
 			TArray<FSurf> Surfs;

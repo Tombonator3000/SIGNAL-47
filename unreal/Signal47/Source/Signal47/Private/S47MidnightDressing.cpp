@@ -400,6 +400,12 @@ void S47MidnightDressing::FSwap::Old(int32 G, USceneComponent* C, bool bKeepColl
 	if (!bKeepCollision) if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(C)) Groups[G].Drops.Add({ P, uint8(P->GetCollisionEnabled()) });
 }
 void S47MidnightDressing::FSwap::New(int32 G, USceneComponent* C) { if (C && Groups.IsValidIndex(G)) { Groups[G].News.Add(C); C->SetHiddenInGame(true); Applied = -1; } }
+void S47MidnightDressing::FSwap::NewSolid(int32 G, UPrimitiveComponent* C)
+{
+	if (!C || !Groups.IsValidIndex(G)) return;
+	New(G, C);
+	Groups[G].Solids.Add({ C, uint8(C->GetCollisionEnabled()) });
+}
 void S47MidnightDressing::FSwap::OldRect(int32 G, const FString& Id) { if (Groups.IsValidIndex(G)) Groups[G].OldRects.Add(Id); }
 void S47MidnightDressing::FSwap::NewRect(int32 G, const FString& Id) { if (Groups.IsValidIndex(G)) { Groups[G].NewRects.Add(Id); Applied = -1; } }
 void S47MidnightDressing::FSwap::NewLight(int32 G, ULocalLightComponent* L, float BaseLumens)
@@ -449,6 +455,8 @@ void S47MidnightDressing::FSwap::Apply(bool bOn)
 		for (const FGroup::FDrop& D : G.Drops) if (UPrimitiveComponent* P = D.C.Get())
 			P->SetCollisionEnabled(bOn ? ECollisionEnabled::NoCollision : ECollisionEnabled::Type(D.Was));
 		for (const auto& C : G.News) if (USceneComponent* N = C.Get()) N->SetHiddenInGame(!bOn);
+		for (const FGroup::FDrop& D : G.Solids) if (UPrimitiveComponent* P = D.C.Get())
+			P->SetCollisionEnabled(bOn ? ECollisionEnabled::Type(D.Was) : ECollisionEnabled::NoCollision);
 		SetRects(G.OldRects, !bOn);
 		SetRects(G.NewRects, bOn);
 		for (const FGroup::FSurf& S : G.Surfs) if (UPrimitiveComponent* P = S.C.Get()) P->SetMaterial(S.Slot, bOn ? S.Now.Get() : S.Was.Get());
