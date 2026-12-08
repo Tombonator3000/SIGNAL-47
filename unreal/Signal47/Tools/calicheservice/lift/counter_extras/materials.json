@@ -1,0 +1,32 @@
+[
+  {
+    "name": "M_CalicheLift_CounterExtras",
+    "base_color_linear": [1, 1, 1, 1],
+    "roughness": 1.0,
+    "metallic": 1.0,
+    "specular": 0.5,
+    "normal_strength": 1.0,
+    "textures": {
+      "base_color": "T_CalicheLift_CounterExtras_BC.png",
+      "normal": "T_CalicheLift_CounterExtras_N_DX.png",
+      "roughness": "T_CalicheLift_CounterExtras_R.png",
+      "metallic": "T_CalicheLift_CounterExtras_M.png"
+    },
+    "note": "D324 1986 counter props, prize wheel stand/token, and waste sack/paper bag atlas (DirectX normal _N_DX, metallic/roughness linear)."
+  },
+  {
+    "name": "M_CalicheLift_ShellExtras",
+    "base_color_linear": [1, 1, 1, 1],
+    "roughness": 1.0,
+    "metallic": 1.0,
+    "specular": 0.5,
+    "normal_strength": 1.0,
+    "textures": {
+      "base_color": "T_CalicheLift_ShellExtras_BC.png",
+      "normal": "T_CalicheLift_ShellExtras_N_DX.png",
+      "roughness": "T_CalicheLift_ShellExtras_R.png",
+      "metallic": "T_CalicheLift_ShellExtras_M.png"
+    },
+    "note": "D324 architectural shell extras (ceiling aluminum T-bars, perimeter cove plinth, east wall transom window band)."
+  }
+]
