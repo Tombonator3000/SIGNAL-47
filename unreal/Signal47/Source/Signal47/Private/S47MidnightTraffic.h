@@ -103,6 +103,12 @@ public:
 	TFunction<void(const FVector2D&,const FVector2D&)> OnHeadlights;
 	// Review 8 Dec: a traffic car's body (moving or parked) is in this stretch of a pump lane: the fleet car waits for it.
 	bool InLane(double LaneX,double Z0,double Z1) const;
+	// S3 Odd (S47MidnightOdd): a guest's car (Model: an index in the model table, the pink convertible) drives in to a free pump and
+	// stays parked, nobody handed to the station, until GuestLeave. The id, or INDEX_NONE (the switch off, no mesh, no free pump, a hunt).
+	int32 GuestArrive(int32 Model);
+	bool GuestParked(int32 Id,int32& OutPump) const; // parked (1 road side, 2 shop side)
+	void GuestLeave(int32 Id);
+	bool GuestGone(int32 Id) const;
 
 private:
 	friend class FS47MidnightTrafficCar;
