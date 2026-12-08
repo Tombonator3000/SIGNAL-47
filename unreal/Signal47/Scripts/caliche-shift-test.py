@@ -79,6 +79,10 @@ ROUTES = {
     # 8 Dec: hiding rooms (s47.caliche.HideRooms), night 1 hunt, clerk crouched in washroom 1.
     "hide-latched": (1, ["HideTest", "HideLatch"], "S47 Midnight hide PASS: latched washroom held"),
     "hide-found": (1, ["HideTest"], "S47 Midnight hide PASS: unlatched washroom opened and clerk found"),
+    # TAKE-FX (s47.caliche.TakeFx): the hide-found route goes on: the find's grab (brownout, strobe, the craft's beam through the ceiling,
+    # a picture at its pillar), then the clerk struck down and the taking to its white (pictures at its peak and in the white); the
+    # stages and their times, the white, the closing sheet held to the cut and the craft rig shown are checked.
+    "take-fx": (1, ["HideTest", "TakeFxTest"], "S47 Midnight take fx PASS:"),
     # S5 Restless (8 Dec, s47.caliche.Restless): night 2, the clerk in the receiving area; the first local left waiting rings, takes a unit off a section and walks out.
     "restless": (2, ["RestlessTest"], "S47 Midnight restless PASS:"),
     # Review 8 Dec: three older hunt routes with HideRooms left at its default 1 (they hold it at 0 otherwise).

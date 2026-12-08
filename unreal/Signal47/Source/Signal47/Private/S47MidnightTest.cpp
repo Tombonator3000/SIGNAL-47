@@ -1241,6 +1241,12 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// BINPILE: a thrown body stays in the yard bin (its lid, the review, the closing sheet); the routes written before it hold it at 0,
 		// its own route and night-all (as the game ships) at 1.
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.BinPile"))) Switch->Set(BinPileProof || NightAllProof ? 1 : 0);
+		// TAKE-FX (s47.caliche.TakeFx): the taking's light holds the closing sheet up to 5.1 s and the clerk still while it runs; the routes
+		// written before it hold it at 0, its own route and night-all (as the game ships) at 1.
+		{
+			static const bool TakeFxProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTakeFxTest"));
+			if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.TakeFx"))) Switch->Set(TakeFxProof || NightAllProof ? 1 : 0);
+		}
 		// S1 TrueForm (s47.caliche.TrueForm) turns refused copies from night 5 and walks the hunt in at the door; the routes written before
 		// it were measured on D317's walk-out and pavement hunter, so only its own route keeps it on. Set before the shift is built.
 		// S6 Glimpses' routes also keep TrueForm on (the glimpse names the hunter).

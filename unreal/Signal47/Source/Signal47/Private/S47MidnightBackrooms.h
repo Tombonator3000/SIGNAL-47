@@ -90,6 +90,17 @@ public:
 	// The hunter forces a latch: it is gone either way; the door opens unless someone stands in its swing. True if it opened.
 	bool BreakLatch(int32 Index,const FVector2D& Clerk);
 	bool IsOpen(int32 Index) const { return Index>=0 && Index<DoorCount && (OpenDoors&(1<<Index))!=0; }
+	// TAKE-FX (S47MidnightTakeFx.h, s47.caliche.TakeFx): the taking's hold on the back rooms' own light, inert until asked. K under 1: every
+	// back-room lamp (hall, stockroom, parts room, closet, both washrooms, receiving) at that share of its own intensity, the tube glass dead
+	// under .2; bBattery: the emergency heads on as in a power cut. TakeLights(1,false) gives each lamp back what it had (unless something
+	// else changed it since), the glass to ApplyLights and the heads to the mains. Stop gives everything back first.
+	void TakeLights(double K,bool bBattery);
+	bool TakeLightsHeld() const { return bTakeHeld; }
+	// The back-room lamp nearest AtUE (UE cm): its world place; false with none.
+	bool TakeTubeNear(const FVector& AtUE,FVector& OutUE) const;
+	// Small loose dressing within RadiusCm of AtUE (visible movable meshes no bigger than MaxRadiusCm, between the floor and two metres
+	// over it; never a door, a jamb, a fixture, a lamp, a switch, an emergency unit or a shelf the closet swaps), nearest first.
+	void TakeLoose(const FVector& AtUE,double RadiusCm,double MaxRadiusCm,int32 Max,TArray<TWeakObjectPtr<UStaticMeshComponent>>& Out) const;
 
 private:
 	void DoorState(int32 Index,bool Open);
@@ -189,5 +200,9 @@ private:
 	TWeakObjectPtr<UStaticMeshComponent> RackMop; // MODELS5 review: the hung mop in every mode
 	bool bRackMopTaken=false;
 	void StepJanitor();
+	// TAKE-FX: the lamps the taking holds (their own intensity, and what it last set), the battery heads and the dead glass
+	struct FTakeLamp { TWeakObjectPtr<ULocalLightComponent> Lamp; float Was=0.f, Set=0.f; };
+	TArray<FTakeLamp> TakeLamps;
+	bool bTakeHeld=false, bTakeBattery=false, bTakeDead=false;
 	UStaticMeshComponent* JanitorModel(const TCHAR* Mesh,const FVector& Three,double Yaw);
 };
