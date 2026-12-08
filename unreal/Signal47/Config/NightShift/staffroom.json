@@ -175,8 +175,8 @@
    "src": "Hide rules: the hunter tries a door, listens, moves on: S47MidnightHide.h:8-20"}
  ],
  "views": {
-  "window": "Through the wire glass: the rear yard, two drums, the cone of the receiving lamp on the ramp. Past it the desert goes on in the dark the way it does.",
-  "window_late": "Through the wire glass: the rear yard and the receiving lamp. Something has moved one of the drums. Past the light, nothing you can name.",
+  "window": "Through the wire glass: the rear yard, the ramp, the cone of the receiving lamp. Past it the desert goes on in the dark the way it does.",
+  "window_late": "Through the wire glass: the rear yard and the receiving lamp. At the edge of the light the dust is scuffed in a ring, as if somebody stood there turning. Past it, nothing you can name.",
   "locker_in": "You fold yourself into the end locker and pull the door to. The slits are at chin height. It smells of oil and somebody else's jacket.",
   "locker_out": "You push the locker door open and step out."
  }

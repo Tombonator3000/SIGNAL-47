@@ -946,7 +946,8 @@ void S47MidnightStaffRoom::SelfTest(TFunctionRef<void(bool, const FString&)> Che
 		Anchor(Name, Stand, Aim);
 		const FString Key = Name.ToString();
 		if (Key == TEXT("StaffWindowOutside")) { if (Stand.X >= WallOut - 1.) Bad = Key; continue; }
-		const bool bInside = Key == TEXT("StaffLockerInside");
+		// (inside the locker, the two seats and the lamp over the table are places, not stands)
+		const bool bInside = Key == TEXT("StaffLockerInside") || Key == TEXT("StaffReliefChair") || Key == TEXT("StaffWindowChair") || Key == TEXT("StaffLamp");
 		const FVector2D S(Stand.X, Stand.Z);
 		bool bClear = InRoom(S);
 		for (const FS47Rect& R : Blocked) bClear &= bInside || S.X < R.MinX - .2 || S.X > R.MaxX + .2 || S.Y < R.MinZ - .2 || S.Y > R.MaxZ + .2;
