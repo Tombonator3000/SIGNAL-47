@@ -33,7 +33,11 @@ namespace
 	constexpr double ShopFloor=5.446;
 	const FVector2D GasDoor(7983.075,2067.20), Driver(7981.10,2068.88), ClerkTill(7981.10,2071.46);
 	const FVector2D StockShelf(7976.95,2071.92), Fridge(7976.90,2076.40);
-	const FVector Counter(7981.23,6.405,2069.93);
+	const FVector OldCounter(7981.23,6.405,2069.93);
+	// ONE-STATION-20261208 (F10): on the modelled counter's top (counter.json top_y 6.3955) wherever the look layer draws it; the old top as before
+	FVector CounterAt(const US47Main* Game) { return S47OneStation::LookDrawn(Game) ? FVector(OldCounter.X,6.3955,OldCounter.Z) : OldCounter; }
+	// the patron at the cooler faces it (west), not the SARO rack (north) a step behind him, wherever the rack stands there
+	double PatronHeading() { return S47OneStation::ShelfShiftX() > 0. ? 180. : 90.; }
 	const TCHAR* CassetteShell=TEXT("/Game/Free/Town/gas_station/Materials/M_Black");
 	const TCHAR* CreamPaper=TEXT("/Game/ArchiveProps/Materials/M_ArchiveProps_Paper");
 	const TCHAR* CoffeeCup=TEXT("/Game/Free/Office/retro_office_props/StaticMeshes/retro_office_props_Cup");
@@ -175,7 +179,7 @@ namespace
 			{
 				StepClerk(Step);
 				DrawPerson(Clerk,ClerkAt,ClerkHeading,Visit==EVisit::Coming);
-				if(Patron.Root.IsValid()) DrawPerson(Patron,Fridge,90.,false);
+				if(Patron.Root.IsValid()) DrawPerson(Patron,Fridge,PatronHeading(),false);
 			}
 			UpdateView();
 			if(FParse::Param(FCommandLine::Get(),TEXT("S47BroadcastErrandLog")) && Now>=NextLog)
@@ -254,7 +258,7 @@ namespace
 		bool AtTill() const
 		{
 			if(Zone!=2 || Feet().Y>=2069.75 || Range(Driver)>=1.35) return false;
-			const FVector Target=Visit==EVisit::Paid ? Counter : FVector(ClerkTill.X,ShopFloor+1.48,ClerkTill.Y);
+			const FVector Target=Visit==EVisit::Paid ? CounterAt(US47Main::Get(Walker.Get())) : FVector(ClerkTill.X,ShopFloor+1.48,ClerkTill.Y);
 			return FVector::DotProduct((Target-EyePosition()).GetSafeNormal(),LookDirection())>.62;
 		}
 		void ChangeZone(int32 Next)
@@ -434,7 +438,7 @@ namespace
 					Walker->Web->CollidersMutable(TEXT("road")).Add({Air.X-.82,Air.X+.82,Air.Y-1.76,Air.Y+1.76,TEXT("broadcast:parked-jeep")});
 				}
 			}
-			else if(Variant==1) Person(Patron,TEXT("patron"),Fridge,90.);
+			else if(Variant==1) Person(Patron,TEXT("patron"),Fridge,PatronHeading());
 			auto* Lamp=Part<UPointLightComponent>();
 			Lamp->SetWorldLocation(S47Three::ToUE(7981.1,ShopFloor+2.52,2069.85));
 			Lamp->SetIntensityUnits(ELightUnits::Lumens); Lamp->SetIntensity(210.f); Lamp->SetAttenuationRadius(420.f);
@@ -474,6 +478,7 @@ namespace
 		}
 		void PutGoodsOnCounter()
 		{
+			const FVector Counter=CounterAt(US47Main::Get(Walker.Get()));
 			auto Pack=[&](const FString& Path,const FVector& At,const FVector& Size,const TCHAR* Finish=nullptr)
 			{
 				if(auto* Piece=Prop(Path,At,Size,Finish)) Parcel.Add(Piece);

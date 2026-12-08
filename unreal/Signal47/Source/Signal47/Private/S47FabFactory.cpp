@@ -844,6 +844,17 @@ namespace S47FabFactory
   return true;
  }
 
+ // ONE-STATION-20261208 (S47OneStation's self-test): the walk boxes as BuildTown makes them
+ void ForEachTownBlock(TFunctionRef<void(const TCHAR* Id, double MinX, double MaxX, double MinZ, double MaxZ)> Visit)
+ {
+  for (const S47FabFactoryLocal::FTownPiece& P : S47FabFactoryLocal::TownPieces)
+  {
+   if (P.HalfX <= 0) continue;
+   double PX = P.X, PZ = P.Z;
+   S47OneStation::RearSpot(P.Id, PX, PZ);
+   Visit(P.Id, PX - P.HalfX, PX + P.HalfX, PZ - P.HalfZ, PZ + P.HalfZ);
+  }
+ }
  bool SelfTest(TArray<FString>& Lines)
  {
   // The tables: every garage piece inside the garage, off the roll-up door's opening and the partition's doorways; drums on distinct dishes.

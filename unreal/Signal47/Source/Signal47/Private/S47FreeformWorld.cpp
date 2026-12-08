@@ -8,6 +8,7 @@
 #include "S47HudGauges.h"
 #include "S47FabFactory.h"
 #include "S47OneStation.h"
+#include "S47CalicheLift.h"
 #include "S47SaroBatchB.h"
 #include "S47Openings.h"
 #include "S47PhotoOwn.h"
@@ -394,7 +395,9 @@ FVector FS47FreeformWorld::ShopPoint() const
  // (ONE-STATION: 7980.90 to 7981.37 is clear between the pad and the reader; the terminal stands from about 7981.95)
  return ShopClearOfTill?FVector(7981.135,6.506,2070.1):FVector(7981.8,6.506,2070.1);
 }
-FVector FS47FreeformWorld::ParcelShopPoint() const{return ShopClearOfTill?FVector(7980.6,5.606,2069.5):FVector(7982.4,6.556,2070.1);}
+// (ONE-STATION: on the counter's long run by its corner, x 7979.22 to 7980.01, past the pistol tray and short of the PAY HERE card's clear
+// patch from z 2072.75: the text says it is on the shop counter, and it is)
+FVector FS47FreeformWorld::ParcelShopPoint() const{return ShopClearOfTill?FVector(7979.615,6.556,2070.70):FVector(7982.4,6.556,2070.1);}
 bool FS47FreeformWorld::InsideShop() const
 {
  if(!Ready()||!M->World||M->World->bDriving)return false;
@@ -2246,6 +2249,8 @@ void FS47FreeformWorld::Step(double Dt)
   UE_LOG(LogTemp,Display,TEXT("S47: transfer switch: generator %s"),bGenerator?TEXT("started"):TEXT("dry"));
  }
  if(Carry)Carry->Step(Dt,Payload,Item,Payload==1?ParcelShopPoint():Payload==3?TruckPoint():Dropped);
+ // ONE-STATION-20261208: the modelled REGULAR pump's stowed hose and nozzle on the truck's side hide while it fills (as the Night Shift's car)
+ if(!bTripoPump){static int32 LastFilling=0;const int32 Filling=bPumping?(TruckPoint().X>PumpPoint().X?1:-1):0;if(Filling!=LastFilling){LastFilling=Filling;S47CalicheLift::SetPumpFilling(Filling);}}
  const double Now=M->Freeform->Clock();if(LastClock<0)LastClock=Now;
  const double WorldDelta=FMath::Max(0.,Now-LastClock);
  if(M->Freeform->Held()||WorldDelta>3.){AdvanceUnobservedTo(Now);Apply();StepGeneratorSound(Dt);StepGeneratorShow(Dt);return;} // D45-20261110: a jump that drained the tank fades the loop

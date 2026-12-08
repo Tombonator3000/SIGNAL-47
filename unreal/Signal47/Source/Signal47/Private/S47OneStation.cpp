@@ -5,7 +5,11 @@
 #include "Components/TextRenderComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "UObject/StrongObjectPtr.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
@@ -13,6 +17,7 @@
 #include "S47BroadcastErrand.h"
 #include "S47CalicheLift.h"
 #include "S47DevWaves.h"
+#include "S47Drive.h"
 #include "S47FabFactory.h"
 #include "S47Main.h"
 #include "S47MidnightLink.h"
@@ -22,6 +27,7 @@
 #include "S47StationInsects.h"
 #include "S47Three.h"
 #include "S47Web.h"
+#include "S47World.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47OneStation, Log, All);
 
@@ -40,8 +46,10 @@ namespace S47OneStationLocal
 		TEXT("ONE-STATION: 1 the SARO FIELD SUPPLIES rack 1.59 m east along the shop's north wall, off the workshop doorway (its Freeform use the same), and the same rack as static dressing in the other modes; 0 in front of the doorway in Freeform only, as before. Freeform reads it when its parts are built."));
 	TAutoConsoleVariable<int32> CvInsects(TEXT("s47.look.OneStation.Insects"), 1,
 		TEXT("ONE-STATION: 1 the moths under the canopy in every mode; 0 Freeform's play only, as before. Live."));
+	TAutoConsoleVariable<int32> CvTown(TEXT("s47.look.OneStation.Town"), 1,
+		TEXT("ONE-STATION: 1 the town's FAB pieces (the bay's tyres and drums, the rear yard's, the sheriff's and the radio station's backs) and their walk blocks in every mode; 0 Freeform only, as before. Live."));
 	TAutoConsoleVariable<int32> CvRegular(TEXT("s47.look.GasModels.RegularPump"), 1,
-		TEXT("ONE-STATION (Tom's choice, not decided): 1 the modelled REGULAR pump (pump_island.json) in every mode; 0 Tom's Tripo pump in every mode. Read only with s47.look.OneStation 1 (0: Freeform the Tripo pump, the other modes the modelled one, as before); Freeform reads it when its parts are built, the other modes when the back rooms open."));
+		TEXT("ONE-STATION (Tom's choice 8 Dec: 1): 1 the modelled REGULAR pump (pump_island.json) in every mode; 0 Tom's Tripo pump in every mode. Read only with s47.look.OneStation 1 (0: Freeform the Tripo pump, the other modes the modelled one, as before); Freeform reads it when its parts are built, the other modes when the back rooms open."));
 
 	IConsoleVariable* Switch(S47OneStation::EPart P)
 	{
@@ -52,6 +60,7 @@ namespace S47OneStationLocal
 		case S47OneStation::EPart::Rear: return CvRear.AsVariable();
 		case S47OneStation::EPart::Shelf: return CvShelf.AsVariable();
 		case S47OneStation::EPart::Insects: return CvInsects.AsVariable();
+		case S47OneStation::EPart::Town: return CvTown.AsVariable();
 		case S47OneStation::EPart::Count: return nullptr;
 		}
 		return nullptr;
@@ -71,8 +80,15 @@ namespace S47OneStationLocal
 		TWeakObjectPtr<AS47Web> Web;
 		TArray<TPair<TWeakObjectPtr<USceneComponent>, bool>> Parts;
 		int8 Vis = -1;
+		bool bGoods = false;
 		double TriedAt = -1e9;
+		// the truck's obstacles for the yard bin and the air intake (as their walk blocks), added once to the road's leg (others keep
+		// places by index, as S47FabFactory's), sent far away while the fixtures are down
+		FS47Obstacle Obst[2];
+		int32 ObstIndex[2] = { INDEX_NONE, INDEX_NONE };
+		const IS47DriveArea* DriveFor = nullptr;
 	};
+	const TCHAR* const ObstIds[2] = { TEXT("midnight:yard-bin"), TEXT("midnight:shop-air-intake") };
 	// -S47OneStationCheck: one check per mode, once the station has stood still a while
 	struct FCheck
 	{
@@ -91,8 +107,17 @@ namespace S47OneStationLocal
 	struct FPump
 	{
 		TWeakObjectPtr<UStaticMeshComponent> Station, Model;
-		TWeakObjectPtr<UStaticMesh> Was, Trim;
-		TArray<TWeakObjectPtr<UMaterialInterface>> WasMats;
+		// held strongly, as FS47FreeformWorld's PreviousStation: the station's own mesh and materials come back whole
+		TStrongObjectPtr<UStaticMesh> Was, Trim;
+		TArray<TStrongObjectPtr<UMaterialInterface>> WasMats;
+		bool bGiveBack = false; // the Tripo pump is gone, the station still wears another room's mesh: give its own back when it shows the trim
+	};
+	// .Rear: S47Fab1123B's rusty wheel (fab1123b_town.json, x 7970.8 z 2073.8) inside the stock room since the back rooms: out in the yard
+	struct FWheel
+	{
+		TWeakObjectPtr<UStaticMeshComponent> C;
+		FVector Was = FVector::ZeroVector;
+		bool bMoved = false;
 	};
 	struct FState
 	{
@@ -100,14 +125,37 @@ namespace S47OneStationLocal
 		FCheck Chk;
 		FRack Rack;
 		FPump Pump;
+		FWheel Wheel;
 	};
-	FState& State() { static FState S; return S; }
+}
+// F4 (review): owned by US47Main (M->OneStation), so it goes with the game, before the statics its Night Shift station's parts unhook from
+struct FS47OneStationState { S47OneStationLocal::FState S; };
+namespace S47OneStationLocal
+{
+	FState& State(US47Main* M)
+	{
+		if (!M->OneStation) M->OneStation = MakeShared<FS47OneStationState>();
+		return M->OneStation->S;
+	}
 
 	bool InTown(const AS47Web* W) { return W && (W->Area() == TEXT("diner") || W->Area() == TEXT("road")); }
+	const FVector2D ShopMiddle(7978.0, 2072.0);
+	constexpr double SeenFrom = 60.0;
 
-	void Release(FFixtures& F, const TCHAR* Why)
+	void SetObstacles(US47Main* M, FFixtures& F, bool bOn)
+	{
+		IS47DriveArea* Area = M && M->World ? M->World->LegArea(TEXT("road")) : nullptr;
+		if (!Area) return;
+		FS47Obstacle Far; Far.X = Far.Z = 1e9; Far.MinX = Far.MaxX = Far.MinZ = Far.MaxZ = 1e9;
+		if (Area != F.DriveFor) { for (int32& I : F.ObstIndex) I = Area->Obstacles.Add(Far); F.DriveFor = Area; }
+		for (int32 I = 0; I < 2; ++I)
+			if (Area->Obstacles.IsValidIndex(F.ObstIndex[I])) Area->Obstacles[F.ObstIndex[I]] = bOn && F.Obst[I].MaxX > F.Obst[I].MinX ? F.Obst[I] : Far;
+	}
+
+	void Release(US47Main* M, FFixtures& F, const TCHAR* Why)
 	{
 		if (!F.Station) return;
+		SetObstacles(M, F, false);
 		const int32 N = F.Parts.Num();
 		if (F.Web.IsValid()) F.Station->Undress();
 		else S47CalicheLift::SetGoodsCovered(false); // (a world gone took its parts with it)
@@ -119,29 +167,39 @@ namespace S47OneStationLocal
 
 	void StepFixtures(US47Main* M, UStaticMeshComponent* Station)
 	{
-		FFixtures& F = State().Fix;
+		FFixtures& F = State(M).Fix;
 		AS47Web* W = M->Web.Get();
-		if (F.Station && F.Web.Get() != W) { F.Web.Reset(); Release(F, TEXT("a new world")); }
-		if (!S47OneStation::Wants(S47OneStation::EPart::Fixtures)) { Release(F, TEXT("s47.look.OneStation.Fixtures 0")); return; }
-		if (M->Midnight.IsValid()) { Release(F, TEXT("the Night Shift builds its own")); return; }
+		if (F.Station && F.Web.Get() != W) { F.Web.Reset(); F.DriveFor = nullptr; Release(M, F, TEXT("a new world")); }
+		if (!S47OneStation::Wants(S47OneStation::EPart::Fixtures)) { Release(M, F, TEXT("s47.look.OneStation.Fixtures 0")); return; }
+		if (M->Midnight.IsValid()) { Release(M, F, TEXT("the Night Shift builds its own")); return; }
+		// the goods as units only on the stripped station (the plain one has them baked): built again when the back rooms change it
+		const bool bGoods = Station && Station->GetStaticMesh() && Station->GetStaticMesh()->GetName().EndsWith(TEXT("_Lift"));
+		if (F.Station && F.bGoods != bGoods) { Release(M, F, bGoods ? TEXT("the stripped station: again with the goods as units") : TEXT("the plain station: again without the goods as units")); F.TriedAt = -1e9; }
 		if (!F.Station)
 		{
-			// built where the town is drawn (the ground under the yard bin and the air intake is found then), at most every 5 s
+			// built where the town is drawn and the shop can be seen (the ground under the yard bin and the air intake is found then), at
+			// most every 5 s
 			const double Now = FPlatformTime::Seconds();
-			if (!Station || !W || !M->Player || !InTown(W) || Now - F.TriedAt < 5.0) return;
+			if (!Station || !W || !M->Player || !InTown(W) || !S47OneStation::ShopSeen(M) || Now - F.TriedAt < 5.0) return;
 			F.TriedAt = Now;
-			TArray<USceneComponent*> Before;
-			W->GetComponents<USceneComponent>(Before);
-			const TSet<USceneComponent*> Had(Before);
+			// (F8: what Dress made is the tail of the web's instance components: every part goes through FState's Component<>, which adds it)
+			const int32 Had = W->GetInstanceComponents().Num();
 			F.Station = MakeUnique<FS47MidnightStation>(M);
-			F.Station->Dress();
+			F.Station->Dress(bGoods);
 			if (!F.Station->Dressed()) { F.Station.Reset(); return; }
 			F.Web = W;
-			TArray<USceneComponent*> After;
-			W->GetComponents<USceneComponent>(After);
-			for (USceneComponent* C : After) if (C && !Had.Contains(C)) F.Parts.Emplace(C, C->GetVisibleFlag());
-			UE_LOG(LogS47OneStation, Display, TEXT("S47: one station: the Night Shift's fixtures as static dressing in %s: %d parts (s47.look.OneStation.Fixtures)"),
-				*S47OneStation::ModeName(M), F.Parts.Num());
+			F.bGoods = bGoods;
+			const TArray<UActorComponent*>& Now2 = W->GetInstanceComponents();
+			for (int32 I = Had; I < Now2.Num(); ++I) if (USceneComponent* C = Cast<USceneComponent>(Now2[I])) F.Parts.Emplace(C, C->GetVisibleFlag());
+			// the truck: the yard bin and the air intake as their walk blocks
+			for (int32 I = 0; I < 2; ++I)
+			{
+				F.Obst[I] = FS47Obstacle::Box(0, 0, 0, 0);
+				for (const FS47Rect& R : W->CollidersMutable(TEXT("road"))) if (R.Id == ObstIds[I]) F.Obst[I] = FS47Obstacle::Box(R.MinX, R.MaxX, R.MinZ, R.MaxZ);
+			}
+			SetObstacles(M, F, true);
+			UE_LOG(LogS47OneStation, Display, TEXT("S47: one station: the Night Shift's fixtures as static dressing in %s: %d parts, goods as units %s (s47.look.OneStation.Fixtures)"),
+				*S47OneStation::ModeName(M), F.Parts.Num(), bGoods ? TEXT("yes") : TEXT("no (the plain station's own)"));
 		}
 		// the parts follow the station's own visibility (the web's areas), each as it was built (a unit past the count stays hidden)
 		const bool bVis = Station && Station->IsVisible();
@@ -169,7 +227,9 @@ namespace S47OneStationLocal
 	constexpr double RearWall = 7965.60, RoomsSouth = 2065.975, RoomsNorth = 2088.025, LandingSouth = 2074.90, PieceHalf = .34;
 	// .Shelf: the rack (2.68 m wide, centred x 7975.85 against the north wall z 2077.49) and the workshop doorway (x 7975.45 +- .5: the
 	// hunt's way through at 7975.45, the emergency lamp over it at 7975.47), the Night Shift's prize wheel on the wall at x 7979.2
-	constexpr double RackX = 7975.85, RackHalf = 1.34, DoorX = 7975.45, DoorHalf = .50, WheelX = 7979.20, WheelHalf = .30;
+	constexpr double RackX = 7975.85, RackHalf = 1.34, DoorX = 7975.45, DoorHalf = .50, WheelX = 7979.20, WheelHalf = .55;
+	// the rack's front: the decks (z 2077.24, .46 deep) and the deepest supply (.28) at 2076.99; figures keep 0.45 m off it
+	constexpr double RackFront = 2076.99, RackWall = 2077.50, Keep = .45;
 
 	UStaticMeshComponent* RackBox(AS47Web* W, const FVector& At, const FVector& Size, uint32 Colour)
 	{
@@ -205,13 +265,13 @@ namespace S47OneStationLocal
 	// the same rack as Freeform's (S47FreeformWorld Build), moved as there, without its use
 	void StepRack(US47Main* M, UStaticMeshComponent* Station)
 	{
-		FRack& R = State().Rack;
+		FRack& R = State(M).Rack;
 		AS47Web* W = M->Web.Get();
 		if (R.Web.Get() != W) { R.Parts.Reset(); R.Vis = -1; R.Web.Reset(); }
 		if (M->IsFreeform() || !S47OneStation::Wants(S47OneStation::EPart::Shelf)) { if (!R.Parts.IsEmpty()) ReleaseRack(R); return; }
 		if (R.Parts.IsEmpty())
 		{
-			if (!Station || !W || !InTown(W)) return;
+			if (!Station || !W || !InTown(W) || !S47OneStation::ShopSeen(M)) return;
 			const double DX = S47OneStation::ShelfShiftX();
 			R.Web = W;
 			auto Add = [&R](USceneComponent* C) { if (C) R.Parts.Add(C); };
@@ -240,28 +300,36 @@ namespace S47OneStationLocal
 	const TCHAR* TripoPath = TEXT("/Game/Licensed/TripoPump/caliche_regular_pump/SM_Tripo_CalicheRegularPump.SM_Tripo_CalicheRegularPump");
 	const TCHAR* PlainStation = TEXT("gas_station_Station");
 
+	// the Tripo pump goes at once; the station gets its own mesh back now if it shows our trim, else (the back rooms hold it on their own
+	// _NoRegularPump mesh) as soon as they give the trim back (StepPump): never left trimmed without the Tripo pump
 	void TakeTripo(FPump& P, const TCHAR* Why)
 	{
+		if (UStaticMeshComponent* C = P.Model.Get()) C->DestroyComponent();
+		P.Model.Reset();
 		UStaticMeshComponent* St = P.Station.Get();
-		// only while the station still wears our trim (the back rooms put it back when they close): else wait for it
-		if (St && P.Trim.IsValid() && St->GetStaticMesh() != P.Trim.Get()) return;
+		if (St && P.Trim.IsValid() && St->GetStaticMesh() != P.Trim.Get())
+		{
+			if (!P.bGiveBack) UE_LOG(LogS47OneStation, Display, TEXT("S47: one station: the Tripo REGULAR pump taken away (%s); the station's own mesh back when the back rooms give the trim back"), Why);
+			P.bGiveBack = true;
+			return;
+		}
 		if (St && P.Was.IsValid())
 		{
 			St->SetStaticMesh(P.Was.Get());
 			for (int32 I = 0; I < P.WasMats.Num(); ++I) St->SetMaterial(I, P.WasMats[I].Get());
 		}
-		if (UStaticMeshComponent* C = P.Model.Get()) C->DestroyComponent();
-		const bool bHad = P.Station.IsValid() || P.Model.IsValid();
+		const bool bHad = P.Station.IsValid();
 		P = FPump();
 		if (bHad) UE_LOG(LogS47OneStation, Display, TEXT("S47: one station: the Tripo REGULAR pump taken away, the station's own back: %s"), Why);
 	}
 	// the plain station only (a station the back rooms hold is theirs until they close)
 	void StandTripo(US47Main* M)
 	{
-		FPump& P = State().Pump;
-		AS47Web* W = M ? M->Web.Get() : nullptr;
+		if (!M) return;
+		FPump& P = State(M).Pump;
+		AS47Web* W = M->Web.Get();
 		UStaticMeshComponent* St = AS47Props::PlacedMesh(StationId);
-		if (!W || !St || P.Model.IsValid() || !St->GetStaticMesh() || St->GetStaticMesh()->GetName() != PlainStation) return;
+		if (!W || !St || P.Model.IsValid() || P.bGiveBack || !St->GetStaticMesh() || St->GetStaticMesh()->GetName() != PlainStation) return;
 		UStaticMesh* Trim = LoadObject<UStaticMesh>(nullptr, TrimPath);
 		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TripoPath);
 		if (!Trim || !Mesh) return;
@@ -274,7 +342,7 @@ namespace S47OneStationLocal
 			Mapping.Add(Source);
 		}
 		P = FPump();
-		P.Station = St; P.Was = Was; P.Trim = Trim;
+		P.Station = St; P.Was.Reset(Was); P.Trim.Reset(Trim);
 		for (int32 I = 0; I < St->GetNumMaterials(); ++I) P.WasMats.Emplace(St->GetMaterial(I));
 		TArray<UMaterialInterface*> Mats;
 		for (const int32 Source : Mapping) Mats.Add(St->GetMaterial(Source));
@@ -299,13 +367,37 @@ namespace S47OneStationLocal
 	}
 	void StepPump(US47Main* M)
 	{
-		FPump& P = State().Pump;
+		FPump& P = State(M).Pump;
 		if (P.Station.IsValid() && P.Station->GetWorld() != (M->Web ? M->Web->GetWorld() : nullptr)) P = FPump();
+		if (P.bGiveBack) { TakeTripo(P, TEXT("the back rooms gave the trim back")); if (P.bGiveBack) return; }
 		const bool bWant = !M->IsFreeform() && S47OneStation::TripoFor(S47OneStation::RegularPump(), false);
 		if (!bWant) { if (P.Model.IsValid()) TakeTripo(P, M->IsFreeform() ? TEXT("Freeform stands its own") : TEXT("s47.look.GasModels.RegularPump 1")); return; }
 		if (InTown(M->Web.Get())) StandTripo(M);
 		// the model follows the station's visibility (the web's areas)
 		if (UStaticMeshComponent* C = P.Model.Get()) if (const UStaticMeshComponent* St = P.Station.Get(); St && C->GetVisibleFlag() != St->IsVisible()) C->SetVisibility(St->IsVisible());
+	}
+
+	// F10: the rusty wheel (no walk block of its own) beside the cone in the rear yard, set on the ground found there
+	const FVector2D WheelYard(7963.95, 2072.30);
+	void StepWheel(US47Main* M)
+	{
+		FWheel& Wh = State(M).Wheel;
+		UStaticMeshComponent* C = Wh.C.Get();
+		if (!C) { Wh = FWheel(); C = AS47Props::PlacedMesh(TEXT("fab1123bGasBackWheel")); if (!C) return; Wh.C = C; Wh.Was = C->GetComponentLocation(); }
+		const bool bWant = S47OneStation::Wants(S47OneStation::EPart::Rear);
+		if (bWant == Wh.bMoved) return;
+		Wh.bMoved = bWant;
+		if (!bWant) { C->SetWorldLocation(Wh.Was); return; }
+		FVector To = S47Three::ToUE(WheelYard.X, Wh.Was.Z / 100., WheelYard.Y);
+		FHitResult Hit;
+		FCollisionQueryParams Q(TEXT("OneStationWheel"), false);
+		Q.AddIgnoredComponent(C);
+		const FVector Top(To.X, To.Y, Wh.Was.Z + 300.), Bottom(To.X, To.Y, Wh.Was.Z - 300.);
+		if (UWorld* World = C->GetWorld(); World && World->LineTraceSingleByChannel(Hit, Top, Bottom, ECC_Visibility, Q))
+			To.Z = Hit.ImpactPoint.Z + (Wh.Was.Z - C->Bounds.GetBox().Min.Z); // (the wheel's own lift over its lowest point)
+		else To.Z = Wh.Was.Z;
+		C->SetWorldLocation(To);
+		UE_LOG(LogS47OneStation, Display, TEXT("S47: one station: the rusty wheel out of the stock room to the rear yard at (%.2f, %.2f) (s47.look.OneStation.Rear)"), WheelYard.X, WheelYard.Y);
 	}
 }
 namespace SOS = S47OneStationLocal;
@@ -361,11 +453,34 @@ bool S47OneStation::SelfTest(TArray<FString>& Lines)
 	bool bWereIn = true;
 	for (int32 I = 0; I < 5; ++I) bWereIn &= OldX[I] > SOS::RearWall && OldX[I] < 7972.975 && OldZ[I] > SOS::RoomsSouth && OldZ[I] < SOS::RoomsNorth;
 	Check(bRear && bWereIn, TEXT("the FAB drum, cartons, cone and two drums: their old spots inside the back hall and the parts room, the new ones in the rear yard clear of the wall, the landing and each other"));
-	// the rack: off the doorway with a hand's room, short of the prize wheel; at 0 exactly where it stood (over the doorway)
+	// the rack: off the doorway, short of the prize wheel's frame (1.10 m wide), its middle 0.45 m or more from the wheel's and the
+	// doorway's; at 0 exactly where it stood (over the doorway)
 	const double Lo = SOS::RackX + ShelfMoveX - SOS::RackHalf, Hi = SOS::RackX + ShelfMoveX + SOS::RackHalf;
-	Check(Lo >= SOS::DoorX + SOS::DoorHalf + .1 && Hi <= SOS::WheelX - SOS::WheelHalf && SOS::RackX - SOS::RackHalf < SOS::DoorX + SOS::DoorHalf,
-		FString::Printf(TEXT("the SARO rack moved %.2f m: x %.2f to %.2f, clear of the workshop doorway (to %.2f) and the prize wheel (from %.2f); before it covered the doorway"),
+	Check(Lo >= SOS::DoorX + SOS::DoorHalf - 1e-6 && Hi <= SOS::WheelX - SOS::WheelHalf && SOS::WheelX - Hi >= SOS::Keep && Lo - SOS::DoorX >= SOS::Keep
+		&& SOS::RackX - SOS::RackHalf < SOS::DoorX + SOS::DoorHalf,
+		FString::Printf(TEXT("the SARO rack moved %.2f m: x %.2f to %.2f, clear of the workshop doorway (to %.2f) and the prize wheel's frame (from %.2f); before it covered the doorway"),
 			ShelfMoveX, Lo, Hi, SOS::DoorX + SOS::DoorHalf, SOS::WheelX - SOS::WheelHalf));
+	// every Night Shift point (as the code uses it with .Shelf on) 0.45 m or more off the rack; before the nudge three were not
+	auto RackGap = [&](const FVector2D& P) { const double DX = FMath::Max3(Lo - P.X, P.X - Hi, 0.), DZ = FMath::Max(SOS::RackFront - P.Y, 0.); return P.Y > SOS::RackWall ? 1e9 : FMath::Sqrt(DX * DX + DZ * DZ); };
+	TArray<FString> Near;
+	if (Wants(EPart::Shelf))
+		FS47MidnightStation::ForEachPoint([&](const TCHAR* Name, const FVector2D& P) { if (RackGap(P) < SOS::Keep - 1e-6) Near.Add(FString::Printf(TEXT("%s (%.2f, %.2f) %.2f m"), Name, P.X, P.Y, RackGap(P))); });
+	const bool bWere = RackGap({ 7978.48, 2076.78 }) < SOS::Keep && RackGap({ 7978.60, 2076.98 }) < SOS::Keep && RackGap({ 7977.4, 2076.7 }) < SOS::Keep;
+	Check(Near.IsEmpty() && bWere, Wants(EPart::Shelf) ? (Near.IsEmpty() ? FString(TEXT("every Night Shift point 0.45 m or more off the SARO rack (the patrol, a seed and the token by the bin set back)"))
+		: TEXT("Night Shift points on the SARO rack: ") + FString::Join(Near, TEXT(", "))) : FString(TEXT("the SARO rack's clearance (s47.look.OneStation.Shelf 0: not drawn outside Freeform)")));
+	// .Town: every walk box of the town's FAB pieces 0.14 m (the hunter's clearance) clear of every Night Shift point
+	TArray<FString> In;
+	int32 Blocks = 0;
+	S47FabFactory::ForEachTownBlock([&](const TCHAR* Id, double MinX, double MaxX, double MinZ, double MaxZ)
+	{
+		++Blocks;
+		FS47MidnightStation::ForEachPoint([&](const TCHAR* Name, const FVector2D& P)
+		{
+			if (P.X > MinX - .14 && P.X < MaxX + .14 && P.Y > MinZ - .14 && P.Y < MaxZ + .14) In.Add(FString::Printf(TEXT("%s at (%.2f, %.2f) in %s"), Name, P.X, P.Y, Id));
+		});
+	});
+	Check(Blocks > 0 && In.IsEmpty(), In.IsEmpty() ? FString::Printf(TEXT("the town's FAB walk blocks (%d, the bay's tyres and drums among them) clear of every Night Shift mark, seed, patrol and customer point"), Blocks)
+		: TEXT("Night Shift points in the town's FAB walk blocks: ") + FString::Join(In, TEXT(", ")));
 	return bOk;
 }
 
@@ -373,7 +488,7 @@ bool S47OneStation::InsectsFor(bool bOne, bool bFreeform, bool bPlay) { return b
 
 bool S47OneStation::InsectsWanted(const US47Main* M)
 {
-	return M && InsectsFor(Wants(EPart::Insects), M->IsFreeform(), M->Mode == US47Main::EMode::Play);
+	return M && InsectsFor(Wants(EPart::Insects) && ShopSeen(M), M->IsFreeform(), M->Mode == US47Main::EMode::Play);
 }
 
 FString S47OneStation::ModeName(const US47Main* M)
@@ -388,7 +503,7 @@ FString S47OneStation::ModeName(const US47Main* M)
 void S47OneStation::BeforeRooms(US47Main* M, bool bNightShift)
 {
 	if (!M) return;
-	if (bNightShift) SOS::Release(SOS::State().Fix, TEXT("the Night Shift opens"));
+	if (bNightShift) SOS::Release(M, SOS::State(M).Fix, TEXT("the Night Shift opens"));
 	// the REGULAR pump's choice on the plain station before the rooms open it (they pick their own _NoRegularPump mesh from it)
 	if (!M->IsFreeform() && TripoFor(RegularPump(), false)) SOS::StandTripo(M);
 }
@@ -414,7 +529,7 @@ bool S47OneStation::Check(US47Main* M, const FString& Mode, TArray<FString>& Par
 	// the fixed things: the Night Shift's own, else the static ones
 	if (!M->Midnight.IsValid())
 	{
-		const SOS::FFixtures& F = SOS::State().Fix;
+		const SOS::FFixtures& F = SOS::State(M).Fix;
 		if (F.Station && F.Station->Dressed()) Parts.Add(FString::Printf(TEXT("fixtures (%d parts)"), F.Parts.Num()));
 		else if (Wants(EPart::Fixtures)) Missing.Add(TEXT("fixtures"));
 	}
@@ -439,13 +554,15 @@ void S47OneStation::Step(US47Main* M)
 	SOS::StepFixtures(M, Station);
 	SOS::StepRack(M, Station);
 	SOS::StepPump(M);
-	// the town's FAB pieces (the bay's tyres and drums, the rear yard's bin and drums: D12) in every mode, not only Freeform's (which steps them itself)
-	if (!M->IsFreeform() && Wants(EPart::Gate)) S47FabFactory::ReconcileTown(M, true);
+	SOS::StepWheel(M);
+	// .Town: the town's FAB pieces (the bay's tyres and drums, the rear yard's bin and drums: D12) in every mode, not only Freeform's (which
+	// steps them itself); at 0 Freeform's alone, as before (no other mode ever built them, so nothing to take down)
+	if (!M->IsFreeform() && Wants(EPart::Town)) S47FabFactory::ReconcileTown(M, true);
 #if !UE_BUILD_SHIPPING
 	// -S47OneStationCheck: once per mode, 20 s after the station's mesh last changed in the town (the back rooms open, a pump trim)
 	static const bool bCheck = FParse::Param(FCommandLine::Get(), TEXT("S47OneStationCheck"));
 	if (!bCheck || !Station || !Station->GetStaticMesh() || !SOS::InTown(M->Web.Get())) return;
-	SOS::FCheck& C = SOS::State().Chk;
+	SOS::FCheck& C = SOS::State(M).Chk;
 	const FString Mode = ModeName(M), Mesh = Station->GetStaticMesh()->GetName();
 	const double Now = FPlatformTime::Seconds();
 	if (Mode != C.Mode || Mesh != C.Mesh) { C.Mode = Mode; C.Mesh = Mesh; C.Since = Now; return; }
@@ -476,6 +593,33 @@ bool S47OneStation::FreeformTripo() { return TripoFor(RegularPump(), true); }
 
 void S47OneStation::BeforeFreeformPump(US47Main* M)
 {
-	(void)M;
-	SOS::TakeTripo(SOS::State().Pump, TEXT("Freeform trims the station itself"));
+	if (M) SOS::TakeTripo(SOS::State(M).Pump, TEXT("Freeform trims the station itself"));
+}
+
+FVector2D S47OneStation::OffRack(const FVector2D& P)
+{
+	const double Lo = SOS::RackX + ShelfMoveX - SOS::RackHalf, Hi = SOS::RackX + ShelfMoveX + SOS::RackHalf;
+	if (P.X < Lo - SOS::Keep || P.X > Hi + SOS::Keep || P.Y <= SOS::RackFront - SOS::Keep || P.Y > SOS::RackWall) return P;
+	return FVector2D(P.X, SOS::RackFront - SOS::Keep);
+}
+
+FVector2D S47OneStation::AroundRack(const FVector2D& P) { return Wants(EPart::Shelf) ? OffRack(P) : P; }
+
+FVector S47OneStation::AroundRack(const FVector& P)
+{
+	const FVector2D Q = AroundRack(FVector2D(P.X, P.Z));
+	return FVector(Q.X, P.Y, Q.Y);
+}
+
+bool S47OneStation::ShopSeen(const US47Main* M)
+{
+	if (!M) return false;
+	if (M->Mode != US47Main::EMode::Title) return true;
+	const AS47Web* W = M->Web.Get();
+	if (!SOS::InTown(W)) return false;
+	const UWorld* World = W->GetWorld();
+	const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	if (!PC || !PC->PlayerCameraManager) return false;
+	const FVector Eye = PC->PlayerCameraManager->GetCameraLocation() / 100.; // (Unreal x, y are three's x, z)
+	return FVector2D::Distance(FVector2D(Eye.X, Eye.Y), SOS::ShopMiddle) <= SOS::SeenFrom;
 }

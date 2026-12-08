@@ -2383,7 +2383,7 @@ struct FS47MidnightStation::FState
 		{
 			const int32 Pick=PrizeDraw.RandRange(0,Spots.Num()-1), Id=Spots[Pick];
 			Spots.RemoveAtSwap(Pick);
-			const FVector Point=Aim(TokenMarks[Id]);
+			const FVector Point=S47OneStation::AroundRack(Aim(TokenMarks[Id])); // ONE-STATION: off the SARO rack's decks
 			TokensInShop[Id]=Prop(TEXT("/Engine/BasicShapes/Cylinder"),Point-FVector(0,.01,0),{7.5,7.5,1.4},TEXT("/Game/Free/Town/gas_station/Materials/M_Brass"));
 		}
 	}
@@ -2392,7 +2392,7 @@ struct FS47MidnightStation::FState
 		for(int32 I=0; I<UE_ARRAY_COUNT(TokenMarks); ++I)
 		{
 			if (!TokensInShop[I].IsValid()) continue;
-			const FVector Toward=S47Three::ToUE(Aim(TokenMarks[I]))-M->Player->EyeUE();
+			const FVector Toward=S47Three::ToUE(S47OneStation::AroundRack(Aim(TokenMarks[I])))-M->Player->EyeUE(); // ONE-STATION
 			if (FVector::DotProduct(Toward.GetSafeNormal(),M->Player->ForwardUE())>.985 && Faces(TokenMarks[I])) return I;
 		}
 		return INDEX_NONE;
@@ -2572,7 +2572,9 @@ struct FS47MidnightStation::FState
 			{7978.1,2080.6},{7981.6,2084.15},{7974.44,2084.48},{7972.27,2084.48},{7967.82,2084.48},
 			{7967.82,2079.08},{7967.82,2077.26},{7967.82,2076.10},
 			{7971.00,2086.27},{7968.70,2086.27},{7968.70,2080.05}}; // STAFF ROOM: round the locker row's north end (s47.look.StaffRoom)
-		return Seeds;
+		// ONE-STATION-20261208 (s47.look.OneStation.Shelf): the seeds in front of the SARO rack 0.45 m off its decks
+		static const TArray<FVector2D> OffRack=[]{TArray<FVector2D> C=Seeds; for(FVector2D& P:C) P=S47OneStation::OffRack(P); return C;}();
+		return S47OneStation::Wants(S47OneStation::EPart::Shelf) ? OffRack : Seeds;
 	}
 	TArray<FVector2D> Path(const FVector2D& From,const FVector2D& To,double Clearance=.14) const
 	{
@@ -4400,6 +4402,16 @@ struct FS47MidnightStation::FState
 		for(auto& Row:ShelfUnits) for(auto Unit:Row) if(Unit.IsValid()) Unit->DestroyComponent();
 		for(auto C:{ReaderBase,Terminal,BreakerBox,Sidearm,SidearmTray,SidearmTrayLift,ShopLiner}) if(C.IsValid()) C->DestroyComponent();
 		if(Stain.IsValid()) Stain->DestroyComponent();
+		for(auto Part:BoardParts) if(Part.IsValid()) Part->DestroyComponent();
+		BoardParts.Reset();
+		for(auto Part:WheelParts) if(Part.IsValid()) Part->DestroyComponent();
+		WheelParts.Reset();
+		if(WheelDisplay.IsValid()) { WheelDisplay->SetSlateWidget(nullptr); WheelDisplay->DestroyComponent(); }
+		WheelArtwork.Reset();
+		for(auto& Token:TokensInShop) { if(Token.IsValid()) Token->DestroyComponent(); Token.Reset(); }
+		for(const auto& Part:MopParts) if(Part.IsValid()) Part->DestroyComponent();
+		MopParts.Reset();
+		if(Mop.IsValid()) Mop->DestroyComponent();
 		S47CalicheLift::SetGoodsCovered(false); // (the baked goods back where nothing draws the shelves)
 		bDressOnly=false;
 	}
@@ -4585,7 +4597,7 @@ void FS47MidnightStation::Start()
 // and scanner, the breaker box, the 3278 terminal, the yard bin, the goods as units with their labels at a fresh shop's counts (no section
 // cartons), the shop bin's liner and the oil on the forecourt. No shift, no prompt, no step: nothing here is used. Walk blocks as the
 // Night Shift has them (the locker bank, the air intake, the yard bin).
-void FS47MidnightStation::Dress()
+void FS47MidnightStation::Dress(bool bGoods)
 {
 	if(!State || State->On) return; // (a night that runs keeps its own)
 	Undress();
@@ -4606,10 +4618,20 @@ void FS47MidnightStation::Dress()
 		{TerminalMark.Aim.X, ShopFloor+.959, TerminalMark.Aim.Z}, {50.,36.9,35.3});
 	if(S.Terminal.IsValid()) S.Terminal->SetWorldRotation(FRotator(0,90,0));
 	S.InstallYardBin();
-	S.InstallStockDisplay();
-	S.InstallSections();
-	S.UpdateSectionDisplay();
+	if(bGoods) // (on the plain station its baked goods stand on the shelves: no second set)
+	{
+		S.InstallStockDisplay();
+		S.InstallSections();
+		S.UpdateSectionDisplay();
+	}
 	S.DrawShopLiner();
+	// the mop at home on its clip in the janitor closet
+	S.PlaceMop();
+	// ONE-STATION hook (MODELS5, claude/models5-20261208): the modelled mop at its clip (7967.28, 2066.191) stands in for PlaceMop's here
+	// the service club's prize wheel on the wall (no tokens: they are the night's) and the corkboard's orders (night 1's heading)
+	S.PutUpWheel(47,1,0,0);
+	for(auto& Token:S.TokensInShop) { if(Token.IsValid()) Token->DestroyComponent(); Token.Reset(); }
+	S.PostNotice();
 	FHitResult Apron;
 	const FVector Spot=Marks[3].Aim;
 	if(S.VisibleHit(S47Three::ToUE(Spot.X,6.6,Spot.Z),S47Three::ToUE(Spot.X,3.,Spot.Z),Apron)) S.SpillSurface=Apron.ImpactPoint.Z/100.;
@@ -4630,6 +4652,25 @@ void FS47MidnightStation::Undress()
 	State=MakeUnique<FState>(M);
 }
 bool FS47MidnightStation::Dressed() const { return State && State->bDressOnly; }
+// ONE-STATION-20261208: the points as the code uses them (HuntSeeds and the patrol off the rack as the switch has it)
+void FS47MidnightStation::ForEachPoint(TFunctionRef<void(const TCHAR* Name, const FVector2D& At)> Visit)
+{
+	auto Stand=[&Visit](const FMark& K) { Visit(K.Name,FVector2D(K.Stand.X,K.Stand.Z)); };
+	for(const FMark& K:Marks) Stand(K);
+	for(const FMark& K:StockDisplay) Stand(K);
+	for(const FMark& K:SectionMarks) Stand(K);
+	for(const FMark& K:GroceryDrops) Stand(K);
+	for(const FMark& K:GoodsSpots) Stand(K);
+	for(const FMark& K:PlateMarks) Stand(K);
+	for(const FMark& K:TokenMarks) { Stand(K); const FVector A=S47OneStation::AroundRack(K.Aim); Visit(TEXT("token (where it lies)"),FVector2D(A.X,A.Z)); }
+	for(const FMark* K:{&MorningRide,&ReaderMark,&GoodsMark,&CountySupply,&IncidentParcel,&IncidentSpill,&IncidentMop,&JanitorSink,&RegisterKeys,
+		&WheelMark,&BoardMark,&DinerPaper,&DispatchPhoneMark,&TerminalMark,&BellSwitch,&FirstAid,&Vent,&JumpWatch,&Breaker,&WatchPumps,
+		&SidearmMark,&CustomerMark,&WholesaleShelf,&DeliverySlip,&ReliefMark,&SensorFront,&SensorBay}) Stand(*K);
+	for(const FVector2D& P:{Pavement,AtTill,DoorOutside,DoorInside,BayOutside,BayInside,ShelfVisit,ReserveVisit}) Visit(TEXT("customer or clerk point"),P);
+	for(const FVector2D& P:FState::HuntSeeds()) Visit(TEXT("hunter seed"),P);
+	for(const FVector2D& P:{FVector2D(7971.42,2084.48),FVector2D(7967.82,2079.08),FVector2D(7971.40,2075.81),S47OneStation::AroundRack(FVector2D(7978.48,2076.78))})
+		Visit(TEXT("hunter patrol"),P);
+}
 static int32 UseTraceDepth=0; // EASY-USE: FS47MidnightStation::FUseTrace
 FS47MidnightStation::FUseTrace::FUseTrace() { ++UseTraceDepth; }
 FS47MidnightStation::FUseTrace::~FUseTrace() { --UseTraceDepth; }
@@ -7515,7 +7556,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 		else if(bHide && !S.HideQueue.IsEmpty()) S.HuntGoal=S.HideGoal();
 		else
 		{
-			const FVector2D Patrol[]={DoorOutside, AtTill, {7978.48,2076.78}, BayInside,
+			const FVector2D Patrol[]={DoorOutside, AtTill, S47OneStation::AroundRack(FVector2D(7978.48,2076.78)), BayInside, // (ONE-STATION: off the rack)
 				{7971.42,2084.48},{7967.82,2079.08},{7971.40,2075.81},BayOutside,Pavement};
 			const bool Reached=FVector2D::Distance(S.Alien.At,S.Search)<.45;
 			bool Rooms=false;

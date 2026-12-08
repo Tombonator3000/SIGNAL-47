@@ -1,4 +1,5 @@
 #include "S47FreeformInWorldTest.h"
+#include "S47OneStation.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47FreeformAudioDesk.h"
@@ -188,7 +189,8 @@ void FS47FreeformInWorldTest::Step(double Dt)
  if(Stage==11)
  {
   if(M->World->bBusy||Age-At<.5)return;ParkAtPump();
-  if(!Check(W.TripoPumpLoaded(),TEXT("actual private regular-pump model and trimmed station are mounted with their exact native asset paths; no fallback")))return;
+  // ONE-STATION-20261208 (s47.look.GasModels.RegularPump 1, the default): the modelled REGULAR pump of every mode, no Tripo pump
+  if(!Check(W.TripoPumpLoaded()==S47OneStation::FreeformTripo(),S47OneStation::FreeformTripo()?TEXT("actual private regular-pump model and trimmed station are mounted with their exact native asset paths; no fallback"):TEXT("the modelled REGULAR pump of every mode stands at the island (no Tripo pump, the station untrimmed)")))return;
   CashBefore=F.Budget();FuelBefore=W.VehicleFuel();AimAt(W.InteractionPoint(TEXT("ff:pump")));Go(111);return;
  }
  if(Stage==111)

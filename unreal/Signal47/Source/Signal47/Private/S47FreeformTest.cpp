@@ -1181,7 +1181,7 @@ void FS47FreeformTest::Step(double Dt)
   {
    if(M->World->bBusy)return;
    if(!Check(F.Field->ParcelStage()==1&&Contents()&&StockUnchanged()&&F.Budget()==ShopCash-35&&F.Field->DeliveredParcels()==ShopDelivered&&F.Field->CargoDeliveries()==ShopCargo,TEXT("disk Continue before pickup retains the complete paid counter basket without charge, stock or delivery credit")))return;
-   F.Director->Stop();M->UI->Close(true);const FVector Parcel=F.Field->InteractionPoint(TEXT("ff:parcel"));Place(FVector(7981.8,0,2068.8));Aim(Parcel);Go(87051,.3);return;
+   F.Director->Stop();M->UI->Close(true);const FVector Parcel=F.Field->InteractionPoint(TEXT("ff:parcel"));Place(FVector(S47OneStation::Wants(S47OneStation::EPart::Fixtures)?7981.0:7981.8,0,2068.8)); /* ONE-STATION: within reach of the parcel on the long run */Aim(Parcel);Go(87051,.3);return;
   }
   if(Stage==87051)
   {

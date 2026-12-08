@@ -31,9 +31,13 @@ public:
 	void Stop();
 	// ONE-STATION-20261208 (s47.look.OneStation.Fixtures, S47OneStation.h): the station's fixed things as static dressing outside the
 	// Night Shift (no shift, no use; a station whose night runs is left alone); Undress takes exactly those down
-	void Dress();
+	// (bGoods: the goods as units with their labels too; only on the stripped station, whose baked goods the units stand for)
+	void Dress(bool bGoods = true);
 	void Undress();
 	bool Dressed() const;
+	/** every floor point the night's figures and the clerk use in the shop and the yard (marks' stands, the hunter's seeds and patrol,
+	 *  the customers' points, the tokens where they lie), three x and z as the code uses them now: the ONE-STATION self-test */
+	static void ForEachPoint(TFunctionRef<void(const TCHAR* Name, const FVector2D& At)> Visit);
 	void Arrive(int32 Appearance, int32 ObservedTagIndex, ES47MapPacket Packet, int32 ShelfRequest);
 	void RemoveMapPacket();
 	void ShowDriverTurn(bool bWrongWay);

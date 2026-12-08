@@ -23,13 +23,20 @@ class US47Main;
 //   .Shelf     the SARO FIELD SUPPLIES rack off the workshop doorway (D7): 1.59 m east along the shop's north wall, its Freeform use the
 //              same; in the other modes the same rack as static dressing. Read when Freeform's parts are built; the static rack live.
 //   .Insects   the moths under the canopy in every mode (D11), not only in Freeform's play. Live.
+//   .Town      the town's FAB pieces (the bay's tyre stack and two drums, the rear yard's drums, bin, cartons and cone, the sheriff's and
+//              the radio station's backs) in every mode, not only Freeform's (S47FabFactory::ReconcileTown, D12). Their walk blocks with
+//              them; the self-test holds every Night Shift mark, hunter seed, patrol and customer point 0.14 m clear of them. Live.
+// At the title (the main menu, Dead Air before its errand) the fixtures, the static rack and the moths are built only once the camera is in
+// the town within 60 m of the shop (ShopSeen): the menu's shots are at SARO, so the menu pays for none of them.
+// S47Fab1123B's FAB pump stands on Tom's Tripo pump only ("FreeformTripoRegularPump"): with .RegularPump 1 there is none, and that
+// option (S47Fab1123B::PumpOn) shows nothing; the modelled pump is the REGULAR pump then.
 // s47.look.GasModels.RegularPump (default 1; read only with the master on): 1 the modelled REGULAR pump (pump_island.json) in every mode,
 // 0 Tom's Tripo pump in every mode. Tom's choice 8 Dec: the modelled pump in every mode (1); 0 is the way back. Freeform keeps its fuel
 // either way. Tom 8 Dec also: Dead Air County gets the same shop dressing (the Cosmos pieces of FS47StationDressing and its clean-fridge
 // swap), which .Gate gives it.
 namespace S47OneStation
 {
-	enum class EPart : uint8 { Gate, Fixtures, Rear, Shelf, Insects, Count };
+	enum class EPart : uint8 { Gate, Fixtures, Rear, Shelf, Insects, Town, Count };
 
 	/** the master (s47.look.OneStation) */
 	bool On();
@@ -57,7 +64,15 @@ namespace S47OneStation
 	bool RearSpot(const TCHAR* Id, double& X, double& Z);
 	/** .Shelf: the SARO rack's move along x (metres), 0 with the switch off */
 	double ShelfShiftX();
-	constexpr double ShelfMoveX = 1.59;
+	// (1.44: x 7975.95 to 7978.63, between the workshop doorway's edge and the prize wheel's frame, 7978.65; 1.59 overlapped the frame)
+	constexpr double ShelfMoveX = 1.44;
+	/** pure: a floor point (three x, z) in front of the moved rack set back 0.45 m from its front (z 2076.99); others as given */
+	FVector2D OffRack(const FVector2D& P);
+	/** OffRack while .Shelf is on (the rack drawn in every mode), else the point as given (the Night Shift's figures and tokens) */
+	FVector2D AroundRack(const FVector2D& P);
+	FVector AroundRack(const FVector& P);
+	/** the shop can be seen: any mode but the title, or the title's camera in the town within 60 m of the shop */
+	bool ShopSeen(const US47Main* M);
 
 	/** Each frame in every mode (S47Main, both the Night Shift's step and the rest): the fixtures outside the Night Shift, the static
 	 *  SARO rack outside Freeform, the REGULAR pump's choice outside Freeform, and the per-mode check (-S47OneStationCheck) */
@@ -70,7 +85,8 @@ namespace S47OneStation
 	FString ModeName(const US47Main* M);
 	/** The look parts present now; false (and the missing ones named) when a part this mode should draw is not there */
 	bool Check(US47Main* M, const FString& Mode, TArray<FString>& Parts, TArray<FString>& Missing);
-	/** pure parts: the gates, the pump's choice, the rear spots, the rack's place */
+	/** pure parts: the gates, the pump's choice, the rear spots, the rack's place and its clearance from every Night Shift point, the
+	 *  town's FAB walk blocks clear of every Night Shift point */
 	bool SelfTest(TArray<FString>& Lines);
 
 	/** the SARO rack's slots as Freeform's table has them (S47FreeformWorld.cpp) */
