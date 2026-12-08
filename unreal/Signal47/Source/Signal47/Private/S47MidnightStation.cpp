@@ -1398,15 +1398,23 @@ struct FS47MidnightStation::FState
 	}
 	bool CanReachBox(UStaticMeshComponent* Box,const FMark& Home) const
 	{
-		if (!Box || !Box->IsVisible()) return false;
+		// EASY-USE: a section carton the goods lift draws as its modelled carton is hidden in game itself (IsVisible() false), so once
+		// set down d319 never offered it again; it is there while its own visible flag is
+		const bool bEasy=FS47MidnightBackrooms::EasyUse();
+		if (!Box || !(Box->IsVisible() || (bEasy && Box->GetVisibleFlag() && Box->ComponentHasTag(S47CalicheLift::HiddenOldTag())))) return false;
 		if (!LooseBoxes.Contains(TWeakObjectPtr<UStaticMeshComponent>(Box))) return Faces(Home);
 		const FVector Eye=M->Player->EyeUE(), Target=Box->Bounds.Origin;
 		const FVector Delta=Target-Eye;
 		FHitResult Hit;
+		if (bEasy) // EASY-USE: a little further, a wider angle, and a surface touching the box (the floor, a shelf it leans on) is no wall
+			return Delta.SizeSquared()<=FMath::Square(EasyBoxReachCm) &&
+				FVector::DotProduct(Delta.GetSafeNormal(),M->Player->ForwardUE())>EasyBoxDot &&
+				(!VisibleHit(Eye,Target,Hit,true) || Hit.Distance+EasyBoxSlackCm>=Delta.Size());
 		return Delta.SizeSquared()<=FMath::Square(245.) &&
 			FVector::DotProduct(Delta.GetSafeNormal(),M->Player->ForwardUE())>.935 &&
 			!VisibleHit(Eye,Target,Hit,true);
 	}
+	static constexpr double EasyBoxReachCm=265., EasyBoxDot=.90, EasyBoxSlackCm=22., EasyFeetAhead=.32;
 	bool LiftBox(UStaticMeshComponent* Box,EHand Load,const FVector& Grip,const FRotator& Angle)
 	{
 		auto* Camera=M->Player->FindComponentByClass<UCameraComponent>();
@@ -1429,6 +1437,22 @@ struct FS47MidnightStation::FState
 		const FRotator Flat(0,FMath::RadiansToDegrees(FMath::Atan2(Along.Y,Along.X)),0);
 		FTransform Rest(Flat,FVector::ZeroVector,Box->GetComponentScale());
 		const FBox Local=Box->GetStaticMesh()->GetBoundingBox().TransformBy(Rest);
+		const auto Put=[&](const TCHAR* Said)
+		{
+			Box->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+			Box->SetWorldTransform(Rest);
+			LooseBoxes.Add(TWeakObjectPtr<UStaticMeshComponent>(Box));
+			const bool bBag=Hand==EHand::TrashBag;
+			if(bBag)
+			{
+				Waste=EWaste::Parked;
+				UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche waste: tied bag set down"));
+			}
+			Hand=EHand::Empty;
+			HeldGrocery=INDEX_NONE;
+			Say(Said ? FString(Said) : bBag ? FString(TEXT("Trash bag set down. Look at it to pick it up again.")) : FString(TEXT("Box set down. Look at it and use to pick it up again.")));
+			return true;
+		};
 		for (const double Distance : {.90,.72,.58})
 		{
 			const FVector2D Mark=Standing+Along*Distance;
@@ -1451,19 +1475,16 @@ struct FS47MidnightStation::FState
 			for (const auto Other : LooseBoxes)
 				if (Other.IsValid() && Other->Bounds.GetBox().Intersect(Footprint)) bOnAnotherBox=true;
 			if (bOnAnotherBox) continue;
-			Box->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
-			Box->SetWorldTransform(Rest);
-			LooseBoxes.Add(TWeakObjectPtr<UStaticMeshComponent>(Box));
-			const bool bBag=Hand==EHand::TrashBag;
-			if(bBag)
-			{
-				Waste=EWaste::Parked;
-				UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche waste: tied bag set down"));
-			}
-			Hand=EHand::Empty;
-			HeldGrocery=INDEX_NONE;
-			Say(bBag ? TEXT("Trash bag set down. Look at it to pick it up again.") : TEXT("Box set down. Look at it and use to pick it up again."));
-			return true;
+			return Put(nullptr);
+		}
+		// EASY-USE (s47.caliche.EasyUse): no clear floor ahead (a shelf, a wall, a car's block, a customer, another box): it goes down at
+		// the clerk's feet, where the clerk stands is floor; d319 said "Face a clear bit of floor" and kept it in the hands
+		if (FS47MidnightBackrooms::EasyUse())
+		{
+			const FVector2D Mark=Standing+Along*EasyFeetAhead;
+			Rest.SetLocation(S47Three::ToUE(Mark.X,Level+.015,Mark.Y)-FVector(Local.GetCenter().X,Local.GetCenter().Y,Local.Min.Z));
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: easy use: load set down at the clerk's feet at %.2f,%.2f (no clear floor ahead)"),Mark.X,Mark.Y);
+			return Put(Hand==EHand::TrashBag ? TEXT("Trash bag set down at your feet.") : TEXT("Box set down at your feet."));
 		}
 		Say(TEXT("Face a clear bit of floor to set down your load."));
 		return true;
@@ -4452,6 +4473,9 @@ void FS47MidnightStation::Start()
 		S.Stain=D;
 	}
 }
+static int32 UseTraceDepth=0; // EASY-USE: FS47MidnightStation::FUseTrace
+FS47MidnightStation::FUseTrace::FUseTrace() { ++UseTraceDepth; }
+FS47MidnightStation::FUseTrace::~FUseTrace() { --UseTraceDepth; }
 bool FS47MidnightStation::VisibleSurface(US47Main* M,const FVector& From,const FVector& To,FHitResult& Hit,bool bRequireClearPath)
 {
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(MidnightVisibleSurface),true,M->Player.Get());
@@ -4463,7 +4487,9 @@ bool FS47MidnightStation::VisibleSurface(US47Main* M,const FVector& From,const F
 		const int32 Node=M->Web->NodeOf(C);
 		// D320: an old part the model lift hides in game still stands where the modelled one is drawn (S47CalicheLift::HiddenOldTag;
 		// IsVisible() is false for anything hidden in game, so its own visible flag decides: a sold can stays out of the way)
-		const bool bStandsIn=C->bHiddenInGame && C->ComponentHasTag(S47CalicheLift::HiddenOldTag()) && C->GetVisibleFlag();
+		const bool bStandsIn=C->bHiddenInGame && C->ComponentHasTag(S47CalicheLift::HiddenOldTag()) && C->GetVisibleFlag()
+			// EASY-USE (s47.caliche.EasyUse): a prompt's trace passes them as in d317, but for the back doors' own cubes
+			&& (UseTraceDepth==0 || C->ComponentHasTag(FS47MidnightBackrooms::DoorPartTag()) || !FS47MidnightBackrooms::EasyUse());
 		if(!Hit.bStartPenetrating && (C->IsVisible() || bStandsIn) &&
 			(Node<0 || FS47Obj(M->Web.Get(),Node).Shown())) return true;
 		Q.AddIgnoredComponent(C);
@@ -6233,6 +6259,7 @@ FString FS47MidnightStation::Prompt() const
 {
 	const auto& S=*State;
 	if(!S.On || S.Caught) return {};
+	const FUseTrace UseTrace; // EASY-USE
 	if(const FString Skin=S.Turn.ShellPrompt(); !Skin.IsEmpty()) return Skin; // S1 TrueForm: the skin on the floor or in hand
 	if(!S.Threats && S.Hand==EHand::Empty) if(const FString OddAsk=S.Odd.Prompt(); !OddAsk.IsEmpty()) return OddAsk; // S3 Odd: the water, the tip, the torn bags
 	if(const int32 Action=S.LocalBinAction(HandsFreeForCarrier())) return S.BinLabel(Action);
@@ -6331,11 +6358,13 @@ FString FS47MidnightStation::Prompt() const
 		return AS47Props::IsDoorOpen(TEXT("gasDoor"))?TEXT("Drop the bar on the shop door"):TEXT("Lift the bar and open the shop door");
 	}
 	if(S.BrokenDoor!=1 && S.Faces(Marks[7])) return S47GasBayDoor::IsOpen()?TEXT("Lower the service shutter"):TEXT("Raise the service shutter");
+	if(const FString Door=S.Backrooms.DoorPrompt(true); !Door.IsEmpty()) return Door; // EASY-USE: a back door seen more loosely, last of all
 	return S.DropLabel();
 }
 bool FS47MidnightStation::Use()
 {
 	auto& S=*State;
+	const FUseTrace UseTrace; // EASY-USE
 	if(S.On)
 	{
 		if(!S.Caught && S.Turn.UseShell()) return true; // S1 TrueForm
@@ -6551,6 +6580,12 @@ bool FS47MidnightStation::Use()
 		S47GasBayDoor::SetOpen(!S47GasBayDoor::IsOpen(),false);
 		S.HuntPath.Reset(); S.Repath=0;
 		S.Say(S47GasBayDoor::IsOpen()?TEXT("The bay shutter rolls up."):TEXT("The bay shutter rattles down.")); return true;
+	}
+	// EASY-USE: the back door the prompt named last of all (DoorPrompt(true))
+	if(S.Backrooms.UseDoor(WithPartner ? TOptional<FVector2D>(S.Partner.At) : TOptional<FVector2D>(),true))
+	{
+		S.Repath=0.; S.HuntPath.Reset(); S.CrawlRepath=0.; S.CrawlPath.Reset();
+		return true;
 	}
 	return false;
 }
@@ -6956,6 +6991,7 @@ void FS47MidnightStation::TimecardChainSelfTest(TFunctionRef<void(bool,const FSt
 	S47MidnightTurn::SelfTest(Check); // S1 TrueForm likewise
 	SoundsSelfTest(Check); // CALICHE-SOUNDS-20261208 likewise
 	S47MidnightTraffic::SelfTest(Check); // S4 TRAFFIC likewise
+	FS47MidnightBackrooms::EasyUseSelfTest(Check); // EASY-USE likewise
 }
 bool FS47MidnightStation::ReliefCopyHunts() { return CVarCalicheReliefCopyHunts.GetValueOnGameThread()!=0; }
 bool FS47MidnightStation::ReliefCopyInside() const
@@ -8589,3 +8625,141 @@ void FS47MidnightStation::ProbeOddForTest()
 	S.Odd.ProbeForTest(P);
 }
 #endif
+
+// EASY-USE route (-S47MidnightEasyUseTest, night 1, seed 47, s47.caliche.EasyUse and s47.caliche.WholeShop at 1). Tom after d319:
+// "problems opening and closing doors, problems picking up and putting down boxes". Through the station's own Prompt and Use:
+// 1) every back door from its outside stand and its inside stand (HunterStands, a metre or less from the door on the swing side, where
+//    d319 refused): open, shut, from both sides; then the stockroom door from 1.95 m out, past d319's 1.70 m (the loose prompt);
+// 2) the snacks carton filled from the stockroom rack, then at each section's stand set down looking at the floor and picked up again,
+//    then the snacks shelf stocked until the empty carton goes back on the rack.
+void FS47MidnightStation::ProbeEasyUseForTest(double Dt)
+{
+	auto& S=*State;
+	auto* P=S.M->Player.Get();
+	static int32 Phase=0, Door=0, Side=0, Step=0, Section=1, Uses=0, Downs=0, Feet=0, Toggles=0;
+	static double Since=0.;
+	const double Now=FPlatformTime::Seconds();
+	if(Since==0.) Since=Now;
+	auto End=[&](bool Pass,const FString& Detail)
+	{
+		if(Pass) { UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight easy use PASS: %s"),*Detail); }
+		else { UE_LOG(LogS47MidnightStation,Error,TEXT("S47 Midnight FAIL: easy use %s (phase %d, door %d side %d step %d, section %d, prompt '%s')"),*Detail,Phase,Door,Side,Step,Section,*Prompt()); }
+		Phase=99; FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);
+	};
+	if(Phase==99 || !P) return;
+	if(Now-Since>12.) { End(false,TEXT("timed out on one step")); return; }
+	const auto Next=[&]() { Since=Now; };
+	const auto Aim=[&](const FVector& Target)
+	{
+		const FVector Eye=S47Three::ToThree(P->EyeUE());
+		const FVector2D D=FVector2D(Target.X-Eye.X,Target.Z-Eye.Z);
+		P->Yaw=FMath::Atan2(-D.X,-D.Y); P->Pitch=FMath::Atan2(Target.Y-Eye.Y,FMath::Max(D.Size(),.01));
+	};
+	if(Phase==0)
+	{
+		if(!FS47MidnightBackrooms::EasyUse() || !S.bSectionsBuilt || !FS47MidnightShelves::Enabled()) { End(false,TEXT("needs s47.caliche.EasyUse and s47.caliche.WholeShop at 1")); return; }
+		if(S.Hand!=EHand::Empty) { End(false,TEXT("the clerk's hands are not empty")); return; }
+		for(int32 I=0;I<FS47MidnightBackrooms::DoorCount;++I) if(S.Backrooms.IsOpen(I)) S.Backrooms.SetDoor(I,false,FVector2D(1e6,1e6),TOptional<FVector2D>());
+		Phase=1; Next(); return;
+	}
+	// ---- 1) the doors: Step 0 place and aim, 1 open, 2 aim again, 3 shut; Side 0 outside, 1 inside ----
+	if(Phase==1)
+	{
+		if(Door>=FS47MidnightBackrooms::DoorCount) { Phase=2; Step=0; Next(); return; }
+		FVector2D Out,In; FS47MidnightBackrooms::HunterStands(Door,Out,In);
+		const FVector2D Stand=Side==0 ? Out : In;
+		const FVector2D Centre=FS47MidnightBackrooms::DoorCentre(Door);
+		const double Floor=P->GroundAt(Centre.X,Centre.Y,ShopFloor+1.);
+		if(Step==0 || Step==2)
+		{
+			P->Place(Stand.X,Stand.Y,P->Yaw); S.PreviousPlayer=Stand;
+			Aim(FVector(Centre.X,Floor+1.07,Centre.Y)); ++Step; Next(); return;
+		}
+		const bool bOpen=Step==1;
+		const FString Want=FS47MidnightBackrooms::DoorAction(Door,!bOpen);
+		const FString Shown=Prompt();
+		if(Shown!=Want) { if(Now-Since>1.5) End(false,FString::Printf(TEXT("%s side of %s: wanted '%s'"),Side==0?TEXT("outside"):TEXT("inside"),*FS47MidnightBackrooms::DoorName(Door),*Want)); else Aim(FVector(Centre.X,Floor+1.07,Centre.Y)); return; }
+		if(!Use() || S.Backrooms.IsOpen(Door)!=bOpen) { End(false,FString::Printf(TEXT("one press did not %s %s from the %s"),bOpen?TEXT("open"):TEXT("shut"),*FS47MidnightBackrooms::DoorName(Door),Side==0?TEXT("outside"):TEXT("inside"))); return; }
+		++Toggles;
+		UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche easy use: %s %s from the %s at %.2f m"),*FS47MidnightBackrooms::DoorName(Door),bOpen?TEXT("opened"):TEXT("shut"),Side==0?TEXT("outside"):TEXT("inside"),FVector2D::Distance(XZ(P->Pos),Centre));
+		if(Step==1) { Step=2; Next(); return; }
+		Step=0; if(++Side>1) { Side=0; ++Door; }
+		Next(); return;
+	}
+	// ---- the loose prompt: the stockroom door from 1.95 m in the shop, where d319 offered nothing ----
+	if(Phase==2)
+	{
+		const FVector2D Centre=FS47MidnightBackrooms::DoorCentre(2);
+		const double Floor=P->GroundAt(Centre.X,Centre.Y,ShopFloor+1.);
+		if(Step==0) { P->Place(Centre.X+1.95,Centre.Y,P->Yaw); Aim(FVector(Centre.X,Floor+1.07,Centre.Y)); Step=1; Next(); return; }
+		if(S.Backrooms.DoorPrompt(false)!=FString() || Prompt()!=FS47MidnightBackrooms::DoorAction(2,false))
+		{ if(Now-Since>1.5) End(false,FString::Printf(TEXT("from 1.95 m the stockroom door prompt was strict '%s'"),*S.Backrooms.DoorPrompt(false))); return; }
+		if(!Use() || !S.Backrooms.IsOpen(2)) { End(false,TEXT("the loose prompt did not open the stockroom door")); return; }
+		S.Backrooms.SetDoor(2,false,FVector2D(1e6,1e6),TOptional<FVector2D>());
+		++Toggles; Phase=3; Step=0; Next(); return;
+	}
+	// ---- 2) the snacks carton off the rack ----
+	if(Phase==3)
+	{
+		FVector Stand,AimAt;
+		if(!SectionCartonMark(1,Stand,AimAt) || !S.SectionCartons[1].IsValid()) { End(false,TEXT("no snacks carton on the rack")); return; }
+		if(Step==0) { P->Place(Stand.X,Stand.Z,P->Yaw); Aim(S47Three::ToThree(S.SectionCartons[1]->Bounds.Origin)); Step=1; Next(); return; }
+		if(!Prompt().Contains(TEXT("SNACKS"))) { if(Now-Since>1.5) End(false,TEXT("no prompt for the snacks carton on the rack")); return; }
+		if(!Use() || S.Hand!=EHand::SectionCarton || S.HeldSection!=1) { End(false,TEXT("the snacks carton did not come off the rack")); return; }
+		Phase=4; Step=0; Section=0; Next(); return;
+	}
+	// ---- at each section, back to the shelf and looking at the floor, then by the shut stockroom door: set down and picked up again ----
+	if(Phase==4)
+	{
+		const bool bDoor=Section>=FS47MidnightShelves::SectionCount;
+		if(Section>FS47MidnightShelves::SectionCount) { Phase=5; Step=0; Next(); return; }
+		const FVector2D DoorAt=FS47MidnightBackrooms::DoorCentre(2);
+		if(Step==0)
+		{
+			if(bDoor)
+			{
+				// Close in front of the shut stockroom door on the stockroom side: no floor ahead is clear (the leaf, the shop beyond it)
+				if(S.Backrooms.IsOpen(2)) S.Backrooms.SetDoor(2,false,FVector2D(1e6,1e6),TOptional<FVector2D>());
+				P->Place(DoorAt.X-.45,DoorAt.Y,P->Yaw); Aim(FVector(DoorAt.X,ShopFloor+.2,DoorAt.Y));
+			}
+			else
+			{
+				const FMark& Mark=SectionMarks[Section];
+				P->Place(Mark.Stand.X,Mark.Stand.Z,P->Yaw); Aim(Mark.Stand*2.-Mark.Aim); // back to the shelf
+			}
+			P->Pitch=-1.40; Step=1; Next(); return;
+		}
+		const TCHAR* Where=bDoor ? TEXT("the shut stockroom door") : FState::SectionLabel(Section);
+		if(Step==1)
+		{
+			if(Prompt()!=S.DropLabel()) { if(Now-Since>1.5) End(false,FString::Printf(TEXT("looking at the floor by %s the prompt is not '%s'"),Where,*S.DropLabel())); return; }
+			if(!Use() || S.Hand!=EHand::Empty || !S.LooseBoxes.Contains(S.SectionCartons[1])) { End(false,FString::Printf(TEXT("the carton would not go down by %s"),Where)); return; }
+			++Downs;
+			const FVector Box=S.SectionCartons[1]->Bounds.Origin;
+			const bool bAtFeet=FVector2D::Distance(FVector2D(Box.X,Box.Y)*.01,XZ(P->Pos))<.5;
+			Feet+=bAtFeet ? 1 : 0;
+			if(bDoor && !bAtFeet) { End(false,TEXT("by the shut door the carton went down beyond the door, not at the clerk's feet")); return; }
+			Step=2; Next(); return;
+		}
+		if(Step==2) { Aim(S47Three::ToThree(S.SectionCartons[1]->Bounds.Origin)); Step=3; Next(); return; }
+		if(!Prompt().Contains(TEXT("Pick up the SNACKS carton"))) { if(Now-Since>1.5) End(false,FString::Printf(TEXT("the carton set down by %s offers no pick-up (visible %d, flag %d)"),Where,S.SectionCartons[1]->IsVisible(),S.SectionCartons[1]->GetVisibleFlag())); return; }
+		if(!Use() || S.Hand!=EHand::SectionCarton) { End(false,FString::Printf(TEXT("the carton by %s did not come up again"),Where)); return; }
+		++Section; Step=0; Next(); return;
+	}
+	// ---- the snacks shelf stocked to the end of the carton ----
+	if(Phase==5)
+	{
+		const FMark& Mark=SectionMarks[1];
+		if(Step==0) { P->Place(Mark.Stand.X,Mark.Stand.Z,P->Yaw); Aim(Mark.Aim); Step=1; Next(); return; }
+		if(S.Hand==EHand::Empty)
+		{
+			if(!S.SectionCartonAtHome(1)) { End(false,TEXT("the empty carton did not go back on the rack")); return; }
+			End(true,FString::Printf(TEXT("%d door toggles by hand from both sides of all %d back doors and one from 1.95 m; the snacks carton set down %d times (%d at the clerk's feet) and picked up again at every section and once by a shut door, then %d uses stocked the shelf"),
+				Toggles,FS47MidnightBackrooms::DoorCount,Downs,Feet,Uses));
+			return;
+		}
+		if(!Prompt().StartsWith(TEXT("Stock SNACKS shelf"))) { if(Now-Since>1.5) End(false,TEXT("no stocking prompt at the snacks shelf")); return; }
+		if(!Use() || ++Uses>40) { End(false,TEXT("stocking the snacks shelf did not end")); return; }
+		Next(); return;
+	}
+}

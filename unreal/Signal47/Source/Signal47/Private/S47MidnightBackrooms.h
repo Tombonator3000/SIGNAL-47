@@ -26,10 +26,26 @@ public:
 	int32 RunningFixtures() const;
 	void MirrorFixtures(int32 Mask);
 	void StepFixtures(double Dt);
-	FString DoorPrompt() const;
-	bool UseDoor(const TOptional<FVector2D>& Partner);
-	int32 FacingDoor(const FVector& Eye,const FVector& Forward) const;
-	bool SetDoor(int32 Index,bool Open,const FVector2D& Clerk,const TOptional<FVector2D>& Partner);
+	// EASY-USE (s47.caliche.EasyUse, 8 Dec, Tom: "problems opening and closing doors"). bWide: the forgiving look (EasyUseReach and
+	// EasyUseDot, the leaf and the handle where they are now, both jambs); the station asks for it only after everything else. Off (0):
+	// bWide finds nothing and a door refuses whenever someone stands in its old opening box, exactly as d319.
+	static bool EasyUse();
+	static constexpr double EasyUseReach=2.10, EasyUseAlong=.60, EasyUseDot=.90, EasyUseSlackCm=20.;
+	// A body (the clerk's 0.27 m and a hand) that stops a door the clerk swings by hand: only one standing where the leaf ends up.
+	static constexpr double DoorBodyClearance=.30;
+	// The tag on each back door's cubes (leaf, grip, jambs, liners): a prompt trace still stops on them under the model lift (they
+	// turn with the modelled leaf), where it passes the other hidden old parts (FS47MidnightStation::FUseTrace).
+	static FName DoorPartTag();
+	FString DoorPrompt(bool bWide=false) const;
+	bool UseDoor(const TOptional<FVector2D>& Partner,bool bWide=false);
+	int32 FacingDoor(const FVector& Eye,const FVector& Forward,bool bWide=false) const;
+	// bByHand: the clerk's own use (UseDoor); with s47.caliche.EasyUse a door then refuses only for a body where its leaf ends up, and
+	// says so. The hunter and the routes (bByHand false) keep the d319 opening box.
+	bool SetDoor(int32 Index,bool Open,const FVector2D& Clerk,const TOptional<FVector2D>& Partner,bool bByHand=false);
+	// The walk block DoorState gives a leaf (three-space x and z), and whether a body of Radius at At stands in it (pure).
+	static FS47Rect LeafRect(int32 Index,bool Open);
+	static bool BodyInLeaf(int32 Index,bool Open,const FVector2D& At,double Radius);
+	static void EasyUseSelfTest(TFunctionRef<void(bool,const FString&)> Check);
 	static bool InWorkArea(const FVector2D& At);
 	int32 DoorBits() const { return OpenDoors; }
 	void MirrorDoors(int32 Bits);
@@ -57,7 +73,7 @@ public:
 
 private:
 	void DoorState(int32 Index,bool Open);
-	int32 FacingDoor() const;
+	int32 FacingDoor(bool bWide=false) const;
 	enum ERoom : uint8 { Shop, Workshop, Hall, Stock, PartsRoom, Janitor, Wash1, Wash2, RoomCount };
 	struct FCircuit
 	{

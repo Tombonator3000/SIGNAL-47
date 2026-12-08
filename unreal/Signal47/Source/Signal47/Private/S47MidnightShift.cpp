@@ -27,6 +27,7 @@
 #include "S47MidnightCounter.h"
 #include "S47MidnightReview.h"
 #include "S47MidnightStation.h"
+#include "S47MidnightBackrooms.h" // EASY-USE
 #include "S47MidnightRetail.h"
 #include "S47MidnightPoster.h"
 #include "S47MidnightPests.h"
@@ -2167,6 +2168,7 @@ void FS47MidnightShift::ClearFocus() { Station->FocusOn(nullptr); }
 FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 {
 	if (Target) *Target=nullptr;
+	const FS47MidnightStation::FUseTrace UseTrace; // EASY-USE
 	if (Stage == EStage::Off) return {};
 	const FString Aid=Station->CrewPrompt(bCountyFloor ? 1 : 0);
 	if(!Aid.IsEmpty()) return Aid;
@@ -2301,9 +2303,15 @@ void FS47MidnightShift::OpenStockSheet(int32 Row)
 		[SNew(SBox).WidthOverride(365.f)[SNew(SBorder).Padding(10.f).BorderImage(S47Game::Box(S47Game::C(0xe4ddc5),S47Game::C(0x58523f),4.f))[Controls]]];
 	M->UI->Open(ModalContent(M->UI,Panel));
 }
+FString FS47MidnightShift::UseGateId() const
+{
+	// EASY-USE
+	return FS47MidnightBackrooms::EasyUse() && Station && Station->HeldItemLabel()!=TEXT("HANDS") ? FString(TEXT("midnight:station:held")) : FString(TEXT("midnight:station"));
+}
 void FS47MidnightShift::Use()
 {
 	if (Stage == EStage::Off || M->UI->Modal()) return;
+	const FS47MidnightStation::FUseTrace UseTrace; // EASY-USE
 	if(!Station->CrewPrompt(bCountyFloor ? 1 : 0).IsEmpty()) return;
 	if(bCountyFloor) { M->CountyLink->FloorUse(); return; }
 	if (Stage == EStage::Report) { OpenReport(); return; }

@@ -107,6 +107,9 @@ ROUTES = {
     "odd-visitors-3": (3, ["OddTest"], "S47 Midnight odd visitors PASS: night 3 shirt"),
     "odd-visitors-5": (5, ["OddTest"], "S47 Midnight odd visitors PASS: night 5 singer"),
     "odd-visitors-9": (9, ["OddTest"], "S47 Midnight odd visitors PASS: night 9 hairy"),
+    # PLAY-1208 (Tom after d319, s47.caliche.EasyUse): every back door opened and shut by hand from both sides, one from 1.95 m, and the
+    # snacks carton set down and picked up at every section and by a shut door, then stocked.
+    "easy-use": (1, ["EasyUseTest"], "S47 Midnight easy use PASS:"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {

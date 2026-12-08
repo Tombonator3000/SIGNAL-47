@@ -186,6 +186,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	// D320 night-all (night 5, seed 47): TrueForm, Gore, Traffic and Restless all at 1 (and the whole shop), the ordinary clean-night
 	// driver to the closing sheet. Proves a normal night with everything on completes without a stall.
 	static const bool NightAllProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightNightAllTest"));
+	// PLAY-1208 (Tom after d319), night 1 seed 47: back doors from both sides and a section carton set down and picked up at every
+	// section (s47.caliche.EasyUse and s47.caliche.WholeShop at 1).
+	static const bool EasyUseProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightEasyUseTest"));
 	static int32 ChainStep=0;
 	static double ChainSince=0.;
 	static TArray<FString> ChainClaims;
@@ -1042,6 +1045,14 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); return;
 		}
 	}
+	// PLAY-1208: the easy-use route runs every frame once the shift serves (customers keep coming; the probe holds the clerk).
+	if(EasyUseProof && Entered && M->Midnight && M->Midnight->Station && (M->Midnight->Stage==Stage::Serving || M->Midnight->Stage==Stage::BetweenVisits))
+	{
+		LastProgress=Now;
+		if(M->UI->Modal()) M->UI->Close();
+		M->Midnight->Station->ProbeEasyUseForTest(Dt);
+		return;
+	}
 	// s47.caliche.HideRooms: the hide routes watch every frame from the hunt's start until the latch is lifted after it.
 	if(HideProof && Entered && M->Midnight)
 	{
@@ -1094,7 +1105,14 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		PriorCases = M->Flow->Saves.List().Num();
 		// s47.caliche.WholeShop stocks the other sections, adds stockroom prompts and a timecard field. Every route written before it
 		// keeps the d312 shop of three grocery rows; only its own route turns it on. Set before the shift is built.
-		if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(WholeShopProof ? 1 : 0);
+		if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(WholeShopProof || EasyUseProof ? 1 : 0);
+		// PLAY-1208 (Tom after d319): the forgiving doors and boxes, the walkable pump island, the mop water, the eyes on the head, the
+		// lamp bodies, the clean first night for cars, the tow fee, the carried bodies and the recorded car sounds change what the routes
+		// written before them measured (door stands, prompts, paths, mop time, the till); they hold them at 0, their own routes and
+		// night-all (as the game ships) at 1.
+		for(const TCHAR* Play1208:{TEXT("s47.caliche.EasyUse"),TEXT("s47.caliche.IslandWalk"),TEXT("s47.caliche.MopWater"),TEXT("s47.caliche.EyesOnHead"),
+			TEXT("s47.caliche.LampBodies"),TEXT("s47.caliche.CleanFirstNight"),TEXT("s47.caliche.TowFee"),TEXT("s47.caliche.CarryBodies"),TEXT("s47.caliche.RealCarSounds")})
+			if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Play1208)) Switch->Set(NightAllProof || (EasyUseProof && FCString::Strcmp(Play1208,TEXT("s47.caliche.EasyUse"))==0) ? 1 : 0);
 		// S2 GORE: blood changes the till (cleaning charge), the review and the clerk's view; the routes written before it hold it at 0.
 		if(IConsoleVariable* Blood=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Gore"))) Blood->Set(GoreProof || GoreOn ? 1 : 0);
 		// S1 TrueForm (s47.caliche.TrueForm) turns refused copies from night 5 and walks the hunt in at the door; the routes written before
@@ -1141,7 +1159,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(RampProof && M->Midnight->Night!=9) { Fail(TEXT("Copy-ramp route requires night nine")); return; }
 		if(EchoProof && (M->Midnight->Night!=7 || M->Midnight->Seed!=47)) { Fail(TEXT("Echo route requires night seven, seed 47")); return; }
 		if(MirrorProof && M->Midnight->Night!=13) { Fail(TEXT("Mirror route requires night 13")); return; }
-		if((ClaimProof || CarryProof || WholeShopProof) && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Claim, carried-injury and whole-shop routes require night one, seed 47")); return; }
+		if((ClaimProof || CarryProof || WholeShopProof || EasyUseProof) && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Claim, carried-injury, whole-shop and easy-use routes require night one, seed 47")); return; }
 		if(RetryProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47 || M->Midnight->Attempt!=0)) { Fail(TEXT("Retry route requires a fresh night one, seed 47, attempt 0")); return; }
 		// G-12 (s47.caliche.RetryReshuffle): the routes written before it that retry a night (county wire, order carry, caught, wrong customer)
 		// were built on a retry with the same customers, so every route except its own holds it at 0.

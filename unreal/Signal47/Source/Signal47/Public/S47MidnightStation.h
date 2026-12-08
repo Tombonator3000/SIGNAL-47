@@ -52,6 +52,13 @@ public:
 #endif
 	void OpenAnimalTransferDoor();
 	static bool VisibleSurface(US47Main* M, const FVector& From, const FVector& To, FHitResult& Hit, bool bRequireClearPath=false);
+	// EASY-USE (s47.caliche.EasyUse): while one of these is alive (the shift's and the station's Prompt and Use), VisibleSurface lets a
+	// prompt pass the hidden old parts the model lift stands in for (as d317), except the back doors' own cubes, which turn with the
+	// modelled leaf. Sight and shots keep stopping on every one of them (8ded60ad4). With the switch at 0 nothing changes.
+	struct FUseTrace { FUseTrace(); ~FUseTrace(); FUseTrace(const FUseTrace&)=delete; FUseTrace& operator=(const FUseTrace&)=delete; };
+	// EASY-USE: -S47MidnightEasyUseTest, night 1: every back door opened and shut by hand from both sides, every section carton picked up,
+	// set down where the clerk stands and picked up again. Exits 0 with a PASS line.
+	void ProbeEasyUseForTest(double Dt);
 	bool HasSidearm() const;
 	bool SelectBelt(bool bDraw);
 	int32 Rounds() const;
