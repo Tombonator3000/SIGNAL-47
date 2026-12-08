@@ -149,6 +149,9 @@ public:
 	// G-02 (s47.caliche.CopyClaimsAccount). A copy rung up at the till takes the account whose face it wore: the county closes it
 	// when the shift is signed. Never so many that fewer than MinLivingAccounts stay open, so the roster always keeps locals.
 	static constexpr int32 MinLivingAccounts = 4;
+	// LOCALS40: with forty accounts the same share stays open (half): at most twenty faces can be claimed over a contract.
+	static constexpr int32 MinLivingForty = 20;
+	int32 MinLiving() const { return bForty ? MinLivingForty : MinLivingAccounts; }
 	int32 LivingAccounts() const;
 	// Living accounts worn by copies served tonight, in visit order, already capped. Empty until a copy is served.
 	TArray<FString> AccountsClaimedByServedCopies() const;
@@ -171,6 +174,8 @@ public:
 	int32 InterviewPhoto() const { return bAtCounter ? ShownPhoto : INDEX_NONE; }
 	// LOCALS40 (s47.caliche.Locals40): locals the clerk turned away tonight (account numbers), for the turned-away memory at signing.
 	TArray<FString> TurnedAwayLocals() const;
+	// LOCALS40: locals served tonight (a remembered one served properly forgets the refusal).
+	TArray<FString> ServedLocals() const;
 	// LOCALS40: tonight's roster draws from the forty (the switch as it stood when the night began).
 	bool FortyTonight() const { return bForty; }
 	bool IsCurrentStatementKept() const { return HasStatementToKeep() && PendingStatement == RetainedStatement(); }

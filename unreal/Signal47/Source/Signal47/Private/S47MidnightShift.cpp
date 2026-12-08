@@ -224,7 +224,7 @@ namespace
 	{
 		Chain = FChainCard();
 		for (const FString& Account : S47J::Strs(Card, TEXT("deathNotices")))
-			if (ClosedAccounts.Contains(Account) && !Chain.DeathNotices.Contains(Account) && Chain.DeathNotices.Num() < 8) Chain.DeathNotices.Add(Account);
+			if (ClosedAccounts.Contains(Account) && !Chain.DeathNotices.Contains(Account) && Chain.DeathNotices.Num() < S47MidnightLocals40::Count) Chain.DeathNotices.Add(Account); // LOCALS40: forty accounts
 		Chain.WatcherStep = FMath::Clamp(S47J::Int(Card, TEXT("watcherStep")), 0, FS47MidnightStation::MaxWatcherStep);
 		Chain.HealthCap = FMath::Clamp(S47J::Int(Card, TEXT("healthCap"), 100), FS47MidnightStation::MinCarriedHealth, 100);
 		Chain.Attempt = FMath::Clamp(S47J::Int(Card, TEXT("attempt")), 0, FS47MidnightCounter::MaxAttempt);
@@ -236,7 +236,7 @@ namespace
 		Chain.CopiesShotAudited = FMath::Clamp(S47J::Int(Card, TEXT("copiesShotAudited")), 0, 1000);
 		Chain.StaffStruck = FMath::Clamp(S47J::Int(Card, TEXT("staffStruck")), 0, 1000);
 		for (const FString& Account : S47J::Strs(Card, TEXT("claimedAccounts")))
-			if (ClosedAccounts.Contains(Account) && !Chain.ClaimedFaces.Contains(Account) && Chain.ClaimedFaces.Num() < 8) Chain.ClaimedFaces.Add(Account);
+			if (ClosedAccounts.Contains(Account) && !Chain.ClaimedFaces.Contains(Account) && Chain.ClaimedFaces.Num() < S47MidnightLocals40::Count) Chain.ClaimedFaces.Add(Account); // LOCALS40: forty accounts
 		const TArray<double> Parts = S47J::Nums(Card, TEXT("auditRecord"));
 		if (Parts.Num() == 5 && Chain.AuditMarks >= 0)
 			for (const double Part : Parts) Chain.AuditParts.Add(FMath::Clamp(int32(Part), 0, 1000));
@@ -1050,7 +1050,8 @@ void FS47MidnightShift::OpenTerminal(bool ReviewsPage)
 	Rows.Add(S47MidnightTerminal::SearchKeyboard(QueryEntry,Search));
 	if (bSearchResults && TerminalAccount == INDEX_NONE)
 	{
-		const auto Matches = FS47MidnightCounter::FindAccounts(TerminalQuery);
+		const auto Found = FS47MidnightCounter::FindAccounts(TerminalQuery);
+		const auto Matches = S47MidnightLocals40::Page(Found, S47MidnightLocals40::TerminalPage()); // LOCALS40: ten a page past ten
 		if (Matches.IsEmpty()) Rows.Add(CRT::Text(TEXT("No matching county account. Try another name or account number.")));
 		TArray<FW> Left, Right;
 		for (int32 I = 0; I < Matches.Num(); ++I)
@@ -1065,6 +1066,14 @@ void FS47MidnightShift::OpenTerminal(bool ReviewsPage)
 			}));
 		}
 		if (!Matches.IsEmpty()) Rows.Add(Two(Col(Left,3.f), Col(Right,3.f)));
+		if (Found.Num() > S47MidnightLocals40::PageSize) // LOCALS40: previous and next page of the county index
+		{
+			const int32 Pages = (Found.Num() + S47MidnightLocals40::PageSize - 1) / S47MidnightLocals40::PageSize, At = S47MidnightLocals40::TerminalPage();
+			Rows.Add(Two(CRT::Button(FString::Printf(TEXT("Previous page   (%d of %d)"), At + 1, Pages), [Weak] {
+				if (auto S = Weak.Pin()) { S47MidnightLocals40::TerminalPage() = FMath::Max(0, S47MidnightLocals40::TerminalPage() - 1); S->OpenTerminal(); } }),
+				CRT::Button(TEXT("Next page"), [Weak, Pages] {
+				if (auto S = Weak.Pin()) { S47MidnightLocals40::TerminalPage() = FMath::Min(Pages - 1, S47MidnightLocals40::TerminalPage() + 1); S->OpenTerminal(); } }), .5f, .5f));
+		}
 	}
 	if (TerminalAccount != INDEX_NONE)
 	{
@@ -1743,8 +1752,8 @@ void FS47MidnightShift::Finish(bool Caught)
 		StaffStruck += Station->StaffStruckTonight() ? 1 : 0;
 		if (FS47MidnightRestless::On()) FS47MidnightRestless::Signed() = Station->RestlessSigned(); // S5 Restless: with the signature only
 		if (S47MidnightOdd::On()) S47MidnightOdd::Signed() = Station->OddSigned(); // S3 Odd: likewise
-		if (Counter->FortyTonight()) S47MidnightLocals40::SignNight(Counter->TurnedAwayLocals()); // LOCALS40: with the signature only
-		for (const FString& Account : DeathNotices) if (!ClaimedFaces.Contains(Account) && ClaimedFaces.Num() < 8) ClaimedFaces.Add(Account);
+		if (Counter->FortyTonight()) S47MidnightLocals40::SignNight(Counter->TurnedAwayLocals(), Counter->ServedLocals()); // LOCALS40: with the signature only
+		for (const FString& Account : DeathNotices) if (!ClaimedFaces.Contains(Account) && ClaimedFaces.Num() < S47MidnightLocals40::Count) ClaimedFaces.Add(Account); // LOCALS40
 		if (Station->StaffStruckTonight())
 			UE_LOG(LogTemp, Display, TEXT("S47 Midnight: staff struck night=%d staffStruck=%d marks=%d"), Night, StaffStruck, DeskMarks(false));
 	}

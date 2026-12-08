@@ -197,7 +197,8 @@ FString FS47MidnightCounter::RosterKey() const
 void FS47MidnightCounter::StartRoster(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed, bool bCopyRamp, bool bQuiet)
 {
 	*this = FS47MidnightCounter();
-	bForty = L40::On(); // LOCALS40: read once per night
+	bForty = L40::On(); // LOCALS40: read once per night; the county index follows the night, not the live switch
+	if (!bQuiet) L40::LatchNight(bForty);
 	const int32 Roster = bForty ? L40::Count : UE_ARRAY_COUNT(Accounts);
 	DutyDate += FTimespan::FromDays(FMath::Clamp(ShiftNumber, 1, 1000000) - 1);
 	Closed = PriorClosed;
@@ -358,7 +359,7 @@ bool FS47MidnightCounter::BeginCustomer()
 	LastDetail = FString::Printf(TEXT("\"%s\""), Acc(Appearance()).Arrival);
 	if (RemembersRefusal()) // LOCALS40: a local turned away on a signed night says so; a copy wearing the face does not know
 	{
-		LastDetail = L40::RememberLine();
+		LastDetail = FString::Printf(TEXT("\"%s\""), L40::RememberLine());
 		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: locals40 remembers account=%d ticket=%d"), Appearance(), TicketsClosed + 1);
 	}
 	return true;
@@ -655,7 +656,7 @@ int32 FS47MidnightCounter::LivingAccounts() const
 TArray<FString> FS47MidnightCounter::AccountsClaimedByServedCopies() const
 {
 	TArray<FString> Claimed;
-	int32 Room = FMath::Max(0, LivingAccounts() - MinLivingAccounts);
+	int32 Room = FMath::Max(0, LivingAccounts() - MinLiving());
 	for (int32 I = 0; I < TicketsClosed && I < Tickets.Num() && Room > 0; ++I)
 	{
 		const FTicket& Visit = Tickets[I];
@@ -788,6 +789,13 @@ bool FS47MidnightCounter::RemembersRefusal() const
 {
 	return bForty && bAtCounter && Tickets.IsValidIndex(TicketsClosed) && !Tickets[TicketsClosed].Discrepancies && !Tickets[TicketsClosed].bDinerVisitor
 		&& L40::Remembered().Contains(Acc(Tickets[TicketsClosed].AccountIndex).Account);
+}
+TArray<FString> FS47MidnightCounter::ServedLocals() const
+{
+	TArray<FString> Out;
+	for (int32 I = 0; I < TicketsClosed && I < Tickets.Num(); ++I)
+		if (!Tickets[I].Discrepancies && Tickets[I].bServed) Out.AddUnique(Acc(Tickets[I].AccountIndex).Account);
+	return Out;
 }
 TArray<FString> FS47MidnightCounter::TurnedAwayLocals() const
 {
@@ -1780,6 +1788,29 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 	}
 	L40::SelfTest(Check);
 	{
+		// The eight's shown lines (as D319 has them, and composed with the forty's parts) carry no banned word. D319's own wording has
+		// three "grey" (Walt Maddox's and Jesse Luna's faces, Maddox's face reply, this file's table): known, left as they are, and the
+		// only words let through, so a new one still fails.
+		const TCHAR* const Banned[] = { TEXT("dale"), TEXT("grey"), TEXT("jeep"), TEXT("ford"), TEXT("colour"), TEXT("silhouette"), TEXT("alien"),
+			TEXT("ufo"), TEXT("saucer"), TEXT("abduct"), TEXT("cable"), TEXT("thermos"), TEXT("47") };
+		auto Clean = [&Banned](FString Line)
+		{
+			for (const TCHAR* Known : { TEXT("swept-back grey hair"), TEXT("short grey hair"), TEXT("Hair went grey") }) Line.ReplaceInline(Known, TEXT(""));
+			for (const TCHAR* Word : Banned) if (Line.Contains(Word, ESearchCase::IgnoreCase)) return false;
+			return true;
+		};
+		bool Shown = true;
+		for (int32 I = 0; I < L40::OldCount; ++I)
+		{
+			const FAccount& Own = Accounts[I];
+			for (const TCHAR* Line : { Own.Name, Own.Birth, Own.Tag, Own.Dispatch, Own.Docket, Own.Arrival, Own.Clothes, Own.Face, FaceReplies[I], ClothesReplies[I] })
+				Shown &= Clean(Line);
+			Shown &= Clean(FortyClothes(I)) && Clean(FortyFace(I));
+			for (int32 W = 1; W < L40::WrongKinds; ++W) Shown &= Clean(FortyClothes(L40::LookCode(I, L40::EWrong(W)))) && Clean(FortyFace(L40::LookCode(I, L40::EWrong(W))));
+		}
+		Check(Shown, TEXT("Caliche locals40: the eight's lines, D319's and composed with parts, carry no banned word beyond D319's three known \"grey\""));
+	}
+	{
 		const L40::FTestHold Forty(1);
 		TSet<FString> Names;
 		for (int32 I = 0; I < AllAccounts; ++I) Names.Add(Acc(I).Name);
@@ -1838,7 +1869,7 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 			for (const FTicket& Visit : Night2.Tickets) L40::Remembered().Add(Acc(Visit.AccountIndex).Account);
 			while (Night2.BeginCustomer())
 			{
-				const bool bLine = Night2.LatestDetail() == L40::RememberLine() && Night2.Greeting() == L40::RememberLine();
+				const bool bLine = Night2.LatestDetail() == FString::Printf(TEXT("\"%s\""), L40::RememberLine()) && Night2.Greeting() == L40::RememberLine();
 				const FTicket& Visit = Night2.Tickets[Night2.Completed()];
 				if (Visit.bDinerVisitor) { Night2.Choose(A::Refuse); continue; }
 				if (Visit.Discrepancies) { CopyForgets |= !bLine; Listed &= !bLine; }
