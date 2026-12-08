@@ -1,12 +1,28 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 7. desember 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 8. desember 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
 [Overleveringen for bonusmodusene](../CURRENT_HANDOFF.md) samler spillflyt, innhold, testgrunnlag og åpne punkter for Caliche Night Shift og Dead Air County.
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
+
+## Caliche Night Shift 0.9.316: fotolook runde 3, kontrakt med to slutter og hel butikk skive 1
+
+**Status:** installert 8. des. ca. kl. 01.50 fra `7c1304dd9` på `codex/caliche-originalbutikk` (kvittering PASS, rollback er D315-pakken). Bygd og gatet: bygg og selvtest besto i gaten. Prøvd mot pakken: 23 av 23 ruter besto (åtte nye eller endrede: `retry-reshuffle`, `ending-clean`, `ending-taken`, `whole-shop`, `staff-struck`, `staff-left`, `tall-provoked`, `fullwalk`, pluss de 15 fra D315). Ikke spilt av Tom, og utseendet er ikke bedømt av ham.
+
+En første pakke av samme versjon ble lagt til side fordi tre ruter feilet på feil i testdriveren, ikke i spillet (bryterlønn natt 7 og senere i tallfixturen, og `fullwalk` ventet på gammel kassetekst). Samtidig var innelyset i look runde 3 for mørkt i bilder fra pakken. Begge deler er rettet før den installerte pakken (`b5657027b`, `a076fa6b9`).
+
+Innhold, hvert bak egen bryter (1 = ny, 0 = D315):
+
+- Fotolook runde 3 myknet etter bilder: `s47.look.GasPhoto.Falloff`, `.Specular` og `.Grade`. L-10 skitt og slitasje, L-11 hyllepynt (prislapper, løse pakker, kartonger) og L-12 vindusrefleks (nattvindu som speiler rommet, av ved strømbrudd).
+- G-12 `s47.caliche.RetryReshuffle`: en ny prøve etter tap stokker om kopiene.
+- G-13 `s47.caliche.ContractEnding`: kontrakten på 15 netter med to slutter, HANDED OVER CLEAN og DAY SHIFT TAKEN. Sluttbalansen står i `ENDING-DESIGN.md`: pistolkreditt bare fra natt 10 og høyst to, natt 14 uten avløser, og den høye skikkelsen avgjør ett merke.
+- Hel butikk, skive 1, `s47.caliche.WholeShop`: fire nye seksjoner, kartonger og bestillinger, lagret på tidskortet. Hull vises på hyllekanten, ennå ikke som manglende varer.
+- Modellkode (`s47.look.GasModels` og seks delbrytere). Gjør ingenting før modellene er importert.
+
+Kjent og åpent: en for svart flekk på gulvet ved varestativet er sett i bilde fra pakken, årsaken er ikke funnet (rettes tidligst i D317). Seks forbedrede modeller er bygd i Blender, men ikke importert (stripepass og import følger `LIFT-RUNBOOK.md`, neste motorvindu). Fire til lages (varer som enkeltenheter, dører, pumpeøy, kalesje). Alt som bare kan sjekkes i spill, står i `PLAN.md` og designene. Hva spilleren merker følger planen, ikke et bevist forløp.
 
 ## Caliche Night Shift 0.9.315: spilløkka i Night Shift (G-01 til G-11)
 
@@ -51,7 +67,7 @@ Hovedbryter `s47.look.GasPhoto` (standard 1, 0 gir d312-looken). Delbrytere unde
 
 F10 har linjene «Gas photo», «Gas canopy» og «Gas neon». Gaten fanget tre feil under gjennomgangen: L-08 lå utenfor hovedbryteren, glorie-materialet ble slått opp og advart om hvert bilde, og neonvaskene hadde faste objektnavn.
 
-Gjenstår: L-10, L-11 og L-12 og runde 3 (skrevet, ikke bygd, se TODO). Før-fangsten fra D313 feilet; før og etter ble tatt samlet etter D314 (GasPhoto 0 er d312-looken).
+Gjenstår ved D314: L-10, L-11, L-12 og runde 3, som siden er installert i D316 (se over). Før-fangsten fra D313 feilet; før og etter ble tatt samlet etter D314 (GasPhoto 0 er d312-looken).
 
 ## Caliche Night Shift 0.9.313: N-74 til N-92
 

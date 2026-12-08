@@ -99,16 +99,14 @@ Bygget og levert; det som gjenstår er at Tom spiller eller lytter. Når han har
 
 
 
-## Caliche Night Shift, D313 til D315
+## Caliche Night Shift, D313 til D316
 
-D313, D314 og D315 er installert (se [STATUS](STATUS.md)). Det som står under er det som gjenstår eller er skrevet for D316. Planer: `~/scratch-bm/night-20261207/LOOK-PLAN.md`, `LOOP-AUDIT.md` og `PLAN.md`.
+D313, D314, D315 og D316 er installert (se [STATUS](STATUS.md)). Det som står under er det som gjenstår. Planer: `~/scratch-bm/night-20261207/LOOK-PLAN.md`, `LOOP-AUDIT.md` og `PLAN.md`.
 
-- [ ] **D316 LOOK RUNDE 3 (skrevet, ikke bygd, ikke prøvd, ikke installert; `claude/look-r3-20261207`):** lysere rør, mer kontrast, gulvrefleks mot ruhet 0,5, og neonlampa (ikke en stripe) tatt av kalesjekanten. Trenger motorrunde med bilder.
-- [ ] **D316 L-10 slitasje og skitt (skrevet, ikke bygd, ikke prøvd, ikke installert):** decals uten import, 42 punkter (`gas_grime.json`), flettet i look-r3.
-- [ ] **D316 L-11 hyller og L-12 vindusrefleks (skrevet, ikke bygd, ikke prøvd, ikke installert):** prislapper, løse pakker og kartonger; nattvindu som speiler rommet og er av ved strømbrudd. Varene er ett bakt mesh, så ekte hull krever ombaking i `prepare_backyard.py`.
-- [ ] **D316 G-12 ny prøve stokker om og G-13 kontrakten på 15 netter (skrevet, ikke bygd, ikke prøvd, ikke installert; `claude/loop2-20261207`):** to slutter, HANDED OVER CLEAN og DAY SHIFT TAKEN, med vinntilstand. Design i `ENDING-DESIGN.md`; ruter `retry-reshuffle`, `ending-clean`, `ending-taken` er ikke kjørt.
-- [ ] **D316 hel butikk, skive 1 (skrevet, ikke bygd, ikke prøvd, ikke installert; `claude/stock-wholeshop-20261207`):** ekte lager i hele butikken bak `s47.caliche.WholeShop` (`STOCK-DESIGN.md`). Hyllemerkene for gondol, kjøler og sørvegg er antatt og må sees i bilde.
-- [ ] **D316 bedre modeller (under arbeid, Blender, ikke levert; `MODEL-PLAN.md`):** seks første modeller: checkout_kit, counter, gondola, cooler_wall, tube_fixture, yard_bin, av Fable 5.2. Blender går bare i eget vindu, ikke mens en gate, pakking eller ruterunde kjører.
+- [ ] **D316 SVART GULVFLEKK (L-10, sett i bilde fra installert pakke):** for svart flekk på gulvet ved varestativet. Årsak ikke funnet. Rettes i D317.
+- [ ] **MODELLER IMPORT (seks bygd i Blender, ikke importert):** checkout_kit, counter, gondola, cooler_wall, tube_fixture, yard_bin. Stripepass og import etter `LIFT-RUNBOOK.md` i neste motorvindu; `s47.look.GasModels` gjør ingenting før da. Fire til lages (varer som enkeltenheter, dører, pumpeøy, kalesje). Blender bare i eget vindu.
+- [ ] **D316 I SPILL (installert, ikke spilt):** look runde 3 (bildene er bare bedømt av Claude), G-12, G-13 med begge slutter, hel butikk skive 1 (hyllemerkene for gondol, kjøler og sørvegg er antatt), og at hull vises på hyllekanten. Ombaking av varene (ett bakt mesh) i `prepare_backyard.py` trengs før ekte hull.
+- [ ] **ÅPNE VALG FRA CLAUDE (Tom kan snu):** (1) jakt fra G-03 og G-07 teller bare for returnerte kopier, og feil avløser teller ikke i `HuntsSurvived`. (2) Minst 4 av 8 kontoer holdes i live. (3) Pistolkreditt bare fra natt 10 og høyst to. (4) Natt 14: uten avløser, og den høye skikkelsen avgjør ett merke. (5) De åtte modellspørsmålene i `MODEL-PLAN.md` avsnitt 5: kjøpte modeller i butikken, toalettenes plass, vindusbånd og sokkel (krever ombygging av skallet), en tetthet per område, bokstaver som geometri, Blender under leveringer, Tripo-kundene og når `s47.look.GasModels` settes til 1.
 - [ ] **LOOK-BILDER:** Tom bedømmer D314- og D315-looken fra installert spill. Før og etter ligger i `look/capture-20261207-220102` og `-222433` (utenfor Git).
 - [ ] **PATIENCE-RUTE natt 2 og senere:** G-08 trenger en rute på en natt med visningsekstra (motorløp).
 - [ ] **WATCHER-SETT natt 7 og senere:** kontroller i spill at «sett»-testen for øynene virker, at øynene ikke forsvinner gjennom vegg innen 3,5 m, og at gjesten ser dem riktig i samspill.
