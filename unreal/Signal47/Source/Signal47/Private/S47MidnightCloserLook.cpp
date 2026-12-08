@@ -11,6 +11,8 @@ namespace
 	TAutoConsoleVariable<int32> CVarCalicheCloserLook(TEXT("s47.caliche.CloserLook"),1,
 		TEXT("Night Shift: hold right mouse (LT) for the closer look; through it the roadside eyes count from 60 m (1). 0: d316, no zoom in Night Shift."));
 	bool bHintTaken=false;
+	// Set when Step narrowed the eye; Reset only restores what this code changed.
+	bool bTouched=false;
 }
 
 #if !UE_BUILD_SHIPPING
@@ -50,8 +52,19 @@ void S47MidnightCloserLook::Step(US47Main* Main,double Dt,bool bAllowed)
 	if(Main->ZoomK<=0. && Was<=0.) return;
 	P->Fov=float((Main->Flow ? Main->Flow->BaseFov : 70.f)*(1.-Narrow*Main->ZoomK));
 	P->LookFine=1.-FineAim*Main->ZoomK;
+	bTouched=Main->ZoomK>0.;
 	if(Was<ReadK && Main->ZoomK>=ReadK)
 		UE_LOG(LogTemp,Display,TEXT("S47 Midnight: closer look in, field %.1f"),P->Fov);
+}
+
+void S47MidnightCloserLook::Reset(US47Main* Main)
+{
+	if(!bTouched) return;
+	bTouched=false;
+	if(!Main || !Main->Player) return;
+	Main->ZoomK=0.;
+	Main->Player->Fov=Main->Flow ? Main->Flow->BaseFov : 70.f;
+	Main->Player->LookFine=1.;
 }
 
 bool S47MidnightCloserLook::TakeHint()

@@ -23,6 +23,9 @@ namespace S47MidnightCloserLook
 	double WatcherReach(double ZoomK,bool bOn);
 	// Eases Main->ZoomK and sets the eye's field and aim speed. With bAllowed false the lens eases out.
 	void Step(US47Main* Main,double Dt,bool bAllowed);
+	// The shift ends (Stop): a lens this code narrowed goes back to the settings' field at once, so leaving to the title or the
+	// base game while the key is held never keeps the narrow view. Nothing happens if Step never touched the eye (d316).
+	void Reset(US47Main* Main);
 	// Once per session: true the first time it is asked, so the first key tag at the till can say how to look closer.
 	bool TakeHint();
 	void SelfTest(TFunctionRef<void(bool,const FString&)> Check);

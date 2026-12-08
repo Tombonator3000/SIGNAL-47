@@ -1946,7 +1946,8 @@ void FS47MidnightShift::StepCloserLook(double Dt)
 	// only steps aside for the pistol held up, any paper or panel, the card held up and a clerk who is down.
 	const bool bLive=Stage!=EStage::Off && Stage!=EStage::Report;
 	const bool bAllowed=S47MidnightCloserLook::Allowed(S47MidnightCloserLook::On(),M->Player && M->Player->IsActive(),bLive,
-		M->UI && M->UI->Modal(),Station && Station->Armed(),FuelCard && FuelCard->Examining(),Station && Station->CrewUnable(0));
+		M->UI && M->UI->Modal(),Station && Station->Armed(),FuelCard && FuelCard->Examining(),
+		Station && (Station->CrewUnable(0) || Station->WasCaught()));
 	// With the switch off and the lens at rest nothing is touched (d316).
 	if(!S47MidnightCloserLook::On() && M->ZoomK<=0.) return;
 	S47MidnightCloserLook::Step(M,Dt,bAllowed);
@@ -2354,6 +2355,7 @@ void FS47MidnightShift::Stop()
 	if(M->CountyLink) M->CountyLink->Stop();
 	EndConversation();
 	Station->Stop();
+	S47MidnightCloserLook::Reset(M); // s47.caliche.CloserLook: no narrow view carried out of the shift
 	if (M->UI)
 	{
 		M->UI->Objective(TEXT(""));
