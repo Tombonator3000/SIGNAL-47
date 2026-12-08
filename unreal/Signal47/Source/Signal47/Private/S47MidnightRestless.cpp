@@ -123,9 +123,11 @@ void FS47MidnightRestless::Visit(FS47RestlessHost& Host,bool bInCopy,int32 InSer
 	bWalkoutTaken=false; bRoamDone=false; bGreeted=false; bSeenOnWatch=false; bTook=false;
 }
 
-void FS47MidnightRestless::Departed()
+void FS47MidnightRestless::Departed(FS47RestlessHost& Host)
 {
-	Wait=EWait::Off; Held=INDEX_NONE; Waited=0.;
+	// A customer shot or served away from the till puts nothing in a pocket: the unit goes back (a walkout has already let go of it).
+	PutBack(Host);
+	Wait=EWait::Off; Waited=0.;
 }
 
 void FS47MidnightRestless::Clear(FS47RestlessHost& Host)
@@ -134,12 +136,12 @@ void FS47MidnightRestless::Clear(FS47RestlessHost& Host)
 	Wait=EWait::Off; Thief=EThief::Done;
 }
 
-void FS47MidnightRestless::Step(FS47RestlessHost& Host,double Dt,bool bWaiting,bool bCalm)
+void FS47MidnightRestless::Step(FS47RestlessHost& Host,double Dt,bool bWaiting,bool bCalm,bool bExcused)
 {
 	if(Dt<=0.) return;
 	// Switched off mid-night: a customer away from the till walks back and the extra local leaves; nothing new starts.
 	if(!On()) bCalm=false;
-	StepWaiting(Host,Dt,bWaiting,bCalm);
+	StepWaiting(Host,Dt,bWaiting,bCalm,bExcused);
 	StepThief(Host,Dt,bWaiting,bCalm);
 }
 
@@ -155,14 +157,16 @@ void FS47MidnightRestless::PutBack(FS47RestlessHost& Host)
 	Held=INDEX_NONE;
 }
 
-void FS47MidnightRestless::StepWaiting(FS47RestlessHost& Host,double Dt,bool bWaiting,bool bCalm)
+void FS47MidnightRestless::StepWaiting(FS47RestlessHost& Host,double Dt,bool bWaiting,bool bCalm,bool bExcused)
 {
 	if(Wait==EWait::Off || Wait==EWait::Leaving) return;
 	// Only a customer who has reached the till is ours; the walk in from the road is the station's.
 	if(Wait==EWait::AtTill && !bWaiting) return;
 	if(!bCalm) { if(Wait!=EWait::AtTill) { PutBack(Host); Wait=EWait::Back; } }
-	const bool bAway=bCalm && AwayFromTill(Host.ClerkAt(),Host.Spot(ES47RestlessSpot::ClerkStand));
-	if(bAway) Waited+=Dt;
+	const bool bAway=bCalm && ClerkAway(Host.ClerkAt(),Host.Spot(ES47RestlessSpot::ClerkStand),Host.Spot(ES47RestlessSpot::Till));
+	// Night 1 teaches the till: the clock stops at the bells. Work the game asked for holds it where it is.
+	const double Ceiling=Night<ActFromNight ? ShelfAfter-.001 : LeaveAfter+1.;
+	if(bAway && !bExcused) Waited=FMath::Min(Waited+Dt,Ceiling);
 	// A copy that read the timecard on an earlier night greets the clerk by tonight's punch.
 	if(bWaiting && !bGreeted && Wait==EWait::AtTill)
 	{
@@ -181,7 +185,7 @@ void FS47MidnightRestless::StepWaiting(FS47RestlessHost& Host,double Dt,bool bWa
 		if(!bAway) { if(Waited>0.) Waited=0.; Bells=0; return; }
 		if(bCopy)
 		{
-			if(Waited<CopyAfter) return;
+			if(Waited<CopyAfter || Night<ActFromNight) return;
 			Roam=CopyRoam(Seed,Night,Serial); Wait=EWait::Roam; RoamClock=0.; ++Roams;
 			UE_LOG(LogS47MidnightRestless,Display,TEXT("S47 Midnight: restless copy left the till for %s after %.0f s"),RestlessRoamPlace(Roam),Waited);
 			return;
@@ -190,7 +194,8 @@ void FS47MidnightRestless::StepWaiting(FS47RestlessHost& Host,double Dt,bool bWa
 		{
 			++Bells; ++TotalBells;
 			Host.Sound(ES47RestlessSound::DeskBell,Host.Spot(ES47RestlessSpot::Till));
-			Host.Say(Bells==1 ? FString(TEXT("Ding. The customer at the till rings the desk bell.")) : FString(TEXT("Ding, ding. The desk bell again, harder.")));
+			// One caption per customer; the later rings are only heard.
+			if(Bells==1) Host.Say(TEXT("Ding. The customer at the till rings the desk bell."));
 			UE_LOG(LogS47MidnightRestless,Display,TEXT("S47 Midnight: restless bell %d after %.0f s away"),Bells,Waited);
 		}
 		if(LocalStage(Waited)>=2)
@@ -206,8 +211,7 @@ void FS47MidnightRestless::StepWaiting(FS47RestlessHost& Host,double Dt,bool bWa
 		{
 			const FString What=Held!=INDEX_NONE ? Host.ProductName(Host.FacingProduct(Held)) : FString();
 			PutBack(Host); Wait=EWait::Back;
-			if(bCalm) Host.Say(What.IsEmpty() ? FString(TEXT("The customer you kept waiting heads back to the till."))
-				: FString::Printf(TEXT("The customer you kept waiting puts the %s back and heads for the till."),*What));
+			if(bCalm && !What.IsEmpty()) Host.Say(FString::Printf(TEXT("The customer you kept waiting puts the %s back and heads for the till."),*What));
 			return;
 		}
 		if(Host.WalkTo(0,Host.Spot(ES47RestlessSpot::Section,Section),Dt))
@@ -231,8 +235,7 @@ void FS47MidnightRestless::StepWaiting(FS47RestlessHost& Host,double Dt,bool bWa
 			const int32 Cents=Held!=INDEX_NONE ? Host.FacingCents(Held) : 0;
 			const FString What=Held!=INDEX_NONE ? Host.ProductName(Host.FacingProduct(Held)) : FString();
 			Shrink+=Cents; ++Walkouts; Wait=EWait::Leaving;
-			Host.Say(What.IsEmpty() ? FString(TEXT("The customer you kept waiting gives up and walks out, leaving the basket."))
-				: FString::Printf(TEXT("The customer you kept waiting gives up and walks out with the %s, leaving the basket."),*What));
+			// No caption here: the shift closes the ticket in the same frame and its own toast says the customer walked out.
 			Lines.Add(What.IsEmpty() ? FString(TEXT("Counter: a customer waited a minute alone at the till and walked out. No sale."))
 				: FString::Printf(TEXT("Counter: a customer waited a minute alone and walked out with the %s, unpaid. No sale. Shrink %s."),*What,*RestlessMoney(Cents)));
 			UE_LOG(LogS47MidnightRestless,Display,TEXT("S47 Midnight: restless walkout after %.0f s, bells %d, took %s, shrink %d"),Waited,Bells,What.IsEmpty() ? TEXT("nothing") : *What,Cents);
@@ -250,7 +253,9 @@ void FS47MidnightRestless::StepWaiting(FS47RestlessHost& Host,double Dt,bool bWa
 		}
 		if(!Host.WalkTo(0,RoamSpot(Host),Dt)) return;
 		Host.Face(0,Roam==0 ? Host.Spot(ES47RestlessSpot::Till) : Roam==2 ? Host.Spot(ES47RestlessSpot::CoolerShelf) : Host.Spot(ES47RestlessSpot::StaffHall)+FVector2D(-1.,0.));
-		if(bRoamDone || (RoamClock+=Dt)<CopyActAfter) return;
+		if(bRoamDone) return;
+		if(!bExcused) RoamClock+=Dt;
+		if(RoamClock<CopyActAfter) return;
 		RoamEffect(Host);
 		return;
 	case EWait::Back:
@@ -480,6 +485,8 @@ TArray<FString> FS47MidnightRestless::ReportLines() const
 	if(!On()) return {};
 	TArray<FString> Out=Lines;
 	if(TotalBells>0 && Walkouts==0) Out.Insert(FString::Printf(TEXT("Counter: the desk bell rang %d %s while I was away from the till."),TotalBells,TotalBells==1 ? TEXT("time") : TEXT("times")),0);
+	if(Shrink+TillShort>NightLossCap)
+		Out.Add(FString::Printf(TEXT("Floor losses over %s tonight are written off by the county."),*RestlessMoney(NightLossCap)));
 	return Out;
 }
 
@@ -522,6 +529,11 @@ void FS47MidnightRestless::SelfTest(TFunctionRef<void(bool,const FString&)> Chec
 	Check(ThiefPays(47,3,true) && ThiefPays(54,9,true) && Pays>4 && Pays<34, TEXT("restless: a thief on tape always pays the next night; otherwise sometimes"));
 	Check(AwayFromTill({7981.15,2071.55+AwayMetres+.1},{7981.15,2071.55}) && !AwayFromTill({7981.15,2071.55+1.},{7981.15,2071.55}),
 		TEXT("restless: the clock runs only with the clerk away from the till stand"));
+	// Review 8 Dec: the shift board and the spill on the shop side, next to the customer, are not away; the stockroom is.
+	const FVector2D Stand(7981.15,2071.55), Customer(7981.1,2068.88);
+	Check(!ClerkAway({7980.66,2067.54},Stand,Customer) && !ClerkAway({7982.42,2068.37},Stand,Customer) && ClerkAway({7980.55,2075.05},Stand,Customer)
+		&& ClerkAway({7963.42,2076.00},Stand,Customer) && CappedLoss(TillShortCents*3+900)==NightLossCap && CappedLoss(65)==65 && TillShortCents<=NightLossCap,
+		TEXT("restless: the clerk beside the customer is not away; a night's shrink and short till together never pass the cap"));
 	// The card: nothing written for a quiet night, a carried thief and a read timecard survive, damage reads as nothing.
 	FS47RestlessCard Quiet, Back;
 	auto Card=S47J::New();

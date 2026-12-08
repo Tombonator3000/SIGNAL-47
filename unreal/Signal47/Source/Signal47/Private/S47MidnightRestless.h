@@ -76,10 +76,17 @@ public:
 	// Seconds the clerk has been away from the till (more than AwayMetres from the clerk's till stand).
 	static constexpr double BellAfter=20., RingAgain=12., ShelfAfter=40., LeaveAfter=60., CopyAfter=45., CopyActAfter=10.;
 	static constexpr double AwayMetres=2.5, ConfrontReach=2.25;
-	static constexpr int32 ThiefFromNight=2, TillShortCents=500, CoolerSpoiled=2, CoolerSection=3;
+	// Review 8 Dec: a local acts (shelf, walkout) and a copy roams only from ActFromNight (night 1 teaches the till: bells only).
+	// Shrink and a short till together cost at most NightLossCap a night (the three shop chores pay as much), so the restless
+	// customers alone can never put the target out of reach; the rest is written off on the sheet. A lost basket is not capped.
+	static constexpr int32 ThiefFromNight=2, ActFromNight=2, TillShortCents=300, NightLossCap=300, CoolerSpoiled=2, CoolerSection=3;
 	static constexpr double ThiefBrowse=6., ThiefWatchReach=7.5;
 	static bool On();
 	static bool AwayFromTill(const FVector2D& Clerk,const FVector2D& TillStand) { return FVector2D::Distance(Clerk,TillStand)>AwayMetres; }
+	// Review 8 Dec: also with the customer on the shop side of the counter (the shift board, the evening paper, the spill and the
+	// broken stock all lie within 1.5 m of the customer's spot), the clerk is not away. The carton and the bin at the back of the
+	// counter (3.5 and 4.2 m from the stand) and the way out round the counter end (about 5.5 m) are away.
+	static bool ClerkAway(const FVector2D& Clerk,const FVector2D& TillStand,const FVector2D& Customer) { return AwayFromTill(Clerk,TillStand) && AwayFromTill(Clerk,Customer); }
 	// The stage a waiting local has reached after Waited seconds alone: 0 calm, 1 bell, 2 at the shelves, 3 gone.
 	static int32 LocalStage(double Waited) { return Waited>=LeaveAfter ? 3 : Waited>=ShelfAfter ? 2 : Waited>=BellAfter ? 1 : 0; }
 	// Bells rung by a local who has waited this long (one at BellAfter, one more every RingAgain until it leaves for the shelves).
@@ -101,9 +108,12 @@ public:
 	void StartNight(int32 InSeed,int32 InNight,int32 InPunch,const FS47RestlessCard& Card);
 	// A new customer reached the floor (the shift knows whether it is a copy).
 	void Visit(FS47RestlessHost& Host,bool bCopy,int32 Serial);
-	// The visit closed at the till (any outcome); the customer is the station's again.
-	void Departed();
-	void Step(FS47RestlessHost& Host,double Dt,bool bWaiting,bool bCalm);
+	// The visit closed at the till (any outcome); the customer is the station's again and a unit still in their hand goes back.
+	void Departed(FS47RestlessHost& Host);
+	// bCalm false: a hunt, a dark shop, a partner or a scripted figure; whoever is away walks back and the extra local leaves.
+	// bExcused: the clerk is doing work the game asked for right now (a spill, a delivery, a word with staff or the door-check
+	// shopper): the waiting clock stands still, nothing new starts, nothing is undone.
+	void Step(FS47RestlessHost& Host,double Dt,bool bWaiting,bool bCalm,bool bExcused=false);
 	void Clear(FS47RestlessHost& Host);
 	// The customer is away from the till (at the shelves, behind the counter, in the hall or the cooler, or walking back).
 	bool CustomerAway() const { return Wait!=EWait::AtTill && Wait!=EWait::Off; }
@@ -112,7 +122,8 @@ public:
 	FString ConfrontPrompt(const FS47RestlessHost& Host) const;
 	bool Confront(FS47RestlessHost& Host);
 	void CameraFrame(const FS47RestlessHost& Host,const FVector& Mount,const FVector& Aim,double FovDegrees);
-	int32 LossCents() const { return Shrink+TillShort; }
+	int32 LossCents() const { return CappedLoss(Shrink+TillShort); }
+	static int32 CappedLoss(int32 Raw) { return FMath::Clamp(Raw,0,NightLossCap); }
 	int32 CreditCents() const { return Repaid; }
 	TArray<FString> ReportLines() const;
 	FS47RestlessCard SignedCard() const;
@@ -140,7 +151,7 @@ private:
 	bool bCardReadTonight=false;
 	TArray<FString> Lines;
 	int32 Walkouts=0, Takes=0, Roams=0, GapsBefore=0, GapsAfter=0, TotalBells=0;
-	void StepWaiting(FS47RestlessHost& Host,double Dt,bool bWaiting,bool bCalm);
+	void StepWaiting(FS47RestlessHost& Host,double Dt,bool bWaiting,bool bCalm,bool bExcused);
 	void StepThief(FS47RestlessHost& Host,double Dt,bool bWaiting,bool bCalm);
 	void RoamEffect(FS47RestlessHost& Host);
 	FVector2D RoamSpot(const FS47RestlessHost& Host) const;

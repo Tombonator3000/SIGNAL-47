@@ -410,8 +410,12 @@ bool FS47MidnightShelves::Lift(int Facing)
 }
 bool FS47MidnightShelves::Restore(int Facing)
 {
-	if (!Valid(Facing) || Free(Facing)<=0) return false;
-	++Units[Facing]; Lifted=FMath::Max(0,Lifted-1);
+	// Only a lifted unit comes back. Review 8 Dec: when the clerk has filled the gap meanwhile, it goes to the back store
+	// (never past its capacity) instead of vanishing uncounted.
+	if (!Valid(Facing) || Lifted<=0) return false;
+	--Lifted;
+	if (Free(Facing)>0) ++Units[Facing];
+	else if (Backs[Facing]<BackCapacity) ++Backs[Facing];
 	return true;
 }
 
@@ -601,6 +605,10 @@ bool FS47MidnightShelves::SelfTest()
 	FS47MidnightShelves Pocket;
 	if (!Pocket.Lift(NutsF) || Pocket.Shelf(NutsF)!=3 || Pocket.Gaps(1)!=1 || Pocket.LiftedUnits()!=1 || !Pocket.Restore(NutsF) || Pocket.Restore(NutsF) ||
 		Pocket.Shelf(NutsF)!=4 || Pocket.LiftedUnits()) return false;
+	// Review 8 Dec: put back after the clerk filled the gap from the carton, the unit goes to the back store, not off the books.
+	const int PocketBack=Pocket.Back(NutsF);
+	if (!Pocket.Lift(NutsF) || !Pocket.Pack(1) || Pocket.Place(1)!=1 || Pocket.Shelf(NutsF)!=4 || Pocket.Back(NutsF)!=PocketBack-1 ||
+		!Pocket.Restore(NutsF) || Pocket.Shelf(NutsF)!=4 || Pocket.Back(NutsF)!=PocketBack || Pocket.LiftedUnits()) return false;
 	FS47MidnightShelves Bare;
 	if (!Bare.Lift(AtlasF) || !Bare.Lift(AtlasF) || !Bare.Lift(AtlasF) || Bare.Lift(AtlasF) || Bare.Gaps(4)!=3) return false;
 	FS47MidnightShelfTake Bad=Kept; Bad.Shelf[SodaF]=7;

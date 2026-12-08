@@ -3312,12 +3312,27 @@ struct FS47MidnightStation::FState
 	};
 	FRestlessFloor RestlessFloor{*this};
 	FS47MidnightRestless Restless;
-	// Calm: no hunt, lit shop, no partner on the floor (the co-op shift keeps D318's customers).
-	bool RestlessCalm() const { return !Threats && !CircuitOut && !Caught && !Crew.Active && !RemotePresent && !Partner.Root.IsValid() && !Partner.Static.IsValid(); }
+	// Calm: no hunt, lit shop, no partner on the floor (the co-op shift keeps D318's customers), and no tall clerk in the shop
+	// (review 8 Dec: the echo and night-14 figure stands behind the counter, where a roaming copy would stand beside it).
+	bool RestlessCalm() const { return !Threats && !CircuitOut && !Caught && !Crew.Active && !RemotePresent && !Partner.Root.IsValid() && !Partner.Static.IsValid() && !HasDouble(); }
+	// Review 8 Dec: work the game asked for at this moment holds the waiting clock (it neither runs nor resets): the spill and the
+	// broken stock a shot left at the checkout, the delivery at west receiving and the cases it brings, the door-check shopper of
+	// night 6, and a word with the clerk claiming drawer pay or with the relief at the service door.
+	bool RestlessExcused() const
+	{
+		const FVector2D Clerk=XZ(M->Player->Pos);
+		const bool bCleanup=WipedThrough<Incidents || DisposedIncidents<Incidents || Hand==EHand::Mop || Hand==EHand::IncidentSack;
+		const bool bReceiving=(GroceryGateHint && !GroceryUnloaded && SupplyPickup.IsValid()) || Hand==EHand::GroceryCrate || Hand==EHand::SupplyCrate;
+		const bool bDoorCheck=AislePhase!=EAisle::Before && AislePhase!=EAisle::Done;
+		const bool bPayroll=bExtraPresent && !bExtraLeft && FVector2D::Distance(Clerk,ExtraClerk.At)<3.;
+		const bool bRelief=ReliefCalled && !ReliefDecided && (ReliefWorker.Root.IsValid() || ReliefWorker.Static.IsValid()) && FVector2D::Distance(Clerk,XZ(ReliefMark.Stand))<3.;
+		return bCleanup || bReceiving || bDoorCheck || bPayroll || bRelief;
+	}
 	void StepRestless(double Dt)
 	{
 		// With the switch at 0 nothing starts (Step treats it as a hunt: a customer already away walks back to the till).
-		Restless.Step(RestlessFloor,Dt,Visitor==EVisitor::Waiting,RestlessCalm());
+		if(!FS47MidnightRestless::On()) { Restless.Step(RestlessFloor,Dt,Visitor==EVisitor::Waiting,false); return; }
+		Restless.Step(RestlessFloor,Dt,Visitor==EVisitor::Waiting,RestlessCalm(),RestlessExcused());
 	}
 
 	void StartSupplyTruck()
@@ -4397,7 +4412,7 @@ void FS47MidnightStation::Depart(ES47CheckoutDeparture Outcome)
 	S.DriverSpeech.Stop();
 	RemoveMapPacket();
 	S.RemoveTag();
-	S.Restless.Departed(); // S5 Restless
+	S.Restless.Departed(S.RestlessFloor); // S5 Restless
 	// Only a shot ends the visit at the till. WalkOut and ServedCopy (G-01) both walk.
 	if (Outcome==ES47CheckoutDeparture::ShotLocal || Outcome==ES47CheckoutDeparture::ShotCopy)
 	{
@@ -5040,7 +5055,7 @@ FString FS47MidnightStation::EventsReport() const
 	if(S.Waste==FState::EWaste::Disposed) Entries.Add(TEXT("Closing cleanup: tied bag emptied into the pump-side refuse container."));
 	else if(S.Binned) Entries.Add(TEXT("Closing cleanup: aisle clear. Outdoor trash run pending."));
 	if (S.AisleReturned) Entries.Add(TEXT("Door check: one cola returned to stock. No sale or shortage."));
-	else if (S.AisleLost) Entries.Add(FString::Printf(TEXT("Door check: one cola left unpaid. Stock shortage $%d.%02d."),AisleLossCents()/100,AisleLossCents()%100));
+	else if (S.AisleLost) Entries.Add(FString::Printf(TEXT("Door check: one cola left unpaid. Stock shortage $%d.%02d."),S47Products::Get(ES47Product::Cola).Cents/100,S47Products::Get(ES47Product::Cola).Cents%100)); // S5 Restless: the cola alone, not the restless losses AisleLossCents now adds
 	Entries.Append(S.Restless.ReportLines()); // S5 Restless
 	if(S.SawDouble) Entries.Add(S.DoubleContact ? TEXT("After the outage: the second uniform rushed me and made contact.")
 		: S.RousedDouble ? TEXT("After the outage: the second uniform rushed when I fired.")
@@ -5544,7 +5559,8 @@ void FS47MidnightStation::RestlessVisit(bool bCopy)
 	auto& S=*State;
 	if(S.On) S.Restless.Visit(S.RestlessFloor,bCopy,S.ShopperSerial);
 }
-bool FS47MidnightStation::RestlessWalkoutDue() const { return State->On && FS47MidnightRestless::On() && State->Restless.WalkoutDue(); }
+// Not gated on the switch: a customer already walking out when it is turned off must still close the ticket (review 8 Dec).
+bool FS47MidnightStation::RestlessWalkoutDue() const { return State->On && State->Restless.WalkoutDue(); }
 FS47RestlessCard FS47MidnightStation::RestlessSigned() const { return State->Restless.SignedCard(); }
 #if !UE_BUILD_SHIPPING
 int32 FS47MidnightStation::ProbeRestlessForTest(double Dt,FString& Line)
@@ -5572,7 +5588,7 @@ int32 FS47MidnightStation::ProbeRestlessForTest(double Dt,FString& Line)
 	if(P.Walkouts==0) return 0;
 	// The take is a hole on the section (the light-fingered local may have taken from the same one meanwhile), and nobody restocked it.
 	const bool Hole=P.Takes==1 && P.GapsAfter>=P.GapsBefore+1 && S.Shelves.Gaps(P.Section)>=P.GapsAfter;
-	if(P.Bells<2 || !Hole || (P.Takes>0 && P.Shrink<=0) || AisleLossCents()<P.Shrink+P.TillShort)
+	if(P.Bells<2 || !Hole || (P.Takes>0 && P.Shrink<=0) || AisleLossCents()<FS47MidnightRestless::CappedLoss(P.Shrink+P.TillShort))
 	{
 		Line=FString::Printf(TEXT("restless walkout: bells %d, takes %d, gaps %d->%d (now %d), shrink %d, loss %d"),P.Bells,P.Takes,P.GapsBefore,P.GapsAfter,S.Shelves.Gaps(P.Section),P.Shrink,AisleLossCents());
 		return -1;

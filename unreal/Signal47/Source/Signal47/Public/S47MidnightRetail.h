@@ -136,7 +136,8 @@ public:
 	int SoldCents() const { return SoldValue; }
 	int ShortUnits() const { return Short; }
 	// S5 Restless (s47.caliche.Restless): one unit off a facing without a basket (pocketed, carried off, spoiled in an open cooler),
-	// and one put back on the same facing; both false when the facing has none to give or no room.
+	// and one lifted unit put back on the same facing (or its back store when the gap was filled meanwhile); false when the facing
+	// has none to give, or nothing was lifted.
 	bool Lift(int Facing);
 	bool Restore(int Facing);
 	int LiftedUnits() const { return Lifted; }
