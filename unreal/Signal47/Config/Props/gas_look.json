@@ -70,13 +70,13 @@
     "lumens": 1.3,
     "tints": { "2": [1.0, 0.972, 1.012], "5": [0.985, 1.0, 0.97] }
    },
-   "spill": { "gain": 0.45 },
+   "spill": { "gain": 0.30 },
    "cooler": 1.4,
    "falloff": {
     "_doc": "PHOTO-R3 (round 3, s47.look.GasPhoto.Falloff; 0: exactly round 2): the room too evenly bright against the 1986 photo. reach_scale: each shop ceiling tube's attenuation radius times this (town.json's 5.5 to 7.5 m filled the 9.6 x 11.6 m room; shorter: pools under the tubes, darker far walls and corners), never under 1.5 m nor over the file's; reach_m: lamp index (town.json gasInsideTubes) to metres, over reach_scale; indirect: the shop tubes' and the cooler lamp's Lumen bounce (IndirectLightingIntensity) times this (the even fill on the walls); barn_length_cm: the shop tubes' barn doors' depth (S47Props' 10 cm; deeper cuts the grazing light on the walls and the upper wall); cooler_reach_scale: the cooler's lamp (3.3 x 1.7 m, shining across the room) reaches this of its 5.5 m; tube_gi: false takes gasInsideTubes out of Lumen's scene, so the tubes' raised emissive (tube_glow) lights nothing by bounce and the bay's two tubes, which share the material, light the bay no more than before.",
-    "reach_scale": 0.85,
+    "reach_scale": 0.75,
     "reach_m": {},
-    "indirect": 0.85,
+    "indirect": 0.55,
     "barn_length_cm": 25,
     "cooler_reach_scale": 0.85,
     "tube_gi": false
@@ -97,7 +97,7 @@
    "canopy": {
     "colour": [1.0, 0.88, 0.7],
     "keep_luminance": true,
-    "gains": [2.0, 1.6, 0.6, 0.75],
+    "gains": [1.8, 0.75, 0.45, 0.45],
     "barn": [60, -1, -1, 70],
     "barn_length": [50, -1, -1, 30],
     "haze_scale": 0.5,

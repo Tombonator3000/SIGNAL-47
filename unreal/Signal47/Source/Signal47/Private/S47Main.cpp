@@ -26,6 +26,7 @@
 #include "S47Soundscape.h"
 #include "S47Animals.h"
 #include "S47StationInsects.h"
+#include "S47CalicheFx.h"
 #include "S47StationDressing.h"
 #include "S47StationLook.h"
 #include "S47OneStation.h"
@@ -194,6 +195,8 @@ void US47Main::Step(double Dt)
 		// ONE-STATION-20261208 (S47OneStation.h): the canopy's moths and the one station's step in the Night Shift too
 		if (!StationInsects) StationInsects = MakeShared<FS47StationInsects>(this);
 		StationInsects->Step(Dt);
+		if (!CalicheFx) CalicheFx = MakeShared<FS47CalicheFx>(this);
+		CalicheFx->Step(Dt);
 		S47OneStation::Step(this);
 		Shift->StepScore(ModalOpen());
 		if (Player && Audio)
@@ -315,6 +318,8 @@ void US47Main::Step(double Dt)
 	// GAS-STATION-LIFT-01: the moths under the gas station's tubes (after the night's sounds: they leave in its hush)
 	if (!StationInsects) StationInsects = MakeShared<FS47StationInsects>(this);
 	StationInsects->Step(Dt);
+	if (!CalicheFx) CalicheFx = MakeShared<FS47CalicheFx>(this);
+	CalicheFx->Step(Dt);
 	if (!StationDressing) StationDressing = MakeShared<FS47StationDressing>(this);
 	StationDressing->Step();
 	if (!StationLook) StationLook = MakeShared<FS47StationLook>(this);

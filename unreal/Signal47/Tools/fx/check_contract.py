@@ -23,7 +23,7 @@ SCRIPTS = {'import_storm.py': {'STRIKE_USERS': 'NS_S47_Strike', 'RAIN_USERS': 'N
            'import_glow.py': {'GLOW_USERS': 'NS_S47_Glow', 'BEAM_USERS': 'NS_S47_BeamDust', 'RIFT_USERS': 'NS_S47_Rift'},
            'import_ground.py': {'DEVIL_USERS': 'NS_S47_DustDevil', 'SMOKE_USERS': 'NS_S47_Smoke'},
            'import_invasion.py': {'COSMIC_USERS': 'NS_S47_Cosmic', 'UFO_USERS': 'NS_S47_Ufo'}}
-NIAGARA_SCRIPTS = ('import_fx.py', 'arc_trajectory.py', 'import_night.py', 'import_station.py', 's47fx_lib.py', 'import_gore.py', *SCRIPTS)
+NIAGARA_SCRIPTS = ('import_fx.py', 'arc_trajectory.py', 'import_night.py', 'import_station.py', 's47fx_lib.py', 'import_gore.py', 'import_caliche_fx.py', *SCRIPTS)
 # S2 GORE (round 3): its owner is S47MidnightGore.cpp, not S47FxPass. Every User.X the C++ writes must be a parameter of the system
 # whose path it loads, with the kind the script gives it.
 GORE_CPP = HERE.parent.parent / 'Source/Signal47/Private/S47MidnightGore.cpp'

@@ -271,6 +271,7 @@ private:
 	FExposure Exposure;
 	FExposureK Applied;
 	bool bAppliedOnce = false;
+	int32 AAAExposureApplied = -1;
 	TWeakObjectPtr<UStaticMeshComponent> TubesFor, StationFor;
 	TWeakObjectPtr<UMaterialInstanceDynamic> CoolerMid;
 	FLinearColor CoolerBase = FLinearColor::Black;
@@ -316,6 +317,7 @@ private:
 	TWeakObjectPtr<UMaterialInstanceDynamic> LookMid;
 	double CoolLightApplied = 0;
 	double CoolGradeApplied = -1;
+	int32 AAACoolApplied = -1;
 	TWeakObjectPtr<UPostProcessComponent> CoolFor;
 	double PhotoGradeApplied = -1; // PHOTO-R3: s47.look.GasPhoto.Grade as last written
 	bool bEyeIn = false;
@@ -328,6 +330,7 @@ private:
 	TWeakObjectPtr<USphereComponent> OutSphere;
 	TWeakObjectPtr<UMaterialInstanceDynamic> OutMid;
 	int32 ForecourtApplied = -1;
+	int32 AAAForecourtApplied = -1;
 	TWeakObjectPtr<UPostProcessComponent> ForecourtFor;
 	bool bEyeInOut = false;
 	// FORECOURT-HANDOVER-20261123: where the hand-over to the shop stood last (0 the forecourt whole, 1 crossing over, 2 the shop alone;
