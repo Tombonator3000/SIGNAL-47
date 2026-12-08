@@ -24,8 +24,9 @@ class US47Main;
 //              same; in the other modes the same rack as static dressing. Read when Freeform's parts are built; the static rack live.
 //   .Insects   the moths under the canopy in every mode (D11), not only in Freeform's play. Live.
 // s47.look.GasModels.RegularPump (default 1; read only with the master on): 1 the modelled REGULAR pump (pump_island.json) in every mode,
-// 0 Tom's Tripo pump in every mode. The owner's choice: neither is decided (DECISIONS: Freeform buys fuel at REGULAR; which model stands
-// there is look). Freeform keeps its meter plates and its fuel either way.
+// 0 Tom's Tripo pump in every mode. Tom's choice 8 Dec: the modelled pump in every mode (1); 0 is the way back. Freeform keeps its fuel
+// either way. Tom 8 Dec also: Dead Air County gets the same shop dressing (the Cosmos pieces of FS47StationDressing and its clean-fridge
+// swap), which .Gate gives it.
 namespace S47OneStation
 {
 	enum class EPart : uint8 { Gate, Fixtures, Rear, Shelf, Insects, Count };

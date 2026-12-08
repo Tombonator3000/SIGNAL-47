@@ -136,6 +136,9 @@ namespace
  };
  // ONE-STATION-20261208 (s47.look.OneStation.Shelf): the rack's move along the north wall, off the workshop doorway (read in Build)
  double SupplyShelfDX=0;
+ // ONE-STATION-20261208 (s47.look.OneStation.Fixtures, read in Build): the supply card between the till's pad and the card reader, the
+ // parcel on the floor at the counter's front: the 3278 terminal and the reader stand where they lay (D5, the green card's source)
+ bool ShopClearOfTill=false;
  FVector SupplyCentre(const FSupplyShelfSlot& Slot){return Slot.Centre+FVector(SupplyShelfDX,0,0);}
  constexpr TCHAR SupplyShelfPrefix[]=TEXT("ff:shelf:");
  constexpr TCHAR SupplyReturnPrefix[]=TEXT("ff:shelf-return:");
@@ -388,9 +391,10 @@ bool FS47FreeformWorld::Near(const FVector& At,double Range) const
 FVector FS47FreeformWorld::ShopPoint() const
 {
  // Native gas_station/src/gs_interior.py: existing L-counter, floor 5.446 m.
- return FVector(7981.8,6.506,2070.1);
+ // (ONE-STATION: 7980.90 to 7981.37 is clear between the pad and the reader; the terminal stands from about 7981.95)
+ return ShopClearOfTill?FVector(7981.135,6.506,2070.1):FVector(7981.8,6.506,2070.1);
 }
-FVector FS47FreeformWorld::ParcelShopPoint() const{return FVector(7982.4,6.556,2070.1);}
+FVector FS47FreeformWorld::ParcelShopPoint() const{return ShopClearOfTill?FVector(7980.6,5.606,2069.5):FVector(7982.4,6.556,2070.1);}
 bool FS47FreeformWorld::InsideShop() const
 {
  if(!Ready()||!M->World||M->World->bDriving)return false;
@@ -893,6 +897,7 @@ bool FS47FreeformWorld::Build()
  BenchSample=Model(TEXT("FreeformBenchSampleHolder"),TEXT("/Game/EastWing/Props/Extras/SM_EW_SampleHolder.SM_EW_SampleHolder"),SampleAt+FVector(.03,CaseTop,.05),.15,Saro);
  if(!BenchSample)BenchSample=Box(TEXT("FreeformBenchSampleHolder"),SampleAt+FVector(.03,CaseTop+.06,.05),FVector(.15,.045,.12),0x9f9b89,Saro);
  M->Web->MarkUsable(BenchLamp.I,TEXT("ff:bench"));M->Web->MarkUsable(BenchSample.I,TEXT("ff:sample"));
+ ShopClearOfTill=S47OneStation::Wants(S47OneStation::EPart::Fixtures); // ONE-STATION: the till's own kit stands on the counter in every mode
  Shop=Box(TEXT("FreeformGasSupplyCard"),ShopPoint(),FVector(.44,.20,.025),0x243d35,Road,TEXT("ff:shop"));
  Box(TEXT("FreeformGasSupplyFoot"),ShopPoint()+FVector(0,-.098,0),FVector(.46,.025,.16),0x243d35,Road);
  ParcelSaro=Box(TEXT("FreeformParcelSaro"),DeliveryAt+FVector(0,1.0,0),FVector(.46,.32,.38),0x9f8250,Saro);
