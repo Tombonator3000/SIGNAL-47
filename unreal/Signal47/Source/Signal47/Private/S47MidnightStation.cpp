@@ -27,6 +27,7 @@
 #include "Misc/Paths.h"
 #include "Misc/TVariant.h"
 #include "S47Audio.h"
+#include "S47WebAudio.h"
 #include "S47GasBayDoor.h"
 #include "S47MidnightBackrooms.h"
 #include "S47Main.h"
@@ -79,6 +80,13 @@ namespace
 		TEXT("G-13: 1 on night 10 the contract is extended to 15 shifts with a handover audit; night 14 brings back the knock, the tall clerk and the outage; ")
 		TEXT("night 15 always ends in a hunt built from the contract (accounts closed, where the eyes stand, wrong badges, hunts survived) and the audit decides ")
 		TEXT("between a clean handover and the day shift taken by whoever wears the clerk's punch. No overtime; a new contract instead. 0 as d312 (13 nights, then overtime)."));
+	// CALICHE-SOUNDS-20261208 (Tom 8 Dec: a proper shop ding-dong, cars that honk for fuel, the night's sounds that work). Read each time.
+	TAutoConsoleVariable<int32> CVarCalicheSounds(TEXT("s47.caliche.Sounds"),1,
+		TEXT("1 the station's own made sounds (Scripts/make-caliche-sounds.py, staged in Audio/Raw/night): the door chime rings as a customer or a copy crosses the front door ")
+		TEXT("(ding-dong in, one soft note out; never the hunter or the clerk), the driveway hose bell rings once per axle as the fleet car rolls in, the car idles, ")
+		TEXT("arrives and pulls away where it is and honks (a tap, then a long blast) while the clerk keeps it waiting at the pump, the nozzle clicks off, the till rings ")
+		TEXT("its drawer bell, the cooler hums with the shop's power, the hunter's footfalls are heard, and the outdoors is heard open on the forecourt and in the yard ")
+		TEXT("(Night Shift traced the shop's walls once and then held the clerk indoors for good). 0 as d316 (sine beeps, a silent car and hunter, indoors everywhere)."));
 	bool CalicheEchoNights() { return CVarCalicheEchoNights.GetValueOnGameThread()!=0; }
 	bool CalicheNight13Mirror() { return CVarCalicheNight13Mirror.GetValueOnGameThread()!=0; }
 }
@@ -335,6 +343,41 @@ namespace S47MidnightYard
 			}
 		}
 	}
+}
+
+// CALICHE-SOUNDS-20261208 (s47.caliche.Sounds): where the sounds are and when they come (pure, held by SoundsSelfTest)
+namespace S47MidnightYard
+{
+	// The front door's threshold: halfway between the marks either side of it, a door's width either way along it.
+	const double DoorLineX=(DoorInside.X+DoorOutside.X)*.5, DoorHalfWidth=1.2;
+	// +1 a step from outside the front door to inside it, -1 the other way, 0 anything else (along the wall, through another door).
+	int32 DoorCrossing(const FVector2D& Before,const FVector2D& After)
+	{
+		if(FMath::Abs(Before.Y-DoorInside.Y)>DoorHalfWidth || FMath::Abs(After.Y-DoorInside.Y)>DoorHalfWidth) return 0;
+		if(Before.X>DoorLineX && After.X<=DoorLineX) return 1;
+		if(Before.X<=DoorLineX && After.X>DoorLineX) return -1;
+		return 0;
+	}
+	// The driveway's air hose lies across the lane 2.2 m short of the parked car's middle; the fleet sedan's axles are 1.45 m either
+	// side of its middle, so at the fleet car's 3.35 m/s the bell rings twice, 0.87 s apart, and both before it stops.
+	constexpr double HoseBeforePark=2.2, AxleHalf=1.45;
+	int32 AxlesOverHose(double CarMiddleZ,double ParkZ)
+	{
+		const double HoseZ=ParkZ-HoseBeforePark;
+		return (CarMiddleZ+AxleHalf>=HoseZ ? 1 : 0)+(CarMiddleZ-AxleHalf>=HoseZ ? 1 : 0);
+	}
+	// The driver's patience at the pump (no new penalty: the shift's pump stage simply holds the next visit until the ticket): a tap
+	// after HornTapAfter seconds with the clerk away from the car, a long blast at HornLongAfter, and again every HornRepeatEvery.
+	// Returns 0 (nothing), 1 (the tap) or 2 (the long blast) for how long the driver has waited and how many times they have honked.
+	constexpr double HornTapAfter=20., HornLongAfter=45., HornRepeatEvery=60., HornNear=4.5;
+	int32 HornDue(double Waited,int32 Sounded)
+	{
+		if(Sounded<=0) return Waited>=HornTapAfter ? 1 : 0;
+		return Waited>=HornLongAfter+HornRepeatEvery*(Sounded-1) ? 2 : 0;
+	}
+	// The hunter's stride between footfalls (metres), heavier and slower than a person's.
+	constexpr double HunterStride=.82;
+	const TCHAR* CarLoopKey=TEXT("midnight:fleet-car");
 }
 
 using namespace S47MidnightYard;
@@ -1058,6 +1101,13 @@ struct FS47MidnightStation::FState
 	double CarZ=2039.0, Fuel=0;
 	TWeakObjectPtr<UStaticMeshComponent> Car;
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Hose;
+	// CALICHE-SOUNDS-20261208 (s47.caliche.Sounds): the car's place in the sound (a panner moved with it), the driver's wait and
+	// honks, the hose bell rung on this visit, the hunter's stride to its next footfall
+	TSharedPtr<FS47AudioNode> CarPan;
+	double PumpWait=0., HunterStrideLeft=0.;
+	int32 PumpHorns=0, HunterFootfalls=0;
+	EPump HornStage=EPump::Off;
+	bool HoseRung=false;
 	static constexpr double IslandX=7989.75, ParkZ=2052.75, ExitZ=2075.;
 	double Side() const { return Number==2?-1.:1.; }
 	double CarX() const { return IslandX+3.7*Side(); }
@@ -2625,6 +2675,116 @@ struct FS47MidnightStation::FState
 		return false;
 	}
 	void Bell() const { if(M->Audio) M->Audio->Beep(870,.12,.08); }
+	// ---- CALICHE-SOUNDS-20261208 (s47.caliche.Sounds; each falls back to the old beep, or to nothing, without its staged file) ----
+	// The chime box over the inside of the front door, the driveway bell's box on the front wall beside it (inside: it is the
+	// clerk's cue), the car's tailpipe end.
+	static FVector ChimeAt() { return FVector(DoorInside.X-.12,ShopFloor+2.2,DoorInside.Y); }
+	static FVector HoseBellAt() { return FVector(DoorInside.X+.05,ShopFloor+2.35,DoorInside.Y-1.25); }
+	FVector CarSoundAt() const { return FVector(CarX(),M->Player->GroundAt(CarX(),CarZ,4.7)+.45,CarZ-1.9); }
+	// +1 someone came in through the front door, -1 went out: ding-dong, or one soft note
+	void DoorChime(int32 Way) const
+	{
+		if(!M->Audio || Way==0) return;
+		const FString Name=M->Audio->Recorded(Way>0 ? TEXT("shopchime") : TEXT("shopchimeout"));
+		if(Name.IsEmpty()) { if(Way>0) Bell(); return; }
+		M->Audio->Sfx(Name,FS47Sound{.Gain=Way>0 ? .62f : .38f,.At=ChimeAt()});
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: door chime %s"),Way>0 ? TEXT("in") : TEXT("out"));
+	}
+	// a customer, a copy or the aisle shopper moved from Before to where they are: the chime if that crossed the front door
+	void ChimeIfCrossed(const FVector2D& Before,const FVector2D& After) const
+	{
+		if(FS47MidnightStation::SoundsOn()) DoorChime(DoorCrossing(Before,After));
+	}
+	void HoseBell()
+	{
+		if(!M->Audio) return;
+		const FString Name=M->Audio->Recorded(TEXT("hosebell"));
+		if(Name.IsEmpty()) return;
+		M->Audio->Sfx(Name,FS47Sound{.Gain=.6f,.Rate=FMath::FRandRange(.99f,1.01f),.At=HoseBellAt()});
+		HoseRung=true;
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: driveway bell, pump %d, car at %.2f"),Number,CarZ);
+	}
+	void MoveCarSound() const
+	{
+		const TSharedPtr<FS47PannerNode> Pan=StaticCastSharedPtr<FS47PannerNode>(CarPan);
+		if(!Pan.IsValid() || !M->Audio || !M->Audio->Ctx.IsValid()) return;
+		FS47AudioContext::FBatch Batch(*M->Audio->Ctx);
+		const FVector At=CarSoundAt();
+		Pan->SetPosition(At.X,At.Y,At.Z);
+	}
+	// the car rolls in: its in-take now, its idle loop from where the in-take settles, both on the panner that follows it
+	void CarSoundStart()
+	{
+		CarPan.Reset(); HoseRung=false; PumpWait=0.; PumpHorns=0; HornStage=EPump::Off;
+		if(!FS47MidnightStation::SoundsOn() || !M->Audio || !M->Audio->Ctx.IsValid()) return;
+		const FString In=M->Audio->Recorded(TEXT("v8in")), Idle=M->Audio->Recorded(TEXT("v8idle"));
+		if(In.IsEmpty() && Idle.IsEmpty()) return;
+		CarPan=M->Audio->Spatial(CarSoundAt(),2.f);
+		if(!CarPan.IsValid()) return;
+		if(!In.IsEmpty()) M->Audio->Sfx(In,FS47Sound{.Gain=.8f,.DestNode=CarPan});
+		if(!Idle.IsEmpty()) M->Audio->LoopSfx(CarLoopKey,Idle,FS47Sound{.Gain=.6f,.When=In.IsEmpty() ? 0.f : 4.3f,.DestNode=CarPan});
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: fleet car engine, pump %d"),Number);
+	}
+	void CarSoundLeave()
+	{
+		if(!M->Audio || !CarPan.IsValid()) return;
+		M->Audio->Stop(CarLoopKey,.35f);
+		const FString Out=M->Audio->Recorded(TEXT("v8out"));
+		if(!Out.IsEmpty()) M->Audio->Sfx(Out,FS47Sound{.Gain=.85f,.DestNode=CarPan});
+	}
+	void CarSoundStop()
+	{
+		if(M && M->Audio) M->Audio->Stop(CarLoopKey,.2f);
+		CarPan.Reset();
+	}
+	// the driver waiting at the pump with the clerk away from the car: a tap, then a long blast, again while it lasts
+	void StepHorn(double Dt)
+	{
+		if(!FS47MidnightStation::SoundsOn() || Threats>0 || (Pump!=EPump::Parked && Pump!=EPump::Paid)) { PumpWait=0.; PumpHorns=0; HornStage=Pump; return; }
+		if(HornStage!=Pump) { HornStage=Pump; PumpWait=0.; PumpHorns=0; }
+		if(FVector2D::Distance(XZ(M->Player->Pos),FVector2D(CarX(),CarZ))<HornNear) { PumpWait=0.; PumpHorns=0; return; }
+		PumpWait+=Dt;
+		const int32 Due=HornDue(PumpWait,PumpHorns);
+		if(Due==0 || !M->Audio) return;
+		++PumpHorns;
+		const FString Name=M->Audio->Recorded(Due==2 ? TEXT("carhornlong") : TEXT("carhorntap"));
+		if(Name.IsEmpty()) return;
+		FS47Sound O; O.Gain=Due==2 ? .95f : .8f;
+		if(CarPan.IsValid()) O.DestNode=CarPan; else O.At=CarSoundAt()+FVector(0,.3,3.8);
+		M->Audio->Sfx(Name,O);
+		Say(Due==2 ? FString::Printf(TEXT("The driver at pump %d leans on the horn."),Number) : FString(TEXT("A short honk from the pumps.")));
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: pump horn %s after %.0f s, pump %d, stage %d"),Due==2 ? TEXT("long") : TEXT("tap"),PumpWait,Number,int32(Pump));
+	}
+	// the customer at the till rings the desk bell on the counter (false: the old beep is for the caller to ring)
+	bool CounterBell() const
+	{
+		const FString Name=FS47MidnightStation::SoundsOn() && M->Audio ? M->Audio->Recorded(TEXT("counterbell")) : FString();
+		if(Name.IsEmpty()) return false;
+		M->Audio->Sfx(Name,FS47Sound{.Gain=.5f,.Rate=FMath::FRandRange(.985f,1.015f),.At=Marks[0].Aim+FVector(0,.05,-.25)});
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: counter bell"));
+		return true;
+	}
+	// the nozzle's automatic shut-off at the pump (the old cue: the beep)
+	void NozzleClick() const
+	{
+		const FString Name=FS47MidnightStation::SoundsOn() && M->Audio ? M->Audio->Recorded(TEXT("nozzleclick")) : FString();
+		if(Name.IsEmpty()) { Bell(); return; }
+		M->Audio->Sfx(Name,FS47Sound{.Gain=.75f,.At=Aim(PumpMark())});
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: nozzle click-off, pump %d"),Number);
+	}
+	// the hunter's footfalls on the concrete, a stride apart, where it walks
+	void HunterFootfall(double Moved)
+	{
+		if(!FS47MidnightStation::SoundsOn() || !M->Audio || Moved<=0.) return;
+		HunterStrideLeft-=Moved;
+		if(HunterStrideLeft>0.) return;
+		HunterStrideLeft+=HunterStride;
+		if(HunterStrideLeft<0.) HunterStrideLeft=HunterStride;
+		if(HunterFootfalls==0) UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hunter footfalls heard at %.2f,%.2f"),Alien.At.X,Alien.At.Y);
+		const double Floor=M->Player->GroundAt(Alien.At.X,Alien.At.Y,ShopFloor);
+		M->Audio->Sfx(FString::Printf(TEXT("stepConcrete%d"),HunterFootfalls++%5),
+			FS47Sound{.Gain=.5f,.Rate=FMath::FRandRange(.74f,.82f),.At=FVector(Alien.At.X,Floor+.05,Alien.At.Y)});
+	}
 	void RemoveTag()
 	{
 		for(auto Part:TagParts) if(Part.IsValid()) Part->DestroyComponent();
@@ -2808,7 +2968,11 @@ struct FS47MidnightStation::FState
 			AislePath=Path(AisleWalker.At,Goal); AisleRepath=1.;
 		}
 		if (!AislePath.IsEmpty() && FS47ThreatNavigation::SegmentClear(AisleWalker.At,AislePath[0],Blocks(),.14))
+		{
+			const FVector2D Before=AisleWalker.At;
 			Move(AisleWalker,AislePath,1.42,Dt);
+			ChimeIfCrossed(Before,AisleWalker.At);
+		}
 		else AisleWalker.Draw(M->Player,false);
 		DrawAisleCan();
 		return AisleWalker.At.Equals(Goal,.09);
@@ -2824,7 +2988,8 @@ struct FS47MidnightStation::FState
 			if (AislePickedReserve && Retail.ReserveStock(0)<=0) { AislePhase=EAisle::Done; return; }
 			MakeFigure(M->Web,AisleWalker,(ShopperRole+3)%8,false);
 			if (!AisleWalker.Root.IsValid() && !AisleWalker.Static.IsValid()) { ClearAisleVisitor(); return; }
-			AisleWalker.At=Pavement; AisleWalker.Draw(M->Player,false); AislePhase=EAisle::Entering; Bell();
+			AisleWalker.At=Pavement; AisleWalker.Draw(M->Player,false); AislePhase=EAisle::Entering;
+			if(!FS47MidnightStation::SoundsOn()) Bell(); // CALICHE-SOUNDS-20261208: the door chime at the threshold instead (AisleReached)
 		}
 		switch (AislePhase)
 		{
@@ -3172,10 +3337,11 @@ struct FS47MidnightStation::FState
 	}
 	void DrivePump(double Dt)
 	{
+		StepHorn(Dt); // CALICHE-SOUNDS-20261208
 		if(Pump==EPump::Filling)
 		{
 			Fuel=FMath::Min(double(Gallons),Fuel+Dt*1.8);
-			if(Fuel>=Gallons) { Pump=EPump::Paid; Bell(); Say(TEXT("The nozzle clicked off. Return it and tear off the driver's ticket.")); }
+			if(Fuel>=Gallons) { Pump=EPump::Paid; NozzleClick(); Say(TEXT("The nozzle clicked off. Return it and tear off the driver's ticket.")); }
 			return;
 		}
 		if(Pump!=EPump::Arriving && Pump!=EPump::Leaving) return;
@@ -3183,12 +3349,17 @@ struct FS47MidnightStation::FState
 		const double Next=FMath::Min(Target,CarZ+3.35*Dt);
 		const FVector2D P=XZ(M->Player->Pos);
 		if(FMath::Abs(P.X-CarX())<1.26 && P.Y>=CarZ-2.8 && P.Y<Next+2.9) return;
+		// CALICHE-SOUNDS-20261208: each axle over the driveway hose rings the bell; the car's sound goes with it
+		const int32 AxlesBefore=AxlesOverHose(CarZ,ParkZ);
 		CarZ=Next;
 		if(Car.IsValid()) Car->SetWorldLocation(S47Three::ToUE(CarX(),M->Player->GroundAt(CarX(),CarZ,4.7),CarZ));
+		if(Pump==EPump::Arriving && FS47MidnightStation::SoundsOn()) for(int32 K=AxlesBefore;K<AxlesOverHose(CarZ,ParkZ);++K) HoseBell();
+		MoveCarSound();
 		if(CarZ<Target) return;
 		if(Pump==EPump::Arriving)
 		{
-			Pump=EPump::Parked; CarBlock(true); MountPlate(); Bell();
+			Pump=EPump::Parked; CarBlock(true); MountPlate();
+			if(!(HoseRung && FS47MidnightStation::SoundsOn())) Bell();
 			Say(FString::Printf(TEXT("The driver rolls down the window. Pump %d, %d gallons of regular."),Number,Gallons));
 		}
 		else
@@ -3746,6 +3917,7 @@ struct FS47MidnightStation::FState
 		for(auto& Row:ShelfUnits) for(auto Unit:Row) if(Unit.IsValid()) Unit->DestroyComponent();
 		for(auto C:{Carton,Rubbish,Stain,Bar}) if(C.IsValid()) C->DestroyComponent();
 		if(Car.IsValid()) Car->DestroyComponent();
+		CarSoundStop();
 		if(Sidearm.IsValid()) Sidearm->DestroyComponent();
 		if(SidearmTray.IsValid()) SidearmTray->DestroyComponent();
 		if(SidearmTrayLift.IsValid()) SidearmTrayLift->DestroyComponent();
@@ -3881,7 +4053,7 @@ void FS47MidnightStation::Arrive(int32 Appearance,int32 ObservedTagIndex,ES47Map
 	if (S.CustomerPath.IsEmpty()) S.CustomerPath=S.Path(Pavement,ShelfVisit);
 	S.BrowseTime=1.4+(Appearance%3)*.65;
 	UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche shift: customer %d leaves pavement for aisle, %d legs; rig %s"),Appearance,S.CustomerPath.Num(),S.Patron.Rig?TEXT("present"):TEXT("static fallback"));
-	S.Bell();
+	if(!SoundsOn()) S.Bell(); // CALICHE-SOUNDS-20261208: the door chime rings as they cross the threshold instead
 }
 void FS47MidnightStation::ShowDriverTurn(bool bWrongWay)
 {
@@ -5749,7 +5921,7 @@ bool FS47MidnightStation::Use()
 		if(S.Pump==EPump::Parked) { S.Pump=EPump::Filling; S.HoseVisible(true); S.Say(TEXT("Nozzle latched. The meter starts turning.")); }
 		else if(S.Pump==EPump::Paid)
 		{
-			S.Pump=EPump::Leaving; S.HoseVisible(false); S.CarBlock(false);
+			S.Pump=EPump::Leaving; S.HoseVisible(false); S.CarBlock(false); S.CarSoundLeave();
 			UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche shift: fuel ticket pump %d, %d gallons, %d cents"),S.Number,S.Gallons,S.Gallons*90);
 			S.Say(FString::Printf(TEXT("Ticket: pump %d, %d gallons at 90 cents. Paid $%d.%02d."),S.Number,S.Gallons,S.Gallons*90/100,S.Gallons*90%100));
 		}
@@ -5837,6 +6009,7 @@ void FS47MidnightStation::StartPumpVisit(int32 PumpNumber,int32 Gallons,const FS
 	S.Pump=EPump::Arriving;
 	S.Car=S.Prop(TEXT("/Game/Free/Vehicles/el_alamo_78/StaticMeshes/el_alamo_78"),{S.CarX(),S.M->Player->GroundAt(S.CarX(),S.CarZ,4.7),S.CarZ},{512.6,190.9,138.2});
 	if(S.Car.IsValid()) S.Car->SetWorldRotation(FRotator(0,90,0));
+	S.CarSoundStart(); // CALICHE-SOUNDS-20261208
 	S.Say(S.Number==2?TEXT("A sedan rolls up on the shop side of the regular pump."):TEXT("A sedan rolls up on the road side of the regular pump."));
 }
 bool FS47MidnightStation::PumpVisitDone() const
@@ -5970,6 +6143,23 @@ int32 FS47MidnightStation::HuntExtraThreats() const { return State->HuntExtra; }
 
 // ---- G-13 contract ending (s47.caliche.ContractEnding) ----
 bool FS47MidnightStation::ContractEndingOn() { return CVarCalicheContractEnding.GetValueOnGameThread()!=0; }
+bool FS47MidnightStation::SoundsOn() { return CVarCalicheSounds.GetValueOnGameThread()!=0; }
+void FS47MidnightStation::SoundsSelfTest(TFunctionRef<void(bool,const FString&)> Check)
+{
+	// CALICHE-SOUNDS-20261208: the door chime's threshold, the hose bell's axles and the driver's horn (pure)
+	const FVector2D Out(DoorOutside.X,DoorOutside.Y), In(DoorInside.X,DoorInside.Y);
+	Check(DoorCrossing(Out,In)==1 && DoorCrossing(In,Out)==-1 && DoorCrossing(In,In)==0 && DoorCrossing(Out,Out)==0
+		&& DoorCrossing(FVector2D(Out.X,Out.Y+3.),FVector2D(In.X,In.Y+3.))==0 && DoorCrossing(Pavement,DoorOutside)==0,
+		TEXT("Caliche door chime: in through the front door rings, out rings once, standing or passing along the wall does not"));
+	int32 Rung=0; double Z=2039.;
+	const double Park=2052.75;
+	while(Z<Park) { const int32 Was=AxlesOverHose(Z,Park); Z=FMath::Min(Park,Z+3.35/60.); Rung+=AxlesOverHose(Z,Park)-Was; }
+	Check(Rung==2 && AxlesOverHose(2039.,Park)==0 && AxlesOverHose(Park,Park)==2,
+		FString::Printf(TEXT("Caliche driveway bell: the fleet car's two axles cross the hose before it stops (%d rings)"),Rung));
+	bool Horn=HornDue(0.,0)==0 && HornDue(HornTapAfter-.1,0)==0 && HornDue(HornTapAfter,0)==1 && HornDue(HornTapAfter+1.,1)==0
+		&& HornDue(HornLongAfter,1)==2 && HornDue(HornLongAfter+1.,2)==0 && HornDue(HornLongAfter+HornRepeatEvery,2)==2;
+	Check(Horn && HornTapAfter<HornLongAfter,TEXT("Caliche pump horn: a tap after 20 s kept waiting, a long blast at 45 s, again every minute"));
+}
 int32 FS47MidnightStation::ContractLength(int32 Night,bool bEnding) { return bEnding && Night>=ExtensionNight ? FinalNight : RosterLength; }
 bool FS47MidnightStation::ReturnNight(int32 Night,bool bEnding) { return bEnding && Night==FinalNight-1; }
 int32 FS47MidnightStation::DeskMarks(int32 ClosedAccounts,int32 WatcherStep,int32 WrongReliefs,int32 AuditedShots,int32 StaffStruck)
@@ -6136,6 +6326,7 @@ void FS47MidnightStation::TimecardChainSelfTest(TFunctionRef<void(bool,const FSt
 	Check(Injury && Cap==100,FString::Printf(TEXT("Caliche carried injury: half the worst damage stays, never below %d; unhurt nights heal it to 100 in %d nights"),MinCarriedHealth,Nights));
 	// G-13 rides on this registered test so the HUD self-test list needs no new entry.
 	EndingSelfTest(Check);
+	SoundsSelfTest(Check); // CALICHE-SOUNDS-20261208 likewise
 }
 bool FS47MidnightStation::ReliefCopyHunts() { return CVarCalicheReliefCopyHunts.GetValueOnGameThread()!=0; }
 bool FS47MidnightStation::ReliefCopyInside() const
@@ -6215,7 +6406,9 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	}
 	if(S.Visitor!=EVisitor::Away)
 	{
+		const FVector2D Before=S.Patron.At;
 		const bool Moved=S.Move(S.Patron,S.CustomerPath,1.55,Dt);
+		S.ChimeIfCrossed(Before,S.Patron.At); // CALICHE-SOUNDS-20261208
 		if(S.CustomerPath.IsEmpty())
 		{
 			if(S.Visitor==EVisitor::Browsing)
@@ -6270,7 +6463,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 				if(FVector2D::Distance(S.Patron.At,AtTill)<.15)
 				{
 					S.Visitor=EVisitor::Waiting; S.Patron.Yaw=90.; S.DriverLookTime=0.;
-					S.ShowTag(); S.PutPacketOnCounter(); S.Bell();
+					S.ShowTag(); S.PutPacketOnCounter(); if(!S.CounterBell()) S.Bell(); // CALICHE-SOUNDS-20261208: the desk bell
 					// s47.caliche.CloserLook: the first tag of the session says how to read it closer (once; nothing with the switch off).
 					const FString LensHint=S47MidnightCloserLook::On() && S47MidnightCloserLook::TakeHint()
 						? S47Gamepad::Hint(FString::Printf(TEXT(" Hold %s for a closer look."),*S47Keys::Said(TEXT("zoom"))),
@@ -6453,7 +6646,9 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 			}
 		}
 	}
+	const FVector2D HunterWas=S.Alien.At;
 	S.Move(S.Alien,S.HuntPath,(S.HasLast||S.ListenForBell>0.)?2.65:1.45,Dt);
+	S.HunterFootfall(FVector2D::Distance(HunterWas,S.Alien.At)); // CALICHE-SOUNDS-20261208
 }
 
 #if !UE_BUILD_SHIPPING
