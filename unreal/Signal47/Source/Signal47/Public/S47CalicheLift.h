@@ -70,6 +70,9 @@ namespace S47CalicheLift
 	 *  CounterRestY (three metres, 0: none): a Checkout lift part standing on the old counter top at that height, lowered onto the
 	 *  modelled counter's top while Counter shows too. */
 	void RegisterOld(EObject O, USceneComponent* C);
+	/** D320: the tag an old part carries while its lift hides it in game. The old part keeps its collision and the lift parts have
+	 *  none, so FS47MidnightStation::VisibleSurface (sight, shots, prompts) stops on a hidden part with this tag: as with the lift off. */
+	FName HiddenOldTag();
 	void RegisterNew(EObject O, USceneComponent* C, double CounterRestY = 0.0);
 	/** A component that stands differently with the lift (a label on the reader's sloped lid, the pistol in the tray, a stock mark on a
 	 *  modelled deck): moved only when the lift's state changes and only while it still stands where it was last put (the game may
