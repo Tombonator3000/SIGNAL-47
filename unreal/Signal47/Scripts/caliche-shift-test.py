@@ -107,6 +107,15 @@ ROUTES = {
     "odd-visitors-3": (3, ["OddTest"], "S47 Midnight odd visitors PASS: night 3 shirt"),
     "odd-visitors-5": (5, ["OddTest"], "S47 Midnight odd visitors PASS: night 5 singer"),
     "odd-visitors-9": (9, ["OddTest"], "S47 Midnight odd visitors PASS: night 9 hairy"),
+    # PLAY-1208 (Tom after d319, s47.caliche.EasyUse): every back door opened and shut by hand from both sides, one from 1.95 m, and the
+    # snacks carton set down and picked up at every section and by a shut door, then stocked.
+    "easy-use": (1, ["EasyUseTest"], "S47 Midnight easy use PASS:"),
+    # PLAY-1208: the gore route with s47.caliche.CarryBodies (a body rolled up, carried and thrown into the refuse container) and the
+    # traffic route with s47.caliche.CleanFirstNight and s47.caliche.TowFee (no car in dark on night 1, the fee per car left standing).
+    "gore-carry": (1, ["GoreTest", "Play1208=CarryBodies,MopWater"], "changed at the janitor's sink"),
+    # PLAY-1208 (s47.caliche.IslandWalk): across the pump island between the pumps, a pump still blocks, the town's block back after.
+    "island-walk": (1, ["IslandTest"], "S47 Midnight island walk PASS:"),
+    "traffic-1208": (1, ["TrafficTest", "Play1208=CleanFirstNight,TowFee"], "S47 Midnight traffic PASS:"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {

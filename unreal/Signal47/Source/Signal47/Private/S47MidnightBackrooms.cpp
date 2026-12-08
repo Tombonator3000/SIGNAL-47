@@ -17,6 +17,8 @@
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
+#include "HAL/IConsoleManager.h"
+#include "S47UI.h"
 
 namespace
 {
@@ -82,7 +84,15 @@ namespace
 		{TEXT("LightWC2"),Room(1,2.329,1.20,6.32),{-1,0,0},ShopFloor}
 	};
 	FString LeafId(int32 I) {return FString::Printf(TEXT("%s:door%d"),Tag,I+1);}
+	// EASY-USE (8 Dec, Tom after d319: "problems opening and closing doors", "problems picking up and putting down boxes")
+	TAutoConsoleVariable<int32> CVarCalicheEasyUse(TEXT("s47.caliche.EasyUse"),1,
+		TEXT("Night Shift, Tom 8 Dec: 1 doors and boxes are forgiving: a back door answers from further off and at a wider angle (the leaf and ")
+		TEXT("handle where they are, both jambs), refuses by hand only for a body where its leaf ends up and says so, prompts pass the hidden ")
+		TEXT("old parts the model lift stands in for (not the door cubes), a set-down carton lifted by the goods lift can be picked up again, and a ")
+		TEXT("box always goes down at the clerk's feet when no floor ahead is clear. 0: d319 exactly."));
 }
+bool FS47MidnightBackrooms::EasyUse() { return CVarCalicheEasyUse.GetValueOnGameThread()!=0; }
+FName FS47MidnightBackrooms::DoorPartTag() { static const FName Name(TEXT("S47BackDoorPart")); return Name; }
 
 template<class T> T* FS47MidnightBackrooms::Part()
 {
@@ -417,37 +427,57 @@ void FS47MidnightBackrooms::DoorState(int32 I,bool Open)
 	if(Open) OpenDoors|=1<<I;
 	else OpenDoors&=~(1<<I);
 }
-int32 FS47MidnightBackrooms::FacingDoor() const
+int32 FS47MidnightBackrooms::FacingDoor(bool bWide) const
 {
-	return M.IsValid() && M->Player ? FacingDoor(M->Player->EyeUE(),M->Player->ForwardUE()) : INDEX_NONE;
+	return M.IsValid() && M->Player ? FacingDoor(M->Player->EyeUE(),M->Player->ForwardUE(),bWide) : INDEX_NONE;
 }
-int32 FS47MidnightBackrooms::FacingDoor(const FVector& Eye,const FVector& Forward) const
+int32 FS47MidnightBackrooms::FacingDoor(const FVector& Eye,const FVector& Forward,bool bWide) const
 {
 	const FVector P=S47Three::ToThree(Eye);
 	if(!M.IsValid()) return INDEX_NONE;
+	if(bWide && !EasyUse()) return INDEX_NONE;
+	int32 Best=INDEX_NONE;
+	double BestDot=bWide ? EasyUseDot : .945;
 	for(int32 I=0;I<DoorCount;++I)
 	{
 		const auto& D=Doors[I];
 		if(!Leaves[I].IsValid() || P.Y<D.Floor+.25 || P.Y>D.Floor+2.05) continue;
 		const FVector At=DoorAt(I,0.,1.07);
 		const double DX=FMath::Abs(P.X-D.X), DZ=FMath::Abs(P.Z-D.Z);
-		if((D.AlongX?DZ:DX)>1.70 || (D.AlongX?DX:DZ)>D.Width*.5+.34) continue;
-		const FVector Jamb=DoorAt(I,D.Width*.5+.065,1.07);
-		for(const FVector& Target:{At,Jamb})
+		if(!bWide)
 		{
-			const FVector To=S47Three::ToUE(Target)-Eye;
-			if(To.GetSafeNormal().Dot(Forward)>.945)
+			if((D.AlongX?DZ:DX)>1.70 || (D.AlongX?DX:DZ)>D.Width*.5+.34) continue;
+			const FVector Jamb=DoorAt(I,D.Width*.5+.065,1.07);
+			for(const FVector& Target:{At,Jamb})
 			{
-				FHitResult Hit;
-				if(!FS47MidnightStation::VisibleSurface(M.Get(),Eye,S47Three::ToUE(Target),Hit,true) || Hit.Distance+14.>=To.Size()) return I;
+				const FVector To=S47Three::ToUE(Target)-Eye;
+				if(To.GetSafeNormal().Dot(Forward)>.945)
+				{
+					FHitResult Hit;
+					if(!FS47MidnightStation::VisibleSurface(M.Get(),Eye,S47Three::ToUE(Target),Hit,true) || Hit.Distance+14.>=To.Size()) return I;
+				}
 			}
+			continue;
+		}
+		// EASY-USE: further off, at a wider angle, and the door as it is now: the opening, both jambs, the leaf and its handle
+		if((D.AlongX?DZ:DX)>EasyUseReach || (D.AlongX?DX:DZ)>D.Width*.5+EasyUseAlong) continue;
+		FVector Targets[5]={S47Three::ToUE(At),S47Three::ToUE(DoorAt(I,D.Width*.5+.065,1.07)),S47Three::ToUE(DoorAt(I,-(D.Width*.5+.065),1.07)),
+			Leaves[I]->GetComponentLocation(),Grips[I].IsValid() ? Grips[I]->GetComponentLocation() : Leaves[I]->GetComponentLocation()};
+		Targets[3].Z=S47Three::ToUE(At).Z;
+		for(const FVector& Target:Targets)
+		{
+			const FVector To=Target-Eye;
+			const double Dot=To.GetSafeNormal().Dot(Forward);
+			if(Dot<=BestDot) continue;
+			FHitResult Hit;
+			if(!FS47MidnightStation::VisibleSurface(M.Get(),Eye,Target,Hit,true) || Hit.Distance+EasyUseSlackCm>=To.Size()) { Best=I; BestDot=Dot; }
 		}
 	}
-	return INDEX_NONE;
+	return Best;
 }
-FString FS47MidnightBackrooms::DoorPrompt() const
+FString FS47MidnightBackrooms::DoorPrompt(bool bWide) const
 {
-	const int32 I=FacingDoor(); if(I==INDEX_NONE) return {};
+	const int32 I=FacingDoor(bWide); if(I==INDEX_NONE) return {};
 	// s47.caliche.HideRooms: inside a shut washroom the door latches; latched, one press lifts the latch and opens it.
 	if(bLatchAllowed && Latchable(I) && !IsOpen(I) && ClerkInside(I))
 		return (LatchedDoors&(1<<I)) ? TEXT("Unlatch and open washroom door") : TEXT("Latch washroom door");
@@ -457,9 +487,9 @@ FString FS47MidnightBackrooms::DoorAction(int32 I,bool Open)
 {
 	return I>=0 && I<DoorCount ? FString(Open?TEXT("Close "):TEXT("Open "))+Doors[I].Name : FString();
 }
-bool FS47MidnightBackrooms::UseDoor(const TOptional<FVector2D>& Partner)
+bool FS47MidnightBackrooms::UseDoor(const TOptional<FVector2D>& Partner,bool bWide)
 {
-	const int32 I=FacingDoor(); if(I==INDEX_NONE) return false;
+	const int32 I=FacingDoor(bWide); if(I==INDEX_NONE) return false;
 	const FVector P=M->Player->Pos;
 	if(bLatchAllowed && Latchable(I) && !IsOpen(I) && ClerkInside(I))
 	{
@@ -469,7 +499,7 @@ bool FS47MidnightBackrooms::UseDoor(const TOptional<FVector2D>& Partner)
 			LatchedDoors&=~(1<<I);
 			UE_LOG(LogTemp,Display,TEXT("S47 Midnight: washroom %d unlatched from inside"),I+1);
 			if(M->Audio) M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.5f,.Rate=.8f,.At=At});
-			SetDoor(I,true,FVector2D(P.X,P.Z),Partner);
+			SetDoor(I,true,FVector2D(P.X,P.Z),Partner,true);
 		}
 		else
 		{
@@ -480,8 +510,47 @@ bool FS47MidnightBackrooms::UseDoor(const TOptional<FVector2D>& Partner)
 		return true;
 	}
 	LatchedDoors&=~(1<<I);
-	SetDoor(I,(OpenDoors&(1<<I))==0,FVector2D(P.X,P.Z),Partner);
+	SetDoor(I,(OpenDoors&(1<<I))==0,FVector2D(P.X,P.Z),Partner,true);
 	return true;
+}
+FS47Rect FS47MidnightBackrooms::LeafRect(int32 I,bool Open)
+{
+	FS47Rect R;
+	if(I<0 || I>=DoorCount) return R;
+	// As DoorState: from the hinge, across the opening when shut or out on the swing side when open, 0.031 m either side
+	const FDoor& D=Doors[I];
+	const FVector Hinge=DoorAt(I,D.Hinge*D.Width*.5,0.);
+	const FVector Along=D.AlongX?FVector(1,0,0):FVector(0,0,1);
+	const FVector Across=D.AlongX?FVector(0,0,1):FVector(1,0,0);
+	const FVector End=Hinge+(Open?Across*D.Swing:Along*(-D.Hinge))*D.Width;
+	R.MinX=FMath::Min(Hinge.X,End.X)-.031; R.MaxX=FMath::Max(Hinge.X,End.X)+.031;
+	R.MinZ=FMath::Min(Hinge.Z,End.Z)-.031; R.MaxZ=FMath::Max(Hinge.Z,End.Z)+.031;
+	return R;
+}
+bool FS47MidnightBackrooms::BodyInLeaf(int32 I,bool Open,const FVector2D& At,double Radius)
+{
+	if(I<0 || I>=DoorCount) return false;
+	const FS47Rect R=LeafRect(I,Open);
+	const FVector2D Near(FMath::Clamp(At.X,R.MinX,R.MaxX),FMath::Clamp(At.Y,R.MinZ,R.MaxZ));
+	return FVector2D::DistSquared(Near,At)<FMath::Square(Radius);
+}
+void FS47MidnightBackrooms::EasyUseSelfTest(TFunctionRef<void(bool,const FString&)> Check)
+{
+	// The stockroom door (2, 1.35 m, opens west into the stockroom): d319 refused it from anywhere within 1.55 m on the stockroom side.
+	const FDoor& D=Doors[2];
+	const FVector2D Back(D.X-1.0,D.Z), Front(D.X+1.0,D.Z), Doorway(D.X,D.Z), HingeSide(D.X-.6,D.Z+D.Hinge*D.Width*.5);
+	Check(!BodyInLeaf(2,true,Back,DoorBodyClearance) && !BodyInLeaf(2,false,Back,DoorBodyClearance) && !BodyInLeaf(2,true,Front,DoorBodyClearance),
+		TEXT("easy use: the clerk a metre back from the stockroom door on either side can open and shut it by hand"));
+	Check(BodyInLeaf(2,false,Doorway,DoorBodyClearance) && BodyInLeaf(2,true,HingeSide,DoorBodyClearance),
+		TEXT("easy use: a door does not shut on the clerk in the doorway, nor open onto the clerk by its hinge"));
+	bool bAll=true;
+	for(int32 I=0;I<DoorCount;++I)
+	{
+		const FS47Rect Shut=LeafRect(I,false), Open=LeafRect(I,true);
+		const double Long=FMath::Max(Shut.MaxX-Shut.MinX,Shut.MaxZ-Shut.MinZ), LongOpen=FMath::Max(Open.MaxX-Open.MinX,Open.MaxZ-Open.MinZ);
+		bAll&=FMath::IsNearlyEqual(Long,Doors[I].Width+.062,1e-6) && FMath::IsNearlyEqual(LongOpen,Doors[I].Width+.062,1e-6);
+	}
+	Check(bAll,TEXT("easy use: every back door's leaf block is its width (and the 0.031 m either side) shut and open"));
 }
 bool FS47MidnightBackrooms::ClerkInside(int32 I) const
 {
@@ -554,13 +623,29 @@ bool FS47MidnightBackrooms::BreakLatch(int32 I,const FVector2D& Clerk)
 	LatchedDoors&=~(1<<I);
 	return SetDoor(I,true,Clerk,TOptional<FVector2D>());
 }
-bool FS47MidnightBackrooms::SetDoor(int32 I,bool Open,const FVector2D& Clerk,const TOptional<FVector2D>& Partner)
+bool FS47MidnightBackrooms::SetDoor(int32 I,bool Open,const FVector2D& Clerk,const TOptional<FVector2D>& Partner,bool bByHand)
 {
 	if(I<0 || I>=DoorCount || !Leaves[I].IsValid() || !M.IsValid() || ((OpenDoors&(1<<I))!=0)==Open) return false;
 	// s47.caliche.HideRooms: a latched washroom door stays shut until the clerk inside lifts the latch or it is forced.
 	if(Open && Latched(I,Clerk)) return false;
 	const FVector At=DoorAt(I,0.,1.07);
 	const FDoor& D=Doors[I];
+	if(bByHand && bEasyHands && EasyUse()) // Night Shift only: the base game's Caliche rear rooms keep d319's doors
+	{
+		// EASY-USE: by hand a door only stops for a body where its leaf ends up (d319 refused anyone in a box the width of the opening
+		// out to the leaf's length plus 0.2 m on the swing side: from the stockroom, the washrooms and the hall most doors did nothing)
+		const bool bClerk=BodyInLeaf(I,Open,Clerk,DoorBodyClearance), bPartner=Partner.IsSet() && BodyInLeaf(I,Open,Partner.GetValue(),DoorBodyClearance);
+		if(bClerk || bPartner)
+		{
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight: easy use: %s held, %s in its swing"),*DoorName(I),bClerk ? TEXT("the clerk") : TEXT("the other clerk"));
+			if(M->UI) M->UI->Toast(bClerk ? TEXT("Step back. You are in the door's way.") : TEXT("The other clerk is in the door's way."),2.5);
+			return false;
+		}
+		DoorState(I,Open);
+		UE_LOG(LogTemp,Display,TEXT("S47 Midnight: easy use: %s %s by hand"),*DoorName(I),Open ? TEXT("opened") : TEXT("shut"));
+		if(M->Audio) M->Audio->Play(TEXT("door_metal"),.42f,S47Three::ToUE(At),1.12f);
+		return true;
+	}
 	auto InOpening=[&D](const FVector2D& P){
 		const double X=FMath::Abs(P.X-D.X), Z=FMath::Abs(P.Y-D.Z);
 		const double Across=(D.AlongX?P.Y-D.Z:P.X-D.X)*D.Swing;
@@ -869,6 +954,9 @@ void FS47MidnightBackrooms::BuildRear()
 		if(Top>D.Floor+2.12) Box({D.X,(D.Floor+2.12+Top)*.5,D.Z},D.AlongX?FVector(D.Width,Top-(D.Floor+2.12),.17):FVector(.17,Top-(D.Floor+2.12),D.Width),Steel?TEXT("Stucco"):TEXT("InBlock"),true);
 		Leaves[I]=Box(DoorAt(I,0.,1.045),{.061,2.09,Width},Steel?TEXT("SteelDark"):TEXT("PaintBrown"),true);
 		Grips[I]=Box(DoorAt(I,0.,1.07),{.136,.145,.075},TEXT("Chrome"));
+		// EASY-USE: the door's own cubes stand for the modelled leaf and frame in a prompt trace (FS47MidnightStation::FUseTrace)
+		for(UStaticMeshComponent* Own:{Leaves[I].Get(),Grips[I].Get()}) if(Own) Own->ComponentTags.AddUnique(DoorPartTag());
+		for(const auto& Cube:DoorCubes[I]) if(Cube.IsValid()) Cube->ComponentTags.AddUnique(DoorPartTag());
 		// MODEL-LIFT wave 2 (s47.look.GasModels.Doors): the modelled leaf and frame (doors.json, one hand per width) at the hinge point,
 		// shown in place of the leaf, grip, jambs and liners only while the lift shows (hidden in game: every cube keeps its collision, and
 		// the block rectangles, the hinge motion, the prompts and the brace stay the cubes')
