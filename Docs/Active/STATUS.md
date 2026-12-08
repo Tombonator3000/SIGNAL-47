@@ -8,6 +8,13 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Caliche Night Shift 0.9.321 og 0.9.322
+
+- **D321 er standardinstallasjonen.** Kilde `61581e5dfc32238f7519282488de6a6eea95fd64` på `codex/caliche-originalbutikk`. Alle 54 rutene er verifisert mot Linux-pakken, inkludert de 21 som ble kjørt om igjen etter driverstoppet. Installasjonskvitteringen bekrefter 342 uendrede lagringsfiler. [Stempelur, EXIT og skap i installert spill og Blender](../Design/World/CalicheNightShift/D321Modellkontroll/README.md)
+- **D322 er pakket som egen spillbar kandidat.** Kilde `60e1302f9ac3755f6893296f8d729f853483a594` på `codex/caliche-originalbutikk`. Kandidaten har importert butikkvindu, neonlys, stasjonsskilt og effekter når jegeren tar betjenten i bakrommene. Instruksen ved stempeluret er flyttet over kortrackene. Flettegate, Vulkan-røyktest, 11 058 selvtester og seks målrettede ruter mot pakken besto. Editorprøven gikk fra tittelskjermen gjennom seks kunder til signert kort og neste vakt.
+- **Visuell stasjonsprøve i pakken.** Butikkvindu, neon og stasjonsskilt besto i Night Shift, Freeform, Invasion på Caliche Street og handleturen i Dead Air County. Lys fra fasadelampene vasker ut deler av skiltingen like over vinduet om natta. [Sammenlign bilder fra de fire modusene](../Design/World/CalicheNightShift/D322SkiltOgVindu/README.md)
+- **Lokale kvitteringer.** `~/scratch-bm/night-20261207/rel321/routes-54-verified.json` og `~/scratch-bm/Signal47-day-20261106/d321/installed.json` for D321. Start D322 fra `~/scratch-bm/Signal47-day-20261106/d322/candidate/Play.sh`. Pakkens manifest og Vulkan-kvittering ligger i samme leveringsmappe. Bruk en isolert profil ved nye prøver.
+
 ## Caliche Night Shift 0.9.318: lyd, nærblikk, skjulerom, modelløft bølge 2 og runde 3
 
 **Status:** installert 8. des. ca. kl. 05.53 fra `c20ebfab2` på `codex/caliche-originalbutikk` (kvittering `d318/installed.json` er PASS, rollback er D317-pakken). Bygd: gaten (bygg og selvtest) besto. Prøvd: de nye rutene besto i editorbygg (fire runder, siste `try r4`, alle PASS), og rutekjeden mot selve pakken besto med 34 av 34 ruter. Ikke spilt av Tom, og utseendet er ikke bedømt av ham.
