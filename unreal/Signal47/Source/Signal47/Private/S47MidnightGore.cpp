@@ -203,7 +203,8 @@ UTexture2D* FS47MidnightGore::Mask(uint32 Seed)
 	if(Masks[I].IsValid()) return Masks[I].Get();
 	UTexture2D* T=UTexture2D::CreateTransient(SGL::MaskSize,SGL::MaskSize,PF_B8G8R8A8);
 	if(!T || !T->GetPlatformData() || T->GetPlatformData()->Mips.Num()==0) return nullptr;
-	T->SRGB=false; T->AddressX=T->AddressY=TA_Clamp; T->Filter=TF_Bilinear;
+	// sRGB like the material's default white (sampler type Color); only alpha is read, and alpha is linear either way
+	T->SRGB=true; T->AddressX=T->AddressY=TA_Clamp; T->Filter=TF_Bilinear;
 	TArray<FColor> Px; Px.SetNumZeroed(SGL::MaskSize*SGL::MaskSize);
 	const uint32 S=1000u+uint32(I)*77u;
 	const double Lobes[3]={SGL::Unit(S,1)*6.28,SGL::Unit(S,2)*6.28,SGL::Unit(S,3)*6.28};
