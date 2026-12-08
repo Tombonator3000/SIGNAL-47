@@ -2613,3 +2613,7 @@ Fra `claude/look-int-20261207` (`7b9b155e9`): fotolook på bensinstasjonen, L-01
 ## 07.12.2026 kl. 22.58 · Caliche Night Shift D315
 
 Fra `claude/loop-int-20261207` (`29d149392`): spilløkka G-01 til G-11 bak `s47.caliche.*`-brytere, med fotolook runde 2 (tall justert i motoren). Installert ca. 22.58 fra `19774e56d` (kvittering PASS). Selvtesten besto i gaten, og 15 av 15 ruter besto mot pakken (elleve nye og fire gamle). Én rute (`turned-away-return`) ble kjørt om fordi en annen prosess ugyldiggjorde kvitteringen; spillet ga PASS begge ganger. Ikke spilt av Tom.
+
+## 08.12.2026 kl. 01.50 · Caliche Night Shift D316
+
+Fra `claude/fix-routes-20261208` (`7c1304dd9`): fotolook runde 3 (myknet etter bilder), L-10 til L-12, G-12 ny prøve stokker om, G-13 kontrakten på 15 netter med to slutter, hel butikk skive 1 og modellkode som ikke virker før import. Installert ca. 01.50 (kvittering PASS). Bygg og selvtest besto i gaten, og 23 av 23 ruter besto mot pakken. En første pakke av samme versjon ble lagt til side: tre ruter feilet på feil i testdriveren, og innelyset var for mørkt. Åpent: en for svart flekk på gulvet ved varestativet (årsak ukjent), seks modeller bygd i Blender men ikke importert. Ikke spilt av Tom. [Status](../Docs/Active/STATUS.md)
