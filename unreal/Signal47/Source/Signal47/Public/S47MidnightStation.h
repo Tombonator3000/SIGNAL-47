@@ -29,6 +29,11 @@ public:
 	~FS47MidnightStation();
 	void Start();
 	void Stop();
+	// ONE-STATION-20261208 (s47.look.OneStation.Fixtures, S47OneStation.h): the station's fixed things as static dressing outside the
+	// Night Shift (no shift, no use; a station whose night runs is left alone); Undress takes exactly those down
+	void Dress();
+	void Undress();
+	bool Dressed() const;
 	void Arrive(int32 Appearance, int32 ObservedTagIndex, ES47MapPacket Packet, int32 ShelfRequest);
 	void RemoveMapPacket();
 	void ShowDriverTurn(bool bWrongWay);

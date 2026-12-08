@@ -14,6 +14,7 @@
 #include "S47GameStyle.h"
 #include "S47Image.h"
 #include "Components/DecalComponent.h"
+#include "S47OneStation.h"
 #include "Components/LightComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -1097,6 +1098,7 @@ struct FS47MidnightStation::FState
 	FS47MidnightShelves Shelves;
 	int32 HeldSection=INDEX_NONE, SectionPickSerial=INDEX_NONE;
 	bool bSectionsBuilt=false;
+	bool bDressOnly=false; // ONE-STATION-20261208: built by Dress() as static dressing outside the Night Shift (no shift runs on it)
 	TWeakObjectPtr<UStaticMeshComponent> SectionCartons[FS47MidnightShelves::SectionCount];
 	TWeakObjectPtr<UTextRenderComponent> SectionCartonLabels[FS47MidnightShelves::SectionCount];
 	FTransform SectionCartonHome[FS47MidnightShelves::SectionCount];
@@ -2027,6 +2029,7 @@ struct FS47MidnightStation::FState
 		}
 		for (int32 Section=1; Section<FS47MidnightShelves::SectionCount; ++Section)
 		{
+			if (bDressOnly) break; // ONE-STATION: the section cartons are the stock game's, the Night Shift's alone
 			FVector Stand,Aim;
 			if (!SectionCartonMark(Section,Stand,Aim)) continue;
 			const FVector Bottom(Aim.X,Aim.Y-SectionCartonHeight*.5,Aim.Z);
@@ -4377,6 +4380,29 @@ struct FS47MidnightStation::FState
 		}
 		return false;
 	}
+	// ONE-STATION-20261208 (FS47MidnightStation::Dress): exactly what Dress built, taken down; the rest of TearDown is the night's
+	void UndressOnly()
+	{
+		if(!bDressOnly) return;
+		if(IsValid(M) && M->Web)
+		{
+			SetPartsCabinets(false);
+			M->Web->CollidersMutable(TEXT("road")).RemoveAll([](const FS47Rect& B){return B.Id==TEXT("midnight:shop-air-intake");});
+			ClearYardBin();
+		}
+		for(auto C:Duct) if(C.IsValid()) C->DestroyComponent();
+		Duct.Reset();
+		for(auto Part:TillFixtures) if(Part.IsValid()) Part->DestroyComponent();
+		for(auto Part:ReaderParts) if(Part.IsValid()) Part->DestroyComponent();
+		for(auto Part:StockFixtures) if(Part.IsValid()) Part->DestroyComponent();
+		TillFixtures.Reset(); ReaderParts.Reset(); StockFixtures.Reset();
+		for(auto& Row:ReserveUnits) for(auto Unit:Row) if(Unit.IsValid()) Unit->DestroyComponent();
+		for(auto& Row:ShelfUnits) for(auto Unit:Row) if(Unit.IsValid()) Unit->DestroyComponent();
+		for(auto C:{ReaderBase,Terminal,BreakerBox,Sidearm,SidearmTray,SidearmTrayLift,ShopLiner}) if(C.IsValid()) C->DestroyComponent();
+		if(Stain.IsValid()) Stain->DestroyComponent();
+		S47CalicheLift::SetGoodsCovered(false); // (the baked goods back where nothing draws the shelves)
+		bDressOnly=false;
+	}
 	void TearDown()
 	{
 		if(!On) return;
@@ -4502,6 +4528,7 @@ void FS47MidnightStation::Start()
 	auto* M=State->M;
 	Stop();
 	if(!IsValid(M) || !M->Web || !M->Player) return;
+	S47OneStation::BeforeRooms(M,true); // ONE-STATION-20261208: the static fixtures down before the night builds its own; the REGULAR pump's choice
 	State=MakeUnique<FState>(M);
 	auto& S=*State;
 	S.On=true;
@@ -4553,6 +4580,56 @@ void FS47MidnightStation::Start()
 		S.Stain=D;
 	}
 }
+// ONE-STATION-20261208 (s47.look.OneStation.Fixtures, S47OneStation.h): the station's fixed things as Start builds them, static, for every
+// mode but the Night Shift's own night: the locker bank, the shop's air intake, the pistol tray (no pistol), the card reader, the till's pad
+// and scanner, the breaker box, the 3278 terminal, the yard bin, the goods as units with their labels at a fresh shop's counts (no section
+// cartons), the shop bin's liner and the oil on the forecourt. No shift, no prompt, no step: nothing here is used. Walk blocks as the
+// Night Shift has them (the locker bank, the air intake, the yard bin).
+void FS47MidnightStation::Dress()
+{
+	if(!State || State->On) return; // (a night that runs keeps its own)
+	Undress();
+	auto* M=State->M;
+	if(!IsValid(M) || !M->Web || !M->Player) return;
+	auto& S=*State;
+	S.bDressOnly=true;
+	S.SetPartsCabinets(true);
+	S.InstallVent();
+	S.PlaceSidearm();
+	if(S.Sidearm.IsValid()) S.Sidearm->DestroyComponent(); // (the tray stays; the pistol is the Night Shift's)
+	S.Sidearm.Reset();
+	S.InstallCardReader();
+	S.FitTillLane();
+	S.BreakerBox=S.Prop(TEXT("/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_ElectricalBox"),
+		{Breaker.Aim.X,Breaker.Aim.Y-.31,Breaker.Aim.Z},{23.,45.,62.});
+	S.Terminal=S.Prop(TEXT("/Game/Free/Office/terminal_3278/StaticMeshes/terminal_3278"),
+		{TerminalMark.Aim.X, ShopFloor+.959, TerminalMark.Aim.Z}, {50.,36.9,35.3});
+	if(S.Terminal.IsValid()) S.Terminal->SetWorldRotation(FRotator(0,90,0));
+	S.InstallYardBin();
+	S.InstallStockDisplay();
+	S.InstallSections();
+	S.UpdateSectionDisplay();
+	S.DrawShopLiner();
+	FHitResult Apron;
+	const FVector Spot=Marks[3].Aim;
+	if(S.VisibleHit(S47Three::ToUE(Spot.X,6.6,Spot.Z),S47Three::ToUE(Spot.X,3.,Spot.Z),Apron)) S.SpillSurface=Apron.ImpactPoint.Z/100.;
+	if(auto* Mat=Asset<UMaterialInterface>(TEXT("/Game/Licensed/Fab20261116/Decals/M_Fab1116_Decal_OilStain")))
+	{
+		auto* D=Component<UDecalComponent>(M->Web);
+		D->SetDecalMaterial(Mat); D->DecalSize=FVector(30,76,51);
+		D->SetWorldLocationAndRotation(S47Three::ToUE(S.Aim(Marks[3])),FRotator(-90,22,0));
+		S.Stain=D;
+	}
+	UE_LOG(LogS47MidnightStation,Display,TEXT("S47: one station: the Night Shift's fixtures built as static dressing (s47.look.OneStation.Fixtures)"));
+}
+void FS47MidnightStation::Undress()
+{
+	if(!State || !State->bDressOnly) return;
+	State->UndressOnly();
+	auto* M=State->M;
+	State=MakeUnique<FState>(M);
+}
+bool FS47MidnightStation::Dressed() const { return State && State->bDressOnly; }
 static int32 UseTraceDepth=0; // EASY-USE: FS47MidnightStation::FUseTrace
 FS47MidnightStation::FUseTrace::FUseTrace() { ++UseTraceDepth; }
 FS47MidnightStation::FUseTrace::~FUseTrace() { --UseTraceDepth; }

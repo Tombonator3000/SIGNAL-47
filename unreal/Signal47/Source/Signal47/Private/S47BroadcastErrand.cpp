@@ -1,6 +1,7 @@
 #include "S47BroadcastErrand.h"
 #include "S47MidnightBackrooms.h"
 #include "S47MidnightPaper.h"
+#include "S47OneStation.h"
 #include "S47Main.h"
 #include "S47CalicheAccess.h"
 #include "S47Gamepad.h"
@@ -406,6 +407,7 @@ namespace
 		{
 			if(auto* Game=US47Main::Get(Walker.Get()))
 			{
+				S47OneStation::BeforeRooms(Game,false); // ONE-STATION-20261208: the REGULAR pump's choice before the rooms take the station
 				StoreRooms.Start(Game); WashroomRolls.Start(Game);
 				// BACKROOMS-3A: Dead Air's store rooms are dressed as the Night Shift's (Tom 8 Dec: one look in every mode), walk points clear
 				TArray<FString> Lines;

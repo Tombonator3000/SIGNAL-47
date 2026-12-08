@@ -28,6 +28,7 @@
 #include "S47StationInsects.h"
 #include "S47StationDressing.h"
 #include "S47StationLook.h"
+#include "S47OneStation.h"
 #include "S47StationSurfaces.h"
 #include "S47StationExterior.h"
 #include "S47StationGrime.h"
@@ -190,6 +191,10 @@ void US47Main::Step(double Dt)
 		S47StationShelves::Step(this); // L-11
 		S47StationWindow::Step(this); // L-12
 		S47CalicheLift::Step(this); // MODEL-LIFT (s47.look.GasModels)
+		// ONE-STATION-20261208 (S47OneStation.h): the canopy's moths and the one station's step in the Night Shift too
+		if (!StationInsects) StationInsects = MakeShared<FS47StationInsects>(this);
+		StationInsects->Step(Dt);
+		S47OneStation::Step(this);
 		Shift->StepScore(ModalOpen());
 		if (Player && Audio)
 		{
@@ -321,6 +326,7 @@ void US47Main::Step(double Dt)
 	S47StationShelves::Step(this); // L-11
 	S47StationWindow::Step(this); // L-12
 	S47CalicheLift::Step(this); // MODEL-LIFT (s47.look.GasModels)
+	S47OneStation::Step(this); // ONE-STATION-20261208: the fixtures outside the Night Shift, the static SARO rack, the REGULAR pump's choice
 	// main.ts: the flashlight held from the eyes (core/Flashlight.ts)
 	if (Night) Night->FlashlightStep(Dt);
 	// the player's strain (after the flashlight: a lit lamp is one thing it reads)

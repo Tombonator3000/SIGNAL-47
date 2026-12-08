@@ -10,6 +10,7 @@
 #include "S47Main.h"
 #include "S47Moths.h"
 #include "S47NightLife.h"
+#include "S47OneStation.h"
 #include "S47Props.h"
 #include "S47Soundscape.h"
 #include "S47Three.h"
@@ -93,7 +94,7 @@ void FS47StationInsects::Build(UStaticMeshComponent* Canopy)
 void FS47StationInsects::Step(double Dt)
 {
 	AS47Web* W = M ? M->Web.Get() : nullptr;
-	if (!W || !M->IsFreeform() || M->Mode != US47Main::EMode::Play) { if (bOn) Reset(); return; }
+	if (!W || !S47OneStation::InsectsWanted(M)) { if (bOn) Reset(); return; } // ONE-STATION (s47.look.OneStation.Insects): every mode; 0 Freeform's play only, as before
 	UStaticMeshComponent* Canopy = AS47Props::PlacedMesh(SIL::CanopyId);
 	if (!Canopy) { SetOn(false, TEXT("no canopy")); return; }
 	if (BuiltFor.Get() != Canopy) Build(Canopy);
