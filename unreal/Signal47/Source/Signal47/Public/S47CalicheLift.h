@@ -43,7 +43,14 @@ namespace S47CalicheLift
 	// S47MidnightDressing's .Lockers, .TimeClock and .Janitor swap those. BayKit (the service bay's loose kit: drums, pump, caddy, rack of
 	// tyres, balancer, jack stands, creeper, the pegboards' dress, and the EastWing bench, pegboards, tool chest, compressor and the rest
 	// in place of the station's bench, boards, chest, tyres and drum, SM_CalicheOld_BayKit) is baked as the three above.
-	enum class EObject : uint8 { Checkout, Counter, Gondola, Cooler, Tubes, YardBin, Canopy, Doors, Goods, Pumps, CarLift, SodaMachine, ShopKit, IceBox, BayKit, Count };
+	// SIGNS-20261208 (wave 6, every mode alike): NeonSigns is new as the ice box (seven neon signs, the clock, the lit sign, the price
+	// list, the door decals, the I.D. notice and the height strip; nothing leaves the station; the four window signs hang only while
+	// StoreFront shows, in the reveal behind its frame). StoreFront (the aluminium shop front in the window's opening, the pay sash, the
+	// door's transom and guard) and StationSigns (the pole sign with its prices and letter board, the fascia name board and its four
+	// gooseneck lamps, the small signs; the old pole sign's faces gasSignFaces hidden) are baked as wave 2's: their old parts
+	// (SM_CalicheOld_StoreFront, SM_CalicheOld_StationSigns) come from the strip pass.
+	enum class EObject : uint8 { Checkout, Counter, Gondola, Cooler, Tubes, YardBin, Canopy, Doors, Goods, Pumps, CarLift, SodaMachine, ShopKit, IceBox, BayKit,
+		NeonSigns, StoreFront, StationSigns, Count };
 
 	/** The switch's suffix (s47.look.GasModels.<Name>), the config's file name (Config/Props/caliche_lift/<Config>.json), the uasset folder. */
 	const TCHAR* Name(EObject O);
@@ -208,6 +215,38 @@ namespace S47CalicheLift
 
 	/** S47StationLook::StepExposure's cooler glow factor (1: the material as imported), for the lift cooler's M_CoolerLit and the old part's */
 	void SetCoolerGlow(float Factor);
+
+	// ---- SIGNS-20261208 (wave 6) ----
+	/** The pole sign's three prices (REGULAR, UNLEADED, DIESEL) in whole cents (the painted 9/10 follows), 1986, for a day
+	 *  (Freeform, INVASION, Dead Air, County Desk: the world's day) or a night (Night Shift); the spring's slide, a step a week */
+	void PoleSignPrices(int32 DayOrNight, bool bNightShift, int32 (&Cents)[3]);
+	/** The price board's tiles for those cents: three rows of three characters (blank first under a dollar) */
+	void PriceTiles(const int32 (&Cents)[3], FString (&Tiles)[3]);
+	/** Whether a grid of rows (each row its places left to right) never reads 4 then 7 in a row nor 4 over 7 in a column */
+	bool DigitsOk(const TArray<FString>& Grid);
+	/** The letter board's three lines for a day or night (deadpan, English, 15 places each, centred) */
+	void ReaderBoard(int32 DayOrNight, bool bNightShift, FString (&Lines)[3]);
+	/** The board's lines as they stand in their 15 places (centred: (15 - length + 1) / 2 blanks first) */
+	FString Centred(const FString& Line);
+	/** The words the game says about the pole sign (the use and the look); the old sign's when StationSigns does not show */
+	FString PoleSignUse();
+	FString PoleSignLook();
+	/** The pumps' use line: REGULAR's price as the pole sign has it today (89.9 before the import or with StationSigns off) */
+	FString PumpsUse();
+	/** The night window's pay sash: a knock raises it a hand's width for Seconds (Freeform's attendant); shut otherwise */
+	void OpenPaySash(double Seconds);
+	/** The sash's raise now (metres; 0 shut) */
+	double PaySashRaise();
+	/** The StoreFront parts with an M_StoreGlass slot as built now (L-12 mirrors them at night with the station's own glass) */
+	void StoreGlassParts(TArray<UStaticMeshComponent*>& Out);
+	/** pure: a neon sign shows when NeonSigns shows and, for a window sign, StoreFront shows too */
+	bool NeonSignShows(bool bNeon, bool bWindow, bool bStoreFront);
+	/** pure: the old pole sign's faces (gasSignFaces) and its red lights show exactly when the new pole sign does not */
+	bool OldPoleShows(bool bStationSigns);
+	/** The clock hand's turn about its local X for clockwise degrees from twelve (the tip from +Z toward -Y, the viewer's right) */
+	FQuat NeonHandQuat(double ClockwiseDeg);
+	/** -S47OneStationCheck: what the three wave-6 sets show now (their counts, prices, board), and what is wrong with them */
+	void CheckSigns(TArray<FString>& Parts, TArray<FString>& Missing);
 
 	/** The tube yaw: the fixture's +X (its wire stub) toward "+x", "-x", "+z" or "-z" (three metres) as Unreal degrees */
 	double TubeYaw(const FString& Along, const FString& Stub);

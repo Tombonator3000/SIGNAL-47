@@ -541,7 +541,12 @@ bool S47OneStation::Check(US47Main* M, const FString& Mode, TArray<FString>& Par
 		const EObject O = EObject(I);
 		if (S47CalicheLift::Shows(O)) { Parts.Add(S47CalicheLift::Name(O)); continue; }
 		if (bStripped && S47CalicheLift::IsBaked(O) && S47CalicheLift::Wanted(O) && S47CalicheLift::Imported(O)) Missing.Add(S47CalicheLift::Name(O));
+		// SIGNS-20261208: a new object (the ice box, the neon signs) stands on any station the look layer draws
+		else if (LookDrawn(M) && S47CalicheLift::IsNew(O) && S47CalicheLift::Wanted(O) && S47CalicheLift::Imported(O)) Missing.Add(S47CalicheLift::Name(O));
 	}
+	// SIGNS-20261208: the wave-6 sets in detail (the neon's window signs with the shop front only, the pay sash, the pole sign's prices
+	// and board under the 47 rule, the old pole sign's faces and red lights off exactly while the new one shows)
+	S47CalicheLift::CheckSigns(Parts, Missing);
 	// the fixed things: the Night Shift's own, else the static ones
 	if (!M->Midnight.IsValid())
 	{

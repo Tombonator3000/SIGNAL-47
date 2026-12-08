@@ -2,15 +2,19 @@
 #include "S47OneStation.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshSocket.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Math/RandomStream.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
@@ -18,6 +22,7 @@
 #include "S47Freeform.h"
 #include "S47Main.h"
 #include "S47MidnightShift.h"
+#include "S47MidnightStaffRoom.h" // SIGNS: the neon clock keeps the staff room clock's time
 #include "S47MidnightStation.h" // MODELS5 review: VisibleSurface for the ice box's handle
 #include "S47Props.h"
 #include "S47Three.h"
@@ -39,6 +44,7 @@ namespace S47CalicheLiftLocal
 	const TCHAR* TubesId = TEXT("gasInsideTubes");
 	const TCHAR* CanopyTubesId = TEXT("gasCanopyTubes");
 	const TCHAR* FrontDoorId = TEXT("gasDoor");
+	const TCHAR* OldSignId = TEXT("gasSignFaces"); // SIGNS: the old pole sign's lit faces (SM_CalicheRoadNeon) and its two red lights
 	const TCHAR* LiftRoot = TEXT("/Game/CalicheService/Lift");
 	const TCHAR* StationRoot = TEXT("/Game/CalicheService");
 
@@ -61,6 +67,10 @@ namespace S47CalicheLiftLocal
 		{ TEXT("ShopKit"), TEXT("janitor_kit"), TEXT("JanitorKit"), true, true },
 		{ TEXT("IceBox"), TEXT("ice_box"), TEXT("IceBox"), false, false, true },
 		{ TEXT("BayKit"), TEXT("bay_kit"), TEXT("BayKit"), true, true },
+		// SIGNS-20261208 (wave 6): the neon signs new (no old part); the shop front and the station's signs baked as wave 2's
+		{ TEXT("NeonSigns"), TEXT("neon_signs"), TEXT("NeonSigns"), false, false, true },
+		{ TEXT("StoreFront"), TEXT("storefront"), TEXT("StoreFront"), true, true },
+		{ TEXT("StationSigns"), TEXT("station_signs"), TEXT("StationSigns"), true, true },
 	};
 	const FRow& RowOf(EObject O) { return Rows[FMath::Clamp(int32(O), 0, NumObjects - 1)]; }
 
@@ -94,6 +104,12 @@ namespace S47CalicheLiftLocal
 		TEXT("MODELS5 (times s47.look.GasModels), every mode: an outdoor ice box (BLUE NORTHER) on the shop's front wall between the stair and the night window, its doors opened by a use; live; 0: no ice box, as before. Needs the import."));
 	TAutoConsoleVariable<float> CvBayKit(TEXT("s47.look.GasModels.BayKit"), 1.f,
 		TEXT("MODELS5 (times s47.look.GasModels), every mode: the service bay's loose kit modelled (two oil drums with pump and rag, drain pan, oil caddy, rags bin, tyre rack with tyres, wheel balancer, jack stands, creeper, the pegboards' tools and belts) and the EastWing bench, three pegboards, wall tools, tool chest, tyre stack, floor jack, compressor and hose reel in place of the station's own bench, boards, chest, tyres, drum and compressor; live; 0: the station's own (SM_CalicheOld_BayKit). Needs the wave-5 strip pass and the import."));
+	TAutoConsoleVariable<float> CvNeonSigns(TEXT("s47.look.GasModels.NeonSigns"), 1.f,
+		TEXT("SIGNS-20261208 (times s47.look.GasModels), every mode: seven 1980s neon signs (ARROYO LAGER, YUCCA LIGHT, PALOMINO, OPEN in the front window; COLD BEER, the cactus, ICE over the cooler wall), the neon clock on the game's own time, the lit beer sign, the cigarette price list, the door's stickers, the I.D. notice and the height strip; each tube colour on the shop's power (dark at a power cut), one or two tubes stuttering now and then, a faint coloured light per sign and colour; the window signs only with .StoreFront; live; 0: none, as before. Needs the import."));
+	TAutoConsoleVariable<float> CvStoreFront(TEXT("s47.look.GasModels.StoreFront"), 1.f,
+		TEXT("SIGNS-20261208 (times s47.look.GasModels), every mode: the shop's front window as a 1980s aluminium shop front (five bays, sign-painted transoms, the night window's pay sash that a knock raises a hand's width, the folded scissor gate, the door's transom and guard), its glass mirrored at night with the station's own (L-12); live; 0: the station's own white frame (SM_CalicheOld_StoreFront). Needs the wave-6 strip pass and the import."));
+	TAutoConsoleVariable<float> CvStationSigns(TEXT("s47.look.GasModels.StationSigns"), 1.f,
+		TEXT("SIGNS-20261208 (times s47.look.GasModels), every mode: the station's signs: the roadside MESA pole sign with the day's prices and letter board and its flashing arrow, the CALICHE MOTOR SERVICE board on the awning with four gooseneck lamps, the bay's wall sign and the forecourt's small signs; the old GAS / DIESEL faces and their red lights off; live; 0: the old pole sign (SM_CalicheOld_StationSigns and gasSignFaces) as before. Needs the wave-6 strip pass and the import."));
 	TAutoConsoleVariable<float>& SwitchOf(EObject O)
 	{
 		switch (O)
@@ -113,6 +129,9 @@ namespace S47CalicheLiftLocal
 		case EObject::ShopKit: return CvShopKit;
 		case EObject::IceBox: return CvIceBox;
 		case EObject::BayKit: return CvBayKit;
+		case EObject::NeonSigns: return CvNeonSigns;
+		case EObject::StoreFront: return CvStoreFront;
+		case EObject::StationSigns: return CvStationSigns;
 		case EObject::Count: break;
 		}
 		return CvCheckout;
@@ -190,7 +209,11 @@ namespace S47CalicheLiftLocal
 			// front), and a modelled piece that hangs on a pegboard's face (moved onto the face as measured)
 			EastWing, PegHung,
 			// MODELS5 review, ShopKit: the extinguisher, its bracket and the FIRE sign, moved off the north wall to the east wall (FitFireKit)
-			FireKit };
+			FireKit,
+			// SIGNS-20261208: a neon or lit sign (its tube colours and lit plastic driven per slot; Index the sign), the neon clock's hands
+			// (Index 0 hour, 1 minute), a piece that rides the front door's leaf (the stickers, the guard), the pay sash, the pole sign, a
+			// gooseneck lamp, a price tile and a letter tile on the pole sign (Index the place in station_signs.json's digits or letters)
+			NeonSign, NeonHand, DoorRider, PaySash, PoleSign, GooseLamp, DigitTile, LetterTile };
 		ERole Role = ERole::Mesh;
 		bool bRegular = false;  // Pumps: the REGULAR pump's (not placed on a _NoRegularPump station)
 		int32 HoseSide = 0;     // Pumps: the REGULAR pump's stowed hose or nozzle on this side (+1 east, -1 west)
@@ -204,6 +227,8 @@ namespace S47CalicheLiftLocal
 		TArray<FSpot> Spots;
 		bool bFollow = false;
 		TArray<TPair<FName, FString>> Materials; // slot -> material asset path (the DIESEL dispenser)
+		bool bWindow = false;   // SIGNS: a neon sign in the front window (hangs only while StoreFront shows)
+		bool bSeat = false;     // SIGNS: set on the ground found under it at the build (the tyre A-frame)
 	};
 	FTransform Placed(const FVector& Three, double YawUE, const FVector& Scale = FVector::OneVector)
 	{
@@ -572,6 +597,89 @@ namespace S47CalicheLiftLocal
 			}
 			break;
 		}
+		case EObject::NeonSigns:
+		{
+			// neon_signs.json parts: each sign on its pivot (the hanging point) turned by its Unreal yaw; the window signs are the ones the
+			// sight rule measures (window_sign_bottoms_three_y); the clock's hands on the dial's centre; the stickers ride the door's leaf
+			TSet<FString> Window;
+			if (const TSharedPtr<FJsonObject> Bottoms = Obj(Obj(J, TEXT("sight_rule")), TEXT("window_sign_bottoms_three_y")))
+				for (const auto& Pair : Bottoms->Values) Window.Add(FString(Pair.Key));
+			int32 NSign = 0;
+			for (const TSharedPtr<FJsonObject>& Part : Objs(J, TEXT("parts")))
+			{
+				FVector At, Rot;
+				const FString Mesh = Str(Part, TEXT("mesh"));
+				if (Mesh.IsEmpty() || !Vec(Part, TEXT("pivot_three_m"), At)) continue;
+				if (!Vec(Part, TEXT("rotation_ue"), Rot)) Rot = FVector::ZeroVector;
+				FPlace& P = Add(Mesh, Mesh.RightChop(15), At, Placed(At, Rot.Y), false);
+				const TArray<TSharedPtr<FJsonValue>>* Lit = nullptr;
+				const bool bLit = Part->TryGetArrayField(TEXT("emission_slots"), Lit) && Lit && Lit->Num() > 0;
+				if (Mesh.EndsWith(TEXT("ClockHandH"))) { P.Role = FPlace::ERole::NeonHand; P.Index = 0; }
+				else if (Mesh.EndsWith(TEXT("ClockHandM"))) { P.Role = FPlace::ERole::NeonHand; P.Index = 1; }
+				else if (Mesh.EndsWith(TEXT("DoorDecals"))) P.Role = FPlace::ERole::DoorRider;
+				else if (bLit) { P.Role = FPlace::ERole::NeonSign; P.Index = NSign++; }
+				P.bWindow = Window.Contains(Mesh);
+			}
+			break;
+		}
+		case EObject::StoreFront:
+		{
+			// storefront.json parts: each on its pivot with no turn (FRotator 0); the frame and the sash collide (their UCX), the guard rides
+			// the door's leaf, the sash rises from its pivot
+			for (const TSharedPtr<FJsonObject>& Part : Objs(J, TEXT("parts")))
+			{
+				FVector At;
+				const FString Mesh = Str(Part, TEXT("mesh"));
+				if (Mesh.IsEmpty() || !Vec(Part, TEXT("pivot_three_m"), At)) continue;
+				FPlace& P = Add(Mesh, Mesh.RightChop(15), At, Placed(At, 0.0), Num(Part, TEXT("ucx_boxes"), 0) > 0);
+				if (Mesh.EndsWith(TEXT("StorePaySash"))) P.Role = FPlace::ERole::PaySash;
+				else if (!Str(Part, TEXT("follows")).IsEmpty()) P.Role = FPlace::ERole::DoorRider;
+			}
+			break;
+		}
+		case EObject::StationSigns:
+		{
+			// station_signs.json placements (each mesh at its three-world pivot, its Unreal yaw; a part with UCX collides), then a tile on
+			// every price and letter place (the blank tile until the day's prices and board are set), and every tile mesh the board can
+			// take as needed (all or nothing, as the goods' units)
+			TSet<FString> Ucx;
+			for (const TSharedPtr<FJsonObject>& Part : Objs(J, TEXT("parts"))) if (Num(Part, TEXT("ucx_boxes"), 0) > 0) Ucx.Add(Str(Part, TEXT("mesh")));
+			for (const TSharedPtr<FJsonObject>& Pl : Objs(J, TEXT("placements")))
+			{
+				FVector At;
+				const FString Mesh = Str(Pl, TEXT("mesh"));
+				if (Mesh.IsEmpty() || !Vec(Pl, TEXT("three_world_m"), At)) continue;
+				FPlace& P = Add(Mesh, Str(Pl, TEXT("id")), At, Placed(At, Num(Pl, TEXT("yaw_unreal_deg"), 0)), Ucx.Contains(Mesh));
+				if (Mesh.EndsWith(TEXT("SignPole"))) P.Role = FPlace::ERole::PoleSign;
+				else if (Mesh.EndsWith(TEXT("SignGooseLamp"))) P.Role = FPlace::ERole::GooseLamp;
+				bool bSeat = false;
+				P.bSeat = Pl->TryGetBoolField(TEXT("seat_on_ground"), bSeat) && bSeat;
+			}
+			for (const bool bDigits : { true, false })
+			{
+				const TSharedPtr<FJsonObject> Set = Obj(J, bDigits ? TEXT("digits") : TEXT("letters"));
+				const FString Stem = bDigits ? TEXT("Tiles/SM_CalicheLift_SignDigit_") : TEXT("Tiles/SM_CalicheLift_SignLetter_");
+				for (const TSharedPtr<FJsonObject>& Pl : Objs(Set, TEXT("places")))
+				{
+					// (Index: the place's row times 100 and its column; both faces read the same characters)
+					FVector At;
+					const int32 Row = int32(Num(Pl, TEXT("row"), -1)), Col = int32(Num(Pl, TEXT("col"), -1));
+					if (!Vec(Pl, TEXT("three_world_m"), At) || Row < 0 || Row > 2 || Col < 0 || Col > 14) continue;
+					FPlace& P = Add(Stem + TEXT("Blank"), FString::Printf(TEXT("%s %s%d.%d"), bDigits ? TEXT("digit") : TEXT("letter"), *Str(Pl, TEXT("face")), Row, Col),
+						At, Placed(At, Num(Pl, TEXT("yaw_unreal_deg"), 0)), false);
+					P.Role = bDigits ? FPlace::ERole::DigitTile : FPlace::ERole::LetterTile;
+					P.Index = Row * 100 + Col;
+				}
+				if (const TSharedPtr<FJsonObject> Cells = Obj(Set, TEXT("cells")))
+					for (const auto& Pair : Cells->Values)
+					{
+						const TSharedPtr<FJsonObject>* Cell = nullptr;
+						if (Pair.Value.IsValid() && Pair.Value->TryGetObject(Cell) && Cell && Cell->IsValid())
+							Add(Stem + Str(*Cell, TEXT("mesh_suffix")), TEXT("tile ") + Str(*Cell, TEXT("mesh_suffix")), FVector::ZeroVector, FTransform::Identity, false).Role = FPlace::ERole::NeedOnly;
+					}
+			}
+			break;
+		}
 		case EObject::Checkout:
 		case EObject::YardBin:
 		case EObject::Count:
@@ -642,6 +750,9 @@ namespace S47CalicheLiftLocal
 		bool bFollow = false;
 		int32 Spot = INDEX_NONE;     // the spot it took (INDEX_NONE: none clear, the model not drawn)
 		FVector Handle = FVector::ZeroVector; // IceDoor: the handle in the door's own frame (ice_box.json marks), read once at the build
+		bool bWindow = false; // SIGNS: a neon sign in the front window (hidden while StoreFront does not show)
+		bool bBlank = false;  // SIGNS: a letter place with no tile now (hidden while the board shows)
+		bool bSeat = false;   // SIGNS: set on the ground found under it at the build
 	};
 	// an old part (SM_CalicheOld_<Name>; Pumps has a second, SM_CalicheOld_PumpRegular, on a station that has the REGULAR pump)
 	struct FOld
@@ -665,6 +776,15 @@ namespace S47CalicheLiftLocal
 		// MODELS5: the walk blocks the lift adds while it shows (IceBox, BayKit), in the web's road area
 		TArray<FS47Rect> Rects;
 		bool bRectsOn = false;
+		// SIGNS-20261208: the lit slots as instances the code drives (Group: a neon sign's colour, the pole sign's faces, its bulbs, the
+		// goosenecks), the lights beside them (no shadows), the tiles' day (the key their meshes were set for), the clock's hours shown
+		struct FGlow { TWeakObjectPtr<UMaterialInstanceDynamic> Mid; FLinearColor Base = FLinearColor::Black; int32 Group = 0; float Applied = -1.f; };
+		struct FLamp { TWeakObjectPtr<ULocalLightComponent> Light; float Lumens = 0.f; int32 Group = 0; float Applied = -1.f; };
+		TArray<FGlow> Glows;
+		TArray<FLamp> Lamps;
+		TArray<bool> SignWindow; // NeonSigns: each sign (by its Index) a window sign
+		int64 TilesKey = -1;
+		double ClockShown = -1.0, SashApplied = -1.0;
 	};
 
 	struct FState
@@ -692,6 +812,16 @@ namespace S47CalicheLiftLocal
 		int32 HostNight = 0;            // a co-op guest's: the host's night from the floor snapshot (0: none)
 		int32 ModeKey = -1;             // the mode the doors were last stepped in (a change shuts the ice box)
 		bool bCarMissingSaid = false;   // the plan's car not imported: said once, not posed again each frame
+		// SIGNS-20261208: the day or night the pole sign's prices and board are for (Step), the pay sash (a knock's time and its raise),
+		// the tired neon tubes (chosen per day) and their stutter (changed only at its own times)
+		int32 SignDay = 1;
+		bool bSignShift = false;
+		double SashUntil = -1.0, SashRaise = 0.0;
+		int32 FlickerDay = INT32_MIN;
+		TArray<int32> FlickerGroups;
+		double FlickerNext = -1.0, FlickerEnd = -1.0, FlickerToggle = -1.0;
+		bool bFlickerDim = false;
+		FRandomStream FlickerRand;
 	};
 	FState& State() { static FState S; return S; }
 
@@ -781,9 +911,15 @@ namespace S47CalicheLiftLocal
 	{
 		if (O == EObject::Doors) if (UStaticMeshComponent* Door = AS47Props::PlacedMesh(FrontDoorId)) { Door->SetHiddenInGame(false); Door->ComponentTags.Remove(S47CalicheLift::HiddenOldTag()); }
 		if (O == EObject::Canopy) if (UStaticMeshComponent* Ct = AS47Props::PlacedMesh(CanopyTubesId)) Ct->SetHiddenInGame(false);
+		// SIGNS: the old pole sign's faces and their two red lights back (its proxy never moved: the component stayed)
+		if (O == EObject::StationSigns) if (UStaticMeshComponent* Faces = AS47Props::PlacedMesh(OldSignId)) { Faces->SetHiddenInGame(false); AS47Props::SetLitPower(OldSignId, true); }
 	}
 
 	void ClearCar();
+	// SIGNS-20261208 (below)
+	void BuildSigns(EObject O, FBaked& B, AActor* Owner, UStaticMeshComponent* Station);
+	void SyncSigns(EObject O, FBaked& B, UStaticMeshComponent* Station);
+	void LampsOff(FBaked& B);
 	void WalkRects(FBaked& B, bool bOn);
 	FS47Rect LiftRect(const FBox2D& Box, const FString& Id);
 	void FitBayKit(FBaked& B);
@@ -796,7 +932,9 @@ namespace S47CalicheLiftLocal
 		if (B.Shown == 1) RestoreProps(O);
 		for (const FPart& P : B.Parts) if (UStaticMeshComponent* C = P.C.Get()) C->DestroyComponent();
 		for (const FOld& Old : B.Olds) if (UStaticMeshComponent* C = Old.C.Get()) C->DestroyComponent();
-		B.Parts.Reset(); B.Olds.Reset();
+		for (const FBaked::FLamp& L : B.Lamps) if (ULocalLightComponent* C = L.Light.Get()) C->DestroyComponent();
+		B.Parts.Reset(); B.Olds.Reset(); B.Glows.Reset(); B.Lamps.Reset(); B.SignWindow.Reset();
+		B.TilesKey = -1; B.ClockShown = B.SashApplied = -1.0;
 		B.bBuilt = B.bLiftOk = B.bOldMissing = false;
 		B.Shown = -1;
 		B.Vis = -1;
@@ -882,7 +1020,7 @@ namespace S47CalicheLiftLocal
 			FPart& Part = B.Parts.AddDefaulted_GetRef();
 			Part.C = C; Part.Glass = P.Glass; Part.bCollide = P.bCollide; Part.Role = P.Role; Part.bRegular = P.bRegular; Part.HoseSide = P.HoseSide;
 			Part.World = P.World; Part.Three = P.Three; Part.Index = P.Index; Part.bBlock = P.bBlock; Part.Block = P.Block;
-			Part.Spots = P.Spots; Part.bFollow = P.bFollow;
+			Part.Spots = P.Spots; Part.bFollow = P.bFollow; Part.bWindow = P.bWindow; Part.bSeat = P.bSeat;
 			if (P.Role == FPlace::ERole::IceDoor) Part.Handle = IceHandleLocal(Part); // (MODELS5 review: read once, not each frame's look)
 			// MODELS5: the soda machine's panel and the bucket's water as instances the code drives (SyncBaked)
 			if (P.Role == FPlace::ERole::SodaPanel || P.Role == FPlace::ERole::MopWater)
@@ -942,6 +1080,8 @@ namespace S47CalicheLiftLocal
 						FPart& Part = B.Parts.AddDefaulted_GetRef();
 						Part.C = C; Part.Role = FPlace::ERole::AwningStrip; Part.Glass = bLens ? TEXT("M_TubeLens") : TEXT("M_TubeBody");
 					}
+		// SIGNS-20261208: the lit slots, their lights, the door's riders, the tyre A-frame on the ground and its walk block
+		if (O == EObject::NeonSigns || O == EObject::StoreFront || O == EObject::StationSigns) BuildSigns(O, B, Owner, Station);
 		// MODELS5: the ice box's walk block; the bay kit's fit against its walls, its boards' measured face and its blocks
 		if (O == EObject::IceBox) B.Rects.Add(LiftRect(FBox2D(FVector2D(7983.00, 2068.315), FVector2D(7983.82, 2069.685)), TEXT("lift:icebox")));
 		if (O == EObject::BayKit) FitBayKit(B);
@@ -975,7 +1115,9 @@ namespace S47CalicheLiftLocal
 				// MODELS5 review: the bay kit's pieces do not stand where the old bench, tyres, drums and compressor stood (the rack from
 				// Z 2087.11, the EastWing models by their own bounds): its hidden old part would stop sight and shots in air. Its collision
 				// goes while the lift shows; the bay kit's floor pieces collide themselves (bCollide), so what stops a trace is what is seen
-				const bool bOldSolid = !(bLift && O == EObject::BayKit);
+				// SIGNS-20261208: the shop front and the pole sign collide by their own UCX where they are seen (the old white frame stood
+				// 105 mm out of the wall, the new one stands in the opening): the hidden old part's collision goes too
+				const bool bOldSolid = !(bLift && (O == EObject::BayKit || O == EObject::StoreFront || O == EObject::StationSigns));
 				C->SetCollisionEnabled(bOldSolid ? Col : ECollisionEnabled::NoCollision);
 				if (bLift && bOldSolid) C->ComponentTags.AddUnique(S47CalicheLift::HiddenOldTag()); else C->ComponentTags.Remove(S47CalicheLift::HiddenOldTag());
 			}
@@ -987,6 +1129,14 @@ namespace S47CalicheLiftLocal
 			if (bLift) Door->ComponentTags.AddUnique(S47CalicheLift::HiddenOldTag()); else Door->ComponentTags.Remove(S47CalicheLift::HiddenOldTag());
 		}
 		if (O == EObject::Canopy && !bLift) RestoreProps(O);
+		// SIGNS-20261208: the old pole sign's faces hidden in game (the component stays: S47CalicheStreet puts the gasSign proxy on its
+		// bounds) and its two red lights off with its circuit, while the new pole sign shows; back at 0. The lights wait for the sync.
+		if (O == EObject::StationSigns)
+		{
+			if (bLift) { if (UStaticMeshComponent* Faces = AS47Props::PlacedMesh(OldSignId)) { Faces->SetHiddenInGame(true); AS47Props::SetLitPower(OldSignId, false); } }
+			else RestoreProps(O);
+		}
+		LampsOff(B);
 		// MODELS5: the car stands on the modelled lift only; the ice box's walk block only while it stands
 		if (O == EObject::CarLift && !bLift) ClearCar();
 		WalkRects(B, bLift);
@@ -1305,7 +1455,7 @@ namespace S47CalicheLiftLocal
 		if (B.Vis != int8(bVis))
 		{
 			B.Vis = int8(bVis);
-			for (const FPart& P : B.Parts) if (UStaticMeshComponent* C = P.C.Get(); C && P.Role != FPlace::ERole::FrontLeaf) C->SetVisibility(bVis);
+			for (const FPart& P : B.Parts) if (UStaticMeshComponent* C = P.C.Get(); C && P.Role != FPlace::ERole::FrontLeaf && P.Role != FPlace::ERole::DoorRider) C->SetVisibility(bVis);
 			for (const FOld& Old : B.Olds) if (UStaticMeshComponent* C = Old.C.Get()) C->SetVisibility(bVis);
 			if (O == EObject::CarLift) if (UStaticMeshComponent* Car = State().Car.Get()) Car->SetVisibility(bVis);
 		}
@@ -1534,6 +1684,11 @@ namespace S47CalicheLiftLocal
 			}
 			break;
 		}
+		case EObject::NeonSigns:
+		case EObject::StoreFront:
+		case EObject::StationSigns:
+			SyncSigns(O, B, Station);
+			break;
 		case EObject::Checkout:
 		case EObject::Counter:
 		case EObject::Gondola:
@@ -1554,6 +1709,402 @@ namespace S47CalicheLiftLocal
 		S.CoolerGlowApplied = S.CoolerGlow;
 		for (const auto& Pair : S.CoolerBase)
 			if (UMaterialInstanceDynamic* D = Pair.Key.Get()) D->SetVectorParameterValue(TEXT("EmissiveFactor"), Pair.Value * S.CoolerGlow);
+	}
+}
+// ---- SIGNS-20261208 (wave 6): the neon signs, the shop front, the station's signs ----
+namespace S47CalicheLiftLocal
+{
+	// The lit groups: a neon sign's colour is its sign's index times 8 plus the colour; the pole sign's own above 1000
+	enum : int32 { GroupFace = 1000, GroupPrice, GroupReader, GroupBulbA, GroupBulbB, GroupGoose };
+	constexpr int32 NeonColours = 7; // red, blue, green, amber, white, pink, and the lit plastic (M_SignLit: the clock's dial, the beer sign)
+	const TCHAR* const NeonSlotNames[NeonColours] = { TEXT("M_NeonRed"), TEXT("M_NeonBlue"), TEXT("M_NeonGreen"), TEXT("M_NeonAmber"), TEXT("M_NeonWhite"), TEXT("M_NeonPink"), TEXT("M_SignLit") };
+	// (each light's colour: the tube's emission in materials.json, the lit plastic a warm white)
+	const FLinearColor NeonLightColours[NeonColours] = { FLinearColor(1.f, .08f, .04f), FLinearColor(.15f, .30f, 1.f), FLinearColor(.15f, 1.f, .25f), FLinearColor(1.f, .50f, .08f),
+		FLinearColor(.80f, .90f, 1.f), FLinearColor(1.f, .15f, .50f), FLinearColor(1.f, .85f, .65f) };
+	constexpr int32 LitPlastic = 6;
+	// faint: the README's 3 W per colour in Blender, a glow on the sill and the wall, not a lamp (tuned in the game)
+	constexpr float NeonLumens = 30.f, PlasticLumens = 22.f, NeonReachCm = 150.f;
+	// the goosenecks: warm white, about 2700 K, a 125 degree cone, 3 m reach (station_signs.json lights_for_the_game)
+	constexpr float GooseLumens = 500.f, GooseReachCm = 350.f, GooseOuterDeg = 62.5f, GooseInnerDeg = 30.f;
+	// the pay sash: a knock raises it a hand's width (the attendant's "slides it open a hand's width"), 0.44 m at most (the README)
+	constexpr double SashHandWidth = .12, SashTravel = .44, SashSpeed = .25;
+	// the arrow's chase: A bright and B dim, then the other way, twice a second; a stuttering tube dims to this between its flashes
+	constexpr float BulbDim = .06f, TubeDim = .12f;
+	constexpr double ChaseHz = 2.0;
+
+	int32 SignGroup(int32 Sign, int32 Colour) { return Sign * 8 + Colour; }
+	FString SlotBase(const FName& Slot) { FString S = Slot.ToString(); int32 Dot = INDEX_NONE; if (S.FindChar(TEXT('.'), Dot)) S.LeftInline(Dot); return S; }
+	int32 NeonColourOf(const FString& Slot) { for (int32 I = 0; I < NeonColours; ++I) if (Slot == NeonSlotNames[I]) return I; return INDEX_NONE; }
+	int32 PoleGroupOf(const FString& Slot)
+	{
+		if (Slot == TEXT("M_SignFaceLit")) return GroupFace;
+		if (Slot == TEXT("M_SignPriceLit")) return GroupPrice;
+		if (Slot == TEXT("M_SignReaderLit")) return GroupReader;
+		if (Slot == TEXT("M_SignBulbA")) return GroupBulbA;
+		if (Slot == TEXT("M_SignBulbB")) return GroupBulbB;
+		if (Slot == TEXT("M_GooseLens")) return GroupGoose;
+		return INDEX_NONE;
+	}
+	// A tile's mesh suffix for a character (station_signs.json cells), empty for one the atlas does not have
+	FString TileSuffix(TCHAR Ch, bool bDigit)
+	{
+		if ((Ch >= TEXT('0') && Ch <= TEXT('9')) || (!bDigit && Ch >= TEXT('A') && Ch <= TEXT('Z'))) return FString::Chr(Ch);
+		if (Ch == TEXT(' ')) return TEXT("Blank");
+		if (Ch == TEXT('-')) return TEXT("Dash");
+		if (bDigit) return FString();
+		switch (Ch)
+		{
+		case TEXT('.'): return TEXT("Period");
+		case TEXT(','): return TEXT("Comma");
+		case TEXT('!'): return TEXT("Bang");
+		case TEXT('?'): return TEXT("Query");
+		case TEXT('&'): return TEXT("And");
+		case TEXT('\''): return TEXT("Apos");
+		case TEXT('/'): return TEXT("Slash");
+		case TEXT('$'): return TEXT("Dollar");
+		case TCHAR(0x00A2): return TEXT("Cent");
+		case TEXT(':'): return TEXT("Colon");
+		default: return FString();
+		}
+	}
+	FString TileMesh(bool bDigit, const FString& Suffix) { return (bDigit ? TEXT("Tiles/SM_CalicheLift_SignDigit_") : TEXT("Tiles/SM_CalicheLift_SignLetter_")) + Suffix; }
+
+	// A lit slot as an instance the code drives (its EmissiveFactor as imported is the base); false when the slot has none
+	bool AddGlow(FBaked& B, UStaticMeshComponent* C, int32 Slot, int32 Group)
+	{
+		const UMaterialInterface* Mi = C ? C->GetMaterial(Slot) : nullptr;
+		FLinearColor F;
+		if (!Mi || !Mi->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("EmissiveFactor")), F)) return false;
+		UMaterialInstanceDynamic* D = C->CreateDynamicMaterialInstance(Slot);
+		if (!D) return false;
+		FBaked::FGlow& G = B.Glows.AddDefaulted_GetRef();
+		G.Mid = D; G.Base = F; G.Group = Group;
+		return true;
+	}
+	// A light beside a sign: movable, no shadows, no volumetric scattering, dark until the sync gives it its level
+	template <class TLight>
+	TLight* NewLamp(AActor* Owner, const TCHAR* Label, const FVector& AtUE, const FLinearColor& Colour, float ReachCm)
+	{
+		TLight* L = NewObject<TLight>(Owner, MakeUniqueObjectName(Owner, TLight::StaticClass(), Label));
+		Owner->AddInstanceComponent(L);
+		L->SetMobility(EComponentMobility::Movable);
+		if (USceneComponent* Root = Owner->GetRootComponent()) L->SetupAttachment(Root);
+		L->SetIntensityUnits(ELightUnits::Lumens);
+		L->SetIntensity(0.f);
+		L->SetLightColor(Colour);
+		L->SetAttenuationRadius(ReachCm);
+		L->SetCastShadows(false);
+		L->SetVolumetricScatteringIntensity(0.f);
+		L->SetVisibility(false);
+		L->RegisterComponent();
+		L->SetWorldLocation(AtUE);
+		return L;
+	}
+	void AddLamp(FBaked& B, ULocalLightComponent* L, float Lumens, int32 Group)
+	{
+		if (!L) return;
+		FBaked::FLamp& Lp = B.Lamps.AddDefaulted_GetRef();
+		Lp.Light = L; Lp.Lumens = Lumens; Lp.Group = Group;
+	}
+	void LampsOff(FBaked& B)
+	{
+		for (FBaked::FLamp& L : B.Lamps) { if (ULocalLightComponent* C = L.Light.Get()) C->SetVisibility(false); L.Applied = -1.f; }
+		for (FBaked::FGlow& G : B.Glows) G.Applied = -1.f;
+		B.TilesKey = -1; B.ClockShown = B.SashApplied = -1.0;
+	}
+
+	void BuildSigns(EObject O, FBaked& B, AActor* Owner, UStaticMeshComponent* Station)
+	{
+		// the riders on the front door's leaf (the stickers, the guard): children of gasDoor at the hinge as the closed door stands, the
+		// station's transform, as the Doors leaf (AS47Props::UseDoor swings them with it, the modelled leaf or the old one)
+		UStaticMeshComponent* Door = AS47Props::PlacedMesh(FrontDoorId);
+		int32 NRiders = 0, NLamps = 0, NGlows = 0;
+		for (FPart& P : B.Parts)
+		{
+			UStaticMeshComponent* C = P.C.Get();
+			if (!C || P.Role != FPlace::ERole::DoorRider) continue;
+			if (!Door) continue;
+			const FTransform Rel = P.World.GetRelativeTransform(Station->GetComponentTransform());
+			C->AttachToComponent(Door, FAttachmentTransformRules::KeepRelativeTransform);
+			C->SetRelativeTransform(Rel);
+			++NRiders;
+		}
+		if (O == EObject::NeonSigns)
+		{
+			// each sign's colours and lit plastic as instances, and a faint light of each colour 7 cm in front of its face (the clock's 30 cm
+			// in front of the dial's centre, 20 cm under its pivot: nearer, the dial would burn out)
+			for (FPart& P : B.Parts)
+			{
+				UStaticMeshComponent* C = P.C.Get();
+				if (!C || P.Role != FPlace::ERole::NeonSign) continue;
+				if (B.SignWindow.Num() <= P.Index) B.SignWindow.SetNumZeroed(P.Index + 1);
+				B.SignWindow[P.Index] = P.bWindow;
+				const UStaticMesh* SignMesh = C->GetStaticMesh();
+				const FBox Bx = SignMesh ? SignMesh->GetBoundingBox() : FBox(FVector(-1.0), FVector(1.0));
+				const bool bClock = SignMesh && SignMesh->GetName().EndsWith(TEXT("NeonClock"));
+				const FVector Local = bClock ? FVector(Bx.Max.X + 30.0, 0.0, -20.0) : FVector(Bx.Max.X + 7.0, Bx.GetCenter().Y, Bx.GetCenter().Z);
+				const FVector AtUE = C->GetComponentTransform().TransformPosition(Local);
+				const TArray<FName> Names = C->GetMaterialSlotNames();
+				for (int32 I = 0; I < Names.Num(); ++I)
+				{
+					const int32 Colour = NeonColourOf(SlotBase(Names[I]));
+					if (Colour == INDEX_NONE || !AddGlow(B, C, I, SignGroup(P.Index, Colour))) continue;
+					++NGlows;
+					AddLamp(B, NewLamp<UPointLightComponent>(Owner, TEXT("S47LiftNeonLight"), AtUE, NeonLightColours[Colour], NeonReachCm), Colour == LitPlastic ? PlasticLumens : NeonLumens, SignGroup(P.Index, Colour));
+					++NLamps;
+				}
+			}
+		}
+		if (O == EObject::StationSigns)
+		{
+			// the pole sign's faces and bulbs and the goosenecks' bulbs as instances; one instance for all the price tiles and one for all the
+			// letter tiles (held by the tiles' own slot: a tile's mesh changes with the day, its slot's material stays)
+			UMaterialInstanceDynamic* TileMid[2] = { nullptr, nullptr };
+			for (FPart& P : B.Parts)
+			{
+				UStaticMeshComponent* C = P.C.Get();
+				if (!C) continue;
+				if (P.Role == FPlace::ERole::PoleSign || P.Role == FPlace::ERole::GooseLamp)
+				{
+					const TArray<FName> Names = C->GetMaterialSlotNames();
+					for (int32 I = 0; I < Names.Num(); ++I)
+					{
+						const int32 G = PoleGroupOf(SlotBase(Names[I]));
+						if (G != INDEX_NONE && AddGlow(B, C, I, G)) ++NGlows;
+					}
+				}
+				else if (P.Role == FPlace::ERole::DigitTile || P.Role == FPlace::ERole::LetterTile)
+				{
+					const int32 K = P.Role == FPlace::ERole::DigitTile ? 0 : 1;
+					C->SetCastShadow(false);
+					if (TileMid[K]) { C->SetMaterial(0, TileMid[K]); continue; }
+					const int32 Before = B.Glows.Num();
+					if (AddGlow(B, C, 0, K == 0 ? GroupPrice : GroupReader)) { TileMid[K] = B.Glows[Before].Mid.Get(); ++NGlows; }
+				}
+				else if (P.bSeat)
+				{
+					// on the ground found under it (the forecourt's own collision), within half a metre of the plan's height
+					FHitResult Hit;
+					FCollisionQueryParams Q(TEXT("S47SignSeat"), true);
+					for (const FPart& Other : B.Parts) if (const UStaticMeshComponent* OC = Other.C.Get()) Q.AddIgnoredComponent(OC);
+					const FVector At = C->GetComponentLocation();
+					UWorld* World = C->GetWorld();
+					const bool bHit = World && World->LineTraceSingleByChannel(Hit, At + FVector(0, 0, 100.0), At - FVector(0, 0, 100.0), ECC_Visibility, Q) && FMath::Abs(Hit.ImpactPoint.Z - At.Z) < 50.0;
+					if (bHit) { C->SetWorldLocation(FVector(At.X, At.Y, Hit.ImpactPoint.Z)); P.World.SetLocation(C->GetComponentLocation()); }
+					UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: StationSigns: %s %s"), *GetNameSafe(C->GetStaticMesh()),
+						bHit ? *FString::Printf(TEXT("set on the ground %.1f cm from the plan's height"), (Hit.ImpactPoint.Z - At.Z)) : TEXT("on the plan's height (no ground found within 0.5 m)"));
+				}
+			}
+			for (const TSharedPtr<FJsonObject>& Spot : Objs(Obj(Obj(Config(EObject::StationSigns), TEXT("emission")), TEXT("lights_for_the_game")), TEXT("gooseneck_spots")))
+			{
+				FVector At, Dir;
+				if (!Vec(Spot, TEXT("at_three_world_m"), At) || !Vec(Spot, TEXT("direction_three_world"), Dir) || Dir.IsNearlyZero()) continue;
+				USpotLightComponent* L = NewLamp<USpotLightComponent>(Owner, TEXT("S47LiftGooseLight"), S47Three::ToUE(At), FLinearColor(1.f, .74f, .48f), GooseReachCm);
+				L->SetInnerConeAngle(GooseInnerDeg);
+				L->SetOuterConeAngle(GooseOuterDeg);
+				L->SetWorldRotation(S47Three::DirToUE(Dir.GetSafeNormal()).Rotation());
+				AddLamp(B, L, GooseLumens, GroupGoose);
+				++NLamps;
+			}
+			// the new walk blocks (the tyre A-frame's; the pole's foot is today's block, the air post stands in the island's)
+			for (const TSharedPtr<FJsonObject>& Wb : Objs(Obj(Config(EObject::StationSigns), TEXT("collision")), TEXT("walk_blocks")))
+			{
+				double X[2], Z[2];
+				const TSharedPtr<FJsonObject> Tw = Obj(Wb, TEXT("three_world"));
+				if (!Str(Wb, TEXT("status")).StartsWith(TEXT("new")) || !Nums(Tw, TEXT("x"), 2, X) || !Nums(Tw, TEXT("z"), 2, Z)) continue;
+				B.Rects.Add(LiftRect(FBox2D(FVector2D(FMath::Min(X[0], X[1]), FMath::Min(Z[0], Z[1])), FVector2D(FMath::Max(X[0], X[1]), FMath::Max(Z[0], Z[1]))),
+					FString::Printf(TEXT("lift:stationsigns:%d"), B.Rects.Num())));
+			}
+		}
+		UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: %s: %d lit slots driven, %d lights (no shadows), %d parts riding the front door%s, %d walk blocks"),
+			RowOf(O).Name, NGlows, NLamps, NRiders, Door ? TEXT("") : TEXT(" (gasDoor not placed: they stand at the shut door's place)"), B.Rects.Num());
+	}
+
+	// Each lit group's level written only when it changed (instances and lights), the lights dark while the station is not drawn
+	void ApplyLit(FBaked& B, bool bVis, TFunctionRef<float(int32)> Level)
+	{
+		for (FBaked::FGlow& G : B.Glows)
+		{
+			UMaterialInstanceDynamic* D = G.Mid.Get();
+			if (!D) continue;
+			const float F = Level(G.Group);
+			if (FMath::Abs(G.Applied - F) < 1e-3f) continue;
+			G.Applied = F;
+			D->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Base * F);
+		}
+		for (FBaked::FLamp& L : B.Lamps)
+		{
+			ULocalLightComponent* C = L.Light.Get();
+			if (!C) continue;
+			const float F = bVis ? Level(L.Group) : 0.f;
+			if (FMath::Abs(L.Applied - F) < 1e-3f) continue;
+			L.Applied = F;
+			const bool bOn = F > .01f;
+			if (C->GetVisibleFlag() != bOn) C->SetVisibility(bOn);
+			C->SetIntensity(L.Lumens * F);
+		}
+	}
+
+	// The tired tubes: one or two neon colours on their signs, chosen per day or night (seeded), each stutters now and then: every
+	// 25 to 70 s a burst of 0.6 to 1.8 s, dimming and back at its own random times; nothing is written between those times
+	void StepFlicker(FState& S, const FBaked& B, double Time)
+	{
+		const int32 Key = S.SignDay * 2 + (S.bSignShift ? 1 : 0);
+		TArray<int32> Tubes;
+		if (S.FlickerDay != Key || S.FlickerGroups.IsEmpty())
+		{
+			for (const FBaked::FGlow& G : B.Glows) if (G.Group < GroupFace && G.Group % 8 != LitPlastic) Tubes.AddUnique(G.Group);
+			if (S.FlickerDay == Key && Tubes.IsEmpty()) return;
+			Tubes.Sort();
+			S.FlickerDay = Key;
+			S.FlickerRand.Initialize(int32(HashCombine(GetTypeHash(S.SignDay), S.bSignShift ? 0x6e656f6eu : 0x74756265u) & 0x7fffffffu));
+			S.FlickerGroups.Reset();
+			const int32 N = Tubes.IsEmpty() ? 0 : (S.FlickerRand.FRand() < .5f ? 1 : 2);
+			for (int32 K = 0; K < N && !Tubes.IsEmpty(); ++K)
+			{
+				const int32 Pick = S.FlickerRand.RandHelper(Tubes.Num());
+				S.FlickerGroups.Add(Tubes[Pick]);
+				Tubes.RemoveAt(Pick);
+			}
+			S.FlickerNext = Time + S.FlickerRand.FRandRange(8.f, 30.f);
+			S.FlickerEnd = -1.0;
+			S.bFlickerDim = false;
+		}
+		// (a new world starts its clock again: the next burst not two minutes off)
+		if (S.FlickerEnd < 0.0 && S.FlickerNext - Time > 120.0) S.FlickerNext = Time + 10.0;
+		if (S.FlickerEnd < 0.0)
+		{
+			if (Time < S.FlickerNext) return;
+			S.FlickerEnd = Time + S.FlickerRand.FRandRange(.6f, 1.8f);
+			S.FlickerToggle = Time;
+		}
+		if (Time >= S.FlickerEnd || S.FlickerEnd - Time > 10.0)
+		{
+			S.FlickerEnd = -1.0;
+			S.bFlickerDim = false;
+			S.FlickerNext = Time + S.FlickerRand.FRandRange(25.f, 70.f);
+			return;
+		}
+		if (Time >= S.FlickerToggle)
+		{
+			S.bFlickerDim = !S.bFlickerDim;
+			S.FlickerToggle = Time + S.FlickerRand.FRandRange(.05f, .22f);
+		}
+	}
+
+	// The tiles for the day's prices and board (only when the day changes or the lift shows again): each place's character's tile mesh, a
+	// letter place with no character hidden; a price grid that breaks the 47 rule shows the defaults instead (said)
+	void SetTiles(FBaked& B, EObject O)
+	{
+		const FState& S = State();
+		int32 Cents[3];
+		FString PriceRows[3], Board[3];
+		S47CalicheLift::PoleSignPrices(S.SignDay, S.bSignShift, Cents);
+		S47CalicheLift::PriceTiles(Cents, PriceRows);
+		S47CalicheLift::ReaderBoard(S.SignDay, S.bSignShift, Board);
+		FString Centred[3];
+		for (int32 R = 0; R < 3; ++R) Centred[R] = S47CalicheLift::Centred(Board[R]);
+		if (!S47CalicheLift::DigitsOk({ PriceRows[0], PriceRows[1], PriceRows[2] }))
+		{
+			UE_LOG(LogS47CalicheLift, Warning, TEXT("S47: caliche lift: StationSigns: the prices %s/%s/%s break the 47 rule: the defaults shown"), *PriceRows[0], *PriceRows[1], *PriceRows[2]);
+			const int32 Def[3] = { 89, 94, 92 };
+			S47CalicheLift::PriceTiles(Def, PriceRows);
+		}
+		if (!S47CalicheLift::DigitsOk({ Centred[0], Centred[1], Centred[2] }))
+		{
+			UE_LOG(LogS47CalicheLift, Warning, TEXT("S47: caliche lift: StationSigns: the board breaks the 47 rule: the first board shown"));
+			S47CalicheLift::ReaderBoard(1, false, Board);
+			for (int32 R = 0; R < 3; ++R) Centred[R] = S47CalicheLift::Centred(Board[R]);
+		}
+		int32 NSet = 0;
+		for (FPart& P : B.Parts)
+		{
+			UStaticMeshComponent* C = P.C.Get();
+			const bool bDigit = P.Role == FPlace::ERole::DigitTile;
+			if (!C || !(bDigit || P.Role == FPlace::ERole::LetterTile)) continue;
+			const int32 Row = FMath::Clamp(P.Index / 100, 0, 2), Col = P.Index % 100;
+			const FString& Line = bDigit ? PriceRows[Row] : Centred[Row];
+			FString Suffix = TileSuffix(Line.IsValidIndex(Col) ? Line[Col] : TEXT(' '), bDigit);
+			if (Suffix.IsEmpty()) Suffix = TEXT("Blank");
+			UStaticMesh* Want = LoadMesh(MeshPath(O, TileMesh(bDigit, Suffix)));
+			if (!Want) { Suffix = TEXT("Blank"); Want = LoadMesh(MeshPath(O, TileMesh(bDigit, Suffix))); }
+			if (Want && C->GetStaticMesh() != Want) { C->SetStaticMesh(Want); ++NSet; }
+			P.bBlank = !bDigit && Suffix == TEXT("Blank");
+		}
+		UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: StationSigns: %s %d: prices %s / %s / %s (each and 9/10), board \"%s\" / \"%s\" / \"%s\" (%d tiles changed)"),
+			S.bSignShift ? TEXT("night") : TEXT("day"), S.SignDay, *PriceRows[0], *PriceRows[1], *PriceRows[2], *Board[0], *Board[1], *Board[2], NSet);
+	}
+
+	// Each frame while the set shows (cheap: comparisons; the lights and instances written only on a change)
+	void SyncSigns(EObject O, FBaked& B, UStaticMeshComponent* Station)
+	{
+		FState& S = State();
+		const UWorld* World = Station->GetWorld();
+		const double Time = World ? World->GetTimeSeconds() : FPlatformTime::Seconds();
+		const bool bVis = Station->IsVisible();
+		// the riders follow the door's own visibility (the web's areas), as the Doors leaf
+		if (const UStaticMeshComponent* Door = AS47Props::PlacedMesh(FrontDoorId))
+			for (const FPart& P : B.Parts)
+				if (UStaticMeshComponent* C = P.C.Get(); C && P.Role == FPlace::ERole::DoorRider && C->GetVisibleFlag() != Door->GetVisibleFlag()) C->SetVisibility(Door->GetVisibleFlag());
+		if (O == EObject::NeonSigns)
+		{
+			// the shop's power as the soda machine's panel: the inside tubes' own visibility and level (a cut, the web's areas)
+			const UStaticMeshComponent* Tubes = AS47Props::PlacedMesh(TubesId);
+			const float Level = AS47Props::LitLevel(TubesId);
+			const float K = !Tubes || (Tubes->GetVisibleFlag() && !Tubes->bHiddenInGame) ? (Level < 0.f ? 1.f : Level) : 0.f;
+			const bool bStore = S47CalicheLift::Shows(EObject::StoreFront);
+			for (const FPart& P : B.Parts)
+				if (UStaticMeshComponent* C = P.C.Get(); C && P.bWindow && C->bHiddenInGame == bStore) C->SetHiddenInGame(!bStore);
+			StepFlicker(S, B, Time);
+			const TArray<int32>& Tired = S.FlickerGroups;
+			const bool bDim = S.bFlickerDim;
+			ApplyLit(B, bVis, [&B, K, bStore, &Tired, bDim](int32 Group)
+			{
+				const int32 Sign = Group / 8;
+				if (B.SignWindow.IsValidIndex(Sign) && B.SignWindow[Sign] && !bStore) return 0.f;
+				return K * (bDim && Tired.Contains(Group) ? TubeDim : 1.f);
+			});
+			// the clock's hands on the game's own time (the staff room clock's: the shift's clock, Freeform's world clock, else ten at night)
+			if (US47Main* Main = S.Main.Get())
+			{
+				const double Hours = S47MidnightStaffRoom::GameClockHours(Main);
+				if (FMath::Abs(Hours - B.ClockShown) > 1.0 / 120.0)
+				{
+					double HourDeg = 0.0, MinuteDeg = 0.0;
+					S47MidnightStaffRoom::ClockHandAngles(Hours, HourDeg, MinuteDeg);
+					for (const FPart& P : B.Parts)
+						if (UStaticMeshComponent* C = P.C.Get(); C && P.Role == FPlace::ERole::NeonHand)
+							C->SetWorldRotation((FTransform(S47CalicheLift::NeonHandQuat(P.Index == 0 ? HourDeg : MinuteDeg)) * P.World).GetRotation());
+					B.ClockShown = Hours;
+				}
+			}
+			return;
+		}
+		if (O == EObject::StoreFront)
+		{
+			const double Raise = FMath::Clamp(S.SashRaise, 0.0, SashTravel);
+			if (FMath::Abs(Raise - B.SashApplied) > 1e-4)
+			{
+				for (const FPart& P : B.Parts)
+					if (UStaticMeshComponent* C = P.C.Get(); C && P.Role == FPlace::ERole::PaySash) C->SetWorldLocation(P.World.GetLocation() + FVector(0, 0, Raise * 100.0));
+				B.SashApplied = Raise;
+			}
+			return;
+		}
+		// StationSigns: the canopy's flood level (as the canopy's sign boxes: dark by day, never cut by a mode); the arrow's chase
+		const float Level = AS47Props::LitLevel(CanopyTubesId);
+		const float K = Level < 0.f ? 1.f : Level;
+		const bool bA = (int64(FMath::FloorToDouble(Time * ChaseHz)) & 1) == 0;
+		const int64 Key = int64(S.SignDay) * 2 + (S.bSignShift ? 1 : 0);
+		if (B.TilesKey != Key) { SetTiles(B, O); B.TilesKey = Key; }
+		for (const FPart& P : B.Parts)
+			if (UStaticMeshComponent* C = P.C.Get(); C && P.Role == FPlace::ERole::LetterTile && C->bHiddenInGame != P.bBlank) C->SetHiddenInGame(P.bBlank);
+		ApplyLit(B, bVis, [K, bA](int32 Group)
+		{
+			if (Group == GroupBulbA) return K * (bA ? 1.f : BulbDim);
+			if (Group == GroupBulbB) return K * (bA ? BulbDim : 1.f);
+			return K;
+		});
 	}
 }
 namespace SCL = S47CalicheLiftLocal;
@@ -1763,6 +2314,174 @@ bool S47CalicheLift::Imported(EObject O)
 	return !IsWave2(O) || SCL::LoadMesh(SCL::OldPartPath(O)) != nullptr;
 }
 
+// ---- SIGNS-20261208 (wave 6) ----
+void S47CalicheLift::PoleSignPrices(int32 DayOrNight, bool bNightShift, int32 (&Cents)[3])
+{
+	// REGULAR, UNLEADED, DIESEL in cents (and 9/10 painted after), spring 1986: the oil slump brought the pump price down all spring (the
+	// pumps' own line: "It has come down all spring"), a step a week in the other modes, every five nights in Night Shift's month. The
+	// first is the pump island's 89.9 / 94.9 / 92.9. No row reads 4 then 7, no column 4 over 7 (the self-test holds every step to it).
+	static const int32 PriceSteps[][3] = { { 89, 94, 92 }, { 88, 93, 91 }, { 86, 91, 89 }, { 85, 90, 88 }, { 83, 89, 87 }, { 82, 88, 86 } };
+	const int32 NumSteps = UE_ARRAY_COUNT(PriceSteps);
+	const int32 I = FMath::Clamp((FMath::Max(DayOrNight, 1) - 1) / (bNightShift ? 5 : 7), 0, NumSteps - 1);
+	for (int32 K = 0; K < 3; ++K) Cents[K] = PriceSteps[I][K];
+}
+
+void S47CalicheLift::PriceTiles(const int32 (&Cents)[3], FString (&Tiles)[3])
+{
+	// three tiles a grade: blank first under a dollar (no dollar digit in 1986), the cents after
+	for (int32 K = 0; K < 3; ++K)
+	{
+		const int32 C = FMath::Clamp(Cents[K], 0, 999);
+		Tiles[K] = C < 100 ? FString::Printf(TEXT(" %02d"), C) : FString::Printf(TEXT("%03d"), C);
+	}
+}
+
+bool S47CalicheLift::DigitsOk(const TArray<FString>& Grid)
+{
+	for (int32 R = 0; R < Grid.Num(); ++R)
+	{
+		if (Grid[R].Contains(TEXT("47"))) return false;
+		if (R + 1 >= Grid.Num()) continue;
+		const int32 N = FMath::Min(Grid[R].Len(), Grid[R + 1].Len());
+		for (int32 C = 0; C < N; ++C) if (Grid[R][C] == TEXT('4') && Grid[R + 1][C] == TEXT('7')) return false;
+	}
+	return true;
+}
+
+namespace S47CalicheLiftLocal
+{
+	// The letter board's lines, one board a day (a night in Night Shift), deadpan: 15 places a line, the atlas's characters only (A to Z,
+	// 0 to 9, space . , ! ? & - ' / $ cent :). The first is the modeller's default.
+	const TCHAR* const BoardLines[][3] = {
+		{ TEXT("HOT COFFEE 35\u00A2"), TEXT("ICE  COLD  POP"), TEXT("CLEAN RESTROOMS") },
+		{ TEXT("LAST GAS"), TEXT("FOR 61 MILES"), TEXT("THINK IT OVER") },
+		{ TEXT("PRAY FOR RAIN"), TEXT("CHECK YOUR OIL"), TEXT("IN THAT ORDER") },
+		{ TEXT("DRIVE SAFE"), TEXT("MIND THE DEER"), TEXT("AND THE REST") },
+		{ TEXT("CHILI DOGS 89\u00A2"), TEXT("TODAY ONLY"), TEXT("AND TOMORROW") },
+		{ TEXT("WE FIX FLATS"), TEXT("THAT IS ALL"), TEXT("WE FIX") },
+		{ TEXT("COLD BEER"), TEXT("WARM WELCOME"), TEXT("LUKEWARM COFFEE") },
+		{ TEXT("ICE $1 A BAG"), TEXT("BLOCK ICE $1.25"), TEXT("NO DRY ICE") },
+		{ TEXT("OPEN TIL 10"), TEXT("LIGHTS STAY ON"), TEXT("ALL NIGHT") },
+		{ TEXT("HELP WANTED"), TEXT("NIGHTS"), TEXT("ASK FOR THE MGR") },
+		{ TEXT("FISHING LICENSE"), TEXT("SOLD HERE"), TEXT("NO FISH HERE") },
+		{ TEXT("STAY ON ROADS"), TEXT("AFTER DARK"), TEXT("SHERIFF SAYS") },
+	};
+	constexpr int32 NumBoards = UE_ARRAY_COUNT(BoardLines);
+	// the board as words in a sentence: each line's runs of blanks as one, the lines joined with a slash
+	FString BoardWords(const FString (&Board)[3])
+	{
+		TArray<FString> Words;
+		for (const FString& Line : Board)
+		{
+			TArray<FString> Parts;
+			Line.ParseIntoArray(Parts, TEXT(" "), true);
+			if (!Parts.IsEmpty()) Words.Add(FString::Join(Parts, TEXT(" ")));
+		}
+		return FString::Join(Words, TEXT(" / "));
+	}
+}
+
+void S47CalicheLift::ReaderBoard(int32 DayOrNight, bool bNightShift, FString (&Lines)[3])
+{
+	const int32 D = FMath::Max(DayOrNight, 1);
+	const int32 I = (bNightShift ? D + 5 : D - 1) % SCL::NumBoards;
+	for (int32 K = 0; K < 3; ++K) Lines[K] = SCL::BoardLines[I][K];
+}
+
+FString S47CalicheLift::Centred(const FString& Line)
+{
+	const FString Cut = Line.Left(15);
+	FString Out = FString::ChrN((15 - Cut.Len() + 1) / 2, TEXT(' ')) + Cut;
+	while (Out.Len() < 15) Out.AppendChar(TEXT(' '));
+	return Out;
+}
+
+FString S47CalicheLift::PoleSignUse()
+{
+	if (!Shows(EObject::StationSigns)) return TEXT("GAS. DIESEL. No brand, just the words.");
+	const SCL::FState& S = SCL::State();
+	int32 Cents[3];
+	FString Board[3];
+	PoleSignPrices(S.SignDay, S.bSignShift, Cents);
+	ReaderBoard(S.SignDay, S.bSignShift, Board);
+	return FString::Printf(TEXT("MESA, in a red ring. REGULAR %d.9, UNLEADED %d.9, DIESEL %d.9. Under the prices, in loose black letters: %s."), Cents[0], Cents[1], Cents[2], *SCL::BoardWords(Board));
+}
+
+FString S47CalicheLift::PoleSignLook()
+{
+	if (!Shows(EObject::StationSigns)) return TEXT("GAS. DIESEL. Two rows of glass tubes above the price board.");
+	const SCL::FState& S = SCL::State();
+	FString Board[3];
+	ReaderBoard(S.SignDay, S.bSignShift, Board);
+	return FString::Printf(TEXT("MESA in a red ring, the prices under it, and a board of loose letters: %s."), *SCL::BoardWords(Board));
+}
+
+FString S47CalicheLift::PumpsUse()
+{
+	int32 Cents[3] = { 89, 94, 92 };
+	if (Shows(EObject::StationSigns)) PoleSignPrices(SCL::State().SignDay, SCL::State().bSignShift, Cents);
+	return FString::Printf(TEXT("Regular, %d.9. It has come down all spring. The nozzles are padlocked for the night."), Cents[0]);
+}
+
+void S47CalicheLift::OpenPaySash(double Seconds) { SCL::State().SashUntil = FPlatformTime::Seconds() + (FMath::IsFinite(Seconds) ? FMath::Max(0.0, Seconds) : 0.0); }
+double S47CalicheLift::PaySashRaise() { return SCL::State().SashRaise; }
+
+void S47CalicheLift::StoreGlassParts(TArray<UStaticMeshComponent*>& Out)
+{
+	for (const SCL::FPart& P : SCL::State().Baked[int32(EObject::StoreFront)].Parts)
+		if (UStaticMeshComponent* C = P.C.Get(); C && C->GetMaterialIndex(TEXT("M_StoreGlass")) != INDEX_NONE) Out.Add(C);
+}
+
+bool S47CalicheLift::NeonSignShows(bool bNeon, bool bWindow, bool bStoreFront) { return bNeon && (!bWindow || bStoreFront); }
+bool S47CalicheLift::OldPoleShows(bool bStationSigns) { return !bStationSigns; }
+// (the tip from +Z toward -Y: about +X by +v (0,0,1) goes to (0, -sin v, cos v); the sign's local Y is the viewer's left)
+FQuat S47CalicheLift::NeonHandQuat(double ClockwiseDeg) { return FQuat(FVector::XAxisVector, FMath::DegreesToRadians(ClockwiseDeg)); }
+
+void S47CalicheLift::CheckSigns(TArray<FString>& Parts, TArray<FString>& Missing)
+{
+	const SCL::FState& S = SCL::State();
+	if (Shows(EObject::NeonSigns))
+	{
+		const SCL::FBaked& B = S.Baked[int32(EObject::NeonSigns)];
+		int32 NShown = 0, NWindow = 0, NWindowShown = 0, NLit = 0;
+		for (const SCL::FPart& P : B.Parts)
+		{
+			const UStaticMeshComponent* C = P.C.Get();
+			if (!C || P.Role != SCL::FPlace::ERole::NeonSign) continue;
+			NWindow += P.bWindow ? 1 : 0;
+			if (C->bHiddenInGame) continue;
+			++NShown;
+			NWindowShown += P.bWindow ? 1 : 0;
+		}
+		for (const SCL::FBaked::FLamp& L : B.Lamps) NLit += L.Light.IsValid() && L.Light->GetVisibleFlag() ? 1 : 0;
+		const bool bStore = Shows(EObject::StoreFront);
+		Parts.Add(FString::Printf(TEXT("NeonSigns (%d lit signs, %d of %d window signs, %d lights on, %d tired tubes)"), NShown, NWindowShown, NWindow, NLit, S.FlickerGroups.Num()));
+		// (the window signs hang in the shop front's reveal: all of them with it, none without it)
+		if (NWindowShown != (NeonSignShows(true, true, bStore) ? NWindow : 0))
+			Missing.Add(bStore ? TEXT("NeonSigns' window signs") : TEXT("NeonSigns' window signs hang without the shop front"));
+	}
+	if (Shows(EObject::StoreFront))
+	{
+		bool bSash = false;
+		for (const SCL::FPart& P : S.Baked[int32(EObject::StoreFront)].Parts) bSash |= P.C.IsValid() && P.Role == SCL::FPlace::ERole::PaySash;
+		Parts.Add(FString::Printf(TEXT("StoreFront (pay sash %s, raised %.2f m)"), bSash ? TEXT("made") : TEXT("MISSING"), S.SashRaise));
+		if (!bSash) Missing.Add(TEXT("StoreFront's pay sash"));
+	}
+	if (Shows(EObject::StationSigns))
+	{
+		int32 Cents[3];
+		FString PriceRows[3], Board[3];
+		PoleSignPrices(S.SignDay, S.bSignShift, Cents);
+		PriceTiles(Cents, PriceRows);
+		ReaderBoard(S.SignDay, S.bSignShift, Board);
+		Parts.Add(FString::Printf(TEXT("StationSigns (prices %d.9/%d.9/%d.9, board %s)"), Cents[0], Cents[1], Cents[2], *SCL::BoardWords(Board)));
+		if (!DigitsOk({ PriceRows[0], PriceRows[1], PriceRows[2] })) Missing.Add(TEXT("StationSigns' prices keep the 47 rule"));
+		if (const UStaticMeshComponent* Faces = AS47Props::PlacedMesh(SCL::OldSignId); Faces && !Faces->bHiddenInGame) Missing.Add(TEXT("the old pole sign's faces hidden"));
+		if (AS47Props::LitLevel(SCL::OldSignId) > 0.f) Missing.Add(TEXT("the old pole sign's red lights off"));
+	}
+	else if (const UStaticMeshComponent* Faces = AS47Props::PlacedMesh(SCL::OldSignId); Faces && Faces->bHiddenInGame) Missing.Add(TEXT("the old pole sign's faces (the new one does not show)"));
+}
+
 void S47CalicheLift::SetCoolerGlow(float Factor) { SCL::State().CoolerGlow = FMath::IsFinite(Factor) ? FMath::Max(0.f, Factor) : 1.f; }
 
 double S47CalicheLift::TubeYaw(const FString& Along, const FString& Stub)
@@ -1967,6 +2686,13 @@ void S47CalicheLift::Step(US47Main* M)
 		}
 		const float Dt = FMath::Clamp(float(FApp::GetDeltaTime()), 0.f, .1f);
 		for (int32 D = 0; D < 2; ++D) S.IceOpen[D] = FMath::FInterpConstantTo(S.IceOpen[D], S.IceWant[D], Dt, SCL::IceSpeed);
+		// SIGNS-20261208: the pole sign's prices and board for the same day or night as the car on the lift; the pay sash up a hand's
+		// width while a knock's time runs (only where the shop front shows), else down, at a quarter metre a second
+		S.SignDay = FMath::Max(1, Key);
+		S.bSignShift = bShift;
+		const double SashWant = FPlatformTime::Seconds() < S.SashUntil && Shows(EObject::StoreFront) ? SCL::SashHandWidth : 0.0;
+		const double SashStep = SCL::SashSpeed * double(Dt);
+		S.SashRaise = SashWant > S.SashRaise ? FMath::Min(SashWant, S.SashRaise + SashStep) : FMath::Max(SashWant, S.SashRaise - SashStep);
 	}
 	for (int32 I = 0; !MeshName.IsEmpty() && I < SCL::NumObjects; ++I)
 	{
@@ -1978,7 +2704,7 @@ void S47CalicheLift::Step(US47Main* M)
 		if (!B.bBuilt)
 		{
 			if (B.bReadOk) SCL::BuildBaked(O, B, Station);
-			else { B.bBuilt = true; if (Wanted(O)) SCL::Say(O, B.Said, B.ReadError + TEXT("; no ice box, as before")); }
+			else { B.bBuilt = true; if (Wanted(O)) SCL::Say(O, B.Said, B.ReadError + (O == EObject::IceBox ? TEXT("; no ice box, as before") : TEXT("; none, as before"))); }
 		}
 		const bool bLift = B.bLiftOk && Wanted(O);
 		if (B.Shown != int8(bLift)) SCL::ShowBaked(O, B, Station, bLift);
@@ -2375,7 +3101,11 @@ bool S47CalicheLift::SelfTest(TArray<FString>& Lines)
 		{ EObject::CarLift, 17, 0 }, { EObject::SodaMachine, 2, 0 }, { EObject::ShopKit, 7, 0 }, { EObject::IceBox, 4, 1 },
 		// (the bay kit's 12 placements and their 9 children, and 10 EastWing models; MODELS5 review: the 8 placements with a walk block
 		// and the 5 floor EastWing models collide, the old part's collision off while they show)
-		{ EObject::BayKit, 31, 13 } };
+		{ EObject::BayKit, 31, 13 },
+		// (SIGNS-20261208, wave 6: the neon set's 15 pieces, none colliding; the shop front's frame, sash, transom and guard, the frame and
+		// the sash colliding by their UCX; the station's signs' 16 placements (the pole, the air post and the tyre A-frame colliding), 18
+		// price and 90 letter places and the 60 tile meshes they take)
+		{ EObject::NeonSigns, 15, 0 }, { EObject::StoreFront, 4, 2 }, { EObject::StationSigns, 184, 3 } };
 	for (const auto& E : Expect)
 	{
 		if (!Has(E.O)) continue;
@@ -2388,12 +3118,15 @@ bool S47CalicheLift::SelfTest(TArray<FString>& Lines)
 		{
 			NCollide += P.bCollide ? 1 : 0;
 			NGlass += P.Glass.IsEmpty() ? 0 : 1;
-			if (P.Role == SCL::FPlace::ERole::NeedOnly) { bInShop &= P.Mesh.StartsWith(TEXT("SM_CalicheLift_")); continue; }
+			// (SIGNS: the station's signs' tiles are in their folder's Tiles/)
+			const bool bLiftName = P.Mesh.StartsWith(TEXT("SM_CalicheLift_")) || (E.O == EObject::StationSigns && P.Mesh.StartsWith(TEXT("Tiles/SM_CalicheLift_")));
+			if (P.Role == SCL::FPlace::ERole::NeedOnly) { bInShop &= bLiftName; continue; }
 			// the shop's box in three metres (x 7973..7983.5, floor 5.4 to ceiling 8.6, z 2066..2078); wave 2's on the station's site
 			// (x 7960..7995, 4 to 10 m up, z 2040..2090: the forecourt, the canopy, the island)
-			bInShop &= IsWave2(E.O) || IsNew(E.O) ? P.Three.X > 7960.0 && P.Three.X < 7995.0 && P.Three.Y > 4.0 && P.Three.Y < 10.0 && P.Three.Z > 2040.0 && P.Three.Z < 2090.0
+			// (SIGNS: the pole sign's price tiles stand 10.4 m up, the goosenecks 10.2: the station's signs up to 13 m)
+			bInShop &= IsWave2(E.O) || IsNew(E.O) ? P.Three.X > 7960.0 && P.Three.X < 7995.0 && P.Three.Y > 4.0 && P.Three.Y < (E.O == EObject::StationSigns ? 13.0 : 10.0) && P.Three.Z > 2040.0 && P.Three.Z < 2090.0
 				: P.Three.X > 7973.0 && P.Three.X < 7983.5 && P.Three.Y > 5.4 && P.Three.Y < 8.6 && P.Three.Z > 2066.0 && P.Three.Z < 2078.0;
-			bInShop &= P.Mesh.StartsWith(TEXT("SM_CalicheLift_")) || (E.O == EObject::BayKit && P.Mesh.StartsWith(TEXT("/Game/EastWing/")));
+			bInShop &= bLiftName || (E.O == EObject::BayKit && P.Mesh.StartsWith(TEXT("/Game/EastWing/")));
 		}
 		Check(bRead && Places.Num() == E.Parts && NCollide == E.Collide && bInShop && (E.O != EObject::Tubes || NGlass == 26),
 			bRead ? FString::Printf(TEXT("%s.json: %d lift parts (expected %d), %d with collision (%d), %d lamps, all SM_CalicheLift_* inside the shop"), ConfigName(E.O), Places.Num(), E.Parts, NCollide, E.Collide, NGlass) : Error);
@@ -2740,6 +3473,140 @@ bool S47CalicheLift::SelfTest(TArray<FString>& Lines)
 			}
 		}
 		Check(bRead && NIn == Places.Num() && NFire == 3, FString::Printf(TEXT("shop kit: %d of %d placements where they belong: the bucket inside the strip's box, the extinguisher, bracket and FIRE sign (%d of 3) on the east wall's free stretch (z 2075.25..2077.30), clear of the supply rack on the north wall"), NIn, Places.Num(), NFire));
+	}
+	// SIGNS-20261208 (wave 6), pure: the switches' truth table, the 47 rule, the board's lines, the words the game says
+	{
+		bool bTruth = true;
+		for (int32 I = 0; I < 8; ++I)
+		{
+			const bool bNeon = (I & 1) != 0, bWin = (I & 2) != 0, bStore = (I & 4) != 0;
+			bTruth &= NeonSignShows(bNeon, bWin, bStore) == (bNeon && (!bWin || bStore));
+		}
+		bTruth &= OldPoleShows(false) && !OldPoleShows(true);
+		Check(bTruth, TEXT("signs: a neon sign shows with .NeonSigns, a window sign only with .StoreFront too (none at 0); the old pole sign's faces and red lights exactly while the new one does not show"));
+		// the 47 rule: every price step and board, in both modes, over two months of days and nights; and the rule itself catches 47
+		bool bDigits = true, bFit = true, bWords = true, bSame = true;
+		TArray<FString> Bad;
+		const TCHAR* Banned[] = { TEXT("dale"), TEXT("grey"), TEXT("jeep"), TEXT("ford"), TEXT("colour"), TEXT("silhouette"), TEXT("alien"), TEXT("ufo"), TEXT("saucer"),
+			TEXT("abduct"), TEXT("cable"), TEXT("thermos"),
+			// (real brands: no real gas, beer, smoke, soda, tyre or card names on a sign)
+			TEXT("texaco"), TEXT("exxon"), TEXT("mobil"), TEXT("chevron"), TEXT("shell"), TEXT("gulf"), TEXT("conoco"), TEXT("phillips"), TEXT("amoco"), TEXT("sunoco"),
+			TEXT("citgo"), TEXT("sinclair"), TEXT("coke"), TEXT("coca"), TEXT("pepsi"), TEXT("budweiser"), TEXT("coors"), TEXT("miller"), TEXT("schlitz"), TEXT("marlboro"),
+			TEXT("camel"), TEXT("winston"), TEXT("goodyear"), TEXT("firestone"), TEXT("michelin"), TEXT("visa"), TEXT("mastercard"), TEXT("kodak"), TEXT("zippo") };
+		auto Clean = [&Banned, &Bad](const FString& Text)
+		{
+			const FString Low = Text.ToLower(), Tight = Low.Replace(TEXT(" "), TEXT(""));
+			bool b = !Low.Contains(TEXT("47")) && !Tight.Contains(TEXT("47"));
+			for (const TCHAR* W : Banned) b &= !Low.Contains(W) && !Tight.Contains(W);
+			if (!b) Bad.AddUnique(Text);
+			return b;
+		};
+		for (const bool bShift : { false, true })
+			for (int32 D = 0; D <= 60; ++D)
+			{
+				int32 Cents[3];
+				FString PriceRows[3], Board[3];
+				PoleSignPrices(D, bShift, Cents);
+				PriceTiles(Cents, PriceRows);
+				ReaderBoard(D, bShift, Board);
+				bDigits &= DigitsOk({ PriceRows[0], PriceRows[1], PriceRows[2] }) && DigitsOk({ Centred(Board[0]), Centred(Board[1]), Centred(Board[2]) });
+				for (int32 K = 0; K < 3; ++K)
+				{
+					bDigits &= Cents[K] > 50 && Cents[K] < 100 && PriceRows[K].Len() == 3 && PriceRows[K][0] == TEXT(' ');
+					bFit &= Board[K].Len() <= 15 && Centred(Board[K]).Len() == 15 && Centred(Board[K]).TrimStartAndEnd() == Board[K].TrimStartAndEnd();
+					for (const TCHAR Ch : Board[K]) bFit &= !SCL::TileSuffix(Ch, false).IsEmpty() && Ch != TEXT('\0');
+					for (const TCHAR Ch : PriceRows[K]) bFit &= !SCL::TileSuffix(Ch, true).IsEmpty();
+					bWords &= Clean(Board[K]);
+				}
+			}
+		// the first day is the modeller's default (89 / 94 / 92, HOT COFFEE 35 cents), the same as the pumps' 89.9
+		{
+			int32 Cents[3];
+			FString Board[3];
+			PoleSignPrices(1, false, Cents);
+			ReaderBoard(1, false, Board);
+			bSame = Cents[0] == 89 && Cents[1] == 94 && Cents[2] == 92 && Centred(Board[0]) == FString(TEXT(" HOT COFFEE 35\u00A2")) && Centred(Board[1]) == TEXT(" ICE  COLD  POP") && Centred(Board[2]) == TEXT("CLEAN RESTROOMS");
+		}
+		const bool bRuleBites = !DigitsOk({ TEXT(" 47") }) && !DigitsOk({ TEXT(" 94"), TEXT(" 97") }) && !DigitsOk({ TEXT("4"), TEXT("7") }) && DigitsOk({ TEXT(" 74"), TEXT(" 89") });
+		Check(bDigits && bRuleBites, TEXT("signs: no price step and no board, in either mode over 60 days and nights, reads 4 then 7 in a row or 4 over 7 in a column (the rule itself catches 47, 94 over 97, 4 over 7)"));
+		Check(bFit && bSame, FString::Printf(TEXT("signs: every board line fits its 15 places centred, only the letter atlas's characters, the prices three tiles (blank first under a dollar); the first day the modeller's default (%d boards)"), SCL::NumBoards));
+		// the words the game says about the sign and the pumps, whichever shows (the new sign's for every board)
+		bWords &= Clean(TEXT("GAS. DIESEL. No brand, just the words.")) && Clean(TEXT("MESA, in a red ring. REGULAR 89.9, UNLEADED 94.9, DIESEL 92.9."));
+		for (int32 I = 0; I < SCL::NumBoards; ++I)
+		{
+			FString Board[3];
+			for (int32 K = 0; K < 3; ++K) Board[K] = SCL::BoardLines[I][K];
+			bWords &= Clean(SCL::BoardWords(Board));
+		}
+		Check(bWords, Bad.IsEmpty() ? FString(TEXT("signs: no board and no line the game says has 47 or a banned word (dale, grey, jeep, ford, colour, silhouette, alien, ufo, saucer, abduct, cable, thermos) or a real brand, spaces or not"))
+			: TEXT("signs: banned in ") + FString::Join(Bad, TEXT(" | ")));
+		// the letter atlas in station_signs.json has every character the code can put up (and the tiles' names as the code makes them)
+		if (Has(EObject::StationSigns))
+		{
+			const TSharedPtr<FJsonObject>& J = SCL::Config(EObject::StationSigns);
+			int32 NCells = 0, NMatch = 0;
+			for (const bool bDigit : { true, false })
+				if (const TSharedPtr<FJsonObject> Cells = SCL::Obj(SCL::Obj(J, bDigit ? TEXT("digits") : TEXT("letters")), TEXT("cells")))
+					for (const auto& Pair : Cells->Values)
+					{
+						const TSharedPtr<FJsonObject>* Cell = nullptr;
+						if (!Pair.Value.IsValid() || !Pair.Value->TryGetObject(Cell) || !Cell || FString(Pair.Key).Len() != 1) continue;
+						++NCells;
+						NMatch += SCL::TileSuffix(FString(Pair.Key)[0], bDigit) == SCL::Str(*Cell, TEXT("mesh_suffix")) ? 1 : 0;
+					}
+			Check(NCells == 60 && NMatch == NCells, FString::Printf(TEXT("signs: station_signs.json's %d tile cells (60) each named as the code names them (%d)"), NCells, NMatch));
+			// the tyre A-frame's new walk block clear of every Night Shift mark, seed, patrol and customer point by the hunter's 0.14 m
+			TArray<FString> Near;
+			int32 NBlocks = 0;
+			for (const TSharedPtr<FJsonObject>& Wb : SCL::Objs(SCL::Obj(J, TEXT("collision")), TEXT("walk_blocks")))
+			{
+				double X[2], Z[2];
+				if (!SCL::Str(Wb, TEXT("status")).StartsWith(TEXT("new")) || !SCL::Nums(SCL::Obj(Wb, TEXT("three_world")), TEXT("x"), 2, X) || !SCL::Nums(SCL::Obj(Wb, TEXT("three_world")), TEXT("z"), 2, Z)) continue;
+				++NBlocks;
+				FS47MidnightStation::ForEachPoint([&](const TCHAR* PointName, const FVector2D& Pt)
+				{
+					if (Pt.X > X[0] - .14 && Pt.X < X[1] + .14 && Pt.Y > Z[0] - .14 && Pt.Y < Z[1] + .14) Near.Add(FString::Printf(TEXT("%s (%.2f, %.2f)"), PointName, Pt.X, Pt.Y));
+				});
+			}
+			Check(NBlocks == 1 && Near.IsEmpty(), Near.IsEmpty() ? FString::Printf(TEXT("signs: the tyre A-frame's walk block (%d new) clear of every Night Shift point by 0.14 m"), NBlocks)
+				: TEXT("signs: Night Shift points in the tyre A-frame's block: ") + FString::Join(Near, TEXT(", ")));
+			int32 NSpots = SCL::Objs(SCL::Obj(SCL::Obj(J, TEXT("emission")), TEXT("lights_for_the_game")), TEXT("gooseneck_spots")).Num();
+			Check(NSpots == 4, FString::Printf(TEXT("signs: four gooseneck spots over the fascia (%d)"), NSpots));
+		}
+		if (Has(EObject::NeonSigns))
+		{
+			// the window signs (the sight rule's four) and the clock's hands; every sign's bottom over the sight line's 7.036 but the chain
+			TArray<SCL::FPlace> Places;
+			FString Error;
+			SCL::ReadPlaces(EObject::NeonSigns, Places, Error);
+			int32 NWin = 0, NHands = 0, NSigns = 0, NRiders = 0;
+			for (const SCL::FPlace& P : Places)
+			{
+				NWin += P.bWindow ? 1 : 0;
+				NHands += P.Role == SCL::FPlace::ERole::NeonHand ? 1 : 0;
+				NSigns += P.Role == SCL::FPlace::ERole::NeonSign ? 1 : 0;
+				NRiders += P.Role == SCL::FPlace::ERole::DoorRider ? 1 : 0;
+			}
+			Check(NWin == 4 && NHands == 2 && NSigns == 9 && NRiders == 1, FString::Printf(TEXT("signs: neon_signs.json: %d window signs (4: OPEN, LAGER, LIGHT, PALOMINO), %d lit signs (9), %d clock hands (2), %d piece on the door's leaf (1: the stickers)"), NWin, NSigns, NHands, NRiders));
+		}
+		if (Has(EObject::StoreFront))
+		{
+			TArray<SCL::FPlace> Places;
+			FString Error;
+			SCL::ReadPlaces(EObject::StoreFront, Places, Error);
+			int32 NSash = 0, NRiders = 0;
+			for (const SCL::FPlace& P : Places) { NSash += P.Role == SCL::FPlace::ERole::PaySash ? 1 : 0; NRiders += P.Role == SCL::FPlace::ERole::DoorRider ? 1 : 0; }
+			double Travel = SCL::Num(SCL::Obj(SCL::Config(EObject::StoreFront), TEXT("pay_window")), TEXT("travel_m"), SCL::SashTravel);
+			for (const TSharedPtr<FJsonObject>& Part : SCL::Objs(SCL::Config(EObject::StoreFront), TEXT("parts"))) if (SCL::Num(Part, TEXT("travel_m"), 0) > 0) Travel = SCL::Num(Part, TEXT("travel_m"), 0);
+			Check(NSash == 1 && NRiders == 1 && SCL::SashHandWidth > 0 && SCL::SashHandWidth <= Travel && FMath::IsNearlyEqual(Travel, SCL::SashTravel, 1e-6),
+				FString::Printf(TEXT("signs: storefront.json: the pay sash (%d) rises a hand's width (%.2f m) of its %.2f m travel, the guard (%d) rides the door's leaf"), NSash, SCL::SashHandWidth, Travel, NRiders));
+		}
+		// the neon clock's hands: twelve straight up, three to the viewer's right (local -Y), six straight down
+		{
+			const FVector Up(0, 0, 1);
+			Check(NeonHandQuat(0).RotateVector(Up).Equals(Up, 1e-6) && NeonHandQuat(90).RotateVector(Up).Equals(FVector(0, -1, 0), 1e-6) && NeonHandQuat(180).RotateVector(Up).Equals(-Up, 1e-6),
+				TEXT("signs: the neon clock's hands turn clockwise as the viewer sees them (about local X: twelve up, three to the viewer's right, six down)"));
+		}
 	}
 	// what is in the game now (informational: before the import every line says absent)
 	TArray<FString> Have;

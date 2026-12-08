@@ -411,6 +411,8 @@ namespace S47MidnightStaffRoomLocal
 	}
 }
 
+double S47MidnightStaffRoom::GameClockHours(US47Main* M) { return S47MidnightStaffRoomLocal::ClockHours(M); }
+
 void S47MidnightStaffRoom::StartPunch(bool bToIn)
 {
 	FModelState& S = RoomState.Model;
