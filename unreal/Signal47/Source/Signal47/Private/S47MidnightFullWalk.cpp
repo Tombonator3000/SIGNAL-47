@@ -387,13 +387,17 @@ void S47MidnightTest::FullWalk(US47Main* M,double Dt)
 		case E::Till:
 		{
 			const FString Prompt=Look(TEXT("CashRegister"));
-			if(!Prompt.StartsWith(TEXT("Ring up sale"))) break;
+			// Since 6e0c56fec the register reads "Open cash register" while items wait on the belt and
+			// "Ring up sale" once the basket is bagged; both carry the same "$amount   bagged/total" display.
+			const bool bRing=Prompt.StartsWith(TEXT("Ring up sale")), bOpen=Prompt.StartsWith(TEXT("Open cash register"));
+			if(!bRing && !bOpen) break;
 			FString Left, Right;
 			if(!Prompt.Split(TEXT("/"),&Left,&Right,ESearchCase::CaseSensitive,ESearchDir::FromEnd)) { Fail(TEXT("register missing bag count")); return; }
 			const FString Count=Left.RightChop(Left.Find(TEXT(" "),ESearchCase::CaseSensitive,ESearchDir::FromEnd)+1);
 			if(!Count.IsNumeric() || !Right.IsNumeric()) { Fail(TEXT("register count unreadable")); return; }
 			Bagged=FCString::Atoi(*Count); Total=FCString::Atoi(*Right);
 			if(Bagged!=LastScanned+1 || Bagged>Total || Total<1 || Total>3) { Fail(TEXT("physical bag count disagrees with displayed receipt")); return; }
+			if(bRing==(Bagged<Total)) { Fail(TEXT("register prompt disagrees with the bagged count")); return; }
 			if(Bagged<Total) Move(E::Scan);
 			else if(Press(Prompt))
 			{

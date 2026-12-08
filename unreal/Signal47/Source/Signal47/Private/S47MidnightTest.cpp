@@ -186,10 +186,15 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	{
 		const auto Shift=M->Midnight;
 		if(!Shift || !Shift->Station) { Fail(TEXT("No station for generator visit")); return; }
-		static const int32 OpeningTill=Shift->NetTill(), Sales=Shift->Counter->SalesCents();
+		static const int32 OpeningTill=Shift->NetTill(), Sales=Shift->Counter->SalesCents(), OpeningDuty=Shift->Station->ExtraDutyCents();
 		// G-13 night 14 (S47MidnightStaffMarkTest): the same visit behind the counter, where provoking it is the audit's staff mark.
 		const int32 TallNight=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightStaffMarkTest")) ? 14 : 3;
-		if(Shift->Night!=TallNight || Shift->Seed!=47 || Shift->Counter->Completed()!=1 || Shift->Counter->SalesCents()!=Sales || Shift->NetTill()!=OpeningTill)
+		// From roster night 7 the breaker reset the probe performs posts $1.25 extra duty (ExtraDutyCents), so the till
+		// rises by exactly that on night 14. It is not a receipt: hold everything else in the till unchanged.
+		const int32 Duty=Shift->Station->ExtraDutyCents()-OpeningDuty;
+		const bool DutyOk=Duty==0 || (Duty==125 && TallNight>=7 && !Shift->Station->ShopPowerOut());
+		if(Shift->Night!=TallNight || Shift->Seed!=47 || Shift->Counter->Completed()!=1 || Shift->Counter->SalesCents()!=Sales
+			|| !DutyOk || Shift->NetTill()-Duty!=OpeningTill)
 			{ Fail(FString::Printf(TEXT("Tall-clerk fixture needs shift %d, seed 47 and an unchanged single receipt"),TallNight)); return; }
 		if(M->UI->Modal()) M->UI->Close();
 		Shift->Station->ProbeTallClerkForTest(FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTallProvoke")));

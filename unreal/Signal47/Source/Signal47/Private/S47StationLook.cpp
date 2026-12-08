@@ -1,4 +1,5 @@
 #include "S47StationLook.h"
+#include "S47CalicheLift.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/MaterialBillboardComponent.h"
@@ -985,6 +986,8 @@ void FS47StationLook::StepExposure(UStaticMeshComponent* Station, bool bFree)
 		}
 	}
 	if (D) D->SetVectorParameterValue(TEXT("EmissiveFactor"), CoolerBase * CoolerGlow);
+	// MODEL-LIFT D: the same factor for the modelled cooler's M_CoolerLit and, on the stripped station, the old cooler part's (S47CalicheLift)
+	S47CalicheLift::SetCoolerGlow(CoolerGlow);
 	UE_LOG(LogS47StationLook, Display, TEXT("S47: station look exposure given: lamps %.2f colour %.2f glow %.2f; %d ceiling tubes at %.2f of their lumens, %.2f of the way to %s, %d cooler lamp at %.2f, %d bay tubes and %d storefront lamps at the file's lumens; the tubes' glow %.2f, the cooler's %.2f (%s); cool light %.2f: every tube %.2f of the way to %s, the glow tinted %s (s47.look.GasCool)%s"),
 		K.Lamps, K.Colour, K.Glow, NTubes, Lamp, ColourK, *SSL::V3(E.TubeColour), NCooler, CoolerLamp, NBay, NKept, Glow, CoolerGlow,
 		D ? TEXT("its own instance") : CoolerGlow != 1.f ? TEXT("NOT found on the station") : TEXT("its own material"),

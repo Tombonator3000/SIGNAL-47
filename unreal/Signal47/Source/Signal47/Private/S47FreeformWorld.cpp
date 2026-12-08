@@ -552,7 +552,8 @@ bool FS47FreeformWorld::TripoPumpLoaded() const
  const FString StationMesh=Station->GetStaticMesh()->GetPathName();
  return C->GetStaticMesh()->GetPathName()==TEXT("/Game/Licensed/TripoPump/caliche_regular_pump/SM_Tripo_CalicheRegularPump.SM_Tripo_CalicheRegularPump")&&
  (StationMesh==TEXT("/Game/Licensed/TripoPump/Station/SM_CalicheStation_NoRegularPump.SM_CalicheStation_NoRegularPump")||
-  StationMesh==TEXT("/Game/CalicheService/SM_CalicheBackyard_NoRegularPump.SM_CalicheBackyard_NoRegularPump"));
+  StationMesh==TEXT("/Game/CalicheService/SM_CalicheBackyard_NoRegularPump.SM_CalicheBackyard_NoRegularPump")||
+  StationMesh==TEXT("/Game/CalicheService/SM_CalicheBackyard_NoRegularPump_Lift.SM_CalicheBackyard_NoRegularPump_Lift")); // (MODEL-LIFT: the stripped variant, S47CalicheLift)
 }
 bool FS47FreeformWorld::InstallPumpModel(int32 RoadParent)
 {

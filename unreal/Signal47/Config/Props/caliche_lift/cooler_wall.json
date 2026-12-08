@@ -1,0 +1,865 @@
+{
+ "name": "cooler_wall",
+ "cvar": "s47.look.GasModels.Cooler",
+ "master_cvar": "s47.look.GasModels",
+ "unreal_dir": "/Game/CalicheService/Lift/CoolerWall",
+ "source": "unreal/Signal47/Tools/calicheservice/lift/cooler_wall/build_cooler_wall.py",
+ "out_dir": "~/scratch-bm/night-20261207/lift/cooler_wall/out",
+ "units": "meter; FBX: 1 enhet = 1 m (FBX_SCALE_UNITS), forward -Y, up Z",
+ "axes": "Kassas Blender-akser: X langs veggen, Y dybde (front -0,40, bak +0,40), Z opp, origo midt på fotavtrykket på gulvet. Bylokal x = -26,40 - Y, z = 2069,70 - X, høyde = 5,4455 + Z (fronten vender mot bylokal +x, X peker mot lavere z). Etter FBX-import har meshet Unreal-aksene (X, -Y, Z) i cm, og kassa settes med yaw -90 grader (yaw_blender +90).",
+ "three_world": "x = bylokal x + 8000, y = høyde, z = bylokal z (som placement.json three_world)",
+ "floor_y": 5.4455,
+ "placement": {
+  "town_m": [
+   -26.4,
+   5.4455,
+   2069.7
+  ],
+  "three_world_m": [
+   7973.6,
+   5.4455,
+   2069.7
+  ],
+  "yaw_blender_deg": 90,
+  "yaw_unreal_deg": -90,
+  "footprint_town": {
+   "x": [
+    -26.8,
+    -26.0
+   ],
+   "z": [
+    2068.0,
+    2071.4
+   ],
+   "height_m": 2.24
+  },
+  "walk_rect_station_local": [
+   -10.174,
+   -9.314,
+   3.063,
+   6.523
+  ],
+  "note": "Fotavtrykket er uendret (3,40 x 0,80 x 2,24 m). Håndtakene stikker 4,6 cm foran dørplanet (kilden: 3,5 cm), hengslene 1,4 cm."
+ },
+ "material": {
+  "rows": "materials.json",
+  "slots": {
+   "M_CoolerLit": "lysrør (5) og lysskilt; navnet er det StepExposure og L-09 leter etter (inneholder CoolerLit, har EmissiveFactor). StepExposure leser i dag sporet på stasjonsmeshet og må også lage MID på SM_CalicheLift_CoolerCase.",
+   "M_CalicheLift_CoolerFrame": "alt annet (lakk, aluminium, tråd, gummi, plast) fra samme 4K-sett",
+   "M_CalicheLift_CoolerGlass": "ett glassplan per dør, translucent, uten tekstur"
+  },
+  "textures": {
+   "base_color": "T_CalicheLift_Cooler_BC.png",
+   "normal_opengl": "T_CalicheLift_Cooler_N.png",
+   "normal_directx": "T_CalicheLift_Cooler_N_DX.png",
+   "roughness": "T_CalicheLift_Cooler_R.png",
+   "metallic": "T_CalicheLift_Cooler_M.png"
+  },
+  "size_px": 4096,
+  "px_per_m": 1024,
+  "px_per_m_interior_liner": 512,
+  "note": "Ett felles atlas for kasse, dør og hylle. AO er ganget inn i BC. Skilteksten ICE COLD / DRINKS / MILK / JUICE er tekstur."
+ },
+ "parts": [
+  {
+   "mesh": "SM_CalicheLift_CoolerCase",
+   "fbx": "SM_CalicheLift_CoolerCase.fbx",
+   "lod1_fbx": "SM_CalicheLift_CoolerCase_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_CoolerFrame",
+    "M_CoolerLit"
+   ],
+   "lod_triangles": [
+    1946,
+    612
+   ],
+   "bounds_local_m": [
+    [
+     -1.7016,
+     -0.414,
+     0.0
+    ],
+    [
+     1.7016,
+     0.4,
+     2.24
+    ]
+   ],
+   "ucx_boxes": 5,
+   "ucx_local_m": [
+    [
+     [
+      1.65,
+      -0.4,
+      0
+     ],
+     [
+      1.7,
+      0.4,
+      2.24
+     ]
+    ],
+    [
+     [
+      -1.7,
+      -0.4,
+      0
+     ],
+     [
+      -1.65,
+      0.4,
+      2.24
+     ]
+    ],
+    [
+     [
+      -1.65,
+      -0.4,
+      1.95
+     ],
+     [
+      1.65,
+      0.4,
+      2.24
+     ]
+    ],
+    [
+     [
+      -1.65,
+      -0.4,
+      0
+     ],
+     [
+      1.65,
+      0.4,
+      0.14
+     ]
+    ],
+    [
+     [
+      -1.65,
+      0.36,
+      0.14
+     ],
+     [
+      1.65,
+      0.4,
+      1.95
+     ]
+    ]
+   ],
+   "pivot": "nederst i midten av fotavtrykket",
+   "instances": 1
+  },
+  {
+   "mesh": "SM_CalicheLift_CoolerDoor",
+   "fbx": "SM_CalicheLift_CoolerDoor.fbx",
+   "lod1_fbx": "SM_CalicheLift_CoolerDoor_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_CoolerFrame",
+    "M_CalicheLift_CoolerGlass"
+   ],
+   "lod_triangles": [
+    374,
+    166
+   ],
+   "bounds_local_m": [
+    [
+     -0.819,
+     -0.039,
+     0.143
+    ],
+    [
+     0.007,
+     0.049,
+     1.947
+    ]
+   ],
+   "ucx_boxes": 1,
+   "ucx_local_m": [
+    [
+     [
+      -0.819,
+      0.007,
+      0.14300000000000002
+     ],
+     [
+      0.0,
+      0.045,
+      1.947
+     ]
+    ]
+   ],
+   "pivot": "på hengselaksen i gulvhøyde; bladet strekker seg mot meshets -X, fronten ligger 0,7 cm bak aksen",
+   "instances": 4
+  },
+  {
+   "mesh": "SM_CalicheLift_CoolerShelf",
+   "fbx": "SM_CalicheLift_CoolerShelf.fbx",
+   "lod1_fbx": "SM_CalicheLift_CoolerShelf_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_CoolerFrame"
+   ],
+   "lod_triangles": [
+    498,
+    230
+   ],
+   "bounds_local_m": [
+    [
+     -0.4055,
+     -0.349,
+     -0.026
+    ],
+    [
+     0.4055,
+     0.349,
+     0.008
+    ]
+   ],
+   "ucx_boxes": 1,
+   "ucx_local_m": [
+    [
+     [
+      -0.37,
+      -0.349,
+      -0.014
+     ],
+     [
+      0.37,
+      0.339,
+      0.0
+     ]
+    ]
+   ],
+   "pivot": "midt i dørfeltet på tvers, kassas Y = 0 i dybden, Z = ståflaten (overkant tråd)",
+   "instances": 20
+  }
+ ],
+ "doors": {
+  "mesh": "SM_CalicheLift_CoolerDoor",
+  "blade_m": {
+   "width": 0.819,
+   "height": 1.804,
+   "thickness": 0.038,
+   "gap_between": 0.006
+  },
+  "hinge_side": "alle fire er hengslet på samme side: kassas +X-kant av hvert felt (laveste bylokale z). Kilden hadde annenhver speilet; ett instansert blad gir én hengselside.",
+  "open": {
+   "axis": "Z (opp) gjennom pivoten",
+   "blender_deg": "0 lukket, +90 helt åpen",
+   "unreal_relative_yaw_deg": "0 lukket, -90 helt åpen (regnet ut fra aksebyttet, må bekreftes i motoren)",
+   "max_deg": 100,
+   "note": "Bladet svinger fritt ut foran dørplanet; ingen del krysser nabodøra eller karmstolpen mellom 0 og 100 grader."
+  },
+  "handle": {
+   "local_m": [
+    -0.794,
+    -0.032,
+    1.1
+   ],
+   "length_m": 0.8,
+   "note": "gripepunkt i dørens egne meter (midt på håndtaket)"
+  },
+  "instances": [
+   {
+    "door": 0,
+    "hinge_local_m": [
+     1.647,
+     -0.407,
+     0.0
+    ],
+    "hinge_mesh_cm": [
+     164.7,
+     40.7,
+     0.0
+    ],
+    "hinge_town_m": [
+     -25.993,
+     5.4455,
+     2068.053
+    ],
+    "opening_town_z": [
+     2068.05,
+     2068.875
+    ]
+   },
+   {
+    "door": 1,
+    "hinge_local_m": [
+     0.822,
+     -0.407,
+     0.0
+    ],
+    "hinge_mesh_cm": [
+     82.2,
+     40.7,
+     0.0
+    ],
+    "hinge_town_m": [
+     -25.993,
+     5.4455,
+     2068.878
+    ],
+    "opening_town_z": [
+     2068.875,
+     2069.7
+    ]
+   },
+   {
+    "door": 2,
+    "hinge_local_m": [
+     -0.003,
+     -0.407,
+     0.0
+    ],
+    "hinge_mesh_cm": [
+     -0.3,
+     40.7,
+     0.0
+    ],
+    "hinge_town_m": [
+     -25.993,
+     5.4455,
+     2069.703
+    ],
+    "opening_town_z": [
+     2069.7,
+     2070.525
+    ]
+   },
+   {
+    "door": 3,
+    "hinge_local_m": [
+     -0.828,
+     -0.407,
+     0.0
+    ],
+    "hinge_mesh_cm": [
+     -82.8,
+     40.7,
+     0.0
+    ],
+    "hinge_town_m": [
+     -25.993,
+     5.4455,
+     2070.528
+    ],
+    "opening_town_z": [
+     2070.525,
+     2071.35
+    ]
+   }
+  ]
+ },
+ "shelves": {
+  "mesh": "SM_CalicheLift_CoolerShelf",
+  "levels_above_floor_m": [
+   0.14,
+   0.5,
+   0.84,
+   1.18,
+   1.52
+  ],
+  "levels_note": "Samme høyder som gs_shop.py SHL (0,14 0,50 0,84 1,18 1,52). Nederste nivå er nå også en trådhylle, over en senket bunn på 0,105.",
+  "clear_height_m": [
+   0.346,
+   0.326,
+   0.326,
+   0.326,
+   0.325
+  ],
+  "size_m": {
+   "width": 0.74,
+   "depth": 0.688,
+   "wire_pitch": 0.025,
+   "wire_diameter": 0.005
+  },
+  "instances": [
+   {
+    "door": 0,
+    "level": 0,
+    "at_local_m": [
+     1.2375,
+     0.0,
+     0.14
+    ],
+    "at_mesh_cm": [
+     123.75,
+     -0.0,
+     14.0
+    ],
+    "at_town_m": [
+     -26.4,
+     5.5855,
+     2068.4625
+    ]
+   },
+   {
+    "door": 0,
+    "level": 1,
+    "at_local_m": [
+     1.2375,
+     0.0,
+     0.5
+    ],
+    "at_mesh_cm": [
+     123.75,
+     -0.0,
+     50.0
+    ],
+    "at_town_m": [
+     -26.4,
+     5.9455,
+     2068.4625
+    ]
+   },
+   {
+    "door": 0,
+    "level": 2,
+    "at_local_m": [
+     1.2375,
+     0.0,
+     0.84
+    ],
+    "at_mesh_cm": [
+     123.75,
+     -0.0,
+     84.0
+    ],
+    "at_town_m": [
+     -26.4,
+     6.2855,
+     2068.4625
+    ]
+   },
+   {
+    "door": 0,
+    "level": 3,
+    "at_local_m": [
+     1.2375,
+     0.0,
+     1.18
+    ],
+    "at_mesh_cm": [
+     123.75,
+     -0.0,
+     118.0
+    ],
+    "at_town_m": [
+     -26.4,
+     6.6255,
+     2068.4625
+    ]
+   },
+   {
+    "door": 0,
+    "level": 4,
+    "at_local_m": [
+     1.2375,
+     0.0,
+     1.52
+    ],
+    "at_mesh_cm": [
+     123.75,
+     -0.0,
+     152.0
+    ],
+    "at_town_m": [
+     -26.4,
+     6.9655,
+     2068.4625
+    ]
+   },
+   {
+    "door": 1,
+    "level": 0,
+    "at_local_m": [
+     0.4125,
+     0.0,
+     0.14
+    ],
+    "at_mesh_cm": [
+     41.25,
+     -0.0,
+     14.0
+    ],
+    "at_town_m": [
+     -26.4,
+     5.5855,
+     2069.2875
+    ]
+   },
+   {
+    "door": 1,
+    "level": 1,
+    "at_local_m": [
+     0.4125,
+     0.0,
+     0.5
+    ],
+    "at_mesh_cm": [
+     41.25,
+     -0.0,
+     50.0
+    ],
+    "at_town_m": [
+     -26.4,
+     5.9455,
+     2069.2875
+    ]
+   },
+   {
+    "door": 1,
+    "level": 2,
+    "at_local_m": [
+     0.4125,
+     0.0,
+     0.84
+    ],
+    "at_mesh_cm": [
+     41.25,
+     -0.0,
+     84.0
+    ],
+    "at_town_m": [
+     -26.4,
+     6.2855,
+     2069.2875
+    ]
+   },
+   {
+    "door": 1,
+    "level": 3,
+    "at_local_m": [
+     0.4125,
+     0.0,
+     1.18
+    ],
+    "at_mesh_cm": [
+     41.25,
+     -0.0,
+     118.0
+    ],
+    "at_town_m": [
+     -26.4,
+     6.6255,
+     2069.2875
+    ]
+   },
+   {
+    "door": 1,
+    "level": 4,
+    "at_local_m": [
+     0.4125,
+     0.0,
+     1.52
+    ],
+    "at_mesh_cm": [
+     41.25,
+     -0.0,
+     152.0
+    ],
+    "at_town_m": [
+     -26.4,
+     6.9655,
+     2069.2875
+    ]
+   },
+   {
+    "door": 2,
+    "level": 0,
+    "at_local_m": [
+     -0.4125,
+     0.0,
+     0.14
+    ],
+    "at_mesh_cm": [
+     -41.25,
+     -0.0,
+     14.0
+    ],
+    "at_town_m": [
+     -26.4,
+     5.5855,
+     2070.1125
+    ]
+   },
+   {
+    "door": 2,
+    "level": 1,
+    "at_local_m": [
+     -0.4125,
+     0.0,
+     0.5
+    ],
+    "at_mesh_cm": [
+     -41.25,
+     -0.0,
+     50.0
+    ],
+    "at_town_m": [
+     -26.4,
+     5.9455,
+     2070.1125
+    ]
+   },
+   {
+    "door": 2,
+    "level": 2,
+    "at_local_m": [
+     -0.4125,
+     0.0,
+     0.84
+    ],
+    "at_mesh_cm": [
+     -41.25,
+     -0.0,
+     84.0
+    ],
+    "at_town_m": [
+     -26.4,
+     6.2855,
+     2070.1125
+    ]
+   },
+   {
+    "door": 2,
+    "level": 3,
+    "at_local_m": [
+     -0.4125,
+     0.0,
+     1.18
+    ],
+    "at_mesh_cm": [
+     -41.25,
+     -0.0,
+     118.0
+    ],
+    "at_town_m": [
+     -26.4,
+     6.6255,
+     2070.1125
+    ]
+   },
+   {
+    "door": 2,
+    "level": 4,
+    "at_local_m": [
+     -0.4125,
+     0.0,
+     1.52
+    ],
+    "at_mesh_cm": [
+     -41.25,
+     -0.0,
+     152.0
+    ],
+    "at_town_m": [
+     -26.4,
+     6.9655,
+     2070.1125
+    ]
+   },
+   {
+    "door": 3,
+    "level": 0,
+    "at_local_m": [
+     -1.2375,
+     0.0,
+     0.14
+    ],
+    "at_mesh_cm": [
+     -123.75,
+     -0.0,
+     14.0
+    ],
+    "at_town_m": [
+     -26.4,
+     5.5855,
+     2070.9375
+    ]
+   },
+   {
+    "door": 3,
+    "level": 1,
+    "at_local_m": [
+     -1.2375,
+     0.0,
+     0.5
+    ],
+    "at_mesh_cm": [
+     -123.75,
+     -0.0,
+     50.0
+    ],
+    "at_town_m": [
+     -26.4,
+     5.9455,
+     2070.9375
+    ]
+   },
+   {
+    "door": 3,
+    "level": 2,
+    "at_local_m": [
+     -1.2375,
+     0.0,
+     0.84
+    ],
+    "at_mesh_cm": [
+     -123.75,
+     -0.0,
+     84.0
+    ],
+    "at_town_m": [
+     -26.4,
+     6.2855,
+     2070.9375
+    ]
+   },
+   {
+    "door": 3,
+    "level": 3,
+    "at_local_m": [
+     -1.2375,
+     0.0,
+     1.18
+    ],
+    "at_mesh_cm": [
+     -123.75,
+     -0.0,
+     118.0
+    ],
+    "at_town_m": [
+     -26.4,
+     6.6255,
+     2070.9375
+    ]
+   },
+   {
+    "door": 3,
+    "level": 4,
+    "at_local_m": [
+     -1.2375,
+     0.0,
+     1.52
+    ],
+    "at_mesh_cm": [
+     -123.75,
+     -0.0,
+     152.0
+    ],
+    "at_town_m": [
+     -26.4,
+     6.9655,
+     2070.9375
+    ]
+   }
+  ]
+ },
+ "facing_grid": {
+  "facing_width": 0.072,
+  "facing_depth": 0.072,
+  "facings_per_shelf": 10,
+  "rows_deep": 9,
+  "units_per_shelf": 90,
+  "shelves": 20,
+  "units_total": 1800,
+  "first_slot_shelf_local_m": [
+   -0.324,
+   -0.3,
+   0.0
+  ],
+  "rule": "Plass (kolonne c 0..9, rad r 0..8) på en hylle har midten i hyllens egne meter (first_x + c * facing_width, first_y + r * facing_depth, 0). Rad 0 er fremst mot glasset. Kolonne 0 ligger mot kassas -X (høyeste bylokale z i feltet). Enheten står med bunnen på Z = 0.",
+  "town_rule": "bylokal x = -26,10 - r * 0,072; bylokal z = hyllas z - (first_x + c * 0,072); høyde = 5,4455 + nivå",
+  "max_unit": {
+   "diameter_m": 0.07,
+   "note": "bokser (0,066) og flasker (0,070) tar én plass; literflaske (0,115) og kanne (0,17) tar to eller tre plasser i bredden"
+  },
+  "kept_station_stock": "Kildens flasker står i fremste rad med midten 0,10 bak dørplanet (rad 0) og radavstand 0,080 til 0,084; de passer oppå hyllene uten å flyttes."
+ },
+ "lights_hint": {
+  "tubes_local_m": [
+   [
+    1.637,
+    -0.321,
+    1.05
+   ],
+   [
+    0.825,
+    -0.321,
+    1.05
+   ],
+   [
+    0.0,
+    -0.321,
+    1.05
+   ],
+   [
+    -0.825,
+    -0.321,
+    1.05
+   ],
+   [
+    -1.637,
+    -0.321,
+    1.05
+   ]
+  ],
+  "tube_length_m": 1.7,
+  "tube_radius_m": 0.013,
+  "note": "Rørene lyser bare som emissiv flate (M_CoolerLit). Trengs ekte lys i kassa, sett ett svakt punktlys per rør her."
+ },
+ "strip": {
+  "box_town_m": {
+   "x": [
+    -26.81,
+    -25.955
+   ],
+   "height": [
+    5.44,
+    7.71
+   ],
+   "z": [
+    2067.985,
+    2071.415
+   ]
+  },
+  "box_three_world_m": {
+   "x": [
+    7973.19,
+    7974.045
+   ],
+   "y": [
+    5.44,
+    7.71
+   ],
+   "z": [
+    2067.985,
+    2071.415
+   ]
+  },
+  "remove": "alt innenfor boksen: sokkel og rist (M_Black, M_SteelDark), overskriftskasse, endevegger (M_ShelfCream), lysflater (M_CoolerLit), M_Frost, hyller (M_Wire-bokser), glass (M_GlassClear), karmer (M_Steel), håndtak (M_Chrome), bokstavene ICE COLD ... (M_LetterRed) og lappen på glasset (s_pop)",
+  "keep_materials": [
+   "M_Goods",
+   "M_GlassGreen",
+   "M_GlassBrown",
+   "M_CanTop",
+   "M_PackWhite",
+   "M_PackGreen",
+   "M_PackRed",
+   "M_Cardboard"
+  ],
+  "note": "Flaskenes korker kan ligge i M_Wire eller M_CanTop; skill hyllene (flate bokser 12 mm høye, 0,70 x 0,80 m) fra småting på form, ikke bare materiale."
+ },
+ "totals": {
+  "assembled_triangles": {
+   "LOD0": 13402,
+   "LOD1": 5876
+  },
+  "budget": [
+   12000,
+   20000
+  ]
+ }
+}

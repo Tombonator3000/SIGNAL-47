@@ -1,0 +1,483 @@
+{
+ "name": "counter",
+ "cvar": "s47.look.GasModels.Counter",
+ "master_cvar": "s47.look.GasModels",
+ "unreal_dir": "/Game/CalicheService/Lift/Counter",
+ "source": "unreal/Signal47/Tools/calicheservice/lift/counter/build_counter.py",
+ "out_dir": "~/scratch-bm/night-20261207/lift/counter/out",
+ "units": "meter; FBX: 1 enhet = 1 m (FBX_SCALE_UNITS), forward -Y, up Z",
+ "axes": "Blender X = bylokal +x, Blender Y = bylokal -z, Blender Z = opp (samme regel som prepare_backyard.local()). Etter FBX-import (import_recipe.import_mesh): Unreal X = x, Y = z, Z = opp, i cm. yaw_unreal_deg = -yaw_blender_deg.",
+ "three_world": "x = bylokal x + 8000, y = hoyde, z = bylokal z (som placement.json three_world)",
+ "floor_y": 5.4455,
+ "top_y": 6.3955,
+ "parts": [
+  {
+   "mesh": "SM_CalicheLift_Counter",
+   "fbx": "SM_CalicheLift_Counter.fbx",
+   "lod1_fbx": "SM_CalicheLift_Counter_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_CounterWood",
+    "M_CalicheLift_CounterTop",
+    "M_CalicheLift_Kick"
+   ],
+   "lod_triangles": [
+    4130,
+    1543
+   ],
+   "bounds_local_m": [
+    [
+     -1.79,
+     -3.29,
+     0.0
+    ],
+    [
+     1.76,
+     3.29,
+     0.95
+    ]
+   ],
+   "ucx_boxes": 2,
+   "nanite": false
+  },
+  {
+   "mesh": "SM_CalicheLift_CandyRack",
+   "fbx": "SM_CalicheLift_CandyRack.fbx",
+   "lod1_fbx": "SM_CalicheLift_CandyRack_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_CandyRack"
+   ],
+   "lod_triangles": [
+    2664,
+    1278
+   ],
+   "bounds_local_m": [
+    [
+     -0.9485,
+     -0.125,
+     0.0
+    ],
+    [
+     0.9485,
+     0.119,
+     0.9002
+    ]
+   ],
+   "ucx_boxes": 0,
+   "nanite": false
+  }
+ ],
+ "placement": {
+  "counter": {
+   "mesh": "SM_CalicheLift_Counter",
+   "pivot": "gulvet (FLO), midt i diskens fotavtrykk",
+   "town_m": [
+    -18.96,
+    5.4455,
+    2073.04
+   ],
+   "three_world_m": [
+    7981.04,
+    5.4455,
+    2073.04
+   ],
+   "station_local_m": [
+    -2.3041,
+    1.5055,
+    8.1325
+   ],
+   "yaw_blender_deg": 0,
+   "yaw_unreal_deg": 0,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "note": "Samme akser og rotasjon som stasjonsmeshet (gasStation / SM_CalicheBackyard); station_local_m er forskyvningen fra stasjonens pivot i dens egne meter.",
+   "footprint_town": {
+    "long_run_body": {
+     "x": [
+      -20.72,
+      -20.02
+     ],
+     "z": [
+      2070.45,
+      2076.3
+     ]
+    },
+    "return_body": {
+     "x": [
+      -20.72,
+      -17.2
+     ],
+     "z": [
+      2069.78,
+      2070.45
+     ]
+    },
+    "top_outline": {
+     "customer_overhang_m": 0.03,
+     "attendant_overhang_m": 0.02,
+     "x": [
+      -20.75,
+      -17.2
+     ],
+     "z": [
+      2069.75,
+      2076.33
+     ]
+    },
+    "height_m": 0.95
+   }
+  },
+  "candy_racks": [
+   {
+    "id": "candy_rack_0",
+    "mesh": "SM_CalicheLift_CandyRack",
+    "town_m": [
+     -20.845,
+     5.4455,
+     2071.6
+    ],
+    "three_world_m": [
+     7979.155,
+     5.4455,
+     2071.6
+    ],
+    "station_local_m": [
+     -4.1891,
+     1.5055,
+     6.6925
+    ],
+    "yaw_blender_deg": -90,
+    "yaw_unreal_deg": 90,
+    "scale": [
+     1.05263,
+     1,
+     1
+    ],
+    "length_m": 2.0,
+    "along_town_xz": [
+     0,
+     1
+    ],
+    "front_town_xz": [
+     -1,
+     0
+    ],
+    "footprint_town": {
+     "x": [
+      -20.97,
+      -20.72
+     ],
+     "z": [
+      2070.6,
+      2072.6
+     ]
+    }
+   },
+   {
+    "id": "candy_rack_1",
+    "mesh": "SM_CalicheLift_CandyRack",
+    "town_m": [
+     -20.845,
+     5.4455,
+     2075.15
+    ],
+    "three_world_m": [
+     7979.155,
+     5.4455,
+     2075.15
+    ],
+    "station_local_m": [
+     -4.1891,
+     1.5055,
+     10.2425
+    ],
+    "yaw_blender_deg": -90,
+    "yaw_unreal_deg": 90,
+    "scale": [
+     1.0,
+     1,
+     1
+    ],
+    "length_m": 1.9,
+    "along_town_xz": [
+     0,
+     1
+    ],
+    "front_town_xz": [
+     -1,
+     0
+    ],
+    "footprint_town": {
+     "x": [
+      -20.97,
+      -20.72
+     ],
+     "z": [
+      2074.2,
+      2076.1
+     ]
+    }
+   },
+   {
+    "id": "candy_rack_2",
+    "mesh": "SM_CalicheLift_CandyRack",
+    "town_m": [
+     -19.6,
+     5.4455,
+     2069.655
+    ],
+    "three_world_m": [
+     7980.4,
+     5.4455,
+     2069.655
+    ],
+    "station_local_m": [
+     -2.9441,
+     1.5055,
+     4.7475
+    ],
+    "yaw_blender_deg": 180,
+    "yaw_unreal_deg": -180,
+    "scale": [
+     1.0,
+     1,
+     1
+    ],
+    "length_m": 1.9,
+    "along_town_xz": [
+     -1,
+     0
+    ],
+    "front_town_xz": [
+     0,
+     -1
+    ],
+    "footprint_town": {
+     "x": [
+      -20.55,
+      -18.65
+     ],
+     "z": [
+      2069.53,
+      2069.78
+     ]
+    }
+   }
+  ],
+  "candy_rack_note": "Ett mesh, 1.90 m; den forste er 2.00 m og skaleres 1.0526 langs lokal X. Pivot nederst midt i fotavtrykket (1.90 x 0.25). Lokal +Y (Blender) er ryggen mot disken, -Y er forkanten mot kunden. along_town_xz er lokal +X, front_town_xz er lokal -Y, begge i bylokale (x, z)."
+ },
+ "heights_over_floor_m": {
+  "top": 0.95,
+  "top_underside": 0.9179999999999999,
+  "candy_decks": [
+   0.14,
+   0.44,
+   0.72
+  ],
+  "candy_rack_top": 0.9,
+  "kick": 0.09
+ },
+ "kept": {
+  "TOPY": "Disktoppen er plan i hoyde FLO + 0.95 = 6.3955 over hele flaten, ogsa kantlista (den gamle lista sto 6 mm opp; den nye er i flukt).",
+  "card_patch": {
+   "x": [
+    -20.62,
+    -20.12
+   ],
+   "z": [
+    2073.2,
+    2073.5
+   ],
+   "kept_clear": {
+    "x": [
+     -20.72,
+     -20.02
+    ],
+    "z": [
+     2072.75,
+     2073.95
+    ]
+   },
+   "note": "Ingen geometri pa toppen. Arkskjoten i laminatet ligger pa z 2074.052, utenfor den frie sonen."
+  },
+  "attendant_clear": "x -18.2..-17.2, z 2072.45..2073.55: urort (disken har samme fotavtrykk).",
+  "walk_rects_station_local": [
+   [
+    -4.094,
+    -3.344,
+    5.443,
+    11.423
+   ],
+   [
+    -4.094,
+    -0.544,
+    4.843,
+    5.543
+   ]
+  ],
+  "walk_rect_note": "Kroppen og kundesidens overheng ligger innenfor. Returens topp henger 2 cm ut pa betjentsiden (til lokal z 5.5625), i hoyde 0.91 til 0.95; den gamle hadde ikke overheng der. Vil integratoren ha det dekket: utvid rektangel to til [-4.094, -0.544, 4.843, 5.563].",
+  "candy_goods": "Godteriet (M_Goods) blir i Station. Tradhyllenes overkant er noyaktig 0.14, 0.44 og 0.72 over FLO, og varene far plass i dybden 0 til 0.24 fra diskflaten."
+ },
+ "strip": [
+  {
+   "box_three_world_m": {
+    "x": [
+     7979.22,
+     7980.01
+    ],
+    "y": [
+     5.4405,
+     6.4025
+    ],
+    "z": [
+     2070.44,
+     2076.34
+    ]
+   },
+   "materials": [
+    "M_WoodPanel",
+    "M_Laminate",
+    "M_Black",
+    "M_WoodTop"
+   ],
+   "what": "langlopet: panel, laminat, sparkelist, kantlist"
+  },
+  {
+   "box_three_world_m": {
+    "x": [
+     7979.22,
+     7982.805
+    ],
+    "y": [
+     5.4405,
+     6.4025
+    ],
+    "z": [
+     2069.72,
+     2070.46
+    ]
+   },
+   "materials": [
+    "M_WoodPanel",
+    "M_Laminate",
+    "M_Black",
+    "M_WoodTop"
+   ],
+   "what": "returen: panel, laminat, sparkelist, kantlist"
+  },
+  {
+   "box_three_world_m": {
+    "x": [
+     7979.015,
+     7979.29
+    ],
+    "y": [
+     5.4405,
+     6.3505
+    ],
+    "z": [
+     2070.585,
+     2072.615
+    ]
+   },
+   "materials": [
+    "M_Wire"
+   ],
+   "what": "godterireol, diskens kundeflate sor"
+  },
+  {
+   "box_three_world_m": {
+    "x": [
+     7979.015,
+     7979.29
+    ],
+    "y": [
+     5.4405,
+     6.3505
+    ],
+    "z": [
+     2074.185,
+     2076.115
+    ]
+   },
+   "materials": [
+    "M_Wire"
+   ],
+   "what": "godterireol, diskens kundeflate nord"
+  },
+  {
+   "box_three_world_m": {
+    "x": [
+     7979.435,
+     7981.365
+    ],
+    "y": [
+     5.4405,
+     6.3505
+    ],
+    "z": [
+     2069.515,
+     2069.79
+    ]
+   },
+   "materials": [
+    "M_Wire"
+   ],
+   "what": "godterireol, returen"
+  }
+ ],
+ "strip_note": "Fjern bare flater med de oppgitte materialene der alle hjorner ligger i boksen. Glass, krukker, lightere, trinnstativet, sigaretthylla og godteriet (M_Goods) blir staende. y-taket 0.957 over FLO tar den gamle kantlista (til 0.956), men ikke ting som star pa disken. Kilde: gs_interior.py:120-125, gs_shop.py:535-559.",
+ "collision": {
+  "counter": "To UCX-bokser i samme FBX (UCX_SM_CalicheLift_Counter_01 langlop, _02 retur), hele hoyden 0 til 0.95 med toppens overheng. Gangkollisjonen er fortsatt rektanglene i town.json.",
+  "candy_rack": "Ingen; dekkes av gangrektanglene [-4.314, -4.064, 5.693, 7.693], [-4.314, -4.064, 9.293, 11.193] og [-3.894, -1.994, 4.623, 4.873]."
+ },
+ "material": {
+  "rows": "materials.json",
+  "slots": {
+   "M_CalicheLift_CounterWood": "treverk og alt annet pa kroppen: panel, kantlist, ramme, skuffer, skyvedorer, beslag, nattsafe, esker (settet T_CalicheLift_Counter, 4096 x 4096)",
+   "M_CalicheLift_CounterTop": "bare laminatflaten (settet T_CalicheLift_CounterTop, 4096 x 2048)",
+   "M_CalicheLift_Kick": "svart vinyllist og sparkefelt (samme sett som CounterWood)",
+   "M_CalicheLift_CandyRack": "godterireolen (settet T_CalicheLift_CandyRack, 2048 x 2048)"
+  },
+  "textures": {
+   "Counter": {
+    "base_color": "T_CalicheLift_Counter_BC.png",
+    "normal_opengl": "T_CalicheLift_Counter_N.png",
+    "normal_directx": "T_CalicheLift_Counter_N_DX.png",
+    "roughness": "T_CalicheLift_Counter_R.png",
+    "metallic": "T_CalicheLift_Counter_M.png"
+   },
+   "CounterTop": {
+    "base_color": "T_CalicheLift_CounterTop_BC.png",
+    "normal_opengl": "T_CalicheLift_CounterTop_N.png",
+    "normal_directx": "T_CalicheLift_CounterTop_N_DX.png",
+    "roughness": "T_CalicheLift_CounterTop_R.png",
+    "metallic": "T_CalicheLift_CounterTop_M.png"
+   },
+   "CandyRack": {
+    "base_color": "T_CalicheLift_CandyRack_BC.png",
+    "normal_opengl": "T_CalicheLift_CandyRack_N.png",
+    "normal_directx": "T_CalicheLift_CandyRack_N_DX.png",
+    "roughness": "T_CalicheLift_CandyRack_R.png",
+    "metallic": "T_CalicheLift_CandyRack_M.png"
+   }
+  },
+  "px_per_m": {
+   "top": 947,
+   "body_A": 760,
+   "body_C": 646,
+   "body_H": 289,
+   "body_B": 380,
+   "nosing": 1024,
+   "rack": 1024
+  },
+  "L06_note": "S47StationSurfaces (L-06) lager MID pa M_WoodTop, M_Laminate og M_WoodPanel. Disse nye navnene treffes ikke, sa ingenting dobles; vil L-06 styre glansen pa den nye toppen, ma M_CalicheLift_CounterTop legges til der."
+ },
+ "integration_notes": [
+  "Betjentsiden har apne rom, 30 cm dype (kroppen er 70 cm). Alt spillet i dag gjemmer inne i den gamle boksen naermere betjentflaten enn 30 cm, vil synes.",
+  "Nattsafen, skuffene, skyvedorene og eskene under disken er del av meshet og kan ikke brukes.",
+  "Bevisbilder: kassa-spiller og reol-gang (kjoel viser hjornet mot dora)."
+ ]
+}

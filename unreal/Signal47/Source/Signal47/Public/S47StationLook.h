@@ -207,13 +207,13 @@ public:
 		 *  CoolerReachScale: the cooler's lamp (a 3.3 by 1.7 m source shining across the room from the back wall) reaches this of its 5.5 m;
 		 *  bTubeGi: whether gasInsideTubes stays in Lumen's scene. Off, the tubes' emissive (up to MaxPhotoGlow times the file's now) lights
 		 *    nothing by bounce: their glow is only what one sees, and the bay's two tubes (one shared material) light the bay no more than before. */
-		double ReachScale = .6;
+		double ReachScale = .85;
 		TMap<int32, double> ReachM;
-		double Indirect = .55, BarnLengthCm = 25, CoolerReachScale = .65;
+		double Indirect = .85, BarnLengthCm = 25, CoolerReachScale = .85;
 		bool bTubeGi = false;
 		/** PHOTO-R3: the shop's drawn grade nudged ("grade", s47.look.GasPhoto.Grade): its contrast and gamma times these (gamma under 1:
 		 *  darker mids, so the walls fall away from the lit floor and the tubes); black stays lifted, white under the shoulder and neutral. */
-		double GradeContrast = 1.02, GradeGamma = .90;
+		double GradeContrast = 1.02, GradeGamma = .98;
 		/** PHOTO-R3: the lights' own specular ("specular", s47.look.GasPhoto.Specular): SpecularScale of the shop's ceiling tubes and their
 		 *  ceiling spots (TubeSpecular) and the cooler's lamp (CoolerSpecular); under 1 the blown highlight on the waxed floor goes. */
 		double TubeSpecular = .45, CoolerSpecular = .7;
