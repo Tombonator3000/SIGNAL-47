@@ -819,9 +819,12 @@ bool FS47MidnightStaffRoom::Use(bool bThreats, bool bHideOk)
 	return true;
 }
 
-void FS47MidnightStaffRoom::Step(bool bHideActive)
+void FS47MidnightStaffRoom::Step(bool bHideActive, double Dt)
 {
 	if (!bActive || !bInLocker || !M.IsValid() || !M->Player) return;
+	// D320 run 1 (staff-room): the time in the locker counted only in the hunter's own steps, so a clerk who hid before the hunt (or
+	// stood still in there while the hunter was elsewhere) was still "just in" at the first check and always found. Every step now.
+	InLockerFor += FMath::Max(0., Dt);
 	// The hide rooms switched off (a partner joined, the switch): out at once. Walked out of the locker: out where the clerk is.
 	if (!bHideActive) { LeaveLocker(true); return; }
 	FVector Stand, Aim;
@@ -874,7 +877,6 @@ FS47MidnightStaffRoom::EHunter FS47MidnightStaffRoom::StepHunter(double Dt, cons
 {
 	using namespace S47MidnightStaffRoom;
 	if (!bActive) return EHunter::None;
-	if (bInLocker) InLockerFor += Dt;
 	FVector Stand, Aim;
 	Anchor(TEXT("StaffLocker"), Stand, Aim);
 	const FVector2D Front(Stand.X, Stand.Z), Door(Aim.X, Aim.Z);
@@ -1205,7 +1207,8 @@ bool S47MidnightStaffRoom::RouteStep(US47Main* M, double Dt, TFunctionRef<bool(b
 		const double Off = FromMark(W, TEXT("StaffLockerInside"));
 		if (!Room->InLocker() || !W->bHideLock || Off > .1) { Fail(FString::Printf(TEXT("not in the locker (in %d, low %d, %.3f m from the inside stand)"), Room->InLocker(), W->bHideLock, Off)); return true; }
 		RouteNotes = FString::Printf(TEXT("in the locker %.3f m from its stand"), Off);
-		Step = 9; Next = Clock + 1.;
+		// still in there past the hide rooms' quiet time (LockerQuietAfter): a clerk who just slammed the door in is always tried
+		Step = 9; Next = Clock + LockerQuietAfter + .5;
 		return true;
 	}
 	case 9:
@@ -1215,6 +1218,7 @@ bool S47MidnightStaffRoom::RouteStep(US47Main* M, double Dt, TFunctionRef<bool(b
 		Anchor(TEXT("StaffLocker"), Stand, Aim);
 		const FVector2D Front(Stand.X, Stand.Z), Far(7990., 2060.);
 		double Yaw = 0.;
+		if (Room->InLockerForTest() < LockerQuietAfter) { Fail(FString::Printf(TEXT("only %.2f s counted in the locker after %.1f s waiting (the station step did not count it)"), Room->InLockerForTest(), LockerQuietAfter + .5)); return true; }
 		Room->TryRollForTest = .99;
 		bool bListened = false;
 		for (int32 I = 0; I < 40; ++I)
@@ -1225,6 +1229,7 @@ bool S47MidnightStaffRoom::RouteStep(US47Main* M, double Dt, TFunctionRef<bool(b
 			if (R == FS47MidnightStaffRoom::EHunter::Found) { Fail(TEXT("the hunter opened the locker on a listen")); return true; }
 		}
 		if (!bListened || !Room->InLocker()) { Fail(TEXT("the hunter did not stop and listen, or the clerk left")); return true; }
+		RouteNotes += FString::Printf(TEXT(", %.1f s still in the locker"), Room->InLockerForTest());
 		Room->HuntEnds();
 		Room->TryRollForTest = 0.;
 		bool bFound = false;

@@ -179,7 +179,8 @@ public:
 	// bPlace: put the clerk at the locker front (false: the clerk walked out and stays where it is).
 	void LeaveLocker(bool bQuiet, bool bPlace = true);
 	// Each station step: out of the locker when the hide rooms go off (a partner, the switch) or the clerk walks out of it.
-	void Step(bool bHideActive);
+	// Dt: the time in the locker (quiet after LockerQuietAfter) counts here, every step, not only while the hunter is at it.
+	void Step(bool bHideActive, double Dt);
 
 	// The hunter at the end locker (called each hunt step). Busy: it stands at the locker (it does not walk); Found: it opened the
 	// locker with the clerk inside (the clerk is out; the station strikes). OutYaw: where it faces while busy (degrees, web x/z).
@@ -189,6 +190,7 @@ public:
 #if !UE_BUILD_SHIPPING
 	TOptional<double> TryRollForTest;
 #endif
+	double InLockerForTest() const { return InLockerFor; }
 
 private:
 	void Clear();
