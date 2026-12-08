@@ -1811,6 +1811,22 @@ struct FS47MidnightStation::FState
 			}
 		}
 		if (NLifted>0) UE_LOG(LogS47MidnightStation,Display,TEXT("S47: caliche lift: %d whole-shop marks follow the modelled caps and cooler while they show"),NLifted);
+		// MODEL-LIFT wave 2 (.Goods): the baked goods leave only when every stocked facing on the snack and motor caps and the cooler
+		// shelf (the shelves the strip pass took them from; the travel rack is not modelled) is drawn as units
+		if (S47CalicheLift::Imported(S47CalicheLift::EObject::Goods))
+		{
+			int32 NStocked=0, NDrawn=0;
+			for (int32 F=0; F<FS47MidnightShelves::FacingCount; ++F)
+			{
+				const int32 Section=FS47MidnightShelves::Facings[F].Section;
+				if (Section<=0 || SectionFacesNorth(Section)) continue;
+				++NStocked;
+				NDrawn+=SectionGoods.IsValidIndex(F) && SectionGoods[F]!=INDEX_NONE ? 1 : 0;
+			}
+			S47CalicheLift::SetGoodsCovered(NStocked>0 && NDrawn==NStocked);
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47: caliche lift: Goods: %d of %d stocked facings drawn as units%s"),NDrawn,NStocked,
+				NStocked>0 && NDrawn==NStocked ? TEXT("") : TEXT("; the baked goods and the packages stay"));
+		}
 		UE_LOG(LogTemp,Display,TEXT("S47 Midnight: whole shop installed %d facings in %d sections, %d section cartons, units %s"),
 			FS47MidnightShelves::FacingCount,FS47MidnightShelves::SectionCount-1,FS47MidnightShelves::SectionCount-1,bUnits ? TEXT("drawn") : TEXT("on tags only"));
 	}
@@ -3557,6 +3573,7 @@ struct FS47MidnightStation::FState
 		if(CartonSample.IsValid()) CartonSample->DestroyComponent();
 		if(CarriedStockPack.IsValid()) CarriedStockPack->DestroyComponent();
 		for(auto Part:StockFixtures) if(Part.IsValid()) Part->DestroyComponent();
+		S47CalicheLift::SetGoodsCovered(false); // (MODEL-LIFT wave 2: the drawer's units went with the fixtures; the baked goods back)
 		for(auto& Row:ReserveUnits) for(auto Unit:Row) if(Unit.IsValid()) Unit->DestroyComponent();
 		for(auto& Row:ShelfUnits) for(auto Unit:Row) if(Unit.IsValid()) Unit->DestroyComponent();
 		for(auto C:{Carton,Rubbish,Stain,Bar}) if(C.IsValid()) C->DestroyComponent();

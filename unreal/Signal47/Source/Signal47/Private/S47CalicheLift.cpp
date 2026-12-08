@@ -155,7 +155,7 @@ namespace S47CalicheLiftLocal
 		bool bCollide = false, bTint = false;
 		FLinearColor Tint = FLinearColor::White;
 		// wave 2: what the part is beyond a placed mesh
-		enum class ERole : uint8 { Mesh, NeedOnly, FrontLeaf, CanopyLamp, Hose };
+		enum class ERole : uint8 { Mesh, NeedOnly, FrontLeaf, CanopyLamp, Hose, AwningStrip };
 		ERole Role = ERole::Mesh;
 		bool bRegular = false;  // Pumps: the REGULAR pump's (not placed on a _NoRegularPump station)
 		int32 HoseSide = 0;     // Pumps: the REGULAR pump's stowed hose or nozzle on this side (+1 east, -1 west)
@@ -444,6 +444,7 @@ namespace S47CalicheLiftLocal
 		int8 Vis = -1;   // the station's own visibility (the web's areas) last given to the parts and old parts
 		bool bLiftOk = false;
 		bool bOldMissing = false;
+		int8 GlowShared = -1; // Canopy: whether the lenses took gasCanopyTubes' glow last frame (-1: not yet; said when it changes)
 	};
 
 	struct FState
@@ -457,6 +458,7 @@ namespace S47CalicheLiftLocal
 		FString CodeSaid[NumObjects];
 		int32 PumpFilling = 0;   // SetPumpFilling: the REGULAR pump's side whose stowed hose and nozzle hide
 		bool bNoRegular = false; // the station is a _NoRegularPump one (Freeform's own REGULAR pump stands there)
+		bool bGoodsCovered = false; // SetGoodsCovered: the night's drawer stands for every stripped shelf
 	};
 	FState& State() { static FState S; return S; }
 
@@ -555,6 +557,7 @@ namespace S47CalicheLiftLocal
 		B.bBuilt = B.bLiftOk = B.bOldMissing = false;
 		B.Shown = -1;
 		B.Vis = -1;
+		B.GlowShared = -1;
 	}
 
 	// An M_CoolerLit slot made a dynamic instance that follows StepExposure's cooler glow (the lift cooler's own; the old part's when the
@@ -666,6 +669,24 @@ namespace S47CalicheLiftLocal
 					Off < 0 ? TEXT("the door is open now: not measured") : *FString::Printf(TEXT("%.2f cm from the hinge point with the door shut"), Off));
 			}
 		}
+		// Canopy: gasCanopyTubes' mesh (hidden while the lift's lenses show) also has the two strips under the shop front's awning, over
+		// the door and the night window (gas_station.py 256-260: a body 20 x 2.5 cm and a lens 8 x .3 cm under it, 1.2 and 1.16 m long,
+		// town x -16.72 to -16.52, the lens -16.66 to -16.58, at z 2068.9 and 2073.6). The canopy's lift has no fixture there, so the
+		// strips are drawn again as boxes on the prop's own M_TubeBody and M_TubeLens instances (SyncBaked), or the awning's light would
+		// hang there without a tube
+		if (O == EObject::Canopy && AS47Props::PlacedMesh(CanopyTubesId))
+			if (UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+				for (const double Az : { 2068.9, 2073.6 })
+					for (const bool bLens : { false, true })
+					{
+						const FVector Lo = bLens ? FVector(7983.34, 8.727, Az - .58) : FVector(7983.28, 8.73, Az - .6);
+						const FVector Hi = bLens ? FVector(7983.42, 8.73, Az + .58) : FVector(7983.48, 8.755, Az + .6);
+						const FVector Size = Hi - Lo; // (three metres; the engine cube is a metre, centred)
+						UStaticMeshComponent* C = NewComponent(Owner, TEXT("S47LiftCanopyAwning"), Cube, FTransform(FRotator::ZeroRotator, S47Three::ToUE((Lo + Hi) * .5), FVector(Size.X, Size.Z, Size.Y)));
+						C->SetCastShadow(false);
+						FPart& Part = B.Parts.AddDefaulted_GetRef();
+						Part.C = C; Part.Role = FPlace::ERole::AwningStrip; Part.Glass = bLens ? TEXT("M_TubeLens") : TEXT("M_TubeBody");
+					}
 		if (NMats + NMatsMissing > 0)
 			UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: %s: %d grade materials set by slot name, %d not imported (the REGULAR pair stays there)"), RowOf(O).Name, NMats, NMatsMissing);
 		B.bLiftOk = true;
@@ -767,21 +788,42 @@ namespace S47CalicheLiftLocal
 		}
 		case EObject::Canopy:
 		{
-			// gasCanopyTubes stays (its lights hang on it, AS47Props' lit instances live there); only its own lens mesh is hidden in game
+			// gasCanopyTubes stays (its lights hang on it, AS47Props' lit instances live there); only its own lens mesh is hidden in game,
+			// and only while every lift lens and awning strip has its glow: else (a slot the prop lacks) its own mesh shows as before and
+			// the lift's lenses and strips hide, so the canopy never stands without a lit tube
 			UStaticMeshComponent* Ct = AS47Props::PlacedMesh(CanopyTubesId);
-			if (Ct && !Ct->bHiddenInGame) Ct->SetHiddenInGame(true);
-			const bool bLit = Ct && Ct->IsVisible();
+			bool bShare = Ct != nullptr;
+			int32 NLamps = 0;
+			for (FPart& P : B.Parts)
+			{
+				UStaticMeshComponent* C = P.C.Get();
+				if (!C || !Ct) continue;
+				if (P.Role == FPlace::ERole::CanopyLamp) { ++NLamps; bShare &= ShareGlow(C, Ct); }
+				else if (P.Role == FPlace::ERole::AwningStrip)
+				{
+					const int32 From = Ct->GetMaterialIndex(FName(*P.Glass));
+					UMaterialInterface* Mi = From != INDEX_NONE ? Ct->GetMaterial(From) : nullptr;
+					if (Mi && C->GetMaterial(0) != Mi) C->SetMaterial(0, Mi);
+					bShare &= Mi != nullptr;
+				}
+			}
+			bShare &= NLamps > 0;
+			if (B.GlowShared != int8(bShare))
+			{
+				if (B.GlowShared != -1 || !bShare)
+					UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: Canopy: %s"), bShare ? TEXT("the lift's lenses on gasCanopyTubes' glow, its own mesh hidden")
+						: TEXT("a lens or strip slot is not on gasCanopyTubes (or it is not placed): its own mesh shows, the lift's lenses hide"));
+				B.GlowShared = int8(bShare);
+			}
+			if (Ct && Ct->bHiddenInGame != bShare) Ct->SetHiddenInGame(bShare);
+			const bool bLit = bShare && Ct->IsVisible();
 			const float Level = AS47Props::LitLevel(CanopyTubesId);
 			const float K = Level < 0.f ? 1.f : Level;
 			for (FPart& P : B.Parts)
 			{
 				UStaticMeshComponent* C = P.C.Get();
 				if (!C) continue;
-				if (P.Role == FPlace::ERole::CanopyLamp)
-				{
-					const bool bShare = ShareGlow(C, Ct);
-					if (C->bHiddenInGame != !(bLit && bShare)) C->SetHiddenInGame(!(bLit && bShare));
-				}
+				if ((P.Role == FPlace::ERole::CanopyLamp || P.Role == FPlace::ERole::AwningStrip) && C->bHiddenInGame != !bLit) C->SetHiddenInGame(!bLit);
 				if (UMaterialInstanceDynamic* D = P.Sign.Get(); D && FMath::Abs(P.SignApplied - K) > 1e-3f)
 				{
 					P.SignApplied = K;
@@ -1172,8 +1214,9 @@ void S47CalicheLift::Step(US47Main* M)
 				UE_LOG(LogS47CalicheLift, Warning, TEXT("S47: caliche lift: %s: an old part (%s) is missing on the stripped station %s: that part of the shop is not drawn at switch 0"),
 					Name(O), *FString::Join(SCL::OldNames(O), TEXT(", ")), *MeshName);
 		}
-		// (the goods stand on the modelled caps and cooler shelf: drawn only while those show, else the baked goods stay)
-		const bool bLift = B.bLiftOk && Wanted(O) && (O != EObject::Goods || (Shows(EObject::Gondola) && Shows(EObject::Cooler)));
+		// (the goods stand on the modelled caps and cooler shelf: drawn only while those show and the night's drawer stands for every
+		// stripped shelf, else the baked goods stay: with s47.caliche.WholeShop 0 nothing draws the snack, motor and cooler shelves)
+		const bool bLift = B.bLiftOk && Wanted(O) && (O != EObject::Goods || (Shows(EObject::Gondola) && Shows(EObject::Cooler) && S.bGoodsCovered));
 		if (B.Shown != int8(bLift)) SCL::ShowBaked(O, B, Station, bLift);
 		SCL::SyncBaked(O, B, Station);
 	}
@@ -1308,6 +1351,12 @@ bool S47CalicheLift::GoodsSlots(const FString& Unit, bool bCooler, const FShelfF
 	FRandomStream Rng(int32(Seed & 0x7fffffff));
 	auto Unit01 = [&Rng]() { return double(Rng.GetFraction()); };
 	for (int32 I = Places.Num() - 1; I > 0; --I) Places.Swap(I, Rng.RandRange(0, I));
+	// a stacked unit never stands on air: within each column of each row the levels go up in drawing order, so the first N drawn are
+	// always a stack's bottom ones (and the one a sale takes away is the top of its stack)
+	{
+		TMap<int32, int32> NextLevel;
+		for (FPlaceAt& P : Places) P.Level = NextLevel.FindOrAdd(P.Row * 4096 + P.Col)++;
+	}
 	const FVector OutUE = S47Three::DirToUE(Fit.Out3);
 	const double Facing = FMath::RadiansToDegrees(FMath::Atan2(OutUE.Y, OutUE.X)) - 90.0; // the unit's front (Unreal +Y) toward the aisle
 	for (const FPlaceAt& P : Places)
@@ -1402,6 +1451,7 @@ double S47CalicheLift::DoorYaw(bool bAlongX, int32 Hinge, int32 Swing, bool bOpe
 }
 
 void S47CalicheLift::SetPumpFilling(int32 Side) { SCL::State().PumpFilling = FMath::Clamp(Side, -1, 1); }
+void S47CalicheLift::SetGoodsCovered(bool bCovered) { SCL::State().bGoodsCovered = bCovered; }
 
 bool S47CalicheLift::ToggleObject(EObject O)
 {

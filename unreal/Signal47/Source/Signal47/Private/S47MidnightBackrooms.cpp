@@ -918,6 +918,7 @@ void FS47MidnightBackrooms::Stop()
 	RestoreOriginalWall();
 	for(int32 I=Parts.Num()-1;I>=0;--I) if(Parts[I].IsValid()) Parts[I]->DestroyComponent();
 	Parts.Reset(); OpenDoors=0; MirroredWater=0;
+	for(auto& Cubes:DoorCubes) Cubes.Reset(); // (MODEL-LIFT wave 2: the next night's BuildRear lists its own)
 	if(M.IsValid()) AS47Props::SetLitLampMask(TEXT("gasInsideTubes"),0u,true);
 	for(auto& C:Circuits) C=FCircuit{};
 	ReceivingLamp.Reset(); HasPower=true;

@@ -155,6 +155,10 @@ namespace S47CalicheLift
 	/** Pumps: the side of the REGULAR pump being filled (+1 east, -1 west, 0 none): its stowed hose and nozzle hide while the code's
 	 *  hose shows */
 	void SetPumpFilling(int32 Side);
+	/** Goods: whether the night's drawer stands for every shelf the strip pass took the baked goods from (each stocked facing on the
+	 *  snack and motor caps and the cooler shelf drawn). Only then do the baked goods (SM_CalicheOld_Goods) go: with
+	 *  s47.caliche.WholeShop 0, or a facing that did not fit, they stay, and so do the code's packages. False again when the night stops. */
+	void SetGoodsCovered(bool bCovered);
 
 	/** S47StationLook::StepExposure's cooler glow factor (1: the material as imported), for the lift cooler's M_CoolerLit and the old part's */
 	void SetCoolerGlow(float Factor);
