@@ -1,5 +1,6 @@
 // story/looks.ts
 #include "S47Looks.h"
+#include "S47CalicheLift.h"
 #include "S47TextCritic.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -215,7 +216,8 @@ void S47Looks::BindLooks(const FS47LooksDeps& D)
 
 	// ---------- Caliche, what had nothing to say yet (caliche.ts) ----------
 	Looks(TEXT("town:bench"), TEXT("A bench under the window, the paint worn through where somebody sits."), 6);
-	Looks(TEXT("town:gasSign"), TEXT("GAS. DIESEL. Two rows of glass tubes above the price board."), 12);
+	// SIGNS-20261208: the MESA pole sign and its board when it shows (s47.look.GasModels.StationSigns), else the old sign as before
+	{ FS47Look L; L.Say = [] { return S47CalicheLift::PoleSignLook(); }; L.Range = 12; Inter->Looks.Add(TEXT("town:gasSign"), L); }
 	Looks(TEXT("town:feed"), TEXT("FEED & SEED. Moths round the bulb over the door, and sacks on the dock."), 10);
 	Looks(TEXT("town:amDoor"), TEXT("1420 AM. STUDIO IN USE, PLEASE WAIT. The buzzer button is worn white."), 6);
 	Looks(TEXT("town:souvenirSign"), TEXT("SAUCER CRASH 1947. TOURS. ASK INSIDE. Under the paint, an older word: BAIT."), 10);

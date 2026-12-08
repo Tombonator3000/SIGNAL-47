@@ -1,0 +1,33 @@
+[
+ {
+  "name": "M_CalicheLift_StoreFront",
+  "base_color_linear": [1.0, 1.0, 1.0, 1.0],
+  "metallic": 1.0,
+  "roughness": 0.4,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "normal_convention": "DirectX",
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_StoreFront_BC.png",
+   "normal": "T_CalicheLift_StoreFront_N_DX.png",
+   "roughness": "T_CalicheLift_StoreFront_R.png",
+   "metallic": "T_CalicheLift_StoreFront_M.png"
+  },
+  "note": "Karm, sprosser, beslag, saksegitter, skaalbrett, porttelefon, blindt overlys, sparkeplate og boeyler. T_CalicheLift_StoreFront_N.png er samme normalkart i OpenGL (+Y)."
+ },
+ {
+  "name": "M_StoreGlass",
+  "base_color_linear": [1.0, 1.0, 1.0, 1.0],
+  "metallic": 0.0,
+  "roughness": 0.06,
+  "specular": 0.5,
+  "two_sided": true,
+  "opacity_from_base_color": true,
+  "alpha_mode": "translucent",
+  "textures": {
+   "base_color": "T_CalicheLift_StoreGlass_BC.png"
+  },
+  "note": "Ett plan per rute, sett utenfra. RGBA: alfa er det som ligger paa glasset (rent glass ca. 0,08; stoev opptil 0,6; skiltmalerens tekst 0,97). import_recipe.material() gir BLEND_TRANSLUCENT med teksturens alfa som Opacity. T_CalicheLift_StoreGlass_R.png (ruhet) foelger med, men oppskriften bruker fast ruhet naar kartet ikke er oppgitt; legg det til under textures.roughness om stoevet skal bli matt. Maa proeves i spillet for Lumen-stoey, og L-12 (S47StationWindow.cpp, halvspeilet M_GlassNight) maa faa M_StoreGlass i tillegg."
+ }
+]

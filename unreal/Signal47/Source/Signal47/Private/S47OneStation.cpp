@@ -540,8 +540,33 @@ bool S47OneStation::Check(US47Main* M, const FString& Mode, TArray<FString>& Par
 	{
 		const EObject O = EObject(I);
 		if (S47CalicheLift::Shows(O)) { Parts.Add(S47CalicheLift::Name(O)); continue; }
-		if (bStripped && S47CalicheLift::IsBaked(O) && S47CalicheLift::Wanted(O) && S47CalicheLift::Imported(O)) Missing.Add(S47CalicheLift::Name(O));
+		// (SIGNS review: a station stripped before wave 6 keeps its own shop front and signs, traced: drawn by the station, not a hole)
+		if (bStripped && S47CalicheLift::Unstripped(O)) Parts.Add(FString::Printf(TEXT("%s (the station's own, stripped before wave 6)"), S47CalicheLift::Name(O)));
+		else if (bStripped && S47CalicheLift::IsBaked(O) && S47CalicheLift::Wanted(O) && S47CalicheLift::Imported(O)) Missing.Add(S47CalicheLift::Name(O));
+		// SIGNS-20261208: a new object (the ice box, the neon signs) stands on any station the look layer draws
+		else if (LookDrawn(M) && S47CalicheLift::IsNew(O) && S47CalicheLift::Wanted(O) && S47CalicheLift::Imported(O)) Missing.Add(S47CalicheLift::Name(O));
 	}
+	// SIGNS review: the night opened on the full station while the look layer draws and a baked set is wanted and imported (the fallback
+	// in StationMeshFor, which turns every baked set off at once): a FAIL with what the stripped station waits for
+	if (!bStripped && LookDrawn(M))
+	{
+		TArray<FString> Wanting;
+		for (int32 I = 0; I < int32(EObject::Count); ++I)
+		{
+			const EObject O = EObject(I);
+			if (S47CalicheLift::IsBaked(O) && S47CalicheLift::Wanted(O) && S47CalicheLift::Imported(O)) Wanting.Add(S47CalicheLift::Name(O));
+		}
+		if (!Wanting.IsEmpty())
+		{
+			TArray<FString> Waits;
+			S47CalicheLift::StripMissing(MeshName, Waits);
+			Missing.Add(FString::Printf(TEXT("the stripped station (the night fell back to the full %s with %s wanted; waits for %s)"), *MeshName,
+				*FString::Join(Wanting, TEXT(", ")), Waits.IsEmpty() ? TEXT("nothing now: it opened before the import or with the switches at 0") : *FString::Join(Waits, TEXT(", "))));
+		}
+	}
+	// SIGNS-20261208: the wave-6 sets in detail (the neon's window signs with the shop front only, the pay sash, the pole sign's prices
+	// and board under the 47 rule, the old pole sign's faces and red lights off exactly while the new one shows)
+	S47CalicheLift::CheckSigns(Parts, Missing);
 	// the fixed things: the Night Shift's own, else the static ones
 	if (!M->Midnight.IsValid())
 	{

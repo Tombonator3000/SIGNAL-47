@@ -1453,8 +1453,100 @@ void FS47MidnightBackrooms::ApplyLights()
 		}
 	}
 }
+// TAKE-FX (S47MidnightTakeFx.h): the taking's hold on the back rooms' light, given back exactly; inert until asked.
+void FS47MidnightBackrooms::TakeLights(double K,bool bBattery)
+{
+	K=FMath::IsFinite(K) ? FMath::Clamp(K,0.,1.) : 1.;
+	const bool bRelease=K>=.999 && !bBattery;
+	if(bRelease && !bTakeHeld) return;
+	const ERoom Back[]={Hall,Stock,PartsRoom,Janitor,Wash1,Wash2};
+	if(!bTakeHeld)
+	{
+		TakeLamps.Reset();
+		const auto Hold=[this](ULocalLightComponent* L){ if(L) TakeLamps.Add({L,L->Intensity,L->Intensity}); };
+		for(ERoom R:Back) for(const auto& L:Circuits[R].Lamps) Hold(L.Get());
+		Hold(ReceivingLamp.Get()); Hold(ReceivingLampNew.Get());
+		bTakeHeld=true; bTakeBattery=false; bTakeDead=false;
+	}
+	for(FTakeLamp& Held:TakeLamps)
+	{
+		ULocalLightComponent* L=Held.Lamp.Get();
+		if(!L) continue;
+		// (changed by something else since the last frame, a dressing swap: that is its own intensity now)
+		if(!FMath::IsNearlyEqual(L->Intensity,Held.Set,.01f)) Held.Was=L->Intensity;
+		const float Want=bRelease ? Held.Was : float(Held.Was*K);
+		if(!FMath::IsNearlyEqual(L->Intensity,Want,.005f)) L->SetIntensity(Want);
+		Held.Set=Want;
+	}
+	const bool bDead=!bRelease && K<.2;
+	if(bDead!=bTakeDead)
+	{
+		bTakeDead=bDead;
+		// only the back rooms' own glass, as ApplyLights would set it (never the shop-wide tube mask, per blip)
+		for(ERoom R:Back)
+		{
+			auto* Glass=Finish(!bDead && HasPower && Circuits[R].On ? TEXT("InTube") : TEXT("InTubeDead"));
+			for(auto T:Circuits[R].Lenses) if(T.IsValid()) T->SetMaterial(0,Glass);
+		}
+	}
+	const bool bBatt=!bRelease && bBattery;
+	if(bBatt!=bTakeBattery) { bTakeBattery=bBatt; SetEmergency(bBatt ? false : HasPower); }
+	if(bRelease) { TakeLamps.Reset(); bTakeHeld=false; }
+}
+bool FS47MidnightBackrooms::TakeTubeNear(const FVector& AtUE,FVector& OutUE) const
+{
+	double Best=TNumericLimits<double>::Max();
+	const auto Try=[&](const ULocalLightComponent* L)
+	{
+		if(!L) return;
+		const FVector P=L->GetComponentLocation();
+		const double D=FVector::DistSquared(P,AtUE);
+		if(D<Best) { Best=D; OutUE=P; }
+	};
+	for(ERoom R:{Hall,Stock,PartsRoom,Janitor,Wash1,Wash2}) for(const auto& L:Circuits[R].Lamps) Try(L.Get());
+	Try(ReceivingLamp.Get()); Try(ReceivingLampNew.Get());
+	return Best<TNumericLimits<double>::Max();
+}
+void FS47MidnightBackrooms::TakeLoose(const FVector& AtUE,double RadiusCm,double MaxRadiusCm,int32 Max,TArray<TWeakObjectPtr<UStaticMeshComponent>>& Out) const
+{
+	Out.Reset();
+	if(Max<=0) return;
+	TSet<const USceneComponent*> Fixed;
+	const auto Keep=[&Fixed](const USceneComponent* C){ if(C) Fixed.Add(C); };
+	for(int32 I=0;I<DoorCount;++I)
+	{
+		Keep(Leaves[I].Get()); Keep(Grips[I].Get()); Keep(LiftLeaves[I].Get());
+		for(const auto& C:DoorCubes[I]) Keep(C.Get());
+	}
+	for(const auto& C:Fixtures) Keep(C.Get());
+	for(const auto& C:Water) Keep(C.Get());
+	Keep(RackMop.Get());
+	for(const FCircuit& C:Circuits) { Keep(C.Switch.Get()); Keep(C.Toggle.Get()); for(const auto& L:C.Lenses) Keep(L.Get()); }
+	for(const auto& C:EmergencyFixtures) Keep(C.Get());
+	for(const auto& C:EmergencyParts) Keep(C.Get());
+	for(const auto& C:EmergencyLights) Keep(C.Get());
+	for(const auto& C:JanShelf319) Keep(C.Get());
+	for(const auto& C:JanShelf3A) Keep(C.Get());
+	struct FNear { UStaticMeshComponent* C; double D; };
+	TArray<FNear> Near;
+	for(const auto& Part:Parts)
+	{
+		UStaticMeshComponent* C=Cast<UStaticMeshComponent>(Part.Get());
+		if(!C || C->IsA<UInstancedStaticMeshComponent>() || !C->GetStaticMesh() || !C->IsVisible() || C->bHiddenInGame || C->Mobility!=EComponentMobility::Movable) continue;
+		if(Fixed.Contains(C) || C->ComponentHasTag(DoorPartTag())) continue;
+		const FBoxSphereBounds B=C->Bounds;
+		if(B.SphereRadius<3. || B.SphereRadius>MaxRadiusCm) continue;
+		if(B.Origin.Z<AtUE.Z-20. || B.Origin.Z>AtUE.Z+200.) continue;
+		const double D=FVector::Dist2D(B.Origin,AtUE);
+		if(D>RadiusCm) continue;
+		Near.Add({C,D});
+	}
+	Near.Sort([](const FNear& A,const FNear& B){ return A.D<B.D; });
+	for(int32 I=0;I<Near.Num() && Out.Num()<Max;++I) Out.Add(Near[I].C);
+}
 void FS47MidnightBackrooms::Stop()
 {
+	if(bTakeHeld) TakeLights(1.,false); // TAKE-FX: the lamps, the glass and the heads back before anything goes
 	StopEmergency();
 	JanitorSwap.End(); // (MODELS5: before Dress, so the 3A shelving is the Dress swap's again)
 	if(JanApplied>=2) { JanApplied=-1; bJanShelfNew=false; StepJanitor(); }

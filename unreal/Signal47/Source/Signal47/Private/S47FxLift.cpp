@@ -312,7 +312,7 @@ FS47FxUfoLift::~FS47FxUfoLift()
 	if (ULocalFogVolumeComponent* A = Air.Get()) A->DestroyComponent();
 }
 
-bool FS47FxUfoLift::Build(AS47Web* W)
+bool FS47FxUfoLift::Build(AS47Web* W, const TCHAR* Suffix)
 {
 	if (bReady && Web.Get() == W) return true;
 	if (bTried && Web.Get() == W) return false;
@@ -320,22 +320,24 @@ bool FS47FxUfoLift::Build(AS47Web* W)
 	if (!SFL::CanTouch(W)) return false;
 	USceneComponent* Root = W->GetRootComponent();
 	// the craft: NS_S47_Ufo (rim lights, the beam's column, sparks, dust up the beam), else NS_S47_Glow as its belly's glow
-	Craft = S47FxPass::Make(W, Root, S47FxPass::Ufo, TEXT("S47UfoLiftCraft"));
+	const FString Sx = Suffix ? FString(Suffix) : FString();
+	const auto Named = [&Sx](const TCHAR* Base) { return FString(Base) + Sx; };
+	Craft = S47FxPass::Make(W, Root, S47FxPass::Ufo, *Named(TEXT("S47UfoLiftCraft")));
 	bCraftUfo = Craft.IsValid();
-	if (!bCraftUfo) Craft = S47FxPass::Make(W, Root, S47FxPass::Glow, TEXT("S47UfoLiftGlow"));
-	Dust = S47FxPass::Make(W, Root, S47FxPass::BeamDust, TEXT("S47UfoLiftBeamDust"));
-	Kicked = S47FxPass::Make(W, Root, S47FxPass::Smoke, TEXT("S47UfoLiftGroundDust"));
-	auto* L = NewObject<USpotLightComponent>(W, MakeUniqueObjectName(W, USpotLightComponent::StaticClass(), FName(TEXT("S47UfoLiftCone"))));
+	if (!bCraftUfo) Craft = S47FxPass::Make(W, Root, S47FxPass::Glow, *Named(TEXT("S47UfoLiftGlow")));
+	Dust = S47FxPass::Make(W, Root, S47FxPass::BeamDust, *Named(TEXT("S47UfoLiftBeamDust")));
+	Kicked = S47FxPass::Make(W, Root, S47FxPass::Smoke, *Named(TEXT("S47UfoLiftGroundDust")));
+	auto* L = NewObject<USpotLightComponent>(W, MakeUniqueObjectName(W, USpotLightComponent::StaticClass(), FName(*Named(TEXT("S47UfoLiftCone")))));
 	L->SetupAttachment(Root); L->SetMobility(EComponentMobility::Movable);
 	L->SetIntensityUnits(ELightUnits::Candelas); L->SetUseInverseSquaredFalloff(true); L->SetIntensity(0);
 	L->SetCastShadows(false); L->SetCastVolumetricShadow(false); L->SetIndirectLightingIntensity(0); L->SetSpecularScale(0);
 	L->SetVolumetricScatteringIntensity(0); L->SetSourceRadius(40); L->SetVisibility(false); L->RegisterComponent();
 	Cone = L;
-	UPointLightComponent* B = SFL::NewPoint(W, TEXT("S47UfoLiftBounce"), 0.f);
+	UPointLightComponent* B = SFL::NewPoint(W, *Named(TEXT("S47UfoLiftBounce")), 0.f);
 	B->SetAttenuationRadius(2500); B->SetSpecularScale(.2f);
 	Bounce = B;
 	{
-		auto* A = NewObject<ULocalFogVolumeComponent>(W, MakeUniqueObjectName(W, ULocalFogVolumeComponent::StaticClass(), FName(TEXT("S47UfoLiftAir"))));
+		auto* A = NewObject<ULocalFogVolumeComponent>(W, MakeUniqueObjectName(W, ULocalFogVolumeComponent::StaticClass(), FName(*Named(TEXT("S47UfoLiftAir")))));
 		A->SetupAttachment(Root); A->RegisterComponent();
 		A->SetFogEmissive(FLinearColor::Black); A->SetFogAlbedo(FLinearColor(.75f, .76f, .8f)); A->SetFogPhaseG(.35f);
 		// (Unreal adds the two modes as coverages: a flat dense height mode lets the radial one alone set the density)
@@ -381,6 +383,7 @@ void FS47FxUfoLift::Frame(const FFrame& F)
 			{
 				if (X.Name == FName(TEXT("User.Color"))) X.V = FVector4(F.Lamp.R, F.Lamp.G, F.Lamp.B, 1.f);
 				else if (X.Name == FName(TEXT("User.Sparks"))) X.V.X = FMath::Max(X.V.X, KickK * SFL::Pick(F.Tier, 12, 24, 40));
+				else if (X.Name == FName(TEXT("User.Lights")) && F.bIndoor) X.V.X = 0; // TAKE-FX: no rim indoors
 			}
 			S47FxPass::Apply(C, P);
 		}
@@ -421,7 +424,7 @@ void FS47FxUfoLift::Frame(const FFrame& F)
 	LastScatter = K.Scatter;
 	if (USpotLightComponent* L = Cone.Get())
 	{
-		if (K.Candela > .001 && K.Scatter > 0)
+		if (K.Candela > .001 && K.Scatter > 0 && !F.bIndoor)
 		{
 			const float Outer = float(FMath::Clamp(F.OuterDeg * 1.05, 3.0, 58.0));
 			L->SetWorldLocationAndRotation(F.BellyUE, Aim.Rotation());
@@ -436,7 +439,7 @@ void FS47FxUfoLift::Frame(const FFrame& F)
 	if (ULocalFogVolumeComponent* A = Air.Get())
 	{
 		const float Ext = float(FMath::Max(0.f, SFL::CvUfoAir.GetValueOnGameThread()) * Op * Bm);
-		if (K.Scatter > 0 && Ext > .0005f)
+		if (K.Scatter > 0 && Ext > .0005f && !F.bIndoor)
 		{
 			const double R = FMath::Clamp(DistCm * .55, 400.0, 3000.0);
 			A->SetWorldLocation(F.BellyUE + Aim * (DistCm * .55));
@@ -450,7 +453,7 @@ void FS47FxUfoLift::Frame(const FFrame& F)
 	if (UPointLightComponent* L = Bounce.Get())
 	{
 		const double Cd = Op * Bm * (40.0 + 80.0 * F.NearWhite) * (1.0 + .8 * KickK);
-		if (Cd > .01)
+		if (Cd > .01 && !F.bIndoor)
 		{
 			L->SetWorldLocation(F.GroundUE + FVector(0, 0, 150)); L->SetLightColor(F.Light);
 			L->SetAttenuationRadius(float(FMath::Clamp(F.RadiusM * 250.0, 800.0, 4000.0))); L->SetIntensity(float(Cd));

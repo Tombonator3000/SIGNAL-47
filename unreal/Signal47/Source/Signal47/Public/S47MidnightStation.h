@@ -413,6 +413,11 @@ public:
 	int32 Health() const;
 	FString HuntCondition() const;
 	bool WasCaught() const;
+	// TAKE-FX (S47MidnightTakeFx.h, s47.caliche.TakeFx): a taking in the back still running to its white (the shift's closing sheet waits)
+	bool TakeFxHolds() const;
+	// co-op: the host's last take moment for the floor snapshot (false: none tonight), and the host's take played on the guest's side
+	bool TakeFxView(int32& Serial,int32& Kind,FVector2D& At,double& Floor,int32& Who,int32& Door) const;
+	void MirrorTakeFx(int32 Serial,int32 Kind,const FVector2D& At,double Floor,int32 Who,int32 Door);
 	int32 WorkDone() const;
 	FString Condition() const;
 	FS47MidnightReview ReviewShop(const FString& CustomerSign) const;

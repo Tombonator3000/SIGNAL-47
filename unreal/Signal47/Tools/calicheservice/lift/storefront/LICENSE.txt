@@ -1,0 +1,26 @@
+Butikkfronten (storefront), Caliche Motor Service, SIGNAL / 47
+==============================================================================
+
+Alt i denne mappa og alle utdata (FBX, PNG-kart, .blend) er eget arbeid for prosjektet, laget 8. desember 2026
+med storefront_spec.py (geometri), paint_storefront.py (kart) og lift2_blender.py (Blender 5.2.2). Samme vilkaar som
+resten av repoet.
+
+Geometri: bygget fra tall i storefront_spec.py med sfkit.py. Ingen modell utenfra er brukt, heller ikke som form.
+Teksturer: malt prosedyrisk i numpy og Pillow (sfpaint.py). Ingen nedlastede teksturer, ingen fotokilder, ingen
+  Poly Haven- eller ambientCG-filer er tatt inn.
+Tekst i kartene: rasterisert med systemets skrifter, som ikke ligger i repoet:
+  URW Base 35 (/usr/share/fonts/opentype/urw-base35/: Nimbus Sans, Nimbus Sans Narrow, URW Bookman), (c) URW++,
+  GNU AGPL v3 med skriftunntak (https://github.com/ArtifexSoftware/urw-base35-fonts/blob/master/LICENSE).
+  Skriftunntaket lar bilder og dokumenter laget med skriften brukes fritt.
+Tekst og merker: all tekst er oppdiktet for prosjektet (AIR CONDITIONED / COME IN - IT'S COOL INSIDE, GROCERIES,
+  COLD DRINKS, NIGHT WINDOW, ICE & SNACKS, MOTOR OIL, SALE, CASE SODA 5.99, COLD POP 2 FOR 89c, PUSH TO TALK, HARDENED).
+  Ingen ekte varemerker, ingen ekte logoer, ingen ekte personer.
+
+Referanser som bare er sett paa (ikke kopiert, ikke brukt som kilde):
+  ~/scratch-bm/play-20261208/modes/run-20261208-103207/sheet-0{1,3,4,5}-*.jpg og ~/scratch-bm/play-20261208/tom/1-isboks-ute.jpg
+  ~/Assets/signal47-free/own/gas_station/src/gas_station.py, gs_interior.py, gs_shop.py, gs_ground.py (Toms egen stasjon)
+Formen er det allmenne aluminiums butikkfrontsystemet fra 1970- og 80-tallet (50 mm profiler, glasslist, losholt),
+tegnet etter hukommelsen. Ingen bestemt produsents profil er etterlignet.
+
+Forhaandsvisningene i preview/ viser Toms egen stasjon (s47_gas_station.blend) rundt de nye delene.
+Ingenting fra andre spill. Ingenting fra kjoepte biblioteker (CosmosShop, Fab, Ultimate SFX).

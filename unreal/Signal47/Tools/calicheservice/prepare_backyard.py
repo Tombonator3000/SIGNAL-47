@@ -349,7 +349,11 @@ LIFT_PARTS = (('counter','Counter'),('gondola','Gondola'),('cooler_wall','Cooler
               # mop bucket by the stair (ShopKit), and the forecourt's red soda box (SodaMachine)
               ('car_lift','CarLift'),('janitor_kit','ShopKit'),('soda_machine','SodaMachine'),
               # and the bay's loose kit (bay_kit: bench, pegboard and tools, tool chest, tyre stacks, drum, pump and compressor, creeper)
-              ('bay_kit','BayKit'))
+              ('bay_kit','BayKit'),
+              # wave 6 (8 Dec, SIGNS): the shop window's old white frame, its glass, the slider's rails and speaker and the old tray
+              # (storefront.json: two boxes), and the old roadside sign's foot, pole and cabinets as moved to the road by
+              # move_roadside_sign() above (station_signs.json: one box, the moved one; the neon signs take nothing)
+              ('storefront','StoreFront'),('station_signs','StationSigns'))
 
 # MODEL-LIFT wave 2, stock slice 2: the baked goods on the shelves the game stocks (FS47MidnightShelves) leave the station as
 # SM_CalicheOld_Goods, because S47CalicheLift draws each facing's real count there as instanced units. The same shelves as the game
@@ -397,7 +401,7 @@ def lift_boxes():
         def regular(row):
             # the pump island's REGULAR pump box: the short one over today's remove_regular_pump spot (z 2052.4), not the island's
             b=row['box_three_world_m']; return b['z'][0]<2052.4<b['z'][1] and b['z'][1]-b['z'][0]<2. and b['x'][0]<7989.75<b['x'][1]
-        if name in ('counter','car_lift','janitor_kit','soda_machine','bay_kit'):
+        if name in ('counter','car_lift','janitor_kit','soda_machine','bay_kit','storefront'):
             for row in strip:
                 b=row['box_three_world_m']
                 rows.append((row.get('what','box'),*box((b['x'][0],b['y'][0],b['z'][0]),(b['x'][1],b['y'][1],b['z'][1])),set(row['materials']),set()))
@@ -415,7 +419,7 @@ def lift_boxes():
             for row in strip:
                 b=row['box_three_world_m']
                 rows.append((row.get('what','box'),*box((b['x'][0],b['y'][0],b['z'][0]),(b['x'][1],b['y'][1],b['z'][1])),set(row['materials']),set()))
-        elif name=='canopy':
+        elif name in ('canopy','station_signs'):
             for row in strip:
                 rows.append((row['id'],*box(row['min_three_world'],row['max_three_world']),set(row['materials']),set()))
         elif name=='pump_island':

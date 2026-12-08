@@ -135,6 +135,13 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
      S47CalicheLift::EObject::IceBox, TEXT("Gas station ice box: standing by the night window."), TEXT("Gas station ice box: none, as before.") },
    { TEXT("Gas models bay kit"), TEXT("Gas station bay kit: on / off"), TEXT("the service bay's modelled drums, pump, caddy, tyre rack, balancer, jack stands, creeper and pegboard tools, with the EastWing bench, pegboards, tool chest, tyre stack, jack, compressor and hose reel, or the station's own bench, boards, chest, tyres and drum (s47.look.GasModels.BayKit 1/0; on the stripped station only); nothing saved"),
      S47CalicheLift::EObject::BayKit, TEXT("Gas station bay kit: modelled."), TEXT("Gas station bay kit: the station's own.") },
+   // SIGNS-20261208 (wave 6, every mode)
+   { TEXT("Gas models neon"), TEXT("Gas station neon signs: on / off"), TEXT("the 1980s neon signs in the window and over the cooler wall, the neon clock, the lit beer sign, the cigarette prices, the door's stickers (the window signs only with the shop front), or none as before (s47.look.GasModels.NeonSigns 1/0); nothing saved"),
+     S47CalicheLift::EObject::NeonSigns, TEXT("Gas station neon signs: lit."), TEXT("Gas station neon signs: none, as before.") },
+   { TEXT("Gas models shop front"), TEXT("Gas station shop front: on / off"), TEXT("the aluminium shop front with its painted transoms, the night window's pay sash, the folded gate and the door's transom and guard, or the station's own white frame (s47.look.GasModels.StoreFront 1/0; on the stripped station only); nothing saved"),
+     S47CalicheLift::EObject::StoreFront, TEXT("Gas station shop front: modelled."), TEXT("Gas station shop front: the station's own frame.") },
+   { TEXT("Gas models station signs"), TEXT("Gas station signs: on / off"), TEXT("the MESA pole sign with the day's prices and letter board and its flashing arrow, the name board with four gooseneck lamps, the bay's sign and the small signs, or the old GAS / DIESEL sign (s47.look.GasModels.StationSigns 1/0; on the stripped station only); nothing saved"),
+     S47CalicheLift::EObject::StationSigns, TEXT("Gas station signs: the MESA pole sign and the name board."), TEXT("Gas station signs: the old GAS / DIESEL sign.") },
   };
   for (const FGasModel& G : GasModels)
    E.AddFreeform(G.Label, G.Title, G.Note, [this, &G]

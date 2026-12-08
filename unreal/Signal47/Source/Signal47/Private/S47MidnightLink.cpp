@@ -267,6 +267,11 @@ void FS47MidnightLink::ApplyFloorSnapshot()
 	const bool Powered=S47J::Bool(D.View,TEXT("power"),true);
 	if(!Powered && D.FloorDeskOpen && D.M->UI->Modal()) D.M->UI->Close();
 	G->Station->MirrorPower(Powered);
+	// TAKE-FX (s47.caliche.TakeFx): the host's last take moment, played here (in full when it was this relief's)
+	if(const auto Take=S47J::Obj(D.View,TEXT("takeFx")); Take.IsValid())
+		G->Station->MirrorTakeFx(S47J::Int(Take,TEXT("n")),S47J::Int(Take,TEXT("k")),{S47J::Num(Take,TEXT("x")),S47J::Num(Take,TEXT("z"))},
+			S47J::Num(Take,TEXT("y")),S47J::Int(Take,TEXT("who")),S47J::Int(Take,TEXT("door"),INDEX_NONE));
+	else G->Station->MirrorTakeFx(0,0,FVector2D::ZeroVector,0.,0,INDEX_NONE); // (none yet tonight: the first one the host sends is played)
 	const auto Y=S47J::Obj(D.View,TEXT("yardBin"));
 	G->Station->MirrorYardBin({S47J::Int(Y,TEXT("phase")),Y.IsValid(),S47J::Bool(Y,TEXT("taken")),S47J::Bool(Y,TEXT("figure")),S47J::Bool(Y,TEXT("answered")),
 		S47J::Num(Y,TEXT("lid")),S47J::Num(Y,TEXT("yaw")),S47J::Num(Y,TEXT("lift")),{S47J::Num(Y,TEXT("x")),S47J::Num(Y,TEXT("z"))},false,S47J::Bool(Y,TEXT("camOnly")),
@@ -576,6 +581,15 @@ FString FS47MidnightLink::Snapshot() const
 		if((Desk->Floor && Crew.Status.Active) || Crew.Status.Closed) S47J::Set(O,TEXT("hunt"),CrewPacket(Crew));
 	if(Desk->Floor)
 	{
+		{ // TAKE-FX: the last take moment (a serial, so the guest plays each once)
+			int32 TakeN=0, TakeKind=0, TakeWho=0, TakeDoor=INDEX_NONE; FVector2D TakeAt=FVector2D::ZeroVector; double TakeFloor=0.;
+			if(S->Station->TakeFxView(TakeN,TakeKind,TakeAt,TakeFloor,TakeWho,TakeDoor))
+			{
+				auto Take=S47J::New(); S47J::Set(Take,TEXT("n"),TakeN); S47J::Set(Take,TEXT("k"),TakeKind); S47J::Set(Take,TEXT("x"),TakeAt.X); S47J::Set(Take,TEXT("z"),TakeAt.Y);
+				S47J::Set(Take,TEXT("y"),TakeFloor); S47J::Set(Take,TEXT("who"),TakeWho); S47J::Set(Take,TEXT("door"),TakeDoor);
+				S47J::Set(O,TEXT("takeFx"),Take);
+			}
+		}
 		const auto Bin=S->Station->YardBinView();
 		if(Bin.Present)
 		{

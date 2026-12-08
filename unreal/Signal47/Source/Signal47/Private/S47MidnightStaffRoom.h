@@ -92,6 +92,9 @@ namespace S47MidnightStaffRoom
 	inline constexpr double PunchSeconds = 1.60;
 	// The hands (every mode: the game's time; called from the reading hook and the Night Shift step) and the punch's motion
 	void StepClock(class US47Main* M);
+	// SIGNS-20261208: the game's time in hours as the hands show it (Night Shift's shift clock, 9:57 PM before the punch in; Freeform's
+	// world clock; else ten at night): the shop's neon clock keeps the same time
+	double GameClockHours(class US47Main* M);
 	void StartPunch(bool bToIn);
 	const TArray<FName>& AnchorNames();
 	// The parts room's west wall with the window cut out: pieces (Z0, Z1, Bottom, Top), from the footing to the coping.
@@ -219,6 +222,8 @@ public:
 	// locker with the clerk inside (the clerk is out; the station strikes). OutYaw: where it faces while busy (degrees, web x/z).
 	enum class EHunter : uint8 { None, Busy, Found };
 	EHunter StepHunter(double Dt, const FVector2D& Hunter, double SinceSeen, const FVector2D& SeenAt, double& OutYaw);
+	// TAKE-FX: the hunter stands at the clerk's locker listening (it chose not to try the door; it moves on when the listen is over)
+	bool HunterListening() const { return bActive && bInLocker && HunterPhase == 1; }
 	void HuntEnds();
 #if !UE_BUILD_SHIPPING
 	TOptional<double> TryRollForTest;
