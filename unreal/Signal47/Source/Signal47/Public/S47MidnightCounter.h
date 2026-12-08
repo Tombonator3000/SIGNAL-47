@@ -169,6 +169,10 @@ public:
 	bool AskFromFile(int32 FileAccount, ES47MidnightAction Field);
 	const FString& FileQuestion() const { return QuestionOnFile; }
 	int32 InterviewPhoto() const { return bAtCounter ? ShownPhoto : INDEX_NONE; }
+	// LOCALS40 (s47.caliche.Locals40): locals the clerk turned away tonight (account numbers), for the turned-away memory at signing.
+	TArray<FString> TurnedAwayLocals() const;
+	// LOCALS40: tonight's roster draws from the forty (the switch as it stood when the night began).
+	bool FortyTonight() const { return bForty; }
 	bool IsCurrentStatementKept() const { return HasStatementToKeep() && PendingStatement == RetainedStatement(); }
 	bool KeepStatement();
 	const FString& RetainedStatement() const;
@@ -200,6 +204,7 @@ private:
 		bool bPaperPermit = false;
 		bool bImpatient = false, bExtraPutBack = false;
 		bool bWalkedOut = false; // S5 Restless
+		uint8 Wrong = 0; // LOCALS40: S47MidnightLocals40::EWrong, the part a clothes-tell copy gets wrong
 		ES47MapPacket Packet = ES47MapPacket::None;
 		bool bPacketHeld = false;
 		FString InterviewCarbon;
@@ -232,4 +237,11 @@ private:
 	FString PatienceCue;
 	int32 PutBackRows = 0;
 	int8 PatienceOverride = -1; // Self test only: -1 follows s47.caliche.LocalPatience.
+	// LOCALS40
+	bool bForty = false;
+	FString FiledClothesText(int32 Index) const;
+	FString FiledFaceText(int32 Index) const;
+	FString SeenClothes() const;
+	FString SeenFace() const;
+	bool RemembersRefusal() const;
 };
