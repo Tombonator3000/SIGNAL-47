@@ -1108,11 +1108,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// keeps the d312 shop of three grocery rows; only its own route turns it on. Set before the shift is built.
 		if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(WholeShopProof || EasyUseProof ? 1 : 0);
 		// PLAY-1208 (Tom after d319): the forgiving doors and boxes, the walkable pump island, the mop water, the eyes on the head, the
-		// lamp bodies, the clean first night for cars, the tow fee, the carried bodies and the recorded car sounds change what the routes
+		// clean first night for cars, the tow fee, the carried bodies and the recorded car sounds change what the routes
 		// written before them measured (door stands, prompts, paths, mop time, the till); they hold them at 0, their own routes and
 		// night-all (as the game ships) at 1.
 		for(const TCHAR* Play1208:{TEXT("s47.caliche.EasyUse"),TEXT("s47.caliche.IslandWalk"),TEXT("s47.caliche.MopWater"),TEXT("s47.caliche.EyesOnHead"),
-			TEXT("s47.caliche.LampBodies"),TEXT("s47.caliche.CleanFirstNight"),TEXT("s47.caliche.TowFee"),TEXT("s47.caliche.CarryBodies"),TEXT("s47.caliche.RealCarSounds")})
+			TEXT("s47.caliche.CleanFirstNight"),TEXT("s47.caliche.TowFee"),TEXT("s47.caliche.CarryBodies"),TEXT("s47.caliche.RealCarSounds")})
 		{
 			// -S47MidnightPlay1208=CarryBodies,TowFee,...: an older route run again with those switches on (gore-carry, traffic-1208)
 			FString On1208; FParse::Value(FCommandLine::Get(),TEXT("S47MidnightPlay1208="),On1208,false);

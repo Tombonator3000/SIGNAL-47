@@ -4501,7 +4501,6 @@ void FS47MidnightStation::Start()
 	S47GasBayDoor::SetOpen(true,true);
 	S.Backrooms.Start(M);
 	S47MidnightIsland::Start(M); // PLAY-1208 (s47.caliche.IslandWalk): over the pump island between the pumps
-	S.StoreLook.FitBodies(M); // PLAY-1208 (s47.caliche.LampBodies): the emergency lenses' boxes and rods, once the back rooms' ceilings stand
 	M->Player->Place(Marks[0].Stand.X,Marks[0].Stand.Z,0);
 	S.Carton=S.Prop(TEXT("/Game/Licensed/CosmosShop/Hospital/Meshes/SM_CardboardBox03"), {Marks[1].Aim.X,ShopFloor,Marks[1].Aim.Z},{43,37,39});
 	if (S.Carton.IsValid()) S.CartonHome=S.Carton->GetComponentTransform();
