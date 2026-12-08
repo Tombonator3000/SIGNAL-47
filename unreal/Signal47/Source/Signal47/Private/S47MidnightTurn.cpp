@@ -124,7 +124,7 @@ S47MidnightTurn::EForm S47MidnightTurn::FormFor(int32 Role, int32 Night, int32 S
 	{
 	case 0: return bMustRun ? EForm::PaleOne : EForm::Pascagoula; // attendant: claws at the counter and the bin, never hunting
 	case 1: return EForm::Nordic;                                  // deputy: stands too still
-	case 4: return Account % 3 == 0 ? EForm::Roswell : EForm::TallOne; // patron: by the account's seed, the small one under the counter
+	case 4: return Account % 3 == 0 && !bMustRun ? EForm::Roswell : EForm::TallOne; // patron: by the account's seed, the small one (not a hunter: the station's hunter stands on an idle it has not got)
 	case 2:
 	case 6: return EForm::TallOne;                                 // earl, souvenir man
 	default: return Night >= CosmicNight ? EForm::Cosmic : EForm::PaleOne; // nora, radio woman, waitress
@@ -221,7 +221,7 @@ void S47MidnightTurn::SelfTest(TFunctionRef<void(bool, const FString&)> Check)
 			for (int32 N = 1; N <= 16; ++N)
 			{
 				if (N < FirstNight) Early &= FormFor(Role, N, Seed) == EForm::PaleOne && FormFor(Role, N, Seed, true) == EForm::PaleOne;
-				Runs &= Rigged(FormFor(Role, N, Seed, true));
+				Runs &= Rigged(FormFor(Role, N, Seed, true)) && FormFor(Role, N, Seed, true) != EForm::Roswell;
 				Runs &= FormFor(Role, N, Seed) == FormFor(Role, N, Seed);
 			}
 	for (int32 F = 0; F < FormCount; ++F)
@@ -289,7 +289,7 @@ void FS47MidnightTurn::Bind(FContext In) { Ctx = MoveTemp(In); }
 
 void FS47MidnightTurn::Clear()
 {
-	if (!bLitShown && Ctx.Power) Ctx.Power(true);
+	if (!bLitShown && Site != S47MidnightTurn::ESite::Bin && Ctx.Power) Ctx.Power(true);
 	bLitShown = true;
 	if (Camera) Camera->Stop();
 	Camera.Reset();
