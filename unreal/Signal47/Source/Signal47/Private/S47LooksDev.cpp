@@ -111,6 +111,26 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
   const bool bOn = S47CalicheLift::Toggle();
   Tell(true, bOn ? TEXT("Gas station models: the modelled objects where they are imported.") : TEXT("Gas station models: as d312."), 4);
  });
+ // MODEL-LIFT wave 2 (8 Dec): the four new objects' own switches beside the master (each times s47.look.GasModels; live; nothing saved)
+ {
+  struct FGasModel { const TCHAR* Label; const TCHAR* Title; const TCHAR* Note; S47CalicheLift::EObject Object; const TCHAR* On; const TCHAR* Off; };
+  static const FGasModel GasModels[] = {
+   { TEXT("Gas models canopy"), TEXT("Gas station canopy model: on / off"), TEXT("the modelled canopy (deck, fascia and sign boxes, columns, fixtures, lenses on the canopy tubes' own glow), or the station's own canopy (s47.look.GasModels.Canopy 1/0; on the stripped station only); nothing saved"),
+     S47CalicheLift::EObject::Canopy, TEXT("Gas station canopy: modelled."), TEXT("Gas station canopy: the station's own.") },
+   { TEXT("Gas models doors"), TEXT("Gas station door models: on / off"), TEXT("the modelled front door and frame and the seven back-room doors (the blocks, hinges, prompts and brace unchanged), or the old door and the cube doors (s47.look.GasModels.Doors 1/0); nothing saved"),
+     S47CalicheLift::EObject::Doors, TEXT("Gas station doors: modelled."), TEXT("Gas station doors: the old door and the cubes.") },
+   { TEXT("Gas models goods"), TEXT("Gas station goods: on / off"), TEXT("the stocked sections' real counts as modelled units on the modelled caps and cooler shelf, the section cartons modelled, or the baked goods and today's packages (s47.look.GasModels.Goods 1/0; with .Gondola and .Cooler on); nothing saved"),
+     S47CalicheLift::EObject::Goods, TEXT("Gas station goods: the counts as units on the shelves."), TEXT("Gas station goods: the baked goods as before.") },
+   { TEXT("Gas models pumps"), TEXT("Gas station pump island: on / off"), TEXT("the modelled pump island, dispensers (the second DIESEL), hoses, nozzles and kit, or the station's own (s47.look.GasModels.Pumps 1/0; the REGULAR pump not beside Freeform's own); nothing saved"),
+     S47CalicheLift::EObject::Pumps, TEXT("Gas station pumps: modelled."), TEXT("Gas station pumps: the station's own.") },
+  };
+  for (const FGasModel& G : GasModels)
+   E.AddFreeform(G.Label, G.Title, G.Note, [this, &G]
+   {
+    const bool bOn = S47CalicheLift::ToggleObject(G.Object);
+    Tell(true, bOn ? G.On : G.Off, 4);
+   });
+ }
  E.AddFreeform(TEXT("Gas window"), TEXT("Gas station night window: on / off"), TEXT("at night the shop's window and door glass faintly reflect the tubes and shelves over the dark forecourt, or plain dark glass as before (s47.look.GasPhoto.Window 1/0, under s47.look.GasPhoto; off by day and at a power cut); nothing saved"), [this]
  {
   const bool bOn = S47StationWindow::Toggle();

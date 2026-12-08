@@ -87,6 +87,10 @@ private:
 	TWeakObjectPtr<UPointLightComponent> ReceivingLamp;
 	bool HasPower=true;
 	TWeakObjectPtr<UStaticMeshComponent> Leaves[DoorCount], Grips[DoorCount];
+	// MODEL-LIFT wave 2 (s47.look.GasModels.Doors): each door's modelled leaf (turned by DoorState with the cube) and the cubes it stands in
+	// for besides the leaf and grip (the two Galv jambs, and the brown liners at doors 3, 4 and 6)
+	TWeakObjectPtr<UStaticMeshComponent> LiftLeaves[DoorCount];
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> DoorCubes[DoorCount];
 	TWeakObjectPtr<UStaticMeshComponent> Fixtures[4], Water[4];
 	double FlowTime[4]={};
 	int32 MirroredWater=0, OpenDoors=0;
