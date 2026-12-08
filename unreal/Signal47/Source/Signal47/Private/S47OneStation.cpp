@@ -17,6 +17,7 @@
 #include "S47Main.h"
 #include "S47MidnightLink.h"
 #include "S47MidnightStation.h"
+#include "S47Obj.h"
 #include "S47Props.h"
 #include "S47StationInsects.h"
 #include "S47Three.h"
@@ -86,11 +87,19 @@ namespace S47OneStationLocal
 		TWeakObjectPtr<AS47Web> Web;
 		int8 Vis = -1;
 	};
+	// .RegularPump 0 outside Freeform: Tom's Tripo pump on the trimmed station, as Freeform stands it (S47FreeformWorld::InstallPumpModel)
+	struct FPump
+	{
+		TWeakObjectPtr<UStaticMeshComponent> Station, Model;
+		TWeakObjectPtr<UStaticMesh> Was, Trim;
+		TArray<TWeakObjectPtr<UMaterialInterface>> WasMats;
+	};
 	struct FState
 	{
 		FFixtures Fix;
 		FCheck Chk;
 		FRack Rack;
+		FPump Pump;
 	};
 	FState& State() { static FState S; return S; }
 
@@ -224,6 +233,81 @@ namespace S47OneStationLocal
 		if (R.Vis != int8(bVis)) { R.Vis = int8(bVis); for (const TWeakObjectPtr<USceneComponent>& P : R.Parts) if (USceneComponent* C = P.Get()) C->SetVisibility(bVis); }
 	}
 }
+
+namespace S47OneStationLocal
+{
+	const TCHAR* TrimPath = TEXT("/Game/Licensed/TripoPump/Station/SM_CalicheStation_NoRegularPump.SM_CalicheStation_NoRegularPump");
+	const TCHAR* TripoPath = TEXT("/Game/Licensed/TripoPump/caliche_regular_pump/SM_Tripo_CalicheRegularPump.SM_Tripo_CalicheRegularPump");
+	const TCHAR* PlainStation = TEXT("gas_station_Station");
+
+	void TakeTripo(FPump& P, const TCHAR* Why)
+	{
+		UStaticMeshComponent* St = P.Station.Get();
+		// only while the station still wears our trim (the back rooms put it back when they close): else wait for it
+		if (St && P.Trim.IsValid() && St->GetStaticMesh() != P.Trim.Get()) return;
+		if (St && P.Was.IsValid())
+		{
+			St->SetStaticMesh(P.Was.Get());
+			for (int32 I = 0; I < P.WasMats.Num(); ++I) St->SetMaterial(I, P.WasMats[I].Get());
+		}
+		if (UStaticMeshComponent* C = P.Model.Get()) C->DestroyComponent();
+		const bool bHad = P.Station.IsValid() || P.Model.IsValid();
+		P = FPump();
+		if (bHad) UE_LOG(LogS47OneStation, Display, TEXT("S47: one station: the Tripo REGULAR pump taken away, the station's own back: %s"), Why);
+	}
+	// the plain station only (a station the back rooms hold is theirs until they close)
+	void StandTripo(US47Main* M)
+	{
+		FPump& P = State().Pump;
+		AS47Web* W = M ? M->Web.Get() : nullptr;
+		UStaticMeshComponent* St = AS47Props::PlacedMesh(StationId);
+		if (!W || !St || P.Model.IsValid() || !St->GetStaticMesh() || St->GetStaticMesh()->GetName() != PlainStation) return;
+		UStaticMesh* Trim = LoadObject<UStaticMesh>(nullptr, TrimPath);
+		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TripoPath);
+		if (!Trim || !Mesh) return;
+		UStaticMesh* Was = St->GetStaticMesh();
+		TArray<int32> Mapping;
+		for (const FStaticMaterial& Slot : Trim->GetStaticMaterials())
+		{
+			const int32 Source = Was->GetMaterialIndex(Slot.MaterialSlotName);
+			if (Source == INDEX_NONE) return;
+			Mapping.Add(Source);
+		}
+		P = FPump();
+		P.Station = St; P.Was = Was; P.Trim = Trim;
+		for (int32 I = 0; I < St->GetNumMaterials(); ++I) P.WasMats.Emplace(St->GetMaterial(I));
+		TArray<UMaterialInterface*> Mats;
+		for (const int32 Source : Mapping) Mats.Add(St->GetMaterial(Source));
+		St->SetStaticMesh(Trim);
+		for (int32 I = 0; I < Mats.Num(); ++I) St->SetMaterial(I, Mats[I]);
+		// as Freeform places it: on the island's REGULAR anchor (the pumps' proxy), 0.8 of its width, its front turned to +x
+		const FS47Obj Proxy = W->Obj(TEXT("world.town.proxies.pumps"));
+		const FVector Point = Proxy ? Proxy.WorldPosition() + FVector(0, .75, -2.6) : FVector(7989.75, 6.136, 2052.4);
+		const FVector Base = Point - FVector(0, 1.59, 0);
+		const FBoxSphereBounds B = Mesh->GetBounds();
+		constexpr double K = .8;
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W);
+		W->AddInstanceComponent(C);
+		C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(W->GetRootComponent()); C->SetStaticMesh(Mesh);
+		C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore); C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		C->RegisterComponent();
+		const FRotator Rot(0, 90, 0);
+		C->SetWorldScale3D(FVector(K)); C->SetWorldRotation(Rot);
+		C->SetWorldLocation(S47Three::ToUE(Base) - Rot.RotateVector(FVector(B.Origin.X, B.Origin.Y, B.Origin.Z - B.BoxExtent.Z) * K));
+		P.Model = C;
+		UE_LOG(LogS47OneStation, Display, TEXT("S47: one station: Tom's Tripo REGULAR pump in %s on SM_CalicheStation_NoRegularPump (s47.look.GasModels.RegularPump 0)"), *S47OneStation::ModeName(M));
+	}
+	void StepPump(US47Main* M)
+	{
+		FPump& P = State().Pump;
+		if (P.Station.IsValid() && P.Station->GetWorld() != (M->Web ? M->Web->GetWorld() : nullptr)) P = FPump();
+		const bool bWant = !M->IsFreeform() && S47OneStation::TripoFor(S47OneStation::RegularPump(), false);
+		if (!bWant) { if (P.Model.IsValid()) TakeTripo(P, M->IsFreeform() ? TEXT("Freeform stands its own") : TEXT("s47.look.GasModels.RegularPump 1")); return; }
+		if (InTown(M->Web.Get())) StandTripo(M);
+		// the model follows the station's visibility (the web's areas)
+		if (UStaticMeshComponent* C = P.Model.Get()) if (const UStaticMeshComponent* St = P.Station.Get(); St && C->GetVisibleFlag() != St->IsVisible()) C->SetVisibility(St->IsVisible());
+	}
+}
 namespace SOS = S47OneStationLocal;
 
 bool S47OneStation::On() { return SOS::CvOne.GetValueOnGameThread() != 0; }
@@ -255,6 +339,9 @@ bool S47OneStation::SelfTest(TArray<FString>& Lines)
 	Check(bGate, TEXT("the look layer's gate: every mode at 1 (Dead Air, the title's town), Freeform or the Night Shift at 0 as before"));
 	Check(InsectsFor(true, false, false) && InsectsFor(false, true, true) && !InsectsFor(false, true, false) && !InsectsFor(false, false, true),
 		TEXT("the canopy's moths: every mode at 1, Freeform's play only at 0 as before"));
+	// the REGULAR pump: master 0 each mode as before (Freeform the Tripo pump, the rest the modelled one); 1 the modelled pump, 0 the Tripo
+	Check(TripoFor(-1, true) && !TripoFor(-1, false) && !TripoFor(1, true) && !TripoFor(1, false) && TripoFor(0, true) && TripoFor(0, false),
+		TEXT("the REGULAR pump: one model in every mode (s47.look.GasModels.RegularPump 1 the modelled, 0 the Tripo); the master 0 as before"));
 	// the rear yard: every moved piece's walk box outside the back rooms (west of their rear wall) and south of the receiving landing,
 	// none on another; the table's old spots were inside the rooms (why they move)
 	bool bRear = true;
@@ -302,6 +389,8 @@ void S47OneStation::BeforeRooms(US47Main* M, bool bNightShift)
 {
 	if (!M) return;
 	if (bNightShift) SOS::Release(SOS::State().Fix, TEXT("the Night Shift opens"));
+	// the REGULAR pump's choice on the plain station before the rooms open it (they pick their own _NoRegularPump mesh from it)
+	if (!M->IsFreeform() && TripoFor(RegularPump(), false)) SOS::StandTripo(M);
 }
 
 bool S47OneStation::Check(US47Main* M, const FString& Mode, TArray<FString>& Parts, TArray<FString>& Missing)
@@ -349,6 +438,7 @@ void S47OneStation::Step(US47Main* M)
 	UStaticMeshComponent* Station = AS47Props::PlacedMesh(SOS::StationId);
 	SOS::StepFixtures(M, Station);
 	SOS::StepRack(M, Station);
+	SOS::StepPump(M);
 	// the town's FAB pieces (the bay's tyres and drums, the rear yard's bin and drums: D12) in every mode, not only Freeform's (which steps them itself)
 	if (!M->IsFreeform() && Wants(EPart::Gate)) S47FabFactory::ReconcileTown(M, true);
 #if !UE_BUILD_SHIPPING
@@ -377,3 +467,15 @@ bool S47OneStation::RearSpot(const TCHAR* Id, double& X, double& Z)
 }
 
 double S47OneStation::ShelfShiftX() { return Wants(EPart::Shelf) ? ShelfMoveX : 0.0; }
+
+int32 S47OneStation::RegularPump() { return On() ? (SOS::CvRegular.GetValueOnGameThread() != 0 ? 1 : 0) : -1; }
+
+bool S47OneStation::TripoFor(int32 Choice, bool bFreeform) { return Choice < 0 ? bFreeform : Choice == 0; }
+
+bool S47OneStation::FreeformTripo() { return TripoFor(RegularPump(), true); }
+
+void S47OneStation::BeforeFreeformPump(US47Main* M)
+{
+	(void)M;
+	SOS::TakeTripo(SOS::State().Pump, TEXT("Freeform trims the station itself"));
+}

@@ -568,6 +568,7 @@ bool FS47FreeformWorld::InstallPumpModel(int32 RoadParent)
 {
  if(!M||!M->Web||RoadParent<0)return false;
  if(TripoPumpLoaded())return true;
+ S47OneStation::BeforeFreeformPump(M); // ONE-STATION: a station another mode trimmed is given back before Freeform keeps it as its own
  auto* Trim=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Licensed/TripoPump/Station/SM_CalicheStation_NoRegularPump.SM_CalicheStation_NoRegularPump"));
  auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Licensed/TripoPump/caliche_regular_pump/SM_Tripo_CalicheRegularPump.SM_Tripo_CalicheRegularPump"));
  if(!Trim||!Mesh)return false;
@@ -981,7 +982,9 @@ bool FS47FreeformWorld::Build()
  // DIESEL body stays authored and is deliberately incompatible with the Jeep.
  if(M->Web->Obj(TEXT("world.town.proxies.pumps")))
  {
-  const bool NewPump=InstallPumpModel(Road);
+  // ONE-STATION-20261208 (s47.look.GasModels.RegularPump 1, the default): the modelled REGULAR pump as in every mode; its meter plates on the
+  // pump's own windows as before the Tripo pump. 0, or s47.look.OneStation 0: Tom's Tripo pump, as before
+  const bool NewPump=S47OneStation::FreeformTripo()&&InstallPumpModel(Road);
   const FVector At=PumpPoint()+FVector(0,NewPump?-.10:0,0);const double Face=NewPump?.27:.348,Height=NewPump?.18:.50,Width=NewPump?.26:.55;
   const FVector Left=At+FVector(Face,0,NewPump?-.19:0),Right=At+FVector(NewPump?Face:-Face,0,NewPump?.19:0);
   Box(TEXT("FreeformRegularMeterEast"),Left,FVector(.012,Height,Width),0x202821,Road,TEXT("ff:pump"));
