@@ -20,6 +20,7 @@
 #include "S47StationShelves.h"
 #include "S47StationWindow.h"
 #include "S47CalicheLift.h"
+#include "S47MidnightDressing.h"
 #include "S47StationSeam.h"
 #include "S47Station01Fix.h"
 #include "S47Geo.h"
@@ -131,6 +132,17 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
     Tell(true, bOn ? G.On : G.Off, 4);
    });
  }
+ // BACKROOMS-3A (8 Dec): the Night Shift's back rooms and emergency lights (each times s47.look.GasModels; live; nothing saved)
+ E.AddFreeform(TEXT("Gas models backrooms"), TEXT("Gas station back rooms: on / off"), TEXT("Night Shift: the back rooms' light as downward tube sources at the shop's density, the modelled tube fixtures, real shelving, extinguishers, cartons and the rest, the tiled walls and floors, the cleaner fridge, or d319's rooms (s47.look.GasModels.Backroom 1/0; s47.look.BackroomLumens trims the light); nothing saved"), [this]
+ {
+  const bool bOn = S47MidnightDressing::Toggle(S47MidnightDressing::EPart::Backroom);
+  Tell(true, bOn ? TEXT("Gas station back rooms: dressed and lit as the shop.") : TEXT("Gas station back rooms: as d319."), 4);
+ });
+ E.AddFreeform(TEXT("Gas models emergency"), TEXT("Gas station emergency lights: on / off"), TEXT("Night Shift: the five battery emergency lights as wall units with heads, lenses, charge lamp and conduit, or the red cubes of d319 (s47.look.GasModels.Emergency 1/0; the same red cones at a power cut); nothing saved"), [this]
+ {
+  const bool bOn = S47MidnightDressing::Toggle(S47MidnightDressing::EPart::Emergency);
+  Tell(true, bOn ? TEXT("Gas station emergency lights: wall units.") : TEXT("Gas station emergency lights: the red cubes as d319."), 4);
+ });
  E.AddFreeform(TEXT("Gas window"), TEXT("Gas station night window: on / off"), TEXT("at night the shop's window and door glass faintly reflect the tubes and shelves over the dark forecourt, or plain dark glass as before (s47.look.GasPhoto.Window 1/0, under s47.look.GasPhoto; off by day and at a power cut); nothing saved"), [this]
  {
   const bool bOn = S47StationWindow::Toggle();
