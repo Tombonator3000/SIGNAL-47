@@ -128,6 +128,7 @@ public:
 	void ProbeInjuryForTest();
 	void ProbeTallClerkForTest(bool Provoke);
 	void ProbeTurnForTest(); // S1 TrueForm: -S47MidnightTransformTest
+	void ProbeGlimpseForTest(); // S6 Glimpses: -S47MidnightGlimpseTest (S47MidnightGlimpse::ProbeForTest)
 	void ProbeBraceForTest();
 	void ProbeBackroomHuntForTest(double Dt);
 	void ProbeHideForTest(double Dt,bool bLatch); // s47.caliche.HideRooms routes (8 Dec)
@@ -174,8 +175,8 @@ public:
 	FString TrafficAuditNote() const;
 #if !UE_BUILD_SHIPPING
 	void TrafficForTest(int32& Parked, int32& DroveOff, int32& LeftStanding, int32& Sweeps, int32& Dark, int32& Passed, int32& LotFull, bool& bQuiet) const;
-	// D320 night-all route: cars parked, restless bells and shelf takes, S1 turns begun, S2 blood patches left (clusters).
-	void NightAllForTest(int32& Parked, int32& Bells, int32& Takes, int32& Turns, int32& Patches) const;
+	// D320 night-all route: cars parked, restless bells and shelf takes, S1 turns begun, S2 blood patches left (clusters); D321 S6 glimpses shown.
+	void NightAllForTest(int32& Parked, int32& Bells, int32& Takes, int32& Turns, int32& Patches, int32& Glimpses) const;
 #endif
 	void StartShiftEvents(int32 Seed, int32 Night);
 	bool OrderGroceries(int32 Price);

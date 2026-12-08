@@ -94,6 +94,13 @@ public:
 	// customer is still on the road or getting out (not yet at the till). Either holds the restless waiting clock.
 	bool ClerkHoldsCar() const;
 	bool DriverOnTheWay() const;
+	// D321 (with S6 Glimpses): a customer's car standing at a pump that is not about to pull away (its driver in the shop, or left
+	// standing): its middle and the pump (1 road side, 2 shop side). A standing car is offered first.
+	bool ParkedAtPump(FVector2D& OutMiddle,int32& OutPump) const;
+	// A car is driving on the forecourt (in or out).
+	bool ForecourtMoving() const;
+	// Called once per lit car out on the road, from its place along its heading (S6: the road glimpse walks through the beam).
+	TFunction<void(const FVector2D&,const FVector2D&)> OnHeadlights;
 	// Review 8 Dec: a traffic car's body (moving or parked) is in this stretch of a pump lane: the fleet car waits for it.
 	bool InLane(double LaneX,double Z0,double Z1) const;
 

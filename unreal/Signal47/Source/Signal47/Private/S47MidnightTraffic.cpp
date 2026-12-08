@@ -478,6 +478,7 @@ public:
 	int32 Horns=0, AxlesRung=0;
 	FVector2D At=FVector2D::ZeroVector, Facing=FVector2D(1,0);
 	bool bLightsOn=false, bSwept=false, bDarkSaid=false, bShadows=false, bTold=false, bClerkBlocks=false;
+	bool bBeamOffered=false; // D321: the beam on the road was offered to S6 once
 	bool bNoDriver=false; // D320: the hunt began before its driver got out (HuntBegins): nobody gets out, the car stays
 	TWeakObjectPtr<USceneComponent> Root;
 	TArray<TWeakObjectPtr<USceneComponent>> Parts;
@@ -1160,6 +1161,13 @@ void FS47MidnightTraffic::Step(double Dt,const FFrame& Frame)
 		case ECarState::Done:
 			break;
 		}
+		// D321 (S6 Glimpses): a lit car out on the road, well before the forecourt, lights the road ahead once.
+		if(OnHeadlights && !Car.bBeamOffered && Car.bLightsOn && (Car.State==ECarState::Arriving || Car.State==ECarState::Passing)
+			&& Car.Along>10. && (Car.Path.Enter<0. || Car.Along<Car.Path.Enter-40.))
+		{
+			Car.bBeamOffered=true;
+			OnHeadlights(Car.At,Car.Facing);
+		}
 	}
 	Prune();
 }
@@ -1246,6 +1254,27 @@ bool FS47MidnightTraffic::DriverOnTheWay() const
 	if(Next.IsSet() || Handed!=INDEX_NONE) return true;
 	for(const auto& Car:Cars)
 		if(Car && !Car->bPassing && !Car->bNoDriver && (Car->State==ECarState::Queued || Car->State==ECarState::Arriving || Car->State==ECarState::Parked)) return true;
+	return false;
+}
+bool FS47MidnightTraffic::ParkedAtPump(FVector2D& OutMiddle,int32& OutPump) const
+{
+	const FS47MidnightTrafficCar* Pick=nullptr;
+	for(const auto& Car:Cars)
+	{
+		if(!Car || Car->bPassing || Car->bOnFoot || !Car->Root.IsValid() || Car->Bay==EBay::Windows) continue;
+		// Never one about to drive off: a local's car waits for its driver only while the driver is in the shop (Starting is gone).
+		const bool bStanding=Car->State==ECarState::Standing || (Car->State==ECarState::Parked && Car->bNoDriver);
+		const bool bWaiting=Car->State==ECarState::Waiting && (Car->bCopy || Car->Id==Current);
+		if(bStanding) { Pick=Car.Get(); break; }
+		if(bWaiting && !Pick) Pick=Car.Get();
+	}
+	if(!Pick) return false;
+	OutMiddle=BaySpot(Pick->Bay); OutPump=Pick->Bay==EBay::Pump1 ? 1 : 2;
+	return true;
+}
+bool FS47MidnightTraffic::ForecourtMoving() const
+{
+	for(const auto& Car:Cars) if(Car && !Car->bPassing && Car->OnForecourt()) return true;
 	return false;
 }
 bool FS47MidnightTraffic::Quiet() const

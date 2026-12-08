@@ -61,6 +61,9 @@ namespace S47MidnightTurn
 	bool TwistPose(const TArray<int32>& Parents, const TArray<FName>& Names, TArray<FTransform>& Local, double K, double Clock);
 	// Tonight's hunter body if a turn chose one (full object paths); false: the station's own Pale One.
 	bool HunterBody(FString& Skin, FString& Clips);
+	// S6 Glimpses (S47MidnightGlimpse): a creature seen tonight names the hunter, unless a turn already has. False: the switch off,
+	// a hunter already chosen, or a form that cannot hunt.
+	bool PinHunter(EForm Form);
 	void SelfTest(TFunctionRef<void(bool, const FString&)> Check);
 
 	// S2 (S47MidnightGore) call point: the moment the body splits; sprays through S47MidnightGore::Burst (nothing with s47.caliche.Gore 0).

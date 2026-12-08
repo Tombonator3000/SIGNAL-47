@@ -214,6 +214,21 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			return;
 		}
 	}
+	// S6 Glimpses (-S47MidnightGlimpseTest, nights 1, 4, 6, 9; -S47MidnightGlimpseKind=<id>): from the first driver at the till the probe
+	// forces the night's glimpse, looks at it as the clerk would, and starts the hunt where it was seen.
+	static const bool GlimpseProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightGlimpseTest"));
+	static bool bGlimpseProbe=false;
+	if(GlimpseProof && Entered && M->Midnight && M->Midnight->Station)
+	{
+		if(!bGlimpseProbe && M->Midnight->Station->AtCounter()) bGlimpseProbe=true;
+		if(bGlimpseProbe)
+		{
+			LastProgress=Now;
+			if(M->UI->Modal()) M->UI->Close();
+			M->Midnight->Station->ProbeGlimpseForTest();
+			return;
+		}
+	}
 	if(Entered && M->Midnight && M->Midnight->Counter->Completed()>0 && FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTallClerkTest")))
 	{
 		const auto Shift=M->Midnight;
@@ -1069,16 +1084,20 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(IConsoleVariable* Blood=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Gore"))) Blood->Set(GoreProof || GoreOn ? 1 : 0);
 		// S1 TrueForm (s47.caliche.TrueForm) turns refused copies from night 5 and walks the hunt in at the door; the routes written before
 		// it were measured on D317's walk-out and pavement hunter, so only its own route keeps it on. Set before the shift is built.
-		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.TrueForm"))) Switch->Set(TransformProof ? 1 : 0);
+		// S6 Glimpses' routes also keep TrueForm on (the glimpse names the hunter).
+		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.TrueForm"))) Switch->Set(TransformProof || GlimpseProof ? 1 : 0);
 		// S4 TRAFFIC (s47.caliche.Traffic): customers arriving by car change every route's timing; only its own route keeps it on.
 		if(IConsoleVariable* Cars=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Traffic"))) Cars->Set(TrafficProof ? 1 : 0);
 		// S5 Restless (s47.caliche.Restless) lets waiting customers act; every route written before it expects them to wait, so only its
 		// own route keeps it on, and that route also stocks the whole shop so a take leaves a hole on a section.
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Restless"))) Switch->Set(RestlessProof ? 1 : 0);
 		if(RestlessProof) { if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(1); }
+		// S6 Glimpses (s47.caliche.Glimpses) moves the hunt's start and puts figures on CAM 01 and outside; the routes written before it
+		// hold it at 0, its own routes (with TrueForm on, so the glimpse names the hunter) at 1.
+		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Glimpses"))) Switch->Set(GlimpseProof ? 1 : 0);
 		// D320 night-all: everything on, as the game ships it.
 		if(NightAllProof)
-			for(const TCHAR* On:{TEXT("s47.caliche.TrueForm"),TEXT("s47.caliche.Gore"),TEXT("s47.caliche.Traffic"),TEXT("s47.caliche.Restless"),TEXT("s47.caliche.WholeShop")})
+			for(const TCHAR* On:{TEXT("s47.caliche.TrueForm"),TEXT("s47.caliche.Gore"),TEXT("s47.caliche.Traffic"),TEXT("s47.caliche.Restless"),TEXT("s47.caliche.WholeShop"),TEXT("s47.caliche.Glimpses")})
 				if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(On)) Switch->Set(1);
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
 		if(YardRound && (M->Midnight->Night!=3 || M->Midnight->Seed!=47)) { Fail(TEXT("Refuse round requires night three, seed 47")); return; }
@@ -1114,6 +1133,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(TransformProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47)) { Fail(TEXT("Transform route requires night five, seed 47")); return; }
 		if(RestlessProof && (M->Midnight->Night!=2 || M->Midnight->Seed!=47)) { Fail(TEXT("Restless route requires night two, seed 47")); return; }
 		if(NightAllProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47)) { Fail(TEXT("Night-all route requires night five, seed 47")); return; } // D320
+		if(GlimpseProof && M->Midnight->Seed!=47) { Fail(TEXT("Glimpse routes require seed 47")); return; }
 		// G-13 (s47.caliche.ContractEnding): the roster route signs night 13 and expects overtime after it, so it holds the ending at 0.
 		// The ending routes run with the ending and the parts of the record it reads switched on.
 		if(Roster) { if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.ContractEnding"))) Switch->Set(0); }
@@ -1402,11 +1422,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	{
 		// D320 night-all: the night reached the closing sheet with all four round-3 switches on. The driver stays at the till between
 		// its own counter steps (it only acts with a customer AtCounter), so the restless clocks rarely run; the counts show what happened.
-		int32 Parked=0, Bells=0, Takes=0, Turns=0, Patches=0;
-		S->Station->NightAllForTest(Parked,Bells,Takes,Turns,Patches);
+		int32 Parked=0, Bells=0, Takes=0, Turns=0, Patches=0, Glimpses=0;
+		S->Station->NightAllForTest(Parked,Bells,Takes,Turns,Patches,Glimpses);
 		Shot(TEXT("night-all-sheet"));
-		Pass(FString::Printf(TEXT("S47 Midnight night-all PASS: night %d to the closing sheet (%s), %d tickets, %d cars parked, %d desk bells, %d shelf takes, %d turns, %d blood patches left, hunt %s"),
-			S->Night,S->bPassed ? TEXT("signed") : TEXT("not passed"),S->Counter->Completed(),Parked,Bells,Takes,Turns,Patches,S->Station->HuntActive() ? TEXT("running") : TEXT("over or none")));
+		Pass(FString::Printf(TEXT("S47 Midnight night-all PASS: night %d to the closing sheet (%s), %d tickets, %d cars parked, %d desk bells, %d shelf takes, %d turns, %d blood patches left, %d glimpses, hunt %s"),
+			S->Night,S->bPassed ? TEXT("signed") : TEXT("not passed"),S->Counter->Completed(),Parked,Bells,Takes,Turns,Patches,Glimpses,S->Station->HuntActive() ? TEXT("running") : TEXT("over or none")));
 		return;
 	}
 	if(TrafficProof && S->Stage==Stage::Close)
