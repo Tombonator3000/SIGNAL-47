@@ -27,7 +27,7 @@ ROUTES = {
     "order-wholesale": (5, ["OrderWholesaleTest"], "S47 Midnight wholesale PASS:"),
     "order-delivery": (5, ["OrderDeliveryTest"], "S47 Midnight order delivery PASS:"),
     "stock-count": (5, ["StockCountTest"], "S47 Midnight verified backroom: four counted, discrepancy corrected, wrong SKU rejected, 0 hand-placed packs sold, receiving $1.50."),
-    "rooms": (1, ["RoomsTest"], "S47 Midnight PASS: walked from till through workshop shutter"),
+    "rooms": (1, ["RoomsTest"], "S47 Midnight PASS: walked from till through workshop, parts room"),
     "backroom-hunt": (1, ["BackroomHuntTest"], "S47 Midnight PASS: backroom tracker saw clerk, entered stockroom and lost sight during north exit"),
     "fullwalk-goods": (1, ["FullWalkTest", "CardPixelTest", "PackageTest"], "S47 Midnight full walk PASS:"),
     "packaged-goods": (1, ["PackageTest"], "S47 Midnight PASS: printed shelf, individually selected products and same bag carried away on a $3.69 receipt"),
