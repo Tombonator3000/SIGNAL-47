@@ -2782,8 +2782,44 @@ struct FS47MidnightStation::FState
 		if(HunterStrideLeft<0.) HunterStrideLeft=HunterStride;
 		if(HunterFootfalls==0) UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hunter footfalls heard at %.2f,%.2f"),Alien.At.X,Alien.At.Y);
 		const double Floor=M->Player->GroundAt(Alien.At.X,Alien.At.Y,ShopFloor);
+		// s47.caliche.HideRooms: a placed sound behind a shut door is cut to 800 Hz and -8 dB (s47.audio.Obstruct); with the clerk in
+		// a washroom or the closet the stride is struck harder, so it still comes through the door about as loud as in the open (HideStepGain)
+		const bool bBehindDoor=HideActive() && FS47MidnightBackrooms::HideRoomAt(XZ(M->Player->Pos))!=INDEX_NONE;
 		M->Audio->Sfx(FString::Printf(TEXT("stepConcrete%d"),HunterFootfalls++%5),
-			FS47Sound{.Gain=.5f,.Rate=FMath::FRandRange(.74f,.82f),.At=FVector(Alien.At.X,Floor+.05,Alien.At.Y)});
+			FS47Sound{.Gain=bBehindDoor ? HideStepGain : .5f,.Rate=FMath::FRandRange(.74f,.82f),.At=FVector(Alien.At.X,Floor+.05,Alien.At.Y)});
+	}
+	// ---- s47.caliche.HideRooms with s47.caliche.Sounds (8 Dec): the hunter at a back door is heard at that door ----
+	// The base game's door-visit sounds (the recorded knock, else thudSoft; doorCreak0) placed in the doorway, so a clerk behind
+	// one door hears which door it is at, muffled by the walls between (s47.audio.Obstruct). With Sounds at 0 the HideRooms knock
+	// stays the single door_metal it was; the door's own door_metal (SetDoor) plays either way.
+	static constexpr float HideStepGain=.9f;
+	static FVector HideDoorSoundAt(int32 Door,double Up)
+	{
+		const FVector2D C=FS47MidnightBackrooms::DoorCentre(Door);
+		return FVector(C.X,ShopFloor+Up,C.Y);
+	}
+	void HideKnockSound(int32 Door,int32 Knock) const
+	{
+		if(!M->Audio) return;
+		const FVector At=HideDoorSoundAt(Door,1.1);
+		if(!FS47MidnightStation::SoundsOn())
+		{
+			M->Audio->Play(TEXT("door_metal"),.55f,S47Three::ToUE(At),float(.70+.07*Knock));
+			return;
+		}
+		const FString Rap=M->Audio->Recorded(TEXT("knock"),TEXT("thudSoft"));
+		const bool bWeight=Knock>=FS47MidnightHide::KnocksBeforeBreak;
+		for(int32 K=0;K<(bWeight ? 3 : 2);++K)
+			M->Audio->Sfx(Rap,FS47Sound{.Gain=bWeight ? .95f : .75f,.Rate=FMath::FRandRange(.90f,.98f),.At=HideDoorSoundAt(Door,1.25),.When=.26f*K});
+		// from the third knock it leans on the door: the latch rattles in its keeper
+		if(bWeight) M->Audio->Play(TEXT("door_metal"),.45f,S47Three::ToUE(At),float(.62+.04*Knock));
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide knock sound %d at %s"),Knock,*FS47MidnightBackrooms::DoorName(Door));
+	}
+	// the hunter opens a back door (or forces the latch): a slow creak in the doorway on top of the door's own sound
+	void HideDoorOpenSound(int32 Door) const
+	{
+		if(!FS47MidnightStation::SoundsOn() || !M->Audio) return;
+		M->Audio->Sfx(TEXT("doorCreak0"),FS47Sound{.Gain=.7f,.Rate=.6f,.At=HideDoorSoundAt(Door,1.0)});
 	}
 	void RemoveTag()
 	{
@@ -3803,7 +3839,7 @@ struct FS47MidnightStation::FState
 				if(FVector2D::Distance(Clerk,Centre)<1.6) Found(TEXT("held the door"));
 				EndHide(); return false;
 			}
-			++HideOpened;
+			++HideOpened; HideDoorOpenSound(Door);
 			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide opened %s"),*Name);
 			if(Inside) Say(TEXT("The handle turns. The door opens."));
 			if(LookIn) HidePhase=EHide::Look; else EndHide();
@@ -3828,12 +3864,12 @@ struct FS47MidnightStation::FState
 				// The clerk lifted the latch with it at the door: it does not walk away, it comes in (review 8 Dec).
 				const bool Opened=Backrooms.IsOpen(Door) || Backrooms.SetDoor(Door,true,Clerk,TOptional<FVector2D>());
 				UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide latch lifted at %s after %d knocks, open %d"),*Name,HideKnocks,Opened);
-				if(Opened) { HidePhase=EHide::Look; return false; }
+				if(Opened) { HideDoorOpenSound(Door); HidePhase=EHide::Look; return false; }
 				EndHide(); return false;
 			}
 			if((HideClock-=Dt)>0.) return true;
 			++HideKnocks; ++HideKnocksHeard; HideClock=FS47MidnightHide::KnockGap;
-			if(M->Audio) M->Audio->Play(TEXT("door_metal"),.55f,S47Three::ToUE(Centre.X,ShopFloor+1.1,Centre.Y),float(.70+.07*HideKnocks));
+			HideKnockSound(Door,HideKnocks);
 			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide knock %d at %s quiet=%d"),HideKnocks,*Name,Quiet);
 			if(HideKnocks==1) Say(TEXT("Knuckles on the washroom door. The latch rattles in its keeper."));
 			else if(HideKnocks==FS47MidnightHide::KnocksBeforeBreak) Say(TEXT("A weight leans on the door. The latch screws creak."));
@@ -3841,6 +3877,7 @@ struct FS47MidnightStation::FState
 			{
 				++HideBroken;
 				const bool Opened=Backrooms.BreakLatch(Door,Clerk);
+				if(Opened) HideDoorOpenSound(Door);
 				UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide latch broke at %s on knock %d, opened %d"),*Name,HideKnocks,Opened);
 				Say(Opened ? TEXT("The latch tears out of the frame. The door bangs open.") : TEXT("The latch tears out of the frame. The door shudders against you."));
 				if(Inside) Found(TEXT("forced the latch"));
