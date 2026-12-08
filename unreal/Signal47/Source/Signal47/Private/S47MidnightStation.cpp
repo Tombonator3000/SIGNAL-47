@@ -56,6 +56,7 @@
 #include "S47MidnightWatch.h"
 #include "S47MidnightCloserLook.h"
 #include "S47MidnightHide.h"
+#include "S47MidnightTurn.h" // S1 TrueForm
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MidnightStation, Log, All);
@@ -312,9 +313,10 @@ namespace S47MidnightYard
 		const TCHAR* Roles[]={TEXT("attendant"),TEXT("deputy"),TEXT("earl"),TEXT("nora"),TEXT("patron"),TEXT("radio_woman"),TEXT("souvenir_man"),TEXT("waitress")};
 		const FString Name=Roles[FMath::Clamp(Role,0,7)];
 		const FString Folder=Hunter?TEXT("/Game/Licensed/TripoNPC/Animated/"):TEXT("/Game/Licensed/TripoNPC/Rigged/");
-		const FString Prefix=Folder+(Hunter?FString(TEXT("A_PaleOne_")):TEXT("A_Tripo_")+Name+TEXT("_"));
+		FString Prefix=Folder+(Hunter?FString(TEXT("A_PaleOne_")):TEXT("A_Tripo_")+Name+TEXT("_"));
 		const FString MeshName=Hunter?FString(Crawler?TEXT("SK_Tripo_Pale"):TEXT("SK_Tripo_PaleOne")):TEXT("SK_Tripo_")+Name;
-		const FString Skin=Folder+MeshName+TEXT(".")+MeshName;
+		FString Skin=Folder+MeshName+TEXT(".")+MeshName;
+		if(Hunter && !Crawler) S47MidnightTurn::HunterBody(Skin,Prefix); // S1 TrueForm: tonight's turned form is the hunter (s47.caliche.TrueForm 0: unchanged)
 		if(auto* Mesh=LoadObject<USkeletalMesh>(nullptr,*Skin,nullptr,LOAD_NoWarn|LOAD_Quiet))
 		{
 			Fig.Root=Component<USceneComponent>(W);
@@ -1060,6 +1062,19 @@ struct FS47MidnightStation::FState
 	TWeakObjectPtr<UTextRenderComponent> SectionTags[FS47MidnightShelves::FacingCount];
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> SectionUnits[FS47MidnightShelves::FacingCount];
 	FS47MidnightStoreLook StoreLook;
+	// S1 TrueForm (S47MidnightTurn, s47.caliche.TrueForm): the turn and what it may touch in the shop; bound before each use.
+	FS47MidnightTurn Turn;
+	void BindTurn()
+	{
+		FS47MidnightTurn::FContext C;
+		C.M=M; C.Floor=ShopFloor; C.DoorOutside=DoorOutside; C.DoorInside=DoorInside; C.Pavement=Pavement; C.TubeSpot=DoubleSpot(); C.BinAim=AtBin(.42,.95,0);
+		C.Power=[this](bool bLit) { if(CircuitOut) return; StoreLook.SetPower(M,bLit); AS47Props::SetLitPower(TEXT("gasInsideTubes"),bLit); };
+		C.Strike=[this](int32 Hurt,const TCHAR* Touch) { Strike(Hurt,Touch); };
+		C.Say=[this](const FString& Said) { Say(Said); };
+		C.Path=[this](const FVector2D& A,const FVector2D& B) { return Path(A,B); };
+		C.HandsFree=[this] { return Hand==EHand::Empty; };
+		Turn.Bind(MoveTemp(C));
+	}
 	FS47MidnightFocus Focus;
 	TArray<TWeakObjectPtr<USceneComponent>> TillFixtures;
 	TWeakObjectPtr<UStaticMeshComponent> ScannerBeam, ScannerBeamLift; // (ScannerBeamLift: MODEL-LIFT A, follows the power as ScannerBeam does)
@@ -3900,6 +3915,7 @@ struct FS47MidnightStation::FState
 	void TearDown()
 	{
 		if(!On) return;
+		Turn.Clear(); // S1 TrueForm
 		Backrooms.Stop();
 		if(InVent) SetVent(false);
 		if(IsValid(M) && M->Web) M->Web->CollidersMutable(TEXT("road")).RemoveAll([](const FS47Rect& B){return B.Id==TEXT("midnight:shop-air-intake") || B.Id==TEXT("midnight:morning-ride");});
@@ -4198,6 +4214,16 @@ void FS47MidnightStation::Depart(ES47CheckoutDeparture Outcome)
 	}
 	S.CustomerPath=S.Path(S.Patron.At,Pavement);
 }
+// S1 TrueForm (S47MidnightTurn): the refused copy stays at the till and turns there; the queue waits while its form is inside.
+bool FS47MidnightStation::TurnAtTill(int32 Night,int32 Proven)
+{
+	auto& S=*State;
+	if(!S.On || S.Visitor!=EVisitor::Leaving || S.bCopyLeaving || S.Turn.Busy() || !S47MidnightTurn::TurnsAtTill(Night,Proven)) return false;
+	S.BindTurn();
+	S.CustomerPath.Reset(); S.ClearCarry(); S.Visitor=EVisitor::Away;
+	return S.Turn.Begin(S47MidnightTurn::TakeFigure(S.Patron),S.ShopperRole,Night,S.Punch,S47MidnightTurn::ESite::Till,Proven);
+}
+bool FS47MidnightStation::TurnHoldsQueue() const { return State->Turn.HoldsQueue(); }
 FS47MidnightStockTake FS47MidnightStation::ClosingStock() const
 {
 	const auto& S=*State;
@@ -4809,6 +4835,7 @@ FString FS47MidnightStation::EventsReport() const
 	else if(S.Binned) Entries.Add(TEXT("Closing cleanup: aisle clear. Outdoor trash run pending."));
 	if (S.AisleReturned) Entries.Add(TEXT("Door check: one cola returned to stock. No sale or shortage."));
 	else if (S.AisleLost) Entries.Add(FString::Printf(TEXT("Door check: one cola left unpaid. Stock shortage $%d.%02d."),AisleLossCents()/100,AisleLossCents()%100));
+	if(const FString Skin=S.Turn.ReportLine(); !Skin.IsEmpty()) Entries.Add(Skin); // S1 TrueForm
 	if(S.SawDouble) Entries.Add(S.DoubleContact ? TEXT("After the outage: the second uniform rushed me and made contact.")
 		: S.RousedDouble ? TEXT("After the outage: the second uniform rushed when I fired.")
 		: TEXT("After the outage: a tall clerk stood inside the entrance. No transaction."));
@@ -4970,7 +4997,7 @@ FString FS47MidnightStation::HeldItemLabel() const
 	}
 	return TEXT("HANDS");
 }
-bool FS47MidnightStation::HandsFreeForCarrier() const { return State->Hand==EHand::Empty && !Armed(); }
+bool FS47MidnightStation::HandsFreeForCarrier() const { return State->Hand==EHand::Empty && !Armed() && !State->Turn.Carrying(); } // S1 TrueForm: not with the skin
 void FS47MidnightStation::OpenAnimalTransferDoor() { State->Front(true); }
 bool FS47MidnightStation::Armed() const { return HasSidearm() && !State->Holstered; }
 bool FS47MidnightStation::SelectBelt(bool bDraw)
@@ -5724,6 +5751,7 @@ FString FS47MidnightStation::Prompt() const
 {
 	const auto& S=*State;
 	if(!S.On || S.Caught) return {};
+	if(const FString Skin=S.Turn.ShellPrompt(); !Skin.IsEmpty()) return Skin; // S1 TrueForm: the skin on the floor or in hand
 	if(const int32 Action=S.LocalBinAction(HandsFreeForCarrier())) return S.BinLabel(Action);
 	if(const auto Waste=S.WasteUse(HandsFreeForCarrier()); Waste!=FState::EWasteUse::None) return S.WastePrompt(Waste);
 	if (S.CanQuestionAisleVisitor())
@@ -5825,6 +5853,7 @@ bool FS47MidnightStation::Use()
 	auto& S=*State;
 	if(S.On)
 	{
+		if(!S.Caught && S.Turn.UseShell()) return true; // S1 TrueForm
 		if(const int32 Action=S.LocalBinAction(HandsFreeForCarrier())) { S.Say(S.ActAtBin(Action)); return true; }
 		if(S.UseWaste(S.WasteUse(HandsFreeForCarrier()))) return true;
 	}
@@ -6111,6 +6140,10 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	S.GazeHintGiven=false; S.GazeHeld=false; S.GazeSoundIn=0.;
 	S.CallCooldown=0.; S.ListenForBell=0.;
 	S.ClearCarry(); S.Patron.Remove(); S.RemoveTag(); S.Visitor=EVisitor::Away;
+	// S1 TrueForm: from night 5 the hunt walks in through the open front door as a customer and turns under the tubes; the hunter
+	// wears its form. Not with a relief in the bay, a watcher start or a shared shift (their own starts stand).
+	S.BindTurn();
+	const bool bTurnEntry=!bReliefInside && !(WatcherNights() && S.WatcherStep>0) && !S.RemotePresent && S.Turn.PlanDoorEntry(S.ShopperRole,Night,S.Punch);
 	MakeFigure(S.M->Web,S.Alien,0,true);
 	S.Alien.At=Pavement;
 	// G-05 (s47.caliche.WatcherNights): a watcher that has come nearer starts the hunt where it stood. Step 0 keeps d312's pavement.
@@ -6126,6 +6159,7 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 			S.WatcherStep,S.Alien.At.X,S.Alien.At.Y,*WatcherPlace(S.WatcherStep,WatcherCameraOnly(Night)));
 	}
 	S.Alien.Draw(S.M->Player,false);
+	if(bTurnEntry && S.Turn.BeginDoorEntry()) S47MidnightTurn::Show(S.Alien,false); // S1 TrueForm: held inside the customer until the light comes back
 	// G-01: the copies standing by the hopper are gone when the hunt begins.
 	const bool bWatchersLeft=!S.CopyWatchers.IsEmpty();
 	S.ClearCopyWatchers();
@@ -6305,6 +6339,18 @@ bool FS47MidnightStation::WatcherSeenTonight() const { return State->SawWatcher;
 void FS47MidnightStation::WatchCameraFrame(const FVector& Mount,const FVector& Aim,double FovDegrees)
 {
 	auto& S=*State;
+	// S1 TrueForm: from night 5 a served copy standing by the hopper (G-01) turns when the station watch shows it.
+	if(S.On && S47MidnightTurn::On() && S.RosterNight>=S47MidnightTurn::FirstNight && !S.Turn.Busy() && !S.Threats)
+		for(int32 I=0;I<S.CopyWatchers.Num();++I)
+		{
+			const FVector Lens=S47Three::ToUE(Mount), Head=S47Three::ToUE(FVector(S.CopyWatchers[I].At.X,S.YardGround+1.5,S.CopyWatchers[I].At.Y));
+			FHitResult Block;
+			if(!S47MidnightTurn::InPicture(Lens,S47Three::ToUE(Aim)-Lens,Head,FovDegrees) || S.VisibleHit(Lens+(Head-Lens).GetSafeNormal()*50.,Head,Block,true)) continue;
+			S.BindTurn();
+			S.Turn.Begin(S47MidnightTurn::TakeFigure(S.CopyWatchers[I]),INDEX_NONE,S.RosterNight,S.Punch,S47MidnightTurn::ESite::Bin,0);
+			S.CopyWatchers.RemoveAt(I);
+			break;
+		}
 	if(!WatcherNights() || !S.On || S.SawWatcher || S.BinVisit!=FState::EBin::Watching || !S.BinVisitor.DistantEyes[0].IsValid()) return;
 	const FVector From=S47Three::ToUE(Mount), Eyes=S.BinVisitor.DistantEyes[0]->GetComponentLocation();
 	const FVector Axis=(S47Three::ToUE(Aim)-From).GetSafeNormal(), To=Eyes-From;
@@ -6364,6 +6410,7 @@ void FS47MidnightStation::TimecardChainSelfTest(TFunctionRef<void(bool,const FSt
 	Check(Injury && Cap==100,FString::Printf(TEXT("Caliche carried injury: half the worst damage stays, never below %d; unhurt nights heal it to 100 in %d nights"),MinCarriedHealth,Nights));
 	// G-13 rides on this registered test so the HUD self-test list needs no new entry.
 	EndingSelfTest(Check);
+	S47MidnightTurn::SelfTest(Check); // S1 TrueForm likewise
 	SoundsSelfTest(Check); // CALICHE-SOUNDS-20261208 likewise
 }
 bool FS47MidnightStation::ReliefCopyHunts() { return CVarCalicheReliefCopyHunts.GetValueOnGameThread()!=0; }
@@ -6417,6 +6464,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	S.StepExtraClerk(Dt);
 	S.StepDouble(Dt); S.StepBin(Dt);
 	S.StepCopyWatchers(Dt);
+	S.Turn.Step(Dt); // S1 TrueForm
 	S.MoveWheel(Dt);
 	S47GasBayDoor::Update(S.M);
 	S.DrivePump(Dt);
@@ -6543,6 +6591,12 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 		}
 	}
 	if(!S.Threats) return;
+	// S1 TrueForm: the hunter stands where the turned customer stood once the light is back; until then the hunt waits.
+	{
+		FVector2D TurnAt; double TurnYaw=0.;
+		if(S.Turn.TakeHunterRelease(TurnAt,TurnYaw)) { S.Alien.At=TurnAt; S.Alien.Yaw=TurnYaw; S47MidnightTurn::Show(S.Alien,true); S.Alien.Draw(S.M->Player,false); }
+		if(S.Turn.HoldsHunter()) return;
+	}
 	S.HuntTime-=Dt;
 	if(S.Crew.Active)
 	{
@@ -7328,6 +7382,94 @@ void FS47MidnightStation::ProbeTallClerkForTest(bool Provoke)
 	}
 }
 
+void FS47MidnightStation::ProbeTurnForTest()
+{
+	// S1 TrueForm (-S47MidnightTransformTest, night 5): the first driver at the till is given the attendant's body and refused with two
+	// tells proven. Watched from the till (pictures at 0.5 and 1.4 s), the form must stand over the skin and leave without contact;
+	// then the skin is rolled up and thrown into the refuse container, and the closing report says so.
+	auto& S=*State;
+	auto* Clerk=S.M->Player.Get();
+	enum class EProbe { Start, Turning, Leaving, Skin, Bin, Done };
+	static EProbe Stage=EProbe::Start;
+	static bool bEarlyShot=false;
+	static int32 Health=0;
+	static const double Began=FPlatformTime::Seconds();
+	const double Now=FPlatformTime::Seconds();
+	auto End=[&](bool Ok,const FString& Detail)
+	{
+		Stage=EProbe::Done;
+		if(Ok) { UE_LOG(LogTemp,Display,TEXT("S47 Midnight transform PASS: %s"),*Detail); }
+		else { UE_LOG(LogTemp,Error,TEXT("S47 Midnight transform FAIL: %s"),*Detail); }
+		FPlatformMisc::RequestExitWithStatus(false,Ok?0:1);
+	};
+	auto Shot=[](const TCHAR* Name)
+	{
+		FString Dir;
+		if(FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),Dir)) FScreenshotRequest::RequestScreenshot(Dir/(FString(Name)+TEXT(".png")),true,false);
+	};
+	auto Aim=[&](FVector2D At,FVector Target)
+	{
+		if(FVector2D::Distance(XZ(Clerk->Pos),At)>.045) Clerk->Place(At.X,At.Y,0.);
+		const FVector D=S47Three::ToUE(Target)-Clerk->EyeUE();
+		Clerk->Yaw=FMath::Atan2(-D.X,-D.Y); Clerk->Pitch=FMath::Atan2(D.Z,FVector2D(D.X,D.Y).Size());
+		return D.GetSafeNormal().Dot(Clerk->ForwardUE())>.99;
+	};
+	if(Stage==EProbe::Done) return;
+	if(Now-Began>90.) { End(false,TEXT("timed out")); return; }
+	const FVector Head(AtTill.X,ShopFloor+1.55,AtTill.Y);
+	switch(Stage)
+	{
+	case EProbe::Start:
+		if(S.Visitor!=EVisitor::Waiting) return;
+		if(S.RosterNight<S47MidnightTurn::FirstNight || !S47MidnightTurn::On()) { End(false,TEXT("needs night 5 or later and s47.caliche.TrueForm 1")); return; }
+		MakeFigure(S.M->Web,S.Patron,0,false); S.ShopperRole=0;
+		S.Patron.At=AtTill; S.Patron.Yaw=90.; S.Patron.Draw(Clerk,false);
+		Aim(XZ(Marks[0].Stand),Head);
+		Health=S.ClerkHealth;
+		S.DriverSpeech.Stop(); RemoveMapPacket(); S.RemoveTag(); S.Visitor=EVisitor::Leaving;
+		if(TurnAtTill(S.RosterNight,1) || !TurnAtTill(S.RosterNight,2)) { End(false,TEXT("one proven tell turned, or two did not")); return; }
+		Stage=EProbe::Turning; break;
+	case EProbe::Turning:
+		Aim(XZ(Marks[0].Stand),Head);
+		if(!S.Turn.RevealedForTest())
+		{
+			if(!bEarlyShot && S.Turn.AgeForTest()>=.5) { bEarlyShot=true; Shot(TEXT("transform-0.5")); if(!S.Patron.Root.IsValid() && !S.Patron.Static.IsValid()) break; End(false,TEXT("the driver is still the station's patron")); }
+			break;
+		}
+		if(S.Turn.AgeForTest()<.15) break;
+		Shot(TEXT("transform-1.4"));
+		if(S.Turn.FormForTest()!=S47MidnightTurn::EForm::Pascagoula || !S.Turn.ShellForTest() || !S.Turn.FormShownForTest() || ShopPowerOut())
+			{ End(false,TEXT("after the dark: no Pascagoula form, no skin on the floor, or the shop left without power")); return; }
+		Stage=EProbe::Leaving; break;
+	case EProbe::Leaving:
+		if(S.Turn.Busy()) break;
+		if(S.ClerkHealth!=Health || TurnHoldsQueue()) { End(false,TEXT("the form struck a clerk behind the counter, or kept the queue")); return; }
+		Stage=EProbe::Skin; break;
+	case EProbe::Skin:
+	{
+		const FVector2D Near=FState::DoubleSpot();
+		if(Aim(Near,{AtTill.X,ShopFloor+.2,AtTill.Y-.45}) && Prompt()==TEXT("Roll up the empty skin") && Clerk->OnUse)
+		{
+			Clerk->OnUse(TEXT("midnight:station"));
+			if(!S.Turn.Carrying() || HandsFreeForCarrier()) { End(false,TEXT("the skin was not taken up")); return; }
+			Stage=EProbe::Bin;
+		}
+		break;
+	}
+	case EProbe::Bin:
+	{
+		const FVector Stand=S.AtBin(1.87,0,.04);
+		if(Aim(XZ(Stand),S.AtBin(.42,.95,0)) && Prompt().StartsWith(TEXT("Throw the skin")) && Clerk->OnUse)
+		{
+			Clerk->OnUse(TEXT("midnight:station"));
+			if(S.Turn.Carrying() || S.Turn.ShellLeft() || !EventsReport().Contains(TEXT("empty skin"))) { End(false,TEXT("the skin did not reach the refuse container or the report")); return; }
+			End(true,TEXT("night 5 attendant refused with two tells turned into pascagoula at the till, skin carried out, no contact"));
+		}
+		break;
+	}
+	case EProbe::Done: break;
+	}
+}
 void FS47MidnightStation::StrikeForTest(int32 Damage) { State->Strike(Damage,TEXT("Test contact.")); }
 void FS47MidnightStation::ProbeInjuryForTest()
 {

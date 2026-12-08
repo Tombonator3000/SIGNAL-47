@@ -31,6 +31,10 @@ public:
 	void RemoveMapPacket();
 	void ShowDriverTurn(bool bWrongWay);
 	void Depart(ES47CheckoutDeparture Outcome);
+	// S1 TrueForm (S47MidnightTurn, s47.caliche.TrueForm): after Depart(WalkOut) of a refused copy with Proven tells checked, from night 5
+	// the copy turns at the till instead of walking. True: it turns. TurnHoldsQueue: the next customer waits while the form is inside.
+	bool TurnAtTill(int32 Night, int32 Proven);
+	bool TurnHoldsQueue() const;
 	bool SidearmInReach() const;
 	void TakeSidearm();
 	void ReturnSidearm();
@@ -122,6 +126,7 @@ public:
 #if !UE_BUILD_SHIPPING
 	void ProbeInjuryForTest();
 	void ProbeTallClerkForTest(bool Provoke);
+	void ProbeTurnForTest(); // S1 TrueForm: -S47MidnightTransformTest
 	void ProbeBraceForTest();
 	void ProbeBackroomHuntForTest(double Dt);
 	void ProbeHideForTest(double Dt,bool bLatch); // s47.caliche.HideRooms routes (8 Dec)

@@ -324,7 +324,16 @@ bool FS47MidnightTurn::Begin(S47MidnightTurn::FTaken&& Body, int32 InRole, int32
 	// A second turn tonight: an earlier skin still lying (or carried) stays on the morning's account as the new one.
 	const bool bLeftBefore = ShellLeft();
 	Local = MoveTemp(Body);
-	Role = FMath::Clamp(InRole, 0, 7); Night = InNight; Site = Where;
+	// A figure handed over without its role (the hopper's): read it from the body it wears.
+	int32 Worn = InRole;
+	if (Worn < 0)
+	{
+		FString Asset;
+		if (Local.Rig && Local.Rig->Mesh.IsValid() && Local.Rig->Mesh->GetSkinnedAsset()) Asset = Local.Rig->Mesh->GetSkinnedAsset()->GetName();
+		else if (Local.Static.IsValid() && Local.Static->GetStaticMesh()) Asset = Local.Static->GetStaticMesh()->GetName();
+		for (int32 R = 7; R >= 0 && Worn < 0; --R) if (Asset.EndsWith(FString(TEXT("_")) + RoleId(R))) Worn = R;
+	}
+	Role = FMath::Clamp(Worn, 0, 7); Night = InNight; Site = Where;
 	Form = FormFor(Role, Night, InSeed);
 	At = Local.At; Yaw = Local.Yaw;
 	Phase = EPhase::Turning; Age = 0.; bScreamed = bSnapped = bRevealed = bStruck = false;

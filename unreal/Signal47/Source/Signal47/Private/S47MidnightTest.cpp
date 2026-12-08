@@ -189,6 +189,19 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	if (Now - Started > ((OrderDelivery || Legacy) ? 420. : 360.) || Now - LastProgress > 90.) { Fail(TEXT("Timed out awaiting next playable interaction")); return; }
 	// Included inside S47MidnightTest::Step. The normal title action supplies the session.
 	// Drive the walker's usual movement axes and the controller's bound Use and Fire inputs.
+	// S1 TrueForm (-S47MidnightTransformTest, night 5): from the first driver waiting at the till the station's probe plays the turn.
+	static const bool TransformProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTransformTest"));
+	static bool bTurnProbe=false;
+	if(TransformProof && Entered && M->Midnight && M->Midnight->Station)
+	{
+		if(!bTurnProbe && M->Midnight->Station->AtCounter()) bTurnProbe=true;
+		if(bTurnProbe)
+		{
+			if(M->UI->Modal()) M->UI->Close();
+			M->Midnight->Station->ProbeTurnForTest();
+			return;
+		}
+	}
 	if(Entered && M->Midnight && M->Midnight->Counter->Completed()>0 && FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTallClerkTest")))
 	{
 		const auto Shift=M->Midnight;
@@ -1046,6 +1059,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// (backroom pursuit, footsteps, brace, injury, caught, duo) were measured on d316's hunter, so only the hide routes keep it on.
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.HideRooms"))) Switch->Set(HideProof || HideOn ? 1 : 0);
 		if(HideProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Hide routes require night one, seed 47")); return; }
+		// S1 TrueForm (s47.caliche.TrueForm) turns refused copies from night 5 and walks the hunt in at the door; the routes written before
+		// it were measured on D317's walk-out and pavement hunter, so only its own route keeps it on.
+		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.TrueForm"))) Switch->Set(TransformProof ? 1 : 0);
+		if(TransformProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47)) { Fail(TEXT("Transform route requires night five, seed 47")); return; }
 		// G-13 (s47.caliche.ContractEnding): the roster route signs night 13 and expects overtime after it, so it holds the ending at 0.
 		// The ending routes run with the ending and the parts of the record it reads switched on.
 		if(Roster) { if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.ContractEnding"))) Switch->Set(0); }

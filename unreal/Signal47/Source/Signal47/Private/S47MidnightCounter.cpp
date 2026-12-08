@@ -699,6 +699,19 @@ bool FS47MidnightCounter::PullAccount(int32 Index)
 	return true;
 }
 
+// S1 TrueForm (S47MidnightTurn): a refused copy with two of these turns at the till from night 5.
+int32 FS47MidnightCounter::ProvenTells() const
+{
+	using A = ES47MidnightAction;
+	if (!bAtCounter || !Tickets.IsValidIndex(TicketsClosed)) return 0;
+	const FTicket& Ticket = Tickets[TicketsClosed];
+	if (!Ticket.Discrepancies) return 0;
+	const auto Asked = [this](std::initializer_list<A> Any) { for (A Check : Any) if (DriverChecks.Contains(Check)) return true; return false; };
+	return int32((Ticket.Discrepancies & Birth) && Asked({ A::AskBirth })) + int32((Ticket.Discrepancies & Tag) && Asked({ A::Inspect }))
+		+ int32((Ticket.Discrepancies & Route) && Asked({ A::AskRoute, A::CheckHands })) + int32((Ticket.Discrepancies & Docket) && Asked({ A::AskAccount }))
+		+ int32(Ticket.bSwappedClothes && Asked({ A::CheckClothes, A::CheckFace })) + int32(Ticket.bWrongTurn && Ticket.bAskedToTurn);
+}
+
 bool FS47MidnightCounter::AskFromFile(int32 FileAccount, ES47MidnightAction Field)
 {
 	using A = ES47MidnightAction;
