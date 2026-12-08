@@ -30,6 +30,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "HAL/IConsoleManager.h"
+#include "S47MidnightLocals40.h" // LOCALS40
 #include "UnrealClient.h"
 #include "S47GasBayDoor.h"
 #include "S47ThreatNavigation.h"
@@ -190,6 +191,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	// D320 night-all (night 5, seed 47): TrueForm, Gore, Traffic and Restless all at 1 (and the whole shop), the ordinary clean-night
 	// driver to the closing sheet. Proves a normal night with everything on completes without a stall.
 	static const bool NightAllProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightNightAllTest"));
+	// LOCALS40 (s47.caliche.Locals40), night 1 seed 47: the clean night with forty locals, dressed figures and county photos taken in the game.
+	static const bool Locals40Proof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightLocals40Test"));
 	// PLAY-1208 (Tom after d319), night 1 seed 47: back doors from both sides and a section carton set down and picked up at every
 	// section (s47.caliche.EasyUse and s47.caliche.WholeShop at 1).
 	static const bool EasyUseProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightEasyUseTest"));
@@ -1200,6 +1203,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.TrueForm"))) Switch->Set(TransformProof || GlimpseProof ? 1 : 0);
 		// S4 TRAFFIC (s47.caliche.Traffic): customers arriving by car change every route's timing; only its own route keeps it on.
 		if(IConsoleVariable* Cars=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Traffic"))) Cars->Set(TrafficProof ? 1 : 0);
+		// LOCALS40: forty locals change who comes and how they look; the routes written before it hold it at 0, its own route at 1.
+		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Locals40"))) Switch->Set(Locals40Proof ? 1 : 0);
 		// S5 Restless (s47.caliche.Restless) lets waiting customers act; every route written before it expects them to wait, so only its
 		// own route keeps it on, and that route also stocks the whole shop so a take leaves a hole on a section.
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Restless"))) Switch->Set(RestlessProof ? 1 : 0);
@@ -1272,6 +1277,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(bOwn) { if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Name)) Switch->Set(1); }
 		if((DinerNight || Rating) && M->Midnight->Night!=2) { Fail(TEXT("Diner closure fixture requires shift two")); return; }
 		if(TrafficProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Traffic route requires night one, seed 47")); return; } // S4 TRAFFIC
+		if(Locals40Proof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Locals40 route requires night one, seed 47")); return; } // LOCALS40
 		if(Wire && M->Midnight->Night!=12) { Fail(TEXT("County wire fixture requires a shift-12 timecard")); return; }
 		Entered = true;
 		FParse::Value(FCommandLine::Get(), TEXT("S47MidnightShots="), ShotDir);
@@ -1535,6 +1541,51 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		{ Fail(FString::Printf(TEXT("Copy departures: admitted %d, road %d, hopper %d, watchers %d, eyes %d, farthest %.2f m"),Admitted,Road,Bin,Watchers,Eyes,Farthest)); return; }
 		Shot(TEXT("copy-depart-eyes"));
 		Pass(FString::Printf(TEXT("S47 Midnight copy depart PASS: %d served copies stand by the refuse hopper with %d red eyes, farthest %.2f m, %d locals left by the road"),Admitted,Eyes,Farthest,Road));
+		return;
+	}
+	// LOCALS40: each customer's look at the counter, in order; at the closing sheet it must match what the station dressed, with a
+	// county photo taken in the game for every face that came.
+	static TArray<int32> Locals40Looks;
+	static bool Locals40LocalShot=false, Locals40CopyShot=false, Locals40CopySeen=false, Locals40LocalSeen=false;
+	if(Locals40Proof && S->Counter->HasCustomer() && Locals40Looks.Num()==S->Counter->Completed()) Locals40Looks.Add(S->Counter->ObservedAppearance());
+	// A close picture at the till: the first new local, dressed, and the first copy with its one wrong part (the station's own light).
+	if(Locals40Proof && S->Counter->HasCustomer() && S->Station->AtCounter())
+	{
+		const int32 Look=S->Counter->ObservedAppearance();
+		const bool bShots=ShotDir.StartsWith(TEXT("/tmp/"));
+		if(Look>=S47MidnightLocals40::Count && !Locals40CopySeen)
+		{
+			Locals40CopySeen=true;
+			Locals40CopyShot=!bShots || S47MidnightLocals40::CloseShotForTest(ShotDir/FString::Printf(TEXT("locals40-close-copy-%s.png"),S47MidnightLocals40::WrongName(S47MidnightLocals40::LookWrong(Look))).Replace(TEXT(" "),TEXT("-")));
+		}
+		else if(Look>=S47MidnightLocals40::OldCount && Look<S47MidnightLocals40::Count && !Locals40LocalSeen)
+		{
+			Locals40LocalSeen=true;
+			Locals40LocalShot=!bShots || S47MidnightLocals40::CloseShotForTest(ShotDir/TEXT("locals40-close-local.png"));
+		}
+	}
+	if(Locals40Proof && S->Stage==Stage::Report)
+	{
+		const auto& Dressed=S47MidnightLocals40::RouteStats();
+		int32 New=0, Photos=0;
+		TArray<FString> Faces;
+		for(int32 Look:Locals40Looks)
+		{
+			const int32 Account=S47MidnightLocals40::LookAccount(Look);
+			New+=Account>=S47MidnightLocals40::OldCount; Photos+=S47MidnightLocals40::HasTakenPhoto(Account);
+			Faces.Add(FS47MidnightCounter::AccountLabel(Account)+(Look>=S47MidnightLocals40::Count ? FString(TEXT(" (wrong ")) + S47MidnightLocals40::WrongName(S47MidnightLocals40::LookWrong(Look)) + TEXT(")") : FString()));
+		}
+		bool bWorn=Dressed.PartsMade.Num()==Dressed.Dressed.Num();
+		for(int32 I=0;bWorn && I<Dressed.Dressed.Num();++I)
+			if(S47MidnightLocals40::LookAccount(Dressed.Dressed[I])>=S47MidnightLocals40::OldCount || Dressed.Dressed[I]>=S47MidnightLocals40::Count) bWorn&=Dressed.PartsMade[I]>0;
+		if(!S->Counter->FortyTonight() || Locals40Looks.Num()!=S->Counter->Completed() || Dressed.Dressed!=Locals40Looks || New<1 || Photos!=Locals40Looks.Num()
+			|| !bWorn || !Locals40CopySeen || !Locals40CopyShot || (Locals40LocalSeen && !Locals40LocalShot))
+		{ Fail(FString::Printf(TEXT("Locals40: forty %d, looks %d of %d tickets, dressed %d, parts on every new local and copy %d, new locals %d, photos taken %d (refused %d), copy seen %d, close shots local %d copy %d: %s"),
+			S->Counter->FortyTonight(),Locals40Looks.Num(),S->Counter->Completed(),Dressed.Dressed.Num(),bWorn,New,Photos,Dressed.PhotoFails,Locals40CopySeen,Locals40LocalShot,Locals40CopyShot,
+			*FString::Join(Faces,TEXT(", ")))); return; }
+		Shot(TEXT("locals40-sheet"));
+		Pass(FString::Printf(TEXT("S47 Midnight locals40 PASS: night %d, %d customers (%d new locals), %d parts worn, %d county photos taken in the game (%d this night's faces); %s"),
+			S->Night,Locals40Looks.Num(),New,Dressed.Parts,Dressed.Photos,Photos,*FString::Join(Faces,TEXT(", "))));
 		return;
 	}
 	if(NightAllProof && S->Stage==Stage::Report)

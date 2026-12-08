@@ -3,6 +3,7 @@
 #include "S47LampLift.h"
 #include "S47Main.h"
 #include "S47MidnightCounter.h"
+#include "S47MidnightLocals40.h" // LOCALS40
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -84,6 +85,42 @@ namespace
 	static_assert(UE_ARRAY_COUNT(Models)>=S47MidnightTraffic::AccountCount);
 	// Plates in the county's letters-and-digits style (the fleet's are NMJ 403 and the like), none reading 47.
 	const TCHAR* const Plates[S47MidnightTraffic::AccountCount]={TEXT("TRE 128"),TEXT("CTY 205"),TEXT("AMW 390"),TEXT("SUR 536"),TEXT("BCA 681"),TEXT("TEL 713"),TEXT("GEO 852"),TEXT("PIE 960")};
+
+	// LOCALS40: three plate digits that never read 47 (the passing cars' and the new locals' plates).
+	FString SafeDigits(uint32 Seed)
+	{
+		int32 N=100+int32(Seed%900u);
+		while(FString::FromInt(N).Contains(TEXT("47"))) N=100+(N-100+1)%900;
+		return FString::FromInt(N);
+	}
+	// LOCALS40: the regular cars a local can own (the first nine: the eight's and the plain Fairheaven; never the pink convertible or
+	// the motorhome). A new local's is fixed per account; the eight keep their own.
+	constexpr int32 OwnedModels=9;
+	int32 ModelFor(int32 Account)
+	{
+		if(Account>=0 && Account<S47MidnightTraffic::AccountCount) return Account;
+		return int32(HashCombineFast(GetTypeHash(Account),0x4C40CA25u)%uint32(OwnedModels));
+	}
+	// Every account's plate: the eight's table, then one per new local in the same style, all different, none reading 47.
+	const TArray<FString>& AllPlates()
+	{
+		static const TArray<FString> List=[]
+		{
+			TArray<FString> Out;
+			for(const TCHAR* Own:Plates) Out.Add(Own);
+			const TCHAR* const Letters=TEXT("BCDGHJKLMNPRSTVWXYZ");
+			const int32 NumLetters=FCString::Strlen(Letters);
+			for(int32 Account=S47MidnightTraffic::AccountCount;Account<S47MidnightLocals40::Count;++Account)
+				for(uint32 Salt=0;;++Salt)
+				{
+					const uint32 H=HashCombineFast(GetTypeHash(Account),GetTypeHash(0x9a7e0000u+Salt));
+					const FString Text=FString::Printf(TEXT("%c%c%c %s"),Letters[H%NumLetters],Letters[(H/31)%NumLetters],Letters[(H/997)%NumLetters],*SafeDigits(H/7919));
+					if(!Out.Contains(Text)) { Out.Add(Text); break; }
+				}
+			return Out;
+		}();
+		return List;
+	}
 
 	bool Exists(const TCHAR* Path) { return Path && *Path && FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(Path))); }
 	template<class T> T* Load(const TCHAR* Path) { return Exists(Path) ? LoadObject<T>(nullptr,Path) : nullptr; }
@@ -309,12 +346,13 @@ namespace S47MidnightTraffic
 		}
 		return TEXT("the forecourt");
 	}
-	FString VehicleLabel(int32 Account) { return Account>=0 && Account<AccountCount ? FString(Models[Account].Label) : FString(); }
-	FString Plate(int32 Account) { return Account>=0 && Account<AccountCount ? FString(Plates[Account]) : FString(); }
+	// LOCALS40: every one of the forty accounts has a car and a plate (the eight's as before).
+	FString VehicleLabel(int32 Account) { return Account>=0 && Account<S47MidnightLocals40::Count ? FString(Models[ModelFor(Account)].Label) : FString(); }
+	FString Plate(int32 Account) { return Account>=0 && Account<S47MidnightLocals40::Count ? AllPlates()[Account] : FString(); }
 	FString FileLine(int32 Account)
 	{
-		if(!On() || Account<0 || Account>=AccountCount) return {};
-		return FString::Printf(TEXT("\nVehicle: %s   /   plate NM %s"),Models[Account].Label,Plates[Account]);
+		if(!On() || Account<0 || Account>=S47MidnightLocals40::Count) return {};
+		return FString::Printf(TEXT("\nVehicle: %s   /   plate NM %s"),*VehicleLabel(Account),*Plate(Account));
 	}
 	bool CleanFirstNightOn() { return CVarCalicheCleanFirstNight.GetValueOnGameThread()!=0; }
 	bool CleanNight(int32 Night,bool bSwitch) { return bSwitch && Night<FirstTellNight; }
@@ -356,13 +394,16 @@ namespace S47MidnightTraffic
 	{
 		bool PlatesOk=true;
 		TSet<FString> Seen;
-		for(int32 A=0;A<AccountCount;++A)
+		for(int32 A=0;A<S47MidnightLocals40::Count;++A) // LOCALS40: all forty
 		{
 			const FString Own=Plate(A), Bad=WrongPlate(A);
 			PlatesOk&=!Own.Contains(TEXT("47")) && !Bad.Contains(TEXT("47")) && Bad!=Own && Bad.Len()==Own.Len() && !Seen.Contains(Own);
+			PlatesOk&=ModelFor(A)>=0 && ModelFor(A)<OwnedModels && !VehicleLabel(A).IsEmpty();
 			Seen.Add(Own);
 		}
-		Check(PlatesOk,TEXT("Caliche traffic: eight plates, all different, none reads 47; a copy's wrong plate is one digit off"));
+		for(uint32 Seed=0;Seed<5000;++Seed) PlatesOk&=!SafeDigits(Seed).Contains(TEXT("47")) && SafeDigits(Seed).Len()==3;
+		for(int32 A=0;A<AccountCount;++A) PlatesOk&=Plate(A)==Plates[A] && ModelFor(A)==A;
+		Check(PlatesOk,TEXT("Caliche traffic: forty plates (the eight's unchanged), all different, none reads 47, nor any passing car's digits; a copy's wrong plate is one digit off"));
 		bool Words=true;
 		for(const FModel& Model:Models)
 			for(const TCHAR* Word:{TEXT("dale"),TEXT("grey"),TEXT("jeep"),TEXT("ford"),TEXT("colour"),TEXT("silhouette"),TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("cable"),TEXT("thermos"),TEXT("47")})
@@ -468,7 +509,7 @@ namespace S47MidnightTraffic
 			TEXT("Caliche traffic: a car the clerk stands in front of taps the horn after 2 s and leans on it at 6 s, again every 10 s"));
 		bool Files=true;
 		for(int32 A=0;A<AccountCount;++A) Files&=!VehicleLabel(A).IsEmpty() && !Plate(A).IsEmpty() && FString(Models[A].Path).StartsWith(TEXT("/Game/"));
-		Check(Files && FileLine(-1).IsEmpty() && FileLine(AccountCount).IsEmpty(),TEXT("Caliche traffic: every account has a car and a plate for the county file"));
+		Check(Files && FileLine(-1).IsEmpty() && FileLine(S47MidnightLocals40::Count).IsEmpty(),TEXT("Caliche traffic: every account has a car and a plate for the county file"));
 	}
 }
 
@@ -896,22 +937,23 @@ bool FS47MidnightTraffic::Hold()
 	if(!Next.IsSet()) return false;
 	const FExpected E=*Next;
 	Next.Reset();
-	if(!S47MidnightTraffic::On() || !IsValid(M) || !M->Web || !M->Player || Last.bHunt || E.Account<0 || E.Account>=S47MidnightTraffic::AccountCount) return false;
+	if(!S47MidnightTraffic::On() || !IsValid(M) || !M->Web || !M->Player || Last.bHunt || E.Account<0 || E.Account>=S47MidnightLocals40::Count) return false; // LOCALS40: all forty drive
 	ETell Tell=E.bCopy ? S47MidnightTraffic::TellFor(E.Seed,E.Night,CopiesTonight++) : ETell::None;
 	if(Tell!=ETell::None && S47MidnightTraffic::CleanNight(E.Night,S47MidnightTraffic::CleanFirstNightOn())) // PLAY-1208: night 1 is clean
 	{
 		UE_LOG(LogS47MidnightTraffic,Display,TEXT("S47 Midnight: traffic: night %d is clean, the copy's car shows no tell (would be %s)"),E.Night,S47MidnightTraffic::TellName(Tell));
 		Tell=ETell::None;
 	}
-	int32 Model=E.Account;
-	FString PlateText=Plates[E.Account];
+	const int32 Own=ModelFor(E.Account); // LOCALS40: a new local's car from the same set
+	int32 Model=Own;
+	FString PlateText=S47MidnightTraffic::Plate(E.Account);
 	if(Tell==ETell::WrongCar)
 	{
 		// Another account's car that fits anywhere (never the truck), and not one that looks like the file's.
 		for(int32 Step=1;Step<S47MidnightTraffic::AccountCount;++Step)
 		{
-			const int32 Other=(E.Account+Step+int32(Roll(E.Seed,E.Night*7+E.Slot,0x3ca7u)*5.))%S47MidnightTraffic::AccountCount;
-			if(Other!=E.Account && Models[Other].Length<=WindowBayMaxLength && FCString::Strcmp(Models[Other].Label,Models[E.Account].Label)!=0) { Model=Other; break; }
+			const int32 Other=(Own+Step+int32(Roll(E.Seed,E.Night*7+E.Slot,0x3ca7u)*5.))%S47MidnightTraffic::AccountCount;
+			if(Other!=Own && Models[Other].Length<=WindowBayMaxLength && FCString::Strcmp(Models[Other].Label,Models[Own].Label)!=0) { Model=Other; break; }
 		}
 	}
 	if(Tell==ETell::WrongPlate) PlateText=S47MidnightTraffic::WrongPlate(E.Account);
@@ -1057,8 +1099,8 @@ void FS47MidnightTraffic::StartPass()
 	if(!Exists(Models[Pick].Path)) return;
 	auto Car=MakeUnique<FS47MidnightTrafficCar>(*this,++Serial);
 	Car->bPassing=true; Car->Model=Pick; Car->Account=INDEX_NONE; Car->Length=Models[Pick].Length; Car->Width=Models[Pick].Width;
-	Car->PlateText=FString::Printf(TEXT("%c%c%c %03d"),TCHAR('A'+Serial%26),TCHAR('K'+Serial%13),TCHAR('B'+Serial%19),100+(Serial*137)%800);
-	if(Car->PlateText.Contains(TEXT("47"))) Car->PlateText.ReplaceInline(TEXT("47"),TEXT("74"));
+	// LOCALS40 review: digits that never read 47 (the old swap of 47 for 74 could leave 447 as 474).
+	Car->PlateText=FString::Printf(TEXT("%c%c%c %s"),TCHAR('A'+Serial%26),TCHAR('K'+Serial%13),TCHAR('B'+Serial%19),*SafeDigits(uint32(Serial)*137u));
 	Car->Path=Route(ERoute::Pass);
 	if(!Car->Build()) return;
 	Car->State=ECarState::Passing; Car->Speed=15.;

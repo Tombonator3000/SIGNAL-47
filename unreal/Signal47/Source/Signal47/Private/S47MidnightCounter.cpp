@@ -2,6 +2,7 @@
 #include "S47MidnightRetail.h"
 #include "S47MidnightReview.h"
 #include "S47MidnightTraffic.h"
+#include "S47MidnightLocals40.h" // LOCALS40
 
 #include "Math/RandomStream.h"
 #include "Algo/Count.h"
@@ -100,6 +101,54 @@ namespace
 	}
 	// More than this many different questions tries a local's patience. A copy never tires.
 	constexpr int32 PatienceLimit = 4;
+
+	// LOCALS40 (s47.caliche.Locals40): forty accounts. 0-7 are the table above, unchanged; 8-39 come from S47MidnightLocals40.
+	// Every lookup by index takes all forty (a saved card may name a new local with the switch since turned off); the roster and the
+	// county index take S47MidnightLocals40::Active() (eight with the switch off).
+	namespace L40 = S47MidnightLocals40;
+	static_assert(UE_ARRAY_COUNT(Accounts) == L40::OldCount);
+	constexpr int32 AllAccounts = L40::Count;
+	const FAccount& Acc(int32 Index)
+	{
+		static const TArray<FAccount> All = []
+		{
+			TArray<FAccount> Out;
+			for (const FAccount& Own : Accounts) Out.Add(Own);
+			for (int32 I = L40::OldCount; I < L40::Count; ++I)
+			{
+				const L40::FPerson& P = *L40::Person(I);
+				Out.Add({P.Name, P.Birth, P.Account, P.Tag, P.Dispatch, P.Docket, P.Arrival, L40::FiledClothes(I), L40::FiledFace(I)});
+			}
+			return Out;
+		}();
+		return All[FMath::Clamp(Index, 0, All.Num() - 1)];
+	}
+	bool SignsLeftOf(int32 Index)
+	{
+		if (const L40::FPerson* P = L40::Person(Index)) return P->bSignsLeft;
+		return SignsLeft[FMath::Clamp(Index, 0, L40::OldCount - 1)];
+	}
+	const TCHAR* FaceReplyOf(int32 Index)
+	{
+		if (const L40::FPerson* P = L40::Person(Index)) return P->FaceReply;
+		return FaceReplies[FMath::Clamp(Index, 0, L40::OldCount - 1)];
+	}
+	const TCHAR* ClothesReplyOf(int32 Index)
+	{
+		if (const L40::FPerson* P = L40::Person(Index)) return P->ClothesReply;
+		return ClothesReplies[FMath::Clamp(Index, 0, L40::OldCount - 1)];
+	}
+	// What the county file says and what the clerk sees, in the forty's wording (the eight's own clothes and face, the parts after).
+	FString FortyClothes(int32 Look)
+	{
+		const int32 Owner = L40::LookAccount(Look);
+		return L40::ClothesText(Look, Owner < L40::OldCount ? Accounts[FMath::Max(0, Owner)].Clothes : nullptr);
+	}
+	FString FortyFace(int32 Look)
+	{
+		const int32 Owner = L40::LookAccount(Look);
+		return L40::FaceText(Look, Owner < L40::OldCount ? Accounts[FMath::Max(0, Owner)].Face : nullptr);
+	}
 }
 
 void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed, int32 Attempt)
@@ -140,19 +189,23 @@ FString FS47MidnightCounter::RosterKey() const
 	// Who comes, in which order, which of them are copies and which mismatches and tells they carry.
 	TArray<FString> Parts;
 	for (const FTicket& Visit : Tickets)
-		Parts.Add(FString::Printf(TEXT("%d.%d.%d%d%d"), Visit.AccountIndex, Visit.Discrepancies, Visit.CopyIndex, Visit.bSwappedClothes, Visit.bWrongTurn));
+		Parts.Add(FString::Printf(TEXT("%d.%d.%d%d%d"), Visit.AccountIndex, Visit.Discrepancies, Visit.CopyIndex, Visit.bSwappedClothes, Visit.bWrongTurn)
+			+ (bForty ? FString::Printf(TEXT("w%d"), Visit.Wrong) : FString())); // LOCALS40
 	return FString::Join(Parts, TEXT(" "));
 }
 
 void FS47MidnightCounter::StartRoster(int32 Seed, int32 ShiftNumber, const TArray<FString>& PriorClosed, bool bCopyRamp, bool bQuiet)
 {
 	*this = FS47MidnightCounter();
+	bForty = L40::On(); // LOCALS40: read once per night; the county index follows the night, not the live switch
+	if (!bQuiet) L40::LatchNight(bForty);
+	const int32 Roster = bForty ? L40::Count : UE_ARRAY_COUNT(Accounts);
 	DutyDate += FTimespan::FromDays(FMath::Clamp(ShiftNumber, 1, 1000000) - 1);
 	Closed = PriorClosed;
 	bDinerNight = ShiftNumber == 2;
 	FRandomStream Random(static_cast<int32>(HashCombineFast(GetTypeHash(Seed), GetTypeHash(ShiftNumber))));
 	TArray<int32> People;
-	for (int32 I = 0; I < UE_ARRAY_COUNT(Accounts); ++I)
+	for (int32 I = 0; I < Roster; ++I)
 	{
 		People.Add(I);
 	}
@@ -164,7 +217,7 @@ void FS47MidnightCounter::StartRoster(int32 Seed, int32 ShiftNumber, const TArra
 		Ticket.AccountIndex = People[I];
 		// A swapped key must have a different silhouette even when its engraved number is hard to read.
 		TArray<int32> OtherShapes;
-		for (int32 J = 0; J < UE_ARRAY_COUNT(Accounts); ++J)
+		for (int32 J = 0; J < Roster; ++J)
 		{
 			if (J % UE_ARRAY_COUNT(Shapes) != People[I] % UE_ARRAY_COUNT(Shapes)) OtherShapes.Add(J);
 		}
@@ -259,7 +312,11 @@ void FS47MidnightCounter::StartRoster(int32 Seed, int32 ShiftNumber, const TArra
 		FTicket& Ticket = Tickets[I];
 		Ticket.AccountIndex = People[I];
 		if (Ticket.CopyIndex % UE_ARRAY_COUNT(Shapes) == Ticket.AccountIndex % UE_ARRAY_COUNT(Shapes))
-			Ticket.CopyIndex = (Ticket.AccountIndex+1) % UE_ARRAY_COUNT(Accounts);
+			Ticket.CopyIndex = (Ticket.AccountIndex+1) % Roster;
+		// LOCALS40: the copy's clothes tell is the real recipe with one part wrong (coarse early, fine later), drawn apart from the roster.
+		if (bForty && Ticket.bSwappedClothes)
+			Ticket.Wrong = uint8(L40::WrongFor(L40::Recipe(Ticket.AccountIndex), ShiftNumber,
+				HashCombineFast(GetTypeHash(Seed), GetTypeHash(uint32(ShiftNumber) * 64u + uint32(I) + 0x4C400000u))));
 	}
 	if (ShiftNumber > 1)
 	{
@@ -299,7 +356,12 @@ bool FS47MidnightCounter::BeginCustomer()
 	PutBackRows = 0;
 	bUsedFile = false;
 	SubtotalCents = 0;
-	LastDetail = FString::Printf(TEXT("\"%s\""), Accounts[Appearance()].Arrival);
+	LastDetail = FString::Printf(TEXT("\"%s\""), Acc(Appearance()).Arrival);
+	if (RemembersRefusal()) // LOCALS40: a local turned away on a signed night says so; a copy wearing the face does not know
+	{
+		LastDetail = FString::Printf(TEXT("\"%s\""), L40::RememberLine());
+		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: locals40 remembers account=%d ticket=%d"), Appearance(), TicketsClosed + 1);
+	}
 	return true;
 }
 
@@ -312,6 +374,8 @@ int32 FS47MidnightCounter::ObservedAppearance() const
 {
 	if (!bAtCounter) return INDEX_NONE;
 	const FTicket& Ticket = Tickets[TicketsClosed];
+	// LOCALS40: the forty's clothes tell is the owner's look with one part wrong (a look code past 39), not another body.
+	if (Ticket.bSwappedClothes && bForty) return L40::LookCode(Ticket.AccountIndex, L40::EWrong(Ticket.Wrong));
 	return Ticket.bSwappedClothes ? Ticket.CopyIndex : Ticket.AccountIndex;
 }
 
@@ -329,14 +393,14 @@ int32 FS47MidnightCounter::ObservedTagIndex() const
 
 FString FS47MidnightCounter::TagShape(int32 TagIndex)
 {
-	if (TagIndex < 0 || TagIndex >= UE_ARRAY_COUNT(Accounts)) return {};
+	if (TagIndex < 0 || TagIndex >= AllAccounts) return {};
 	return Shapes[TagIndex % UE_ARRAY_COUNT(Shapes)];
 }
 
 FString FS47MidnightCounter::TagStamp(int32 TagIndex)
 {
-	if (TagIndex < 0 || TagIndex >= UE_ARRAY_COUNT(Accounts)) return {};
-	return Accounts[TagIndex].Tag;
+	if (TagIndex < 0 || TagIndex >= AllAccounts) return {};
+	return Acc(TagIndex).Tag;
 }
 
 void FS47MidnightCounter::VisitGroceryDisplay(const FS47MidnightReview& Shop)
@@ -381,7 +445,7 @@ FString FS47MidnightCounter::LastShopReview() const
 	const FTicket& Ticket=Tickets[TicketsClosed-1];
 	if (Ticket.ShopComment.IsEmpty() && !Ticket.bImpatient) return {};
 	if (!Ticket.bServed && Ticket.DisplayExtra==ES47Product::None && !Ticket.bImpatient) return {};
-	FString Result=FString::Printf(TEXT("Visit %d   /   %s"),TicketsClosed,Accounts[Ticket.AccountIndex].Name);
+	FString Result=FString::Printf(TEXT("Visit %d   /   %s"),TicketsClosed,Acc(Ticket.AccountIndex).Name);
 	if (Ticket.bServed && !Ticket.ShopComment.IsEmpty()) Result+=TEXT("   /   ")+Ticket.ShopComment;
 	if (Ticket.DisplayExtra!=ES47Product::None)
 	{
@@ -515,13 +579,14 @@ ES47MapPacket FS47MidnightCounter::MapPacket() const
 
 FString FS47MidnightCounter::CustomerName() const
 {
-	return bAtCounter ? Accounts[Appearance()].Name : TEXT("");
+	return bAtCounter ? Acc(Appearance()).Name : TEXT("");
 }
 
 FString FS47MidnightCounter::Greeting() const
 {
 	if (DinerVisitor()) return TEXT("Do I smell like onions? I came straight from the grill at Mesa Diner.");
-	return bAtCounter ? Accounts[Appearance()].Arrival : FString();
+	if (RemembersRefusal()) return L40::RememberLine(); // LOCALS40
+	return bAtCounter ? Acc(Appearance()).Arrival : FString();
 }
 
 bool FS47MidnightCounter::DinerVisitor() const
@@ -549,8 +614,8 @@ FString FS47MidnightCounter::InterviewReply(ES47MidnightAction Action) const
 	if (!bAtCounter) return {};
 	switch (Action)
 	{
-	case ES47MidnightAction::CheckFace: return CustomerName() + TEXT("   ") + FaceReplies[Appearance()] + PatienceCue;
-	case ES47MidnightAction::CheckClothes: return CustomerName() + TEXT("   ") + ClothesReplies[Appearance()] + PatienceCue;
+	case ES47MidnightAction::CheckFace: return CustomerName() + TEXT("   ") + FaceReplyOf(Appearance()) + PatienceCue;
+	case ES47MidnightAction::CheckClothes: return CustomerName() + TEXT("   ") + ClothesReplyOf(Appearance()) + PatienceCue;
 	case ES47MidnightAction::AskDinerShift: case ES47MidnightAction::ShowDinerClipping:
 	case ES47MidnightAction::CheckHands: case ES47MidnightAction::CheckTurn:
 	case ES47MidnightAction::AskRoute: case ES47MidnightAction::AskAccount:
@@ -563,7 +628,7 @@ TArray<int32> FS47MidnightCounter::FindAccounts(const FString& Search)
 {
 	const FString Query = Search.TrimStartAndEnd();
 	TArray<int32> Matches;
-	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Accounts); ++Index)
+	for (int32 Index = 0; Index < L40::Active(); ++Index) // LOCALS40: forty with the switch on
 	{
 		if (Query.IsEmpty() || AccountLabel(Index).Contains(Query)) Matches.Add(Index);
 	}
@@ -572,31 +637,31 @@ TArray<int32> FS47MidnightCounter::FindAccounts(const FString& Search)
 
 FString FS47MidnightCounter::AccountLabel(int32 Index)
 {
-	if (Index < 0 || Index >= UE_ARRAY_COUNT(Accounts)) return {};
-	return FString::Printf(TEXT("%s   %s"), Accounts[Index].Account, Accounts[Index].Name);
+	if (Index < 0 || Index >= AllAccounts) return {};
+	return FString::Printf(TEXT("%s   %s"), Acc(Index).Account, Acc(Index).Name);
 }
 
 bool FS47MidnightCounter::IsDeceased(int32 Index) const
 {
-	return Index >= 0 && Index < UE_ARRAY_COUNT(Accounts) && Closed.Contains(Accounts[Index].Account);
+	return Index >= 0 && Index < AllAccounts && Closed.Contains(Acc(Index).Account);
 }
 
 int32 FS47MidnightCounter::LivingAccounts() const
 {
 	int32 Living = 0;
-	for (int32 I = 0; I < UE_ARRAY_COUNT(Accounts); ++I) Living += !IsDeceased(I);
+	for (int32 I = 0; I < (bForty ? L40::Count : UE_ARRAY_COUNT(Accounts)); ++I) Living += !IsDeceased(I);
 	return Living;
 }
 
 TArray<FString> FS47MidnightCounter::AccountsClaimedByServedCopies() const
 {
 	TArray<FString> Claimed;
-	int32 Room = FMath::Max(0, LivingAccounts() - MinLivingAccounts);
+	int32 Room = FMath::Max(0, LivingAccounts() - MinLiving());
 	for (int32 I = 0; I < TicketsClosed && I < Tickets.Num() && Room > 0; ++I)
 	{
 		const FTicket& Visit = Tickets[I];
 		if (!Visit.Discrepancies || !Visit.bServed || IsDeceased(Visit.AccountIndex)) continue;
-		const FString Account = Accounts[Visit.AccountIndex].Account;
+		const FString Account = Acc(Visit.AccountIndex).Account;
 		if (Claimed.Contains(Account)) continue;
 		Claimed.Add(Account);
 		--Room;
@@ -606,8 +671,8 @@ TArray<FString> FS47MidnightCounter::AccountsClaimedByServedCopies() const
 
 FString FS47MidnightCounter::DeathNotice(const FString& Account)
 {
-	for (const FAccount& Owner : Accounts)
-		if (Account == Owner.Account)
+	for (int32 I = 0; I < AllAccounts; ++I)
+		if (const FAccount& Owner = Acc(I); Account == Owner.Account)
 			// Name only: account numbers such as C-471 would print the forbidden digits on the timecard.
 			return FString::Printf(TEXT("County death notice: %s. Truck found at %s before dawn, engine cold. The county has the last receipt from this till."),
 				Owner.Name, Owner.Dispatch);
@@ -616,16 +681,16 @@ FString FS47MidnightCounter::DeathNotice(const FString& Account)
 
 FString FS47MidnightCounter::AccountHolder(const FString& Account)
 {
-	for (const FAccount& Owner : Accounts)
-		if (Account == Owner.Account) return Owner.Name;
+	for (int32 I = 0; I < AllAccounts; ++I)
+		if (Account == Acc(I).Account) return Acc(I).Name;
 	return {};
 }
 
 FString FS47MidnightCounter::RegistrySummary() const
 {
 	TArray<FString> Names;
-	for (int32 I=0; I<UE_ARRAY_COUNT(Accounts); ++I)
-		if (IsDeceased(I)) Names.Add(Accounts[I].Name);
+	for (int32 I=0; I<AllAccounts; ++I)
+		if (IsDeceased(I)) Names.Add(Acc(I).Name);
 	return Names.IsEmpty() ? FString() : TEXT("County death notices: ") + FString::Join(Names, TEXT(", "));
 }
 
@@ -642,7 +707,8 @@ FDateTime FS47MidnightCounter::ExpiryFor(int32 AccountIndex) const
 		{1987,9,30}, {1986,11,30}, {1987,5,31}, {1986,7,31}
 	};
 	static_assert(UE_ARRAY_COUNT(Terms) == UE_ARRAY_COUNT(Accounts));
-	const FDateTime& First = Terms[AccountIndex];
+	const L40::FPerson* New = L40::Person(AccountIndex); // LOCALS40
+	const FDateTime First = New ? FDateTime(New->TermYear, New->TermMonth, New->TermDay) : Terms[FMath::Clamp(AccountIndex, 0, L40::OldCount - 1)];
 	const int32 Cycles = FMath::Max(0, (DutyDate.GetYear() - First.GetYear()) / 4);
 	const int32 Year = First.GetYear() + 4 * Cycles;
 	const FDateTime Through(Year, First.GetMonth(), First.GetDay());
@@ -652,11 +718,12 @@ FDateTime FS47MidnightCounter::ExpiryFor(int32 AccountIndex) const
 
 FString FS47MidnightCounter::AccountFile(int32 Index) const
 {
-	if (Index < 0 || Index >= UE_ARRAY_COUNT(Accounts)) return {};
-	const FAccount& Owner = Accounts[Index];
+	if (Index < 0 || Index >= AllAccounts) return {};
+	const FAccount& Owner = Acc(Index);
 	const FDateTime Through = ExpiryFor(Index);
 	return FString::Printf(TEXT("County file: %s   %s   DOB %s   key tag %s, stamped %s\nTonight: %s   /   collection: %s\nWork clothes: %s\nPhoto ID: %s\nSignature hand: %s"),
-		Owner.Name, Owner.Account, Owner.Birth, *TagShape(Index), *TagStamp(Index), Owner.Dispatch, Owner.Docket, Owner.Clothes, Owner.Face, SignsLeft[Index] ? TEXT("left") : TEXT("right"))
+		Owner.Name, Owner.Account, Owner.Birth, *TagShape(Index), *TagStamp(Index), Owner.Dispatch, Owner.Docket, *FiledClothesText(Index), *FiledFaceText(Index),
+		SignsLeftOf(Index) ? TEXT("left") : TEXT("right"))
 		+ (IsDeceased(Index) ? TEXT("\nStatus: DECEASED / fuel privileges withdrawn.") : TEXT("\nStatus: ACTIVE"))
 		+ FString::Printf(TEXT("\nFuel card: %s   /   valid through %s"),
 			DutyDate > Through ? TEXT("EXPIRED") : TEXT("CURRENT"), *Through.ToString(TEXT("%Y-%m-%d")))
@@ -672,8 +739,8 @@ FString FS47MidnightCounter::PresentedCard(bool bPrinted) const
 {
 	if (!bAtCounter) return {};
 	const FTicket& Ticket = Tickets[TicketsClosed];
-	const FAccount& Owner = Accounts[Ticket.AccountIndex];
-	const FAccount& BirthRecord = Accounts[(Ticket.Discrepancies & Birth) ? Ticket.CopyIndex : Ticket.AccountIndex];
+	const FAccount& Owner = Acc(Ticket.AccountIndex);
+	const FAccount& BirthRecord = Acc((Ticket.Discrepancies & Birth) ? Ticket.CopyIndex : Ticket.AccountIndex);
 	if (PaperPermit())
 		return FString::Printf(TEXT("TEMPORARY COUNTY FUEL PERMIT\nIssued to %s\nDate of birth   %s\nSHIFT DATE   %s\nValid for this shift."), Owner.Name, BirthRecord.Birth, *CountyDate());
 	const FString Expires = ExpiryFor(Ticket.AccountIndex).ToString(TEXT("%Y-%m-%d"));
@@ -696,9 +763,49 @@ FString FS47MidnightCounter::SealUnderLamp() const
 
 bool FS47MidnightCounter::PullAccount(int32 Index)
 {
-	if (Index < 0 || Index >= UE_ARRAY_COUNT(Accounts)) return false;
+	if (Index < 0 || Index >= AllAccounts) return false;
 	if (bAtCounter && Index == Appearance()) bUsedFile = true;
 	return true;
+}
+
+// LOCALS40: the file's wording and what the clerk sees. With the switch off, the D319 table exactly.
+FString FS47MidnightCounter::FiledClothesText(int32 Index) const
+{
+	return bForty ? FortyClothes(Index) : FString(Acc(Index).Clothes);
+}
+FString FS47MidnightCounter::FiledFaceText(int32 Index) const
+{
+	return bForty ? FortyFace(Index) : FString(Acc(Index).Face);
+}
+FString FS47MidnightCounter::SeenClothes() const
+{
+	return bForty ? FortyClothes(ObservedAppearance()) : FString(Acc(ObservedAppearance()).Clothes);
+}
+FString FS47MidnightCounter::SeenFace() const
+{
+	return bForty ? FortyFace(ObservedAppearance()) : FString(Acc(ObservedAppearance()).Face);
+}
+bool FS47MidnightCounter::RemembersRefusal() const
+{
+	return bForty && bAtCounter && Tickets.IsValidIndex(TicketsClosed) && !Tickets[TicketsClosed].Discrepancies && !Tickets[TicketsClosed].bDinerVisitor
+		&& L40::Remembered().Contains(Acc(Tickets[TicketsClosed].AccountIndex).Account);
+}
+TArray<FString> FS47MidnightCounter::ServedLocals() const
+{
+	TArray<FString> Out;
+	for (int32 I = 0; I < TicketsClosed && I < Tickets.Num(); ++I)
+		if (!Tickets[I].Discrepancies && Tickets[I].bServed) Out.AddUnique(Acc(Tickets[I].AccountIndex).Account);
+	return Out;
+}
+TArray<FString> FS47MidnightCounter::TurnedAwayLocals() const
+{
+	TArray<FString> Out;
+	for (int32 I = 0; I < TicketsClosed && I < Tickets.Num(); ++I)
+	{
+		const FTicket& Visit = Tickets[I];
+		if (!Visit.Discrepancies && !Visit.bServed && !Visit.bShot && !Visit.bWalkedOut) Out.AddUnique(Acc(Visit.AccountIndex).Account);
+	}
+	return Out;
 }
 
 // S1 TrueForm (S47MidnightTurn): a refused copy with two of these turns at the till from night 5.
@@ -717,14 +824,14 @@ int32 FS47MidnightCounter::ProvenTells() const
 bool FS47MidnightCounter::AskFromFile(int32 FileAccount, ES47MidnightAction Field)
 {
 	using A = ES47MidnightAction;
-	if (!bAtCounter || FileAccount < 0 || FileAccount >= UE_ARRAY_COUNT(Accounts)) return false;
+	if (!bAtCounter || FileAccount < 0 || FileAccount >= AllAccounts) return false;
 	PatienceCue.Reset();
 	const int32 ChecksBefore = DriverChecks.Num();
 	ON_SCOPE_EXIT { if (DriverChecks.Num() > ChecksBefore) NotePatience(); };
 	const FTicket& Ticket = Tickets[TicketsClosed];
-	const FAccount& Record = Accounts[FileAccount];
-	const FAccount& Owner = Accounts[Appearance()];
-	const FAccount& Copy = Accounts[Ticket.CopyIndex];
+	const FAccount& Record = Acc(FileAccount);
+	const FAccount& Owner = Acc(Appearance());
+	const FAccount& Copy = Acc(Ticket.CopyIndex);
 	FString Filed, FieldName, Reply, Observation;
 	switch (Field)
 	{
@@ -740,9 +847,9 @@ bool FS47MidnightCounter::AskFromFile(int32 FileAccount, ES47MidnightAction Fiel
 		break;
 	case A::CheckFace:
 		FieldName = TEXT("Identification photo");
-		Filed = Record.Face;
-		Reply = FaceReplies[Appearance()];
-		Observation = FString::Printf(TEXT("At the counter: %s."), Accounts[ObservedAppearance()].Face);
+		Filed = FiledFaceText(FileAccount);
+		Reply = FaceReplyOf(Appearance());
+		Observation = FString::Printf(TEXT("At the counter: %s."), *SeenFace());
 		break;
 	case A::AskRoute:
 		FieldName = TEXT("Dispatch");
@@ -867,8 +974,8 @@ bool FS47MidnightCounter::Choose(ES47MidnightAction Action)
 	const int32 ChecksBefore = DriverChecks.Num();
 	ON_SCOPE_EXIT { if (DriverChecks.Num() > ChecksBefore) NotePatience(); };
 	FTicket& Ticket = Tickets[TicketsClosed];
-	const FAccount& Owner = Accounts[Ticket.AccountIndex];
-	const FAccount& Shown = Accounts[Ticket.CopyIndex];
+	const FAccount& Owner = Acc(Ticket.AccountIndex);
+	const FAccount& Shown = Acc(Ticket.CopyIndex);
 	switch (Action)
 	{
 	case A::AskDinerShift:
@@ -890,18 +997,18 @@ bool FS47MidnightCounter::Choose(ES47MidnightAction Action)
 	case A::CheckHands:
 	{
 		DriverChecks.Add(Action);
-		const bool bSignsLeft = SignsLeft[Appearance()] != ((Ticket.Discrepancies & Route) != 0);
+		const bool bSignsLeft = SignsLeftOf(Appearance()) != ((Ticket.Discrepancies & Route) != 0);
 		LastDetail = bSignsLeft ? TEXT("I sign with my left hand. Slide the pen over this way.")
 			: TEXT("My right hand. Give me a flat spot for the carbon and I'll show you.");
 		return true;
 	}
 	case A::CheckFace:
 		DriverChecks.Add(Action);
-		LastDetail = FString::Printf(TEXT("You take a closer look: %s."), Accounts[ObservedAppearance()].Face);
+		LastDetail = FString::Printf(TEXT("You take a closer look: %s."), *SeenFace());
 		return true;
 	case A::CheckClothes:
 		DriverChecks.Add(Action);
-		LastDetail = FString::Printf(TEXT("At the counter you see %s."), Accounts[ObservedAppearance()].Clothes);
+		LastDetail = FString::Printf(TEXT("At the counter you see %s."), *SeenClothes());
 		return true;
 	case A::CheckTurn:
 		DriverChecks.Add(Action);
@@ -1066,7 +1173,7 @@ FString FS47MidnightCounter::EndReport() const
 		const bool bAlien = Ticket.Discrepancies != 0;
 		const TCHAR* Outcome = Ticket.bWalkedOut ? TEXT("local walked out after waiting") : Ticket.bShot ? (bAlien ? TEXT("alien stopped at the till") : TEXT("local shot, $15 charge")) : bAlien ? (Ticket.bServed ? TEXT("alien admitted") : TEXT("alien turned away"))
 			: (Ticket.bServed ? TEXT("local served") : TEXT("local turned away"));
-		Report += FString::Printf(TEXT("\n%s: %s"), Accounts[Ticket.AccountIndex].Name, Outcome);
+		Report += FString::Printf(TEXT("\n%s: %s"), Acc(Ticket.AccountIndex).Name, Outcome);
 		if (Ticket.Packet == ES47MapPacket::WithoutReceipt)
 			Report += Ticket.bPacketHeld || Ticket.bShot ? TEXT(" / map stock recovered") : TEXT(" / unreceipted map left the shop (-$2.25)");
 		else if (Ticket.Packet == ES47MapPacket::WithReceipt && Ticket.bPacketHeld)
@@ -1101,6 +1208,8 @@ FString FS47MidnightCounter::EndReport() const
 void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Check)
 {
 	using A = ES47MidnightAction;
+	// LOCALS40: every check below was written for D319's eight accounts and holds the switch at 0; the forty's checks are at the end.
+	const S47MidnightLocals40::FTestHold EightAsBefore(0);
 	FS47MidnightCounter Clerk;
 	Clerk.Start(47);
 	{
@@ -1663,5 +1772,116 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 		Walk &= Shop.EndReport().Contains(TEXT("local walked out after waiting")) && !Shop.EndReport().Contains(TEXT("local turned away"));
 		}
 		Check(Walk && SawLocal && SawCopy, TEXT("Midnight restless walkout: a local walks out as a lost sale, never a refusal; a copy cannot walk out"));
+	}
+	// LOCALS40 (s47.caliche.Locals40): with the switch at 0 the roster is D319's eight; the module's pure checks; then the counter with forty.
+	{
+		bool Eight = !L40::On() && FindAccounts(TEXT("")).Num() == UE_ARRAY_COUNT(Accounts);
+		for (int32 Night = 1; Night <= 15; ++Night)
+		{
+			FS47MidnightCounter Old;
+			Old.Start(47, Night);
+			Eight &= !Old.bForty;
+			for (const FTicket& Visit : Old.Tickets) Eight &= Visit.AccountIndex < L40::OldCount && Visit.CopyIndex < L40::OldCount && !Visit.Wrong;
+			while (Old.BeginCustomer()) { Eight &= Old.ObservedAppearance() < L40::OldCount && Old.AccountFile(Old.Appearance()).Contains(Accounts[Old.Appearance()].Clothes); Old.Choose(A::Refuse); }
+		}
+		Check(Eight, TEXT("Caliche locals40 switch 0: eight accounts in the index, the roster, the copies' borrowed records and the clothes tell, the D319 file lines"));
+	}
+	L40::SelfTest(Check);
+	{
+		// The eight's shown lines (as D319 has them, and composed with the forty's parts) carry no banned word. D319's own wording has
+		// three "grey" (Walt Maddox's and Jesse Luna's faces, Maddox's face reply, this file's table): known, left as they are, and the
+		// only words let through, so a new one still fails.
+		const TCHAR* const Banned[] = { TEXT("dale"), TEXT("grey"), TEXT("jeep"), TEXT("ford"), TEXT("colour"), TEXT("silhouette"), TEXT("alien"),
+			TEXT("ufo"), TEXT("saucer"), TEXT("abduct"), TEXT("cable"), TEXT("thermos"), TEXT("47") };
+		auto Clean = [&Banned](FString Line)
+		{
+			for (const TCHAR* Known : { TEXT("swept-back grey hair"), TEXT("short grey hair"), TEXT("Hair went grey") }) Line.ReplaceInline(Known, TEXT(""));
+			for (const TCHAR* Word : Banned) if (Line.Contains(Word, ESearchCase::IgnoreCase)) return false;
+			return true;
+		};
+		bool Shown = true;
+		for (int32 I = 0; I < L40::OldCount; ++I)
+		{
+			const FAccount& Own = Accounts[I];
+			for (const TCHAR* Line : { Own.Name, Own.Birth, Own.Tag, Own.Dispatch, Own.Docket, Own.Arrival, Own.Clothes, Own.Face, FaceReplies[I], ClothesReplies[I] })
+				Shown &= Clean(Line);
+			Shown &= Clean(FortyClothes(I)) && Clean(FortyFace(I));
+			for (int32 W = 1; W < L40::WrongKinds; ++W) Shown &= Clean(FortyClothes(L40::LookCode(I, L40::EWrong(W)))) && Clean(FortyFace(L40::LookCode(I, L40::EWrong(W))));
+		}
+		Check(Shown, TEXT("Caliche locals40: the eight's lines, D319's and composed with parts, carry no banned word beyond D319's three known \"grey\""));
+	}
+	{
+		const L40::FTestHold Forty(1);
+		TSet<FString> Names;
+		for (int32 I = 0; I < AllAccounts; ++I) Names.Add(Acc(I).Name);
+		bool Same = Names.Num() == AllAccounts && FindAccounts(TEXT("")).Num() == AllAccounts, OneWrong = true, FirstLocal = true, Dead = true;
+		TSet<int32> Came;
+		int32 Tells = 0;
+		for (int32 Seed : {46, 47, 54})
+			for (int32 Night = 1; Night <= 15; ++Night)
+			{
+				FS47MidnightCounter Shop, Again;
+				Shop.Start(Seed, Night);
+				Again.Start(Seed, Night);
+				Same &= Shop.bForty && Shop.RosterKey() == Again.RosterKey();
+				FirstLocal &= Night != 1 || !Shop.Tickets[0].Discrepancies;
+				while (Shop.BeginCustomer())
+				{
+					const FTicket& Visit = Shop.Tickets[Shop.Completed()];
+					const int32 Owner = Shop.Appearance(), Look = Shop.ObservedAppearance();
+					Came.Add(Owner);
+					Shop.Choose(A::CheckClothes);
+					const bool bClothes = Shop.LatestDetail().Contains(Shop.FiledClothesText(Owner));
+					Shop.Choose(A::CheckFace);
+					const bool bFace = Shop.LatestDetail().Contains(Shop.FiledFaceText(Owner));
+					if (Visit.bSwappedClothes)
+					{
+						++Tells;
+						OneWrong &= Look >= L40::Count && L40::LookAccount(Look) == Owner && L40::Body(Look) == L40::Recipe(Owner).Body && bClothes != bFace;
+						const L40::EWrong Wrong = L40::LookWrong(Look);
+						OneWrong &= (Wrong == L40::EWrong::Hat || Wrong == L40::EWrong::Glasses) == (Night <= 3);
+					}
+					else OneWrong &= Look == Owner && bClothes && bFace;
+					Shop.Choose(A::Refuse);
+				}
+			}
+		// Who died stays dead: ten closed accounts, among them new locals, never come as locals; copies may still wear them.
+		TArray<FString> Closed10;
+		for (int32 I : {0, 3, 8, 9, 12, 17, 22, 30, 35, 39}) Closed10.Add(Acc(I).Account);
+		for (int32 Seed = 0; Seed < 40; ++Seed)
+		{
+			FS47MidnightCounter Later;
+			Later.Start(Seed, 6, Closed10);
+			for (const FTicket& Visit : Later.Tickets) Dead &= Visit.Discrepancies || !Later.IsDeceased(Visit.AccountIndex);
+			Dead &= Later.LivingAccounts() == AllAccounts - Closed10.Num();
+		}
+		Check(Same && OneWrong && FirstLocal && Dead && Tells > 10 && Came.Num() >= 30,
+			FString::Printf(TEXT("Caliche locals40: forty distinct names in the index; the same seed draws the same night; %d different locals came in 45 nights; ")
+				TEXT("%d clothes tells, each the owner's look with one wrong part seen in clothes or face, coarse to night 3; the dead never come as locals"), Came.Num(), Tells));
+		// Turned away remembers: a local turned away on a signed night greets the clerk with it; a copy wearing that face does not.
+		const TArray<FString> Before = L40::Remembered();
+		bool Remembers = false, CopyForgets = false, Listed = true;
+		for (int32 Seed = 0; Seed < 20 && !(Remembers && CopyForgets); ++Seed)
+		{
+			FS47MidnightCounter Night2;
+			Night2.Start(Seed, 2);
+			L40::Remembered().Reset();
+			for (const FTicket& Visit : Night2.Tickets) L40::Remembered().Add(Acc(Visit.AccountIndex).Account);
+			while (Night2.BeginCustomer())
+			{
+				const bool bLine = Night2.LatestDetail() == FString::Printf(TEXT("\"%s\""), L40::RememberLine()) && Night2.Greeting() == L40::RememberLine();
+				const FTicket& Visit = Night2.Tickets[Night2.Completed()];
+				if (Visit.bDinerVisitor) { Night2.Choose(A::Refuse); continue; }
+				if (Visit.Discrepancies) { CopyForgets |= !bLine; Listed &= !bLine; }
+				else { Remembers |= bLine; Listed &= bLine; }
+				Night2.Choose(A::Refuse);
+			}
+			TArray<FString> Locals;
+			for (const FTicket& Visit : Night2.Tickets) if (!Visit.Discrepancies) Locals.AddUnique(Acc(Visit.AccountIndex).Account);
+			Listed &= Night2.TurnedAwayLocals() == Locals;
+		}
+		L40::Remembered() = Before;
+		Check(Remembers && CopyForgets && Listed,
+			TEXT("Caliche locals40: a local turned away before says so at the till, a copy wearing the face does not; tonight's turned-away locals are listed for the signature"));
 	}
 }

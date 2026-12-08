@@ -324,6 +324,7 @@ public:
 		double Heading=0.;
 		bool Carrying=false;
 		TArray<ES47Product> Bag;
+		int32 Look=INDEX_NONE; // LOCALS40: the look code the shopper wears (S47MidnightLocals40), for the guest's mirror
 	};
 	FShopperView ShopperView() const;
 	void MirrorShopper(const FShopperView& View);
