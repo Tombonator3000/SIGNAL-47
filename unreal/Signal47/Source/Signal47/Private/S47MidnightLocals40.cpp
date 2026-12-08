@@ -17,6 +17,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
+#include "ImageUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
@@ -34,7 +35,7 @@ namespace S47MidnightLocals40Local
 	TAutoConsoleVariable<int32> CVarLocals40Photos(TEXT("s47.caliche.Locals40Photos"), 1,
 		TEXT("Caliche Night Shift (LOCALS40): 1 every county photo is taken in the game of the figure itself; 0 the eight D319 locals keep their ")
 		TEXT("painted portraits (the new locals are always photographed). Read when a photo is asked for."));
-	int32 Hold = -1;
+	int32 GHold40 = -1, GNightForty = -1;
 
 	FRecipe R(uint8 Body, EBuild Build, ETint Tint, EHat Hat, uint8 Shade, bool bGlasses, EHand Hand)
 	{
@@ -114,7 +115,7 @@ namespace S47MidnightLocals40Local
 			TEXT("The clinic's freezer went warm at midnight. I'm moving the vials to the hospital."),
 			TEXT("Pins hold everything. Hair, hem, my whole night."),
 			TEXT("Hairnet's for the lab. The bottle is iodine. Don't drink it."), false, 1988, 4, 30, R(3, EBuild::Average, ETint::Cool, EHat::Hairnet, 5, false, EHand::Bottle)},
-		{TEXT("Joan Merrill"), TEXT("14 OCT 1950"), TEXT("C-493"), TEXT("91"), TEXT("the weather station"), TEXT("a box of chart paper"),
+		{TEXT("Joan Ostrander"), TEXT("14 OCT 1950"), TEXT("C-493"), TEXT("91"), TEXT("the weather station"), TEXT("a box of chart paper"),
 			TEXT("Barometer at the weather station drops every night at the same minute."),
 			TEXT("My hair does what the wind tells it."),
 			TEXT("Hat's for the wind. The radio's for the station. I check in on the hour."), false, 1987, 1, 31, R(3, EBuild::Stout, ETint::None, EHat::Cowboy, 3, false, EHand::Walkie)},
@@ -279,16 +280,23 @@ namespace S47MidnightLocals40Local
 	TArray<FString>& Memory() { static TArray<FString> Accounts; return Accounts; }
 }
 
-using namespace S47MidnightLocals40Local;
+// The definitions below see the local helpers through this directive, kept inside the namespace so that nothing leaks into the
+// files that follow this one in a unity build (review 8 Dec).
+namespace S47MidnightLocals40 { using namespace S47MidnightLocals40Local; }
 
 // ---------- pure ----------
 
-bool S47MidnightLocals40::On() { return Hold >= 0 ? Hold != 0 : CVarLocals40.GetValueOnAnyThread() != 0; }
+bool S47MidnightLocals40::On() { return GHold40 >= 0 ? GHold40 != 0 : CVarLocals40.GetValueOnAnyThread() != 0; }
 bool S47MidnightLocals40::PhotosOn() { return CVarLocals40Photos.GetValueOnAnyThread() != 0; }
-int32 S47MidnightLocals40::Active() { return On() ? Count : OldCount; }
+int32 S47MidnightLocals40::Active()
+{
+	if (GHold40 >= 0) return GHold40 ? Count : OldCount;
+	return (GNightForty >= 0 ? GNightForty != 0 : On()) ? Count : OldCount;
+}
+void S47MidnightLocals40::LatchNight(bool bForty) { if (GHold40 < 0) GNightForty = bForty ? 1 : 0; }
 
-S47MidnightLocals40::FTestHold::FTestHold(int32 Value) : Previous(Hold) { Hold = Value; }
-S47MidnightLocals40::FTestHold::~FTestHold() { Hold = Previous; }
+S47MidnightLocals40::FTestHold::FTestHold(int32 Value) : Previous(GHold40) { GHold40 = Value; }
+S47MidnightLocals40::FTestHold::~FTestHold() { GHold40 = Previous; }
 
 const TCHAR* S47MidnightLocals40::WrongName(EWrong Wrong)
 {
@@ -300,6 +308,7 @@ const TCHAR* S47MidnightLocals40::WrongName(EWrong Wrong)
 	case EWrong::Tint: return TEXT("tint");
 	case EWrong::HandSide: return TEXT("hand");
 	case EWrong::Build: return TEXT("build");
+	case EWrong::Shade: return TEXT("hat shade");
 	}
 	return TEXT("none");
 }
@@ -343,13 +352,15 @@ int32 S47MidnightLocals40::Body(int32 Code)
 
 S47MidnightLocals40::EWrong S47MidnightLocals40::WrongFor(const FRecipe& Look, int32 Night, uint32 Roll)
 {
-	// Coarse to night 3 (a hat that is not theirs, glasses missing or added); fine from night 4 (the tint, the hand, the build).
+	// Coarse to night 3 (a hat that is not theirs, glasses missing or added); finer from night 4 but always visible on the figure:
+	// the build clearly wider or narrower, the item in the other hand, the hat in another shade. The tint is never a tell.
 	TArray<EWrong, TInlineAllocator<4>> Kinds;
 	if (Night <= 3) Kinds = { EWrong::Hat, EWrong::Glasses };
 	else
 	{
-		Kinds = { EWrong::Tint, EWrong::Build };
+		Kinds = { EWrong::Build };
 		if (Look.Hand != EHand::None) Kinds.Add(EWrong::HandSide);
+		if (Look.Hat == EHat::Cap || Look.Hat == EHat::Cowboy) Kinds.Add(EWrong::Shade);
 	}
 	return Kinds[Roll % uint32(Kinds.Num())];
 }
@@ -366,9 +377,12 @@ S47MidnightLocals40::FRecipe S47MidnightLocals40::Apply(const FRecipe& From, EWr
 		Out.HatShade = uint8((From.HatShade + 3) % UE_ARRAY_COUNT(ShadeNames));
 		break;
 	case EWrong::Glasses: Out.bGlasses = !From.bGlasses; break;
-	case EWrong::Tint: Out.Tint = ETint((int32(From.Tint) + 1) % 3); break;
+	case EWrong::Tint: Out.Tint = ETint((int32(From.Tint) + 1) % 3); break; // kept for old look codes; WrongFor never picks it
 	case EWrong::HandSide: Out.bLeftHand = !From.bLeftHand; break;
-	case EWrong::Build: Out.Build = From.Build == EBuild::Average ? EBuild::Stout : From.Build == EBuild::Stout ? EBuild::Broad : EBuild::Average; break;
+	// The other end of the scale, never a near step: lean and average turn stout, stout and broad turn lean (a tenth or more in width).
+	case EWrong::Build: Out.Build = From.Build == EBuild::Lean || From.Build == EBuild::Average ? EBuild::Stout : EBuild::Lean; break;
+	// A pale hat (tan, white) turns black, every darker one white.
+	case EWrong::Shade: Out.HatShade = uint8(From.HatShade == 4 || From.HatShade == 3 ? 5 : 4); break;
 	}
 	return Out;
 }
@@ -413,8 +427,9 @@ void S47MidnightLocals40::WriteCard(const TSharedPtr<FJsonObject>& Card)
 	if (Card.IsValid() && !Memory().IsEmpty()) S47J::Set(Card, TEXT("turnedAwayLocals"), Memory());
 }
 
-void S47MidnightLocals40::SignNight(const TArray<FString>& TurnedAwayTonight)
+void S47MidnightLocals40::SignNight(const TArray<FString>& TurnedAwayTonight, const TArray<FString>& ServedTonight)
 {
+	for (const FString& Account : ServedTonight) Memory().Remove(Account); // served properly this time: forgiven
 	for (const FString& Account : TurnedAwayTonight)
 		if (Memory().Num() < Count) Memory().AddUnique(Account);
 	if (!TurnedAwayTonight.IsEmpty())
@@ -423,7 +438,7 @@ void S47MidnightLocals40::SignNight(const TArray<FString>& TurnedAwayTonight)
 
 const TCHAR* S47MidnightLocals40::RememberLine()
 {
-	return TEXT("\"You turned me away the last time I came in. Same card, same face. Let's try it again.\"");
+	return TEXT("You turned me away the last time I came in. Same card, same face. Let's try it again.");
 }
 
 // ---------- engine ----------
@@ -439,20 +454,23 @@ namespace S47MidnightLocals40Local
 	const TCHAR* const BottleModel = TEXT("/Game/Licensed/CosmosShop/Hospital/Meshes/SM_Bottle01.SM_Bottle01");
 	const TCHAR* const WalkieModel = TEXT("/Game/Licensed/TripoNew/SM_Tripo_Walkie.SM_Tripo_Walkie");
 	const TCHAR* const BodyFolder = TEXT("/Game/Licensed/TripoNPC/Rigged/");
+	const TCHAR* const BakedFolder = TEXT("/Game/Licensed/TripoNPC/");
 
-	// Where the parts sit on a Tripo body, in its component centimetres at the rest pose (the prepared FBX faces +Y, up +Z; the
-	// crown is the top of the mesh's bounds). Measured by eye on the D319 bodies' proportions, not on the models: the engine shows.
+	// Where the parts sit on a Tripo body, in its component centimetres at the reference pose (the prepared FBX faces +Y, up +Z; the
+	// crown is the top of the mesh's bounds). Estimated from the D319 bodies' proportions, not measured on the models: the engine shows.
 	constexpr double EyesBelowCrown = 11.5, FaceFront = 9.5, EyeHalfSpan = 3.1, CapSink = 4., BrimSink = 4.5;
-	const FVector Forward(0., 1., 0.);
-	// The build: the body's width (X and Y of the mesh) and its height (the figure's own stature).
+	// The baked (static) body when a rig or its clips are missing: hands hang at this share of the height, this far out from the middle.
+	constexpr double BakedHandHeight = .45, BakedHandOut = 24.;
+	const FVector FaceAxis(0., 1., 0.);
+	// The build: the body's width (X and Y of the mesh) and its height (the figure's own stature). Lean and stout are the visible ends.
 	FVector Width(EBuild Build)
 	{
 		switch (Build)
 		{
 		case EBuild::Average: return FVector(1.);
-		case EBuild::Lean: return FVector(.92, .92, 1.);
-		case EBuild::Stout: return FVector(1.12, 1.12, 1.);
-		case EBuild::Broad: return FVector(1.07, 1.05, 1.);
+		case EBuild::Lean: return FVector(.88, .9, 1.);
+		case EBuild::Stout: return FVector(1.16, 1.16, 1.);
+		case EBuild::Broad: return FVector(1.08, 1.04, 1.);
 		}
 		return FVector(1.);
 	}
@@ -461,8 +479,8 @@ namespace S47MidnightLocals40Local
 		switch (Build)
 		{
 		case EBuild::Average: return 1.;
-		case EBuild::Lean: return 1.025;
-		case EBuild::Stout: return .975;
+		case EBuild::Lean: return 1.03;
+		case EBuild::Stout: return .97;
 		case EBuild::Broad: return 1.03;
 		}
 		return 1.;
@@ -478,23 +496,35 @@ namespace S47MidnightLocals40Local
 		return FLinearColor::White;
 	}
 
-	template<class TAsset> TAsset* Load(const TCHAR* Path) { return LoadObject<TAsset>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet); }
+	template<class TAsset> TAsset* LoadL40(const TCHAR* Path) { return LoadObject<TAsset>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet); }
 
 	UMaterialInterface* Paint(AS47Web* W, const FLinearColor& Color)
 	{
-		UMaterialInterface* Base = Load<UMaterialInterface>(LitMaterial);
+		UMaterialInterface* Base = LoadL40<UMaterialInterface>(LitMaterial);
 		if (!Base) return nullptr;
 		UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, W);
 		Mid->SetVectorParameterValue(TEXT("Color"), Color);
 		return Mid;
 	}
 
-	// A part in the body's component space (rest pose) placed under a bone (or the static body itself): the mesh's bounds are fitted
-	// to Size (Uniform: by height only, for real models) and centred on Center.
+	// A bone in component space at the reference pose, read from the skeleton itself (not the component, which has no pose before
+	// its first frame).
+	FTransform RefPose(const USkinnedAsset* Asset, int32 Bone)
+	{
+		FTransform Out = FTransform::Identity;
+		if (!Asset) return Out;
+		const FReferenceSkeleton& Skeleton = Asset->GetRefSkeleton();
+		const TArray<FTransform>& Local = Skeleton.GetRefBonePose();
+		for (int32 B = Bone; Local.IsValidIndex(B); B = Skeleton.GetParentIndex(B)) Out = Out * Local[B];
+		return Out;
+	}
+
+	// A part in the body's component space (reference pose) placed under a bone (or the static body itself): the mesh's bounds are
+	// fitted to Size (Uniform: by height only, for real models) and centred on Center.
 	UStaticMeshComponent* PartOn(AS47Web* W, USceneComponent* Parent, FName Bone, const FTransform& BoneRest, const TCHAR* MeshPath,
 		const FVector& Size, const FVector& Center, const FQuat& Rot, UMaterialInterface* Material, bool bUniform)
 	{
-		UStaticMesh* Mesh = Load<UStaticMesh>(MeshPath);
+		UStaticMesh* Mesh = LoadL40<UStaticMesh>(MeshPath);
 		if (!W || !Parent || !Mesh) return nullptr;
 		const FBox Box = Mesh->GetBoundingBox();
 		const FVector Extent = Box.GetSize().ComponentMax(FVector(.01));
@@ -518,6 +548,134 @@ namespace S47MidnightLocals40Local
 	struct FWorn { TWeakObjectPtr<USceneComponent> Body; TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts; };
 	TArray<FWorn>& Worn() { static TArray<FWorn> List; return List; }
 
+#if !UE_BUILD_SHIPPING
+	S47MidnightLocals40::FRouteStats& Stats() { static S47MidnightLocals40::FRouteStats Route; return Route; }
+#endif
+
+	// Every part the recipe asks for, on a body just built (reference pose). Rig or Static, never both. Returns the parts made.
+	int32 PutOn(AS47Web* W, UPoseableMeshComponent* Rig, UStaticMeshComponent* Static, const FRecipe& Look, double& Stature,
+		TArray<TWeakObjectPtr<UStaticMeshComponent>>& Out, double* OutTop = nullptr)
+	{
+		UMeshComponent* Body = Rig ? static_cast<UMeshComponent*>(Rig) : static_cast<UMeshComponent*>(Static);
+		if (!W || !Body) return 0;
+		if (Look.Tint != ETint::None)
+			for (int32 Slot = 0; Slot < Body->GetNumMaterials(); ++Slot)
+				if (UMaterialInstanceDynamic* D = Body->CreateDynamicMaterialInstance(Slot)) D->SetVectorParameterValue(TEXT("TextureTint"), TintColor(Look.Tint));
+		Stature *= Height(Look.Build);
+		if (Rig) Rig->SetRelativeScale3D(Rig->GetRelativeScale3D() * Width(Look.Build));
+		else Static->SetWorldScale3D(Static->GetComponentScale() * Width(Look.Build) * FVector(1., 1., Height(Look.Build)));
+
+		// The head (its bone at the reference pose, or the baked body's top middle) and the crown above it.
+		const USkinnedAsset* Asset = Rig ? Rig->GetSkinnedAsset() : nullptr;
+		FName HeadBone = NAME_None;
+		FTransform HeadRest = FTransform::Identity;
+		FVector Head;
+		double Top;
+		FBox Baked(ForceInit);
+		if (Rig)
+		{
+			const int32 HeadIndex = Rig->GetBoneIndex(TEXT("head"));
+			if (HeadIndex == INDEX_NONE || !Asset) return 0;
+			HeadBone = TEXT("head");
+			HeadRest = RefPose(Asset, HeadIndex);
+			Head = HeadRest.GetLocation();
+			const FBoxSphereBounds Bounds = Asset->GetBounds();
+			Top = Bounds.Origin.Z + Bounds.BoxExtent.Z;
+		}
+		else
+		{
+			Baked = Static->GetStaticMesh() ? Static->GetStaticMesh()->GetBoundingBox() : FBox(ForceInit);
+			if (!Baked.IsValid) return 0;
+			Top = Baked.Max.Z;
+			Head = FVector(Baked.GetCenter().X, Baked.GetCenter().Y, Top - 18.);
+		}
+		if (OutTop) *OutTop = Top;
+		const int32 Before = Out.Num();
+		auto Add = [&Out](UStaticMeshComponent* C) { if (C) Out.Add(C); };
+		const FQuat Upright = FQuat::Identity;
+		const FVector Crown(Head.X, Head.Y, Top);
+		if (Look.Hat != EHat::None)
+		{
+			UMaterialInterface* Felt = Paint(W, Look.Hat == EHat::Hairnet ? FLinearColor(.05f, .035f, .025f)
+				: ShadeColors[FMath::Min<int32>(Look.HatShade, UE_ARRAY_COUNT(ShadeColors) - 1)]);
+			switch (Look.Hat)
+			{
+			case EHat::None: break;
+			case EHat::Cap:
+				Add(PartOn(W, Body, HeadBone, HeadRest, SphereMesh, FVector(19., 21., 11.), Crown - FVector(0., 0., CapSink), Upright, Felt, false));
+				Add(PartOn(W, Body, HeadBone, HeadRest, CubeMesh, FVector(15., 9., 1.), Crown + FaceAxis * 12. - FVector(0., 0., 6.),
+					FQuat(FVector(1., 0., 0.), FMath::DegreesToRadians(-8.)), Felt, false));
+				break;
+			case EHat::Cowboy:
+				Add(PartOn(W, Body, HeadBone, HeadRest, CylinderMesh, FVector(17., 19.5, 11.), Crown + FVector(0., 0., 1.), Upright, Felt, false));
+				Add(PartOn(W, Body, HeadBone, HeadRest, CylinderMesh, FVector(40., 43., 1.2), Crown - FVector(0., 0., BrimSink), Upright, Felt, false));
+				break;
+			case EHat::Hairnet:
+				Add(PartOn(W, Body, HeadBone, HeadRest, SphereMesh, FVector(20.5, 22.5, 10.), Crown - FVector(0., 0., 5.), Upright, Felt, false));
+				break;
+			}
+		}
+		if (Look.bGlasses)
+		{
+			UMaterialInterface* Frame = Paint(W, FLinearColor(.035f, .03f, .028f));
+			const FVector Eyes(Head.X, Head.Y + FaceFront, Top - EyesBelowCrown);
+			const FQuat Facing(FVector(1., 0., 0.), FMath::DegreesToRadians(90.)); // a disc's axis from up to forward
+			for (const double Side : { -1., 1. })
+			{
+				Add(PartOn(W, Body, HeadBone, HeadRest, CylinderMesh, FVector(4.6, 4.6, .4), Eyes + FVector(Side * EyeHalfSpan, 0., 0.), Facing, Frame, false));
+				Add(PartOn(W, Body, HeadBone, HeadRest, CubeMesh, FVector(.35, 9., .35), Eyes + FVector(Side * (EyeHalfSpan + 2.4), -4.5, .5), Upright, Frame, false));
+			}
+			Add(PartOn(W, Body, HeadBone, HeadRest, CubeMesh, FVector(1.8, .4, .4), Eyes + FVector(0., 0., .6), Upright, Frame, false));
+		}
+		if (Look.Hand != EHand::None)
+		{
+			// The hand: its bone (held upright when the arm hangs: the item's up runs from the hand back toward the elbow, a little into
+			// the fingers), or on the baked body where its hand hangs at its side (the body's left is +X).
+			FName HandBone = NAME_None;
+			FTransform HandRest = FTransform::Identity;
+			FVector Grip;
+			FQuat Grasp = Upright;
+			bool bHand = false;
+			if (Rig)
+			{
+				HandBone = Look.bLeftHand ? FName(TEXT("hand_l")) : FName(TEXT("hand_r"));
+				const int32 HandIndex = Rig->GetBoneIndex(HandBone), ArmIndex = Rig->GetBoneIndex(Look.bLeftHand ? FName(TEXT("lowerarm_l")) : FName(TEXT("lowerarm_r")));
+				if (HandIndex != INDEX_NONE && ArmIndex != INDEX_NONE)
+				{
+					HandRest = RefPose(Asset, HandIndex);
+					const FVector Along = (HandRest.GetLocation() - RefPose(Asset, ArmIndex).GetLocation()).GetSafeNormal();
+					Grasp = FRotationMatrix::MakeFromZ(-Along).ToQuat();
+					Grip = HandRest.GetLocation() + Along * 5.;
+					bHand = !Along.IsNearlyZero();
+				}
+			}
+			else
+			{
+				Grip = FVector(Baked.GetCenter().X + (Look.bLeftHand ? 1. : -1.) * FMath::Min(Baked.GetExtent().X - 4., BakedHandOut),
+					Baked.GetCenter().Y + 4., Baked.Min.Z + BakedHandHeight * Baked.GetSize().Z);
+				bHand = true;
+			}
+			if (bHand)
+				switch (Look.Hand)
+				{
+				case EHand::None: break;
+				case EHand::Cup: Add(PartOn(W, Body, HandBone, HandRest, CupModel, FVector(10.), Grip, Grasp, nullptr, true)); break;
+				case EHand::Bottle: Add(PartOn(W, Body, HandBone, HandRest, BottleModel, FVector(22.), Grip, Grasp, nullptr, true)); break;
+				case EHand::Walkie: Add(PartOn(W, Body, HandBone, HandRest, WalkieModel, FVector(20.), Grip, Grasp, nullptr, true)); break;
+				case EHand::Papers: Add(PartOn(W, Body, HandBone, HandRest, CubeMesh, FVector(21.5, .6, 28.), Grip, Grasp, LoadL40<UMaterialInterface>(PaperMaterial), false)); break;
+				}
+		}
+		return Out.Num() - Before;
+	}
+
+	// ---------- the county photo ----------
+
+	constexpr int32 PhotoW = 192, PhotoH = 240;
+	// The studio: a kilometre under the web actor, out of every view; the lens frames head and shoulders from the front.
+	const FVector StudioDrop(0., 0., -100000.);
+	constexpr double LensDistance = 150., LensFov = 17., CrownMargin = .08, StreamWait = .5;
+	constexpr int32 Tries = 2;
+
 	struct FStudio
 	{
 		int32 Account = INDEX_NONE;
@@ -540,119 +698,89 @@ namespace S47MidnightLocals40Local
 	};
 	FStudio& Studio() { static FStudio One; return One; }
 	TArray<int32>& PhotoQueue() { static TArray<int32> Queue; return Queue; }
-	TMap<int32, TStrongObjectPtr<UTexture2D>>& Photos() { static TMap<int32, TStrongObjectPtr<UTexture2D>> Cache; return Cache; }
-	TSet<int32>& Unavailable() { static TSet<int32> Refused; return Refused; }
+	// One print per account for the session (the UI holds it; it is written over in place), and how each one stands.
+	TMap<int32, TStrongObjectPtr<UTexture2D>>& Prints() { static TMap<int32, TStrongObjectPtr<UTexture2D>> Cache; return Cache; }
+	TSet<int32>& Taken() { static TSet<int32> Done; return Done; }
+	TMap<int32, int32>& Failures() { static TMap<int32, int32> Count; return Count; }
 	TStrongObjectPtr<UTextureRenderTarget2D>& Film() { static TStrongObjectPtr<UTextureRenderTarget2D> Target; return Target; }
 	TWeakObjectPtr<AS47Web>& LastWeb() { static TWeakObjectPtr<AS47Web> Web; return Web; }
-	constexpr int32 PhotoW = 192, PhotoH = 240;
-	// The studio: a kilometre under the web actor, out of every view; the lens frames head and shoulders from the front.
-	const FVector StudioDrop(0., 0., -100000.);
-	constexpr double LensDistance = 150., LensFov = 17., CrownMargin = .08, StreamWait = .5;
+	bool Failed(int32 Account) { const int32* N = Failures().Find(Account); return N && *N >= Tries; }
 
-#if !UE_BUILD_SHIPPING
-	S47MidnightLocals40::FRouteStats& Stats() { static S47MidnightLocals40::FRouteStats Route; return Route; }
-#endif
-
-	// Every part the recipe asks for, on a body just built (rest pose). Returns the number of parts made.
-	int32 PutOn(AS47Web* W, UPoseableMeshComponent* Rig, UStaticMeshComponent* Static, const FRecipe& Look, double& Stature,
-		TArray<TWeakObjectPtr<UStaticMeshComponent>>& Out, double* OutTop = nullptr)
+	// A 5 by 7 dot face for the cards' few words.
+	uint8 Glyph(TCHAR Letter, int32 Row)
 	{
-		UMeshComponent* Body = Rig ? static_cast<UMeshComponent*>(Rig) : static_cast<UMeshComponent*>(Static);
-		if (!W || !Body) return 0;
-		if (Look.Tint != ETint::None)
-			for (int32 Slot = 0; Slot < Body->GetNumMaterials(); ++Slot)
-				if (UMaterialInstanceDynamic* D = Body->CreateDynamicMaterialInstance(Slot)) D->SetVectorParameterValue(TEXT("TextureTint"), TintColor(Look.Tint));
-		Stature *= Height(Look.Build);
-		if (Rig) Rig->SetRelativeScale3D(Rig->GetRelativeScale3D() * Width(Look.Build));
-		else Static->SetWorldScale3D(Static->GetComponentScale() * Width(Look.Build));
-
-		// The head: its bone at rest and the crown above it.
-		FName HeadBone = NAME_None;
-		FTransform HeadRest = FTransform::Identity;
-		FVector Head;
-		double Top;
-		if (Rig)
+		static const uint8 P[7] = {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10}, H[7] = {0x11,0x11,0x11,0x1F,0x11,0x11,0x11}, O[7] = {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E},
+			T[7] = {0x1F,0x04,0x04,0x04,0x04,0x04,0x04}, N[7] = {0x11,0x19,0x15,0x13,0x11,0x11,0x11}, F[7] = {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10},
+			I[7] = {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E}, L[7] = {0x10,0x10,0x10,0x10,0x10,0x10,0x1F}, E[7] = {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F};
+		const uint8* Rows = nullptr;
+		switch (Letter)
 		{
-			const int32 HeadIndex = Rig->GetBoneIndex(TEXT("head"));
-			const USkinnedAsset* Asset = Rig->GetSkinnedAsset();
-			if (HeadIndex == INDEX_NONE || !Asset) return 0;
-			HeadBone = TEXT("head");
-			HeadRest = Rig->GetBoneTransform(HeadIndex, FTransform::Identity);
-			Head = HeadRest.GetLocation();
-			const FBoxSphereBounds Bounds = Asset->GetBounds();
-			Top = Bounds.Origin.Z + Bounds.BoxExtent.Z;
+		case 'P': Rows = P; break; case 'H': Rows = H; break; case 'O': Rows = O; break; case 'T': Rows = T; break; case 'N': Rows = N; break;
+		case 'F': Rows = F; break; case 'I': Rows = I; break; case 'L': Rows = L; break; case 'E': Rows = E; break;
+		default: break;
 		}
-		else
-		{
-			const FBox Box = Static->GetStaticMesh() ? Static->GetStaticMesh()->GetBoundingBox() : FBox(ForceInit);
-			if (!Box.IsValid) return 0;
-			Top = Box.Max.Z;
-			Head = FVector(Box.GetCenter().X, Box.GetCenter().Y, Top - 18.);
-		}
-		if (OutTop) *OutTop = Top;
-		const int32 Before = Out.Num();
-		auto Add = [&Out](UStaticMeshComponent* C) { if (C) Out.Add(C); };
-		const FQuat Upright = FQuat::Identity;
-		const FVector Crown(Head.X, Head.Y, Top);
-		if (Look.Hat != EHat::None)
-		{
-			UMaterialInterface* Felt = Paint(W, Look.Hat == EHat::Hairnet ? FLinearColor(.05f, .035f, .025f)
-				: ShadeColors[FMath::Min<int32>(Look.HatShade, UE_ARRAY_COUNT(ShadeColors) - 1)]);
-			switch (Look.Hat)
-			{
-			case EHat::None: break;
-			case EHat::Cap:
-				Add(PartOn(W, Body, HeadBone, HeadRest, SphereMesh, FVector(19., 21., 11.), Crown - FVector(0., 0., CapSink), Upright, Felt, false));
-				Add(PartOn(W, Body, HeadBone, HeadRest, CubeMesh, FVector(15., 9., 1.), Crown + Forward * 12. - FVector(0., 0., 6.),
-					FQuat(FVector(1., 0., 0.), FMath::DegreesToRadians(-8.)), Felt, false));
-				break;
-			case EHat::Cowboy:
-				Add(PartOn(W, Body, HeadBone, HeadRest, CylinderMesh, FVector(17., 19.5, 11.), Crown + FVector(0., 0., 1.), Upright, Felt, false));
-				Add(PartOn(W, Body, HeadBone, HeadRest, CylinderMesh, FVector(40., 43., 1.2), Crown - FVector(0., 0., BrimSink), Upright, Felt, false));
-				break;
-			case EHat::Hairnet:
-				Add(PartOn(W, Body, HeadBone, HeadRest, SphereMesh, FVector(20.5, 22.5, 10.), Crown - FVector(0., 0., 5.), Upright, Felt, false));
-				break;
-			}
-		}
-		if (Look.bGlasses && Rig)
-		{
-			UMaterialInterface* Frame = Paint(W, FLinearColor(.035f, .03f, .028f));
-			const FVector Eyes(Head.X, Head.Y + FaceFront, Top - EyesBelowCrown);
-			const FQuat Facing(FVector(1., 0., 0.), FMath::DegreesToRadians(90.)); // a disc's axis from up to forward
-			for (const double Side : { -1., 1. })
-			{
-				Add(PartOn(W, Body, HeadBone, HeadRest, CylinderMesh, FVector(4.6, 4.6, .4), Eyes + FVector(Side * EyeHalfSpan, 0., 0.), Facing, Frame, false));
-				Add(PartOn(W, Body, HeadBone, HeadRest, CubeMesh, FVector(.35, 9., .35), Eyes + FVector(Side * (EyeHalfSpan + 2.4), -4.5, .5), Upright, Frame, false));
-			}
-			Add(PartOn(W, Body, HeadBone, HeadRest, CubeMesh, FVector(1.8, .4, .4), Eyes + FVector(0., 0., .6), Upright, Frame, false));
-		}
-		if (Look.Hand != EHand::None && Rig)
-		{
-			const FName HandBone = Look.bLeftHand ? FName(TEXT("hand_l")) : FName(TEXT("hand_r"));
-			const FName ArmBone = Look.bLeftHand ? FName(TEXT("lowerarm_l")) : FName(TEXT("lowerarm_r"));
-			const int32 HandIndex = Rig->GetBoneIndex(HandBone), ArmIndex = Rig->GetBoneIndex(ArmBone);
-			if (HandIndex != INDEX_NONE && ArmIndex != INDEX_NONE)
-			{
-				const FTransform HandRest = Rig->GetBoneTransform(HandIndex, FTransform::Identity);
-				const FVector Along = (HandRest.GetLocation() - Rig->GetBoneTransform(ArmIndex, FTransform::Identity).GetLocation()).GetSafeNormal();
-				// Held upright when the arm hangs: the item's up runs from the hand back toward the elbow, a little into the fingers.
-				const FQuat Grasp = FRotationMatrix::MakeFromZ(-Along).ToQuat();
-				const FVector Grip = HandRest.GetLocation() + Along * 5.;
-				switch (Look.Hand)
-				{
-				case EHand::None: break;
-				case EHand::Cup: Add(PartOn(W, Body, HandBone, HandRest, CupModel, FVector(10.), Grip, Grasp, nullptr, true)); break;
-				case EHand::Bottle: Add(PartOn(W, Body, HandBone, HandRest, BottleModel, FVector(22.), Grip, Grasp, nullptr, true)); break;
-				case EHand::Walkie: Add(PartOn(W, Body, HandBone, HandRest, WalkieModel, FVector(20.), Grip, Grasp, nullptr, true)); break;
-				case EHand::Papers: Add(PartOn(W, Body, HandBone, HandRest, CubeMesh, FVector(21.5, .6, 28.), Grip, Grasp, Load<UMaterialInterface>(PaperMaterial), false)); break;
-				}
-			}
-		}
-		return Out.Num() - Before;
+		return Rows && Row >= 0 && Row < 7 ? Rows[Row] : 0;
 	}
-
-	// ---------- the county photo ----------
+	// The county's empty card: a pale field, a grey head-and-shoulders shape, and the words in two-pixel dots.
+	TArray<FColor> Card(const TArray<const TCHAR*>& Lines)
+	{
+		TArray<FColor> Px;
+		Px.Init(FColor(214, 211, 202, 255), PhotoW * PhotoH);
+		for (int32 Y = 0; Y < PhotoH; ++Y)
+			for (int32 X = 0; X < PhotoW; ++X)
+			{
+				const double Dx = (X - PhotoW * .5) / 34., Dy = (Y - 92.) / 42.;
+				const double Sx = (X - PhotoW * .5) / 74., Sy = (Y - 236.) / 70.;
+				const bool bShape = Dx * Dx + Dy * Dy < 1. || (Sx * Sx + Sy * Sy < 1. && Y > 150);
+				const bool bBorder = X < 5 || Y < 5 || X >= PhotoW - 5 || Y >= PhotoH - 5;
+				if (bShape) Px[Y * PhotoW + X] = FColor(168, 165, 158, 255);
+				if (bBorder) Px[Y * PhotoW + X] = FColor(240, 238, 232, 255);
+			}
+		for (int32 L = 0; L < Lines.Num(); ++L)
+		{
+			const FString Text = Lines[L];
+			const int32 Width = Text.Len() * 12 - 2, Left = (PhotoW - Width) / 2, TopRow = 18 + L * 20;
+			for (int32 C = 0; C < Text.Len(); ++C)
+				for (int32 Row = 0; Row < 7; ++Row)
+					for (int32 Col = 0; Col < 5; ++Col)
+						if (Glyph(Text[C], Row) & (0x10 >> Col))
+							for (int32 Dy = 0; Dy < 2; ++Dy)
+								for (int32 Dx = 0; Dx < 2; ++Dx)
+								{
+									const int32 X = Left + C * 12 + Col * 2 + Dx, Y = TopRow + Row * 2 + Dy;
+									if (X >= 0 && X < PhotoW && Y >= 0 && Y < PhotoH) Px[Y * PhotoW + X] = FColor(52, 50, 47, 255);
+								}
+		}
+		return Px;
+	}
+	UTexture2D* NewPrint(const TArray<FColor>& Px)
+	{
+		UTexture2D* Print = UTexture2D::CreateTransient(PhotoW, PhotoH, PF_B8G8R8A8);
+		if (!Print) return nullptr;
+		Print->SRGB = true;
+		Print->Filter = TF_Bilinear;
+		void* Data = Print->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
+		FMemory::Memcpy(Data, Px.GetData(), Px.Num() * sizeof(FColor));
+		Print->GetPlatformData()->Mips[0].BulkData.Unlock();
+		Print->UpdateResource();
+		return Print;
+	}
+	// Over an existing print, in place (the render thread copies it; the slate brush holding the texture shows the new picture).
+	void Overwrite(UTexture2D* Print, const TArray<FColor>& Px)
+	{
+		if (!Print || Px.Num() != PhotoW * PhotoH) return;
+		TArray<FColor>* Copy = new TArray<FColor>(Px);
+		FUpdateTextureRegion2D* Region = new FUpdateTextureRegion2D(0, 0, 0, 0, PhotoW, PhotoH);
+		Print->UpdateTextureRegions(0, 1, Region, PhotoW * sizeof(FColor), sizeof(FColor), reinterpret_cast<uint8*>(Copy->GetData()),
+			[Copy, Region](uint8*, const FUpdateTextureRegion2D*) { delete Copy; delete Region; });
+	}
+	UTexture2D* PrintFor(int32 Account)
+	{
+		if (const TStrongObjectPtr<UTexture2D>* Have = Prints().Find(Account)) return Have->Get();
+		UTexture2D* Print = NewPrint(Card({ TEXT("PHOTO ON FILE") }));
+		if (Print) Prints().Add(Account, TStrongObjectPtr<UTexture2D>(Print));
+		return Print;
+	}
 
 	UTextureRenderTarget2D* FilmFor()
 	{
@@ -669,6 +797,8 @@ namespace S47MidnightLocals40Local
 		return Film().Get();
 	}
 
+	// A figure dressed as filed, in the studio. A rig only with its clips (it is posed in its idle); else the baked body, never a rig
+	// in its bind pose with headwear floating off it.
 	bool OpenStudio(AS47Web* W, int32 Account)
 	{
 		FStudio& S = Studio();
@@ -685,20 +815,24 @@ namespace S47MidnightLocals40Local
 		const FString Role = Roles[Look.Body % OldCount];
 		const FString Skin = FString(BodyFolder) + TEXT("SK_Tripo_") + Role + TEXT(".SK_Tripo_") + Role;
 		UPoseableMeshComponent* Mesh = nullptr;
-		if (auto* Asset = Load<USkeletalMesh>(*Skin))
+		if (auto* Asset = LoadL40<USkeletalMesh>(*Skin))
 		{
 			S.Rig = MakeUnique<FS47TripoCreature>();
 			const FName Unique = MakeUniqueObjectName(W, UPoseableMeshComponent::StaticClass(), TEXT("CalicheLocalsPhotoBody"));
 			if (S.Rig->Build(W, Root, Unique.ToString(), *Skin))
 			{
-				Mesh = S.Rig->Mesh.Get();
-				Mesh->SetRelativeRotation(FRotator::ZeroRotator);
+				S.Rig->Mesh->SetRelativeRotation(FRotator::ZeroRotator);
 				if (!S.Rig->Clips) S.Rig->Clips = FS47ClipBank::For(Asset, *S.Rig, *(FString(BodyFolder) + TEXT("A_Tripo_") + Role + TEXT("_")));
+				if (S.Rig->Clips) Mesh = S.Rig->Mesh.Get();
+			}
+			if (!Mesh)
+			{
+				if (S.Rig->Mesh.IsValid()) S.Rig->Mesh->DestroyComponent();
+				S.Rig.Reset();
 			}
 		}
 		if (!Mesh)
-		{
-			if (auto* Baked = Load<UStaticMesh>(*(FString(TEXT("/Game/Licensed/TripoNPC/SM_Tripo_")) + Role + TEXT(".SM_Tripo_") + Role)))
+			if (auto* Baked = LoadL40<UStaticMesh>(*(FString(BakedFolder) + TEXT("SM_Tripo_") + Role + TEXT(".SM_Tripo_") + Role)))
 			{
 				auto* C = NewObject<UStaticMeshComponent>(W);
 				W->AddInstanceComponent(C);
@@ -709,27 +843,24 @@ namespace S47MidnightLocals40Local
 				C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				S.Static = C;
 			}
-		}
 		if (!Mesh && !S.Static.IsValid()) { S.Clear(); return false; }
 		double Stature = 1.;
 		PutOn(W, Mesh, S.Static.Get(), Look, Stature, S.Parts, &S.Top);
 		const FVector Floor = W->GetActorLocation() + StudioDrop;
-		Root->SetWorldTransform(FTransform(FRotator::ZeroRotator, Floor, FVector(Stature)));
+		Root->SetWorldTransform(FTransform(FRotator::ZeroRotator, Floor, FVector(Mesh ? Stature : 1.)));
+		const double Lift = Mesh ? Stature : Height(Look.Build);
 		if (Mesh)
 		{
 			Mesh->SetCastShadow(false);
 			Mesh->bForceMipStreaming = true;
 			Mesh->PrestreamTextures(StreamWait + 1., true);
-			if (S.Rig && S.Rig->Clips)
-			{
-				FS47ClipPose Pose;
-				Pose.Clock = 0.;
-				Pose.Stand = ES47Clip::Idle;
-				Pose.Move = ES47Clip::Idle;
-				S.Rig->PlayClips(Pose);
-			}
+			FS47ClipPose Pose;
+			Pose.Clock = 0.;
+			Pose.Stand = ES47Clip::Idle;
+			Pose.Move = ES47Clip::Idle;
+			S.Rig->PlayClips(Pose);
 		}
-		if (S.Static.IsValid()) { S.Static->SetCastShadow(false); S.Static->bForceMipStreaming = true; }
+		if (S.Static.IsValid()) { S.Static->SetCastShadow(false); S.Static->bForceMipStreaming = true; S.Static->PrestreamTextures(StreamWait + 1., true); }
 		for (auto& Part : S.Parts) if (Part.IsValid()) Part->bForceMipStreaming = true;
 
 		auto* Lens = NewObject<USceneCaptureComponent2D>(W);
@@ -749,20 +880,19 @@ namespace S47MidnightLocals40Local
 		// Head and shoulders: the crown CrownMargin from the top of the frame, the lens level with the eyes, looking back along -Y.
 		const double FrameW = 2. * LensDistance * FMath::Tan(FMath::DegreesToRadians(LensFov * .5));
 		const double FrameH = FrameW * PhotoH / PhotoW;
-		const FVector Crown = Floor + FVector(0., 0., S.Top * Stature);
+		const FVector Crown = Floor + FVector(0., 0., S.Top * Lift);
 		const FVector Aim = Crown - FVector(0., 0., (.5 - CrownMargin) * FrameH);
-		Lens->SetWorldLocationAndRotation(Aim + Forward * LensDistance, FRotator(0., -90., 0.));
+		Lens->SetWorldLocationAndRotation(Aim + FaceAxis * LensDistance, FRotator(0., -90., 0.));
 		S.Camera = Lens;
 		return true;
 	}
 
 	// The black-and-white county print from the base colour: a pale backdrop where nothing was drawn, the figure lifted in contrast,
 	// a soft key from above, a fine print raster and grain, and a white border.
-	UTexture2D* Develop(const TArray<FLinearColor>& Pixels, int32 Account, int32& FigurePixels)
+	bool Develop(const TArray<FLinearColor>& Pixels, int32 Account, TArray<FColor>& Print, int32& FigurePixels)
 	{
 		FigurePixels = 0;
-		if (Pixels.Num() != PhotoW * PhotoH) return nullptr;
-		TArray<FColor> Print;
+		if (Pixels.Num() != PhotoW * PhotoH) return false;
 		Print.SetNumUninitialized(PhotoW * PhotoH);
 		for (int32 Y = 0; Y < PhotoH; ++Y)
 			for (int32 X = 0; X < PhotoW; ++X)
@@ -787,49 +917,47 @@ namespace S47MidnightLocals40Local
 				Print[Y * PhotoW + X] = FColor(Grey, Grey, Grey, 255);
 			}
 		// A capture that drew nothing of the figure is no photo (no renderer, a body that did not load).
-		if (FigurePixels < PhotoW * PhotoH / 30) return nullptr;
-		UTexture2D* Photo = UTexture2D::CreateTransient(PhotoW, PhotoH, PF_B8G8R8A8);
-		if (!Photo) return nullptr;
-		Photo->SRGB = true;
-		Photo->Filter = TF_Bilinear;
-		void* Data = Photo->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
-		FMemory::Memcpy(Data, Print.GetData(), Print.Num() * sizeof(FColor));
-		Photo->GetPlatformData()->Mips[0].BulkData.Unlock();
-		Photo->UpdateResource();
-		return Photo;
+		return FigurePixels >= PhotoW * PhotoH / 30;
 	}
 
-	UTexture2D* Shoot()
+	// The shutter for the studio standing now. A failure is tried once more later; after Tries the card says NO PHOTO ON FILE.
+	bool Shoot()
 	{
 		FStudio& S = Studio();
 		const int32 Account = S.Account;
-		UTexture2D* Photo = nullptr;
+		TArray<FColor> Print;
 		int32 Figure = 0;
+		bool bOk = false;
 		if (USceneCaptureComponent2D* Lens = S.Camera.Get())
 		{
 			Lens->CaptureScene();
 			TArray<FLinearColor> Pixels;
 			if (FTextureRenderTargetResource* Resource = FilmFor()->GameThread_GetRenderTargetResource(); Resource && Resource->ReadLinearColorPixels(Pixels))
-				Photo = Develop(Pixels, Account, Figure);
+				bOk = Develop(Pixels, Account, Print, Figure);
 		}
 		S.Clear();
-		if (Photo)
+		if (Account == INDEX_NONE) return false;
+		if (bOk)
 		{
-			Photos().Add(Account, TStrongObjectPtr<UTexture2D>(Photo));
+			Overwrite(PrintFor(Account), Print);
+			Taken().Add(Account);
 #if !UE_BUILD_SHIPPING
 			++Stats().Photos;
 #endif
 			UE_LOG(LogTemp, Display, TEXT("S47 Midnight: locals40 photo account=%d taken in the game (%d figure pixels)"), Account, Figure);
+			return true;
 		}
-		else if (Account != INDEX_NONE)
+		const int32 Tried = ++Failures().FindOrAdd(Account);
+		if (Tried < Tries) PhotoQueue().AddUnique(Account);
+		else
 		{
-			Unavailable().Add(Account);
+			Overwrite(PrintFor(Account), Card({ TEXT("NO PHOTO"), TEXT("ON FILE") }));
 #if !UE_BUILD_SHIPPING
 			++Stats().PhotoFails;
 #endif
-			UE_LOG(LogTemp, Display, TEXT("S47 Midnight: locals40 photo account=%d could not be taken (%d figure pixels); the painted portrait stays"), Account, Figure);
 		}
-		return Photo;
+		UE_LOG(LogTemp, Display, TEXT("S47 Midnight: locals40 photo account=%d not taken, try %d of %d (%d figure pixels)"), Account, Tried, Tries, Figure);
+		return false;
 	}
 
 	AS47Web* FindWeb()
@@ -844,6 +972,15 @@ namespace S47MidnightLocals40Local
 			if (It) { LastWeb() = *It; return *It; }
 		}
 		return nullptr;
+	}
+
+	void Queue(int32 Account, bool bFirst)
+	{
+		if (Taken().Contains(Account) || Failed(Account)) return;
+		if (Studio().Account == Account) return;
+		PhotoQueue().Remove(Account);
+		if (bFirst) PhotoQueue().Insert(Account, 0);
+		else PhotoQueue().Add(Account);
 	}
 
 	bool Tick(float)
@@ -871,14 +1008,20 @@ namespace S47MidnightLocals40Local
 			else if (Now >= S.DueAt) Shoot();
 			return true;
 		}
-		if (!LastWeb().IsValid()) { PhotoQueue().Reset(); return true; }
+		AS47Web* W = FindWeb();
+		if (!W) return true;
 		while (!PhotoQueue().IsEmpty())
 		{
 			const int32 Next = PhotoQueue()[0];
 			PhotoQueue().RemoveAt(0);
-			if (Photos().Contains(Next) || Unavailable().Contains(Next)) continue;
-			if (OpenStudio(LastWeb().Get(), Next)) S.DueAt = Now + StreamWait;
-			else Unavailable().Add(Next);
+			if (Taken().Contains(Next) || Failed(Next)) continue;
+			if (OpenStudio(W, Next)) S.DueAt = Now + StreamWait;
+			else
+			{
+				const int32 Tried = ++Failures().FindOrAdd(Next);
+				if (Tried < Tries) PhotoQueue().Add(Next);
+				else Overwrite(PrintFor(Next), Card({ TEXT("NO PHOTO"), TEXT("ON FILE") }));
+			}
 			break;
 		}
 		return true;
@@ -899,25 +1042,25 @@ void S47MidnightLocals40::Dress(AS47Web* W, USceneComponent* Root, UPoseableMesh
 	EnsureTicker();
 	LastWeb() = W;
 	const int32 Account = LookAccount(Code);
-	// Card creation: this account's photo first in line, then everyone else's for the county index.
-	PhotoQueue().Remove(Account);
-	PhotoQueue().Insert(Account, 0);
-	for (int32 Other = PhotosOn() ? 0 : OldCount; Other < Active(); ++Other) PhotoQueue().AddUnique(Other);
+	// Card creation: this account's photo first in line (only the faces that come, and files that are opened, are photographed).
+	if (Account >= OldCount || PhotosOn()) { PrintFor(Account); Queue(Account, true); }
 	const FRecipe Look = Shown(Code);
 	int32 Made = 0;
 	if (!Look.Plain() || Look.bLeftHand)
 	{
 		FWorn Entry;
 		Entry.Body = Rig ? static_cast<USceneComponent*>(Rig) : static_cast<USceneComponent*>(Static);
-		Made = PutOn(W, Rig, Static, Look, Stature, Entry.Parts);
+		Made = PutOn(W, Rig, Rig ? nullptr : Static, Look, Stature, Entry.Parts);
 		if (Entry.Body.IsValid() && !Entry.Parts.IsEmpty()) Worn().Add(MoveTemp(Entry));
 	}
 #if !UE_BUILD_SHIPPING
 	Stats().Dressed.Add(Code);
+	Stats().PartsMade.Add(Made);
 	Stats().Parts += Made;
+	Stats().LastBody = Rig ? static_cast<USceneComponent*>(Rig) : static_cast<USceneComponent*>(Static);
 #endif
-	UE_LOG(LogTemp, Display, TEXT("S47 Midnight: locals40 dressed account=%d look=%d body=%s wrong=%s parts=%d stature=%.3f"), Account, Code,
-		Roles[Look.Body % OldCount], WrongName(LookWrong(Code)), Made, Stature);
+	UE_LOG(LogTemp, Display, TEXT("S47 Midnight: locals40 dressed account=%d look=%d body=%s %s wrong=%s parts=%d stature=%.3f"), Account, Code,
+		Roles[Look.Body % OldCount], Rig ? TEXT("rig") : TEXT("baked"), WrongName(LookWrong(Code)), Made, Stature);
 	(void)Root;
 }
 
@@ -925,21 +1068,81 @@ UTexture2D* S47MidnightLocals40::CountyPhoto(int32 Account)
 {
 	if (!On() || Account < 0 || Account >= Count) return nullptr;
 	if (Account < OldCount && !PhotosOn()) return nullptr;
-	if (const TStrongObjectPtr<UTexture2D>* Taken = Photos().Find(Account)) return Taken->Get();
-	if (Unavailable().Contains(Account)) return nullptr;
-	// Asked for before its turn (a file opened from the index): taken now, without waiting for the textures to stream.
+	if (Taken().Contains(Account) || Failed(Account)) return PrintFor(Account);
+	// Asked for before it is taken (a file opened from the index): the card now, the photo in its place half a second later.
 	EnsureTicker();
-	if (Studio().Account != INDEX_NONE) Studio().Clear();
-	AS47Web* W = FindWeb();
-	if (!W) return nullptr; // no game world yet (the title): asked again later
-	if (!OpenStudio(W, Account)) { Unavailable().Add(Account); return nullptr; }
-	return Shoot();
+	if (!FindWeb()) return Account < OldCount ? nullptr : NoPhotoCard(); // no game world (the title): the eight keep the painted one
+	UTexture2D* Print = PrintFor(Account);
+	Queue(Account, true);
+	return Print;
 }
 
-bool S47MidnightLocals40::HasTakenPhoto(int32 Account) { return Photos().Contains(Account); }
+bool S47MidnightLocals40::HasTakenPhoto(int32 Account) { return Taken().Contains(Account); }
+
+UTexture2D* S47MidnightLocals40::NoPhotoCard()
+{
+	static TStrongObjectPtr<UTexture2D> Blank;
+	if (!Blank.IsValid()) Blank.Reset(NewPrint(Card({ TEXT("NO PHOTO"), TEXT("ON FILE") })));
+	return Blank.Get();
+}
+
+int32& S47MidnightLocals40::TerminalPage() { static int32 Page = 0; return Page; }
+int32& S47MidnightLocals40::GuestPage() { static int32 Page = 0; return Page; }
+
+TArray<int32> S47MidnightLocals40::Page(const TArray<int32>& Matches, int32& InOutPage)
+{
+	if (Matches.Num() <= PageSize) { InOutPage = 0; return Matches; }
+	const int32 Pages = (Matches.Num() + PageSize - 1) / PageSize;
+	InOutPage = FMath::Clamp(InOutPage, 0, Pages - 1);
+	TArray<int32> Out;
+	for (int32 I = InOutPage * PageSize; I < FMath::Min(Matches.Num(), (InOutPage + 1) * PageSize); ++I) Out.Add(Matches[I]);
+	return Out;
+}
 
 #if !UE_BUILD_SHIPPING
 S47MidnightLocals40::FRouteStats& S47MidnightLocals40::RouteStats() { return Stats(); }
+
+bool S47MidnightLocals40::CloseShotForTest(const FString& PngPath)
+{
+	USceneComponent* Body = Stats().LastBody.Get();
+	AS47Web* W = LastWeb().Get();
+	if (!Body || !W || !W->GetWorld() || !W->GetWorld()->Scene) return false;
+	UTextureRenderTarget2D* Target = NewObject<UTextureRenderTarget2D>(GetTransientPackage());
+	Target->ClearColor = FLinearColor::Black;
+	Target->InitCustomFormat(512, 640, PF_B8G8R8A8, true);
+	Target->UpdateResourceImmediate(true);
+	auto* Lens = NewObject<USceneCaptureComponent2D>(W);
+	W->AddInstanceComponent(Lens);
+	Lens->TextureTarget = Target;
+	Lens->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
+	Lens->bCaptureEveryFrame = false;
+	Lens->bCaptureOnMovement = false;
+	Lens->FOVAngle = 30.f;
+	auto& Image = Lens->PostProcessSettings;
+	Image.bOverride_AutoExposureMethod = true; Image.AutoExposureMethod = AEM_Manual;
+	Image.bOverride_AutoExposureApplyPhysicalCameraExposure = true; Image.AutoExposureApplyPhysicalCameraExposure = false;
+	Image.bOverride_AutoExposureBias = true; Image.AutoExposureBias = W->ExposureOffset;
+	Lens->SetMobility(EComponentMobility::Movable);
+	Lens->SetupAttachment(W->GetRootComponent());
+	Lens->RegisterComponent();
+	// From 1.6 m in front of the figure's chest (its own +Y), looking back at it.
+	const FTransform At = Body->GetComponentTransform();
+	const FVector Chest = At.GetLocation() + FVector(0., 0., 140.);
+	const FVector Front = At.GetRotation().RotateVector(FaceAxis).GetSafeNormal2D();
+	Lens->SetWorldLocationAndRotation(Chest + Front * 160., (-Front).Rotation());
+	Lens->CaptureScene();
+	TArray<FColor> Px;
+	bool bOk = false;
+	if (FTextureRenderTargetResource* Resource = Target->GameThread_GetRenderTargetResource(); Resource && Resource->ReadPixels(Px))
+	{
+		for (FColor& C : Px) C.A = 255;
+		TArray64<uint8> Png;
+		FImageUtils::PNGCompressImageArray(512, 640, TArrayView64<const FColor>(Px.GetData(), Px.Num()), Png);
+		bOk = !Png.IsEmpty() && FFileHelper::SaveArrayToFile(Png, *PngPath);
+	}
+	Lens->DestroyComponent();
+	return bOk;
+}
 #endif
 
 // ---------- self-test (pure) ----------
@@ -1003,12 +1206,15 @@ void S47MidnightLocals40::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 						? FaceText(Code, nullptr) != FaceText(Account, nullptr) && !FaceText(Code, nullptr).Contains(FaceText(Account, nullptr)) && ClothesText(Code, nullptr) == ClothesText(Account, nullptr)
 						: !ClothesText(Code, nullptr).Contains(ClothesText(Account, nullptr)) && FaceText(Code, nullptr) == FaceText(Account, nullptr);
 					const bool bCoarse = Wrong == EWrong::Hat || Wrong == EWrong::Glasses;
-					bRamp &= bCoarse == (Night <= 3) && (Wrong != EWrong::HandSide || FiledLook.Hand != EHand::None);
+					bRamp &= bCoarse == (Night <= 3) && (Wrong != EWrong::HandSide || FiledLook.Hand != EHand::None) && Wrong != EWrong::Tint
+						&& (Wrong != EWrong::Shade || FiledLook.Hat == EHat::Cap || FiledLook.Hat == EHat::Cowboy);
+					// Visible: a build tell changes the width by at least a tenth.
+					bRamp &= Wrong != EWrong::Build || FMath::Abs(Width(Seen.Build).X - Width(FiledLook.Build).X) >= .1;
 				}
 		bool bBodies = true;
 		for (int32 Code = 0; Code < OldCount; ++Code) bBodies &= Body(Code) == Code && LookCode(Code, EWrong::None) == Code;
 		Check(bOne && bRamp && bBodies,
-			TEXT("Caliche locals40: every copy look has exactly one wrong part, seen in its own line (clothes or face); hat or glasses to night 3, tint, hand or build after; 0-7 are their own bodies"));
+			TEXT("Caliche locals40: every copy look has exactly one wrong part, seen in its own line (clothes or face); hat or glasses to night 3, then build (a tenth wider or narrower), hand or hat shade, never the tint; 0-7 are their own bodies"));
 	}
 	// The switch: off, eight accounts and no photo taken in the game; the memory reads and writes only when someone remembers.
 	{
@@ -1022,11 +1228,24 @@ void S47MidnightLocals40::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 		auto Card = S47J::New();
 		WriteCard(Card);
 		const bool bEmpty = !Card->HasField(TEXT("turnedAwayLocals"));
-		SignNight({ TEXT("C-125"), TEXT("C-125") });
+		SignNight({ TEXT("C-125"), TEXT("C-125") }, {});
 		WriteCard(Card);
 		const bool bWritten = S47J::Strs(Card, TEXT("turnedAwayLocals")) == TArray<FString>{ TEXT("C-125") };
+		SignNight({}, { TEXT("C-125") });
+		const bool bForgiven = Remembered().IsEmpty();
 		Remembered() = Before;
-		Check(bOff && Active() == Count && bEmpty && bWritten,
-			TEXT("Caliche locals40: switch 0 keeps the eight and the painted portraits; the turned-away memory is written only when someone remembers, once per account"));
+		Check(bOff && Active() == Count && bEmpty && bWritten && bForgiven,
+			TEXT("Caliche locals40: switch 0 keeps the eight and the painted portraits; the turned-away memory is written only when someone remembers, once per account, and forgets when served"));
+	}
+	// The county index in pages of ten once there are more than ten.
+	{
+		TArray<int32> All, Eight;
+		for (int32 I = 0; I < Count; ++I) { All.Add(I); if (I < OldCount) Eight.Add(I); }
+		int32 PageNo = 9, Short = 2;
+		const TArray<int32> Last = Page(All, PageNo), Same = Page(Eight, Short);
+		int32 First = -1;
+		const TArray<int32> Front = Page(All, First);
+		Check(PageNo == 3 && Last.Num() == PageSize && Last[0] == 30 && Same == Eight && Short == 0 && First == 0 && Front[0] == 0,
+			TEXT("Caliche locals40: the county index pages ten at a time (four pages for forty), eight stay on one page"));
 	}
 }

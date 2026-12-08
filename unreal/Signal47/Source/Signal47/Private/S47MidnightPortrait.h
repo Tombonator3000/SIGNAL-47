@@ -9,8 +9,8 @@ namespace S47MidnightPortrait
 	{
 		// LOCALS40 (s47.caliche.Locals40): the photo taken in the game of the figure itself; null (switch off, no capture): the painted one.
 		if (UTexture2D* Taken = S47MidnightLocals40::CountyPhoto(Account)) return Taken;
-		// A new local without a photo shows the painted portrait of the body they wear.
-		if (Account >= S47MidnightLocals40::OldCount && Account < S47MidnightLocals40::Count) Account = S47MidnightLocals40::Body(Account);
+		// A new local without a photo: the county's neutral card, never another person's painted portrait.
+		if (Account >= S47MidnightLocals40::OldCount && Account < S47MidnightLocals40::Count) return S47MidnightLocals40::NoPhotoCard();
 		static const TCHAR* const Portraits[] = {
 			TEXT("portrait_caliche_shift_attendant"), TEXT("portrait_caliche_shift_deputy"), TEXT("portrait_caliche_shift_earl"),
 			TEXT("portrait_caliche_shift_nora"), TEXT("portrait_caliche_shift_patron"), TEXT("portrait_caliche_shift_radio_woman"),

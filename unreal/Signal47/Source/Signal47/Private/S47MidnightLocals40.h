@@ -27,16 +27,18 @@ namespace S47MidnightLocals40
 	// s47.caliche.Locals40Photos: 1 every account's photo is taken in the game; 0 the eight keep their painted portraits.
 	bool PhotosOn();
 	constexpr int32 OldCount = 8, Count = 40;
-	// Accounts the roster and the county index use: 40 with the switch on, 8 with it off.
+	// Accounts the roster and the county index use: 40 with the switch on, 8 with it off. Latched by the counter when a night begins
+	// (LatchNight), so the index never changes under a running night if the switch is flipped; before any night, the switch itself.
 	int32 Active();
+	void LatchNight(bool bForty);
 
 	enum class EBuild : uint8 { Average, Lean, Stout, Broad };
 	enum class ETint : uint8 { None, Warm, Cool };
 	enum class EHat : uint8 { None, Cap, Cowboy, Hairnet };
 	enum class EHand : uint8 { None, Cup, Bottle, Walkie, Papers };
-	// The one part a copy gets wrong.
-	enum class EWrong : uint8 { None, Hat, Glasses, Tint, HandSide, Build };
-	constexpr int32 WrongKinds = 6;
+	// The one part a copy gets wrong. Every one is visible on the figure: the tint never is a tell (too faint at night).
+	enum class EWrong : uint8 { None, Hat, Glasses, Tint, HandSide, Build, Shade };
+	constexpr int32 WrongKinds = 7;
 	const TCHAR* WrongName(EWrong Wrong);
 
 	struct FRecipe
@@ -99,21 +101,34 @@ namespace S47MidnightLocals40
 	TArray<FString>& Remembered();
 	TArray<FString> ReadCardFile(const FString& Path);
 	void WriteCard(const TSharedPtr<FJsonObject>& Card);
-	void SignNight(const TArray<FString>& TurnedAwayTonight);
+	// At the signature: tonight's wrongly turned-away locals are remembered; a remembered local served properly tonight forgets.
+	void SignNight(const TArray<FString>& TurnedAwayTonight, const TArray<FString>& ServedTonight);
 	const TCHAR* RememberLine();
 
 	// ---------- engine ----------
 	// Puts the recipe for Code on a figure just made by the station (before its first pose); Stature is the figure's own.
 	// With the switch off, or a plain recipe, nothing is added. Also queues the account's county photo (card creation).
 	void Dress(AS47Web* W, USceneComponent* Root, UPoseableMeshComponent* Rig, UStaticMeshComponent* Static, int32 Code, double& Stature);
-	// The county photo taken in the game, or null (the painted portrait is used): switch off, capture unavailable, or not yet taken.
+	// The account's county photo: one texture per account for the session. It shows a "PHOTO ON FILE" card while the picture is
+	// being taken (the textures stream in for half a second first) and is overwritten in place with the print, so a file already
+	// open swaps by itself; "NO PHOTO ON FILE" if two tries fail. Null (the painted portrait) with the switch off, for the eight with
+	// s47.caliche.Locals40Photos 0, or for the eight before a game world exists.
 	UTexture2D* CountyPhoto(int32 Account);
 	bool HasTakenPhoto(int32 Account);
+	// A neutral card for a new local who has no photo (never another person's painted portrait).
+	UTexture2D* NoPhotoCard();
+	// The county index in pages (terminal and guest desk): PageSize entries a page once there are more than that.
+	constexpr int32 PageSize = 10;
+	int32& TerminalPage();
+	int32& GuestPage();
+	TArray<int32> Page(const TArray<int32>& Matches, int32& InOutPage);
 
 #if !UE_BUILD_SHIPPING
 	// The locals40 route: looks dressed tonight (in order), photos taken and refused (no capture) since the last reset.
-	struct FRouteStats { TArray<int32> Dressed; int32 Photos = 0, PhotoFails = 0, Parts = 0; };
+	struct FRouteStats { TArray<int32> Dressed, PartsMade; int32 Photos = 0, PhotoFails = 0, Parts = 0; TWeakObjectPtr<USceneComponent> LastBody; };
 	FRouteStats& RouteStats();
+	// A close picture of the last dressed figure, lit as the shop lights it, saved as PNG (true when written).
+	bool CloseShotForTest(const FString& PngPath);
 #endif
 
 	// Test hold: -1 follows the cvar, 0/1 hold it.
