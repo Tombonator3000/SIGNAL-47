@@ -44,6 +44,10 @@ namespace S47MidnightDeathAnim
 	EDeath PickDeath(double ShooterDeg,uint32 Seed);
 	// A hit from behind: the back reaction; else Weight 0..1: light, medium, heavy.
 	EHit PickHit(double ShooterDeg,double Weight);
+	// The same fall mirrored: left and right, the two spinning front ones, back and the plain fall back.
+	EDeath Opposite(EDeath Clip);
+	// Package and object path of a body's clip (SK_Tripo_<role>); empty for another body.
+	bool ClipPath(const FString& SkinName,const TCHAR* Clip,FString& Package,FString& Object);
 	// How each death clip travels (degrees against its facing, + to its right), measured on the source mannequin (verification-deaths.json).
 	// The game reads the retargeted clip's own travel; this table is for the self-test.
 	double MeasuredFallDeg(EDeath Clip);
@@ -83,29 +87,43 @@ namespace S47MidnightDeathAnim
 class FS47MidnightDeathAnim
 {
 public:
-	FS47MidnightDeathAnim()=default;
+	FS47MidnightDeathAnim();
 	~FS47MidnightDeathAnim();
 	FS47MidnightDeathAnim(const FS47MidnightDeathAnim&)=delete;
 	FS47MidnightDeathAnim& operator=(const FS47MidnightDeathAnim&)=delete;
 
+	// Free room the fall needs (cm, from 30 cm over the feet along the fall): the body's length, the feet's slide and the clip's travel.
+	static constexpr double FreeNeedCm=250., SlideCm=45.;
 	// A customer shot at the till (Depart, ShotLocal/ShotCopy). Takes the figure's body (Rig and Root are left empty) and plays its
 	// death; false, nothing taken, with the switch off or no clip for this body (the caller removes the figure as before).
+	// The way it falls must be free: the chosen clip's way, else the plain fall back, else the other side's; all blocked, no travel
+	// and the freest of four ways. The feet slide SlideCm on along the fall, so the next customer's till spot is left clear.
 	bool Die(TUniquePtr<FS47TripoCreature>& Rig,TWeakObjectPtr<USceneComponent>& Root,bool bCopy,const FVector& ShooterUE,uint32 Seed);
-	// The gore body S2 laid for the same shot: hidden while this one lies there, moved under its hips when it lands with a pool under
-	// them; when S2 takes it away (rolled up and carried out) this body goes with it. Null: no gore body (gore off or tame), and this
-	// body goes once it has landed and the clerk has looked away.
+	// The gore body S2 laid for the same shot (S2 is told it is falling: it cannot be rolled up yet): hidden while this one lies there,
+	// moved under its hips when it lands with a pool under them; when S2 takes it away (rolled up and carried out) this body goes with
+	// it. Null: no gore body (gore off or tame), and this body goes once it has landed and the clerk has looked away.
 	void Follow(FS47MidnightGore* Gore,UStaticMeshComponent* GoreBody);
+	// A body's ten clips loaded in the background (at Arrive), so the shot frame loads nothing from disk.
+	void Preload(const FS47TripoCreature* Rig);
 	// A wounding shot on a figure that lives on (the tall clerk): a hit reaction over whatever it plays. False with the switch off or no clip.
 	bool Hit(FS47TripoCreature* Rig,const FVector& ShooterUE,double Weight);
 	void Step(double Dt);
+	// Only the falls (the shift paused mid-fall: they finish).
+	void StepFalls(double Dt);
 	void End();
 	int32 Lying() const;
 	bool Falling() const;
 	bool Hitting() const { return Hits.Num()>0; }
 #if !UE_BUILD_SHIPPING
-	// The death route: the newest body has landed on the floor (every bone over it, hips low, gore body hidden). Detail says how.
-	bool LyingForTest(FString& Detail) const;
-	// The hit reaction turned the spine of a body by more than 3 degrees at some frame, and it is over.
+	// The death route. Body: index among those here (-1 the newest). It has landed and lies ON the floor as the world has it: every
+	// bone of the mesh over the floor traced under it, touching by its margin, hips and head low, the gore body hidden within 5 cm of the
+	// hips in plan. Detail says how.
+	bool LyingForTest(int32 Body,FString& Detail) const;
+	S47MidnightDeathAnim::EDeath PickedForTest(int32 Body) const;
+	int32 BodiesForTest() const { return Bodies.Num(); }
+	// The hips of a body here in the world (zero if none).
+	FVector HipsForTest(int32 Body) const;
+	// The hit reaction turned the chest of a body by more than 3 degrees at some frame, and it is over.
 	bool HitSeenForTest(FString& Detail) const;
 #endif
 
@@ -124,31 +142,38 @@ private:
 		TWeakObjectPtr<USceneComponent> Root;
 		TWeakObjectPtr<UStaticMeshComponent> GoreBody;
 		FS47MidnightGore* Gore=nullptr;
-		bool bHasGoreBody=false, bCopy=false, bLanded=false, bTinted=false;
-		S47MidnightDeathAnim::EDeath Clip=S47MidnightDeathAnim::EDeath::Num;
-		double ShooterDeg=0, Time=0, Lift=0, SinceSeen=0;
+		bool bHasGoreBody=false, bCopy=false, bLanded=false, bTinted=false, bPivot=false;
+		S47MidnightDeathAnim::EDeath Clip=S47MidnightDeathAnim::EDeath::Num, Picked=S47MidnightDeathAnim::EDeath::Num;
+		double ShooterDeg=0, Time=0, Lift=0, FloorDelta=0, SinceSeen=0, TravelK=S47MidnightDeathAnim::TravelScale, Slide=SlideCm;
 		FClip Anim;
 		S47MidnightDeathAnim::FBones Bones;
-		TArray<FTransform> Base, Lie, Work, Comp, Mixed;
+		TArray<FTransform> Base, Lie, LieComp, FirstComp, Now, NowComp, Work, Comp, Mixed;
 		FVector Pivot=FVector::ZeroVector, Fall=FVector::ZeroVector, ClipTravel=FVector::ZeroVector, StartPelvis=FVector::ZeroVector;
-		bool bPivot=false;
+		FVector ScaleFrom=FVector::OneVector, ScaleTo=FVector::OneVector;
 		void Remove();
 	};
 	struct FHit
 	{
-		FS47TripoCreature* Rig=nullptr;
 		TWeakObjectPtr<UPoseableMeshComponent> Mesh;
+		TArray<FTransform> Rest;
+		TArray<int32> Parents;
+		int32 RootBone=INDEX_NONE, Chest=INDEX_NONE;
 		FClip Anim;
 		S47MidnightDeathAnim::EHit Clip=S47MidnightDeathAnim::EHit::Num;
 		double Time=0, MostDeg=0;
-		TArray<FTransform> Base, Written, Work;
+		TArray<FTransform> Base, Written, Work, Now, BaseComp, WorkComp;
 	};
+	// The clips loaded in the background, by object path (a null entry: asked for, not here yet). Shared with the load callbacks
+	// weakly, so a callback after End finds nothing to fill.
+	struct FCache { TMap<FString,TStrongObjectPtr<UAnimSequence>> Clips; };
+	TSharedPtr<FCache> Cache;
 	TArray<TUniquePtr<FBody>> Bodies;
 	TArray<FHit> Hits;
 	double LastHitMostDeg=-1;
 	S47MidnightDeathAnim::EHit LastHit=S47MidnightDeathAnim::EHit::Num;
-	static bool LoadClip(const UPoseableMeshComponent* Mesh,const TCHAR* Name,FClip& Out);
+	bool LoadClip(const UPoseableMeshComponent* Mesh,const TCHAR* Name,FClip& Out) const;
 	void StepBody(FBody& B,double Dt);
 	void Land(FBody& B);
 	static void Write(UPoseableMeshComponent* Mesh,const TArray<FTransform>& Local);
+	static double FloorUnder(const UPoseableMeshComponent* Mesh,const FVector& At,double& OutZ);
 };

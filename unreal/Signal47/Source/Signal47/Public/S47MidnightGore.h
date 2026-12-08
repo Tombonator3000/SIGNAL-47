@@ -147,7 +147,12 @@ public:
 	// falling figure hides and lies in place of; FellAt moves that body to where the figure's hips came to rest (so whatever reads where
 	// the body is finds it there) and lays a pool under them, charged as the shot's own patches are.
 	UStaticMeshComponent* LastShotBody() const { return LastShotBodyPtr.Get(); }
-	void FellAt(UStaticMeshComponent* Body,const FVector& HipsUE,bool bCopy);
+	// While it falls it cannot be rolled up (BodyFacing skips it); FellAt clears that. bLanded false: a fall cut short, only cleared.
+	void Falling(UStaticMeshComponent* Body) { FallPending=Body; }
+	void FellAt(UStaticMeshComponent* Body,const FVector& HipsUE,bool bCopy,bool bLanded=true);
+#if !UE_BUILD_SHIPPING
+	int32 FellPoolsForTest() const { return FellPools; }
+#endif
 #if !UE_BUILD_SHIPPING
 	int32 MarksForTest() const;
 	int32 TrailDropsForTest() const { return TrailDrops; }
@@ -193,7 +198,8 @@ private:
 	TArray<FFlying> Flying;
 	TArray<FLens> Lens;
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Bodies;
-	TWeakObjectPtr<UStaticMeshComponent> LastShotBodyPtr; // DEATHANIM
+	TWeakObjectPtr<UStaticMeshComponent> LastShotBodyPtr, FallPending; // DEATHANIM
+	int32 FellPools=0; // DEATHANIM
 	int32 BodiesLocal=0, BodiesCopy=0;
 	// PLAY-1208: each body's state (0 on the tile, 1 rolled up on the floor, 2 carried, 3 in the container), whose, where (three xz, floor)
 	TArray<uint8> BodyState;

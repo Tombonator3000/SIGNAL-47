@@ -116,9 +116,10 @@ ROUTES = {
     # PLAY-1208 (s47.caliche.IslandWalk): across the pump island between the pumps, a pump still blocks, the town's block back after.
     "island-walk": (1, ["IslandTest"], "S47 Midnight island walk PASS:"),
     "traffic-1208": (1, ["TrafficTest", "Play1208=CleanFirstNight,TowFee"], "S47 Midnight traffic PASS:"),
-    # DEATHANIM (8 Dec, s47.caliche.DeathAnims): night 1, the first driver at the till shot through Depart falls by its Free100 death clip
-    # and lies on the floor in place of S2's body with a pool under it; then the tall clerk takes a wounding shot and flinches. Others hold it at 0.
-    "death-anims": (1, ["DeathAnimTest"], "S47 Midnight death anims PASS:"),
+    # DEATHANIM (8 Dec, s47.caliche.DeathAnims): night 1, the first driver at the till shot with the station pistol (Fire) falls by its Free100
+    # death clip, two more from the side and from behind; each lies on the floor in place of S2's body with a pool; all three are carried
+    # out (CarryBodies); then the tall clerk is shot and flinches. Others hold DeathAnims at 0.
+    "death-anims": (1, ["DeathAnimTest", "Play1208=CarryBodies"], "S47 Midnight death anims PASS:"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {
