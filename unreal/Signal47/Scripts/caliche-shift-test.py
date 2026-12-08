@@ -95,6 +95,8 @@ ROUTES = {
     "traffic": (1, ["TrafficTest"], "S47 Midnight traffic PASS:"),
     # D320/D321: night 5 with TrueForm, Gore, Traffic, Restless and Glimpses all on (and the whole shop); the clean driver to the closing sheet.
     "night-all": (5, ["NightAllTest"], "S47 Midnight night-all PASS:"),
+    # LOCALS40 (round 3 S7, s47.caliche.Locals40): the clean night one with forty locals; every face dressed from its recipe and photographed in the game.
+    "locals40": (1, ["Locals40Test"], "S47 Midnight locals40 PASS:"),
     # S6 Glimpses (round 3, s47.caliche.Glimpses): one forced glimpse per route, looked at as the clerk would, then the hunt from there.
     "glimpses-1": (1, ["GlimpseTest"], "S47 Midnight glimpses PASS: night 1 road"),
     "glimpses-4": (4, ["GlimpseTest"], "S47 Midnight glimpses PASS: night 4 window"),
