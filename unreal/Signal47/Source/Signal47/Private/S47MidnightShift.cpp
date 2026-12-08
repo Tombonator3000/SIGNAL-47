@@ -1394,7 +1394,8 @@ int32 FS47MidnightShift::NetTill() const
 {
 	return Counter->SalesCents() + WorkPay * Station->WorkDone() + Station->ExtraDutyCents() + Pests->PayCents() + Station->WheelCashCents() - Station->PayrollCost() + WholesaleNet() - DispatchLoss - PlateLoss - Counter->IncidentLossCents() - Counter->StockLossCents() - Station->AisleLossCents()
 		- Station->GoreCleanupCents() // S2 GORE: $1.50 for each patch of blood not mopped (0 with s47.caliche.Gore off)
-		- Station->OddCleanupCents(); // S3 Odd: $1.50 when the torn bags by the yard container are left
+		- Station->OddCleanupCents() // S3 Odd: $1.50 when the torn bags by the yard container are left
+		- Station->TrafficTowCents(); // PLAY-1208 (s47.caliche.TowFee): the wrecker for each car left standing
 }
 
 FS47MidnightReview FS47MidnightShift::StoreReview() const
@@ -1796,6 +1797,9 @@ void FS47MidnightShift::OpenReport()
 	// S2 GORE (D319): the cleaning charge is in the net till above, so it is said where the clerk reads the night (none with the switch off).
 	if (const int32 Cleaning=Station->GoreCleanupCents(); Cleaning>0)
 		Rows.Add(Forms::Note(FString::Printf(TEXT("Cleaning charge %s for blood left by the till, taken from the net till."),*PlainMoney(Cleaning))));
+	// PLAY-1208 (s47.caliche.TowFee): the tow fee is in the net till above as well
+	if (const int32 Tow=Station->TrafficTowCents(); Tow>0)
+		Rows.Add(Forms::Note(FString::Printf(TEXT("Tow fee %s for cars left standing on the forecourt, taken from the net till."),*PlainMoney(Tow))));
 	// s47.caliche.WholeShop: what empty section shelves cost (zero with the switch off).
 	if (const int32 Short=Counter->ShelfShortCents(); Short>0)
 		Rows.Add(Forms::Note(FString::Printf(TEXT("Sales lost at empty shelves %s. The county lowered the target and takes it from the shop funds."),*PlainMoney(Short))));

@@ -5461,7 +5461,7 @@ FString FS47MidnightStation::HeldItemLabel() const
 	}
 	return TEXT("HANDS");
 }
-bool FS47MidnightStation::HandsFreeForCarrier() const { return State->Hand==EHand::Empty && !Armed() && !State->Turn.Carrying(); } // S1 TrueForm: not with the skin
+bool FS47MidnightStation::HandsFreeForCarrier() const { return State->Hand==EHand::Empty && !Armed() && !State->Turn.Carrying() && !State->Gore.CarryingBody(); } // S1 TrueForm: not with the skin; PLAY-1208: nor a body
 void FS47MidnightStation::OpenAnimalTransferDoor() { State->Front(true); }
 bool FS47MidnightStation::Armed() const { return HasSidearm() && !State->Holstered; }
 bool FS47MidnightStation::SelectBelt(bool bDraw)
@@ -6282,6 +6282,7 @@ FString FS47MidnightStation::Prompt() const
 	if(!S.On || S.Caught) return {};
 	const FUseTrace UseTrace; // EASY-USE
 	if(const FString Skin=S.Turn.ShellPrompt(); !Skin.IsEmpty()) return Skin; // S1 TrueForm: the skin on the floor or in hand
+	if(const FString Body=S.Gore.BodyPrompt(S.AtBin(.42,.95,0),HandsFreeForCarrier()); !Body.IsEmpty()) return Body; // PLAY-1208: a shot body carried out
 	if(!S.Threats && S.Hand==EHand::Empty) if(const FString OddAsk=S.Odd.Prompt(); !OddAsk.IsEmpty()) return OddAsk; // S3 Odd: the water, the tip, the torn bags
 	if(const int32 Action=S.LocalBinAction(HandsFreeForCarrier())) return S.BinLabel(Action);
 	if(const auto Waste=S.WasteUse(HandsFreeForCarrier()); Waste!=FState::EWasteUse::None) return S.WastePrompt(Waste);
@@ -6389,6 +6390,7 @@ bool FS47MidnightStation::Use()
 	if(S.On)
 	{
 		if(!S.Caught && S.Turn.UseShell()) return true; // S1 TrueForm
+		if(!S.Caught && S.Gore.UseBody(S.AtBin(.42,.95,0),HandsFreeForCarrier())) return true; // PLAY-1208 (s47.caliche.CarryBodies)
 		if(!S.Caught && !S.Threats && S.Hand==EHand::Empty && S.Odd.Use()) return true; // S3 Odd
 		if(const int32 Action=S.LocalBinAction(HandsFreeForCarrier())) { S.Say(S.ActAtBin(Action)); return true; }
 		if(S.UseWaste(S.WasteUse(HandsFreeForCarrier()))) return true;
@@ -6629,6 +6631,7 @@ void FS47MidnightStation::NightAllForTest(int32& Parked,int32& Bells,int32& Take
 }
 #endif
 FString FS47MidnightStation::TrafficAuditNote() const { return State->On && State->Traffic ? State->Traffic->AuditNote() : FString(); }
+int32 FS47MidnightStation::TrafficTowCents() const { return State->On && State->Traffic ? State->Traffic->TowCents() : 0; } // PLAY-1208
 #if !UE_BUILD_SHIPPING
 void FS47MidnightStation::TrafficForTest(int32& Parked,int32& DroveOff,int32& LeftStanding,int32& Sweeps,int32& Dark,int32& Passed,int32& LotFull,bool& bQuiet) const
 {
@@ -8111,10 +8114,11 @@ void FS47MidnightStation::StrikeForTest(int32 Damage) { State->Strike(Damage,TEX
 void FS47MidnightStation::ProbeGoreForTest()
 {
 	auto& S=*State;
-	enum class EProbe { Shots, Struck, Walk, Mop, Done };
+	enum class EProbe { Shots, Struck, Walk, Mop, Carry, Done };
 	static EProbe Phase=EProbe::Shots;
 	static double Since=FPlatformTime::Seconds();
-	static int32 WalkStep=0;
+	static int32 WalkStep=0, CarryStep=0, BodiesBefore=0;
+	static FString MopPass;
 	const double Now=FPlatformTime::Seconds();
 	auto Fail=[&](const FString& Reason)
 	{
@@ -8167,8 +8171,42 @@ void FS47MidnightStation::ProbeGoreForTest()
 				|| !Line.Contains(TEXT("left on the tile"))
 				|| !ReviewShop(FString()).bBlood)
 			{ Fail(FString::Printf(TEXT("Cleanup did not add up: before %d mopped %d left %d charge %d line '%s'"),Before,Mop,Left,GoreCleanupCents(),*Line)); return; }
-			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight PASS: gore shots, strikes, trail %d drops, %d of %d patches mopped, charge %d cents"),
+			MopPass=FString::Printf(TEXT("S47 Midnight PASS: gore shots, strikes, trail %d drops, %d of %d patches mopped, charge %d cents"),
 				S.Gore.TrailDropsForTest(),Mop,Before,GoreCleanupCents());
+			// PLAY-1208 (s47.caliche.CarryBodies, -S47MidnightGoreCarry): one body rolled up, carried and thrown in the refuse container
+			if(FS47MidnightGore::CarryBodiesOn()) { Phase=EProbe::Carry; CarryStep=0; Since=Now; break; }
+			UE_LOG(LogS47MidnightStation,Display,TEXT("%s"),*MopPass);
+			Phase=EProbe::Done; FPlatformMisc::RequestExitWithStatus(false,0);
+			break;
+		}
+		case EProbe::Carry:
+		{
+			auto* P=S.M->Player.Get();
+			const auto AimAt=[&](const FVector& Target)
+			{
+				const FVector Eye(P->Pos.X,P->FloorY+P->Eye,P->Pos.Z);
+				const FVector2D D(Target.X-Eye.X,Target.Z-Eye.Z);
+				P->Yaw=FMath::Atan2(-D.X,-D.Y); P->Pitch=FMath::Atan2(Target.Y-Eye.Y,FMath::Max(D.Size(),.01));
+			};
+			const FVector BinAim=S.AtBin(.42,.95,0);
+			if(CarryStep==0)
+			{
+				BodiesBefore=S.Gore.BodiesLeft();
+				if(BodiesBefore<1) { Fail(TEXT("No body on the tile to carry out")); return; }
+				const FVector2D Stand=AtTill+(DoorInside-AtTill).GetSafeNormal()*1.0;
+				P->Place(Stand.X,Stand.Y,0.); AimAt(FVector(AtTill.X,ShopFloor+.2,AtTill.Y)); ++CarryStep; return;
+			}
+			if(CarryStep==1)
+			{
+				if(Prompt()!=TEXT("Roll up the body")) { if(Now-Since>3.) Fail(FString::Printf(TEXT("No roll-up prompt at the till: '%s'"),*Prompt())); return; }
+				if(!Use() || !S.Gore.CarryingBody() || HandsFreeForCarrier()) { Fail(TEXT("The body did not come up")); return; }
+				const FVector2D Stand=S.CopyApproach();
+				P->Place(Stand.X,Stand.Y,0.); AimAt(BinAim); ++CarryStep; return;
+			}
+			if(Prompt()!=TEXT("Throw the body into the refuse container")) { if(Now-Since>6.) Fail(FString::Printf(TEXT("No throw prompt at the refuse container: '%s'"),*Prompt())); return; }
+			if(!Use() || S.Gore.CarryingBody() || S.Gore.BodiesLeft()!=BodiesBefore-1 || S.Gore.BodiesCarriedOut()!=1 || !S.Gore.Report().Contains(TEXT("carried out")))
+			{ Fail(FString::Printf(TEXT("The throw did not take the body: left %d of %d, out %d, line '%s'"),S.Gore.BodiesLeft(),BodiesBefore,S.Gore.BodiesCarriedOut(),*S.Gore.Report())); return; }
+			UE_LOG(LogS47MidnightStation,Display,TEXT("%s; 1 body carried out to the refuse container, %d left on the tile"),*MopPass,S.Gore.BodiesLeft());
 			Phase=EProbe::Done; FPlatformMisc::RequestExitWithStatus(false,0);
 			break;
 		}
@@ -8672,7 +8710,8 @@ void FS47MidnightStation::ProbeEasyUseForTest(double Dt)
 	const auto Next=[&]() { Since=Now; };
 	const auto Aim=[&](const FVector& Target)
 	{
-		const FVector Eye=S47Three::ToThree(P->EyeUE());
+		// from where the clerk now stands (Place moves the camera on the walker's next frame)
+		const FVector Eye(P->Pos.X,P->FloorY+P->Eye,P->Pos.Z);
 		const FVector2D D=FVector2D(Target.X-Eye.X,Target.Z-Eye.Z);
 		P->Yaw=FMath::Atan2(-D.X,-D.Y); P->Pitch=FMath::Atan2(Target.Y-Eye.Y,FMath::Max(D.Size(),.01));
 	};

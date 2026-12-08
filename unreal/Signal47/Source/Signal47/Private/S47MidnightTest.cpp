@@ -17,6 +17,7 @@
 #include "S47MidnightTerminal.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "S47MidnightStation.h"
+#include "S47MidnightTraffic.h" // PLAY-1208
 #include "S47MidnightCloserLook.h"
 #include "S47UI.h"
 #include "S47Walker.h"
@@ -1112,7 +1113,14 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// night-all (as the game ships) at 1.
 		for(const TCHAR* Play1208:{TEXT("s47.caliche.EasyUse"),TEXT("s47.caliche.IslandWalk"),TEXT("s47.caliche.MopWater"),TEXT("s47.caliche.EyesOnHead"),
 			TEXT("s47.caliche.LampBodies"),TEXT("s47.caliche.CleanFirstNight"),TEXT("s47.caliche.TowFee"),TEXT("s47.caliche.CarryBodies"),TEXT("s47.caliche.RealCarSounds")})
-			if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Play1208)) Switch->Set(NightAllProof || (EasyUseProof && FCString::Strcmp(Play1208,TEXT("s47.caliche.EasyUse"))==0) ? 1 : 0);
+		{
+			// -S47MidnightPlay1208=CarryBodies,TowFee,...: an older route run again with those switches on (gore-carry, traffic-1208)
+			FString On1208; FParse::Value(FCommandLine::Get(),TEXT("S47MidnightPlay1208="),On1208,false);
+			TArray<FString> Named; On1208.ParseIntoArray(Named,TEXT(","));
+			const FString Short=FString(Play1208).RightChop(12); // after "s47.caliche."
+			if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Play1208))
+				Switch->Set(NightAllProof || Named.Contains(Short) || (EasyUseProof && Short==TEXT("EasyUse")) ? 1 : 0);
+		}
 		// S2 GORE: blood changes the till (cleaning charge), the review and the clerk's view; the routes written before it hold it at 0.
 		if(IConsoleVariable* Blood=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Gore"))) Blood->Set(GoreProof || GoreOn ? 1 : 0);
 		// S1 TrueForm (s47.caliche.TrueForm) turns refused copies from night 5 and walks the hunt in at the door; the routes written before
@@ -1482,6 +1490,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(Parked+LotFull<FS47MidnightCounter::CustomersPerShift-1 || (LotFull>0 && Standing<1) || Sweeps+Dark<Parked-1 || DroveOff+Standing!=Parked || Standing<1 || Dark+Sweeps<1
 			|| Note.Contains(TEXT("Audit note"))!=(Standing>0) || Note.Contains(TEXT("47")))
 		{ Fail(FString::Printf(TEXT("Traffic: parked %d, walked up to a full lot %d, drove off %d, left %d, sweeps %d, dark %d, note '%s'"),Parked,LotFull,DroveOff,Standing,Sweeps,Dark,*Note)); return; }
+		// PLAY-1208 (traffic-1208): night 1 clean, no car came in dark; every car left standing towed, the fee in the note and off the till
+		const bool bClean=S47MidnightTraffic::CleanFirstNightOn(), bTow=S47MidnightTraffic::TowFeeOn();
+		if((bClean && Dark!=0) || (bTow && (S->Station->TrafficTowCents()!=Standing*S47MidnightTraffic::TowFeeCents || !Note.Contains(TEXT("Tow fee"))))
+			|| (!bTow && S->Station->TrafficTowCents()!=0))
+		{ Fail(FString::Printf(TEXT("Traffic PLAY-1208: clean %d dark %d, tow %d fee %d cents for %d standing, note '%s'"),bClean,Dark,bTow,S->Station->TrafficTowCents(),Standing,*Note)); return; }
 		Shot(TEXT("traffic-morning"));
 		Pass(FString::Printf(TEXT("S47 Midnight traffic PASS: night %d, %d cars parked, %d swept the shop windows, %d came in dark, %d drove off, %d left standing for the morning, %d walked up to a full lot, %d passed by; %s"),
 			S->Night,Parked,Sweeps,Dark,DroveOff,Standing,LotFull,Passed,*Note.Replace(TEXT("\n"),TEXT(" / "))));
