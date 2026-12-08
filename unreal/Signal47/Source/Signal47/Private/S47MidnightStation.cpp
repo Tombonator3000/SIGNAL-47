@@ -1281,6 +1281,7 @@ struct FS47MidnightStation::FState
 	FFigure Partner;
 	FString MirroredTicket;
 	int32 ShopperSerial=0, ShopperRole=0;
+	int32 ShopperLook=INDEX_NONE; // LOCALS40
 	TArray<ES47Product> LastPackedStock;
 	TArray<FVector2D> ReliefExit;
 	int32 ExpectedBadge=0, ShownBadge=0;
@@ -4580,7 +4581,7 @@ void FS47MidnightStation::Arrive(int32 Appearance,int32 ObservedTagIndex,ES47Map
 	const int32 Look=Appearance; Appearance=S47MidnightLocals40::Body(Look); // LOCALS40: one of forty locals wears one of the eight bodies (0-7 unchanged)
 	MakeFigure(S.M->Web,S.Patron,Appearance,false);
 	S47MidnightLocals40::Dress(S.M->Web,S.Patron.Root.Get(),S.Patron.Rig?S.Patron.Rig->Mesh.Get():nullptr,S.Patron.Static.Get(),Look,S.Patron.Stature); // LOCALS40
-	++S.ShopperSerial; S.ShopperRole=Appearance;
+	++S.ShopperSerial; S.ShopperRole=Appearance; S.ShopperLook=Look; // LOCALS40
 	S.Gore.VisitorArrives(); // S2 GORE: a copy (set by the shift) walks through blood; a local stops at it
 	S.Patron.At=Pavement;
 	S.Patron.Draw(S.M->Player,false);
@@ -5604,7 +5605,9 @@ bool FS47MidnightStation::FireSidearm()
 FS47MidnightStation::FShopperView FS47MidnightStation::ShopperView() const
 {
 	const auto& S=*State;
-	return {S.ShopperSerial,S.ShopperRole,int32(S.Visitor),S.Patron.At,S.Patron.Yaw,S.CarryPivot.IsValid(),S.LastPackedStock};
+	FShopperView View{S.ShopperSerial,S.ShopperRole,int32(S.Visitor),S.Patron.At,S.Patron.Yaw,S.CarryPivot.IsValid(),S.LastPackedStock};
+	View.Look=S.ShopperLook; // LOCALS40
+	return View;
 }
 void FS47MidnightStation::MirrorShopper(const FShopperView& View)
 {
@@ -5618,7 +5621,10 @@ void FS47MidnightStation::MirrorShopper(const FShopperView& View)
 	if(Phase!=EVisitor::Away)
 	{
 		if(!S.Patron.Root.IsValid() && !S.Patron.Static.IsValid())
+		{
 			MakeFigure(S.M->Web,S.Patron,FMath::Clamp(View.Role,0,7),false);
+			if(View.Look>=0) S47MidnightLocals40::Dress(S.M->Web,S.Patron.Root.Get(),S.Patron.Rig?S.Patron.Rig->Mesh.Get():nullptr,S.Patron.Static.Get(),View.Look,S.Patron.Stature); // LOCALS40: the host's parts on the guest's figure
+		}
 		if(View.Carrying && !S.CarryPivot.IsValid() && !View.Bag.IsEmpty())
 		{
 			const bool LateJoin=S.DisplayedCount==INDEX_NONE;
@@ -8119,7 +8125,7 @@ void FS47MidnightStation::ProbeTurnForTest()
 	case EProbe::Start:
 		if(S.Visitor!=EVisitor::Waiting) return;
 		if(S.RosterNight<S47MidnightTurn::FirstNight || !S47MidnightTurn::On()) { End(false,TEXT("needs night 5 or later and s47.caliche.TrueForm 1")); return; }
-		MakeFigure(S.M->Web,S.Patron,0,false); S.ShopperRole=0;
+		MakeFigure(S.M->Web,S.Patron,0,false); S.ShopperRole=0; S.ShopperLook=INDEX_NONE; // LOCALS40
 		S.Patron.At=AtTill; S.Patron.Yaw=90.; S.Patron.Draw(Clerk,false);
 		Aim(XZ(Marks[0].Stand),Head);
 		Health=S.ClerkHealth;
