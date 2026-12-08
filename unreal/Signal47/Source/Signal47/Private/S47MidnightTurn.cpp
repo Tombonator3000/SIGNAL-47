@@ -361,7 +361,7 @@ bool FS47MidnightTurn::Begin(S47MidnightTurn::FTaken&& Body, int32 InRole, int32
 	Form = FormFor(Role, Night, InSeed);
 	At = Local.At; Yaw = Local.Yaw;
 	Phase = EPhase::Turning; Age = 0.; bScreamed = bSnapped = bRevealed = bStruck = false;
-	bTurnedTonight = true;
+	bTurnedTonight = true; ++TurnsSeen; // D320: night-all route count
 	if (bLeftBefore) Shell = EShell::Lying;
 	UE_LOG(LogS47MidnightTurn, Display, TEXT("S47 Midnight: true form turning %s at %s, night %d, proven %d, %.2f,%.2f"),
 		RoleId(Role), SiteId(Site), Night, Proven, At.X, At.Y);
@@ -431,7 +431,7 @@ bool FS47MidnightTurn::BeginDoorEntry()
 	Yaw = FMath::RadiansToDegrees(FMath::Atan2(In.Y, In.X));
 	Phase = EPhase::Walking; Age = 0.; bScreamed = bSnapped = bRevealed = bStruck = bRelease = false;
 	HoldClock = VanishLeft = RecoilLeft = 0.;
-	bTurnedTonight = true;
+	bTurnedTonight = true; ++TurnsSeen; // D320: night-all route count
 	DrawLocal(false, 0.);
 	UE_LOG(LogS47MidnightTurn, Display, TEXT("S47 Midnight: true form hunt walks in at the front door as %s, turns under the tubes at %.2f,%.2f"),
 		S47MidnightTurn::RoleId(Role), Ctx.TubeSpot.X, Ctx.TubeSpot.Y);

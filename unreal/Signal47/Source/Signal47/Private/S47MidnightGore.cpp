@@ -305,7 +305,9 @@ bool FS47MidnightGore::Trace(const FVector& From,const FVector& To,FVector& Poin
 		const bool bGoods=C->IsA<UInstancedStaticMeshComponent>() && C->GetName().StartsWith(TEXT("S47LiftGoods"));
 		// D320 (S4 TRAFFIC): and past the customers' cars (no collision today; the tag keeps a mark off one that drives away)
 		const bool bCar=C->ComponentHasTag(S47MidnightTraffic::CarTag());
-		if(!Hit.bStartPenetrating && !bGoods && !bCar && C->IsVisible() && !C->bHiddenInGame && !C->IsA<USkinnedMeshComponent>()
+		// D320 (S5 Restless): and past every stock package (shelf units hidden by a sale or lifted by a restless customer, carried cartons)
+		const bool bPackage=C->ComponentHasTag(FName(TEXT("S47StockPackage")));
+		if(!Hit.bStartPenetrating && !bGoods && !bCar && !bPackage && C->IsVisible() && !C->bHiddenInGame && !C->IsA<USkinnedMeshComponent>()
 			&& (Node<0 || FS47Obj(M->Web.Get(),Node).Shown()))
 		{
 			Point=Hit.ImpactPoint; Normal=Hit.ImpactNormal.GetSafeNormal(UE_SMALL_NUMBER,FVector::UpVector);

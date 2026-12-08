@@ -151,6 +151,7 @@ public:
 	FString ReportLine() const;
 	// Test: the stage of the moment and the form it chose.
 	bool RevealedForTest() const { return bRevealed; }
+	int32 TurnsForTest() const { return TurnsSeen; } // D320: turns begun (till, bin and door) since the station was built
 	double AgeForTest() const { return Age; }
 	S47MidnightTurn::EForm FormForTest() const { return Form; }
 	bool ShellForTest() const { return Shell == EShell::Lying && (ShellRig.IsValid() || ShellStatic.IsValid() || Bundle.IsValid()); }
@@ -170,6 +171,7 @@ private:
 	bool bLitShown = true, bScreamed = false, bSnapped = false, bRevealed = false, bStruck = false, bTurnedTonight = false;
 	bool bRelease = false;
 	bool bTillOrBinTonight = false, bHuntWaiting = false, bHuntBegun = false;
+	int32 TurnsSeen = 0;
 	double HoldClock = 0, VanishLeft = 0, RecoilLeft = 0;
 	S47MidnightTurn::ESite ShellSite = S47MidnightTurn::ESite::Till;
 	FVector2D At = FVector2D::ZeroVector, ReleaseAt = FVector2D::ZeroVector;

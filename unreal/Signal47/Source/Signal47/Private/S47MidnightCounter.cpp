@@ -975,6 +975,8 @@ bool FS47MidnightCounter::Choose(ES47MidnightAction Action)
 		Ticket.bFiledDiner = true;
 		[[fallthrough]];
 	case A::Refuse:
+		// S5 Restless: a local who walked out after waiting alone is a lost sale, not a refusal.
+		if (Ticket.bWalkedOut) { LastDetail = FString::Printf(TEXT("Ticket %02d: %s waited at the till, gave up and walked out. No sale."), TicketsClosed + 1, Owner.Name); break; }
 		LocalsRefused += (Ticket.Discrepancies == 0);
 		LastDetail = FString::Printf(TEXT("Dispatch log %02d: suspicious card use reported for %s. Sale blocked. The grocery basket stays at the till."), TicketsClosed + 1, Owner.Name);
 		if (Ticket.bFiledDiner) LastDetail += TEXT(" County dispatch attaches the April 10 utility notice and the driver's 9 PM grill claim.");
@@ -988,6 +990,15 @@ bool FS47MidnightCounter::Choose(ES47MidnightAction Action)
 		StockLoss += 225;
 	bAtCounter = false;
 	++TicketsClosed;
+	return true;
+}
+
+// S5 Restless: only a local's open ticket, and only once.
+bool FS47MidnightCounter::MarkWalkOut()
+{
+	if (!bAtCounter || !Tickets.IsValidIndex(TicketsClosed) || Tickets[TicketsClosed].Discrepancies || Tickets[TicketsClosed].bWalkedOut) return false;
+	Tickets[TicketsClosed].bWalkedOut = true;
+	UE_LOG(LogTemp, Display, TEXT("S47 Midnight: restless walkout ticket=%d"), TicketsClosed + 1);
 	return true;
 }
 
@@ -1053,7 +1064,7 @@ FString FS47MidnightCounter::EndReport() const
 	for (const FTicket& Ticket : Tickets)
 	{
 		const bool bAlien = Ticket.Discrepancies != 0;
-		const TCHAR* Outcome = Ticket.bShot ? (bAlien ? TEXT("alien stopped at the till") : TEXT("local shot, $15 charge")) : bAlien ? (Ticket.bServed ? TEXT("alien admitted") : TEXT("alien turned away"))
+		const TCHAR* Outcome = Ticket.bWalkedOut ? TEXT("local walked out after waiting") : Ticket.bShot ? (bAlien ? TEXT("alien stopped at the till") : TEXT("local shot, $15 charge")) : bAlien ? (Ticket.bServed ? TEXT("alien admitted") : TEXT("alien turned away"))
 			: (Ticket.bServed ? TEXT("local served") : TEXT("local turned away"));
 		Report += FString::Printf(TEXT("\n%s: %s"), Accounts[Ticket.AccountIndex].Name, Outcome);
 		if (Ticket.Packet == ES47MapPacket::WithoutReceipt)
@@ -1633,5 +1644,24 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 				}
 			}
 		Check(Reshuffle, FString::Printf(TEXT("Midnight retry reshuffle: attempt 0 keeps the contract roster, %d retries over 60 seeds and 15 nights each drew a new deterministic roster"), Compared));
+	}
+	{
+		// S5 Restless: a local who walks out closes the ticket without a sale or a refusal; a copy never walks out.
+		bool Walk = true, SawLocal = false, SawCopy = false;
+		for (int32 Night = 2; Night <= 9; ++Night)
+		{
+		FS47MidnightCounter Shop;
+		Shop.Start(47, Night);
+		while (Shop.BeginCustomer())
+		{
+			const int32 Before = Shop.Completed(), Refused = Shop.WrongRefusals(), Till = Shop.SalesCents();
+			if (Shop.CurrentIsCopy()) { SawCopy = true; Walk &= !Shop.MarkWalkOut() && Shop.Choose(A::Refuse); continue; }
+			SawLocal = true;
+			Walk &= Shop.MarkWalkOut() && !Shop.MarkWalkOut() && Shop.Choose(A::Refuse) && Shop.Completed() == Before + 1 && Shop.WrongRefusals() == Refused
+				&& Shop.SalesCents() == Till && Shop.LatestDetail().Contains(TEXT("walked out")) && !Shop.MarkWalkOut();
+		}
+		Walk &= Shop.EndReport().Contains(TEXT("local walked out after waiting")) && !Shop.EndReport().Contains(TEXT("local turned away"));
+		}
+		Check(Walk && SawLocal && SawCopy, TEXT("Midnight restless walkout: a local walks out as a lost sale, never a refusal; a copy cannot walk out"));
 	}
 }

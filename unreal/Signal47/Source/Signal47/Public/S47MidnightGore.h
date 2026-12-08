@@ -94,6 +94,8 @@ public:
 	// Set by the shift just before Arrive (the counter knows; the station does not), latched when the visitor actually arrives.
 	void NextVisitor(bool bCopy) { bPendingCopy=bCopy; }
 	void VisitorArrives() { bVisitorCopy=bPendingCopy; bDoorDone=false; DoorHold=0.; VisitorSoak=0; VisitorWalked=0.; }
+	// D320 (with S5 Restless): a local is stopped in the doorway by the blood right now (the restless clocks stand still).
+	bool HoldingAtDoor() const { return DoorHold>0.; }
 	// True while a local stands in the doorway at the sight of blood; Yaw is turned half back to the road for the middle of it.
 	bool HoldAtDoor(double Dt,const FVector2D& At,bool bEntering,const FVector2D& DoorOutside,const FVector2D& DoorInside,double& Yaw);
 	void VisitorStep(const FVector2D& Before,const FVector2D& After,double FloorY);

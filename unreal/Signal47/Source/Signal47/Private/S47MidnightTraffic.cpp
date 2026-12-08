@@ -1236,6 +1236,18 @@ FS47MidnightTraffic::FTally FS47MidnightTraffic::Tally() const
 	T.Moving=Moving();
 	return T;
 }
+bool FS47MidnightTraffic::ClerkHoldsCar() const
+{
+	for(const auto& Car:Cars) if(Car && !Car->bPassing && Car->bClerkBlocks && Car->Moving()) return true;
+	return false;
+}
+bool FS47MidnightTraffic::DriverOnTheWay() const
+{
+	if(Next.IsSet() || Handed!=INDEX_NONE) return true;
+	for(const auto& Car:Cars)
+		if(Car && !Car->bPassing && !Car->bNoDriver && (Car->State==ECarState::Queued || Car->State==ECarState::Arriving || Car->State==ECarState::Parked)) return true;
+	return false;
+}
 bool FS47MidnightTraffic::Quiet() const
 {
 	for(const auto& Car:Cars)

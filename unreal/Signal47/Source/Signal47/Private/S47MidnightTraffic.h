@@ -90,6 +90,10 @@ public:
 	struct FTally { int32 Parked=0, DroveOff=0, LeftStanding=0, Sweeps=0, DarkArrivals=0, Passed=0, Moving=0, OnFoot=0; };
 	FTally Tally() const;
 	bool Quiet() const; // nothing moving and no customer held
+	// D320 (with S5 Restless): a car is honking at the clerk standing in its way (the game asks the clerk to step aside), or a
+	// customer is still on the road or getting out (not yet at the till). Either holds the restless waiting clock.
+	bool ClerkHoldsCar() const;
+	bool DriverOnTheWay() const;
 	// Review 8 Dec: a traffic car's body (moving or parked) is in this stretch of a pump lane: the fleet car waits for it.
 	bool InLane(double LaneX,double Z0,double Z1) const;
 

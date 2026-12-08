@@ -79,6 +79,8 @@ ROUTES = {
     # 8 Dec: hiding rooms (s47.caliche.HideRooms), night 1 hunt, clerk crouched in washroom 1.
     "hide-latched": (1, ["HideTest", "HideLatch"], "S47 Midnight hide PASS: latched washroom held"),
     "hide-found": (1, ["HideTest"], "S47 Midnight hide PASS: unlatched washroom opened and clerk found"),
+    # S5 Restless (8 Dec, s47.caliche.Restless): night 2, the clerk in the receiving area; the first local left waiting rings, takes a unit off a section and walks out.
+    "restless": (2, ["RestlessTest"], "S47 Midnight restless PASS:"),
     # Review 8 Dec: three older hunt routes with HideRooms left at its default 1 (they hold it at 0 otherwise).
     "backroom-hunt-hide-on": (1, ["BackroomHuntTest", "HideOn"], "S47 Midnight PASS: backroom tracker saw clerk, entered stockroom and lost sight during north exit"),
     "footsteps-hide-on": (1, ["FootstepTest", "HideOn"], "S47 Midnight PASS: brief noise faded, tracker followed last heard footsteps, crouched clerk escaped and reported the shift"),
@@ -91,6 +93,8 @@ ROUTES = {
     "gore": (1, ["GoreTest"], "S47 Midnight PASS: gore shots, strikes, trail"),
     # S4 TRAFFIC (round 3, 8 Dec): s47.caliche.Traffic, the clean night one with every customer arriving by car; every other route holds it at 0.
     "traffic": (1, ["TrafficTest"], "S47 Midnight traffic PASS:"),
+    # D320: night 5 with TrueForm, Gore, Traffic and Restless all on (and the whole shop); the clean driver to the closing sheet.
+    "night-all": (5, ["NightAllTest"], "S47 Midnight night-all PASS:"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {
@@ -162,7 +166,8 @@ def main():
                         "-windowed", "-ResX=1600", "-ResY=900", "-ExecCmds=t.MaxFPS 45", "-log"])
         log = run / "game.log"
         print(run, flush=True)
-        timeout = 1600 if "FullWalkTest" in flags else 480
+        # D320: the engine-side limits are 600 s (traffic) and 900 s (night-all) plus start-up; 480 would cut them off.
+        timeout = 1600 if "FullWalkTest" in flags else 1100 if "NightAllTest" in flags else 720 if "TrafficTest" in flags else 480
         result = run_owned(command, log, timeout=timeout, env=os.environ.copy(), cwd=PROJECT)
         lines = log.read_text(errors="replace").splitlines()
         hits = [line for line in lines if marker in line]
