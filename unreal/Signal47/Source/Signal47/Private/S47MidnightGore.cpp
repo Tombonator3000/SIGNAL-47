@@ -32,6 +32,8 @@ namespace S47MidnightGoreLocal
 	TAutoConsoleVariable<int32> CVarGoreLevel(TEXT("s47.caliche.GoreLevel"),3,
 		TEXT("S2 gore level: 1 tame (small brown stains, no body, no spatter on the lens, no pieces), 2 full, 3 absurd (tonight's default). Read each time."));
 
+	TAutoConsoleVariable<int32> CVarGoreDecals(TEXT("s47.caliche.GoreDecals"),1,
+		TEXT("S2 gore: 1 marks are decals on M_S47_BloodDecal when Tools/fx/import_gore.py has made it; 0 always the flattened drops on M_Web_Lit_Opaque (tonight's look). Read for each new mark."));
 	// Niagara made by Tools/fx/import_gore.py; absent, the code drops and marks below are the whole effect.
 	const TCHAR* const BurstPath=TEXT("/Game/Signal47/FX/NS_S47_BloodBurst.NS_S47_BloodBurst");
 	const TCHAR* const DripPath=TEXT("/Game/Signal47/FX/NS_S47_BloodDrip.NS_S47_BloodDrip");
@@ -187,6 +189,7 @@ void FS47MidnightGore::Burst(UWorld* World,const FVector& Location,const FVector
 
 UMaterialInterface* FS47MidnightGore::DecalMaterial()
 {
+	if(SGL::CVarGoreDecals.GetValueOnGameThread()==0) return nullptr;
 	if(!bDecalLooked)
 	{
 		bDecalLooked=true;
