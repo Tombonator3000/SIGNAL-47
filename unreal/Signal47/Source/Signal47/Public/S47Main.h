@@ -94,6 +94,7 @@ public:
 	TSharedPtr<class FS47Soundscape> Soundscape;
 	TSharedPtr<class FS47Animals> Animals;
 	TSharedPtr<class FS47StationInsects> StationInsects; // GAS-STATION-LIFT-01: the canopy's moths and dust (S47StationInsects.h)
+	TSharedPtr<class FS47CalicheFx> CalicheFx; // D323: shop dust, cooler mist, desert drift (S47CalicheFx.h)
 	TSharedPtr<struct FS47OneStationState> OneStation; // ONE-STATION-20261208: the static fixtures, rack and pump choice outside their own modes (S47OneStation.cpp)
 	TSharedPtr<class FS47StationDressing> StationDressing; // GAS-STATION-LIFT-01: bought Cosmos props in the shop, if present (S47StationDressing.h)
 	TSharedPtr<class FS47StationLook> StationLook; // GAS-STATION-LIFT-01: the shop's own picture, a bounded post-process volume (S47StationLook.h)

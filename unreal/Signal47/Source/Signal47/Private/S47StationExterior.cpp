@@ -45,6 +45,12 @@ namespace S47StationExteriorLocal
 	}
 	double Unit(float V) { return FMath::IsFinite(V) ? FMath::Clamp(double(V), 0.0, 1.0) : 0.0; }
 	double MasterK() { const IConsoleVariable* V = Master(); return V ? Unit(V->GetFloat()) : 1.0; }
+	bool IsCalicheAAA()
+	{
+		static IConsoleVariable* V = nullptr;
+		if (!V) V = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.CalicheAAA"));
+		return !V || V->GetInt() != 0;
+	}
 
 	FString LookPath() { return FPaths::ProjectConfigDir() / TEXT("Props") / TEXT("gas_look.json"); }
 	FString TownPath() { return FPaths::ProjectConfigDir() / TEXT("Props") / TEXT("town.json"); }
@@ -140,6 +146,7 @@ namespace S47StationExteriorLocal
 		bool bRead = false;
 		TArray<FKeep> CanopyLamps, SignLamps;
 		double CanopyApplied = -1, NeonApplied = -1;
+		int32 AAAApplied = -1;
 		FMat Panel, Blue;
 		TWeakObjectPtr<URectLightComponent> WashRed, WashBlue;
 		bool bNeonLive = false; // the per-frame part ran last frame (going back to 0 writes S47Props' values once)
@@ -267,6 +274,8 @@ namespace S47StationExteriorLocal
 			// (the scattering is the lamp's own as far as S47LampLift and S47Atmos are concerned: written once per change, they re-read it)
 			const float Haze = float(Kp.Haze * S47StationExterior::Toward(Cn.HazeScale, K));
 			if (!FMath::IsNearlyEqual(Kp.HazeSet, Haze, .0005f)) { R->SetVolumetricScatteringIntensity(Haze); Kp.HazeSet = Haze; }
+			const float ContactLen = K > 0 && IsCalicheAAA() ? 0.05f : 0.0f;
+			if (!FMath::IsNearlyEqual(R->ContactShadowLength, ContactLen, 1e-4f)) { R->ContactShadowLength = ContactLen; R->MarkRenderStateDirty(); }
 		}
 	}
 
@@ -493,14 +502,16 @@ void S47StationExterior::Step(US47Main* M)
 	if (Sign && S.Sign.Get() != Sign) { S.WashRed.Reset(); S.WashBlue.Reset(); S47SExtL::GatherSign(S, Sign); }
 
 	// the canopy: only when its strength changes (nothing at all while it has never been on: the file's look exactly)
-	if (Canopy && Kc != S.CanopyApplied)
+	const int32 AaaOn = bFree && S47SExtL::IsCalicheAAA() ? 1 : 0;
+	if (Canopy && (Kc != S.CanopyApplied || AaaOn != S.AAAApplied))
 	{
-		if (S.CanopyApplied < 0 && Kc <= 0) S.CanopyApplied = 0;
+		if (S.CanopyApplied < 0 && Kc <= 0) { S.CanopyApplied = 0; S.AAAApplied = AaaOn; }
 		else
 		{
 			const bool bWasOn = S.CanopyApplied > 0;
 			S47SExtL::ApplyCanopy(S, Kc);
 			S.CanopyApplied = Kc;
+			S.AAAApplied = AaaOn;
 			if ((Kc > 0) != bWasOn)
 				UE_LOG(LogS47StationExterior, Display, TEXT("S47: station look: canopy %s at %.2f (s47.look.GasPhoto x .Canopy): colour %s, haze x%.2f"),
 					Kc > 0 ? TEXT("on") : TEXT("off, the file's"), Kc, *S47SExtL::V3(Kc > 0 ? FVector(S47SExtL::LerpColour(FLinearColor(1.f, .68f, .36f), S47SExtL::Lin(S.Cfg.Canopy.Colour), Kc)) : FVector(1, .68, .36)), Toward(S.Cfg.Canopy.HazeScale, Kc));

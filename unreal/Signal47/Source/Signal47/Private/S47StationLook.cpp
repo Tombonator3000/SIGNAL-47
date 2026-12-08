@@ -60,6 +60,32 @@ namespace S47StationLookLocal
 	// LOOK-VOLUMES-20261123 (Tom 23 Nov: «ja»): the forecourt's sphere drawn at last (S47StationLook.h); 0: as before, never drawn
 	TAutoConsoleVariable<int32> CvPPForecourt(TEXT("s47.look.PPForecourt"), 1,
 		TEXT("LOOK-VOLUMES-20261123 (Tom 23 Nov): 1 (default) the Caliche gas station's forecourt grade (Config/Props/gas_look.json \"exterior\": a warm 1980s photograph round the canopy, a 24 m sphere with an 8 m blend) is drawn, its sphere given a query-only body that answers no channel, the star sky kept (SkyKeep); 0: as before (no body: never drawn since UE 5.8). Freeform only."));
+	// D323 Caliche AAA Lookdev: real Unreal Filmic Bloom (BM_SOG) + GTAO + contact shadows before M_WebTone
+	TAutoConsoleVariable<int32> CvCalicheAAA(TEXT("s47.look.CalicheAAA"), 1,
+		TEXT("D323 Caliche AAA Lookdev: 1 enables Unreal BM_SOG bloom (threshold 1.75), shop ambient occlusion (0.40), and contact shadows on shop/canopy lights; 0 reverts to D322 look."));
+	bool IsCalicheAAA() { return CvCalicheAAA.GetValueOnGameThread() != 0; }
+	void ApplyCalicheAAAVolume(FPostProcessSettings& S, bool bShop, bool bOn, bool bFallbackBloomOverride, double FallbackBloom)
+	{
+		if (bOn)
+		{
+			S.bOverride_BloomMethod = true; S.BloomMethod = BM_SOG;
+			S.bOverride_BloomIntensity = true; S.BloomIntensity = bShop ? 0.42f : 0.36f;
+			S.bOverride_BloomThreshold = true; S.BloomThreshold = 1.75f;
+			S.bOverride_BloomSizeScale = true; S.BloomSizeScale = 2.8f;
+			if (bShop)
+			{
+				S.bOverride_AmbientOcclusionIntensity = true; S.AmbientOcclusionIntensity = 0.40f;
+				S.bOverride_AmbientOcclusionRadius = true; S.AmbientOcclusionRadius = 45.f;
+			}
+		}
+		else
+		{
+			S.bOverride_BloomMethod = S.bOverride_BloomThreshold = S.bOverride_BloomSizeScale = false;
+			S.bOverride_BloomIntensity = bShop ? bFallbackBloomOverride : false;
+			if (bShop && bFallbackBloomOverride) S.BloomIntensity = float(FallbackBloom);
+			if (bShop) S.bOverride_AmbientOcclusionIntensity = S.bOverride_AmbientOcclusionRadius = false;
+		}
+	}
 	// (an FString made once: the step asks for the tubes every frame)
 	const FString& TubesId() { static const FString Id(TEXT("gasInsideTubes")); return Id; }
 	const TCHAR* CoolerName = TEXT("CoolerLit"); // the station model's M_CoolerLit (gas_station.py): the reach-in cooler on the back wall
@@ -793,13 +819,15 @@ void FS47StationLook::StepExposure(UStaticMeshComponent* Station, bool bFree)
 	const bool bCoolerKept = !Own || !Station || (CoolerSlot != INDEX_NONE && Station->GetMaterial(CoolerSlot) == Own);
 	// PHOTO-20261207: and the photo's strength (s47.look.GasPhoto times its four)
 	const FPhotoK PK = bFree ? PhotoStrength() : FPhotoK();
+	const int32 AaaOn = bFree && SSL::IsCalicheAAA() ? 1 : 0;
 	StepPhoto(Tubes, PK);
-	if (bAppliedOnce && K == Applied && CoolK == CoolLightApplied && PK == PhotoApplied && Tubes == TubesFor.Get() && Station == StationFor.Get() && bCoolerKept) return;
+	if (bAppliedOnce && K == Applied && CoolK == CoolLightApplied && PK == PhotoApplied && AaaOn == AAAExposureApplied && Tubes == TubesFor.Get() && Station == StationFor.Get() && bCoolerKept) return;
 	bAppliedOnce = true;
 	const FPhotoK PhotoWas = PhotoApplied;
 	Applied = K;
 	CoolLightApplied = CoolK;
 	PhotoApplied = PK;
+	AAAExposureApplied = AaaOn;
 	TubesFor = Tubes;
 	StationFor = Station;
 
@@ -922,6 +950,8 @@ void FS47StationLook::StepExposure(UStaticMeshComponent* Station, bool bFree)
 		if (R->IndirectLightingIntensity != Bounce) R->SetIndirectLightingIntensity(Bounce);
 		if (R->BarnDoorLength != Depth) R->SetBarnDoorLength(Depth);
 		if (R->SpecularScale != Spec) R->SetSpecularScale(Spec);
+		const float ContactLen = AaaOn ? 0.06f : 0.0f;
+		if (!FMath::IsNearlyEqual(R->ContactShadowLength, ContactLen, 1e-4f)) { R->ContactShadowLength = ContactLen; R->MarkRenderStateDirty(); }
 		Reaches += FString::Printf(TEXT(" %d: %.0f cm;"), F.Lamp, Reach);
 	}
 	// PHOTO-R3: the cooler's lamp shorter, its bounce and specular down; the tubes in or out of Lumen's scene
@@ -1134,12 +1164,14 @@ void FS47StationLook::StepCool(bool bFree)
 	const double Kg = K > 0 ? PhotoStrength().Grade : 0.0;
 	UPostProcessComponent* P = Volume.Get();
 	UBoxComponent* B = LookBox.Get();
-	if (K != CoolGradeApplied || Kg != PhotoGradeApplied || P != CoolFor.Get())
+	const int32 AaaOn = bFree && SSL::IsCalicheAAA() ? 1 : 0;
+	if (K != CoolGradeApplied || Kg != PhotoGradeApplied || AaaOn != AAACoolApplied || P != CoolFor.Get())
 	{
 		// (drawn before on this very volume: what to give back at 0; a new volume has the file's grade and no body already)
 		const bool bWasOn = CoolGradeApplied > 0 && P && P == CoolFor.Get();
 		CoolGradeApplied = K;
 		PhotoGradeApplied = Kg;
+		AAACoolApplied = AaaOn;
 		CoolFor = P;
 		const bool bDraw = K > 0;
 		if (P && B && (bDraw || bWasOn))
@@ -1149,8 +1181,8 @@ void FS47StationLook::StepCool(bool bFree)
 			GiveBody(B, bDraw);
 			// The grade on the look material: the cool one at this strength with the sky kept, or the file's back as it was
 			if (UMaterialInstanceDynamic* D = LookMid.Get()) SSL::WriteLook(D, bDraw ? PhotoGrade(CoolGradeAt(Cool, K), Photo, Kg) : FileGrade, bDraw ? Cool.SkyKeep : 0.0);
-			// The game's bloom (none; M_WebTone draws it only in Bodycam) while drawn, the file's override back at 0
-			P->Settings.bOverride_BloomIntensity = !bDraw;
+			// D323 Caliche AAA: keep BM_SOG bloom + AO active on the shop volume when CalicheAAA=1; otherwise revert to !bDraw
+			SSL::ApplyCalicheAAAVolume(P->Settings, true, bDraw && AaaOn != 0, !bDraw, FileGrade.Bloom);
 			const FLook L = PhotoGrade(CoolGradeAt(Cool, K), Photo, Kg);
 			UE_LOG(LogS47StationLook, Display, TEXT("S47: station look cool grade %.2f (photo r3 grade %.2f: contrast x%.3f gamma x%.3f, s47.look.GasPhoto.Grade): %s; saturation %.2f contrast %.2f gamma %s gain %s shadows +%s highlights %s grain %.2f vignette %.2f, SkyKeep %.0f; the box %s a body (%s)"),
 				K, Kg, SSL::Toward(Photo.GradeContrast, Kg), SSL::Toward(Photo.GradeGamma, Kg), bDraw ? TEXT("drawn in the shop") : TEXT("not drawn, as d184"), L.Saturation, L.Contrast, *SSL::V3(L.Gamma), *SSL::V3(L.Gain), *SSL::V3(L.OffsetShadows), *SSL::V3(L.GainHighlights),
@@ -1211,14 +1243,17 @@ void FS47StationLook::StepForecourt(bool bFree)
 	UMaterialInstanceDynamic* Mid = OutMid.Get();
 	// (drawn only with its look material, which keeps the star sky: without one the engine's own grade is not drawn either, M_WebTone)
 	const int32 Want = bFree && P && Sphere && Mid && ForecourtWanted() ? 1 : 0;
-	if (Want != ForecourtApplied || P != ForecourtFor.Get())
+	const int32 AaaOn = Want && SSL::IsCalicheAAA() ? 1 : 0;
+	if (Want != ForecourtApplied || AaaOn != AAAForecourtApplied || P != ForecourtFor.Get())
 	{
 		ForecourtApplied = Want;
+		AAAForecourtApplied = AaaOn;
 		ForecourtFor = P;
 		GS47OutAlive = Want != 0;
 		if (P && Sphere)
 		{
 			GiveBody(Sphere, Want != 0);
+			SSL::ApplyCalicheAAAVolume(P->Settings, false, AaaOn != 0, false, 0.0);
 			// the sky as it came in while drawn (the material's own 0 at 0: as before, when nothing was drawn)
 			if (Mid) Mid->SetScalarParameterValue(TEXT("SkyKeep"), Want ? float(Outside.SkyKeep) : 0.f);
 			UE_LOG(LogS47StationLook, Display, TEXT("S47: station look forecourt %s (s47.look.PPForecourt %d): a %.0f m sphere with a %.0f m blend round the canopy, the sphere %s a body, SkyKeep %.0f%s"),

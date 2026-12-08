@@ -1,9 +1,11 @@
 #include "S47MidnightStoreLook.h"
 
 #include "S47Audio.h"
+#include "S47CalicheFx.h"
 #include "S47Main.h"
 #include "S47MidnightBackrooms.h"
 #include "S47MidnightStation.h"
+#include "S47Three.h"
 
 namespace
 {
@@ -34,7 +36,8 @@ void FS47MidnightStoreLook::Start(US47Main* M,FS47MidnightBackrooms* InRooms)
 
 void FS47MidnightStoreLook::SetPower(US47Main* M,bool bPowered)
 {
-	if(Rooms) Rooms->SetEmergency(bPowered); // (BACKROOMS-3A E2: the lamps are the back rooms' now)
+	if (Rooms) Rooms->SetEmergency(bPowered); // (BACKROOMS-3A E2: the lamps are the back rooms' now)
+	if (!bPowered) FS47CalicheFx::TriggerPowerArc(M, S47Three::ToUE(7982.26, 7.40, 2080.20));
 	if (!M->Audio) return;
 	M->Audio->Stop(HumKey,.08f);
 	M->Audio->Stop(CoolerKey,.6f); // (the compressor runs down; Ballast starts it again with the power)

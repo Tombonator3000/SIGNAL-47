@@ -1,6 +1,9 @@
 #include "S47MidnightTraffic.h"
 #include "S47Audio.h"
+#include "S47CalicheFx.h"
+#include "S47FxPass.h"
 #include "S47LampLift.h"
+#include "NiagaraComponent.h"
 #include "S47Main.h"
 #include "S47MidnightCounter.h"
 #include "S47MidnightLocals40.h" // LOCALS40
@@ -541,6 +544,7 @@ public:
 	TArray<TWeakObjectPtr<USpotLightComponent>> Heads;
 	TArray<TWeakObjectPtr<UPointLightComponent>> Tails;
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Lamps;
+	TWeakObjectPtr<UNiagaraComponent> Exhaust;
 	TSharedPtr<FS47AudioNode> Pan;
 	FS47Play Road;
 	FString LoopKey;
@@ -609,6 +613,11 @@ public:
 		Type->SetCastShadow(false); Type->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Type->SetRelativeLocation(FVector(-HalfL-1.9,0,48.)); Type->SetRelativeRotation(FRotator(0,180,0));
 		Type->RegisterComponent(); Parts.Add(Type);
+		if(Heard())
+		{
+			Exhaust=FS47CalicheFx::EnsureCarExhaust(M(),R,FVector(-HalfL-4.,-HalfW*.48,22.));
+			if(Exhaust.IsValid()) Parts.Add(Exhaust.Get());
+		}
 		if(!Lit()) return true; // the dark car: no lamps at all
 		UMaterialInterface* Glow=Load<UMaterialInterface>(GlowMaterial);
 		UStaticMesh* Ball=Load<UStaticMesh>(Sphere);
@@ -671,7 +680,15 @@ public:
 		StopSound(.2f);
 		Block(false);
 		for(auto& P:Parts) if(P.IsValid()) P->DestroyComponent();
-		Parts.Reset(); Heads.Reset(); Tails.Reset(); Lamps.Reset(); Root.Reset();
+		Parts.Reset(); Heads.Reset(); Tails.Reset(); Lamps.Reset(); Exhaust.Reset(); Root.Reset();
+	}
+	void UpdateExhaust()
+	{
+		if(!Exhaust.IsValid() || !Root.IsValid()) return;
+		const bool bRun=Heard() && (bIdle || Moving()) && !bPassing;
+		const FVector BackDir=-Root->GetComponentRotation().Vector();
+		const bool bLow=IsValid(M()) && S47FxPass::Tier(M())==S47FxPass::ETier::Low;
+		FS47CalicheFx::DriveCarExhaust(Exhaust.Get(),bRun,BackDir,bLow);
 	}
 	// ---- sound: the fleet car's made sounds at the station, the deputy's engine on the road ----
 	FVector SoundAt() const { return FVector(At.X,Y+.45,At.Y); }
@@ -711,12 +728,13 @@ public:
 	void Idle(bool bOn,float When=0.f)
 	{
 		if(!Sounds()) return;
-		if(!bOn) { if(bIdle) M()->Audio->Stop(LoopKey,.45f); bIdle=false; return; }
+		if(!bOn) { if(bIdle) M()->Audio->Stop(LoopKey,.45f); bIdle=false; UpdateExhaust(); return; }
 		const FString Name=Real() ? FString(TEXT("engineIdle")) : M()->Audio->Recorded(TEXT("v8idle"));
 		EnsurePan();
 		if(Name.IsEmpty() || !Pan.IsValid() || bIdle) return;
 		M()->Audio->LoopSfx(LoopKey,Name,FS47Sound{.Gain=.6f,.When=When,.DestNode=Pan});
 		bIdle=true;
+		UpdateExhaust();
 	}
 	bool Clip(const TCHAR* Prefix,float Gain)
 	{
@@ -764,6 +782,7 @@ public:
 		const double Yaw=FMath::RadiansToDegrees(FMath::Atan2(Facing.Y,Facing.X));
 		if(auto* R=Root.Get()) R->SetWorldLocationAndRotation(S47Three::ToUE(At.X,Y,At.Y),FRotator(Pitch,Yaw,0));
 		MovePan();
+		UpdateExhaust();
 	}
 	// Do the beams fall through the shop's windows from here?
 	bool BeamsInShop() const

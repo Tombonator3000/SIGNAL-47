@@ -19,6 +19,8 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "NiagaraComponent.h"
+#include "CoreGlobals.h"
+#include "UObject/GarbageCollection.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Invasion, Log, All);
 
@@ -375,11 +377,15 @@ void FS47InvasionStage::Stop()
  bBegun = false;
  FS47Sky::InvasionLift = 1; FS47Sky::InvasionFlash = 0;
  FS47Score::InvasionDuck = 1;
- if (bOwned && M && M->Score) M->Score->Own(FString());
+ const bool bLive = !IsEngineExitRequested() && !IsGarbageCollecting() && IsValid(M) && !M->HasAnyFlags(RF_BeginDestroyed | RF_FinishDestroyed);
+ if (bLive)
+ {
+  if (bOwned && M->Score.IsValid()) M->Score->Own(FString());
+  if (M->Freeform && M->Freeform->Weather) M->Freeform->Weather->Dev(FS47WeatherLive::EDev::None, 0);
+  for (int32 I = Parts.Num() - 1; I >= 0; --I) if (USceneComponent* C = Parts[I].Get(); IsValid(C)) C->DestroyComponent();
+ }
  bOwned = false;
  Chip.Reset();
- if (M && M->Freeform && M->Freeform->Weather) M->Freeform->Weather->Dev(FS47WeatherLive::EDev::None, 0);
- for (int32 I = Parts.Num() - 1; I >= 0; --I) if (USceneComponent* C = Parts[I].Get()) C->DestroyComponent();
  Parts.Reset(); RimLights.Reset(); BoltFx.Reset(); MistFx.Reset(); Bolts.Reset();
  Hull.Reset(); Beam.Reset(); BoltLight.Reset(); UfoFx.Reset(); RainFx.Reset();
  UE_LOG(LogS47Invasion, Display, TEXT("S47: invasion stage: over, the night and the weather as they were"));
