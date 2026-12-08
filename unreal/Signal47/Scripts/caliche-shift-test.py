@@ -102,6 +102,11 @@ ROUTES = {
     "glimpses-9": (9, ["GlimpseTest"], "S47 Midnight glimpses PASS: night 9 behind"),
     "glimpses-pumps": (7, ["GlimpseTest", "GlimpseKind=pumps"], "S47 Midnight glimpses PASS: night 7 pumps"),
     "glimpses-car": (6, ["GlimpseTest", "GlimpseKind=undercar"], "S47 Midnight glimpses PASS: night 6 undercar"),
+    # S3 Odd (round 3, s47.caliche.OddVisitors): the night's guest forced at the first customer: night 3 the small one in the shirt
+    # (water sold for cash, pin), night 5 the singer (pink convertible, warning held, tip), night 9 the hairy one (rear camera, container, shot, bags).
+    "odd-visitors-3": (3, ["OddTest"], "S47 Midnight odd visitors PASS: night 3 shirt"),
+    "odd-visitors-5": (5, ["OddTest"], "S47 Midnight odd visitors PASS: night 5 singer"),
+    "odd-visitors-9": (9, ["OddTest"], "S47 Midnight odd visitors PASS: night 9 hairy"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {
