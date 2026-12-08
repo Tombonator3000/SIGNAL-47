@@ -1011,7 +1011,7 @@ void US47Night::Step(double Dt)
 
 void US47Night::Restore(const S47J::FObj& State)
 {
-	Flashlight->bHave = S47J::Bool(State, TEXT("flashlight")); Flashlight->bOn = false;
+	Flashlight->bHave = S47J::Bool(State, TEXT("flashlight")); Flashlight->bOn = false; Flashlight->bUvFilter = false;
 	// (the battery is kept only in Freeform's saves; an older case or the Story's has none and starts full)
 	Flashlight->SetBattery(S47J::Num(State, TEXT("flashlightBattery"), 1.0));
 	// what was seen in that night, and nothing written down while it is put back (story/seen.ts)

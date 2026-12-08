@@ -63,12 +63,12 @@ namespace
 	const TCHAR* const Cube=TEXT("/Engine/BasicShapes/Cube.Cube");
 
 	// ---- The cars (every path checked on disk under Content/, 8 Dec; each may be missing: the customer then walks up) ----
-	struct FModel { const TCHAR* Path; const TCHAR* Label; double Length, Width; bool bTripo; };
+	struct FModel { const TCHAR* Path; const TCHAR* Label; double Length, Width; bool bTripo; double YawOverride=999.; };
 	const FModel Models[]={
 		{TEXT("/Game/Free/Vehicles/pickup_c10_1966/StaticMeshes/pickup_c10_1966.pickup_c10_1966"),TEXT("'66 pickup"),5.0,2.0,false},          // Aragon
 		{TEXT("/Game/Free/Vehicles/fairheaven_lt80_cop/StaticMeshes/fairheaven_lt80_cop.fairheaven_lt80_cop"),TEXT("'80 Fairheaven, county tan and white"),5.3,1.95,false}, // Perea
 		{TEXT("/Game/Free/Vehicles/negotiator_80/StaticMeshes/negotiator_80.negotiator_80"),TEXT("'80 Negotiator sedan"),4.9,1.9,false},     // Maddox
-		{TEXT("/Game/Free/Vehicles/muteki_taiga/StaticMeshes/muteki_taiga.muteki_taiga"),TEXT("Muteki Taiga four-by-four"),4.2,1.8,false},   // Velez
+		{TEXT("/Game/Free/Vehicles/muteki_taiga/StaticMeshes/muteki_taiga.muteki_taiga"),TEXT("Muteki Taiga four-by-four"),4.2,1.8,false,90.},   // Velez (-Y nose in local mesh space)
 		{TEXT("/Game/Licensed/TripoFleet/heavy_truck/SM_TripoFleet_HeavyTruck.SM_TripoFleet_HeavyTruck"),TEXT("heavy truck, no trailer"),7.0,2.5,true}, // Luna
 		{TEXT("/Game/Free/Vehicles/fairheaven_sw84/StaticMeshes/fairheaven_sw84.fairheaven_sw84"),TEXT("'84 Fairheaven wagon"),5.2,1.9,false}, // Chavez
 		{TEXT("/Game/Free/Vehicles/riverside/StaticMeshes/riverside.riverside"),TEXT("Riverside two-door"),5.0,1.9,false},                   // Bell
@@ -579,7 +579,7 @@ public:
 		const FBox Box=Mesh->GetBoundingBox();
 		const FVector Size=Box.GetSize();
 		const bool bLongY=Size.Y>Size.X;
-		const double Yaw=bLongY ? (Spec.bTripo ? 90. : -90.) : (Spec.bTripo ? 180. : 0.);
+		const double Yaw=Spec.YawOverride<361. ? Spec.YawOverride : (bLongY ? (Spec.bTripo ? 90. : -90.) : (Spec.bTripo ? 180. : 0.));
 		const double Scale=Length*100./FMath::Max(1.,bLongY ? Size.Y : Size.X);
 		auto* Body=NewObject<UStaticMeshComponent>(Web); Body->SetupAttachment(R); Body->SetMobility(EComponentMobility::Movable);
 		Body->SetStaticMesh(Mesh); Body->SetCollisionEnabled(ECollisionEnabled::NoCollision); Body->SetCastShadow(true);

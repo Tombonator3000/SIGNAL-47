@@ -409,6 +409,7 @@ public:
 	class UStaticMeshComponent* CountyMonitor() const;
 	void TripShopCircuit();
 	bool ShopPowerOut() const;
+	void StepPrepareTension(double Remaining);
 	bool HuntActive() const;
 	int32 Health() const;
 	FString HuntCondition() const;

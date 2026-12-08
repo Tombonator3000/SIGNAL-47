@@ -197,6 +197,7 @@ void US47Main::Step(double Dt)
 		StationInsects->Step(Dt);
 		if (!CalicheFx) CalicheFx = MakeShared<FS47CalicheFx>(this);
 		CalicheFx->Step(Dt);
+		if (Night) Night->FlashlightStep(Dt);
 		S47OneStation::Step(this);
 		Shift->StepScore(ModalOpen());
 		if (Player && Audio)
