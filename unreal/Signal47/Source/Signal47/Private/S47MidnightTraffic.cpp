@@ -914,7 +914,7 @@ bool FS47MidnightTraffic::Hold()
 	if(!Bay && Tell==ETell::WrongWay) { Tell=ETell::NoLights; Bay=Choose(false); }
 	if(!Bay)
 	{
-		++Count.OnFoot;
+		++Count.OnFoot; ++Count.LotFull;
 		UE_LOG(LogS47MidnightTraffic,Display,TEXT("S47 Midnight: traffic: no free bay for account %d, the customer walks up from the road"),E.Account);
 		return false;
 	}

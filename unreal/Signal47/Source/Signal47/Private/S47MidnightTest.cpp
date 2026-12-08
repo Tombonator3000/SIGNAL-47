@@ -1413,17 +1413,19 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	{
 		// S4 TRAFFIC: every customer came by car; the beams crossed the shop windows; the locals drove off, the copies' cars stand and the
 		// morning's audit note names them. Waits on the closing stage until the last car is gone.
-		int32 Parked=0, DroveOff=0, Standing=0, Sweeps=0, Dark=0, Passed=0;
+		int32 Parked=0, DroveOff=0, Standing=0, Sweeps=0, Dark=0, Passed=0, LotFull=0;
 		bool bQuiet=false;
-		S->Station->TrafficForTest(Parked,DroveOff,Standing,Sweeps,Dark,Passed,bQuiet);
+		S->Station->TrafficForTest(Parked,DroveOff,Standing,Sweeps,Dark,Passed,LotFull,bQuiet);
 		if(!bQuiet) return;
 		const FString Note=S->Station->TrafficAuditNote();
-		if(Parked<FS47MidnightCounter::CustomersPerShift-1 || Sweeps+Dark<Parked-1 || DroveOff+Standing!=Parked || Standing<1 || Dark+Sweeps<1
+		// D320: a copy's empty car keeps its bay all night (three bays, the last customer never at pump 1), so with two copies the
+		// next customers walk up from the road; they count with the cars, and a full lot needs a car left standing.
+		if(Parked+LotFull<FS47MidnightCounter::CustomersPerShift-1 || (LotFull>0 && Standing<1) || Sweeps+Dark<Parked-1 || DroveOff+Standing!=Parked || Standing<1 || Dark+Sweeps<1
 			|| Note.Contains(TEXT("Audit note"))!=(Standing>0) || Note.Contains(TEXT("47")))
-		{ Fail(FString::Printf(TEXT("Traffic: parked %d, drove off %d, left %d, sweeps %d, dark %d, note '%s'"),Parked,DroveOff,Standing,Sweeps,Dark,*Note)); return; }
+		{ Fail(FString::Printf(TEXT("Traffic: parked %d, walked up to a full lot %d, drove off %d, left %d, sweeps %d, dark %d, note '%s'"),Parked,LotFull,DroveOff,Standing,Sweeps,Dark,*Note)); return; }
 		Shot(TEXT("traffic-morning"));
-		Pass(FString::Printf(TEXT("S47 Midnight traffic PASS: night %d, %d cars parked, %d swept the shop windows, %d came in dark, %d drove off, %d left standing for the morning, %d passed by; %s"),
-			S->Night,Parked,Sweeps,Dark,DroveOff,Standing,Passed,*Note.Replace(TEXT("\n"),TEXT(" / "))));
+		Pass(FString::Printf(TEXT("S47 Midnight traffic PASS: night %d, %d cars parked, %d swept the shop windows, %d came in dark, %d drove off, %d left standing for the morning, %d walked up to a full lot, %d passed by; %s"),
+			S->Night,Parked,Sweeps,Dark,DroveOff,Standing,LotFull,Passed,*Note.Replace(TEXT("\n"),TEXT(" / "))));
 		return;
 	}
 	static bool ReliefSheetOpen=false;
@@ -3156,7 +3158,13 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				{
 					const int32 Expected=bCheck ? Before : Before-1;
 					if (S->Station->RetailRemainingForTest()!=Expected || !S->Station->RetailVisibleForTest())
-					{ Fail(TEXT("Wrong row changed stock or visible shelf disagrees with carton")); return; }
+					{
+						// D320: say which half failed (night-all reached here for the first time with round 3 and the whole shop on)
+						Fail(FString::Printf(TEXT("Wrong row changed stock or visible shelf disagrees with carton (%s on %s for row %s: carton %d before, %d after, %d expected; shelf %s; prompt now '%s')"),
+							bCheck ? TEXT("wrong-row press") : TEXT("right-row press"),*Target.ToString(),*Row.ToString(),Before,S->Station->RetailRemainingForTest(),Expected,
+							S->Station->RetailVisibleForTest() ? TEXT("agrees") : *S->Station->RetailVisibleWhyForTest(),*S->Prompt()));
+						return;
+					}
 					CheckedWrongRow=true; LastProgress=Now;
 				}
 			}
