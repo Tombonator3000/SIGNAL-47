@@ -87,6 +87,10 @@ namespace
 		TEXT("night 15 always ends in a hunt built from the contract (accounts closed, where the eyes stand, wrong badges, hunts survived) and the audit decides ")
 		TEXT("between a clean handover and the day shift taken by whoever wears the clerk's punch. No overtime; a new contract instead. 0 as d312 (13 nights, then overtime)."));
 	// CALICHE-SOUNDS-20261208 (Tom 8 Dec: a proper shop ding-dong, cars that honk for fuel, the night's sounds that work). Read each time.
+	// PLAY-1208 (Tom's photo 6 after d319: two red dots beside the woman's head at the refuse container): the G-01 eyes on a served copy
+	// were put at the figure's feet plus 1.58 m, but a rigged body's idle stands its head off that point (and a short one lower).
+	TAutoConsoleVariable<int32> CVarCalicheEyesOnHead(TEXT("s47.caliche.EyesOnHead"),1,
+		TEXT("Night Shift, Tom 8 Dec: 1 the two red eyes on a rigged figure (G-01's served copy by the refuse hopper) sit on its head bone, in front of the face, the size of eyes; 0: d319, 1.58 m over its feet, 15 cm apart."));
 	TAutoConsoleVariable<int32> CVarCalicheSounds(TEXT("s47.caliche.Sounds"),1,
 		TEXT("1 the station's own made sounds (Scripts/make-caliche-sounds.py, staged in Audio/Raw/night): the door chime rings as a customer or a copy crosses the front door ")
 		TEXT("(ding-dong in, one soft note out; never the hunter or the clerk), the driveway hose bell rings once per axle as the fleet car rolls in, the car idles, ")
@@ -299,9 +303,25 @@ namespace S47MidnightYard
 				Rig->PlayClips(Pose);
 			}
 			if(Static.IsValid()) Static->SetWorldLocationAndRotation(World,Rot);
+			// PLAY-1208 (s47.caliche.EyesOnHead): on a rigged body the eyes go where its head is now, in front of the face
+			static const FName HeadBone(TEXT("head"));
+			if(CVarCalicheEyesOnHead.GetValueOnGameThread()!=0 && Rig && Rig->Mesh.IsValid() && Rig->Mesh->GetBoneIndex(HeadBone)!=INDEX_NONE)
+			{
+				const FVector Head=Rig->Mesh->GetBoneLocationByName(HeadBone,EBoneSpaces::WorldSpace);
+				const FVector Fwd=Rot.RotateVector(FVector(0,1,0)), Side=Rot.RotateVector(FVector(1,0,0));
+				const double K=FMath::Clamp(Stature,.6,1.4);
+				for(int32 I=0;I<2;++I) if(auto* Eye=DistantEyes[I].Get())
+				{
+					Eye->SetWorldLocation(Head+FVector(0,0,EyeUpCm*K)+Fwd*(EyeFwdCm*K)+Side*((I==0?-1.:1.)*EyeHalfCm*K));
+					Eye->SetWorldScale3D(FVector(EyeOnHeadScale));
+				}
+				return;
+			}
 			for(int32 I=0;I<2;++I) if(auto* Eye=DistantEyes[I].Get())
 				Eye->SetWorldLocation(World+FVector(0,0,158.)+Rot.RotateVector(FVector(I==0?-7.5:7.5,0,0)));
 		}
+		// PLAY-1208: from the head bone (a Tripo body's skull base) up and forward to the eyes, half the gap between them; the sphere's size
+		static constexpr double EyeUpCm=8., EyeFwdCm=10., EyeHalfCm=3.3, EyeOnHeadScale=.028;
 	};
 	template<class T> T* Component(AS47Web* W)
 	{
