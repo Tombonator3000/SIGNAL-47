@@ -2,6 +2,13 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## D323–D325 · Nattskift 8.–9. desember 2026 (Caliche AAA grafikk, FX, modeller og spillflyt)
+
+Samordning gjennom `codex/caliche-originalbutikk` med én Unreal/Blender-kjøring om gangen via `q.py`:
+- **D323 (`wt-n2` -> flettet i `codex/caliche-originalbutikk`):** Invasion-avslutningssperre (`S47InvasionStage`), Caliche AAA Lookdev (`s47.look.CalicheAAA`, `BM_SOG`-bloom, GTAO, kontaktskygger, dempet fasadelys, `s47.caliche.NpcOutline 0`), og fire Niagara-effekter (`NS_S47_ShopDust`, `NS_S47_CoolerMist`, `NS_S47_DesertDrift`, `NS_S47_CarExhaust` + strømfeilgnist `NS_S47_ArcSparks`).
+- **D324 (`wt-lift` / `wt-n1`, planlagt):** Nano Banana 1986-referanser -> Blender 4K PBR for disk-rekvisitter, østvindu ved kasse, sokkel, tak-T-skinner, siste 630-baked-vareriper og olje-/våtflekker på forplassen.
+- **D325 (`wt-ai`, planlagt):** Skift-mot-midnatt-inspirert spillspenning, vekslebart UV-lommelyktfilter (`s47.caliche.UvFlashlight`), tre-fase strømbrudd/jakt, skudd-agitasjon, sikringsboks-skrekk, reaktiv butikktilstand og `backroom-hunt`-fiks.
+
 ## D310 · Veikant og overlevering for bonusmodusene
 
 Codex brukte eksisterende arbeidskopi og én Unreal-jobb om gangen. Installert `ab3e7b124` etter før- og etterbilder fra veibanen, natt 3-prøve og selvtest. D307-payloaden er avviklet for plass og kvitteringene er bevart. D309 ligger klar for tilbakeføring. 106.8 GB var ledig etter installasjon.
