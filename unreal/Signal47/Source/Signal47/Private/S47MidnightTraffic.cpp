@@ -1251,7 +1251,9 @@ void FS47MidnightTraffic::Morning()
 			|| ((Car->State==ECarState::Waiting || Car->State==ECarState::DriverOut) && (Car->bCopy || Car->Id!=Current)))) // a local still walking back is not left
 			Left.Add(Car.Get());
 	if(Left.IsEmpty()) return;
-	Towed=Left.Num(); // PLAY-1208 (s47.caliche.TowFee)
+	// PLAY-1208 (s47.caliche.TowFee, review): the fee is for a copy's car left standing at close, not a local's still about
+	Towed=0;
+	for(const FS47MidnightTrafficCar* Car:Left) Towed+=Car->bCopy ? 1 : 0;
 	bool bTow=false;
 	for(FS47MidnightTrafficCar* Car:Left)
 	{
@@ -1272,8 +1274,9 @@ void FS47MidnightTraffic::Morning()
 	if(bTow) PendingSay+=TEXT(" \"I'll have the wrecker pull it off the road-side pump.\"");
 	if(TowCents()>0) // PLAY-1208
 	{
-		PendingSay+=FString::Printf(TEXT(" \"The wrecker hauls %s. The county takes $%d.%02d from your till.\""),Towed==1 ? TEXT("it") : TEXT("them all"),TowCents()/100,TowCents()%100);
-		Notes.Add(FString::Printf(TEXT("Tow fee: %d %s left standing, $%d.%02d taken from the net till."),Towed,Towed==1 ? TEXT("car") : TEXT("cars"),TowCents()/100,TowCents()%100));
+		PendingSay+=FString::Printf(TEXT(" \"The wrecker hauls %s. The county takes $%d.%02d from your till.\""),Towed==1 ? TEXT("it") : TEXT("them"),TowCents()/100,TowCents()%100);
+		// the amount is on the closing sheet's own row (S47MidnightShift.cpp); the note names the cars only
+		Notes.Add(FString::Printf(TEXT("Towed: %d abandoned %s, wrecker called by the day driver."),Towed,Towed==1 ? TEXT("car") : TEXT("cars")));
 		UE_LOG(LogS47MidnightTraffic,Display,TEXT("S47 Midnight: morning, tow fee %d cents for %d cars left standing"),TowCents(),Towed);
 	}
 	SayIn=4.;

@@ -175,6 +175,8 @@ namespace S47MidnightYard
 		Aim={SectionCartonX[Section],BinAim.Y-MiddleDeckBelowBins+SectionCartonHeight*.5,BinAim.Z};
 		return true;
 	}
+	// EASY-USE: the old goods parts the use traces may pass (registered as Goods for the model lift)
+	FName OldGoodsTag() { static const FName Tag(TEXT("S47MidnightOldGoods")); return Tag; }
 	// Code-made units on the section facings. Off until the re-bake clears the baked goods there (see STOCK-DESIGN.md).
 	TAutoConsoleVariable<int32> CVarCalicheWholeShopUnits(TEXT("s47.caliche.WholeShopUnits"),0,
 		TEXT("Whole shop: 1 draws each section facing's units as separate packages that disappear as they sell; 0 shows the stock on the shelf-edge tags only (the baked goods stay). Read when a shift starts."));
@@ -322,11 +324,14 @@ namespace S47MidnightYard
 				return;
 			}
 			for(int32 I=0;I<2;++I) if(auto* Eye=DistantEyes[I].Get())
+			{
 				Eye->SetWorldLocation(World+FVector(0,0,158.)+Rot.RotateVector(FVector(I==0?-7.5:7.5,0,0)));
+				Eye->SetWorldScale3D(FVector(EyeD319Scale)); // PLAY-1208: back to AddRedEyes' size when EyesOnHead goes to 0 mid-shift
+			}
 		}
 		// PLAY-1208: from the head bone (a Tripo body's skull base) up and forward to just in front of the face (outside the mesh, so the
 		// glow is never buried), half the gap between them; the glowing sphere's size (d319: .045 at 1.58 m, the same emissive)
-		static constexpr double EyeUpCm=8., EyeFwdCm=13., EyeHalfCm=3.4, EyeOnHeadScale=.034;
+		static constexpr double EyeUpCm=8., EyeFwdCm=13., EyeHalfCm=3.4, EyeOnHeadScale=.034, EyeD319Scale=.045;
 	};
 	template<class T> T* Component(AS47Web* W)
 	{
@@ -410,6 +415,7 @@ namespace S47MidnightYard
 	// The hunter's stride between footfalls (metres), heavier and slower than a person's.
 	constexpr double HunterStride=.82;
 	const TCHAR* CarLoopKey=TEXT("midnight:fleet-car");
+	const TCHAR* CarDriveKey=TEXT("midnight:fleet-car-drive"); // PLAY-1208: the recorded drive away, on the panner that follows the car, faded out when it is gone
 }
 
 using namespace S47MidnightYard;
@@ -1106,7 +1112,7 @@ struct FS47MidnightStation::FState
 		C.Strike=[this](int32 Hurt,const TCHAR* Touch) { if(!Caught) Strike(Hurt,Touch); };
 		C.Say=[this](const FString& Said) { Say(Said); };
 		C.Path=[this](const FVector2D& A,const FVector2D& B) { return Path(A,B); };
-		C.HandsFree=[this] { return Hand==EHand::Empty; };
+		C.HandsFree=[this] { return Hand==EHand::Empty && !Gore.CarryingBody(); }; // PLAY-1208: not with a body in the arms
 		if(Traffic && S47MidnightTraffic::On()) C.Clear=[this](const FVector2D& P) { return ClearOfCars(P); }; // D320: round parked cars
 		Turn.Bind(MoveTemp(C));
 	}
@@ -1339,7 +1345,6 @@ struct FS47MidnightStation::FState
 	}
 	// PLAY-1208 (s47.caliche.MopWater): the strands (MopParts from the third on) go dark with dirty water
 	TWeakObjectPtr<UMaterialInstanceDynamic> MopDirt;
-	TArray<TWeakObjectPtr<UMaterialInterface>> MopClean;
 	bool bMopTinted=false;
 	void TintMop(bool bDirty)
 	{
@@ -1356,9 +1361,9 @@ struct FS47MidnightStation::FState
 			}
 		for(int32 I=2;I<MopParts.Num();++I) if(auto* Mesh=Cast<UStaticMeshComponent>(MopParts[I].Get()))
 		{
-			if(MopClean.Num()<=I) MopClean.SetNum(I+1);
-			if(bDirty && MopDirt.IsValid()) { MopClean[I]=Mesh->GetMaterial(0); Mesh->SetMaterial(0,MopDirt.Get()); }
-			else if(!bDirty && MopClean[I].IsValid()) Mesh->SetMaterial(0,MopClean[I].Get());
+			if(bDirty && MopDirt.IsValid()) Mesh->SetMaterial(0,MopDirt.Get());
+			// back to the strands' own material by its path, as PlaceMop gives it (a loaded asset, kept by the component)
+			else if(!bDirty) if(auto* CleanMat=Asset<UMaterialInterface>(TEXT("/Game/Free/Town/gas_station/Materials/M_PaintCream"))) Mesh->SetMaterial(0,CleanMat);
 		}
 	}
 	bool UseMopRack()
@@ -1458,12 +1463,13 @@ struct FS47MidnightStation::FState
 		if (bEasy) // EASY-USE: a little further, a wider angle, and a surface touching the box (the floor, a shelf it leans on) is no wall
 			return Delta.SizeSquared()<=FMath::Square(EasyBoxReachCm) &&
 				FVector::DotProduct(Delta.GetSafeNormal(),M->Player->ForwardUE())>EasyBoxDot &&
-				(!VisibleHit(Eye,Target,Hit,true) || Hit.Distance+EasyBoxSlackCm>=Delta.Size());
+				// the 22 cm only for what the box stands on (an up-facing surface) or the box itself: never a door leaf or a wall
+				(!VisibleHit(Eye,Target,Hit,true) || (Hit.Distance+EasyBoxSlackCm>=Delta.Size() && (Hit.ImpactNormal.Z>.7 || Hit.GetComponent()==Box)));
 		return Delta.SizeSquared()<=FMath::Square(245.) &&
 			FVector::DotProduct(Delta.GetSafeNormal(),M->Player->ForwardUE())>.935 &&
 			!VisibleHit(Eye,Target,Hit,true);
 	}
-	static constexpr double EasyBoxReachCm=265., EasyBoxDot=.90, EasyBoxSlackCm=22., EasyFeetAhead=.32;
+	static constexpr double EasyBoxReachCm=265., EasyBoxDot=.90, EasyBoxSlackCm=22.;
 	bool LiftBox(UStaticMeshComponent* Box,EHand Load,const FVector& Grip,const FRotator& Angle)
 	{
 		auto* Camera=M->Player->FindComponentByClass<UCameraComponent>();
@@ -1502,9 +1508,14 @@ struct FS47MidnightStation::FState
 			Say(Said ? FString(Said) : bBag ? FString(TEXT("Trash bag set down. Look at it to pick it up again.")) : FString(TEXT("Box set down. Look at it and use to pick it up again.")));
 			return true;
 		};
-		for (const double Distance : {.90,.72,.58})
+		// EASY-USE (s47.caliche.EasyUse): when no floor ahead is clear (a shelf, a wall, a shut door, a car's block, another box), the
+		// same checks at .32 and .15 m and where the clerk stands; d319 said "Face a clear bit of floor" and kept it in the hands
+		const bool bEasy=FS47MidnightBackrooms::EasyUse();
+		for (const double Distance : {.90,.72,.58,-.32,-.15,-.001})
 		{
-			const FVector2D Mark=Standing+Along*Distance;
+			if (Distance<0. && !bEasy) break;
+			const bool bFeet=Distance<0.;
+			const FVector2D Mark=Standing+Along*FMath::Abs(Distance);
 			if (!M->Player->Walkable(Mark.X,Mark.Y)) continue;
 			const double Floor=M->Player->GroundAt(Mark.X,Mark.Y,Level);
 			if (FMath::Abs(Floor-Level)>.35) continue;
@@ -1524,14 +1535,7 @@ struct FS47MidnightStation::FState
 			for (const auto Other : LooseBoxes)
 				if (Other.IsValid() && Other->Bounds.GetBox().Intersect(Footprint)) bOnAnotherBox=true;
 			if (bOnAnotherBox) continue;
-			return Put(nullptr);
-		}
-		// EASY-USE (s47.caliche.EasyUse): no clear floor ahead (a shelf, a wall, a car's block, a customer, another box): it goes down at
-		// the clerk's feet, where the clerk stands is floor; d319 said "Face a clear bit of floor" and kept it in the hands
-		if (FS47MidnightBackrooms::EasyUse())
-		{
-			const FVector2D Mark=Standing+Along*EasyFeetAhead;
-			Rest.SetLocation(S47Three::ToUE(Mark.X,Level+.015,Mark.Y)-FVector(Local.GetCenter().X,Local.GetCenter().Y,Local.Min.Z));
+			if (!bFeet) return Put(nullptr);
 			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: easy use: load set down at the clerk's feet at %.2f,%.2f (no clear floor ahead)"),Mark.X,Mark.Y);
 			return Put(Hand==EHand::TrashBag ? TEXT("Trash bag set down at your feet.") : TEXT("Box set down at your feet."));
 		}
@@ -1750,7 +1754,7 @@ struct FS47MidnightStation::FState
 		const int32 Handle=Goods.Add(M->Web,Unit,Slots,Made);
 		for (USceneComponent* C:Made) StockFixtures.Add(C);
 		if (Handle==INDEX_NONE) return INDEX_NONE;
-		for (USceneComponent* C:Old) S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Goods,C);
+		for (USceneComponent* C:Old) { S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Goods,C); C->ComponentTags.AddUnique(OldGoodsTag()); }
 		UE_LOG(LogS47MidnightStation,Display,TEXT("S47: caliche lift: Goods: %s as %d slots of %s on %s%s%s"),Product,Slots.Num(),*Unit,*Fit.Deck,Why.IsEmpty() ? TEXT("") : TEXT("; "),*Why);
 		return Handle;
 	}
@@ -2037,6 +2041,7 @@ struct FS47MidnightStation::FState
 				S47CalicheLift::RegisterNew(S47CalicheLift::EObject::Goods,Lift);
 				S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Goods,Box);
 				S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Goods,Label);
+				Box->ComponentTags.AddUnique(OldGoodsTag()); Label->ComponentTags.AddUnique(OldGoodsTag());
 			}
 		}
 		if (NLifted>0) UE_LOG(LogS47MidnightStation,Display,TEXT("S47: caliche lift: %d whole-shop marks follow the modelled caps and cooler while they show"),NLifted);
@@ -2996,7 +3001,7 @@ struct FS47MidnightStation::FState
 	{
 		if(!M->Audio || !CarPan.IsValid()) return;
 		M->Audio->Stop(CarLoopKey,.35f);
-		if(RealCarSounds()) { M->Audio->Sfx(TEXT("engineDrive"),FS47Sound{.Gain=.5f,.DestNode=CarPan}); return; } // PLAY-1208: the recorded drive away
+		if(RealCarSounds()) { M->Audio->LoopSfx(CarDriveKey,TEXT("engineDrive"),FS47Sound{.Gain=.5f,.DestNode=CarPan}); return; } // PLAY-1208: the recorded drive away
 		const FString Out=M->Audio->Recorded(TEXT("v8out"));
 		if(!Out.IsEmpty()) M->Audio->Sfx(Out,FS47Sound{.Gain=.85f,.DestNode=CarPan});
 	}
@@ -3007,7 +3012,7 @@ struct FS47MidnightStation::FState
 	}
 	void CarSoundStop()
 	{
-		if(M && M->Audio) M->Audio->Stop(CarLoopKey,.2f);
+		if(M && M->Audio) { M->Audio->Stop(CarLoopKey,.2f); M->Audio->Stop(CarDriveKey,.2f); }
 		CarPan.Reset();
 	}
 	// the driver waiting at the pump with the clerk away from the car: a tap, then a long blast, again while it lasts
@@ -3859,6 +3864,7 @@ struct FS47MidnightStation::FState
 		else
 		{
 			Pump=EPump::Gone; RemovePlate();
+			if(M->Audio) M->Audio->Stop(CarDriveKey,1.4f); // PLAY-1208: the drive fades down the road, not the whole sample from the pump
 			if(Car.IsValid()) Car->DestroyComponent();
 		}
 	}
@@ -4414,7 +4420,7 @@ struct FS47MidnightStation::FState
 		RemoveCheckoutStains();
 		Gore.End(); // S2 GORE
 		for (const auto& Part:MopParts) if (Part.IsValid()) Part->DestroyComponent();
-		MopClean.Reset(); MopDirt.Reset(); bMopTinted=false; // PLAY-1208
+		MopDirt.Reset(); bMopTinted=false; // PLAY-1208
 		if (Mop.IsValid()) Mop->DestroyComponent();
 		if(HeldWasteSack.IsValid()) HeldWasteSack->DestroyComponent();
 		for(auto Part:{BagKnot,ShopBag,ShopLiner}) if(Part.IsValid()) Part->DestroyComponent();
@@ -4549,8 +4555,9 @@ bool FS47MidnightStation::VisibleSurface(US47Main* M,const FVector& From,const F
 		// D320: an old part the model lift hides in game still stands where the modelled one is drawn (S47CalicheLift::HiddenOldTag;
 		// IsVisible() is false for anything hidden in game, so its own visible flag decides: a sold can stays out of the way)
 		const bool bStandsIn=C->bHiddenInGame && C->ComponentHasTag(S47CalicheLift::HiddenOldTag()) && C->GetVisibleFlag()
-			// EASY-USE (s47.caliche.EasyUse): a prompt's trace passes them as in d317, but for the back doors' own cubes
-			&& (UseTraceDepth==0 || C->ComponentHasTag(FS47MidnightBackrooms::DoorPartTag()) || !FS47MidnightBackrooms::EasyUse());
+			// EASY-USE (s47.caliche.EasyUse): a prompt's trace passes only the old GOODS (hidden cartons, labels, packages) as in d317;
+			// counters, gondolas, the cooler, pumps and every door still stop it as 8ded60ad4 made them
+			&& (UseTraceDepth==0 || !C->ComponentHasTag(OldGoodsTag()) || !FS47MidnightBackrooms::EasyUse());
 		if(!Hit.bStartPenetrating && (C->IsVisible() || bStandsIn) &&
 			(Node<0 || FS47Obj(M->Web.Get(),Node).Shown())) return true;
 		Q.AddIgnoredComponent(C);
@@ -5501,6 +5508,8 @@ FString FS47MidnightStation::HeldItemLabel() const
 	}
 	return TEXT("HANDS");
 }
+int32 FS47MidnightStation::TrafficTowedCars() const { return State->On && State->Traffic ? State->Traffic->CarsTowed() : 0; } // PLAY-1208
+bool FS47MidnightStation::CarryingBody() const { return State->Gore.CarryingBody(); } // PLAY-1208
 bool FS47MidnightStation::HandsFreeForCarrier() const { return State->Hand==EHand::Empty && !Armed() && !State->Turn.Carrying() && !State->Gore.CarryingBody(); } // S1 TrueForm: not with the skin; PLAY-1208: nor a body
 void FS47MidnightStation::OpenAnimalTransferDoor() { State->Front(true); }
 bool FS47MidnightStation::Armed() const { return HasSidearm() && !State->Holstered; }
@@ -5512,6 +5521,7 @@ bool FS47MidnightStation::SelectBelt(bool bDraw)
 	{
 		S.Say(TEXT("Finish carrying the load before using the belt.")); return true;
 	}
+	if(bDraw && S.Gore.CarryingBody()) { S.Say(TEXT("Put the body down before using the belt.")); return true; } // PLAY-1208
 	if(Armed()==bDraw) return true;
 	S.Holstered=!bDraw;
 	if(S.Sidearm.IsValid()) S.Sidearm->SetVisibility(bDraw);
@@ -5648,7 +5658,7 @@ bool FS47MidnightStation::SetPartnerWashroomDoor(int32 Index,bool Open,const FVe
 	auto& S=*State;
 	if(Index<0 || Index>=FS47MidnightBackrooms::DoorCount || WashroomDoorAtView(Eye,Forward)!=Index) return false;
 	const FVector Host=S.M->Player->Pos, Guest=S47Three::ToThree(Eye);
-	if(!S.Backrooms.SetDoor(Index,Open,FVector2D(Guest.X,Guest.Z),TOptional<FVector2D>(FVector2D(Host.X,Host.Z)))) return false;
+	if(!S.Backrooms.SetDoor(Index,Open,FVector2D(Guest.X,Guest.Z),TOptional<FVector2D>(FVector2D(Host.X,Host.Z)),true)) return false; // EASY-USE: by the guest's hand
 	S.Repath=0.; S.HuntPath.Reset(); S.CrawlRepath=0.; S.CrawlPath.Reset();
 	return true;
 }
@@ -6354,7 +6364,7 @@ FString FS47MidnightStation::Prompt() const
 	const FString Washroom=S.Backrooms.DoorPrompt();
 	if(!Washroom.IsEmpty()) return Washroom;
 	const int32 Fixture=WashFixtureAt(S.M->Player->EyeUE(),S.M->Player->ForwardUE());
-	if(S.Hand==EHand::Mop && S.Gore.MopWaterDirty() && (Fixture>=2 || S.Faces(JanitorSink))) return TEXT("Change the mop water"); // PLAY-1208: the janitor's or a washroom sink
+	if(S.Hand==EHand::Mop && S.Gore.MopWaterDirty() && !S.Faces(IncidentMop) && (Fixture>=2 || S.Faces(JanitorSink))) return TEXT("Change the mop water"); // PLAY-1208: the janitor's or a washroom sink
 	if(Fixture!=INDEX_NONE) return WashFixturePrompt(Fixture);
 	if(S.AtFirstAid())
 	{
@@ -6421,7 +6431,7 @@ FString FS47MidnightStation::Prompt() const
 		return AS47Props::IsDoorOpen(TEXT("gasDoor"))?TEXT("Drop the bar on the shop door"):TEXT("Lift the bar and open the shop door");
 	}
 	if(S.BrokenDoor!=1 && S.Faces(Marks[7])) return S47GasBayDoor::IsOpen()?TEXT("Lower the service shutter"):TEXT("Raise the service shutter");
-	if(const FString Door=S.Backrooms.DoorPrompt(true); !Door.IsEmpty()) return Door; // EASY-USE: a back door seen more loosely, last of all
+	if(HandsFreeForCarrier()) if(const FString Door=S.Backrooms.DoorPrompt(true); !Door.IsEmpty()) return Door; // EASY-USE: a back door seen more loosely, last of all, empty hands only
 	return S.DropLabel();
 }
 bool FS47MidnightStation::Use()
@@ -6449,7 +6459,7 @@ bool FS47MidnightStation::Use()
 		return true;
 	}
 	const int32 Fixture=WashFixtureAt(S.M->Player->EyeUE(),S.M->Player->ForwardUE());
-	if(S.Hand==EHand::Mop && S.Gore.MopWaterDirty() && (Fixture>=2 || S.Faces(JanitorSink))) // PLAY-1208 (s47.caliche.MopWater)
+	if(S.Hand==EHand::Mop && S.Gore.MopWaterDirty() && !S.Faces(IncidentMop) && (Fixture>=2 || S.Faces(JanitorSink))) // PLAY-1208 (s47.caliche.MopWater)
 	{
 		if(Fixture>=2) S.Backrooms.RunFixture(Fixture);
 		else if(S.M->Audio) S.M->Audio->PourThree(JanitorSink.Aim);
@@ -6654,7 +6664,7 @@ bool FS47MidnightStation::Use()
 		S.Say(S47GasBayDoor::IsOpen()?TEXT("The bay shutter rolls up."):TEXT("The bay shutter rattles down.")); return true;
 	}
 	// EASY-USE: the back door the prompt named last of all (DoorPrompt(true))
-	if(S.Backrooms.UseDoor(WithPartner ? TOptional<FVector2D>(S.Partner.At) : TOptional<FVector2D>(),true))
+	if(HandsFreeForCarrier() && S.Backrooms.UseDoor(WithPartner ? TOptional<FVector2D>(S.Partner.At) : TOptional<FVector2D>(),true))
 	{
 		S.Repath=0.; S.HuntPath.Reset(); S.CrawlRepath=0.; S.CrawlPath.Reset();
 		return true;
@@ -8166,10 +8176,11 @@ void FS47MidnightStation::StrikeForTest(int32 Damage) { State->Strike(Damage,TEX
 void FS47MidnightStation::ProbeGoreForTest()
 {
 	auto& S=*State;
-	enum class EProbe { Shots, Struck, Walk, Mop, Carry, Done };
+	enum class EProbe { Shots, Struck, Walk, Water, Mop, Carry, Done };
 	static EProbe Phase=EProbe::Shots;
 	static double Since=FPlatformTime::Seconds();
-	static int32 WalkStep=0, CarryStep=0, BodiesBefore=0;
+	static int32 WalkStep=0, CarryStep=0, BodiesBefore=0, WaterStep=0, WaterPatch=0;
+	static FString WaterSaid;
 	static FString MopPass;
 	const double Now=FPlatformTime::Seconds();
 	auto Fail=[&](const FString& Reason)
@@ -8208,6 +8219,59 @@ void FS47MidnightStation::ProbeGoreForTest()
 			if(S.Gore.TrailDropsForTest()<2) { Fail(TEXT("A bleeding clerk left no trail")); return; }
 			FVector2D Smell;
 			if(!S.Gore.Scent(DoorOutside,Smell) && !S.Gore.Scent(AtTill,Smell)) { Fail(TEXT("The trail cannot be followed")); return; }
+			// PLAY-1208 (s47.caliche.MopWater, gore-carry): three patches mopped for real first
+			Phase=FS47MidnightGore::MopWaterOn() ? EProbe::Water : EProbe::Mop; Since=Now; WaterStep=0; WaterPatch=0;
+			break;
+		}
+		case EProbe::Water:
+		{
+			// PLAY-1208: the mop off its hook, three patches by real mopping at the section stands (2.1 m apart, out of the till's
+			// reach), the dirty line and prompt, the water changed at the janitor's sink, the clean line, the mop back on its hook
+			auto* P=S.M->Player.Get();
+			const auto AimAt=[&](const FVector& Target)
+			{
+				const FVector Eye(P->Pos.X,P->FloorY+P->Eye,P->Pos.Z);
+				const FVector2D D(Target.X-Eye.X,Target.Z-Eye.Z);
+				P->Yaw=FMath::Atan2(-D.X,-D.Y); P->Pitch=FMath::Atan2(Target.Y-Eye.Y,FMath::Max(D.Size(),.01));
+			};
+			S.TrackerRecovery=FMath::Max(S.TrackerRecovery,20.); // the tracker stands back while the mop works
+			if(WaterStep==0)
+			{
+				const FVector Eye(P->Pos.X,P->FloorY+P->Eye,P->Pos.Z);
+				for(int32 I=0;I<3;++I) S.Gore.CustomerShot(false,XZ(SectionMarks[I].Stand),ShopFloor,90.,2,Eye);
+				P->Place(IncidentMop.Stand.X,IncidentMop.Stand.Z,0.); AimAt(IncidentMop.Aim); WaterStep=1; Since=Now; return;
+			}
+			if(WaterStep==1)
+			{
+				if(Prompt()!=TEXT("Take the mop")) { if(Now-Since>3.) Fail(FString::Printf(TEXT("No mop on the hook: '%s'"),*Prompt())); return; }
+				if(!Use() || S.Hand!=EHand::Mop) { Fail(TEXT("The mop did not come off the hook")); return; }
+				WaterStep=2; Since=Now; return;
+			}
+			if(WaterStep==2)
+			{
+				if(S.Gore.MoppingForTest()) return; // stays on it, three seconds a patch (six with dirty water)
+				if(WaterPatch>=3)
+				{
+					if(!S.Gore.MopWaterDirty() || S.Gore.PatchesOnWaterForTest()<FS47MidnightGore::PatchesPerBucket) { Fail(FString::Printf(TEXT("After three patches the water is not dirty (%d on it)"),S.Gore.PatchesOnWaterForTest())); return; }
+					WaterSaid=S.Gore.MopPrompt(AtTill); // the patches by the till are still there
+					P->Place(JanitorSink.Stand.X,JanitorSink.Stand.Z,0.); AimAt(JanitorSink.Aim); WaterStep=3; Since=Now; return;
+				}
+				const FMark& Spot=SectionMarks[WaterPatch];
+				P->Place(Spot.Stand.X,Spot.Stand.Z,0.);
+				if(!S.Gore.MopPrompt(XZ(P->Pos)).StartsWith(TEXT("Mop the blood"))) { Fail(FString::Printf(TEXT("No blood to mop at %s"),FState::SectionLabel(WaterPatch))); return; }
+				if(!Use() || !S.Gore.MoppingForTest()) { Fail(FString::Printf(TEXT("Mopping did not start at %s"),FState::SectionLabel(WaterPatch))); return; }
+				++WaterPatch; Since=Now; return;
+			}
+			if(WaterStep==3)
+			{
+				if(Prompt()!=TEXT("Change the mop water")) { if(Now-Since>3.) Fail(FString::Printf(TEXT("No water change at the janitor's sink: '%s'"),*Prompt())); return; }
+				if(!Use() || S.Gore.MopWaterDirty() || S.Gore.PatchesOnWaterForTest()!=0) { Fail(TEXT("The water stayed dirty at the janitor's sink")); return; }
+				P->Place(IncidentMop.Stand.X,IncidentMop.Stand.Z,0.); AimAt(IncidentMop.Aim); WaterStep=4; Since=Now; return;
+			}
+			if(Prompt()!=TEXT("Hang up the mop")) { if(Now-Since>3.) Fail(FString::Printf(TEXT("No hook for the mop: '%s'"),*Prompt())); return; }
+			if(!Use() || S.Hand!=EHand::Empty) { Fail(TEXT("The mop did not go back on its hook")); return; }
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: gore route mop water: 3 patches mopped, prompt '%s', changed at the janitor's sink, clean"),*WaterSaid);
+			if(!WaterSaid.Contains(TEXT("dirty water"))) { Fail(FString::Printf(TEXT("The dirty water did not show in the prompt: '%s'"),*WaterSaid)); return; }
 			Phase=EProbe::Mop; Since=Now;
 			break;
 		}
@@ -8258,7 +8322,8 @@ void FS47MidnightStation::ProbeGoreForTest()
 			if(Prompt()!=TEXT("Throw the body into the refuse container")) { if(Now-Since>6.) Fail(FString::Printf(TEXT("No throw prompt at the refuse container: '%s'"),*Prompt())); return; }
 			if(!Use() || S.Gore.CarryingBody() || S.Gore.BodiesLeft()!=BodiesBefore-1 || S.Gore.BodiesCarriedOut()!=1 || !S.Gore.Report().Contains(TEXT("carried out")))
 			{ Fail(FString::Printf(TEXT("The throw did not take the body: left %d of %d, out %d, line '%s'"),S.Gore.BodiesLeft(),BodiesBefore,S.Gore.BodiesCarriedOut(),*S.Gore.Report())); return; }
-			UE_LOG(LogS47MidnightStation,Display,TEXT("%s; 1 body carried out to the refuse container, %d left on the tile"),*MopPass,S.Gore.BodiesLeft());
+			UE_LOG(LogS47MidnightStation,Display,TEXT("%s; 1 body carried out to the refuse container, %d left on the tile%s"),*MopPass,S.Gore.BodiesLeft(),
+				FS47MidnightGore::MopWaterOn() ? TEXT("; mop water dirty after 3 patches and changed at the janitor's sink") : TEXT(""));
 			Phase=EProbe::Done; FPlatformMisc::RequestExitWithStatus(false,0);
 			break;
 		}
@@ -8851,6 +8916,9 @@ void FS47MidnightStation::ProbeEasyUseForTest(double Dt)
 			const bool bAtFeet=FVector2D::Distance(FVector2D(Box.X,Box.Y)*.01,XZ(P->Pos))<.5;
 			Feet+=bAtFeet ? 1 : 0;
 			if(bDoor && !bAtFeet) { End(false,TEXT("by the shut door the carton went down beyond the door, not at the clerk's feet")); return; }
+			// review: not in the leaf, not through it: the whole carton on the stockroom side (west) of the shut door's line
+			if(bDoor && S.SectionCartons[1]->Bounds.GetBox().Max.X*.01>DoorAt.X-.02)
+			{ End(false,FString::Printf(TEXT("by the shut door the carton reaches %.2f, into the door at %.2f"),S.SectionCartons[1]->Bounds.GetBox().Max.X*.01,DoorAt.X)); return; }
 			Step=2; Next(); return;
 		}
 		if(Step==2) { Aim(S47Three::ToThree(S.SectionCartons[1]->Bounds.Origin)); Step=3; Next(); return; }

@@ -27,7 +27,8 @@
 #include "S47MidnightCounter.h"
 #include "S47MidnightReview.h"
 #include "S47MidnightStation.h"
-#include "S47MidnightBackrooms.h" // EASY-USE
+#include "S47MidnightBackrooms.h"
+#include "S47Keys.h" // EASY-USE
 #include "S47MidnightRetail.h"
 #include "S47MidnightPoster.h"
 #include "S47MidnightPests.h"
@@ -2185,7 +2186,7 @@ FString FS47MidnightShift::Prompt(UPrimitiveComponent** Target) const
 			const auto& Item=S47Products::Get(Station->CountySupplyWaiting());
 			return FString::Printf(TEXT("Pay and collect %s / %s"),Item.Name,*Money(Item.Cents));
 		}
-	const FString Paper=Station->PaperPrompt(!Poster->HoldingPrint() && !Pests->Carrying(),Target);
+	const FString Paper=Station->PaperPrompt(!Poster->HoldingPrint() && !Pests->Carrying() && !Station->CarryingBody(),Target); // PLAY-1208: not with a body
 	if(!Paper.IsEmpty()) return Paper;
 	if (Pests->OccupiesQueue())
 	{
@@ -2309,8 +2310,13 @@ void FS47MidnightShift::OpenStockSheet(int32 Row)
 }
 FString FS47MidnightShift::UseGateId() const
 {
-	// EASY-USE
-	return FS47MidnightBackrooms::EasyUse() && Station && Station->HeldItemLabel()!=TEXT("HANDS") ? FString(TEXT("midnight:station:held")) : FString(TEXT("midnight:station"));
+	// EASY-USE: empty hands and a load each have their own gate id, so setting down right after lifting is not swallowed; the id
+	// changes only once the debounce window since the last press has passed (a doubled press keeps the id it began with)
+	FString Want=FS47MidnightBackrooms::EasyUse() && Station && Station->HeldItemLabel()!=TEXT("HANDS") ? FString(TEXT("midnight:station:held")) : FString(TEXT("midnight:station"));
+	const double Now=FPlatformTime::Seconds();
+	if(!LastGateId.IsEmpty() && Want!=LastGateId && Now-LastGateAt<S47Keys::UseDebounce()) Want=LastGateId;
+	LastGateId=Want; LastGateAt=Now;
+	return Want;
 }
 void FS47MidnightShift::Use()
 {
@@ -2332,7 +2338,7 @@ void FS47MidnightShift::Use()
 		}
 		return;
 	}
-	if(Station->UsePaper(!Poster->HoldingPrint() && !Pests->Carrying())) return;
+	if(Station->UsePaper(!Poster->HoldingPrint() && !Pests->Carrying() && !Station->CarryingBody())) return; // PLAY-1208
 	if (Pests->OccupiesQueue())
 	{
 		const bool WasCarrying=Pests->Carrying();

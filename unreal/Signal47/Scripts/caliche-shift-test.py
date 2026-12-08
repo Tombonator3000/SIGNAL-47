@@ -112,7 +112,9 @@ ROUTES = {
     "easy-use": (1, ["EasyUseTest"], "S47 Midnight easy use PASS:"),
     # PLAY-1208: the gore route with s47.caliche.CarryBodies (a body rolled up, carried and thrown into the refuse container) and the
     # traffic route with s47.caliche.CleanFirstNight and s47.caliche.TowFee (no car in dark on night 1, the fee per car left standing).
-    "gore-carry": (1, ["GoreTest", "Play1208=CarryBodies"], "1 body carried out to the refuse container"),
+    "gore-carry": (1, ["GoreTest", "Play1208=CarryBodies,MopWater"], "changed at the janitor's sink"),
+    # PLAY-1208 (s47.caliche.IslandWalk): across the pump island between the pumps, a pump still blocks, the town's block back after.
+    "island-walk": (1, ["IslandTest"], "S47 Midnight island walk PASS:"),
     "traffic-1208": (1, ["TrafficTest", "Play1208=CleanFirstNight,TowFee"], "S47 Midnight traffic PASS:"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.

@@ -554,7 +554,7 @@ void FS47MidnightGore::FigureHit(const FVector2D& At,double FloorY,double Height
 
 void FS47MidnightGore::LeaveBody(const FVector2D& At,double FloorY,double Yaw,int32 Role,bool bCopy)
 {
-	if(Bodies.Num()>=MaxBodies || !M || !M->Web) return;
+	if(BodiesLeft()>=MaxBodies /* PLAY-1208: one thrown out no longer counts */ || !M || !M->Web) return;
 	static const TCHAR* const Roles[]={TEXT("attendant"),TEXT("deputy"),TEXT("earl"),TEXT("nora"),TEXT("patron"),TEXT("radio_woman"),TEXT("souvenir_man"),TEXT("waitress")};
 	const FString Name=Roles[FMath::Clamp(Role,0,7)];
 	const FString Path=TEXT("/Game/Licensed/TripoNPC/SM_Tripo_")+Name+TEXT(".SM_Tripo_")+Name;

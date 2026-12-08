@@ -117,6 +117,8 @@ public:
 	static constexpr double DirtyMopFactor=2.;
 	static double MopTime(bool bDirty,bool bSwitch) { return bSwitch && bDirty ? MopSeconds*DirtyMopFactor : MopSeconds; } // pure
 	bool MopWaterDirty() const { return MopWaterOn() && bDirtyWater; }
+	int32 PatchesOnWaterForTest() const { return PatchesOnWater; }
+	bool MoppingForTest() const { return MopLeft>0.; }
 	void FreshWater();
 	static void MopWaterSelfTest(TFunctionRef<void(bool,const FString&)> Check);
 	FString WorkHint() const;

@@ -182,7 +182,9 @@ public:
 	// tonight's fleet lane), so a car can bring them; the closing sheet's audit note for cars left standing (empty when none).
 	void TrafficVisit(int32 Account, bool bCopy, int32 Seed, int32 Night, int32 Slot, int32 FleetPump);
 	FString TrafficAuditNote() const;
-	int32 TrafficTowCents() const; // PLAY-1208 (s47.caliche.TowFee): the morning's tow fee, 0 before it or with the switch off
+	int32 TrafficTowCents() const;
+	bool CarryingBody() const;
+	int32 TrafficTowedCars() const; // PLAY-1208: the copies' cars towed this morning // PLAY-1208 (s47.caliche.CarryBodies): a body rolled up in the clerk's arms // PLAY-1208 (s47.caliche.TowFee): the morning's tow fee, 0 before it or with the switch off
 #if !UE_BUILD_SHIPPING
 	void TrafficForTest(int32& Parked, int32& DroveOff, int32& LeftStanding, int32& Sweeps, int32& Dark, int32& Passed, int32& LotFull, bool& bQuiet) const;
 	// D320 night-all route: cars parked, restless bells and shelf takes, S1 turns begun, S2 blood patches left (clusters); D321 S6 glimpses shown.

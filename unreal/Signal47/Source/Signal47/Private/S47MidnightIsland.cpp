@@ -53,7 +53,7 @@ namespace S47MidnightIslandLocal
 	void Restore(US47Main* M)
 	{
 		AS47Props::RemoveFloors(FloorTag);
-		if(!M || !M->Web) return;
+		if(!IsValid(M) || !M->Web) return;
 		TArray<FS47Rect>& Rects=M->Web->CollidersMutable(Walk);
 		Rects.RemoveAll([](const FS47Rect& R){ return R.Id.StartsWith(IdPrefix); });
 		for(FS47Rect& R:Rects) if(IsIsland(R)) R.bEnabled=true;
@@ -66,7 +66,7 @@ void S47MidnightIsland::Start(US47Main* M)
 {
 	Restore(M);
 	bApplied=false;
-	if(!On() || !M || !M->Web) return;
+	if(!On() || !IsValid(M) || !M->Web) return;
 	TArray<FS47Rect>& Rects=M->Web->CollidersMutable(Walk);
 	FS47Rect* Island=Rects.FindByPredicate([](const FS47Rect& R){ return IsIsland(R); });
 	if(!Island)

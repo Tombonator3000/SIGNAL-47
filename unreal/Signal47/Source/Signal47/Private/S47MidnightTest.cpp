@@ -18,6 +18,7 @@
 #include "Widgets/Input/SEditableTextBox.h"
 #include "S47MidnightStation.h"
 #include "S47MidnightTraffic.h" // PLAY-1208
+#include "S47MidnightIsland.h"
 #include "S47MidnightCloserLook.h"
 #include "S47UI.h"
 #include "S47Walker.h"
@@ -190,6 +191,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	// PLAY-1208 (Tom after d319), night 1 seed 47: back doors from both sides and a section carton set down and picked up at every
 	// section (s47.caliche.EasyUse and s47.caliche.WholeShop at 1).
 	static const bool EasyUseProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightEasyUseTest"));
+	// PLAY-1208 (s47.caliche.IslandWalk), night 1 seed 47: the clerk walks over the pump island between the pumps, a pump still
+	// blocks, and stopping the night gives the town its island block back.
+	static const bool IslandProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightIslandTest"));
 	static int32 ChainStep=0;
 	static double ChainSince=0.;
 	static TArray<FString> ChainClaims;
@@ -1054,6 +1058,56 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		M->Midnight->Station->ProbeEasyUseForTest(Dt);
 		return;
 	}
+	// PLAY-1208 (island-walk): with real moves (AS47Walker::MoveBy, the walk's own collision), east across the island at z 2055
+	// between the pumps, the floor on top the curb's; then into pump 1 from the west, held off by its block; then the night stopped.
+	if(IslandProof && Entered && M->Midnight && M->Midnight->Station && (M->Midnight->Stage==Stage::Serving || M->Midnight->Stage==Stage::BetweenVisits))
+	{
+		LastProgress=Now;
+		if(M->UI->Modal()) M->UI->Close();
+		static int32 IslandStep=0, IslandMoves=0, OnTop=0;
+		static double TopWorst=0.;
+		auto* P=M->Player.Get();
+		const auto Curb=[](double Z)
+		{
+			const FVector2D* Points=nullptr; const int32 N=S47MidnightIsland::Curb(Points);
+			for(int32 I=0;I+1<N;++I) if(Z>=Points[I].X && Z<=Points[I+1].X) return FMath::Lerp(Points[I].Y,Points[I+1].Y,(Z-Points[I].X)/(Points[I+1].X-Points[I].X));
+			return Points[0].Y;
+		};
+		if(IslandStep==0) { P->Place(7988.20,2055.0,-UE_HALF_PI); IslandStep=1; IslandMoves=0; return; }
+		if(IslandStep==1)
+		{
+			P->MoveBy(.04,0.); P->SettleOnFloor(); ++IslandMoves;
+			if(P->Pos.X>S47MidnightIsland::IslandMinX+.3 && P->Pos.X<S47MidnightIsland::IslandMaxX-.3)
+			{ ++OnTop; TopWorst=FMath::Max(TopWorst,FMath::Abs(P->FloorY-Curb(P->Pos.Z))); }
+			if(P->Pos.X>S47MidnightIsland::IslandMaxX+.35)
+			{
+				if(OnTop<5 || TopWorst>.06) { Fail(FString::Printf(TEXT("Island walk: %d steps on top, floor off the curb by %.3f m"),OnTop,TopWorst)); return; }
+				UE_LOG(LogTemp,Display,TEXT("S47 Midnight island: crossed in %d moves, %d on top, floor within %.3f m of the curb"),IslandMoves,OnTop,TopWorst);
+				P->Place(7988.20,2052.4,-UE_HALF_PI); IslandStep=2; IslandMoves=0; return;
+			}
+			if(IslandMoves>200) { Fail(FString::Printf(TEXT("Island walk: held at x %.2f z %.2f (the island still blocks between the pumps)"),P->Pos.X,P->Pos.Z)); return; }
+			return;
+		}
+		if(IslandStep==2)
+		{
+			P->MoveBy(.04,0.); ++IslandMoves;
+			if(P->Pos.X>7989.37-P->Radius+.03) { Fail(FString::Printf(TEXT("Island walk: walked into pump 1 to x %.2f"),P->Pos.X)); return; }
+			if(IslandMoves<80) return;
+			const double Held=P->Pos.X;
+			M->Midnight->Station->Stop();
+			bool bBack=false, bLeft=false;
+			for(const FS47Rect& R:M->Web->CollidersMutable(TEXT("road")))
+			{
+				bBack|=R.bEnabled && R.Id.StartsWith(TEXT("prop:gasStation:")) && FMath::Abs(R.MinX-S47MidnightIsland::IslandMinX)<.08 && FMath::Abs(R.MinZ-S47MidnightIsland::IslandMinZ)<.08;
+				bLeft|=R.Id.StartsWith(TEXT("midnight:island:"));
+			}
+			if(!bBack || bLeft || AS47Props::FloorCount(TEXT("midnight-island"))!=0) { Fail(FString::Printf(TEXT("Island walk: after the night the island block back %d, island blocks left %d, curb floors %d"),bBack,bLeft,AS47Props::FloorCount(TEXT("midnight-island")))); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight island walk PASS: crossed between the pumps on the curb (within %.3f m), pump 1 held the clerk at x %.2f, the town's island block back after the night"),TopWorst,Held);
+			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0);
+			return;
+		}
+		return;
+	}
 	// s47.caliche.HideRooms: the hide routes watch every frame from the hunt's start until the latch is lifted after it.
 	if(HideProof && Entered && M->Midnight)
 	{
@@ -1119,7 +1173,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			TArray<FString> Named; On1208.ParseIntoArray(Named,TEXT(","));
 			const FString Short=FString(Play1208).RightChop(12); // after "s47.caliche."
 			if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Play1208))
-				Switch->Set(NightAllProof || Named.Contains(Short) || (EasyUseProof && Short==TEXT("EasyUse")) ? 1 : 0);
+				Switch->Set(NightAllProof || Named.Contains(Short) || (EasyUseProof && Short==TEXT("EasyUse")) || (IslandProof && Short==TEXT("IslandWalk")) ? 1 : 0);
 		}
 		// S2 GORE: blood changes the till (cleaning charge), the review and the clerk's view; the routes written before it hold it at 0.
 		if(IConsoleVariable* Blood=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Gore"))) Blood->Set(GoreProof || GoreOn ? 1 : 0);
@@ -1167,7 +1221,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(RampProof && M->Midnight->Night!=9) { Fail(TEXT("Copy-ramp route requires night nine")); return; }
 		if(EchoProof && (M->Midnight->Night!=7 || M->Midnight->Seed!=47)) { Fail(TEXT("Echo route requires night seven, seed 47")); return; }
 		if(MirrorProof && M->Midnight->Night!=13) { Fail(TEXT("Mirror route requires night 13")); return; }
-		if((ClaimProof || CarryProof || WholeShopProof || EasyUseProof) && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Claim, carried-injury, whole-shop and easy-use routes require night one, seed 47")); return; }
+		if((ClaimProof || CarryProof || WholeShopProof || EasyUseProof || IslandProof) && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Claim, carried-injury, whole-shop, easy-use and island routes require night one, seed 47")); return; }
 		if(RetryProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47 || M->Midnight->Attempt!=0)) { Fail(TEXT("Retry route requires a fresh night one, seed 47, attempt 0")); return; }
 		// G-12 (s47.caliche.RetryReshuffle): the routes written before it that retry a night (county wire, order carry, caught, wrong customer)
 		// were built on a retry with the same customers, so every route except its own holds it at 0.
@@ -1492,9 +1546,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		{ Fail(FString::Printf(TEXT("Traffic: parked %d, walked up to a full lot %d, drove off %d, left %d, sweeps %d, dark %d, note '%s'"),Parked,LotFull,DroveOff,Standing,Sweeps,Dark,*Note)); return; }
 		// PLAY-1208 (traffic-1208): night 1 clean, no car came in dark; every car left standing towed, the fee in the note and off the till
 		const bool bClean=S47MidnightTraffic::CleanFirstNightOn(), bTow=S47MidnightTraffic::TowFeeOn();
-		if((bClean && Dark!=0) || (bTow && (S->Station->TrafficTowCents()!=Standing*S47MidnightTraffic::TowFeeCents || !Note.Contains(TEXT("Tow fee"))))
+		const int32 Towed=S->Station->TrafficTowedCars();
+		if((bClean && Dark!=0) || (bTow && (Towed<1 || Towed>Standing || S->Station->TrafficTowCents()!=Towed*S47MidnightTraffic::TowFeeCents || !Note.Contains(TEXT("Towed:")) || Note.Contains(TEXT("$"))))
 			|| (!bTow && S->Station->TrafficTowCents()!=0))
-		{ Fail(FString::Printf(TEXT("Traffic PLAY-1208: clean %d dark %d, tow %d fee %d cents for %d standing, note '%s'"),bClean,Dark,bTow,S->Station->TrafficTowCents(),Standing,*Note)); return; }
+		{ Fail(FString::Printf(TEXT("Traffic PLAY-1208: clean %d dark %d, tow %d fee %d cents for %d copies' cars towed of %d standing, note '%s'"),bClean,Dark,bTow,S->Station->TrafficTowCents(),Towed,Standing,*Note)); return; }
 		Shot(TEXT("traffic-morning"));
 		Pass(FString::Printf(TEXT("S47 Midnight traffic PASS: night %d, %d cars parked, %d swept the shop windows, %d came in dark, %d drove off, %d left standing for the morning, %d walked up to a full lot, %d passed by; %s"),
 			S->Night,Parked,Sweeps,Dark,DroveOff,Standing,LotFull,Passed,*Note.Replace(TEXT("\n"),TEXT(" / "))));
