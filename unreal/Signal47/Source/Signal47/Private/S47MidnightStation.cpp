@@ -2475,7 +2475,7 @@ struct FS47MidnightStation::FState
 		else ClerkHealth=FMath::Max(0,ClerkHealth-Damage);
 		LowestHealth=FMath::Min(LowestHealth,ClerkHealth);
 		{ // S2 GORE: spray, lens spatter, red edge, shake and a snap toward whichever figure is nearest
-			TArray<FVector2D,TInlineAllocator<4>> GoreNear;
+			TArray<FVector2D,TInlineAllocator<5>> GoreNear;
 			for(const FFigure* Fig:{&Alien,&Leaper,&TallClerk,&BinVisitor})
 				if((Fig->Root.IsValid() || Fig->Static.IsValid()) && !(Fig==&Alien && Turn.HoldsHunter())) GoreNear.Add(Fig->At);
 			FVector2D FormAt; double FormHeight=0.; // S1 TrueForm (D319): the form at the counter struck too

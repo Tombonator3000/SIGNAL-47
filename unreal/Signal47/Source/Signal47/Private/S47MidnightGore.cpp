@@ -719,7 +719,7 @@ void FS47MidnightGore::Quiet()
 void FS47MidnightGore::Step(double Dt,const FVector& ClerkPos,double FloorY,int32 Health,USceneComponent* Mop)
 {
 	if(!bLive) return;
-	if(!On()) { RestorePost(); return; }
+	if(!On()) { Quiet(); return; } // switched off mid-night: no spatter left on the lens either (D319)
 	Now+=Dt;
 	const int32 L=Level();
 	const FVector2D Me=SGL::XZ(ClerkPos);
