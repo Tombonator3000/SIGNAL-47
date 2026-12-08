@@ -94,8 +94,21 @@ public:
 	// customer is still on the road or getting out (not yet at the till). Either holds the restless waiting clock.
 	bool ClerkHoldsCar() const;
 	bool DriverOnTheWay() const;
+	// D321 (with S6 Glimpses): a customer's car standing at a pump that is not about to pull away (its driver in the shop, or left
+	// standing): its middle and the pump (1 road side, 2 shop side). A standing car is offered first.
+	bool ParkedAtPump(FVector2D& OutMiddle,int32& OutPump) const;
+	// A car is driving on the forecourt (in or out).
+	bool ForecourtMoving() const;
+	// Called once per lit car out on the road, from its place along its heading (S6: the road glimpse walks through the beam).
+	TFunction<void(const FVector2D&,const FVector2D&)> OnHeadlights;
 	// Review 8 Dec: a traffic car's body (moving or parked) is in this stretch of a pump lane: the fleet car waits for it.
 	bool InLane(double LaneX,double Z0,double Z1) const;
+	// S3 Odd (S47MidnightOdd): a guest's car (Model: an index in the model table, the pink convertible) drives in to a free pump and
+	// stays parked, nobody handed to the station, until GuestLeave. The id, or INDEX_NONE (the switch off, no mesh, no free pump, a hunt).
+	int32 GuestArrive(int32 Model);
+	bool GuestParked(int32 Id,int32& OutPump) const; // parked (1 road side, 2 shop side)
+	void GuestLeave(int32 Id);
+	bool GuestGone(int32 Id) const;
 
 private:
 	friend class FS47MidnightTrafficCar;
@@ -122,4 +135,5 @@ private:
 	FS47MidnightTrafficCar* Find(int32 Id) const;
 	bool ForecourtTaken(int32 Except) const;
 	int32 PassSeed=0, PassNight=1;
+	int32 GuestFleetPump=0; // S3 Odd: tonight's fleet lane as Expect named it; a guest's car keeps out of it until the fleet is gone
 };

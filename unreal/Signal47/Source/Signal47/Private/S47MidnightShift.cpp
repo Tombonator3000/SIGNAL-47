@@ -41,6 +41,7 @@
 #include "Widgets/Input/SEditableTextBox.h"
 #include "HAL/IConsoleManager.h"
 #include "S47MidnightRestless.h" // S5 Restless
+#include "S47MidnightOdd.h" // S3 Odd
 
 namespace
 {
@@ -215,6 +216,7 @@ namespace
 		TArray<FString> ClaimedFaces;
 		TArray<int32> AuditParts;
 		FS47RestlessCard Restless; // S5 Restless: last night's thief and a timecard read by a copy; missing = none
+		S47MidnightOdd::FCard Odd; // S3 Odd: the odd visitors seen this contract and the small one's pin; missing = none
 	};
 	void ReadChain(const S47J::FObj& Card, const TArray<FString>& ClosedAccounts, FChainCard& Chain)
 	{
@@ -237,6 +239,7 @@ namespace
 		if (Parts.Num() == 5 && Chain.AuditMarks >= 0)
 			for (const double Part : Parts) Chain.AuditParts.Add(FMath::Clamp(int32(Part), 0, 1000));
 		FS47MidnightRestless::ReadCard(Card, Chain.Restless); // S5 Restless
+		S47MidnightOdd::ReadCard(Card, Chain.Odd); // S3 Odd
 	}
 
 	// G-12: a lost night stamps only its attempt number on the card on disk. Everything else stays as the last signature left it
@@ -350,6 +353,7 @@ bool FS47MidnightShift::WriteProgress(int32 NextNight)
 	if(StaffStruck>0) S47J::Set(Card,TEXT("staffStruck"),StaffStruck);
 	if(!ClaimedFaces.IsEmpty()) S47J::Set(Card,TEXT("claimedAccounts"),ClaimedFaces);
 	FS47MidnightRestless::WriteCard(Card,FS47MidnightRestless::Signed()); // S5 Restless: written only when something is carried
+	S47MidnightOdd::WriteCard(Card,S47MidnightOdd::Signed()); // S3 Odd: likewise
 	if(ContractEnd!=EContractEnd::None)
 	{
 		S47J::Set(Card,TEXT("contractEnd"),FString(ContractEnd==EContractEnd::Clean ? TEXT("clean") : TEXT("taken")));
@@ -378,6 +382,7 @@ void FS47MidnightShift::Begin()
 	Attempt = Chain.Attempt; WrongReliefs = Chain.WrongReliefs; CopiesShot = Chain.CopiesShot;
 	CopiesShotAudited = Chain.CopiesShotAudited; StaffStruck = Chain.StaffStruck; ClaimedFaces = Chain.ClaimedFaces;
 	FS47MidnightRestless::Signed() = Chain.Restless; // S5 Restless
+	S47MidnightOdd::Signed() = Chain.Odd; // S3 Odd
 	bRetriedNight = false;
 	ContractEnd = Chain.ContractEnd == TEXT("clean") ? EContractEnd::Clean : Chain.ContractEnd == TEXT("taken") ? EContractEnd::Taken : EContractEnd::None;
 	FinaleMarks = ContractEnd != EContractEnd::None ? Chain.AuditMarks : -1;
@@ -1387,7 +1392,8 @@ int32 FS47MidnightShift::BuyingCash() const
 int32 FS47MidnightShift::NetTill() const
 {
 	return Counter->SalesCents() + WorkPay * Station->WorkDone() + Station->ExtraDutyCents() + Pests->PayCents() + Station->WheelCashCents() - Station->PayrollCost() + WholesaleNet() - DispatchLoss - PlateLoss - Counter->IncidentLossCents() - Counter->StockLossCents() - Station->AisleLossCents()
-		- Station->GoreCleanupCents(); // S2 GORE: $1.50 for each patch of blood not mopped (0 with s47.caliche.Gore off)
+		- Station->GoreCleanupCents() // S2 GORE: $1.50 for each patch of blood not mopped (0 with s47.caliche.Gore off)
+		- Station->OddCleanupCents(); // S3 Odd: $1.50 when the torn bags by the yard container are left
 }
 
 FS47MidnightReview FS47MidnightShift::StoreReview() const
@@ -1731,6 +1737,7 @@ void FS47MidnightShift::Finish(bool Caught)
 		if (Night >= FS47MidnightStation::PistolCreditFromNight) CopiesShotAudited += Counter->AliensStopped();
 		StaffStruck += Station->StaffStruckTonight() ? 1 : 0;
 		if (FS47MidnightRestless::On()) FS47MidnightRestless::Signed() = Station->RestlessSigned(); // S5 Restless: with the signature only
+		if (S47MidnightOdd::On()) S47MidnightOdd::Signed() = Station->OddSigned(); // S3 Odd: likewise
 		for (const FString& Account : DeathNotices) if (!ClaimedFaces.Contains(Account) && ClaimedFaces.Num() < 8) ClaimedFaces.Add(Account);
 		if (Station->StaffStruckTonight())
 			UE_LOG(LogTemp, Display, TEXT("S47 Midnight: staff struck night=%d staffStruck=%d marks=%d"), Night, StaffStruck, DeskMarks(false));
@@ -1940,6 +1947,7 @@ void FS47MidnightShift::StartNewContract()
 	CopiesShotAudited = StaffStruck = 0;
 	ClaimedFaces.Reset();
 	FS47MidnightRestless::Signed() = FS47RestlessCard(); // S5 Restless
+	S47MidnightOdd::Signed() = S47MidnightOdd::FCard(); // S3 Odd: a new contract, nobody seen yet, no pin
 	bRetriedNight = false;
 	ContractEnd = EContractEnd::None;
 	FinaleMarks = -1;
@@ -2064,6 +2072,8 @@ void FS47MidnightShift::Step(double Dt)
 	else Station->Paused(); // S1 TrueForm + S2 GORE (D319): the closing sheet clean
 	// S5 Restless: a local kept waiting past the limit walks out; the visit closes as a lost sale, never a refusal.
 	if (Stage == EStage::Serving && Station->RestlessWalkoutDue() && Counter->MarkWalkOut()) ResolveVisit(ES47MidnightAction::Refuse);
+	// S3 Odd: the next local at the till heard the shot out back and walks out (a copy does not care); a lost sale, never a refusal.
+	if (Stage == EStage::Serving && Station->OddWalkoutDue()) { const bool bLeft = Counter->MarkWalkOut(); Station->OddWalkout(bLeft); if (bLeft) ResolveVisit(ES47MidnightAction::Refuse); }
 	if (Stage == EStage::Serving && Station->AtCounter())
 	{
 		Station->ShowBasket(*Counter);
@@ -2081,7 +2091,8 @@ void FS47MidnightShift::Step(double Dt)
 			SpeakCurrentLine();
 		}
 	}
-	if ((Stage == EStage::BetweenVisits && !Station->ShopPowerOut() && !Pests->OccupiesQueue() && !Station->TurnHoldsQueue()) || Stage == EStage::Prepare) // S1 TrueForm: the queue waits for the form to leave
+	if ((Stage == EStage::BetweenVisits && !Station->ShopPowerOut() && !Pests->OccupiesQueue() && !Station->TurnHoldsQueue() && !Station->OddHoldsQueue()) // S1 TrueForm: the queue waits for the form to leave; S3 Odd: and for the small one at the till
+		|| (Stage == EStage::Prepare && !Station->OddHoldsHunt())) // S3 Odd: the hunt's warning holds while the singer is here
 	{
 		Remaining -= Dt;
 		if (Remaining <= 0.)

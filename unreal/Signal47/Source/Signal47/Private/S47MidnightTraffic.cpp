@@ -478,7 +478,10 @@ public:
 	int32 Horns=0, AxlesRung=0;
 	FVector2D At=FVector2D::ZeroVector, Facing=FVector2D(1,0);
 	bool bLightsOn=false, bSwept=false, bDarkSaid=false, bShadows=false, bTold=false, bClerkBlocks=false;
+	bool bBeamOffered=false; // D321: the beam on the road was offered to S6 once
 	bool bNoDriver=false; // D320: the hunt began before its driver got out (HuntBegins): nobody gets out, the car stays
+	bool bGuest=false; // S3 Odd: a guest's car (GuestArrive): parked until GuestLeave, its driver never handed to the station
+	bool bGuestGo=false; // S3 Odd: GuestLeave came before it parked: it pulls away as soon as it stops
 	TWeakObjectPtr<USceneComponent> Root;
 	TArray<TWeakObjectPtr<USceneComponent>> Parts;
 	TArray<TWeakObjectPtr<USpotLightComponent>> Heads;
@@ -854,6 +857,7 @@ void FS47MidnightTraffic::Expect(int32 Account,bool bCopy,int32 Seed,int32 Night
 {
 	FExpected E; E.Account=Account; E.bCopy=bCopy; E.Seed=Seed; E.Night=Night; E.Slot=Slot; E.FleetPump=FleetPump;
 	Next=E;
+	GuestFleetPump=FleetPump; // S3 Odd
 	if(PassAt[0]<0. && Passes==0 && S47MidnightTraffic::On())
 	{
 		// One or two cars only pass by tonight.
@@ -932,7 +936,7 @@ bool FS47MidnightTraffic::TakeDriver(FVector2D& Door)
 {
 	for(const auto& Car:Cars)
 	{
-		if(!Car || Car->State!=ECarState::Parked || Car->bNoDriver || Car->Clock<DriverOutAfter) continue;
+		if(!Car || Car->State!=ECarState::Parked || Car->bNoDriver || Car->bGuest || Car->Clock<DriverOutAfter) continue; // S3 Odd: not a guest's
 		Car->State=ECarState::DriverOut;
 		Handed=Car->Id;
 		Door=Car->bOnFoot ? Places.Pavement : DoorWalk(Car->Bay,Car->WrongWay(),Car->Width,Places.Pavement)[0];
@@ -997,7 +1001,7 @@ void FS47MidnightTraffic::HuntBegins()
 	Next.Reset();
 	for(const auto& Car:Cars)
 	{
-		if(!Car || Car->bPassing || Car->Id==Current || Car->Id==Handed) continue;
+		if(!Car || Car->bPassing || Car->bGuest || Car->Id==Current || Car->Id==Handed) continue; // S3 Odd: a guest's car is the guest's
 		if(Car->State==ECarState::Queued) { Car->Remove(); Car->State=ECarState::Done; continue; }
 		if(Car->State!=ECarState::Arriving && Car->State!=ECarState::Parked) continue;
 		if(!Car->bNoDriver)
@@ -1056,7 +1060,8 @@ void FS47MidnightTraffic::Step(double Dt,const FFrame& Frame)
 		{
 		case ECarState::Queued:
 		{
-			if((Car.Clock+=Dt)>Watchdog)
+			if((Car.Clock+=Dt)>Watchdog && Car.bGuest) { Car.State=ECarState::Done; break; } // S3 Odd: a guest never walks up
+			if(Car.Clock>Watchdog)
 			{
 				Car.State=ECarState::Parked; Car.Clock=DriverOutAfter; Car.bOnFoot=true; ++Count.OnFoot;
 				UE_LOG(LogS47MidnightTraffic,Display,TEXT("S47 Midnight: traffic: %s never got on the road, the customer walks up"),*Car.Name());
@@ -1066,7 +1071,8 @@ void FS47MidnightTraffic::Step(double Dt,const FFrame& Frame)
 			if(InMotion>=MaxMoving || (Car.WrongWay() && bPassing)) break;
 			if(!Car.Build())
 			{
-				// No body after all: the driver comes up from the road on foot, as before.
+				// No body after all: the driver comes up from the road on foot, as before (S3 Odd: a guest does not come at all).
+				if(Car.bGuest) { Car.Remove(); Car.State=ECarState::Done; break; }
 				Car.Remove(); Car.State=ECarState::Parked; Car.Clock=DriverOutAfter; Car.bOnFoot=true; ++Count.OnFoot;
 				break;
 			}
@@ -1115,6 +1121,7 @@ void FS47MidnightTraffic::Step(double Dt,const FFrame& Frame)
 			if(!bDone) break;
 			Car.State=ECarState::Parked; Car.Clock=0.; Car.Speed=0.; Car.Shadows(false);
 			Car.Block(true); ++Count.Parked;
+			if(Car.bGuest && Car.bGuestGo) { Car.State=ECarState::Starting; Car.bTold=false; } // S3 Odd: sent off while still driving in
 			UE_LOG(LogS47MidnightTraffic,Display,TEXT("S47 Midnight: car %s parked %s (account %d, %s, tell %s)"),*Car.Name(),S47MidnightTraffic::BayName(Car.Bay),Car.Account,
 				Car.bCopy ? TEXT("copy") : TEXT("local"),S47MidnightTraffic::TellName(Car.Tell));
 			if(!Car.Heard() && Say) Say(FString::Printf(TEXT("A car stands at %s. You never heard it come in."),S47MidnightTraffic::BayName(Car.Bay)));
@@ -1160,6 +1167,13 @@ void FS47MidnightTraffic::Step(double Dt,const FFrame& Frame)
 		case ECarState::Done:
 			break;
 		}
+		// D321 (S6 Glimpses): a lit car out on the road, well before the forecourt, lights the road ahead once.
+		if(OnHeadlights && !Car.bBeamOffered && Car.bLightsOn && (Car.State==ECarState::Arriving || Car.State==ECarState::Passing)
+			&& Car.Along>10. && (Car.Path.Enter<0. || Car.Along<Car.Path.Enter-40.))
+		{
+			Car.bBeamOffered=true;
+			OnHeadlights(Car.At,Car.Facing);
+		}
 	}
 	Prune();
 }
@@ -1177,6 +1191,14 @@ void FS47MidnightTraffic::Morning()
 	// last customer never parks there (Hold), so no driver is still walking back to it.
 	for(const auto& Car:Cars)
 	{
+		// S3 Odd (review 8 Dec): a guest's car (the pink convertible) is gone by morning wherever it stands: never under the day
+		// driver's sedan, never asked about.
+		if(Car && Car->bGuest && Car->State!=ECarState::Done)
+		{
+			Car->Remove(); Car->State=ECarState::Done;
+			UE_LOG(LogS47MidnightTraffic,Display,TEXT("S47 Midnight: morning, the guest's %s already gone"),*Car->Name());
+			continue;
+		}
 		if(!Car || Car->bPassing || Car->bCopy || Car->Bay!=EBay::Pump1 || Car->Id==Current || Car->Id==Handed) continue;
 		const bool bInLane=Car->State==ECarState::Starting || (Car->State==ECarState::Leaving && Car->Along<20.);
 		if(!bInLane) continue;
@@ -1245,12 +1267,73 @@ bool FS47MidnightTraffic::DriverOnTheWay() const
 {
 	if(Next.IsSet() || Handed!=INDEX_NONE) return true;
 	for(const auto& Car:Cars)
-		if(Car && !Car->bPassing && !Car->bNoDriver && (Car->State==ECarState::Queued || Car->State==ECarState::Arriving || Car->State==ECarState::Parked)) return true;
+		if(Car && !Car->bPassing && !Car->bNoDriver && !Car->bGuest && (Car->State==ECarState::Queued || Car->State==ECarState::Arriving || Car->State==ECarState::Parked)) return true; // S3 Odd: not a guest's
+	return false;
+}
+bool FS47MidnightTraffic::ParkedAtPump(FVector2D& OutMiddle,int32& OutPump) const
+{
+	const FS47MidnightTrafficCar* Pick=nullptr;
+	for(const auto& Car:Cars)
+	{
+		if(!Car || Car->bPassing || Car->bGuest || Car->bOnFoot || !Car->Root.IsValid() || Car->Bay==EBay::Windows) continue; // S3 Odd: not a guest's
+		// Never one about to drive off: a local's car waits for its driver only while the driver is in the shop (Starting is gone).
+		const bool bStanding=Car->State==ECarState::Standing || (Car->State==ECarState::Parked && Car->bNoDriver);
+		const bool bWaiting=Car->State==ECarState::Waiting && (Car->bCopy || Car->Id==Current);
+		if(bStanding) { Pick=Car.Get(); break; }
+		if(bWaiting && !Pick) Pick=Car.Get();
+	}
+	if(!Pick) return false;
+	OutMiddle=BaySpot(Pick->Bay); OutPump=Pick->Bay==EBay::Pump1 ? 1 : 2;
+	return true;
+}
+bool FS47MidnightTraffic::ForecourtMoving() const
+{
+	for(const auto& Car:Cars) if(Car && !Car->bPassing && Car->OnForecourt()) return true;
 	return false;
 }
 bool FS47MidnightTraffic::Quiet() const
 {
 	for(const auto& Car:Cars)
-		if(Car && (Car->Moving() || Car->State==ECarState::Queued || Car->State==ECarState::Parked || Car->State==ECarState::DriverOut || Car->State==ECarState::Starting)) return false;
+		if(Car && (Car->Moving() || Car->State==ECarState::Queued || (Car->State==ECarState::Parked && !Car->bGuest) || Car->State==ECarState::DriverOut || Car->State==ECarState::Starting)) return false; // S3 Odd: a parked guest holds nobody
 	return !Next.IsSet();
+}
+
+// ---- S3 Odd (S47MidnightOdd): a guest's car, the pink convertible ----
+int32 FS47MidnightTraffic::GuestArrive(int32 Model)
+{
+	if(!S47MidnightTraffic::On() || !IsValid(M) || !M->Web || !M->Player || Last.bHunt || Model<0 || Model>=int32(UE_ARRAY_COUNT(Models)) || !Exists(Models[Model].Path)) return INDEX_NONE;
+	TOptional<EBay> Bay;
+	// Review 8 Dec: never in tonight's fleet lane before the fleet car has been and gone (it is scripted and parks without looking).
+	for(const EBay Each:{EBay::Pump2,EBay::Pump1}) if(BayAllowed(Each,GuestFleetPump) && BayFree(Each)) { Bay=Each; break; }
+	if(!Bay) return INDEX_NONE;
+	auto Car=MakeUnique<FS47MidnightTrafficCar>(*this,++Serial);
+	Car->bGuest=true; Car->Account=INDEX_NONE; Car->Model=Model; Car->Bay=*Bay; Car->PlateText=TEXT("GLD 935");
+	Car->Length=Models[Model].Length; Car->Width=Models[Model].Width;
+	Car->Path=Route(InRoute(*Bay,false));
+	const int32 Id=Car->Id;
+	UE_LOG(LogS47MidnightTraffic,Display,TEXT("S47 Midnight: traffic: a guest's %s comes in to %s"),Models[Model].Label,S47MidnightTraffic::BayName(*Bay));
+	Cars.Add(MoveTemp(Car));
+	return Id;
+}
+bool FS47MidnightTraffic::GuestParked(int32 Id,int32& OutPump) const
+{
+	const FS47MidnightTrafficCar* Car=Find(Id);
+	if(!Car || Car->State!=ECarState::Parked) return false;
+	OutPump=Car->Bay==EBay::Pump1 ? 1 : 2;
+	return true;
+}
+void FS47MidnightTraffic::GuestLeave(int32 Id)
+{
+	FS47MidnightTrafficCar* Car=Find(Id);
+	if(!Car || !Car->bGuest) return;
+	if(Car->State==ECarState::Queued) { Car->Remove(); Car->State=ECarState::Done; Prune(); return; }
+	if(Car->State==ECarState::Arriving) { Car->bGuestGo=true; return; } // review 8 Dec: never left parked for the rest of the night
+	if(Car->State!=ECarState::Parked) return;
+	Car->State=ECarState::Starting; Car->Clock=0.; Car->bTold=false;
+	UE_LOG(LogS47MidnightTraffic,Display,TEXT("S47 Midnight: the guest is back in %s"),*Car->Name());
+}
+bool FS47MidnightTraffic::GuestGone(int32 Id) const
+{
+	const FS47MidnightTrafficCar* Car=Find(Id);
+	return !Car || Car->State==ECarState::Done;
 }

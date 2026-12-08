@@ -60,6 +60,8 @@
 #include "S47MidnightGore.h" // S2 GORE
 #include "S47MidnightTraffic.h" // S4 TRAFFIC
 #include "S47MidnightRestless.h" // S5 Restless
+#include "S47MidnightGlimpse.h" // S6 Glimpses
+#include "S47MidnightOdd.h" // S3 Odd
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MidnightStation, Log, All);
@@ -1083,6 +1085,56 @@ struct FS47MidnightStation::FState
 		if(Traffic && S47MidnightTraffic::On()) C.Clear=[this](const FVector2D& P) { return ClearOfCars(P); }; // D320: round parked cars
 		Turn.Bind(MoveTemp(C));
 	}
+	// S6 Glimpses (S47MidnightGlimpse, s47.caliche.Glimpses): creatures seen in ordinary play; bound at clock-in.
+	FS47MidnightGlimpse Glimpse;
+	void BindGlimpse()
+	{
+		FS47MidnightGlimpse::FContext C;
+		C.M=M; C.Floor=ShopFloor; C.WindowSpot=FS47MidnightStation::WatcherSpot(2,false); C.AisleSpot={7976.3,2074.05};
+		C.BehindSpot=DoubleCounterSpot(); C.TerminalStand=XZ(TerminalMark.Stand); C.BayInside=BayInside; C.DoorOutside=DoorOutside; C.AtTill=AtTill;
+		C.SalesCamera=S47MidnightWatch::Cameras[0].Mount; C.IslandX=IslandX; C.ParkZ=ParkZ;
+		// Review 8 Dec: never stacked on the hunt's warning (SensorReady from the closing gate), the closing (the day driver's car), the
+		// tall clerk at any stage, the relief sign-in, the payroll visit or the finale.
+		C.Calm=[this] { return !Threats && !Caught && !Turn.Busy() && !CircuitOut && !RemotePresent
+			&& (Double==EDouble::Dormant || Double==EDouble::Armed || Double==EDouble::Gone) && !SensorReady && !MorningCar.IsValid()
+			&& !(ReliefCalled && !ReliefDecided) && !bExtraPresent && FinaleMarks<0
+			&& !Restless.CustomerAway() && !RestlessFloor.Present(1) // D321: not with S5's customer away from the till (roaming) or its thief in
+			&& !Odd.Busy(); }; // S3 Odd: not with an odd visitor here
+		C.Taken=[this](const FVector2D& At) { return HasBinFigure() && FVector2D::Distance(BinVisitor.At,At)<S47MidnightGlimpse::TakenReach; };
+		C.ParkedCar=[this](FVector2D& OutCar,int32& OutPump) {
+			if(Car.IsValid() && (Pump==EPump::Parked || Pump==EPump::Filling || Pump==EPump::Paid)) { OutCar={CarX(),ParkZ}; OutPump=Number; return true; }
+			return Traffic && Traffic->ParkedAtPump(OutCar,OutPump); }; // D321: or a customer's car at a pump (S4) that is not about to leave
+		C.ForecourtBusy=[this] { return (Traffic && Traffic->ForecourtMoving()) || Pump==EPump::Arriving || Pump==EPump::Leaving; }; // D321
+		C.Say=[this](const FString& Said) { Say(Said); };
+		C.Path=[this](const FVector2D& A,const FVector2D& B) { return Path(A,B); };
+		Glimpse.Bind(MoveTemp(C));
+	}
+	// S3 Odd (S47MidnightOdd, s47.caliche.OddVisitors): the odd visitors; bound at clock-in.
+	FS47MidnightOdd Odd;
+	void BindOdd()
+	{
+		FS47MidnightOdd::FContext C;
+		C.M=M; C.Floor=ShopFloor; C.ShirtSpot={7980.25,2068.95}; C.TillStand=XZ(Marks[0].Stand); C.Bin=YardCentre();
+		C.Yard[0]={7965.0,2075.3}; C.Yard[1]={7963.6,2075.0}; C.Beyond[0]={7979.3,2062.2}; C.Beyond[1]={7978.5,2061.0};
+		C.CounterTop=FVector(7980.15,ShopFloor+.959,2069.74);
+		C.PumpNozzle[0]=Aim(Marks[9]); C.PumpNozzle[1]=Aim(Marks[10]); C.PumpStand[0]=XZ(Marks[9].Stand); C.PumpStand[1]=XZ(Marks[10].Stand);
+		// Never stacked: a hunt, a turn, a glimpse, a power cut, a shared shift, the tall clerk, the relief sign-in, the payroll visit, the
+		// closing, the finale, S5's roaming customer or thief; the hunt's warning only for the singer (bWarningOk).
+		C.Calm=[this](bool bWarningOk) { return !Threats && !Caught && !Turn.Busy() && !Turn.HoldsQueue() && !Glimpse.Busy() && !CircuitOut && !RemotePresent
+			&& !Crew.Active && (Double==EDouble::Dormant || Double==EDouble::Gone) && (bWarningOk || !SensorReady) && !MorningCar.IsValid()
+			&& !(ReliefCalled && !ReliefDecided) && !bExtraPresent && FinaleMarks<0 && !Restless.CustomerAway() && !RestlessFloor.Present(1); };
+		C.Warning=[this] { return SensorReady && !Threats; };
+		C.TillFree=[this] { return Visitor==EVisitor::Away && !RestlessFloor.Present(1) && (AislePhase==EAisle::Before || AislePhase==EAisle::Done)
+			&& !(Traffic && Traffic->DriverOnTheWay()); };
+		// (G-05's eyes may stand at the road, the island, the window or the door meanwhile: not at the container)
+		C.BinFree=[this] { return YardLid.IsValid() && (BinVisit==EBin::Quiet || BinVisit==EBin::Watching) && CopyWatchers.IsEmpty() && LidAngle<1.; };
+		C.Lid=[this](double Angle) { PoseYardLid(Angle); };
+		C.Bell=[this] { if(!CounterBell()) Bell(); };
+		C.AimHits=[this](const FVector2D& At,double Height) { FFigure Probe; Probe.At=At; Probe.Stature=FMath::Max(.5,Height/1.85); return AimHitsFigure(Probe); };
+		C.Traffic=[this] { return Traffic.Get(); };
+		C.Say=[this](const FString& Said) { Say(Said); };
+		Odd.Bind(MoveTemp(C));
+	}
 	FS47MidnightFocus Focus;
 	TArray<TWeakObjectPtr<USceneComponent>> TillFixtures;
 	TWeakObjectPtr<UStaticMeshComponent> ScannerBeam, ScannerBeamLift; // (ScannerBeamLift: MODEL-LIFT A, follows the power as ScannerBeam does)
@@ -1151,6 +1203,7 @@ struct FS47MidnightStation::FState
 		{ FVector2D FormAt; double FormHeight=0.; if(Turn.Target(FormAt,FormHeight)) Frame.Others.Add(FormAt); } // D320: S1's turned customer or form
 		for(const FFigure& Fig:CopyWatchers) if(Fig.Root.IsValid() || Fig.Static.IsValid()) Frame.Others.Add(Fig.At);
 		if(RestlessFloor.Thief.Root.IsValid() || RestlessFloor.Thief.Static.IsValid()) Frame.Others.Add(RestlessFloor.Thief.At); // D320: S5's local on foot
+		{ FVector2D OddAt; if(Odd.FigureAt(OddAt)) Frame.Others.Add(OddAt); } // S3 Odd: the singer at his pump, the hairy one
 		Traffic->Step(Dt,Frame);
 	}
 	static constexpr double IslandX=7989.75, ParkZ=2052.75, ExitZ=2075.;
@@ -3388,7 +3441,8 @@ struct FS47MidnightStation::FState
 	// Calm: no hunt, lit shop, no partner on the floor (the co-op shift keeps D318's customers), and no tall clerk in the shop
 	// (review 8 Dec: the echo and night-14 figure stands behind the counter, where a roaming copy would stand beside it).
 	bool RestlessCalm() const { return !Threats && !CircuitOut && !Caught && !Crew.Active && !RemotePresent && !Partner.Root.IsValid() && !Partner.Static.IsValid() && !HasDouble()
-		&& !Turn.Busy() && !Turn.HoldsQueue(); } // D320: S1, a turn at the till, the bin or the door, the skin coming off, the form in the shop
+		&& !Turn.Busy() && !Turn.HoldsQueue() // D320: S1, a turn at the till, the bin or the door, the skin coming off, the form in the shop
+		&& !Odd.Busy(); } // S3 Odd: not with an odd visitor here
 	// Review 8 Dec: work the game asked for at this moment holds the waiting clock (it neither runs nor resets): the spill and the
 	// broken stock a shot left at the checkout, the delivery at west receiving and the cases it brings, the door-check shopper of
 	// night 6, and a word with the clerk claiming drawer pay or with the relief at the service door.
@@ -4230,6 +4284,8 @@ struct FS47MidnightStation::FState
 	{
 		if(!On) return;
 		Turn.Clear(); // S1 TrueForm
+		Glimpse.Clear(); // S6 Glimpses
+		Odd.Clear(); // S3 Odd
 		Backrooms.Stop();
 		if(InVent) SetVent(false);
 		if(IsValid(M) && M->Web) M->Web->CollidersMutable(TEXT("road")).RemoveAll([](const FS47Rect& B){return B.Id==TEXT("midnight:shop-air-intake") || B.Id==TEXT("midnight:morning-ride");});
@@ -4360,6 +4416,7 @@ void FS47MidnightStation::Start()
 	S.Focus.Start(M->Web.Get());
 	// S4 TRAFFIC: the cars, with the pavement the drivers walk round to and the driveway bell's box
 	S.Traffic=MakeUnique<FS47MidnightTraffic>(M,FS47MidnightTraffic::FPlaces{Pavement,FState::HoseBellAt()},[M](const FString& Line) { if(IsValid(M) && M->UI) M->UI->Toast(Line,3.5); });
+	S.Traffic->OnHeadlights=[&S](const FVector2D& From,const FVector2D& Dir) { S.Glimpse.HeadlightsSweep(From,Dir); }; // D321: S6's road crossing walks through the beam
 	S.BreakerBox=S.Prop(TEXT("/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_ElectricalBox"),
 		{Breaker.Aim.X,Breaker.Aim.Y-.31,Breaker.Aim.Z},{23.,45.,62.});
 	// The 3278 already includes the matching keyboard. Align the model's front with the clerk's side of the counter.
@@ -4560,6 +4617,7 @@ bool FS47MidnightStation::TurnAtTill(int32 Night,int32 Proven)
 {
 	auto& S=*State;
 	if(!S.On || S.Visitor!=EVisitor::Leaving || S.bCopyLeaving || !S.Turn.CanBegin() || S.RemotePresent || !S47MidnightTurn::TurnsAtTill(Night,Proven)) return false;
+	if(S.Odd.Busy()) return false; // S3 Odd: no turn with an odd visitor here (the copy walks, as before night 5)
 	if(FVector2D::Distance(S.Patron.At,AtTill)>2.) return false; // D320 (S5 Restless): only a copy at the till turns there, never one met mid-walk
 	S.BindTurn();
 	S.CustomerPath.Reset(); S.ClearCarry(); S.Visitor=EVisitor::Away;
@@ -4719,6 +4777,9 @@ void FS47MidnightStation::StartShiftEvents(int32 Seed,int32 Night)
 	S.bExtraScheduled=Night==FirstNight || ((CastSeed&2u)!=0 && Night==LaterNight);
 	S.ExtraAtTicket=2+int32(((CastSeed>>3)^uint32(Night))&1u);
 	S.Punch=DeskPunch(Seed,Night);
+	S.BindGlimpse(); S.Glimpse.Begin(Seed,Night,S.Punch); // S6 Glimpses
+	S.BindOdd(); S.Odd.Begin(Seed,Night,S47MidnightOdd::Signed(),S.Traffic && S47MidnightTraffic::On(),BinKnockNight(Night,CalicheEchoNights()) || bReturn,
+		S.RemotePresent || bReturn || (ContractEndingOn() && Night>=FinalNight)); // S3 Odd: no knock night for the hairy one; not on 14, 15 or a shared shift
 	S.AisleDelay=9.+uint32(Seed)%11;
 	S.Restless.StartNight(Seed,Night,S.Punch,FS47MidnightRestless::Signed()); // S5 Restless
 	S.PostNotice();
@@ -4932,7 +4993,8 @@ int32 FS47MidnightStation::ExtraDutyCents() const
 	const bool RightBadge=S.ExpectedBadge==S.ShownBadge;
 	const int32 BadgePay=(S.RosterNight>=4 && S.ExpectedBadge && S.ReliefDecided && S.ReliefAdmitted==RightBadge) ? 100 : 0;
 	const int32 BreakerPay=(S.RosterNight>=7 && S.BreakerReset) ? 125 : 0;
-	return (S.CrateShelved ? 150 : 0)+BadgePay+BreakerPay+S.Restless.CreditCents(); // S5 Restless: last night's thief paid
+	return (S.CrateShelved ? 150 : 0)+BadgePay+BreakerPay+S.Restless.CreditCents() // S5 Restless: last night's thief paid
+		+S.Odd.CreditCents(); // S3 Odd: the small one's water (cash) and the singer's tip
 }
 void FS47MidnightStation::CallCountyVisitor(ES47CountyReply Reply)
 {
@@ -5167,7 +5229,7 @@ int32 FS47MidnightStation::AisleLossCents() const
 }
 void FS47MidnightStation::GoreNextVisitor(bool bCopy) { State->Gore.NextVisitor(bCopy); } // S2 GORE
 int32 FS47MidnightStation::GoreCleanupCents() const { return State->Gore.CleanupCents(); } // S2 GORE
-void FS47MidnightStation::Paused() { if(State && State->On) { State->Gore.Quiet(); State->Turn.Settle(); } } // S1 TrueForm + S2 GORE (D319)
+void FS47MidnightStation::Paused() { if(State && State->On) { State->Gore.Quiet(); State->Turn.Settle(); State->Glimpse.Settle(); } } // S1 TrueForm + S2 GORE (D319), S6 Glimpses
 FString FS47MidnightStation::EventsReport() const
 {
 	const auto& S=*State;
@@ -5185,6 +5247,8 @@ FString FS47MidnightStation::EventsReport() const
 	else if (S.AisleLost) Entries.Add(FString::Printf(TEXT("Door check: one cola left unpaid. Stock shortage $%d.%02d."),S47Products::Get(ES47Product::Cola).Cents/100,S47Products::Get(ES47Product::Cola).Cents%100)); // S5 Restless: the cola alone, not the restless losses AisleLossCents now adds
 	if(const FString Skin=S.Turn.ReportLine(); !Skin.IsEmpty()) Entries.Add(Skin); // S1 TrueForm
 	Entries.Append(S.Restless.ReportLines()); // S5 Restless
+	if(const FString Seen=S.Glimpse.ReportLine(); !Seen.IsEmpty()) Entries.Add(Seen); // S6 Glimpses
+	Entries.Append(S.Odd.ReportLines()); // S3 Odd
 	if(S.SawDouble) Entries.Add(S.DoubleContact ? TEXT("After the outage: the second uniform rushed me and made contact.")
 		: S.RousedDouble ? TEXT("After the outage: the second uniform rushed when I fired.")
 		: TEXT("After the outage: a tall clerk stood inside the entrance. No transaction."));
@@ -5380,6 +5444,7 @@ bool FS47MidnightStation::FireSidearm()
 	if(S.M->Audio) S.M->Audio->Sfx(S.M->Audio->Buf.Contains(TEXT("midnight:pistol"))?TEXT("midnight:pistol"):TEXT("metalTap"));
 	if(S.M->Player->bHeadMotion) S.M->Player->Shake=FMath::Max(.18,S.M->Player->Shake);
 	if(S.HitDouble()) return false;
+	if(S.Odd.Shot()) return false; // S3 Odd: the hairy one bellows and goes
 	if((S.BinVisit==FState::EBin::Watching || S.BinVisit==FState::EBin::Open) && S.HasBinFigure()
 		&& !(S.BinVisit==FState::EBin::Watching && S.bWatcherCameraOnly) && S.SideTargetFirst(S.BinVisitor))
 	{
@@ -6166,6 +6231,7 @@ FString FS47MidnightStation::Prompt() const
 	const auto& S=*State;
 	if(!S.On || S.Caught) return {};
 	if(const FString Skin=S.Turn.ShellPrompt(); !Skin.IsEmpty()) return Skin; // S1 TrueForm: the skin on the floor or in hand
+	if(!S.Threats && S.Hand==EHand::Empty) if(const FString OddAsk=S.Odd.Prompt(); !OddAsk.IsEmpty()) return OddAsk; // S3 Odd: the water, the tip, the torn bags
 	if(const int32 Action=S.LocalBinAction(HandsFreeForCarrier())) return S.BinLabel(Action);
 	if(const auto Waste=S.WasteUse(HandsFreeForCarrier()); Waste!=FState::EWasteUse::None) return S.WastePrompt(Waste);
 	if (S.CanQuestionAisleVisitor())
@@ -6270,6 +6336,7 @@ bool FS47MidnightStation::Use()
 	if(S.On)
 	{
 		if(!S.Caught && S.Turn.UseShell()) return true; // S1 TrueForm
+		if(!S.Caught && !S.Threats && S.Hand==EHand::Empty && S.Odd.Use()) return true; // S3 Odd
 		if(const int32 Action=S.LocalBinAction(HandsFreeForCarrier())) { S.Say(S.ActAtBin(Action)); return true; }
 		if(S.UseWaste(S.WasteUse(HandsFreeForCarrier()))) return true;
 	}
@@ -6492,13 +6559,14 @@ void FS47MidnightStation::TrafficVisit(int32 Account,bool bCopy,int32 Seed,int32
 	if(State->On && State->Traffic) State->Traffic->Expect(Account,bCopy,Seed,Night,Slot,FleetPump);
 }
 #if !UE_BUILD_SHIPPING
-void FS47MidnightStation::NightAllForTest(int32& Parked,int32& Bells,int32& Takes,int32& Turns,int32& Patches) const
+void FS47MidnightStation::NightAllForTest(int32& Parked,int32& Bells,int32& Takes,int32& Turns,int32& Patches,int32& Glimpses) const
 {
 	const auto& S=*State;
 	Parked=S.Traffic ? S.Traffic->Tally().Parked : 0;
 	const auto R=S.Restless.ProbeForTest(); Bells=R.Bells; Takes=R.Takes;
 	Turns=S.Turn.TurnsForTest();
 	Patches=S.Gore.ClustersLeft();
+	Glimpses=S.Glimpse.ShownTonight();
 }
 #endif
 FString FS47MidnightStation::TrafficAuditNote() const { return State->On && State->Traffic ? State->Traffic->AuditNote() : FString(); }
@@ -6585,17 +6653,26 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	if(S.Traffic) S.Traffic->DriverGone(); // S4 TRAFFIC (review 8 Dec): a local still walking back to their car is gone; the car stays
 	if(S.Traffic) { S.Traffic->HuntBegins(); S.TrafficDoor.Reset(); } // D320: nobody still on the road gets out (S1's door entry walks in on foot)
 	S.Restless.Departed(S.RestlessFloor); // D320 (S5 Restless): the customer is gone with the patron below; a lifted unit goes back, nothing is left roaming
+	S.Odd.HuntBegins(); // S3 Odd: no guest stays into a hunt
 	S.ClearCarry(); S.Patron.Remove(); S.RemoveTag(); S.Visitor=EVisitor::Away;
 	// S1 TrueForm: from night 5 the hunt walks in through the open front door as a customer and turns under the tubes; the hunter
 	// wears its form. Not with a relief in the bay, a watcher start or a shared shift (their own starts stand).
+	// S6 Glimpses: a creature seen tonight starts the hunt where it was seen (after G-07's bay and G-05's watcher), and then the hunt does
+	// not walk in at the door (S1): the glimpse already named its body. Asked once per hunt: nothing more is glimpsed tonight.
+	// Review 8 Dec: not over G-07's bay, G-05's watcher, G-03's returned driver (its cause names the lot), the finale, a shared shift
+	// or a turn still on the floor (S1 adopts that form where it stands).
+	FVector2D GlimpseAt=FVector2D::ZeroVector; bool bGlimpseInside=false; FString GlimpseCause;
+	const bool bGlimpseStart=S.Glimpse.HuntStart(!bReliefInside && !(WatcherNights() && S.WatcherStep>0) && !S.RemotePresent && !bFinale && !(Escaped<=0 && Returned>0) && !S.Turn.Busy(),
+		XZ(S.M->Player->Pos),GlimpseAt,bGlimpseInside,GlimpseCause);
 	S.BindTurn();
-	const bool bTurnEntry=!bReliefInside && !(WatcherNights() && S.WatcherStep>0) && !S.RemotePresent && S.Turn.PlanDoorEntry(S.ShopperRole,Night,S.Punch);
+	const bool bTurnEntry=!bReliefInside && !(WatcherNights() && S.WatcherStep>0) && !S.RemotePresent && !bGlimpseStart && S.Turn.PlanDoorEntry(S.ShopperRole,Night,S.Punch);
 	const bool bTurnAdopt=!bTurnEntry && !bReliefInside && !S.RemotePresent && S.Turn.AdoptHunt(); // S1 TrueForm (D319): the form in the shop is the hunter
 	MakeFigure(S.M->Web,S.Alien,0,true);
 	S.Alien.At=Pavement;
 	// G-05 (s47.caliche.WatcherNights): a watcher that has come nearer starts the hunt where it stood. Step 0 keeps d312's pavement.
 	const bool bWatcherStart=WatcherNights() && S.WatcherStep>0;
 	if(bWatcherStart) S.Alien.At=WatcherHuntStart(S.WatcherStep,WatcherCameraOnly(Night));
+	if(bGlimpseStart) S.Alien.At=S.ClearOfCars(GlimpseAt); // S6 Glimpses (D321: never inside a parked car's walk block)
 	// G-07: the uniform signed into the bay is the hunter. It starts where the clerk left it.
 	if(bReliefInside) { S.Alien.At=S.ReliefWorker.At; S.ReliefWorker.Remove(); S.bReliefCopyInBay=S.bReliefCopyStays=false; }
 	if(bWatcherStart && !bReliefInside)
@@ -6620,6 +6697,14 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	// G-07: a hunter that starts inside the bay searches inside first (the till, then the patrol after it), so shut
 	// outer doors never leave it without a path (review of 58dc07172, item 6a).
 	if(bReliefInside) { S.Search=AtTill; S.HuntGoal=AtTill; S.AtDoor=2; }
+	if(bGlimpseStart && bGlimpseInside)
+	{
+		// S6 Glimpses: seen inside, it searches from the till as G-07 does, and it holds where it stands (as a shot stuns it) until the
+		// clerk has at least G-07's lead: the relief's spot in the bay to the till, at the hunter's chase pace (review 8 Dec).
+		S.Search=AtTill; S.HuntGoal=AtTill; S.AtDoor=2;
+		const double Lead=FVector2D::Distance(XZ(ReliefMark.Aim),AtTill)-FVector2D::Distance(GlimpseAt,XZ(S.M->Player->Pos));
+		if(Lead>0.) S.ShotStun=FMath::Max(S.ShotStun,Lead/2.65);
+	}
 	FString Opening=S.Duo && !S.GazeSensitive ? TEXT("Two sets of feet: slow steps by the pumps, a low shape on all fours by the service bay.") : S.GazeSensitive
 		? TEXT("A clicking figure at the pumps. Keep it in view. The bell switch on the back of the parts cabinets rings the shop till.")
 		: TEXT("Footsteps at the pumps. Hide behind the blue parts cabinets or use their bell switch to draw it to the till.");
@@ -6635,6 +6720,7 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 		Cause=FString::Printf(TEXT("Footsteps %s, where the red points stood."),*WatcherPlace(S.WatcherStep,WatcherCameraOnly(Night)));
 		Hide=TEXT(" Hide behind the blue parts cabinets or use their bell switch to draw it to the till.");
 	}
+	else if(bGlimpseStart) { Cause=GlimpseCause; Hide=TEXT(" Hide behind the blue parts cabinets or use their bell switch to draw it to the till."); } // S6 Glimpses
 	if(bFinale)
 	{
 		// G-13: the opening line reads the contract back to the clerk: where the eyes stood, the faces taken, the uniform let in.
@@ -6790,8 +6876,10 @@ bool FS47MidnightStation::WatcherSeenTonight() const { return State->SawWatcher;
 void FS47MidnightStation::WatchCameraFrame(const FVector& Mount,const FVector& Aim,double FovDegrees)
 {
 	auto& S=*State;
+	if(S.On && !S.RemotePresent) S.Glimpse.CameraFrame(Mount,Aim,FovDegrees); // S6 Glimpses: the aisle customer and the one behind the clerk live on CAM 01
+	if(S.On) S.Odd.CameraFrame(Mount,Aim,FovDegrees); // S3 Odd: the hairy one on the rear-door camera
 	// S1 TrueForm: from night 5 a served copy standing by the hopper (G-01) turns when the station watch shows it.
-	if(S.On && S.Turn.CanBegin() && !S.RemotePresent && S.RosterNight>=S47MidnightTurn::FirstNight && !S.Threats)
+	if(S.On && S.Turn.CanBegin() && !S.RemotePresent && S.RosterNight>=S47MidnightTurn::FirstNight && !S.Threats && !S.Odd.Busy()) // S3 Odd: not with a guest here
 		for(int32 I=0;I<S.CopyWatchers.Num();++I)
 		{
 			const FVector Lens=S47Three::ToUE(Mount), Head=S47Three::ToUE(FVector(S.CopyWatchers[I].At.X,S.YardGround+1.5,S.CopyWatchers[I].At.Y));
@@ -6908,6 +6996,8 @@ void FS47MidnightStation::HuntChainSelfTest(TFunctionRef<void(bool,const FString
 	FS47MidnightHide::SelfTest(Check);
 	FS47MidnightGore::SelfTest(Check); // S2 GORE
 	FS47MidnightRestless::SelfTest(Check); // S5 Restless
+	S47MidnightGlimpse::SelfTest(Check); // S6 Glimpses
+	S47MidnightOdd::SelfTest(Check); // S3 Odd
 }
 void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 {
@@ -6921,6 +7011,8 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	S.StepDouble(Dt); S.StepBin(Dt);
 	S.StepCopyWatchers(Dt);
 	S.Turn.Step(Dt); // S1 TrueForm
+	if(bDriverInterview) S.Glimpse.Settle(); else S.Glimpse.Step(Dt); // S6 Glimpses (review 8 Dec: the driver interview is a paper)
+	if(!bDriverInterview) S.Odd.Step(Dt); // S3 Odd
 	S.MoveWheel(Dt);
 	S47GasBayDoor::Update(S.M);
 	S.DrivePump(Dt);
@@ -8456,5 +8548,41 @@ void FS47MidnightStation::ProbeMindForTest()
 			break;
 		case EProbe::Done: break;
 	}
+}
+#endif
+
+#if !UE_BUILD_SHIPPING
+// S6 Glimpses (-S47MidnightGlimpseTest): the route lives in S47MidnightGlimpse::ProbeForTest; the station lends its stands, the sedan and the hunt.
+void FS47MidnightStation::ProbeGlimpseForTest()
+{
+	auto& S=*State;
+	FS47MidnightGlimpse::FProbe P;
+	P.Till=XZ(Marks[0].Stand); P.Terminal=XZ(TerminalMark.Stand); P.Forecourt=Pavement;
+	P.PumpStand[0]=XZ(Marks[9].Stand); P.PumpStand[1]=XZ(Marks[10].Stand);
+	P.CarVisit=[this] { StartPumpVisit(1,5,TEXT("GLM 0609")); };
+	P.StartHunt=[this,&S] { StartHunt(1,S.RosterNight,0); };
+	P.HunterAt=[&S] { return S.Alien.At; };
+	S.Glimpse.ProbeForTest(P);
+}
+#endif
+
+// ---- S3 Odd (s47.caliche.OddVisitors, S47MidnightOdd.h) ----
+bool FS47MidnightStation::OddHoldsHunt() const { return State->On && State->Odd.HoldsHunt(); }
+bool FS47MidnightStation::OddHoldsQueue() const { return State->On && State->Odd.HoldsQueue(); }
+// Not gated on the switch: a spook already due must still close the next local's ticket.
+bool FS47MidnightStation::OddWalkoutDue() const { return State->On && State->Odd.SpookPending() && AtCounter(); }
+void FS47MidnightStation::OddWalkout(bool bLeft) { State->Odd.TakeSpook(bLeft); }
+int32 FS47MidnightStation::OddCleanupCents() const { return State->Odd.CleanupCents(); }
+S47MidnightOdd::FCard FS47MidnightStation::OddSigned() const { return State->Odd.SignedCard(); }
+#if !UE_BUILD_SHIPPING
+// -S47MidnightOddTest: the route lives in FS47MidnightOdd::ProbeForTest; the station lends its stands and its calm.
+void FS47MidnightStation::ProbeOddForTest()
+{
+	auto& S=*State;
+	FS47MidnightOdd::FProbe P;
+	P.Till=XZ(Marks[0].Stand); P.Forecourt=Pavement; P.Pump[0]=XZ(Marks[9].Stand); P.Pump[1]=XZ(Marks[10].Stand);
+	P.HuntHeld=[this] { return OddHoldsHunt(); };
+	P.OthersCalm=[&S] { return S.RestlessCalm(); };
+	S.Odd.ProbeForTest(P);
 }
 #endif

@@ -93,8 +93,20 @@ ROUTES = {
     "gore": (1, ["GoreTest"], "S47 Midnight PASS: gore shots, strikes, trail"),
     # S4 TRAFFIC (round 3, 8 Dec): s47.caliche.Traffic, the clean night one with every customer arriving by car; every other route holds it at 0.
     "traffic": (1, ["TrafficTest"], "S47 Midnight traffic PASS:"),
-    # D320: night 5 with TrueForm, Gore, Traffic and Restless all on (and the whole shop); the clean driver to the closing sheet.
+    # D320/D321: night 5 with TrueForm, Gore, Traffic, Restless and Glimpses all on (and the whole shop); the clean driver to the closing sheet.
     "night-all": (5, ["NightAllTest"], "S47 Midnight night-all PASS:"),
+    # S6 Glimpses (round 3, s47.caliche.Glimpses): one forced glimpse per route, looked at as the clerk would, then the hunt from there.
+    "glimpses-1": (1, ["GlimpseTest"], "S47 Midnight glimpses PASS: night 1 road"),
+    "glimpses-4": (4, ["GlimpseTest"], "S47 Midnight glimpses PASS: night 4 window"),
+    "glimpses-6": (6, ["GlimpseTest"], "S47 Midnight glimpses PASS: night 6 aisle"),
+    "glimpses-9": (9, ["GlimpseTest"], "S47 Midnight glimpses PASS: night 9 behind"),
+    "glimpses-pumps": (7, ["GlimpseTest", "GlimpseKind=pumps"], "S47 Midnight glimpses PASS: night 7 pumps"),
+    "glimpses-car": (6, ["GlimpseTest", "GlimpseKind=undercar"], "S47 Midnight glimpses PASS: night 6 undercar"),
+    # S3 Odd (round 3, s47.caliche.OddVisitors): the night's guest forced at the first customer: night 3 the small one in the shirt
+    # (water sold for cash, pin), night 5 the singer (pink convertible, warning held, tip), night 9 the hairy one (rear camera, container, shot, bags).
+    "odd-visitors-3": (3, ["OddTest"], "S47 Midnight odd visitors PASS: night 3 shirt"),
+    "odd-visitors-5": (5, ["OddTest"], "S47 Midnight odd visitors PASS: night 5 singer"),
+    "odd-visitors-9": (9, ["OddTest"], "S47 Midnight odd visitors PASS: night 9 hairy"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {
