@@ -110,6 +110,15 @@ public:
 	// The mop held at a cluster: starts a MopSeconds wipe; true when one started (or is running).
 	bool StartMop(const FVector2D& ClerkXZ);
 	FString MopPrompt(const FVector2D& ClerkXZ) const;
+	// PLAY-1208 (s47.caliche.MopWater; Tom 8 Dec: «la vaskebøtta stå der … men må bytte vann innimellom på vaskerommet»): after
+	// PatchesPerBucket patches the water is dirty and a patch takes DirtyMopFactor times as long until it is changed at a washroom sink.
+	static bool MopWaterOn();
+	static constexpr int32 PatchesPerBucket=3;
+	static constexpr double DirtyMopFactor=2.;
+	static double MopTime(bool bDirty,bool bSwitch) { return bSwitch && bDirty ? MopSeconds*DirtyMopFactor : MopSeconds; } // pure
+	bool MopWaterDirty() const { return MopWaterOn() && bDirtyWater; }
+	void FreshWater();
+	static void MopWaterSelfTest(TFunctionRef<void(bool,const FString&)> Check);
 	FString WorkHint() const;
 	// Clusters within Radius of At are cleaned at once (the d318 checkout wipe finishing clears the blood at the till too).
 	void CleanNear(const FVector2D& At,double Radius);
@@ -215,6 +224,7 @@ private:
 	int32 DoorHolds=0;
 	// the mop
 	double MopLeft=0;
+	int32 PatchesOnWater=0; bool bDirtyWater=false; // PLAY-1208
 	int32 MopCluster=INDEX_NONE;
 	int32 Mopped=0;
 	int32 Spilt=0; // clusters ever made tonight

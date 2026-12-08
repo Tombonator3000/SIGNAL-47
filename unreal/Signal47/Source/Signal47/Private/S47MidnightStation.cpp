@@ -1333,6 +1333,30 @@ struct FS47MidnightStation::FState
 		for (int32 Strand=-3; Strand<=3; ++Strand)
 			Part(TEXT("/Engine/BasicShapes/Sphere"),{Strand*.027,0,0},{5,12,8},TEXT("/Game/Free/Town/gas_station/Materials/M_PaintCream"));
 	}
+	// PLAY-1208 (s47.caliche.MopWater): the strands (MopParts from the third on) go dark with dirty water
+	TWeakObjectPtr<UMaterialInstanceDynamic> MopDirt;
+	TArray<TWeakObjectPtr<UMaterialInterface>> MopClean;
+	bool bMopTinted=false;
+	void TintMop(bool bDirty)
+	{
+		if(bDirty==bMopTinted) return;
+		bMopTinted=bDirty;
+		if(!MopDirt.IsValid())
+			if(auto* Base=Asset<UMaterialInterface>(TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque")))
+			{
+				auto* D=UMaterialInstanceDynamic::Create(Base,M->Web.Get());
+				D->SetVectorParameterValue(TEXT("Color"),FLinearColor(.17f,.05f,.04f));
+				D->SetVectorParameterValue(TEXT("Emissive"),FLinearColor::Black);
+				D->SetScalarParameterValue(TEXT("EmissivePower"),0.f);
+				MopDirt=D;
+			}
+		for(int32 I=2;I<MopParts.Num();++I) if(auto* Mesh=Cast<UStaticMeshComponent>(MopParts[I].Get()))
+		{
+			if(MopClean.Num()<=I) MopClean.SetNum(I+1);
+			if(bDirty && MopDirt.IsValid()) { MopClean[I]=Mesh->GetMaterial(0); Mesh->SetMaterial(0,MopDirt.Get()); }
+			else if(!bDirty && MopClean[I].IsValid()) Mesh->SetMaterial(0,MopClean[I].Get());
+		}
+	}
 	bool UseMopRack()
 	{
 		if (!Mop.IsValid() || !Faces(IncidentMop)) return false;
@@ -4378,6 +4402,7 @@ struct FS47MidnightStation::FState
 		RemoveCheckoutStains();
 		Gore.End(); // S2 GORE
 		for (const auto& Part:MopParts) if (Part.IsValid()) Part->DestroyComponent();
+		MopClean.Reset(); MopDirt.Reset(); bMopTinted=false; // PLAY-1208
 		if (Mop.IsValid()) Mop->DestroyComponent();
 		if(HeldWasteSack.IsValid()) HeldWasteSack->DestroyComponent();
 		for(auto Part:{BagKnot,ShopBag,ShopLiner}) if(Part.IsValid()) Part->DestroyComponent();
@@ -6317,6 +6342,7 @@ FString FS47MidnightStation::Prompt() const
 	const FString Washroom=S.Backrooms.DoorPrompt();
 	if(!Washroom.IsEmpty()) return Washroom;
 	const int32 Fixture=WashFixtureAt(S.M->Player->EyeUE(),S.M->Player->ForwardUE());
+	if(Fixture>=2 && S.Hand==EHand::Mop && S.Gore.MopWaterDirty()) return TEXT("Change the mop water"); // PLAY-1208: at a washroom sink
 	if(Fixture!=INDEX_NONE) return WashFixturePrompt(Fixture);
 	if(S.AtFirstAid())
 	{
@@ -6411,6 +6437,13 @@ bool FS47MidnightStation::Use()
 		return true;
 	}
 	const int32 Fixture=WashFixtureAt(S.M->Player->EyeUE(),S.M->Player->ForwardUE());
+	if(Fixture>=2 && S.Hand==EHand::Mop && S.Gore.MopWaterDirty()) // PLAY-1208 (s47.caliche.MopWater)
+	{
+		S.Backrooms.RunFixture(Fixture);
+		S.Gore.FreshWater(); S.TintMop(false);
+		S.Say(TEXT("Fresh water. The mop is clean."));
+		return true;
+	}
 	if(Fixture!=INDEX_NONE) { S.Backrooms.RunFixture(Fixture); return true; }
 	if (S.CanQuestionAisleVisitor()) { S.SpeakToAisleVisitor(); return true; }
 	if (S.Restless.Confront(S.RestlessFloor)) return true; // S5 Restless
@@ -7019,6 +7052,7 @@ void FS47MidnightStation::TimecardChainSelfTest(TFunctionRef<void(bool,const FSt
 	SoundsSelfTest(Check); // CALICHE-SOUNDS-20261208 likewise
 	S47MidnightTraffic::SelfTest(Check); // S4 TRAFFIC likewise
 	FS47MidnightBackrooms::EasyUseSelfTest(Check); // EASY-USE likewise
+	FS47MidnightGore::MopWaterSelfTest(Check); // PLAY-1208
 	S47MidnightIsland::SelfTest(Check); // PLAY-1208
 }
 bool FS47MidnightStation::ReliefCopyHunts() { return CVarCalicheReliefCopyHunts.GetValueOnGameThread()!=0; }
@@ -7088,6 +7122,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	S.BagGroceries(Dt);
 	S.WipeCheckout(Dt);
 	S.Gore.Step(Dt,S.M->Player->Pos,S.M->Player->FloorY,S.ClerkHealth,S.Hand==EHand::Mop ? S.Mop.Get() : nullptr); // S2 GORE
+	S.TintMop(S.Gore.MopWaterDirty()); // PLAY-1208 (s47.caliche.MopWater)
 	if (S.MorningDriver.Root.IsValid() || S.MorningDriver.Static.IsValid())
 		S.MorningDriver.Draw(S.M->Player, false);
 	S.AdvanceShiftEvents(Dt);

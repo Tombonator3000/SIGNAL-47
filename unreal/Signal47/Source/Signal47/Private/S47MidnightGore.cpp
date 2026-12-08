@@ -36,6 +36,8 @@ namespace S47MidnightGoreLocal
 
 	TAutoConsoleVariable<int32> CVarCarryBodies(TEXT("s47.caliche.CarryBodies"),1,
 		TEXT("Night Shift, Tom 8 Dec: 1 a body shot down at the till can be rolled up, carried and thrown into the refuse container like the turned one's skin; one left in the shop at closing counts as before. 0: d319, it stays on the tile. Read each time."));
+	TAutoConsoleVariable<int32> CVarMopWater(TEXT("s47.caliche.MopWater"),1,
+		TEXT("Night Shift, Tom 8 Dec: 1 the mop water turns dirty after three patches and mops at half speed until it is changed at a washroom sink; 0: d319, the water never runs out. Read each time."));
 	TAutoConsoleVariable<int32> CVarGoreDecals(TEXT("s47.caliche.GoreDecals"),1,
 		TEXT("S2 gore: 1 marks are decals on M_S47_BloodDecal when Tools/fx/import_gore.py has made it; 0 always the flattened drops on M_Web_Lit_Opaque (tonight's look). Read for each new mark."));
 	// Niagara made by Tools/fx/import_gore.py; absent, the code drops and marks below are the whole effect.
@@ -72,6 +74,17 @@ namespace SGL=S47MidnightGoreLocal;
 // ---------- switches and pure parts ----------
 
 bool FS47MidnightGore::On() { return SGL::CVarGore.GetValueOnGameThread()!=0; }
+bool FS47MidnightGore::MopWaterOn() { return On() && SGL::CVarMopWater.GetValueOnGameThread()!=0; }
+void FS47MidnightGore::FreshWater()
+{
+	PatchesOnWater=0; bDirtyWater=false;
+	UE_LOG(LogS47MidnightGore,Display,TEXT("S47 Midnight: gore mop water changed at the washroom sink"));
+}
+void FS47MidnightGore::MopWaterSelfTest(TFunctionRef<void(bool,const FString&)> Check)
+{
+	Check(MopTime(false,true)==MopSeconds && MopTime(true,true)==MopSeconds*DirtyMopFactor && MopTime(true,false)==MopSeconds && PatchesPerBucket>=2,
+		TEXT("Caliche gore: dirty mop water doubles a patch's time with the switch on, never off; clean water as before"));
+}
 bool FS47MidnightGore::CarryBodiesOn() { return On() && SGL::CVarCarryBodies.GetValueOnGameThread()!=0; }
 int32 FS47MidnightGore::Level() { return On() ? FMath::Clamp(SGL::CVarGoreLevel.GetValueOnGameThread(),1,3) : 0; }
 
@@ -184,6 +197,7 @@ void FS47MidnightGore::End()
 	if(Drip.IsValid()) Drip->DestroyComponent();
 	Marks.Reset(); Clusters.Reset(); Flying.Reset(); Lens.Reset(); Bodies.Reset(); Drip.Reset();
 	BodyState.Reset(); BodyCopy.Reset(); BodyAt.Reset(); CarriedBody=INDEX_NONE; BodiesOut=0; // PLAY-1208
+	PatchesOnWater=0; bDirtyWater=false;
 	BodiesLocal=BodiesCopy=0; NextBurst=0; HurtK=LowK=0; bHasDrop=false; Walked=0; TrailDrops=0; ScentDrops.Reset();
 	HunterSoak=VisitorSoak=0; HunterWalked=VisitorWalked=0; HunterPrints=VisitorPrints=0; bPendingCopy=bVisitorCopy=bDoorDone=false;
 	DoorHold=0; DoorHolds=0; MopLeft=0; MopCluster=INDEX_NONE; Mopped=0; Spilt=0; Now=0; ScentSpent=-1.; bCharging=false;
@@ -920,7 +934,11 @@ void FS47MidnightGore::Step(double Dt,const FVector& ClerkPos,double FloorY,int3
 				if(Clusters.IsValidIndex(MopCluster)) Clusters[MopCluster].bLive=false;
 				MopCluster=INDEX_NONE; ++Mopped;
 				const int32 Left=ClustersLeft();
-				if(Say) Say(Left>0 ? FString::Printf(TEXT("The tile comes up pink, then clean. %d more %s."),Left,Left==1 ? TEXT("patch") : TEXT("patches"))
+				// PLAY-1208 (s47.caliche.MopWater)
+				const bool bTurned=MopWaterOn() && !bDirtyWater && ++PatchesOnWater>=PatchesPerBucket;
+				if(bTurned) { bDirtyWater=true; UE_LOG(LogS47MidnightGore,Display,TEXT("S47 Midnight: gore mop water dirty after %d patches"),PatchesOnWater); }
+				if(Say) Say(bTurned && Left>0 ? FString::Printf(TEXT("The water's red now. It only smears. Change it at the washroom sink. %d more %s."),Left,Left==1 ? TEXT("patch") : TEXT("patches"))
+					: Left>0 ? FString::Printf(TEXT("The tile comes up pink, then clean. %d more %s."),Left,Left==1 ? TEXT("patch") : TEXT("patches"))
 					: FString(TEXT("The last of it is up. The mop water is black.")));
 				UE_LOG(LogS47MidnightGore,Display,TEXT("S47 Midnight: gore patch mopped, clusters left %d"),Left);
 			}
@@ -944,8 +962,8 @@ bool FS47MidnightGore::StartMop(const FVector2D& ClerkXZ)
 	for(int32 I=0;I<Clusters.Num();++I)
 		if(Clusters[I].bLive && FVector2D::Distance(Clusters[I].At,ClerkXZ)<=BestD) { Best=I; BestD=FVector2D::Distance(Clusters[I].At,ClerkXZ); }
 	if(Best==INDEX_NONE) return false;
-	MopCluster=Best; MopLeft=MopSeconds;
-	if(Say) Say(TEXT("Mopping the blood. Stay on it."));
+	MopCluster=Best; MopLeft=MopTime(bDirtyWater,MopWaterOn()); // PLAY-1208: slower with dirty water
+	if(Say) Say(MopWaterDirty() ? TEXT("Mopping with dirty water. It takes twice as long.") : TEXT("Mopping the blood. Stay on it."));
 	return true;
 }
 
@@ -953,7 +971,7 @@ FString FS47MidnightGore::MopPrompt(const FVector2D& ClerkXZ) const
 {
 	if(!On() || !bLive) return {};
 	if(MopLeft>0.) return TEXT("Mopping the blood");
-	for(const FCluster& C:Clusters) if(C.bLive && FVector2D::Distance(C.At,ClerkXZ)<=MopReach) return TEXT("Mop the blood");
+	for(const FCluster& C:Clusters) if(C.bLive && FVector2D::Distance(C.At,ClerkXZ)<=MopReach) return MopWaterDirty() ? TEXT("Mop the blood (dirty water)") : TEXT("Mop the blood");
 	return {};
 }
 
