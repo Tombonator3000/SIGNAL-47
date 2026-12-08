@@ -26,7 +26,7 @@ try:
         for index, slot in enumerate(slots):
             mesh.set_material(index, mats[slot])
         R.check(name + ' LOD1', R.import_lod_same_frame(mesh, 1, SRC / (name + '_LOD1.fbx'), DEST) == 1)
-        R.check_lod_frames(mesh, name)
+        R.check_lod_frames(mesh, name, tolerance=4.0)  # hyllas LOD1 mangler krokene bak (3,55 cm)
         settings = mesh.get_editor_property('nanite_settings'); settings.enabled = False
         mesh.set_editor_property('nanite_settings', settings)
         E.save_loaded_asset(mesh)
