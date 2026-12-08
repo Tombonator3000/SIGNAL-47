@@ -770,7 +770,7 @@ void FS47MidnightShift::OpenCardReader(bool LampOn)
 	}));
 	if(!FuelCard->CanExamine())
 	{
-		M->UI->Open(Shell(M->UI, TEXT("CALICHE COUNTY  /  MOTOR POOL CARD"), Col(Rows), 700, true));
+		M->UI->Open(Shell(M->UI, TEXT("SOCORRO COUNTY  /  MOTOR POOL CARD"), Col(Rows), 700, true));
 		return;
 	}
 	Rows.RemoveAt(0);
@@ -1181,7 +1181,7 @@ void FS47MidnightShift::OpenTerminal(bool ReviewsPage)
 		.ScrollWhenFocusChanges(EScrollWhenFocusChanges::AnimatedScroll)
 		+ SScrollBox::Slot()[ProgramKeys];
 	const auto Screen=SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[CRT::Text(TEXT("CALICHE COUNTY  /  SERVICE DESK     ") + Counter->CountyDate())]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[CRT::Text(TEXT("SOCORRO COUNTY  /  SERVICE DESK     ") + Counter->CountyDate())]
 		+ SVerticalBox::Slot().FillHeight(1.f)[Two(Sidebar,Program,.25f,.75f)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0,8,0,0)[SNew(STextBlock).Font(S47Game::Term(18)).ColorAndOpacity(S47Game::C(0x9be1b6))
 			.Text_Lambda([] { return FText::FromString(S47Gamepad::UsingGamepad() ? TEXT("B  STEP BACK      LB / RB  PAGE") :
@@ -1614,7 +1614,7 @@ void FS47MidnightShift::OpenCountyWire()
 	TArray<FW> Rows;
 	if(Night==12)
 	{
-		Rows.Add(Text(TEXT("CALICHE COUNTY MOTOR POOL  /  CASE 86-19\nElena Mora missed the last call from the truck scales. She rang from the stock gate an hour later, asking for a safe ride or a private place to leave her route carbon. Keep her name off the open radio.")));
+		Rows.Add(Text(TEXT("SOCORRO COUNTY MOTOR POOL  /  CASE 86-19\nElena Mora missed the last call from the truck scales. She rang from the stock gate an hour later, asking for a safe ride or a private place to leave her route carbon. Keep her name off the open radio.")));
 		Rows.Add(Text(CountyCaseStatus()));
 		Rows.Add(Small(TEXT("Dispatch takes the reply on your signed closing sheet. You can revise it until relief arrives.")));
 		const auto Reply=[Weak](ES47CountyReply Choice) {
@@ -1642,7 +1642,7 @@ void FS47MidnightShift::OpenRelief()
 	if(Night==13 && CountyReply!=ES47CountyReply::Unanswered)
 	{
 		const bool Pickup=CountyReply==ES47CountyReply::Pickup;
-		M->UI->Open(Shell(M->UI,TEXT("CALICHE COUNTY  /  SERVICE ENTRANCE"),Col({
+		M->UI->Open(Shell(M->UI,TEXT("SOCORRO COUNTY  /  SERVICE ENTRANCE"),Col({
 			Text(Pickup ? TEXT("The deputy shows a transport order. The brass shield reads C-613. \"Elena asked for a ride home. Which gate is she waiting at?\"")
 				: TEXT("The woman keeps to the shadow of the shutter. \"Elena Mora. That's my name on this copy. I saw my own truck pass the scales while I was still driving it.\" She offers her yellow route carbon.")),
 			Button(Pickup ? TEXT("Hand over the pickup directions") : TEXT("Take Elena's route carbon"),[Weak] {

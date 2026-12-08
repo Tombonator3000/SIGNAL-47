@@ -6389,7 +6389,8 @@ FString FS47MidnightStation::Prompt() const
 	const FString Washroom=S.Backrooms.DoorPrompt();
 	if(!Washroom.IsEmpty()) return Washroom;
 	const int32 Fixture=WashFixtureAt(S.M->Player->EyeUE(),S.M->Player->ForwardUE());
-	if(S.Hand==EHand::Mop && S.Gore.MopWaterDirty() && !S.Faces(IncidentMop) && (Fixture>=2 || S.Faces(JanitorSink))) return TEXT("Change the mop water"); // PLAY-1208: the janitor's or a washroom sink
+	// PLAY-1208: the janitor's or a washroom sink (fixtures 2 and 3; the staff room's notes read through the same hook from SpotBase up)
+	if(S.Hand==EHand::Mop && S.Gore.MopWaterDirty() && !S.Faces(IncidentMop) && ((Fixture>=2 && Fixture<4) || S.Faces(JanitorSink))) return TEXT("Change the mop water");
 	if(Fixture!=INDEX_NONE) return WashFixturePrompt(Fixture);
 	if(S.AtFirstAid())
 	{
@@ -6485,9 +6486,9 @@ bool FS47MidnightStation::Use()
 		return true;
 	}
 	const int32 Fixture=WashFixtureAt(S.M->Player->EyeUE(),S.M->Player->ForwardUE());
-	if(S.Hand==EHand::Mop && S.Gore.MopWaterDirty() && !S.Faces(IncidentMop) && (Fixture>=2 || S.Faces(JanitorSink))) // PLAY-1208 (s47.caliche.MopWater)
+	if(S.Hand==EHand::Mop && S.Gore.MopWaterDirty() && !S.Faces(IncidentMop) && ((Fixture>=2 && Fixture<4) || S.Faces(JanitorSink))) // PLAY-1208 (s47.caliche.MopWater)
 	{
-		if(Fixture>=2) S.Backrooms.RunFixture(Fixture);
+		if(Fixture>=2 && Fixture<4) S.Backrooms.RunFixture(Fixture);
 		else if(S.M->Audio) S.M->Audio->PourThree(JanitorSink.Aim);
 		S.Gore.FreshWater(); S.TintMop(false);
 		S.Say(TEXT("Fresh water. The mop is clean."));
@@ -7159,7 +7160,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	if(S.On && S.Caught && Dt>0) S.Turn.Step(Dt); // S1 TrueForm (D319): the moment finishes (light, view) with the clerk down
 	if(!S.On || Dt<=0 || !IsValid(S.M) || !S.M->Player || S.Caught) return;
 	S.Backrooms.SetLatchAllowed(S.HideActive()); // s47.caliche.HideRooms: the washroom latch (cleared with the switch off or a partner on)
-	S.StaffRoom.Step(S.HideActive()); // STAFF ROOM: out of the end locker when the hide rooms go off or the clerk walks out
+	S.StaffRoom.Step(S.HideActive(),Dt); // STAFF ROOM: out of the end locker when the hide rooms go off or the clerk walks out
 	S.StepExtraClerk(Dt);
 	S.StepDouble(Dt); S.StepBin(Dt);
 	S.StepCopyWatchers(Dt);
@@ -8227,6 +8228,8 @@ void FS47MidnightStation::ProbeGoreForTest()
 	static EProbe Phase=EProbe::Shots;
 	static double Since=FPlatformTime::Seconds();
 	static int32 WalkStep=0, CarryStep=0, BodiesBefore=0, WaterStep=0, WaterPatch=0;
+	static bool bWaterAtPatch=false;
+	static double WaterUsedAt=-1e9;
 	static FString WaterSaid;
 	static FString MopPass;
 	const double Now=FPlatformTime::Seconds();
@@ -8267,7 +8270,7 @@ void FS47MidnightStation::ProbeGoreForTest()
 			FVector2D Smell;
 			if(!S.Gore.Scent(DoorOutside,Smell) && !S.Gore.Scent(AtTill,Smell)) { Fail(TEXT("The trail cannot be followed")); return; }
 			// PLAY-1208 (s47.caliche.MopWater, gore-carry): three patches mopped for real first
-			Phase=FS47MidnightGore::MopWaterOn() ? EProbe::Water : EProbe::Mop; Since=Now; WaterStep=0; WaterPatch=0;
+			Phase=FS47MidnightGore::MopWaterOn() ? EProbe::Water : EProbe::Mop; Since=Now; WaterStep=0; WaterPatch=0; bWaterAtPatch=false; WaterUsedAt=-1e9;
 			break;
 		}
 		case EProbe::Water:
@@ -8282,6 +8285,10 @@ void FS47MidnightStation::ProbeGoreForTest()
 				P->Yaw=FMath::Atan2(-D.X,-D.Y); P->Pitch=FMath::Atan2(Target.Y-Eye.Y,FMath::Max(D.Size(),.01));
 			};
 			S.TrackerRecovery=FMath::Max(S.TrackerRecovery,20.); // the tracker stands back while the mop works
+			// a player's next press: not inside the use gate's window after the last one (s47.input.UseDebounce)
+			const bool bPressReady=Now-WaterUsedAt>=S47Keys::UseDebounce()+.06;
+			const auto Said=[&]() { return FString::Printf(TEXT("prompt '%s', gore '%s', hand %d, threats %d, caught %d, at %.2f %.2f yaw %.2f pitch %.2f"),
+				*Prompt(),*S.Gore.MopPrompt(XZ(P->Pos)),int32(S.Hand),S.Threats,int32(S.Caught),P->Pos.X,P->Pos.Z,P->Yaw,P->Pitch); };
 			if(WaterStep==0)
 			{
 				const FVector Eye(P->Pos.X,P->FloorY+P->Eye,P->Pos.Z);
@@ -8292,7 +8299,7 @@ void FS47MidnightStation::ProbeGoreForTest()
 			{
 				if(Prompt()!=TEXT("Take the mop")) { if(Now-Since>3.) Fail(FString::Printf(TEXT("No mop on the hook: '%s'"),*Prompt())); return; }
 				if(!Use() || S.Hand!=EHand::Mop) { Fail(TEXT("The mop did not come off the hook")); return; }
-				WaterStep=2; Since=Now; return;
+				WaterStep=2; bWaterAtPatch=false; WaterUsedAt=Now; Since=Now; return;
 			}
 			if(WaterStep==2)
 			{
@@ -8303,19 +8310,34 @@ void FS47MidnightStation::ProbeGoreForTest()
 					WaterSaid=S.Gore.MopPrompt(AtTill); // the patches by the till are still there
 					P->Place(JanitorSink.Stand.X,JanitorSink.Stand.Z,0.); AimAt(JanitorSink.Aim); WaterStep=3; Since=Now; return;
 				}
+				// d320 run 1 failed here: put down at the stand facing yaw 0 (Place's), a frame after the mop came off the hook, the route
+				// read the gore's own prompt and pressed. Now as a player: stood at the stand looking down at the blood half a metre toward
+				// the shelf, the press only once the prompt shown is the mop's and the use gate would take it.
 				const FMark& Spot=SectionMarks[WaterPatch];
-				P->Place(Spot.Stand.X,Spot.Stand.Z,0.);
-				if(!S.Gore.MopPrompt(XZ(P->Pos)).StartsWith(TEXT("Mop the blood"))) { Fail(FString::Printf(TEXT("No blood to mop at %s"),FState::SectionLabel(WaterPatch))); return; }
-				if(!Use() || !S.Gore.MoppingForTest()) { Fail(FString::Printf(TEXT("Mopping did not start at %s"),FState::SectionLabel(WaterPatch))); return; }
-				++WaterPatch; Since=Now; return;
+				if(!bWaterAtPatch)
+				{
+					P->Place(Spot.Stand.X,Spot.Stand.Z,0.);
+					const FVector2D Toward=(XZ(Spot.Aim)-XZ(Spot.Stand)).GetSafeNormal();
+					AimAt(FVector(Spot.Stand.X+Toward.X*.5,ShopFloor,Spot.Stand.Z+Toward.Y*.5));
+					bWaterAtPatch=true; Since=Now; return;
+				}
+				if(!Prompt().StartsWith(TEXT("Mop the blood")) || !bPressReady)
+				{
+					if(Now-Since>3.) Fail(FString::Printf(TEXT("No mop prompt at %s: %s"),FState::SectionLabel(WaterPatch),*Said()));
+					return;
+				}
+				const FString Before=Said();
+				if(!Use() || !S.Gore.MoppingForTest()) { Fail(FString::Printf(TEXT("Mopping did not start at %s with the mop prompt shown: before %s; after %s"),FState::SectionLabel(WaterPatch),*Before,*Said())); return; }
+				UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: gore route mop water: mopping at %s (%s)"),FState::SectionLabel(WaterPatch),*Before);
+				++WaterPatch; bWaterAtPatch=false; WaterUsedAt=Now; Since=Now; return;
 			}
 			if(WaterStep==3)
 			{
-				if(Prompt()!=TEXT("Change the mop water")) { if(Now-Since>3.) Fail(FString::Printf(TEXT("No water change at the janitor's sink: '%s'"),*Prompt())); return; }
+				if(Prompt()!=TEXT("Change the mop water") || !bPressReady) { if(Now-Since>3.) Fail(FString::Printf(TEXT("No water change at the janitor's sink: %s"),*Said())); return; }
 				if(!Use() || S.Gore.MopWaterDirty() || S.Gore.PatchesOnWaterForTest()!=0) { Fail(TEXT("The water stayed dirty at the janitor's sink")); return; }
-				P->Place(IncidentMop.Stand.X,IncidentMop.Stand.Z,0.); AimAt(IncidentMop.Aim); WaterStep=4; Since=Now; return;
+				P->Place(IncidentMop.Stand.X,IncidentMop.Stand.Z,0.); AimAt(IncidentMop.Aim); WaterStep=4; WaterUsedAt=Now; Since=Now; return;
 			}
-			if(Prompt()!=TEXT("Hang up the mop")) { if(Now-Since>3.) Fail(FString::Printf(TEXT("No hook for the mop: '%s'"),*Prompt())); return; }
+			if(Prompt()!=TEXT("Hang up the mop") || !bPressReady) { if(Now-Since>3.) Fail(FString::Printf(TEXT("No hook for the mop: %s"),*Said())); return; }
 			if(!Use() || S.Hand!=EHand::Empty) { Fail(TEXT("The mop did not go back on its hook")); return; }
 			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: gore route mop water: 3 patches mopped, prompt '%s', changed at the janitor's sink, clean"),*WaterSaid);
 			if(!WaterSaid.Contains(TEXT("dirty water"))) { Fail(FString::Printf(TEXT("The dirty water did not show in the prompt: '%s'"),*WaterSaid)); return; }
@@ -8437,7 +8459,7 @@ void FS47MidnightStation::ProbeDeathAnimForTest()
 		if(Aim(XZ(SidearmMark.Stand),SidearmMark.Aim) && SidearmInReach() && Clerk->OnUse)
 		{
 			Clerk->OnUse(TEXT("midnight:station"));
-			if(!Armed()) { End(false,TEXT("could not take up the station pistol")); return; }
+			if(!Armed()) { End(false,FString::Printf(TEXT("could not take up the station pistol at stage Arm (prompt '%s', hand %d, carrying a body %d)"),S.M->Midnight ? *S.M->Midnight->Prompt() : TEXT(""),int32(S.Hand),int32(S.Gore.CarryingBody()))); return; }
 			Stage=EProbe::Shoot;
 		}
 		break;
