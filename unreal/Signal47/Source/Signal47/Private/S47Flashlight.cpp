@@ -43,6 +43,8 @@ namespace
 		TEXT("NIGHT1-VISIBLE-20261204: 1 (default) at about an hour of light left the beam stutters plainly for about 3 s (cut out, back, cut out), and again every 40 lit seconds or so until it is empty. ")
 		TEXT("0 as before: one 0.9 s sputter of three short dips. Read live."));
 	TAutoConsoleVariable<int32> CvFlashProfile(TEXT("s47.flash.Profile"), 1, TEXT("Flashlight: 1 the reflector's profile (core, ring, spill), 0 the even cone with a soft edge."));
+	TAutoConsoleVariable<int32> CvUvFlashlight(TEXT("s47.caliche.UvFlashlight"), 1,
+		TEXT("D325: 1 allows toggling a 365 nm UV filter cap on the flashlight (U in Night Shift, synced with fuel card UV check); 0 disables the UV cap."));
 	// ATMOS-20261119 (CinematicFog/OPPSKRIFT.md): the beam in the haze, 0, .4 or .8 (as before); the surface light is not touched. If it
 	// streaks as the player turns (the volumetric fog's temporal reprojection), compare .4 and 0.
 	TAutoConsoleVariable<float> CvFlashScatter(TEXT("s47.flash.Scatter"), .8f, TEXT("Flashlight: volumetric scattering of the beam (0, .4, .8). .8: as before."));
@@ -253,6 +255,23 @@ bool FS47Flashlight::Toggle()
 	return true;
 }
 
+bool FS47Flashlight::UvFilterEnabled() { return CvUvFlashlight.GetValueOnAnyThread() != 0; }
+
+void FS47Flashlight::NextUvState(bool bHaveLamp, bool bEnabled, bool& bInOutOn, bool& bInOutFilter)
+{
+	if (!bHaveLamp || !bEnabled) return;
+	bInOutFilter = !bInOutFilter;
+	if (bInOutFilter && !bInOutOn) bInOutOn = true;
+}
+
+bool FS47Flashlight::ToggleUvFilter()
+{
+	if (!bHave || !UvFilterEnabled()) return false;
+	if (SwapT > 0) CancelSwap();
+	NextUvState(bHave, UvFilterEnabled(), bOn, bUvFilter);
+	return true;
+}
+
 void FS47Flashlight::Flicker(double K, const FString& From)
 {
 	Flicks.Add(From, FMath::Clamp(K, 0.0, 1.0));
@@ -459,12 +478,14 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 	// (three keeps the light at intensity 0 so no shader is rebuilt; Unreal's is simply not drawn while off)
 	if (L->IsVisible() != (ThreeIntensity > 0)) L->SetVisibility(ThreeIntensity > 0);
 	// N1110: a weak cell turns the beam warmer and amber (a steady colour change; interference flicker leaves the colour alone)
+	// D325 UV lens filter: 365 nm violet beam when UV cap is snapped over the lens.
+	const bool bUv = bUvFilter && UvFilterEnabled();
 	const double Warm = bDrains ? WarmShare(Battery) : 0.0;
 	const uint32 Hex = !FlashlightOn() ? HexToday : Grade >= 1 ? HexSixVolt : HexTwoCell; // FLASHLIGHT-20261124
-	if (Warm != WarmNow || Hex != BaseHex)
+	if (Warm != WarmNow || Hex != BaseHex || bUv != bUvColor)
 	{
-		WarmNow = Warm; BaseHex = Hex;
-		L->SetLightColor(FMath::Lerp(S47Three::Hex(Hex), S47Three::Hex(0xff9a4a), float(Warm)));
+		WarmNow = Warm; BaseHex = Hex; bUvColor = bUv;
+		L->SetLightColor(bUv ? FLinearColor(0.42f, 0.16f, 1.0f) : FMath::Lerp(S47Three::Hex(Hex), S47Three::Hex(0xff9a4a), float(Warm)));
 	}
 	// held a little right of and below the eyes, pointing 10 m out where they look. VISIBLE-GEAR-20261114: in Freeform it is held in the
 	// lower left of the picture (S47HeldView) and drawn there while lit, the beam from its lens
@@ -514,7 +535,8 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 	if (ThreeIntensity > 0) ApplyBeam();
 	float BeamCd = 0, BeamM = 0, BeamDeg = 0;
 	BeamFor(FlashlightOn(), Grade, BeamCd, BeamM, BeamDeg); // FLASHLIGHT-20261124 (the switch off: s47.flash.Cd as before)
-	L->SetIntensity(ThreeIntensity > 0 ? float(BeamCd * Level * K * NativeNearGain) : 0.f);
+	const float UvGain = (bUvFilter && UvFilterEnabled()) ? 0.68f : 1.0f;
+	L->SetIntensity(ThreeIntensity > 0 ? float(BeamCd * UvGain * Level * K * NativeNearGain) : 0.f);
 	if (bLogNear)
 	{
 		const double Now = FPlatformTime::Seconds();
@@ -864,5 +886,18 @@ bool FS47Flashlight::SelfTest(TArray<FString>& Lines)
 	for (int32 I = 0; I < 30; ++I) At30 = FilterGain(At30, Close, 1.0 / 30);
 	for (int32 I = 0; I < 60; ++I) At60 = FilterGain(At60, Close, 1.0 / 60);
 	Check(FMath::IsNearlyEqual(At30, At60, .00001) && FMath::IsNearlyEqual(At60, Close, .00001), TEXT("near filtering converges equally at 30 and 60 fps"));
+	{
+		bool OnState = false, UvState = false;
+		NextUvState(false, true, OnState, UvState);
+		const bool bNoLampRejected = !OnState && !UvState;
+		NextUvState(true, false, OnState, UvState);
+		const bool bSwitchOffRejected = !OnState && !UvState;
+		NextUvState(true, true, OnState, UvState);
+		const bool bSnappedOn = OnState && UvState;
+		NextUvState(true, true, OnState, UvState);
+		const bool bFlippedOff = OnState && !UvState;
+		Check(bNoLampRejected && bSwitchOffRejected && bSnappedOn && bFlippedOff,
+			TEXT("D325 UV filter: snapping UV on lights an unlit lamp, flipping UV off leaves normal beam lit, disabled switch/missing lamp stays unchanged"));
+	}
 	return bOk;
 }

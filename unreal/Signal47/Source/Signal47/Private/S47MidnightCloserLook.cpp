@@ -10,6 +10,8 @@ namespace
 {
 	TAutoConsoleVariable<int32> CVarCalicheCloserLook(TEXT("s47.caliche.CloserLook"),1,
 		TEXT("Night Shift: hold right mouse (LT) for the closer look; through it the roadside eyes count from 60 m (1). 0: d316, no zoom in Night Shift."));
+	TAutoConsoleVariable<int32> CVarCalicheLiveCounter(TEXT("s47.caliche.LiveCounter"),1,
+		TEXT("Night Shift: 1 keeps non-freezing subtle counter focus zoom responsive while standing at the till; 0 as before."));
 	bool bHintTaken=false;
 	// Set when Step narrowed the eye; Reset only restores what this code changed.
 	bool bTouched=false;
@@ -47,7 +49,8 @@ void S47MidnightCloserLook::Step(US47Main* Main,double Dt,bool bAllowed)
 #endif
 	if(const APlayerController* PC=Cast<APlayerController>(P->GetController())) bHeld|=P->IsActive() && S47Keys::Down(PC,TEXT("zoom"));
 	const double Was=Main->ZoomK;
-	Main->ZoomK=NextK(Was,bHeld && bAllowed,Dt);
+	const double RateScale=CVarCalicheLiveCounter.GetValueOnGameThread()!=0 ? 1.15 : 1.0;
+	Main->ZoomK=NextK(Was,bHeld && bAllowed,Dt*RateScale);
 	// Touch the eye only while the lens moves, as LookStep does, so a shift without the key keeps the settings' field.
 	if(Main->ZoomK<=0. && Was<=0.) return;
 	P->Fov=float((Main->Flow ? Main->Flow->BaseFov : 70.f)*(1.-Narrow*Main->ZoomK));

@@ -23,11 +23,18 @@ public:
 	/** Taken off the truck's seat (saved with the case). */
 	bool bHave = false;
 	bool bOn = false;
+	/** D325 UV lens filter (s47.caliche.UvFlashlight): flips a 365 nm band-pass cap over the reflector lens. */
+	bool bUvFilter = false;
 	/** N-33: after the lamp was used in the sleep, the SARO charger charges it even lit, until it is first switched off. */
 	bool bChargeLit = false;
 
 	/** F (and on a phone the Light button). False when there is none yet. */
 	bool Toggle();
+	static bool UvFilterEnabled();
+	bool ToggleUvFilter();
+	void SetUvFilter(bool bEnable) { bUvFilter = bHave && UvFilterEnabled() && bEnable; }
+	bool IsUvLit() const { return bOn && bUvFilter && UvFilterEnabled() && ThreeIntensity > 0.; }
+	static void NextUvState(bool bHaveLamp, bool bEnabled, bool& bInOutOn, bool& bInOutFilter);
 	/** How much it flickers, 0 to 1, near the strange events. Each event says so for itself (From: the
 	 *  sounds out in the dark and the silence, a figure at the edge of the view, the town's events,
 	 *  the time away, the curve's sign), and the strongest of them counts. */
@@ -170,6 +177,7 @@ private:
 	TMap<FString, double> Flicks, Sags;
 	double SagK = 0;
 	double Battery = 1, CellDark = 0, SputterT = 0, WarmNow = -1;
+	bool bUvColor = false;
 	double WarnFlickT = 0, WarnAgainT = WarnAgainSeconds;   // NIGHT1-VISIBLE-20261204: the warning stutter's time left, and lit time to the next one
 	int32 Cuts = 0;
 	double SwapT = 0;

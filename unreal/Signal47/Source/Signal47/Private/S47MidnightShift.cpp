@@ -24,6 +24,8 @@
 #include "S47Json.h"
 #include "S47Kit.h"
 #include "S47Main.h"
+#include "S47Night.h"
+#include "S47Flashlight.h"
 #include "S47MidnightCounter.h"
 #include "S47MidnightReview.h"
 #include "S47MidnightStation.h"
@@ -546,6 +548,13 @@ void FS47MidnightShift::BeginNight()
 	Poster->Start(Poster->Signed);
 	Pests->Start(Night,Seed);
 	FuelCard->Clear();
+	if (M && M->Night && M->Night->Flashlight)
+	{
+		M->Night->Flashlight->bHave = true;
+		M->Night->Flashlight->bDrains = false;
+		M->Night->Flashlight->bOn = false;
+		M->Night->Flashlight->bUvFilter = false;
+	}
 	if (bOwnAlarm) Station->FitForecourtAlarm();
 	SetStage(EStage::Timecard, 22 * 60);
 	if(M->CountyLink) M->CountyLink->BeginShift();
@@ -725,6 +734,8 @@ bool FS47MidnightShift::ScanPresentedCard(bool* bFirstRead)
 void FS47MidnightShift::OpenCardReader(bool LampOn)
 {
 	if (!Station->AtCounter() || !Counter->Choose(ES47MidnightAction::ReadID)) return;
+	if (!LampOn && Night >= 9 && !Counter->PaperPermit() && M && M->Night && M->Night->Flashlight && M->Night->Flashlight->IsUvLit())
+		LampOn = true;
 	using namespace S47Kit;
 	const TWeakPtr<FS47MidnightShift> Weak = AsShared();
 	const FLinearColor Ink = LampOn ? S47Game::C(0xe6e8ff) : S47Game::Ink();
@@ -829,9 +840,18 @@ void FS47MidnightShift::NextVisit()
 	if (Night>=2) Counter->VisitGroceryDisplay(StoreReview());
 	bViewedRecord = false;
 	TerminalQuery.Reset(); TerminalAccount = INDEX_NONE; bSearchResults = false;
+	const FString BaseGreeting = Counter->Greeting();
 	SpokenLine = Counter->CustomerName() + TEXT("   ") + (Night == 1 && Counter->Completed() == 0
 		? FString(TEXT("First shift? I left my fuel card on the black reader by your till. Slide it through."))
-		: Counter->Greeting());
+		: BaseGreeting);
+	if (Night >= 2 && !Counter->DinerVisitor() && BaseGreeting != S47MidnightLocals40::RememberLine())
+	{
+		const FS47MidnightReview ReviewNow = StoreReview();
+		if (ReviewNow.bBlood && Counter->Completed() % 2 == 0)
+			SpokenLine = Counter->CustomerName() + TEXT("   Either the tile by the register got painted tonight, or you had a lively shift.");
+		else if (ReviewNow.Units() <= 3 && Counter->Completed() % 2 == 1)
+			SpokenLine = Counter->CustomerName() + TEXT("   Shelves look picked cleaner than a jackrabbit behind the radio tower.");
+	}
 	Station->GoreNextVisitor(Counter->CurrentIsCopy()); // S2 GORE: a copy walks through blood, a local stops at the door
 	Station->TrafficVisit(Counter->Appearance(), Counter->CurrentIsCopy(), Seed, Night, Counter->Completed(), PumpNumber); // S4 TRAFFIC
 	Station->Arrive(Counter->ObservedAppearance(), Counter->ObservedTagIndex(), Counter->MapPacket(), Counter->ShelfRequest());
@@ -2130,6 +2150,7 @@ void FS47MidnightShift::Step(double Dt)
 		|| (Stage == EStage::Prepare && !Station->OddHoldsHunt())) // S3 Odd: the hunt's warning holds while the singer is here
 	{
 		Remaining -= Dt;
+		if (Stage == EStage::Prepare && Remaining > 0.) Station->StepPrepareTension(Remaining);
 		if (Remaining <= 0.)
 		{
 			if (Stage == EStage::BetweenVisits) NextVisit(); else BeginHunt();
@@ -2308,6 +2329,17 @@ bool FS47MidnightShift::Reload()
 	return Stage != EStage::Off && Stage != EStage::Report && !M->UI->Modal() && Station->StartReload();
 }
 
+bool FS47MidnightShift::ToggleUvFilter()
+{
+	if (bCountyFloor || Station->CrewUnable(0) || Station->WasCaught()) return false;
+	if (Stage == EStage::Off || Stage == EStage::Report || M->UI->Modal()) return false;
+	if (!M || !M->Night || !M->Night->Flashlight || !FS47Flashlight::UvFilterEnabled()) return false;
+	if (!M->Night->Flashlight->ToggleUvFilter()) return false;
+	if (M->Audio) M->Audio->Sfx(TEXT("click"), FS47Sound{.Gain=.55f});
+	M->UI->Toast(M->Night->Flashlight->bUvFilter ? TEXT("UV filter snapped over the lens (365 nm).") : TEXT("UV filter flipped off."), 2.2f);
+	return true;
+}
+
 bool FS47MidnightShift::Fire()
 {
 	if(bCountyFloor || Station->CrewUnable(0) || Station->WasCaught()) return false; // TAKE-FX
@@ -2456,6 +2488,12 @@ void FS47MidnightShift::Stop()
 	if(M->CountyLink) M->CountyLink->Stop();
 	EndConversation();
 	Station->Stop();
+	if (M && M->Night && M->Night->Flashlight)
+	{
+		M->Night->Flashlight->bHave = false;
+		M->Night->Flashlight->bOn = false;
+		M->Night->Flashlight->bUvFilter = false;
+	}
 	S47MidnightCloserLook::Reset(M); // s47.caliche.CloserLook: no narrow view carried out of the shift
 	if (M->UI)
 	{

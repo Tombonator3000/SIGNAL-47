@@ -44,6 +44,7 @@ public:
 	bool Fire();
 	bool Reload();
 	bool SelectBelt(bool bDraw);
+	bool ToggleUvFilter();
 	FString Prompt(UPrimitiveComponent** Target=nullptr) const;
 	FString UpdateFocus();
 	void ClearFocus();

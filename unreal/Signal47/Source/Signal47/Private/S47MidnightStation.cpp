@@ -43,6 +43,9 @@
 #include "S47MidnightIsland.h" // PLAY-1208
 #include "S47MidnightFocus.h"
 #include "S47Props.h"
+#include "S47CalicheFx.h"
+#include "S47Night.h"
+#include "S47Flashlight.h"
 #include "S47CalicheLift.h"
 #include "S47MidnightDressing.h" // MODELS5: the mop's swap
 #include "S47Obj.h"
@@ -102,6 +105,8 @@ namespace
 	// were put at the figure's feet plus 1.58 m, but a rigged body's idle stands its head off that point (and a short one lower).
 	TAutoConsoleVariable<int32> CVarCalicheEyesOnHead(TEXT("s47.caliche.EyesOnHead"),1,
 		TEXT("Night Shift, Tom 8 Dec: 1 the two red eyes on a rigged figure (G-01's served copy by the refuse hopper) sit on its head bone, in front of the face, the size of eyes; 0: d319, 1.58 m over its feet, 15 cm apart."));
+	TAutoConsoleVariable<int32> CVarCalicheHuntTension(TEXT("s47.caliche.HuntTension"),1,
+		TEXT("Night Shift D325: 1 adds Prepare->Hunt arc flicker, outage breaker-reset dread thump, and hunter gunshot agitation (8 s); 0 as before."));
 	TAutoConsoleVariable<int32> CVarCalicheSounds(TEXT("s47.caliche.Sounds"),1,
 		TEXT("1 the station's own made sounds (Scripts/make-caliche-sounds.py, staged in Audio/Raw/night): the door chime rings as a customer or a copy crosses the front door ")
 		TEXT("(ding-dong in, one soft note out; never the hunter or the clerk), the driveway hose bell rings once per axle as the fleet car rolls in, the car idles, ")
@@ -1341,7 +1346,58 @@ struct FS47MidnightStation::FState
 	bool GazeSensitive=false, GazeHeld=false, GazeHintGiven=false;
 	TWeakObjectPtr<UStaticMeshComponent> BreakerBox;
 	bool CircuitOut=false;
-	double CallCooldown=0., ListenForBell=0., GazeSoundIn=0.;
+	double CallCooldown=0., ListenForBell=0., GazeSoundIn=0., AgitatedTime=0.;
+	int32 PrepareCue=0;
+	struct FUvClue { TWeakObjectPtr<UStaticMeshComponent> Mesh; FVector Aim=FVector::ZeroVector; };
+	TArray<FUvClue> UvClues;
+	void InstallUvClues()
+	{
+		if(!IsValid(M) || !M->Web) return;
+		auto* Base=Asset<UMaterialInterface>(TEXT("/Game/Web/Base/M_Web_Lit_Opaque"));
+		auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+		if(!Base || !Cube) return;
+		auto* Phosphor=UMaterialInstanceDynamic::Create(Base,M->Web);
+		Phosphor->SetVectorParameterValue(TEXT("Color"),FLinearColor(.06f,.22f,.32f));
+		Phosphor->SetVectorParameterValue(TEXT("Emissive"),FLinearColor(.28f,.88f,1.f));
+		Phosphor->SetScalarParameterValue(TEXT("EmissivePower"),3.8f);
+		struct FMarkSpec { FVector At; FVector Extent; FRotator Rot; };
+		const FMarkSpec Specs[]={
+			// Three 1986 SARO/Caliche phosphor clues revealed only under a 365 nm UV filter beam:
+			{{Breaker.Aim.X-.14,Breaker.Aim.Y-.28,Breaker.Aim.Z+.10},{2.,16.,22.},FRotator::ZeroRotator},
+			{{7973.85,ShopFloor+1.26,2075.10},{22.,14.,2.},FRotator(0.,0.,-14.)},
+			{AtBin(.48,.72,-.22),{2.,12.,16.},FRotator(0.,-90.,8.)},
+		};
+		for(const FMarkSpec& Spec:Specs)
+		{
+			auto* C=Component<UStaticMeshComponent>(M->Web);
+			C->SetStaticMesh(Cube); C->SetMaterial(0,Phosphor);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCastShadow(false); C->bAffectDynamicIndirectLighting=false;
+			C->SetWorldLocationAndRotation(S47Three::ToUE(Spec.At),Spec.Rot);
+			C->SetWorldScale3D(Spec.Extent*.01);
+			C->SetVisibility(false);
+			UvClues.Add({C,Spec.At});
+		}
+	}
+	void StepUvClues()
+	{
+		const bool bUv=IsValid(M) && M->Night && M->Night->Flashlight && M->Night->Flashlight->IsUvLit();
+		const FVector Eye=bUv && IsValid(M->Player) ? M->Player->EyeUE() : FVector::ZeroVector;
+		const FVector Forward=bUv && IsValid(M->Player) ? M->Player->ForwardUE() : FVector::ForwardVector;
+		for(const FUvClue& Clue:UvClues)
+		{
+			UStaticMeshComponent* C=Clue.Mesh.Get();
+			if(!C) continue;
+			bool bShow=false;
+			if(bUv)
+			{
+				const FVector Delta=S47Three::ToUE(Clue.Aim)-Eye;
+				const double DistSq=Delta.SizeSquared();
+				bShow=DistSq<=FMath::Square(420.) && DistSq>1. && FVector::DotProduct(Delta.GetSafeNormal(),Forward)>.86;
+			}
+			if(C->GetVisibleFlag()!=bShow) C->SetVisibility(bShow);
+		}
+	}
 	mutable double LastSpillTrace=-100.;
 	FS47MidnightPaper WashroomRolls;
 	EHand Hand=EHand::Empty;
@@ -4710,6 +4766,8 @@ struct FS47MidnightStation::FState
 		ClearGroceryBoxes();
 		LooseBoxes.Reset();
 		for(auto Part:{SupplyPickup,SupplyCrate,SupplyPaper,UniformBadge,PortableSensor}) if(Part.IsValid()) Part->DestroyComponent();
+		for(const auto& Clue:UvClues) if(Clue.Mesh.IsValid()) Clue.Mesh->DestroyComponent();
+		UvClues.Reset();
 		if(BadgeNumber.IsValid()) BadgeNumber->DestroyComponent();
 		SetCircuit(true,false);
 		WashroomRolls.Stop();
@@ -4857,6 +4915,7 @@ void FS47MidnightStation::Start()
 		D->SetWorldLocationAndRotation(S47Three::ToUE(S.Aim(Marks[3])),FRotator(-90,22,0));
 		S.Stain=D;
 	}
+	S.InstallUvClues();
 }
 // ONE-STATION-20261208 (s47.look.OneStation.Fixtures, S47OneStation.h): the station's fixed things as Start builds them, static, for every
 // mode but the Night Shift's own night: the locker bank, the shop's air intake, the pistol tray (no pistol), the card reader, the till's pad
@@ -6016,8 +6075,14 @@ bool FS47MidnightStation::FireSidearm()
 		{
 			S.Gore.FigureHit(S.Alien.At,S.M->Player->GroundAt(S.Alien.At.X,S.Alien.At.Y,ShopFloor),1.45,FVector(From.X,S.M->Player->FloorY+S.M->Player->Eye,From.Y)); // S2 GORE
 			S.ShotStun=1.5;
+			if(CVarCalicheHuntTension.GetValueOnGameThread()!=0) S.AgitatedTime=8.;
 			S.Say(FString::Printf(TEXT("It recoils, then turns toward the report. %d rounds left."),S.Cartridges));
 			return false;
+		}
+		if(CVarCalicheHuntTension.GetValueOnGameThread()!=0)
+		{
+			S.AgitatedTime=8.;
+			if(S.M->Audio) S.M->Audio->Sfx(TEXT("metalTap"),FS47Sound{.Gain=.52f,.Rate=.55f,.At=FVector(S.Alien.At.X,ShopFloor+1.4,S.Alien.At.Y)});
 		}
 		S.Say(FString::Printf(TEXT("The report drew its attention. %d rounds left."),S.Cartridges));
 	}
@@ -6504,6 +6569,20 @@ void FS47MidnightStation::TripShopCircuit()
 	if(S.M->Audio) S.M->Audio->Sfx(TEXT("switch"), FS47Sound{.Gain=.72f,.Rate=.58f,.At=Breaker.Aim});
 	S.Say(TEXT("The power is out. Follow the red emergency lights past the shelves into the service bay."));
 	UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche shift: shop circuit tripped; fluorescent fittings remain visible"));
+}
+void FS47MidnightStation::StepPrepareTension(double Remaining)
+{
+	if(!State || !State->On || CVarCalicheHuntTension.GetValueOnGameThread()==0) return;
+	if(Remaining<=20. && State->PrepareCue<1)
+	{
+		State->PrepareCue=1;
+		if(State->M->Audio) State->M->Audio->Sfx(TEXT("switch"),FS47Sound{.Gain=.32f,.Rate=.55f,.At=Breaker.Aim});
+	}
+	if(Remaining<=6. && State->PrepareCue<2)
+	{
+		State->PrepareCue=2;
+		FS47CalicheFx::TriggerPowerArc(State->M,S47Three::ToUE(7981.11,8.20,2070.31));
+	}
 }
 UStaticMeshComponent* FS47MidnightStation::CountyMonitor() const { return State->Terminal.Get(); }
 
@@ -7002,7 +7081,13 @@ bool FS47MidnightStation::Use()
 		S.BreakerReset=true;
 		if(S.Double==FState::EDouble::Armed) { S.Double=FState::EDouble::Waiting; S.DoubleClock=1.; }
 		if(S.M->Audio) S.M->Audio->Sfx(TEXT("switch"),FS47Sound{.Gain=.8f,.At=Breaker.Aim});
-		S.Say(TEXT("The relay catches. The shop tubes light up and the county terminal is back."));
+		FString Line=TEXT("The relay catches. The shop tubes light up and the county terminal is back.");
+		if(CVarCalicheHuntTension.GetValueOnGameThread()!=0 && BreakerDue(S.RosterNight))
+		{
+			if(S.M->Audio) S.M->Audio->Sfx(TEXT("metalTap"),FS47Sound{.Gain=.55f,.Rate=.52f,.At=FVector(BayOutside.X,ShopFloor+.35,BayOutside.Y),.When=.85f});
+			if(S.RosterNight>=7) Line+=TEXT(" Something shifts past the bay apron as the tubes catch.");
+		}
+		S.Say(Line);
 		UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche shift: shop circuit reset in the service bay"));
 		return true;
 	}
@@ -7268,6 +7353,9 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	S.HuntTime=Escaped>0 ? 26+FMath::Min(S.Threats-1,4)*6 : 18;
 	if(bFinale) S.HuntTime=30+FMath::Min(S.Threats-1,3)*6;
 	S.HasLast=false; S.Repath=0; S.Lost=0; S.PreviousPlayer=XZ(S.M->Player->Pos);
+	S.AgitatedTime=0.; S.PrepareCue=0;
+	if(CVarCalicheHuntTension.GetValueOnGameThread()!=0)
+		FS47CalicheFx::TriggerPowerArc(S.M,S47Three::ToUE(Breaker.Aim));
 	S.Footsteps={}; S.HeardRest=0.;
 	S.ClearHide(true); if(S.HideActive()) S.LogHideReach(); // s47.caliche.HideRooms: a fresh round of the rooms each hunt
 	S.Search=DoorOutside; S.HuntGoal=DoorOutside;
@@ -7592,6 +7680,8 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	if(S.On && Dt>0) S.TakeFx.Step(Dt); // TAKE-FX: before the caught return, so a taking runs to its white with the clerk down
 	if(S.On) S.TakeFreeze(S.Caught && !S.Crew.Active && S.TakeFx.HoldsReport()); // TAKE-FX: held still on the floor while it takes the clerk
 	if(!S.On || Dt<=0 || !IsValid(S.M) || !S.M->Player || S.Caught) return;
+	S.StepUvClues();
+	S.AgitatedTime=FMath::Max(0.,S.AgitatedTime-Dt);
 	S.Backrooms.SetLatchAllowed(S.HideActive()); // s47.caliche.HideRooms: the washroom latch (cleared with the switch off or a partner on)
 	S.StaffRoom.Step(S.HideActive(),Dt); // STAFF ROOM: out of the end locker when the hide rooms go off or the clerk walks out
 	S.StepExtraClerk(Dt);
@@ -7918,7 +8008,8 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 		}
 	}
 	const FVector2D HunterWas=S.Alien.At;
-	S.Move(S.Alien,S.HuntPath,(S.HasLast||S.ListenForBell>0.)?2.65:1.45,Dt);
+	const double ChaseSpeed=(S.HasLast||S.ListenForBell>0.) ? (S.AgitatedTime>0. && CVarCalicheHuntTension.GetValueOnGameThread()!=0 ? 3.05 : 2.65) : 1.45;
+	S.Move(S.Alien,S.HuntPath,ChaseSpeed,Dt);
 	S.HunterFootfall(FVector2D::Distance(HunterWas,S.Alien.At)); // CALICHE-SOUNDS-20261208
 	S.Gore.HunterStep(HunterWas,S.Alien.At,Y); // S2 GORE: prints where it trod in blood
 }

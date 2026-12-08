@@ -46,7 +46,7 @@ ROUTES = {
     "diner": (2, ["DinerTest"], "verified: shift two clipping read in person"),
     "injury": (1, ["InjuryTest"], "PASS: tracker strikes, interrupted dressing"),
     "poster": (1, ["PosterTest"], "PASS: letterpress to crew rail"),
-    "outage": (3, ["PowerTest"], "PASS: night three outage cut tubes and terminal"),
+    "outage": (3, ["PowerTest"], "S47 Midnight PASS: followed battery lights on foot from counter to breaker; power, records and customer queue restored"),
     "focus": (1, ["FocusTest"], "verified: real driver and single loose item"),
     "defense": (1, ["DefenseTest"], "verified: physical alien intervention"),
     "packrats": (4, ["PestTest"], "verified: county pest sweep cleared"),
