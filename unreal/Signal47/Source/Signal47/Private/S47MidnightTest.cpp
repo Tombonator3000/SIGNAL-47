@@ -1528,7 +1528,24 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	// LOCALS40: each customer's look at the counter, in order; at the closing sheet it must match what the station dressed, with a
 	// county photo taken in the game for every face that came.
 	static TArray<int32> Locals40Looks;
+	static bool Locals40LocalShot=false, Locals40CopyShot=false, Locals40CopySeen=false, Locals40LocalSeen=false;
 	if(Locals40Proof && S->Counter->HasCustomer() && Locals40Looks.Num()==S->Counter->Completed()) Locals40Looks.Add(S->Counter->ObservedAppearance());
+	// A close picture at the till: the first new local, dressed, and the first copy with its one wrong part (the station's own light).
+	if(Locals40Proof && S->Counter->HasCustomer() && S->Station->AtCounter())
+	{
+		const int32 Look=S->Counter->ObservedAppearance();
+		const bool bShots=ShotDir.StartsWith(TEXT("/tmp/"));
+		if(Look>=S47MidnightLocals40::Count && !Locals40CopySeen)
+		{
+			Locals40CopySeen=true;
+			Locals40CopyShot=!bShots || S47MidnightLocals40::CloseShotForTest(ShotDir/FString::Printf(TEXT("locals40-close-copy-%s.png"),S47MidnightLocals40::WrongName(S47MidnightLocals40::LookWrong(Look))).Replace(TEXT(" "),TEXT("-")));
+		}
+		else if(Look>=S47MidnightLocals40::OldCount && Look<S47MidnightLocals40::Count && !Locals40LocalSeen)
+		{
+			Locals40LocalSeen=true;
+			Locals40LocalShot=!bShots || S47MidnightLocals40::CloseShotForTest(ShotDir/TEXT("locals40-close-local.png"));
+		}
+	}
 	if(Locals40Proof && S->Stage==Stage::Report)
 	{
 		const auto& Dressed=S47MidnightLocals40::RouteStats();
@@ -1540,9 +1557,14 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			New+=Account>=S47MidnightLocals40::OldCount; Photos+=S47MidnightLocals40::HasTakenPhoto(Account);
 			Faces.Add(FS47MidnightCounter::AccountLabel(Account)+(Look>=S47MidnightLocals40::Count ? FString(TEXT(" (wrong ")) + S47MidnightLocals40::WrongName(S47MidnightLocals40::LookWrong(Look)) + TEXT(")") : FString()));
 		}
-		if(!S->Counter->FortyTonight() || Locals40Looks.Num()!=S->Counter->Completed() || Dressed.Dressed!=Locals40Looks || New<1 || Photos!=Locals40Looks.Num())
-		{ Fail(FString::Printf(TEXT("Locals40: forty %d, looks %d of %d tickets, dressed %d, new locals %d, photos taken %d (refused %d): %s"),S->Counter->FortyTonight(),
-			Locals40Looks.Num(),S->Counter->Completed(),Dressed.Dressed.Num(),New,Photos,Dressed.PhotoFails,*FString::Join(Faces,TEXT(", ")))); return; }
+		bool bWorn=Dressed.PartsMade.Num()==Dressed.Dressed.Num();
+		for(int32 I=0;bWorn && I<Dressed.Dressed.Num();++I)
+			if(S47MidnightLocals40::LookAccount(Dressed.Dressed[I])>=S47MidnightLocals40::OldCount || Dressed.Dressed[I]>=S47MidnightLocals40::Count) bWorn&=Dressed.PartsMade[I]>0;
+		if(!S->Counter->FortyTonight() || Locals40Looks.Num()!=S->Counter->Completed() || Dressed.Dressed!=Locals40Looks || New<1 || Photos!=Locals40Looks.Num()
+			|| !bWorn || !Locals40CopySeen || !Locals40CopyShot || (Locals40LocalSeen && !Locals40LocalShot))
+		{ Fail(FString::Printf(TEXT("Locals40: forty %d, looks %d of %d tickets, dressed %d, parts on every new local and copy %d, new locals %d, photos taken %d (refused %d), copy seen %d, close shots local %d copy %d: %s"),
+			S->Counter->FortyTonight(),Locals40Looks.Num(),S->Counter->Completed(),Dressed.Dressed.Num(),bWorn,New,Photos,Dressed.PhotoFails,Locals40CopySeen,Locals40LocalShot,Locals40CopyShot,
+			*FString::Join(Faces,TEXT(", ")))); return; }
 		Shot(TEXT("locals40-sheet"));
 		Pass(FString::Printf(TEXT("S47 Midnight locals40 PASS: night %d, %d customers (%d new locals), %d parts worn, %d county photos taken in the game (%d this night's faces); %s"),
 			S->Night,Locals40Looks.Num(),New,Dressed.Parts,Dressed.Photos,Photos,*FString::Join(Faces,TEXT(", "))));
