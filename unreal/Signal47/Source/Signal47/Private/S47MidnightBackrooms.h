@@ -1,17 +1,20 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Web.h"
+#include "S47MidnightDressing.h"
 
 class US47Main;
 class USceneComponent;
 class UStaticMeshComponent;
 class UPointLightComponent;
+class ULocalLightComponent;
 class UMaterialInterface;
 
 class FS47MidnightBackrooms
 {
 public:
-	void Start(US47Main* Owner);
+	// bNightShift: only S47MidnightStation says so; the base game and Dead Air County build the rooms exactly as d319 (BACKROOMS-3A)
+	void Start(US47Main* Owner,bool bNightShift=false);
 	void Stop();
 	static constexpr int32 DoorCount=7;
 	static FString DoorAction(int32 Index,bool Open);
@@ -62,7 +65,7 @@ private:
 	struct FCircuit
 	{
 		TWeakObjectPtr<UStaticMeshComponent> Switch, Toggle;
-		TArray<TWeakObjectPtr<UPointLightComponent>> Lamps;
+		TArray<TWeakObjectPtr<ULocalLightComponent>> Lamps;
 		TArray<TWeakObjectPtr<UStaticMeshComponent>> Lenses;
 		bool On=true;
 	};
@@ -115,4 +118,14 @@ private:
 	int32 MirroredWater=0, OpenDoors=0, LatchedDoors=0;
 	bool bLatchAllowed=false;
 	bool ClerkInside(int32 Index) const;
+	// BACKROOMS-3A (S47MidnightDressing, s47.look.GasModels.Backroom): Night Shift's dressing, swapped live with d319's parts
+	bool bNight=false;
+	S47MidnightDressing::FSwap Dress{S47MidnightDressing::EPart::Backroom};
+	int32 SurfaceGroup=INDEX_NONE;
+	TMap<FName,bool> TiledMaterials;
+	TWeakObjectPtr<UPointLightComponent> ReceivingLampNew;
+	UStaticMeshComponent* PlaceItems(const TCHAR* Prefix,int32 Group,int32& Made);
+	void NightTube(ERoom Room,const FVector& At,double Reach,UStaticMeshComponent* OldBox,UStaticMeshComponent* OldLens,UPointLightComponent* OldLight);
+	void NightSurface(UStaticMeshComponent* C,const FVector& At,const FVector& Size,const TCHAR* Material);
+	void Dress3A(UStaticMeshComponent* DoorBox);
 };

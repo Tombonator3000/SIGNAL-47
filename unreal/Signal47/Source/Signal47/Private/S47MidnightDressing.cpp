@@ -380,7 +380,12 @@ void S47MidnightDressing::FSwap::Begin(AS47Web* InWeb, const TCHAR* InArea)
 }
 
 int32 S47MidnightDressing::FSwap::Group() { return Groups.AddDefaulted(); }
-void S47MidnightDressing::FSwap::Old(int32 G, USceneComponent* C) { if (C && Groups.IsValidIndex(G)) Groups[G].Olds.Add(C); }
+void S47MidnightDressing::FSwap::Old(int32 G, USceneComponent* C, bool bKeepCollision)
+{
+	if (!C || !Groups.IsValidIndex(G)) return;
+	Groups[G].Olds.Add(C);
+	if (!bKeepCollision) if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(C)) Groups[G].Drops.Add({ P, uint8(P->GetCollisionEnabled()) });
+}
 void S47MidnightDressing::FSwap::New(int32 G, USceneComponent* C) { if (C && Groups.IsValidIndex(G)) { Groups[G].News.Add(C); C->SetHiddenInGame(true); Applied = -1; } }
 void S47MidnightDressing::FSwap::OldRect(int32 G, const FString& Id) { if (Groups.IsValidIndex(G)) Groups[G].OldRects.Add(Id); }
 void S47MidnightDressing::FSwap::NewRect(int32 G, const FString& Id) { if (Groups.IsValidIndex(G)) { Groups[G].NewRects.Add(Id); Applied = -1; } }
@@ -425,8 +430,11 @@ void S47MidnightDressing::FSwap::Apply(bool bOn)
 		for (const auto& C : G.Olds) if (USceneComponent* O = C.Get())
 		{
 			O->SetHiddenInGame(bOn);
-			if (bOn) O->ComponentTags.AddUnique(Hidden); else O->ComponentTags.Remove(Hidden);
+			const bool bDropped = G.Drops.ContainsByPredicate([O](const FGroup::FDrop& D) { return D.C.Get() == O; });
+			if (bOn && !bDropped) O->ComponentTags.AddUnique(Hidden); else O->ComponentTags.Remove(Hidden);
 		}
+		for (const FGroup::FDrop& D : G.Drops) if (UPrimitiveComponent* P = D.C.Get())
+			P->SetCollisionEnabled(bOn ? ECollisionEnabled::NoCollision : ECollisionEnabled::Type(D.Was));
 		for (const auto& C : G.News) if (USceneComponent* N = C.Get()) N->SetHiddenInGame(!bOn);
 		SetRects(G.OldRects, !bOn);
 		SetRects(G.NewRects, bOn);

@@ -4431,7 +4431,7 @@ void FS47MidnightStation::Start()
 	S.OldBay=S47GasBayDoor::IsOpen();
 	S.Front(true);
 	S47GasBayDoor::SetOpen(true,true);
-	S.Backrooms.Start(M);
+	S.Backrooms.Start(M,true); // BACKROOMS-3A: only the Night Shift dresses the back rooms (S47MidnightDressing)
 	M->Player->Place(Marks[0].Stand.X,Marks[0].Stand.Z,0);
 	S.Carton=S.Prop(TEXT("/Game/Licensed/CosmosShop/Hospital/Meshes/SM_CardboardBox03"), {Marks[1].Aim.X,ShopFloor,Marks[1].Aim.Z},{43,37,39});
 	if (S.Carton.IsValid()) S.CartonHome=S.Carton->GetComponentTransform();

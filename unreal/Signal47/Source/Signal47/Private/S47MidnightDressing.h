@@ -102,7 +102,9 @@ namespace S47MidnightDressing
 		/** Begin on a web (walk blocks live in its area); registers for StepAll */
 		void Begin(AS47Web* InWeb, const TCHAR* InArea);
 		int32 Group();
-		void Old(int32 G, USceneComponent* C);
+		/** An old part, hidden while the group's new parts show. bKeepCollision: it still stops sight, shots and prompts there (the new
+		 *  part stands in its place); false: it is moved out of the way (its collision off while hidden: the new part stands elsewhere) */
+		void Old(int32 G, USceneComponent* C, bool bKeepCollision = true);
 		void New(int32 G, USceneComponent* C);
 		void OldRect(int32 G, const FString& Id);
 		void NewRect(int32 G, const FString& Id);
@@ -121,6 +123,8 @@ namespace S47MidnightDressing
 		struct FGroup
 		{
 			TArray<TWeakObjectPtr<USceneComponent>> Olds, News;
+			struct FDrop { TWeakObjectPtr<UPrimitiveComponent> C; uint8 Was = 0; };
+			TArray<FDrop> Drops; // (old parts whose collision goes while hidden; Was: their ECollisionEnabled)
 			TArray<FString> OldRects, NewRects;
 			struct FSurf { TWeakObjectPtr<UPrimitiveComponent> C; int32 Slot = 0; TWeakObjectPtr<UMaterialInterface> Was, Now; };
 			TArray<FSurf> Surfs;
