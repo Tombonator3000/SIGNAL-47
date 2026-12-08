@@ -146,6 +146,9 @@ private:
 	S47MidnightDressing::FSwap Dress{S47MidnightDressing::EPart::Backroom};
 	int32 SurfaceGroup=INDEX_NONE;
 	TMap<FName,bool> TiledMaterials;
+	// A1: the swap keeps its surfaces' materials weakly; the one not on the face would be collected (a tiled MID while the switch is 0,
+	// the d319 material while it is 1), so the back rooms hold both until Stop
+	TArray<TStrongObjectPtr<UMaterialInterface>> SurfaceMaterials;
 	TWeakObjectPtr<UPointLightComponent> ReceivingLampNew;
 	UStaticMeshComponent* PlaceItems(const TCHAR* Prefix,int32 Group,int32& Made);
 	void DressTube(ERoom Room,const FVector& At,double Reach,UStaticMeshComponent* OldBox,UStaticMeshComponent* OldLens,UPointLightComponent* OldLight);

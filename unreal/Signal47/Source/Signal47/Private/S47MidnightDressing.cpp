@@ -368,7 +368,13 @@ double S47MidnightDressing::ClearWidth(const FRoute& R)
 }
 
 // ---------- the swap ----------
-S47MidnightDressing::FSwap::~FSwap() { SMD::Live().Remove(this); }
+// A5: everything back as it was when the owner goes without Stop
+S47MidnightDressing::FSwap::~FSwap()
+{
+	// (not while the collector runs or the engine exits: the owner then goes with the world, and touching components is unsafe)
+	if (!IsEngineExitRequested() && !IsGarbageCollecting()) End();
+	SMD::Live().Remove(this);
+}
 
 void S47MidnightDressing::FSwap::Begin(AS47Web* InWeb, const TCHAR* InArea)
 {

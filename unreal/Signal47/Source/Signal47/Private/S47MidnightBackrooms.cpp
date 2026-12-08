@@ -1159,7 +1159,7 @@ void FS47MidnightBackrooms::DressTube(ERoom Room,const FVector& At,double Reach,
 		Dress.New(GF,C);
 		return C;
 	};
-	Make(Strip,FVector::ZeroVector,true);
+	Make(Strip,FVector::ZeroVector,false); // (A5: no shadow from the strip; the rect light under it is the room's only shadow caster here)
 	// (tube_fixture.json lamp_in_fixture_m: 3.5 cm either side of the channel's middle, 7.5 cm under the ceiling)
 	for(double Side:{-3.5,3.5}) Circuits[Room].Lenses.Add(Make(Lamp,FVector(0.,Side,-7.5),false));
 }
@@ -1185,6 +1185,7 @@ void FS47MidnightBackrooms::DressSurface(UStaticMeshComponent* C,const FVector& 
 	const FVector4 T=S47MidnightDressing::CubeTiling(FVector(Size.X,Size.Z,Size.Y),FVector(At.X-Size.X*.5,At.Z-Size.Z*.5,At.Y-Size.Y*.5),Span);
 	auto* Tiled=UMaterialInstanceDynamic::Create(Was,C);
 	for(const TCHAR* P:Params) Tiled->SetVectorParameterValue(P,FLinearColor(float(T.X),float(T.Y),float(T.Z),float(T.W)));
+	SurfaceMaterials.Emplace(Was); SurfaceMaterials.Emplace(Tiled);
 	if(SurfaceGroup==INDEX_NONE) SurfaceGroup=Dress.Group();
 	Dress.Surface(SurfaceGroup,C,0,Was,Tiled);
 }
@@ -1309,7 +1310,7 @@ void FS47MidnightBackrooms::Stop()
 {
 	StopEmergency();
 	Dress.End(); // (BACKROOMS-3A: every old part as it was)
-	SurfaceGroup=INDEX_NONE; TiledMaterials.Reset();
+	SurfaceGroup=INDEX_NONE; TiledMaterials.Reset(); SurfaceMaterials.Reset();
 	RestoreGroundCover();
 	if(M.IsValid() && M->Web)
 	{
