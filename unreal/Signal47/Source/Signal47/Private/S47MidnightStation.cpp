@@ -62,6 +62,7 @@
 #include "S47MidnightRestless.h" // S5 Restless
 #include "S47MidnightGlimpse.h" // S6 Glimpses
 #include "S47MidnightOdd.h" // S3 Odd
+#include "S47MidnightDeathAnim.h" // DEATHANIM
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MidnightStation, Log, All);
@@ -483,6 +484,7 @@ struct FS47MidnightStation::FState
 	bool HitDouble()
 	{
 		if(!HasDouble() || !SideTargetFirst(TallClerk)) return false;
+		DeathAnim.Hit(TallClerk.Rig.Get(),M->Player->EyeUE(),.9); // DEATHANIM: it takes the shot (a heavy flinch), then comes on
 		if(!RousedDouble)
 		{
 			SawDouble=RousedDouble=true; Double=EDouble::Rushing; DoubleClock=8.; DoubleRepath=0.;
@@ -1290,6 +1292,7 @@ struct FS47MidnightStation::FState
 	TArray<TWeakObjectPtr<USceneComponent>> Debris;
 	TArray<TWeakObjectPtr<USceneComponent>> CheckoutStains;
 	FS47MidnightGore Gore; // S2 GORE (s47.caliche.Gore): blood that stays the night, the trail, the mop, the screen
+	FS47MidnightDeathAnim DeathAnim; // DEATHANIM (s47.caliche.DeathAnims): the shot fall and stay lying, the tall clerk flinches
 	TWeakObjectPtr<USceneComponent> Mop;
 	TArray<TWeakObjectPtr<USceneComponent>> MopParts;
 	FTransform MopHome;
@@ -4334,6 +4337,7 @@ struct FS47MidnightStation::FState
 		RemoveDebris();
 		RemoveCheckoutStains();
 		Gore.End(); // S2 GORE
+		DeathAnim.End(); // DEATHANIM
 		for (const auto& Part:MopParts) if (Part.IsValid()) Part->DestroyComponent();
 		if (Mop.IsValid()) Mop->DestroyComponent();
 		if(HeldWasteSack.IsValid()) HeldWasteSack->DestroyComponent();
@@ -4588,6 +4592,9 @@ void FS47MidnightStation::Depart(ES47CheckoutDeparture Outcome)
 		S.Gore.CustomerShot(bCopy,S.Patron.At,S.M->Player->GroundAt(S.Patron.At.X,S.Patron.At.Y,ShopFloor),S.Patron.Yaw,S.ShopperRole,
 			FVector(S.M->Player->Pos.X,S.M->Player->FloorY+S.M->Player->Eye,S.M->Player->Pos.Z)); // S2 GORE
 		if (bCopy) S.Say(TEXT("Green all over the tile. That's coming out of the mop, somehow."));
+		// DEATHANIM (s47.caliche.DeathAnims): the customer falls by a death clip and lies in place of S2's body (0 or no clip: as d319)
+		if(S.DeathAnim.Die(S.Patron.Rig,S.Patron.Root,bCopy,S.M->Player->EyeUE(),uint32(S.ShopperSerial*7919+S.RosterNight)))
+			S.DeathAnim.Follow(&S.Gore,S.Gore.LastShotBody());
 		S.ClearCarry(); S.Patron.Remove();
 		S.CustomerPath.Reset();
 		S.Visitor=EVisitor::Away;
@@ -7001,6 +7008,7 @@ void FS47MidnightStation::HuntChainSelfTest(TFunctionRef<void(bool,const FString
 	FS47MidnightRestless::SelfTest(Check); // S5 Restless
 	S47MidnightGlimpse::SelfTest(Check); // S6 Glimpses
 	S47MidnightOdd::SelfTest(Check); // S3 Odd
+	S47MidnightDeathAnim::SelfTest(Check); // DEATHANIM
 }
 void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 {
@@ -7024,6 +7032,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	S.BagGroceries(Dt);
 	S.WipeCheckout(Dt);
 	S.Gore.Step(Dt,S.M->Player->Pos,S.M->Player->FloorY,S.ClerkHealth,S.Hand==EHand::Mop ? S.Mop.Get() : nullptr); // S2 GORE
+	S.DeathAnim.Step(Dt); // DEATHANIM: after the figures are drawn (a hit plays over the tall clerk's own clips)
 	if (S.MorningDriver.Root.IsValid() || S.MorningDriver.Static.IsValid())
 		S.MorningDriver.Draw(S.M->Player, false);
 	S.AdvanceShiftEvents(Dt);
@@ -8116,6 +8125,90 @@ void FS47MidnightStation::ProbeGoreForTest()
 			break;
 		}
 		case EProbe::Done: break;
+	}
+}
+// DEATHANIM route (-S47MidnightDeathAnimTest, night 1, s47.caliche.DeathAnims and Gore at 1): the first driver at the till is shot
+// from the clerk's place through Depart, falls by its death clip and must land lying on the floor in place of S2's hidden body with a
+// pool under it; then the tall clerk is placed by the door and takes a wounding shot: its hit reaction must play and end. A PASS line.
+void FS47MidnightStation::ProbeDeathAnimForTest()
+{
+	auto& S=*State;
+	enum class EProbe { Start, Falling, Hit, Done };
+	static EProbe Stage=EProbe::Start;
+	static double Since=0., Began=FPlatformTime::Seconds();
+	static int32 Pools=0;
+	static FString Fell;
+	const double Now=FPlatformTime::Seconds();
+	auto End=[&](bool Ok,const FString& Detail)
+	{
+		Stage=EProbe::Done;
+		if(Ok) { UE_LOG(LogTemp,Display,TEXT("S47 Midnight death anims PASS: %s"),*Detail); }
+		else { UE_LOG(LogTemp,Error,TEXT("S47 Midnight death anims FAIL: %s"),*Detail); }
+		FPlatformMisc::RequestExitWithStatus(false,Ok?0:1);
+	};
+	auto Shot=[](const TCHAR* Name)
+	{
+		FString Dir;
+		if(FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),Dir)) FScreenshotRequest::RequestScreenshot(Dir/(FString(Name)+TEXT(".png")),true,false);
+	};
+	if(Stage==EProbe::Done) return;
+	if(Now-Began>120.) { End(false,TEXT("timed out")); return; }
+	auto* Clerk=S.M->Player.Get();
+	const FVector Head(AtTill.X,ShopFloor+1.55,AtTill.Y);
+	auto Look=[&](const FVector& Target)
+	{
+		const FVector D=S47Three::ToUE(Target)-Clerk->EyeUE();
+		Clerk->Yaw=FMath::Atan2(-D.X,-D.Y); Clerk->Pitch=FMath::Atan2(D.Z,FVector2D(D.X,D.Y).Size());
+	};
+	switch(Stage)
+	{
+	case EProbe::Start:
+	{
+		if(S.Visitor!=EVisitor::Waiting) return;
+		if(!S47MidnightDeathAnim::On() || !FS47MidnightGore::On() || FS47MidnightGore::Level()<2) { End(false,TEXT("needs s47.caliche.DeathAnims 1 and s47.caliche.Gore 1 at level 2 or more")); return; }
+		Clerk->Place(Marks[0].Stand.X,Marks[0].Stand.Z,0.);
+		S.Patron.At=AtTill;
+		S.Patron.Yaw=FMath::RadiansToDegrees(FMath::Atan2(Marks[0].Stand.Z-AtTill.Y,Marks[0].Stand.X-AtTill.X)); // facing the clerk
+		S.Patron.Draw(Clerk,false);
+		if(!S.Patron.Rig) { End(false,TEXT("the driver at the till wears no skinned body (Content/Licensed/TripoNPC missing?)")); return; }
+		Look(Head);
+		Shot(TEXT("death-0-standing"));
+		Depart(ES47CheckoutDeparture::ShotLocal);
+		if(!S.DeathAnim.Falling()) { End(false,TEXT("the shot customer did not fall by a death clip (Content/Licensed/Free100/Retargeted missing?)")); return; }
+		if(!S.Gore.LastShotBody() || S.Gore.LastShotBody()->IsVisible()) { End(false,TEXT("S2 left no body for the shot, or it is shown under the falling one")); return; }
+		Pools=S.Gore.MarksForTest();
+		Since=Now; Stage=EProbe::Falling;
+		break;
+	}
+	case EProbe::Falling:
+	{
+		Look({AtTill.X,ShopFloor+.3,AtTill.Y});
+		static bool bMid=false;
+		if(!bMid && Now-Since>.55) { bMid=true; Shot(TEXT("death-1-toppling")); }
+		if(S.DeathAnim.Falling()) { if(Now-Since>6.) End(false,TEXT("still falling after 6 s")); return; }
+		if(!S.DeathAnim.LyingForTest(Fell)) { End(false,TEXT("did not land lying on the floor: ")+Fell); return; }
+		if(S.Gore.MarksForTest()<=Pools || S.Gore.BodiesLeft()<1) { End(false,FString::Printf(TEXT("no pool under the body (marks %d, before %d) or no body counted (%d)"),S.Gore.MarksForTest(),Pools,S.Gore.BodiesLeft())); return; }
+		Shot(TEXT("death-2-lying"));
+		S.PlaceDouble(FState::DoubleSpot(),180.);
+		if(!S.TallClerk.Rig) { End(false,TEXT("the tall clerk wears no skinned body")); return; }
+		Look({FState::DoubleSpot().X,ShopFloor+1.6,FState::DoubleSpot().Y});
+		if(!S.DeathAnim.Hit(S.TallClerk.Rig.Get(),Clerk->EyeUE(),.9)) { End(false,TEXT("no hit clip for the tall clerk")); return; }
+		Since=Now; Stage=EProbe::Hit;
+		break;
+	}
+	case EProbe::Hit:
+	{
+		// (not drawn here: the route runs after the station's step, and a draw now would hide the hit on screen; in play StepDouble draws it first)
+		static bool bMid=false;
+		if(!bMid && Now-Since>.25) { bMid=true; Shot(TEXT("death-3-hit")); }
+		if(S.DeathAnim.Hitting()) { if(Now-Since>4.) End(false,TEXT("the hit reaction did not end")); return; }
+		FString Hit;
+		if(!S.DeathAnim.HitSeenForTest(Hit)) { End(false,TEXT("the hit reaction did not move the body: ")+Hit); return; }
+		if(S.DeathAnim.Lying()<1) { End(false,TEXT("the body left the floor before the hit was over")); return; }
+		End(true,Fell+TEXT("; tall clerk ")+Hit);
+		break;
+	}
+	case EProbe::Done: break;
 	}
 }
 void FS47MidnightStation::ProbeInjuryForTest()

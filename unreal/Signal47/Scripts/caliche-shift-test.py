@@ -107,6 +107,9 @@ ROUTES = {
     "odd-visitors-3": (3, ["OddTest"], "S47 Midnight odd visitors PASS: night 3 shirt"),
     "odd-visitors-5": (5, ["OddTest"], "S47 Midnight odd visitors PASS: night 5 singer"),
     "odd-visitors-9": (9, ["OddTest"], "S47 Midnight odd visitors PASS: night 9 hairy"),
+    # DEATHANIM (8 Dec, s47.caliche.DeathAnims): night 1, the first driver at the till shot through Depart falls by its Free100 death clip
+    # and lies on the floor in place of S2's body with a pool under it; then the tall clerk takes a wounding shot and flinches. Others hold it at 0.
+    "death-anims": (1, ["DeathAnimTest"], "S47 Midnight death anims PASS:"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {

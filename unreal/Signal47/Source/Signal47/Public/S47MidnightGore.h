@@ -122,6 +122,11 @@ public:
 	int32 CleanupCents() const { return On() ? CleanupCents(ChargedLeft()) : 0; }
 	// The closing sheet's line; empty when nothing was spilt or the switch is off.
 	FString Report() const;
+	// DEATHANIM (S47MidnightDeathAnim, s47.caliche.DeathAnims): the body the last CustomerShot left on the tile (null: none), which the
+	// falling figure hides and lies in place of; FellAt moves that body to where the figure's hips came to rest (so whatever reads where
+	// the body is finds it there) and lays a pool under them, charged as the shot's own patches are.
+	UStaticMeshComponent* LastShotBody() const { return LastShotBodyPtr.Get(); }
+	void FellAt(UStaticMeshComponent* Body,const FVector& HipsUE,bool bCopy);
 #if !UE_BUILD_SHIPPING
 	int32 MarksForTest() const;
 	int32 TrailDropsForTest() const { return TrailDrops; }
@@ -167,6 +172,7 @@ private:
 	TArray<FFlying> Flying;
 	TArray<FLens> Lens;
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Bodies;
+	TWeakObjectPtr<UStaticMeshComponent> LastShotBodyPtr; // DEATHANIM
 	int32 BodiesLocal=0, BodiesCopy=0;
 	TWeakObjectPtr<UNiagaraComponent> Bursts[MaxLiveBursts];
 	int32 NextBurst=0;

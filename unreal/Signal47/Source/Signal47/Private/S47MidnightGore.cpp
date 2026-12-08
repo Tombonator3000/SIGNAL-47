@@ -514,6 +514,7 @@ void FS47MidnightGore::FireFx(const FVector& WoundUE,const FVector& DirUE,bool b
 
 void FS47MidnightGore::CustomerShot(bool bCopy,const FVector2D& At,double FloorY,double Yaw,int32 Role,const FVector& From)
 {
+	LastShotBodyPtr.Reset(); // DEATHANIM
 	if(!On() || !bLive) return;
 	const FVector Wound=S47Three::ToUE(At.X,FloorY+1.32,At.Y);
 	const FVector Dir=(Wound-S47Three::ToUE(From)).GetSafeNormal()+FVector(0,0,.12);
@@ -560,7 +561,23 @@ void FS47MidnightGore::LeaveBody(const FVector2D& At,double FloorY,double Yaw,in
 	if(bCopy)
 		if(UMaterialInstanceDynamic* Mid=C->CreateAndSetMaterialInstanceDynamic(0)) Mid->SetVectorParameterValue(TEXT("TextureTint"),FLinearColor(.32f,.4f,.28f));
 	Bodies.Add(C);
+	LastShotBodyPtr=C; // DEATHANIM
 	++(bCopy ? BodiesCopy : BodiesLocal);
+}
+
+// DEATHANIM (S47MidnightDeathAnim): the shot figure has fallen and lies with its hips here: its counted body goes there (hidden under
+// it), and the blood runs out under it. (With PLAY-1208's carrying, the body's BodyAt entry must follow too.)
+void FS47MidnightGore::FellAt(UStaticMeshComponent* Body,const FVector& HipsUE,bool bCopy)
+{
+	if(!On() || !bLive) return;
+	if(Body && Bodies.Contains(Body)) Body->SetWorldLocation(FVector(HipsUE.X,HipsUE.Y,Body->GetComponentLocation().Z));
+	FVector Pt, Nm;
+	const double FloorY=Trace(HipsUE+FVector(0,0,20),HipsUE-FVector(0,0,200),Pt,Nm) ? Pt.Z/100. : HipsUE.Z/100.-.1;
+	const int32 L=Level();
+	bCharging=true; // as the shot's own patches
+	Lay(FVector2D(HipsUE.X/100.,HipsUE.Y/100.),FloorY,L>=3 ? 70. : L==2 ? 50. : 25.,bCopy,false,uint32(Spilt*131+Marks.Num()*7+11));
+	bCharging=false;
+	UE_LOG(LogS47MidnightGore,Display,TEXT("S47 Midnight: gore pool under the fallen body, clusters %d marks %d"),ClustersLeft(),Marks.Num());
 }
 
 void FS47MidnightGore::ClerkStruck(int32 Damage,int32 Health,TConstArrayView<FVector2D> Attackers)
