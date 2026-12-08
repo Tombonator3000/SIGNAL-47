@@ -15,6 +15,8 @@ namespace S47MidnightIsland
 	struct FBlock { double MinX, MaxX, MinZ, MaxZ; const TCHAR* Name; };
 	// The island and its blocks in web metres (x east, z south). Pure.
 	constexpr double IslandMinX=7988.95, IslandMaxX=7990.55, IslandMinZ=2046.6, IslandMaxZ=2063.4;
+	// The web export's own island box in the same walk (manifest walks.road.colliders, no id), lifted with the town's block.
+	constexpr double ExportMinX=7989.0, ExportMaxX=7990.5, ExportMinZ=2047.0, ExportMaxZ=2063.0;
 	int32 Blocks(const FBlock*& Out);
 	// The curb top along z (web metres up): Points of (z, height), Pure.
 	int32 Curb(const FVector2D*& Out);

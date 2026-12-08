@@ -28,9 +28,9 @@ namespace
 	const FAccount Accounts[] = {
 		{TEXT("Ben Aragon"), TEXT("14 FEB 1948"), TEXT("C-118"), TEXT("17"), TEXT("the county tire shed"), TEXT("four retreads"), TEXT("Could I have a second bag? Last one tore on the walk back."), TEXT("green mechanic's coveralls"), TEXT("wavy brown hair folded over the forehead")},
 		{TEXT("Leon Perea"), TEXT("09 JUN 1942"), TEXT("C-263"), TEXT("28"), TEXT("the sheriff's motor pool"), TEXT("a radio fuse"), TEXT("Leave the change on the counter. I've got oil on both hands."), TEXT("brown deputy uniform"), TEXT("short dark hair swept to one side, square jaw")},
-		{TEXT("Walt Maddox"), TEXT("28 AUG 1938"), TEXT("C-471"), TEXT("36"), TEXT("the AM transmitter gate"), TEXT("a reel of ground wire"), TEXT("Got the ball game on? Lost the station halfway up the hill."), TEXT("brown jacket over a striped shirt"), TEXT("swept-back grey hair, long narrow face")},
+		{TEXT("Walt Maddox"), TEXT("28 AUG 1938"), TEXT("C-471"), TEXT("36"), TEXT("the AM transmitter gate"), TEXT("a reel of ground wire"), TEXT("Got the ball game on? Lost the station halfway up the hill."), TEXT("brown jacket over a striped shirt"), TEXT("swept-back gray hair, long narrow face")},
 		{TEXT("Ruth Velez"), TEXT("02 MAY 1955"), TEXT("C-529"), TEXT("41"), TEXT("the east survey line"), TEXT("six survey stakes"), TEXT("Put the receipt on top. Everything in my truck is covered in chalk."), TEXT("open cardigan over a light blouse"), TEXT("dark hair pinned up with loose side curls")},
-		{TEXT("Jesse Luna"), TEXT("16 SEP 1951"), TEXT("C-654"), TEXT("52"), TEXT("the Baca windmill"), TEXT("two drive belts"), TEXT("Heard gravel under my tires all the way here. Road's been paved ten years."), TEXT("blue button-down shirt and tan trousers"), TEXT("short grey hair, thick moustache")},
+		{TEXT("Jesse Luna"), TEXT("16 SEP 1951"), TEXT("C-654"), TEXT("52"), TEXT("the Baca windmill"), TEXT("two drive belts"), TEXT("Heard gravel under my tires all the way here. Road's been paved ten years."), TEXT("blue button-down shirt and tan trousers"), TEXT("short gray hair, thick moustache")},
 		{TEXT("Inez Chavez"), TEXT("03 MAR 1956"), TEXT("C-712"), TEXT("63"), TEXT("the telephone exchange"), TEXT("a test handset"), TEXT("Lights were on in the exchange when I left. Nobody else has a key."), TEXT("striped wrap over a long dress"), TEXT("silver hair gathered back, centre part")},
 		{TEXT("Roy Bell"), TEXT("21 NOV 1939"), TEXT("C-835"), TEXT("74"), TEXT("the rock shop loading bay"), TEXT("a crate of geodes"), TEXT("Coffee smells good from the door. Tastes better out of my old cup."), TEXT("light Western shirt and blue jeans"), TEXT("short dark curls above the brow")},
 		{TEXT("Lena Soto"), TEXT("30 JUL 1960"), TEXT("C-946"), TEXT("85"), TEXT("the Mesa Diner kitchen"), TEXT("a box of pie tins"), TEXT("Haven't sat down since supper. Mind if I lean on the counter?"), TEXT("blue diner dress with a white apron"), TEXT("auburn fringe with loose wisps at the temples")}
@@ -42,7 +42,7 @@ namespace
 	const TCHAR* const FaceReplies[] = {
 		TEXT("Wind gets in my hair every time I open the tow truck window."),
 		TEXT("Lost my cap at the wash this morning. I'd have worn it for the photo."),
-		TEXT("Hair went grey before I ever started climbing those towers."),
+		TEXT("Hair went gray before I ever started climbing those towers."),
 		TEXT("Pins are all that keep my hair out of the survey sight."),
 		TEXT("Wife says she married the moustache. Guess I'm keeping it."),
 		TEXT("I've worn that middle part since they took my first exchange photo."),
@@ -1788,14 +1788,12 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 	}
 	L40::SelfTest(Check);
 	{
-		// The eight's shown lines (as D319 has them, and composed with the forty's parts) carry no banned word. D319's own wording has
-		// three "grey" (Walt Maddox's and Jesse Luna's faces, Maddox's face reply, this file's table): known, left as they are, and the
-		// only words let through, so a new one still fails.
+		// The eight's shown lines (as D319 has them, and composed with the forty's parts) carry no banned word. Tom 8 Dec: D319's three
+		// "grey" (Walt Maddox's and Jesse Luna's faces, Maddox's face reply) are "gray" now, so no word is let through.
 		const TCHAR* const Banned[] = { TEXT("dale"), TEXT("grey"), TEXT("jeep"), TEXT("ford"), TEXT("colour"), TEXT("silhouette"), TEXT("alien"),
 			TEXT("ufo"), TEXT("saucer"), TEXT("abduct"), TEXT("cable"), TEXT("thermos"), TEXT("47") };
 		auto Clean = [&Banned](FString Line)
 		{
-			for (const TCHAR* Known : { TEXT("swept-back grey hair"), TEXT("short grey hair"), TEXT("Hair went grey") }) Line.ReplaceInline(Known, TEXT(""));
 			for (const TCHAR* Word : Banned) if (Line.Contains(Word, ESearchCase::IgnoreCase)) return false;
 			return true;
 		};
@@ -1808,7 +1806,7 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 			Shown &= Clean(FortyClothes(I)) && Clean(FortyFace(I));
 			for (int32 W = 1; W < L40::WrongKinds; ++W) Shown &= Clean(FortyClothes(L40::LookCode(I, L40::EWrong(W)))) && Clean(FortyFace(L40::LookCode(I, L40::EWrong(W))));
 		}
-		Check(Shown, TEXT("Caliche locals40: the eight's lines, D319's and composed with parts, carry no banned word beyond D319's three known \"grey\""));
+		Check(Shown, TEXT("Caliche locals40: the eight's lines, D319's and composed with parts, carry no banned word (the three D319 \"grey\" are \"gray\")"));
 	}
 	{
 		const L40::FTestHold Forty(1);

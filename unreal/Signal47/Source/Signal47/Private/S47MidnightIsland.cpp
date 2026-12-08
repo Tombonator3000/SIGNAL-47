@@ -49,6 +49,14 @@ namespace S47MidnightIslandLocal
 		return R.Id.StartsWith(TEXT("prop:gasStation:")) && Near(R.MinX,S47MidnightIsland::IslandMinX) && Near(R.MaxX,S47MidnightIsland::IslandMaxX)
 			&& Near(R.MinZ,S47MidnightIsland::IslandMinZ) && Near(R.MaxZ,S47MidnightIsland::IslandMaxZ);
 	}
+	// The web export's own island box (Content/WebData/manifest.json walks.road.colliders, a "box" without an id, x 7989..7990.5
+	// z 2047..2063) under the town's one: with only the town's lifted it held the clerk at x 7988.73 (7989 less the walker's .27)
+	// in the first island-walk run of d320.
+	bool IsExportIsland(const FS47Rect& R)
+	{
+		return R.Id.IsEmpty() && Near(R.MinX,S47MidnightIsland::ExportMinX) && Near(R.MaxX,S47MidnightIsland::ExportMaxX)
+			&& Near(R.MinZ,S47MidnightIsland::ExportMinZ) && Near(R.MaxZ,S47MidnightIsland::ExportMaxZ);
+	}
 	// Back to the town's own walk: the island one block, none of this module's blocks or floors (also when a world was left without Stop)
 	void Restore(US47Main* M)
 	{
@@ -56,7 +64,7 @@ namespace S47MidnightIslandLocal
 		if(!IsValid(M) || !M->Web) return;
 		TArray<FS47Rect>& Rects=M->Web->CollidersMutable(Walk);
 		Rects.RemoveAll([](const FS47Rect& R){ return R.Id.StartsWith(IdPrefix); });
-		for(FS47Rect& R:Rects) if(IsIsland(R)) R.bEnabled=true;
+		for(FS47Rect& R:Rects) if(IsIsland(R) || IsExportIsland(R)) R.bEnabled=true;
 	}
 }
 
@@ -75,6 +83,9 @@ void S47MidnightIsland::Start(US47Main* M)
 		return;
 	}
 	Island->bEnabled=false; Lifted=Island->Id;
+	int32 Export=0;
+	for(FS47Rect& R:Rects) if(IsExportIsland(R)) { R.bEnabled=false; ++Export; }
+	Lifted+=FString::Printf(TEXT(" and %d export island box%s (x %.2f..%.2f z %.2f..%.2f)"),Export,Export==1 ? TEXT("") : TEXT("es"),ExportMinX,ExportMaxX,ExportMinZ,ExportMaxZ);
 	for(const FBlock& B:IslandBlocks)
 	{
 		FS47Rect R; R.MinX=B.MinX; R.MaxX=B.MaxX; R.MinZ=B.MinZ; R.MaxZ=B.MaxZ; R.Id=FString(IdPrefix)+B.Name;
@@ -102,6 +113,10 @@ void S47MidnightIsland::SelfTest(TFunctionRef<void(bool,const FString&)> Check)
 	bool bInside=true, bRising=true;
 	for(const FBlock& B:IslandBlocks) bInside&=B.MinX>=IslandMinX && B.MaxX<=IslandMaxX && B.MinZ>=IslandMinZ && B.MaxZ<=IslandMaxZ && B.MinX<B.MaxX && B.MinZ<B.MaxZ;
 	for(int32 I=0;I+1<UE_ARRAY_COUNT(CurbPoints);++I) bRising&=CurbPoints[I+1].X>CurbPoints[I].X;
+	FS47Rect Box; Box.MinX=ExportMinX; Box.MaxX=ExportMaxX; Box.MinZ=ExportMinZ; Box.MaxZ=ExportMaxZ;
+	FS47Rect Named=Box; Named.Id=TEXT("prop:other:0");
+	Check(IsExportIsland(Box) && !IsExportIsland(Named) && !IsIsland(Box) && ExportMinX>=IslandMinX && ExportMaxX<=IslandMaxX && ExportMinZ>=IslandMinZ && ExportMaxZ<=IslandMaxZ,
+		TEXT("Caliche island: the web export's island box (no id) is lifted with the town's, a named box of that size is not, and it lies on the island"));
 	Check(bInside && bRising && FMath::IsNearlyEqual(CurbPoints[0].X,IslandMinZ) && FMath::IsNearlyEqual(CurbPoints[UE_ARRAY_COUNT(CurbPoints)-1].X,IslandMaxZ),
 		TEXT("Caliche island: every block stands on the island, the curb floor covers it end to end"));
 }
