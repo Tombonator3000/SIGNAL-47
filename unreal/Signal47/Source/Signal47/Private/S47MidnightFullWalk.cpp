@@ -174,6 +174,7 @@ void S47MidnightTest::FullWalk(US47Main* M,double Dt)
 		LastInput=TEXT("CALICHE NIGHT SHIFT");
 		// s47.caliche.WholeShop: the full walk was written for the d312 shop of three grocery rows; set before the shift is built.
 		if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(0);
+		if(IConsoleVariable* Restless=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Restless"))) Restless->Set(0); // S5 Restless: this route expects customers to wait
 		if(M->Flow->SelectMidnightFromTitleForTest()) Move(E::Timecard);
 		return;
 	}
