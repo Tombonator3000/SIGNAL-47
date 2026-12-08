@@ -1,5 +1,6 @@
 #include "S47CalicheLift.h"
 
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
@@ -7,6 +8,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Math/RandomStream.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
@@ -28,10 +30,12 @@ namespace S47CalicheLiftLocal
 	const TCHAR* MasterName = TEXT("s47.look.GasModels");
 	const TCHAR* StationId = TEXT("gasStation");
 	const TCHAR* TubesId = TEXT("gasInsideTubes");
+	const TCHAR* CanopyTubesId = TEXT("gasCanopyTubes");
+	const TCHAR* FrontDoorId = TEXT("gasDoor");
 	const TCHAR* LiftRoot = TEXT("/Game/CalicheService/Lift");
 	const TCHAR* StationRoot = TEXT("/Game/CalicheService");
 
-	struct FRow { const TCHAR* Name; const TCHAR* Config; const TCHAR* Folder; bool bBaked; };
+	struct FRow { const TCHAR* Name; const TCHAR* Config; const TCHAR* Folder; bool bBaked; bool bWave2 = false; };
 	// (in EObject's order; the self-test checks each config's own "cvar" against these names)
 	const FRow Rows[NumObjects] = {
 		{ TEXT("Checkout"), TEXT("checkout_kit"), TEXT("CheckoutKit"), false },
@@ -40,6 +44,10 @@ namespace S47CalicheLiftLocal
 		{ TEXT("Cooler"), TEXT("cooler_wall"), TEXT("CoolerWall"), true },
 		{ TEXT("Tubes"), TEXT("tube_fixture"), TEXT("TubeFixture"), true },
 		{ TEXT("YardBin"), TEXT("yard_bin"), TEXT("YardBin"), false },
+		{ TEXT("Canopy"), TEXT("canopy"), TEXT("Canopy"), true, true },
+		{ TEXT("Doors"), TEXT("doors"), TEXT("Doors"), true, true },
+		{ TEXT("Goods"), TEXT("goods"), TEXT("Goods"), true, true },
+		{ TEXT("Pumps"), TEXT("pump_island"), TEXT("PumpIsland"), true, true },
 	};
 	const FRow& RowOf(EObject O) { return Rows[FMath::Clamp(int32(O), 0, NumObjects - 1)]; }
 
@@ -55,6 +63,14 @@ namespace S47CalicheLiftLocal
 		TEXT("MODEL-LIFT E (times s47.look.GasModels): the 13 ceiling fixtures as modelled two-tube strips, their tubes on gasInsideTubes' own glow materials; live; 0: the station's own white channels. Needs the strip pass and the import."));
 	TAutoConsoleVariable<float> CvYardBin(TEXT("s47.look.GasModels.YardBin"), 1.f,
 		TEXT("MODEL-LIFT F (times s47.look.GasModels): the Night Shift yard hopper and its hinged lid as modelled meshes instead of 13 cubes; live; 0: the cubes exactly as d312. Needs the import."));
+	TAutoConsoleVariable<float> CvCanopy(TEXT("s47.look.GasModels.Canopy"), 1.f,
+		TEXT("MODEL-LIFT J, wave 2 (times s47.look.GasModels): the forecourt canopy (deck, fascia with its two sign boxes, columns, eight fixtures, their lenses on gasCanopyTubes' own glow) as modelled meshes; live; 0: the station's own canopy (SM_CalicheOld_Canopy) and gasCanopyTubes as before. Needs the wave-2 strip pass and the import."));
+	TAutoConsoleVariable<float> CvDoors(TEXT("s47.look.GasModels.Doors"), 1.f,
+		TEXT("MODEL-LIFT H, wave 2 (times s47.look.GasModels): the shop's front door and frame and the seven back-room doors as modelled leaves and frames; the blocks, hinges, prompts and the brace as before; live; 0: the old door, the station's own frame and the cube doors. Needs the wave-2 strip pass and the import."));
+	TAutoConsoleVariable<float> CvGoods(TEXT("s47.look.GasModels.Goods"), 1.f,
+		TEXT("MODEL-LIFT G, wave 2 (times s47.look.GasModels): the stocked sections' real counts as modelled units on the modelled gondola caps and cooler shelf (only while .Gondola and .Cooler show), the section cartons modelled; live; 0: the station's baked goods (SM_CalicheOld_Goods) and today's packages. Needs the wave-2 strip pass and the import."));
+	TAutoConsoleVariable<float> CvPumps(TEXT("s47.look.GasModels.Pumps"), 1.f,
+		TEXT("MODEL-LIFT I, wave 2 (times s47.look.GasModels): the pump island, its dispensers (the second DIESEL), hoses, nozzles and kit as modelled meshes; the REGULAR pump only where the station has it (not beside Freeform's own pump); live; 0: the station's own island and pumps. Needs the wave-2 strip pass and the import."));
 	TAutoConsoleVariable<float>& SwitchOf(EObject O)
 	{
 		switch (O)
@@ -65,6 +81,10 @@ namespace S47CalicheLiftLocal
 		case EObject::Cooler: return CvCooler;
 		case EObject::Tubes: return CvTubes;
 		case EObject::YardBin: return CvYardBin;
+		case EObject::Canopy: return CvCanopy;
+		case EObject::Doors: return CvDoors;
+		case EObject::Goods: return CvGoods;
+		case EObject::Pumps: return CvPumps;
 		case EObject::Count: break;
 		}
 		return CvCheckout;
@@ -73,7 +93,7 @@ namespace S47CalicheLiftLocal
 	// The master, registered with the module (no other module makes it), so a value given on the command line or in an ini before the
 	// first frame is not lost
 	TAutoConsoleVariable<float> CvMaster(TEXT("s47.look.GasModels"), 1.f,
-		TEXT("MODEL-LIFT (MODEL-PLAN.md, night 7-8 Dec): the Caliche shop's and yard's modelled objects, master 0..1, each object its own s47.look.GasModels.<Name> (Checkout, Counter, Gondola, Cooler, Tubes, YardBin); live; 0: every object exactly as d312 (the baked four as the station's own faces; the stripped station only when the master was on as the night opened). Without the import nothing changes."));
+		TEXT("MODEL-LIFT (MODEL-PLAN.md, night 7-8 Dec): the Caliche shop's and yard's modelled objects, master 0..1, each object its own s47.look.GasModels.<Name> (Checkout, Counter, Gondola, Cooler, Tubes, YardBin; wave 2: Canopy, Doors, Goods, Pumps); live; 0: every object exactly as d312 (the baked four as the station's own faces; the stripped station only when the master was on as the night opened). Without the import nothing changes."));
 	IConsoleVariable* Master() { return CvMaster.AsVariable(); }
 	double Unit(float V) { return FMath::IsFinite(V) ? FMath::Clamp(double(V), 0.0, 1.0) : 0.0; }
 
@@ -134,6 +154,12 @@ namespace S47CalicheLiftLocal
 		FVector Three = FVector::ZeroVector; // the pivot in three metres (for the log and the self-test)
 		bool bCollide = false, bTint = false;
 		FLinearColor Tint = FLinearColor::White;
+		// wave 2: what the part is beyond a placed mesh
+		enum class ERole : uint8 { Mesh, NeedOnly, FrontLeaf, CanopyLamp, Hose, AwningStrip };
+		ERole Role = ERole::Mesh;
+		bool bRegular = false;  // Pumps: the REGULAR pump's (not placed on a _NoRegularPump station)
+		int32 HoseSide = 0;     // Pumps: the REGULAR pump's stowed hose or nozzle on this side (+1 east, -1 west)
+		TArray<TPair<FName, FString>> Materials; // slot -> material asset path (the DIESEL dispenser)
 	};
 	FTransform Placed(const FVector& Three, double YawUE, const FVector& Scale = FVector::OneVector)
 	{
@@ -234,6 +260,111 @@ namespace S47CalicheLiftLocal
 			}
 			break;
 		}
+		case EObject::Canopy:
+		{
+			// canopy.json placement: the deck, two columns (each with its UCX), eight fixtures each with its lens mesh at the same transform
+			const TSharedPtr<FJsonObject> Place = Obj(J, TEXT("placement"));
+			const TSharedPtr<FJsonObject> Deck = Obj(Place, TEXT("deck"));
+			FVector At;
+			if (!Vec(Deck, TEXT("three_world_m"), At)) { Error = TEXT("canopy.json has no placement.deck.three_world_m"); return false; }
+			Add(Str(Deck, TEXT("mesh")), TEXT("deck"), At, Placed(At, Num(Deck, TEXT("yaw_unreal_deg"), 0)), true);
+			for (const TSharedPtr<FJsonObject>& C : Objs(Place, TEXT("columns")))
+			{
+				FVector ColumnAt;
+				bool bCollide = true;
+				if (!Vec(C, TEXT("three_world_m"), ColumnAt)) continue;
+				C->TryGetBoolField(TEXT("collide"), bCollide);
+				Add(Str(C, TEXT("mesh")), FString(TEXT("column ")) + Str(C, TEXT("id")), ColumnAt, Placed(ColumnAt, Num(C, TEXT("yaw_unreal_deg"), 0)), bCollide);
+			}
+			for (const TSharedPtr<FJsonObject>& F : Objs(Place, TEXT("fixtures")))
+			{
+				FVector FixtureAt;
+				if (!Vec(F, TEXT("three_world_m"), FixtureAt)) continue;
+				const FTransform W = Placed(FixtureAt, Num(F, TEXT("yaw_unreal_deg"), 0));
+				const FString Id = FString(TEXT("fixture ")) + Str(F, TEXT("id"));
+				Add(Str(F, TEXT("mesh")), Id, FixtureAt, W, false);
+				const TSharedPtr<FJsonObject> Lamp = Obj(F, TEXT("lamp"));
+				if (Lamp.IsValid()) Add(Str(Lamp, TEXT("mesh")), Id + TEXT(" lamp"), FixtureAt, W, false).Role = FPlace::ERole::CanopyLamp;
+			}
+			break;
+		}
+		case EObject::Doors:
+		{
+			// doors.json: the front door's frame (static) and leaf (on gasDoor's own hinge motion); the back rooms' doors are code-made
+			// (S47MidnightBackrooms, DoorMeshes)
+			for (const TSharedPtr<FJsonObject>& D : Objs(J, TEXT("instances")))
+			{
+				if (Str(D, TEXT("id")) != FrontDoorId) continue;
+				FVector Hinge;
+				if (!Vec(D, TEXT("hinge_three_world_m"), Hinge)) continue;
+				const FTransform W = Placed(Hinge, Num(D, TEXT("closed_yaw_ue"), 0));
+				Add(Str(D, TEXT("frame")), TEXT("front door frame"), Hinge, W, false);
+				Add(Str(D, TEXT("leaf")), TEXT("front door leaf"), Hinge, W, false).Role = FPlace::ERole::FrontLeaf;
+			}
+			if (Out.IsEmpty()) { Error = TEXT("doors.json has no gasDoor instance with hinge_three_world_m"); return false; }
+			break;
+		}
+		case EObject::Goods:
+		{
+			// nothing placed here (S47MidnightStation draws the counts through FGoodsDrawer); every unit must be imported before the baked
+			// goods go (all or nothing, as for the others)
+			for (const TSharedPtr<FJsonObject>& U : Objs(J, TEXT("units")))
+				Add(Str(U, TEXT("mesh")), FString(TEXT("unit ")) + Str(U, TEXT("name")), FVector::ZeroVector, FTransform::Identity, false).Role = FPlace::ERole::NeedOnly;
+			break;
+		}
+		case EObject::Pumps:
+		{
+			// pump_island.json: the island (its UCX), the two dispensers at today's 2.10 m (the second the DIESEL variant), each side's
+			// stowed hose and nozzle, and the island's kit (Blender's yaw counter-clockwise from above is Unreal's negative yaw)
+			const TSharedPtr<FJsonObject> Island = Obj(J, TEXT("island"));
+			FVector IslandAt;
+			if (!Vec(Island, TEXT("pivot_three_world"), IslandAt)) { Error = TEXT("pump_island.json has no island.pivot_three_world"); return false; }
+			Add(Str(Island, TEXT("mesh")), TEXT("island"), IslandAt, Placed(IslandAt, 0), true);
+			const FString Dispenser = Str(Obj(J, TEXT("dispenser")), TEXT("mesh")), Nozzle = Str(Obj(J, TEXT("nozzle")), TEXT("mesh")), Hose = Str(Obj(J, TEXT("hose")), TEXT("mesh"));
+			const FString MatRoot = FString::Printf(TEXT("%s/PumpIsland/Materials/"), LiftRoot);
+			for (const TSharedPtr<FJsonObject>& Pump : Objs(J, TEXT("pumps")))
+			{
+				FVector PumpAt;
+				if (!Vec(Pump, TEXT("three_world"), PumpAt)) continue;
+				const FString PumpId = Str(Pump, TEXT("id"));
+				const bool bRegular = PumpId == TEXT("regular");
+				FPlace& D = Add(Dispenser, PumpId + TEXT(" dispenser"), PumpAt, Placed(PumpAt, 0), true);
+				D.bRegular = bRegular;
+				// the grade is in the base colour: slot 0 and the lit crown (slot 1) take the variant's pair (M_CalicheLift_DispenserDiesel
+				// and M_CalicheLift_PumpLitDiesel); REGULAR keeps the imported pair
+				const FString Variant = Str(Pump, TEXT("material"));
+				if (!Variant.IsEmpty() && Variant != TEXT("M_CalicheLift_Dispenser"))
+				{
+					const FString Grade = Variant.RightChop(FString(TEXT("M_CalicheLift_Dispenser")).Len());
+					D.Materials.Add({ FName(TEXT("M_CalicheLift_Dispenser")), MatRoot + Variant });
+					D.Materials.Add({ FName(TEXT("M_CalicheLift_PumpLit")), MatRoot + TEXT("M_CalicheLift_PumpLit") + Grade });
+				}
+				for (const TSharedPtr<FJsonObject>& Side : Objs(Pump, TEXT("sides")))
+				{
+					FVector NozzleAt, HoseAt;
+					const double Yaw = Num(Side, TEXT("yaw_deg"), 0);
+					const int32 SideSign = Str(Side, TEXT("side")) == TEXT("west") ? -1 : 1;
+					const FString SideId = PumpId + TEXT(" ") + Str(Side, TEXT("side"));
+					if (Vec(Side, TEXT("nozzle_pivot_three_world"), NozzleAt))
+					{
+						FPlace& N = Add(Nozzle, SideId + TEXT(" nozzle"), NozzleAt, Placed(NozzleAt, Yaw), false);
+						N.Role = FPlace::ERole::Hose; N.bRegular = bRegular; N.HoseSide = SideSign;
+					}
+					if (Vec(Side, TEXT("hose_pivot_three_world"), HoseAt))
+					{
+						FPlace& H = Add(Hose, SideId + TEXT(" hose"), HoseAt, Placed(HoseAt, Yaw), false);
+						H.Role = FPlace::ERole::Hose; H.bRegular = bRegular; H.HoseSide = SideSign;
+					}
+				}
+			}
+			for (const TSharedPtr<FJsonObject>& Kit : Objs(J, TEXT("placements")))
+			{
+				FVector KitAt;
+				if (!Vec(Kit, TEXT("three_world"), KitAt)) continue;
+				Add(Str(Kit, TEXT("mesh")), Str(Kit, TEXT("what")).Left(40), KitAt, Placed(KitAt, -Num(Kit, TEXT("yaw_deg_about_up_ccw_from_above_in_blender"), 0)), false);
+			}
+			break;
+		}
 		case EObject::Checkout:
 		case EObject::YardBin:
 		case EObject::Count:
@@ -282,17 +413,38 @@ namespace S47CalicheLiftLocal
 	};
 
 	// ---- the baked objects: placed here ----
-	struct FPart { TWeakObjectPtr<UStaticMeshComponent> C; FString Glass; bool bCollide = false; };
+	struct FPart
+	{
+		TWeakObjectPtr<UStaticMeshComponent> C;
+		FString Glass;
+		bool bCollide = false;
+		FPlace::ERole Role = FPlace::ERole::Mesh;
+		bool bRegular = false;
+		int32 HoseSide = 0;
+		// Canopy: the deck's sign boxes (M_CalicheLift_CanopySignLit) as an instance whose EmissiveFactor follows gasCanopyTubes' level
+		TWeakObjectPtr<UMaterialInstanceDynamic> Sign;
+		FLinearColor SignBase = FLinearColor::Black;
+		float SignApplied = -1.f;
+	};
+	// an old part (SM_CalicheOld_<Name>; Pumps has a second, SM_CalicheOld_PumpRegular, on a station that has the REGULAR pump)
+	struct FOld
+	{
+		TWeakObjectPtr<UStaticMeshComponent> C;
+		TArray<int32> ToStation; // the old part's slot -> the station's slot of the same name (INDEX_NONE: kept as imported)
+		FString Name;
+	};
 	struct FBaked
 	{
 		bool bRead = false, bReadOk = false, bBuilt = false;
 		FString ReadError, Said;
 		TArray<FPlace> Places;
 		TArray<FPart> Parts;
-		TWeakObjectPtr<UStaticMeshComponent> Old;
-		TArray<int32> OldToStation; // the old part's slot -> the station's slot of the same name (INDEX_NONE: kept as imported)
+		TArray<FOld> Olds;
 		int8 Shown = -1; // -1: nothing applied yet, 0: the old part, 1: the lift
+		int8 Vis = -1;   // the station's own visibility (the web's areas) last given to the parts and old parts
 		bool bLiftOk = false;
+		bool bOldMissing = false;
+		int8 GlowShared = -1; // Canopy: whether the lenses took gasCanopyTubes' glow last frame (-1: not yet; said when it changes)
 	};
 
 	struct FState
@@ -304,6 +456,9 @@ namespace S47CalicheLiftLocal
 		float CoolerGlow = 1.f, CoolerGlowApplied = -1.f;
 		TMap<TWeakObjectPtr<UMaterialInstanceDynamic>, FLinearColor> CoolerBase; // each lift/old M_CoolerLit instance's imported EmissiveFactor
 		FString CodeSaid[NumObjects];
+		int32 PumpFilling = 0;   // SetPumpFilling: the REGULAR pump's side whose stowed hose and nozzle hide
+		bool bNoRegular = false; // the station is a _NoRegularPump one (Freeform's own REGULAR pump stands there)
+		bool bGoodsCovered = false; // SetGoodsCovered: the night's drawer stands for every stripped shelf
 	};
 	FState& State() { static FState S; return S; }
 
@@ -386,13 +541,23 @@ namespace S47CalicheLiftLocal
 		return C;
 	}
 
-	void ClearBaked(FBaked& B)
+	// What a wave-2 object hid of the game's own props while its lift showed (the front door's leaf, gasCanopyTubes' mesh), back as it was
+	void RestoreProps(EObject O)
 	{
+		if (O == EObject::Doors) if (UStaticMeshComponent* Door = AS47Props::PlacedMesh(FrontDoorId)) Door->SetHiddenInGame(false);
+		if (O == EObject::Canopy) if (UStaticMeshComponent* Ct = AS47Props::PlacedMesh(CanopyTubesId)) Ct->SetHiddenInGame(false);
+	}
+
+	void ClearBaked(EObject O, FBaked& B)
+	{
+		if (B.Shown == 1) RestoreProps(O);
 		for (const FPart& P : B.Parts) if (UStaticMeshComponent* C = P.C.Get()) C->DestroyComponent();
-		if (UStaticMeshComponent* C = B.Old.Get()) C->DestroyComponent();
-		B.Parts.Reset(); B.Old.Reset(); B.OldToStation.Reset();
-		B.bBuilt = B.bLiftOk = false;
+		for (const FOld& Old : B.Olds) if (UStaticMeshComponent* C = Old.C.Get()) C->DestroyComponent();
+		B.Parts.Reset(); B.Olds.Reset();
+		B.bBuilt = B.bLiftOk = B.bOldMissing = false;
 		B.Shown = -1;
+		B.Vis = -1;
+		B.GlowShared = -1;
 	}
 
 	// An M_CoolerLit slot made a dynamic instance that follows StepExposure's cooler glow (the lift cooler's own; the old part's when the
@@ -412,21 +577,34 @@ namespace S47CalicheLiftLocal
 		State().CoolerGlowApplied = -1.f;
 	}
 
-	// the old part, in the station's own frame (exported from the same object), the station's materials by slot name, its shadow and
+	// The old parts' names on this station: SM_CalicheOld_<Name>, and for Pumps on a station with the REGULAR pump its own part too
+	TArray<FString> OldNames(EObject O)
+	{
+		TArray<FString> Out = { OldPartName(O) };
+		if (O == EObject::Pumps && !State().bNoRegular) Out.Add(TEXT("SM_CalicheOld_PumpRegular"));
+		return Out;
+	}
+
+	// the old parts, in the station's own frame (exported from the same object), the station's materials by slot name, its shadow and
 	// collision profile (the same whether or not the lift's plan reads)
 	void MakeOld(EObject O, FBaked& B, UStaticMeshComponent* Station)
 	{
 		AActor* Owner = Station->GetOwner();
-		UStaticMesh* OldMesh = Owner ? LoadMesh(OldPartPath(O)) : nullptr;
-		if (!OldMesh) return;
-		UStaticMeshComponent* C = NewComponent(Owner, *(FString(TEXT("S47LiftOld")) + RowOf(O).Name), OldMesh, Station->GetComponentTransform());
-		C->SetCastShadow(Station->CastShadow != 0);
-		C->SetCollisionProfileName(Station->GetCollisionProfileName());
-		const TArray<FName> Names = C->GetMaterialSlotNames();
-		B.OldToStation.Init(INDEX_NONE, Names.Num());
-		for (int32 I = 0; I < Names.Num(); ++I) B.OldToStation[I] = Station->GetMaterialIndex(Names[I]);
-		if (O == EObject::Cooler && Station->GetMaterialIndex(TEXT("M_CoolerLit")) == INDEX_NONE) TrackCoolerLit(C);
-		B.Old = C;
+		if (!Owner) return;
+		for (const FString& OldName : OldNames(O))
+		{
+			UStaticMesh* OldMesh = LoadMesh(FString::Printf(TEXT("%s/Old/%s"), LiftRoot, *OldName));
+			if (!OldMesh) { B.bOldMissing = true; continue; }
+			UStaticMeshComponent* C = NewComponent(Owner, *(FString(TEXT("S47LiftOld")) + RowOf(O).Name), OldMesh, Station->GetComponentTransform());
+			C->SetCastShadow(Station->CastShadow != 0);
+			C->SetCollisionProfileName(Station->GetCollisionProfileName());
+			FOld& Old = B.Olds.AddDefaulted_GetRef();
+			Old.C = C; Old.Name = OldName;
+			const TArray<FName> Names = C->GetMaterialSlotNames();
+			Old.ToStation.Init(INDEX_NONE, Names.Num());
+			for (int32 I = 0; I < Names.Num(); ++I) Old.ToStation[I] = Station->GetMaterialIndex(Names[I]);
+			if (O == EObject::Cooler && Station->GetMaterialIndex(TEXT("M_CoolerLit")) == INDEX_NONE) TrackCoolerLit(C);
+		}
 	}
 
 	void BuildBaked(EObject O, FBaked& B, UStaticMeshComponent* Station)
@@ -435,17 +613,23 @@ namespace S47CalicheLiftLocal
 		AActor* Owner = Station->GetOwner();
 		if (!Owner) return;
 		MakeOld(O, B, Station);
+		const bool bNoRegular = State().bNoRegular;
+		auto ShouldPlace = [bNoRegular](const FPlace& P) { return P.Role != FPlace::ERole::NeedOnly && !(P.bRegular && bNoRegular); };
 		// the lift, all or nothing
 		TArray<FString> Missing;
 		for (const FPlace& P : B.Places) if (!LoadMesh(MeshPath(O, P.Mesh))) Missing.AddUnique(P.Mesh);
+		UStaticMeshComponent* Door = O == EObject::Doors ? AS47Props::PlacedMesh(FrontDoorId) : nullptr;
+		if (O == EObject::Doors && !Door) Missing.Add(TEXT("the gasDoor prop (not placed)"));
 		if (!Missing.IsEmpty())
 		{
 			Say(O, B.Said, FString::Printf(TEXT("%s not imported (%s/%s); %s"), *FString::Join(Missing, TEXT(", ")), LiftRoot, RowOf(O).Folder,
-				B.Old.IsValid() ? TEXT("the old part is shown") : TEXT("and the old part is missing too")));
+				B.Olds.IsEmpty() ? TEXT("and the old part is missing too") : TEXT("the old part is shown")));
 			return;
 		}
+		int32 NMats = 0, NMatsMissing = 0;
 		for (const FPlace& P : B.Places)
 		{
+			if (!ShouldPlace(P)) continue;
 			UStaticMeshComponent* C = NewComponent(Owner, *(FString(TEXT("S47Lift")) + RowOf(O).Name), LoadMesh(MeshPath(O, P.Mesh)), P.World);
 			C->SetCastShadow(true);
 			if (P.bCollide) C->SetCollisionProfileName(Station->GetCollisionProfileName());
@@ -453,11 +637,64 @@ namespace S47CalicheLiftLocal
 				if (UMaterialInstanceDynamic* D = C->CreateDynamicMaterialInstance(0)) D->SetVectorParameterValue(TEXT("TextureTint"), P.Tint);
 			if (O == EObject::Cooler) TrackCoolerLit(C);
 			FPart& Part = B.Parts.AddDefaulted_GetRef();
-			Part.C = C; Part.Glass = P.Glass; Part.bCollide = P.bCollide;
+			Part.C = C; Part.Glass = P.Glass; Part.bCollide = P.bCollide; Part.Role = P.Role; Part.bRegular = P.bRegular; Part.HoseSide = P.HoseSide;
+			// the DIESEL dispenser: its pair of grade materials by slot name (absent: the imported REGULAR pair stays, and it is said)
+			for (const TPair<FName, FString>& M : P.Materials)
+			{
+				const int32 Slot = C->GetMaterialIndex(M.Key);
+				FString Folder, Leaf;
+				M.Value.Split(TEXT("/"), &Folder, &Leaf, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+				UMaterialInterface* Mi = Slot != INDEX_NONE && FPackageName::DoesPackageExist(M.Value) ? LoadObject<UMaterialInterface>(nullptr, *(M.Value + TEXT(".") + Leaf), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+				if (Mi) { C->SetMaterial(Slot, Mi); ++NMats; }
+				else ++NMatsMissing;
+			}
+			// the canopy's sign boxes: an instance on their slot whose glow follows the canopy tubes' flood level (SyncBaked)
+			if (O == EObject::Canopy)
+			{
+				const int32 Slot = C->GetMaterialIndex(TEXT("M_CalicheLift_CanopySignLit"));
+				const UMaterialInterface* Mi = Slot != INDEX_NONE ? C->GetMaterial(Slot) : nullptr;
+				FLinearColor F;
+				if (Mi && Mi->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("EmissiveFactor")), F))
+					if (UMaterialInstanceDynamic* D = C->CreateDynamicMaterialInstance(Slot)) { Part.Sign = D; Part.SignBase = F; }
+			}
+			// the front door's leaf turns with gasDoor's own hinge motion (AS47Props::UseDoor): a child of the door at the hinge as the
+			// closed door stands, which is the station's transform (both are placed at the same "at" under the same parent)
+			if (P.Role == FPlace::ERole::FrontLeaf && Door)
+			{
+				const FTransform Rel = P.World.GetRelativeTransform(Station->GetComponentTransform());
+				C->AttachToComponent(Door, FAttachmentTransformRules::KeepRelativeTransform);
+				C->SetRelativeTransform(Rel);
+				const double Off = AS47Props::IsDoorOpen(FrontDoorId) ? -1.0 : FVector::Distance(C->GetComponentLocation(), P.World.GetLocation());
+				UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: Doors: the front leaf rides gasDoor's hinge (%s)"),
+					Off < 0 ? TEXT("the door is open now: not measured") : *FString::Printf(TEXT("%.2f cm from the hinge point with the door shut"), Off));
+			}
 		}
+		// Canopy: gasCanopyTubes' mesh (hidden while the lift's lenses show) also has the two strips under the shop front's awning, over
+		// the door and the night window (gas_station.py 256-260: a body 20 x 2.5 cm and a lens 8 x .3 cm under it, 1.2 and 1.16 m long,
+		// town x -16.72 to -16.52, the lens -16.66 to -16.58, at z 2068.9 and 2073.6). The canopy's lift has no fixture there, so the
+		// strips are drawn again as boxes on the prop's own M_TubeBody and M_TubeLens instances (SyncBaked), or the awning's light would
+		// hang there without a tube
+		if (O == EObject::Canopy && AS47Props::PlacedMesh(CanopyTubesId))
+			if (UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+				for (const double Az : { 2068.9, 2073.6 })
+					for (const bool bLens : { false, true })
+					{
+						const FVector Lo = bLens ? FVector(7983.34, 8.727, Az - .58) : FVector(7983.28, 8.73, Az - .6);
+						const FVector Hi = bLens ? FVector(7983.42, 8.73, Az + .58) : FVector(7983.48, 8.755, Az + .6);
+						const FVector Size = Hi - Lo; // (three metres; the engine cube is a metre, centred)
+						UStaticMeshComponent* C = NewComponent(Owner, TEXT("S47LiftCanopyAwning"), Cube, FTransform(FRotator::ZeroRotator, S47Three::ToUE((Lo + Hi) * .5), FVector(Size.X, Size.Z, Size.Y)));
+						C->SetCastShadow(false);
+						FPart& Part = B.Parts.AddDefaulted_GetRef();
+						Part.C = C; Part.Role = FPlace::ERole::AwningStrip; Part.Glass = bLens ? TEXT("M_TubeLens") : TEXT("M_TubeBody");
+					}
+		if (NMats + NMatsMissing > 0)
+			UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: %s: %d grade materials set by slot name, %d not imported (the REGULAR pair stays there)"), RowOf(O).Name, NMats, NMatsMissing);
 		B.bLiftOk = true;
-		UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: %s built on %s: %d lift parts from %s.json, old part %s"),
-			RowOf(O).Name, *GetNameSafe(Station->GetStaticMesh()), B.Parts.Num(), RowOf(O).Config, B.Old.IsValid() ? *OldPartName(O) : TEXT("MISSING"));
+		TArray<FString> OldList;
+		for (const FOld& Old : B.Olds) OldList.Add(Old.Name);
+		UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: %s built on %s: %d lift parts from %s.json, old part %s%s"),
+			RowOf(O).Name, *GetNameSafe(Station->GetStaticMesh()), B.Parts.Num(), RowOf(O).Config, OldList.IsEmpty() ? TEXT("MISSING") : *FString::Join(OldList, TEXT(" and ")),
+			O == EObject::Pumps && bNoRegular ? TEXT(" (no REGULAR pump: Freeform's own stands there)") : TEXT(""));
 	}
 
 	void ShowBaked(EObject O, FBaked& B, const UStaticMeshComponent* Station, bool bLift)
@@ -469,50 +706,160 @@ namespace S47CalicheLiftLocal
 				C->SetHiddenInGame(!bLift);
 				C->SetCollisionEnabled(bLift && P.bCollide ? Col : ECollisionEnabled::NoCollision);
 			}
-		if (UStaticMeshComponent* C = B.Old.Get())
-		{
-			C->SetHiddenInGame(bLift);
-			C->SetCollisionEnabled(bLift ? ECollisionEnabled::NoCollision : Col);
-		}
+		for (const FOld& Old : B.Olds)
+			if (UStaticMeshComponent* C = Old.C.Get())
+			{
+				C->SetHiddenInGame(bLift);
+				C->SetCollisionEnabled(bLift ? ECollisionEnabled::NoCollision : Col);
+			}
+		// the game's own props a lift stands in for: hidden in game only (their collision, the door's block and hinge stay); back at 0
+		if (O == EObject::Doors) if (UStaticMeshComponent* Door = AS47Props::PlacedMesh(FrontDoorId)) Door->SetHiddenInGame(bLift);
+		if (O == EObject::Canopy && !bLift) RestoreProps(O);
 		if (B.Shown != -1 || bLift)
 			UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: %s %s (s47.look.GasModels x .%s): %d lift parts %s, %s %s"), RowOf(O).Name,
 				bLift ? TEXT("on") : TEXT("off, the station's own faces"), RowOf(O).Name, B.Parts.Num(), bLift ? TEXT("shown") : TEXT("hidden"),
-				*OldPartName(O), B.Old.IsValid() ? (bLift ? TEXT("hidden") : TEXT("shown")) : TEXT("MISSING"));
+				*OldPartName(O), !B.Olds.IsEmpty() ? (bLift ? TEXT("hidden") : TEXT("shown")) : TEXT("MISSING"));
 		B.Shown = int8(bLift);
 	}
 
-	// Each frame, cheap: the old part keeps the station's material objects (the look modules' instances, made later or remade), and the
-	// lamps take gasInsideTubes' own glow instances and its visibility (a power cut, the back rooms' mask)
+	// A lamp's glow slots on a prop's own material objects by slot name (gasInsideTubes' kinds, gasCanopyTubes' names): whether all took
+	bool ShareGlow(UStaticMeshComponent* Lamp, const UStaticMeshComponent* Source)
+	{
+		if (!Lamp || !Source) return false;
+		const TArray<FName> Slots = Lamp->GetMaterialSlotNames();
+		bool bAll = Slots.Num() > 0;
+		for (int32 I = 0; I < Slots.Num(); ++I)
+		{
+			const int32 From = Source->GetMaterialIndex(Slots[I]);
+			UMaterialInterface* Mi = From != INDEX_NONE ? Source->GetMaterial(From) : nullptr;
+			if (!Mi) { bAll = false; continue; }
+			if (Lamp->GetMaterial(I) != Mi) Lamp->SetMaterial(I, Mi);
+		}
+		return bAll;
+	}
+
+	// Each frame, cheap: the old parts keep the station's material objects (the look modules' instances, made later or remade), the parts
+	// follow the station's own visibility (the web's areas), the lamps take the tube props' own glow instances and their visibility (a power
+	// cut, the back rooms' mask), the canopy's signs its flood level, the REGULAR pump's stowed hose the filling
 	void SyncBaked(EObject O, FBaked& B, UStaticMeshComponent* Station)
 	{
-		if (UStaticMeshComponent* C = B.Old.Get(); C && !C->bHiddenInGame)
-			for (int32 I = 0; I < B.OldToStation.Num(); ++I)
-				if (B.OldToStation[I] != INDEX_NONE)
-					if (UMaterialInterface* Mi = Station->GetMaterial(B.OldToStation[I]); Mi && C->GetMaterial(I) != Mi) C->SetMaterial(I, Mi);
-		if (O != EObject::Tubes || B.Shown != 1) return;
-		const UStaticMeshComponent* Tubes = AS47Props::PlacedMesh(TubesId);
-		const bool bLit = Tubes && Tubes->IsVisible() && !Tubes->bHiddenInGame;
-		auto Kind = [](const FString& Slot) { return Slot.Contains(TEXT("Flicker")) ? 2 : Slot.Contains(TEXT("Dead")) ? 1 : 0; };
-		// gasInsideTubes' glow material per kind (lit, dead, flicker), looked up once a frame for all 26 lamps
-		UMaterialInterface* Glows[3] = { nullptr, nullptr, nullptr };
-		if (Tubes)
+		for (const FOld& Old : B.Olds)
+			if (UStaticMeshComponent* C = Old.C.Get(); C && !C->bHiddenInGame)
+				for (int32 I = 0; I < Old.ToStation.Num(); ++I)
+					if (Old.ToStation[I] != INDEX_NONE)
+						if (UMaterialInterface* Mi = Station->GetMaterial(Old.ToStation[I]); Mi && C->GetMaterial(I) != Mi) C->SetMaterial(I, Mi);
+		const bool bVis = Station->IsVisible();
+		if (B.Vis != int8(bVis))
 		{
-			const TArray<FName> TubeSlots = Tubes->GetMaterialSlotNames();
-			for (int32 I = 0; I < TubeSlots.Num(); ++I)
-			{
-				const FString Slot = TubeSlots[I].ToString();
-				if (Slot.Contains(TEXT("InTube")) && !Glows[Kind(Slot)]) Glows[Kind(Slot)] = Tubes->GetMaterial(I);
-			}
+			B.Vis = int8(bVis);
+			for (const FPart& P : B.Parts) if (UStaticMeshComponent* C = P.C.Get(); C && P.Role != FPlace::ERole::FrontLeaf) C->SetVisibility(bVis);
+			for (const FOld& Old : B.Olds) if (UStaticMeshComponent* C = Old.C.Get()) C->SetVisibility(bVis);
 		}
-		for (const FPart& P : B.Parts)
+		if (B.Shown != 1) return;
+		switch (O)
 		{
-			UStaticMeshComponent* C = P.C.Get();
-			if (!C || P.Glass.IsEmpty()) continue;
-			UMaterialInterface* Glow = Glows[Kind(P.Glass)];
-			const int32 GlassSlot = C->GetMaterialIndex(FName(*P.Glass));
-			if (Glow && GlassSlot != INDEX_NONE && C->GetMaterial(GlassSlot) != Glow) C->SetMaterial(GlassSlot, Glow);
-			// no glow material to share: the lamp is not drawn (an unlit WorldGrid tube would be worse than the lens under it)
-			C->SetHiddenInGame(!(bLit && Glow && GlassSlot != INDEX_NONE));
+		case EObject::Tubes:
+		{
+			const UStaticMeshComponent* Tubes = AS47Props::PlacedMesh(TubesId);
+			const bool bLit = Tubes && Tubes->IsVisible() && !Tubes->bHiddenInGame;
+			auto Kind = [](const FString& Slot) { return Slot.Contains(TEXT("Flicker")) ? 2 : Slot.Contains(TEXT("Dead")) ? 1 : 0; };
+			// gasInsideTubes' glow material per kind (lit, dead, flicker), looked up once a frame for all 26 lamps
+			UMaterialInterface* Glows[3] = { nullptr, nullptr, nullptr };
+			if (Tubes)
+			{
+				const TArray<FName> TubeSlots = Tubes->GetMaterialSlotNames();
+				for (int32 I = 0; I < TubeSlots.Num(); ++I)
+				{
+					const FString Slot = TubeSlots[I].ToString();
+					if (Slot.Contains(TEXT("InTube")) && !Glows[Kind(Slot)]) Glows[Kind(Slot)] = Tubes->GetMaterial(I);
+				}
+			}
+			for (const FPart& P : B.Parts)
+			{
+				UStaticMeshComponent* C = P.C.Get();
+				if (!C || P.Glass.IsEmpty()) continue;
+				UMaterialInterface* Glow = Glows[Kind(P.Glass)];
+				const int32 GlassSlot = C->GetMaterialIndex(FName(*P.Glass));
+				if (Glow && GlassSlot != INDEX_NONE && C->GetMaterial(GlassSlot) != Glow) C->SetMaterial(GlassSlot, Glow);
+				// no glow material to share: the lamp is not drawn (an unlit WorldGrid tube would be worse than the lens under it)
+				C->SetHiddenInGame(!(bLit && Glow && GlassSlot != INDEX_NONE));
+			}
+			break;
+		}
+		case EObject::Canopy:
+		{
+			// gasCanopyTubes stays (its lights hang on it, AS47Props' lit instances live there); only its own lens mesh is hidden in game,
+			// and only while every lift lens and awning strip has its glow: else (a slot the prop lacks) its own mesh shows as before and
+			// the lift's lenses and strips hide, so the canopy never stands without a lit tube
+			UStaticMeshComponent* Ct = AS47Props::PlacedMesh(CanopyTubesId);
+			bool bShare = Ct != nullptr;
+			int32 NLamps = 0;
+			for (FPart& P : B.Parts)
+			{
+				UStaticMeshComponent* C = P.C.Get();
+				if (!C || !Ct) continue;
+				if (P.Role == FPlace::ERole::CanopyLamp) { ++NLamps; bShare &= ShareGlow(C, Ct); }
+				else if (P.Role == FPlace::ERole::AwningStrip)
+				{
+					const int32 From = Ct->GetMaterialIndex(FName(*P.Glass));
+					UMaterialInterface* Mi = From != INDEX_NONE ? Ct->GetMaterial(From) : nullptr;
+					if (Mi && C->GetMaterial(0) != Mi) C->SetMaterial(0, Mi);
+					bShare &= Mi != nullptr;
+				}
+			}
+			bShare &= NLamps > 0;
+			if (B.GlowShared != int8(bShare))
+			{
+				if (B.GlowShared != -1 || !bShare)
+					UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: Canopy: %s"), bShare ? TEXT("the lift's lenses on gasCanopyTubes' glow, its own mesh hidden")
+						: TEXT("a lens or strip slot is not on gasCanopyTubes (or it is not placed): its own mesh shows, the lift's lenses hide"));
+				B.GlowShared = int8(bShare);
+			}
+			if (Ct && Ct->bHiddenInGame != bShare) Ct->SetHiddenInGame(bShare);
+			const bool bLit = bShare && Ct->IsVisible();
+			const float Level = AS47Props::LitLevel(CanopyTubesId);
+			const float K = Level < 0.f ? 1.f : Level;
+			for (FPart& P : B.Parts)
+			{
+				UStaticMeshComponent* C = P.C.Get();
+				if (!C) continue;
+				if ((P.Role == FPlace::ERole::CanopyLamp || P.Role == FPlace::ERole::AwningStrip) && C->bHiddenInGame != !bLit) C->SetHiddenInGame(!bLit);
+				if (UMaterialInstanceDynamic* D = P.Sign.Get(); D && FMath::Abs(P.SignApplied - K) > 1e-3f)
+				{
+					P.SignApplied = K;
+					D->SetVectorParameterValue(TEXT("EmissiveFactor"), P.SignBase * K);
+				}
+			}
+			break;
+		}
+		case EObject::Doors:
+		{
+			// the leaf rides the door: the web's area visibility is the door's own
+			const UStaticMeshComponent* Door = AS47Props::PlacedMesh(FrontDoorId);
+			for (const FPart& P : B.Parts)
+				if (UStaticMeshComponent* C = P.C.Get(); C && P.Role == FPlace::ERole::FrontLeaf && Door && C->GetVisibleFlag() != Door->GetVisibleFlag())
+					C->SetVisibility(Door->GetVisibleFlag());
+			break;
+		}
+		case EObject::Pumps:
+		{
+			const int32 Filling = State().PumpFilling;
+			for (const FPart& P : B.Parts)
+				if (UStaticMeshComponent* C = P.C.Get(); C && P.Role == FPlace::ERole::Hose)
+				{
+					const bool bHide = P.bRegular && Filling != 0 && P.HoseSide == Filling;
+					if (C->bHiddenInGame != bHide) C->SetHiddenInGame(bHide);
+				}
+			break;
+		}
+		case EObject::Checkout:
+		case EObject::Counter:
+		case EObject::Gondola:
+		case EObject::Cooler:
+		case EObject::YardBin:
+		case EObject::Goods:
+		case EObject::Count:
+			break;
 		}
 	}
 
@@ -532,6 +879,7 @@ const TCHAR* S47CalicheLift::Name(EObject O) { return SCL::RowOf(O).Name; }
 const TCHAR* S47CalicheLift::ConfigName(EObject O) { return SCL::RowOf(O).Config; }
 const TCHAR* S47CalicheLift::Folder(EObject O) { return SCL::RowOf(O).Folder; }
 bool S47CalicheLift::IsBaked(EObject O) { return O != EObject::Count && SCL::RowOf(O).bBaked; }
+bool S47CalicheLift::IsWave2(EObject O) { return O != EObject::Count && SCL::RowOf(O).bWave2; }
 
 double S47CalicheLift::StrengthOf(float MasterValue, float SwitchValue) { return SCL::Unit(MasterValue) * SCL::Unit(SwitchValue); }
 bool S47CalicheLift::OnAt(double Strength) { return FMath::IsFinite(Strength) && Strength >= .5; }
@@ -554,8 +902,9 @@ FString S47CalicheLift::StationMeshFor(const FString& StationMesh)
 	// the stripped station has none of the four; only with all four old parts imported can any switch go to 0 without a hole in the shop
 	TArray<FString> Missing;
 	if (!SCL::LoadMesh(FString::Printf(TEXT("%s/%s"), SCL::StationRoot, *Lift))) Missing.Add(FString::Printf(TEXT("%s/%s"), SCL::StationRoot, *Lift));
+	// (wave 1's four; a wave-2 object without its old part keeps its faces on the stripped station and waits, see Step)
 	for (int32 I = 0; I < SCL::NumObjects; ++I)
-		if (IsBaked(EObject(I)) && !SCL::LoadMesh(SCL::OldPartPath(EObject(I)))) Missing.Add(SCL::OldPartPath(EObject(I)));
+		if (IsBaked(EObject(I)) && !IsWave2(EObject(I)) && !SCL::LoadMesh(SCL::OldPartPath(EObject(I)))) Missing.Add(SCL::OldPartPath(EObject(I)));
 	if (!Missing.IsEmpty())
 	{
 		UE_LOG(LogS47CalicheLift, Display, TEXT("S47: caliche lift: counter, gondola, cooler and tubes not active: %s not imported (the strip pass, prepare_backyard.py --lift); the night opens on %s"), *FString::Join(Missing, TEXT(", ")), *StationMesh);
@@ -638,7 +987,7 @@ bool S47CalicheLift::Imported(EObject O)
 	}
 	if (!B.bReadOk) return false;
 	for (const SCL::FPlace& P : B.Places) if (!SCL::LoadMesh(SCL::MeshPath(O, P.Mesh))) return false;
-	return true;
+	return !IsWave2(O) || SCL::LoadMesh(SCL::OldPartPath(O)) != nullptr;
 }
 
 void S47CalicheLift::SetCoolerGlow(float Factor) { SCL::State().CoolerGlow = FMath::IsFinite(Factor) ? FMath::Max(0.f, Factor) : 1.f; }
@@ -718,6 +1067,18 @@ bool S47CalicheLift::FitGondolaCap(double AimZ, double Across, double OldDeckUp,
 		Out.AlongFacings = (Z - First[2]) / W;
 		Out.DeckFacings = N;
 		Out.Deck = SCL::Str(Best, TEXT("id"));
+		// the deck's grid (wave 2, the goods): its top at the first facing's front-left corner, out and along as gondola.json says
+		double OutV[3], AlongV[3];
+		SCL::Nums(Best, TEXT("out"), 3, OutV);
+		SCL::Nums(Best, TEXT("along"), 3, AlongV);
+		Out.Origin3 = FVector(First[0], First[1], First[2]);
+		Out.Out3 = FVector(OutV[0], OutV[1], OutV[2]).GetSafeNormal();
+		Out.Along3 = FVector(AlongV[0], AlongV[1], AlongV[2]).GetSafeNormal();
+		Out.Pitch = W;
+		Out.Depth = SCL::Num(Best, TEXT("facing_depth"), 0);
+		Out.Columns = int32(N);
+		Out.Level = -1;
+		Out.bBase = SCL::Str(Best, TEXT("kind")) == TEXT("base");
 		return true;
 	}
 	return false;
@@ -769,6 +1130,18 @@ bool S47CalicheLift::FitCooler(double AimZ, double Across, double OldDeckUp, FSh
 	Out.FrontX = World(FirstSlot[1] - FacingDepth * .5).X;
 	Out.HolderX = World(-Depth * .5).X + .0065;
 	Out.Deck = FString::Printf(TEXT("door %d shelf %d"), int32(SCL::Num(Shelf, TEXT("door"), -1)), Level);
+	// the shelf's grid (wave 2, the goods): column c, row r has its centre at the shelf's own (first_x + c w, first_y + r w); row 0 at the
+	// glass (the shelf's -y), the units' bottoms on the shelf (z 0)
+	const double Cell = SCL::Num(Grid, TEXT("facing_width"), 0);
+	auto ShelfAt = [&Case, &Cm](double Xm, double Ym) { return S47Three::ToThree((FTransform(Cm + FVector(Xm * 100.0, -Ym * 100.0, 0)) * Case).GetLocation()); };
+	Out.Origin3 = ShelfAt(FirstSlot[0] - Cell * .5, FirstSlot[1] - FacingDepth * .5);
+	Out.Along3 = (ShelfAt(1, 0) - ShelfAt(0, 0)).GetSafeNormal();
+	Out.Out3 = (ShelfAt(0, -1) - ShelfAt(0, 0)).GetSafeNormal();
+	Out.Pitch = Cell;
+	Out.Depth = FacingDepth * SCL::Num(Grid, TEXT("rows_deep"), 0);
+	Out.Columns = int32(SCL::Num(Grid, TEXT("facings_per_shelf"), 0));
+	Out.Level = Level;
+	Out.bBase = false;
 	return true;
 }
 
@@ -796,12 +1169,13 @@ void S47CalicheLift::Step(US47Main* M)
 	UStaticMesh* StationMesh = Station ? Station->GetStaticMesh().Get() : nullptr;
 	if (S.For.Get() != Station || S.ForMesh.Get() != StationMesh)
 	{
-		for (SCL::FBaked& B : S.Baked) { SCL::ClearBaked(B); B.Said.Reset(); }
+		for (int32 I = 0; I < SCL::NumObjects; ++I) { SCL::ClearBaked(EObject(I), S.Baked[I]); S.Baked[I].Said.Reset(); }
 		S.For = Station;
 		S.ForMesh = StationMesh;
 	}
 	const FString MeshName = Station && StationMesh && bFree ? StationMesh->GetName() : FString();
 	const bool bStripped = MeshName.EndsWith(TEXT("_Lift"));
+	S.bNoRegular = MeshName.Contains(TEXT("_NoRegularPump"));
 	for (int32 I = 0; !MeshName.IsEmpty() && I < SCL::NumObjects; ++I)
 	{
 		const EObject O = EObject(I);
@@ -812,6 +1186,13 @@ void S47CalicheLift::Step(US47Main* M)
 			// (said once per station mesh: the reason is not formatted every frame)
 			if (B.Said.IsEmpty() && Wanted(O)) SCL::Say(O, B.Said, FString::Printf(TEXT("the station is %s, the full mesh with its own %s (the strip pass and import not in, or s47.look.GasModels was 0 when the night opened)"),
 				*MeshName, Name(O)));
+			continue;
+		}
+		// wave 2: a station stripped before wave 2 still has this object's faces; only its own old part says they left with the strip
+		if (IsWave2(O) && !B.bBuilt && !SCL::LoadMesh(SCL::OldPartPath(O)))
+		{
+			if (B.Said.IsEmpty() && Wanted(O)) SCL::Say(O, B.Said, FString::Printf(TEXT("%s not imported: %s still has its own %s (the strip pass before wave 2)"),
+				*SCL::OldPartPath(O), *MeshName, Name(O)));
 			continue;
 		}
 		if (!B.bRead)
@@ -829,16 +1210,257 @@ void S47CalicheLift::Step(US47Main* M)
 				SCL::Say(O, B.Said, B.ReadError + TEXT("; the old part is shown"));
 				SCL::MakeOld(O, B, Station);
 			}
-			if (!B.Old.IsValid())
-				UE_LOG(LogS47CalicheLift, Warning, TEXT("S47: caliche lift: %s: %s is missing on the stripped station %s: that part of the shop is not drawn at switch 0"), Name(O), *SCL::OldPartPath(O), *MeshName);
+			if (B.Olds.IsEmpty() || B.bOldMissing)
+				UE_LOG(LogS47CalicheLift, Warning, TEXT("S47: caliche lift: %s: an old part (%s) is missing on the stripped station %s: that part of the shop is not drawn at switch 0"),
+					Name(O), *FString::Join(SCL::OldNames(O), TEXT(", ")), *MeshName);
 		}
-		const bool bLift = B.bLiftOk && Wanted(O);
+		// (the goods stand on the modelled caps and cooler shelf: drawn only while those show and the night's drawer stands for every
+		// stripped shelf, else the baked goods stay: with s47.caliche.WholeShop 0 nothing draws the snack, motor and cooler shelves)
+		const bool bLift = B.bLiftOk && Wanted(O) && (O != EObject::Goods || (Shows(EObject::Gondola) && Shows(EObject::Cooler) && S.bGoodsCovered));
 		if (B.Shown != int8(bLift)) SCL::ShowBaked(O, B, Station, bLift);
 		SCL::SyncBaked(O, B, Station);
 	}
-	// the registered parts and marks after the baked four (Checkout follows Counter's top; the stock marks follow Gondola and Cooler)
+	// the registered parts and marks after the baked objects (Checkout follows Counter's top; the stock marks follow Gondola and Cooler)
 	for (int32 I = 0; I < SCL::NumObjects; ++I) SCL::ApplyCode(EObject(I), false);
 	SCL::StepCoolerGlow();
+}
+
+// ---- wave 2: the goods (stock slice 2) ----
+namespace S47CalicheLiftLocal
+{
+	// a unit of goods.json: its footprint and height, and what its fit says for one kind of shelf
+	struct FUnit
+	{
+		FString Name, Mesh;
+		double W = 0, D = 0, H = 0;
+		bool bRound = false; // turned freely on the shelf (cans, tins, the bottle, the tape roll): the footprint is a circle
+		TSharedPtr<FJsonObject> Fit;
+	};
+	bool UnitOf(const FString& Unit, FUnit& Out)
+	{
+		for (const TSharedPtr<FJsonObject>& U : Objs(Config(EObject::Goods), TEXT("units")))
+		{
+			if (Str(U, TEXT("name")) != Unit) continue;
+			double Foot[2];
+			if (!Nums(U, TEXT("footprint_m"), 2, Foot)) return false;
+			Out.Name = Unit;
+			Out.Mesh = Str(U, TEXT("mesh"));
+			Out.W = Foot[0]; Out.D = Foot[1];
+			Out.H = Num(U, TEXT("height_m"), 0);
+			Out.bRound = Unit.Contains(TEXT("Can")) || Unit.Contains(TEXT("Tin")) || Unit.Contains(TEXT("Bottle")) || Unit.Contains(TEXT("HoseTape"));
+			Out.Fit = Obj(U, TEXT("fit"));
+			return Out.W > 0 && Out.D > 0 && Out.H > 0 && Out.Fit.IsValid();
+		}
+		return false;
+	}
+	// a unit's half extents along the facings and into the shelf, turned by Yaw degrees off square
+	void HalfExtents(const FUnit& U, double Yaw, double& Along, double& Deep)
+	{
+		if (U.bRound) { Along = U.W * .5; Deep = U.D * .5; return; }
+		const double C = FMath::Abs(FMath::Cos(FMath::DegreesToRadians(Yaw))), S = FMath::Abs(FMath::Sin(FMath::DegreesToRadians(Yaw)));
+		Along = C * U.W * .5 + S * U.D * .5;
+		Deep = S * U.W * .5 + C * U.D * .5;
+	}
+	// the clear height over a deck or wire shelf (goods.json grids); a top deck with no deck over it: 40 cm
+	double ClearOver(const S47CalicheLift::FShelfFit& Fit, bool bCooler)
+	{
+		const TSharedPtr<FJsonObject> Grids = Obj(Config(EObject::Goods), TEXT("grids"));
+		if (bCooler)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+			double H = 0;
+			const TSharedPtr<FJsonObject> Cooler = Obj(Grids, TEXT("cooler"));
+			return Cooler.IsValid() && Cooler->TryGetArrayField(TEXT("clear_height_m"), A) && A && A->IsValidIndex(Fit.Level) && (*A)[Fit.Level].IsValid()
+				&& (*A)[Fit.Level]->TryGetNumber(H) ? H : 0.0;
+		}
+		const TSharedPtr<FJsonObject> Clear = Obj(Obj(Grids, TEXT("gondola")), TEXT("deck_clear_height_m"));
+		double H = 0;
+		if (Clear.IsValid() && Clear->HasField(Fit.Deck)) return Clear->TryGetNumberField(Fit.Deck, H) ? H : .40;
+		return 0.0;
+	}
+}
+
+FString S47CalicheLift::GoodsUnitFor(const FString& GameName, bool bCooler)
+{
+	FString First;
+	for (const TSharedPtr<FJsonObject>& U : SCL::Objs(SCL::Config(EObject::Goods), TEXT("units")))
+	{
+		if (SCL::Str(U, TEXT("game_name")) != GameName) continue;
+		const FString Unit = SCL::Str(U, TEXT("name"));
+		// a product with two shapes (orange soda): the bottle in the cooler, the can elsewhere
+		if (bCooler == Unit.Contains(TEXT("Bottle"))) return Unit;
+		if (First.IsEmpty()) First = Unit;
+	}
+	return First;
+}
+
+FString S47CalicheLift::GoodsCartonFor(const FString& SectionLabel)
+{
+	return SectionLabel.IsEmpty() ? FString() : FString(TEXT("SM_CalicheLift_Goods_Carton_")) + SectionLabel.Left(1).ToUpper() + SectionLabel.Mid(1).ToLower();
+}
+
+bool S47CalicheLift::GoodsSlots(const FString& Unit, bool bCooler, const FShelfFit& Fit, bool bHalf, int32 Capacity, uint32 Seed, TArray<FGoodsSlot>& Out, FString& Why)
+{
+	Out.Reset();
+	SCL::FUnit U;
+	if (!SCL::UnitOf(Unit, U)) { Why = FString::Printf(TEXT("goods.json has no unit %s"), *Unit); return false; }
+	if (Fit.Columns < 1 || Fit.Pitch <= 0 || Fit.Depth <= 0 || Fit.Out3.IsNearlyZero() || Fit.Along3.IsNearlyZero() || Capacity < 1)
+		{ Why = FString::Printf(TEXT("the shelf %s has no grid"), *Fit.Deck); return false; }
+	// the span the game facing has: the whole deck or shelf, or the half its mark is on
+	const int32 SpanCols = bHalf && !bCooler ? Fit.Columns / 2 : Fit.Columns;
+	const int32 SpanStart = bHalf && !bCooler && Fit.AlongFacings >= Fit.Columns * .5 ? Fit.Columns - SpanCols : 0;
+	// columns, rows and their pitches from the unit's fit for this kind of shelf
+	int32 Cols = 0, Rows = 0;
+	double ColW = 0, PitchD = 0;
+	if (bCooler)
+	{
+		const TSharedPtr<FJsonObject> F = SCL::Obj(U.Fit, TEXT("cooler_shelf"));
+		const int32 Wide = FMath::Max(1, int32(SCL::Num(F, TEXT("cells_wide"), 1))), Deep = FMath::Max(1, int32(SCL::Num(F, TEXT("cells_deep"), 1)));
+		Cols = SpanCols / Wide;
+		ColW = Wide * Fit.Pitch;
+		Rows = int32(SCL::Num(F, TEXT("rows_deep"), 0));
+		PitchD = Deep * Fit.Pitch;
+	}
+	else
+	{
+		const TSharedPtr<FJsonObject> F = SCL::Obj(U.Fit, Fit.bBase ? TEXT("gondola_cap_base") : TEXT("gondola_cap_shelf"));
+		const int32 Wide = FMath::Max(1, int32(SCL::Num(U.Fit, TEXT("facings_wide"), 1))), Across = FMath::Max(1, int32(SCL::Num(U.Fit, TEXT("across_per_span"), 1)));
+		Cols = (SpanCols / Wide) * Across;
+		ColW = Wide * Fit.Pitch / Across;
+		Rows = int32(SCL::Num(F, TEXT("rows_deep"), 0));
+		PitchD = SCL::Num(F, TEXT("pitch_depth"), 0);
+	}
+	if (PitchD > 0 && Rows * PitchD > Fit.Depth + .002) Rows = int32((Fit.Depth + .002) / PitchD);
+	const double Clear = SCL::ClearOver(Fit, bCooler);
+	const int32 Stack = U.H > 0 ? FMath::Min(FMath::Max(1, int32(SCL::Num(U.Fit, TEXT("stack"), 1))), int32(Clear / U.H)) : 0;
+	if (Cols < 1 || Rows < 1 || PitchD <= 0 || ColW < U.W - 1e-6 || PitchD < U.D - 1e-6) { Why = FString::Printf(TEXT("%s does not fit the grid of %s"), *Unit, *Fit.Deck); return false; }
+	if (Stack < 1) { Why = FString::Printf(TEXT("%s (%.0f cm) is taller than %s's clear %.0f cm"), *Unit, U.H * 100, *Fit.Deck, Clear * 100); return false; }
+	// the places: layer by layer from the front (row, then stack), each layer's used columns contiguous and centred in the span
+	struct FPlaceAt { int32 Row, Level, Col; };
+	TArray<FPlaceAt> Places;
+	int32 Left = Capacity;
+	for (int32 R = 0; R < Rows && Left > 0; ++R)
+		for (int32 L = 0; L < Stack && Left > 0; ++L)
+		{
+			const int32 K = FMath::Min(Left, Cols);
+			for (int32 C = (Cols - K) / 2; C < (Cols - K) / 2 + K; ++C) Places.Add({ R, L, C });
+			Left -= K;
+		}
+	if (Left > 0) Why = FString::Printf(TEXT("%s: %d of %d units fit %s"), *Unit, Capacity - Left, Capacity, *Fit.Deck);
+	// the order the count draws them in: a seeded shuffle, so a sale leaves its hole somewhere on the row, not always at the end
+	FRandomStream Rng(int32(Seed & 0x7fffffff));
+	auto Unit01 = [&Rng]() { return double(Rng.GetFraction()); };
+	for (int32 I = Places.Num() - 1; I > 0; --I) Places.Swap(I, Rng.RandRange(0, I));
+	// a stacked unit never stands on air: within each column of each row the levels go up in drawing order, so the first N drawn are
+	// always a stack's bottom ones (and the one a sale takes away is the top of its stack)
+	{
+		TMap<int32, int32> NextLevel;
+		for (FPlaceAt& P : Places) P.Level = NextLevel.FindOrAdd(P.Row * 4096 + P.Col)++;
+	}
+	const FVector OutUE = S47Three::DirToUE(Fit.Out3);
+	const double Facing = FMath::RadiansToDegrees(FMath::Atan2(OutUE.Y, OutUE.X)) - 90.0; // the unit's front (Unreal +Y) toward the aisle
+	for (const FPlaceAt& P : Places)
+	{
+		// not machine-neat: a turn (round units freely within 35 degrees, boxes 2.5) and a few millimetres, inside the unit's own column
+		// and row (a box turned too far for its column stands square)
+		double Yaw = (Unit01() * 2.0 - 1.0) * (U.bRound ? 35.0 : 2.5), HalfAlong = 0, HalfDeep = 0;
+		SCL::HalfExtents(U, Yaw, HalfAlong, HalfDeep);
+		if (HalfAlong > ColW * .5 || 2.0 * HalfDeep > PitchD) { Yaw = 0; SCL::HalfExtents(U, 0, HalfAlong, HalfDeep); }
+		const double SlackAlong = FMath::Max(0.0, ColW * .5 - HalfAlong), SlackDeep = FMath::Max(0.0, PitchD - 2.0 * HalfDeep);
+		const double Along = (SpanStart * Fit.Pitch) + (P.Col + .5) * ColW + (Unit01() * 2.0 - 1.0) * FMath::Min(.003, SlackAlong);
+		const double Deep = P.Row * PitchD + HalfDeep + Unit01() * FMath::Min(.003, SlackDeep);
+		FGoodsSlot& G = Out.AddDefaulted_GetRef();
+		G.Three = Fit.Origin3 + Fit.Along3 * Along - Fit.Out3 * Deep + FVector(0, P.Level * U.H, 0);
+		G.YawUE = Facing + Yaw;
+	}
+	return !Out.IsEmpty();
+}
+
+int32 S47CalicheLift::FGoodsDrawer::Add(AActor* Owner, const FString& Unit, const TArray<FGoodsSlot>& Slots, TArray<USceneComponent*>& Made)
+{
+	SCL::FUnit U;
+	if (!Owner || Slots.IsEmpty() || !SCL::UnitOf(Unit, U)) return INDEX_NONE;
+	UStaticMesh* Found = Mesh(EObject::Goods, *U.Mesh);
+	if (!Found) return INDEX_NONE;
+	int32 SetIndex = Sets.IndexOfByPredicate([&Unit, Owner](const FSet& S) { return S.Unit == Unit && S.C.IsValid() && S.C->GetOwner() == Owner; });
+	if (SetIndex == INDEX_NONE)
+	{
+		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(Owner, MakeUniqueObjectName(Owner, UInstancedStaticMeshComponent::StaticClass(), TEXT("S47LiftGoods")));
+		Owner->AddInstanceComponent(C);
+		C->SetMobility(EComponentMobility::Movable);
+		if (USceneComponent* Root = Owner->GetRootComponent()) C->SetupAttachment(Root);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetGenerateOverlapEvents(false);
+		C->SetCanEverAffectNavigation(false);
+		C->SetStaticMesh(Found);
+		C->SetCastShadow(true);
+		C->RegisterComponent();
+		RegisterNew(EObject::Goods, C);
+		Made.Add(C);
+		SetIndex = Sets.Add({ Unit, C });
+	}
+	FFacing& F = Facings.AddDefaulted_GetRef();
+	F.Set = SetIndex;
+	for (const FGoodsSlot& G : Slots) F.Slots.Add(FTransform(FRotator(0, G.YawUE, 0), S47Three::ToUE(G.Three)));
+	F.Count = 0;
+	return Facings.Num() - 1;
+}
+
+void S47CalicheLift::FGoodsDrawer::SetCount(int32 Handle, int32 Count)
+{
+	if (!Facings.IsValidIndex(Handle)) return;
+	FFacing& F = Facings[Handle];
+	const int32 Clamped = FMath::Clamp(Count, 0, F.Slots.Num());
+	if (Clamped == F.Count) return;
+	F.Count = Clamped;
+	Redraw(F.Set);
+}
+
+int32 S47CalicheLift::FGoodsDrawer::Drawn(int32 Handle) const { return Facings.IsValidIndex(Handle) ? Facings[Handle].Count : 0; }
+
+void S47CalicheLift::FGoodsDrawer::Redraw(int32 SetIndex)
+{
+	if (!Sets.IsValidIndex(SetIndex)) return;
+	UInstancedStaticMeshComponent* C = Sets[SetIndex].C.Get();
+	if (!C) return;
+	C->ClearInstances();
+	for (const FFacing& F : Facings)
+		if (F.Set == SetIndex)
+			for (int32 I = 0; I < F.Count; ++I) C->AddInstance(F.Slots[I], true);
+}
+
+// ---- wave 2: the doors and the pumps ----
+bool S47CalicheLift::DoorMeshes(int32 Index, FString& Leaf, FString& Frame)
+{
+	for (const TSharedPtr<FJsonObject>& D : SCL::Objs(SCL::Config(EObject::Doors), TEXT("instances")))
+	{
+		double I = -1;
+		if (!D.IsValid() || !D->TryGetNumberField(TEXT("index"), I) || int32(I) != Index) continue;
+		Leaf = SCL::Str(D, TEXT("leaf"));
+		Frame = SCL::Str(D, TEXT("frame"));
+		return !Leaf.IsEmpty() && !Frame.IsEmpty();
+	}
+	return false;
+}
+
+double S47CalicheLift::DoorYaw(bool bAlongX, int32 Hinge, int32 Swing, bool bOpen)
+{
+	const double Closed = bAlongX ? (Hinge < 0 ? 0.0 : 180.0) : (Hinge > 0 ? -90.0 : 90.0);
+	const double Sign = bAlongX ? -Hinge * Swing : Hinge * Swing;
+	return bOpen ? Closed + 90.0 * Sign : Closed;
+}
+
+void S47CalicheLift::SetPumpFilling(int32 Side) { SCL::State().PumpFilling = FMath::Clamp(Side, -1, 1); }
+void S47CalicheLift::SetGoodsCovered(bool bCovered) { SCL::State().bGoodsCovered = bCovered; }
+
+bool S47CalicheLift::ToggleObject(EObject O)
+{
+	if (O == EObject::Count) return false;
+	IConsoleVariable* V = SCL::SwitchOf(O).AsVariable();
+	if (!V) return false;
+	const bool bOn = V->GetFloat() < .5f;
+	V->Set(bOn ? 1.f : 0.f, ECVF_SetByConsole);
+	return bOn;
 }
 
 bool S47CalicheLift::Toggle()
@@ -863,7 +1485,7 @@ bool S47CalicheLift::SelfTest(TArray<FString>& Lines)
 	bool bNames = true;
 	for (int32 I = 0; I < SCL::NumObjects; ++I)
 		bNames &= IConsoleManager::Get().FindConsoleVariable(*(FString(SCL::MasterName) + TEXT(".") + Name(EObject(I)))) != nullptr;
-	Check(bNames && SCL::Master() != nullptr, TEXT("the master and six switches are registered (Checkout, Counter, Gondola, Cooler, Tubes, YardBin)"));
+	Check(bNames && SCL::Master() != nullptr, TEXT("the master and ten switches are registered (Checkout, Counter, Gondola, Cooler, Tubes, YardBin; wave 2: Canopy, Doors, Goods, Pumps)"));
 
 	// the station's names: the test and the pump check take the stripped variant as the same station
 	Check(LiftNameOf(TEXT("SM_CalicheBackyard_NoRegularPump")) == TEXT("SM_CalicheBackyard_NoRegularPump_Lift")
@@ -922,8 +1544,11 @@ bool S47CalicheLift::SelfTest(TArray<FString>& Lines)
 			J.IsValid() ? FString::Printf(TEXT("%s.json names its switch %s"), ConfigName(O), *Cvar) : Error);
 	}
 	auto Has = [&bConfigs](EObject O) { return bConfigs[int32(O)]; };
+	// (wave 2: Canopy the deck, two columns, eight fixtures and lenses; Doors the front frame and leaf; Goods its 19 units, none placed;
+	// Pumps the island, two dispensers, four hoses, four nozzles and eight pieces of kit)
 	const struct { EObject O; int32 Parts; int32 Collide; } Expect[] = {
-		{ EObject::Counter, 4, 1 }, { EObject::Gondola, 3, 3 }, { EObject::Cooler, 25, 5 }, { EObject::Tubes, 39, 0 } };
+		{ EObject::Counter, 4, 1 }, { EObject::Gondola, 3, 3 }, { EObject::Cooler, 25, 5 }, { EObject::Tubes, 39, 0 },
+		{ EObject::Canopy, 19, 3 }, { EObject::Doors, 2, 0 }, { EObject::Goods, 19, 0 }, { EObject::Pumps, 19, 3 } };
 	for (const auto& E : Expect)
 	{
 		if (!Has(E.O)) continue;
@@ -936,8 +1561,12 @@ bool S47CalicheLift::SelfTest(TArray<FString>& Lines)
 		{
 			NCollide += P.bCollide ? 1 : 0;
 			NGlass += P.Glass.IsEmpty() ? 0 : 1;
-			// the shop's box in three metres (x 7973..7983.5, floor 5.4 to ceiling 8.6, z 2066..2078)
-			bInShop &= P.Three.X > 7973.0 && P.Three.X < 7983.5 && P.Three.Y > 5.4 && P.Three.Y < 8.6 && P.Three.Z > 2066.0 && P.Three.Z < 2078.0 && P.Mesh.StartsWith(TEXT("SM_CalicheLift_"));
+			if (P.Role == SCL::FPlace::ERole::NeedOnly) { bInShop &= P.Mesh.StartsWith(TEXT("SM_CalicheLift_")); continue; }
+			// the shop's box in three metres (x 7973..7983.5, floor 5.4 to ceiling 8.6, z 2066..2078); wave 2's on the station's site
+			// (x 7960..7995, 4 to 10 m up, z 2040..2090: the forecourt, the canopy, the island)
+			bInShop &= IsWave2(E.O) ? P.Three.X > 7960.0 && P.Three.X < 7995.0 && P.Three.Y > 4.0 && P.Three.Y < 10.0 && P.Three.Z > 2040.0 && P.Three.Z < 2090.0
+				: P.Three.X > 7973.0 && P.Three.X < 7983.5 && P.Three.Y > 5.4 && P.Three.Y < 8.6 && P.Three.Z > 2066.0 && P.Three.Z < 2078.0;
+			bInShop &= P.Mesh.StartsWith(TEXT("SM_CalicheLift_"));
 		}
 		Check(bRead && Places.Num() == E.Parts && NCollide == E.Collide && bInShop && (E.O != EObject::Tubes || NGlass == 26),
 			bRead ? FString::Printf(TEXT("%s.json: %d lift parts (expected %d), %d with collision (%d), %d lamps, all SM_CalicheLift_* inside the shop"), ConfigName(E.O), Places.Num(), E.Parts, NCollide, E.Collide, NGlass) : Error);
@@ -1032,6 +1661,114 @@ bool S47CalicheLift::SelfTest(TArray<FString>& Lines)
 		Check(OnGondola(FVector(-5.6296, 1.9875, 3.4225), FVector(-5.6296, 1.9875, 4.2625)) && OnGondola(FVector(-7.7341, 1.6105, 3.358), FVector(-5.9641, 1.6105, 3.358))
 			&& !OnGondola(FVector(-9.7196, 1.9475, 6.8225), FVector(-9.7196, 1.9475, 9.9)) && !OnGondola(FVector(-6.3641, 1.9275, 1.697), FVector(-5.1241, 1.9275, 1.697)),
 			TEXT("L-11 channels: a cap's and a side's on the gondolas, the west wall's and the south rack's not"));
+	}
+	// ---- wave 2 ----
+	if (Has(EObject::Pumps))
+	{
+		// the pumps: the REGULAR pump's five parts (dispenser, two hoses, two nozzles) are the ones a _NoRegularPump station leaves out;
+		// the second pump takes the DIESEL pair by slot name; the hoses and nozzles say their side
+		TArray<SCL::FPlace> Places;
+		FString Error;
+		SCL::ReadPlaces(EObject::Pumps, Places, Error);
+		int32 NRegular = 0, NDiesel = 0, NSides = 0;
+		for (const SCL::FPlace& P : Places)
+		{
+			NRegular += P.bRegular ? 1 : 0;
+			for (const TPair<FName, FString>& M : P.Materials) NDiesel += M.Value.EndsWith(TEXT("Diesel")) ? 1 : 0;
+			NSides += P.Role == SCL::FPlace::ERole::Hose && (P.HoseSide == 1 || P.HoseSide == -1) ? 1 : 0;
+		}
+		Check(NRegular == 5 && NDiesel == 2 && NSides == 8, FString::Printf(TEXT("pumps: %d REGULAR parts (5), %d DIESEL materials (2), %d hoses and nozzles with a side (8)"), NRegular, NDiesel, NSides));
+	}
+	if (Has(EObject::Doors))
+	{
+		// the back-room doors: each of the code's seven has its leaf and frame, and its yaws from the code's own numbers (DoorYaw) are
+		// the modeller's (doors.json closed_yaw_ue and open_yaw_ue): the table is S47MidnightBackrooms' Doors[] (hinge, swing, along x)
+		const struct { int32 Hinge, Swing; bool bAlongX; } Code[] = { { 1, -1, false }, { 1, -1, false }, { -1, -1, false }, { -1, -1, false }, { 1, -1, false }, { -1, -1, false }, { -1, 1, true } };
+		int32 NOk = 0;
+		FString Said;
+		for (int32 I = 0; I < UE_ARRAY_COUNT(Code); ++I)
+		{
+			FString Leaf, Frame;
+			const bool bMeshes = DoorMeshes(I, Leaf, Frame);
+			double Closed = 1e9, Open = 1e9;
+			for (const TSharedPtr<FJsonObject>& D : SCL::Objs(SCL::Config(EObject::Doors), TEXT("instances")))
+			{
+				double Index = -1;
+				if (D.IsValid() && D->TryGetNumberField(TEXT("index"), Index) && int32(Index) == I) { Closed = SCL::Num(D, TEXT("closed_yaw_ue"), 1e9); Open = SCL::Num(D, TEXT("open_yaw_ue"), 1e9); }
+			}
+			const bool bDoorYaw = FMath::IsNearlyEqual(DoorYaw(Code[I].bAlongX, Code[I].Hinge, Code[I].Swing, false), Closed, 1e-6)
+				&& FMath::IsNearlyEqual(DoorYaw(Code[I].bAlongX, Code[I].Hinge, Code[I].Swing, true), Open, 1e-6);
+			NOk += bMeshes && bDoorYaw ? 1 : 0;
+			if (!(bMeshes && bDoorYaw)) Said += FString::Printf(TEXT(" door %d (%s, closed %.0f open %.0f)"), I, *Leaf, Closed, Open);
+		}
+		Check(NOk == UE_ARRAY_COUNT(Code), FString::Printf(TEXT("doors: %d of 7 back-room doors have a leaf and frame and the modeller's yaws%s"), NOk, *Said));
+	}
+	if (Has(EObject::Goods) && Has(EObject::Gondola) && Has(EObject::Cooler))
+	{
+		// the goods' layout (pure, from goods.json, gondola.json and cooler_wall.json): every section facing's capacity on its modelled
+		// deck or shelf, each unit inside its facing's span (whole deck, or the half its mark is on), its depth and the clear height; the
+		// same seed the same slots; turned and shifted a little (not machine-neat); another seed another order
+		struct FCase { double Z, Across, Old; const TCHAR* Product; int32 Capacity; bool bCooler; };
+		const FCase Cases[] = {
+			{ 2070.85, 0, .76, TEXT("Peanuts"), 4, false }, { 2070.85, 0, .44, TEXT("Sunflower seeds"), 4, false }, { 2070.85, 0, .12, TEXT("Mint gum"), 6, false },
+			{ 2068.75, 0, .12, TEXT("Motor oil"), 3, false }, { 2068.75, -.21, .76, TEXT("Spark plug"), 4, false }, { 2068.75, .21, .76, TEXT("Lamp fuse"), 4, false },
+			{ 2068.75, -.21, .44, TEXT("Cooling hose tape"), 3, false }, { 2068.75, .21, .44, TEXT("Flashlight bulb"), 4, false },
+			{ 2072.95, 0, .76, TEXT("Cola"), 3, false }, { 2072.95, 0, .44, TEXT("Chile crackers"), 3, false }, { 2072.95, 0, .12, TEXT("AA batteries"), 3, false },
+			{ 2069.70, 0, .985, TEXT("Orange soda"), 6, true } };
+		int32 NOk = 0, NTurned = 0, NUnits = 0;
+		bool bSame = true, bOther = false;
+		FString Said;
+		for (int32 K = 0; K < UE_ARRAY_COUNT(Cases); ++K)
+		{
+			const FCase& Cs = Cases[K];
+			const bool bHalf = Cs.Across != 0.0;
+			FShelfFit Fit;
+			const bool bFit = Cs.bCooler ? FitCooler(Cs.Z, Cs.Across, Cs.Old, Fit) : FitGondolaCap(Cs.Z, Cs.Across, Cs.Old, bHalf ? .09 : .14, Fit);
+			const FString Unit = GoodsUnitFor(Cs.Product, Cs.bCooler);
+			TArray<FGoodsSlot> Slots, Again, Other;
+			FString Why;
+			SCL::FUnit U;
+			const uint32 Seed = 1986u + uint32(K) * 7919u;
+			const bool bSlots = bFit && SCL::UnitOf(Unit, U) && GoodsSlots(Unit, Cs.bCooler, Fit, bHalf, Cs.Capacity, Seed, Slots, Why);
+			GoodsSlots(Unit, Cs.bCooler, Fit, bHalf, Cs.Capacity, Seed, Again, Why);
+			GoodsSlots(Unit, Cs.bCooler, Fit, bHalf, Cs.Capacity, Seed + 1u, Other, Why);
+			const int32 SpanCols = bHalf && !Cs.bCooler ? Fit.Columns / 2 : Fit.Columns;
+			const int32 SpanStart = bHalf && !Cs.bCooler && Fit.AlongFacings >= Fit.Columns * .5 ? Fit.Columns - SpanCols : 0;
+			const double Clear = SCL::ClearOver(Fit, Cs.bCooler);
+			const FVector OutUE = S47Three::DirToUE(Fit.Out3);
+			const double Facing = FMath::RadiansToDegrees(FMath::Atan2(OutUE.Y, OutUE.X)) - 90.0;
+			bool bInside = bSlots && Slots.Num() == Cs.Capacity;
+			for (int32 I = 0; bSlots && I < Slots.Num(); ++I)
+			{
+				const FGoodsSlot& G = Slots[I];
+				double HalfAlong = 0, HalfDeep = 0;
+				SCL::HalfExtents(U, G.YawUE - Facing, HalfAlong, HalfDeep);
+				const FVector Rel = G.Three - Fit.Origin3;
+				const double Along = FVector::DotProduct(Rel, Fit.Along3), Deep = -FVector::DotProduct(Rel, Fit.Out3);
+				bInside &= Along - HalfAlong >= SpanStart * Fit.Pitch - 1e-6 && Along + HalfAlong <= (SpanStart + SpanCols) * Fit.Pitch + 1e-6
+					&& Deep - HalfDeep >= -1e-6 && Deep + HalfDeep <= Fit.Depth + .002 && Rel.Y + U.H <= Clear + 1e-6;
+				NTurned += FMath::Abs(G.YawUE - Facing) > .05 ? 1 : 0;
+				bSame &= Again.IsValidIndex(I) && Again[I].Three.Equals(G.Three, 1e-9) && Again[I].YawUE == G.YawUE;
+				bOther |= !Other.IsValidIndex(I) || !Other[I].Three.Equals(G.Three, 1e-6);
+				++NUnits;
+			}
+			NOk += bInside ? 1 : 0;
+			if (!bInside) Said += FString::Printf(TEXT(" %s (%s on %s: %d of %d%s%s)"), Cs.Product, *Unit, *Fit.Deck, Slots.Num(), Cs.Capacity, Why.IsEmpty() ? TEXT("") : TEXT(", "), *Why);
+		}
+		Check(NOk == UE_ARRAY_COUNT(Cases) && bSame && bOther && NTurned * 2 > NUnits,
+			FString::Printf(TEXT("goods layout: %d of %d section facings drawn to capacity inside their facings, depth and clear height (%d units, %d turned off square); the same seed the same slots %s, another seed another order %s%s"),
+				NOk, int32(UE_ARRAY_COUNT(Cases)), NUnits, NTurned, bSame ? TEXT("yes") : TEXT("NO"), bOther ? TEXT("yes") : TEXT("NO"), *Said));
+		// the units the game sells have a unit; a section's carton its mesh in goods.json
+		bool bCartons = true;
+		for (const TCHAR* Label : { TEXT("GROCERY"), TEXT("SNACKS"), TEXT("MOTOR"), TEXT("COOLER"), TEXT("TRAVEL") })
+		{
+			bool bFound = false;
+			for (const TSharedPtr<FJsonObject>& C : SCL::Objs(SCL::Config(EObject::Goods), TEXT("cartons"))) bFound |= SCL::Str(C, TEXT("mesh")) == GoodsCartonFor(Label);
+			bCartons &= bFound;
+		}
+		Check(bCartons && GoodsCartonFor(TEXT("SNACKS")) == TEXT("SM_CalicheLift_Goods_Carton_Snacks") && GoodsUnitFor(TEXT("Orange soda"), true) == TEXT("OrangeSodaBottle")
+			&& GoodsUnitFor(TEXT("Orange soda"), false) == TEXT("OrangeSodaCan") && GoodsUnitFor(TEXT("Coffee"), false).IsEmpty(),
+			TEXT("goods: each section's carton is in goods.json; orange soda the bottle in the cooler and the can elsewhere; coffee has no unit"));
 	}
 	// what is in the game now (informational: before the import every line says absent)
 	TArray<FString> Have;

@@ -1,0 +1,718 @@
+{
+ "_comment": "Brief J (MODEL-PLAN punkt 10, bølge 2, 8. des 2026): kalesjen over forplassen. Laget av lift/canopy/make_config.py. Ikke koblet inn ennå: integrasjonsagenten leser denne.",
+ "name": "canopy",
+ "cvar": "s47.look.GasModels.Canopy",
+ "master_cvar": "s47.look.GasModels",
+ "unreal_dir": "/Game/CalicheService/Lift/Canopy",
+ "source": "unreal/Signal47/Tools/calicheservice/lift/canopy/ (canopy_spec.py, canopy_paint.py, canopy_geo.py, build_canopy.py)",
+ "import": "unreal/Signal47/Tools/calicheservice/lift/canopy/import_canopy.py (ikke kjørt)",
+ "out_dir": "~/scratch-bm/night-20261207/lift/canopy/out",
+ "units": "meter; FBX: 1 enhet = 1 m (FBX_SCALE_UNITS), forward -Y, up Z",
+ "axes": "Blender X = bylokal +x, Blender Y = bylokal -z, Blender Z = opp (samme regel som bølge 1 og prepare_backyard.local()). Etter FBX-import (import_recipe.import_mesh): Unreal X = x, Y = z, Z = opp, i cm. yaw_unreal_deg = -yaw_blender_deg.",
+ "three_world": "x = bylokal x + 8000, y = høyde, z = bylokal z (som placement.json three_world)",
+ "kept_from_today": {
+  "outer_town": {
+   "x": [
+    -14.25,
+    -6.25
+   ],
+   "z": [
+    2045.55,
+    2064.45
+   ],
+   "with_coping": 0.015
+  },
+  "soffit_y": 8.7558,
+  "fascia_y": [
+   8.7,
+   9.45
+  ],
+  "coping_top_y": 9.485,
+  "posts_town_xz": [
+   [
+    -10.25,
+    2049.0
+   ],
+   [
+    -10.25,
+    2061.0
+   ]
+  ],
+  "post_square_m": 0.36,
+  "post_start_y": [
+   4.497,
+   4.689
+  ],
+  "fixtures": {
+   "rows_town_x": [
+    -12.35,
+    -8.15
+   ],
+   "middles_town_z": [
+    2048.1,
+    2052.35,
+    2057.65,
+    2061.9
+   ],
+   "housing_m": [
+    0.34,
+    2.44,
+    0.1
+   ],
+   "lowest_under_soffit_m": 0.15
+  },
+  "lights": "town.json gasCanopyTubes er urørt: lysene henger på den komponenten og står der de sto (y 8,54 til 8,72).",
+  "source_lines": "~/Assets/signal47-free/own/gas_station/src/gas_station.py 367-427, gs_ground.py"
+ },
+ "parts": [
+  {
+   "mesh": "SM_CalicheLift_CanopyDeck",
+   "fbx": "SM_CalicheLift_CanopyDeck.fbx",
+   "lod1_fbx": "SM_CalicheLift_CanopyDeck_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_Canopy",
+    "M_CalicheLift_CanopySignLit"
+   ],
+   "lod_triangles": [
+    3008,
+    1485
+   ],
+   "bounds_local_m": [
+    [
+     -4.015,
+     -9.465,
+     -3.9828
+    ],
+    [
+     4.015,
+     9.465,
+     0.7292
+    ]
+   ],
+   "nanite": false,
+   "role": "dekke, himling, frontbånd, skiltkasser, renne, nedløp, rør og bokser for strøm",
+   "collision": "ingen (4,3 m over bakken; gangkollisjonen er rektanglene i town.json)",
+   "ucx_boxes": 0
+  },
+  {
+   "mesh": "SM_CalicheLift_CanopyColumn",
+   "fbx": "SM_CalicheLift_CanopyColumn.fbx",
+   "lod1_fbx": "SM_CalicheLift_CanopyColumn_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_CanopyColumn"
+   ],
+   "lod_triangles": [
+    356,
+    100
+   ],
+   "bounds_local_m": [
+    [
+     -0.3,
+     -0.3,
+     0.0
+    ],
+    [
+     0.3,
+     0.3,
+     4.3
+    ]
+   ],
+   "nanite": false,
+   "role": "søyle med fotplate, bolter og påstøp; to forekomster",
+   "collision": "UCX: søyle 0,36 x 0,36 og fot 0,60 x 0,60 x 0,07",
+   "ucx_boxes": 2
+  },
+  {
+   "mesh": "SM_CalicheLift_CanopyFixture",
+   "fbx": "SM_CalicheLift_CanopyFixture.fbx",
+   "lod1_fbx": "SM_CalicheLift_CanopyFixture_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_CanopyFixture"
+   ],
+   "lod_triangles": [
+    256,
+    40
+   ],
+   "bounds_local_m": [
+    [
+     -0.1735,
+     -1.2218,
+     -0.1516
+    ],
+    [
+     0.1768,
+     1.2218,
+     0.0
+    ]
+   ],
+   "nanite": false,
+   "role": "armaturhus med ramme, hengsler, låser og døde insekter; åtte forekomster",
+   "collision": "ingen",
+   "ucx_boxes": 0
+  },
+  {
+   "mesh": "SM_CalicheLift_CanopyLamp",
+   "fbx": "SM_CalicheLift_CanopyLamp.fbx",
+   "lod1_fbx": "SM_CalicheLift_CanopyLamp_LOD1.fbx",
+   "slots": [
+    "M_TubeLens",
+    "M_TubeBody"
+   ],
+   "lod_triangles": [
+    38,
+    22
+   ],
+   "bounds_local_m": [
+    [
+     -0.146,
+     -1.176,
+     -0.15
+    ],
+    [
+     0.146,
+     1.176,
+     -0.106
+    ]
+   ],
+   "nanite": false,
+   "role": "linse, begge rør lyser (seks forekomster)",
+   "collision": "ingen",
+   "ucx_boxes": 0
+  },
+  {
+   "mesh": "SM_CalicheLift_CanopyLampHalfDead",
+   "fbx": "SM_CalicheLift_CanopyLampHalfDead.fbx",
+   "lod1_fbx": "SM_CalicheLift_CanopyLampHalfDead_LOD1.fbx",
+   "slots": [
+    "M_TubeLens",
+    "M_TubeBody",
+    "M_TubeDead",
+    "M_TubeDeadBody"
+   ],
+   "lod_triangles": [
+    38,
+    22
+   ],
+   "bounds_local_m": [
+    [
+     -0.146,
+     -1.176,
+     -0.15
+    ],
+    [
+     0.146,
+     1.176,
+     -0.106
+    ]
+   ],
+   "nanite": false,
+   "role": "linse, +x-røret er dødt (én forekomst)",
+   "collision": "ingen",
+   "ucx_boxes": 0
+  },
+  {
+   "mesh": "SM_CalicheLift_CanopyLampFlicker",
+   "fbx": "SM_CalicheLift_CanopyLampFlicker.fbx",
+   "lod1_fbx": "SM_CalicheLift_CanopyLampFlicker_LOD1.fbx",
+   "slots": [
+    "M_TubeFlicker",
+    "M_TubeFlickerBody"
+   ],
+   "lod_triangles": [
+    38,
+    22
+   ],
+   "bounds_local_m": [
+    [
+     -0.146,
+     -1.176,
+     -0.15
+    ],
+    [
+     0.146,
+     1.176,
+     -0.106
+    ]
+   ],
+   "nanite": false,
+   "role": "linse, begge rør flimrer (én forekomst)",
+   "collision": "ingen",
+   "ucx_boxes": 0
+  }
+ ],
+ "placement": {
+  "note": "Alle deler står med yaw 0 unntatt nordsøylen (180 grader, så skrapene ikke står likt på begge). Pivot per del står under. station_local_m er forskyvningen fra gasStation-pivoten (town.json at).",
+  "deck": {
+   "mesh": "SM_CalicheLift_CanopyDeck",
+   "pivot": "midt i kalesjen, i himlingsplanet (undersiden)",
+   "town_m": [
+    -10.25,
+    8.7558,
+    2055.0
+   ],
+   "three_world_m": [
+    7989.75,
+    8.7558,
+    2055.0
+   ],
+   "station_local_m": [
+    6.4059,
+    4.8158,
+    -9.9075
+   ],
+   "yaw_blender_deg": 0,
+   "yaw_unreal_deg": 0
+  },
+  "columns": [
+   {
+    "id": "north (z 2049)",
+    "mesh": "SM_CalicheLift_CanopyColumn",
+    "pivot": "midt i fotavtrykket, 2 cm under øyas topp (der dagens søyle starter)",
+    "town_m": [
+     -10.25,
+     4.497,
+     2049.0
+    ],
+    "three_world_m": [
+     7989.75,
+     4.497,
+     2049.0
+    ],
+    "station_local_m": [
+     6.4059,
+     0.557,
+     -15.9075
+    ],
+    "yaw_blender_deg": 180,
+    "yaw_unreal_deg": -180,
+    "pivot_to_soffit_m": 4.2588,
+    "collide": true
+   },
+   {
+    "id": "south (z 2061, the downpipe)",
+    "mesh": "SM_CalicheLift_CanopyColumn",
+    "pivot": "midt i fotavtrykket, 2 cm under øyas topp (der dagens søyle starter)",
+    "town_m": [
+     -10.25,
+     4.689,
+     2061.0
+    ],
+    "three_world_m": [
+     7989.75,
+     4.689,
+     2061.0
+    ],
+    "station_local_m": [
+     6.4059,
+     0.749,
+     -3.9075
+    ],
+    "yaw_blender_deg": 0,
+    "yaw_unreal_deg": 0,
+    "pivot_to_soffit_m": 4.0668,
+    "collide": true
+   }
+  ],
+  "column_note": "Ett mesh, 4,30 m høyt. Toppen går 4 cm (nord) og 23 cm (sør) opp i dekket og er skjult der; kragen rundt søylen i himlingen ligger i dekkmeshet. Øya heller, derfor to ulike starthøyder.",
+  "fixtures": [
+   {
+    "id": "row0-0",
+    "mesh": "SM_CalicheLift_CanopyFixture",
+    "pivot": "himlingsplanet, midt i armaturen",
+    "town_m": [
+     -12.35,
+     8.7558,
+     2048.1
+    ],
+    "three_world_m": [
+     7987.65,
+     8.7558,
+     2048.1
+    ],
+    "station_local_m": [
+     4.3059,
+     4.8158,
+     -16.8075
+    ],
+    "yaw_blender_deg": 0,
+    "yaw_unreal_deg": 0,
+    "along": "z",
+    "lamp": {
+     "mesh": "SM_CalicheLift_CanopyLampHalfDead",
+     "same_transform": true,
+     "glow_slots": [
+      "M_TubeLens",
+      "M_TubeBody",
+      "M_TubeDead",
+      "M_TubeDeadBody"
+     ],
+     "why": "the +x tube is out (M_TubeDead, as today)"
+    }
+   },
+   {
+    "id": "row0-1",
+    "mesh": "SM_CalicheLift_CanopyFixture",
+    "pivot": "himlingsplanet, midt i armaturen",
+    "town_m": [
+     -12.35,
+     8.7558,
+     2052.35
+    ],
+    "three_world_m": [
+     7987.65,
+     8.7558,
+     2052.35
+    ],
+    "station_local_m": [
+     4.3059,
+     4.8158,
+     -12.5575
+    ],
+    "yaw_blender_deg": 0,
+    "yaw_unreal_deg": 0,
+    "along": "z",
+    "lamp": {
+     "mesh": "SM_CalicheLift_CanopyLamp",
+     "same_transform": true,
+     "glow_slots": [
+      "M_TubeLens",
+      "M_TubeBody"
+     ],
+     "why": "both tubes lit"
+    }
+   },
+   {
+    "id": "row0-2",
+    "mesh": "SM_CalicheLift_CanopyFixture",
+    "pivot": "himlingsplanet, midt i armaturen",
+    "town_m": [
+     -12.35,
+     8.7558,
+     2057.65
+    ],
+    "three_world_m": [
+     7987.65,
+     8.7558,
+     2057.65
+    ],
+    "station_local_m": [
+     4.3059,
+     4.8158,
+     -7.2575
+    ],
+    "yaw_blender_deg": 0,
+    "yaw_unreal_deg": 0,
+    "along": "z",
+    "lamp": {
+     "mesh": "SM_CalicheLift_CanopyLamp",
+     "same_transform": true,
+     "glow_slots": [
+      "M_TubeLens",
+      "M_TubeBody"
+     ],
+     "why": "both tubes lit"
+    }
+   },
+   {
+    "id": "row0-3",
+    "mesh": "SM_CalicheLift_CanopyFixture",
+    "pivot": "himlingsplanet, midt i armaturen",
+    "town_m": [
+     -12.35,
+     8.7558,
+     2061.9
+    ],
+    "three_world_m": [
+     7987.65,
+     8.7558,
+     2061.9
+    ],
+    "station_local_m": [
+     4.3059,
+     4.8158,
+     -3.0075
+    ],
+    "yaw_blender_deg": 0,
+    "yaw_unreal_deg": 0,
+    "along": "z",
+    "lamp": {
+     "mesh": "SM_CalicheLift_CanopyLamp",
+     "same_transform": true,
+     "glow_slots": [
+      "M_TubeLens",
+      "M_TubeBody"
+     ],
+     "why": "both tubes lit"
+    }
+   },
+   {
+    "id": "row1-0",
+    "mesh": "SM_CalicheLift_CanopyFixture",
+    "pivot": "himlingsplanet, midt i armaturen",
+    "town_m": [
+     -8.15,
+     8.7558,
+     2048.1
+    ],
+    "three_world_m": [
+     7991.85,
+     8.7558,
+     2048.1
+    ],
+    "station_local_m": [
+     8.5059,
+     4.8158,
+     -16.8075
+    ],
+    "yaw_blender_deg": 0,
+    "yaw_unreal_deg": 0,
+    "along": "z",
+    "lamp": {
+     "mesh": "SM_CalicheLift_CanopyLamp",
+     "same_transform": true,
+     "glow_slots": [
+      "M_TubeLens",
+      "M_TubeBody"
+     ],
+     "why": "both tubes lit"
+    }
+   },
+   {
+    "id": "row1-1",
+    "mesh": "SM_CalicheLift_CanopyFixture",
+    "pivot": "himlingsplanet, midt i armaturen",
+    "town_m": [
+     -8.15,
+     8.7558,
+     2052.35
+    ],
+    "three_world_m": [
+     7991.85,
+     8.7558,
+     2052.35
+    ],
+    "station_local_m": [
+     8.5059,
+     4.8158,
+     -12.5575
+    ],
+    "yaw_blender_deg": 0,
+    "yaw_unreal_deg": 0,
+    "along": "z",
+    "lamp": {
+     "mesh": "SM_CalicheLift_CanopyLamp",
+     "same_transform": true,
+     "glow_slots": [
+      "M_TubeLens",
+      "M_TubeBody"
+     ],
+     "why": "both tubes lit"
+    }
+   },
+   {
+    "id": "row1-2",
+    "mesh": "SM_CalicheLift_CanopyFixture",
+    "pivot": "himlingsplanet, midt i armaturen",
+    "town_m": [
+     -8.15,
+     8.7558,
+     2057.65
+    ],
+    "three_world_m": [
+     7991.85,
+     8.7558,
+     2057.65
+    ],
+    "station_local_m": [
+     8.5059,
+     4.8158,
+     -7.2575
+    ],
+    "yaw_blender_deg": 0,
+    "yaw_unreal_deg": 0,
+    "along": "z",
+    "lamp": {
+     "mesh": "SM_CalicheLift_CanopyLamp",
+     "same_transform": true,
+     "glow_slots": [
+      "M_TubeLens",
+      "M_TubeBody"
+     ],
+     "why": "both tubes lit"
+    }
+   },
+   {
+    "id": "row1-3",
+    "mesh": "SM_CalicheLift_CanopyFixture",
+    "pivot": "himlingsplanet, midt i armaturen",
+    "town_m": [
+     -8.15,
+     8.7558,
+     2061.9
+    ],
+    "three_world_m": [
+     7991.85,
+     8.7558,
+     2061.9
+    ],
+    "station_local_m": [
+     8.5059,
+     4.8158,
+     -3.0075
+    ],
+    "yaw_blender_deg": 0,
+    "yaw_unreal_deg": 0,
+    "along": "z",
+    "lamp": {
+     "mesh": "SM_CalicheLift_CanopyLampFlicker",
+     "same_transform": true,
+     "glow_slots": [
+      "M_TubeFlicker",
+      "M_TubeFlickerBody"
+     ],
+     "why": "both tubes flicker (M_TubeFlicker, as today)"
+    }
+   }
+  ]
+ },
+ "tube_glow": {
+  "rule": "Linsen er eget mesh med bare lysende flater. Spornavnene er de samme som gas_station_CanopyTubes har i dag: M_TubeLens (stripen under hvert rør), M_TubeBody (akrylen), M_TubeDead og M_TubeDeadBody (dødt rør), M_TubeFlicker og M_TubeFlickerBody. Sett gasCanopyTubes-komponentens egne materialinstanser (dem AS47Props::AddLit lager med CreateDynamicMaterialInstance) på sporene med samme navn, slik S47CalicheLift gjør for gasInsideTubes. Da styrer AddLit/ApplyLit, flimmeret (lit.flicker = TubeFlicker), emissive_tint og L-04 (S47StationExterior glow_tint) gløden uten ny lyskode.",
+  "old_mesh": "gasCanopyTubes-komponenten må bli stående (lysene er festet til den og materialinstansene bor der). Skjul bare dens eget mesh når bryteren er 1 (SetVisibility(false) uten å la det gå videre til barna), og vis lift-linsene i stedet; følg komponentens synlighet som for gasInsideTubes.",
+  "fallback": "Brukes ikke lift-linsene, kan gas_station_CanopyTubes stå synlig sammen med de nye husene: den gamle linsen (halv bredde 0,15, til 0,15 under himlingen) ligger 4 mm utenfor den nye rammens åpning og vil skjære litt i rammen.",
+  "lens_in_fixture_m": {
+   "half_width": 0.146,
+   "half_length": 1.176,
+   "lowest_z": -0.15,
+   "hot_streak_at_x": [
+    -0.062,
+    0.062
+   ],
+   "hot_streak_half_width": 0.027
+  }
+ },
+ "sign_box": {
+  "slot": "M_CalicheLift_CanopySignLit",
+  "where": "to lyskasser i dekkmeshet: østsiden (mot veien), midt på, og nordenden (mot veiskiltet). 3,60 x 0,52 m, ramma 15 mm utenfor frontplaten (like langt som beslaget på toppen, så ytre mål er uendret).",
+  "material": "Egen rad i materials.json: samme teksturer som dekket, emission [1, 0.93, 0.80] x 3.0 gjennom parameteren EmissiveFactor ganget med fargekartet (import_recipe.material gjør det når emission_strength > 0). Fargekartet har MESA-merket (oppdiktet), gulnet akryl, en nyere og hvitere plate til høyre, støv og døde insekter langs bunnen.",
+  "driving": "Lyser fast etter importen. Skal skiltet følge flomlysplanen og strømbrudd som rørene, lag en MID på sporet og gang EmissiveFactor med samme K som AS47Props::ApplyLit bruker for gasCanopyTubes (parameternavnet er det samme som lit-koden leser). Ikke koblet av modellagenten.",
+  "emission_strength_note": "3.0 er et utgangspunkt, sett i Blender under AgX. Juster i spillet mot neonskiltet (M_SignWhite hadde 7.0, M_PanelWhite 4.5)."
+ },
+ "material": {
+  "rows": "materials.json",
+  "sets": {
+   "M_CalicheLift_Canopy": {
+    "textures": "T_CalicheLift_Canopy_{BC,N,N_DX,R,M}.png",
+    "size_px": [
+     4096,
+     4096
+    ],
+    "px_per_m": 506.9,
+    "note": "Trimark: 8 malte himlingsplater deles av 46, 4 frontbånd på 8 m flislegges rundt, rør og klammer flislegges. Taket oppå er malt i 8 % tetthet (40 px/m)."
+   },
+   "M_CalicheLift_CanopySignLit": {
+    "textures": "som M_CalicheLift_Canopy",
+    "emissive": true
+   },
+   "M_CalicheLift_CanopyColumn": {
+    "textures": "T_CalicheLift_CanopyColumn_{BC,N,N_DX,R,M}.png",
+    "size_px": [
+     2048,
+     2048
+    ],
+    "px_per_m": {
+     "under 1,30 m": 960,
+     "over 1,30 m": 480
+    }
+   },
+   "M_CalicheLift_CanopyFixture": {
+    "textures": "T_CalicheLift_CanopyFixture_{BC,N,N_DX,R,M}.png",
+    "size_px": [
+     2048,
+     512
+    ],
+    "px_per_m": 640
+   }
+  },
+  "normal": "_N er OpenGL (+Y), _N_DX samme kart med grønn snudd; materials.json bruker _N_DX, normal_strength 1.0"
+ },
+ "strip": [
+  {
+   "id": "deck",
+   "what": "frontbånd, innside, beslag, himling, tak, armaturhus, linserammer, strømrør, insektflekker",
+   "materials": [
+    "M_Fascia",
+    "M_PaintWhite",
+    "M_Galv",
+    "M_Soffit",
+    "M_Roof",
+    "M_Black"
+   ],
+   "min_three_world": [
+    7985.72,
+    8.59,
+    2045.52
+   ],
+   "max_three_world": [
+    7993.78,
+    9.5,
+    2064.48
+   ]
+  },
+  {
+   "id": "post north (z 2049)",
+   "what": "søyle (rød fot, hvit over), fotplate",
+   "materials": [
+    "M_PaintRed",
+    "M_PaintWhite",
+    "M_Galv"
+   ],
+   "min_three_world": [
+    7989.48,
+    4.467,
+    2048.73
+   ],
+   "max_three_world": [
+    7990.05,
+    8.766,
+    2049.27
+   ]
+  },
+  {
+   "id": "post south (z 2061, the downpipe)",
+   "what": "søyle (rød fot, hvit over), fotplate, nedløpsrør",
+   "materials": [
+    "M_PaintRed",
+    "M_PaintWhite",
+    "M_Galv"
+   ],
+   "min_three_world": [
+    7989.48,
+    4.659,
+    2060.73
+   ],
+   "max_three_world": [
+    7990.05,
+    8.766,
+    2061.27
+   ]
+  }
+ ],
+ "strip_rule": "Samme regel som lift_strip() i prepare_backyard.py: en flate går når alle hjørnene ligger i unionen av boksene som tar materialet dens. Søylenes hvite del går fra søyleboksen opp i dekkboksen (unionen dekker den). gas_station_CanopyTubes er eget objekt og strippes ikke: se tube_glow.old_mesh. Kontrollert mot Toms kilde med check_strip.py (tallene står i README).",
+ "proof": [
+  "forplass-veien",
+  "forplass-hoyt",
+  "skilt-naer"
+ ],
+ "measured": {
+  "density_px_per_m": {
+   "soffit (faces looking down in the soffit plane)": 506.9,
+   "fascia (outer faces)": 505.4,
+   "roof": 40.5,
+   "column below 1.3 m": 960.6,
+   "column above 1.3 m": 518.6,
+   "fixture sides": 640.0
+  },
+  "fixture_with_lens_tris": 294,
+  "fbx_read_back_all_same": true
+ }
+}

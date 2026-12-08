@@ -406,6 +406,8 @@ void FS47MidnightBackrooms::DoorState(int32 I,bool Open)
 	const FRotator Rotation(0,(Open!=D.AlongX)?90.:0.,0);
 	Leaves[I]->SetWorldLocationAndRotation(S47Three::ToUE(Point(D.Width*.5,1.045)),Rotation);
 	Grips[I]->SetWorldLocationAndRotation(S47Three::ToUE(Point(D.Width-.1,1.07)),Rotation);
+	// MODEL-LIFT wave 2: the modelled leaf turns on the same hinge point (its pivot), shut or open as the cube; the block below is the cube's
+	if(LiftLeaves[I].IsValid()) LiftLeaves[I]->SetWorldLocationAndRotation(S47Three::ToUE(Hinge),FRotator(0,S47CalicheLift::DoorYaw(D.AlongX,D.Hinge,D.Swing,Open),0));
 	const FString Id=LeafId(I);
 	M->Web->CollidersMutable(Road).RemoveAll([&](const FS47Rect& R){return R.Id==Id;});
 	const FVector End=Point(D.Width,0.);
@@ -806,7 +808,7 @@ void FS47MidnightBackrooms::BuildRear()
 		// Bridge the walk-zone seam through the wall without extending it into neighboring furniture.
 		Path(D.X-.85,D.X+.85,D.Z-D.Width*.5,D.Z+D.Width*.5);
 		for(int Side:{-1,1})
-			Box(DoorAt(Index,Side*(D.Width*.5+.012),1.052),{.24,2.104,.024},TEXT("PaintBrown"));
+			DoorCubes[Index].Add(Box(DoorAt(Index,Side*(D.Width*.5+.012),1.052),{.24,2.104,.024},TEXT("PaintBrown")));
 	}
 	// Close the clean end of the shortened, cream-painted sales rack.
 	Box({7973.425,ShopFloor+.93,AutoRackEnd-.023},{.454,1.86,.046},TEXT("ShelfCream"),true);
@@ -844,12 +846,33 @@ void FS47MidnightBackrooms::BuildRear()
 		const double Width=D.Width-.026;
 		for(int Side:{-1,1})
 		{
-			Box(DoorAt(I,Side*(D.Width*.5+.024),1.07),D.AlongX?FVector(.048,2.14,.20):FVector(.20,2.14,.048),TEXT("Galv"),true);
+			DoorCubes[I].Add(Box(DoorAt(I,Side*(D.Width*.5+.024),1.07),D.AlongX?FVector(.048,2.14,.20):FVector(.20,2.14,.048),TEXT("Galv"),true));
 		}
 		const double Top=I==4?ShopCoping:I==5?Bay+2.18:I==6?8.55:D.Floor+2.19;
 		if(Top>D.Floor+2.12) Box({D.X,(D.Floor+2.12+Top)*.5,D.Z},D.AlongX?FVector(D.Width,Top-(D.Floor+2.12),.17):FVector(.17,Top-(D.Floor+2.12),D.Width),Steel?TEXT("Stucco"):TEXT("InBlock"),true);
 		Leaves[I]=Box(DoorAt(I,0.,1.045),{.061,2.09,Width},Steel?TEXT("SteelDark"):TEXT("PaintBrown"),true);
 		Grips[I]=Box(DoorAt(I,0.,1.07),{.136,.145,.075},TEXT("Chrome"));
+		// MODEL-LIFT wave 2 (s47.look.GasModels.Doors): the modelled leaf and frame (doors.json, one hand per width) at the hinge point,
+		// shown in place of the leaf, grip, jambs and liners only while the lift shows (hidden in game: every cube keeps its collision, and
+		// the block rectangles, the hinge motion, the prompts and the brace stay the cubes')
+		FString LeafMesh, FrameMesh;
+		if(S47CalicheLift::DoorMeshes(I,LeafMesh,FrameMesh))
+		{
+			const FTransform LiftShut(FRotator(0,S47CalicheLift::DoorYaw(D.AlongX,D.Hinge,D.Swing,false),0),S47Three::ToUE(DoorAt(I,D.Hinge*D.Width*.5,0.)));
+			auto* LiftLeaf=S47CalicheLift::MakePart(M->Web.Get(),S47CalicheLift::EObject::Doors,*LeafMesh,LiftShut);
+			auto* LiftFrame=S47CalicheLift::MakePart(M->Web.Get(),S47CalicheLift::EObject::Doors,*FrameMesh,LiftShut);
+			if(LiftLeaf && LiftFrame)
+			{
+				Parts.Add(LiftLeaf); Parts.Add(LiftFrame);
+				LiftLeaves[I]=LiftLeaf;
+				S47CalicheLift::RegisterNew(S47CalicheLift::EObject::Doors,LiftLeaf);
+				S47CalicheLift::RegisterNew(S47CalicheLift::EObject::Doors,LiftFrame);
+				S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Doors,Leaves[I].Get());
+				S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Doors,Grips[I].Get());
+				for(const auto& Cube:DoorCubes[I]) if(Cube.IsValid()) S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Doors,Cube.Get());
+			}
+			else for(UStaticMeshComponent* Made:{LiftLeaf,LiftFrame}) if(Made) Made->DestroyComponent();
+		}
 		DoorState(I,false);
 	}
 	Sign(TEXT("RESTROOMS"),{7973.23,ShopFloor+2.21,Doors[3].Z},0,12.f);
@@ -974,6 +997,7 @@ void FS47MidnightBackrooms::Stop()
 	RestoreOriginalWall();
 	for(int32 I=Parts.Num()-1;I>=0;--I) if(Parts[I].IsValid()) Parts[I]->DestroyComponent();
 	Parts.Reset(); OpenDoors=0; MirroredWater=0; LatchedDoors=0;
+	for(auto& Cubes:DoorCubes) Cubes.Reset(); // (MODEL-LIFT wave 2: the next night's BuildRear lists its own)
 	if(M.IsValid()) AS47Props::SetLitLampMask(TEXT("gasInsideTubes"),0u,true);
 	for(auto& C:Circuits) C=FCircuit{};
 	ReceivingLamp.Reset(); HasPower=true;

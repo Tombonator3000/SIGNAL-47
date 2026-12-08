@@ -1,0 +1,13 @@
+Pumpeoya (pump_island): lisens og kilder per fil
+=================================================
+Alt i denne mappa og alt skriptene lager (FBX, PNG, .blend) er eget arbeid for SIGNAL / 47, laget prosedyralt fra tall 8. desember 2026.
+
+Geometri:  pump_geo.py. Ingen importerte modeller. Ingen nett, maal eller teksturer fra andre spill, fra kjopte biblioteker eller fra
+           Freeforms lisensierte pumpe (/Game/Licensed/TripoPump); den er verken aapnet, maalt eller brukt som referanse.
+Teksturer: pump_paint.py maler alle kart med numpy-stoy og Pillow. Ingen fototeksturer, ingen nedlastede filer (heller ikke CC0).
+Skrift:    URW Nimbus Sans Bold og Nimbus Sans Narrow Bold (/usr/share/fonts/opentype/urw-base35/), URW++ base35,
+           AGPL-3.0 med fontunntak (unntaket tillater bruk i dokumenter og bilder uten at de blir AGPL).
+           https://github.com/ArtifexSoftware/urw-base35-fonts  Samme skrifter som stasjonens egen kilde (gas_station.py) bruker.
+           Fontfilene distribueres ikke; bare bokstavene som piksler i BC-kartene.
+Tall:      forplassens hoydenett (AX, AY i pump_geo.py) er avskrift av Toms egen kilde ~/Assets/signal47-free/own/gas_station/src/gs_ground.py.
+Merkenavn: VANTREL (pumpefabrikat) er funnet paa. Ingen ekte varemerker, logoer eller emblemer.

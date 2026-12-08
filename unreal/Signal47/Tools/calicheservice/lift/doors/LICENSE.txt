@@ -1,0 +1,21 @@
+Dørfamilien til Caliche-stasjonen (lift/doors), 8. desember 2026
+
+Geometri, UV og kart er eget arbeid, laget prosedyralt av doors_spec.py, paint_doors.py og build_doors.py i denne mappa
+(Claude for Tom, SIGNAL / 47). Ingen modeller, teksturer eller bilder utenfra er brukt. Ingen filer fra andre spill og
+ingen filer fra kjøpte biblioteker. Ingen CC0-teksturer ble hentet: alt underlag er malt med numpy.
+
+Skrift i lappene (rastrert inn i T_CalicheLift_DoorFront_BC.png og T_CalicheLift_DoorSteel_BC.png, ingen fontfil følger med):
+- Nimbus Sans Bold og Nimbus Mono PS Bold, URW++ base35 (/usr/share/fonts/opentype/urw-base35), GNU AGPL v3 med
+  fontunntak (innbygging og rastrering i dokumenter og bilder er tillatt uten at lisensen følger bildet).
+  https://github.com/ArtifexSoftware/urw-base35-fonts
+- Liberation Sans Narrow Bold (/usr/share/fonts/truetype/liberation). Pakken liberation-fonts 1.x for Narrow er
+  GPL v2 med fontunntak, nyere Liberation er SIL OFL 1.1; begge tillater rastrert tekst i bilder.
+  https://github.com/liberationfonts/liberation-fonts
+  Lisensen for den installerte Narrow-fila er ikke kontrollert mot pakkens egen lisensfil.
+
+Tekstene er oppdiktet (MESA CHARGE, TRAVEL CHEX) eller alminnelige (PUSH, PULL, OPEN, CLOSED, NO SHIRT NO SHOES NO SERVICE,
+THANK YOU COME AGAIN, KEEP CLEAR). Lappen SEEN LIGHTS? CALL THE NIGHT LINE 1420 AM er spillets egen (S47Caliche.cpp gasDoor).
+Ingen ekte varemerker.
+
+Metode: sjekklistene i skillen blender-skills (arjun988/blender-skills, MIT) og blender-spillassets er lest som
+arbeidsmåte. Ingen kode derfra er kopiert.

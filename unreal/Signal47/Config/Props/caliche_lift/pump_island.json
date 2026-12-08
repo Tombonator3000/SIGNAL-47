@@ -1,0 +1,1165 @@
+{
+ "_comment": "MODEL-PLAN punkt 9 (bolge 2, 8. des 2026): pumpeoya. Laget av Tools/calicheservice/lift/pump_island (pump_geo.py, pump_paint.py, build_pump_island.py). Ikke koblet inn ennaa: integrasjonsagenten leser denne.",
+ "name": "pump_island",
+ "cvar": "s47.look.GasModels.Pumps",
+ "master_cvar": "s47.look.GasModels",
+ "unreal_folder": "/Game/CalicheService/Lift/PumpIsland",
+ "source": "Tools/calicheservice/lift/pump_island/build_pump_island.py",
+ "import": "Tools/calicheservice/lift/pump_island/import_pump_island.py",
+ "exports_dir": "~/scratch-bm/night-20261207/lift/pump_island/out",
+ "units": "FBX i meter (FBX_SCALE_UNITS). Blender (x,y,z) m -> UE (x,-y,z) cm med import_recipe.import_mesh.",
+ "axes": {
+  "blender": "x = tre-verdenens x (ost), y = -tre-verdenens z (nord; +z er sor mot butikken), z = opp",
+  "unreal_local": "X = tre x, Y = tre z, Z = tre y. Ingen rotasjon: sett komponenten paa S47Three::ToUE(pivot) med FRotator(0,0,0). Side vest (og bare den): FRotator(0,180,0).",
+  "warning": "Bruk IKKE Prop(): den sentrerer og skalerer etter bounding box. Sett posisjon etter pivot."
+ },
+ "ground": {
+  "note": "Oya folger forplassens helling som i dag (topp = forplass + 0,24). Hoydene her er regnet fra samme hoydenett som stasjonens kilde (gs_ground.py); spillets GroundAt kan avvike noen millimeter.",
+  "island_top_y_at_pumps": [
+   4.5459,
+   4.6289
+  ],
+  "island_top_y_ends": [
+   4.5068,
+   4.7779
+  ]
+ },
+ "island": {
+  "mesh": "SM_CalicheLift_PumpIsland",
+  "file": "SM_CalicheLift_PumpIsland.fbx",
+  "material_slots": [
+   "M_CalicheLift_PumpIsland"
+  ],
+  "bounds_local_m": [
+   [
+    -0.8,
+    -8.4,
+    -0.1249
+   ],
+   [
+    0.8,
+    8.4,
+    0.4362
+   ]
+  ],
+  "triangles": 1408,
+  "triangles_measured_in_blender": true,
+  "lod1_file": "SM_CalicheLift_PumpIsland_LOD1.fbx",
+  "lod_triangles": [
+   1408,
+   448
+  ],
+  "pivot": "forplassen midt under oya",
+  "pivot_three_world": [
+   7989.75,
+   4.3417,
+   2055.0
+  ],
+  "collision": {
+   "in_fbx": true,
+   "names": [
+    "UCX_SM_CalicheLift_PumpIsland_01",
+    "UCX_SM_CalicheLift_PumpIsland_02",
+    "UCX_SM_CalicheLift_PumpIsland_03",
+    "UCX_SM_CalicheLift_PumpIsland_04",
+    "UCX_SM_CalicheLift_PumpIsland_05"
+   ],
+   "what": "tre skraa bokser langs oya og to halve tolvkanter paa nesene"
+  },
+  "outline": "som i dag: 1,60 x 16,80 m, halvsirkler r 0,80; topp = forplass + 0,24, skjort til forplass - 0,05"
+ },
+ "dispenser": {
+  "mesh": "SM_CalicheLift_Dispenser",
+  "file": "SM_CalicheLift_Dispenser.fbx",
+  "material_slots": [
+   "M_CalicheLift_Dispenser",
+   "M_CalicheLift_PumpLit"
+  ],
+  "bounds_local_m": [
+   [
+    -0.3985,
+    -0.5,
+    -0.02
+   ],
+   [
+    0.3985,
+    0.5,
+    2.1
+   ]
+  ],
+  "triangles": 4416,
+  "triangles_measured_in_blender": true,
+  "lod1_file": "SM_CalicheLift_Dispenser_LOD1.fbx",
+  "lod_triangles": [
+   4416,
+   1248
+  ],
+  "pivot": "midt i fotavtrykket, paa oyas topp",
+  "footprint_m": [
+   0.66,
+   1.0
+  ],
+  "height_m": 2.1,
+  "collision": {
+   "in_fbx": true,
+   "names": [
+    "UCX_SM_CalicheLift_Dispenser_01"
+   ],
+   "box_m": [
+    0.66,
+    1.0,
+    2.1
+   ]
+  },
+  "face_planes_local_x_m": {
+   "head_face": 0.315,
+   "glass": 0.317,
+   "bezel_front": 0.327,
+   "cabinet_face": 0.3,
+   "today_head_face": 0.315,
+   "today_black_panel": 0.319,
+   "today_bezel_front": 0.327,
+   "today_cabinet_face": 0.3
+  },
+  "window": {
+   "centre_height_over_island_top_m": 1.585,
+   "width_m": 0.54,
+   "height_m": 0.51,
+   "note": "Samme vindu som i dag. Freeforms maalerplate (Face 0,348, 0,55 x 0,50) ligger 2,1 cm foran rammen som foer."
+  },
+  "emissive_slot": {
+   "slot": 1,
+   "material": "M_CalicheLift_PumpLit",
+   "what": "lysskiltet i kronen (0,88 x 0,14 m paa hver langside), BC ganget med EmissiveFactor"
+  },
+  "grade_variants": {
+   "M_CalicheLift_Dispenser": "REGULAR 89,9",
+   "M_CalicheLift_DispenserUnleaded": "UNLEADED 94,9",
+   "M_CalicheLift_DispenserDiesel": "DIESEL 92,9",
+   "note": "Ett nett for alle pumper. Sorten sitter i BC (krone, sparkesone, skilt, telleverk); N, R og M er felles. Lysskiltet (spor 1) maa ha samme variant: M_CalicheLift_PumpLit / PumpLitUnleaded / PumpLitDiesel."
+  }
+ },
+ "nozzle": {
+  "mesh": "SM_CalicheLift_PumpNozzle",
+  "file": "SM_CalicheLift_PumpNozzle.fbx",
+  "material_slots": [
+   "M_CalicheLift_PumpHose"
+  ],
+  "bounds_local_m": [
+   [
+    -0.0291,
+    -0.0265,
+    -0.3004
+   ],
+   [
+    0.1109,
+    0.0265,
+    0.1252
+   ]
+  ],
+  "triangles": 618,
+  "triangles_measured_in_blender": true,
+  "pivot": "der tuten henger i hylsa",
+  "pivot_in_dispenser_local_m": [
+   0.34,
+   0.32,
+   0.9
+  ],
+  "moves": true,
+  "pose": "Hvile: samme rotasjon som pumpa (vestsiden yaw 180). Loftes fritt av spillet; slangens innlop er 0,30 m under pivot."
+ },
+ "hose": {
+  "mesh": "SM_CalicheLift_PumpHose",
+  "file": "SM_CalicheLift_PumpHose.fbx",
+  "material_slots": [
+   "M_CalicheLift_PumpHose"
+  ],
+  "bounds_local_m": [
+   [
+    0.3577,
+    -0.4173,
+    0.1606
+   ],
+   [
+    0.4514,
+    0.3371,
+    1.469
+   ]
+  ],
+  "triangles": 696,
+  "triangles_measured_in_blender": true,
+  "pivot": "pumpas pivot (slangen er modellert i pumpas koordinater, hvilestilling)",
+  "moves": false,
+  "outlet_in_dispenser_local_m": [
+   0.375,
+   -0.4,
+   1.469
+  ],
+  "nozzle_end_in_dispenser_local_m": [
+   0.4335,
+   0.32,
+   0.6
+  ]
+ },
+ "accessories": [
+  {
+   "mesh": "SM_CalicheLift_IslandBollard",
+   "file": "SM_CalicheLift_IslandBollard.fbx",
+   "material_slots": [
+    "M_CalicheLift_IslandKit"
+   ],
+   "bounds_local_m": [
+    [
+     -0.1,
+     -0.1,
+     0.0
+    ],
+    [
+     0.1,
+     0.1,
+     0.935
+    ]
+   ],
+   "triangles": 398,
+   "triangles_measured_in_blender": true,
+   "pivot": "nede, midt i fotavtrykket"
+  },
+  {
+   "mesh": "SM_CalicheLift_TrashDrum",
+   "file": "SM_CalicheLift_TrashDrum.fbx",
+   "material_slots": [
+    "M_CalicheLift_IslandKit"
+   ],
+   "bounds_local_m": [
+    [
+     -0.303,
+     -0.303,
+     0.0
+    ],
+    [
+     0.303,
+     0.303,
+     0.91
+    ]
+   ],
+   "triangles": 660,
+   "triangles_measured_in_blender": true,
+   "pivot": "nede, midt i fotavtrykket"
+  },
+  {
+   "mesh": "SM_CalicheLift_SqueegeeBucket",
+   "file": "SM_CalicheLift_SqueegeeBucket.fbx",
+   "material_slots": [
+    "M_CalicheLift_IslandKit"
+   ],
+   "bounds_local_m": [
+    [
+     -0.1361,
+     -0.1397,
+     0.0
+    ],
+    [
+     0.1361,
+     0.133,
+     0.5394
+    ]
+   ],
+   "triangles": 464,
+   "triangles_measured_in_blender": true,
+   "pivot": "nede, midt i fotavtrykket"
+  },
+  {
+   "mesh": "SM_CalicheLift_WasherStand",
+   "file": "SM_CalicheLift_WasherStand.fbx",
+   "material_slots": [
+    "M_CalicheLift_IslandKit"
+   ],
+   "bounds_local_m": [
+    [
+     -0.1447,
+     -0.3197,
+     0.0
+    ],
+    [
+     0.1446,
+     0.17,
+     1.2
+    ]
+   ],
+   "triangles": 584,
+   "triangles_measured_in_blender": true,
+   "pivot": "nede, midt i fotavtrykket"
+  },
+  {
+   "mesh": "SM_CalicheLift_TowelBox",
+   "file": "SM_CalicheLift_TowelBox.fbx",
+   "material_slots": [
+    "M_CalicheLift_IslandKit"
+   ],
+   "bounds_local_m": [
+    [
+     -0.012,
+     -0.149,
+     -0.03
+    ],
+    [
+     0.155,
+     0.149,
+     0.3
+    ]
+   ],
+   "triangles": 310,
+   "triangles_measured_in_blender": true,
+   "pivot": "bak, nede, midt paa (mot stolpen)"
+  }
+ ],
+ "pumps": [
+  {
+   "id": "regular",
+   "grade_today": "REGULAR",
+   "three_world": [
+    7989.75,
+    4.5459,
+    2052.4
+   ],
+   "material": "M_CalicheLift_Dispenser",
+   "note": "PumpService/PumpService2, Freeform PumpPoint. Samme x/z som i dag; y er oyas topp der (PumpPoint().Y - 1,59).",
+   "sides": [
+    {
+     "side": "east",
+     "yaw_deg": 0,
+     "nozzle_pivot_three_world": [
+      7990.09,
+      5.4459,
+      2052.08
+     ],
+     "hose_pivot_three_world": [
+      7989.75,
+      4.5459,
+      2052.4
+     ],
+     "hose_outlet_three_world": [
+      7990.125,
+      6.0149,
+      2052.8
+     ],
+     "hose_nozzle_end_three_world": [
+      7990.1835,
+      5.1459,
+      2052.08
+     ]
+    },
+    {
+     "side": "west",
+     "yaw_deg": 180,
+     "nozzle_pivot_three_world": [
+      7989.41,
+      5.4459,
+      2052.72
+     ],
+     "hose_pivot_three_world": [
+      7989.75,
+      4.5459,
+      2052.4
+     ],
+     "hose_outlet_three_world": [
+      7989.375,
+      6.0149,
+      2052.0
+     ],
+     "hose_nozzle_end_three_world": [
+      7989.3165,
+      5.1459,
+      2052.72
+     ]
+    }
+   ]
+  },
+  {
+   "id": "second",
+   "grade_today": "DIESEL",
+   "three_world": [
+    7989.75,
+    4.6289,
+    2057.6
+   ],
+   "material": "M_CalicheLift_DispenserDiesel",
+   "note": "Briefen ber om REGULAR / UNLEADED; koden (AtDiesel, Freeform) og dagens modell sier DIESEL her. Begge varianter er levert (..._Unleaded_BC, ..._Diesel_BC); velg materiale.",
+   "sides": [
+    {
+     "side": "east",
+     "yaw_deg": 0,
+     "nozzle_pivot_three_world": [
+      7990.09,
+      5.5289,
+      2057.28
+     ],
+     "hose_pivot_three_world": [
+      7989.75,
+      4.6289,
+      2057.6
+     ],
+     "hose_outlet_three_world": [
+      7990.125,
+      6.0979,
+      2058.0
+     ],
+     "hose_nozzle_end_three_world": [
+      7990.1835,
+      5.2289,
+      2057.28
+     ]
+    },
+    {
+     "side": "west",
+     "yaw_deg": 180,
+     "nozzle_pivot_three_world": [
+      7989.41,
+      5.5289,
+      2057.92
+     ],
+     "hose_pivot_three_world": [
+      7989.75,
+      4.6289,
+      2057.6
+     ],
+     "hose_outlet_three_world": [
+      7989.375,
+      6.0979,
+      2057.2
+     ],
+     "hose_nozzle_end_three_world": [
+      7989.3165,
+      5.2289,
+      2057.92
+     ]
+    }
+   ]
+  }
+ ],
+ "placements": [
+  {
+   "mesh": "SM_CalicheLift_IslandBollard",
+   "three_world": [
+    7989.75,
+    4.5094,
+    2047.45
+   ],
+   "yaw_deg_about_up_ccw_from_above_in_blender": 0,
+   "what": "pullert paa nesa mot veien (der bilene kommer inn)"
+  },
+  {
+   "mesh": "SM_CalicheLift_IslandBollard",
+   "three_world": [
+    7989.75,
+    4.5305,
+    2050.85
+   ],
+   "yaw_deg_about_up_ccw_from_above_in_blender": 0,
+   "what": "pullert foran REGULAR-pumpa"
+  },
+  {
+   "mesh": "SM_CalicheLift_IslandBollard",
+   "three_world": [
+    7989.75,
+    4.6733,
+    2059.6
+   ],
+   "yaw_deg_about_up_ccw_from_above_in_blender": 0,
+   "what": "pullert bak den andre pumpa (1,4 m fra vokterens plass 2058,2)"
+  },
+  {
+   "mesh": "SM_CalicheLift_IslandBollard",
+   "three_world": [
+    7989.75,
+    4.7658,
+    2063.0
+   ],
+   "yaw_deg_about_up_ccw_from_above_in_blender": 0,
+   "what": "pullert paa nesa mot butikken"
+  },
+  {
+   "mesh": "SM_CalicheLift_TrashDrum",
+   "three_world": [
+    7989.75,
+    4.265,
+    2046.0
+   ],
+   "yaw_deg_about_up_ccw_from_above_in_blender": 34,
+   "what": "soppeldunk paa forplassen ved nesa mot veien, der dagens blaa dunk staar (blokk 6)"
+  },
+  {
+   "mesh": "SM_CalicheLift_WasherStand",
+   "three_world": [
+    7989.2,
+    4.5602,
+    2053.55
+   ],
+   "yaw_deg_about_up_ccw_from_above_in_blender": 0,
+   "what": "vaskestativ der dagens boettestolpe staar"
+  },
+  {
+   "mesh": "SM_CalicheLift_SqueegeeBucket",
+   "three_world": [
+    7989.2,
+    5.1623,
+    2053.725
+   ],
+   "yaw_deg_about_up_ccw_from_above_in_blender": 23,
+   "what": "boetta paa stativets hylle"
+  },
+  {
+   "mesh": "SM_CalicheLift_TowelBox",
+   "three_world": [
+    7989.222,
+    5.3002,
+    2053.55
+   ],
+   "yaw_deg_about_up_ccw_from_above_in_blender": 0,
+   "what": "papirkassa paa stolpen, fronten mot ost"
+  }
+ ],
+ "textures": {
+  "island": {
+   "set": "T_CalicheLift_PumpIsland",
+   "resolution": [
+    4096,
+    4096
+   ],
+   "px_per_m": 512.0,
+   "files": {
+    "base_color": "T_CalicheLift_PumpIsland_BC.png",
+    "normal_opengl": "T_CalicheLift_PumpIsland_N.png",
+    "normal_directx": "T_CalicheLift_PumpIsland_N_DX.png",
+    "roughness": "T_CalicheLift_PumpIsland_R.png",
+    "metallic": "T_CalicheLift_PumpIsland_M.png"
+   }
+  },
+  "disp": {
+   "set": "T_CalicheLift_Dispenser",
+   "resolution": [
+    2048,
+    2048
+   ],
+   "px_per_m": 501.0,
+   "files": {
+    "base_color": "T_CalicheLift_Dispenser_BC.png",
+    "normal_opengl": "T_CalicheLift_Dispenser_N.png",
+    "normal_directx": "T_CalicheLift_Dispenser_N_DX.png",
+    "roughness": "T_CalicheLift_Dispenser_R.png",
+    "metallic": "T_CalicheLift_Dispenser_M.png",
+    "base_color_variants": {
+     "Unleaded": "T_CalicheLift_Dispenser_Unleaded_BC.png",
+     "Diesel": "T_CalicheLift_Dispenser_Diesel_BC.png"
+    }
+   }
+  },
+  "hose": {
+   "set": "T_CalicheLift_PumpHose",
+   "resolution": [
+    1024,
+    1024
+   ],
+   "px_per_m": 1024.0,
+   "files": {
+    "base_color": "T_CalicheLift_PumpHose_BC.png",
+    "normal_opengl": "T_CalicheLift_PumpHose_N.png",
+    "normal_directx": "T_CalicheLift_PumpHose_N_DX.png",
+    "roughness": "T_CalicheLift_PumpHose_R.png",
+    "metallic": "T_CalicheLift_PumpHose_M.png"
+   }
+  },
+  "kit": {
+   "set": "T_CalicheLift_IslandKit",
+   "resolution": [
+    2048,
+    2048
+   ],
+   "px_per_m": 512.0,
+   "files": {
+    "base_color": "T_CalicheLift_IslandKit_BC.png",
+    "normal_opengl": "T_CalicheLift_IslandKit_N.png",
+    "normal_directx": "T_CalicheLift_IslandKit_N_DX.png",
+    "roughness": "T_CalicheLift_IslandKit_R.png",
+    "metallic": "T_CalicheLift_IslandKit_M.png"
+   }
+  }
+ },
+ "texel_note": "Forplassen 512 px/m. Pumpas glasserte ansikt, lysskilt og skiltplater har dobbel tetthet. Slange og pistol 1024 px/m (handteres tett paa).",
+ "marks": [
+  {
+   "mark": "PumpService",
+   "source": "S47MidnightStation.cpp:98",
+   "use": "Aim er bilens tankluke (bakke + 0,99), ikke pumpa. Pumpas ostflate er x 7990,065 som i dag: 1,485 m fra Stand.",
+   "points": [
+    {
+     "point": "Stand",
+     "three_world": [
+      7991.55,
+      4.5,
+      2052.4
+     ],
+     "to_island_edge_m": 1.0,
+     "to_island_edge_today_m": 1.0,
+     "to_nearest_new_part_m": 1.349,
+     "nearest_new_part": "pumpe 1 slange/pistol ost",
+     "to_pump_cabinet_m": 1.47,
+     "to_pump_cabinet_today_m": 1.47
+    },
+    {
+     "point": "Aim",
+     "three_world": [
+      7992.5,
+      5.49,
+      2052.4
+     ],
+     "to_island_edge_m": 1.95,
+     "to_island_edge_today_m": 1.95,
+     "to_nearest_new_part_m": 2.299,
+     "nearest_new_part": "pumpe 1 slange/pistol ost",
+     "to_pump_cabinet_m": 2.42,
+     "to_pump_cabinet_today_m": 2.42
+    }
+   ]
+  },
+  {
+   "mark": "PumpService2",
+   "source": "S47MidnightStation.cpp:99",
+   "use": "Speilet: pumpas vestflate x 7989,435, 1,485 m fra Stand.",
+   "points": [
+    {
+     "point": "Stand",
+     "three_world": [
+      7987.95,
+      4.5,
+      2052.4
+     ],
+     "to_island_edge_m": 1.0,
+     "to_island_edge_today_m": 1.0,
+     "to_nearest_new_part_m": 1.349,
+     "nearest_new_part": "pumpe 1 slange/pistol vest",
+     "to_pump_cabinet_m": 1.47,
+     "to_pump_cabinet_today_m": 1.47
+    },
+    {
+     "point": "Aim",
+     "three_world": [
+      7987.0,
+      5.49,
+      2052.4
+     ],
+     "to_island_edge_m": 1.95,
+     "to_island_edge_today_m": 1.95,
+     "to_nearest_new_part_m": 2.2809,
+     "nearest_new_part": "WasherStand z 2053.55",
+     "to_pump_cabinet_m": 2.42,
+     "to_pump_cabinet_today_m": 2.42
+    }
+   ]
+  },
+  {
+   "mark": "MorningRide",
+   "source": "S47MidnightStation.cpp:167",
+   "use": "Dagsjaaforen staar paa forplassen ost for oya; ingenting nytt naermere enn oykanten.",
+   "points": [
+    {
+     "point": "Stand",
+     "three_world": [
+      7990.9,
+      4.5,
+      2054.5
+     ],
+     "to_island_edge_m": 0.35,
+     "to_island_edge_today_m": 0.35,
+     "to_nearest_new_part_m": 1.6843,
+     "nearest_new_part": "SqueegeeBucket z 2053.72",
+     "to_pump_cabinet_m": 1.7979,
+     "to_pump_cabinet_today_m": 1.7979
+    },
+    {
+     "point": "Aim",
+     "three_world": [
+      7992.3,
+      5.8,
+      2054.5
+     ],
+     "to_island_edge_m": 1.75,
+     "to_island_edge_today_m": 1.75,
+     "to_nearest_new_part_m": 2.6904,
+     "nearest_new_part": "pumpe 1 slange/pistol ost",
+     "to_pump_cabinet_m": 2.7365,
+     "to_pump_cabinet_today_m": 2.7365
+    }
+   ]
+  },
+  {
+   "mark": "TokenPump",
+   "source": "S47MidnightStation.cpp:191",
+   "use": "Sjetongen ligger paa forplassen 1,15 m ost for oykanten.",
+   "points": [
+    {
+     "point": "Stand",
+     "three_world": [
+      7991.7,
+      4.5,
+      2055.85
+     ],
+     "to_island_edge_m": 1.15,
+     "to_island_edge_today_m": 1.15,
+     "to_nearest_new_part_m": 2.0462,
+     "nearest_new_part": "pumpe 2 sokkel",
+     "to_pump_cabinet_m": 2.0462,
+     "to_pump_cabinet_today_m": 2.0462
+    },
+    {
+     "point": "Aim",
+     "three_world": [
+      7991.7,
+      4.5,
+      2055.05
+     ],
+     "to_island_edge_m": 1.15,
+     "to_island_edge_today_m": 1.15,
+     "to_nearest_new_part_m": 2.6128,
+     "nearest_new_part": "pumpe 2 sokkel",
+     "to_pump_cabinet_m": 2.6128,
+     "to_pump_cabinet_today_m": 2.6128
+    }
+   ]
+  },
+  {
+   "mark": "Plate1",
+   "source": "S47MidnightStation.cpp:200",
+   "use": "Skiltet sitter paa bilen (CarX = IslandX + 3,7).",
+   "points": [
+    {
+     "point": "Stand",
+     "three_world": [
+      7993.45,
+      4.7,
+      2048.7
+     ],
+     "to_island_edge_m": 2.9,
+     "to_island_edge_today_m": 2.9,
+     "to_nearest_new_part_m": 3.7792,
+     "nearest_new_part": "IslandBollard z 2047.45",
+     "to_pump_cabinet_m": 4.6472,
+     "to_pump_cabinet_today_m": 4.6472
+    },
+    {
+     "point": "Aim",
+     "three_world": [
+      7993.45,
+      5.38,
+      2050.15
+     ],
+     "to_island_edge_m": 2.9,
+     "to_island_edge_today_m": 2.9,
+     "to_nearest_new_part_m": 3.6497,
+     "nearest_new_part": "IslandBollard z 2050.85",
+     "to_pump_cabinet_m": 3.7973,
+     "to_pump_cabinet_today_m": 3.7973
+    }
+   ]
+  },
+  {
+   "mark": "Plate2",
+   "source": "S47MidnightStation.cpp:201",
+   "use": "Som Plate1, vestsiden.",
+   "points": [
+    {
+     "point": "Stand",
+     "three_world": [
+      7986.05,
+      4.7,
+      2048.7
+     ],
+     "to_island_edge_m": 2.9,
+     "to_island_edge_today_m": 2.9,
+     "to_nearest_new_part_m": 3.7792,
+     "nearest_new_part": "IslandBollard z 2047.45",
+     "to_pump_cabinet_m": 4.6472,
+     "to_pump_cabinet_today_m": 4.6472
+    },
+    {
+     "point": "Aim",
+     "three_world": [
+      7986.05,
+      5.38,
+      2050.15
+     ],
+     "to_island_edge_m": 2.9,
+     "to_island_edge_today_m": 2.9,
+     "to_nearest_new_part_m": 3.6497,
+     "nearest_new_part": "IslandBollard z 2050.85",
+     "to_pump_cabinet_m": 3.7973,
+     "to_pump_cabinet_today_m": 3.7973
+    }
+   ]
+  },
+  {
+   "mark": "Spill",
+   "source": "S47MidnightStation.cpp:92",
+   "use": "Oljesolet paa forplassen vest for oya.",
+   "points": [
+    {
+     "point": "Stand",
+     "three_world": [
+      7987.4,
+      4.38,
+      2057.0
+     ],
+     "to_island_edge_m": 1.55,
+     "to_island_edge_today_m": 1.55,
+     "to_nearest_new_part_m": 1.9078,
+     "nearest_new_part": "pumpe 2 slange/pistol vest",
+     "to_pump_cabinet_m": 2.0225,
+     "to_pump_cabinet_today_m": 2.0225
+    },
+    {
+     "point": "Aim",
+     "three_world": [
+      7987.3,
+      4.385,
+      2055.85
+     ],
+     "to_island_edge_m": 1.65,
+     "to_island_edge_today_m": 1.65,
+     "to_nearest_new_part_m": 2.4027,
+     "nearest_new_part": "pumpe 2 slange/pistol vest",
+     "to_pump_cabinet_m": 2.4611,
+     "to_pump_cabinet_today_m": 2.4611
+    }
+   ]
+  },
+  {
+   "mark": "WatcherSpot step 1",
+   "source": "S47MidnightStation.cpp:5809",
+   "use": "Vokteren staar PAA oya 0,10 m sor for den andre pumpas sokkel, som i dag. Pullerten 2059,6 staar 1,4 m unna.",
+   "points": [
+    {
+     "point": "Spot",
+     "three_world": [
+      7989.75,
+      4.6,
+      2058.2
+     ],
+     "to_island_edge_m": -0.8,
+     "to_island_edge_today_m": -0.8,
+     "to_nearest_new_part_m": 0.1,
+     "nearest_new_part": "pumpe 2 sokkel",
+     "to_pump_cabinet_m": 0.1,
+     "to_pump_cabinet_today_m": 0.1
+    }
+   ]
+  },
+  {
+   "mark": "FullWalk aisle nodes",
+   "source": "S47MidnightFullWalk.cpp:91",
+   "use": "Rutehint inne i oyas blokk i dag ogsaa; FindPath siler dem mot Blocks.",
+   "points": [
+    {
+     "point": "node",
+     "three_world": [
+      7990.0,
+      4.5,
+      2052.8
+     ],
+     "to_island_edge_m": -0.55,
+     "to_island_edge_today_m": -0.55,
+     "to_nearest_new_part_m": -0.08,
+     "nearest_new_part": "pumpe 1 sokkel",
+     "to_pump_cabinet_m": -0.08,
+     "to_pump_cabinet_today_m": -0.08
+    },
+    {
+     "point": "node",
+     "three_world": [
+      7989.7,
+      4.5,
+      2048.4
+     ],
+     "to_island_edge_m": -0.75,
+     "to_island_edge_today_m": -0.75,
+     "to_nearest_new_part_m": 0.85,
+     "nearest_new_part": "IslandBollard z 2047.45",
+     "to_pump_cabinet_m": 3.5,
+     "to_pump_cabinet_today_m": 3.5
+    }
+   ]
+  },
+  {
+   "mark": "Grime pump-east / pump-west",
+   "source": "S47StationGrime.cpp:318",
+   "use": "Oljedekaler paa forplassen 0,40 m utenfor oykanten: uendret, og oya har naa sitt eget sol som moter dem.",
+   "points": [
+    {
+     "point": "pump-east",
+     "three_world": [
+      7990.95,
+      4.4,
+      2052.4
+     ],
+     "to_island_edge_m": 0.4,
+     "to_island_edge_today_m": 0.4,
+     "to_nearest_new_part_m": 0.749,
+     "nearest_new_part": "pumpe 1 slange/pistol ost",
+     "to_pump_cabinet_m": 0.87,
+     "to_pump_cabinet_today_m": 0.87
+    },
+    {
+     "point": "pump-west",
+     "three_world": [
+      7988.55,
+      4.4,
+      2052.4
+     ],
+     "to_island_edge_m": 0.4,
+     "to_island_edge_today_m": 0.4,
+     "to_nearest_new_part_m": 0.749,
+     "nearest_new_part": "pumpe 1 slange/pistol vest",
+     "to_pump_cabinet_m": 0.87,
+     "to_pump_cabinet_today_m": 0.87
+    }
+   ]
+  }
+ ],
+ "hose_code": {
+  "source": "S47MidnightStation.cpp:2695 HoseVisible",
+  "note": "Kodens slange (4 punkter per side) starter inne i hodet og kommer ut av flaten ved slangeuttaket.",
+  "points_side_east": [
+   [
+    7989.97,
+    "Floor+1.98",
+    2052.86
+   ],
+   [
+    7990.85,
+    "Floor+0.28",
+    2052.48
+   ],
+   [
+    7991.65,
+    "Floor+0.2",
+    2052.5
+   ],
+   [
+    7992.51,
+    "Floor+0.96",
+    2052.4
+   ]
+  ],
+  "exits_face_at": {
+   "x_local": 0.315,
+   "z_three_offset": 0.419,
+   "height_over_island_top": 1.556
+  },
+  "new_outlet_flange_centre": {
+   "x_local": 0.315,
+   "z_three_offset": 0.4,
+   "height_over_island_top": 1.56,
+   "radius": 0.036
+  },
+  "distance_m": 0.019,
+  "when_filling": "skjul SM_CalicheLift_PumpHose og SM_CalicheLift_PumpNozzle paa den siden (eller flytt pistolen til tankluka), saa kodens slange ikke dobles"
+ },
+ "collision_blocks": {
+  "island_block_0_local": [
+   5.606,
+   7.206,
+   -18.307,
+   -1.507
+  ],
+  "island_block_three_world": {
+   "x": [
+    7988.95,
+    7990.55
+   ],
+   "z": [
+    2046.6,
+    2063.4
+   ]
+  },
+  "new_island_three_world": {
+   "x": [
+    7988.95,
+    7990.55
+   ],
+   "z": [
+    2046.6,
+    2063.4
+   ]
+  },
+  "drum_block_6_local": [
+   6.076,
+   6.736,
+   -19.237,
+   -18.577
+  ],
+  "drum_block_three_world": {
+   "x": [
+    7989.42,
+    7990.08
+   ],
+   "z": [
+    2045.67,
+    2046.33
+   ]
+  },
+  "new_drum_three_world": {
+   "x": [
+    7989.447,
+    7990.053
+   ],
+   "z": [
+    2045.697,
+    2046.303
+   ]
+  },
+  "verdict": "Oya har dagens omriss (halvsirkler r 0,8), pumpene dagens sokkel (0,66 x 1,00) og alt utstyr staar inne i blokk 0; dunken er 0,606 i diameter i blokk 6 (0,66). Ingen ny FS47Rect trengs."
+ },
+ "freeform": {
+  "pump_point": [
+   7989.75,
+   6.136,
+   2052.4
+  ],
+  "note": "InstallPumpModel bytter i dag til en lisensiert pumpe (/Game/Licensed/TripoPump). Den er ikke brukt som kilde eller referanse her. Vil dere bruke lift-pumpa der: Base = PumpPoint() - (0,1.59,0) er pivoten, ingen skalering, ingen yaw; maalerplatene (Face .348, Height .50, Width .55) passer vinduet."
+ },
+ "strip": [
+  {
+   "box_three_world_m": {
+    "x": [
+     7989.15,
+     7990.35
+    ],
+    "y": [
+     4.48,
+     6.76
+    ],
+    "z": [
+     2051.79,
+     2053.01
+    ]
+   },
+   "materials": [
+    "M_SteelDark",
+    "M_PaintCream",
+    "M_Chrome",
+    "M_PaintRed",
+    "M_PaintGreen",
+    "M_Black",
+    "M_PumpLit",
+    "M_LetterWhite",
+    "M_LetterRed",
+    "M_LetterBlack",
+    "M_PaintWhite",
+    "M_Alu",
+    "M_Brass",
+    "M_Rubber"
+   ],
+   "what": "REGULAR-pumpa med slanger, pistoler og bokstaver",
+   "note": "Samme boks som remove_regular_pump() i prepare_backyard.py (alt unntatt M_Concrete* og M_CurbYellow). I _NoRegularPump-varianten er den alt borte."
+  },
+  {
+   "box_three_world_m": {
+    "x": [
+     7989.15,
+     7990.35
+    ],
+    "y": [
+     4.5589,
+     6.8389
+    ],
+    "z": [
+     2056.99,
+     2058.21
+    ]
+   },
+   "materials": [
+    "M_SteelDark",
+    "M_PaintCream",
+    "M_Chrome",
+    "M_PaintRed",
+    "M_PaintGreen",
+    "M_Black",
+    "M_PumpLit",
+    "M_LetterWhite",
+    "M_LetterRed",
+    "M_LetterBlack",
+    "M_PaintWhite",
+    "M_Alu",
+    "M_Brass",
+    "M_Rubber"
+   ],
+   "what": "den andre pumpa (DIESEL) med slanger, pistoler og bokstaver"
+  },
+  {
+   "box_three_world_m": {
+    "x": [
+     7988.94,
+     7990.56
+    ],
+    "y": [
+     4.1368,
+     4.7879
+    ],
+    "z": [
+     2046.59,
+     2063.41
+    ]
+   },
+   "materials": [
+    "M_Concrete",
+    "M_CurbYellow"
+   ],
+   "what": "oya: kantstein, gule neser og topp",
+   "note": "Bare flater som ligger helt inne i boksen (som local()-testen i remove_regular_pump). Forplassens ruter er bredere enn boksen og blir staaende. Taksoyler, oljeboksstativ og luftstolpe staar igjen paa den nye toppen (samme hoyde)."
+  },
+  {
+   "box_three_world_m": {
+    "x": [
+     7988.97,
+     7989.33
+    ],
+    "y": [
+     4.5502,
+     5.8802
+    ],
+    "z": [
+     2053.36,
+     2053.72
+    ]
+   },
+   "materials": [
+    "M_Galv",
+    "M_PaintBlue",
+    "M_Black",
+    "M_Rubber"
+   ],
+   "what": "dagens boettestolpe med boette og nal"
+  },
+  {
+   "box_three_world_m": {
+    "x": [
+     7989.4,
+     7990.1
+    ],
+    "y": [
+     4.235,
+     5.225
+    ],
+    "z": [
+     2045.65,
+     2046.35
+    ]
+   },
+   "materials": [
+    "M_PaintBlue",
+    "M_TrashBag"
+   ],
+   "what": "dagens blaa soppeldunk ved nesa mot veien"
+  }
+ ],
+ "strip_note": "Tre-verdenens meter, som prepare_backyard.local(). En flate fjernes naar alle hjornene ligger i boksen og materialet staar i lista. Soylene (2049,0 og 2061,0), oljeboksstativet (2055,0) og luftstolpen (2062,45) skal bli staaende."
+}

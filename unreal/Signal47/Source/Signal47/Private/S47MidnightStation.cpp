@@ -1059,6 +1059,10 @@ struct FS47MidnightStation::FState
 	FTransform SectionCartonHome[FS47MidnightShelves::SectionCount];
 	TWeakObjectPtr<UTextRenderComponent> SectionTags[FS47MidnightShelves::FacingCount];
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> SectionUnits[FS47MidnightShelves::FacingCount];
+	// MODEL-LIFT wave 2 (stock slice 2, s47.look.GasModels.Goods): each stocked facing's count drawn as modelled units, one instanced
+	// component per unit mesh; the handles per grocery row and section facing (INDEX_NONE: not drawn, the old look stays)
+	S47CalicheLift::FGoodsDrawer Goods;
+	TArray<int32> GroceryGoods, SectionGoods;
 	FS47MidnightStoreLook StoreLook;
 	FS47MidnightFocus Focus;
 	TArray<TWeakObjectPtr<USceneComponent>> TillFixtures;
@@ -1558,6 +1562,28 @@ struct FS47MidnightStation::FState
 		On.AddToTranslation(S47Three::ToUE(Delta));
 		S47CalicheLift::RegisterPose(LiftObject,Part,Was,On);
 	}
+	// MODEL-LIFT wave 2 (stock slice 2): a facing's slots on its modelled deck or shelf drawn with goods.json's unit for the product (only
+	// with Goods imported on the stripped station); its handle, INDEX_NONE when nothing is drawn. Old: what stands for the units today
+	// (the code's packages), hidden while the units show. Nothing here changes a count: SetCount draws what the game already says.
+	int32 DrawGoods(const TCHAR* Product,bool bCooler,const S47CalicheLift::FShelfFit& Fit,bool bHalf,int32 Capacity,uint32 Seed,const TArray<USceneComponent*>& Old)
+	{
+		if (!S47CalicheLift::Imported(S47CalicheLift::EObject::Goods)) return INDEX_NONE;
+		const FString Unit=S47CalicheLift::GoodsUnitFor(Product,bCooler);
+		TArray<S47CalicheLift::FGoodsSlot> Slots;
+		FString Why;
+		if (Unit.IsEmpty() || !S47CalicheLift::GoodsSlots(Unit,bCooler,Fit,bHalf,Capacity,Seed,Slots,Why))
+		{
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47: caliche lift: Goods: %s on %s not drawn: %s"),Product,*Fit.Deck,Unit.IsEmpty() ? TEXT("goods.json has no unit for it") : *Why);
+			return INDEX_NONE;
+		}
+		TArray<USceneComponent*> Made;
+		const int32 Handle=Goods.Add(M->Web,Unit,Slots,Made);
+		for (USceneComponent* C:Made) StockFixtures.Add(C);
+		if (Handle==INDEX_NONE) return INDEX_NONE;
+		for (USceneComponent* C:Old) S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Goods,C);
+		UE_LOG(LogS47MidnightStation,Display,TEXT("S47: caliche lift: Goods: %s as %d slots of %s on %s%s%s"),Product,Slots.Num(),*Unit,*Fit.Deck,Why.IsEmpty() ? TEXT("") : TEXT("; "),*Why);
+		return Handle;
+	}
 	UStaticMeshComponent* StockPackage(int32 Row,const FVector& Bottom)
 	{
 		return Package(S47Products::Backstock[Row],Bottom);
@@ -1570,6 +1596,7 @@ struct FS47MidnightStation::FState
 		for (int32 Row=0; Row<UE_ARRAY_COUNT(StockDisplay); ++Row)
 			for (int32 Unit=0; Unit<FS47MidnightRetail::RowCapacity; ++Unit)
 				if (ShelfUnits[Row][Unit].IsValid()) ShelfUnits[Row][Unit]->SetVisibility(Unit<Retail.Stock(Row));
+		for (int32 Row=0; Row<GroceryGoods.Num(); ++Row) Goods.SetCount(GroceryGoods[Row],Retail.Stock(Row));
 		for (int32 Row=0; Row<UE_ARRAY_COUNT(StockDisplay); ++Row)
 			for (int32 Unit=0; Unit<UE_ARRAY_COUNT(ReserveUnits[Row]); ++Unit)
 				if (ReserveUnits[Row][Unit].IsValid()) ReserveUnits[Row][Unit]->SetVisibility(Unit<Retail.ReserveStock(Row));
@@ -1600,6 +1627,7 @@ struct FS47MidnightStation::FState
 		}
 		// MODEL-LIFT (s47.look.GasModels.Gondola): only when the modelled gondolas are imported; the marks move while they show
 		const bool bGondolaMarks=S47CalicheLift::Imported(S47CalicheLift::EObject::Gondola);
+		GroceryGoods.Init(INDEX_NONE,FS47MidnightRetail::RowCount);
 		for (int32 Row=0; Row<UE_ARRAY_COUNT(StockDisplay); ++Row)
 		{
 			const FMark& Facing=StockDisplay[Row];
@@ -1644,6 +1672,10 @@ struct FS47MidnightStation::FState
 					LiftMark(S47CalicheLift::EObject::Gondola,ShelfUnits[Row][Unit].Get(),FVector(Front,Holder.Y,Holder.Z));
 				UE_LOG(LogS47MidnightStation,Display,TEXT("S47: caliche lift: stock display row %d on %s at %.2f (was %.2f), holder %+.1f cm, goods %+.1f cm toward the aisle"),
 					Row,*Fit.Deck,Fit.DeckUp,Base.Y-ShopFloor,Holder.X*100.,Front*100.);
+				// MODEL-LIFT wave 2 (.Goods): the row's count as modelled units on the same deck; today's packages are the old look
+				TArray<USceneComponent*> Old;
+				for (int32 Unit=0; Unit<FS47MidnightRetail::RowCapacity; ++Unit) if (ShelfUnits[Row][Unit].IsValid()) Old.Add(ShelfUnits[Row][Unit].Get());
+				GroceryGoods[Row]=DrawGoods(StockProduct(Row).Name,false,Fit,false,FS47MidnightRetail::RowCapacity,0x47C0u+uint32(Row),Old);
 			}
 		}
 		// The second aisle has a finite set of the same products in its low reserve bin.
@@ -1753,6 +1785,7 @@ struct FS47MidnightStation::FState
 		// MODEL-LIFT: the marks follow the modelled gondola caps and cooler only where those are imported, and only while they show
 		const bool bGondolaMarks=S47CalicheLift::Imported(S47CalicheLift::EObject::Gondola), bCoolerMarks=S47CalicheLift::Imported(S47CalicheLift::EObject::Cooler);
 		int32 NLifted=0;
+		SectionGoods.Init(INDEX_NONE,FS47MidnightShelves::FacingCount);
 		for (int32 F=0; F<FS47MidnightShelves::FacingCount; ++F)
 		{
 			const auto& Facing=FS47MidnightShelves::Facings[F];
@@ -1800,6 +1833,13 @@ struct FS47MidnightStation::FState
 				LiftMark(LiftObject,Part,Holder);
 			for (const auto& Pack:SectionUnits[F]) LiftMark(LiftObject,Pack.Get(),FVector(Fit.FrontX-Item.SizeCm.Y*.005-Base.X,Holder.Y,Holder.Z));
 			++NLifted;
+			// MODEL-LIFT wave 2 (.Goods): the facing's count as modelled units on its deck or wire shelf; the code's packages (with
+			// s47.caliche.WholeShopUnits) are the old look
+			{
+				TArray<USceneComponent*> Old;
+				for (const auto& Pack:SectionUnits[F]) if (Pack.IsValid()) Old.Add(Pack.Get());
+				SectionGoods[F]=DrawGoods(Item.Name,Section==3,Fit,bHalf,Facing.Capacity,0x5EC0u+uint32(F)*31u,Old);
+			}
 			UE_LOG(LogS47MidnightStation,Display,TEXT("S47: caliche lift: %s mark %d on %s at %.2f (was %.2f), across %+.3f (was %+.3f), holder %+.1f cm toward the aisle"),
 				SectionLabel(Section),F,*Fit.Deck,Fit.DeckUp,OldUp,Fit.Across,Across,Holder.X*100.);
 		}
@@ -1817,8 +1857,35 @@ struct FS47MidnightStation::FState
 			Label->SetTextRenderColor(FColor(40,32,24)); Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Label->SetText(FText::FromString(SectionLabel(Section)));
 			SectionCartonLabels[Section]=Label; StockFixtures.Add(Label);
+			// MODEL-LIFT wave 2 (.Goods): the section's own carton (marked on its sides and top) riding the box, at home, carried or set
+			// down; the box keeps its collision and its part in every carry, only hidden while the carton shows
+			if (auto* Lift=S47CalicheLift::MakePart(M->Web,S47CalicheLift::EObject::Goods,*S47CalicheLift::GoodsCartonFor(SectionLabel(Section)),
+				FTransform(Box->GetComponentRotation(),S47Three::ToUE(Bottom))))
+			{
+				Lift->AttachToComponent(Box,FAttachmentTransformRules::KeepWorldTransform);
+				StockFixtures.Add(Lift);
+				S47CalicheLift::RegisterNew(S47CalicheLift::EObject::Goods,Lift);
+				S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Goods,Box);
+				S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Goods,Label);
+			}
 		}
 		if (NLifted>0) UE_LOG(LogS47MidnightStation,Display,TEXT("S47: caliche lift: %d whole-shop marks follow the modelled caps and cooler while they show"),NLifted);
+		// MODEL-LIFT wave 2 (.Goods): the baked goods leave only when every stocked facing on the snack and motor caps and the cooler
+		// shelf (the shelves the strip pass took them from; the travel rack is not modelled) is drawn as units
+		if (S47CalicheLift::Imported(S47CalicheLift::EObject::Goods))
+		{
+			int32 NStocked=0, NDrawn=0;
+			for (int32 F=0; F<FS47MidnightShelves::FacingCount; ++F)
+			{
+				const int32 Section=FS47MidnightShelves::Facings[F].Section;
+				if (Section<=0 || SectionFacesNorth(Section)) continue;
+				++NStocked;
+				NDrawn+=SectionGoods.IsValidIndex(F) && SectionGoods[F]!=INDEX_NONE ? 1 : 0;
+			}
+			S47CalicheLift::SetGoodsCovered(NStocked>0 && NDrawn==NStocked);
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47: caliche lift: Goods: %d of %d stocked facings drawn as units%s"),NDrawn,NStocked,
+				NStocked>0 && NDrawn==NStocked ? TEXT("") : TEXT("; the baked goods and the packages stay"));
+		}
 		UE_LOG(LogTemp,Display,TEXT("S47 Midnight: whole shop installed %d facings in %d sections, %d section cartons, units %s"),
 			FS47MidnightShelves::FacingCount,FS47MidnightShelves::SectionCount-1,FS47MidnightShelves::SectionCount-1,bUnits ? TEXT("drawn") : TEXT("on tags only"));
 	}
@@ -1842,6 +1909,7 @@ struct FS47MidnightStation::FState
 			}
 			for (int32 Unit=0; Unit<SectionUnits[F].Num(); ++Unit)
 				if (SectionUnits[F][Unit].IsValid()) SectionUnits[F][Unit]->SetVisibility(Unit<Shelves.Shelf(F));
+			if (SectionGoods.IsValidIndex(F)) Goods.SetCount(SectionGoods[F],Shelves.Shelf(F));
 		}
 		for (int32 Section=1; Section<FS47MidnightShelves::SectionCount; ++Section)
 			if (SectionCartonLabels[Section].IsValid()) SectionCartonLabels[Section]->SetVisibility(SectionCartonAtHome(Section));
@@ -2898,6 +2966,8 @@ struct FS47MidnightStation::FState
 	{
 		for(auto C:Hose) if(C.IsValid()) C->DestroyComponent();
 		Hose.Reset();
+		// MODEL-LIFT wave 2 (.Pumps): the REGULAR pump's stowed hose and nozzle on this side hide while the code's hose shows
+		S47CalicheLift::SetPumpFilling(Show ? (Side()>0. ? 1 : -1) : 0);
 		if(!Show) return;
 		const double Floor=M->Player->GroundAt(CarX(),ParkZ,4.7);
 		const double D=Side();
@@ -3951,6 +4021,7 @@ struct FS47MidnightStation::FState
 		if(CartonSample.IsValid()) CartonSample->DestroyComponent();
 		if(CarriedStockPack.IsValid()) CarriedStockPack->DestroyComponent();
 		for(auto Part:StockFixtures) if(Part.IsValid()) Part->DestroyComponent();
+		S47CalicheLift::SetGoodsCovered(false); // (MODEL-LIFT wave 2: the drawer's units went with the fixtures; the baked goods back)
 		for(auto& Row:ReserveUnits) for(auto Unit:Row) if(Unit.IsValid()) Unit->DestroyComponent();
 		for(auto& Row:ShelfUnits) for(auto Unit:Row) if(Unit.IsValid()) Unit->DestroyComponent();
 		for(auto C:{Carton,Rubbish,Stain,Bar}) if(C.IsValid()) C->DestroyComponent();
