@@ -9,8 +9,9 @@
 // in one quiet line once it is gone, and the night's hunt starts where it was (the G-05 pattern); from night 5 it also names the
 // hunter's body (S1's form table: the thing glimpsed is the thing that hunts). An unseen glimpse costs nothing.
 //
-// Never stacked: not during a hunt, a turn (S1), a power cut, the tall clerk's rush, a shared shift or a paper on screen, and not in
-// the first CalmBefore seconds after one of them; a glimpse in the open is taken away unseen when one begins. At most MaxPerNight.
+// Never stacked: not during a hunt or its warning, a turn (S1), a power cut, the tall clerk, the relief sign-in, the payroll visit,
+// the closing, the finale, a shared shift, the driver interview or a paper on screen, and not in the first CalmBefore seconds after
+// one of them; a glimpse in the open is taken away unseen when one begins. At most MaxPerNight.
 // Nothing here touches the sky, the stars or the global fog.
 //
 // Hooks (all marked "S6 Glimpses"): S47MidnightStation.cpp (bind and plan at StartShiftEvents, Step, Paused, TearDown, the station
@@ -35,8 +36,12 @@ namespace S47MidnightGlimpse
 	// Seconds: calm needed before one shows; the first due after FirstDue..+FirstSpread of the shift, the second Gap..+GapSpread after;
 	// one that could not show within Expire of its time is dropped (under the car waits for a car, the camera ones for the watch).
 	inline constexpr double CalmBefore = 8., FirstDue = 75., FirstSpread = 60., Gap = 150., GapSpread = 120., Expire = 240.;
-	// How long a seen one stays: in sight before it counts, and after it counts.
-	inline constexpr double SeenAfter = .25, CameraHold = 1.6, WindowHold = 1.0, RoadPause = 1.6, CarHold = .35;
+	// How long a seen one stays: in sight before it counts, and after it counts; one that walked off stands at the end of its way
+	// (Linger) until the clerk looks away.
+	inline constexpr double SeenAfter = .25, CameraHold = 1.6, WindowHold = 1.0, RoadPause = 1.6, CarHold = .35, Linger = 6.;
+	// Review 8 Dec: a hunt that would start inside the shop closer than this to the clerk keeps its own start (no warning there),
+	// and no glimpse shows within TakenReach of another figure (the G-05 eyes outside the till window share its spot).
+	inline constexpr double MinInsideGap = 3.5, TakenReach = 2.5;
 	const TCHAR* KindId(EKind Kind);
 	bool CameraOnly(EKind Kind);   // only the station watch shows it
 	bool Inside(EKind Kind);       // the hunt it starts begins inside the shop
@@ -75,7 +80,9 @@ public:
 		FVector2D TerminalStand = FVector2D::ZeroVector, BayInside = FVector2D::ZeroVector, DoorOutside = FVector2D::ZeroVector, AtTill = FVector2D::ZeroVector;
 		FVector SalesCamera = FVector::ZeroVector;    // the sales-floor camera's mount (the aisle customer faces it)
 		double IslandX = 0, ParkZ = 0;               // the pump island and where the sedan parks
-		TFunction<bool()> Calm;                      // no hunt, turn, power cut, clerk down, shared shift or tall clerk rushing
+		TFunction<bool()> Calm;                      // no hunt or its warning, turn, power cut, clerk down, shared shift, tall clerk, relief
+		                                             // sign-in, payroll visit, closing or finale
+		TFunction<bool(const FVector2D&)> Taken;     // another figure (the G-05 eyes) stands within TakenReach of this spot
 		TFunction<bool(FVector2D&, int32&)> ParkedCar; // the sedan standing at a pump: its middle and the pump (1 road side, 2 shop side)
 		TFunction<void(const FString&)> Say;
 		TFunction<TArray<FVector2D>(const FVector2D&, const FVector2D&)> Path;
@@ -98,8 +105,9 @@ public:
 	// (up to Expire), and walks through the beam.
 	void HeadlightsSweep(const FVector2D& From, const FVector2D& Dir);
 	bool SeenTonight() const { return bSeen; }
-	// The hunt starts: where the last seen glimpse was (false: none seen, or no path from there). Logs once; nothing more shows tonight.
-	bool HuntStart(FVector2D& OutAt, bool& bOutInside, FString& OutCause);
+	// The hunt starts: where the last seen glimpse was (false: none seen, bMayStart false (another start stands: G-07, G-05, G-03, the
+	// finale, a shared shift), no path from there, or an inside start within MinInsideGap of Clerk). Nothing more shows tonight.
+	bool HuntStart(bool bMayStart, const FVector2D& Clerk, FVector2D& OutAt, bool& bOutInside, FString& OutCause);
 	FString ReportLine() const;
 #if !UE_BUILD_SHIPPING
 	// -S47MidnightGlimpseTest: force one glimpse now; then aim the clerk, feed the watch, and read back.
@@ -129,7 +137,7 @@ private:
 	FContext Ctx;
 	S47MidnightGlimpse::FPlan Plan;
 	int32 Next = 0, Night = 0, Punch = 0;
-	double Clock = 0, CalmFor = 0, Age = 0, Hold = 0, LastFrame = -1., SeenAt = -1., InSight = 0, Speed = 0;
+	double Clock = 0, CalmFor = 0, Age = 0, Hold = 0, LastFrame = -1., SeenAt = -1., InSight = 0, Speed = 0, Stood = 0;
 	bool bSeen = false, bSeenThis = false, bHuntBegun = false, bToldPending = false, bToldTonight = false, bForcedDone = false, bForced = false;
 	EPhase Phase = EPhase::Off;
 	S47MidnightGlimpse::EKind Kind = S47MidnightGlimpse::EKind::Road;
@@ -168,6 +176,7 @@ private:
 	void Face(const FVector2D& Toward);
 	bool Walk(double Dt);
 	FVector2D HuntSpot(S47MidnightGlimpse::EKind What) const;
+	bool StandAtEnd(double Dt);
 	bool CanHuntFrom(const FVector2D& Spot, bool bInside) const;
 	void StepShown(double Dt);
 };

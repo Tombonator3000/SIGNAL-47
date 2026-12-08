@@ -274,7 +274,7 @@ void FS47MidnightGlimpse::Clear()
 	Remove();
 	Plan = S47MidnightGlimpse::FPlan();
 	Next = Night = Punch = 0;
-	Clock = CalmFor = Age = Hold = InSight = Speed = 0.;
+	Clock = CalmFor = Age = Hold = InSight = Speed = Stood = 0.;
 	LastFrame = SeenAt = -1.;
 	bSeen = bSeenThis = bHuntBegun = bToldPending = bToldTonight = bForcedDone = bForced = bHeadlightsTonight = false;
 	Phase = EPhase::Off;
@@ -486,11 +486,23 @@ bool FS47MidnightGlimpse::CanHuntFrom(const FVector2D& Spot, bool bInside) const
 	return !Ctx.Path || !Ctx.Path(Spot, bInside ? Ctx.AtTill : Ctx.DoorOutside).IsEmpty();
 }
 
+bool FS47MidnightGlimpse::StandAtEnd(double Dt)
+{
+	// Review 8 Dec: at the end of its way it stands and looks back instead of vanishing in plain sight; gone once the clerk looks
+	// away, or after Linger. True: still here.
+	bMoving = false;
+	if (Ctx.M && Ctx.M->Player) Face(FVector2D(Ctx.M->Player->Pos.X, Ctx.M->Player->Pos.Z));
+	Stood += Dt;
+	if (Stood < S47MidnightGlimpse::Linger && InView(S47MidnightGlimpseLocal::Reach(Kind) * 1.5, .5)) return true;
+	Gone();
+	return false;
+}
+
 bool FS47MidnightGlimpse::Start(S47MidnightGlimpse::EKind What)
 {
 	using S47MidnightGlimpse::EKind;
 	if (!Ctx.M || !Ctx.M->Player) return false;
-	Kind = What; bSeenThis = false; InSight = Age = Hold = 0.; SeenAt = -1.; Route.Reset(); bMoving = false; Speed = 0.;
+	Kind = What; bSeenThis = false; InSight = Age = Hold = Stood = 0.; SeenAt = -1.; Route.Reset(); bMoving = false; Speed = 0.;
 	const bool bTrueForm = S47MidnightTurn::On();
 	const S47MidnightTurn::EForm Hunter = S47MidnightGlimpse::HuntForm(Plan.Role, Night, Punch, bTrueForm);
 	const S47MidnightTurn::EForm Stander = S47MidnightGlimpse::StandForm(Plan.Role, Night, Punch, bTrueForm);
@@ -538,8 +550,8 @@ bool FS47MidnightGlimpse::Start(S47MidnightGlimpse::EKind What)
 		At = Ctx.BehindSpot; Face(Clerk);
 		break;
 	}
-	// Static figures only stand still.
-	if (!bBuilt || (bMoves && !Rig)) { Remove(); return false; }
+	// Static figures only stand still; never on top of another figure (review 8 Dec: the G-05 eyes at the till window).
+	if (!bBuilt || (bMoves && !Rig) || (Ctx.Taken && Ctx.Taken(At))) { Remove(); return false; }
 	Phase = EPhase::Showing;
 	Draw(0.);
 	UE_LOG(LogS47MidnightGlimpse, Display, TEXT("S47 Midnight: glimpse shows %s night=%d body=%s at=%.2f,%.2f cameraOnly=%d"), S47MidnightGlimpse::KindId(Kind), Night,
@@ -622,17 +634,19 @@ void FS47MidnightGlimpse::StepShown(double Dt)
 		if (Hold > 0.) { Hold -= Dt; return; }
 		if (Rig)
 		{
-			// Looked at: it turns and walks off along the wall, out of the window.
-			if (Phase == EPhase::Showing) { Phase = EPhase::Leaving; Age = 0.; Route = { At + FVector2D(3.4, -.6) }; Speed = 1.4; }
+			// Looked at: it turns and walks off out of the window into the forecourt dark; gone once the clerk looks away
+			// (review 8 Dec: it no longer vanishes mid-stride in plain sight).
+			if (Phase == EPhase::Showing) { Phase = EPhase::Leaving; Age = 0.; Route = { At + FVector2D(5., -.8) }; Speed = 1.4; }
 			Walk(Dt);
-			if (Route.IsEmpty() || Age > 3.) Gone();
+			if (Route.IsEmpty()) StandAtEnd(Dt);
+			else if (Age > 1. && !InView(S47MidnightGlimpseLocal::Reach(Kind) * 1.5, .5)) Gone();
 		}
 		// A figure that cannot walk is gone the moment the clerk looks away (or after six seconds of staring).
 		else if (!InView(S47MidnightGlimpseLocal::Reach(Kind) * 1.5, .5) || Age > 6.) Gone();
 		return;
 	case EKind::Pumps:
 		Walk(Dt);
-		if (Route.IsEmpty()) Gone();
+		if (Route.IsEmpty()) { if (bSeenThis) StandAtEnd(Dt); else Gone(); }
 		return;
 	case EKind::UnderCar:
 	{
@@ -642,6 +656,8 @@ void FS47MidnightGlimpse::StepShown(double Dt)
 		if (Hold > 0.) { Hold -= Dt; return; }
 		// Seen: it pulls itself back under the sedan.
 		if (Phase == EPhase::Showing) { Phase = EPhase::Leaving; Age = 0.; Route = { bCar ? Car : At }; Speed = 1.6; }
+		// Review 8 Dec: the static crawler (a build without the rig) never slides; it is gone once the clerk looks away.
+		if (!Rig) { if (!bCar || Age > S47MidnightGlimpse::Linger || !InView(S47MidnightGlimpseLocal::Reach(Kind) * 1.5, .5)) Gone(); return; }
 		Walk(Dt);
 		if (Age > .7 || Route.IsEmpty()) Gone();
 		return;
@@ -703,8 +719,15 @@ void FS47MidnightGlimpse::Step(double Dt)
 	if (Phase == EPhase::Armed || CalmFor < S47MidnightGlimpse::CalmBefore) return;
 	// S4: on a night with headlights the crossing waits for the next car (HeadlightsSweep).
 	if (Due == EKind::Road && bHeadlightsTonight) return;
+	// Under the car waits for a parked car (cheaply: nothing is loaded until there is one); a body that cannot be made is dropped
+	// at once, never tried again every frame (review 8 Dec).
+	if (Due == EKind::UnderCar)
+	{
+		FVector2D Car; int32 Pump = 0;
+		if (!Ctx.ParkedCar || !Ctx.ParkedCar(Car, Pump)) return;
+	}
 	if (S47MidnightGlimpse::CameraOnly(Due)) { Kind = Due; Phase = EPhase::Armed; return; }
-	if (!Start(Due) && Due != EKind::UnderCar) { Phase = EPhase::Off; ++Next; }
+	if (!Start(Due)) { Phase = EPhase::Off; ++Next; }
 }
 
 void FS47MidnightGlimpse::HeadlightsSweep(const FVector2D& From, const FVector2D& Dir)
@@ -760,13 +783,25 @@ void FS47MidnightGlimpse::CameraFrame(const FVector& Mount, const FVector& Aim, 
 	}
 }
 
-bool FS47MidnightGlimpse::HuntStart(FVector2D& OutAt, bool& bOutInside, FString& OutCause)
+bool FS47MidnightGlimpse::HuntStart(bool bMayStart, const FVector2D& Clerk, FVector2D& OutAt, bool& bOutInside, FString& OutCause)
 {
 	const bool bWasBegun = bHuntBegun;
 	bHuntBegun = true;
 	if (Phase != EPhase::Off) { Remove(); Phase = EPhase::Off; }
 	if (bWasBegun || !S47MidnightGlimpse::On() || !bSeen) return false;
 	const bool bIn = S47MidnightGlimpse::Inside(SeenKind);
+	if (!bMayStart)
+	{
+		UE_LOG(LogS47MidnightGlimpse, Display, TEXT("S47 Midnight: glimpse %s seen, another start stands (relief, watcher, returned driver, finale or shared shift)"),
+			S47MidnightGlimpse::KindId(SeenKind));
+		return false;
+	}
+	if (bIn && FVector2D::Distance(Clerk, SeenStart) < S47MidnightGlimpse::MinInsideGap)
+	{
+		UE_LOG(LogS47MidnightGlimpse, Display, TEXT("S47 Midnight: glimpse %s seen, the clerk stands %.2f m from %.2f,%.2f, the hunt keeps its own start"),
+			S47MidnightGlimpse::KindId(SeenKind), FVector2D::Distance(Clerk, SeenStart), SeenStart.X, SeenStart.Y);
+		return false;
+	}
 	if (!CanHuntFrom(SeenStart, bIn))
 	{
 		UE_LOG(LogS47MidnightGlimpse, Display, TEXT("S47 Midnight: glimpse %s seen, no path from %.2f,%.2f, the hunt keeps its own start"),

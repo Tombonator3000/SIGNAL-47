@@ -1089,7 +1089,12 @@ struct FS47MidnightStation::FState
 		C.M=M; C.Floor=ShopFloor; C.WindowSpot=FS47MidnightStation::WatcherSpot(2,false); C.AisleSpot={7976.3,2074.05};
 		C.BehindSpot=DoubleCounterSpot(); C.TerminalStand=XZ(TerminalMark.Stand); C.BayInside=BayInside; C.DoorOutside=DoorOutside; C.AtTill=AtTill;
 		C.SalesCamera=S47MidnightWatch::Cameras[0].Mount; C.IslandX=IslandX; C.ParkZ=ParkZ;
-		C.Calm=[this] { return !Threats && !Caught && !Turn.Busy() && !CircuitOut && !RemotePresent && Double!=EDouble::Rushing; };
+		// Review 8 Dec: never stacked on the hunt's warning (SensorReady from the closing gate), the closing (the day driver's car), the
+		// tall clerk at any stage, the relief sign-in, the payroll visit or the finale.
+		C.Calm=[this] { return !Threats && !Caught && !Turn.Busy() && !CircuitOut && !RemotePresent
+			&& (Double==EDouble::Dormant || Double==EDouble::Armed || Double==EDouble::Gone) && !SensorReady && !MorningCar.IsValid()
+			&& !(ReliefCalled && !ReliefDecided) && !bExtraPresent && FinaleMarks<0; };
+		C.Taken=[this](const FVector2D& At) { return HasBinFigure() && FVector2D::Distance(BinVisitor.At,At)<S47MidnightGlimpse::TakenReach; };
 		C.ParkedCar=[this](FVector2D& OutCar,int32& OutPump) {
 			if(!Car.IsValid() || (Pump!=EPump::Parked && Pump!=EPump::Filling && Pump!=EPump::Paid)) return false;
 			OutCar={CarX(),ParkZ}; OutPump=Number; return true; };
@@ -6276,10 +6281,13 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	// wears its form. Not with a relief in the bay, a watcher start or a shared shift (their own starts stand).
 	// S6 Glimpses: a creature seen tonight starts the hunt where it was seen (after G-07's bay and G-05's watcher), and then the hunt does
 	// not walk in at the door (S1): the glimpse already named its body. Asked once per hunt: nothing more is glimpsed tonight.
+	// Review 8 Dec: not over G-07's bay, G-05's watcher, G-03's returned driver (its cause names the lot), the finale, a shared shift
+	// or a turn still on the floor (S1 adopts that form where it stands).
 	FVector2D GlimpseAt=FVector2D::ZeroVector; bool bGlimpseInside=false; FString GlimpseCause;
-	const bool bGlimpseStart=S.Glimpse.HuntStart(GlimpseAt,bGlimpseInside,GlimpseCause) && !bReliefInside && !(WatcherNights() && S.WatcherStep>0) && !S.RemotePresent;
+	const bool bGlimpseStart=S.Glimpse.HuntStart(!bReliefInside && !(WatcherNights() && S.WatcherStep>0) && !S.RemotePresent && !bFinale && !(Escaped<=0 && Returned>0) && !S.Turn.Busy(),
+		XZ(S.M->Player->Pos),GlimpseAt,bGlimpseInside,GlimpseCause);
 	S.BindTurn();
-	const bool bTurnEntry=!bReliefInside && !(WatcherNights() && S.WatcherStep>0) && !S.RemotePresent && !S.Glimpse.SeenTonight() && S.Turn.PlanDoorEntry(S.ShopperRole,Night,S.Punch);
+	const bool bTurnEntry=!bReliefInside && !(WatcherNights() && S.WatcherStep>0) && !S.RemotePresent && !bGlimpseStart && S.Turn.PlanDoorEntry(S.ShopperRole,Night,S.Punch);
 	const bool bTurnAdopt=!bTurnEntry && !bReliefInside && !S.RemotePresent && S.Turn.AdoptHunt(); // S1 TrueForm (D319): the form in the shop is the hunter
 	MakeFigure(S.M->Web,S.Alien,0,true);
 	S.Alien.At=Pavement;
@@ -6311,7 +6319,14 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	// G-07: a hunter that starts inside the bay searches inside first (the till, then the patrol after it), so shut
 	// outer doors never leave it without a path (review of 58dc07172, item 6a).
 	if(bReliefInside) { S.Search=AtTill; S.HuntGoal=AtTill; S.AtDoor=2; }
-	if(bGlimpseStart && bGlimpseInside) { S.Search=AtTill; S.HuntGoal=AtTill; S.AtDoor=2; } // S6 Glimpses: seen inside, it searches from the till as G-07 does
+	if(bGlimpseStart && bGlimpseInside)
+	{
+		// S6 Glimpses: seen inside, it searches from the till as G-07 does, and it holds where it stands (as a shot stuns it) until the
+		// clerk has at least G-07's lead: the relief's spot in the bay to the till, at the hunter's chase pace (review 8 Dec).
+		S.Search=AtTill; S.HuntGoal=AtTill; S.AtDoor=2;
+		const double Lead=FVector2D::Distance(XZ(ReliefMark.Aim),AtTill)-FVector2D::Distance(GlimpseAt,XZ(S.M->Player->Pos));
+		if(Lead>0.) S.ShotStun=FMath::Max(S.ShotStun,Lead/2.65);
+	}
 	FString Opening=S.Duo && !S.GazeSensitive ? TEXT("Two sets of feet: slow steps by the pumps, a low shape on all fours by the service bay.") : S.GazeSensitive
 		? TEXT("A clicking figure at the pumps. Keep it in view. The bell switch on the back of the parts cabinets rings the shop till.")
 		: TEXT("Footsteps at the pumps. Hide behind the blue parts cabinets or use their bell switch to draw it to the till.");
@@ -6613,7 +6628,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	S.StepDouble(Dt); S.StepBin(Dt);
 	S.StepCopyWatchers(Dt);
 	S.Turn.Step(Dt); // S1 TrueForm
-	S.Glimpse.Step(Dt); // S6 Glimpses
+	if(bDriverInterview) S.Glimpse.Settle(); else S.Glimpse.Step(Dt); // S6 Glimpses (review 8 Dec: the driver interview is a paper)
 	S.MoveWheel(Dt);
 	S47GasBayDoor::Update(S.M);
 	S.DrivePump(Dt);
