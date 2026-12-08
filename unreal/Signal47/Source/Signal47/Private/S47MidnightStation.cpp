@@ -3478,7 +3478,8 @@ struct FS47MidnightStation::FState
 #if !UE_BUILD_SHIPPING
 	TOptional<double> HideTryRollForTest, HideBreakRollForTest;
 #endif
-	bool HideActive() const { return FS47MidnightHide::On() && !Crew.Active && !RemotePresent; }
+	// Not in a shared shift on either machine (a partner figure is drawn on both): the latch and the round are not sent over the link.
+	bool HideActive() const { return FS47MidnightHide::On() && !Crew.Active && !RemotePresent && !Partner.Root.IsValid() && !Partner.Static.IsValid(); }
 	double HideRoll(bool bBreak) const
 	{
 #if !UE_BUILD_SHIPPING
@@ -3668,7 +3669,7 @@ struct FS47MidnightStation::FState
 			{
 				++HideHeld;
 				UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: hide latch held at %s after %d knocks"),*Name,HideKnocks);
-				Say(TEXT("The knocking stops. Footsteps move off down the hall."));
+				Say(TEXT("The knocking stops. Footsteps move away from the door."));
 				EndHide(); return false;
 			}
 			return true;
