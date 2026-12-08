@@ -1088,6 +1088,15 @@ namespace S47CalicheLiftLocal
 					}
 		// SIGNS-20261208: the lit slots, their lights, the door's riders, the tyre A-frame on the ground and its walk block
 		if (O == EObject::NeonSigns || O == EObject::StoreFront || O == EObject::StationSigns) BuildSigns(O, B, Owner, Station);
+		// D324 Shell Extras: 3D aluminum ceiling T-bar grid, perimeter cove plinth, and east wall transom trim in Station frame
+		if (O == EObject::StoreFront)
+			for (const TCHAR* ShellName : { TEXT("SM_CalicheLift_CeilingTBars"), TEXT("SM_CalicheLift_ShopPlinth"), TEXT("SM_CalicheLift_EastWindowBand") })
+				if (UStaticMesh* ShellMesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/CalicheService/Lift/CounterExtras/%s.%s"), ShellName, ShellName), nullptr, LOAD_NoWarn | LOAD_Quiet))
+				{
+					UStaticMeshComponent* C = NewComponent(Owner, ShellName, ShellMesh, Station->GetComponentTransform());
+					C->SetCastShadow(false);
+					B.Parts.AddDefaulted_GetRef().C = C;
+				}
 		// MODELS5: the ice box's walk block; the bay kit's fit against its walls, its boards' measured face and its blocks
 		if (O == EObject::IceBox) B.Rects.Add(LiftRect(FBox2D(FVector2D(7983.00, 2068.315), FVector2D(7983.82, 2069.685)), TEXT("lift:icebox")));
 		if (O == EObject::BayKit) FitBayKit(B);
@@ -1999,11 +2008,11 @@ namespace S47CalicheLiftLocal
 		{
 			ULocalLightComponent* C = L.Light.Get();
 			if (!C) continue;
-			const float GooseTrim = (L.Group == GroupGoose && bAAA) ? 0.32f : 1.0f;
+			const float GooseTrim = (L.Group == GroupGoose && bAAA) ? 0.18f : 1.0f;
 			const float F = bVis && bLamps ? Level(L.Group) * GooseTrim : 0.f;
 			if (L.Group == GroupGoose)
 			{
-				const float WantSpec = bAAA ? 0.35f : 1.0f;
+				const float WantSpec = bAAA ? 0.25f : 1.0f;
 				if (!FMath::IsNearlyEqual(C->SpecularScale, WantSpec, 1e-3f)) C->SetSpecularScale(WantSpec);
 			}
 			if (FMath::Abs(L.Applied - F) < 1e-3f) continue;

@@ -1058,11 +1058,25 @@ struct FS47MidnightStation::FState
 	}
 	void OpenBag()
 	{
-		// Open kraft sack, set behind the scanned goods with an uninterrupted view from the till.
-		const auto Paper = [this](const FVector& Offset, const FVector& Cm)
+		// Open kraft sack, set behind the scanned goods with an uninterrupted view from the till (D324: swapped for SM_CalicheLift_PaperBag when imported).
+		UStaticMeshComponent* LiftBag = nullptr;
+		if (Asset<UStaticMesh>(TEXT("/Game/CalicheService/Lift/CounterExtras/SM_CalicheLift_PaperBag")) != nullptr)
+		{
+			LiftBag = Prop(TEXT("/Game/CalicheService/Lift/CounterExtras/SM_CalicheLift_PaperBag"), BagBottom, {28, 18, 22});
+			if (LiftBag)
+			{
+				BagParts.Add(LiftBag);
+				BagWalls.Add(LiftBag);
+				S47CalicheLift::RegisterNew(S47CalicheLift::EObject::Checkout, LiftBag, BagBottom.Y);
+			}
+		}
+		const auto Paper = [this, LiftBag](const FVector& Offset, const FVector& Cm)
 		{
 			if (auto* Side=Prop(TEXT("/Engine/BasicShapes/Cube"),BagBottom+Offset,Cm,TEXT("/Game/Free/Town/gas_station/Materials/M_Cardboard")))
-				{ BagParts.Add(Side); BagWalls.Add(Side); }
+			{
+				BagParts.Add(Side); BagWalls.Add(Side);
+				if (LiftBag) S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Checkout, Side);
+			}
 		};
 		Paper({0,0,0}, {28,18,.6});
 		Paper({-.138,.003,0}, {.45,18,21});
@@ -1718,12 +1732,20 @@ struct FS47MidnightStation::FState
 		{
 			const FVector Rim=Marks[5].Aim;
 			const auto* Finish=TEXT("/Game/Free/Town/gas_station/Materials/M_TrashBag");
-			ShopBag=Prop(TEXT("/Engine/BasicShapes/Sphere"),Rim-FVector(0.,.35,0.),{36,34,38},Finish);
-			BagKnot=Prop(TEXT("/Engine/BasicShapes/Sphere"),Rim+FVector(0.,.018,0.),{10,5,7},Finish);
-			if(ShopBag.IsValid() && BagKnot.IsValid())
+			const TCHAR* SackAsset = S47CalicheLift::Wanted(S47CalicheLift::EObject::Checkout) ? Asset<UStaticMesh>(TEXT("/Game/CalicheService/Lift/CounterExtras/SM_CalicheLift_WasteSack")) != nullptr ? TEXT("/Game/CalicheService/Lift/CounterExtras/SM_CalicheLift_WasteSack") : nullptr : nullptr;
+			if (SackAsset)
 			{
-				BagKnot->AddWorldRotation(FRotator(12.,32.,-15.));
-				BagKnot->AttachToComponent(ShopBag.Get(),FAttachmentTransformRules::KeepWorldTransform);
+				ShopBag = Prop(SackAsset, Rim - FVector(0., .35, 0.), {36, 34, 38});
+			}
+			else
+			{
+				ShopBag=Prop(TEXT("/Engine/BasicShapes/Sphere"),Rim-FVector(0.,.35,0.),{36,34,38},Finish);
+				BagKnot=Prop(TEXT("/Engine/BasicShapes/Sphere"),Rim+FVector(0.,.018,0.),{10,5,7},Finish);
+				if(ShopBag.IsValid() && BagKnot.IsValid())
+				{
+					BagKnot->AddWorldRotation(FRotator(12.,32.,-15.));
+					BagKnot->AttachToComponent(ShopBag.Get(),FAttachmentTransformRules::KeepWorldTransform);
+				}
 			}
 		}
 		if(!LiftBox(ShopBag.Get(),EHand::TrashBag,{61,24,-31},FRotator(0,0,-10))) return false;
@@ -1765,11 +1787,14 @@ struct FS47MidnightStation::FState
 		CarriedIncidents=Incidents-DisposedIncidents;
 		if (auto* Camera=M->Player->FindComponentByClass<UCameraComponent>())
 		{
-			HeldWasteSack=Prop(TEXT("/Engine/BasicShapes/Sphere"),IncidentParcel.Aim,{25,20,34},TEXT("/Game/Free/Town/gas_station/Materials/M_TrashBag"));
+			const bool bUseSack = S47CalicheLift::Wanted(S47CalicheLift::EObject::Checkout) && Asset<UStaticMesh>(TEXT("/Game/CalicheService/Lift/CounterExtras/SM_CalicheLift_WasteSack")) != nullptr;
+			HeldWasteSack = bUseSack
+				? Prop(TEXT("/Game/CalicheService/Lift/CounterExtras/SM_CalicheLift_WasteSack"), IncidentParcel.Aim, {25, 20, 34})
+				: Prop(TEXT("/Engine/BasicShapes/Sphere"), IncidentParcel.Aim, {25, 20, 34}, TEXT("/Game/Free/Town/gas_station/Materials/M_TrashBag"));
 			if(HeldWasteSack.IsValid())
 			{
 				HeldWasteSack->AttachToComponent(Camera,FAttachmentTransformRules::KeepWorldTransform);
-				HeldWasteSack->SetRelativeLocationAndRotation(FVector(58,-32,-28), FRotator(0,0,-15));
+				HeldWasteSack->SetRelativeLocationAndRotation(FVector(58,-32, bUseSack ? -45 : -28), FRotator(0,0,-15));
 				HeldWasteSack->SetCastShadow(false);
 			}
 		}
@@ -2378,13 +2403,22 @@ struct FS47MidnightStation::FState
 			S47CalicheLift::RegisterNew(EObject::Checkout,Beam,Base.Y); // (in the pad: sinks with it)
 			S47CalicheLift::RegisterOld(EObject::Checkout,ScannerBeam.Get());
 		}
-		// The original 34 cm PAY HERE card hangs above the till; its paper reverse faces the clerk.
+		// The original 34 cm PAY HERE card hangs above the till; its paper reverse faces the clerk (D324: SM_CalicheLift_CheckFuelNote swap).
 		auto* Card=Component<UTextRenderComponent>(M->Web);
 		Card->SetWorldLocationAndRotation(S47Three::ToUE(7981.10,ShopFloor+2.25,2069.775),FRotator(0,90,0));
 		Card->SetHorizontalAlignment(EHTA_Center); Card->SetVerticalAlignment(EVRTA_TextCenter);
 		Card->SetTextRenderColor(FColor(30,50,43)); Card->SetWorldSize(6.3f);
 		Card->SetCollisionEnabled(ECollisionEnabled::NoCollision); Card->SetText(FText::FromString(TEXT("CHECK\nFUEL ID")));
 		TillFixtures.Add(Card);
+		if (Asset<UStaticMesh>(TEXT("/Game/CalicheService/Lift/CounterExtras/SM_CalicheLift_CheckFuelNote")))
+		{
+			if (auto* Note = Prop(TEXT("/Game/CalicheService/Lift/CounterExtras/SM_CalicheLift_CheckFuelNote"), {7981.10, ShopFloor + 2.12, 2069.775}, {34, 2, 26}))
+			{
+				TillFixtures.Add(Note);
+				S47CalicheLift::RegisterNew(S47CalicheLift::EObject::Checkout, Note, ShopFloor + 2.12);
+				S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Checkout, Card);
+			}
+		}
 	}
 	void InstallCardReader()
 	{
@@ -2474,7 +2508,15 @@ struct FS47MidnightStation::FState
 		if (!Print) return;
 		PrizeDraw.Initialize(static_cast<int32>(HashCombineFast(GetTypeHash(Seed),GetTypeHash(Night))));
 		const FVector Centre=WheelMark.Aim;
-		if(auto* Frame=Prop(TEXT("/Engine/BasicShapes/Cube"),Centre+FVector(0,-.70,.045),{110,6,122},TEXT("/Game/Free/Town/gas_station/Materials/M_PaintBrown"))) WheelParts.Add(Frame);
+		auto* Frame = Prop(TEXT("/Engine/BasicShapes/Cube"), Centre+FVector(0,-.70,.045), {110,6,122}, TEXT("/Game/Free/Town/gas_station/Materials/M_PaintBrown"));
+		if (Frame) WheelParts.Add(Frame);
+		if (Asset<UStaticMesh>(TEXT("/Game/CalicheService/Lift/CounterExtras/SM_CalicheLift_PrizeWheelStand")))
+			if (auto* Stand = Prop(TEXT("/Game/CalicheService/Lift/CounterExtras/SM_CalicheLift_PrizeWheelStand"), Centre+FVector(0,-.70,.045), {110,14,122}))
+			{
+				WheelParts.Add(Stand);
+				S47CalicheLift::RegisterNew(S47CalicheLift::EObject::Checkout, Stand, Centre.Y - .70);
+				if (Frame) S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Checkout, Frame);
+			}
 		auto* Face=Component<UWidgetComponent>(M->Web);
 		WheelDisplay=Face;
 		Face->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -2485,10 +2527,15 @@ struct FS47MidnightStation::FState
 		WheelArtwork->SetRenderTransformPivot(FVector2D(.5,.5));
 		Face->SetManuallyRedraw(true); Face->SetSlateWidget(WheelArtwork);
 		Face->RequestRenderUpdate();
-		if(auto* Pointer=Prop(TEXT("/Engine/BasicShapes/Cone"),Centre+FVector(0,.38,-.045),{8,4,12},TEXT("/Game/Free/Town/gas_station/Materials/M_Brass")))
-		{
-			Pointer->SetWorldRotation(FRotator(180,0,0)); WheelParts.Add(Pointer);
-		}
+		auto* Pointer = Prop(TEXT("/Engine/BasicShapes/Cone"), Centre+FVector(0,.38,-.045), {8,4,12}, TEXT("/Game/Free/Town/gas_station/Materials/M_Brass"));
+		if(Pointer) { Pointer->SetWorldRotation(FRotator(180,0,0)); WheelParts.Add(Pointer); }
+		if (Asset<UStaticMesh>(TEXT("/Game/CalicheService/Lift/CounterExtras/SM_CalicheLift_PrizeWheelPointer")))
+			if (auto* LiftPtr = Prop(TEXT("/Game/CalicheService/Lift/CounterExtras/SM_CalicheLift_PrizeWheelPointer"), Centre+FVector(0,.38,-.045), {8,4,12}))
+			{
+				WheelParts.Add(LiftPtr);
+				S47CalicheLift::RegisterNew(S47CalicheLift::EObject::Checkout, LiftPtr, Centre.Y + .38);
+				if (Pointer) S47CalicheLift::RegisterOld(S47CalicheLift::EObject::Checkout, Pointer);
+			}
 		PrizePlate=Component<UTextRenderComponent>(M->Web);
 		PrizePlate->SetWorldLocationAndRotation(S47Three::ToUE(Centre+FVector(0,-.49,-.02)),FRotator(0,-90,0));
 		PrizePlate->SetHorizontalAlignment(EHTA_Center); PrizePlate->SetWorldSize(4.f);
@@ -2496,12 +2543,15 @@ struct FS47MidnightStation::FState
 		WheelParts.Add(PrizePlate.Get()); UpdatePrizePlate();
 		TArray<int32> Spots;
 		for(int32 I=0; I<UE_ARRAY_COUNT(TokenMarks); ++I) Spots.Add(I);
+		const bool bTokenModel = S47CalicheLift::Wanted(S47CalicheLift::EObject::Checkout) && Asset<UStaticMesh>(TEXT("/Game/CalicheService/Lift/CounterExtras/SM_CalicheLift_TradeToken")) != nullptr;
 		for(int32 Count=0; Count<5; ++Count)
 		{
 			const int32 Pick=PrizeDraw.RandRange(0,Spots.Num()-1), Id=Spots[Pick];
 			Spots.RemoveAtSwap(Pick);
 			const FVector Point=S47OneStation::AroundRack(Aim(TokenMarks[Id])); // ONE-STATION: off the SARO rack's decks
-			TokensInShop[Id]=Prop(TEXT("/Engine/BasicShapes/Cylinder"),Point-FVector(0,.01,0),{7.5,7.5,1.4},TEXT("/Game/Free/Town/gas_station/Materials/M_Brass"));
+			TokensInShop[Id] = bTokenModel
+				? Prop(TEXT("/Game/CalicheService/Lift/CounterExtras/SM_CalicheLift_TradeToken"), Point-FVector(0,.01,0), {7.5,7.5,1.4})
+				: Prop(TEXT("/Engine/BasicShapes/Cylinder"), Point-FVector(0,.01,0), {7.5,7.5,1.4}, TEXT("/Game/Free/Town/gas_station/Materials/M_Brass"));
 		}
 	}
 	int32 AimedToken() const
@@ -2710,13 +2760,14 @@ struct FS47MidnightStation::FState
 		M->Web->CollidersMutable(TEXT("road")).Add(R);
 		CabinetSwap->OldRect(G,TEXT("midnight:parts-cabinets"));
 		CabinetSwap->NewRect(G,R.Id);
-		// the first-aid box and the bell panel on the new front (copies; the old ones hide with the cube, the prompts keep FirstAid and BellSwitch)
-		if(auto* Aid=Prop(TEXT("/Game/EastWing/Props/Extras/SM_EW_FirstAidBox"),{FirstAid.Aim.X,FirstAid.Aim.Y-.15,FirstAid.Aim.Z+Shift},{36,14.4,30}))
+		// the first-aid box and the bell panel on the new front (flush against door face Z 2087.33, not buried inside metal doors; prompts keep FirstAid and BellSwitch)
+		constexpr double DoorClearShift = Shift - 0.09;
+		if(auto* Aid=Prop(TEXT("/Game/EastWing/Props/Extras/SM_EW_FirstAidBox"),{FirstAid.Aim.X,FirstAid.Aim.Y-.15,FirstAid.Aim.Z+DoorClearShift},{36,14.4,30}))
 		{
 			Aid->SetWorldRotation(FRotator::ZeroRotator);
 			PartsCabinets.Add(Aid); CabinetSwap->New(G,Aid);
 		}
-		if(auto* Panel=Prop(TEXT("/Game/ArchiveProps/SM_ArchiveProps_Switchboard"),{BellSwitch.Aim.X,BellSwitch.Aim.Y-.19,BellSwitch.Aim.Z+Shift},{15,44,37}))
+		if(auto* Panel=Prop(TEXT("/Game/ArchiveProps/SM_ArchiveProps_Switchboard"),{BellSwitch.Aim.X,BellSwitch.Aim.Y-.19,BellSwitch.Aim.Z+DoorClearShift},{15,44,37}))
 		{
 			Panel->SetWorldRotation(FRotator(0,90,0));
 			PartsCabinets.Add(Panel); CabinetSwap->New(G,Panel);
@@ -2725,7 +2776,7 @@ struct FS47MidnightStation::FState
 			Label->SetHorizontalAlignment(EHTA_Center);
 			Label->SetWorldSize(4.f);
 			Label->SetTextRenderColor(FColor(236,216,172));
-			Label->SetWorldLocationAndRotation(S47Three::ToUE(BellSwitch.Aim.X,BellSwitch.Aim.Y+.25,BellSwitch.Aim.Z-.08+Shift),FRotator(0,-90,0));
+			Label->SetWorldLocationAndRotation(S47Three::ToUE(BellSwitch.Aim.X,BellSwitch.Aim.Y+.25,BellSwitch.Aim.Z-.08+DoorClearShift),FRotator(0,-90,0));
 			Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			PartsCabinets.Add(Label); CabinetSwap->New(G,Label);
 		}
@@ -9214,7 +9265,8 @@ bool FS47MidnightStation::CircuitMatchesForTest(bool bPowered) const
 	if(!Crt || !Tubes || Tubes->bHiddenInGame || (AS47Props::LitLevel(TEXT("gasInsideTubes"))>0.f)!=bPowered || S.CircuitOut==bPowered) return false;
 	const int32 Slot=Crt->GetMaterialIndex(TEXT("display"));
 	auto* Screen=Slot==INDEX_NONE ? nullptr : Crt->GetMaterial(Slot);
-	return S.StoreLook.PowerMatches(bPowered) && S.ScannerBeam.IsValid() && S.ScannerBeam->IsVisible()==bPowered
+	return S.StoreLook.PowerMatches(bPowered) && S.ScannerBeam.IsValid() && S.ScannerBeam->GetVisibleFlag()==bPowered
+		&& (!S.ScannerBeamLift.IsValid() || S.ScannerBeamLift->GetVisibleFlag()==bPowered)
 		&& Screen && Screen->GetFName()==FName(bPowered?TEXT("display"):TEXT("M_Black"));
 }
 // The driver plays a seeded second shift from the title. Read live movement and the actual camera;

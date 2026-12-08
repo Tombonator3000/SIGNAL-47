@@ -43,13 +43,13 @@
    },
    "oil": {
     "colour": [
-     0.012,
-     0.011,
-     0.01
+     0.008,
+     0.010,
+     0.014
     ],
     "opacity": 1,
-    "rough_scale": 0.6,
-    "rough_add": 0,
+    "rough_scale": 0.18,
+    "rough_add": -0.35,
     "fade": 0.35,
     "tear": 0.3,
     "span_m": 1.2
@@ -519,6 +519,69 @@
     "outside": true,
     "window": 0.35,
     "must_snap": false
+   },
+   {
+    "id": "pump-west-sheen",
+    "kind": "oil",
+    "cause": "wet diesel puddle under the west pump lane",
+    "at": [
+     7986.85,
+     2051.6
+    ],
+    "y": 4.4,
+    "r": [
+     0.85,
+     0.62
+    ],
+    "turn": 18,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.72,
+    "outside": true,
+    "window": 0.35,
+    "must_snap": true
+   },
+   {
+    "id": "pump-east-sheen",
+    "kind": "oil",
+    "cause": "wet oil/fuel sheen beside the east pump apron",
+    "at": [
+     7992.45,
+     2051.8
+    ],
+    "y": 4.4,
+    "r": [
+     0.95,
+     0.58
+    ],
+    "turn": -12,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.68,
+    "outside": true,
+    "window": 0.35,
+    "must_snap": true
+   },
+   {
+    "id": "bay-apron-oil",
+    "kind": "oil",
+    "cause": "glossy crankcase drip outside the service bay threshold",
+    "at": [
+     7984.45,
+     2082.6
+    ],
+    "y": 4.4,
+    "r": [
+     1.1,
+     0.72
+    ],
+    "turn": 8,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.78,
+    "outside": true,
+    "window": 0.45,
+    "must_snap": true
    },
    {
     "id": "east-track-in",

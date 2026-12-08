@@ -375,7 +375,7 @@ def goods_boxes(gondola,cooler):
         decks=[d for d in gondola['runs'][run]['decks'] if d['id'].split('-')[1]=='E']
         z0=min(d['first_facing_front_left_three_world'][2] for d in decks)
         z1=max(d['first_facing_front_left_three_world'][2]+d['facings']*d['facing_width'] for d in decks)
-        rows.append((label+' cap '+run,(7977.439,5.564,z0-.011),(7977.79,6.48,z1+.011),GOODS_MATERIALS))
+        rows.append((label+' cap '+run,(7977.42,5.550,z0-.035),(7977.82,6.650,z1+.035),GOODS_MATERIALS))
     shelves=cooler['shelves']
     levels=shelves['levels_above_floor_m']
     level=min(range(len(levels)),key=lambda i:abs(levels[i]-GOODS_COOLER_OLD_DECK))
