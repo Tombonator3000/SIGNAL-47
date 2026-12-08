@@ -10,7 +10,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 ## Caliche Night Shift 0.9.318: lyd, nærblikk, skjulerom, modelløft bølge 2 og runde 3
 
-**Status:** pakket og under prøving, IKKE bekreftet installert da denne teksten ble skrevet (8. des. ca. kl. 05). Kilde `c20ebfab2` på `codex/caliche-originalbutikk`. Pakken ligger i `d318/candidate`, men `d318/installed.json` fantes ikke, så ingen kvittering PASS er sett. Rollback er D317-pakken. Sjekk kvitteringen før denne bygges videre på. Bygget: gaten (bygg og selvtest) besto på grenen. Prøvd: de nye rutene besto i editorbygg (fire runder, siste `try r4`, alle PASS). Rutekjeden mot selve pakken (34 ruter) er startet, og resultatet er ikke ført her. Ikke spilt av Tom, og utseendet er ikke bedømt av ham.
+**Status:** installert 8. des. ca. kl. 05.53 fra `c20ebfab2` på `codex/caliche-originalbutikk` (kvittering `d318/installed.json` er PASS, rollback er D317-pakken). Bygd: gaten (bygg og selvtest) besto. Prøvd: de nye rutene besto i editorbygg (fire runder, siste `try r4`, alle PASS), og rutekjeden mot selve pakken besto med 34 av 34 ruter. Ikke spilt av Tom, og utseendet er ikke bedømt av ham.
 
 Innhold, hvert bak egen bryter (1 = ny, 0 = D317):
 
@@ -27,8 +27,25 @@ Innhold, hvert bak egen bryter (1 = ny, 0 = D317):
 - 630 gamle vareflater ligger igjen i stasjonsmeshet (stripepass bølge 2 fant dem på tvers av kant).
 - Blodlooken er bare bedømt fra to bilder av Claude. De svarte firkantene i decalene er ikke lenger sett i siste bilde, men er ikke prøvd av Tom.
 - Meshretningen på tre kjøretøy er ikke kontrollert.
-- Glimt (S6, `s47.caliche.Glimpses`) er skrevet og gjennomgått, men ikke bygd. Spesialgjester (S3) og førti lokale (S7) er ikke startet.
+- Glimt (S6) og spesialgjester (S3) er ikke med i D318; de kom i D319. Førti lokale (S7) er ikke startet.
 - Tom har åtte åpne spørsmål om runde 3 i `ROUND3-PLAN.md`. Claudes standarder til da: gørrnivå 3 og spesialgjester som aldri jakter.
+
+## Caliche Night Shift 0.9.319: glimt, spesialgjester og bakkamera ute
+
+**Status:** pakket, under prøving, IKKE bekreftet installert da denne teksten ble skrevet (8. des. ca. kl. 06.35). Kilde `638a26d71` på `claude/int-d319-20261208`. Pakkingen pågikk (cook ca. 60 prosent), og `d319/installed.json` fantes ikke, så ingen kvittering PASS er sett og rutekjeden mot pakken er ikke kjørt ferdig. Rollback er D318-pakken. Sjekk kvitteringen før denne bygges videre på. Bygget: gaten besto på `int-d319` (kl. 06.12), og pakken bygger på D318 pluss det under. Prøvd mot editorbygg (runde r5 og r6): glimpses-1, -4, -6, -pumps, -car, odd-visitors-3, -5, night-all, glimpses-9 og station-watch besto. Ikke spilt av Tom, og alt fra denne natta er uprøvd av menneske.
+
+Innhold, hvert bak egen bryter (1 = ny, 0 = D318):
+
+- Glimt (S6), `s47.caliche.Glimpses`: glimt av skapninger ved veien, i kassevinduet, i gangen på CAM 01, ved pumpene, under en parkert bil og bak betjenten fra natt 9. Et glimt som er sett flytter jaktstarten.
+- Spesialgjester (S3), `s47.caliche.OddVisitors`: den lille i skjorte og hatt med den for nye sedelen, sangeren i den rosa cabrioleten som holder jaktvarselet i høyst 75 sekunder og gir driks, og den store hårete ved søppelcontaineren. Sangen spilles ikke, fordi lisensstatusen til innspillingen ikke er dokumentert.
+- CAM 02 flyttet ut bak bakdøra, bak `s47.caliche.RearCamOutside` (0 gir den gamle innevisningen akkurat).
+- Dokumenter for D317 og D318.
+
+Åpent i D319:
+
+- Skuddet mot den hårete gjesten (neste lokale går ut) er ikke pålitelig i D319: en kopi som står ved kassa bruker opp virkningen. Rettet i `e30be5c56` på `claude/int-d319-20261208`, men ikke bygd og ikke med i D319. Ruten `odd-visitors-9` er tatt ut av D319-kjeden av den grunn (feilet i `try r6` på siste steg).
+- De skriptede «avslørt»-bildene av glimtene og sangeren viser ikke figurene (kameraretning). Plasseringen er derfor ikke sett av noen.
+- Alt de åpne punktene i D318 over gjelder fortsatt.
 
 ## Caliche Night Shift 0.9.317: modelløft bølge 1 synlig i butikken
 
