@@ -1,5 +1,6 @@
 // S1 TRUE FORM (round 3, 8 Dec 2026): see S47MidnightTurn.h.
 #include "S47MidnightTurn.h"
+#include "S47MidnightGore.h"
 #include "S47Audio.h"
 #include "S47CameraMoment.h"
 #include "S47CreatureClips.h"
@@ -115,6 +116,13 @@ S47MidnightTurn::FBody S47MidnightTurn::BodyOf(EForm Form)
 
 bool S47MidnightTurn::Rigged(EForm Form) { return BodyOf(Form).Skin != nullptr; }
 
+bool S47MidnightTurn::CanHunt(EForm Form) { return Rigged(Form) && Form != EForm::Roswell; }
+
+void S47MidnightTurn::OnBurst(UWorld* World, const FVector& LocationUE, const FVector& DirectionUE, bool bCopy, double Scale)
+{
+	S47MidnightGore::Burst(World, LocationUE, DirectionUE, bCopy, Scale);
+}
+
 S47MidnightTurn::EForm S47MidnightTurn::FormFor(int32 Role, int32 Night, int32 Seed, bool bMustRun)
 {
 	if (Night < FirstNight) return EForm::PaleOne;
@@ -206,7 +214,7 @@ bool S47MidnightTurn::TwistPose(const TArray<int32>& Parents, const TArray<FName
 bool S47MidnightTurn::HunterBody(FString& Skin, FString& Clips)
 {
 	const auto& H = S47MidnightTurnLocal::Hunter();
-	if (!On() || !H.bSet || !Rigged(H.Form)) return false;
+	if (!On() || !H.bSet || !CanHunt(H.Form)) return false;
 	const FBody B = BodyOf(H.Form);
 	Skin = B.Skin; Clips = B.Clips;
 	return true;
@@ -233,6 +241,8 @@ void S47MidnightTurn::SelfTest(TFunctionRef<void(bool, const FString&)> Check)
 	}
 	bool Patron[2] = { false, false };
 	for (int32 Seed = 0; Seed < 40; ++Seed) { const EForm F = FormFor(4, 6, Seed); Patron[0] |= F == EForm::TallOne; Patron[1] |= F == EForm::Roswell; }
+	Check(!CanHunt(EForm::Roswell) && !CanHunt(EForm::Pascagoula) && !CanHunt(EForm::Flatwoods) && CanHunt(EForm::TallOne),
+		TEXT("Caliche true form: the hunter never wears the small one or a static form"));
 	Check(Early && Runs && Paths && Patron[0] && Patron[1]
 		&& FormFor(0, 5, 47) == EForm::Pascagoula && FormFor(1, 5, 47) == EForm::Nordic && FormFor(2, 5, 47) == EForm::TallOne
 		&& FormFor(3, 5, 47) == EForm::PaleOne && FormFor(3, 9, 47) == EForm::Cosmic && FormFor(7, 11, 47) == EForm::Flatwoods
@@ -299,6 +309,8 @@ void FS47MidnightTurn::Clear()
 	SmokeFx.Reset(); SparkFx.Reset();
 	Phase = EPhase::Off; Shell = EShell::None;
 	bScreamed = bSnapped = bRevealed = bStruck = bTurnedTonight = bRelease = false;
+	bTillOrBinTonight = bHuntWaiting = bHuntBegun = false;
+	HoldClock = VanishLeft = RecoilLeft = 0.;
 	Route.Reset();
 	S47MidnightTurnLocal::Hunter() = S47MidnightTurnLocal::FHunter();
 }
@@ -319,9 +331,21 @@ FVector FS47MidnightTurn::HeadForTest() const
 bool FS47MidnightTurn::Begin(S47MidnightTurn::FTaken&& Body, int32 InRole, int32 InNight, int32 InSeed, S47MidnightTurn::ESite Where, int32 Proven)
 {
 	using namespace S47MidnightTurn;
-	if (!On() || Busy() || !IsValid(Ctx.M) || !Ctx.M->Player || !Ctx.M->Web) return false;
 	if (!Body.Root.IsValid() && !Body.Static.IsValid()) return false;
-	// A second turn tonight: an earlier skin still lying (or carried) stays on the morning's account as the new one.
+	// Integration (D319): one till or bin turn a night (the rest walk, as before); a body handed over and refused is not left standing.
+	if (!On() || Busy() || bTillOrBinTonight || Where == ESite::Door || !IsValid(Ctx.M) || !Ctx.M->Player || !Ctx.M->Web)
+	{
+		if (Body.Rig)
+		{
+			for (auto& G : Body.Rig->Glints) if (G.IsValid()) G->DestroyComponent();
+			if (Body.Rig->Mesh.IsValid()) Body.Rig->Mesh->DestroyComponent();
+		}
+		if (Body.Root.IsValid()) Body.Root->DestroyComponent();
+		if (Body.Static.IsValid()) Body.Static->DestroyComponent();
+		return false;
+	}
+	bTillOrBinTonight = true;
+	// A skin still lying (or carried) from the door's turn stays on the morning's account.
 	const bool bLeftBefore = ShellLeft();
 	Local = MoveTemp(Body);
 	// A figure handed over without its role (the hopper's): read it from the body it wears.
@@ -389,7 +413,7 @@ bool FS47MidnightTurn::PlanDoorEntry(int32 InRole, int32 InNight, int32 InSeed)
 	if (!On() || InNight < FirstNight || Busy() || !IsValid(Ctx.M)) return false;
 	auto& H = S47MidnightTurnLocal::Hunter();
 	// A form that already turned tonight comes back for the hunt; else the returned copy's face (the last customer's body).
-	if (!H.bSet || !Rigged(H.Form)) { Role = FMath::Clamp(InRole, 0, 7); Form = FormFor(Role, InNight, InSeed, true); }
+	if (!H.bSet || !CanHunt(H.Form)) { Role = FMath::Clamp(InRole, 0, 7); Form = FormFor(Role, InNight, InSeed, true); }
 	else Form = H.Form;
 	Night = InNight;
 	H.bSet = true; H.Form = Form;
@@ -406,6 +430,7 @@ bool FS47MidnightTurn::BeginDoorEntry()
 	const FVector2D In = Ctx.DoorInside - At;
 	Yaw = FMath::RadiansToDegrees(FMath::Atan2(In.Y, In.X));
 	Phase = EPhase::Walking; Age = 0.; bScreamed = bSnapped = bRevealed = bStruck = bRelease = false;
+	HoldClock = VanishLeft = RecoilLeft = 0.;
 	bTurnedTonight = true;
 	DrawLocal(false, 0.);
 	UE_LOG(LogS47MidnightTurn, Display, TEXT("S47 Midnight: true form hunt walks in at the front door as %s, turns under the tubes at %.2f,%.2f"),
@@ -415,7 +440,85 @@ bool FS47MidnightTurn::BeginDoorEntry()
 
 bool FS47MidnightTurn::HoldsHunter() const
 {
-	return Site == S47MidnightTurn::ESite::Door && (Phase == EPhase::Walking || Phase == EPhase::Turning || Phase == EPhase::Standing);
+	return (Site == S47MidnightTurn::ESite::Door && (Phase == EPhase::Walking || Phase == EPhase::Turning || Phase == EPhase::Standing))
+		|| (bHuntWaiting && Phase != EPhase::Off);
+}
+
+bool FS47MidnightTurn::AdoptHunt()
+{
+	using namespace S47MidnightTurn;
+	if (!On() || Phase == EPhase::Off || Site == ESite::Door) return false;
+	bHuntBegun = true;
+	if (CanHunt(Form))
+	{
+		bHuntWaiting = true; HoldClock = 0.;
+		auto& H = S47MidnightTurnLocal::Hunter(); H.bSet = true; H.Form = Form;
+		UE_LOG(LogS47MidnightTurn, Display, TEXT("S47 Midnight: true form %s at %s becomes the hunt"), FormId(Form), SiteId(Site));
+		return true;
+	}
+	if (Phase == EPhase::Standing) Leave();
+	return false;
+}
+
+bool FS47MidnightTurn::Target(FVector2D& OutAt, double& OutHeightM) const
+{
+	if (Phase == EPhase::Off || VanishLeft > 0.) return false;
+	if (bRevealed && !FormRoot.IsValid() && !FormStatic.IsValid()) return false;
+	if (!bRevealed && !Local.Root.IsValid() && !Local.Static.IsValid()) return false;
+	OutAt = At;
+	OutHeightM = bRevealed ? S47MidnightTurn::BodyOf(Form).HeightM : 1.8 * Local.Stature;
+	return true;
+}
+
+void FS47MidnightTurn::Shot()
+{
+	using namespace S47MidnightTurn;
+	if (Phase == EPhase::Off) return;
+	UE_LOG(LogS47MidnightTurn, Display, TEXT("S47 Midnight: true form shot while %s at %s"), bRevealed ? FormId(Form) : TEXT("turning"), SiteId(Site));
+	if (!bRevealed) return; // the twist goes on; the blood is the station's
+	RecoilLeft = Recoil;
+	if (Phase == EPhase::Standing && !bHuntWaiting && Site != ESite::Door)
+	{
+		bStruck = true; // no strike after a shot
+		if (Ctx.Say) Ctx.Say(TEXT("It jerks back from the shot, black to the elbows, and goes."));
+		Leave();
+	}
+}
+
+void FS47MidnightTurn::Settle()
+{
+	if (!bLitShown && Site != S47MidnightTurn::ESite::Bin && Ctx.Power) Ctx.Power(true);
+	bLitShown = true;
+}
+
+void FS47MidnightTurn::Leave()
+{
+	using namespace S47MidnightTurn;
+	Route.Reset();
+	Phase = EPhase::Running; Age = 0.;
+	// A static form cannot run (it would slide): it goes in a blink of the tubes. Flatwoods floats, so it drifts out.
+	if (!FormRig && FormHover <= 0.)
+	{
+		VanishLeft = VanishFor; SetLit(false);
+		return;
+	}
+	if (Site == ESite::Till)
+	{
+		if (Ctx.Path) Route = Ctx.Path(At, Ctx.Pavement);
+		if (Route.IsEmpty()) Route.Add(Ctx.Pavement);
+		Route.Add(Ctx.Pavement + (Ctx.Pavement - Ctx.DoorOutside).GetSafeNormal() * 10.);
+		if (!AS47Props::IsDoorOpen(TEXT("gasDoor"))) AS47Props::UseDoor(TEXT("gasDoor"));
+		if (Ctx.Say && RecoilLeft <= 0.) Ctx.Say(TEXT("It goes for the door on all its new length."));
+	}
+	else Route.Add(At + (At - Ctx.DoorOutside).GetSafeNormal() * 9.);
+}
+
+void FS47MidnightTurn::Release()
+{
+	ReleaseAt = At; ReleaseYaw = Yaw; bRelease = true;
+	if (!bRevealed) { RemoveLocal(); Settle(); }
+	RemoveForm(); Phase = EPhase::Off; bHuntWaiting = false; HoldClock = 0.; VanishLeft = 0.;
+	UE_LOG(LogS47MidnightTurn, Display, TEXT("S47 Midnight: true form hands over to the hunt at %.2f,%.2f"), At.X, At.Y);
 }
 
 bool FS47MidnightTurn::TakeHunterRelease(FVector2D& OutAt, double& OutYaw)
@@ -491,6 +594,13 @@ void FS47MidnightTurn::Step(double Dt)
 		Yaw = FMath::FixedTurn(Yaw, FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)), Rate * Dt);
 	};
 	Age += Dt;
+	// Integration (D319): the hunt's clock waits for the hand-over, never longer than MostHold.
+	if (HoldsHunter() && (HoldClock += Dt) > MostHold)
+	{
+		UE_LOG(LogS47MidnightTurn, Display, TEXT("S47 Midnight: true form hold ran out, the hunt goes on"));
+		Release();
+		return;
+	}
 	switch (Phase)
 	{
 	case EPhase::Walking:
@@ -540,15 +650,12 @@ void FS47MidnightTurn::Step(double Dt)
 	{
 		FaceClerk(Form == EForm::Nordic ? 30. : 120.);
 		DrawForm(false, Dt);
-		if (Site == ESite::Door)
+		// a static form cannot be the hunter: once the hunt has begun it goes
+		if (bHuntBegun && !bHuntWaiting && Site != ESite::Door) { Leave(); break; }
+		if (Site == ESite::Door || bHuntWaiting)
 		{
-			if (Age >= DoorHandOver)
-			{
-				// The hunter takes its place, wearing the same body (HunterBody); the station shows it where this one stood.
-				ReleaseAt = At; ReleaseYaw = Yaw; bRelease = true;
-				RemoveForm(); Phase = EPhase::Off;
-				UE_LOG(LogS47MidnightTurn, Display, TEXT("S47 Midnight: true form hands over to the hunt at %.2f,%.2f"), At.X, At.Y);
-			}
+			// The hunter takes its place, wearing the same body (HunterBody); the station shows it where this one stood.
+			if (Age >= DoorHandOver) Release();
 			break;
 		}
 		const bool bReach = FVector2D::Distance(ClerkAt, At) <= AttackReach && Site == ESite::Till;
@@ -560,22 +667,23 @@ void FS47MidnightTurn::Step(double Dt)
 				Ctx.Strike(int32(StrikeDamage), TEXT("It is over the counter before you see it move."));
 				UE_LOG(LogS47MidnightTurn, Display, TEXT("S47 Midnight: true form struck the clerk at the till"));
 			}
-			Route.Reset();
-			if (Site == ESite::Till)
-			{
-				if (Ctx.Path) Route = Ctx.Path(At, Ctx.Pavement);
-				if (Route.IsEmpty()) Route.Add(Ctx.Pavement);
-				Route.Add(Ctx.Pavement + (Ctx.Pavement - Ctx.DoorOutside).GetSafeNormal() * 10.);
-				if (!AS47Props::IsDoorOpen(TEXT("gasDoor"))) AS47Props::UseDoor(TEXT("gasDoor"));
-				if (Ctx.Say) Ctx.Say(TEXT("It goes for the door on all its new length."));
-			}
-			else Route.Add(At + (At - Ctx.DoorOutside).GetSafeNormal() * 9.);
-			Phase = EPhase::Running; Age = 0.;
+			Leave();
 		}
 		break;
 	}
 	case EPhase::Running:
 	{
+		if (VanishLeft > 0.)
+		{
+			if ((VanishLeft -= Dt) <= 0.)
+			{
+				VanishLeft = 0.; RemoveForm(); SetLit(true); Phase = EPhase::Off;
+				UE_LOG(LogS47MidnightTurn, Display, TEXT("S47 Midnight: true form %s gone in the dark"), FormId(Form));
+			}
+			break;
+		}
+		if (bHuntWaiting) { Release(); break; }
+		if (RecoilLeft > 0.) { RecoilLeft -= Dt; DrawForm(false, Dt); break; }
 		const bool bMoving = MoveAlong(At, Yaw, RunSpeed, Dt);
 		DrawForm(bMoving, Dt);
 		if (Route.IsEmpty() || Age > 12.)
@@ -599,14 +707,17 @@ void FS47MidnightTurn::Reveal()
 	MakeShell();
 	BuildForm();
 	Effects();
-	if (Rigged(Form)) { auto& H = S47MidnightTurnLocal::Hunter(); H.bSet = true; H.Form = Form; }
+	if (CanHunt(Form)) { auto& H = S47MidnightTurnLocal::Hunter(); H.bSet = true; H.Form = Form; }
 	if (Ctx.M && Ctx.M->Audio)
 	{
 		Ctx.M->Audio->Sfx(TEXT("thudSoft"), FS47Sound{ .Gain = 1.f, .Rate = .55f, .At = Three(ShellAt, .3) });
 		Ctx.M->Audio->Sfx(TEXT("thudSoft"), FS47Sound{ .Gain = .6f, .Rate = .8f, .At = Three(ShellAt, .1), .When = .12f });
 	}
 	if (Ctx.M && Ctx.M->Player && Ctx.M->Player->bHeadMotion && Site != ESite::Bin) Ctx.M->Player->Shake = FMath::Max(Ctx.M->Player->Shake, .4);
-	if (Ctx.M && Ctx.M->Web) OnBurst(Ctx.M->Web->GetWorld(), S47Three::ToUE(Three(At, 1.3)), true);
+	// S2 GORE: the skin splits black-green over the tiles, back toward where it falls (smaller on the watch picture)
+	if (Ctx.M && Ctx.M->Web)
+		OnBurst(Ctx.M->Web->GetWorld(), S47Three::ToUE(Three(At, 1.3)), S47Three::ToUE(FVector(-Facing.X, .55, -Facing.Y)) - S47Three::ToUE(FVector::ZeroVector),
+			true, Site == ESite::Bin ? .8 : 1.5);
 	if (Ctx.Say)
 	{
 		switch (Site)
@@ -623,7 +734,10 @@ void FS47MidnightTurn::Reveal()
 
 void FS47MidnightTurn::MakeShell()
 {
+	// Integration (D319): the clerk is carrying an earlier skin: this body comes apart with nothing left whole.
+	if (Shell == EShell::Carried) { RemoveLocal(); return; }
 	RemoveShell();
+	ShellSite = Site;
 	const double Now = Ctx.M && Ctx.M->Player ? Ctx.M->Player->GetWorld()->GetTimeSeconds() : 0.;
 	const FVector World = S47Three::ToUE(Three(ShellAt, 0.));
 	if (Local.Rig && Local.Root.IsValid())
@@ -893,7 +1007,9 @@ bool FS47MidnightTurn::UseShell()
 FString FS47MidnightTurn::ReportLine() const
 {
 	if (!bTurnedTonight) return {};
-	if (Shell == EShell::Disposed) return TEXT("Closing cleanup: the empty skin from the shop floor went into the refuse container.");
-	if (ShellLeft()) return TEXT("Morning audit: an empty skin found on the shop floor. The day manager wants it explained.");
+	if (Shell == EShell::Disposed) return TEXT("Closing cleanup: the empty skin went into the refuse container.");
+	if (ShellLeft()) return ShellSite == S47MidnightTurn::ESite::Bin && Shell == EShell::Lying && FVector2D::Distance(ShellAt, FVector2D(Ctx.BinAim.X, Ctx.BinAim.Z)) < 6.
+		? TEXT("Morning audit: an empty skin found by the refuse hopper. The day manager wants it explained.")
+		: TEXT("Morning audit: an empty skin found on the shop floor. The day manager wants it explained.");
 	return {};
 }

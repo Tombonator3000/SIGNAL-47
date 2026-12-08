@@ -46,6 +46,8 @@ namespace S47MidnightTurn
 	struct FBody { const TCHAR* Skin = nullptr; const TCHAR* Clips = nullptr; const TCHAR* Static = nullptr; double HeightM = 1.9, HoverM = 0; };
 	FBody BodyOf(EForm Form);
 	bool Rigged(EForm Form);
+	// A form the station's hunter can wear (rigged, with the idle and walk the hunt plays: not the small Roswell).
+	bool CanHunt(EForm Form);
 	// The form a local body turns into on this night; bMustRun: a hunter (no statics).
 	EForm FormFor(int32 Role, int32 Night, int32 Seed, bool bMustRun = false);
 	// A refusal at the till turns the copy: Proven is how many of its tells the clerk checked (0 for a local).
@@ -61,8 +63,11 @@ namespace S47MidnightTurn
 	bool HunterBody(FString& Skin, FString& Clips);
 	void SelfTest(TFunctionRef<void(bool, const FString&)> Check);
 
-	// S2 (S47MidnightGore) call point: the moment the body splits. The integrator connects the blood here; it does nothing by default.
-	inline void OnBurst(UWorld* World, const FVector& LocationUE, bool bCopy) { (void)World; (void)LocationUE; (void)bCopy; }
+	// S2 (S47MidnightGore) call point: the moment the body splits; sprays through S47MidnightGore::Burst (nothing with s47.caliche.Gore 0).
+	// Direction in UE space; Scale 1 is a body's worth.
+	void OnBurst(UWorld* World, const FVector& LocationUE, const FVector& DirectionUE, bool bCopy, double Scale);
+	// Integration (D319): a held hunter is let go after this long whatever happens; a shot form stands still this long before it runs.
+	inline constexpr double MostHold = 12., Recoil = .45, VanishFor = .18;
 
 	// A station figure handed over (FFigure's parts): the turn owns them from here.
 	struct FTaken
@@ -114,6 +119,8 @@ public:
 	// The night is over (or a new one begins): everything gone, the lights as they were, tonight's hunter body forgotten.
 	void Clear();
 	bool Busy() const { return Phase != EPhase::Off; }
+	// Integration (D319): a till or bin turn may start (the switch on, nothing in the shop, none yet tonight). Checked before a figure is handed over.
+	bool CanBegin() const { return S47MidnightTurn::On() && !Busy() && !bTillOrBinTonight; }
 	// The till's queue waits while a form is in the shop.
 	bool HoldsQueue() const { return Busy() && Site != S47MidnightTurn::ESite::Door; }
 	bool Begin(S47MidnightTurn::FTaken&& Body, int32 InRole, int32 InNight, int32 InSeed, S47MidnightTurn::ESite Where, int32 Proven);
@@ -122,6 +129,17 @@ public:
 	bool BeginDoorEntry();
 	bool HoldsHunter() const;
 	bool TakeHunterRelease(FVector2D& OutAt, double& OutYaw);
+	// Integration (D319): a hunt begins while a till or bin turn is still in the shop. A form the hunter can wear becomes the hunter
+	// (true: hide the station's hunter until TakeHunterRelease); a static one leaves in a blink of the tubes.
+	bool AdoptHunt();
+	// Where the last hand-over happened (the door and the till are inside the shop, the bin is not).
+	S47MidnightTurn::ESite ReleasedFrom() const { return Site; }
+	// What a pistol can hit: the customer walking in at the door, the body twisting, the form (three-space xz, height in metres).
+	bool Target(FVector2D& OutAt, double& OutHeightM) const;
+	// Hit by the clerk's pistol (the blood is the station's S2 call): a form recoils and goes, without its strike.
+	void Shot();
+	// The shift is paused (a paper, the closing sheet) or the clerk is down: the tubes on until the moment steps again.
+	void Settle();
 	void Step(double Dt);
 	// The skin left on the floor: picked up rolled, dropped, thrown into the refuse container.
 	bool Carrying() const { return Shell == EShell::Carried; }
@@ -149,6 +167,9 @@ private:
 	double Age = 0, Clock = 0;
 	bool bLitShown = true, bScreamed = false, bSnapped = false, bRevealed = false, bStruck = false, bTurnedTonight = false;
 	bool bRelease = false;
+	bool bTillOrBinTonight = false, bHuntWaiting = false, bHuntBegun = false;
+	double HoldClock = 0, VanishLeft = 0, RecoilLeft = 0;
+	S47MidnightTurn::ESite ShellSite = S47MidnightTurn::ESite::Till;
 	FVector2D At = FVector2D::ZeroVector, ReleaseAt = FVector2D::ZeroVector;
 	double Yaw = 0, ReleaseYaw = 0;
 	TArray<FVector2D> Route;
@@ -178,6 +199,8 @@ private:
 	void RemoveForm();
 	void RemoveLocal();
 	void RemoveShell();
+	void Leave();
+	void Release();
 	void Effects();
 	void StepEffects(double Dt);
 	void SetLit(bool bLit);
