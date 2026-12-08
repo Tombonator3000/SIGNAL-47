@@ -11,6 +11,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -131,7 +132,8 @@ void FS47MidnightGore::SelfTest(TFunctionRef<void(bool,const FString&)> Check)
 	Check(Cone,TEXT("Caliche gore: spray directions are unit, inside the cone and the same for the same seed"));
 	const FVector Fall=Ballistic(FVector::ZeroVector,FVector(100,0,0),1.);
 	Check(FMath::IsNearlyEqual(Fall.X,100.,1e-9) && FMath::IsNearlyEqual(Fall.Z,-490.,1e-6),TEXT("Caliche gore: a droplet falls 4.9 m in its first second"));
-	Check(CleanupCents(0)==0 && CleanupCents(3)==450 && CleanupCents(-2)==0,TEXT("Caliche gore: $1.50 a patch left at closing, nothing for none"));
+	Check(CleanupCents(0)==0 && CleanupCents(3)==450 && CleanupCents(-2)==0 && CleanupCents(20)==MaxCleanupCents,
+		TEXT("Caliche gore: $1.50 a patch left at closing, nothing for none, never more than $4.50 a night"));
 	Check(!Bleeding(50,3) && Bleeding(49,3) && !Bleeding(49,0) && !Bleeding(0,3) && Bleeding(1,1),
 		TEXT("Caliche gore: the clerk bleeds below 50 health at any level, never with the switch off or once down"));
 	const FLinearColor Red=MarkColor(false,0.,3), Old=MarkColor(false,1.,3), Ink=MarkColor(true,0.,3), Tan=MarkColor(false,0.,1);
@@ -171,7 +173,7 @@ void FS47MidnightGore::End()
 	Marks.Reset(); Clusters.Reset(); Flying.Reset(); Lens.Reset(); Bodies.Reset(); Drip.Reset();
 	BodiesLocal=BodiesCopy=0; NextBurst=0; HurtK=LowK=0; bHasDrop=false; Walked=0; TrailDrops=0; ScentDrops.Reset();
 	HunterSoak=VisitorSoak=0; HunterWalked=VisitorWalked=0; HunterPrints=VisitorPrints=0; bPendingCopy=bVisitorCopy=bDoorDone=false;
-	DoorHold=0; DoorHolds=0; MopLeft=0; MopCluster=INDEX_NONE; Mopped=0; Spilt=0; Now=0;
+	DoorHold=0; DoorHolds=0; MopLeft=0; MopCluster=INDEX_NONE; Mopped=0; Spilt=0; Now=0; ScentSpent=-1.; bCharging=false;
 	bLive=false; M=nullptr; Say=nullptr;
 }
 
@@ -298,7 +300,9 @@ bool FS47MidnightGore::Trace(const FVector& From,const FVector& To,FVector& Poin
 		UPrimitiveComponent* C=Hit.GetComponent();
 		if(!C) return false;
 		const int32 Node=M->Web->NodeOf(C);
-		if(!Hit.bStartPenetrating && C->IsVisible() && !C->bHiddenInGame && !C->IsA<USkinnedMeshComponent>()
+		// (and past the instanced goods: a unit sold off the shelf would leave its mark hanging in the air; the shelf takes it)
+		const bool bGoods=C->IsA<UInstancedStaticMeshComponent>() && C->GetName().StartsWith(TEXT("S47LiftGoods"));
+		if(!Hit.bStartPenetrating && !bGoods && C->IsVisible() && !C->bHiddenInGame && !C->IsA<USkinnedMeshComponent>()
 			&& (Node<0 || FS47Obj(M->Web.Get(),Node).Shown()))
 		{
 			Point=Hit.ImpactPoint; Normal=Hit.ImpactNormal.GetSafeNormal(UE_SMALL_NUMBER,FVector::UpVector);
@@ -328,7 +332,7 @@ int32 FS47MidnightGore::ClusterFor(const FVector2D& At,bool bCopy,bool bTrail)
 		for(int32 I=0;I<Clusters.Num();++I) { const double D=FVector2D::Distance(Clusters[I].At,At); if(D<BestD) { Best=I; BestD=D; } }
 		return Best;
 	}
-	Clusters[Free]=FCluster{At,0,bCopy,bTrail,true};
+	Clusters[Free]=FCluster{At,0,bCopy,bTrail,true,false};
 	++Spilt;
 	return Free;
 }
@@ -407,6 +411,7 @@ void FS47MidnightGore::AddMark(const FVector& PointUE,const FVector& NormalUE,do
 		if(!K.Blob.IsValid()) return;
 	}
 	++Clusters[Cluster].Marks;
+	if(bCharging && !bTrail) Clusters[Cluster].bCharged=true;
 	Marks.Add(MoveTemp(K));
 }
 
@@ -453,7 +458,7 @@ void FS47MidnightGore::Splash(const FVector& WoundUE,const FVector& DirUE,bool b
 		UStaticMeshComponent* Drop=Blob(WoundUE,FRotator::ZeroRotator,FVector(Size,Size,Size*1.6),bCopy);
 		if(!Drop) break;
 		FFlying F;
-		F.Drop=Drop; F.From=WoundUE; F.Last=WoundUE; F.SizeCm=Size*4.; F.bCopy=bCopy;
+		F.Drop=Drop; F.From=WoundUE; F.Last=WoundUE; F.SizeCm=Size*4.; F.bCopy=bCopy; F.bCharged=bCharging;
 		F.Velocity=ConeDir(Dir,P.ConeDeg,Seed+99u,I)*(P.SpeedMs*100.*(.4+.7*SGL::Unit(Seed,500+I)))+FVector(0,0,120.*SGL::Unit(Seed,600+I));
 		Flying.Add(F);
 	}
@@ -498,7 +503,9 @@ void FS47MidnightGore::CustomerShot(bool bCopy,const FVector2D& At,double FloorY
 	const FVector Wound=S47Three::ToUE(At.X,FloorY+1.32,At.Y);
 	const FVector Dir=(Wound-S47Three::ToUE(From)).GetSafeNormal()+FVector(0,0,.12);
 	const int32 L=Level();
+	bCharging=true; // a customer shot at the till: these patches are the clerk's to mop or pay for
 	Splash(Wound,Dir,bCopy,L>=3 ? 1.6 : 1.,true);
+	bCharging=false;
 	if(Plan(L,false,1.).bBody) LeaveBody(At,FloorY,Yaw,Role,bCopy);
 	UE_LOG(LogS47MidnightGore,Display,TEXT("S47 Midnight: gore shot at the till %s role %d level %d, clusters %d marks %d bodies %d"),
 		bCopy ? TEXT("copy") : TEXT("local"),Role,L,ClustersLeft(),Marks.Num(),BodiesLeft());
@@ -682,17 +689,31 @@ void FS47MidnightGore::HunterStep(const FVector2D& Before,const FVector2D& After
 	++HunterPrints; --HunterSoak;
 }
 
-bool FS47MidnightGore::Scent(const FVector2D& From,FVector2D& Out) const
+bool FS47MidnightGore::Scent(const FVector2D& From,FVector2D& Out)
 {
 	if(!On() || !bLive) return false;
 	// the newest drop it can smell; walking to it brings the next, newer one into range, so it follows the trail to the clerk
 	double Best=-1.;
+	FVector2D Found=FVector2D::ZeroVector;
 	for(const FVector& D:ScentDrops)
 	{
-		if(D.Z<Now-ScentFresh || D.Z<=Best || FVector2D::Distance(FVector2D(D.X,D.Y),From)>ScentRange) continue;
-		Best=D.Z; Out=FVector2D(D.X,D.Y);
+		if(D.Z<Now-ScentFresh || D.Z<=Best || D.Z<=ScentSpent || FVector2D::Distance(FVector2D(D.X,D.Y),From)>ScentRange) continue;
+		Best=D.Z; Found=FVector2D(D.X,D.Y);
 	}
-	return Best>=0. && FVector2D::Distance(Out,From)>.6;
+	if(Best<0.) return false;
+	// Integration (D319): standing on the newest drop spends the trail, so it does not pull the hunter back to that spot again and
+	// again (away from the rooms it would search) until the clerk bleeds somewhere new.
+	if(FVector2D::Distance(Found,From)<=.6) { ScentSpent=Best; return false; }
+	Out=Found;
+	return true;
+}
+
+void FS47MidnightGore::Quiet()
+{
+	HurtK=LowK=0.;
+	for(FLens& L:Lens) if(L.Drop.IsValid()) L.Drop->DestroyComponent();
+	Lens.Reset();
+	RestorePost();
 }
 
 void FS47MidnightGore::Step(double Dt,const FVector& ClerkPos,double FloorY,int32 Health,USceneComponent* Mop)
@@ -744,7 +765,7 @@ void FS47MidnightGore::Step(double Dt,const FVector& ClerkPos,double FloorY,int3
 		const bool bHit=Trace(F.Last,Next,Pt,Nm);
 		if(bHit || F.T>=FlightSeconds || !F.Drop.IsValid())
 		{
-			if(bHit) AddMark(Pt,Nm,F.SizeCm,F.bCopy,false,uint32(I)*7u+uint32(Marks.Num()));
+			if(bHit) { bCharging=F.bCharged; AddMark(Pt,Nm,F.SizeCm,F.bCopy,false,uint32(I)*7u+uint32(Marks.Num())); bCharging=false; }
 			if(F.Drop.IsValid()) F.Drop->DestroyComponent();
 			Flying.RemoveAtSwap(I);
 			continue;
@@ -822,7 +843,10 @@ FString FS47MidnightGore::WorkHint() const
 {
 	const int32 Left=On() ? ClustersLeft() : 0;
 	if(Left<=0) return {};
-	return FString::Printf(TEXT("Mop the blood: %d %s left, %s each at closing."),Left,Left==1 ? TEXT("patch") : TEXT("patches"),*SGL::Money(CleanupCentsPerCluster));
+	const int32 Charged=ChargedLeft();
+	return Charged>0
+		? FString::Printf(TEXT("Mop the blood: %d %s left. %d by the till cost %s each at closing."),Left,Left==1 ? TEXT("patch") : TEXT("patches"),Charged,*SGL::Money(CleanupCentsPerCluster))
+		: FString::Printf(TEXT("Mop the blood: %d %s left."),Left,Left==1 ? TEXT("patch") : TEXT("patches"));
 }
 
 void FS47MidnightGore::CleanNear(const FVector2D& At,double Radius)
@@ -845,6 +869,13 @@ int32 FS47MidnightGore::ClustersLeft() const
 	return N;
 }
 
+int32 FS47MidnightGore::ChargedLeft() const
+{
+	int32 N=0;
+	for(const FCluster& C:Clusters) N+=C.bLive && C.bCharged && C.Marks>0 ? 1 : 0;
+	return N;
+}
+
 int32 FS47MidnightGore::BodiesLeft() const
 {
 	int32 N=0;
@@ -863,10 +894,12 @@ bool FS47MidnightGore::DirtyNear(const FVector2D& At,double Radius,bool bPoolsOn
 FString FS47MidnightGore::Report() const
 {
 	if(!On() || (Spilt==0 && BodiesLeft()==0)) return {};
-	const int32 Left=ClustersLeft();
+	const int32 Left=ClustersLeft(), Charge=CleanupCents(ChargedLeft());
+	const int32 MoppedSaid=FString::FromInt(Mopped).Contains(TEXT("47")) ? Mopped-1 : Mopped; // no printed count reads 47
 	FString Line=Left>0
-		? FString::Printf(TEXT("Closing cleanup: %d %s of blood left on the tile, %d mopped. Cleaning charge %s."),Left,Left==1 ? TEXT("patch") : TEXT("patches"),Mopped,*SGL::Money(CleanupCents(Left)))
-		: FString::Printf(TEXT("Closing cleanup: blood mopped up, %d %s. No cleaning charge."),Mopped,Mopped==1 ? TEXT("patch") : TEXT("patches"));
+		? FString::Printf(TEXT("Closing cleanup: %d %s of blood left on the tile, %d mopped. %s"),Left,Left==1 ? TEXT("patch") : TEXT("patches"),MoppedSaid,
+			Charge>0 ? *FString::Printf(TEXT("Cleaning charge %s."),*SGL::Money(Charge)) : TEXT("No cleaning charge."))
+		: FString::Printf(TEXT("Closing cleanup: blood mopped up, %d %s. No cleaning charge."),MoppedSaid,MoppedSaid==1 ? TEXT("patch") : TEXT("patches"));
 	if(BodiesLocal>0) Line+=FString::Printf(TEXT(" %d %s still on the floor at the till."),BodiesLocal,BodiesLocal==1 ? TEXT("customer") : TEXT("customers"));
 	if(BodiesCopy>0) Line+=FString::Printf(TEXT(" %d %s that did not look like anyone in the morning light."),BodiesCopy,BodiesCopy==1 ? TEXT("body") : TEXT("bodies"));
 	if(DoorHolds>0) Line+=FString::Printf(TEXT(" %d %s stopped in the doorway."),DoorHolds,DoorHolds==1 ? TEXT("regular") : TEXT("regulars"));

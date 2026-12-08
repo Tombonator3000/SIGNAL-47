@@ -47,6 +47,9 @@ public:
 	static constexpr int32 MaxParticles[4]={0,80,600,1200};
 	static constexpr double ClusterRadius=1.2, TrailClusterRadius=3.0, MopReach=2.15, MopSeconds=3.0;
 	static constexpr int32 CleanupCentsPerCluster=150;
+	// Integration (D319): only the patches from a customer shot at the till are charged (the clerk's own blood, the hunter's and the
+	// turn's are not the clerk's doing), and never more than this a night: a mess must not fail a night's target by itself.
+	static constexpr int32 MaxCleanupCents=450;
 	static constexpr int32 BleedBelow=50;
 	static constexpr double TrailStep=1.5, PrintStep=.7, ScentRange=7.0, ScentFresh=90.0;
 	static constexpr int32 PrintsPerSoak=10;
@@ -66,7 +69,7 @@ public:
 	static FPlan Plan(int32 InLevel,bool bLowTier,double Scale);
 	// Fresh to dried over the night: AgeK 0..1. Level 1 is a small brown stain whatever it came from.
 	static FLinearColor MarkColor(bool bCopy,double AgeK,int32 InLevel);
-	static int32 CleanupCents(int32 Clusters) { return FMath::Max(0,Clusters)*CleanupCentsPerCluster; }
+	static int32 CleanupCents(int32 Clusters) { return FMath::Min(MaxCleanupCents,FMath::Max(0,Clusters)*CleanupCentsPerCluster); }
 	// A drop is due every TrailStep metres walked while health is under BleedBelow.
 	static bool Bleeding(int32 Health,int32 InLevel) { return InLevel>0 && Health>0 && Health<BleedBelow; }
 	// A cone direction for droplet I of N (deterministic from Seed), unit, about Dir.
@@ -95,8 +98,11 @@ public:
 	bool HoldAtDoor(double Dt,const FVector2D& At,bool bEntering,const FVector2D& DoorOutside,const FVector2D& DoorInside,double& Yaw);
 	void VisitorStep(const FVector2D& Before,const FVector2D& After,double FloorY);
 	void HunterStep(const FVector2D& Before,const FVector2D& After,double FloorY);
-	// The newest trail drop within ScentRange of From, younger than ScentFresh. False with no trail (or the switch off).
-	bool Scent(const FVector2D& From,FVector2D& Out) const;
+	// The newest trail drop within ScentRange of From, younger than ScentFresh. False with no trail (or the switch off). A drop the
+	// hunter has reached is spent: the trail is followed to its end once, and again only when the clerk lays new drops.
+	bool Scent(const FVector2D& From,FVector2D& Out);
+	// The shift is paused (a paper, the closing sheet): the red edge and the lens spatter off; the trail and the marks stay.
+	void Quiet();
 	// Each frame: the trail, the flying droplets, the screen, the mop. Mop is the carried mop (null when not held).
 	void Step(double Dt,const FVector& ClerkPos,double FloorY,int32 Health,USceneComponent* Mop);
 	// The mop held at a cluster: starts a MopSeconds wipe; true when one started (or is running).
@@ -109,7 +115,9 @@ public:
 	int32 BodiesLeft() const;
 	// bPoolsOnly: only splashes and pools, not trail drops or prints (feet soak in a pool, never in their own prints).
 	bool DirtyNear(const FVector2D& At,double Radius,bool bPoolsOnly=false) const;
-	int32 CleanupCents() const { return On() ? CleanupCents(ClustersLeft()) : 0; }
+	// Patches left that were charged (a customer shot at the till).
+	int32 ChargedLeft() const;
+	int32 CleanupCents() const { return On() ? CleanupCents(ChargedLeft()) : 0; }
 	// The closing sheet's line; empty when nothing was spilt or the switch is off.
 	FString Report() const;
 #if !UE_BUILD_SHIPPING
@@ -133,14 +141,14 @@ private:
 	{
 		FVector2D At=FVector2D::ZeroVector; // three-space xz
 		int32 Marks=0;
-		bool bCopy=false, bTrail=false, bLive=false;
+		bool bCopy=false, bTrail=false, bLive=false, bCharged=false;
 	};
 	struct FFlying
 	{
 		TWeakObjectPtr<UStaticMeshComponent> Drop;
 		FVector From=FVector::ZeroVector, Velocity=FVector::ZeroVector, Last=FVector::ZeroVector;
 		double T=0, SizeCm=0;
-		bool bCopy=false;
+		bool bCopy=false, bCharged=false;
 	};
 	struct FLens
 	{
@@ -177,6 +185,8 @@ private:
 	double Walked=0;
 	int32 TrailDrops=0;
 	TArray<FVector> ScentDrops; // the clerk's drops for the hunter's nose: x, z (three-space) and when
+	double ScentSpent=-1.;      // the newest drop the hunter has stood on
+	bool bCharging=false;       // marks made now are charged at closing (a customer shot at the till)
 	static constexpr int32 MaxScent=64;
 	// the hunter's and the visitor's feet
 	int32 HunterSoak=0, VisitorSoak=0;
