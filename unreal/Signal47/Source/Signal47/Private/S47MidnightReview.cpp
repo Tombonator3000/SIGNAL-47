@@ -29,6 +29,7 @@ FString FS47MidnightReview::Comment() const
 	// The least satisfactory part of the actual shop supplies a specific reason.
 	if(!bCounterClear && bBlood) return TEXT("Blood on the tile by the register. I nearly turned round at the door."); // S2 GORE
 	if(!bCounterClear) return TEXT("There was broken merchandise by my shoes at checkout.");
+	if(bBinSeen && !bApronClean) return TEXT("Somebody's arm is hanging out of your trash. I came in anyway."); // BINPILE
 	if(Hygiene()*3<=Units() && Hygiene()<3 && (Hygiene()<2 || !Sign.IsEmpty()))
 		return !bAisleClear ? TEXT("Had to step over cups to get to the register.") : TEXT("Nearly slipped on that oil out by the pumps.");
 	if(Units()<5)

@@ -21,6 +21,7 @@ enum class ES47CountyReply : uint8 { Unanswered, Pickup, Watch };
 struct FS47MidnightReview;
 struct FS47RestlessCard; // S5 Restless
 namespace S47MidnightOdd { struct FCard; } // S3 Odd
+namespace S47MidnightBinPile { struct FCard; } // BINPILE
 
 class FS47MidnightStation
 {
@@ -300,6 +301,10 @@ public:
 	void OddWalkout(bool bLeft);
 	int32 OddCleanupCents() const;
 	S47MidnightOdd::FCard OddSigned() const;
+	// BINPILE (S47MidnightBinPile.h, s47.caliche.BinPile): the overflow charge at closing (0 with the switch off) and the heap the card
+	// carries into the next night (after the morning: the truck may have come).
+	int32 BinPileCents() const;
+	S47MidnightBinPile::FCard BinPileSigned() const;
 #if !UE_BUILD_SHIPPING
 	// The restless route: clerk in the receiving area while customers wait. 0 running, 1 passed (Line), -1 failed (Line), 2 a copy has roamed
 	// and the route should close its ticket.

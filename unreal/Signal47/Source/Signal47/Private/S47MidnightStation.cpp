@@ -59,6 +59,7 @@
 #include "S47MidnightHide.h"
 #include "S47MidnightTurn.h" // S1 TrueForm
 #include "S47MidnightGore.h" // S2 GORE
+#include "S47MidnightBinPile.h" // BINPILE
 #include "S47MidnightTraffic.h" // S4 TRAFFIC
 #include "S47MidnightRestless.h" // S5 Restless
 #include "S47MidnightGlimpse.h" // S6 Glimpses
@@ -804,6 +805,7 @@ struct FS47MidnightStation::FState
 			PresentBinToken();
 			if(M->Audio) M->Audio->Play(TEXT("door_metal"),.42f,S47Three::ToUE(AtBin(0,.96,0)),.76f);
 			Feedback=TEXT("The knocking stops. Someone is crouched under the far edge.");
+			if(BinPile.Count()>0) Feedback+=TEXT(" The liners have been pushed aside to make room."); // BINPILE
 		}
 		else if(Action==2)
 		{
@@ -831,13 +833,13 @@ struct FS47MidnightStation::FState
 				if(M->Audio) M->Audio->Sfx(TEXT("metalTap"),FS47Sound{.Gain=.53f,.Rate=.82f,.At=AtBin(0,.95,0)});
 				BinKnock=8.;
 			}
-			PoseYardLid(BinKnock>7.55 ? 7.*FMath::Abs(FMath::Sin((8.-BinKnock)*23.)) : 0.);
+			PoseYardLid(BinPile.LidRest()+(BinKnock>7.55 ? 7.*FMath::Abs(FMath::Sin((8.-BinKnock)*23.)) : 0.)); // BINPILE: knocks on the propped lid
 		}
 		const bool bVisitLid=BinVisit==EBin::Open || (BinVisit==EBin::Left && SawBinVisitor && (FS47MidnightStation::BinKnockNight(RosterNight,CalicheEchoNights())
 			|| FS47MidnightStation::ReturnNight(RosterNight,FS47MidnightStation::ContractEndingOn())));
 		if(BinVisit!=EBin::Rattling)
 		{
-			const double Angle=bVisitLid || Waste==EWaste::Tossing ? 100. : 0.;
+			const double Angle=bVisitLid || Waste==EWaste::Tossing ? 100. : BinPile.LidRest(); // BINPILE: the heap props it open
 			if(LidAngle!=Angle) PoseYardLid(FMath::FInterpConstantTo(LidAngle,Angle,Dt,220.));
 		}
 		if(Waste==EWaste::Tossing) StepBagToss(Dt);
@@ -1119,6 +1121,7 @@ struct FS47MidnightStation::FState
 		C.Say=[this](const FString& Said) { Say(Said); };
 		C.Path=[this](const FVector2D& A,const FVector2D& B) { return Path(A,B); };
 		C.HandsFree=[this] { return Hand==EHand::Empty && !Gore.CarryingBody(); }; // PLAY-1208: not with a body in the arms
+		C.Binned=[this] { return BinPile.Add(FS47MidnightBinPile::EKind::Skin); }; // BINPILE
 		if(Traffic && S47MidnightTraffic::On()) C.Clear=[this](const FVector2D& P) { return ClearOfCars(P); }; // D320: round parked cars
 		Turn.Bind(MoveTemp(C));
 	}
@@ -1168,13 +1171,23 @@ struct FS47MidnightStation::FState
 		C.TillFree=[this] { return Visitor==EVisitor::Away && !RestlessFloor.Present(1) && (AislePhase==EAisle::Before || AislePhase==EAisle::Done)
 			&& !(Traffic && Traffic->DriverOnTheWay()); };
 		// (G-05's eyes may stand at the road, the island, the window or the door meanwhile: not at the container)
-		C.BinFree=[this] { return YardLid.IsValid() && (BinVisit==EBin::Quiet || BinVisit==EBin::Watching) && CopyWatchers.IsEmpty() && LidAngle<1.; };
+		C.BinFree=[this] { return YardLid.IsValid() && (BinVisit==EBin::Quiet || BinVisit==EBin::Watching) && CopyWatchers.IsEmpty() && LidAngle<BinPile.LidRest()+1.; }; // BINPILE: at rest on the heap
 		C.Lid=[this](double Angle) { PoseYardLid(Angle); };
 		C.Bell=[this] { if(!CounterBell()) Bell(); };
 		C.AimHits=[this](const FVector2D& At,double Height) { FFigure Probe; Probe.At=At; Probe.Stature=FMath::Max(.5,Height/1.85); return AimHitsFigure(Probe); };
 		C.Traffic=[this] { return Traffic.Get(); };
 		C.Say=[this](const FString& Said) { Say(Said); };
 		Odd.Bind(MoveTemp(C));
+	}
+	// BINPILE (S47MidnightBinPile, s47.caliche.BinPile): at clock-in, after the yard bin; S2's thrown bodies go to it (S1's skin: BindTurn).
+	void BindBinPile(int32 Night)
+	{
+		FS47MidnightBinPile::FContext C;
+		C.M=M; C.Gore=&Gore; C.Centre=YardCentre(); C.DoorOutside=DoorOutside; C.DoorInside=DoorInside;
+		C.AtBin=[this](double X,double Y,double Z) { return AtBin(X,Y,Z); };
+		C.Say=[this](const FString& Said) { Say(Said); };
+		BinPile.Begin(MoveTemp(C),Night,S47MidnightBinPile::Signed());
+		Gore.OnBinned=[this](bool bCopy) { return BinPile.Add(bCopy ? FS47MidnightBinPile::EKind::Copy : FS47MidnightBinPile::EKind::Local); };
 	}
 	FS47MidnightFocus Focus;
 	TArray<TWeakObjectPtr<USceneComponent>> TillFixtures;
@@ -1329,6 +1342,7 @@ struct FS47MidnightStation::FState
 	TArray<TWeakObjectPtr<USceneComponent>> Debris;
 	TArray<TWeakObjectPtr<USceneComponent>> CheckoutStains;
 	FS47MidnightGore Gore; // S2 GORE (s47.caliche.Gore): blood that stays the night, the trail, the mop, the screen
+	FS47MidnightBinPile BinPile; // BINPILE (s47.caliche.BinPile): what is thrown into the yard bin stays and piles up
 	FS47MidnightDeathAnim DeathAnim; // DEATHANIM (s47.caliche.DeathAnims): the shot fall and stay lying, the tall clerk flinches
 	TWeakObjectPtr<USceneComponent> Mop;
 	TArray<TWeakObjectPtr<USceneComponent>> MopParts;
@@ -4440,6 +4454,7 @@ struct FS47MidnightStation::FState
 		RemoveDebris();
 		RemoveCheckoutStains();
 		Gore.End(); // S2 GORE
+		BinPile.End(); // BINPILE
 		DeathAnim.End(); // DEATHANIM
 		for (const auto& Part:MopParts) if (Part.IsValid()) Part->DestroyComponent();
 		MopDirt.Reset(); bMopTinted=false; // PLAY-1208
@@ -4605,6 +4620,7 @@ void FS47MidnightStation::Arrive(int32 Appearance,int32 ObservedTagIndex,ES47Map
 	S.DeathAnim.Preload(S.Patron.Rig.Get()); // DEATHANIM: this body's clips in the background, nothing loaded on the shot
 	++S.ShopperSerial; S.ShopperRole=Appearance; S.ShopperLook=Look; // LOCALS40
 	S.Gore.VisitorArrives(); // S2 GORE: a copy (set by the shift) walks through blood; a local stops at it
+	S.BinPile.VisitorArrives(); // BINPILE: likewise, a local slows at limbs over the rim
 	S.Patron.At=Pavement;
 	S.Patron.Draw(S.M->Player,false);
 	S.Visitor=EVisitor::Browsing;
@@ -4908,6 +4924,7 @@ void FS47MidnightStation::StartShiftEvents(int32 Seed,int32 Night)
 		S.RemotePresent || bReturn || (ContractEndingOn() && Night>=FinalNight)); // S3 Odd: no knock night for the hairy one; not on 14, 15 or a shared shift
 	S.AisleDelay=9.+uint32(Seed)%11;
 	S.Restless.StartNight(Seed,Night,S.Punch,FS47MidnightRestless::Signed()); // S5 Restless
+	S.BindBinPile(Night); // BINPILE: the heap the card carried, in the bin installed above
 	S.PostNotice();
 	if(Night%4==1)
 	{
@@ -5353,7 +5370,9 @@ int32 FS47MidnightStation::AisleLossCents() const
 {
 	return (State->AisleLost ? S47Products::Get(ES47Product::Cola).Cents : 0)+State->Restless.LossCents(); // S5 Restless: shrink and a short till
 }
-void FS47MidnightStation::GoreNextVisitor(bool bCopy) { State->Gore.NextVisitor(bCopy); } // S2 GORE
+void FS47MidnightStation::GoreNextVisitor(bool bCopy) { State->Gore.NextVisitor(bCopy); State->BinPile.NextVisitor(bCopy); } // S2 GORE, BINPILE
+int32 FS47MidnightStation::BinPileCents() const { return State->BinPile.FeeCents(); } // BINPILE
+S47MidnightBinPile::FCard FS47MidnightStation::BinPileSigned() const { return State->BinPile.SignedCard(); } // BINPILE
 int32 FS47MidnightStation::GoreCleanupCents() const { return State->Gore.CleanupCents(); } // S2 GORE
 void FS47MidnightStation::Paused() { if(State && State->On) { State->Gore.Quiet(); State->Turn.Settle(); State->Glimpse.Settle(); if(State->DeathAnim.Falling()) State->DeathAnim.StepFalls(1./60.); } } // DEATHANIM: a fall finishes under a paper // S1 TrueForm + S2 GORE (D319), S6 Glimpses
 FString FS47MidnightStation::EventsReport() const
@@ -5417,6 +5436,7 @@ FString FS47MidnightStation::EventsReport() const
 		S.BrokenDoor==0 ? TEXT("Front door") : TEXT("Service shutter"),S.FittedBraces,S.SplinteredBraces));
 	if(S.Crew.Closed) Entries.Add(S.Crew.Outcome);
 	if(const FString Blood=S.Gore.Report(); !Blood.IsEmpty()) Entries.Add(Blood); // S2 GORE
+	if(const FString Heap=S.BinPile.ReportLine(); !Heap.IsEmpty()) Entries.Add(Heap); // BINPILE
 	return FString::Join(Entries,TEXT("\n"));
 }
 bool FS47MidnightStation::SidearmInReach() const
@@ -6239,6 +6259,8 @@ FS47MidnightReview FS47MidnightStation::ReviewShop(const FString& CustomerSign) 
 	Result.bCounterClear=State->WipedThrough==State->Incidents && State->DisposedIncidents==State->Incidents;
 	// S2 GORE: blood left in the shop (or a body on the tile) is the counter needing cleanup, in the customer's own words
 	if(State->Gore.ClustersLeft()>0 || State->Gore.BodiesLeft()>0) { Result.bCounterClear=false; Result.bBlood=FS47MidnightGore::On(); }
+	// BINPILE: a local who slowed at the limbs over the rim of the yard bin saw blood on the way in: the apron needs cleanup, in their words
+	if(State->BinPile.SeenByLocals()>0) { Result.bApronClean=false; Result.bBinSeen=true; }
 	Result.Sign=CustomerSign;
 	return Result;
 }
@@ -7034,7 +7056,7 @@ FString FS47MidnightStation::WatcherNotice(int32 Step,bool bCameraOnly)
 	return FString(Notes[At])+(bCameraOnly ? TEXT(" Watch the pump camera.") : TEXT(""));
 }
 void FS47MidnightStation::SetWatcherStep(int32 Step) { State->WatcherStep=FMath::Clamp(Step,0,MaxWatcherStep); }
-bool FS47MidnightStation::WatcherSeenTonight() const { return State->SawWatcher; }
+bool FS47MidnightStation::WatcherSeenTonight() const { return State->SawWatcher || State->BinPile.DrawsWatcher(); } // BINPILE: an overflowing heap left for the morning draws the eyes a step nearer, as a look does
 void FS47MidnightStation::WatchCameraFrame(const FVector& Mount,const FVector& Aim,double FovDegrees)
 {
 	auto& S=*State;
@@ -7117,6 +7139,7 @@ void FS47MidnightStation::TimecardChainSelfTest(TFunctionRef<void(bool,const FSt
 	S47MidnightTraffic::SelfTest(Check); // S4 TRAFFIC likewise
 	FS47MidnightBackrooms::EasyUseSelfTest(Check); // EASY-USE likewise
 	FS47MidnightGore::MopWaterSelfTest(Check); // PLAY-1208
+	S47MidnightBinPile::SelfTest(Check); // BINPILE
 	S47MidnightIsland::SelfTest(Check); // PLAY-1208
 }
 bool FS47MidnightStation::ReliefCopyHunts() { return CVarCalicheReliefCopyHunts.GetValueOnGameThread()!=0; }
@@ -7177,6 +7200,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	S.StaffRoom.Step(S.HideActive(),Dt); // STAFF ROOM: out of the end locker when the hide rooms go off or the clerk walks out
 	S.StepExtraClerk(Dt);
 	S.StepDouble(Dt); S.StepBin(Dt);
+	S.BinPile.Step(Dt); // BINPILE: the flies over the heap
 	S.StepCopyWatchers(Dt);
 	S.Turn.Step(Dt); // S1 TrueForm
 	if(bDriverInterview) S.Glimpse.Settle(); else S.Glimpse.Step(Dt); // S6 Glimpses (review 8 Dec: the driver interview is a paper)
@@ -7216,8 +7240,9 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 		const FVector2D Before=S.Patron.At;
 		// S2 GORE: a local stops in the doorway at blood in the shop; a copy walks through it and leaves prints
 		const bool GoreHold=S.Gore.HoldAtDoor(Dt,S.Patron.At,S.Visitor==EVisitor::Browsing,DoorOutside,DoorInside,S.Patron.Yaw);
-		const bool Moved=!GoreHold && S.Move(S.Patron,S.CustomerPath,1.55,Dt);
-		if(GoreHold) S.Patron.Draw(S.M->Player,false);
+		const bool PileHold=!GoreHold && S.BinPile.HoldPast(Dt,S.Patron.At,S.Visitor==EVisitor::Browsing,S.Patron.Yaw); // BINPILE: limbs over the rim
+		const bool Moved=!GoreHold && !PileHold && S.Move(S.Patron,S.CustomerPath,1.55,Dt);
+		if(GoreHold || PileHold) S.Patron.Draw(S.M->Player,false);
 		S.Gore.VisitorStep(Before,S.Patron.At,S.M->Player->GroundAt(S.Patron.At.X,S.Patron.At.Y,ShopFloor));
 		S.ChimeIfCrossed(Before,S.Patron.At); // CALICHE-SOUNDS-20261208
 		if(S.CustomerPath.IsEmpty())
@@ -8238,7 +8263,7 @@ void FS47MidnightStation::StrikeForTest(int32 Damage) { State->Strike(Damage,TEX
 void FS47MidnightStation::ProbeGoreForTest()
 {
 	auto& S=*State;
-	enum class EProbe { Shots, Struck, Walk, Water, Mop, Carry, Done };
+	enum class EProbe { Shots, Struck, Walk, Water, Mop, Carry, Pile, Done }; // (Pile: BINPILE)
 	static EProbe Phase=EProbe::Shots;
 	static double Since=FPlatformTime::Seconds();
 	static int32 WalkStep=0, CarryStep=0, BodiesBefore=0, WaterStep=0, WaterPatch=0;
@@ -8407,6 +8432,34 @@ void FS47MidnightStation::ProbeGoreForTest()
 			{ Fail(FString::Printf(TEXT("The throw did not take the body: left %d of %d, out %d, line '%s'"),S.Gore.BodiesLeft(),BodiesBefore,S.Gore.BodiesCarriedOut(),*S.Gore.Report())); return; }
 			UE_LOG(LogS47MidnightStation,Display,TEXT("%s; 1 body carried out to the refuse container, %d left on the tile%s"),*MopPass,S.Gore.BodiesLeft(),
 				FS47MidnightGore::MopWaterOn() ? TEXT("; mop water dirty after 3 patches and changed at the janitor's sink") : TEXT(""));
+			if(S.BinPile.Live()) { Phase=EProbe::Pile; Since=Now; break; } // BINPILE (-S47MidnightBinPileTest): four more, then the card and the truck
+			Phase=EProbe::Done; FPlatformMisc::RequestExitWithStatus(false,0);
+			break;
+		}
+		case EProbe::Pile:
+		{
+			// BINPILE: the bodies thrown one by one as the carry above, the lid read as StepBin poses it
+			auto* P=S.M->Player.Get();
+			S.TrackerRecovery=FMath::Max(S.TrackerRecovery,20.); // the tracker stands back while the bodies go out
+			FS47MidnightBinPile::FProbe Hands;
+			Hands.Prompt=[this] { return Prompt(); };
+			Hands.Use=[this] { return Use(); };
+			Hands.StandAndAim=[P](const FVector2D& Stand,const FVector& Target)
+			{
+				P->Place(Stand.X,Stand.Y,0.);
+				const FVector Eye(P->Pos.X,P->FloorY+P->Eye,P->Pos.Z);
+				const FVector2D D(Target.X-Eye.X,Target.Z-Eye.Z);
+				P->Yaw=FMath::Atan2(-D.X,-D.Y); P->Pitch=FMath::Atan2(Target.Y-Eye.Y,FMath::Max(D.Size(),.01));
+			};
+			Hands.LayBody=[&S,P](bool bCopy) { S.Gore.CustomerShot(bCopy,AtTill,ShopFloor,90.,1+int32(bCopy)*4,FVector(P->Pos.X,P->FloorY+P->Eye,P->Pos.Z)); };
+			Hands.LidAngle=[&S] { return S.LidAngle; };
+			Hands.TillStand=AtTill+(DoorInside-AtTill).GetSafeNormal()*1.0; Hands.TillAim=FVector(AtTill.X,ShopFloor+.2,AtTill.Y);
+			Hands.BinStand=S.CopyApproach(); Hands.BinAim=S.AtBin(.42,.95,0);
+			FString Line;
+			const int32 Result=S.BinPile.ProbeForTest(Hands,Line);
+			if(Result<0) { Fail(TEXT("bin pile: ")+Line); return; }
+			if(Result==0) { if(Now-Since>60.) Fail(TEXT("bin pile: timed out")); return; }
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight bin pile PASS: %s"),*Line);
 			Phase=EProbe::Done; FPlatformMisc::RequestExitWithStatus(false,0);
 			break;
 		}

@@ -193,6 +193,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool GoreOn=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightGoreOn"));
 	// DEATHANIM (s47.caliche.DeathAnims), night 1 seed 47: the first driver at the till is shot, falls and lies; the tall clerk flinches.
 	static const bool DeathAnimProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightDeathAnimTest"));
+	// BINPILE (s47.caliche.BinPile), with the gore route and CarryBodies: five bodies thrown into the yard bin pile up, then the card, the
+	// next night and the truck morning (S47MidnightBinPile::ProbeForTest).
+	static const bool BinPileProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightBinPileTest"));
 	// S4 TRAFFIC (s47.caliche.Traffic, round 3), night 1 seed 47: the clean route with the customers arriving by car.
 	static const bool TrafficProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTrafficTest"));
 	// D320 night-all (night 5, seed 47): TrueForm, Gore, Traffic, Restless, Glimpses, Odd, PLAY-1208's eight, DeathAnims and Locals40 all
@@ -1235,6 +1238,9 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(IConsoleVariable* Blood=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Gore"))) Blood->Set(GoreProof || GoreOn || DeathAnimProof ? 1 : 0);
 		// DEATHANIM: a shot customer falls and stays (the gore body moves under it); the routes written before it hold it at 0.
 		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.DeathAnims"))) Switch->Set(DeathAnimProof ? 1 : 0);
+		// BINPILE: a thrown body stays in the yard bin (its lid, the review, the closing sheet); the routes written before it hold it at 0,
+		// its own route and night-all (as the game ships) at 1.
+		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.BinPile"))) Switch->Set(BinPileProof || NightAllProof ? 1 : 0);
 		// S1 TrueForm (s47.caliche.TrueForm) turns refused copies from night 5 and walks the hunt in at the door; the routes written before
 		// it were measured on D317's walk-out and pavement hunter, so only its own route keeps it on. Set before the shift is built.
 		// S6 Glimpses' routes also keep TrueForm on (the glimpse names the hunter).
@@ -1293,6 +1299,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(HideProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Hide routes require night one, seed 47")); return; }
 		if(TransformProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47)) { Fail(TEXT("Transform route requires night five, seed 47")); return; }
 		if(DeathAnimProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Death-anims route requires night one, seed 47")); return; } // DEATHANIM
+		if(BinPileProof && (!GoreProof || M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Bin-pile route requires the gore route on night one, seed 47")); return; } // BINPILE
 		if(RestlessProof && (M->Midnight->Night!=2 || M->Midnight->Seed!=47)) { Fail(TEXT("Restless route requires night two, seed 47")); return; }
 		if(NightAllProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47)) { Fail(TEXT("Night-all route requires night five, seed 47")); return; } // D320
 		if(GlimpseProof && M->Midnight->Seed!=47) { Fail(TEXT("Glimpse routes require seed 47")); return; }
