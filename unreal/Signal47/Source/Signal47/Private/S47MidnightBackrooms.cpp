@@ -630,7 +630,7 @@ bool FS47MidnightBackrooms::SetDoor(int32 I,bool Open,const FVector2D& Clerk,con
 	if(Open && Latched(I,Clerk)) return false;
 	const FVector At=DoorAt(I,0.,1.07);
 	const FDoor& D=Doors[I];
-	if(bByHand && EasyUse())
+	if(bByHand && bEasyHands && EasyUse()) // Night Shift only: the base game's Caliche rear rooms keep d319's doors
 	{
 		// EASY-USE: by hand a door only stops for a body where its leaf ends up (d319 refused anyone in a box the width of the opening
 		// out to the leaf's length plus 0.2 m on the swing side: from the stockroom, the washrooms and the hall most doors did nothing)

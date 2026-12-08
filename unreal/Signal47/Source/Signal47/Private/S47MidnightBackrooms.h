@@ -11,6 +11,7 @@ class UMaterialInterface;
 class FS47MidnightBackrooms
 {
 public:
+	void SetEasyHands(bool bOn) { bEasyHands=bOn; } // PLAY-1208: Night Shift only (see bEasyHands)
 	void Start(US47Main* Owner);
 	void Stop();
 	static constexpr int32 DoorCount=7;
@@ -130,5 +131,8 @@ private:
 	double FlowTime[4]={};
 	int32 MirroredWater=0, OpenDoors=0, LatchedDoors=0;
 	bool bLatchAllowed=false;
+	// PLAY-1208: the forgiving doors by hand (s47.caliche.EasyUse) are the Night Shift station's only (FS47MidnightStation::Start sets it);
+	// the base game's Caliche rear rooms (S47FreeformWorld) and Dead Air's store rooms (S47BroadcastErrand) leave it false.
+	bool bEasyHands=false;
 	bool ClerkInside(int32 Index) const;
 };
