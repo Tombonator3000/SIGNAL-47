@@ -8,6 +8,7 @@ struct FS47MidnightReview
 {
 	int32 Shelf[FS47MidnightRetail::RowCount]{}, Reserve[FS47MidnightRetail::RowCount]{};
 	bool bApronClean=false, bAisleClear=false, bCounterClear=false;
+	bool bBlood=false; // S2 GORE (s47.caliche.Gore): the counter needs cleanup because of blood; only the comment changes
 	FString Sign;
 	int32 Units() const;
 	int32 Hygiene() const;

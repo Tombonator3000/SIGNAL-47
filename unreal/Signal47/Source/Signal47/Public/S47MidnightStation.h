@@ -153,10 +153,15 @@ public:
 	static FVector2D ServiceBayInsideForTest();
 	// Timecard chain routes (7 Dec): one ordinary tracker contact, without a hunt.
 	void StrikeForTest(int32 Damage);
+	void ProbeGoreForTest(); // S2 GORE route (S47MidnightGoreTest)
 	void ProbeMindForTest();
 	void ProbeDuoForTest();
 	bool CircuitMatchesForTest(bool bPowered) const;
 #endif
+	// S2 GORE (s47.caliche.Gore, S47MidnightGore.h): the shift says whether the next visitor is a copy just before Arrive, and charges
+	// the patches of blood left at closing (zero with the switch off).
+	void GoreNextVisitor(bool bCopy);
+	int32 GoreCleanupCents() const;
 	void StartPumpVisit(int32 PumpNumber, int32 Gallons, const FString& Plate);
 	const FString& NotedPlate() const;
 	void StartShiftEvents(int32 Seed, int32 Night);

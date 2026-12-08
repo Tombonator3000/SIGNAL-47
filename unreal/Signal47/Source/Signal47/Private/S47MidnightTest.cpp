@@ -175,11 +175,13 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	// Review 8 Dec: the game runs with HideRooms at 1, the older hunt routes hold it at 0. This flag keeps it at 1 for any route,
 	// so the hunt routes can also be run against the default hunter (backroom-hunt-hide-on, footsteps-hide-on, brace-hide-on).
 	static const bool HideOn=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightHideOn"));
+	// S2 GORE (s47.caliche.Gore, round 3): night 1 hunt, blood at the till, two strikes, the trail, half mopped, the closing line.
+	static const bool GoreProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightGoreTest"));
 	static int32 ChainStep=0;
 	static double ChainSince=0.;
 	static TArray<FString> ChainClaims;
 	static int32 ChainServed=0;
-	static const bool Hunt = BackroomHunt || HideProof || Listen || Brace || Injury || Caught || Mind || Duo || CopyDepart || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
+	static const bool Hunt = BackroomHunt || HideProof || GoreProof || Listen || Brace || Injury || Caught || Mind || Duo || CopyDepart || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
 	auto Fail = [&](const FString& Detail) {
 		UE_LOG(LogTemp, Error, TEXT("S47 Midnight FAIL: %s (stage %d, work %d, checkout step %d)"), *Detail, LastStage, WorkStep, ActionStep);
 		Finished = true; FPlatformMisc::RequestExitWithStatus(false, 1);
@@ -1028,6 +1030,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// s47.caliche.WholeShop stocks the other sections, adds stockroom prompts and a timecard field. Every route written before it
 		// keeps the d312 shop of three grocery rows; only its own route turns it on. Set before the shift is built.
 		if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(WholeShopProof ? 1 : 0);
+		// S2 GORE: blood changes the till (cleaning charge), the review and the clerk's view; the routes written before it hold it at 0.
+		if(IConsoleVariable* Blood=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Gore"))) Blood->Set(GoreProof ? 1 : 0);
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
 		if(YardRound && (M->Midnight->Night!=3 || M->Midnight->Seed!=47)) { Fail(TEXT("Refuse round requires night three, seed 47")); return; }
 		if(AisleVisitor && (M->Midnight->Night!=6 || M->Midnight->Seed!=47)) { Fail(TEXT("Door check fixture requires shift six, seed 47")); return; }
@@ -2893,7 +2897,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(S->Prompt().Contains(Bay ? TEXT("Lower the service shutter") : TEXT("Drop the bar")) && M->Player->OnUse) M->Player->OnUse(TEXT("midnight:station"));
 			break;
 		}
-		if (Caught || Injury) { if (!StandAt(M, TEXT("ForecourtWatch"))) { Fail(TEXT("Missing forecourt approach")); return; } break; }
+		if (Caught || Injury || GoreProof) { if (!StandAt(M, TEXT("ForecourtWatch"))) { Fail(TEXT("Missing forecourt approach")); return; } break; } // S2 GORE stands with them
 		if (!Secured)
 		{
 			static int32 SensorStep=0;
@@ -2922,6 +2926,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		if (Brace) { S->Station->ProbeBraceForTest(); return; }
 		if (Injury) { S->Station->ProbeInjuryForTest(); return; }
+		if (GoreProof) { S->Station->ProbeGoreForTest(); return; } // S2 GORE
 		if (Duo)
 		{
 			static bool HasLeaperPicture=false;
@@ -3235,7 +3240,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		for (int32 I = 0; I < 12 && !M->UI->Modal(); ++I)
 		{
 			if (Pests && S->Pests->OccupiesQueue()) break;
-			if ((BackroomHunt || HideProof || Listen || Brace || Injury || Mind || Duo) && S->Stage==Stage::Hunt) break;
+			if ((BackroomHunt || HideProof || GoreProof || Listen || Brace || Injury || Mind || Duo) && S->Stage==Stage::Hunt) break; // S2 GORE: real frames in the hunt
 			S->Step(.10);
 		}
 #endif
