@@ -268,7 +268,8 @@ void FS47MidnightLink::ApplyFloorSnapshot()
 	G->Station->MirrorPower(Powered);
 	const auto Y=S47J::Obj(D.View,TEXT("yardBin"));
 	G->Station->MirrorYardBin({S47J::Int(Y,TEXT("phase")),Y.IsValid(),S47J::Bool(Y,TEXT("taken")),S47J::Bool(Y,TEXT("figure")),S47J::Bool(Y,TEXT("answered")),
-		S47J::Num(Y,TEXT("lid")),S47J::Num(Y,TEXT("yaw")),S47J::Num(Y,TEXT("lift")),{S47J::Num(Y,TEXT("x")),S47J::Num(Y,TEXT("z"))},false,S47J::Bool(Y,TEXT("camOnly"))});
+		S47J::Num(Y,TEXT("lid")),S47J::Num(Y,TEXT("yaw")),S47J::Num(Y,TEXT("lift")),{S47J::Num(Y,TEXT("x")),S47J::Num(Y,TEXT("z"))},false,S47J::Bool(Y,TEXT("camOnly")),
+		FMath::Clamp(S47J::Int(Y,TEXT("pile")),0,1000),S47J::Str(Y,TEXT("pileKinds")).Left(16)}); // BINPILE
 	G->Station->MirrorWashroomDoors(S47J::Int(D.View,TEXT("washroomDoors")));
 	G->Station->MirrorWashFixtures(S47J::Int(D.View,TEXT("waterRunning")));
 	G->Station->MirrorTallClerk(S47J::Bool(D.View,TEXT("tall")), {S47J::Num(D.View,TEXT("tallX")),S47J::Num(D.View,TEXT("tallZ"))},
@@ -577,7 +578,9 @@ FString FS47MidnightLink::Snapshot() const
 		{
 			auto Y=S47J::New(); S47J::Set(Y,TEXT("phase"),Bin.Phase); S47J::Set(Y,TEXT("taken"),Bin.Taken); S47J::Set(Y,TEXT("lid"),Bin.Lid);
 			S47J::Set(Y,TEXT("answered"),Bin.Answered); S47J::Set(Y,TEXT("wallet"),S->Station->TokenBalance()); S47J::Set(Y,TEXT("figure"),Bin.Figure); S47J::Set(Y,TEXT("x"),Bin.At.X); S47J::Set(Y,TEXT("z"),Bin.At.Y);
-			S47J::Set(Y,TEXT("yaw"),Bin.Heading); S47J::Set(Y,TEXT("lift"),Bin.Lift); S47J::Set(Y,TEXT("camOnly"),Bin.CameraOnly); S47J::Set(O,TEXT("yardBin"),Y);
+			S47J::Set(Y,TEXT("yaw"),Bin.Heading); S47J::Set(Y,TEXT("lift"),Bin.Lift); S47J::Set(Y,TEXT("camOnly"),Bin.CameraOnly);
+			if(Bin.Pile>0) { S47J::Set(Y,TEXT("pile"),Bin.Pile); S47J::Set(Y,TEXT("pileKinds"),Bin.PileKinds); } // BINPILE: only with a heap
+			S47J::Set(O,TEXT("yardBin"),Y);
 		}
 		FVector2D OtherClerk; double ClerkYaw=0.; bool HasSlip=false;
 		S47J::Set(O,TEXT("punch"),S->Station->PayrollPunch()); S47J::Set(O,TEXT("pheld"),S->Station->HeldSlipOnBoard());

@@ -260,6 +260,10 @@ public:
 		bool EyesOnly=false;
 		// G-05: watching eyes that only the station watch shows (night 7 on); the co-op partner hides them too.
 		bool CameraOnly=false;
+		// BINPILE (review 8 Dec): the host's heap in the yard bin (count; kinds as the timecard writes them, capped), so the guest's lid is not
+		// propped open over an empty bin. A packet without them reads as an empty bin.
+		int32 Pile=0;
+		FString PileKinds;
 	};
 	FYardBinView YardBinView() const;
 	void MirrorYardBin(const FYardBinView& View);

@@ -26,10 +26,13 @@ class FJsonObject;
 //   the timecard  "binPile" (count and the kinds) next to the other chain fields; a card without it reads as an empty bin
 //   the truck     the county refuse truck empties the bin the morning after every TruckEvery-th night (a closing-sheet line, the
 //                 driver's remark growing with the count); other nights a line says what is in it and when the truck comes
-//   overflow      more than BinHolds left for the morning: OverflowCentsPerBundle a bundle on the closing sheet (at most OverflowMostCents),
-//                 and the G-05 eyes take it as a look (FS47MidnightStation::WatcherSeenTonight): one step nearer next night
-//   locals        with limbs over the rim, a local walking in from the pavement within PassSight slows and looks (PassHoldSeconds),
-//                 the way S2's local stops in the door at blood; the shop review counts it (an apron that needs cleanup, its own comment)
+//   overflow      OverflowCentsPerBundle on the closing sheet for each liner that went over the rim TONIGHT (once; at most
+//                 OverflowMostCents; a carried heap and the truck cost nothing), and on such a night the G-05 eyes take it as a look
+//                 (FS47MidnightStation::WatcherSeenTonight): one step nearer next night
+//   locals        with an arm or shoe over the rim, a local walking in from the pavement within PassSight slows and looks
+//                 (PassHoldSeconds), the way S2's local stops in the door at blood; that visitor's review has its own comment and a Bin
+//                 line (the clean areas are untouched); the line is said once a night
+//   co-op         the guest draws the host's heap from the yard bin view (pile, pileKinds) under the host's lid; no blood there
 //   the knock     on a knock night the occupant has made room among the liners (one line)
 // Hooks are marked "BINPILE": S47MidnightStation.cpp (state, bind, step, lid, review, report, the gore route), S47MidnightGore.h/.cpp
 // (OnBinned, LooseMark), S47MidnightTurn.h/.cpp (Binned), S47MidnightShift.cpp (card, fee, closing note), S47MidnightReview.h/.cpp,
@@ -60,6 +63,10 @@ namespace S47MidnightBinPile
 	inline bool Limbs(int32 Count) { return Count >= LimbsFrom; }
 	inline bool Overflowing(int32 Count) { return Count > BinHolds; }
 	int32 OverflowCents(int32 Count);
+	// Review 8 Dec: charged once, for the liners that went over tonight (a heap carried over costs nothing again; the truck charges nothing).
+	inline int32 TonightCents(int32 Count, int32 ThrownTonight) { return OverflowCents(Count) - OverflowCents(FMath::Max(0, Count - FMath::Max(0, ThrownTonight))); }
+	// Review 8 Dec: the eyes come a step nearer only on a night when something was thrown onto an overflowing heap.
+	inline bool ThrownOver(int32 Count, int32 ThrownTonight) { return Overflowing(Count) && ThrownTonight > 0; }
 	// The truck comes the morning after night Night (every TruckEvery-th night).
 	inline bool TruckMorning(int32 Night) { return Night > 0 && Night % TruckEvery == 0; }
 	// What the card carries into the next night: nothing after a truck morning.
@@ -67,7 +74,8 @@ namespace S47MidnightBinPile
 	// Nights until the truck comes (1: the morning after the next shift), 0 on a truck night.
 	inline int32 NightsToTruck(int32 Night) { return TruckMorning(Night) ? 0 : TruckEvery - FMath::Max(0, Night) % TruckEvery; }
 	FString TruckLine(int32 Count);
-	FString ThrowLine(int32 CountAfter, EKind Kind);
+	// bLimbs: an arm (or shoe) over the rim shows now (a skin has none, review 8 Dec).
+	FString ThrowLine(int32 CountAfter, EKind Kind, bool bLimbs = true);
 
 	// ---------- the timecard ("binPile") ----------
 	struct FCard
@@ -97,6 +105,8 @@ public:
 		FVector2D Centre = FVector2D::ZeroVector;          // the bin's middle, web metres (x, z)
 		FVector2D DoorOutside = FVector2D::ZeroVector, DoorInside = FVector2D::ZeroVector;
 		TFunction<void(const FString&)> Say;
+		// Review 8 Dec: the stack's walk block has just been added (the station moves a copy watcher standing in it to a free lurk spot).
+		TFunction<void()> Blocked;
 	};
 	FS47MidnightBinPile() = default;
 	~FS47MidnightBinPile();
@@ -119,14 +129,22 @@ public:
 
 	// The shift: whether the next visitor is a copy (as S2's), latched when they arrive.
 	void NextVisitor(bool bCopy) { bPendingCopy = bCopy; }
-	void VisitorArrives() { bVisitorCopy = bPendingCopy; bPassDone = false; PassHold = 0.; }
+	void VisitorArrives() { bVisitorCopy = bPendingCopy; bPassDone = false; bVisitorSlowed = false; PassHold = 0.; }
 	// A local walking in from the pavement slows at limbs over the rim. True while held; Yaw turned toward the bin for the middle.
 	bool HoldPast(double Dt, const FVector2D& At, bool bEntering, double& Yaw);
 	int32 SeenByLocals() const { return bLive ? Seen : 0; }
+	// Review 8 Dec: THIS visitor (a local) slowed at the limbs on the way in; the review reads it per visit.
+	bool VisitorSlowed() const { return bLive && bVisitorSlowed; }
+	// Review 8 Dec: the leaned stack (and its walk block) is there; the knock-night occupant climbs out the other end.
+	bool HasStack() const { return bLive && DrawnOut > 0; }
+	static const TCHAR* BlockId();
+	// Co-op (review 8 Dec): the guest draws the host's heap from the yard bin view (count and kinds); no blood, truck or fee there.
+	void Mirror(FContext In, int32 Count, const FString& Kinds);
+	FString KindsText() const;
 
 	// Closing: the fee, whether it draws the eyes, the line, and what the card carries.
-	int32 FeeCents() const { return bLive ? S47MidnightBinPile::OverflowCents(Card.Count) : 0; }
-	bool DrawsWatcher() const { return bLive && S47MidnightBinPile::Overflowing(Card.Count); }
+	int32 FeeCents() const { return bLive && !bMirror ? S47MidnightBinPile::TonightCents(Card.Count, Thrown) : 0; }
+	bool DrawsWatcher() const { return bLive && !bMirror && S47MidnightBinPile::ThrownOver(Card.Count, Thrown); }
 	FString ReportLine() const;
 	S47MidnightBinPile::FCard SignedCard() const { return bLive ? S47MidnightBinPile::Morning(Night, Card) : S47MidnightBinPile::Signed(); }
 
@@ -159,8 +177,8 @@ private:
 	TArray<TWeakObjectPtr<USceneComponent>> MarksMade;
 	TWeakObjectPtr<UNiagaraComponent> Flies, Drip;
 	int32 DrawnIn = 0, DrawnOut = 0, DrawnLimbs = 0;
-	bool bPendingCopy = false, bVisitorCopy = false, bPassDone = false;
-	double PassHold = 0.;
+	bool bPendingCopy = false, bVisitorCopy = false, bPassDone = false, bVisitorSlowed = false, bSaidPass = false, bMirror = false;
+	double PassHold = 0., Quiet = 0.;
 	void Draw();
 	void Clear();
 	void SetBlock(bool bOn);

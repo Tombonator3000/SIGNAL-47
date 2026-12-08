@@ -542,6 +542,7 @@ struct FS47MidnightStation::FState
 	TWeakObjectPtr<UStaticMeshComponent> YardLid, YardCoin;
 	TWeakObjectPtr<UStaticMeshComponent> YardLiftLid; // MODEL-LIFT F: the modelled lid on its hinge (S47CalicheLift), beside the cube lid
 	double YardGround=0., LidAngle=0., BinKnock=0., BinClimb=0.;
+	double ClimbSide=-1.; // BINPILE (review 8 Dec): -1 out over the west end as ever, +1 over the east end when the leaned stack is there
 	bool SawBinVisitor=false, SpokeAtBin=false, FoundBinToken=false;
 	// G-05 (s47.caliche.WatcherNights): the step carried on the timecard, whether the clerk looked at the eyes tonight,
 	// and whether tonight they only show on the station watch.
@@ -788,7 +789,7 @@ struct FS47MidnightStation::FState
 		if(!HasBinFigure()) return;
 		const bool Inside=BinVisit==EBin::Open;
 		BinVisit=EBin::Left;
-		if(Inside) BinClimb=.55;
+		if(Inside) { BinClimb=.55; ClimbSide=BinPile.HasStack() ? 1. : -1.; } // BINPILE: never into the stack
 		else BinVisitor.Remove();
 	}
 	void PlayBinAnswer() const
@@ -822,6 +823,7 @@ struct FS47MidnightStation::FState
 		}
 		return Feedback;
 	}
+	static constexpr double RattleLidMost=10.; // BINPILE (review 8 Dec): the knocking lid shows nothing inside before it is lifted
 	void StepBin(double Dt)
 	{
 		if(!YardLid.IsValid()) return;
@@ -833,7 +835,7 @@ struct FS47MidnightStation::FState
 				if(M->Audio) M->Audio->Sfx(TEXT("metalTap"),FS47Sound{.Gain=.53f,.Rate=.82f,.At=AtBin(0,.95,0)});
 				BinKnock=8.;
 			}
-			PoseYardLid(BinPile.LidRest()+(BinKnock>7.55 ? 7.*FMath::Abs(FMath::Sin((8.-BinKnock)*23.)) : 0.)); // BINPILE: knocks on the propped lid
+			PoseYardLid(FMath::Min(BinPile.LidRest(),RattleLidMost)+(BinKnock>7.55 ? 7.*FMath::Abs(FMath::Sin((8.-BinKnock)*23.)) : 0.)); // BINPILE: knocks on the propped lid, never open enough to see in
 		}
 		const bool bVisitLid=BinVisit==EBin::Open || (BinVisit==EBin::Left && SawBinVisitor && (FS47MidnightStation::BinKnockNight(RosterNight,CalicheEchoNights())
 			|| FS47MidnightStation::ReturnNight(RosterNight,FS47MidnightStation::ContractEndingOn())));
@@ -850,9 +852,17 @@ struct FS47MidnightStation::FState
 			{
 				BinClimb=FMath::Max(0.,BinClimb-Dt);
 				const double T=1.-BinClimb/.55;
-				BinVisitor.At=XZ(AtBin(-.30,0,-.42-1.04*T)); BinVisitor.Lift=.82*FMath::Sin(T*UE_PI);
+				BinVisitor.At=XZ(AtBin(-.30,0,ClimbSide*(.42+1.04*T))); BinVisitor.Lift=.82*FMath::Sin(T*UE_PI); // BINPILE: ClimbSide
 				BinVisitor.Draw(M->Player,true);
-				if(BinClimb<=0.) BinEscape=Path(BinVisitor.At,XZ(AtBin(.98,0,-5.05)));
+				if(BinClimb<=0.)
+				{
+					BinEscape=Path(BinVisitor.At,XZ(AtBin(.98,0,-5.05)));
+					// BINPILE (review 8 Dec): the stack's walk block must never strand the occupant in plain view; the way out without it
+					if(BinEscape.IsEmpty() && BinPile.HasStack())
+						BinEscape=FS47ThreatNavigation::FindPath(BinVisitor.At,XZ(AtBin(.98,0,-5.05)),HuntSeeds(),
+							Blocks().FilterByPredicate([](const FS47Rect& R) { return R.Id!=FS47MidnightBinPile::BlockId(); }),.14,
+							[](const FVector2D&,const FVector2D&){return true;});
+				}
 				return;
 			}
 			if(!BinEscape.IsEmpty()) Move(BinVisitor,BinEscape,2.8,Dt);
@@ -1179,14 +1189,36 @@ struct FS47MidnightStation::FState
 		C.Say=[this](const FString& Said) { Say(Said); };
 		Odd.Bind(MoveTemp(C));
 	}
+	// BINPILE (review 8 Dec): a copy watcher standing where the leaned stack's walk block now is steps to a free lurk spot (FreeLurkSpot
+	// sees the block, so it is never chosen again), as ClearOfCars moves a figure out of a parked car's block.
+	void ClearLurkersFromPile()
+	{
+		for(int32 I=0;I<CopyWatchers.Num();++I)
+		{
+			FFigure& Watcher=CopyWatchers[I];
+			const bool bInside=M && M->Web && M->Web->Colliders().ContainsByPredicate([&Watcher](const FS47Rect& R) {
+				return R.Id==FS47MidnightBinPile::BlockId() && Watcher.At.X>R.MinX-.22 && Watcher.At.X<R.MaxX+.22 && Watcher.At.Y>R.MinZ-.22 && Watcher.At.Y<R.MaxZ+.22; });
+			if(!bInside) continue;
+			const FVector2D Was=Watcher.At;
+			Watcher.At=FVector2D(1e9,1e9); // (not holding its own spot while one is chosen)
+			Watcher.At=FreeLurkSpot();
+			Watcher.Draw(M->Player,false);
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: bin pile moved copy watcher %d from %.2f,%.2f to %.2f,%.2f"),I,Was.X,Was.Y,Watcher.At.X,Watcher.At.Y);
+		}
+	}
 	// BINPILE (S47MidnightBinPile, s47.caliche.BinPile): at clock-in, after the yard bin; S2's thrown bodies go to it (S1's skin: BindTurn).
-	void BindBinPile(int32 Night)
+	FS47MidnightBinPile::FContext BinPileContext()
 	{
 		FS47MidnightBinPile::FContext C;
 		C.M=M; C.Gore=&Gore; C.Centre=YardCentre(); C.DoorOutside=DoorOutside; C.DoorInside=DoorInside;
 		C.AtBin=[this](double X,double Y,double Z) { return AtBin(X,Y,Z); };
 		C.Say=[this](const FString& Said) { Say(Said); };
-		BinPile.Begin(MoveTemp(C),Night,S47MidnightBinPile::Signed());
+		C.Blocked=[this] { ClearLurkersFromPile(); };
+		return C;
+	}
+	void BindBinPile(int32 Night)
+	{
+		BinPile.Begin(BinPileContext(),Night,S47MidnightBinPile::Signed());
 		Gore.OnBinned=[this](bool bCopy) { return BinPile.Add(bCopy ? FS47MidnightBinPile::EKind::Copy : FS47MidnightBinPile::EKind::Local); };
 	}
 	FS47MidnightFocus Focus;
@@ -5213,12 +5245,12 @@ FS47MidnightStation::FYardBinView FS47MidnightStation::YardBinView() const
 {
 	const auto& S=*State;
 	return {int32(S.BinVisit),S.YardLid.IsValid(),S.FoundBinToken,S.HasBinFigure(),S.SpokeAtBin,S.LidAngle,S.BinVisitor.Yaw,S.BinVisitor.Lift,S.BinVisitor.At,S.BinVisitor.DistantEyes[0].IsValid() && S.BinVisitor.DistantEyes[1].IsValid(),
-		S.BinVisit==FState::EBin::Watching && S.bWatcherCameraOnly};
+		S.BinVisit==FState::EBin::Watching && S.bWatcherCameraOnly,S.BinPile.Count(),S.BinPile.KindsText()}; // BINPILE: the heap for the co-op guest
 }
 void FS47MidnightStation::MirrorYardBin(const FYardBinView& View)
 {
 	auto& S=*State;
-	if(!View.Present) { if(S.YardLid.IsValid()) S.ClearYardBin(); return; }
+	if(!View.Present) { if(S.YardLid.IsValid()) S.ClearYardBin(); S.BinPile.End(); return; } // BINPILE
 	const bool Known=S.YardLid.IsValid();
 	const auto Last=S.BinVisit;
 	const bool WasTaken=S.FoundBinToken;
@@ -5226,6 +5258,7 @@ void FS47MidnightStation::MirrorYardBin(const FYardBinView& View)
 	S.SpokeAtBin=View.Answered;
 	S.InstallYardBin();
 	S.BinVisit=static_cast<FState::EBin>(FMath::Clamp(View.Phase,0,4)); S.PoseYardLid(View.Lid); S.FoundBinToken=View.Taken;
+	S.BinPile.Mirror(S.BinPileContext(),View.Pile,View.PileKinds); // BINPILE (review 8 Dec): the host's heap under the host's lid
 	if(Known && S.M->Audio)
 	{
 		if(Last==FState::EBin::Rattling && S.BinVisit==FState::EBin::Open) S.M->Audio->Play(TEXT("door_metal"),.42f,S47Three::ToUE(S.AtBin(0,.96,0)),.76f);
@@ -6259,8 +6292,8 @@ FS47MidnightReview FS47MidnightStation::ReviewShop(const FString& CustomerSign) 
 	Result.bCounterClear=State->WipedThrough==State->Incidents && State->DisposedIncidents==State->Incidents;
 	// S2 GORE: blood left in the shop (or a body on the tile) is the counter needing cleanup, in the customer's own words
 	if(State->Gore.ClustersLeft()>0 || State->Gore.BodiesLeft()>0) { Result.bCounterClear=false; Result.bBlood=FS47MidnightGore::On(); }
-	// BINPILE: a local who slowed at the limbs over the rim of the yard bin saw blood on the way in: the apron needs cleanup, in their words
-	if(State->BinPile.SeenByLocals()>0) { Result.bApronClean=false; Result.bBinSeen=true; }
+	// BINPILE (review 8 Dec): this visitor, a local, slowed at what hangs over the yard bin's rim on the way in: their comment and the Bin label
+	Result.bBinSeen=State->BinPile.VisitorSlowed();
 	Result.Sign=CustomerSign;
 	return Result;
 }
@@ -8458,7 +8491,7 @@ void FS47MidnightStation::ProbeGoreForTest()
 			FString Line;
 			const int32 Result=S.BinPile.ProbeForTest(Hands,Line);
 			if(Result<0) { Fail(TEXT("bin pile: ")+Line); return; }
-			if(Result==0) { if(Now-Since>60.) Fail(TEXT("bin pile: timed out")); return; }
+			if(Result==0) return; // (the phase's 40 s above)
 			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight bin pile PASS: %s"),*Line);
 			Phase=EProbe::Done; FPlatformMisc::RequestExitWithStatus(false,0);
 			break;

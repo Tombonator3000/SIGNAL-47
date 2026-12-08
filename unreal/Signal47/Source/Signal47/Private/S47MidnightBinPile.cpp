@@ -1,6 +1,9 @@
 #include "S47MidnightBinPile.h"
 #include "S47MidnightGore.h"
 #include "S47FxPass.h"
+#include "S47Flow.h"
+#include "S47Props.h"
+#include "S47Soundscape.h"
 #include "S47Json.h"
 #include "S47Main.h"
 #include "S47Moths.h"
@@ -99,7 +102,7 @@ FString S47MidnightBinPile::TruckLine(int32 Count)
 	return FString::Printf(TEXT("County refuse truck at six: %d liners taken, the loose ones from the ground too. The driver put on a second pair of gloves and said nothing."), N);
 }
 
-FString S47MidnightBinPile::ThrowLine(int32 CountAfter, EKind Kind)
+FString S47MidnightBinPile::ThrowLine(int32 CountAfter, EKind Kind, bool bLimbs)
 {
 	if (Kind == EKind::Skin)
 	{
@@ -109,8 +112,8 @@ FString S47MidnightBinPile::ThrowLine(int32 CountAfter, EKind Kind)
 	}
 	if (CountAfter <= 1) return TEXT("It goes into the refuse container. The lid does not quite shut.");
 	if (CountAfter == 2) return TEXT("In with the other one. The lid stands open a hand's width.");
-	if (CountAfter == LimbsFrom) return TEXT("In it goes. An arm stays out over the rim. It stays there.");
-	if (CountAfter == BinHolds) return TEXT("The container is full. The lid rests on a shoe.");
+	if (CountAfter == LimbsFrom) return bLimbs ? TEXT("In it goes. An arm stays out over the rim. It stays there.") : TEXT("In it goes. The lid rides up on it.");
+	if (CountAfter == BinHolds) return bLimbs ? TEXT("The container is full. The lid rests on a shoe.") : TEXT("The container is full. The lid rests on the heap.");
 	if (CountAfter == BinHolds + 1) return TEXT("It will not go in. You lean it against the side of the container.");
 	return TEXT("It will not go in. You lean it against the others by the container.");
 }
@@ -169,6 +172,10 @@ void S47MidnightBinPile::SelfTest(TFunctionRef<void(bool, const FString&)> Check
 	Check(OverflowCents(0) == 0 && OverflowCents(BinHolds) == 0 && OverflowCents(BinHolds + 1) == OverflowCentsPerBundle
 		&& OverflowCents(BinHolds + 3) == 3 * OverflowCentsPerBundle && OverflowCents(1000) == OverflowMostCents,
 		TEXT("Caliche bin pile: the overflow charge is per liner outside the bin and capped"));
+	Check(TonightCents(BinHolds + 1, 1) == OverflowCentsPerBundle && TonightCents(BinHolds + 3, 0) == 0 && TonightCents(BinHolds + 3, 1) == OverflowCentsPerBundle
+		&& TonightCents(BinHolds + 2, 5) == 2 * OverflowCentsPerBundle && TonightCents(BinHolds, 4) == 0 && TonightCents(1000, 1000) == OverflowMostCents
+		&& !ThrownOver(BinHolds + 3, 0) && ThrownOver(BinHolds + 1, 1) && !ThrownOver(BinHolds, 4),
+		TEXT("Caliche bin pile (review 8 Dec): the overflow is charged once, for the liners that went over tonight; a carried heap costs nothing and draws no eyes"));
 	Check(!TruckMorning(0) && !TruckMorning(1) && !TruckMorning(2) && TruckMorning(3) && !TruckMorning(4) && TruckMorning(6) && TruckMorning(12)
 		&& AfterMorning(2, 5) == 5 && AfterMorning(3, 5) == 0 && NightsToTruck(1) == 2 && NightsToTruck(2) == 1 && NightsToTruck(3) == 0,
 		TEXT("Caliche bin pile: the county truck empties the bin the morning after every third night, the heap carries over otherwise"));
@@ -193,7 +200,7 @@ void S47MidnightBinPile::SelfTest(TFunctionRef<void(bool, const FString&)> Check
 	const TCHAR* Banned[] = { TEXT("dale"), TEXT("grey"), TEXT("jeep"), TEXT("ford"), TEXT("colour"), TEXT("silhouette"), TEXT("alien"), TEXT("ufo"),
 		TEXT("saucer"), TEXT("abduct"), TEXT("cable"), TEXT("thermos"), TEXT("47") };
 	for (int32 N = 1; N <= 60; ++N)
-		for (const FString& Line : { TruckLine(N), ThrowLine(N, EKind::Local), ThrowLine(N, EKind::Skin) })
+		for (const FString& Line : { TruckLine(N), ThrowLine(N, EKind::Local), ThrowLine(N, EKind::Local, false), ThrowLine(N, EKind::Skin) })
 			for (const TCHAR* Word : Banned) bWords &= !Line.IsEmpty() && !Line.Contains(Word, ESearchCase::IgnoreCase);
 	Check(bWords, TEXT("Caliche bin pile: every truck and throw line is said, short, without the banned words or the digits"));
 }
@@ -211,7 +218,7 @@ void FS47MidnightBinPile::Begin(FContext In, int32 InNight, const S47MidnightBin
 	if (!S47MidnightBinPile::On() || !In.M || !In.M->Web || !In.AtBin) return;
 	Ctx = MoveTemp(In);
 	bLive = true;
-	Night = InNight; Thrown = 0; Seen = 0;
+	Night = InNight; Thrown = 0; Seen = 0; bSaidPass = bVisitorSlowed = bMirror = false; Quiet = 0.;
 	Card = Carried;
 	Card.Count = FMath::Max(0, Card.Count);
 	if (Card.Kinds.Num() > S47MidnightBinPile::KeepKinds) Card.Kinds.SetNum(S47MidnightBinPile::KeepKinds);
@@ -237,7 +244,7 @@ void FS47MidnightBinPile::End()
 	if (Drip.IsValid()) Drip->DestroyComponent();
 	Flies.Reset(); Drip.Reset();
 	if (bLive) SetBlock(false);
-	bLive = false; Card = S47MidnightBinPile::FCard(); Thrown = Seen = 0; PassHold = 0.; bPassDone = bVisitorCopy = bPendingCopy = false;
+	bLive = false; Card = S47MidnightBinPile::FCard(); Thrown = Seen = 0; PassHold = 0.; bPassDone = bVisitorCopy = bPendingCopy = bVisitorSlowed = bSaidPass = bMirror = false;
 }
 
 void FS47MidnightBinPile::SetBlock(bool bOn)
@@ -251,7 +258,33 @@ void FS47MidnightBinPile::SetBlock(bool bOn)
 	FS47Rect R; R.Id = SBP::BlockId;
 	R.MinX = Ctx.Centre.X + SBP::BlockMinZ; R.MaxX = Ctx.Centre.X + SBP::BlockMaxZ;
 	R.MinZ = Ctx.Centre.Y - SBP::BlockMaxX; R.MaxZ = Ctx.Centre.Y - SBP::BlockMinX;
+	const bool bNew = !Road.ContainsByPredicate([](const FS47Rect& Old) { return Old.Id == SBP::BlockId; });
 	Road.Add(R);
+	if (bNew && Ctx.Blocked) Ctx.Blocked(); // review 8 Dec: a copy watcher standing there steps to a free lurk spot
+}
+
+const TCHAR* FS47MidnightBinPile::BlockId() { return SBP::BlockId; }
+
+FString FS47MidnightBinPile::KindsText() const
+{
+	FString Kinds;
+	for (int32 I = 0; I < Card.Kinds.Num() && I < S47MidnightBinPile::KeepKinds; ++I) Kinds.AppendChar(SBP::KindChar(Card.Kinds[I]));
+	return Kinds;
+}
+
+void FS47MidnightBinPile::Mirror(FContext In, int32 InCount, const FString& Kinds)
+{
+	// Co-op guest: the host's heap as it is now; drawn only when it changes. No blood (the guest's S2 is not live), no truck, no fee.
+	const int32 Count = FMath::Clamp(InCount, 0, 1000);
+	if (!S47MidnightBinPile::On()) return;
+	if (bLive && bMirror && Card.Count == Count && KindsText() == Kinds.Left(S47MidnightBinPile::KeepKinds)) return;
+	S47MidnightBinPile::FCard Seen1;
+	Seen1.Count = Count;
+	for (const TCHAR C : Kinds.Left(S47MidnightBinPile::KeepKinds))
+		if (Seen1.Kinds.Num() < FMath::Min(Count, S47MidnightBinPile::KeepKinds)) Seen1.Kinds.Add(C == TEXT('C') ? EKind::Copy : C == TEXT('S') ? EKind::Skin : EKind::Local);
+	if (!bLive || !bMirror) { In.Gore = nullptr; Begin(MoveTemp(In), 0, Seen1); bMirror = bLive; return; }
+	Card = MoveTemp(Seen1);
+	Draw();
 }
 
 #if !UE_BUILD_SHIPPING
@@ -347,26 +380,35 @@ void FS47MidnightBinPile::Draw()
 			Put(SBP::HairS, FTransform(Q, Tip + Q.GetAxisZ() * 3., FVector(.15, .14, .08)));
 	}
 	// Limbs over the front rim from the third: an arm from the third bundle (its hand's colour is that bundle's), a shoe from the fourth.
-	if (S47MidnightBinPile::Limbs(Count))
+	// Review 8 Dec: a skin has no arm or shoe; the next body bundle in the bin gives them, and none shows while only skins are there.
+	auto BodyFrom = [&](int32 First, int32 Last, int32 Skip)
 	{
-		const bool bCopyArm = KindOf(2) == EKind::Copy;
+		for (int32 I = First; I < Last; ++I) if (I != Skip && KindOf(I) != EKind::Skin) return I;
+		return int32(INDEX_NONE);
+	};
+	const int32 ArmFrom = S47MidnightBinPile::Limbs(Count) ? BodyFrom(S47MidnightBinPile::LimbsFrom - 1, InBin, INDEX_NONE) : INDEX_NONE;
+	if (ArmFrom != INDEX_NONE)
+	{
+		const bool bCopyArm = KindOf(ArmFrom) == EKind::Copy;
 		const int32 Arm = bCopyArm ? SBP::ArmC : SBP::ArmL, Hand = bCopyArm ? SBP::HandC : SBP::HandL;
 		const FVector Shoulder(.15, .82, -.33), Elbow(.52, .97, -.32), Wrist(.61, .62, -.30);
 		Rod(Arm, Shoulder, Elbow, 8.);
 		Rod(Arm, Elbow, Wrist, 7.);
 		Put(Hand, FTransform(FRotationMatrix::MakeFromZ(Up).Rotator(), Ue(Wrist.X + .01, Wrist.Y - .07, Wrist.Z), FVector(.06, .11, .13)));
 		++DrawnLimbs;
-		if (Count >= S47MidnightBinPile::ShoeFrom)
+		const int32 ShoeFrom = Count >= S47MidnightBinPile::ShoeFrom ? BodyFrom(S47MidnightBinPile::ShoeFrom - 1, InBin, ArmFrom) : INDEX_NONE;
+		if (ShoeFrom != INDEX_NONE)
 		{
 			const FVector Knee(.20, .90, .38), Ankle(.55, .97, .40);
-			Rod(KindOf(3) == EKind::Copy ? SBP::ArmC : SBP::ArmL, Knee, Ankle, 9.);
+			Rod(KindOf(ShoeFrom) == EKind::Copy ? SBP::ArmC : SBP::ArmL, Knee, Ankle, 9.);
 			Put(SBP::ShoeS, FTransform(FRotationMatrix::MakeFromXZ(Along, Up).Rotator() + FRotator(-25, 0, 0), Ue(.62, .93, .40), FVector(.11, .28, .11)));
 			++DrawnLimbs;
 		}
 		// the heap beside the bin: a leg out of it on the ground toward the forecourt from the second leaned bundle
-		if (Beside >= 2)
+		const int32 LegFrom = Beside >= 2 ? BodyFrom(InBin, InBin + Beside, INDEX_NONE) : INDEX_NONE;
+		if (LegFrom != INDEX_NONE)
 		{
-			Rod(KindOf(InBin + 1) == EKind::Copy ? SBP::ArmC : SBP::ArmL, FVector(.30, .15, -1.12), FVector(.72, .08, -1.05), 9.);
+			Rod(KindOf(LegFrom) == EKind::Copy ? SBP::ArmC : SBP::ArmL, FVector(.30, .15, -1.12), FVector(.72, .08, -1.05), 9.);
 			Put(SBP::ShoeS, FTransform(FRotationMatrix::MakeFromXZ(Across, Up).Rotator(), Ue(.80, .07, -1.04), FVector(.28, .11, .11)));
 			++DrawnLimbs;
 		}
@@ -411,11 +453,11 @@ void FS47MidnightBinPile::Draw()
 		if (Count <= 0 && C->IsActive()) C->DeactivateImmediate();
 	}
 	// S2's drip off the front rim under the arm from the third, down to the ground.
-	if (S47MidnightBinPile::Limbs(Count) && !Drip.IsValid() && S47FxPass::Has(SBP::DripPath))
+	if (DrawnLimbs > 0 && !Drip.IsValid() && S47FxPass::Has(SBP::DripPath))
 		Drip = S47FxPass::Make(W, W->GetRootComponent(), SBP::DripPath, TEXT("S47BinPileDrip"));
 	if (UNiagaraComponent* C = Drip.Get())
 	{
-		if (S47MidnightBinPile::Limbs(Count))
+		if (DrawnLimbs > 0)
 		{
 			C->SetWorldLocation(Ue(.62, .55, -.30));
 			C->SetVariableFloat(TEXT("User.Rate"), float(FMath::Min(S47MidnightBinPile::DripRateFirst + S47MidnightBinPile::DripRatePerBundle * (Count - S47MidnightBinPile::LimbsFrom), S47MidnightBinPile::DripRateMost)));
@@ -433,7 +475,7 @@ bool FS47MidnightBinPile::Add(EKind Kind)
 	++Card.Count; ++Thrown;
 	if (Card.Kinds.Num() < S47MidnightBinPile::KeepKinds) Card.Kinds.Add(Kind);
 	Draw();
-	if (Ctx.Say) Ctx.Say(S47MidnightBinPile::ThrowLine(Card.Count, Kind));
+	if (Ctx.Say) Ctx.Say(S47MidnightBinPile::ThrowLine(Card.Count, Kind, DrawnLimbs > 0));
 	UE_LOG(LogS47MidnightBinPile, Display, TEXT("S47 Midnight: bin pile %s in, %d now (in %d, beside %d, limbs %d), lid %.0f, tonight %d"),
 		Kind == EKind::Skin ? TEXT("skin") : Kind == EKind::Copy ? TEXT("copy") : TEXT("local"), Card.Count, DrawnIn, DrawnOut, DrawnLimbs, LidRest(), Thrown);
 	return true;
@@ -444,18 +486,24 @@ void FS47MidnightBinPile::Step(double Dt)
 	if (!bLive || Card.Count <= 0) return;
 	if (UNiagaraComponent* C = Flies.Get())
 	{
+		// Review 8 Dec: the canopy swarm's rule (FS47StationInsects::Step): the tubes' light, the hush (eased as there), the Low tier
 		FS47StationInsects::FIn In;
 		const S47Weather::FLive& Live = S47Weather::Live();
 		if (Live.bOn) { In.Wind = Live.Wind; In.Rain = Live.Rain; In.Dust = Live.Dust; }
+		const bool bHush = Ctx.M && Ctx.M->Soundscape && Ctx.M->Soundscape->Hushed();
+		if (FMath::IsFinite(Dt) && Dt > 0) Quiet = bHush ? FMath::Min(1., Quiet + Dt / 1.5) : FMath::Max(0., Quiet - Dt / 10.);
+		In.Quiet = Quiet;
+		In.Lit = FMath::Max(0.f, AS47Props::LitLevel(TEXT("gasCanopyTubes")));
+		In.bLow = Ctx.M && Ctx.M->Flow && (Ctx.M->Flow->Quality == TEXT("low") || Ctx.M->Flow->Graphics.Effects == 0);
 		S47Moths::Drive(C, In, FMath::Min(S47MidnightBinPile::FlyPerBundle * Card.Count, S47MidnightBinPile::FlyShareMost));
-		C->SetVariableLinearColor(TEXT("User.Tint"), SBP::FlyTint); // flies, not moths: dark
+		C->SetVariableLinearColor(TEXT("User.Tint"), SBP::FlyTint * float(FMath::Clamp(In.Lit, 0., 1.))); // flies, not moths: dark
 		if (!C->IsActive()) C->Activate(true);
 	}
 }
 
 bool FS47MidnightBinPile::HoldPast(double Dt, const FVector2D& At, bool bEntering, double& Yaw)
 {
-	if (!bLive || !S47MidnightBinPile::Limbs(Card.Count)) { PassHold = 0.; return false; }
+	if (!bLive || DrawnLimbs <= 0) { PassHold = 0.; return false; }
 	if (PassHold > 0.)
 	{
 		PassHold -= Dt;
@@ -469,8 +517,10 @@ bool FS47MidnightBinPile::HoldPast(double Dt, const FVector2D& At, bool bEnterin
 	if (bVisitorCopy || bPassDone || !bEntering) return false;
 	if (FVector2D::Distance(At, Ctx.DoorOutside) >= FVector2D::Distance(At, Ctx.DoorInside)) return false; // already in
 	if (FVector2D::Distance(At, Ctx.Centre) > S47MidnightBinPile::PassSight) return false;
-	PassHold = S47MidnightBinPile::PassHoldSeconds; ++Seen;
-	if (Ctx.Say) Ctx.Say(TEXT("The customer slows by the refuse container, looks at the arm over the rim, and comes in anyway."));
+	PassHold = S47MidnightBinPile::PassHoldSeconds; ++Seen; bVisitorSlowed = true;
+	// review 8 Dec: said once a night
+	if (Ctx.Say && !bSaidPass) Ctx.Say(TEXT("The customer slows by the refuse container, looks at what hangs over the rim, and comes in anyway."));
+	bSaidPass = true;
 	UE_LOG(LogS47MidnightBinPile, Display, TEXT("S47 Midnight: bin pile local slows at the limbs over the rim at %.2f,%.2f, %.1f m from the bin, seen %d"),
 		At.X, At.Y, FVector2D::Distance(At, Ctx.Centre), Seen);
 	return true;
@@ -478,7 +528,7 @@ bool FS47MidnightBinPile::HoldPast(double Dt, const FVector2D& At, bool bEnterin
 
 FString FS47MidnightBinPile::ReportLine() const
 {
-	if (!bLive || (Card.Count <= 0 && Thrown <= 0)) return {};
+	if (!bLive || bMirror || (Card.Count <= 0 && Thrown <= 0)) return {};
 	FString Line;
 	if (S47MidnightBinPile::TruckMorning(Night)) Line = S47MidnightBinPile::TruckLine(Card.Count);
 	else
@@ -563,8 +613,8 @@ int32 FS47MidnightBinPile::ProbeForTest(const FProbe& P, FString& Line)
 		{ Line = FString::Printf(TEXT("the card did not carry the heap: night %d, %d of %d"), Night, Carried.Count, Card.Count); return -1; }
 		const FContext Keep = Ctx;
 		Begin(Keep, 2, Carried);
-		if (Count() != 5 || DrawnIn != BinHolds || DrawnOut != 1 || !BlockForTest() || LidRest() != LidMost || Tonight.IsEmpty())
-		{ Line = FString::Printf(TEXT("night 2 did not show the carried heap: %d, in %d, beside %d, block %d"), Count(), DrawnIn, DrawnOut, BlockForTest()); return -1; }
+		if (Count() != 5 || DrawnIn != BinHolds || DrawnOut != 1 || !BlockForTest() || LidRest() != LidMost || Tonight.IsEmpty() || FeeCents() != 0 || DrawsWatcher())
+		{ Line = FString::Printf(TEXT("night 2 did not show the carried heap (or charged it again): %d, in %d, beside %d, block %d, fee %d, eyes %d"), Count(), DrawnIn, DrawnOut, BlockForTest(), FeeCents(), DrawsWatcher()); return -1; }
 		// night 3 closes on a truck morning: the line, the empty card and an empty bin on night 4
 		Begin(Keep, 3, SignedCard());
 		const FString Truck = ReportLine();
