@@ -320,6 +320,27 @@ public:
 	int32 UvBonusCents() const;
 	FString UvReport() const;
 	bool VisitorFaceInFocus() const;
+	// D330: Desk radio (1420 Night Line / Roswell / Numbers / Off), physical copy UV shimmer, extra doppelganger tells, and shop upgrades.
+	static bool DeskRadioOn();
+	static bool UpgradesOn();
+	void SetPatronIsCopy(bool bCopy);
+	void SetShopUpgrades(int32 Mask);
+	int32 ShopUpgrades() const;
+	int32 MaxRounds() const;
+	static int32 UpgradeCostCents(int32 Bit);
+	static const TCHAR* UpgradeLabel(int32 Bit);
+	static int32 BraceBlowLimit(bool bReinforced);
+	static FString NextRadioStation(const FString& Current, bool bCurrentlyOn, bool& bNextOn);
+	static bool RadioDuckedForState(bool bTalking, bool bCircuitOut);
+	static double ComputeUvNoteReveal(bool bUvLit, double DistCm, double Dot, bool bHighBulb);
+#if !UE_BUILD_SHIPPING
+	int32 UvBonusForTest() const { return UvBonusCents(); }
+	FString RadioStationForTest() const;
+	bool RadioLitForTest() const;
+	bool CycleRadioForTest();
+	bool InspectUvClueForTest(int32 Index);
+	bool PatronUvSheenActiveForTest() const;
+#endif
 	void OddWalkout(bool bLeft);
 	int32 OddCleanupCents() const;
 	S47MidnightOdd::FCard OddSigned() const;

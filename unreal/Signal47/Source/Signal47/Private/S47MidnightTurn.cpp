@@ -758,8 +758,9 @@ void FS47MidnightTurn::MakeShell()
 		// Folded from the twisted pose it was in: knees down, the trunk over them; flattened and dark, the glints in its eyes gone.
 		if (C)
 		{
-			TArray<FTransform> Base = C->BoneSpaceTransforms;
-			S47MidnightTurn::TwistPose(Local.Rig->Parents, Local.Rig->Names, Base, .55, Now);
+			// D330: start from neutral Rest transforms so TwistPose does not compound onto already-stretched upper limbs into contorted shapes.
+			TArray<FTransform> Base = Local.Rig->Rest;
+			S47MidnightTurn::TwistPose(Local.Rig->Parents, Local.Rig->Names, Base, .22, Now);
 			if (!Local.Rig->Crumple(Base, 1., 1.15)) { C->BoneSpaceTransforms = Base; C->MarkRefreshTransformDirty(); C->RefreshBoneTransforms(); }
 			S47MidnightTurnLocal::Tint(C, S47MidnightTurnLocal::SkinDark);
 		}

@@ -209,6 +209,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	// PLAY-1208 (s47.caliche.IslandWalk), night 1 seed 47: the clerk walks over the pump island between the pumps, a pump still
 	// blocks, and stopping the night gives the town its island block back.
 	static const bool IslandProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightIslandTest"));
+	static const bool D330Proof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightD330Test"));
 	static int32 ChainStep=0;
 	static double ChainSince=0.;
 	static TArray<FString> ChainClaims;
@@ -364,6 +365,52 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			AdvanceRoom();
 		}
 		return;
+	}
+	if(Entered && D330Proof)
+	{
+		auto S=M->Midnight;
+		if(!S || !S->Station || !M->Player) { Fail(TEXT("D330 proof requires the station and player")); return; }
+		if(S->Stage==Stage::Timecard) { FS47CaseFieldTest::ClickVisibleButton(M,TEXT("Clock in")); return; }
+		static int32 Phase=0;
+		static int32 BeforeCash=0;
+		if(Phase==0)
+		{
+			if(!S->Station->DeskRadioOn() || !S->Station->UpgradesOn()) { Fail(TEXT("D330 CVars must be active")); return; }
+			if(!S->Station->RadioLitForTest() || S->Station->RadioStationForTest()!=TEXT("caliche"))
+			{ Fail(FString::Printf(TEXT("Desk radio did not start on 1420 AM caliche (on=%d st=%s)"),S->Station->RadioLitForTest(),*S->Station->RadioStationForTest())); return; }
+			if(!StandAt(M,TEXT("DeskRadio"))) { Fail(TEXT("Missing DeskRadio anchor")); return; }
+			Phase=1; LastProgress=Now; return;
+		}
+		if(Phase==1)
+		{
+			if(!S->Prompt().Contains(TEXT("Tune counter AM radio")))
+			{ Fail(FString::Printf(TEXT("Expected DeskRadio focus prompt, got '%s'"),*S->Prompt())); return; }
+			if(!S->Station->CycleRadioForTest() || S->Station->RadioStationForTest()!=TEXT("roswell") || !S->Station->RadioLitForTest())
+			{ Fail(TEXT("DeskRadio did not cycle to 1230 AM roswell")); return; }
+			if(!S->Station->CycleRadioForTest() || S->Station->RadioStationForTest()!=TEXT("far") || !S->Station->RadioLitForTest())
+			{ Fail(TEXT("DeskRadio did not cycle to 1090 AM far")); return; }
+			if(!S->Station->CycleRadioForTest() || S->Station->RadioLitForTest())
+			{ Fail(TEXT("DeskRadio did not cycle off after 1090 AM")); return; }
+			if(!S->Station->CycleRadioForTest() || S->Station->RadioStationForTest()!=TEXT("caliche") || !S->Station->RadioLitForTest())
+			{ Fail(TEXT("DeskRadio did not cycle back to 1420 AM caliche")); return; }
+			if(!FS47MidnightStation::RadioDuckedForState(true,false) || !FS47MidnightStation::RadioDuckedForState(false,true) || FS47MidnightStation::RadioDuckedForState(false,false))
+			{ Fail(TEXT("DeskRadio ducking state check failed")); return; }
+			if(!S->Station->InspectUvClueForTest(0) || S->Station->UvCluesFoundCount()!=1 || S->Station->UvBonusForTest()!=50)
+			{ Fail(TEXT("UV phosphor clue inspection or bonus credit failed")); return; }
+			S->Station->SetPatronIsCopy(true);
+			BeforeCash=S->BuyingCash();
+			if(BeforeCash<400) { Fail(FString::Printf(TEXT("D330 route expects >= $4.00 buying cash, got %d"),BeforeCash)); return; }
+			if(!S->BuyShopUpgrade(0)) { Fail(TEXT("BuyShopUpgrade(0) failed")); return; }
+			if(S->BuyingCash()!=BeforeCash-400 || S->Station->ShopUpgrades()!=1 || S->Station->MaxRounds()!=8 || FS47MidnightStation::BraceBlowLimit(true)!=3)
+			{ Fail(TEXT("ShopUpgrade effect or cash deduction mismatch")); return; }
+			if(!S->WriteProgress(S->Night+1)) { Fail(TEXT("Failed to sign D330 timecard")); return; }
+			FString CardJson;
+			if(!FFileHelper::LoadFileToString(CardJson,*S->ProfileFile()) || !CardJson.Contains(TEXT("\"shopUpgrades\":1")))
+			{ Fail(TEXT("Signed timecard did not persist shopUpgrades bitmask")); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight D330 PASS: desk radio 1420/1230/1090 cycle, UV phosphor note ($0.50), shop upgrade 8-round persist (%d)"),S->Station->MaxRounds());
+			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0);
+			return;
+		}
 	}
 	if (Entered && FParse::Param(FCommandLine::Get(),TEXT("S47MidnightRoomsTest")))
 	{

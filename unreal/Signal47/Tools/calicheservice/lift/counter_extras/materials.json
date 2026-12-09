@@ -42,6 +42,36 @@
       "roughness": "T_CalicheLift_HeroShop_R.png",
       "metallic": "T_CalicheLift_HeroShop_M.png"
     },
-    "note": "D327 hero counter jars (pickled eggs, smoked jerky sticks, gumballs), stacked 1986 soda crate floor display, and November 1986 calendar / NO CHECKS plaque."
+    "note": "D330 hero counter jars (3D eggs/meat sticks/gumballs + curved worn paper labels), stacked 1986 soda crates (YUCCA CITRUS/RED ROCK ORANGE/CACTUS ROOT/MESA COLA), and November 1986 calendar / NO CHECKS plaque."
+  },
+  {
+    "name": "M_CalicheLift_DeskRadioBody",
+    "base_color_linear": [1, 1, 1, 1],
+    "roughness": 1.0,
+    "metallic": 1.0,
+    "specular": 0.5,
+    "normal_strength": 1.0,
+    "textures": {
+      "base_color": "T_CalicheLift_DeskRadioBody_BC.png",
+      "normal": "T_CalicheLift_DeskRadioBody_N_DX.png",
+      "roughness": "T_CalicheLift_DeskRadioBody_R.png",
+      "metallic": "T_CalicheLift_DeskRadioBody_M.png"
+    },
+    "note": "D330 counter desk radio transceiver chassis (Polyhaven CC0 vintage_radio_transceiver_2k)."
+  },
+  {
+    "name": "M_CalicheLift_DeskRadioAcc",
+    "base_color_linear": [1, 1, 1, 1],
+    "roughness": 1.0,
+    "metallic": 1.0,
+    "specular": 0.5,
+    "normal_strength": 1.0,
+    "textures": {
+      "base_color": "T_CalicheLift_DeskRadioAcc_BC.png",
+      "normal": "T_CalicheLift_DeskRadioAcc_N_DX.png",
+      "roughness": "T_CalicheLift_DeskRadioAcc_R.png",
+      "metallic": "T_CalicheLift_DeskRadioAcc_M.png"
+    },
+    "note": "D330 counter desk radio accessories (mic/cable/dial trim, Polyhaven CC0 vintage_radio_transceiver_2k)."
   }
 ]

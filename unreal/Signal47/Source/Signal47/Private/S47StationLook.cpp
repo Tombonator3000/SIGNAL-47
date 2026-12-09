@@ -69,13 +69,14 @@ namespace S47StationLookLocal
 		if (bOn)
 		{
 			S.bOverride_BloomMethod = true; S.BloomMethod = BM_SOG;
-			S.bOverride_BloomIntensity = true; S.BloomIntensity = bShop ? 0.42f : 0.36f;
-			S.bOverride_BloomThreshold = true; S.BloomThreshold = 1.75f;
-			S.bOverride_BloomSizeScale = true; S.BloomSizeScale = 2.8f;
+			// D330: keep bloom threshold safely above 1.0 (shop 1.85 / forecourt 1.45) so walls, coolers and painted masonry never bloom-blur.
+			S.bOverride_BloomIntensity = true; S.BloomIntensity = bShop ? 0.34f : 0.42f;
+			S.bOverride_BloomThreshold = true; S.BloomThreshold = bShop ? 1.85f : 1.45f;
+			S.bOverride_BloomSizeScale = true; S.BloomSizeScale = 2.6f;
 			if (bShop)
 			{
-				S.bOverride_AmbientOcclusionIntensity = true; S.AmbientOcclusionIntensity = 0.40f;
-				S.bOverride_AmbientOcclusionRadius = true; S.AmbientOcclusionRadius = 45.f;
+				S.bOverride_AmbientOcclusionIntensity = true; S.AmbientOcclusionIntensity = 0.42f;
+				S.bOverride_AmbientOcclusionRadius = true; S.AmbientOcclusionRadius = 48.f;
 			}
 		}
 		else
