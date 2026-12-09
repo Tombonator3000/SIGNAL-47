@@ -358,7 +358,7 @@ namespace S47TownKit
 		if (UMaterialInterface* GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_WebGlow.M_WebGlow"), nullptr, LOAD_NoWarn | LOAD_Quiet))
 		{
 			GlowMat = UMaterialInstanceDynamic::Create(GlowBase, Web);
-			GlowMat->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(0xffc27a) * .9f); GlowMat->SetScalarParameterValue(TEXT("Brightness"), 1.f);
+			GlowMat->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(0xffc27a) * .9f); GlowMat->SetScalarParameterValue(TEXT("Brightness"), 0.f);
 		}
 		int32 Made = 0;
 		for (const FKitLamp& L : Lamps)

@@ -55,7 +55,7 @@ namespace S47LampLiftLocal
 		TEXT("LAMP-LIFT: a cobra head's halo near the lamp, its centre's share of the bowl's glow, at least what it has (.04 before; 0 keeps it: FX-LIFT-R2, round 1's .12 read as a large flat orange disc; the lit air round the head is its glow now)."));
 	TAutoConsoleVariable<float> CvHaloSize(TEXT("s47.look.LampLiftHaloSize"), 1.f,
 		TEXT("LAMP-LIFT: a cobra head's halo wider by this (1.1 m before)."));
-	TAutoConsoleVariable<float> CvWallHalo(TEXT("s47.look.LampLiftWallHalo"), .35f,
+	TAutoConsoleVariable<float> CvWallHalo(TEXT("s47.look.LampLiftWallHalo"), 0.f,
 		TEXT("LAMP-LIFT: a wall pack's, station lamp's or porch's own halo, its centre's share of the lens's glow (0: none)."));
 	TAutoConsoleVariable<float> CvWallHaloSize(TEXT("s47.look.LampLiftWallHaloSize"), .55f,
 		TEXT("LAMP-LIFT: that halo's width in metres."));

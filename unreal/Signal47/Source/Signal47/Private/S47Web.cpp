@@ -930,15 +930,15 @@ void AS47Web::BeginPlay()
 	S47Startup::Mark(TEXT("Web:828 S.bOverride_AutoExposureApplyPhysicalCameraExposure = true S.AutoExpos")); // LAG-STARTUP-20261126 (log only)
 	S.bOverride_AutoExposureBias = true; S.AutoExposureBias = ExposureOffset + BaseACESExposureEV() + BrightnessEV;
 	S47Startup::Mark(TEXT("Web:829 S.bOverride_AutoExposureBias = true S.AutoExposureBias = ExposureOffse")); // LAG-STARTUP-20261126 (log only)
-	S.bOverride_FilmSlope = true; S.FilmSlope = 0.88f;
+	S.bOverride_FilmSlope = true; S.FilmSlope = 0.90f;
 	S.bOverride_FilmToe = true; S.FilmToe = 0.55f;
-	S.bOverride_FilmShoulder = true; S.FilmShoulder = 0.26f;
+	S.bOverride_FilmShoulder = true; S.FilmShoulder = 0.36f;
 	S.bOverride_FilmBlackClip = true; S.FilmBlackClip = 0.0f;
-	S.bOverride_FilmWhiteClip = true; S.FilmWhiteClip = 0.04f;
+	S.bOverride_FilmWhiteClip = true; S.FilmWhiteClip = 0.02f;
 	S.bOverride_BloomMethod = true; S.BloomMethod = BM_SOG;
-	S.bOverride_BloomThreshold = true; S.BloomThreshold = 1.08f;
-	S.bOverride_BloomIntensity = true; S.BloomIntensity = 0.36f;
-	S.bOverride_BloomSizeScale = true; S.BloomSizeScale = 4.0f;
+	S.bOverride_BloomThreshold = true; S.BloomThreshold = 1.18f;
+	S.bOverride_BloomIntensity = true; S.BloomIntensity = 0.28f;
+	S.bOverride_BloomSizeScale = true; S.BloomSizeScale = 3.5f;
 	S47Startup::Mark(TEXT("Web:830 S.bOverride_BloomIntensity = true")); // LAG-STARTUP-20261126 (log only)
 	S.bOverride_VignetteIntensity = true; S.VignetteIntensity = 0.14f;
 	S47Startup::Mark(TEXT("Web:831 S.bOverride_VignetteIntensity = true")); // LAG-STARTUP-20261126 (log only)
@@ -2593,21 +2593,21 @@ void AS47Web::BuildZonePostVolumes()
 	{
 		P.bOverride_AmbientOcclusionIntensity = true; P.AmbientOcclusionIntensity = 0.45f;
 		P.bOverride_AmbientOcclusionRadius = true; P.AmbientOcclusionRadius = 35.f;
-		P.bOverride_BloomThreshold = true; P.BloomThreshold = 1.02f;
-		P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.42f;
+		P.bOverride_BloomThreshold = true; P.BloomThreshold = 1.15f;
+		P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.32f;
 		P.bOverride_WhiteTemp = true; P.WhiteTemp = 6100.f;
 	});
 	AddZone(TEXT("ZonePP_SaroYard"), 3.f, 600.f, FVector(-70.0, -10.0, -75.0), FVector(70.0, 40.0, 115.0), [](FPostProcessSettings& P)
 	{
 		P.bOverride_AmbientOcclusionIntensity = true; P.AmbientOcclusionIntensity = 0.38f;
-		P.bOverride_BloomThreshold = true; P.BloomThreshold = 1.08f;
+		P.bOverride_BloomThreshold = true; P.BloomThreshold = 1.18f;
 		P.bOverride_WhiteTemp = true; P.WhiteTemp = 6700.f;
 	});
 	AddZone(TEXT("ZonePP_CalicheMain"), 3.f, 1200.f, FVector(7920.0, -15.0, 1920.0), FVector(8080.0, 45.0, 2220.0), [](FPostProcessSettings& P)
 	{
 		P.bOverride_AmbientOcclusionIntensity = true; P.AmbientOcclusionIntensity = 0.40f;
-		P.bOverride_BloomThreshold = true; P.BloomThreshold = 1.03f;
-		P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.44f;
+		P.bOverride_BloomThreshold = true; P.BloomThreshold = 1.16f;
+		P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.34f;
 	});
 	AddZone(TEXT("ZonePP_AldereteFarm"), 3.f, 1000.f, FVector(50.0, -10.0, 445.0), FVector(175.0, 40.0, 560.0), [](FPostProcessSettings& P)
 	{
