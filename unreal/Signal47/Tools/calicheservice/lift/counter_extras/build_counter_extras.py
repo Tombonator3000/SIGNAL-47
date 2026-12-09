@@ -251,6 +251,159 @@ def generate_shell_extras_atlas(out_dir: Path):
         Image.fromarray(arr, mode="L").save(out_dir / f"T_CalicheLift_ShellExtras_{suffix}.png")
 
 
+def generate_hero_shop_atlas(out_dir: Path):
+    """Build 2048x2048 PBR atlas for HeroShop: 3 counter jars, stacked 1986 soda crates, COLD POP sign, and Nov 1986 wall calendar / NO CHECKS plaque."""
+    S = 2048
+    H = S // 2
+    n_fine = fbm_noise(S, (16, 64, 192), seed=1987)
+    n_med = fbm_noise(S, (6, 20, 56), seed=86)
+    bc = np.zeros((S, S, 3), dtype=np.float32)
+    r = np.full((S, S), 0.55, dtype=np.float32)
+    m = np.zeros((S, S), dtype=np.float32)
+    h = 0.5 + 0.06 * (n_fine - 0.5)
+
+    # --- Top-Left (y: 0..H, x: 0..H): 3 Horizontal Jar Bands (Glass Body + Ribbed Tin Lid Swatch) ---
+    # Band 0: Pickled Eggs (y 0..340 -> Blender V 0.834..1.0; lid swatch y 288..340)
+    rng = np.random.default_rng(198601)
+    y0, y1, lid_y = 0, 340, 286
+    brine = np.array([0.74, 0.58, 0.24], dtype=np.float32)
+    bc[y0:lid_y, :H] = brine * (0.85 + 0.24 * n_med[y0:lid_y, :H])[..., None]
+    r[y0:lid_y, :H] = 0.08 + 0.06 * n_fine[y0:lid_y, :H]
+    h[y0:lid_y, :H] = 0.5 + 0.12 * n_med[y0:lid_y, :H]
+    eggs_im = Image.fromarray((np.clip(bc[y0:lid_y, :H], 0, 1) * 255).astype(np.uint8))
+    ed = ImageDraw.Draw(eggs_im)
+    for _ in range(28):
+        ex = int(rng.integers(40, H - 40))
+        ey = int(rng.integers(32, (lid_y - y0) - 32))
+        ew, eh = int(rng.integers(42, 68)), int(rng.integers(30, 48))
+        ed.ellipse((ex - ew, ey - eh, ex + ew, ey + eh), fill=(230, 220, 184), outline=(186, 162, 108), width=2)
+    for _ in range(90):
+        px, py = int(rng.integers(10, H - 10)), int(rng.integers(10, (lid_y - y0) - 10))
+        ed.ellipse((px - 3, py - 3, px + 3, py + 3), fill=(68, 54, 34))
+    ed.rectangle((H // 2 - 140, (lid_y - y0) // 2 - 42, H // 2 + 140, (lid_y - y0) // 2 + 42), fill=(224, 214, 186), outline=(120, 36, 28), width=4)
+    ed.text((H // 2, (lid_y - y0) // 2 - 14), "PICKLED EGGS", fill=(142, 32, 24), font=get_font(28, True), anchor="mm")
+    ed.text((H // 2, (lid_y - y0) // 2 + 18), "25c EACH", fill=(42, 36, 30), font=get_font(22, True), anchor="mm")
+    eggs_im = eggs_im.filter(ImageFilter.GaussianBlur(radius=0.8))
+    bc[y0:lid_y, :H] = np.clip(np.asarray(eggs_im, dtype=np.float32) / 255.0 * 0.72 + brine * 0.28, 0.04, 0.94)
+    # Subtle glass neck/base vignette + glossy vertical specular band
+    vg = np.abs(np.linspace(-1.0, 1.0, lid_y - y0))[:, None] ** 2.2
+    bc[y0:lid_y, :H] *= (1.0 - 0.18 * vg)[..., None]
+    bc[lid_y:y1, :H] = np.array([0.64, 0.11, 0.09]) * (0.86 + 0.22 * n_fine[lid_y:y1, :H])[..., None]
+    r[lid_y:y1, :H] = 0.26 + 0.12 * n_fine[lid_y:y1, :H]
+    m[lid_y:y1, :H] = 0.80
+
+    # Band 1: Smoked Jerky Sticks (y 340..680; lid swatch y 626..680)
+    y0, y1, lid_y = 340, 680, 626
+    bc[y0:lid_y, :H] = np.array([0.30, 0.24, 0.19]) * (0.82 + 0.26 * n_fine[y0:lid_y, :H])[..., None]
+    r[y0:lid_y, :H] = 0.08 + 0.06 * n_fine[y0:lid_y, :H]
+    st_im = Image.fromarray((np.clip(bc[y0:lid_y, :H], 0, 1) * 255).astype(np.uint8))
+    sd = ImageDraw.Draw(st_im)
+    for sx in range(28, H - 20, 26):
+        c_meat = (int(rng.integers(95, 130)), int(rng.integers(42, 62)), int(rng.integers(28, 42)))
+        sd.rounded_rectangle((sx - 8, 16, sx + 8, lid_y - y0 - 12), radius=5, fill=c_meat, outline=(62, 28, 20), width=1)
+    sd.rectangle((H // 2 - 150, (lid_y - y0) // 2 - 48, H // 2 + 150, (lid_y - y0) // 2 + 48), fill=(216, 198, 152), outline=(88, 44, 24), width=4)
+    sd.text((H // 2, (lid_y - y0) // 2 - 16), "MESA JERKY", fill=(116, 32, 22), font=get_font(28, True), anchor="mm")
+    sd.text((H // 2, (lid_y - y0) // 2 + 18), "STICKS  10c", fill=(36, 28, 22), font=get_font(24, True), anchor="mm")
+    bc[y0:lid_y, :H] = np.asarray(st_im, dtype=np.float32) / 255.0
+    vg = np.abs(np.linspace(-1.0, 1.0, lid_y - y0))[:, None] ** 2.2
+    bc[y0:lid_y, :H] *= (1.0 - 0.18 * vg)[..., None]
+    bc[lid_y:y1, :H] = np.array([0.09, 0.095, 0.10]) * (0.84 + 0.24 * n_fine[lid_y:y1, :H])[..., None]
+    r[lid_y:y1, :H] = 0.30 + 0.14 * n_fine[lid_y:y1, :H]
+    m[lid_y:y1, :H] = 0.84
+
+    # Band 2: Penny Gumballs (y 680..1024; lid swatch y 968..1024)
+    y0, y1, lid_y = 680, H, 968
+    bc[y0:lid_y, :H] = np.array([0.46, 0.44, 0.40]) * (0.88 + 0.16 * n_fine[y0:lid_y, :H])[..., None]
+    r[y0:lid_y, :H] = 0.07 + 0.05 * n_fine[y0:lid_y, :H]
+    gb_im = Image.fromarray((np.clip(bc[y0:lid_y, :H], 0, 1) * 255).astype(np.uint8))
+    gd = ImageDraw.Draw(gb_im)
+    gcols = [(192, 46, 42), (218, 182, 48), (52, 142, 74), (50, 98, 170), (222, 118, 40), (226, 220, 206)]
+    for gy in range(24, lid_y - y0 - 16, 36):
+        for gx in range(24, H - 16, 38):
+            ox, oy = int(rng.integers(-6, 7)), int(rng.integers(-6, 7))
+            col = gcols[int(rng.integers(0, len(gcols)))]
+            shade = (max(col[0] - 42, 12), max(col[1] - 42, 12), max(col[2] - 42, 12))
+            gd.ellipse((gx + ox - 16, gy + oy - 16, gx + ox + 16, gy + oy + 16), fill=col, outline=shade, width=1)
+            gd.ellipse((gx + ox - 7, gy + oy - 8, gx + ox - 2, gy + oy - 3), fill=(246, 244, 240))
+    gd.rectangle((H // 2 - 120, (lid_y - y0) // 2 - 40, H // 2 + 120, (lid_y - y0) // 2 + 40), fill=(238, 224, 176), outline=(146, 86, 24), width=4)
+    gd.text((H // 2, (lid_y - y0) // 2 - 14), "PENNY CANDY", fill=(168, 42, 28), font=get_font(26, True), anchor="mm")
+    gd.text((H // 2, (lid_y - y0) // 2 + 18), "5c ASSORTED", fill=(40, 34, 28), font=get_font(22, True), anchor="mm")
+    bc[y0:lid_y, :H] = np.asarray(gb_im, dtype=np.float32) / 255.0
+    vg = np.abs(np.linspace(-1.0, 1.0, lid_y - y0))[:, None] ** 2.2
+    bc[y0:lid_y, :H] *= (1.0 - 0.18 * vg)[..., None]
+    bc[lid_y:y1, :H] = np.array([0.78, 0.58, 0.14]) * (0.86 + 0.22 * n_fine[lid_y:y1, :H])[..., None]
+    r[lid_y:y1, :H] = 0.28 + 0.12 * n_fine[lid_y:y1, :H]
+    m[lid_y:y1, :H] = 0.78
+
+    # --- Bottom-Left (y: H..S, x: 0..H): WallCalendar86 ("NO CHECKS" top half, "NOVEMBER 1986" calendar bottom half) ---
+    hh = H + H // 2
+    # NO CHECKS plaque (y: H..hh -> Blender V 0.25..0.50)
+    bc[H:hh, :H] = np.array([0.84, 0.80, 0.71]) * (0.90 + 0.14 * n_fine[H:hh, :H])[..., None]
+    r[H:hh, :H] = 0.36 + 0.14 * n_fine[H:hh, :H]
+    nc_im = Image.fromarray((np.clip(bc[H:hh, :H], 0, 1) * 255).astype(np.uint8))
+    ncd = ImageDraw.Draw(nc_im)
+    ncd.rectangle((28, 28, H - 28, (H // 2) - 28), outline=(156, 36, 30), width=12)
+    ncd.text((H // 2, int(H * 0.19)), "NO CHECKS", fill=(156, 34, 28), font=get_font(104, True), anchor="mm")
+    ncd.text((H // 2, int(H * 0.35)), "THANK YOU", fill=(44, 40, 38), font=get_font(56, True), anchor="mm")
+    bc[H:hh, :H] = np.asarray(nc_im, dtype=np.float32) / 255.0
+
+    # NOVEMBER 1986 Calendar (y: hh..S -> Blender V 0.00..0.25)
+    bc[hh:, :H] = np.array([0.86, 0.82, 0.73]) * (0.92 + 0.12 * n_fine[hh:, :H])[..., None]
+    r[hh:, :H] = 0.76 + 0.10 * n_fine[hh:, :H]
+    cal_im = Image.fromarray((np.clip(bc[hh:, :H], 0, 1) * 255).astype(np.uint8))
+    cd = ImageDraw.Draw(cal_im)
+    cd.rectangle((24, 24, H - 24, 152), fill=(168, 92, 46), outline=(52, 36, 24), width=4)
+    cd.text((H // 2, 74), "CALICHE SUPPLY", fill=(242, 232, 206), font=get_font(42, True), anchor="mm")
+    cd.text((H // 2, 126), "NOVEMBER 1986", fill=(250, 212, 132), font=get_font(34, True), anchor="mm")
+    gx0, gy0, gw, gh = 64, 174, (H - 128) // 7, 56
+    for row in range(5):
+        for col in range(7):
+            day = row * 7 + col - 4
+            x_a, y_a = gx0 + col * gw, gy0 + row * gh
+            cd.rectangle((x_a, y_a, x_a + gw, y_a + gh), outline=(110, 102, 92), width=2)
+            if 1 <= day <= 30:
+                cd.text((x_a + gw // 2, y_a + gh // 2), str(day), fill=(36, 34, 32), font=get_font(26, True), anchor="mm")
+                if day == 14:
+                    cd.ellipse((x_a + 18, y_a + 4, x_a + gw - 18, y_a + gh - 4), outline=(176, 32, 28), width=4)
+    bc[hh:, :H] = np.asarray(cal_im, dtype=np.float32) / 255.0
+
+    # --- Right Half (x: H..S): Top-Right COLD POP 79c Topper (V 0.50..1.0), Bottom-Right Soda Crates & Wood Pallet (V 0.0..0.50) ---
+    bc[:H, H:] = np.array([0.88, 0.72, 0.16]) * (0.90 + 0.14 * n_fine[:H, H:])[..., None]
+    r[:H, H:] = 0.70 + 0.14 * n_fine[:H, H:]
+    sign_im = Image.fromarray((np.clip(bc[:H, H:], 0, 1) * 255).astype(np.uint8))
+    sgd = ImageDraw.Draw(sign_im)
+    sgd.rectangle((36, 36, H - 36, H - 36), outline=(168, 34, 28), width=18)
+    sgd.text((H // 2, int(H * 0.28)), "COLD", fill=(168, 30, 24), font=get_font(170, True), anchor="mm")
+    sgd.text((H // 2, int(H * 0.50)), "POP", fill=(168, 30, 24), font=get_font(170, True), anchor="mm")
+    sgd.text((H // 2, int(H * 0.76)), "79c / 6-PK", fill=(32, 28, 24), font=get_font(104, True), anchor="mm")
+    bc[:H, H:] = np.asarray(sign_im, dtype=np.float32) / 255.0
+
+    # Bottom-right: Upper strip crate cartons (y: H..hh), lower strip weathered pine pallet (y: hh..S)
+    bc[hh:, H:] = np.array([0.46, 0.34, 0.21]) * (0.78 + 0.36 * n_fine[hh:, H:])[..., None]
+    r[hh:, H:] = 0.88 + 0.08 * n_fine[hh:, H:]
+    h[hh:, H:] = 0.5 + 0.20 * (n_fine[hh:, H:] - 0.5)
+    bc[H:hh, H:] = np.array([0.52, 0.14, 0.12]) * (0.88 + 0.18 * n_fine[H:hh, H:])[..., None]
+    r[H:hh, H:] = 0.68 + 0.14 * n_fine[H:hh, H:]
+    cr_im = Image.fromarray((np.clip(bc[H:hh, H:], 0, 1) * 255).astype(np.uint8))
+    crd = ImageDraw.Draw(cr_im)
+    brands = [
+        (0, 0, (148, 32, 28), "FIZZ COLA"),
+        (H // 2, 0, (194, 92, 28), "MESA ORANGE"),
+        (0, H // 4, (44, 114, 52), "YUCCA LIME"),
+        (H // 2, H // 4, (84, 52, 32), "CALICHE ROOT"),
+    ]
+    for bx0, by0, bcol, blabel in brands:
+        crd.rectangle((bx0 + 6, by0 + 6, bx0 + H // 2 - 6, by0 + H // 4 - 6), fill=bcol, outline=(228, 214, 184), width=5)
+        crd.text((bx0 + H // 4, by0 + H // 8), blabel, fill=(244, 236, 212), font=get_font(42, True), anchor="mm")
+    bc[H:hh, H:] = np.asarray(cr_im, dtype=np.float32) / 255.0
+
+    n_gl, n_dx = normal_from_height(h, strength=2.2)
+    for suffix, arr in [("BC", (np.clip(bc, 0, 1) * 255).astype(np.uint8)), ("N", n_gl), ("N_DX", n_dx)]:
+        Image.fromarray(arr, mode="RGB").save(out_dir / f"T_CalicheLift_HeroShop_{suffix}.png")
+    for suffix, arr in [("R", (np.clip(r, 0, 1) * 255).astype(np.uint8)), ("M", (np.clip(m, 0, 1) * 255).astype(np.uint8))]:
+        Image.fromarray(arr, mode="L").save(out_dir / f"T_CalicheLift_HeroShop_{suffix}.png")
+
+
 def make_blender_material(name, tex_prefix, out_dir):
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
@@ -637,6 +790,196 @@ def build_shell_wall_junction_box(mat):
     return ob
 
 
+def build_hero_counter_jar(name, mat, body_v0, body_v1, lid_v0, lid_v1):
+    """32-segment beveled 1986 glass counter jar with ribbed tin screw lid & top knob (20 x 20 x 32 cm UE)."""
+    bm = bmesh.new()
+    segs = 32
+    # Smooth glass jar profile (x,y in meters around 0, z from 0 to 0.285m)
+    rings_spec = [
+        (0.088, 0.000),
+        (0.100, 0.012),
+        (0.100, 0.215),
+        (0.090, 0.240),
+        (0.072, 0.252),
+        (0.072, 0.278),
+    ]
+    ring_verts = []
+    for rad, z in rings_spec:
+        rv = [bm.verts.new((rad * math.cos(2 * math.pi * k / segs), rad * math.sin(2 * math.pi * k / segs), z)) for k in range(segs)]
+        ring_verts.append(rv)
+    for ir in range(len(ring_verts) - 1):
+        r_a, r_b = ring_verts[ir], ring_verts[ir + 1]
+        for k in range(segs):
+            k2 = (k + 1) % segs
+            bm.faces.new((r_a[k], r_a[k2], r_b[k2], r_b[k]))
+    bm.faces.new(list(reversed(ring_verts[0])))
+    bm.faces.new(ring_verts[-1])
+    # Separate metal screw lid + knob so UV maps cleanly to lid swatch (Z > 0.274)
+    bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=32, radius1=0.078, radius2=0.076, depth=0.026,
+                          matrix=Matrix.Translation((0.0, 0.0, 0.289)))
+    bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=16, radius1=0.024, radius2=0.020, depth=0.020,
+                          matrix=Matrix.Translation((0.0, 0.0, 0.310)))
+    ob = finalize_object(name, bm, mat, (0.02, body_v0, 0.48, body_v1), exact_size_m=(0.20, 0.20, 0.32), smooth_angle_deg=42.0)
+    # Cylindrical wrap around Z centered so -X (angle pi, shop floor side) shows unmirrored front label at U=0.25
+    bm2 = bmesh.new()
+    bm2.from_mesh(ob.data)
+    uv = bm2.loops.layers.uv.verify()
+    for f in bm2.faces:
+        fz = sum(v.co.z for v in f.verts) / max(len(f.verts), 1)
+        if fz >= 0.275:
+            for loop in f.loops:
+                u = 0.04 + ((loop.vert.co.x + 0.08) / 0.16) * 0.42
+                v = lid_v0 + ((loop.vert.co.z - 0.275) / 0.045) * (lid_v1 - lid_v0)
+                loop[uv].uv = (min(max(u, 0.02), 0.48), min(max(v, lid_v0), lid_v1))
+        else:
+            angs = []
+            for loop in f.loops:
+                ang = math.atan2(-loop.vert.co.y, -loop.vert.co.x)  # 0 at -X (front facing shop)
+                angs.append((ang, loop))
+            # Unwrap seam neatly along +X (behind counter)
+            base_a = angs[0][0]
+            for ang, loop in angs:
+                if ang - base_a > math.pi:
+                    ang -= 2 * math.pi
+                elif base_a - ang > math.pi:
+                    ang += 2 * math.pi
+                s = min(max(0.5 + ang / (2.0 * math.pi), 0.0), 1.0)
+                t = min(max(loop.vert.co.z / 0.278, 0.0), 1.0)
+                loop[uv].uv = (0.02 + s * 0.46, body_v0 + t * (body_v1 - body_v0))
+    bm2.to_mesh(ob.data)
+    bm2.free()
+    return ob
+
+
+def build_hero_soda_crate_stack(mat):
+    """Weathered wooden shipping pallet + stacked 1986 soda crates + COLD POP 79c topper display (48 x 48 x 86 cm UE)."""
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.verify()
+
+    def map_box(faces, u0, v0, u1, v1, front_axis=1):
+        pts = [v.co for f in faces for v in f.verts]
+        lo = [min(p[i] for p in pts) for i in range(3)]
+        hi = [max(p[i] for p in pts) for i in range(3)]
+        sp = [max(hi[i] - lo[i], 1e-4) for i in range(3)]
+        for f in faces:
+            ax = max(range(3), key=lambda k: abs(f.normal[k]))
+            ia, ib = ((0, 2) if ax == 1 else (1, 2) if ax == 0 else (0, 1))
+            for loop in f.loops:
+                s = (loop.vert.co[ia] - lo[ia]) / sp[ia]
+                if ax == front_axis and f.normal[ax] > 0:
+                    s = 1.0 - s
+                t = (loop.vert.co[ib] - lo[ib]) / sp[ib]
+                loop[uv].uv = (u0 + s * (u1 - u0), v0 + t * (v1 - v0))
+
+    # Pallet runners & deck slats (Z = 0 .. 0.08m) -> weathered pine swatch [0.52..0.98] x [0.02..0.22]
+    pallet_faces = []
+    for y in (-0.19, 0.0, 0.19):
+        ret = bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation((0.0, y, 0.032)) @ Matrix.Diagonal((0.48, 0.055, 0.064, 1.0)))
+        pallet_faces.extend({f for v in ret["verts"] for f in v.link_faces})
+    for x in (-0.18, -0.06, 0.06, 0.18):
+        ret = bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation((x, 0.0, 0.072)) @ Matrix.Diagonal((0.085, 0.48, 0.016, 1.0)))
+        pallet_faces.extend({f for v in ret["verts"] for f in v.link_faces})
+    map_box(pallet_faces, 0.52, 0.02, 0.98, 0.22)
+
+    # 3 stacked interlocking layers of 2x2 six-pack cartons; each whole carton gets one crisp brand rectangle
+    brand_uvs = [
+        (0.505, 0.378, 0.745, 0.495),  # FIZZ COLA
+        (0.755, 0.378, 0.995, 0.495),  # MESA ORANGE
+        (0.505, 0.255, 0.745, 0.372),  # YUCCA LIME
+        (0.755, 0.255, 0.995, 0.372),  # CALICHE ROOT
+    ]
+    for layer in range(3):
+        zc = 0.08 + layer * 0.16 + 0.078
+        yaw = 0.0 if layer % 2 == 0 else math.radians(90.0)
+        for ix_i, ix in enumerate((-0.11, 0.11)):
+            for iy_i, iy in enumerate((-0.11, 0.11)):
+                c = Matrix.Rotation(yaw, 4, "Z") @ Vector((ix, iy, zc))
+                ret = bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(c) @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Diagonal((0.205, 0.205, 0.154, 1.0)))
+                cfaces = list({f for v in ret["verts"] for f in v.link_faces})
+                bu0, bv0, bu1, bv1 = brand_uvs[(layer + ix_i + iy_i * 2) % 4]
+                map_box(cfaces, bu0, bv0, bu1, bv1)
+
+    # Vertical post + prominent 45-deg seated "COLD POP 79c" topper sign facing +X / -Y (aisle & doorway)
+    rot_sign = Matrix.Rotation(math.radians(-45.0), 4, "Z")
+    ret_post = bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation((0.0, 0.0, 0.61)) @ rot_sign @ Matrix.Diagonal((0.020, 0.028, 0.13, 1.0)))
+    map_box(list({f for v in ret_post["verts"] for f in v.link_faces}), 0.52, 0.02, 0.98, 0.22)
+
+    ret_sign = bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation((0.0, 0.0, 0.76)) @ rot_sign @ Matrix.Diagonal((0.024, 0.36, 0.20, 1.0)))
+    sign_faces = list({f for v in ret_sign["verts"] for f in v.link_faces})
+    # Transform topper sign loops cleanly into sign-local right/up axes so BOTH faces read left-to-right!
+    inv_sign = rot_sign.inverted()
+    for f in sign_faces:
+        n_loc = (inv_sign.to_3x3() @ f.normal)
+        for loop in f.loops:
+            p_loc = inv_sign @ (loop.vert.co - Vector((0.0, 0.0, 0.76)))
+            if abs(n_loc.x) > 0.5:
+                s = (p_loc.y + 0.18) / 0.36
+                if n_loc.x < 0:
+                    s = 1.0 - s  # Read unmirrored from BOTH -X/+Y and +X/-Y
+                t = (p_loc.z + 0.10) / 0.20
+            else:
+                s = (p_loc.x + 0.012) / 0.024
+                t = (p_loc.z + 0.10) / 0.20
+            loop[uv].uv = (0.51 + min(max(s, 0.0), 1.0) * 0.48, 0.51 + min(max(t, 0.0), 1.0) * 0.48)
+
+    # Wrap in finalize-compatible object without overwriting our custom per-carton/sign UVs
+    mesh = bpy.data.meshes.new("SM_CalicheLift_SodaCrateStack")
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    pts = np.array([v.co[:] for v in mesh.vertices])
+    lo, hi = pts.min(0), pts.max(0)
+    cur = hi - lo
+    sx, sy, sz = (0.48 / cur[0], 0.48 / cur[1], 0.86 / cur[2])
+    cx, cy = (lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5
+    for v in mesh.vertices:
+        v.co.x = (v.co.x - cx) * sx
+        v.co.y = (v.co.y - cy) * sy
+        v.co.z = (v.co.z - lo[2]) * sz
+    mesh.materials.append(mat)
+    ob = bpy.data.objects.new("SM_CalicheLift_SodaCrateStack", mesh)
+    bpy.context.collection.objects.link(ob)
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.shade_auto_smooth(angle=math.radians(25.0))
+    return ob
+
+
+def build_hero_wall_calendar86(mat):
+    """Mounted NOVEMBER 1986 wall calendar + NO CHECKS enamel plaque on North walnut wall in Station frame."""
+    bm = bmesh.new()
+    # Mounted flush on North wall (Z=2077.768, 3 mm in front of IZ1=2077.771), left of CigPriceBoard (X>=7981.02) and right of PrizeWheel (X<=7979.75)
+    c_nc = to_blender_station(7980.18, 7.96, 2077.764)
+    bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(c_nc) @ Matrix.Diagonal((0.36, 0.014, 0.28, 1.0)))
+    c_cal = to_blender_station(7980.66, 7.96, 2077.764)
+    bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(c_cal) @ Matrix.Diagonal((0.34, 0.014, 0.42, 1.0)))
+    ob = finalize_object("SM_CalicheLift_WallCalendar86", bm, mat, (0.005, 0.255, 0.495, 0.495), bottom_center=False, smooth_angle_deg=20.0)
+    bm2 = bmesh.new()
+    bm2.from_mesh(ob.data)
+    uv = bm2.loops.layers.uv.verify()
+    x_split = to_blender_station(7980.42, 7.96, 2077.764).x
+    for f in bm2.faces:
+        fx = sum(v.co.x for v in f.verts) / max(len(f.verts), 1)
+        xs = [v.co.x for v in f.verts]
+        zs = [v.co.z for v in f.verts]
+        x0, x1 = min(xs), max(xs)
+        z0, z1 = min(zs), max(zs)
+        if fx >= x_split:
+            for loop in f.loops:
+                s = (loop.vert.co.x - x0) / max(x1 - x0, 1e-4)
+                t = (loop.vert.co.z - z0) / max(z1 - z0, 1e-4)
+                loop[uv].uv = (0.005 + s * 0.490, 0.005 + t * 0.240)
+        else:
+            for loop in f.loops:
+                s = (loop.vert.co.x - x0) / max(x1 - x0, 1e-4)
+                t = (loop.vert.co.z - z0) / max(z1 - z0, 1e-4)
+                loop[uv].uv = (0.005 + s * 0.490, 0.255 + t * 0.240)
+    bm2.to_mesh(ob.data)
+    bm2.free()
+    return ob
+
+
 def render_cycles_preview(objs, preview_path: Path):
     """Arrange counter props + locked shell extras cleanly on studio sweep and render Cycles CPU QA preview."""
     scene = bpy.context.scene
@@ -648,26 +991,26 @@ def render_cycles_preview(objs, preview_path: Path):
     scene.render.resolution_y = 900
     scene.view_settings.view_transform = "AgX"
 
-    # Line up the 6 counter props + inspect the new CeilingVents & WallJunctionBox in the same frame
+    # Line up the 6 counter props + hero jars, soda display & wall calendar cleanly in one studio render
     poses = {
-        "SM_CalicheLift_PaperBag":          (-0.92, 0.0, 0.0),
-        "SM_CalicheLift_WasteSack":         (-0.52, 0.0, 0.0),
-        "SM_CalicheLift_CheckFuelNote":     (-0.10, 0.0, 0.02),
-        "SM_CalicheLift_TradeToken":        ( 0.25, 0.0, 0.0),
-        "SM_CalicheLift_PrizeWheelPointer": ( 0.45, 0.0, 0.0),
-        "SM_CalicheLift_PrizeWheelStand":   ( 1.05, 0.28, 0.0),
+        "SM_CalicheLift_PaperBag":          (-1.05, 0.0, 0.0),
+        "SM_CalicheLift_WasteSack":         (-0.68, 0.0, 0.0),
+        "SM_CalicheLift_CheckFuelNote":     (-0.28, 0.0, 0.02),
+        "SM_CalicheLift_JarPickledEggs":    ( 0.05, -0.05, 0.0),
+        "SM_CalicheLift_JarMeatSticks":     ( 0.29, -0.05, 0.0),
+        "SM_CalicheLift_JarGumballs":       ( 0.53, -0.05, 0.0),
+        "SM_CalicheLift_SodaCrateStack":    ( 1.05, 0.20, 0.0),
+        "SM_CalicheLift_TradeToken":        ( 0.72, -0.15, 0.0),
+        "SM_CalicheLift_PrizeWheelPointer": ( 0.85, -0.15, 0.0),
+        "SM_CalicheLift_PrizeWheelStand":   (-0.55, 0.95, 0.0),
     }
     for ob in objs:
         if ob.name in poses:
             ob.location = Vector(poses[ob.name])
-        elif ob.name == "SM_CalicheLift_WallJunctionBox":
+        elif ob.name == "SM_CalicheLift_WallCalendar86":
             pts = np.array([ob.matrix_world @ v.co for v in ob.data.vertices])
             bc = Vector(((pts[:, 0].min() + pts[:, 0].max()) * 0.5, (pts[:, 1].min() + pts[:, 1].max()) * 0.5, pts[:, 2].min()))
-            ob.location = Vector((-1.10, 0.55, 0.0)) - bc
-        elif ob.name == "SM_CalicheLift_CeilingVents":
-            pts = np.array([ob.matrix_world @ v.co for v in ob.data.vertices])
-            bc = Vector(((pts[:, 0].min() + pts[:, 0].max()) * 0.5, (pts[:, 1].min() + pts[:, 1].max()) * 0.5, pts[:, 2].min()))
-            ob.location = Vector((0.0, 1.50, 0.45)) - bc
+            ob.location = Vector((0.40, 0.95, 0.45)) - bc
         else:
             ob.hide_render = True
 
@@ -708,11 +1051,13 @@ def main():
     if TEX_ONLY:
         generate_counter_extras_atlas(OUT_DIR)
         generate_shell_extras_atlas(OUT_DIR)
+        generate_hero_shop_atlas(OUT_DIR)
         print("TEXTURES_DONE", OUT_DIR, flush=True)
         return
     clear_scene()
     mat_c = make_blender_material("M_CalicheLift_CounterExtras", "T_CalicheLift_CounterExtras", OUT_DIR)
     mat_s = make_blender_material("M_CalicheLift_ShellExtras", "T_CalicheLift_ShellExtras", OUT_DIR)
+    mat_h = make_blender_material("M_CalicheLift_HeroShop", "T_CalicheLift_HeroShop", OUT_DIR)
 
     objs = [
         build_paper_bag(mat_c),
@@ -725,6 +1070,11 @@ def main():
         build_shell_plinth(mat_s),
         build_shell_ceiling_vents(mat_s),
         build_shell_wall_junction_box(mat_s),
+        build_hero_counter_jar("SM_CalicheLift_JarPickledEggs", mat_h, 0.86, 0.99, 0.835, 0.858),
+        build_hero_counter_jar("SM_CalicheLift_JarMeatSticks", mat_h, 0.695, 0.825, 0.669, 0.692),
+        build_hero_counter_jar("SM_CalicheLift_JarGumballs", mat_h, 0.53, 0.66, 0.502, 0.526),
+        build_hero_soda_crate_stack(mat_h),
+        build_hero_wall_calendar86(mat_h),
     ]
     render_cycles_preview(list(objs), PREVIEW_PNG)
     print("PREVIEW_RENDERED", PREVIEW_PNG, flush=True)

@@ -32,6 +32,11 @@ MESHES = {
     "SM_CalicheLift_ShopPlinth":       (None, 1, False),
     "SM_CalicheLift_CeilingVents":     (None, 1, False),
     "SM_CalicheLift_WallJunctionBox":  (None, 1, False),
+    "SM_CalicheLift_JarPickledEggs":   ((20.0,  20.0, 32.0), 2, True),
+    "SM_CalicheLift_JarMeatSticks":    ((20.0,  20.0, 32.0), 2, True),
+    "SM_CalicheLift_JarGumballs":      ((20.0,  20.0, 32.0), 2, True),
+    "SM_CalicheLift_SodaCrateStack":   ((48.0,  48.0, 86.0), 2, True),
+    "SM_CalicheLift_WallCalendar86":   (None, 2, False),
 }
 
 mats = [recipe.material(row, DEST + "/Materials", SRC) for row in ROWS]

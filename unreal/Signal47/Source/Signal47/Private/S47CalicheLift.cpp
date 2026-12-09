@@ -1088,15 +1088,36 @@ namespace S47CalicheLiftLocal
 					}
 		// SIGNS-20261208: the lit slots, their lights, the door's riders, the tyre A-frame on the ground and its walk block
 		if (O == EObject::NeonSigns || O == EObject::StoreFront || O == EObject::StationSigns) BuildSigns(O, B, Owner, Station);
-		// D324+D326 Shell Extras: 3D aluminum ceiling T-bar grid, perimeter cove plinth, louvered ceiling HVAC grilles, and steel wall junction box + conduit in Station frame
+		// D324+D326+D327 Shell & Hero Shop Extras in Station frame + counter-top jars & soda crate floor display
 		if (O == EObject::StoreFront)
-			for (const TCHAR* ShellName : { TEXT("SM_CalicheLift_CeilingTBars"), TEXT("SM_CalicheLift_ShopPlinth"), TEXT("SM_CalicheLift_CeilingVents"), TEXT("SM_CalicheLift_WallJunctionBox") })
+		{
+			for (const TCHAR* ShellName : { TEXT("SM_CalicheLift_CeilingTBars"), TEXT("SM_CalicheLift_ShopPlinth"), TEXT("SM_CalicheLift_CeilingVents"), TEXT("SM_CalicheLift_WallJunctionBox"), TEXT("SM_CalicheLift_WallCalendar86") })
 				if (UStaticMesh* ShellMesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/CalicheService/Lift/CounterExtras/%s.%s"), ShellName, ShellName), nullptr, LOAD_NoWarn | LOAD_Quiet))
 				{
 					UStaticMeshComponent* C = NewComponent(Owner, ShellName, ShellMesh, Station->GetComponentTransform());
 					C->SetCastShadow(false);
 					B.Parts.AddDefaulted_GetRef().C = C;
 				}
+			const FQuat StationRot = Station->GetComponentQuat();
+			struct FHeroPlace { const TCHAR* Name; FVector ThreeAt; };
+			const FHeroPlace HeroPlacements[] = {
+				{ TEXT("SM_CalicheLift_JarPickledEggs"), FVector(7979.58, 6.396, 2071.85) },
+				{ TEXT("SM_CalicheLift_JarMeatSticks"),  FVector(7979.58, 6.396, 2072.12) },
+				{ TEXT("SM_CalicheLift_JarGumballs"),    FVector(7979.58, 6.396, 2072.40) },
+				{ TEXT("SM_CalicheLift_SodaCrateStack"), FVector(7973.98, 5.446, 2074.90) },
+			};
+			bool bPlacedSodaCrates = false;
+			for (const FHeroPlace& HP : HeroPlacements)
+				if (UStaticMesh* HeroMesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/CalicheService/Lift/CounterExtras/%s.%s"), HP.Name, HP.Name), nullptr, LOAD_NoWarn | LOAD_Quiet))
+				{
+					UStaticMeshComponent* C = NewComponent(Owner, HP.Name, HeroMesh, FTransform(StationRot, S47Three::ToUE(HP.ThreeAt)));
+					C->SetCastShadow(true);
+					B.Parts.AddDefaulted_GetRef().C = C;
+					if (FCString::Strcmp(HP.Name, TEXT("SM_CalicheLift_SodaCrateStack")) == 0) bPlacedSodaCrates = true;
+				}
+			if (bPlacedSodaCrates)
+				B.Rects.Add(LiftRect(FBox2D(FVector2D(7973.72, 2074.64), FVector2D(7974.24, 2075.16)), TEXT("lift:soda_crates")));
+		}
 		// MODELS5: the ice box's walk block; the bay kit's fit against its walls, its boards' measured face and its blocks
 		if (O == EObject::IceBox) B.Rects.Add(LiftRect(FBox2D(FVector2D(7983.00, 2068.315), FVector2D(7983.82, 2069.685)), TEXT("lift:icebox")));
 		if (O == EObject::BayKit) FitBayKit(B);

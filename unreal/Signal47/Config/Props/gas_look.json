@@ -71,25 +71,25 @@
     "tints": { "2": [1.0, 0.972, 1.012], "5": [0.985, 1.0, 0.97] }
    },
    "spill": { "gain": 0.30 },
-   "cooler": 1.4,
+   "cooler": 1.0,
    "falloff": {
     "_doc": "PHOTO-R3 (round 3, s47.look.GasPhoto.Falloff; 0: exactly round 2): the room too evenly bright against the 1986 photo. reach_scale: each shop ceiling tube's attenuation radius times this (town.json's 5.5 to 7.5 m filled the 9.6 x 11.6 m room; shorter: pools under the tubes, darker far walls and corners), never under 1.5 m nor over the file's; reach_m: lamp index (town.json gasInsideTubes) to metres, over reach_scale; indirect: the shop tubes' and the cooler lamp's Lumen bounce (IndirectLightingIntensity) times this (the even fill on the walls); barn_length_cm: the shop tubes' barn doors' depth (S47Props' 10 cm; deeper cuts the grazing light on the walls and the upper wall); cooler_reach_scale: the cooler's lamp (3.3 x 1.7 m, shining across the room) reaches this of its 5.5 m; tube_gi: false takes gasInsideTubes out of Lumen's scene, so the tubes' raised emissive (tube_glow) lights nothing by bounce and the bay's two tubes, which share the material, light the bay no more than before.",
     "reach_scale": 0.75,
     "reach_m": {},
     "indirect": 0.55,
     "barn_length_cm": 25,
-    "cooler_reach_scale": 0.85,
+    "cooler_reach_scale": 0.62,
     "tube_gi": false
    },
    "grade": {
     "_doc": "PHOTO-R3 (s47.look.GasPhoto.Grade; 0: the cool grade exactly): the shop's drawn grade (cool) with its contrast and gamma times these; gamma under 1 darkens the mids (walls) and leaves white and black. Self-test through FS47Look86::Shade: black at least 5/255, white at most 235/255 and neutral, no warmer than the cool grade's white. 1.02 / 0.90: black 7 6 5, white 227 225 220, 18% grey 46 -> 38.",
     "contrast": 1.02,
-    "gamma": 0.98
+    "gamma": 0.95
    },
    "specular": {
     "_doc": "PHOTO-R3 (s47.look.GasPhoto.Specular; 0: 1 each, as before): the lights' own SpecularScale: tubes for the shop's ceiling tubes and their ceiling spots, cooler for the cooler's lamp. Against the blown highlight on the waxed floor (kjoel); the floor's own F0 is photo.surfaces.floor.specular.",
     "tubes": 0.45,
-    "cooler": 0.7
+    "cooler": 0.35
    }
   },
   "exterior": {

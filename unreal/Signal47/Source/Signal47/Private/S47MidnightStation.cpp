@@ -1601,17 +1601,28 @@ struct FS47MidnightStation::FState
 				Debris.Add(Cup);
 			}
 		}
-		// Leave the mess on the customer side until the player mops it up.
-		const TCHAR* Material=bAlien ? TEXT("/Game/Free/Town/gas_station/Materials/M_HoseGreen") :
+		// Leave the mess on the customer side until the player mops it up (D327 glossy wet ichor / venous spill).
+		const TCHAR* FallbackMat=bAlien ? TEXT("/Game/Free/Town/gas_station/Materials/M_HoseGreen") :
 			TEXT("/Game/Free/Town/gas_station/Materials/M_PaintRed");
+		UMaterialInterface* SpillMat=nullptr;
+		if (UMaterialInterface* LitBase=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"),nullptr,LOAD_NoWarn|LOAD_Quiet))
+			if (auto* Mid=UMaterialInstanceDynamic::Create(LitBase,M))
+			{
+				Mid->SetVectorParameterValue(TEXT("Color"),bAlien ? FLinearColor(.012f,.042f,.012f,1.f) : FLinearColor(.095f,.008f,.006f,1.f));
+				Mid->SetScalarParameterValue(TEXT("Roughness"),.05f);
+				Mid->SetScalarParameterValue(TEXT("Specular"),.90f);
+				Mid->SetScalarParameterValue(TEXT("NativeLighting"),1.f);
+				SpillMat=Mid;
+			}
 		const FVector Splash(IncidentSpill.Aim.X,ShopFloor+.009,IncidentSpill.Aim.Z);
 		FRandomStream Pattern(319+Incidents);
 		for (int32 I=0; I<9; ++I)
 		{
 			const FVector Offset=I==0 ? FVector::ZeroVector : FVector(Pattern.FRandRange(-.35,.32),I*.0003,Pattern.FRandRange(-.26,.28));
 			const FVector Size=I==0 ? FVector(37,26,.8) : FVector(Pattern.FRandRange(3,22),Pattern.FRandRange(3,15),.7);
-			if (auto* Pool=Prop(TEXT("/Engine/BasicShapes/Sphere"),Splash+Offset,Size,Material))
+			if (auto* Pool=Prop(TEXT("/Engine/BasicShapes/Sphere"),Splash+Offset,Size,SpillMat ? nullptr : FallbackMat))
 			{
+				if (SpillMat) Pool->SetMaterial(0,SpillMat);
 				Pool->SetWorldRotation(FRotator(0,Pattern.FRandRange(-90,90),0));
 				Pool->SetCastShadow(false);
 				CheckoutStains.Add(Pool);

@@ -46,15 +46,15 @@ namespace S47MidnightGoreLocal
 	const TCHAR* const DecalPath=TEXT("/Game/Signal47/FX/M_S47_BloodDecal.M_S47_BloodDecal");
 	const TCHAR* const LitPath=TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque");
 	const TCHAR* const SpherePath=TEXT("/Engine/BasicShapes/Sphere.Sphere");
-	constexpr int32 MaskSize=64;
+	constexpr int32 MaskSize=128;
 	// fresh blood, a copy's black-green, level 1's small brown stain; dried blood toward the morning
 	const FLinearColor Fresh(.075f,.004f,.003f), CopyInk(.008f,.022f,.006f), Brown(.06f,.025f,.012f), Dried(.03f,.006f,.004f);
 
-	// What the shop shows of a mark colour: the dark fresh red (.075) and the copy's black-green read as black under the tubes.
-	// Red x2.6, green-dominant x5.2: the same lift M_S47_BloodDecal (Tools/fx/import_gore.py) gives the decals.
+	// What the shop shows of a mark colour: keep copy ichor a deep oiled black-emerald instead of bright mint paint.
+	// Red x2.6, green-dominant x2.3: matches M_S47_BloodDecal (Tools/fx/import_gore.py).
 	FLinearColor Wet(const FLinearColor& C)
 	{
-		const float K=FMath::Lerp(2.6f,5.2f,FMath::Clamp((C.G-C.R)*60.f,0.f,1.f));
+		const float K=FMath::Lerp(2.6f,2.3f,FMath::Clamp((C.G-C.R)*60.f,0.f,1.f));
 		return FLinearColor(C.R*K,C.G*K,C.B*K,1.f);
 	}
 
