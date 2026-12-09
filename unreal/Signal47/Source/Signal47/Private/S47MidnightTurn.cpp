@@ -1,5 +1,6 @@
 // S1 TRUE FORM (round 3, 8 Dec 2026): see S47MidnightTurn.h.
 #include "S47MidnightTurn.h"
+#include "S47MidnightDeathAnim.h"
 #include "S47MidnightGore.h"
 #include "S47Audio.h"
 #include "S47CameraMoment.h"
@@ -715,7 +716,7 @@ void FS47MidnightTurn::Reveal()
 	bRevealed = true;
 	SetLit(true);
 	const FVector2D Facing(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw)));
-	ShellAt = At - Facing * .45;
+	ShellAt = At - Facing * .92;
 	MakeShell();
 	BuildForm();
 	Effects();
@@ -758,14 +759,37 @@ void FS47MidnightTurn::MakeShell()
 		// Folded from the twisted pose it was in: knees down, the trunk over them; flattened and dark, the glints in its eyes gone.
 		if (C)
 		{
-			// D330: start from neutral Rest transforms so TwistPose does not compound onto already-stretched upper limbs into contorted shapes.
-			TArray<FTransform> Base = Local.Rig->Rest;
-			S47MidnightTurn::TwistPose(Local.Rig->Parents, Local.Rig->Names, Base, .22, Now);
-			if (!Local.Rig->Crumple(Base, 1., 1.15)) { C->BoneSpaceTransforms = Base; C->MarkRefreshTransformDirty(); C->RefreshBoneTransforms(); }
+			// D331: pose shed skin with clean lying/toppled skeleton pose instead of kneeling T-pose crumple.
+			const S47MidnightDeathAnim::FBones Bones = S47MidnightDeathAnim::FindBones(Local.Rig->Names);
+			if (Bones.bOk && Local.Rig->Rest.Num() == Local.Rig->Parents.Num() && C->BoneSpaceTransforms.Num() == Local.Rig->Rest.Num())
+			{
+				TArray<FTransform> RestComp, LieLocal, LieComp, OutLocal;
+				S47MidnightDeathAnim::ToComponent(Local.Rig->Rest, Local.Rig->Parents, RestComp);
+				const FVector FacingC = S47MidnightDeathAnim::RestFacing(RestComp, Bones, Local.Rig->Parents, Local.Rig->Names);
+				S47MidnightDeathAnim::LiePose(Local.Rig->Rest, Local.Rig->Parents, Bones, FacingC, FacingC, false, uint32(Night * 97 + Role * 31 + 7), LieLocal);
+				S47MidnightDeathAnim::ToComponent(LieLocal, Local.Rig->Parents, LieComp);
+				FVector Pivot = (LieComp[Bones.Foot[0]].GetLocation() + LieComp[Bones.Foot[1]].GetLocation()) * 0.5;
+				Pivot.Z = 0.;
+				S47MidnightDeathAnim::Topple(LieComp, Local.Rig->Parents, Bones, Pivot, -FacingC, 90.);
+				const double Gap = S47MidnightDeathAnim::FloorGap(LieComp, Local.Rig->Names, Bones);
+				for (int32 I = 0; I < LieComp.Num(); ++I)
+					if (I != Bones.Root) LieComp[I].AddToTranslation(FVector(0., 0., -Gap));
+				S47MidnightDeathAnim::ToLocal(LieComp, Local.Rig->Parents, OutLocal);
+				C->BoneSpaceTransforms = OutLocal;
+				C->MarkRefreshTransformDirty();
+				C->RefreshBoneTransforms();
+				C->SetBoundsScale(2.5f);
+			}
+			else
+			{
+				TArray<FTransform> Base = Local.Rig->Rest;
+				S47MidnightTurn::TwistPose(Local.Rig->Parents, Local.Rig->Names, Base, .22, Now);
+				if (!Local.Rig->Crumple(Base, 1., 1.15)) { C->BoneSpaceTransforms = Base; C->MarkRefreshTransformDirty(); C->RefreshBoneTransforms(); }
+			}
 			S47MidnightTurnLocal::Tint(C, S47MidnightTurnLocal::SkinDark);
 		}
 		for (auto& G : Local.Rig->Glints) if (G.IsValid()) G->SetVisibility(false);
-		Local.Root->SetWorldTransform(FTransform(FRotator(0., Yaw - 90. + 24., 0.), World, FVector(Local.Stature, Local.Stature * 1.08, Local.Stature * .55)));
+		Local.Root->SetWorldTransform(FTransform(FRotator(0., Yaw - 90. + 24., 0.), World, FVector(Local.Stature, Local.Stature * 1.04, Local.Stature * .74)));
 		ShellRig = MoveTemp(Local.Rig); ShellRoot = Local.Root;
 	}
 	else if (Local.Static.IsValid())

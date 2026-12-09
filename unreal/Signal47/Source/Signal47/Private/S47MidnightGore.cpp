@@ -48,13 +48,13 @@ namespace S47MidnightGoreLocal
 	const TCHAR* const SpherePath=TEXT("/Engine/BasicShapes/Sphere.Sphere");
 	constexpr int32 MaskSize=128;
 	// fresh blood, a copy's black-green, level 1's small brown stain; dried blood toward the morning
-	const FLinearColor Fresh(.075f,.004f,.003f), CopyInk(.008f,.022f,.006f), Brown(.06f,.025f,.012f), Dried(.03f,.006f,.004f);
+	const FLinearColor Fresh(.075f,.004f,.003f), CopyInk(.0035f,.011f,.003f), Brown(.06f,.025f,.012f), Dried(.03f,.006f,.004f);
 
 	// What the shop shows of a mark colour: keep copy ichor a deep oiled black-emerald instead of bright mint paint.
-	// Red x2.6, green-dominant x2.3: matches M_S47_BloodDecal (Tools/fx/import_gore.py).
+	// Red x2.6, green-dominant x1.8: matches M_S47_BloodDecal (Tools/fx/import_gore.py).
 	FLinearColor Wet(const FLinearColor& C)
 	{
-		const float K=FMath::Lerp(2.6f,2.3f,FMath::Clamp((C.G-C.R)*60.f,0.f,1.f));
+		const float K=FMath::Lerp(2.6f,1.8f,FMath::Clamp((C.G-C.R)*60.f,0.f,1.f));
 		return FLinearColor(C.R*K,C.G*K,C.B*K,1.f);
 	}
 
@@ -286,7 +286,7 @@ UMaterialInstanceDynamic* FS47MidnightGore::BlobMaterial(bool bCopy)
 	UMaterialInstanceDynamic* Mid=UMaterialInstanceDynamic::Create(Base,M->Web.Get());
 	if(!Mid) return nullptr;
 	Mid->SetVectorParameterValue(TEXT("Color"),SGL::Wet(MarkColor(bCopy,0.,L)));
-	Mid->SetScalarParameterValue(TEXT("Roughness"),I==2 ? .65f : .1f);
+	Mid->SetScalarParameterValue(TEXT("Roughness"),I==2 ? .65f : .07f);
 	Mid->SetScalarParameterValue(TEXT("Metalness"),0.f);
 	Mid->SetScalarParameterValue(TEXT("Specular"),I==2 ? .3f : .65f);
 	BlobMid[I].Reset(Mid);

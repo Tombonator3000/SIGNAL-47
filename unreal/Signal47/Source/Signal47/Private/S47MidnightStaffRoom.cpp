@@ -815,10 +815,14 @@ void S47MidnightStaffRoom::BuildRoom(const FBuilder& B)
 		Box({ RowX0 - .03, F + 1.05, Z0 + .10 }, { .02, .12, .04 }, TEXT("Chrome"), false, &GLockers);
 	}
 	Box({ RowX1 + .006, F + 1.20, (LockersZ0 + RowZ1) * .5 }, { .012, 1.10, RowZ1 - LockersZ0 - .2 }, TEXT("BagBrown"));      // pegboard on the back
+	for (double H : { .66, 1.20, 1.74 }) Box({ RowX1 + .013, F + H, (LockersZ0 + RowZ1) * .5 }, { .010, .025, RowZ1 - LockersZ0 - .18 }, TEXT("SteelDark"));
+	for (int32 I = 0; I < 3; ++I) Box({ RowX1 + .015, F + 1.44 - I * .12, LockersZ0 + .65 + I * 1.05 }, { .006, .18, .24 }, I == 1 ? TEXT("PaintCream") : TEXT("Paper"));
 	B.Label(TEXT("PARTS  /  STAFF  ONLY  PAST  THIS  ROW"), { RowX1 + .02, F + 1.90, (LockersZ0 + RowZ1) * .5 }, 0, 5.f);
 
-	// The time-clock board at the row's south end: plywood, the clock, IN and OUT racks, the card in the OUT rack until the punch.
+	// The time-clock board at the row's south end: plywood with steel framing rails on its east/south faces, IN and OUT racks.
 	Box({ (RowX0 + RowX1) * .5, F + 1.10, (BoardZ0 + LockersZ0) * .5 }, { RowX1 - RowX0, 2.20, LockersZ0 - BoardZ0 }, TEXT("WoodTop"), true);
+	for (double Z : { BoardZ0 + .03, LockersZ0 - .03 }) Box({ RowX1 + .006, F + 1.10, Z }, { .014, 2.20, .035 }, TEXT("SteelDark"));
+	for (double H : { .04, 1.10, 2.16 }) Box({ RowX1 + .006, F + H, (BoardZ0 + LockersZ0) * .5 }, { .014, .04, LockersZ0 - BoardZ0 }, TEXT("SteelDark"));
 	Box({ 7969.21, F + 1.40, 2081.45 }, { .18, .40, .30 }, TEXT("SteelDark"), true, &GClock);
 	Box({ 7969.12, F + 1.48, 2081.45 }, { .01, .16, .16 }, TEXT("PaintCream"), false, &GClock);
 	Box({ 7969.15, F + 1.30, 2081.45 }, { .06, .02, .20 }, TEXT("Black"), false, &GClock);
@@ -834,24 +838,41 @@ void S47MidnightStaffRoom::BuildRoom(const FBuilder& B)
 	RoomState.H.Card = Box({ 7969.20, F + 1.40, 2081.78 }, { .01, .18, .09 }, TEXT("PaintCream"));
 	PoseCard(false);
 
-	// The table, the chairs (one turned to the window, one for the relief), the ashtray and the paper.
+	// The table, the 1986 diner chairs, ashtray, coffee mug and log paper.
 	Box({ 7967.20, F + .735, 2083.40 }, { .76, .03, 1.07 }, TEXT("ShelfCream"), true);
 	for (double DX : { -.32, .32 }) for (double DZ : { -.48, .48 }) Box({ 7967.20 + DX, F + .36, 2083.40 + DZ }, { .03, .72, .03 }, TEXT("Chrome"));
 	Box({ 7967.05, F + .765, 2083.20 }, { .12, .03, .12 }, TEXT("Glass"));
+	Box({ 7967.38, F + .79, 2083.18 }, { .075, .09, .075 }, TEXT("PaintCream"));
+	Box({ 7967.38, F + .837, 2083.18 }, { .062, .005, .062 }, TEXT("Black"));
 	Box({ 7967.35, F + .755, 2083.60 }, { .30, .01, .40 }, TEXT("Paper"));
 	auto Chair = [&](double X, double Z, const FVector2D& Back)
 	{
-		Box({ X, F + .45, Z }, { .42, .06, .42 }, TEXT("PaintRed"), true);
-		Box({ X + Back.X * .19, F + .72, Z + Back.Y * .19 }, { Back.X != 0. ? .04 : .40, .46, Back.Y != 0. ? .04 : .40 }, TEXT("PaintRed"), true);
-		for (double DX : { -.18, .18 }) for (double DZ : { -.18, .18 }) Box({ X + DX, F + .21, Z + DZ }, { .025, .42, .025 }, TEXT("Chrome"));
+		Box({ X, F + .41, Z }, { .42, .025, .42 }, TEXT("SteelDark"));
+		Box({ X, F + .445, Z }, { .40, .048, .40 }, TEXT("PaintRed"), true);
+		Box({ X, F + .475, Z }, { .35, .018, .35 }, TEXT("PaintRed"));
+		const double BX = X + Back.X * .19, BZ = Z + Back.Y * .19;
+		Box({ BX, F + .77, BZ }, { Back.X != 0. ? .045 : .36, .28, Back.Y != 0. ? .045 : .36 }, TEXT("PaintRed"), true);
+		Box({ X + Back.X * .205, F + .77, Z + Back.Y * .205 }, { Back.X != 0. ? .015 : .38, .24, Back.Y != 0. ? .015 : .38 }, TEXT("SteelDark"));
+		for (double Offset : { -.11, .11 })
+			Box({ BX + (Back.Y != 0. ? Offset : .0), F + .56, BZ + (Back.X != 0. ? Offset : .0) }, { .02, .26, .02 }, TEXT("Chrome"));
+		for (double DX : { -.18, .18 }) for (double DZ : { -.18, .18 }) Box({ X + DX, F + .205, Z + DZ }, { .024, .41, .024 }, TEXT("Chrome"));
+		Box({ X, F + .15, Z - .18 }, { .36, .016, .016 }, TEXT("Chrome"));
+		Box({ X, F + .15, Z + .18 }, { .36, .016, .016 }, TEXT("Chrome"));
 	};
 	Chair(7966.42, 2083.30, { 1., 0. });    // facing the window (west), its back to the room
 	Chair(7967.88, 2083.40, { 1., 0. });    // the relief's chair, facing the table
 	Chair(7967.20, 2082.55, { 0., -1. });   // facing north
 
-	// The bench along the north wall: the coffee maker with its red lamp, cups, the coffee-fund jar, the radio, the lost-and-found box.
-	Box({ 7967.70, F + .45, 2087.58 }, { 2.20, .90, .55 }, TEXT("ShelfCream"), true);
+	// The bench along the north wall + cork notice board above it: toe-kick, door grooves, chrome pulls, coffee maker, radio, lost-and-found.
+	Box({ 7967.70, F + .05, 2087.58 }, { 2.16, .10, .48 }, TEXT("SteelDark"));
+	Box({ 7967.70, F + .49, 2087.58 }, { 2.20, .82, .55 }, TEXT("ShelfCream"), true);
+	for (double SX : { 7966.62, 7967.16, 7967.70, 7968.24, 7968.78 }) Box({ SX, F + .49, 2087.302 }, { .012, .76, .012 }, TEXT("SteelDark"));
+	for (double PX : { 7966.89, 7967.43, 7967.97, 7968.51 }) Box({ PX, F + .72, 2087.29 }, { .08, .018, .022 }, TEXT("Chrome"));
 	Box({ 7967.70, F + .915, 2087.58 }, { 2.24, .03, .58 }, TEXT("WoodTop"), true);
+	Box({ 7967.70, F + 1.56, 2087.84 }, { 1.38, .76, .03 }, TEXT("WoodTop"));
+	Box({ 7967.70, F + 1.56, 2087.82 }, { 1.28, .66, .02 }, TEXT("BagBrown"));
+	for (int32 I = 0; I < 6; ++I)
+		Box({ 7967.20 + (I % 3) * .48, F + 1.42 + (I / 3) * .28, 2087.805 }, { .22, .18, .005 }, I == 2 ? TEXT("PaintCream") : I == 5 ? TEXT("PaintRed") : TEXT("Paper"));
 	Box({ 7967.10, F + 1.11, 2087.62 }, { .24, .36, .26 }, TEXT("Black"), true);
 	Box({ 7967.10, F + 1.00, 2087.48 }, { .16, .14, .14 }, TEXT("Glass"));
 	Box({ 7967.21, F + 1.12, 2087.485 }, { .015, .015, .005 }, TEXT("PaintRed"));
@@ -863,10 +884,16 @@ void S47MidnightStaffRoom::BuildRoom(const FBuilder& B)
 	B.Label(TEXT("LOST + FOUND"), { 7968.60, F + 1.05, 2087.448 }, 90, 3.5f);
 	B.Label(TEXT("COFFEE FUND"), { 7966.80, F + 1.10, 2087.495 }, 90, 2.6f);
 
-	// The fridge, west wall north, with the postcards on its door.
-	Box({ 7966.13, F + .80, 2086.875 }, { .70, 1.60, .74 }, TEXT("PaintCream"), true);
-	Box({ 7966.49, F + 1.10, 2086.60 }, { .02, .25, .03 }, TEXT("Chrome"));
+	// The 1986 retro fridge (west wall north): freezer split seam, toe vent, south & east chrome handles, postcards on both visible faces.
+	Box({ 7966.13, F + .06, 2086.875 }, { .66, .12, .70 }, TEXT("SteelDark"));
+	Box({ 7966.13, F + .84, 2086.875 }, { .70, 1.52, .74 }, TEXT("PaintCream"), true);
+	Box({ 7966.13, F + 1.16, 2086.875 }, { .712, .016, .752 }, TEXT("SteelDark"));
+	Box({ 7966.49, F + 1.38, 2086.60 }, { .02, .20, .025 }, TEXT("Chrome"));
+	Box({ 7966.49, F + .92, 2086.60 }, { .02, .26, .025 }, TEXT("Chrome"));
+	Box({ 7966.36, F + 1.38, 2086.495 }, { .025, .20, .02 }, TEXT("Chrome"));
+	Box({ 7966.36, F + .92, 2086.495 }, { .025, .26, .02 }, TEXT("Chrome"));
 	for (int32 I = 0; I < 3; ++I) Box({ 7966.485 + I * .0005, F + 1.25 + I * .13, 2086.80 + (I % 2) * .12 }, { .004, .10, .15 }, I == 2 ? TEXT("PaintBlue") : TEXT("Paper"));
+	for (int32 I = 0; I < 3; ++I) Box({ 7966.00 + I * .14, F + 1.28 + (I % 2) * .15, 2086.502 }, { .11, .14, .004 }, I == 1 ? TEXT("PaintRed") : TEXT("Paper"));
 
 	// The notice board and the calendar on the west wall; the precautions shelf and the first-aid box in the south-west corner.
 	Box({ 7965.775, F + 1.50, 2081.10 }, { .03, .90, 1.60 }, TEXT("BagBrown"), true);

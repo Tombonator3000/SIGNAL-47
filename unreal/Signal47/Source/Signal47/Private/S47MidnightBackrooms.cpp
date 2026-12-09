@@ -148,7 +148,7 @@ UTextRenderComponent* FS47MidnightBackrooms::Sign(const TCHAR* Words,FVector At,
 	auto* T=Part<UTextRenderComponent>();
 	T->SetText(FText::FromString(Words)); T->SetWorldSize(Cm);
 	T->SetHorizontalAlignment(EHTA_Center); T->SetVerticalAlignment(EVRTA_TextCenter);
-	T->SetTextRenderColor(FColor(229,219,177));
+	T->SetTextRenderColor(FColor(205,194,156));
 	T->SetWorldLocationAndRotation(S47Three::ToUE(At),FRotator(0,Yaw,0));
 	return T;
 }
@@ -1166,7 +1166,7 @@ void FS47MidnightBackrooms::BuildRear()
 	for(int32 I=0;I<3;++I)
 	{
 		const double X=RackRowX(I);
-		Sign(I==0?TEXT("COLA"):I==1?TEXT("CHILE CRACKERS"):TEXT("AA BATTERIES"),{X,ShopFloor+.90,RackZ+.294},90,8.f);
+		Sign(I==0?TEXT("COLA"):I==1?TEXT("CHILE CRACKERS"):TEXT("AA BATTERIES"),{X,ShopFloor+.90,RackZ+.294},90,4.6f);
 	}
 	// The cartons formerly perched at the sales-side opening belong on the top rack.
 	for(int32 I=0; I<2; ++I)
@@ -1279,8 +1279,8 @@ void FS47MidnightBackrooms::DressTube(ERoom Room,const FVector& At,double Reach,
 	case Workshop:
 	case RoomCount: break;
 	}
-	// D330: tone down over-bright white concrete blowout in backrooms & keep authentic 1986 warm-mercury fluorescent specular falloff.
-	const float Lumens=S47MidnightDressing::RoomLumens(FloorM2,Tubes) * 0.76f;
+	// D331: tone down backroom downward blowout & add subtle non-shadow-casting ceiling bounce for dark rafters/ceilings.
+	const float Lumens=S47MidnightDressing::RoomLumens(FloorM2,Tubes) * 0.56f;
 	const double Ceiling=At.Y>9. ? 10.075 : (At.Y>8.2 && At.Y<8.45) ? 8.40 : At.Y+.045;
 	const int32 GL=Dress.Group();
 	Dress.Old(GL,OldLight);
@@ -1294,10 +1294,24 @@ void FS47MidnightBackrooms::DressTube(ERoom Room,const FVector& At,double Reach,
 	Rect->SetSourceHeight(118.f);
 	Rect->SetBarnDoorAngle(72.f);
 	Rect->SetBarnDoorLength(14.f);
-	Rect->SetSpecularScale(0.32f);
+	Rect->SetSpecularScale(0.18f);
 	Rect->SetCastShadows(true);
 	Circuits[Room].Lamps.Add(Rect);
 	Dress.NewLight(GL,Rect,Lumens);
+	if(Room==PartsRoom || Room==Stock)
+	{
+		const float BounceLumens=Lumens*(Room==PartsRoom ? 0.24f : 0.14f);
+		auto* Bounce=Part<UPointLightComponent>();
+		Bounce->SetWorldLocation(S47Three::ToUE(At.X,Ceiling-0.42,At.Z));
+		Bounce->SetAttenuationRadius(float(Reach*100.));
+		Bounce->SetIntensityUnits(ELightUnits::Lumens);
+		Bounce->SetIntensity(BounceLumens);
+		Bounce->SetLightColor(FLinearColor(.92f,.94f,.86f));
+		Bounce->SetSpecularScale(0.05f);
+		Bounce->SetCastShadows(false);
+		Circuits[Room].Lamps.Add(Bounce);
+		Dress.NewLight(GL,Bounce,BounceLumens);
+	}
 	// the fixture: MODEL-LIFT wave 1's two-tube strip (as the shop's 13), its two lamps on this circuit's glow (ApplyLights)
 	UStaticMesh* Strip=S47CalicheLift::Mesh(S47CalicheLift::EObject::Tubes,TEXT("SM_CalicheLift_TubeStrip"));
 	UStaticMesh* Lamp=S47CalicheLift::Mesh(S47CalicheLift::EObject::Tubes,TEXT("SM_CalicheLift_TubeLamp"));
@@ -1378,7 +1392,7 @@ void FS47MidnightBackrooms::Dress3A(UStaticMeshComponent* DoorBox)
 	{
 		const int32 G=Dress.Group();
 		struct FFill { FVector At; float Lumens; double Reach; };
-		for(const FFill& F:{FFill{{7977.40,9.40,2079.90},120.f,7.},FFill{{7979.60,9.40,2085.60},70.f,6.}})
+		for(const FFill& F:{FFill{{7977.40,9.40,2079.90},74.f,7.},FFill{{7979.60,9.40,2085.60},54.f,6.}})
 		{
 			auto* Rect=Part<URectLightComponent>();
 			Rect->SetWorldLocationAndRotation(S47Three::ToUE(F.At),FRotator(-90.,90.,0.));
@@ -1389,9 +1403,23 @@ void FS47MidnightBackrooms::Dress3A(UStaticMeshComponent* DoorBox)
 			Rect->SetSourceWidth(16.f);
 			Rect->SetSourceHeight(120.f);
 			Rect->SetBarnDoorAngle(88.f);
+			Rect->SetSpecularScale(0.18f);
 			Rect->SetCastShadows(true);
 			Circuits[Workshop].Lamps.Add(Rect);
 			Dress.NewLight(G,Rect,F.Lumens);
+		}
+		for(const FFill& BounceDef:{FFill{{7977.60,9.72,2082.30},58.f,7.5},FFill{{7980.60,8.95,2085.10},48.f,5.5}})
+		{
+			auto* Bounce=Part<UPointLightComponent>();
+			Bounce->SetWorldLocation(S47Three::ToUE(BounceDef.At));
+			Bounce->SetAttenuationRadius(float(BounceDef.Reach*100.));
+			Bounce->SetIntensityUnits(ELightUnits::Lumens);
+			Bounce->SetIntensity(BounceDef.Lumens);
+			Bounce->SetLightColor(FLinearColor(.90f,.94f,.86f));
+			Bounce->SetSpecularScale(0.08f);
+			Bounce->SetCastShadows(false);
+			Circuits[Workshop].Lamps.Add(Bounce);
+			Dress.NewLight(G,Bounce,BounceDef.Lumens);
 		}
 	}
 	// (the shop's cleaner fridge: FS47StationDressing::CleanFridge, BACKROOMS-3A E3)
