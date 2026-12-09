@@ -2,6 +2,14 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## D327–D329 · Nattskift-innspurt 9. desember 2026 (Caliche 0.9.329 installert)
+
+Flettet sekvensielt gjennom `codex/caliche-originalbutikk` (`a20d95608c32eb72d6d9d3d543556b1d145da8ce`) og installert i `~/Games/Signal47/Linux`:
+- **D327 (`2cd5c870d`):** HeroShop diskkrukker/bruskasser/veggkalender (`prepare_backyard.py`, `import_counter_extras.py`), kjøler- og graderingstuning (`gas_look.json`), blank/våt ichor (`S47MidnightGore.cpp`), lilla UV-støv på `NS_S47_BeamDust`, og kalesjefasade-lys (`S47StationExterior.cpp`).
+- **D328 (`25b244656`, full `gate.py` PASS):** `s47.caliche.UvTells` (3 UV-spor med `E` og bonus, nærbilde-/UV-kundereaksjoner), `s47.caliche.HuntLure` (diskklokke-lokking i jakt), `s47.caliche.CountyMemos` (15 Caliche County-notater), og D301-base for `ProbeBackroomHuntForTest`.
+- **D329 (`795cf06f1` -> `56d3f3e49` -> `a20d95608`, full `gate.py` PASS):** Myk og bred `S47CalicheCanopyFascia_East`/`_South` uten skarpt midtlysfelt ved `MESA`, fikset `backroom-hunt` / `backroom-hunt-hide-on` 4-punktsrute bak vestveggen (`9.07 m` / `9.08 m`, 100 helse PASS), samt lagret `bUsedWithInstancedStaticMeshes=True` på `M_ArchiveProps_Paper`.
+- **Verifisert & ryddet:** `smoke` PASS (0 manglende bruksflagg/Default Material), 20/20 pakkede `caliche-shift-test.py`-ruter PASS (`~/scratch-bm/d329-codex/routes-batch.txt`), `capture_d329.py` PASS i 4 moduser (`32` bilder), `d329/installed.json` PASS (`saved_unchanged: 342`). Obsolete kandidater (`d320/candidate`, `d325/candidate`, `d328/candidate`) ryddet; kun `d329`, `d326` og `d321` gjenstår (`135 GB` ledig på `/home`). Arbeidskopier uendret (`wt-ai` har fortsatt ucommittet `unreal/ArtSource/Lived/saro/` urørt).
+
 ## D323–D326 · Nattskift 8.–9. desember 2026 (Caliche AAA grafikk, FX, modeller og spillflyt)
 
 Samordning gjennom `codex/caliche-originalbutikk` med én Unreal/Blender-kjøring om gangen via `q.py`:
