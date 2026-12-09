@@ -9,6 +9,7 @@
 #include "S47FieldRadio.h"
 #include "S47FieldSources.h"
 #include "S47Freeform.h"
+#include "S47Geo.h"
 #include "S47Happenings.h"
 #include "S47Inter.h"
 #include "S47Main.h"
@@ -56,13 +57,14 @@ namespace S47OrdinaryLocal
  const TCHAR* const Plane=TEXT("/Engine/BasicShapes/Plane.Plane");
  const TCHAR* const TrailerModel=TEXT("/Game/Lived/Farmyard/SM_Yard_StockTrailer");
 
- struct FPart{TWeakObjectPtr<UStaticMeshComponent> C;FVector At=FVector::ZeroVector;float Yaw=0;};
+ struct FPart{TWeakObjectPtr<UStaticMeshComponent> C;FVector At=FVector::ZeroVector;float Yaw=0;bool bPhoto=true;};
  struct FShown
  {
-  FString Src;EKind Kind=EKind::None;bool bLike=false;
+  FString Src,Area;EKind Kind=EKind::None;bool bLike=false;
   TArray<FPart> Parts;TWeakObjectPtr<UPointLightComponent> Lamp;TWeakObjectPtr<UMaterialInstanceDynamic> Glow;
   FVector Stand=FVector::ZeroVector,LampAt=FVector::ZeroVector;double T=0;
  };
+ bool NeedsRelay(const FString& ShownArea,const FString& CurrentArea){return ShownArea!=CurrentArea;}
  struct FState
  {
   TWeakObjectPtr<US47Main> Main;const void* Session=nullptr;
@@ -97,7 +99,7 @@ namespace S47OrdinaryLocal
   if(W->LineTraceSingleByChannel(Hit,S47Three::ToUE(FVector(At.X,At.Y+4.,At.Z)),S47Three::ToUE(FVector(At.X,At.Y-8.,At.Z)),ECC_Visibility,Q))return S47Three::ToThree(Hit.ImpactPoint).Y;
   return At.Y;
  }
- UStaticMeshComponent* Part(US47Main* M,FShown& S,UStaticMesh* Mesh,const FVector& At,const FVector& Scale,float Yaw,UMaterialInterface* Mt,bool bUse,const FRotator& Tilt=FRotator::ZeroRotator)
+ UStaticMeshComponent* Part(US47Main* M,FShown& S,UStaticMesh* Mesh,const FVector& At,const FVector& Scale,float Yaw,UMaterialInterface* Mt,bool bUse,const FRotator& Tilt=FRotator::ZeroRotator,bool bPhoto=true)
  {
   AS47Web* W=M->Web.Get();
   if(!W||!Mesh)return nullptr;
@@ -109,7 +111,7 @@ namespace S47OrdinaryLocal
   else C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
   C->SetWorldLocation(S47Three::ToUE(S.Stand+At));
   C->RegisterComponent();
-  FPart P;P.C=C;P.At=At;P.Yaw=Yaw;S.Parts.Add(P);
+  FPart P;P.C=C;P.At=At;P.Yaw=Yaw;P.bPhoto=bPhoto;S.Parts.Add(P);
   return C;
  }
  FString TitleOf(const FS47FreeformSession& F,const FString& Place){return F.EventPlaces?F.EventPlaces->TitleOf(Place):FString(TEXT("somewhere out there"));}
@@ -122,10 +124,10 @@ namespace S47OrdinaryLocal
  {
   AS47Web* W=M->Web.Get();
   const FString Area=W->Area();
+  S.Area=Area;
   const uint32 R=Mix(F.Seed(),Src.Night,0x4f524431u);
   // a few metres off the place's own spot, on its ground
-  const double Ox=(R%7u)-3.,Oz=((R>>3)%7u)-3.;
-  FVector At=S47OpenLand::FromRoad(Area,Src.X+Ox,Src.Z+Oz);At.Y=S47FarmWorld::FloorRoad(Src.X+Ox,Src.Z+Oz);At.Y=GroundAt(M,At);
+  FVector At=StandFor(Area,F.Seed(),Src.Night,Src.X,Src.Z);At.Y=GroundAt(M,At);
   S.Stand=At;
   const float Yaw=float((R>>7)%360u);
   auto* CubeMesh=LoadObject<UStaticMesh>(nullptr,Cube);auto* BallMesh=LoadObject<UStaticMesh>(nullptr,Ball);auto* CylMesh=LoadObject<UStaticMesh>(nullptr,Cyl);auto* PlaneMesh=LoadObject<UStaticMesh>(nullptr,Plane);
@@ -174,8 +176,8 @@ namespace S47OrdinaryLocal
    const FVector Along(-FMath::Sin(Rad),0,FMath::Cos(Rad)),Across(FMath::Cos(Rad),0,FMath::Sin(Rad));
    const FVector Tail=Along*-2.45+FVector(0,.75,0);
    Use=Part(M,S,CubeMesh,Tail,FVector(.32,.02,.16),Yaw,Mat(M,FLinearColor(.75,.7,.55),.5f),true);
-   // the truck's ruts where it was backed and left
-   for(int32 I=0;I<2;++I)Part(M,S,PlaneMesh,Across*(I?.9:-.9)+Along*-6.+FVector(0,.012,0),FVector(.28,7.,1),Yaw,Mat(M,FLinearColor(.16,.12,.09),.95f,true,.4f),false);
+   // the truck's ruts where it was backed and left (not part of photo framing/box)
+   for(int32 I=0;I<2;++I)Part(M,S,PlaneMesh,Across*(I?.9:-.9)+Along*-6.+FVector(0,.012,0),FVector(.28,7.,1),Yaw,Mat(M,FLinearColor(.16,.12,.09),.95f,true,.4f),false,FRotator::ZeroRotator,false);
    break;
   }
   default:break;
@@ -189,7 +191,8 @@ namespace S47OrdinaryLocal
   }
   if(Use&&IsValid(M->Inter))
   {
-   const int32 Root=W->Handle(TEXT("world.legs.road.area.group"));
+   const TCHAR* Group=ParentGroupFor(Area);
+   const int32 Root=Group?W->Handle(Group):-1;
    const FString Id=FString(TEXT("ff:ordinary:"))+Src.Id;
    const FS47Obj O=Root>=0?W->ObjAt(W->AdoptNode(Use,Root,Id)):FS47Obj();
    if(O)
@@ -539,7 +542,9 @@ void S47Ordinary::Step(US47Main* M,double Dt)
  double Px=0,Pz=0;
  const FS47DriveController* Cab=M->World&&M->World->bDriving?M->World->CabDrive():nullptr;
  const FVector Pos=Cab?Cab->Pos:M->Player->Pos;
- const bool bWhere=S47OpenLand::RoadOf(M->Web->Area(),Pos.X,Pos.Z,Px,Pz);
+ const FString Area=M->Web->Area();
+ const bool bWhere=ParentGroupFor(Area)!=nullptr&&S47OpenLand::RoadOf(Area,Pos.X,Pos.Z,Px,Pz);
+ for(int32 I=S.Shown.Num()-1;I>=0;--I)if(!bWhere||NeedsRelay(S.Shown[I].Area,Area)){Drop(S.Shown[I]);S.Shown.RemoveAt(I);}
  TSet<FString> Want;
  for(const FS47FieldSources::FSource& Src:F->FieldSources.All())
  {
@@ -557,6 +562,55 @@ void S47Ordinary::Step(US47Main* M,double Dt)
   }
  }
  for(int32 I=S.Shown.Num()-1;I>=0;--I)if(!Want.Contains(S.Shown[I].Src)){Drop(S.Shown[I]);S.Shown.RemoveAt(I);}
+}
+
+const TCHAR* S47Ordinary::ParentGroupFor(const FString& Area)
+{
+ if(Area==TEXT("saro")||Area==TEXT("motel"))return TEXT("ext.group");
+ if(Area==TEXT("road")||Area==TEXT("diner"))return TEXT("world.legs.road.area.group");
+ return nullptr;
+}
+FVector S47Ordinary::StandFor(const FString& Area,int32 Seed,int32 Night,double RoadX,double RoadZ)
+{
+ const uint32 R=S47OrdinaryLocal::Mix(Seed,Night,0x4f524431u);
+ const double Ox=double(R%7u)-3.,Oz=double((R>>3)%7u)-3.;
+ FVector At=S47OpenLand::FromRoad(Area,RoadX+Ox,RoadZ+Oz);
+ At.Y=S47FarmWorld::FloorRoad(RoadX+Ox,RoadZ+Oz);
+ return At;
+}
+void S47Ordinary::PhotoSubjects(const US47Main* M,TArray<FPhotoSubject>& Out)
+{
+ Out.Reset();
+ const FS47FreeformSession* F=M?M->Freeform.Get():nullptr;
+ if(!F||!On()||!F->SourcesLive()||!IsValid(M->Web.Get()))return;
+ const FState& S=St();
+ if(S.Main.Get()!=M||S.Session!=F)return;
+ const FString Area=M->Web->Area();
+ if(!ParentGroupFor(Area))return;
+ for(const FShown& Sh:S.Shown)
+ {
+  if(Sh.Area!=Area||Sh.Kind==EKind::None)continue;
+  const FS47FieldSources::FSource* Src=F->FieldSources.Find(Sh.Src);
+  if(!Src||(!Sh.bLike&&Src->Settled>=0))continue;
+  FPhotoSubject Sub;
+  Sub.SourceId=Sh.Src;Sub.Kind=Sh.Kind;Sub.bLike=Sh.bLike;
+  Sub.Label=Sh.bLike?LikeLabel(Sh.Kind):Label(Sh.Kind);
+  Sub.At=Sh.Stand;
+  Sub.Radius=Sh.Kind==EKind::Trailer?3.5:Sh.Kind==EKind::Radiosonde?2.:1.;
+  for(const FPart& Pt:Sh.Parts)
+  {
+   if(!Pt.bPhoto)continue;
+   const UStaticMeshComponent* C=Pt.C.Get();
+   if(!IsValid(C)||!C->IsRegistered()||!C->IsVisible()||C->bHiddenInGame)continue;
+   Sub.Box+=C->Bounds.GetBox();
+   Sub.Parts.Add(C);
+  }
+  if(const UPointLightComponent* L=Sh.Lamp.Get())
+  {
+   if(L->IsRegistered()&&L->IsVisible()&&L->Intensity>0.f){Sub.bLamps=true;Sub.Lights.Add(L->GetComponentLocation());}
+  }
+  if((Sub.Box.IsValid&&Sub.Parts.Num()>0)||!Sub.Lights.IsEmpty())Out.Add(MoveTemp(Sub));
+ }
 }
 
 // ---------------------------------------------------------------- self-test
@@ -639,6 +693,29 @@ bool S47Ordinary::SelfTest(TArray<FString>& Lines)
   FS47FieldSources A;const FString Id=A.Ensure(6,SourceKind,TEXT("wash_north"),10,20);A.SetSignature(Id,Signature(EKind::Flare,false));
   FS47FieldSources B;B.Begin(S47J::Read(S47J::Write(A.Save())));
   Check(bOff&&B.Find(Id)&&FromSignature(B.Find(Id)->Signature)==EKind::Flare&&B.FindFor(6,SourceKind),TEXT("s47.field.Ordinary 0 on a session claims no lead and makes no source, 1 claims it, a held night never; an ordinary source survives a Continue with its look"));
+ }
+ {
+  // area group selection, area-boundary re-lay, StandFor photo-subject coordinate round-trip, and photo link registration
+  const bool bGroups=FString(ParentGroupFor(TEXT("saro")))==TEXT("ext.group")&&FString(ParentGroupFor(TEXT("motel")))==TEXT("ext.group")
+   &&FString(ParentGroupFor(TEXT("road")))==TEXT("world.legs.road.area.group")&&FString(ParentGroupFor(TEXT("diner")))==TEXT("world.legs.road.area.group")
+   &&ParentGroupFor(TEXT("station01"))==nullptr&&ParentGroupFor(TEXT("roswell"))==nullptr;
+  const FVector AtSaro=StandFor(TEXT("saro"),47,5,60.,240.);
+  const FVector AtRoad=StandFor(TEXT("road"),47,5,60.,240.);
+  double RxS=0,RzS=0,RxR=0,RzR=0;
+  const bool bRoadOk=S47OpenLand::RoadOf(TEXT("saro"),AtSaro.X,AtSaro.Z,RxS,RzS)&&S47OpenLand::RoadOf(TEXT("road"),AtRoad.X,AtRoad.Z,RxR,RzR)
+   &&FMath::IsNearlyEqual(RxS,RxR,1e-6)&&FMath::IsNearlyEqual(RzS,RzR,1e-6)
+   &&FMath::IsNearlyEqual(AtRoad.X-AtSaro.X,8000.+S47Geo::SARO_IN_ROAD.X,1e-6)&&FMath::IsNearlyEqual(AtRoad.Z-AtSaro.Z,S47Geo::SARO_IN_ROAD.Z,1e-6);
+  const bool bRelay=!NeedsRelay(TEXT("saro"),TEXT("saro"))&&NeedsRelay(TEXT("saro"),TEXT("road"))&&NeedsRelay(TEXT("road"),TEXT("saro"));
+  TArray<FPhotoSubject> EmptySubs;PhotoSubjects(nullptr,EmptySubs);
+  FS47FreeformSession Sess(nullptr);Sess.Begin(nullptr);Sess.TestLiveRules();
+  const FString OrdId=Sess.FieldSources.Ensure(5,SourceKind,TEXT("farm"),60.,240.);
+  Sess.FieldSources.SetSignature(OrdId,Signature(EKind::Radiosonde,false));
+  Sess.SourceLink(OrdId,TEXT("photo"),TEXT("shot-1"),5*86400.+22*3600.);
+  const FS47FieldSources::FSource* Linked=Sess.FieldSources.Find(OrdId);
+  const bool bPhotoLinked=Linked&&Linked->Kind==SourceKind&&Linked->Settled<0&&Linked->Links.ContainsByPredicate([](const FS47FieldSources::FLink& L){return L.What==TEXT("photo");});
+  Sess.Stop();
+  Check(bGroups&&bRoadOk&&bRelay&&EmptySubs.IsEmpty()&&bPhotoLinked,
+   TEXT("SARO/motel vs road group selection, area-change re-lay, StandFor world coordinates round-trip, and photo link registration"));
  }
  return bOk;
 }
