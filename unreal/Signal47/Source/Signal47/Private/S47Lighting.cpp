@@ -965,8 +965,8 @@ void AS47Web::UpdateNativeLighting()
 		// User brightness still controls ToneK + BrightnessEV independently; retain the exact user EV
 		// and add only the authored scene correction instead of writing over either.
 		RefreshExposure();
-		LightingPost->Settings.BloomThreshold = FMath::Lerp(1.02f, 1.15f, Day);
-		LightingPost->Settings.BloomIntensity = FMath::Lerp(0.46f, 0.28f, Day);
+		LightingPost->Settings.BloomThreshold = FMath::Lerp(1.14f, 1.26f, Day);
+		LightingPost->Settings.BloomIntensity = FMath::Lerp(0.34f, 0.22f, Day);
 	}
 	for (FExteriorLight& P : ExteriorLights) if (ULightComponent* L = P.Light.Get())
 	{

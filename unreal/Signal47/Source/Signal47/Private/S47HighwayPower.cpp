@@ -264,7 +264,7 @@ namespace
     {
      const FVector Mid=(A+Bv)*.5;
      const float Seed=float(FMath::Frac(FMath::Sin(Mid.X*12.9898+Mid.Z*78.233)*43758.5453));
-     const int32 Idx=Wires->AddInstance(FTransform(FRotationMatrix::MakeFromZ(D/LenUE).ToQuat(),(UA+UB)*.5,FVector(.65,.65,LenUE/100.f)),false);
+     const int32 Idx=Wires->AddInstance(FTransform(FRotationMatrix::MakeFromZ(D/LenUE).ToQuat(),(UA+UB)*.5,FVector(1.15,1.15,LenUE/100.f)),false);
      Wires->SetCustomDataValue(Idx,0,float(Sag*100.0),false);
      Wires->SetCustomDataValue(Idx,1,Seed,false);
      ++State.WireSegments;
@@ -288,7 +288,7 @@ namespace
     const float LenUE=float(D.Size());
     if(LenUE>1.f)
     {
-     const float ScaleXY=float(Thick/0.036);
+     const float ScaleXY=float(Thick/0.022);
      const int32 Idx=Wires->AddInstance(FTransform(FRotationMatrix::MakeFromZ(D/LenUE).ToQuat(),(UA+UB)*.5,FVector(ScaleXY,ScaleXY,LenUE/100.f)),false);
      Wires->SetCustomDataValue(Idx,0,0.f,false);
      Wires->SetCustomDataValue(Idx,1,-1.f,false);

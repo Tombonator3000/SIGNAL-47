@@ -57,7 +57,8 @@ def build_wire_material():
     w_amp.set_editor_property('collection', mpc)
     w_amp.set_editor_property('parameter_name', 'WindAmp')
 
-    vc = node(unreal.MaterialExpressionVertexColor, -900, 360)
+    uv_coord = node(unreal.MaterialExpressionTextureCoordinate, -900, 360)
+    uv_coord.set_editor_property('coordinate_index', 0)
 
     sag_cm = node(unreal.MaterialExpressionPerInstanceCustomData, -900, 500)
     sag_cm.set_editor_property('data_index', 0)
@@ -68,26 +69,23 @@ def build_wire_material():
     phase_seed.set_editor_property('const_default_value', 0.0)
 
     hlsl = """
-if (PhaseSeed < 0.0)
-{
-    return float3(0.0, 0.0, 0.0);
-}
-float swayW = VC.r;
-float sagW  = VC.g;
-float sagZ  = -SagCm * sagW;
-float amp   = max(0.18, WindAmp);
-float scale = amp * (14.0 + SagCm * 0.14) * swayW;
-float primary = sin(WindTime * 2.1 + PhaseSeed * 6.2831853);
-float gust    = 0.35 * sin(WindTime * 4.7 + PhaseSeed * 11.3);
-float sway    = (primary + gust) * scale;
-return float3(sway, sway * 0.45, sagZ - abs(primary) * scale * 0.18);
+float u = saturate(UV.x);
+float swayW = sin(3.14159265 * u);
+float sagW = 4.0 * u * (1.0 - u);
+float sagZ = -SagCm * 2.2 * sagW;
+float gust = 0.65 + 0.35 * sin(WindTime * 0.41 + PhaseSeed * 6.28318);
+float windOn = step(0.0, PhaseSeed);
+float swayAmp = max(WindAmp, 0.15) * 10.5 * swayW * gust * windOn;
+float swayX = sin(WindTime * 2.15 + PhaseSeed * 19.37) * swayAmp;
+float swayY = cos(WindTime * 1.43 + PhaseSeed * 11.71) * swayAmp * 0.45;
+return float3(swayX, swayY, sagZ);
 """
     wpo = node(unreal.MaterialExpressionCustom, -450, 320)
     wpo.set_editor_property('code', hlsl)
     wpo.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3)
 
     inputs = []
-    for pname in ('WindTime', 'WindAmp', 'VC', 'SagCm', 'PhaseSeed'):
+    for pname in ('WindTime', 'WindAmp', 'UV', 'SagCm', 'PhaseSeed'):
         ci = unreal.CustomInput()
         ci.set_editor_property('input_name', pname)
         inputs.append(ci)
@@ -95,7 +93,7 @@ return float3(sway, sway * 0.45, sagZ - abs(primary) * scale * 0.18);
 
     mel.connect_material_expressions(w_time, '', wpo, 'WindTime')
     mel.connect_material_expressions(w_amp, '', wpo, 'WindAmp')
-    mel.connect_material_expressions(vc, '', wpo, 'VC')
+    mel.connect_material_expressions(uv_coord, '', wpo, 'UV')
     mel.connect_material_expressions(sag_cm, '', wpo, 'SagCm')
     mel.connect_material_expressions(phase_seed, '', wpo, 'PhaseSeed')
     mel.connect_material_property(wpo, '', unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)

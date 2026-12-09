@@ -182,7 +182,7 @@ struct SIGNAL47_API FS47SaroHero
 		// GlowCone: the cone drawn instead as soft glows under each yard head, turned to the eye (eight of them from the bowl down, wider
 		// and fainter as they go: no edge, the same on the sky as on the dish; their brightness), GlowConeLong metres long;
 		// LensGlare: the glare round the lens itself (one soft glow at the bowl, its brightness), LensGlareSize metres across
-		float AirSoft = .85f, GlowCone = .2f, GlowConeLong = 4.2f, LensGlare = .24f, LensGlareSize = 1.3f;
+		float AirSoft = .85f, GlowCone = 0.f, GlowConeLong = 4.2f, LensGlare = 0.f, LensGlareSize = 1.3f;
 		// (PocketTrim: the yard's own air pockets thinner by this share: what is left of the disc on the dish is the lamps' own light in them)
 		float PocketTrim = .6f;
 		// Mist: a low, thin ground mist over the ramp's foot, the lot and the ground before the annex (five flat local fog volumes that

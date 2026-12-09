@@ -389,7 +389,7 @@ public:
 	float ExposureOffset = 0.f; // Unreal against three.js, set by -S47Exposure= for calibration
 	float SceneScale = 1.f;     // and -S47Scene=, a factor on the light going into the tone curve
 	float BrightnessEV = 0.f;   // User brightness slider offset in EV
-	float BaseACESExposureEV() const { return FMath::Log2(FMath::Max(0.1f, float(ToneMappingExposure / 0.6) * SceneScale)); }
+	float BaseACESExposureEV() const { return FMath::Log2(FMath::Max(0.1f, float(ToneMappingExposure / 0.6) * SceneScale)) - 0.28f; }
 	float CurrentAutoExposureEV() const { return ExposureOffset + LookdevEnvironmentNow().ExposureEV + BaseACESExposureEV() + BrightnessEV; }
 	void RefreshExposure();
 	FLinearColor FogColor = FLinearColor(0.0155f, 0.0212f, 0.0353f);
