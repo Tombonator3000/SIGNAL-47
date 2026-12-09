@@ -2,7 +2,14 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
-## D327–D329 · Nattskift-innspurt 9. desember 2026 (Caliche 0.9.329 installert)
+## D330–D331 · Caliche Night Shift AAA-løft & visuell finpuss 9. desember 2026 (Caliche 0.9.331 installert)
+
+Flettet sekvensielt gjennom `codex/caliche-originalbutikk` (`b13b90b37` -> `62647c2a53fc474724334d30c86035dfb61310f9`) og installert i `~/Games/Signal47/Linux`:
+- **D330 (`49d21ddeb` / `b13b90b37`, full `gate.py` PASS + 221/221 `native-import.json` PASS):** 4 nye 1986 bakromsreferanser (`Docs/Design/World/CalicheNightShift/Referanser1986/`), null-PIL PBR-ombygging av 3D-diskkrukker med innhold og u-speilvendte etiketter, `SodaCrateStack`, `WasteSack`, `PaperBag`, `PrizeWheelStand`, `CheckFuelNote`, `WallCalendar86`, gjenbrukt `DeskRadio` (`vintage_radio_transceiver_2k` + romlig 1420/1230/1090 AM via `US47Main::Radio`), UV-fosfordekaler, fysiske UV-kopimerker + falske kort-vannmerker, varige butikkoppgraderinger, oljesheen på forplass, dempet nattehimmel og Niagara-effekter.
+- **D331 (`042e0a3a6` -> `62647c2a5`, full `gate.py` PASS):** Målrettet polering etter uavhengig kritiker-Gauntlet: naturlig ryggleie for kollapset hamskifte-kropp (`S47MidnightTurn::MakeShell` med `S47MidnightDeathAnim::LiePose`/`Topple`/`FloorGap`, flyttet klar av kunde, bekreftet i `04c-corpse-from-counter.png`), mørkere/blankere kopi-ichor (`S47MidnightGore.cpp`), dempet bakromsgulvblending + bjelkefyll + rettet `AA BATTERIES`-størrelse (`S47MidnightBackrooms.cpp`), samt todelt 1986-kjøleskap, rammet korktavle, skapsømmer/håndtak, stolrygger med kromstag, kaffekopp og delelager-rammer (`S47MidnightStaffRoom.cpp`).
+- **Verifisert & ryddet:** `d331/smoke` PASS, **21/21** pakkede Night Shift-ruter PASS (`d330-features`, `backroom-hunt` `9.07 m`, `fullwalk-goods` `\$15.74`, m.fl.), `capture_d330.py` 4-modus PASS, 10 D331 romopptak + `04c` inspisert, `d331/installed.json` PASS (`saved_unchanged: 342`, rollback `d329`, `150 GB` ledig på `/home`). Avslått mellomkandidat `d330` arkivert som `d330-failed-visual-gauntlet` uten `candidate/`; `d329`, `d326` (metadata) og `d321` bevart.
+
+## D327–D329 · Nattskift-innspurt 9. desember 2026 (Caliche 0.9.329, nå rollback)
 
 Flettet sekvensielt gjennom `codex/caliche-originalbutikk` (`a20d95608c32eb72d6d9d3d543556b1d145da8ce`) og installert i `~/Games/Signal47/Linux`:
 - **D327 (`2cd5c870d`):** HeroShop diskkrukker/bruskasser/veggkalender (`prepare_backyard.py`, `import_counter_extras.py`), kjøler- og graderingstuning (`gas_look.json`), blank/våt ichor (`S47MidnightGore.cpp`), lilla UV-støv på `NS_S47_BeamDust`, og kalesjefasade-lys (`S47StationExterior.cpp`).
