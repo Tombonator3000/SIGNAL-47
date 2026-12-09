@@ -54,11 +54,13 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/MaterialBillboardComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "Components/RectLightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
+#include "Engine/LevelStreamingDynamic.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
@@ -69,6 +71,7 @@
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "S47Three.h"
 #include "Serialization/JsonReader.h"
@@ -925,24 +928,29 @@ void AS47Web::BeginPlay()
 	S47Startup::Mark(TEXT("Web:827 S.bOverride_AutoExposureMethod = true S.AutoExposureMethod = AEM_Manua")); // LAG-STARTUP-20261126 (log only)
 	S.bOverride_AutoExposureApplyPhysicalCameraExposure = true; S.AutoExposureApplyPhysicalCameraExposure = false;
 	S47Startup::Mark(TEXT("Web:828 S.bOverride_AutoExposureApplyPhysicalCameraExposure = true S.AutoExpos")); // LAG-STARTUP-20261126 (log only)
-	S.bOverride_AutoExposureBias = true; S.AutoExposureBias = ExposureOffset;
+	S.bOverride_AutoExposureBias = true; S.AutoExposureBias = ExposureOffset + BaseACESExposureEV() + BrightnessEV;
 	S47Startup::Mark(TEXT("Web:829 S.bOverride_AutoExposureBias = true S.AutoExposureBias = ExposureOffse")); // LAG-STARTUP-20261126 (log only)
-	S.bOverride_BloomIntensity = true; S.BloomIntensity = 0.f;
-	S47Startup::Mark(TEXT("Web:830 S.bOverride_BloomIntensity = true S.BloomIntensity = 0.f")); // LAG-STARTUP-20261126 (log only)
-	S.bOverride_VignetteIntensity = true; S.VignetteIntensity = 0.f;
-	S47Startup::Mark(TEXT("Web:831 S.bOverride_VignetteIntensity = true S.VignetteIntensity = 0.f")); // LAG-STARTUP-20261126 (log only)
+	S.bOverride_FilmSlope = true; S.FilmSlope = 0.88f;
+	S.bOverride_FilmToe = true; S.FilmToe = 0.55f;
+	S.bOverride_FilmShoulder = true; S.FilmShoulder = 0.26f;
+	S.bOverride_FilmBlackClip = true; S.FilmBlackClip = 0.0f;
+	S.bOverride_FilmWhiteClip = true; S.FilmWhiteClip = 0.04f;
+	S.bOverride_BloomMethod = true; S.BloomMethod = BM_SOG;
+	S.bOverride_BloomThreshold = true; S.BloomThreshold = 1.08f;
+	S.bOverride_BloomIntensity = true; S.BloomIntensity = 0.36f;
+	S.bOverride_BloomSizeScale = true; S.BloomSizeScale = 4.0f;
+	S47Startup::Mark(TEXT("Web:830 S.bOverride_BloomIntensity = true")); // LAG-STARTUP-20261126 (log only)
+	S.bOverride_VignetteIntensity = true; S.VignetteIntensity = 0.14f;
+	S47Startup::Mark(TEXT("Web:831 S.bOverride_VignetteIntensity = true")); // LAG-STARTUP-20261126 (log only)
 	S.bOverride_MotionBlurAmount = true; S.MotionBlurAmount = 0.f;
 	S47Startup::Mark(TEXT("Web:832 S.bOverride_MotionBlurAmount = true S.MotionBlurAmount = 0.f")); // LAG-STARTUP-20261126 (log only)
-	S.bOverride_AmbientOcclusionIntensity = true; S.AmbientOcclusionIntensity = 0.f;
-	S47Startup::Mark(TEXT("Web:833 S.bOverride_AmbientOcclusionIntensity = true S.AmbientOcclusionIntensi")); // LAG-STARTUP-20261126 (log only)
+	S.bOverride_AmbientOcclusionIntensity = true; S.AmbientOcclusionIntensity = 0.35f;
+	S.bOverride_AmbientOcclusionRadius = true; S.AmbientOcclusionRadius = 45.f;
+	S47Startup::Mark(TEXT("Web:833 S.bOverride_AmbientOcclusionIntensity = true")); // LAG-STARTUP-20261126 (log only)
 	S.bOverride_LocalExposureHighlightContrastScale = true; S.LocalExposureHighlightContrastScale = 1.f;
 	S47Startup::Mark(TEXT("Web:834 S.bOverride_LocalExposureHighlightContrastScale = true S.LocalExposure")); // LAG-STARTUP-20261126 (log only)
 	S.bOverride_LocalExposureShadowContrastScale = true; S.LocalExposureShadowContrastScale = 1.f;
 	S47Startup::Mark(TEXT("Web:835 S.bOverride_LocalExposureShadowContrastScale = true S.LocalExposureSha")); // LAG-STARTUP-20261126 (log only)
-	if (UMaterialInterface* Tone = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_WebTone.M_WebTone")))
-	{
-		S.WeightedBlendables.Array.Add(FWeightedBlendable(1.f, Tone));
-	}
 	if (UMaterialParameterCollectionInstance* E = Env ? GetWorld()->GetParameterCollectionInstance(Env) : nullptr)
 	{
 		E->SetScalarParameterValue(TEXT("ToneK"), float(ToneMappingExposure / 0.6) * SceneScale);
@@ -965,6 +973,8 @@ void AS47Web::BeginPlay()
 	}
 	BuildNativeLighting();
 	S47Startup::Mark(TEXT("Web:860 BuildNativeLighting()")); // LAG-STARTUP-20261126 (log only)
+	BuildZonePostVolumes();
+	BuildArtSublevel();
 	Enter(TEXT("saro"));
 	S47Startup::Mark(TEXT("Web:861 Enter(TEXT())")); // LAG-STARTUP-20261126 (log only)
 	CloseAllDoors();
@@ -2543,4 +2553,79 @@ void AS47Web::SetSunElevation(TOptional<double> Degrees)
 	// main.ts sky.setClock(..., ch6.sunElev): null lets the sun follow the clock.
 	Chapter6SunElevation = Degrees;
 	if (OnSunElevation) OnSunElevation(Degrees);
+}
+
+void AS47Web::RefreshExposure()
+{
+	if (LightingPost) LightingPost->Settings.AutoExposureBias = CurrentAutoExposureEV();
+}
+
+void AS47Web::BuildZonePostVolumes()
+{
+	auto AddZone = [this](const TCHAR* Name, float Priority, float BlendCm, const FVector& MinThree, const FVector& MaxThree, auto&& Configure)
+	{
+		const FVector CenterUE = S47Three::ToUE((MinThree + MaxThree) * 0.5);
+		const FVector ExtUE = S47Three::ToUE((MaxThree - MinThree) * 0.5).GetAbs();
+		UBoxComponent* Box = NewObject<UBoxComponent>(this, *FString::Printf(TEXT("%s_Box"), Name));
+		Box->SetupAttachment(GetRootComponent());
+		Box->SetMobility(EComponentMobility::Movable);
+		Box->SetCanEverAffectNavigation(false);
+		Box->SetGenerateOverlapEvents(false);
+		Box->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Box->SetBoxExtent(ExtUE, false);
+		Box->RegisterComponent();
+		Box->SetWorldLocation(CenterUE);
+		Box->RecreatePhysicsState();
+
+		UPostProcessComponent* PP = NewObject<UPostProcessComponent>(this, Name);
+		PP->SetupAttachment(Box);
+		PP->bUnbound = false;
+		PP->Priority = Priority;
+		PP->BlendRadius = BlendCm;
+		PP->BlendWeight = 1.f;
+		Configure(PP->Settings);
+		PP->RegisterComponent();
+		ZonePostVolumes.Add(PP);
+	};
+
+	AddZone(TEXT("ZonePP_SaroIndoor"), 4.f, 150.f, FVector(-6.5, -0.5, -6.5), FVector(22.0, 4.5, 16.5), [](FPostProcessSettings& P)
+	{
+		P.bOverride_AmbientOcclusionIntensity = true; P.AmbientOcclusionIntensity = 0.45f;
+		P.bOverride_AmbientOcclusionRadius = true; P.AmbientOcclusionRadius = 35.f;
+		P.bOverride_BloomThreshold = true; P.BloomThreshold = 1.02f;
+		P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.42f;
+		P.bOverride_WhiteTemp = true; P.WhiteTemp = 6100.f;
+	});
+	AddZone(TEXT("ZonePP_SaroYard"), 3.f, 600.f, FVector(-70.0, -10.0, -75.0), FVector(70.0, 40.0, 115.0), [](FPostProcessSettings& P)
+	{
+		P.bOverride_AmbientOcclusionIntensity = true; P.AmbientOcclusionIntensity = 0.38f;
+		P.bOverride_BloomThreshold = true; P.BloomThreshold = 1.08f;
+		P.bOverride_WhiteTemp = true; P.WhiteTemp = 6700.f;
+	});
+	AddZone(TEXT("ZonePP_CalicheMain"), 3.f, 1200.f, FVector(7920.0, -15.0, 1920.0), FVector(8080.0, 45.0, 2220.0), [](FPostProcessSettings& P)
+	{
+		P.bOverride_AmbientOcclusionIntensity = true; P.AmbientOcclusionIntensity = 0.40f;
+		P.bOverride_BloomThreshold = true; P.BloomThreshold = 1.03f;
+		P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.44f;
+	});
+	AddZone(TEXT("ZonePP_AldereteFarm"), 3.f, 1000.f, FVector(50.0, -10.0, 445.0), FVector(175.0, 40.0, 560.0), [](FPostProcessSettings& P)
+	{
+		P.bOverride_AmbientOcclusionIntensity = true; P.AmbientOcclusionIntensity = 0.40f;
+		P.bOverride_WhiteTemp = true; P.WhiteTemp = 6800.f;
+	});
+}
+
+void AS47Web::BuildArtSublevel()
+{
+	UWorld* World = GetWorld();
+	const TCHAR* ArtMapPath = TEXT("/Game/Signal47/Maps/CalicheWorld_Art");
+	if (!World || !FPackageName::DoesPackageExist(ArtMapPath))
+	{
+		UE_LOG(LogS47Web, Display, TEXT("S47: CalicheWorld_Art sublevel absent; skipped"));
+		return;
+	}
+	bool bSuccess = false;
+	ArtSublevel = ULevelStreamingDynamic::LoadLevelInstance(World, ArtMapPath, FVector::ZeroVector, FRotator::ZeroRotator, bSuccess, TEXT("CalicheWorld_Art_Inst"));
+	UE_LOG(LogS47Web, Display, TEXT("S47: CalicheWorld_Art sublevel streamed (%s)"), bSuccess && ArtSublevel ? TEXT("PASS") : TEXT("FAIL"));
 }

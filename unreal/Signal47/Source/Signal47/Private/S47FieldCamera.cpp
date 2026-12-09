@@ -238,16 +238,18 @@ bool US47FieldCamera::Render(int32 RW, int32 RH, TArray<FColor>& Out, bool bFlas
 	UMaterialParameterCollection* Env = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Web/Base/MPC_Web.MPC_Web"));
 	UMaterialParameterCollectionInstance* E = Env ? World->GetParameterCollectionInstance(Env) : nullptr;
 	float ToneK = 1.75f, Vhs = 0.f;
+	const bool bNightGlass = M && M->IsFreeform() && M->Freeform && M->Freeform->HasKit(TEXT("night_camera"))
+		&& (FMath::Fmod(M->Freeform->Clock(), 86400.0) >= 19 * 3600.0 || FMath::Fmod(M->Freeform->Clock(), 86400.0) < 6 * 3600.0);
 	if (E)
 	{
 		E->GetScalarParameterValue(TEXT("ToneK"), ToneK);
 		E->GetScalarParameterValue(TEXT("Vhs"), Vhs);
 		// M7 (Tom, 9 November): the image intensifier on the lens (FS47Openings "night_camera") sees far more in the dark; by day it is off
-		const bool bNightGlass = M && M->IsFreeform() && M->Freeform && M->Freeform->HasKit(TEXT("night_camera"))
-			&& (FMath::Fmod(M->Freeform->Clock(), 86400.0) >= 19 * 3600.0 || FMath::Fmod(M->Freeform->Clock(), 86400.0) < 6 * 3600.0);
 		E->SetScalarParameterValue(TEXT("ToneK"), ToneK * (bNightGlass ? 3.6f : 1.9f)); // long exposure: the film sees more than the eye
 		E->SetScalarParameterValue(TEXT("Vhs"), 0.f);
 	}
+	C->PostProcessSettings.bOverride_AutoExposureBias = true;
+	C->PostProcessSettings.AutoExposureBias = (M && M->Web ? M->Web->CurrentAutoExposureEV() : 0.8f) + FMath::Log2(bNightGlass ? 3.6f : 1.9f);
 	// (CaptureScene sends the world's pending updates first: the echo shown, the exposure raised)
 	if (OnExposure) OnExposure(true);
 	// CAMERA-UPGRADES-20261116: the flash, for this one exposure: a point light just ahead of the lens, at full strength

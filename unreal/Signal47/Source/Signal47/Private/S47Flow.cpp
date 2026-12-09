@@ -3028,6 +3028,8 @@ void US47Flow::ApplyBrightness()
 	UMaterialParameterCollection* Mpc = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Web/Base/MPC_Web.MPC_Web"));
 	UMaterialParameterCollectionInstance* I = World && Mpc ? World->GetParameterCollectionInstance(Mpc) : nullptr;
 	if (!I || !M->Web) return;
+	M->Web->BrightnessEV = (Brightness - 0.5f) * 1.5f;
+	M->Web->RefreshExposure();
 	I->SetScalarParameterValue(TEXT("ToneK"), float(M->Web->ToneMappingExposure / 0.6) * M->Web->SceneScale * FMath::Pow(2.f, (Brightness - 0.5f) * 1.5f));
 }
 

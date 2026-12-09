@@ -27,7 +27,7 @@ namespace S47NeonLocal
  TAutoConsoleVariable<float> CvSat(TEXT("s47.neon.Sat"), .5f,
   TEXT("NEON-20261119: how far the channels under a tube's strongest are cut (0: the imported colour; 1: the hue alone), so the tone curve keeps a red tube red."));
  TAutoConsoleVariable<float> CvCore(TEXT("s47.neon.Core"), .12f, TEXT("NEON-20261119: M_TR_Neon's white core seen face on (imported .55, which the tone curve turned pink)."));
- TAutoConsoleVariable<float> CvHalo(TEXT("s47.neon.Halo"), 1.f, TEXT("NEON-20261119: the halo cards round the signs, times this (0: none)."));
+ TAutoConsoleVariable<float> CvHalo(TEXT("s47.neon.Halo"), 0.f, TEXT("NEON-20261119: the halo cards round the signs, times this (0: retired in favor of native BM_SOG bloom)."));
  TAutoConsoleVariable<float> CvHaloShare(TEXT("s47.neon.HaloShare"), .13f, TEXT("NEON-20261119: the halo's centre brightness at a sign's full level (scene units, before the tone curve; each sign scales it)."));
  TAutoConsoleVariable<float> CvSpill(TEXT("s47.neon.Spill"), 1.f, TEXT("NEON-20261119: the coloured spill lights in front of the signs (unshadowed), times this (0: none)."));
  TAutoConsoleVariable<float> CvShimmer(TEXT("s47.neon.Shimmer"), 1.f, TEXT("NEON-20261119: the 60 Hz shimmer's depth, times this (0: steady)."));

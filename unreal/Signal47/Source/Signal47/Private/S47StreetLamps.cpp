@@ -682,7 +682,7 @@ int32 MeasureFeet(AS47Web* W, TArray<FString>& Lines)
 // ---- STREETLAMP-GLOW ----
 namespace
 {
- TAutoConsoleVariable<float> CVarHalo(TEXT("s47.lamps.Halo"), 1.f, TEXT("STREETLAMP-GLOW: the cobra heads' halo under the bowl, times (0: none)."));
+ TAutoConsoleVariable<float> CVarHalo(TEXT("s47.lamps.Halo"), 0.f, TEXT("STREETLAMP-GLOW: the cobra heads' halo under the bowl, times (0: retired in favor of native BM_SOG bloom)."));
  TAutoConsoleVariable<float> CVarHaloSize(TEXT("s47.lamps.HaloSize"), 1.1f, TEXT("STREETLAMP-GLOW: the cobra heads' halo, its width in metres."));
  // The halo's centre shows this share of the lens's emissive: a faint veil round a bright bowl, not a ball (critic round 4 found
  // orange clouds beside the heads; M_WebGlow falls from 1 at the centre to 0.55 a quarter out and 0 at the rim).

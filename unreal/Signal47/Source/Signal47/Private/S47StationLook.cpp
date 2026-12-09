@@ -770,8 +770,8 @@ void FS47StationLook::Build(UStaticMeshComponent* Station)
 		UBoxComponent* Box = NewObject<UBoxComponent>(A, TEXT("LookBox"));
 		Box->SetBoxExtent(FVector((Max - Min) * .5), false);
 		UPostProcessComponent* P = SSL::Volume(A, Box, Station, (Min + Max) * .5, L.Priority, L.BlendCm);
-		SSL::Grade(P->Settings, L, true);
 		UMaterialInstanceDynamic* Mid = SSL::LookMaterial(A, P->Settings, L);
+		if (!Mid || bReplaced) SSL::Grade(P->Settings, L, true);
 		P->RegisterComponent();
 		Actor = A;
 		Volume = P;
@@ -794,8 +794,8 @@ void FS47StationLook::Build(UStaticMeshComponent* Station)
 		USphereComponent* Sphere = NewObject<USphereComponent>(A, TEXT("LookSphere"));
 		Sphere->SetSphereRadius(float(Out.RadiusM * 100.0), false);
 		UPostProcessComponent* P = SSL::Volume(A, Sphere, Station, Centre, L.Priority - 1, Out.BlendM * 100.0);
-		SSL::Grade(P->Settings, Out.Grade, false);
 		UMaterialInstanceDynamic* Mid = SSL::LookMaterial(A, P->Settings, Out.Grade);
+		if (!Mid || bReplaced) SSL::Grade(P->Settings, Out.Grade, false);
 		P->RegisterComponent();
 		OutActor = A;
 		OutVolume = P;
