@@ -129,6 +129,26 @@ namespace S47TownsfolkLocal
 		TEXT("Somebody said you're feeding the coyotes out there. Is that science?"),
 		TEXT("Salt blocks off the lease draw cattle onto the highway. Mind where you put them."),
 		TEXT("Salt on open ground, to see what comes. Smart. Animals know first. Always have.") };
+	FFour SpineDishesLines = {
+		TEXT("People saw those big station dishes wheel round on their own last night. Routine check, they tell me. Keeps my pumps quiet."),
+		TEXT("Folks having coffee swore those dishes out at your place swung together by themselves. I poured seconds and didn't look out."),
+		TEXT("Somebody called in the station dishes turning on their own after midnight. Calibration, your office says. I noted the hour."),
+		TEXT("Saw all those big dishes swing together past midnight without a truck in the lot. County says calibration. I ordered ashtrays.") };
+	FFour SpineWindmillLines = {
+		TEXT("Hands heading out east heard the old windmill on the Baca lease hammering in a dead calm. Needs grease, likely."),
+		TEXT("Customers are swearing the old windmill banged three beats in dead air last night. I poured extra coffee and left the blind down."),
+		TEXT("Call came in about the Baca windmill knocking in flat air last night. Loose pump rod. Wrote it down anyway."),
+		TEXT("Everybody out by the highway heard the Baca windmill knocking in a still dark. Ask me, the rod isn't what's pulling.") };
+	FFour SpineShedLines = {
+		TEXT("Alderete's morning boy stopped by for fence wire. Said something took the latch clean off his feed shed before three."),
+		TEXT("Alderete brought in a bent padlock for coffee and left without eating. Said his shed door opened from inside."),
+		TEXT("Took a call on the Alderete feed shed latch last night. Written up as stray livestock. I've got forms to file."),
+		TEXT("Word's out about the Alderete shed latch breaking out from inside. Coyotes, the county says. Bold coyotes this spring.") };
+	FFour SpineRoadLines = {
+		TEXT("Two truckers fueled up before dawn talking about a tall shadow past the highway turnoff. Long shift, I told them."),
+		TEXT("Driver at the counter looked pale over his eggs. Said something tall stepped clean off the blacktop by the turnoff."),
+		TEXT("Two reports about a tall shape and odd tracks out by the highway turnoff. State crew surveying early, my log says."),
+		TEXT("Tracks across the gravel out by the turnoff and somebody too tall in the high beams. Nobody stops there twice.") };
 	FFour TourLines = {
 		TEXT("Took his tour, did you? Five dollars to look at a rock."),
 		TEXT("You went on his tour! Did he do the voices? He does the voices."),
@@ -239,9 +259,9 @@ FString FS47Townsfolk::Talk(const FString& Kind)
 {
 	const auto Any = [&Kind](std::initializer_list<const TCHAR*> Words) { for (const TCHAR* W : Words) if (Kind.Contains(W)) return true; return false; };
 	if (Kind.IsEmpty() || Kind.Contains(TEXT("motel"))) return FString();
-	if (Any({ TEXT("lights"), TEXT("landing"), TEXT("site_visit"), TEXT("field_visit"), TEXT("flyover"), TEXT("close_pass"), TEXT("burst"), TEXT("crash"), TEXT("marks") })) return TEXT("lights");
-	if (Any({ TEXT("door"), TEXT("peek"), TEXT("lit_room"), TEXT("house_lit"), TEXT("knock") })) return TEXT("doors");
-	if (Any({ TEXT("figure"), TEXT("walker"), TEXT("hitch"), TEXT("missing"), TEXT("taken"), TEXT("observer") })) return TEXT("figure");
+	if (Any({ TEXT("lights"), TEXT("landing"), TEXT("site_visit"), TEXT("field_visit"), TEXT("flyover"), TEXT("close_pass"), TEXT("burst"), TEXT("crash"), TEXT("marks"), TEXT("array_turn") })) return TEXT("lights");
+	if (Any({ TEXT("door"), TEXT("peek"), TEXT("lit_room"), TEXT("house_lit"), TEXT("knock"), TEXT("windmill"), TEXT("shed"), TEXT("weekcase") })) return TEXT("doors");
+	if (Any({ TEXT("figure"), TEXT("walker"), TEXT("hitch"), TEXT("missing"), TEXT("taken"), TEXT("observer"), TEXT("road_glimpse"), TEXT("road_tracks"), TEXT("roadtracks") })) return TEXT("figure");
 	if (Any({ TEXT("cattle"), TEXT("carcass") })) return TEXT("stock");
 	return FString();
 }
@@ -502,6 +522,17 @@ TArray<FS47Townsfolk::FLine> FS47Townsfolk::Lines(const FString& Who) const
 			const FString Id = Kept.Mid(6);
 			if (FS47Places::Def(Id)) Add(TEXT("found:") + Id, Cap(Fill(FoundLines[I], TitleOf(Id))), 50 + FMath::Min(F.FindingDay(Kept), 40) / 10);
 		}
+		else if (F.FindingDay(Kept) <= Today && Today <= F.FindingDay(Kept) + 2)
+		{
+			auto AddSpine = [&](const TCHAR* Key, const FFour& Texts)
+			{
+				if (!Out.ContainsByPredicate([Key](const FLine& E) { return E.Key == Key; })) Add(Key, Texts[I], 59);
+			};
+			if ((Kept == TEXT("array_turn_d1") || Kept == TEXT("array_log_0214_d4")) && F.FindingDay(Kept) < Today) AddSpine(TEXT("spine:dishes"), SpineDishesLines);
+			else if (Kept.StartsWith(TEXT("windmill_knock_d")) && F.FindingDay(Kept) < Today) AddSpine(TEXT("spine:windmill"), SpineWindmillLines);
+			else if (Kept.StartsWith(TEXT("weekcase_shed_"))) AddSpine(TEXT("spine:shed"), SpineShedLines);
+			else if ((Kept.StartsWith(TEXT("road_glimpse_d")) || Kept.StartsWith(TEXT("road_tracks_d"))) && F.FindingDay(Kept) < Today) AddSpine(TEXT("spine:road"), SpineRoadLines);
+		}
 	}
 	if (F.TimesTaken() > 0) Add(FString::Printf(TEXT("taken:%d"), F.TimesTaken()), TakenLines[I], 57);
 	if (const FS47TownUse* T = F.TownUse.Get())
@@ -554,6 +585,7 @@ FString FS47Townsfolk::CardLine(const FString& Who, const TArray<FString>& Keys,
 		else if (K.StartsWith(TEXT("selfback:"))) { Say = FString::Printf(TEXT("Back at work. Won't say where %s was."), *He(Who)); R = 90; }
 		else if (K.StartsWith(TEXT("back:"))) { Say = Cap(FString::Printf(TEXT("%s is back, %s says. Nothing more."), *Called(Part(K, 1)), *He(Who))); R = 80; }
 		else if (K.StartsWith(TEXT("rumor:"))) { Say = FString::Printf(TEXT("Passed on talk about %s."), *TitleOf(Part(K, 1))); R = 60 + FMath::Min(FCString::Atoi(*Part(K, 2)), 30); }
+		else if (K.StartsWith(TEXT("spine:"))) { Say = TEXT("Brushed off last night's goings-on as county routine."); R = 59; }
 		else if (K.StartsWith(TEXT("help:"))) { Say = TEXT("Knows I called in the blue pickup."); R = 58; }
 		else if (K.StartsWith(TEXT("taken:"))) { Say = TEXT("Says I look like I lost a night."); R = 57; }
 		else if (K.StartsWith(TEXT("tip:"))) { Say = FString::Printf(TEXT("Heard my call to the radio about %s."), *TitleOf(Part(K, 1))); R = 55; }
