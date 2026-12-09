@@ -6,6 +6,7 @@
 #include "S47Dossier.h"
 #include "S47Freeform.h"
 #include "S47FreeformWorld.h"
+#include "S47Gamepad.h"
 #include "S47Handling.h"
 #include "S47Image.h"
 #include "S47Inter.h"
@@ -1222,7 +1223,7 @@ void FS47RoomDecor::PosterPinRows(TArray<TSharedRef<SWidget>>& Rows,TFunction<vo
     if(M&&M->UI)M->UI->Close();
     if(W)W->Hold(PosterId);
     if(After)After();
-   }));
+   },Have==1&&!After));
   Rows.Add(S47Kit::Two(T?S47Kit::Image(T,90.f):S47Kit::Small(P.Name),S47Kit::Col(Parts),.18f,.82f));
  }
  if(!Have)Rows.Add(S47Kit::Small(NoPostersWords));
@@ -1235,6 +1236,7 @@ void FS47RoomDecor::OpenPosters()
  Rows.Add(S47Kit::Text(PostersHeadWords));
  PosterPinRows(Rows,nullptr);
  Rows.Add(S47Kit::Button(TEXT("Leave them rolled up"),[this]{if(M&&M->UI)M->UI->Close();}));
+ Rows.Add(S47Kit::Small(S47Gamepad::Hint(TEXT("Click or Up/Down + Enter to choose a poster. Esc closes."),TEXT("D-pad: browse posters   A: pin to wall   B: close"))));
  M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO / YOUR POSTERS"),S47Kit::Col(Rows),780));
 }
 

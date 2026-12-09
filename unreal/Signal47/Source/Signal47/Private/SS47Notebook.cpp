@@ -1543,6 +1543,7 @@ TSharedRef<SWidget> SS47Notebook::UseRow(const TArray<TTuple<FString, FString, T
 		else if (Key == TEXT("BKSP")) Pad = TEXT("B"); // (NOTEBOOK-R2-20261119: B leaves the form, OnKeyDown)
 		else if (Key == TEXT("F2")) Pad = TEXT("RS CLICK");
 		else if ((Key == TEXT("F1") && !OnBoard) || (OnBoard && A.Get<1>() == TEXT("BOARD"))) Pad = TEXT("Y");
+		else if (Key == TEXT("CLICK")) Pad = TEXT("Y");
 		Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, P(16), 0)
 		[
 			Click(SNew(SHorizontalBox)
@@ -2142,7 +2143,9 @@ void SS47Notebook::Build()
 			TFunction<void()> Posters = Album->OnPosters;
 			AlbumLeft = SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, P(18))
-				[Click(SNew(STextBlock).Text(FText::FromString(TEXT("YOUR POSTERS  /  PIN ONE TO A WALL"))).Font(Term(24, 2)).ColorAndOpacity(InkBlue()), [Posters] { Posters(); })]
+				[Click(SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Text(FText::FromString(TEXT("YOUR POSTERS  /  PIN ONE TO A WALL"))).Font(Term(24, 2)).ColorAndOpacity(InkBlue())]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(P(10), 0, 0, 0)[NotebookCap(FString(), TEXT("Y"), EKey::Ink, 22.f)], [Posters] { Posters(); })]
 				+ SVerticalBox::Slot().AutoHeight()[AlbumLeft];
 			Read.Add(TEXT("Your posters: pin one to a wall."));
 		}
@@ -2815,7 +2818,12 @@ void SS47Notebook::BuildRight()
 			Acts.Add({ TEXT("BKSP"), TEXT("BACK TO LOG"), [this] { bEvForm = false; Build(); } });
 		}
 	}
-	else if (Tab == TEXT("photos") && Count()) Acts.Add({ TEXT("ENTER"), TEXT("LOOK CLOSER"), [this] { Activate(); } });
+	else if (Tab == TEXT("photos"))
+	{
+		if (Count()) Acts.Add({ TEXT("ENTER"), TEXT("LOOK CLOSER"), [this] { Activate(); } });
+		if (!OnBoard && Album && Album->OnPosters && Album->HasPosters && Album->HasPosters())
+			Acts.Add({ TEXT("CLICK"), TEXT("YOUR POSTERS"), [Posters = Album->OnPosters] { if (Posters) Posters(); } });
+	}
 	else if (Tab == TEXT("findings") && OnBoard) Acts.Add({ S47Keys::Label(TEXT("board")), TEXT("BOARD"), [this] { TFunction<void()> Fn = OnBoard; Close(); if (Fn) Fn(); } });
 	UseSlot->SetContent(UseRow(Acts));
 }
@@ -3185,6 +3193,12 @@ FReply SS47Notebook::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 	if (K == EKeys::Escape || K == EKeys::Gamepad_FaceButton_Right || K == EKeys::Gamepad_Special_Left || K == EKeys::Gamepad_Special_Right || (bKeyboard && (S47Keys::Is(TEXT("notebook"), K) || S47Keys::Is(TEXT("map"), K) || S47Keys::Is(TEXT("kit"), K) || S47Keys::Is(TEXT("controls"), K) || S47Keys::Is(TEXT("pause"), K)))) { Close(); return FReply::Handled(); }
 	if (((bKeyboard && S47Keys::Is(TEXT("board"), K)) || K == EKeys::Gamepad_FaceButton_Top) && OnBoard) { TFunction<void()> Fn = OnBoard; Close(); Fn(); return FReply::Handled(); }
 	if (K == EKeys::F1 || (K == EKeys::Gamepad_FaceButton_Top && !OnBoard && Tab == TEXT("tasks"))) { RevealHint(); return FReply::Handled(); }
+	if (K == EKeys::Gamepad_FaceButton_Top && !OnBoard && Tab == TEXT("photos") && Album && Album->OnPosters && Album->HasPosters && Album->HasPosters())
+	{
+		TFunction<void()> Posters = Album->OnPosters;
+		Posters();
+		return FReply::Handled();
+	}
 	if ((K == EKeys::F2 || K == EKeys::Gamepad_RightThumbstick) && PinChosen()) return FReply::Handled(); // TASKS-TEN-20261113 (change 10)
 	if ((K == EKeys::Comma || K == EKeys::Gamepad_LeftThumbstick) && (MainTab() == TEXT("tasks") || Sections().Num() > 1))
 	{
@@ -3761,6 +3775,18 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 	Check(TEXT("B puts a large print back in the album"), Nb->Big == INDEX_NONE && Nb->Tab == TEXT("photos"));
 	Key(EKeys::Gamepad_FaceButton_Top);
 	Check(TEXT("Y opens the board once"), Boards == 1);
+	{
+		int32 PostersOpened = 0;
+		FS47NbExtras Px = Ex;
+		Px.bFreeform = true;
+		Px.Album = FS47AlbumView();
+		Px.Album->HasPosters = [] { return true; };
+		Px.Album->OnPosters = [&PostersOpened] { ++PostersOpened; };
+		const auto FreeAlbum = SNew(SS47Notebook).Tasks(T).Docs({ Log }).Extras(Px);
+		FreeAlbum->Show(TEXT("photos"));
+		FreeAlbum->OnKeyDown(FGeometry(), FKeyEvent(EKeys::Gamepad_FaceButton_Top, FModifierKeysState(), 0, false, 0, 0));
+		Check(TEXT("Xbox Y opens YOUR POSTERS from the Freeform album"), PostersOpened == 1);
+	}
 	// CONTROLS: the keys as bound, and the page built again when one changes
 	{
 		const TSharedPtr<FJsonObject> Keys = S47Keys::Save();
