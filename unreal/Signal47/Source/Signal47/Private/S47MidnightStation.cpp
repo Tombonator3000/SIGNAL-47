@@ -8537,10 +8537,9 @@ void FS47MidnightStation::ProbeBackroomHuntForTest(double Dt)
 			FScreenshotRequest::RequestScreenshot(Folder/TEXT("tracker-service-passage.png"),true,false);
 		Phase=2;
 	}
-	// Leave through the stockroom receiving doorway and round the south-west exterior corner. Walking the last few metres
-	// keeps the clerk's footsteps from giving the tracker a fresh location behind cover.
-	const FVector2D Route[]={{7971.60,2075.85},{7968.20,2075.95},{7964.80,2075.95},{7963.60,2071.50},
-		{7963.60,2064.60},{7966.80,2064.60}};
+	// Leave through the stockroom receiving doorway and turn immediately south along its outside west masonry wall.
+	const FVector2D Route[]={{7971.60,2075.85},{7968.20,2075.95},{7964.80,2075.95},{7964.60,2073.20},
+		{7964.60,2070.50},{7964.60,2068.50}};
 	SawRearPassage |= S.Alien.At.X>7965.80 && S.Alien.At.X<7972.80 && S.Alien.At.Y>=2074.0 && S.Alien.At.Y<=2077.6;
 	const double Floor=P->GroundAt(S.Alien.At.X,S.Alien.At.Y,ShopFloor);
 	const FVector Eye=S47Three::ToUE(S.Alien.At.X,Floor+1.55,S.Alien.At.Y);
@@ -8568,7 +8567,7 @@ void FS47MidnightStation::ProbeBackroomHuntForTest(double Dt)
 	if(Waypoint==UE_ARRAY_COUNT(Route)) {End(SawRearPassage && BrokeSight && Travel>8.,TEXT("missing pursuit or sight break"));return;}
 	const FVector2D D=Route[Waypoint]-Here;
 	P->Yaw=FMath::Atan2(-D.X,-D.Y); P->Pitch=-.03;
-	P->bTestRun=Waypoint<4;
+	P->bTestRun=Waypoint<3;
 	const double Speed=P->Speed*(P->bTestRun?1.6:1.);
 	P->TestMove=FVector2D(0,-FMath::Clamp(D.Size()/(FMath::Max(.012,Dt)*Speed),.10,1.));
 }

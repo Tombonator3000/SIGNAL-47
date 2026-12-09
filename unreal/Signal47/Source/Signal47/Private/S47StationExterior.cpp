@@ -526,22 +526,36 @@ void S47StationExterior::Step(US47Main* M)
 					Kc > 0 ? TEXT("on") : TEXT("off, the file's"), Kc, *S47SExtL::V3(Kc > 0 ? FVector(S47SExtL::LerpColour(FLinearColor(1.f, .68f, .36f), S47SExtL::Lin(S.Cfg.Canopy.Colour), Kc)) : FVector(1, .68, .36)), Toward(S.Cfg.Canopy.HazeScale, Kc));
 		}
 	}
-	// D327: subtle warm grazing wash along exterior white-and-red canopy fascia beside MESA box (off in outages / AA off)
+	// D327/D329: broad, gentle warm grazing bounce along exterior white-and-red canopy fascia (no harsh center cutout; off in outages / AAA off)
 	if (Canopy)
 	{
 		if (AaaOn && Kc > 0)
 		{
-			const FVector BounceTint(1.0, 0.85, 0.65);
+			const FVector BounceTint(1.0, 0.80, 0.56);
 			if (!S.CanopyFasciaEast.IsValid())
-				S.CanopyFasciaEast = S47SExtL::MakeRectWash(Canopy, FVector(10.96, 4.70, -9.907), FVector(-0.78, 0.62, 0.0),
-					FVector2D(17.0, 0.25), 4.2, BounceTint, 0.f, 0.25f, TEXT("S47CalicheCanopyFascia_East"));
+			{
+				S.CanopyFasciaEast = S47SExtL::MakeRectWash(Canopy, FVector(12.20, 4.90, -9.907), FVector(-0.85, 0.52, 0.0),
+					FVector2D(18.0, 0.35), 14.0, BounceTint, 0.f, 0.12f, TEXT("S47CalicheCanopyFascia_East"));
+				if (S.CanopyFasciaEast.IsValid())
+				{
+					S.CanopyFasciaEast->SetBarnDoorAngle(88.0f);
+					S.CanopyFasciaEast->SetBarnDoorLength(0.1f);
+				}
+			}
 			if (!S.CanopyFasciaSouth.IsValid())
-				S.CanopyFasciaSouth = S47SExtL::MakeRectWash(Canopy, FVector(6.406, 4.70, -19.91), FVector(0.0, 0.62, 0.78),
-					FVector2D(7.2, 0.25), 4.2, BounceTint, 0.f, 0.25f, TEXT("S47CalicheCanopyFascia_South"));
+			{
+				S.CanopyFasciaSouth = S47SExtL::MakeRectWash(Canopy, FVector(6.406, 4.90, -21.20), FVector(0.0, 0.52, 0.85),
+					FVector2D(8.5, 0.35), 10.0, BounceTint, 0.f, 0.12f, TEXT("S47CalicheCanopyFascia_South"));
+				if (S.CanopyFasciaSouth.IsValid())
+				{
+					S.CanopyFasciaSouth->SetBarnDoorAngle(88.0f);
+					S.CanopyFasciaSouth->SetBarnDoorLength(0.1f);
+				}
+			}
 		}
 		const float CanopyLit = (AaaOn && Kc > 0) ? FMath::Max(0.f, AS47Props::LitLevel(S47SExtL::CanopyId)) * float(Kc) : 0.f;
-		S47SExtL::SetWash(S.CanopyFasciaEast.Get(), 120.f * CanopyLit);
-		S47SExtL::SetWash(S.CanopyFasciaSouth.Get(), 110.f * CanopyLit);
+		S47SExtL::SetWash(S.CanopyFasciaEast.Get(), 26.f * CanopyLit);
+		S47SExtL::SetWash(S.CanopyFasciaSouth.Get(), 24.f * CanopyLit);
 	}
 
 	// the neon: its lamps when the strength changes; its glow, flutter and washes every frame while on, and once more going off
