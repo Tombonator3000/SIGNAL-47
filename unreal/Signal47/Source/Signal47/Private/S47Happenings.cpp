@@ -1329,7 +1329,7 @@ void FS47Happenings::StepReport()
  M->RequestAutosave();
 }
 // The scene owns what was drawn, and may be gone already: nothing in the world is touched here.
-FS47Happenings::~FS47Happenings(){Life.Reset();Alive.Reset();}
+FS47Happenings::~FS47Happenings(){Life.Reset();Alive.Reset();SpineFencePale.Body.Reset();SpineFencePale.Web.Reset();SpineFencePale.bActive=false;}
 
 const TArray<FString>& FS47Happenings::Ids()
 {
@@ -1395,7 +1395,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  RedHillStop();RHill.Reset(); // SCEN-REDHILL-20261122
  ResetBig();
  SpineDone.Reset();SpineSlipsRead.Reset();SpineMissed.Reset();SpineOpen.Reset();SpineBigKeyNight=-1; // TOM-1127-22
- SpineBeats=S47SpineBeats::FState();SpineSeesFor=SpineDrownTry=SpineVisitTry=0;SpineCacheNight=-1;SpineLiveBits=SpineRefusedBits=0;SpineCacheAt=-1;SpinePaleSaid=false; // TOM-1127-22 (s47.spine.Weeks24b): a new game has none
+ SpineBeats=S47SpineBeats::FState();SpineSeesFor=SpineDrownTry=SpineVisitTry=0;SpineCacheNight=-1;SpineLiveBits=SpineRefusedBits=0;SpineCacheAt=-1;SpinePaleSaid=false;StopSpineFencePale();N3AwayPrevClock=-1.; // TOM-1127-22 (s47.spine.Weeks24b): a new game has none
  PlaceWaits.Reset();WaitsLoaded.Reset();WaitsLoadedNight=0; // INTEG-FIX-20261201
  FirstDay=FFirstDayNow();FirstDay.bLoaded=Saved.IsValid(); // D46-20261110 (D46-3)
  FirstHourLog.Reset();FirstHourLog.Reserve(64);FhBlinkN=FhClacks=0;bFhFigure=false;FhHow=EFirstHow::Heard; // FIRSTHOUR-20261122
@@ -1604,7 +1604,7 @@ void FS47Happenings::Stop()
  EndBigEffects();
  // At process exit the object array may already be gone: IsValid(M) itself faults there (seen in the Reyes and journey runs
  // after the test passed). Only plain state is reset then.
- if(IsEngineExitRequested()||GExitPurge){S47Gaze::ClosePrefix(TEXT("place:"),true);DriveOutIdleSrc.Reset();DriveOutIdleGain.Reset();DriveOutIdlePan.Reset();bDriveOutIdle=bDriveOutIdleTried=false;Uneasy=FUneasy();bChairUp=false;bDimmed=false;DimLeft=0;LoopsOn.Reset();bGmRoar=false;Now=FActive();Says.Reset();FirstDay.bMotors=false;FirstDay.Later.Reset();return;}
+ if(IsEngineExitRequested()||GExitPurge){S47Gaze::ClosePrefix(TEXT("place:"),true);StopSpineFencePale();N3AwayPrevClock=-1.;DriveOutIdleSrc.Reset();DriveOutIdleGain.Reset();DriveOutIdlePan.Reset();bDriveOutIdle=bDriveOutIdleTried=false;Uneasy=FUneasy();bChairUp=false;bDimmed=false;DimLeft=0;LoopsOn.Reset();bGmRoar=false;Now=FActive();Says.Reset();FirstDay.bMotors=false;FirstDay.Later.Reset();return;}
  if(IsValid(M))GradeRelease(); // SCEN-GRADE-20261122: the held legs, the hum and the lamp's flicker given back
  if(bDimmed&&IsValid(M)&&IsValid(M->World)&&!IsEngineExitRequested()){M->World->Trouble.Dim=1;}
  if(!Now.Id.IsEmpty()&&IsValid(M)&&IsValid(M->Audio)&&!IsEngineExitRequested())M->Audio->Stop(TEXT("hapEngine"),.2f);
@@ -1621,6 +1621,7 @@ void FS47Happenings::Stop()
  if(!Now.Id.IsEmpty()&&IsValid(M)&&!IsEngineExitRequested()&&!IsGarbageCollecting())PutAway(Now.Id);
  EndFirstDay(); // D46-20261110: the first day's motors and what its beats had still to do
  S47Gaze::ClosePrefix(TEXT("place:")); // GAZE-20261203: a place still holding the ground as the session goes (Continue, the menu): its gaze line
+ StopSpineFencePale();N3AwayPrevClock=-1.;
  Now=FActive();Says.Reset();
  if(!IsEngineExitRequested()&&!IsGarbageCollecting())HideAll();
 }
@@ -8993,6 +8994,7 @@ void FS47Happenings::DevClear(bool bSites)
  if(bDimmed&&M&&M->World){M->World->Trouble.Dim=1;bDimmed=false;}
  Says.Reset();
  if(bSites)Sites.Reset();
+ StopSpineFencePale();N3AwayPrevClock=-1.;
  RedHillStop();if(bRedHillForced&&!bRedHillTest){bRedHillForced=false;RedHillDevPlace.Empty();} // SCEN-REDHILL-20261122: what it drew is put away (drawn again if it is still its night); an F10 line's red light is over with it
  HideAll();
 }
@@ -10075,6 +10077,14 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   }
   Check(bOwe&&Owed==400&&OwedEarly>0&&SaroEarly==0,FString::Printf(TEXT("LOOP-R13A: the owed danger out on foot waits for its county hour and comes then (%d of %d owed slots before two out there, never before midnight; at SARO none before two)"),OwedEarly,Owed));
   }
+ }
+ {
+  FS47Happenings SH(nullptr);SH.Begin(nullptr);
+  FString WhyPlay,WhyMiss;
+  const bool bNoPlay=SH.DevSpinePlayLead(WhyPlay);
+  const bool bNoMiss=SH.DevSpineTriggerMiss(WhyMiss);
+  Check(SH.SpineStatusLine()==TEXT("SPINE     no active session")&&!bNoPlay&&!bNoMiss&&!WhyPlay.IsEmpty()&&!WhyMiss.IsEmpty(),
+   TEXT("SPINE: SpineStatusLine and DevSpine helpers handle inactive session cleanly"));
  }
  return OK;
 }

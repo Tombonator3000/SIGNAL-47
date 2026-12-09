@@ -2202,6 +2202,22 @@ void FS47DevFreeform::AddRunNight(FS47DevEvents& E)
   FString Why;
   if(M->Rhythm->LoadOverride(Why))Tell(true,TEXT("OVERRIDE ACTIVE. Load the rhythm file again to leave it."),5);else Tell(false,Why);
  });
+ E.AddFreeform(G,TEXT("Spine: play tonight's lead now"),TEXT("starts tonight's authored spine lead or beat now without waiting for its window"),[this]
+ {
+  auto* F=Session();
+  if(!F||!F->Happenings){Tell(false,TEXT("Freeform only"));return;}
+  FString Why;
+  const bool bOk=F->Happenings->DevSpinePlayLead(Why);
+  Tell(bOk,Why,5);
+ });
+ E.AddFreeform(G,TEXT("Spine: trigger miss now"),TEXT("triggers the active spine row or beat miss for tonight immediately"),[this]
+ {
+  auto* F=Session();
+  if(!F||!F->Happenings){Tell(false,TEXT("Freeform only"));return;}
+  FString Why;
+  const bool bOk=F->Happenings->DevSpineTriggerMiss(Why);
+  Tell(bOk,Why,5);
+ });
  E.AddFreeform(G,TEXT("Stop everything"),TEXT("whatever is running is over; the night goes on"),[this]{ClearRunning();Tell(true,TEXT("Everything running has been stopped."),3);});
  E.AddFreeform(G,TEXT("Go to a test run"),TEXT("a new Freeform developer run in this process; your case stays as it was last saved"),[this]
  {

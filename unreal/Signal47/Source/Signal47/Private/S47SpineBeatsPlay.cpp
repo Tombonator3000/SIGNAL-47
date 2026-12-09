@@ -3,22 +3,36 @@
 #include "S47Happenings.h"
 #include "S47SpineBeats.h"
 #include "S47SpineWeek1.h"
+#include "S47Audio.h"
 #include "S47EventsWait.h"
 #include "S47EventPlaces.h"
+#include "S47Gaze.h"
+#include "S47IndoorDread.h"
 #include "S47LoudSlots.h"
+#include "S47Mail.h"
 #include "S47NightTally.h"
+#include "S47PaleBody.h"
+#include "S47PhotoGaze.h"
 #include "S47FieldRadio.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47HiveAuthor.h"
 #include "S47Main.h"
 #include "S47Radio.h"
+#include "S47RoomLights.h"
+#include "S47SaroAnchors.h"
+#include "S47SaroMoved.h"
+#include "S47Three.h"
 #include "S47Townsfolk.h"
+#include "S47TripoCreature.h"
 #include "S47Truck.h"
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SpineBeats,Log,All);
 
@@ -41,6 +55,8 @@ namespace S47SpineBeatsPlayLocal
   case EBeat::Flat21: return TEXT("n21 lights over the flat-top rock");
   case EBeat::Attendant21: return TEXT("n21 the attendant watches");
   case EBeat::Desk25: return TEXT("n25 two strips at the desk");
+  case EBeat::FencePale19: return TEXT("n19 pale figure at the fence");
+  case EBeat::Num:
   default: return TEXT("?");
   }
  }
@@ -54,6 +70,10 @@ namespace S47SpineBeatsPlayLocal
   case EBeat::Truck19: return TEXT("truck19");
   case EBeat::Drown19: return TEXT("drown19");
   case EBeat::Flat21: return TEXT("flat21");
+  case EBeat::Attendant21:
+  case EBeat::Desk25:
+  case EBeat::FencePale19:
+  case EBeat::Num:
   default: return nullptr;
   }
  }
@@ -77,6 +97,11 @@ FString FS47Happenings::SpineBeatRow(double Clock) const
  const auto* F=M?M->Freeform.Get():nullptr;
  if(!F||!F->RulesLive()||F->InTutorial()||!S47SpineBeats::On())return FString();
  const int32 Night=FS47FreeformSession::NightOf(Clock);
+ if(Night==3&&!BigLive()&&SpineBigNight()!=3)
+ {
+  const FString N3Row=S47SpineBeats::N3RowText(SpineBeats.N3,NightHour(Clock),Clock);
+  if(!N3Row.IsEmpty())return N3Row;
+ }
  if(SpineCacheNight!=Night||!SpineLiveBits)return FString();
  const double Hour=NightHour(Clock);
  for(const S47SpineBeats::FBeat& B:S47SpineBeats::All())
@@ -154,17 +179,99 @@ void FS47Happenings::StepSpineBeats(double Dt)
  if(!On())return;
  const double Clock=F->Clock();
  const int32 Night=FS47FreeformSession::NightOf(Clock);
- // Review (1 Dec): nothing to do on most nights. A beat's own night, or a miss still to book or a slip still to read.
+ // Review (1 Dec): nothing to do on most nights. A beat's own night, or a miss still to book or a slip still to read (or Night 3 / active fence pale).
  const uint32 Pending=(SpineBeats.Opened&~SpineBeats.Done&~SpineBeats.Missed&~SpineBeats.Came)|(SpineBeats.Missed&~SpineBeats.Slips);
  bool bBeatNight=false;
  for(const FBeat& B:All())bBeatNight|=B.Night==Night;
- if(!bBeatNight&&!Pending){SpineSeesFor=0;return;}
+ if(!bBeatNight&&!Pending&&Night!=3&&!SpineFencePale.bActive){SpineSeesFor=0;N3AwayPrevClock=-1.;return;}
  FS47FreeformDirector* Dir=F->Director.Get();
  const double Hour=NightHour(Clock);
  const FString Area=M->Web?M->Web->Area():FString();
  static const FString NoEvent;
  const FString& DirEvent=Dir?Dir->ActiveEvent():NoEvent;
  const auto LogBeat=[&](EBeat B,const TCHAR* What){UE_LOG(LogS47SpineBeats,Display,TEXT("S47: spine night %d: %s %s at %s"),Night,S47SpineBeatsPlayLocal::Name(B),What,*S47Hap::ClockText(Clock));};
+
+ // Night 3 (Docs/Design/World/UFOHistorie30/05_NETTER_01-10.md:123-161): 19:30 post box before 20:40 dew, and 20:10+ OPS return.
+ if(Night==3&&!BigLive()&&SpineBigNight()!=3)
+ {
+  const double N3Dt=(N3AwayPrevClock>=0&&FS47FreeformSession::NightOf(N3AwayPrevClock)==3&&Clock>N3AwayPrevClock)?FMath::Clamp(Clock-N3AwayPrevClock,0.,43200.):0.;
+  N3AwayPrevClock=Clock;
+  const bool bInOps=Area==TEXT("saro")&&FS47FieldRadio::InSaroBuilding(M)&&!Outdoors();
+  if(Hour>=N3FromHour)
+  {
+   if(!bInOps)SpineBeats.N3.bWasAway=true;
+   if(Area!=TEXT("saro"))SpineBeats.N3.AwaySeconds+=N3Dt;
+  }
+  if(!SpineBeats.N3.bPostPosted&&Hour>=N3FromHour&&Hour<24.)
+  {
+   SpineBeats.N3.bPostPosted=true;
+   if(F->Mail)
+   {
+    FS47Mail::FPiece Pc;
+    Pc.Id=N3MailId;Pc.Kind=TEXT("letter");
+    Pc.Ref=TEXT("Dr. Ward: film allowance");
+    Pc.Text=N3DalePostToast();
+    Pc.Day=3;
+    F->Mail->Post(Pc,true);
+   }
+   if(M->UI&&!M->ModalOpen())M->UI->Toast(N3DalePostToast(),9);
+   UE_LOG(LogS47SpineBeats,Display,TEXT("S47: spine night 3: post box mail posted at %s"),*S47Hap::ClockText(Clock));
+   M->RequestAutosave();
+  }
+  if(SpineBeats.N3.bPostPosted&&!SpineBeats.N3.bPostPicked&&F->Mail&&F->Mail->Ever(N3MailId)&&!F->Mail->Holds(N3MailId))
+  {
+   SpineBeats.N3.bPostPicked=true;
+   if(Clock<N3DewAt&&!SpineBeats.N3.bDewRuined&&!SpineBeats.N3.bPostPaid)
+   {
+    SpineBeats.N3.bPostPaid=true;
+    F->EarnOutside(N3FilmMoney,TEXT("film allowance"));
+    if(!F->HasFinding(N3PostKey))F->RecordEvidence(N3PostKey,N3PostRecord(ClockSafe(Clock),N3FilmMoney));
+    if(M->UI)M->UI->Toast(N3PostPaidToast(N3FilmMoney),7);
+   }
+   else
+   {
+    const bool bWasDew=SpineBeats.N3.bDewRuined;
+    SpineBeats.N3.bDewRuined=true;
+    if(!F->HasFinding(N3DewKey))F->RecordEvidence(N3DewKey,N3DewRecord(ClockSafe(Clock)));
+    if(!bWasDew&&M->UI)M->UI->Toast(N3DewToast(),8);
+   }
+   UE_LOG(LogS47SpineBeats,Display,TEXT("S47: spine night 3: post box mail taken at %s (%s)"),*S47Hap::ClockText(Clock),SpineBeats.N3.bPostPaid?TEXT("paid"):TEXT("dew ruined"));
+   M->RequestAutosave();
+  }
+  if(SpineBeats.N3.bPostPosted&&!SpineBeats.N3.bPostPicked&&!SpineBeats.N3.bDewRuined&&Clock>=N3DewAt)
+  {
+   SpineBeats.N3.bDewRuined=true;
+   if(!F->HasFinding(N3DewKey))F->RecordEvidence(N3DewKey,N3DewRecord(ClockSafe(Clock)));
+   if(M->UI&&!M->ModalOpen())M->UI->Toast(N3DewToast(),8);
+   UE_LOG(LogS47SpineBeats,Display,TEXT("S47: spine night 3: dew deadline passed at %s, deferred to night 4 credit slip"),*S47Hap::ClockText(Clock));
+   M->RequestAutosave();
+  }
+  if(N3OpsReady(SpineBeats.N3,Hour,bInOps)&&!M->ModalOpen())
+  {
+   SpineBeats.N3.bOpsDone=true;
+   if(M->RoomLights)M->RoomLights->SetQuietly(TEXT("control"),false);
+   bool bChairTurned=false;
+   if(F->IndoorDread&&F->IndoorDread->Moved())bChairTurned=F->IndoorDread->Moved()->TurnChairUnseen(0);
+   if(M->Audio)
+   {
+    M->Audio->Beep(440.f,.14f,.05f,.2f,TEXT("sine"));
+    M->Audio->Beep(554.f,.14f,.05f,.7f,TEXT("sine"));
+    M->Audio->Beep(440.f,.18f,.05f,1.2f,TEXT("sine"));
+   }
+   if(SpineBeats.N3.AwaySeconds>=N3AwayLogbookS)
+   {
+    SpineBeats.N3.bLogbookNote=true;
+    if(!F->HasFinding(N3LogKey))F->RecordEvidence(N3LogKey,N3LogbookRecord(ClockSafe(Clock)));
+   }
+   if(!F->HasFinding(N3OpsKey))F->RecordEvidence(N3OpsKey,N3OpsRecord(ClockSafe(Clock),bChairTurned));
+   if(M->UI)M->UI->Toast(N3OpsToast(SpineBeats.N3.bLogbookNote),10);
+   UE_LOG(LogS47SpineBeats,Display,TEXT("S47: spine night 3: OPS return beat at %s (away %.0f s, chairTurned=%d, logbook=%d)"),*S47Hap::ClockText(Clock),SpineBeats.N3.AwaySeconds,int32(bChairTurned),int32(SpineBeats.N3.bLogbookNote));
+   M->RequestAutosave();
+  }
+ }
+ else N3AwayPrevClock=-1.;
+
+ StepSpineFencePale(Dt,Night,Hour,Clock,Area);
 
  // A beat whose window closed with nobody there (it may have closed in a rest): pencilled missed, its slip owed.
  for(const FBeat& B:All())if(MissNow(SpineBeats,B,Clock))MissSpineBeat(B);
@@ -313,6 +420,8 @@ void FS47Happenings::StepSpineBeats(double Dt)
    M->RequestAutosave();
    break;
   }
+  case EBeat::FencePale19:
+  case EBeat::Num:
   default:break;
   }
  }
@@ -345,4 +454,316 @@ void FS47Happenings::StepSpineBeats(double Dt)
   M->RequestAutosave();
   break;
  }
+}
+
+void FS47Happenings::StopSpineFencePale()
+{
+ if(!IsEngineExitRequested()&&!GExitPurge)
+ {
+  S47Gaze::Close(TEXT("saro:yard_lamp_edge"));
+  if(!IsGarbageCollecting()&&IsValid(M)&&IsValid(M->Web.Get())&&SpineFencePale.Web.Get()==M->Web.Get()&&SpineFencePale.Body&&SpineFencePale.Body->bBuilt)
+   SpineFencePale.Body->Apply(false,SpineFencePale.At,SpineFencePale.Yaw,SpineFencePale.HeadYaw,0.,0.,SpineFencePale.Age,FS47PaleBody::EPose::Listen);
+ }
+ else
+ {
+  S47Gaze::ClosePrefix(TEXT("saro:yard_lamp_edge"),true);
+  SpineFencePale.Body.Reset();
+  SpineFencePale.Web.Reset();
+ }
+ SpineFencePale.bActive=false;
+ SpineFencePale.bSeen=false;
+ SpineFencePale.bRetreating=false;
+ SpineFencePale.Age=0;
+ SpineFencePale.SeenFor=0;
+ SpineFencePale.RetreatLeft=0;
+}
+
+void FS47Happenings::StepSpineFencePale(double Dt,int32 Night,double Hour,double Clock,const FString& Area)
+{
+ using namespace S47SpineBeats;
+ const FBeat& Fence=Of(EBeat::FencePale19);
+ if(!SpineFencePale.bActive)
+ {
+  if(!SpineBeatLive(Fence,Night)||!InWindow(Fence,Hour)||!Ready(SpineBeats,Fence))return;
+  if(Area!=TEXT("saro")||ScenarioHolds()||BigLive()||!M||!M->Player||!M->Web||!M->Web->IsLoaded())return;
+  const S47SaroAnchors::FAnchor& Anc=S47SaroAnchors::Get(S47SaroAnchors::EAnchor::YardLampEdge);
+  const double Fx=(Anc.StageX!=0||Anc.StageZ!=0)?Anc.StageX:11.9;
+  const double Fz=(Anc.StageX!=0||Anc.StageZ!=0)?Anc.StageZ:-11.;
+  double Fy=0.;
+  if(UWorld* W=M->Web->GetWorld())
+  {
+   FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(SpineFencePaleGround),true);if(M->Player)Q.AddIgnoredActor(M->Player);
+   if(W->LineTraceSingleByChannel(Hit,S47Three::ToUE(FVector(Fx,15.,Fz)),S47Three::ToUE(FVector(Fx,-15.,Fz)),ECC_Visibility,Q))
+    Fy=S47Three::ToThree(Hit.ImpactPoint).Y;
+  }
+  if(SpineFencePale.Web.Get()!=M->Web.Get())SpineFencePale.Body.Reset();
+  if(!SpineFencePale.Body)
+  {
+   SpineFencePale.Body=MakeShared<FS47PaleBody>();
+   SpineFencePale.Body->CreatureAsset=S47KindBody::Pale;
+   SpineFencePale.Body->Style=ES47PaleStyle::Hunter;
+  }
+  SpineFencePale.Web=M->Web.Get();
+  if(!SpineFencePale.Body->Build(M->Web.Get(),TEXT("#root"),TEXT("SpineFencePale")))return;
+  SpineFencePale.At=FVector(Fx,Fy,Fz);
+  const FVector FacePt(0.,Fy,10.);
+  SpineFencePale.Yaw=FMath::Atan2(FacePt.Z-Fz,FacePt.X-Fx);
+  SpineFencePale.HeadYaw=SpineFencePale.Yaw;
+  SpineFencePale.Age=0;SpineFencePale.SeenFor=0;SpineFencePale.RetreatLeft=0;
+  SpineFencePale.bActive=true;SpineFencePale.bSeen=false;SpineFencePale.bRetreating=false;
+  SpineBeats.Opened|=Bit(EBeat::FencePale19);SpineBeats.Came|=Bit(EBeat::FencePale19);
+  S47Gaze::Watch(TEXT("saro:yard_lamp_edge"),TEXT("figure"),TEXT("saro"),Night);
+  UE_LOG(LogS47SpineBeats,Display,TEXT("S47: spine night %d: pale figure at fence (%.1f, %.1f) at %s"),Night,Fx,Fz,*S47Hap::ClockText(Clock));
+ }
+ if(!SpineFencePale.bActive)return;
+ if(!M||!M->Player||!M->Web||!M->Web->IsLoaded()||SpineFencePale.Web.Get()!=M->Web.Get()||Area!=TEXT("saro")||Night!=Fence.Night||BigLive()||ScenarioHolds()||(!SpineFencePale.bRetreating&&(!SpineBeatLive(Fence,Night)||Hour>=Fence.Until)))
+ {
+  StopSpineFencePale();
+  return;
+ }
+ SpineFencePale.Age+=Dt;
+ const FVector EyeUE=M->Player->EyeUE(),FwdUE=M->Player->ForwardUE();
+ const FVector Pts[]={S47Three::ToUE(SpineFencePale.At+FVector(0,.15,0)),S47Three::ToUE(SpineFencePale.At+FVector(0,.55,0)),S47Three::ToUE(SpineFencePale.At+FVector(0,.9,0))};
+ TArray<UPrimitiveComponent*,TInlineAllocator<16>> Ignore;
+ if(SpineFencePale.Body)
+ {
+  for(const auto& Part:SpineFencePale.Body->All)if(UStaticMeshComponent* C=Part.Get())Ignore.Add(C);
+  if(UPoseableMeshComponent* Skin=SpineFencePale.Body->Creature.Mesh.Get())Ignore.Add(Skin);
+ }
+ const AS47Web* GWeb=M->Web.Get();
+ S47Gaze::FSight FenceSight=S47Gaze::Sees(EyeUE,FwdUE,Pts,S47Gaze::GlanceDeg,6000.,
+  [GWeb,&Ignore](const FVector& GFrom,const FVector& GTo){return S47Gaze::ClearTo(GWeb,GFrom,GTo,Ignore,40.);});
+ FenceSight.Dist/=100.;
+ S47Gaze::FWatcher* Gw=S47Gaze::Find(TEXT("saro:yard_lamp_edge"));
+ if(Gw)
+ {
+  Gw->Tick(Dt,FenceSight);
+  S47PhotoGaze::Stands(Gw->Id,Gw->Night,Pts,6000.,40.,Ignore,false);
+ }
+ const bool bWatched=FenceSight.bClear&&FenceSight.OffDeg<=S47Gaze::GlanceDeg;
+ if(bWatched)SpineFencePale.SeenFor+=Dt;
+ const double DistM=FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),FVector2D(SpineFencePale.At.X,SpineFencePale.At.Z));
+ const bool bGazeSeen=(Gw&&(Gw->Secs>=S47Gaze::SeenSecs||Gw->Verdict()==S47Gaze::EVerdict::Seen))||SpineFencePale.SeenFor>=FencePaleStareGoneS;
+ if(!SpineFencePale.bSeen&&(bGazeSeen||(FenceSight.bClear&&DistM<=FencePaleNearM)))
+ {
+  SpineFencePale.bSeen=true;
+  SpineFencePale.bRetreating=true;
+  SpineFencePale.RetreatLeft=2.4;
+  SpineBeats.Done|=Bit(EBeat::FencePale19);
+  if(FS47FreeformSession* Sess=M->Freeform.Get())
+  {
+   if(!Sess->HasFinding(Key(EBeat::FencePale19)))Sess->RecordEvidence(Key(EBeat::FencePale19),FencePaleRecord(ClockSafe(Clock)));
+  }
+  if(M->UI&&!M->ModalOpen())M->UI->Toast(FencePaleToast(),8);
+  UE_LOG(LogS47SpineBeats,Display,TEXT("S47: spine night %d: fence pale seen at %s (%.1f m)"),Night,*S47Hap::ClockText(Clock),DistM);
+  M->RequestAutosave();
+ }
+ if(!SpineFencePale.bRetreating&&SpineFencePale.Age>=FencePaleMaxS)
+ {
+  SpineBeats.Done|=Bit(EBeat::FencePale19);
+  StopSpineFencePale();
+  return;
+ }
+ if(SpineFencePale.bRetreating)
+ {
+  SpineFencePale.RetreatLeft-=Dt;
+  const FVector Away=FVector(1.,0.,-1.).GetSafeNormal();
+  SpineFencePale.At+=Away*(2.1*Dt);
+  const double AwayYaw=FMath::Atan2(Away.Z,Away.X);
+  SpineFencePale.Yaw+=FMath::UnwindRadians(AwayYaw-SpineFencePale.Yaw)*FMath::Min(1.,Dt*5.);
+  SpineFencePale.HeadYaw=SpineFencePale.Yaw;
+  if(SpineFencePale.Body)SpineFencePale.Body->Apply(true,SpineFencePale.At,SpineFencePale.Yaw,SpineFencePale.HeadYaw,.9,SpineFencePale.Age*4.5,SpineFencePale.Age,FS47PaleBody::EPose::Walk);
+  if(SpineFencePale.RetreatLeft<=0.)StopSpineFencePale();
+  return;
+ }
+ if(!bWatched)
+ {
+  const double TargetHead=FMath::Atan2(M->Player->Pos.Z-SpineFencePale.At.Z,M->Player->Pos.X-SpineFencePale.At.X)+FMath::Sin(SpineFencePale.Age*.7)*.22;
+  SpineFencePale.HeadYaw+=FMath::UnwindRadians(TargetHead-SpineFencePale.HeadYaw)*FMath::Min(1.,Dt*1.8);
+ }
+ if(SpineFencePale.Body)SpineFencePale.Body->Apply(true,SpineFencePale.At,SpineFencePale.Yaw,SpineFencePale.HeadYaw,0.,0.,SpineFencePale.Age,FS47PaleBody::EPose::Listen);
+}
+
+FString FS47Happenings::SpineStatusLine() const
+{
+ using namespace S47SpineBeats;
+ const FS47FreeformSession* F=M&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F)return TEXT("SPINE     no active session");
+ const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+ const TCHAR* Lead=SpineLeadOf(Night);
+ const S47SpineWeek1::FRow* Row=SpineRowOf(Night);
+ FString LeadStr;
+ if(Row)
+ {
+  const TCHAR* RowState=SpineMissed.Contains(Night)?TEXT("missed"):SpineDone.Contains(Night)?TEXT("done"):SpineOpen.Contains(Night)?TEXT("open"):TEXT("scheduled");
+  LeadStr=FString::Printf(TEXT("row:%s(%s)"),Row->Lead?Row->Lead:TEXT("?"),RowState);
+ }
+ else if(Lead)LeadStr=FString::Printf(TEXT("lead:%s(%s)"),Lead,SpineLeadStarted(Night)?TEXT("started"):TEXT("scheduled"));
+ else LeadStr=TEXT("lead:none");
+
+ TArray<FString> BeatParts;
+ for(const FBeat& B:All())
+ {
+  if(B.Night!=Night)continue;
+  const uint32 Bt=Bit(B.Beat);
+  const TCHAR* BState=SpineBeats.IsMissed(B.Beat)?TEXT("missed"):SpineBeats.IsDone(B.Beat)?TEXT("done"):(SpineLiveBits&Bt)?TEXT("live"):Ready(SpineBeats,B)?TEXT("ready"):TEXT("waiting");
+  BeatParts.Add(FString::Printf(TEXT("%s=%s"),S47SpineBeatsPlayLocal::Name(B.Beat),BState));
+ }
+ if(Night==3||SpineBeats.N3.Any())
+ {
+  const TCHAR* PostState=SpineBeats.N3.bPostPaid?TEXT("paid"):SpineBeats.N3.bDewRuined?TEXT("dew"):SpineBeats.N3.bPostPicked?TEXT("picked"):SpineBeats.N3.bPostPosted?TEXT("waiting"):TEXT("pending");
+  const TCHAR* OpsState=SpineBeats.N3.bOpsDone?TEXT("done"):TEXT("pending");
+  BeatParts.Add(FString::Printf(TEXT("n3(post:%s,ops:%s%s)"),PostState,OpsState,SpineBeats.N3.bLogbookNote?TEXT(",logbook"):TEXT("")));
+ }
+ const FString BeatsStr=BeatParts.Num()?FString::Join(BeatParts,TEXT(", ")):FString(TEXT("beats:none"));
+ return FString::Printf(TEXT("SPINE     n%d | %s | %s"),Night,*LeadStr,*BeatsStr);
+}
+
+bool FS47Happenings::DevSpinePlayLead(FString& OutWhy)
+{
+ using namespace S47SpineBeats;
+ OutWhy.Empty();
+ FS47FreeformSession* F=M&&M->Freeform&&M->Freeform->Active()?M->Freeform.Get():nullptr;
+ if(!F){OutWhy=TEXT("Freeform session not active.");return false;}
+ const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+ if(const TCHAR* Lead=SpineLeadOf(Night))
+ {
+  if(!SpineLeadStarted(Night)&&!SpineDone.Contains(Night)&&!SpineMissed.Contains(Night))
+  {
+   if(DevStart(Lead,FString(),OutWhy))
+   {
+    SpineOpen.Add(Night);
+    SpineDone.Add(Night);
+    OutWhy=FString::Printf(TEXT("Spine lead %s started (night %d)."),Lead,Night);
+    return true;
+   }
+   // If no S47SpineBeats exist on this night, surface why DevStart refused; otherwise fall through to tonight's beats.
+   bool bHasBeatsTonight=false;
+   for(const FBeat& B:All())bHasBeatsTonight|=B.Night==Night;
+   if(!bHasBeatsTonight)return false;
+  }
+ }
+ if(Night==3&&!BigLive()&&SpineBigNight()!=3)
+ {
+  if(!SpineBeats.N3.bPostPosted)
+  {
+   SpineBeats.N3.bPostPosted=true;
+   if(F->Mail)
+   {
+    if(!F->Mail->Live())F->Mail->TestOn();
+    FS47Mail::FPiece Pc;Pc.Id=N3MailId;Pc.Kind=TEXT("letter");Pc.Ref=TEXT("Dr. Ward: film allowance");Pc.Text=N3DalePostToast();Pc.Day=3;
+    F->Mail->Post(Pc,true);
+   }
+   if(M->UI)M->UI->Toast(N3DalePostToast(),9);
+   OutWhy=TEXT("Night 3 post box beat posted.");
+   return true;
+  }
+  if(!SpineBeats.N3.bOpsDone)
+  {
+   SpineBeats.N3.bWasAway=true;
+   SpineBeats.N3.bOpsDone=true;
+   if(M->RoomLights)M->RoomLights->SetQuietly(TEXT("control"),false);
+   bool bChairTurned=false;
+   if(F->IndoorDread&&F->IndoorDread->Moved())bChairTurned=F->IndoorDread->Moved()->TurnChairUnseen(0);
+   if(M->Audio){M->Audio->Beep(440.f,.14f,.05f,.2f,TEXT("sine"));M->Audio->Beep(554.f,.14f,.05f,.7f,TEXT("sine"));M->Audio->Beep(440.f,.18f,.05f,1.2f,TEXT("sine"));}
+   if(SpineBeats.N3.AwaySeconds>=N3AwayLogbookS)
+   {
+    SpineBeats.N3.bLogbookNote=true;
+    if(!F->HasFinding(N3LogKey))F->RecordEvidence(N3LogKey,N3LogbookRecord(ClockSafe(F->Clock())));
+   }
+   if(!F->HasFinding(N3OpsKey))F->RecordEvidence(N3OpsKey,N3OpsRecord(ClockSafe(F->Clock()),bChairTurned));
+   if(M->UI)M->UI->Toast(N3OpsToast(SpineBeats.N3.bLogbookNote),10);
+   OutWhy=TEXT("Night 3 OPS return beat triggered.");
+   return true;
+  }
+ }
+ FS47FreeformDirector* Dir=F->Director.Get();
+ for(const FBeat& B:All())
+ {
+  if(B.Night!=Night||SpineBeats.IsDone(B.Beat)||SpineBeats.IsMissed(B.Beat))continue;
+  switch(B.Beat)
+  {
+  case EBeat::Drone10:
+  case EBeat::Truck19:
+   if(Dir&&Dir->Force(TEXT("dusk_orb"))){SpineBeats.Done|=Bit(B.Beat);SpineBeats.Came|=Bit(B.Beat);OutWhy=FString::Printf(TEXT("Started %s."),S47SpineBeatsPlayLocal::Name(B.Beat));return true;}
+   break;
+  case EBeat::Flat21:
+   if(Dir&&Dir->ForceLights(B.Place)){SpineBeats.Done|=Bit(B.Beat);SpineBeats.Came|=Bit(B.Beat);OutWhy=FString::Printf(TEXT("Started %s."),S47SpineBeatsPlayLocal::Name(B.Beat));return true;}
+   break;
+  case EBeat::Drown19:
+   SpineBeats.Done|=Bit(B.Beat);
+   if(M->UI)M->UI->Toast(DrownToast(false,NightHour(F->Clock())>=SignOffHour),8);
+   if(!F->HasFinding(Key(B.Beat)))F->RecordEvidence(Key(B.Beat),DrownRecord(ClockSafe(F->Clock()),false,NightHour(F->Clock())>=SignOffHour,SpineBeats.IsDone(EBeat::Truck19)));
+   OutWhy=TEXT("Triggered n19 1420 drowned.");
+   return true;
+  case EBeat::Attendant21:
+   SpineBeats.Done|=Bit(B.Beat);
+   if(M->UI)M->UI->Toast(AttendantToast(),9);
+   if(!F->HasFinding(Key(B.Beat)))F->RecordEvidence(Key(B.Beat),AttendantRecord(ClockSafe(F->Clock())));
+   OutWhy=TEXT("Triggered n21 the attendant watches.");
+   return true;
+  case EBeat::Desk25:
+   SpineBeats.Done|=Bit(B.Beat);
+   if(M->UI)M->UI->Toast(DeskToast(),12);
+   if(!F->HasFinding(Key(B.Beat)))F->RecordEvidence(Key(B.Beat),DeskRecord());
+   OutWhy=TEXT("Triggered n25 two strips at the desk.");
+   return true;
+  case EBeat::FencePale19:
+  {
+   SpineBeats.Done|=Bit(EBeat::Drown19);
+   const FString CurArea=M->Web?M->Web->Area():FString();
+   StepSpineFencePale(0.,Night,27.2,F->Clock(),CurArea);
+   if(SpineFencePale.bActive){OutWhy=TEXT("Triggered n19 pale figure at the fence.");return true;}
+   const FBeat& Fence=Of(EBeat::FencePale19);
+   if(CurArea!=TEXT("saro"))OutWhy=TEXT("Fence figure needs player at SARO.");
+   else if(BigLive()||ScenarioHolds())OutWhy=TEXT("Fence figure held back by active scenario or big night.");
+   else if(!SpineBeatLive(Fence,Night))OutWhy=TEXT("Fence figure inactive tonight (spine switch off or night 19 row held).");
+   else if(!M->Player||!M->Web||!M->Web->IsLoaded())OutWhy=TEXT("Fence figure needs loaded SARO scene.");
+   else OutWhy=TEXT("Fence figure could not spawn.");
+   return false;
+  }
+  case EBeat::Num:
+  default:break;
+  }
+ }
+ OutWhy=FString::Printf(TEXT("No unplayed spine lead on night %d."),Night);
+ return false;
+}
+
+bool FS47Happenings::DevSpineTriggerMiss(FString& OutWhy)
+{
+ using namespace S47SpineBeats;
+ OutWhy.Empty();
+ FS47FreeformSession* F=M&&M->Freeform&&M->Freeform->Active()?M->Freeform.Get():nullptr;
+ if(!F){OutWhy=TEXT("Freeform session not active.");return false;}
+ const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+ if(const S47SpineWeek1::FRow* R=SpineRowOf(Night))
+ {
+  if(!SpineDone.Contains(Night)&&!SpineMissed.Contains(Night))
+  {
+   SpineOpen.Add(Night);
+   MissSpineRow(*R,Night);
+   OutWhy=FString::Printf(TEXT("Triggered spine row miss on night %d (%s)."),Night,R->Lead?R->Lead:TEXT("lead"));
+   return true;
+  }
+ }
+ for(const FBeat& B:All())
+ {
+  if(B.Night!=Night||!B.Place||SpineBeats.IsDone(B.Beat)||SpineBeats.IsMissed(B.Beat))continue;
+  SpineBeats.Opened|=Bit(B.Beat);
+  MissSpineBeat(B);
+  OutWhy=FString::Printf(TEXT("Triggered spine beat miss on night %d (%s)."),Night,B.Pin?B.Pin:B.Place);
+  return true;
+ }
+ if(Night==3&&!BigLive()&&SpineBigNight()!=3&&!SpineBeats.N3.bDewRuined&&!SpineBeats.N3.bPostPaid)
+ {
+  SpineBeats.N3.bPostPosted=true;
+  SpineBeats.N3.bDewRuined=true;
+  if(!F->HasFinding(N3DewKey))F->RecordEvidence(N3DewKey,N3DewRecord(ClockSafe(F->Clock())));
+  if(M->UI)M->UI->Toast(N3DewToast(),8);
+  OutWhy=TEXT("Triggered Night 3 dew miss (credit slip noted).");
+  return true;
+ }
+ OutWhy=FString::Printf(TEXT("Nothing unmissed to miss on night %d."),Night);
+ return false;
 }

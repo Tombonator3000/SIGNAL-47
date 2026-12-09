@@ -24,7 +24,7 @@ namespace S47SpineBeats
 {
  SIGNAL47_API bool On(); // s47.spine.Weeks24b and S47SpineWeek1::WeeksOn()
 
- enum class EBeat : uint8 { Drone10, Truck19, Drown19, Flat21, Attendant21, Desk25, Num };
+ enum class EBeat : uint8 { Drone10, Truck19, Drown19, Flat21, Attendant21, Desk25, FencePale19, Num };
  inline constexpr int32 BeatCount=int32(EBeat::Num);
  struct FBeat
  {
@@ -46,10 +46,18 @@ namespace S47SpineBeats
  SIGNAL47_API double SlipGoneAt(const FBeat& B);
 
  // What the game keeps of them ("spineBeats" in FS47Happenings' save; an older save has none, a new game none).
+ struct FN3State
+ {
+  bool bPostPosted=false,bPostPicked=false,bPostPaid=false,bDewRuined=false;
+  double AwaySeconds=0.;
+  bool bWasAway=false,bOpsDone=false,bLogbookNote=false;
+  bool Any() const{return bPostPosted||bPostPicked||bPostPaid||bDewRuined||AwaySeconds>0||bWasAway||bOpsDone||bLogbookNote;}
+ };
  struct FState
  {
   uint32 Done=0,Missed=0,Opened=0,Came=0,Slips=0;
   bool bReported=false; // night 10: the low lights saw the player near
+  FN3State N3;
   bool Has(uint32 Bits,EBeat B) const{return (Bits&Bit(B))!=0;}
   bool IsDone(EBeat B) const{return Has(Done,B);}
   bool IsMissed(EBeat B) const{return Has(Missed,B);}
@@ -97,6 +105,22 @@ namespace S47SpineBeats
  inline constexpr double AttendantNearM=60.; // and this near for the attendant to be seen watching them
  SIGNAL47_API bool AttendantSees(bool bLightsUp,double DistM,bool bAway);
 
+ // ---- night 19: pale figure by the yard fence under the yard lamp edge (after Drown19) ----
+ inline constexpr double FencePaleStandS=4.,FencePaleStareGoneS=2.2,FencePaleMaxS=90.,FencePaleNearM=7.;
+
+ // ---- night 3: the post box before the dew (19:30..20:40) and returning to OPS (20:10+) ----
+ inline constexpr int32 N3FilmMoney=15;
+ inline constexpr double N3FromHour=19.5,N3RowWarnHour=20.5,N3DewHour=20.+40./60.,N3OpsHour=20.+10./60.;
+ inline constexpr double N3DewAt=2.*86400.+N3DewHour*3600.;
+ inline constexpr double N3AwayOpsS=20.*60.,N3AwayLogbookS=40.*60.;
+ inline const TCHAR* const N3MailId=TEXT("spine:n3_postbox");
+ inline const TCHAR* const N3PostKey=TEXT("spine_postbox_d3");
+ inline const TCHAR* const N3DewKey=TEXT("spine_postbox_dew_d3");
+ inline const TCHAR* const N3OpsKey=TEXT("spine_ops_return_d3");
+ inline const TCHAR* const N3LogKey=TEXT("spine_logbook_d3");
+ SIGNAL47_API bool N3OpsReady(const FN3State& N3,double NightHour,bool bInOps);
+ SIGNAL47_API FString N3RowText(const FN3State& N3,double NightHour,double Clock);
+
  // ---- the words ----
  SIGNAL47_API FString Key(EBeat B);
  SIGNAL47_API FString ReportRecord(const FString& Clock);
@@ -104,6 +128,16 @@ namespace S47SpineBeats
  SIGNAL47_API FString ClockSafe(double Clock);
  SIGNAL47_API FString DrownToast(bool bCarSet,bool bOffAir);
  SIGNAL47_API FString DrownRecord(const FString& Clock,bool bCarSet,bool bOffAir,bool bAfterLight);
+ SIGNAL47_API FString FencePaleToast();
+ SIGNAL47_API FString FencePaleRecord(const FString& Clock);
+ SIGNAL47_API FString N3DalePostToast();
+ SIGNAL47_API FString N3PostPaidToast(int32 Pay);
+ SIGNAL47_API FString N3DewToast();
+ SIGNAL47_API FString N3OpsToast(bool bLogbook);
+ SIGNAL47_API FString N3PostRecord(const FString& Clock,int32 Pay);
+ SIGNAL47_API FString N3DewRecord(const FString& Clock);
+ SIGNAL47_API FString N3OpsRecord(const FString& Clock,bool bChairTurned);
+ SIGNAL47_API FString N3LogbookRecord(const FString& Clock);
  SIGNAL47_API FString AttendantToast();
  SIGNAL47_API FString AttendantRecord(const FString& Clock);
  SIGNAL47_API FString DeskToast();
