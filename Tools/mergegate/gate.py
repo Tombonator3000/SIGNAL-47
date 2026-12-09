@@ -11,6 +11,7 @@ FREEZE_GLOB = os.path.join(HOME, 'scratch-bm', 'Signal47-day-20261106', 'd*', 'f
 Q = os.path.join(HOME, '.claude/skills/signal47-nattskift/scripts/q.py')
 DEFAULT_INTO = 'claude/freeform-20261112'
 ORDER = ['build', 'self', 'rx', 'evidence', 'regress']
+QUICK_ORDER = ['build', 'self']
 FIRST_FAIL_LINES = 5
 
 
@@ -137,8 +138,9 @@ def probe_command(rule, repo, userdir, extra_args=None):
             ['-unattended', '-windowed', '-ResX=1600', '-ResY=900', '-log'])
 
 
-def build_plan(checks, extras):
-    plan = [(n, checks[n], None) for n in ORDER if n in checks]
+def build_plan(checks, extras, quick=False):
+    order = QUICK_ORDER if quick else ORDER
+    plan = [(n, checks[n], None) for n in order if n in checks]
     for e in extras:
         parts = e.split(':', 2)
         if len(parts) != 3:
@@ -188,7 +190,7 @@ def cmd_merge(a):
     today = datetime.date.today().isoformat()
     stamp = time.strftime('%H%M%S')
     d = os.path.join(OUT, '%s-%s' % (today, a.branch.replace('/', '_')))
-    plan = build_plan(load_checks(), a.extra or [])
+    plan = build_plan(load_checks(), a.extra or [], quick=getattr(a, 'quick', False))
     rep = {'branch': a.branch, 'into': a.into, 'date': today, 'result': 'NEKTET', 'reason': '', 'probes': [],
            'pass': 0, 'fail': 0, 'head_before': None, 'merge_commit': None, 'reset': False, 'pushed': False}
 
@@ -310,6 +312,7 @@ def main(argv=None):
     m = sub.add_parser('merge')
     m.add_argument('branch')
     m.add_argument('--no-syntax', action='store_true', help='hopp over Clang-syntaks og lint før bygget')
+    m.add_argument('-q', '--quick', action='store_true', help='rask gate: bare syntaks, build og self (standard for vanlig utvikling)')
     m.add_argument('--into', default=DEFAULT_INTO)
     m.add_argument('--repo', default=os.path.join(HOME, 'SIGNAL-47'))
     m.add_argument('--extra', action='append', help='navn:args:pass-regex')

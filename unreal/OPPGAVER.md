@@ -2,6 +2,15 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
+
+Oppstartshygiene gjennomført: maskinsperre aktiv (`systemd-inhibit --who=signal47`), `wt-ai` sikre kilder kopiert til `unreal/ArtSource/Lived/saro/` og avviklet til **4 arbeidskopier totalt** (`SIGNAL-47` + `wt-n1`, `wt-lift`, `wt-loopb`), eldre testbygg ryddet via `prune-test-builds.py` (>= 137 GB ledig på `/home`), og krasjsjekk i `~/Games/Signal47/Linux/Signal47/Saved/Crashes/` viser 0 krasjer etter 29. nov (`Chaos::FPendingSpatialDataQueue::Remove`).
+
+- **Hovedkopi (`SIGNAL-47`, `codex/caliche-originalbutikk` @ `c763711e4`):** Integrasjon, syntakssjekk, `q.py`-motorvindu, `gate.py`-fletting og endelig D333-pakking/installasjon.
+- **`wt-n1` (Bolke 1A / 2A / 3 / 4A / 5):** `S47Gaze`, `S47FarmAnchors`, `S47FarmSite`, `S47FreeformDirector` (Natt-ankere/Tally/Ordinary-tag), `S47SpineBeats*`, `S47Happenings`/`S47Rhythm`, ytelse/VRAM/oppstart (`S47TexCap`, `S47Lighting`, `S47Mirrors`, `S47Web`, `S47Startup`), `S47MidnightBackrooms`, `S47Decoder`.
+- **`wt-lift` (Bolke 1B / 2B / 4B):** `S47Ordinary`, `S47FieldOutcome`, `S47Places`, `S47WeekCaseSearch` (blitsfrys), `S47FarmHides`/`S47FarmDressing` (grøft), `S47FarmShedDoor`/`S47CaseShot` (brist-arm), `CALICHE-GROUND` + `GRANGE-GROUND`, `PROPS-REUSE`, `LAMP-HEADS`.
+- **`wt-loopb` (Bolke 1C / 2C / 4C):** `S47WeekCaseField`, `S47WeekCaseChurch`, `SS47Board`, `S47EastWingAiTest`, `PLAY-31-19` (`-S47AlienDoorTest`), `JEEP2-ROUND2`.
+
 ## D330–D331 · Caliche Night Shift AAA-løft & visuell finpuss 9. desember 2026 (Caliche 0.9.331 installert)
 
 Flettet sekvensielt gjennom `codex/caliche-originalbutikk` (`b13b90b37` -> `62647c2a53fc474724334d30c86035dfb61310f9`) og installert i `~/Games/Signal47/Linux`:

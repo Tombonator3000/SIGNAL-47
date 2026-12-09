@@ -86,5 +86,15 @@ class Budget(unittest.TestCase):
             self.assertIsNone(json.load(open(p))['x']['estimated_cost'])
 
 
+class Plan(unittest.TestCase):
+    def test_quick_and_full_plan(self):
+        self.assertEqual([n for n, _, _ in gate.build_plan(CH, [])], ['build', 'self', 'rx', 'evidence', 'regress'])
+        self.assertEqual([n for n, _, _ in gate.build_plan(CH, [], quick=True)], ['build', 'self'])
+        self.assertEqual(
+            [n for n, _, _ in gate.build_plan(CH, ['extra1:-S47Foo:PASS'], quick=True)],
+            ['build', 'self', 'extra1'],
+        )
+
+
 if __name__ == '__main__':
     unittest.main()

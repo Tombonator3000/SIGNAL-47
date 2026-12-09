@@ -8,7 +8,22 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## Caliche Night Shift 0.9.331 (installert standard 9. desember 2026)
+## World & SARO Overhaul 0.9.332 (installert standard 9. desember 2026)
+
+- **D332 er installert som standard i `~/Games/Signal47/Linux` (`0.9.332`, `c763711e4742157a486da27e88e73b5364b41d28` på `codex/caliche-originalbutikk`).** Kvittering: `~/scratch-bm/Signal47-day-20261106/d332/installed.json` (`status: "PASS"`, `saved_unchanged: 342`, rollback `d331/candidate/Linux`, SHA-256 `d8511a4fa9...` bekreftet på installert binær, `137G` ledig på `/home`).
+- **Etappe 0–1 (Rendering, Art-sublevel & kraftlinjer):** Innført `Content/Signal47/Maps/CalicheWorld_Art.umap` (strømmet og lagt i `MapsToCook`), ACES/GTAO/`BM_SOG` Bloom (> 1.0), deaktivert `M_WebTone`/`M_WebGlow`, og buede, vindvaiende strømledninger (`S47HighwayPower.cpp`, `SM_S47_PowerWireSpan`, `M_S47_PowerWireWind`).
+- **Etappe 2 (Veikurver, terreng & innramming):** Catmull-Rom S-svinger og terrengprofil (`S47RoadTerrain.cpp`, `S47RoadShape.cpp`) samt 443 plasserte mesaer, steiner, gjerder, dekaler og ørkenflora i `CalicheWorld_Art.umap` (`populate_art_sublevel.py`; defekt `S_Dead_Shrubs`-billboard fjernet i `c763711e4` så alle 11 141 kokte pakker kompilerer rent).
+- **Etappe 3 (SARO V2):** Helhetlig 1986 Blender/PBR-observatorium (`Content/Signal47/Art/Saro1986/V2`: eksteriør, kontrollrom, helte-konsoller med bevarte skjermer/array-styring, anneks-korridor, automat, monumentskilt og bakromsdører/fluktruter).
+- **Etappe 4 (Verdensopprydding, stjernehimmel & nærfelts Niagara):** Gaussisk punktstjernehimmel (`M_Caliche_Stars`, `S47Sky.cpp`), kalibrert ACES/Bloom UFO-presentasjon (`S47UfoPresentation.cpp`, `S47FxLift.cpp`), nærfelts `NS_S47_ShopDust` / `NS_S47_DesertDrift` / `NS_S47_CarExhaust` i Freeform og SARO V2, samt erstatning av `TEMP`/`BasicShapes` på Trailer Park, The Breather, Alderete Farm (`SM_Yard_FencePost`, `SM_Yard_FeedBunk`), Saucer Rock og `FreeformTrace` (`SM_Fab1116_PileRock`).
+- **Etappe 5 (Freeform Natt 1–7 & mørk humor, `cad31a436`):** Konsolidert og fjernet 4 foreldede lapp-CVars i `S47FreeformDirector.cpp` (`S47LightsWithdrawGameMin = 35.0`, `S47FeederLand`), hindret falsk vindblokkering av Natt 2 `windmill_knock`, lagt til OPS gjenhentingslapper etter glippet Natt 6/7 (`S47Happenings.cpp`), aktivert `BigAfter` 1420 AM på innendørs radioer (`S47BigNight.cpp`), samt utvidet 1420 AM Night Line (`S47NightLine.cpp`) og Caliche-beboerne (`S47Townsfolk.cpp`) med hendelsesspesifikke reaksjoner for Natt 1–7.
+- **Verifisert i D332:**
+  - Full `gate.py` på `codex/overhaul-e5-freeform` (`cad31a436` -> `codex/caliche-originalbutikk`): **PASS** (`syntax` 20s, `build` 42.6s, `self` 118.9s, `rx` 182.5s, `evidence` 239.6s, `regress` 432.9s, 0 FAIL).
+  - Uavhengig kode- + visuell kritiker (Etappe 1–5): **PASS** (`0 MUST-FIX`, `0` nye CVars).
+  - Pakket `d332/smoke` + `installed/smoke` på `c763711e4`: **PASS** (`SkipPackage`: 7 unike, 0 nye, `0` failed material compilations).
+  - Pakket visuell verifisering direkte på `d332/candidate/Linux/Signal47.sh`: **PASS** (`d332_packaged_verify` + `d332_packaged_nightshift`).
+- **UNVERIFIED:** Helhetlig manuell gjennomspilling av alle 30 netter / Natt 1–7 av Tom direkte i `~/Games/Signal47/Linux`.
+
+## Caliche Night Shift 0.9.331 (tidligere standard, nå rollback)
 
 - **D331 er installert som standard i `~/Games/Signal47/Linux` (`0.9.331`, `62647c2a53fc474724334d30c86035dfb61310f9` på `codex/caliche-originalbutikk`).** Kvittering: `~/scratch-bm/Signal47-day-20261106/d331/installed.json` (`status: "PASS"`, `saved_unchanged: 342`, rollback `d329/candidate/Linux`, SHA-256 `39bcf27491...` bekreftet på installert binær, `150 GB` ledig på `/home`). Avslått mellomkandidat `d330` er arkivert i `~/scratch-bm/Signal47-day-20261106/d330-failed-visual-gauntlet` uten `candidate/` (`d326/candidate` også ryddet; `d329` og `d321` er bevart).
 - **D330 (`49d21ddeb` -> `b13b90b37`):**
