@@ -282,6 +282,10 @@ namespace
   {TEXT("tn_stranded_rv2"),TEXT("woman"),TEXT("That camper with all its lights on. It's still burning every one of them. I haven't seen anybody move in it."),TEXT("host"),TEXT("They're asleep with the lights on, ma'am. Like half this county.")},
   {TEXT("tn_cb_stranded1"),TEXT("man"),TEXT("I passed a rig on the shoulder with its flashers going. Driver's not answering on the CB."),TEXT("host"),TEXT("Asleep in the sleeper, I'd bet. Some of them sleep hard.")},
   {TEXT("tn_cb_stranded2"),TEXT("old"),TEXT("That rig's still sitting with its flashers going. They're slowing down. Like the battery's going, or something's drinking it."),TEXT("host"),TEXT("Battery, sir. I'll ask the deputy to swing by.")},
+  {TEXT("tn_windmill_knock1"),TEXT("man"),TEXT("Earl, anybody out by the Baca lease tonight? The windmill wheel's dead still in a flat calm, and the pump rod's banging like a blacksmith."),TEXT("host"),TEXT("Rusty sucker rod settles in a cool night, sir. Keeps beat on its own.")},
+  {TEXT("tn_windmill_knock2"),TEXT("woman"),TEXT("Second call about that windmill out east. I shut my windows and I can still count three beats off the metal."),TEXT("host"),TEXT("Wind in the draw, ma'am. Doesn't need to blow down by the road to move a wheel.")},
+  {TEXT("tn_road_glimpse1"),TEXT("old"),TEXT("Just passed the old highway turnoff. Somebody tall stood right at the white line in my high beams and didn't blink once."),TEXT("host"),TEXT("Surveyor checking stakes before heat, sir. Some folks work odd hours.")},
+  {TEXT("tn_road_glimpse2"),TEXT("man"),TEXT("Still that tall figure near the turnoff, Earl. Stepped clear off the pavement in one stride without bending a knee."),TEXT("host"),TEXT("Long coat in the headlights plays tricks, friend. Keep both hands on the wheel.")},
  };
 
  // What the town wants said: church, school, the county. {day} is the night's.
@@ -676,6 +680,10 @@ namespace
    if(L.Kind==TEXT("landing")){Out.Add(Host(TEXT("rx_land"),FString::Printf(TEXT("Sheriff's office says they had a couple of calls last night about lights coming down low%s,%s. Flares off the range, they figure. That's what they figure."),*Way,*When)));break;}
    if(L.Kind==TEXT("burst")){Out.Add(Host(TEXT("rx_burst"),FString::Printf(TEXT("Some of you lost the TV picture last night%s. Snow for a second, then back. If you live%s, that was you."),*When,*Way)));break;}
    if(L.Kind==TEXT("dark")){Out.Add(Host(TEXT("rx_dark"),FString::Printf(TEXT("Caliche lost the lights last night%s. The co-op says it was a transformer. The co-op always says it was a transformer."),*When)));break;}
+   if(L.Kind==TEXT("windmill")){Out.Add(Host(TEXT("rx_windmill"),FString::Printf(TEXT("Folks out by the Baca lease heard the windmill hammering three beats last night%s in a dead calm. Loose pump rod, county says."),*When)));break;}
+   if(L.Kind==TEXT("dishes")){Out.Add(Host(TEXT("rx_dishes"),FString::Printf(TEXT("Folks south of the mesa saw the big observatory dishes turn together last night%s without a soul at the fence. Regular calibration, I'm told."),*When)));break;}
+   if(L.Kind==TEXT("shed")){Out.Add(Host(TEXT("rx_shed"),FString::Printf(TEXT("Word at the diner is somebody knocked the latch clean off the Alderete feed shed last night%s. Bold coyotes we got this spring."),*When)));break;}
+   if(L.Kind==TEXT("road")){Out.Add(Host(TEXT("rx_road"),FString::Printf(TEXT("Two drivers called in a very tall pedestrian past the turnoff last night%s. State highway inspector, likely. Prefers not to blink."),*When)));break;}
   }
   return Out;
  }
@@ -793,14 +801,21 @@ bool S47NightLine::Fill(const US47Main* M,FS47NightLineIn& In)
   else if(K.Key.StartsWith(TEXT("blackout_d")))In.DarkNight=FMath::Max(In.DarkNight,K.Value);
   else if(K.Key.StartsWith(TEXT("array_burst_d")))In.ArrayNight=FMath::Max(In.ArrayNight,K.Value);
  }
- // Last night's records, by the keys the night's events keep (FS47Happenings).
+ // Last night's records, by the keys the night's events keep (FS47Happenings, S47FirstDay, S47SpineWeek1, S47WeekCase).
  const int32 Last=In.Night-1;
- const TPair<const TCHAR*,const TCHAR*> Keys[]={{TEXT("landing_seen_d"),TEXT("landing")},{TEXT("landing_logged_d"),TEXT("landing")},{TEXT("array_burst_d"),TEXT("burst")},{TEXT("blackout_d"),TEXT("dark")}};
+ const TPair<const TCHAR*,const TCHAR*> Keys[]={
+  {TEXT("landing_seen_d"),TEXT("landing")},{TEXT("landing_logged_d"),TEXT("landing")},{TEXT("array_burst_d"),TEXT("burst")},{TEXT("blackout_d"),TEXT("dark")},
+  {TEXT("windmill_knock_d"),TEXT("windmill")},{TEXT("road_glimpse_d"),TEXT("road")},{TEXT("road_tracks_d"),TEXT("road")},
+  {TEXT("weekcase_shed_a_d"),TEXT("shed")},{TEXT("weekcase_shed_b_d"),TEXT("shed")},{TEXT("weekcase_shed_c_d"),TEXT("shed")},
+  {TEXT("weekcase_shed_d_d"),TEXT("shed")},{TEXT("weekcase_shed_e_d"),TEXT("shed")},
+  {TEXT("array_turn_d"),TEXT("dishes")},{TEXT("array_log_0214_d"),TEXT("dishes")},
+ };
  if(Last>=1)for(const auto& Key:Keys)
  {
   const FString Id=FString(Key.Key)+FString::FromInt(Last);
   if(!F.HasFinding(Id))continue;
   FS47NightLineIn::FLogged L;L.Kind=Key.Value;ReadLogged(F.FindingText(Id),L.Clock,L.Az);
+  if(FCString::Strcmp(Key.Key,TEXT("road_tracks_d"))==0&&L.Clock>=6.*3600.&&L.Clock<19.*3600.)L.Clock=-1;
   if(!In.Logged.ContainsByPredicate([&L](const FS47NightLineIn::FLogged& X){return X.Kind==L.Kind;}))In.Logged.Add(L);
  }
  return true;
@@ -953,11 +968,21 @@ bool S47NightLine::SelfTest(TArray<FString>& Lines)
   Check(!Quiet.ContainsByPredicate([](const FString& Id){return Id.StartsWith(TEXT("rx_"))||Id.EndsWith(TEXT("+trust"));}),TEXT("with nothing done, nothing said about it"));
   double C=0,A=0;ReadLogged(TEXT("At 02:14 lights came down out on the land, about 63 degrees from SARO, give or take 12, and went out on the ground."),C,A);
   Check(FMath::IsNearlyEqual(C,2*3600.+14*60)&&FMath::IsNearlyEqual(A,63.),TEXT("a night log line's time and bearing are read back"));
+  bool bWeekRx=true;
+  for(const TCHAR* Kind:{TEXT("windmill"),TEXT("dishes"),TEXT("shed"),TEXT("road")})
+  {
+   FS47NightLineIn W;W.Night=5;W.Seed=1986;FS47NightLineIn::FLogged WL;WL.Kind=Kind;WL.Clock=2*3600+14*60;W.Logged.Add(WL);
+   TArray<FString> Ids;const auto Segs=Hour(W,22,&Ids);
+   const FString Expect=FString(TEXT("rx_"))+Kind;
+   bWeekRx&=Ids.Contains(Expect);
+   for(const auto& S:Segs)for(const FS47RadioLine& X:S->Lines)bWeekRx&=Plain(X.At(22*3600));
+  }
+  Check(bWeekRx,TEXT("nights 1 to 7 spine kinds come back cleanly on 1420 answering"));
  }
  // RADIO-CONTENT-20261118: tonight's own thing once it has come, at eleven and at two, from every kind that can come; nothing without.
  {
   bool bBoth=true;FString Missing;
-  for(const TCHAR* Kind:{TEXT("landing"),TEXT("carcass"),TEXT("cattle_ring"),TEXT("missing_person"),TEXT("stranded_rv"),TEXT("cb_stranded")})
+  for(const TCHAR* Kind:{TEXT("landing"),TEXT("carcass"),TEXT("cattle_ring"),TEXT("missing_person"),TEXT("stranded_rv"),TEXT("cb_stranded"),TEXT("windmill_knock"),TEXT("road_glimpse")})
   {
    FS47NightLineIn In;In.Night=4;In.Seed=1986;In.TonightKind=Kind;TArray<FString> Ids23,Ids26,Alone;Hour(In,23,&Ids23);Hour(In,26,&Alone);
    In.TonightFirst=Kind;Hour(In,26,&Ids26);

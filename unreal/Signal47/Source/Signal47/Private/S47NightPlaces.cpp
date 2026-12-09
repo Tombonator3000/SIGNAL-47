@@ -226,7 +226,9 @@ bool FS47Happenings::BeginPlace(const FString& Id,bool bForced,FString& Why)
   if(bTownPlace&&!bForced&&!(bWhere&&InTown(Area,Px,Pz)))return No(TEXT("not in Caliche"));
   // M1 proof 22 Nov (s47.m1.HeardBand): only where it counts as heard (PlaceHeardAt, half its reach); further out it played unheard and came again
   if(!Band(H->MinM,S47M1::HeardBand()?H->MaxM*.5:H->MaxM))return No(TEXT("not within earshot of its place, or too near it"));
-  if(!bForced&&NeedsStill(Id)&&!PlaceStill(WindMph))return No(TEXT("too windy tonight: it would be the wind"));
+  const TCHAR* const SpineNow=SpineLeadOf(FS47FreeformSession::NightOf(Clock));
+  const bool bSpineWindmill=Id==TEXT("windmill_knock")&&SpineNow&&FCString::Strcmp(SpineNow,TEXT("windmill_knock"))==0;
+  if(!bForced&&!bSpineWindmill&&NeedsStill(Id)&&!PlaceStill(WindMph))return No(TEXT("too windy tonight: it would be the wind"));
   if(Id==TEXT("bay_door"))
   {
    if(!S47GasBayDoor::Built())return No(TEXT("the gas station is not in this scene"));

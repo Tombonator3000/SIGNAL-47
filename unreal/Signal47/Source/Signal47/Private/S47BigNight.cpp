@@ -1601,7 +1601,9 @@ void FS47Happenings::StepBigAfter()
  }
  // 1420, in the program's own turn with the truck's radio on it: Freeform's 1420 is on the air from midnight to four, so the nights
  // after (from the next one to the third).
- if(!BigFollow.Contains(TEXT("radio"))&&Day>BigNight&&Day<=BigNight+3&&M->CarRadio&&M->CarRadio->Live()&&M->CarRadio->Station==TEXT("caliche")&&M->Radio&&M->Story)
+ const bool bListeningCaliche=(M->CarRadio&&M->CarRadio->Live()&&M->CarRadio->Station==TEXT("caliche"))
+  ||(M->Radio&&M->Radio->Receivers.ContainsByPredicate([](const TSharedPtr<FS47Receiver>& R){return R&&R->Live()&&R->Station==TEXT("caliche");}));
+ if(!BigFollow.Contains(TEXT("radio"))&&Day>BigNight&&Day<=BigNight+3&&bListeningCaliche&&M->Radio&&M->Story)
  {
   const auto* St=M->Radio->Stations.Find(TEXT("caliche"));
   if(St&&St->IsValid())

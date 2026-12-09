@@ -3690,11 +3690,16 @@ void FS47Happenings::StepSpineRows()
  {
   if(SpineSlipsRead.Contains(Miss.Key)||!S47SpineWeek1::SlipDue(Miss.Key,Clock))continue;
   const S47SpineWeek1::FRow* R=S47SpineWeek1::RowOf(Miss.Key);
-  if(!R)continue;
-   if(!M->UI||M->ModalOpen()||!M->Web||M->Web->Area()!=TEXT("saro")||Outdoors()||SpineVoicesBusy())return;
+  if(!R&&Miss.Key!=6&&Miss.Key!=7)continue;
+  if(!R&&Sites.ContainsByPredicate([&Miss](const FSite& S){return S.Night==Miss.Key&&S.bFound&&(S.Kind==(Miss.Key==6?TEXT("landing"):TEXT("roadtracks")));})){SpineSlipsRead.Add(Miss.Key);continue;}
+  if(!M->UI||M->ModalOpen()||!M->Web||M->Web->Area()!=TEXT("saro")||Outdoors()||SpineVoicesBusy())return;
   // (review: only into a quiet line, so that it is seen when it is marked read)
   if(!M->UI->ToastsQuiet())return;
-  M->UI->Toast(S47SpineWeek1::SlipText(*R,Miss.Value),11);
+  FString SlipText;
+  if(R)SlipText=S47SpineWeek1::SlipText(*R,Miss.Value);
+  else if(Miss.Key==6)SlipText=FString::Printf(TEXT("By the phone: last night's marks out by %s. Go look before dusk."),Miss.Value.IsEmpty()?TEXT("the windmill"):*Miss.Value);
+  else SlipText=FString::Printf(TEXT("By the phone: tracks across the gravel near %s. Go look before dusk."),Miss.Value.IsEmpty()?TEXT("the highway turnoff"):*Miss.Value);
+  M->UI->Toast(SlipText,11);
   SpineSlipsRead.Add(Miss.Key);
   UE_LOG(LogS47Happen,Display,TEXT("S47: spine night %d: the slip about the miss read"),Miss.Key);
   M->RequestAutosave();
@@ -5718,12 +5723,14 @@ void FS47Happenings::LeaveMissedSpineTrace(int32 Night)
   const FSpot Spot=SpineLandingSpot();
   if(!Spot.bSet)return;
   LeaveLandingRing(Spot,Night,++Serial,(Night-1)*86400.+SpineLeadFrom(Night)*3600.);
+  SpineMissed.Add(6,Spot.Title);
  }
  else
  {
   const FS47EventPlace* Turnoff=F->EventPlaces?F->EventPlaces->Find(TEXT("road:turnoff")):nullptr;
   if(!Turnoff)return;
   LeaveRoadTracks(Night,++Serial,Turnoff->Z,-1.,true);
+  SpineMissed.Add(7,Turnoff->Title);
  }
  // Only the site is left. StepSites records an observation when the player actually finds it.
  LastDays.Add(Lead,Night);
