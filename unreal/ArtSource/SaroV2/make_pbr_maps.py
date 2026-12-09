@@ -4,7 +4,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 ART_DIR = Path('/home/tom/.gemini/antigravity/brain/1fff4a87-6bec-4de9-ab65-267ff5368c24')
-OUT_DIR = Path('/home/tom/SIGNAL-47/unreal/ArtSource/SaroV2/textures')
+OUT_DIR = Path(__file__).resolve().parent / 'textures'
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 SOURCES = {

@@ -257,6 +257,7 @@ def main():
         body = mesh.get_editor_property('body_setup')
         if body:
             inst = body.get_editor_property('default_instance')
+            inst.set_editor_property('collision_enabled', unreal.CollisionEnabled.NO_COLLISION)
             inst.set_editor_property('collision_profile_name', 'NoCollision')
             body.set_editor_property('default_instance', inst)
         for lod in range(S.get_lod_count(mesh)):

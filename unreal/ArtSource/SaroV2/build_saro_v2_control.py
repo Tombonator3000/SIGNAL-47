@@ -70,8 +70,8 @@ def build_control_shell():
     g.box('M_SaroV2_DarkSteel', (-2.40, 2.165, 4.478), (1.13, 0.065, 0.036), bevel=0.004)
     g.box('M_SaroV2_BrushedSteel', (-2.18, 2.08, 4.445), (0.24, 0.055, 0.055), bevel=0.005)
 
-    # 4. North window sill lip, mullions & overhead Venetian-blind valance box
-    g.box('M_SaroV2_DarkSteel', (0.0, 0.915, -4.48), (11.02, 0.035, 0.14), bevel=0.004)
+    # 4. North window sill apron lip (clear below interiorWindowSill Y 0.92..0.955), mullions & overhead Venetian-blind valance box
+    g.box('M_SaroV2_DarkSteel', (0.0, 0.892, -4.48), (11.02, 0.028, 0.14), bevel=0.004)
     for k in range(7):
         mx = -5.4 + k * 1.8
         g.box('M_SaroV2_DarkSteel', (mx, 1.85, -4.515), (0.050, 1.80, 0.08), bevel=0.003)

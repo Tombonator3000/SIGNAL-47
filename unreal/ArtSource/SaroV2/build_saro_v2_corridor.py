@@ -116,7 +116,7 @@ def build_corridor_detail():
 
     # 3. Heavy steel kickplates & closer hardware on corridor doors (Control X=-2.4, Records X=-3.9, Restroom X=1.98)
     # Keep strictly on wall surrounds / trim edge, clear of swinging door leaves
-    g.box('M_SaroV2_BrushedSteel', (-2.04, 2.09, 4.86), (0.22, 0.052, 0.048), bevel=0.004)  # Control closer box on frame
+    g.box('M_SaroV2_BrushedSteel', (-2.04, 2.12, 4.86), (0.22, 0.044, 0.048), bevel=0.004)  # Control closer box on frame (clear of 2.072m leaf)
     g.box('M_SaroV2_BrushedSteel', (-4.24, 2.07, 6.55), (0.22, 0.052, 0.048), bevel=0.004)  # Records closer box
     g.box('M_SaroV2_BrushedSteel', (1.94, 2.07, 5.38), (0.048, 0.052, 0.22), bevel=0.004)   # Restroom closer box
 

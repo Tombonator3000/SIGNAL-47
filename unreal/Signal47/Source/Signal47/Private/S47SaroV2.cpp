@@ -14,7 +14,7 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroV2, Log, All);
 
-namespace
+namespace S47SaroV2Local
 {
 	const TCHAR* const ExtArchPath = TEXT("/Game/Signal47/Art/Saro1986/V2/SM_SaroV2_ExteriorArch");
 	const TCHAR* const ControlShellPath = TEXT("/Game/Signal47/Art/Saro1986/V2/SM_SaroV2_ControlShell");
@@ -22,12 +22,17 @@ namespace
 	const TCHAR* const CorridorDetailPath = TEXT("/Game/Signal47/Art/Saro1986/V2/SM_SaroV2_CorridorDetail");
 	const TCHAR* const VendingMachinePath = TEXT("/Game/Signal47/Art/Saro1986/V2/SM_SaroV2_VendingMachine");
 
-	UStaticMesh* TryLoadMesh(const TCHAR* PackagePath)
+	enum class EMeshLoad : uint8 { Missing, Compiling, Ready };
+	EMeshLoad TryLoadMesh(const TCHAR* PackagePath, UStaticMesh*& OutMesh)
 	{
-		if (!FPackageName::DoesPackageExist(PackagePath)) return nullptr;
+		OutMesh = nullptr;
+		if (!FPackageName::DoesPackageExist(PackagePath)) return EMeshLoad::Missing;
 		const FString FullPath = FString(PackagePath) + TEXT(".") + FPackageName::GetShortName(PackagePath);
 		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FullPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
-		return Mesh && !Mesh->IsCompiling() ? Mesh : nullptr;
+		if (!Mesh) return EMeshLoad::Missing;
+		if (Mesh->IsCompiling()) return EMeshLoad::Compiling;
+		OutMesh = Mesh;
+		return EMeshLoad::Ready;
 	}
 
 	struct FSlot
@@ -76,8 +81,10 @@ namespace
 		if (OutSlot.Comp.IsValid() || OutSlot.bTried || ParentIdx < 0) return;
 		const FS47WebNode* Parent = W->Node(ParentIdx);
 		if (!Parent || !Parent->Comp.IsValid()) return;
-		UStaticMesh* Asset = TryLoadMesh(PackagePath);
-		if (!Asset)
+		UStaticMesh* Asset = nullptr;
+		const EMeshLoad Status = TryLoadMesh(PackagePath, Asset);
+		if (Status == EMeshLoad::Compiling) return;
+		if (Status == EMeshLoad::Missing || !Asset)
 		{
 			OutSlot.bTried = true;
 			UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO V2 optional mesh unavailable: %s"), PackagePath);
@@ -188,6 +195,7 @@ namespace S47SaroV2
 {
 	void Update(US47Main* Main, double Dt)
 	{
+		using namespace S47SaroV2Local;
 		for (auto It = States.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
 		if (!Main || !Main->Web || !Main->Web->IsLoaded()) return;
 
