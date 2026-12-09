@@ -1,37 +1,56 @@
 {
  "_doc": "CALICHE-GROUND: pads and cuts the sites registered (S47GroundEdits), road-local metres; written by the game with -S47GroundEditsDump, cut into the ground mesh by Tools/freeformterrain/site_ground.py",
  "sites": {
-  "school": {
+  "mesaDinerV2": {
    "pads": [
     {
-     "x": 38.5,
-     "z": 2244.0,
-     "hx": 16.5,
-     "hz": 17.0,
+     "x": -23.45,
+     "z": 1988.975,
+     "hx": 7.4,
+     "hz": 1.975,
      "yaw": 0.0,
-     "y": 10.8999,
-     "bank": 5.0
+     "y": 4.259,
+     "bank": 1.5
     },
     {
-     "x": 31.5,
-     "z": 2268.0,
-     "hx": 11.5,
-     "hz": 7.0,
+     "x": -29.45,
+     "z": 1994.7,
+     "hx": 1.4,
+     "hz": 3.75,
      "yaw": 0.0,
-     "y": 10.8999,
-     "bank": 3.0
+     "y": 4.259,
+     "bank": 1.5
     }
    ],
-   "cuts": [
+   "cuts": []
+  },
+  "townremodel-feed": {
+   "pads": [
     {
-     "x": 40.8,
-     "z": 2245.5,
-     "hx": 13.8,
-     "hz": 15.5,
+     "x": -24.3,
+     "z": 2201.85,
+     "hx": 14.2,
+     "hz": 13.15,
      "yaw": 0.0,
-     "y": 8.1199
+     "y": 10.9856,
+     "bank": 3.5
     }
-   ]
+   ],
+   "cuts": []
+  },
+  "townremodel-sheriff": {
+   "pads": [
+    {
+     "x": -23.65,
+     "z": 2105.5,
+     "hx": 11.55,
+     "hz": 10.1,
+     "yaw": 0.0,
+     "y": 6.8527,
+     "bank": 5.5
+    }
+   ],
+   "cuts": []
   },
   "church": {
    "pads": [
@@ -42,6 +61,52 @@
      "hz": 7.6,
      "yaw": 0.0,
      "y": 6.2956,
+     "bank": 3.0
+    }
+   ],
+   "cuts": []
+  },
+  "school": {
+   "pads": [
+    {
+     "x": 38.5,
+     "z": 2244.0,
+     "hx": 16.5,
+     "hz": 17.0,
+     "yaw": 0.0,
+     "y": 10.9095,
+     "bank": 5.0
+    },
+    {
+     "x": 31.5,
+     "z": 2268.0,
+     "hx": 11.5,
+     "hz": 7.0,
+     "yaw": 0.0,
+     "y": 10.9095,
+     "bank": 3.0
+    }
+   ],
+   "cuts": [
+    {
+     "x": 40.8,
+     "z": 2245.5,
+     "hx": 13.8,
+     "hz": 15.5,
+     "yaw": 0.0,
+     "y": 8.1295
+    }
+   ]
+  },
+  "grange": {
+   "pads": [
+    {
+     "x": -38.64,
+     "z": 2273.9,
+     "hx": 14.46,
+     "hz": 9.64,
+     "yaw": 0.0,
+     "y": 12.5529,
      "bank": 3.0
     }
    ],
