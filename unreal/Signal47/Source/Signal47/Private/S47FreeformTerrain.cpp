@@ -9,6 +9,8 @@
 #include "S47Main.h"
 #include "S47OpenLand.h"
 #include "S47Relief.h"
+#include "S47RoadShape.h"
+#include "S47RoadTerrain.h"
 #include "S47TerrainOwned.h"
 #include "S47Three.h"
 #include "S47Web.h"
@@ -21,6 +23,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "StaticMeshResources.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
@@ -41,6 +44,7 @@ struct FS47FreeformTerrainState
 	TArray<FInstanceRow> Rows;
 	TArray<FPropLift> Props;
 	TArray<FWireSwap> Wires;
+	TArray<FWireSwap> CurvedRoads;
 	FRangeSwap Range;
 	TStrongObjectPtr<UMaterialInstanceDynamic> Mid, RangeMid, CorridorMid;
 	TWeakObjectPtr<UStaticMeshComponent> Corridor;
@@ -60,7 +64,157 @@ namespace
 	const TCHAR* const RangeMeshPath = TEXT("/Game/FreeformTerrain/SM_FF_Range.SM_FF_Range");
 	const TCHAR* const RangeMaterialPath = TEXT("/Game/FreeformTerrain/M_S47_FreeformRange.M_S47_FreeformRange");
 	const int32 ReliefRoadNode = 1242, ReliefRoadGeo = 873, ReliefSaroNode = 7, ReliefSaroGeo = 4, ReliefCorridorNode = 952, ReliefCorridorGroundNode = 953;
+	const int32 CurvedRoadNodes[] = { 1243, 954 };
 	constexpr double ReliefMinMove = .002;   // less than this is not worth the update: 0 in the mask, and nothing to see
+
+	UStaticMesh* CurveRoadStripCopy(AS47Web* W, UStaticMesh* Source, int32 NodeId)
+	{
+		if (!Source || !Source->bAllowCPUAccess || !Source->GetRenderData() || Source->GetRenderData()->LODResources.Num() < 1)
+		{
+			UE_LOG(LogS47FreeformTerrain, Warning, TEXT("S47: curved road node %d skipped: missing CPU access or LOD0"), NodeId);
+			return nullptr;
+		}
+		const FStaticMeshLODResources& From = Source->GetRenderData()->LODResources[0];
+		const FStaticMeshVertexBuffers& B = From.VertexBuffers;
+		const uint32 Count = B.PositionVertexBuffer.GetNumVertices();
+		if (!Count || !B.PositionVertexBuffer.GetVertexData() || !B.StaticMeshVertexBuffer.GetTangentData() || !B.StaticMeshVertexBuffer.GetTexCoordData() || From.IndexBuffer.GetIndexDataSize() == 0)
+			return nullptr;
+
+		const bool bWasRelief = S47Relief::Active();
+		const bool bWasLiving = S47RoadTerrain::LivingRoadsEnabled();
+
+		TArray<double> FlatHs;
+		FlatHs.SetNumUninitialized(Count);
+		S47RoadTerrain::SetLivingRoads(false);
+		S47Relief::SetActive(false);
+		for (uint32 I = 0; I < Count; ++I)
+		{
+			const FVector Three = S47Three::ToThree(FVector(B.PositionVertexBuffer.VertexPosition(I)));
+			FlatHs[I] = S47RoadShape::HLow(Three.X, Three.Z);
+		}
+
+		S47Relief::SetActive(true);
+		S47RoadTerrain::SetLivingRoads(true);
+
+		TArray<FVector3f> Warped;
+		Warped.SetNumUninitialized(Count);
+		TArray<S47RoadTerrain::FHighwaySample> Samples;
+		Samples.SetNumUninitialized(Count);
+		FBox Bounds(ForceInit);
+		int32 Moved = 0;
+		for (uint32 I = 0; I < Count; ++I)
+		{
+			const FVector At(B.PositionVertexBuffer.VertexPosition(I));
+			const FVector Three = S47Three::ToThree(At);
+			const S47RoadTerrain::FHighwaySample H = S47RoadTerrain::HighwayAt(Three.Z);
+			Samples[I] = H;
+			const double NewX = H.CenterX + Three.X * H.NormalX;
+			const double NewZ = Three.Z + Three.X * H.NormalZ;
+			const double Dy = S47RoadShape::HLow(NewX, NewZ) - FlatHs[I];
+			if (FMath::Abs(NewX - Three.X) > 1e-4 || FMath::Abs(NewZ - Three.Z) > 1e-4 || FMath::Abs(Dy) > 1e-4) ++Moved;
+			const FVector Next = S47Three::ToUE(NewX, Three.Y + Dy, NewZ);
+			Warped[I] = FVector3f(Next);
+			Bounds += Next;
+		}
+
+		S47RoadTerrain::SetLivingRoads(bWasLiving);
+		S47Relief::SetActive(bWasRelief);
+
+		if (Moved == 0) return nullptr;
+
+		TArray<uint32> Indices;
+		From.IndexBuffer.GetCopy(Indices);
+		UStaticMesh* Copy = NewObject<UStaticMesh>(W, NAME_None, RF_Transient);
+		Copy->bAllowCPUAccess = true;
+		Copy->NeverStream = true;
+		Copy->bSupportRayTracing = false;
+		Copy->GetStaticMaterials() = Source->GetStaticMaterials();
+
+		auto Data = MakeUnique<FStaticMeshRenderData>();
+		Data->AllocateLODResources(1);
+		Data->Bounds = FBoxSphereBounds(Bounds);
+		Data->ScreenSize[0].Default = 1;
+		Data->NumInlinedLODs = 1;
+		Data->CurrentFirstLODIdx = 0;
+		Data->bReadyForStreaming = false;
+		FStaticMeshLODResources& To = Data->LODResources[0];
+		for (const FStaticMeshSection& Section : From.Sections)
+		{
+			if (Section.NumTriangles == 0) continue;
+			FStaticMeshSection S = Section;
+			S.bEnableCollision = true;
+			To.Sections.Add(S);
+		}
+		To.VertexBuffers.PositionVertexBuffer.Init(Warped, true);
+		auto& Tangents = To.VertexBuffers.StaticMeshVertexBuffer;
+		Tangents.SetUseHighPrecisionTangentBasis(B.StaticMeshVertexBuffer.GetUseHighPrecisionTangentBasis());
+		Tangents.SetUseFullPrecisionUVs(true);
+		Tangents.Init(B.StaticMeshVertexBuffer.GetNumVertices(), B.StaticMeshVertexBuffer.GetNumTexCoords(), true);
+		const auto RotateHoriz = [](const FVector3f& V, const S47RoadTerrain::FHighwaySample& H) -> FVector3f
+		{
+			return FVector3f(
+				float(V.X * H.NormalX + V.Y * H.TangentX),
+				float(V.X * H.NormalZ + V.Y * H.TangentZ),
+				V.Z);
+		};
+		for (uint32 I = 0; I < B.StaticMeshVertexBuffer.GetNumVertices(); ++I)
+		{
+			const S47RoadTerrain::FHighwaySample& H = Samples[I];
+			Tangents.SetVertexTangents(I,
+				RotateHoriz(FVector3f(B.StaticMeshVertexBuffer.VertexTangentX(I)), H),
+				RotateHoriz(FVector3f(B.StaticMeshVertexBuffer.VertexTangentY(I)), H),
+				RotateHoriz(FVector3f(B.StaticMeshVertexBuffer.VertexTangentZ(I)), H));
+			for (uint32 U = 0; U < B.StaticMeshVertexBuffer.GetNumTexCoords(); ++U)
+				Tangents.SetVertexUV(I, U, B.StaticMeshVertexBuffer.GetVertexUV(I, U));
+		}
+		const uint32 Colors = B.ColorVertexBuffer.GetNumVertices();
+		if (Colors > 0 && B.ColorVertexBuffer.GetVertexData())
+		{
+			To.VertexBuffers.ColorVertexBuffer.Init(Colors, true);
+			for (uint32 I = 0; I < Colors; ++I) To.VertexBuffers.ColorVertexBuffer.VertexColor(I) = B.ColorVertexBuffer.VertexColor(I);
+		}
+		To.bHasColorVertexData = Colors > 0;
+		To.bBuffersInlined = true;
+		To.bIsOptionalLOD = false;
+		To.MaxDeviation = 0;
+		To.SourceMeshBounds = Data->Bounds;
+		To.IndexBuffer.TrySetAllowCPUAccess(true);
+		To.IndexBuffer.SetIndices(Indices, EIndexBufferStride::Force32Bit);
+		Copy->SetRenderData(MoveTemp(Data));
+		Copy->SetExtendedBounds(FBoxSphereBounds(Bounds));
+		Copy->InitResources();
+
+		auto* Body = NewObject<UBodySetup>(Copy, NAME_None, RF_Transient);
+		Body->CollisionTraceFlag = CTF_UseComplexAsSimple;
+		Body->bMeshCollideAll = true;
+		Body->bHasCookedCollisionData = true;
+		Body->bNeverNeedsCookedCollisionData = false;
+		Copy->SetBodySetup(Body);
+		Body->InvalidatePhysicsData();
+		Body->CreatePhysicsMeshes();
+		UE_LOG(LogS47FreeformTerrain, Display, TEXT("S47: curved road node %d: warped %d/%u vertices (tri-collision %s)"),
+			NodeId, Moved, Count, (!Body->bFailedToCreatePhysicsMeshes && Body->TriMeshGeometries.Num() > 0) ? TEXT("OK") : TEXT("FAIL"));
+		return Copy;
+	}
+
+	void ScanCurvedRoads(AS47Web* W, FS47FreeformTerrainState& S)
+	{
+		for (int32 NodeId : CurvedRoadNodes)
+		{
+			const FS47WebNode* N = W->Node(NodeId);
+			UStaticMeshComponent* C = N ? Cast<UStaticMeshComponent>(N->Comp.Get()) : nullptr;
+			UStaticMesh* Source = C ? C->GetStaticMesh() : nullptr;
+			if (!C || !Source) continue;
+			if (UStaticMesh* Curved = CurveRoadStripCopy(W, Source, NodeId))
+			{
+				FS47FreeformTerrainState::FWireSwap Entry;
+				Entry.C = C;
+				Entry.Flat = TStrongObjectPtr<UStaticMesh>(Source);
+				Entry.Lifted = TStrongObjectPtr<UStaticMesh>(Curved);
+				S.CurvedRoads.Add(MoveTemp(Entry));
+			}
+		}
+	}
 
 	// Which set of coordinates a node stands in. The shared landscape follows the area; the others stay where they are.
 	enum class EReliefFrame : uint8 { None, Shared, Saro, Road };
@@ -393,6 +547,7 @@ namespace
 		ScanInstances(W, S);
 		ScanProps(W, S);
 		ScanWires(W, S);
+		ScanCurvedRoads(W, S);
 		PrepareRange(W, S);
 		TArray<FString> Zones;
 		if (!S47Relief::CheckZones(Zones)) for (const FString& Line : Zones) if (Line.StartsWith(TEXT("FAIL"))) UE_LOG(LogS47FreeformTerrain, Warning, TEXT("S47: %s"), *Line);
@@ -425,7 +580,8 @@ namespace
 				const FBox2D SoilBox(FVector2D(Rx - E.X, Rz - E.Y), FVector2D(Rx + E.X, Rz + E.Y));
 				for (const FBox2D& B : S47GroundEdits::ClearBoxes()) bSite |= SoilBox.Intersect(B);
 			}
-			TileMesh->SetHiddenInGame(bOn && (!bKnown || bSite || FMath::Abs(S47Relief::Sample(Rx, Rz)) > .03));
+			const double MoveSample = FMath::Abs(S47Relief::Sample(Rx, Rz)) + FMath::Abs(S47RoadTerrain::RoadProfileDeltaY(Rx, Rz));
+			TileMesh->SetHiddenInGame(bOn && (!bKnown || bSite || MoveSample > .03));
 		}
 		// The finale's ground stands hidden here, its collision on: a ray in Freeform must not find land nobody sees.
 		for (int32 Finale : {1820, 1821})
@@ -437,6 +593,7 @@ namespace
 	{
 		const double Started = FPlatformTime::Seconds();
 		S47Relief::SetActive(bOn);
+		S47RoadTerrain::SetLivingRoads(bOn);
 		for (auto& G : S.Grounds)
 		{
 			UStaticMeshComponent* C = G.C.Get();
@@ -485,6 +642,7 @@ namespace
 			else C->SetRelativeTransform(Lift.Flat);
 		}
 		for (const auto& Wire : S.Wires) if (UStaticMeshComponent* C = Wire.C.Get()) SwapMeshKeepingMaterials(C, bOn ? Wire.Lifted.Get() : Wire.Flat.Get());
+		for (const auto& Road : S.CurvedRoads) if (UStaticMeshComponent* C = Road.C.Get()) SwapMeshKeepingMaterials(C, bOn ? Road.Lifted.Get() : Road.Flat.Get());
 		ApplyRange(S, bOn);
 		S.bOn = bOn;
 		UE_LOG(LogS47FreeformTerrain, Display, TEXT("S47: Freeform's land %s in %.1f ms"), bOn ? TEXT("on") : TEXT("off"), (FPlatformTime::Seconds() - Started) * 1000);
@@ -551,6 +709,7 @@ namespace S47FreeformTerrain
 	{
 		if (!IsOn(Web) || !Mesh) return false;
 		for (const auto& G : Web->FreeformTerrain->Grounds) if (G.Relief.Get() == Mesh) return true;
+		for (const auto& R : Web->FreeformTerrain->CurvedRoads) if (R.Lifted.Get() == Mesh) return true;
 		return false;
 	}
 	const TCHAR* RoadMeshPath() { return ReliefRoadPath; }

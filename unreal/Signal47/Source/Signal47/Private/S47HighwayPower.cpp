@@ -131,7 +131,7 @@ namespace
  bool ClearOfWays(double X,double Z)
  {
   using namespace S47RoadTerrain;
-  if(FMath::Abs(X)<=HWY.Shoulder+1)return false;
+  if(FMath::Abs(HighwaySignedOffset(X,Z))<=HWY.Shoulder+1)return false;
   const FNear T=TrackNearest(X,Z);if(T.D<=TrackHalf(T.S)+TRK.Soft+.5)return false;
   if(OldNearest(X,Z).D<=OLD.Shoulder+.5)return false;
   return !OnRanchRoad(X,Z);
@@ -162,12 +162,19 @@ S47HighwayPower::FLayout S47HighwayPower::Layout(bool bSubstation,bool bFix)
   Zs[Closest]=Z;
  }
  Zs.Sort();
- for(double Z:Zs)L.Main.Add(At(15,Z));
+ TArray<S47RoadTerrain::FHighwaySample> MainSamples;
+ MainSamples.Reserve(Zs.Num());
+ for(double Z:Zs)
+ {
+  const S47RoadTerrain::FHighwaySample H=S47RoadTerrain::HighwayAt(Z);
+  L.Main.Add(At(H.CenterX+15.*H.NormalX,Z+15.*H.NormalZ));
+  MainSamples.Add(H);
+ }
  int32 SaroSource=0;
  for(int32 K=1;K<L.Main.Num();++K)if(FMath::Abs(L.Main[K].Z+281.4)<FMath::Abs(L.Main[SaroSource].Z+281.4))SaroSource=K;
  // Terminate the highway line before the antenna field. The previous north extension
  // crossed actual S02/S11 reflector triangles; the field uses its existing buried cable.
- L.Main.RemoveAt(0,SaroSource);L.SaroSource=0;
+ L.Main.RemoveAt(0,SaroSource);MainSamples.RemoveAt(0,SaroSource);L.SaroSource=0;
  // This one natural-spaced highway stem stands on SARO's authored planar visitor ground.
  L.Main[0].Y=-.6+Lifted(bFix,L.Main[0].X,L.Main[0].Z);
  L.Spurs.Add({L.Main[0],FVector(27.6,-.6+Lifted(bFix,27.6,-281.4),-281.4)}); // one necessary SARO transformer pole
@@ -176,9 +183,9 @@ S47HighwayPower::FLayout S47HighwayPower::Layout(bool bSubstation,bool bFix)
  if(bSubstation)L.Spurs.Add({At(15,622),At(-25,622),At(-65,622)});
 
  // The poles, what each is wired to, and where a run ends.
- auto Add=[&L](const FString& Id,const FVector& P,double Yaw,bool bSpur){FPole Q;Q.Id=Id;Q.Foot=P;Q.Yaw=Yaw;Q.bSpurMesh=bSpur;return L.Poles.Add(Q);};
+ auto Add=[&L](const FString& Id,const FVector& P,double Yaw,bool bSpur,double CenterZ=0){FPole Q;Q.Id=Id;Q.Foot=P;Q.Yaw=Yaw;Q.CenterZ=CenterZ;Q.bSpurMesh=bSpur;return L.Poles.Add(Q);};
  TArray<int32> MainIdx;
- for(int32 K=0;K<L.Main.Num();++K)MainIdx.Add(Add(FString::Printf(TEXT("main%02d(z %.0f)"),K,L.Main[K].Z),L.Main[K],0,false));
+ for(int32 K=0;K<L.Main.Num();++K)MainIdx.Add(Add(FString::Printf(TEXT("main%02d(z %.0f)"),K,L.Main[K].Z),L.Main[K],MainSamples[K].YawDeg,false,Zs[K+SaroSource]));
  for(int32 K=0;K+1<MainIdx.Num();++K){++L.Poles[MainIdx[K]].Links;++L.Poles[MainIdx[K+1]].Links;}
  L.Poles[MainIdx[0]].SeatAllowed=TEXT("SARO's authored visitor ground (y -0.6), where the SARO tap turns off the line");
  L.Poles[MainIdx[0]].GuyAllowed=TEXT("a corner held by the SARO tap");
@@ -304,9 +311,12 @@ namespace
   for(int32 K=0;K+1<Main.Num();++K)
   {
    const double Sag=L.bFix?Len(Main[K],Main[K+1])*MainSagRatio:.85;
-   for(double X:{-1.95,-.95,.95,1.95})Span(Main[K]+FVector(X,Top,0),Main[K+1]+FVector(X,Top,0),Sag);
+   const double Z0=K<L.Poles.Num()&&L.Poles[K].CenterZ!=0.?L.Poles[K].CenterZ:Main[K].Z;
+   const double Z1=K+1<L.Poles.Num()&&L.Poles[K+1].CenterZ!=0.?L.Poles[K+1].CenterZ:Main[K+1].Z;
+   const S47RoadTerrain::FHighwaySample H0=S47RoadTerrain::HighwayAt(Z0),H1=S47RoadTerrain::HighwayAt(Z1);
+   for(double X:{-1.95,-.95,.95,1.95})Span(Main[K]+FVector(X*H0.NormalX,Top,X*H0.NormalZ),Main[K+1]+FVector(X*H1.NormalX,Top,X*H1.NormalZ),Sag);
    // the neutral under the crossarm, on the road's side of the poles
-   if(L.bFix)Span(Main[K]+FVector(-NeutralSide,Top-NeutralDrop,0),Main[K+1]+FVector(-NeutralSide,Top-NeutralDrop,0),Len(Main[K],Main[K+1])*TapSagRatio);
+   if(L.bFix)Span(Main[K]+FVector(-NeutralSide*H0.NormalX,Top-NeutralDrop,-NeutralSide*H0.NormalZ),Main[K+1]+FVector(-NeutralSide*H1.NormalX,Top-NeutralDrop,-NeutralSide*H1.NormalZ),Len(Main[K],Main[K+1])*TapSagRatio);
   }
   const TArray<TArray<FVector>>& Spurs=L.Spurs;
   const bool bSubstation=L.bSubstation;
@@ -539,6 +549,43 @@ void AS47Web::BuildHighwayPower()
  UE_LOG(LogS47HighwayPower,Display,TEXT("S47: highway power ready main=%d spur=%d wireSegments=%d oldOverheadTriangles=%d preservedFenceTriangles=%d removedWalkStems=%d removedDriveStems=%d outsidePowerSegments=%d outsideFenceSegments=%d; canonical roadX15, wreck/fences/substation preserved"),State.MainPoles,State.SpurPoles,State.WireSegments,State.RemovedOverheadTriangles,State.PreservedWireTriangles,State.RemovedWalkBlocks,State.RemovedDriveBlocks,State.RemovedOutsidePowerSegments,State.PreservedOutsideFenceSegments);
 }
 
+void SyncStemColliders(AS47Web* W,const TArray<FVector>& MatchOldFeet,const TArray<FVector>& NewFeet,int32* OutRemovedWalk=nullptr,int32* OutRemovedDrive=nullptr)
+{
+ if(!W)return;
+ for(const FString& Area:{FString(TEXT("saro")),FString(TEXT("road"))})
+ {
+  const FVector Offset=Area==TEXT("saro")?FVector(-24,0,300):RoadOrigin;
+  TArray<FS47Rect>& Cs=W->CollidersMutable(Area);
+  const int32 RemovedW=Cs.RemoveAll([&](const FS47Rect& R){return R.Id==TEXT("highway:power:stem")||OldFoot(R,MatchOldFeet,Offset);});
+  if(OutRemovedWalk)*OutRemovedWalk+=RemovedW;
+  for(const FVector& P:NewFeet)
+  {
+   if(Area==TEXT("saro")&&(P.Z<-316||P.Z>485))continue;
+   FS47Rect R;R.MinX=P.X+Offset.X-StemHalf;R.MaxX=P.X+Offset.X+StemHalf;R.MinZ=P.Z+Offset.Z-StemHalf;R.MaxZ=P.Z+Offset.Z+StemHalf;R.Id=TEXT("highway:power:stem");Cs.Add(R);
+  }
+  const TSharedPtr<FJsonObject>* Legs=nullptr,*Leg=nullptr;const TArray<TSharedPtr<FJsonValue>>* Obstacles=nullptr;
+  if(!W->DriveData().IsValid()||!W->DriveData()->TryGetObjectField(TEXT("legs"),Legs)||!(*Legs)->TryGetObjectField(Area,Leg)||!(*Leg)->TryGetArrayField(TEXT("obstacles"),Obstacles))continue;
+  TArray<TSharedPtr<FJsonValue>> Kept;
+  for(const auto& Value:*Obstacles)
+  {
+   const auto& A=Value->AsArray();bool bOld=false;
+   if(A.Num()==3&&(FMath::Abs(A[2]->AsNumber()-.3)<.002||FMath::Abs(A[2]->AsNumber()-StemHalf)<.002))
+    bOld=MatchOldFeet.ContainsByPredicate([&](const FVector& P){return FMath::Abs(P.X+Offset.X-A[0]->AsNumber())<.05&&FMath::Abs(P.Z+Offset.Z-A[1]->AsNumber())<.05;});
+   if(A.Num()==4)
+   {
+    FS47Rect R;R.MinX=A[0]->AsNumber();R.MaxX=A[1]->AsNumber();R.MinZ=A[2]->AsNumber();R.MaxZ=A[3]->AsNumber();bOld=OldFoot(R,MatchOldFeet,Offset);
+   }
+   if(bOld){if(OutRemovedDrive)++(*OutRemovedDrive);}else Kept.Add(Value);
+  }
+  for(const FVector& P:NewFeet)
+  {
+   if(Area==TEXT("saro")&&(P.Z<-316||P.Z>485))continue;
+   Kept.Add(MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>{MakeShared<FJsonValueNumber>(P.X+Offset.X),MakeShared<FJsonValueNumber>(P.Z+Offset.Z),MakeShared<FJsonValueNumber>(StemHalf)}));
+  }
+  (*Leg)->SetArrayField(TEXT("obstacles"),Kept);
+ }
+}
+
 // ---------- POLE-FIX-20261124: seated again with the land, found, measured, checked ----------
 bool S47HighwayPower::Reseats(const AS47Web* W){const FBuilt* B=Built.Find(W);return B&&B->L.bFix;}
 void S47HighwayPower::Reseat(AS47Web* W)
@@ -547,8 +594,13 @@ void S47HighwayPower::Reseat(AS47Web* W)
  FLayout L=Layout(B->L.bSubstation,true);
  if(L.Poles.Num()!=B->L.Poles.Num())return;
  double Most=0;
- for(int32 I=0;I<L.Poles.Num();++I)Most=FMath::Max(Most,FMath::Abs(L.Poles[I].Foot.Y-B->L.Poles[I].Foot.Y));
+ for(int32 I=0;I<L.Poles.Num();++I)Most=FMath::Max(Most,FVector::Distance(L.Poles[I].Foot,B->L.Poles[I].Foot));
  if(Most<.002)return;
+ TArray<FVector> OldFeet,NewFeet;
+ OldFeet.Reserve(B->L.Poles.Num());NewFeet.Reserve(L.Poles.Num());
+ for(const FPole& P:B->L.Poles)OldFeet.Add(P.Foot);
+ for(const FPole& P:L.Poles)NewFeet.Add(P.Foot);
+ SyncStemColliders(W,OldFeet,NewFeet);
  B->L=MoveTemp(L);
  FStatus& State=Results.FindOrAdd(W);Draw(*B,State);
  UE_LOG(LogS47HighwayPower,Display,TEXT("S47: pole fix: the line seated again on the land as it is now (relief %s): %d poles, the most one moved %.2f m, %d wire segments"),S47Relief::Active()?TEXT("on"):TEXT("off"),B->L.Poles.Num(),Most,State.WireSegments);

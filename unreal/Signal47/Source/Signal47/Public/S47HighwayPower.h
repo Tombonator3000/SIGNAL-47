@@ -34,7 +34,7 @@ namespace S47HighwayPower
  {
   FString Id;
   FVector Foot = FVector::ZeroVector;   // road-local; y: where it meets the ground
-  double Yaw = 0;
+  double Yaw = 0, CenterZ = 0;
   bool bSpurMesh = false, bInsulators = true, bEnd = false;
   int32 Links = 0;                      // spans of conductors to other poles (or to a structure)
   int32 Guy = -1;                       // index in Guys

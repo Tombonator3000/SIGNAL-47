@@ -1,4 +1,5 @@
 #include "S47RoadShape.h"
+#include "S47RoadTerrain.h"
 
 namespace S47RoadShape
 {
@@ -46,8 +47,10 @@ const FMotelAt& MOTEL() { static const FMotelAt M = { -14.75, 386, Raw(-14.75, 3
 double HLow(double X, double Z)
 {
 	const double R = Raw(X, Z), D = Hypot(X - DINER().FlatX, Z - DINER().Z), M = Hypot(X - MOTEL().FlatX, Z - MOTEL().Z);
-	if (M < 110) return R + (MOTEL().Y - R) * (1 - Smooth(45, 110, M));
-	return D > 110 ? R : R + (DINER().Y - R) * (1 - Smooth(45, 110, D));
+	double Base = R;
+	if (M < 110) Base = R + (MOTEL().Y - R) * (1 - Smooth(45, 110, M));
+	else if (D <= 110) Base = R + (DINER().Y - R) * (1 - Smooth(45, 110, D));
+	return Base + S47RoadTerrain::RoadProfileDeltaY(X, Z);
 }
 
 double HwyLift(double Ax)
@@ -55,7 +58,7 @@ double HwyLift(double Ax)
 	return Ax <= HWY_W.Paved ? 0.06 + 0.06 * (1 - FMath::Square(Ax / HWY_W.Paved)) : Ax <= HWY_W.Shoulder ? 0.06 * (HWY_W.Shoulder - Ax) / (HWY_W.Shoulder - HWY_W.Paved) : 0;
 }
 
-double HighwayTop(double X, double Z) { return HLow(X, Z) + HwyLift(FMath::Abs(X)); }
+double HighwayTop(double X, double Z) { return HLow(X, Z) + HwyLift(FMath::Abs(S47RoadTerrain::HighwaySignedOffset(X, Z))); }
 
 double OldRoadBearing(double Mi)
 {

@@ -9,6 +9,7 @@
 #include "S47Happenings.h"
 #include "S47Main.h"
 #include "S47Omen.h"
+#include "S47RoadTerrain.h"
 #include "S47Three.h"
 #include "S47Web.h"
 #include "S47World.h"
@@ -299,6 +300,7 @@ void AS47Web::EndPlay(const EEndPlayReason::Type Reason)
 		ArtSublevel = nullptr;
 	}
 	S47Atmos::ResetStart();
+	S47RoadTerrain::SetLivingRoads(false);
 	Super::EndPlay(Reason);
 }
 

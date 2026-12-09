@@ -1305,9 +1305,12 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 	// The state highway: red, cased.
 	{
 		const double North = FMath::Max(double(S47RoadTerrain::HWY.Z0), double(S47OpenLand::RimZ0)), South = FMath::Min(double(S47RoadTerrain::HWY.Z1), double(S47OpenLand::RimZ1));
-		Cased({ OnPage(0, North), OnPage(0, South) }, FMath::Max(3.2f, float(9.6 * Sc)), Survey(1.f), LRoad);
+		TArray<FVector2f> HwyPts;
+		for (double Z = North; Z < South; Z += 40.0) HwyPts.Add(OnPage(S47RoadTerrain::HighwayCenterX(Z), Z));
+		HwyPts.Add(OnPage(S47RoadTerrain::HighwayCenterX(South), South));
+		Cased(HwyPts, FMath::Max(3.2f, float(9.6 * Sc)), Survey(1.f), LRoad);
 		const double LabelZ = FMath::Clamp((Shown.Min.Y + Shown.Max.Y) * .5 + 420 / Sc, North + 100, South - 100);
-		if (Visible(0, LabelZ, 0)) Pen.Text(TEXT("STATE HIGHWAY"), OnPage(0, LabelZ) + FVector2f(-FMath::Max(10.f, float(6 * Sc)) - 8.f, 0), Printed(17), Ink(), LWords, .5f, 1.f, true, -90.f);
+		if (Visible(S47RoadTerrain::HighwayCenterX(LabelZ), LabelZ, 0)) Pen.Text(TEXT("STATE HIGHWAY"), OnPage(S47RoadTerrain::HighwayCenterX(LabelZ), LabelZ) + FVector2f(-FMath::Max(10.f, float(6 * Sc)) - 8.f, 0), Printed(17), Ink(), LWords, .5f, 1.f, true, -90.f);
 	}
 	// SARO's service road, off the highway and round to the pad (S47Flow OnRoad, saro-local).
 	{

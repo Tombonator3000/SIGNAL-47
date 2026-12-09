@@ -80,7 +80,7 @@ void FS47RoadArea::SetRoadClosed(bool bOn)
 FS47Surface FS47RoadArea::Surface(double X, double Z) const
 {
 	if (const FLot* Lot = LotAt(X, Z)) return Lot->Surface;
-	const double Lx = X - Origin.X, Lz = Z - Origin.Z, Ax = FMath::Abs(Lx);
+	const double Lx = X - Origin.X, Lz = Z - Origin.Z, Ax = FMath::Abs(S47RoadTerrain::HighwaySignedOffset(Lx, Lz));
 	if (Lx > GUARD.X0 && Lx < GUARD.X1 && Lz > GUARD.Z0 && Lz < GUARD.Z1) return SURF().Guard;
 	if (Ax <= HWY.Paved) return SURF().Asphalt;
 	if (Ax <= HWY.Shoulder) return SURF().Shoulder;

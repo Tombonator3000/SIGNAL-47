@@ -291,8 +291,8 @@ namespace
  {
   for(int32 K=0;K<3;++K)
   {
-   // Freeform's relief stands in for the retained ring: it has the same triangles in the seam's band, where its table is 0.
-   if(!I.C[K].IsValid()||I.C[K]->GetOwner()!=W||(I.C[K]->GetStaticMesh()!=I.Mesh[K].Get()&&!(K==2&&S47FreeformTerrain::IsRelief(W,I.C[K]->GetStaticMesh())))||
+   // Freeform's relief stands in for the retained ring (2) and curved road seam strip (0): same triangles in the seam's band, where its table is 0.
+   if(!I.C[K].IsValid()||I.C[K]->GetOwner()!=W||(I.C[K]->GetStaticMesh()!=I.Mesh[K].Get()&&!((K==0||K==2)&&S47FreeformTerrain::IsRelief(W,I.C[K]->GetStaticMesh())))||
       !I.C[K]->GetComponentTransform().Equals(I.Transform[K],.0001))return false;
   }
   return true;
