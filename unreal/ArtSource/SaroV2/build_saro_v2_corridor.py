@@ -37,46 +37,47 @@ def build_vending_machine():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     g = G.Geo()
     # Local origin (0, 0, 0) = floor bottom center; placed at Three (1.35, 0, 6.55)
-    # Envelope <= 0.78 W (X) x 1.78 H (Y) x 0.70 D (Z), matching [0.95..1.75, 0..1.80, 6.185..6.91].
-    # Front faces -Z (North into corridor), West side (-X) seen down hall from camera!
+    # Envelope <= 0.70 D (X) x 1.78 H (Y) x 0.72 W (Z), staying inside [0.95..1.75, 0..1.80, 6.185..6.91].
+    # Illuminated front faces WEST (-X) straight down the annex corridor toward the player/camera!
 
     # 1. Four heavy rubber leveling feet + recessed dark plinth base
-    for fx in (-0.33, 0.33):
-        for fz in (-0.29, 0.29):
+    for fx in (-0.29, 0.29):
+        for fz in (-0.31, 0.31):
             g.cyl('M_SaroV2_RubberBase', (fx, 0.0, fz), 0.026, 0.032, axis='y', sides=10)
-    g.box('M_SaroV2_DarkSteel', (0.0, 0.068, 0.0), (0.74, 0.072, 0.66), bevel=0.004)
+    g.box('M_SaroV2_DarkSteel', (0.0, 0.068, 0.0), (0.66, 0.072, 0.70), bevel=0.004)
 
     # 2. Main walnut-steel cabinet shell (Y 0.10..1.78)
-    g.box('M_SaroV2_Walnut', (0.0, 0.94, 0.01), (0.77, 1.67, 0.68), bevel=0.006)
-    # Dark rear service backplate
-    g.box('M_SaroV2_DarkSteel', (0.0, 0.94, 0.345), (0.75, 1.64, 0.02), bevel=0.002)
+    g.box('M_SaroV2_Walnut', (0.01, 0.94, 0.0), (0.68, 1.67, 0.72), bevel=0.006)
+    # Dark rear service backplate on East (+X) against wall
+    g.box('M_SaroV2_DarkSteel', (0.345, 0.94, 0.0), (0.02, 1.64, 0.70), bevel=0.002)
 
-    # 3. Wrap-around brushed aluminum corner extrusions so BOTH -Z front and -X corridor side catch rim highlights!
-    for sx in (-1, 1):
-        g.box('M_SaroV2_BrushedSteel', (sx * 0.382, 0.94, -0.325), (0.026, 1.68, 0.032), bevel=0.004)
-        g.box('M_SaroV2_BrushedSteel', (sx * 0.382, 0.94, 0.342), (0.022, 1.66, 0.026), bevel=0.004)
-    g.box('M_SaroV2_BrushedSteel', (0.0, 1.772, -0.325), (0.78, 0.030, 0.034), bevel=0.004)
-    g.box('M_SaroV2_BrushedSteel', (0.0, 0.112, -0.325), (0.78, 0.028, 0.034), bevel=0.004)
+    # 3. Wrap-around brushed aluminum corner extrusions framing West (-X) front AND corner reveals
+    for sz in (-1, 1):
+        g.box('M_SaroV2_BrushedSteel', (-0.325, 0.94, sz * 0.358), (0.032, 1.68, 0.026), bevel=0.004)
+        g.box('M_SaroV2_BrushedSteel', (0.342, 0.94, sz * 0.358), (0.026, 1.66, 0.022), bevel=0.004)
+    g.box('M_SaroV2_BrushedSteel', (-0.325, 1.772, 0.0), (0.034, 0.030, 0.72), bevel=0.004)
+    g.box('M_SaroV2_BrushedSteel', (-0.325, 0.112, 0.0), (0.034, 0.028, 0.72), bevel=0.004)
 
-    # 4. Crisp front elevation panel mapped 0..1 to T_SaroV2_VendingFront_BC/E on North (-Z) face
-    x0, x1 = -0.37, 0.37
+    # 4. Crisp front elevation panel mapped 0..1 to T_SaroV2_VendingFront_BC/E on WEST (-X) face
+    z0, z1 = -0.345, 0.345
     y0, y1 = 0.125, 1.755
-    fz = -0.336
-    # Viewer at -Z looking +Z: left is +X, right is -X
-    g.quad([(x1, y0, fz), (x0, y0, fz), (x0, y1, fz), (x1, y1, fz)],
+    fx = -0.336
+    # Viewer at -X looking +X toward machine: left is -Z (North), right is +Z (South)
+    g.quad([(fx, y0, z0), (fx, y0, z1), (fx, y1, z1), (fx, y1, z0)],
            'M_SaroV2_VendingFront', [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
 
-    # 3D physical bezels framing the marquee, display window & PUSH flap
-    g.box('M_SaroV2_BrushedSteel', (0.0, 1.67, -0.340), (0.75, 0.016, 0.014), bevel=0.002)
-    g.box('M_SaroV2_BrushedSteel', (0.0, 1.46, -0.340), (0.75, 0.016, 0.014), bevel=0.002)
-    g.box('M_SaroV2_DarkSteel', (0.09, 0.42, -0.341), (0.48, 0.16, 0.016), bevel=0.003)  # lower retrieval flap bump
+    # 3D physical bezels framing the marquee, display window & PUSH flap on -X face
+    g.box('M_SaroV2_BrushedSteel', (-0.340, 1.67, 0.0), (0.014, 0.016, 0.71), bevel=0.002)
+    g.box('M_SaroV2_BrushedSteel', (-0.340, 1.46, 0.0), (0.014, 0.016, 0.71), bevel=0.002)
+    g.box('M_SaroV2_DarkSteel', (-0.341, 0.42, -0.075), (0.016, 0.16, 0.45), bevel=0.003)  # lower retrieval flap bump
 
-    # 5. West (-X) corridor-facing side detail: intake louver bank, chrome trim strip & wall cord
-    g.box('M_SaroV2_BrushedSteel', (-0.388, 1.47, 0.0), (0.012, 0.022, 0.65), bevel=0.002)
-    g.box('M_SaroV2_DarkSteel', (-0.388, 0.42, 0.04), (0.012, 0.24, 0.34), bevel=0.003)
+    # 5. North (-Z) & South (+Z) side trim strips, cooling louver bank & power cord
+    for sz in (-1, 1):
+        g.box('M_SaroV2_BrushedSteel', (0.0, 1.47, sz * 0.362), (0.64, 0.022, 0.012), bevel=0.002)
+    g.box('M_SaroV2_DarkSteel', (0.04, 0.42, -0.362), (0.32, 0.24, 0.012), bevel=0.003)
     for k in range(6):
-        g.box('M_SaroV2_BrushedSteel', (-0.394, 0.34 + k * 0.032, 0.04), (0.008, 0.010, 0.28), bevel=0.001)
-    g.tube('M_SaroV2_RubberBase', [(-0.20, 0.18, 0.34), (-0.28, 0.10, 0.35), (-0.34, 0.22, 0.355)], 0.008, 6)
+        g.box('M_SaroV2_BrushedSteel', (0.04, 0.34 + k * 0.032, -0.368), (0.26, 0.010, 0.008), bevel=0.001)
+    g.tube('M_SaroV2_RubberBase', [(0.34, 0.18, -0.20), (0.35, 0.10, -0.26), (0.355, 0.22, -0.32)], 0.008, 6)
 
     ob, tris = G.build(g, 'SM_SaroV2_VendingMachine', MAT_DEFS, {
         'M_SaroV2_Walnut': 0.8,
@@ -87,8 +88,8 @@ def build_vending_machine():
     exported_tris = G.export_fbx(ob, EXPORT_DIR / 'SM_SaroV2_VendingMachine.fbx')
     print(f'SM_SaroV2_VendingMachine exported: {exported_tris} tris')
     G.render_qa('vending', [
-        ('north_front', (-0.75, 1.20, -2.1), (0.0, 0.95, 0.0)),
-        ('corridor_angle', (-2.4, 1.35, -1.0), (0.0, 0.95, 0.0)),
+        ('west_front', (-2.2, 1.15, -0.4), (0.0, 0.95, 0.0)),
+        ('corridor_angle', (-2.6, 1.35, -1.1), (0.0, 0.95, 0.0)),
     ], lens=30.0)
 
 

@@ -29,6 +29,9 @@ MAT_DEFS = {
     'M_SaroV2_BrushedSteel': {'color': (0.48, 0.50, 0.52), 'roughness': 0.34, 'metallic': 0.85},
     'M_SaroV2_Galv': {'color': (0.42, 0.44, 0.43), 'roughness': 0.46, 'metallic': 0.78},
     'M_SaroV2_BeaconRed': {'color': (0.35, 0.03, 0.02), 'roughness': 0.28, 'metallic': 0.1},
+    'M_SaroV2_TankerGreen': {'color': (0.07, 0.16, 0.11), 'roughness': 0.52, 'metallic': 0.25},
+    'M_SaroV2_CreamTrim': {'color': (0.66, 0.64, 0.56), 'roughness': 0.56},
+    'M_SaroV2_RubberBase': {'color': (0.03, 0.032, 0.035), 'roughness': 0.74},
 }
 
 
@@ -169,18 +172,65 @@ def build_exterior_arch():
     g.box('M_SaroV2_Galv', (1.15, 3.68, -1.50), (0.90, 0.38, 0.42), bevel=0.012)
     g.box('M_SaroV2_Galv', (0.72, 3.50, -1.50), (0.42, 0.28, 0.44), bevel=0.008)
 
+    # 6. Grounded 1986 Steel Utility Dumpster & 500-Gallon Propane Tank (yard south apron, Y = -0.60)
+    # 6a. Utility Dumpster at colliders[11] center (0.40, -0.60, 19.25), strictly clear of bollards (Z <= 18.25)
+    dx, dz = 0.40, 19.25
+    g.box('M_SaroV2_ExtConcrete', (dx, -0.57, dz), (2.24, 0.07, 1.54), bevel=0.012)  # concrete pad flush in ground
+    for sz in (-0.42, 0.42):
+        g.box('M_SaroV2_DarkSteel', (dx, -0.495, dz + sz), (1.84, 0.08, 0.10), bevel=0.004)  # bottom skids
+    g.box('M_SaroV2_TankerGreen', (dx, 0.08, dz), (1.88, 1.06, 1.22), bevel=0.008)  # main hopper
+    for ry in (-0.28, 0.06, 0.40):
+        g.box('M_SaroV2_TankerGreen', (dx, ry, dz), (1.92, 0.048, 1.26), bevel=0.006)  # horizontal stiffener ribs
+    for sx in (-1, 1):
+        g.box('M_SaroV2_DarkSteel', (dx + sx * 0.945, 0.08, dz - 0.61), (0.04, 1.06, 0.04), bevel=0.003)
+        g.box('M_SaroV2_DarkSteel', (dx + sx * 0.945, 0.08, dz + 0.61), (0.04, 1.06, 0.04), bevel=0.003)
+        for fz in (-0.34, 0.34):
+            g.box('M_SaroV2_DarkSteel', (dx + sx * 0.96, -0.02, dz + fz), (0.045, 0.14, 0.24), bevel=0.004)  # fork pockets
+    g.box('M_SaroV2_DarkSteel', (dx, 0.625, dz), (1.94, 0.05, 1.28), bevel=0.005)  # top lip channel
+    g.cyl('M_SaroV2_Galv', (dx - 0.94, 0.66, dz + 0.61), 0.014, 1.88, axis='x', sides=8)  # rear lid hinge rod
+    for lx in (-0.46, 0.46):
+        g.box('M_SaroV2_RubberBase', (dx + lx, 0.665, dz + 0.01), (0.90, 0.036, 1.22), pitch=-0.03, bevel=0.008)
+        for rz in (-0.32, 0.0, 0.32):
+            g.box('M_SaroV2_RubberBase', (dx + lx, 0.688, dz + rz), (0.82, 0.014, 0.06), pitch=-0.03, bevel=0.002)
+
+    # 6b. 500-Gallon Propane Tank at colliders[10] center (-3.60, -0.60, 17.60)
+    px, py, pz = -3.60, 0.16, 17.60
+    g.box('M_SaroV2_ExtConcrete', (px, -0.57, pz), (3.10, 0.07, 1.10), bevel=0.012)  # slab apron
+    for sax in (-0.75, 0.75):
+        # Twin stepped concrete saddle piers cradling the cylinder bottom (Y = -0.29)
+        g.box('M_SaroV2_ExtConcrete', (px + sax, -0.36, pz), (0.28, 0.36, 0.78), bevel=0.010)
+        g.box('M_SaroV2_ExtConcrete', (px + sax, -0.22, pz + 0.30), (0.24, 0.16, 0.18), bevel=0.008)
+        g.box('M_SaroV2_ExtConcrete', (px + sax, -0.22, pz - 0.30), (0.24, 0.16, 0.18), bevel=0.008)
+        g.cyl('M_SaroV2_DarkSteel', (px + sax - 0.02, py, pz), 0.462, 0.04, axis='x', sides=20, cap=False)  # circular hold-down belly strap
+    # Horizontal capsule along X (cyl -0.90..0.90 + hemispherical end caps to +-1.35)
+    cap_prof = [
+        (0.05, -1.35), (0.20, -1.30), (0.34, -1.21), (0.42, -1.07), (0.45, -0.90),
+        (0.45, 0.90),
+        (0.42, 1.07), (0.34, 1.21), (0.20, 1.30), (0.05, 1.35),
+    ]
+    g.lathe('M_SaroV2_CreamTrim', (px, py, pz), cap_prof, sides=20, axis='x', cap=True)
+    # Top galvanized valve dome collar, hinged hood & underground supply riser pipe
+    g.cyl('M_SaroV2_Galv', (px, 0.56, pz), 0.18, 0.09, axis='y', sides=14)
+    g.box('M_SaroV2_Galv', (px, 0.70, pz), (0.34, 0.14, 0.32), bevel=0.012)  # dome lid
+    g.box('M_SaroV2_DarkSteel', (px + 0.14, 0.65, pz), (0.06, 0.08, 0.10), bevel=0.003)  # regulator
+    g.tube('M_SaroV2_Galv', [(px + 0.17, 0.64, pz), (px + 0.52, 0.58, pz), (px + 0.60, 0.42, pz), (px + 0.60, -0.56, pz)], 0.018, 8)
+
     ob, tris = G.build(g, 'SM_SaroV2_ExteriorArch', MAT_DEFS, {
         'M_SaroV2_ExtConcrete': 1.4,
         'M_SaroV2_DarkSteel': 1.0,
         'M_SaroV2_Galv': 1.0,
         'M_SaroV2_BrushedSteel': 1.0,
+        'M_SaroV2_TankerGreen': 1.0,
+        'M_SaroV2_CreamTrim': 1.0,
+        'M_SaroV2_RubberBase': 1.0,
     })
     exported_tris = G.export_fbx(ob, EXPORT_DIR / 'SM_SaroV2_ExteriorArch.fbx')
     print(f'SM_SaroV2_ExteriorArch exported: {exported_tris} tris')
     G.render_qa('ext_arch', [
         ('west_north', (-13.5, 2.2, -10.5), (0.0, 1.8, -1.0)),
         ('arrival', (-16.0, 2.3, 14.5), (-1.5, 1.6, 2.0)),
-    ], lens=26.0)
+        ('yard_utility', (-7.5, 1.8, 22.8), (-1.4, 0.2, 18.2)),
+    ], lens=28.0)
 
 
 if __name__ == '__main__':

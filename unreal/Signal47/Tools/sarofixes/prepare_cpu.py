@@ -12,7 +12,11 @@ import unreal
 rows = []
 # SARO-GEN-RAMP-20261109: g55 (the control room's desk tops) and g60 (its cabinets) for the field camera's old shelf by the yard door.
 # SARO-TOILET-20261116: g455 (the site's wear) has grime on the annex's east face across the restroom's new doorway (S47SaroToilet cuts it).
-for geo, tris, folder in [(436, 288, 'geo_003'), (55, 72, 'geo_000'), (60, 36, 'geo_000'), (455, 1712, 'geo_003')]:
+# SARO-V2-E3-20261209: g376 (corridor crooked ceiling tile), g435/g448 (legacy propane tank/piers), g446/g450 (legacy dumpster).
+for geo, tris, folder in [
+    (436, 288, 'geo_003'), (55, 72, 'geo_000'), (60, 36, 'geo_000'), (455, 1712, 'geo_003'),
+    (376, 2634, 'geo_003'), (435, 240, 'geo_003'), (446, 236, 'geo_003'), (448, 448, 'geo_003'), (450, 12, 'geo_003'),
+]:
     path = f'/Game/Web/Geo/{folder}/StaticMeshes/g{geo}.g{geo}'
     mesh = unreal.load_asset(path)
     assert isinstance(mesh, unreal.StaticMesh), (path, 'missing imported web batch')
