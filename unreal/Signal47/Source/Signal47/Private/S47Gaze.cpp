@@ -307,8 +307,8 @@ S47Gaze::EVerdict S47Gaze::FWatcher::End()
 	const FRecord R = Record();
 	UE_LOG(LogTemp, Display, TEXT("%s"), *LogLine(R));
 	Note(R);
-	// The Hive's journal (S47Hive.h: one JSON object a line; dropped there when the journal is off). The Hive does not yet learn from
-	// it: TODO(GAZE, PLAN item 12) feed the verdict into the mind's outcome for the act that put the thing out (S47HiveGame's watch).
+	// The Hive's journal (S47Hive.h: one JSON object a line; dropped there when the journal is off).
+	// S47HiveGameLocal::Close reads matching S47Gaze::Records() to feed the gaze verdict into the mind's outcome for the act.
 	auto O = S47J::New();
 	S47J::Set(O, TEXT("t"), TEXT("gaze")); S47J::Set(O, TEXT("night"), R.Night); S47J::Set(O, TEXT("id"), R.Id); S47J::Set(O, TEXT("kind"), R.Kind);
 	if (!R.Place.IsEmpty()) S47J::Set(O, TEXT("place"), R.Place);
@@ -434,6 +434,17 @@ void S47Gaze::Note(const FRecord& R)
 }
 
 const TArray<S47Gaze::FRecord>& S47Gaze::Records() { return S47GazeLocal::Kept; }
+
+void S47Gaze::ResetSession()
+{
+	S47GazeLocal::Kept.Reset();
+	S47GazeLocal::Keyed.Reset();
+	S47GazeLocal::PhotoShown.Reset();
+	S47GazeLocal::SampledFrame = 0;
+	S47GazeLocal::SampledNow = 0;
+	S47GazeLocal::SampledLogged = 0;
+	S47GazeLocal::SampledNextLog = 0;
+}
 
 FString S47Gaze::Readout()
 {
@@ -630,6 +641,26 @@ bool S47Gaze::SelfTest(TArray<FString>& Lines)
 		IConsoleVariable* CvR = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.perf.GazeRate"));
 		Check(Fresh.DueWith(true, 0.) && Kept.DueWith(false, .001) && !Kept.DueWith(true, .03) && Kept.DueWith(true, .05) && CvR && FCString::Atoi(*CvR->GetDefaultValue()) == 1,
 			TEXT("rate part 4: drawn at once when nothing is kept, every frame with s47.perf.GazeRate 0, else after 0.1 s (1 by default)"));
+	}
+	// ResetSession: clears kept records, active keyed watches and photo-seen proof across New/Load/Continue
+	{
+		const TArray<FRecord> WasKept = S47GazeLocal::Kept;
+		const TMap<FString, FWatcher> WasKeyed = S47GazeLocal::Keyed;
+		const TArray<S47GazeLocal::FShown> WasPhoto = S47GazeLocal::PhotoShown;
+		FRecord Rec; Rec.Id = TEXT("test:reset_rec"); Rec.Night = 5; Rec.Verdict = EVerdict::Seen;
+		Note(Rec);
+		Watch(TEXT("test:reset_watch"), TEXT("figure"), TEXT("saro"), 5);
+		const bool bPhotoTestOn = S47PhotoGaze::On();
+		if (bPhotoTestOn) PhotoSeen(TEXT("test:reset_photo"), 5);
+		const bool bBefore = !Records().IsEmpty() && Find(TEXT("test:reset_watch")) != nullptr
+			&& (!bPhotoTestOn || PhotoSeenDuring(TEXT("test:reset_photo"), 5, 0., 1e300));
+		ResetSession();
+		const bool bAfter = Records().IsEmpty() && Find(TEXT("test:reset_watch")) == nullptr
+			&& !PhotoSeenDuring(TEXT("test:reset_photo"), 5, 0., 1e300);
+		S47GazeLocal::Kept = WasKept;
+		S47GazeLocal::Keyed = WasKeyed;
+		S47GazeLocal::PhotoShown = WasPhoto;
+		Check(bBefore && bAfter, TEXT("ResetSession clears kept records, active watches and photo-seen memory"));
 	}
 	return bOk;
 }

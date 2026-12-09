@@ -104,6 +104,8 @@
 #include "UObject/GarbageCollection.h"
 #include "S47SaroLocks.h"
 #include "S47FarmAnchors.h" // ANCHOR-FARM-20261203
+#include "S47Gaze.h"
+#include "S47Hive.h"
 #include "S47PhotoGaze.h" // PHOTO-GAZE-20261203
 #include "S47ForcedGlance.h"
 #include "S47CaseShot.h"
@@ -545,6 +547,7 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
  S47AnchorActs::ResetSession(); // ANCHOR-ACTS-20261204: and the station's and the road's new acts
  S47MissedPrints::ResetSession(); // MISSED-PRINTS-20261205: the prints of missed acts (loaded again below)
  S47CaseShot::ResetSession(); // CASE-SHOT-20261204: a new game or a load: the case's grabs given are forgotten and a grab under way is let go
+ S47Gaze::ResetSession(); // GAZE-20261203: session start or Continue after anchor resets: no pre-load gaze records leak into the new session
  Stop();if(Missions)Missions->Begin(S47J::Obj(O,TEXT("missions"))); // MISSION-ALDERETE-20261115
  S47LightAct::Load(S47J::Obj(O,TEXT("lightAct"))); // LIGHTS-ONE-20261203 (optional: an older save has none)
  S47SaroAnchors::Load(S47J::Obj(O,TEXT("saroAnchors"))); // ANCHOR-SARO-20261203 (optional: an older save has none)
@@ -1922,6 +1925,14 @@ FString FS47FreeformDirector::RestBlock() const
  if(FS47ScriptPlayer::Busy(M))return TEXT("Not now.");
  // WEEKLY-CASE-20261109: the week's case on the ground.
  if(const FString Week=FS47WeekCase::RestBlockOf(M);!Week.IsEmpty())return Week;
+ // NIGHT-TALLY-20261203: a non-light loud act in progress stops a rest (lights in the sky do not).
+ if(S47NightTally::OneTallyOn()&&S47NightTally::Busy())
+ {
+  for(const S47NightTally::FEvent& TallyEv:S47NightTally::Events())
+  {
+   if(TallyEv.End<0.&&TallyEv.Sys!=S47LoudSlots::ESys::Light)return TEXT("Not now.");
+  }
+ }
  return FString();
 }
 void FS47FreeformDirector::EndForRest()
@@ -2216,7 +2227,7 @@ void FS47FreeformDirector::Step(double Dt)
   // The small things are spread over the dark, not spent in its first hours: a night should feel as if something is going on all through it.
   // A developer run's fixtures keep the fixed night they were written for: the same list, in the same order, spent as it comes.
   const bool bLiveNight=M->Freeform->RulesLive();
-  const bool bMinorDue=!bLiveNight||!bNight||S47SmallHints::PaceAllows(MinorBudget-MinorLeft,MinorBudget,FMath::Fmod(M->Freeform->Clock(),86400.)/3600.,FMath::FRand());
+  const bool bMinorDue=!bLiveNight||!bNight||S47SmallHints::PaceAllows(MinorBudget-MinorLeft,MinorBudget,FMath::Fmod(M->Freeform->Clock(),86400.)/3600.,Random.FRand());
   // A calm night (FS47NightRhythm::Quiet) has no bodies, no lights and nothing that leads anywhere, but it is not an empty
   // one: the small deniable things still come (Tom, 7 November: "more must happen"; krit9 night 5 had none at all).
   for(const auto& D:Catalog())if(D.Id!=TEXT("dusk_orb")&&D.Id!=TEXT("farm_lights")&&D.Id!=TEXT("town_lights")&&D.Id!=TEXT("observer")&&D.Id!=TEXT("feeder_presence")&&D.Id!=TEXT("array_presence")&&D.Family!=TEXT("threat")&&D.Family!=TEXT("major")&&(!D.bNight||!bNight||!M->Freeform->QuietNight(Day)||S47SmallHints::Is(D.Id))&&(bLiveNight||!S47SmallHints::Is(D.Id))&&Eligible(D.Id,false))
@@ -2551,6 +2562,8 @@ void FS47FreeformDirector::ObserveVisitor(const FVector& At,bool Heard)
 void FS47FreeformDirector::Finish(bool Evidence,const FString& Text)
 {
  if(Event.IsEmpty())return;
+ S47NightTally::End(S47LoudSlots::ESys::Light,Event,TEXT("finished"));
+ S47NightTally::End(S47LoudSlots::ESys::Hook,Event,TEXT("finished"));
  if(Event==TEXT("farm_lights"))S47FarmAnchors::EndMesaLight(); // ANCHOR-FARM-20261203: its gaze line, if the act ended before the lights went up
  if(Event==TEXT("dusk_orb"))S47SaroAnchors::EndDuskOrb(); // ANCHOR-SARO-20261203: the same for the station's anchors
  HideFeltFigure(); // FELT-EVENTS-20261204
@@ -4084,6 +4097,27 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
  Ok=FS47OrbAscent::SelfTest(Lines)&&Ok; // ORB-ASCENT-20261124
  Ok=FS47ArrayOrbs::SelfTest(Lines)&&Ok; // SCEN-ARRAYORBS-20261121
  Ok=S47StrangeLight::SelfTest(Lines)&&Ok;
+ if(S47Hive::On()&&!S47NightTally::Busy())
+ {
+  const double WasTallyClock=S47NightTally::Now();
+  S47LoudSlots::FNight TempBook;TempBook.Begin(14,1,nullptr,false);
+  const S47LoudSlots::FNight WasLoud=S47LoudSlots::SwapForTest(TempBook);
+  S47LoudSlots::SetForTest(1);S47NightTally::SetForTest(1,-1);
+  S47NightTally::Tick(13*86400.+23.*3600.);
+  S47NightTally::Begin(S47LoudSlots::ESys::Light,14,TEXT("farm_lights"),false);
+  const bool bLightBusy=S47NightTally::Busy();
+  S47FarmAnchors::EndMesaLight();
+  const bool bLightEnded=!S47NightTally::Busy();
+  S47NightTally::Begin(S47LoudSlots::ESys::Trope,14,TEXT("pacer"),false);
+  const bool bTropeBusy=S47NightTally::Busy();
+  S47NightTally::End(S47LoudSlots::ESys::Trope,TEXT("pacer"),TEXT("finished"));
+  const bool bTropeEnded=!S47NightTally::Busy();
+  S47NightTally::Reset();
+  if(WasTallyClock>=0.)S47NightTally::Tick(WasTallyClock);
+  S47LoudSlots::SwapForTest(WasLoud);
+  S47NightTally::SetForTest(-1,-1);S47LoudSlots::SetForTest(-1);
+  Check(bLightBusy&&bLightEnded&&bTropeBusy&&bTropeEnded,TEXT("NIGHT-TALLY: Busy() reflects active acts and clears immediately on early End/EndMesaLight"));
+ }
  return Ok;
 }
 

@@ -69,8 +69,8 @@ namespace S47FarmAnchors
 	SIGNAL47_API bool OnSeat(const FAnchor& A, double RoadX, double RoadZ);
 
 	// ---- cap and rest ----
-	// Free on Night when it was last used on LastNight (0: never): never twice a night, and RestNights between.
-	inline bool FreeOn(int32 Night, int32 LastNight) { return LastNight <= 0 || Night - LastNight > RestNights; }
+	// Free on Night when it was last used on LastNight (0: never): never twice a night, and RestNights between (earlier-night reload treats LastNight as stale).
+	inline bool FreeOn(int32 Night, int32 LastNight) { return LastNight <= 0 || Night < LastNight || Night - LastNight > RestNights; }
 	SIGNAL47_API bool Free(EAnchor A, int32 Seed, int32 Night);
 	SIGNAL47_API void Use(EAnchor A, int32 Seed, int32 Night);
 

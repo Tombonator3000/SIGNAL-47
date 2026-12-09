@@ -1,7 +1,9 @@
 #include "S47Hive.h"
+#include "S47Gaze.h"
 #include "S47HiveAuthor.h"
 #include "S47LoudSlots.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "S47AlienAgenda.h"
@@ -33,7 +35,7 @@ namespace S47HiveGameLocal
  struct FWatch
  {
   int32 Act=-1,Night=0;
-  double Until=0,Attention0=0;
+  double Until=0,Attention0=0,BeganAt=0;
   int32 Photos0=0,Invest0=0,Calls0=0,Answers0=0;float Provoke0=0;
   bool bInside0=false,bLit0=false,bReach=false;
  };
@@ -78,6 +80,41 @@ namespace S47HiveGameLocal
   if(Files.FileSize(*Path)>S47Hive::JournalMaxBytes)Files.Move(*(FPaths::ChangeExtension(Path,TEXT("old.jsonl"))),*Path,true,true);
   FFileHelper::SaveStringToFile(FString::Join(Lines,TEXT("\n"))+TEXT("\n"),*Path,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,&Files,FILEWRITE_Append);
  }
+ bool GazeMatchesAct(const FString& GazeId,const FString& ActId)
+ {
+  if(GazeId.IsEmpty()||ActId.IsEmpty())return false;
+  if(GazeId==ActId||GazeId==TEXT("place:")+ActId||GazeId==TEXT("cryptid:")+ActId||GazeId==TEXT("felt:")+ActId)return true;
+  if(ActId==TEXT("farm_lights"))return GazeId==TEXT("farm:mesa_light");
+  if(ActId==TEXT("site_visit")||ActId==TEXT("field_visit"))return GazeId==TEXT("farm:lamp_edge");
+  if(ActId==TEXT("dusk_orb"))return GazeId==TEXT("saro:ctrl_window")||GazeId==TEXT("saro:yard_lamp_edge")||GazeId==TEXT("saro:grounds");
+  if(ActId==TEXT("s03_failure"))return GazeId==TEXT("saro:ctrl_window:dish");
+  if(ActId==TEXT("service_door_open"))return GazeId==TEXT("saro:hall_service_door");
+  if(ActId==TEXT("road_glimpse"))return GazeId==TEXT("road:county_bend");
+  if(ActId==TEXT("hitchhiker"))return GazeId==TEXT("road:rearview")||GazeId==TEXT("road:start_mirror");
+  if(ActId==TEXT("town_peek"))return GazeId==TEXT("town:diner_window")||GazeId==TEXT("town:church_side_door")||GazeId==TEXT("town:room6_window");
+  if(ActId==TEXT("big_night"))return GazeId==TEXT("bignight:contour")||GazeId.StartsWith(TEXT("peak:"));
+  if(ActId==TEXT("scen_cairn"))return GazeId==TEXT("road:cairn_rise")||GazeId==TEXT("road:cairn_south");
+  if(ActId==TEXT("scen_wagon"))return GazeId==TEXT("road:wagon23")||GazeId==TEXT("road:wagon23:lights");
+  if(ActId==TEXT("close_pass")||ActId==TEXT("flyover"))return GazeId==TEXT("ufo:horizon");
+  return false;
+ }
+ bool FindGazeForWatch(const FWatch& W,const TArray<FAct>& Acts,S47Gaze::EVerdict& OutVerdict)
+ {
+  if(!Acts.IsValidIndex(W.Act)||!Acts[W.Act].Id)return false;
+  const FString ActId(Acts[W.Act].Id);
+  bool bFound=false;
+  S47Gaze::EVerdict Best=S47Gaze::EVerdict::Missed;
+  for(const S47Gaze::FRecord& Rec:S47Gaze::Records())
+  {
+   if(Rec.Night!=W.Night)continue;
+   if(W.BeganAt>0.&&Rec.EndedAt>=0.&&Rec.EndedAt<W.BeganAt)continue;
+   if(!GazeMatchesAct(Rec.Id,ActId))continue;
+   if(!bFound||int32(Rec.Verdict)>int32(Best))Best=Rec.Verdict;
+   bFound=true;
+  }
+  if(bFound)OutVerdict=Best;
+  return bFound;
+ }
  // What came of a watched act: the outcome's word and its score, from what the player did since it came.
  void Close(const FWatch& W,FMind& Mind,const FNow& N,double AttentionNow)
  {
@@ -96,6 +133,13 @@ namespace S47HiveGameLocal
   else if(Calls>0){Word=TEXT("called_dale");Score=.6f;}
   else if(bLightsOn){Word=TEXT("lights_on");Score=.5f;}
   else if(Up>=.5){Word=TEXT("noticed");Score=.4f;}
+  S47Gaze::EVerdict GazeVerdict=S47Gaze::EVerdict::Missed;
+  if(FindGazeForWatch(W,A,GazeVerdict))
+  {
+   if(GazeVerdict==S47Gaze::EVerdict::Seen){if(Score<.7f){Word=TEXT("watched");Score=.7f;}}
+   else if(GazeVerdict==S47Gaze::EVerdict::Glimpsed){if(Score<.4f){Word=TEXT("noticed");Score=.4f;}}
+   else if(Photos==0&&Answers==0&&Invest==0&&!bOut&&!bIn&&Calls==0&&!bLightsOn){Word=TEXT("ignored");Score=0.f;}
+  }
   const bool bReach=W.bReach||Score>0;
   if(!bReach)Word=TEXT("unseen"); // the player was not where it showed: nothing is learned of it
   const bool bChanged=bReach&&NoteOutcome(Mind,W.Act,Score);
@@ -275,7 +319,7 @@ void S47Hive::StepGame(US47Main* M,FS47FreeformSession& S,double Dt)
   for(int32 K=0;K<Mind->Plan.Count;++K)if(Mind->Plan.Act[K]==I)Fed=Mind->Plan.Role[K]==RBeat?BoostBeat:Mind->Plan.Role[K]==RHint?BoostHint:BoostQuiet;
   Journal(JournalAct(A,*Mind,I,Night,Hour,N.Area,Fed));
   FWatch W;
-  W.Act=I;W.Night=Night;W.Until=Clock+WatchSeconds;W.Attention0=Score;
+  W.Act=I;W.Night=Night;W.Until=Clock+WatchSeconds;W.Attention0=Score;W.BeganAt=FPlatformTime::Seconds();
   W.Photos0=T.Photos;W.Invest0=T.Investigates;W.Calls0=T.Calls;W.Answers0=T.Answers;W.Provoke0=T.Provoke;
   W.bInside0=N.bInside;W.bLit0=N.bLit;W.bReach=Reach(A[I].Where,N);
   if(Watches.Num()<32)Watches.Add(W);

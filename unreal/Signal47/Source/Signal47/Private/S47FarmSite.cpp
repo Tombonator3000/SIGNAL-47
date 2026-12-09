@@ -2,6 +2,7 @@
 #include "S47DreadHaunt.h" // DREAD-SETS-20261202 (s47.horror.SetsQuiet)
 #include "S47Hive.h"
 #include "S47NightShape.h"
+#include "S47NightTally.h"
 #include "HAL/IConsoleManager.h"
 #include "S47Omen.h"
 #include "S47Rumble.h"
@@ -1386,8 +1387,11 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   // ALIEN-OWNER-20261123: the Tall One's owner for the whole visit, or the old reads (s47.alien.TallOwner 0); drawn to where the player
   // stands as the visit begins (what the visit was told), not where they will stand when it comes out
   bTallOwned=VisitWho==2&&FS47TallOne::On();
+  const int32 VisitNight=FS47FreeformSession::NightOf(M->Freeform->Clock());
+  const int32 VisitSeed=M->Freeform->Seed();
+  const int32 PlaceHash=int32(FCrc::StrCrc32(*PlaceId()));
   // (ALIEN-PROFILE-20261123: an owned Tall One's chance to sit is its card's, s47.alien.Profiles; the same .5)
-  bSitsFar=(bPlanBegan&&PlanNow.bSits)||(SitRoll>=0?SitRoll:FMath::FRand())<(bTallOwned?FS47TallOne::Numbers().Tall.SitChance:SitChance);SitRoll=-1; // SCEN-WATERTANK-20261121: the planned one sits first
+  bSitsFar=(bPlanBegan&&PlanNow.bSits)||(SitRoll>=0?SitRoll:S47NightTally::Draw(VisitNight,S47NightTally::SaltOf(0x46535354u,PlaceHash),VisitSeed))<(bTallOwned?FS47TallOne::Numbers().Tall.SitChance:SitChance);SitRoll=-1; // SCEN-WATERTANK-20261121: the planned one sits first
   Tall.BeginVisit(bSitsFar);TallHolds=false;TallKnow=FS47TallOne::FKnow();TallDrawn=Feet;bTallSaidUnseen=false;
   if(VisitWho==2)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the tall one's decisions are %s"),bTallOwned?TEXT("its owner's (FS47TallOne)"):TEXT("the site's old reads (s47.alien.TallOwner 0)"));
   // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's owner for the whole visit, or the old reads (s47.alien.PaleOwner 0); drawn, as the
@@ -1416,7 +1420,9 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   // FIELD-CHASE-20261114: nothing known yet; the body, when it comes, was drawn to where the player stands now.
   Chase.Reset(VisitWho,Feet);ChaseSignAge=-1e6;ChaseLostFor=0;ChaseSaidAt=-1e6;ChaseGoal.Reset();bSmallHunting=bSmallSearchSaid=bSmallGaveUp=bChaseRefused=false;
   // Sometimes the set speaks up while it is out there, whether the player wants it to or not.
-  RadioIn=!bTestHoldHunt&&FMath::FRand()<.35f?FMath::FRandRange(10.f,30.f):-1.;
+  const float RadioChanceRoll=S47NightTally::Draw(VisitNight,S47NightTally::SaltOf(0x46535243u,PlaceHash),VisitSeed);
+  const float RadioTimeRoll=S47NightTally::Draw(VisitNight,S47NightTally::SaltOf(0x46535254u,PlaceHash),VisitSeed);
+  RadioIn=!bTestHoldHunt&&RadioChanceRoll<.35f?(10.f+RadioTimeRoll*20.f):-1.;
  }
  // D45-20261110 (Tom, d45: at the feed store the tall one never showed; he had stepped under the dock's roof and the light came for
  // him while it still stood 58 m off). The tall one and the crab must be out, past their first wait, and near before the light comes
@@ -1747,20 +1753,55 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
     const FVector EdgeView=S47Three::ToThree(EdgeEyeUE+EdgeFwdUE*100.)-S47Three::ToThree(EdgeEyeUE);
     const FVector EdgeAcross(-EdgeView.Z,0,EdgeView.X);
     const double EdgeSide=FVector::DotProduct(EdgeAcross,BodyAt-Feet)>=0?1.:-1.; // (the side it came out on)
-    FVector EdgeAt=S47FarmAnchors::LampPoolSpot(Feet,S47FarmAnchors::LampOffViewDir(EdgeView,EdgeSide,S47FarmAnchors::LampOffViewDeg),EdgeM,0.,Feet.Y);
-    EdgeAt.Y=GroundAt(EdgeAt.X,Feet.Y,EdgeAt.Z);
-    double EdgeOffNow=S47Gaze::OffDeg(EdgeEyeUE,EdgeFwdUE,S47Three::ToUE(EdgeAt+FVector(0,.45,0)));
-    bool bEdgeOnStage=false;
+    TArray<UPrimitiveComponent*,TInlineAllocator<16>> EdgeIgnore;
+    if(VisitBody)
+    {
+     for(const auto& EdgePart:VisitBody->All)if(UStaticMeshComponent* EdgeC=EdgePart.Get())EdgeIgnore.Add(EdgeC);
+     if(UPoseableMeshComponent* EdgeSkin=VisitBody->Creature.Mesh.Get())EdgeIgnore.Add(EdgeSkin);
+    }
+    auto EdgeSpotOk=[&](const FVector& Cand)
+    {
+     if(S47FarmAnchors::PlayerIndoors(M)||S47FarmAnchors::IndoorsAt(M,Cand))return false;
+     const FVector EdgeRayFrom=S47Three::ToUE(Feet+FVector(0,1.1,0)),EdgeRayTo=S47Three::ToUE(Cand+FVector(0,1.1,0));
+     return S47Gaze::ClearTo(M->Web,EdgeRayFrom,EdgeRayTo,EdgeIgnore,5.);
+    };
+    double EdgeUseM=EdgeM,EdgeUseSide=EdgeSide;
+    FVector EdgeAt=FVector::ZeroVector;
+    double EdgeOffNow=-1;
+    bool bEdgeOnStage=false,bEdgeFound=false;
     if(bLampEdgeStage)
     {
      const FVector EdgeStUE=S47Three::ToUE(LampEdgeStage+FVector(0,.45,0));
      const double EdgeOff=S47Gaze::OffDeg(EdgeEyeUE,EdgeFwdUE,EdgeStUE);
-     if(EdgeOff<0||EdgeOff>S47Gaze::GlanceDeg+10.||!S47Gaze::ClearTo(M->Web,EdgeEyeUE,EdgeStUE,TArrayView<UPrimitiveComponent* const>(),40.)){EdgeAt=LampEdgeStage;EdgeAt.Y=GroundAt(EdgeAt.X,Feet.Y,EdgeAt.Z);bEdgeOnStage=true;EdgeOffNow=EdgeOff;}
+     if((EdgeOff<0||EdgeOff>S47Gaze::GlanceDeg+10.||!S47Gaze::ClearTo(M->Web,EdgeEyeUE,EdgeStUE,EdgeIgnore,40.))&&EdgeSpotOk(LampEdgeStage))
+     {
+      EdgeAt=LampEdgeStage;EdgeAt.Y=GroundAt(EdgeAt.X,Feet.Y,EdgeAt.Z);bEdgeOnStage=true;EdgeOffNow=EdgeOff;bEdgeFound=true;
+     }
     }
-    // (on screen this frame: not now; the next frame asks again, until LampLateS drops it)
-    if(bEdgeOnStage||EdgeOffNow<0||EdgeOffNow>S47FarmAnchors::LampHiddenDeg)
+    if(!bEdgeFound)
     {
-     BodyAt=EdgeAt;BodyYaw=S47FarmAnchors::LampBodyYaw(BodyAt,Feet,EdgeSide);
+     TArray<double,TInlineAllocator<8>> TryDists;
+     TryDists.Add(EdgeM);
+     for(const double CandDist:{14.,12.,10.,8.})if(CandDist<EdgeM-.25)TryDists.Add(CandDist);
+     for(const double CandDist:TryDists)
+     {
+      for(const double CandSide:{EdgeSide,-EdgeSide})
+      {
+       FVector Cand=S47FarmAnchors::LampPoolSpot(Feet,S47FarmAnchors::LampOffViewDir(EdgeView,CandSide,S47FarmAnchors::LampOffViewDeg),CandDist,0.,Feet.Y);
+       Cand.Y=GroundAt(Cand.X,Feet.Y,Cand.Z);
+       const double CandOff=S47Gaze::OffDeg(EdgeEyeUE,EdgeFwdUE,S47Three::ToUE(Cand+FVector(0,.45,0)));
+       if((CandOff<0||CandOff>S47FarmAnchors::LampHiddenDeg)&&EdgeSpotOk(Cand))
+       {
+        EdgeAt=Cand;EdgeUseM=CandDist;EdgeUseSide=CandSide;EdgeOffNow=CandOff;bEdgeFound=true;break;
+       }
+      }
+      if(bEdgeFound)break;
+     }
+    }
+    // (on screen, indoors or blocked this frame: not now; the next frame asks again, until LampLateS drops it)
+    if(bEdgeFound)
+    {
+     BodyAt=EdgeAt;BodyYaw=S47FarmAnchors::LampBodyYaw(BodyAt,Feet,EdgeUseSide);
      bLampEdge=false;bLampEdgeOn=true;LampEdgeT=0;LampEdgeHead=BodyYaw;LampEdgeBlend=0;
      const int32 EdgeNight=FS47FreeformSession::NightOf(M->Freeform->Clock());
      S47FarmAnchors::Use(S47FarmAnchors::EAnchor::LampEdge,M->Freeform->Seed(),EdgeNight);
@@ -1771,7 +1812,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
      if(S47ForcedGlance::Offer(M,TEXT("farm:lamp_edge"),BodyAt+FVector(0,.45,0),S47FarmAnchors::LampWaitS,true)&&M->Audio)
       M->Audio->Sfx(S47Felt::StepSoundForWith(S47Felt::OffAxisOn(),FString(),int32(VisitAge)),FS47Sound{.Gain=.3f,.Rate=.6f,.At=BodyAt});
      UE_LOG(LogTemp,Display,TEXT("S47: anchor farm:lamp_edge: the pale one stands at the edge of the lamp's light, %.1f m off (%s, pool edge %.1f m, lamp %s), %.0f deg off the view, body %.0f deg off facing the player, still for %.0f s"),
-      FVector::Dist(BodyAt,Feet),bEdgeOnStage?TEXT("its Stage from the marks"):TEXT("the pool's edge, out of view"),EdgeM,bEdgeLit?TEXT("lit"):TEXT("off"),EdgeOffNow,S47FarmAnchors::LampBodyOffDeg,S47FarmAnchors::LampWaitS);
+      FVector::Dist(BodyAt,Feet),bEdgeOnStage?TEXT("its Stage from the marks"):TEXT("the pool's edge, out of view"),EdgeUseM,bEdgeLit?TEXT("lit"):TEXT("off"),EdgeOffNow,S47FarmAnchors::LampBodyOffDeg,S47FarmAnchors::LampWaitS);
     }
    }
   }

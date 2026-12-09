@@ -8,6 +8,8 @@
 #include "S47Freeform.h"
 #include "S47Main.h"
 #include "S47Night.h"
+#include "S47NightTally.h"
+#include "S47LoudSlots.h"
 #include "S47OpenLand.h"
 #include "S47Three.h"
 #include "S47Walker.h"
@@ -297,7 +299,11 @@ bool S47FarmAnchors::MesaSeenOut(int32 Incident)
 	return S.Incident == Incident && S.bRose && S.bSeenRise;
 }
 
-void S47FarmAnchors::EndMesaLight() { S47FarmAnchorsLocal::Mesa().Gaze.End(); }
+void S47FarmAnchors::EndMesaLight()
+{
+	S47FarmAnchorsLocal::Mesa().Gaze.End();
+	S47NightTally::End(S47LoudSlots::ESys::Light, TEXT("farm_lights"), TEXT("finished"));
+}
 const TCHAR* S47FarmAnchors::HoldingNow() { return S47FarmAnchorsLocal::Mesa().Gaze.bActive ? IdOf(EAnchor::MesaLight) : nullptr; }
 
 void S47FarmAnchors::ResetSession()
@@ -307,6 +313,7 @@ void S47FarmAnchors::ResetSession()
 	S = S47FarmAnchorsLocal::FMesa();
 	S47FarmAnchorsLocal::MesaAnchor() = S47FarmAnchorsLocal::FCached();
 	S47FarmAnchorsLocal::YardIncident() = -1;
+	S47FarmAnchorsLocal::Uses() = S47FarmAnchorsLocal::FUse();
 }
 
 FVector S47FarmAnchors::LampEdgeSpot(const FVector& PlayerFeet, const FVector& BodyAt, double EdgeM)
@@ -393,13 +400,22 @@ bool S47FarmAnchors::SelfTest(TArray<FString>& Lines)
 		Check(OnSeat(Mk, 100, 220) && !OnSeat(Mk, 200, 220) && OnSeat(Fb, FarmSeatX + 200, FarmSeatZ) && !OnSeat(Fb, FarmSeatX + 300, FarmSeatZ), TEXT("on the Seat by its radius"));
 	}
 	// cap and rest
-	Check(FreeOn(5, 0) && !FreeOn(5, 5) && !FreeOn(6, 5) && !FreeOn(7, 5) && FreeOn(8, 5), TEXT("once a night, then two nights' rest"));
+	Check(FreeOn(5, 0) && !FreeOn(5, 5) && !FreeOn(6, 5) && !FreeOn(7, 5) && FreeOn(8, 5) && FreeOn(3, 5) && FreeOn(1, 9),
+		TEXT("once a night, then two nights' rest; earlier-night reload treats last night as stale"));
 	{
 		const S47FarmAnchorsLocal::FUse Was = S47FarmAnchorsLocal::Uses();
+		const S47FarmAnchorsLocal::FMesa WasMesa = S47FarmAnchorsLocal::Mesa();
+		const S47FarmAnchorsLocal::FCached WasAnchor = S47FarmAnchorsLocal::MesaAnchor();
+		const int32 WasYard = S47FarmAnchorsLocal::YardIncident();
 		Use(EAnchor::LampEdge, 4711, 9);
 		const bool bCap = !Free(EAnchor::LampEdge, 4711, 9) && Free(EAnchor::MesaLight, 4711, 9) && Free(EAnchor::LampEdge, 4712, 9) && Free(EAnchor::LampEdge, 4711, 12);
+		ResetSession();
+		const bool bReset = Free(EAnchor::LampEdge, 4711, 9);
 		S47FarmAnchorsLocal::Uses() = Was;
-		Check(bCap, TEXT("each anchor its own cap, for its own game"));
+		S47FarmAnchorsLocal::Mesa() = WasMesa;
+		S47FarmAnchorsLocal::MesaAnchor() = WasAnchor;
+		S47FarmAnchorsLocal::YardIncident() = WasYard;
+		Check(bCap && bReset, TEXT("each anchor its own cap, for its own game; ResetSession clears cooldowns"));
 	}
 	// the mesa light keeps its distance and its height, wherever the player stands
 	{
