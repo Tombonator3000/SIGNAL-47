@@ -210,6 +210,8 @@ namespace S47Gaze
 	SIGNAL47_API void Note(const FRecord& R);
 	SIGNAL47_API const TArray<FRecord>& Records();
 	SIGNAL47_API FString Readout();
+	// Session start and Continue: clears kept records, active keyed watches and photo-seen memory.
+	SIGNAL47_API void ResetSession();
 
 	// Lines "ok/FAIL gaze: ..." (angles, cone and range, blocked sight, the three points, verdict thresholds, the switch).
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);

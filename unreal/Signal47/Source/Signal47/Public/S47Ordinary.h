@@ -3,6 +3,7 @@
 
 class US47Main;
 class FS47FreeformSession;
+class UPrimitiveComponent;
 
 // FELT-0212 (Tom, 2 December: «mye skjer, men merkes ikke»), slice C: ordinary explanations pay. See ~/scratch-bm/felt-20261202/six-map.md
 // (C). About one lead night in four from night 3 (OrdinaryTonight: its own seeded draw, the cause sack untouched; never a big night, a
@@ -62,6 +63,24 @@ namespace S47Ordinary
  SIGNAL47_API bool Claim(FS47FreeformSession& F,int32 Night,const FString& Kind,const FString& Place,double X,double Z,bool bHeld);
  SIGNAL47_API bool NightHeld(const FS47FreeformSession& F,int32 Night);
  SIGNAL47_API void Step(US47Main* M,double Dt);
+ // Photo subjects currently laid out in the active area (for FS47FreeformDirector::LiveSubject and TagPhoto).
+ // Box is in UE centimetres (union of visible parts); At is three-space world metres; Radius is approximate metres.
+ struct FPhotoSubject
+ {
+  FString SourceId;
+  EKind Kind=EKind::None;
+  bool bLike=false;
+  FString Label;
+  FVector At=FVector::ZeroVector;
+  double Radius=1.;
+  FBox Box=FBox(ForceInit);
+  TArray<const UPrimitiveComponent*> Parts;
+  TArray<FVector> Lights; // UE centimetres (lit beacon/smoulder positions, matching FS47Happenings::FPhotoSubject::Lights)
+  bool bLamps=false;
+ };
+ SIGNAL47_API void PhotoSubjects(const US47Main* M,TArray<FPhotoSubject>& Out);
+ SIGNAL47_API const TCHAR* ParentGroupFor(const FString& Area);
+ SIGNAL47_API FVector StandFor(const FString& Area,int32 Seed,int32 Night,double RoadX,double RoadZ);
  // ---- HORROR-MEMORY-20261202 (horror critique 8, the sources' side): the light meter can lie ----
  // What ordinary things near At (road-local x, z) add to the camera's light meter now, 0 to 1 (the camera's side, s47.photo.MeterLies,
  // adds it to its needle): the power line's near field under its wires (within MeterWireM), the radiosonde's beacon as it blinks and a

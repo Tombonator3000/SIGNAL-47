@@ -39,6 +39,7 @@
 #include "S47FarmHouse.h"
 #include "S47FarmHouseV2.h"
 #include "S47FarmSite.h"
+#include "S47FarmWorld.h"
 #include "S47Freeform.h"
 #include "S47FreeformCases.h"
 #include "S47FreeformDirector.h"
@@ -2001,6 +2002,28 @@ void FS47Places::StepSaroSurvey()
  UE_LOG(LogTemp,Display,TEXT("S47: hive: the stones on SARO's gravel seen at %.1f m (%d readings, night %d)"),Best,R.Pts.Num(),R.Night);
  M->RequestAutosave();
 }
+static const TCHAR* MemoryGroupForArea(const FString& Area)
+{
+ if(Area==TEXT("saro")||Area==TEXT("motel"))return TEXT("ext.group");
+ if(Area==TEXT("road")||Area==TEXT("diner"))return TEXT("world.legs.road.area.group");
+ return nullptr;
+}
+static bool MemoryNearSaroBase(double RoadX,double RoadZ)
+{
+ double Sx=0,Sz=0;
+ S47OpenLand::RoadOf(TEXT("saro"),9,0,Sx,Sz);
+ return FVector2D::Distance(FVector2D(RoadX,RoadZ),FVector2D(Sx,Sz))<90.
+  ||(RoadX>=S47Geo::SARO_IN_ROAD.X+S47Legs::ARRAY_FIELD.MinX-10.
+   &&RoadX<=S47Geo::SARO_IN_ROAD.X+S47Legs::ARRAY_FIELD.MaxX+10.
+   &&RoadZ>=S47Geo::SARO_IN_ROAD.Z+S47Legs::ARRAY_FIELD.MinZ-10.
+   &&RoadZ<=S47Geo::SARO_IN_ROAD.Z+S47Legs::ARRAY_FIELD.MaxZ+10.);
+}
+static bool MemoryEventPlaceOk(const FS47EventPlace& P)
+{
+ if(P.Has(ES47PlaceTrait::Saro)||P.Has(ES47PlaceTrait::Indoors))return false;
+ if(P.Region!=TEXT("farm")&&P.Region!=TEXT("land"))return false;
+ return P.Has(ES47PlaceTrait::Open)&&!MemoryNearSaroBase(P.X,P.Z);
+}
 void FS47Places::StepMemory(double Dt)
 {
  if((MemoryIn-=Dt)>0)return;
@@ -2009,20 +2032,40 @@ void FS47Places::StepMemory(double Dt)
  StepSaroSurvey(); // N-81
  FS47FreeformSession& F=*M->Freeform;
  const int32 Night=FS47FreeformSession::NightOf(F.Clock());
- const FVector Road=S47Legs::ORIGINS(TEXT("road"));
- const bool bRoadLand=M->Web->Area()!=TEXT("saro");
- // the nearest land place within sight (its sign decided once a night, as the player first comes near)
- const FBuilt* Near=nullptr;double NearAway=1e18;
- for(const FBuilt& B:Built)
+ const FString Area=M->Web->Area();
+ const TCHAR* GroupName=MemoryGroupForArea(Area);
+ double Px=0,Pz=0;
+ const bool bOnLand=GroupName&&S47OpenLand::RoadOf(Area,M->Player->Pos.X,M->Player->Pos.Z,Px,Pz);
+ // the nearest exterior non-base place within sight (its sign decided once a night, as the player first comes near)
+ struct FMemorySpot{FString Id,Title;double X=0,Z=0,Away=1e18;uint8 Sign=uint8(S47Hive::SignNone);};
+ FMemorySpot Near;
+ if(bOnLand)
  {
-  if(AtSaro(B.Id))continue;
-  const double Away=FVector2D(M->Player->Pos.X-(Road.X+B.X),M->Player->Pos.Z-(Road.Z+B.Z)).Size();
-  if(Away<NearAway){NearAway=Away;Near=&B;}
+  const auto Consider=[&](const FString& CandId,const FString& CandTitle,double CandX,double CandZ)
+  {
+   if(MemoryNearSaroBase(CandX,CandZ))return;
+   const double Away=FVector2D(Px-CandX,Pz-CandZ).Size();
+   if(Away>=220.)return;
+   uint8 CandSign=S47Hive::PlaceSign(CandId,Night);
+   // N-70: a survey sign with no walk kept to lay (an old save, a walk let go): the hive forgets it and decides the usual sign
+   if(CandSign==S47Hive::SignSurvey&&!(F.Happenings&&F.Happenings->SurveyWalk(CandId))){S47Hive::DropSurveyWalk(CandId);CandSign=S47Hive::PlaceSign(CandId,Night);}
+   if(CandSign!=S47Hive::SignNone&&Away<Near.Away){Near.Id=CandId;Near.Title=CandTitle;Near.X=CandX;Near.Z=CandZ;Near.Away=Away;Near.Sign=CandSign;}
+  };
+  TSet<FString> SeenIds;
+  for(const FBuilt& B:Built)
+  {
+   if(AtSaro(B.Id))continue;
+   SeenIds.Add(B.Id);
+   const FDef* D=Def(B.Id);
+   Consider(B.Id,D?FString(D->Title):B.Id,B.X,B.Z);
+  }
+  if(F.EventPlaces)for(const FS47EventPlace& P:F.EventPlaces->All())
+  {
+   if(!SeenIds.Contains(P.Id)&&MemoryEventPlaceOk(P))Consider(P.Id,P.Title,P.X,P.Z);
+  }
  }
- uint8 Sign=Near&&bRoadLand&&NearAway<220.?S47Hive::PlaceSign(Near->Id,Night):uint8(S47Hive::SignNone);
- // N-70: a survey sign with no walk kept to lay (an old save, a walk let go): the hive forgets it and decides the usual sign
- if(Sign==S47Hive::SignSurvey&&!(F.Happenings&&F.Happenings->SurveyWalk(Near->Id))){S47Hive::DropSurveyWalk(Near->Id);Sign=S47Hive::PlaceSign(Near->Id,Night);}
- FString Want=Sign!=S47Hive::SignNone?Near->Id:FString();
+ const uint8 Sign=Near.Sign;
+ FString Want=Sign!=S47Hive::SignNone?Near.Id:FString();
  // HORROR-MEMORY-20261202: the ring round the truck is laid where it is parked, unseen: the player out of it, more than 15 m off
  // and not looking toward it ("they were not there when you pulled up")
  double TruckX=0,TruckZ=0;bool bTruckHere=false;
@@ -2030,24 +2073,41 @@ void FS47Places::StepMemory(double Dt)
  {
   if(const FS47Truck* T=M->World->IdleTruckNow())
   {
-   TruckX=T->Position.X-Road.X;TruckZ=T->Position.Z-Road.Z;
-   const double Away=FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),FVector2D(T->Position.X,T->Position.Z));
-   bTruckHere=FVector2D::Distance(FVector2D(TruckX,TruckZ),FVector2D(Near->X,Near->Z))<260.&&Away>15.
-    &&!S47Facing(FS47Cam::Of(M->Player.Get()),FVector(T->Position.X,T->Position.Y+.8,T->Position.Z),400.,50.);
+   if(S47OpenLand::RoadOf(Area,T->Position.X,T->Position.Z,TruckX,TruckZ))
+   {
+    const double Away=FVector2D::Distance(FVector2D(Px,Pz),FVector2D(TruckX,TruckZ));
+    bTruckHere=!MemoryNearSaroBase(TruckX,TruckZ)&&FVector2D::Distance(FVector2D(TruckX,TruckZ),FVector2D(Near.X,Near.Z))<260.&&Away>15.
+     &&!S47Facing(FS47Cam::Of(M->Player.Get()),FVector(T->Position.X,T->Position.Y+.8,T->Position.Z),400.,50.);
+   }
   }
   if(!bTruckHere&&StonesAt!=Want)Want.Reset(); // (not yet: still driving, too near, watching it, or parked far off)
  }
- if(Want!=StonesAt||StonesNight!=Night||StonesSign!=Sign)
+ const int32 GroupRoot=GroupName?M->Web->Handle(GroupName):-1;
+ bool bWrongGroup=false;
+ if(GroupRoot>=0&&!Stones.IsEmpty())
  {
-  for(const TWeakObjectPtr<UStaticMeshComponent>& C:Stones)if(UStaticMeshComponent* X=C.Get())X->SetVisibility(false);
+  if(const UStaticMeshComponent* First=Stones[0].Get())
+  {
+   const int32 NodeIdx=M->Web->NodeOf(First);
+   const FS47WebNode* NodePtr=NodeIdx>=0?M->Web->Node(NodeIdx):nullptr;
+   bWrongGroup=!NodePtr||NodePtr->Parent!=GroupRoot;
+  }
+ }
+ if(Want!=StonesAt||StonesNight!=Night||StonesSign!=Sign||bWrongGroup)
+ {
+  for(const TWeakObjectPtr<UStaticMeshComponent>& C:Stones)if(UStaticMeshComponent* X=C.Get())
+  {
+   if(bWrongGroup)X->DestroyComponent();
+   else X->SetVisibility(false);
+  }
+  if(bWrongGroup)Stones.Reset();
   StonesAt=Want;StonesNight=Night;StonesSign=Sign;StonesXZ.Reset();
   if(Want.IsEmpty())return;
   Stones.RemoveAll([](const TWeakObjectPtr<UStaticMeshComponent>& C){return !C.IsValid();}); // (a new scene: built again)
   // the shapes: small grey stones in a ring (round the tracks, wide; round where the camera stood, tight), or the cast hole dug out
   auto* StoneMesh=LoadObject<UStaticMesh>(nullptr,Ball);
   auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
-  const int32 RoadRoot=M->Web->Handle(TEXT("world.legs.road.area.group"));
-  if(!StoneMesh||!Base||RoadRoot<0)return;
+  if(!StoneMesh||!Base||GroupRoot<0)return;
   while(Stones.Num()<(Sign==S47Hive::SignSurvey?1+S47Geiger::MaxWalkPts:14)) // N-70: a stone for every point they measured
   {
    // (review: a unique name on a surviving scene, whatever of an earlier set is still about)
@@ -2056,15 +2116,15 @@ void FS47Places::StepMemory(double Dt)
    auto* C=NewObject<UStaticMeshComponent>(M->Web.Get(),Unique);C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(M->Web->GetRootComponent());C->SetStaticMesh(StoneMesh);C->SetCastShadow(true);
    auto* Mat=UMaterialInstanceDynamic::Create(Base,M->Web.Get());Mat->SetVectorParameterValue(TEXT("Color"),Tone(Stones.Num()==0?0x2a2018:0x8a8378));Mat->SetScalarParameterValue(TEXT("Roughness"),.95f);Mat->SetScalarParameterValue(TEXT("NativeLighting"),1);C->SetMaterial(0,Mat);
    C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->RegisterComponent();C->SetVisibility(false);
-   M->Web->AdoptNode(C,RoadRoot,Name);
+   M->Web->AdoptNode(C,GroupRoot,Name);
    Stones.Add(C);
   }
   // where: off the place's middle by a few metres (the seed's side), or at the player's own cast there when there is one
-  double Cx=Near->X,Cz=Near->Z;
+  double Cx=Near.X,Cz=Near.Z;
   const float Side=FS47NightRhythm::Roll(F.Seed(),Night,FCrc::StrCrc32(*Want))*6.2831853f;
   if(Sign==S47Hive::SignCast)
   {
-   for(const FS47PlasterCasts::FCast& Cast:F.Casts.All())if(FVector2D::Distance(FVector2D(Cast.RoadX,Cast.RoadZ),FVector2D(Near->X,Near->Z))<65.){Cx=Cast.RoadX;Cz=Cast.RoadZ;}
+   for(const FS47PlasterCasts::FCast& Cast:F.Casts.All())if(FVector2D::Distance(FVector2D(Cast.RoadX,Cast.RoadZ),FVector2D(Near.X,Near.Z))<65.){Cx=Cast.RoadX;Cz=Cast.RoadZ;}
   }
   else if(Sign==S47Hive::SignTruck){Cx=TruckX;Cz=TruckZ;}
   else if(Sign==S47Hive::SignHid){if(const S47Hive::FPlaceMem* L=S47Hive::PlaceLedger(Want);L&&L->HidNight>0){Cx=L->HidX;Cz=L->HidZ;}}
@@ -2089,24 +2149,26 @@ void FS47Places::StepMemory(double Dt)
    double X=bHole?Cx+1.1:Cx+FMath::Cos(A)*Rx,Z=bHole?Cz:Cz+FMath::Sin(A)*Rz;
    if(!bHole&&Line.IsValidIndex(K)){X=Line[K].X;Z=Line[K].Y;}
    if(!bHole&&Sign==S47Hive::SignSurvey&&Walked.IsValidIndex(K)){X=Walked[K].X;Z=Walked[K].Y;}
+   if(MemoryNearSaroBase(X,Z))continue;
    StonesXZ.Add(FVector2D(X,Z));
-   const double Wx=Road.X+X,Wz=Road.Z+Z;
-   double Y=Road.Y+S47RoadTerrain::SurfaceY(X,Z);
+   const FVector WPos=S47OpenLand::FromRoad(Area,X,Z);
+   const double Wx=WPos.X,Wz=WPos.Z;
+   double Y=S47FarmWorld::FloorRoad(X,Z);
    if(M->Player->Floor){const double Fl=M->Player->Floor(Wx,Wz);if(FMath::IsFinite(Fl))Y=Fl;}
    const double Sz=bHole?.9:(Sign==S47Hive::SignSurvey?.15:.22)+(Sign==S47Hive::SignSurvey?.07:.1)*double(FS47NightRhythm::Roll(F.Seed(),Night,uint32(I)*31u+7u));
    C->SetWorldScale3D(bHole?FVector(Sz,Sz*.8,.22):FVector(Sz,Sz*.8,Sz*.55));
    C->SetWorldLocation(S47Three::ToUE(FVector(Wx,Y+(bHole?.02:Sz*.18),Wz)));
    C->SetVisibility(true);
   }
-  UE_LOG(LogTemp,Display,TEXT("S47: place memory: %s, night %d: sign %d left at %.0f %.0f"),*Want,Night,int32(Sign),Cx,Cz);
+  UE_LOG(LogTemp,Display,TEXT("S47: place memory: %s (%s), night %d: sign %d left at %.0f %.0f"),*Want,*Area,Night,int32(Sign),Cx,Cz);
  }
  // the player comes close to it: their own thought, once a night, and a soft tick on the pad
  const FString SaidKey=FString::Printf(TEXT("%s/%d"),*StonesAt,StonesNight);
- if(StonesAt.IsEmpty()||MemorySaid==SaidKey||!Near||!M->UI)return;
+ if(StonesAt.IsEmpty()||MemorySaid==SaidKey||Near.Id.IsEmpty()||!M->UI)return;
  const bool bGrow=S47Hive::MemoryGrowOn();
  if(!bGrow)
  {
-  if(!SignSays(false,StonesSign,NearAway,false,false))return;
+  if(!SignSays(false,StonesSign,Near.Away,false,false))return;
   MemorySaid=SaidKey;
   M->UI->Thought(MemoryThought(StonesSign),5.f);
   S47Rumble::Pulse(M,.3f,.25f,S47Rumble::Heartbeat);
@@ -2115,12 +2177,13 @@ void FS47Places::StepMemory(double Dt)
  // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow; critique 6, 13): found with the eyes: the nearest stone within reach, in view, lit
  // (the hid ring by any light), nothing between; then the thought, a tick (no heartbeat: nothing is here now) and the record
  double Best=1e18;FVector2D BestXZ=FVector2D::ZeroVector;
- for(int32 I=0;I<StonesXZ.Num();++I){const double D=FVector2D::Distance(StonesXZ[I],FVector2D(M->Player->Pos.X-Road.X,M->Player->Pos.Z-Road.Z));if(D<Best){Best=D;BestXZ=StonesXZ[I];}}
+ for(int32 I=0;I<StonesXZ.Num();++I){const double D=FVector2D::Distance(StonesXZ[I],FVector2D(Px,Pz));if(D<Best){Best=D;BestXZ=StonesXZ[I];}}
  if(Best>SignSeeM)return;
- double Y=Road.Y+S47RoadTerrain::SurfaceY(BestXZ.X,BestXZ.Y);
- if(M->Player->Floor){const double Fl=M->Player->Floor(Road.X+BestXZ.X,Road.Z+BestXZ.Y);if(FMath::IsFinite(Fl))Y=Fl;}
+ const FVector BestWorld=S47OpenLand::FromRoad(Area,BestXZ.X,BestXZ.Y);
+ double Y=S47FarmWorld::FloorRoad(BestXZ.X,BestXZ.Y);
+ if(M->Player->Floor){const double Fl=M->Player->Floor(BestWorld.X,BestWorld.Z);if(FMath::IsFinite(Fl))Y=Fl;}
  // the stone's top, a little above it (review: a lit stone is not blocked by the ground it sits on)
- const FVector At(Road.X+BestXZ.X,Y+.12+.15,Road.Z+BestXZ.Y);
+ const FVector At(BestWorld.X,Y+.12+.15,BestWorld.Z);
  // in view (S47Facing), nothing solid between (the stones themselves left out), and lit: by day, or in the lamp's own beam
  const FS47Cam Cam=FS47Cam::Of(M->Player.Get());
  bool bSeen=S47Facing(Cam,At,SignSeeM+1.,38.);
@@ -2152,10 +2215,11 @@ void FS47Places::StepMemory(double Dt)
  }
  M->UI->Thought(MemoryThought(StonesSign),5.f);
  S47Rumble::Pulse(M,.3f,.18f,S47Rumble::Tick);
- if(const FDef* D=Def(StonesAt))
+ const FString Title=Def(StonesAt)?FString(Def(StonesAt)->Title):Near.Title;
+ if(!Title.IsEmpty())
  {
   const FString MemKey=FString::Printf(TEXT("place_%s_remembers_n%d"),*StonesAt,StonesNight);
-  if(!F.HasFinding(MemKey))F.RecordEvidence(MemKey,FString::Printf(TEXT("%s. At %s, where I was on another night. %s"),*S47Script::PlayerClock(F.Clock()),D->Title,*MemoryLine(StonesSign)));
+  if(!F.HasFinding(MemKey))F.RecordEvidence(MemKey,FString::Printf(TEXT("%s. At %s, where I was on another night. %s"),*S47Script::PlayerClock(F.Clock()),*Title,*MemoryLine(StonesSign)));
  }
  UE_LOG(LogTemp,Display,TEXT("S47: place memory: %s, night %d: sign %d seen at %.1f m"),*StonesAt,StonesNight,int32(StonesSign),Best);
 }
@@ -3460,6 +3524,28 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
   }
   bool bDayOne=true;for(const FDef& D:Defs())bDayOne&=DayTrace(D.Id,47,1).IsEmpty();
   Check(bOne&&Days==59&&bDayOne&&bPlain&&Kinds.Num()==6,TEXT("N1110: from day 2 one place a day carries one unexplained trace in plain words, six kinds, none on day 1"));
+ }
+ {
+  // PlaceMemory on SARO/farm exterior places: group selection, farm/barn eligible, SARO base/indoor excluded, SARO<->road transform
+  const bool bMemGroups=FString(MemoryGroupForArea(TEXT("saro")))==TEXT("ext.group")&&FString(MemoryGroupForArea(TEXT("motel")))==TEXT("ext.group")
+   &&FString(MemoryGroupForArea(TEXT("road")))==TEXT("world.legs.road.area.group")&&FString(MemoryGroupForArea(TEXT("diner")))==TEXT("world.legs.road.area.group")
+   &&MemoryGroupForArea(TEXT("station01"))==nullptr&&MemoryGroupForArea(TEXT("roswell"))==nullptr;
+  FS47EventPlaces Ep(nullptr);
+  bool bFarm=false,bBarn=false,bBaseSkipped=true,bIndoorSkipped=true;
+  for(const FS47EventPlace& P:Ep.All())
+  {
+   if(P.Id==TEXT("farm"))bFarm=MemoryEventPlaceOk(P);
+   else if(P.Id==TEXT("barn"))bBarn=MemoryEventPlaceOk(P);
+   else if(P.Id==TEXT("saro")||P.Id==TEXT("saro_yard")||P.Id==TEXT("array"))bBaseSkipped&=!MemoryEventPlaceOk(P);
+   else if(P.Id==TEXT("oldhouse")||P.Id==TEXT("motel"))bIndoorSkipped&=!MemoryEventPlaceOk(P);
+  }
+  const FVector FarmSaro=S47OpenLand::FromRoad(TEXT("saro"),60.,240.);
+  double FarmRx=0,FarmRz=0;
+  const bool bFarmCoords=S47OpenLand::RoadOf(TEXT("saro"),FarmSaro.X,FarmSaro.Z,FarmRx,FarmRz)
+   &&FMath::IsNearlyEqual(FarmRx,60.,1e-6)&&FMath::IsNearlyEqual(FarmRz,240.,1e-6);
+  const bool bPadGuarded=MemoryNearSaroBase(33.,-300.)&&!MemoryNearSaroBase(60.,240.);
+  Check(bMemGroups&&bFarm&&bBarn&&bBaseSkipped&&bIndoorSkipped&&bFarmCoords&&bPadGuarded,
+   TEXT("PlaceMemory enables farm/barn exterior places with ext.group in SARO/motel and excludes SARO base/pad and indoor rooms"));
  }
  OK&=FS47Calm::SelfTest(Lines);
  return OK;

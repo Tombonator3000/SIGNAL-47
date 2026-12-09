@@ -36,6 +36,7 @@
 #include "S47Places.h"
 #include "S47OpenLand.h"
 #include "S47Visitors.h"
+#include "S47Ordinary.h"
 #include "S47NightRhythm.h"
 #include "S47IndoorDread.h"
 #include "S47Inter.h"
@@ -104,6 +105,8 @@
 #include "UObject/GarbageCollection.h"
 #include "S47SaroLocks.h"
 #include "S47FarmAnchors.h" // ANCHOR-FARM-20261203
+#include "S47Gaze.h"
+#include "S47Hive.h"
 #include "S47PhotoGaze.h" // PHOTO-GAZE-20261203
 #include "S47ForcedGlance.h"
 #include "S47CaseShot.h"
@@ -545,6 +548,7 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
  S47AnchorActs::ResetSession(); // ANCHOR-ACTS-20261204: and the station's and the road's new acts
  S47MissedPrints::ResetSession(); // MISSED-PRINTS-20261205: the prints of missed acts (loaded again below)
  S47CaseShot::ResetSession(); // CASE-SHOT-20261204: a new game or a load: the case's grabs given are forgotten and a grab under way is let go
+ S47Gaze::ResetSession(); // GAZE-20261203: session start or Continue after anchor resets: no pre-load gaze records leak into the new session
  Stop();if(Missions)Missions->Begin(S47J::Obj(O,TEXT("missions"))); // MISSION-ALDERETE-20261115
  S47LightAct::Load(S47J::Obj(O,TEXT("lightAct"))); // LIGHTS-ONE-20261203 (optional: an older save has none)
  S47SaroAnchors::Load(S47J::Obj(O,TEXT("saroAnchors"))); // ANCHOR-SARO-20261203 (optional: an older save has none)
@@ -1922,6 +1926,14 @@ FString FS47FreeformDirector::RestBlock() const
  if(FS47ScriptPlayer::Busy(M))return TEXT("Not now.");
  // WEEKLY-CASE-20261109: the week's case on the ground.
  if(const FString Week=FS47WeekCase::RestBlockOf(M);!Week.IsEmpty())return Week;
+ // NIGHT-TALLY-20261203: a non-light loud act in progress stops a rest (lights in the sky do not).
+ if(S47NightTally::OneTallyOn()&&S47NightTally::Busy())
+ {
+  for(const S47NightTally::FEvent& TallyEv:S47NightTally::Events())
+  {
+   if(TallyEv.End<0.&&TallyEv.Sys!=S47LoudSlots::ESys::Light)return TEXT("Not now.");
+  }
+ }
  return FString();
 }
 void FS47FreeformDirector::EndForRest()
@@ -2216,7 +2228,7 @@ void FS47FreeformDirector::Step(double Dt)
   // The small things are spread over the dark, not spent in its first hours: a night should feel as if something is going on all through it.
   // A developer run's fixtures keep the fixed night they were written for: the same list, in the same order, spent as it comes.
   const bool bLiveNight=M->Freeform->RulesLive();
-  const bool bMinorDue=!bLiveNight||!bNight||S47SmallHints::PaceAllows(MinorBudget-MinorLeft,MinorBudget,FMath::Fmod(M->Freeform->Clock(),86400.)/3600.,FMath::FRand());
+  const bool bMinorDue=!bLiveNight||!bNight||S47SmallHints::PaceAllows(MinorBudget-MinorLeft,MinorBudget,FMath::Fmod(M->Freeform->Clock(),86400.)/3600.,Random.FRand());
   // A calm night (FS47NightRhythm::Quiet) has no bodies, no lights and nothing that leads anywhere, but it is not an empty
   // one: the small deniable things still come (Tom, 7 November: "more must happen"; krit9 night 5 had none at all).
   for(const auto& D:Catalog())if(D.Id!=TEXT("dusk_orb")&&D.Id!=TEXT("farm_lights")&&D.Id!=TEXT("town_lights")&&D.Id!=TEXT("observer")&&D.Id!=TEXT("feeder_presence")&&D.Id!=TEXT("array_presence")&&D.Family!=TEXT("threat")&&D.Family!=TEXT("major")&&(!D.bNight||!bNight||!M->Freeform->QuietNight(Day)||S47SmallHints::Is(D.Id))&&(bLiveNight||!S47SmallHints::Is(D.Id))&&Eligible(D.Id,false))
@@ -2551,6 +2563,8 @@ void FS47FreeformDirector::ObserveVisitor(const FVector& At,bool Heard)
 void FS47FreeformDirector::Finish(bool Evidence,const FString& Text)
 {
  if(Event.IsEmpty())return;
+ S47NightTally::End(S47LoudSlots::ESys::Light,Event,TEXT("finished"));
+ S47NightTally::End(S47LoudSlots::ESys::Hook,Event,TEXT("finished"));
  if(Event==TEXT("farm_lights"))S47FarmAnchors::EndMesaLight(); // ANCHOR-FARM-20261203: its gaze line, if the act ended before the lights went up
  if(Event==TEXT("dusk_orb"))S47SaroAnchors::EndDuskOrb(); // ANCHOR-SARO-20261203: the same for the station's anchors
  HideFeltFigure(); // FELT-EVENTS-20261204
@@ -2943,6 +2957,32 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
  {
   FBox Box(ForceInit);TArray<const UPrimitiveComponent*> Parts;FVector2D Centre(.5,.5);FBox2D Bounds(ForceInit);
   if(M->Freeform->TownSites->TowerPhotoBody(Box,Parts)&&BoxSight(Box,Parts,Centre,Bounds)>=.025)Landmark(TEXT("tower"),Centre);
+ }
+ // FELT-0212: an ordinary prop in frame (radiosonde/flare/trailer) resolves its source as explained without paying a strange claim
+ if(M->Freeform)
+ {
+  TArray<S47Ordinary::FPhotoSubject> Ords;S47Ordinary::PhotoSubjects(M,Ords);
+  for(const auto& Ord:Ords)
+  {
+   if(Ord.bLike||Ord.SourceId.IsEmpty())continue;
+   if(Ord.Box.IsValid&&S47Cryptid::PhotoHides(*Camera,M->Web->GetWorld(),S47Three::ToThree(Ord.Box.GetCenter())))continue;
+   FVector2D OrdCentre(.5,.5);FBox2D OrdBounds(ForceInit);
+   bool bOrdIn=Ord.Box.IsValid&&BoxSight(Ord.Box,Ord.Parts,OrdCentre,OrdBounds)>=.025;
+   for(int32 OrdI=0;!bOrdIn&&OrdI<Ord.Lights.Num();++OrdI)
+   {
+    const FVector OrdLamp=Ord.Lights[OrdI];const auto OrdP=Camera->Project(S47Three::ToThree(OrdLamp));
+    if(!OrdP.bFront||OrdP.U<.04||OrdP.U>.96||OrdP.V<.04||OrdP.V>.96||FVector::Dist(Camera->PhotoLoc,OrdLamp)>FS47FreeformSession::LightSeenM*100.)continue;
+    FHitResult OrdHit;FCollisionQueryParams OrdParams(SCENE_QUERY_STAT(FreeformPhotoSight),true);if(M->Player)OrdParams.AddIgnoredActor(M->Player);
+    if(M->Web->GetWorld()->LineTraceSingleByChannel(OrdHit,Camera->PhotoLoc,OrdLamp,ECC_Visibility,OrdParams)&&!Ord.Parts.Contains(OrdHit.Component.Get())&&FVector::Dist(OrdHit.ImpactPoint,OrdLamp)>40.)continue;
+    bOrdIn=true;OrdCentre=FVector2D(OrdP.U,OrdP.V);
+   }
+   if(bOrdIn)
+   {
+    const FString OrdKey=FString(TEXT("ordinary:"))+Ord.SourceId;
+    if(!Shot.Targets.ContainsByPredicate([&OrdKey](const TPair<FString,FVector2D>& T){return T.Key==OrdKey;}))Shot.Targets.Add({OrdKey,OrdCentre});
+    M->Freeform->SourceLink(Ord.SourceId,TEXT("photo"),Shot.Id,Shot.Clock);
+   }
+  }
  }
  // TOM-PHOTOCLAIM-20261117: the place of the land largest and legible in the frame, for PLACE on the photo desk (FS47Places::FramePlace).
  if(M->Freeform&&M->Freeform->Places)
@@ -3344,6 +3384,10 @@ bool FS47FreeformDirector::LiveSubject(S47PhotoLoop::FGradeIn& Out) const
  {
   TArray<FS47StrikeField::FPhotoSubject> Bolts;M->Freeform->StrikeField->PhotoSubjects(Bolts);
   for(const auto& P:Bolts)Boxed(P.Box,P.Parts);
+ }
+ {
+  TArray<S47Ordinary::FPhotoSubject> Ords;S47Ordinary::PhotoSubjects(M,Ords);
+  for(const auto& Ord:Ords)if(!Ord.bLike&&!Ord.SourceId.IsEmpty()&&Ord.Box.IsValid)Boxed(Ord.Box,Ord.Parts);
  }
  // the light over the land (its own clear line and its own size by distance, S47OrbPhoto)
  if(M->SkyVisitors&&S47OrbPhoto::On())
@@ -4084,6 +4128,28 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
  Ok=FS47OrbAscent::SelfTest(Lines)&&Ok; // ORB-ASCENT-20261124
  Ok=FS47ArrayOrbs::SelfTest(Lines)&&Ok; // SCEN-ARRAYORBS-20261121
  Ok=S47StrangeLight::SelfTest(Lines)&&Ok;
+ if(S47Hive::On()&&!S47NightTally::Busy())
+ {
+  const double WasTallyClock=S47NightTally::Now();
+  S47LoudSlots::FNight TempBook;TempBook.Begin(14,1,nullptr,false);
+  const S47LoudSlots::FNight WasLoud=S47LoudSlots::SwapForTest(TempBook);
+  S47LoudSlots::SetForTest(1);S47NightTally::SetForTest(1,-1);
+  S47NightTally::Tick(13*86400.+23.*3600.);
+  S47NightTally::Begin(S47LoudSlots::ESys::Light,14,TEXT("farm_lights"),false);
+  const bool bLightBusy=S47NightTally::Busy();
+  S47FarmAnchors::EndMesaLight();
+  const bool bLightEnded=!S47NightTally::Busy();
+  S47NightTally::Begin(S47LoudSlots::ESys::Trope,14,TEXT("pacer"),false);
+  const bool bTropeBusy=S47NightTally::Busy();
+  S47NightTally::End(S47LoudSlots::ESys::Trope,TEXT("pacer"),TEXT("finished"));
+  const bool bTropeEnded=!S47NightTally::Busy();
+  S47NightTally::Reset();
+  if(WasTallyClock>=0.)S47NightTally::Tick(WasTallyClock);
+  S47LoudSlots::SwapForTest(WasLoud);
+  S47NightTally::SetForTest(-1,-1);S47LoudSlots::SetForTest(-1);
+  Check(bLightBusy&&bLightEnded&&bTropeBusy&&bTropeEnded,TEXT("NIGHT-TALLY: Busy() reflects active acts and clears immediately on early End/EndMesaLight"));
+ }
+ Check(StrangeBase(TEXT("ordinary"))==0,TEXT("ORDINARY-PHOTO: ordinary sources resolve via SourceLink without StrangeBase claim"));
  return Ok;
 }
 

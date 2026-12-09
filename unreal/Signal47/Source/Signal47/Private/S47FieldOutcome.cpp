@@ -42,7 +42,14 @@ namespace S47FieldOutcomeLocal
  using namespace S47FieldOutcome;
 
  struct FRakePart{TWeakObjectPtr<UStaticMeshComponent> C;};
- struct FRake{FString Id;TArray<FRakePart> Parts;FVector At=FVector::ZeroVector;double LookFor=0;};
+ struct FRake{FString Id,Area;TArray<FRakePart> Parts;FVector At=FVector::ZeroVector;double LookFor=0;};
+ const TCHAR* RakeGroupFor(const FString& Area)
+ {
+  if(Area==TEXT("saro")||Area==TEXT("motel"))return TEXT("ext.group");
+  if(Area==TEXT("road")||Area==TEXT("diner"))return TEXT("world.legs.road.area.group");
+  return nullptr;
+ }
+ bool RakeAreaChanged(const FRake& R,const FString& Area){return R.Area!=Area;}
  struct FState
  {
   TWeakObjectPtr<US47Main> Main;const void* Session=nullptr;
@@ -200,6 +207,9 @@ namespace S47FieldOutcomeLocal
   auto* Plane=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Plane.Plane"));
   if(!W||!Plane)return;
   const FString Area=W->Area();
+  R.Area=Area;
+  const TCHAR* Group=RakeGroupFor(Area);
+  const int32 Root=Group?W->Handle(Group):-1;
   FRandomStream Rs{int32(Seed)};
   const double Yaw=Rs.FRandRange(0.f,360.f);
   const FVector2D Along(FMath::Sin(FMath::DegreesToRadians(Yaw)),FMath::Cos(FMath::DegreesToRadians(Yaw))),Across(Along.Y,-Along.X);
@@ -219,6 +229,7 @@ namespace S47FieldOutcomeLocal
    Comp->SetWorldLocationAndRotation(S47Three::ToUE(At+FVector(0,bLight?.014:.012,0)),FRotator(0,-Yaw,0));
    Comp->SetWorldScale3D(FVector(bLight?.05:.035,Len,1.));
    Comp->RegisterComponent();
+   if(Root>=0)W->AdoptNode(Comp,Root,Comp->GetName());
    FRakePart P;P.C=Comp;R.Parts.Add(P);
    if(I==Grooves)R.At=At;
   }
@@ -229,7 +240,9 @@ namespace S47FieldOutcomeLocal
   FState& S=St();
   const int32 Night=FS47FreeformSession::NightOf(F.Clock());
   double Px=0,Pz=0;FVector Pos;
-  const bool bWhere=PlayerRoad(M,Px,Pz,Pos);
+  const FString Area=IsValid(M->Web.Get())?M->Web->Area():FString();
+  const bool bWhere=RakeGroupFor(Area)!=nullptr&&PlayerRoad(M,Px,Pz,Pos);
+  for(int32 I=S.Rakes.Num()-1;I>=0;--I)if(!bWhere||RakeAreaChanged(S.Rakes[I],Area)){DropRake(S.Rakes[I]);S.Rakes.RemoveAt(I);}
   TSet<FString> Want;
   if(bWhere)for(const FS47FieldSources::FSource& Src:F.FieldSources.All())
   {
@@ -839,6 +852,18 @@ bool S47FieldOutcome::SelfTest(TArray<FString>& Lines)
   if(Cv)Cv->Set(Was,ECVF_SetByCode);
   Check(Cv&&bKept&&!Told.Save().IsValid()&&OldBack.Tells.Trust<0&&Loaded.Tells.Trust<0&&bOffNone,
    TEXT("s47.save.TellsOwed: town trust owed is kept over Continue; an older save, a told one and a new game keep nothing; 0 saves nothing"));
+ }
+ {
+  FRake R;R.Id=TEXT("src.n3.1");R.Area=TEXT("saro");
+  const bool bGroups=FString(RakeGroupFor(TEXT("saro")))==TEXT("ext.group")&&FString(RakeGroupFor(TEXT("motel")))==TEXT("ext.group")
+   &&FString(RakeGroupFor(TEXT("road")))==TEXT("world.legs.road.area.group")&&FString(RakeGroupFor(TEXT("diner")))==TEXT("world.legs.road.area.group")
+   &&RakeGroupFor(TEXT("station01"))==nullptr&&RakeGroupFor(TEXT("roswell"))==nullptr;
+  const bool bChange=!RakeAreaChanged(R,TEXT("saro"))&&RakeAreaChanged(R,TEXT("road"));
+  const FVector AtSaro=S47OpenLand::FromRoad(TEXT("saro"),60.,240.),AtRoad=S47OpenLand::FromRoad(TEXT("road"),60.,240.);
+  double RxS=0,RzS=0,RxR=0,RzR=0;
+  const bool bCoords=S47OpenLand::RoadOf(TEXT("saro"),AtSaro.X,AtSaro.Z,RxS,RzS)&&S47OpenLand::RoadOf(TEXT("road"),AtRoad.X,AtRoad.Z,RxR,RzR)
+   &&FMath::IsNearlyEqual(RxS,60.,1e-6)&&FMath::IsNearlyEqual(RzS,240.,1e-6)&&FMath::IsNearlyEqual(RxR,60.,1e-6)&&FMath::IsNearlyEqual(RzR,240.,1e-6);
+  Check(bGroups&&bChange&&bCoords,TEXT("FRake SARO/motel vs road group selection, area-change re-lay, and road-local round-trip"));
  }
  return bOk;
 }

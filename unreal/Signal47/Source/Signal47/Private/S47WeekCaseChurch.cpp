@@ -30,12 +30,18 @@
 #include "S47Sneak.h"
 #include "S47SpineBeats.h"
 #include "S47Taken.h"
+#include "S47Three.h"
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "CoreGlobals.h"
+#include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "UObject/GarbageCollection.h"
@@ -114,6 +120,112 @@ namespace S47WeekChurch
   for(int32 At=L.Find(W,ESearchCase::IgnoreCase);At!=INDEX_NONE;At=L.Find(W,ESearchCase::IgnoreCase,ESearchDir::FromStart,At+1))
    if((At==0||!FChar::IsAlpha(L[At-1]))&&(At+N>=L.Len()||!FChar::IsAlpha(L[At+N])))return true;
   return false;
+ }
+ // Back pew seated silhouette (pewS0 at x 2.23, z 2.25 in church metres), visible from the nave/entrance until approached or the beat ends.
+ constexpr double PewX=2.23,PewZ=2.25,PewVanishM=1.8,PewBeatSeconds=2.4;
+ constexpr float PewScale=0.74f;
+ bool PewFigureVisible(bool bOn,FS47WeekCase::EPhase Phase,bool bPewSaid,double PewAt,double Paced,double DistToPew)
+ {
+  if(!bOn||Phase!=FS47WeekCase::EPhase::Phase1)return false;
+  if(DistToPew>=0.&&DistToPew<PewVanishM)return false;
+  if(!bPewSaid)return true;
+  return PewAt>=0.&&(Paced-PewAt)<=PewBeatSeconds;
+ }
+ struct FPewFigure
+ {
+  TWeakObjectPtr<USceneComponent> Root;
+  TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts;
+  TWeakObjectPtr<AS47Web> BuiltOn;
+  bool bFailed=false;
+ };
+ TMap<const FS47WeekCaseChurch*,FPewFigure>& PewFigures(){static TMap<const FS47WeekCaseChurch*,FPewFigure> Map;return Map;}
+ void ClearPewFigure(const FS47WeekCaseChurch* Owner)
+ {
+  FPewFigure* Fig=PewFigures().Find(Owner);
+  if(!Fig)return;
+  if(!IsEngineExitRequested()&&!GExitPurge&&!IsGarbageCollecting())
+  {
+   for(const TWeakObjectPtr<UStaticMeshComponent>& P:Fig->Parts)if(UStaticMeshComponent* C=P.Get();IsValid(C))C->DestroyComponent();
+   if(USceneComponent* R=Fig->Root.Get();IsValid(R))R->DestroyComponent();
+  }
+  PewFigures().Remove(Owner);
+ }
+ bool BuildPewFigure(FPewFigure& Fig,AS47Web* Web)
+ {
+  if(Fig.Root.IsValid()&&Fig.BuiltOn.Get()==Web)return true;
+  if(Fig.bFailed||!Web||!Web->IsLoaded()||!Web->GetRootComponent())return false;
+  auto LoadSc02=[](const TCHAR* Name){return LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Signal47/HorrorSC02/%s.%s"),Name,Name),nullptr,LOAD_NoWarn|LOAD_Quiet);};
+  UStaticMesh* TorsoMesh=LoadSc02(TEXT("SM_SC02_PaleTorso"));
+  UStaticMesh* HeadMesh=LoadSc02(TEXT("SM_SC02_PaleHead"));
+  UStaticMesh* UpperArmMesh=LoadSc02(TEXT("SM_SC02_PaleUpperArm"));
+  UStaticMesh* LowerArmMesh=LoadSc02(TEXT("SM_SC02_PaleLowerArm"));
+  UStaticMesh* ThighMesh=LoadSc02(TEXT("SM_SC02_PaleThigh"));
+  UStaticMesh* ShinMesh=LoadSc02(TEXT("SM_SC02_PaleShin"));
+  UStaticMesh* SphereMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+  UStaticMesh* CylMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+  const bool bHumanParts=TorsoMesh&&HeadMesh&&UpperArmMesh&&LowerArmMesh&&ThighMesh&&ShinMesh;
+  if(!bHumanParts&&(!SphereMesh||!CylMesh)){Fig.bFailed=true;return false;}
+  USceneComponent* Root=NewObject<USceneComponent>(Web,MakeUniqueObjectName(Web,USceneComponent::StaticClass(),TEXT("S47ChurchPewFigureRoot")));
+  Root->SetMobility(EComponentMobility::Movable);
+  Root->SetupAttachment(Web->GetRootComponent());
+  Root->RegisterComponent();
+  UMaterialInterface* BaseMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+  UMaterialInstanceDynamic* DarkMat=BaseMat?UMaterialInstanceDynamic::Create(BaseMat,Root):nullptr;
+  if(DarkMat){DarkMat->SetVectorParameterValue(TEXT("Color"),FLinearColor(0.015f,0.015f,0.02f));DarkMat->SetScalarParameterValue(TEXT("Roughness"),0.95f);}
+  auto AddPart=[&](const TCHAR* Tag,UStaticMesh* Mesh,USceneComponent* Parent,const FVector& At,const FRotator& Rot,const FVector& Scale)
+  {
+   UStaticMeshComponent* C=NewObject<UStaticMeshComponent>(Web,MakeUniqueObjectName(Web,UStaticMeshComponent::StaticClass(),Tag));
+   C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(Parent);C->SetStaticMesh(Mesh);
+   C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetGenerateOverlapEvents(false);
+   C->SetCastShadow(true);C->SetReceivesDecals(false);
+   if(DarkMat)C->SetMaterial(0,DarkMat);
+   C->SetRelativeLocation(At);C->SetRelativeRotation(Rot);C->SetRelativeScale3D(Scale);
+   C->RegisterComponent();
+   Fig.Parts.Add(C);
+   return C;
+  };
+  if(bHumanParts)
+  {
+   const FVector One(1,1,1),Mirror(1,-1,1);
+   UStaticMeshComponent* Torso=AddPart(TEXT("S47PewTorso"),TorsoMesh,Root,FVector(0,0,58),FRotator(-8,0,0),One);
+   AddPart(TEXT("S47PewHead"),HeadMesh,Torso,FVector(7.2,0,68),FRotator(12,-10,0),One);
+   UStaticMeshComponent* ArmL=AddPart(TEXT("S47PewArmL"),UpperArmMesh,Torso,FVector(4.6,-21,58),FRotator(24,0,0),One);
+   AddPart(TEXT("S47PewForeL"),LowerArmMesh,ArmL,FVector(0,0,-36),FRotator(52,0,0),One);
+   UStaticMeshComponent* ArmR=AddPart(TEXT("S47PewArmR"),UpperArmMesh,Torso,FVector(4.6,21,58),FRotator(24,0,0),Mirror);
+   AddPart(TEXT("S47PewForeR"),LowerArmMesh,ArmR,FVector(0,0,-36),FRotator(52,0,0),One);
+   UStaticMeshComponent* ThighL=AddPart(TEXT("S47PewThighL"),ThighMesh,Root,FVector(0,-10,58),FRotator(86,0,0),One);
+   AddPart(TEXT("S47PewShinL"),ShinMesh,ThighL,FVector(0,0,-49),FRotator(-86,0,0),One);
+   UStaticMeshComponent* ThighR=AddPart(TEXT("S47PewThighR"),ThighMesh,Root,FVector(0,10,58),FRotator(86,0,0),Mirror);
+   AddPart(TEXT("S47PewShinR"),ShinMesh,ThighR,FVector(0,0,-49),FRotator(-86,0,0),One);
+  }
+  else
+  {
+   AddPart(TEXT("S47PewTorso"),CylMesh,Root,FVector(0,0,86),FRotator(-8,0,0),FVector(0.28,0.34,0.58));
+   AddPart(TEXT("S47PewHead"),SphereMesh,Root,FVector(6,0,126),FRotator::ZeroRotator,FVector(0.22,0.20,0.25));
+   AddPart(TEXT("S47PewLap"),CylMesh,Root,FVector(18,0,58),FRotator(86,0,0),FVector(0.24,0.28,0.40));
+  }
+  Fig.Root=Root;Fig.BuiltOn=Web;
+  Root->SetVisibility(false,true);
+  return true;
+ }
+ void UpdatePewFigure(const FS47WeekCaseChurch* Owner,US47Main* Main,const FVector& SeatThree,bool bShow)
+ {
+  if(!bShow)
+  {
+   if(FPewFigure* Existing=PewFigures().Find(Owner);Existing&&Existing->Root.IsValid())Existing->Root->SetVisibility(false,true);
+   return;
+  }
+  if(!Main||!Main->Web||!Main->Web->IsLoaded())return;
+  FPewFigure& Fig=PewFigures().FindOrAdd(Owner);
+  if(Fig.BuiltOn.IsValid()&&Fig.BuiltOn.Get()!=Main->Web.Get()){ClearPewFigure(Owner);FPewFigure& Fresh=PewFigures().FindOrAdd(Owner);if(!BuildPewFigure(Fresh,Main->Web.Get()))return;}
+  else if(!Fig.Root.IsValid()&&!BuildPewFigure(Fig,Main->Web.Get()))return;
+  FPewFigure* Active=PewFigures().Find(Owner);
+  if(Active&&Active->Root.IsValid())
+  {
+   Active->Root->SetWorldLocationAndRotation(S47Three::ToUE(SeatThree),FRotator(0,0,0));
+   Active->Root->SetWorldScale3D(FVector(PewScale));
+   Active->Root->SetVisibility(true,true);
+  }
  }
 }
 
@@ -426,7 +538,7 @@ FS47WeekCase::FIn FS47WeekCaseChurch::ReadIn(double Dt,const FS47WeekCase::FPlan
 
 void FS47WeekCaseChurch::Step(double Dt)
 {
- if(!S47ChurchCase::On())return;
+ if(!S47ChurchCase::On()){S47WeekChurch::ClearPewFigure(this);return;}
  if(!M||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active())return;
  auto* F=M->Freeform.Get();
  Paced+=Dt;
@@ -589,6 +701,11 @@ void FS47WeekCaseChurch::StepGround(double Dt)
   Src.Severity=S.Phase==EPhase::Phase1?.22:S.Phase==EPhase::Phase2?.55:.85;
   M->Omen->Post(Src,1.);bOmen=true;
  }
+ double LocalX=0,LocalZ=0;
+ const bool bHaveLocal=PlayerLocal(LocalX,LocalZ);
+ const double DistPew=bHaveLocal?FVector2D::Distance(FVector2D(LocalX,LocalZ),FVector2D(S47WeekChurch::PewX,S47WeekChurch::PewZ)):-1.;
+ if(S.Phase!=EPhase::Phase1)S47WeekChurch::UpdatePewFigure(this,M,ChurchAt(S47WeekChurch::PewX,0.,S47WeekChurch::PewZ),false);
+ else if(Dt<=0||!M->Audio)S47WeekChurch::UpdatePewFigure(this,M,ChurchAt(S47WeekChurch::PewX,0.,S47WeekChurch::PewZ),S47WeekChurch::PewFigureVisible(S47ChurchCase::On(),S.Phase,bPewSaid,PewAt,Paced,DistPew));
  if(Dt<=0||!M->Audio)return;
  const int32 Var=int32(Paced*3.)%4;
  // Phase one: the bell's three strokes on arrival, then one now and then; inside with the lamp on, the back pew.
@@ -600,15 +717,15 @@ void FS47WeekCaseChurch::StepGround(double Dt)
    Toll(Var);
    if(BellLeft>0){--BellLeft;BellIn=BellLeft==1?4.3:2.8;}else BellIn=35.+25.*FMath::Frac(Paced*.43);
   }
-  double PX=0,PZ=0;
   const bool bLamp=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->Intensity()>0;
-  if(!bPewSaid&&bLamp&&PlayerLocal(PX,PZ)&&S47ChurchCase::Inside(PX,PZ)&&M->UI)
+  if(!bPewSaid&&bLamp&&bHaveLocal&&S47ChurchCase::Inside(LocalX,LocalZ)&&M->UI)
   {
    bPewSaid=true;PewAt=Paced;
    M->UI->Thought(S47ChurchCase::ThoughtPew(),2.5f);
    S47ShedSound::Play(M,S47ShedSound::EKind::Heavy,ChurchAt(2.2,1.,2.3),.5f,1.f,Var,0.f);
   }
-  if(PewAt>=0&&Paced-PewAt>2.4&&M->UI){PewAt=-1;M->UI->Thought(S47ChurchCase::ThoughtPewGone(),4.f);}
+  if(PewAt>=0&&(Paced-PewAt>S47WeekChurch::PewBeatSeconds||(bHaveLocal&&DistPew<S47WeekChurch::PewVanishM))&&M->UI){PewAt=-1;M->UI->Thought(S47ChurchCase::ThoughtPewGone(),4.f);}
+  S47WeekChurch::UpdatePewFigure(this,M,ChurchAt(S47WeekChurch::PewX,0.,S47WeekChurch::PewZ),S47WeekChurch::PewFigureVisible(S47ChurchCase::On(),S.Phase,bPewSaid,PewAt,Paced,DistPew));
  }
  KnockIn-=Dt;BreathIn-=Dt;
  // Phase two: knocking at the sacristy's back door from outside, then blows.
@@ -698,6 +815,7 @@ void FS47WeekCaseChurch::Clean(const TCHAR* Why)
  if(bScriptsHeld){bScriptsHeld=false;FS47ScriptPlayer::Hold(TEXT("week_case_church"),false);}
  if(bRhythmBegan&&bWorld&&M->Rhythm)M->Rhythm->Ended(TEXT("week_case"),true);
  bRhythmBegan=false;bOnGround=false;SeenFor=-1;
+ S47WeekChurch::ClearPewFigure(this);
  if(bWorld&&FCString::Strcmp(Why,TEXT("stop"))!=0)UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: cleaned up (%s)"),Why);
 }
 
@@ -1109,6 +1227,19 @@ bool FS47WeekCaseChurch::SelfTest(TArray<FString>& Lines)
   C.S.Phase=EPhase::Night;const bool bNightHeld=!S47ChurchCase::On()||(!C.HoldsGround()&&C.HoldsPlace());
   C.S.Phase=EPhase::Done;const bool bDone=!C.HoldsGround()&&!C.HoldsPlace();
   Check(bGround&&bNightHeld&&bDone&&!Holds(nullptr)&&!HoldsPlace(nullptr)&&!NightHolds(nullptr),TEXT("on the ground it holds the ground, from the call the place, and both let go when done"));
+  {
+   using namespace S47WeekChurch;
+   Check(PewFigureVisible(true,EPhase::Phase1,false,-1.,0.,8.)
+    &&PewFigureVisible(true,EPhase::Phase1,true,10.,11.5,4.)
+    &&!PewFigureVisible(true,EPhase::Phase1,true,10.,11.5,1.2)
+    &&!PewFigureVisible(true,EPhase::Phase1,false,-1.,0.,1.2)
+    &&!PewFigureVisible(true,EPhase::Phase1,true,10.,13.0,4.)
+    &&!PewFigureVisible(true,EPhase::Phase1,true,-1.,13.0,4.)
+    &&!PewFigureVisible(true,EPhase::Phase2,false,-1.,0.,8.)
+    &&!PewFigureVisible(false,EPhase::Phase1,false,-1.,0.,8.),
+    TEXT("back pew silhouette shows in phase 1 before/during the beat and clears when approached, dismissed, escalated, or switched off"));
+   C.Clean(TEXT("stop"));
+  }
  }
  // The words: clean by the happenings' list, the script lint, no Story's number or clock, no names; the hook says where and when, never what.
  {

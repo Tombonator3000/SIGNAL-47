@@ -11,6 +11,7 @@
 #include "S47Main.h"
 #include "S47MotelNight.h"
 #include "S47Night.h"
+#include "S47NightTally.h"
 #include "S47Office.h"
 #include "S47Rhythm.h"
 #include "S47ScriptPlayer.h"
@@ -116,8 +117,14 @@ FString S47SaroSave::Danger(const US47Main* M)
 		const FS47RhythmEvent* E = Now.Busy.IsNone() ? nullptr : M->Rhythm->Data().Find(Now.Busy);
 		if (E && E->Level >= ES47RhythmLevel::Presence) return Now.Busy.ToString() + TEXT(" under way");
 	}
-	// TODO(NIGHT-TALLY-20261203): S47NightTally::Busy() (s47.night.OneTally) says a loud act is in progress; not read here yet, since
-	// this rule deliberately lets a light in the sky be filed through and the tally counts lights too. Decide with the save's owner.
+	// NIGHT-TALLY-20261203: a non-light loud act in progress holds saving (lights in the sky may still be filed through).
+	if (S47NightTally::OneTallyOn() && S47NightTally::Busy())
+	{
+		for (const S47NightTally::FEvent& TallyEv : S47NightTally::Events())
+		{
+			if (TallyEv.End < 0. && TallyEv.Sys != S47LoudSlots::ESys::Light) return TEXT("a loud act under way");
+		}
+	}
 	return FString();
 }
 
