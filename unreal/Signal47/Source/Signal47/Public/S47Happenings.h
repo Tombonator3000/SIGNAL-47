@@ -1394,7 +1394,7 @@ private:
  // The engine's idle is its own loop here (its place follows the cab as it backs, IdleMoveIn; tried once per showing, not every frame).
  // DriveOutNearFor: seconds the player has been within Rig2StartM while it waits (the fallback); DriveOutSightAsks: the sight asked.
  double DriveOutSightIn=0,DriveOutMooIn=0,DriveOutKickIn=0,DriveOutNearFor=0,DriveOutIdleMoveIn=0;int32 DriveOutSightAsks=0;
- bool bDriveOutIdle=false,bDriveOutIdleTried=false,bDriveOutNoRig2=false,bDriveOutNoDriver=false,bDriveOutNew=false;
+ bool bDriveOutIdle=false,bDriveOutIdleTried=false,bDriveOutNoRig2=false,bDriveOutNoDriver=false,bDriveOutNew=false,bDriveOutDev=false;
  TSharedPtr<class FS47BufferSourceNode> DriveOutIdleSrc;TSharedPtr<class FS47GainNode> DriveOutIdleGain;TSharedPtr<class FS47PannerNode> DriveOutIdlePan;
  void HideDriveOutSet(bool bNew);
  void StopDriveOutIdle(double Fade);
