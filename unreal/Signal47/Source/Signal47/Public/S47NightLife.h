@@ -152,7 +152,8 @@ private:
 	// NIAGARA-PASS-20261116: the flashlight's dust as NS_S47_BeamDust (it hangs in the world and the beam sweeps through it; the
 	// mote box above is hidden while this is there), the truck's exhaust and the dust it raises on dirt as NS_S47_Smoke. Each is
 	// made behind the loading screen with the swarms; absent assets leave the motes as they were and no smoke.
-	TWeakObjectPtr<UNiagaraComponent> BeamFx, ExhaustFx, GravelFx;
+	TWeakObjectPtr<UNiagaraComponent> BeamFx, ExhaustFx, GravelFx, DriftFx;
+	bool bExhaustCar = false;
 	void PassBuild(AS47Web* W);
 	// WEATHER-20261108: the blowing sand round the eye (lit by the day; at night only a little, the lamp's and the headlights' own
 	// dust thicken with it instead) and a shower's few drops (S47Weather::Live)

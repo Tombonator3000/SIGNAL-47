@@ -313,6 +313,7 @@ struct FS47FreeformDirector::FEffects
  TArray<TWeakObjectPtr<UPointLightComponent>> Lights;
  // The fragment has one for each ground it can lie on: SARO's, and the road's for the rest of the land (Tom, 8 November).
  FS47Obj Sample,SampleRoad,Car;
+ bool bTraceGroundPivot=false;
  TWeakObjectPtr<UStaticMeshComponent> Orb;
  // The mesh stays as the physical record for sight and photographs; these are what is seen.
  TWeakObjectPtr<UNiagaraComponent> OrbFx[FS47DuskOrb::Count];
@@ -442,9 +443,15 @@ struct FS47FreeformDirector::FEffects
    It.Use=[Owner,Guard,Key=FString(Id)]{if(Guard.IsValid())Owner->Use(Key);};
    M->Inter->Add(It);
   };
-  Register(Mesh(TEXT("FreeformTrace"),TEXT("/Engine/BasicShapes/Cylinder.Cylinder"),FVector(12,.025,-12),FVector(.34,.035,.34),0x9f9c7b),TEXT("FreeformTrace"),TEXT("ff:event-sample"),Sample);
+  const TCHAR* const TraceRockPath=TEXT("/Game/Licensed/Fab20261116/Meshes/SM_Fab1116_PileRock.SM_Fab1116_PileRock");
+  const bool bHaveTraceRock=FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(TraceRockPath)));
+  bTraceGroundPivot=bHaveTraceRock;
+  const TCHAR* const TraceMeshPath=bHaveTraceRock?TraceRockPath:TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
+  const FVector TraceAt=bHaveTraceRock?FVector(12,0.0,-12):FVector(12,.025,-12);
+  const FVector TraceScale=bHaveTraceRock?FVector(.14,.40,.22):FVector(.34,.035,.34);
+  Register(Mesh(TEXT("FreeformTrace"),TraceMeshPath,TraceAt,TraceScale,0x9f9c7b,bHaveTraceRock),TEXT("FreeformTrace"),TEXT("ff:event-sample"),Sample);
   // The same fragment on the road's ground, for marked ground anywhere else on the land. One interactable: its ray finds whichever is shown.
-  if(auto* RoadTrace=Mesh(TEXT("FreeformTraceRoad"),TEXT("/Engine/BasicShapes/Cylinder.Cylinder"),FVector(12,.025,-12),FVector(.34,.035,.34),0x9f9c7b))
+  if(auto* RoadTrace=Mesh(TEXT("FreeformTraceRoad"),TraceMeshPath,TraceAt,TraceScale,0x9f9c7b,bHaveTraceRock))
   {
    const int32 RoadRoot=M->Web->Handle(TEXT("world.legs.road.area.group"));
    if(RoadRoot>=0)
@@ -499,7 +506,7 @@ struct FS47FreeformDirector::FEffects
   if(!CanTouchWorld())return;
   FVector Foot=At;FHitResult Hit;FCollisionQueryParams Query(SCENE_QUERY_STAT(FreeformTraceGround),true);if(M->Player)Query.AddIgnoredActor(M->Player);
   if(M->Web->GetWorld()->LineTraceSingleByChannel(Hit,S47Three::ToUE(At+FVector(0,20,0)),S47Three::ToUE(At-FVector(0,20,0)),ECC_Visibility,Query))Foot.Y=S47Three::ToThree(Hit.ImpactPoint).Y;
-  for(const FS47Obj O:{Sample,SampleRoad})if(O.W==M->Web.Get()&&O)if(const auto* N=M->Web->Node(O.I))if(auto* C=Cast<UStaticMeshComponent>(N->Comp.Get()))C->SetWorldLocation(S47Three::ToUE(Foot+FVector(0,.025,0)));
+  for(const FS47Obj O:{Sample,SampleRoad})if(O.W==M->Web.Get()&&O)if(const auto* N=M->Web->Node(O.I))if(auto* C=Cast<UStaticMeshComponent>(N->Comp.Get()))C->SetWorldLocation(S47Three::ToUE(Foot+FVector(0,bTraceGroundPivot?0.0:.025,0)));
  }
  void Physical(FS47Obj O,bool bVisible)
  {

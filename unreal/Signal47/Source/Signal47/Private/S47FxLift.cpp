@@ -90,7 +90,8 @@ S47FxLift::FGlow S47FxLift::SkyGlow(double CoreSizeCm, double Lum, double DistM,
 	G.SizeCm = FMath::Clamp(CoreSizeCm * SizeK, 20.0, 2e6);
 	// the sprite's core is drawn at about four times the light's level (DressLight's Power); the glow's brightness one at full show, as
 	// the strange lights' (CoreGlow): a quarter of the core's brightest channel
-	G.Brightness = FMath::Clamp(Lum * 6.0 * Gain, 0.0, .7); // (FX-LIFT-R2: round 1's .25 gave .008 to .02 for a core of .02 to .05: nothing showed; the drone lights' glow is .45 to .7)
+	// ACES + BM_SOG Bloom (BloomThreshold ~1.14): clamp sky-glow brightness to 0.55 so NS_S47_Glow (~22x core) avoids harsh whiteout halos while keeping >0.5.
+	G.Brightness = FMath::Clamp(Lum * 4.5 * Gain, 0.0, .55);
 	G.Rays = bLowFx ? 2 : 3;
 	G.Motes = 6.0 * (1.0 - SFL::Smooth(MotesM * .6, MotesM, DistM)) * FMath::Min(1.0, G.Brightness);
 	G.Glint = 0;

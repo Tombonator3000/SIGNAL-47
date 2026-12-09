@@ -250,12 +250,14 @@ void FS47UfoPresentation::Show(const FFrame& Input)
 			const double Drift = 1. + Damp * (Swell - 1.);
 			LampK = FS47SkyGlint::SizeScale * Drift; HaloK = FS47SkyGlint::SizeScale * 1.25 * Drift;
 		}
+		const bool bLiftFx = S47FxLift::UfoLiftOn();
 		V.Lamps[I]->SetWorldLocation(At); V.Lamps[I]->SetWorldScale3D(FVector(F.Width * .035 * LampK)); V.Lamps[I]->SetVisibility(true);
 		V.LampMids[I]->SetVectorParameterValue(TEXT("Color"), Color);
-		V.LampMids[I]->SetScalarParameterValue(TEXT("EmissivePower"), float(F.Opacity * Pulse * (7 + 7 * F.NearWhite)));
+		V.LampMids[I]->SetScalarParameterValue(TEXT("EmissivePower"), float(F.Opacity * Pulse * (3.5 + 3.5 * F.NearWhite)));
 		V.Billboard(V.Halos[I].Get(), At, F.Width * (.19 + .09 * F.NearWhite) * HaloK, EyeUE);
+		if (bLiftFx) V.Halos[I]->SetVisibility(false);
 		V.HaloMids[I]->SetVectorParameterValue(TEXT("Color"), Color);
-		V.HaloMids[I]->SetScalarParameterValue(TEXT("Brightness"), float(F.Opacity * Pulse * (.65 + F.NearWhite)));
+		V.HaloMids[I]->SetScalarParameterValue(TEXT("Brightness"), float(F.Opacity * Pulse * (.35 + .55 * F.NearWhite)));
 	}
 	// HIVE-MARK3-20261203 (s47.hive.MarkRest): the fourth lamp, off the ring's step (too near the middle, on past the third or before the
 	// first, or under the middle) and lit only on the motif's early beat; the three stand equal
@@ -279,19 +281,20 @@ void FS47UfoPresentation::Show(const FFrame& Input)
 			const double Size4 = FS47SkyGlint::Plain() ? 1. : FS47SkyGlint::SizeScale;
 			V.Lamp4->SetWorldLocation(At4); V.Lamp4->SetWorldScale3D(FVector(F.Width * .035 * Size4)); V.Lamp4->SetVisibility(true);
 			V.Lamp4Mid->SetVectorParameterValue(TEXT("Color"), Color4);
-			V.Lamp4Mid->SetScalarParameterValue(TEXT("EmissivePower"), float(F.Opacity * Pulse4 * (7 + 7 * F.NearWhite)));
+			V.Lamp4Mid->SetScalarParameterValue(TEXT("EmissivePower"), float(F.Opacity * Pulse4 * (3.5 + 3.5 * F.NearWhite)));
 			V.Billboard(V.Halo4.Get(), At4, F.Width * (.19 + .09 * F.NearWhite) * Size4 * 1.25, EyeUE);
+			if (S47FxLift::UfoLiftOn()) V.Halo4->SetVisibility(false);
 			V.Halo4Mid->SetVectorParameterValue(TEXT("Color"), Color4);
-			V.Halo4Mid->SetScalarParameterValue(TEXT("Brightness"), float(F.Opacity * Pulse4 * (.65 + F.NearWhite)));
+			V.Halo4Mid->SetScalarParameterValue(TEXT("Brightness"), float(F.Opacity * Pulse4 * (.35 + .55 * F.NearWhite)));
 		}
 		else { V.Lamp4->SetVisibility(false); V.Halo4->SetVisibility(false); }
 	}
 	const FVector CoreAt = PositionUE - FVector(0, 0, (Drop + .08) * 100);
 	const double CoreK = F.Opacity * FMath::Max(F.Beam, F.NearWhite);
 	V.Core->SetWorldLocation(CoreAt); V.Core->SetWorldScale3D(FVector(F.Width * .075, F.Width * .075, .08));
-	V.Core->SetVisibility(CoreK > .001); V.CoreMid->SetScalarParameterValue(TEXT("EmissivePower"), float(CoreK * 16));
+	V.Core->SetVisibility(CoreK > .001); V.CoreMid->SetScalarParameterValue(TEXT("EmissivePower"), float(CoreK * 6.5));
 	V.Billboard(V.CoreHalo.Get(), CoreAt, F.Width * .6, EyeUE);
-	V.CoreHalo->SetVisibility(CoreK > .001); V.CoreHaloMid->SetScalarParameterValue(TEXT("Brightness"), float(CoreK * 1.6));
+	V.CoreHalo->SetVisibility(CoreK > .001 && !S47FxLift::UfoLiftOn()); V.CoreHaloMid->SetScalarParameterValue(TEXT("Brightness"), float(CoreK * .85));
 
 	// The ground is lit by an actual shadowed source. The inverse-square compensation
 	// holds the requested patch readable at different altitudes, with a finite ceiling.

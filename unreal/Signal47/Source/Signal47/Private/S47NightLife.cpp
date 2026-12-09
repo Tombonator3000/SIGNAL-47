@@ -13,6 +13,7 @@
 #include "S47Drive.h"
 #include "S47Flashlight.h"
 #include "S47Flow.h"
+#include "S47Fx.h"
 #include "S47Geo.h"
 #include "S47Glow.h"
 #include "S47Legs.h"
@@ -959,12 +960,28 @@ void FS47NightLife::PassBuild(AS47Web* W)
 	if (!W) return;
 	USceneComponent* Root = W->GetRootComponent();
 	BeamFx = S47FxPass::Make(W, Root, S47FxPass::BeamDust, TEXT("S47NightBeamDust"));
-	ExhaustFx = S47FxPass::Make(W, Root, S47FxPass::Smoke, TEXT("S47TruckExhaust"));
+	bExhaustCar = false;
+	if (UNiagaraComponent* CarFx = S47Fx::Make(W, Root, TEXT("/Game/Signal47/FX/NS_S47_CarExhaust.NS_S47_CarExhaust"), TEXT("S47TruckExhaust")))
+	{
+		ExhaustFx = CarFx;
+		bExhaustCar = true;
+	}
+	else
+	{
+		ExhaustFx = S47FxPass::Make(W, Root, S47FxPass::Smoke, TEXT("S47TruckExhaust"));
+	}
 	GravelFx = S47FxPass::Make(W, Root, S47FxPass::Smoke, TEXT("S47TruckGravelDust"));
+	if (UNiagaraComponent* Drift = S47Fx::Make(W, Root, TEXT("/Game/Signal47/FX/NS_S47_DesertDrift.NS_S47_DesertDrift"), TEXT("S47FreeformDesertDrift")))
+	{
+		Drift->SetVariableVec3(TEXT("User.Extent"), FVector(1200.f, 1200.f, 140.f));
+		Drift->SetVariableLinearColor(TEXT("User.Color"), FLinearColor(0.84f, 0.72f, 0.56f, 0.14f));
+		DriftFx = Drift;
+	}
 }
 
 void FS47NightLife::Beams(double Dt, const FS47Cam& Cam, bool bOn, bool bLow, bool bOut)
 {
+	if (!M) return;
 	// the flashlight's: a box round the near part of its beam, where the dust shows
 	USpotLightComponent* L = M->Night && M->Night->Flashlight.IsValid() ? M->Night->Flashlight->Light() : nullptr;
 	const double Full = 40 * 1.6;   // (L.userData.full: 40 FLASH_GAIN with the cookie)
@@ -1042,12 +1059,50 @@ void FS47NightLife::Beams(double Dt, const FS47Cam& Cam, bool bOn, bool bLow, bo
 		{
 			const FQuat Gq = Tk->Group.WorldQuaternion();
 			C->SetWorldLocation(S47Three::ToUE(Tk->Group.LocalToWorld(FVector(0.6, 0.32, 2.55))));
-			S47FxPass::FSmoke S = S47FxPass::Exhaust(Sp, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M));
-			S.Velocity = S47Three::DirToUE(Gq.RotateVector(FVector(0, -0.2, 1)).GetSafeNormal()) * 60;
-			S47FxPass::Apply(C, S47FxPass::SmokeFrame(S));
+			if (bExhaustCar)
+			{
+				const FVector BackUE = S47Three::DirToUE(Gq.RotateVector(FVector(0, -0.2, 1)).GetSafeNormal());
+				C->SetVariableFloat(TEXT("User.Rate"), bLow ? 5.f : (Sp > 1.0 ? 11.f : 7.f));
+				C->SetVariableVec3(TEXT("User.Velocity"), BackUE * 95.0 + FVector(0.0, 0.0, 16.0));
+				C->SetVariableLinearColor(TEXT("User.Color"), FLinearColor(0.78f, 0.80f, 0.84f, 0.19f));
+			}
+			else
+			{
+				S47FxPass::FSmoke S = S47FxPass::Exhaust(Sp, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M));
+				S.Velocity = S47Three::DirToUE(Gq.RotateVector(FVector(0, -0.2, 1)).GetSafeNormal()) * 60;
+				S47FxPass::Apply(C, S47FxPass::SmokeFrame(S));
+			}
 			if (!C->IsActive()) C->Activate(true);
 		}
-		else if (C->IsActive()) { S47FxPass::Apply(C, S47FxPass::SmokeFrame(S47FxPass::FSmoke{ 0.f })); C->Deactivate(); }
+		else if (C->IsActive())
+		{
+			if (bExhaustCar) C->SetVariableFloat(TEXT("User.Rate"), 0.f);
+			else S47FxPass::Apply(C, S47FxPass::SmokeFrame(S47FxPass::FSmoke{ 0.f }));
+			C->DeactivateImmediate();
+		}
+	}
+	if (UNiagaraComponent* C = DriftFx.Get())
+	{
+		const bool bFieldOut = bOn && bOut && M->World != nullptr && M->World->Area != TEXT("diner") && M->World->Area != TEXT("saro");
+		if (bFieldOut)
+		{
+			const S47Weather::FLive& Wx = S47Weather::Live();
+			const double Wind = Wx.bOn ? FMath::Max(0.25, Wx.Wind) : 0.25;
+			const S47FxPass::ETier Tier = bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M);
+			const double TierScale = Tier == S47FxPass::ETier::Low ? 0.35 : Tier == S47FxPass::ETier::Medium ? 0.65 : 0.90;
+			const FVector WindDir = Wx.bOn && (FMath::Abs(Wx.DirX) + FMath::Abs(Wx.DirZ) > 0.01)
+				? S47Three::DirToUE(FVector(Wx.DirX, 0.0, Wx.DirZ)).GetSafeNormal()
+				: FVector(0.45, 0.89, 0.0);
+			C->SetWorldLocation(S47Three::ToUE(Cam.Pos + FVector(0, -0.4, 0)));
+			C->SetVariableFloat(TEXT("User.Rate"), float((10.0 + 20.0 * Wind) * TierScale));
+			C->SetVariableVec3(TEXT("User.Wind"), WindDir * (75.0 + 125.0 * Wind) + FVector(0.0, 0.0, 5.0));
+			if (!C->IsActive()) C->Activate(true);
+		}
+		else if (C->IsActive())
+		{
+			C->SetVariableFloat(TEXT("User.Rate"), 0.f);
+			C->DeactivateImmediate();
+		}
 	}
 	if (UNiagaraComponent* C = GravelFx.Get())
 	{
