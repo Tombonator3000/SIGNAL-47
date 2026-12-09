@@ -55,7 +55,6 @@ ASSETS_FLORA = [
     '/Game/DesertPlants/SM_DP_Creosote_B',
     '/Game/DesertPlants/SM_DP_Mesquite_A',
     '/Game/DesertPlants/SM_DP_Cholla_A',
-    '/Game/Northwood/EpicContent/Megascans/Meshes/S_Dead_Shrubs_vdknafgha_Var5_lod0',
     '/Game/CalicheStreet/NatureVegetation/SM_CN_Sage_A',
     '/Game/CalicheStreet/NatureVegetation/SM_CN_Sage_B',
     '/Game/CalicheStreet/NatureVegetation/SM_CN_Grass_A',
