@@ -2,6 +2,7 @@
 #include "S47SaroOverlays.h"
 #include "S47SaroInside.h"
 #include "S47SaroLight.h"
+#include "S47SaroV2.h"
 
 #include "S47Main.h"
 #include "S47Sky.h"
@@ -77,6 +78,7 @@ void FS47SaroRooms::Update(US47Main* Main, double Dt)
  for (auto It = Rooms.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
  if (!Main) return;
  S47SaroOverlays::Update(Main->Web.Get());
+ S47SaroV2::Update(Main, Dt);
  TSharedPtr<FS47SaroRooms>& Room = Rooms.FindOrAdd(TWeakObjectPtr<US47Main>(Main));
  if (!Room) Room = MakeShared<FS47SaroRooms>(Main);
  Room->Step(Dt);
