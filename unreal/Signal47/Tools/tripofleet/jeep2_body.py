@@ -347,11 +347,11 @@ def build_body():
         tube(b, [c - n * .026, (side * .86, .24, 1.56), (side * .79, .30, 1.50)], .009, 8, 'Steel')
         box(b, (side * .775, .34, 1.50), (.03, .07, .06), 'Steel', .004)                       # screen hinge
         lathe(b, [(.012, 0), (.012, .012), (.030, .014), (.030, .028), (.024, .034), (0, .034)], (side * .79, .34, 1.50), (side, 0, 0), 10, 'Plastic', wear=.6)   # its hand knob
-        # boxed sill with ribbed step plate tucked flush inside SIDE_X and inside the door cutout
-        box(b, (side * (SIDE_X - .055), -.39, .70), (.050, .92, .20), 'Cream', .008, 2)
-        box(b, (side * (SIDE_X - .036), -.39, .8085), (.066, .90, .005), 'Steel', .0015, wear=.9)
-        for i in range(22): box(b, (side * (SIDE_X - .036), -.81 + i * .040, .8125), (.044, .012, .004), 'Steel', 0, rot=Euler((0, 0, side * math.radians(32))), wear=1.)
-        for y in (-.815, -.39, .035): rivet(b, (side * (SIDE_X - .036), y, .811), (0, 0, 1), .005, 'Steel')
+        # boxed sill with ribbed step plate tucked well inside the flat sill floor (x <= 0.811) and clear of the rising rear door curve
+        box(b, (side * (SIDE_X - .055), -.36, .7095), (.050, .78, .20), 'Cream', .008, 2)
+        box(b, (side * (SIDE_X - .045), -.36, .812), (.062, .76, .005), 'Steel', .0015, wear=.9)
+        for i in range(19): box(b, (side * (SIDE_X - .045), -.72 + i * .040, .816), (.042, .012, .004), 'Steel', 0, rot=Euler((0, 0, side * math.radians(32))), wear=1.)
+        for y in (-.72, -.36, .00): rivet(b, (side * (SIDE_X - .045), y, .8145), (0, 0, 1), .0048, 'Steel')
         ox = side * SIDE_X; n = (side, 0, 0)
         gy = TAIL_Y + .065
         tube(b, [(ox, gy, 1.00), (ox + side * .042, gy, .985), (ox + side * .042, gy, .875), (ox, gy, .86)], .0085, 7, 'Steel')

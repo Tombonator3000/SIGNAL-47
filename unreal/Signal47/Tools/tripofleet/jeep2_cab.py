@@ -574,33 +574,33 @@ def build_faces():
 def build_seats():
     s = Part(PREFIX + 'Seats')
     for x in (-.41, .41):
-        box(s, (x, -.71, .685), (.39, .42, .17), 'DashBlack', .012)
-        Rc = Euler((math.radians(5), 0, 0)); cc = Vector((x, -.69, .86))
-        box(s, cc, (.45, .46, .15), 'Vinyl', .045, 3, rot=Rc)
+        box(s, (x, -.68, .685), (.39, .40, .17), 'DashBlack', .012)
+        Rc = Euler((math.radians(5), 0, 0)); cc = Vector((x, -.66, .86))
+        box(s, cc, (.45, .44, .15), 'Vinyl', .045, 3, rot=Rc)
         for i in range(6):
-            box(s, cc + Rc.to_matrix() @ Vector((-.145 + i * .058, -.01, .072)), (.052, .34, .03), 'Vinyl', .012, 2, rot=Rc, wear=.88)
-        Rb = Euler((math.radians(13), 0, 0)); bc = Vector((x, -1.01, 1.185))
+            box(s, cc + Rc.to_matrix() @ Vector((-.145 + i * .058, -.01, .072)), (.052, .32, .03), 'Vinyl', .012, 2, rot=Rc, wear=.88)
+        Rb = Euler((math.radians(13), 0, 0)); bc = Vector((x, -.98, 1.185))
         box(s, bc, (.45, .13, .54), 'Vinyl', .055, 3, rot=Rb)
         box(s, bc + Rb.to_matrix() @ Vector((0, -.02, .235)), (.40, .12, .10), 'Vinyl', .045, 3, rot=Rb, wear=.9)   # rolled top
         for i in range(6):
             box(s, bc + Rb.to_matrix() @ Vector((-.145 + i * .058, -.062, -.05)), (.052, .03, .36), 'Vinyl', .012, 2, rot=Rb, wear=.88)
         # welted piping along the top edges of the cushion and round the face of the back, as sewn vinyl has
-        ring = [Vector((px, pz, 0)) for px, pz in rrect(.42, .43, .045, 3)]
+        ring = [Vector((px, pz, 0)) for px, pz in rrect(.42, .41, .045, 3)]
         tube(s, [cc + Rc.to_matrix() @ Vector((q.x, q.y, .066)) for q in ring + ring[:1]], .007, 6, 'Vinyl', cap=False, wear=1.)
         ring = [Vector((px, 0, pz)) for px, pz in rrect(.42, .51, .055, 3)]
         tube(s, [bc + Rb.to_matrix() @ Vector((q.x, -.056, q.z)) for q in ring + ring[:1]], .007, 6, 'Vinyl', cap=False, wear=1.)
         for dx in (-.195, .195):                                                                # side bolsters
-            box(s, cc + Rc.to_matrix() @ Vector((dx, 0, .03)), (.065, .44, .14), 'Vinyl', .03, 3, rot=Rc, wear=.92)
+            box(s, cc + Rc.to_matrix() @ Vector((dx, 0, .03)), (.065, .42, .14), 'Vinyl', .03, 3, rot=Rc, wear=.92)
             box(s, bc + Rb.to_matrix() @ Vector((dx, -.03, -.02)), (.065, .12, .50), 'Vinyl', .03, 3, rot=Rb, wear=.92)
         box(s, bc + Rb.to_matrix() @ Vector((0, -.012, .33)), (.28, .11, .16), 'Vinyl', .045, 3, rot=Rb, wear=.9)   # headrest
         # r12: pale thread along the pleats and inside the piping, as sewn vinyl has
         for i in range(7):
             px = -.174 + i * .058
-            tube(s, [cc + Rc.to_matrix() @ Vector((px, y, .0775)) for y in (-.17, 0, .15)], .0024, 4, 'BarGrey', cap=False, wear=.15)
+            tube(s, [cc + Rc.to_matrix() @ Vector((px, y, .0775)) for y in (-.16, 0, .14)], .0024, 4, 'BarGrey', cap=False, wear=.15)
             tube(s, [bc + Rb.to_matrix() @ Vector((px, -.0675, z)) for z in (-.22, -.05, .12)], .0024, 4, 'BarGrey', cap=False, wear=.15)
         tube(s, [bc + Rb.to_matrix() @ Vector((px, -.0685, pz)) for px, pz in ((-.10, .30), (-.10, .36), (.10, .36), (.10, .30), (-.10, .30))], .0022, 4, 'BarGrey', cap=False, wear=.15)   # headrest panel
-        for dx in (-.15, .15): box(s, (x + dx, -.71, .607), (.035, .46, .014), 'Steel', .003)      # slide rails
-        lathe(s, [(.022, 0), (.022, .012), (.016, .018), (0, .018)], (x + (.230 if x > 0 else -.230), -.95, .84), (1 if x > 0 else -1, 0, 0), 12, 'Plastic', wear=.5)
+        for dx in (-.15, .15): box(s, (x + dx, -.68, .607), (.035, .44, .014), 'Steel', .003)      # slide rails
+        lathe(s, [(.022, 0), (.022, .012), (.016, .018), (0, .018)], (x + (.225 if x > 0 else -.225), -.82, .86), (1 if x > 0 else -1, 0, 0), 12, 'Plastic', wear=.5)
 
 
 def build_shell(provisional=True, nose=2.0, tilt=-1.6, bonnet=True, scuttle=None, scuttle_back=.455):
