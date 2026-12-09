@@ -124,6 +124,7 @@ namespace
  {
   TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent> Poles,Branch,Wires,Glass;
   S47HighwayPower::FLayout L;
+  bool bCurvedWire=false;
  };
  TMap<TWeakObjectPtr<const AS47Web>,FBuilt> Built;
  // Where a guy's anchor may go: not on the highway, the survey track, the old road or the ranch road.
@@ -255,6 +256,21 @@ namespace
    (P.bSpurMesh?Branch:Poles)->AddInstance(FTransform(FRotator(0,P.Yaw,0),S47Three::ToUE(P.Foot-FVector(0,Sink,0)),FVector(1,1,Tall)),false);
   auto Span=[&](const FVector& A,const FVector& Bv,double Sag)
   {
+   if(B.bCurvedWire)
+   {
+    const FVector UA=S47Three::ToUE(A),UB=S47Three::ToUE(Bv),D=UB-UA;
+    const float LenUE=float(D.Size());
+    if(LenUE>1.f)
+    {
+     const FVector Mid=(A+Bv)*.5;
+     const float Seed=float(FMath::Frac(FMath::Sin(Mid.X*12.9898+Mid.Z*78.233)*43758.5453));
+     const int32 Idx=Wires->AddInstance(FTransform(FRotationMatrix::MakeFromZ(D/LenUE).ToQuat(),(UA+UB)*.5,FVector(.65,.65,LenUE/100.f)),false);
+     Wires->SetCustomDataValue(Idx,0,float(Sag*100.0),false);
+     Wires->SetCustomDataValue(Idx,1,Seed,false);
+     ++State.WireSegments;
+    }
+    return;
+   }
    FVector Prev=S47Three::ToUE(A);
    for(int32 K=1;K<=12;++K)
    {
@@ -267,6 +283,19 @@ namespace
   auto Straight=[&](const FVector& A,const FVector& Bv,double Thick)
   {
    const FVector UA=S47Three::ToUE(A),UB=S47Three::ToUE(Bv),D=UB-UA;
+   if(B.bCurvedWire)
+   {
+    const float LenUE=float(D.Size());
+    if(LenUE>1.f)
+    {
+     const float ScaleXY=float(Thick/0.036);
+     const int32 Idx=Wires->AddInstance(FTransform(FRotationMatrix::MakeFromZ(D/LenUE).ToQuat(),(UA+UB)*.5,FVector(ScaleXY,ScaleXY,LenUE/100.f)),false);
+     Wires->SetCustomDataValue(Idx,0,0.f,false);
+     Wires->SetCustomDataValue(Idx,1,-1.f,false);
+     ++State.WireSegments;
+    }
+    return;
+   }
    Wires->AddInstance(FTransform(FRotationMatrix::MakeFromZ(D.GetSafeNormal()).ToQuat(),(UA+UB)*.5,FVector(Thick,Thick,D.Size()/100.0)),false);
    ++State.WireSegments;
   };
@@ -355,6 +384,9 @@ void AS47Web::BuildHighwayPower()
  UStaticMesh* SpurMesh=LoadObject<UStaticMesh>(nullptr,Pole2);
  UStaticMesh* Cylinder=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
  UMaterialInterface* WireBase=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+ UStaticMesh* WireSpanMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Signal47/Meshes/SM_S47_PowerWireSpan.SM_S47_PowerWireSpan"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+ UMaterialInterface* WireWindAsset=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Signal47/Materials/M_S47_PowerWireWind.M_S47_PowerWireWind"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+ const bool bCurvedWire=WireSpanMesh!=nullptr&&WireWindAsset!=nullptr;
  if(!Nodes.IsValidIndex(Parent)||!MainMesh||!SpurMesh||!Cylinder||!WireBase)return;
  TArray<int32> Hide;
  TArray<FWirePatch> Patches;
@@ -421,13 +453,22 @@ void AS47Web::BuildHighwayPower()
  };
  auto* Poles=Batch(MainMesh,TEXT("HighwayPowerMain"),false);
  auto* Branch=Batch(SpurMesh,TEXT("HighwayPowerSpurs"),false);
- auto* Wires=Batch(Cylinder,TEXT("HighwayPowerWires"),true);
- UMaterialInstanceDynamic* WireMat=UMaterialInstanceDynamic::Create(WireBase,this);
- WireMat->SetVectorParameterValue(TEXT("Color"),FLinearColor(.016f,.015f,.013f));Wires->SetMaterial(0,WireMat);
+ auto* Wires=Batch(bCurvedWire?WireSpanMesh:Cylinder,TEXT("HighwayPowerWires"),true);
+ if(bCurvedWire)
+ {
+  Wires->SetNumCustomDataFloats(2);
+  Wires->SetBoundsScale(3.5f);
+  Wires->SetMaterial(0,WireWindAsset);
+ }
+ else
+ {
+  UMaterialInstanceDynamic* WireMat=UMaterialInstanceDynamic::Create(WireBase,this);
+  WireMat->SetVectorParameterValue(TEXT("Color"),FLinearColor(.016f,.015f,.013f));Wires->SetMaterial(0,WireMat);
+ }
  auto* Glass=Batch(Cylinder,TEXT("HighwayPowerInsulators"),true);
  UMaterialInstanceDynamic* GlassMat=UMaterialInstanceDynamic::Create(WireBase,this);
  GlassMat->SetVectorParameterValue(TEXT("Color"),FLinearColor(.16f,.27f,.24f));GlassMat->SetScalarParameterValue(TEXT("Roughness"),.15f);Glass->SetMaterial(0,GlassMat);
- Line.Poles=Poles;Line.Branch=Branch;Line.Wires=Wires;Line.Glass=Glass;
+ Line.Poles=Poles;Line.Branch=Branch;Line.Wires=Wires;Line.Glass=Glass;Line.bCurvedWire=bCurvedWire;
  Draw(Line,State);
  State.bPoleFix=bFix;
  TArray<FVector> Feet;

@@ -17,6 +17,7 @@
 #include "Components/SpotLightComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/LevelStreamingDynamic.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
@@ -292,6 +293,11 @@ struct FS47NightLightsState
 void AS47Web::EndPlay(const EEndPlayReason::Type Reason)
 {
 	if (NightLightsState) NightLightsState->ReleaseHold(); // LIGHT-ROOMS-20261203
+	if (ArtSublevel)
+	{
+		ArtSublevel->SetIsRequestingUnloadAndRemoval(true);
+		ArtSublevel = nullptr;
+	}
 	S47Atmos::ResetStart();
 	Super::EndPlay(Reason);
 }

@@ -675,14 +675,20 @@ void US47WorldLife::ShareLights()
 
 void US47WorldLife::TestFlags(double Dt)
 {
-	// -S47Clock=05:20: the night's clock set there once the story runs (the dawn's runs)
-	if (!ClockTest.IsEmpty() && !bClockSet && M->Story && M->Mode == US47Main::EMode::Play && M->T > 2)
+	// -S47Clock=05:20: the night's clock set there once the story runs (the dawn's runs) or in Freeform
+	if (!ClockTest.IsEmpty() && !bClockSet && M->Mode == US47Main::EMode::Play && M->T > 2)
 	{
 		TArray<FString> P;
 		ClockTest.ParseIntoArray(P, TEXT(":"));
 		if (P.Num() >= 2)
 		{
-			M->Story->SetClock(FCString::Atod(*P[0]) * 3600 + FCString::Atod(*P[1]) * 60);
+			const double Want = FCString::Atod(*P[0]) * 3600.0 + FCString::Atod(*P[1]) * 60.0;
+			if (M->IsFreeform() && M->Freeform)
+			{
+				const double Cur = FMath::Fmod(FMath::Max(0.0, M->Freeform->Clock()), 86400.0);
+				M->Freeform->TestAdvance(FMath::Fmod(Want - Cur + 86400.0, 86400.0));
+			}
+			if (M->Story) M->Story->SetClock(Want);
 			UE_LOG(LogS47Life, Display, TEXT("S47: clock set to %s"), *ClockTest);
 		}
 		bClockSet = true;

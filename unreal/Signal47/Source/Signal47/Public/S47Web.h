@@ -388,6 +388,10 @@ public:
 	double ToneMappingExposure = 1.05;
 	float ExposureOffset = 0.f; // Unreal against three.js, set by -S47Exposure= for calibration
 	float SceneScale = 1.f;     // and -S47Scene=, a factor on the light going into the tone curve
+	float BrightnessEV = 0.f;   // User brightness slider offset in EV
+	float BaseACESExposureEV() const { return FMath::Log2(FMath::Max(0.1f, float(ToneMappingExposure / 0.6) * SceneScale)); }
+	float CurrentAutoExposureEV() const { return ExposureOffset + LookdevEnvironmentNow().ExposureEV + BaseACESExposureEV() + BrightnessEV; }
+	void RefreshExposure();
 	FLinearColor FogColor = FLinearColor(0.0155f, 0.0212f, 0.0353f);
 	float FogDensity = 0.0021f;
 
@@ -467,6 +471,10 @@ private:
 
 	// Exported lamp state feeds native lights; shared material pools never add light twice.
 	UPROPERTY() TObjectPtr<class APostProcessVolume> LightingPost;
+	UPROPERTY() TArray<TObjectPtr<class UPostProcessComponent>> ZonePostVolumes;
+	UPROPERTY() TObjectPtr<class ULevelStreamingDynamic> ArtSublevel;
+	void BuildZonePostVolumes();
+	void BuildArtSublevel();
 	UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> LightingFog;
 	UPROPERTY() TObjectPtr<USkyLightComponent> NightSky;
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> DawnSun;

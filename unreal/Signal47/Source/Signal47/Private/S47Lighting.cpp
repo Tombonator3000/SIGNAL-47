@@ -593,8 +593,8 @@ void AS47Web::ApplyGraphicsSettings(const FS47GraphicsSettings& Settings)
 		P.bOverride_LumenMaxTraceDistance = true; P.LumenMaxTraceDistance = GI == 3 ? 40000.f : 20000.f;
 		P.bOverride_LumenAmbientOcclusionIntensity = true; P.LumenAmbientOcclusionIntensity = 0.7f;
 		P.bOverride_LumenSkylightLeaking = true; P.LumenSkylightLeaking = 0.f;
-		P.bOverride_AmbientOcclusionIntensity = true; P.AmbientOcclusionIntensity = GI == 0 ? 0.55f : 0.f;
-		P.bOverride_AmbientOcclusionRadius = true; P.AmbientOcclusionRadius = 35.f;
+		P.bOverride_AmbientOcclusionIntensity = true; P.AmbientOcclusionIntensity = GI == 0 ? 0.55f : 0.35f;
+		P.bOverride_AmbientOcclusionRadius = true; P.AmbientOcclusionRadius = 45.f;
 		P.bOverride_AmbientOcclusionRadiusInWS = true; P.AmbientOcclusionRadiusInWS = true;
 		P.bOverride_AmbientOcclusionPower = true; P.AmbientOcclusionPower = 1.1f;
 		P.bOverride_AmbientOcclusionQuality = true; P.AmbientOcclusionQuality = 40.f;
@@ -961,9 +961,12 @@ void AS47Web::UpdateNativeLighting()
 	const auto Look = LookdevEnvironmentNow();
 	if (LightingPost)
 	{
-		// User brightness still controls ToneK independently; retain the exact user EV
+		const float Day = FMath::Clamp(SkyDawn, 0.f, 1.f);
+		// User brightness still controls ToneK + BrightnessEV independently; retain the exact user EV
 		// and add only the authored scene correction instead of writing over either.
-		LightingPost->Settings.AutoExposureBias = ExposureOffset + Look.ExposureEV;
+		RefreshExposure();
+		LightingPost->Settings.BloomThreshold = FMath::Lerp(1.02f, 1.15f, Day);
+		LightingPost->Settings.BloomIntensity = FMath::Lerp(0.46f, 0.28f, Day);
 	}
 	for (FExteriorLight& P : ExteriorLights) if (ULightComponent* L = P.Light.Get())
 	{

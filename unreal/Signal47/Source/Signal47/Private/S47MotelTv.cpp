@@ -351,7 +351,7 @@ bool FS47MotelTv::Shoot()
 	// Match AS47Web::BeginPlay's exposure on the capture's first frame as on the player's view.
 	C->PostProcessSettings.bOverride_AutoExposureMethod = true; C->PostProcessSettings.AutoExposureMethod = AEM_Manual;
 	C->PostProcessSettings.bOverride_AutoExposureApplyPhysicalCameraExposure = true; C->PostProcessSettings.AutoExposureApplyPhysicalCameraExposure = false;
-	C->PostProcessSettings.bOverride_AutoExposureBias = true; C->PostProcessSettings.AutoExposureBias = M->Web->ExposureOffset;
+	C->PostProcessSettings.bOverride_AutoExposureBias = true; C->PostProcessSettings.AutoExposureBias = M->Web->CurrentAutoExposureEV();
 	C->ShowFlags.SetTemporalAA(false);
 	const FVector Forward = S47Three::DirToUE(FVector(0, -1, 0)), Up = S47Three::DirToUE(FVector(-1, 0, 0));
 	Capture->SetActorLocationAndRotation(S47Three::ToUE(CaptureAt), FRotationMatrix::MakeFromXZ(Forward, Up).Rotator());
