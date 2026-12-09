@@ -984,8 +984,10 @@ void FS47NightLife::Beams(double Dt, const FS47Cam& Cam, bool bOn, bool bLow, bo
 			const FVector Drift = bOut ? WIND * 0.35 + Gale * SandK : FVector(0.01, 0.006, -0.004);
 			// the lit part of the beam: some fourteen metres, inside the cookie's corona (Beam * 1.12, as the motes' Cos)
 			const double Cone = FMath::Atan(0.85 * FMath::Tan(0.4)) * 1.12, Len = 1400;
+			const FLinearColor BeamTint = (M->Night && M->Night->Flashlight && M->Night->Flashlight->IsUvLit())
+				? FLinearColor(0.55f, 0.25f, 1.0f) : FLinearColor(1.f, .9f, .75f);
 			BeamC->SetWorldLocationAndRotation(L->GetComponentLocation(), L->GetComponentRotation());
-			S47FxPass::Apply(BeamC, S47FxPass::BeamFrame(Len, Len * FMath::Tan(Cone), K, SandK, S47Three::DirToUE(Drift) * 100, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M), FLinearColor(1.f, .9f, .75f)));
+			S47FxPass::Apply(BeamC, S47FxPass::BeamFrame(Len, Len * FMath::Tan(Cone), K, SandK, S47Three::DirToUE(Drift) * 100, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M), BeamTint));
 			if (!BeamC->IsActive()) BeamC->Activate(true);
 		}
 		else if (BeamC->IsActive()) S47FxPass::Apply(BeamC, S47FxPass::BeamFrame(1400, 500, 0, 0, FVector::ZeroVector, S47FxPass::ETier::High, FLinearColor::Black));

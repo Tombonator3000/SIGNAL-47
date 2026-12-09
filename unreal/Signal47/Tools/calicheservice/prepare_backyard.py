@@ -112,6 +112,14 @@ remove_volume(7979.59,7980.90,2069.82,2070.45,6.394,6.74,{
     'M_PackGold','M_PaintRed','M_Paper','M_SteelDark',
 })
 
+# D327: Strip the 3 faceted baked countertop jars (pickled eggs, jerky sticks,
+# penny candy at X~7979.58, Z 2071.85..2072.40) for 32-segment hero PBR replacements.
+remove_volume(7979.45,7979.71,2071.73,2072.52,6.394,6.73,{
+    'M_BagBlue','M_BagBrown','M_BagOrange','M_BagYellow','M_Brine',
+    'M_GlassClear','M_PackGold','M_PackGreen','M_PackRed','M_PaintRed',
+    'M_Paper','M_PickledEgg','M_SteelDark',
+})
+
 # Clear the former decorative phone and the original third gondola's east
 # endcap stock. Its decks, back panel and edge channels stay in the mesh.
 remove_volume(7982.35,7982.68,2073.745,2074.006,6.184,6.355,{'M_Black','M_Chrome'})

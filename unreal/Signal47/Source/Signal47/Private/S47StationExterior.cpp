@@ -149,6 +149,7 @@ namespace S47StationExteriorLocal
 		int32 AAAApplied = -1;
 		FMat Panel, Blue;
 		TWeakObjectPtr<URectLightComponent> WashRed, WashBlue;
+		TWeakObjectPtr<URectLightComponent> CanopyFasciaEast, CanopyFasciaSouth;
 		bool bNeonLive = false; // the per-frame part ran last frame (going back to 0 writes S47Props' values once)
 	};
 	FState& State() { static FState S; return S; }
@@ -180,6 +181,8 @@ namespace S47StationExteriorLocal
 		S.Canopy = C;
 		S.CanopyApplied = -1;
 		S.CanopyLamps.Reset();
+		S.CanopyFasciaEast.Reset();
+		S.CanopyFasciaSouth.Reset();
 		const TArray<float> Hazes = FileHazes();
 		const TArray<TWeakObjectPtr<URectLightComponent>> Lamps = LampsOf(C);
 		for (int32 I = 0; I < Lamps.Num(); ++I)
@@ -279,27 +282,33 @@ namespace S47StationExteriorLocal
 		}
 	}
 
-	URectLightComponent* MakeWash(UStaticMeshComponent* Sign, const S47StationExterior::FWash& W, const TCHAR* Name)
+	URectLightComponent* MakeRectWash(UStaticMeshComponent* Parent, const FVector& AtThree, const FVector& DirThree,
+		const FVector2D& SizeM, double ReachM, const FVector& Colour, float Haze, float Specular, const TCHAR* Name)
 	{
 		// (not "S47Exterior_": S47LampLift would take it for a street head; this name is no kind of its)
-		// (a unique name: one left pending kill under the same sign would make a fixed name a replace, not a new object)
-		URectLightComponent* R = NewObject<URectLightComponent>(Sign, MakeUniqueObjectName(Sign, URectLightComponent::StaticClass(), FName(Name)));
-		R->SetupAttachment(Sign);
+		// (a unique name: one left pending kill under the same parent would make a fixed name a replace, not a new object)
+		URectLightComponent* R = NewObject<URectLightComponent>(Parent, MakeUniqueObjectName(Parent, URectLightComponent::StaticClass(), FName(Name)));
+		R->SetupAttachment(Parent);
 		R->SetMobility(EComponentMobility::Movable);
-		R->SetRelativeLocation(S47Three::ToUE(W.At));
-		R->SetRelativeRotation(S47Three::DirToUE(FVector(0, -1, 0)).Rotation()); // straight down the pole
-		R->SetSourceWidth(float(W.Size.X * 100.0));
-		R->SetSourceHeight(float(W.Size.Y * 100.0));
+		R->SetRelativeLocation(S47Three::ToUE(AtThree));
+		R->SetRelativeRotation(S47Three::DirToUE(DirThree).Rotation());
+		R->SetSourceWidth(float(SizeM.X * 100.0));
+		R->SetSourceHeight(float(SizeM.Y * 100.0));
 		R->SetIntensityUnits(ELightUnits::Lumens);
 		R->SetIntensity(0.f);
-		R->SetLightColor(Lin(W.Colour));
-		R->SetAttenuationRadius(float(W.ReachM * 100.0));
-		R->SetCastShadows(false); // (through the price board to the pole and the ground: a faint wash, not a lamp)
-		R->SetVolumetricScatteringIntensity(.1f);
-		R->SetSpecularScale(.5f);
+		R->SetLightColor(Lin(Colour));
+		R->SetAttenuationRadius(float(ReachM * 100.0));
+		R->SetCastShadows(false);
+		R->SetVolumetricScatteringIntensity(Haze);
+		R->SetSpecularScale(Specular);
 		R->SetVisibility(false);
 		R->RegisterComponent();
 		return R;
+	}
+
+	URectLightComponent* MakeWash(UStaticMeshComponent* Sign, const S47StationExterior::FWash& W, const TCHAR* Name)
+	{
+		return MakeRectWash(Sign, W.At, FVector(0, -1, 0), W.Size, W.ReachM, W.Colour, .1f, .5f, Name);
 	}
 
 	void ApplyNeonLamps(FState& S, double K)
@@ -516,6 +525,23 @@ void S47StationExterior::Step(US47Main* M)
 				UE_LOG(LogS47StationExterior, Display, TEXT("S47: station look: canopy %s at %.2f (s47.look.GasPhoto x .Canopy): colour %s, haze x%.2f"),
 					Kc > 0 ? TEXT("on") : TEXT("off, the file's"), Kc, *S47SExtL::V3(Kc > 0 ? FVector(S47SExtL::LerpColour(FLinearColor(1.f, .68f, .36f), S47SExtL::Lin(S.Cfg.Canopy.Colour), Kc)) : FVector(1, .68, .36)), Toward(S.Cfg.Canopy.HazeScale, Kc));
 		}
+	}
+	// D327: subtle warm grazing wash along exterior white-and-red canopy fascia beside MESA box (off in outages / AA off)
+	if (Canopy)
+	{
+		if (AaaOn && Kc > 0)
+		{
+			const FVector BounceTint(1.0, 0.85, 0.65);
+			if (!S.CanopyFasciaEast.IsValid())
+				S.CanopyFasciaEast = S47SExtL::MakeRectWash(Canopy, FVector(10.96, 4.70, -9.907), FVector(-0.78, 0.62, 0.0),
+					FVector2D(17.0, 0.25), 4.2, BounceTint, 0.f, 0.25f, TEXT("S47CalicheCanopyFascia_East"));
+			if (!S.CanopyFasciaSouth.IsValid())
+				S.CanopyFasciaSouth = S47SExtL::MakeRectWash(Canopy, FVector(6.406, 4.70, -19.91), FVector(0.0, 0.62, 0.78),
+					FVector2D(7.2, 0.25), 4.2, BounceTint, 0.f, 0.25f, TEXT("S47CalicheCanopyFascia_South"));
+		}
+		const float CanopyLit = (AaaOn && Kc > 0) ? FMath::Max(0.f, AS47Props::LitLevel(S47SExtL::CanopyId)) * float(Kc) : 0.f;
+		S47SExtL::SetWash(S.CanopyFasciaEast.Get(), 120.f * CanopyLit);
+		S47SExtL::SetWash(S.CanopyFasciaSouth.Get(), 110.f * CanopyLit);
 	}
 
 	// the neon: its lamps when the strength changes; its glow, flutter and washes every frame while on, and once more going off

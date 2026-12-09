@@ -28,5 +28,20 @@
       "metallic": "T_CalicheLift_ShellExtras_M.png"
     },
     "note": "D326 architectural shell extras (ceiling aluminum T-bars, perimeter cove plinth, recessed louvered HVAC ceiling vents, steel junction box with conduit)."
+  },
+  {
+    "name": "M_CalicheLift_HeroShop",
+    "base_color_linear": [1, 1, 1, 1],
+    "roughness": 1.0,
+    "metallic": 1.0,
+    "specular": 0.65,
+    "normal_strength": 1.0,
+    "textures": {
+      "base_color": "T_CalicheLift_HeroShop_BC.png",
+      "normal": "T_CalicheLift_HeroShop_N_DX.png",
+      "roughness": "T_CalicheLift_HeroShop_R.png",
+      "metallic": "T_CalicheLift_HeroShop_M.png"
+    },
+    "note": "D327 hero counter jars (pickled eggs, smoked jerky sticks, gumballs), stacked 1986 soda crate floor display, and November 1986 calendar / NO CHECKS plaque."
   }
 ]
