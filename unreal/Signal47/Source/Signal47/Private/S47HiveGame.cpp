@@ -91,11 +91,14 @@ namespace S47HiveGameLocal
   if(ActId==TEXT("service_door_open"))return GazeId==TEXT("saro:hall_service_door");
   if(ActId==TEXT("road_glimpse"))return GazeId==TEXT("road:county_bend");
   if(ActId==TEXT("hitchhiker"))return GazeId==TEXT("road:rearview")||GazeId==TEXT("road:start_mirror");
-  if(ActId==TEXT("town_peek"))return GazeId==TEXT("town:diner_window")||GazeId==TEXT("town:church_side_door")||GazeId==TEXT("town:room6_window");
+  if(ActId==TEXT("town_peek"))return GazeId==TEXT("town:diner_window")||GazeId==TEXT("town:church_side_door")||GazeId==TEXT("town:room6_window")||GazeId==TEXT("town:gas_forecourt")||GazeId==TEXT("town:church_tower")||GazeId==TEXT("town:plaza_marquee");
   if(ActId==TEXT("big_night"))return GazeId==TEXT("bignight:contour")||GazeId.StartsWith(TEXT("peak:"));
   if(ActId==TEXT("scen_cairn"))return GazeId==TEXT("road:cairn_rise")||GazeId==TEXT("road:cairn_south");
   if(ActId==TEXT("scen_wagon"))return GazeId==TEXT("road:wagon23")||GazeId==TEXT("road:wagon23:lights");
   if(ActId==TEXT("close_pass")||ActId==TEXT("flyover"))return GazeId==TEXT("ufo:horizon");
+  if(ActId==TEXT("eyes_window")||ActId==TEXT("observer"))return GazeId==TEXT("saro:operator_window");
+  if(ActId==TEXT("landing")||ActId==TEXT("landing_trace"))return GazeId==TEXT("road:saucer_wash");
+  if(ActId==TEXT("unease")||ActId==TEXT("sabotage")||ActId==TEXT("originals_out")||ActId==TEXT("roomlight_return"))return GazeId.StartsWith(TEXT("saro:moved:"));
   return false;
  }
  bool FindGazeForWatch(const FWatch& W,const TArray<FAct>& Acts,S47Gaze::EVerdict& OutVerdict)
@@ -107,7 +110,7 @@ namespace S47HiveGameLocal
   for(const S47Gaze::FRecord& Rec:S47Gaze::Records())
   {
    if(Rec.Night!=W.Night)continue;
-   if(W.BeganAt>0.&&Rec.EndedAt>=0.&&Rec.EndedAt<W.BeganAt)continue;
+   if(W.BeganAt>0.&&Rec.EndedAt>=0.&&Rec.EndedAt<W.BeganAt-1.)continue;
    if(!GazeMatchesAct(Rec.Id,ActId))continue;
    if(!bFound||int32(Rec.Verdict)>int32(Best))Best=Rec.Verdict;
    bFound=true;
