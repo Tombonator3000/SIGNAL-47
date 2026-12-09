@@ -107,6 +107,10 @@ namespace
 		TEXT("Night Shift, Tom 8 Dec: 1 the two red eyes on a rigged figure (G-01's served copy by the refuse hopper) sit on its head bone, in front of the face, the size of eyes; 0: d319, 1.58 m over its feet, 15 cm apart."));
 	TAutoConsoleVariable<int32> CVarCalicheHuntTension(TEXT("s47.caliche.HuntTension"),1,
 		TEXT("Night Shift D325: 1 adds Prepare->Hunt arc flicker, outage breaker-reset dread thump, and hunter gunshot agitation (8 s); 0 as before."));
+	TAutoConsoleVariable<int32> CVarCalicheUvTells(TEXT("s47.caliche.UvTells"),1,
+		TEXT("Night Shift D328: 1 enables inspecting Reyes's UV phosphor notes with E (+50 cents each) and diegetic UV/zoom counter reactions; 0 off."));
+	TAutoConsoleVariable<int32> CVarCalicheHuntLure(TEXT("s47.caliche.HuntLure"),1,
+		TEXT("Night Shift D328: 1 lets the clerk ring the counter desk bell during a hunt to lure the hunter back to the till; 0 off."));
 	TAutoConsoleVariable<int32> CVarCalicheSounds(TEXT("s47.caliche.Sounds"),1,
 		TEXT("1 the station's own made sounds (Scripts/make-caliche-sounds.py, staged in Audio/Raw/night): the door chime rings as a customer or a copy crosses the front door ")
 		TEXT("(ding-dong in, one soft note out; never the hunter or the clerk), the driveway hose bell rings once per axle as the fleet car rolls in, the car idles, ")
@@ -1350,8 +1354,10 @@ struct FS47MidnightStation::FState
 	int32 PrepareCue=0;
 	struct FUvClue { TWeakObjectPtr<UStaticMeshComponent> Mesh; FVector Aim=FVector::ZeroVector; };
 	TArray<FUvClue> UvClues;
+	int32 UvCluesFoundMask=0;
 	void InstallUvClues()
 	{
+		UvClues.Reset(); UvCluesFoundMask=0;
 		if(!IsValid(M) || !M->Web) return;
 		auto* Base=Asset<UMaterialInterface>(TEXT("/Game/Web/Base/M_Web_Lit_Opaque"));
 		auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -1361,6 +1367,14 @@ struct FS47MidnightStation::FState
 		Phosphor->SetVectorParameterValue(TEXT("Emissive"),FLinearColor(.28f,.88f,1.f));
 		Phosphor->SetScalarParameterValue(TEXT("EmissivePower"),3.8f);
 		struct FMarkSpec { FVector At; FVector Extent; FRotator Rot; };
+		if(YardGround<=0. && IsValid(M->Player))
+		{
+			const auto Centre=YardCentre();
+			YardGround=M->Player->GroundAt(Centre.X,Centre.Y,5.3);
+			FHitResult Ground;
+			if(VisibleHit(S47Three::ToUE(Centre.X,YardGround+.85,Centre.Y),S47Three::ToUE(Centre.X,YardGround-.50,Centre.Y),Ground) && Ground.ImpactNormal.Z>.65)
+				YardGround=Ground.ImpactPoint.Z*.01;
+		}
 		const FMarkSpec Specs[]={
 			// Three 1986 SARO/Caliche phosphor clues revealed only under a 365 nm UV filter beam:
 			{{Breaker.Aim.X-.14,Breaker.Aim.Y-.28,Breaker.Aim.Z+.10},{2.,16.,22.},FRotator::ZeroRotator},
@@ -1396,6 +1410,31 @@ struct FS47MidnightStation::FState
 				bShow=DistSq<=FMath::Square(420.) && DistSq>1. && FVector::DotProduct(Delta.GetSafeNormal(),Forward)>.86;
 			}
 			if(C->GetVisibleFlag()!=bShow) C->SetVisibility(bShow);
+		}
+	}
+	int32 UvClueInView() const
+	{
+		if(CVarCalicheUvTells.GetValueOnGameThread()==0 || !IsValid(M) || !IsValid(M->Player) || !M->Night || !M->Night->Flashlight || !M->Night->Flashlight->IsUvLit())
+			return INDEX_NONE;
+		const FVector Eye=M->Player->EyeUE(), Forward=M->Player->ForwardUE();
+		int32 Best=INDEX_NONE; double BestDot=.90;
+		for(int32 I=0;I<UvClues.Num();++I)
+		{
+			const FVector Delta=S47Three::ToUE(UvClues[I].Aim)-Eye;
+			const double DistSq=Delta.SizeSquared();
+			if(DistSq>FMath::Square(240.) || DistSq<1.) continue;
+			const double D=FVector::DotProduct(Delta.GetSafeNormal(),Forward);
+			if(D>BestDot) { BestDot=D; Best=I; }
+		}
+		return Best;
+	}
+	static const TCHAR* UvClueText(int32 Index)
+	{
+		switch(Index)
+		{
+		case 0: return TEXT("Reyes (UV ink, Oct '86): 'Circuit 3 isn't overloaded. Something outside is leaning on the meter.'");
+		case 1: return TEXT("Reyes (UV ink, Oct '86): 'Count the cans twice. Half the new labels don't cast a shadow.'");
+		default: return TEXT("Reyes (UV ink, Oct '86): 'If the pump bell rings with no tires on the hose, lock the restroom.'");
 		}
 	}
 	mutable double LastSpillTrace=-100.;
@@ -6940,6 +6979,8 @@ FString FS47MidnightStation::Prompt() const
 		return TEXT("Note the license plate");
 	if(S.Threats>0 && S.Faces(BellSwitch))
 		return S.CallCooldown>0. ? TEXT("Shop bell relay is resetting") : TEXT("Ring the shop bell from the service bay");
+	if(S.Threats>0 && HuntLureOn() && S.Hand==EHand::Empty && S.Faces(Marks[0]))
+		return S.CallCooldown>0. ? TEXT("Desk bell is resetting") : TEXT("Ring the counter bell to lure the hunter");
 	if (S.Hand == EHand::FleetCase && S.Faces(WholesaleShelf)) return TEXT("Put down the wholesale case");
 	if (S.Hand == EHand::Empty && S.CanReachBox(S.FleetBox.Get(),WholesaleShelf)) return TEXT("Pick up the wholesale case");
 	if (S.Hand == EHand::FleetCase && (S.Pump == EPump::Parked || S.Pump == EPump::Filling || S.Pump == EPump::Paid) && S.Faces(S.PumpMark()))
@@ -6972,6 +7013,7 @@ FString FS47MidnightStation::Prompt() const
 	if(S.BrokenDoor!=1 && S.Faces(Marks[7])) return S47GasBayDoor::IsOpen()?TEXT("Lower the service shutter"):TEXT("Raise the service shutter");
 	if(Fixture>=S47CalicheLift::IceFixtureBase) return WashFixturePrompt(Fixture); // MODELS5 review: the ice box on the front wall, never before the forecourt's own actions
 	if(HandsFreeForCarrier()) if(const FString Door=S.Backrooms.DoorPrompt(true); !Door.IsEmpty()) return Door; // EASY-USE: a back door seen more loosely, last of all, empty hands only
+	if(S.Hand==EHand::Empty && S.UvClueInView()!=INDEX_NONE) return TEXT("Inspect UV phosphor marking");
 	return S.DropLabel();
 }
 bool FS47MidnightStation::Use()
@@ -7109,6 +7151,24 @@ bool FS47MidnightStation::Use()
 		return true;
 	}
 	if(S.Threats>0 && S.Faces(BellSwitch)) { S.CallShop(); return true; }
+	if(S.Threats>0 && HuntLureOn() && S.Hand==EHand::Empty && S.Faces(Marks[0]))
+	{
+		if(S.CallCooldown>0.) { S.Say(TEXT("Give the desk bell a few seconds.")); return true; }
+		S.CallCooldown=12.; S.ListenForBell=6.5; S.InspectVent=false; S.VentCheck=0.; S.Repath=0.;
+		if(!S.CounterBell()) S.Bell();
+		S.Say(TEXT("Sharp brass ring across the empty shop. Heavy steps turn toward the counter."));
+		UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche hunt: counter desk bell lure rung"));
+		return true;
+	}
+	if(S.Hand==EHand::Empty)
+		if(const int32 UvIdx=S.UvClueInView(); UvIdx!=INDEX_NONE)
+		{
+			S.UvCluesFoundMask|=(1<<UvIdx);
+			if(S.M->Audio) S.M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.55f,.At=S.UvClues[UvIdx].Aim});
+			S.Say(FState::UvClueText(UvIdx));
+			UE_LOG(LogS47MidnightStation,Display,TEXT("S47 Midnight: UV phosphor clue %d inspected (mask=%d)"),UvIdx,S.UvCluesFoundMask);
+			return true;
+		}
 	if (S.Hand==EHand::FleetCase && S.Faces(WholesaleShelf))
 	{
 		auto* Box=S.FleetBox.Get();
@@ -7671,6 +7731,17 @@ void FS47MidnightStation::HuntChainSelfTest(TFunctionRef<void(bool,const FString
 			&& Refused.ReturningCopies()>=2 && Shot.ReturningCopies()==0 && Shot.AliensStopped()==Refused.ReturningCopies() && !Refused.EscapedAliens();
 	}
 	Check(Count,TEXT("Caliche returning copies: every refused copy counts, a shot copy never returns, locals never count"));
+#if !UE_BUILD_SHIPPING
+	bool MemosOk=true;
+	FString PrevMemo;
+	for(int32 NightNum=1;NightNum<=15;++NightNum)
+	{
+		const FString MText=FS47MidnightShift::CountyMemoForNight(NightNum);
+		MemosOk&=!MText.IsEmpty() && MText!=PrevMemo;
+		PrevMemo=MText;
+	}
+	Check(MemosOk,TEXT("Caliche County shift memos: all 15 nights produce distinct non-empty bureaucratic notices"));
+#endif
 	// 8 Dec: the closer look (s47.caliche.CloserLook) and the hiding rooms (s47.caliche.HideRooms) run their pure checks with the hunt chain's.
 	S47MidnightCloserLook::SelfTest(Check);
 	FS47MidnightHide::SelfTest(Check);
@@ -7681,6 +7752,28 @@ void FS47MidnightStation::HuntChainSelfTest(TFunctionRef<void(bool,const FString
 	S47MidnightDeathAnim::SelfTest(Check); // DEATHANIM
 	S47MidnightStaffRoom::SelfTest(Check); // STAFF ROOM
 	S47MidnightTakeFx::SelfTest(Check); // TAKE-FX
+}
+bool FS47MidnightStation::UvTellsOn() { return CVarCalicheUvTells.GetValueOnGameThread()!=0; }
+bool FS47MidnightStation::HuntLureOn() { return CVarCalicheHuntLure.GetValueOnGameThread()!=0; }
+int32 FS47MidnightStation::UvCluesFoundCount() const
+{
+	return State ? static_cast<int32>(FMath::CountBits(static_cast<uint32>(State->UvCluesFoundMask & 0x7))) : 0;
+}
+int32 FS47MidnightStation::UvBonusCents() const
+{
+	return (UvTellsOn() && State && State->On) ? UvCluesFoundCount()*50 : 0;
+}
+FString FS47MidnightStation::UvReport() const
+{
+	const int32 Found=UvCluesFoundCount();
+	if(!State || !State->On || !UvTellsOn() || Found<=0) return FString();
+	return FString::Printf(TEXT("UV phosphor field log: %d/3 Reyes markings logged under 365 nm beam (+%d cents hazard credit)."),Found,UvBonusCents());
+}
+bool FS47MidnightStation::VisitorFaceInFocus() const
+{
+	if(!State || !State->On || !IsValid(State->M) || !IsValid(State->M->Player) || !AtCounter()) return false;
+	return FVector2D::Distance(XZ(State->M->Player->Pos),State->Patron.At)<=3.15
+		&& State->AimHitsFigure(State->Patron,nullptr,350.);
 }
 void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 {
@@ -8400,13 +8493,16 @@ void FS47MidnightStation::ProbeBackroomHuntForTest(double Dt)
 	static FVector2D Last;
 	const FVector2D Here=XZ(P->Pos);
 	const double Now=FPlatformTime::Seconds();
-	// Six real tickets start the usual hunt. Only the initial encounter is positioned for repeatability.
+	// Six real tickets start the usual hunt. Only the initial encounter is positioned for repeatability (D328: updated for D301 west-wing backrooms).
 	if(Phase==0)
 	{
-		S.Alien.At={7984.95,2087.20}; S.Alien.Yaw=90.;
+		const FVector2D StartClerk(7971.60,2075.85), ClearOfLeaf(1e6,1e6);
+		if(!S.Backrooms.IsOpen(2)) S.Backrooms.SetDoor(2,true,ClearOfLeaf,TOptional<FVector2D>(),false);
+		if(!S.Backrooms.IsOpen(4)) S.Backrooms.SetDoor(4,true,ClearOfLeaf,TOptional<FVector2D>(),false);
+		S.Alien.At={7974.40,2075.85}; S.Alien.Yaw=180.;
 		S.Alien.Draw(P,false);
 		S.HuntPath.Reset(); S.HasLast=false; S.Repath=0.;
-		P->Place(7984.95,2089.55,0.);
+		P->Place(StartClerk.X,StartClerk.Y,180.);
 		P->SetCrouch(false); S.PreviousPlayer=XZ(P->Pos); Last=S.PreviousPlayer;
 		Started=Now; Phase=1; return;
 	}
@@ -8441,11 +8537,11 @@ void FS47MidnightStation::ProbeBackroomHuntForTest(double Dt)
 			FScreenshotRequest::RequestScreenshot(Folder/TEXT("tracker-service-passage.png"),true,false);
 		Phase=2;
 	}
-	// Leave the north doorway and turn along its outside wall. Walking the last few metres
+	// Leave through the stockroom receiving doorway and round the south-west exterior corner. Walking the last few metres
 	// keeps the clerk's footsteps from giving the tracker a fresh location behind cover.
-	const FVector2D Route[]={{7984.95,2089.55},{7980.4,2090.05},{7980.4,2094.1},{7980.4,2095.32},
-		{7978.70,2095.32},{7977.20,2095.32},{7977.20,2096.90}};
-	SawRearPassage |= S.Alien.At.X>7984.09 && S.Alien.At.X<7985.87 && S.Alien.At.Y>=2088.24 && S.Alien.At.Y<2090.2;
+	const FVector2D Route[]={{7971.60,2075.85},{7968.20,2075.95},{7964.80,2075.95},{7963.60,2071.50},
+		{7963.60,2064.60},{7966.80,2064.60}};
+	SawRearPassage |= S.Alien.At.X>7965.80 && S.Alien.At.X<7972.80 && S.Alien.At.Y>=2074.0 && S.Alien.At.Y<=2077.6;
 	const double Floor=P->GroundAt(S.Alien.At.X,S.Alien.At.Y,ShopFloor);
 	const FVector Eye=S47Three::ToUE(S.Alien.At.X,Floor+1.55,S.Alien.At.Y);
 	FHitResult Cover;
