@@ -36,6 +36,7 @@
 #include "S47Places.h"
 #include "S47OpenLand.h"
 #include "S47Visitors.h"
+#include "S47Ordinary.h"
 #include "S47NightRhythm.h"
 #include "S47IndoorDread.h"
 #include "S47Inter.h"
@@ -2957,6 +2958,32 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
   FBox Box(ForceInit);TArray<const UPrimitiveComponent*> Parts;FVector2D Centre(.5,.5);FBox2D Bounds(ForceInit);
   if(M->Freeform->TownSites->TowerPhotoBody(Box,Parts)&&BoxSight(Box,Parts,Centre,Bounds)>=.025)Landmark(TEXT("tower"),Centre);
  }
+ // FELT-0212: an ordinary prop in frame (radiosonde/flare/trailer) resolves its source as explained without paying a strange claim
+ if(M->Freeform)
+ {
+  TArray<S47Ordinary::FPhotoSubject> Ords;S47Ordinary::PhotoSubjects(M,Ords);
+  for(const auto& Ord:Ords)
+  {
+   if(Ord.bLike||Ord.SourceId.IsEmpty())continue;
+   if(Ord.Box.IsValid&&S47Cryptid::PhotoHides(*Camera,M->Web->GetWorld(),S47Three::ToThree(Ord.Box.GetCenter())))continue;
+   FVector2D OrdCentre(.5,.5);FBox2D OrdBounds(ForceInit);
+   bool bOrdIn=Ord.Box.IsValid&&BoxSight(Ord.Box,Ord.Parts,OrdCentre,OrdBounds)>=.025;
+   for(int32 OrdI=0;!bOrdIn&&OrdI<Ord.Lights.Num();++OrdI)
+   {
+    const FVector OrdLamp=Ord.Lights[OrdI];const auto OrdP=Camera->Project(S47Three::ToThree(OrdLamp));
+    if(!OrdP.bFront||OrdP.U<.04||OrdP.U>.96||OrdP.V<.04||OrdP.V>.96||FVector::Dist(Camera->PhotoLoc,OrdLamp)>FS47FreeformSession::LightSeenM*100.)continue;
+    FHitResult OrdHit;FCollisionQueryParams OrdParams(SCENE_QUERY_STAT(FreeformPhotoSight),true);if(M->Player)OrdParams.AddIgnoredActor(M->Player);
+    if(M->Web->GetWorld()->LineTraceSingleByChannel(OrdHit,Camera->PhotoLoc,OrdLamp,ECC_Visibility,OrdParams)&&!Ord.Parts.Contains(OrdHit.Component.Get())&&FVector::Dist(OrdHit.ImpactPoint,OrdLamp)>40.)continue;
+    bOrdIn=true;OrdCentre=FVector2D(OrdP.U,OrdP.V);
+   }
+   if(bOrdIn)
+   {
+    const FString OrdKey=FString(TEXT("ordinary:"))+Ord.SourceId;
+    if(!Shot.Targets.ContainsByPredicate([&OrdKey](const TPair<FString,FVector2D>& T){return T.Key==OrdKey;}))Shot.Targets.Add({OrdKey,OrdCentre});
+    M->Freeform->SourceLink(Ord.SourceId,TEXT("photo"),Shot.Id,Shot.Clock);
+   }
+  }
+ }
  // TOM-PHOTOCLAIM-20261117: the place of the land largest and legible in the frame, for PLACE on the photo desk (FS47Places::FramePlace).
  if(M->Freeform&&M->Freeform->Places)
  {
@@ -3357,6 +3384,10 @@ bool FS47FreeformDirector::LiveSubject(S47PhotoLoop::FGradeIn& Out) const
  {
   TArray<FS47StrikeField::FPhotoSubject> Bolts;M->Freeform->StrikeField->PhotoSubjects(Bolts);
   for(const auto& P:Bolts)Boxed(P.Box,P.Parts);
+ }
+ {
+  TArray<S47Ordinary::FPhotoSubject> Ords;S47Ordinary::PhotoSubjects(M,Ords);
+  for(const auto& Ord:Ords)if(!Ord.bLike&&!Ord.SourceId.IsEmpty()&&Ord.Box.IsValid)Boxed(Ord.Box,Ord.Parts);
  }
  // the light over the land (its own clear line and its own size by distance, S47OrbPhoto)
  if(M->SkyVisitors&&S47OrbPhoto::On())
@@ -4118,6 +4149,7 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
   S47NightTally::SetForTest(-1,-1);S47LoudSlots::SetForTest(-1);
   Check(bLightBusy&&bLightEnded&&bTropeBusy&&bTropeEnded,TEXT("NIGHT-TALLY: Busy() reflects active acts and clears immediately on early End/EndMesaLight"));
  }
+ Check(StrangeBase(TEXT("ordinary"))==0,TEXT("ORDINARY-PHOTO: ordinary sources resolve via SourceLink without StrangeBase claim"));
  return Ok;
 }
 
