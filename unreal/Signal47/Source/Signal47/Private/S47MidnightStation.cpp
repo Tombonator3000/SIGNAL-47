@@ -8496,7 +8496,7 @@ void FS47MidnightStation::ProbeBackroomHuntForTest(double Dt)
 	// Six real tickets start the usual hunt. Only the initial encounter is positioned for repeatability (D328: updated for D301 west-wing backrooms).
 	if(Phase==0)
 	{
-		const FVector2D StartClerk(7971.60,2075.85), ClearOfLeaf(1e6,1e6);
+		const FVector2D StartClerk(7968.80,2075.85), ClearOfLeaf(1e6,1e6);
 		if(!S.Backrooms.IsOpen(2)) S.Backrooms.SetDoor(2,true,ClearOfLeaf,TOptional<FVector2D>(),false);
 		if(!S.Backrooms.IsOpen(4)) S.Backrooms.SetDoor(4,true,ClearOfLeaf,TOptional<FVector2D>(),false);
 		S.Alien.At={7974.40,2075.85}; S.Alien.Yaw=180.;
@@ -8538,8 +8538,8 @@ void FS47MidnightStation::ProbeBackroomHuntForTest(double Dt)
 		Phase=2;
 	}
 	// Leave through the stockroom receiving doorway and turn immediately south along its outside west masonry wall.
-	const FVector2D Route[]={{7971.60,2075.85},{7968.20,2075.95},{7964.80,2075.95},{7964.60,2073.20},
-		{7964.60,2070.50},{7964.60,2068.50}};
+	const FVector2D Route[]={{7968.80,2075.85},{7964.80,2075.95},{7964.60,2073.00},
+		{7964.60,2070.00},{7964.60,2067.50}};
 	SawRearPassage |= S.Alien.At.X>7965.80 && S.Alien.At.X<7972.80 && S.Alien.At.Y>=2074.0 && S.Alien.At.Y<=2077.6;
 	const double Floor=P->GroundAt(S.Alien.At.X,S.Alien.At.Y,ShopFloor);
 	const FVector Eye=S47Three::ToUE(S.Alien.At.X,Floor+1.55,S.Alien.At.Y);
@@ -8567,7 +8567,7 @@ void FS47MidnightStation::ProbeBackroomHuntForTest(double Dt)
 	if(Waypoint==UE_ARRAY_COUNT(Route)) {End(SawRearPassage && BrokeSight && Travel>8.,TEXT("missing pursuit or sight break"));return;}
 	const FVector2D D=Route[Waypoint]-Here;
 	P->Yaw=FMath::Atan2(-D.X,-D.Y); P->Pitch=-.03;
-	P->bTestRun=Waypoint<3;
+	P->bTestRun=Waypoint<4;
 	const double Speed=P->Speed*(P->bTestRun?1.6:1.);
 	P->TestMove=FVector2D(0,-FMath::Clamp(D.Size()/(FMath::Max(.012,Dt)*Speed),.10,1.));
 }
