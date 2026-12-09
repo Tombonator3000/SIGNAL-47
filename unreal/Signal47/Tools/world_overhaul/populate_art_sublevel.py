@@ -178,11 +178,35 @@ def profile_raw_z(z):
     return 0.0
 
 
+def _road_base(x, z):
+    return (
+        1.1 * math.sin(x * 0.0061 + 0.7) * math.cos(z * 0.0047 + 0.3)
+        + 0.7 * math.sin((x + z) * 0.0032 + 1.9)
+        + 0.4 * math.sin(z * 0.011 - x * 0.004 + 0.4)
+    )
+
+
+_B0 = _road_base(-1.8, 0.0)
+
+
+def road_shape_raw_y(x, z):
+    w = x + 330.0 + 0.25 * (z - 500.0)
+    wash = math.exp(-w * w / 520.0) * smooth(-150.0, 60.0, z)
+    dx, dz = x + 250.0, z - 300.0
+    a = math.atan2(dz, dx)
+    hills = smooth(1300.0, 2400.0, math.hypot(dx, dz)) * (12.0 + 9.0 * math.sin(a * 5.0 + 1.3) + 5.0 * math.sin(a * 13.0))
+    return _road_base(x, z) - _B0 - 1.3 * wash + hills
+
+
 def hwy_delta_y(local_off, z):
     d = abs(local_off)
     if d >= 110.0:
         return 0.0
     return profile_raw_z(z) * (1.0 - smooth(24.0, 110.0, d))
+
+
+def corridor_ground_y(wx, wz, local_off):
+    return road_shape_raw_y(wx, wz) + hwy_delta_y(local_off, wz)
 
 
 def to_ue(three_x, three_y_up, three_z, origin=(0.0, 0.0, 0.0)):
@@ -494,7 +518,7 @@ def main():
             # Keep powerlines at +15 m east and camera at (8014, 1180) completely clear
             lat_b = side * (25.0 + rng.uniform(2.0, 18.0))
             bx, bz = cx + lat_b * nx, z + lat_b * nz
-            by = hwy_delta_y(lat_b, bz) - 0.35
+            by = corridor_ground_y(bx, bz, lat_b) - 0.35
             if k % 2 == 0:
                 b_asset = ASSETS_BOULDERS[(k + (0 if side < 0 else 3)) % len(ASSETS_BOULDERS)]
                 bs = rng.uniform(1.1, 2.2)
@@ -505,7 +529,7 @@ def main():
                 fx, fz = cx + lat_f * nx, fz_j + lat_f * nz
                 if abs(fx - 14.0) < 7.0 and abs(fz - 1180.0) < 10.0:
                     continue
-                fy = hwy_delta_y(lat_f, fz) - 0.08
+                fy = corridor_ground_y(fx, fz, lat_f) - 0.08
                 f_asset = ASSETS_FLORA[(k * 2 + sub + (1 if side > 0 else 0)) % len(ASSETS_FLORA)]
                 f_sc = rng.uniform(0.85, 1.45)
                 spawn_mesh('06_HighwayCorridor', f'Hwy_Flora_{k}_{int(side > 0)}_{sub}', f_asset, to_ue(fx, fy, fz, ROAD_ORIGIN), (0.0, rng.uniform(0, 360), 0.0), (f_sc, f_sc, f_sc), cast_shadow=False, collision_profile='NoCollision')
@@ -515,7 +539,7 @@ def main():
     for z in range(900, 1260, 12):
         cx, nx, nz, _ = highway_sample(float(z))
         fence_west_pts.append((cx - 21.5 * nx, z - 21.5 * nz))
-    add_fence_run('06_HighwayCorridor', 'Hwy_WestFence', fence_west_pts, lambda _x, pz: hwy_delta_y(-21.5, pz), ROAD_ORIGIN)
+    add_fence_run('06_HighwayCorridor', 'Hwy_WestFence', fence_west_pts, lambda px, pz: corridor_ground_y(px, pz, -21.5), ROAD_ORIGIN)
 
     assert les.save_current_level(), f'Failed to save {MAP_PKG}'
 

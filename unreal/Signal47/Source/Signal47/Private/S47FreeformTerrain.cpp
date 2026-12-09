@@ -82,6 +82,17 @@ namespace
 
 		const bool bWasRelief = S47Relief::Active();
 		const bool bWasLiving = S47RoadTerrain::LivingRoadsEnabled();
+
+		TArray<double> FlatHs;
+		FlatHs.SetNumUninitialized(Count);
+		S47RoadTerrain::SetLivingRoads(false);
+		S47Relief::SetActive(false);
+		for (uint32 I = 0; I < Count; ++I)
+		{
+			const FVector Three = S47Three::ToThree(FVector(B.PositionVertexBuffer.VertexPosition(I)));
+			FlatHs[I] = S47RoadShape::HLow(Three.X, Three.Z);
+		}
+
 		S47Relief::SetActive(true);
 		S47RoadTerrain::SetLivingRoads(true);
 
@@ -99,7 +110,7 @@ namespace
 			Samples[I] = H;
 			const double NewX = H.CenterX + Three.X * H.NormalX;
 			const double NewZ = Three.Z + Three.X * H.NormalZ;
-			const double Dy = S47RoadTerrain::RoadProfileDeltaY(NewX, NewZ);
+			const double Dy = S47RoadShape::HLow(NewX, NewZ) - FlatHs[I];
 			if (FMath::Abs(NewX - Three.X) > 1e-4 || FMath::Abs(NewZ - Three.Z) > 1e-4 || FMath::Abs(Dy) > 1e-4) ++Moved;
 			const FVector Next = S47Three::ToUE(NewX, Three.Y + Dy, NewZ);
 			Warped[I] = FVector3f(Next);
@@ -165,6 +176,8 @@ namespace
 		To.bHasColorVertexData = Colors > 0;
 		To.bBuffersInlined = true;
 		To.bIsOptionalLOD = false;
+		To.MaxDeviation = 0;
+		To.SourceMeshBounds = Data->Bounds;
 		To.IndexBuffer.TrySetAllowCPUAccess(true);
 		To.IndexBuffer.SetIndices(Indices, EIndexBufferStride::Force32Bit);
 		Copy->SetRenderData(MoveTemp(Data));
@@ -696,6 +709,7 @@ namespace S47FreeformTerrain
 	{
 		if (!IsOn(Web) || !Mesh) return false;
 		for (const auto& G : Web->FreeformTerrain->Grounds) if (G.Relief.Get() == Mesh) return true;
+		for (const auto& R : Web->FreeformTerrain->CurvedRoads) if (R.Lifted.Get() == Mesh) return true;
 		return false;
 	}
 	const TCHAR* RoadMeshPath() { return ReliefRoadPath; }

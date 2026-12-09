@@ -164,7 +164,7 @@ namespace
 	{
 		static constexpr double ZMin = 645.0;
 		static constexpr double ZMax = 1915.0;
-		static constexpr double Step = 4.0;
+		static constexpr double Step = 5.0;
 		TArray<double> CenterX;
 		TArray<double> Slope;
 	};
@@ -443,10 +443,14 @@ double SurfaceWith(double X, double Z, bool bEdits)
 	// When the curved highway moves off X = 0 in Freeform, neutralize the legacy -0.45 m flat grid trench under X = 0
 	// so driving/walking across the old straight corridor meets natural graded desert matching the embankment skirt.
 	const double DeltaY = RoadProfileDeltaY(X, Z);
-	if (LivingRoadsEnabled() && FMath::Abs(X) < HWY.Flat && FMath::Abs(HighwayCenterX(Z)) > 2.0)
+	if (LivingRoadsEnabled() && FMath::Abs(X) < HWY.Flat)
 	{
-		const double TrenchFill = 1.0 - Smooth(11.0, HWY.Flat, FMath::Abs(X));
-		Y = FMath::Lerp(Y, HLow(X, Z) - DeltaY, TrenchFill);
+		const double CurveWeight = Smooth(0.5, 4.0, FMath::Abs(HighwayCenterX(Z)));
+		if (CurveWeight > 1e-6)
+		{
+			const double TrenchFill = (1.0 - Smooth(11.0, HWY.Flat, FMath::Abs(X))) * CurveWeight;
+			Y = FMath::Lerp(Y, HLow(X, Z) - DeltaY, TrenchFill);
+		}
 	}
 	Y += DeltaY + S47Relief::Off(X, Z) + S47Relief::HillLift(X, Z);
 	// CALICHE-GROUND: a site's pad, its banks and its cuts (S47GroundEdits), on the desert alone and only while the relief is on.
@@ -463,10 +467,11 @@ double NaturalY(double X, double Z) { return SurfaceWith(X, Z, false); }
 double RanchZ(double X)
 {
 	double Z = 196 + (X - 15) * 0.012 + FMath::Sin(X * 0.021) * 1.2;
-	if (LivingRoadsEnabled() && X > 10.0 && X < 105.0)
+	if (LivingRoadsEnabled() && X > 26.0 && X < 115.0)
 	{
-		const double Env = Smooth(10.0, 26.0, X) * (1.0 - Smooth(88.0, 105.0, X));
-		Z += 3.8 * FMath::Sin((X - 10.0) / 95.0 * UE_DOUBLE_PI * 2.0) * Env;
+		// Keep X=15 farm lamp and X=21 ranch gate (193.2..200.0) untouched; curve gently east of the gate.
+		const double Env = Smooth(26.0, 42.0, X) * (1.0 - Smooth(98.0, 115.0, X));
+		Z += 3.8 * FMath::Sin((X - 26.0) / 89.0 * UE_DOUBLE_PI * 2.0) * Env;
 	}
 	return Z;
 }
