@@ -269,7 +269,8 @@ def main():
 
     def spawn_mesh(folder, label, asset_path, loc, rot_deg, scale_xyz, cast_shadow=False, collision_profile='NoCollision'):
         mesh = loaded_assets[asset_path]
-        actor = eas.spawn_actor_from_class(unreal.StaticMeshActor, loc, unreal.Rotator(rot_deg[0], rot_deg[1], rot_deg[2]))
+        # UE5 Python Rotator positional args are (roll, pitch, yaw); always pass by keyword.
+        actor = eas.spawn_actor_from_class(unreal.StaticMeshActor, loc, unreal.Rotator(roll=rot_deg[0], pitch=rot_deg[2], yaw=rot_deg[1]))
         assert actor is not None, f'Failed to spawn {label}'
         smc = actor.static_mesh_component
         smc.set_static_mesh(mesh)
@@ -283,7 +284,7 @@ def main():
 
     def spawn_decal(folder, label, mat_path, loc, yaw_deg, size_cm):
         mat = loaded_assets[mat_path]
-        actor = eas.spawn_actor_from_class(unreal.DecalActor, loc, unreal.Rotator(-90.0, yaw_deg, 0.0))
+        actor = eas.spawn_actor_from_class(unreal.DecalActor, loc, unreal.Rotator(roll=0.0, pitch=-90.0, yaw=yaw_deg))
         assert actor is not None, f'Failed to spawn decal {label}'
         dc = actor.decal
         dc.set_decal_material(mat)
@@ -316,7 +317,7 @@ def main():
             spawn_mesh(
                 folder, f'{prefix}_Post_{i}',
                 '/Game/Lived/Farmyard/SM_Yard_FencePost',
-                to_ue(x0, y0 - 0.15, z0, origin), (0.0, yaw, 0.0), (1.0, 1.0, 1.0),
+                to_ue(x0, y0, z0, origin), (0.0, yaw, 0.0), (1.0, 1.0, 1.0),
                 cast_shadow=False, collision_profile='NoCollision',
             )
             scale_x = max(0.5, dist / span_w_m)
@@ -335,7 +336,7 @@ def main():
         spawn_mesh(
             folder, f'{prefix}_Post_End',
             '/Game/Lived/Farmyard/SM_Yard_FencePost',
-            to_ue(lx, base_y_fn(lx, lz) - 0.15, lz, origin), (0.0, 0.0, 0.0), (1.0, 1.0, 1.0),
+            to_ue(lx, base_y_fn(lx, lz), lz, origin), (0.0, 0.0, 0.0), (1.0, 1.0, 1.0),
             cast_shadow=False, collision_profile='NoCollision',
         )
 
@@ -345,9 +346,9 @@ def main():
     # 01_SARO (saro frame origin (0,0,0); view 01 is at (-14, 22) looking toward (0, -2))
     # ------------------------------------------------------------------
     saro_mesas = [
-        (-130.0, -4.0, -105.0, 28.0, (1.45, 1.35, 1.15), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL06'),
+        (-135.0, -4.0, -110.0, 28.0, (1.45, 1.35, 1.15), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14'),
         (-45.0,  -4.5, -135.0, 12.0, (1.70, 1.50, 1.25), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14'),
-        (65.0,   -4.5, -130.0, -15.0, (1.60, 1.45, 1.20), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL02'),
+        (65.0,   -4.5, -130.0, -15.0, (1.50, 1.40, 1.20), '/Game/Northwood/EpicContent/Megascans/Meshes/S_Huge_Canyon_Sandstone_Cliff_vcepbapga_high_Var1'),
         (150.0,  -4.0, -90.0, -45.0, (1.40, 1.35, 1.10), '/Game/Northwood/EpicContent/Megascans/Meshes/S_Huge_Canyon_Sandstone_Cliff_vcepbapga_high_Var1'),
         (170.0,  -3.5,  30.0, -82.0, (1.15, 1.10, 0.95), '/Game/Northwood/EpicContent/Megascans/Meshes/Canyon_Sandstone_Cliff_Base_LOD0_ulqtdgx'),
     ]
@@ -355,8 +356,8 @@ def main():
         spawn_mesh('01_SARO', f'SARO_Mesa_{idx}', asset, to_ue(mx, my, mz), (0.0, yaw, 0.0), sc, cast_shadow=False, collision_profile='NoCollision')
 
     saro_boulders = [
-        (-36.0, -0.55, -24.0, 1.8), (-44.0, -0.45, 12.0, 2.2), (38.0, -0.55, -16.0, 1.9),
-        (46.0, -0.45, 22.0, 2.4), (-29.0, -0.50, 42.0, 1.6), (34.0, -0.40, 48.0, 2.0),
+        (-36.0, -0.70, -24.0, 1.3), (-44.0, -0.60, 12.0, 1.5), (38.0, -0.70, -16.0, 1.4),
+        (46.0, -0.60, 22.0, 1.6), (-29.0, -0.65, 42.0, 1.2), (34.0, -0.55, 48.0, 1.4),
     ]
     for idx, (bx, by, bz, bs) in enumerate(saro_boulders):
         asset = ASSETS_BOULDERS[idx % 4]
@@ -371,12 +372,10 @@ def main():
         if abs(fx) < 22.0 and -12.0 < fz < 28.0:
             continue  # Keep main SARO yard/road clear
         asset = ASSETS_FLORA[i % len(ASSETS_FLORA)]
-        sc = rng.uniform(0.85, 1.45)
+        sc = rng.uniform(0.85, 1.35)
         spawn_mesh('01_SARO', f'SARO_Flora_{i}', asset, to_ue(fx, -0.58, fz), (0.0, rng.uniform(0, 360), 0.0), (sc, sc, sc), cast_shadow=False, collision_profile='NoCollision')
 
     add_fence_run('01_SARO', 'SARO_NWFence', [(-48.0, -28.0), (-48.0, -14.0), (-48.0, 0.0), (-48.0, 14.0), (-48.0, 28.0)], lambda _x, _z: -0.45)
-    spawn_decal('01_SARO', 'SARO_Decal_Apron_0', '/Game/FarmBuildings/Materials/M_Farm_GroundBand', to_ue(-8.0, -0.50, 14.0), 12.0, (90.0, 380.0, 260.0))
-    spawn_decal('01_SARO', 'SARO_Decal_Apron_1', '/Game/Licensed/Fab20261116/Decals/M_Fab1116_Decal_RoadDebris', to_ue(10.0, -0.50, 16.0), 84.0, (80.0, 220.0, 220.0))
 
     # ------------------------------------------------------------------
     # 02_Caliche (road frame origin (8000,0,0); view 04 camera at (8004, 2036, 7.6) -> (7986, 2110, 6.8))
@@ -384,18 +383,18 @@ def main():
     # ------------------------------------------------------------------
     ROAD_ORIGIN = (8000.0, 0.0, 0.0)
     caliche_mesas = [
-        (-165.0, 1.5, 2110.0,  62.0, (1.50, 1.40, 1.20), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL06'),
-        (-135.0, 1.5, 2225.0,  34.0, (1.65, 1.45, 1.28), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14'),
-        (-85.0,  1.8, 2320.0,  12.0, (1.45, 1.35, 1.15), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL02'),
-        (150.0,  1.5, 2210.0, -48.0, (1.35, 1.25, 1.05), '/Game/Northwood/EpicContent/Megascans/Meshes/S_Huge_Canyon_Sandstone_Cliff_vcepbapga_high_Var1'),
+        (-175.0, 1.5, 2130.0,  62.0, (1.45, 1.35, 1.15), '/Game/Northwood/EpicContent/Megascans/Meshes/S_Huge_Canyon_Sandstone_Cliff_vcepbapga_high_Var1'),
+        (-145.0, 1.5, 2245.0,  34.0, (1.60, 1.45, 1.25), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14'),
+        (-95.0,  1.8, 2340.0,  12.0, (1.45, 1.35, 1.15), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14'),
+        (165.0,  1.5, 2230.0, -48.0, (1.35, 1.25, 1.05), '/Game/Northwood/EpicContent/Megascans/Meshes/S_Huge_Canyon_Sandstone_Cliff_vcepbapga_high_Var1'),
     ]
     for idx, (mx, my, mz, yaw, sc, asset) in enumerate(caliche_mesas):
         spawn_mesh('02_Caliche', f'Caliche_Mesa_{idx}', asset, to_ue(mx, my, mz, ROAD_ORIGIN), (0.0, yaw, 0.0), sc, cast_shadow=False, collision_profile='NoCollision')
 
     # Outer desert perimeter rocks & shrubs strictly clear of street/Night Shift station (-30..+30) and buildings
     caliche_boulders = [
-        (-48.0, 4.4, 2020.0, 1.8), (-54.0, 4.4, 2165.0, 2.2), (42.0, 4.4, 2030.0, 1.7),
-        (50.0, 4.4, 2140.0, 2.1), (-44.0, 4.4, 2230.0, 2.0), (46.0, 4.4, 2245.0, 1.9),
+        (-48.0, 4.2, 2020.0, 1.3), (-54.0, 4.2, 2165.0, 1.5), (42.0, 4.2, 2030.0, 1.2),
+        (50.0, 4.2, 2140.0, 1.4), (-44.0, 4.2, 2230.0, 1.3), (46.0, 4.2, 2245.0, 1.4),
     ]
     for idx, (bx, by, bz, bs) in enumerate(caliche_boulders):
         spawn_mesh('02_Caliche', f'Caliche_Boulder_{idx}', ASSETS_BOULDERS[idx % len(ASSETS_BOULDERS)], to_ue(bx, by, bz, ROAD_ORIGIN), (0.0, rng.uniform(0, 360), 0.0), (bs, bs, bs * 0.85), cast_shadow=True, collision_profile='NoCollision')
@@ -407,25 +406,23 @@ def main():
         if 2055.0 <= fz <= 2145.0 and -60.0 < fx < -20.0:
             fx = -68.0  # Keep behind Night Shift gas station & workshop apron
         asset = ASSETS_FLORA[i % len(ASSETS_FLORA)]
-        sc = rng.uniform(0.85, 1.35)
+        sc = rng.uniform(0.85, 1.30)
         spawn_mesh('02_Caliche', f'Caliche_Flora_{i}', asset, to_ue(fx, 4.55, fz, ROAD_ORIGIN), (0.0, rng.uniform(0, 360), 0.0), (sc, sc, sc), cast_shadow=False, collision_profile='NoCollision')
-
-    spawn_decal('02_Caliche', 'Caliche_Decal_Street_0', '/Game/Licensed/Fab20261116/Decals/M_Fab1116_Decal_AsphaltPatch', to_ue(1.8, 4.72, 2044.0, ROAD_ORIGIN), 88.0, (70.0, 260.0, 220.0))
-    spawn_decal('02_Caliche', 'Caliche_Decal_Street_1', '/Game/Licensed/Fab20261116/Decals/M_Fab1116_Decal_OilStain', to_ue(-1.6, 4.72, 2060.0, ROAD_ORIGIN), 92.0, (70.0, 180.0, 140.0))
 
     # ------------------------------------------------------------------
     # 03_Motel (saro frame origin (0,0,0), motel around (-2.5, 1.27, 650), cam (-6, 636) -> (-36, 682))
+    # Keep closed 360-deg canyon cliff/mesa meshes pushed far back into NW background so zero shell backs show.
     # ------------------------------------------------------------------
     motel_mesas = [
-        (-135.0, -2.5, 720.0, 52.0, (1.35, 1.25, 1.05), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL02'),
-        (-85.0,  -2.5, 775.0, 18.0, (1.45, 1.35, 1.15), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14'),
-        (-155.0, -2.5, 655.0, 74.0, (1.20, 1.15, 0.95), '/Game/Licensed/Fab20261116/Meshes/SM_Fab1116_Formation'),
+        (-185.0, -3.5, 765.0, 42.0, (1.45, 1.35, 1.15), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14'),
+        (-115.0, -3.5, 835.0, 18.0, (1.55, 1.40, 1.20), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14'),
+        (-220.0, -3.5, 695.0, 65.0, (1.30, 1.20, 1.00), '/Game/Northwood/EpicContent/Megascans/Meshes/S_Huge_Canyon_Sandstone_Cliff_vcepbapga_high_Var1'),
     ]
     for idx, (mx, my, mz, yaw, sc, asset) in enumerate(motel_mesas):
         spawn_mesh('03_Motel', f'Motel_Mesa_{idx}', asset, to_ue(mx, my, mz), (0.0, yaw, 0.0), sc, cast_shadow=False, collision_profile='NoCollision')
 
     motel_perimeter = [
-        (-56.0, 1.05, 642.0, 1.7), (-62.0, 1.05, 672.0, 2.0), (-58.0, 1.05, 704.0, 1.8), (-16.0, 1.05, 696.0, 1.5),
+        (-56.0, 0.85, 642.0, 1.2), (-62.0, 0.85, 672.0, 1.3), (-58.0, 0.85, 704.0, 1.2), (-16.0, 0.85, 696.0, 1.1),
     ]
     for idx, (bx, by, bz, bs) in enumerate(motel_perimeter):
         spawn_mesh('03_Motel', f'Motel_Boulder_{idx}', ASSETS_BOULDERS[(idx + 2) % len(ASSETS_BOULDERS)], to_ue(bx, by, bz), (0.0, rng.uniform(0, 360), 0.0), (bs, bs, bs * 0.85), cast_shadow=True, collision_profile='BlockAll')
@@ -434,24 +431,22 @@ def main():
         fx = -52.0 - rng.uniform(0.0, 16.0) if i < 12 else -18.0 - rng.uniform(0.0, 22.0)
         fz = 625.0 + (i % 12) * 7.5 if i < 12 else 698.0 + (i - 12) * 4.5
         asset = ASSETS_FLORA[(i + 3) % len(ASSETS_FLORA)]
-        sc = rng.uniform(0.85, 1.35)
+        sc = rng.uniform(0.85, 1.30)
         spawn_mesh('03_Motel', f'Motel_Flora_{i}', asset, to_ue(fx, 1.15, fz), (0.0, rng.uniform(0, 360), 0.0), (sc, sc, sc), cast_shadow=False, collision_profile='NoCollision')
-
-    spawn_decal('03_Motel', 'Motel_Decal_Drive', '/Game/Licensed/Fab20261116/Decals/M_Fab1116_Decal_RoadDebris', to_ue(-11.0, 1.28, 645.0), 42.0, (80.0, 240.0, 220.0))
 
     # ------------------------------------------------------------------
     # 04_AldereteFarm (saro frame origin (0,0,0), farm around (112, 0.0, 505), cam (82, 476) -> (120, 514))
     # ------------------------------------------------------------------
     farm_mesas = [
-        (215.0, -3.5, 560.0, -48.0, (1.40, 1.30, 1.10), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL06'),
-        (170.0, -3.5, 625.0, -18.0, (1.50, 1.35, 1.15), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14'),
-        (250.0, -3.5, 480.0, -78.0, (1.25, 1.20, 1.00), '/Game/Northwood/EpicContent/Megascans/Meshes/S_Huge_Canyon_Sandstone_Cliff_vcepbapga_high_Var1'),
+        (225.0, -3.5, 570.0, -48.0, (1.40, 1.30, 1.10), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14'),
+        (175.0, -3.5, 640.0, -18.0, (1.50, 1.35, 1.15), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14'),
+        (260.0, -3.5, 490.0, -78.0, (1.25, 1.20, 1.00), '/Game/Northwood/EpicContent/Megascans/Meshes/S_Huge_Canyon_Sandstone_Cliff_vcepbapga_high_Var1'),
     ]
     for idx, (mx, my, mz, yaw, sc, asset) in enumerate(farm_mesas):
         spawn_mesh('04_AldereteFarm', f'Farm_Mesa_{idx}', asset, to_ue(mx, my, mz), (0.0, yaw, 0.0), sc, cast_shadow=False, collision_profile='NoCollision')
 
     add_fence_run('04_AldereteFarm', 'Farm_SouthFence', [(78.0, 534.0), (90.0, 534.0), (102.0, 534.0), (114.0, 534.0)], lambda _x, _z: 0.0)
-    farm_boulders = [(146.0, -0.25, 486.0, 1.8), (154.0, -0.25, 524.0, 2.1), (92.0, -0.25, 538.0, 1.6)]
+    farm_boulders = [(146.0, -0.45, 486.0, 1.3), (154.0, -0.45, 524.0, 1.4), (92.0, -0.45, 538.0, 1.1)]
     for idx, (bx, by, bz, bs) in enumerate(farm_boulders):
         spawn_mesh('04_AldereteFarm', f'Farm_Boulder_{idx}', ASSETS_BOULDERS[(idx + 4) % len(ASSETS_BOULDERS)], to_ue(bx, by, bz), (0.0, rng.uniform(0, 360), 0.0), (bs, bs, bs * 0.9), cast_shadow=True, collision_profile='BlockAll')
 
@@ -459,28 +454,25 @@ def main():
         ang = (i / 20.0) * 2.0 * math.pi
         rad = rng.uniform(32.0, 52.0)
         fx, fz = 116.0 + math.cos(ang) * rad, 508.0 + math.sin(ang) * rad
-        if abs(fx - 82.0) < 9.0 and abs(fz - 476.0) < 9.0:
-            continue  # Keep camera view clear
+        if math.hypot(fx - 82.0, fz - 476.0) < 14.0:
+            continue  # Keep camera foreground clear
         if abs(fz - 492.0) < 6.0 and fx < 115.0:
             continue  # Keep ranch road clear
-        sc = rng.uniform(0.85, 1.35)
+        sc = rng.uniform(0.85, 1.25)
         spawn_mesh('04_AldereteFarm', f'Farm_Flora_{i}', ASSETS_FLORA[(i + 5) % len(ASSETS_FLORA)], to_ue(fx, -0.10, fz), (0.0, rng.uniform(0, 360), 0.0), (sc, sc, sc), cast_shadow=False, collision_profile='NoCollision')
-
-    spawn_decal('04_AldereteFarm', 'Farm_Decal_Track', '/Game/FarmBuildings/Materials/M_Farm_TrackDecal', to_ue(95.0, 0.02, 492.0), 15.0, (90.0, 360.0, 240.0))
-    spawn_decal('04_AldereteFarm', 'Farm_Decal_GroundBand', '/Game/FarmBuildings/Materials/M_Farm_GroundBand', to_ue(108.0, 0.02, 514.0), 82.0, (90.0, 320.0, 220.0))
 
     # ------------------------------------------------------------------
     # 05_Station01 (station01 origin (0,0,8000), cam (-20, 8034, 2.2) -> (2, 7998, 1.6))
     # ------------------------------------------------------------------
     st01_mesas = [
-        (78.0,  -3.5, 7935.0, -42.0, (1.35, 1.25, 1.05), '/Game/Northwood/EpicContent/Megascans/Meshes/S_Huge_Canyon_Sandstone_Cliff_vcepbapga_high_Var1'),
-        (12.0,  -3.5, 7915.0,  10.0, (1.45, 1.35, 1.15), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL02'),
-        (-62.0, -3.5, 7930.0,  55.0, (1.30, 1.25, 1.05), '/Game/Northwood/EpicContent/Megascans/Meshes/Canyon_Sandstone_Cliff_Base_LOD0_ulqtdgx'),
+        (82.0,  -3.5, 7925.0, -42.0, (1.35, 1.25, 1.05), '/Game/Northwood/EpicContent/Megascans/Meshes/S_Huge_Canyon_Sandstone_Cliff_vcepbapga_high_Var1'),
+        (12.0,  -3.5, 7905.0,  10.0, (1.45, 1.35, 1.15), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14'),
+        (-68.0, -3.5, 7920.0,  55.0, (1.30, 1.25, 1.05), '/Game/Northwood/EpicContent/Megascans/Meshes/Canyon_Sandstone_Cliff_Base_LOD0_ulqtdgx'),
     ]
     for idx, (mx, my, mz, yaw, sc, asset) in enumerate(st01_mesas):
         spawn_mesh('05_Station01', f'Station01_Mesa_{idx}', asset, to_ue(mx, my, mz), (0.0, yaw, 0.0), sc, cast_shadow=False, collision_profile='NoCollision')
 
-    st01_boulders = [(-32.0, -0.35, 7992.0, 1.9), (30.0, -0.35, 7988.0, 2.1), (26.0, -0.35, 8026.0, 1.8), (-34.0, -0.35, 8014.0, 1.7)]
+    st01_boulders = [(-32.0, -0.50, 7992.0, 1.3), (30.0, -0.50, 7988.0, 1.4), (26.0, -0.50, 8026.0, 1.2), (-34.0, -0.50, 8014.0, 1.2)]
     for idx, (bx, by, bz, bs) in enumerate(st01_boulders):
         spawn_mesh('05_Station01', f'Station01_Boulder_{idx}', ASSETS_BOULDERS[idx % len(ASSETS_BOULDERS)], to_ue(bx, by, bz), (0.0, rng.uniform(0, 360), 0.0), (bs, bs, bs * 0.9), cast_shadow=True, collision_profile='BlockAll')
 
@@ -492,22 +484,20 @@ def main():
             continue
         if fx < -10.0 and 7994.0 < fz < 8018.0:
             continue  # Keep access track clear
-        sc = rng.uniform(0.85, 1.35)
+        sc = rng.uniform(0.85, 1.25)
         spawn_mesh('05_Station01', f'Station01_Flora_{i}', ASSETS_FLORA[(i + 7) % len(ASSETS_FLORA)], to_ue(fx, -0.25, fz), (0.0, rng.uniform(0, 360), 0.0), (sc, sc, sc), cast_shadow=False, collision_profile='NoCollision')
-
-    spawn_decal('05_Station01', 'Station01_Decal_Track', '/Game/FarmBuildings/Materials/M_Farm_TrackDecal', to_ue(-12.0, -0.13, 8006.0), 18.0, (80.0, 280.0, 200.0))
 
     # ------------------------------------------------------------------
     # 06_HighwayCorridor (road frame origin (8000,0,0), Z=720..1860 following curves & hills)
     # Cam 08 is at (8014, 1180, 3.6) -> (7994, 1080, 5.2), matching ref_02
     # ------------------------------------------------------------------
     corridor_mesas = [
-        (-155.0, -2.5,  760.0,  38.0, (1.60, 1.45, 1.25), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL06'),
-        (-145.0, -2.0,  940.0,  58.0, (1.50, 1.40, 1.20), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14'),
-        (-175.0, -2.5, 1140.0,  72.0, (1.35, 1.30, 1.05), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL02'),
-        (135.0,  -2.5,  820.0, -52.0, (1.45, 1.35, 1.15), '/Game/Northwood/EpicContent/Megascans/Meshes/S_Huge_Canyon_Sandstone_Cliff_vcepbapga_high_Var1'),
-        (165.0,  -2.0, 1020.0, -68.0, (1.40, 1.30, 1.10), '/Game/Licensed/Fab20261116/Meshes/SM_Fab1116_Formation'),
-        (-140.0, -2.0, 1540.0,  45.0, (1.50, 1.40, 1.15), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL06'),
+        (-165.0, -3.5,  760.0,  38.0, (1.55, 1.40, 1.20), '/Game/Northwood/EpicContent/Megascans/Meshes/S_Huge_Canyon_Sandstone_Cliff_vcepbapga_high_Var1'),
+        (-155.0, -3.0,  940.0,  58.0, (1.50, 1.40, 1.20), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14'),
+        (-185.0, -3.5, 1140.0,  72.0, (1.40, 1.30, 1.10), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14'),
+        (145.0,  -3.5,  820.0, -52.0, (1.45, 1.35, 1.15), '/Game/Northwood/EpicContent/Megascans/Meshes/S_Huge_Canyon_Sandstone_Cliff_vcepbapga_high_Var1'),
+        (170.0,  -3.0, 1020.0, -68.0, (1.35, 1.30, 1.10), '/Game/Northwood/EpicContent/Megascans/Meshes/Canyon_Sandstone_Cliff_Base_LOD0_ulqtdgx'),
+        (-150.0, -3.0, 1540.0,  45.0, (1.50, 1.40, 1.15), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14'),
     ]
     for idx, (mx, my, mz, yaw, sc, asset) in enumerate(corridor_mesas):
         spawn_mesh('06_HighwayCorridor', f'Hwy_Mesa_{idx}', asset, to_ue(mx, my, mz, ROAD_ORIGIN), (0.0, yaw, 0.0), sc, cast_shadow=False, collision_profile='NoCollision')
@@ -515,23 +505,27 @@ def main():
     for k, z in enumerate(range(720, 1880, 40)):
         cx, nx, nz, yaw_hwy = highway_sample(float(z))
         for side in (-1.0, 1.0):
-            # Keep powerlines at +15 m east and camera at (8014, 1180) completely clear
-            lat_b = side * (25.0 + rng.uniform(2.0, 18.0))
+            # Grounded shoulder rocks strictly clear of 12 m road, +15 m poles, -21.5 m west fence, and camera (8014, 1180)
+            lat_b = side * rng.uniform(24.0, 36.0)
             bx, bz = cx + lat_b * nx, z + lat_b * nz
-            by = corridor_ground_y(bx, bz, lat_b) - 0.35
-            if k % 2 == 0:
+            by = corridor_ground_y(bx, bz, lat_b) - 0.55
+            if k % 2 == 0 and not (abs(bx - 14.0) < 9.0 and abs(bz - 1180.0) < 14.0):
                 b_asset = ASSETS_BOULDERS[(k + (0 if side < 0 else 3)) % len(ASSETS_BOULDERS)]
-                bs = rng.uniform(1.1, 2.2)
-                spawn_mesh('06_HighwayCorridor', f'Hwy_Boulder_{k}_{int(side > 0)}', b_asset, to_ue(bx, by, bz, ROAD_ORIGIN), (0.0, rng.uniform(0, 360), 0.0), (bs, bs * rng.uniform(0.85, 1.15), bs * 0.9), cast_shadow=False, collision_profile='NoCollision')
-            for sub in range(2):
-                lat_f = side * rng.uniform(20.0, 48.0)
+                bs = rng.uniform(0.75, 1.35)
+                spawn_mesh('06_HighwayCorridor', f'Hwy_Boulder_{k}_{int(side > 0)}', b_asset, to_ue(bx, by, bz, ROAD_ORIGIN), (0.0, rng.uniform(0, 360), 0.0), (bs, bs * rng.uniform(0.85, 1.15), bs * 0.8), cast_shadow=False, collision_profile='NoCollision')
+            for sub in range(3):
+                # Dense desert scrub/yucca/sage right from 8.5..12.5 m roadside shoulder out to 34 m
+                lat_off = rng.uniform(8.5, 12.2) if sub == 0 else rng.uniform(17.5, 34.0)
+                if side < 0 and abs(lat_off - 21.5) < 1.8:
+                    lat_off += 3.0
+                lat_f = side * lat_off
                 fz_j = z + rng.uniform(-16.0, 16.0)
                 fx, fz = cx + lat_f * nx, fz_j + lat_f * nz
                 if abs(fx - 14.0) < 7.0 and abs(fz - 1180.0) < 10.0:
                     continue
                 fy = corridor_ground_y(fx, fz, lat_f) - 0.08
-                f_asset = ASSETS_FLORA[(k * 2 + sub + (1 if side > 0 else 0)) % len(ASSETS_FLORA)]
-                f_sc = rng.uniform(0.85, 1.45)
+                f_asset = ASSETS_FLORA[(k * 3 + sub + (1 if side > 0 else 0)) % len(ASSETS_FLORA)]
+                f_sc = rng.uniform(0.85, 1.35)
                 spawn_mesh('06_HighwayCorridor', f'Hwy_Flora_{k}_{int(side > 0)}_{sub}', f_asset, to_ue(fx, fy, fz, ROAD_ORIGIN), (0.0, rng.uniform(0, 360), 0.0), (f_sc, f_sc, f_sc), cast_shadow=False, collision_profile='NoCollision')
 
     # West ranch fence segments curved cleanly along 21.5 m offset near ref_02 foreground (Z=920..1240)

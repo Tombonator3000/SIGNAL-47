@@ -95,7 +95,27 @@ void FS47HighwayUfoTest::Step(double Dt)
   const double StartX=bNorth?1.8:-1.8,StartZ=bNorth?1700.:620.;
   FS47TripOpts O;O.AtPos=FVector(8000+StartX,S47RoadTerrain::SurfaceY(StartX,StartZ),StartZ);O.AtHeading=bNorth?0.:UE_DOUBLE_PI;O.Leg=TEXT("road");
   M->World->StartTrip(TEXT("road"),TEXT("diner"),O);
-  M->World->TestInput=[this]{FS47DriveIn I;auto* D=M&&M->World?M->World->CabDrive():nullptr;if(D)I.Throttle=bFollow?1.:(D->Speed<14?1:0);return I;};
+  M->World->TestInput=[this]{
+   FS47DriveIn I;
+   auto* D=M&&M->World?M->World->CabDrive():nullptr;
+   if(D)
+   {
+    I.Throttle=bFollow?1.:(D->Speed<14?1:0);
+    if(S47RoadTerrain::LivingRoadsEnabled())
+    {
+     const double Way=bNorth?-1.:1.;
+     const double Look=FMath::Clamp(12.+FMath::Abs(D->Speed)*.7,14.,28.);
+     const double AimZ=D->Pos.Z+Way*Look;
+     const S47RoadTerrain::FHighwaySample H=S47RoadTerrain::HighwayAt(AimZ);
+     const double Lane=bNorth?1.8:-1.8;
+     const FVector Aim(8000.+H.CenterX+Lane*H.NormalX,0.,AimZ+Lane*H.NormalZ);
+     const FVector V=Aim-D->Pos;
+     const double Right=V.X*FMath::Cos(D->Heading)-V.Z*FMath::Sin(D->Heading);
+     I.Steer=FMath::Clamp(D->SteerFor(2.*Right/FMath::Max(.1,V.X*V.X+V.Z*V.Z)),-1.,1.);
+    }
+   }
+   return I;
+  };
   Stage=1;At=Now;return;
  }
  if(!M->World->CabDrive()){if(Now-At>12)Finish(false,TEXT("native road cab failed to start or was lost"));return;}
@@ -118,7 +138,7 @@ void FS47HighwayUfoTest::Step(double Dt)
   const double Way=bNorth?-1.:1.;
   UE_LOG(LogTemp,Display,TEXT("S47: highway UFO test bound %s: player at %.0f, patrol at %.0f, light at %.0f (road metres); patrol x %.1f"),bNorth?TEXT("north"):TEXT("south"),D->Pos.Z,H.CarPosition().Z,H.UfoPosition().Z,H.CarPosition().X-8000);
   if(!Check(FMath::IsNearlyEqual(S47J::Num(R,TEXT("direction")),Way)&&Way*(D->Pos.Z-PlayerStartZ)>0,FString::Printf(TEXT("encounter runs the way the player drives, %s"),bNorth?TEXT("north"):TEXT("south"))))return;
-  if(!Check(bFollow||(Way*(H.UfoPosition().Z-H.CarPosition().Z)>0&&Way*(H.CarPosition().Z-D->Pos.Z)>0&&Way*(H.CarPosition().X-8000)<0),TEXT("the light leads the patrol, the patrol is ahead of the player in its own right-hand lane")))return;
+  if(!Check(bFollow||(Way*(H.UfoPosition().Z-H.CarPosition().Z)>0&&Way*(H.CarPosition().Z-D->Pos.Z)>0&&Way*S47RoadTerrain::HighwaySignedOffset(H.CarPosition().X-8000,H.CarPosition().Z)<0),TEXT("the light leads the patrol, the patrol is ahead of the player in its own right-hand lane")))return;
   if(!Check(D->bEngine&&D->Held==0&&D->Speed>1,TEXT("encounter preserves live player engine, steering and propulsion")))return;
   Shot(TEXT("01-approach"));Stage=20;At=Now;return;
  }

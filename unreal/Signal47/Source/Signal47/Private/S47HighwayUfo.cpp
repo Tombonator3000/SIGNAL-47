@@ -59,6 +59,12 @@ namespace
  const FString ColliderId=TEXT("highway-ufo-patrol");
  double Smooth(double A,double B,double X){const double T=FMath::Clamp((X-A)/(B-A),0.,1.);return T*T*(3-2*T);}
  FVector RoadOrigin(){return S47Legs::ORIGINS(TEXT("road"));}
+ FVector2D HwyAt(double RoadZ,double LaneOff)
+ {
+  const FVector O=RoadOrigin();
+  const S47RoadTerrain::FHighwaySample H=S47RoadTerrain::HighwayAt(RoadZ);
+  return FVector2D(O.X+H.CenterX+LaneOff*H.NormalX,O.Z+RoadZ+LaneOff*H.NormalZ);
+ }
  FVector Ground(double X,double Z){const FVector O=RoadOrigin();return FVector(X,O.Y+S47RoadTerrain::SurfaceY(X-O.X,Z-O.Z),Z);}
  TArray<double> Vector(const FVector& P){return {P.X,P.Y,P.Z};}
  FVector ReadVector(const S47J::FObj& O,const TCHAR* Key,const FVector& Fallback=FVector::ZeroVector)
@@ -343,7 +349,7 @@ void FS47HighwayUfo::Begin(const S47J::FObj& O)
  CarAt=ReadVector(O,TEXT("car"));UfoAt=ReadVector(O,TEXT("ufo"));PassStart=ReadVector(O,TEXT("passStart"));PassTarget=ReadVector(O,TEXT("passTarget"));Outcome=S47J::Str(O,TEXT("outcome"));
  bActive=S47J::Bool(O,TEXT("active"))&&Age<EndTime&&Serial>0;
  bCarRetained=S47J::Bool(O,TEXT("carRetained"))&&!bFollow&&Serial>0;
- const auto ValidRoad=[](const FVector& P){const FVector O=RoadOrigin();return FMath::Abs(P.X-O.X)<50&&P.Z-O.Z>=-120&&P.Z-O.Z<=2700&&FMath::Abs(P.Y)<100;};
+ const auto ValidRoad=[](const FVector& P){const FVector O=RoadOrigin();return FMath::Abs(P.X-O.X)<60&&P.Z-O.Z>=-120&&P.Z-O.Z<=2700&&FMath::Abs(P.Y)<100;};
  const auto ValidSky=[](const FVector& P){const FVector O=RoadOrigin();return FMath::Abs(P.X-O.X)<1000&&P.Z-O.Z>=-1000&&P.Z-O.Z<=4000&&P.Y>-100&&P.Y<500;};
  if(((bActive||bCarRetained)&&(!ValidRoad(CarAt)||StartZ<200||StartZ>2200))||(bActive&&(!ValidSky(UfoAt)||(Age>=24&&(!ValidSky(PassStart)||!ValidSky(PassTarget))))))
  {bActive=bCarRetained=false;Outcome=TEXT("invalid-resume");Rest=FMath::Max(Rest,QuietTime);}
@@ -393,7 +399,8 @@ bool FS47HighwayUfo::Start(bool Forced,bool Follow)
  Visual->ReleaseCollision();Visual->BindCollision();
  const auto D=M->World->CabDrive();const FVector O=RoadOrigin();Sign=-FMath::Cos(D->Heading)>=0?1:-1;
  StartZ=FMath::Clamp(D->Pos.Z-O.Z+Sign*PatrolLead,PatrolNorth,PatrolSouth);
- CarAt=Ground(O.X-Sign*1.8,O.Z+StartZ);
+ const FVector2D StartPos=HwyAt(StartZ,-Sign*1.8);
+ CarAt=Ground(StartPos.X,StartPos.Y);
  if(!Follow&&!Visual->Clear(CarAt)){Visual->ReleaseCollision();return false;}
  bActive=true;bFollow=Follow;bSeen=bSawCar=bSawPass=bLogged=bEscaped=false;bCarRetained=!Follow;bResumePending=false;
  Age=Rest=HiddenFor=SoundAt=0;CarSpeed=14;LastNight=NightId();After=EAfter::None;Serial=FMath::Min(1000000,Serial+1);Outcome.Empty();
@@ -458,20 +465,32 @@ void FS47HighwayUfo::Advance(double Dt)
   const double Desired=FMath::Min(14*(1-Smooth(28,40,Age)),FMath::Max(0.,Room)*.35);double Speed=FMath::Min(Desired,CarSpeed+2.5*Dt);
   // Braking checks the swept stopping corridor, not just the destination.
   const double Brake=Speed*Speed/8+5;bool Clear=true;
-  for(double S=1;S<=Brake;S+=1)if(!Visual->Clear(CarAt+FVector(0,0,Sign*S))){Clear=false;break;}
+  const double CurZ=CarAt.Z-O.Z;
+  for(double S=1;S<=Brake;S+=1)
+  {
+   const FVector2D Ahead=HwyAt(CurZ+Sign*S,-Sign*1.8);
+   if(!Visual->Clear(FVector(Ahead.X,CarAt.Y,Ahead.Y))){Clear=false;break;}
+  }
   if(!Clear)Speed=FMath::Max(0.,CarSpeed-5*Dt);
-  FVector Next=Ground(FMath::Lerp(O.X-Sign*1.8,O.X-Sign*7.7,Smooth(31,40,Age)),CarAt.Z+Sign*Speed*Dt);
+  const double NextZ=CurZ+Sign*Speed*Dt;
+  const double LaneOff=FMath::Lerp(-Sign*1.8,-Sign*7.7,Smooth(31,40,Age));
+  const FVector2D NextPos=HwyAt(NextZ,LaneOff);
+  FVector Next=Ground(NextPos.X,NextPos.Y);
   if(Next.Z-O.Z<PatrolNorth||Next.Z-O.Z>PatrolSouth){Speed=0;Next=CarAt;}
   if(!Visual->Clear(Next)){Speed=0;Next=CarAt;}
   CarAt=Next;CarSpeed=Speed;
-  if(Age<24)UfoAt=Ground(O.X-Sign*1.3,CarAt.Z+Sign*FMath::Lerp(85.,48.,Smooth(8,24,Age)))+FVector(0,FMath::Lerp(15.,9.,Smooth(0,24,Age)),0);
+  if(Age<24)
+  {
+   const FVector2D UfoXZ=HwyAt(CarAt.Z-O.Z+Sign*FMath::Lerp(85.,48.,Smooth(8,24,Age)),-Sign*1.3);
+   UfoAt=Ground(UfoXZ.X,UfoXZ.Y)+FVector(0,FMath::Lerp(15.,9.,Smooth(0,24,Age)),0);
+  }
  }
  else if(Age<24)
  {
   const FVector Target=PlayerAt()+FVector(-Sign*2,12,-Sign*35);const FVector To=Target-UfoAt;
   UfoAt+=To.GetClampedToMaxSize(22*Dt);
   const bool Outrun=FVector::Dist(UfoAt,Target)>45;
-  const bool Covered=FMath::Abs(PlayerAt().X-O.X)>8&&!ClearToPlayer();
+  const bool Covered=FMath::Abs(S47RoadTerrain::HighwaySignedOffset(PlayerAt().X-O.X,PlayerAt().Z-O.Z))>8&&!ClearToPlayer();
   HiddenFor=(Outrun||Covered)?HiddenFor+Dt:0;
   if(Age>8&&HiddenFor>=2){bEscaped=true;Age=24;}
  }
@@ -603,9 +622,17 @@ void FS47HighwayUfo::AdvanceAfter(double Dt,bool bSeenNow)
  {
   const double Go=Sign<0?Pull+UTurn:Pull,Want=LeaveT<Go?0.:FMath::Min(9.,.5+.9*(LeaveT-Go));
   const double Speed=FMath::Clamp(FMath::Min(Want,CarSpeed+1.5*Dt),0.,9.);
-  const double From=Sign>0?ParkX:Lane;auto LaneX=[&](double D){return FMath::Lerp(From,Lane,Smooth(0,35,D));};
-  const FVector Next=Ground(LaneX(Travel+Speed*Dt),CarAt.Z+Speed*Dt);
-  if(Speed<=0||Visual->Clear(Next)){CarAt=Next;Travel+=Speed*Dt;CarSpeed=Speed;CarYaw=UE_DOUBLE_PI+FMath::Atan2(LaneX(Travel+1)-LaneX(Travel),1.);Blocked=FMath::Max(0.,Blocked-Dt);}
+  const double From=Sign>0?ParkX:Lane;
+  const double NextTravel=Travel+Speed*Dt,NextRoadZ=CarAt.Z-O.Z+Speed*Dt;
+  auto LaneX=[&](double D,double Rz){return FMath::Lerp(From,S47RoadTerrain::LivingRoadsEnabled()?HwyAt(Rz,SouthLane).X:Lane,Smooth(0,35,D));};
+  const FVector Next=Ground(LaneX(NextTravel,NextRoadZ),CarAt.Z+Speed*Dt);
+  if(Speed<=0||Visual->Clear(Next))
+  {
+   const FVector Prev=CarAt;
+   CarAt=Next;Travel=NextTravel;CarSpeed=Speed;
+   CarYaw=Speed>0&&FMath::Abs(Next.Z-Prev.Z)>1e-6?UE_DOUBLE_PI+FMath::Atan2(Next.X-Prev.X,Next.Z-Prev.Z):UE_DOUBLE_PI+FMath::Atan2(LaneX(Travel+1,NextRoadZ+1)-LaneX(Travel,NextRoadZ),1.);
+   Blocked=FMath::Max(0.,Blocked-Dt);
+  }
   else{CarSpeed=0;Blocked+=Dt;}
  }
  // Out of sight past the rise, or far enough down the road whatever is watching; never left standing in the way for good.
