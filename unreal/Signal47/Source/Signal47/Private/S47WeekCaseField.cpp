@@ -16,6 +16,7 @@
 #include "S47FarmSite.h"
 #include "S47Happenings.h"
 #include "S47HighwayUfo.h"
+#include "S47Keys.h"
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47NightRhythm.h"
@@ -46,6 +47,7 @@
 #include "Components/SpotLightComponent.h"
 #include "CoreGlobals.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -117,6 +119,22 @@ namespace S47WeekField
  const FVector2D Edge(4.,-26.);
  // The dish that stands wrong: on 026, high.
  constexpr double HighAz=26.,HighEl=80.;
+ // Cabinet reset UX state (keyed by instance so header stays untouched).
+ struct FCabinetUxState { bool bHalfThought=false,bWasHolding=false; };
+ TMap<const FS47WeekCaseField*,FCabinetUxState>& CabinetUxMap(){static TMap<const FS47WeekCaseField*,FCabinetUxState> Map;return Map;}
+ int32 CabinetProgressPct(double WorkDone,double WorkNeed)
+ {
+  if(!FMath::IsFinite(WorkDone)||!FMath::IsFinite(WorkNeed)||WorkNeed<=0.)return 0;
+  return FMath::Clamp(FMath::RoundToInt32(100.*WorkDone/WorkNeed),0,99);
+ }
+ FString CabinetPromptText(double WorkDone,double WorkNeed,bool bHolding)
+ {
+  const int32 Pct=CabinetProgressPct(WorkDone,WorkNeed);
+  return bHolding
+   ?FString::Printf(TEXT("S-08 relay cabinet / holding breaker (%d%%)"),Pct)
+   :FString::Printf(TEXT("S-08 relay cabinet / hold to reset breaker (%d%%)"),Pct);
+ }
+ double CabinetWorkDelta(double Dt,bool bHolding){return Dt<=0.?0.:Dt*(bHolding?1.75:1.0);}
 }
 
 // ---------------------------------------------------------------- the pure part
@@ -502,6 +520,7 @@ void FS47WeekCaseField::Apply(const FS47WeekCase::FOut& O,EPhase Was)
  if(O.bBegan)
  {
   bOnGround=true;bHailed=false;SeenFor=-1;bGaveUp=false;bTakeTried=false;NextLook=0;bFigureSaid=false;bTurnSaid=false;bSearchSaid=false;bWorkSaid=false;WorkT=0;BreathIn=4;
+  S47WeekField::CabinetUxMap().Remove(this);
   Order=S47FieldCase::LookOrder(F->Seed()+S.CaseNight);
   LookAtT=S47FieldCase::LookTimes(F->Seed()+S.CaseNight); // HORROR-SETS-20261202 (s47.week.Case4Pace)
   bLampsPending=false;bSawDark=false;
@@ -669,6 +688,7 @@ void FS47WeekCaseField::GiveBackPower()
  if(bFieldDark&&IsValid(M->SaroNight)&&M->SaroNight->Dishes)M->SaroNight->Dishes->FieldLights(TOptional<double>());
  if(UPointLightComponent* G=Green.Get()){G->SetIntensity(0.f);G->SetVisibility(false);}
  bFieldDark=false;bCut=false;bOurFault=false;DishIn=-1;GreenIn=-1;
+ S47WeekField::CabinetUxMap().Remove(this);
 }
 void FS47WeekCaseField::TurnOff()
 {
@@ -717,15 +737,23 @@ void FS47WeekCaseField::StepPower(double Dt)
  // A slow battery pilot: on most of the time, never quite out, plain from across the dark field.
  const double Ph=FMath::Frac(Paced*.5);
  L->SetIntensity(float(Ph<.7?260.:90.));L->SetVisibility(true);
- // The work at the cabinet: held within reach, on foot.
+ // The work at the cabinet: held within reach, on foot (standing near still advances; holding Use/A/LMB boosts it with HUD feedback).
  if(Dt<=0||!M->Player||(M->World&&M->World->bDriving))return;
  const double Dist=FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),FVector2D(Cab.X,Cab.Z));
  if(Dist>S47FieldCase::CabinetReach)return;
  const bool bLampOn=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->Intensity()>0;
+ const double Need=S47FieldCase::WorkNeeded(bLampOn);
+ const APlayerController* PC=M->Web->GetWorld()?M->Web->GetWorld()->GetFirstPlayerController():nullptr;
+ const bool bHoldingUse=PC&&(S47Keys::Down(PC,TEXT("use"))||PC->IsInputKeyDown(EKeys::LeftMouseButton));
+ S47WeekField::FCabinetUxState& Ux=S47WeekField::CabinetUxMap().FindOrAdd(this);
+ if(bHoldingUse&&!Ux.bWasHolding)TickIn=0.;
+ Ux.bWasHolding=bHoldingUse;
  if(!bWorkSaid&&M->UI){bWorkSaid=true;M->UI->Thought(S47FieldCase::ThoughtCabinet(),4.f);}
- WorkT+=Dt;
- if((TickIn-=Dt)<=0&&M->Audio){TickIn=1.6;FS47Sound Tk;Tk.Gain=.35f;Tk.Rate=1.2f;Tk.At=Cab+FVector(0,1.,0);M->Audio->Sfx(TEXT("rack_switch"),Tk);}
- if(WorkT>=S47FieldCase::WorkNeeded(bLampOn))RestorePower(TEXT("held at the far cabinet"));
+ WorkT+=S47WeekField::CabinetWorkDelta(Dt,bHoldingUse);
+ if(WorkT>=Need*.5&&!Ux.bHalfThought){Ux.bHalfThought=true;if(M->UI)M->UI->Thought(TEXT("Halfway. The relays are catching."),3.f);}
+ if((TickIn-=Dt)<=0&&M->Audio){TickIn=bHoldingUse?1.0:1.6;FS47Sound Tk;Tk.Gain=bHoldingUse?.45f:.35f;Tk.Rate=bHoldingUse?1.35f:1.2f;Tk.At=Cab+FVector(0,1.,0);M->Audio->Sfx(TEXT("rack_switch"),Tk);}
+ if(M->UI&&WorkT<Need)M->UI->Prompt(S47WeekField::CabinetPromptText(WorkT,Need,bHoldingUse));
+ if(WorkT>=Need)RestorePower(TEXT("held at the far cabinet"));
 }
 void FS47WeekCaseField::RestorePower(const TCHAR* Why)
 {
@@ -977,6 +1005,7 @@ void FS47WeekCaseField::Clean(const TCHAR* Why)
  if(bCabShook&&bWorld&&M->World)M->World->CabShake=0;
  bCabShook=false;
  bRhythmBegan=false;bOnGround=false;SeenFor=-1;
+ S47WeekField::CabinetUxMap().Remove(this);
  if(bWorld&&FCString::Strcmp(Why,TEXT("stop"))!=0)UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: cleaned up (%s)"),Why);
 }
 
@@ -1358,6 +1387,16 @@ bool FS47WeekCaseField::SelfTest(TArray<FString>& Lines)
   Check(bRule,TEXT("inside the walls never found; low and dark never; standing near, found; a lamp found from further"));
   Check(S47FieldCase::GiveUpTime()<FS47WeekCase::Phase3Cap&&S47FieldCase::LookTime(0)>S47FieldCase::SeenGrace,TEXT("it gives up before phase three's cap, and its first look leaves time to get down"));
   Check(S47FieldCase::WorkNeeded(false)>S47FieldCase::WorkNeeded(true)&&S47FieldCase::WorkNeeded(true)>=8.,TEXT("the breaker is held a while, longer in the dark"));
+  {
+   const double Need=S47FieldCase::WorkNeeded(true);
+   const FString WaitPrompt=S47WeekField::CabinetPromptText(0.,Need,false);
+   const FString HoldPrompt=S47WeekField::CabinetPromptText(Need*.5,Need,true);
+   Check(S47WeekField::CabinetWorkDelta(1.,false)==1.&&S47WeekField::CabinetWorkDelta(1.,true)>1.
+    &&WaitPrompt.Contains(TEXT("S-08"))&&WaitPrompt.Contains(TEXT("0%"))
+    &&HoldPrompt.Contains(TEXT("S-08"))&&HoldPrompt.Contains(TEXT("50%"))
+    &&S47WeekField::CabinetProgressPct(Need*2.,Need)==99,
+    TEXT("S-08 cabinet UX keeps standing progression, boosts on Use/A, and formats live progress percentage"));
+  }
  }
  // HORROR-SETS-20261202 (the horror critique, 9 and 10): no metronome; the felt layer
  {
