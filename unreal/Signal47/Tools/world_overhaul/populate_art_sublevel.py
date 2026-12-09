@@ -430,13 +430,15 @@ def main():
 
     # Strictly clear of MOTEL_RECT + pool + apron (X [-66.5,-29.0], Z [649.5,724.0]) and SARO_HWY (X [-30.5,-17.5])
     motel_perimeter = [
-        (-68.5, 658.0, 1.15), (-70.0, 682.0, 1.25), (-69.0, 710.0, 1.15), (-53.5, 646.5, 1.05),
-        (-43.5, 647.5, 0.95), (-34.0, 646.0, 1.00), (-58.0, 726.0, 1.10), (-46.5, 726.5, 1.00),
-        (-36.0, 725.5, 1.05), (-15.5, 696.0, 1.05), (-14.5, 714.0, 0.95),
+        (-68.5, 658.0, 1.15, ASSETS_BOULDERS[2]), (-70.0, 682.0, 1.25, ASSETS_BOULDERS[3]),
+        (-69.0, 710.0, 1.15, ASSETS_BOULDERS[6]), (-54.0, 645.5, 0.90, ASSETS_BOULDERS[2]),
+        (-43.5, 646.5, 0.85, ASSETS_BOULDERS[3]), (-58.0, 726.0, 1.10, ASSETS_BOULDERS[2]),
+        (-46.5, 726.5, 1.00, ASSETS_BOULDERS[6]), (-36.0, 725.5, 1.05, ASSETS_BOULDERS[3]),
+        (-15.5, 696.0, 1.05, ASSETS_BOULDERS[6]), (-14.5, 714.0, 0.95, ASSETS_BOULDERS[2]),
     ]
-    for idx, (bx, bz, bs) in enumerate(motel_perimeter):
-        by = motel_ground_y(bx, bz) - 0.16
-        spawn_mesh('03_Motel', f'Motel_Boulder_{idx}', ASSETS_BOULDERS[(idx + 2) % len(ASSETS_BOULDERS)], to_ue(bx, by, bz), (0.0, rng.uniform(0, 360), 0.0), (bs, bs, bs * 0.85), cast_shadow=True, collision_profile='BlockAll')
+    for idx, (bx, bz, bs, b_asset) in enumerate(motel_perimeter):
+        by = motel_ground_y(bx, bz) - 0.22
+        spawn_mesh('03_Motel', f'Motel_Boulder_{idx}', b_asset, to_ue(bx, by, bz), (0.0, rng.uniform(0, 360), 0.0), (bs, bs, bs * 0.85), cast_shadow=True, collision_profile='BlockAll')
 
     for i in range(28):
         if i < 10:
