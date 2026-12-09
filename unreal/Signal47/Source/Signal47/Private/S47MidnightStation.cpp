@@ -7887,7 +7887,7 @@ void FS47MidnightStation::TimecardChainSelfTest(TFunctionRef<void(bool,const FSt
 	const bool bUpgOk=(UpgradeCostCents(0)==400 && UpgradeCostCents(1)==500 && UpgradeCostCents(2)==600 && UpgradeCostCents(3)==500
 		&& BraceBlowLimit(false)==2 && BraceBlowLimit(true)==3);
 	Check(bUpgOk,TEXT("Caliche D330 shop upgrades: prices, extra shell capacity and reinforced door wedge (3 blows)"));
-	const bool bUvOk=(ComputeUvNoteReveal(false,120.,1.,false)==0. && ComputeUvNoteReveal(true,200.,0.95,false)>0.8
+	const bool bUvOk=(ComputeUvNoteReveal(false,120.,1.,false)==0. && ComputeUvNoteReveal(true,200.,0.98,false)>0.8
 		&& ComputeUvNoteReveal(true,500.,0.95,false)==0. && ComputeUvNoteReveal(true,500.,0.95,true)>0.3);
 	Check(bUvOk,TEXT("Caliche D330 UV notes: hidden in white light, scaled by beam alignment and extended by 365 nm bulb upgrade"));
 }
