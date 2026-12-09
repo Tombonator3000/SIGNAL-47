@@ -8,13 +8,14 @@ Run via q.py + UnrealEditor-Cmd with Interchange FBX disabled:
     -ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=0 \
     -unattended -nop4 -nosplash -nullrhi
 """
+import os
 from pathlib import Path
 import sys
 import unreal
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parents[1]
-SOURCE = PROJECT.parent / 'ArtSource/SaroV2'
+SOURCE = Path(os.environ.get('S47_SARO_V2_SRC') or str(PROJECT.parent / 'ArtSource/SaroV2'))
 TEX_SRC = SOURCE / 'textures'
 EXPORT_DIR = SOURCE / 'Export'
 DEST = '/Game/Signal47/Art/Saro1986/V2'
@@ -185,13 +186,13 @@ def main():
     mats['M_SaroV2_MonumentPlaque'] = build_pbr_material(
         MAT_DEST, 'M_SaroV2_MonumentPlaque',
         bc_tex=t_mon_bc, n_tex=t_mon_n, r_tex=t_mon_r, m_tex=t_mon_m,
-        tint=(1.0, 1.0, 1.0), normal_strength=0.90, specular=0.55)
+        tint=(1.0, 1.0, 1.0), normal_strength=0.95, specular=0.28)
 
     mats['M_SaroV2_VendingFront'] = build_pbr_material(
         MAT_DEST, 'M_SaroV2_VendingFront',
         bc_tex=t_ven_bc, n_tex=t_ven_n, r_tex=t_ven_r, e_tex=t_ven_e,
         tint=(1.0, 1.0, 1.0), metallic=0.10, normal_strength=0.75, specular=0.55,
-        emissive_factor=(1.65, 1.35, 0.92))
+        emissive_factor=(1.85, 1.50, 1.05))
 
     # Flat / calibrated V2 PBR metals & institutional finishes
     mats['M_SaroV2_DarkSteel'] = build_pbr_material(
@@ -207,6 +208,7 @@ def main():
         MAT_DEST, 'M_SaroV2_CabinetGrey', tint=(0.16, 0.19, 0.19), roughness=0.48, metallic=0.30, specular=0.48)
     mats['M_SaroV2_BeaconRed'] = build_pbr_material(
         MAT_DEST, 'M_SaroV2_BeaconRed', tint=(0.35, 0.03, 0.02), roughness=0.26, metallic=0.05, specular=0.60)
+    mats['M_SaroV2_TankerGreen'] = E.load_asset('/Game/Signal47/Art/Office/Materials/M_Office_TankerGreen')
     mats['M_SaroV2_Walnut'] = E.load_asset('/Game/Signal47/Art/Office/Materials/M_Office_Walnut')
     mats['M_SaroV2_CreamTrim'] = E.load_asset('/Game/Signal47/Art/Office/Materials/M_Office_CreamEnamel')
     mats['M_SaroV2_AcousticTile'] = E.load_asset('/Game/Signal47/Art/SaroInteriors/Materials/M_Saro_Control_Acoustic')
@@ -222,11 +224,11 @@ def main():
     build_pbr_material(
         saro_int_mats, 'M_Saro_Control_UpperPaint',
         bc_tex=t_cmu_bc, n_tex=t_cmu_n, r_tex=t_cmu_r,
-        tint=(0.44, 0.49, 0.49), metallic=0.0, specular=0.42, normal_strength=0.92, uv_scale=1.25)
+        tint=(0.44, 0.49, 0.49), metallic=0.0, specular=0.40, normal_strength=1.50, uv_scale=1.25)
     build_pbr_material(
         saro_int_mats, 'M_Saro_Control_LowerPaint',
         bc_tex=t_cmu_bc, n_tex=t_cmu_n, r_tex=t_cmu_r,
-        tint=(0.085, 0.145, 0.165), metallic=0.0, specular=0.48, normal_strength=0.95, uv_scale=1.25)
+        tint=(0.085, 0.145, 0.165), metallic=0.0, specular=0.45, normal_strength=1.50, uv_scale=1.25)
 
     # 4. Import all 6 SARO V2 Static Meshes
     mesh_names = [

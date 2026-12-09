@@ -2,6 +2,7 @@
 #include "S47SaroV2.h"
 
 #include "S47Main.h"
+#include "S47SaroLegacyCleanup.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
 #include "S47Three.h"
@@ -51,6 +52,7 @@ namespace S47SaroV2Local
 		float LastPower = -1.f;
 		bool bLegacyVendingHidden = false;
 		bool bLegacyTileHidden = false;
+		bool bLegacyYardHidden = false;
 		double RetryWait = 0.0;
 
 		void Reset()
@@ -69,6 +71,7 @@ namespace S47SaroV2Local
 			LastPower = -1.f;
 			bLegacyVendingHidden = false;
 			bLegacyTileHidden = false;
+			bLegacyYardHidden = false;
 			RetryWait = 0.0;
 		}
 	};
@@ -134,35 +137,58 @@ namespace S47SaroV2Local
 	void HideCrookedCorridorTile(AS47Web* W, FState& S)
 	{
 		if (S.bLegacyTileHidden || !S.CorridorDetail.Comp.IsValid()) return;
-		const FS47Obj AnnexInt = W->Obj(TEXT("annex.interior"));
-		if (!AnnexInt) return;
-		FString HiddenNames;
-		int32 HiddenCount = 0;
-		AnnexInt.Traverse([W, &S, &HiddenNames, &HiddenCount](FS47Obj O)
-		{
-			const FS47WebNode* N = W->Node(O.I);
-			if (!N || N->Geo <= 0) return;
-			if (N->Name.StartsWith(TEXT("office:")) || N->Name.StartsWith(TEXT("saro:"))) return;
-			auto* C = Cast<UStaticMeshComponent>(N->Comp.Get());
-			if (!C || C == S.CorridorDetail.Comp.Get() || C == S.Vending.Comp.Get()) return;
-			const FBox B = C->Bounds.GetBox();
-			if (!B.IsValid) return;
-			const FVector CenterThree = S47Three::ToThree(B.GetCenter());
-			const FVector ExtentThree = S47Three::ToThree(B.GetExtent());
-			if (CenterThree.X >= -2.05 && CenterThree.X <= -1.10 &&
-				CenterThree.Y >= 2.10 && CenterThree.Y <= 2.90 &&
-				CenterThree.Z >= 5.50 && CenterThree.Z <= 6.35 &&
-				ExtentThree.GetMax() < 1.10)
-			{
-				C->SetVisibility(false, false);
-				C->SetHiddenInGame(true, false);
-				++HiddenCount;
-				HiddenNames += FString::Printf(TEXT(" N%d(%s)"), O.I, *N->Name);
-			}
-		});
 		S.bLegacyTileHidden = true;
-		UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO V2 retired %d crooked corridor ceiling leaf component(s):%s"),
-			HiddenCount, HiddenNames.IsEmpty() ? TEXT(" none") : *HiddenNames);
+		S47SaroLegacyCleanup::FEdit TileEdit;
+		TileEdit.Id = TEXT("saro-v2-corridor-crooked-tile");
+		TileEdit.RootPath = TEXT("annex.group");
+		TileEdit.GeometryIds = { 376 };
+		TileEdit.ThreeBounds = FBox(FVector(-2.05, 2.30, 5.50), FVector(-1.10, 2.88, 6.35));
+		TileEdit.MinTriangles = 1;
+		TileEdit.MaxTriangles = 200;
+		TileEdit.bRemove = true;
+		FString Why;
+		if (S47SaroLegacyCleanup::Apply(W, { TileEdit }, &Why))
+		{
+			UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO V2 removed legacy crooked corridor ceiling tile from g376"));
+		}
+		else
+		{
+			UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO V2 corridor ceiling tile cut skipped: %s"), *Why);
+		}
+	}
+
+	void HideLegacyYardProps(AS47Web* W, FState& S)
+	{
+		if (S.bLegacyYardHidden || !S.ExtArch.Comp.IsValid()) return;
+		S.bLegacyYardHidden = true;
+
+		S47SaroLegacyCleanup::FEdit DumpsterEdit;
+		DumpsterEdit.Id = TEXT("saro-v2-exterior-dumpster");
+		DumpsterEdit.RootPath = TEXT("world.grounds.group");
+		DumpsterEdit.GeometryIds = { 446, 450 };
+		DumpsterEdit.ThreeBounds = FBox(FVector(-0.75, -0.65, 18.45), FVector(1.55, 1.60, 20.05));
+		DumpsterEdit.MinTriangles = 1;
+		DumpsterEdit.MaxTriangles = 300;
+		DumpsterEdit.bRemove = true;
+
+		S47SaroLegacyCleanup::FEdit PropaneEdit;
+		PropaneEdit.Id = TEXT("saro-v2-exterior-propane");
+		PropaneEdit.RootPath = TEXT("world.grounds.group");
+		PropaneEdit.GeometryIds = { 435, 448 };
+		PropaneEdit.ThreeBounds = FBox(FVector(-5.40, -0.65, 16.90), FVector(-1.80, 1.45, 18.30));
+		PropaneEdit.MinTriangles = 1;
+		PropaneEdit.MaxTriangles = 600;
+		PropaneEdit.bRemove = true;
+
+		FString Why;
+		if (S47SaroLegacyCleanup::Apply(W, { DumpsterEdit, PropaneEdit }, &Why))
+		{
+			UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO V2 replaced legacy yard dumpster (g446/g450) & propane tank (g435/g448); g449 bollards/colliders retained"));
+		}
+		else
+		{
+			UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO V2 yard legacy prop cut skipped: %s"), *Why);
+		}
 	}
 
 	void BindVendingEmissive(AS47Web* W, FState& S)
@@ -218,7 +244,10 @@ namespace S47SaroV2
 			const int32 RoomIdx = W->Handle(TEXT("room.group"));
 			const int32 AnnexIdx = W->Handle(TEXT("annex.interior"));
 			if (ExtIdx >= 0 && W->NodeWorldThree(ExtIdx).Equals(FTransform::Identity, 0.0001))
+			{
 				SpawnMesh(W, ExtIdx, ExtArchPath, TEXT("saro:v2:exteriorArch"), FVector::ZeroVector, true, S.ExtArch);
+				HideLegacyYardProps(W, S);
+			}
 			if (RoomIdx >= 0 && W->NodeWorldThree(RoomIdx).Equals(FTransform::Identity, 0.0001))
 			{
 				SpawnMesh(W, RoomIdx, ControlShellPath, TEXT("saro:v2:controlShell"), FVector::ZeroVector, true, S.ControlShell);

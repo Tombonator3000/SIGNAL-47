@@ -60,10 +60,15 @@ def main():
 
     # 1. CMU Painted Block
     cmu = Image.open(OUT_DIR / 'T_SaroV2_CMU_Painted_BC.png').convert('L')
-    # Mortar is recessed in joints; emphasize fine aggregate and mortar groove
+    # Mortar is recessed in joints; emphasize fine aggregate and crisp mortar groove
     blur = cmu.filter(ImageFilter.GaussianBlur(radius=5.0))
     detail = ImageChops.add(ImageChops.subtract(cmu, blur, scale=1.0, offset=128), cmu, scale=2.0, offset=-64)
-    normal_dx_from_gray(detail, strength=3.4).save(OUT_DIR / 'T_SaroV2_CMU_Painted_N.png', optimize=True)
+    normal_dx_from_gray(detail, strength=5.2).save(OUT_DIR / 'T_SaroV2_CMU_Painted_N.png', optimize=True)
+    # Darken deepest mortar grooves slightly in BC so block courses read under soft fill lighting
+    cmu_bc = Image.open(OUT_DIR / 'T_SaroV2_CMU_Painted_BC.png').convert('RGB')
+    mortar_mask = blur.point(lambda v: max(210, min(255, int(198 + v * 0.45))))
+    cmu_bc = ImageChops.multiply(cmu_bc, Image.merge('RGB', (mortar_mask, mortar_mask, mortar_mask)))
+    cmu_bc.save(OUT_DIR / 'T_SaroV2_CMU_Painted_BC.png', optimize=True)
     # Semi-matte enamel ~0.58; darker pores slightly rougher ~0.78
     cmu_r = ImageOps.invert(cmu).point(lambda v: max(115, min(220, int(125 + v * 0.35))))
     cmu_r.save(OUT_DIR / 'T_SaroV2_CMU_Painted_R.png', optimize=True)
@@ -71,10 +76,11 @@ def main():
     # 2. Monument Plaque
     mon_l = Image.open(OUT_DIR / 'T_SaroV2_MonumentPlaque_BC.png').convert('L')
     mon_smooth = mon_l.filter(ImageFilter.GaussianBlur(radius=1.2))
-    normal_dx_from_gray(mon_smooth, strength=2.6).save(OUT_DIR / 'T_SaroV2_MonumentPlaque_N.png', optimize=True)
+    normal_dx_from_gray(mon_smooth, strength=2.8).save(OUT_DIR / 'T_SaroV2_MonumentPlaque_N.png', optimize=True)
     mon_m = mon_l.point(lambda v: max(12, min(220, int((v - 75) * 2.1))))
     mon_m.save(OUT_DIR / 'T_SaroV2_MonumentPlaque_M.png', optimize=True)
-    mon_r = mon_l.point(lambda v: max(68, min(175, int(152 - (v - 75) * 0.45))))
+    # Keep navy enamel (v < 110) matte (0.74..0.84 -> 188..214) so dusk grazing light never washes out plaque; silver text satin (0.32..0.40 -> 82..102)
+    mon_r = mon_l.point(lambda v: max(188, min(214, int(214 - v * 0.23))) if v < 110 else max(82, min(110, int(126 - (v - 110) * 0.30))))
     mon_r.save(OUT_DIR / 'T_SaroV2_MonumentPlaque_R.png', optimize=True)
 
     # 3. Vending Front (1024x2048)
