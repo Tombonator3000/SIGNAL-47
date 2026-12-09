@@ -93,6 +93,7 @@
 #include "S47CairnTest.h"
 #include "S47SchoolYardTest.h"
 #include "S47AlienDoorTest.h"
+#include "S47EastWingAiTest.h"
 #include "S47ShadowManTest.h"
 #include "S47HaulroadTest.h"
 #include "S47M1ViewTest.h"
@@ -1543,6 +1544,7 @@ void AS47HUD::StartTests()
 	S47ReactiveLightTest::Start(US47Main::Get(this));
 	S47CreaturePreview::Start(US47Main::Get(this));
 	S47RoswellAIProbe::Start(US47Main::Get(this));
+	FS47EastWingAiTest::Start(US47Main::Get(this));
 	S47NormalJourney::Start(US47Main::Get(this));
 	if (FParse::Param(FCommandLine::Get(), TEXT("S47SmokeTest")))
 	{
