@@ -69,16 +69,17 @@ struct FS47WeekCase::FSearchRun
  TArray<FVector> Points,Looks;TArray<FString> Labels;
  FVector At=FVector::ZeroVector,Goal=FVector::ZeroVector,Look=FVector::ZeroVector;
  double Yaw=0,Clock=0,Pace=0,SweepT=0;
- bool bGone=false,bGaveUp=false,bTaken=false,bSaidIn=false,bDrawn=false,bStuckNow=false,bFlashRecorded=false;
+ bool bGone=false,bGaveUp=false,bTaken=false,bSaidIn=false,bDrawn=false,bStuckNow=false,bFlashRecorded=false,bFlashHeld=false;
  bool bNoHides=false;      // no hiding place drawn: the old reserve stands (no feed, no giving up of its own)
  bool bBreachDue=false,bWasDriving=false,bSaidDown=false;int32 BreachSaid=0;double UpInHide=0;
  double HoldLeft=0;        // WEEKPATCH5-20261202 (s47.week.BreachHold): seconds of play it stays in the shed before it steps out
+ double FlashFreezeLeft=0;
  int32 PassedSaid=0,InHide=-1;
- FVector PlayerWas=FVector::ZeroVector;bool bPlayerWas=false,bLampWas=false;
+ FVector PlayerWas=FVector::ZeroVector,FlashLook=FVector::ZeroVector;bool bPlayerWas=false,bLampWas=false;
  FVector StuckFrom=FVector::ZeroVector;double StuckFor=0;
  FString LastWhy;
- void Reset(){Brain=FS47FarmSearcher();Attn.Reset();Points.Reset();Looks.Reset();Labels.Reset();At=Goal=Look=FVector::ZeroVector;Yaw=Clock=Pace=SweepT=0;
-  bGone=bGaveUp=bTaken=bSaidIn=bStuckNow=bFlashRecorded=false;bNoHides=bBreachDue=bWasDriving=bSaidDown=false;BreachSaid=0;UpInHide=0;HoldLeft=0;PassedSaid=0;InHide=-1;bPlayerWas=bLampWas=false;StuckFor=0;LastWhy.Reset();}
+ void Reset(){Brain=FS47FarmSearcher();Attn.Reset();Points.Reset();Looks.Reset();Labels.Reset();At=Goal=Look=FlashLook=FVector::ZeroVector;Yaw=Clock=Pace=SweepT=0;
+  bGone=bGaveUp=bTaken=bSaidIn=bStuckNow=bFlashRecorded=bFlashHeld=false;bNoHides=bBreachDue=bWasDriving=bSaidDown=false;BreachSaid=0;UpInHide=0;HoldLeft=0;FlashFreezeLeft=0;PassedSaid=0;InHide=-1;bPlayerWas=bLampWas=false;StuckFor=0;LastWhy.Reset();}
 };
 
 bool FS47WeekCase::SearchGaveUp() const{return Search.IsValid()&&Search->bGaveUp;}
@@ -103,8 +104,9 @@ bool FS47WeekCase::BuildHides(TArray<FVector>& Points,TArray<FVector>& Looks,TAr
  const auto Area=[](const FVector2D& P){return S47FarmWorld::RoadToArea(TEXT("saro"),FVector(P.X,S47FarmWorld::FloorRoad(P.X,P.Y),P.Y));};
  for(const S47FarmHides::FHide& H:S47FarmHides::Hides(TEXT("farm")))
  {
-  const bool bThere=H.Which==1?S47FarmWindmill::Available():S47FarmDressing::Available();
   const FVector2D Pt=S47FarmHides::PointOf(H,Shed);
+  const bool bDitch=H.Which==2||FCString::Strcmp(H.Id,TEXT("ditch"))==0;
+  const bool bThere=H.Which==1?S47FarmWindmill::Available():bDitch?(S47FarmDressing::Available()&&S47FarmDressing::Covers(H.PropX,H.PropZ,.1)&&S47FarmWorld::InRoadAccess(Pt.X,Pt.Y)):S47FarmDressing::Available();
   FVector2D Lk=S47FarmHides::LookOf(H,Shed,1);
   if(!Free(Lk,.5))Lk=S47FarmHides::LookOf(H,Shed,-1);
   if(!bThere||!Free(Pt,.35)||!Free(Lk,.5))
@@ -238,6 +240,11 @@ bool FS47WeekCase::FlashSeen(const FVector& Eye,double Yaw)
   M->Freeform->TagEvidence(Key,S47Dossier::EKind::Tall,S47Dossier::EType::Shape);
   UE_LOG(LogS47WeekSearch,Display,TEXT("S47: week case: the flash caught the searcher %.0f m off: the better find"),To.Size());
  }
+ if(bFramed&&bClear&&!R.bFlashHeld)
+ {
+  const double Hold=S47CameraKit::Held(Eye,Yaw,R.At);
+  if(Hold>0){R.bFlashHeld=true;R.FlashFreezeLeft=Hold;R.FlashLook=Eye;}
+ }
  return true;
 }
 
@@ -297,6 +304,7 @@ void FS47WeekCase::StepSearch(double Dt)
   if(R.HoldLeft<=0)
   {
    R.HoldLeft=0;R.Clock=0;
+   S47CaseShot::HideBreachArm();
    UE_LOG(LogS47WeekSearch,Display,TEXT("S47: week case: the searcher steps out of the shed"));
   }
   return;
@@ -342,8 +350,9 @@ void FS47WeekCase::StepSearch(double Dt)
  }
 
  // ---- its brain, on the clues ----
+ R.FlashFreezeLeft=FMath::Max(0.,R.FlashFreezeLeft-D);
  FS47FarmSearcher::FIn In;
- In.Dt=D;In.Body=R.At;In.Obs=Obs;In.bHeld=R.Attn.Holding();In.HeldLook=R.Attn.LookAt();In.bMayTake=!bDriving&&R.bDrawn; // (never a body the player could not see: without its model it only searches)
+ In.Dt=D;In.Body=R.At;In.Obs=Obs;In.bHeld=R.Attn.Holding()||R.FlashFreezeLeft>0;In.HeldLook=R.Attn.Holding()?R.Attn.LookAt():R.FlashFreezeLeft>0?R.FlashLook:R.Look;In.bMayTake=!bDriving&&R.bDrawn; // (never a body the player could not see: without its model it only searches)
  In.bStuck=R.bStuckNow;
  const FS47FarmSearcher::FOut O=R.Brain.Step(In);
  R.bStuckNow=false;
@@ -368,6 +377,7 @@ void FS47WeekCase::StepSearch(double Dt)
  R.Clock+=D;R.Goal=O.Goal;R.Look=O.Look;
  double Speed=O.Pace;bool bBack=false;
  if(R.Attn.Holding()&&R.Attn.BackSpeed()>0){Speed=R.Attn.BackSpeed();bBack=true;}
+ if(R.FlashFreezeLeft>0)Speed=0;
  R.Pace=Speed;
  const FVector FaceAt=Speed>0&&!bBack?R.Goal:R.Look;
  const double Face=FMath::Atan2(FaceAt.Z-R.At.Z,FaceAt.X-R.At.X);
@@ -396,7 +406,8 @@ void FS47WeekCase::StepSearch(double Dt)
  if(R.Body&&R.Body->bBuilt)
  {
   R.Body->Stand=O.Do==FS47FarmSearcher::EDo::Look?ES47Clip::LookAround:ES47Clip::Observe;
-  R.Body->Act=R.Attn.Doing()==FS47VisitAttention::EDo::Watch&&R.Body->Creature.Clips&&R.Body->Creature.Clips->Has(ES47Clip::Freeze)?ES47Clip::Freeze:ES47Clip::Num;
+  const bool bFreeze=(R.FlashFreezeLeft>0||R.Attn.Doing()==FS47VisitAttention::EDo::Watch)&&R.Body->Creature.Clips&&R.Body->Creature.Clips->Has(ES47Clip::Freeze);
+  R.Body->Act=bFreeze?ES47Clip::Freeze:ES47Clip::Num;
   R.Body->Apply(bShow,R.At,R.Yaw,Face,Speed>0?.85:0.,R.Clock*3,R.Clock,FS47PaleBody::EPose::Walk);
  }
 

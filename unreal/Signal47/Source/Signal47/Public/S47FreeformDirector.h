@@ -415,6 +415,9 @@ private:
  int32 IncidentSerial=0;
  FBox2D TaggedRegion = FBox2D(ForceInit); // transient projection of the photographed native component
  double TaggedQuality=0,PhotoSubjectMean=-1;
+ struct FPendingOrd { FString SourceId; FBox2D Bounds=FBox2D(ForceInit); bool bLit=false; };
+ TArray<FPendingOrd> PendingOrds;
+ FString PendingOrdShot;
  bool bQuietPhoto=false,bQuietWhere=false; // TRAIL-CAM-20261114: PhotoQuiet
  FString ShutterShot; uint8 ShutterKind=0; bool bShutterHot=false; // FELT-0212: the last free frame's result (not saved)
  FVector2D QuietWhere=FVector2D::ZeroVector;

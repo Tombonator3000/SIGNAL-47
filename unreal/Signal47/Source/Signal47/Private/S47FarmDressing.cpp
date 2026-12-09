@@ -12,6 +12,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
@@ -81,7 +83,52 @@ namespace
   }();
   return A;
  }
- bool FabRow(const FString& Name){for(const FPropRow& R:FabPropRows)if(Name==R.Name)return true;return false;}
+  bool FabRow(const FString& Name){for(const FPropRow& R:FabPropRows)if(Name==R.Name)return true;return false;}
+ void DitchBasis(FVector2D& OutCenter,FVector2D& OutAcross,FVector2D& OutDir,double& OutYawDeg)
+ {
+  OutCenter=FVector2D(86.5,228.5);
+  const FVector2D Shed(84.5,206.5);
+  OutDir=(OutCenter-Shed).GetSafeNormal();
+  OutAcross=FVector2D(OutDir.Y,-OutDir.X);
+  OutYawDeg=FMath::RadiansToDegrees(FMath::Atan2(OutAcross.Y,OutAcross.X));
+ }
+ TArray<FSolidRow> DitchBermSolids()
+ {
+  FVector2D Center,Across,Dir;double YawDeg=0;
+  DitchBasis(Center,Across,Dir,YawDeg);
+  TArray<FSolidRow> Out;
+  for(const double U:{-1.6,0.,1.6})
+  {
+   const FVector2D Pt=Center+Across*U;
+   Out.Add({true,Pt.X,Pt.Y,0.65,0,TEXT("ditch")});
+  }
+  return Out;
+ }
+ UMaterialInterface* LoadDitchMat(AS47Web* W,const TArray<const TCHAR*>& Paths,uint32 FallbackRgb,float FallbackRough)
+ {
+  for(const TCHAR* Path:Paths)if(Has(Path))if(auto* Loaded=LoadObject<UMaterialInterface>(nullptr,Path))return Loaded;
+  if(auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque")))
+  {
+   auto* Mid=UMaterialInstanceDynamic::Create(Base,W);
+   Mid->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(FallbackRgb));
+   Mid->SetScalarParameterValue(TEXT("Roughness"),FallbackRough);
+   Mid->SetScalarParameterValue(TEXT("NativeLighting"),1.f);
+   return Mid;
+  }
+  return nullptr;
+ }
+ UMaterialInterface* DitchTintMat(AS47Web* W,uint32 Rgb,float Rough)
+ {
+  if(auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque")))
+  {
+   auto* Mid=UMaterialInstanceDynamic::Create(Base,W);
+   Mid->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(Rgb));
+   Mid->SetScalarParameterValue(TEXT("Roughness"),Rough);
+   Mid->SetScalarParameterValue(TEXT("NativeLighting"),1.f);
+   return Mid;
+  }
+  return nullptr;
+ }
  void Setup(AS47Web* W,UStaticMeshComponent* C,UStaticMesh* Mesh,const FString& Node,int32 Flags,double Cull)
  {
   C->SetupAttachment(W->GetRootComponent());C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Mesh);
@@ -92,6 +139,63 @@ namespace
   if(Cull>0)C->SetCullDistance(float(Cull*100));
   C->ComponentTags.Add(S47FarmDressing::Tag());
   C->SetVisibility(false);C->RegisterComponent();W->AdoptNode(C,INDEX_NONE,Node);
+ }
+ void BuildDitch(AS47Web* W)
+ {
+  UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+  UStaticMesh* Cyl=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+  UStaticMesh* Ball=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+  if(!Cube)return;
+  UMaterialInterface* EarthMat=LoadDitchMat(W,{TEXT("/Game/FarmBuildings/Materials/M_Farm_Dirt.M_Farm_Dirt"),TEXT("/Game/CalicheStreet/Ground/Materials/M_CS_CalicheSoil.M_CS_CalicheSoil")},0x6f5b46,0.95f);
+  UMaterialInterface* SoilMat=LoadDitchMat(W,{TEXT("/Game/CalicheStreet/Ground/Materials/M_CS_CalicheSoil.M_CS_CalicheSoil"),TEXT("/Game/FarmBuildings/Materials/M_Farm_Dirt.M_Farm_Dirt")},0x7d6850,0.96f);
+  UMaterialInterface* LipMat=LoadDitchMat(W,{TEXT("/Game/CalicheStreet/Ground/Materials/M_CS_DryPlant.M_CS_DryPlant"),TEXT("/Game/CalicheStreet/Ground/Materials/M_CS_PeaGravel.M_CS_PeaGravel")},0x5e5742,0.94f);
+  UMaterialInterface* ConcreteMat=LoadDitchMat(W,{TEXT("/Game/FarmBuildings/Materials/M_Farm_Concrete.M_Farm_Concrete"),TEXT("/Game/CalicheStreet/Ground/Materials/M_CS_Limestone.M_CS_Limestone")},0x8a857c,0.9f);
+  UMaterialInterface* CulvertMat=LoadDitchMat(W,{TEXT("/Game/Lived/Farmyard/Materials/M_Yard_Galv.M_Yard_Galv"),TEXT("/Game/FarmBuildings/Materials/M_Farm_Concrete.M_Farm_Concrete")},0x6e7378,0.65f);
+  UMaterialInterface* TroughMat=DitchTintMat(W,0x1d1915,0.98f);
+  UMaterialInterface* ShadowMat=LoadDitchMat(W,{TEXT("/Game/Lived/Farmyard/Materials/M_Yard_Black.M_Yard_Black")},0x0c0b0a,0.98f);
+  if(!TroughMat)TroughMat=EarthMat;
+  if(!ShadowMat)ShadowMat=TroughMat;
+  FVector2D Center,Across,Dir;double DitchYaw=0;
+  DitchBasis(Center,Across,Dir,DitchYaw);
+  int32 PartSeq=0;
+  auto AddPart=[&](UStaticMesh* Mesh,UMaterialInterface* Mat,double U,double V,double HOff,const FVector& ScaleM,int32 PieceFlags,double PitchDeg=0.,double ExtraYaw=0.)
+  {
+   if(!Mesh)return;
+   ++Expected;
+   auto* Comp=NewObject<UStaticMeshComponent>(W);
+   Setup(W,Comp,Mesh,FString::Printf(TEXT("farm:dressing:ditch_%d"),PartSeq++),PieceFlags,320.);
+   if(Mat)Comp->SetMaterial(0,Mat);
+   const FVector2D XZ=Center+Across*U+Dir*V;
+   const double GroundY=S47FarmWorld::FloorRoad(XZ.X,XZ.Y);
+   FPiece Piece;
+   Piece.C=Comp;Piece.Name=TEXT("ditch");Piece.Kind=EKind::Run;Piece.Flags=PieceFlags;
+   Piece.Road=FVector(XZ.X,GroundY+HOff,XZ.Y);
+   Piece.Scale=ScaleM;Piece.Pitch=PitchDeg;Piece.Yaw=DitchYaw+ExtraYaw;
+   Pieces.Add(Piece);
+  };
+  // Earthen roadside berm on the shed-facing side (cover + sight-line break when crouched behind it).
+  AddPart(Cube,EarthMat,0.,0.,0.24,FVector(6.0,1.35,0.96),Cover);
+  AddPart(Cube,SoilMat,0.,-0.04,0.68,FVector(5.2,0.72,0.36),Cover);
+  AddPart(Cube,EarthMat,-2.85,0.,0.14,FVector(1.1,1.15,0.62),Cover,14.);
+  AddPart(Cube,EarthMat,2.85,0.,0.14,FVector(1.1,1.15,0.62),Cover,-14.);
+  // Dark sunken trough floor (walkable, no solid collision) + deep center shadow channel.
+  AddPart(Cube,TroughMat,0.,1.65,0.005,FVector(6.8,1.65,0.04),Open|NoShadow);
+  AddPart(Cube,ShadowMat,0.,1.65,0.018,FVector(6.4,0.95,0.025),Open|NoShadow);
+  // Outer ditch lip / dry roadside grass-earth rim.
+  AddPart(Cube,LipMat,0.,2.62,0.06,FVector(6.4,0.75,0.42),Open);
+  // Sunken culvert mouth & concrete headwall collar at the west end of the trough.
+  if(Cyl)
+  {
+   AddPart(Cyl,CulvertMat,-2.65,1.65,0.24,FVector(0.68,0.68,1.45),Open,90.);
+   AddPart(Cyl,ShadowMat,-2.05,1.65,0.24,FVector(0.58,0.58,0.35),Open|NoShadow,90.);
+  }
+  AddPart(Cube,ConcreteMat,-1.92,1.65,0.22,FVector(0.24,1.15,0.72),Cover);
+  // Low roadside stones along the berm toe and outer ditch lip.
+  if(Ball)
+  {
+   for(const double StoneU:{-1.1,0.4,1.7})AddPart(Ball,ConcreteMat,StoneU,0.76,0.05,FVector(0.38,0.28,0.20),Open,0.,StoneU*27.);
+   for(const double StoneU:{-0.6,1.2,2.3})AddPart(Ball,LipMat,StoneU,2.35,0.04,FVector(0.34,0.26,0.18),Open,0.,StoneU*41.);
+  }
  }
  bool Add(AS47Web* W,const TCHAR* Name,EKind Kind,const TCHAR* Path,int32 Flags,double Cull,FPiece& Out)
  {
@@ -164,6 +268,7 @@ namespace
    // Exactly where S47FarmWorld puts the building itself: the set is modelled in the building's own metres.
    P.Road=S47FarmBuildings::Anchor(*Site);P.Yaw=FMath::RadiansToDegrees(-Site->Yaw);Pieces.Add(P);
   }
+  BuildDitch(W);
   UE_LOG(LogTemp,Display,TEXT("S47: farm dressing: %d of %d pieces placed (%d props, %d runs, %d sets in the tables; %d rows imported); %d solids; house set %s"),
    Pieces.Num(),Expected,int32(UE_ARRAY_COUNT(PropRows)),int32(UE_ARRAY_COUNT(RunRows)),int32(UE_ARRAY_COUNT(SetRows)),Stand.Num(),S47FarmDressing::Solids().Num(),S47FarmHouseV2::Has()?TEXT("V2"):TEXT("v1"));
  }
@@ -199,6 +304,14 @@ namespace S47FarmDressing
     FSolid S;S.bCircle=R.bCircle;
     if(R.bCircle){S.X=R.A;S.Z=R.B;S.R=R.C;}else{S.MinX=R.A;S.MaxX=R.B;S.MinZ=R.C;S.MaxZ=R.D;}
     Out.Add(S);
+   }
+   if(!Off()&&S47FarmDressing::Available())
+   {
+    for(const FSolidRow& R:DitchBermSolids())
+    {
+     FSolid S;S.bCircle=true;S.X=R.A;S.Z=R.B;S.R=R.C;
+     Out.Add(S);
+    }
    }
    return Out;
   };
@@ -244,13 +357,15 @@ namespace S47FarmDressing
  {
   int32 Faults=0;FString First;
   const auto Fault=[&](const FString& Why){++Faults;if(First.IsEmpty())First=Why;};
+  TArray<FSolidRow> CheckedSolids=AllSolids();
+  CheckedSolids.Append(DitchBermSolids());
   // 1. The tables, whether or not anything is imported: nothing that holds feet or wheels reaches into what the game uses (layout.py's list).
-  for(const FSolidRow& S:AllSolids())
+  for(const FSolidRow& S:CheckedSolids)
   {
    const double X0=S.bCircle?S.A-S.C:S.A,X1=S.bCircle?S.A+S.C:S.B,Z0=S.bCircle?S.B-S.C:S.C,Z1=S.bCircle?S.B+S.C:S.D;
    if(X0<27||X1>161||Z0<150||Z1>268)Fault(FString::Printf(TEXT("%s's solid at %.1f, %.1f lies outside the farm's open ground"),S.Owner,X0,Z0));
    for(const FClearRow& K:ClearRows)if(Reaches(S,K.X,K.Z,K.R))Fault(FString::Printf(TEXT("%s's solid reaches into %s at %.1f, %.1f"),S.Owner,K.What,K.X,K.Z));
-   bool bOwner=false;
+   bool bOwner=FCString::Strcmp(S.Owner,TEXT("ditch"))==0;
    for(const FPropRow& R:AllProps())bOwner|=FCString::Strcmp(R.Name,S.Owner)==0;
    for(const FRunRow& R:RunRows)bOwner|=FCString::Strcmp(R.Name,S.Owner)==0;
    for(const FSetRow& R:SetRows)bOwner|=FCString::Strcmp(R.Name,S.Owner)==0;
@@ -260,7 +375,7 @@ namespace S47FarmDressing
   // windmill and its tank, both houses (the one-storey pad; V2's whole footprint with its outside stair) and every ground-floor door of
   // both, a walker's width to each side of it.
   constexpr double Walker=.27;
-  for(const FSolidRow& S:AllSolids())
+  for(const FSolidRow& S:CheckedSolids)
   {
    for(double Y=-8;Y<=5;Y+=.25){const FVector P=S47FarmBuildings::BarnPoint(1.3,Y);if(Reaches(S,P.X,P.Z,Walker+.3)){Fault(FString::Printf(TEXT("%s's solid stands in the barn's aisle"),S.Owner));break;}}
    for(double X=27;X<=126;X+=.5)if(Reaches(S,X,196+(X-15)*.012+FMath::Sin(X*.021)*1.2,2.2)){Fault(FString::Printf(TEXT("%s's solid stands in the ranch road at x %.0f"),S.Owner,X));break;}
@@ -318,6 +433,14 @@ namespace S47FarmDressing
     if(P.Kind==EKind::Prop&&!(P.Flags&Open)&&Mine==0&&FMath::Min(B.GetExtent().X,B.GetExtent().Y)/100>=.3&&Reach>=.6&&High>=.5)
      Fault(FString::Printf(TEXT("%s is %.1f m across and %.1f m high and has no solid"),*P.Name,Reach*2,High));
    }
+  }
+  if(!Off()&&S47FarmDressing::Available())
+  {
+   FVector2D DitchC,DitchA,DitchD;double DitchY=0;
+   DitchBasis(DitchC,DitchA,DitchD,DitchY);
+   const FVector2D Trough=DitchC+DitchD*1.65;
+   if(!Covers(DitchC.X,DitchC.Y,0.))Fault(TEXT("the roadside ditch berm solid is missing"));
+   if(Covers(Trough.X,Trough.Y,.35))Fault(TEXT("the roadside ditch trough stands inside a solid"));
   }
   const bool bOK=Faults==0;
   Lines.Add(FString::Printf(TEXT("%s farm dressing: %d props, %d runs, %d sets, %d solids against %d places and the live barn, road, sheds, windmill, both houses and their doors; %d of %d rows imported (%d of %d own); %s; faults %d%s%s"),

@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 
 class US47Main;
+class USceneComponent;
 
 // CASE-SHOT-20261204 (N-11, PLAN-CHECK-2 without the arm): the week case's two camera grabs, on the existing camera moment
 // (FS47CameraMoment, S47CameraMoment.h): only what is rendered is taken; the mouse keeps turning the real look underneath, so the grab
@@ -66,6 +67,24 @@ namespace S47CaseShot
 	SIGNAL47_API bool Live();
 	// A new game or a load: the book emptied and a grab under way let go (the view the player's again).
 	SIGNAL47_API void ResetSession();
+
+	// ---- breach arm visual at the shed doorway (timed to BrokeAt ~0..1.4 s, gone before searcher steps out) ----
+	enum class EArmStyle : uint8 { ShadowFingers, FullBacklitArm };
+	inline constexpr double BreachArmSeconds = 1.4;
+	struct FBreachArmPose
+	{
+		bool bVisible = false;
+		double Alpha = 0.0;
+		double ReachOutCm = 0.0;
+		double CurlDeg = 0.0;
+		EArmStyle Style = EArmStyle::ShadowFingers;
+	};
+	SIGNAL47_API const TCHAR* ArmStyleName(EArmStyle Style);
+	SIGNAL47_API FBreachArmPose BreachArmPose(double AgeS, bool bMoments, bool bHeadMotion, EArmStyle Style = EArmStyle::ShadowFingers);
+	SIGNAL47_API void ShowBreachArm(US47Main* M, USceneComponent* JambRoot, EArmStyle Style = EArmStyle::ShadowFingers);
+	SIGNAL47_API void StepBreachArm(US47Main* M, USceneComponent* JambRoot, double AgeS, EArmStyle Style = EArmStyle::ShadowFingers);
+	SIGNAL47_API void HideBreachArm();
+	SIGNAL47_API bool BreachArmLive();
 
 	// Lines "PASS/FAIL case shot: ..." (-S47SelfTest).
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);

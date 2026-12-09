@@ -561,7 +561,7 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
 bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;LightsShownClock=-1;bLightsWithdrew=false;bForcedEvent=bFeltForced=bOwedArray=bOwedFeeder=bLureLights=false;bPeakAct=bPeakLights=bPeakNext=false;PeakGround=FVector::ZeroVector;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;EveningSeenAt=-1;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
  MysteryRollDay=PendingMysteryNight=MysterySeen=0;MysteryClue=-1;MysteryAfter=MysteryClearAt=MysteryAge=0;
  BarnHeardAt=-1;BarnDoorAt=FVector::ZeroVector;bBarnMet=false;ServiceDoorDay=0;ServiceDoorPrev=-1; // LOOP-R10B
- PendingThreatNight=PendingMajorNight=LightRollDay=PendingLightNight=0;LightAfter=0;bLightOwed=false;ObserverRollDay=PendingObserverNight=SiteRollDay=PendingSiteNight=0;bSiteFeederOnly=false;SiteCheckAt=0;IncidentSerial=0;IncidentId.Empty();TaggedShot.Empty();TaggedQuality=0;Claims.Reset();DarkShots.Reset();PhotoControlFocus.Empty();FieldObservations.Reset();
+ PendingThreatNight=PendingMajorNight=LightRollDay=PendingLightNight=0;LightAfter=0;bLightOwed=false;ObserverRollDay=PendingObserverNight=SiteRollDay=PendingSiteNight=0;bSiteFeederOnly=false;SiteCheckAt=0;IncidentSerial=0;IncidentId.Empty();TaggedShot.Empty();PendingOrdShot.Empty();PendingOrds.Reset();TaggedQuality=0;Claims.Reset();DarkShots.Reset();PhotoControlFocus.Empty();FieldObservations.Reset();
  Age=ActiveTime=0;NextAt=90;RestUntil=SoundAt=0;ReportWitnessed.Empty();bWasFirstShift=false;LastPhotoAt=-10;LastDays.Reset();bSeen=bPhoto=bControlled=bCompared=false;Anchor=FVector::ZeroVector;Random.Initialize(M && M->Flow && !M->Flow->bDevRun ? int32(FDateTime::UtcNow().GetTicks() ^ FPlatformTime::Cycles64()) : 4701986);
  if(O)
  {
@@ -2817,11 +2817,13 @@ int32 FS47FreeformDirector::PhotoReward(const FString& ClaimId,double Quality)
 }
 void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
 {
- TaggedShot.Empty();TaggedIncident.Empty();TaggedTitle.Empty();bTaggedLamps=false;TaggedQuality=0;TaggedRegion=FBox2D(ForceInit);PhotoSubjectMean=-1;
+ TaggedShot.Empty();TaggedIncident.Empty();TaggedTitle.Empty();bTaggedLamps=false;TaggedQuality=0;TaggedRegion=FBox2D(ForceInit);PhotoSubjectMean=-1;PendingOrdShot.Empty();PendingOrds.Reset();
  // FELT-0212: the hand-held frame's result starts unjudged (a trail or trip camera's frame is nobody's shutter); Empty only once the
  // whole frame test ran and found nothing, Caught/Dark/Kept only once Photo read the print
  if(!Shot.Id.StartsWith(TEXT("trail"))&&!Shot.Id.StartsWith(TEXT("trip"))){ShutterShot=Shot.Id;ShutterKind=uint8(S47PhotoLoop::EShot::Unknown);bShutterHot=false;}
  if(!bEnabled||Shot.Id.IsEmpty()||Shot.bUnavailable||!M||!M->FieldCamera||!M->Web)return;
+ UWorld* World=M->Web->GetWorld();
+ if(!World)return;
  // This hook is invoked only after a real scene capture. Controls work after
  // the encounter ends, independently of new-incident photographic claims.
  if(Shot.Pose.IsSet()&&M->Night&&M->Night->Album&&FMath::IsFinite(Shot.Clock))for(const auto& C:Claims)
@@ -2958,29 +2960,32 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
   FBox Box(ForceInit);TArray<const UPrimitiveComponent*> Parts;FVector2D Centre(.5,.5);FBox2D Bounds(ForceInit);
   if(M->Freeform->TownSites->TowerPhotoBody(Box,Parts)&&BoxSight(Box,Parts,Centre,Bounds)>=.025)Landmark(TEXT("tower"),Centre);
  }
- // FELT-0212: an ordinary prop in frame (radiosonde/flare/trailer) resolves its source as explained without paying a strange claim
+ // FELT-0212: an ordinary prop in frame (radiosonde/flare/trailer) resolves its source only once Photo checks exposure (PendingOrds)
  if(M->Freeform)
  {
   TArray<S47Ordinary::FPhotoSubject> Ords;S47Ordinary::PhotoSubjects(M,Ords);
   for(const auto& Ord:Ords)
   {
    if(Ord.bLike||Ord.SourceId.IsEmpty())continue;
-   if(Ord.Box.IsValid&&S47Cryptid::PhotoHides(*Camera,M->Web->GetWorld(),S47Three::ToThree(Ord.Box.GetCenter())))continue;
+   if(Ord.Box.IsValid&&S47Cryptid::PhotoHides(*Camera,World,S47Three::ToThree(Ord.Box.GetCenter())))continue;
    FVector2D OrdCentre(.5,.5);FBox2D OrdBounds(ForceInit);
    bool bOrdIn=Ord.Box.IsValid&&BoxSight(Ord.Box,Ord.Parts,OrdCentre,OrdBounds)>=.025;
+   bool bOrdInLit=false;
    for(int32 OrdI=0;!bOrdIn&&OrdI<Ord.Lights.Num();++OrdI)
    {
     const FVector OrdLamp=Ord.Lights[OrdI];const auto OrdP=Camera->Project(S47Three::ToThree(OrdLamp));
     if(!OrdP.bFront||OrdP.U<.04||OrdP.U>.96||OrdP.V<.04||OrdP.V>.96||FVector::Dist(Camera->PhotoLoc,OrdLamp)>FS47FreeformSession::LightSeenM*100.)continue;
     FHitResult OrdHit;FCollisionQueryParams OrdParams(SCENE_QUERY_STAT(FreeformPhotoSight),true);if(M->Player)OrdParams.AddIgnoredActor(M->Player);
-    if(M->Web->GetWorld()->LineTraceSingleByChannel(OrdHit,Camera->PhotoLoc,OrdLamp,ECC_Visibility,OrdParams)&&!Ord.Parts.Contains(OrdHit.Component.Get())&&FVector::Dist(OrdHit.ImpactPoint,OrdLamp)>40.)continue;
-    bOrdIn=true;OrdCentre=FVector2D(OrdP.U,OrdP.V);
+    if(World->LineTraceSingleByChannel(OrdHit,Camera->PhotoLoc,OrdLamp,ECC_Visibility,OrdParams)&&!Ord.Parts.Contains(OrdHit.Component.Get())&&FVector::Dist(OrdHit.ImpactPoint,OrdLamp)>40.)continue;
+    bOrdIn=true;bOrdInLit=true;OrdCentre=FVector2D(OrdP.U,OrdP.V);
    }
    if(bOrdIn)
    {
+    bOrdInLit|=!Ord.Lights.IsEmpty();
+    PendingOrdShot=Shot.Id;
+    PendingOrds.Add({Ord.SourceId,OrdBounds,bOrdInLit});
     const FString OrdKey=FString(TEXT("ordinary:"))+Ord.SourceId;
     if(!Shot.Targets.ContainsByPredicate([&OrdKey](const TPair<FString,FVector2D>& T){return T.Key==OrdKey;}))Shot.Targets.Add({OrdKey,OrdCentre});
-    M->Freeform->SourceLink(Ord.SourceId,TEXT("photo"),Shot.Id,Shot.Clock);
    }
   }
  }
@@ -3195,7 +3200,7 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
  {
   // Nothing to make out on the print; what is too small for it is kept with the frame (ENLARGE-20261108, EnlargedSubject).
   if(!SmallKey.IsEmpty())Shot.Targets.Add({FString::Printf(TEXT("%s%d:%s"),SmallPrefix,FMath::RoundToInt(SmallSize*10000),*SmallKey),SmallAt});
-  if(ShutterShot==Shot.Id)ShutterKind=uint8(SmallKey.IsEmpty()?S47PhotoLoop::EShot::Empty:S47PhotoLoop::EShot::Speck); // FELT-0212
+  if(ShutterShot==Shot.Id&&PendingOrds.IsEmpty())ShutterKind=uint8(SmallKey.IsEmpty()?S47PhotoLoop::EShot::Empty:S47PhotoLoop::EShot::Speck); // FELT-0212
   return;
  }
  TaggedShot=Shot.Id;TaggedIncident=!MissionKey.IsEmpty()?MissionKey:!StrangeKey.IsEmpty()?StrangeKey:RoadPhoto?RoadIncident:IncidentId;
@@ -3210,6 +3215,48 @@ void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
  // A body in the frame, however the picture comes out: the stores' offer of better film waits on this and nothing else.
  if(!bQuietPhoto&&M&&M->Freeform&&M->Freeform->FarmSite&&!Shot.bUnavailable&&M->Freeform->FarmSite->VisitBodyDistance()>=0&&M->Freeform->FarmSite->VisitBodyDistance()<60&&!M->Freeform->HasFinding(TEXT("body_photo")))
   M->Freeform->RecordEvidence(TEXT("body_photo"),TEXT("A frame on the roll with something standing in it. It is on the film, whatever it comes out as."));
+ if(PendingOrdShot==Shot.Id)
+ {
+  if(!Shot.bUnavailable&&!Shot.Url.IsEmpty()&&PendingOrds.Num()>0)
+  {
+   TArray<FColor> OrdPixels;int32 OrdW=0,OrdH=0;bool bOrdDecoded=false,bOrdDecTried=false,bAnyExposed=false;
+   const double Threshold=S47CameraKit::DarkThreshold(M&&M->Freeform&&M->Freeform->HasKit(TEXT("film")),M&&M->FieldCamera&&M->FieldCamera->bLastFlash);
+   for(const FPendingOrd& Ord:PendingOrds)
+   {
+    bool bExposed=Ord.bLit;
+    if(!bExposed)
+    {
+     if(!bOrdDecTried){bOrdDecTried=true;bOrdDecoded=S47Image::DecodePixels(Shot.Url,OrdPixels,OrdW,OrdH);}
+     if(bOrdDecoded)
+     {
+      const FBox2D Region=Ord.Bounds.bIsValid?Ord.Bounds:FBox2D(FVector2D(.25,.25),FVector2D(.75,.75));
+      bExposed=SubjectMean(OrdPixels,OrdW,OrdH,Region)>=Threshold;
+     }
+    }
+    if(bExposed)
+    {
+     bAnyExposed=true;
+     if(M&&M->Freeform)M->Freeform->SourceLink(Ord.SourceId,TEXT("photo"),Shot.Id,Shot.Clock);
+    }
+   }
+   if(TaggedQuality<.025)
+   {
+    if(bAnyExposed)
+    {
+     if(!bQuietPhoto&&ShutterShot==Shot.Id)ShutterKind=uint8(S47PhotoLoop::EShot::Kept);
+    }
+    else
+    {
+     if(S47PhotoOwn::LateTitle()){DarkShots.AddUnique(Shot.Id);while(DarkShots.Num()>MostDark)DarkShots.RemoveAt(0);Changed();}
+     if(!bQuietPhoto&&ShutterShot==Shot.Id)ShutterKind=uint8(S47PhotoLoop::EShot::Dark);
+     if(M&&M->UI&&!bQuietPhoto)M->UI->Toast(S47PhotoOwn::DarkShutterLine(S47PhotoOwn::LateTitle()),4);
+    }
+   }
+  }
+  else if(TaggedQuality<.025&&!bQuietPhoto&&ShutterShot==Shot.Id&&ShutterKind==uint8(S47PhotoLoop::EShot::Unknown))
+   ShutterKind=uint8(S47PhotoLoop::EShot::Empty);
+  PendingOrdShot.Empty();PendingOrds.Reset();
+ }
  if(TaggedShot!=Shot.Id||TaggedQuality<.025||Shot.bUnavailable||Shot.Url.IsEmpty()||TaggedIncident.IsEmpty())return;
  // Read the exact retained image, not a later capture or a whole-frame brightness
  // proxy. Emissive airborne lamps retain their existing three-visible-lamp rule.
@@ -3387,7 +3434,26 @@ bool FS47FreeformDirector::LiveSubject(S47PhotoLoop::FGradeIn& Out) const
  }
  {
   TArray<S47Ordinary::FPhotoSubject> Ords;S47Ordinary::PhotoSubjects(M,Ords);
-  for(const auto& Ord:Ords)if(!Ord.bLike&&!Ord.SourceId.IsEmpty()&&Ord.Box.IsValid)Boxed(Ord.Box,Ord.Parts);
+  for(const auto& Ord:Ords)
+  {
+   if(Ord.bLike||Ord.SourceId.IsEmpty())continue;
+   const int32 Before=Cands.Num();
+   if(Ord.Box.IsValid)Boxed(Ord.Box,Ord.Parts);
+   if(Cands.Num()==Before)
+   {
+    for(const FVector& OrdLamp:Ord.Lights)
+    {
+     const FVector Lamp3=S47Three::ToThree(OrdLamp);
+     if(S47Cryptid::PhotoHides(*Camera,World,Lamp3))continue;
+     const auto OrdP=Camera->Project(Lamp3);
+     if(!OrdP.bFront||OrdP.U<.04||OrdP.U>.96||OrdP.V<.04||OrdP.V>.96||FVector::Dist(Camera->PhotoLoc,OrdLamp)>FS47FreeformSession::LightSeenM*100.)continue;
+     FHitResult OrdHit;FCollisionQueryParams OrdParams(SCENE_QUERY_STAT(FreeformLiveSight),true);if(M->Player)OrdParams.AddIgnoredActor(M->Player);
+     if(World->LineTraceSingleByChannel(OrdHit,Camera->PhotoLoc,OrdLamp,ECC_Visibility,OrdParams)&&!Ord.Parts.Contains(OrdHit.Component.Get())&&FVector::Dist(OrdHit.ImpactPoint,OrdLamp)>40.)continue;
+     FCand Cd;Cd.At=Lamp3;Cd.Size=.03;Cd.Centre=FVector2D(OrdP.U,OrdP.V);Cd.Parts=Ord.Parts;Cd.bNoTrace=true;
+     Cands.Add(MoveTemp(Cd));break;
+    }
+   }
+  }
  }
  // the light over the land (its own clear line and its own size by distance, S47OrbPhoto)
  if(M->SkyVisitors&&S47OrbPhoto::On())
@@ -4150,6 +4216,49 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
   Check(bLightBusy&&bLightEnded&&bTropeBusy&&bTropeEnded,TEXT("NIGHT-TALLY: Busy() reflects active acts and clears immediately on early End/EndMesaLight"));
  }
  Check(StrangeBase(TEXT("ordinary"))==0,TEXT("ORDINARY-PHOTO: ordinary sources resolve via SourceLink without StrangeBase claim"));
+ {
+  // Batch 1 review MUST-FIX 1 & 2: PendingOrds defers ordinary-prop judgment to Photo() and checks DarkThreshold;
+  // TaggedQuality < .025 with PendingOrds does not prematurely mark ShutterKind as EShot::Empty.
+  TArray<FColor> DarkPx,BrightPx;
+  DarkPx.Init(FColor(1,1,1,255),16*16);
+  BrightPx.Init(FColor(200,200,200,255),16*16);
+  const FString DarkUrl=S47Image::ToDataUrl(DarkPx,16,16,false);
+  const FString BrightUrl=S47Image::ToDataUrl(BrightPx,16,16,false);
+  const FBox2D FullBox(FVector2D(.1,.1),FVector2D(.9,.9));
+
+  FS47FreeformDirector OrdDark(nullptr);OrdDark.Begin(nullptr);
+  FS47AlbumShot DarkShot;DarkShot.Id=TEXT("ord_dark");DarkShot.Url=DarkUrl;DarkShot.Clock=100;
+  OrdDark.PendingOrdShot=DarkShot.Id;
+  OrdDark.PendingOrds.Add({TEXT("radiosonde_d2"),FullBox,false});
+  OrdDark.ShutterShot=DarkShot.Id;OrdDark.ShutterKind=uint8(S47PhotoLoop::EShot::Unknown);
+  OrdDark.Photo(DarkShot);
+  const bool bOrdDarkOk=OrdDark.PendingOrdShot.IsEmpty()&&OrdDark.PendingOrds.IsEmpty()
+   &&OrdDark.ShutterKind==uint8(S47PhotoLoop::EShot::Dark)
+   &&OrdDark.ShutterKind!=uint8(S47PhotoLoop::EShot::Empty)
+   &&(!S47PhotoOwn::LateTitle()||OrdDark.DarkShots.Contains(DarkShot.Id));
+
+  FS47FreeformDirector OrdBright(nullptr);OrdBright.Begin(nullptr);
+  FS47AlbumShot BrightShot;BrightShot.Id=TEXT("ord_bright");BrightShot.Url=BrightUrl;BrightShot.Clock=101;
+  OrdBright.PendingOrdShot=BrightShot.Id;
+  OrdBright.PendingOrds.Add({TEXT("radiosonde_d2"),FullBox,false});
+  OrdBright.ShutterShot=BrightShot.Id;OrdBright.ShutterKind=uint8(S47PhotoLoop::EShot::Unknown);
+  OrdBright.Photo(BrightShot);
+  const bool bOrdBrightOk=OrdBright.PendingOrdShot.IsEmpty()&&OrdBright.PendingOrds.IsEmpty()
+   &&OrdBright.ShutterKind==uint8(S47PhotoLoop::EShot::Kept)
+   &&!OrdBright.DarkShots.Contains(BrightShot.Id);
+
+  FS47FreeformDirector OrdLit(nullptr);OrdLit.Begin(nullptr);
+  FS47AlbumShot LitShot=DarkShot;LitShot.Id=TEXT("ord_lit");
+  OrdLit.PendingOrdShot=LitShot.Id;
+  OrdLit.PendingOrds.Add({TEXT("road_flare_d2"),FBox2D(ForceInit),true});
+  OrdLit.ShutterShot=LitShot.Id;OrdLit.ShutterKind=uint8(S47PhotoLoop::EShot::Unknown);
+  OrdLit.Photo(LitShot);
+  const bool bOrdLitOk=OrdLit.PendingOrdShot.IsEmpty()&&OrdLit.PendingOrds.IsEmpty()
+   &&OrdLit.ShutterKind==uint8(S47PhotoLoop::EShot::Kept)
+   &&!OrdLit.DarkShots.Contains(LitShot.Id);
+
+  Check(bOrdDarkOk&&bOrdBrightOk&&bOrdLitOk,TEXT("ORDINARY-PHOTO: PendingOrds gates ordinary frames on DarkThreshold/bLit and resolves ShutterKind to Dark or Kept (never Empty)"));
+ }
  return Ok;
 }
 
