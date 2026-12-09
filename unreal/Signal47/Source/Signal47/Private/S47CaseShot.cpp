@@ -21,6 +21,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
 #include "UObject/GarbageCollection.h"
+#include "UObject/StrongObjectPtr.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47CaseShot,Log,All);
 
@@ -89,7 +90,7 @@ namespace S47CaseShotLocal
   TWeakObjectPtr<USceneComponent> ArmJamb,ArmPivot;
   TWeakObjectPtr<UStaticMeshComponent> ArmUpper,ArmLower,ArmPalm;
   TArray<TWeakObjectPtr<UStaticMeshComponent>> ArmFingers;
-  TWeakObjectPtr<UMaterialInstanceDynamic> ShadowMat,PaleMat;
+  TStrongObjectPtr<UMaterialInstanceDynamic> ShadowMat,PaleMat;
   S47CaseShot::EArmStyle ArmStyle=S47CaseShot::EArmStyle::ShadowFingers;
   bool bArmLive=false,bArmUsesSc02=false;
  };
@@ -148,6 +149,9 @@ void S47CaseShot::ResetSession()
  if(S.Moment.IsValid())S.Moment->Stop();
  S.Moment.Reset();S.Walker.Reset();S.Main.Reset();S.Book=FBook();S.bBroken=false;
  HideBreachArm();
+ S.ShadowMat.Reset();S.PaleMat.Reset();
+ S.ArmWeb.Reset();S.ArmJamb.Reset();S.ArmPivot.Reset();
+ S.ArmUpper.Reset();S.ArmLower.Reset();S.ArmPalm.Reset();S.ArmFingers.Reset();
 }
 
 bool S47CaseShot::Live(){const S47CaseShotLocal::FState& S=S47CaseShotLocal::St();return S.Moment.IsValid()&&S.Moment->Live();}
@@ -240,9 +244,9 @@ namespace S47CaseShotLocal
   return Mid;
  }
 
- UStaticMeshComponent* MakeArmPart(AS47Web* Web,USceneComponent* Parent,const TCHAR* Name,UStaticMesh* Mesh)
+ UStaticMeshComponent* MakeArmPart(AS47Web* Web,USceneComponent* Parent,UStaticMesh* Mesh)
  {
-  auto* C=NewObject<UStaticMeshComponent>(Web,Name);
+  auto* C=NewObject<UStaticMeshComponent>(Web);
   C->SetMobility(EComponentMobility::Movable);
   C->SetupAttachment(Parent);
   C->SetStaticMesh(Mesh);
@@ -260,7 +264,8 @@ namespace S47CaseShotLocal
   FState& S=St();
   if(!LiveWorldOk(M)||!JambRoot)return false;
   AS47Web* Web=M->Web.Get();
-  if(S.ArmPivot.IsValid()&&S.ArmWeb.Get()==Web&&S.ArmJamb.Get()==JambRoot&&S.ArmPalm.IsValid()&&S.ArmFingers.Num()==5)return true;
+  if(S.ArmPivot.IsValid()&&S.ArmWeb.Get()==Web&&S.ArmJamb.Get()==JambRoot&&S.ArmPalm.IsValid()&&S.ArmFingers.Num()==5&&S.ShadowMat.IsValid()&&S.PaleMat.IsValid())return true;
+  if(USceneComponent* OldPivot=S.ArmPivot.Get())OldPivot->SetVisibility(false,true);
   UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
   UStaticMesh* Cyl=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
   if(!Cube||!Cyl)return false;
@@ -271,19 +276,19 @@ namespace S47CaseShotLocal
   S.bArmUsesSc02=UpperMesh!=nullptr&&LowerMesh!=nullptr;
   if(!UpperMesh)UpperMesh=Cyl;
   if(!LowerMesh)LowerMesh=Cyl;
-  auto* Pivot=NewObject<USceneComponent>(Web,TEXT("S47CaseShotBreachArmPivot"));
+  auto* Pivot=NewObject<USceneComponent>(Web);
   Pivot->SetMobility(EComponentMobility::Movable);
   Pivot->SetupAttachment(JambRoot);
   Pivot->RegisterComponent();
   S.ArmWeb=Web;S.ArmJamb=JambRoot;S.ArmPivot=Pivot;
-  S.ArmUpper=MakeArmPart(Web,Pivot,TEXT("S47BreachArmUpper"),UpperMesh);
-  S.ArmLower=MakeArmPart(Web,Pivot,TEXT("S47BreachArmLower"),LowerMesh);
-  S.ArmPalm=MakeArmPart(Web,Pivot,TEXT("S47BreachArmPalm"),Cube);
+  S.ArmUpper=MakeArmPart(Web,Pivot,UpperMesh);
+  S.ArmLower=MakeArmPart(Web,Pivot,LowerMesh);
+  S.ArmPalm=MakeArmPart(Web,Pivot,Cube);
   S.ArmFingers.Reset();
-  for(int32 Fi=0;Fi<5;++Fi)S.ArmFingers.Add(MakeArmPart(Web,Pivot,*FString::Printf(TEXT("S47BreachArmFinger_%d"),Fi),Cyl));
-  S.ShadowMat=MakeArmMat(Web,0x0c0e11,0.86f);
+  for(int32 Fi=0;Fi<5;++Fi)S.ArmFingers.Add(MakeArmPart(Web,Pivot,Cyl));
+  S.ShadowMat.Reset(MakeArmMat(Web,0x0c0e11,0.86f));
   UMaterialInterface* Sc02Skin=FPackageName::DoesPackageExist(TEXT("/Game/Signal47/HorrorSC02/Materials/M_SC02_PaleSkin"))?LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Signal47/HorrorSC02/Materials/M_SC02_PaleSkin.M_SC02_PaleSkin")):nullptr;
-  S.PaleMat=MakeArmMat(Web,0xa3aaaf,0.68f);
+  S.PaleMat.Reset(MakeArmMat(Web,0xa3aaaf,0.68f));
   if(Sc02Skin&&S.ArmUpper.IsValid())S.ArmUpper->SetMaterial(0,Sc02Skin);
   return true;
  }
@@ -365,7 +370,11 @@ void S47CaseShot::HideBreachArm()
  using namespace S47CaseShotLocal;
  FState& S=St();
  S.bArmLive=false;
- if(IsEngineExitRequested()||GExitPurge||IsGarbageCollecting())return;
+ if(IsEngineExitRequested()||GExitPurge||IsGarbageCollecting())
+ {
+  S.ShadowMat.Reset();S.PaleMat.Reset();
+  return;
+ }
  const auto Hide=[](UStaticMeshComponent* C){if(C){C->SetVisibility(false);C->SetHiddenInGame(true);}};
  Hide(S.ArmUpper.Get());Hide(S.ArmLower.Get());Hide(S.ArmPalm.Get());
  for(const auto& F:S.ArmFingers)Hide(F.Get());
