@@ -1,17 +1,23 @@
 // SARO V2: Blender 1986 architectural exterior arch, control room shell & hero consoles, corridor ceiling hatch & vending machine.
 #include "S47SaroV2.h"
 
+#include "S47Flashlight.h"
+#include "S47Fx.h"
+#include "S47FxPass.h"
 #include "S47Main.h"
+#include "S47Night.h"
 #include "S47SaroLegacyCleanup.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
 #include "S47Three.h"
+#include "S47Weather.h"
 #include "S47Web.h"
 #include "S47World.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/PackageName.h"
+#include "NiagaraComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroV2, Log, All);
 
@@ -48,18 +54,20 @@ namespace S47SaroV2Local
 		TWeakObjectPtr<AS47Web> Web;
 		FSlot ExtArch, ControlShell, HeroConsoles, CorridorDetail, Vending;
 		TWeakObjectPtr<UMaterialInstanceDynamic> VendingFrontMid;
+		TWeakObjectPtr<UNiagaraComponent> ControlDust, AnnexDust, YardDrift;
 		FLinearColor VendingEmissiveOn = FLinearColor(1.65f, 1.35f, 0.92f, 1.0f);
 		float LastPower = -1.f;
 		bool bLegacyVendingHidden = false;
 		bool bLegacyTileHidden = false;
 		bool bLegacyYardHidden = false;
+		bool bFxBuilt = false;
 		double RetryWait = 0.0;
 
 		void Reset()
 		{
 			auto DestroySlot = [](FSlot& S)
 			{
-				if (UStaticMeshComponent* C = S.Comp.Get()) C->DestroyComponent();
+				if (UStaticMeshComponent* C = S.Comp.Get(); IsValid(C)) C->DestroyComponent();
 				S = FSlot();
 			};
 			DestroySlot(ExtArch);
@@ -67,11 +75,21 @@ namespace S47SaroV2Local
 			DestroySlot(HeroConsoles);
 			DestroySlot(CorridorDetail);
 			DestroySlot(Vending);
+			for (TWeakObjectPtr<UNiagaraComponent>* Fx : { &ControlDust, &AnnexDust, &YardDrift })
+			{
+				if (UNiagaraComponent* C = Fx->Get(); IsValid(C))
+				{
+					C->DeactivateImmediate();
+					C->DestroyComponent();
+				}
+				Fx->Reset();
+			}
 			VendingFrontMid.Reset();
 			LastPower = -1.f;
 			bLegacyVendingHidden = false;
 			bLegacyTileHidden = false;
 			bLegacyYardHidden = false;
+			bFxBuilt = false;
 			RetryWait = 0.0;
 		}
 	};
@@ -224,6 +242,46 @@ namespace S47SaroV2Local
 			break;
 		}
 	}
+
+	void DriveFx(UNiagaraComponent* C, bool bActive)
+	{
+		if (!IsValid(C)) return;
+		if (bActive && !C->IsActive()) C->Activate(true);
+		else if (!bActive && C->IsActive()) C->DeactivateImmediate();
+	}
+
+	void EnsureSaroFx(AS47Web* W, FState& S)
+	{
+		if (S.bFxBuilt || S47Fx::Off() || !W || !W->GetRootComponent()) return;
+		S.bFxBuilt = true;
+		USceneComponent* Root = W->GetRootComponent();
+		auto MakeAt = [&](const TCHAR* Path, const TCHAR* Name, const FVector& ThreePos, const FVector& ExtentUE) -> UNiagaraComponent*
+		{
+			UNiagaraComponent* C = S47Fx::Make(W, Root, Path, Name);
+			if (!C) return nullptr;
+			C->SetWorldLocation(S47Three::ToUE(ThreePos));
+			C->SetVariableVec3(TEXT("User.Extent"), ExtentUE);
+			return C;
+		};
+		if (UNiagaraComponent* C = MakeAt(TEXT("/Game/Signal47/FX/NS_S47_ShopDust.NS_S47_ShopDust"),
+			TEXT("saro:v2:controlDust"), FVector(0.0, 1.5, 0.0), FVector(450.f, 350.f, 110.f)))
+		{
+			C->SetVariableFloat(TEXT("User.Size"), 2.4f);
+			S.ControlDust = C;
+		}
+		if (UNiagaraComponent* C = MakeAt(TEXT("/Game/Signal47/FX/NS_S47_ShopDust.NS_S47_ShopDust"),
+			TEXT("saro:v2:annexDust"), FVector(-2.0, 1.4, 5.7), FVector(320.f, 80.f, 100.f)))
+		{
+			C->SetVariableFloat(TEXT("User.Size"), 2.2f);
+			S.AnnexDust = C;
+		}
+		if (UNiagaraComponent* C = MakeAt(TEXT("/Game/Signal47/FX/NS_S47_DesertDrift.NS_S47_DesertDrift"),
+			TEXT("saro:v2:yardDrift"), FVector(-5.0, 0.5, 13.0), FVector(1100.f, 900.f, 120.f)))
+		{
+			C->SetVariableLinearColor(TEXT("User.Color"), FLinearColor(0.84f, 0.72f, 0.56f, 0.14f));
+			S.YardDrift = C;
+		}
+	}
 }
 
 namespace S47SaroV2
@@ -292,6 +350,39 @@ namespace S47SaroV2
 			{
 				Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), S.VendingEmissiveOn * Power);
 				S.LastPower = Power;
+			}
+		}
+
+		EnsureSaroFx(W, S);
+		if (!S47Fx::Off())
+		{
+			const S47FxPass::ETier Tier = S47FxPass::Tier(Main);
+			const double TierScale = Tier == S47FxPass::ETier::Low ? 0.35 : Tier == S47FxPass::ETier::Medium ? 0.70 : 1.0;
+			const bool bUvLit = Main->Night && Main->Night->Flashlight && Main->Night->Flashlight->IsUvLit();
+			const bool bDustActive = Power > 0.05f || bUvLit;
+			const FLinearColor DustCol = bUvLit ? FLinearColor(0.58f, 0.50f, 1.0f, 0.34f) : FLinearColor(1.0f, 0.96f, 0.86f, 0.22f);
+
+			if (UNiagaraComponent* C = S.ControlDust.Get(); IsValid(C))
+			{
+				const bool bOn = bRoomVis && bDustActive;
+				C->SetVariableFloat(TEXT("User.Rate"), bOn ? float((bUvLit ? 24.0 : 18.0) * TierScale) : 0.f);
+				if (bOn) C->SetVariableLinearColor(TEXT("User.Color"), DustCol);
+				DriveFx(C, bOn);
+			}
+			if (UNiagaraComponent* C = S.AnnexDust.Get(); IsValid(C))
+			{
+				const bool bOn = bAnnexVis && bDustActive;
+				C->SetVariableFloat(TEXT("User.Rate"), bOn ? float((bUvLit ? 16.0 : 12.0) * TierScale) : 0.f);
+				if (bOn) C->SetVariableLinearColor(TEXT("User.Color"), DustCol);
+				DriveFx(C, bOn);
+			}
+			if (UNiagaraComponent* C = S.YardDrift.Get(); IsValid(C))
+			{
+				const S47Weather::FLive& Live = S47Weather::Live();
+				const double Wind = Live.bOn ? FMath::Max(0.25, Live.Wind) : 0.25;
+				C->SetVariableFloat(TEXT("User.Rate"), bExtVis ? float((12.0 + 22.0 * Wind) * TierScale) : 0.f);
+				if (bExtVis) C->SetVariableVec3(TEXT("User.Wind"), FVector(35.0 + 75.0 * Wind, 65.0 + 110.0 * Wind, 5.0));
+				DriveFx(C, bExtVis);
 			}
 		}
 	}

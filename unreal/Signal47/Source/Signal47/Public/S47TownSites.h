@@ -48,6 +48,7 @@ namespace S47TownSites
 		// its base on the box's lowest ground, turned ShellYaw degrees on top of the site's, unscaled, its panel in the box's Colour.
 		// The box's footprint still holds the walker and the truck (the trailers' doors are shut). Without the model, the box.
 		FString Shell; double ShellYaw = 0;
+		FVector ShellScale = FVector::OneVector;
 		// TRAILERS-SPREAD-20261122: the box turned this many degrees about its own middle, clockwise seen from above (the same sign as
 		// the site's Yaw), on top of the site's. Footprint(), the stand-in box, the shell, the sheet and the ground height all follow it.
 		double Yaw = 0;
@@ -122,6 +123,8 @@ namespace S47TownSites
 		TArray<FWords> Words;
 		// N1110: a landmark that is there for good (the Breather), not a temporary box: no "(TEMP)", and not a place for events.
 		bool bLandmark = false;
+		// Permanently named site that remains an event place (e.g. Trailer Park without "(TEMP)" signage).
+		bool bNamedFinal = false;
 		// SCHOOL-V2 stage 2: the site's real model (a static mesh from Tools/freemodels, /Game/Free; Content/Free is not in Git), stood
 		// up when the asset is there. The parts and words without bKeep are hidden while it stands (their footprints still hold the
 		// walker and the truck); without the asset the boxes stay as they were. ModelX/Z: the mesh's pivot (the middle of its base) in

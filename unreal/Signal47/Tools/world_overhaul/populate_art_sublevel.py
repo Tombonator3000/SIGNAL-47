@@ -410,9 +410,16 @@ def main():
         spawn_mesh('02_Caliche', f'Caliche_Flora_{i}', asset, to_ue(fx, 4.55, fz, ROAD_ORIGIN), (0.0, rng.uniform(0, 360), 0.0), (sc, sc, sc), cast_shadow=False, collision_profile='NoCollision')
 
     # ------------------------------------------------------------------
-    # 03_Motel (saro frame origin (0,0,0), motel around (-2.5, 1.27, 650), cam (-6, 636) -> (-36, 682))
+    # 03_Motel (saro frame origin (0,0,0), motel around (-2.5, -2.18, 650), cam (-6, 636) -> (-36, 682))
     # Keep closed 360-deg canyon cliff/mesa meshes pushed far back into NW background so zero shell backs show.
+    # Ground sits around Y = -2.18 m in SARO frame (MOTEL_AT.Y = -2.1786; S47RoadShape road frame (-14.75, 386)).
     # ------------------------------------------------------------------
+    _motel_raw0 = road_shape_raw_y(-14.75, 386.0)
+    def motel_ground_y(sx, sz):
+        rx, rz = sx + 24.0, sz - 300.0
+        d = math.hypot(rx + 14.75, rz - 386.0)
+        return -2.18 + (road_shape_raw_y(rx, rz) - _motel_raw0) * smooth(45.0, 110.0, d)
+
     motel_mesas = [
         (-185.0, -3.5, 765.0, 42.0, (1.45, 1.35, 1.15), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14'),
         (-115.0, -3.5, 835.0, 18.0, (1.55, 1.40, 1.20), '/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14'),
@@ -421,18 +428,33 @@ def main():
     for idx, (mx, my, mz, yaw, sc, asset) in enumerate(motel_mesas):
         spawn_mesh('03_Motel', f'Motel_Mesa_{idx}', asset, to_ue(mx, my, mz), (0.0, yaw, 0.0), sc, cast_shadow=False, collision_profile='NoCollision')
 
+    # Strictly clear of MotelV2 buildings/pool/asphalt (X [-66.5,-29.5], Z [666,723.5]) and SARO_HWY (X [-30.5,-17.5])
     motel_perimeter = [
-        (-56.0, 0.85, 642.0, 1.2), (-62.0, 0.85, 672.0, 1.3), (-58.0, 0.85, 704.0, 1.2), (-16.0, 0.85, 696.0, 1.1),
+        (-68.5, 658.0, 1.15), (-70.0, 682.0, 1.25), (-69.0, 710.0, 1.15), (-56.0, 648.0, 1.10),
+        (-44.0, 658.0, 0.95), (-58.0, 726.0, 1.10), (-46.5, 726.5, 1.00), (-36.0, 725.5, 1.05),
+        (-15.5, 696.0, 1.05), (-14.5, 714.0, 0.95),
     ]
-    for idx, (bx, by, bz, bs) in enumerate(motel_perimeter):
+    for idx, (bx, bz, bs) in enumerate(motel_perimeter):
+        by = motel_ground_y(bx, bz) - 0.16
         spawn_mesh('03_Motel', f'Motel_Boulder_{idx}', ASSETS_BOULDERS[(idx + 2) % len(ASSETS_BOULDERS)], to_ue(bx, by, bz), (0.0, rng.uniform(0, 360), 0.0), (bs, bs, bs * 0.85), cast_shadow=True, collision_profile='BlockAll')
 
-    for i in range(18):
-        fx = -52.0 - rng.uniform(0.0, 16.0) if i < 12 else -18.0 - rng.uniform(0.0, 22.0)
-        fz = 625.0 + (i % 12) * 7.5 if i < 12 else 698.0 + (i - 12) * 4.5
+    for i in range(28):
+        if i < 10:
+            fx = -67.5 - rng.uniform(0.0, 10.0)
+            fz = 648.0 + i * 7.8
+        elif i < 19:
+            fx = -34.0 - (i - 10) * 3.2 - rng.uniform(-0.6, 0.6)
+            fz = 725.5 + rng.uniform(0.0, 6.0)
+        elif i < 24:
+            fx = -56.0 + (i - 19) * 4.5 + rng.uniform(-0.5, 0.5)
+            fz = 656.0 - rng.uniform(0.0, 10.0)
+        else:
+            fx = -15.5 + rng.uniform(0.0, 4.5)
+            fz = 670.0 + (i - 24) * 12.0
+        fy = motel_ground_y(fx, fz) - 0.05
         asset = ASSETS_FLORA[(i + 3) % len(ASSETS_FLORA)]
         sc = rng.uniform(0.85, 1.30)
-        spawn_mesh('03_Motel', f'Motel_Flora_{i}', asset, to_ue(fx, 1.15, fz), (0.0, rng.uniform(0, 360), 0.0), (sc, sc, sc), cast_shadow=False, collision_profile='NoCollision')
+        spawn_mesh('03_Motel', f'Motel_Flora_{i}', asset, to_ue(fx, fy, fz), (0.0, rng.uniform(0, 360), 0.0), (sc, sc, sc), cast_shadow=False, collision_profile='NoCollision')
 
     # ------------------------------------------------------------------
     # 04_AldereteFarm (saro frame origin (0,0,0), farm around (112, 0.0, 505), cam (82, 476) -> (120, 514))

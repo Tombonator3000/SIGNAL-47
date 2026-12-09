@@ -140,6 +140,11 @@ namespace
  // salt lick (ArtSource/Lived/farmyard yard_props.salt_lick: the block on an old tyre, a mineral tub a metre off; its foot on the ground
  // at its origin, true size at a scale of 1, its own materials; cooked with the farm, S47FarmDressing's lick_tank and lick_pen).
  const TCHAR* const SaltLick=TEXT("/Game/Lived/Farmyard/SM_Yard_SaltLick.SM_Yard_SaltLick");
+ const TCHAR* const FeedBunk=TEXT("/Game/Lived/Farmyard/SM_Yard_FeedBunk.SM_Yard_FeedBunk");
+ const TCHAR* const FencePost=TEXT("/Game/Lived/Farmyard/SM_Yard_FencePost.SM_Yard_FencePost");
+ const TCHAR* const CrushedCan=TEXT("/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CrushedCan.SM_Fab1123_CrushedCan");
+ const TCHAR* const ChairMesh=TEXT("/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_Chair.SM_Fab1123_Chair");
+ const TCHAR* const RingBoulder=TEXT("/Game/Licensed/RouteNature/Meshes/SM_RN_Boulder_A.SM_RN_Boulder_A");
  bool Have(const TCHAR* Path){return FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(Path)));}
  TArray<FPart> PartsOf(const FString& Kind)
  {
@@ -165,8 +170,15 @@ namespace
   if(Kind==TEXT("stake"))return {{Cube,{0,.65,0},{.05,1.3,.05},Wood,0,2},{Cube,{.13,1.15,0},{.26,.13,.012},Flag,0,0},{Cube,{.6,.04,.3},{.04,.08,.04},Wood,0,0}};
   if(Kind==TEXT("shack"))return {{Cube,{0,1.2,0},{4.5,2.4,3.2},Wood,0,0},{Cube,{0,2.6,0},{5,.12,3.8},Rust,0,8},{Cube,{2.26,1,.2},{.05,2,.9},Dark,0,0},{Cube,{-2.265,1.3,0},{.03,1,1.2},Dark,0,0}}; // LAND-PLACES-FIXES-20261114: the window on the west wall (toward the highway and SARO), where shack_lamp lights it
   // (the salt: the yard's model where the build has it, else a block of trace-mineral salt, rust-brown, not the white box it was)
-  if(Kind==TEXT("trough"))return {{Cube,{0,.32,0},{3.2,.64,.9},Rust,0,0},{Cube,{0,.62,0},{3,.03,.7},Dark,0,0},
-   Have(SaltLick)?FPart{SaltLick,{2.6,0,.8},{1,1,1},0,12,0}:FPart{Cube,{2.6,.2,.8},{.4,.4,.4},0x8a5e46,12,0},{Cube,{-3,.6,-1},{.1,1.2,.1},Wood,0,5}};
+  if(Kind==TEXT("trough"))
+  {
+   TArray<FPart> P;
+   if(Have(FeedBunk))P.Add({FeedBunk,{0,0,0},{1,1,1},0,0,0});
+   else P.Append({{Cube,{0,.32,0},{3.2,.64,.9},Rust,0,0},{Cube,{0,.62,0},{3,.03,.7},Dark,0,0}});
+   P.Add(Have(SaltLick)?FPart{SaltLick,{2.6,0,.8},{1,1,1},0,12,0}:FPart{Cube,{2.6,.2,.8},{.4,.4,.4},0x8a5e46,12,0});
+   P.Add(Have(FencePost)?FPart{FencePost,{-3,0,-1},{.9,.9,.9},0,0,5}:FPart{Cube,{-3,.6,-1},{.1,1.2,.1},Wood,0,5});
+   return P;
+  }
   if(Kind==TEXT("cairn"))return {{Ball,{0,.3,0},{1.5,.7,1.3},Stone,0,0},{Ball,{.2,.8,.1},{1,.55,.9},Stone,40,0},{Ball,{0,1.2,0},{.6,.4,.6},Stone,10,0},{Cube,{.05,1.65,0},{.05,.7,.05},Wood,0,6}};
   // PT-SAUCER-ROCK-20261109 (Tom: at Saucer Rock and nothing there). A pillar of pale rock with a wide flat cap balanced on it, a
   // cup and saucer, seen from the track by day and as a shape against the sky at night; a ring of stones round its foot with the
@@ -181,9 +193,12 @@ namespace
    P.Append({{Cyl,{0,.0,0},{8.2,.03,8.2},Sand,0,0},
     {RockC,{-5.6,-.2,2.8},{.55,.5,.55},0,70,0},{RockD,{4.6,0,-3.4},{1,1,1},0,140,0},{RockE,{-2.8,0,-4.9},{1,1,1},0,15,0},
     {Cube,{6.8,.7,-1.2},{.08,1.4,.08},Wood,0,3},{Cube,{6.8,1.25,-1.17},{.7,.28,.03},Pale,0,3},
-    {Cyl,{6,.01,3.8},{1,.02,1},Ash,0,0},{Cyl,{6.3,.06,4.6},{.066,.12,.066},Can,0,0},{Cyl,{5.2,.035,3.1},{.066,.12,.066},Can,0,90}});
+    {Cyl,{6,.01,3.8},{1,.02,1},Ash,0,0},
+    Have(CrushedCan)?FPart{CrushedCan,{6.3,0,4.6},{1,1,1},0,25,0}:FPart{Cyl,{6.3,.06,4.6},{.066,.12,.066},Can,0,0},
+    Have(CrushedCan)?FPart{CrushedCan,{5.2,0,3.1},{1,1,1},0,140,0}:FPart{Cyl,{5.2,.035,3.1},{.066,.12,.066},Can,0,90}});
    // the ring round its foot: twelve stones, set by hand
-   for(int32 I=0;I<12;++I){const double A=I*UE_DOUBLE_PI/6;P.Add({Ball,{4.2*FMath::Cos(A),.1,4.2*FMath::Sin(A)},{.38,.24,.32},Stone,float(I*37%180),0});}
+   const bool bRingRock=Have(RingBoulder);
+   for(int32 I=0;I<12;++I){const double A=I*UE_DOUBLE_PI/6;P.Add(bRingRock?FPart{RingBoulder,{4.2*FMath::Cos(A),0,4.2*FMath::Sin(A)},{.40,.46,.36},0,float(I*37%180),0}:FPart{Ball,{4.2*FMath::Cos(A),.1,4.2*FMath::Sin(A)},{.38,.24,.32},Stone,float(I*37%180),0});}
    return P;
   }
   // The Sierra Motor Court's office, as far as a player needs it: the night bell on its front wall beside the door.
@@ -203,6 +218,7 @@ namespace
   // the hall door's swing; a coffee can beside it; a strip of pencilled times on the window ledge (the sill at .9, plan 8.0 by .35).
   if(Kind==TEXT("chair at the window"))
   {
+   if(Have(ChairMesh))return {{ChairMesh,{0,0,0},{1,1,1},0,0,0},{Cyl,{.4,.09,-.1},{.16,.18,.16},Rust,0,0},{Cube,{.3,.905,.65},{.3,.01,.06},Dark,0,0}};
    TArray<FPart> P={{Cube,{0,.45,0},{.42,.04,.42},Wood,0,0},{Cube,{0,.72,-.2},{.42,.5,.04},Wood,0,0},{Cyl,{.4,.09,-.1},{.16,.18,.16},Rust,0,0},{Cube,{.3,.905,.65},{.3,.01,.06},Dark,0,0}};
    for(int32 I=0;I<4;++I)P.Add({Cube,{(I&1)?.18:-.18,.22,(I&2)?.18:-.18},{.035,.44,.035},Wood,0,0});
    return P;

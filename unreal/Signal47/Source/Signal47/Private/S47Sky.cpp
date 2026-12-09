@@ -1388,12 +1388,13 @@ void FS47Sky::Draw(const FVector& Eye, double Yaw)
 	Common(StarsMid.Get());
 	if (UMaterialInstanceDynamic* D = StarsMid.Get())
 	{
-		// Desert pinpoint stars worldwide (Etappe 1 polish): crisp stars across SARO, highway, and Caliche.
+		// Desert pinpoint stars worldwide (Etappe 4): uniform soft radial falloff & ACES attenuation across SARO, highway, and Caliche.
 		const double CalicheStarW = W ? S47CalicheVisualWeight(W->HighwayMapEye(Eye)) : 0.;
 		const double BaseDawn = FMath::Max(FMath::Max3(StarDimming(), FMath::Clamp(FinaleStarDim, 0., 1.), MoonStarDim), FMath::Clamp(MenuStarDim, 0., .6));
-		const double DawnOut = FMath::Max(BaseDawn, FMath::Lerp(0.46, 0.58, CalicheStarW));
+		const double DawnOut = FMath::Max(BaseDawn, FMath::Lerp(0.50, 0.58, CalicheStarW));
 		const double BasePR = FMath::Clamp(FinaleStarScale, .2, 1.);
-		const double PROut = FMath::Min(BasePR, FMath::Lerp(0.38, 0.34, CalicheStarW));
+		const double PROut = FMath::Min(BasePR, 0.34);
+		D->SetScalarParameterValue(TEXT("ConceptBlend"), 1.0f);
 		D->SetScalarParameterValue(TEXT("Dawn"), float(DawnOut));
 		D->SetScalarParameterValue(TEXT("PR"), float(PROut));
 	}

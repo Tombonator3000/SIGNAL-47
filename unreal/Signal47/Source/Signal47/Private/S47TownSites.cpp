@@ -609,9 +609,9 @@ namespace S47TownSitesLocal
 			// A highway trailer court of the sixties: a gravel lane in from the highway, four single-wides each side of it end on to
 			// the lane (14 by 60 to 70 feet, a little over 3 m to the roof on their skirting), two cars, and the court's own water
 			// tower at the far end. The lane itself is open ground (the place for lights over it, and marks).
-			S.Sign = TEXT("TRAILER PARK (TEMP)"); S.Title = TEXT("the trailer park by the highway"); S.MapName = TEXT("Trailer Park (temp)");
+			S.Sign = TEXT("TRAILER PARK"); S.Title = TEXT("the trailer park by the highway"); S.MapName = TEXT("Trailer Park");
 			S.Traits = ES47PlaceTrait::Open | ES47PlaceTrait::People | ES47PlaceTrait::Road | ES47PlaceTrait::Lot;
-			S.Radius = 40; S.Up = 22; S.NameSide = -1;
+			S.Radius = 40; S.Up = 22; S.NameSide = -1; S.bNamedFinal = true;
 			S.PlaceX = 12; S.PlaceZ = 0; S.EntryX = 58; S.EntryZ = 0;
 			// TRIPO-1115 (Docs/Design/World/TrailerPark/TRIPO_TRAILERHUS.md): Tom's single-wide shell of each lot's length on each box,
 			// when this build has it (Tools/tripo20261115); its lane end toward the lane (the north row's south end, the south row's
@@ -679,7 +679,16 @@ namespace S47TownSitesLocal
 					S.Parts.Add(Bulb);
 				}
 			}
-			for (const FTrailerCar& Car : Court.Cars) { FPart P = Box(Car.X, Car.Z, 1.8, 4.6, 1.45, &Car == Court.Cars ? CarA : CarB); P.Yaw = Car.Yaw; S.Parts.Add(P); }
+			for (const FTrailerCar& Car : Court.Cars)
+			{
+				FPart P = Box(Car.X, Car.Z, 1.8, 4.6, 1.45, &Car == Court.Cars ? CarA : CarB);
+				P.Yaw = Car.Yaw;
+				P.Shell = &Car == Court.Cars
+					? TEXT("/Game/Free/ServiceFleet/SM_SaroPark_Sedan.SM_SaroPark_Sedan")
+					: TEXT("/Game/Free/ServiceFleet/SM_SaroPark_Pickup.SM_SaroPark_Pickup");
+				P.bFoot = true;
+				S.Parts.Add(P);
+			}
 			// TRAILERS-LIVED-20261122: the court lived in (only on the spread court; s47.town.TrailerLived 0 leaves it as it was)
 			if (TrailerLivedOn() && !Court.Lots.IsEmpty() && Court.Lots[0].Colour != 0) DressTrailerCourt(S, Court);
 			// The water tower: four legs, a tank on them, a ladder's worth of height. Only the legs' square stops anyone.
@@ -694,10 +703,10 @@ namespace S47TownSitesLocal
 			S.Parts.Add(Box(58, -1.3, .14, .14, 2.8, GreyDark, false));
 			S.Parts.Add(Box(58, 1.3, .14, .14, 2.8, GreyDark, false));
 			{ FPart B = Box(58, 0, .1, 3.2, 1.1, Board, false); B.Lift = 1.6; S.Parts.Add(B); }
-			S.Words.Add({ TEXT("TRAILER PARK\n(TEMP)"), 58.07, 0, 2.15, 90, .4 });
-			S.Words.Add({ TEXT("TRAILER PARK\n(TEMP)"), 57.93, 0, 2.15, 270, .4 });
+			S.Words.Add({ TEXT("TRAILER PARK"), 58.07, 0, 2.15, 90, .4 });
+			S.Words.Add({ TEXT("TRAILER PARK"), 57.93, 0, 2.15, 270, .4 });
 			// And big on the tank, toward the highway, where a driver sees it first.
-			S.Words.Add({ TEXT("TRAILER PARK\n(TEMP)"), Tx + 3.25, Tz, 16.5, 90, .75 });
+			S.Words.Add({ TEXT("TRAILER PARK"), Tx + 3.25, Tz, 16.5, 90, .75 });
 		}
 		else if (S.Id == TEXT("school"))
 		{
@@ -799,11 +808,15 @@ namespace S47TownSitesLocal
 			{
 				FPart P = Box(X, Z, W, D, H, Colour, bSolid); P.Lift = Lift; P.bRound = bRound; if (Use) P.Use = Use; S.Parts.Add(P);
 			};
-			// The outcrop: three blocks of rock in a ragged line, and a cap.
+			// The outcrop: scanned closed desert cluster rocks keeping the cave portal (x=-0.47, z=0.3) open while replacing block cubes.
 			Add(-4.5, .3, 8, 10, 3.6, Rock, true, 0, Gate);
+			{ FPart& R0 = S.Parts.Last(); R0.Shell = TEXT("/Game/Licensed/Fab20261116/Meshes/SM_Fab1116_ClusterRock.SM_Fab1116_ClusterRock"); R0.bFoot = true; R0.ShellScale = FVector(2.5, 3.5, 4.5); }
 			Add(-3.2, -6.2, 6, 3.6, 2.5, RockDark, true, 0, Gate);
+			{ FPart& R1 = S.Parts.Last(); R1.Shell = TEXT("/Game/Licensed/Fab20261116/Meshes/SM_Fab1116_ClusterRock.SM_Fab1116_ClusterRock"); R1.bFoot = true; R1.ShellYaw = 35; R1.ShellScale = FVector(1.5, 1.35, 3.2); }
 			Add(-3.8, 6.8, 5.4, 3.4, 2.1, RockLight, true, 0, Gate);
-			Add(-5.5, -.6, 5, 6.5, 1.5, RockDark, false, 3.3, nullptr);
+			{ FPart& R2 = S.Parts.Last(); R2.Shell = TEXT("/Game/Licensed/Fab20261116/Meshes/SM_Fab1116_ClusterRock.SM_Fab1116_ClusterRock"); R2.bFoot = true; R2.ShellYaw = -28; R2.ShellScale = FVector(1.6, 1.3, 2.7); }
+			Add(-5.2, -.4, 5, 6.5, 1.5, RockDark, false, 2.5, nullptr);
+			{ FPart& R3 = S.Parts.Last(); R3.Shell = TEXT("/Game/Licensed/Fab20261116/Meshes/SM_Fab1116_ClusterRock.SM_Fab1116_ClusterRock"); R3.bFoot = true; R3.ShellYaw = 15; R3.ShellScale = FVector(1.6, 2.1, 2.1); }
 			// The mouth in its concrete surround, and the landing in front of it with its rail.
 			Add(-.47, .3, .1, 2.0, 1.85, Dark, false, 0, Gate);
 			Add(-.38, .3, .26, 2.6, .28, Concrete, false, 1.85, nullptr);
@@ -1522,10 +1535,11 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 		// (N1110: a landmark is there for good, and says so nowhere.)
 		// The cemetery V2 hangs its name on the arch itself (S47CemeteryV2, its own text), not in S.Words.
 		const bool bOwnSign = S.Id == TEXT("cemetery") && S47CemeteryV2::On();
-		bNamed &= S.bLandmark ? !S.Sign.Contains(TEXT("TEMP")) && !S.MapName.Contains(TEXT("temp")) && (bOwnSign || !S.Words.IsEmpty()) : S.Sign.EndsWith(TEXT("(TEMP)")) && S.MapName.EndsWith(TEXT("(temp)")) && !S.Words.IsEmpty();
+		const bool bFinalName = S.bLandmark || S.bNamedFinal;
+		bNamed &= bFinalName ? !S.Sign.Contains(TEXT("TEMP")) && !S.MapName.Contains(TEXT("temp")) && (bOwnSign || !S.Words.IsEmpty()) : S.Sign.EndsWith(TEXT("(TEMP)")) && S.MapName.EndsWith(TEXT("(temp)")) && !S.Words.IsEmpty();
 		bTitled &= !S.Title.IsEmpty() && FChar::IsLower(S.Title[0]) && S.Title.StartsWith(TEXT("the "));
 		// (GRANGE-SITE-20261123: a model's own words, kept beside it, are its painted sign and its marquee: no TEMP on them; the box's board is still TEMP)
-		for (const FWords& W : S.Words) bWords &= S.bLandmark || (W.bKeep && !S.Model.IsEmpty()) ? !W.Text.Contains(TEXT("TEMP")) : W.Text.Contains(TEXT("(TEMP)"));
+		for (const FWords& W : S.Words) bWords &= bFinalName || (W.bKeep && !S.Model.IsEmpty()) ? !W.Text.Contains(TEXT("TEMP")) : W.Text.Contains(TEXT("(TEMP)"));
 		for (const FPart& P : S.Parts)
 		{
 			if (!P.bSolid) continue;
@@ -2251,12 +2265,12 @@ void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 					{
 						const FBox Bd = SMC->GetStaticMesh()->GetBoundingBox();
 						FBox Tipped(ForceInit);
-						for (int32 K = 0; K < 8; ++K) Tipped += ShellRot.RotateVector(FVector(K & 1 ? Bd.Max.X : Bd.Min.X, K & 2 ? Bd.Max.Y : Bd.Min.Y, K & 4 ? Bd.Max.Z : Bd.Min.Z));
+						for (int32 K = 0; K < 8; ++K) Tipped += ShellRot.RotateVector(FVector(K & 1 ? Bd.Max.X : Bd.Min.X, K & 2 ? Bd.Max.Y : Bd.Min.Y, K & 4 ? Bd.Max.Z : Bd.Min.Z) * P.ShellScale);
 						Foot = FVector(Tipped.GetCenter().X, Tipped.GetCenter().Y, Tipped.Min.Z);
 					}
 				const double ShellBase = (P.LiftFrom >= 0 ? Bottom[P.LiftFrom] : Bottom[B.Part]) + (P.Lift > 0 ? P.Lift : 0.);
 				C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, ShellBase, Road.Z + At.Y)) - Foot, ShellRot);
-				C->SetWorldScale3D(FVector(1));
+				C->SetWorldScale3D(P.ShellScale);
 				continue;
 			}
 			const double LiftBase = P.LiftFrom >= 0 ? Bottom[P.LiftFrom] : Top[B.Part];   // a roof item shares the shell's reference, so it follows the roof on a slope

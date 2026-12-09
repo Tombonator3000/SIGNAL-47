@@ -485,17 +485,19 @@ namespace
  void Build(AS47Web* W)
  {
   if(Built==W)return;Built=W;Parts.Reset();auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));if(!Cube)return;
+  auto* PostMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Lived/Farmyard/SM_Yard_FencePost.SM_Yard_FencePost"));
+  auto* BunkMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Lived/Farmyard/SM_Yard_FeedBunk.SM_Yard_FeedBunk"));
   auto* Wood=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/TownBuildings/Materials/M_Town_DarkWood.M_Town_DarkWood"));auto* Metal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/TownBuildings/Materials/M_Town_Metal.M_Town_Metal"));
-  auto Box=[&](const FString& Name,FVector Road,FVector Size,UMaterialInterface* Material)
+  auto Box=[&](const FString& Name,FVector Road,FVector Size,UMaterialInterface* Material,UStaticMesh* MeshAsset=nullptr)
   {
-   auto* C=NewObject<UStaticMeshComponent>(W);C->SetupAttachment(W->GetRootComponent());C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Cube);if(Material)C->SetMaterial(0,Material);
+   auto* C=NewObject<UStaticMeshComponent>(W);C->SetupAttachment(W->GetRootComponent());C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(MeshAsset?MeshAsset:Cube);if(Material)C->SetMaterial(0,Material);
    C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCastShadow(true);C->RegisterComponent();W->AdoptNode(C,INDEX_NONE,Name);Parts.Add({C,Road,Size});
   };
   // The road is the terrain's own ranch road. Flat gravel plates here stood in steps and overlapped it (Tom, 6 November).
   auto Fence=[&](double X0,double Z0,double X1,double Z1,int32 Id)
   {
    const double L=FVector2D(X1-X0,Z1-Z0).Size();const int32 Count=FMath::CeilToInt(L/4.);
-   for(int32 I=0;I<=Count;++I){const double K=double(I)/Count,X=FMath::Lerp(X0,X1,K),Z=FMath::Lerp(Z0,Z1,K);Box(FString::Printf(TEXT("farm:fence:%d:post%d"),Id,I),FVector(X,S47FarmWorld::FloorRoad(X,Z)+.57,Z),FVector(.12,1.25,.12),Wood);}
+   for(int32 I=0;I<=Count;++I){const double K=double(I)/Count,X=FMath::Lerp(X0,X1,K),Z=FMath::Lerp(Z0,Z1,K),GY=S47FarmWorld::FloorRoad(X,Z);Box(FString::Printf(TEXT("farm:fence:%d:post%d"),Id,I),PostMesh?FVector(X,GY,Z):FVector(X,GY+.57,Z),PostMesh?FVector(.95,.90,.95):FVector(.12,1.25,.12),PostMesh?nullptr:Wood,PostMesh);}
    for(double H:{.45,.95}){const double X=(X0+X1)*.5,Z=(Z0+Z1)*.5;Box(FString::Printf(TEXT("farm:fence:%d:rail%.0f"),Id,H*100),FVector(X,S47FarmWorld::FloorRoad(X,Z)+H,Z),X0==X1?FVector(.05,.06,L):FVector(L,.06,.05),Metal);}
   };
   Fence(30,215,30,265,0);Fence(80,215,80,265,1);Fence(30,265,80,265,2);Fence(30,215,66,215,3);Fence(75,215,80,215,4);
@@ -515,9 +517,14 @@ namespace
    switch(Piece.Mat){case S47FarmHouse::EMat::Wall:Mat=Stucco;break;case S47FarmHouse::EMat::Paint:Mat=Paint;break;case S47FarmHouse::EMat::Roof:Mat=Top;break;default:break;}
    Box(Piece.Name,Piece.Centre,Piece.Size,Mat);
   }
-  const double Y=S47FarmWorld::FloorRoad(76,251);Box(TEXT("farm:trough:bottom"),{76,Y+.15,251},{2,.16,.9},Metal);
-  for(double DX:{-1.,1.})Box(TEXT("farm:trough:end"),{76+DX,Y+.40,251},{.10,.6,.9},Metal);
-  for(double DZ:{-.45,.45})Box(TEXT("farm:trough:side"),{76,Y+.40,251+DZ},{2,.6,.08},Metal);
+  const double Y=S47FarmWorld::FloorRoad(76,251);
+  if(BunkMesh)Box(TEXT("farm:trough:bottom"),{76,Y,251},{.75,.92,1.0},nullptr,BunkMesh);
+  else
+  {
+   Box(TEXT("farm:trough:bottom"),{76,Y+.15,251},{2,.16,.9},Metal);
+   for(double DX:{-1.,1.})Box(TEXT("farm:trough:end"),{76+DX,Y+.40,251},{.10,.6,.9},Metal);
+   for(double DZ:{-.45,.45})Box(TEXT("farm:trough:side"),{76,Y+.40,251+DZ},{2,.6,.08},Metal);
+  }
  }
 }
 namespace S47FarmWorld
