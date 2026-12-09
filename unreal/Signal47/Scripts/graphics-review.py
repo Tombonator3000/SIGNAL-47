@@ -258,6 +258,10 @@ def quarantine_leaf(args, out):
     print('PRESERVED rejected/incomplete leaf:', destination, flush=True)
 
 
+def use_offscreen(args):
+    return bool(getattr(args, 'offscreen', False) or not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')))
+
+
 def one_run(args, out, views, build_id):
     if out.exists() and any(out.iterdir()):
         if not getattr(args, 'resume', False):
@@ -281,7 +285,8 @@ def one_run(args, out, views, build_id):
     if args.mode == 'tour' and duration < args.warmup + args.hold * len(views) + 3:
         raise RuntimeError('--seconds is too short for the requested camera batch')
     command = [build_id['path'], 'Signal47', '-UserDir=' + str(out / 'profile'), '-unattended',
-               '-NoCrashDialog', '-RenderOffscreen', '-windowed', '-ForceRes', '-ResX=' + str(args.width),
+               '-NoCrashDialog'] + (['-RenderOffscreen'] if use_offscreen(args) else []) + [
+               '-windowed', '-ForceRes', '-ResX=' + str(args.width),
                '-ResY=' + str(args.height), '-S47SmokeTest', '-S47Freeform', '-S47Relaunched',
                '-S47Quality=' + args.quality, '-S47Picture=' + picture, '-S47Seconds=' + str(duration),
                '-S47Face=room', '-ExecCmds=r.VSync 0,t.MaxFPS 0', '-S47Shot=' + str(out / 'final.png')]
@@ -446,6 +451,7 @@ def main():
     ap.add_argument('--width', type=int, default=2560)
     ap.add_argument('--height', type=int, default=1440)
     ap.add_argument('--cold', action='store_true')
+    ap.add_argument('--offscreen', action='store_true', help='force -RenderOffscreen even when a display is present')
     ap.add_argument('--resume', action='store_true', help='reuse only hash-verified matching PASS leaves; preserve/retry rejected leaves')
     ap.add_argument('--quarantine-root', type=Path, help='external archive for rejected leaves (used by PSO recording)')
     ap.add_argument('--driver-cache', type=Path, help='explicit same-build shared NVIDIA cache for split tours; forbidden with --cold')

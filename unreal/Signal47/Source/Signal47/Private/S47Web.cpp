@@ -80,13 +80,13 @@
 DEFINE_LOG_CATEGORY_STATIC(LogS47Web, Log, All);
 
 // LAG-STARTUP-20261126
-static TAutoConsoleVariable<int32> CVarSharedManifest(TEXT("s47.startup.SharedManifest"), 0,
-	TEXT("LAG-STARTUP-20261126: 0 as before (the KELVORA sets and the SARO door detail each read and parse Content/WebData/manifest.json, 9.5 MB, again); "
-		"1 they use the copy AS47Web::Load parsed (the same file, read only), let go at the end of the first frame. Read at the map's start."));
+static TAutoConsoleVariable<int32> CVarSharedManifest(TEXT("s47.startup.SharedManifest"), 1,
+	TEXT("LAG-STARTUP-20261126: 0 reads/parses Content/WebData/manifest.json again per consumer; "
+		"1 (default) the KELVORA sets and the SARO door detail reuse the copy AS47Web::Load parsed (read only), let go at the end of the first frame. Read at the map's start."));
 bool S47Web::SharedManifestOn() { return CVarSharedManifest.GetValueOnGameThread() != 0; }
-static TAutoConsoleVariable<int32> CVarEarlyManifest(TEXT("s47.startup.EarlyManifest"), 0,
-	TEXT("LAG-STARTUP-20261126: 0 as before (AS47Web::Load reads and parses Content/WebData/manifest.json on the game thread in the map's BeginPlay); "
-		"1 the same read and parse begin on a worker thread when the map load begins (PreLoadMap) and Load takes the result (waits for it if not done; "
+static TAutoConsoleVariable<int32> CVarEarlyManifest(TEXT("s47.startup.EarlyManifest"), 1,
+	TEXT("LAG-STARTUP-20261126: 0 reads and parses Content/WebData/manifest.json on the game thread in the map's BeginPlay; "
+		"1 (default) the same read and parse begin on a worker thread when the map load begins (PreLoadMap) and Load takes the result (waits for it if not done; "
 		"on any failure it reads as before). The same file, the same parser. Not in the editor."));
 namespace
 {
@@ -104,6 +104,12 @@ void S47Web::StartEarlyManifest()
 		if (!FFileHelper::LoadFileToString(Text, *Path) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), J)) J.Reset();
 		return J;
 	});
+}
+void S47Web::EndEarlyManifest()
+{
+	if (GEarlyManifest.IsValid()) GEarlyManifest.Wait();
+	GEarlyManifest.Reset();
+	bEarlyManifest = false;
 }
 
 using namespace S47Three;

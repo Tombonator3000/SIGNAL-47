@@ -202,7 +202,8 @@ namespace
 #if !WITH_EDITOR
   RT=IsRayTracingAllowed();
 #endif
-  if (RT) Data->InitializeRayTracingRepresentationFromRenderingLODs();
+  if (RT && !Plan.Indices.IsEmpty()) Data->InitializeRayTracingRepresentationFromRenderingLODs();
+  Cut->bSupportRayTracing=RT && !Plan.Indices.IsEmpty() && Data->RayTracingProxy!=nullptr;
   Cut->SetRenderData(MoveTemp(Data)); Cut->SetExtendedBounds(Plan.Source->GetBounds()); return Cut;
  }
 }

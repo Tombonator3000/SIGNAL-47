@@ -95,10 +95,19 @@ namespace
  // The walker flooding over the plan from some starts: every (cell, surface) it reaches.
  struct FFlood
  {
+  struct FCellSurf { int32 Surf = 0; double Z = 0; bool bStaticBlocked = false; };
+  struct FSeen
+  {
+   TBitArray<> Bits;
+   TArray<uint8> SurfHit;
+   bool bAny = false;
+   bool IsEmpty() const { return !bAny; }
+  };
   const FPlan& P;
   TArray<FSurf> Surfs;
   double X0 = 0, Y0 = 0; int32 NX = 0, NY = 0;
-  TArray<TArray<int32, TInlineAllocator<4>>> Cells;
+  TArray<int32> CellStart;
+  TArray<FCellSurf> CellSurfs;
   explicit FFlood(const FPlan& InP) : P(InP)
   {
    for (const FRoom& R : P.Rooms) Surfs.Add({ TEXT("room:") + R.Id, R.R, false, true, R.Floor, R.Floor });
@@ -111,69 +120,109 @@ namespace
    for (const FSurf& S : Surfs) { X0 = FMath::Min(X0, S.R.X0); Y0 = FMath::Min(Y0, S.R.Y0); X1 = FMath::Max(X1, S.R.X1); Y1 = FMath::Max(Y1, S.R.Y1); }
    X0 -= .5; Y0 -= .5;
    NX = FMath::Clamp(int32((X1 + .5 - X0) / Cell) + 1, 1, 2000); NY = FMath::Clamp(int32((Y1 + .5 - Y0) / Cell) + 1, 1, 2000);
-   Cells.SetNum(NX * NY);
+   TArray<TArray<int32, TInlineAllocator<4>>> Grid;
+   Grid.SetNum(NX * NY);
    for (int32 S = 0; S < Surfs.Num(); ++S)
    {
     const FBox4& R = Surfs[S].R;
     for (int32 I = FMath::Max(0, int32((R.X0 - X0) / Cell)); I < FMath::Min(NX, int32((R.X1 - X0) / Cell) + 2); ++I)
      for (int32 J = FMath::Max(0, int32((R.Y0 - Y0) / Cell)); J < FMath::Min(NY, int32((R.Y1 - Y0) / Cell) + 2); ++J)
-      if (R.In(X0 + I * Cell, Y0 + J * Cell, 1e-6)) Cells[J * NX + I].Add(S);
+      if (R.In(X0 + I * Cell, Y0 + J * Cell, 1e-6)) Grid[J * NX + I].Add(S);
    }
+   // Precompute static blockers (walls, non-seat furniture, locked doors) once so Run only tests Shut doors.
+   TArray<FSolid> BaseSolids;
+   for (const FWall& W : P.Walls) BaseSolids.Add({ W.R.Grown(WalkR), W.Z0, W.Z1 });
+   for (const FFurniture& F : P.Furniture) if (!F.bSeat) BaseSolids.Add({ F.R.Grown(WalkR), F.Floor - .4, F.Floor + .9 });
+   for (const FDoor& Dr : P.Doors) if (Dr.Locked()) BaseSolids.Add({ Dr.Blocker().Grown(WalkR), Dr.Floor - .4, Dr.Floor + .9 });
+   CellStart.SetNum(NX * NY + 1);
+   int32 Total = 0;
+   for (const auto& Bucket : Grid) Total += Bucket.Num();
+   CellSurfs.Reserve(Total);
+   for (int32 J = 0; J < NY; ++J)
+   {
+    const double Py = PY(J);
+    for (int32 I = 0; I < NX; ++I)
+    {
+     const int32 CellIdx = J * NX + I;
+     CellStart[CellIdx] = CellSurfs.Num();
+     const double Px = PX(I);
+     for (const int32 S : Grid[CellIdx])
+     {
+      const double Z = Surfs[S].Z(Px, Py);
+      CellSurfs.Add({ S, Z, Held(BaseSolids, Px, Py, Z) });
+     }
+    }
+   }
+   CellStart[NX * NY] = CellSurfs.Num();
   }
   double PX(int32 I) const { return X0 + I * Cell; }
   double PY(int32 J) const { return Y0 + J * Cell; }
-  // Node: (cell, surface) as one number.
-  int64 Key(int32 I, int32 J, int32 S) const { return (int64(J) * NX + I) * 4096 + S; }
-  TSet<int64> Run(const TArray<FVector>& Starts, const TSet<FString>& Shut) const
+  FSeen Run(const TArray<FVector>& Starts, const TSet<FString>& Shut) const
   {
-   TSet<int64> Seen;
+   FSeen Seen;
    if (Surfs.IsEmpty()) return Seen;
-   const TArray<FSolid> Sol = Solids(P, Shut, WalkR);
-   struct FNode { int32 I, J, S; };
+   Seen.Bits.Init(false, CellSurfs.Num());
+   Seen.SurfHit.Init(0, Surfs.Num());
+   TArray<FSolid> ShutSolids;
+   for (const FDoor& Dr : P.Doors) if (!Dr.Locked() && Shut.Contains(Dr.Id)) ShutSolids.Add({ Dr.Blocker().Grown(WalkR), Dr.Floor - .4, Dr.Floor + .9 });
+   struct FNode { int32 I, J; double H; };
    TArray<FNode> Queue;
+   Queue.Reserve(FMath::Min(CellSurfs.Num(), 4096));
    for (const FVector& St : Starts)
    {
     const int32 I = FMath::RoundToInt32((St.X - X0) / Cell), J = FMath::RoundToInt32((St.Y - Y0) / Cell);
     if (I < 0 || J < 0 || I >= NX || J >= NY) continue;
-    for (const int32 S : Cells[J * NX + I])
-     if (FMath::Abs(Surfs[S].Z(PX(I), PY(J)) - St.Z) <= Rise && !Held(Sol, PX(I), PY(J), Surfs[S].Z(PX(I), PY(J))) && !Seen.Contains(Key(I, J, S)))
-     { Seen.Add(Key(I, J, S)); Queue.Add({ I, J, S }); }
+    const int32 CellIdx = J * NX + I;
+    const double Px = PX(I), Py = PY(J);
+    for (int32 Idx = CellStart[CellIdx]; Idx < CellStart[CellIdx + 1]; ++Idx)
+    {
+     const FCellSurf& Cs = CellSurfs[Idx];
+     if (Seen.Bits[Idx] || Cs.bStaticBlocked) continue;
+     if (FMath::Abs(Cs.Z - St.Z) <= Rise && !Held(ShutSolids, Px, Py, Cs.Z))
+     {
+      Seen.Bits[Idx] = true; Seen.SurfHit[Cs.Surf] = 1; Seen.bAny = true;
+      Queue.Add({ I, J, Cs.Z });
+     }
+    }
    }
    static const int32 Step[5][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 0, 0 } };
    for (int32 Head = 0; Head < Queue.Num(); ++Head)
    {
     const FNode N = Queue[Head];
-    const double H = Surfs[N.S].Z(PX(N.I), PY(N.J));
     for (const auto& K : Step)
     {
      const int32 A = N.I + K[0], B = N.J + K[1];
      if (A < 0 || B < 0 || A >= NX || B >= NY) continue;
-     for (const int32 T : Cells[B * NX + A])
+     const int32 CellIdx = B * NX + A;
+     const double Px = PX(A), Py = PY(B);
+     for (int32 Idx = CellStart[CellIdx]; Idx < CellStart[CellIdx + 1]; ++Idx)
      {
-      if (Seen.Contains(Key(A, B, T))) continue;
-      const double Z = Surfs[T].Z(PX(A), PY(B));
-      if (FMath::Abs(Z - H) > Rise || Held(Sol, PX(A), PY(B), Z)) continue;
-      Seen.Add(Key(A, B, T)); Queue.Add({ A, B, T });
+      const FCellSurf& Cs = CellSurfs[Idx];
+      if (Seen.Bits[Idx] || Cs.bStaticBlocked) continue;
+      if (FMath::Abs(Cs.Z - N.H) > Rise || Held(ShutSolids, Px, Py, Cs.Z)) continue;
+      Seen.Bits[Idx] = true; Seen.SurfHit[Cs.Surf] = 1; Seen.bAny = true;
+      Queue.Add({ A, B, Cs.Z });
      }
     }
    }
    return Seen;
   }
-  bool Reached(const TSet<int64>& Seen, const FString& Name) const
+  bool Reached(const FSeen& Seen, const FString& Name) const
   {
    const int32 S = Surfs.IndexOfByPredicate([&](const FSurf& K) { return K.Name == Name; });
-   if (S < 0) return false;
-   for (const int64 N : Seen) if (int32(N % 4096) == S) return true;
-   return false;
+   return S >= 0 && Seen.SurfHit.IsValidIndex(S) && Seen.SurfHit[S] != 0;
   }
-  bool Near(const TSet<int64>& Seen, double X, double Y, double Z, double Reach) const
+  bool Near(const FSeen& Seen, double X, double Y, double Z, double Reach) const
   {
+   if (Surfs.IsEmpty() || !Seen.bAny || Seen.Bits.Num() != CellSurfs.Num()) return false;
    const int32 I0 = FMath::RoundToInt32((X - X0) / Cell), J0 = FMath::RoundToInt32((Y - Y0) / Cell), N = int32(Reach / Cell) + 1;
    for (int32 I = FMath::Max(0, I0 - N); I <= FMath::Min(NX - 1, I0 + N); ++I)
     for (int32 J = FMath::Max(0, J0 - N); J <= FMath::Min(NY - 1, J0 + N); ++J)
     {
      if (FMath::Square(PX(I) - X) + FMath::Square(PY(J) - Y) > Reach * Reach + 1e-6) continue;
-     for (const int32 S : Cells[J * NX + I]) if (Seen.Contains(Key(I, J, S)) && FMath::Abs(Surfs[S].Z(PX(I), PY(J)) - Z) <= .6) return true;
+     const int32 CellIdx = J * NX + I;
+     for (int32 Idx = CellStart[CellIdx]; Idx < CellStart[CellIdx + 1]; ++Idx)
+      if (Seen.Bits[Idx] && FMath::Abs(CellSurfs[Idx].Z - Z) <= .6) return true;
     }
    return false;
   }
@@ -394,15 +443,15 @@ void FPlan::Check(TArray<FString>& Fails) const
  // The walker.
  const FFlood Flood(*this);
  const auto StartOf = [](const FDoor& Dr) { return FVector(Dr.X, Dr.Y, Dr.Floor); };
- const auto DoorReached = [&Flood](const TSet<int64>& Seen, const FDoor& Dr) { return Flood.Reached(Seen, TEXT("door:") + Dr.Id) && Flood.Near(Seen, Dr.X, Dr.Y, Dr.Floor, .15); };
- const TSet<int64> Seen = Flood.Run({ StartOf(*Main) }, {});
+ const auto DoorReached = [&Flood](const FFlood::FSeen& Seen, const FDoor& Dr) { return Flood.Reached(Seen, TEXT("door:") + Dr.Id) && Flood.Near(Seen, Dr.X, Dr.Y, Dr.Floor, .15); };
+ const FFlood::FSeen Seen = Flood.Run({ StartOf(*Main) }, {});
  if (Seen.IsEmpty()) { F(FString::Printf(TEXT("the main door %s is shut in by a wall or furniture"), *Main->Id)); return; }
  for (const FDoor& Dr : Doors) if (!Dr.Locked() && !DoorReached(Seen, Dr)) F(FString::Printf(TEXT("door %s cannot be walked through from the main door"), *Dr.Id));
  for (const FRoom& R : Rooms) if (!Flood.Reached(Seen, TEXT("room:") + R.Id)) F(FString::Printf(TEXT("room %s cannot be reached from the main door"), *R.Id));
  {
   TArray<FVector> Others;
   for (const FDoor& Dr : Doors) if (Dr.bExterior && !Dr.Locked() && &Dr != Main) Others.Add(StartOf(Dr));
-  const TSet<int64> Out = Flood.Run(Others, { Main->Id });
+  const FFlood::FSeen Out = Flood.Run(Others, { Main->Id });
   for (const FRoom& R : Rooms) if (!R.bDeadEnd && !Flood.Reached(Out, TEXT("room:") + R.Id)) F(FString::Printf(TEXT("with the main door blocked, room %s reaches no other exterior door"), *R.Id));
  }
  {
@@ -411,7 +460,7 @@ void FPlan::Check(TArray<FString>& Fails) const
   for (const FDoor& Dr : Doors)
   {
    if (Dr.bExterior || Dr.Locked()) continue;
-   const TSet<int64> Got = Flood.Run(All, { Dr.Id });
+   const FFlood::FSeen Got = Flood.Run(All, { Dr.Id });
    for (const FRoom& R : Rooms) if (!R.bDeadEnd && !Flood.Reached(Got, TEXT("room:") + R.Id)) F(FString::Printf(TEXT("with door %s blocked, room %s reaches no exterior door"), *Dr.Id, *R.Id));
   }
  }

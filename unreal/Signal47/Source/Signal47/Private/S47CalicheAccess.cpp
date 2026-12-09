@@ -387,6 +387,14 @@ void Update()
  S47GasBayDoor::Update(Main.Get()); // GAS-BAY-DOOR-20261113: the bay's roll-up door, by hand
  S47Convent::Update(Main.Get()); // CHURCH-COLONIAL-20261113: the sacristy's back door, the night lamps
  S47TownRemodel::Update(Main.Get()); // TOWN-REMODEL-20261118: the rebuilt buildings' lights, the truck's boxes
+ const FString Area=Main->Web->Area();
+ const bool bTownArea=Area==TEXT("road")||Area==TEXT("diner");
+ for(const FRoom& R:Rooms)if(UPointLightComponent* L=R.Lamp.Get())
+ {
+  const bool bNear=!Main->Player||FVector::DistSquared(Main->Player->Pos,S47Three::ToThree(L->GetComponentLocation()))<=35.0*35.0;
+  const bool bWant=bTownArea&&bNear;
+  if((L->CastShadows!=0)!=bWant)L->SetCastShadows(bWant);
+ }
  const float Mask=Main->Web->ExteriorDaylightMask(Main->Web->FloodSet(TEXT("town")),1);
  if(Mask==LastExteriorMask)return;LastExteriorMask=Mask;
  for(const auto& G:ExteriorGlows)if(auto* Mid=G.Mid.Get())Mid->SetVectorParameterValue(TEXT("EmissiveFactor"),G.Base*Mask);

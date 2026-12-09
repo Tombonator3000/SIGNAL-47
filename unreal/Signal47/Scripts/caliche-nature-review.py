@@ -187,13 +187,18 @@ def capture_settings(args, job):
             'performance_window_visible_s': PERFORMANCE_WINDOW if args.performance else None}
 
 
+def use_offscreen(args):
+    return bool(getattr(args, 'offscreen', False) or not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')))
+
+
 def command(args, clock, view):
     leaf = args.out / clock / view
     pose = POSES[view]
     at = 'diner:' + ';'.join(format(value, '.8g') for value in pose)
     argv = [str(args.build / 'Linux/Signal47/Binaries/Linux/Signal47'), 'Signal47',
-            '-UserDir=' + str(leaf / 'profile'), '-unattended', '-NoCrashDialog',
-            '-RenderOffscreen', '-windowed', '-ForceRes', f'-ResX={args.width}',
+            '-UserDir=' + str(leaf / 'profile'), '-unattended', '-NoCrashDialog'] + (
+            ['-RenderOffscreen'] if use_offscreen(args) else []) + [
+            '-windowed', '-ForceRes', f'-ResX={args.width}',
             f'-ResY={args.height}', '-S47SmokeTest', f'-S47Seconds={args.seconds}',
             '-S47Freeform', '-S47Relaunched', '-S47Face=room', '-S47Quality=high', '-S47Picture=off',
             '-ExecCmds=r.VSync 0,t.MaxFPS 0', '-S47Shot=' + str(leaf / 'view.png'),
@@ -225,6 +230,7 @@ def main():
     parser.add_argument('--width', type=int, default=2560)
     parser.add_argument('--height', type=int, default=1440)
     parser.add_argument('--run', action='store_true', help='launch sequential guarded captures; otherwise print plan only')
+    parser.add_argument('--offscreen', action='store_true', help='force -RenderOffscreen even when a display is present')
     parser.add_argument('--expect-nature', action='store_true', help='require twelve actual HISM components, exact placement counts/culls and cooked LOD screens1/.12/.025 per family')
     parser.add_argument('--nature-placement', type=Path, default=PROJECT / 'Tools/calichenature/ground/nature-placement.json')
     parser.add_argument('--performance', action='store_true', help='record existing startup trace; validate visible4..10s frame intervals without camera takeover')

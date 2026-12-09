@@ -50,9 +50,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Startup, Log, All);
 // LAG-STARTUP-20261126
 static TAutoConsoleVariable<int32> CVarStartupStepLog(TEXT("s47.startup.StepLog"), 1,
 	TEXT("LAG-STARTUP-20261126: 1 a log line for each startup step of 50 ms or more (S47Startup::Mark: what the long first frames spent); 0 none. Log only."));
-static TAutoConsoleVariable<int32> CVarStartupQuickReady(TEXT("s47.startup.QuickReady"), 0,
-	TEXT("LAG-STARTUP-20261126: 0 as before (READY at the earliest 3 s after the title is prepared, then the queues quiet for 1.25 s and 45 frames); "
-		"1 the 3 s floor goes: READY as soon as the queues have been quiet for 1.25 s and 45 rendered frames (the same quiet test). Read each frame."));
+static TAutoConsoleVariable<int32> CVarStartupQuickReady(TEXT("s47.startup.QuickReady"), 1,
+	TEXT("LAG-STARTUP-20261126: 0 enforces a 3 s floor after title preparation; "
+		"1 (default) drops the 3 s floor to 1.25 s so READY triggers as soon as the queues have been quiet for 1.25 s and 45 rendered frames. Read each frame."));
 
 namespace
 {
@@ -337,6 +337,7 @@ void S47Startup::Initialize()
 void S47Startup::Shutdown()
 {
 	S47Bumper::Shutdown();
+	S47Web::EndEarlyManifest();
 	S47TownRemodel::EndPreload();
 	S47Pointer::Unwatch();
 	GRequestedWindowSize.Reset();

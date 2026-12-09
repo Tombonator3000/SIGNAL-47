@@ -161,6 +161,7 @@ namespace
   TArray<FS47Obj> HiddenObjs;
   bool bLotMoved = false;            // look2: S47Lived's street lot put under the new front
   int32 ShadowsNear = -1;            // look2: whether its rooms' lights cast shadows now (only with the player near: perf)
+  int32 ShadowsOutsideNear = -1;     // whether its outside* lights cast shadows now (within 80 m of the footprint)
   TArray<FFx2Rt> Fx2;
   TMap<FString, FGroupOv> Ov;        // look2: by group ("open", "night", "sign", "show", "onair", "always", "room:<id>", "*")
   double BlackoutUntil = -1;         // look2: every group but "always" out until then (the hooks' clock)
@@ -2383,6 +2384,8 @@ void Update(US47Main* M)
   if (M->Player)
   {
    const double Near = CVarTownRemodelShadowNear.GetValueOnGameThread();
+   constexpr double OutsideShadowNearM = 80.;
+   const double OutsideNear = Near <= 0 ? 0. : FMath::Max(Near, OutsideShadowNearM);
    const FBox4& F = B.Plan.Foot; const double Bx = M->Player->Pos.X - B.Plan.Root.X, By = B.Plan.Root.Z - M->Player->Pos.Z;
    const double D = FMath::Sqrt(FMath::Square(FMath::Max3(F.X0 - Bx, 0., Bx - F.X1)) + FMath::Square(FMath::Max3(F.Y0 - By, 0., By - F.Y1)));
    const int32 Want = Near <= 0 || D < Near ? 1 : 0;
@@ -2390,6 +2393,12 @@ void Update(US47Main* M)
    {
     B.ShadowsNear = Want;
     for (const FLightRt& L : B.Lights) if (L.bShadow && !B.Plan.Lights[L.Plan].Room.StartsWith(TEXT("outside"))) if (ULocalLightComponent* C = L.Light.Get()) C->SetCastShadows(Want != 0);
+   }
+   const int32 WantOutside = OutsideNear <= 0 || D <= OutsideNear ? 1 : 0;
+   if (WantOutside != B.ShadowsOutsideNear)
+   {
+    B.ShadowsOutsideNear = WantOutside;
+    for (const FLightRt& L : B.Lights) if (L.bShadow && B.Plan.Lights[L.Plan].Room.StartsWith(TEXT("outside"))) if (ULocalLightComponent* C = L.Light.Get()) C->SetCastShadows(WantOutside != 0);
    }
   }
   // S47Props placed anew after this building stood (AS47Props::Build empties its floors and places the old station again): it

@@ -546,7 +546,8 @@ void AS47Web::ApplyGraphicsSettings(const FS47GraphicsSettings& Settings)
 	Cvar(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"), Shadow == 4 ? 16 : Shadow == 3 ? 8 : Shadow == 2 ? 4 : 2);
 	Cvar(TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayLocal"), Shadow == 4 ? 8 : Shadow == 3 ? 4 : 2);
 	Cvar(TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayDirectional"), Shadow == 4 ? 8 : Shadow == 3 ? 4 : 2);
-	CvarF(TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal"), Shadow == 4 ? -.5f : Shadow == 3 ? 0.f : 1.f);
+	// On Ultra (Shadow == 3) under an 8 GB VRAM guard cap (ShadowPages <= 3072), step local VSM bias up to 0.5 to prevent page-pool overflows.
+	CvarF(TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal"), Shadow == 4 ? -.5f : Shadow == 3 ? (Vram.ShadowPages <= 3072 ? .5f : 0.f) : 1.f);
 	Cvar(TEXT("r.ContactShadows"), Shadow >= 2);
 	Cvar(TEXT("r.Lumen.ScreenProbeGather.ShortRangeAO"), GI > 0);
 	Cvar(TEXT("r.Lumen.HardwareRayTracing"), Graphics.bHardwareRayTracing ? 1 : 0);

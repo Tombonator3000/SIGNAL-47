@@ -365,9 +365,10 @@ void FS47GraphicsTest::Step(double Dt)
   if (!Check(M->Flow->Graphics == Ultra && M->Flow->Graphics.PresetId() == TEXT("ultra"), TEXT("Ultra after MAX through the production callback"))) return;
   if (M->Web->GetGraphicsSettings() == Ultra)
   {
+   const double ExpectedUltraLocalBias = S47VramGuard::PlanForApply(Ultra).ShadowPages <= 3072 ? .5 : 0.;
    if (!Check(Cvar(TEXT("sg.ShadowQuality")) == 3 && Cvar(TEXT("sg.GlobalIlluminationQuality")) == 3 && Cvar(TEXT("sg.ReflectionQuality")) == 2
      && Cvar(TEXT("r.Shadow.Virtual.SMRT.RayCountLocal")) == 8 && Cvar(TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayLocal")) == 4
-     && FMath::IsNearlyEqual(Cvar(TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal")), 0., .01) && FMath::IsNearlyEqual(Cvar(TEXT("r.Shadow.Virtual.ResolutionLodBiasLocalMoving")), 1., .01)
+     && FMath::IsNearlyEqual(Cvar(TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal")), ExpectedUltraLocalBias, .01) && FMath::IsNearlyEqual(Cvar(TEXT("r.Shadow.Virtual.ResolutionLodBiasLocalMoving")), 1., .01)
      && Cvar(TEXT("r.VolumetricFog.GridPixelSize")) == 8 && Cvar(TEXT("r.VolumetricFog.GridSizeZ")) == 96
      && Cvar(TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor")) == 16 && Cvar(TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution")) == 8,
     TEXT("Ultra after MAX: its own groups, rays, shadow bias and fog grid, nothing of MAX left behind"))) return;
