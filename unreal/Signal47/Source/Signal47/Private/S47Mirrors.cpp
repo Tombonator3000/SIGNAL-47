@@ -125,7 +125,21 @@ namespace
 	{
 		C->ShowFlags = GetDefault<USceneCaptureComponent2D>()->ShowFlags;
 		if (Mask & LITE_FLAGS) IntendedFlags(C->ShowFlags, SHADOWS);
-		if (Mask & LITE_NO_SHADOWS) C->ShowFlags.SetDynamicShadows(false);
+		if (Mask & LITE_NO_SHADOWS)
+		{
+			C->ShowFlags.SetDynamicShadows(false);
+			C->ShowFlags.SetAmbientOcclusion(false);
+			C->ShowFlags.SetDistanceFieldAO(false);
+			C->ShowFlags.SetContactShadows(false);
+			C->ShowFlags.SetScreenSpaceReflections(false);
+			C->ShowFlags.SetParticles(false);
+			C->ShowFlags.SetTemporalAA(false);
+			C->ShowFlags.SetCloud(false);
+			C->ShowFlags.SetMotionBlur(false);
+			C->ShowFlags.SetBloom(false);
+			// Keep VolumetricFog enabled in the Standard/Low default to preserve lamp haze halos.
+			if (!(Mask & LITE_FLAGS)) C->ShowFlags.SetVolumetricFog(true);
+		}
 	}
 	/** A plane facing N, in three's Euler XYZ: its up stays upright (no roll). */
 	FQuat Facing(const FVector& N)
@@ -502,7 +516,10 @@ bool FS47Mirrors::SelfTest(TArray<FString>& Lines)
 		USceneCaptureComponent2D* C = Mi.Glass[0].Capture.Get();
 		const FEngineShowFlags& Today = GetDefault<USceneCaptureComponent2D>()->ShowFlags;
 		ApplyLite(C, LITE_DEFAULT);
-		const bool bLite = !C->ShowFlags.DynamicShadows && C->ShowFlags.VolumetricFog == Today.VolumetricFog && C->ShowFlags.Particles == Today.Particles;
+		const bool bLite = !C->ShowFlags.DynamicShadows && C->ShowFlags.VolumetricFog == Today.VolumetricFog
+			&& !C->ShowFlags.AmbientOcclusion && !C->ShowFlags.DistanceFieldAO && !C->ShowFlags.ContactShadows
+			&& !C->ShowFlags.ScreenSpaceReflections && !C->ShowFlags.Particles && !C->ShowFlags.TemporalAA
+			&& !C->ShowFlags.Cloud && !C->ShowFlags.MotionBlur && !C->ShowFlags.Bloom;
 		ApplyLite(C, LITE_FLAGS);
 		const bool bFlags = C->ShowFlags.DynamicShadows && !C->ShowFlags.VolumetricFog && !C->ShowFlags.Particles;
 		ApplyLite(C, 0);

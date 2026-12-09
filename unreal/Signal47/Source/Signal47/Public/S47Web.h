@@ -63,7 +63,7 @@ struct FS47WebItem { FString Id; int32 Node = -1; double Range = 2.4; bool bLook
 // material, texture, light, floodlight, glow point, door, antenna, interactable thing and walk
 // zone, in the same places. AS47Story drives the moving parts through the setters below, which
 // do what the web version's ControlRoom, Exterior and Doors do.
-namespace S47Web { bool SharedManifestOn(); void StartEarlyManifest(); } struct FS47NightLightsState; // LAG-STARTUP-20261126 (s47.startup.SharedManifest); LIGHT-ROOMS-20261203 (S47NightLights.cpp)
+namespace S47Web { bool SharedManifestOn(); void StartEarlyManifest(); void EndEarlyManifest(); } struct FS47NightLightsState; // LAG-STARTUP-20261126 (s47.startup.SharedManifest); LIGHT-ROOMS-20261203 (S47NightLights.cpp)
 
 UCLASS()
 class SIGNAL47_API AS47Web : public AActor
