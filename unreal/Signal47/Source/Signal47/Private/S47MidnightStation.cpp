@@ -8538,8 +8538,7 @@ void FS47MidnightStation::ProbeBackroomHuntForTest(double Dt)
 		Phase=2;
 	}
 	// Leave through the stockroom receiving doorway and turn immediately south along its outside west masonry wall.
-	const FVector2D Route[]={{7968.80,2075.85},{7964.80,2075.95},{7964.60,2073.00},
-		{7964.60,2070.00},{7964.60,2067.50}};
+	const FVector2D Route[]={{7968.80,2075.85},{7964.80,2075.95},{7964.60,2073.00},{7963.60,2071.00}};
 	SawRearPassage |= S.Alien.At.X>7965.80 && S.Alien.At.X<7972.80 && S.Alien.At.Y>=2074.0 && S.Alien.At.Y<=2077.6;
 	const double Floor=P->GroundAt(S.Alien.At.X,S.Alien.At.Y,ShopFloor);
 	const FVector Eye=S47Three::ToUE(S.Alien.At.X,Floor+1.55,S.Alien.At.Y);
