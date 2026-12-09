@@ -27,9 +27,8 @@ HUB_X, HUB_Z, TYRE_R = .75, .445, .445
 SIDE_X = .825                           # outer face of the tub sides
 # r15 (JEEP2-ROUND2, HalfLength 2.12 against the spare's 2.22): the tail 10 cm shorter (the four-view's rear overhang is .62 m, r14 had
 # .68), the spare tight on the gate and its clamp inside the tyre: the truck's farthest point is now within the game's 2.12
-TAIL_Y0 = -1.93                         # r14's tail: the hard-coded rack, CB and filler positions below are r14's, shifted by DT
-NOSE_Y, TAIL_Y = HUB_Y['F'] + .66, -1.83
-DT = TAIL_Y - TAIL_Y0
+TAIL_Y0 = -1.93                         # r14's tail: reference origin offset for SPARE_PIVOT
+NOSE_Y, TAIL_Y = HUB_Y['F'] + .66, -1.805
 BELT_Z = 1.33
 FY, RY = HUB_Y['F'], HUB_Y['R']
 Y0, ROLL = .455, .028                   # bonnet: from the cowl to the rolled front edge
@@ -39,18 +38,18 @@ Y0, ROLL = .455, .028                   # bonnet: from the cowl to the rolled fr
 HOOD0, HOOD_FALL, SHOULDER = 1.385, .10, .035
 SCUTTLE = HOOD0 + .008
 Y1 = NOSE_Y - ROLL
-ARCH_Z = .955                            # flat top of the wheel openings, close over the tyres
-REAR_ARCH = .47                          # r15: the rear opening's back foot .47 behind the hub (r14 .51), the four-view's; room for the shorter tail
-GRILLE_Z = .955
+ARCH_Z = .965                            # flat top of the wheel openings, clearing the tyres (four-view)
+REAR_ARCH = .47                          # rear opening's back foot .47 behind the hub, matching the four-view overhang
+GRILLE_Z = .985
 DOOR = [(.30, HOOD0 - SHOULDER + .004), (.176, 1.03), (.10, .78), (-.92, .78), (-1.10, BELT_Z)]   # r15: the door's front corner at the wing top
 WHEELS = {'FL': (-1, 'F'), 'FR': (1, 'F'), 'RL': (-1, 'R'), 'RR': (1, 'R')}
-SPARE = Vector((.33, TAIL_Y - .14, 1.13))
-SPARE_PIVOT = Vector((.33, TAIL_Y0 - .145, 1.13))   # r15: the spare's mesh origin stays where S47TripoFleet.cpp places it (2.075); the tyre sits .105 nearer the gate
+SPARE = Vector((.33, -1.965, 1.155))     # r16: clears the tailgate (-1.811) by 1.35 cm while staying inside HalfLength 2.12 (-2.1055)
+SPARE_PIVOT = Vector((.33, TAIL_Y0 - .145, 1.13))   # keeps S47TripoFleet.cpp pivot unchanged (-2.075)
 FLIP = Matrix.Rotation(math.pi, 4, 'Z')
 # r9 (Tom, 18 November: "de ekstra lysene skal være modellert og kun settes på når de blir kjøpt"): the lamps the station can buy
 AUX = {'RoofBar': [(x, -1.165, 2.246) for x in (-.42, -.14, .14, .42)], 'DrivingLamps': [(x, NOSE_Y + .135, .890) for x in (-.34, .34)]}
 AUX_R = {'RoofBar': .095, 'DrivingLamps': .075}
-POSTS = (-1.44, -1.68 + DT / 2, -1.90 + DT)   # r15: the rack's side posts on the shorter bed
+POSTS = (-1.44, -1.61, TAIL_Y + .025)    # rack side posts evenly spaced to the tailgate rail
 
 
 def fillet(pts, r, n=6):
@@ -66,8 +65,8 @@ def fillet(pts, r, n=6):
 
 
 def arch(c, front, rear, zf, zr):
-    """Wheel opening from the front foot over the flat top to the rear foot: flat-topped with rounded corners."""
-    return fillet([(c + front, zf), (c + .43, ARCH_Z), (c - .43, ARCH_Z), (c - rear, zr)], .10)
+    """Wheel opening from the front foot over the flat top to the rear foot: rounded corners matching the four-view."""
+    return fillet([(c + front, zf), (c + .43, ARCH_Z), (c - .43, ARCH_Z), (c - rear, zr)], .15, 8)
 
 
 def hood_h(y):
@@ -99,8 +98,8 @@ def hood_dz(x, y):
     return P[-1][1]
 
 
-def seam(b, pts, r=.0045):
-    """A panel gap: a thin dark line half sunk in the skin (it bakes into the body's maps)."""
+def seam(b, pts, r=.0018):
+    """A panel gap: a fine dark shutline half sunk in the skin (bakes into the body's maps)."""
     tube(b, pts, r, 5, 'Rubber', wear=0.)
 
 
@@ -164,8 +163,9 @@ def build_extras():
     dl = Part(PREFIX + 'DrivingLamps')
     for c in AUX['DrivingLamps']:
         foot = round_lamp(dl, c, AUX_R['DrivingLamps'], math.radians(2))
-        box(dl, (c[0], NOSE_Y + .100, foot.z - .003), (.09, .09, .006), 'Steel', .001)     # plate bolted to the bumper's top flange
-        for dx in (-.03, .03): rivet(dl, (c[0] + dx, NOSE_Y + .075, foot.z), (0, 0, 1), .006, 'Steel')
+        box(dl, (c[0], NOSE_Y + .100, (foot.z + .730) / 2), (.042, .042, max(.01, foot.z - .730)), 'Steel', .002)
+        box(dl, (c[0], NOSE_Y + .100, .733), (.09, .09, .006), 'Steel', .001)     # plate bolted to the bumper's top flange
+        for dx in (-.03, .03): rivet(dl, (c[0] + dx, NOSE_Y + .075, .736), (0, 0, 1), .006, 'Steel')
         tube(dl, [Vector(c) + Vector((0, -.10, 0)), Vector(c) + Vector((0, -.115, -.05)), (c[0] * .9, NOSE_Y + .05, .80), (c[0] * .8, NOSE_Y + .01, .79)], .0045, 5, 'Rubber')
 
 
@@ -196,17 +196,18 @@ def side_plate(b, outline, side, thick=.03):
 
 
 def flare(b, path, side, centre):
-    """Body-coloured flare swept along the wheel opening: a flat band with a rounded outer edge."""
-    section = [(-.02, 0), (.011, 0), (.0135, .002), (.0135, .016), (.011, .022), (.003, .026), (-.02, .026)]   # r15: a slim pressed lip (r14: 3.7 cm proud)
+    """Slim pressed sheet-metal arch lip along the wheel opening, tapering flush at the lower ends (four-view)."""
+    section = [(-.012, 0), (.0035, 0), (.0055, .002), (.0055, .011), (.0035, .014), (-.004, .015), (-.012, .015)]
     bm = K.nbm(); rings = []; n = len(path)
     for i, (y, z) in enumerate(path):
         (ya, za), (yb, zb) = path[max(i - 1, 0)], path[min(i + 1, n - 1)]; L = math.hypot(yb - ya, zb - za)
         ny, nz = -(zb - za) / L, (yb - ya) / L
         if ny * (y - centre[0]) + nz * (z - centre[1]) < 0: ny, nz = -ny, -nz
-        rings.append([bm.verts.new((side * (SIDE_X + dx), y + ny * dn, z + nz * dn)) for dx, dn in section])
+        taper = min(1., i / 2., (n - 1 - i) / 2.)
+        rings.append([bm.verts.new((side * (SIDE_X + (dx * taper if dx > 0 else dx)), y + ny * dn, z + nz * dn)) for dx, dn in section])
     m = len(section); lay = bm.faces.layers.float['wearf']
     for A, B in zip(rings, rings[1:]):
-        for k in range(m): bm.faces.new((A[k], A[(k + 1) % m], B[(k + 1) % m], B[k]))[lay] = .5
+        for k in range(m): bm.faces.new((A[k], A[(k + 1) % m], B[(k + 1) % m], B[k]))[lay] = .45
     bm.faces.new(rings[0]); bm.faces.new(list(reversed(rings[-1])))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     K.put(b, bm, 'Cream')
@@ -262,10 +263,10 @@ def bolt(b, p, n, r=.017):
     lathe(b, [(r * 1.7, 0), (r * 1.7, .004), (r, .005), (r, .013), (r * .7, .017), (0, .017)], p, n, 8, 'Grille', wear=.6)
 
 
-def bumper(b, y, out):
-    """Pressed steel channel with square ends: a flat face and two flanges (r9: the rounded bar read as a toy)."""
-    box(b, (0, y + out * .028, .72), (1.84, .010, .13), 'Steel', .002)
-    for dz in (-.060, .060): box(b, (0, y, .72 + dz), (1.84, .064, .010), 'Steel', .002)
+def bumper(b, y, out, z=.675):
+    """Pressed steel channel matching the tyre track width with bevelled ends (four-view)."""
+    box(b, (0, y + out * .028, z), (1.78, .010, .11), 'Steel', .006)
+    for dz in (-.050, .050): box(b, (0, y, z + dz), (1.78, .064, .010), 'Steel', .006)
 
 
 def build_body():
@@ -294,20 +295,19 @@ def build_body():
     arches = {'F': arch(FY, .51, .51, .62, .56), 'R': arch(RY, .49, REAR_ARCH, .56, .62)}
     shoulder = [(y, hood_h(y) - drop - SHOULDER) for y, drop in hood_rows()]
     outline = ([(NOSE_Y, .62)] + arches['F'] + arches['R'] + [(TAIL_Y + .07, .62), (TAIL_Y, .66), (TAIL_Y, BELT_Z)] + list(reversed(DOOR)) + [(.40, DOOR[0][1])] + shoulder)
-    # tub sides: one flat panel each with the wheel openings and the door cut-out, flat-topped rounded flares
+    # tub sides: one flat panel each with the wheel openings and the door cut-out, slim pressed arch lips (four-view)
     for side in (-1, 1):
         Y = Vector((-side, 0, 0)); X = Y.cross(Vector((0, 0, 1))); M = Matrix((X, Y, Vector((0, 0, 1)))).transposed().to_4x4()
         side_plate(b, outline, side)
         for end, c in (('F', FY), ('R', RY)):
             flare(b, arches[end], side, (c, HUB_Z))
-            for y, z in arches[end][4:-4:4]: rivet(b, (side * (SIDE_X + .0135), y, z + .013 if z > ARCH_Z - .02 else z), (side, 0, 0), .0042, 'Steel')
         tube(b, [(side * (SIDE_X - .015), y, z + .012) for y, z in DOOR + [(TAIL_Y, BELT_Z)]], .016, 8, 'Cream')          # door and belt rail
-        quad(b, None, .58, .145, 'Decal', (0, 0, 1, 1), M=Matrix.Translation((side * (SIDE_X + .0008), -1.42, 1.208)) @ M)
-        box(b, (side * (SIDE_X + .004), NOSE_Y - .11, hood_h(NOSE_Y - .11) - .15), (.012, .11, .05), 'Amber', .003)          # front side marker
-        box(b, (side * (SIDE_X + .004), -1.84 + DT, 1.17), (.012, .11, .05), 'TailRed', .003)       # rear side marker
-        box(b, (side * .62, -1.44, .98), (.36, .62, .08), 'Cream', .02, 2)                     # rear wheel housing behind the seat back
-        box(b, (side * .735, -.93, .98), (.13, .44, .12), 'Cream', .02, 2)                    # and its narrow front beside the seat
-        box(b, (side * .62, FY, .99), (.36, 1.06, .08), 'DashBlack', .02, 2)                 # front inner wing
+        quad(b, None, .52, .145, 'Decal', (0, 0, 1, 1), M=Matrix.Translation((side * (SIDE_X + .0008), -1.39, 1.208)) @ M)
+        box(b, (side * (SIDE_X + .005), NOSE_Y - .10, 1.07), (.016, .10, .042), 'Amber', .003)                               # front side marker (visible from front edge & side)
+        box(b, (side * (SIDE_X + .004), TAIL_Y + .08, 1.09), (.012, .10, .045), 'TailRed', .003)                             # rear side marker, clear of filler
+        box(b, (side * .62, -1.44, .98), (.36, .60, .08), 'Cream', .02, 2)                                                   # rear wheel housing behind the seat back
+        box(b, (side * .735, -1.16, .98), (.13, .24, .10), 'Cream', .015, 2)                                                 # tucked inside rear tub, clear of doorway
+        box(b, (side * .62, FY, .99), (.36, 1.06, .08), 'DashBlack', .02, 2)                                                 # front inner wing
         # door-hinge mirror on the existing live-mirror anchor
         c = Vector((-.876064, .121253, 1.665) if side < 0 else (.864905, .125946, 1.665)); n = Vector((.2749, -.9615, 0) if side < 0 else (-.495, -.869, 0)).normalized()
         Ym = -n; Xm = Ym.cross(Vector((0, 0, 1))).normalized(); Zm = Xm.cross(Ym); R = Matrix((Xm, Ym, Zm)).transposed().to_4x4()
@@ -316,26 +316,20 @@ def build_body():
         tube(b, [c - n * .026, (side * .86, .24, 1.56), (side * .79, .30, 1.50)], .009, 8, 'Steel')
         box(b, (side * .775, .34, 1.50), (.03, .07, .06), 'Steel', .004)                       # screen hinge
         lathe(b, [(.012, 0), (.012, .012), (.030, .014), (.030, .028), (.024, .034), (0, .034)], (side * .79, .34, 1.50), (side, 0, 0), 10, 'Plastic', wear=.6)   # its hand knob
-        # r12: boxed sill with a ribbed step plate, grab handle at the tail, body bolts along the rocker, weeps under the hardware
+        # boxed sill with ribbed step plate and rear grab handle
         box(b, (side * (SIDE_X - .052), -.41, .70), (.05, 1.02, .20), 'Cream', .008, 2)
         box(b, (side * (SIDE_X - .034), -.41, .8085), (.092, .98, .005), 'Steel', .0015, wear=.9)
         for i in range(24): box(b, (side * (SIDE_X - .034), -.875 + i * .0405, .8125), (.066, .012, .004), 'Steel', 0, rot=Euler((0, 0, side * math.radians(32))), wear=1.)
         for y in (-.885, -.41, .065): rivet(b, (side * (SIDE_X - .034), y, .811), (0, 0, 1), .006, 'Steel')
         ox = side * SIDE_X; n = (side, 0, 0)
-        gy = -1.845 + DT
+        gy = TAIL_Y + .065
         tube(b, [(ox, gy, 1.00), (ox + side * .042, gy, .985), (ox + side * .042, gy, .875), (ox, gy, .86)], .0085, 7, 'Steel')
         for z in (1.00, .86): lathe(b, [(.017, 0), (.017, .004), (.011, .006)], (ox, gy, z), n, 8, 'Steel', wear=.7)
-        for k, y in enumerate((.26, .08, -.10, -.28, -.46, -.64)):
-            lathe(b, [(.011, 0), (.011, .004), (.007, .005), (.007, .009), (0, .010)], (ox, y, .636), n, 6, 'Steel', wear=.7)
-        z0 = hood_h(1.22) - .10
-        
-        
         # r9 realism pass: panel gaps, bonnet catch, mud flap, drum and damper
         sx = side * (SIDE_X + .0006)
         seam(b, [(side * .72, y, hood_h(y) + hood_dz(.72, y) + .001) for y in [Y0 + .012 + (Y1 - Y0 - .03) * k / 8 for k in range(9)]])     # bonnet to wing
         seam(b, [(sx, y, hood_h(y) - SHOULDER - .045) for y in [Y0 + .02 + (Y1 - Y0 - .05) * k / 6 for k in range(7)]])                      # wing to body side
         seam(b, [(sx, .365, DOOR[0][1] - .012), (sx, .365, .60)])                                                                           # wing to scuttle
-        seam(b, [(sx, .30, .665), (sx, -.66, .665)])                                                                                        # rocker
         z0 = hood_h(1.22) - SHOULDER - .045
         box(b, (side * (SIDE_X + .006), 1.22, z0), (.010, .026, .085), 'Rubber', .003)                 # rubber bonnet catch
         box(b, (side * (SIDE_X + .005), 1.22, z0 + .042), (.012, .040, .014), 'Steel', .002)
@@ -346,26 +340,22 @@ def build_body():
             lathe(b, [(0, 0), (.155, 0), (.165, .01), (.165, .06), (.12, .07), (0, .07)], (side * (HUB_X - .19), hy, HUB_Z), (side, 0, 0), 16, 'BarGrey', wear=.4)   # brake drum
             tube(b, [(side * .55, hy + .10, HUB_Z + .01), (side * .46, hy + .15, .80)], .024, 8, 'BarGrey')                                      # damper
             tube(b, [(side * .50, hy + .128, HUB_Z + .30), (side * .46, hy + .15, .80)], .014, 8, 'Steel')
-    # nose: dark bezel with square lamps and a barred grille, amber corner lamps, flat bolted bumper
+    # nose: unified dark grille bezel with rectangular lamps and 3 horizontal slots, flat bolted bumper (four-view)
     G = GRILLE_Z; flip = Euler((0, 0, math.pi))
-    box(b, (0, NOSE_Y - .04, .90), (1.60, .06, .56), 'DashBlack', 0)                             # closes the nose from behind
-    plate(b, rrect(1.40, .245, .03), (0, NOSE_Y + .034, G), .034, 'Grille', .005, rot=flip, inner=rrect(1.35, .195, .018), back=False)
-    box(b, (0, NOSE_Y + .004, G), (.87, .008, .21), 'DashBlack', 0)                              # the dark behind the bars (r13: not behind the lamps: it cut a black disc out of each reflector)
-    for dz in (-.05, 0, .05): box(b, (0, NOSE_Y + .018, G + dz), (.82, .02, .024), 'Grille', .004)   # horizontal bars only
-    for x in (-.42, .42): box(b, (x, NOSE_Y + .017, G), (.02, .018, .19), 'Grille', .003)
+    box(b, (0, NOSE_Y - .04, .92), (1.60, .06, .56), 'DashBlack', 0)                             # closes the nose from behind
+    plate(b, rrect(1.42, .250, .025), (0, NOSE_Y + .026, G), .026, 'Grille', .004, rot=flip, inner=rrect(1.36, .198, .014), back=False)
+    box(b, (0, NOSE_Y + .004, G), (.86, .008, .20), 'DashBlack', 0)                              # dark behind the grille bars
+    for dz in (-.036, .036): box(b, (0, NOSE_Y + .016, G + dz), (.84, .018, .022), 'Grille', .003)   # two bars -> three clean slots
+    for x in (-.42, .42): box(b, (x, NOSE_Y + .015, G), (.02, .018, .19), 'Grille', .003)
     for side in (-1, 1):
-        plate(b, rrect(.25, .195, .02), (side * .555, NOSE_Y + .040, G), .040, 'Grille', .004, rot=flip, inner=rrect(.214, .158, .014), back=False)   # lamp surround, level with the grille
-        headlamp(b, (side * .555, NOSE_Y + .022, G))
-        box(b, (side * .775, NOSE_Y + .006, G + .055), (.06, .016, .09), 'Amber', .003)
-        lens(b, .058, lambda x: .044, 'Amber', Matrix.Translation((side * .775, NOSE_Y + .014, G + .055)) @ FLIP, dome=.005, flutes=4, amp=.0016, nz=2)
-        
-        box(b, (side * .775, NOSE_Y + .004, G + .055), (.072, .012, .102), 'Grille', .002)          # indicator bezel
-        box(b, (side * .45, NOSE_Y + .035, .72), (.07, .07, .08), 'DashBlack', .004)            # bumper irons
-    bumper(b, NOSE_Y + .085, 1)
-    for x in (-.70, -.33, .33, .70): bolt(b, (x, NOSE_Y + .118, .72), (0, 1, 0), .011)
+        plate(b, rrect(.24, .192, .018), (side * .555, NOSE_Y + .026, G), .026, 'Grille', .003, rot=flip, inner=rrect(.208, .154, .012), back=False)
+        headlamp(b, (side * .555, NOSE_Y + .016, G))
+        box(b, (side * .45, NOSE_Y + .035, .675), (.07, .07, .07), 'DashBlack', .004)           # bumper irons
+    bumper(b, NOSE_Y + .085, 1, .675)
+    for x in (-.70, -.33, .33, .70): bolt(b, (x, NOSE_Y + .118, .675), (0, 1, 0), .010)
     for x in (-.55, .55):                                                                       # tow hooks: a plate and an eye
-        box(b, (x, NOSE_Y + .135, .715), (.014, .05, .075), 'Steel', .003)
-        tube(b, [(x, NOSE_Y + .165 + .026 * math.cos(a), .70 + .026 * math.sin(a)) for a in [2 * math.pi * k / 10 for k in range(11)]], .007, 6, 'Steel', cap=False)
+        box(b, (x, NOSE_Y + .135, .670), (.014, .05, .070), 'Steel', .003)
+        tube(b, [(x, NOSE_Y + .165 + .025 * math.cos(a), .655 + .025 * math.sin(a)) for a in [2 * math.pi * k / 10 for k in range(11)]], .007, 6, 'Steel', cap=False)
     seam(b, [(x, Y1 - .004, hood_h(Y1) + hood_dz(x, Y1) + .001) for x in [-.72 + 1.44 * k / 12 for k in range(13)]])   # bonnet's front edge
     seam(b, [(x, Y0 + .012, hood_h(Y0) + hood_dz(x, Y0) + .001) for x in [-.72 + 1.44 * k / 12 for k in range(13)]])   # bonnet to scuttle
     seam(b, [(-.80, NOSE_Y + .0006, .80), (.80, NOSE_Y + .0006, .80)])                                              # valance under the grille
@@ -374,45 +364,44 @@ def build_body():
     box(b, (.10, -.10, .50), (.24, .40, .20), 'DashBlack', .02, 2)                                                  # transfer case
     for hy, ty in ((FY - .11, .10), (RY + .11, -.30)): cyl(b, (.16, hy, HUB_Z), (.11, ty, .50), .030, 10, 'BarGrey')   # prop shafts
     # tail: gate, lamps, bumper, spare carrier
-    box(b, (0, TAIL_Y + .02, (BELT_Z + .64) / 2), (1.66, .05, BELT_Z - .64), 'Cream', .012, 2)
-    plate(b, rrect(1.34, .50, .04), (-.02, TAIL_Y - .02, 1.00), .016, 'Cream', .005, rot=Euler((0, 0, 0)), inner=rrect(1.26, .42, .025), back=False)   # pressed gate panel
-    box(b, (-.34, TAIL_Y - .022, 1.17), (.20, .026, .05), 'BarGrey', .006)                         # gate handle
-    
-    # spare hold-down: a three-armed clamp plate and wing nut over the hub
-    sy = SPARE.y - .094                 # r15: the clamp sits in the wheel's dish, inside the tyre's depth (r14 stood 1.2 cm out of it)
+    box(b, (0, TAIL_Y + .025, (BELT_Z + .64) / 2), (1.66, .05, BELT_Z - .64), 'Cream', .012, 2)
+    plate(b, rrect(1.34, .50, .04), (-.02, TAIL_Y - .006, 1.00), .010, 'Cream', .004, rot=Euler((0, 0, 0)), inner=rrect(1.26, .42, .025), back=False)   # pressed gate panel
+    box(b, (-.34, TAIL_Y - .015, 1.17), (.20, .022, .046), 'BarGrey', .005)                         # gate handle
+    # spare hold-down: three-armed clamp plate and wing nut inside the wheel dish; hub boss clears the tyre (-1.8245) from the gate (-1.811)
+    sy = SPARE.y - .094
     lathe(b, [(0, 0), (.078, 0), (.082, .004), (.082, .009), (.03, .012), (.016, .012), (.016, .03), (0, .03)], (SPARE.x, sy, SPARE.z), (0, -1, 0), 12, 'BarGrey', wear=.7)
     box(b, (SPARE.x, sy - .034, SPARE.z), (.085, .012, .016), 'Steel', .004, rot=Euler((0, math.radians(25), 0)), wear=.8)
-    box(b, (SPARE.x, TAIL_Y - .03, SPARE.z), (.36, .05, .36), 'BarGrey', .01)                      # spare bracket
-    for x in (-.55, .05): box(b, (x, TAIL_Y - .012, .665), (.09, .016, .05), 'Steel', .003)   # gate hinges
-    lathe(b, [(.052, 0), (.052, .003), (.045, .004), (.045, .012), (.038, .02), (0, .02)], (-SIDE_X, -1.86 + DT, 1.25), (-1, 0, 0), 16, 'Steel', wear=.6)   # fuel filler
-    box(b, (-SIDE_X - .022, -1.86 + DT, 1.25), (.006, .07, .014), 'Steel', .002, wear=.8)
-    tube(b, [(.24, .45, .50), (.28, -.4, .44), (.30, -1.2, .42), (.30, -1.9 + DT, .42), (.34, TAIL_Y - .12, .44)], .028, 8, 'Steel')   # exhaust
+    cyl(b, (SPARE.x, TAIL_Y - .005, SPARE.z), (SPARE.x, SPARE.y + .06, SPARE.z), .095, 12, 'BarGrey')   # hub boss inside rim dish
+    box(b, (SPARE.x, TAIL_Y - .006, (SPARE.z + .74) / 2), (.14, .018, SPARE.z - .74), 'BarGrey', .004)  # slim carrier arm behind tyre
+    for x in (-.55, .05): box(b, (x, TAIL_Y - .008, .665), (.09, .014, .05), 'Steel', .003)         # gate hinges
+    lathe(b, [(.038, 0), (.038, .003), (.033, .004), (.033, .010), (.028, .016), (0, .016)], (SIDE_X, TAIL_Y + .08, 1.24), (1, 0, 0), 16, 'Steel', wear=.6)   # fuel filler on right rear
+    box(b, (SIDE_X + .018, TAIL_Y + .08, 1.24), (.006, .05, .012), 'Steel', .002, wear=.8)
+    tube(b, [(.24, .45, .50), (.28, -.4, .44), (.30, -1.2, .42), (.30, TAIL_Y + .03, .42), (.34, TAIL_Y - .06, .44)], .028, 8, 'Steel')   # exhaust tucked under bumper
     cyl(b, (.30, -.62, .43), (.30, -1.08, .43), .078, 14, 'Steel', .012)                           # muffler
-    lathe(b, [(.026, 0), (.026, .010), (.017, .014), (.017, .030), (.007, .034), (.007, .098), (.012, .101), (.012, .112), (.005, .118), (0, .118)], (.76, -1.80 + DT, BELT_Z + .008), (0, 0, 1), 10, 'Steel', wear=.5)  # CB whip base
-    tube(b, [(.76 + .0125 * math.cos(k * .785), -1.80 + DT + .0125 * math.sin(k * .785), BELT_Z + .042 + .0011 * k) for k in range(52)], .0032, 4, 'Steel', wear=.7)   # its spring
-    box(b, (.775, -1.80 + DT, BELT_Z + .005), (.10, .07, .006), 'Steel', .0015, wear=.8); box(b, (SIDE_X + .004, -1.80 + DT, BELT_Z - .03), (.006, .07, .075), 'Steel', .0015, wear=.8)   # angle bracket
-    for dy in (-.02, .02): rivet(b, (SIDE_X + .007, -1.80 + DT + dy, BELT_Z - .045), (1, 0, 0), .0055, 'Steel')
-    
-    tube(b, [(.74, -1.78 + DT, BELT_Z + .012), (.70, -1.76 + DT, BELT_Z + .02), (.69, -1.72 + DT, BELT_Z - .06), (.69, -1.66 + DT, .99)], .0045, 5, 'Rubber')   # coax into the bed
-    tube(b, [(.76, -1.80 + DT, BELT_Z + .10), (.76, -1.81 + DT, BELT_Z + .7), (.76, -1.84 + DT, BELT_Z + 1.45)], .003, 5, 'Steel', radii=[.004, .003, .002])
+    wy = TAIL_Y + .11
+    lathe(b, [(.026, 0), (.026, .010), (.017, .014), (.017, .030), (.007, .034), (.007, .098), (.012, .101), (.012, .112), (.005, .118), (0, .118)], (.76, wy, BELT_Z + .008), (0, 0, 1), 10, 'Steel', wear=.5)  # CB whip base
+    tube(b, [(.76 + .0125 * math.cos(k * .785), wy + .0125 * math.sin(k * .785), BELT_Z + .042 + .0011 * k) for k in range(52)], .0032, 4, 'Steel', wear=.7)   # its spring
+    box(b, (.775, wy, BELT_Z + .005), (.10, .07, .006), 'Steel', .0015, wear=.8); box(b, (SIDE_X + .004, wy, BELT_Z - .03), (.006, .07, .075), 'Steel', .0015, wear=.8)   # angle bracket
+    for dy in (-.02, .02): rivet(b, (SIDE_X + .007, wy + dy, BELT_Z - .045), (1, 0, 0), .0055, 'Steel')
+    tube(b, [(.74, wy + .02, BELT_Z + .012), (.70, wy + .04, BELT_Z + .02), (.69, wy + .08, BELT_Z - .06), (.69, wy + .14, .99)], .0045, 5, 'Rubber')   # coax into the bed
+    tube(b, [(.76, wy, BELT_Z + .10), (.76, wy - .01, BELT_Z + .7), (.76, wy - .04, BELT_Z + 1.45)], .003, 5, 'Steel', radii=[.004, .003, .002])
     for side in (-1, 1):
-        box(b, (side * .755, TAIL_Y - .010, 1.215), (.09, .016, .13), 'Amber', .003)
-        box(b, (side * .755, TAIL_Y - .010, 1.065), (.09, .016, .16), 'TailRed', .003)
-        lens(b, .086, lambda x: .062, 'Amber', Matrix.Translation((side * .755, TAIL_Y - .0185, 1.215)), dome=.0045, flutes=6, amp=.0018, nz=2)
-        lens(b, .086, lambda x: .077, 'TailRed', Matrix.Translation((side * .755, TAIL_Y - .0185, 1.065)), dome=.0045, flutes=6, amp=.0018, nz=2)
-        for z in (1.288, .978): rivet(b, (side * .755, TAIL_Y - .027, z), (0, -1, 0), .0042, 'Steel')
-        
-        plate(b, rrect(.112, .318, .012), (side * .755, TAIL_Y - .027, 1.1325), .014, 'Grille', .002, inner=rrect(.088, .292, .008), back=False)   # lamp frame
-        box(b, (side * .755, TAIL_Y - .024, 1.1475), (.09, .006, .008), 'Grille', .001)
-        seam(b, [(side * .70, TAIL_Y - .0056, .68), (side * .70, TAIL_Y - .0056, BELT_Z - .015)])              # gate gap
-        box(b, (side * .672, TAIL_Y - .012, BELT_Z - .05), (.05, .016, .035), 'Steel', .003)                   # gate latch
-    seam(b, [(-.70, TAIL_Y - .0056, .68), (.70, TAIL_Y - .0056, .68)])
-    bumper(b, TAIL_Y - .065, -1)
-    for x in (-.70, -.33, .70): bolt(b, (x, TAIL_Y - .098, .72), (0, -1, 0), .011)
-    box(b, (SPARE.x, TAIL_Y - .05, SPARE.z - .25), (.20, .10, .52), 'BarGrey', .006)
+        box(b, (side * .755, TAIL_Y - .008, 1.145), (.076, .014, .095), 'Amber', .003)
+        box(b, (side * .755, TAIL_Y - .008, 1.035), (.076, .014, .125), 'TailRed', .003)
+        lens(b, .072, lambda x: .045, 'Amber', Matrix.Translation((side * .755, TAIL_Y - .0155, 1.145)), dome=.004, flutes=5, amp=.0015, nz=2)
+        lens(b, .072, lambda x: .060, 'TailRed', Matrix.Translation((side * .755, TAIL_Y - .0155, 1.035)), dome=.004, flutes=5, amp=.0015, nz=2)
+        for z in (1.198, .968): rivet(b, (side * .755, TAIL_Y - .022, z), (0, -1, 0), .0038, 'Steel')
+        plate(b, rrect(.096, .240, .010), (side * .755, TAIL_Y - .022, 1.085), .012, 'Grille', .002, inner=rrect(.074, .218, .006), back=False)   # lamp frame
+        box(b, (side * .755, TAIL_Y - .019, 1.096), (.076, .006, .007), 'Grille', .001)
+        seam(b, [(side * .70, TAIL_Y - .002, .68), (side * .70, TAIL_Y - .002, BELT_Z - .015)])              # gate gap
+        box(b, (side * .672, TAIL_Y - .008, BELT_Z - .05), (.05, .014, .035), 'Steel', .003)                # gate latch
+    seam(b, [(-.70, TAIL_Y - .002, .68), (.70, TAIL_Y - .002, .68)])
+    bumper(b, TAIL_Y - .055, -1, .655)
+    for x in (-.70, -.33, .70): bolt(b, (x, TAIL_Y - .088, .655), (0, -1, 0), .010)
     # load bed with pressed ribs
-    box(b, (0, -1.54 + DT / 2, .955), (1.60, .80 - DT, .03), 'Cream', .004)
-    for i in range(9): box(b, (-.56 + i * .14, -1.54 + DT / 2, .974), (.045, .74 - DT, .008), 'Cream', .003)
+    bed_cy, bed_len = (-1.15 + TAIL_Y + .05) / 2, (-1.15) - (TAIL_Y + .05)
+    box(b, (0, bed_cy, .955), (1.60, bed_len, .03), 'Cream', .004)
+    for i in range(9): box(b, (-.56 + i * .14, bed_cy, .974), (.045, bed_len - .06, .008), 'Cream', .003)
     box(b, (0, -1.15, .78), (1.60, .03, .38), 'Cream', .004)
     # roll bar with rear braces and the low rack rail, painted grey
     r, y, x, top = .038, -1.19, .735, 1.92; hoop = [(-x, y, BELT_Z - .02), (-x, y, top)]; rail = BELT_Z + .17
@@ -422,25 +411,25 @@ def build_body():
         a = math.pi * i / 12; hoop.append((x - .15 * (1 - math.cos(a)), y, top + .15 * math.sin(a)))
     hoop.append((x, y, BELT_Z - .02))
     tube(b, hoop, r, 12, 'BarGrey')
+    ry = TAIL_Y + .025
     for side in (-1, 1):
-        tube(b, [(side * .715, y - .02, top - .06), (side * .75, -1.80 + DT, rail)], .024, 10, 'BarGrey')
+        tube(b, [(side * .715, y - .02, top - .06), (side * .75, TAIL_Y + .09, rail)], .024, 10, 'BarGrey')
         box(b, (side * x, y, BELT_Z - .02), (.12, .12, .012), 'BarGrey', .003)
-        tube(b, [(side * .76, y, rail), (side * .76, -1.90 + DT, rail)], .022, 8, 'BarGrey')
+        tube(b, [(side * .76, y, rail), (side * .76, ry, rail)], .022, 8, 'BarGrey')
         for py in POSTS: tube(b, [(side * .76, py, BELT_Z), (side * .76, py, rail)], .017, 8, 'BarGrey')
-        # r12: welds at every joint, four bolts in each foot, a split clamp where the rail meets the hoop, lashing rings on the rail
-        weld(b, (side * x, y, BELT_Z - .011), (0, 0, 1), r + .003); weld(b, (side * .7165, y - .045, top - .078), (.035, -.59, -.42), .026); weld(b, (side * .75, -1.775 + DT, rail + .017), (.035, -.59, -.42), .026)
+        # welds at joints, four bolts in each foot, slim split clamp where the rail meets the hoop, lashing rings on the rail
+        weld(b, (side * x, y, BELT_Z - .011), (0, 0, 1), r + .003); weld(b, (side * .7165, y - .045, top - .078), (.035, -.59, -.42), .026); weld(b, (side * .75, TAIL_Y + .11, rail + .017), (.035, -.59, -.42), .026)
         for py in POSTS: weld(b, (side * .76, py, BELT_Z + .004), (0, 0, 1), .019, .0045); weld(b, (side * .76, py, rail - .021), (0, 0, 1), .018, .004)
         for dx in (-.043, .043):
             for dy in (-.043, .043): lathe(b, [(.009, 0), (.009, .006), (.005, .007), (0, .007)], (side * x + dx, y + dy, BELT_Z - .014), (0, 0, 1), 6, 'Steel', wear=.7)
-        box(b, (side * .748, y, rail), (.115, .09, .058), 'BarGrey', .006, wear=.7)
-        for dz in (-.016, .016): lathe(b, [(.008, 0), (.008, .006), (0, .007)], (side * .8055, y, rail + dz), (side, 0, 0), 6, 'Steel', wear=.7)
-        for py in (-1.32, -1.56 + DT / 2, -1.80 + DT):
+        box(b, (side * .748, y, rail), (.082, .068, .046), 'BarGrey', .005, wear=.7)
+        for dz in (-.014, .014): lathe(b, [(.007, 0), (.007, .005), (0, .006)], (side * .789, y, rail + dz), (side, 0, 0), 6, 'Steel', wear=.7)
+        for py in (-1.32, -1.53, -1.71):
             box(b, (side * .76, py, rail), (.052, .022, .052), 'Steel', .003, wear=.8)
             tube(b, [(side * .786, py + .021 * math.cos(q), rail - .034 + .021 * math.sin(q)) for q in [2 * math.pi * k / 8 for k in range(10)]], .0042, 5, 'Steel', cap=False, wear=.8)
-        for py in (-1.26, -1.82 + DT):
+        for py in (-1.26, -1.68):
             box(b, (side * .64, py, .9725), (.05, .05, .005), 'Steel', .0015)
             tube(b, [(side * .64 + .019 * math.cos(q), py + .019 * math.sin(q), .9785) for q in [2 * math.pi * k / 8 for k in range(10)]], .004, 5, 'Steel', cap=False, wear=.8)
-    ry = -1.90 + DT
     tube(b, [(-.76, ry, rail), (.76, ry, rail)], .022, 8, 'BarGrey')
     for px in (-.57, -.19):
         box(b, (px, ry, rail), (.022, .052, .052), 'Steel', .003, wear=.8)
@@ -532,15 +521,17 @@ def main():
     if opt.bake or opt.bake_preview or opt.bake_reuse:
         baked = K.bake(opt.bake_preview, reuse=opt.bake_reuse)
         for name, row in rows.items(): row['materials'] = [s.material.name for s in bpy.data.objects[name].material_slots]
+    body_low_y = round(min(rows[PREFIX + 'Body']['bounds_blender_m'][0][1], rows[PREFIX + 'SpareWheel']['bounds_blender_m'][0][1]), 4)
+    body_high_y = round(max(rows[PREFIX + 'Body']['bounds_blender_m'][1][1], rows[PREFIX + 'SpareWheel']['bounds_blender_m'][1][1]), 4)
     body = dict(wheels={name: dict(part=PREFIX + 'Wheel' + name, hub_three_m=K.three((side * HUB_X, HUB_Y[end], HUB_Z)), rolling_radius_m=TYRE_R,
                                    spin_axis_three=[1, 0, 0], mesh_pivot='hub') for name, (side, end) in WHEELS.items()},
                 headlamps_three_m=[K.three((s * .555, NOSE_Y + .06, GRILLE_Z)) for s in (-1, 1)],
-                tail_lamps_three_m=[K.three((s * .755, TAIL_Y - .02, 1.065)) for s in (-1, 1)],
+                tail_lamps_three_m=[K.three((s * .755, TAIL_Y - .02, 1.035)) for s in (-1, 1)],
                 side_mirrors=dict(slots=['MI_JeepMirrorGlass_L', 'MI_JeepMirrorGlass_R'], centres_three_m=[[-.876, 1.665, -.12], [.876, 1.665, -.12]]),
                 aux_lamps={name: dict(part=PREFIX + name, shown='only when bought (FS47Fleet::SetAuxLamps); hidden on the stock truck', lens_slot='M_Jeep2_AuxLens',
                                       lamps_three_m=[K.three(c) for c in AUX[name]], lens_radius_m=AUX_R[name] - .007) for name in AUX},
                 lamp_slots=['M_Jeep2_HeadLens', 'M_Jeep2_Amber', 'M_Jeep2_TailRed'], decal='textures/T_Jeep2_Decal.png',
-                bounds_blender_m=dict(length=[TAIL_Y - .29, NOSE_Y + .20], half_width=.93, roll_bar_top=2.12, roof_bar_top=2.33))
+                bounds_blender_m=dict(length=[body_low_y, body_high_y], half_width=.90, roll_bar_top=2.12, roof_bar_top=2.33))
     (K.OUT / 'anchors-body.json').write_text(json.dumps(body, indent=1))
     bpy.ops.wm.save_as_mainfile(filepath=str(opt.blend or K.OUT / 'jeep2-full.blend'))
     if not opt.no_export:
