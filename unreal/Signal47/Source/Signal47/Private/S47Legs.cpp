@@ -213,42 +213,49 @@ const TArray<FVector>& RoadRoute(const FString& Next, double Lz)
 {
 	// Evening commute starts south of town, beyond the old diner's exit route.
 	// Stay in the northbound lane through Caliche instead of aiming diagonally across its buildings.
+	const bool bLive = S47RoadTerrain::LivingRoadsEnabled();
+	const auto LanePt = [](double LaneX, double Z) -> FVector2D
+	{
+		const S47RoadTerrain::FHighwaySample H = S47RoadTerrain::HighwayAt(Z);
+		return FVector2D(H.CenterX + LaneX * H.NormalX, Z + LaneX * H.NormalZ);
+	};
 	const double DinerZ = S47RoadShape::DINER().Z;
 	if (Lz > DinerZ + 20 && (Next == TEXT("saro") || Next == TEXT("diner")))
 	{
-		const FString TownKey = Next + TEXT(":north-through-town");
+		const FString TownKey = Next + (bLive ? TEXT(":north-through-town:live") : TEXT(":north-through-town"));
 		if (const auto* Hit = RoadWays().Find(TownKey)) return *Hit;
 		FPts TownPoints;
 		const double End = Next == TEXT("saro") ? -160 : DinerZ + 25;
-		for (double Z = S47RoadShape::TOWN().Z1 + 80; Z >= End; Z -= 10) TownPoints.Add({1.8,Z});
+		for (double Z = S47RoadShape::TOWN().Z1 + 80; Z >= End; Z -= 10) TownPoints.Add(LanePt(1.8, Z));
 		if (Next == TEXT("diner")) TownPoints.Append({{1.8,DinerZ+23},{1.1,DinerZ+17},{-0.8,DinerZ+11},{-3.5,DinerZ+7},{-6,DinerZ+6},{-9,DinerZ+6}});
 		return RoadWays().Add(TownKey,ToWorld(TownPoints,ORIGINS(TEXT("road"))));
 	}
 	// from the south (the diner, the truck any time): off the lot, into the northbound lane, north
 	const bool bSouth = Lz > 540 && (Next == TEXT("station01") || Next == TEXT("saro"));
-	const FString Key = bSouth ? Next + TEXT("S") : Next;
+	const FString Key = (bSouth ? Next + TEXT("S") : Next) + (bLive ? TEXT(":live") : TEXT(""));
 	if (const TArray<FVector>* Hit = RoadWays().Find(Key)) return *Hit;
 	FPts Trk;
 	const FTrack& T = Track();
 	for (int32 i = 0; i < T.Pts.Num(); ++i) if (i % 2 == 0 && T.Pts[i].X < -6) Trk.Add(T.Pts[i]);
 	const double DZ = S47RoadShape::DINER().Z;
+	const double Step = bLive ? 10.0 : 20.0;
 	FPts Pts;
 	if (bSouth)
 	{
 		Pts.Append({ { -9.0, DZ + 6 }, { -7.5, DZ + 5.4 }, { -5.6, DZ + 3.6 }, { -3.8, DZ }, { -1.0, DZ - 8 }, { 1.8, DZ - 20 } });
-		for (double Z = DZ - 40; Z >= (Next == TEXT("saro") ? -160 : 530); Z -= 20) Pts.Add({ 1.8, Z });
+		for (double Z = DZ - 40; Z >= (Next == TEXT("saro") ? -160 : 530); Z -= Step) Pts.Add(LanePt(1.8, Z));
 		if (Next == TEXT("station01")) { Pts.Append({ { 0.4, 521 }, { -2.6, 517 }, { -4.2, 518.5 } }); Pts.Append(Trk); }
 	}
 	else if (Next == TEXT("station01"))
 	{
-		for (double Z = -140; Z <= 510; Z += 20) Pts.Add({ -1.8, Z });
+		for (double Z = -140; Z <= 510; Z += Step) Pts.Add(LanePt(-1.8, Z));
 		Pts.Append({ { -2.6, 513 }, { -4.2, 518.5 } });
 		Pts.Append(Trk);
 	}
 	else if (Next == TEXT("diner"))
 	{
 		// south past the track, then right onto the diner's lot, south of the rig and the sign
-		for (double Z = -140; Z <= DZ - 20; Z += 20) Pts.Add({ -1.8, Z });
+		for (double Z = -140; Z <= DZ - 20; Z += Step) Pts.Add(LanePt(-1.8, Z));
 		// (left facing the diner's door, clear of where the player gets out: diner x 11, z 6)
 		Pts.Append({ { -2.0, DZ - 10 }, { -2.6, DZ - 4 }, { -3.8, DZ }, { -5.6, DZ + 3.6 }, { -7.5, DZ + 5.4 }, { -9.0, DZ + 6 } });
 	}
@@ -256,7 +263,7 @@ const TArray<FVector>& RoadRoute(const FString& Next, double Lz)
 	{
 		for (int32 i = Trk.Num() - 1; i >= 0; --i) Pts.Add(Trk[i]);
 		Pts.Append({ { -4, 519.6 }, { -0.6, 517.4 }, { 1.6, 511 } });
-		for (double Z = 495; Z >= -160; Z -= 20) Pts.Add({ 1.8, Z });
+		for (double Z = 495; Z >= -160; Z -= Step) Pts.Add(LanePt(1.8, Z));
 	}
 	return RoadWays().Add(Key, ToWorld(Pts, ORIGINS(TEXT("road"))));
 }

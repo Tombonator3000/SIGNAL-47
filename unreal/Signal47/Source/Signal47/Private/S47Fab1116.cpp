@@ -1,6 +1,7 @@
 // FAB-1116: Tom's Fab/Megascans download of 16 November 2026: asphalt, ground and nature (S47Fab1116.h).
 #include "S47Fab1116.h"
 #include "S47RoadShape.h"
+#include "S47RoadTerrain.h"
 #include "S47Three.h"
 #include "S47Web.h"
 #include "Components/DecalComponent.h"
@@ -369,10 +370,12 @@ int32 S47Fab1116::AddRoadDecals(AS47Web* W,int32 Parent,double Z0,double Z1)
  {
   UMaterialInterface* M=Mats[D.Kind];
   if(!M)continue;
+  const S47RoadTerrain::FHighwaySample H=S47RoadTerrain::HighwayAt(D.Z);
+  const double Wx=H.CenterX+D.X*H.NormalX,Wz=D.Z+D.X*H.NormalZ;
   const double Ax=FMath::Abs(D.X);
-  const double Y=S47RoadShape::HLow(D.X,D.Z)+S47RoadShape::HwyLift(Ax);
+  const double Y=S47RoadShape::HLow(Wx,Wz)+S47RoadShape::HwyLift(Ax);
   // Unreal's yaw turns +X toward +Y; the road runs along Unreal Y (road-local z), so 90 lays the texture's width along the road.
-  if(UDecalComponent* C=Lay(Under,M,Kinds[D.Kind],D.Length,D.Yaw,S47Three::ToUE(D.X,Y,D.Z)))
+  if(UDecalComponent* C=Lay(Under,M,Kinds[D.Kind],D.Length,D.Yaw+H.YawDeg,S47Three::ToUE(Wx,Y,Wz)))
   {
    C->SetVisibility(false);
    RoadDecals().Add(C);
@@ -397,8 +400,10 @@ int32 S47Fab1116::LayRoadDecals(AS47Web* W,int32 Parent,const TArray<FRoadDecal>
   const int32 K=FMath::Clamp(D.Kind,0,int32(UE_ARRAY_COUNT(Kinds))-1);
   if(!Mats[K])continue;
   // (HwyLift: the crown on the asphalt, the shoulder's fall, 0 on the verge)
-  const double Y=S47RoadShape::HLow(D.X,D.Z)+S47RoadShape::HwyLift(FMath::Abs(D.X));
-  if(UDecalComponent* C=Lay(Under,Mats[K],Kinds[K],D.Length,D.Yaw,S47Three::ToUE(D.X,Y,D.Z)))
+  const S47RoadTerrain::FHighwaySample H=S47RoadTerrain::HighwayAt(D.Z);
+  const double Wx=H.CenterX+D.X*H.NormalX,Wz=D.Z+D.X*H.NormalZ;
+  const double Y=S47RoadShape::HLow(Wx,Wz)+S47RoadShape::HwyLift(FMath::Abs(D.X));
+  if(UDecalComponent* C=Lay(Under,Mats[K],Kinds[K],D.Length,D.Yaw+H.YawDeg,S47Three::ToUE(Wx,Y,Wz)))
   {
    C->SetVisibility(false);
    Out.Add(C);

@@ -84,13 +84,14 @@ namespace
   // The complete transformed footprint must clear the road, its 16.5m flat
   // verge (large rocks additionally clear the 20.4m driving boundary), and walks.
   const double Lane=Rock?20.4:Gravel?6.3:Z<100?10.0:7.5;
-  if(FMath::Abs(X)<Lane+Radius)return false;
+  const double HOff=FMath::Abs(S47RoadTerrain::HighwaySignedOffset(X,Z));
+  if(HOff<Lane+Radius)return false;
   if(Z<-264+Radius || (Z<100 && Z>80-Radius))return false;
   if(Z<100 && (X-Radius<-100 || X+Radius>100))return false;
   if(Z<100 && FMath::Abs(Z+200)<1.6+Radius)return false; // measured patch front; skirt owns it
   // Existing fences, including the original near-SARO prop rows; do not bury
   // their posts or let plants grow through wire. The native power pass runs first.
-  if(Z>=-200-Radius&&Z<=2900+Radius&&FMath::Abs(FMath::Abs(X)-21)<.8+Radius)return false;
+  if(Z>=-200-Radius&&Z<=2900+Radius&&FMath::Abs(HOff-21)<.8+Radius)return false;
   if(Z>=-230-Radius&&Z<=340+Radius)
    for(double Fx:{-16.5,13.5})if(FMath::Abs(X-Fx)<.7+Radius)return false;
   if(Z<100)

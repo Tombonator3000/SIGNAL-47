@@ -239,7 +239,8 @@ double RoadCover(double X, double Z)
 {
 	using namespace S47RoadShape;
 	if (S47GroundEdits::Clears(X, Z, .4)) return 0;   // CALICHE-GROUND: a site's pad, bank or cut
-	const double Ax = FMath::Abs(X), J = Ragged(X, Z);
+	const double HOff = S47RoadTerrain::HighwaySignedOffset(X, Z);
+	const double Ax = FMath::Abs(HOff), J = Ragged(X, Z);
 	double D = 1;
 	if (Z > HWY.Z0 && Z < HWY.Z1)
 	{
@@ -249,7 +250,7 @@ double RoadCover(double X, double Z)
 		if (!bTown && Z > -1000 && Z < 2900)
 		{
 			const double Fx = FMath::Abs(Ax - HWY.Fence);
-			const bool bGap = X > 0 ? Z > EAST_GAP0() && Z < TOWN().Z1 : (Z > MOTEL_GAP0() && Z < MOTEL_GAP1()) || (Z > GUARD.Z0 - 0.6 && Z < GUARD.Z1 + 0.6) || (Z > DINER_GAP0() && Z < TOWN().Z1);
+			const bool bGap = HOff > 0 ? Z > EAST_GAP0() && Z < TOWN().Z1 : (Z > MOTEL_GAP0() && Z < MOTEL_GAP1()) || (Z > GUARD.Z0 - 0.6 && Z < GUARD.Z1 + 0.6) || (Z > DINER_GAP0() && Z < TOWN().Z1);
 			// (Freeform has almost no fence left to grow along: no ruled line of bushes down the land)
 			if (!bGap && !S47OpenLand::Live()) D *= Fence(Fx);
 		}
@@ -281,7 +282,7 @@ double RoadCover(double X, double Z)
 FString RoadWays(double X, double Z)
 {
 	using namespace S47RoadShape;
-	if (FMath::Abs(X) < 6 && Z > HWY.Z0 && Z < HWY.Z1) return TEXT("the highway");
+	if (FMath::Abs(S47RoadTerrain::HighwaySignedOffset(X, Z)) < 6 && Z > HWY.Z0 && Z < HWY.Z1) return TEXT("the highway");
 	const FNear T = TrackNearest(X, Z);
 	if (T.D < TrackHalf(T.S)) return TEXT("the survey track");
 	if (OldNearest(X, Z).D < OLD.Half) return TEXT("the old road");
@@ -296,7 +297,7 @@ double RoadSeam(double X, double Z) { return Seamed(RoadSeamAt(X, Z), [](double 
 
 double RoadSpill(double X, double Z)
 {
-	if (Z > HWY.Z0 && Z < HWY.Z1 && FMath::Abs(X) < 7) return 4;
+	if (Z > HWY.Z0 && Z < HWY.Z1 && FMath::Abs(S47RoadTerrain::HighwaySignedOffset(X, Z)) < 7) return 4;
 	const FNear T = TrackNearest(X, Z);
 	if (T.D < 40 && T.D < TrackHalf(T.S) + 1.1) return 4;
 	if (OldNearest(X, Z).D < OLD.Shoulder + 1) return 4;

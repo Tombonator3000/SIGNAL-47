@@ -24,6 +24,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "StaticMeshResources.h"
 #include "Algo/Reverse.h"
 
@@ -55,7 +56,7 @@ namespace
 		TWeakObjectPtr<AS47Web> World;
 		TWeakObjectPtr<UMaterialInstanceDynamic> Land, Corridor, Land2, Corridor2, Sand, SandCorridor;
 		TArray<int32> Nodes;          // shown while the edge is: the site's, the stones and grass
-		TArray<int32> Old, New;       // the first edge's parts the second one takes the place of, and the second edge's own
+		TArray<int32> Old, New, Skirts;       // the first edge's parts the second one takes the place of, and the second edge's own
 		TArray<TWeakObjectPtr<UDecalComponent>> Decals;   // the second edge's FAB decals (a decal is no primitive: shown by hand)
 		bool bTried = false, bShown = false, bSecond = false;
 		int32 Vertices = 0, Triangles = 0, Instances = 0;
@@ -76,6 +77,12 @@ namespace
 	struct FEdgeMesh { TArray<FEdgeVertex> V; TArray<uint32> Indices; };
 
 	double EdgeSign(double X) { return X < 0 ? -1. : 1.; }
+	void EdgeRoadXZ(double LocalX, double Z, double& OutX, double& OutZ)
+	{
+		const S47RoadTerrain::FHighwaySample H = S47RoadTerrain::HighwayAt(Z);
+		OutX = H.CenterX + LocalX * H.NormalX;
+		OutZ = Z + LocalX * H.NormalZ;
+	}
 	// roadTerrain.ts tint: the desert's vertex colour, which the ground's material multiplies by.
 	FLinearColor EdgeTint(double X, double Z)
 	{
@@ -85,14 +92,18 @@ namespace
 	}
 	double EdgeY(double X, double Z)
 	{
-		const double Ax = FMath::Abs(X);
+		const double Ax = FMath::Abs(S47RoadTerrain::HighwaySignedOffset(X, Z));
 		return S47RoadShape::HLow(X, Z) + (Ax <= S47RoadTerrain::HWY.Shoulder ? S47RoadShape::HwyLift(Ax) + EdgeLiftRoad : EdgeLiftLand);
 	}
 	// Where a lot, a sidewalk, the survey track, the old road or the ranch's road meets the highway the edge stands back: no dust over someone's apron.
 	bool EdgeKeepRoad(double X, double Z)
 	{
-		const double Side = EdgeSign(X);
-		return S47GroundCover::RoadSeam(Side * 5.9, Z) > 0 && S47GroundCover::RoadCover(Side * FMath::Max(FMath::Abs(X), 7.), Z) > 0;
+		const double Off = S47RoadTerrain::HighwaySignedOffset(X, Z);
+		const double Side = EdgeSign(Off);
+		double Sx = X, Sz = Z, Cx = X, Cz = Z;
+		EdgeRoadXZ(Side * 5.9, Z, Sx, Sz);
+		EdgeRoadXZ(Side * FMath::Max(FMath::Abs(Off), 7.), Z, Cx, Cz);
+		return S47GroundCover::RoadSeam(Sx, Sz) > 0 && S47GroundCover::RoadCover(Cx, Cz) > 0;
 	}
 	bool EdgeKeepSite(double Dx, double Z)
 	{
@@ -134,7 +145,7 @@ namespace
 	constexpr double EdgeLipSink = .5;
 	double EdgeLipY(double X, double Z)
 	{
-		const double Ax = FMath::Abs(X);
+		const double Ax = FMath::Abs(S47RoadTerrain::HighwaySignedOffset(X, Z));
 		return S47RoadShape::HLow(X, Z) + (Ax < 5.9 ? S47RoadShape::HwyLift(Ax) + .008 : Ax < 6.1 ? .012 : -.06);
 	}
 	void EdgeAddLip(FEdgeMesh& M, const TArray<double>& Rows)
@@ -145,10 +156,13 @@ namespace
 		{
 			EdgeAddGrid(M, Spaced.Num(), UE_ARRAY_COUNT(Cols), [&](int32 R, int32 C) -> FEdgeVertex
 			{
-				const double X = Side * Cols[Side < 0 ? UE_ARRAY_COUNT(Cols) - 1 - C : C], Z = Spaced[R].X, Half = Spaced[R].Y / 2;
-				const double Y = (Half > 0 ? (EdgeLipY(X, Z - Half) + EdgeLipY(X, Z + Half)) / 2 : EdgeLipY(X, Z)) - (EdgeKeepRoad(X, Z) ? 0 : EdgeLipSink);
-				const FLinearColor Tint = Half > 0 ? (EdgeTint(X, Z - Half) + EdgeTint(X, Z + Half)) * .5f : EdgeTint(X, Z);
-				return { FVector(X, Y, Z), FVector2f(float(X), float(Z)), Tint };
+				const double LocalX = Side * Cols[Side < 0 ? UE_ARRAY_COUNT(Cols) - 1 - C : C], Z = Spaced[R].X, Half = Spaced[R].Y / 2;
+				double Wx = LocalX, Wz = Z, Wxa = LocalX, Wza = Z - Half, Wxb = LocalX, Wzb = Z + Half;
+				EdgeRoadXZ(LocalX, Z, Wx, Wz);
+				if (Half > 0) { EdgeRoadXZ(LocalX, Z - Half, Wxa, Wza); EdgeRoadXZ(LocalX, Z + Half, Wxb, Wzb); }
+				const double Y = (Half > 0 ? (EdgeLipY(Wxa, Wza) + EdgeLipY(Wxb, Wzb)) / 2 : EdgeLipY(Wx, Wz)) - (EdgeKeepRoad(Wx, Wz) ? 0 : EdgeLipSink);
+				const FLinearColor Tint = Half > 0 ? (EdgeTint(Wxa, Wza) + EdgeTint(Wxb, Wzb)) * .5f : EdgeTint(Wx, Wz);
+				return { FVector(Wx, Y, Wz), FVector2f(float(LocalX), float(Z)), Tint };
 			});
 		}
 	}
@@ -175,11 +189,14 @@ namespace
 		{
 			EdgeAddGrid(M, Spaced.Num(), Cols, [&](int32 R, int32 C) -> FEdgeVertex
 			{
-				const double X = Side * EdgeCols[Side < 0 ? Cols - 1 - C : C], Z = Spaced[R].X, Half = Spaced[R].Y / 2;
-				const double Y = Half > 0 ? (EdgeY(X, Z - Half) + EdgeY(X, Z + Half)) / 2 : EdgeY(X, Z);
-				FLinearColor Tint = Half > 0 ? (EdgeTint(X, Z - Half) + EdgeTint(X, Z + Half)) * .5f : EdgeTint(X, Z);
-				Tint.A = EdgeKeepRoad(X, Z) ? 1.f : 0.f;
-				return { FVector(X, Y, Z), FVector2f(float(X), float(Z)), Tint };
+				const double LocalX = Side * EdgeCols[Side < 0 ? Cols - 1 - C : C], Z = Spaced[R].X, Half = Spaced[R].Y / 2;
+				double Wx = LocalX, Wz = Z, Wxa = LocalX, Wza = Z - Half, Wxb = LocalX, Wzb = Z + Half;
+				EdgeRoadXZ(LocalX, Z, Wx, Wz);
+				if (Half > 0) { EdgeRoadXZ(LocalX, Z - Half, Wxa, Wza); EdgeRoadXZ(LocalX, Z + Half, Wxb, Wzb); }
+				const double Y = Half > 0 ? (EdgeY(Wxa, Wza) + EdgeY(Wxb, Wzb)) / 2 : EdgeY(Wx, Wz);
+				FLinearColor Tint = Half > 0 ? (EdgeTint(Wxa, Wza) + EdgeTint(Wxb, Wzb)) * .5f : EdgeTint(Wx, Wz);
+				Tint.A = EdgeKeepRoad(Wx, Wz) ? 1.f : 0.f;
+				return { FVector(Wx, Y, Wz), FVector2f(float(LocalX), float(Z)), Tint };
 			});
 		}
 	}
@@ -199,7 +216,7 @@ namespace
 			});
 		}
 	}
-	UStaticMesh* MakeEdgeMesh(AS47Web* W, const FName Name, const FEdgeMesh& M, UMaterialInterface* Material)
+	UStaticMesh* MakeEdgeMesh(AS47Web* W, const FName Name, const FEdgeMesh& M, UMaterialInterface* Material, bool bWithCollision = false)
 	{
 		const uint32 Count = M.V.Num();
 		if (!Count || M.Indices.IsEmpty()) return nullptr;
@@ -228,11 +245,13 @@ namespace
 		}
 		L.VertexBuffers.ColorVertexBuffer.InitFromColorArray(Colors);
 		FStaticMeshSection S;
-		S.MaterialIndex = 0; S.FirstIndex = 0; S.NumTriangles = M.Indices.Num() / 3; S.MinVertexIndex = 0; S.MaxVertexIndex = Count - 1; S.bEnableCollision = false; S.bCastShadow = false;
+		S.MaterialIndex = 0; S.FirstIndex = 0; S.NumTriangles = M.Indices.Num() / 3; S.MinVertexIndex = 0; S.MaxVertexIndex = Count - 1; S.bEnableCollision = bWithCollision; S.bCastShadow = false;
 		L.Sections.Add(S);
 		L.bHasColorVertexData = true; L.bBuffersInlined = true; L.bIsOptionalLOD = false; L.MaxDeviation = 0; L.SourceMeshBounds = FBoxSphereBounds(Bounds);
+		L.IndexBuffer.TrySetAllowCPUAccess(bWithCollision);
 		L.IndexBuffer.SetIndices(M.Indices, EIndexBufferStride::Force32Bit);
 		auto* Mesh = NewObject<UStaticMesh>(W, Name, RF_Transient);
+		Mesh->bAllowCPUAccess = bWithCollision;
 		Mesh->NeverStream = true; Mesh->bSupportRayTracing = false;
 		FStaticMaterial Slot(Material);
 		Slot.UVChannelData = FMeshUVChannelInfo(1.f);
@@ -241,21 +260,33 @@ namespace
 		Mesh->SetRenderData(MoveTemp(Data));
 		Mesh->SetExtendedBounds(FBoxSphereBounds(Bounds));
 		Mesh->InitResources();
+		if (bWithCollision)
+		{
+			auto* Body = NewObject<UBodySetup>(Mesh, NAME_None, RF_Transient);
+			Body->CollisionTraceFlag = CTF_UseComplexAsSimple;
+			Body->bMeshCollideAll = true;
+			Body->bHasCookedCollisionData = true;
+			Body->bNeverNeedsCookedCollisionData = false;
+			Mesh->SetBodySetup(Body);
+			Body->InvalidatePhysicsData();
+			Body->CreatePhysicsMeshes();
+		}
 		EdgeRun.Vertices += Count; EdgeRun.Triangles += M.Indices.Num() / 3;
 		return Mesh;
 	}
 	// The node it was taken in as (added to Into, the shown-with-the-edge list unless told), -1 when nothing was built.
-	int32 EdgeAddRibbon(AS47Web* W, int32 Parent, const TCHAR* Name, const FEdgeMesh& M, UMaterialInterface* Material, TArray<int32>* Into = nullptr, int32 Sort = 0)
+	int32 EdgeAddRibbon(AS47Web* W, int32 Parent, const TCHAR* Name, const FEdgeMesh& M, UMaterialInterface* Material, TArray<int32>* Into = nullptr, int32 Sort = 0, bool bWithCollision = false)
 	{
 		const FS47WebNode* Group = W->Node(Parent);
 		USceneComponent* Under = Group ? Group->Comp.Get() : nullptr;
-		UStaticMesh* Mesh = Under && Material ? MakeEdgeMesh(W, FName(Name), M, Material) : nullptr;
+		UStaticMesh* Mesh = Under && Material ? MakeEdgeMesh(W, FName(Name), M, Material, bWithCollision) : nullptr;
 		if (!Mesh) { UE_LOG(LogS47RoadEdge, Warning, TEXT("S47: road edge %s: no node %d or no mesh"), Name, Parent); return -1; }
 		auto* C = NewObject<UStaticMeshComponent>(W);
 		C->SetMobility(EComponentMobility::Movable);
 		C->SetStaticMesh(Mesh);
 		C->SetMaterial(0, Material);
-		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (bWithCollision) C->SetCollisionProfileName(TEXT("BlockAll"));
+		C->SetCollisionEnabled(bWithCollision ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
 		C->SetCastShadow(false);
 		C->TranslucencySortPriority = Sort;   // (one sheet of the edge over another: the higher draws last)
 		C->SetGenerateOverlapEvents(false);
@@ -301,13 +332,15 @@ namespace
 			{
 				const double Patches = FMath::Clamp(.75 + 1.1 * FMath::PerlinNoise1D(float(Z * .037 + Side * 31 + Ki * 7)), .05, 1.5);
 				if (Random.FRand() > K.Density * Patches) continue;
-				const double T = Random.FRand(), X = Side * FMath::Lerp(K.MinX, K.MaxX, T * T);
+				const double T = Random.FRand(), LocalX = Side * FMath::Lerp(K.MinX, K.MaxX, T * T);
 				const double Pz = Z + Random.FRandRange(-.7f, .7f);
-				if (!EdgeKeepRoad(X, Pz)) continue;
-				const double Ax = FMath::Abs(X);
-				const double Y = S47RoadShape::HLow(X, Pz) + (Ax <= S47RoadTerrain::HWY.Shoulder ? S47RoadShape::HwyLift(Ax) : 0);
+				double Wx = LocalX, Wz = Pz;
+				EdgeRoadXZ(LocalX, Pz, Wx, Wz);
+				if (!EdgeKeepRoad(Wx, Wz)) continue;
+				const double Ax = FMath::Abs(LocalX);
+				const double Y = S47RoadShape::HLow(Wx, Wz) + (Ax <= S47RoadTerrain::HWY.Shoulder ? S47RoadShape::HwyLift(Ax) : 0);
 				const double Scale = K.Scale * Random.FRandRange(.65f, 1.25f);
-				C->AddInstance(FTransform(FRotator(0, Random.FRandRange(0.f, 360.f), 0), S47Three::ToUE(X, Y, Pz), FVector(Scale)), false);
+				C->AddInstance(FTransform(FRotator(0, Random.FRandRange(0.f, 360.f), 0), S47Three::ToUE(Wx, Y, Wz), FVector(Scale)), false);
 				++Count;
 			}
 			C->BuildTreeIfOutdated(false, true);
@@ -442,7 +475,9 @@ namespace
 				A.Patch = Smooth(-.05, .45, FMath::PerlinNoise1D(float(Z * .083 + Side * 11.3)));   // (about a third of the shoulder)
 				A.Shade = FMath::PerlinNoise1D(float(Z * .047 + Side * 29.1));
 				A.Rag = .5 + .5 * FMath::PerlinNoise1D(float(Z * .21 + Side * 13.7));
-				A.bKeep = EdgeKeepRoad(Side * 5, Z);   // (the same for any x within 7 m)
+				double Kx = Side * 5, Kz = Z;
+				EdgeRoadXZ(Side * 5, Z, Kx, Kz);
+				A.bKeep = EdgeKeepRoad(Kx, Kz);   // (the same for any x within 7 m)
 			}
 		}
 		return P;
@@ -491,16 +526,18 @@ namespace
 			{
 				const FEdgeRow& Row = P.Rows[R];
 				const FEdgeAt& A = P.At[Si][R];
-				const double X = Side * EdgeCols2[Side < 0 ? Cols - 1 - C : C], Ax = FMath::Abs(X);
+				const double LocalX = Side * EdgeCols2[Side < 0 ? Cols - 1 - C : C], Ax = FMath::Abs(LocalX);
+				double Wx = LocalX, Wz = Row.Z, Wxa = LocalX, Wza = Row.Za, Wxb = LocalX, Wzb = Row.Zb;
+				EdgeRoadXZ(LocalX, Row.Z, Wx, Wz);
+				if (Row.Za != Row.Z || Row.Zb != Row.Z) { EdgeRoadXZ(LocalX, Row.Za, Wxa, Wza); EdgeRoadXZ(LocalX, Row.Zb, Wxb, Wzb); } else { Wxa = Wxb = Wx; Wza = Wzb = Wz; }
 				const double Carried = FMath::Min(1., FMath::Max(A.Mouth, A.Exit) * EdgeRamp(Ax, EdgeCarriedAcross)), Stand = A.Stand * EdgeRamp(Ax, EdgeStandAcross);
-				FLinearColor Tint = EdgeTintOn(X, Row);
+				FLinearColor Tint = EdgeTint(Wx, Wz);
 				EdgeShade(Tint, EdgeRamp(Ax, EdgeShoulderTone) * (1 + .06 * A.Shade * EdgeRamp(Ax, EdgeShoulderOnly)) * (1 - .34 * Stand) * (1 - .38 * Carried));
-				// At a dirt road's mouth the first edge stood back; here the asphalt keeps the dirt carried onto it (its shoulder is the mouth's).
-				const bool bKeep = Ax <= 7 ? A.bKeep : EdgeKeepRoad(X, Row.Z);
+				const bool bKeep = Ax <= 7 ? A.bKeep : EdgeKeepRoad(Wx, Wz);
 				const double Keep = bKeep ? 1. : Ax <= 4.8 ? EdgeMouthKeep * A.Mouth : 0.;
 				Tint.A = float(Keep * EdgeRamp(Ax, EdgeInner) * (1 - .4 * A.Stand * EdgeRamp(Ax, EdgeStandThin)));
 				const double Sed = Ax < 4.8 ? FMath::Lerp(EdgeSandSed, EdgeGravelSed, Carried) : FMath::Max(.3 * A.Patch * EdgeRamp(Ax, EdgeGravelAcross), .34 * Stand);
-				FEdgeVertex V{ FVector(X, FMath::Lerp(EdgeY(X, Row.Za), EdgeY(X, Row.Zb), Row.F), Row.Z), EdgeRuleUV(X, A), Tint };
+				FEdgeVertex V{ FVector(Wx, FMath::Lerp(EdgeY(Wxa, Wza), EdgeY(Wxb, Wzb), Row.F), Wz), EdgeRuleUV(LocalX, A), Tint };
 				V.UV1 = FVector2f(float(Sed), 0.f);
 				return V;
 			});
@@ -519,10 +556,13 @@ namespace
 			{
 				const FEdgeRow& Row = P.Rows[R];
 				const FEdgeAt& A = P.At[Si][R];
-				const double X = Side * EdgeSandCols[Side < 0 ? Cols - 1 - C : C], Ax = FMath::Abs(X);
-				FLinearColor Tint = EdgeTintOn(X, Row);
+				const double LocalX = Side * EdgeSandCols[Side < 0 ? Cols - 1 - C : C], Ax = FMath::Abs(LocalX);
+				double Wx = LocalX, Wz = Row.Z, Wxa = LocalX, Wza = Row.Za, Wxb = LocalX, Wzb = Row.Zb;
+				EdgeRoadXZ(LocalX, Row.Z, Wx, Wz);
+				if (Row.Za != Row.Z || Row.Zb != Row.Z) { EdgeRoadXZ(LocalX, Row.Za, Wxa, Wza); EdgeRoadXZ(LocalX, Row.Zb, Wxb, Wzb); } else { Wxa = Wxb = Wx; Wza = Wzb = Wz; }
+				FLinearColor Tint = EdgeTint(Wx, Wz);
 				Tint.A = float((A.bKeep ? 1. : 0.) * EdgeRamp(Ax, EdgeSandAcross) * FMath::Pow(A.E, .8) * (1 - FMath::Max(A.Mouth, A.Exit)));
-				FEdgeVertex V{ FVector(X, FMath::Lerp(EdgeY(X, Row.Za), EdgeY(X, Row.Zb), Row.F), Row.Z), EdgeRuleUV(X, A), Tint };
+				FEdgeVertex V{ FVector(Wx, FMath::Lerp(EdgeY(Wxa, Wza), EdgeY(Wxb, Wzb), Row.F), Wz), EdgeRuleUV(LocalX, A), Tint };
 				V.UV1 = FVector2f(float(EdgeSandSed), 0.f);
 				return V;
 			});
@@ -545,15 +585,43 @@ namespace
 				const FEdgeRow& Row = P.Rows[R];
 				const FEdgeAt& A = P.At[Si][R];
 				const int32 K = Side < 0 ? N - 1 - C : C;
-				const double Ax = K == 0 ? 4.77 - .07 * A.Rag : Cols[K], X = Side * Ax;   // 3 to 10 cm in over the asphalt
-				const double Y = FMath::Lerp(EdgeLipY(X, Row.Za), EdgeLipY(X, Row.Zb), Row.F) - (A.bKeep ? 0 : EdgeLipSink);
-				FLinearColor Tint = EdgeTintOn(X, Row);
+				const double Ax = K == 0 ? 4.77 - .07 * A.Rag : Cols[K], LocalX = Side * Ax;   // 3 to 10 cm in over the asphalt
+				double Wx = LocalX, Wz = Row.Z, Wxa = LocalX, Wza = Row.Za, Wxb = LocalX, Wzb = Row.Zb;
+				EdgeRoadXZ(LocalX, Row.Z, Wx, Wz);
+				if (Row.Za != Row.Z || Row.Zb != Row.Z) { EdgeRoadXZ(LocalX, Row.Za, Wxa, Wza); EdgeRoadXZ(LocalX, Row.Zb, Wxb, Wzb); } else { Wxa = Wxb = Wx; Wza = Wzb = Wz; }
+				const double Y = FMath::Lerp(EdgeLipY(Wxa, Wza), EdgeLipY(Wxb, Wzb), Row.F) - (A.bKeep ? 0 : EdgeLipSink);
+				FLinearColor Tint = EdgeTint(Wx, Wz);
 				EdgeShade(Tint, EdgeRamp(Ax, EdgeLipTone) * (1 + .05 * A.Shade * (K < N - 1 ? 1 : 0)) * (1 - .38 * A.Stand * EdgeRamp(Ax, EdgeLipStand)));
-				FEdgeVertex V{ FVector(X, Y, Row.Z), FVector2f(float(X), float(Row.Z)), Tint };
+				FEdgeVertex V{ FVector(Wx, Y, Wz), FVector2f(float(LocalX), float(Row.Z)), Tint };
 				V.UV1 = FVector2f(float(FMath::Max(.3 * A.Patch * EdgeRamp(Ax, EdgeLipGravel), .34 * A.Stand * EdgeRamp(Ax, EdgeLipStand))), 0.f);
 				return V;
 			});
 		}
+	}
+	void EdgeAddHighwaySkirt(AS47Web* W, int32 Parent, UMaterialInterface* Ground, double Z0, double Z1, const TCHAR* Suffix)
+	{
+		if (!Ground || !S47RoadTerrain::LivingRoadsEnabled()) return;
+		const double Cols[] = { 5.8, 6.6, 9.0, 14.0, 22.0, 36.0, 58.0, 86.0, 114.0 };
+		const double Drops[] = { -.04, -.02, 0., 0., 0., 0., 0., 0., -.25 };
+		const int32 N = UE_ARRAY_COUNT(Cols);
+		const TArray<double> Rows = EdgeHighwayRows(Z0, Z1);
+		FEdgeMesh M;
+		for (const double Side : { -1., 1. })
+		{
+			EdgeAddGrid(M, Rows.Num(), N, [&](int32 R, int32 C) -> FEdgeVertex
+			{
+				const int32 K = Side < 0 ? N - 1 - C : C;
+				const double LocalX = Side * Cols[K], Z = Rows[R];
+				double Wx = LocalX, Wz = Z;
+				EdgeRoadXZ(LocalX, Z, Wx, Wz);
+				const bool bMouthKeep = K >= 2 || EdgeKeepRoad(Wx, Wz);
+				const double Y = S47RoadShape::HLow(Wx, Wz) + Drops[K] - (bMouthKeep ? 0. : EdgeLipSink);
+				FLinearColor Tint = EdgeTint(Wx, Wz);
+				Tint.A = 1.f;
+				return { FVector(Wx, Y, Wz), FVector2f(float(Wx), float(Wz)), Tint };
+			});
+		}
+		EdgeAddRibbon(W, Parent, *FString::Printf(TEXT("S47RoadEdgeSkirt%s"), Suffix), M, Ground, &EdgeRun.Skirts, 0, true);
 	}
 	// Pebbles where it is carried onto the asphalt: most against its edge, a few thrown further in; gravel size, as the edge's own stones.
 	struct FEdgeScatter { double Z, Half, Side, AxIn, AxOut; int32 Count; };
@@ -592,10 +660,12 @@ namespace
 			{
 				const double Ax = S.AxOut - (S.AxOut - S.AxIn) * FMath::Pow(double(Random.FRand()), 1.8);
 				const double Along = Random.FRand() - .5;
-				const double Z = S.Z + (Along + Random.FRand() - .5) * S.Half, X = S.Side * Ax;
-				const double Y = S47RoadShape::HLow(X, Z) + S47RoadShape::HwyLift(Ax) - .005;
+				const double Z = S.Z + (Along + Random.FRand() - .5) * S.Half, LocalX = S.Side * Ax;
+				double Wx = LocalX, Wz = Z;
+				EdgeRoadXZ(LocalX, Z, Wx, Wz);
+				const double Y = S47RoadShape::HLow(Wx, Wz) + S47RoadShape::HwyLift(Ax) - .005;
 				const double Scale = Random.FRand() < .1 ? double(Random.FRandRange(.16f, .22f)) : .07 + .08 * FMath::Square(double(Random.FRand()));
-				C->AddInstance(FTransform(FRotator(0, Random.FRandRange(0.f, 360.f), 0), S47Three::ToUE(X, Y, Z), FVector(Scale)), false);
+				C->AddInstance(FTransform(FRotator(0, Random.FRandRange(0.f, 360.f), 0), S47Three::ToUE(Wx, Y, Wz), FVector(Scale)), false);
 				++Count;
 			}
 		}
@@ -1167,6 +1237,8 @@ namespace
 			RoadLip = EdgeAddRibbon(W, RoadRoot, TEXT("S47RoadEdgeRoadLip"), M, Ground);
 		}
 		EdgeAddStones(W, RoadRoot, TEXT("road"), -2000, 3396);
+		EdgeAddHighwaySkirt(W, RoadRoot, Ground, 40, 360, TEXT("North"));
+		EdgeAddHighwaySkirt(W, RoadRoot, Ground, 620, 1940, TEXT("South"));
 		const double Started2 = FPlatformTime::Seconds();
 		EdgeBuild2(W, RoadRoot, TEXT("Road"), -2000, 3400, EdgeRun.Land2.Get(), EdgeRun.Sand.Get(), Ground, RoadSheet, RoadLip);
 		double Second = FPlatformTime::Seconds() - Started2;
@@ -1260,7 +1332,7 @@ namespace S47RoadEdge
 		S47Fab1116::DressSurfaces(W); // FAB-WORLD-20261119: the old asphalt on meshes takes the scan, everywhere
 		S47PhotoTex2::Dress(W); // TEXTURES-PHOTO-20261112, second round (s47.look.PhotoTex2): barn boards, substation pad and gravel, motel pool deck, school VCT and chalkboards, farm house planks (and V1 linoleum, plaster)
 		S47Fab1123::Reconcile(W); // FAB-1123 (s47.look.Fab1123): the stock tank's mud, Caliche's gravel lots, the two signs and the cacti follow the look
-		if (EdgeRun.Nodes.IsEmpty() && EdgeRun.Old.IsEmpty() && EdgeRun.New.IsEmpty() && EdgeRun.SiteOld.IsEmpty() && EdgeRun.Saro.IsEmpty()) return;
+		if (EdgeRun.Nodes.IsEmpty() && EdgeRun.Old.IsEmpty() && EdgeRun.New.IsEmpty() && EdgeRun.Skirts.IsEmpty() && EdgeRun.SiteOld.IsEmpty() && EdgeRun.Saro.IsEmpty()) return;
 		// SARO-ROADS-20261201: the roads into SARO or the site's first edge (s47.look.SaroRoads), switched at once.
 		const bool bSaro = CvSaroRoads.GetValueOnGameThread() != 0;
 		if (bOn != EdgeRun.bShown || bSaro != EdgeRun.bSaroShown)
@@ -1279,6 +1351,14 @@ namespace S47RoadEdge
 			for (const int32 Node : EdgeRun.Nodes) W->SetVisible(Node, bOn);
 			for (const int32 Node : EdgeRun.Old) W->SetVisible(Node, bOn && !bSecond);
 			for (const int32 Node : EdgeRun.New) W->SetVisible(Node, bOn && bSecond);
+			for (const int32 Node : EdgeRun.Skirts)
+			{
+				W->SetVisible(Node, bOn);
+				if (bWas != bOn)
+					if (const FS47WebNode* SN = W->Node(Node))
+						if (auto* SC = Cast<UPrimitiveComponent>(SN->Comp.Get()))
+							SC->SetCollisionEnabled(bOn ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+			}
 			// A flat sheet needs no shadow, and over the land's bumps its edge draws one. Back in Story.
 			if (bWas != bOn) for (const int32 Strip : EdgeStrips) if (const FS47WebNode* N = W->Node(Strip)) if (auto* C = Cast<UPrimitiveComponent>(N->Comp.Get())) C->SetCastShadow(!bOn);
 		}
