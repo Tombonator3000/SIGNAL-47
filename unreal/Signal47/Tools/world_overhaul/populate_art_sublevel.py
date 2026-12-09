@@ -428,11 +428,11 @@ def main():
     for idx, (mx, my, mz, yaw, sc, asset) in enumerate(motel_mesas):
         spawn_mesh('03_Motel', f'Motel_Mesa_{idx}', asset, to_ue(mx, my, mz), (0.0, yaw, 0.0), sc, cast_shadow=False, collision_profile='NoCollision')
 
-    # Strictly clear of MotelV2 buildings/pool/asphalt (X [-66.5,-29.5], Z [666,723.5]) and SARO_HWY (X [-30.5,-17.5])
+    # Strictly clear of MOTEL_RECT + pool + apron (X [-66.5,-29.0], Z [649.5,724.0]) and SARO_HWY (X [-30.5,-17.5])
     motel_perimeter = [
-        (-68.5, 658.0, 1.15), (-70.0, 682.0, 1.25), (-69.0, 710.0, 1.15), (-56.0, 648.0, 1.10),
-        (-44.0, 658.0, 0.95), (-58.0, 726.0, 1.10), (-46.5, 726.5, 1.00), (-36.0, 725.5, 1.05),
-        (-15.5, 696.0, 1.05), (-14.5, 714.0, 0.95),
+        (-68.5, 658.0, 1.15), (-70.0, 682.0, 1.25), (-69.0, 710.0, 1.15), (-53.5, 646.5, 1.05),
+        (-43.5, 647.5, 0.95), (-34.0, 646.0, 1.00), (-58.0, 726.0, 1.10), (-46.5, 726.5, 1.00),
+        (-36.0, 725.5, 1.05), (-15.5, 696.0, 1.05), (-14.5, 714.0, 0.95),
     ]
     for idx, (bx, bz, bs) in enumerate(motel_perimeter):
         by = motel_ground_y(bx, bz) - 0.16
@@ -446,8 +446,8 @@ def main():
             fx = -34.0 - (i - 10) * 3.2 - rng.uniform(-0.6, 0.6)
             fz = 725.5 + rng.uniform(0.0, 6.0)
         elif i < 24:
-            fx = -56.0 + (i - 19) * 4.5 + rng.uniform(-0.5, 0.5)
-            fz = 656.0 - rng.uniform(0.0, 10.0)
+            fx = -54.0 + (i - 19) * 4.8 + rng.uniform(-0.5, 0.5)
+            fz = 648.0 - rng.uniform(0.0, 6.0)
         else:
             fx = -15.5 + rng.uniform(0.0, 4.5)
             fz = 670.0 + (i - 24) * 12.0
