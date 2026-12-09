@@ -8,9 +8,19 @@
 #include "S47Main.h"
 #include "S47Story.h"
 #include "S47Taken.h"
+#include "S47Three.h"
 #include "S47Walker.h"
+#include "S47Web.h"
 #include "S47World.h"
+#include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "CoreGlobals.h"
+#include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
+#include "UObject/GarbageCollection.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47CaseShot,Log,All);
 
@@ -74,6 +84,14 @@ namespace S47CaseShotLocal
   S47CaseShot::EKind Kind=S47CaseShot::EKind::Door;
   double Yaw0=0,Pitch0=0,X0=0,Z0=0;
   bool bBroken=false;
+  // Breach arm visual components (attached to the shed door's Hinge/JambRoot)
+  TWeakObjectPtr<AS47Web> ArmWeb;
+  TWeakObjectPtr<USceneComponent> ArmJamb,ArmPivot;
+  TWeakObjectPtr<UStaticMeshComponent> ArmUpper,ArmLower,ArmPalm;
+  TArray<TWeakObjectPtr<UStaticMeshComponent>> ArmFingers;
+  TWeakObjectPtr<UMaterialInstanceDynamic> ShadowMat,PaleMat;
+  S47CaseShot::EArmStyle ArmStyle=S47CaseShot::EArmStyle::ShadowFingers;
+  bool bArmLive=false,bArmUsesSc02=false;
  };
  // (never destroyed: its moment would be stopped at the engine's exit, with the walker already gone)
  FState& St(){static FState* S=new FState();return *S;}
@@ -129,6 +147,7 @@ void S47CaseShot::ResetSession()
  S47CaseShotLocal::FState& S=S47CaseShotLocal::St();
  if(S.Moment.IsValid())S.Moment->Stop();
  S.Moment.Reset();S.Walker.Reset();S.Main.Reset();S.Book=FBook();S.bBroken=false;
+ HideBreachArm();
 }
 
 bool S47CaseShot::Live(){const S47CaseShotLocal::FState& S=S47CaseShotLocal::St();return S.Moment.IsValid()&&S.Moment->Live();}
@@ -176,6 +195,184 @@ void S47CaseShot::Step(US47Main* M)
  S.Moment->Release(BreakOut);
  UE_LOG(LogS47CaseShot,Display,TEXT("S47: case shot %s: broken by the player's input"),KindName(S.Kind));
 }
+
+const TCHAR* S47CaseShot::ArmStyleName(EArmStyle Style)
+{
+ switch(Style)
+ {
+ case EArmStyle::ShadowFingers:return TEXT("shadow_fingers");
+ case EArmStyle::FullBacklitArm:return TEXT("full_backlit_arm");
+ }
+ return TEXT("shadow_fingers");
+}
+
+S47CaseShot::FBreachArmPose S47CaseShot::BreachArmPose(double AgeS,bool bMoments,bool bHeadMotion,EArmStyle Style)
+{
+ FBreachArmPose Out;Out.Style=Style;
+ if(!bMoments||!FMath::IsFinite(AgeS)||AgeS<0.||AgeS>=BreachArmSeconds)return Out;
+ const bool bSoft=!bHeadMotion;
+ const double InS=bSoft?.50:.14;
+ const double OutS=bSoft?.50:.42;
+ const double InU=FMath::Clamp(AgeS/InS,0.,1.);
+ const double OutU=FMath::Clamp((BreachArmSeconds-AgeS)/OutS,0.,1.);
+ const double EaseIn=bSoft?InU*InU*(3.-2.*InU):1.-(1.-InU)*(1.-InU);
+ const double EaseOut=OutU*OutU*(3.-2.*OutU);
+ Out.Alpha=FMath::Clamp(FMath::Min(EaseIn,EaseOut),0.,1.);
+ const double BaseReach=Style==EArmStyle::FullBacklitArm?42.:20.;
+ Out.ReachOutCm=Out.Alpha*BaseReach*(bSoft?.4:1.);
+ Out.CurlDeg=Out.Alpha*(Style==EArmStyle::FullBacklitArm?58.:68.)*(bSoft?.65:1.);
+ Out.bVisible=Out.Alpha>.001;
+ return Out;
+}
+
+namespace S47CaseShotLocal
+{
+ bool LiveWorldOk(US47Main* M){return !IsEngineExitRequested()&&!GExitPurge&&!IsGarbageCollecting()&&IsValid(M)&&IsValid(M->Web);}
+
+ UMaterialInstanceDynamic* MakeArmMat(AS47Web* Web,uint32 Rgb,float Rough)
+ {
+  UMaterialInterface* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+  if(!Base||!Web)return nullptr;
+  UMaterialInstanceDynamic* Mid=UMaterialInstanceDynamic::Create(Base,Web);
+  Mid->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(Rgb));
+  Mid->SetScalarParameterValue(TEXT("Roughness"),Rough);
+  Mid->SetScalarParameterValue(TEXT("NativeLighting"),1.f);
+  return Mid;
+ }
+
+ UStaticMeshComponent* MakeArmPart(AS47Web* Web,USceneComponent* Parent,const TCHAR* Name,UStaticMesh* Mesh)
+ {
+  auto* C=NewObject<UStaticMeshComponent>(Web,Name);
+  C->SetMobility(EComponentMobility::Movable);
+  C->SetupAttachment(Parent);
+  C->SetStaticMesh(Mesh);
+  C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  C->SetCollisionResponseToAllChannels(ECR_Ignore);
+  C->SetCastShadow(true);
+  C->SetReceivesDecals(false);
+  C->SetVisibility(false);
+  C->RegisterComponent();
+  return C;
+ }
+
+ bool EnsureArmRig(US47Main* M,USceneComponent* JambRoot)
+ {
+  FState& S=St();
+  if(!LiveWorldOk(M)||!JambRoot)return false;
+  AS47Web* Web=M->Web.Get();
+  if(S.ArmPivot.IsValid()&&S.ArmWeb.Get()==Web&&S.ArmJamb.Get()==JambRoot&&S.ArmPalm.IsValid()&&S.ArmFingers.Num()==5)return true;
+  UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+  UStaticMesh* Cyl=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+  if(!Cube||!Cyl)return false;
+  const TCHAR* Sc02UpPkg=TEXT("/Game/Signal47/HorrorSC02/SM_SC02_PaleUpperArm");
+  const TCHAR* Sc02LoPkg=TEXT("/Game/Signal47/HorrorSC02/SM_SC02_PaleLowerArm");
+  UStaticMesh* UpperMesh=FPackageName::DoesPackageExist(Sc02UpPkg)?LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Signal47/HorrorSC02/SM_SC02_PaleUpperArm.SM_SC02_PaleUpperArm")):nullptr;
+  UStaticMesh* LowerMesh=FPackageName::DoesPackageExist(Sc02LoPkg)?LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Signal47/HorrorSC02/SM_SC02_PaleLowerArm.SM_SC02_PaleLowerArm")):nullptr;
+  S.bArmUsesSc02=UpperMesh!=nullptr&&LowerMesh!=nullptr;
+  if(!UpperMesh)UpperMesh=Cyl;
+  if(!LowerMesh)LowerMesh=Cyl;
+  auto* Pivot=NewObject<USceneComponent>(Web,TEXT("S47CaseShotBreachArmPivot"));
+  Pivot->SetMobility(EComponentMobility::Movable);
+  Pivot->SetupAttachment(JambRoot);
+  Pivot->RegisterComponent();
+  S.ArmWeb=Web;S.ArmJamb=JambRoot;S.ArmPivot=Pivot;
+  S.ArmUpper=MakeArmPart(Web,Pivot,TEXT("S47BreachArmUpper"),UpperMesh);
+  S.ArmLower=MakeArmPart(Web,Pivot,TEXT("S47BreachArmLower"),LowerMesh);
+  S.ArmPalm=MakeArmPart(Web,Pivot,TEXT("S47BreachArmPalm"),Cube);
+  S.ArmFingers.Reset();
+  for(int32 Fi=0;Fi<5;++Fi)S.ArmFingers.Add(MakeArmPart(Web,Pivot,*FString::Printf(TEXT("S47BreachArmFinger_%d"),Fi),Cyl));
+  S.ShadowMat=MakeArmMat(Web,0x0c0e11,0.86f);
+  UMaterialInterface* Sc02Skin=FPackageName::DoesPackageExist(TEXT("/Game/Signal47/HorrorSC02/Materials/M_SC02_PaleSkin"))?LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Signal47/HorrorSC02/Materials/M_SC02_PaleSkin.M_SC02_PaleSkin")):nullptr;
+  S.PaleMat=MakeArmMat(Web,0xa3aaaf,0.68f);
+  if(Sc02Skin&&S.ArmUpper.IsValid())S.ArmUpper->SetMaterial(0,Sc02Skin);
+  return true;
+ }
+}
+
+void S47CaseShot::ShowBreachArm(US47Main* M,USceneComponent* JambRoot,EArmStyle Style)
+{
+ StepBreachArm(M,JambRoot,0.01,Style);
+}
+
+void S47CaseShot::StepBreachArm(US47Main* M,USceneComponent* JambRoot,double AgeS,EArmStyle Style)
+{
+ using namespace S47CaseShotLocal;
+ const bool bMoments=!M||!M->Flow||M->Flow->bCameraMoments;
+ const bool bHead=!M||!M->Flow||M->Flow->bHeadMotion;
+ const FBreachArmPose Pose=BreachArmPose(AgeS,bMoments,bHead,Style);
+ if(!Pose.bVisible){HideBreachArm();return;}
+ if(!EnsureArmRig(M,JambRoot))return;
+ FState& S=St();
+ S.ArmStyle=Style;S.bArmLive=true;
+ const bool bFull=Style==EArmStyle::FullBacklitArm;
+ UMaterialInterface* Mat=bFull?Cast<UMaterialInterface>(S.PaleMat.Get()):Cast<UMaterialInterface>(S.ShadowMat.Get());
+ if(bFull&&S.bArmUsesSc02)
+ {
+  if(UMaterialInterface* Sc02Skin=FPackageName::DoesPackageExist(TEXT("/Game/Signal47/HorrorSC02/Materials/M_SC02_PaleSkin"))?LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Signal47/HorrorSC02/Materials/M_SC02_PaleSkin.M_SC02_PaleSkin")):nullptr)
+   Mat=Sc02Skin;
+ }
+ // Jamb anchor: right-hand latch jamb relative to FS47FarmShedDoor::Hinge (+X east = 96 cm, +Y south/outward, +Z up = 118 cm).
+ if(USceneComponent* Pivot=S.ArmPivot.Get())
+ {
+  Pivot->SetRelativeLocation(FVector(96.0,-2.0+Pose.ReachOutCm*0.35,118.0));
+  Pivot->SetVisibility(true,true);
+ }
+ if(auto* Up=S.ArmUpper.Get())
+ {
+  if(Mat)Up->SetMaterial(0,Mat);
+  Up->SetVisibility(bFull);Up->SetHiddenInGame(!bFull);
+  if(bFull)
+  {
+   Up->SetRelativeLocation(FVector(-6.0,-28.0+Pose.ReachOutCm*0.25,10.0));
+   Up->SetRelativeRotation(FRotator(68.0,-18.0,0.0));
+   Up->SetRelativeScale3D(S.bArmUsesSc02?FVector(0.92,0.92,0.92):FVector(0.11,0.11,0.42));
+  }
+ }
+ if(auto* Lo=S.ArmLower.Get())
+ {
+  if(Mat)Lo->SetMaterial(0,Mat);
+  Lo->SetVisibility(true);Lo->SetHiddenInGame(false);
+  const double ForeOut=bFull?-10.0+Pose.ReachOutCm*0.65:-12.0+Pose.ReachOutCm*0.30;
+  Lo->SetRelativeLocation(FVector(bFull?-2.0:1.5,ForeOut,bFull?2.0:0.0));
+  Lo->SetRelativeRotation(FRotator(bFull?78.0:86.0,bFull?-12.0:-6.0,0.0));
+  Lo->SetRelativeScale3D(S.bArmUsesSc02?FVector(0.88,0.88,0.88):FVector(0.085,0.085,0.38));
+ }
+ if(auto* Palm=S.ArmPalm.Get())
+ {
+  if(Mat)Palm->SetMaterial(0,Mat);
+  Palm->SetVisibility(true);Palm->SetHiddenInGame(false);
+  Palm->SetRelativeLocation(FVector(1.5,3.5+Pose.ReachOutCm*0.20,0.0));
+  Palm->SetRelativeRotation(FRotator(0.0,-Pose.CurlDeg*0.25,0.0));
+  Palm->SetRelativeScale3D(FVector(0.032,0.095,0.105));
+ }
+ // 5 long articulated fingers wrapping around the outer (+Y) face of the latch jamb toward +X.
+ const double FingerZ[5]={4.4,2.0,-0.4,-2.8,-5.2};
+ const double FingerLen[5]={0.115,0.132,0.125,0.105,0.088};
+ const double FingerPitch[5]={8.0,2.0,-4.0,-10.0,-32.0};
+ for(int32 Fi=0;Fi<S.ArmFingers.Num();++Fi)if(auto* F=S.ArmFingers[Fi].Get())
+ {
+  if(Mat)F->SetMaterial(0,Mat);
+  F->SetVisibility(true);F->SetHiddenInGame(false);
+  const double Curl=Pose.CurlDeg*(Fi==4?0.55:1.0);
+  F->SetRelativeLocation(FVector(3.8+Pose.ReachOutCm*0.08,7.0+Pose.ReachOutCm*0.24,FingerZ[Fi]));
+  F->SetRelativeRotation(FRotator(90.0+FingerPitch[Fi],-Curl,0.0));
+  F->SetRelativeScale3D(FVector(0.022,0.020,FingerLen[Fi]));
+ }
+}
+
+void S47CaseShot::HideBreachArm()
+{
+ using namespace S47CaseShotLocal;
+ FState& S=St();
+ S.bArmLive=false;
+ if(IsEngineExitRequested()||GExitPurge||IsGarbageCollecting())return;
+ const auto Hide=[](UStaticMeshComponent* C){if(C){C->SetVisibility(false);C->SetHiddenInGame(true);}};
+ Hide(S.ArmUpper.Get());Hide(S.ArmLower.Get());Hide(S.ArmPalm.Get());
+ for(const auto& F:S.ArmFingers)Hide(F.Get());
+ if(USceneComponent* Pivot=S.ArmPivot.Get())Pivot->SetVisibility(false,true);
+}
+
+bool S47CaseShot::BreachArmLive(){return S47CaseShotLocal::St().bArmLive;}
 
 bool S47CaseShot::SelfTest(TArray<FString>& Lines)
 {
@@ -227,5 +424,24 @@ bool S47CaseShot::SelfTest(TArray<FString>& Lines)
  }
  // ---- the player's input breaks it ----
  Check(!Broken(0,0,0)&&!Broken(.01,.01,.1)&&Broken(.2,0,0)&&Broken(0,-.2,0)&&Broken(0,0,.8),TEXT("a small drift of the mouse leaves it; a turn of the look or a step breaks it"));
+ // ---- breach arm visual: both styles, reduced motion gating, and clean teardown ----
+ {
+  const FBreachArmPose Shadow=BreachArmPose(.25,true,true,EArmStyle::ShadowFingers);
+  const FBreachArmPose Full=BreachArmPose(.25,true,true,EArmStyle::FullBacklitArm);
+  const FBreachArmPose Before=BreachArmPose(-.05,true,true,EArmStyle::ShadowFingers);
+  const FBreachArmPose After=BreachArmPose(BreachArmSeconds,true,true,EArmStyle::ShadowFingers);
+  const bool bVariants=Shadow.bVisible&&Full.bVisible&&Shadow.Alpha>0&&Full.ReachOutCm>Shadow.ReachOutCm&&!Before.bVisible&&!After.bVisible
+   &&FCString::Strcmp(ArmStyleName(EArmStyle::ShadowFingers),TEXT("shadow_fingers"))==0
+   &&FCString::Strcmp(ArmStyleName(EArmStyle::FullBacklitArm),TEXT("full_backlit_arm"))==0;
+  const FBreachArmPose NoMoments=BreachArmPose(.25,false,true,EArmStyle::ShadowFingers);
+  const FBreachArmPose RushNormal=BreachArmPose(.08,true,true,EArmStyle::FullBacklitArm);
+  const FBreachArmPose RushSoft=BreachArmPose(.08,true,false,EArmStyle::FullBacklitArm);
+  const bool bReduced=!NoMoments.bVisible&&RushSoft.bVisible&&RushSoft.ReachOutCm<RushNormal.ReachOutCm;
+  ShowBreachArm(nullptr,nullptr,EArmStyle::FullBacklitArm);
+  const bool bSafeNull=!BreachArmLive();
+  HideBreachArm();
+  const bool bTeardown=!BreachArmLive();
+  Check(bVariants&&bReduced&&bSafeNull&&bTeardown,TEXT("breach arm supports shadow fingers and full backlit arm, gates on reduced motion, and tears down cleanly"));
+ }
  return bAll;
 }
