@@ -23,6 +23,7 @@
 #include "Engine/Texture.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "StaticMeshResources.h"
+#include "Misc/PackageName.h"
 #include "RenderUtils.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroArrival,Log,All);
@@ -265,17 +266,28 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
  Query(FVector(-1.175,-.66,12.2),FVector(14.25,.12,1.1));
  Query(FVector(5.4,-.66,15.225),FVector(1.1,.12,4.95));
  Query(FVector(6.625,-.66,17.15),FVector(1.35,.12,1.1));
- // Low shouldered monument stays wholly outside both driving and pedestrian corridors.
- Box(TEXT("signFoundation"),FVector(-7.3,-.59,15.5),FVector(.50,.18,3.50),Kerb);
- Box(TEXT("signMonument"),FVector(-7.3,.06,15.5),FVector(.40,1.32,3.40),Cream);
- Box(TEXT("signCap"),FVector(-7.3,.755,15.5),FVector(.50,.07,3.50),Kerb);
- for(double X:{-7.54,-7.06})
+ // Low shouldered monument: prefer Blender 1986 PBR SM_SaroV2_MonumentSign (retires BasicShapes/Cube monument/frame + legibleSiteSign clone).
+ UStaticMesh* V2Monument=FPackageName::DoesPackageExist(TEXT("/Game/Signal47/Art/Saro1986/V2/SM_SaroV2_MonumentSign"))
+  ? LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Signal47/Art/Saro1986/V2/SM_SaroV2_MonumentSign.SM_SaroV2_MonumentSign"),nullptr,LOAD_NoWarn|LOAD_Quiet)
+  : nullptr;
+ if(V2Monument)
  {
-  for(double Z:{13.91,17.09})Box(TEXT("signVerticalFrame"),FVector(X,.12,Z),FVector(.022,1.09,.035),Metal);
-  for(double Y:{-.42,.66})Box(TEXT("signHorizontalFrame"),FVector(X,Y,15.5),FVector(.022,.035,3.21),Metal);
+  UStaticMeshComponent* Mon=Authored(TEXT("v2MonumentSign"),V2Monument,NewSign,Parent);
+  Mon->SetCastShadow(true);
  }
- UStaticMeshComponent* Sign=NewObject<UStaticMeshComponent>(W);Sign->SetMobility(EComponentMobility::Movable);Sign->SetStaticMesh(Face->GetStaticMesh());Sign->SetMaterial(0,Face->GetMaterial(0));Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);Sign->SetCastShadow(false);Sign->SetHiddenInGame(true);Sign->SetupAttachment(ParentComp);Sign->RegisterComponent();
- FTransform SignPose=Face->GetComponentTransform();SignPose.AddToTranslation(S47Three::ToUE(SignDelta));Sign->SetWorldTransform(SignPose);W->AdoptNode(Sign,Parent,TEXT("arrival:legibleSiteSign"));S->Parts.Add(Sign);
+ else
+ {
+  Box(TEXT("signFoundation"),FVector(-7.3,-.59,15.5),FVector(.50,.18,3.50),Kerb);
+  Box(TEXT("signMonument"),FVector(-7.3,.06,15.5),FVector(.40,1.32,3.40),Cream);
+  Box(TEXT("signCap"),FVector(-7.3,.755,15.5),FVector(.50,.07,3.50),Kerb);
+  for(double X:{-7.54,-7.06})
+  {
+   for(double Z:{13.91,17.09})Box(TEXT("signVerticalFrame"),FVector(X,.12,Z),FVector(.022,1.09,.035),Metal);
+   for(double Y:{-.42,.66})Box(TEXT("signHorizontalFrame"),FVector(X,Y,15.5),FVector(.022,.035,3.21),Metal);
+  }
+  UStaticMeshComponent* Sign=NewObject<UStaticMeshComponent>(W);Sign->SetMobility(EComponentMobility::Movable);Sign->SetStaticMesh(Face->GetStaticMesh());Sign->SetMaterial(0,Face->GetMaterial(0));Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);Sign->SetCastShadow(false);Sign->SetHiddenInGame(true);Sign->SetupAttachment(ParentComp);Sign->RegisterComponent();
+  FTransform SignPose=Face->GetComponentTransform();SignPose.AddToTranslation(S47Three::ToUE(SignDelta));Sign->SetWorldTransform(SignPose);W->AdoptNode(Sign,Parent,TEXT("arrival:legibleSiteSign"));S->Parts.Add(Sign);
+ }
  // Shielded period-style sign lamps and one annex wall pack illuminate the new visitor ground.
  auto Lamp=[&](const FVector& At,const FVector& Target,float Lumens,float Width,float Reach,const S47ExteriorFixtures::FFixture& Fixture=S47ExteriorFixtures::FFixture())
  {

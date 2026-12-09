@@ -45,8 +45,8 @@ namespace S47SaroBatchBLocal
   double X0, X1, Z0, Z1;
   bool Has(double X, double Z, double Grow = 0) const { return X > X0 - Grow && X < X1 + Grow && Z > Z0 - Grow && Z < Z1 + Grow; }
  };
- // SARO-HERO's hand-placed foreground (Fable, S47SaroHeroDress): the dusk frame and the night frame. Nothing of this inside.
- const FRect HeroBoxes[] = { { 22, 40, 24, 32 }, { 1, 17, 17, 22 } };
+ // SARO-HERO's hand-placed foreground (Fable, S47SaroHeroDress): the dusk frame and the night frame, plus visitor stalls cleanly kept oil-free.
+ const FRect HeroBoxes[] = { { 22, 40, 24, 32 }, { 1, 17, 17, 22 }, { -18.5, -7.5, 10.5, 20.5 } };
  // S47SaroFixes' walks (the arrival's concrete route): a kerb is widened away from them.
  const FRect Walks[] = { { -20, -9.4, 5.1, 6.3 }, { -12.2, -11, 6.3, 10.5 }, { -8.725, -7.8, 10.5, 20.5 }, { -8.3, 5.95, 11.65, 12.75 },
   { 4.85, 5.95, 12.75, 17.7 }, { 5.95, 7.3, 16.6, 17.7 }, { 20.1, 39.8, 5.9, 6.5 } };
