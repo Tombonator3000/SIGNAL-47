@@ -24,8 +24,7 @@
 // last saw the player (a look like any other).
 //
 // The hiding places are data, per place (Hides): the four of the Alderete farm are built from what already stands there (the farm's
-// props, S47FarmDressing, and the stock tank, S47FarmWindmill). The plan's fourth, the ditch, has no ground in the farm's terrain yet
-// (the ranch road has no ditch): the chicken coop stands in for it until one is dug.
+// props, S47FarmDressing, the stock tank, S47FarmWindmill, and the roadside ditch + earthen berm, S47FarmDressing).
 // s47.week.Searcher (1): 0 the old phase three (the plain reserve, FS47WeekCase::ReserveSearcher, and the search's 180 s cap).
 // Pure here: no world, no allocation in a step. Positions are three-space metres (the area's), Y up; the data are road-local.
 namespace S47FarmHides
@@ -45,7 +44,7 @@ namespace S47FarmHides
 	SIGNAL47_API double BreachShake(bool bOn, double ToDoor, bool bThrown, bool bDriving);
 
 	// One hiding place. Prop: the thing it is behind (road-local middle, PropHalf its rough half-size); Label: its words in a thought.
-	// Which: 0 a farm prop (S47FarmDressing), 1 the stock tank (S47FarmWindmill).
+	// Which: 0 a farm prop (S47FarmDressing), 1 the stock tank (S47FarmWindmill), 2 the roadside ditch (S47FarmDressing).
 	struct FHide { const TCHAR* Id; const TCHAR* Label; double PropX, PropZ, PropHalf; int32 Which; };
 	SIGNAL47_API TConstArrayView<FHide> Hides(const FString& Place);
 
@@ -75,6 +74,18 @@ namespace S47FarmHides
 	SIGNAL47_API const TCHAR* ThoughtGetDown(); // in a place, but standing or lit   // it had the player, and the taking was refused (the night's gates)
 	// Its words for the record a flash gives (the better find), at the clock's words.
 	SIGNAL47_API FString FlashRecord(const FString& ClockWords);
+
+	// Camera flash freeze state on the week-case searcher (once per case visit, pure).
+	struct FFlashFreezeState
+	{
+		double Left = 0.0;
+		bool bHeld = false;
+		FVector LookAt = FVector::ZeroVector;
+		void Reset() { Left = 0.0; bHeld = false; LookAt = FVector::ZeroVector; }
+	};
+	SIGNAL47_API double ActivateFlashFreeze(FFlashFreezeState& State, double Seconds, const FVector& FlashEye);
+	SIGNAL47_API bool StepFlashFreeze(FFlashFreezeState& State, double Dt);
+	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
 
 class SIGNAL47_API FS47FarmSearcher

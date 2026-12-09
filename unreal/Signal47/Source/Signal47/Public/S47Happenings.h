@@ -31,6 +31,7 @@ class FS47Calm;
 class UStaticMeshComponent;
 class UPointLightComponent;
 class UPrimitiveComponent;
+struct FS47PaleBody;
 namespace S47Cast{struct FGround;}
 struct FS47MapView;
 struct FS47RhythmNow;
@@ -749,6 +750,9 @@ public:
  // player (FS47FreeformDirector::OrbSawPlayer): on night 10 they have reported.
  FString SpineBeatRow(double Clock) const;
  void SpineOrbSaw();
+ FString SpineStatusLine() const;
+ bool DevSpinePlayLead(FString& OutWhy);
+ bool DevSpineTriggerMiss(FString& OutWhy);
  // Each beat of it, for the log and the game test (-S47FirstHourTest): "S47: first hour: <id> at HH:MM <heard|seen|text>". Not saved.
  enum class EFirstHow:uint8{Heard,Seen,Text};
  struct FFirstHourRec{FString Id;double Clock=0;EFirstHow How=EFirstHow::Text;};
@@ -1169,6 +1173,18 @@ private:
  void StepSpineBeats(double Dt);
  void MissSpineBeat(const S47SpineBeats::FBeat& B);
  void SpineReport(const TCHAR* How);
+ struct FFencePaleRun
+ {
+  TSharedPtr<FS47PaleBody> Body;
+  TWeakObjectPtr<AS47Web> Web;
+  FVector At=FVector::ZeroVector;
+  double Yaw=0,HeadYaw=0,Age=0,SeenFor=0,RetreatLeft=0;
+  bool bActive=false,bSeen=false,bRetreating=false;
+ };
+ FFencePaleRun SpineFencePale;
+ void StepSpineFencePale(double Dt,int32 Night,double Hour,double Clock,const FString& Area);
+ void StopSpineFencePale();
+ double N3AwayPrevClock=-1.;
  // ANYWHERE-20261108: a landing that came down unseen and unlogged is called in by somebody out there who saw it, on the CB or
  // through Dale on the walkie (CallNow). Nothing is marked until the call is really heard (CallHeard). False: nothing to hear it on.
  bool CallInLanding(FSite& R);

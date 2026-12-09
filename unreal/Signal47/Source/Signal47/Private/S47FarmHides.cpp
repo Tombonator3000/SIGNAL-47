@@ -9,17 +9,17 @@
 namespace S47FarmHidesLocal
 {
 	TAutoConsoleVariable<int32> CvSearcher(TEXT("s47.week.Searcher"), 1,
-		TEXT("PLAN-CHECK-1 (UKESAKER patch 4): 1 phase three of the week case at the shed has its searcher: the tall thing out of the shed goes to the last sound, then looks at the farm's hiding places (behind the tractor, the hay stack, the stock tank, the chicken coop) one by one on what it sees and hears (the observation contract), a light going ahead of it, and gives up after ninety seconds or four looks; crouched in a hiding place with the lamp off the player counts as hidden; seen, it comes, and on foot it takes the player after its sign (way out E). 0: the old phase three (the plain reserve at the truck, the search's three-minute cap)."));
+		TEXT("PLAN-CHECK-1 (UKESAKER patch 4): 1 phase three of the week case at the shed has its searcher: the tall thing out of the shed goes to the last sound, then looks at the farm's hiding places (behind the tractor, the hay stack, the stock tank, in the roadside ditch) one by one on what it sees and hears (the observation contract), a light going ahead of it, and gives up after ninety seconds or four looks; crouched in a hiding place with the lamp off the player counts as hidden; seen, it comes, and on foot it takes the player after its sign (way out E). 0: the old phase three (the plain reserve at the truck, the search's three-minute cap)."));
 
 	bool Finite(const FVector& V) { return FMath::IsFinite(V.X) && FMath::IsFinite(V.Y) && FMath::IsFinite(V.Z); }
 	double Flat(const FVector& A, const FVector& B) { return FVector2D::Distance(FVector2D(A.X, A.Z), FVector2D(B.X, B.Z)); }
-	// The farm's four, road-local. The props' middles are S47FarmDressingRows.inl's (tractor, stack, coop) and S47FarmWindmill's tank.
+	// The farm's four, road-local. The props' middles are S47FarmDressingRows.inl's (tractor, stack), S47FarmWindmill's tank, and S47FarmDressing's roadside ditch berm.
 	const S47FarmHides::FHide Farm[] =
 	{
 		{ TEXT("tractor"), TEXT("behind the tractor"), 113.454, 170.468, 2.0, 0 },
 		{ TEXT("hay"), TEXT("behind the hay stack"), 149.5, 168.5, 2.4, 0 },
 		{ TEXT("tank"), TEXT("behind the stock tank"), 150.7, 210.2, 2.3, 1 },
-		{ TEXT("coop"), TEXT("behind the chicken coop"), 85.5, 220.4, 1.6, 0 },
+		{ TEXT("ditch"), TEXT("in the roadside ditch"), 86.5, 228.5, 0.75, 2 },
 	};
 }
 
@@ -125,6 +125,79 @@ const TCHAR* S47FarmHides::ThoughtLetGo() { return TEXT("It had me. Then it just
 FString S47FarmHides::FlashRecord(const FString& ClockWords)
 {
 	return FString::Printf(TEXT("%s. The flash caught it in the Alderete yard: tall, too thin, turned toward me, a light held low in front of it. The frame is the only time I have seen it whole."), *ClockWords);
+}
+
+double S47FarmHides::ActivateFlashFreeze(FFlashFreezeState& State, double Seconds, const FVector& FlashEye)
+{
+	if (State.bHeld || !FMath::IsFinite(Seconds) || Seconds <= 0.0 || !S47FarmHidesLocal::Finite(FlashEye)) return 0.0;
+	State.bHeld = true;
+	State.Left = Seconds;
+	State.LookAt = FlashEye;
+	return Seconds;
+}
+
+bool S47FarmHides::StepFlashFreeze(FFlashFreezeState& State, double Dt)
+{
+	const double StepDt = FMath::IsFinite(Dt) ? FMath::Max(0.0, Dt) : 0.0;
+	State.Left = FMath::Max(0.0, State.Left - StepDt);
+	return State.Left > 0.0;
+}
+
+bool S47FarmHides::SelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	const auto Check = [&](bool bPass, const FString& Why)
+	{
+		bOk &= bPass;
+		Lines.Add(FString::Printf(TEXT("%s farm hides: %s"), bPass ? TEXT("PASS") : TEXT("FAIL"), *Why));
+	};
+	// 1. Roadside ditch hide row and point/look geometry.
+	{
+		const TConstArrayView<FHide> All = Hides(TEXT("farm"));
+		const bool bRows = All.Num() == 4
+			&& FCString::Strcmp(All[0].Label, TEXT("behind the tractor")) == 0
+			&& FCString::Strcmp(All[1].Label, TEXT("behind the hay stack")) == 0
+			&& FCString::Strcmp(All[2].Label, TEXT("behind the stock tank")) == 0
+			&& FCString::Strcmp(All[3].Id, TEXT("ditch")) == 0
+			&& FCString::Strcmp(All[3].Label, TEXT("in the roadside ditch")) == 0
+			&& All[3].Which == 2;
+		bool bGeom = false;
+		if (All.Num() == 4)
+		{
+			const FHide& Ditch = All[3];
+			const FVector2D Shed(84.5, 206.5), Prop(Ditch.PropX, Ditch.PropZ);
+			const FVector2D Pt = PointOf(Ditch, Shed);
+			const FVector2D Lk1 = LookOf(Ditch, Shed, 1.0), Lk2 = LookOf(Ditch, Shed, -1.0);
+			const TArray<FVector2D> Pts = { Pt };
+			bGeom = FVector2D::Distance(Pt, Shed) > FVector2D::Distance(Prop, Shed) + Ditch.PropHalf * 0.5
+				&& FMath::IsNearlyEqual(FVector2D::Distance(Pt, Lk1), LookSide, 1e-6)
+				&& FVector2D::Distance(Lk1, Lk2) > LookSide * 1.9
+				&& In(Pts, Pt.X, Pt.Y) == 0
+				&& Pt.X > 80.5 && Pt.Y > 210.0 && Pt.Y < 235.0
+				&& Lk1.X > 80.2 && Lk2.X < 95.0;
+		}
+		Check(bRows && bGeom, TEXT("ditch is the 4th farm hide with valid point/look geometry clear of the pasture fence"));
+	}
+	// 2. FlashFreeze activates once per case visit and counts down cleanly.
+	{
+		FFlashFreezeState State;
+		const FVector EyeA(90.0, 1.6, 220.0), EyeB(95.0, 1.6, 215.0);
+		const double Miss = ActivateFlashFreeze(State, 0.0, EyeA);
+		const bool bStillFree = !State.bHeld && Miss == 0.0;
+		const double First = ActivateFlashFreeze(State, 1.8, EyeA);
+		const bool bFrozen = State.bHeld && FMath::IsNearlyEqual(First, 1.8, 1e-9) && StepFlashFreeze(State, 0.5) && FMath::IsNearlyEqual(State.Left, 1.3, 1e-9);
+		const double Second = ActivateFlashFreeze(State, 2.2, EyeB);
+		const bool bOnce = Second == 0.0 && State.LookAt.Equals(EyeA, 1e-6);
+		const bool bExpired = !StepFlashFreeze(State, 2.0) && State.Left == 0.0;
+		const double After = ActivateFlashFreeze(State, 2.0, EyeB);
+		State.Reset();
+		const bool bCleared = !State.bHeld && State.Left == 0.0;
+		const double NextVisit = ActivateFlashFreeze(State, 1.4, EyeB);
+		const bool bResetOk = bCleared && State.bHeld && FMath::IsNearlyEqual(NextVisit, 1.4, 1e-9);
+		Check(bStillFree && bFrozen && bOnce && bExpired && After == 0.0 && bResetOk,
+			TEXT("flash freeze activates once per case visit, counts down, and resets between visits"));
+	}
+	return bOk;
 }
 
 // ---------------------------------------------------------------- the searcher's brain
@@ -268,7 +341,7 @@ namespace S47FarmHidesLocal
 // ---------------------------------------------------------------- the self-test (pure)
 bool FS47FarmSearcher::SelfTest(TArray<FString>& Lines)
 {
-	bool OK = true;
+	bool OK = S47FarmHides::SelfTest(Lines);
 	const auto Check = [&](bool B, const FString& Why) { OK &= B; Lines.Add(FString::Printf(TEXT("%s farm searcher: %s"), B ? TEXT("PASS") : TEXT("FAIL"), *Why)); };
 	using namespace S47FarmHides;
 	// The data: the farm's four, each once, its words clean of the case's banned words; none elsewhere yet.

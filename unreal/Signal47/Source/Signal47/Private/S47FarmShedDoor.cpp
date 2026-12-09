@@ -1,4 +1,5 @@
 #include "S47FarmShedDoor.h"
+#include "S47CaseShot.h"
 #include "S47TextFix.h"
 #include "S47FarmBuildings.h"
 #include "S47FarmHides.h"
@@ -258,6 +259,10 @@ void FS47FarmShedDoor::Pose()
   C->SetWorldLocationAndRotation(S47Three::ToUE(P),FRotator(Fly<1?(1-Fly)*(140+I*37):0,BaseYaw+Pieces[I].Yaw+(1-Fly)*90*(I%2?1:-1),Fly<1?(1-Fly)*(70+I*23):0));
   C->SetWorldScale3D(Pieces[I].Size);
  }
+ if(bShow&&Now==EState::Broken&&BrokeAt>=0&&(T-BrokeAt)<S47CaseShot::BreachArmSeconds)
+  S47CaseShot::StepBreachArm(M,H,T-BrokeAt);
+ else if(S47CaseShot::BreachArmLive())
+  S47CaseShot::HideBreachArm();
 }
 
 void FS47FarmShedDoor::Stop()
@@ -265,6 +270,7 @@ void FS47FarmShedDoor::Stop()
  const bool bLive=S47ShedDoorLocal::LiveEnough(M);
  Life.Reset();
  S47FarmBuildings::SetShedDoorShut(false);
+ S47CaseShot::HideBreachArm();
  if(bLive)
  {
   if(Scene.IsValid())for(FS47Rect& R:Scene->CollidersMutable(S47ShedDoorLocal::Walk))if(R.Id==S47ShedDoorLocal::Rect)R.MinX=R.MaxX=R.MinZ=R.MaxZ=1e9;
@@ -311,6 +317,7 @@ void FS47FarmShedDoor::Calm()
 {
  Pending.Reset();CaptureFrom=-1;LastRap=-1;Raps.Reset();Answer.Reset();AnswerAt=-1;bKnocked=false;AnswerCount=0;HushUntil=0;
  Bulge=BulgeV=Jiggle=0;KickIndex=0;NextKick=-1;PushLeft=0;MoodNow=EMood::Still;
+ S47CaseShot::HideBreachArm();
 }
 
 void FS47FarmShedDoor::Due(double After,S47ShedSound::EKind Kind,float Gain,float Rate,bool bInside,float Lp)
@@ -362,6 +369,7 @@ bool FS47FarmShedDoor::DevKnock()
 void FS47FarmShedDoor::Breach()
 {
  BrokeAt=T;Jiggle=1;
+ S47CaseShot::ShowBreachArm(M,Hinge.Get());
  Due(0,S47ShedSound::EKind::Splinter,1.25f);
  Due(0,S47ShedSound::EKind::Kick,1.1f,.88f);
  Due(.22,S47ShedSound::EKind::Chain,.85f,.95f);
@@ -531,6 +539,13 @@ bool FS47FarmShedDoor::SelfTest(TArray<FString>& Lines)
   S47FarmBuildings::SetShedDoorShut(true);const bool bClosed=S47FarmBuildings::Blocked(C.X,C.Y,.27)||!S47FarmBuildings::Available();
   S47FarmBuildings::SetShedDoorShut(bWas);
   Check(bOpen&&bClosed,TEXT("the gap in the feed shed's wall follows the door: through it when open or broken, stopped when shut"));
+ }
+ {
+  const S47CaseShot::FBreachArmPose AtBreach=S47CaseShot::BreachArmPose(.2,true,true);
+  const S47CaseShot::FBreachArmPose AtOut=S47CaseShot::BreachArmPose(1.5,true,true);
+  S47CaseShot::HideBreachArm();
+  Check(FMath::IsNearlyEqual(S47CaseShot::BreachArmSeconds,1.4)&&AtBreach.bVisible&&!AtOut.bVisible&&!S47CaseShot::BreachArmLive(),
+   TEXT("the breach arm is visible right after the breach and gone before the searcher steps out"));
  }
  return OK;
 }

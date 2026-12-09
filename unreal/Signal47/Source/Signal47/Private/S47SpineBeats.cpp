@@ -43,6 +43,8 @@ namespace S47SpineBeatsLocal
    TEXT("SARO OPS / Back at the desk after 15:00."),
    TEXT("A slip by the phone, in a hard square hand: \"Somebody was in the building yesterday afternoon with nobody on watch. The desk is tidied and two strips are gone off the printer. Who was at my station? D.\""),
    false,EBeat::Num},
+  // Night 19 follow-on: after Drown19, ~03:10 by the east yard fence at the yard lamp edge.
+  {EBeat::FencePale19,19,27.+10./60.,29.,-1.,nullptr,nullptr,nullptr,nullptr,true,EBeat::Drown19},
  };
  static_assert(UE_ARRAY_COUNT(Beats)==S47SpineBeats::BeatCount,"one row per beat");
  constexpr uint32 AllBits=(1u<<S47SpineBeats::BeatCount)-1u;
@@ -57,11 +59,24 @@ TArrayView<const S47SpineBeats::FBeat> S47SpineBeats::All(){return TArrayView<co
 
 S47J::FObj S47SpineBeats::Save(const FState& S)
 {
- if(!S.Done&&!S.Missed&&!S.Opened&&!S.Came&&!S.Slips&&!S.bReported)return S47J::FObj();
+ if(!S.Done&&!S.Missed&&!S.Opened&&!S.Came&&!S.Slips&&!S.bReported&&!S.N3.Any())return S47J::FObj();
  const S47J::FObj O=S47J::New();
  S47J::Set(O,TEXT("done"),int32(S.Done));S47J::Set(O,TEXT("missed"),int32(S.Missed));S47J::Set(O,TEXT("opened"),int32(S.Opened));
  S47J::Set(O,TEXT("came"),int32(S.Came));S47J::Set(O,TEXT("slips"),int32(S.Slips));
  if(S.bReported)S47J::Set(O,TEXT("reported"),true);
+ if(S.N3.Any())
+ {
+  const S47J::FObj N=S47J::New();
+  if(S.N3.bPostPosted)S47J::Set(N,TEXT("postPosted"),true);
+  if(S.N3.bPostPicked)S47J::Set(N,TEXT("postPicked"),true);
+  if(S.N3.bPostPaid)S47J::Set(N,TEXT("postPaid"),true);
+  if(S.N3.bDewRuined)S47J::Set(N,TEXT("dewRuined"),true);
+  if(S.N3.AwaySeconds>0)S47J::Set(N,TEXT("awaySec"),S.N3.AwaySeconds);
+  if(S.N3.bWasAway)S47J::Set(N,TEXT("wasAway"),true);
+  if(S.N3.bOpsDone)S47J::Set(N,TEXT("opsDone"),true);
+  if(S.N3.bLogbookNote)S47J::Set(N,TEXT("logbook"),true);
+  S47J::Set(O,TEXT("n3"),N);
+ }
  return O;
 }
 S47SpineBeats::FState S47SpineBeats::Load(const S47J::FObj& O)
@@ -71,6 +86,17 @@ S47SpineBeats::FState S47SpineBeats::Load(const S47J::FObj& O)
  const auto Bits=[&O](const TCHAR* K){const int32 V=S47J::Int(O,K);return V>0?uint32(V)&S47SpineBeatsLocal::AllBits:0u;};
  S.Done=Bits(TEXT("done"));S.Missed=Bits(TEXT("missed"));S.Opened=Bits(TEXT("opened"));S.Came=Bits(TEXT("came"));S.Slips=Bits(TEXT("slips"));
  S.bReported=S47J::Bool(O,TEXT("reported"));
+ if(const S47J::FObj N=S47J::Obj(O,TEXT("n3")))
+ {
+  S.N3.bPostPosted=S47J::Bool(N,TEXT("postPosted"));
+  S.N3.bPostPicked=S47J::Bool(N,TEXT("postPicked"));
+  S.N3.bPostPaid=S47J::Bool(N,TEXT("postPaid"));
+  S.N3.bDewRuined=S47J::Bool(N,TEXT("dewRuined"));
+  const double Away=S47J::Num(N,TEXT("awaySec"));S.N3.AwaySeconds=FMath::IsFinite(Away)&&Away>0?Away:0.;
+  S.N3.bWasAway=S47J::Bool(N,TEXT("wasAway"));
+  S.N3.bOpsDone=S47J::Bool(N,TEXT("opsDone"));
+  S.N3.bLogbookNote=S47J::Bool(N,TEXT("logbook"));
+ }
  return S;
 }
 
@@ -131,6 +157,19 @@ bool S47SpineBeats::AttendantSees(bool bLightsUp,double DistM,bool bAway)
 {
  return bLightsUp&&!bAway&&FMath::IsFinite(DistM)&&DistM<=AttendantNearM;
 }
+bool S47SpineBeats::N3OpsReady(const FN3State& N3,double NightHour,bool bInOps)
+{
+ if(N3.bOpsDone||!bInOps||NightHour<N3OpsHour||NightHour>=30.)return false;
+ return N3.bPostPicked||(N3.bWasAway&&N3.AwaySeconds>=N3AwayOpsS);
+}
+FString S47SpineBeats::N3RowText(const FN3State& N3,double NightHour,double Clock)
+{
+ if(N3.bPostPosted&&!N3.bPostPicked&&!N3.bDewRuined&&NightHour>=N3FromHour&&Clock<N3DewAt)
+  return TEXT("POST BOX / by 20:30 / bring in the mail");
+ if(N3.bLogbookNote&&NightHour<30.)return TEXT("NOW: LOG BOOK / another hand");
+ if(N3.bDewRuined&&!N3.bPostPaid&&NightHour<26.)return TEXT("NOW: CREDIT SLIP");
+ return FString();
+}
 
 // ---------------------------------------------------------------- the words
 FString S47SpineBeats::Key(EBeat B)
@@ -143,6 +182,7 @@ FString S47SpineBeats::Key(EBeat B)
  case EBeat::Flat21: return TEXT("spine_rock_lights_d21");
  case EBeat::Attendant21: return TEXT("spine_attendant_d21");
  case EBeat::Desk25: return TEXT("spine_two_strips_d25");
+ case EBeat::FencePale19: return TEXT("spine_fence_pale_d19");
  default: return FString();
  }
 }
@@ -180,6 +220,48 @@ FString S47SpineBeats::DeskRecord()
 {
  return TEXT("Day 25: someone was at the OPS desk while I was out. Two strips laid side by side, the array's printer and a field logger's tape, the same minute ringed on both, 02:14. Not my hand. Fresh tracks in the gravel by the gate.");
 }
+FString S47SpineBeats::FencePaleToast()
+{
+ return TEXT("Something pale stands low by the east fence at the edge of the yard lamp, then draws back into the dark.");
+}
+FString S47SpineBeats::FencePaleRecord(const FString& Clock)
+{
+ return FString::Printf(TEXT("At %s something pale stood low by the east fence at the edge of the yard lamp, watching the yard. When I looked straight at it, it pulled back into the dark."),*Clock);
+}
+FString S47SpineBeats::N3DalePostToast()
+{
+ return TEXT("Mail's at the box. Ward's envelope. Bring it in before the dew. That's your film money for the station.");
+}
+FString S47SpineBeats::N3PostPaidToast(int32 Pay)
+{
+ return FString::Printf(TEXT("POST BOX / Ward's envelope brought in dry before the dew. Film allowance credited (+$%d)."),Pay);
+}
+FString S47SpineBeats::N3DewToast()
+{
+ return TEXT("POST BOX / The dew got to Ward's envelope on the post. The damp check will wait for a credit slip tomorrow.");
+}
+FString S47SpineBeats::N3OpsToast(bool bLogbook)
+{
+ return bLogbook
+  ?FString(TEXT("OPS CONTROL / The overhead lamp is off, the console chair is swung toward the window, headphones hiss faintly on the desk with a three-beat pulse, and a logbook note points toward Alderete."))
+  :FString(TEXT("OPS CONTROL / The overhead lamp is off, the console chair is swung toward the window, and the headphones on the desk carry faint static and a three-beat pulse."));
+}
+FString S47SpineBeats::N3PostRecord(const FString& Clock,int32 Pay)
+{
+ return FString::Printf(TEXT("At %s I brought Ward's envelope in from the mailbox before the dew settled, keeping the station's film allowance ($%d)."),*Clock,Pay);
+}
+FString S47SpineBeats::N3DewRecord(const FString& Clock)
+{
+ return FString::Printf(TEXT("At %s Ward's envelope at the mailbox was damp from the night dew. The check cannot be cashed tonight; noted for a credit slip on night 4."),*Clock);
+}
+FString S47SpineBeats::N3OpsRecord(const FString& Clock,bool bChairTurned)
+{
+ return FString::Printf(TEXT("At %s back in OPS control: the overhead lamp was out%s, and the headphones on the desk carried faint static with a quiet three-beat motif."),*Clock,bChairTurned?TEXT(", the console chair turned toward the window"):TEXT(", the console chair facing the window"));
+}
+FString S47SpineBeats::N3LogbookRecord(const FString& Clock)
+{
+ return FString::Printf(TEXT("At %s another hand had left a line open in the OPS logbook pointing toward the Alderete place."),*Clock);
+}
 
 bool S47SpineBeats::SelfTest(TArray<FString>& Lines)
 {
@@ -194,9 +276,9 @@ bool S47SpineBeats::SelfTest(TArray<FString>& Lines)
    const FBeat& B=All()[I];
    bTable&=int32(B.Beat)==I&&(B.Night==10||B.Night==19||B.Night==21||B.Night==25)&&B.From>=8.&&B.From<B.Until&&B.Until<=30.;
    if(B.Place)bTable&=B.Pin&&*B.Pin&&B.Row&&*B.Row&&B.Slip&&*B.Slip&&B.RowFrom>=0&&B.RowFrom<=B.From&&B.After==EBeat::Num;
-   else bTable&=!B.Pin&&!B.Row&&!B.Slip&&B.After!=EBeat::Num&&Of(B.After).Night==B.Night&&Of(B.After).Place!=nullptr&&B.From>=Of(B.After).From;
+   else bTable&=!B.Pin&&!B.Row&&!B.Slip&&B.After!=EBeat::Num&&Of(B.After).Night==B.Night&&(Of(B.After).Place!=nullptr||Of(B.After).After!=EBeat::Num)&&B.From>=Of(B.After).From;
   }
-  Check(bTable,TEXT("a beat each on nights 10, 19, 21 and 25 with its place, pin, row and slip; the drowning and the attendant follow their night's lights"));
+  Check(bTable,TEXT("a beat each on nights 10, 19, 21 and 25 with its place, pin, row and slip; the drowning, fence pale and attendant follow their night's beats"));
  }
  // Tom's rules: nights 10, 19 and 21 only with their Weeks24 row scheduled (S47SpineWeek1::BigHolds and the mission keep it off a
  // big night's night); night 25 is the big night's (round 3, at night), so its beat is in the afternoon, ended hours before the round.
@@ -235,7 +317,12 @@ bool S47SpineBeats::SelfTest(TArray<FString>& Lines)
   const bool bAfter=Ready(S,Of(EBeat::Drown19))&&Ready(S,Of(EBeat::Attendant21))&&!Ready(S,Of(EBeat::Truck19));
   S.Missed|=Bit(EBeat::Desk25);
   FState CameOnly;CameOnly.Came=Bit(EBeat::Truck19);
-  Check(bBefore&&bAfter&&!Ready(S,Of(EBeat::Desk25))&&Ready(FState(),Of(EBeat::Desk25))&&Ready(CameOnly,Of(EBeat::Drown19))&&!DrownRecord(TEXT("02:50"),false,false,false).Contains(TEXT("truck")),TEXT("the drowning follows the light over the truck (or the player come to SARO for it without the truck), the attendant the lights over the rock; done or missed is never asked again"));
+  FState DrownDone;DrownDone.Done=Bit(EBeat::Drown19);
+  const FBeat& Fence=Of(EBeat::FencePale19);
+  Check(bBefore&&bAfter&&!Ready(S,Of(EBeat::Desk25))&&Ready(FState(),Of(EBeat::Desk25))&&Ready(CameOnly,Of(EBeat::Drown19))
+   &&!Ready(S,Fence)&&Ready(DrownDone,Fence)&&Fence.Night==19&&FMath::IsNearlyEqual(Fence.From,27.+10./60.)&&Fence.Until==29.&&!MissNow(DrownDone,Fence,30*86400.)
+   &&!DrownRecord(TEXT("02:50"),false,false,false).Contains(TEXT("truck")),
+   TEXT("the drowning follows the light over the truck (or the player come to SARO for it without the truck), fence pale follows drowning, the attendant the lights over the rock; done or missed is never asked again"));
  }
  // A miss: only at the close of its window, only when it was open with nothing but the player's absence keeping it back, never when the
  // player came (a refusal then lapses it), never for a follow-on.
@@ -286,16 +373,37 @@ bool S47SpineBeats::SelfTest(TArray<FString>& Lines)
  // Saved and loaded as it was; nothing to keep keeps nothing; an older save or a new game starts empty.
  {
   FState S;S.Done=Bit(EBeat::Drone10)|Bit(EBeat::Truck19);S.Missed=Bit(EBeat::Flat21);S.Opened=Bit(EBeat::Flat21)|Bit(EBeat::Drone10);S.Came=Bit(EBeat::Drone10);S.Slips=Bit(EBeat::Flat21);S.bReported=true;
+  S.N3.bPostPosted=true;S.N3.bPostPicked=true;S.N3.bPostPaid=true;S.N3.AwaySeconds=1500.;S.N3.bWasAway=true;S.N3.bOpsDone=true;S.N3.bLogbookNote=true;
   const FState L=Load(Save(S));
   const S47J::FObj Junk=S47J::New();S47J::Set(Junk,TEXT("done"),int32(0x7fffffff));S47J::Set(Junk,TEXT("missed"),-5);
   const FState J=Load(Junk);
-  Check(L.Done==S.Done&&L.Missed==S.Missed&&L.Opened==S.Opened&&L.Came==S.Came&&L.Slips==S.Slips&&L.bReported&&!Save(FState()).IsValid()&&Load(S47J::FObj()).Done==0
+  Check(L.Done==S.Done&&L.Missed==S.Missed&&L.Opened==S.Opened&&L.Came==S.Came&&L.Slips==S.Slips&&L.bReported
+   &&L.N3.bPostPosted&&L.N3.bPostPicked&&L.N3.bPostPaid&&!L.N3.bDewRuined&&FMath::IsNearlyEqual(L.N3.AwaySeconds,1500.)&&L.N3.bWasAway&&L.N3.bOpsDone&&L.N3.bLogbookNote
+   &&!Save(FState()).IsValid()&&Load(S47J::FObj()).Done==0&&!Load(S47J::FObj()).N3.Any()
    &&!Load(S47J::FObj()).bReported&&J.Done==S47SpineBeatsLocal::AllBits&&J.Missed==0,TEXT("kept in the save as it was; an older save or a new game has none; a bad number keeps only real beats"));
+ }
+ // Night 3: post box row until 20:40 dew deadline, OPS return ready with mail or >=20 min away from 20:10+.
+ {
+  FN3State N;N.bPostPosted=true;
+  Check(N3RowText(N,19.5,2.*86400.+19.5*3600.)==TEXT("POST BOX / by 20:30 / bring in the mail")
+   &&N3RowText(N,N3DewHour,N3DewAt).IsEmpty()&&!N3OpsReady(N,20.0,true)&&!N3OpsReady(N,20.5,true),
+   TEXT("night 3 post box row holds from 19:30 until the 20:40 dew deadline; OPS return waits until 20:10 with mail or >=20 min away"));
+  N.bPostPicked=true;
+  Check(N3RowText(N,20.,2.*86400.+20.*3600.).IsEmpty()&&N3OpsReady(N,N3OpsHour,true)&&!N3OpsReady(N,N3OpsHour,false),
+   TEXT("night 3 mail pickup clears the post box row and readies OPS return from 20:10 indoors"));
+  FN3State Away;Away.bWasAway=true;Away.AwaySeconds=N3AwayOpsS;
+  Check(N3OpsReady(Away,N3OpsHour,true)&&!N3OpsReady(FN3State{true,false,false,true,0.,false,false,false},N3OpsHour,true),
+   TEXT("night 3 OPS return triggers after 20 min away too; dew alone does not trigger it"));
+  Away.bOpsDone=true;Away.bLogbookNote=true;
+  Check(N3RowText(Away,21.,2.*86400.+21.*3600.)==TEXT("NOW: LOG BOOK / another hand"),
+   TEXT("night 3 >=40 min away sets NOW: LOG BOOK / another hand"));
  }
  // The words: plain, nothing of the far side, no em dash, never 47; the keys are their own.
  {
   TArray<FString> All_={ReportRecord(TEXT("20:41")),DrownToast(true,false),DrownToast(true,true),DrownToast(false,false),DrownRecord(TEXT("02:50"),true,false,true),DrownRecord(TEXT("04:10"),true,true,false),
-   DrownRecord(TEXT("02:50"),false,false,true),AttendantToast(),AttendantRecord(TEXT("21:40")),DeskToast(),DeskRecord()};
+   DrownRecord(TEXT("02:50"),false,false,true),FencePaleToast(),FencePaleRecord(TEXT("03:15")),N3DalePostToast(),N3PostPaidToast(N3FilmMoney),N3DewToast(),
+   N3OpsToast(false),N3OpsToast(true),N3PostRecord(TEXT("19:45"),N3FilmMoney),N3DewRecord(TEXT("20:40")),N3OpsRecord(TEXT("20:15"),true),N3LogbookRecord(TEXT("20:30")),
+   AttendantToast(),AttendantRecord(TEXT("21:40")),DeskToast(),DeskRecord()};
   for(const FBeat& B:All()){if(B.Row)All_.Add(B.Row);if(B.Slip)All_.Add(B.Slip);if(B.Pin)All_.Add(B.Pin);}
   bool bClean=true;
   const TCHAR EmDash=TCHAR(0x2014);

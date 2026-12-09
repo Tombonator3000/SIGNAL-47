@@ -951,7 +951,13 @@ FString FS47Rhythm::TonightText() const
  if(!F||!S47Tension::MeterOn())return TEXT("I KVELD   spenningsmåleren er av (s47.tension.Meter 0) eller ikke i Freeform");
  if(Tension.Night!=FS47FreeformSession::NightOf(F->Clock()))return TEXT("I KVELD   måleren har ikke begynt natta ennå");
  static const TArray<FString> NoHolds;
- return S47Tension::TonightText(Tension,TensionHoldsNight==Tension.Night?TensionHolds:NoHolds);
+ FString Out=S47Tension::TonightText(Tension,TensionHoldsNight==Tension.Night?TensionHolds:NoHolds);
+ if(F->Happenings)
+ {
+  const FString Spine=F->Happenings->SpineStatusLine();
+  if(!Spine.IsEmpty())Out+=TEXT("\n")+Spine;
+ }
+ return Out;
 }
 
 void FS47Rhythm::LogPanel() const
