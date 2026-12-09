@@ -29,6 +29,8 @@
 #include "Misc/Paths.h"
 #include "Misc/TVariant.h"
 #include "S47Audio.h"
+#include "S47Radio.h"
+#include "Engine/Texture2D.h"
 #include "S47WebAudio.h"
 #include "S47GasBayDoor.h"
 #include "S47MidnightBackrooms.h"
@@ -111,6 +113,10 @@ namespace
 		TEXT("Night Shift D328: 1 enables inspecting Reyes's UV phosphor notes with E (+50 cents each) and diegetic UV/zoom counter reactions; 0 off."));
 	TAutoConsoleVariable<int32> CVarCalicheHuntLure(TEXT("s47.caliche.HuntLure"),1,
 		TEXT("Night Shift D328: 1 lets the clerk ring the counter desk bell during a hunt to lure the hunter back to the till; 0 off."));
+	TAutoConsoleVariable<int32> CVarCalicheDeskRadio(TEXT("s47.caliche.DeskRadio"),1,
+		TEXT("Night Shift D330: 1 enables the interactive spatial AM transceiver on the west checkout counter wing; 0 off."));
+	TAutoConsoleVariable<int32> CVarCalicheShopUpgrades(TEXT("s47.caliche.ShopUpgrades"),1,
+		TEXT("Night Shift D330: 1 enables persisted shop upgrades (shells, brace wedge, forecourt alert, 365 nm bulb); 0 off."));
 	TAutoConsoleVariable<int32> CVarCalicheSounds(TEXT("s47.caliche.Sounds"),1,
 		TEXT("1 the station's own made sounds (Scripts/make-caliche-sounds.py, staged in Audio/Raw/night): the door chime rings as a customer or a copy crosses the front door ")
 		TEXT("(ding-dong in, one soft note out; never the hunter or the clerk), the driveway hose bell rings once per axle as the fleet car rolls in, the car idles, ")
@@ -257,6 +263,7 @@ namespace S47MidnightYard
 	const FMark WatchPumps{TEXT("WatchPumps"), {7991.7,4.7,2063.65}, {7987.4,6.1,2063.65}};
 	// stood at x 7980.28: at 7979.80 the clerk stood inside a walk box behind the counter and every Place put it out to 7980.27 (d320 runs, S47Walker 'out of a collider')
 	const FMark SidearmMark{TEXT("Sidearm"), {7980.28,ShopFloor,2071.39}, {7979.81,6.46,2070.28}};
+	const FMark DeskRadioMark{TEXT("DeskRadio"), {7981.15,ShopFloor,2071.55}, {7979.58,ShopFloor+1.02,2071.15}};
 	const FMark CustomerMark{TEXT("CustomerTarget"), Marks[0].Stand, {7981.10,ShopFloor+1.40,2068.88}};
 	const FVector2D Pavement(7987.4,2063.65), AtTill(7981.1,2068.88);
 	const FVector2D DoorOutside(7984.8,2067.20), DoorInside(7982.35,2067.20);
@@ -1352,21 +1359,45 @@ struct FS47MidnightStation::FState
 	bool CircuitOut=false;
 	double CallCooldown=0., ListenForBell=0., GazeSoundIn=0., AgitatedTime=0.;
 	int32 PrepareCue=0;
-	struct FUvClue { TWeakObjectPtr<UStaticMeshComponent> Mesh; FVector Aim=FVector::ZeroVector; };
+	struct FUvClue { TWeakObjectPtr<UStaticMeshComponent> Mesh; TWeakObjectPtr<UMaterialInstanceDynamic> Mat; FVector Aim=FVector::ZeroVector; };
 	TArray<FUvClue> UvClues;
 	int32 UvCluesFoundMask=0;
+	int32 ShopUpgradesMask=0;
+	TWeakObjectPtr<UStaticMeshComponent> DeskRadioMesh;
+	TSharedPtr<FS47Receiver> DeskRadioReceiver;
+	bool PatronUvCopy=false;
+	bool PatronUvSheenActive=false;
+	TWeakObjectPtr<UStaticMeshComponent> PatronUvMarks[2];
+	double CopyTellClock=0.;
+	double RadioDriftClock=0.;
+	void ClearPatronUvMarks()
+	{
+		for(auto& Mark:PatronUvMarks)
+		{
+			if(Mark.IsValid()) Mark->DestroyComponent();
+			Mark.Reset();
+		}
+		PatronUvSheenActive=false;
+	}
 	void InstallUvClues()
 	{
 		UvClues.Reset(); UvCluesFoundMask=0;
 		if(!IsValid(M) || !M->Web) return;
-		auto* Base=Asset<UMaterialInterface>(TEXT("/Game/Web/Base/M_Web_Lit_Opaque"));
+		auto* DecalQuad=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/CalicheService/Lift/CounterExtras/SM_CalicheLift_UvNoteQuad.SM_CalicheLift_UvNoteQuad"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+		auto* DecalMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/CalicheService/Lift/CounterExtras/Materials/M_CalicheLift_UvNoteDecal.M_CalicheLift_UvNoteDecal"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+		auto* FallbackBase=Asset<UMaterialInterface>(TEXT("/Game/Web/Base/M_Web_Lit_Opaque"));
 		auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
-		if(!Base || !Cube) return;
-		auto* Phosphor=UMaterialInstanceDynamic::Create(Base,M->Web);
-		Phosphor->SetVectorParameterValue(TEXT("Color"),FLinearColor(.06f,.22f,.32f));
-		Phosphor->SetVectorParameterValue(TEXT("Emissive"),FLinearColor(.28f,.88f,1.f));
-		Phosphor->SetScalarParameterValue(TEXT("EmissivePower"),3.8f);
-		struct FMarkSpec { FVector At; FVector Extent; FRotator Rot; };
+		const bool bHasCustomDecal=(DecalQuad && DecalMat);
+		if(!bHasCustomDecal && (!FallbackBase || !Cube)) return;
+		UMaterialInstanceDynamic* FallbackPhosphor=nullptr;
+		if(!bHasCustomDecal)
+		{
+			FallbackPhosphor=UMaterialInstanceDynamic::Create(FallbackBase,M->Web);
+			FallbackPhosphor->SetVectorParameterValue(TEXT("Color"),FLinearColor(.06f,.22f,.32f));
+			FallbackPhosphor->SetVectorParameterValue(TEXT("Emissive"),FLinearColor(.28f,.88f,1.f));
+			FallbackPhosphor->SetScalarParameterValue(TEXT("EmissivePower"),3.8f);
+		}
+		struct FMarkSpec { FVector At; FVector CubeExtent; FRotator Rot; };
 		if(YardGround<=0. && IsValid(M->Player))
 		{
 			const auto Centre=YardCentre();
@@ -1376,53 +1407,183 @@ struct FS47MidnightStation::FState
 				YardGround=Ground.ImpactPoint.Z*.01;
 		}
 		const FMarkSpec Specs[]={
-			// Three 1986 SARO/Caliche phosphor clues revealed only under a 365 nm UV filter beam:
+			// Three 1986 SARO/Caliche handwritten phosphor notes revealed under a 365 nm UV filter beam:
 			{{Breaker.Aim.X-.14,Breaker.Aim.Y-.28,Breaker.Aim.Z+.10},{2.,16.,22.},FRotator::ZeroRotator},
 			{{7973.85,ShopFloor+1.26,2075.10},{22.,14.,2.},FRotator(0.,0.,-14.)},
 			{AtBin(.48,.72,-.22),{2.,12.,16.},FRotator(0.,-90.,8.)},
 		};
-		for(const FMarkSpec& Spec:Specs)
+		for(int32 Idx=0; Idx<UE_ARRAY_COUNT(Specs); ++Idx)
 		{
+			const FMarkSpec& Spec=Specs[Idx];
 			auto* C=Component<UStaticMeshComponent>(M->Web);
-			C->SetStaticMesh(Cube); C->SetMaterial(0,Phosphor);
+			UMaterialInstanceDynamic* ClueMid=nullptr;
+			if(bHasCustomDecal)
+			{
+				C->SetStaticMesh(DecalQuad);
+				ClueMid=UMaterialInstanceDynamic::Create(DecalMat,M->Web);
+				if(auto* NoteTex=LoadObject<UTexture2D>(nullptr,*FString::Printf(TEXT("/Game/CalicheService/Lift/CounterExtras/Materials/Textures/T_CalicheUvNote_%d.T_CalicheUvNote_%d"),Idx,Idx),nullptr,LOAD_NoWarn|LOAD_Quiet))
+					ClueMid->SetTextureParameterValue(TEXT("NoteTex"),NoteTex);
+				ClueMid->SetScalarParameterValue(TEXT("Reveal"),0.f);
+				ClueMid->SetScalarParameterValue(TEXT("GlowStrength"),3.2f);
+				C->SetMaterial(0,ClueMid);
+				const FRotator QuadRot=(Idx==1) ? FRotator(-90.,180.,0.) : (Idx==2) ? FRotator(0.,-90.,0.) : FRotator(0.,180.,0.);
+				C->SetWorldLocationAndRotation(S47Three::ToUE(Spec.At),QuadRot);
+				C->SetWorldScale3D(FVector(1.));
+			}
+			else
+			{
+				C->SetStaticMesh(Cube); C->SetMaterial(0,FallbackPhosphor);
+				C->SetWorldLocationAndRotation(S47Three::ToUE(Spec.At),Spec.Rot);
+				C->SetWorldScale3D(Spec.CubeExtent*.01);
+			}
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetCastShadow(false); C->bAffectDynamicIndirectLighting=false;
-			C->SetWorldLocationAndRotation(S47Three::ToUE(Spec.At),Spec.Rot);
-			C->SetWorldScale3D(Spec.Extent*.01);
 			C->SetVisibility(false);
-			UvClues.Add({C,Spec.At});
+			UvClues.Add({C,ClueMid,Spec.At});
 		}
 	}
 	void StepUvClues()
 	{
 		const bool bUv=IsValid(M) && M->Night && M->Night->Flashlight && M->Night->Flashlight->IsUvLit();
+		const bool bBulb=UpgradesOn() && (ShopUpgradesMask & 8)!=0;
 		const FVector Eye=bUv && IsValid(M->Player) ? M->Player->EyeUE() : FVector::ZeroVector;
 		const FVector Forward=bUv && IsValid(M->Player) ? M->Player->ForwardUE() : FVector::ForwardVector;
 		for(const FUvClue& Clue:UvClues)
 		{
 			UStaticMeshComponent* C=Clue.Mesh.Get();
 			if(!C) continue;
-			bool bShow=false;
-			if(bUv)
-			{
-				const FVector Delta=S47Three::ToUE(Clue.Aim)-Eye;
-				const double DistSq=Delta.SizeSquared();
-				bShow=DistSq<=FMath::Square(420.) && DistSq>1. && FVector::DotProduct(Delta.GetSafeNormal(),Forward)>.86;
-			}
+			const FVector Delta=S47Three::ToUE(Clue.Aim)-Eye;
+			const double Dist=Delta.Size();
+			const double Dot=Dist>1. ? FVector::DotProduct(Delta/Dist,Forward) : 0.;
+			const double Reveal=FS47MidnightStation::ComputeUvNoteReveal(bUv,Dist,Dot,bBulb);
+			const bool bShow=Reveal>0.02;
+			if(auto* Mid=Clue.Mat.Get()) Mid->SetScalarParameterValue(TEXT("Reveal"),float(Reveal));
 			if(C->GetVisibleFlag()!=bShow) C->SetVisibility(bShow);
 		}
+	}
+	void InstallDeskRadio()
+	{
+		if(!IsValid(M) || !M->Web) return;
+		if(auto* RadioMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/CalicheService/Lift/CounterExtras/SM_CalicheLift_DeskRadio.SM_CalicheLift_DeskRadio"),nullptr,LOAD_NoWarn|LOAD_Quiet))
+		{
+			auto* C=Component<UStaticMeshComponent>(M->Web);
+			C->SetStaticMesh(RadioMesh);
+			C->SetWorldLocationAndRotation(S47Three::ToUE(7979.58,ShopFloor+0.950,2071.15),FRotator(0.,90.,0.));
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCastShadow(true);
+			DeskRadioMesh=C;
+		}
+		if(DeskRadioOn() && M->Radio)
+		{
+			DeskRadioReceiver=M->Radio->Receiver({0.42,1.8});
+			DeskRadioReceiver->Pos=DeskRadioMark.Aim;
+			DeskRadioReceiver->Set(true,TEXT("caliche"));
+			RadioDriftClock=12.;
+		}
+	}
+	bool CycleRadio()
+	{
+		if(!DeskRadioOn()) return false;
+		if(!DeskRadioReceiver && IsValid(M) && M->Radio)
+		{
+			DeskRadioReceiver=M->Radio->Receiver({0.42,1.8});
+			DeskRadioReceiver->Pos=DeskRadioMark.Aim;
+		}
+		if(!DeskRadioReceiver) return false;
+		bool bNextOn=false;
+		const FString Next=FS47MidnightStation::NextRadioStation(DeskRadioReceiver->Station,DeskRadioReceiver->bOn,bNextOn);
+		DeskRadioReceiver->Set(bNextOn,Next.IsEmpty()?DeskRadioReceiver->Station:Next);
+		if(M->Audio) M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.55f,.At=DeskRadioMark.Aim});
+		if(!bNextOn) Say(TEXT("Counter radio switched off."));
+		else if(Next==TEXT("caliche")) Say(TEXT("Tuned to 1420 AM — Caliche Night Line."));
+		else if(Next==TEXT("roswell")) Say(TEXT("Tuned to 1230 AM — Roswell Night Dispatch."));
+		else Say(TEXT("Tuned to 1090 AM — dry static and five-figure tones."));
+		return true;
+	}
+	void StepDeskRadio(double Dt, bool bTalking)
+	{
+		if(!DeskRadioReceiver) return;
+		if(!DeskRadioOn()) { DeskRadioReceiver->Set(false); return; }
+		const bool bDucked=FS47MidnightStation::RadioDuckedForState(bTalking,CircuitOut);
+		DeskRadioReceiver->Power=CircuitOut ? 0. : (PatronUvCopy && Visitor==EVisitor::Waiting ? .85 : 1.);
+		DeskRadioReceiver->Muffle=bTalking ? .78 : (Threats>0 ? .22 : 0.);
+		if(!CircuitOut && DeskRadioReceiver->bOn && ((PatronUvCopy && Visitor==EVisitor::Waiting) || Threats>0))
+		{
+			if((RadioDriftClock-=Dt)<=0.)
+			{
+				RadioDriftClock=Threats>0 ? 8.5 : 11.5;
+				DeskRadioReceiver->Drift(1.4,.58);
+			}
+		}
+		else RadioDriftClock=FMath::Max(RadioDriftClock,PatronUvCopy?2.5:10.);
+		(void)bDucked;
+	}
+	void StepPatronUvAndTells(double Dt)
+	{
+		const bool bAtTill=(Visitor==EVisitor::Waiting) && (Patron.Root.IsValid() || Patron.Static.IsValid());
+		const bool bUvLit=IsValid(M) && M->Night && M->Night->Flashlight && M->Night->Flashlight->IsUvLit();
+		bool bFocus=false;
+		if(bAtTill && IsValid(M) && IsValid(M->Player))
+			bFocus=FVector2D::Distance(XZ(M->Player->Pos),Patron.At)<=3.4 && AimHitsFigure(Patron,nullptr,360.);
+		const bool bWantSheen=PatronUvCopy && bAtTill && bUvLit && bFocus && UvTellsOn();
+		PatronUvSheenActive=bWantSheen;
+		if(bWantSheen && !PatronUvMarks[0].IsValid() && IsValid(M) && M->Web)
+		{
+			if(auto* Sphere=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere")); auto* Base=Asset<UMaterialInterface>(TEXT("/Game/Web/Base/M_Web_Lit_Opaque")))
+			{
+				auto* SheenMat=UMaterialInstanceDynamic::Create(Base,M->Web);
+				SheenMat->SetVectorParameterValue(TEXT("Color"),FLinearColor(.08f,.38f,.26f));
+				SheenMat->SetVectorParameterValue(TEXT("Emissive"),FLinearColor(.16f,.98f,.68f));
+				SheenMat->SetScalarParameterValue(TEXT("EmissivePower"),3.2f);
+				for(int32 I=0; I<2; ++I)
+				{
+					auto* C=Component<UStaticMeshComponent>(M->Web);
+					C->SetStaticMesh(Sphere); C->SetMaterial(0,SheenMat);
+					C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					C->SetCastShadow(false); C->bAffectDynamicIndirectLighting=false;
+					PatronUvMarks[I]=C;
+				}
+			}
+		}
+		for(int32 I=0; I<2; ++I)
+		{
+			UStaticMeshComponent* C=PatronUvMarks[I].Get();
+			if(!C) continue;
+			if(bWantSheen)
+			{
+				static const FName HeadBone(TEXT("head"));
+				const double Floor=M->Player->GroundAt(Patron.At.X,Patron.At.Y,ShopFloor);
+				FVector BaseLoc=S47Three::ToUE(Patron.At.X,Floor+1.38,Patron.At.Y);
+				if(Patron.Rig && Patron.Rig->Mesh.IsValid() && Patron.Rig->Mesh->GetBoneIndex(HeadBone)!=INDEX_NONE)
+					BaseLoc=Patron.Rig->Mesh->GetBoneLocationByName(HeadBone,EBoneSpaces::WorldSpace)+FVector(0.,0.,-14.);
+				const FRotator Rot(0.,Patron.Yaw-90.,0.);
+				const FVector Side=Rot.RotateVector(FVector(I==0?-5.5:5.5,7.5,I==0?2.:-3.));
+				C->SetWorldLocation(BaseLoc+Side);
+				C->SetWorldScale3D(I==0 ? FVector(.032,.018,.012) : FVector(.024,.014,.010));
+			}
+			if(C->GetVisibleFlag()!=bWantSheen) C->SetVisibility(bWantSheen);
+		}
+		if(PatronUvCopy && bAtTill)
+		{
+			CopyTellClock+=Dt;
+			// Subtle unblinking downward stare & faint ceiling/counter tell every ~9s while copy stands at counter
+			Patron.HeadPitch=-0.04+0.03*FMath::Sin(CopyTellClock*0.7);
+		}
+		else CopyTellClock=0.;
 	}
 	int32 UvClueInView() const
 	{
 		if(CVarCalicheUvTells.GetValueOnGameThread()==0 || !IsValid(M) || !IsValid(M->Player) || !M->Night || !M->Night->Flashlight || !M->Night->Flashlight->IsUvLit())
 			return INDEX_NONE;
+		const bool bBulb=UpgradesOn() && (ShopUpgradesMask & 8)!=0;
+		const double MaxDistSq=FMath::Square(bBulb ? 340. : 240.);
 		const FVector Eye=M->Player->EyeUE(), Forward=M->Player->ForwardUE();
 		int32 Best=INDEX_NONE; double BestDot=.90;
 		for(int32 I=0;I<UvClues.Num();++I)
 		{
 			const FVector Delta=S47Three::ToUE(UvClues[I].Aim)-Eye;
 			const double DistSq=Delta.SizeSquared();
-			if(DistSq>FMath::Square(240.) || DistSq<1.) continue;
+			if(DistSq>MaxDistSq || DistSq<1.) continue;
 			const double D=FVector::DotProduct(Delta.GetSafeNormal(),Forward);
 			if(D>BestDot) { BestDot=D; Best=I; }
 		}
@@ -4357,7 +4518,8 @@ struct FS47MidnightStation::FState
 	bool HitBrace()
 	{
 		if(Brace!=EBrace::Fastened || DoorUnderPressure!=BraceDoor) return false;
-		if(++BraceBlows==1) Say(TEXT("The temporary brace cracks under the first blow."));
+		const int32 Limit=FS47MidnightStation::BraceBlowLimit(FS47MidnightStation::UpgradesOn() && (ShopUpgradesMask & 2)!=0);
+		if(++BraceBlows<Limit) Say(BraceBlows==1 ? TEXT("The temporary brace cracks under the blow.") : TEXT("The reinforced door wedge shudders under the blow."));
 		else
 		{
 			Brace=EBrace::Spent; ++SplinteredBraces; if(SpareSlat.IsValid()) SpareSlat->DestroyComponent();
@@ -4818,6 +4980,16 @@ struct FS47MidnightStation::FState
 		for(auto Part:{SupplyPickup,SupplyCrate,SupplyPaper,UniformBadge,PortableSensor}) if(Part.IsValid()) Part->DestroyComponent();
 		for(const auto& Clue:UvClues) if(Clue.Mesh.IsValid()) Clue.Mesh->DestroyComponent();
 		UvClues.Reset();
+		ClearPatronUvMarks();
+		PatronUvCopy=false;
+		if(DeskRadioMesh.IsValid()) DeskRadioMesh->DestroyComponent();
+		DeskRadioMesh.Reset();
+		if(DeskRadioReceiver)
+		{
+			if(IsValid(M) && M->Radio) { DeskRadioReceiver->Reset(); M->Radio->Receivers.Remove(DeskRadioReceiver); }
+			DeskRadioReceiver.Reset();
+		}
+		ShopUpgradesMask=0;
 		if(BadgeNumber.IsValid()) BadgeNumber->DestroyComponent();
 		SetCircuit(true,false);
 		WashroomRolls.Stop();
@@ -4903,7 +5075,7 @@ bool FS47MidnightStation::Anchor(FName Key,FVector& Stand,FVector& Aim)
 	if (Key == FName(RegisterKeys.Name)) { Stand=RegisterKeys.Stand; Aim=RegisterKeys.Aim; return true; }
 	if (Key == FName(TerminalMark.Name)) { Stand=TerminalMark.Stand; Aim=TerminalMark.Aim; return true; }
 	for(const FMark* P:{&BellSwitch,&WatchPumps,&Breaker,&Vent,&JumpWatch,&DispatchPhoneMark}) if(Key==FName(P->Name)) { Stand=P->Stand; Aim=P->Aim; return true; }
-	for(const FMark* P:{&SidearmMark,&CustomerMark,&DeliverySlip,&ReliefMark,&SensorRack,&SensorFront,&SensorBay}) if(Key==FName(P->Name)) { Stand=P->Stand; Aim=P->Aim; return true; }
+	for(const FMark* P:{&SidearmMark,&DeskRadioMark,&CustomerMark,&DeliverySlip,&ReliefMark,&SensorRack,&SensorFront,&SensorBay}) if(Key==FName(P->Name)) { Stand=P->Stand; Aim=P->Aim; return true; }
 	for(const FMark& P:Marks) if(Key==FName(P.Name)) { Stand=P.Stand; Aim=P.Aim; return true; }
 	return false;
 }
@@ -4965,6 +5137,7 @@ void FS47MidnightStation::Start()
 		D->SetWorldLocationAndRotation(S47Three::ToUE(S.Aim(Marks[3])),FRotator(-90,22,0));
 		S.Stain=D;
 	}
+	S.InstallDeskRadio();
 	S.InstallUvClues();
 }
 // ONE-STATION-20261208 (s47.look.OneStation.Fixtures, S47OneStation.h): the station's fixed things as Start builds them, static, for every
@@ -5057,7 +5230,7 @@ void FS47MidnightStation::ForEachPoint(TFunctionRef<void(const TCHAR* Name, cons
 	for(const FMark& K:TokenMarks) { Stand(K); const FVector A=S47OneStation::AroundRack(K.Aim); Visit(TEXT("token (where it lies)"),FVector2D(A.X,A.Z)); }
 	for(const FMark* K:{&MorningRide,&ReaderMark,&GoodsMark,&CountySupply,&IncidentParcel,&IncidentSpill,&IncidentMop,&JanitorSink,&RegisterKeys,
 		&WheelMark,&BoardMark,&DinerPaper,&DispatchPhoneMark,&TerminalMark,&BellSwitch,&FirstAid,&Vent,&JumpWatch,&Breaker,&WatchPumps,
-		&SidearmMark,&CustomerMark,&WholesaleShelf,&DeliverySlip,&ReliefMark,&SensorFront,&SensorBay}) Stand(*K);
+		&SidearmMark,&DeskRadioMark,&CustomerMark,&WholesaleShelf,&DeliverySlip,&ReliefMark,&SensorFront,&SensorBay}) Stand(*K);
 	for(const FVector2D& P:{Pavement,AtTill,DoorOutside,DoorInside,BayOutside,BayInside,ShelfVisit,ReserveVisit}) Visit(TEXT("customer or clerk point"),P);
 	for(const FVector2D& P:FState::HuntSeeds()) Visit(TEXT("hunter seed"),P);
 	for(const FVector2D& P:{FVector2D(7971.42,2084.48),FVector2D(7967.82,2079.08),FVector2D(7971.40,2075.81),S47OneStation::AroundRack(FVector2D(7978.48,2076.78))})
@@ -5095,8 +5268,14 @@ void FS47MidnightStation::Arrive(int32 Appearance,int32 ObservedTagIndex,ES47Map
 	// S4 TRAFFIC: a car brings this customer; the driver gets out when it is parked (Step calls Arrive again with the door)
 	if(!S.TrafficDoor.IsSet() && S.Traffic && S.Traffic->Hold()) { S.TrafficAppearance=Appearance; S.TrafficTag=ObservedTagIndex; S.TrafficPacket=Packet; S.TrafficRows=ShelfRequest; return; }
 	if(S.Visitor==EVisitor::Leaving) { S.PendingAppearance=Appearance; S.PendingTag=ObservedTagIndex; S.PendingPacket=Packet; S.PendingShopperRows=ShelfRequest; return; }
+	S.ClearPatronUvMarks();
 	S.Front(true);
 	S.RemoveTag();
+	if(UpgradesOn() && (S.ShopUpgradesMask & 4)!=0 && IsValid(S.M) && S.M->UI)
+	{
+		if(S.M->Audio) S.M->Audio->Sfx(TEXT("bell"),FS47Sound{.Gain=.38f,.Rate=1.28f,.At=FVector(Pavement.X,ShopFloor+.4,Pavement.Y)});
+		S.M->UI->Toast(TEXT("Forecourt sensor: headlights sweep the apron."),3.0f);
+	}
 	S.ObservedTag=ObservedTagIndex;
 	S.Packet=Packet;
 	const int32 Look=Appearance; Appearance=S47MidnightLocals40::Body(Look); // LOCALS40: one of forty locals wears one of the eight bodies (0-7 unchanged)
@@ -5860,7 +6039,7 @@ void FS47MidnightStation::GoreNextVisitor(bool bCopy) { State->Gore.NextVisitor(
 int32 FS47MidnightStation::BinPileCents() const { return State->BinPile.FeeCents(); } // BINPILE
 S47MidnightBinPile::FCard FS47MidnightStation::BinPileSigned() const { return State->BinPile.SignedCard(); } // BINPILE
 int32 FS47MidnightStation::GoreCleanupCents() const { return State->Gore.CleanupCents(); } // S2 GORE
-void FS47MidnightStation::Paused() { if(State && State->On) { State->TakeFx.Settle(); State->TakeFreeze(false); /* TAKE-FX: no light or white over a paper */ State->Gore.Quiet(); State->Turn.Settle(); State->Glimpse.Settle(); if(State->DeathAnim.Falling()) State->DeathAnim.StepFalls(1./60.); } } // DEATHANIM: a fall finishes under a paper // S1 TrueForm + S2 GORE (D319), S6 Glimpses
+void FS47MidnightStation::Paused() { if(State && State->On) { State->TakeFx.Settle(); State->TakeFreeze(false); /* TAKE-FX: no light or white over a paper */ State->Gore.Quiet(); State->Turn.Settle(); State->Glimpse.Settle(); if(State->DeskRadioReceiver) State->DeskRadioReceiver->Muffle=.78; if(State->DeathAnim.Falling()) State->DeathAnim.StepFalls(1./60.); } } // DEATHANIM: a fall finishes under a paper // S1 TrueForm + S2 GORE (D319), S6 Glimpses
 FString FS47MidnightStation::EventsReport() const
 {
 	const auto& S=*State;
@@ -5979,7 +6158,8 @@ bool FS47MidnightStation::StartReload()
 {
 	auto& S = *State;
 	if (!Armed()) return false;
-	if (S.Cartridges < 6 && S.ReloadTime <= 0.)
+	const int32 Cap=MaxRounds();
+	if (S.Cartridges < Cap && S.ReloadTime <= 0.)
 	{
 		S.ReloadTime = 2.3;
 		S.Say(TEXT("Reloading the station pistol..."));
@@ -7013,6 +7193,8 @@ FString FS47MidnightStation::Prompt() const
 	if(S.BrokenDoor!=1 && S.Faces(Marks[7])) return S47GasBayDoor::IsOpen()?TEXT("Lower the service shutter"):TEXT("Raise the service shutter");
 	if(Fixture>=S47CalicheLift::IceFixtureBase) return WashFixturePrompt(Fixture); // MODELS5 review: the ice box on the front wall, never before the forecourt's own actions
 	if(HandsFreeForCarrier()) if(const FString Door=S.Backrooms.DoorPrompt(true); !Door.IsEmpty()) return Door; // EASY-USE: a back door seen more loosely, last of all, empty hands only
+	if(S.Hand==EHand::Empty && DeskRadioOn() && S.Faces(DeskRadioMark))
+		return (S.DeskRadioReceiver && S.DeskRadioReceiver->bOn) ? TEXT("Tune counter AM radio") : TEXT("Turn on counter AM radio");
 	if(S.Hand==EHand::Empty && S.UvClueInView()!=INDEX_NONE) return TEXT("Inspect UV phosphor marking");
 	return S.DropLabel();
 }
@@ -7160,6 +7342,7 @@ bool FS47MidnightStation::Use()
 		UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche hunt: counter desk bell lure rung"));
 		return true;
 	}
+	if(S.Hand==EHand::Empty && DeskRadioOn() && S.Faces(DeskRadioMark) && S.CycleRadio()) return true;
 	if(S.Hand==EHand::Empty)
 		if(const int32 UvIdx=S.UvClueInView(); UvIdx!=INDEX_NONE)
 		{
@@ -7693,6 +7876,20 @@ void FS47MidnightStation::TimecardChainSelfTest(TFunctionRef<void(bool,const FSt
 	FS47MidnightGore::MopWaterSelfTest(Check); // PLAY-1208
 	S47MidnightBinPile::SelfTest(Check); // BINPILE
 	S47MidnightIsland::SelfTest(Check); // PLAY-1208
+	bool bNextOn=false;
+	const FString S1=NextRadioStation(TEXT("caliche"),false,bNextOn); const bool bOn1=bNextOn;
+	const FString S2=NextRadioStation(S1,bOn1,bNextOn); const bool bOn2=bNextOn;
+	const FString S3=NextRadioStation(S2,bOn2,bNextOn); const bool bOn3=bNextOn;
+	const FString S4=NextRadioStation(S3,bOn3,bNextOn); const bool bOn4=bNextOn;
+	const bool bRadioOk=(S1==TEXT("caliche") && bOn1 && S2==TEXT("roswell") && bOn2 && S3==TEXT("far") && bOn3 && !bOn4 && S4==TEXT("caliche"))
+		&& RadioDuckedForState(true,false) && RadioDuckedForState(false,true) && !RadioDuckedForState(false,false);
+	Check(bRadioOk,TEXT("Caliche D330 desk radio: dial cycles 1420 -> 1230 -> 1090 -> off -> 1420 and ducks on interview/outage"));
+	const bool bUpgOk=(UpgradeCostCents(0)==400 && UpgradeCostCents(1)==500 && UpgradeCostCents(2)==600 && UpgradeCostCents(3)==500
+		&& BraceBlowLimit(false)==2 && BraceBlowLimit(true)==3);
+	Check(bUpgOk,TEXT("Caliche D330 shop upgrades: prices, extra shell capacity and reinforced door wedge (3 blows)"));
+	const bool bUvOk=(ComputeUvNoteReveal(false,120.,1.,false)==0. && ComputeUvNoteReveal(true,200.,0.98,false)>0.8
+		&& ComputeUvNoteReveal(true,500.,0.95,false)==0. && ComputeUvNoteReveal(true,500.,0.95,true)>0.3);
+	Check(bUvOk,TEXT("Caliche D330 UV notes: hidden in white light, scaled by beam alignment and extended by 365 nm bulb upgrade"));
 }
 bool FS47MidnightStation::ReliefCopyHunts() { return CVarCalicheReliefCopyHunts.GetValueOnGameThread()!=0; }
 bool FS47MidnightStation::ReliefCopyInside() const
@@ -7775,6 +7972,71 @@ bool FS47MidnightStation::VisitorFaceInFocus() const
 	return FVector2D::Distance(XZ(State->M->Player->Pos),State->Patron.At)<=3.15
 		&& State->AimHitsFigure(State->Patron,nullptr,350.);
 }
+bool FS47MidnightStation::DeskRadioOn() { return CVarCalicheDeskRadio.GetValueOnGameThread()!=0; }
+bool FS47MidnightStation::UpgradesOn() { return CVarCalicheShopUpgrades.GetValueOnGameThread()!=0; }
+void FS47MidnightStation::SetPatronIsCopy(bool bCopy) { if(State) State->PatronUvCopy=bCopy; }
+void FS47MidnightStation::SetShopUpgrades(int32 Mask)
+{
+	if(!State) return;
+	State->ShopUpgradesMask=Mask & 0xF;
+	if(State->On && State->Cartridges==6 && MaxRounds()==8) State->Cartridges=8;
+}
+int32 FS47MidnightStation::ShopUpgrades() const { return State ? (State->ShopUpgradesMask & 0xF) : 0; }
+int32 FS47MidnightStation::MaxRounds() const { return (State && UpgradesOn() && (State->ShopUpgradesMask & 1)!=0) ? 8 : 6; }
+int32 FS47MidnightStation::UpgradeCostCents(int32 Bit)
+{
+	static constexpr int32 Costs[]={400,500,600,500};
+	return (Bit>=0 && Bit<4) ? Costs[Bit] : 0;
+}
+const TCHAR* FS47MidnightStation::UpgradeLabel(int32 Bit)
+{
+	switch(Bit)
+	{
+	case 0: return TEXT("Extended box (+2 shells: 8 rounds)");
+	case 1: return TEXT("Reinforced brace wedge (3 blows to break)");
+	case 2: return TEXT("Forecourt apron motion ping on arrival");
+	case 3: return TEXT("365 nm high-output UV bulb (+range)");
+	default: return TEXT("");
+	}
+}
+int32 FS47MidnightStation::BraceBlowLimit(bool bReinforced) { return bReinforced ? 3 : 2; }
+FString FS47MidnightStation::NextRadioStation(const FString& Current, bool bCurrentlyOn, bool& bNextOn)
+{
+	if(!bCurrentlyOn) { bNextOn=true; return TEXT("caliche"); }
+	if(Current==TEXT("caliche")) { bNextOn=true; return TEXT("roswell"); }
+	if(Current==TEXT("roswell")) { bNextOn=true; return TEXT("far"); }
+	bNextOn=false;
+	return TEXT("caliche");
+}
+bool FS47MidnightStation::RadioDuckedForState(bool bTalking, bool bCircuitOut) { return bTalking || bCircuitOut; }
+double FS47MidnightStation::ComputeUvNoteReveal(bool bUvLit, double DistCm, double Dot, bool bHighBulb)
+{
+	if(!bUvLit || DistCm<=1.) return 0.;
+	const double MaxDist=bHighBulb ? 560. : 420.;
+	const double MinDot=bHighBulb ? 0.80 : 0.86;
+	if(DistCm>MaxDist || Dot<=MinDot) return 0.;
+	const double DistW=FMath::Clamp((MaxDist-DistCm)/(MaxDist*0.35),0.,1.);
+	const double DotW=FMath::Clamp((Dot-MinDot)/(1.-MinDot),0.,1.);
+	return FMath::Clamp(0.35+0.65*FMath::Min(DistW,DotW),0.,1.);
+}
+#if !UE_BUILD_SHIPPING
+FString FS47MidnightStation::RadioStationForTest() const
+{
+	return (State && State->DeskRadioReceiver) ? State->DeskRadioReceiver->Station : FString();
+}
+bool FS47MidnightStation::RadioLitForTest() const
+{
+	return State && State->DeskRadioReceiver && State->DeskRadioReceiver->bOn;
+}
+bool FS47MidnightStation::CycleRadioForTest() { return State ? State->CycleRadio() : false; }
+bool FS47MidnightStation::InspectUvClueForTest(int32 Index)
+{
+	if(!State || !State->On || Index<0 || Index>=State->UvClues.Num()) return false;
+	State->UvCluesFoundMask|=(1<<Index);
+	return true;
+}
+bool FS47MidnightStation::PatronUvSheenActiveForTest() const { return State && State->PatronUvSheenActive; }
+#endif
 void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 {
 	if(State->On) { State->WashroomRolls.Step(State->M,Dt); State->Backrooms.StepFixtures(Dt); }
@@ -7785,6 +8047,8 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	if(S.On) S.TakeFreeze(S.Caught && !S.Crew.Active && S.TakeFx.HoldsReport()); // TAKE-FX: held still on the floor while it takes the clerk
 	if(!S.On || Dt<=0 || !IsValid(S.M) || !S.M->Player || S.Caught) return;
 	S.StepUvClues();
+	S.StepDeskRadio(Dt,bDriverInterview);
+	S.StepPatronUvAndTells(Dt);
 	S.AgitatedTime=FMath::Max(0.,S.AgitatedTime-Dt);
 	S.Backrooms.SetLatchAllowed(S.HideActive()); // s47.caliche.HideRooms: the washroom latch (cleared with the switch off or a partner on)
 	S.StaffRoom.Step(S.HideActive(),Dt); // STAFF ROOM: out of the end locker when the hide rooms go off or the clerk walks out
@@ -7813,7 +8077,7 @@ void FS47MidnightStation::Step(double Dt, bool bDriverInterview)
 	if (S.ReloadTime > 0.)
 	{
 		S.ReloadTime = FMath::Max(0., S.ReloadTime - Dt);
-		if (S.ReloadTime == 0.) { S.Cartridges = 6; S.Say(TEXT("Station pistol ready. 6 rounds.")); }
+		if (S.ReloadTime == 0.) { const int32 Cap = MaxRounds(); S.Cartridges = Cap; S.Say(FString::Printf(TEXT("Station pistol ready. %d rounds."), Cap)); }
 	}
 	if(S.SpillTime>0)
 	{

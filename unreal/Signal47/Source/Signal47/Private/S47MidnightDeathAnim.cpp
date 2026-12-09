@@ -494,6 +494,7 @@ void FS47MidnightDeathAnim::StepBody(FBody& B,double Dt)
 			if(I==Bo.Root || I==Bo.Pelvis) continue;
 			B.Mixed[I].SetRotation(FQuat::Slerp(B.Mixed[I].GetRotation(),B.Lie[I].GetRotation(),Wt).GetNormalized());
 			B.Mixed[I].SetTranslation(FMath::Lerp(B.Mixed[I].GetTranslation(),B.Lie[I].GetTranslation(),Wt));
+			B.Mixed[I].SetScale3D(FMath::Lerp(B.Mixed[I].GetScale3D(),B.Lie[I].GetScale3D(),Wt));
 		}
 		Hips.SetRotation(FQuat::Slerp(Hips.GetRotation(),B.LieComp[Bo.Pelvis].GetRotation(),Wt).GetNormalized());
 		FVector At=Hips.GetLocation(); At.Z=FMath::Lerp(At.Z,B.LieComp[Bo.Pelvis].GetLocation().Z,Wt); Hips.SetLocation(At);

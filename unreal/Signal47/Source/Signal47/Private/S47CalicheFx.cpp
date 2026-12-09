@@ -12,6 +12,8 @@
 #include "S47FxPass.h"
 #include "S47Main.h"
 #include "S47MidnightStation.h"
+#include "S47Night.h"
+#include "S47Flashlight.h"
 #include "S47OneStation.h"
 #include "S47Props.h"
 #include "S47Three.h"
@@ -113,28 +115,28 @@ void FS47CalicheFx::Build(UStaticMeshComponent* Station)
 	if (UNiagaraComponent* C = SCFL::SpawnLocal(W, W->GetRootComponent(), SCFL::ShopDustPath, T.TransformPosition(S47Three::ToUE(SCFL::ShopCentreThree)), Rot, *FString::Printf(TEXT("CalicheShopDust_%d"), N)))
 	{
 		C->SetVariableVec3(TEXT("User.Extent"), SCFL::ShopExtentUE);
-		C->SetVariableFloat(TEXT("User.Size"), 2.1f);
-		C->SetVariableLinearColor(TEXT("User.Color"), FLinearColor(1.0f, 0.96f, 0.86f, 0.14f));
+		C->SetVariableFloat(TEXT("User.Size"), 2.4f);
+		C->SetVariableLinearColor(TEXT("User.Color"), FLinearColor(1.0f, 0.96f, 0.86f, 0.24f));
 		ShopDust = C;
 	}
 	if (UNiagaraComponent* C = SCFL::SpawnLocal(W, W->GetRootComponent(), SCFL::CoolerMistPath, T.TransformPosition(S47Three::ToUE(SCFL::CoolerThree)), Rot, *FString::Printf(TEXT("CalicheCoolerMist_%d"), N)))
 	{
 		C->SetVariableVec3(TEXT("User.Extent"), SCFL::CoolerExtentUE);
-		C->SetVariableFloat(TEXT("User.Rise"), -14.f);
-		C->SetVariableLinearColor(TEXT("User.Color"), FLinearColor(0.76f, 0.90f, 1.0f, 0.09f));
+		C->SetVariableFloat(TEXT("User.Rise"), -16.f);
+		C->SetVariableLinearColor(TEXT("User.Color"), FLinearColor(0.76f, 0.90f, 1.0f, 0.17f));
 		CoolerMist = C;
 	}
 	if (UNiagaraComponent* C = SCFL::SpawnLocal(W, W->GetRootComponent(), SCFL::CoolerMistPath, T.TransformPosition(S47Three::ToUE(SCFL::IceBoxThree)), Rot, *FString::Printf(TEXT("CalicheIceMist_%d"), N)))
 	{
 		C->SetVariableVec3(TEXT("User.Extent"), SCFL::IceBoxExtentUE);
-		C->SetVariableFloat(TEXT("User.Rise"), -10.f);
-		C->SetVariableLinearColor(TEXT("User.Color"), FLinearColor(0.80f, 0.92f, 1.0f, 0.07f));
+		C->SetVariableFloat(TEXT("User.Rise"), -12.f);
+		C->SetVariableLinearColor(TEXT("User.Color"), FLinearColor(0.80f, 0.92f, 1.0f, 0.13f));
 		IceBoxMist = C;
 	}
 	if (UNiagaraComponent* C = SCFL::SpawnLocal(W, W->GetRootComponent(), SCFL::DesertDriftPath, T.TransformPosition(S47Three::ToUE(SCFL::ForecourtThree)), Rot, *FString::Printf(TEXT("CalicheDesertDrift_%d"), N)))
 	{
 		C->SetVariableVec3(TEXT("User.Extent"), SCFL::ForecourtExtentUE);
-		C->SetVariableLinearColor(TEXT("User.Color"), FLinearColor(0.84f, 0.72f, 0.56f, 0.08f));
+		C->SetVariableLinearColor(TEXT("User.Color"), FLinearColor(0.84f, 0.72f, 0.56f, 0.14f));
 		DesertDrift = C;
 	}
 	UE_LOG(LogS47CalicheFx, Display, TEXT("S47: caliche fx built (dust %d, cooler %d, ice %d, drift %d)"),
@@ -176,25 +178,27 @@ void FS47CalicheFx::Step(double Dt)
 	const S47Weather::FLive& Live = S47Weather::Live();
 	const double Wind = Live.bOn ? FMath::Max(0.25, Live.Wind) : 0.25;
 
+	const bool bUvLit = Main->Night && Main->Night->Flashlight && Main->Night->Flashlight->IsUvLit();
 	SetOn(true);
 	if (UNiagaraComponent* C = ShopDust.Get(); IsValid(C))
 	{
-		C->SetVariableFloat(TEXT("User.Rate"), bShopLit ? float(16.0 * TierScale) : 0.f);
-		SCFL::DriveSafe(C, bShopLit);
+		C->SetVariableFloat(TEXT("User.Rate"), (bShopLit || bUvLit) ? float((bUvLit ? 28.0 : 24.0) * TierScale) : 0.f);
+		C->SetVariableLinearColor(TEXT("User.Color"), bUvLit ? FLinearColor(0.58f, 0.50f, 1.0f, 0.34f) : FLinearColor(1.0f, 0.96f, 0.86f, 0.24f));
+		SCFL::DriveSafe(C, bShopLit || bUvLit);
 	}
 	if (UNiagaraComponent* C = CoolerMist.Get(); IsValid(C))
 	{
-		C->SetVariableFloat(TEXT("User.Rate"), bShopLit ? float(8.5 * TierScale) : 0.f);
+		C->SetVariableFloat(TEXT("User.Rate"), bShopLit ? float(14.0 * TierScale) : 0.f);
 		SCFL::DriveSafe(C, bShopLit);
 	}
 	if (UNiagaraComponent* C = IceBoxMist.Get(); IsValid(C))
 	{
-		C->SetVariableFloat(TEXT("User.Rate"), bCanopyLit ? float(4.5 * TierScale) : 0.f);
+		C->SetVariableFloat(TEXT("User.Rate"), bCanopyLit ? float(7.5 * TierScale) : 0.f);
 		SCFL::DriveSafe(C, bCanopyLit);
 	}
 	if (UNiagaraComponent* C = DesertDrift.Get(); IsValid(C))
 	{
-		C->SetVariableFloat(TEXT("User.Rate"), bCanopyLit ? float((10.0 + 16.0 * Wind) * TierScale) : 0.f);
+		C->SetVariableFloat(TEXT("User.Rate"), bCanopyLit ? float((14.0 + 20.0 * Wind) * TierScale) : 0.f);
 		C->SetVariableVec3(TEXT("User.Wind"), FVector(35.0 + 75.0 * Wind, 65.0 + 110.0 * Wind, 5.0));
 		SCFL::DriveSafe(C, bCanopyLit);
 	}
@@ -213,8 +217,8 @@ void FS47CalicheFx::TriggerPowerArc(US47Main* Main, const FVector& AtUE)
 		C->SetCastShadow(false);
 		C->bVisibleInRayTracing = false;
 		C->bAffectDistanceFieldLighting = false;
-		C->SetVariableInt(TEXT("User.SparkCount"), 24);
-		C->SetVariableLinearColor(TEXT("User.SparkColor"), FLinearColor(0.75f, 0.88f, 1.0f, 1.0f));
+		C->SetVariableInt(TEXT("User.SparkCount"), 38);
+		C->SetVariableLinearColor(TEXT("User.SparkColor"), FLinearColor(0.82f, 0.92f, 1.0f, 1.0f));
 		C->SetVariableVec3(TEXT("User.Direction"), FVector(0.0, 0.35, -1.0));
 		C->SetVariableFloat(TEXT("User.GroundZ"), -150.f);
 		C->Activate(true);

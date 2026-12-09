@@ -43,13 +43,13 @@
    },
    "oil": {
     "colour": [
-     0.008,
-     0.010,
-     0.014
+     0.007,
+     0.009,
+     0.013
     ],
     "opacity": 1,
-    "rough_scale": 0.18,
-    "rough_add": -0.35,
+    "rough_scale": 0.14,
+    "rough_add": -0.4,
     "fade": 0.35,
     "tear": 0.3,
     "span_m": 1.2

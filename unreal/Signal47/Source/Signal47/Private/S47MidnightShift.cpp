@@ -227,6 +227,7 @@ namespace
 		FS47RestlessCard Restless; // S5 Restless: last night's thief and a timecard read by a copy; missing = none
 		S47MidnightOdd::FCard Odd; // S3 Odd: the odd visitors seen this contract and the small one's pin; missing = none
 		S47MidnightBinPile::FCard BinPile; // BINPILE: the heap in the yard bin; missing = an empty bin
+		int32 ShopUpgrades = 0;
 	};
 	void ReadChain(const S47J::FObj& Card, const TArray<FString>& ClosedAccounts, FChainCard& Chain)
 	{
@@ -251,6 +252,7 @@ namespace
 		FS47MidnightRestless::ReadCard(Card, Chain.Restless); // S5 Restless
 		S47MidnightOdd::ReadCard(Card, Chain.Odd); // S3 Odd
 		S47MidnightBinPile::ReadCard(Card, Chain.BinPile); // BINPILE
+		Chain.ShopUpgrades = S47J::Int(Card, TEXT("shopUpgrades")) & 0xF;
 	}
 
 	// G-12: a lost night stamps only its attempt number on the card on disk. Everything else stays as the last signature left it
@@ -363,6 +365,7 @@ bool FS47MidnightShift::WriteProgress(int32 NextNight)
 	if(CopiesShotAudited>0) S47J::Set(Card,TEXT("copiesShotAudited"),CopiesShotAudited);
 	if(StaffStruck>0) S47J::Set(Card,TEXT("staffStruck"),StaffStruck);
 	if(!ClaimedFaces.IsEmpty()) S47J::Set(Card,TEXT("claimedAccounts"),ClaimedFaces);
+	if(ShopUpgrades>0) S47J::Set(Card,TEXT("shopUpgrades"),ShopUpgrades & 0xF);
 	FS47MidnightRestless::WriteCard(Card,FS47MidnightRestless::Signed()); // S5 Restless: written only when something is carried
 	S47MidnightOdd::WriteCard(Card,S47MidnightOdd::Signed()); // S3 Odd: likewise
 	S47MidnightBinPile::WriteCard(Card,S47MidnightBinPile::Signed()); // BINPILE: likewise, only with something in the bin
@@ -394,6 +397,7 @@ void FS47MidnightShift::Begin()
 	DeathNotices = Chain.DeathNotices; WatcherStep = Chain.WatcherStep; HealthCapAtClockIn = Chain.HealthCap;
 	Attempt = Chain.Attempt; WrongReliefs = Chain.WrongReliefs; CopiesShot = Chain.CopiesShot;
 	CopiesShotAudited = Chain.CopiesShotAudited; StaffStruck = Chain.StaffStruck; ClaimedFaces = Chain.ClaimedFaces;
+	SignedShopUpgrades = Chain.ShopUpgrades & 0xF; ShopUpgrades = SignedShopUpgrades; ShopUpgradeDebit = 0;
 	FS47MidnightRestless::Signed() = Chain.Restless; // S5 Restless
 	S47MidnightOdd::Signed() = Chain.Odd; // S3 Odd
 	S47MidnightBinPile::Signed() = Chain.BinPile; // BINPILE
@@ -463,7 +467,7 @@ void FS47MidnightShift::InstallTillOverlay()
 							return FText::FromString(S47Gamepad::Hint(TEXT("1"),TEXT("DPAD LEFT"))+TEXT("   ")+Held);
 						}
 						if(!S || !S->Station->HasSidearm()) return FText::FromString(S47Gamepad::Hint(TEXT("2"),TEXT("DPAD RIGHT"))+TEXT("   EMPTY"));
-						return FText::FromString(FString::Printf(TEXT("%s   PISTOL\n%d / 6"),*S47Gamepad::Hint(TEXT("2"),TEXT("DPAD RIGHT")),S->Station->Rounds()));
+						return FText::FromString(FString::Printf(TEXT("%s   PISTOL\n%d / %d"),*S47Gamepad::Hint(TEXT("2"),TEXT("DPAD RIGHT")),S->Station->Rounds(),S->Station->MaxRounds()));
 					})]];
 	};
 	const auto Health=SNew(SOverlay)
@@ -538,12 +542,15 @@ void FS47MidnightShift::BeginNight()
 	TerminalQuery.Reset();
 	bOrdered = bBoughtAlarm = false;
 	CountySupplyDebit=0;
+	ShopUpgrades=SignedShopUpgrades;
+	ShopUpgradeDebit=0;
 	CountySupplyReceipts.Reset();
 	Reviews.Reset();
 	LastObjective.Empty();
 	InspectSeconds = 0.;
 	bInspectReacted = false;
 	Station->Start();
+	Station->SetShopUpgrades(ShopUpgrades);
 	// Timecard chain: the watcher's step (G-05) before the yard events, and the carried limit (G-06) once the station is up.
 	Station->SetWatcherStep(WatcherStep);
 	Station->StartShiftEvents(Seed,Night);
@@ -860,6 +867,7 @@ void FS47MidnightShift::NextVisit()
 			SpokenLine = Counter->CustomerName() + TEXT("   Shelves look picked cleaner than a jackrabbit behind the radio tower.");
 	}
 	Station->GoreNextVisitor(Counter->CurrentIsCopy()); // S2 GORE: a copy walks through blood, a local stops at the door
+	Station->SetPatronIsCopy(Counter->CurrentIsCopy());
 	Station->TrafficVisit(Counter->Appearance(), Counter->CurrentIsCopy(), Seed, Night, Counter->Completed(), PumpNumber); // S4 TRAFFIC
 	Station->Arrive(Counter->ObservedAppearance(), Counter->ObservedTagIndex(), Counter->MapPacket(), Counter->ShelfRequest());
 	Station->RestlessVisit(Counter->CurrentIsCopy()); // S5 Restless
@@ -1438,7 +1446,21 @@ int32 FS47MidnightShift::GroceryPrice() const
 }
 int32 FS47MidnightShift::BuyingCash() const
 {
-	return OpeningFloat+NetTill()-(bBoughtAlarm ? 250 : 0)-Station->GroceryOrderCost()-CountySupplyDebit;
+	return OpeningFloat+NetTill()-(bBoughtAlarm ? 250 : 0)-ShopUpgradeDebit-Station->GroceryOrderCost()-CountySupplyDebit;
+}
+bool FS47MidnightShift::BuyShopUpgrade(int32 Bit)
+{
+	if (!FS47MidnightStation::UpgradesOn() || Bit < 0 || Bit >= 4) return false;
+	const int32 Mask = 1 << Bit;
+	if ((ShopUpgrades & Mask) != 0) return false;
+	const int32 Cost = FS47MidnightStation::UpgradeCostCents(Bit);
+	if (Cost <= 0 || BuyingCash() < Cost) return false;
+	ShopUpgrades |= Mask;
+	ShopUpgradeDebit += Cost;
+	if (Station) Station->SetShopUpgrades(ShopUpgrades);
+	if (M && M->Audio) M->Audio->Sfx(TEXT("register"), FS47Sound{.Gain=.55f});
+	if (M && M->UI) M->UI->Toast(FString::Printf(TEXT("Purchased upgrade: %s (-%s). Carried on timecard."), FS47MidnightStation::UpgradeLabel(Bit), *Money(Cost)), 4.0f);
+	return true;
 }
 int32 FS47MidnightShift::NetTill() const
 {
@@ -1628,6 +1650,26 @@ void FS47MidnightShift::OpenStationBook(bool bShelfLog)
 				S->OpenStationBook();
 			}
 		})));
+	if (FS47MidnightStation::UpgradesOn() && !bCountyFloor && (Stage==EStage::Serving || Stage==EStage::BetweenVisits))
+	{
+		Rows.Add(Forms::Ink(FString::Printf(TEXT("NIGHT SHIFT UPGRADES / Carried on timecard   /   %s available"), *Money(BuyingCash()))));
+		for (int32 Bit = 0; Bit < 4; ++Bit)
+		{
+			const int32 Cost = FS47MidnightStation::UpgradeCostCents(Bit);
+			const TCHAR* Label = FS47MidnightStation::UpgradeLabel(Bit);
+			if ((ShopUpgrades & (1 << Bit)) != 0)
+				Rows.Add(Forms::Note(FString::Printf(TEXT("[INSTALLED] %s"), Label)));
+			else
+				Rows.Add(Forms::PaperKey(Button(FString::Printf(TEXT("%s   /   %s"), Label, *Money(Cost)), [Weak, Bit] {
+					if (auto S = Weak.Pin())
+					{
+						if (!S->Station->ShopPowerOut() && (S->Stage==EStage::Serving || S->Stage==EStage::BetweenVisits))
+							S->BuyShopUpgrade(Bit);
+						S->OpenStationBook();
+					}
+				}, false, BuyingCash() >= Cost, TEXT("Insufficient shop funds."))));
+		}
+	}
 	Rows.Add(Forms::Ink(FString::Printf(TEXT("SARO SUPPLIES / %s available. Reserve here and pay at pickup."),*Money(BuyingCash()))));
 	if (const ES47Product Waiting=Station->CountySupplyWaiting(); Waiting!=ES47Product::None)
 		Rows.Add(Forms::Note(FString::Printf(TEXT("Reserved: %s. Look on the counter by the window."),S47Products::Get(Waiting).Name)));
@@ -1786,6 +1828,7 @@ void FS47MidnightShift::Finish(bool Caught)
 		// s47.caliche.WholeShop: sales lost at an empty section shelf came off tonight's target; the shop funds pay for them instead.
 		OpeningFloat = FMath::Clamp(BuyingCash() - Counter->QuotaCents() - Counter->ShelfShortCents(), 0, 1000000);
 		bOwnAlarm |= bBoughtAlarm;
+		SignedShopUpgrades = ShopUpgrades;
 		ClosedAtClockIn = Counter->ClosedAccounts();
 		// G-02 (s47.caliche.CopyClaimsAccount): the faces served copies wore are closed with the signature. A retry never gets here.
 		DeathNotices.Reset();
@@ -2020,6 +2063,7 @@ void FS47MidnightShift::StartNewContract()
 	ClosedAtClockIn.Reset();
 	OpeningFloat = 300;
 	bOwnAlarm = false;
+	ShopUpgrades = SignedShopUpgrades = ShopUpgradeDebit = 0;
 	CountyReply = ES47CountyReply::Unanswered;
 	SignedTokens = SignedPins = 0;
 	Poster->Signed = FS47PosterPrint();

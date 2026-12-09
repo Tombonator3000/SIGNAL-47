@@ -242,6 +242,19 @@ void FS47MidnightBackrooms::OriginalTubes()
 		Lens->SetCastShadow(false);
 		Circuits[Workshop].Lenses.Add(Lens);
 	}
+	// D330: subtle unshadowed upward fluorescent spill so workshop steel rafters/decking read like a real 1986 bay instead of pitch black.
+	for(const FVector2D BayPt:{FVector2D(7977.40,2081.00),FVector2D(7979.60,2085.60)})
+	{
+		auto* Bounce=Part<UPointLightComponent>();
+		Bounce->SetWorldLocation(S47Three::ToUE(BayPt.X,9.10,BayPt.Y));
+		Bounce->SetAttenuationRadius(750.f);
+		Bounce->SetIntensityUnits(ELightUnits::Lumens);
+		Bounce->SetIntensity(115.f);
+		Bounce->SetLightColor(FLinearColor(.92f,.95f,.86f));
+		Bounce->SetCastShadows(false);
+		Bounce->SetSpecularScale(0.15f);
+		Circuits[Workshop].Lamps.Add(Bounce);
+	}
 }
 // MODELS5: a janitor_kit mesh by its pivot (three metres) and Unreal yaw (janitor_kit.json: yaw 0 front to +z, -90 to +x), never by its
 // bounds; no collision; a part of the room (destroyed with it). Null when the mesh is not imported.
@@ -1266,24 +1279,22 @@ void FS47MidnightBackrooms::DressTube(ERoom Room,const FVector& At,double Reach,
 	case Workshop:
 	case RoomCount: break;
 	}
-	const float Lumens=S47MidnightDressing::RoomLumens(FloorM2,Tubes);
-	// (the flush tubes under the bay's and the shop's ceilings; anything else hangs where it is: the washrooms', D320 the staff room's
-	// table lamp on its chains at 2.60 m, which the shop ceiling's 8.40 would have pulled 0.36 m down into the room)
+	// D330: tone down over-bright white concrete blowout in backrooms & keep authentic 1986 warm-mercury fluorescent specular falloff.
+	const float Lumens=S47MidnightDressing::RoomLumens(FloorM2,Tubes) * 0.76f;
 	const double Ceiling=At.Y>9. ? 10.075 : (At.Y>8.2 && At.Y<8.45) ? 8.40 : At.Y+.045;
-	// the light: a tube-sized source shining down between barn doors, as the shop's tubes (the point light 24 cm under a pale ceiling
-	// lit the ceiling and the walls' tops white: Tom's photos 2 to 4, the back-room pictures of 8 Dec)
 	const int32 GL=Dress.Group();
 	Dress.Old(GL,OldLight);
 	auto* Rect=Part<URectLightComponent>();
 	Rect->SetWorldLocationAndRotation(S47Three::ToUE(At.X,Ceiling-.10,At.Z),FRotator(-90.,90.,0.)); // facing down, its height along the tube (z)
 	Rect->SetIntensityUnits(ELightUnits::Lumens);
 	Rect->SetIntensity(Lumens);
-	Rect->SetLightColor(FLinearColor(.96f,.99f,.91f)); // (gas_look.json cool.tube_colour: the shop's tubes)
+	Rect->SetLightColor(FLinearColor(.95f,.97f,.87f)); // (gas_look.json cool.tube_colour: 1986 cool fluorescent)
 	Rect->SetAttenuationRadius(float(Reach*100.));
-	Rect->SetSourceWidth(13.f);
+	Rect->SetSourceWidth(14.f);
 	Rect->SetSourceHeight(118.f);
-	Rect->SetBarnDoorAngle(80.f);
-	Rect->SetBarnDoorLength(12.f);
+	Rect->SetBarnDoorAngle(72.f);
+	Rect->SetBarnDoorLength(14.f);
+	Rect->SetSpecularScale(0.32f);
 	Rect->SetCastShadows(true);
 	Circuits[Room].Lamps.Add(Rect);
 	Dress.NewLight(GL,Rect,Lumens);

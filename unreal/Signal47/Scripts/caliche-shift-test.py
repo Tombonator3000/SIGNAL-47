@@ -137,12 +137,15 @@ ROUTES = {
     "staff-room": (1, ["StaffRoomTest"], "S47 Midnight staff room PASS:"),
     # STAFF ROOM (s47.look.StaffRoom): the base game at the station; the room, its window and blocks, a note read, no punch or locker.
     "staff-room-freeform": (1, ["!-S47Freeform", "!-S47FreeformTest", "!-S47StaffRoomFreeformTest"], "S47 Freeform result PASS: staff room"),
+    # D330 (Night Shift visual + gameplay lift): DeskRadio 1420/1230/1090 cycle, UV phosphor clue, shop upgrade + timecard persist.
+    "d330-features": (1, ["D330Test"], "S47 Midnight D330 PASS:"),
 }
 # Extra timecard fields for routes that start from a card the chain has already written.
 CARD_FIELDS = {
     "watcher": {"watcherStep": 2},
     "watcher-unseen": {"watcherStep": 2},
     "ending-taken": {"closedAccounts": ["C-118", "C-263"], "watcherStep": 3},
+    "d330-features": {"floatCents": 800},
 }
 
 

@@ -105,14 +105,28 @@ bool FS47MidnightFuelCard::Examine(bool UV,bool Broken)
 	Print->AttachToComponent(Cam,FAttachmentTransformRules::KeepWorldTransform);
 	Print->SetRelativeTransform(FTransform(FRotator(3.,179.,-2.5), FVector(43.,-.8,2.),FVector(.102)));
 	Print->SetTintColorAndOpacity(UV ? FLinearColor(.59,.51,1.) : FLinearColor::White);
-	auto Bar=[](bool Lit)
+	auto Bar=[](FLinearColor Col)
 	{
-		return SNew(SBorder).Padding(0).BorderImage(S47Game::Box(Lit?S47Game::C(0xb5caff):FLinearColor::Transparent));
+		return SNew(SBorder).Padding(0).BorderImage(S47Game::Box(Col));
 	};
-	SealWindow->SetContent(SNew(SHorizontalBox)
-		+SHorizontalBox::Slot().FillWidth(.44f)[Bar(UV)]
-		+SHorizontalBox::Slot().FillWidth(.12f)[Bar(UV && !Broken)]
-		+SHorizontalBox::Slot().FillWidth(.44f)[Bar(UV)]);
+	const FLinearColor SealOk(0.32f, 0.96f, 0.84f, 0.95f);
+	const FLinearColor SealWeak(0.18f, 0.48f, 0.56f, 0.45f);
+	if (UV)
+	{
+		SealWindow->SetContent(SNew(SVerticalBox)
+			+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
+				+SHorizontalBox::Slot().FillWidth(.42f)[Bar(SealOk)]
+				+SHorizontalBox::Slot().FillWidth(.16f)[Bar(Broken ? FLinearColor::Transparent : SealOk)]
+				+SHorizontalBox::Slot().FillWidth(.42f)[Bar(Broken ? SealWeak : SealOk)]]
+			+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock)
+				.Text(FText::FromString(Broken ? TEXT("UV SEAL VOID / SMEARED") : TEXT("365NM NM-86 SEAL VALID")))
+				.Font(S47Game::Term(10))
+				.ColorAndOpacity(Broken ? FLinearColor(0.95f, 0.42f, 0.36f) : SealOk)]);
+	}
+	else
+	{
+		SealWindow->SetContent(Bar(FLinearColor::Transparent));
+	}
 	Print->RequestRenderUpdate();
 	return true;
 }

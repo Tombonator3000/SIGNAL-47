@@ -188,6 +188,8 @@ private:
 	int32 HuntsSurvived = 0;
 	bool bOrdered = false;
 	bool bOwnAlarm = false, bBoughtAlarm = false;
+	int32 ShopUpgrades = 0, SignedShopUpgrades = 0, ShopUpgradeDebit = 0;
+	bool BuyShopUpgrade(int32 Bit);
 	TArray<FString> Reviews;
 	void OpenReport();
 	void Finish(bool Caught);

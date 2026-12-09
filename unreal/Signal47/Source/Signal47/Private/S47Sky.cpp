@@ -1388,8 +1388,14 @@ void FS47Sky::Draw(const FVector& Eye, double Yaw)
 	Common(StarsMid.Get());
 	if (UMaterialInstanceDynamic* D = StarsMid.Get())
 	{
-		D->SetScalarParameterValue(TEXT("Dawn"), float(FMath::Max(FMath::Max3(StarDimming(), FMath::Clamp(FinaleStarDim, 0., 1.), MoonStarDim), FMath::Clamp(MenuStarDim, 0., .6))));
-		D->SetScalarParameterValue(TEXT("PR"), float(FMath::Clamp(FinaleStarScale, .2, 1.)));
+		// D330: refine night sky stars over Caliche into sharp realistic 1986 desert pinpoints rather than oversized bright disks.
+		const double CalicheStarW = W ? S47CalicheVisualWeight(W->HighwayMapEye(Eye)) : 0.;
+		const double BaseDawn = FMath::Max(FMath::Max3(StarDimming(), FMath::Clamp(FinaleStarDim, 0., 1.), MoonStarDim), FMath::Clamp(MenuStarDim, 0., .6));
+		const double DawnOut = FMath::Max(BaseDawn, 0.58 * CalicheStarW);
+		const double BasePR = FMath::Clamp(FinaleStarScale, .2, 1.);
+		const double PROut = FMath::Lerp(BasePR, 0.34, CalicheStarW);
+		D->SetScalarParameterValue(TEXT("Dawn"), float(DawnOut));
+		D->SetScalarParameterValue(TEXT("PR"), float(PROut));
 	}
 	// Keep native capability separate from this private material's fallback-weather blend.
 	// Low has no native layer: raising Vol toward 1 fades its painted cloud alternative.
