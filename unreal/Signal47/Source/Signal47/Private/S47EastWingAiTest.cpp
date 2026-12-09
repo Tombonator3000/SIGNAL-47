@@ -19,6 +19,7 @@
 #include "S47World.h"
 #include "Components/PrimitiveComponent.h"
 #include "Containers/Ticker.h"
+#include "CoreGlobals.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
@@ -134,7 +135,7 @@ void FS47EastWingAiTest::Start(US47Main* Main)
 	const TWeakObjectPtr<US47Main> WeakMain = Main;
 	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakMain, Test](float Dt)
 	{
-		if (!WeakMain.IsValid()) return false;
+		if (!WeakMain.IsValid() || IsEngineExitRequested() || GExitPurge) return false;
 		return Test->Step(double(Dt));
 	}));
 }
@@ -284,15 +285,6 @@ void FS47EastWingAiTest::Finish(const FString& Why)
 		M->Night->Glimpses->DevClear();
 	}
 	S47Noise::Clear();
-	if (bDoorsSaved && M && M->EastWing)
-	{
-		S47EastWingAiTestLocal::SetInterOpen(M, TEXT("eastwing:personnel-door"), bPersonnelWasOpen);
-		S47EastWingAiTestLocal::SetInterOpen(M, TEXT("eastwing:service-door"), bServiceWasOpen);
-		if (!bGarageWasShut)
-		{
-			M->EastWing->TestDoorUp();
-		}
-	}
 	auto Obj = S47J::New();
 	S47J::Set(Obj, TEXT("status"), bOk ? TEXT("PASS") : TEXT("FAIL"));
 	S47J::Set(Obj, TEXT("reason"), Why);
@@ -306,6 +298,15 @@ void FS47EastWingAiTest::Finish(const FString& Why)
 		S47J::Set(Doors, TEXT("lockService"), S47EastWingAiTestLocal::IsLockEnabled(M->Web.Get(), TEXT("eastwing:lock-service")));
 		S47J::Set(Doors, TEXT("lockGarage"), S47EastWingAiTestLocal::IsLockEnabled(M->Web.Get(), TEXT("eastwing:lock-garage")));
 		S47J::Set(Obj, TEXT("doors"), Doors);
+	}
+	if (bDoorsSaved && M && M->EastWing)
+	{
+		S47EastWingAiTestLocal::SetInterOpen(M, TEXT("eastwing:personnel-door"), bPersonnelWasOpen);
+		S47EastWingAiTestLocal::SetInterOpen(M, TEXT("eastwing:service-door"), bServiceWasOpen);
+		if (!bGarageWasShut)
+		{
+			M->EastWing->TestDoorUp();
+		}
 	}
 	Obj->SetArrayField(TEXT("evidence"), Evidence);
 	S47J::Set(Obj, TEXT("method"), TEXT("Isolated /tmp Freeform SARO run with built native East Wing. Scenario A spawns a real small figure via DevSpawn inside East Wing, logs real door states, verifies ECC_Visibility partition wall occlusion vs doorway clearance, fires two S47Noise::Make sounds (louder occluded Room 0 vs clearer unoccluded Room 3), and observes live sensory memory and routing. Scenario B closes the personnel door (LeafOpen[0]) via Inter->Use, verifies blocked exit, and verifies player-capsule UWorld sweeps plus live AS47Walker TestMove escape across Room 0 -> Room 2 -> Room 3 to both the open service door and raised roll-up garage door."));
