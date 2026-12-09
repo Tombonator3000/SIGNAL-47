@@ -313,6 +313,13 @@ public:
 	bool OddHoldsHunt() const;
 	bool OddHoldsQueue() const;
 	bool OddWalkoutDue() const;
+	// D328: active UV phosphor inspection & counter micro-reactions, plus tactical desk-bell hunt lure.
+	static bool UvTellsOn();
+	static bool HuntLureOn();
+	int32 UvCluesFoundCount() const;
+	int32 UvBonusCents() const;
+	FString UvReport() const;
+	bool VisitorFaceInFocus() const;
 	void OddWalkout(bool bLeft);
 	int32 OddCleanupCents() const;
 	S47MidnightOdd::FCard OddSigned() const;

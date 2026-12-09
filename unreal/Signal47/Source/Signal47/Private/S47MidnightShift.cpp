@@ -84,6 +84,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarRetryReshuffle(TEXT("s47.caliche.RetryReshuffle"),1,
 		TEXT("G-12: 1 a lost night writes an attempt number on the timecard and the retry draws a new roster from the contract seed mixed with it: ")
 		TEXT("who comes, which of them are copies and their mismatches change. Attempt 0 is the contract roster. 0 = a retry replays the same night (d312)."));
+	// D328: 1986 Socorro/Caliche County deadpan bureaucratic notices on the CRT.
+	TAutoConsoleVariable<int32> CVarCalicheCountyMemos(TEXT("s47.caliche.CountyMemos"),1,
+		TEXT("Night Shift D328: 1 adds deadpan 1986 Caliche County bureaucratic memos per night to the terminal; 0 off."));
 	// Player text never prints the digits 47 (G-12, G-13): a count that would is written as "over" the nearest lower count that does not.
 	FString CardTally(int32 Count)
 	{
@@ -538,6 +541,8 @@ void FS47MidnightShift::BeginNight()
 	CountySupplyReceipts.Reset();
 	Reviews.Reset();
 	LastObjective.Empty();
+	InspectSeconds = 0.;
+	bInspectReacted = false;
 	Station->Start();
 	// Timecard chain: the watcher's step (G-05) before the yard events, and the carried limit (G-06) once the station is up.
 	Station->SetWatcherStep(WatcherStep);
@@ -837,6 +842,8 @@ void FS47MidnightShift::NextVisit()
 	Station->AdvancePayrollVisit(Counter->Completed());
 	Station->AdvanceYardBin(Counter->Completed());
 	bGreeted=false;
+	InspectSeconds = 0.;
+	bInspectReacted = false;
 	if (Night>=2) Counter->VisitGroceryDisplay(StoreReview());
 	bViewedRecord = false;
 	TerminalQuery.Reset(); TerminalAccount = INDEX_NONE; bSearchResults = false;
@@ -1191,6 +1198,8 @@ void FS47MidnightShift::OpenTerminal(bool ReviewsPage)
 	}
 	else if (!bSearchResults && TerminalAccount == INDEX_NONE)
 		Rows.Insert(CRT::Small(TEXT("Enter a surname or account number. Search a blank field for the county directory.")),1);
+	if (!ReviewsPage && CVarCalicheCountyMemos.GetValueOnGameThread() != 0)
+		Rows.Add(CRT::Panel(TEXT("COUNTY SHIFT MEMO"), Readable(CRT::Text(CountyMemoForNight(Night)))));
 	const auto Page=Col(Rows,7.f);
 	FirstFrameWrap(Page,750.f);
 	const auto Contents=SNew(SScrollBox).ScrollBarStyle(S47Game::QuietBar(S47Game::C(0x619878)))
@@ -1437,7 +1446,30 @@ int32 FS47MidnightShift::NetTill() const
 		- Station->GoreCleanupCents() // S2 GORE: $1.50 for each patch of blood not mopped (0 with s47.caliche.Gore off)
 		- Station->OddCleanupCents() // S3 Odd: $1.50 when the torn bags by the yard container are left
 		- Station->BinPileCents() // BINPILE: the overflow charge for liners left outside the yard bin (0 with s47.caliche.BinPile off)
-		- Station->TrafficTowCents(); // PLAY-1208 (s47.caliche.TowFee): the wrecker for each car left standing
+		- Station->TrafficTowCents() // PLAY-1208 (s47.caliche.TowFee): the wrecker for each car left standing
+		+ Station->UvBonusCents(); // D328: $0.50 hazard credit per Reyes UV phosphor note logged (0 when none logged or off)
+}
+
+FString FS47MidnightShift::CountyMemoForNight(int32 InNight)
+{
+	switch (FMath::Clamp(InNight, 1, 15))
+	{
+	case 1:  return TEXT("MEMO 86-01 (PERSONNEL): Former operator N. Reyes departed prior to inventory. Do not open drawers labeled 'TAPE LOG' or answer the payphone if both lines ring in unison.");
+	case 2:  return TEXT("MEMO 86-02 (WEIGHTS & MEASURES): Pump 2 totalizer occasionally advances while no nozzle is lifted. Bill the county pool anyway and enter 'EVAPORATION' on line 4.");
+	case 3:  return TEXT("MEMO 86-03 (ROAD DEPT): Cattle guard on US-60 West reports metallic humming after 01:00. Drivers complaining of missing twenty minutes should be sold black coffee, no receipt.");
+	case 4:  return TEXT("MEMO 86-04 (SANITATION): Blue dumpster behind the washroom wall is county property. If the lid opens from the inside, check latches before logging a raccoon complaint.");
+	case 5:  return TEXT("MEMO 86-05 (MOTOR POOL): Drivers refused fuel do not linger in the gravel lot. Any footsteps heard circling the service bay after close are officially tumbleweeds.");
+	case 6:  return TEXT("MEMO 86-06 (ANIMAL CONTROL): Stray hounds near the highway median possess reflective tapetum in pairs, occasionally trios. High beams discourage inquiries.");
+	case 7:  return TEXT("MEMO 86-07 (CIVIL DEFENSE): 365 nm UV inspection bulbs issued to station clerks reveal fluorescent oil around collar seams. Do not ask local ranchers about neck seams.");
+	case 8:  return TEXT("MEMO 86-08 (ELECTRIC CO-OP): Fluorescent ballasts in aisle 2 dim when a high-voltage cloud passes below 400 feet. Wait three seconds before cycling the main breaker.");
+	case 9:  return TEXT("MEMO 86-09 (HEALTH BOARD): Customers standing dead silent for longer than twelve seconds are deciding on jerky. Under no circumstances mirror their posture.");
+	case 10: return TEXT("MEMO 86-10 (SHERIFF ANNEX): If a regular customer presents two identical motor pool cards with slightly warm edges, retain the lighter-weight card and lock the restroom hall.");
+	case 11: return TEXT("MEMO 86-11 (HIGHWAY PATROL): Overnight fog bank north of Caliche Mesa is static-charged. Turn off AM radio if voices read back your own license plate.");
+	case 12: return TEXT("MEMO 86-12 (COUNTY CLERK): Unsigned carbon forms found under the register mat belong to last month's audit. Do not initial dates prior to your birth year.");
+	case 13: return TEXT("MEMO 86-13 (DISPATCH): Tonight's late relief driver has already clocked in twice by telegraph. Verify employee shoe size before unlatching the service bay door.");
+	case 14: return TEXT("MEMO 86-14 (SARO LIAISON): Telescope dome shutters remain closed until 05:30. If red warning strobes synchronize with the gas canopy tubes, keep the shotgun chambered.");
+	default: return TEXT("MEMO 86-15 (CONTRACT AUDIT): Final inventory reconciles people served against faces still matching county ink. Sign the grey sheet before the sun hits the highway sign.");
+	}
 }
 
 FS47MidnightReview FS47MidnightShift::StoreReview() const
@@ -1853,6 +1885,8 @@ void FS47MidnightShift::OpenReport()
 	Rows.Add(Forms::Note(Station->ClubReport()));
 	if (!CountySupplyReceipts.IsEmpty())
 		Rows.Add(Forms::Note(TEXT("SARO supplies collected\n")+FString::Join(CountySupplyReceipts,TEXT("\n"))));
+	if (const FString UvLine = Station->UvReport(); !UvLine.IsEmpty())
+		Rows.Add(Forms::Note(UvLine));
 
 	if(M->CountyLink && Station->CrewView().Status.Closed) Rows.Add(Forms::PaperKey(Button(TEXT("County incident desk"),[Weak]{if(auto S=Weak.Pin()) FS47MidnightLink::OpenHost(S->M); })));
 	const FString AnimalControl=Pests->Report();
@@ -2144,6 +2178,21 @@ void FS47MidnightShift::Step(double Dt)
 			bGreeted=true;
 			M->UI->Toast(SpokenLine,4.5f);
 			SpeakCurrentLine();
+		}
+		if (Counter->HasCustomer() && !bTalking && !bInspectReacted && FS47MidnightStation::UvTellsOn() && Station->VisitorFaceInFocus())
+		{
+			const bool bUv = M && M->Night && M->Night->Flashlight && M->Night->Flashlight->IsUvLit();
+			const bool bZoom = M && M->ZoomK >= S47MidnightCloserLook::ReadK;
+			InspectSeconds = (bUv || bZoom) ? InspectSeconds + Dt : FMath::Max(0., InspectSeconds - Dt * 0.5);
+			if (InspectSeconds >= 1.2)
+			{
+				bInspectReacted = true;
+				const bool bCopy = Counter->CurrentIsCopy();
+				M->UI->Toast(bCopy
+					? (bUv ? TEXT("UV beam catches an oily green sheen along their collar that vanishes in tube light.") : TEXT("Up close, they forget to blink until you shift your weight."))
+					: (bUv ? TEXT("Customer squints at the purple torch: 'Checking my pores for fallout, or just my card?'") : TEXT("Customer: 'You reading my license or counting my fillings?'")),
+					3.5f);
+			}
 		}
 	}
 	if ((Stage == EStage::BetweenVisits && !Station->ShopPowerOut() && !Pests->OccupiesQueue() && !Station->TurnHoldsQueue() && !Station->OddHoldsQueue()) // S1 TrueForm: the queue waits for the form to leave; S3 Odd: and for the small one at the till

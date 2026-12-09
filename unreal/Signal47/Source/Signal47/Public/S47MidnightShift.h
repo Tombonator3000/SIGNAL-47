@@ -28,6 +28,7 @@ public:
 	int32 NightNumber() const { return Night; } // MODELS5 review: the car lift's plan
 	bool SharedHuntRunning() const;
 	FDateTime ShiftDate() const;
+	static FString CountyMemoForNight(int32 InNight);
 	void Step(double Dt);
 	void StepScore(bool bDucked);
 	// s47.caliche.CloserLook: the base game's closer look during the shift (S47MidnightCloserLook.h). Called after Step.
@@ -106,7 +107,8 @@ private:
 	#if !UE_BUILD_SHIPPING
 	bool bSuppressFocusForTest=false;
 #endif
-	bool bTalking = false, bRunSheetOpen = false, bGreeted = false;
+	bool bTalking = false, bRunSheetOpen = false, bGreeted = false, bInspectReacted = false;
+	double InspectSeconds = 0.;
 	void SpeakCurrentLine();
 	void ShowCountyCaption(const FString& Ticket, int32 Number, const FString& Name, const FString& Words);
 	void RemoveCountyCaption();
