@@ -174,20 +174,29 @@ namespace S47SaroV2Local
 		S47SaroLegacyCleanup::FEdit PropaneEdit;
 		PropaneEdit.Id = TEXT("saro-v2-exterior-propane");
 		PropaneEdit.RootPath = TEXT("world.grounds.group");
-		PropaneEdit.GeometryIds = { 435, 448 };
+		PropaneEdit.GeometryIds = { 448 };
 		PropaneEdit.ThreeBounds = FBox(FVector(-5.40, -0.65, 16.90), FVector(-1.80, 1.45, 18.30));
 		PropaneEdit.MinTriangles = 1;
 		PropaneEdit.MaxTriangles = 600;
 		PropaneEdit.bRemove = true;
 
 		FString Why;
-		if (S47SaroLegacyCleanup::Apply(W, { DumpsterEdit, PropaneEdit }, &Why))
+		if (S47SaroLegacyCleanup::Apply(W, { DumpsterEdit }, &Why))
 		{
-			UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO V2 replaced legacy yard dumpster (g446/g450) & propane tank (g435/g448); g449 bollards/colliders retained"));
+			UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO V2 replaced legacy yard dumpster (g446/g450); colliders retained"));
 		}
 		else
 		{
-			UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO V2 yard legacy prop cut skipped: %s"), *Why);
+			UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO V2 dumpster cut skipped: %s"), *Why);
+		}
+		Why.Empty();
+		if (S47SaroLegacyCleanup::Apply(W, { PropaneEdit }, &Why))
+		{
+			UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO V2 replaced legacy yard propane tank (g448); g449 bollards/colliders retained"));
+		}
+		else
+		{
+			UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO V2 propane cut skipped: %s"), *Why);
 		}
 	}
 
