@@ -2708,10 +2708,38 @@ void AS47Web::BuildArtSublevel()
 	UE_LOG(LogS47Web, Display, TEXT("S47: CalicheWorld_Art sublevel streamed (%s)"), bSuccess && ArtSublevel ? TEXT("PASS") : TEXT("FAIL"));
 }
 
+void AS47Web::HideRoadOnlyActorsInLevel(ULevelStreamingDynamic* Sublevel)
+{
+	if (!Sublevel) return;
+	if (ULevel* Lvl = Sublevel->GetLoadedLevel())
+	{
+		for (AActor* A : Lvl->Actors)
+		{
+			if (!IsValid(A) || !A->ActorHasTag(TEXT("S47Scope.RoadOnly"))) continue;
+			A->SetActorHiddenInGame(true);
+			A->SetActorEnableCollision(false);
+			TInlineComponentArray<USceneComponent*> Comps;
+			A->GetComponents(Comps);
+			for (USceneComponent* SC : Comps)
+			{
+				if (!SC) continue;
+				SC->SetVisibility(false, true);
+				SC->SetHiddenInGame(true);
+				if (UPrimitiveComponent* PC = Cast<UPrimitiveComponent>(SC))
+				{
+					PC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				}
+			}
+		}
+	}
+}
+
 void AS47Web::OnSublevelShown()
 {
 	FS47AnchorRegistry::Get().RefreshFromWorld(GetWorld());
 	if (!bTerrainRoadsBaked) bTerrainRoadsBaked = HasBakedSublevel(TEXT("Caliche_TerrainRoads"));
+	HideRoadOnlyActorsInLevel(TerrainRoadsSaro);
+	HideRoadOnlyActorsInLevel(TerrainRoadsStation01);
 	if (bTerrainRoadsBaked) DetachBakedTerrainRoadsDuplicates();
 }
 
@@ -2744,6 +2772,8 @@ void AS47Web::BuildTerrainRoadsSublevels()
 	TerrainRoadsStation01 = LoadInstance(TEXT("Caliche_TerrainRoads_Station01"), S47HighwayLandscape::AreaTransform(TEXT("station01")), false);
 	World->FlushLevelStreaming(EFlushLevelStreamingType::Full);
 	bTerrainRoadsBaked = HasBakedSublevel(TEXT("Caliche_TerrainRoads"));
+	HideRoadOnlyActorsInLevel(TerrainRoadsSaro);
+	HideRoadOnlyActorsInLevel(TerrainRoadsStation01);
 	if (bTerrainRoadsBaked) DetachBakedTerrainRoadsDuplicates();
 	UE_LOG(LogS47Web, Display, TEXT("S47: Caliche_TerrainRoads instances ready (baked=%d, road=%d saro=%d station01=%d)"),
 		bTerrainRoadsBaked ? 1 : 0, TerrainRoadsRoad ? 1 : 0, TerrainRoadsSaro ? 1 : 0, TerrainRoadsStation01 ? 1 : 0);
@@ -2780,6 +2810,8 @@ void AS47Web::UpdateTerrainRoadsSublevels(const FString& Area, bool bForceFlush)
 	{
 		World->FlushLevelStreaming(bNeedsFullFlush ? EFlushLevelStreamingType::Full : EFlushLevelStreamingType::Visibility);
 		if (!bTerrainRoadsBaked) bTerrainRoadsBaked = HasBakedSublevel(TEXT("Caliche_TerrainRoads"));
+		HideRoadOnlyActorsInLevel(TerrainRoadsSaro);
+		HideRoadOnlyActorsInLevel(TerrainRoadsStation01);
 		if (bTerrainRoadsBaked) DetachBakedTerrainRoadsDuplicates();
 	}
 }

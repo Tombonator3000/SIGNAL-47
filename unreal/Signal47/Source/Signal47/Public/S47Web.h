@@ -490,6 +490,7 @@ private:
 	void BuildArtSublevel();
 	void BuildTerrainRoadsSublevels();
 	void UpdateTerrainRoadsSublevels(const FString& Area, bool bForceFlush = false);
+	void HideRoadOnlyActorsInLevel(class ULevelStreamingDynamic* Sublevel);
 	UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> LightingFog;
 	UPROPERTY() TObjectPtr<USkyLightComponent> NightSky;
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> DawnSun;

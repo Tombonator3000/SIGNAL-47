@@ -605,7 +605,7 @@ void S47TerrainOwned::Reconcile(AS47Web* W, TSharedPtr<FS47TerrainOwnedState>& S
 		for (int32 Slot = 0; Want && Slot < Range->GetNumMaterials(); ++Slot) Range->SetMaterial(Slot, Want);
 	}
 	// T16-03, the flats round the farm
-	const bool bWantPatch = !bBaked && bReliefOn && GroundMid && !L::bDevBefore && FarmGroundOn();
+	const bool bWantPatch = bReliefOn && GroundMid && !L::bDevBefore && FarmGroundOn();
 	if (bWantPatch && !S.bPatchTried) L::BuildPatches(W, S, GroundMid);
 	const bool bShowPatch = bWantPatch && S.bPatchArea && S.PatchMid.IsValid();
 	if (bShowPatch != S.bPatchShown)
