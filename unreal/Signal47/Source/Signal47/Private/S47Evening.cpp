@@ -166,31 +166,20 @@ void FS47Evening::Context()
 {
  if (!bEnabled || !M->Story) return;
  Pack.SetExternal(TEXT("ctx_signal_present"),M->Story->bResidualVisible && M->Story->bEveningTimeline);
- // (chapters two, four and five set these; they went in G2-20261119, STORY-OUT-20261123)
- Pack.SetExternal(TEXT("ctx_archive_open"),false);
- Pack.SetExternal(TEXT("ctx_nora_contacted"),false);
- Pack.SetExternal(TEXT("ctx_all_night_active"),false);
  Pack.SetExternal(TEXT("ctx_power_available"),M->Story->bPowered && !M->Story->bDark);
  Pack.SetExternal(TEXT("ctx_room_quiet"),!M->ModalOpen() && !M->Story->IsCinematic());
- Pack.SetExternal(TEXT("ctx_map_solved"),false);
  // Transformer ctx_* remain false until its actual world controller supplies the results.
  if (!Opening() && !Pack.CurrentScene())
  {
-  Pack.SetPhase(M->Story->bResidualVisible?TEXT("signal"):TEXT("early_shift")); // (all_night, field and archive were the chapters')
+  Pack.SetPhase(M->Story->bResidualVisible?TEXT("signal"):TEXT("early_shift"));
  }
 }
 bool FS47Evening::CommitWorldScene(const FString& Id)
 {
  if (!bEnabled || !M || !M->Story) return false;
  Context();
- FString Actual = Id;
- if (Id.StartsWith(TEXT("D02_")))
- {
-  if (Pack.GetPhase() == TEXT("field")) Actual = TEXT("D02_FIELD_") + Id.Mid(4);
-  else if (Pack.GetPhase() == TEXT("all_night")) Actual = TEXT("D02_NIGHT_") + Id.Mid(4);
- }
- const auto* Scene = Pack.FindScene(Actual);
- if (!Scene || !Scene->Choices.IsEmpty() || !Pack.CanStart(Actual) || !Pack.Start(Actual)) return false;
+ const auto* Scene = Pack.FindScene(Id);
+ if (!Scene || !Scene->Choices.IsEmpty() || !Pack.CanStart(Id) || !Pack.Start(Id)) return false;
  while (Pack.CurrentLine()) Pack.Advance();
  Changed();
  return true;
@@ -589,13 +578,4 @@ bool FS47Evening::SelfTest(TArray<FString>& Lines)
  const auto SupperSaved=Supper.Save(); FS47EveningPack SupperRestored; SupperRestored.Initialize(SupperError);
  MealCheck(SupperRestored.Load(SupperSaved,SupperError) && SupperRestored.Flag(TEXT("food_taken")) && SupperRestored.Flag(TEXT("food_eaten")) && !SupperRestored.EatTakeaway(),TEXT("save restore cannot create a second serving"));
  return FS47Takeaway::SelfTest(Lines) && Valid;
-}
-
-bool FS47Evening::PhysicalSpeech(FString& Clip, double& Seconds) const
-{
- Clip.Reset(); Seconds = 0;
- const FS47EveningScene* S = bEnabled ? Pack.CurrentScene() : nullptr;
- const FS47EveningLine* L = S ? Pack.CurrentLine() : nullptr;
- if (!S || S->Channel != TEXT("physical") || !L || !L->bRecord || L->VoiceProfile != TEXT("waitress") || !Voice) return false;
- return Voice->ActiveClip(Clip, Seconds);
 }
