@@ -1666,6 +1666,76 @@ TArray<FS47EventPlace> S47TownSites::EventPlaces()
 	return Out;
 }
 
+// ---------- -S47SchoolWalkTest / -S47SchoolAltRouteTest ----------
+// The walker itself, by its own keys' path (TestMove, the walker's Resolve and floors). Points are the plan's centimetres
+// (school_plan.py). A step: walk to the point (PASS: arrived, the floor as said); Hold: walk at it and be held (a rail, a wall).
+struct FS47SchoolWalk
+{
+	struct FStep { const TCHAR* Name; double Px, Py, Floor; bool bHold = false; double Tol = .3; };
+	TArray<FStep> Steps;
+	int32 At = -1, Fails = 0, Passes = 0;
+	double T = 0, Since = 0, Best = 1e9, BestAt = 0, StartFloor = 0, Begun = 0;
+	bool bDone = false;
+};
+
+static TArray<FS47SchoolWalk::FStep> BuildSchoolWalkSteps(bool bAltRoute)
+{
+	constexpr double G = 0, Y = -.6, B = -3.4, L = -1.7;
+	if (bAltRoute)
+	{
+		return {
+			{ TEXT("class 1 by D3"), 300, 1400, G }, { TEXT("class 3 through D3"), 300, 1750, G },
+			{ TEXT("class 3 by E2"), 150, 2100, G }, { TEXT("out E2 on its landing"), -90, 2100, G },
+			{ TEXT("the yard west of E2"), -320, 2100, Y }, { TEXT("the yard's north-west corner"), -300, 2600, Y },
+			{ TEXT("the yard behind the school"), 2900, 2690, Y }, { TEXT("down S2 to the areaway"), 2900, 2100, B },
+			{ TEXT("the archive through E4"), 2600, 2100, B }, { TEXT("the archive by D6"), 2400, 1700, B },
+			{ TEXT("the workshop through D6"), 2400, 1450, B }, { TEXT("the workshop by K11"), 1800, 1400, B },
+			{ TEXT("the basement corridor through K11"), 1400, 1400, B }, { TEXT("the basement corridor at K12"), 1400, 1700, B },
+			{ TEXT("the archive through K12"), 1800, 1700, B }, { TEXT("the archive by E4"), 2600, 2100, B },
+			{ TEXT("out E4 in the areaway"), 2900, 2100, B }, { TEXT("up S2 to the yard"), 2900, 2690, Y },
+			{ TEXT("east of the areaway's wall"), 3060, 2690, Y, false, .9 }, { TEXT("along the areaway's wall"), 3060, 1820, Y, false, .9 },
+			{ TEXT("the foot of E3's steps"), 2880, 1820, Y }, { TEXT("E3's deck"), 2880, 2090, G },
+			{ TEXT("class 4 through E3"), 2600, 2100, G }, { TEXT("class 4 by D4"), 2400, 1700, G },
+			{ TEXT("class 2 through D4"), 2400, 1450, G }, { TEXT("class 2 by K7"), 1800, 1100, G },
+			{ TEXT("class 2 back to D4"), 2400, 1450, G }, { TEXT("class 4 back through D4"), 2400, 1700, G },
+			{ TEXT("class 4 back by E3"), 2600, 2100, G }, { TEXT("out E3 on its deck"), 2880, 2090, G },
+			{ TEXT("the yard by E3's steps"), 2880, 1820, Y },
+		};
+	}
+	TArray<FS47SchoolWalk::FStep> Steps = {
+		{ TEXT("the yard before the front steps"), 1560, -450, Y }, { TEXT("E1's landing"), 1400, -150, G }, { TEXT("in through E1"), 1400, 120, G },
+		{ TEXT("the corridor at K3"), 1400, 1100, G }, { TEXT("class 1 through K3"), 1000, 1100, G }, { TEXT("class 1 by D3"), 300, 1400, G },
+		{ TEXT("class 3 through D3"), 300, 1750, G }, { TEXT("class 3 by K4"), 1000, 1700, G }, { TEXT("the corridor through K4"), 1400, 1700, G },
+		{ TEXT("S1's top landing through S1a"), 1400, 1890, G },
+		{ TEXT("held by the rail over the well"), 1500, 2080, G, true },
+		{ TEXT("the landing's west half"), 1285, 1890, G }, { TEXT("down the upper flight to the mid landing"), 1285, 2300, L },
+		{ TEXT("the mid landing's east half"), 1500, 2300, L }, { TEXT("down the lower flight"), 1500, 1900, B },
+		{ TEXT("under the top landing's west half"), 1285, 1890, B }, { TEXT("held by the wall under the upper flight"), 1285, 2100, B, true },
+		{ TEXT("before S1b"), 1400, 1890, B }, { TEXT("the basement corridor through S1b"), 1400, 1700, B }, { TEXT("the basement corridor at K9"), 1400, 1400, B },
+		{ TEXT("held by the basement's south wall"), 1400, 1000, B, true },
+		{ TEXT("back at K9"), 1400, 1400, B }, { TEXT("the storage through K9"), 1000, 1400, B }, { TEXT("the storage by D5"), 300, 1450, B },
+		{ TEXT("the boiler room through D5"), 300, 1750, B }, { TEXT("the boiler room by K10"), 1000, 1700, B }, { TEXT("the basement corridor through K10"), 1400, 1700, B },
+		{ TEXT("under the landing through S1b"), 1400, 1890, B }, { TEXT("the lower flight's foot"), 1500, 1900, B }, { TEXT("up the lower flight"), 1500, 2300, L },
+		{ TEXT("the mid landing's west half"), 1285, 2300, L }, { TEXT("up the upper flight"), 1285, 1890, G }, { TEXT("S1a from the landing"), 1400, 1890, G },
+		{ TEXT("the corridor again"), 1400, 1700, G }, { TEXT("class 3 through K4"), 1000, 1700, G }, { TEXT("class 3 by E2"), 150, 2100, G },
+		{ TEXT("out E2 on its landing"), -90, 2100, G }, { TEXT("the yard west of E2"), -320, 2100, Y },
+		{ TEXT("held by the rail of a light well"), -40, 1800, Y, true },
+		{ TEXT("the yard's north-west corner"), -300, 2600, Y }, { TEXT("the yard behind the school"), 2900, 2690, Y },
+		{ TEXT("down S2 to the areaway"), 2900, 2100, B }, { TEXT("the archive through E4"), 2600, 2100, B }, { TEXT("the archive by D6"), 2400, 1700, B },
+		{ TEXT("the workshop through D6"), 2400, 1450, B }, { TEXT("the workshop by K11"), 1800, 1400, B }, { TEXT("the basement corridor through K11"), 1400, 1400, B },
+		{ TEXT("the archive through K12"), 1800, 1700, B, false }, { TEXT("the archive by E4"), 2600, 2100, B }, { TEXT("out E4 in the areaway"), 2900, 2100, B },
+		{ TEXT("up S2 to the yard"), 2900, 2690, Y }, { TEXT("east of the areaway's wall"), 3060, 2690, Y, false, .9 }, { TEXT("along the areaway's wall"), 3060, 1820, Y, false, .9 },
+		{ TEXT("the foot of E3's steps"), 2880, 1820, Y }, { TEXT("E3's deck"), 2880, 2090, G },
+		{ TEXT("held by the deck's rail"), 3100, 2090, G, true },
+		{ TEXT("class 4 through E3"), 2600, 2100, G }, { TEXT("class 4 by D4"), 2400, 1700, G }, { TEXT("class 2 through D4"), 2400, 1450, G },
+		{ TEXT("class 2 by K7"), 1800, 1100, G }, { TEXT("the corridor through K7"), 1400, 1100, G }, { TEXT("the front door from inside"), 1400, 120, G },
+		{ TEXT("out E1"), 1400, -150, G }, { TEXT("the yard again"), 1560, -450, Y },
+	};
+	// (K10 and K12 are at py 1700; K12's row goes from K11's corridor point up the corridor first)
+	Steps.Insert(FS47SchoolWalk::FStep{ TEXT("the basement corridor at K12"), 1400, 1700, B }, Steps.IndexOfByPredicate([](const FS47SchoolWalk::FStep& St) { return FCString::Strcmp(St.Name, TEXT("the archive through K12")) == 0; }));
+	return Steps;
+}
+
 bool S47TownSites::SelfTest(TArray<FString>& Lines)
 {
 	using namespace S47TownSitesLocal;
@@ -2110,6 +2180,29 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 		const FBox2D Yard = C->Yards.Num() ? ModelRect(*C, C->Yards[0]) : FBox2D(ForceInit);
 		Check(C->bLandmark && Ways == 3 && bHeld && Yard.Min.X > 35.5 && Yard.Max.Y < 2108,
 			FString::Printf(TEXT("the cemetery: behind the church (road x %.1f to %.1f, z %.1f to %.1f), %d ways through its fence (the gate, the east gap, the north gap), the rest of it whole"), Yard.Min.X, Yard.Max.X, Yard.Min.Y, Yard.Max.Y, Ways));
+	}
+	{
+		const TArray<FS47SchoolWalk::FStep> PrimarySteps = BuildSchoolWalkSteps(false);
+		const TArray<FS47SchoolWalk::FStep> AltSteps = BuildSchoolWalkSteps(true);
+		bool bStepsOk = PrimarySteps.Num() == 65 && AltSteps.Num() > 0;
+		bool bAltGround = false, bAltYard = false, bAltBasement = false, bAvoidsE1S1 = true;
+		const auto ValidStep = [](const FS47SchoolWalk::FStep& St)
+		{
+			return St.Name != nullptr && *St.Name != 0 && FMath::IsFinite(St.Px) && FMath::IsFinite(St.Py) && FMath::IsFinite(St.Floor) && St.Tol > 0;
+		};
+		for (const FS47SchoolWalk::FStep& St : PrimarySteps) bStepsOk &= ValidStep(St);
+		for (const FS47SchoolWalk::FStep& St : AltSteps)
+		{
+			bStepsOk &= ValidStep(St);
+			bAltGround |= FMath::IsNearlyEqual(St.Floor, 0.0, 1e-3);
+			bAltYard |= FMath::IsNearlyEqual(St.Floor, -0.6, 1e-3);
+			bAltBasement |= FMath::IsNearlyEqual(St.Floor, -3.4, 1e-3);
+			bAvoidsE1S1 &= !(FMath::Abs(St.Px - 1400.0) < 120.0 && FMath::Abs(St.Py) < 40.0);
+			bAvoidsE1S1 &= !(St.Px >= 1180.0 && St.Px <= 1620.0 && FMath::Abs(St.Py - 1800.0) < 40.0);
+		}
+		Check(bStepsOk && bAltGround && bAltYard && bAltBasement && bAvoidsE1S1,
+			FString::Printf(TEXT("school walk step builder: primary %d steps, alt-route %d steps (ground=%d, yard=%d, basement=%d, avoids E1/S1=%d)"),
+				PrimarySteps.Num(), AltSteps.Num(), bAltGround ? 1 : 0, bAltYard ? 1 : 0, bAltBasement ? 1 : 0, bAvoidsE1S1 ? 1 : 0));
 	}
 	bAll &= S47CemeteryV2::SelfTest(Lines);   // CHURCH-CEMETERY-20261113: the gate, the low places, the lamp, the lived detail
 	bAll &= S47Breather::SelfTest(Lines);
@@ -3217,30 +3310,21 @@ void FS47TownSites::Step(double Dt)
 		if (!SeatedSites.Contains(S.Id) && FVector2D::Distance(FVector2D(RX, RZ), FVector2D(S.X, S.Z)) < 400) Seat(S.Id, true);
 }
 
-// ---------- -S47SchoolWalkTest (Tom, d60: nobody got into the school; no human needed to know it again) ----------
-// The walker itself, by its own keys' path (TestMove, the walker's Resolve and floors): from the footpath by the highway in at E1,
-// the corridor, class 1 and D3, down S1 to the basement, the storage and the boiler room, up again, out E2, round the back and
-// down S2 in at E4, out again and up E3's steps, and out the front. Points are the plan's centimetres (school_plan.py).
-// A step: walk to the point (PASS: arrived, the floor as said); Hold: walk at it and be held (a rail, a wall).
-struct FS47SchoolWalk
+// ---------- -S47SchoolWalkTest / -S47SchoolAltRouteTest (Tom, d60: nobody got into the school; no human needed to know it again) ----------
+struct FS47SchoolWalkCfg
 {
-	struct FStep { const TCHAR* Name; double Px, Py, Floor; bool bHold = false; double Tol = .3; };
-	TArray<FStep> Steps;
-	int32 At = -1, Fails = 0, Passes = 0;
-	double T = 0, Since = 0, Best = 1e9, BestAt = 0, StartFloor = 0, Begun = 0;
-	bool bDone = false;
+	const TCHAR* Label;
+	double StartPx, StartPy, StartFloor;
+	bool bAltRoute, bBlockMainE1S1, bSeedStartFloor, bExitOnDone;
 };
 
-void FS47TownSites::StepSchoolWalk(double Dt)
+static void RunSchoolWalk(FS47SchoolWalk& K, double Dt, US47Main* M, TFunctionRef<void()> EnsureSeated, TFunctionRef<const double*()> SchoolFloorY, const FS47SchoolWalkCfg& Cfg)
 {
 	using namespace S47TownSites;
-	static const bool bWanted = FParse::Param(FCommandLine::Get(), TEXT("S47SchoolWalkTest"));
-	if (!bWanted || !M || !M->Player || !M->World || !M->Web) return;
+	if (!M || !M->Player || !M->World || !M->Web) return;
 	const FSite* S = Find(TEXT("school"));
-	const double* FY = ModelFloorY.Find(TEXT("school"));
+	const double* FY = SchoolFloorY();
 	if (!S) return;
-	if (!SchoolWalk) SchoolWalk = MakeShared<FS47SchoolWalk>();
-	FS47SchoolWalk& K = *SchoolWalk;
 	if (K.bDone) return;
 	K.T += Dt;
 	if (K.T < 6) return;
@@ -3250,45 +3334,48 @@ void FS47TownSites::StepSchoolWalk(double Dt)
 	const auto PlanOf = [&](double X, double Z) { return FVector2D((Z - Road.Z - S->Z - S->ModelZ) * 100 + 1400, (X - Road.X - S->X - S->ModelX) * 100 + 1200); };
 	if (K.At < 0)
 	{
-		if (!FY || !ModelsUp().Contains(TEXT("school"))) { UE_LOG(LogS47TownSites, Warning, TEXT("S47: school walk test: FAIL, the school's model does not stand")); K.bDone = true; return; }
-		constexpr double G = 0, Y = -.6, B = -3.4, L = -1.7;
-		K.Steps = {
-			{ TEXT("the yard before the front steps"), 1560, -450, Y }, { TEXT("E1's landing"), 1400, -150, G }, { TEXT("in through E1"), 1400, 120, G },
-			{ TEXT("the corridor at K3"), 1400, 1100, G }, { TEXT("class 1 through K3"), 1000, 1100, G }, { TEXT("class 1 by D3"), 300, 1400, G },
-			{ TEXT("class 3 through D3"), 300, 1750, G }, { TEXT("class 3 by K4"), 1000, 1700, G }, { TEXT("the corridor through K4"), 1400, 1700, G },
-			{ TEXT("S1's top landing through S1a"), 1400, 1890, G },
-			{ TEXT("held by the rail over the well"), 1500, 2080, G, true },
-			{ TEXT("the landing's west half"), 1285, 1890, G }, { TEXT("down the upper flight to the mid landing"), 1285, 2300, L },
-			{ TEXT("the mid landing's east half"), 1500, 2300, L }, { TEXT("down the lower flight"), 1500, 1900, B },
-			{ TEXT("under the top landing's west half"), 1285, 1890, B }, { TEXT("held by the wall under the upper flight"), 1285, 2100, B, true },
-			{ TEXT("before S1b"), 1400, 1890, B }, { TEXT("the basement corridor through S1b"), 1400, 1700, B }, { TEXT("the basement corridor at K9"), 1400, 1400, B },
-			{ TEXT("held by the basement's south wall"), 1400, 1000, B, true },
-			{ TEXT("back at K9"), 1400, 1400, B }, { TEXT("the storage through K9"), 1000, 1400, B }, { TEXT("the storage by D5"), 300, 1450, B },
-			{ TEXT("the boiler room through D5"), 300, 1750, B }, { TEXT("the boiler room by K10"), 1000, 1700, B }, { TEXT("the basement corridor through K10"), 1400, 1700, B },
-			{ TEXT("under the landing through S1b"), 1400, 1890, B }, { TEXT("the lower flight's foot"), 1500, 1900, B }, { TEXT("up the lower flight"), 1500, 2300, L },
-			{ TEXT("the mid landing's west half"), 1285, 2300, L }, { TEXT("up the upper flight"), 1285, 1890, G }, { TEXT("S1a from the landing"), 1400, 1890, G },
-			{ TEXT("the corridor again"), 1400, 1700, G }, { TEXT("class 3 through K4"), 1000, 1700, G }, { TEXT("class 3 by E2"), 150, 2100, G },
-			{ TEXT("out E2 on its landing"), -90, 2100, G }, { TEXT("the yard west of E2"), -320, 2100, Y },
-			{ TEXT("held by the rail of a light well"), -40, 1800, Y, true },
-			{ TEXT("the yard's north-west corner"), -300, 2600, Y }, { TEXT("the yard behind the school"), 2900, 2690, Y },
-			{ TEXT("down S2 to the areaway"), 2900, 2100, B }, { TEXT("the archive through E4"), 2600, 2100, B }, { TEXT("the archive by D6"), 2400, 1700, B },
-			{ TEXT("the workshop through D6"), 2400, 1450, B }, { TEXT("the workshop by K11"), 1800, 1400, B }, { TEXT("the basement corridor through K11"), 1400, 1400, B },
-			{ TEXT("the archive through K12"), 1800, 1700, B, false }, { TEXT("the archive by E4"), 2600, 2100, B }, { TEXT("out E4 in the areaway"), 2900, 2100, B },
-			{ TEXT("up S2 to the yard"), 2900, 2690, Y }, { TEXT("east of the areaway's wall"), 3060, 2690, Y, false, .9 }, { TEXT("along the areaway's wall"), 3060, 1820, Y, false, .9 },
-			{ TEXT("the foot of E3's steps"), 2880, 1820, Y }, { TEXT("E3's deck"), 2880, 2090, G },
-			{ TEXT("held by the deck's rail"), 3100, 2090, G, true },
-			{ TEXT("class 4 through E3"), 2600, 2100, G }, { TEXT("class 4 by D4"), 2400, 1700, G }, { TEXT("class 2 through D4"), 2400, 1450, G },
-			{ TEXT("class 2 by K7"), 1800, 1100, G }, { TEXT("the corridor through K7"), 1400, 1100, G }, { TEXT("the front door from inside"), 1400, 120, G },
-			{ TEXT("out E1"), 1400, -150, G }, { TEXT("the yard again"), 1560, -450, Y },
-		};
-		// (K10 and K12 are at py 1700; K12's row goes from K11's corridor point up the corridor first)
-		K.Steps.Insert(FS47SchoolWalk::FStep{ TEXT("the basement corridor at K12"), 1400, 1700, B }, K.Steps.IndexOfByPredicate([](const FS47SchoolWalk::FStep& St) { return FCString::Strcmp(St.Name, TEXT("the archive through K12")) == 0; }));
-		const FVector2D From = World(1560, -1050);
 		if (M->Web->Area() != TEXT("diner")) M->World->Enter(TEXT("diner"));
+		EnsureSeated();
+		FY = SchoolFloorY();
+		if (!FY || !ModelsUp().Contains(TEXT("school")))
+		{
+			UE_LOG(LogS47TownSites, Warning, TEXT("S47: %s: FAIL, the school's model does not stand"), Cfg.Label);
+			K.Fails = 1; K.bDone = true;
+			if (Cfg.bExitOnDone) FPlatformMisc::RequestExitWithStatus(false, 1);
+			return;
+		}
+		K.Steps = BuildSchoolWalkSteps(Cfg.bAltRoute);
+		const FVector2D From = World(Cfg.StartPx, Cfg.StartPy);
+		if (Cfg.bSeedStartFloor) P->FloorY = *FY + Cfg.StartFloor;
 		P->Place(From.X, From.Y, P->Yaw);
 		K.At = 0; K.Since = K.T; K.Best = 1e9; K.BestAt = K.T; K.Begun = K.T;
-		if (!SeatedSites.Contains(TEXT("school"))) Seat(TEXT("school"), true);
-		FY = ModelFloorY.Find(TEXT("school"));
+		if (Cfg.bBlockMainE1S1)
+		{
+			TArray<FS47Rect>& Walk = M->Web->CollidersMutable(TEXT("road"));
+			const auto AddBlock = [&](const TCHAR* BlockId, double Py0, double Py1, double Px0, double Px1)
+			{
+				if (Walk.ContainsByPredicate([BlockId](const FS47Rect& R) { return R.Id == BlockId; })) return;
+				const FBox2D Box = ModelRect(*S, { S->ModelX + (Py0 - 1200) * .01, S->ModelX + (Py1 - 1200) * .01, S->ModelZ + (Px0 - 1400) * .01, S->ModelZ + (Px1 - 1400) * .01 });
+				FS47Rect R;
+				R.MinX = Road.X + Box.Min.X; R.MaxX = Road.X + Box.Max.X;
+				R.MinZ = Road.Z + Box.Min.Y; R.MaxZ = Road.Z + Box.Max.Y;
+				R.MinY = -1e9; R.MaxY = 1e9; R.Id = BlockId; R.bEnabled = true;
+				Walk.Add(R);
+			};
+			AddBlock(TEXT("temp:school:altblock:E1"), -10, 10, 1300, 1500);
+			AddBlock(TEXT("temp:school:altblock:S1"), 1790, 1810, 1200, 1600);
+			const auto IsBlocked = [&](double Px, double Py, double FloorRel)
+			{
+				const FVector2D Pt = World(Px, Py);
+				const double Y = *FY + FloorRel;
+				return Walk.ContainsByPredicate([&](const FS47Rect& R) { return R.bEnabled && Pt.X >= R.MinX && Pt.X <= R.MaxX && Pt.Y >= R.MinZ && Pt.Y <= R.MaxZ && Y >= R.MinY && Y <= R.MaxY; });
+			};
+			if (!IsBlocked(1400, 0, 0) || !IsBlocked(1400, 1800, 0) || !IsBlocked(1400, 1800, -3.4) || FMath::Abs((P->FloorY - *FY) - Cfg.StartFloor) >= .3)
+			{
+				++K.Fails;
+				UE_LOG(LogS47TownSites, Warning, TEXT("S47: %s: FAIL, setup invalid (E1/S1 block or start floor %+.2f)"), Cfg.Label, P->FloorY - *FY);
+			}
+		}
 		// the land against the yard where the model is open to it: a well or the areaway shows the land in it if the land is higher than its floor
 		FString Land;
 		for (const FVector2D& Q : { FVector2D(-45, 1400), FVector2D(-45, 1800), FVector2D(-45, 2300), FVector2D(400, 2445), FVector2D(900, 2445), FVector2D(1900, 2445), FVector2D(2400, 2445), FVector2D(2845, 1400), FVector2D(2900, 2100), FVector2D(2900, 2500), FVector2D(1400, 1800), FVector2D(1400, -300) })
@@ -3296,17 +3383,19 @@ void FS47TownSites::StepSchoolWalk(double Dt)
 			const FVector2D R = ToRoad(*S, S->ModelX + (Q.Y - 1200) * .01, S->ModelZ + (Q.X - 1400) * .01);
 			Land += FString::Printf(TEXT(" (%.0f,%.0f) %+.2f"), Q.X, Q.Y, Road.Y + S47RoadTerrain::SurfaceY(R.X, R.Y) - (*FY - .6));
 		}
-		UE_LOG(LogS47TownSites, Display, TEXT("S47: school walk test: the land against the yard, metres, at plan points:%s"), *Land);
-		UE_LOG(LogS47TownSites, Display, TEXT("S47: school walk test: begins on the footpath at %.1f %.1f in %s, floor %+.2f over the school's, %s; %d steps%s"), P->Pos.X, P->Pos.Z, *M->Web->Area(), P->FloorY - *FY,
-			P->Walkable(P->Pos.X, P->Pos.Z) ? TEXT("walkable") : TEXT("NOT WALKABLE"), K.Steps.Num(), TEXT(""));
+		UE_LOG(LogS47TownSites, Display, TEXT("S47: %s: the land against the yard, metres, at plan points:%s"), Cfg.Label, *Land);
+		UE_LOG(LogS47TownSites, Display, TEXT("S47: %s: begins %s at %.1f %.1f in %s, floor %+.2f over the school's, %s; %d steps%s"), Cfg.Label,
+			Cfg.bAltRoute ? TEXT("in class 1") : TEXT("on the footpath"), P->Pos.X, P->Pos.Z, *M->Web->Area(), P->FloorY - *FY,
+			P->Walkable(P->Pos.X, P->Pos.Z) ? TEXT("walkable") : TEXT("NOT WALKABLE"), K.Steps.Num(), Cfg.bBlockMainE1S1 ? TEXT(" (E1 and S1 blocked)") : TEXT(""));
 		return;
 	}
 	if (!FY) return;
 	if (K.At >= K.Steps.Num())
 	{
 		P->TestMove.Reset(); P->bTestRun = false; K.bDone = true;
-		if (K.Fails) { UE_LOG(LogS47TownSites, Warning, TEXT("S47: school walk test: FAIL, %d of %d steps failed (%.0f s)"), K.Fails, K.Steps.Num(), K.T - K.Begun); }
-		else { UE_LOG(LogS47TownSites, Display, TEXT("S47: school walk test: PASS, %d of %d steps (%.0f s)"), K.Passes, K.Steps.Num(), K.T - K.Begun); }
+		if (K.Fails) { UE_LOG(LogS47TownSites, Warning, TEXT("S47: %s: FAIL, %d of %d steps failed (%.0f s)"), Cfg.Label, K.Fails, K.Steps.Num(), K.T - K.Begun); }
+		else { UE_LOG(LogS47TownSites, Display, TEXT("S47: %s: PASS, %d of %d steps (%.0f s)"), Cfg.Label, K.Passes, K.Steps.Num(), K.T - K.Begun); }
+		if (Cfg.bExitOnDone) FPlatformMisc::RequestExitWithStatus(false, K.Fails ? 1 : 0);
 		return;
 	}
 	const FS47SchoolWalk::FStep& St = K.Steps[K.At];
@@ -3318,11 +3407,11 @@ void FS47TownSites::StepSchoolWalk(double Dt)
 	if (D < K.Best - .02) { K.Best = D; K.BestAt = K.T; }
 	const auto Next = [&](bool bPass, const FString& Why)
 	{
-		if (bPass) { ++K.Passes; UE_LOG(LogS47TownSites, Display, TEXT("S47: school walk test: step %d PASS: %s: at plan %.0f %.0f, floor %+.2f%s"), K.At + 1, St.Name, Plan.X, Plan.Y, Rel, *Why); }
+		if (bPass) { ++K.Passes; UE_LOG(LogS47TownSites, Display, TEXT("S47: %s: step %d PASS: %s: at plan %.0f %.0f, floor %+.2f%s"), Cfg.Label, K.At + 1, St.Name, Plan.X, Plan.Y, Rel, *Why); }
 		else
 		{
 			++K.Fails;
-			UE_LOG(LogS47TownSites, Warning, TEXT("S47: school walk test: step %d FAIL: %s: at plan %.0f %.0f, floor %+.2f, %.2f m short of %.0f %.0f%s"), K.At + 1, St.Name, Plan.X, Plan.Y, Rel, D, St.Px, St.Py, *Why);
+			UE_LOG(LogS47TownSites, Warning, TEXT("S47: %s: step %d FAIL: %s: at plan %.0f %.0f, floor %+.2f, %.2f m short of %.0f %.0f%s"), Cfg.Label, K.At + 1, St.Name, Plan.X, Plan.Y, Rel, D, St.Px, St.Py, *Why);
 			// put where the step would have ended (a hold: back where it began), so the rest of the way is still tried
 			const FVector2D Put = St.bHold && K.At > 0 ? World(K.Steps[K.At - 1].Px, K.Steps[K.At - 1].Py) : To;
 			P->FloorY = *FY + (St.bHold && K.At > 0 ? K.Steps[K.At - 1].Floor : St.Floor);
@@ -3343,4 +3432,16 @@ void FS47TownSites::StepSchoolWalk(double Dt)
 		return;
 	}
 	if (K.T - K.BestAt > 3.5) Next(false, FString::Printf(TEXT(" (held there; %s)"), P->Walkable(P->Pos.X + Dx / D * .5, P->Pos.Z + Dz / D * .5) ? TEXT("the ground ahead is walkable: a collider") : TEXT("the ground ahead is NOT WALKABLE")));
+}
+
+void FS47TownSites::StepSchoolWalk(double Dt)
+{
+	static const bool bPrimary = FParse::Param(FCommandLine::Get(), TEXT("S47SchoolWalkTest"));
+	static const bool bAlt = FParse::Param(FCommandLine::Get(), TEXT("S47SchoolAltRouteTest"));
+	if ((!bPrimary && !bAlt) || !M || !M->Player || !M->World || !M->Web) return;
+	if (!SchoolWalk) SchoolWalk = MakeShared<FS47SchoolWalk>();
+	const FS47SchoolWalkCfg Cfg = bAlt
+		? FS47SchoolWalkCfg{ TEXT("school alt-route test"), 1000, 1100, 0., true, true, true, true }
+		: FS47SchoolWalkCfg{ TEXT("school walk test"), 1560, -1050, -.6, false, false, false, false };
+	RunSchoolWalk(*SchoolWalk, Dt, M, [this] { if (!SeatedSites.Contains(TEXT("school"))) Seat(TEXT("school"), true); }, [this] { return ModelFloorY.Find(TEXT("school")); }, Cfg);
 }
