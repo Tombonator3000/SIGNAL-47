@@ -2120,33 +2120,38 @@ bool SelfTestImpl(TArray<FString>& Lines)
   constexpr double GenX = 4.3, GenZ0 = 8.4, GenScale = .73;
   const double GenHalfLen = 4.65 * GenScale * .5;
   const bool bSouth = V2Val != 0;
-  const double GenZ = bSouth ? GenZ0 + .32 : GenZ0;
+  const double GenZ = bSouth ? GenZ0 + .60 : GenZ0;
   const double PanelZ = bSouth ? 7.45 : 6.3;
 
   const FS47Rect RestroomOuter{ WallX1, 4.45, 4.80, 7.00, TEXT("annexRestroom"), true };
+  const FS47Rect GenPadRect{ GenX - 1.54 * .5, GenX + 1.54 * .5, GenZ - 3.84 * .5, GenZ + 3.84 * .5, TEXT("fabGeneratorPad"), true };
   const FS47Rect GenSetRect{ GenX - 1.27 * GenScale * .5, GenX + 1.27 * GenScale * .5, GenZ - GenHalfLen, GenZ + GenHalfLen, TEXT("genSet"), true };
   const FS47Rect GenWalkRect{ GenX - .48, GenX + .48, GenZ - 1.75, GenZ + 1.75, TEXT("fab:generator"), true };
   const FS47Rect PanelWalkRect{ WallX1, WallX1 + .24, PanelZ - .3, PanelZ + .3, TEXT("fab:panel:generator"), true };
 
   // Old (V2 == 0) reference boxes would collide with the restroom addition and room
+  const FS47Rect OldGenPadRect{ GenX - 1.54 * .5, GenX + 1.54 * .5, GenZ0 - 3.84 * .5, GenZ0 + 3.84 * .5, TEXT("oldGenPad"), true };
   const FS47Rect OldGenSetRect{ GenX - 1.27 * GenScale * .5, GenX + 1.27 * GenScale * .5, GenZ0 - GenHalfLen, GenZ0 + GenHalfLen, TEXT("oldGenSet"), true };
   const FS47Rect OldPanelWalkRect{ WallX1, WallX1 + .24, 6.3 - .3, 6.3 + .3, TEXT("oldPanel"), true };
 
-  bool bClearOfWalkRects = !RectOverlaps(GenSetRect, RestroomOuter) && !RectOverlaps(PanelWalkRect, RestroomOuter);
+  bool bClearOfWalkRects = !RectOverlaps(GenPadRect, RestroomOuter) && !RectOverlaps(GenSetRect, RestroomOuter)
+   && !RectOverlaps(GenWalkRect, RestroomOuter) && !RectOverlaps(PanelWalkRect, RestroomOuter);
   for (const FS47Rect& R : WRZones)
   {
+   bClearOfWalkRects &= !RectOverlaps(GenPadRect, R);
    bClearOfWalkRects &= !RectOverlaps(GenWalkRect, R);
    bClearOfWalkRects &= !RectOverlaps(PanelWalkRect, R);
   }
   for (const FS47Rect& R : V2Cols)
    if (R.Id.StartsWith(TEXT("saroToilet:")))
    {
+    bClearOfWalkRects &= !RectOverlaps(GenPadRect, R);
     bClearOfWalkRects &= !RectOverlaps(GenSetRect, R);
+    bClearOfWalkRects &= !RectOverlaps(GenWalkRect, R);
     bClearOfWalkRects &= !RectOverlaps(PanelWalkRect, R);
-    if (R.Id != TEXT("saroToilet:southWall") && R.Id != TEXT("saroToilet:eastWall")) bClearOfWalkRects &= !RectOverlaps(GenWalkRect, R);
    }
   const bool bLaneClear = GenWalkRect.MinX - PanelWalkRect.MaxX >= 2. * .27;
-  const bool bOldCollided = RectOverlaps(OldGenSetRect, RestroomOuter) && RectOverlaps(OldPanelWalkRect, WRZones[0]);
+  const bool bOldCollided = RectOverlaps(OldGenPadRect, RestroomOuter) && RectOverlaps(OldGenSetRect, RestroomOuter) && RectOverlaps(OldPanelWalkRect, WRZones[0]);
   Check(bSouth && bClearOfWalkRects && bLaneClear && bOldCollided,
    *FString::Printf(TEXT("SARO-TOILET-V2 generator move (bSouth=1, GenZ=%.2f, PanelZ=%.2f) clears WalkRects and keeps %.2f m lane (old GenZ0=%.2f collided)"),
     GenZ, PanelZ, GenWalkRect.MinX - PanelWalkRect.MaxX, GenZ0));
