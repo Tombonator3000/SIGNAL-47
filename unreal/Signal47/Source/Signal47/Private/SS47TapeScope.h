@@ -127,9 +127,12 @@ public:
   SLATE_ARGUMENT(TFunction<void()>,OnLeave)
  SLATE_END_ARGS()
  void Construct(const FArguments& Args);
- virtual bool SupportsKeyboardFocus() const override{return true;}
+ virtual bool SupportsKeyboardFocus() const override;
+ virtual FReply OnFocusReceived(const FGeometry& G,const FFocusEvent& E) override;
+ virtual FReply OnPreviewKeyDown(const FGeometry& G,const FKeyEvent& E) override;
  virtual void Tick(const FGeometry& G,const double Time,const float Dt) override;
  virtual FReply OnKeyDown(const FGeometry& G,const FKeyEvent& E) override;
+ virtual FNavigationReply OnNavigation(const FGeometry& G,const FNavigationEvent& E) override;
 private:
  TFunction<void()> OnLeave;
 };

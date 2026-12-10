@@ -4129,10 +4129,15 @@ struct FS47MidnightStation::FState
 		// The prepaid driver's crate occupies the right end of the lower battery rack.
 		return FVector(Row==2 ? -.22 : 0.,FS47MidnightBackrooms::LowerShelfOffset(),-.01);
 	}
+	static FVector ParkedCaseAimOffset(int Row)
+	{
+		// Aim at the clerk-facing (+Z) front of the parked case on the lower rack so the 0.64 m deck above does not block sight.
+		return CaseRackOffset(Row)+FVector(0,.1495,.19);
+	}
 	FMark ParkedCase(int Row) const
 	{
 		auto Mark=StockBins[Row];
-		Mark.Aim+=CaseRackOffset(Row)+FVector(0,.1495,-.19);
+		Mark.Aim+=ParkedCaseAimOffset(Row);
 		return Mark;
 	}
 	void ParkGroceryBox(int Row)
@@ -5050,7 +5055,7 @@ bool FS47MidnightStation::Anchor(FName Key,FVector& Stand,FVector& Aim)
 	{
 		const int Row=Key==TEXT("ParkedCola") ? 0 : 2;
 		if (!FS47MidnightBackrooms::Anchor(Row==0 ? TEXT("BackStockCola") : TEXT("BackStockBatteries"),Stand,Aim)) return false;
-		Aim+=FState::CaseRackOffset(Row)+FVector(0,.1495,-.19); return true;
+		Aim+=FState::ParkedCaseAimOffset(Row); return true;
 	}
 #endif
 	if(Key==FName(FirstAid.Name)) { Stand=FirstAid.Stand; Aim=FirstAid.Aim; return true; }

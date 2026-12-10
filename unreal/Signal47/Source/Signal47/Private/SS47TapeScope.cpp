@@ -6,6 +6,7 @@
 #include "S47Theme.h"
 #include "S47SignalBasis.h"
 #include "S47SignalKept.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Math/RandomStream.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
@@ -43,6 +44,18 @@ namespace
  float TraceHeight(float SizeY){return SizeY<StripBelow?FMath::Max(10.f,SizeY-46):FMath::Max(10.f,SizeY-64);}
  // D45-20261110: on the deck the band display stands beside the trace, as on the decks of the time; the strip has the width to itself.
  float TraceRightAt(const FVector2f& Size){return Size.Y<StripBelow?Size.X-14:Size.X*.74f-22;}
+ bool IsAccept(const FKeyEvent& E)
+ {
+  const FKey K=E.GetKey();
+  return K==EKeys::Enter||K==EKeys::SpaceBar||K==EKeys::Gamepad_FaceButton_Bottom
+   ||(FSlateApplication::IsInitialized()&&FSlateApplication::Get().GetNavigationActionFromKey(E)==EUINavigationAction::Accept);
+ }
+ bool IsBack(const FKeyEvent& E)
+ {
+  const FKey K=E.GetKey();
+  return K==EKeys::Escape||K==EKeys::Gamepad_FaceButton_Right
+   ||(FSlateApplication::IsInitialized()&&FSlateApplication::Get().GetNavigationActionFromKey(E)==EUINavigationAction::Back);
+ }
 }
 SS47TapeScope::FTakeLook SS47TapeScope::MakeLook(uint32 InSeed,int32 TickCount)
 {
@@ -66,6 +79,35 @@ bool SS47TapeScope::SelfTest(TArray<FString>& Lines)
  bool Clear=true;
  for(uint32 K=0;K<64;++K){const FTakeLook Each=MakeLook(K*2654435761u,11);for(const float H:Each.TickH)Clear&=H>=.48f&&H<=.74f&&H>Each.PulseH+.15f;Clear&=Each.Noise<=.12f&&Each.PulseH<=.30f&&Each.Drops.Num()<=2;}
  Check(Clear,TEXT("D45 reel: an extra tick always stands well above the pulsar's own pulse and the hiss"));
+ { // ALDERETE-GAMEPAD-20261129: the reel deck panel must hand focus and navigation to its child keys, never trap them on the outer shell
+  int32 Left=0,FirstHit=0,PlayHit=0;
+  const S47Kit::FW First=S47Kit::Button(TEXT("ORIGINAL 18 s"),[&FirstHit]{++FirstHit;});
+  const S47Kit::FW Play=S47Kit::Button(TEXT("PLAY"),[&PlayHit]{++PlayHit;},true);
+  const TSharedRef<SS47TapePanel> Panel=SNew(SS47TapePanel).OnLeave([&Left]{++Left;})[S47Kit::Col({First,Play})];
+  const auto Key=[](const FKey& K,bool bRepeat=false){return FKeyEvent(K,FModifierKeysState(),0,bRepeat,0,0);};
+  const FReply FocusReply=Panel->OnFocusReceived(FGeometry(),FFocusEvent());
+  const FNavigationReply NavReply=Panel->OnNavigation(FGeometry(),FNavigationEvent());
+  Check(Panel->SupportsKeyboardFocus()&&S47Kit::FocusTargetIn(Panel)==Panel,TEXT("ALDERETE-GAMEPAD: tape panel takes initial focus while no child key has it"));
+  Check(FocusReply.IsEventHandled()&&FocusReply.GetUserFocusRecepient()==Play&&NavReply.GetBoundaryRule()==EUINavigationRule::Explicit&&NavReply.GetFocusRecipient()==Play,
+   TEXT("ALDERETE-GAMEPAD: tape panel delegates initial focus and navigation to its default child key, not itself"));
+  Check(Panel->OnPreviewKeyDown(FGeometry(),Key(EKeys::Gamepad_FaceButton_Bottom,true)).IsEventHandled()&&!Panel->OnPreviewKeyDown(FGeometry(),Key(EKeys::Gamepad_FaceButton_Bottom)).IsEventHandled(),
+   TEXT("ALDERETE-GAMEPAD: held A repeat on tape panel is swallowed before reaching a button"));
+  const FKey UseKey=S47Keys::Key(TEXT("use"),0);
+  const bool bCheckUse=UseKey.IsValid()&&!UseKey.IsGamepadKey()&&UseKey!=EKeys::Enter&&UseKey!=EKeys::SpaceBar;
+  const bool bBackOk=Panel->OnKeyDown(FGeometry(),Key(EKeys::Gamepad_FaceButton_Right)).IsEventHandled()&&Left==1
+   &&Panel->OnKeyDown(FGeometry(),Key(EKeys::Escape)).IsEventHandled()&&Left==2
+   &&Panel->OnKeyDown(FGeometry(),Key(EKeys::Escape,true)).IsEventHandled()&&Left==2
+   &&(!bCheckUse||(Panel->OnKeyDown(FGeometry(),Key(UseKey)).IsEventHandled()&&Left==3&&!Panel->OnKeyDown(FGeometry(),Key(UseKey,true)).IsEventHandled()&&Left==3));
+  Check(bBackOk,TEXT("ALDERETE-GAMEPAD: B, Esc (once while held) and fresh non-gamepad use close the tape panel"));
+  const TSharedRef<SS47TapePanel> Bare=SNew(SS47TapePanel)[SNullWidget::NullWidget];
+  Check(Bare->OnNavigation(FGeometry(),FNavigationEvent()).GetBoundaryRule()==EUINavigationRule::Stop&&Bare->OnFocusReceived(FGeometry(),FFocusEvent()).IsEventHandled()&&!Bare->OnFocusReceived(FGeometry(),FFocusEvent()).GetUserFocusRecepient().IsValid(),
+   TEXT("ALDERETE-GAMEPAD: tape panel stops navigation at its boundary when no child key exists"));
+  if(FSlateApplication::IsInitialized())
+  {
+   Check(Panel->OnKeyDown(FGeometry(),Key(EKeys::Gamepad_FaceButton_Bottom)).IsEventHandled()&&PlayHit==1&&FirstHit==0,
+    TEXT("ALDERETE-GAMEPAD: A on unfocused tape panel presses its default child key once"));
+  }
+ }
  return OK;
 }
 void SS47TapeScope::Construct(const FArguments& A)
@@ -349,17 +391,54 @@ void SS47TapePanel::Construct(const FArguments& A)
  OnLeave=A._OnLeave;
  ChildSlot[A._Content.Widget];
 }
+bool SS47TapePanel::SupportsKeyboardFocus() const
+{
+ // Focusable only while none of its buttons holds focus, so gamepad/keyboard navigation never lands back on the outer panel.
+ return !FSlateApplication::IsInitialized()||!HasFocusedDescendants();
+}
+FReply SS47TapePanel::OnFocusReceived(const FGeometry&,const FFocusEvent&)
+{
+ if(const TSharedPtr<SWidget> Key=S47Kit::DefaultFocus(ChildSlot.GetWidget()))
+  return FReply::Handled().SetUserFocus(Key.ToSharedRef(),EFocusCause::Navigation);
+ return FReply::Handled();
+}
+FReply SS47TapePanel::OnPreviewKeyDown(const FGeometry&,const FKeyEvent& E)
+{
+ // A held Enter, Space or A: its repeats press nothing so one press never fires across focus changes.
+ if(E.IsRepeat()&&IsAccept(E))return FReply::Handled();
+ return FReply::Unhandled();
+}
 void SS47TapePanel::Tick(const FGeometry& G,const double Time,const float Dt)
 {
  SCompoundWidget::Tick(G,Time,Dt);
  S47Theme::KeepFocus(SharedThis(this));
 }
-FReply SS47TapePanel::OnKeyDown(const FGeometry&,const FKeyEvent& E)
+FReply SS47TapePanel::OnKeyDown(const FGeometry& G,const FKeyEvent& E)
 {
  const FKey K=E.GetKey();
  // A held use key is what opened the panel: only a fresh press closes it.
  const bool Use=!E.IsRepeat()&&!K.IsGamepadKey()&&S47Keys::Is(TEXT("use"),K)&&K!=EKeys::Enter&&K!=EKeys::SpaceBar;
- if(K!=EKeys::Escape&&K!=EKeys::Gamepad_FaceButton_Right&&!Use)return FReply::Unhandled();
- if(OnLeave)OnLeave();
- return FReply::Handled();
+ if(IsBack(E)||Use)
+ {
+  if(!E.IsRepeat()){const TFunction<void()> Fn=OnLeave;if(Fn)Fn();}
+  return FReply::Handled();
+ }
+ // If the panel itself still holds focus (before a child takes it), Enter, Space or A activates its default child key.
+ if(IsAccept(E)&&!E.IsRepeat()&&FSlateApplication::IsInitialized()&&!HasFocusedDescendants())
+ {
+  if(const TSharedPtr<SWidget> Key=S47Kit::DefaultFocus(ChildSlot.GetWidget()))
+  {
+   Key->OnKeyDown(G,E);
+   Key->OnKeyUp(G,E);
+   return FReply::Handled();
+  }
+ }
+ return FReply::Unhandled();
+}
+FNavigationReply SS47TapePanel::OnNavigation(const FGeometry&,const FNavigationEvent&)
+{
+ if(!FSlateApplication::IsInitialized()||!HasFocusedDescendants())
+  if(const TSharedPtr<SWidget> Key=S47Kit::DefaultFocus(ChildSlot.GetWidget()))
+   return FNavigationReply::Explicit(Key);
+ return FNavigationReply::Stop();
 }
