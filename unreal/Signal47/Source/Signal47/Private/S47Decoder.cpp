@@ -196,7 +196,8 @@ void FS47DecoderPlayer::Start(const FS47DecoderSet& P)
 	Out->Gain.CancelScheduledValues(Now);
 	Ducked = 1;
 	Out->Gain.SetTargetAtTime(0.9, Now, 0.2);
-	ApplySpace();
+	Wet->Gain.CancelScheduledValues(Now); Wet->Gain.SetValue(WetGain());
+	Dry->Gain.CancelScheduledValues(Now); Dry->Gain.SetValue(DryGain());
 	if (Params.Mode == TEXT("raw"))
 	{
 		TSharedPtr<FS47AudioNode> RawDest = Dry;
@@ -368,7 +369,7 @@ void FS47DecoderPlayer::Note(double At, double Deg, double Len, bool bFirst, dou
 		const TSharedRef<FS47GainNode> G = Ctx->CreateGain(); G->Gain.SetValueAtTime(0, T); G->Gain.LinearRampToValueAtTime(0.16, T + 0.02); G->Gain.ExponentialRampToValueAtTime(0.0008, T + BassDur);
 		O->Connect(G); G->Connect(Dry); G->Connect(Wet); O->Start(T); O->Stop(T + BassDur + 0.1);
 	}
-	if (Pad) Pad->Gain->Gain.SetTargetAtTime(bFirst ? (bWebSound ? 0.05 : 0.055) : (bWebSound ? 0.035 : 0.032), At, (bWebSound ? 0.4 : 0.3) * Stretch);
+	if (Pad) Pad->Gain->Gain.SetTargetAtTime(bFirst ? (bWebSound ? 0.05 : 0.042) : (bWebSound ? 0.035 : 0.020), At, (bWebSound ? 0.4 : 0.3) * Stretch);
 }
 
 void FS47DecoderPlayer::Duck(double K)
