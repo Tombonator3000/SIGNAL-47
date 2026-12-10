@@ -2863,8 +2863,8 @@ void FS47DevFreeform::StepSweep(double Dt)
  if(Lines.IsEmpty()&&SweepIndex==0&&SweepWait>-60)return;
  if(bSweepPending)
  {
-  // The line's own work, then a moment for it to show.
-  if(!Waiting.IsEmpty()&&SweepWait>-75)return;
+  // The line's own work, then a moment for it to show (allow up to 109 s for BigNight HoldMost+Record sweeps).
+  if(!Waiting.IsEmpty()&&SweepWait>-105)return;
   if(SweepWait>0)return;
   const auto* L=Lines[SweepIndex];
   (bLastOk?SweepGood:SweepBad)+=1;

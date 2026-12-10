@@ -920,11 +920,19 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
   FStage Stage;Stage.Day=P.Night;Stage.From=P.Hour-24.;Stage.To=P.Hour-24.+.6;Stage.Area=TEXT("saro");Stage.Where=[]{return S47HapDev::Yard();};Stage.Yaw=UE_DOUBLE_PI;
   Go(Stage,[this,Haps,Shot,Report,Left]
   {
-   WaitFor([Haps]{FS47Happenings* Hw=Haps();return Hw&&Hw->BigLive();},20,[this,Haps,Shot,Report,Left]
+   WaitFor([Haps]{FS47Happenings* Hw=Haps();return Hw&&Hw->BigLive();},8,[this,Haps,Shot,Report,Left]
    {
     FVector At;FS47Happenings* Ha=Haps();if(Ha&&Ha->LiveAt(At))AimAt(At+FVector(0,220,0));
-    After(30,[Shot]{Shot(TEXT("natural-climax"));});
-    After(50,[this,Report,Left]{Tell(Left({TEXT("seen|felt")}),Report(TEXT("natural")),6);});
+    const TSharedRef<bool> bShot=MakeShared<bool>(false);
+    WaitFor([Haps]{FS47Happenings* Hw=Haps();return !Hw||!Hw->BigLive()||Hw->BigCameUp();},45,[this,Shot,bShot]
+    {
+     After(3,[Shot,bShot]{Shot(TEXT("natural-climax"));*bShot=true;});
+    },[Shot,bShot]{Shot(TEXT("natural-climax"));*bShot=true;});
+    const auto Done=[this,Report,Left]{Tell(Left({TEXT("seen|felt")}),Report(TEXT("natural")),6);};
+    After(45,[this,Haps,Left,Done,bShot]
+    {
+     WaitFor([Haps,Left,bShot]{FS47Happenings* Hw=Haps();return *bShot&&(!Hw||!Hw->BigLive()||Left({TEXT("seen|felt")}));},18,Done,Done);
+    });
    },[this,Haps]{FS47Happenings* Hn=Haps();Tell(false,FString::Printf(TEXT("it did not start at its hour (happened on night %d)"),Hn?Hn->BigHappened():0));});
   });
  });
@@ -966,9 +974,14 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    if(!H||!H->DevStart(TEXT("big_night"),TEXT("column"),Why)){Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
    // BIGNIGHT-SEEN-20261109: nobody can look out from in here, so its height comes at the latest, 40 s later than before.
    After(12,[Shot]{Shot(TEXT("column-room-flicker"));});
-   After(70,[Shot]{Shot(TEXT("column-room-dark"));});
-   After(87,[Shot]{Shot(TEXT("column-room-back"));});
-   After(92,[this,Report,Left]{Tell(Left({TEXT("array"),TEXT("seen|felt")}),Report(TEXT("column in the control room")),6);});
+   const TSharedRef<bool> bDark=MakeShared<bool>(false);
+   WaitFor([Haps]{FS47Happenings* Hw=Haps();return !Hw||!Hw->BigLive()||Hw->BigCameUp();},76,[Shot,bDark]{Shot(TEXT("column-room-dark"));*bDark=true;},[Shot,bDark]{Shot(TEXT("column-room-dark"));*bDark=true;});
+   const auto Done=[this,Report,Left]{Tell(Left({TEXT("array"),TEXT("seen|felt")}),Report(TEXT("column in the control room")),6);};
+   After(48,[this,Haps,Shot,Left,Done,bDark]
+   {
+    WaitFor([Haps,Left,bDark]{FS47Happenings* Hw=Haps();return *bDark&&(!Hw||!Hw->BigLive()||Left({TEXT("array"),TEXT("seen|felt")}));},48,
+     [Shot,Done]{Shot(TEXT("column-room-back"));Done();},Done);
+   });
   });
  });
  E.AddFreeform(B,TEXT("Big night (fall): in the truck on the highway"),TEXT("02:30, at the wheel north-bound; the lamps blink and die, and something comes down out there"),[this,Road,Haps,Shot,Report,Left]
@@ -979,8 +992,16 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    if(!H||!H->DevStart(TEXT("big_night"),TEXT("fall"),Why)){if(M->World)M->World->TestInput=nullptr;Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
    // BIGNIGHT-SEEN-20261109: at the wheel the eyes are on the road; its height comes when it is looked at, at the latest 40 s later.
    After(9,[Shot]{Shot(TEXT("fall-truck-blink"));});
-   WaitFor([Haps]{FS47Happenings* Hw=Haps();return Hw&&Hw->BigCameUp();},75,[this,Shot]{After(3,[Shot]{Shot(TEXT("fall-truck-climax"));});},[this]{Tell(false,TEXT("its height never came"));});
-   After(92,[this,Report,Left]{if(M->World)M->World->TestInput=nullptr;Tell(Left({TEXT("seen|felt")}),Report(TEXT("fall in the truck")),6);});
+   const TSharedRef<bool> bShot=MakeShared<bool>(false),bEnded=MakeShared<bool>(false);
+   WaitFor([Haps]{FS47Happenings* Hw=Haps();return Hw&&Hw->BigCameUp();},75,[this,Shot,bShot,bEnded]
+   {
+    After(3,[Shot,bShot,bEnded]{if(!*bEnded)Shot(TEXT("fall-truck-climax"));*bShot=true;});
+   },[this,bShot,bEnded]{*bShot=true;*bEnded=true;if(M->World)M->World->TestInput=nullptr;Tell(false,TEXT("its height never came"));});
+   const auto Done=[this,Report,Left,bEnded]{if(*bEnded)return;*bEnded=true;if(M->World)M->World->TestInput=nullptr;Tell(Left({TEXT("seen|felt")}),Report(TEXT("fall in the truck")),6);};
+   After(48,[this,Haps,Left,Done,bShot,bEnded]
+   {
+    WaitFor([Haps,Left,bShot,bEnded]{FS47Happenings* Hw=Haps();return *bEnded||(*bShot&&(!Hw||!Hw->BigLive()||Left({TEXT("seen|felt")})));},46,Done,Done);
+   });
   });
  });
  E.AddFreeform(B,TEXT("Big night (rise): on foot by the windmill"),TEXT("02:30, out on the land with the lamp; it flickers, and lights go up out there"),[this,Haps,Shot,Report,Left]
@@ -991,8 +1012,16 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    if(!H||!H->DevStart(TEXT("big_night"),TEXT("rise"),Why)){Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
    FVector At;if(H->LiveAt(At))AimAt(At+FVector(0,200,0));
    After(14,[Shot]{Shot(TEXT("rise-foot-flicker"));});
-   After(32,[Shot]{Shot(TEXT("rise-foot-climax"));});
-   After(48,[this,Report,Left]{Tell(Left({TEXT("seen|felt")}),Report(TEXT("rise on foot")),6);});
+   const TSharedRef<bool> bShot=MakeShared<bool>(false);
+   WaitFor([Haps]{FS47Happenings* Hw=Haps();return !Hw||!Hw->BigLive()||Hw->BigCameUp();},48,[this,Shot,bShot]
+   {
+    After(3,[Shot,bShot]{Shot(TEXT("rise-foot-climax"));*bShot=true;});
+   },[Shot,bShot]{Shot(TEXT("rise-foot-climax"));*bShot=true;});
+   const auto Done=[this,Report,Left]{Tell(Left({TEXT("seen|felt")}),Report(TEXT("rise on foot")),6);};
+   After(48,[this,Haps,Left,Done,bShot]
+   {
+    WaitFor([Haps,Left,bShot]{FS47Happenings* Hw=Haps();return *bShot&&(!Hw||!Hw->BigLive()||Left({TEXT("seen|felt")}));},25,Done,Done);
+   });
   });
  });
  // BIGNIGHT-SEEN-20261109 (Tom, d37): the rise as it is now (soft light, the glow over the horizon first, its height waiting for the
@@ -1007,10 +1036,18 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    if(!H||!H->DevStart(TEXT("big_night"),TEXT("rise"),Why)){Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
    FVector At;if(H->LiveAt(At))AimAt(At+FVector(0,160,0));
    After(14,[Shot]{Shot(TEXT("rise-caliche-glow"));});
-   After(31,[Shot]{Shot(TEXT("rise-caliche-climax"));});
-   After(34,[this,Haps]{FVector At2;FS47Happenings* Ha=Haps();if(Ha&&Ha->LiveAt(At2))AimAt(At2+FVector(0,450,0));});
-   After(35,[Shot]{Shot(TEXT("rise-caliche-high"));});
-   After(54,[this,Haps,Report,Left,Held]{FS47Happenings* Hr=Haps();Tell(Left({TEXT("seen")})&&Hr&&Hr->BigHeldFor()<2,Report(TEXT("rise from Caliche"))+Held(),6);});
+   const TSharedRef<bool> bHigh=MakeShared<bool>(false);
+   WaitFor([Haps]{FS47Happenings* Hw=Haps();return !Hw||!Hw->BigLive()||Hw->BigCameUp();},48,[this,Haps,Shot,bHigh]
+   {
+    After(3,[Shot]{Shot(TEXT("rise-caliche-climax"));});
+    After(6,[this,Haps]{FVector At2;FS47Happenings* Ha=Haps();if(Ha&&Ha->LiveAt(At2))AimAt(At2+FVector(0,450,0));});
+    After(7,[Shot,bHigh]{Shot(TEXT("rise-caliche-high"));*bHigh=true;});
+   },[this,Haps,Shot,bHigh]{Shot(TEXT("rise-caliche-climax"));FVector At2;FS47Happenings* Ha=Haps();if(Ha&&Ha->LiveAt(At2))AimAt(At2+FVector(0,450,0));Shot(TEXT("rise-caliche-high"));*bHigh=true;});
+   const auto Done=[this,Haps,Report,Left,Held]{FS47Happenings* Hr=Haps();Tell(Left({TEXT("seen")})&&Hr&&Hr->BigHeldFor()<2,Report(TEXT("rise from Caliche"))+Held(),6);};
+   After(48,[this,Haps,Left,Done,bHigh]
+   {
+    WaitFor([Haps,Left,bHigh]{FS47Happenings* Hw=Haps();return *bHigh&&(!Hw||!Hw->BigLive()||Left({TEXT("seen")}));},25,Done,Done);
+   });
   });
  });
  E.AddFreeform(B,TEXT("Big night: rise from SARO"),TEXT("02:30, the yard, looking at the array; its height waits; at 40 s look its way: it comes up then"),[this,Haps,Shot,Report,Left,ArrayMiddle,Held]
@@ -1023,8 +1060,16 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    AimAt(ArrayMiddle());
    After(38,[this,Haps,Shot]{Shot(TEXT("rise-saro-waiting"));FS47Happenings* Hw=Haps();UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 big night from SARO: at 38 s, waited %.1f s, came up %d"),Hw?Hw->BigHeldFor():0.,Hw&&Hw->BigCameUp()?1:0);});
    After(40,[this,Haps]{FVector At;FS47Happenings* Ha=Haps();if(Ha&&Ha->LiveAt(At))AimAt(At+FVector(0,160,0));});
-   After(46,[Shot]{Shot(TEXT("rise-saro-climax"));});
-   After(75,[this,Haps,Report,Left,Held]{FS47Happenings* Hr=Haps();const double W=Hr?Hr->BigHeldFor():0;Tell(Left({TEXT("array"),TEXT("seen")})&&W>8&&W<20,Report(TEXT("rise from SARO"))+Held(),6);});
+   const TSharedRef<bool> bShot=MakeShared<bool>(false);
+   WaitFor([Haps]{FS47Happenings* Hw=Haps();return !Hw||!Hw->BigLive()||Hw->BigCameUp();},58,[this,Shot,bShot]
+   {
+    After(3,[Shot,bShot]{Shot(TEXT("rise-saro-climax"));*bShot=true;});
+   },[Shot,bShot]{Shot(TEXT("rise-saro-climax"));*bShot=true;});
+   const auto Done=[this,Haps,Report,Left,Held]{FS47Happenings* Hr=Haps();const double W=Hr?Hr->BigHeldFor():0;Tell(Left({TEXT("array"),TEXT("seen")})&&W>8&&W<20,Report(TEXT("rise from SARO"))+Held(),6);};
+   After(48,[this,Haps,Left,Done,bShot]
+   {
+    WaitFor([Haps,Left,bShot]{FS47Happenings* Hw=Haps();return *bShot&&(!Hw||!Hw->BigLive()||Left({TEXT("array"),TEXT("seen")}));},25,Done,Done);
+   });
   });
  });
  // BIGNIGHT-CONTOUR-20261204 (s47.bignight.Contour, RANKING N-08): the formation low over a known outline 1 to 2 km off, from the yard at
@@ -1067,23 +1112,36 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
     };
     After(1,Face);After(20,Face);
     const auto OnIt=[this,Haps]{FVector At;FS47Happenings* Ha=Haps();if(Ha&&Ha->BigContourAt(At))AimAt(At);};
-    WaitFor([Haps]{FVector At;FS47Happenings* Hw=Haps();return Hw&&Hw->BigContourAt(At);},60,[this,Haps,Shot,Tag,OnIt]
+    const TSharedRef<bool> bClimax=MakeShared<bool>(false),bEnded=MakeShared<bool>(false);
+    WaitFor([Haps]{FVector At;FS47Happenings* Hw=Haps();return Hw&&Hw->BigContourAt(At);},30,[this,Haps,Shot,Tag,Restore,OnIt,bClimax,bEnded]
     {
      OnIt();After(.5,OnIt);After(2,OnIt);
      After(3.5,[Haps,Shot,Tag]{Shot(TEXT("contour-")+Tag+TEXT("-hold"));FS47Happenings* Ha=Haps();UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 big night contour from the %s, holding: %s"),*Tag,Ha?*Ha->BigContourState():TEXT("Freeform only"));});
      After(7,[Shot,Tag]{Shot(TEXT("contour-")+Tag+TEXT("-withdraw"));});
-     WaitFor([Haps]{FS47Happenings* Hw=Haps();return Hw&&Hw->BigCameUp();},60,[this,Haps,Shot,Tag]
+     WaitFor([Haps]{FS47Happenings* Hw=Haps();return Hw&&Hw->BigCameUp();},38,[this,Haps,Shot,Tag,bClimax,bEnded]
      {
       FVector At;FS47Happenings* Ha=Haps();if(Ha&&Ha->LiveAt(At))AimAt(At+FVector(0,250,0));
-      After(3,[Shot,Tag]{Shot(TEXT("contour-")+Tag+TEXT("-climax"));});
-     },[this]{Tell(false,TEXT("its height never came"));});
-    },[this,Haps,Restore]{Restore();FS47Happenings* Hn=Haps();Tell(false,TEXT("no formation over an outline: ")+(Hn?Hn->BigContourState():FString()));});
-    After(80,[this,Haps,Report,Left,Tag,Restore]
+      After(3,[Shot,Tag,bClimax,bEnded]{if(!*bEnded)Shot(TEXT("contour-")+Tag+TEXT("-climax"));*bClimax=true;});
+     },[this,Restore,bClimax,bEnded]{*bClimax=true;if(!*bEnded){*bEnded=true;Restore();Tell(false,TEXT("its height never came"));}});
+    },[this,Haps,Restore,bClimax,bEnded]{*bClimax=true;if(!*bEnded){*bEnded=true;Restore();FS47Happenings* Hn=Haps();Tell(false,TEXT("no formation over an outline: ")+(Hn?Hn->BigContourState():FString()));}});
+    const auto Done=[this,Haps,Report,Left,Tag,Restore,bEnded]
     {
+     if(*bEnded)return;
+     *bEnded=true;
      Restore();
      FS47Happenings* Hr=Haps();const FString St=Hr?Hr->BigContourState():FString();
      UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 big night contour from the %s: %s"),*Tag,*St);
      Tell(Left({TEXT("seen|felt")})&&St.Contains(TEXT(", gaze seen ")),Report(TEXT("contour from the ")+Tag)+TEXT("; ")+St,8);
+    };
+    After(48,[this,Haps,Left,Done,bClimax,bEnded]
+    {
+     WaitFor([Haps,Left,bClimax,bEnded]
+     {
+      if(*bEnded)return true;
+      FS47Happenings* Hw=Haps();
+      const FString St=Hw?Hw->BigContourState():FString();
+      return *bClimax&&(!Hw||!Hw->BigLive()||(Left({TEXT("seen|felt")})&&St.Contains(TEXT(", gaze seen "))));
+     },22,Done,Done);
     });
    });
   });
@@ -1096,8 +1154,16 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    if(!H||!H->DevStart(TEXT("big_night"),TEXT("rise"),Why)){if(M->World)M->World->TestInput=nullptr;Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
    After(2,[Shot]{Shot(TEXT("rise-drive-blink"));});
    After(16,[Shot]{Shot(TEXT("rise-drive-glow"));});
-   WaitFor([Haps]{FS47Happenings* Hw=Haps();return Hw&&Hw->BigCameUp();},80,[this,Shot]{After(3,[Shot]{Shot(TEXT("rise-drive-climax"));});},[this]{Tell(false,TEXT("its height never came"));});
-   After(98,[this,Haps,Report,Left,Held]{if(M->World)M->World->TestInput=nullptr;FS47Happenings* Hr=Haps();Tell(Left({TEXT("seen|felt")})&&Hr&&(Hr->BigHas(TEXT("seen"))||Hr->BigHeldFor()>=39),Report(TEXT("rise while driving"))+Held(),6);});
+   const TSharedRef<bool> bShot=MakeShared<bool>(false),bEnded=MakeShared<bool>(false);
+   WaitFor([Haps]{FS47Happenings* Hw=Haps();return Hw&&Hw->BigCameUp();},80,[this,Shot,bShot,bEnded]
+   {
+    After(3,[Shot,bShot,bEnded]{if(!*bEnded)Shot(TEXT("rise-drive-climax"));*bShot=true;});
+   },[this,bShot,bEnded]{*bShot=true;*bEnded=true;if(M->World)M->World->TestInput=nullptr;Tell(false,TEXT("its height never came"));});
+   const auto Done=[this,Haps,Report,Left,Held,bEnded]{if(*bEnded)return;*bEnded=true;if(M->World)M->World->TestInput=nullptr;FS47Happenings* Hr=Haps();Tell(Left({TEXT("seen|felt")})&&Hr&&(Hr->BigHas(TEXT("seen"))||Hr->BigHeldFor()>=39),Report(TEXT("rise while driving"))+Held(),6);};
+   After(48,[this,Haps,Left,Done,bShot,bEnded]
+   {
+    WaitFor([Haps,Left,bShot,bEnded]{FS47Happenings* Hw=Haps();return *bEnded||(*bShot&&(!Hw||!Hw->BigLive()||(Left({TEXT("seen|felt")})&&(Hw->BigHas(TEXT("seen"))||Hw->BigHeldFor()>=39))));},50,Done,Done);
+   });
   });
  });
  E.AddFreeform(B,TEXT("Slept through: the morning after at SARO, the walkie"),TEXT("as if slept through tonight; 09:00 the next day in the control room: the array found turned, a hail, answered"),[this,Haps,Shot,Report]
@@ -1117,14 +1183,27 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
     After(2,[this]{if(M->FieldRadio.IsValid())M->FieldRadio->PressTalk();});
     After(6,[Shot]{Shot(TEXT("morning-walkie-1"));});
     After(13.5,[Shot]{Shot(TEXT("morning-walkie-2"));});
-    After(24,[this,Haps,Report]{FS47Happenings* Hr=Haps();Tell(Hr&&Hr->BigHas(TEXT("dale"))&&Hr->BigHas(TEXT("array")),Report(TEXT("the morning after")),6);});
+    const auto Done=[this,Haps,Report]{FS47Happenings* Hr=Haps();Tell(Hr&&Hr->BigHas(TEXT("dale"))&&Hr->BigHas(TEXT("array")),Report(TEXT("the morning after")),6);};
+    After(16,[this,Haps,Done]
+    {
+     WaitFor([Haps]{FS47Happenings* Hw=Haps();return !Hw||(Hw->BigHas(TEXT("dale"))&&Hw->BigHas(TEXT("array")));},16,Done,Done);
+    });
    },[this,Report]{Tell(false,TEXT("no hail came on the walkie: ")+Report(TEXT("the morning after")));});
   });
  });
- E.AddFreeform(B,TEXT("The morning after: the array from the yard"),TEXT("the yard by day; every dish on remote where it went in the night"),[this,Shot,Report,Left,ArrayMiddle]
+ E.AddFreeform(B,TEXT("The morning after: the array from the yard"),TEXT("the yard by day; every dish on remote where it went in the night"),[this,Haps,Shot,Report,Left,ArrayMiddle]
  {
   FStage Stage;Stage.From=9;Stage.To=17;Stage.Area=TEXT("saro");Stage.Where=[]{return S47HapDev::Yard();};Stage.Yaw=UE_DOUBLE_PI;
-  Go(Stage,[this,Shot,Report,Left,ArrayMiddle]{AimAt(ArrayMiddle());After(2,[Shot]{Shot(TEXT("morning-array"));});After(3,[this,Report,Left]{Tell(Left({TEXT("array"),TEXT("turned")}),Report(TEXT("the array by day")),6);});});
+  Go(Stage,[this,Haps,Shot,Report,Left,ArrayMiddle]
+  {
+   AimAt(ArrayMiddle());
+   After(2,[Shot]{Shot(TEXT("morning-array"));});
+   const auto Done=[this,Report,Left]{Tell(Left({TEXT("array"),TEXT("turned")}),Report(TEXT("the array by day")),6);};
+   After(3,[this,Haps,Left,Done]
+   {
+    WaitFor([Haps,Left]{FS47Happenings* Hw=Haps();return !Hw||Left({TEXT("array"),TEXT("turned")});},10,Done,Done);
+   });
+  });
  });
  E.AddFreeform(B,TEXT("The evening after: the CB"),TEXT("20:30, in the truck on the highway (the CB is under its dash); somebody who was out on the road that night"),[this,Haps,Report,Road]
  {
