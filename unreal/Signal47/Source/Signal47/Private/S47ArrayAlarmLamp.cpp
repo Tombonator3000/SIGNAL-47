@@ -97,6 +97,11 @@ namespace S47AlarmLampLocal
   TEXT("Cable12"),TEXT("Cable13"),TEXT("Cable14"),TEXT("Cable15"),TEXT("Cable16"),TEXT("Cable17"),TEXT("Cable18"),TEXT("Cable19"),TEXT("Cable20"),TEXT("Cable21"),TEXT("Cable22"),TEXT("Cable23")};
  double AxisY(const FBox& Screen){return Screen.Min.Y+(Screen.Max.Y-Screen.Min.Y)*S47AlarmLamp::ScreenUp;}
  double FlangeZ(const FBox& Screen){return Screen.Max.Z-S47AlarmLamp::FlangeBack;}
+ constexpr uint32 LensHex=0x4a0304;
+ constexpr float LensRough=.10f,LensSpecular=.65f;
+ inline FLinearColor LensRestEmissive(){return FLinearColor(.85f,.008f,.012f);}
+ inline FLinearColor LensLitEmissive(){return FLinearColor(1.f,.006f,.010f);}
+ inline FLinearColor LensPointLight(){return FLinearColor(1.f,.02f,.02f);}
 }
 
 bool S47AlarmLamp::On(){return S47AlarmLampLocal::CvLamp.GetValueOnAnyThread()!=0;}
@@ -236,6 +241,12 @@ bool S47AlarmLamp::SelfTest(TArray<FString>& Lines)
   IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.ArrayAlarmLamp"));
   C(V&&On()==(V->GetInt()!=0)&&Forced()>=0&&Forced()<=2,TEXT("s47.look.ArrayAlarmLamp is the switch: 0 hands the alarm back to the red box, anything else to the lamp"));
  }
+ {
+  const FLinearColor Base=S47Three::Hex(LensHex),Rest=LensRestEmissive(),Lit=LensLitEmissive(),Point=LensPointLight();
+  auto RedDominant=[](const FLinearColor& Col){return Col.R>0.f&&Col.R>=40.f*Col.G&&Col.R>=40.f*Col.B;};
+  C(RedDominant(Base)&&RedDominant(Rest)&&RedDominant(Lit)&&RedDominant(Point)&&Lit.B>Lit.G&&Rest.B>Rest.G,
+   TEXT("the lens base, rest/lit emissive and point light stay strongly red-dominated (R >> G) under ACES"));
+ }
  return Good;
 }
 
@@ -266,7 +277,7 @@ bool FS47FreeformWorld::MakeAlarmLamp()
  // the room's own lit material: painted steel, zinc, bakelite, chrome, the knurled ring, the jewel (dark red and glossy when off),
  // the cable, the label's tape
  struct FLook{uint32 Colour;float Rough,Metal,Specular;};
- static const FLook Looks[int32(EMat::Count)]={{0x6f736c,.55f,0.f,.4f},{0xb9b9b1,.35f,.85f,.5f},{0x0d0c0b,.30f,0.f,.5f},{0xd2d2cc,.2f,1.f,.5f},{0x8c8c86,.5f,.9f,.5f},{0x5a0a08,.12f,0.f,.6f},{0x0b0b0b,.7f,0.f,.3f},{0x0a0a0c,.4f,0.f,.4f}};
+ static const FLook Looks[int32(EMat::Count)]={{0x6f736c,.55f,0.f,.4f},{0xb9b9b1,.35f,.85f,.5f},{0x0d0c0b,.30f,0.f,.5f},{0xd2d2cc,.2f,1.f,.5f},{0x8c8c86,.5f,.9f,.5f},{LensHex,LensRough,0.f,LensSpecular},{0x0b0b0b,.7f,0.f,.3f},{0x0a0a0c,.4f,0.f,.4f}};
  UMaterialInstanceDynamic* Mids[int32(EMat::Count)];
  for(int32 K=0;K<int32(EMat::Count);++K)
  {
@@ -277,7 +288,7 @@ bool FS47FreeformWorld::MakeAlarmLamp()
   Mids[K]=Mid;
  }
  AlarmLamp.LensMat=Mids[int32(EMat::Lens)];
- Mids[int32(EMat::Lens)]->SetVectorParameterValue(TEXT("Emissive"),S47Three::Hex(0xff2010)*.04f);
+ Mids[int32(EMat::Lens)]->SetVectorParameterValue(TEXT("Emissive"),LensRestEmissive()*.04f);
  AlarmLamp.Parts.Reset();
  for(const FPart& P:L.Parts)
  {
@@ -314,7 +325,7 @@ bool FS47FreeformWorld::MakeAlarmLamp()
   // the pilot's own glow on the keyboard, the bezel and the housing's side: small and cheap
   UPointLightComponent* Light=NewObject<UPointLightComponent>(W,TEXT("ArrayAlarmLampLight"));
   Light->SetMobility(EComponentMobility::Movable);Light->SetupAttachment(W->GetRootComponent());Light->SetIntensityUnits(ELightUnits::Lumens);
-  Light->SetIntensity(0);Light->SetLightColor(FLinearColor(1.f,.08f,.04f));Light->SetAttenuationRadius(250);Light->SetSourceRadius(1.5f);
+  Light->SetIntensity(0);Light->SetLightColor(LensPointLight());Light->SetAttenuationRadius(250);Light->SetSourceRadius(1.5f);
   Light->SetCastShadows(false);Light->SetVolumetricScatteringIntensity(0);
   Light->SetVisibility(false);Light->RegisterComponent();Light->SetWorldLocation(S47Three::ToUE(L.Light));AlarmLamp.Light=Light;
  }
@@ -333,7 +344,7 @@ void FS47FreeformWorld::ShowAlarmLamp(bool bOn)
  for(FS47Obj O:AlarmLamp.Parts)if(O)O.SetVisible(bOn);
  if(bOn)return;
  AlarmLamp.Level=0;
- if(UMaterialInstanceDynamic* Mid=AlarmLamp.LensMat.Get())Mid->SetVectorParameterValue(TEXT("Emissive"),S47Three::Hex(0xff2010)*.04f);
+ if(UMaterialInstanceDynamic* Mid=AlarmLamp.LensMat.Get())Mid->SetVectorParameterValue(TEXT("Emissive"),S47AlarmLampLocal::LensRestEmissive()*.04f);
  if(UPointLightComponent* L=AlarmLamp.Light.Get()){L->SetIntensity(0);L->SetVisibility(false);}
 }
 
@@ -351,7 +362,7 @@ bool FS47FreeformWorld::StepAlarmLamp(double Dt,bool bLit)
  const double Tau=bLit?.035:.09;
  AlarmLamp.Level=FMath::Clamp(AlarmLamp.Level+((bLit?1.:0.)-AlarmLamp.Level)*(1.-FMath::Exp(-FMath::Max(Dt,0.)/Tau)),0.,1.);
  const float Glow=float(AlarmLamp.Level*AlarmLamp.Level);
- if(UMaterialInstanceDynamic* Mid=AlarmLamp.LensMat.Get())Mid->SetVectorParameterValue(TEXT("Emissive"),S47Three::Hex(0xff1408)*FMath::Lerp(.04f,.9f,Glow));
+ if(UMaterialInstanceDynamic* Mid=AlarmLamp.LensMat.Get())Mid->SetVectorParameterValue(TEXT("Emissive"),S47AlarmLampLocal::LensLitEmissive()*FMath::Lerp(.04f,1.35f,Glow));
  if(UPointLightComponent* L=AlarmLamp.Light.Get())
  {
   const bool bGlow=Glow>.01f&&S47AlarmLamp::Lumens()>0&&M->Web->Area()==TEXT("saro");

@@ -50,6 +50,150 @@ namespace S47TownDevLocal
 	// Where to stand to see each site whole: off its front, on the side a driver comes from, road-local.
 	struct FView { const TCHAR* Id; double X, Z; };
 	const FView Views[] = { { TEXT("trailers"), 10, 1862 }, { TEXT("school"), -6, 2205 }, { TEXT("grange"), 6, 2300 } };
+
+	// SCHOOL-V2-20261112: walk legs and deterministic route audit with main entrance E1 and main stair S1 both shut.
+	struct FScLeg { const TCHAR* Name; double Feet0; int32 N; double Pts[8][2]; double Want; bool bHold; };
+	bool PointInShutOpening(double Px, double Py)
+	{
+		const bool bInE1 = Px >= 1250. && Px <= 1550. && Py >= -250. && Py <= 150.;
+		const bool bInS1 = Px >= 1200. && Px <= 1600. && Py >= 1800. && Py <= 2400.;
+		return bInE1 || bInS1;
+	}
+	bool LegAvoidsE1AndS1(const FScLeg& L)
+	{
+		for (int32 I = 0; I < L.N; ++I)
+		{
+			if (PointInShutOpening(L.Pts[I][0], L.Pts[I][1])) return false;
+			if (I + 1 < L.N)
+			{
+				constexpr int32 Steps = 20;
+				for (int32 S = 1; S < Steps; ++S)
+				{
+					const double T = double(S) / double(Steps);
+					const double X = FMath::Lerp(L.Pts[I][0], L.Pts[I + 1][0], T);
+					const double Y = FMath::Lerp(L.Pts[I][1], L.Pts[I + 1][1], T);
+					if (PointInShutOpening(X, Y)) return false;
+				}
+			}
+		}
+		return true;
+	}
+	bool SchoolShutAudit(TConstArrayView<FScLeg> West, TConstArrayView<FScLeg> East, TConstArrayView<FScLeg> Rooms,
+		TConstArrayView<FScLeg> Basement, TConstArrayView<FScLeg> BothShut, FString& OutSummary)
+	{
+		enum { Yard = 0, Corridor, Office, Staff, Class1, Class2, Class3, Class4, WcA, WcB, BCorridor, Storage, Boiler, Workshop, Archive, RoomCount };
+		bool Adj[RoomCount][RoomCount] = {};
+		auto Link = [&Adj](int32 A, int32 B) { Adj[A][B] = true; Adj[B][A] = true; };
+		// Ground floor (E1 shut: only E2 and E3 connect to Yard)
+		Link(Corridor, Office); Link(Corridor, Staff); Link(Corridor, Class1); Link(Corridor, Class3);
+		Link(Corridor, WcA); Link(Corridor, WcB); Link(Corridor, Class2); Link(Corridor, Class4);
+		Link(Office, Staff); Link(Staff, Class1); Link(Class1, Class3); Link(Class2, Class4);
+		Link(Class3, Yard); Link(Class4, Yard);
+		// Basement (S1 shut: no Corridor<->BCorridor edge; only E4/S2 connects Archive<->Yard)
+		Link(BCorridor, Storage); Link(BCorridor, Boiler); Link(BCorridor, Workshop); Link(BCorridor, Archive);
+		Link(Storage, Boiler); Link(Workshop, Archive);
+		Link(Archive, Yard);
+
+		auto Reachable = [&Adj](int32 From, int32 To, int32 SkipU, int32 SkipV) -> bool
+		{
+			bool Seen[RoomCount] = {};
+			TArray<int32> Queue;
+			Seen[From] = true;
+			Queue.Add(From);
+			for (int32 Head = 0; Head < Queue.Num(); ++Head)
+			{
+				const int32 U = Queue[Head];
+				if (U == To) return true;
+				for (int32 V = 0; V < RoomCount; ++V)
+				{
+					if (!Adj[U][V] || Seen[V]) continue;
+					if ((U == SkipU && V == SkipV) || (U == SkipV && V == SkipU)) continue;
+					Seen[V] = true;
+					Queue.Add(V);
+				}
+			}
+			return false;
+		};
+		auto BothWays = [&Reachable](int32 A, int32 B, int32 SkipU = -1, int32 SkipV = -1) -> bool
+		{
+			return Reachable(A, B, SkipU, SkipV) && Reachable(B, A, SkipU, SkipV);
+		};
+
+		// Toilets never connect directly to classrooms or other rooms (Corridor only)
+		for (const int32 Wc : { WcA, WcB })
+		{
+			for (int32 V = 0; V < RoomCount; ++V)
+			{
+				if (V != Corridor && Adj[Wc][V])
+				{
+					OutSummary = FString::Printf(TEXT("toilet node %d connects to non-corridor node %d"), Wc, V);
+					return false;
+				}
+			}
+		}
+
+		// Every room on both floors reaches the yard in both directions with E1 and S1 shut
+		int32 RoomsOk = 0;
+		for (int32 R = 1; R < RoomCount; ++R)
+		{
+			if (!BothWays(R, Yard))
+			{
+				OutSummary = FString::Printf(TEXT("room %d cannot reach yard both ways with E1 and S1 shut"), R);
+				return false;
+			}
+			++RoomsOk;
+		}
+
+		// Every wing/investigation room with a connecting door still reaches the yard both ways if its own corridor door is also shut
+		struct FCorrPair { int32 Corr; int32 Room; };
+		static const FCorrPair WingPairs[] = {
+			{ Corridor, Office }, { Corridor, Staff }, { Corridor, Class1 }, { Corridor, Class3 },
+			{ Corridor, Class2 }, { Corridor, Class4 },
+			{ BCorridor, Storage }, { BCorridor, Boiler }, { BCorridor, Workshop }, { BCorridor, Archive },
+		};
+		int32 WingsOk = 0;
+		for (const FCorrPair& P : WingPairs)
+		{
+			if (!BothWays(P.Room, Yard, P.Corr, P.Room))
+			{
+				OutSummary = FString::Printf(TEXT("room %d trapped when E1, S1 and its corridor door are shut"), P.Room);
+				return false;
+			}
+			++WingsOk;
+		}
+
+		// Audit all E1/S1-shut walk leg tables
+		int32 LegsChecked = 0;
+		for (const TConstArrayView<FScLeg>& GroupLegs : { West, East, Rooms, Basement, BothShut })
+		{
+			for (const FScLeg& L : GroupLegs)
+			{
+				if (!LegAvoidsE1AndS1(L))
+				{
+					OutSummary = FString::Printf(TEXT("walk leg '%s' crosses shut E1 or S1"), L.Name);
+					return false;
+				}
+				++LegsChecked;
+			}
+		}
+		bool bGroundIn = false, bGroundOut = false, bBaseIn = false, bBaseOut = false;
+		for (const FScLeg& L : BothShut)
+		{
+			if (!L.bHold && L.Feet0 < 0. && FMath::Abs(L.Want) < .1) bGroundIn = true;
+			if (!L.bHold && FMath::Abs(L.Feet0) < .1 && L.Want < 0.) bGroundOut = true;
+			if (!L.bHold && FMath::Abs(L.Feet0 - (-.6)) < .1 && L.Want < -3.) bBaseIn = true;
+			if (!L.bHold && L.Feet0 < -3. && FMath::Abs(L.Want - (-.6)) < .1) bBaseOut = true;
+		}
+		if (!bGroundIn || !bGroundOut || !bBaseIn || !bBaseOut)
+		{
+			OutSummary = TEXT("combined E1/S1-shut walk must test both directions on ground (E2/E3) and basement (S2/E4)");
+			return false;
+		}
+
+		OutSummary = FString::Printf(TEXT("%d/%d rooms reach yard both ways without E1/S1 (%d/%d wing rooms pass with direct corridor door also shut); %d legs clear E1 and S1"),
+			RoomsOk, RoomCount - 1, WingsOk, int32(UE_ARRAY_COUNT(WingPairs)), LegsChecked);
+		return true;
+	}
 }
 
 void FS47DevFreeform::AddTown(FS47DevEvents& E)
@@ -517,7 +661,6 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 		// The walks: each leg put at its first point with its feet on that floor (metres over the ground floor), walked by the walker's own
 		// keys (TestMove) from point to point; PASS where it got to the last point on the floor it should be on, or (a hold) was kept from
 		// it on its own floor. Plan cm; the steering is looked at ten times a second. (The stairs' points are -S47SchoolWalkTest's.)
-		struct FScLeg { const TCHAR* Name; double Feet0; int32 N; double Pts[8][2]; double Want; bool bHold; };
 		static const FScLeg WalkFront[] = {
 			{ TEXT("in at E1 from the yard and up the corridor"), Yd, 4, { { 1560, -450 }, { 1400, -150 }, { 1400, 120 }, { 1400, 1100 } }, G, false },
 			{ TEXT("down S1: top landing, the upper flight, the mid landing, the lower flight, S1b"), G, 8, { { 1400, 1700 }, { 1400, 1890 }, { 1285, 1890 }, { 1285, 2300 }, { 1500, 2300 }, { 1500, 1900 }, { 1400, 1890 }, { 1400, 1700 } }, B, false },
@@ -553,6 +696,12 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 		static const FScLeg WalkOutside[] = {
 			{ TEXT("the way round: west yard, behind the school, the east yard"), Yd, 3, { { -320, 2100 }, { -300, 2600 }, { 2900, 2690 } }, Yd, false },
 			{ TEXT("held by the rail of a light well"), Yd, 2, { { -320, 1800 }, { -40, 1800 } }, Yd, true },
+		};
+		static const FScLeg WalkBothShut[] = {
+			{ TEXT("E1 and S1 both shut: in at E2 through class 3 and K4 to the ground corridor"), Yd, 5, { { -320, 2100 }, { -90, 2100 }, { 150, 2100 }, { 1000, 1700 }, { 1400, 1700 } }, G, false },
+			{ TEXT("ground corridor through K8 and class 4 out E3 to the east yard"), G, 5, { { 1400, 1700 }, { 1800, 1700 }, { 2600, 2100 }, { 2880, 2090 }, { 2880, 1820 } }, Yd, false },
+			{ TEXT("down S2 and in E4 through the archive and K12 to the basement corridor"), Yd, 5, { { 2900, 2690 }, { 2900, 2100 }, { 2600, 2100 }, { 1800, 1700 }, { 1400, 1700 } }, B, false },
+			{ TEXT("basement corridor through K12 and the archive out E4 and up S2 to the yard"), B, 5, { { 1400, 1700 }, { 1800, 1700 }, { 2600, 2100 }, { 2900, 2100 }, { 2900, 2690 } }, Yd, false },
 		};
 		const auto Walk = [this, ScRoad, ScPlan, ScState, ScFloor, StandAt](const TCHAR* Title, TConstArrayView<FScLeg> Legs)
 		{
@@ -637,6 +786,21 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 		E.AddFreeform(School, TEXT("School walk: E1 and S1 shut, the office, the staff room and the toilets"), TEXT("15:00, the walker itself: K1, D1, D2 and K3 through the office, the staff room and class 1; K5 and K6; held by the toilets' wall"), [Walk] { Walk(TEXT("office, staff room, toilets"), MakeArrayView(WalkRooms)); });
 		E.AddFreeform(School, TEXT("School walk: S1 shut, the basement by S2 and E4"), TEXT("15:00, the walker itself: down S2, in at E4, the archive, D6, the workshop, K11, K9, D5, K10, K12 and up S2 again, held by the south wall"), [Walk] { Walk(TEXT("basement by S2, S1 shut"), MakeArrayView(WalkBasement)); });
 		E.AddFreeform(School, TEXT("School walk: the way round outside"), TEXT("15:00, the walker itself: the west yard, behind the school and the east yard (the outside way round), held by a light well's rail"), [Walk] { Walk(TEXT("outside way round"), MakeArrayView(WalkOutside)); });
+		E.AddFreeform(School, TEXT("School walk: E1 and S1 both shut"),
+			TEXT("15:00, deterministic route audit (all 14 rooms reach the yard in both directions with E1 and S1 shut, and wing rooms with their corridor door also blocked) plus the walker itself across both floors via E2, E3, E4 and S2"),
+			[this, Walk]
+			{
+				FString Audit;
+				if (!SchoolShutAudit(WalkWest, WalkEast, WalkRooms, WalkBasement, WalkBothShut, Audit))
+				{
+					const FString Text = FString::Printf(TEXT("SCHOOL-WALK E1 and S1 both shut: FAIL. %s"), *Audit);
+					UE_LOG(LogS47TownDev, Warning, TEXT("S47: %s"), *Text);
+					Tell(false, Text.Left(400), 14);
+					return;
+				}
+				UE_LOG(LogS47TownDev, Display, TEXT("S47: school route audit (E1 and S1 both shut): PASS. %s"), *Audit);
+				Walk(TEXT("E1 and S1 both shut"), MakeArrayView(WalkBothShut));
+			});
 		// The hiding places (the plan's H marks: the bookcase screens, the closets and teachers' kneeholes in the classrooms, the staff
 		// room's nook and the basement's shelves and boiler) at 22:00, in turn: put there on their floor (low where one crouches), looking
 		// toward the corridor, a picture of each; PASS where the walker stands within 0.35 m of it on its floor.
