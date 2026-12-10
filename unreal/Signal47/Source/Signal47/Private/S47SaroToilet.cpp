@@ -1,6 +1,7 @@
 #include "S47SaroToilet.h"
 #include "S47SaroInside.h"
 #include "S47TextCritic.h"
+#include "S47Image.h"
 #include "S47Main.h"
 #include "S47Web.h"
 #include "S47Walker.h"
@@ -40,6 +41,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
@@ -370,13 +372,43 @@ namespace S47SaroToiletLocal
   Mid->SetScalarParameterValue(TEXT("Roughness"), Rough); Mid->SetScalarParameterValue(TEXT("Metalness"), Metal); Mid->SetScalarParameterValue(TEXT("EmissivePower"), 0);
   return Mid;
  }
- UMaterialInstanceDynamic* Glow(AS47Web* W, uint32 Color)
+ UMaterialInstanceDynamic* Glow(AS47Web* W, uint32 Color, UTexture2D* Map = nullptr)
  {
   UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Unlit_Trans.M_Web_Unlit_Trans"));
   if (!Base) return nullptr;
   UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, W);
   Mid->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(Color)); Mid->SetScalarParameterValue(TEXT("Opacity"), 0.f);
+  if (Map)
+  {
+   Mid->SetScalarParameterValue(TEXT("UseMap"), 1.f);
+   Mid->SetTextureParameterValue(TEXT("Map"), Map);
+   Mid->SetVectorParameterValue(TEXT("MapU"), FLinearColor(1, 0, 0, 0));
+   Mid->SetVectorParameterValue(TEXT("MapV"), FLinearColor(0, 1, 0, 0));
+  }
   return Mid;
+ }
+ UTexture2D* MakeSlitMap(int32 W, double PeakU, double Power)
+ {
+  TArray<FColor> Px; Px.SetNumUninitialized(W * 4);
+  for (int32 X = 0; X < W; ++X)
+  {
+   const double U = (X + .5) / W;
+   const double Up = FMath::SmoothStep(0., PeakU, U);
+   const double Tail = U <= PeakU ? 1. : FMath::Pow(FMath::Max(0., 1. - (U - PeakU) / FMath::Max(1e-4, 1. - PeakU)), Power);
+   const double End = 1. - FMath::SmoothStep(.90, 1., U);
+   const uint8 A = uint8(FMath::RoundToInt(FMath::Clamp(Up * Tail * End, 0., 1.) * 255.));
+   for (int32 Y = 0; Y < 4; ++Y) Px[Y * W + X] = FColor(255, 255, 255, A);
+  }
+  UTexture2D* Tex = S47Image::FromPixels(Px, W, 4);
+  if (Tex) { Tex->AddressX = TA_Clamp; Tex->AddressY = TA_Clamp; Tex->UpdateResource(); }
+  return Tex;
+ }
+ UStaticMesh* StripSliceMesh(AS47Web* W, UMaterialInterface* Mat, double X0, double X1, double WidthZ)
+ {
+  FMeshData D;
+  D.QuadUV(FVector(X0, 0, -WidthZ * .5), FVector(X1, 0, -WidthZ * .5), FVector(X1, 0, WidthZ * .5), FVector(X0, 0, WidthZ * .5),
+   FVector(0, 1, 0), FVector(1, 0, 0), { FVector2f(0, 0), FVector2f(1, 0), FVector2f(1, 1), FVector2f(0, 1) });
+  return BuildMesh(W, D, Mat);
  }
  FTransform ThreeXf(const FVector& P, double Yaw, const FVector& Scale)
  {
@@ -396,7 +428,7 @@ namespace S47SaroToiletLocal
  // vending machine's box, x .93..1.77, z 5.8..6.6), or where it turns when it goes past.
  const FVector2D Outside(-6.75, 5.70), InsideExit(-5.45, 5.70), StopAt(1.42, 5.46), TurnAt(.95, 5.55);
  constexpr double WalkMps = .85, FleeMps = 3.2, AtDoorSeconds = 1.4, PassSeconds = 1.6, PeekOpenSeconds = 1.6, PeekLookSeconds = 2.0;
- constexpr int32 StripN = 10;
+ constexpr int32 StripN = 28;
 
  // ---- walking through the doorway (pure, tested) ----
  // The restroom's walk rectangles (Annex.ts's frame): the room, the threshold (on while the leaf is open), the walls from the yard, the
@@ -702,7 +734,7 @@ namespace S47SaroToiletLocal
   UMaterialInterface* Porcelain = Flat(W, 0xeeebe2, .16f);
   UMaterialInterface* Seat = Flat(W, 0x1d1c1a, .4f);
   UMaterialInterface* Water = Flat(W, 0x8f9a9a, .04f, .2f);
-  UMaterialInterface* Mirror = Flat(W, 0xd2d7d9, .03f, 1.f);
+  UMaterialInterface* Mirror = Flat(W, 0xe2e6e6, .01f, 1.f);
   UMaterialInterface* Grille = Flat(W, 0xcfccc3, .5f, .2f);
   UMaterialInterface* Blade = Flat(W, 0x4b4f50, .5f, .3f);
   UMaterialInterface* Plate = Flat(W, 0xe9e3cf, .45f);
@@ -805,25 +837,27 @@ namespace S47SaroToiletLocal
   if (bV2) Part(W, Interior, TEXT("v2Shell"), V2Shell, nullptr, FVector::ZeroVector, FVector(1));   // the floor, the tiles, the band, the paint
   // SARO-TOILET-V2 dark fix: with only the imported shell inside, Lumen lit the shut, switched-off room evenly (the shell's surface cache
   // carries light from outside its single-sided box; s47.debug bisect 26 Nov: the old faces as hidden GI-only geometry make it dark again).
-  // So under V2 the old floor, tiles, band and paint are still built, hidden in game, but kept for Lumen and for shadows.
+  // So under V2 the old floor, tiles, band and paint are still built, hidden in game, but kept for Lumen and for shadows, offset 3 mm
+  // behind V2Shell's faces so coplanar faces never self-shadow V2Shell's Lumen surface cache cards.
   auto GiOnly = [bV2](UStaticMeshComponent* C) { if (C && bV2) { C->SetAffectIndirectLightingWhileHidden(true); C->SetCastHiddenShadow(true); C->SetHiddenInGame(true); } };
+  const double GiOut = bV2 ? .003 : 0.;
   {
    {
     FMeshData F;
-    F.Face(1, 1, .004, WallX0, RoomX1, RoomZ0, RoomZ1, 1.);
+    F.Face(1, 1, .004 - GiOut, WallX0, RoomX1 + GiOut, RoomZ0 - GiOut, RoomZ1 + GiOut, 1.);
     GiOnly(MeshPart(W, Interior, TEXT("floor"), F, Floor));
    }
    FMeshData Ce; Ce.Face(1, -1, 2.55, WallX1, RoomX1, RoomZ0, RoomZ1, 1.2);
    MeshPart(W, Interior, TEXT("ceiling"), Ce, Ceiling);
    // tiles to 1.4 m, a green band, cream paint over it to the ceiling; the west wall round the doorway
-   auto Walls = [](FMeshData& Out, double Y0, double Y1, double Rep)
+   auto Walls = [GiOut](FMeshData& Out, double Y0, double Y1, double Rep)
    {
-    Out.Face(2, 1, RoomZ0, WallX1, RoomX1, Y0, Y1, Rep);
-    Out.Face(2, -1, RoomZ1, WallX1, RoomX1, Y0, Y1, Rep);
-    Out.Face(0, -1, RoomX1, Y0, Y1, RoomZ0, RoomZ1, Rep);
-    Out.Face(0, 1, WallX1 + .02, Y0, Y1, RoomZ0, DoorZ0, Rep);
-    Out.Face(0, 1, WallX1 + .02, Y0, Y1, DoorZ1, RoomZ1, Rep);
-    if (Y1 > DoorTop) Out.Face(0, 1, WallX1 + .02, FMath::Max(Y0, DoorTop), Y1, DoorZ0, DoorZ1, Rep);
+    Out.Face(2, 1, RoomZ0 - GiOut, WallX1, RoomX1 + GiOut, Y0, Y1, Rep);
+    Out.Face(2, -1, RoomZ1 + GiOut, WallX1, RoomX1 + GiOut, Y0, Y1, Rep);
+    Out.Face(0, -1, RoomX1 + GiOut, Y0, Y1, RoomZ0 - GiOut, RoomZ1 + GiOut, Rep);
+    Out.Face(0, 1, WallX1 + .02 - GiOut, Y0, Y1, RoomZ0 - GiOut, DoorZ0, Rep);
+    Out.Face(0, 1, WallX1 + .02 - GiOut, Y0, Y1, DoorZ1, RoomZ1 + GiOut, Rep);
+    if (Y1 > DoorTop) Out.Face(0, 1, WallX1 + .02 - GiOut, FMath::Max(Y0, DoorTop), Y1, DoorZ0, DoorZ1, Rep);
    };
    {
     FMeshData Ti; Walls(Ti, 0, 1.40, 1.); GiOnly(MeshPart(W, Interior, TEXT("tiles"), Ti, Tile));
@@ -859,7 +893,12 @@ namespace S47SaroToiletLocal
    const auto V2 = [&](const TCHAR* PartName, UStaticMesh* PartMesh) { return Part(W, Interior, PartName, PartMesh, nullptr, FVector::ZeroVector, FVector(1)); };
    Look(V2(TEXT("v2WC"), V2WC), TEXT("A plain white toilet with a black seat. Somebody has scrubbed it since Dale's note came down; the rust under the rim stayed."));
    Look(V2(TEXT("v2Basin"), V2Basin), TEXT("A wall basin, one tap for hot that runs cold. The cold one has left a brown line down to the drain."));
-   Look(V2(TEXT("v2Mirror"), V2Mirror), TEXT("The mirror is going black from its edges in. In the dark it holds nothing at all."));
+   if (UStaticMeshComponent* MirrorC = V2(TEXT("v2Mirror"), V2Mirror))
+   {
+    if (UMaterialInstanceDynamic* Mid = MirrorC->CreateDynamicMaterialInstance(0))
+     Mid->SetScalarParameterValue(TEXT("GlassRoughScale"), .05f);
+    Look(MirrorC, TEXT("The mirror is going black from its edges in. In the dark it holds nothing at all."));
+   }
    V2(TEXT("v2Paper"), V2Paper);
    Look(V2(TEXT("v2Towels"), V2Towels), TEXT("Paper towels, the brown kind. One hangs out of the slot, as somebody left it."));
    Look(V2(TEXT("v2Bucket"), V2Bucket), S47TextCritic::T(TEXT("A mop in a bucket of gray water. Whoever had the night shift before you meant to come back for it."),TEXT("A mop in a bucket of grey water. Whoever had the night shift before you meant to come back for it.")));
@@ -967,17 +1006,22 @@ namespace S47SaroToiletLocal
     { C->SetHiddenInGame(true); St.FitLeafPlates.Add(C); }
    }
   }
+  UTexture2D* SlitTex = MakeSlitMap(64, .14, 2.2);
+  UTexture2D* SpillTex = MakeSlitMap(64, .12, 2.6);
+  const double Step = (DoorZ1 - DoorZ0 - .04) / StripN;
+  UMaterialInstanceDynamic* LineMat = Glow(W, 0xeef3ff, SlitTex);
+  UStaticMesh* InMesh = StripSliceMesh(W, LineMat ? static_cast<UMaterialInterface*>(LineMat) : Porcelain, 2.078, 2.298, Step);
+  UStaticMesh* SpillMesh = StripSliceMesh(W, LineMat ? static_cast<UMaterialInterface*>(LineMat) : Porcelain, 2.24, 2.52, Step);
+  UStaticMesh* OutMesh = StripSliceMesh(W, LineMat ? static_cast<UMaterialInterface*>(LineMat) : Porcelain, 2.025, 1.84, DoorZ1 - DoorZ0 - .04);
   for (int32 K = 0; K < StripN; ++K)
   {
-   const double Z = DoorZ0 + .02 + (K + .5) * (DoorZ1 - DoorZ0 - .04) / StripN;
-   UMaterialInstanceDynamic* A = Glow(W, 0xfff1d8); UMaterialInstanceDynamic* B = Glow(W, 0xfff1d8);
-   // the plane is 1 m square in UE's XY; scaled to the strip's piece
-   St.StripIn.Add(Part(W, Group, TEXT("stripIn"), Plane, A, FVector(2.19, .0135, Z), FVector(.22, 1, (DoorZ1 - DoorZ0 - .04) / StripN), FRotator::ZeroRotator, false));
-   St.StripSpill.Add(Part(W, Interior, TEXT("stripSpill"), Plane, B, FVector(2.46, .0062, Z), FVector(.26, 1, (DoorZ1 - DoorZ0 - .04) / StripN), FRotator::ZeroRotator, false));
+   const double Z = DoorZ0 + .02 + (K + .5) * Step;
+   UMaterialInstanceDynamic* A = Glow(W, 0xfff1d8, SlitTex); UMaterialInstanceDynamic* B = Glow(W, 0xfff1d8, SpillTex);
+   St.StripIn.Add(Part(W, Group, TEXT("stripIn"), InMesh ? InMesh : Plane, A, InMesh ? FVector(0, .0135, Z) : FVector(2.19, .0135, Z), InMesh ? FVector(1) : FVector(.22, 1, Step), FRotator::ZeroRotator, false));
+   St.StripSpill.Add(Part(W, Interior, TEXT("stripSpill"), SpillMesh ? SpillMesh : Plane, B, SpillMesh ? FVector(0, .0062, Z) : FVector(2.38, .0062, Z), SpillMesh ? FVector(1) : FVector(.26, 1, Step), FRotator::ZeroRotator, false));
    St.StripInMat.Add(A); St.StripSpillMat.Add(B);
   }
-  UMaterialInstanceDynamic* LineMat = Glow(W, 0xeef3ff);
-  St.OutLine = Part(W, Group, TEXT("outLine"), Plane, LineMat, FVector(1.93, .0072, (DoorZ0 + DoorZ1) * .5), FVector(.13, 1, DoorZ1 - DoorZ0 - .04), FRotator::ZeroRotator, false);
+  St.OutLine = Part(W, Group, TEXT("outLine"), OutMesh ? OutMesh : Plane, LineMat, OutMesh ? FVector(0, .0072, (DoorZ0 + DoorZ1) * .5) : FVector(1.93, .0072, (DoorZ0 + DoorZ1) * .5), OutMesh ? FVector(1) : FVector(.13, 1, DoorZ1 - DoorZ0 - .04), FRotator::ZeroRotator, false);
   St.OutLineMat = LineMat;
   for (auto& C : St.StripIn) if (C.IsValid()) C->SetTranslucentSortPriority(2);
 
@@ -1315,14 +1359,16 @@ namespace S47SaroToiletLocal
   for (int32 K = 0; K < St.StripIn.Num(); ++K)
   {
    const double Z = DoorZ0 + .02 + (K + .5) * (DoorZ1 - DoorZ0 - .04) / StripN;
+   const double Edge = FMath::Min(Z - (DoorZ0 + .02), (DoorZ1 - .02) - Z);
+   const double EndFade = FMath::SmoothStep(0., .045, Edge);
    const double Shade = FMath::Max(FootShade(Z, Feet[0].X, Feet[0].Y), FootShade(Z, Feet[1].X, Feet[1].Y));
    Darkest = FMath::Max(Darkest, Shade);
-   const double K0 = Corr * (1. - .88 * FMath::Clamp(Shade, 0., 1.)) * (.95 + .05 * FMath::Sin(St.T * 7. + K));
-   if (UMaterialInstanceDynamic* Mi = St.StripInMat.IsValidIndex(K) ? St.StripInMat[K].Get() : nullptr) Mi->SetScalarParameterValue(TEXT("Opacity"), float(.55 * K0));
-   if (UMaterialInstanceDynamic* Ms = St.StripSpillMat.IsValidIndex(K) ? St.StripSpillMat[K].Get() : nullptr) Ms->SetScalarParameterValue(TEXT("Opacity"), float(.2 * K0));
+   const double K0 = Corr * (1. - .88 * FMath::Clamp(Shade, 0., 1.)) * (.97 + .03 * FMath::Sin(St.T * 7.)) * EndFade;
+   if (UMaterialInstanceDynamic* Mi = St.StripInMat.IsValidIndex(K) ? St.StripInMat[K].Get() : nullptr) Mi->SetScalarParameterValue(TEXT("Opacity"), float(.36 * K0));
+   if (UMaterialInstanceDynamic* Ms = St.StripSpillMat.IsValidIndex(K) ? St.StripSpillMat[K].Get() : nullptr) Ms->SetScalarParameterValue(TEXT("Opacity"), float(.05 * K0));
   }
   St.ShadeSeen = Corr * Darkest;
-  if (UMaterialInstanceDynamic* O = St.OutLineMat.Get()) O->SetScalarParameterValue(TEXT("Opacity"), float(St.DoorK < .02 ? .5 * TubeK : 0.));
+  if (UMaterialInstanceDynamic* O = St.OutLineMat.Get()) O->SetScalarParameterValue(TEXT("Opacity"), float(St.DoorK < .02 ? .32 * TubeK : 0.));
  }
 
  // ---------------------------------------------------------------- the visit ----------------------------------------------------------------

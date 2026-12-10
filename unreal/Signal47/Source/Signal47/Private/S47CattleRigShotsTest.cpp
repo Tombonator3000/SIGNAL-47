@@ -34,6 +34,7 @@ void FS47FreeformTest::StepCattleRigShots(double Dt)
  auto& F=*M->Freeform;US47World& W=*M->World;FS47Happenings& H=*F.Happenings;
  IConsoleVariable* Rig2=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.events.CattleRig2"));
  static double Gx=0,Gz=0;
+ static bool bStage2Placed=false;
  auto ToHour=[&](double Hour){const double Want=FMath::Fmod(Hour*3600.,86400.),Now=FMath::Fmod(F.Clock(),86400.);F.TestAdvance(FMath::Fmod(Want-Now+86400.,86400.));};
  // the rig in road terms: its foot, its nose's way (from the gate) and its left (the driver's side)
  FVector RigAt;double Yaw=0,RigAge=-1;bool bNew=false;
@@ -62,7 +63,8 @@ void FS47FreeformTest::StepCattleRigShots(double Dt)
  };
  if(Stage==0)
  {
-  if(Age<4)return;M->UI->Close(true);if(F.Director)F.Director->Stop();F.TestEndFirstShift();
+  if(Age<4)return;M->UI->Close(true);if(F.Director){F.Director->Stop();F.Director->TestHush(true);}F.TestEndFirstShift();F.TestLiveRules();
+  bStage2Placed=false;
   if(!Check(Rig2!=nullptr,TEXT("s47.events.CattleRig2 exists")))return;
   double Mx=0,Mz=0;if(!Check(F.Places->Spot(TEXT("windmill"),Mx,Mz),TEXT("the Baca windmill has its place")))return;
   Gx=Mx+40;Gz=Mz;
@@ -79,7 +81,7 @@ void FS47FreeformTest::StepCattleRigShots(double Dt)
  if(Stage==2)
  {
   // 140 m out on its left, the back to it: it is drawn and waits
-  if(!bRig){if(Age>60){Check(false,TEXT("the rig is drawn when the player is near"));return;}Stand(FVector2D(Gx,Gz)+FVector2D(140,0),FVector2D(Gx,Gz),1.2,true);Go(2,.5);return;}
+  if(!bRig){if(Age>60){Check(false,TEXT("the rig is drawn when the player is near"));return;}if(!bStage2Placed){Stand(FVector2D(Gx,Gz)+FVector2D(140,0),FVector2D(Gx,Gz),1.2,true);bStage2Placed=true;}Go(2,.25);return;}
   Stand(Foot+Left*140.,Foot,1.2,true);Go(3,2.);return;
  }
  if(Stage==3)

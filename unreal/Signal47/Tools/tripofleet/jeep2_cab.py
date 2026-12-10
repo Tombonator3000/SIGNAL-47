@@ -456,15 +456,15 @@ def build_controls():
         cyl(p, hinge - Vector((.03, 0, 0)), hinge + Vector((.03, 0, 0)), .016, 10, 'Steel', .002)
         R = Euler((math.radians(-37), 0, 0)); Rm = R.to_matrix()
         box(p, pad, (.108, .028, .080), 'Rubber', .005, rot=R, wear=.8)
-        box(p, pad + Rm @ Vector((0, .016, 0)), (.112, .006, .084), 'Steel', .0015, rot=R)
+        box(p, pad + Rm @ Vector((0, .016, 0)), (.100, .005, .072), 'DashBlack', .0015, rot=R)
         for i in range(6): box(p, pad + Rm @ Vector((0, -.0155, -.0275 + i * .011)), (.086, .005, .0052), 'Rubber', .001, rot=R, wear=1.)
         for sx in (-1, 1): box(p, pad + Rm @ Vector((sx * .049, -.0155, 0)), (.006, .005, .072), 'Rubber', .001, rot=R, wear=1.)
     gas = Part(PREFIX + 'PedalGas', (-.30, .03, .615)); R = Euler((math.radians(-42), 0, 0)); gc = Vector((-.30, .085, .70))
     box(gas, gc, (.072, .024, .185), 'Rubber', .005, rot=R, wear=.8)
-    box(gas, gc + R.to_matrix() @ Vector((0, .014, 0)), (.076, .006, .189), 'Steel', .0015, rot=R)
+    box(gas, gc + R.to_matrix() @ Vector((0, .014, 0)), (.064, .005, .176), 'DashBlack', .0015, rot=R)
     for i in range(11): box(gas, gc + R.to_matrix() @ Vector((0, -.0135, -.07 + i * .014)), (.058, .005, .0055), 'Rubber', .001, rot=R, wear=1.)
-    tube(gas, [gc + Vector((0, .012, .02)), (-.30, .22, .80), (-.30, .30, .84)], .008, 6, 'Steel')
-    cyl(gas, (-.345, .03, .618), (-.255, .03, .618), .012, 8, 'Steel', .002)                               # floor hinge
+    tube(gas, [gc + Vector((0, .012, .02)), (-.30, .22, .80), (-.30, .30, .84)], .008, 6, 'DashBlack')
+    cyl(gas, (-.345, .03, .618), (-.255, .03, .618), .012, 8, 'DashBlack', .002)                           # floor hinge
     # gear and transfer levers
     for name, b, tip, r, lab in (('GearLever', (-.02, -.2, .77), (-.02, -.31, 1.045), .031, True), ('TransferLever', (.15, -.1, .755), (.155, -.165, .915), .023, False)):
         b, tip = Vector(b), Vector(tip); L = Part(PREFIX + name, b); mid = b.lerp(tip, .55) + Vector((0, .018, 0))
@@ -479,16 +479,16 @@ def build_controls():
         if lab:
             Rm = Euler((math.radians(-60), 0, 0)).to_matrix().to_4x4()
             quad(L, None, r * 1.2, r * 1.2, 'Labels', luv('shift'), M=Matrix.Translation(tip + ax * (r * .80 + .0004)) @ Rm)
-    # wipers, parked low on the outside of the glass
-    for name, x0, xc in (('WiperL', -.39, -.14), ('WiperR', .18, .44)):
+    # wipers, parked low and flush against the outside of the glass
+    for name, x0, xc in (('WiperL', -.39, -.15), ('WiperR', .18, .40)):
         piv = WS @ Vector((x0, .028, -.05)); w = Part(PREFIX + name, piv)
         cyl(w, WS @ Vector((x0, .0, -.05)), WS @ Vector((x0, .034, -.05)), .009, 10, 'Plastic')
-        tube(w, [piv, WS @ Vector((x0 + .05, .03, -.005)), WS @ Vector((xc - .04, .028, .06)), WS @ Vector((xc, .026, .072))], .004, 6, 'Plastic')
+        tube(w, [piv, WS @ Vector((x0 + .05, .025, -.005)), WS @ Vector((xc - .04, .021, .06)), WS @ Vector((xc, .019, .072))], .004, 6, 'Plastic')
         Rw = WS.to_3x3()
-        box(w, WS @ Vector((xc, .010, .072)), (.42, .008, .011), 'Rubber', .0015, rot=Rw)
-        box(w, WS @ Vector((xc, .018, .072)), (.40, .005, .006), 'Plastic', .001, rot=Rw)
+        box(w, WS @ Vector((xc, .0045, .072)), (.40, .008, .011), 'Rubber', .0015, rot=Rw)
+        box(w, WS @ Vector((xc, .0125, .072)), (.38, .005, .006), 'Plastic', .001, rot=Rw)
         for sx in (-1, 1):
-            tube(w, [WS @ Vector((xc + sx * .15, .02, .072)), WS @ Vector((xc + sx * .07, .027, .072)), WS @ Vector((xc, .027, .072))], .0025, 5, 'Plastic')
+            tube(w, [WS @ Vector((xc + sx * .14, .014, .072)), WS @ Vector((xc + sx * .07, .020, .072)), WS @ Vector((xc, .020, .072))], .0025, 5, 'Plastic')
 
 
 def build_steering():
@@ -574,33 +574,33 @@ def build_faces():
 def build_seats():
     s = Part(PREFIX + 'Seats')
     for x in (-.41, .41):
-        box(s, (x, -.76, .685), (.42, .44, .17), 'DashBlack', .012)
-        Rc = Euler((math.radians(5), 0, 0)); cc = Vector((x, -.75, .86))
-        box(s, cc, (.50, .52, .15), 'Vinyl', .045, 3, rot=Rc)
+        box(s, (x, -.68, .685), (.39, .40, .17), 'DashBlack', .012)
+        Rc = Euler((math.radians(5), 0, 0)); cc = Vector((x, -.66, .86))
+        box(s, cc, (.45, .44, .15), 'Vinyl', .045, 3, rot=Rc)
         for i in range(6):
-            box(s, cc + Rc.to_matrix() @ Vector((-.1625 + i * .065, -.01, .072)), (.06, .38, .03), 'Vinyl', .012, 2, rot=Rc, wear=.88)
-        Rb = Euler((math.radians(13), 0, 0)); bc = Vector((x, -1.04, 1.185))
-        box(s, bc, (.50, .13, .54), 'Vinyl', .055, 3, rot=Rb)
-        box(s, bc + Rb.to_matrix() @ Vector((0, -.02, .235)), (.44, .12, .10), 'Vinyl', .045, 3, rot=Rb, wear=.9)   # rolled top
+            box(s, cc + Rc.to_matrix() @ Vector((-.145 + i * .058, -.01, .072)), (.052, .32, .03), 'Vinyl', .012, 2, rot=Rc, wear=.88)
+        Rb = Euler((math.radians(13), 0, 0)); bc = Vector((x, -.98, 1.185))
+        box(s, bc, (.45, .13, .54), 'Vinyl', .055, 3, rot=Rb)
+        box(s, bc + Rb.to_matrix() @ Vector((0, -.02, .235)), (.40, .12, .10), 'Vinyl', .045, 3, rot=Rb, wear=.9)   # rolled top
         for i in range(6):
-            box(s, bc + Rb.to_matrix() @ Vector((-.1625 + i * .065, -.062, -.05)), (.06, .03, .36), 'Vinyl', .012, 2, rot=Rb, wear=.88)
+            box(s, bc + Rb.to_matrix() @ Vector((-.145 + i * .058, -.062, -.05)), (.052, .03, .36), 'Vinyl', .012, 2, rot=Rb, wear=.88)
         # welted piping along the top edges of the cushion and round the face of the back, as sewn vinyl has
-        ring = [Vector((px, pz, 0)) for px, pz in rrect(.47, .49, .05, 3)]
+        ring = [Vector((px, pz, 0)) for px, pz in rrect(.42, .41, .045, 3)]
         tube(s, [cc + Rc.to_matrix() @ Vector((q.x, q.y, .066)) for q in ring + ring[:1]], .007, 6, 'Vinyl', cap=False, wear=1.)
-        ring = [Vector((px, 0, pz)) for px, pz in rrect(.47, .51, .06, 3)]
+        ring = [Vector((px, 0, pz)) for px, pz in rrect(.42, .51, .055, 3)]
         tube(s, [bc + Rb.to_matrix() @ Vector((q.x, -.056, q.z)) for q in ring + ring[:1]], .007, 6, 'Vinyl', cap=False, wear=1.)
-        for dx in (-.225, .225):                                                                # side bolsters
-            box(s, cc + Rc.to_matrix() @ Vector((dx, 0, .03)), (.075, .50, .14), 'Vinyl', .03, 3, rot=Rc, wear=.92)
-            box(s, bc + Rb.to_matrix() @ Vector((dx, -.03, -.02)), (.075, .12, .50), 'Vinyl', .03, 3, rot=Rb, wear=.92)
-        box(s, bc + Rb.to_matrix() @ Vector((0, -.012, .33)), (.30, .11, .16), 'Vinyl', .045, 3, rot=Rb, wear=.9)   # headrest
+        for dx in (-.195, .195):                                                                # side bolsters
+            box(s, cc + Rc.to_matrix() @ Vector((dx, 0, .03)), (.065, .42, .14), 'Vinyl', .03, 3, rot=Rc, wear=.92)
+            box(s, bc + Rb.to_matrix() @ Vector((dx, -.03, -.02)), (.065, .12, .50), 'Vinyl', .03, 3, rot=Rb, wear=.92)
+        box(s, bc + Rb.to_matrix() @ Vector((0, -.012, .33)), (.28, .11, .16), 'Vinyl', .045, 3, rot=Rb, wear=.9)   # headrest
         # r12: pale thread along the pleats and inside the piping, as sewn vinyl has
         for i in range(7):
-            px = -.195 + i * .065
-            tube(s, [cc + Rc.to_matrix() @ Vector((px, y, .0775)) for y in (-.19, 0, .17)], .0024, 4, 'BarGrey', cap=False, wear=.15)
+            px = -.174 + i * .058
+            tube(s, [cc + Rc.to_matrix() @ Vector((px, y, .0775)) for y in (-.16, 0, .14)], .0024, 4, 'BarGrey', cap=False, wear=.15)
             tube(s, [bc + Rb.to_matrix() @ Vector((px, -.0675, z)) for z in (-.22, -.05, .12)], .0024, 4, 'BarGrey', cap=False, wear=.15)
         tube(s, [bc + Rb.to_matrix() @ Vector((px, -.0685, pz)) for px, pz in ((-.10, .30), (-.10, .36), (.10, .36), (.10, .30), (-.10, .30))], .0022, 4, 'BarGrey', cap=False, wear=.15)   # headrest panel
-        for dx in (-.17, .17): box(s, (x + dx, -.76, .607), (.035, .50, .014), 'Steel', .003)      # slide rails
-        lathe(s, [(.022, 0), (.022, .012), (.016, .018), (0, .018)], (x + (.255 if x > 0 else -.255), -.98, .84), (1 if x > 0 else -1, 0, 0), 12, 'Plastic', wear=.5)
+        for dx in (-.15, .15): box(s, (x + dx, -.68, .607), (.035, .44, .014), 'Steel', .003)      # slide rails
+        lathe(s, [(.022, 0), (.022, .012), (.016, .018), (0, .018)], (x + (.225 if x > 0 else -.225), -.82, .86), (1 if x > 0 else -1, 0, 0), 12, 'Plastic', wear=.5)
 
 
 def build_shell(provisional=True, nose=2.0, tilt=-1.6, bonnet=True, scuttle=None, scuttle_back=.455):
@@ -748,7 +748,7 @@ def materials():
     worn('DashBlack', (.011, .011, .0105), .5, edge=(.085, .08, .072), edge_metal=.5, wear=.68, chips=.5, dust=.6, bump=.35, dustcol=(.19, .145, .095), ground=.8)
     # r12: used white enamel: chipped arrises showing primer, sun-chalked upper faces, weeps under the hardware, dust thick low down
     # r15: cream (JEEP2-ROUND2: "lakken skal vaere kremfarget"), a warm fleet cream (sRGB about 231/220/190) instead of the cold white; the sun chalks it to ivory, not grey
-    worn('Cream', (.80, .72, .52), .34, edge=(.20, .115, .07), wear=.9, chips=.8, dust=.2, bump=.05, bscale=500, dustcol=(.36, .27, .165), ground=2.4, vary=.055,
+    worn('Cream', (.80, .72, .52), .34, edge=(.20, .115, .07), wear=.9, chips=.22, dust=.2, bump=.05, bscale=500, dustcol=(.36, .27, .165), ground=2.4, vary=.055,
          rust=.9, fade=.75, streak=.5, weep=1., fadecol=(.85, .80, .66))
     worn('BarGrey', (.105, .105, .11), .55, edge=(.24, .23, .22), edge_metal=.5, wear=.55, chips=.5, dust=.36, bump=.12, dustcol=(.3, .24, .17), vary=.12, rust=.85)
     worn('RimWhite', (.78, .775, .73), .4, vary=.05, edge=(.2, .12, .07), wear=.55, chips=.55, dust=.45, bump=.12, bscale=500, dustcol=(.40, .32, .22), ground=.5, rust=.9)

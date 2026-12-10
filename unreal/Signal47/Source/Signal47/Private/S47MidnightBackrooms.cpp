@@ -242,19 +242,7 @@ void FS47MidnightBackrooms::OriginalTubes()
 		Lens->SetCastShadow(false);
 		Circuits[Workshop].Lenses.Add(Lens);
 	}
-	// D330: subtle unshadowed upward fluorescent spill so workshop steel rafters/decking read like a real 1986 bay instead of pitch black.
-	for(const FVector2D BayPt:{FVector2D(7977.40,2081.00),FVector2D(7979.60,2085.60)})
-	{
-		auto* Bounce=Part<UPointLightComponent>();
-		Bounce->SetWorldLocation(S47Three::ToUE(BayPt.X,9.10,BayPt.Y));
-		Bounce->SetAttenuationRadius(750.f);
-		Bounce->SetIntensityUnits(ELightUnits::Lumens);
-		Bounce->SetIntensity(115.f);
-		Bounce->SetLightColor(FLinearColor(.92f,.95f,.86f));
-		Bounce->SetCastShadows(false);
-		Bounce->SetSpecularScale(0.15f);
-		Circuits[Workshop].Lamps.Add(Bounce);
-	}
+	// Workshop bounce is provided by Dress3A's Dress.NewLight fills/bounces (no duplicate unshadowed OriginalTubes point lights).
 }
 // MODELS5: a janitor_kit mesh by its pivot (three metres) and Unreal yaw (janitor_kit.json: yaw 0 front to +z, -90 to +x), never by its
 // bounds; no collision; a part of the room (destroyed with it). Null when the mesh is not imported.

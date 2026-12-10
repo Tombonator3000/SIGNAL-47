@@ -613,7 +613,9 @@ bool FS47EastWingAiTest::Step(double Dt)
 
 		struct FSeg { FVector A, B; const TCHAR* Name; };
 		const FSeg Segments[] = {
-			{ { 21.85, Y, 2.9 },  { 26.0,  Y, 2.9  }, TEXT("Room0->Doorway02") },
+			{ { 21.85, Y, 4.3 },  { 22.8,  Y, 4.3  }, TEXT("Room0->CenterAisle") },
+			{ { 22.8,  Y, 4.3 },  { 22.8,  Y, 2.9  }, TEXT("CenterAisle->Doorway02Align") },
+			{ { 22.8,  Y, 2.9 },  { 26.0,  Y, 2.9  }, TEXT("Room0->Doorway02") },
 			{ { 26.0,  Y, 2.9 },  { 28.5,  Y, 2.9  }, TEXT("Doorway02->Room2") },
 			{ { 28.5,  Y, 2.9 },  { 31.6,  Y, 3.4  }, TEXT("Room2->Doorway23") },
 			{ { 31.6,  Y, 3.4 },  { 35.4,  Y, 2.5  }, TEXT("Doorway23->Garage") },
@@ -665,7 +667,8 @@ bool FS47EastWingAiTest::Step(double Dt)
 			Shot(TEXT("02-scenario-b-blocked-personnel"));
 
 			WalkRoute = {
-				FVector(21.85, 0.0, 2.9),
+				FVector(22.8,  0.0, 4.3),
+				FVector(22.8,  0.0, 2.9),
 				FVector(26.0,  0.0, 2.9),
 				FVector(28.5,  0.0, 2.9),
 				FVector(31.6,  0.0, 3.4),
