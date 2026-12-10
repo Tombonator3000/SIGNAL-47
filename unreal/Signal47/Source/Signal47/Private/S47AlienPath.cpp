@@ -134,9 +134,20 @@ bool S47AlienPath::FGrid::Refresh(const FInput& In,int32 Tiles)
  if((In.Ground&&In.EdgeM>0)!=(Height.Num()>0)||In.EdgeM!=Src.EdgeM){Begin(In);return true;}
  // PATH-TILES-20261125: read and only colliders changed: the tiles they touch (s47.alien.PathTiles 0: the whole grid, as before)
  if(bReady&&Read>=W*H&&(Tiles<0?TilesOn():Tiles!=0)&&LocalRefresh(In))return false;
+ const bool bWalkChanged=!S47AlienPathLocal::SameBoxes(In.Walk,Src.Walk);
  Src=In;
- // REVIEW3-20261125: the land not all read yet: the new rects only, and Build reads on where it was (Begin again restarted it)
- if(Read<W*H)return false;
+ // REVIEW3-20261125: the land or step-edge heights not all read yet: the new rects only, and Build reads on where it was (Begin again restarted it)
+ if(Read<W*H||(Height.Num()==W*H&&HeightRead<W*H))
+ {
+  if(Read>=W*H&&Height.Num()==W*H&&HeightRead>0&&bWalkChanged)
+  {
+   HeightRead=0;
+   Height.Init(std::numeric_limits<float>::quiet_NaN(),W*H);
+   Edge.Reset();
+   Want.Reset();
+  }
+  return false;
+ }
  Finish();
  return false;
 }
@@ -562,15 +573,18 @@ bool S47AlienPath::FGrid::Line(const FVector2D& A,const FVector2D& B,const TArra
  // ground the walk refuses is crossed only when the walk begins or ends on it (a way round it is not cut short across it); a firm
  // walk never (STALL-ROUTES-20261125)
  const bool bSoftOk=!bFirm&&(At(A)==ECell::Soft||At(B)==ECell::Soft);
- for(double T=FMath::Min(AgentM,Len);;T+=CellM*.5)
+ const bool bCheckSoftEarly=bFirm&&(!In(A)||Cell[Ix(A)]!=uint8(ECell::Soft));
+ const double StartT=bCheckSoftEarly?FMath::Min(CellM*.5,Len):FMath::Min(AgentM,Len);
+ for(double T=StartT;;T+=CellM*.5)
  {
   const bool bLast=T>=Len;
   const FVector2D P=bLast?B:A+Dir*T;
   if(In(P))
   {
    const int32 I=Ix(P);
-   if(!OpenI(I)||(!bSoftOk&&Cell[I]==uint8(ECell::Soft)))return false;
-   if(Avoid)for(const FAvoid& V:*Avoid)if(FVector2D::DistSquared(P,V.At)<V.Radius*V.Radius&&FVector2D::DistSquared(A,V.At)>=V.Radius*V.Radius)return false;
+   if((T>=AgentM-1e-6||bLast)&&!OpenI(I))return false;
+   if(!bSoftOk&&Cell[I]==uint8(ECell::Soft))return false;
+   if(Avoid&&(T>=AgentM-1e-6||bLast))for(const FAvoid& V:*Avoid)if(FVector2D::DistSquared(P,V.At)<V.Radius*V.Radius&&FVector2D::DistSquared(A,V.At)>=V.Radius*V.Radius)return false;
   }
   if(bLast)break;
  }
@@ -861,7 +875,7 @@ bool S47AlienPath::Audit(const FGrid& G,const TArray<FVector2D>& Spawns,TArray<F
   for(int32 S=0;S<Spawns.Num();++S)
   {
    ++Ways;
-   if(G.Path(Spawns[S],Stand[R],P)){++Reached;continue;}
+   if(G.Path(Spawns[S],Stand[R],P)&&G.Path(Stand[R],Spawns[S],P)){++Reached;continue;}
    FVector2D From;
    const int32 T=G.Nearest(Spawns[S],3.,From)?ThroughAt(From):-1;
    if(T>=0&&T==ThroughAt(Stand[R]))++Shut;
@@ -1117,5 +1131,179 @@ bool S47AlienPath::SelfTest(TArray<FString>& Lines)
   Check(!WaitsFor(A,FVector2D(1,0),5,FVector2D(.6,1.),FVector2D(1,0),2),TEXT("one beside it is not waited for"));
  }
  Check(CellM*2.5<=AgentM+1e-9&&AgentM*2.<=.8,TEXT("a body fits a door of .8 m"));
+ // PLAY-31-19: bidirectional doorway traversal on the station (Store -> Yard matches Yard -> Store, firm both ways, Slide never hangs on threshold or wall)
+ {
+  TArray<FVector2D> POut,PFirmIn,PFirmOut;
+  const bool bOut=G.Path(Store,Yard,POut);
+  const bool bFirmIn=G.Path(Yard,Store,PFirmIn,nullptr,true);
+  const bool bFirmOut=G.Path(Store,Yard,PFirmOut,nullptr,true);
+  bool bFirmLegs=bFirmIn&&bFirmOut;
+  FVector2D PrevLeg=Yard;
+  for(const FVector2D& Wp:PFirmIn){bFirmLegs&=G.Line(PrevLeg,Wp,nullptr,true);PrevLeg=Wp;}
+  PrevLeg=Store;
+  for(const FVector2D& Wp:PFirmOut){bFirmLegs&=G.Line(PrevLeg,Wp,nullptr,true);PrevLeg=Wp;}
+  FVector2D BackMe=Store;int32 BackK=0,BackSteps=0;bool bBackOpen=true;
+  for(;BackK<POut.Num()&&BackSteps<4000;++BackSteps)
+  {
+   const FVector2D StepTo=POut[BackK]-BackMe;
+   if(StepTo.Size()<.2){++BackK;continue;}
+   BackMe=G.Slide(BackMe,BackMe+StepTo.GetSafeNormal()*.06);
+   bBackOpen&=G.Open(BackMe);
+  }
+  Check(bOut&&POut.Num()>=4&&FVector2D::Distance(POut.Last(),Yard)<.2&&bFirmLegs&&BackK==POut.Num()&&bBackOpen,
+   TEXT("PLAY-31-19: a body walks cleanly both in and out through three doors without snagging on threshold or wall"));
+ }
+ // PLAY-31-19: actual 0.80 m doorway with threshold step-edge (doorway exempts step edge; kerb outside is Soft and firm Line never jumps a 0.1 m Soft strip; mid-Height Refresh keeps Edges)
+ {
+  FInput StepIn;
+  StepIn.Walk={Box(-3.,3.,-3.,3.,TEXT("inRoom")),Box(-4.,4.,3.8,7.,TEXT("outApron")),Box(-.40,.40,2.5,4.5,TEXT("door80"))};
+  StepIn.Hull={StepIn.Walk[0]};
+  StepIn.Rooms={StepIn.Walk[0],StepIn.Walk[1]};
+  StepIn.Doors={StepIn.Walk[2]};
+  StepIn.Land=[](double X,double Z){return Z>=3.8&&Z<=7.&&FMath::Abs(X)<=4.;};
+  StepIn.EdgeM=.24;
+  StepIn.Ground=[](double X,double Z){return Z<3.4?0.:(Z<5.5||X>=2.?-.60:-1.00);};
+  FGrid Gs;Gs.Begin(StepIn);
+  int32 HCells=0;
+  // Read Land completely, advance partway into Height, then Refresh with Walk changed: must not finish prematurely with empty Edges.
+  FGrid Gm;Gm.Begin(StepIn);
+  const int32 TotalCells=FMath::CeilToInt32((Gm.BoundsMax().X-Gm.BoundsMin().X)/CellM)*FMath::CeilToInt32((Gm.BoundsMax().Y-Gm.BoundsMin().Y)/CellM);
+  Gm.Build(TotalCells-1);
+  Gm.Build(11); // finishes Land and reads partway into Height
+  FInput StepIn2=StepIn;
+  StepIn2.Walk.Add(Box(1.8,2.7,2.5,4.5,TEXT("doorSide")));
+  StepIn2.Doors.Add(StepIn2.Walk.Last());
+  Gm.Refresh(StepIn2);
+  const bool bStillReading=!Gm.Ready();
+  while(!Gm.Build(1<<20)&&++HCells<400){}
+  HCells=0;
+  while(!Gs.Build(1<<20)&&++HCells<400){}
+  const FVector2D InsidePt(0.,0.),ApronPt(0.,4.2),LowerPt(0.,6.4);
+  TArray<FVector2D> OutWay,InWay,RoundKerbOut,RoundKerbIn;
+  const bool bOutDoor=Gs.Ready()&&Gs.Path(InsidePt,ApronPt,OutWay,nullptr,true)&&OutWay.Num()>0;
+  const bool bInDoor=Gs.Ready()&&Gs.Path(ApronPt,InsidePt,InWay,nullptr,true)&&InWay.Num()>0;
+  const bool bRoundOut=Gs.Ready()&&Gs.Path(InsidePt,LowerPt,RoundKerbOut,nullptr,true);
+  const bool bRoundIn=Gs.Ready()&&Gs.Path(LowerPt,InsidePt,RoundKerbIn,nullptr,true);
+  bool bNoKerbCross=bRoundOut&&bRoundIn;
+  for(const FVector2D& Wp:RoundKerbOut)bNoKerbCross&=Gs.At(Wp)!=ECell::Soft;
+  for(const FVector2D& Wp:RoundKerbIn)bNoKerbCross&=Gs.At(Wp)!=ECell::Soft;
+  const double W80=DoorWidth(Gs,StepIn.Doors[0]);
+  Check(bStillReading&&Gm.Ready()&&Gm.At(FVector2D(0.,5.55))==ECell::Soft&&Gs.At(FVector2D(0.,3.4))==ECell::Free
+   &&Gs.At(FVector2D(0.,5.55))==ECell::Soft&&W80>=AgentM*2.-1e-6&&W80<=.81
+   &&bOutDoor&&bInDoor&&bNoKerbCross,
+   TEXT("PLAY-31-19: 0.80 m doorway threshold exempts step-edge both ways, kerb outside forces detour, and mid-height Refresh preserves step edges"));
+  // Narrow 0.10 m Soft strip 0.15 m ahead of a Free start must not be skipped by Line(..., true).
+  FInput StripIn;
+  StripIn.Walk={Box(0.,1.99,0.,2.,TEXT("west")),Box(2.11,4.,0.,2.,TEXT("east"))};
+  StripIn.Hull={Box(0.,4.,0.,2.,TEXT("room"))};
+  StripIn.Rooms=StripIn.Hull;
+  StripIn.Land=[](double,double){return false;};
+  FGrid GStrip;GStrip.Begin(StripIn);{int32 N=0;while(!GStrip.Build(1<<20)&&++N<400){}}
+  Check(GStrip.Ready()&&GStrip.At(FVector2D(1.85,1.05))==ECell::Free&&GStrip.At(FVector2D(2.05,1.05))==ECell::Soft
+   &&GStrip.At(FVector2D(2.15,1.05))==ECell::Free&&!GStrip.Line(FVector2D(1.85,1.05),FVector2D(2.15,1.05),nullptr,true),
+   TEXT("PLAY-31-19: firm Line refuses a narrow 0.10 m Soft strip within the first 0.25 m of a Free start"));
+ }
+ // ALIEN-AI-20261120: East Wing rooms, partition doorways, exterior doors and corridor/yard connected cleanly both ways
+ {
+  FInput Ew;
+  Ew.Rooms={
+   Box(20.85,26.0,-5.25,5.25,TEXT("wing lab")),
+   Box(26.0,31.6,-5.25,0.5,TEXT("wing parts")),
+   Box(26.0,31.6,0.5,5.25,TEXT("wing calibration")),
+   Box(31.6,38.35,-5.25,5.25,TEXT("garage"))
+  };
+  const FBoxId LockPersonnel=Box(21.3,22.4,5.25,5.5,TEXT("eastwing:lock-personnel"));
+  const FBoxId LockService=Box(38.35,38.6,1.2,2.3,TEXT("eastwing:lock-service"));
+  const FBoxId LockGarage=Box(33.2,37.6,5.25,5.5,TEXT("eastwing:lock-garage"));
+  Ew.Solid={
+   Box(20.6,20.85,-5.5,5.5,TEXT("eastwing:w")),
+   Box(20.6,38.6,-5.5,-5.25,TEXT("eastwing:n")),
+   Box(20.6,21.3,5.25,5.5,TEXT("eastwing:s0")),
+   Box(22.4,33.2,5.25,5.5,TEXT("eastwing:s1")),
+   Box(37.6,38.6,5.25,5.5,TEXT("eastwing:s2")),
+   Box(38.35,38.6,-5.5,1.2,TEXT("eastwing:e0")),
+   Box(38.35,38.6,2.3,5.5,TEXT("eastwing:e1")),
+   Box(25.92,26.08,-5.5,2.4,TEXT("eastwing:lab0")),
+   Box(25.92,26.08,3.4,5.5,TEXT("eastwing:lab1")),
+   Box(26.0,28.3,0.42,0.58,TEXT("eastwing:st0")),
+   Box(29.3,31.6,0.42,0.58,TEXT("eastwing:st1")),
+   Box(31.52,31.68,-5.5,-3.0,TEXT("eastwing:g0")),
+   Box(31.52,31.68,-2.0,2.9,TEXT("eastwing:g1")),
+   Box(31.52,31.68,3.9,5.5,TEXT("eastwing:g2"))
+  };
+  Ew.Land=[](double X,double Z){return X>=17.&&X<=42.&&Z>=-8.&&Z<=9.;};
+  FGrid Gew;Gew.Begin(Ew);{int32 N=0;while(!Gew.Build(1<<20)&&++N<400){}}
+  Check(Gew.Ready(),TEXT("ALIEN-AI-20261120: East Wing grid built without Hull"));
+  const FVector2D LabPt(23.4,0.),PartsPt(28.8,-2.3),CalPt(28.8,3.0),GaragePt(35.0,0.);
+  const FVector2D ExtPers(21.85,7.5),ExtServ(40.5,1.75),ExtGar(35.4,7.5),ExtNorth(29.0,-7.0);
+  TArray<FString> EwAudit;
+  Check(Audit(Gew,{ExtPers,ExtServ,ExtGar,ExtNorth},EwAudit),TEXT("ALIEN-AI-20261120: East Wing passes Audit bidirectionally across all rooms and exterior doors"));
+  const TArray<FVector2D> AllPts={LabPt,PartsPt,CalPt,GaragePt,ExtPers,ExtServ,ExtGar};
+  bool bAllPairs=true;
+  for(int32 Ia=0;Ia<AllPts.Num();++Ia)for(int32 Ib=0;Ib<AllPts.Num();++Ib)if(Ia!=Ib)
+  {
+   TArray<FVector2D> Route;
+   bAllPairs&=Gew.Path(AllPts[Ia],AllPts[Ib],Route,nullptr,true)&&Route.Num()>0&&FVector2D::Distance(Route.Last(),AllPts[Ib])<.2;
+  }
+  // Walk full chain both ways via Slide across personnel door, lab/cal/parts/garage partitions, and service door.
+  const auto WalkChain=[&Gew](TConstArrayView<FVector2D> Stops)
+  {
+   FVector2D Cur=Stops[0];bool bChainOk=Gew.Open(Cur);
+   for(int32 S=1;S<Stops.Num()&&bChainOk;++S)
+   {
+    TArray<FVector2D> Leg;
+    if(!Gew.Path(Cur,Stops[S],Leg,nullptr,true)||Leg.IsEmpty()){bChainOk=false;break;}
+    int32 LegIdx=0,Lim=0;
+    for(;LegIdx<Leg.Num()&&Lim<4000;++Lim)
+    {
+     const FVector2D D=Leg[LegIdx]-Cur;
+     if(D.Size()<.2){++LegIdx;continue;}
+     Cur=Gew.Slide(Cur,Cur+D.GetSafeNormal()*.06);
+     bChainOk&=Gew.Open(Cur);
+    }
+    bChainOk&=(LegIdx==Leg.Num()&&FVector2D::Distance(Cur,Stops[S])<.25);
+   }
+   return bChainOk;
+  };
+  const TArray<FVector2D> ForwardChain={ExtPers,LabPt,CalPt,PartsPt,GaragePt,ExtServ};
+  const TArray<FVector2D> ReverseChain={ExtServ,GaragePt,PartsPt,CalPt,LabPt,ExtPers};
+  Check(bAllPairs&&WalkChain(ForwardChain)&&WalkChain(ReverseChain),
+   TEXT("ALIEN-AI-20261120: all East Wing rooms and exterior doors connect and Slide cleanly both ways"));
+  // Personnel door closed: wing lab still escapes and re-enters both ways via calibration -> garage -> service/garage doors.
+  FInput EwNoPers=Ew;EwNoPers.Solid.Add(LockPersonnel);
+  Gew.Refresh(EwNoPers,0);
+  TArray<FVector2D> EscOut,EscIn,ToPers;
+  const bool bEscOut=Gew.Ready()&&Gew.Path(LabPt,ExtServ,EscOut,nullptr,true)&&Length(EscOut,0,LabPt)>12.;
+  const bool bEscIn=Gew.Ready()&&Gew.Path(ExtServ,LabPt,EscIn,nullptr,true)&&Length(EscIn,0,ExtServ)>12.;
+  const bool bRoundPers=Gew.Ready()&&Gew.Path(LabPt,ExtPers,ToPers,nullptr,true)&&Length(ToPers,0,LabPt)>22.;
+  Check(bEscOut&&bEscIn&&bRoundPers&&WalkChain({LabPt,CalPt,GaragePt,ExtServ})&&WalkChain({ExtServ,GaragePt,CalPt,LabPt}),
+   TEXT("ALIEN-AI-20261120: personnel door closed reroutes wing lab <-> exterior both ways via calibration and garage"));
+  // Personnel + garage doors closed: service door alone still links wing lab <-> exterior both ways.
+  FInput EwServOnly=EwNoPers;EwServOnly.Solid.Add(LockGarage);
+  Gew.Refresh(EwServOnly,0);
+  TArray<FVector2D> SrvOut,SrvIn;
+  Check(Gew.Ready()&&Gew.Path(LabPt,ExtServ,SrvOut,nullptr,true)&&Gew.Path(ExtServ,LabPt,SrvIn,nullptr,true),
+   TEXT("ALIEN-AI-20261120: personnel and garage doors closed still link wing lab <-> service door both ways"));
+  // All three exterior doors closed: exterior isolated both ways, while all four interior rooms stay connected both ways.
+  FInput EwSealed=EwServOnly;EwSealed.Solid.Add(LockService);
+  Gew.Refresh(EwSealed,0);
+  bool bInteriorConnected=Gew.Ready();
+  const TArray<FVector2D> InnerPts={LabPt,PartsPt,CalPt,GaragePt};
+  for(int32 Ia=0;Ia<InnerPts.Num();++Ia)for(int32 Ib=0;Ib<InnerPts.Num();++Ib)if(Ia!=Ib)
+  {
+   TArray<FVector2D> Route;
+   bInteriorConnected&=Gew.Path(InnerPts[Ia],InnerPts[Ib],Route,nullptr,true);
+  }
+  TArray<FVector2D> SealedOut,SealedIn;
+  Check(bInteriorConnected&&!Gew.Path(LabPt,ExtServ,SealedOut,nullptr,true)&&!Gew.Path(ExtServ,LabPt,SealedIn,nullptr,true)
+   &&!Gew.Same(LabPt,ExtPers),
+   TEXT("ALIEN-AI-20261120: all exterior East Wing locks closed isolate yard both ways while interior 4 rooms stay connected"));
+  // Reopening personnel door restores short bidirectional route.
+  Gew.Refresh(Ew,0);
+  TArray<FVector2D> ReopenOut,ReopenIn;
+  Check(Gew.Ready()&&Gew.Path(LabPt,ExtPers,ReopenOut,nullptr,true)&&Length(ReopenOut,0,LabPt)<10.
+   &&Gew.Path(ExtPers,LabPt,ReopenIn,nullptr,true)&&Length(ReopenIn,0,ExtPers)<10.,
+   TEXT("ALIEN-AI-20261120: reopening East Wing personnel door restores direct bidirectional route"));
+ }
  return bOk;
 }

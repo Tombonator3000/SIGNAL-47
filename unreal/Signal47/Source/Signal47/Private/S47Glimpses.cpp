@@ -455,7 +455,9 @@ bool FS47Glimpses::SelfTest(TArray<FString>& Lines)
 	}
 	G.Count=8; G.Wait=0; G.Update(1000,S);
 	Check(G.Up.IsEmpty(),TEXT("native Roswell preserves the eight-appearance night limit"));
-	return FS47RoswellBrain::SelfTest(Lines) && bOk;
+	bOk &= FS47RoswellBrain::SelfTest(Lines);
+	bOk &= FS47RoswellGroup::SelfTest(Lines);
+	return bOk;
 }
 
 int32 FS47Glimpses::ControlledSpawn(int32 Number,FS47RoswellBrain::EMode Mode,bool bRoof,const TOptional<FVector>& Near)
