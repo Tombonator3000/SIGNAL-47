@@ -163,11 +163,11 @@ namespace S47FabFactoryLocal
    }
   }
   for (const FOld& O : OldGenerator) { FHidden H; H.Node = O.Node; if (const auto* C = Cast<UPrimitiveComponent>(W->Node(O.Node)->Comp.Get())) H.Was = C->GetCollisionEnabled(); S.Hidden.Add(H); }
-  // SARO-TOILET-V2-20261126: the set's north end (z 6.70) stood 15 cm into the restroom addition's south-east corner (S47SaroToilet,
-  // walls to z 7.00 and x 4.45; F10 Looks: 75 mm into "toilet east"); with s47.look.ToiletV2 1 the pad, the set and its walk box
-  // stand 32 cm further south, clear of it. 0 = where they were.
+  // SARO-TOILET-V2-20261126: the set's north end stood into the restroom addition's south-east corner (S47SaroToilet, walls to z 7.00
+  // and x 4.45; grime to z 7.012); with s47.look.ToiletV2 1 the pad (north edge z 7.08), the set (7.30) and its walk box (7.25)
+  // stand 60 cm further south, completely clear of it. 0 = where they were.
   const IConsoleVariable* GenToiletV2 = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.ToiletV2"));
-  const double GenZ = (GenToiletV2 && GenToiletV2->GetInt() != 0) ? GenZ0 + .32 : GenZ0;
+  const double GenZ = (GenToiletV2 && GenToiletV2->GetInt() != 0) ? GenZ0 + .60 : GenZ0;
   // The pad: wider and longer than the old (1.5 x 3.0) and a centimetre higher, so the old one is under it all round.
   Block(W, S, Saro, TEXT("FabGeneratorPad"), FVector(GenX, Ground + .065, GenZ), FVector(1.54, .13, 3.84), 0x8c877c, .92);
   const double PadTop = Ground + .13;
@@ -422,7 +422,7 @@ namespace S47FabFactoryLocal
      FVector(PadEdge - .12, Ground + .02, 6.78), FVector((PadEdge - .12 + WallX + .16) * .5, Ground + .02, 6.55),
      FVector(WallX + .16, Ground + .02, Pz + .05), FVector(WallX + .05, Ground + .14, Pz), FVector(WallX + .05, PanelFoot + .02, Pz) };
     if (bSouth)   // (south of the addition: along the pad's west edge, never under the restroom)
-     Pts = { FVector(GenX - .42, Pad + .25, 7.55), FVector(GenX - .55, Pad + .02, 7.50), FVector(PadEdge + .03, Pad + .02, 7.50),
+     Pts = { FVector(GenX - .42, Pad + .25, 7.65), FVector(GenX - .55, Pad + .02, 7.55), FVector(PadEdge + .03, Pad + .02, 7.50),
       FVector(PadEdge - .12, Ground + .02, 7.50), FVector((PadEdge - .12 + WallX + .16) * .5, Ground + .02, Pz + .08),
       FVector(WallX + .16, Ground + .02, Pz + .05), FVector(WallX + .05, Ground + .14, Pz), FVector(WallX + .05, PanelFoot + .02, Pz) };
     Cable(W, S.Pieces, Saro, TEXT("FabGeneratorFeed"), Pts, .03);
