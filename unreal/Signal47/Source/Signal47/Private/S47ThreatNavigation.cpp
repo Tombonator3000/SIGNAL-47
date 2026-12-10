@@ -2,7 +2,7 @@
 
 namespace
 {
- constexpr int32 MaxPoints = 96, MaxSeeds = 32, MaxSeedChecks = 64, MaxCornerChecks = 256;
+ constexpr int32 MaxPoints = 192, MaxSeeds = 64, MaxSeedChecks = 96, MaxCornerChecks = 256;
  constexpr double InfiniteCost = 1e100;
 
  bool NavFinite(const FVector2D& P) { return FMath::IsFinite(P.X) && FMath::IsFinite(P.Y); }
@@ -271,5 +271,36 @@ bool FS47ThreatNavigation::SelfTest(TArray<FString>& Lines)
  const TArray<FS47Rect> NativeBlocks = {Native};
  Check(ViaSeeds.Num() >= 3 && Safe(Start, Goal, ViaSeeds, NativeBlocks, .3),
   TEXT("measured passage seeds obey additional world-adapter collision checks on every edge"));
+
+ // Regression: dense colliders + > 32 closer seeds must not truncate late high-score detour corners or seeds.
+ {
+  const FVector2D DenseStart(-5, 0), DenseGoal(5, 0);
+  TArray<FS47Rect> DenseBlocks;
+  for (int32 Ix = 0; Ix < 6; ++Ix)
+   for (int32 Iy = 0; Iy < 5; ++Iy)
+   {
+    const double Cx = -2.75 + 1.1 * Ix, Cy = -4.0 + 1.1 * Iy;
+    DenseBlocks.Add(Box(Cx - .1, Cx + .1, Cy - .1, Cy + .1));
+   }
+  TArray<FVector2D> DenseSeeds;
+  for (int32 Ix = 0; Ix < 9; ++Ix)
+   for (int32 Iy = 0; Iy < 4; ++Iy)
+    DenseSeeds.Add(FVector2D(-2.4 + .6 * Ix, 1.0 + .35 * Iy));
+  TArray<FS47Rect> CornerBlocks = DenseBlocks;
+  CornerBlocks.Add(Box(3.4, 3.8, -9.0, 4.8));
+  const TArray<FVector2D> LateCornerPath = FindPath(DenseStart, DenseGoal, DenseSeeds, CornerBlocks, .2, Domain);
+  Check(LateCornerPath.Num() >= 3 && Safe(DenseStart, DenseGoal, LateCornerPath, CornerBlocks, .2),
+   TEXT("dense colliders and >32 closer seeds still retain late high-score corridor corners"));
+
+  const FS47Rect LateWall = Box(3.5, 3.7, -9.0, 4.0);
+  auto LateWallClear = [&LateWall, &Domain](const FVector2D& A, const FVector2D& B)
+  { return Domain(A, B) && !NavTouches(A, B, LateWall, .2); };
+  DenseSeeds.Add(FVector2D(3.6, 5.8));
+  const TArray<FVector2D> LateSeedPath = FindPath(DenseStart, DenseGoal, DenseSeeds, DenseBlocks, .2, LateWallClear);
+  TArray<FS47Rect> CombinedBlocks = DenseBlocks;
+  CombinedBlocks.Add(LateWall);
+  Check(LateSeedPath.Num() >= 2 && Safe(DenseStart, DenseGoal, LateSeedPath, CombinedBlocks, .2),
+   TEXT("more than 32 closer seeds still retain a late high-score detour seed"));
+ }
  return Good;
 }
