@@ -732,18 +732,53 @@ bool FS47FreeformDirector::OwnDramatic()const
  return !Instrument(Event)&&!S47SmallHints::Is(Event)&&Event!=TEXT("s03_failure")&&Event!=TEXT("feeder_fault")&&Event!=TEXT("unsigned_telex");
 }
 bool FS47FreeformDirector::OtherDramatic()const{return HoldsPlayerElsewhere()||OwnDramatic();}
+static bool PlaceOrAnchorDistanceM(const FString& Ground,const FVector2D& AnchorXZ,const FString& Here,const FVector2D& PlayerXZ,bool bHasPlace,const FVector2D& PlaceRoadXZ,double& OutM)
+{
+ OutM=0;
+ double AX=0,AZ=0,PX=0,PZ=0;
+ const bool bPlayerRoad=S47OpenLand::RoadOf(Here,PlayerXZ.X,PlayerXZ.Y,PX,PZ);
+ bool bKnown=false;
+ double MinM=TNumericLimits<double>::Max();
+ if(S47OpenLand::RoadOf(Ground,AnchorXZ.X,AnchorXZ.Y,AX,AZ)&&bPlayerRoad)
+ {
+  MinM=FMath::Min(MinM,FVector2D::Distance(FVector2D(AX,AZ),FVector2D(PX,PZ)));
+  bKnown=true;
+ }
+ else if(Ground==Here)
+ {
+  MinM=FMath::Min(MinM,FVector2D::Distance(AnchorXZ,PlayerXZ));
+  bKnown=true;
+ }
+ if(bHasPlace&&bPlayerRoad)
+ {
+  MinM=FMath::Min(MinM,FVector2D::Distance(PlaceRoadXZ,FVector2D(PX,PZ)));
+  bKnown=true;
+ }
+ if(!bKnown)return false;
+ OutM=MinM;
+ return true;
+}
+static bool DuskOrbPastDawn(bool bForced,double VisitClock,double NowClock)
+{
+ if(bForced)return false;
+ const double H=FMath::Fmod(FMath::Max(0.,NowClock),86400.)/3600.;
+ if(H>=6.5&&H<18.0)return true;
+ return VisitClock>=0.&&NowClock-VisitClock>6.*3600.;
+}
 bool FS47FreeformDirector::EventDistance(double& OutM)const
 {
  OutM=0;if(!M||!M->Player||!M->Web||!M->Freeform)return false;
  // The anchor's own ground: the place's area when it was given one from the list; the orb's is always SARO's array (SaroFloorAt).
  FString Ground=Scene;
+ const FS47EventPlace* Place=nullptr;
  if(Event==TEXT("dusk_orb"))Ground=TEXT("saro");
- else if(!PlaceId.IsEmpty()&&M->Freeform->EventPlaces)if(const FS47EventPlace* P=M->Freeform->EventPlaces->Find(PlaceId))Ground=FS47EventPlaces::AreaOf(*P);
- const FString Here=M->Web->Area();const FVector P=M->Player->Pos;
- double AX=0,AZ=0,PX=0,PZ=0;
- if(S47OpenLand::RoadOf(Ground,Anchor.X,Anchor.Z,AX,AZ)&&S47OpenLand::RoadOf(Here,P.X,P.Z,PX,PZ)){OutM=FVector2D::Distance(FVector2D(AX,AZ),FVector2D(PX,PZ));return true;}
- if(Ground==Here){OutM=FVector2D::Distance(FVector2D(Anchor.X,Anchor.Z),FVector2D(P.X,P.Z));return true;}
- return false;
+ else if(!PlaceId.IsEmpty()&&M->Freeform->EventPlaces)
+ {
+  Place=M->Freeform->EventPlaces->Find(PlaceId);
+  if(Place)Ground=FS47EventPlaces::AreaOf(*Place);
+ }
+ const FString Here=M->Web->Area();const FVector PlayerPos=M->Player->Pos;
+ return PlaceOrAnchorDistanceM(Ground,FVector2D(Anchor.X,Anchor.Z),Here,FVector2D(PlayerPos.X,PlayerPos.Z),Place!=nullptr,Place?FVector2D(Place->X,Place->Z):FVector2D::ZeroVector,OutM);
 }
 bool FS47FreeformDirector::OtherDramaticHere()const
 {
@@ -2314,6 +2349,7 @@ void FS47FreeformDirector::Step(double Dt)
   else if(!bMesaHeld&&Age>=14&&SameScene()&&FVector2D(M->Player->Pos.X-Anchor.X,M->Player->Pos.Z-Anchor.Z).Size()<FarmFleeRange)
   {OrbFleeAge=0;UE_LOG(LogTemp,Display,TEXT("S47: farm lights left at %.1f s"),Age);}
  }
+ if(Event==TEXT("dusk_orb")&&M->Freeform&&DuskOrbPastDawn(bForcedEvent,DuskOrb.VisitClock(),M->Freeform->Clock())){Finish(bPhoto);return;}
  if(Event==TEXT("dusk_orb")&&M->Player)
  {
   // ANCHOR-SARO-20261203 (S47SaroAnchors.h, s47.anchor.Saro): a visit at the station's own first spot with the player in the control
@@ -4258,6 +4294,35 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
    &&!OrdLit.DarkShots.Contains(LitShot.Id);
 
   Check(bOrdDarkOk&&bOrdBrightOk&&bOrdLitOk,TEXT("ORDINARY-PHOTO: PendingOrds gates ordinary frames on DarkThreshold/bLit and resolves ShutterKind to Dark or Kept (never Empty)"));
+ }
+ {
+  const FVector MesaAnchor=S47OpenLand::FromRoad(TEXT("saro"),-260.,240.);
+  const FVector BarnVantage=S47OpenLand::FromRoad(TEXT("saro"),128.,160.);
+  double FarmDist=0,OrbDist=0,AnchorNearDist=0,FallbackDist=0,MissingDist=0;
+  const bool bFarmOk=PlaceOrAnchorDistanceM(TEXT("saro"),FVector2D(MesaAnchor.X,MesaAnchor.Z),TEXT("saro"),FVector2D(BarnVantage.X,BarnVantage.Z),true,FVector2D(60.,240.),FarmDist);
+  const bool bOrbOk=PlaceOrAnchorDistanceM(TEXT("saro"),FVector2D(-3.25,-47.),TEXT("saro"),FVector2D(BarnVantage.X,BarnVantage.Z),false,FVector2D::ZeroVector,OrbDist);
+  const bool bAnchorNearOk=PlaceOrAnchorDistanceM(TEXT("saro"),FVector2D(BarnVantage.X+10.,BarnVantage.Z),TEXT("saro"),FVector2D(BarnVantage.X,BarnVantage.Z),true,FVector2D(60.,240.),AnchorNearDist);
+  const bool bFallbackOk=PlaceOrAnchorDistanceM(TEXT("roswell"),FVector2D(0.,0.),TEXT("saro"),FVector2D(BarnVantage.X,BarnVantage.Z),true,FVector2D(60.,240.),FallbackDist);
+  const bool bMissingOk=PlaceOrAnchorDistanceM(TEXT("saro"),FVector2D(MesaAnchor.X,MesaAnchor.Z),TEXT("roswell"),FVector2D(0.,0.),true,FVector2D(60.,240.),MissingDist);
+  Check(bFarmOk&&S47Mission::EventHoldsScene(false,true,true,FarmDist)&&FarmDist<110.
+   &&bOrbOk&&!S47Mission::EventHoldsScene(false,true,true,OrbDist)&&OrbDist>500.
+   &&bAnchorNearOk&&FMath::IsNearlyEqual(AnchorNearDist,10.,1e-6)
+   &&bFallbackOk&&FMath::IsNearlyEqual(FallbackDist,FarmDist,1e-6)
+   &&!bMissingOk,
+   TEXT("PlaceOrAnchorDistanceM: pinned PlaceId holds scene even when anchor glides 320 m to mesa, chooses min(anchor, place), and ignores far events"));
+ }
+ {
+  const double Day19=19.*86400.;
+  Check(!DuskOrbPastDawn(false,Day19+21.25*3600.,Day19+21.5*3600.)
+   &&!DuskOrbPastDawn(false,Day19+23.25*3600.,Day19+86400.+1.0*3600.)
+   &&!DuskOrbPastDawn(false,-1.,Day19+21.5*3600.)
+   &&DuskOrbPastDawn(false,Day19+21.25*3600.,Day19+86400.+9.0*3600.)
+   &&DuskOrbPastDawn(false,-1.,Day19+86400.+9.0*3600.)
+   &&DuskOrbPastDawn(false,Day19+21.25*3600.,Day19+86400.+21.25*3600.)
+   &&DuskOrbPastDawn(false,Day19+20.0*3600.,Day19+86400.+2.5*3600.)
+   &&!DuskOrbPastDawn(true,Day19+21.25*3600.,Day19+86400.+9.0*3600.)
+   &&!DuskOrbPastDawn(true,Day19+21.25*3600.,Day19+86400.+21.25*3600.),
+   TEXT("DuskOrbPastDawn: normal night visit stays open, 09:00 daytime and >6h night jump finish, forced test event stays open"));
  }
  return Ok;
 }
