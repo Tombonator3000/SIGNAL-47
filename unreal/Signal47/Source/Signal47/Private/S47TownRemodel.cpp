@@ -941,21 +941,21 @@ namespace
    const double NextSlope = (Out.NodeTop[I + 1] - Out.NodeTop[I]) / Seg;
    const double MinNeighbourTop = FMath::Min(Jt.Top - JointHalf * PrevSlope, Jt.Top + JointHalf * NextSlope);
    Jt.JointTop = FMath::Min(Jt.Top - .006, MinNeighbourTop - .002);
-   Jt.Bottom = FMath::Min(SegLo[I - 1], SegLo[I]) - .2;
-   const double StripH = FMath::Max(.20, Jt.JointTop - Jt.Bottom);
+   Jt.Bottom = FMath::Min(FMath::Min(SegLo[I - 1], SegLo[I]) - .2, Jt.JointTop - .20);
+   const double StripH = Jt.JointTop - Jt.Bottom;
    if (KerbUpM > .001)
    {
-    Jt.SlabCenter = FVector(SlabCX, Jt.Y, (Jt.JointTop + Jt.Bottom) * .5);
+    Jt.SlabCenter = FVector(SlabCX, Jt.Y, Jt.JointTop - StripH * .5);
     Jt.SlabSize = FVector(FMath::Max(.01, SlabW - .002), StripH, JointWidth);
     Jt.bHasKerbStrip = true;
     const double KerbJointTop = Jt.JointTop + KerbUpM;
-    const double KerbStripH = FMath::Max(.20, KerbJointTop - Jt.Bottom);
-    Jt.KerbCenter = FVector(KerbCX, Jt.Y, (KerbJointTop + Jt.Bottom) * .5);
+    const double KerbStripH = KerbJointTop - Jt.Bottom;
+    Jt.KerbCenter = FVector(KerbCX, Jt.Y, KerbJointTop - KerbStripH * .5);
     Jt.KerbSize = FVector(FMath::Max(.01, KerbW - .002), KerbStripH, JointWidth);
    }
    else
    {
-    Jt.SlabCenter = FVector((X0 + X1) * .5, Jt.Y, (Jt.JointTop + Jt.Bottom) * .5);
+    Jt.SlabCenter = FVector((X0 + X1) * .5, Jt.Y, Jt.JointTop - StripH * .5);
     Jt.SlabSize = FVector(FMath::Max(.01, WalkW - .002), StripH, JointWidth);
    }
    Out.Joints.Add(Jt);
@@ -3377,7 +3377,10 @@ bool SelfTest(TArray<FString>& Lines)
   for (const FFrontWalkJoint& Jt : Radio.Joints)
   {
    bRadioOk &= FiniteVec(Jt.SlabCenter) && FiniteVec(Jt.SlabSize) && FiniteVec(Jt.KerbCenter) && FiniteVec(Jt.KerbSize);
-   bRadioOk &= Jt.SlabSize.Z >= .018 && Jt.JointTop <= Jt.Top - .005 && Jt.SlabSize.X < Radio.SlabW && Jt.bHasKerbStrip;
+   const double ActualSlabTop = Jt.SlabCenter.Z + Jt.SlabSize.Y * .5;
+   const double ActualKerbTop = Jt.KerbCenter.Z + Jt.KerbSize.Y * .5;
+   bRadioOk &= Jt.SlabSize.Z >= .018 && Jt.JointTop <= Jt.Top - .005 && ActualSlabTop <= Jt.Top - .005
+    && ActualKerbTop <= Jt.Top + .03 - .005 && Jt.SlabSize.X < Radio.SlabW && Jt.bHasKerbStrip;
   }
 
   const FFrontWalkLayout Cinema = BuildFrontWalkLayout(0.0, 4.2, 1.0, -10.3, 10.3, 2.5, .05, .03,
@@ -3401,7 +3404,11 @@ bool SelfTest(TArray<FString>& Lines)
    bFeedOk &= FMath::Abs(Sb.RollDeg) < 1e-9 && FMath::IsNearlyEqual(Sb.TopA, -.37, 1e-9)
     && (Sb.SlabCenter.X + Sb.SlabSize.X * .5) <= (Sb.KerbCenter.X - Sb.KerbSize.X * .5) + 1e-9;
   }
-  for (const FFrontWalkJoint& Jt : Feed.Joints) bFeedOk &= !Jt.bHasKerbStrip;
+  for (const FFrontWalkJoint& Jt : Feed.Joints)
+  {
+   const double ActualSlabTop = Jt.SlabCenter.Z + Jt.SlabSize.Y * .5;
+   bFeedOk &= !Jt.bHasKerbStrip && Jt.SlabSize.Y >= .20 - 1e-9 && ActualSlabTop <= Jt.Top - .005;
+  }
 
   const FFrontWalkLayout Single = BuildFrontWalkLayout(-1.5, 0.0, -1.0, -1.0, 1.0, 2.5, .05, .03,
    [](double, double, double& OutSurf, double& OutGrnd) { OutSurf = OutGrnd = -.2; });
