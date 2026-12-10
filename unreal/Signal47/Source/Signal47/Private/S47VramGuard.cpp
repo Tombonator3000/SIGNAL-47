@@ -611,11 +611,6 @@ namespace
 	FWatch GWatch;
 
 	int32 WatchMb(int64 Bytes) { return Bytes > 0 ? int32(Bytes >> 20) : 0; }
-	int32 CvarInt(const TCHAR* Name)
-	{
-		const IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name);
-		return V ? V->GetInt() : 0;
-	}
 	// (as AS47Web's own Cvar: over the project's settings, under a console or command-line experiment)
 	void SetByGame(const TCHAR* Name, int32 Value)
 	{
@@ -721,10 +716,11 @@ void S47VramGuard::Watch(double NowSeconds, bool bPlaying, const FS47VramWhere& 
 	W.DemotedMB = Demoted;
 	W.SessionFailures += Failures;
 	const int32 N = FMath::Max(1, W.Frames);
+	static IConsoleVariable* const VsmMaxPagesCv = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.Virtual.MaxPhysicalPages"));
 	// (the renderer keeps the shadow pages in use to itself: the line has the pool and what the pool refused; no overflow, the pool held)
 	UE_LOG(LogS47Vram, Display, TEXT("%s %.1f fps, gpu %.1f ms; video memory %d of %d MB (%d free, %d demoted); texture pool %d MB, wanted %d; shadow page pool %d, %d overflows (most %d pages not served); allocations refused %d (%d this session); level %s, asked %s"),
 		*WatchHead(Span, bArea, W.Path, Where.X, Where.Z, W.Frames, W.DriveFrames), W.Frames / FMath::Max(0.001, Span), W.SumGpu / N, Used, Budget, FMath::Max(0, Budget - Used), Demoted, Pool, Wanted,
-		CvarInt(TEXT("r.Shadow.Virtual.MaxPhysicalPages")), Overflows, Unserved, Failures, W.SessionFailures,
+		VsmMaxPagesCv ? VsmMaxPagesCv->GetInt() : 0, Overflows, Unserved, Failures, W.SessionFailures,
 		GRunning.IsSet() ? *GRunning->Settings.PresetId() : TEXT("-"), *GAsked.PresetId());
 	W.WindowAt = NowSeconds; W.Away = 0.; W.Frames = 0; W.SumGpu = 0.;
 	W.DriveFrames = 0; W.Hops = 0;

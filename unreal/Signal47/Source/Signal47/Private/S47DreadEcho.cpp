@@ -88,7 +88,7 @@ namespace S47DreadEchoLocal
 	}
 	double Earshot()
 	{
-		const IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.phone.RingEarshot"));
+		static IConsoleVariable* const V = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.phone.RingEarshot"));
 		return V ? V->GetFloat() : 40.;
 	}
 	// A take of the service line's for this night (the same night draws the same), or none.

@@ -1103,7 +1103,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		static double LensAt=0.;
 		static float Narrowed=0.f;
 		const float Base=M->Flow->BaseFov;
-		IConsoleVariable* Lens=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.CloserLook"));
+		static IConsoleVariable* const Lens=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.CloserLook"));
 		if(!Lens) { Fail(TEXT("s47.caliche.CloserLook is not registered")); return; }
 		if(LensStep<4)
 		{
@@ -1264,61 +1264,64 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (M->Mode != US47Main::EMode::Title) return;
 		PriorActive = M->Flow->Saves.Active();
 		PriorCases = M->Flow->Saves.List().Num();
+		const auto SetSwitch = [](const TCHAR* Name, int32 Value)
+		{
+			if (IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(Name)) Switch->Set(Value);
+		};
 		// s47.caliche.WholeShop stocks the other sections, adds stockroom prompts and a timecard field. Every route written before it
 		// keeps the d312 shop of three grocery rows; only its own route turns it on. Set before the shift is built.
-		if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(WholeShopProof || EasyUseProof ? 1 : 0);
+		SetSwitch(TEXT("s47.caliche.WholeShop"), WholeShopProof || EasyUseProof ? 1 : 0);
 		// PLAY-1208 (Tom after d319): the forgiving doors and boxes, the walkable pump island, the mop water, the eyes on the head, the
 		// clean first night for cars, the tow fee, the carried bodies and the recorded car sounds change what the routes
 		// written before them measured (door stands, prompts, paths, mop time, the till); they hold them at 0, their own routes and
 		// night-all (as the game ships) at 1.
+		FString On1208; FParse::Value(FCommandLine::Get(), TEXT("S47MidnightPlay1208="), On1208, false);
+		TArray<FString> Named; On1208.ParseIntoArray(Named, TEXT(","));
 		for(const TCHAR* Play1208:{TEXT("s47.caliche.EasyUse"),TEXT("s47.caliche.IslandWalk"),TEXT("s47.caliche.MopWater"),TEXT("s47.caliche.EyesOnHead"),
 			TEXT("s47.caliche.CleanFirstNight"),TEXT("s47.caliche.TowFee"),TEXT("s47.caliche.CarryBodies"),TEXT("s47.caliche.RealCarSounds")})
 		{
 			// -S47MidnightPlay1208=CarryBodies,TowFee,...: an older route run again with those switches on (gore-carry, traffic-1208)
-			FString On1208; FParse::Value(FCommandLine::Get(),TEXT("S47MidnightPlay1208="),On1208,false);
-			TArray<FString> Named; On1208.ParseIntoArray(Named,TEXT(","));
 			const FString Short=FString(Play1208).RightChop(12); // after "s47.caliche."
-			if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Play1208))
-				Switch->Set(NightAllProof || Named.Contains(Short) || (EasyUseProof && Short==TEXT("EasyUse")) || (IslandProof && Short==TEXT("IslandWalk")) ? 1 : 0);
+			SetSwitch(Play1208, NightAllProof || Named.Contains(Short) || (EasyUseProof && Short==TEXT("EasyUse")) || (IslandProof && Short==TEXT("IslandWalk")) ? 1 : 0);
 		}
 		// S2 GORE: blood changes the till (cleaning charge), the review and the clerk's view; the routes written before it hold it at 0.
-		if(IConsoleVariable* Blood=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Gore"))) Blood->Set(GoreProof || GoreOn || DeathAnimProof ? 1 : 0);
+		SetSwitch(TEXT("s47.caliche.Gore"), GoreProof || GoreOn || DeathAnimProof ? 1 : 0);
 		// DEATHANIM: a shot customer falls and stays (the gore body moves under it); the routes written before it hold it at 0.
-		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.DeathAnims"))) Switch->Set(DeathAnimProof ? 1 : 0);
+		SetSwitch(TEXT("s47.caliche.DeathAnims"), DeathAnimProof ? 1 : 0);
 		// BINPILE: a thrown body stays in the yard bin (its lid, the review, the closing sheet); the routes written before it hold it at 0,
 		// its own route and night-all (as the game ships) at 1.
-		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.BinPile"))) Switch->Set(BinPileProof || NightAllProof ? 1 : 0);
+		SetSwitch(TEXT("s47.caliche.BinPile"), BinPileProof || NightAllProof ? 1 : 0);
 		// TAKE-FX (s47.caliche.TakeFx): the taking's light holds the closing sheet up to 5.1 s and the clerk still while it runs; the routes
 		// written before it hold it at 0, its own route and night-all (as the game ships) at 1.
 		{
 			static const bool TakeFxProof=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTakeFxTest"));
-			if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.TakeFx"))) Switch->Set(TakeFxProof || NightAllProof ? 1 : 0);
+			SetSwitch(TEXT("s47.caliche.TakeFx"), TakeFxProof || NightAllProof ? 1 : 0);
 		}
 		// S1 TrueForm (s47.caliche.TrueForm) turns refused copies from night 5 and walks the hunt in at the door; the routes written before
 		// it were measured on D317's walk-out and pavement hunter, so only its own route keeps it on. Set before the shift is built.
 		// S6 Glimpses' routes also keep TrueForm on (the glimpse names the hunter).
-		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.TrueForm"))) Switch->Set(TransformProof || GlimpseProof ? 1 : 0);
+		SetSwitch(TEXT("s47.caliche.TrueForm"), TransformProof || GlimpseProof ? 1 : 0);
 		// S4 TRAFFIC (s47.caliche.Traffic): customers arriving by car change every route's timing; only its own route keeps it on.
-		if(IConsoleVariable* Cars=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Traffic"))) Cars->Set(TrafficProof ? 1 : 0);
+		SetSwitch(TEXT("s47.caliche.Traffic"), TrafficProof ? 1 : 0);
 		// LOCALS40: forty locals change who comes and how they look; the routes written before it hold it at 0, its own route at 1.
-		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Locals40"))) Switch->Set(Locals40Proof ? 1 : 0);
+		SetSwitch(TEXT("s47.caliche.Locals40"), Locals40Proof ? 1 : 0);
 		// S5 Restless (s47.caliche.Restless) lets waiting customers act; every route written before it expects them to wait, so only its
 		// own route keeps it on, and that route also stocks the whole shop so a take leaves a hole on a section.
-		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Restless"))) Switch->Set(RestlessProof ? 1 : 0);
-		if(RestlessProof) { if(IConsoleVariable* Whole=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.WholeShop"))) Whole->Set(1); }
+		SetSwitch(TEXT("s47.caliche.Restless"), RestlessProof ? 1 : 0);
+		if(RestlessProof) SetSwitch(TEXT("s47.caliche.WholeShop"), 1);
 		// S6 Glimpses (s47.caliche.Glimpses) moves the hunt's start and puts figures on CAM 01 and outside; the routes written before it
 		// hold it at 0, its own routes (with TrueForm on, so the glimpse names the hunter) at 1.
-		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Glimpses"))) Switch->Set(GlimpseProof ? 1 : 0);
+		SetSwitch(TEXT("s47.caliche.Glimpses"), GlimpseProof ? 1 : 0);
 		// S3 Odd (s47.caliche.OddVisitors) puts guests at the till, holds the queue and the hunt's warning, and takes the clerk's pistol
 		// shot; the routes written before it hold it at 0, its own routes at 1 (with S4's cars, which bring the singer).
-		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.OddVisitors"))) Switch->Set(OddProof ? 1 : 0);
-		if(OddProof) { if(IConsoleVariable* Cars=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Traffic"))) Cars->Set(1); }
+		SetSwitch(TEXT("s47.caliche.OddVisitors"), OddProof ? 1 : 0);
+		if(OddProof) SetSwitch(TEXT("s47.caliche.Traffic"), 1);
 		// D320 night-all: everything on, as the game ships it (PLAY-1208's eight are set on above; D320 adds the death clips and the forty locals).
 		if(NightAllProof)
 			for(const TCHAR* On:{TEXT("s47.caliche.TrueForm"),TEXT("s47.caliche.Gore"),TEXT("s47.caliche.Traffic"),TEXT("s47.caliche.Restless"),TEXT("s47.caliche.WholeShop"),TEXT("s47.caliche.Glimpses"),
 				TEXT("s47.caliche.OddVisitors"), // S3 Odd
 				TEXT("s47.caliche.DeathAnims"),TEXT("s47.caliche.Locals40")}) // D320: DEATHANIM, LOCALS40
-				if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(On)) Switch->Set(1);
+				SetSwitch(On, 1);
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
 		if(YardRound && (M->Midnight->Night!=3 || M->Midnight->Seed!=47)) { Fail(TEXT("Refuse round requires night three, seed 47")); return; }
 		if(AisleVisitor && (M->Midnight->Night!=6 || M->Midnight->Seed!=47)) { Fail(TEXT("Door check fixture requires shift six, seed 47")); return; }
@@ -1329,13 +1332,13 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(Pests && M->Midnight->Night!=4) { Fail(TEXT("Packrat sweep requires a shift-four timecard")); return; }
 		// G-09 (s47.caliche.PestPayScale, default 1) pays 25 cents and $1.25. This route and S47MidnightPestWalk check the d312 $5 and $25,
 		// so they hold the switch at 0 for their part; the scaled amounts are checked by FS47MidnightPests::PayScaleSelfTest.
-		if(Pests) { if(IConsoleVariable* PestPay=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.PestPayScale"))) PestPay->Set(0); }
+		if(Pests) SetSwitch(TEXT("s47.caliche.PestPayScale"), 0);
 		// G-03 (s47.caliche.TurnedAwayReturn) and G-07 (s47.caliche.ReliefCopyHunts) raise a hunt after correct refusals. The routes written
 		// before them expect a safe close after correct identifications, so every route except each switch's own holds it at 0.
-		if(!ReturnHunt) { if(IConsoleVariable* Return=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.TurnedAwayReturn"))) Return->Set(0); }
-		if(!ReliefHunt) { if(IConsoleVariable* Relief=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.ReliefCopyHunts"))) Relief->Set(0); }
+		if(!ReturnHunt) SetSwitch(TEXT("s47.caliche.TurnedAwayReturn"), 0);
+		if(!ReliefHunt) SetSwitch(TEXT("s47.caliche.ReliefCopyHunts"), 0);
 		// G-01 (s47.caliche.CopyLeavesWrong) sends served copies to the refuse hopper instead of the road; only its own route keeps it on.
-		if(!CopyDepart) { if(IConsoleVariable* Depart=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.CopyLeavesWrong"))) Depart->Set(0); }
+		if(!CopyDepart) SetSwitch(TEXT("s47.caliche.CopyLeavesWrong"), 0);
 		if((CopyDepart || PatienceProof) && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Copy-depart and patience routes require night one, seed 47")); return; }
 		if((ReturnHunt || ReliefHunt) && (!CopyTest || M->Midnight->Night!=6 || M->Midnight->Seed!=47)) { Fail(TEXT("Return and relief-copy routes require the CopyTest flow on night six, seed 47")); return; }
 		if(RampProof && M->Midnight->Night!=9) { Fail(TEXT("Copy-ramp route requires night nine")); return; }
@@ -1345,10 +1348,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(RetryProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47 || M->Midnight->Attempt!=0)) { Fail(TEXT("Retry route requires a fresh night one, seed 47, attempt 0")); return; }
 		// G-12 (s47.caliche.RetryReshuffle): the routes written before it that retry a night (county wire, order carry, caught, wrong customer)
 		// were built on a retry with the same customers, so every route except its own holds it at 0.
-		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.RetryReshuffle"))) Switch->Set(RetryProof ? 1 : 0);
+		SetSwitch(TEXT("s47.caliche.RetryReshuffle"), RetryProof ? 1 : 0);
 		// s47.caliche.HideRooms lets the hunter open back doors and search the washrooms; the hunt routes written before it
 		// (backroom pursuit, footsteps, brace, injury, caught, duo) were measured on d316's hunter, so only the hide routes keep it on.
-		if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.HideRooms"))) Switch->Set(HideProof || HideOn ? 1 : 0);
+		SetSwitch(TEXT("s47.caliche.HideRooms"), HideProof || HideOn ? 1 : 0);
 		if(HideProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Hide routes require night one, seed 47")); return; }
 		if(TransformProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47)) { Fail(TEXT("Transform route requires night five, seed 47")); return; }
 		if(DeathAnimProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Death-anims route requires night one, seed 47")); return; } // DEATHANIM
@@ -1359,11 +1362,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(OddProof && (M->Midnight->Seed!=47 || M->Midnight->Night<3)) { Fail(TEXT("Odd visitor routes require seed 47, night 3 or later")); return; } // S3 Odd
 		// G-13 (s47.caliche.ContractEnding): the roster route signs night 13 and expects overtime after it, so it holds the ending at 0.
 		// The ending routes run with the ending and the parts of the record it reads switched on.
-		if(Roster) { if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.ContractEnding"))) Switch->Set(0); }
+		if(Roster) SetSwitch(TEXT("s47.caliche.ContractEnding"), 0);
 		if(EndingProof)
 		{
 			for(const TCHAR* Name:{TEXT("s47.caliche.ContractEnding"),TEXT("s47.caliche.WatcherNights"),TEXT("s47.caliche.CopyClaimsAccount")})
-				if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Name)) Switch->Set(1);
+				SetSwitch(Name, 1);
 			const bool bFixture=M->Midnight->Night==15 && M->Midnight->Seed==47 && M->Midnight->ContractEnd==FS47MidnightShift::EContractEnd::None
 				&& (EndingTaken ? (M->Midnight->WatcherStep==3 && M->Midnight->ClosedAtClockIn.Num()==2) : (M->Midnight->WatcherStep==0 && M->Midnight->ClosedAtClockIn.IsEmpty()));
 			if(!bFixture) { Fail(TEXT("Ending routes require night 15, seed 47, an open contract; the taken variant two closed accounts and watcher step 3")); return; }
@@ -1373,7 +1376,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		// Each timecard-chain route runs with its own switch on (the default), whatever the profile says.
 		for(const auto& [bOwn,Name]:{TPair<bool,const TCHAR*>(ClaimProof,TEXT("s47.caliche.CopyClaimsAccount")),
 			TPair<bool,const TCHAR*>(WatcherProof,TEXT("s47.caliche.WatcherNights")),TPair<bool,const TCHAR*>(CarryProof,TEXT("s47.caliche.CarryInjury"))})
-			if(bOwn) { if(IConsoleVariable* Switch=IConsoleManager::Get().FindConsoleVariable(Name)) Switch->Set(1); }
+			if(bOwn) SetSwitch(Name, 1);
 		if((DinerNight || Rating) && M->Midnight->Night!=2) { Fail(TEXT("Diner closure fixture requires shift two")); return; }
 		if(TrafficProof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Traffic route requires night one, seed 47")); return; } // S4 TRAFFIC
 		if(Locals40Proof && (M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Locals40 route requires night one, seed 47")); return; } // LOCALS40
