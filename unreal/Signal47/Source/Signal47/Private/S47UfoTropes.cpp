@@ -1369,7 +1369,7 @@ namespace S47UfoTropesLocal
   }
   R.Route=Route;R.bOn=true;R.bDrop=false;R.bStop=false;R.Age=0;R.DropAge=0;R.Night=Night;R.Seed=Seed*37+Night;
   R.StartClock=M->Freeform->Clock();R.Len=RetraceLength(Route);R.At=FVector2D(Route[0].X,Route[0].Z);
-  S47NightTally::Keep(S47LoudSlots::ESys::Trope,Night,TEXT("retrace"),true,FMath::Max(120.,R.Len+30.));
+  S47NightTally::Keep(S47LoudSlots::ESys::Light,Night,TEXT("retrace"),true,FMath::Max(120.,R.Len+30.));
   FVector2D Stop;double StopS=0;
   const bool bStop=LongestStop(Route,Stop,StopS);
   // (again at its start, only when no lure place is pinned tonight: a pin of the Hive's is never overwritten; F10 leaves it alone)
@@ -1390,7 +1390,7 @@ namespace S47UfoTropesLocal
   FRetrace& R=S().Retrace;
   if(!R.bOn)return;
   R.bOn=false;R.Route.Reset();
-  S47NightTally::End(S47LoudSlots::ESys::Trope,TEXT("retrace"),TEXT("retrace ended"));
+  S47NightTally::End(S47LoudSlots::ESys::Light,TEXT("retrace"),TEXT("retrace ended"));
   if(R.bRig&&R.Rig.IsValid())R.Rig->Hide();
  }
  void StepRetrace(US47Main* M,double Dt,const FString& Area)
@@ -1526,7 +1526,7 @@ void S47UfoTropes::Step(US47Main* M,double Dt)
  // RETRACE-20261205 (N-68): tonight's light, in its hours, never on a pacer's night, and only if nothing else has watched the player tonight
  if(St.bRetraceTonight&&St.RetracePlanned==Base.Night&&RetraceOn()&&Routes().LastRetrace!=Base.Night&&!St.bDone[int32(EKind::Pacer)]
   &&RetraceNightOk(Base.Night,Base.TakenOn,HiveSaid(EKind::Pacer,Base.Night)==1,HiveSaid(EKind::AnswerBearing,Base.Night)==1,Shown(EKind::Pacer,Base.Night))
-  &&!Watched(Base.Night)&&Base.Hour>=RetraceStartHour(Base.Seed,Base.Night)&&Base.Hour<24.5)
+  &&!Watched(Base.Night)&&Base.Hour>=RetraceStartHour(Base.Seed,Base.Night)&&Base.Hour<24.5&&!S47NightTally::Busy())
  {
   if(BeginRetrace(M,Base.Night,Base.Seed,Routes().Prev,false))return;
  }
