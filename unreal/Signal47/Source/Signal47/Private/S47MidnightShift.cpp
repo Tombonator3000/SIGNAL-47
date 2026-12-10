@@ -126,6 +126,11 @@ namespace
 		const FString Dollars = Money(Cents / 100 * 100);
 		return Dollars.Contains(TEXT("47")) ? FString(TEXT("several dollars")) : TEXT("over ") + Dollars;
 	}
+	bool CanAffordBookPurchase(int32 FloatCents, int32 UpgradeDebitCents, int32 GroceryCostCents, int32 SupplyDebitCents, int32 AvailableCashCents, int32 CostCents, int32 OtherBookDebitCents)
+	{
+		return FloatCents - OtherBookDebitCents - UpgradeDebitCents >= CostCents
+			&& (!(GroceryCostCents || SupplyDebitCents || UpgradeDebitCents) || AvailableCashCents >= CostCents);
+	}
 
 	using S47MidnightPortrait::CountyPhoto;
 
@@ -333,6 +338,13 @@ bool FS47MidnightShift::StockHandoverForTest()
 	S47J::Set(NewCard,TEXT("auditRecord"),TArray<double>{1.,1.,0.,1.,1.});
 	ReadChain(NewCard,{TEXT("C-118")},Chain);
 	if(Chain.CopiesShotAudited!=1 || Chain.StaffStruck!=1 || Chain.ClaimedFaces!=TArray<FString>{TEXT("C-118")} || Chain.AuditParts.Num()!=5) return false;
+	// ShopUpgradeDebit counts against OpeningFloat and triggers the BuyingCash gate in OpenStationBook().
+	if (!CanAffordBookPurchase(500, 0, 0, 0, 500, 150, 0) || !CanAffordBookPurchase(500, 0, 0, 0, 500, 250, 0)) return false;
+	if (CanAffordBookPurchase(500, 400, 0, 0, 300, 150, 0) || CanAffordBookPurchase(500, 400, 0, 0, 300, 250, 0)) return false;
+	if (CanAffordBookPurchase(600, 600, 0, 0, 300, 150, 0) || CanAffordBookPurchase(600, 600, 0, 0, 300, 250, 0)) return false;
+	if (CanAffordBookPurchase(700, 400, 0, 0, 100, 150, 0) || CanAffordBookPurchase(700, 400, 0, 0, 100, 250, 0)) return false;
+	if (!CanAffordBookPurchase(700, 400, 0, 0, 300, 150, 0) || !CanAffordBookPurchase(700, 400, 0, 0, 300, 250, 0)) return false;
+	if (CanAffordBookPurchase(700, 400, 0, 0, 300, 150, 250) || CanAffordBookPurchase(700, 400, 0, 0, 300, 250, 150)) return false;
 	return ReadStock(S47J::New(),6,Back) && !Back.Recorded;
 }
 #endif
@@ -1627,13 +1639,17 @@ void FS47MidnightShift::OpenStationBook(bool bShelfLog)
 				}
 			},false,BuyingCash()>=Case,TEXT("Insufficient shop funds."))));
 		}
-	if (!bOrdered && Counter->Completed() < 2 && (OpeningFloat - (bBoughtAlarm ? 250 : 0) >= 150 && (!(Station->GroceryOrderCost() || CountySupplyDebit) || BuyingCash()>=150)))
+	const auto CanAffordBook = [](const FS47MidnightShift* Shift, int32 CostCents, int32 OtherBookDebitCents)
+	{
+		return CanAffordBookPurchase(Shift->OpeningFloat, Shift->ShopUpgradeDebit, Shift->Station->GroceryOrderCost(), Shift->CountySupplyDebit, Shift->BuyingCash(), CostCents, OtherBookDebitCents);
+	};
+	if (!bOrdered && Counter->Completed() < 2 && CanAffordBook(this, 150, bBoughtAlarm ? 250 : 0))
 	{
 		Rows.Add(Forms::Note(TEXT("Reserve a case of motor oil from the back room for $1.50. It goes on the floor behind the till. Hand it to the fleet driver at the pump for $3 before the driver leaves.")));
-		Rows.Add(Forms::PaperKey(Button(TEXT("Reserve fleet case for $1.50"), [Weak] {
+		Rows.Add(Forms::PaperKey(Button(TEXT("Reserve fleet case for $1.50"), [Weak, CanAffordBook] {
 			if (const auto S = Weak.Pin())
 			{
-				if (!S->bOrdered && S->Counter->Completed() < 2 && (S->OpeningFloat - (S->bBoughtAlarm ? 250 : 0) >= 150 && (!(S->Station->GroceryOrderCost() || S->CountySupplyDebit) || S->BuyingCash()>=150)) && S->Station->OrderFleetCase()) S->bOrdered = true;
+				if (!S->bOrdered && S->Counter->Completed() < 2 && CanAffordBook(S.Get(), 150, S->bBoughtAlarm ? 250 : 0) && S->Station->OrderFleetCase()) S->bOrdered = true;
 				S->OpenStationBook();
 			}
 		})));
@@ -1641,11 +1657,11 @@ void FS47MidnightShift::OpenStationBook(bool bShelfLog)
 	else Rows.Add(Forms::Note(Station->FleetCaseDelivered() ? TEXT("Signed delivery slip on file.") : bOrdered ? TEXT("Case reserved. Delivery needs the driver's signature at the pump.") : TEXT("Wholesale orders closed.")));
 	if (bOwnAlarm || bBoughtAlarm)
 		Rows.Add(Forms::Note(TEXT("Forecourt bell installed. The approach alarm gives the clerk 15 extra seconds to secure the shop.")));
-	else if ((OpeningFloat - (bOrdered ? 150 : 0) >= 250 && (!(Station->GroceryOrderCost() || CountySupplyDebit) || BuyingCash()>=250)))
-		Rows.Add(Forms::PaperKey(Button(TEXT("Install early warning bell for $2.50"), [Weak] {
+	else if (CanAffordBook(this, 250, bOrdered ? 150 : 0))
+		Rows.Add(Forms::PaperKey(Button(TEXT("Install early warning bell for $2.50"), [Weak, CanAffordBook] {
 			if (const auto S = Weak.Pin())
 			{
-				if (!S->bOwnAlarm && !S->bBoughtAlarm && (S->OpeningFloat - (S->bOrdered ? 150 : 0) >= 250 && (!(S->Station->GroceryOrderCost() || S->CountySupplyDebit) || S->BuyingCash()>=250)))
+				if (!S->bOwnAlarm && !S->bBoughtAlarm && CanAffordBook(S.Get(), 250, S->bOrdered ? 150 : 0))
 					S->bBoughtAlarm = S->Station->FitForecourtAlarm();
 				S->OpenStationBook();
 			}
