@@ -228,7 +228,6 @@ void FS47Substation::SyncFacts()
   // the actual journal/result once it is idle. CanStart preserves phase/idempotency gates.
   if (bJournal) Commit(TEXT("T01_SERVICE_LOG"));
   if (HasNormalResult()) Commit(TEXT("T01_NORMAL_RESULT"));
-  if (HasNormalResult()) Commit(TEXT("T02_BASELINE_RESULT"));
  }
  SyncFollowupFacts();
 }
