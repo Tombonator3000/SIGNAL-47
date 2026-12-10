@@ -58,10 +58,8 @@ public:
  bool CommitWorldScene(const FString& Id);
  FVector PersonalCarPosition() const;
  double PersonalCarHeading() const;
- // STORY-DRIVE-OWN-CAR-20261113: the one wagon's presentation, also driven by a Story night's drive (FS47StoryDrive) while this host is off.
  bool Use(const FString& Id);
  bool Trigger(const FString& Scene);
- void Parked(const FString& Place);
  void ShowDialogue();
  S47J::FObj Save() const;
  FS47EveningPack Pack;
@@ -89,6 +87,7 @@ private:
  void AfterDialogue();
  void Answer();
  void StopRing();
+ void Parked(const FString& Place);
  void RadioStep(double Dt);
  void Resume();
 };
