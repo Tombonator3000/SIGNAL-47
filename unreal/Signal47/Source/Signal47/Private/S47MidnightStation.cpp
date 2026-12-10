@@ -125,6 +125,33 @@ namespace
 		TEXT("(Night Shift traced the shop's walls once and then held the clerk indoors for good). 0 as d316 (sine beeps, a silent car and hunter, indoors everywhere)."));
 	bool CalicheEchoNights() { return CVarCalicheEchoNights.GetValueOnGameThread()!=0; }
 	bool CalicheNight13Mirror() { return CVarCalicheNight13Mirror.GetValueOnGameThread()!=0; }
+	// G-05: the eyes only bolt when a close clerk has an unobstructed sightline (never through a shop wall or shut door).
+	constexpr double WatcherDespawnReach=3.5;
+	constexpr double WatcherSpawnClearance=.16;
+	constexpr double WatcherSpawnMargin=.35;
+	bool WatcherDespawnsForClerk(const FVector2D& ClerkAt,const FVector2D& WatcherAt,TFunctionRef<bool()> LineOfSightClear)
+	{
+		return FVector2D::DistSquared(ClerkAt,WatcherAt)<WatcherDespawnReach*WatcherDespawnReach && LineOfSightClear();
+	}
+	// Nudges a hunt spawn point out of any active blocker (including pump-island and its fixtures) past the hunter's path clearance.
+	FVector2D ClearPointOfBlocks(FVector2D P,const TArray<FS47Rect>& InBlocks,double Clearance=WatcherSpawnClearance,double Margin=WatcherSpawnMargin)
+	{
+		for(int32 Pass=0;Pass<3;++Pass)
+		{
+			bool bMoved=false;
+			for(const FS47Rect& R:InBlocks)
+			{
+				if(!R.bEnabled || P.X<R.MinX-Clearance || P.X>R.MaxX+Clearance || P.Y<R.MinZ-Clearance || P.Y>R.MaxZ+Clearance) continue;
+				const double West=P.X-(R.MinX-Clearance), East=(R.MaxX+Clearance)-P.X;
+				const double North=P.Y-(R.MinZ-Clearance), South=(R.MaxZ+Clearance)-P.Y;
+				const double Least=FMath::Min(FMath::Min(West,East),FMath::Min(North,South));
+				if(Least==West) P.X=R.MinX-Margin; else if(Least==East) P.X=R.MaxX+Margin; else if(Least==North) P.Y=R.MinZ-Margin; else P.Y=R.MaxZ+Margin;
+				bMoved=true;
+			}
+			if(!bMoved) break;
+		}
+		return P;
+	}
 }
 
 namespace S47MidnightYard
@@ -914,7 +941,18 @@ struct FS47MidnightStation::FState
 				if(RemotePresent && FVector2D::DistSquared(Partner.At,BinVisitor.At)<FVector2D::DistSquared(Near,BinVisitor.At)) Near=Partner.At;
 				const FVector2D Delta=Near-BinVisitor.At;
 				BinVisitor.Yaw=FMath::RadiansToDegrees(FMath::Atan2(Delta.Y,Delta.X));
-				if(Delta.SizeSquared()<3.5*3.5) RunFromBin();
+				const FVector WatcherEye=BinVisitor.DistantEyes[0].IsValid()
+					? BinVisitor.DistantEyes[0]->GetComponentLocation()
+					: S47Three::ToUE(BinVisitor.At.X,M->Player->GroundAt(BinVisitor.At.X,BinVisitor.At.Y,ShopFloor)+1.58,BinVisitor.At.Y);
+				auto ClearSight=[&](const FVector& ClerkEye)
+				{
+					FHitResult TraceHit;
+					return !VisibleHit(ClerkEye,WatcherEye,TraceHit,true);
+				};
+				bool bDespawn=WatcherDespawnsForClerk(XZ(M->Player->Pos),BinVisitor.At,[&]{ return ClearSight(M->Player->EyeUE()); });
+				if(!bDespawn && RemotePresent)
+					bDespawn=WatcherDespawnsForClerk(Partner.At,BinVisitor.At,[&]{ return ClearSight(CrewEye(1)); });
+				if(bDespawn) RunFromBin();
 			}
 		}
 	}
@@ -3080,6 +3118,10 @@ struct FS47MidnightStation::FState
 			if(!bMoved) break;
 		}
 		return P;
+	}
+	FVector2D ClearOfBlocks(FVector2D P) const
+	{
+		return (M && M->Web) ? ClearPointOfBlocks(P,Blocks()) : P;
 	}
 	static const TArray<FVector2D>& HuntSeeds()
 	{
@@ -7590,7 +7632,7 @@ void FS47MidnightStation::StartHunt(int32 Escaped, int32 Night, int32 HuntsSurvi
 	S.Alien.At=Pavement;
 	// G-05 (s47.caliche.WatcherNights): a watcher that has come nearer starts the hunt where it stood. Step 0 keeps d312's pavement.
 	const bool bWatcherStart=WatcherNights() && S.WatcherStep>0;
-	if(bWatcherStart) S.Alien.At=WatcherHuntStart(S.WatcherStep,WatcherCameraOnly(Night));
+	if(bWatcherStart) S.Alien.At=S.ClearOfBlocks(WatcherHuntStart(S.WatcherStep,WatcherCameraOnly(Night)));
 	if(bGlimpseStart) S.Alien.At=S.ClearOfCars(GlimpseAt); // S6 Glimpses (D321: never inside a parked car's walk block)
 	// G-07: the uniform signed into the bay is the hunter. It starts where the clerk left it.
 	if(bReliefInside) { S.Alien.At=S.ReliefWorker.At; S.ReliefWorker.Remove(); S.bReliefCopyInBay=S.bReliefCopyStays=false; }
@@ -7768,8 +7810,8 @@ FVector2D FS47MidnightStation::WatcherSpot(int32 Step,bool bCameraOnly)
 		const double Range[MaxWatcherStep+1]={18.,10.,6.5,3.9};
 		return Mount+Axis*Range[Step];
 	}
-	// Road (the middle of d312's roadside spots), north end of the pump island, outside the till window, outside the front door.
-	const FVector2D Spots[MaxWatcherStep+1]={{8013.2,2076.9},{7989.75,2058.2},{7985.4,2070.4},{DoorOutside.X+.4,DoorOutside.Y}};
+	// Road (the middle of d312's roadside spots), shop side of the pump island, outside the till window, outside the front door.
+	const FVector2D Spots[MaxWatcherStep+1]={{8013.2,2076.9},{7988.45,2058.2},{7985.4,2070.4},{DoorOutside.X+.4,DoorOutside.Y}};
 	return Spots[Step];
 }
 FVector2D FS47MidnightStation::WatcherHuntStart(int32 Step,bool bCameraOnly)
@@ -7856,6 +7898,50 @@ void FS47MidnightStation::TimecardChainSelfTest(TFunctionRef<void(bool,const FSt
 			Watch&=WatcherHuntStart(Step,bCamera).Equals(WatcherSpot(Step,bCamera)) && !WatcherNotice(Step,bCamera).IsEmpty();
 		}
 	Check(Watch,TEXT("Caliche watcher: a look moves it one step nearer (road, pump island, window, door) and no further; unseen it stays; the hunt starts where it stands"));
+	// G-05 despawn sightline protection and pump-island clearance (headless-safe).
+	const FVector2D DoorWatcher=WatcherSpot(3,false), WindowWatcher=WatcherSpot(2,false);
+	const bool bSightSafe=!WatcherDespawnsForClerk(DoorInside,DoorWatcher,[]{ return false; })
+		&& !WatcherDespawnsForClerk({7982.3,2070.4},WindowWatcher,[]{ return false; })
+		&& WatcherDespawnsForClerk({DoorWatcher.X+2.5,DoorWatcher.Y},DoorWatcher,[]{ return true; })
+		&& !WatcherDespawnsForClerk({DoorWatcher.X+4.2,DoorWatcher.Y},DoorWatcher,[]{ return true; });
+	Check(bSightSafe,TEXT("Caliche watcher despawn: an indoor clerk behind a wall or shut door within 3.5 m does not clear the eyes; clear sight within 3.5 m does"));
+	TArray<FS47Rect> FullIslandBlocks, IslandPartBlocks;
+	{
+		FS47Rect TownIsland; TownIsland.Id=TEXT("prop:gasStation:0");
+		TownIsland.MinX=S47MidnightIsland::IslandMinX; TownIsland.MaxX=S47MidnightIsland::IslandMaxX;
+		TownIsland.MinZ=S47MidnightIsland::IslandMinZ; TownIsland.MaxZ=S47MidnightIsland::IslandMaxZ;
+		FullIslandBlocks.Add(TownIsland);
+		FS47Rect ExportIsland;
+		ExportIsland.MinX=S47MidnightIsland::ExportMinX; ExportIsland.MaxX=S47MidnightIsland::ExportMaxX;
+		ExportIsland.MinZ=S47MidnightIsland::ExportMinZ; ExportIsland.MaxZ=S47MidnightIsland::ExportMaxZ;
+		FullIslandBlocks.Add(ExportIsland);
+		const S47MidnightIsland::FBlock* Parts=nullptr;
+		const int32 PartCount=S47MidnightIsland::Blocks(Parts);
+		for(int32 I=0;I<PartCount;++I)
+		{
+			FS47Rect Part; Part.Id=FString(TEXT("midnight:island:"))+Parts[I].Name;
+			Part.MinX=Parts[I].MinX; Part.MaxX=Parts[I].MaxX; Part.MinZ=Parts[I].MinZ; Part.MaxZ=Parts[I].MaxZ;
+			IslandPartBlocks.Add(Part);
+		}
+	}
+	auto CanReachDoor=[](const FVector2D& From,const TArray<FS47Rect>& Obstacles)
+	{
+		return FS47ThreatNavigation::SegmentClear(From,From,Obstacles,.14)
+			&& !FS47ThreatNavigation::FindPath(From,DoorOutside,{DoorOutside,Pavement},Obstacles,.14,[](const FVector2D&,const FVector2D&){ return true; }).IsEmpty();
+	};
+	bool bIslandClear=true;
+	for(const bool bCamera:{false,true})
+		for(int32 Step=0;Step<=MaxWatcherStep;++Step)
+		{
+			const FVector2D Spot=WatcherHuntStart(Step,bCamera);
+			bIslandClear&=CanReachDoor(Spot,FullIslandBlocks) && CanReachDoor(Spot,IslandPartBlocks)
+				&& ClearPointOfBlocks(Spot,FullIslandBlocks).Equals(Spot,1e-4)
+				&& ClearPointOfBlocks(Spot,IslandPartBlocks).Equals(Spot,1e-4);
+		}
+	const FVector2D RescuedFull=ClearPointOfBlocks({7989.75,2058.2},FullIslandBlocks);
+	const FVector2D RescuedPart=ClearPointOfBlocks({7989.75,2058.2},IslandPartBlocks);
+	bIslandClear&=CanReachDoor(RescuedFull,FullIslandBlocks) && CanReachDoor(RescuedPart,IslandPartBlocks);
+	Check(bIslandClear,TEXT("Caliche watcher hunt spawn: every watcher step clears the pump island and its fixtures with a valid path to the shop door"));
 	bool Injury=NextHealthCap(100)==100 && NextHealthCap(50)==75 && NextHealthCap(0)==MinCarriedHealth && NextHealthCap(-20)==MinCarriedHealth
 		&& NextHealthCap(MinCarriedHealth)>MinCarriedHealth && InjuryNotice(100).IsEmpty() && !InjuryNotice(70).IsEmpty();
 	// Unhurt nights heal a stiff shoulder back to full within a contract.
