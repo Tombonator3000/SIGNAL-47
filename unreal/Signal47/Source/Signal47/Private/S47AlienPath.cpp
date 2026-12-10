@@ -1162,7 +1162,13 @@ bool S47AlienPath::SelfTest(TArray<FString>& Lines)
   StepIn.Doors={StepIn.Walk[2]};
   StepIn.Land=[](double X,double Z){return Z>=3.8&&Z<=7.&&FMath::Abs(X)<=4.;};
   StepIn.EdgeM=.24;
-  StepIn.Ground=[](double X,double Z){return Z<3.4?0.:(Z<5.5||X>=2.?-.60:-1.00);};
+  // Upper apron (-0.60) drops 0.40 m onto lower apron (-1.00) at z 5.5 for x < 2, while x >= 2 ramps smoothly over 0.80 m (0.05 m/cell <= 0.24).
+  StepIn.Ground=[](double X,double Z){
+   if(Z<3.4)return 0.;
+   if(Z<5.5)return -.60;
+   if(X>=2.)return Z<6.3?-.60-.40*((Z-5.5)/.80):-1.00;
+   return -1.00;
+  };
   FGrid Gs;Gs.Begin(StepIn);
   int32 HCells=0;
   // Read Land completely, advance partway into Height, then Refresh with Walk changed: must not finish prematurely with empty Edges.
@@ -1193,10 +1199,10 @@ bool S47AlienPath::SelfTest(TArray<FString>& Lines)
    &&bOutDoor&&bInDoor&&bNoKerbCross,
    TEXT("PLAY-31-19: 0.80 m doorway threshold exempts step-edge both ways, kerb outside forces detour, and mid-height Refresh preserves step edges"));
   // Narrow 0.10 m Soft strip 0.15 m ahead of a Free start must not be skipped by Line(..., true).
+  // (No Hull over x 2.0..2.1, otherwise Hull marks unwalkable room ground as Hard rather than Soft.)
   FInput StripIn;
   StripIn.Walk={Box(0.,1.99,0.,2.,TEXT("west")),Box(2.11,4.,0.,2.,TEXT("east"))};
-  StripIn.Hull={Box(0.,4.,0.,2.,TEXT("room"))};
-  StripIn.Rooms=StripIn.Hull;
+  StripIn.Rooms={Box(0.,4.,0.,2.,TEXT("room"))};
   StripIn.Land=[](double,double){return false;};
   FGrid GStrip;GStrip.Begin(StripIn);{int32 N=0;while(!GStrip.Build(1<<20)&&++N<400){}}
   Check(GStrip.Ready()&&GStrip.At(FVector2D(1.85,1.05))==ECell::Free&&GStrip.At(FVector2D(2.05,1.05))==ECell::Soft
