@@ -241,8 +241,8 @@ namespace S47HiveFieldManifestLocal
 
 	void SpawnVisuals(US47Main* M, FActiveManifest& A)
 	{
-		A.bSpawnAttempted = true;
 		if (!CanTouchScene(M) || !M->Web->GetRootComponent()) return;
+		A.bSpawnAttempted = true;
 		AS47Web* Web = M->Web.Get();
 		USceneComponent* Root = Web->GetRootComponent();
 		UWorld* World = Web->GetWorld();
@@ -733,11 +733,12 @@ void FS47HiveFieldManifest::Step(US47Main* M, FS47FreeformSession& S, double Dt)
 	FActiveManifest& A = Act();
 	if (!A.bActive) return;
 
-	if (!M || !S.Active() || !S.RulesLive() || S.InTutorial() || S.Held() || (S.Director && S.Director->IsHushed()))
+	if (!M || !S.Active() || !S.RulesLive() || S.InTutorial() || (S.Director && S.Director->IsHushed()))
 	{
 		CancelForTest();
 		return;
 	}
+	if (S.Held()) return;
 
 	if (!A.bSpawnAttempted && CanTouchScene(M))
 	{
@@ -822,7 +823,7 @@ void FS47HiveFieldManifest::Step(US47Main* M, FS47FreeformSession& S, double Dt)
 		S47PhotoGaze::Stands(A.SourceId, A.Night, TArrayView<const FVector>(PtsUE, 3), RangeUE, 90.0,
 			TArrayView<UPrimitiveComponent* const>(IgnoreComps), bIndoors);
 
-		const bool bPhoto = S47Gaze::PhotoSeen(A.SourceId, A.Night);
+		const bool bPhoto = A.Watcher.BeganAt >= 0 && S47Gaze::PhotoSeenDuring(A.SourceId, A.Night, A.Watcher.BeganAt, 1e300);
 		const bool bSeen = A.Watcher.Verdict() == S47Gaze::EVerdict::Seen;
 		if (bSeen || bPhoto)
 		{

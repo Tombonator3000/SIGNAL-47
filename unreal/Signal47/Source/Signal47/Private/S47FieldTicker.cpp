@@ -29,6 +29,7 @@ namespace S47FieldTickerLocal
 		int32 Night = 0;
 		double LeadLeftS = 0.0;
 		bool bAudioFired = false;
+		TWeakObjectPtr<US47Main> Main;
 	};
 
 	TSet<FName>& DoneOnceSet()
@@ -250,11 +251,12 @@ void FS47FieldTicker::Step(US47Main* M, FS47FreeformSession& S, double Dt)
 	using namespace S47FieldTickerLocal;
 	FTickerRun& Active = Run();
 
-	if (!M || !S.Active() || !S.RulesLive() || S.InTutorial() || S.Held() || (S.Director && S.Director->IsHushed()))
+	if (!M || !S.Active() || !S.RulesLive() || S.InTutorial() || (S.Director && S.Director->IsHushed()))
 	{
 		if (Active.bActive) CancelForTest();
 		return;
 	}
+	if (S.Held()) return;
 
 	if (Active.bActive)
 	{
@@ -331,6 +333,7 @@ void FS47FieldTicker::Step(US47Main* M, FS47FreeformSession& S, double Dt)
 	Active.Night = Night;
 	Active.LeadLeftS = FMath::Max(1.0, Picked->AudioLeadS);
 	Active.bAudioFired = false;
+	Active.Main = M;
 
 	const FVector AtThree = AnchorToThree(Resolved, M);
 	PlayLeadAudio(M, *Picked, AtThree);
@@ -401,10 +404,17 @@ void FS47FieldTicker::CancelForTest()
 	using namespace S47FieldTickerLocal;
 	FTickerRun& Active = Run();
 	if (!Active.bActive) return;
-	const FString What = Active.Def.Id.ToString();
-	const S47LoudSlots::ESys Sys = Active.Def.Sys;
+	const FS47FieldTickerDef Def = Active.Def;
+	const int32 Night = Active.Night;
+	US47Main* MainPtr = Active.Main.Get();
+	const FString What = Def.Id.ToString();
 	Active = FTickerRun();
-	S47NightTally::End(Sys, What, TEXT("cancelled"));
+	if (MainPtr && !IsEngineExitRequested() && !GExitPurge && !IsGarbageCollecting() && IsValid(MainPtr))
+	{
+		ClearComingOmen(MainPtr, Def);
+	}
+	S47NightTally::End(Def.Sys, What, TEXT("cancelled"));
+	S47LoudSlots::Untake(Def.Sys, Night, What);
 }
 
 bool FS47FieldTicker::SelfTest(TArray<FString>& Lines)
