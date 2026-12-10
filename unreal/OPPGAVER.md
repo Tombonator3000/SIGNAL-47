@@ -6,10 +6,15 @@
 
 Oppstartshygiene gjennomført: maskinsperre aktiv (`systemd-inhibit --who=signal47`), `wt-ai` sikre kilder kopiert til `unreal/ArtSource/Lived/saro/` og avviklet til **4 arbeidskopier totalt** (`SIGNAL-47` + `wt-n1`, `wt-lift`, `wt-loopb`), eldre testbygg ryddet via `prune-test-builds.py` (>= 137 GB ledig på `/home`), og krasjsjekk i `~/Games/Signal47/Linux/Signal47/Saved/Crashes/` viser 0 krasjer etter 29. nov (`Chaos::FPendingSpatialDataQueue::Remove`).
 
-- **Hovedkopi (`SIGNAL-47`, `codex/caliche-originalbutikk` @ `c763711e4`):** Integrasjon, syntakssjekk, `q.py`-motorvindu, `gate.py`-fletting og endelig D333-pakking/installasjon.
-- **`wt-n1` (Bolke 1A / 2A / 3 / 4A / 5):** `S47Gaze`, `S47FarmAnchors`, `S47FarmSite`, `S47FreeformDirector` (Natt-ankere/Tally/Ordinary-tag), `S47SpineBeats*`, `S47Happenings`/`S47Rhythm`, ytelse/VRAM/oppstart (`S47TexCap`, `S47Lighting`, `S47Mirrors`, `S47Web`, `S47Startup`), `S47MidnightBackrooms`, `S47Decoder`.
-- **`wt-lift` (Bolke 1B / 2B / 4B):** `S47Ordinary`, `S47FieldOutcome`, `S47Places`, `S47WeekCaseSearch` (blitsfrys), `S47FarmHides`/`S47FarmDressing` (grøft), `S47FarmShedDoor`/`S47CaseShot` (brist-arm), `CALICHE-GROUND` + `GRANGE-GROUND`, `PROPS-REUSE`, `LAMP-HEADS`.
-- **`wt-loopb` (Bolke 1C / 2C / 4C):** `S47WeekCaseField`, `S47WeekCaseChurch`, `SS47Board`, `S47EastWingAiTest`, `PLAY-31-19` (`-S47AlienDoorTest`), `JEEP2-ROUND2`.
+- **Hovedkopi (`SIGNAL-47`, `codex/caliche-originalbutikk` @ `6032b6a43`):** Integrasjon, syntakssjekk, `q.py`-motorvindu, `gate.py`-fletting og endelig D333-pakking/installasjon. Ledig plass kl. 02:38: **145 GB** på `/home`, `systemd-inhibit` aktiv (`1085204`).
+- **Flettet & verifisert i dette skiftet (`Bolke 1–6`, alle med uavhengig kodegjennomgang + `gate.py --quick` 0 FAIL):**
+  - **Bolke 1–3 (`NATT-ANKER`, `FELT-0212`, `TOM-1127-22`, `PLAN-CHECK-1/2`, `GPU-FPS`/`LAG-STARTUP`):** Flettet med 0 FAIL.
+  - **Bolke 4 (`990dc99cd` + `6121c2489`):** `CALICHE-GROUND` + `GRANGE-GROUND` bakt til `SM_FF_Ground_Road` (6 steder, `0.0021 m`), `Jeep2 r16c` (Gauntlet 8.5/10 PASS, 4K/2K PBR, UE-import PASS), `-S47SaroToiletTest` PASS, 5 nye Night Shift-ruter PASS=5 FAIL=0 (`odd-visitors-5/9`, `bin-pile`, `ending-clean/taken`), verkstedgulv-verifisering PASS.
+  - **Bolke 5 (`1b7ea3f88`):** `PLAY-31-32` (`S47Decoder` lyd/romklang), `SIGNAL-EXT-08` (`S47ReceiverMonitor`), `Rig2SeatY = 0.15` (`-S47CattleRigShots` hatt klarer C10-taket), `BakedMatch` (Feed & Sheriff logger `baked into the ground mesh` på ramme 1), og `S47Handling`/Story-opprydding.
+  - **Bolke 6 (`6e00925e7` + `6032b6a43`):** `PLAY-31-19` fler-dørs `-S47AlienDoorTestDoor=all` (`exit`, `south`, `east`, `lab` PASS; `records` mangler T-kryss-sidesteg, tas i 7A), `SURVEY-01` (`S47Station01Fix`), `LAMP-HEADS-20261126` (`S47ExteriorFixtures` HDR+glorie, `S47StationExterior` baldakin-glød, `S47TownRemodel` verandalys+strømbrudd), `BLOCKERS-20261109` (`S47Blockers::SelfTest`), `EVIDENCE-DOSSIER-20261113` 30-netters balanseprøve, `STORY-OUT` (`S47Evening::PhysicalSpeech`), `S47SaroSite` spøkelseskollisjon fikset (`-S47EastWingAiTest` **12/12 PASS**) + `build_saro.py` & `SM_Lived_SaroExterior` reimportert med servicedør-åpning (inspisert uten blokkforsegling).
+- **`wt-n1` (Bolke 7A):** `PLAY-31-19` `recordsDoor` T-kryss-reserve i `S47AlienDoorTest.cpp`.
+- **`wt-lift` (Bolke 7B):** `BLOCKERS-20261109` (`S47HUD.cpp` SelfTest + `S47LooksDev.cpp` motell/antennefelt).
+- **`wt-loopb` (Bolke 7C):** `TOILET-LOOK-20261124` (`S47SaroToilet.cpp`), `PROPS-REUSE` / neste trygge `STORY-OUT`-skive.
 
 ## D330–D331 · Caliche Night Shift AAA-løft & visuell finpuss 9. desember 2026 (Caliche 0.9.331 installert)
 
