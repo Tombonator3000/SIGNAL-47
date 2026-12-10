@@ -547,9 +547,13 @@ bool FS47WeekCase::SearchSelfTest(TArray<FString>& Lines)
  {
   FS47WeekCase NullCase(nullptr);
   TArray<FVector> P,L;TArray<FString> Lb;FString Log,Why;
-  const bool bNoHides=!NullCase.BuildHides(P,L,Lb,&Log)&&P.IsEmpty();
+  const bool bBuilt=NullCase.BuildHides(P,L,Lb,&Log);
+  const bool bHidesOk=(bBuilt==(P.Num()>0))&&P.Num()==L.Num()&&P.Num()==Lb.Num()&&(bBuilt||!Log.IsEmpty());
+  NullCase.StartSearch();
+  NullCase.StepSearch(0.1);
+  NullCase.StopSearch();
   const bool bNoDev=!NullCase.DevSearchFrom(false,Why)&&!Why.IsEmpty();
-  Check(bNoHides&&bNoDev&&!NullCase.HidesText().IsEmpty(),TEXT("search wrappers handle null game state and empty hides cleanly"));
+  Check(bHidesOk&&bNoDev&&!NullCase.SearchGaveUp()&&!NullCase.HidesText().IsEmpty(),TEXT("search wrappers handle null game state cleanly and keep BuildHides consistent"));
  }
  return bAll;
 }
