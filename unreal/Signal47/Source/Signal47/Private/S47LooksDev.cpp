@@ -380,7 +380,9 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
      // window frames, trims, the room shells and partitions, the outside skin, floor grime that runs under a wall, weeds at its foot,
      // conduit through a partition, and REEL047's fire drawer, which stands in the wall until it is pulled out (archive047.ts).
      static const TCHAR* const BuiltIn[] = { TEXT("Frame"), TEXT("frame"), TEXT("Bead"), TEXT("Trim"), TEXT("Door"), TEXT("authoredRoom"), TEXT("Overlay"),
-      TEXT("LivedSaroExterior"), TEXT("rampEntrance"), TEXT("AccessDressing"), TEXT("weeds"), TEXT("Conduit"), TEXT("Reel047"), TEXT("partition"), TEXT("Skirting"),
+      // SARO's own architectural shells, window wells and exterior arch from S47Lived.cpp and S47SaroV2.cpp
+      TEXT("LivedSaroExterior"), TEXT("LivedSaroShell"), TEXT("saro:v2:exteriorArch"), TEXT("saro:v2:controlShell"),
+      TEXT("rampEntrance"), TEXT("AccessDressing"), TEXT("weeds"), TEXT("Conduit"), TEXT("Reel047"), TEXT("partition"), TEXT("Skirting"),
       // the photo lab's service entry at the floor and its safelight, recessed in the north wall (S47PhotoLabDetail)
       TEXT("UtilityDetail"), TEXT("SafelightHousing") };
      const auto IsBuiltIn = [](const FString& Thing)

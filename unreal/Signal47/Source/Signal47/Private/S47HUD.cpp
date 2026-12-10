@@ -203,6 +203,7 @@
 #include "S47StationShelves.h"
 #include "S47StationWindow.h"
 #include "S47CalicheLift.h"
+#include "S47CalicheFx.h"
 #include "S47OneStation.h"
 #include "S47MidnightDressing.h"
 #include "S47TownDay.h"
@@ -880,6 +881,8 @@ void AS47HUD::Start()
 		bOk &= S47SkyFlicker::SelfTest(Lines); // SKY-FLICKER-20261125: the strobe rule, Calm, roles, the air's twinkle, off is the old look (pure)
 		S47SelfTestStep(TEXT("S47RainCover::SelfTest"));
 		bOk &= S47RainCover::SelfTest(Lines); // RAIN-INDOOR-20261124: the rain fades out indoors and falls only under open sky (pure)
+		S47SelfTestStep(TEXT("FS47CalicheFx::SelfTest"));
+		bOk &= FS47CalicheFx::SelfTest(Lines); // CALICHE-ATMOS-20261208: null safety, tier scaling, wind coupling, light gating and exhaust math (pure)
 		S47SelfTestStep(TEXT("S47PlaylogFix::SelfTest"));
 		bOk &= S47PlaylogFix::SelfTest(Lines); // (PLAYLOG-20261124: the truck's stop hint once a stop, the first day's slip said as tomorrow's)
 		S47SelfTestStep(TEXT("S47LandPlaceFixes::SelfTest"));
