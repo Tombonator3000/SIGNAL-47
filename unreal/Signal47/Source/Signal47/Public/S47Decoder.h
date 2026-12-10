@@ -112,11 +112,15 @@ public:
 	 *  with T. Vega's correction on it when the line's recording is there (Voice). */
 	void Phrase(const TArray<double>& Seven, const FS47AnswerTimes& Tm, const TSharedPtr<FS47AudioBuffer>& Voice = nullptr);
 
+	/** Deterministic offline audio verification of PITCH, TIME, SPACE, RAW/HARMONIZED and reverb stability. */
+	static bool SelfTest(TArray<FString>& Lines);
+
 private:
 	TSharedRef<FS47AudioContext> Ctx;
 	TSharedPtr<FS47AudioBuffer> Noise;
 	TSharedPtr<FS47AudioBuffer> ContactTexture, NebulaTexture;
 	TSharedPtr<FS47GainNode> Out, Dry, Wet;
+	TSharedPtr<FS47GainNode> RawBus, RawWet;
 	TSharedPtr<FS47LevelMeter> Meter;
 	double PhraseEnd = 0, PhraseK = 3;
 	double KeyAt = -1; int32 KeyI = -1;   // (Unreal) the last key's note, lit while it sounds
@@ -135,6 +139,8 @@ private:
 	void Apply(const FS47DecoderSet& P);
 	double RawLevel() const;
 	double RawRate() const;
+	double WetGain() const;
+	double DryGain() const;
 	void StopVoices();
 	void ApplySpace();
 	void StartPad();

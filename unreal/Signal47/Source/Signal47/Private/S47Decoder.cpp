@@ -25,7 +25,15 @@ namespace
 bool FS47DecoderPlayer::bWebSound = false;
 
 double FS47DecoderPlayer::RawLevel() const { return bWebSound ? WEB_RAW_LEVEL : RAW_LEVEL; }
-double FS47DecoderPlayer::RawRate() const { return bWebSound ? 1.0 : 1.0 / FMath::Max(0.25, Params.Stretch); }
+double FS47DecoderPlayer::RawRate() const
+{
+	if (bWebSound) return 1.0;
+	const double PitchFactor = FMath::Pow(2.0, Params.Pitch / 12.0);
+	const double TimeRate = 1.0 / FMath::Max(0.25, Params.Stretch);
+	return FMath::Clamp(PitchFactor * TimeRate, 0.125, 4.0);
+}
+double FS47DecoderPlayer::WetGain() const { return bWebSound ? (0.15 + 1.1 * Params.Space) : (0.02 + 1.25 * Params.Space); }
+double FS47DecoderPlayer::DryGain() const { return bWebSound ? (1.0 - 0.45 * Params.Space) : (1.0 - 0.55 * Params.Space); }
 
 double FS47DecoderPlayer::FourDegree(int32 I) { return DEG_A[FMath::Clamp(I, 0, 3)]; }
 double FS47DecoderPlayer::SevenDegree(int32 I) { return DEG_B[FMath::Clamp(I, 0, 6)]; }
@@ -91,7 +99,7 @@ TSharedPtr<FS47AudioNode> FS47DecoderPlayer::MakeVerb(double Secs)
 	// S47WebAudio: four feedback combs, low-passed in the loop, falling off over the same seconds, at
 	// about the level the browser's normalized convolver gives a noise.)
 	const TSharedRef<FS47GainNode> In = Ctx->CreateGain(), Sum = Ctx->CreateGain();
-	Sum->Gain.SetValue(0.1);
+	Sum->Gain.SetValue(bWebSound ? 0.1 : 0.28);
 	const double Delays[4] = { 0.0297, 0.0371, 0.0411, 0.0437 };
 	const double T60 = Secs * 0.7;
 	for (const double Dl : Delays)
@@ -136,7 +144,15 @@ void FS47DecoderPlayer::Start(const FS47DecoderSet& P)
 	ApplySpace();
 	if (Params.Mode == TEXT("raw"))
 	{
-		Raw = MakeShared<FS47SignalVoice>(Ctx, Dry, Noise, RawRate(), ContactTexture, NebulaTexture);
+		TSharedPtr<FS47AudioNode> RawDest = Dry;
+		if (!bWebSound)
+		{
+			RawBus = Ctx->CreateGain(); RawBus->Gain.SetValue(1.0);
+			RawWet = Ctx->CreateGain(); RawWet->Gain.SetValue(0.32);
+			RawBus->Connect(Dry); RawBus->Connect(RawWet); RawWet->Connect(Wet);
+			RawDest = RawBus;
+		}
+		Raw = MakeShared<FS47SignalVoice>(Ctx, RawDest, Noise, RawRate(), ContactTexture, NebulaTexture);
 		Raw->Frame(1, RawLevel(), 0);
 	}
 	else StartPad();
@@ -146,17 +162,29 @@ void FS47DecoderPlayer::Set(const FS47DecoderSet& P)
 {
 	const FString Mode = Params.Mode;
 	const double K0 = Params.Stretch;
+	const double P0 = Params.Pitch;
 	Apply(P);
 	if (!bPlaying) return;
 	if (P.Mode && *P.Mode != Mode) { Start(); return; }
 	ApplySpace();
 	if (Pad) TunePad();
-	if (Raw.IsValid() && !FMath::IsNearlyEqual(K0, Params.Stretch))
+	const bool bStretchChanged = !FMath::IsNearlyEqual(K0, Params.Stretch);
+	const bool bPitchChanged = !FMath::IsNearlyEqual(P0, Params.Pitch);
+	if (bStretchChanged && !bWebSound && !Raw.IsValid())
 	{
-		// (Unreal only) the tape changes speed where it is, and its pitch with it
+		// keep harmonized phase aligned when TIME changes mid-playback
 		const double Now = Ctx->CurrentTime();
-		Started = Now - (Now - Started) * Params.Stretch / K0;
-		Raw->SetRate(RawRate());
+		T0 = Now - (Now - T0) * Params.Stretch / K0;
+	}
+	if (Raw.IsValid())
+	{
+		if (bStretchChanged)
+		{
+			// (Unreal only) the tape changes speed where it is, and its pitch with it
+			const double Now = Ctx->CurrentTime();
+			Started = Now - (Now - Started) * Params.Stretch / K0;
+		}
+		if (bStretchChanged || bPitchChanged) Raw->SetRate(RawRate());
 	}
 }
 
@@ -169,14 +197,16 @@ void FS47DecoderPlayer::Stop()
 	FS47AudioContext::FBatch B(*Ctx);
 	Out->Gain.SetTargetAtTime(0, Ctx->CurrentTime(), 0.25);
 	const TSharedPtr<FS47SignalVoice> R = Raw;
+	const TSharedPtr<FS47GainNode> Rb = RawBus, Rw = RawWet;
 	const TOptional<FPad> P = Pad;
-	Raw.Reset(); Pad.Reset();
-	Ctx->SetTimeout(1.2, [R, P] { if (R.IsValid()) R->Stop(); if (P) for (const TSharedPtr<FS47OscillatorNode>& O : P->Oscs) O->Stop(); });
+	Raw.Reset(); RawBus.Reset(); RawWet.Reset(); Pad.Reset();
+	Ctx->SetTimeout(1.2, [R, Rb, Rw, P] { if (R.IsValid()) R->Stop(); if (Rb.IsValid()) Rb->Disconnect(); if (Rw.IsValid()) Rw->Disconnect(); if (P) for (const TSharedPtr<FS47OscillatorNode>& O : P->Oscs) O->Stop(); });
 }
 
 void FS47DecoderPlayer::StopVoices()
 {
 	if (Raw.IsValid()) { Raw->Stop(); Raw.Reset(); }
+	RawBus.Reset(); RawWet.Reset();
 	if (Pad)
 	{
 		const FPad P = *Pad;
@@ -189,9 +219,9 @@ void FS47DecoderPlayer::StopVoices()
 
 void FS47DecoderPlayer::ApplySpace()
 {
-	const double Now = Ctx->CurrentTime(), S = Params.Space;
-	Wet->Gain.SetTargetAtTime(0.15 + 1.1 * S, Now, 0.1);
-	Dry->Gain.SetTargetAtTime(1 - 0.45 * S, Now, 0.1);
+	const double Now = Ctx->CurrentTime();
+	Wet->Gain.SetTargetAtTime(WetGain(), Now, 0.1);
+	Dry->Gain.SetTargetAtTime(DryGain(), Now, 0.1);
 }
 
 void FS47DecoderPlayer::StartPad()
@@ -219,7 +249,13 @@ void FS47DecoderPlayer::TunePad()
 {
 	const double F = F0 / 2 * FMath::Pow(2.0, Params.Pitch / 12);
 	const double Now = Ctx->CurrentTime();
-	for (int32 I = 0; I < 3 && I < Pad->Oscs.Num(); ++I) Pad->Oscs[I]->Frequency.SetTargetAtTime(I == 2 ? F * 1.5 : F, Now, 0.3);
+	const double Tau = bWebSound ? 0.3 : 0.06;
+	for (int32 I = 0; I < 3 && I < Pad->Oscs.Num(); ++I) Pad->Oscs[I]->Frequency.SetTargetAtTime(I == 2 ? F * 1.5 : F, Now, Tau);
+	if (!bWebSound && Pad->Filter.IsValid())
+	{
+		const double Cut = FMath::Clamp(650.0 * FMath::Pow(2.0, Params.Pitch / 20.0), 420.0, 1100.0);
+		Pad->Filter->Frequency.SetTargetAtTime(Cut, Now, Tau);
+	}
 }
 
 void FS47DecoderPlayer::Note(double At, double Deg, double Len, bool bFirst, double Kx)
@@ -233,7 +269,14 @@ void FS47DecoderPlayer::Note(double At, double Deg, double Len, bool bFirst, dou
 	{
 		const double T = At + Delay;
 		const TSharedRef<FS47GainNode> Env = Ctx->CreateGain(); Env->Gain.SetValueAtTime(0, T);
-		Env->Gain.LinearRampToValueAtTime(Gain, T + FMath::Min(0.04, 0.01 * Stretch));
+		const double Attack = FMath::Min(0.04, 0.01 * Stretch);
+		Env->Gain.LinearRampToValueAtTime(Gain, T + Attack);
+		if (!bWebSound)
+		{
+			// hold the body of the pulse clearly, then decay cleanly so fast and slow TIME values stay distinct
+			const double Hold = FMath::Clamp(0.45 * Len, 0.03, 0.28);
+			if (Attack + Hold < Dur * 0.9) Env->Gain.LinearRampToValueAtTime(Gain * 0.72, T + Attack + Hold);
+		}
 		Env->Gain.ExponentialRampToValueAtTime(0.0008, T + Dur);
 		Env->Connect(Dry); Env->Connect(Wet);
 		const struct { double Mul, G; const TCHAR* Type; } Parts[3] = { { 1, 1, TEXT("sine") }, { 2, 0.28, TEXT("triangle") }, { 3.004, 0.07, TEXT("sine") } };
@@ -245,18 +288,22 @@ void FS47DecoderPlayer::Note(double At, double Deg, double Len, bool bFirst, dou
 			O->Start(T); O->Stop(T + Dur + 0.05);
 		}
 	};
-	const double Dur = 0.35 + Len * 2.2;
+	const double Dur = bWebSound ? (0.35 + Len * 2.2) : (0.14 + Len * 1.15);
+	const double Stagger = bWebSound ? 0.012 : FMath::Clamp(0.009 + 0.003 * Stretch, 0.010, 0.028);
 	Voice(F, 0.11, 0, Dur);
-	Voice(F * FMath::Pow(2.0, 7.0 / 12), 0.045, 0.012, Dur * 0.9);
-	Voice(F * 2, 0.03, 0.019, Dur * 0.8);
+	Voice(F * FMath::Pow(2.0, 7.0 / 12), 0.045, Stagger, Dur * 0.9);
+	Voice(F * 2, 0.03, bWebSound ? 0.019 : Stagger * 1.6, Dur * 0.8);
 	if (bFirst)
 	{
 		const double T = At;
-		const TSharedRef<FS47OscillatorNode> O = Ctx->CreateOscillator(); O->Frequency.SetValue(F0 / 4 * FMath::Pow(2.0, Params.Pitch / 12));
-		const TSharedRef<FS47GainNode> G = Ctx->CreateGain(); G->Gain.SetValueAtTime(0, T); G->Gain.LinearRampToValueAtTime(0.16, T + 0.02); G->Gain.ExponentialRampToValueAtTime(0.0008, T + 1.2 * Stretch);
-		O->Connect(G); G->Connect(Dry); G->Connect(Wet); O->Start(T); O->Stop(T + 1.3 * Stretch);
+		const double BassDur = (bWebSound ? 1.2 : 0.95) * Stretch;
+		const TSharedRef<FS47OscillatorNode> O = Ctx->CreateOscillator();
+		if (!bWebSound) O->SetType(TEXT("triangle"));
+		O->Frequency.SetValue(F0 / 4 * FMath::Pow(2.0, Params.Pitch / 12));
+		const TSharedRef<FS47GainNode> G = Ctx->CreateGain(); G->Gain.SetValueAtTime(0, T); G->Gain.LinearRampToValueAtTime(0.16, T + 0.02); G->Gain.ExponentialRampToValueAtTime(0.0008, T + BassDur);
+		O->Connect(G); G->Connect(Dry); G->Connect(Wet); O->Start(T); O->Stop(T + BassDur + 0.1);
 	}
-	if (Pad) Pad->Gain->Gain.SetTargetAtTime(bFirst ? 0.05 : 0.035, At, 0.4 * Stretch);
+	if (Pad) Pad->Gain->Gain.SetTargetAtTime(bFirst ? (bWebSound ? 0.05 : 0.055) : (bWebSound ? 0.035 : 0.032), At, (bWebSound ? 0.4 : 0.3) * Stretch);
 }
 
 void FS47DecoderPlayer::Duck(double K)
@@ -301,7 +348,7 @@ void FS47DecoderPlayer::Phrase(const TArray<double>& Seven, const FS47AnswerTime
 	Out->Gain.CancelScheduledValues(Now);
 	Out->Gain.SetValueAtTime(Out->Gain.Value(), Now);
 	Out->Gain.SetTargetAtTime(0.9, Now, 0.2);
-	const double W0 = 0.15 + 1.1 * Params.Space, D0 = 1 - 0.45 * Params.Space;
+	const double W0 = WetGain(), D0 = DryGain();
 	Wet->Gain.CancelScheduledValues(Now); Wet->Gain.SetValueAtTime(W0, Now); Wet->Gain.LinearRampToValueAtTime(1.6, Now + Tm.Last());
 	Dry->Gain.CancelScheduledValues(Now); Dry->Gain.SetValueAtTime(D0, Now); Dry->Gain.LinearRampToValueAtTime(0.45, Now + Tm.Last());
 	for (int32 I = 0; I < 4; ++I) { Note(Now + Tm.Four(I), DEG_A[I], 0.11 * K, I == 0, K); Marks.Add({ Now + Tm.Four(I), I }); }
@@ -423,8 +470,19 @@ void FS47DecoderPlayer::Update()
 	if (Raw.IsValid())
 	{
 		// the tape, slowed down: the same signal on a slower clock
-		Raw->Frame(1, RawLevel(), (Now - Started) / K);
-		const S47SignalVoice::FPulse P = S47SignalVoice::PulseAt((Now - Started) / K);
+		const double T = (Now - Started) / K;
+		const S47SignalVoice::FPulse P = S47SignalVoice::PulseAt(T);
+		if (bWebSound)
+		{
+			Raw->Frame(1, RawLevel(), T);
+		}
+		else
+		{
+			// separate individual pulses and inter-group pauses cleanly so TIME makes them inspectable
+			const double PulseClarity = P.bOn ? 1.0 : (P.bGroup ? 0.42 : 0.22);
+			const double PulseLevel = RawLevel() * (P.bOn ? 1.18 : (P.bGroup ? 0.24 : 0.14));
+			Raw->Frame(PulseClarity, PulseLevel, T);
+		}
 		Current = P.bGroup ? 0 : -1;
 		return;
 	}
@@ -446,4 +504,206 @@ void FS47DecoderPlayer::Update()
 	while (Marks.Num() > 1 && Marks[1].At <= Now) Marks.RemoveAt(0);
 	const FMark* M = Marks.Num() ? &Marks[0] : nullptr;
 	Current = M && M->At <= Now && Now - M->At < 0.22 * K ? M->I : -1;
+}
+
+bool FS47DecoderPlayer::SelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	auto Check = [&Lines, &bOk](bool bCond, const FString& What)
+	{
+		Lines.Add(FString::Printf(TEXT("%s decoder player: %s"), bCond ? TEXT("PASS") : TEXT("FAIL"), *What));
+		bOk &= bCond;
+	};
+	const bool bSavedWeb = bWebSound;
+	bWebSound = false;
+
+	// 1. Canon 4+7 degrees and bWebSound parity
+	const bool bFourAsc = FourDegree(0) < FourDegree(1) && FourDegree(1) < FourDegree(2) && FourDegree(2) < FourDegree(3);
+	const bool bSevenDesc = SevenDegree(0) > SevenDegree(1) && SevenDegree(1) > SevenDegree(2) && SevenDegree(2) > SevenDegree(3)
+		&& SevenDegree(3) > SevenDegree(4) && SevenDegree(4) > SevenDegree(5) && SevenDegree(5) > SevenDegree(6);
+	Check(bFourAsc && bSevenDesc && FourDegree(0) == 0 && SevenDegree(0) == 12 && SevenDegree(6) == 0,
+		TEXT("canon 4+7 degrees preserve ascending 4-group and descending 7-group"));
+
+	auto MakeNoise = [](const TSharedRef<FS47AudioContext>& InCtx)
+	{
+		const TSharedRef<FS47AudioBuffer> Nb = InCtx->CreateBuffer(1, 48000 * 2, 48000.f);
+		FRandomStream Rng(47);
+		for (int32 J = 0; J < Nb->Length(); ++J) Nb->GetChannelData(0)[J] = Rng.FRand() * 2 - 1;
+		return Nb;
+	};
+
+	struct FMetrics { double Rms = 0, Peak = 0, ZcrHz = 0; bool bFinite = true; };
+	auto Analyze = [](const TArray<float>& Samples, int32 FromFrame, int32 ToFrame, float SampleRate) -> FMetrics
+	{
+		FMetrics OutM;
+		const int32 TotalFrames = Samples.Num() / 2;
+		const int32 A = FMath::Clamp(FromFrame, 0, TotalFrames);
+		const int32 B = FMath::Clamp(ToFrame, A, TotalFrames);
+		if (B <= A) return OutM;
+		double SumSq = 0;
+		int64 Crossings = 0;
+		double Prev = 0.0;
+		bool bHasPrev = false;
+		for (int32 Fr = A; Fr < B; ++Fr)
+		{
+			const double L = Samples[Fr * 2], R = Samples[Fr * 2 + 1];
+			if (!FMath::IsFinite(L) || !FMath::IsFinite(R)) { OutM.bFinite = false; return OutM; }
+			const double Mono = 0.5 * (L + R);
+			SumSq += 0.5 * (L * L + R * R);
+			OutM.Peak = FMath::Max(OutM.Peak, FMath::Max(FMath::Abs(L), FMath::Abs(R)));
+			if (bHasPrev && ((Prev <= 0.0 && Mono > 0.0) || (Prev >= 0.0 && Mono < 0.0))) ++Crossings;
+			Prev = Mono;
+			bHasPrev = true;
+		}
+		const int32 Count = B - A;
+		OutM.Rms = FMath::Sqrt(SumSq / double(Count));
+		OutM.ZcrHz = double(Crossings) * double(SampleRate) / (2.0 * double(Count));
+		return OutM;
+	};
+
+	auto RenderPlayer = [&MakeNoise](double Secs, TFunctionRef<void(FS47DecoderPlayer&, const TSharedRef<FS47AudioContext>&, int32 StepIdx)> OnStep,
+		TArray<int32>* OutCurrents = nullptr) -> TArray<float>
+	{
+		constexpr float Sr = 48000.f;
+		constexpr int32 StepFrames = 2400; // 0.05 s
+		const int32 Steps = FMath::Max(1, FMath::RoundToInt(Secs / 0.05));
+		const TSharedRef<FS47AudioContext> TestCtx = FS47AudioContext::Make(Sr);
+		const TSharedRef<FS47AudioBuffer> Nb = MakeNoise(TestCtx);
+		FS47DecoderPlayer Pl(TestCtx, TestCtx->Destination, FVector::ZeroVector, Nb);
+		TArray<float> All;
+		All.SetNumZeroed(Steps * StepFrames * 2);
+		for (int32 S = 0; S < Steps; ++S)
+		{
+			OnStep(Pl, TestCtx, S);
+			TestCtx->Render(All.GetData() + S * StepFrames * 2, StepFrames, 2);
+			Pl.Update();
+			if (OutCurrents) OutCurrents->Add(Pl.Current);
+		}
+		Pl.Stop();
+		return All;
+	};
+
+	// Check bWebSound == true parity for RawRate and Wet/Dry
+	{
+		bWebSound = true;
+		const TSharedRef<FS47AudioContext> WebCtx = FS47AudioContext::Make(48000.f);
+		const TSharedRef<FS47AudioBuffer> Nb = MakeNoise(WebCtx);
+		FS47DecoderPlayer WebPl(WebCtx, WebCtx->Destination, FVector::ZeroVector, Nb);
+		FS47DecoderSet WebSet; WebSet.Mode = TEXT("raw"); WebSet.Pitch = -12; WebSet.Stretch = 4; WebSet.Space = 0;
+		WebPl.Start(WebSet);
+		const bool bWebRateOk = FMath::IsNearlyEqual(WebPl.RawRate(), 1.0) && FMath::IsNearlyEqual(WebPl.WetGain(), 0.15) && FMath::IsNearlyEqual(WebPl.DryGain(), 1.0);
+		WebPl.Stop();
+		bWebSound = false;
+		Check(bWebRateOk, TEXT("bWebSound == true preserves RawRate 1.0 and web wet/dry levels"));
+	}
+
+	// 2. PITCH shifts tone range across BOTH raw and harmonized modes (start + live Set)
+	{
+		auto RunPitch = [&RenderPlayer](const TCHAR* ModeStr, double PitchVal, double StretchVal, double Secs, bool bLiveSet)
+		{
+			return RenderPlayer(Secs, [ModeStr, PitchVal, StretchVal, bLiveSet](FS47DecoderPlayer& Pl, const TSharedRef<FS47AudioContext>&, int32 StepIdx)
+			{
+				if (StepIdx == 0)
+				{
+					FS47DecoderSet S; S.Mode = ModeStr; S.Pitch = bLiveSet ? 0.0 : PitchVal; S.Stretch = StretchVal; S.Space = 0.0;
+					Pl.Start(S);
+				}
+				else if (bLiveSet && StepIdx == 4)
+				{
+					FS47DecoderSet S; S.Pitch = PitchVal;
+					Pl.Set(S);
+				}
+			});
+		};
+		const TArray<float> RawLow = RunPitch(TEXT("raw"), -12.0, 2.0, 1.8, false);
+		const TArray<float> RawHigh = RunPitch(TEXT("raw"), 12.0, 2.0, 1.8, false);
+		const TArray<float> RawLiveHigh = RunPitch(TEXT("raw"), 12.0, 2.0, 1.8, true);
+		const FMetrics MRL = Analyze(RawLow, 24000, RawLow.Num() / 2, 48000.f);
+		const FMetrics MRH = Analyze(RawHigh, 24000, RawHigh.Num() / 2, 48000.f);
+		const FMetrics MRLive = Analyze(RawLiveHigh, 48000, RawLiveHigh.Num() / 2, 48000.f);
+		Check(MRL.bFinite && MRH.bFinite && MRLive.bFinite && MRL.Rms > 0.005 && MRH.Rms > 0.005 && MRH.Peak < 1.0
+			&& MRH.ZcrHz > MRL.ZcrHz * 1.5 && MRLive.ZcrHz > MRL.ZcrHz * 1.5,
+			FString::Printf(TEXT("raw PITCH shifts tone range (-12st %.0f Hz, +12st %.0f Hz, live Set %.0f Hz)"), MRL.ZcrHz, MRH.ZcrHz, MRLive.ZcrHz));
+
+		// At Stretch = 1.0: analyze 2.25..3.57 s (the 7-group) so live Set at t=0.20 s is past the initial 4-group note
+		const TArray<float> HarmLow = RunPitch(TEXT("harmonized"), -12.0, 1.0, 3.6, false);
+		const TArray<float> HarmHigh = RunPitch(TEXT("harmonized"), 12.0, 1.0, 3.6, false);
+		const TArray<float> HarmLiveHigh = RunPitch(TEXT("harmonized"), 12.0, 1.0, 3.6, true);
+		const FMetrics MHL = Analyze(HarmLow, 108000, HarmLow.Num() / 2, 48000.f);
+		const FMetrics MHH = Analyze(HarmHigh, 108000, HarmHigh.Num() / 2, 48000.f);
+		const FMetrics MHLive = Analyze(HarmLiveHigh, 108000, HarmLiveHigh.Num() / 2, 48000.f);
+		Check(MHL.bFinite && MHH.bFinite && MHLive.bFinite && MHL.Rms > 0.005 && MHH.Rms > 0.005 && MHH.Peak < 1.0
+			&& MHH.ZcrHz > MHL.ZcrHz * 1.5 && MHLive.ZcrHz > MHL.ZcrHz * 1.5,
+			FString::Printf(TEXT("harmonized PITCH shifts tone range (-12st %.0f Hz, +12st %.0f Hz, live Set %.0f Hz)"), MHL.ZcrHz, MHH.ZcrHz, MHLive.ZcrHz));
+	}
+
+	// 3. TIME separates pulses/pauses in BOTH raw and harmonized modes + live Set phase alignment
+	{
+		const TArray<float> RawSlow = RenderPlayer(7.2, [](FS47DecoderPlayer& Pl, const TSharedRef<FS47AudioContext>&, int32 StepIdx)
+		{
+			if (StepIdx == 0) { FS47DecoderSet S; S.Mode = TEXT("raw"); S.Pitch = 0.0; S.Stretch = 4.0; S.Space = 0.0; Pl.Start(S); }
+		});
+		// At Stretch = 4.0 (past t=0 fade-in): pulse 1 is 0.88..1.32 s (42240..63360), off-half is 1.50..1.76 s (72000..84480), inter-group gap is 4.0..6.8 s (192000..326400)
+		const FMetrics RawOn = Analyze(RawSlow, 42240, 63360, 48000.f);
+		const FMetrics RawBetween = Analyze(RawSlow, 72000, 84480, 48000.f);
+		const FMetrics RawGap = Analyze(RawSlow, 192000, 326400, 48000.f);
+		Check(RawOn.Rms > RawBetween.Rms * 1.25 && RawOn.Rms > RawGap.Rms * 1.8,
+			FString::Printf(TEXT("raw TIME x4 separates pulse (%.4f), inter-pulse dip (%.4f), and group pause (%.4f)"), RawOn.Rms, RawBetween.Rms, RawGap.Rms));
+
+		const TArray<float> HarmFast = RenderPlayer(2.0, [](FS47DecoderPlayer& Pl, const TSharedRef<FS47AudioContext>&, int32 StepIdx)
+		{
+			if (StepIdx == 0) { FS47DecoderSet S; S.Mode = TEXT("harmonized"); S.Pitch = 0.0; S.Stretch = 1.0; S.Space = 0.0; Pl.Start(S); }
+		});
+		// At Stretch = 1.0: 4-group spans 0.25..1.05 s (12000..50400), gap spans 1.30..2.00 s (62400..96000)
+		const FMetrics HarmFastGroup = Analyze(HarmFast, 12000, 50400, 48000.f);
+		const FMetrics HarmFastGap = Analyze(HarmFast, 62400, 96000, 48000.f);
+		Check(HarmFastGroup.Rms > HarmFastGap.Rms * 1.6,
+			FString::Printf(TEXT("harmonized TIME x1 separates 4-group (%.4f) from pause (%.4f)"), HarmFastGroup.Rms, HarmFastGap.Rms));
+
+		TArray<int32> LiveCur;
+		RenderPlayer(5.0, [](FS47DecoderPlayer& Pl, const TSharedRef<FS47AudioContext>&, int32 StepIdx)
+		{
+			if (StepIdx == 0) { FS47DecoderSet S; S.Mode = TEXT("harmonized"); S.Stretch = 6.0; S.Space = 0.0; Pl.Start(S); }
+			else if (StepIdx == 20) { FS47DecoderSet S; S.Stretch = 1.0; Pl.Set(S); }
+		}, &LiveCur);
+		int32 Transitions = 0;
+		for (int32 J = 21; J < LiveCur.Num(); ++J) if (LiveCur[J] >= 0 && LiveCur[J] != LiveCur[J - 1]) ++Transitions;
+		Check(Transitions >= 4, FString::Printf(TEXT("harmonized live TIME change keeps pulses advancing (%d transitions)"), Transitions));
+	}
+
+	// 4. SPACE contrasts close/dry (0) vs cavernous spatial response (1) without feedback runaway
+	{
+		auto RunKeySpace = [&RenderPlayer](double SpaceVal)
+		{
+			return RenderPlayer(4.0, [SpaceVal](FS47DecoderPlayer& Pl, const TSharedRef<FS47AudioContext>&, int32 StepIdx)
+			{
+				if (StepIdx == 0)
+				{
+					FS47DecoderSet S; S.Space = SpaceVal;
+					Pl.Set(S);
+					Pl.Key(0);
+				}
+			});
+		};
+		const TArray<float> DryKey = RunKeySpace(0.0);
+		const TArray<float> WetKey = RunKeySpace(1.0);
+		const FMetrics MDryFull = Analyze(DryKey, 0, DryKey.Num() / 2, 48000.f);
+		const FMetrics MWetFull = Analyze(WetKey, 0, WetKey.Num() / 2, 48000.f);
+		// Tail window 1.2..3.6 s (well past note decay, inside reverb tail)
+		const FMetrics MDryTail = Analyze(DryKey, 57600, 172800, 48000.f);
+		const FMetrics MWetTail = Analyze(WetKey, 57600, 172800, 48000.f);
+		Check(MDryFull.bFinite && MWetFull.bFinite && MWetFull.Peak < 1.0 && MWetTail.Rms > 0.002 && MWetTail.Rms > MDryTail.Rms * 5.0,
+			FString::Printf(TEXT("SPACE 0 vs 1 contrasts dry (tail %.5f) from cavernous response (tail %.5f, peak %.3f)"), MDryTail.Rms, MWetTail.Rms, MWetFull.Peak));
+
+		const TArray<float> RawWetCheck = RenderPlayer(6.0, [](FS47DecoderPlayer& Pl, const TSharedRef<FS47AudioContext>&, int32 StepIdx)
+		{
+			if (StepIdx == 0) { FS47DecoderSet S; S.Mode = TEXT("raw"); S.Pitch = 6.0; S.Stretch = 1.0; S.Space = 1.0; Pl.Start(S); }
+		});
+		const FMetrics MRawWet = Analyze(RawWetCheck, 0, RawWetCheck.Num() / 2, 48000.f);
+		Check(MRawWet.bFinite && MRawWet.Rms > 0.005 && MRawWet.Peak < 1.0,
+			FString::Printf(TEXT("raw at SPACE 1 stays bounded without runaway (rms %.4f, peak %.3f)"), MRawWet.Rms, MRawWet.Peak));
+	}
+
+	bWebSound = bSavedWeb;
+	return bOk;
 }
