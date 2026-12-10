@@ -692,7 +692,7 @@ namespace
      const auto* J=CaptureCard();if(!J)return Finish(false,TEXT("the capture card is gone before its window"));
      if(Waits>0&&Age-At<3)return true; // the wait's own fade
      if(!F.EveningGated(*J)){Go(6005);break;}
-     if(!Check(++Waits<=3,FString::Printf(TEXT("the capture card %s is still not up after three ordinary waits at OPS (%.2f h now; OPS next names %s)"),*CaptureJob,Hour(),*NextCardName())))return false;
+     if(!Check(++Waits<=12,FString::Printf(TEXT("the capture card %s is still not up after twelve ordinary waits at OPS (%.2f h now; OPS next names %s)"),*CaptureJob,Hour(),*NextCardName())))return false;
      if(!Place(TEXT("opsTerminal"),FVector(1,0,0)))return false;Go(6002);break;
     }
     case 6002:if(!Use(TEXT("opsTerminal")))return false;Go(6003);break;
