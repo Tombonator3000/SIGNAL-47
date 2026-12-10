@@ -124,9 +124,9 @@ TSharedPtr<FS47AudioNode> FS47DecoderPlayer::MakeVerb(double Secs)
 void FS47DecoderPlayer::Apply(const FS47DecoderSet& P)
 {
 	if (P.Mode) Params.Mode = *P.Mode;
-	if (P.Pitch) Params.Pitch = *P.Pitch;
-	if (P.Stretch) Params.Stretch = *P.Stretch;
-	if (P.Space) Params.Space = *P.Space;
+	if (P.Pitch && FMath::IsFinite(*P.Pitch)) Params.Pitch = FMath::Clamp(*P.Pitch, -24.0, 24.0);
+	if (P.Stretch && FMath::IsFinite(*P.Stretch)) Params.Stretch = FMath::Max(0.25, *P.Stretch);
+	if (P.Space && FMath::IsFinite(*P.Space)) Params.Space = FMath::Clamp(*P.Space, 0.0, 1.0);
 }
 
 void FS47DecoderPlayer::Start(const FS47DecoderSet& P)
@@ -580,6 +580,7 @@ bool FS47DecoderPlayer::SelfTest(TArray<FString>& Lines)
 			if (OutCurrents) OutCurrents->Add(Pl.Current);
 		}
 		Pl.Stop();
+		TestCtx->Close();
 		return All;
 	};
 
@@ -593,6 +594,7 @@ bool FS47DecoderPlayer::SelfTest(TArray<FString>& Lines)
 		WebPl.Start(WebSet);
 		const bool bWebRateOk = FMath::IsNearlyEqual(WebPl.RawRate(), 1.0) && FMath::IsNearlyEqual(WebPl.WetGain(), 0.15) && FMath::IsNearlyEqual(WebPl.DryGain(), 1.0);
 		WebPl.Stop();
+		WebCtx->Close();
 		bWebSound = false;
 		Check(bWebRateOk, TEXT("bWebSound == true preserves RawRate 1.0 and web wet/dry levels"));
 	}
