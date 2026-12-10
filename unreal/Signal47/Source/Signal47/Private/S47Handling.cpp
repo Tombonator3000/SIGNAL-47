@@ -765,8 +765,8 @@ void FS47Handling::Build()
 	const FHome Homes[] = {
 		{ EKind::Stone, -11.6, 5.15, .4 }, { EKind::Stone, -12.15, 6.5, 1.9 }, { EKind::Stone, -11.2, 6.95, 3.0 },
 		{ EKind::Can, -6.95, 6.35, 0 },
-		{ EKind::Box, 32.55, 3.25, .15 },
-		{ EKind::Crate, 37.7, 1.55, 0 },
+		{ EKind::Box, 32.55, 4.25, .15 },
+		{ EKind::Crate, 37.7, 0.80, 0 },
 	};
 	for (const FHome& H : Homes) Spawn(H.Kind, FVector(H.X, 0, H.Z), H.Yaw, TEXT("saro"), false);
 	BuildGear();
