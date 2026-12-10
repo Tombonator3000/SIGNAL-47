@@ -5,6 +5,7 @@
 #include "S47Main.h"
 #include "S47MesaDinerV2.h"
 #include "S47OpenLand.h"
+#include "S47PlaylogFixes.h"
 #include "S47SaroClip.h"
 #include "S47Three.h"
 #include "S47TownLayer.h"
@@ -26,7 +27,13 @@ namespace
  constexpr double Cell = 8, BigSize = 4, Fine = 2;
  struct FDrawn { FBox Box; bool bBig = false; FString Name; };
  // A standing face of a big mesh (a wall, a fence, a post): its corners in three metres. Flat ground never stands.
- struct FFace { FVector3f A, B, C; };
+ struct FFace { FVector3f A, B, C; int32 NameIdx = INDEX_NONE; };
+ bool IsUsableBlocker(const FBlocker& Bk)
+ {
+  return FMath::IsFinite(Bk.MinX) && FMath::IsFinite(Bk.MaxX) && FMath::IsFinite(Bk.MinZ) && FMath::IsFinite(Bk.MaxZ)
+   && Bk.MinX <= Bk.MaxX && Bk.MinZ <= Bk.MaxZ
+   && FMath::Abs(Bk.MinX) <= 1e5 && FMath::Abs(Bk.MaxX) <= 1e5 && FMath::Abs(Bk.MinZ) <= 1e5 && FMath::Abs(Bk.MaxZ) <= 1e5;
+ }
  // Its triangles' corner indices: the render data's, or the editor's source; empty when neither is kept.
  void Indices(UStaticMesh* Mesh, TArray<uint32>& Out)
  {
@@ -98,7 +105,9 @@ namespace
    if (B.MinX >= Dn.X - 8.05 && B.MaxX <= Dn.X + 2.05 && B.MinZ >= Dn.Z - 9.05 && B.MaxZ <= Dn.Z + 9.05)
     return TEXT("the old diner's drive box inside Mesa Diner V2's footprint: its bare edge is the one inside the drawn shell (nothing outside it)");
   }
-  if (B.Kind == TEXT("land") && Area == TEXT("saro") && S47OpenLand::Live() && B.MinZ >= 100 && (B.MinX == B.MaxX || B.MinZ == B.MaxZ))
+  if (B.Kind == TEXT("land") && Area == TEXT("saro") && S47OpenLand::Live()
+   && ((B.MinZ >= 100 && (B.MinX == B.MaxX || B.MinZ == B.MaxZ))
+    || (S47PlaylogFix::SiteFenceOpen() && S47PlaylogFix::IsRanchFenceBox(B.MinX, B.MaxX, B.MinZ, B.MaxZ))))
    return TEXT("a fence line of MakeLands' Out, stepped through in Freeform's open land (US47World::OnLand); Story's fence (roadProps.ts) holds there");
   // The records room's own dressing (S47RecordsDressing: the clerk's desk, the cartons on the floor and the flat cartons) puts its
   // boxes in SARO's walk list by its own names, records:..., and draws its pieces as children of annex.interior, so they are hidden
@@ -164,8 +173,38 @@ namespace
   }
   return 0;
  }
+ double DistSqPointSeg2D(const FVector2D& Pt, const FVector2D& S0, const FVector2D& S1)
+ {
+  const FVector2D D = S1 - S0;
+  const double LenSq = D.SizeSquared();
+  if (LenSq <= 1e-12) return FVector2D::DistSquared(Pt, S0);
+  const double U = FMath::Clamp(FVector2D::DotProduct(Pt - S0, D) / LenSq, 0.0, 1.0);
+  return FVector2D::DistSquared(Pt, S0 + D * U);
+ }
+ double GapFaceToBlocker(const FFace& Face, const FBlocker& Bk)
+ {
+  const double TriMinX = FMath::Min3(Face.A.X, Face.B.X, Face.C.X), TriMaxX = FMath::Max3(Face.A.X, Face.B.X, Face.C.X);
+  const double TriMinZ = FMath::Min3(Face.A.Z, Face.B.Z, Face.C.Z), TriMaxZ = FMath::Max3(Face.A.Z, Face.B.Z, Face.C.Z);
+  const double BoundDx = FMath::Max3(TriMinX - Bk.MaxX, Bk.MinX - TriMaxX, 0.0);
+  const double BoundDz = FMath::Max3(TriMinZ - Bk.MaxZ, Bk.MinZ - TriMaxZ, 0.0);
+  const FVector2D T2[3] = { { Face.A.X, Face.A.Z }, { Face.B.X, Face.B.Z }, { Face.C.X, Face.C.Z } };
+  const FBox2D Sq(FVector2D(Bk.MinX, Bk.MinZ), FVector2D(Bk.MaxX, Bk.MaxZ));
+  if (BoundDx == 0.0 && BoundDz == 0.0 && Meets(T2, Sq)) return 0.0;
+  double BestSq = 1e36;
+  for (int32 K = 0; K < 3; ++K)
+  {
+   const double Dx = FMath::Max3(T2[K].X - Bk.MaxX, Bk.MinX - T2[K].X, 0.0);
+   const double Dz = FMath::Max3(T2[K].Y - Bk.MaxZ, Bk.MinZ - T2[K].Y, 0.0);
+   BestSq = FMath::Min(BestSq, Dx * Dx + Dz * Dz);
+  }
+  const FVector2D Corners[4] = { Sq.Min, { Sq.Max.X, Sq.Min.Y }, Sq.Max, { Sq.Min.X, Sq.Max.Y } };
+  for (int32 K = 0; K < 4; ++K)
+   for (int32 E = 0; E < 3; ++E)
+    BestSq = FMath::Min(BestSq, DistSqPointSeg2D(Corners[K], T2[E], T2[(E + 1) % 3]));
+  return FMath::Sqrt(BestSq);
+ }
  // The nearest thing drawn to a flagged box (its name and the gap in metres): the list then says what class of box it is and what stands by it.
- FString NearestDrawn(const TArray<FDrawn>& Things, const FBlocker& B)
+ FString NearestDrawn(const TArray<FDrawn>& Things, const TArray<FFace>& Faces, const TArray<FString>& FaceNames, const FBlocker& B)
  {
   double Best = 1e18; FString Name;
   for (const FDrawn& D : Things)
@@ -174,6 +213,15 @@ namespace
    const double Dx = FMath::Max3(D.Box.Min.X - B.MaxX, B.MinX - D.Box.Max.X, 0.0), Dz = FMath::Max3(D.Box.Min.Z - B.MaxZ, B.MinZ - D.Box.Max.Z, 0.0);
    const double Gap = FMath::Sqrt(Dx * Dx + Dz * Dz);
    if (Gap < Best) { Best = Gap; Name = D.Name; }
+  }
+  for (const FFace& F : Faces)
+  {
+   if (!FaceNames.IsValidIndex(F.NameIdx)) continue;
+   const double BoundDx = FMath::Max3(double(FMath::Min3(F.A.X, F.B.X, F.C.X)) - B.MaxX, B.MinX - double(FMath::Max3(F.A.X, F.B.X, F.C.X)), 0.0);
+   const double BoundDz = FMath::Max3(double(FMath::Min3(F.A.Z, F.B.Z, F.C.Z)) - B.MaxZ, B.MinZ - double(FMath::Max3(F.A.Z, F.B.Z, F.C.Z)), 0.0);
+   if (BoundDx * BoundDx + BoundDz * BoundDz >= Best * Best) continue;
+   const double Gap = GapFaceToBlocker(F, B);
+   if (Gap < Best) { Best = Gap; Name = FaceNames[F.NameIdx]; }
   }
   return Name.IsEmpty() ? FString(TEXT("nothing drawn near")) : FString::Printf(TEXT("nearest drawn: %s, %.1f m off"), *Name, Best);
  }
@@ -194,6 +242,7 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
  TArray<FDrawn> Drawn;
  TMap<FIntPoint, TArray<int32>> Grid;
  TArray<FFace> Faces;
+ TArray<FString> FaceNames;
  TMap<FIntPoint, TArray<int32>> FaceGrid;
  int32 Big = 0;
  for (TActorIterator<AActor> It(World); It; ++It)
@@ -235,6 +284,7 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
      for (int32 X = A.X; X <= B.X; ++X) for (int32 Z = A.Y; Z <= B.Y; ++Z) Grid.FindOrAdd(FIntPoint(X, Z)).Add(Index);
      continue;
     }
+    int32 FaceNameIdx = INDEX_NONE;
     for (int32 K = 0; K + 2 < Ix.Num(); K += 3)
     {
      if (FMath::Max3(Ix[K], Ix[K + 1], Ix[K + 2]) >= uint32(V.Num())) break;
@@ -245,6 +295,8 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
      const FVector3f N = FVector3f::CrossProduct(F.B - F.A, F.C - F.A);
      const float Len = N.Size();
      if (Len < 1e-8f || FMath::Abs(N.Y) / Len > .7f) continue; // flat: ground, a floor, a roof's top
+     if (FaceNameIdx == INDEX_NONE) FaceNameIdx = FaceNames.Add(C->GetName());
+     F.NameIdx = FaceNameIdx;
      const int32 Index = Faces.Add(F);
      const FIntPoint A = CellOf(FMath::Min3(F.A.X, F.B.X, F.C.X), FMath::Min3(F.A.Z, F.B.Z, F.C.Z), Fine);
      const FIntPoint B = CellOf(FMath::Max3(F.A.X, F.B.X, F.C.X), FMath::Max3(F.A.Z, F.B.Z, F.C.Z), Fine);
@@ -258,7 +310,18 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
  TArray<FBlocker> All;
  int32 NWalk = 0, NDrive = 0, NLand = 0;
  // (critic round 4: a walk box with no Id was listed as «walk  (…)» and could not be traced: its place in the list stands in)
- { const TArray<FS47Rect>& Walks = W->CollidersMutable(Walk); for (int32 I = 0; I < Walks.Num(); ++I) { const FS47Rect& R = Walks[I]; if (R.bEnabled) { All.Add({ TEXT("walk"), R.Id.IsEmpty() ? FString::Printf(TEXT("%s#walk%d"), *Walk, I) : R.Id, R.MinX, R.MaxX, R.MinZ, R.MaxZ, false }); ++NWalk; } } }
+ {
+  const TArray<FS47Rect>& Walks = W->CollidersMutable(Walk);
+  for (int32 I = 0; I < Walks.Num(); ++I)
+  {
+   const FS47Rect& R = Walks[I];
+   if (!R.bEnabled) continue;
+   const FBlocker Bk{ TEXT("walk"), R.Id.IsEmpty() ? FString::Printf(TEXT("%s#walk%d"), *Walk, I) : R.Id, R.MinX, R.MaxX, R.MinZ, R.MaxZ, false };
+   if (!IsUsableBlocker(Bk)) continue; // retired, parked far off (ParkAt) or non-finite
+   All.Add(Bk);
+   ++NWalk;
+  }
+ }
  if (IS47DriveArea* Leg = M->World->LegArea(Walk))
   for (int32 I = 0; I < Leg->Obstacles.Num(); ++I)
   {
@@ -266,14 +329,21 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
    FBlocker Bk; Bk.Kind = TEXT("drive"); Bk.Id = FString::Printf(TEXT("%s#%d"), *Walk, I); Bk.bCircle = O.bCircle;
    if (O.bCircle) { Bk.MinX = O.X - O.R; Bk.MaxX = O.X + O.R; Bk.MinZ = O.Z - O.R; Bk.MaxZ = O.Z + O.R; }
    else { Bk.MinX = O.MinX; Bk.MaxX = O.MaxX; Bk.MinZ = O.MinZ; Bk.MaxZ = O.MaxZ; }
-   if (FMath::Abs(Bk.MinX) > 1e5 || FMath::Abs(Bk.MinZ) > 1e5) continue; // retired, parked far off
+   if (!IsUsableBlocker(Bk)) continue; // retired, parked far off
    // the same box as a walk collider (Freeform copies them over): once is enough
    bool bSame = false;
    for (const FBlocker& A : All) if (A.Kind == TEXT("walk") && FMath::Abs(A.MinX - Bk.MinX) < .01 && FMath::Abs(A.MaxX - Bk.MaxX) < .01 && FMath::Abs(A.MinZ - Bk.MinZ) < .01 && FMath::Abs(A.MaxZ - Bk.MaxZ) < .01) { bSame = true; break; }
    if (!bSame) { All.Add(Bk); ++NDrive; }
   }
  if (const TArray<FS47Box2>* Land = M->World->LandOut(Area))
-  for (int32 I = 0; I < Land->Num(); ++I) { const FS47Box2& Bx = (*Land)[I]; All.Add({ TEXT("land"), FString::Printf(TEXT("%s#%d"), *Area, I), Bx.MinX, Bx.MaxX, Bx.MinZ, Bx.MaxZ, false }); ++NLand; }
+  for (int32 I = 0; I < Land->Num(); ++I)
+  {
+   const FS47Box2& Bx = (*Land)[I];
+   const FBlocker Bk{ TEXT("land"), FString::Printf(TEXT("%s#%d"), *Area, I), Bx.MinX, Bx.MaxX, Bx.MinZ, Bx.MaxZ, false };
+   if (!IsUsableBlocker(Bk)) continue;
+   All.Add(Bk);
+   ++NLand;
+  }
  // ---- each against what is drawn ----
  int32 Away = 0, Seen = 0;
  TArray<FString> KnownLines, ByBoxLines;
@@ -390,7 +460,7 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
     continue;
    }
    FBlocker Found = Bk;
-   Found.Id += FString::Printf(TEXT(" (%d%% of its edge bare, at x %.2f..%.2f z %.2f..%.2f; %s)"), Bare * 100 / Open, BareBox.Min.X, BareBox.Max.X, BareBox.Min.Y, BareBox.Max.Y, *NearestDrawn(Drawn, Bk));
+   Found.Id += FString::Printf(TEXT(" (%d%% of its edge bare, at x %.2f..%.2f z %.2f..%.2f; %s)"), Bare * 100 / Open, BareBox.Min.X, BareBox.Max.X, BareBox.Min.Y, BareBox.Max.Y, *NearestDrawn(Drawn, Faces, FaceNames, Bk));
    Out.Add(Found);
   }
  }
@@ -404,5 +474,43 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
  Lines.Append(ByBoxLines);
  S47SaroClip::Forget();
  return Out;
+}
+
+bool SelfTest(TArray<FString>& Lines)
+{
+ bool bOk = true;
+ const auto Check = [&](bool bPass, const TCHAR* Msg)
+ {
+  Lines.Add(FString::Printf(TEXT("  %s: S47Blockers: %s"), bPass ? TEXT("PASS") : TEXT("FAIL"), Msg));
+  bOk &= bPass;
+ };
+ // 1. Triangle-vs-square separating-axis hit check (Meets).
+ const FVector2D Tri[3] = { { 0.0, 0.0 }, { 2.0, 0.0 }, { 1.0, 2.0 } };
+ Check(Meets(Tri, FBox2D(FVector2D(0.5, 0.5), FVector2D(1.5, 1.5))), TEXT("Meets hits square inside standing wall triangle"));
+ Check(!Meets(Tri, FBox2D(FVector2D(1.6, 1.3), FVector2D(2.5, 2.2))), TEXT("Meets clears diagonal face edge without false box hit"));
+ // 2. Usable blocker guard rejects retired off-world (1e9 ParkAt) and inverted/non-finite rects while allowing thin fence lines.
+ Check(IsUsableBlocker({ TEXT("land"), TEXT("fence"), 10.0, 10.0, 120.0, 160.0, false }), TEXT("IsUsableBlocker keeps zero-thickness land fence line"));
+ Check(!IsUsableBlocker({ TEXT("walk"), TEXT("parked"), 1e9 - 1.0, 1e9 + 1.0, 1e9 - 1.0, 1e9 + 1.0, false }), TEXT("IsUsableBlocker skips retired 1e9 walk collider"));
+ Check(!IsUsableBlocker({ TEXT("drive"), TEXT("bad"), 5.0, 2.0, 0.0, 1.0, false }), TEXT("IsUsableBlocker skips inverted collider bounds"));
+ // 3. Inside hides interior shared edges between same-kind blockers, never between different kinds.
+ const TArray<FBlocker> Stack = {
+  { TEXT("walk"), TEXT("a"), 0.0, 2.0, 0.0, 2.0, false },
+  { TEXT("walk"), TEXT("b"), 2.0, 4.0, 0.0, 2.0, false },
+  { TEXT("drive"), TEXT("c"), 0.0, 4.0, 0.0, 2.0, false }
+ };
+ Check(Inside(Stack, Stack[0], FVector2D(2.0, 1.0)), TEXT("Inside skips shared interior edge of same-kind blockers"));
+ Check(!Inside(Stack, Stack[0], FVector2D(0.0, 1.0)), TEXT("Inside keeps exposed outer walk edge even inside a drive box"));
+ // 4. KnownOf matches SARO records-room boxes; NearestDrawn reports standing Faces when no small Drawn prop is near.
+ const FBlocker RecCabinet{ TEXT("walk"), TEXT("saro#walk0"), -5.27, -3.65, 9.84, 10.50, false };
+ Check(KnownOf(TEXT("saro"), RecCabinet) != nullptr && KnownOf(TEXT("road"), RecCabinet) == nullptr,
+  TEXT("KnownOf recognizes SARO records-room furniture in saro only"));
+ const TArray<FDrawn> EmptyDrawn;
+ const TArray<FString> FaceNameList = { TEXT("MotelShellMesh") };
+ const TArray<FFace> WallFaces = { { FVector3f(10.0f, 0.0f, 0.0f), FVector3f(10.0f, 3.0f, 4.0f), FVector3f(10.0f, 0.0f, 4.0f), 0 } };
+ const FBlocker NearWall{ TEXT("walk"), TEXT("motel-wall"), 7.0, 8.5, 1.0, 3.0, false };
+ const FString NearStr = NearestDrawn(EmptyDrawn, WallFaces, FaceNameList, NearWall);
+ Check(NearStr.Contains(TEXT("MotelShellMesh")) && NearStr.Contains(TEXT("1.5 m off")),
+  *FString::Printf(TEXT("NearestDrawn measures standing big-mesh Faces when small Drawn list is empty (%s)"), *NearStr));
+ return bOk;
 }
 }

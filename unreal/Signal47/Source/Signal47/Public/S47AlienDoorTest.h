@@ -27,10 +27,12 @@ public:
 private:
  enum class EStage : uint8 { Wait, Setup, Spawn, ToStart, PassAB, PassBA, ShutOnIt, OpenReplan, ShutAheadGo, ShutAhead, Done };
  US47Main* M=nullptr;
- bool bEnabled=false,bDone=false,bOk=true;
+ bool bEnabled=false,bDone=false,bOk=true,bDoorOk=true,bMultiDoor=false,bHaveDoorsBefore=false;
  EStage Stage=EStage::Wait;
  FString Root,DoorId=TEXT("exit");
- double Started=0,At=0,Clock=0;
+ TArray<FString> DoorQueue;
+ int32 DoorIndex=0;
+ double Started=0,DoorStarted=0,At=0,Clock=0;
  int32 Id=0;
  TMap<FString,bool> DoorsBefore;
  // the doorway (Three metres): its centre, the way through (Axis, unit) and across it, half its depth and width
@@ -42,7 +44,7 @@ private:
  bool bHaveLast=false,bInDoorway=false,bShot1=false,bShot2=false,bActed=false;
  double CaughtFor=0,ActedAt=0,S0=0,FirstRouteAfter=-1,MinGap=1e9;
  int32 Teleports=0,Crossings=0,LateCrossings=0,LastSide=0,UnsticksAt=0,ReplansAt=0,PlansAt=0;
- TArray<TSharedPtr<FJsonValue>> Evidence;
+ TArray<TSharedPtr<FJsonValue>> Evidence,DoorEvidence,DoorResults;
  // D220 test run: where the player may stand by the door (both sides), the one tried now; the frame before's Dt (the body's last move
  // was made in the group's update of the frame before, with that frame's Dt)
  TArray<FVector2D> PlayerSpots;
@@ -56,10 +58,12 @@ private:
  void Line(bool bGood,const FString& Case,const FString& Text);
  void Shot(const TCHAR* Name);
  void FloorScan(const TCHAR* When); // DOOR-FLOOR-20261127: where Support finds no floor over the doorway's way through, in the log
+ void CompleteDoor(const FString& Why);
  void Finish(const FString& Why);
  void LookAt(const FVector& T);
  double AlongOf(const FVector& P) const;
  double AcrossOf(const FVector& P) const;
+ double GapToDoorway(const FVector& P) const;
  bool InDoorway(const FVector& P,double Grow=0) const;
  int32 SideOf(const FVector& P,int32 Was) const;
  void BeginCase(const FVector& To);

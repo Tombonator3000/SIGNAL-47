@@ -2,6 +2,7 @@
 #include "S47Station01Fix.h"
 
 #include "S47Freeform.h"
+#include "S47FreeformTerrain.h"
 #include "S47Main.h"
 #include "S47MesaRock.h"
 #include "S47Web.h"
@@ -39,7 +40,9 @@ namespace
 		// when SARO's own instance is not there (the relief holds the yard and it was collected): one of our own, toned the same way
 		TStrongObjectPtr<UMaterialInstanceDynamic> Own;
 		FLinearColor OwnNight = FLinearColor::White;
+		float OwnStoryGravel = .45f, OwnStoryCrust = .35f;
 		float OwnDay = -1.f, OwnWet = 0.f;
+		bool bOwnLastReal = false;
 	};
 	FState S;
 
@@ -102,19 +105,24 @@ namespace
 			if (!Base) return nullptr;
 			S.Own.Reset(UMaterialInstanceDynamic::Create(Base, GetTransientPackage()));
 			S.Own->GetVectorParameterValue(TEXT("GroundTint"), S.OwnNight);
+			S.Own->GetScalarParameterValue(TEXT("GravelAmount"), S.OwnStoryGravel);
+			S.Own->GetScalarParameterValue(TEXT("CrustAmount"), S.OwnStoryCrust);
 			S.Own->SetForceMipLevelsToBeResident(true, true, -1.f, 0, true);
 			S.OwnDay = -1.f;
 		}
 		// the same tone S47MesaRock ApplyGround gives SARO's yard in Freeform
 		// (and the showers' wet, as S47MesaRock gives the shared one while the fix is on)
+		const bool bReal = S47FreeformTerrain::UsesSharedLandscape(M);
 		const float Day = DayAt(M);
-		const float Wet = M && M->IsFreeform() ? float(FS47WeatherLive::GroundWet(S47Weather::Live())) : 0.f;
-		if (FMath::Abs(Day - S.OwnDay) > .002f || FMath::Abs(Wet - S.OwnWet) > .004f || (Wet == 0.f && S.OwnWet > 0.f))
+		const float Wet = bReal ? float(FS47WeatherLive::GroundWet(S47Weather::Live())) : 0.f;
+		if (bReal != S.bOwnLastReal || FMath::Abs(Day - S.OwnDay) > .002f || FMath::Abs(Wet - S.OwnWet) > .004f || (Wet == 0.f && S.OwnWet > 0.f))
 		{
-			S.OwnDay = Day; S.OwnWet = Wet;
+			S.bOwnLastReal = bReal; S.OwnDay = Day; S.OwnWet = Wet;
 			const float D = 1.f - .42f * FMath::Pow(FMath::Clamp(Wet, 0.f, 1.f), 1.3f);
-			S.Own->SetVectorParameterValue(TEXT("GroundTint"), FMath::Lerp(S.OwnNight, FLinearColor(.164f, .211f, .240f), Day) * FLinearColor(D, D, D, 1.f));
-			S.Own->SetScalarParameterValue(TEXT("GravelAmount"), .85f);
+			const FLinearColor Tint = bReal ? FMath::Lerp(S.OwnNight, FLinearColor(.164f, .211f, .240f), Day) : S.OwnNight;
+			S.Own->SetVectorParameterValue(TEXT("GroundTint"), Tint * FLinearColor(D, D, D, 1.f));
+			S.Own->SetScalarParameterValue(TEXT("GravelAmount"), bReal ? .85f : S.OwnStoryGravel);
+			S.Own->SetScalarParameterValue(TEXT("CrustAmount"), bReal ? .75f : S.OwnStoryCrust);
 		}
 		return S.Own.Get();
 	}
@@ -174,11 +182,12 @@ void S47Station01Fix::Step(AS47Web* Web, double Dt)
 	// nothing to do while it has never been on
 	if (On == 0 && S.LastOn <= 0) return;
 	if ((S.Wait -= Dt) > 0 && On == S.LastOn) return;
-	S.Wait = .5;
 	// a new world: nothing of ours is in it; the same one not yet whole (an area not loaded): look again while nothing is changed
 	if (S.Web.Get() != Web) { S.Grounds.Reset(); S.Scatter.Reset(); S.Native.Reset(); S.LastOn = -1; Find(Web); }
 	else if (!S.bFound) Find(Web);
 	Apply(US47Main::Get(Web), On != 0);
+	const bool bPendingGround = On != 0 && S.Grounds.ContainsByPredicate([](const FGround& G) { return G.C.IsValid() && !G.bOurs; });
+	S.Wait = bPendingGround ? 0. : .5;
 	if (On != S.LastOn) UE_LOG(LogS47Station01Fix, Display, TEXT("S47: %s"), *Describe());
 	S.LastOn = On;
 }

@@ -26,6 +26,7 @@
 #include "Components/RectLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/MaterialBillboardComponent.h"
 #include "Components/DecalComponent.h"
 #include "Engine/World.h"
 #include "CollisionQueryParams.h"
@@ -119,7 +120,8 @@ namespace
 
  struct FDoorRt { int32 Plan = -1; bool bOpen = true; double K = 1; int32 Node = -1; TArray<TWeakObjectPtr<UStaticMeshComponent>> Leaves; };
  // (Base: the intensity ApplyLights gave it, before flicker; Phase: the light's own offset into its curve)
- struct FLightRt { int32 Plan = -1; TWeakObjectPtr<ULocalLightComponent> Light; double Base = 0, Phase = 0, K = 0; bool bShadow = false; };
+ struct FLightRt { int32 Plan = -1; TWeakObjectPtr<ULocalLightComponent> Light; double Base = 0, Phase = 0, K = 0; bool bShadow = false;
+  bool bExtHalo = false; TWeakObjectPtr<UMaterialBillboardComponent> Halo; TWeakObjectPtr<UMaterialInstanceDynamic> HaloMid; };
  // (look lift, NIAGARA.md 5.1: the moths at a lit door lamp, the station's swarm (S47Moths); Light: index into FBuilt::Lights)
  struct FFxRt { int32 Light = -1; TWeakObjectPtr<UNiagaraComponent> C; bool bOn = false; };
  // (look2, NIAGARA.md 3: the projector's beam, haze, steam and motes from the contract's fx; At/To world UE cm, Ext half box cm)
@@ -1381,7 +1383,8 @@ namespace
     const FVector Aim = L.bAim ? P.World(L.Aim.X, L.Aim.Y, L.Aim.Z) : P.World(L.At.X, L.At.Y, L.At.Z - 1);
     C->SetWorldRotation((S47Three::ToUE(Aim) - C->GetComponentLocation()).Rotation());
    }
-   B.Lights.Add({ I, C, 0, double(GetTypeHash(L.Id) % 1000) * .0137, 0, C->CastShadows != 0 });
+   const bool bExtHalo = L.Room.StartsWith(TEXT("outside")) && L.Type == TEXT("point") && L.On == TEXT("night") && !L.bPractical;
+   B.Lights.Add({ I, C, 0, double(GetTypeHash(L.Id) % 1000) * .0137, 0, C->CastShadows != 0, bExtHalo });
   }
   // ---- the contract's effects (look lift): tonight the moths at the door lamps; every other kind is read and left for later
   if (CVarTownRemodelFx.GetValueOnGameThread() != 0)
@@ -1562,7 +1565,53 @@ namespace
   // (look lift: a house's business-hours lights burn while it is open, whoever is in; the town's power still holds them. Before, the
   // substation's whole interior went dark at noon whenever the deputy was out on the road.)
   if (bInside) K *= On == TEXT("open") && LightMode() == 1 ? S47CalicheAccess::TownLampLevel() : S47CalicheAccess::LampLevel(P.D->Access);
+  else if (On != TEXT("always")) K *= FMath::Clamp(S47CalicheAccess::TownLampLevel(), 0., 1.5);
   return K;
+ }
+ // Soft optical halo on lit exterior porch/wall/door/dock point lamp heads at night (dark in daytime, power loss, blackout or lamp wave).
+ void SyncExtHalo(FLightRt& Rt, const FLight& Pl, double LevelK, double DarkK)
+ {
+  if (!Rt.bExtHalo) return;
+  ULocalLightComponent* LightComp = Rt.Light.Get();
+  if (!LightComp) return;
+  const float GlowLevel = DarkK > 0.01 ? float(FMath::Clamp(LevelK, 0., 1.5)) : 0.f;
+  const bool bShow = GlowLevel > 0.002f;
+  if (bShow && !Rt.Halo.IsValid())
+  {
+   static TWeakObjectPtr<UMaterialInterface> GlowBase;
+   static bool bGlowTried = false;
+   if (!GlowBase.IsValid() && !bGlowTried)
+   {
+    bGlowTried = true;
+    GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_WebGlow.M_WebGlow"));
+   }
+   if (UMaterialInterface* BaseMat = GlowBase.Get())
+   {
+    UMaterialBillboardComponent* Hb = NewObject<UMaterialBillboardComponent>(LightComp->GetOwner());
+    Hb->SetupAttachment(LightComp);
+    Hb->SetMobility(EComponentMobility::Movable);
+    Hb->SetRelativeLocation(FVector(0.f, 0.f, 5.f)); // 5 cm above light component = 3 cm below L.At (on the bulb/lens face)
+    UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(BaseMat, LightComp->GetOwner());
+    Mid->SetVectorParameterValue(TEXT("Color"), FLinearColor::Black);
+    Mid->SetScalarParameterValue(TEXT("Brightness"), 1.f);
+    Hb->AddElement(Mid, nullptr, false, 16.f, 16.f, nullptr);
+    Hb->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Hb->SetCastShadow(false);
+    Hb->bVisibleInRayTracing = false;
+    Hb->bVisibleInReflectionCaptures = false;
+    Hb->bVisibleInRealTimeSkyCaptures = false;
+    Hb->SetVisibility(false);
+    Hb->RegisterComponent();
+    Rt.Halo = Hb;
+    Rt.HaloMid = Mid;
+   }
+  }
+  if (UMaterialInstanceDynamic* Mid = Rt.HaloMid.Get(); Mid && bShow)
+  {
+   const FLinearColor Want(Pl.Color.R * (0.20f * GlowLevel), Pl.Color.G * (0.20f * GlowLevel), Pl.Color.B * (0.20f * GlowLevel), 1.f);
+   if (!Mid->K2_GetVectorParameterValue(TEXT("Color")).Equals(Want, 0.0005f)) Mid->SetVectorParameterValue(TEXT("Color"), Want);
+  }
+  if (UMaterialBillboardComponent* Hb = Rt.Halo.Get(); Hb && Hb->GetVisibleFlag() != bShow) Hb->SetVisibility(bShow);
  }
  // look4: a practical's level: onair while Earl is on the air, closed while the house is shut and it is dark, night in the dark,
  // always; the town's power holds it (a blackout, a flicker), not whether anyone is in (a lamp left burning).
@@ -1628,6 +1677,7 @@ namespace
    const double Share = bShaped ? Room * CVarTownRemodelLight.GetValueOnGameThread() / .1 : Pl.Type == TEXT("rect") || Pl.Type == TEXT("tube") ? CVarTownRemodelLightRect.GetValueOnGameThread() : CVarTownRemodelLight.GetValueOnGameThread();
    L.Base = Pl.Lumens * K * Share; L.K = K;
    if (ULocalLightComponent* C = L.Light.Get()) { C->SetIntensity(float(L.Base)); C->SetVisibility(K > .001); }
+   SyncExtHalo(L, Pl, K, Dark);
    // (look6: -S47TownRemodelLightLog writes every lit light at each change, to find what burns when)
    if (K > .001 && FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelLightLog")))
     UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s light %s (%s, %s%s) K %.3f base %.1f hour %.2f dark %.3f"), *B.Plan.Id, *Pl.Id, *Pl.Room, *Pl.On, Pl.bPractical ? TEXT(", practical") : TEXT(""), K, L.Base, Hour, Dark);
@@ -1788,13 +1838,15 @@ namespace
    const bool bHooks = !B.Ov.IsEmpty() || FlickerClock < B.BlackoutUntil || B.bWaveDark;
    const bool bAll = bHooks || B.bOvWas; // (one pass more when they end: every light back to its own)
    B.bOvWas = bHooks;
-   for (const FLightRt& L : B.Lights)
+   const double Dark = M->Web ? M->Web->ExteriorDaylightMask(M->Web->FloodSet(TEXT("town")), 1) : 1.;
+   for (FLightRt& L : B.Lights)
    {
     const FLight& Pl = B.Plan.Lights[L.Plan];
     const bool bCurve = bCurves && !Pl.Flicker.IsEmpty() && Pl.Flicker != TEXT("hum") && L.Base > 0;
     if (!bCurve && !bAll) continue;
     const double K = (bCurve ? FlickerAt(Pl.Flicker, FlickerClock + L.Phase) : 1.) * GroupMul(B, Pl.On, Pl.Room, FlickerClock, L.Phase);
     if (ULocalLightComponent* C = L.Light.Get()) C->SetIntensity(float(L.Base * K));
+    SyncExtHalo(L, Pl, L.K * K, Dark);
     if (bCurve && !Pl.GlowSlot.IsEmpty()) for (const FGlowRt& G : B.Glows) if (G.Slot == Pl.GlowSlot && !G.bNeon) if (UMaterialInstanceDynamic* Mid = G.Mid.Get()) Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Now * float(K));
    }
    if (bAll)
@@ -2466,7 +2518,7 @@ void Update(US47Main* M)
  // The lights: when the hour, the dark or the town's power has moved.
  const float Dark = M->Web->ExteriorDaylightMask(M->Web->FloodSet(TEXT("town")), 1);
  const double Hour = M->Story ? FMath::Fmod(M->Story->Clock() / 3600., 24.) : 12;
- double Lamp = 0; for (const auto& Pair : Built) if (Pair.Value.bOn) Lamp += S47CalicheAccess::LampLevel(Pair.Value.Plan.D->Access);
+ double Lamp = S47CalicheAccess::TownLampLevel(); for (const auto& Pair : Built) if (Pair.Value.bOn) Lamp += S47CalicheAccess::LampLevel(Pair.Value.Plan.D->Access);
  const bool bAir = OnAirNow();
  Flicker(M);
  DriveFx(M);
