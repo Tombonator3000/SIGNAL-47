@@ -120,7 +120,11 @@ def validate_snapshot_schema(data, source_path):
     hism_count = 0
     hism_instances = 0
     transient_meshes = 0
+    transient_with_fallback = 0
+    transient_without_fallback = 0
+    baked_from_transient = 0
     blocking_vis = 0
+    warnings = []
     unique_mesh_assets = set()
     unique_mat_assets = set()
     hism_mat_assets = set()
@@ -141,8 +145,24 @@ def validate_snapshot_schema(data, source_path):
 
         is_trans = bool(m.get('bTransientMesh', False))
         mesh_path = m.get('StaticMesh', '')
+        fallback_path = m.get('FallbackStaticMesh', '')
+        if m.get('bBakedFromTransient', False):
+            baked_from_transient += 1
         if is_trans:
             transient_meshes += 1
+            if fallback_path:
+                transient_with_fallback += 1
+                unique_mesh_assets.add(fallback_path)
+                warnings.append(
+                    f"{source_path}: StaticMeshes[{idx}] ({m.get('ComponentName', '')}) has bTransientMesh=true; "
+                    f"will fall back to {fallback_path}"
+                )
+            else:
+                transient_without_fallback += 1
+                warnings.append(
+                    f"{source_path}: StaticMeshes[{idx}] ({m.get('ComponentName', '')}, {mesh_path}) has bTransientMesh=true "
+                    f"and no FallbackStaticMesh"
+                )
         elif mesh_path:
             unique_mesh_assets.add(mesh_path)
 
@@ -212,7 +232,11 @@ def validate_snapshot_schema(data, source_path):
         'static_meshes': len(meshes),
         'hism_components': hism_count,
         'hism_instances': hism_instances,
-        'transient_meshes_skipped': transient_meshes,
+        'baked_from_transient': baked_from_transient,
+        'transient_meshes': transient_meshes,
+        'transient_with_fallback': transient_with_fallback,
+        'transient_without_fallback': transient_without_fallback,
+        'warnings': warnings,
         'visibility_blockers': blocking_vis,
         'lights': len(lights),
         'decals': len(decals),
@@ -256,6 +280,7 @@ def _ue_light_units(units_str):
         'Candelas': unreal.LightUnits.CANDELAS,
         'Lumens': unreal.LightUnits.LUMENS,
         'EV': unreal.LightUnits.EV,
+        'Nits': unreal.LightUnits.NITS,
     }
     return mapping.get(units_str, unreal.LightUnits.UNITLESS)
 
@@ -406,14 +431,22 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
             else:
                 loaded_mats[mt] = obj
 
+    for w in stats.get('warnings', []):
+        unreal.log_warning(f'S47 bake: {w}')
+
     # Also check HISM materials from mesh default slots when no MaterialOverrides exist
     extra_hism_mats = set(stats['_hism_material_paths'])
     for m in data.get('StaticMeshes', []):
-        if not m.get('IsHISM', False) or m.get('bTransientMesh', False):
+        if not m.get('IsHISM', False):
             continue
-        mesh_obj = loaded_meshes.get(m.get('StaticMesh', ''))
-        if mesh_obj is not None:
-            for slot_idx in range(mesh_obj.get_num_sections(0) if hasattr(mesh_obj, 'get_num_sections') else 0):
+        mp = m.get('FallbackStaticMesh', '') if m.get('bTransientMesh', False) else m.get('StaticMesh', '')
+        mesh_obj = loaded_meshes.get(mp)
+        if mesh_obj is not None and hasattr(mesh_obj, 'get_editor_property'):
+            try:
+                static_mats = mesh_obj.get_editor_property('static_materials') or []
+            except Exception:
+                static_mats = []
+            for slot_idx in range(len(static_mats)):
                 mat_i = mesh_obj.get_material(slot_idx)
                 if mat_i is not None:
                     extra_hism_mats.add(mat_i.get_path_name())
@@ -421,8 +454,9 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
     hism_mat_report = _check_or_fix_hism_materials(eal, sorted(extra_hism_mats), dry_run=dry_run)
 
     if dry_run:
+        has_issues = bool(missing_assets) or stats.get('transient_without_fallback', 0) > 0
         return {
-            'status': 'PASS' if not missing_assets else 'WARN',
+            'status': 'PASS' if not has_issues else 'WARN',
             'mode': 'ue_dry_run',
             'sublevel': sublevel,
             'map_package': f'/Game/Signal47/Maps/{sublevel}',
@@ -432,6 +466,7 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
 
     les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    sds = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
     map_pkg = f'/Game/Signal47/Maps/{sublevel}'
 
     if eal.does_asset_exist(map_pkg):
@@ -454,18 +489,47 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
             used_labels.add(actor.get_actor_label())
 
     area_name = data.get('Area', sublevel)
-    spawned = {'meshes': 0, 'hisms': 0, 'instances': 0, 'lights': 0, 'decals': 0, 'anchors': 0, 'skipped_transient': 0, 'skipped_missing': 0}
+    spawned = {
+        'meshes': 0,
+        'hisms': 0,
+        'instances': 0,
+        'lights': 0,
+        'decals': 0,
+        'anchors': 0,
+        'fallback_transient': 0,
+        'skipped_transient': 0,
+        'skipped_missing': 0,
+    }
 
     # 1. Static meshes & HISMs
     for m in data.get('StaticMeshes', []):
         if m.get('bTransientMesh', False):
-            spawned['skipped_transient'] += 1
-            continue
-        mesh_path = m.get('StaticMesh', '')
-        mesh_obj = loaded_meshes.get(mesh_path)
-        if mesh_obj is None:
-            spawned['skipped_missing'] += 1
-            continue
+            fallback_path = m.get('FallbackStaticMesh', '')
+            fallback_obj = loaded_meshes.get(fallback_path) if fallback_path else None
+            if fallback_obj is not None:
+                unreal.log_warning(
+                    f"S47 bake: transient mesh {m.get('ComponentName', '')} ({m.get('StaticMesh', '')}) "
+                    f"falling back to {fallback_path}"
+                )
+                mesh_path = fallback_path
+                mesh_obj = fallback_obj
+                spawned['fallback_transient'] += 1
+            else:
+                unreal.log_warning(
+                    f"S47 bake: skipping unresolved transient mesh {m.get('ComponentName', '')} "
+                    f"({m.get('StaticMesh', '')}) from {m.get('SourceOwner', '')} (no FallbackStaticMesh)"
+                )
+                spawned['skipped_transient'] += 1
+                continue
+        else:
+            mesh_path = m.get('StaticMesh', '')
+            mesh_obj = loaded_meshes.get(mesh_path)
+            if mesh_obj is None:
+                unreal.log_warning(
+                    f"S47 bake: skipping missing mesh {mesh_path} for {m.get('ComponentName', '')}"
+                )
+                spawned['skipped_missing'] += 1
+                continue
 
         loc = _ue_vec(m['Location'])
         rot = _ue_rot(m['Rotation'])
@@ -476,11 +540,20 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
         dyn_tag = m.get('DynamicRoleTag', '')
 
         if m.get('IsHISM', False):
-            actor = eas.spawn_actor_from_class(unreal.Actor, loc, rot)
+            actor = eas.spawn_actor_from_class(unreal.TargetPoint, loc, rot)
             assert actor is not None, f'Failed to spawn HISM actor {label}'
-            hism = actor.add_component_by_class(
-                unreal.HierarchicalInstancedStaticMeshComponent, False, unreal.Transform(), False
+            handles = sds.k2_gather_subobject_data_for_instance(actor)
+            assert handles and len(handles) > 0, f'No subobject handles for HISM actor {label}'
+            params = unreal.AddNewSubobjectParams(
+                parent_handle=handles[0],
+                new_class=unreal.HierarchicalInstancedStaticMeshComponent,
+                blueprint_context=None,
             )
+            _new_handle, fail_reason = sds.add_new_subobject(params)
+            assert str(fail_reason) == '', f'add_new_subobject failed for {label}: {fail_reason}'
+            hisms = actor.get_components_by_class(unreal.HierarchicalInstancedStaticMeshComponent)
+            assert hisms and len(hisms) > 0, f'HISM component missing after add_new_subobject for {label}'
+            hism = hisms[-1]
             hism.set_mobility(_ue_mobility(m, is_light=False))
             hism.set_static_mesh(mesh_obj)
             for ms in m.get('MaterialOverrides', []):
@@ -493,14 +566,17 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
             if cull_max > 0:
                 hism.set_cull_distances(cull_min, cull_max)
             _apply_walker_collision(hism, m)
-            for inst in m.get('Instances', []):
-                inst_tf = unreal.Transform(
+            transforms = [
+                unreal.Transform(
                     location=_ue_vec(inst['Location']),
                     rotation=_ue_rot(inst['Rotation']),
                     scale=_ue_vec(inst['Scale3D']),
                 )
-                hism.add_instance(inst_tf, True)
-                spawned['instances'] += 1
+                for inst in m.get('Instances', [])
+            ]
+            if transforms:
+                hism.add_instances(transforms, False, True)
+                spawned['instances'] += len(transforms)
             if dyn_tag:
                 _add_actor_tags(actor, [dyn_tag])
             actor.set_actor_label(label)
@@ -657,8 +733,11 @@ def _process_one(json_path, sublevel_override, dry_run):
     if not dry_run:
         raise RuntimeError('unreal module unavailable outside UE Editor; pass --dry-run for standalone validation')
 
+    for w in stats.get('warnings', []):
+        print(f'WARNING: {w}', file=sys.stderr)
+
     return {
-        'status': 'PASS',
+        'status': 'PASS' if stats.get('transient_without_fallback', 0) == 0 else 'WARN',
         'mode': 'python_dry_run',
         'sublevel': sublevel,
         'map_package': f'/Game/Signal47/Maps/{sublevel}',

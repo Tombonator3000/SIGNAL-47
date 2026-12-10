@@ -75,9 +75,21 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
+#include "Misc/SecureHash.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#include "StaticMeshResources.h"
+#include "UObject/Package.h"
+#if WITH_EDITOR
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "MeshDescription.h"
+#include "StaticMeshAttributes.h"
+#include "StaticMeshCompiler.h"
+#include "UObject/SavePackage.h"
+#endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47WorldSnapshot, Log, All);
 
@@ -449,6 +461,7 @@ namespace
 		FVector Scale3D = FVector::OneVector;
 		FString StaticMesh;
 		bool bTransientMesh = false;
+		bool bBakedFromTransient = false;
 		FString FallbackStaticMesh;
 		TArray<FMatSlotRec> MaterialOverrides;
 		bool bCastShadow = false;
@@ -538,6 +551,436 @@ namespace
 		TArray<FDecalRec> Decals;
 		TArray<FAnchorRec> Anchors;
 	};
+
+	struct FBakedTransientMeshInfo
+	{
+		FString Sublevel;
+		FString AssetPath;
+		FString SourceMeshName;
+		FString Hash8;
+		int32 Vertices = 0;
+		int32 Triangles = 0;
+		int32 Slots = 0;
+	};
+
+	struct FFailedTransientMeshInfo
+	{
+		FString Sublevel;
+		FString SourceMeshName;
+		FString ComponentName;
+		FString Reason;
+	};
+
+	struct FBakeTransientContext
+	{
+		TMap<TPair<const UStaticMesh*, int32>, FString> PtrCache;
+		TSet<FString> BakedPackagePaths;
+		TArray<FBakedTransientMeshInfo> BakedInfos;
+		TArray<FFailedTransientMeshInfo> FailedInfos;
+		TSet<TPair<const UStaticMesh*, int32>> FailedPtrs;
+	};
+
+	bool IsTransientStaticMesh(const UStaticMesh* SM)
+	{
+		if (!SM) return false;
+		if (SM->HasAnyFlags(RF_Transient)) return true;
+		const UPackage* Outermost = SM->GetOutermost();
+		if (!Outermost || Outermost == GetTransientPackage()) return true;
+		const FString OutermostName = Outermost->GetName();
+		if (OutermostName.StartsWith(TEXT("/Engine/Transient"))) return true;
+		return !OutermostName.StartsWith(TEXT("/Game/")) && !OutermostName.StartsWith(TEXT("/Engine/"));
+	}
+
+	bool BakeTransientStaticMesh(
+		UStaticMesh* SM,
+		ESublevelId SubId,
+		const FString& CompName,
+		FBakeTransientContext& Ctx,
+		FString& OutAssetPath,
+		FString& OutFailReason)
+	{
+		if (!SM)
+		{
+			OutFailReason = TEXT("NullStaticMesh");
+			return false;
+		}
+		const TPair<const UStaticMesh*, int32> PtrKey(SM, int32(SubId));
+		if (const FString* Cached = Ctx.PtrCache.Find(PtrKey))
+		{
+			OutAssetPath = *Cached;
+			return true;
+		}
+		if (Ctx.FailedPtrs.Contains(PtrKey))
+		{
+			OutFailReason = TEXT("PreviouslyFailed");
+			return false;
+		}
+
+		const FString SublevelStem = SublevelFileStem(SubId);
+		const FString SourceName = SM->GetName();
+
+		auto RecordFailure = [&](const FString& Reason) -> bool
+		{
+			OutFailReason = Reason;
+			Ctx.FailedPtrs.Add(PtrKey);
+			Ctx.FailedInfos.Add({ SublevelStem, SourceName, CompName, Reason });
+			UE_LOG(LogS47WorldSnapshot, Warning,
+				TEXT("S47_WORLD_SNAPSHOT_TRANSIENT_BAKE_FAIL sublevel=%s comp=%s mesh=%s reason=%s"),
+				*SublevelStem, *CompName, *SourceName, *Reason);
+			return false;
+		};
+
+#if WITH_EDITOR
+		const FStaticMeshRenderData* Data = SM->GetRenderData();
+		if (!Data || Data->LODResources.Num() == 0)
+		{
+			return RecordFailure(TEXT("MissingRenderData"));
+		}
+		const FStaticMeshLODResources& L = Data->LODResources[0];
+		const FStaticMeshVertexBuffers& V = L.VertexBuffers;
+		const uint32 NumVerts = V.PositionVertexBuffer.GetNumVertices();
+		if (!V.PositionVertexBuffer.GetVertexData() || NumVerts == 0 || L.IndexBuffer.GetIndexDataSize() == 0)
+		{
+			return RecordFailure(TEXT("RenderDataNotCPUReadable"));
+		}
+
+		TArray<uint32> Indices;
+		L.IndexBuffer.GetCopy(Indices);
+		if (Indices.Num() < 3)
+		{
+			return RecordFailure(TEXT("EmptyIndexBuffer"));
+		}
+
+		const bool bHasTangents = (V.StaticMeshVertexBuffer.GetTangentData() != nullptr && V.StaticMeshVertexBuffer.GetNumVertices() == NumVerts);
+		const uint32 RawUVChannels = V.StaticMeshVertexBuffer.GetNumTexCoords();
+		const bool bHasUVData = (V.StaticMeshVertexBuffer.GetTexCoordData() != nullptr && V.StaticMeshVertexBuffer.GetNumVertices() == NumVerts && RawUVChannels > 0);
+		const uint32 NumUVs = bHasUVData ? FMath::Clamp<uint32>(RawUVChannels, 1u, MAX_STATIC_TEXCOORDS) : 1u;
+		const bool bHasColors = (V.ColorVertexBuffer.GetVertexData() != nullptr && V.ColorVertexBuffer.GetNumVertices() == NumVerts);
+
+		int32 MaxMatIdx = 0;
+		for (const FStaticMeshSection& S : L.Sections)
+		{
+			MaxMatIdx = FMath::Max(MaxMatIdx, S.MaterialIndex);
+		}
+		const TArray<FStaticMaterial>& SrcMats = SM->GetStaticMaterials();
+		const int32 NumSlots = FMath::Max(SrcMats.Num(), MaxMatIdx + 1);
+		TArray<FString> SlotMatPaths;
+		TArray<FName> SlotNames;
+		SlotMatPaths.Reserve(NumSlots);
+		SlotNames.Reserve(NumSlots);
+		TSet<FName> UsedSlotNames;
+		for (int32 SIdx = 0; SIdx < NumSlots; ++SIdx)
+		{
+			UMaterialInterface* RawMat = (SIdx < SrcMats.Num()) ? SrcMats[SIdx].MaterialInterface : nullptr;
+			const FString PersistentPath = ResolvePersistentMaterialPath(RawMat);
+			SlotMatPaths.Add(PersistentPath);
+
+			FName SName = (SIdx < SrcMats.Num() && SrcMats[SIdx].MaterialSlotName != NAME_None)
+				? SrcMats[SIdx].MaterialSlotName
+				: ((SIdx < SrcMats.Num() && SrcMats[SIdx].ImportedMaterialSlotName != NAME_None)
+					? SrcMats[SIdx].ImportedMaterialSlotName
+					: FName(*FString::Printf(TEXT("Slot_%d"), SIdx)));
+			if (UsedSlotNames.Contains(SName))
+			{
+				SName = FName(*FString::Printf(TEXT("%s_%d"), *SName.ToString(), SIdx));
+			}
+			UsedSlotNames.Add(SName);
+			SlotNames.Add(SName);
+		}
+
+		// Deterministic SHA1 over geometry + resolved material paths
+		FSHA1 Sha;
+		auto HashString = [&Sha](const FString& Str)
+		{
+			FTCHARToUTF8 Utf8(*Str);
+			const int32 Len = Utf8.Length();
+			Sha.Update(reinterpret_cast<const uint8*>(&Len), sizeof(Len));
+			if (Len > 0) Sha.Update(reinterpret_cast<const uint8*>(Utf8.Get()), Len);
+		};
+		Sha.Update(reinterpret_cast<const uint8*>(&NumVerts), sizeof(NumVerts));
+		Sha.Update(reinterpret_cast<const uint8*>(&NumUVs), sizeof(NumUVs));
+		const uint8 HasColorByte = bHasColors ? 1 : 0;
+		Sha.Update(&HasColorByte, 1);
+
+		for (uint32 I = 0; I < NumVerts; ++I)
+		{
+			const FVector3f P = V.PositionVertexBuffer.VertexPosition(I);
+			Sha.Update(reinterpret_cast<const uint8*>(&P), sizeof(P));
+			if (bHasTangents)
+			{
+				const FVector3f TX(V.StaticMeshVertexBuffer.VertexTangentX(I));
+				const FVector3f TY(V.StaticMeshVertexBuffer.VertexTangentY(I));
+				const FVector3f TZ(V.StaticMeshVertexBuffer.VertexTangentZ(I));
+				Sha.Update(reinterpret_cast<const uint8*>(&TX), sizeof(TX));
+				Sha.Update(reinterpret_cast<const uint8*>(&TY), sizeof(TY));
+				Sha.Update(reinterpret_cast<const uint8*>(&TZ), sizeof(TZ));
+			}
+			if (bHasUVData)
+			{
+				for (uint32 U = 0; U < RawUVChannels && U < NumUVs; ++U)
+				{
+					const FVector2f UV = V.StaticMeshVertexBuffer.GetVertexUV(I, U);
+					Sha.Update(reinterpret_cast<const uint8*>(&UV), sizeof(UV));
+				}
+			}
+			if (bHasColors)
+			{
+				const FColor C = V.ColorVertexBuffer.VertexColor(I);
+				Sha.Update(reinterpret_cast<const uint8*>(&C), sizeof(C));
+			}
+		}
+
+		const int32 NumSections = L.Sections.Num();
+		Sha.Update(reinterpret_cast<const uint8*>(&NumSections), sizeof(NumSections));
+		if (NumSections > 0)
+		{
+			for (const FStaticMeshSection& S : L.Sections)
+			{
+				Sha.Update(reinterpret_cast<const uint8*>(&S.MaterialIndex), sizeof(S.MaterialIndex));
+				Sha.Update(reinterpret_cast<const uint8*>(&S.NumTriangles), sizeof(S.NumTriangles));
+				for (uint32 K = 0; K < S.NumTriangles * 3; ++K)
+				{
+					const uint32 IdxPos = S.FirstIndex + K;
+					if (IdxPos < uint32(Indices.Num()))
+					{
+						const uint32 VIdx = Indices[IdxPos];
+						Sha.Update(reinterpret_cast<const uint8*>(&VIdx), sizeof(VIdx));
+					}
+				}
+			}
+		}
+		else
+		{
+			Sha.Update(reinterpret_cast<const uint8*>(Indices.GetData()), Indices.Num() * sizeof(uint32));
+		}
+
+		Sha.Update(reinterpret_cast<const uint8*>(&NumSlots), sizeof(NumSlots));
+		for (int32 SIdx = 0; SIdx < NumSlots; ++SIdx)
+		{
+			HashString(SlotMatPaths[SIdx]);
+			HashString(SlotNames[SIdx].ToString());
+		}
+
+		Sha.Final();
+		uint8 Digest[20];
+		Sha.GetHash(Digest);
+		const FString Hash8 = BytesToHex(Digest, 4).ToLower();
+
+		const FString AssetName = FString::Printf(TEXT("SM_Baked_%s_%s"), *SublevelStem, *Hash8);
+		const FString PkgPath = FString::Printf(TEXT("/Game/Signal47/Baked/%s/%s"), *SublevelStem, *AssetName);
+		const FString FullAssetPath = PkgPath + TEXT(".") + AssetName;
+
+		if (Ctx.BakedPackagePaths.Contains(PkgPath))
+		{
+			Ctx.PtrCache.Add(PtrKey, FullAssetPath);
+			OutAssetPath = FullAssetPath;
+			return true;
+		}
+
+		FMeshDescription MeshDesc;
+		FStaticMeshAttributes Attrs(MeshDesc);
+		Attrs.Register();
+		TVertexAttributesRef<FVector3f> Positions = Attrs.GetVertexPositions();
+		TVertexInstanceAttributesRef<FVector3f> Normals = Attrs.GetVertexInstanceNormals();
+		TVertexInstanceAttributesRef<FVector3f> Tangents = Attrs.GetVertexInstanceTangents();
+		TVertexInstanceAttributesRef<float> BinormalSigns = Attrs.GetVertexInstanceBinormalSigns();
+		TVertexInstanceAttributesRef<FVector4f> Colors = Attrs.GetVertexInstanceColors();
+		TVertexInstanceAttributesRef<FVector2f> UVs = Attrs.GetVertexInstanceUVs();
+		TPolygonGroupAttributesRef<FName> PolyGroupSlotNames = Attrs.GetPolygonGroupMaterialSlotNames();
+		UVs.SetNumChannels(int32(NumUVs));
+
+		TArray<FPolygonGroupID> PolyGroups;
+		PolyGroups.SetNum(NumSlots);
+		for (int32 SIdx = 0; SIdx < NumSlots; ++SIdx)
+		{
+			const FPolygonGroupID PGID(SIdx);
+			MeshDesc.CreatePolygonGroupWithID(PGID);
+			PolyGroupSlotNames[PGID] = SlotNames[SIdx];
+			PolyGroups[SIdx] = PGID;
+		}
+
+		TArray<FVertexID> VertexIDs;
+		VertexIDs.SetNum(int32(NumVerts));
+		for (uint32 I = 0; I < NumVerts; ++I)
+		{
+			const FVertexID VId = MeshDesc.CreateVertex();
+			Positions[VId] = V.PositionVertexBuffer.VertexPosition(I);
+			VertexIDs[I] = VId;
+		}
+
+		int32 AddedTriangles = 0;
+		auto EmitSectionTriangles = [&](uint32 FirstIdx, uint32 NumTris, int32 MatIdx)
+		{
+			const int32 ClampedMatIdx = FMath::Clamp(MatIdx, 0, NumSlots - 1);
+			const FPolygonGroupID PGID = PolyGroups[ClampedMatIdx];
+			for (uint32 T = 0; T < NumTris; ++T)
+			{
+				const uint32 Base = FirstIdx + T * 3;
+				if (Base + 2 >= uint32(Indices.Num())) break;
+				const uint32 I0 = Indices[Base];
+				const uint32 I1 = Indices[Base + 1];
+				const uint32 I2 = Indices[Base + 2];
+				if (I0 == I1 || I1 == I2 || I2 == I0 || FMath::Max3(I0, I1, I2) >= NumVerts) continue;
+
+				const uint32 TriIdx[3] = { I0, I1, I2 };
+				FVertexInstanceID Corners[3];
+				for (int32 C = 0; C < 3; ++C)
+				{
+					const uint32 VIdx = TriIdx[C];
+					const FVertexInstanceID InstId = MeshDesc.CreateVertexInstance(VertexIDs[VIdx]);
+
+					FVector3f TanX = bHasTangents ? FVector3f(V.StaticMeshVertexBuffer.VertexTangentX(VIdx)).GetSafeNormal() : FVector3f(1.f, 0.f, 0.f);
+					FVector3f TanY = bHasTangents ? FVector3f(V.StaticMeshVertexBuffer.VertexTangentY(VIdx)).GetSafeNormal() : FVector3f(0.f, 1.f, 0.f);
+					FVector3f TanZ = bHasTangents ? FVector3f(V.StaticMeshVertexBuffer.VertexTangentZ(VIdx)).GetSafeNormal() : FVector3f(0.f, 0.f, 1.f);
+					if (TanZ.IsNearlyZero()) TanZ = FVector3f(0.f, 0.f, 1.f);
+					if (TanX.IsNearlyZero()) TanX = FVector3f(1.f, 0.f, 0.f);
+
+					Normals[InstId] = TanZ;
+					Tangents[InstId] = TanX;
+					BinormalSigns[InstId] = (FVector3f::DotProduct(FVector3f::CrossProduct(TanZ, TanX), TanY) < 0.f) ? -1.f : 1.f;
+
+					const FColor Col = bHasColors ? V.ColorVertexBuffer.VertexColor(VIdx) : FColor::White;
+					Colors[InstId] = FVector4f(FLinearColor::FromSRGBColor(Col));
+
+					for (uint32 U = 0; U < NumUVs; ++U)
+					{
+						const FVector2f UV = (bHasUVData && U < RawUVChannels)
+							? V.StaticMeshVertexBuffer.GetVertexUV(VIdx, U)
+							: FVector2f::ZeroVector;
+						UVs.Set(InstId, int32(U), UV);
+					}
+					Corners[C] = InstId;
+				}
+				MeshDesc.CreateTriangle(PGID, Corners);
+				++AddedTriangles;
+			}
+		};
+
+		if (NumSections > 0)
+		{
+			for (const FStaticMeshSection& S : L.Sections)
+			{
+				EmitSectionTriangles(S.FirstIndex, S.NumTriangles, S.MaterialIndex);
+			}
+		}
+		else
+		{
+			EmitSectionTriangles(0, uint32(Indices.Num() / 3), 0);
+		}
+
+		if (AddedTriangles == 0)
+		{
+			return RecordFailure(TEXT("ZeroValidTriangles"));
+		}
+		MeshDesc.BuildIndexers();
+
+		UPackage* Pkg = CreatePackage(*PkgPath);
+		if (!Pkg)
+		{
+			return RecordFailure(TEXT("CreatePackageFailed"));
+		}
+		Pkg->FullyLoad();
+		if (UObject* Existing = FindObject<UObject>(Pkg, *AssetName))
+		{
+			Existing->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional);
+		}
+
+		UStaticMesh* NewMesh = NewObject<UStaticMesh>(Pkg, *AssetName, RF_Public | RF_Standalone);
+		if (!NewMesh)
+		{
+			return RecordFailure(TEXT("NewObjectFailed"));
+		}
+
+		TArray<FStaticMaterial>& DstMats = NewMesh->GetStaticMaterials();
+		DstMats.Reset();
+		for (int32 SIdx = 0; SIdx < NumSlots; ++SIdx)
+		{
+			UMaterialInterface* LoadedMat = nullptr;
+			if (!SlotMatPaths[SIdx].IsEmpty())
+			{
+				LoadedMat = LoadObject<UMaterialInterface>(nullptr, *SlotMatPaths[SIdx]);
+			}
+			FStaticMaterial MatEntry(LoadedMat, SlotNames[SIdx]);
+			MatEntry.ImportedMaterialSlotName = SlotNames[SIdx];
+			DstMats.Add(MatEntry);
+		}
+
+		NewMesh->SetNumSourceModels(1);
+		FMeshBuildSettings& BS = NewMesh->GetSourceModel(0).BuildSettings;
+		BS.BuildScale3D = FVector::OneVector;
+		BS.bRecomputeNormals = false;
+		BS.bRecomputeTangents = false;
+		BS.bRemoveDegenerates = false;
+		BS.bGenerateLightmapUVs = false;
+		BS.bUseFullPrecisionUVs = true;
+		BS.bUseHighPrecisionTangentBasis = true;
+
+		NewMesh->bAllowCPUAccess = SM->bAllowCPUAccess;
+		NewMesh->bSupportRayTracing = SM->bSupportRayTracing;
+		NewMesh->ComplexCollisionMesh = nullptr;
+
+		UStaticMesh::FBuildMeshDescriptionsParams BuildParams;
+		BuildParams.bMarkPackageDirty = true;
+		BuildParams.bAllowCpuAccess = SM->bAllowCPUAccess;
+		BuildParams.bCommitMeshDescription = true;
+		if (!NewMesh->BuildFromMeshDescriptions({ &MeshDesc }, BuildParams))
+		{
+			return RecordFailure(TEXT("BuildFromMeshDescriptionsFailed"));
+		}
+
+		TArray<UStaticMesh*> PendingCompile = { NewMesh };
+		FStaticMeshCompilingManager::Get().FinishCompilation(PendingCompile);
+
+		if (const UBodySetup* SrcBody = SM->GetBodySetup())
+		{
+			UBodySetup* DstBody = DuplicateObject<UBodySetup>(SrcBody, NewMesh);
+			if (DstBody)
+			{
+				DstBody->ClearFlags(RF_Transient);
+				NewMesh->SetBodySetup(DstBody);
+				DstBody->InvalidatePhysicsData();
+				DstBody->CreatePhysicsMeshes();
+			}
+		}
+		else
+		{
+			NewMesh->CreateBodySetup();
+			if (UBodySetup* DstBody = NewMesh->GetBodySetup())
+			{
+				DstBody->ClearFlags(RF_Transient);
+				DstBody->CollisionTraceFlag = CTF_UseComplexAsSimple;
+				DstBody->InvalidatePhysicsData();
+				DstBody->CreatePhysicsMeshes();
+			}
+		}
+
+		FAssetRegistryModule::AssetCreated(NewMesh);
+		NewMesh->MarkPackageDirty();
+
+		const FString Filename = FPackageName::LongPackageNameToFilename(PkgPath, FPackageName::GetAssetPackageExtension());
+		IFileManager::Get().MakeDirectory(*FPaths::GetPath(Filename), true);
+		FSavePackageArgs SaveArgs;
+		SaveArgs.TopLevelFlags = RF_Public | RF_Standalone;
+		SaveArgs.SaveFlags = SAVE_None;
+		SaveArgs.bSlowTask = false;
+		SaveArgs.bWarnOfLongFilename = false;
+		if (!UPackage::SavePackage(Pkg, NewMesh, *Filename, SaveArgs))
+		{
+			return RecordFailure(TEXT("SavePackageFailed"));
+		}
+
+		Ctx.BakedPackagePaths.Add(PkgPath);
+		Ctx.PtrCache.Add(PtrKey, FullAssetPath);
+		Ctx.BakedInfos.Add({ SublevelStem, FullAssetPath, SourceName, Hash8, int32(NumVerts), AddedTriangles, NumSlots });
+		OutAssetPath = FullAssetPath;
+		UE_LOG(LogS47WorldSnapshot, Display,
+			TEXT("S47_WORLD_SNAPSHOT_BAKED_TRANSIENT asset=%s verts=%u tris=%d slots=%d source=%s"),
+			*FullAssetPath, NumVerts, AddedTriangles, NumSlots, *SourceName);
+		return true;
+#else
+		return RecordFailure(TEXT("NotEditorBuild"));
+#endif
+	}
 
 	bool IsArtSublevelActor(const AActor* Actor, const AS47Web* Web)
 	{
@@ -631,7 +1074,10 @@ namespace
 		if (CompName == TEXT("S47ShedDoorLeaf") || CompName == TEXT("S47CemeteryGateBar")
 			|| CompName == TEXT("EastWing_DoorOpen") || CompName == TEXT("EastWing_DoorClosed") || CompName == TEXT("EastWing_GarageClosed")
 			|| CompName == TEXT("EastWingNative_SM_EW_PersonnelDoor") || CompName == TEXT("EastWingNative_SM_EW_RollUpDoor") || CompName == TEXT("EastWingNative_SM_EW_ServiceDoor")
-			|| NodeName == TEXT("annex.objs.restroomDoor"))
+			|| CompName == TEXT("S47GasBayLeaf") || CompName == TEXT("S47GasBayBar")
+			|| CompName == TEXT("S47GasBayHandle") || CompName == TEXT("S47GasBayStrap")
+			|| CompName.StartsWith(TEXT("S47OldDoor")) || CompName == TEXT("S47VisitBacaDoor")
+			|| NodeName == TEXT("annex.objs.restroomDoor") || NodeName.StartsWith(TEXT("ff:olddoor:")))
 		{
 			OutReason = TEXT("DynamicDoorLeaf");
 			return true;
@@ -639,6 +1085,11 @@ namespace
 		if (NodeName.StartsWith(TEXT("town-remodel:")) && (NodeName.Contains(TEXT("Leaf")) || NodeName.EndsWith(TEXT("Door"))) && !NodeName.Contains(TEXT("Frame")))
 		{
 			OutReason = TEXT("DynamicDoorLeaf");
+			return true;
+		}
+		if (CompName == TEXT("TripoBenchRadio") || CompName.StartsWith(TEXT("TripoBenchRadio")))
+		{
+			OutReason = TEXT("DynamicInteractiveProp");
 			return true;
 		}
 
@@ -702,9 +1153,13 @@ namespace
 		}
 
 		// 1) Farm / HighwayRanch / Land places (Outposts)
-		if (NodeName.StartsWith(TEXT("highway:ranch:"))
-			|| CompName.StartsWith(TEXT("S47Farm")) || CompName.StartsWith(TEXT("FarmGroundPatch")) || CompName.StartsWith(TEXT("S47Herd"))
-			|| MeshPath.Contains(TEXT("/FarmBuildings/")) || MeshPath.Contains(TEXT("/FarmDressing/")))
+		if (NodeName.StartsWith(TEXT("highway:ranch:")) || NodeName.StartsWith(TEXT("farm:"))
+			|| CompName.StartsWith(TEXT("S47Farm")) || CompName.Contains(TEXT("S47FarmWindmill"))
+			|| CompName.StartsWith(TEXT("FarmGroundPatch")) || CompName.StartsWith(TEXT("S47Herd"))
+			|| CompName == TEXT("BarnDay") || CompName.StartsWith(TEXT("BarnDay"))
+			|| MeshPath.Contains(TEXT("/FarmBuildings/")) || MeshPath.Contains(TEXT("/FarmDressing/"))
+			|| MeshPath.Contains(TEXT("/AldereteV2/")) || MeshPath.Contains(TEXT("/Lived/Farm"))
+			|| MeshPath.Contains(TEXT("/Lived/Farmyard/")))
 		{
 			OutSublevel = ESublevelId::Outposts;
 			OutCategory = TEXT("Farm");
@@ -939,10 +1394,12 @@ namespace
 		UWorld* World,
 		const AS47Web* Web,
 		const TSet<ESublevelId>& AllowedSublevels,
+		const TSet<FString>* AllowedOutpostCategories,
 		const TSet<int32>& ExcludedWebNodes,
 		const TSet<const UActorComponent*>& ExcludedComps,
 		TSet<const UActorComponent*>& VisitedComps,
 		FSublevelBucket (&Buckets)[int32(ESublevelId::Num)],
+		FBakeTransientContext& BakeCtx,
 		TMap<FString, int32>& ExcludedByClass,
 		TMap<FString, int32>& ExcludedByOwner)
 	{
@@ -978,6 +1435,7 @@ namespace
 				FString SourceHint;
 				if (!ClassifyComponent(Comp, Web, WorldLoc, SubId, Category, SourceHint)) continue;
 				if (!AllowedSublevels.Contains(SubId)) continue;
+				if (SubId == ESublevelId::Outposts && AllowedOutpostCategories && !AllowedOutpostCategories->Contains(Category)) continue;
 
 				FString CompReason;
 				if (IsExcludedComponent(Comp, Web, ExcludedWebNodes, ExcludedComps, CompReason))
@@ -1003,13 +1461,33 @@ namespace
 					Rec.Scale3D = SMC->GetComponentScale();
 
 					const FString RawMeshPath = SM->GetPathName();
-					const bool bTrans = SM->HasAnyFlags(RF_Transient) || RawMeshPath.StartsWith(TEXT("/Engine/Transient")) || SM->GetOutermost() == GetTransientPackage();
-					Rec.bTransientMesh = bTrans;
-					Rec.StaticMesh = RawMeshPath;
-					if (bTrans && Web)
+					const bool bTrans = IsTransientStaticMesh(SM);
+					if (bTrans)
 					{
-						const int32 N = Web->NodeOf(SMC);
-						Rec.FallbackStaticMesh = FS47WorldSnapshotAccess::FallbackGeoPath(Web, N);
+						FString BakedAssetPath, FailReason;
+						if (BakeTransientStaticMesh(SM, SubId, Comp->GetName(), BakeCtx, BakedAssetPath, FailReason))
+						{
+							Rec.StaticMesh = BakedAssetPath;
+							Rec.bTransientMesh = false;
+							Rec.bBakedFromTransient = true;
+						}
+						else
+						{
+							Rec.StaticMesh = RawMeshPath;
+							Rec.bTransientMesh = true;
+							Rec.bBakedFromTransient = false;
+							if (Web)
+							{
+								const int32 N = Web->NodeOf(SMC);
+								Rec.FallbackStaticMesh = FS47WorldSnapshotAccess::FallbackGeoPath(Web, N);
+							}
+						}
+					}
+					else
+					{
+						Rec.StaticMesh = RawMeshPath;
+						Rec.bTransientMesh = false;
+						Rec.bBakedFromTransient = false;
 					}
 
 					const int32 NumMats = SMC->GetNumMaterials();
@@ -1506,6 +1984,7 @@ namespace
 			O->SetObjectField(TEXT("Scale3D"), MakeVecObj(M.Scale3D));
 			O->SetStringField(TEXT("StaticMesh"), M.StaticMesh);
 			O->SetBoolField(TEXT("bTransientMesh"), M.bTransientMesh);
+			if (M.bBakedFromTransient) O->SetBoolField(TEXT("bBakedFromTransient"), true);
 			if (!M.FallbackStaticMesh.IsEmpty()) O->SetStringField(TEXT("FallbackStaticMesh"), M.FallbackStaticMesh);
 
 			TArray<TSharedPtr<FJsonValue>> MatArr;
@@ -1671,6 +2150,7 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 	FSublevelBucket Buckets[int32(ESublevelId::Num)];
 	for (int32 I = 0; I < int32(ESublevelId::Num); ++I) Buckets[I].Id = static_cast<ESublevelId>(I);
 
+	FBakeTransientContext BakeCtx;
 	TSet<const UActorComponent*> VisitedComps;
 	TMap<FString, int32> ExcludedByClass;
 	TMap<FString, int32> ExcludedByOwner;
@@ -1684,6 +2164,7 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 	};
 
 	// Pass 1: SARO & Motel (captured while "saro" is active and annex.interior is shown)
+	// FarmWorld and LandPlaces are filtered out here so Pass 3 ("road") captures them in canonical road frame (8000,0,0).
 	EnterArea(TEXT("saro"));
 	S47FreeformTerrain::Reconcile(Main);
 	S47FreeformTerrain::FollowArea(Web);
@@ -1691,79 +2172,17 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 	FS47SaroRooms::Update(Main, 1.5);
 	S47SaroToilet::Update(Main, 1.5);
 	{
-		TSet<ESublevelId> Pass1Targets = { ESublevelId::SARO };
-		// Also capture MotelV2 during SARO pass (world.motel.group belongs to saro AreaRoots)
-		TSet<const UActorComponent*> MotelVisited;
-		CapturePass(World, Web, { ESublevelId::SARO, ESublevelId::Outposts }, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, ExcludedByClass, ExcludedByOwner);
-		// Note: FarmWorld and LandPlaces are excluded in SARO pass because FarmWorld sits at SARO offset in "saro" area;
-		// remove any Farm/Land components captured in Pass 1 so Pass 3 ("road") captures them in canonical road frame (8000,0,0)!
-		FSublevelBucket& OutpostB = Buckets[int32(ESublevelId::Outposts)];
-		auto KeepMotelOnly = [&](auto& Arr)
-		{
-			for (int32 Idx = Arr.Num() - 1; Idx >= 0; --Idx)
-			{
-				if (Arr[Idx].Category != TEXT("Motel")) Arr.RemoveAtSwap(Idx);
-			}
-		};
-		KeepMotelOnly(OutpostB.Meshes);
-		KeepMotelOnly(OutpostB.Lights);
-		KeepMotelOnly(OutpostB.Decals);
-		// Allow Farm/Land components to be visited in Pass 3
-		TSet<const UActorComponent*> KeepVisited;
-		for (const UActorComponent* C : VisitedComps)
-		{
-			const USceneComponent* SC = Cast<USceneComponent>(C);
-			const FVector Loc = SC ? SC->GetComponentLocation() : FVector::ZeroVector;
-			ESublevelId SId = ESublevelId::SARO;
-			FString Cat, Hint;
-			if (ClassifyComponent(C, Web, Loc, SId, Cat, Hint))
-			{
-				if (SId == ESublevelId::SARO || (SId == ESublevelId::Outposts && Cat == TEXT("Motel")))
-				{
-					KeepVisited.Add(C);
-				}
-			}
-		}
-		VisitedComps = MoveTemp(KeepVisited);
-		(void)Pass1Targets;
-		(void)MotelVisited;
+		const TSet<FString> Pass1OutpostCats = { TEXT("Motel") };
+		CapturePass(World, Web, { ESublevelId::SARO, ESublevelId::Outposts }, &Pass1OutpostCats, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, BakeCtx, ExcludedByClass, ExcludedByOwner);
 	}
 
 	// Pass 2: Station01 (captured while "station01" is active)
 	EnterArea(TEXT("station01"));
 	S47Station01Fix::Step(Web, 1.0);
 	S47Station01Fix::Step(Web, 1.0);
-	CapturePass(World, Web, { ESublevelId::Outposts }, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, ExcludedByClass, ExcludedByOwner);
-	// Drop any non-Station01 Outpost items (e.g. Farm/Land) that weren't in canonical road frame yet
 	{
-		FSublevelBucket& OutpostB = Buckets[int32(ESublevelId::Outposts)];
-		auto KeepMotelOrStation01 = [&](auto& Arr)
-		{
-			for (int32 Idx = Arr.Num() - 1; Idx >= 0; --Idx)
-			{
-				if (Arr[Idx].Category != TEXT("Motel") && Arr[Idx].Category != TEXT("Station01")) Arr.RemoveAtSwap(Idx);
-			}
-		};
-		KeepMotelOrStation01(OutpostB.Meshes);
-		KeepMotelOrStation01(OutpostB.Lights);
-		KeepMotelOrStation01(OutpostB.Decals);
-
-		TSet<const UActorComponent*> KeepVisited;
-		for (const UActorComponent* C : VisitedComps)
-		{
-			const USceneComponent* SC = Cast<USceneComponent>(C);
-			const FVector Loc = SC ? SC->GetComponentLocation() : FVector::ZeroVector;
-			ESublevelId SId = ESublevelId::SARO;
-			FString Cat, Hint;
-			if (ClassifyComponent(C, Web, Loc, SId, Cat, Hint))
-			{
-				if (SId == ESublevelId::SARO || (SId == ESublevelId::Outposts && (Cat == TEXT("Motel") || Cat == TEXT("Station01"))))
-				{
-					KeepVisited.Add(C);
-				}
-			}
-		}
-		VisitedComps = MoveTemp(KeepVisited);
+		const TSet<FString> Pass2OutpostCats = { TEXT("Station01") };
+		CapturePass(World, Web, { ESublevelId::Outposts }, &Pass2OutpostCats, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, BakeCtx, ExcludedByClass, ExcludedByOwner);
 	}
 
 	// Pass 3: Canonical "road" frame (8000,0,0) for HighwayLandscapeRoot, Caliche_Town, FarmWorld, LandPlaces
@@ -1783,7 +2202,7 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 	if (Main->StationSurfaces) Main->StationSurfaces->Step();
 	if (Main->Freeform) Main->Freeform->Step(0.05);
 
-	CapturePass(World, Web, { ESublevelId::TerrainRoads, ESublevelId::Town, ESublevelId::Outposts }, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, ExcludedByClass, ExcludedByOwner);
+	CapturePass(World, Web, { ESublevelId::TerrainRoads, ESublevelId::Town, ESublevelId::Outposts }, nullptr, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, BakeCtx, ExcludedByClass, ExcludedByOwner);
 
 	// Populate all 25 field anchors + FS47Places lures
 	BuildAnchorRecords(Buckets);
@@ -1844,7 +2263,48 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 	Totals->SetNumberField(TEXT("Lights"), TotalLights);
 	Totals->SetNumberField(TEXT("Decals"), TotalDecals);
 	Totals->SetNumberField(TEXT("Anchors"), TotalAnchors);
+	Totals->SetNumberField(TEXT("BakedTransientMeshes"), BakeCtx.BakedInfos.Num());
+	Totals->SetNumberField(TEXT("FailedTransientMeshes"), BakeCtx.FailedInfos.Num());
 	Summary->SetObjectField(TEXT("Totals"), Totals);
+
+	BakeCtx.BakedInfos.Sort([](const FBakedTransientMeshInfo& A, const FBakedTransientMeshInfo& C)
+	{
+		if (A.Sublevel != C.Sublevel) return A.Sublevel < C.Sublevel;
+		return A.AssetPath < C.AssetPath;
+	});
+	TArray<TSharedPtr<FJsonValue>> BakedArr;
+	for (const FBakedTransientMeshInfo& BI : BakeCtx.BakedInfos)
+	{
+		TSharedPtr<FJsonObject> BO = MakeShared<FJsonObject>();
+		BO->SetStringField(TEXT("Sublevel"), BI.Sublevel);
+		BO->SetStringField(TEXT("AssetPath"), BI.AssetPath);
+		BO->SetStringField(TEXT("SourceMeshName"), BI.SourceMeshName);
+		BO->SetStringField(TEXT("Hash8"), BI.Hash8);
+		BO->SetNumberField(TEXT("Vertices"), BI.Vertices);
+		BO->SetNumberField(TEXT("Triangles"), BI.Triangles);
+		BO->SetNumberField(TEXT("Slots"), BI.Slots);
+		BakedArr.Add(MakeShared<FJsonValueObject>(BO));
+	}
+	Summary->SetArrayField(TEXT("BakedTransientMeshes"), BakedArr);
+	Summary->SetNumberField(TEXT("FailedTransientMeshes"), BakeCtx.FailedInfos.Num());
+
+	BakeCtx.FailedInfos.Sort([](const FFailedTransientMeshInfo& A, const FFailedTransientMeshInfo& C)
+	{
+		if (A.Sublevel != C.Sublevel) return A.Sublevel < C.Sublevel;
+		if (A.ComponentName != C.ComponentName) return A.ComponentName < C.ComponentName;
+		return A.SourceMeshName < C.SourceMeshName;
+	});
+	TArray<TSharedPtr<FJsonValue>> FailedArr;
+	for (const FFailedTransientMeshInfo& FI : BakeCtx.FailedInfos)
+	{
+		TSharedPtr<FJsonObject> FO = MakeShared<FJsonObject>();
+		FO->SetStringField(TEXT("Sublevel"), FI.Sublevel);
+		FO->SetStringField(TEXT("SourceMeshName"), FI.SourceMeshName);
+		FO->SetStringField(TEXT("ComponentName"), FI.ComponentName);
+		FO->SetStringField(TEXT("Reason"), FI.Reason);
+		FailedArr.Add(MakeShared<FJsonValueObject>(FO));
+	}
+	Summary->SetArrayField(TEXT("FailedTransientMeshDetails"), FailedArr);
 
 	TArray<FString> ExcludedClassNames;
 	ExcludedByClass.GetKeys(ExcludedClassNames);
