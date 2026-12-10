@@ -540,8 +540,11 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
         dyn_tag = m.get('DynamicRoleTag', '')
 
         if m.get('IsHISM', False):
+            mobility = _ue_mobility(m, is_light=False)
             actor = eas.spawn_actor_from_class(unreal.TargetPoint, loc, rot)
             assert actor is not None, f'Failed to spawn HISM actor {label}'
+            if actor.root_component is not None:
+                actor.root_component.set_mobility(mobility)
             handles = sds.k2_gather_subobject_data_for_instance(actor)
             assert handles and len(handles) > 0, f'No subobject handles for HISM actor {label}'
             params = unreal.AddNewSubobjectParams(
@@ -554,7 +557,7 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
             hisms = actor.get_components_by_class(unreal.HierarchicalInstancedStaticMeshComponent)
             assert hisms and len(hisms) > 0, f'HISM component missing after add_new_subobject for {label}'
             hism = hisms[-1]
-            hism.set_mobility(_ue_mobility(m, is_light=False))
+            hism.set_mobility(mobility)
             hism.set_static_mesh(mesh_obj)
             for ms in m.get('MaterialOverrides', []):
                 mat_obj = loaded_mats.get(ms.get('MaterialPath', ''))

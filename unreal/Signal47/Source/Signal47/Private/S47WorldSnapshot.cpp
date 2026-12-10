@@ -222,6 +222,22 @@ struct FS47WorldSnapshotAccess
 		return false;
 	}
 
+	static void BuildSceneNodeMap(const AS47Web* Web, TMap<const USceneComponent*, FString>& OutMap)
+	{
+		OutMap.Reset();
+		if (!Web) return;
+		for (const FS47WebNode& WN : Web->Nodes)
+		{
+			if (const USceneComponent* SC = WN.Comp.Get())
+			{
+				if (!WN.Name.IsEmpty())
+				{
+					OutMap.Add(SC, WN.Name);
+				}
+			}
+		}
+	}
+
 	static FString NodeNameOf(const AS47Web* Web, const UPrimitiveComponent* Comp)
 	{
 		if (!Web || !Comp) return FString();
@@ -1092,6 +1108,11 @@ namespace
 			OutReason = TEXT("DynamicInteractiveProp");
 			return true;
 		}
+		if (CompName.Contains(TEXT("gasRollUp")) || NodeName.Contains(TEXT("gasRollUp")))
+		{
+			OutReason = TEXT("DynamicDoorLeaf");
+			return true;
+		}
 
 		// Dynamic NPCs / creatures / animals / vehicles
 		for (const TCHAR* DynPrefix : {
@@ -1115,7 +1136,8 @@ namespace
 				OutReason = TEXT("DynamicVehicleOrNpcMesh");
 				return true;
 			}
-			if (MeshPath.Contains(TEXT("SM_EW_PersonnelDoor")) || MeshPath.Contains(TEXT("SM_EW_RollUpDoor")) || MeshPath.Contains(TEXT("SM_EW_ServiceDoor")))
+			if (MeshPath.Contains(TEXT("SM_EW_PersonnelDoor")) || MeshPath.Contains(TEXT("SM_EW_RollUpDoor")) || MeshPath.Contains(TEXT("SM_EW_ServiceDoor"))
+				|| MeshPath.Contains(TEXT("gas_station_RollUp")))
 			{
 				OutReason = TEXT("DynamicDoorLeaf");
 				return true;
@@ -1134,9 +1156,57 @@ namespace
 		return false;
 	}
 
+	bool MatchesFarmNameOrTag(const FString& Name, const FString& Node, const TArray<FName>& Tags)
+	{
+		if (Node.StartsWith(TEXT("farm:")) || Node.StartsWith(TEXT("highway:ranch:"))) return true;
+		if (Name.StartsWith(TEXT("S47Farm")) || Name.Contains(TEXT("S47FarmWindmill"))
+			|| Name.StartsWith(TEXT("FarmGroundPatch")) || Name.StartsWith(TEXT("FarmGroundDecal"))
+			|| Name.StartsWith(TEXT("S47Herd")) || Name == TEXT("BarnDay") || Name.StartsWith(TEXT("BarnDay")))
+		{
+			return true;
+		}
+		for (const FName& T : Tags)
+		{
+			const FString TS = T.ToString();
+			if (TS.StartsWith(TEXT("farm:")) || TS.Contains(TEXT("S47Farm")) || TS.Contains(TEXT("FarmWorld")) || TS.Contains(TEXT("BarnDay")))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	bool MatchesFarmAttachChain(
+		const UActorComponent* Comp,
+		const AS47Web* Web,
+		const TMap<const USceneComponent*, FString>& SceneNodeNames)
+	{
+		const USceneComponent* Cur = Cast<USceneComponent>(Comp);
+		for (int32 Guard = 0; Cur && Guard < 32; ++Guard)
+		{
+			const FString CurName = Cur->GetName();
+			FString CurNode;
+			if (const FString* Found = SceneNodeNames.Find(Cur))
+			{
+				CurNode = *Found;
+			}
+			else if (const UPrimitiveComponent* CurPrim = Cast<UPrimitiveComponent>(Cur))
+			{
+				CurNode = FS47WorldSnapshotAccess::NodeNameOf(Web, CurPrim);
+			}
+			if (MatchesFarmNameOrTag(CurName, CurNode, Cur->ComponentTags))
+			{
+				return true;
+			}
+			Cur = Cur->GetAttachParent();
+		}
+		return false;
+	}
+
 	bool ClassifyComponent(
 		const UActorComponent* Comp,
 		const AS47Web* Web,
+		const TMap<const USceneComponent*, FString>& SceneNodeNames,
 		const FVector& WorldLocUE,
 		ESublevelId& OutSublevel,
 		FString& OutCategory,
@@ -1145,21 +1215,33 @@ namespace
 		const FString CompName = Comp->GetName();
 		const UPrimitiveComponent* Prim = Cast<UPrimitiveComponent>(Comp);
 		const int32 NodeIdx = (Web && Prim) ? Web->NodeOf(Prim) : -1;
-		const FString NodeName = (Web && Prim) ? FS47WorldSnapshotAccess::NodeNameOf(Web, Prim) : FString();
+		FString NodeName = (Web && Prim) ? FS47WorldSnapshotAccess::NodeNameOf(Web, Prim) : FString();
+		if (NodeName.IsEmpty())
+		{
+			if (const USceneComponent* SC = Cast<USceneComponent>(Comp))
+			{
+				if (const FString* Found = SceneNodeNames.Find(SC)) NodeName = *Found;
+			}
+		}
 		FString MeshPath;
 		if (const UStaticMeshComponent* SMC = Cast<UStaticMeshComponent>(Comp); SMC && SMC->GetStaticMesh())
 		{
 			MeshPath = SMC->GetStaticMesh()->GetPathName();
 		}
+		FString DecalMatPath;
+		if (const UDecalComponent* DC = Cast<UDecalComponent>(Comp))
+		{
+			DecalMatPath = ResolvePersistentMaterialPath(DC->GetDecalMaterial());
+		}
 
 		// 1) Farm / HighwayRanch / Land places (Outposts)
-		if (NodeName.StartsWith(TEXT("highway:ranch:")) || NodeName.StartsWith(TEXT("farm:"))
-			|| CompName.StartsWith(TEXT("S47Farm")) || CompName.Contains(TEXT("S47FarmWindmill"))
-			|| CompName.StartsWith(TEXT("FarmGroundPatch")) || CompName.StartsWith(TEXT("S47Herd"))
-			|| CompName == TEXT("BarnDay") || CompName.StartsWith(TEXT("BarnDay"))
+		if (MatchesFarmNameOrTag(CompName, NodeName, Comp->ComponentTags)
+			|| MatchesFarmAttachChain(Comp, Web, SceneNodeNames)
 			|| MeshPath.Contains(TEXT("/FarmBuildings/")) || MeshPath.Contains(TEXT("/FarmDressing/"))
 			|| MeshPath.Contains(TEXT("/AldereteV2/")) || MeshPath.Contains(TEXT("/Lived/Farm"))
-			|| MeshPath.Contains(TEXT("/Lived/Farmyard/")))
+			|| MeshPath.Contains(TEXT("/Lived/Farmyard/"))
+			|| DecalMatPath.Contains(TEXT("/FarmBuildings/")) || DecalMatPath.Contains(TEXT("/Lived/Farm"))
+			|| DecalMatPath.Contains(TEXT("/AldereteV2/")))
 		{
 			OutSublevel = ESublevelId::Outposts;
 			OutCategory = TEXT("Farm");
@@ -1393,6 +1475,7 @@ namespace
 	void CapturePass(
 		UWorld* World,
 		const AS47Web* Web,
+		const TMap<const USceneComponent*, FString>& SceneNodeNames,
 		const TSet<ESublevelId>& AllowedSublevels,
 		const TSet<FString>* AllowedOutpostCategories,
 		const TSet<int32>& ExcludedWebNodes,
@@ -1433,7 +1516,7 @@ namespace
 				ESublevelId SubId = ESublevelId::SARO;
 				FString Category;
 				FString SourceHint;
-				if (!ClassifyComponent(Comp, Web, WorldLoc, SubId, Category, SourceHint)) continue;
+				if (!ClassifyComponent(Comp, Web, SceneNodeNames, WorldLoc, SubId, Category, SourceHint)) continue;
 				if (!AllowedSublevels.Contains(SubId)) continue;
 				if (SubId == ESublevelId::Outposts && AllowedOutpostCategories && !AllowedOutpostCategories->Contains(Category)) continue;
 
@@ -2146,6 +2229,8 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 	TSet<int32> ExcludedWebNodes;
 	TSet<const UActorComponent*> ExcludedComps;
 	FS47WorldSnapshotAccess::CollectWebExclusions(Web, ExcludedWebNodes, ExcludedComps);
+	TMap<const USceneComponent*, FString> SceneNodeNames;
+	FS47WorldSnapshotAccess::BuildSceneNodeMap(Web, SceneNodeNames);
 
 	FSublevelBucket Buckets[int32(ESublevelId::Num)];
 	for (int32 I = 0; I < int32(ESublevelId::Num); ++I) Buckets[I].Id = static_cast<ESublevelId>(I);
@@ -2173,7 +2258,7 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 	S47SaroToilet::Update(Main, 1.5);
 	{
 		const TSet<FString> Pass1OutpostCats = { TEXT("Motel") };
-		CapturePass(World, Web, { ESublevelId::SARO, ESublevelId::Outposts }, &Pass1OutpostCats, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, BakeCtx, ExcludedByClass, ExcludedByOwner);
+		CapturePass(World, Web, SceneNodeNames, { ESublevelId::SARO, ESublevelId::Outposts }, &Pass1OutpostCats, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, BakeCtx, ExcludedByClass, ExcludedByOwner);
 	}
 
 	// Pass 2: Station01 (captured while "station01" is active)
@@ -2182,7 +2267,7 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 	S47Station01Fix::Step(Web, 1.0);
 	{
 		const TSet<FString> Pass2OutpostCats = { TEXT("Station01") };
-		CapturePass(World, Web, { ESublevelId::Outposts }, &Pass2OutpostCats, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, BakeCtx, ExcludedByClass, ExcludedByOwner);
+		CapturePass(World, Web, SceneNodeNames, { ESublevelId::Outposts }, &Pass2OutpostCats, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, BakeCtx, ExcludedByClass, ExcludedByOwner);
 	}
 
 	// Pass 3: Canonical "road" frame (8000,0,0) for HighwayLandscapeRoot, Caliche_Town, FarmWorld, LandPlaces
@@ -2202,7 +2287,8 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 	if (Main->StationSurfaces) Main->StationSurfaces->Step();
 	if (Main->Freeform) Main->Freeform->Step(0.05);
 
-	CapturePass(World, Web, { ESublevelId::TerrainRoads, ESublevelId::Town, ESublevelId::Outposts }, nullptr, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, BakeCtx, ExcludedByClass, ExcludedByOwner);
+	FS47WorldSnapshotAccess::BuildSceneNodeMap(Web, SceneNodeNames);
+	CapturePass(World, Web, SceneNodeNames, { ESublevelId::TerrainRoads, ESublevelId::Town, ESublevelId::Outposts }, nullptr, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, BakeCtx, ExcludedByClass, ExcludedByOwner);
 
 	// Populate all 25 field anchors + FS47Places lures
 	BuildAnchorRecords(Buckets);
