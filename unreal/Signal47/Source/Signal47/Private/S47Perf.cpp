@@ -63,9 +63,19 @@ namespace
 	// The variables exist from module start, so -dpcvars and the console find them.
 	struct FRegister { FRegister() { Vars(); } } GRegister;
 
+	IConsoleVariable* FindEngine(const TCHAR* Name)
+	{
+		static TMap<FString, IConsoleVariable*> Cache;
+		const FString Key(Name);
+		if (IConsoleVariable** Found = Cache.Find(Key)) return *Found;
+		IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Name);
+		if (Var) Cache.Add(Key, Var);
+		return Var;
+	}
+
 	void SetEngine(const TCHAR* Name, float Value)
 	{
-		IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name);
+		IConsoleVariable* V = FindEngine(Name);
 		if (!V) { UE_LOG(LogS47Perf, Warning, TEXT("S47: perf: engine variable missing: %s"), Name); return; }
 		
 		if (V->GetFloat() != Value || (V->GetFlags() & ECVF_SetByMask) < ECVF_SetByGameOverride)
@@ -87,13 +97,13 @@ FString S47Perf::Apply(const FS47GraphicsSettings& G)
 		const FCut& C = List[I];
 		const bool On = (*V[I])->GetInt() != 0 && C.Applies(G);
 		if (!On) continue;
-		for (const FSet& S : C.Sets) { const float X = S.Value(G); if (!S.bTier && !GOriginal.Contains(S.Name)) if (IConsoleVariable* E = IConsoleManager::Get().FindConsoleVariable(S.Name)) GOriginal.Add(S.Name, E->GetString()); SetEngine(S.Name, X); Touched.Add(S.Name); Text += FString::Printf(TEXT(" %s=%g"), S.Name, X); }
+		for (const FSet& S : C.Sets) { const float X = S.Value(G); if (!S.bTier && !GOriginal.Contains(S.Name)) if (IConsoleVariable* E = FindEngine(S.Name)) GOriginal.Add(S.Name, E->GetString()); SetEngine(S.Name, X); Touched.Add(S.Name); Text += FString::Printf(TEXT(" %s=%g"), S.Name, X); }
 	}
 	// A cut turned off: give back what the tier does not set itself (ApplyGraphicsSettings has already set its own just before this).
 	for (auto It = GOriginal.CreateIterator(); It; ++It)
 	{
 		if (Touched.Contains(It.Key())) continue;
-		if (IConsoleVariable* E = IConsoleManager::Get().FindConsoleVariable(*It.Key()))
+		if (IConsoleVariable* E = FindEngine(*It.Key()))
 			if (E->GetString() != It.Value()) E->Set(*It.Value(), ECVF_SetByGameOverride);
 	}
 	if (!Text.IsEmpty()) UE_LOG(LogS47Perf, Display, TEXT("S47: perf cuts on:%s"), *Text);
