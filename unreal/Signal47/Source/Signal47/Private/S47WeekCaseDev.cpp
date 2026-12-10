@@ -364,6 +364,11 @@ void FS47DevFreeform::AddWeekCase(FS47DevEvents& E)
  // room, facing the field: the array goes dark dish by dish, then the station; the tall one between the dishes, the green pilot at the
  // far cabinet (S-08). Phase 3: it looks through the field. Power back: as if held at the far cabinet.
  const auto Field=[this]()->FS47WeekCaseField*{auto* F=Session();return F&&F->WeekField?F->WeekField.Get():nullptr;};
+ const auto ClearStaleFault=[this](const FS47WeekCaseField* C)
+ {
+  if(!C||!S47FieldCase::On())return;
+  if(FS47FreeformSession* F=Session();F&&F->PowerFault())F->SetPowerFault(false);
+ };
  const auto SayField=[this,Field](bool bOk,const FString& What)
  {
   FS47WeekCaseField* C=Field();
@@ -371,26 +376,33 @@ void FS47DevFreeform::AddWeekCase(FS47DevEvents& E)
   UE_LOG(LogS47WeekCaseDev,Display,TEXT("S47: week four case F10: %s; %s"),*What,*State);
   Tell(bOk,What+TEXT(". Now: ")+State,8);
  };
- E.AddFreeform(Group,TEXT("Week four case: start now on the field"),TEXT("01:10 in the yard north of the control room, facing the antenna field: the array's lamps die dish by dish, the station's power goes, something tall stands between the dishes, and a green pilot shows the far cabinet"),[this,Field,SayField]
+ E.AddFreeform(Group,TEXT("Week four case: start now on the field"),TEXT("01:10 in the yard north of the control room, facing the antenna field: the array's lamps die dish by dish, the station's power goes, something tall stands between the dishes, and a green pilot shows the far cabinet"),[this,Field,ClearStaleFault,SayField]
  {
   FStage Stage;Stage.From=1+10/60.;Stage.To=3.5;Stage.Area=TEXT("saro");Stage.Where=[]{return FVector2D(4.,-22.);};Stage.Yaw=0;
-  Go(Stage,[Field,SayField]
+  Go(Stage,[Field,ClearStaleFault,SayField]
   {
    FS47WeekCaseField* C=Field();FString Why;
+   // Clear any unrelated feeder fault before starting so the field case's cut owns the outage for "power back now".
+   ClearStaleFault(C);
    const bool bOk=C&&C->DevStart(Why);
    SayField(bOk,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);
   });
  });
- E.AddFreeform(Group,TEXT("Week four case: phase 3 now (the search)"),TEXT("on the ground on the field: it looks through the dishes one by one; low and dark with the lamp off, or get inside"),[this,Field,SayField]
+ E.AddFreeform(Group,TEXT("Week four case: phase 3 now (the search)"),TEXT("on the ground on the field: it looks through the dishes one by one; low and dark with the lamp off, or get inside"),[this,Field,ClearStaleFault,SayField]
  {
   FS47WeekCaseField* C=Field();FString Why;
   if(!C){SayField(false,TEXT("Freeform only"));return;}
   if(!S47FieldCase::On()){SayField(false,TEXT("s47.week.Case4 is 0"));return;}
-  if(C->HoldsGround()){const bool bOk=C->DevPhase3(Why);SayField(bOk,Why);return;}
+  if(C->HoldsGround())
+  {
+   if(!C->PowerBack()&&!C->StateText().Contains(TEXT(", power out")))ClearStaleFault(C);
+   const bool bOk=C->DevPhase3(Why);SayField(bOk,Why);return;
+  }
   FStage Stage;Stage.From=1+10/60.;Stage.To=3.5;Stage.Area=TEXT("saro");Stage.Where=[]{return FVector2D(4.,-22.);};Stage.Yaw=0;
-  Go(Stage,[this,Field,SayField]
+  Go(Stage,[this,Field,ClearStaleFault,SayField]
   {
    FS47WeekCaseField* W=Field();FString Why2;
+   ClearStaleFault(W);
    if(!W||!W->DevStart(Why2)){SayField(false,Why2.IsEmpty()?FString(TEXT("Freeform only")):Why2);return;}
    WaitFor([Field]{FS47WeekCaseField* X=Field();return X&&X->HoldsGround();},6,[Field,SayField]
    {

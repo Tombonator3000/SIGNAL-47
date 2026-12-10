@@ -1369,6 +1369,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if(BinPileProof && (!GoreProof || M->Midnight->Night!=1 || M->Midnight->Seed!=47)) { Fail(TEXT("Bin-pile route requires the gore route on night one, seed 47")); return; } // BINPILE
 		if(RestlessProof && (M->Midnight->Night!=2 || M->Midnight->Seed!=47)) { Fail(TEXT("Restless route requires night two, seed 47")); return; }
 		if(NightAllProof && (M->Midnight->Night!=5 || M->Midnight->Seed!=47)) { Fail(TEXT("Night-all route requires night five, seed 47")); return; } // D320
+		if(NightAllProof && (!M->Midnight->Station || !M->Midnight->Station->DeskRadioOn() || !M->Midnight->Station->UpgradesOn() || !M->Midnight->Station->UvTellsOn() || !S47MidnightLocals40::On() || !M->Midnight->Counter || !M->Midnight->Counter->FortyTonight()))
+		{ Fail(TEXT("Night-all route requires D330 and Locals40 switches active")); return; }
 		if(GlimpseProof && M->Midnight->Seed!=47) { Fail(TEXT("Glimpse routes require seed 47")); return; }
 		if(OddProof && (M->Midnight->Seed!=47 || M->Midnight->Night<3)) { Fail(TEXT("Odd visitor routes require seed 47, night 3 or later")); return; } // S3 Odd
 		// G-13 (s47.caliche.ContractEnding): the roster route signs night 13 and expects overtime after it, so it holds the ending at 0.
@@ -1718,15 +1720,27 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	}
 	if(NightAllProof && S->Stage==Stage::Report)
 	{
-		// D320 night-all: the night reached the closing sheet with all four round-3 switches on. The driver stays at the till between
+		// D320 night-all: the night reached the closing sheet with all round-3 and D330 switches on. The driver stays at the till between
 		// its own counter steps (it only acts with a customer AtCounter), so the restless clocks rarely run; the counts show what happened.
 		int32 Parked=0, Bells=0, Takes=0, Turns=0, Patches=0, Glimpses=0;
 		S->Station->NightAllForTest(Parked,Bells,Takes,Turns,Patches,Glimpses);
-		// D320: with LOCALS40 on the night drew from the forty accounts (latched at clock-in); every customer, a new local too, came by car.
-		if(S47MidnightLocals40::On() && !S->Counter->FortyTonight()) { Fail(TEXT("Night-all: s47.caliche.Locals40 is on but the night drew from the eight")); return; }
+		// D320/Bolke 21C: require a signed closing sheet, full 6-ticket roster, >= 3 chores, >= 1 parked car, D330 CVars, and Locals40 active.
+		if(!S->bPassed || S->bCaught || S->bAbandoned
+			|| S->Counter->Completed()!=FS47MidnightCounter::CustomersPerShift
+			|| S->Station->WorkDone()<3
+			|| Parked<1
+			|| !S->Station->DeskRadioOn() || !S->Station->UpgradesOn() || !S->Station->UvTellsOn()
+			|| !S47MidnightLocals40::On() || !S->Counter->FortyTonight())
+		{
+			Fail(FString::Printf(TEXT("Night-all: passed %d caught %d abandoned %d tickets %d/%d work %d parked %d net %d quota %d radio %d upgrades %d uv %d locals40 %d forty %d"),
+				int32(S->bPassed),int32(S->bCaught),int32(S->bAbandoned),S->Counter->Completed(),FS47MidnightCounter::CustomersPerShift,S->Station->WorkDone(),Parked,
+				S->NetTill(),S->Counter->QuotaCents(),int32(S->Station->DeskRadioOn()),int32(S->Station->UpgradesOn()),int32(S->Station->UvTellsOn()),
+				int32(S47MidnightLocals40::On()),int32(S->Counter->FortyTonight())));
+			return;
+		}
 		Shot(TEXT("night-all-sheet"));
-		Pass(FString::Printf(TEXT("S47 Midnight night-all PASS: night %d to the closing sheet (%s), %d tickets, %d cars parked, %d desk bells, %d shelf takes, %d turns, %d blood patches left, %d glimpses, %s locals, hunt %s"),
-			S->Night,S->bPassed ? TEXT("signed") : TEXT("not passed"),S->Counter->Completed(),Parked,Bells,Takes,Turns,Patches,Glimpses,S->Counter->FortyTonight() ? TEXT("forty") : TEXT("eight"),
+		Pass(FString::Printf(TEXT("S47 Midnight night-all PASS: night %d to the closing sheet (signed), %d tickets, %d cars parked, %d desk bells, %d shelf takes, %d turns, %d blood patches left, %d glimpses, forty locals, hunt %s"),
+			S->Night,S->Counter->Completed(),Parked,Bells,Takes,Turns,Patches,Glimpses,
 			S->Station->HuntActive() ? TEXT("running") : TEXT("over or none")));
 		return;
 	}
@@ -3098,6 +3112,28 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				if (!S->Reload() || S->Station->Rounds() != Rounds - 1) { Fail(TEXT("Reload was instantaneous or unavailable")); return; }
 				ShotCustomer = true; ActionStep = 0;
 			}
+			else if (NightAllProof && S->Counter->Completed() == 4 && ActionStep == 0 && [&] {
+				static int32 NightAllWatch = 0;
+				if (NightAllWatch >= 25) return false;
+				FVector FrontStand, FrontAim, TravelStand, TravelAim;
+				if (!FS47MidnightStation::Anchor(TEXT("Front"), FrontStand, FrontAim) || !FS47MidnightStation::Anchor(TEXT("SectionTravel"), TravelStand, TravelAim)) return false;
+				if (LastMark != FName(TEXT("NightAllWatch")))
+				{
+					M->Player->Place(FrontStand.X, FrontStand.Z, 0.);
+					LastMark = FName(TEXT("NightAllWatch"));
+				}
+				const FVector AimAt(TravelStand.X, M->Player->FloorY + 1.29, TravelStand.Z);
+				const FVector D = AimAt - FVector(M->Player->Pos.X, M->Player->FloorY + M->Player->Eye, M->Player->Pos.Z);
+				M->Player->Yaw = FMath::Atan2(-D.X, -D.Z);
+				M->Player->Pitch = FMath::Atan2(D.Y, FVector2D(D.X, D.Z).Size());
+				++NightAllWatch;
+				if (NightAllWatch >= 25) LastMark = NAME_None;
+				LastProgress = Now;
+				return true;
+			}())
+			{
+				break;
+			}
 			else Use(TEXT("CustomerTarget"),TEXT("Talk to driver"));
 			break;
 		}
@@ -3184,7 +3220,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			break;
 		}
 		default:
-			if ((Mind || Wire || DinerNight || Pests || Rating || StockCount || CopyTest || OrderDelivery || YardRound || Legacy) && CheckMapPacket()) break;
+			if ((NightAllProof || Mind || Wire || DinerNight || Pests || Rating || StockCount || CopyTest || OrderDelivery || YardRound || Legacy) && CheckMapPacket()) break;
 			if (Intervention && !ScannedGoods && S->Counter->Completed() == 0)
 			{
 				M->UI->Close(); ActionStep = 7;
@@ -3519,6 +3555,63 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			}
 			else if (Now - ViewSince > 5.) Fail(TEXT("Morning driver and sedan did not render together at the road-side pump"));
 			return;
+		}
+		else if (NightAllProof && DeliveryStep < 3)
+		{
+			const TCHAR* Places[] = {TEXT("DeliverySlip"),TEXT("DeliverySlip"),TEXT("Shelf")};
+			const TCHAR* Expected[] = {TEXT("Sign the prepaid"),TEXT("Lift signed"),TEXT("Shelve signed")};
+			if (Use(Places[DeliveryStep], Expected[DeliveryStep])) { ++DeliveryStep; LastProgress = Now; }
+			break;
+		}
+		else if (NightAllProof && [&] {
+			static int32 NightAllUvStep = 0;
+			static bool NightAllUvLit = false;
+			if (NightAllUvStep >= 3) return false;
+			if (!NightAllUvLit) NightAllUvLit = S->ToggleUvFilter();
+			const int32 Have = S->Station->UvCluesFoundCount();
+			if (Have > NightAllUvStep)
+			{
+				NightAllUvStep = Have; LastMark = NAME_None; LastProgress = Now;
+				if (NightAllUvStep >= 3 && NightAllUvLit) { S->ToggleUvFilter(); NightAllUvLit = false; }
+				return true;
+			}
+			FVector Stand = FVector::ZeroVector, Aim = FVector::ZeroVector;
+			if (NightAllUvStep == 0)
+			{
+				if (!FS47MidnightStation::Anchor(TEXT("ShopBreaker"), Stand, Aim)) { Fail(TEXT("Missing ShopBreaker anchor for UV clue")); return true; }
+				Aim += FVector(-.14, -.28, .10);
+			}
+			else if (NightAllUvStep == 1)
+			{
+				Stand = {7974.18, 5.446, 2075.95};
+				Aim = {7973.85, 5.446 + 1.26, 2075.10};
+			}
+			else
+			{
+				const double YardY = M->Player->GroundAt(7980.45, 2064.87, 5.3);
+				Stand = {7980.23, YardY, 2063.00};
+				Aim = {7980.23, YardY + .72, 2064.39};
+			}
+			const FName UvMark(*FString::Printf(TEXT("NightAllUv%d"), NightAllUvStep));
+			if (LastMark != UvMark)
+			{
+				M->Player->Place(Stand.X, Stand.Z, 0.);
+				const FVector D = Aim - FVector(M->Player->Pos.X, M->Player->FloorY + M->Player->Eye, M->Player->Pos.Z);
+				M->Player->Yaw = FMath::Atan2(-D.X, -D.Z);
+				M->Player->Pitch = FMath::Atan2(D.Y, FVector2D(D.X, D.Z).Size());
+				LastMark = UvMark; LastProgress = Now;
+				return true;
+			}
+			if (Now - LastUse >= S47Keys::UseDebounce() + .03 && M->Player->OnUse && S->Prompt().Contains(TEXT("Inspect UV phosphor marking")))
+			{
+				LastUse = Now;
+				M->Player->OnUse(TEXT("midnight:station"));
+				LastProgress = Now;
+			}
+			return true;
+		}())
+		{
+			break;
 		}
 		else if (Use(TEXT("MorningRide"),TEXT("Hand over closing sheet")) && Roster) Shot(TEXT("roster-complete"));
 		break;
