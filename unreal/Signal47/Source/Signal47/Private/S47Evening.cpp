@@ -1,4 +1,5 @@
 #include "S47Evening.h"
+#include "S47ArrivalArea.h"
 #include "S47EveningVisual.h"
 #include "S47Takeaway.h"
 #include "S47Substation.h"
@@ -133,7 +134,7 @@ void FS47Evening::Begin(const S47J::FObj& Saved, bool bPastOpening)
     const FVector Old(S47J::Num(P,TEXT("x")),S47J::Num(P,TEXT("y")),S47J::Num(P,TEXT("z")));
     Visual->RestorePersonal(Old,S47J::Num(P,TEXT("h")),0);
     bMigratedArrival=!Visual->ParkedPosition().Equals(Old,.01);
-    if(bMigratedArrival){const FVector Bay=FS47EveningVisual::ArrivalPark();S47J::Set(P,TEXT("x"),Bay.X);S47J::Set(P,TEXT("y"),Bay.Y);S47J::Set(P,TEXT("z"),Bay.Z);S47J::Set(P,TEXT("h"),0.0);}
+    if(bMigratedArrival){const FVector Bay=S47ArrivalArea::Park();S47J::Set(P,TEXT("x"),Bay.X);S47J::Set(P,TEXT("y"),Bay.Y);S47J::Set(P,TEXT("z"),Bay.Z);S47J::Set(P,TEXT("h"),0.0);}
    }
    M->World->PlaceTruck(At,P);
    M->World->Enter(S47J::Str(Saved,TEXT("area"),TEXT("diner")));
@@ -234,7 +235,6 @@ void FS47Evening::ShowDialogue()
  TArray<S47Kit::FW> Rows;
  const auto* L=Pack.CurrentLine();
  FString Title=S->Channel==TEXT("phone")?TEXT("TELEPHONE"):S->Channel==TEXT("walkie")?TEXT("WALKIE-TALKIE"):S->Channel==TEXT("radio")?TEXT("RADIO"):TEXT("MESA DINER");
- if (S->Id.StartsWith(TEXT("T02_"))) Title = TEXT("CALICHE JUNCTION / LOCAL FOLLOW-UP");
  if (L)
  {
   if (L->bRecord) Rows.Add(S47Kit::Unread(S47Kit::Sub(L->Speaker)));
@@ -294,7 +294,6 @@ bool FS47Evening::Use(const FString& Id)
 {
  if (!bEnabled) return false;
  if (MealBusy()) return true;
- if (Id == TEXT("logbook") && M->Substation) M->Substation->TryFileFollowup();
  if (Takeaway->Use(Id)) return true;
  if (Id==TEXT("evening:radio") && Commute()) {bRadioOn=!bRadioOn;M->UI->Toast(bRadioOn?TEXT("Local evening radio on"):TEXT("Radio off"),2); Changed();return true;}
  // Physical Operations access is available during arrival too. The Office owns
@@ -501,7 +500,7 @@ bool FS47Evening::SelfTest(TArray<FString>& Lines)
  bool Valid=Ok;
  auto Check=[&](bool Good,const TCHAR* What){Valid&=Good;Lines.Add(FString(Good?TEXT("PASS evening vehicles: "):TEXT("FAIL evening vehicles: "))+What);};
  FS47EveningVisual V(nullptr);
- const FVector Bay=FS47EveningVisual::ArrivalPark(), Moved(-12,-0.62,14);
+ const FVector Bay=S47ArrivalArea::Park(), Moved(-12,-0.62,14);
  V.SetParked(false);V.SetParked(true);Check(V.ParkedPosition().Equals(Bay),TEXT("missing old visitor pose restores the clear visitor bay"));
  V.ParkPersonal(Bay,0);Check(V.ParkedPosition().Equals(Bay),TEXT("visitor bay is outside entrance, annex and service pad"));
  V.ParkPersonal(Moved,UE_DOUBLE_PI);Check(V.ParkedPosition().Equals(Moved),TEXT("moving the car to clear ground preserves its pose"));
@@ -510,14 +509,14 @@ bool FS47Evening::SelfTest(TArray<FString>& Lines)
   V.ParkPersonal(P,0.7);Check(V.ParkedPosition().Equals(Bay) && FMath::IsNearlyZero(V.ParkedHeading()),TEXT("unsafe old parking pose restores the clear visitor bay"));
  }
  for(double X:{-15.8,-12.8,-9.8})for(double H:{0.0,UE_DOUBLE_PI})
-  Check(FS47EveningVisual::FitsArrivalArea(FVector(X,-.6,14.3),H),TEXT("all three visitor bays accept forward and reverse parking without food"));
+  Check(S47ArrivalArea::Fits(FVector(X,-.6,14.3),H),TEXT("all three visitor bays accept forward and reverse parking without food"));
  for(double X:{-18.2,-16.8,-14.3,-11.3,-7.8})for(double Z:{10.5,14.3,18.8,20.5})for(double H:{0.0,.7,UE_DOUBLE_PI/2,UE_DOUBLE_PI})
  {
   const FVector P(X,-.6,Z);V.ParkPersonal(P,H);V.RestorePersonal(V.ParkedPosition(),V.ParkedHeading(),2);
-  Check(FS47EveningVisual::FitsArrivalArea(P,H) && V.ParkedPosition().Equals(P) && FMath::IsNearlyEqual(V.ParkedHeading(),H),TEXT("whole visitor area including paint, edges and transverse headings completes arrival and retains saved pose"));
+  Check(S47ArrivalArea::Fits(P,H) && V.ParkedPosition().Equals(P) && FMath::IsNearlyEqual(V.ParkedHeading(),H),TEXT("whole visitor area including paint, edges and transverse headings completes arrival and retains saved pose"));
  }
  for(const FVector& P:{FVector(-18.201,-.6,15),FVector(-7.799,-.6,15),FVector(-13,-.6,10.499),FVector(-13,-.6,20.501),FVector(8.9,0,8),FVector(-22.2,-.6,15),FVector(-9,-.3,5.7)})
-  Check(!FS47EveningVisual::FitsArrivalArea(P,0),TEXT("outside visitor area, highway, service pad and entrance ramp do not complete arrival"));
+  Check(!S47ArrivalArea::Fits(P,0),TEXT("outside visitor area, highway, service pad and entrance ramp do not complete arrival"));
  V.ParkPersonal(FVector(-14.3,-.6,18.5),UE_DOUBLE_PI/2);
  Check(V.ParkedPosition().Equals(FVector(-14.3,-.6,18.5)) && FMath::IsNearlyEqual(V.ParkedHeading(),UE_DOUBLE_PI/2),TEXT("cross-line transverse arrival retains actual car pose"));
  V.RestorePersonal(FVector(-14.3,-.6,18.5),UE_DOUBLE_PI/2,2);
