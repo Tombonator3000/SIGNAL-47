@@ -949,7 +949,11 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
     After(15,[Shot,V]{Shot(V+TEXT("-yard-turn"));});
     After(24,[this,Haps]{FVector At;FS47Happenings* Ha=Haps();if(Ha&&Ha->LiveAt(At))AimAt(At+FVector(0,250,0));});
     After(31,[Shot,V]{Shot(V+TEXT("-yard-climax"));});
-    After(52,[this,Report,Left,V]{Tell(Left({TEXT("array"),TEXT("turned"),TEXT("seen|felt")}),Report(V+TEXT(" from the yard")),6);});
+    After(48,[this,Haps,Report,Left,V]
+    {
+     const auto Done=[this,Report,Left,V]{Tell(Left({TEXT("array"),TEXT("turned"),TEXT("seen|felt")}),Report(V+TEXT(" from the yard")),6);};
+     WaitFor([Haps,Left]{FS47Happenings* Hw=Haps();return !Hw||!Hw->BigLive()||Left({TEXT("array"),TEXT("turned"),TEXT("seen|felt")});},25,Done,Done);
+    });
    });
   });
  }
