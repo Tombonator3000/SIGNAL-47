@@ -1235,6 +1235,48 @@
     "must_snap": true
    },
    {
+    "id": "bay-sw-fixture-wear",
+    "kind": "traffic",
+    "cause": "heavy scuffed workshop grime under the south-west fluorescent fixture",
+    "at": [
+     7977.4,
+     2080.0
+    ],
+    "y": 6.158,
+    "r": [
+     1.55,
+     1.25
+    ],
+    "turn": -18,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.84,
+    "outside": false,
+    "window": 0.35,
+    "must_snap": true
+   },
+   {
+    "id": "bay-sw-post-patina",
+    "kind": "traffic",
+    "cause": "warm dusty scuffing and ground-in shop wear around the south lift post slab",
+    "at": [
+     7975.8,
+     2080.6
+    ],
+    "y": 6.158,
+    "r": [
+     1.45,
+     1.15
+    ],
+    "turn": 24,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.78,
+    "outside": false,
+    "window": 0.35,
+    "must_snap": true
+   },
+   {
     "id": "bay-tyre-track-south",
     "kind": "tyre",
     "cause": "rubber tyre tracks from cars pulling in through the bay door onto the south lift arm",
