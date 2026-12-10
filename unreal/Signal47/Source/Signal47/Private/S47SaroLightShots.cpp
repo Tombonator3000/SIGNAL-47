@@ -92,10 +92,10 @@ namespace S47SaroLightShotsLocal
 		FS47GraphicsSettings Graphics;
 		FTimerHandle Timer;
 	};
-	IConsoleVariable* Switch() { return IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.SaroLight")); }
+	IConsoleVariable* Switch() { static IConsoleVariable* const V = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.SaroLight")); return V; }
 	void SetSwitch(int32 V) { if (IConsoleVariable* C = Switch()) C->Set(V, ECVF_SetByCode); }
 	// the dish field's mercury (0 by default, awaiting Tom's yes): shot once more at 1 so he can choose
-	IConsoleVariable* MercuryVar() { return IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.SaroLightMercury")); }
+	IConsoleVariable* MercuryVar() { static IConsoleVariable* const V = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.SaroLightMercury")); return V; }
 	void SetMercury(float V) { if (IConsoleVariable* C = MercuryVar()) C->Set(V, ECVF_SetByCode); }
 	bool IsDishField(int32 Index) { return Index >= 0 && Index < ViewCount && FCString::Strcmp(Views[Index].Name, TEXT("dish-field")) == 0; }
 }

@@ -1019,7 +1019,7 @@ bool FS47EastWing::DoorFitShots()
   {TEXT("restroom-in"),4.1,5.70,2.15,5.70},{TEXT("restroom-out"),.15,5.70,2.15,5.70},
   {TEXT("saro-service-in"),4.06,1.60,6.06,1.60},{TEXT("saro-service-out"),8.06,1.60,6.06,1.60}}; // DOORFIT2-20261125
  constexpr int32 Count=int32(UE_ARRAY_COUNT(Shots));
- IConsoleVariable* Fit=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.DoorFit"));
+ static IConsoleVariable* const Fit=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.DoorFit"));
  const double Now=FPlatformTime::Seconds();
  auto Shut=[this]
  {

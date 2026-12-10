@@ -29,8 +29,8 @@ void FS47FreeformTest::StepTelexShots(double Dt)
  if(Age>120){Finish(false,FString::Printf(TEXT("telex shots exceeded the time bound at stage %d"),Stage));return;}
  if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->World)return;
  auto& F=*M->Freeform;
- IConsoleVariable* Look=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.TelexV2"));
- IConsoleVariable* Papers=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.TelexV2Test"));
+ static IConsoleVariable* const Look=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.TelexV2"));
+ static IConsoleVariable* const Papers=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.TelexV2Test"));
  struct FMode{const TCHAR* Name;int32 Look,Papers;};
  static const FMode Modes[]={{TEXT("v2-0"),1,0},{TEXT("v2-1"),1,1},{TEXT("v2-3"),1,3},{TEXT("old-1"),0,1}};
  static const TCHAR* const Views[]={TEXT("approach"),TEXT("close")};

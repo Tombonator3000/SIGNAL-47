@@ -18,6 +18,7 @@
 #include "Engine/StaticMesh.h"
 #include "Misc/PackageName.h"
 #include "UObject/GarbageCollection.h"
+#include <limits>
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47ShedDoor,Log,All);
 
@@ -93,6 +94,12 @@ FBox2D FS47FarmShedDoor::ClosedBox()
  const FVector A=S47FarmWorld::RoadToArea(TEXT("saro"),FVector(Way.Min.X,0,Way.Min.Y)),B=S47FarmWorld::RoadToArea(TEXT("saro"),FVector(Way.Max.X,0,Way.Max.Y));
  const double Pad=.06;
  return FBox2D(FVector2D(FMath::Min(A.X,B.X),FMath::Min(A.Z,B.Z)-Pad),FVector2D(FMath::Max(A.X,B.X),FMath::Max(A.Z,B.Z)+Pad));
+}
+bool FS47FarmShedDoor::BreachPush(const FVector2D& RelFromDoor,FVector2D& OutDir)
+{
+ if(!FMath::IsFinite(RelFromDoor.X)||!FMath::IsFinite(RelFromDoor.Y)||RelFromDoor.Size()>=2.8||RelFromDoor.Y<=-.3){OutDir=FVector2D::ZeroVector;return false;}
+ OutDir=FVector2D(RelFromDoor.X*.5,FMath::Max(RelFromDoor.Y,.8)).GetSafeNormal();
+ return true;
 }
 
 // ---------------------------------------------------------------- where
@@ -379,8 +386,9 @@ void FS47FarmShedDoor::Breach()
  {
   const FVector Mid=Middle();
   const FVector2D D(M->Player->Pos.X-Mid.X,M->Player->Pos.Z-Mid.Z);
-  const bool bThrown=D.Size()<2.8&&D.Y>-.3;
-  if(bThrown){PushLeft=.42;PushDir=FVector2D(D.X*.5,FMath::Max(D.Y,.8)).GetSafeNormal();}
+  FVector2D Dir;
+  const bool bThrown=BreachPush(D,Dir);
+  if(bThrown){PushLeft=.42;PushDir=Dir;}
   // WEEKPATCH5-20261202 (UKESAKER patch 4, s47.week.BreachHold): the view shakes with it (the walker's own Shake), the most for the
   // one thrown back, who also gets a heavier, lower thud; the searcher then waits in the shed a few seconds (S47WeekCaseSearch.cpp).
   const double Shake=S47FarmHides::BreachShake(S47FarmHides::BreachHoldOn(),D.Size(),bThrown,false);
@@ -546,6 +554,15 @@ bool FS47FarmShedDoor::SelfTest(TArray<FString>& Lines)
   S47CaseShot::HideBreachArm();
   Check(FMath::IsNearlyEqual(S47CaseShot::BreachArmSeconds,1.4)&&AtBreach.bVisible&&!AtOut.bVisible&&!S47CaseShot::BreachArmLive(),
    TEXT("the breach arm is visible right after the breach and gone before the searcher steps out"));
+ }
+ {
+  FVector2D DirFront,DirFar,DirBack,DirNan;
+  const bool bFront=BreachPush(FVector2D(.4,1.5),DirFront);
+  const bool bFar=BreachPush(FVector2D(0.,3.0),DirFar);
+  const bool bBack=BreachPush(FVector2D(0.,-.5),DirBack);
+  const bool bNan=BreachPush(FVector2D(std::numeric_limits<double>::quiet_NaN(),1.0),DirNan);
+  Check(bFront&&DirFront.Y>0&&FMath::IsNearlyEqual(DirFront.Size(),1.,1e-6)&&!bFar&&!bBack&&!bNan,
+   TEXT("breach knockback throws a player standing in front of the door outward, and ignores far, behind, or NaN"));
  }
  return OK;
 }

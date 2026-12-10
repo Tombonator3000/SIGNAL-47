@@ -2674,13 +2674,16 @@ void AS47Web::BuildZonePostVolumes()
 void AS47Web::BuildArtSublevel()
 {
 	UWorld* World = GetWorld();
-	const TCHAR* ArtMapPath = TEXT("/Game/Signal47/Maps/CalicheWorld_Art");
-	if (!World || !FPackageName::DoesPackageExist(ArtMapPath))
+	const TCHAR* ArtMapPackage = TEXT("/Game/Signal47/Maps/CalicheWorld_Art");
+	if (!World || !FPackageName::DoesPackageExist(ArtMapPackage))
 	{
 		UE_LOG(LogS47Web, Display, TEXT("S47: CalicheWorld_Art sublevel absent; skipped"));
 		return;
 	}
 	bool bSuccess = false;
-	ArtSublevel = ULevelStreamingDynamic::LoadLevelInstance(World, ArtMapPath, FVector::ZeroVector, FRotator::ZeroRotator, bSuccess, TEXT("CalicheWorld_Art_Inst"));
+	// Use LoadLevelInstanceBySoftObjectPtr with the canonical object path so UE doesn't call AssetRegistry.GetFirstPackageByName in -game.
+	const TSoftObjectPtr<UWorld> ArtLevel(FSoftObjectPath(TEXT("/Game/Signal47/Maps/CalicheWorld_Art.CalicheWorld_Art")));
+	ArtSublevel = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(
+		World, ArtLevel, FVector::ZeroVector, FRotator::ZeroRotator, bSuccess, TEXT("CalicheWorld_Art_Inst"));
 	UE_LOG(LogS47Web, Display, TEXT("S47: CalicheWorld_Art sublevel streamed (%s)"), bSuccess && ArtSublevel ? TEXT("PASS") : TEXT("FAIL"));
 }

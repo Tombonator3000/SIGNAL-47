@@ -327,6 +327,7 @@ public:
  // Where the truck dies on the yard (area metres) and which way it faces there (the drive's heading).
  static FVector CabYard();
  bool DevTouched() const{return bDevBefore;}
+ static bool SearchSelfTest(TArray<FString>& Lines);
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;
