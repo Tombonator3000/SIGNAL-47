@@ -341,13 +341,17 @@ S47StationGrime::FConfig S47StationGrime::FConfig::Defaults()
 		{ TEXT("plinth-till-east"), EKind::Scuff, 7982.05, 2069.75, 5.446, 0.6, 0.17, 0, EFace::PosZ, 0.02, 0.85, false, 0.2, false, TEXT("shoe scuffs on the plinth by the register") },
 		{ TEXT("plinth-aisle"), EKind::Scuff, 7979.03, 2071.6, 5.446, 0.9, 0.17, 0, EFace::PosX, 0.02, 0.8, false, 0.2, false, TEXT("shoe scuffs along the counter's aisle front") },
 		{ TEXT("jamb-door"), EKind::Scuff, 7982.75, 2066.43, 5.446, 0.19, 0.4, 0, EFace::PosX, 0.65, 0.8, false, 0.2, false, TEXT("hands and shoulders on the frame beside the door") },
-		{ TEXT("bay-center-wear"), EKind::Traffic, 7976.6, 2080.8, 6.158, 2.1, 1.55, 12, EFace::PosX, 0, 0.62, false, 0.35, true, TEXT("heavy mechanic foot traffic and ground-in shop grit across the bright center slab") },
+		{ TEXT("bay-center-wear"), EKind::Traffic, 7976.3, 2080.9, 6.158, 2.35, 1.75, 10, EFace::PosX, 0, 0.68, false, 0.35, true, TEXT("heavy mechanic foot traffic and ground-in shop grit across the bright center slab") },
 		{ TEXT("bay-lift-apron-wear"), EKind::Traffic, 7979.1, 2082.9, 6.158, 1.85, 1.45, -6, EFace::PosX, 0, 0.56, false, 0.35, true, TEXT("worn concrete drive-in lane between the roll-up door and the two-post lift") },
-		{ TEXT("bay-work-grit"), EKind::Threshold, 7975.2, 2082.8, 6.158, 1.35, 1.65, 8, EFace::PosX, 0, 0.54, false, 0.35, true, TEXT("dry brake dust, sand, and tracked-in yard grit along the workbench and lift bay") },
+		{ TEXT("bay-work-grit"), EKind::Threshold, 7975.0, 2082.1, 6.158, 1.55, 1.85, 12, EFace::PosX, 0, 0.64, false, 0.35, true, TEXT("dry brake dust, sand, and tracked-in yard grit along the workbench and lift bay") },
+		{ TEXT("bay-sw-slab-patina"), EKind::Threshold, 7974.8, 2080.6, 6.158, 1.45, 1.35, 18, EFace::PosX, 0, 0.66, false, 0.35, true, TEXT("warm-brown workshop grit, dusty footprints, and aged concrete patina across the south-west slab") },
+		{ TEXT("bay-sw-traffic-wash"), EKind::Traffic, 7975.6, 2079.8, 6.158, 1.75, 1.15, -14, EFace::PosX, 0, 0.58, false, 0.35, true, TEXT("worn mechanic path between the south-west bench, the oil drums, and the south lift post") },
+		{ TEXT("bay-drum-apron-patina"), EKind::Threshold, 7978.1, 2079.6, 6.158, 1.5, 0.95, -8, EFace::PosX, 0, 0.58, false, 0.35, true, TEXT("warm shop dust and drum-handling traffic along the south-east concrete apron") },
 		{ TEXT("bay-tyre-track-south"), EKind::Tyre, 7978.8, 2082.15, 6.158, 2.6, 0.28, -3, EFace::PosX, 0, 0.48, false, 0.35, true, TEXT("rubber tyre tracks from cars pulling in through the bay door onto the south lift arm") },
 		{ TEXT("bay-tyre-track-north"), EKind::Tyre, 7978.8, 2083.85, 6.158, 2.6, 0.28, -3, EFace::PosX, 0, 0.46, false, 0.35, true, TEXT("rubber tyre tracks from cars pulling in through the bay door onto the north lift arm") },
 		{ TEXT("bay-lift-oil-sump"), EKind::Oil, 7976.7, 2083.1, 6.158, 0.95, 0.65, 22, EFace::PosX, 0, 0.58, false, 0.35, true, TEXT("darkened oil and transmission fluid soak on the concrete beneath the lift") },
-		{ TEXT("bay-drum-floor-stain"), EKind::Oil, 7979.1, 2080.2, 6.158, 0.9, 0.58, -28, EFace::PosX, 0, 0.52, false, 0.35, true, TEXT("old spilled motor oil and grease worked into the concrete ahead of the oil drums") },
+		{ TEXT("bay-sw-oil-smudge"), EKind::Oil, 7975.3, 2080.9, 6.158, 0.72, 0.48, 34, EFace::PosX, 0, 0.48, false, 0.35, true, TEXT("tracked hydraulic fluid and grease smudge southwest of the front lift post") },
+		{ TEXT("bay-drum-floor-stain"), EKind::Oil, 7979.0, 2080.1, 6.158, 0.95, 0.62, -28, EFace::PosX, 0, 0.62, false, 0.35, true, TEXT("old spilled motor oil and grease worked into the concrete ahead of the oil drums") },
 	};
 	for (const FRow& R : Rows)
 	{
