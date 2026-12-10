@@ -9,6 +9,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "S47Atmos.h"
+#include "S47ExteriorFixtures.h"
 #include "S47LampLift.h"
 #include "S47SaroLight.h"
 #include "S47FxLift.h"
@@ -958,6 +959,7 @@ void AS47Web::UpdateNativeLighting()
 	UpdateScreenLighting();
 	UpdateArrayLighting();
 	UpdateExteriorLighting();
+	S47ExteriorFixtures::UpdateLegacyLenses(this);
 	UpdateLabLighting();
 	const auto Look = LookdevEnvironmentNow();
 	if (LightingPost)
