@@ -715,4 +715,7 @@ public:
 
 private:
 	TOptional<double> Chapter6DawnLift, Chapter6SunElevation;
+
+	UFUNCTION()
+	void OnSublevelShown();
 };
