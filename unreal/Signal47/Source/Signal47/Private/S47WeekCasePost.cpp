@@ -2,6 +2,7 @@
 #include "S47WeekCaseChurch.h"
 #include "S47WeekCaseField.h"
 #include "S47CaseEndBeat.h"
+#include "S47CaseShot.h"
 #include "S47CalicheAccess.h"
 #include "S47Audio.h"
 #include "S47EventPlaces.h"
@@ -50,6 +51,8 @@ namespace S47WeekPost
  constexpr uint32 SaltNight=0x57503331u,SaltAuto=0x57503332u,SaltLen=0x57503333u;
  const TCHAR* const SoundKey=TEXT("weekcase-post");
  const TCHAR* const OmenId=TEXT("weekcase:post");
+ const TCHAR* const ShotTag=TEXT("post");
+ FVector DoorShotAt(const FVector& Door){return Door+FVector(0,1.2,0);}
  // The morning before: where and when, never what. Stiff, no contractions, as he is.
  const TCHAR* const HookLines[]={
   TEXT("That empty place in town, nobody at the counter now. After midnight it is on my needle, longer every night."),
@@ -431,10 +434,14 @@ void FS47WeekCasePost::Apply(const FS47WeekCase::FOut& O,EPhase Was)
  if(O.bBreach)
  {
   FVector Door;double D=-1;
-  if(PlaceAt(Door,D)&&M->Audio)
+  if(PlaceAt(Door,D))
   {
-   S47ShedSound::Play(M,S47ShedSound::EKind::Splinter,Door+FVector(0,1.,0),1.f,1.1f,int32(S.CaseNight)%4);
-   FS47Sound B;B.Gain=.3f;B.At=Door+FVector(0,1.5,0);B.Dur=1.6f;M->Audio->Sfx(TEXT("alienRadio"),B);
+   if(M->Audio)
+   {
+    S47ShedSound::Play(M,S47ShedSound::EKind::Splinter,Door+FVector(0,1.,0),1.f,1.1f,int32(S.CaseNight)%4);
+    FS47Sound B;B.Gain=.3f;B.At=Door+FVector(0,1.5,0);B.Dur=1.6f;M->Audio->Sfx(TEXT("alienRadio"),B);
+   }
+   S47CaseShot::Offer(M,S47CaseShot::EKind::Door,S47WeekPost::DoorShotAt(Door),S.CaseNight,S47WeekPost::ShotTag); // CASE-SHOT-20261204 (N-11)
   }
   UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: phase three, the glass goes, at %s"),*S47Hap::ClockText(F->Clock()));
  }
@@ -891,6 +898,26 @@ bool FS47WeekCasePost::SelfTest(TArray<FString>& Lines)
    &&Shift.S.Phase==EPhase::Hook&&!Shift.S.bDaleHook&&!Shift.S.bSlip&&!Shift.S.bNightCall&&Shift.HookSince<0&&HookMoved.bDaleHook;
   Check(bPhases&&bRefusesNull&&bRestored&&bHookReset,
    TEXT("all post phases keep hold/night invariants, DevStart refuses without Freeform, DevStop restores prior state, and Hook night shifts reset hook/slip flags"));
+ }
+ // CASE-SHOT-20261204 (N-11) / PLAN-CHECK-2: Week 3 breach camera grab aim, per-case book tag, and reduced-motion / driving gates.
+ {
+  const FVector Shot=S47WeekPost::DoorShotAt(FVector(10.,0.,20.));
+  S47CaseShot::FBook Book;
+  const bool bTag=FCString::Strcmp(S47WeekPost::ShotTag,TEXT("post"))==0&&S47CaseShot::FreeFor(Book,S47CaseShot::EKind::Door,18,S47WeekPost::ShotTag);
+  S47CaseShot::Use(Book,S47CaseShot::EKind::Door,18,S47WeekPost::ShotTag);
+  const bool bOnce=!S47CaseShot::FreeFor(Book,S47CaseShot::EKind::Door,18,S47WeekPost::ShotTag)&&S47CaseShot::FreeFor(Book,S47CaseShot::EKind::Door,18,TEXT("shed"));
+  S47CaseShot::FIn Clear;Clear.DistM=12.;
+  const TCHAR* Why=TEXT("");
+  const bool bClear=S47CaseShot::Decide(Clear,Why);
+  S47CaseShot::FIn Reduced=Clear;Reduced.bHeadMotion=false;
+  const bool bReduced=!S47CaseShot::Decide(Reduced,Why);
+  S47CaseShot::FIn NoMoments=Clear;NoMoments.bMoments=false;
+  const bool bNoMoments=!S47CaseShot::Decide(NoMoments,Why);
+  S47CaseShot::FIn Driving=Clear;Driving.bDriving=true;
+  const bool bDriving=!S47CaseShot::Decide(Driving,Why);
+  const bool bSafeNull=!S47CaseShot::Offer(nullptr,S47CaseShot::EKind::Door,Shot,18,S47WeekPost::ShotTag);
+  Check(Shot.Equals(FVector(10.,1.2,20.))&&bTag&&bOnce&&bClear&&bReduced&&bNoMoments&&bDriving&&bSafeNull,
+   TEXT("week three case shot aims 1.2 m above the door, keeps its own post book once per night, and gates on reduced motion, camera moments, and driving"));
  }
  // The words: clean, no names, no brands, no Story's number or clock, and nothing of what it is before it.
  {
