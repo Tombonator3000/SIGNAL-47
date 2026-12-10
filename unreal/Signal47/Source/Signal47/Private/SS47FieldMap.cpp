@@ -2,6 +2,7 @@
 #include "S47CaseTokens.h"
 #include "S47TextCritic.h"
 #include "S47CaseFieldTests.h"
+#include "S47Convent.h"
 #include "S47EventPlaces.h"
 #include "S47FieldLife.h"
 #include "S47FreeformWorld.h"
@@ -1104,14 +1105,24 @@ void SS47FieldMap::SurveyWorld() const
 	// Caliche's buildings, road-local, as the web export's town stood them (its colliders) and the native town and CalicheAccess
 	// rebuilt them in place (the sheriff's room, for one: root -16 2106, footprint -10..0 by -6..6). Once a building can be walked
 	// into, what stops a walker is only its walls, so the town is not left to the colliders below.
+	const bool bConvent = S47Convent::Present();
 	static const double TownBlocks[][4] = {
 		{ -27, -17, 2066, 2078 }, { -27, -17.4, 2078, 2088 },   // the gas station
 		{ -26, -16, 2100, 2112 }, { -25, -15, 2126, 2140 },     // the sheriff, the laundromat
 		{ -29, -15, 2152, 2172 }, { -31, -15, 2190, 2214 },     // the Plaza, the feed store
 		{ 20, 30, 2030, 2042 }, { 20.5, 29.5, 2058, 2070 },     // 1420 AM, the souvenir shop
-		{ 21, 35, 2091, 2100 },                                 // the church
 		{ 24, 33, 2128, 2138 }, { 24.5, 32, 2152, 2161 }, { 25, 34, 2180, 2190 }, { -28, -19, 2236, 2246 } }; // the four houses
 	for (const auto& T4 : TownBlocks) Blocks.Add({ FBox2D(FVector2D(T4[0], T4[2]), FVector2D(T4[1], T4[3])) });
+	if (bConvent)
+	{
+		// CHURCH-COLONIAL-20261113: San Isidro stands as the mission church (nave 12 x 9 m, narrower sacristy 3 x 4.5 m behind it; cross on the nave).
+		FBlock Nave; Nave.Box = FBox2D(FVector2D(21, 2091), FVector2D(33, 2100)); Nave.bChurch = true; Blocks.Add(Nave);
+		Blocks.Add({ FBox2D(FVector2D(33, 2093.25), FVector2D(36, 2097.75)) });
+	}
+	else
+	{
+		Blocks.Add({ FBox2D(FVector2D(21, 2091), FVector2D(35, 2100)) }); // the white board church
+	}
 	// M4's temporary boxes (S47TownSites; the sheet is Freeform's): drawn as the buildings they stand for, from their one table.
 	for (const FBox2D& Temp : S47TownSites::SolidFootprints()) Blocks.Add({ Temp });
 	if (S47FarmBuildings::Available()) for (const FBox2D& Plot : S47FarmBuildings::Plots()) Blocks.Add({ Plot });
@@ -1384,6 +1395,12 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 			Pen.Lines({ Crest, Crest - FVector2f(0, 10) }, Ink(), 1.4f, LBuilt);
 			Pen.Lines({ Crest - FVector2f(4, 7), Crest - FVector2f(-4, 7) }, Ink(), 1.4f, LBuilt);
 		}
+	}
+	if (S47Convent::Present() && Sc >= .5 && Visible(16.5, 2095.5, 20))
+	{
+		// Low forecourt wall with its west gate gap before the mission church's nave.
+		Pen.Lines({ OnPage(21, 2089.5), OnPage(12, 2089.5), OnPage(12, 2094.2) }, Ink(), 1.1f, LBuilt);
+		Pen.Lines({ OnPage(12, 2096.8), OnPage(12, 2101.5), OnPage(21, 2101.5) }, Ink(), 1.1f, LBuilt);
 	}
 	// The land's own names (the catalogue's: the west mesa, the east rim, the playa), and bench marks along the highway.
 	if (Sc >= .1)
