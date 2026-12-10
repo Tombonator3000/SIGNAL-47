@@ -1513,6 +1513,7 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
  OK&=FS47ShedGlow::SelfTest(Lines);
  OK&=S47ShedSound::SelfTest(Lines);
  OK&=FS47FarmSearcher::SelfTest(Lines); // PLAN-CHECK-1 (patch 4)
+ OK&=FS47WeekCase::SearchSelfTest(Lines); // PLAN-CHECK-1 (S47WeekCaseSearch.cpp: breach hold/knockback, flash-freeze, sound lures)
  OK&=S47CaseShot::SelfTest(Lines); // CASE-SHOT-20261204 (N-11, s47.week.CaseShot)
  {
   // WEEKPATCH5-20261202 (patch 5, F10 «force B/C/D/E → morning»): a forced way out is the state a real one settles in (Out, settled,

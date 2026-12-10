@@ -65,7 +65,7 @@ void FS47FreeformTest::StepShadeShots(double Dt)
 {
  using namespace S47ShadeShotsLocal;
  Age+=FMath::Min(Dt,.2);
- IConsoleVariable* const CvNew=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.cryptid.NewShade"));
+ static IConsoleVariable* const CvNew=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.cryptid.NewShade"));
  const auto End=[&](bool bGood,const FString& Why)
  {
   if(CvNew&&!SsRun.NewShadeWas.IsEmpty())CvNew->Set(*SsRun.NewShadeWas,ECVF_SetByCode);

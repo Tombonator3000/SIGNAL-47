@@ -79,7 +79,7 @@ void FS47FreeformTest::StepTuneShots(double Dt)
  const bool bLive=S47Crosstalk::LiveNow(Xt)&&Xt.bHive;
  if(TsRun.bTrack&&bLive&&FMath::IsFinite(Xt.Mhz))Rx.Frequency=Xt.Mhz+TsRun.DialOff;
  if(Hold>0){Hold-=Dt;return;}
- IConsoleVariable* const CvMark=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.Mark"));
+ static IConsoleVariable* const CvMark=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.Mark"));
  const auto Shoot=[&](const FString& Name)
  {
   Shot(Name);++TsRun.Pictures;

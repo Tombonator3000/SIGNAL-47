@@ -561,7 +561,7 @@ void FS47Taken::Apply()
   GapTapeN=Tape.RecordingTake();
   TSet<int32> TapedNights;for(const FS47Tape::FTake& Tk:Tape.Takes())if(!Tk.bUnbidden)TapedNights.Add(FS47FreeformSession::NightOf(Tk.Clock));
   TapedNights.Add(Night);
-  const IConsoleVariable* Learn=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.alien.HiveLearn"));
+  static IConsoleVariable* const Learn=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.alien.HiveLearn"));
   bTapeErased=FS47Aftermath::TapeErased(true,S47TakenWake::WeekOf(Night),S47Hive::On()&&(!Learn||Learn->GetInt()!=0),TapedNights.Num());
   // Into the take at their places, in order, the take held open to the end of it (FS47Tape::WriteHole); erased, a blank span: nothing
   // kept over it and no hiss on playback. Close to the microphone (at their feet) as loud as it was, the rest as the unplaced are taped.

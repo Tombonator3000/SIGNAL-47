@@ -1433,11 +1433,11 @@ bool FS47WeekCaseField::SelfTest(TArray<FString>& Lines)
    for(int32 I=1;I<D.Num();++I){const double G=D[I]-D[I-1];bDark&=G>=DarkLo-1e-6&&G<=DarkHi+1e-6;Steps.Add(int32(G*20.));}
   }
   Check(bDark&&Steps.Num()>=6,TEXT("HORROR-SETS (9): the array dies at 0.5 to 1.1 s a dish, unevenly (a clack at each, walking in)"));
-  Check(BreathMay(10.,30.,true)&&!BreathMay(28.5,30.,true)&&!BreathMay(29.9,30.,true)&&BreathMay(28.5,30.,false)&&BreathMay(50.,-1.,true),
+  Check(BreathMay(10.,30.,true)&&!BreathMay(28.5,30.,true)&&!BreathMay(29.9,30.,true)&&BreathMay(28.5,30.,false)&&BreathMay(50.,-1.,true)&&!BreathMay(std::numeric_limits<double>::quiet_NaN(),30.,true),
    TEXT("HORROR-SETS (9): the figure's breath stops 2 s before each look (s47.week.Case4Pace 0: as before)"));
   Check(SayThought(true,false,false)&&!SayThought(true,true,false)&&!SayThought(true,false,true)&&SayThought(false,true,true),
    TEXT("HORROR-SETS (9): a thought about what happens only to a player not facing it who has not seen it; 0: always, as before"));
-  Check(ClackTick(5.)>ClackTick(80.)&&ClackTick(80.)>ClackTick(200.)&&ClackTick(200.)>0.f&&ClackTick(ClackReach+1.)==0.f&&ClackTick(-1.)==0.f&&ClackTick(std::numeric_limits<double>::quiet_NaN())==0.f&&ClackTick(0.)<=1.f,
+  Check(DarkTimes(26,0,true).Num()==1&&ClackTick(5.)>ClackTick(80.)&&ClackTick(80.)>ClackTick(200.)&&ClackTick(200.)>0.f&&ClackTick(ClackReach+1.)==0.f&&ClackTick(-1.)==0.f&&ClackTick(std::numeric_limits<double>::quiet_NaN())==0.f&&ClackTick(0.)<=1.f,
    TEXT("HORROR-SETS (10): each relay's clack ticks on the pad, harder the nearer it comes"));
  }
  // Save and Continue: an older save has none; on the ground it is the night waiting again; done is kept; the key is listed.

@@ -28,7 +28,7 @@ void FS47FreeformTest::StepPropFixShots(double Dt)
  if(Age>150){Finish(false,FString::Printf(TEXT("prop fix shots exceeded the time bound at stage %d"),Stage));return;}
  if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->World)return;
  auto& F=*M->Freeform;
- IConsoleVariable* Fix=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.PropFix"));
+ static IConsoleVariable* const Fix=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.PropFix"));
  static const TCHAR* const Modes[]={TEXT("before"),TEXT("after")};
  static const TCHAR* const Views[]={TEXT("radio-box"),TEXT("records"),TEXT("receiver-desk"),TEXT("array-desk"),TEXT("radio-calendar")};
  constexpr int32 ViewCount=int32(UE_ARRAY_COUNT(Views)),ShotCount=ViewCount*int32(UE_ARRAY_COUNT(Modes));

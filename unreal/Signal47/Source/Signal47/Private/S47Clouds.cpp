@@ -419,9 +419,10 @@ void AS47Web::UpdateCloudLight(const FVector& SunDirection, float Daylight)
 		if (Gate != LoggedGate)
 		{
 			LoggedGate = Gate;
+			static IConsoleVariable* const NightSunFixCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.sky.NightSunFix"));
 			UE_LOG(LogTemp, Display, TEXT("S47: night clouds: set-sun glow %s (sun %.1f deg, daylight %.3f; s47.clouds.NightGlowFix %d, s47.sky.NightSunFix %d, s47.clouds.MoonNight %d, moon %.2f)"),
 				Gate ? TEXT("held off at night") : TEXT("free"), El, Daylight, CvNightGlowFix.GetValueOnGameThread(),
-				IConsoleManager::Get().FindConsoleVariable(TEXT("s47.sky.NightSunFix")) ? IConsoleManager::Get().FindConsoleVariable(TEXT("s47.sky.NightSunFix"))->GetInt() : -1,
+				NightSunFixCv ? NightSunFixCv->GetInt() : -1,
 				CvMoonNight.GetValueOnGameThread(), SkyMoon);
 		}
 	}

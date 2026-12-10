@@ -46,8 +46,8 @@ void FS47FreeformTest::StepRainShots(double Dt)
  if (RainStage.IsValid() && M && M->Player)
   RainStage->Step(FMath::Min(Dt, .1), 3, S47DevWaves::EPhase::Fight, 0, .3, FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z));
  if (Hold > 0) { Hold -= Dt; return; }
- IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.weather.RainOcclusion"));
- const auto End = [this, Cv]
+ static IConsoleVariable* const Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.weather.RainOcclusion"));
+ const auto End = [this]
  {
   if (Cv) Cv->Set(1, ECVF_SetByCode);
   if (RainStage.IsValid()) { RainStage->Stop(); RainStage.Reset(); }
