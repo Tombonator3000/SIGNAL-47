@@ -298,7 +298,18 @@ void FS47AssessMonthTest::Step(FS47Predecessor& P,double Dt)
  {
   // LOOP-R12A-20261117: ROUTING 7's telex the morning after the letter was read, torn off at the machine as a player does (everything
   // printed comes off together, so a full roll never holds it back), and only then the credits (FS47Predecessor::RoutingRead).
-  if(F.TelexReady()){F.TearOffTelex();M->UI->Close(true);S.Hold=.5;return;}
+  if(F.TelexReady())
+  {
+   const bool bCreditsBefore=P.CreditsRolling()||P.Found(TEXT("end-credits"));
+   const bool bTearingRouting=!bPart4Later&&F.OnTelex(Routing);
+   F.TearOffTelex();M->UI->Close(true);
+   if(bTearingRouting&&!F.OnTelex(Routing))
+   {
+    if(!Check(F.Day()>P.ReadDay&&F.InTelexTray(Routing)&&!bCreditsBefore,TEXT("LOOP-R12A: ROUTING 7's telex came after the day the letter was read and is torn off; no credits before it")))return;
+    S.Stage=9;S.Since=S.Age;return;
+   }
+   S.Hold=.5;return;
+  }
   if(bPart4Later)
   {
    // review: the early telex of day 16 still on the machine (printing) is torn off first (TelexReady above), never left behind

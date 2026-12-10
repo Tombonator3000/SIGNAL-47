@@ -32,7 +32,7 @@ void FS47FreeformTest::StepCattleRigShots(double Dt)
  if(Age>360){Finish(false,FString::Printf(TEXT("cattle rig shots exceeded the time bound at stage %d"),Stage));return;}
  if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->World||!M->Freeform->Places||!M->Freeform->Happenings)return;
  auto& F=*M->Freeform;US47World& W=*M->World;FS47Happenings& H=*F.Happenings;
- IConsoleVariable* Rig2=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.events.CattleRig2"));
+ static IConsoleVariable* const Rig2=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.events.CattleRig2"));
  static double Gx=0,Gz=0;
  static bool bStage2Placed=false;
  auto ToHour=[&](double Hour){const double Want=FMath::Fmod(Hour*3600.,86400.),Now=FMath::Fmod(F.Clock(),86400.);F.TestAdvance(FMath::Fmod(Want-Now+86400.,86400.));};
