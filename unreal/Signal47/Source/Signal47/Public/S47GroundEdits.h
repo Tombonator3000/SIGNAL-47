@@ -32,6 +32,8 @@ namespace S47GroundEdits
 	SIGNAL47_API TArray<FBox2D> ClearBoxes();
 	/** The installed ground mesh holds exactly what this site registered (2 cm), and Freeform's land is the one in use. */
 	SIGNAL47_API bool Baked(const FString& Id);
+	/** Same mesh-match check without gating on S47Relief::Active(), for sites registered before relief activates on frame 1. */
+	SIGNAL47_API bool BakedMatch(const FString& Id);
 	/** Everything registered, as the JSON the mesh tool reads. */
 	SIGNAL47_API FString Json();
 	/** Distance from a point to a rectangle, 0 inside (for tests). */

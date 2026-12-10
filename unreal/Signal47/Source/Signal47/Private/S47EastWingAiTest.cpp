@@ -611,11 +611,15 @@ bool FS47EastWingAiTest::Step(double Dt)
 			FString::Printf(TEXT("closed personnel door blocks 27 cm player capsule sweep (%s)"),
 				bBlockedPersSweep ? TEXT("UNBLOCKED") : *BlockedHit));
 
+		// Route south of SM_EW_CaseworkIsland (X~23.09..24.11, Z=0.385..2.815) and north of SM_EW_GreenBench (Z~4.32..5.12),
+		// keeping clear of the cot collider (saro:cot, X=20.94..21.66, Z=1.98..3.92) with the 27 cm player radius.
 		struct FSeg { FVector A, B; const TCHAR* Name; };
 		const FSeg Segments[] = {
-			{ { 21.85, Y, 4.3 },  { 22.8,  Y, 4.3  }, TEXT("Room0->CenterAisle") },
-			{ { 22.8,  Y, 4.3 },  { 22.8,  Y, 2.9  }, TEXT("CenterAisle->Doorway02Align") },
-			{ { 22.8,  Y, 2.9 },  { 26.0,  Y, 2.9  }, TEXT("Room0->Doorway02") },
+			{ { 21.85, Y, 4.3 },  { 22.4,  Y, 4.3  }, TEXT("Room0->CotClearX") },
+			{ { 22.4,  Y, 4.3 },  { 22.4,  Y, 3.65 }, TEXT("Room0->SouthAisle") },
+			{ { 22.4,  Y, 3.65 }, { 24.9,  Y, 3.65 }, TEXT("SouthAisle->EastAisle") },
+			{ { 24.9,  Y, 3.65 }, { 24.9,  Y, 2.9  }, TEXT("EastAisle->Doorway02Align") },
+			{ { 24.9,  Y, 2.9 },  { 26.0,  Y, 2.9  }, TEXT("Room0->Doorway02") },
 			{ { 26.0,  Y, 2.9 },  { 28.5,  Y, 2.9  }, TEXT("Doorway02->Room2") },
 			{ { 28.5,  Y, 2.9 },  { 31.6,  Y, 3.4  }, TEXT("Room2->Doorway23") },
 			{ { 31.6,  Y, 3.4 },  { 35.4,  Y, 2.5  }, TEXT("Doorway23->Garage") },
@@ -667,8 +671,11 @@ bool FS47EastWingAiTest::Step(double Dt)
 			Shot(TEXT("02-scenario-b-blocked-personnel"));
 
 			WalkRoute = {
-				FVector(22.8,  0.0, 4.3),
-				FVector(22.8,  0.0, 2.9),
+				FVector(21.85, 0.0, 4.3),
+				FVector(22.4,  0.0, 4.3),
+				FVector(22.4,  0.0, 3.65),
+				FVector(24.9,  0.0, 3.65),
+				FVector(24.9,  0.0, 2.9),
 				FVector(26.0,  0.0, 2.9),
 				FVector(28.5,  0.0, 2.9),
 				FVector(31.6,  0.0, 3.4),

@@ -6,6 +6,7 @@
 #include "S47SignalBasis.h"
 #include "S47SignalInstrument.h"
 #include "S47SignalKept.h"
+#include "S47Observing.h"
 
 void US47Audio::ReceiverTextureStop(FReceiverTextureGraph& G)
 {
@@ -89,6 +90,8 @@ void US47Audio::MonitorReceiver(const FS47Rx& Rx,const FS47Profile& Profile,cons
 }
 void US47Audio::ReceiverMonitorOff()
 {
+ S47SignalInstrument::TakeMonitor();
+ ReceiverStationSlot=-1;
  if(!bReceiverMonitor)return;
  bReceiverMonitor=false;ReceiverTextureStop(ReceiverTexture);
 }
@@ -101,7 +104,12 @@ void US47Audio::MonitorReceiverRecording(const FString& SourceId,double Gain,dou
  if(Cursor<0){ReceiverRecordingOff();return;}
  ReceiverTextureFrame(ReceiverTape,SourceId,Gain,Bandwidth,Quality,Cursor,TextureVersion,bKept?SignalMul:1.,bKept?NoiseMul:1.);
 }
-void US47Audio::ReceiverRecordingOff(){ReceiverTextureStop(ReceiverTape);}
+void US47Audio::ReceiverRecordingOff()
+{
+ double SignalMul=1.,NoiseMul=1.;
+ S47SignalKept::TakeTape(SignalMul,NoiseMul);
+ ReceiverTextureStop(ReceiverTape);
+}
 
 bool US47Audio::ReceiverMonitorSelfTest(TArray<FString>& Lines)
 {
@@ -146,6 +154,62 @@ bool US47Audio::ReceiverMonitorSelfTest(TArray<FString>& Lines)
  }
  { // NUMBERS-STATION-20261203: the numbers station's graph, on a context of its own
   auto* B=NewObject<US47Audio>();B->Unlock(false,false);Good&=FS47NumbersStation::GraphSelfTest(B,Lines);
+ }
+ { // SIGNAL-EXT-08: all four card sources, control reference vs original, tuning audibility, and clean release/restore
+  auto* ExtA=NewObject<US47Audio>();ExtA->Unlock(false,false);
+  auto ExtRender=[&]()
+  {
+   const int32 N=24000;TArray<float> PCM;PCM.SetNumZeroed(N*2);ExtA->Ctx->Render(PCM.GetData(),N,2);
+   double Energy=0;bool bFin=true;for(int32 I=N/2;I<PCM.Num();++I){bFin&=FMath::IsFinite(PCM[I])&&FMath::Abs(PCM[I])<1.;Energy+=double(PCM[I])*PCM[I];}
+   return bFin?FMath::Sqrt(Energy/N):-1.;
+  };
+  bool bAllSources=true,bTuning=true,bRelease=true;
+  const auto& Runs=FS47Observing::Runs();
+  for(int32 S=0;S<S47SignalBasis::Count&&S<Runs.Num();++S)
+  {
+   const FS47Profile& Prof=Runs[S].P;
+   FS47Rx Dial;Dial.bPowered=true;Dial.Azimuth=.5*(Prof.Az[0]+Prof.Az[1]);Dial.Frequency=Prof.F;Dial.Gain=.5*(Prof.Gain[0]+Prof.Gain[1]);Dial.Bandwidth=.5*(Prof.Bw[0]+Prof.Bw[1]);
+   const S47SignalInstrument::FHeard HeardDial=S47SignalInstrument::Dials(Dial,Prof);
+   S47SignalInstrument::FMonitor Shape;Shape.bSet=true;Shape.Far=1.;Shape.SignalMul=HeardDial.Signal;Shape.NoiseMul=HeardDial.Noise;Shape.Bandwidth=HeardDial.Bandwidth;
+   S47SignalInstrument::SetMonitor(Shape);
+   const FString Id=FString::Printf(TEXT("freeform-source-%d"),S);
+   ExtA->MonitorReceiver(Dial,Prof,Id,1.,2);
+   const double CleanRms=ExtRender();
+   bAllSources&=ExtA->ReceiverMonitorOn()&&CleanRms>.005&&!S47SignalInstrument::TakeMonitor().bSet;
+   Dial.Bandwidth=FMath::Max(1.,Prof.Bw[0]-5.);
+   const S47SignalInstrument::FHeard NarrowDial=S47SignalInstrument::Dials(Dial,Prof);
+   Shape.SignalMul=NarrowDial.Signal;Shape.NoiseMul=NarrowDial.Noise;Shape.Bandwidth=NarrowDial.Bandwidth;
+   S47SignalInstrument::SetMonitor(Shape);
+   ExtA->MonitorReceiver(Dial,Prof,Id,1.,2);ExtRender();
+   const double NarrowHz=ExtA->ReceiverTexture.Filter?ExtA->ReceiverTexture.Filter->Frequency.Value():0.;
+   Dial.Bandwidth=FMath::Min(100.,Prof.Bw[1]+20.);
+   const S47SignalInstrument::FHeard WideDial=S47SignalInstrument::Dials(Dial,Prof);
+   Shape.SignalMul=WideDial.Signal;Shape.NoiseMul=WideDial.Noise;Shape.Bandwidth=WideDial.Bandwidth;
+   S47SignalInstrument::SetMonitor(Shape);
+   ExtA->MonitorReceiver(Dial,Prof,Id,1.,2);
+   const double WideRms=ExtRender();
+   const double WideHz=ExtA->ReceiverTexture.Filter?ExtA->ReceiverTexture.Filter->Frequency.Value():0.;
+   bTuning&=WideHz>NarrowHz+150.&&WideRms>.001&&!S47SignalInstrument::TakeMonitor().bSet;
+   ExtA->ReceiverMonitorOff();
+   bRelease&=!ExtA->ReceiverMonitorOn()&&ExtRender()<1e-5&&!S47SignalInstrument::TakeMonitor().bSet;
+  }
+  S47SignalKept::SetTape(1.2,0.5);
+  ExtA->MonitorReceiverRecording(TEXT("freeform-source-2"),55.,45.,.9,1.0,2);
+  const double OrigRms=ExtRender();
+  double LeakSig=-1.,LeakNoise=-1.;
+  bRelease&=OrigRms>.005&&!S47SignalKept::TakeTape(LeakSig,LeakNoise);
+  ExtA->ReceiverRecordingOff();
+  const double OffTapeRms=ExtRender();
+  S47SignalKept::SetTape(1.4,0.4);
+  ExtA->ReceiverRecordingOff();
+  bRelease&=OffTapeRms<1e-5&&!S47SignalKept::TakeTape(LeakSig,LeakNoise);
+  ExtA->MonitorReceiverRecording(TEXT("freeform-reference"),55.,45.,1.,0.,2);
+  const double CtrlRms=ExtRender();
+  ExtA->ReceiverRecordingOff();
+  bRelease&=CtrlRms>.005&&ExtRender()<1e-5;
+  Check(bAllSources&&bTuning,TEXT("SIGNAL-EXT-08: all four card sources render shaped monitor audio with audible tuning response and zero leftover shape"));
+  Check(bRelease,TEXT("SIGNAL-EXT-08: monitor and tape stops consume leftover shapes, render silence cleanly, and restore on next frame"));
+  if(ExtA->Ctx.IsValid())ExtA->Ctx->Close();
  }
  return Good;
 }

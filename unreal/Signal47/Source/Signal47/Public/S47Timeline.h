@@ -5,7 +5,6 @@
 // Legacy cases retain their original event clock and document stamps.
 namespace S47Timeline
 {
- inline constexpr int32 LegacyVersion = 1, EveningVersion = 2;
  inline constexpr double ShiftStart = -6 * 3600, Finale = 5 * 3600 + 29 * 60, Departure = 5 * 3600 + 20 * 60;
  inline double Day(double C) { return FMath::Fmod(FMath::Fmod(C, 86400.) + 86400., 86400.); }
  inline double Night(double C) { const double D = Day(C); return D >= 12 * 3600 ? D - 86400 : D; }
@@ -18,8 +17,8 @@ namespace S47Timeline
  }
  // Authored short jumps on the same signed night axis. Only completed work requests them.
  inline constexpr double Calibration = -5 * 3600 - 30 * 60;
- inline constexpr double Sky01 = -2 * 3600 - 30 * 60, EveningFiled = -20 * 60;
- inline constexpr double FeederDrive = 1 * 3600 + 35 * 60, FirstEncounter = 2 * 3600, TownReport = 2 * 3600 + 15 * 60;
+ inline constexpr double Sky01 = -2 * 3600 - 30 * 60;
+ inline constexpr double FirstEncounter = 2 * 3600;
  inline double AdvanceMilestone(double Current, double Requested, bool bBeforeResidual)
  {
   if (!FMath::IsFinite(Requested)) return Current;
