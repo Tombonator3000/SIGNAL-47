@@ -1107,6 +1107,153 @@
     "outside": false,
     "window": 0.14,
     "must_snap": false
+   },
+   {
+    "id": "bay-center-wear",
+    "kind": "traffic",
+    "cause": "heavy mechanic foot traffic and ground-in shop grit across the bright center slab",
+    "at": [
+     7976.6,
+     2080.8
+    ],
+    "y": 6.158,
+    "r": [
+     2.1,
+     1.55
+    ],
+    "turn": 12,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.62,
+    "outside": false,
+    "window": 0.35,
+    "must_snap": true
+   },
+   {
+    "id": "bay-lift-apron-wear",
+    "kind": "traffic",
+    "cause": "worn concrete drive-in lane between the roll-up door and the two-post lift",
+    "at": [
+     7979.1,
+     2082.9
+    ],
+    "y": 6.158,
+    "r": [
+     1.85,
+     1.45
+    ],
+    "turn": -6,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.56,
+    "outside": false,
+    "window": 0.35,
+    "must_snap": true
+   },
+   {
+    "id": "bay-work-grit",
+    "kind": "threshold",
+    "cause": "dry brake dust, sand, and tracked-in yard grit along the workbench and lift bay",
+    "at": [
+     7975.2,
+     2082.8
+    ],
+    "y": 6.158,
+    "r": [
+     1.35,
+     1.65
+    ],
+    "turn": 8,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.54,
+    "outside": false,
+    "window": 0.35,
+    "must_snap": true
+   },
+   {
+    "id": "bay-tyre-track-south",
+    "kind": "tyre",
+    "cause": "rubber tyre tracks from cars pulling in through the bay door onto the south lift arm",
+    "at": [
+     7978.8,
+     2082.15
+    ],
+    "y": 6.158,
+    "r": [
+     2.6,
+     0.28
+    ],
+    "turn": -3,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.48,
+    "outside": false,
+    "window": 0.35,
+    "must_snap": true
+   },
+   {
+    "id": "bay-tyre-track-north",
+    "kind": "tyre",
+    "cause": "rubber tyre tracks from cars pulling in through the bay door onto the north lift arm",
+    "at": [
+     7978.8,
+     2083.85
+    ],
+    "y": 6.158,
+    "r": [
+     2.6,
+     0.28
+    ],
+    "turn": -3,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.46,
+    "outside": false,
+    "window": 0.35,
+    "must_snap": true
+   },
+   {
+    "id": "bay-lift-oil-sump",
+    "kind": "oil",
+    "cause": "darkened oil and transmission fluid soak on the concrete beneath the lift",
+    "at": [
+     7976.7,
+     2083.1
+    ],
+    "y": 6.158,
+    "r": [
+     0.95,
+     0.65
+    ],
+    "turn": 22,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.58,
+    "outside": false,
+    "window": 0.35,
+    "must_snap": true
+   },
+   {
+    "id": "bay-drum-floor-stain",
+    "kind": "oil",
+    "cause": "old spilled motor oil and grease worked into the concrete ahead of the oil drums",
+    "at": [
+     7979.1,
+     2080.2
+    ],
+    "y": 6.158,
+    "r": [
+     0.9,
+     0.58
+    ],
+    "turn": -28,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.52,
+    "outside": false,
+    "window": 0.35,
+    "must_snap": true
    }
   ]
  }

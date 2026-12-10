@@ -341,6 +341,13 @@ S47StationGrime::FConfig S47StationGrime::FConfig::Defaults()
 		{ TEXT("plinth-till-east"), EKind::Scuff, 7982.05, 2069.75, 5.446, 0.6, 0.17, 0, EFace::PosZ, 0.02, 0.85, false, 0.2, false, TEXT("shoe scuffs on the plinth by the register") },
 		{ TEXT("plinth-aisle"), EKind::Scuff, 7979.03, 2071.6, 5.446, 0.9, 0.17, 0, EFace::PosX, 0.02, 0.8, false, 0.2, false, TEXT("shoe scuffs along the counter's aisle front") },
 		{ TEXT("jamb-door"), EKind::Scuff, 7982.75, 2066.43, 5.446, 0.19, 0.4, 0, EFace::PosX, 0.65, 0.8, false, 0.2, false, TEXT("hands and shoulders on the frame beside the door") },
+		{ TEXT("bay-center-wear"), EKind::Traffic, 7976.6, 2080.8, 6.158, 2.1, 1.55, 12, EFace::PosX, 0, 0.62, false, 0.35, true, TEXT("heavy mechanic foot traffic and ground-in shop grit across the bright center slab") },
+		{ TEXT("bay-lift-apron-wear"), EKind::Traffic, 7979.1, 2082.9, 6.158, 1.85, 1.45, -6, EFace::PosX, 0, 0.56, false, 0.35, true, TEXT("worn concrete drive-in lane between the roll-up door and the two-post lift") },
+		{ TEXT("bay-work-grit"), EKind::Threshold, 7975.2, 2082.8, 6.158, 1.35, 1.65, 8, EFace::PosX, 0, 0.54, false, 0.35, true, TEXT("dry brake dust, sand, and tracked-in yard grit along the workbench and lift bay") },
+		{ TEXT("bay-tyre-track-south"), EKind::Tyre, 7978.8, 2082.15, 6.158, 2.6, 0.28, -3, EFace::PosX, 0, 0.48, false, 0.35, true, TEXT("rubber tyre tracks from cars pulling in through the bay door onto the south lift arm") },
+		{ TEXT("bay-tyre-track-north"), EKind::Tyre, 7978.8, 2083.85, 6.158, 2.6, 0.28, -3, EFace::PosX, 0, 0.46, false, 0.35, true, TEXT("rubber tyre tracks from cars pulling in through the bay door onto the north lift arm") },
+		{ TEXT("bay-lift-oil-sump"), EKind::Oil, 7976.7, 2083.1, 6.158, 0.95, 0.65, 22, EFace::PosX, 0, 0.58, false, 0.35, true, TEXT("darkened oil and transmission fluid soak on the concrete beneath the lift") },
+		{ TEXT("bay-drum-floor-stain"), EKind::Oil, 7979.1, 2080.2, 6.158, 0.9, 0.58, -28, EFace::PosX, 0, 0.52, false, 0.35, true, TEXT("old spilled motor oil and grease worked into the concrete ahead of the oil drums") },
 	};
 	for (const FRow& R : Rows)
 	{
@@ -826,7 +833,7 @@ bool S47StationGrime::SelfTest(TArray<FString>& Lines)
 		}
 		Check(bKinds, FString::Printf(TEXT("%s: every kind's colour, opacity, roughness, fade, tear and tile in range; the floor and ground kinds dark (no channel over .45)"), Which));
 		TSet<FString> Ids;
-		int32 NBad = 0, NHit = 0, NIn = 0, NOut = 0, NWater = 0;
+		int32 NBad = 0, NHit = 0, NIn = 0, NOut = 0, NWater = 0, NBay = 0;
 		TArray<FString> Bad;
 		for (const FSpot& Sp : Set->Spots)
 		{
@@ -835,18 +842,22 @@ bool S47StationGrime::SelfTest(TArray<FString>& Lines)
 				&& S47SGrL::In(Sp.R.X, .05, 9) && S47SGrL::In(Sp.R.Y, .05, 3) && S47SGrL::In(Sp.Opacity, .05, 1) && S47SGrL::In(Sp.Window, 0, 1)
 				&& S47SGrL::In(Sp.Lift, 0, 2) && S47SGrL::In(Sp.Turn, -360, 360) && Sp.Face != EFace::Count;
 			Ids.Add(Sp.Id);
-			// the shop's inside (town.json gasStation's walls): inside spots in it, outside ones out of it; the ceiling's above the tubes
+			// the shop's inside (town.json gasStation's walls) and the service bay (floor 6.158, x 7973.0..7982.65, z 2078.0..2088.0):
+			// inside spots in them, outside ones out of them; the ceiling's above the tubes
 			const bool bInShop = Sp.At.X >= 7973.2 && Sp.At.X <= 7982.8 && Sp.At.Y >= 2066.2 && Sp.At.Y <= 2077.8;
-			bSpot &= Sp.bOutside ? (!bInShop || Sp.At.X > 7983.0) : bInShop;
+			const bool bInBay = Sp.At.X >= 7973.0 && Sp.At.X <= 7982.65 && Sp.At.Y >= 2078.0 && Sp.At.Y <= 2088.0;
+			const bool bInStation = bInShop || bInBay;
+			bSpot &= Sp.bOutside ? (!bInStation || Sp.At.X > 7983.0) : bInStation;
 			if (Sp.Kind == EKind::Water) { bSpot &= Sp.Y > 8.0 && !Sp.bOutside; ++NWater; }
+			else if (bInBay && !Sp.bOutside) { bSpot &= Sp.Y > 6.0 && Sp.Y < 6.4; ++NBay; }
 			else bSpot &= Sp.Y < 6.0;
 			if (!bSpot) { ++NBad; Bad.Add(Sp.Id); }
 			for (const FKeep& Kp : KeepOuts()) if (Conflicts(Sp, L, Kp)) { ++NHit; Bad.Add(FString::Printf(TEXT("%s by %s"), *Sp.Id, Kp.Name)); }
 			(Sp.bOutside ? NOut : NIn) += 1;
 		}
-		Check(NBad == 0 && Set->Spots.Num() >= 30 && NIn >= 20 && NOut >= 8 && NWater >= 1,
-			FString::Printf(TEXT("%s: %d spots (%d inside, %d outside, %d at the ceiling vent), ids unique, each with a cause, sizes and opacities in range, inside the shop or out of it as marked%s%s"),
-				Which, Set->Spots.Num(), NIn, NOut, NWater, NBad ? TEXT("; bad: ") : TEXT(""), *FString::Join(Bad, TEXT(", "))));
+		Check(NBad == 0 && Set->Spots.Num() >= 30 && NIn >= 20 && NBay >= 5 && NOut >= 8 && NWater >= 1,
+			FString::Printf(TEXT("%s: %d spots (%d inside, %d in bay, %d outside, %d at the ceiling vent), ids unique, each with a cause, sizes and opacities in range, inside the shop/bay or out of it as marked%s%s"),
+				Which, Set->Spots.Num(), NIn, NBay, NOut, NWater, NBad ? TEXT("; bad: ") : TEXT(""), *FString::Join(Bad, TEXT(", "))));
 		Check(NHit == 0, FString::Printf(TEXT("%s: no mark over a place the Night Shift lays something to pick up, the shop's light switch, the yard hopper or within 1.2 m of the shift's oil spill (%d keep-outs)"), Which, KeepOuts().Num()));
 	}
 	// the keep-out test itself: a lane over the cups conflicts, one a metre off does not; a wall band at the switch conflicts, below it not

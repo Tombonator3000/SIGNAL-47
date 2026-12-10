@@ -1380,31 +1380,31 @@ void FS47MidnightBackrooms::Dress3A(UStaticMeshComponent* DoorBox)
 	{
 		const int32 G=Dress.Group();
 		struct FFill { FVector At; float Lumens; double Reach; };
-		for(const FFill& F:{FFill{{7977.40,9.40,2079.90},74.f,7.},FFill{{7979.60,9.40,2085.60},54.f,6.}})
+		for(const FFill& F:{FFill{{7977.40,9.40,2079.90},42.f,7.},FFill{{7979.60,9.40,2085.60},34.f,6.}})
 		{
 			auto* Rect=Part<URectLightComponent>();
 			Rect->SetWorldLocationAndRotation(S47Three::ToUE(F.At),FRotator(-90.,90.,0.));
 			Rect->SetIntensityUnits(ELightUnits::Lumens);
 			Rect->SetIntensity(F.Lumens);
-			Rect->SetLightColor(FLinearColor(.96f,.99f,.91f));
+			Rect->SetLightColor(FLinearColor(.95f,.94f,.86f));
 			Rect->SetAttenuationRadius(float(F.Reach*100.));
 			Rect->SetSourceWidth(16.f);
 			Rect->SetSourceHeight(120.f);
 			Rect->SetBarnDoorAngle(88.f);
-			Rect->SetSpecularScale(0.18f);
+			Rect->SetSpecularScale(0.06f);
 			Rect->SetCastShadows(true);
 			Circuits[Workshop].Lamps.Add(Rect);
 			Dress.NewLight(G,Rect,F.Lumens);
 		}
-		for(const FFill& BounceDef:{FFill{{7977.60,9.72,2082.30},58.f,7.5},FFill{{7980.60,8.95,2085.10},48.f,5.5}})
+		for(const FFill& BounceDef:{FFill{{7977.60,9.72,2082.30},46.f,7.5},FFill{{7980.60,8.95,2085.10},40.f,5.5}})
 		{
 			auto* Bounce=Part<UPointLightComponent>();
 			Bounce->SetWorldLocation(S47Three::ToUE(BounceDef.At));
 			Bounce->SetAttenuationRadius(float(BounceDef.Reach*100.));
 			Bounce->SetIntensityUnits(ELightUnits::Lumens);
 			Bounce->SetIntensity(BounceDef.Lumens);
-			Bounce->SetLightColor(FLinearColor(.90f,.94f,.86f));
-			Bounce->SetSpecularScale(0.08f);
+			Bounce->SetLightColor(FLinearColor(.92f,.91f,.84f));
+			Bounce->SetSpecularScale(0.04f);
 			Bounce->SetCastShadows(false);
 			Circuits[Workshop].Lamps.Add(Bounce);
 			Dress.NewLight(G,Bounce,BounceDef.Lumens);
