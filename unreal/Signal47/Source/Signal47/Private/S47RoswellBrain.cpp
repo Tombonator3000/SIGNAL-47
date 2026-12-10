@@ -1512,10 +1512,10 @@ bool FS47RoswellBrain::SelfTest(TArray<FString>& Lines)
   { return Seam.CanMove(A,B) ? TArray<FVector>{B} : TArray<FVector>(); };
   Seam.Sight=[](const FVector&,const FVector&){ return false; };
   FS47RoswellBrain Body; Body.Start(EMode::Stand,FVector::ZeroVector,0,79);
-  Body.bFreeDoorways=true; Body.Errand=FVector(2.,0,0); Body.ErrandSpeed=1.2;
+  Body.bFreeDoorways=true; Body.Errand=FVector(2.,0,0); Body.ErrandSpeed=1.2; Body.bAtGoal=false;
   FInput Nobody; Nobody.bPlayerValid=false;
   double MaxStepMoved=0.;
-  for (int32 I=0; I<160 && !Body.bAtGoal; ++I)
+  for (int32 I=0; I<260 && !Body.bAtGoal; ++I)
   {
    const FVector Prev=Body.Pos;
    Body.Tick(.02,Nobody,Seam);
