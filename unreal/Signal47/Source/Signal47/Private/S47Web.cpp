@@ -1,4 +1,5 @@
 #include "S47Web.h"
+#include "S47AnchorRegistry.h"
 #include "S47Gaze.h"
 #include "Async/Async.h"
 #include "S47PlaylogFixes.h"
@@ -1178,6 +1179,7 @@ void AS47Web::Enter(const FString& Area)
 	{
 		if (UTexture2D* Tex = LoadObject<UTexture2D>(nullptr, **T)) SkyMid->SetTextureParameterValue(TEXT("Sky"), Tex);
 	}
+	FS47AnchorRegistry::Get().RefreshFromWorld(GetWorld());
 }
 
 void AS47Web::ApplyHemi()
