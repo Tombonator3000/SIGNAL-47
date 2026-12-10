@@ -1113,18 +1113,18 @@
     "kind": "traffic",
     "cause": "heavy mechanic foot traffic and ground-in shop grit across the bright center slab",
     "at": [
-     7976.6,
-     2080.8
+     7976.3,
+     2080.9
     ],
     "y": 6.158,
     "r": [
-     2.1,
-     1.55
+     2.35,
+     1.75
     ],
-    "turn": 12,
+    "turn": 10,
     "face": "+x",
     "lift": 0,
-    "opacity": 0.62,
+    "opacity": 0.68,
     "outside": false,
     "window": 0.35,
     "must_snap": true
@@ -1155,18 +1155,81 @@
     "kind": "threshold",
     "cause": "dry brake dust, sand, and tracked-in yard grit along the workbench and lift bay",
     "at": [
-     7975.2,
-     2082.8
+     7975.0,
+     2082.1
     ],
     "y": 6.158,
     "r": [
-     1.35,
-     1.65
+     1.55,
+     1.85
     ],
-    "turn": 8,
+    "turn": 12,
     "face": "+x",
     "lift": 0,
-    "opacity": 0.54,
+    "opacity": 0.64,
+    "outside": false,
+    "window": 0.35,
+    "must_snap": true
+   },
+   {
+    "id": "bay-sw-slab-patina",
+    "kind": "threshold",
+    "cause": "warm-brown workshop grit, dusty footprints, and aged concrete patina across the south-west slab",
+    "at": [
+     7974.8,
+     2080.6
+    ],
+    "y": 6.158,
+    "r": [
+     1.45,
+     1.35
+    ],
+    "turn": 18,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.66,
+    "outside": false,
+    "window": 0.35,
+    "must_snap": true
+   },
+   {
+    "id": "bay-sw-traffic-wash",
+    "kind": "traffic",
+    "cause": "worn mechanic path between the south-west bench, the oil drums, and the south lift post",
+    "at": [
+     7975.6,
+     2079.8
+    ],
+    "y": 6.158,
+    "r": [
+     1.75,
+     1.15
+    ],
+    "turn": -14,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.58,
+    "outside": false,
+    "window": 0.35,
+    "must_snap": true
+   },
+   {
+    "id": "bay-drum-apron-patina",
+    "kind": "threshold",
+    "cause": "warm shop dust and drum-handling traffic along the south-east concrete apron",
+    "at": [
+     7978.1,
+     2079.6
+    ],
+    "y": 6.158,
+    "r": [
+     1.5,
+     0.95
+    ],
+    "turn": -8,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.58,
     "outside": false,
     "window": 0.35,
     "must_snap": true
@@ -1235,22 +1298,43 @@
     "must_snap": true
    },
    {
+    "id": "bay-sw-oil-smudge",
+    "kind": "oil",
+    "cause": "tracked hydraulic fluid and grease smudge southwest of the front lift post",
+    "at": [
+     7975.3,
+     2080.9
+    ],
+    "y": 6.158,
+    "r": [
+     0.72,
+     0.48
+    ],
+    "turn": 34,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.48,
+    "outside": false,
+    "window": 0.35,
+    "must_snap": true
+   },
+   {
     "id": "bay-drum-floor-stain",
     "kind": "oil",
     "cause": "old spilled motor oil and grease worked into the concrete ahead of the oil drums",
     "at": [
-     7979.1,
-     2080.2
+     7979.0,
+     2080.1
     ],
     "y": 6.158,
     "r": [
-     0.9,
-     0.58
+     0.95,
+     0.62
     ],
     "turn": -28,
     "face": "+x",
     "lift": 0,
-    "opacity": 0.52,
+    "opacity": 0.62,
     "outside": false,
     "window": 0.35,
     "must_snap": true
