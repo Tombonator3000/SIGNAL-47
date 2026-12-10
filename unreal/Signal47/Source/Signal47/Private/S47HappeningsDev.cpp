@@ -301,6 +301,51 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
   if(H&&!H->HasSite(TEXT("rv"))&&!H->DevStart(TEXT("stranded_rv"),FString(),Why)){Tell(false,Why);return;}
   ToSite(TEXT("rv"),16,TEXT("The camper, every light on. E on the door."));
  });
+ // TOM-1127-22 (Night 3, FN3State): 19:30..20:40 mailbox before dew, and 20:10+ OPS return.
+ AddDev(E,G,TEXT("Night 3: mailbox dew and OPS return"),TEXT("20:15 on night 3 at the SARO mailbox (before 20:40 dew; OPS return ready from 20:10)"),[this,Haps]
+ {
+  auto* Sess=Session();FS47Happenings* Hap=Haps();
+  if(!Sess||!Hap){Tell(false,TEXT("Freeform only"));return;}
+  if(DevGateRefuses(S47TextFixOn(),DevRun(),true)){Tell(false,TEXT("this needs a developer run, where nothing is saved. F10, Run the night, Go to a test run."));return;}
+  const int32 BigN=Hap->BigHappened()>0?Hap->BigHappened():Hap->BigPlan().Night;
+  if(BigN==3){Tell(false,TEXT("Night 3 is this seed's big night: start another Freeform test run for Night 3's mailbox and OPS return."));return;}
+  const int32 CurNight=FS47FreeformSession::NightOf(Sess->Clock());
+  if(CurNight>3||(CurNight==3&&FS47Happenings::NightHour(Sess->Clock())>=24.))
+  {
+   Tell(false,TEXT("this game is past night 3's evening window: start a new Freeform test run"));
+   return;
+  }
+  const double Night3Eve=2.*86400.+S47SpineBeats::N3FromHour*3600.;
+  if(Sess->Clock()<Night3Eve)Sess->TestAdvance(Night3Eve-Sess->Clock());
+  if(Sess->Mail&&!Sess->Mail->Live())Sess->Mail->TestOn();
+  FString MailArea=TEXT("saro");double MailX=-20.7,MailZ=31.15;
+  if(Sess->Mail)Sess->Mail->WorldSpot(MailArea,MailX,MailZ);
+  const FString StatusPre=Hap->SpineStatusLine();
+  const bool bWasPostedBeforeGo=StatusPre.Contains(TEXT("post:waiting"))||StatusPre.Contains(TEXT("post:picked"))||StatusPre.Contains(TEXT("post:paid"))||StatusPre.Contains(TEXT("post:dew"));
+  FStage Stage;Stage.Day=3;Stage.From=20.25;Stage.To=24.;Stage.Area=MailArea;Stage.bNeedsDev=true;
+  Stage.Where=[MailX,MailZ]{return FVector2D(MailX,MailZ);};
+  Stage.Yaw=-UE_DOUBLE_HALF_PI;
+  Go(Stage,[this,Haps,MailX,MailZ,bWasPostedBeforeGo]
+  {
+   auto* Fs=Session();FS47Happenings* Hs=Haps();
+   if(!Fs||!Hs){Tell(false,TEXT("Freeform only"));return;}
+   if(Fs->Director&&Fs->Director->Busy())Fs->Director->CancelForTest();
+   if(!Hs->Ground().IsEmpty())Hs->DevClear(false);
+   if(Fs->Mail&&!Fs->Mail->Live())Fs->Mail->TestOn();
+   FString Why;
+   const FString Status0=Hs->SpineStatusLine();
+   const bool bPostedNow=Status0.Contains(TEXT("post:waiting"))||Status0.Contains(TEXT("post:picked"))||Status0.Contains(TEXT("post:paid"))||Status0.Contains(TEXT("post:dew"));
+   if(!bPostedNow)Hs->DevSpinePlayLead(Why);
+   else if(bWasPostedBeforeGo&&Status0.Contains(TEXT("ops:pending")))Hs->DevSpinePlayLead(Why);
+   const double EyeY=M&&M->Player?M->Player->FloorY+1.2:1.2;
+   AimAt(FVector(MailX+1.25,EyeY,MailZ-.15));
+   const FString Status=Hs->SpineStatusLine();
+   const FString Row=Hs->SpineBeatRow(Fs->Clock());
+   const bool bOk=Status.Contains(TEXT("n3("))&&(Status.Contains(TEXT("post:waiting"))||Status.Contains(TEXT("post:picked"))||Status.Contains(TEXT("post:paid"))||Status.Contains(TEXT("post:dew"))||Status.Contains(TEXT("ops:done")));
+   UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 Night 3 mailbox/OPS: %s (row=%s)"),*Status,*Row);
+   Tell(bOk,bOk?FString::Printf(TEXT("Night 3 at SARO mailbox (20:15, before 20:40 dew; OPS return ready from 20:10): %s%s"),*Status,Row.IsEmpty()?TEXT(""):*FString::Printf(TEXT(" | %s"),*Row)):(Why.IsEmpty()?FString(TEXT("Night 3 mailbox/OPS did not start")):Why),8);
+  });
+ });
  // Humour, once a week in play (never on a night with a danger): here, now.
  const auto Humor=[this,Haps](const FString& Kind,const FString& Say)
  {
@@ -726,51 +771,6 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    AimAt(FVector(Fx,EyeY,Fz));
    UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 Night 19 FencePale19 started at (%.1f, %.1f)"),Fx,Fz);
    Tell(true,TEXT("Something pale stands low by the east yard fence under the lamp edge. Watch it to record it and see it draw back."),7);
-  });
- });
- // TOM-1127-22 (Night 3, FN3State): 19:30..20:40 mailbox before dew, and 20:10+ OPS return.
- AddDev(E,G,TEXT("Night 3: mailbox dew and OPS return"),TEXT("20:15 on night 3 at the SARO mailbox (before 20:40 dew; OPS return ready from 20:10)"),[this,Haps]
- {
-  auto* Sess=Session();FS47Happenings* Hap=Haps();
-  if(!Sess||!Hap){Tell(false,TEXT("Freeform only"));return;}
-  if(DevGateRefuses(S47TextFixOn(),DevRun(),true)){Tell(false,TEXT("this needs a developer run, where nothing is saved. F10, Run the night, Go to a test run."));return;}
-  const int32 BigN=Hap->BigHappened()>0?Hap->BigHappened():Hap->BigPlan().Night;
-  if(BigN==3){Tell(false,TEXT("Night 3 is this seed's big night: start another Freeform test run for Night 3's mailbox and OPS return."));return;}
-  const int32 CurNight=FS47FreeformSession::NightOf(Sess->Clock());
-  if(CurNight>3||(CurNight==3&&FS47Happenings::NightHour(Sess->Clock())>=24.))
-  {
-   Tell(false,TEXT("this game is past night 3's evening window: start a new Freeform test run"));
-   return;
-  }
-  const double Night3Eve=2.*86400.+S47SpineBeats::N3FromHour*3600.;
-  if(Sess->Clock()<Night3Eve)Sess->TestAdvance(Night3Eve-Sess->Clock());
-  if(Sess->Mail&&!Sess->Mail->Live())Sess->Mail->TestOn();
-  FString MailArea=TEXT("saro");double MailX=-20.7,MailZ=31.15;
-  if(Sess->Mail)Sess->Mail->WorldSpot(MailArea,MailX,MailZ);
-  const FString StatusPre=Hap->SpineStatusLine();
-  const bool bWasPostedBeforeGo=StatusPre.Contains(TEXT("post:waiting"))||StatusPre.Contains(TEXT("post:picked"))||StatusPre.Contains(TEXT("post:paid"))||StatusPre.Contains(TEXT("post:dew"));
-  FStage Stage;Stage.Day=3;Stage.From=20.25;Stage.To=24.;Stage.Area=MailArea;Stage.bNeedsDev=true;
-  Stage.Where=[MailX,MailZ]{return FVector2D(MailX,MailZ);};
-  Stage.Yaw=-UE_DOUBLE_HALF_PI;
-  Go(Stage,[this,Haps,MailX,MailZ,bWasPostedBeforeGo]
-  {
-   auto* Fs=Session();FS47Happenings* Hs=Haps();
-   if(!Fs||!Hs){Tell(false,TEXT("Freeform only"));return;}
-   if(Fs->Director&&Fs->Director->Busy())Fs->Director->CancelForTest();
-   if(!Hs->Ground().IsEmpty())Hs->DevClear(false);
-   if(Fs->Mail&&!Fs->Mail->Live())Fs->Mail->TestOn();
-   FString Why;
-   const FString Status0=Hs->SpineStatusLine();
-   const bool bPostedNow=Status0.Contains(TEXT("post:waiting"))||Status0.Contains(TEXT("post:picked"))||Status0.Contains(TEXT("post:paid"))||Status0.Contains(TEXT("post:dew"));
-   if(!bPostedNow)Hs->DevSpinePlayLead(Why);
-   else if(bWasPostedBeforeGo&&Status0.Contains(TEXT("ops:pending")))Hs->DevSpinePlayLead(Why);
-   const double EyeY=M&&M->Player?M->Player->FloorY+1.2:1.2;
-   AimAt(FVector(MailX+1.25,EyeY,MailZ-.15));
-   const FString Status=Hs->SpineStatusLine();
-   const FString Row=Hs->SpineBeatRow(Fs->Clock());
-   const bool bOk=Status.Contains(TEXT("n3("))&&(Status.Contains(TEXT("post:waiting"))||Status.Contains(TEXT("post:picked"))||Status.Contains(TEXT("post:paid"))||Status.Contains(TEXT("post:dew"))||Status.Contains(TEXT("ops:done")));
-   UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 Night 3 mailbox/OPS: %s (row=%s)"),*Status,*Row);
-   Tell(bOk,bOk?FString::Printf(TEXT("Night 3 at SARO mailbox (20:15, before 20:40 dew; OPS return ready from 20:10): %s%s"),*Status,Row.IsEmpty()?TEXT(""):*FString::Printf(TEXT(" | %s"),*Row)):(Why.IsEmpty()?FString(TEXT("Night 3 mailbox/OPS did not start")):Why),8);
   });
  });
  // TOM-1127-22 (Night 21, Flat21 + Attendant21): lights over saucer_rock west of town and gas station attendant watching.
