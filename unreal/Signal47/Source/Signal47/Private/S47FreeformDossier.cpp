@@ -821,61 +821,76 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
   FS47FreeformSession M30(nullptr);M30.Begin(nullptr);M30.TestLiveRules();M30.Unknowns.SetHabitsFrom(HabitsFrom30);
   const int32 Tonight30=NightOf(M30.Clock());
   const int32 BaseBudget30=M30.Budget();
-  const FVector2D PtSmall(420,-880),PtLow(1100,-340),PtTall(1900,260),PtSilver(2500,-1200),PtVisor(-265,1010);
+  const FVector2D PtSmall(420,-880),PtLow(1100,-340),PtTall(1900,260),PtSilver(2500,-1200),PtVisor(-265,1010),PtRedMist(3100,900);
   const double Through30=S47AlienKinds::SignalFrom+4.;
   FString Words30;
-  // Week 1 (nights 1..7): Small collects 4+ types across 5 nights -> capped at MARKS before HabitsFrom; naming it stays unpaid and unfiled.
+  // Week 1 (nights 1..7): Small bridges each night with Shape at PtSmall -> MARKS on night 2, extra bearing once, capped at MARKS in Week 1.
   M30.TagEvidenceAt(TEXT("m30-sm-s1"),Small,Shape,1,1,&PtSmall);
-  M30.TagEvidenceAt(TEXT("m30-sm-g2"),Small,Ground,2,1,&PtSmall);
-  M30.TagEvidenceAt(TEXT("m30-sm-l3"),Small,Lamp,3,1,&PtSmall);
+  M30.TagEvidenceAt(TEXT("m30-sm-g1"),Small,Ground,1,1,&PtSmall);
+  M30.TagEvidenceAt(TEXT("m30-sm-s2"),Small,Shape,2,1,&PtSmall);
+  M30.TagEvidenceAt(TEXT("m30-sm-l2"),Small,Lamp,2,1,&PtSmall);
   const bool bW1Marks=M30.Unknowns.StageOfFile(1)==S47Dossier::EStage::Marks&&M30.DossierExtraOpen(Tonight30)&&M30.DossierSpendExtra(Tonight30)&&!M30.DossierSpendExtra(Tonight30);
-  M30.TagEvidenceAt(TEXT("m30-sm-t4"),Small,ETypeTape,4,2,&PtSmall);
-  M30.TagEvidenceAt(TEXT("m30-sm-k5"),Small,ETypeGeiger,5,2,&PtSmall);
+  M30.TagEvidenceAt(TEXT("m30-sm-s3"),Small,Shape,3,2,&PtSmall);
+  M30.TagEvidenceAt(TEXT("m30-sm-t3"),Small,ETypeTape,3,2,&PtSmall);
+  M30.TagEvidenceAt(TEXT("m30-sm-k3"),Small,ETypeGeiger,3,2,&PtSmall);
   const bool bW1Capped=M30.Unknowns.StageOfFile(1)==S47Dossier::EStage::Marks&&M30.DossierName(1,TEXT("Short ones"),Words30,true)
    &&!M30.Unknowns.Filed(1)&&!Words30.Contains(TEXT("CREDITED"))&&M30.Budget()==BaseBudget30&&M30.Unknowns.KindsFiled()==0&&S47Dossier::WardPoints(0)==0;
-  // Far two in Week 1: receiver takes + 4 types still cap at MARKS.
+  // Far two in Week 1: Silver links Tape (night 3) + Shape (night 3, same Day+Kind) + Shape/Lamp (night 4) -> MARKS; Shining stays at Outline.
+  const bool bTake30=S47Dossier::TakeHeard(Through30);
   M30.DossierHeardTake(3,TEXT("M30-SIL"),int32(ES47AlienKind::Nordic),int32(ES47Allowed::Full),Through30);
-  M30.DossierHeardTake(5,TEXT("M30-SHN"),int32(ES47AlienKind::Cosmic),int32(ES47Allowed::Full),Through30);
+  M30.TagEvidenceAt(TEXT("m30-sil-s3"),Silver,Shape,3,2,&PtSilver);
   M30.TagEvidenceAt(TEXT("m30-sil-s4"),Silver,Shape,4,2,&PtSilver);
-  M30.TagEvidenceAt(TEXT("m30-sil-l6"),Silver,Lamp,6,2,&PtSilver);
-  M30.TagEvidenceAt(TEXT("m30-sil-k7"),Silver,ETypeGeiger,7,2,&PtSilver);
+  M30.TagEvidenceAt(TEXT("m30-sil-l4"),Silver,Lamp,4,2,&PtSilver);
+  M30.DossierHeardTake(5,TEXT("M30-SHN"),int32(ES47AlienKind::Cosmic),int32(ES47Allowed::Full),Through30);
   const int32 SilverNum=M30.Unknowns.NumberOf(Silver),ShiningNum=M30.Unknowns.NumberOf(KShining);
-  const bool bFarW1=M30.Unknowns.StageOfFile(SilverNum)==S47Dossier::EStage::Marks&&M30.Unknowns.StageOfFile(ShiningNum)==S47Dossier::EStage::NoFile
+  const bool bFarW1=bTake30&&SilverNum==2&&ShiningNum==3&&M30.Unknowns.StageOfFile(SilverNum)==S47Dossier::EStage::Marks&&M30.Unknowns.StageOfFile(ShiningNum)==S47Dossier::EStage::Outline
    &&M30.DossierName(SilverNum,TEXT("Bright silence"),Words30,true)&&!M30.Unknowns.Filed(SilverNum)&&M30.Budget()==BaseBudget30;
-  // Week 2 (night 8 == HabitsFrom): Small advances to HABITS and auto-files under its Week 1 name for $5 once; Low files in Week 2.
+  // Week 2 (nights 8..12): Small reaches HABITS and auto-files under its Week 1 name for $5 once; Low reaches HABITS -> named -> FILED.
   M30.TestAdvance(7*86400);
   const bool bSmallFiled=M30.TagEvidenceAt(TEXT("m30-sm-s8"),Small,Shape,8,2,&PtSmall)&&M30.Unknowns.StageOfFile(1)==S47Dossier::EStage::Habits
    &&M30.Unknowns.Filed(1)&&M30.Unknowns.Paid(1)&&M30.Budget()==BaseBudget30+FiledAllowance&&M30.Unknowns.KindsFiled()==1&&S47Dossier::WardPoints(1)==0;
   M30.TagEvidenceAt(TEXT("m30-lw-s9"),Low,Shape,9,1,&PtLow);
-  M30.TagEvidenceAt(TEXT("m30-lw-g10"),Low,Ground,10,1,&PtLow);
-  M30.TagEvidenceAt(TEXT("m30-lw-t11"),Low,ETypeTape,11,1,&PtLow);
-  M30.TagEvidenceAt(TEXT("m30-lw-l12"),Low,Lamp,12,1,&PtLow);
+  M30.TagEvidenceAt(TEXT("m30-lw-g9"),Low,Ground,9,1,&PtLow);
+  M30.TagEvidenceAt(TEXT("m30-lw-s10"),Low,Shape,10,1,&PtLow);
+  M30.TagEvidenceAt(TEXT("m30-lw-t10"),Low,ETypeTape,10,1,&PtLow);
+  M30.TagEvidenceAt(TEXT("m30-lw-s11"),Low,Shape,11,1,&PtLow);
+  M30.TagEvidenceAt(TEXT("m30-lw-l11"),Low,Lamp,11,1,&PtLow);
   const int32 LowNum=M30.Unknowns.NumberOf(Low);
   const bool bLowFiled=M30.DossierName(LowNum,TEXT("Bent ones"),Words30,true)&&M30.Unknowns.Filed(LowNum)&&M30.Budget()==BaseBudget30+2*FiledAllowance
    &&M30.Unknowns.KindsFiled()==2&&S47Dossier::WardPoints(2)==1;
-  // Week 3 (nights 15..20): Tall reaches HABITS and files -> all 3 near filed ($15 total, Dr. Ward 2 points).
+  // Week 3 (nights 15..18): Tall reaches HABITS and files -> all 3 near filed ($15 total, Dr. Ward 2 points).
   M30.TestAdvance(7*86400);
   M30.TagEvidenceAt(TEXT("m30-tl-s15"),Tall,Shape,15,2,&PtTall);
-  M30.TagEvidenceAt(TEXT("m30-tl-g16"),Tall,Ground,16,2,&PtTall);
-  M30.TagEvidenceAt(TEXT("m30-tl-t17"),Tall,ETypeTape,17,2,&PtTall);
-  M30.TagEvidenceAt(TEXT("m30-tl-l18"),Tall,Lamp,18,2,&PtTall);
+  M30.TagEvidenceAt(TEXT("m30-tl-g15"),Tall,Ground,15,2,&PtTall);
+  M30.TagEvidenceAt(TEXT("m30-tl-s16"),Tall,Shape,16,2,&PtTall);
+  M30.TagEvidenceAt(TEXT("m30-tl-t16"),Tall,ETypeTape,16,2,&PtTall);
+  M30.TagEvidenceAt(TEXT("m30-tl-s17"),Tall,Shape,17,2,&PtTall);
+  M30.TagEvidenceAt(TEXT("m30-tl-l17"),Tall,Lamp,17,2,&PtTall);
   const int32 TallNum=M30.Unknowns.NumberOf(Tall);
   const bool bTallFiled=M30.DossierName(TallNum,TEXT("Long shadows"),Words30,true)&&M30.Unknowns.Filed(TallNum)&&M30.Budget()==BaseBudget30+3*FiledAllowance
    &&M30.Unknowns.KindsFiled()==3&&S47Dossier::WardPoints(3)==2;
-  // Week 4 (nights 22..30): Silver stays capped at MARKS past HabitsFrom; Later(Visor..Haul) stay isolated and capped at MARKS (0 Ward, $0).
+  // Week 4 (nights 22..30): Silver and Later(Visor..Haul) stay capped at MARKS past HabitsFrom (0 Ward, $0), even RedMist with Lamp.
   M30.TestAdvance(7*86400);
-  M30.TagEvidenceAt(TEXT("m30-sil-g22"),Silver,Ground,22,2,&PtSilver);
+  M30.TagEvidenceAt(TEXT("m30-sil-s22"),Silver,Shape,22,2,&PtSilver);
   M30.TagEvidenceAt(TEXT("m30-vis-s23"),KVisor,Shape,23,23,&PtVisor);
-  M30.TagEvidenceAt(TEXT("m30-vis-g24"),KVisor,Ground,24,1,&PtVisor);
-  M30.TagEvidenceAt(TEXT("m30-vis-t25"),KVisor,ETypeTape,25,1,&PtVisor);
-  M30.TagEvidenceAt(TEXT("m30-vis-l26"),KVisor,Lamp,26,1,&PtVisor);
-  M30.TagEvidenceAt(TEXT("m30-clw-s27"),KClaws,Shape,27,1,nullptr);
-  M30.TagEvidenceAt(TEXT("m30-sg-s28"),KSiege,Shape,28,1,nullptr);
-  M30.TagEvidenceAt(TEXT("m30-rm-s29"),KRedMist,Shape,29,1,nullptr);
+  M30.TagEvidenceAt(TEXT("m30-vis-g23"),KVisor,Ground,23,23,&PtVisor);
+  M30.TagEvidenceAt(TEXT("m30-vis-s24"),KVisor,Shape,24,1,&PtVisor);
+  M30.TagEvidenceAt(TEXT("m30-vis-t24"),KVisor,ETypeTape,24,1,&PtVisor);
+  M30.TagEvidenceAt(TEXT("m30-vis-s25"),KVisor,Shape,25,1,&PtVisor);
+  M30.TagEvidenceAt(TEXT("m30-vis-k25"),KVisor,ETypeGeiger,25,1,&PtVisor);
+  M30.TagEvidenceAt(TEXT("m30-rm-s26"),KRedMist,Shape,26,1,&PtRedMist);
+  M30.TagEvidenceAt(TEXT("m30-rm-g26"),KRedMist,Ground,26,1,&PtRedMist);
+  M30.TagEvidenceAt(TEXT("m30-rm-s27"),KRedMist,Shape,27,1,&PtRedMist);
+  M30.TagEvidenceAt(TEXT("m30-rm-l27"),KRedMist,Lamp,27,1,&PtRedMist);
+  M30.TagEvidenceAt(TEXT("m30-rm-s28"),KRedMist,Shape,28,1,&PtRedMist);
+  M30.TagEvidenceAt(TEXT("m30-rm-k28"),KRedMist,ETypeGeiger,28,1,&PtRedMist);
+  M30.TagEvidenceAt(TEXT("m30-clw-s28"),KClaws,Shape,28,1,nullptr);
+  M30.TagEvidenceAt(TEXT("m30-sg-s29"),KSiege,Shape,29,1,nullptr);
   M30.TagEvidenceAt(TEXT("m30-hl-s30"),KHaul,Shape,30,1,nullptr);
-  const int32 VisorNum=M30.Unknowns.NumberOf(KVisor);
+  const int32 VisorNum=M30.Unknowns.NumberOf(KVisor),RedMistNum=M30.Unknowns.NumberOf(KRedMist);
   const bool bLateCapped=M30.Unknowns.StageOfFile(SilverNum)==S47Dossier::EStage::Marks&&!M30.Unknowns.Filed(SilverNum)
    &&M30.Unknowns.StageOfFile(VisorNum)==S47Dossier::EStage::Marks&&!M30.Unknowns.Filed(VisorNum)
+   &&M30.Unknowns.StageOfFile(RedMistNum)==S47Dossier::EStage::Marks&&!M30.Unknowns.Filed(RedMistNum)
    &&M30.Budget()==BaseBudget30+3*FiledAllowance&&M30.Unknowns.KindsFiled()==3&&S47Dossier::WardPoints(3)==2;
   TArray<FString> Audit30Before,Audit30After;
   const int32 FailBefore=M30.Unknowns.Audit(Audit30Before,true);
