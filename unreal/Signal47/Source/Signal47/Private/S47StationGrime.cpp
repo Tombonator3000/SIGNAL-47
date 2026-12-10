@@ -14,6 +14,8 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "S47Freeform.h"
+#include "S47FreeformWorld.h"
 #include "S47Main.h"
 #include "S47Props.h"
 #include "S47Three.h"
@@ -341,19 +343,21 @@ S47StationGrime::FConfig S47StationGrime::FConfig::Defaults()
 		{ TEXT("plinth-till-east"), EKind::Scuff, 7982.05, 2069.75, 5.446, 0.6, 0.17, 0, EFace::PosZ, 0.02, 0.85, false, 0.2, false, TEXT("shoe scuffs on the plinth by the register") },
 		{ TEXT("plinth-aisle"), EKind::Scuff, 7979.03, 2071.6, 5.446, 0.9, 0.17, 0, EFace::PosX, 0.02, 0.8, false, 0.2, false, TEXT("shoe scuffs along the counter's aisle front") },
 		{ TEXT("jamb-door"), EKind::Scuff, 7982.75, 2066.43, 5.446, 0.19, 0.4, 0, EFace::PosX, 0.65, 0.8, false, 0.2, false, TEXT("hands and shoulders on the frame beside the door") },
-		{ TEXT("bay-center-wear"), EKind::Traffic, 7976.3, 2080.9, 6.158, 2.35, 1.75, 10, EFace::PosX, 0, 0.68, false, 0.35, true, TEXT("heavy mechanic foot traffic and ground-in shop grit across the bright center slab") },
+		{ TEXT("bay-center-wear"), EKind::Traffic, 7976.8, 2081.2, 6.158, 2.8, 2.2, 10, EFace::PosX, 0, 0.72, false, 0.35, true, TEXT("heavy mechanic foot traffic and ground-in shop grit across the bright center slab") },
 		{ TEXT("bay-lift-apron-wear"), EKind::Traffic, 7979.1, 2082.9, 6.158, 1.85, 1.45, -6, EFace::PosX, 0, 0.56, false, 0.35, true, TEXT("worn concrete drive-in lane between the roll-up door and the two-post lift") },
 		{ TEXT("bay-work-grit"), EKind::Threshold, 7975.0, 2082.1, 6.158, 1.55, 1.85, 12, EFace::PosX, 0, 0.64, false, 0.35, true, TEXT("dry brake dust, sand, and tracked-in yard grit along the workbench and lift bay") },
-		{ TEXT("bay-sw-slab-patina"), EKind::Threshold, 7974.8, 2080.6, 6.158, 1.45, 1.35, 18, EFace::PosX, 0, 0.66, false, 0.35, true, TEXT("warm-brown workshop grit, dusty footprints, and aged concrete patina across the south-west slab") },
+		{ TEXT("bay-sw-slab-patina"), EKind::Threshold, 7974.6, 2080.0, 6.158, 1.7, 1.6, 18, EFace::PosX, 0, 0.68, false, 0.35, true, TEXT("warm-brown workshop grit, dusty footprints, and aged concrete patina across the south-west slab") },
 		{ TEXT("bay-sw-traffic-wash"), EKind::Traffic, 7975.6, 2079.8, 6.158, 1.75, 1.15, -14, EFace::PosX, 0, 0.58, false, 0.35, true, TEXT("worn mechanic path between the south-west bench, the oil drums, and the south lift post") },
 		{ TEXT("bay-drum-apron-patina"), EKind::Threshold, 7978.1, 2079.6, 6.158, 1.5, 0.95, -8, EFace::PosX, 0, 0.58, false, 0.35, true, TEXT("warm shop dust and drum-handling traffic along the south-east concrete apron") },
-		{ TEXT("bay-sw-fixture-wear"), EKind::Traffic, 7977.4, 2080.0, 6.158, 1.55, 1.25, -18, EFace::PosX, 0, 0.84, false, 0.35, true, TEXT("heavy scuffed workshop grime under the south-west fluorescent fixture") },
-		{ TEXT("bay-sw-post-patina"), EKind::Traffic, 7975.8, 2080.6, 6.158, 1.45, 1.15, 24, EFace::PosX, 0, 0.78, false, 0.35, true, TEXT("warm dusty scuffing and ground-in shop wear around the south lift post slab") },
+		{ TEXT("bay-sw-fixture-wear"), EKind::Traffic, 7977.4, 2080.0, 6.158, 2.1, 1.6, -18, EFace::PosX, 0, 0.68, false, 0.35, true, TEXT("heavy scuffed workshop grime under the south-west fluorescent fixture") },
+		{ TEXT("bay-sw-post-patina"), EKind::Traffic, 7975.8, 2080.4, 6.158, 1.9, 1.5, 24, EFace::PosX, 0, 0.64, false, 0.35, true, TEXT("warm dusty scuffing and ground-in shop wear around the south lift post slab") },
+		{ TEXT("bay-east-apron-wear"), EKind::Traffic, 7980.4, 2081.2, 6.158, 2.1, 1.85, -8, EFace::PosX, 0, 0.62, false, 0.35, true, TEXT("scuffed mechanic path and dusty concrete wash between the east drums, breaker wall, and bay door apron") },
+		{ TEXT("bay-north-lane-wear"), EKind::Threshold, 7977.8, 2085.6, 6.158, 3.2, 1.6, 4, EFace::PosX, 0, 0.56, false, 0.35, true, TEXT("weathered concrete dust and foot traffic along the north lockers, tire rack, and NE drums") },
 		{ TEXT("bay-tyre-track-south"), EKind::Tyre, 7978.8, 2082.15, 6.158, 2.6, 0.28, -3, EFace::PosX, 0, 0.48, false, 0.35, true, TEXT("rubber tyre tracks from cars pulling in through the bay door onto the south lift arm") },
 		{ TEXT("bay-tyre-track-north"), EKind::Tyre, 7978.8, 2083.85, 6.158, 2.6, 0.28, -3, EFace::PosX, 0, 0.46, false, 0.35, true, TEXT("rubber tyre tracks from cars pulling in through the bay door onto the north lift arm") },
 		{ TEXT("bay-lift-oil-sump"), EKind::Oil, 7976.7, 2083.1, 6.158, 0.95, 0.65, 22, EFace::PosX, 0, 0.58, false, 0.35, true, TEXT("darkened oil and transmission fluid soak on the concrete beneath the lift") },
 		{ TEXT("bay-sw-oil-smudge"), EKind::Oil, 7975.3, 2080.9, 6.158, 0.72, 0.48, 34, EFace::PosX, 0, 0.48, false, 0.35, true, TEXT("tracked hydraulic fluid and grease smudge southwest of the front lift post") },
-		{ TEXT("bay-drum-floor-stain"), EKind::Oil, 7979.0, 2080.1, 6.158, 0.95, 0.62, -28, EFace::PosX, 0, 0.62, false, 0.35, true, TEXT("old spilled motor oil and grease worked into the concrete ahead of the oil drums") },
+		{ TEXT("bay-drum-floor-stain"), EKind::Oil, 7979.0, 2080.1, 6.158, 0.95, 0.62, -28, EFace::PosX, 0, 0.52, false, 0.35, true, TEXT("old spilled motor oil and grease worked into the concrete ahead of the oil drums") },
 	};
 	for (const FRow& R : Rows)
 	{
@@ -624,6 +628,11 @@ void S47StationGrime::Step(US47Main* M)
 	if (!S.bBuilt)
 	{
 		if (K <= 0) return; // nothing made at 0: exactly d314
+		// Wait until the town leg is actually drawn (e.g., after Freeform leaves SARO) and Freeform backrooms exist, so must_snap traces find surfaces.
+		const FString Area = W->Area();
+		const bool bTownDrawn = (Area == TEXT("road") || Area == TEXT("diner")) && Station->IsVisible() && !Station->bHiddenInGame;
+		const bool bBackroomsReady = !M->IsFreeform() || (M->Freeform && M->Freeform->Field && M->Freeform->Field->CalicheRooms());
+		if (!bTownDrawn || !bBackroomsReady) return;
 		S.bBuilt = true;
 		S.Web = W;
 		S.Station = Station;
