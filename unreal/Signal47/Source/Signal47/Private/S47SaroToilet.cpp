@@ -58,6 +58,7 @@
 #include "StaticMeshResources.h"
 #include "UnrealClient.h"
 #include "S47Atmos.h"
+#include <limits>
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroToilet, Log, All);
 
@@ -1945,7 +1946,8 @@ bool SelfTestImpl(TArray<FString>& Lines)
  bool bOk = true;
  auto Check = [&](bool bCond, const TCHAR* What) { Lines.Add(FString::Printf(TEXT("%s saro toilet: %s"), bCond ? TEXT("ok") : TEXT("FAIL"), What)); bOk &= bCond; };
  Check(CoverOf(true, true, true, true) == 2. && CoverOf(true, true, true, false) == 1. && CoverOf(true, true, false, true) == 1. && CoverOf(true, true, false, false) == 0.
-  && CoverOf(true, false, true, true) == 0. && CoverOf(false, true, true, true) == 0.,
+  && CoverOf(true, false, true, true) == 0. && CoverOf(false, true, true, true) == 0.
+  && CoverOf(false, false, false, false) == 0. && CoverOf(true, false, false, true) == 0. && CoverOf(false, true, false, true) == 0.,
   TEXT("hidden only shut, bolted and dark; shut and bolted or dark, as crouching; open or outside, nothing"));
  Check(FMath::IsNearlyEqual(S47Sneak::SightReach(CoverOf(true, true, true, true)), S47Sneak::HiddenSight, 1e-6) && S47Sneak::HuntPace(2, false) < S47Sneak::HuntPace(1, false)
   && S47Sneak::SightReach(CoverOf(true, true, true, false)) < 24.,
@@ -1962,12 +1964,22 @@ bool SelfTestImpl(TArray<FString>& Lines)
  Check(S47SaroToilet::MeetingComes(true, false, true, true) && S47SaroToilet::MeetingComes(false, true, true, true) && !S47SaroToilet::MeetingComes(false, false, true, true) && !S47SaroToilet::MeetingComes(true, true, false, true) && !S47SaroToilet::MeetingComes(true, true, true, false),
   TEXT("LOOP-R10B: a door visit or the yard's hunt live comes to the restroom too, but only to a player bolted in, and only from 02:00"));
  Check(S47SaroToilet::VisitWhy(false, 5., false, true, false, true) == S47SaroToilet::EVisitWhy::Meeting && S47SaroToilet::VisitWhy(false, 3.9, false, true, false, true) == S47SaroToilet::EVisitWhy::None
+  && S47SaroToilet::VisitWhy(false, 4., false, false, false, true) == S47SaroToilet::EVisitWhy::None
   && S47SaroToilet::VisitWhy(false, 5., true, true, false, true) == S47SaroToilet::EVisitWhy::None && S47SaroToilet::VisitWhy(false, 5., false, true, false, false) == S47SaroToilet::EVisitWhy::None
-  && S47SaroToilet::VisitWhy(false, 5., false, true, true, true) == S47SaroToilet::EVisitWhy::None && S47SaroToilet::VisitWhy(false, 12.5, false, true, true, true) == S47SaroToilet::EVisitWhy::Errand
-  && S47SaroToilet::VisitWhy(false, 12.5, false, false, true, true) == S47SaroToilet::EVisitWhy::None && S47SaroToilet::VisitWhy(true, 2.5, true, false, false, false) == S47SaroToilet::EVisitWhy::Forced,
+  && S47SaroToilet::VisitWhy(false, 5., false, true, true, true) == S47SaroToilet::EVisitWhy::None && S47SaroToilet::VisitWhy(false, 12., false, true, true, true) == S47SaroToilet::EVisitWhy::None
+  && S47SaroToilet::VisitWhy(false, 12.5, false, true, true, true) == S47SaroToilet::EVisitWhy::Errand
+  && S47SaroToilet::VisitWhy(false, 12.5, false, false, true, true) == S47SaroToilet::EVisitWhy::None && S47SaroToilet::VisitWhy(true, 2.5, true, false, false, false) == S47SaroToilet::EVisitWhy::Forced
+  && S47SaroToilet::VisitWhy(true, 2., false, true, true, true) == S47SaroToilet::EVisitWhy::None,
   TEXT("LOOP-R10B: the branch: a live meeting after 4 s bolted in, once a night; on the errand's night only the errand's own rule (12 s, its dice); forced first"));
- Check(SeenThroughCrack(true, 3.5, 6.6) && SeenThroughCrack(false, 2.8, 5.4) && !SeenThroughCrack(false, 3.45, 6.35) && !SeenThroughCrack(false, 4.1, 6.6),
-  TEXT("through the crack: lit, anywhere; dark, only in its line (the south half by the hinge is out of it)"));
+ {
+  const double NaN = std::numeric_limits<double>::quiet_NaN();
+  Check(SeenThroughCrack(true, 3.5, 6.6) && SeenThroughCrack(true, NaN, NaN)
+   && SeenThroughCrack(false, 2.8, 5.4) && SeenThroughCrack(false, 3.94, 5.89)
+   && !SeenThroughCrack(false, 3.95, 5.4) && !SeenThroughCrack(false, 2.8, 5.9)
+   && !SeenThroughCrack(false, 3.45, 6.35) && !SeenThroughCrack(false, 4.1, 6.6)
+   && !SeenThroughCrack(false, NaN, 5.4) && !SeenThroughCrack(false, 2.8, NaN),
+   TEXT("through the crack: lit, anywhere; dark, only in its line (the south half by the hinge and non-finite coords are out of it)"));
+ }
  Check(NearForMusic(true, true, true, 3.) && !NearForMusic(false, true, true, 3.) && !NearForMusic(true, false, true, 3.) && !NearForMusic(true, true, false, 3.) && !NearForMusic(true, true, true, 12.),
   TEXT("the sneak pool in there, shut, with it near"));
  Check(FootShade(5.7, 1.75, 5.7) > .8 && FootShade(5.7, 1.75, 6.3) < .05 && FootShade(5.7, -2., 5.7) == 0. && FootShade(5.7, 2.2, 5.7) == 0. && FootShade(5.7, StopAt.X, 5.7) > .5,
@@ -2056,8 +2068,88 @@ bool SelfTestImpl(TArray<FString>& Lines)
   TEXT("The light switch. The tube takes a moment to catch."), TEXT("The light switch. Nothing comes on without the power."),
   TEXT("A plain white toilet with a black seat. Somebody has scrubbed it since Dale's note came down."), TEXT("A wall basin, one tap for hot that runs cold. A sliver of soap."),
   TEXT("A steel mirror screwed to the tiles. In the dark it holds nothing at all."), TEXT("The extract fan. It runs all night while there is power, and it covers the small sounds."),
-  TEXT("RESTROOMS. The fan inside runs all night.") });
+  TEXT("RESTROOMS. The fan inside runs all night."),
+  TEXT("A plain white toilet with a black seat. Somebody has scrubbed it since Dale's note came down; the rust under the rim stayed."),
+  TEXT("A wall basin, one tap for hot that runs cold. The cold one has left a brown line down to the drain."),
+  TEXT("The mirror is going black from its edges in. In the dark it holds nothing at all."),
+  TEXT("Paper towels, the brown kind. One hangs out of the slot, as somebody left it.") });
  Check(Bad.IsEmpty(), *(FString(TEXT("the words on screen pass the design's word check")) + (Bad.IsEmpty() ? FString() : TEXT(": ") + Bad)));
+
+ // SARO-TOILET-V2 + haze defaults and WalkRects clearance against S47FabFactory's annex generator move zone (bSouth / GenZ)
+ {
+  const int32 V2Val = CVarToiletV2.GetValueOnGameThread();
+  const int32 HazeVal = CVarToiletV2Haze.GetValueOnGameThread();
+  const float HazeDens = CVarToiletV2HazeDensity.GetValueOnGameThread();
+  const float HazeGlow = CVarToiletV2HazeGlow.GetValueOnGameThread();
+  const float HazeStart = CVarToiletV2HazeStart.GetValueOnGameThread();
+  const bool bV2Defaults = V2Val == 1 && HazeVal == 1
+   && FMath::IsNearlyEqual(HazeDens, .12f, 1e-5f)
+   && FMath::IsNearlyEqual(HazeGlow, .03f, 1e-5f)
+   && FMath::IsNearlyEqual(HazeStart, 30.f, 1e-5f)
+   && HazeStart >= 10.f && HazeDens > 0.f && HazeGlow > 0.f;
+  Check(bV2Defaults, *FString::Printf(TEXT("SARO-TOILET-V2 defaults: ToiletV2=%d ToiletV2Haze=%d Density=%.2f Glow=%.2f Start=%.0f"),
+   V2Val, HazeVal, HazeDens, HazeGlow, HazeStart));
+
+  // V2 haze sphere (500 cm unit radius * 0.23 scale = 1.15 m) centred inside the restroom
+  const double HazeMidX = (RoomX0 + RoomX1) * .5, HazeMidZ = (RoomZ0 + RoomZ1) * .5;
+  Check(FMath::IsNearlyEqual(HazeMidX, 3.31, 1e-6) && FMath::IsNearlyEqual(HazeMidZ, 5.84, 1e-6) && InRoom(HazeMidX, HazeMidZ),
+   TEXT("SARO-TOILET-V2 haze volume centres inside the restroom under the ceiling tube"));
+
+  // WalkRects and V2 bucket clearance + annex generator move zone (S47FabFactory.cpp lines 174-175, 403-434)
+  TArray<FS47Rect> WRZones, WRCols;
+  S47SaroToilet::WalkRects(WRZones, WRCols);
+  bool bRectsValid = WRZones.Num() >= 2 && WRCols.Num() >= 5;
+  for (const FS47Rect& R : WRZones) bRectsValid &= R.MinX < R.MaxX && R.MinZ < R.MaxZ;
+  for (const FS47Rect& R : WRCols) bRectsValid &= R.MinX < R.MaxX && R.MinZ < R.MaxZ;
+
+  TArray<FS47Rect> V2Zones, V2Cols;
+  V2Zones.Add({ -5.75, 1.75, 4.84, 6.57, TEXT("corridor"), true });
+  V2Cols.Add({ .93, 1.77, 6.15, 6.95, TEXT("vending"), true });
+  V2Cols.Add({ 1.56, 2.0, 4.8, 5.21, TEXT("corridor:mopBucket"), true });
+  AddWalk(V2Zones, V2Cols, ToiletZ, BasinX, true);
+  for (FS47Rect& R : V2Zones) if (R.Id == TEXT("saroToilet:threshold")) R.bEnabled = true;
+  for (FS47Rect& R : V2Cols) if (R.Id == TEXT("saroToilet:leaf")) R.bEnabled = true;
+  const bool bV2PassageOk = PassageBlock(V2Zones, V2Cols, .27, true).IsEmpty() && PassageBlock(V2Zones, V2Cols, .27, false).IsEmpty();
+  Check(bRectsValid && bV2PassageOk, TEXT("WalkRects (and V2 mop bucket collider) are well-formed and keep the open doorway passage clear both ways"));
+
+  auto RectOverlaps = [](const FS47Rect& A, const FS47Rect& B)
+  {
+   return FMath::Min(A.MaxX, B.MaxX) > FMath::Max(A.MinX, B.MinX) + 1e-6
+    && FMath::Min(A.MaxZ, B.MaxZ) > FMath::Max(A.MinZ, B.MinZ) + 1e-6;
+  };
+  constexpr double GenX = 4.3, GenZ0 = 8.4, GenScale = .73;
+  const double GenHalfLen = 4.65 * GenScale * .5;
+  const bool bSouth = V2Val != 0;
+  const double GenZ = bSouth ? GenZ0 + .32 : GenZ0;
+  const double PanelZ = bSouth ? 7.45 : 6.3;
+
+  const FS47Rect RestroomOuter{ WallX1, 4.45, 4.80, 7.00, TEXT("annexRestroom"), true };
+  const FS47Rect GenSetRect{ GenX - 1.27 * GenScale * .5, GenX + 1.27 * GenScale * .5, GenZ - GenHalfLen, GenZ + GenHalfLen, TEXT("genSet"), true };
+  const FS47Rect GenWalkRect{ GenX - .48, GenX + .48, GenZ - 1.75, GenZ + 1.75, TEXT("fab:generator"), true };
+  const FS47Rect PanelWalkRect{ WallX1, WallX1 + .24, PanelZ - .3, PanelZ + .3, TEXT("fab:panel:generator"), true };
+
+  // Old (V2 == 0) reference boxes would collide with the restroom addition and room
+  const FS47Rect OldGenSetRect{ GenX - 1.27 * GenScale * .5, GenX + 1.27 * GenScale * .5, GenZ0 - GenHalfLen, GenZ0 + GenHalfLen, TEXT("oldGenSet"), true };
+  const FS47Rect OldPanelWalkRect{ WallX1, WallX1 + .24, 6.3 - .3, 6.3 + .3, TEXT("oldPanel"), true };
+
+  bool bClearOfWalkRects = !RectOverlaps(GenSetRect, RestroomOuter) && !RectOverlaps(PanelWalkRect, RestroomOuter);
+  for (const FS47Rect& R : WRZones)
+  {
+   bClearOfWalkRects &= !RectOverlaps(GenWalkRect, R);
+   bClearOfWalkRects &= !RectOverlaps(PanelWalkRect, R);
+  }
+  for (const FS47Rect& R : V2Cols)
+   if (R.Id.StartsWith(TEXT("saroToilet:")))
+   {
+    bClearOfWalkRects &= !RectOverlaps(PanelWalkRect, R);
+    if (R.Id != TEXT("saroToilet:southWall")) bClearOfWalkRects &= !RectOverlaps(GenWalkRect, R);
+   }
+  const bool bLaneClear = GenWalkRect.MinX - PanelWalkRect.MaxX >= 2. * .27;
+  const bool bOldCollided = RectOverlaps(OldGenSetRect, RestroomOuter) && RectOverlaps(OldPanelWalkRect, WRZones[0]);
+  Check(bSouth && bClearOfWalkRects && bLaneClear && bOldCollided,
+   *FString::Printf(TEXT("SARO-TOILET-V2 generator move (bSouth=1, GenZ=%.2f, PanelZ=%.2f) clears WalkRects and keeps %.2f m lane (old GenZ0=%.2f collided)"),
+    GenZ, PanelZ, GenWalkRect.MinX - PanelWalkRect.MaxX, GenZ0));
+ }
  return bOk;
 }
 }

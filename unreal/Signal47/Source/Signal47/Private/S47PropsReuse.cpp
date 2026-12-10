@@ -8,20 +8,24 @@
 #include "S47Legs.h"
 #include "S47Main.h"
 #include "S47Obj.h"
+#include "S47PropCatalogue.h"
 #include "S47Props.h"
 #include "S47RoadTerrain.h"
 #include "S47Room6.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
+#include "S47StationDressing.h"
 #include "S47Substation.h"
 #include "S47SubstationDetail.h"
 #include "S47Three.h"
+#include "S47TownRemodelPlan.h"
 #include "S47TownSites.h"
 #include "S47Visitors.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -30,7 +34,11 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Math/RandomStream.h"
+#include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "TimerManager.h"
 #include "UObject/UObjectGlobals.h"
 
@@ -806,5 +814,177 @@ bool S47PropsReuse::SelfTest(TArray<FString>& Lines)
 	for (const TCHAR* const* Chain : { LanternChain, CupChain, PackChain }) for (int32 K = 0; K < 2; ++K) { ++All; Here += S47HeldView::SoftMesh(Chain[K]) ? 1 : 0; }
 	for (const TCHAR* P : { TrayChain[0], AshChain[0], BentChain[0], StraightChain[0] }) { ++All; Here += S47HeldView::SoftMesh(P) ? 1 : 0; }
 	Lines.Add(FString::Printf(TEXT("PASS props reuse: %d of %d models in this build (s47.look.PropsReuse %d, s47.gear.Models %d)"), Here, All, On() ? 1 : 0, S47HeldView::ModelsOn() ? 1 : 0));
+
+	// PROPS-REUSE-20261113: Config/Props/props_reuse_desks.json against catalogue.json and S47TownRemodel contracts
+	{
+		const FString DeskPath = FPaths::ProjectConfigDir() / TEXT("Props") / TEXT("props_reuse_desks.json");
+		FString DeskText;
+		TSharedPtr<FJsonObject> DeskJson;
+		const bool bDeskLoaded = FFileHelper::LoadFileToString(DeskText, *DeskPath)
+			&& FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(DeskText), DeskJson) && DeskJson.IsValid();
+		Check(bDeskLoaded, bDeskLoaded ? TEXT("Config/Props/props_reuse_desks.json reads cleanly") : TEXT("Config/Props/props_reuse_desks.json missing or invalid JSON"));
+		if (bDeskLoaded)
+		{
+			FString DeskArea, DeskWalk;
+			DeskJson->TryGetStringField(TEXT("area"), DeskArea);
+			DeskJson->TryGetStringField(TEXT("walk"), DeskWalk);
+			const TArray<TSharedPtr<FJsonValue>>* DeskArr = nullptr;
+			const bool bHeaderOk = DeskArea == TEXT("diner") && DeskWalk == TEXT("road")
+				&& DeskJson->TryGetArrayField(TEXT("props"), DeskArr) && DeskArr && DeskArr->Num() == 5;
+			Check(bHeaderOk, FString::Printf(TEXT("props_reuse_desks.json header (area diner, walk road) and 5 rows (%d found)"), DeskArr ? DeskArr->Num() : 0));
+
+			struct FExpectedDeskProp { const TCHAR* Id; const TCHAR* Model; const TCHAR* Building; const TCHAR* FurnId; };
+			const FExpectedDeskProp Expected[] = {
+				{ TEXT("radioStaffDeskLamp"), TEXT("cat:deskLamp"), TEXT("radio"), TEXT("office_desk") },
+				{ TEXT("radioStaffDeskPhone"), TEXT("cat:deskTelephone"), TEXT("radio"), TEXT("office_desk") },
+				{ TEXT("feedOfficeDeskPhone"), TEXT("cat:deskTelephone"), TEXT("feed"), TEXT("desk") },
+				{ TEXT("cinemaBoothDeskLamp"), TEXT("cat:deskLamp"), TEXT("cinema"), TEXT("booth_desk") },
+				{ TEXT("cinemaOfficeDeskPhone"), TEXT("cat:deskTelephone"), TEXT("cinema"), TEXT("office_desk") },
+			};
+			TMap<FString, S47TownRemodelPlan::FPlan> Plans;
+			bool bPlansOk = true;
+			FString PlanErr;
+			for (const TCHAR* Bld : { TEXT("radio"), TEXT("feed"), TEXT("cinema") })
+			{
+				S47TownRemodelPlan::FPlan Plan;
+				FString Why;
+				bool bMissing = false;
+				if (!Plan.Load(Bld, Why, bMissing)) { bPlansOk = false; PlanErr += FString::Printf(TEXT("%s (%s); "), Bld, *Why); }
+				else Plans.Add(Bld, MoveTemp(Plan));
+			}
+			Check(bPlansOk, bPlansOk ? TEXT("TownRemodel plans (radio, feed, cinema) load for desk placement check") : TEXT("TownRemodel plan load failed: ") + PlanErr);
+
+			if (DeskArr && bPlansOk)
+			{
+				struct FPlacedFoot { FString Id, Building, FurnId; S47TownRemodelPlan::FBox4 Box; };
+				TArray<FPlacedFoot> PlacedFoots;
+				TSet<FString> SeenIds;
+				TArray<FString> DeskBad;
+				for (const TSharedPtr<FJsonValue>& Val : *DeskArr)
+				{
+					const TSharedPtr<FJsonObject> Obj = Val.IsValid() ? Val->AsObject() : nullptr;
+					if (!Obj.IsValid()) { DeskBad.Add(TEXT("(non-object row)")); continue; }
+					FString RowId, RowModel, RowWhat;
+					Obj->TryGetStringField(TEXT("id"), RowId);
+					Obj->TryGetStringField(TEXT("model"), RowModel);
+					Obj->TryGetStringField(TEXT("what"), RowWhat);
+					bool bGround = true, bTrace = true;
+					Obj->TryGetBoolField(TEXT("ground"), bGround);
+					Obj->TryGetBoolField(TEXT("trace"), bTrace);
+					double RowYaw = 0.;
+					const bool bHasYaw = Obj->TryGetNumberField(TEXT("yaw"), RowYaw) && FMath::IsFinite(RowYaw);
+					const TArray<TSharedPtr<FJsonValue>>* AtArr = nullptr;
+					FVector At3 = FVector::ZeroVector;
+					const bool bHasAt = Obj->TryGetArrayField(TEXT("at"), AtArr) && AtArr && AtArr->Num() == 3
+						&& (*AtArr)[0]->TryGetNumber(At3.X) && (*AtArr)[1]->TryGetNumber(At3.Y) && (*AtArr)[2]->TryGetNumber(At3.Z)
+						&& !At3.ContainsNaN();
+
+					const FExpectedDeskProp* Spec = nullptr;
+					for (const FExpectedDeskProp& E : Expected) if (RowId == E.Id) { Spec = &E; break; }
+					const S47PropCatalogue::FEntry* Cat = S47PropCatalogue::Find(RowModel);
+					const FString Resolved = S47PropCatalogue::Resolve(RowModel);
+					const bool bCatOk = Cat != nullptr && RowModel.StartsWith(TEXT("cat:")) && Resolved == Cat->Asset
+						&& Cat->Asset.StartsWith(TEXT("/Game/")) && Cat->Asset.Contains(TEXT(".")) && Cat->SizeCm.GetMin() > 0. && Cat->SizeCm.GetMax() < 1000.;
+					bool bRowOk = Spec != nullptr && !SeenIds.Contains(RowId) && RowModel == Spec->Model && !RowWhat.IsEmpty()
+						&& !bGround && !bTrace && bHasYaw && bHasAt && bCatOk;
+					SeenIds.Add(RowId);
+
+					if (bRowOk)
+					{
+						const S47TownRemodelPlan::FPlan& Plan = Plans[Spec->Building];
+						const double BX = At3.X - Plan.Root.X;
+						const double BY = Plan.Root.Z - At3.Z;
+						const double BZ = At3.Y - Plan.Root.Y;
+						const double RadYaw = FMath::DegreesToRadians(RowYaw);
+						const double C = FMath::Abs(FMath::Cos(RadYaw)), S = FMath::Abs(FMath::Sin(RadYaw));
+						const double HX = Cat->SizeCm.X / 200., HY = Cat->SizeCm.Y / 200., HZ = Cat->SizeCm.Z / 100.;
+						const double HalfX = C * HX + S * HY, HalfY = S * HX + C * HY;
+						const S47TownRemodelPlan::FBox4 Foot{ BX - HalfX, BX + HalfX, BY - HalfY, BY + HalfY };
+
+						const S47TownRemodelPlan::FFurniture* Desk = Plan.Furniture.FindByPredicate([&](const S47TownRemodelPlan::FFurniture& F) { return F.Id == Spec->FurnId; });
+						const bool bOnDesk = Desk != nullptr && !Desk->bSeat && Foot.X0 >= Desk->R.X0 && Foot.X1 <= Desk->R.X1
+							&& Foot.Y0 >= Desk->R.Y0 && Foot.Y1 <= Desk->R.Y1 && FMath::Abs(BZ - (Desk->Floor + 0.76)) <= 0.02;
+						bool bClear = bOnDesk;
+						if (bOnDesk)
+						{
+							for (const S47TownRemodelPlan::FWall& W : Plan.Walls)
+								if (W.Z0 <= BZ + HZ && W.Z1 >= BZ && Foot.Meets(W.R, 0.)) bClear = false;
+							for (const S47TownRemodelPlan::FDoor& Dr : Plan.Doors)
+								if (FMath::Abs(Dr.Floor - Desk->Floor) < 1. && Foot.Meets(Dr.Passage(1.0), 0.)) bClear = false;
+							for (const S47TownRemodelPlan::FFurniture& F : Plan.Furniture)
+								if (F.bSeat && FMath::Abs(F.Floor - Desk->Floor) < 0.5 && Foot.Meets(F.R, 0.)) bClear = false;
+						}
+						bRowOk &= bClear;
+						if (bClear) PlacedFoots.Add({ RowId, Spec->Building, Spec->FurnId, Foot });
+					}
+					if (!bRowOk) DeskBad.Add(RowId.IsEmpty() ? TEXT("(no id)") : RowId);
+				}
+				for (const FExpectedDeskProp& E : Expected) if (!SeenIds.Contains(E.Id)) DeskBad.Add(FString(TEXT("missing ")) + E.Id);
+				for (int32 A = 0; A < PlacedFoots.Num(); ++A)
+					for (int32 B = A + 1; B < PlacedFoots.Num(); ++B)
+						if (PlacedFoots[A].Building == PlacedFoots[B].Building && PlacedFoots[A].FurnId == PlacedFoots[B].FurnId
+							&& PlacedFoots[A].Box.Meets(PlacedFoots[B].Box, 0.))
+							DeskBad.Add(FString::Printf(TEXT("%s overlaps %s"), *PlacedFoots[A].Id, *PlacedFoots[B].Id));
+				Check(DeskBad.IsEmpty(), DeskBad.IsEmpty()
+					? TEXT("props_reuse_desks.json: all 5 desk rows resolve in catalogue.json, sit within desk bounds, and clear walls, doors, seats, and each other")
+					: TEXT("props_reuse_desks.json: ") + FString::Join(DeskBad, TEXT("; ")));
+			}
+		}
+	}
+
+	// PROPS-REUSE-20261113: Config/Props/gas_cosmos.json stand-in and phone/chair rows resolve cleanly
+	{
+		FVector GasOrigin = FVector::ZeroVector;
+		TArray<FS47StationDressing::FPiece> GasPieces;
+		FString GasErr;
+		const bool bGasRead = FS47StationDressing::ReadFile(GasOrigin, GasPieces, &GasErr) && GasPieces.Num() > 0;
+		Check(bGasRead, bGasRead ? FString::Printf(TEXT("Config/Props/gas_cosmos.json reads cleanly (%d pieces)"), GasPieces.Num()) : GasErr);
+		if (bGasRead)
+		{
+			auto FindPiece = [&](const TCHAR* Id) -> const FS47StationDressing::FPiece*
+			{
+				return GasPieces.FindByPredicate([Id](const FS47StationDressing::FPiece& P) { return P.Id == Id; });
+			};
+			const FS47StationDressing::FPiece* DispatchPhone = FindPiece(TEXT("dispatchPhone"));
+			const FS47StationDressing::FPiece* CoffeeMachine = FindPiece(TEXT("coffeeMachine"));
+			const FS47StationDressing::FPiece* NightChair = FindPiece(TEXT("nightChair"));
+
+			const S47PropCatalogue::FEntry* RotaryCat = S47PropCatalogue::Find(TEXT("rotaryPhone"));
+			const S47PropCatalogue::FEntry* CoffeeCat = S47PropCatalogue::Find(TEXT("coffeeMachine"));
+			const S47PropCatalogue::FEntry* ChairCat = S47PropCatalogue::Find(TEXT("officeChair"));
+
+			const TCHAR* const BrewerStandin = TEXT("/Game/Free/Town/gas_station/StaticMeshes/gas_station_Brewer.gas_station_Brewer");
+			const TCHAR* const NightChairStandin = TEXT("/Game/Free/Town/gas_station/StaticMeshes/gas_station_NightChair.gas_station_NightChair");
+
+			const bool bDispatchOk = DispatchPhone != nullptr && RotaryCat != nullptr
+				&& DispatchPhone->Model == TEXT("rotaryPhone") && DispatchPhone->Asset == RotaryCat->Asset
+				&& DispatchPhone->Asset == S47PropCatalogue::Resolve(TEXT("rotaryPhone")) && DispatchPhone->Asset.StartsWith(TEXT("/Game/Free/"))
+				&& DispatchPhone->Standin.IsEmpty() && DispatchPhone->Scale > 0.2 && DispatchPhone->Scale < 3.0;
+			const bool bCoffeeOk = CoffeeMachine != nullptr && CoffeeCat != nullptr
+				&& CoffeeMachine->Model == TEXT("coffeeMachine") && CoffeeMachine->Asset == CoffeeCat->Asset
+				&& CoffeeMachine->Asset == S47PropCatalogue::Resolve(TEXT("coffeeMachine"))
+				&& CoffeeMachine->Standin == BrewerStandin && !CoffeeMachine->bWaitForStandin;
+			const bool bNightChairOk = NightChair != nullptr && ChairCat != nullptr
+				&& NightChair->Model == TEXT("officeChair") && NightChair->Asset == ChairCat->Asset
+				&& NightChair->Asset == S47PropCatalogue::Resolve(TEXT("officeChair"))
+				&& NightChair->Standin == NightChairStandin && NightChair->bWaitForStandin;
+
+			bool bAllCatModelsOk = true;
+			for (const FS47StationDressing::FPiece& Pc : GasPieces)
+				if (!Pc.Model.IsEmpty())
+					bAllCatModelsOk &= S47PropCatalogue::Find(Pc.Model) != nullptr && Pc.Asset == S47PropCatalogue::Resolve(Pc.Model)
+						&& Pc.Asset.StartsWith(TEXT("/Game/")) && Pc.Asset.Contains(TEXT("."));
+
+			Check(bDispatchOk && bCoffeeOk && bNightChairOk && bAllCatModelsOk,
+				FString::Printf(TEXT("gas_cosmos.json: dispatchPhone(rotaryPhone)=%d, coffeeMachine(gas_station_Brewer)=%d, nightChair(gas_station_NightChair)=%d, all catalogue refs=%d"),
+					bDispatchOk ? 1 : 0, bCoffeeOk ? 1 : 0, bNightChairOk ? 1 : 0, bAllCatModelsOk ? 1 : 0));
+
+			const int32 StandinsHere = (S47PropCatalogue::Here(BrewerStandin) ? 1 : 0) + (S47PropCatalogue::Here(NightChairStandin) ? 1 : 0);
+			const int32 ModelsHere = (RotaryCat && S47PropCatalogue::Here(RotaryCat->Asset) ? 1 : 0)
+				+ (CoffeeCat && S47PropCatalogue::Here(CoffeeCat->Asset) ? 1 : 0)
+				+ (ChairCat && S47PropCatalogue::Here(ChairCat->Asset) ? 1 : 0);
+			Lines.Add(FString::Printf(TEXT("PASS props reuse: gas_cosmos stand-ins %d/2 here, phone/coffee/chair catalogue models %d/3 here"), StandinsHere, ModelsHere));
+		}
+	}
 	return bOk;
 }
