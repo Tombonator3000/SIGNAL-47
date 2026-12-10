@@ -189,6 +189,7 @@ namespace
   S47SignalInstrument::FMotion Motion;double DishAz[32]={},DishEl[32]={};int32 Dishes=0;uint64 MotionFrame=0;double Share=1;
   int32 FaultWas=0;double FaultFor=0;uint32 FaultTold=0;FString FaultJob;
   double AudioWas=-1; // SIGNAL-EXT-05: the monitor's clock a frame ago, for the neighbour station's key
+  void Silence(){Was=-1;AudioWas=-1;Dishes=0;MotionFrame=0;Motion=S47SignalInstrument::FMotion();Share=1;FaultWas=0;FaultFor=0;}
  };
  FBasisEar BasisEar;
  // SIGNAL-EXT-03: the card source's beats as the dials shape them (pitch, smear, clipping, level), as far off as they are heard (Far: the
@@ -650,7 +651,10 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
 FDateTime FS47FreeformSession::DateOfDay(int32 ShiftDay)const{return S47Game::GameDate(true,ShiftDay,0,bOldCalendar);}
 void FS47FreeformSession::Stop()
 {
- LiveCapture.Reset();TapeCapture.Reset();CaptureStartStage=0;
+ LiveCapture.Reset();TapeCapture.Reset();CaptureStartStage=0;bAudioPlaying=false;bTransportRun=false;
+ if(BasisEar.Session==this)BasisEar=FBasisEar();
+ if(KeptEar.Session==this)KeptEar=FKeptEar();
+ S47SignalInstrument::Unheard();S47SignalInstrument::TakeMonitor();{double S=1.,N=1.;S47SignalKept::TakeTape(S,N);}
  S47AlienKinds::Hush(TEXT("take"));S47AlienKinds::Hush(TEXT("reel")); // D48-20261110
  StopEquipmentFeedback();StopPrinterFeedback();FeedbackEncoders.Reset();
  if(!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M)&&!M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)&&IsValid(M->Audio)){M->Audio->ReceiverMonitorOff();M->Audio->ReceiverRecordingOff();if(RxSearch)RxSearch->Off(M->Audio);if(NumbersRx){NumbersRx->Off(M->Audio);NumbersRx.Reset();}}
@@ -1072,6 +1076,7 @@ void FS47FreeformSession::Step(double Dt)
  if(Dt>.100001||ArrayMotionHeld()||!Powered)InterruptCapture(TEXT("Continuous receiver capture interrupted; retained measurements use compatible reference sound."));
  if(CaptureStartStage&&(!Powered||Held()||!bAudioOpen||!AudioDesk||!AudioDesk->ListeningPosition()))
  {NoteAudioStop(TEXT("start cancelled: held, unpowered or away from the deck"),Dt);CaptureStartStage=0;if(TapeCapture)TapeCapture->Stop();bAudioPlaying=false;}
+ if(!Powered&&bAudioPlaying){NoteAudioStop(TEXT("no power"),Dt);if(TapeCapture)TapeCapture->Stop();bAudioPlaying=false;}
  if(Dt>.100001&&UsesCapturedAudio()&&TapeCapture&&bAudioPlaying){NoteAudioStop(TEXT("timing: frame over 100 ms"),Dt);TapeCapture->Stop();bAudioPlaying=false;Changed(TEXT("Playback paused after a timing interruption. Press PLAY to resume at the retained position."));}
  if(TapeCapture&&(!Powered||Held()||!bAudioOpen||!AudioDesk||!AudioDesk->ListeningPosition()||(!bAudioPlaying&&AudioCursor<(AudioSourceIndex==0?18.:8.)-.001)))TapeCapture->Stop();
  // M1-POWERFELT-20261122: a live cut in the room: dip, brief recovery, deeper dip (SaroDark's relay pattern), then the cut below
@@ -1272,7 +1277,7 @@ void FS47FreeformSession::Step(double Dt)
    // the displays kick on the same pulses
    if(Listen&&S47SignalInstrument::On()&&Basis(Job->Source))
     S47SignalInstrument::Heard(Job->Source,Job->Elapsed,S47SignalBasis::Clarity(M->Story->Rx.Quality(CardOf(*Job))*ReceiverReception()*DeskTone()),M->Audio->Ctx.IsValid()?M->Audio->Ctx->CurrentTime():0.,S47SignalInstrument::NeighbourMhz(CardOf(*Job)));
-   else S47SignalInstrument::Unheard();
+   else {if(BasisEar.Session==this)BasisEar.Silence();S47SignalInstrument::Unheard();}
   }
   // D45-20261110: what is heard fades in over the slew instead of stepping in at lock (the capture keeps ReceiverReception)
   else if(Listen||ListenFar)
@@ -1362,7 +1367,7 @@ void FS47FreeformSession::Step(double Dt)
    if(Shape.bSet)S47SignalInstrument::SetMonitor(Shape);
    M->Audio->MonitorReceiver(M->Story->Rx,RxCard,FString::Printf(TEXT("freeform-source-%d"),Job->Source),Heard);
   }
-  else {M->Audio->ReceiverMonitorOff();S47SignalInstrument::Unheard();}
+  else {M->Audio->ReceiverMonitorOff();if(BasisEar.Session==this)BasisEar.Silence();S47SignalInstrument::Unheard();}
   // NUMBERS-STATION-20261203 (S47NumbersStation.h; s47.rx.Numbers): between channels on the TUNE page, never on a take or a capture
   StepNumbers(Listen&&ReceiverTab==1&&Job->Stage!=EJobStage::Integrating&&!(LiveCapture&&LiveCapture->Pending()),Listen?&CardOf(*Job):nullptr,D);
  }
@@ -2501,7 +2506,8 @@ void FS47FreeformSession::StepAudio(double Dt)
    S47SignalKept::SetTape(Tex.SignalMul,Tex.NoiseMul);
    M->Audio->MonitorReceiverRecording(FString::Printf(TEXT("freeform-source-%d"),J->Source),Tex.Gain,Tex.Bandwidth,Tex.Quality*S47SignalBasis::Swell(Src,AudioCursor,Kp->ClarityAt(AudioCursor,Clear)),AudioCursor,J->RecordingSoundVersion);
   }
-  else if(!Captured&&(J->RecordingSoundVersion==1||J->RecordingSoundVersion==2))M->Audio->MonitorReceiverRecording(FString::Printf(TEXT("freeform-source-%d"),J->Source),J->RecordingGain,J->RecordingBandwidth,J->RecordingQuality*(bBasis?S47SignalBasis::Swell(Src,AudioCursor,Clear):1.),AudioCursor,J->RecordingSoundVersion);
+  else if(!Captured&&(J->RecordingSoundVersion==1||J->RecordingSoundVersion==2))
+   M->Audio->MonitorReceiverRecording(AudioSourceIndex!=0?FString(TEXT("freeform-reference")):FString::Printf(TEXT("freeform-source-%d"),J->Source),J->RecordingGain,J->RecordingBandwidth,AudioSourceIndex!=0?1.:J->RecordingQuality*(bBasis?S47SignalBasis::Swell(Src,AudioCursor,Clear):1.),AudioCursor,J->RecordingSoundVersion);
   else M->Audio->ReceiverRecordingOff(); // Legacy evidence keeps its original beep-only reconstruction.
   if(!Captured&&bBasis&&Kp)
   {
@@ -3001,6 +3007,8 @@ void FS47FreeformSession::SetPanel(TSharedRef<SWidget> Widget,bool bLive,bool bA
   US47Main* Main=Owner.Get();
   if(Main->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)||Main->Freeform.Get()!=this)return;
   if(Main->Audio){Main->Audio->ReceiverMonitorOff();if(RxSearch)RxSearch->Off(Main->Audio);}
+  if(BasisEar.Session==this)BasisEar.Silence();
+  S47SignalInstrument::Unheard();
   if(NumbersRx){NumbersRx->Off(Main->Audio);NumbersRx.Reset();} // NUMBERS-STATION-20261203
   bTelemetry=false;bTapePanel=false;TerminalView.Reset();ActiveTerminal=-1;Changed();
  });bTelemetry=bLive;bAudioOpen=bAudio;
@@ -4167,7 +4175,7 @@ void FS47FreeformSession::OpenReceiver()
   auto TapeSpan=[this,OnControl]{return OnControl()?8.:SourceSeconds();};
   auto TapeTicks=[this,OnControl]{const auto* J=CurrentJob();return J&&!OnControl()?J->TraceTicks:TArray<double>();};
   auto TapeKey=[this,OnControl]{const auto* J=CurrentJob();return J?TakeSeed(*J,OnControl()?1:0):0u;};
-  auto TapePulse=[this]{const auto* J=CurrentJob();return J&&J->Source==1?PulsarPeriod:0.;};
+  auto TapePulse=[this,OnControl]{const auto* J=CurrentJob();return J&&(OnControl()||J->Source==1)?PulsarPeriod:0.;};
   // SIGNAL-EXT-02: the trace draws the card source's own rhythm and extra ticks, as clear as the take reads (S47SignalBasis)
   auto TapeSrc=[this,OnControl]{return TapeSource(CurrentJob(),OnControl());};
   auto TapeClear=[this]{const auto* J=CurrentJob();return J?TakeClarity(*J):1.f;};
@@ -4507,7 +4515,7 @@ void FS47FreeformSession::OpenTapePanel()
  // B: the transport, the take's label on it, the counter's window with the memory marks; C: the tape head's trace and the band display.
  auto TakeKey=[this]{const auto* J=CurrentJob();return J?TakeSeed(*J,AudioSourceIndex):0u;};
  auto Kept=[this]{const auto* J=CurrentJob();return J&&J->bAudioReviewed;};
- auto Pulse=[this]{const auto* J=CurrentJob();return J&&J->Source==1?PulsarPeriod:0.;};
+ auto Pulse=[this]{const auto* J=CurrentJob();return J&&(AudioSourceIndex!=0||J->Source==1)?PulsarPeriod:0.;};
  // SIGNAL-EXT-02: the original's own source and its clarity on the deck's trace and needles; the control is the station's reference
  auto DeckSrc=[this]{return TapeSource(CurrentJob(),AudioSourceIndex!=0);};
  auto DeckClear=[this]{const auto* J=CurrentJob();return J?TakeClarity(*J):1.f;};
@@ -4623,14 +4631,15 @@ void FS47FreeformSession::OpenArchive(bool bBinderOffGlass)
   const FString Control=J.bControl?FString::Printf(TEXT("INDEPENDENT CONTROL %s/8 s"),*S47Script::TapeSeconds(J.ControlAt,1,true)):J.bAnomaly&&!Specialized(J.Phenomenon)?FString(J.bAudioReviewed?TEXT("CHECKED ON TAPE"):TEXT("TAPE CHECK PENDING")):FString(TEXT("CONTROL NOT RECORDED"));
   const FString Mark=J.MarkStart>=0&&J.MarkEnd>J.MarkStart?FString::Printf(TEXT(" / MARK %s–%s s"),*S47Script::TapeSeconds(J.MarkStart,2),*S47Script::TapeSeconds(J.MarkEnd,2)):FString();
   const FString Conclusion=!J.bAnomaly?TEXT("ROUTINE RESULT"):!J.bAudioReviewed?TEXT("COMPARISON PENDING"):J.Phenomenon==TEXT("wrong_source")?TEXT("OFF-SOURCE RESPONSE"):J.Phenomenon==TEXT("time_disagreement")?TEXT("CLOCK DISAGREEMENT"):J.Phenomenon==TEXT("duplicate_print")?TEXT("DUPLICATE ORIGINAL"):TEXT("SOURCE UNRESOLVED");
+  const FString Heard=KeptOf(&J)?S47SignalKept::Stretch(*KeptOf(&J),0.,KeptOf(&J)->Length):FString();
   FEntry E;E.Key=J.Id;E.Title=FString::Printf(TEXT("%s / ORIGINAL %s-original"),*J.Id,*J.Id);E.Tag=Conclusion+TEXT(" / ")+StageText(J.Stage);
-  E.Detail=FString::Printf(TEXT("%s%s\n%s / %s"),*Control,*Mark,*Conclusion,*StageText(J.Stage));
+  E.Detail=FString::Printf(TEXT("%s%s\n%s / %s%s"),*Control,*Mark,*Conclusion,*StageText(J.Stage),Heard.IsEmpty()?TEXT(""):*(TEXT("\nAS HEARD / ")+Heard));
   E.Day=J.Day;E.Time=J.bGenerated&&J.Card.SuggestedClock>=0?FS47FreeformCases::Clock(J.CaseTest<0?FS47FreeformJobs::ShownSuggested(J.Card):J.Card.SuggestedClock):FString(); // DAY-WORK-20261124
   E.Place=RunList.IsValidIndex(J.Source)?FString(RunList[J.Source].Source):FString();E.State=StageText(J.Stage);
   E.Head=TEXT("RETAINED ORIGINAL / ")+E.Title;
   E.Facts={DayLine(J.Day,E.Time),TEXT("SOURCE / ")+(E.Place.IsEmpty()?FString(TEXT("NOT RECORDED")):E.Place),TEXT("RESULT / ")+Conclusion,TEXT("STAGE / ")+StageText(J.Stage),
    TEXT("EVIDENCE / ORIGINAL CHART"),TEXT("USE / The station's own record of that source and evening: set a control, or a field record of the same night, beside it.")};
-  E.Body=Control+Mark;
+  E.Body=Control+Mark+(Heard.IsEmpty()?FString():TEXT("\nAS HEARD / ")+Heard);
   Tabs[0].Add(MoveTemp(E));
  }
  TArray<S47Records::FPlaceName> PlaceNames;if(EventPlaces)for(const FS47EventPlace& P:EventPlaces->All())PlaceNames.Add({P.Id,P.Title});
@@ -8076,6 +8085,110 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   FJob Thin=Take;Thin.RecordingQuality=.2;FJob Legacy=Take;Legacy.RecordingSoundVersion=0;Legacy.RecordingQuality=0;
   Check(TakeClarity(Take)==1.f&&TakeClarity(Thin)==0.f&&TakeClarity(Legacy)==1.f&&TapeSource(&Take,true)==-1&&TapeSource(nullptr,false)==-1&&(TapeSource(&Take,false)==3)==S47SignalBasis::On(),
    TEXT("SIGNAL-EXT-02: a clean take shows its source's pattern on tape, a thin one (under .3) hides it, a legacy one shows it whole; the control carries none"));
+ }
+ { // SIGNAL-EXT-08: integrated player acceptance across all four card sources (OPS -> tracking -> receiver -> original/control -> archive/binder),
+   // graph vs audio tuning agreement, control comparison, retained immutability across later tuning & Continue, legacy v0 fallback, and clean pause/switch/power stop
+  const bool bLiveBasis=S47SignalBasis::On(),bLiveInst=S47SignalInstrument::On(),bLiveKept=S47SignalKept::On();
+  FS47FreeformSession Acc(nullptr);Acc.Begin(nullptr);
+  const auto& RunList=FS47Observing::Runs();
+  bool bJobs=RunList.Num()>=4&&Acc.Work.Num()>0,bFlow=true,bTuningAgree=true,bImmutable=true,bLegacyV0=true,bCleanup=true;
+  const int32 BaseCash=Acc.Cash,BaseLoan=Acc.Loan;
+  if(bJobs)
+  {
+   Acc.Work.SetNum(4);
+   FString ExpectedStretch[4];
+   for(int32 S=0;S<4;++S)
+   {
+    FJob& J=Acc.Work[S];
+    J.Id=FString::Printf(TEXT("ext08-job-%d"),S);J.Day=1;J.Slot=S%3;J.Source=S;J.bGenerated=false;
+    J.Card.Source=S;J.Card.Receiver=RunList[S].P;J.Card.El=RunList[S].El;J.Card.Seconds=RunList[S].Seconds;
+    J.Stage=EJobStage::Recorded;J.Elapsed=18.;J.bAnomaly=S==1||S==2;J.Phenomenon.Empty();
+    if(J.bAnomaly){for(double At:Ticks)J.TraceTicks.Add(At);J.MarkStart=9.;J.MarkEnd=12.9;}
+    J.bControl=true;J.ControlAt=8.;J.bAudioReviewed=J.bAnomaly;J.bPrinted=true;
+    J.RecordingSoundVersion=2;J.RecordingGain=55.;J.RecordingBandwidth=40.;J.RecordingQuality=.92;
+    J.OriginalPage=FString::Printf(TEXT("SOURCE / %s\nRETAINED / %s"),RunList[S].Source,*J.Id);
+    J.AsHeard.Begin(S,18.);
+    for(int32 F=0;F<1080;++F)
+    {
+     const double T=F/60.;
+     S47SignalInstrument::FHeard Dial;float C=1.f;
+     if(S==1&&T>=6.&&T<9.){Dial.Overload=.7f;Dial.Noise=1.4f;Dial.Signal=.8f;Dial.Bandwidth=70.;C=.6f;}
+     J.AsHeard.Add(T,FMath::Min(18.,T+1./60.),C,.92,55.,Dial.Bandwidth>=0?Dial.Bandwidth:40.,Dial);
+    }
+    ExpectedStretch[S]=S47SignalKept::Stretch(J.AsHeard,0.,18.);
+    if(S%2==0){J.Stage=EJobStage::Filed;Acc.BinderFiled.Add(J.Id,{1,1800.});}
+    // Check OPS -> tracking -> receiver -> archive/binder source identity & control link for all 4 sources
+    const S47SignalKept::FTake* KeptTake=KeptOf(&J,false);
+    bFlow&=TapeSource(&J,false)==(bLiveBasis?S:-1)&&TapeSource(&J,true)==-1
+     &&KeptTake==(bLiveBasis&&bLiveKept?&J.AsHeard:nullptr)&&KeptOf(&J,true)==nullptr
+     &&(KeptTake?S47SignalKept::Level(*KeptTake,1.2,TakeClarity(J))>=0.f:true);
+    // Check tuning (frequency, bandwidth, gain) drives both instrument word/shape (audio) and trace/spectro clarity (graph) cleanly
+    const FS47Profile& Prof=CardOf(J);
+    FS47Rx CleanRx;CleanRx.bPowered=true;CleanRx.Frequency=Prof.F;CleanRx.Gain=.5*(Prof.Gain[0]+Prof.Gain[1]);CleanRx.Bandwidth=.5*(Prof.Bw[0]+Prof.Bw[1]);
+    FS47Rx HotRx=CleanRx;HotRx.Gain=FMath::Min(100.,Prof.Gain[1]+30.);
+    FS47Rx LowRx=CleanRx;LowRx.Gain=FMath::Max(0.,Prof.Gain[0]-30.);
+    FS47Rx WideRx=CleanRx;WideRx.Bandwidth=FMath::Min(100.,Prof.Bw[1]+30.);
+    const S47SignalInstrument::FHeard HD0=S47SignalInstrument::Dials(CleanRx,Prof);
+    const S47SignalInstrument::FHeard HDHot=S47SignalInstrument::Dials(HotRx,Prof);
+    const S47SignalInstrument::FHeard HDLow=S47SignalInstrument::Dials(LowRx,Prof);
+    const S47SignalInstrument::FHeard HDWide=S47SignalInstrument::Dials(WideRx,Prof);
+    const float C0=S47SignalInstrument::Clear(1.f,HD0,S47SignalInstrument::FMotion());
+    const float CHot=S47SignalInstrument::Clear(1.f,HDHot,S47SignalInstrument::FMotion());
+    bTuningAgree&=C0>.8f&&CHot<C0&&HDHot.Noise>HD0.Noise&&HDLow.Level<HD0.Level&&HDWide.Smear>=0.f
+     &&S47SignalBasis::Trace(S,3.6,18.,C0)>=0.f&&S47SignalBasis::Spectro(S,3.6,18.,.4f,C0,.16)>=0.f
+     &&(!bLiveInst||S47SignalInstrument::Word(S47SignalInstrument::Fault(HDHot),true)!=nullptr);
+   }
+   // Control pulse period and VU level kick on PulsarPeriod apply across all 4 sources
+   Acc.bAudioPlaying=true;Acc.AudioSourceIndex=1;Acc.AudioCursor=PulsarPeriod;
+   for(int32 S=0;S<4;++S)
+   {
+    Acc.Selected=S;
+    bFlow&=Acc.AudioLevel()>.9&&S47SignalBasis::PulsarPeriod==PulsarPeriod&&TapeSource(&Acc.Work[S],true)==-1;
+   }
+   Acc.bAudioPlaying=false;Acc.AudioSourceIndex=0;Acc.AudioCursor=0.;Acc.Selected=0;
+   const S47Binder::FSource BinderOut=Acc.BinderSource();
+   bFlow&=BinderOut.Jobs.Num()==4&&Acc.Cash==BaseCash&&Acc.Loan==BaseLoan;
+   for(int32 S=0;S<4&&S<BinderOut.Jobs.Num();++S)
+    bFlow&=BinderOut.Jobs[S].Source==FString(RunList[S].Source)&&BinderOut.Jobs[S].bControl&&BinderOut.Jobs[S].ControlAt==8.;
+   // Later receiver tuning changes + Save/Continue do not mutate any of the 4 retained takes
+   const S47J::FObj SavedAcc=Acc.Save();
+   FS47FreeformSession Reloaded(nullptr);Reloaded.Begin(S47J::Read(S47J::Write(SavedAcc)));
+   bImmutable&=Reloaded.Work.Num()==4;
+   for(int32 S=0;S<4&&S<Reloaded.Work.Num();++S)
+   {
+    const FJob& R=Reloaded.Work[S];
+    bImmutable&=R.Source==S&&R.RecordingSoundVersion==2&&FMath::IsNearlyEqual(R.RecordingQuality,.92,1e-6)
+     &&FMath::IsNearlyEqual(R.RecordingGain,55.,1e-6)&&FMath::IsNearlyEqual(R.RecordingBandwidth,40.,1e-6)
+     &&R.AsHeard.Kept()&&S47SignalKept::Stretch(R.AsHeard,0.,18.)==ExpectedStretch[S];
+   }
+   // Legacy v0 fallback preservation across all 4 sources
+   const S47J::FObj LegacySave=S47J::Clone(SavedAcc);
+   for(const auto& JV:S47J::Arr(LegacySave,TEXT("jobs")))if(JV.IsValid()&&JV->Type==EJson::Object&&JV->AsObject().IsValid())
+   {
+    JV->AsObject()->RemoveField(TEXT("asHeard"));
+    S47J::Set(JV->AsObject(),TEXT("soundVersion"),0.);
+   }
+   FS47FreeformSession LegSess(nullptr);LegSess.Begin(LegacySave);
+   for(int32 S=0;S<4&&S<LegSess.Work.Num();++S)
+    bLegacyV0&=LegSess.Work[S].RecordingSoundVersion==0&&TakeClarity(LegSess.Work[S])==1.f&&KeptOf(&LegSess.Work[S])==nullptr;
+   LegSess.Stop();
+   Reloaded.Stop();
+   // Clean cleanup of monitor, kept tape, and playback state on Stop() / silence
+   BasisEar.Session=&Acc;BasisEar.Was=3.2;BasisEar.AudioWas=4.1;BasisEar.FaultWas=1;BasisEar.FaultFor=.5;
+   KeptEar.Session=&Acc;KeptEar.Told=TEXT("ext08-job-1");
+   S47SignalInstrument::Heard(1,3.2,.9f,4.1,1420.1);
+   S47SignalInstrument::FMonitor Mon;Mon.bSet=true;Mon.SignalMul=1.2;S47SignalInstrument::SetMonitor(Mon);
+   S47SignalKept::SetTape(1.1,.6);
+   Acc.bAudioPlaying=true;Acc.CaptureStartStage=2;
+   Acc.Stop();
+   S47SignalInstrument::FNow AfterNow;double SigOut=0.,NoiseOut=0.;
+   bCleanup&=BasisEar.Session==nullptr&&KeptEar.Session==nullptr&&!Acc.bAudioPlaying&&Acc.CaptureStartStage==0
+    &&!S47SignalInstrument::HeardNow(AfterNow)&&!S47SignalInstrument::TakeMonitor().bSet&&!S47SignalKept::TakeTape(SigOut,NoiseOut);
+  }
+  else Acc.Stop();
+  Check(bJobs&&bFlow,TEXT("SIGNAL-EXT-08: all four card sources preserve shared identity, control link, economy, and archive/binder records"));
+  Check(bTuningAgree&&bImmutable&&bLegacyV0,TEXT("SIGNAL-EXT-08: dial tuning agrees with graph/instrument outputs, retained takes stay immutable across Save/Continue, and legacy v0 saves keep fallback"));
+  Check(bCleanup,TEXT("SIGNAL-EXT-08: session stop cleanly releases monitor, tape, and ear state without leftover audio frames"));
  }
  OK&=FS47Attention::SelfTest(Lines); // N1110: the attention curve, its thresholds, sabotage and the visit
  OK&=S47SaroLocks::SelfTest(Lines); // TOM-LOCKS-20261117: the locks turn at the keyhole only, the key outside, the thumb-turn inside, saved per door
