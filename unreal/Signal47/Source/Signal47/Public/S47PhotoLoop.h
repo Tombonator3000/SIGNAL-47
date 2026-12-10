@@ -155,9 +155,9 @@ namespace S47PhotoLoop
  SIGNAL47_API bool CattleRig2();
  inline constexpr double Rig2StartM=260.,Rig2CloseM=60.,Rig2BackS=48.,Rig2BackM=14.,Rig2HoldS=20.,Rig2WaitS=300.;
  // Where on the rig (its foot, before its yaw; +z the nose): the pickup's middle, and the driver: the diner's seated driver (TripoNPC
- // patron, a seated bake with its hips .59 m over its origin) on the left of the bench seat, hips about a metre up, turned to look back
- // over his right shoulder as a man backing a trailer does.
- inline constexpr double Rig2PickupZ=1.52,Rig2SeatX=.38,Rig2SeatY=.41,Rig2SeatZ=1.64,Rig2DriverTurn=-.45;
+ // patron, a seated bake with its hips .59 m over its origin) on the left of the bench seat, hips about 0.74 m up (so his hat clears
+ // the C10 cab roof), turned to look back over his right shoulder as a man backing a trailer does.
+ inline constexpr double Rig2PickupZ=1.52,Rig2SeatX=.38,Rig2SeatY=.15,Rig2SeatZ=1.64,Rig2DriverTurn=-.45;
  // Pure: whether it starts backing now (Away: metres from the player, < 0 unknown; bSight: the rig is in the player's sight; NearFor:
  // seconds the player has been within Rig2StartM while it waited). bRig2 false: the old rule (within ApproachM, nothing else asked).
  SIGNAL47_API bool BackStarts(bool bRig2,double Away,bool bSight,double NearFor=0);

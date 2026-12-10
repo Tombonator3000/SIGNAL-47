@@ -26,6 +26,7 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "SS47ScreenView.h"
 #include "S47UiSound.h"
+#include "S47SignalInstrument.h"
 #include "S47WebAudio.h"
 #include "HAL/IConsoleManager.h"
 
@@ -175,6 +176,7 @@ void FS47FreeformSession::TerminalShow(int32 Screen,TSharedRef<SWidget> Content,
  {
   if(IsEngineExitRequested()||!Owner.IsValid()||Owner->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)||Owner->Freeform.Get()!=this)return;
   if(Owner->Audio){Owner->Audio->ReceiverMonitorOff();Owner->Audio->Play(TEXT("click"),.26f,FVector::ZeroVector,.8f);Owner->Audio->Beep(660.f,.05f,.03f,.02f,TEXT("square"));}
+  S47SignalInstrument::Unheard();
   S47FreeformTerminal::SetSound(nullptr);S47FreeformTerminal::SetProbeSound(nullptr);S47FreeformTerminal::SetNearness(nullptr);TerminalTitle.Reset();
   TerminalView.Reset();ActiveTerminal=-1;bTelemetry=false;Changed();
  });

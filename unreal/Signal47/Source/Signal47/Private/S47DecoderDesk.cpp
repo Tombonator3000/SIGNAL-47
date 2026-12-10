@@ -707,6 +707,7 @@ bool FS47DecoderDesk::SelfTest(TArray<FString>& Lines)
 			Check(Lit == 6 && Pl.Current == -1, FString::Printf(TEXT("a key lights its bar while it sounds (key 3: bar %d, then %d)"), Lit, Pl.Current));
 		}
 	}
+	bOk &= FS47DecoderPlayer::SelfTest(Lines);
 	bOk &= FS47ConsoleKit::SelfTest(Lines);
 	return bOk;
 }

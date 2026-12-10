@@ -37,7 +37,6 @@ public:
 	void StepPersonalDoor(bool bShown, bool bDriving, bool bCarrier, double FromHinge, double Dt);
 	static constexpr double PersonalDoorOpenAngle = 1.02, PersonalDoorRoom = 2.6;
 	FVector PersonalPosition() const { return PresentedPosition; }
-	static FVector PersonalDriverEye() { return S47ArrivalArea::PersonalDriverEye(); }
 	static double PersonalHalfWidth() { return S47ArrivalArea::PersonalHalfWidth(); }
 	static double PersonalHalfLength() { return S47ArrivalArea::PersonalHalfLength(); }
 
