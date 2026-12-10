@@ -15,8 +15,10 @@
 #include "S47FarmSite.h"
 #include "S47Happenings.h"
 #include "S47HighwayUfo.h"
+#include "S47LoudSlots.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
+#include "S47NightTally.h"
 #include "S47NightTiers.h"
 #include "S47Omen.h"
 #include "S47Places.h"
@@ -342,6 +344,17 @@ void FS47WeekCasePost::Step(double Dt)
   const FS47WeekCase::FOut O=FS47WeekCase::StepState(S,P,In);
   if(S.Phase!=Was)UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: %s -> %s (%s) at %s, night %d"),FS47WeekCase::PhaseName(Was),FS47WeekCase::PhaseName(S.Phase),*O.Why,*S47Hap::ClockText(F->Clock()),In.Night);
   Apply(O,Was);
+  if(S47NightTally::OneTallyOn())
+  {
+   if(HoldsGround())
+   {
+    const int32 TallyNight=FS47FreeformSession::NightOf(F->Clock());
+    S47LoudSlots::TookOwn(S47LoudSlots::ESys::Spine,TallyNight,TEXT("weekcase:post"));
+    S47NightTally::Keep(S47LoudSlots::ESys::Spine,TallyNight,TEXT("weekcase:post"),true,S47NightTally::HoldS(S47LoudSlots::ESys::Spine));
+   }
+   else if(S47NightTally::Owns(S47LoudSlots::ESys::Spine,TEXT("weekcase:post")))
+    S47NightTally::End(S47LoudSlots::ESys::Spine,TEXT("weekcase:post"),TEXT("off the ground"));
+  }
   StepDale();
   StepHail();
   StepGround(F->Held()||M->ModalOpen()?0.:Dt);
@@ -516,6 +529,7 @@ void FS47WeekCasePost::Clean(const TCHAR* Why)
  if(bScriptsHeld){bScriptsHeld=false;FS47ScriptPlayer::Hold(TEXT("week_case_post"),false);}
  if(bRhythmBegan&&bWorld&&M->Rhythm)M->Rhythm->Ended(TEXT("week_case"),true);
  bRhythmBegan=false;bOnGround=false;
+ S47NightTally::End(S47LoudSlots::ESys::Spine,TEXT("weekcase:post"),Why);
  if(bWorld&&FCString::Strcmp(Why,TEXT("stop"))!=0)UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: cleaned up (%s)"),Why);
 }
 

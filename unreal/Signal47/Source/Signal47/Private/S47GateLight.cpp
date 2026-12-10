@@ -286,6 +286,7 @@ namespace S47GateLightLocal
 	void End(US47Main* M, FAct& A, const TCHAR* Why)
 	{
 		if (A.Phase == EPhase::None) return;
+		if (A.bShown) S47NightTally::End(S47LoudSlots::ESys::Glimpse, A.Form == EForm::Break ? KeyBreak : Key, Why);
 		const double Seen = A.Gaze.bActive ? A.Gaze.Secs : 0.;
 		if (A.Form == EForm::Break && A.bTurned)
 		{

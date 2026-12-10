@@ -12,6 +12,7 @@
 #include "S47LoudSlots.h"
 #include "S47Main.h"
 #include "S47Motel.h"
+#include "S47NightTally.h"
 #include "S47OpenLand.h"
 #include "S47PhotoGaze.h"
 #include "S47RoomTone.h"
@@ -814,6 +815,7 @@ namespace S47TownAnchorsLocal
 		if (A.Phase == EPhase::None) return;
 		const FDef& D = Def(A.Kind);
 		const bool bShown = A.Phase != EPhase::Pending;
+		if (bShown) S47NightTally::End(S47LoudSlots::ESys::Glimpse, D.Id, Why);
 		const S47Gaze::EVerdict V = A.Gaze.bActive ? A.Gaze.Verdict() : S47Gaze::EVerdict::Missed;
 		// N-17: a taking begun (seen, the sink started) is finished even if the act is cut short (another area, the night's end): he is gone
 		if (A.bWitness && A.TakeAge >= 0 && !A.bTaken && M && M->Freeform.IsValid() && M->Freeform->Townsfolk.IsValid())

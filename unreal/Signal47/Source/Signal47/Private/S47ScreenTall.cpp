@@ -4,6 +4,7 @@
 #include "S47Freeform.h"
 #include "S47HiveAuthor.h"
 #include "S47LoudSlots.h"
+#include "S47NightTally.h"
 #include "S47FreeformDirector.h"
 #include "S47Happenings.h"
 #include "S47HighwayUfo.h"
@@ -113,6 +114,7 @@ void FS47IndoorDread::HideScreenTall(const TCHAR* Why)
 {
  if(!bScreenTall)return;
  bScreenTall=false;
+ S47NightTally::End(S47LoudSlots::ESys::Glimpse,TEXT("screen_tall"),Why);
  if(ScreenTallBody&&ScreenTallBody->bBuilt&&ScreenTallScene.IsValid())ScreenTallBody->Apply(false,FVector::ZeroVector,0,0,0,0,0,FS47PaleBody::EPose::Walk);
  UE_LOG(LogTemp,Display,TEXT("S47: screen tall: gone (%s)"),Why);
 }
@@ -135,7 +137,12 @@ void FS47IndoorDread::StepScreenTall(double Dt)
  if(ScreenLeadLeft>=0)
  {
   if(!bAtScreen||ScreenTallMustGo()||!ScreenTallBody||!ScreenTallBody->bBuilt||ScreenTallScene.Get()!=M->Web.Get()){ScreenLeadLeft=-1;ScreenTallTries=6;UE_LOG(LogTemp,Display,TEXT("S47: screen tall: the hum came, nothing followed"));} // (not again this sitting)
-  else if((ScreenLeadLeft-=Dt)<=0){ScreenLeadLeft=-1;ShowScreenTall();}
+  else if((ScreenLeadLeft-=Dt)<=0)
+  {
+   ScreenLeadLeft=-1;
+   if(!bScreenTallDev&&S47NightTally::Busy()){UE_LOG(LogTemp,Display,TEXT("S47: screen tall: held by another loud act"));}
+   else ShowScreenTall();
+  }
   return;
  }
  if(bAtScreen!=bWasAtScreen)
@@ -156,6 +163,7 @@ void FS47IndoorDread::StepScreenTall(double Dt)
   In.Hour=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;In.AtScreenFor=ScreenSitFor;In.bAtScreen=true;
   In.bQuiet=Quiet();In.bDanger=ScreenTallDanger();In.bBig=M->Freeform->Happenings&&M->Freeform->Happenings->BigOwns(Night);
   if(!ScreenTallMay(In)||!S47HiveAuthor::Opens(S47HiveAuthor::DScreenTall,Night))return; // (HIVE-AUTHOR-20261203: the hive's plan opens it)
+  if(S47NightTally::Busy())return;
   // LOUD-SLOTS-20261203 (s47.hive.LoudSlots): the big glimpse needs room in the night's loud budget (spent when it stands, ShowScreenTall)
   if(!S47LoudSlots::May(S47LoudSlots::ESys::Glimpse,Night,FS47Happenings::NightHour(Clock),false,TEXT("screen_tall")))return;
  }

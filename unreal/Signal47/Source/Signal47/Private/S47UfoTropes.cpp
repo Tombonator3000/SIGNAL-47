@@ -23,6 +23,7 @@
 #include "S47Happenings.h"
 #include "S47Hive.h"
 #include "S47HiveMark.h"
+#include "S47NightTally.h"
 #include "S47HiveMarkWorld.h"
 #include "S47Legs.h"
 #include "S47NightLog.h"
@@ -935,6 +936,7 @@ namespace S47UfoTropesLocal
   FPacer& P=S().Pacer;
   if(!P.bOn)return;
   P.bOn=false;
+  S47NightTally::End(S47LoudSlots::ESys::Trope,S47UfoTropes::Name(S47UfoTropes::EKind::Pacer),bRecord?TEXT("pacer finished"):TEXT("pacer ended"));
   if(P.bRig&&P.Rig.IsValid())P.Rig->Hide();
   if(P.bRig4&&P.Rig4.IsValid())P.Rig4->Hide();
   if(P.Body.IsValid())P.Body->Hide(); // UFO-BODIES-20261203
@@ -1110,6 +1112,7 @@ namespace S47UfoTropesLocal
   if(R.Age>=SweepS+KeyS)
   {
    R.bOn=false;
+   S47NightTally::End(S47LoudSlots::ESys::Trope,S47UfoTropes::Name(S47UfoTropes::EKind::RadioSweep),TEXT("radio sweep finished"));
    if(M->Freeform)Record(M,EKind::RadioSweep,S().Night,RecordOf(EKind::RadioSweep,S47Crosstalk::ClockWords(M->Freeform->Clock()),int32(FMath::RoundToDouble(R.StopKHz/10.)*10.)));
   }
  }
@@ -1182,7 +1185,7 @@ namespace S47UfoTropesLocal
    if(WM->Omen)WM->Omen->Felt(ES47OmenChannel::Animals,TEXT("the dogs barked one yard after another, going away"),true,EndAt,true);
   });
   const int32 Night=G.Night;const FString Text=RecordOf(EKind::DogWave,S47Crosstalk::ClockWords(L.Clock),0,Way);
-  A->Ctx->SetTimeout(End+4.,[WM,Night,Text]{if(WM.IsValid())Record(WM.Get(),EKind::DogWave,Night,Text);});
+  A->Ctx->SetTimeout(End+4.,[WM,Night,Text]{if(WM.IsValid())Record(WM.Get(),EKind::DogWave,Night,Text);S47NightTally::End(S47LoudSlots::ESys::Trope,S47UfoTropes::Name(S47UfoTropes::EKind::DogWave),TEXT("dog wave finished"));});
   UE_LOG(LogS47UfoTropes,Display,TEXT("S47: ufo tropes: dog wave, night %d, toward %.0f (%s), %.1f s"),G.Night,Way,L.bAct?TEXT("tonight's act"):TEXT("the seed's way"),End);
   return true;
  }
@@ -1216,6 +1219,7 @@ namespace S47UfoTropesLocal
   FShadow& Sh=S().Shadow;
   if(!Sh.bOn)return;
   Sh.bOn=false;
+  S47NightTally::End(S47LoudSlots::ESys::Trope,S47UfoTropes::Name(S47UfoTropes::EKind::ShadowPass),bRecord?TEXT("shadow finished"):TEXT("shadow ended"));
   if(UDecalComponent* D=Sh.Decal.Get())if(!IsEngineExitRequested())D->DestroyComponent();
   Sh.Decal.Reset();Sh.Mid.Reset();
   if(bRecord&&M&&M->Freeform)Record(M,EKind::ShadowPass,S().Night,RecordOf(EKind::ShadowPass,S47Crosstalk::ClockWords(M->Freeform->Clock()),0,Sh.WayDeg));
@@ -1287,6 +1291,7 @@ namespace S47UfoTropesLocal
   FSleep& Sl=S().Sleep;
   if(!Sl.bOn)return;
   Sl.bOn=false;
+  S47NightTally::End(S47LoudSlots::ESys::Trope,S47UfoTropes::Name(S47UfoTropes::EKind::SleepVisit),TEXT("sleep visit ended"));
   if(Sl.Body.IsValid()&&Sl.Body->bBuilt&&!IsEngineExitRequested())Sl.Body->Apply(false,Sl.Feet,0,0,0,0,0,FS47PaleBody::EPose::Listen);
   if(UPointLightComponent* Lt=Sl.Light.Get())if(!IsEngineExitRequested())Lt->DestroyComponent();
   Sl.Light.Reset();
@@ -1364,6 +1369,7 @@ namespace S47UfoTropesLocal
   }
   R.Route=Route;R.bOn=true;R.bDrop=false;R.bStop=false;R.Age=0;R.DropAge=0;R.Night=Night;R.Seed=Seed*37+Night;
   R.StartClock=M->Freeform->Clock();R.Len=RetraceLength(Route);R.At=FVector2D(Route[0].X,Route[0].Z);
+  S47NightTally::Keep(S47LoudSlots::ESys::Trope,Night,TEXT("retrace"),true,FMath::Max(120.,R.Len+30.));
   FVector2D Stop;double StopS=0;
   const bool bStop=LongestStop(Route,Stop,StopS);
   // (again at its start, only when no lure place is pinned tonight: a pin of the Hive's is never overwritten; F10 leaves it alone)
@@ -1384,6 +1390,7 @@ namespace S47UfoTropesLocal
   FRetrace& R=S().Retrace;
   if(!R.bOn)return;
   R.bOn=false;R.Route.Reset();
+  S47NightTally::End(S47LoudSlots::ESys::Trope,TEXT("retrace"),TEXT("retrace ended"));
   if(R.bRig&&R.Rig.IsValid())R.Rig->Hide();
  }
  void StepRetrace(US47Main* M,double Dt,const FString& Area)
@@ -1445,7 +1452,10 @@ namespace S47UfoTropesLocal
  {
   FState& St=S();
   if(St.Sleep.bOn&&M&&M->UI)M->UI->Fade(false); // (a visit cut off: the screen comes back)
-  EndPacer(M,false);EndShadow(M,false);EndSleep(M);St.Radio.bOn=false;EndRetrace();
+  EndPacer(M,false);EndShadow(M,false);EndSleep(M);
+  if(St.Radio.bOn){St.Radio.bOn=false;S47NightTally::End(S47LoudSlots::ESys::Trope,S47UfoTropes::Name(S47UfoTropes::EKind::RadioSweep),TEXT("stopped"));}
+  S47NightTally::End(S47LoudSlots::ESys::Trope,S47UfoTropes::Name(S47UfoTropes::EKind::DogWave),TEXT("stopped"));
+  EndRetrace();
   const FPacer Keep=St.Pacer;const TSharedPtr<FS47PaleBody> KeepBody=St.Sleep.Body;const TSharedPtr<FS47StrangeLights> KeepRetrace=St.Retrace.Rig;const bool bKeepRetrace=St.Retrace.bRig;
   St=FState();
   // (the rig, its sound and the body stay built for the scene they were made in)

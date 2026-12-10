@@ -11,6 +11,7 @@
 #include "S47LoudSlots.h"
 #include "S47Main.h"
 #include "S47Mirrors.h"
+#include "S47NightTally.h"
 #include "S47OneNear.h"
 #include "S47OpenLand.h"
 #include "S47PaleBody.h"
@@ -260,6 +261,7 @@ bool S47RoadAnchors::BeginGlimpse(US47Main* M, int32 Serial, double TruckX, doub
 {
 	using namespace S47RoadAnchorsLocal;
 	if (!On() || bForced || bOwnPlace || !M || !M->Freeform || !Driving(M)) return false; // (off: not even the marks file is read)
+	if (S47NightTally::Busy()) return false;
 	const EAnchor K = EAnchor::CountyBend;
 	const FDef& D = Def(K);
 	const FAnchor& A = Get(K);
@@ -503,6 +505,7 @@ namespace S47RoadAnchorsLocal
 	{
 		if (!S.bHeld) return;
 		S.bHeld = false;
+		S47NightTally::End(S47LoudSlots::ESys::Glimpse, StartId(), Why);
 		const bool bLooked = S.Gaze.bGlance || S.Gaze.Secs > 0;
 		S.Gaze.End();
 		StartHide(S);
@@ -528,6 +531,7 @@ namespace S47RoadAnchorsLocal
 		if (M->Freeform->Happenings && M->Freeform->Happenings->EventOn()) return TEXT("a happening is under way");
 		if (S47AlienInPlay::Live(M)) return TEXT("an encounter is under way");
 		if (S47OneNear::Band() >= 1) return TEXT("something real is near now");
+		if (!bForced && S47NightTally::Busy()) return TEXT("another loud act is up");
 		if (!bForced && !S47LoudSlots::May(S47LoudSlots::ESys::Glimpse, Night, LoudHour, false, StartId())) return TEXT("the night's loud book says no");
 		return nullptr;
 	}

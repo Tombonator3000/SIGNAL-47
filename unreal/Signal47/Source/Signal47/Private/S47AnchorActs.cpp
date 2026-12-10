@@ -14,6 +14,7 @@
 #include "S47LoudSlots.h"
 #include "S47Main.h"
 #include "S47Night.h"
+#include "S47NightTally.h"
 #include "S47OpenLand.h"
 #include "S47PhotoGaze.h"
 #include "S47RoadAnchors.h"
@@ -801,6 +802,7 @@ namespace S47AnchorActsLocal
 		if (A.Phase == EPhase::None) return;
 		const FDef& D = Def(A.Kind);
 		const bool bShown = A.Phase != EPhase::Pending;
+		if (bShown) S47NightTally::End(S47LoudSlots::ESys::Glimpse, D.Key, Why);
 		const S47Gaze::EVerdict V = A.Gaze.bActive ? A.Gaze.Verdict() : S47Gaze::EVerdict::Missed;
 		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: over (%s; %s after %.1f s)"), D.Id, Why, bShown ? S47Gaze::VerdictName(V) : TEXT("never shown"), A.Age);
 		Clear(A);

@@ -118,13 +118,7 @@ FString S47SaroSave::Danger(const US47Main* M)
 		if (E && E->Level >= ES47RhythmLevel::Presence) return Now.Busy.ToString() + TEXT(" under way");
 	}
 	// NIGHT-TALLY-20261203: a non-light loud act in progress holds saving (lights in the sky may still be filed through).
-	if (S47NightTally::OneTallyOn() && S47NightTally::Busy())
-	{
-		for (const S47NightTally::FEvent& TallyEv : S47NightTally::Events())
-		{
-			if (TallyEv.End < 0. && TallyEv.Sys != S47LoudSlots::ESys::Light) return TEXT("a loud act under way");
-		}
-	}
+	if (S47NightTally::BusyNonLight()) return TEXT("a loud act under way");
 	return FString();
 }
 

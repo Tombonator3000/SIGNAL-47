@@ -73,19 +73,32 @@ float S47NightTally::Draw(int32 Night,uint32 Salt,int32 FallbackSeed)
 bool S47NightTally::FBook::Keep(S47LoudSlots::ESys S,int32 Night,const FString& What,bool bExempt,double Clock,double HoldSeconds)
 {
  const double Until=Clock+FMath::Max(0.,HoldSeconds);
- for(FActive& A:Now)
-  if(A.Sys==S&&A.What==What)
+ for(int32 I=Now.Num()-1;I>=0;--I)
+ {
+  FActive& A=Now[I];
+  if(A.Sys!=S||A.What!=What)continue;
+  if(A.Night==Night)
   {
-   A.Until=FMath::Max(A.Until,Until);A.Night=Night;A.bExempt|=bExempt;
+   A.Until=FMath::Max(A.Until,Until);A.bExempt|=bExempt;
    return false;
   }
+  Now.RemoveAt(I);
+ }
  FActive A;A.Sys=S;A.What=What;A.Night=Night;A.Until=Until;A.bExempt=bExempt;
  Now.Add(A);
  return true;
 }
-bool S47NightTally::FBook::End(S47LoudSlots::ESys S,const FString& What)
+bool S47NightTally::FBook::End(S47LoudSlots::ESys S,const FString& What,int32* OutNight)
 {
- return Now.RemoveAll([S,&What](const FActive& A){return A.Sys==S&&A.What==What;})>0;
+ if(OutNight)*OutNight=0;
+ bool bAny=false;
+ for(int32 I=Now.Num()-1;I>=0;--I)
+  if(Now[I].Sys==S&&Now[I].What==What)
+  {
+   if(OutNight&&*OutNight==0)*OutNight=Now[I].Night;
+   Now.RemoveAt(I);bAny=true;
+  }
+ return bAny;
 }
 void S47NightTally::FBook::Lapse(double Clock,int32 Night,TArray<FString>* Out,TArray<FActive>* OutActs)
 {
@@ -146,6 +159,13 @@ void S47NightTally::Keep(S47LoudSlots::ESys S,int32 Night,const FString& What,bo
 {
  using namespace S47NightTallyLocal;
  if(!OneTallyOn()||Night<=0||NtClock<0||NightOfClock(NtClock)!=Night)return; // (no clock yet, or asked for another night: nothing is in progress)
+ if(NtLive.Count()>0)
+ {
+  TArray<FString> Gone;TArray<FActive> Acts;
+  NtLive.Lapse(NtClock,Night,&Gone,&Acts);
+  for(const FActive& A:Acts)NtEnded(A.Sys,A.What,A.Night,FMath::Min(A.Until,NtClock),TEXT("its time is over"));
+  NtLogEnded(Gone,Night,TEXT("its time is over"));
+ }
  if(NtLive.Keep(S,Night,What,bExempt,NtClock,HoldSeconds))
  {
   if(NtEvents.Num()&&NtEvents[0].Night!=Night)NtEvents.Reset(); // (a new night: last night's list goes)
@@ -157,10 +177,12 @@ void S47NightTally::Begin(S47LoudSlots::ESys S,int32 Night,const FString& What,b
 void S47NightTally::End(S47LoudSlots::ESys S,const FString& What,const TCHAR* Why)
 {
  using namespace S47NightTallyLocal;
- if(!NtLive.End(S,What))return;
- NtEnded(S,What,NtClock>=0?NightOfClock(NtClock):0,NtClock,Why);
+ int32 EndedNight=0;
+ if(!NtLive.End(S,What,&EndedNight))return;
+ const int32 Night=EndedNight>0?EndedNight:(NtClock>=0?NightOfClock(NtClock):0);
+ NtEnded(S,What,Night,NtClock,Why);
  TArray<FString> Gone;Gone.Add(NtName(S,What));
- NtLogEnded(Gone,NtClock>=0?NightOfClock(NtClock):0,Why?Why:TEXT("over"));
+ NtLogEnded(Gone,Night,Why?Why:TEXT("over"));
 }
 bool S47NightTally::Stacks(S47LoudSlots::ESys S,int32 Night,double NightHour,bool bExempt,const FString& What)
 {
@@ -193,6 +215,14 @@ bool S47NightTally::Blocking(S47LoudSlots::ESys S,int32 Night,double NightHour,b
 }
 int32 S47NightTally::Active(){return OneTallyOn()?S47NightTallyLocal::NtLive.Count():0;}
 bool S47NightTally::Busy(){return Active()>0;}
+bool S47NightTally::BusyNonLight()
+{
+ using namespace S47NightTallyLocal;
+ if(!OneTallyOn())return false;
+ for(const FActive& A:NtLive.Now)if(A.Sys!=S47LoudSlots::ESys::Light)return true;
+ return false;
+}
+bool S47NightTally::Owns(S47LoudSlots::ESys S,const FString& What){return OneTallyOn()&&S47NightTallyLocal::NtLive.Has(S,What);}
 FString S47NightTally::ActiveText()
 {
  using namespace S47NightTallyLocal;
@@ -279,12 +309,16 @@ bool S47NightTally::SelfTest(TArray<FString>& Lines)
   const int32 Night=22; // (three slots: the budget itself never says no here)
   Tick((Night-1)*86400.+23.*3600.);
   Keep(ESys::Trope,Night,TEXT("pacer"),false,HoldS(ESys::Trope));
-  const bool bBusy=Busy()&&Active()==1;
+  const bool bBusy=Busy()&&BusyNonLight()&&Owns(ESys::Trope,TEXT("pacer"))&&Active()==1;
   const bool bStack=Blocking(ESys::Light,Night,23.1,false,TEXT("farm_lights_test"))&&Stacks(ESys::Light,Night,23.1,false,TEXT("farm_lights_test"));
   const bool bPlanAsk=!Stacks(ESys::Light,Night,-1.,false,TEXT("farm_lights_test")); // (a plan's ask, no hour: never refused for it)
   const bool bExemptPass=!Stacks(ESys::Spine,Night,23.1,true,TEXT("drone_test"));
+  End(ESys::Trope,TEXT("pacer"),TEXT("test_done"));
+  Keep(ESys::Light,Night,TEXT("farm_lights"),false,HoldS(ESys::Light));
+  const bool bLightOnlyBusy=Busy()&&!BusyNonLight()&&Owns(ESys::Light,TEXT("farm_lights"));
+  End(ESys::Light,TEXT("farm_lights"),TEXT("test_done"));
   SetForTest(0,-1);
-  const bool bOff=!Stacks(ESys::Light,Night,23.1,false,TEXT("farm_lights_test"))&&!Busy()&&Active()==0;
+  const bool bOff=!Stacks(ESys::Light,Night,23.1,false,TEXT("farm_lights_test"))&&!Busy()&&!BusyNonLight()&&Active()==0;
   S47LoudSlots::FNight WindowBook;WindowBook.Begin(24,1,nullptr,false);
   const S47LoudSlots::FNight WasLoud=S47LoudSlots::SwapForTest(WindowBook);
   SetForTest(1,-1);NtLive=FBook();NtEvents.Reset();
@@ -298,7 +332,7 @@ bool S47NightTally::SelfTest(TArray<FString>& Lines)
   SetForTest(-1,-1);S47LoudSlots::SetForTest(-1);
   NtLive=WasBook;NtClock=WasClock;NtRefusedSaid=WasSaid;NtEvents=WasEvents;
   Check(bWindowHeld&&bWindowReleased,TEXT("the window's temporary slot keeps other acts back while up; a miss ends the actual tally entry and unblocks the next act immediately"));
-  Check(bBusy&&bStack&&bPlanAsk&&bExemptPass,TEXT("live: while a loud act is in progress the next live ask is refused (a plan's ask is not), an exempt one passes, Busy() says so"));
+  Check(bBusy&&bLightOnlyBusy&&bStack&&bPlanAsk&&bExemptPass,TEXT("live: while a loud act is in progress the next live ask is refused (a plan's ask is not), an exempt one passes, Busy()/BusyNonLight()/Owns() say so"));
   Check(bOff,TEXT("s47.night.OneTally 0: nothing refused for stacking, nothing in progress (as before)"));
  }
  // 4. seeded draws: the same seed, night and salt give the same choice; nights and salts vary it

@@ -891,7 +891,7 @@ void FS47Aftermath::StepAhead(double Clock)
  // DREAD-WIRE-20261202 (s47.dread.Ledger): its own gates AND the night's ledger; the note written is the night's beat
  int32 DreadV=-1;
  if(!S47Dread30::Allow(true,S47Dread30::On(),[&]{return S47Dread30::Want(*F,FName(TEXT("AheadNote")),DreadV);}))return;
- if(S47Dread30::On())S47Dread30::Did(FName(TEXT("AheadNote")),FMath::Clamp(S47TakenWake::WeekOf(Night)-2,0,2));
+ if(S47Dread30::On()){S47Dread30::Did(FName(TEXT("AheadNote")),FMath::Clamp(S47TakenWake::WeekOf(Night)-2,0,2));S47Dread30::End(FName(TEXT("AheadNote")),TEXT("written"));}
  Ahead.Night=Night;Ahead.Act=Ems[I].ActClock;Ahead.PlaceId=Id;Ahead.Title=P->Title;AheadWeek=S47TakenWake::WeekOf(Night);
  const FDateTime Date=F->DateOfDay(1)+FTimespan::FromDays(FMath::Clamp(FMath::FloorToDouble(Ahead.Act/AftermathDay),0.,36500.));
  const FString Text=AheadLine(Date,Ahead.Act,Ahead.Title);
@@ -932,7 +932,7 @@ void FS47Aftermath::StepNearGap(double Clock)
  const double Wake=F->Clock();
  PcAt=FMath::Max(0.,Clock);PcUntil=Wake+PcDays*AftermathDay;LogOn=0;
  FGap G;G.Safe=PcAt;G.Wake=Wake;G.bNear=true;KeepGap(G);
- if(S47Dread30::On())S47Dread30::Did(FName(TEXT("NearGap")),FMath::Clamp(NearGaps,0,1));
+ if(S47Dread30::On()){S47Dread30::Did(FName(TEXT("NearGap")),FMath::Clamp(NearGaps,0,1));S47Dread30::End(FName(TEXT("NearGap")),TEXT("gap spent"));}
  ++NearGaps;
  M->RequestAutosave();
  UE_LOG(LogTemp,Display,TEXT("S47: dread: a near gap after a hunt got away from, %s to %s (%.1f min), night %d (%d of %d)"),*DreadHm(PcAt),*DreadHm(Wake),Minutes,Night,NearGaps,NearGapMost);

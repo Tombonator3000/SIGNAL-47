@@ -348,6 +348,7 @@ void FS47NightOperator::Stop()
  const bool bLive=!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M)&&!M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed);
  if(bLive&&LightsStage!=ELights::None)EndLights(false);else LightsStage=ELights::None;
  if(bLive)HideFigure();else{bFigureUp=false;S47Gaze::ClosePrefix(TEXT("saro:operator_window"),true);}
+ if(FalseLeft>=0)S47Dread30::End(FName(TEXT("FalseRelief")),TEXT("stopped"));
  TakeCue=-1;FalseLeft=-1;
  GS47NightOpLightsDev=false; // DREAD-WIRE-20261202: no F10 failing carried into another game
 }
@@ -487,7 +488,7 @@ void FS47NightOperator::StepAway(double Dt,bool,bool)
   {
    M->Story->ConsoleLog(S47NightOperator::LogonLine(),FMath::Fmod(*At,86400.));
    LogonDone=N;LogonPend=*At;LogonMiles=Miles;DevWant=0;
-   if(bLedger&&!bDevLogon)S47Dread30::Did(OpBeat,0);
+   if(bLedger&&!bDevLogon){S47Dread30::Did(OpBeat,0);S47Dread30::End(OpBeat,TEXT("logon written"));}
    UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: OPERATOR LOGON written at %s (the player %.1f miles out)"),*S47NightOperator::ClockText(*At),Miles);
    M->RequestAutosave();
   }
@@ -502,7 +503,7 @@ void FS47NightOperator::StepAway(double Dt,bool,bool)
   TakeFrom=*At;TakeTo=FMath::Min(*At+(4.+2.*S47NightOperator::Roll(Seed,N,0x7A6Eu))*60.,Clock-60.);
   if(TakeTo<TakeFrom)TakeTo=TakeFrom+60.;
   TakeMiles=Miles;TakeFreq=LeftFreq;TakeGain=LeftGain;TakeBand=LeftBand;TakeDone=N;DevWant=0;
-  if(bLedger&&!bDevTake)S47Dread30::Did(OpBeat,1); // the take is the night's beat when it is made; it plays as the player comes in
+  if(bLedger&&!bDevTake){S47Dread30::Did(OpBeat,1);S47Dread30::End(OpBeat,TEXT("take recorded"));} // the take is the night's beat when it is made; it plays as the player comes in
   UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: a take on the deck, %s to %s, at the player's dials"),*S47NightOperator::ClockText(TakeFrom),*S47NightOperator::ClockText(TakeTo));
   M->RequestAutosave();
  }
@@ -613,7 +614,7 @@ bool FS47NightOperator::BuildCard()
 
 void FS47NightOperator::HideFigure()
 {
- if(bFigureUp)S47Dread30::Release(FName(TEXT("NightOperator"))); // DREAD-WIRE-20261202: gone unseen frees the slot (seen, Record has spent it)
+ if(bFigureUp){S47Dread30::Release(FName(TEXT("NightOperator")));S47Dread30::End(FName(TEXT("NightOperator")),TEXT("window clear"));} // DREAD-WIRE-20261202: gone unseen frees the slot (seen, Record has spent it)
  if(bFigureUp)UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the window is empty again"));
  S47Gaze::Close(TEXT("saro:operator_window")); // GAZE-MORE-20261204: its one gaze line (nothing when it was never up)
  bFigureUp=false;FigureUpFor=0;
@@ -837,7 +838,7 @@ void FS47NightOperator::EndLights(bool bComplete)
   const FVector Toward=Seat+FVector(Cam.Forward.X,0,Cam.Forward.Z).GetSafeNormal();
   if(!Moved->LayPrintsAt(Seat,Toward))UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: no prints laid (something else of the room stands tonight)"));
  }
- if(S47Dread30::On()&&!GS47NightOpLightsDev)S47Dread30::Record(LightsDone,FName(TEXT("LightsFail")),0);
+ if(S47Dread30::On()&&!GS47NightOpLightsDev){S47Dread30::Record(LightsDone,FName(TEXT("LightsFail")),0);S47Dread30::End(FName(TEXT("LightsFail")),TEXT("lights restored"));}
  S47Rumble::Pulse(M,.35f,.4f,S47Rumble::Thump);
  Noticed(TEXT("dread_lights"),S47NightOperator::LightsNote(F->Clock()),TEXT("Everything off but the one over me. Ten seconds."),S47NightOperator::LightsNoteDry(F->Clock()),S47NightOperator::LogLineDry(3,F->Clock()));
 }
@@ -883,6 +884,7 @@ void FS47NightOperator::StepFalse(double Dt)
   return;
  }
  FalseLeft=-1;
+ S47Dread30::End(FName(TEXT("FalseRelief")),TEXT("crickets ended"));
  if(S47Dread30::Quiet()&&A)A->Vacuum(3.5f);
  Noticed(*FString::Printf(TEXT("dread_false_w%d"),FMath::Min(S47NightOperator::WeekOf(FS47FreeformSession::NightOf(M->Freeform->Clock())),4)),S47NightOperator::FalseNote(M->Freeform->Clock()),TEXT("The same three seconds. Three times. Then nothing."),
   S47NightOperator::FalseNoteDry(M->Freeform->Clock()),FString());

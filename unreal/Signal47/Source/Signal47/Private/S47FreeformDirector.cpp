@@ -1037,6 +1037,7 @@ bool FS47FreeformDirector::PeakStart(const FString& Id,const FVector* Ground,dou
  // anywhere no save can be written) it waits until the player is out of the truck; the director's rest after an event and a test's hush.
  if(!M->Flow||!M->Flow->FreeformSaveBlock().IsEmpty()){Why=TEXT("no save now (at the wheel): it waits until the player is out of the truck");return false;}
  if(ActiveTime<RestUntil||bTestHush){Why=TEXT("the director rests after its last event");return false;}
+ if(S47NightTally::Busy()){Why=TEXT("another loud act is under way");return false;}
  // (review 2) and the holds: the week's case on the farm or at its place, a planned mission's scene, the dark
  if(FS47WeekCase::HoldsFarm(M)||FS47WeekCasePost::HoldsPlace(M)||FS47WeekCase::Holds(M)){Why=TEXT("the week's case holds the night");return false;}
  if(Missions&&Missions->HoldsSlot()){Why=TEXT("a planned mission's scene holds the event place");return false;}
@@ -1063,6 +1064,7 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
  // DIRECTOR-MODE-01: nor while the developer flies the director's camera.
  if(S47DirectorCam::On(M)||FS47DevWaves::On(M))return false; // (and the F10 wave shooter, a dev toy)
  const auto* D=Definition(Id);if(!bEnabled||!D||!M||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!Event.IsEmpty()||M->Freeform->Held())return false;
+ if(!Forced&&At<0&&S47NightTally::Busy())return false;
  // CRIT9-20261109: from ten to two the night is the week's case's: no threat, major or presence on the ground before it begins.
  // WEEK3-CASE-20261117: the same from the week-three case's call until it begins at its place in town (FS47WeekCasePost::HoldsPlace).
  if(!Forced&&(FS47WeekCase::HoldsFarm(M)||FS47WeekCasePost::HoldsPlace(M)))
@@ -1156,6 +1158,7 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
  if((Id==TEXT("observer")||Id==TEXT("service_presence")||Id==TEXT("feeder_presence")||Id==TEXT("array_presence"))&&(!M->Night||!M->Night->Glimpses||!M->Night->Glimpses->HasNativeBody()||!M->Night->Glimpses->Individuals().IsEmpty()))return false;
  if(Id==TEXT("s03_failure")&&(!M->Freeform->Field||M->Freeform->Field->HasArrayFault()||M->Freeform->PowerFault()))return false;
  if(Id==TEXT("feeder_fault")&&M->Freeform->PowerFault())return false;
+ if(!Forced&&(Id==TEXT("s03_failure")||Id==TEXT("feeder_fault"))&&M->Freeform->Jobs().ContainsByPredicate([](const FS47FreeformSession::FJob& J){return J.Stage==FS47FreeformSession::EJobStage::Integrating;}))return false;
  if(Id==TEXT("empty_car")&&(!Effects->Car||InView(EmptyCarReference)))return false;
  if(Id==TEXT("landing_trace")){FString Place;FVector Trace;if(!PickTrace(Place,Trace,Forced)||InView(Trace,40))return false;}
  return true;
@@ -1962,13 +1965,7 @@ FString FS47FreeformDirector::RestBlock() const
  // WEEKLY-CASE-20261109: the week's case on the ground.
  if(const FString Week=FS47WeekCase::RestBlockOf(M);!Week.IsEmpty())return Week;
  // NIGHT-TALLY-20261203: a non-light loud act in progress stops a rest (lights in the sky do not).
- if(S47NightTally::OneTallyOn()&&S47NightTally::Busy())
- {
-  for(const S47NightTally::FEvent& TallyEv:S47NightTally::Events())
-  {
-   if(TallyEv.End<0.&&TallyEv.Sys!=S47LoudSlots::ESys::Light)return TEXT("Not now.");
-  }
- }
+ if(S47NightTally::BusyNonLight())return TEXT("Not now.");
  return FString();
 }
 void FS47FreeformDirector::EndForRest()

@@ -18,6 +18,8 @@
 #include "S47FreeformDirector.h"
 #include "S47Happenings.h"
 #include "S47HighwayUfo.h"
+#include "S47LoudSlots.h"
+#include "S47NightTally.h"
 #include "S47Main.h"
 #include "S47MessageQueue.h"
 #include "S47NightRhythm.h"
@@ -649,6 +651,17 @@ void FS47WeekCase::Step(double Dt)
   // CRIT9-20261109: from ten to two the farm is the case's: its lights' visit tonight yields, as it does to the big night.
   if(S.Phase==EPhase::Night&&Was!=EPhase::Night&&M->Freeform->FarmSite)M->Freeform->FarmSite->YieldTo(TEXT("week_case"));
   Apply(O);
+  if(S47NightTally::OneTallyOn())
+  {
+   if(HoldsGround())
+   {
+    const int32 TallyNight=FS47FreeformSession::NightOf(M->Freeform->Clock());
+    S47LoudSlots::TookOwn(S47LoudSlots::ESys::Spine,TallyNight,TEXT("weekcase:shed"));
+    S47NightTally::Keep(S47LoudSlots::ESys::Spine,TallyNight,TEXT("weekcase:shed"),true,S47NightTally::HoldS(S47LoudSlots::ESys::Spine));
+   }
+   else if(S47NightTally::Owns(S47LoudSlots::ESys::Spine,TEXT("weekcase:shed")))
+    S47NightTally::End(S47LoudSlots::ESys::Spine,TEXT("weekcase:shed"),TEXT("off the ground"));
+  }
   StepDale();
   // Patch 3: the truck on the yard and the cab, the thoughts, Dale's hail.
   StepCab(Dt);
@@ -784,6 +797,7 @@ void FS47WeekCase::Clean(const TCHAR* Why)
  HoldScripts(false);
  if(bRhythmBegan&&bWorld&&M->Rhythm)M->Rhythm->Ended(TEXT("week_case"),true);
  bRhythmBegan=false;
+ S47NightTally::End(S47LoudSlots::ESys::Spine,TEXT("weekcase:shed"),Why);
  if(bWorld&&FCString::Strcmp(Why,TEXT("stop"))!=0)UE_LOG(LogS47WeekCase,Display,TEXT("S47: week case: cleaned up (%s)"),Why);
 }
 void FS47WeekCase::HoldScripts(bool bOn)

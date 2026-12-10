@@ -166,15 +166,17 @@ void FS47Happenings::StepSpineBeats(double Dt)
  // is the night's own act: one counted claim and one slot more in the loud slots (S47LoudSlots::TookOwn), never refused, and in
  // progress while it holds the ground. Whatever
  // s47.spine.Weeks24b says (the rows are s47.story.NightSpine's).
- if(!Now.Id.IsEmpty()&&!Now.bForced&&!Now.bDone&&S47NightTally::OneTallyOn())
+ if(S47NightTally::OneTallyOn())
  {
   const int32 TallyNight=FS47FreeformSession::NightOf(F->Clock());
-  const TCHAR* TallyLead=FS47FreeformSession::NightOf(Now.Clock)==TallyNight?SpineLeadOf(TallyNight):nullptr;
-  if(TallyLead&&Now.Id==TallyLead)
+  const TCHAR* TallyLead=SpineLeadOf(TallyNight);
+  if(!Now.Id.IsEmpty()&&!Now.bForced&&!Now.bDone&&FS47FreeformSession::NightOf(Now.Clock)==TallyNight&&TallyLead&&Now.Id==TallyLead)
   {
    S47LoudSlots::TookOwn(S47LoudSlots::ESys::Spine,TallyNight,TallyLead); // (review 2: the night's own act, one claim, one slot more)
    S47NightTally::Keep(S47LoudSlots::ESys::Spine,TallyNight,TallyLead,true,S47NightTally::HoldS(S47LoudSlots::ESys::Spine));
   }
+  else if(TallyLead&&S47NightTally::Owns(S47LoudSlots::ESys::Spine,TallyLead))
+   S47NightTally::End(S47LoudSlots::ESys::Spine,TallyLead,TEXT("spine lead over"));
  }
  if(!On())return;
  const double Clock=F->Clock();
@@ -429,6 +431,8 @@ void FS47Happenings::StepSpineBeats(double Dt)
  // NIGHT-TALLY-20261203 (s47.night.OneTally): tonight's loud beats, once come, are the night's own act in the loud slots (one claim with
  // its row, one slot more; never refused) and are in progress while the Director has their visit up (1420's drowning: its few seconds, from when it was heard).
  if(bBeatNight&&S47NightTally::OneTallyOn())
+ {
+  static double DrownUntilClock=-1.;
   for(const FBeat& B:All())
   {
    const TCHAR* TallyBeat=S47SpineBeatsPlayLocal::TallyId(B.Beat);
@@ -437,8 +441,17 @@ void FS47Happenings::StepSpineBeats(double Dt)
    const TCHAR* Visit=S47SpineBeatsPlayLocal::TallyVisit(B.Beat);
    const bool bUp=Visit&&DirEvent==Visit&&(B.Beat!=EBeat::Flat21||(Dir&&Dir->EventPlace()==TEXT("saucer_rock")));
    if(bFirst)S47LoudSlots::TookOwn(S47LoudSlots::ESys::Spine,Night,TallyBeat); // (review 2: shares the night's own claim with its row)
-   if(bUp||(bFirst&&B.Beat==EBeat::Drown19))S47NightTally::Keep(S47LoudSlots::ESys::Spine,Night,TallyBeat,true,S47NightTally::HoldS(S47LoudSlots::ESys::Spine));
+   if(B.Beat==EBeat::Drown19)
+   {
+    if(bFirst){DrownUntilClock=Clock+DrownS;S47NightTally::Keep(S47LoudSlots::ESys::Spine,Night,TallyBeat,true,DrownS);}
+    else if(DrownUntilClock>=0.&&Clock>=DrownUntilClock&&S47NightTally::Owns(S47LoudSlots::ESys::Spine,TallyBeat))
+     S47NightTally::End(S47LoudSlots::ESys::Spine,TallyBeat,TEXT("1420 cleared"));
+   }
+   else if(bUp)S47NightTally::Keep(S47LoudSlots::ESys::Spine,Night,TallyBeat,true,S47NightTally::HoldS(S47LoudSlots::ESys::Spine));
+   else if(S47NightTally::Owns(S47LoudSlots::ESys::Spine,TallyBeat))
+    S47NightTally::End(S47LoudSlots::ESys::Spine,TallyBeat,TEXT("spine beat over"));
   }
+ }
 
  // The slip by the phone the morning after a miss, read at the station indoors with nobody talking, one at a time; one not read by
  // 20:00 the next day is let go (as a row's), so that nothing stays pending.

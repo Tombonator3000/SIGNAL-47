@@ -518,12 +518,13 @@ namespace S47DreadArrayLocal
 				if (Did == ES47GlanceDo::None && S47Glance::On()) return; // (no glance at all in this game: the lie is spent as nothing)
 			}
 			S47Dread30::Did(FacesBeat(), V, true);
+			S47Dread30::End(FacesBeat(), TEXT("the lie"));
 			UE_LOG(LogTemp, Display, TEXT("S47: dread array: the lie: the cue at %s, which is where it should be (night %d)"), *W->DishId(Best), Night);
 			return;
 		}
 		if (bLiveDue)
 		{
-			if (bLiveNow && TryLive(M, F, In, Night)) { S47Dread30::Did(FacesBeat(), V); return; }
+			if (bLiveNow && TryLive(M, F, In, Night)) { S47Dread30::Did(FacesBeat(), V); S47Dread30::End(FacesBeat(), TEXT("turned")); return; }
 			// REVIEW-20261202 (6): it waits for the player out in the field until 02:00; the truck's dishes do not wait for it, and after
 			// 02:00 the night's beat is the plain one
 			if (!bFromTruck && FS47Happenings::NightHour(F.Clock()) < LiveUntilHour) return;
@@ -578,6 +579,7 @@ namespace S47DreadArrayLocal
 			Ids.Add(D.Id);
 		}
 		S47Dread30::Did(FacesBeat(), V);
+		S47Dread30::End(FacesBeat(), TEXT("aimed while away"));
 		G.Away = G.Indoor = 0;
 		UE_LOG(LogTemp, Display, TEXT("S47: dread array: %s aimed at the %s while the player was away (night %d, variant %d); no command logged"), *FString::Join(Ids, TEXT(" ")), AtName(At), Night, V);
 		M->RequestAutosave();
@@ -598,6 +600,7 @@ namespace S47DreadArrayLocal
 		FPulse& P = G.P;
 		if (!P.bOn) return;
 		P.bOn = false;
+		S47Dread30::End(PulseBeat(), bCounted ? TEXT("pulse finished") : TEXT("broken off"));
 		if (!Alive(M)) return;
 		if (IsValid(M->World))
 		{
