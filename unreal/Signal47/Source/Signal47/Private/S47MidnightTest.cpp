@@ -366,16 +366,16 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		return;
 	}
-	if(Entered && D330Proof)
+	if(Entered && D330Proof && !BackAtTitle)
 	{
 		auto S=M->Midnight;
 		if(!S || !S->Station || !M->Player) { Fail(TEXT("D330 proof requires the station and player")); return; }
-		if(S->Stage==Stage::Timecard) { FS47CaseFieldTest::ClickVisibleButton(M,TEXT("Clock in")); return; }
+		if(S->Stage==Stage::Timecard) { LastProgress=Now; FS47CaseFieldTest::ClickVisibleButton(M,TEXT("Clock in")); return; }
 		static int32 Phase=0;
 		static int32 BeforeCash=0;
 		if(Phase==0)
 		{
-			if(!S->Station->DeskRadioOn() || !S->Station->UpgradesOn()) { Fail(TEXT("D330 CVars must be active")); return; }
+			if(!S->Station->DeskRadioOn() || !S->Station->UpgradesOn() || !S->Station->UvTellsOn()) { Fail(TEXT("D330 CVars must be active")); return; }
 			if(!S->Station->RadioLitForTest() || S->Station->RadioStationForTest()!=TEXT("caliche"))
 			{ Fail(FString::Printf(TEXT("Desk radio did not start on 1420 AM caliche (on=%d st=%s)"),S->Station->RadioLitForTest(),*S->Station->RadioStationForTest())); return; }
 			if(!StandAt(M,TEXT("DeskRadio"))) { Fail(TEXT("Missing DeskRadio anchor")); return; }
@@ -397,18 +397,23 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			{ Fail(TEXT("DeskRadio ducking state check failed")); return; }
 			if(!S->Station->InspectUvClueForTest(0) || S->Station->UvCluesFoundCount()!=1 || S->Station->UvBonusForTest()!=50)
 			{ Fail(TEXT("UV phosphor clue inspection or bonus credit failed")); return; }
+			const FString UvLine=S->Station->UvReport();
+			if(!UvLine.Contains(TEXT("1/3")) || !UvLine.Contains(TEXT("+50 cents")))
+			{ Fail(FString::Printf(TEXT("Expected UV report to contain 1/3 and +50 cents, got '%s'"),*UvLine)); return; }
 			S->Station->SetPatronIsCopy(true);
 			BeforeCash=S->BuyingCash();
 			if(BeforeCash<400) { Fail(FString::Printf(TEXT("D330 route expects >= $4.00 buying cash, got %d"),BeforeCash)); return; }
+			if(S->BuyShopUpgrade(-1) || S->BuyShopUpgrade(4))
+			{ Fail(TEXT("Out-of-range BuyShopUpgrade bit unexpectedly succeeded")); return; }
 			if(!S->BuyShopUpgrade(0)) { Fail(TEXT("BuyShopUpgrade(0) failed")); return; }
+			if(S->BuyShopUpgrade(0)) { Fail(TEXT("Duplicate BuyShopUpgrade(0) unexpectedly succeeded")); return; }
 			if(S->BuyingCash()!=BeforeCash-400 || S->Station->ShopUpgrades()!=1 || S->Station->MaxRounds()!=8 || FS47MidnightStation::BraceBlowLimit(true)!=3)
 			{ Fail(TEXT("ShopUpgrade effect or cash deduction mismatch")); return; }
 			if(!S->WriteProgress(S->Night+1)) { Fail(TEXT("Failed to sign D330 timecard")); return; }
 			FString CardJson;
 			if(!FFileHelper::LoadFileToString(CardJson,*S->ProfileFile()) || !CardJson.Contains(TEXT("\"shopUpgrades\":1")))
 			{ Fail(TEXT("Signed timecard did not persist shopUpgrades bitmask")); return; }
-			UE_LOG(LogTemp,Display,TEXT("S47 Midnight D330 PASS: desk radio 1420/1230/1090 cycle, UV phosphor note ($0.50), shop upgrade 8-round persist (%d)"),S->Station->MaxRounds());
-			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0);
+			Phase=2; LastProgress=Now; BackAtTitle=true; M->Flow->ToTitle();
 			return;
 		}
 	}
@@ -1322,6 +1327,12 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				TEXT("s47.caliche.OddVisitors"), // S3 Odd
 				TEXT("s47.caliche.DeathAnims"),TEXT("s47.caliche.Locals40")}) // D320: DEATHANIM, LOCALS40
 				SetSwitch(On, 1);
+		if (D330Proof || NightAllProof)
+		{
+			SetSwitch(TEXT("s47.caliche.DeskRadio"), 1);
+			SetSwitch(TEXT("s47.caliche.ShopUpgrades"), 1);
+			SetSwitch(TEXT("s47.caliche.UvTells"), 1);
+		}
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
 		if(YardRound && (M->Midnight->Night!=3 || M->Midnight->Seed!=47)) { Fail(TEXT("Refuse round requires night three, seed 47")); return; }
 		if(AisleVisitor && (M->Midnight->Night!=6 || M->Midnight->Seed!=47)) { Fail(TEXT("Door check fixture requires shift six, seed 47")); return; }
@@ -1390,6 +1401,21 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (M->Mode != US47Main::EMode::Title || M->Midnight) return;
 		if (M->Flow->Saves.Active() != PriorActive || M->Flow->Saves.List().Num() != PriorCases) { Fail(TEXT("Case selection or slots changed")); return; }
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
+		if(D330Proof)
+		{
+			if(!M->Midnight || !M->Midnight->Station) { Fail(TEXT("D330 Night 2 restore missing Midnight or Station")); return; }
+			if(M->Midnight->Night!=2 || M->Midnight->ShopUpgrades!=1 || M->Midnight->Station->ShopUpgrades()!=1 ||
+				M->Midnight->Station->MaxRounds()!=8 || M->Midnight->Station->Rounds()!=8 || M->Midnight->BuyShopUpgrade(0))
+			{
+				Fail(FString::Printf(TEXT("D330 Night 2 restore mismatch (night=%d shiftMask=%d stationMask=%d maxRounds=%d rounds=%d)"),
+					M->Midnight->Night,M->Midnight->ShopUpgrades,M->Midnight->Station->ShopUpgrades(),
+					M->Midnight->Station->MaxRounds(),M->Midnight->Station->Rounds()));
+				return;
+			}
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight D330 PASS: desk radio 1420/1230/1090 cycle, UV phosphor note ($0.50), shop upgrade 8-round persist across title to night %d (%d/%d)"),
+				M->Midnight->Night,M->Midnight->Station->Rounds(),M->Midnight->Station->MaxRounds());
+			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0); return;
+		}
 		if(YardRound)
 		{
 			if(YardStep!=9 || M->Midnight->Night!=4 || M->Midnight->Station->TokenBalance()!=YardWallet+1 ||
