@@ -428,6 +428,82 @@ bool S47SpineBeats::SelfTest(TArray<FString>& Lines)
   Away.bOpsDone=true;Away.bLogbookNote=true;
   Check(N3RowText(Away,21.,2.*86400.+21.*3600.)==TEXT("NOW: LOG BOOK / another hand"),
    TEXT("night 3 >=40 min away sets NOW: LOG BOOK / another hand"));
+  // Night 3 thorough coverage: N3OpsReady, N3RowText, dew/paid/OPS/logbook transitions + Save/Load round-trip.
+  const bool bN3Windows=N3RowText(N,19.49,2.*86400.+19.49*3600.).IsEmpty()
+   &&!N3OpsReady(N,N3OpsHour-.01,true)&&N3OpsReady(N,29.99,true)&&!N3OpsReady(N,30.,true);
+  FN3State Paid;Paid.bPostPosted=true;Paid.bPostPicked=true;Paid.bPostPaid=true;
+  const bool bN3Paid=N3RowText(Paid,20.2,2.*86400.+20.2*3600.).IsEmpty()&&N3OpsReady(Paid,N3OpsHour,true)&&!N3OpsReady(Paid,N3OpsHour,false);
+  FN3State Dew;Dew.bPostPosted=true;Dew.bDewRuined=true;Dew.bWasAway=true;Dew.AwaySeconds=600.;
+  const bool bN3Dew=N3RowText(Dew,20.8,N3DewAt+60.)==TEXT("NOW: CREDIT SLIP")&&N3RowText(Dew,26.,N3DewAt+6*3600.).IsEmpty()
+   &&!N3OpsReady(Dew,20.8,true);
+  FN3State ShortAway;ShortAway.bWasAway=true;ShortAway.AwaySeconds=N3AwayOpsS-1.;
+  const bool bN3Away=!N3OpsReady(ShortAway,N3OpsHour,true)&&!N3OpsReady(Away,N3OpsHour,true)
+   &&N3RowText(Away,29.9,2.*86400.+29.9*3600.)==TEXT("NOW: LOG BOOK / another hand")
+   &&N3RowText(Away,30.,2.*86400.+30.*3600.).IsEmpty();
+  FN3State BothLogDew=Dew;BothLogDew.bOpsDone=true;BothLogDew.bLogbookNote=true;BothLogDew.AwaySeconds=N3AwayLogbookS;
+  const bool bN3Order=N3RowText(BothLogDew,21.,2.*86400.+21.*3600.)==TEXT("NOW: LOG BOOK / another hand");
+  FState S3Dew;S3Dew.N3=Dew;
+  const FState L3Dew=Load(Save(S3Dew));
+  FState S3Full;S3Full.N3=Paid;S3Full.N3.bWasAway=true;S3Full.N3.AwaySeconds=N3AwayLogbookS;S3Full.N3.bOpsDone=true;S3Full.N3.bLogbookNote=true;
+  const FState L3Full=Load(Save(S3Full));
+  const S47J::FObj BadN3Root=S47J::New(),BadN3=S47J::New();
+  S47J::Set(BadN3,TEXT("awaySec"),-50.);S47J::Set(BadN3Root,TEXT("n3"),BadN3);
+  const FState L3Bad=Load(BadN3Root);
+  const bool bN3Save=L3Dew.N3.bPostPosted&&L3Dew.N3.bDewRuined&&!L3Dew.N3.bPostPaid&&!L3Dew.N3.bPostPicked
+   &&L3Dew.N3.bWasAway&&FMath::IsNearlyEqual(L3Dew.N3.AwaySeconds,600.)&&N3RowText(L3Dew.N3,21.,2.*86400.+21.*3600.)==TEXT("NOW: CREDIT SLIP")
+   &&L3Full.N3.bPostPosted&&L3Full.N3.bPostPicked&&L3Full.N3.bPostPaid&&L3Full.N3.bWasAway&&FMath::IsNearlyEqual(L3Full.N3.AwaySeconds,N3AwayLogbookS)
+   &&L3Full.N3.bOpsDone&&L3Full.N3.bLogbookNote&&!N3OpsReady(L3Full.N3,21.,true)&&N3RowText(L3Full.N3,21.,2.*86400.+21.*3600.)==TEXT("NOW: LOG BOOK / another hand")
+   &&L3Bad.N3.AwaySeconds==0.&&!L3Bad.N3.Any();
+  Check(bN3Windows&&bN3Paid&&bN3Dew&&bN3Away&&bN3Order&&bN3Save,
+   TEXT("night 3 FN3State: N3OpsReady, N3RowText, dew/paid/OPS/logbook transitions and Save/Load round-trip"));
+ }
+ // Night 21 (Flat21 -> Attendant21): chaining, windows across 21..29, miss rules, and Save/Load.
+ {
+  const FBeat& Flat=Of(EBeat::Flat21);
+  const FBeat& Att=Of(EBeat::Attendant21);
+  const bool bN21Window=InWindow(Flat,21.)&&InWindow(Flat,22.5)&&InWindow(Flat,24.99)&&!InWindow(Flat,20.99)&&!InWindow(Flat,25.)&&!InWindow(Flat,27.)&&!InWindow(Flat,29.)
+   &&InWindow(Att,21.)&&InWindow(Att,22.5)&&InWindow(Att,24.99)&&!InWindow(Att,20.99)&&!InWindow(Att,25.)&&!InWindow(Att,27.)&&!InWindow(Att,29.);
+  const bool bN21Live=Live(true,Flat,21,true,false)&&Live(true,Att,21,true,false)
+   &&!Live(false,Flat,21,true,false)&&!Live(true,Flat,21,false,false)&&!Live(true,Flat,21,true,true)&&!Live(true,Att,20,true,false)&&!Live(true,Att,21,true,true);
+  FState Fresh,FlatCame,FlatDone,FlatMissed,AttDone;
+  FlatCame.Opened=Bit(EBeat::Flat21);FlatCame.Came=Bit(EBeat::Flat21);
+  FlatDone.Opened=Bit(EBeat::Flat21);FlatDone.Came=Bit(EBeat::Flat21);FlatDone.Done=Bit(EBeat::Flat21);
+  FlatMissed.Opened=Bit(EBeat::Flat21);FlatMissed.Missed=Bit(EBeat::Flat21);FlatMissed.Slips=Bit(EBeat::Flat21);
+  AttDone=FlatDone;AttDone.Done|=Bit(EBeat::Attendant21);
+  const bool bN21Chain=Ready(Fresh,Flat)&&!Ready(Fresh,Att)&&Ready(FlatCame,Att)&&Ready(FlatDone,Att)&&!Ready(FlatDone,Flat)
+   &&!Ready(FlatMissed,Flat)&&!Ready(FlatMissed,Att)&&!Ready(AttDone,Att)
+   &&RowText(Fresh,Flat,18.).StartsWith(TEXT("WEST OF TOWN"))&&RowText(Fresh,Flat,17.99).IsEmpty()&&RowText(Fresh,Flat,25.).IsEmpty()
+   &&RowText(FlatDone,Flat,22.).IsEmpty()&&RowText(FlatDone,Att,22.).IsEmpty()
+   &&CloseAt(Flat)==20.*86400.+25.*3600.&&!MissNow(FlatCame,Flat,CloseAt(Flat))&&!MissNow(FlatDone,Att,30.*86400.);
+  const FState L21Came=Load(Save(FlatCame)),L21Done=Load(Save(AttDone)),L21Miss=Load(Save(FlatMissed));
+  const bool bN21Save=Ready(L21Came,Att)&&PlacesTonight(true,L21Came,21,true,false)==TArray<FString>{TEXT("saucer_rock")}
+   &&L21Done.IsDone(EBeat::Flat21)&&L21Done.IsDone(EBeat::Attendant21)&&!Ready(L21Done,Att)&&PlacesTonight(true,L21Done,21,true,false).Contains(TEXT("saucer_rock"))
+   &&L21Miss.IsMissed(EBeat::Flat21)&&!Ready(L21Miss,Att)&&PlacesTonight(true,L21Miss,21,true,false).IsEmpty();
+  Check(bN21Window&&bN21Live&&bN21Chain&&bN21Save,
+   TEXT("night 21 Flat21 -> Attendant21: windows across 21..29, live rules, chaining, no-miss follow-on and Save/Load"));
+ }
+ // Night 25 (Desk25): afternoon window (15..22 covering 15..19 before round 3), !bNeedsRow, miss rules, and Save/Load.
+ {
+  const FBeat& Desk=Of(EBeat::Desk25);
+  const bool bN25Window=!Desk.bNeedsRow&&InWindow(Desk,15.)&&InWindow(Desk,17.)&&InWindow(Desk,19.)&&InWindow(Desk,21.99)
+   &&!InWindow(Desk,14.99)&&!InWindow(Desk,22.)&&!InWindow(Desk,25.);
+  const bool bN25Live=Live(true,Desk,25,false,false)&&Live(true,Desk,25,true,false)&&!Live(false,Desk,25,false,false)&&!Live(true,Desk,24,false,false)&&!Live(true,Desk,25,false,true);
+  FState Fresh,Open,Done,Missed;
+  Open.Opened=Bit(EBeat::Desk25);
+  Done.Opened=Bit(EBeat::Desk25);Done.Came=Bit(EBeat::Desk25);Done.Done=Bit(EBeat::Desk25);
+  Missed.Opened=Bit(EBeat::Desk25);Missed.Missed=Bit(EBeat::Desk25);Missed.Slips=Bit(EBeat::Desk25);
+  const double DeskClose=24.*86400.+22.*3600.;
+  const bool bN25Rules=RowText(Fresh,Desk,12.).StartsWith(TEXT("SARO OPS"))&&RowText(Fresh,Desk,15.).StartsWith(TEXT("SARO OPS"))&&RowText(Fresh,Desk,19.).StartsWith(TEXT("SARO OPS"))
+   &&RowText(Fresh,Desk,11.99).IsEmpty()&&RowText(Fresh,Desk,22.).IsEmpty()&&RowText(Done,Desk,16.).IsEmpty()&&RowText(Missed,Desk,16.).IsEmpty()
+   &&CloseAt(Desk)==DeskClose&&SlipGoneAt(Desk)==25.*86400.+20.*3600.
+   &&!MissNow(Open,Desk,DeskClose-1.)&&MissNow(Open,Desk,DeskClose)&&!MissNow(Done,Desk,DeskClose)
+   &&PlacesTonight(true,Fresh,25,false,false)==TArray<FString>{TEXT("saro")}&&PlacesTonight(true,Missed,25,false,false).IsEmpty();
+  const FState L25Open=Load(Save(Open)),L25Done=Load(Save(Done)),L25Miss=Load(Save(Missed));
+  const bool bN25Save=Ready(L25Open,Desk)&&MissNow(L25Open,Desk,DeskClose)&&RowText(L25Open,Desk,16.).StartsWith(TEXT("SARO OPS"))
+   &&L25Done.IsDone(EBeat::Desk25)&&!Ready(L25Done,Desk)&&RowText(L25Done,Desk,16.).IsEmpty()
+   &&L25Miss.IsMissed(EBeat::Desk25)&&L25Miss.Has(L25Miss.Slips,EBeat::Desk25)&&!Ready(L25Miss,Desk)&&PlacesTonight(true,L25Miss,25,false,false).IsEmpty();
+  Check(bN25Window&&bN25Live&&bN25Rules&&bN25Save,
+   TEXT("night 25 Desk25: afternoon window (15..19..22), !bNeedsRow, row/miss/place rules and Save/Load"));
  }
  // The words: plain, nothing of the far side, no em dash, never 47; the keys are their own.
  {

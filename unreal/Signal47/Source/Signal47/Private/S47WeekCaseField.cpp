@@ -561,7 +561,9 @@ void FS47WeekCaseField::Apply(const FS47WeekCase::FOut& O,EPhase Was)
  }
  if(O.bBreach)
  {
-  NextLook=0;bGaveUp=false;SeenFor=-1;
+  NextLook=0;bGaveUp=false;SeenFor=-1;bTakeTried=false;BreathIn=4;
+  if(bCabShook&&M->World)M->World->CabShake=0;
+  bCabShook=false;
   if(M->Audio&&bFigPlaced){FS47Sound B;B.Gain=.35f;B.At=FigAt+FVector(0,2.,0);B.Dur=1.8f;M->Audio->Sfx(TEXT("alienRadio"),B);}
   if(bFigPlaced)S47ShedSound::Play(M,S47ShedSound::EKind::Breath,FigAt+FVector(0,2.,0),.9f,.85f,int32(Paced)%4,0.f);
   if(M->UI&&!S47FieldCase::Pace())M->UI->Thought(S47FieldCase::ThoughtSearch(),5.f); // (Case4Pace: at the first look, StepLooks)
@@ -1214,9 +1216,15 @@ bool FS47WeekCaseField::DevStart(FString& Why)
 }
 bool FS47WeekCaseField::DevPhase3(FString& Why)
 {
+ if(!S47FieldCase::On()){Why=TEXT("s47.week.Case4 is 0");return false;}
+ auto* F=M&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F||!F->Active()||!M->IsFreeform()){Why=TEXT("Freeform only");return false;}
  if(!HoldsGround()){Why=TEXT("not on the ground: start it at SARO first");return false;}
  const EPhase Was=S.Phase;
- S.Phase=EPhase::Phase3;S.Age=0;S.bDoorBroken=true;S.DoorNight=S.CaseNight;
+ if(Order.IsEmpty())Order=S47FieldCase::LookOrder(F->Seed()+S.CaseNight);
+ if(LookAtT.IsEmpty())LookAtT=S47FieldCase::LookTimes(F->Seed()+S.CaseNight);
+ if(!bFigPlaced)PlaceFigure();
+ S.Phase=EPhase::Phase3;S.Age=0;S.bHeldForStory=false;S.bDoorBroken=true;S.DoorNight=S.CaseNight;
  FS47WeekCase::FOut O;O.bBreach=true;
  Apply(O,Was);
  Why=TEXT("it looks through the field now: get low and dark, or inside");
@@ -1475,6 +1483,50 @@ bool FS47WeekCaseField::SelfTest(TArray<FString>& Lines)
    Off.S.Phase=EPhase::Night;const bool bBack=!S47FieldCase::On()||(PlaceHook(&Off)&&CrosstalkHook(&Off,26)&&!CrosstalkHook(&Off,25));
    Check(bOff&&S47FieldCase::On()==(Was!=0),TEXT("s47.week.Case4 0 holds nothing, takes nobody and gives a loaded save back with the same content"));
    Check(bHooks&&bBack,TEXT("s47.week.Case4 0: the taking, crosstalk and held-place hooks answer as before the case; 1: as the case"));
+  }
+ }
+ // Phase/state invariants, TierLets/LookTimeOf/GiveUpAt fallbacks, and DevPhase3/DevStop guards.
+ {
+  const FS47WeekCase::FPlan PF=PlanFor(7,26);
+  const double BreachedAt=FMath::Min(PF.ArriveAt+FMath::Clamp(PF.Phase2Len,30.,150.)*UsualRate/3600.,31.9);
+  Check(TierLets(PF.ArriveAt,UsualRate,PF,26)==S47NightTiers::Allows(ES47Allowed::Full,S47WeekField::DayHour(BreachedAt),26)
+   &&FMath::IsNearlyEqual(PF.CallUntil,PF.ArriveAt+.5),
+   TEXT("field plan call window and TierLets agree with the night tiers"));
+
+  FS47WeekCaseField Dev(nullptr);
+  bool bPhases=true;
+  for(const EPhase Ph:{EPhase::Hook,EPhase::Day,EPhase::Night,EPhase::Phase1,EPhase::Phase2,EPhase::Phase3,EPhase::Out,EPhase::Done})
+  {
+   Dev.S=FState();Dev.S.Phase=Ph;Dev.S.CaseNight=26;Dev.S.bSettled=(Ph==EPhase::Out);
+   const bool bWantGround=S47FieldCase::On()&&(Ph==EPhase::Phase1||Ph==EPhase::Phase2||Ph==EPhase::Phase3);
+   const bool bWantPlace=S47FieldCase::On()&&Ph==EPhase::Night;
+   const bool bWantNight=S47FieldCase::On()&&(Ph==EPhase::Day||Ph==EPhase::Night||Ph==EPhase::Phase1||Ph==EPhase::Phase2||Ph==EPhase::Phase3);
+   bPhases&=Dev.HoldsGround()==bWantGround&&Dev.HoldsPlace()==bWantPlace&&Dev.NightHolds(26,26.5)==bWantNight;
+   if(Ph==EPhase::Day)bPhases&=!Dev.NightHolds(26,18.);
+   if(Ph==EPhase::Out){Dev.S.bSettled=false;bPhases&=Dev.NightHolds(26,26.5)==S47FieldCase::On();}
+  }
+  FString WhyNull;
+  Dev.S=FState();Dev.S.Phase=EPhase::Phase1;Dev.S.CaseNight=26;
+  const bool bRefusesNull=!Dev.DevStart(WhyNull)&&!WhyNull.IsEmpty()&&!Dev.DevPhase3(WhyNull)&&!WhyNull.IsEmpty()
+   &&!Dev.DevRestore(WhyNull)&&!WhyNull.IsEmpty()&&!Dev.DevForce(EOutcome::C,WhyNull)&&!WhyNull.IsEmpty();
+  Dev.DevBefore=FState();Dev.DevBefore.Phase=EPhase::Phase2;Dev.DevBefore.CaseNight=24;Dev.DevPlanned=24;Dev.bDevBefore=true;
+  Dev.S.Phase=EPhase::Phase3;Dev.S.CaseNight=26;Dev.Planned=26;
+  Dev.DevStop();
+  const bool bRestored=Dev.Phase()==(S47FieldCase::On()?EPhase::Night:EPhase::Phase2)&&Dev.S.CaseNight==24&&Dev.PlannedNight()==24&&!Dev.bDevBefore;
+  const bool bLookFallback=Dev.LookTimeOf(0)==S47FieldCase::LookTime(0)&&Dev.GiveUpAt()==S47FieldCase::GiveUpTime();
+  Dev.LookAtT=S47FieldCase::LookTimesFor(7,true);
+  const bool bLookDrawn=Dev.LookAtT.Num()>0&&Dev.LookTimeOf(0)==Dev.LookAtT[0]&&Dev.GiveUpAt()==Dev.LookAtT.Last()+S47FieldCase::GiveUpAfter&&Dev.GiveUpAt()<FS47WeekCase::Phase3Cap;
+  Check(bPhases&&bRefusesNull&&bRestored&&bLookFallback&&bLookDrawn,
+   TEXT("all field phases keep hold/night invariants, dev transitions refuse without Freeform, DevStop restores prior state, and LookTimeOf/GiveUpAt match pace"));
+  if(Var)
+  {
+   const int32 Was=Var->GetInt();const EConsoleVariableFlags By=EConsoleVariableFlags(FMath::Max<uint32>(uint32(Var->GetFlags()&ECVF_SetByMask),uint32(ECVF_SetByCode)));
+   Var->Set(TEXT("0"),By);
+   FS47WeekCaseField Off(nullptr);Off.S.Phase=EPhase::Phase1;Off.S.CaseNight=26;
+   FString WhyOff;
+   const bool bDevOff=!Off.DevStart(WhyOff)&&!Off.DevPhase3(WhyOff)&&!Off.DevForce(EOutcome::C,WhyOff);
+   Var->Set(*FString::FromInt(Was),By);
+   Check(bDevOff,TEXT("s47.week.Case4 0 refuses DevStart, DevPhase3 and DevForce cleanly"));
   }
  }
  // The words: clean by the happenings' list, the script lint, no names; the hook says where and when, never what.

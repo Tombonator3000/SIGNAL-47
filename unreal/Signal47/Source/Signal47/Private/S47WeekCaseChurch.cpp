@@ -636,6 +636,8 @@ void FS47WeekCaseChurch::Apply(const FS47WeekCase::FOut& O,EPhase Was)
  if(O.bBreach)
  {
   if(bLoop&&M->Audio){M->Audio->Stop(S47WeekChurch::SoundKey,.05f);bLoop=false;}
+  NextLook=0;bGaveUp=false;SeenFor=-1;bTakeTried=false;bDoorNowSaid=false;PewAt=-1;
+  S47WeekChurch::ClearPewFigure(this);
   Lamps(0.,0.);
   if(M->Audio)
   {
@@ -1037,9 +1039,13 @@ bool FS47WeekCaseChurch::DevStart(FString& Why)
 }
 bool FS47WeekCaseChurch::DevPhase3(FString& Why)
 {
+ if(!S47ChurchCase::On()){Why=TEXT("s47.week.Case2 is 0");return false;}
+ auto* F=M&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F||!F->Active()||!M->IsFreeform()){Why=TEXT("Freeform only");return false;}
  if(!HoldsGround()){Why=TEXT("not on the ground: start it and walk up to the church first");return false;}
  const EPhase Was=S.Phase;
- S.Phase=EPhase::Phase3;S.Age=0;S.bDoorBroken=true;S.DoorNight=S.CaseNight;
+ if(Order.IsEmpty())Order=S47ChurchCase::LookOrder(F->Seed()+S.CaseNight);
+ S.Phase=EPhase::Phase3;S.Age=0;S.bHeldForStory=false;S.bDoorBroken=true;S.DoorNight=S.CaseNight;
  FS47WeekCase::FOut O;O.bBreach=true;
  Apply(O,Was);
  Why=TEXT("the back door goes in now");
@@ -1239,6 +1245,51 @@ bool FS47WeekCaseChurch::SelfTest(TArray<FString>& Lines)
     &&!PewFigureVisible(false,EPhase::Phase1,false,-1.,0.,8.),
     TEXT("back pew silhouette shows in phase 1 before/during the beat and clears when approached, dismissed, escalated, or switched off"));
    C.Clean(TEXT("stop"));
+  }
+ }
+ // Phase/state invariants, TierLets/PlanFor bounds, s47.week.Case2 0, and DevPhase3/DevStop guards.
+ {
+  const FS47WeekCase::FPlan PT=PlanFor(7,11);
+  const double BreachedAt=FMath::Min(PT.ArriveAt+FMath::Clamp(PT.Phase2Len,30.,150.)*UsualRate/3600.,31.9);
+  Check(PT.ArriveAt>=S47NightTiers::GlimpseHour(11)&&FMath::IsNearlyEqual(PT.CallAt,PT.ArriveAt-.5)&&FMath::IsNearlyEqual(PT.CallUntil,PT.ArriveAt+.5)
+   &&PT.Phase1Auto>=270.&&PT.Phase1Auto<=330.&&PT.Phase2Len>=80.&&PT.Phase2Len<=100.
+   &&TierLets(PT.ArriveAt,UsualRate,PT,11)==S47NightTiers::Allows(ES47Allowed::Full,S47WeekChurch::DayHour(BreachedAt),11),
+   TEXT("church plan hours, phase lengths, and TierLets agree with the night tiers"));
+
+  FS47WeekCaseChurch Dev(nullptr);
+  bool bPhases=true;
+  for(const EPhase Ph:{EPhase::Hook,EPhase::Day,EPhase::Night,EPhase::Phase1,EPhase::Phase2,EPhase::Phase3,EPhase::Out,EPhase::Done})
+  {
+   Dev.S=FState();Dev.S.Phase=Ph;Dev.S.CaseNight=11;Dev.S.bSettled=(Ph==EPhase::Out);
+   const bool bWantGround=S47ChurchCase::On()&&(Ph==EPhase::Phase1||Ph==EPhase::Phase2||Ph==EPhase::Phase3);
+   const bool bWantPlace=S47ChurchCase::On()&&Ph==EPhase::Night;
+   const bool bWantNight=S47ChurchCase::On()&&(Ph==EPhase::Day||Ph==EPhase::Night||Ph==EPhase::Phase1||Ph==EPhase::Phase2||Ph==EPhase::Phase3);
+   bPhases&=Dev.HoldsGround()==bWantGround&&Dev.HoldsPlace()==bWantPlace&&Dev.NightHolds(11,26.5)==bWantNight;
+   if(Ph==EPhase::Day)bPhases&=!Dev.NightHolds(11,18.);
+   if(Ph==EPhase::Out){Dev.S.bSettled=false;bPhases&=Dev.NightHolds(11,26.5)==S47ChurchCase::On();}
+  }
+  FString WhyNull;
+  Dev.S=FState();Dev.S.Phase=EPhase::Phase1;Dev.S.CaseNight=11;
+  const bool bRefusesNull=!Dev.DevStart(WhyNull)&&!WhyNull.IsEmpty()&&!Dev.DevPhase3(WhyNull)&&!WhyNull.IsEmpty()&&!Dev.DevForce(EOutcome::C,WhyNull)&&!WhyNull.IsEmpty();
+  Dev.DevBefore=FState();Dev.DevBefore.Phase=EPhase::Phase2;Dev.DevBefore.CaseNight=10;Dev.DevPlanned=10;Dev.bDevBefore=true;
+  Dev.S.Phase=EPhase::Phase3;Dev.S.CaseNight=11;Dev.Planned=11;
+  Dev.DevStop();
+  const bool bRestored=Dev.Phase()==(S47ChurchCase::On()?EPhase::Night:EPhase::Phase2)&&Dev.S.CaseNight==10&&Dev.PlannedNight()==10&&!Dev.bDevBefore;
+  Check(bPhases&&bRefusesNull&&bRestored,TEXT("all church phases keep hold/night invariants, dev transitions refuse without Freeform, and DevStop restores prior state"));
+
+  if(IConsoleVariable* Case2Var=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.week.Case2")))
+  {
+   const int32 Was=Case2Var->GetInt();const EConsoleVariableFlags By=EConsoleVariableFlags(FMath::Max<uint32>(uint32(Case2Var->GetFlags()&ECVF_SetByMask),uint32(ECVF_SetByCode)));
+   FState G;G.Phase=EPhase::Phase3;G.CaseNight=11;G.bDaleHook=G.bSlip=G.bNightCall=true;
+   const S47J::FObj In=SaveState(G,11);const FString InText=S47J::Write(In);
+   Case2Var->Set(TEXT("0"),By);
+   FS47WeekCaseChurch Off(nullptr);Off.S.Phase=EPhase::Phase3;Off.S.CaseNight=11;Off.Planned=11;Off.Loaded=In;
+   FString WhyOff;
+   const S47J::FObj OutObj=Off.Save();
+   const bool bOff=!S47ChurchCase::On()&&!Off.HoldsGround()&&!Off.HoldsPlace()&&!Off.NightHolds(11,26.5)&&!Off.TakeHere()
+    &&!Off.DevStart(WhyOff)&&!Off.DevPhase3(WhyOff)&&!Off.DevForce(EOutcome::C,WhyOff)&&OutObj.IsValid()&&S47J::Write(OutObj)==InText;
+   Case2Var->Set(*FString::FromInt(Was),By);
+   Check(bOff&&S47ChurchCase::On()==(Was!=0),TEXT("s47.week.Case2 0 holds nothing, takes nobody, refuses dev starts, and returns loaded save untouched"));
   }
  }
  // The words: clean by the happenings' list, the script lint, no Story's number or clock, no names; the hook says where and when, never what.

@@ -9,6 +9,7 @@
 #include "S47Glimpses.h"
 #include "S47Happenings.h"
 #include "S47Legs.h"
+#include "S47Mail.h"
 #include "S47Main.h"
 #include "S47OpenLand.h"
 #include "S47Radio.h"
@@ -725,6 +726,143 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    AimAt(FVector(Fx,EyeY,Fz));
    UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 Night 19 FencePale19 started at (%.1f, %.1f)"),Fx,Fz);
    Tell(true,TEXT("Something pale stands low by the east yard fence under the lamp edge. Watch it to record it and see it draw back."),7);
+  });
+ });
+ // TOM-1127-22 (Night 3, FN3State): 19:30..20:40 mailbox before dew, and 20:10+ OPS return.
+ AddDev(E,G,TEXT("Night 3: mailbox dew and OPS return"),TEXT("20:15 on night 3 at the SARO mailbox (before 20:40 dew; OPS return ready from 20:10)"),[this,Haps]
+ {
+  auto* Sess=Session();FS47Happenings* Hap=Haps();
+  if(!Sess||!Hap){Tell(false,TEXT("Freeform only"));return;}
+  if(DevGateRefuses(S47TextFixOn(),DevRun(),true)){Tell(false,TEXT("this needs a developer run, where nothing is saved. F10, Run the night, Go to a test run."));return;}
+  const int32 BigN=Hap->BigHappened()>0?Hap->BigHappened():Hap->BigPlan().Night;
+  if(BigN==3){Tell(false,TEXT("Night 3 is this seed's big night: start another Freeform test run for Night 3's mailbox and OPS return."));return;}
+  const int32 CurNight=FS47FreeformSession::NightOf(Sess->Clock());
+  if(CurNight>3||(CurNight==3&&FS47Happenings::NightHour(Sess->Clock())>=24.))
+  {
+   Tell(false,TEXT("this game is past night 3's evening window: start a new Freeform test run"));
+   return;
+  }
+  const double Night3Eve=2.*86400.+S47SpineBeats::N3FromHour*3600.;
+  if(Sess->Clock()<Night3Eve)Sess->TestAdvance(Night3Eve-Sess->Clock());
+  if(Sess->Mail&&!Sess->Mail->Live())Sess->Mail->TestOn();
+  FString MailArea=TEXT("saro");double MailX=-20.7,MailZ=31.15;
+  if(Sess->Mail)Sess->Mail->WorldSpot(MailArea,MailX,MailZ);
+  const FString StatusPre=Hap->SpineStatusLine();
+  const bool bWasPostedBeforeGo=StatusPre.Contains(TEXT("post:waiting"))||StatusPre.Contains(TEXT("post:picked"))||StatusPre.Contains(TEXT("post:paid"))||StatusPre.Contains(TEXT("post:dew"));
+  FStage Stage;Stage.Day=3;Stage.From=20.25;Stage.To=24.;Stage.Area=MailArea;Stage.bNeedsDev=true;
+  Stage.Where=[MailX,MailZ]{return FVector2D(MailX,MailZ);};
+  Stage.Yaw=-UE_DOUBLE_HALF_PI;
+  Go(Stage,[this,Haps,MailX,MailZ,bWasPostedBeforeGo]
+  {
+   auto* Fs=Session();FS47Happenings* Hs=Haps();
+   if(!Fs||!Hs){Tell(false,TEXT("Freeform only"));return;}
+   if(Fs->Director&&Fs->Director->Busy())Fs->Director->CancelForTest();
+   if(!Hs->Ground().IsEmpty())Hs->DevClear(false);
+   if(Fs->Mail&&!Fs->Mail->Live())Fs->Mail->TestOn();
+   FString Why;
+   const FString Status0=Hs->SpineStatusLine();
+   const bool bPostedNow=Status0.Contains(TEXT("post:waiting"))||Status0.Contains(TEXT("post:picked"))||Status0.Contains(TEXT("post:paid"))||Status0.Contains(TEXT("post:dew"));
+   if(!bPostedNow)Hs->DevSpinePlayLead(Why);
+   else if(bWasPostedBeforeGo&&Status0.Contains(TEXT("ops:pending")))Hs->DevSpinePlayLead(Why);
+   const double EyeY=M&&M->Player?M->Player->FloorY+1.2:1.2;
+   AimAt(FVector(MailX+1.25,EyeY,MailZ-.15));
+   const FString Status=Hs->SpineStatusLine();
+   const FString Row=Hs->SpineBeatRow(Fs->Clock());
+   const bool bOk=Status.Contains(TEXT("n3("))&&(Status.Contains(TEXT("post:waiting"))||Status.Contains(TEXT("post:picked"))||Status.Contains(TEXT("post:paid"))||Status.Contains(TEXT("post:dew"))||Status.Contains(TEXT("ops:done")));
+   UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 Night 3 mailbox/OPS: %s (row=%s)"),*Status,*Row);
+   Tell(bOk,bOk?FString::Printf(TEXT("Night 3 at SARO mailbox (20:15, before 20:40 dew; OPS return ready from 20:10): %s%s"),*Status,Row.IsEmpty()?TEXT(""):*FString::Printf(TEXT(" | %s"),*Row)):(Why.IsEmpty()?FString(TEXT("Night 3 mailbox/OPS did not start")):Why),8);
+  });
+ });
+ // TOM-1127-22 (Night 21, Flat21 + Attendant21): lights over saucer_rock west of town and gas station attendant watching.
+ AddDev(E,G,TEXT("Night 21: rock lights and gas attendant"),TEXT("21:05 on night 21 at Caliche gas forecourt, looking west at saucer_rock while the attendant watches"),[this,Haps]
+ {
+  auto* Sess=Session();FS47Happenings* Hap=Haps();
+  if(!Sess||!Hap){Tell(false,TEXT("Freeform only"));return;}
+  if(DevGateRefuses(S47TextFixOn(),DevRun(),true)){Tell(false,TEXT("this needs a developer run, where nothing is saved. F10, Run the night, Go to a test run."));return;}
+  const S47SpineBeats::FBeat& Flat=S47SpineBeats::Of(S47SpineBeats::EBeat::Flat21);
+  const int32 CurNight=FS47FreeformSession::NightOf(Sess->Clock());
+  if(CurNight>Flat.Night||(CurNight==Flat.Night&&FS47Happenings::NightHour(Sess->Clock())>=Flat.Until))
+  {
+   Tell(false,FString::Printf(TEXT("this game is past night %d's window: start a new Freeform test run"),Flat.Night));
+   return;
+  }
+  const double Night21Eve=double(Flat.Night-1)*86400.+20.*3600.;
+  if(Sess->Clock()<Night21Eve)Sess->TestAdvance(Night21Eve-Sess->Clock());
+  double GasRoadX=-4.5,GasRoadZ=2063.;
+  double RockRoadX=-760.,RockRoadZ=2240.,RockUp=26.;
+  if(Sess->EventPlaces)
+  {
+   if(const FS47EventPlace* Gas=Sess->EventPlaces->Find(TEXT("gas"))){GasRoadX=Gas->X-.5;GasRoadZ=Gas->Z-3.;}
+   if(const FS47EventPlace* Rock=Sess->EventPlaces->Find(TEXT("saucer_rock"))){RockRoadX=Rock->X;RockRoadZ=Rock->Z;RockUp=Rock->Up;}
+  }
+  const FVector Forecourt=S47OpenLand::FromRoad(TEXT("diner"),GasRoadX,GasRoadZ);
+  const FVector RockWorld=S47OpenLand::FromRoad(TEXT("diner"),RockRoadX,RockRoadZ);
+  FStage Stage;Stage.Day=Flat.Night;Stage.From=Flat.From+5./60.;Stage.To=Flat.Until-24.;Stage.Area=TEXT("diner");Stage.bNeedsDev=true;
+  Stage.Where=[Forecourt]{return FVector2D(Forecourt.X,Forecourt.Z);};
+  Stage.Yaw=UE_DOUBLE_HALF_PI;
+  Go(Stage,[this,Haps,RockWorld,RockUp]
+  {
+   auto* Fs=Session();FS47Happenings* Hs=Haps();
+   if(!Fs||!Hs){Tell(false,TEXT("Freeform only"));return;}
+   if(!Hs->Ground().IsEmpty())Hs->DevClear(false);
+   if(Fs->Director&&Fs->Director->Busy()&&(Fs->Director->ActiveEvent()!=TEXT("farm_lights")||Fs->Director->EventPlace()!=TEXT("saucer_rock")))
+    Fs->Director->CancelForTest();
+   FString Why;
+   if(!Hs->SpineStatusLine().Contains(TEXT("the attendant watches=done")))
+   {
+    for(int32 Step=0;Step<4;++Step)
+    {
+     if(!Hs->DevSpinePlayLead(Why))break;
+     if(Why.Contains(TEXT("the attendant watches")))break;
+     if(!Hs->Ground().IsEmpty())Hs->DevClear(false);
+    }
+   }
+   if(Fs->Director&&(Fs->Director->ActiveEvent()!=TEXT("farm_lights")||Fs->Director->EventPlace()!=TEXT("saucer_rock")))
+   {
+    if(Fs->Director->Busy())Fs->Director->CancelForTest();
+    Fs->Director->ForceAt(TEXT("farm_lights"),TEXT("saucer_rock"));
+   }
+   const double EyeY=M&&M->Player?M->Player->FloorY+1.6:1.6;
+   const FVector RockTarget=Fs->Director&&!Fs->Director->EventAnchor().IsZero()?Fs->Director->EventAnchor():FVector(RockWorld.X,EyeY+RockUp,RockWorld.Z);
+   AimAt(RockTarget);
+   const FString Status=Hs->SpineStatusLine();
+   const bool bOk=Fs->HasFinding(S47SpineBeats::Key(S47SpineBeats::EBeat::Attendant21))||Status.Contains(TEXT("the attendant watches=done"));
+   UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 Night 21 rock lights/attendant: %s"),*Status);
+   Tell(bOk,bOk?FString::Printf(TEXT("Night 21 at Caliche gas forecourt (~21:05), looking west toward saucer_rock: %s"),*Status):(Why.IsEmpty()?FString(TEXT("Flat21/Attendant21 did not start")):Why),8);
+  });
+ });
+ // TOM-1127-22 (Night 25, Desk25): afternoon 15:00..22:00 tidied OPS desk and two ringed strips before round 3.
+ AddDev(E,G,TEXT("Night 25: tidied OPS desk before round 3"),TEXT("15:10 on day 25 inside SARO OPS facing the tidied desk and two ringed strips (02:14)"),[this,Haps]
+ {
+  auto* Sess=Session();FS47Happenings* Hap=Haps();
+  if(!Sess||!Hap){Tell(false,TEXT("Freeform only"));return;}
+  if(DevGateRefuses(S47TextFixOn(),DevRun(),true)){Tell(false,TEXT("this needs a developer run, where nothing is saved. F10, Run the night, Go to a test run."));return;}
+  const S47SpineBeats::FBeat& Desk=S47SpineBeats::Of(S47SpineBeats::EBeat::Desk25);
+  const int32 CurNight=FS47FreeformSession::NightOf(Sess->Clock());
+  if(CurNight>Desk.Night||(CurNight==Desk.Night&&FS47Happenings::NightHour(Sess->Clock())>=Desk.Until))
+  {
+   Tell(false,FString::Printf(TEXT("this game is past day %d's afternoon window: start a new Freeform test run"),Desk.Night));
+   return;
+  }
+  const double Day25Noon=double(Desk.Night-1)*86400.+12.*3600.;
+  if(Sess->Clock()<Day25Noon)Sess->TestAdvance(Day25Noon-Sess->Clock());
+  FStage Stage;Stage.Day=Desk.Night;Stage.From=Desk.From+10./60.;Stage.To=Desk.Until;Stage.Area=TEXT("saro");Stage.bNeedsDev=true;
+  Stage.Where=[]{return S47HapDev::ControlRoom();};
+  Stage.Yaw=0;
+  Go(Stage,[this,Haps]
+  {
+   auto* Fs=Session();FS47Happenings* Hs=Haps();
+   if(!Fs||!Hs){Tell(false,TEXT("Freeform only"));return;}
+   if(Fs->Director&&Fs->Director->Busy())Fs->Director->CancelForTest();
+   if(!Hs->Ground().IsEmpty())Hs->DevClear(false);
+   FString Why;
+   if(!Hs->SpineStatusLine().Contains(TEXT("two strips at the desk=done")))Hs->DevSpinePlayLead(Why);
+   const double EyeY=M&&M->Player?M->Player->FloorY+.85:.85;
+   AimAt(FVector(0.,EyeY,-3.2));
+   const FString Status=Hs->SpineStatusLine();
+   const bool bOk=Fs->HasFinding(S47SpineBeats::Key(S47SpineBeats::EBeat::Desk25))||Status.Contains(TEXT("two strips at the desk=done"));
+   UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 Night 25 Desk25: %s"),*Status);
+   Tell(bOk,bOk?FString::Printf(TEXT("Day 25 afternoon (~15:10) in SARO OPS, tidied desk & two ringed strips (02:14) before round 3: %s"),*Status):(Why.IsEmpty()?FString(TEXT("Desk25 did not trigger")):Why),8);
   });
  });
  // ---- M7: the first big night (S47BigNight.cpp), each shape where it can be met, and the day after ----
