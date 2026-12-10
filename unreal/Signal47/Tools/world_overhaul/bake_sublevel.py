@@ -338,10 +338,11 @@ def _resolve_base_material(mat_obj):
 
 
 def _check_or_fix_hism_materials(eal, mat_paths, dry_run):
-    """Verify (and in bake mode enable) bUsedWithInstancedStaticMeshes on materials used by HISMs."""
+    """Verify (and in bake mode enable) bUsedWithInstancedStaticMeshes on /Game/ materials used by HISMs."""
     checked = 0
     missing_flag = []
     updated = []
+    skipped_engine_materials = []
     seen_base = set()
     for path in mat_paths:
         if not eal.does_asset_exist(path):
@@ -354,6 +355,9 @@ def _check_or_fix_hism_materials(eal, mat_paths, dry_run):
         if base_path in seen_base:
             continue
         seen_base.add(base_path)
+        if not base_path.startswith('/Game/'):
+            skipped_engine_materials.append(base_path)
+            continue
         checked += 1
         try:
             used_ism = bool(base_mat.get_editor_property('used_with_instanced_static_meshes'))
@@ -372,6 +376,7 @@ def _check_or_fix_hism_materials(eal, mat_paths, dry_run):
         'checked_base_materials': checked,
         'missing_flag': missing_flag,
         'updated': updated,
+        'skipped_engine_materials': skipped_engine_materials,
     }
 
 

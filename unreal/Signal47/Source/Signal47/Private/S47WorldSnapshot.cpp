@@ -222,6 +222,30 @@ struct FS47WorldSnapshotAccess
 		return false;
 	}
 
+	static bool IsHighwayAttached(
+		const AS47Web* Web,
+		const UActorComponent* Comp,
+		const TMap<const USceneComponent*, FString>& SceneNodeNames)
+	{
+		if (!Web || !Comp) return false;
+		const USceneComponent* Cur = Cast<USceneComponent>(Comp);
+		for (int32 Guard = 0; Cur && Guard < 32; ++Guard)
+		{
+			if (Cur == Web->HighwayLandscapeRoot.Get()) return true;
+			if (const FString* NodePtr = SceneNodeNames.Find(Cur))
+			{
+				if (NodePtr->StartsWith(TEXT("highway:")) && !NodePtr->StartsWith(TEXT("highway:ranch:"))) return true;
+			}
+			if (const UPrimitiveComponent* CurPrim = Cast<UPrimitiveComponent>(Cur))
+			{
+				const int32 N = Web->NodeOf(CurPrim);
+				if (N >= 0 && Web->IsHighwayShared(N)) return true;
+			}
+			Cur = Cur->GetAttachParent();
+		}
+		return false;
+	}
+
 	static void BuildSceneNodeMap(const AS47Web* Web, TMap<const USceneComponent*, FString>& OutMap)
 	{
 		OutMap.Reset();
@@ -650,12 +674,20 @@ namespace
 		FString Reason;
 	};
 
+	enum class EBakeTransientResult : uint8
+	{
+		Ok,
+		EmptyCut,
+		Failed
+	};
+
 	struct FBakeTransientContext
 	{
 		TMap<TPair<const UStaticMesh*, int32>, FString> PtrCache;
 		TSet<FString> BakedPackagePaths;
 		TArray<FBakedTransientMeshInfo> BakedInfos;
 		TArray<FFailedTransientMeshInfo> FailedInfos;
+		TSet<TPair<const UStaticMesh*, int32>> EmptyCutPtrs;
 		TSet<TPair<const UStaticMesh*, int32>> FailedPtrs;
 	};
 
@@ -670,7 +702,7 @@ namespace
 		return !OutermostName.StartsWith(TEXT("/Game/")) && !OutermostName.StartsWith(TEXT("/Engine/"));
 	}
 
-	bool BakeTransientStaticMesh(
+	EBakeTransientResult BakeTransientStaticMesh(
 		UStaticMesh* SM,
 		ESublevelId SubId,
 		const FString& CompName,
@@ -681,24 +713,36 @@ namespace
 		if (!SM)
 		{
 			OutFailReason = TEXT("NullStaticMesh");
-			return false;
+			return EBakeTransientResult::Failed;
 		}
 		const TPair<const UStaticMesh*, int32> PtrKey(SM, int32(SubId));
 		if (const FString* Cached = Ctx.PtrCache.Find(PtrKey))
 		{
 			OutAssetPath = *Cached;
-			return true;
+			return EBakeTransientResult::Ok;
+		}
+		if (Ctx.EmptyCutPtrs.Contains(PtrKey))
+		{
+			OutFailReason = TEXT("EmptyCutMesh");
+			return EBakeTransientResult::EmptyCut;
 		}
 		if (Ctx.FailedPtrs.Contains(PtrKey))
 		{
 			OutFailReason = TEXT("PreviouslyFailed");
-			return false;
+			return EBakeTransientResult::Failed;
 		}
 
 		const FString SublevelStem = SublevelFileStem(SubId);
 		const FString SourceName = SM->GetName();
 
-		auto RecordFailure = [&](const FString& Reason) -> bool
+		auto RecordEmptyCut = [&](const FString& Reason) -> EBakeTransientResult
+		{
+			OutFailReason = Reason;
+			Ctx.EmptyCutPtrs.Add(PtrKey);
+			return EBakeTransientResult::EmptyCut;
+		};
+
+		auto RecordFailure = [&](const FString& Reason) -> EBakeTransientResult
 		{
 			OutFailReason = Reason;
 			Ctx.FailedPtrs.Add(PtrKey);
@@ -706,7 +750,7 @@ namespace
 			UE_LOG(LogS47WorldSnapshot, Warning,
 				TEXT("S47_WORLD_SNAPSHOT_TRANSIENT_BAKE_FAIL sublevel=%s comp=%s mesh=%s reason=%s"),
 				*SublevelStem, *CompName, *SourceName, *Reason);
-			return false;
+			return EBakeTransientResult::Failed;
 		};
 
 #if WITH_EDITOR
@@ -718,7 +762,11 @@ namespace
 		const FStaticMeshLODResources& L = Data->LODResources[0];
 		const FStaticMeshVertexBuffers& V = L.VertexBuffers;
 		const uint32 NumVerts = V.PositionVertexBuffer.GetNumVertices();
-		if (!V.PositionVertexBuffer.GetVertexData() || NumVerts == 0 || L.IndexBuffer.GetIndexDataSize() == 0)
+		if (NumVerts == 0 || L.IndexBuffer.GetIndexDataSize() == 0)
+		{
+			return RecordEmptyCut(TEXT("EmptyCutMesh"));
+		}
+		if (!V.PositionVertexBuffer.GetVertexData())
 		{
 			return RecordFailure(TEXT("RenderDataNotCPUReadable"));
 		}
@@ -727,7 +775,7 @@ namespace
 		L.IndexBuffer.GetCopy(Indices);
 		if (Indices.Num() < 3)
 		{
-			return RecordFailure(TEXT("EmptyIndexBuffer"));
+			return RecordEmptyCut(TEXT("EmptyIndexBuffer"));
 		}
 
 		const bool bHasTangents = (V.StaticMeshVertexBuffer.GetTangentData() != nullptr && V.StaticMeshVertexBuffer.GetNumVertices() == NumVerts);
@@ -853,7 +901,7 @@ namespace
 		{
 			Ctx.PtrCache.Add(PtrKey, FullAssetPath);
 			OutAssetPath = FullAssetPath;
-			return true;
+			return EBakeTransientResult::Ok;
 		}
 
 		FMeshDescription MeshDesc;
@@ -949,7 +997,7 @@ namespace
 
 		if (AddedTriangles == 0)
 		{
-			return RecordFailure(TEXT("ZeroValidTriangles"));
+			return RecordEmptyCut(TEXT("ZeroValidTriangles"));
 		}
 		MeshDesc.BuildIndexers();
 
@@ -1055,7 +1103,7 @@ namespace
 		UE_LOG(LogS47WorldSnapshot, Display,
 			TEXT("S47_WORLD_SNAPSHOT_BAKED_TRANSIENT asset=%s verts=%u tris=%d slots=%d source=%s"),
 			*FullAssetPath, NumVerts, AddedTriangles, NumSlots, *SourceName);
-		return true;
+		return EBakeTransientResult::Ok;
 #else
 		return RecordFailure(TEXT("NotEditorBuild"));
 #endif
@@ -1129,7 +1177,8 @@ namespace
 
 		const UPrimitiveComponent* Prim = Cast<UPrimitiveComponent>(Comp);
 		const ULightComponent* Light = Cast<ULightComponent>(Comp);
-		if (!Prim && !Light) { OutReason = Cls; return true; }
+		const UDecalComponent* Decal = Cast<UDecalComponent>(Comp);
+		if (!Prim && !Light && !Decal) { OutReason = Cls; return true; }
 
 		if (Prim)
 		{
@@ -1145,6 +1194,7 @@ namespace
 		}
 
 		if (Light && !Light->IsVisible()) { OutReason = TEXT("HiddenLight"); return true; }
+		if (Decal && (Decal->bHiddenInGame || !Decal->IsVisible())) { OutReason = TEXT("HiddenDecal"); return true; }
 
 		const FString CompName = Comp->GetName();
 		const FString NodeName = Prim ? FS47WorldSnapshotAccess::NodeNameOf(Web, Prim) : FString();
@@ -1354,6 +1404,7 @@ namespace
 
 		// 4) HighwayLandscapeRoot & TerrainRoads (TerrainRoads)
 		if ((Web && NodeIdx >= 0 && Web->IsHighwayShared(NodeIdx))
+			|| FS47WorldSnapshotAccess::IsHighwayAttached(Web, Comp, SceneNodeNames)
 			|| CompName.StartsWith(TEXT("TerrainOwned_")) || CompName.StartsWith(TEXT("PlayaPatch_"))
 			|| CompName.StartsWith(TEXT("S47Mesas")) || CompName.StartsWith(TEXT("S47SlopePlants"))
 			|| CompName.StartsWith(TEXT("RouteNature_"))
@@ -1365,7 +1416,7 @@ namespace
 			OutSublevel = ESublevelId::TerrainRoads;
 			if (NodeName.StartsWith(TEXT("highway:power:")) || MeshPath.Contains(TEXT("PowerWire")) || MeshPath.Contains(TEXT("telephone_poles_")))
 				OutCategory = TEXT("PowerLines");
-			else if (MeshPath.Contains(TEXT("SM_FF_Ground_Road")) || MeshPath.Contains(TEXT("PlayaPatch")))
+			else if (MeshPath.Contains(TEXT("SM_FF_Ground_Road")) || MeshPath.Contains(TEXT("PlayaPatch")) || CompName.StartsWith(TEXT("PlayaPatch_")))
 				OutCategory = TEXT("Terrain");
 			else if (MeshPath.Contains(TEXT("SM_FF_Range")) || CompName.StartsWith(TEXT("S47Mesas")))
 				OutCategory = TEXT("Mesas");
@@ -1396,6 +1447,7 @@ namespace
 
 		// 5) Caliche Town (TownRemodel, TownSites, CalicheHomes, MesaDiner, OneStation/NightShift, Town)
 		if (NodeName.StartsWith(TEXT("town-remodel:")) || CompName.StartsWith(TEXT("TownRemodel"))
+			|| CompName.StartsWith(TEXT("FabTownDecal_"))
 			|| MeshPath.Contains(TEXT("/TownRemodel/")) || MeshPath.Contains(TEXT("/Free/Town/")))
 		{
 			OutSublevel = ESublevelId::Town;
@@ -1427,8 +1479,11 @@ namespace
 			OutSourceHint = TEXT("S47OneStation");
 			return true;
 		}
+		const USceneComponent* AttachParent = Cast<USceneComponent>(Comp) ? Cast<USceneComponent>(Comp)->GetAttachParent() : nullptr;
+		const bool bUnderLivedLot = AttachParent && AttachParent->GetName().StartsWith(TEXT("LivedLot_"));
 		if (MeshPath.Contains(TEXT("/CalicheHomes/")) || MeshPath.Contains(TEXT("/TownBuildings/"))
 			|| CompName.StartsWith(TEXT("S47CalicheStem_")) || CompName.StartsWith(TEXT("LivedHouse")) || CompName.StartsWith(TEXT("LivedLot_"))
+			|| bUnderLivedLot
 			|| FS47WorldSnapshotAccess::IsUnderWebHandle(Web, NodeIdx, TEXT("world.town.group"))
 			|| FS47WorldSnapshotAccess::IsUnderWebHandle(Web, NodeIdx, TEXT("world.oldroad.group")))
 		{
@@ -1439,10 +1494,11 @@ namespace
 		}
 
 		// 6) SARO Observatory (SaroV2, SaroRooms, SaroSite, SaroArrival, SaroBatchB, EastWing, SaroToilet, SARO base)
-		if (NodeName.StartsWith(TEXT("saro:v2:")) || MeshPath.Contains(TEXT("/Saro1986/V2/")))
+		if (NodeName.StartsWith(TEXT("saro:v2:")) || MeshPath.Contains(TEXT("/Saro1986/V2/"))
+			|| DecalMatPath.Contains(TEXT("M_SaroHero_")))
 		{
 			OutSublevel = ESublevelId::SARO;
-			OutCategory = MeshPath.Contains(TEXT("MonumentSign")) ? TEXT("Arrival") : TEXT("SaroV2");
+			OutCategory = (MeshPath.Contains(TEXT("MonumentSign")) || DecalMatPath.Contains(TEXT("M_SaroHero_"))) ? TEXT("Arrival") : TEXT("SaroV2");
 			OutSourceHint = TEXT("S47SaroV2");
 			return true;
 		}
@@ -1611,11 +1667,18 @@ namespace
 					if (bTrans)
 					{
 						FString BakedAssetPath, FailReason;
-						if (BakeTransientStaticMesh(SM, SubId, Comp->GetName(), BakeCtx, BakedAssetPath, FailReason))
+						const EBakeTransientResult BakeRes = BakeTransientStaticMesh(SM, SubId, Comp->GetName(), BakeCtx, BakedAssetPath, FailReason);
+						if (BakeRes == EBakeTransientResult::Ok)
 						{
 							Rec.StaticMesh = BakedAssetPath;
 							Rec.bTransientMesh = false;
 							Rec.bBakedFromTransient = true;
+						}
+						else if (BakeRes == EBakeTransientResult::EmptyCut)
+						{
+							ExcludedByClass.FindOrAdd(TEXT("EmptyCutTransientMesh")) += 1;
+							ExcludedByOwner.FindOrAdd(OwnerName) += 1;
+							continue;
 						}
 						else
 						{
