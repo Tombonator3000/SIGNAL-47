@@ -95,7 +95,7 @@ void S47Mesas::Reconcile(AS47Web* W, UStaticMeshComponent* Range, UMaterialInsta
 	L::FState& S = L::State();
 	if (S.World.Get() != W) { S = L::FState(); S.World = W; }   // a new world: made again for it, if wanted
 	const bool bRangeShown = Range && Range->IsVisible() && !Range->bHiddenInGame;
-	const bool bWant = On() && bRangeShown;
+	const bool bWant = On() && bRangeShown && !W->HasBakedTerrainRoads();
 	if (S.bTried && !S.C.IsValid() && S.Mid.IsValid()) { S = L::FState(); S.World = W; }   // made once, then lost: made again
 	if (bWant && !S.bTried) L::Make(W, Range, S);
 	UStaticMeshComponent* C = S.C.Get();

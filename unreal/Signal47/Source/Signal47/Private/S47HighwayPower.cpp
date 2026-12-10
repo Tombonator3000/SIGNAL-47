@@ -672,11 +672,21 @@ bool S47HighwayPower::AuditLive(AS47Web* W,TArray<FString>& Lines)
   const FVector At=C->GetComponentTransform().TransformPosition(S47Three::ToUE(P.Foot));
   FCollisionQueryParams Q(SCENE_QUERY_STAT(S47PoleSeat),true);
   for(const auto& Mine:{B->Poles,B->Branch,B->Wires,B->Glass})if(Mine.IsValid())Q.AddIgnoredComponent(Mine.Get());
+  auto IsBakedPower=[&](const UPrimitiveComponent* HitComp)
+  {
+   if(!HitComp||!W->HasBakedTerrainRoads())return false;
+   if(GetNameSafe(HitComp->GetOwner()).Contains(TEXT("HighwayPower"))||HitComp->GetName().Contains(TEXT("HighwayPower")))return true;
+   const auto* HitStatic=Cast<UStaticMeshComponent>(HitComp);
+   const UStaticMesh* HitMesh=HitStatic?HitStatic->GetStaticMesh():nullptr;
+   if(!HitMesh)return false;
+   for(const auto& Mine:{B->Poles,B->Branch,B->Wires,B->Glass})if(Mine.IsValid()&&Mine->GetStaticMesh()==HitMesh)return true;
+   return false;
+  };
   FHitResult Hit;bool bHit=false;
   for(int32 Try=0;Try<8&&!bHit;++Try)
   {
    if(!W->GetWorld()->LineTraceSingleByChannel(Hit,At+FVector(0,0,300),At-FVector(0,0,600),ECC_Visibility,Q))break;
-   if(Hit.GetComponent()&&W->OutOfArea(Hit.GetComponent())){Q.AddIgnoredComponent(Hit.GetComponent());continue;}
+   if(Hit.GetComponent()&&(W->OutOfArea(Hit.GetComponent())||IsBakedPower(Hit.GetComponent()))){Q.AddIgnoredComponent(Hit.GetComponent());continue;}
    bHit=true;
   }
   if(!bHit){++Unmeasured;continue;}

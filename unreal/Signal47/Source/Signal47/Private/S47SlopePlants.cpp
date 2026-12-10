@@ -242,7 +242,7 @@ void S47SlopePlants::Reconcile(AS47Web* W, UStaticMeshComponent* Range, UMateria
 	L::FState& S = L::State();
 	if (S.World.Get() != W) { S = L::FState(); S.World = W; }   // a new world: made again for it, if wanted
 	const bool bRangeShown = Range && Range->GetAttachParent() && Range->IsVisible() && !Range->bHiddenInGame;
-	const bool bWant = On() && bRangeShown && !S47Megaplants::Low();
+	const bool bWant = On() && bRangeShown && !S47Megaplants::Low() && !W->HasBakedTerrainRoads();
 	if (bWant && !S.bLoaded && !S.bFailed)
 	{
 		const double Started = FPlatformTime::Seconds();
