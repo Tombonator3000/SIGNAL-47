@@ -23,6 +23,7 @@ public:
 	FString HostNote() const;
 	void CloseTicket(int32 Completed, const FString& Result, int32 SalesCents);
 	static void TestTick(US47Main* Main);
+	static void ResetLegacySwitchesForTest();
 private:
 	struct FDesk;
 	TUniquePtr<FDesk> Desk;
