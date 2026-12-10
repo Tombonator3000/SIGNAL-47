@@ -889,23 +889,30 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 			Tell(true, TEXT("The survey sheet over Caliche: Trailer Park, School and Grange Hall, each (temp)."), 6);
 		});
 	});
-	E.AddFreeform(Group, TEXT("Temp boxes: do they hold the walker and the truck?"), TEXT("inside each solid box: a collider in the walker's list and a box in the truck's"), [this]
+	E.AddFreeform(Group, TEXT("Temp boxes: do they hold the walker and the truck?"), TEXT("inside each active town box (walls, footprints and dressed pieces): a collider in the walker's list and a box in the truck's"), [this]
 	{
 		FS47FreeformSession* F = Session();
-		if (!F || !M || !M->Web || !M->World) { Tell(false, TEXT("Freeform only")); return; }
-		const FVector Road = S47Legs::ORIGINS(TEXT("road"));
+		FS47TownSites* T = F ? F->TownSites.Get() : nullptr;
+		if (!F || !T || !T->Built() || !M || !M->Web || !M->World) { Tell(false, TEXT("Freeform only")); return; }
 		IS47DriveArea* Drive = M->World->LegArea(TEXT("road"));
-		int32 Walk = 0, Truck = 0, All = 0;
-		for (const FBox2D& B : S47TownSites::SolidFootprints())
+		TArray<FBox2D> WalkBoxes, DriveBoxes;
+		T->ExpectedCollisionBoxes(WalkBoxes, DriveBoxes);
+		int32 Walk = 0, Truck = 0;
+		const TArray<FS47Rect>& Colliders = M->Web->CollidersMutable(TEXT("road"));
+		for (const FBox2D& B : WalkBoxes)
 		{
-			++All;
-			const FVector2D C = B.GetCenter() + FVector2D(Road.X, Road.Z);
-			Walk += M->Web->CollidersMutable(TEXT("road")).ContainsByPredicate([&C](const FS47Rect& R) { return R.bEnabled && C.X >= R.MinX && C.X <= R.MaxX && C.Y >= R.MinZ && C.Y <= R.MaxZ; }) ? 1 : 0;
+			const FVector2D C = B.GetCenter();
+			Walk += Colliders.ContainsByPredicate([&C](const FS47Rect& R) { return R.bEnabled && C.X >= R.MinX && C.X <= R.MaxX && C.Y >= R.MinZ && C.Y <= R.MaxZ; }) ? 1 : 0;
+		}
+		for (const FBox2D& B : DriveBoxes)
+		{
+			const FVector2D C = B.GetCenter();
 			Truck += Drive && Drive->Obstacles.ContainsByPredicate([&C](const FS47Obstacle& O) { return !O.bCircle && C.X >= O.MinX && C.X <= O.MaxX && C.Y >= O.MinZ && C.Y <= O.MaxZ; }) ? 1 : 0;
 		}
-		const bool bOk = All > 0 && Walk == All && Truck == All;
-		UE_LOG(LogS47TownDev, Display, TEXT("S47: temp boxes hold: walker %d of %d, truck %d of %d"), Walk, All, Truck, All);
-		Tell(bOk, FString::Printf(TEXT("Walker held at %d of %d boxes, the truck at %d of %d"), Walk, All, Truck, All), 7);
+		const int32 AllWalk = WalkBoxes.Num(), AllDrive = DriveBoxes.Num();
+		const bool bOk = AllWalk > 0 && AllDrive > 0 && Walk == AllWalk && Truck == AllDrive;
+		UE_LOG(LogS47TownDev, Display, TEXT("S47: temp boxes hold: walker %d of %d, truck %d of %d"), Walk, AllWalk, Truck, AllDrive);
+		Tell(bOk, FString::Printf(TEXT("Walker held at %d of %d boxes, the truck at %d of %d"), Walk, AllWalk, Truck, AllDrive), 7);
 	});
 	// ---- the counters ----
 	const auto Counter = [this, StandAt, Pictured](const FVector2D& Road, const FVector2D& Look, double Hour, TFunction<void(FS47TownUse&)> Open)

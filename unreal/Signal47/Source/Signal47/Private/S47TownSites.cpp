@@ -1622,6 +1622,13 @@ namespace S47TownSitesLocal
 		return P.bSolid && (!bModel || P.bKeep) && (P.Group.IsEmpty() || !DressedGroups.Contains(S.Id + TEXT(":") + P.Group));
 	}
 
+	void AppendModelDriveRects(const S47TownSites::FSite& S, bool bTruckFoot, TArray<FBox2D>& Out)
+	{
+		if (!bTruckFoot || S.TruckFoot.IsEmpty()) Out.Add(S47TownSites::ModelRect(S, S.ModelFoot));
+		else for (const S47TownSites::FSite::FWall& T : S.TruckFoot) Out.Add(S47TownSites::ModelRect(S, T));
+		if (!bTruckFoot) for (const S47TownSites::FSite::FWall& Y : S.Yards) Out.Add(S47TownSites::ModelRect(S, Y));
+	}
+
 	// Bounds of a colliding Cosmos dress piece, 5 cm inset (Unreal x is three x, Unreal y is three z).
 	bool DressBox(UPrimitiveComponent* DC, FBox2D& Out)
 	{
@@ -1637,17 +1644,32 @@ namespace S47TownSitesLocal
 	}
 }
 
-TArray<FBox2D> S47TownSites::DriveFootprints()
+TArray<FBox2D> S47TownSites::WalkFootprints(const TSet<FString>* DressedGroups)
 {
-	if (S47TownSitesLocal::CVarTruckFoot.GetValueOnAnyThread() == 0) return SolidFootprints();
+	const TSet<FString> Empty;
+	const TSet<FString>& Dressed = DressedGroups ? *DressedGroups : Empty;
 	TArray<FBox2D> Out;
 	for (const FSite& S : Sites())
 	{
 		const bool bModel = ModelsUp().Contains(S.Id);
-		for (const FPart& P : S.Parts) if (P.bSolid && (!bModel || P.bKeep)) Out.Append(Footprint(S, P));
+		if (bModel) for (const FSite::FWall& Wl : S.Walls) Out.Add(ModelRect(S, Wl));
+		for (const FPart& P : S.Parts) if (S47TownSitesLocal::PartActiveInCollision(S, P, bModel, Dressed)) Out.Append(Footprint(S, P));
+	}
+	return Out;
+}
+
+TArray<FBox2D> S47TownSites::DriveFootprints(const TSet<FString>* DressedGroups)
+{
+	const bool bTruckFoot = S47TownSitesLocal::CVarTruckFoot.GetValueOnAnyThread() != 0;
+	const TSet<FString> Empty;
+	const TSet<FString>& Dressed = DressedGroups ? *DressedGroups : Empty;
+	TArray<FBox2D> Out;
+	for (const FSite& S : Sites())
+	{
+		const bool bModel = ModelsUp().Contains(S.Id);
+		for (const FPart& P : S.Parts) if (S47TownSitesLocal::PartActiveInCollision(S, P, bModel, Dressed)) Out.Append(Footprint(S, P));
 		if (!bModel) continue;
-		if (S.TruckFoot.IsEmpty()) Out.Add(ModelRect(S, S.ModelFoot));
-		else for (const FSite::FWall& T : S.TruckFoot) Out.Add(ModelRect(S, T));
+		S47TownSitesLocal::AppendModelDriveRects(S, bTruckFoot, Out);
 	}
 	return Out;
 }
@@ -2168,6 +2190,97 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 		}
 		Check(bRead && Seesaw > 0 && Benches > 0 && Swings > 0 && ReplacedActive == 0 && UnreplacedActive == Seesaw + Benches && KeptActive == Swings && !bGrangeModel,
 			FString::Printf(TEXT("DressedGroups retire replaced solid parts for both walk and drive (school seesaw=%d, benches=%d, swings=%d kept)"), Seesaw, Benches, Swings));
+	}
+	// Reconciliation between SolidFootprints() (plants/visitors/sheet) and WalkFootprints()/DriveFootprints() (walker/truck):
+	// without models or dress, every solid footprint holds both; with standing ModelsUp() and school_cosmos DressedGroups active,
+	// only explicitly replaced footprints (ModelFoot->Walls, Yards, TruckFoot->ModelFoot, DressedGroups) differ, with 0 unexpected misses.
+	{
+		const TSet<FString> SavedModels = S47TownSitesLocal::ModelsUpSet;
+		const auto ContainsCenter = [](const TArray<FBox2D>& Boxes, const FBox2D& Target)
+		{
+			const FVector2D C = Target.GetCenter();
+			return Boxes.ContainsByPredicate([&C](const FBox2D& B) { return C.X >= B.Min.X && C.X <= B.Max.X && C.Y >= B.Min.Y && C.Y <= B.Max.Y; });
+		};
+		S47TownSitesLocal::ModelsUpSet.Reset();
+		const TArray<FBox2D> PlainSolid = SolidFootprints();
+		const TArray<FBox2D> PlainWalk = WalkFootprints();
+		const TArray<FBox2D> PlainDrive = DriveFootprints();
+		int32 PlainWalkMiss = 0, PlainDriveMiss = 0;
+		for (const FBox2D& B : PlainSolid)
+		{
+			if (!ContainsCenter(PlainWalk, B)) ++PlainWalkMiss;
+			if (!ContainsCenter(PlainDrive, B)) ++PlainDriveMiss;
+		}
+		Check(PlainSolid.Num() > 0 && PlainWalk.Num() == PlainSolid.Num() && PlainDrive.Num() == PlainSolid.Num() && PlainWalkMiss == 0 && PlainDriveMiss == 0,
+			FString::Printf(TEXT("SolidFootprints matches WalkFootprints and DriveFootprints 1:1 without models/dress (%d boxes, walk miss=%d, drive miss=%d)"), PlainSolid.Num(), PlainWalkMiss, PlainDriveMiss));
+
+		for (const FSite& S : Sites()) if (!S.Model.IsEmpty() && Square(S.Yaw)) S47TownSitesLocal::ModelsUpSet.Add(S.Id);
+		TSet<FString> Dressed;
+		if (const FSite* Sch = Find(TEXT("school")))
+		{
+			TArray<FSite::FDress> Dress; FString Error;
+			if (ReadDress(Sch->DressFile, Dress, &Error))
+				for (const FSite::FDress& D : Dress) if (!D.Replaces.IsEmpty()) Dressed.Add(Sch->Id + TEXT(":") + D.Replaces);
+		}
+		const bool bTruckFoot = S47TownSitesLocal::CVarTruckFoot.GetValueOnAnyThread() != 0;
+		const TArray<FBox2D> ModelSolid = SolidFootprints();
+		const TArray<FBox2D> ModelWalk = WalkFootprints(&Dressed);
+		const TArray<FBox2D> ModelDrive = DriveFootprints(&Dressed);
+		int32 TotalChecked = 0, ExpectedWalkExcluded = 0, ExpectedDriveExcluded = 0, UnexpectedWalkMiss = 0, UnexpectedDriveMiss = 0;
+		for (const FSite& S : Sites())
+		{
+			const bool bModel = ModelsUp().Contains(S.Id);
+			for (const FPart& P : S.Parts)
+			{
+				if (!P.bSolid || (bModel && !P.bKeep)) continue;
+				const bool bDressed = !P.Group.IsEmpty() && Dressed.Contains(S.Id + TEXT(":") + P.Group);
+				for (const FBox2D& B : Footprint(S, P))
+				{
+					++TotalChecked;
+					if (bDressed)
+					{
+						if (!ContainsCenter(ModelWalk, B)) ++ExpectedWalkExcluded;
+						if (!ContainsCenter(ModelDrive, B)) ++ExpectedDriveExcluded;
+					}
+					else
+					{
+						if (!ContainsCenter(ModelWalk, B)) ++UnexpectedWalkMiss;
+						if (!ContainsCenter(ModelDrive, B)) ++UnexpectedDriveMiss;
+					}
+				}
+			}
+			if (!bModel) continue;
+			const FBox2D MF = ModelRect(S, S.ModelFoot);
+			++TotalChecked;
+			if (S.Walls.Num() > 0 && !ContainsCenter(ModelWalk, MF)) ++ExpectedWalkExcluded;
+			else if (!ContainsCenter(ModelWalk, MF)) ++UnexpectedWalkMiss;
+			if (bTruckFoot && !S.TruckFoot.IsEmpty())
+			{
+				if (!ContainsCenter(ModelDrive, MF)) ++ExpectedDriveExcluded;
+			}
+			else if (!ContainsCenter(ModelDrive, MF)) ++UnexpectedDriveMiss;
+			for (const FSite::FWall& Y : S.Yards)
+			{
+				const FBox2D YF = ModelRect(S, Y);
+				++TotalChecked;
+				if (!ContainsCenter(ModelWalk, YF)) ++ExpectedWalkExcluded;
+				if (bTruckFoot) { if (!ContainsCenter(ModelDrive, YF)) ++ExpectedDriveExcluded; }
+				else if (!ContainsCenter(ModelDrive, YF)) ++UnexpectedDriveMiss;
+			}
+		}
+		bool bAllValid = TotalChecked == ModelSolid.Num() && !ModelWalk.IsEmpty() && !ModelDrive.IsEmpty();
+		for (const FBox2D& B : ModelWalk) bAllValid &= B.Min.X < B.Max.X && B.Min.Y < B.Max.Y;
+		for (const FBox2D& B : ModelDrive) bAllValid &= B.Min.X < B.Max.X && B.Min.Y < B.Max.Y;
+		for (const FSite& S : Sites())
+		{
+			if (!ModelsUp().Contains(S.Id)) continue;
+			for (const FSite::FWall& Wl : S.Walls) bAllValid &= ContainsCenter(ModelWalk, ModelRect(S, Wl));
+			for (const FSite::FWall& Tf : S.TruckFoot) bAllValid &= ContainsCenter(ModelDrive, ModelRect(S, Tf));
+		}
+		S47TownSitesLocal::ModelsUpSet = SavedModels;
+		Check(bAllValid && UnexpectedWalkMiss == 0 && UnexpectedDriveMiss == 0 && ExpectedWalkExcluded > 0 && ExpectedDriveExcluded > 0,
+			FString::Printf(TEXT("SolidFootprints (%d) reconciles with WalkFootprints (%d excluded, %d unexpected miss) and DriveFootprints (%d excluded, %d unexpected miss) with models and dress active"),
+				ModelSolid.Num(), ExpectedWalkExcluded, UnexpectedWalkMiss, ExpectedDriveExcluded, UnexpectedDriveMiss));
 	}
 	// CHURCH: the cemetery is not a trap: three ways through its fence a walker fits (0.3 m each side), and whole runs between them.
 	if (const FSite* C = Find(TEXT("cemetery")))
@@ -2704,6 +2817,72 @@ bool FS47TownSites::TowerPhotoBody(FBox& OutBox, TArray<const UPrimitiveComponen
 	return OutParts.Num() > 0;
 }
 
+void FS47TownSites::CollectActiveWorldBoxes(const S47TownSites::FSite& S, TFunctionRef<void(const FBox2D&, const FString&)> Emit) const
+{
+	using namespace S47TownSites;
+	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
+	const bool bModel = ModelsUp().Contains(S.Id);
+	if (const TArray<FSite::FDress>* Dress = S47TownSitesLocal::DressOf.Find(S.Id))
+	{
+		for (const FBuiltPart& B : Parts)
+		{
+			// a bought piece's walk/drive block from its bounds (Unreal x is the world's x, Unreal y its z), 5 cm in
+			UPrimitiveComponent* DC = B.Site == S.Id && Dress->IsValidIndex(B.Dress) && (*Dress)[B.Dress].bCollide ? Cast<UPrimitiveComponent>(B.Comp.Get()) : nullptr;
+			FBox2D Box;
+			if (S47TownSitesLocal::DressBox(DC, Box))
+				Emit(Box, FString::Printf(TEXT("temp:%s:dress:%s"), *S.Id, *(*Dress)[B.Dress].Id));
+		}
+	}
+	for (int32 I = 0; I < S.Parts.Num(); ++I)
+	{
+		const FPart& P = S.Parts[I];
+		if (!S47TownSitesLocal::PartActiveInCollision(S, P, bModel, DressedGroups)) continue;
+		const UStaticMeshComponent* BuiltShell = nullptr;
+		for (const FBuiltPart& BP : Parts)
+			if (BP.Site == S.Id && BP.Part == I && BP.bShell && !BP.bByModel) { BuiltShell = Cast<UStaticMeshComponent>(BP.Comp.Get()); break; }
+		TArray<FBox2D> RockStrips;
+		int32 K = 0;
+		if (BuiltShell && P.bFoot && S47TownSitesLocal::ShellRockStrips(BuiltShell, RockStrips))
+		{
+			for (const FBox2D& B : RockStrips) Emit(B, FString::Printf(TEXT("temp:%s:%d:%d"), *S.Id, I, K++));
+			continue;
+		}
+		for (const FBox2D& B : Footprint(S, P))
+		{
+			const FBox2D WorldBox(FVector2D(Road.X + B.Min.X, Road.Z + B.Min.Y), FVector2D(Road.X + B.Max.X, Road.Z + B.Max.Y));
+			Emit(WorldBox, FString::Printf(TEXT("temp:%s:%d:%d"), *S.Id, I, K++));
+		}
+	}
+}
+
+void FS47TownSites::ExpectedCollisionBoxes(TArray<FBox2D>& OutWalk, TArray<FBox2D>& OutDrive) const
+{
+	using namespace S47TownSites;
+	OutWalk.Reset();
+	OutDrive.Reset();
+	if (!bBuilt) return;
+	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
+	const bool bTruckFoot = S47TownSitesLocal::CVarTruckFoot.GetValueOnAnyThread() != 0;
+	for (const FSite& S : Sites())
+	{
+		CollectActiveWorldBoxes(S, [&OutWalk, &OutDrive](const FBox2D& WorldBox, const FString&)
+		{
+			OutWalk.Add(WorldBox);
+			OutDrive.Add(WorldBox);
+		});
+		if (!ModelsUp().Contains(S.Id)) continue;
+		for (const FSite::FWall& Wl : S.Walls)
+		{
+			const FBox2D B = ModelRect(S, Wl);
+			OutWalk.Add(FBox2D(FVector2D(Road.X + B.Min.X, Road.Z + B.Min.Y), FVector2D(Road.X + B.Max.X, Road.Z + B.Max.Y)));
+		}
+		TArray<FBox2D> ModelDrive;
+		S47TownSitesLocal::AppendModelDriveRects(S, bTruckFoot, ModelDrive);
+		for (const FBox2D& B : ModelDrive)
+			OutDrive.Add(FBox2D(FVector2D(Road.X + B.Min.X, Road.Z + B.Min.Y), FVector2D(Road.X + B.Max.X, Road.Z + B.Max.Y)));
+	}
+}
+
 void FS47TownSites::SetColliders(bool bOn)
 {
 	using namespace S47TownSites;
@@ -2714,10 +2893,10 @@ void FS47TownSites::SetColliders(bool bOn)
 	for (FS47Rect& R : Walk) if (R.Id.StartsWith(TEXT("temp:"))) { R.bEnabled = bOn; bHave = true; }
 	if (bHave || !bOn) return;
 	// The walker's list (the diner's area walks the road's): world terms, the road's land at x + 8000.
-	for (const FSite& S : Sites()) for (int32 I = 0; I < S.Parts.Num(); ++I)
+	for (const FSite& S : Sites())
 	{
 		const bool bModel = ModelsUp().Contains(S.Id);
-		if (bModel && I == 0)
+		if (bModel)
 		{
 			// SCHOOL-V2 stage 3: the model's walls, the doors as gaps, in the stand-in boxes' place
 			int32 KW = 0;
@@ -2729,78 +2908,50 @@ void FS47TownSites::SetColliders(bool bOn)
 				Walk.Add(R);
 			}
 			WallLevels(S);
-		}
-		if (bModel && I == 0 && S.Id == TEXT("school"))
-		{
-			// Evidence for the log: the walker's own lists at the school's key spots (the ground floor stands FloorUp over the yard at E1).
-			const auto Free = [&Walk, &Road](const FVector2D& P) { for (const FS47Rect& R : Walk) if (R.bEnabled && Road.X + P.X >= R.MinX && Road.X + P.X <= R.MaxX && Road.Z + P.Y >= R.MinZ && Road.Z + P.Y <= R.MaxZ) return false; return true; };
-			const double* FY = ModelFloorY.Find(S.Id);
-			const auto Spot = [&](const TCHAR* Name, double Py, double Px, double RefOver)
+			if (S.Id == TEXT("school"))
 			{
-				const FVector2D At = ToRoad(S, S.ModelX + (Py - 1200) * .01, S.ModelZ + (Px - 1400) * .01);
-				const double X = Road.X + At.X, Z = Road.Z + At.Y;
-				const double F = FY ? AS47Props::FloorAt(X, Z, *FY + RefOver) : TNumericLimits<double>::Max();
-				return FString::Printf(TEXT("%s %s floor %+.2f"), Name, Free(At) ? TEXT("free") : TEXT("WALLED"), FY ? F - *FY : 99.0);
-			};
-			UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: school inside: %s; %s; %s; %s; %s; %s; %s; wall test %s"),
-				*Spot(TEXT("E1"), 0, 1400, 0), *Spot(TEXT("corridor"), 900, 1400, 0), *Spot(TEXT("K3"), 1100, 1200, 0), *Spot(TEXT("class1"), 1200, 600, 0),
-				*Spot(TEXT("S1 mid-flight"), 2080, 1275, 0), *Spot(TEXT("S1 landing"), 2300, 1400, -1.7), *Spot(TEXT("basement corridor"), 1500, 1400, -3.4),
-				Free(ToRoad(S, S.ModelX + (900 - 1200) * .01, S.ModelZ + (1200 - 1400) * .01)) ? TEXT("FAILED (the corridor wall is not there)") : TEXT("ok"));
-		}
-		if (bModel && I == 0 && S.Id == TEXT("grange"))
-		{
-			// GRANGE-SITE-20261123: the same evidence at the Grange hall's ways in and through (plan cm, S47GrangePlan.h): each spot free for feet
-			// at its floor (the walls of that level only) and the walker's floor there, over the hall floor; and its north wall where it is.
-			const double* FY = ModelFloorY.Find(S.Id);
-			const auto Spot = [&](const TCHAR* Name, double Px, double Py, double Feet)
-			{
-				const FVector2D At = ToRoad(S, S47GrangePlan::SiteXZ(Px, Py).X, S47GrangePlan::SiteXZ(Px, Py).Y);
-				const double X = Road.X + At.X, Z = Road.Z + At.Y, Y = FY ? *FY + Feet : 0;
-				bool bFree = true;
-				for (const FS47Rect& R : Walk) if (R.bEnabled && X >= R.MinX && X <= R.MaxX && Z >= R.MinZ && Z <= R.MaxZ && Y >= R.MinY && Y <= R.MaxY) bFree = false;
-				const double F = FY ? AS47Props::FloorAt(X, Z, Y) : TNumericLimits<double>::Max();
-				return FString::Printf(TEXT("%s %s floor %+.2f"), Name, bFree ? TEXT("free") : TEXT("WALLED"), FY ? F - *FY : 99.0);
-			};
-			UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: grange inside: %s; %s; %s; %s; %s; %s; %s; %s; %s; %s; north wall %s"),
-				*Spot(TEXT("E1"), 2100, 390, 0), *Spot(TEXT("K1"), 1860, 390, 0), *Spot(TEXT("hall"), 1000, 390, 0), *Spot(TEXT("S1 mid"), 470, 180, .45),
-				*Spot(TEXT("stage"), 200, 390, .9), *Spot(TEXT("D5"), 90, 0, .9), *Spot(TEXT("kitchen"), 450, -180, 0), *Spot(TEXT("E2"), 420, -360, 0),
-				*Spot(TEXT("E3"), 0, 390, .9), *Spot(TEXT("E4"), 1350, 780, 0),
-				Spot(TEXT("x"), 880, 770, 0).Contains(TEXT("WALLED")) ? TEXT("ok") : TEXT("FAILED (not there)"));
-		}
-		if (I == 0)
-			if (const TArray<FSite::FDress>* Dress = S47TownSitesLocal::DressOf.Find(S.Id))
-				for (const FBuiltPart& B : Parts)
+				// Evidence for the log: the walker's own lists at the school's key spots (the ground floor stands FloorUp over the yard at E1).
+				const auto Free = [&Walk, &Road](const FVector2D& P) { for (const FS47Rect& R : Walk) if (R.bEnabled && Road.X + P.X >= R.MinX && Road.X + P.X <= R.MaxX && Road.Z + P.Y >= R.MinZ && Road.Z + P.Y <= R.MaxZ) return false; return true; };
+				const double* FY = ModelFloorY.Find(S.Id);
+				const auto Spot = [&](const TCHAR* Name, double Py, double Px, double RefOver)
 				{
-					// a bought piece's walk block from its bounds (Unreal x is the world's x, Unreal y its z), 5 cm in
-					UPrimitiveComponent* DC = B.Site == S.Id && Dress->IsValidIndex(B.Dress) && (*Dress)[B.Dress].bCollide ? Cast<UPrimitiveComponent>(B.Comp.Get()) : nullptr;
-					FBox2D Box;
-					if (!S47TownSitesLocal::DressBox(DC, Box)) continue;
-					FS47Rect R; R.MinX = Box.Min.X; R.MaxX = Box.Max.X; R.MinZ = Box.Min.Y; R.MaxZ = Box.Max.Y;
-					R.Id = FString::Printf(TEXT("temp:%s:dress:%s"), *S.Id, *(*Dress)[B.Dress].Id); R.bEnabled = true;
-					Walk.Add(R);
-				}
-		if (!S47TownSitesLocal::PartActiveInCollision(S, S.Parts[I], bModel, DressedGroups)) continue;
-		const UStaticMeshComponent* BuiltShell = nullptr;
-		for (const FBuiltPart& BP : Parts)
-			if (BP.Site == S.Id && BP.Part == I && BP.bShell && !BP.bByModel) { BuiltShell = Cast<UStaticMeshComponent>(BP.Comp.Get()); break; }
-		TArray<FBox2D> RockStrips;
-		int32 K = 0;
-		if (BuiltShell && S.Parts[I].bFoot && S47TownSitesLocal::ShellRockStrips(BuiltShell, RockStrips))
-		{
-			for (const FBox2D& B : RockStrips)
-			{
-				FS47Rect R; R.MinX = B.Min.X; R.MaxX = B.Max.X; R.MinZ = B.Min.Y; R.MaxZ = B.Max.Y;
-				R.Id = FString::Printf(TEXT("temp:%s:%d:%d"), *S.Id, I, K++); R.bEnabled = true;
-				Walk.Add(R);
+					const FVector2D At = ToRoad(S, S.ModelX + (Py - 1200) * .01, S.ModelZ + (Px - 1400) * .01);
+					const double X = Road.X + At.X, Z = Road.Z + At.Y;
+					const double F = FY ? AS47Props::FloorAt(X, Z, *FY + RefOver) : TNumericLimits<double>::Max();
+					return FString::Printf(TEXT("%s %s floor %+.2f"), Name, Free(At) ? TEXT("free") : TEXT("WALLED"), FY ? F - *FY : 99.0);
+				};
+				UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: school inside: %s; %s; %s; %s; %s; %s; %s; wall test %s"),
+					*Spot(TEXT("E1"), 0, 1400, 0), *Spot(TEXT("corridor"), 900, 1400, 0), *Spot(TEXT("K3"), 1100, 1200, 0), *Spot(TEXT("class1"), 1200, 600, 0),
+					*Spot(TEXT("S1 mid-flight"), 2080, 1275, 0), *Spot(TEXT("S1 landing"), 2300, 1400, -1.7), *Spot(TEXT("basement corridor"), 1500, 1400, -3.4),
+					Free(ToRoad(S, S.ModelX + (900 - 1200) * .01, S.ModelZ + (1200 - 1400) * .01)) ? TEXT("FAILED (the corridor wall is not there)") : TEXT("ok"));
 			}
-			continue;
+			if (S.Id == TEXT("grange"))
+			{
+				// GRANGE-SITE-20261123: the same evidence at the Grange hall's ways in and through (plan cm, S47GrangePlan.h): each spot free for feet
+				// at its floor (the walls of that level only) and the walker's floor there, over the hall floor; and its north wall where it is.
+				const double* FY = ModelFloorY.Find(S.Id);
+				const auto Spot = [&](const TCHAR* Name, double Px, double Py, double Feet)
+				{
+					const FVector2D At = ToRoad(S, S47GrangePlan::SiteXZ(Px, Py).X, S47GrangePlan::SiteXZ(Px, Py).Y);
+					const double X = Road.X + At.X, Z = Road.Z + At.Y, Y = FY ? *FY + Feet : 0;
+					bool bFree = true;
+					for (const FS47Rect& R : Walk) if (R.bEnabled && X >= R.MinX && X <= R.MaxX && Z >= R.MinZ && Z <= R.MaxZ && Y >= R.MinY && Y <= R.MaxY) bFree = false;
+					const double F = FY ? AS47Props::FloorAt(X, Z, Y) : TNumericLimits<double>::Max();
+					return FString::Printf(TEXT("%s %s floor %+.2f"), Name, bFree ? TEXT("free") : TEXT("WALLED"), FY ? F - *FY : 99.0);
+				};
+				UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: grange inside: %s; %s; %s; %s; %s; %s; %s; %s; %s; %s; north wall %s"),
+					*Spot(TEXT("E1"), 2100, 390, 0), *Spot(TEXT("K1"), 1860, 390, 0), *Spot(TEXT("hall"), 1000, 390, 0), *Spot(TEXT("S1 mid"), 470, 180, .45),
+					*Spot(TEXT("stage"), 200, 390, .9), *Spot(TEXT("D5"), 90, 0, .9), *Spot(TEXT("kitchen"), 450, -180, 0), *Spot(TEXT("E2"), 420, -360, 0),
+					*Spot(TEXT("E3"), 0, 390, .9), *Spot(TEXT("E4"), 1350, 780, 0),
+					Spot(TEXT("x"), 880, 770, 0).Contains(TEXT("WALLED")) ? TEXT("ok") : TEXT("FAILED (not there)"));
+			}
 		}
-		for (const FBox2D& B : Footprint(S, S.Parts[I]))
+		CollectActiveWorldBoxes(S, [&Walk](const FBox2D& WorldBox, const FString& Id)
 		{
-			FS47Rect R; R.MinX = Road.X + B.Min.X; R.MaxX = Road.X + B.Max.X; R.MinZ = Road.Z + B.Min.Y; R.MaxZ = Road.Z + B.Max.Y;
-			R.Id = FString::Printf(TEXT("temp:%s:%d:%d"), *S.Id, I, K++); R.bEnabled = true;
+			FS47Rect R; R.MinX = WorldBox.Min.X; R.MaxX = WorldBox.Max.X; R.MinZ = WorldBox.Min.Y; R.MaxZ = WorldBox.Max.Y;
+			R.Id = Id; R.bEnabled = true;
 			Walk.Add(R);
-		}
+		});
 	}
 }
 
@@ -2816,52 +2967,15 @@ void FS47TownSites::SetDrive(bool bOn)
 		const bool bTruckFoot = S47TownSitesLocal::CVarTruckFoot.GetValueOnAnyThread() != 0;
 		for (const FSite& S : Sites())
 		{
-			const bool bModel = ModelsUp().Contains(S.Id);
-			if (const TArray<FSite::FDress>* Dress = S47TownSitesLocal::DressOf.Find(S.Id))
-				for (const FBuiltPart& B : Parts)
-				{
-					UPrimitiveComponent* DC = B.Site == S.Id && Dress->IsValidIndex(B.Dress) && (*Dress)[B.Dress].bCollide ? Cast<UPrimitiveComponent>(B.Comp.Get()) : nullptr;
-					FBox2D Box;
-					if (S47TownSitesLocal::DressBox(DC, Box))
-						Obstacles.Add(FS47Obstacle::Box(Box.Min.X, Box.Max.X, Box.Min.Y, Box.Max.Y));
-				}
-			for (int32 I = 0; I < S.Parts.Num(); ++I)
+			CollectActiveWorldBoxes(S, [this](const FBox2D& WorldBox, const FString&)
 			{
-				const FPart& P = S.Parts[I];
-				if (!S47TownSitesLocal::PartActiveInCollision(S, P, bModel, DressedGroups)) continue;
-				const UStaticMeshComponent* BuiltShell = nullptr;
-				for (const FBuiltPart& BP : Parts)
-					if (BP.Site == S.Id && BP.Part == I && BP.bShell && !BP.bByModel) { BuiltShell = Cast<UStaticMeshComponent>(BP.Comp.Get()); break; }
-				TArray<FBox2D> RockStrips;
-				if (BuiltShell && P.bFoot && S47TownSitesLocal::ShellRockStrips(BuiltShell, RockStrips))
-				{
-					for (const FBox2D& B : RockStrips) Obstacles.Add(FS47Obstacle::Box(B.Min.X, B.Max.X, B.Min.Y, B.Max.Y));
-					continue;
-				}
-				for (const FBox2D& B : Footprint(S, P)) Obstacles.Add(FS47Obstacle::Box(Road.X + B.Min.X, Road.X + B.Max.X, Road.Z + B.Min.Y, Road.Z + B.Max.Y));
-			}
-			if (!bModel) continue;
-			if (!bTruckFoot || S.TruckFoot.IsEmpty())
-			{
-				const FBox2D B = ModelRect(S, S.ModelFoot);
+				Obstacles.Add(FS47Obstacle::Box(WorldBox.Min.X, WorldBox.Max.X, WorldBox.Min.Y, WorldBox.Max.Y));
+			});
+			if (!ModelsUp().Contains(S.Id)) continue;
+			TArray<FBox2D> ModelDrive;
+			S47TownSitesLocal::AppendModelDriveRects(S, bTruckFoot, ModelDrive);
+			for (const FBox2D& B : ModelDrive)
 				Obstacles.Add(FS47Obstacle::Box(Road.X + B.Min.X, Road.X + B.Max.X, Road.Z + B.Min.Y, Road.Z + B.Max.Y));
-			}
-			else
-			{
-				for (const FSite::FWall& T : S.TruckFoot)
-				{
-					const FBox2D B = ModelRect(S, T);
-					Obstacles.Add(FS47Obstacle::Box(Road.X + B.Min.X, Road.X + B.Max.X, Road.Z + B.Min.Y, Road.Z + B.Max.Y));
-				}
-			}
-			if (!bTruckFoot)
-			{
-				for (const FSite::FWall& Y : S.Yards)
-				{
-					const FBox2D B = ModelRect(S, Y);
-					Obstacles.Add(FS47Obstacle::Box(Road.X + B.Min.X, Road.X + B.Max.X, Road.Z + B.Min.Y, Road.Z + B.Max.Y));
-				}
-			}
 		}
 	}
 	// Others keep places in the list by index (the farm's controlled spans): never removed, only sent far off and brought back.
