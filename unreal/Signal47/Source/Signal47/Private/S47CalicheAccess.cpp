@@ -358,7 +358,7 @@ void Init(US47Main* M)
    }
    }
   }
-  if(!bRemodel){auto* L=NewObject<UPointLightComponent>(W);L->SetupAttachment(ParentComp.Get());L->SetMobility(EComponentMobility::Movable);L->SetIntensityUnits(ELightUnits::Lumens);L->SetIntensity(650);L->SetLightColor(FLinearColor(1,.84,.63));L->SetAttenuationRadius(800);L->SetCastShadows(true);L->RegisterComponent();L->SetWorldLocation(S47Three::ToUE(R.Root+FVector((R.X0+R.X1)/2,2.6,-(R.Y0+R.Y1)/2)));Lamps.Add(L);R.Lamp=L;}
+  if(!bRemodel){auto* L=NewObject<UPointLightComponent>(W);L->SetupAttachment(ParentComp.Get());L->SetMobility(EComponentMobility::Movable);L->SetIntensityUnits(ELightUnits::Lumens);L->SetIntensity(650);L->SetLightColor(FLinearColor(1,.84,.63));L->SetAttenuationRadius(800);L->SetMaxDrawDistance(9500.f);L->SetCastShadows(true);L->RegisterComponent();L->SetWorldLocation(S47Three::ToUE(R.Root+FVector((R.X0+R.X1)/2,2.6,-(R.Y0+R.Y1)/2)));Lamps.Add(L);R.Lamp=L;}
   Rooms.Add(R);Sync(Rooms.Last());
  }
  // TOWN-REMODEL-20261118: the rebuilt 1420 AM has a room here too (the old station is S47Props' and has none): its door key, state
@@ -391,8 +391,11 @@ void Update()
  const bool bTownArea=Area==TEXT("road")||Area==TEXT("diner");
  for(const FRoom& R:Rooms)if(UPointLightComponent* L=R.Lamp.Get())
  {
-  const bool bNear=!Main->Player||FVector::DistSquared(Main->Player->Pos,S47Three::ToThree(L->GetComponentLocation()))<=35.0*35.0;
-  const bool bWant=bTownArea&&bNear;
+  const double D2=!Main->Player?0.0:FVector::DistSquared(Main->Player->Pos,S47Three::ToThree(L->GetComponentLocation()));
+  const bool bVis=bTownArea&&(!Main->Player||D2<=95.0*95.0);
+  const bool bNear=!Main->Player||D2<=35.0*35.0;
+  const bool bWant=bVis&&bNear;
+  if(L->IsVisible()!=bVis)L->SetVisibility(bVis);
   if((L->CastShadows!=0)!=bWant)L->SetCastShadows(bWant);
  }
  const float Mask=Main->Web->ExteriorDaylightMask(Main->Web->FloodSet(TEXT("town")),1);

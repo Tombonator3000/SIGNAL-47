@@ -29,6 +29,7 @@
 #include "Components/MaterialBillboardComponent.h"
 #include "Components/DecalComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "CollisionQueryParams.h"
 #include "Components/LocalFogVolumeComponent.h"
 #include "Components/PostProcessComponent.h"
@@ -1914,10 +1915,28 @@ namespace
     if (!bShow) F.Tv.Silence();
    }
    if (!bShow) continue;
-   const FVector Me = M->Player ? FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z) : FVector::ZeroVector;
-   const bool bIn = M->Player && F.Hall.In(M->Player->Pos.X - B.Plan.Root.X, B.Plan.Root.Z - M->Player->Pos.Z);
+   FVector Me = M->Player
+    ? (M->Player->bCameraHeld ? S47Three::ToThree(M->Player->EyeUE()) : FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z))
+    : FVector::ZeroVector;
+   if (UWorld* W = M->Web ? M->Web->GetWorld() : nullptr)
+   {
+    if (APlayerController* PC = W->GetFirstPlayerController())
+    {
+     if (PC->GetViewTarget() && PC->GetViewTarget() != M->Player.Get())
+     {
+      FVector EyeUE; FRotator ViewRot;
+      PC->GetPlayerViewPoint(EyeUE, ViewRot);
+      Me = S47Three::ToThree(EyeUE);
+     }
+    }
+   }
+   const bool bIn = M->Player && F.Hall.In(Me.X - B.Plan.Root.X, B.Plan.Root.Z - Me.Z);
    const double Level = FVector::Dist(Me, F.At) < 30 ? S47J::Num(S47J::Obj(Look(), TEXT("film")), TEXT("level"), .5) : 0;
    F.Tv.Update(Dt, M->Audio.Get(), F.At, Level, !bIn);
+   // Gate CPU frame decode and GPU texture upload to Caliche within 65 m once the initial texture exists (TOWN-MEASURE L32).
+   const FString Area = M->Web ? M->Web->Area() : FString();
+   const bool bNear = !M->Player || ((Area == TEXT("road") || Area == TEXT("diner")) && FVector::DistSquared(Me, F.At) <= 65.0 * 65.0);
+   if (!bNear && F.Tex) continue;
    const int32 Index = F.Tv.FrameIndex();
    if (Index == F.Painted) continue;
    constexpr int32 TW = 1136, TH = 480; // (look2: the 640x480 pack at about one to one, pillarboxed in the 2.37 screen)
