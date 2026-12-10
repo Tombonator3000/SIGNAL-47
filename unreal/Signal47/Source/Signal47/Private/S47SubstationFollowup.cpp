@@ -18,7 +18,6 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "Misc/Guid.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Followup, Log, All);
 
@@ -228,14 +227,6 @@ void FS47Substation::InstallFollowup()
   [this]
   {
    if (!FollowupAvailable() || !Here()) return;
-   if (!ReferenceMatched()) { M->UI->Toast(TEXT("First identify Dale's standing position against the real reference features."), 4); return; }
-   SyncFollowupFacts();
-   if (const auto* Scene = M->Evening->Pack.CurrentScene())
-   {
-    if (Scene->Id.StartsWith(TEXT("T02_"))) M->Evening->ShowDialogue();
-   }
-   else if (M->Evening->Pack.Flag(TEXT("trafo_anomaly_checked")) || FollowupFiled()) M->UI->Document(FollowupDocument(true));
-   else M->Evening->Trigger(TEXT("T02_CHECKS"));
   }, [] { return FString(TEXT("Keep an incomplete comparison unresolved. The STATION 01 field roll and Nora's route remain available. A verified disagreement also needs its own real reference photograph and return filing at SARO.")); });
  bFollowupBuilt = true;
  InstallField();
@@ -245,22 +236,6 @@ void FS47Substation::InstallFollowup()
 void FS47Substation::StartFollowup()
 {
  if (!FollowupAvailable() || !Here() || !M->UI) return;
- if (bFollowupFiled && FiledResolution == TEXT("verified")) { M->UI->Document(FollowupDocument(true)); return; }
- if (!HasNormalResult()) { M->UI->Toast(TEXT("No physical normal baseline is recorded. Read the journal, run the ordinary local service check and compare its actual lamp first. That new field baseline will be dated now."), 5); return; }
- if (M->Player && FVector2D(M->Player->Pos.X - FollowupReferencePosition().X, M->Player->Pos.Z - FollowupReferencePosition().Z).Size() > FollowupReferenceRadius())
- { M->UI->Toast(TEXT("Stand on the white apron mark beside the culvert before starting a new reference comparison."), 4); return; }
- M->Evening->Pack.ResetFollowupAttempt();
- // A second physical start makes a genuinely new attempt; no stale controls or picture survive it.
- ++AttemptNumber; AttemptId = FString::Printf(TEXT("T02-%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits));
- AttemptAt = M->Story->Clock(); BaselineAt = CompletedAt; BaselineObservedAt = ObservedAt; BaselineStamp = CompletedStamp;
- bReferenceArmed = true; bReferenceMatched = bIsolated = bBackupExcluded = bIndicatorCompared = bLampObserved = bFollowupFiled = false;
- bIsolationResponseSeen = bAuxiliaryPulseSeen = false; ReferenceView.Reset();
- FiledResolution.Empty();
- ReferenceAt = IsolationAt = BackupAt = IndicatorAt = LampAt = FiledAt = 0;
- FollowupRunning = 0; FollowupElapsed = FollowupVisualTime = LampViewSeconds = 0; LampViewMin = TNumericLimits<float>::Max(); LampViewMax = 0; FollowupPhoto.Reset();
- SyncFollowupFacts(); Apply(); M->RequestAutosave();
- M->UI->Toast(TEXT("Match the culvert, both white bands on the reference post, the nearest power pole, its two outer conductors and fence corner. Use the camera from the standing mark; opening the sheet alone proves nothing."), 6);
- UE_LOG(LogS47Followup, Display, TEXT("S47: T02 physical comparison started attempt=%s baseline=%s"), *AttemptId, *BaselineStamp);
 }
 
 void FS47Substation::StartIsolation()
@@ -365,7 +340,7 @@ void FS47Substation::StepFollowup(double Dt)
    }
    S47J::Set(ReferenceView,TEXT("features"),Features); bReferenceMatched = ReferenceViewValid();
    if (!bReferenceMatched) return;
-   Commit(TEXT("T02_REFERENCE")); SyncFollowupFacts(); M->RequestAutosave();
+   SyncFollowupFacts(); M->RequestAutosave();
    M->UI->Toast(TEXT("Reference matched against the actual culvert, banded reference post, power pole, outer conductors and fence corner. The enclosed test fixture is beside the ordinary service control."), 5);
   }
  }
@@ -428,7 +403,6 @@ void FS47Substation::SyncFollowupFacts()
  P.SetExternal(TEXT("ctx_trafo_indicator_checked"), Base && bIsolated && bIsolationResponseSeen && bBackupExcluded && bAuxiliaryPulseSeen && bIndicatorCompared && Time(IndicatorAt) && IndicatorAt >= BackupAt);
  P.SetExternal(TEXT("ctx_trafo_lamp_persists"), Sheet && FollowupControlsValid());
  P.SetExternal(TEXT("ctx_trafo_photo_available"), Sheet && FollowupVerified());
- if (Base) Commit(TEXT("T02_REFERENCE"));
 }
 
 bool FS47Substation::TryFileFollowup()

@@ -345,7 +345,7 @@ TOptional<double> FS47RoswellWorld::Support(const FVector& P) const
    const FVector Axis = bAlongX ? FVector(1, 0, 0) : FVector(0, 0, 1);
    double Found[2] = {0, 0}; TOptional<double> Side[2];
    for (int32 K = 0; K < 2 && (K == 0 || Side[0].IsSet()); ++K)
-    for (double D = .05; D <= DoorGapM - (K ? Found[0] : .05) + 1e-6 && !Side[K].IsSet() && !bPlanningExhausted; D += .05)
+    for (double D = .05; D <= DoorGapM - (K ? Found[0] : .05) + 1e-6 && !Side[K].IsSet() && (!bPlanning || !bPlanningExhausted); D += .05)
      if ((Side[K] = Ray(P + Axis * (K ? -D : D))).IsSet()) Found[K] = D;
    if (Side[0].IsSet() && Side[1].IsSet() && Found[0] + Found[1] <= DoorGapM + 1e-6 && FMath::Abs(Side[0].GetValue() - Side[1].GetValue()) <= .02)
     Result = .5 * (Side[0].GetValue() + Side[1].GetValue());
@@ -624,7 +624,7 @@ const TCHAR* FS47RoswellWorld::StandWhy(const FVector& Foot) const
   if (!Edge.IsSet()) { if (!bPlanning && DoorTestOn()) LastStepFloorHit = FString::Printf(TEXT("at %.2f %.2f: "), (Foot + Offset).X, (Foot + Offset).Z) + FloorHit(Foot + Offset); return TEXT("the sole unsupported (no floor 0.16 m off)"); }
   if (FMath::Abs(Edge.GetValue() - Foot.Y) > MaxStep) return TEXT("the sole unsupported (a step 0.16 m off)");
  }
- if (!BodyClear(Foot, Foot)) return bPlanningExhausted ? TEXT("native query budget") : TEXT("something solid in the body's capsule");
+ if (!BodyClear(Foot, Foot)) return (bPlanning && bPlanningExhausted) ? TEXT("native query budget") : TEXT("something solid in the body's capsule");
  return nullptr;
 }
 
@@ -821,6 +821,7 @@ TOptional<FVector> FS47RoswellWorld::FreeFrom(const FVector& At, double BackYaw,
  if (!M || !M->Web || !M->Web->GetWorld() || !Finite(At)) return {};
  // The same bounded scope as a route: its caches and its query budget (a body walled in asks a few hundred places, once a second).
  PlanningSupport.Reset(); PlanningStand.Reset(); PlanningQueries = 0; bPlanningExhausted = false;
+ ON_SCOPE_EXIT { PlanningSupport.Reset(); PlanningStand.Reset(); PlanningQueries = 0; bPlanningExhausted = false; };
  TGuardValue<bool> PlanningScope(bPlanning, true);
  const TArray<FS47Rect> Obstacles = Blocks(RoofLayer(At));
  const auto Planted = [this, &At, &Extra](const FVector& P) -> TOptional<FVector>
@@ -895,6 +896,7 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
      *From.ToCompactString(), *To.ToCompactString(), RoofLayer(From) ? 1 : 0, Method, Outcome,
      ReturnedPoints, bCounted ? PlanningQueries : 0, bCounted && bPlanningExhausted ? 1 : 0);
   }
+  if (bCounted) { PlanningSupport.Reset(); PlanningStand.Reset(); PlanningQueries = 0; bPlanningExhausted = false; }
  };
  if (!M || !M->Web || !Finite(From) || !Finite(To) || RoofLayer(From) != RoofLayer(To) ||
   FVector2D::Distance(Flat(From), Flat(To)) > 35) return {};

@@ -64,6 +64,9 @@ namespace
  {
   struct FRect { double X0, X1, Z0, Z1; const TCHAR* What; };
   constexpr double X0 = -6.0, X1 = -1.0, Z0 = 6.8, Z1 = 10.5, Radius = .27;
+  // PLAY-31-19: threshold plate bridging the 0.19 m physical floor gap between corridor (g344, Z <= 6.60) and records (g345, Z >= 6.80);
+  // top flush at Y = 0.000 (2 mm under both lino floors so no z-fighting, and under Roswell's 0.035 m capsule sole clearance).
+  constexpr double ThresholdX0 = -4.40, ThresholdX1 = -3.40, ThresholdZ0 = 6.55, ThresholdZ1 = 6.83, ThresholdTopY = 0.0, ThresholdH = .03;
   const FRect Zone = { -5.75, -1.25, 7.05, 10.25, TEXT("annex.zone.records") };
   const FRect DoorZone = { -4.38, -3.42, 5.6, 7.7, TEXT("annex.zone.recordsDoor") };
   // The export's boxes in the room (walks.saro 33..40) and the dressing's, as they stand after this file's changes.
@@ -158,7 +161,7 @@ namespace
   int32 Props[PartCount] = {};
   TWeakObjectPtr<UMaterialInterface> Block, Floor;
   TArray<TWeakObjectPtr<UStaticMeshComponent>> Walls;
-  TWeakObjectPtr<UStaticMeshComponent> FloorComp, CeilingComp, LampComp;
+  TWeakObjectPtr<UStaticMeshComponent> FloorComp, CeilingComp, LampComp, ThresholdComp;
   TWeakObjectPtr<URectLightComponent> LampLight;
   TWeakObjectPtr<UMaterialInstanceDynamic> LampGlass, LampInner;
   TWeakObjectPtr<UTexture2D> Labels;
@@ -425,6 +428,51 @@ namespace
  }
 
  // ---------- the parts ----------
+ bool EnsureThreshold(AS47Web* W, FState& S)
+ {
+  if (S.ThresholdComp.IsValid()) return true;
+  const FS47Obj Interior = W->Obj(TEXT("annex.interior"));
+  const FS47WebNode* ParentNode = W->Node(Interior.I);
+  UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+  if (!ParentNode || !ParentNode->Comp.IsValid() || !Cube) return false;
+  UMaterialInterface* Mat = nullptr;
+  if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque")))
+  {
+   UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, W);
+   Mid->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(0x3e4240));
+   Mid->SetScalarParameterValue(TEXT("NativeLighting"), 1.f);
+   Mid->SetScalarParameterValue(TEXT("Roughness"), .48f);
+   Mid->SetScalarParameterValue(TEXT("Metalness"), .65f);
+   Mid->SetScalarParameterValue(TEXT("EmissivePower"), 0.f);
+   Mat = Mid;
+  }
+  auto* Comp = NewObject<UStaticMeshComponent>(W, TEXT("S47Records_doorThreshold"));
+  Comp->SetupAttachment(ParentNode->Comp.Get());
+  Comp->SetMobility(EComponentMobility::Movable);
+  Comp->SetStaticMesh(Cube);
+  if (Mat) Comp->SetMaterial(0, Mat);
+  Comp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+  Comp->SetCollisionObjectType(ECC_WorldStatic);
+  Comp->SetCollisionResponseToAllChannels(ECR_Ignore);
+  Comp->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+  Comp->SetGenerateOverlapEvents(false);
+  Comp->SetCanEverAffectNavigation(false);
+  Comp->SetCastShadow(false);
+  W->AddInstanceComponent(Comp);
+  Comp->RegisterComponent();
+  const FVector Center((Lay::ThresholdX0 + Lay::ThresholdX1) * .5, Lay::ThresholdTopY - Lay::ThresholdH * .5, (Lay::ThresholdZ0 + Lay::ThresholdZ1) * .5);
+  const FVector Size(Lay::ThresholdX1 - Lay::ThresholdX0, Lay::ThresholdH, Lay::ThresholdZ1 - Lay::ThresholdZ0);
+  Comp->SetWorldLocationAndRotation(S47Three::ToUE(Center), FQuat::Identity);
+  Comp->SetWorldScale3D(S47Three::DirToUE(Size));
+  const int32 NodeIdx = W->AdoptNode(Comp, Interior.I, TEXT("records:doorThreshold"));
+  if (NodeIdx >= 0) W->ObjAt(NodeIdx).SetScale(Size);
+  S.ThresholdComp = Comp;
+  S.Made.Add(Comp);
+  UE_LOG(LogS47RecordsRoom, Display, TEXT("S47: records room door threshold placed (X %.2f..%.2f, Z %.2f..%.2f, top Y %.3f)"),
+   Lay::ThresholdX0, Lay::ThresholdX1, Lay::ThresholdZ0, Lay::ThresholdZ1, Lay::ThresholdTopY);
+  return true;
+ }
+
  bool BuildSurfaces(AS47Web* W, FState& S)
  {
   UMaterialInterface* Block = Asset<UMaterialInterface>(TEXT("Materials/M_Rec_Block"));
@@ -730,6 +778,7 @@ void Update(US47Main* M, double Dt)
  FState& S = States.FindOrAdd(TWeakObjectPtr<US47Main>(M));
  if (S.Web.Get() != W) { S = FState(); S.Web = W; }
  const bool bSaro = M->World && M->World->Area == TEXT("saro") && W->Area() == TEXT("saro");
+ if (bSaro && !S.ThresholdComp.IsValid()) EnsureThreshold(W, S);
  S.Retry -= Dt;
  if (bSaro && S.Retry <= 0)
  {
@@ -913,6 +962,9 @@ bool SelfTest(TArray<FString>& Lines)
   if (!bAll) Fallback.Add(PartNames[I]);
  }
  Check(true, FString::Printf(TEXT("%d of %d named assets of /Game/RecordsRoom are here%s%s"), HereN, Total, Fallback.Num() ? TEXT("; as before (fallback): ") : TEXT("; no part falls back"), *FString::Join(Fallback, TEXT(", "))));
+ // 7. Threshold plate across recordsDoor: covers the full doorway width and bridges corridor (Z <= 6.57) to records (Z >= 6.80) flush at Y = 0.000.
+ Check(Lay::ThresholdX0 <= Lay::DoorZone.X0 && Lay::ThresholdX1 >= Lay::DoorZone.X1 && Lay::ThresholdZ0 <= 6.57 && Lay::ThresholdZ1 >= Lay::Z0 && FMath::IsNearlyZero(Lay::ThresholdTopY) && Lay::ThresholdH > 0.,
+  FString::Printf(TEXT("the recordsDoor threshold plate spans X %.2f..%.2f and Z %.2f..%.2f with top at Y %.3f"), Lay::ThresholdX0, Lay::ThresholdX1, Lay::ThresholdZ0, Lay::ThresholdZ1, Lay::ThresholdTopY));
  return bOk;
 }
 }
