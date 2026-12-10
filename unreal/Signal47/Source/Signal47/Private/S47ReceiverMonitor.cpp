@@ -186,9 +186,10 @@ bool US47Audio::ReceiverMonitorSelfTest(TArray<FString>& Lines)
    const S47SignalInstrument::FHeard WideDial=S47SignalInstrument::Dials(Dial,Prof);
    Shape.SignalMul=WideDial.Signal;Shape.NoiseMul=WideDial.Noise;Shape.Bandwidth=WideDial.Bandwidth;
    S47SignalInstrument::SetMonitor(Shape);
+   ExtA->MonitorReceiver(Dial,Prof,Id,1.,2);
    const double WideRms=ExtRender();
    const double WideHz=ExtA->ReceiverTexture.Filter?ExtA->ReceiverTexture.Filter->Frequency.Value():0.;
-   bTuning&=WideHz>NarrowHz+150.&&WideRms>.001;
+   bTuning&=WideHz>NarrowHz+150.&&WideRms>.001&&!S47SignalInstrument::TakeMonitor().bSet;
    ExtA->ReceiverMonitorOff();
    bRelease&=!ExtA->ReceiverMonitorOn()&&ExtRender()<1e-5&&!S47SignalInstrument::TakeMonitor().bSet;
   }
