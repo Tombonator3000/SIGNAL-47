@@ -49,7 +49,6 @@
 #include "S47SubstationDetail.h"
 #include "S47RouteNature.h"
 #include "S47VramProbe.h"
-#include "S47FreeformTerrain.h"
 #include "S47HighwayLandscape.h"
 
 #include "Components/BillboardComponent.h"
@@ -2713,11 +2712,7 @@ void AS47Web::OnSublevelShown()
 {
 	FS47AnchorRegistry::Get().RefreshFromWorld(GetWorld());
 	if (!bTerrainRoadsBaked) bTerrainRoadsBaked = HasBakedSublevel(TEXT("Caliche_TerrainRoads"));
-	if (bTerrainRoadsBaked)
-	{
-		DetachBakedTerrainRoadsDuplicates();
-		S47FreeformTerrain::BindBakedTerrain(this);
-	}
+	if (bTerrainRoadsBaked) DetachBakedTerrainRoadsDuplicates();
 }
 
 void AS47Web::BuildTerrainRoadsSublevels()
@@ -2749,11 +2744,7 @@ void AS47Web::BuildTerrainRoadsSublevels()
 	TerrainRoadsStation01 = LoadInstance(TEXT("Caliche_TerrainRoads_Station01"), S47HighwayLandscape::AreaTransform(TEXT("station01")), false);
 	World->FlushLevelStreaming(EFlushLevelStreamingType::Full);
 	bTerrainRoadsBaked = HasBakedSublevel(TEXT("Caliche_TerrainRoads"));
-	if (bTerrainRoadsBaked)
-	{
-		DetachBakedTerrainRoadsDuplicates();
-		S47FreeformTerrain::BindBakedTerrain(this);
-	}
+	if (bTerrainRoadsBaked) DetachBakedTerrainRoadsDuplicates();
 	UE_LOG(LogS47Web, Display, TEXT("S47: Caliche_TerrainRoads instances ready (baked=%d, road=%d saro=%d station01=%d)"),
 		bTerrainRoadsBaked ? 1 : 0, TerrainRoadsRoad ? 1 : 0, TerrainRoadsSaro ? 1 : 0, TerrainRoadsStation01 ? 1 : 0);
 }
@@ -2789,11 +2780,7 @@ void AS47Web::UpdateTerrainRoadsSublevels(const FString& Area, bool bForceFlush)
 	{
 		World->FlushLevelStreaming(bNeedsFullFlush ? EFlushLevelStreamingType::Full : EFlushLevelStreamingType::Visibility);
 		if (!bTerrainRoadsBaked) bTerrainRoadsBaked = HasBakedSublevel(TEXT("Caliche_TerrainRoads"));
-		if (bTerrainRoadsBaked)
-		{
-			DetachBakedTerrainRoadsDuplicates();
-			S47FreeformTerrain::BindBakedTerrain(this);
-		}
+		if (bTerrainRoadsBaked) DetachBakedTerrainRoadsDuplicates();
 	}
 }
 
@@ -2920,6 +2907,14 @@ void AS47Web::DetachBakedTerrainRoadsDuplicates()
 			}
 		}
 	};
-	for (int32 NodeIdx : HighwaySharedNodes) DetachNode(NodeIdx);
-	for (int32 NodeIdx : { 1242, 7, 1243, 954, 1820, 1821, 953 }) DetachNode(NodeIdx);
+	for (int32 NodeIdx : HighwaySharedNodes)
+	{
+		if (Nodes.IsValidIndex(NodeIdx) && Nodes[NodeIdx].Name.StartsWith(TEXT("highway:ranch:"))) continue;
+		DetachNode(NodeIdx);
+	}
+	for (int32 NodeIdx : { 1242, 1243, 1820, 1821 }) DetachNode(NodeIdx);
+	for (int32 NodeIdx = 0; NodeIdx < Nodes.Num(); ++NodeIdx)
+	{
+		if (Nodes[NodeIdx].Geo == 918) DetachNode(NodeIdx);
+	}
 }

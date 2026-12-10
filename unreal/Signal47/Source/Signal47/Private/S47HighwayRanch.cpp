@@ -360,14 +360,14 @@ bool AS47Web::AuditHighwayRanch(TArray<FString>& Lines) const
   Check(Rest&&R&&(Rest->GetStaticMesh()==R||S47FarmWorld::IsGateRemainder(this,Rest,R))&&Original&&R->GetBodySetup()==Original->GetBodySetup()&&Rest->GetCollisionEnabled()==Part.Collision&&Rest->GetCollisionResponseToChannels()==Part.Responses
    &&Rest->bHiddenInGame==Part.Hidden&&Rest->CastShadow==Part.Shadow&&Rest->bVisibleInRayTracing==Part.RayVisible&&Rest->GetComponentTransform().Equals(Part.OriginalTransform,.03),Label+TEXT(" original remainder component transform/collision/render flags retained"));
   Check(Source&&Source->Parent==1289&&Source->Geo==Part.Source.Geo&&Source->Mats==TArray<int32>{Part.Source.Material}&&Source->bVis==Part.AuthoredVisible,Label+TEXT(" source metadata/visibility producer retained"));
-  Check(Farm&&F&&(Farm->GetStaticMesh()==F||(S47FarmWorld::Enabled(US47Main::Get(this))&&Part.GroundedFarm.Get()&&Farm->GetStaticMesh()==Part.GroundedFarm.Get()&&MeshHash(Part.GroundedFarm.Get())==Part.GroundedHash&&ExactIndices(Part.GroundedFarm.Get(),Part.FarmSelection)))&&Farm->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&(IsDetachedBakedTerrainNode(Part.FarmNode)||!Farm->bHiddenInGame)&&Farm->IsRegistered()
+  Check(Farm&&F&&(Farm->GetStaticMesh()==F||(S47FarmWorld::Enabled(US47Main::Get(this))&&Part.GroundedFarm.Get()&&Farm->GetStaticMesh()==Part.GroundedFarm.Get()&&MeshHash(Part.GroundedFarm.Get())==Part.GroundedHash&&ExactIndices(Part.GroundedFarm.Get(),Part.FarmSelection)))&&Farm->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&!Farm->bHiddenInGame&&Farm->IsRegistered()
    &&Shared&&Shared->Name==FString::Printf(TEXT("highway:ranch:g%d"),Part.Source.Geo)&&Shared->Parent==1240&&Shared->Mats==TArray<int32>{Part.Source.Material}&&HighwaySharedNodes.Contains(Part.FarmNode),Label+TEXT(" exactly the shared ranch is NoCollision in canonical landscape"));
   bool Materials=Rest&&Farm&&Rest->GetNumMaterials()==Farm->GetNumMaterials();
   if(Materials)for(int32 Slot=0;Slot<Rest->GetNumMaterials();++Slot)Materials&=Rest->GetMaterial(Slot)&&Rest->GetMaterial(Slot)==Farm->GetMaterial(Slot);
   Check(Materials,Label+TEXT(" actual original material producer bindings agree"));
   Check(RenderFlags(Rest)==Part.RenderFlags&&RenderFlags(Farm)==Part.RenderFlags&&Rest&&Farm&&Rest->MinDrawDistance==Farm->MinDrawDistance&&Rest->LDMaxDrawDistance==Farm->LDMaxDrawDistance&&Rest->BoundsScale==Farm->BoundsScale,Label+TEXT(" original occluder/depth/capture/decal/shadow/emissive/stencil and culling flags retained"));
   FTransform Want=Part.OriginalTransform;Want.AddToTranslation(S47Three::ToUE(S47FarmWorld::HouseOffset(US47Main::Get(this))));Want=Want*S47HighwayLandscape::AreaTransform(CurrentArea);
-  const bool Visible=!IsDetachedBakedTerrainNode(Part.FarmNode)&&S47HighwayLandscape::Exterior(CurrentArea);
+  const bool Visible=S47HighwayLandscape::Exterior(CurrentArea);
   Check(Farm&&Farm->GetComponentTransform().Equals(Want,.03)&&Farm->IsVisible()==Visible,Label+TEXT(" canonical offset and active-area visibility retained"));
   Check(F&&F->GetBounds().GetBox().Equals(Part.FarmSelection.Bounds,.03),Label+TEXT(" selected ranch bounds, local coordinates unchanged"));
   if(F&&F->GetRenderData())FarmTriangles+=F->GetRenderData()->LODResources[0].GetNumTriangles();

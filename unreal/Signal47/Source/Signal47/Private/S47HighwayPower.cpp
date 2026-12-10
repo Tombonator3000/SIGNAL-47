@@ -675,12 +675,15 @@ bool S47HighwayPower::AuditLive(AS47Web* W,TArray<FString>& Lines)
   auto IsBakedPower=[&](const UPrimitiveComponent* HitComp)
   {
    if(!HitComp||!W->HasBakedTerrainRoads())return false;
-   if(GetNameSafe(HitComp->GetOwner()).Contains(TEXT("HighwayPower"))||HitComp->GetName().Contains(TEXT("HighwayPower")))return true;
+   const FString OwnerName=GetNameSafe(HitComp->GetOwner());
+   const FString CompName=HitComp->GetName();
+   if(OwnerName.Contains(TEXT("HighwayPower"))||CompName.Contains(TEXT("HighwayPower"))||OwnerName.Contains(TEXT("PowerLines"))||OwnerName.Contains(TEXT("S47PowerPole")))return true;
    const auto* HitStatic=Cast<UStaticMeshComponent>(HitComp);
    const UStaticMesh* HitMesh=HitStatic?HitStatic->GetStaticMesh():nullptr;
    if(!HitMesh)return false;
-   for(const auto& Mine:{B->Poles,B->Branch,B->Wires,B->Glass})if(Mine.IsValid()&&Mine->GetStaticMesh()==HitMesh)return true;
-   return false;
+   const FString MeshPath=HitMesh->GetPathName();
+   return MeshPath.Contains(TEXT("telephone_poles_"))||MeshPath.Contains(TEXT("SM_S47_PowerWireSpan"))||MeshPath.Contains(TEXT("S47PowerPole"))
+    ||MeshPath.Contains(TEXT("PowerLines"))||(MeshPath.Contains(TEXT("/Baked/"))&&MeshPath.Contains(TEXT("Power")));
   };
   FHitResult Hit;bool bHit=false;
   for(int32 Try=0;Try<8&&!bHit;++Try)

@@ -1132,6 +1132,22 @@ namespace
 	{
 		if (!Actor) { OutReason = TEXT("NullActor"); return true; }
 		if (IsArtSublevelActor(Actor, Web)) { OutReason = TEXT("CalicheWorld_Art"); return true; }
+		if (const ULevel* Lvl = Actor->GetLevel())
+		{
+			if (const UPackage* Pkg = Lvl->GetOutermost(); Pkg && Pkg->GetName().Contains(TEXT("Caliche_TerrainRoads")))
+			{
+				OutReason = TEXT("Caliche_TerrainRoads");
+				return true;
+			}
+		}
+		for (const FName& T : Actor->Tags)
+		{
+			if (T.ToString().StartsWith(TEXT("S47Baked.")))
+			{
+				OutReason = TEXT("S47BakedSentinel");
+				return true;
+			}
+		}
 		if (Actor->IsA<AS47Walker>()) { OutReason = TEXT("AS47Walker"); return true; }
 		if (Actor->IsA<ACameraActor>() || Actor->IsA<APlayerController>() || Actor->IsA<AGameModeBase>()) { OutReason = Actor->GetClass()->GetName(); return true; }
 		if (Actor->IsA<AExponentialHeightFog>() || Actor->IsA<APostProcessVolume>()) { OutReason = Actor->GetClass()->GetName(); return true; }

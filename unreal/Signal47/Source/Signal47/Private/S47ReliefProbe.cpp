@@ -301,10 +301,10 @@ namespace
 					}
 				}
 			}
-			return bFound;
 		}
 		for (const int32 Part : { 1242, 7, 953 })
 		{
+			if (W->IsDetachedBakedTerrainNode(Part)) continue;
 			const FS47WebNode* N = W->Node(Part);
 			UPrimitiveComponent* C = N ? Cast<UPrimitiveComponent>(N->Comp.Get()) : nullptr;
 			FHitResult Ray;
@@ -364,11 +364,12 @@ namespace
 	void ProbeMeshes(US47Main* M)
 	{
 		AS47Web* W = M->Web.Get();
-		const bool bBaked = W->HasBakedTerrainRoads();
+		const bool bRoadBaked = W->HasBakedTerrainRoads() && W->IsDetachedBakedTerrainNode(1242);
+		const bool bSaroBaked = W->HasBakedTerrainRoads() && W->IsDetachedBakedTerrainNode(7);
 		const FString SavedArea = W->AreaName();
-		if (bBaked && SavedArea != TEXT("road") && SavedArea != TEXT("diner")) W->Enter(TEXT("road"));
+		if (bRoadBaked && SavedArea != TEXT("road") && SavedArea != TEXT("diner")) W->Enter(TEXT("road"));
 		const FS47WebNode* RoadNode = W->Node(1242);
-		UStaticMeshComponent* RoadComp = bBaked ? Cast<UStaticMeshComponent>(W->BakedTerrainGroundForArea(TEXT("road"))) : (RoadNode ? Cast<UStaticMeshComponent>(RoadNode->Comp.Get()) : nullptr);
+		UStaticMeshComponent* RoadComp = bRoadBaked ? Cast<UStaticMeshComponent>(W->BakedTerrainGroundForArea(TEXT("road"))) : (RoadNode ? Cast<UStaticMeshComponent>(RoadNode->Comp.Get()) : nullptr);
 		ProbeMesh(TEXT("road"), RoadComp, FVector2D(-8000, 0), [](FRandomStream& Random, FVector& At, double& Floor)
 		{
 			const double X = Random.FRandRange(-2900.f, 2200.f), Z = Random.FRandRange(-2600.f, 4300.f);
@@ -376,9 +377,10 @@ namespace
 			At = FVector(X + 8000, 0, Z); Floor = S47RoadTerrain::SurfaceY(X, Z) - S47Relief::HillLift(X, Z);
 			return true;
 		});
-		if (bBaked && W->AreaName() != TEXT("saro")) W->Enter(TEXT("saro"));
+		if (bSaroBaked && W->AreaName() != TEXT("saro")) W->Enter(TEXT("saro"));
+		else if (bRoadBaked && !bSaroBaked && W->AreaName() != SavedArea) W->Enter(SavedArea);
 		const FS47WebNode* SaroNode = W->Node(7);
-		UStaticMeshComponent* SaroComp = bBaked ? Cast<UStaticMeshComponent>(W->BakedTerrainGroundForArea(TEXT("saro"))) : (SaroNode ? Cast<UStaticMeshComponent>(SaroNode->Comp.Get()) : nullptr);
+		UStaticMeshComponent* SaroComp = bSaroBaked ? Cast<UStaticMeshComponent>(W->BakedTerrainGroundForArea(TEXT("saro"))) : (SaroNode ? Cast<UStaticMeshComponent>(SaroNode->Comp.Get()) : nullptr);
 		const FBox Ring = SaroComp ? SaroComp->Bounds.GetBox() : FBox(ForceInit);
 		const double Reach = SaroComp ? FMath::Min(Ring.GetExtent().X, Ring.GetExtent().Y) * .9 / 100 : 0;
 		const FVector Middle = SaroComp ? S47Three::ToThree(Ring.GetCenter()) : FVector::ZeroVector;
@@ -400,7 +402,7 @@ namespace
 			At = FVector(X, 0, Z); Floor = S47GroundCover::SaroLand(X, Z);
 			return true;
 		}, .1);
-		if (bBaked && W->AreaName() != SavedArea) W->Enter(SavedArea);
+		if (W->AreaName() != SavedArea) W->Enter(SavedArea);
 	}
 	int32 ProbeHourCount()
 	{
@@ -967,7 +969,7 @@ namespace S47ReliefProbe
 				// The land itself; the truck's own parts take the Visibility channel like everything of the web's (S47Web BuildNode).
 				// Cab->Pos.Y stays 0 through a drive: the body's height is in the truck's pose.
 				const FS47WebNode* LandNode = W->Node(1242);
-				UPrimitiveComponent* LandComp = W->HasBakedTerrainRoads() ? W->BakedTerrainGroundForArea(W->AreaName()) : (LandNode ? Cast<UPrimitiveComponent>(LandNode->Comp.Get()) : nullptr);
+				UPrimitiveComponent* LandComp = (W->HasBakedTerrainRoads() && W->IsDetachedBakedTerrainNode(1242) && W->AreaName() != TEXT("saro")) ? W->BakedTerrainGroundForArea(W->AreaName()) : (LandNode ? Cast<UPrimitiveComponent>(LandNode->Comp.Get()) : nullptr);
 				ProbeSample(M, Cab->Pos, Floor, LandComp);
 				if (const FS47Truck* Riding = Life->TruckHere()) R.TruckOff = FMath::Max(R.TruckOff, FMath::Abs(Riding->Position.Y - Floor));
 				FHitResult Top;

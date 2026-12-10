@@ -35,10 +35,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47FreeformTerrain, Log, All);
 // Held by the world (AS47Web::FreeformTerrain), so it and the meshes it keeps alive go when the world goes.
 struct FS47FreeformTerrainState
 {
-	struct FGroundSwap { TWeakObjectPtr<UStaticMeshComponent> C; TStrongObjectPtr<UStaticMesh> Flat, Relief; TArray<TStrongObjectPtr<UMaterialInterface>> FlatMaterials; };
+	struct FGroundSwap { int32 Node = -1; TWeakObjectPtr<UStaticMeshComponent> C; TStrongObjectPtr<UStaticMesh> Flat, Relief; TArray<TStrongObjectPtr<UMaterialInterface>> FlatMaterials; };
 	struct FInstanceRow { TWeakObjectPtr<UInstancedStaticMeshComponent> C; TArray<int32> Index; TArray<FTransform> Flat, Lifted; };
 	struct FPropLift { TWeakObjectPtr<UStaticMeshComponent> C; FTransform Flat; double Dy = 0; };
-	struct FWireSwap { TWeakObjectPtr<UStaticMeshComponent> C; TStrongObjectPtr<UStaticMesh> Flat, Lifted; };
+	struct FWireSwap { int32 Node = -1; TWeakObjectPtr<UStaticMeshComponent> C; TStrongObjectPtr<UStaticMesh> Flat, Lifted; };
 	// The mesas' own component takes the range: S47Sky, S47HighwayLandscape and its transform stay as they are. FAB-WORLD-20261119
 	// (Tom 19 Nov: «ikke behold gamle story fjell»): for good; the old mesas never come back on it.
 	struct FRangeSwap { TWeakObjectPtr<UStaticMeshComponent> C; TStrongObjectPtr<UStaticMesh> Range; };
@@ -207,6 +207,7 @@ namespace
 	{
 		for (int32 NodeId : CurvedRoadNodes)
 		{
+			if (W->IsDetachedBakedTerrainNode(NodeId)) continue;
 			const FS47WebNode* N = W->Node(NodeId);
 			UStaticMeshComponent* C = N ? Cast<UStaticMeshComponent>(N->Comp.Get()) : nullptr;
 			UStaticMesh* Source = C ? C->GetStaticMesh() : nullptr;
@@ -214,6 +215,7 @@ namespace
 			if (UStaticMesh* Curved = CurveRoadStripCopy(W, Source, NodeId))
 			{
 				FS47FreeformTerrainState::FWireSwap Entry;
+				Entry.Node = NodeId;
 				Entry.C = C;
 				Entry.Flat = TStrongObjectPtr<UStaticMesh>(Source);
 				Entry.Lifted = TStrongObjectPtr<UStaticMesh>(Curved);
@@ -443,6 +445,7 @@ namespace
 				if (Lifted)
 				{
 					FS47FreeformTerrainState::FWireSwap Entry;
+					Entry.Node = I;
 					Entry.C = C; Entry.Flat.Reset(Source); Entry.Lifted.Reset(Lifted);
 					S.Wires.Add(MoveTemp(Entry));
 					S.Notes.Add(FString::Printf(TEXT("g%d wires follow the table at %d vertices"), N->Geo, Moved));
@@ -531,6 +534,7 @@ namespace
 			if (!Relief) return Fail(FString::Printf(TEXT("%s is not installed"), Want.Path));
 			if (!Relief->GetBodySetup()) UE_LOG(LogS47FreeformTerrain, Warning, TEXT("S47: %s has no collision: the walker's void guard will refuse it"), Want.Path);
 			FS47FreeformTerrainState::FGroundSwap Entry;
+			Entry.Node = Want.Node;
 			Entry.C = C; Entry.Flat.Reset(C->GetStaticMesh()); Entry.Relief.Reset(Relief);
 			Swaps.Add(MoveTemp(Entry));
 		}
@@ -553,28 +557,10 @@ namespace
 					S.Corridor = CorridorComp;
 				}
 		const double Started = FPlatformTime::Seconds();
-		const bool bBaked = W->HasBakedTerrainRoads();
 		ScanInstances(W, S);
 		ScanProps(W, S);
-		if (!bBaked)
-		{
-			ScanWires(W, S);
-			ScanCurvedRoads(W, S);
-		}
-		else
-		{
-			for (int32 I = 0; I < W->PartCount(); ++I)
-			{
-				const FS47WebNode* WireNode = W->Node(I);
-				if (!WireNode || (WireNode->Geo != 684 && WireNode->Geo != 918)) continue;
-				if (UStaticMeshComponent* WireComp = Cast<UStaticMeshComponent>(WireNode->Comp.Get()))
-				{
-					FS47FreeformTerrainState::FWireSwap Entry;
-					Entry.C = WireComp;
-					S.Wires.Add(MoveTemp(Entry));
-				}
-			}
-		}
+		ScanWires(W, S);
+		ScanCurvedRoads(W, S);
 		PrepareRange(W, S);
 		TArray<FString> Zones;
 		if (!S47Relief::CheckZones(Zones)) for (const FString& Line : Zones) if (Line.StartsWith(TEXT("FAIL"))) UE_LOG(LogS47FreeformTerrain, Warning, TEXT("S47: %s"), *Line);
@@ -626,11 +612,11 @@ namespace
 			P->SetHiddenInGame(true);
 			P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		};
-		for (const auto& G : S.Grounds) SuppressComp(G.C.Get());
-		SuppressComp(S.Corridor.Get());
+		for (const auto& G : S.Grounds) if (W->IsDetachedBakedTerrainNode(G.Node)) SuppressComp(G.C.Get());
+		if (W->IsDetachedBakedTerrainNode(ReliefCorridorGroundNode)) SuppressComp(S.Corridor.Get());
 		SuppressComp(S.Range.C.Get());
-		for (const auto& Wire : S.Wires) SuppressComp(Wire.C.Get());
-		for (const auto& Road : S.CurvedRoads) SuppressComp(Road.C.Get());
+		for (const auto& Wire : S.Wires) if (W->IsDetachedBakedTerrainNode(Wire.Node)) SuppressComp(Wire.C.Get());
+		for (const auto& Road : S.CurvedRoads) if (W->IsDetachedBakedTerrainNode(Road.Node)) SuppressComp(Road.C.Get());
 		W->DetachBakedTerrainRoadsDuplicates();
 	}
 	bool MatPathMatches(UMaterialInterface* Mat, TFunctionRef<bool(const FString&)> Pred)
@@ -790,17 +776,18 @@ namespace
 		{
 			UStaticMeshComponent* C = G.C.Get();
 			if (!C) continue;
+			const bool bDetached = W && W->IsDetachedBakedTerrainNode(G.Node);
 			if (bOn)
 			{
 				// What S47MesaRock has given it so far comes back when the land goes flat again. Collision settings stay with the component.
 				G.FlatMaterials.Reset();
 				for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot) G.FlatMaterials.Emplace(C->GetMaterial(Slot));
-				if (!bBaked) C->SetStaticMesh(G.Relief.Get());
+				if (!bDetached) C->SetStaticMesh(G.Relief.Get());
 				for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot) C->SetMaterial(Slot, S.Mid.Get());
 			}
 			else
 			{
-				if (!bBaked) C->SetStaticMesh(G.Flat.Get());
+				if (!bDetached) C->SetStaticMesh(G.Flat.Get());
 				for (int32 Slot = 0; Slot < G.FlatMaterials.Num(); ++Slot) C->SetMaterial(Slot, G.FlatMaterials[Slot].Get());
 			}
 		}
@@ -833,12 +820,17 @@ namespace
 			if (bOn) C->SetWorldLocation(C->GetComponentLocation() + FVector(0, 0, Lift.Dy * 100));
 			else C->SetRelativeTransform(Lift.Flat);
 		}
-		if (!bBaked)
+		for (const auto& Wire : S.Wires)
 		{
-			for (const auto& Wire : S.Wires) if (UStaticMeshComponent* C = Wire.C.Get()) SwapMeshKeepingMaterials(C, bOn ? Wire.Lifted.Get() : Wire.Flat.Get());
-			for (const auto& Road : S.CurvedRoads) if (UStaticMeshComponent* C = Road.C.Get()) SwapMeshKeepingMaterials(C, bOn ? Road.Lifted.Get() : Road.Flat.Get());
-			ApplyRange(S, bOn);
+			if (W && W->IsDetachedBakedTerrainNode(Wire.Node)) continue;
+			if (UStaticMeshComponent* C = Wire.C.Get()) SwapMeshKeepingMaterials(C, bOn ? Wire.Lifted.Get() : Wire.Flat.Get());
 		}
+		for (const auto& Road : S.CurvedRoads)
+		{
+			if (W && W->IsDetachedBakedTerrainNode(Road.Node)) continue;
+			if (UStaticMeshComponent* C = Road.C.Get()) SwapMeshKeepingMaterials(C, bOn ? Road.Lifted.Get() : Road.Flat.Get());
+		}
+		if (!bBaked) ApplyRange(S, bOn);
 		HideReplacedVisuals(W, S);
 		SyncBakedMaterials(W, S);
 		S.bOn = bOn;
@@ -930,14 +922,6 @@ namespace S47FreeformTerrain
 		for (const auto& Weak : S.BakedMesas) if (Weak.Get() == Component) return true;
 		for (const auto& Edge : S.BakedRoadEdges) if (Edge.C.Get() == Component) return true;
 		return S.Range.C.Get() == Component || S.Corridor.Get() == Component;
-	}
-	void BindBakedTerrain(AS47Web* Web)
-	{
-		if (!Web || !Web->HasBakedTerrainRoads()) return;
-		if (!Web->FreeformTerrain.IsValid()) Web->FreeformTerrain = MakeShared<FS47FreeformTerrainState>();
-		FS47FreeformTerrainState& S = *Web->FreeformTerrain;
-		if (!S.bPrepared && !S.bFailed && Web->HighwayLandscapeReady()) PrepareRelief(Web, S);
-		SyncBakedMaterials(Web, S);
 	}
 	UMaterialInstanceDynamic* GroundMid(const AS47Web* Web) { return IsOn(Web) ? Web->FreeformTerrain->Mid.Get() : nullptr; }
 	UMaterialInstanceDynamic* RangeMid(const AS47Web* Web)
