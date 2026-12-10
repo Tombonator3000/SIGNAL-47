@@ -589,7 +589,7 @@ void FS47AlienDoorTest::Step(double Dt)
   const FS47RoswellGroup::FDoorProbe Pr=G->TestProbe(Id);
   LookAt(Pr.Pos+FVector(0,.6,0));
   if(S47AlienDoorTestLocal::DoorFlat(Pr.Pos,Target)<S47AlienDoorTestLocal::ReachM){BeginCase(SideOf(Pr.Pos,0)>=0?SideA:SideB);Stage=EStage::ShutAhead;return;}
-  if(Clock-At>30){UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the way: %s"),*G->TestWhy(Id,Target));Line(false,TEXT("shut-ahead"),FString::Printf(TEXT("did not reach a few metres off the door in 30 s: at %s"),*Pr.Pos.ToCompactString()));CompleteDoor(TEXT("shut-ahead"));}
+  if(Clock-At>30){UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the way: %s"),*G->TestWhy(Id,Target));Line(false,TEXT("shut-ahead"),FString::Printf(TEXT("did not reach a few metres off the door in 30 s: at %s, %d route points left, %d routes asked, freeing %d, last refused step: %s"),*Pr.Pos.ToCompactString(),Pr.RouteLeft,Pr.ErrandPlans-PlansAt,int32(Pr.bFreeing),Pr.StepWhy.IsEmpty()?TEXT("none"):*Pr.StepWhy));CompleteDoor(TEXT("shut-ahead"));}
   return;
  }
  case EStage::ShutAhead:
