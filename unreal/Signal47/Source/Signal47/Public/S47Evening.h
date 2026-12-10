@@ -13,8 +13,7 @@ class FS47RecordedDialogue;
 // STORY-OUT-20261123 (slice 5): what is left of this host, and what a Freeform game still touches of it. AS47HUD makes it for every
 // session; US47Flow::StartGame stops it (Stop) before a Freeform game and begins it (Begin) only for a Story game, as do the
 // motel set's -S47MotelTv=programme-opening sample. So in Freeform Enabled(), Opening(), Commute() and
-// MealBusy() are false, Use() and
-// PhysicalSpeech() return false at once, Parked() returns, and US47Flow::GameState writes no "evening".
+// MealBusy() are false, Use() returns false at once, Parked() returns, and US47Flow::GameState writes no "evening".
 // Freeform's own owners now: Dale's eleven office papers (FS47FreeformSession::OfficePapers, S47OfficePapers.h; FS47Office read
 // Pack.FindDocument), the SARO room's things (FS47FreeformSession::SaroRoom, slice 4). FS47Fatigue::AtDiner and FS47Townsfolk::Use,
 // Freeform's own, no longer ask Commute() (always false there). StartGame's ValidateServiceRestore and ValidateInvestigationRestore
@@ -28,7 +27,7 @@ class FS47RecordedDialogue;
 //    night steps; Commute: the cab radio, TurnRadio, RadioPower and CabRadioOn; MealBusy in the Story branch of OneAtATime), AS47HUD
 //    (the watch, the use fallback after Freeform's own, MealBusy for the walker, the self check's session line), US47Night::OneAtATime,
 //    US47Flow (PauseStatus' clock, WriteSave's card clock, the "evening" checkpoint, GameSaveBlock), US47TownLayer (the motel broadcast
-//    held through the opening), SS47Widgets (the card's LATE AFTERNOON), (the waitress's speech and her place in the supper scene: S47Waitress, gone with the MetaHuman, METAHUMAN-OUT-20261124);
+//    held through the opening), SS47Widgets (the card's LATE AFTERNOON);
 //  - callers that only a Story game reaches (by the session, the evening timeline or Enabled()): AS47Story (title, tasks, objective
 //    toast, logbook), FS47Takeaway (held here), US47World (the Story truck
 //    choice, RestoreTransport's wagon pose), FS47SkyVisitors (the Story stage, the early pass), FS47Office (SyncFacts, the Story
@@ -66,8 +65,6 @@ public:
  void ShowDialogue();
  S47J::FObj Save() const;
  FS47EveningPack Pack;
- // The diner waitress speaking now: take id and seconds into it on the audio clock.
- bool PhysicalSpeech(FString& Clip, double& Seconds) const;
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M = nullptr;

@@ -5,9 +5,14 @@
 #include "S47Main.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
+#include "S47SaroLight.h"
 #include "S47SaroYardReadable.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/MaterialBillboardComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "StaticMeshResources.h"
 #include "RenderUtils.h"
@@ -118,6 +123,88 @@ namespace
   Cut->SetRenderData(MoveTemp(Data));Cut->SetExtendedBounds(Original->GetBounds());
   Out={C,Cut,Boxes.Num()*12+Extra.Num()*ExtraTris};return true;
  }
+ // M_ExteriorFixtures_Lens multiplies EmissiveFactor by T_M_ExteriorFixtures_Lens_base_color (~0.51 linear);
+ // 8.0 pushes HDR emissive (~4.0) cleanly above the night BloomThreshold (1.14) while remaining 0 when unpowered.
+ constexpr float LensHdrGain = 8.0f;
+ struct FLegacyEntry
+ {
+  int32 Slot = -1;
+  bool bCanopy = false;
+  FFixture Fixture;
+ };
+ TMap<TWeakObjectPtr<AS47Web>, TArray<FLegacyEntry>>& LegacyMap()
+ {
+  static TMap<TWeakObjectPtr<AS47Web>, TArray<FLegacyEntry>> Map;
+  return Map;
+ }
+ void AttachLensHalo(AS47Web* W, FFixture& F, const TCHAR* Name, bool bCanopy)
+ {
+  UStaticMeshComponent* M = F.Mesh.Get();
+  if (!W || !M) return;
+  UMaterialInterface* Glow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_WebGlow.M_WebGlow"));
+  if (!Glow) return;
+  UMaterialBillboardComponent* B = NewObject<UMaterialBillboardComponent>(W, *FString::Printf(TEXT("S47FixtureHalo_%s"), Name));
+  B->SetupAttachment(M);
+  B->SetMobility(EComponentMobility::Movable);
+  UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Glow, W);
+  D->SetVectorParameterValue(TEXT("Color"), FLinearColor::Black);
+  D->SetScalarParameterValue(TEXT("Brightness"), 1.f);
+  const float SizeM = bCanopy ? 0.24f : 0.26f;
+  F.HaloAcross = SizeM * (bCanopy ? 2.0f : 1.35f);
+  F.HaloUp = SizeM;
+  B->AddElement(D, nullptr, false, F.HaloUp * 50.f, F.HaloAcross * 50.f, nullptr);
+  B->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  B->SetCastShadow(false);
+  B->bVisibleInRayTracing = false;
+  B->bVisibleInReflectionCaptures = false;
+  B->bVisibleInRealTimeSkyCaptures = false;
+  B->SetVisibility(false);
+  B->RegisterComponent();
+  const FVector NormalUE = S47Three::DirToUE(F.Normal).GetSafeNormal();
+  B->SetWorldLocation(S47Three::ToUE(F.Aperture) + NormalUE * 1.2f);
+  F.Halo = B;
+  F.HaloMid = D;
+ }
+ void UpdateLensHalo(FFixture& F, bool bShown, float Power, const FLinearColor& Hue, const FVector& EyeUE, bool bHasEye, bool bCanopy)
+ {
+  UMaterialBillboardComponent* B = F.Halo.Get();
+  if (!B) return;
+  const float SizeM = bCanopy ? 0.24f : 0.26f;
+  const float Wide = bCanopy ? 2.0f : 1.35f;
+  float Across = SizeM * Wide, Up = SizeM, Bright = 1.f;
+  if (bHasEye)
+  {
+   const FVector LensUE = S47Three::ToUE(F.Aperture);
+   const FVector NormalUE = S47Three::DirToUE(F.Normal).GetSafeNormal();
+   if (!FS47SaroLight::HaloFaceAt(LensUE, NormalUE, EyeUE, SizeM, Wide, Across, Up, Bright))
+   {
+    const float Facing = float(FVector::DotProduct(NormalUE, (EyeUE - LensUE).GetSafeNormal()));
+    Bright = FMath::SmoothStep(.2f, .6f, Facing);
+    Across = SizeM * Wide;
+    Up = FMath::Max(SizeM * FMath::Clamp(Facing, 0.f, 1.f), Across * .25f);
+   }
+  }
+  const float GlowK = 0.22f * Power * Bright;
+  const bool bWant = bShown && GlowK > 0.002f;
+  if (bWant)
+  {
+   if (UMaterialInstanceDynamic* D = F.HaloMid.Get())
+   {
+    const FLinearColor Want(Hue.R * GlowK, Hue.G * GlowK, Hue.B * GlowK, 1.f);
+    if (!D->K2_GetVectorParameterValue(TEXT("Color")).Equals(Want, 0.0005f)) D->SetVectorParameterValue(TEXT("Color"), Want);
+   }
+   if (B->Elements.Num() && (!FMath::IsNearlyEqual(Across, F.HaloAcross, 0.01f) || !FMath::IsNearlyEqual(Up, F.HaloUp, 0.015f)))
+   {
+    B->Elements[0].BaseSizeX = Up * 50.f;
+    B->Elements[0].BaseSizeY = Across * 50.f;
+    F.HaloAcross = Across;
+    F.HaloUp = Up;
+    B->UpdateBounds();
+    B->MarkRenderStateDirty();
+   }
+  }
+  if (B->GetVisibleFlag() != bWant) B->SetVisibility(bWant);
+ }
 }
 
 FFixture Make(AS47Web* W,const TCHAR* Name,EKind Kind,const FVector& Mount,const FQuat& Rotation,int32 Parent)
@@ -141,7 +228,13 @@ FFixture Make(AS47Web* W,const TCHAR* Name,EKind Kind,const FVector& Mount,const
 void FFixture::Update(bool Shown,float Power,const FLinearColor& Color) const
 {
  if(auto* C=Mesh.Get())C->SetVisibility(Shown,false);
- if(auto* D=Lens.Get())D->SetVectorParameterValue(TEXT("EmissiveFactor"),Color*(Shown?1.5f*FMath::Max(0.f,Power):0.f));
+ if(auto* D=Lens.Get())
+ {
+  const float P=Shown?FMath::Clamp(Power,0.f,1.5f):0.f;
+  const float Peak=FMath::Max3(Color.R,Color.G,Color.B);
+  const FLinearColor Hue=Peak>1e-4f?Color/Peak:Color;
+  D->SetVectorParameterValue(TEXT("EmissiveFactor"),Hue*(LensHdrGain*P));
+ }
 }
 float SaroPower(AS47Web* W)
 {
@@ -151,6 +244,7 @@ float SaroPower(AS47Web* W)
 TMap<FName,FFixture> ReplaceLegacy(AS47Web* W)
 {
  TMap<FName,FFixture> Result;if(!W||Disabled()||!Asset(EKind::WallPack)||!Asset(EKind::Canopy))return Result;
+ LegacyMap().Remove(W);
  const int32 Ext=W->Handle(TEXT("ext.group")),Annex=W->Handle(TEXT("annex.group")),Yard=W->Handle(TEXT("yard.group"));
  if(Ext<0||Annex<0||Yard<0)return Result;
  FPatch ExtPatch,AnnexPatch,YardPatch;
@@ -183,7 +277,58 @@ TMap<FName,FFixture> ReplaceLegacy(AS47Web* W)
  }
  for(const FPatch& P:{ExtPatch,YardPatch,AnnexPatch}){P.Cut->InitResources();P.Component->SetStaticMesh(P.Cut);}
  if(bRails)S47SaroYard::RailsCut(W);
+ TArray<FLegacyEntry>& Track=LegacyMap().FindOrAdd(W);
+ Track.Reset();
+ const auto SlotOf=[](const FName& K)->int32
+ {
+  if(K==TEXT("WestSouth")||K==TEXT("WestNorth"))return 8;
+  if(K==TEXT("WingWest")||K==TEXT("WingEast"))return 9;
+  if(K==TEXT("LabDoor"))return 17;
+  if(K==TEXT("AnnexSouth"))return 18;
+  return 19;
+ };
+ for(auto& Pair:Result)
+ {
+  const bool bCanopy=Pair.Key==TEXT("FireExit");
+  AttachLensHalo(W,Pair.Value,*Pair.Key.ToString(),bCanopy);
+  Track.Add({SlotOf(Pair.Key),bCanopy,Pair.Value});
+ }
  UE_LOG(LogTemp,Display,TEXT("S47: detailed exterior fixtures ready=7; exact old housings removed=84tri; retained triangles, collision, materials and RT preserved"));
  return Result;
+}
+void UpdateLegacyLenses(AS47Web* W)
+{
+ if(!W)return;
+ for(auto It=LegacyMap().CreateIterator();It;++It)if(!It.Key().IsValid())It.RemoveCurrent();
+ TArray<FLegacyEntry>* List=LegacyMap().Find(W);
+ if(!List||List->IsEmpty())return;
+ const int32 Site=W->FloodSet(TEXT("site"));
+ FVector EyeUE=FVector::ZeroVector;
+ bool bHasEye=false;
+ if(const UWorld* World=W->GetWorld())
+  if(const APlayerController* PC=World->GetFirstPlayerController();PC&&PC->PlayerCameraManager)
+   {EyeUE=PC->PlayerCameraManager->GetCameraLocation();bHasEye=true;}
+ for(FLegacyEntry& E:*List)
+ {
+  UStaticMeshComponent* M=E.Fixture.Mesh.Get();
+  UMaterialInstanceDynamic* D=E.Fixture.Lens.Get();
+  if(!M||!D)continue;
+  FLinearColor Cur=FLinearColor::Black;
+  D->GetVectorParameterValue(FMaterialParameterInfo(TEXT("EmissiveFactor")),Cur);
+  const float CurPeak=FMath::Max3(Cur.R,Cur.G,Cur.B);
+  const bool bShown=M->IsVisible()&&CurPeak>1e-4f;
+  if(!bShown)
+  {
+   if(CurPeak>0.f)D->SetVectorParameterValue(TEXT("EmissiveFactor"),FLinearColor::Black);
+   UpdateLensHalo(E.Fixture,false,0.f,FLinearColor::Black,EyeUE,bHasEye,E.bCanopy);
+   continue;
+  }
+  const FLinearColor FloodC=Site>=0?W->FloodCol(Site,E.Slot):FLinearColor::White;
+  const float RefPeak=FMath::Max(0.05f,FMath::Max3(FloodC.R,FloodC.G,FloodC.B));
+  const float Power=FMath::Clamp(CurPeak/(1.5f*RefPeak),0.f,1.5f);
+  const FLinearColor Hue=Cur/CurPeak;
+  D->SetVectorParameterValue(TEXT("EmissiveFactor"),Hue*(LensHdrGain*Power));
+  UpdateLensHalo(E.Fixture,true,Power,Hue,EyeUE,bHasEye,E.bCanopy);
+ }
 }
 }

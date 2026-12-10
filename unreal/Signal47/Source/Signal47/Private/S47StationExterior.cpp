@@ -259,8 +259,11 @@ namespace S47StationExteriorLocal
 	{
 		const S47StationExterior::FCanopy& Cn = S.Cfg.Canopy;
 		const FLinearColor Tint = LerpColour(FLinearColor::White, Lin(Cn.GlowTint), K);
+		// LAMP-HEADS-20261126: M_TubeLens + emissive_tint + GlowTint settles near 0.80 linear at GlowGain 1 (below night BloomThreshold 1.14);
+		// 3.6 brings lit canopy tubes (~2.88 HDR, matching M_CalicheLift_CanopySignLit) above threshold while dead tubes stay below it and outages/daytime remain 0.
+		const float GlowGain = float(FMath::Lerp(1.0, 3.6, K));
 		int32 Index = 0;
-		AS47Props::SetLitLook(CanopyId, 1.f, Tint, [&Cn, &Index, K](const FVector&, const FVector&, const FLinearColor& FileColour, float& Gain, FLinearColor& Colour)
+		AS47Props::SetLitLook(CanopyId, GlowGain, Tint, [&Cn, &Index, K](const FVector&, const FVector&, const FLinearColor& FileColour, float& Gain, FLinearColor& Colour)
 		{
 			S47StationExterior::CanopyLamp(Cn, Index++, K, FileColour, Gain, Colour);
 		});

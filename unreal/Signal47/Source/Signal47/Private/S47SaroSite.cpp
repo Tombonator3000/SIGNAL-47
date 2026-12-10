@@ -214,7 +214,12 @@ TSharedPtr<FS47SaroSite> FS47SaroSite::Build(AS47Web* W)
 void FS47SaroSite::Update()
 {
  auto* W=Web.Get();if(!W)return;const bool Shown=W->Area()==TEXT("saro");
- for(int32 K=0;K<PartNodes.Num();++K)W->SetVisible(PartNodes[K],Shown&&!(bWingReplaced&&K<2)); // facade and glass yield to the native east wing
+ for(int32 K=0;K<PartNodes.Num();++K)
+ {
+  const bool bShowPart=Shown&&!(bWingReplaced&&K<2);
+  W->SetVisible(PartNodes[K],bShowPart); // facade and glass yield to the native east wing
+  if(K<Parts.Num()&&K!=1)if(UStaticMeshComponent* C=Parts[K].Get())C->SetCollisionEnabled(bShowPart?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
+ }
  // Area changes can reapply the original hierarchy visibility; suppress only retired draws.
  for(int32 I:RetiredNodes)if(const auto* N=W->Node(I))if(auto* C=Cast<UStaticMeshComponent>(N->Comp.Get())){C->SetVisibility(false,false);C->SetHiddenInGame(true,false);}
  const float Power=Shown?SignPower(W):0.f;

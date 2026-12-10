@@ -2,7 +2,7 @@
  "export_dir": "saro/Export",
  "meshes": {
   "SM_Lived_SaroExterior": {
-   "triangles": 7142,
+   "triangles": 7148,
    "materials": [
     "M_Lived_BlackPlastic",
     "M_Lived_BlockSaro",

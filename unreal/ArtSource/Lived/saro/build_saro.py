@@ -100,7 +100,7 @@ wall('z',1.0,1,12.6,19.2,-.6,3.0);wall('x',19.2,1,-6.,1.,-.6,3.0);wall('z',-6.,-
 # ---- the east wing, by its own gaps (S47EastWing.cpp SouthGaps, NorthGaps): door, roll-up, windows
 wall('z',5.5,1,20.6,38.6,-.6,3.6,[(21.3,22.4,-.6,2.15),(33.2,37.6,-.6,3.0)],WING)
 wall('z',-5.5,-1,20.6,38.6,-.6,3.6,[(21.4,23.0,1.0,2.25),(23.6,25.2,1.0,2.25),(27.0,28.6,1.0,2.25),(29.2,30.8,1.0,2.25),(33.0,34.6,1.6,2.4),(35.6,37.2,1.6,2.4)],WING)
-wall('x',20.6,-1,-5.5,5.5,-.6,3.6,(),WING);wall('x',38.6,1,-5.5,5.5,-.6,3.6,(),WING)
+wall('x',20.6,-1,-5.5,5.5,-.6,3.6,(),WING);wall('x',38.6,1,-5.5,5.5,-.6,3.6,[(1.2,2.3,-.6,2.15)],WING)
 # ---- dust up the foot of everything
 # Dale's window: the dust stops under its sill, the rain streaks start over its head.
 band('z',10.8,1,DALE_WIN[0],DALE_WIN[1],-.5,DALE_WIN[2]-.04,0,.014)

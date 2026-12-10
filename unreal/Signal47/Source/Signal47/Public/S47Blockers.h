@@ -21,4 +21,5 @@ namespace S47Blockers
  // The invisible ones, worst (largest) first. Lines: a summary and a line each. Skipped: blockers with no visible ground under them
  // (another area's, out of sight now).
  SIGNAL47_API TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines);
+ SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
