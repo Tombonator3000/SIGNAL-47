@@ -80,6 +80,10 @@ public:
  static constexpr double BackApartM=6;
  static double LifePace(bool bLowDark){return bLowDark?.5:1.;}
  static bool BackTooNear(const FVector& Place,const FVector& Was){return FVector2D::Distance(FVector2D(Place.X,Place.Z),FVector2D(Was.X,Was.Z))<BackApartM;}
+ // PLAY-31-19 / ALIEN-AI-20261120: pure door-box cache refresh predicate and door-state diffing (including East Wing lock colliders in saro).
+ static bool ShouldRefreshDoorBoxes(bool bPass3On,bool bWebLoaded,bool bSameWeb,const FString& CachedArea,const FString& CurrentArea,bool bAnyStaleBox);
+ static void DiffDoorStates(const TMap<FString,bool>& DoorsNow,const TMap<FString,FBox2D>& BoxesNow,const TMap<FString,bool>& LastDoors,bool bSameScene,TArray<TPair<FBox2D,bool>>& OutChanges);
+ static bool SelfTest(TArray<FString>& Lines);
 private:
  struct FImpl;
  TUniquePtr<FImpl> P;

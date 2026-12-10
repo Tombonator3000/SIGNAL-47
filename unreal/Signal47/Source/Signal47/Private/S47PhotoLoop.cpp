@@ -15,6 +15,7 @@
 #include "S47OrbPhoto.h"
 #include "S47PhotoOwn.h"
 #include "S47CameraKit.h"
+#include "S47Three.h"
 #include "HAL/IConsoleManager.h"
 #include <limits>
 
@@ -575,6 +576,43 @@ bool SelfTest(TArray<FString>& Lines)
    int32 Jolts=0;double WasJ=-1;for(double A=0;A<=Rig2BackS+5;A+=.1){Jolts+=Jolt(WasJ,A,Rig2BackS)?1:0;WasJ=A;}
    Check(Jolts==4&&!Jolt(5,5,Rig2BackS)&&!Jolt(6,5,Rig2BackS)&&Jolt(-1,0,Rig2BackS)&&ReverseLit(0)&&ReverseLit(Rig2BackS*.5)&&ReverseLit(Rig2BackS+Rig2HoldS-.1)&&!ReverseLit(Rig2BackS+Rig2HoldS)&&!ReverseLit(-1),
     TEXT("(d2) four jolts (each pull starting and stopping), the reverse lamps lit from the first pull through the stop until 20 s after the last"));
+   Check(CattleRig2()&&Rig2StartM==260.&&Rig2CloseM==60.&&Rig2BackS==48.&&Rig2BackM==14.&&Rig2HoldS==20.&&Rig2WaitS==300.,
+    TEXT("(d2) s47.events.CattleRig2 is 1 as shipped with the 260 m / 60 m triggers, 14 m / 48 s backing and 20 s reverse-lamp hold"));
+   // Rig2 geometry and hitch contract (three-space metres: +z forward/nose, +y up, +x left):
+   // 1966 C10 pickup (4.90 m long) at Rig2PickupZ; SM_Yard_StockTrailer (body [-2.48, +2.45], coupler [+2.45, +3.87] along +x)
+   // rotated by -HALF_PI at z = -4.85 so tongue +x aims +z toward the pickup ball without overlapping the pickup body or the gate.
+   constexpr double C10HalfLen=2.45,TrailerZ=-4.85,TrailerBodyMinX=-2.48,TrailerBodyMaxX=2.45,TrailerCouplerMaxX=3.87,PatronSeatHipsM=.5928;
+   const double PickupRearZ=Rig2PickupZ-C10HalfLen,TrailerFrontZ=TrailerZ+TrailerBodyMaxX,TrailerTailZ=TrailerZ+TrailerBodyMinX,CouplerTipZ=TrailerZ+TrailerCouplerMaxX;
+   const bool bNoOverlap=PickupRearZ>TrailerFrontZ+1.0&&CouplerTipZ<=PickupRearZ+0.05&&CouplerTipZ>=PickupRearZ-0.25&&RestM+TrailerTailZ>0.5;
+   const FVector DriverLook=S47Three::Euler(0,Rig2DriverTurn,0).RotateVector(FVector(0,0,1));
+   const bool bDriverSeated=Rig2SeatX>.2&&Rig2SeatX<.7&&Rig2SeatZ>=Rig2PickupZ-.5&&Rig2SeatZ<=Rig2PickupZ+.8
+    &&Rig2SeatY>.05&&Rig2SeatY<.35&&(Rig2SeatY+PatronSeatHipsM)<1.&&Rig2DriverTurn<0.&&Rig2DriverTurn>-HALF_PI
+    &&DriverLook.Z>.5&&DriverLook.X<-.2;
+   bool bRigidYaw=true;
+   for(const double RigYaw:{0.,1.2,UE_DOUBLE_PI,4.7})
+   {
+    const FQuat RigTurn=S47Three::Euler(0,RigYaw,0);
+    const FVector PickupPos=RigTurn.RotateVector(FVector(0,0,Rig2PickupZ));
+    const FVector TrailerPos=RigTurn.RotateVector(FVector(0,0,TrailerZ));
+    const FVector SeatPos=RigTurn.RotateVector(FVector(Rig2SeatX,Rig2SeatY,Rig2SeatZ));
+    bRigidYaw&=FMath::IsNearlyEqual(FVector::Dist(PickupPos,TrailerPos),Rig2PickupZ-TrailerZ,1e-6)
+     &&FMath::IsNearlyEqual(FVector::Dist(SeatPos,PickupPos),FVector(Rig2SeatX,Rig2SeatY,Rig2SeatZ-Rig2PickupZ).Size(),1e-6);
+   }
+   Check(bNoOverlap&&bDriverSeated&&bRigidYaw,
+    TEXT("(d2) pickup, trailer hitch and left-bench driver looking over right shoulder align cleanly with no overlap across gate yaws"));
+   const double Pull1End=Rig2BackS*.45,Pull2Start=Rig2BackS*.6,HoldEnd=Rig2BackS+Rig2HoldS;
+   const double StopOffset=Rig2BackM*.4;
+   const bool bPullCurve=BackingFor(.1,Rig2BackS)&&BackingFor(Pull1End-.1,Rig2BackS)&&!BackingFor(Pull1End,Rig2BackS)&&!BackingFor(Rig2BackS*.5,Rig2BackS)
+    &&!BackingFor(Pull2Start-.1,Rig2BackS)&&BackingFor(Pull2Start,Rig2BackS)&&BackingFor(Rig2BackS-.1,Rig2BackS)&&!BackingFor(Rig2BackS,Rig2BackS)
+    &&FMath::IsNearlyEqual(BackOffsetFor(Pull1End,Rig2BackS,Rig2BackM),StopOffset,1e-9)
+    &&FMath::IsNearlyEqual(BackOffsetFor(Rig2BackS*.5,Rig2BackS,Rig2BackM),StopOffset,1e-9)
+    &&FMath::IsNearlyEqual(BackOffsetFor(Pull2Start,Rig2BackS,Rig2BackM),StopOffset,1e-9)
+    &&BackOffsetFor(Rig2BackS,Rig2BackS,Rig2BackM)==0.;
+   const double InfVal=std::numeric_limits<double>::infinity();
+   const bool bRevWindow=ReverseLit(0.)&&ReverseLit(Pull1End)&&ReverseLit(Rig2BackS*.5)&&ReverseLit(Rig2BackS)&&ReverseLit(HoldEnd-.05)
+    &&!ReverseLit(-.01)&&!ReverseLit(HoldEnd)&&!ReverseLit(NotANumber)&&!ReverseLit(InfVal);
+   Check(bPullCurve&&bRevWindow,
+    TEXT("(d2) two-pull backing curve pauses at 5.6 m between 21.6 s and 28.8 s, finishes at 48 s, and keeps reverse lamps lit until 68 s"));
   }
   const FString All=FString::Join(CbLines(TEXT("the windmill")),TEXT(" "))+DaleLine(TEXT("the windmill"))+CallNote(TEXT("23:10"),TEXT("the windmill"))+Record(TEXT("23:40"),TEXT("the windmill"),true)+NowRow(TEXT("a mile north of SARO"))+MapSaid(TEXT("M"));
   const FString Low=All.ToLower();

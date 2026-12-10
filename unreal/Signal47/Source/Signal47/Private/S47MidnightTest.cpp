@@ -750,7 +750,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		static bool RetryWalkStarted=false;
 		if(OrderCarry && CarryStep==8 && !RetryWalkStarted)
 		{
-			Changed=LastProgress=Now; Nodes.Reset(); Planned={}; RetryWalkStarted=true;
+			Stop=EStockStop::StaffDoor; Changed=LastProgress=Now; Wait=0.; LastHere=Here; Nodes.Reset(); Planned={}; RetryWalkStarted=true;
 		}
 		if (EarnForOrder) { Changed=LastProgress=Now; EarnForOrder=false; LastHere=Here; }
 		if (Now<Wait) return;
@@ -803,6 +803,26 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		};
 		if(OrderCarry && CarryStep==8)
 		{
+			// Night 6 retry starts a fresh shift with backroom doors shut again; open the stockroom and receiving doors as on night 5 before walking out to the apron.
+			if(!(S->Station->WashroomDoors() & (1<<2)))
+			{
+				Stop=EStockStop::StaffDoor;
+				if(At(TEXT("BackStaffDoor")) && Touch(TEXT("Open stockroom door")))
+				{
+					Halt(); Nodes.Reset(); Planned={}; Changed=LastProgress=Now; Wait=Now+.12;
+				}
+				return;
+			}
+			if(!(S->Station->WashroomDoors() & (1<<4)))
+			{
+				Stop=EStockStop::ReceivingDoor;
+				if(At(TEXT("BackGoodsDoor")) && Touch(TEXT("Open receiving door")))
+				{
+					Halt(); Nodes.Reset(); Planned={}; Changed=LastProgress=Now; Wait=Now+.12;
+				}
+				return;
+			}
+			Stop=EStockStop::Gate;
 			// Walk back out from the till using the same walkable route as the original delivery.
 			if(!At(TEXT("OrderCrackers"))) return;
 			FVector Stand,Aim;
