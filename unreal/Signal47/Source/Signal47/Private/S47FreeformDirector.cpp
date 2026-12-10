@@ -20,6 +20,8 @@
 #include "S47DevWaves.h"
 #include <limits>
 #include "S47SmallHints.h"
+#include "S47FieldTicker.h"
+#include "S47HiveFieldManifest.h"
 #include "S47NightTally.h"
 #include "S47Rhythm.h"
 #include "S47Taken.h"
@@ -662,9 +664,20 @@ bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;LightsShownClock=-1;bLight
  if(M&&M->Freeform)ExpireNightChoices(M->Freeform->Day(),Night());
  if(M&&M->SkyVisitors)M->SkyVisitors->BeginFreeform(S47J::Obj(O,TEXT("highSky")));
 }
+void FS47FreeformDirector::TestHush(bool bOn)
+{
+ bTestHush=bOn;
+ if(bOn)
+ {
+  FS47FieldTicker::CancelForTest();
+  FS47HiveFieldManifest::CancelForTest();
+ }
+}
 void FS47FreeformDirector::Stop()
 {
  bEnabled=bApplied=false;GroupRestore.Reset();
+ FS47FieldTicker::CancelForTest();
+ FS47HiveFieldManifest::CancelForTest();
  ResetFelt(); // FELT-EVENTS-20261204 (REVIEW F3)
  if(IsEngineExitRequested()||IsGarbageCollecting()||!IsValid(M)||M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed))return;
  if(IsValid(M)&&M->SkyVisitors)M->SkyVisitors->StopFreeform();
@@ -782,7 +795,7 @@ bool FS47FreeformDirector::EventDistance(double& OutM)const
 }
 bool FS47FreeformDirector::OtherDramaticHere()const
 {
- const bool bHeld=HoldsPlayerElsewhere(),bOwn=!bHeld&&OwnDramatic();
+ const bool bHeld=HoldsPlayerElsewhere()||(S47NightTally::Busy()&&!OwnDramatic()),bOwn=!bHeld&&OwnDramatic();
  double D=0;const bool bKnown=bOwn&&EventDistance(D);
  return S47Mission::EventHoldsScene(bHeld,bOwn,bKnown,D);
 }

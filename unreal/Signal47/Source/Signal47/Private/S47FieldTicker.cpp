@@ -1,0 +1,476 @@
+#include "S47FieldTicker.h"
+
+#include "S47AnchorRegistry.h"
+#include "S47Audio.h"
+#include "S47Cryptid.h"
+#include "S47Freeform.h"
+#include "S47FreeformDirector.h"
+#include "S47Happenings.h"
+#include "S47HiveFieldManifest.h"
+#include "S47LoudSlots.h"
+#include "S47Main.h"
+#include "S47NightShape.h"
+#include "S47NightTally.h"
+#include "S47Omen.h"
+#include "S47Three.h"
+#include "S47UI.h"
+#include "S47Walker.h"
+#include "S47Web.h"
+#include "S47WeekCase.h"
+#include "S47World.h"
+
+namespace S47FieldTickerLocal
+{
+	struct FTickerRun
+	{
+		bool bActive = false;
+		FS47FieldTickerDef Def;
+		FS47AnchorEntry Anchor;
+		int32 Night = 0;
+		double LeadLeftS = 0.0;
+		bool bAudioFired = false;
+	};
+
+	TSet<FName>& DoneOnceSet()
+	{
+		static TSet<FName>* S = new TSet<FName>();
+		return *S;
+	}
+
+	FTickerRun& Run()
+	{
+		static FTickerRun* R = new FTickerRun();
+		return *R;
+	}
+
+	int32 LastRollNight = 0;
+	int32 LastRollBucket = -1;
+
+	FVector AnchorToThree(const FS47AnchorEntry& Anchor, const US47Main* M)
+	{
+		if (Anchor.bHasPosThree) return Anchor.PosThree;
+		if (Anchor.bHasWorldUE) return FS47AnchorRegistry::WorldUEToThree(Anchor.WorldUE);
+		if (M && M->Player) return M->Player->Pos + FVector(45.0, 0.0, -35.0);
+		return FVector(45.0, 0.0, -35.0);
+	}
+
+	void PlayLeadAudio(US47Main* M, const FS47FieldTickerDef& Def, const FVector& AtThree)
+	{
+		if (!M || !M->Audio) return;
+		US47Audio* A = M->Audio.Get();
+		if (Def.Sys == S47LoudSlots::ESys::Dread)
+		{
+			A->Far(TEXT("dog0"), AtThree + FVector(6.0, 1.5, -4.0), 0.24f, 0.96f);
+		}
+		else if (Def.Sys == S47LoudSlots::ESys::Hook)
+		{
+			A->Beep(740.f, 0.09f, 0.08f, 0.0f, TEXT("sine"));
+			A->Far(TEXT("owl"), AtThree + FVector(-8.0, 4.0, 5.0), 0.22f, 1.0f);
+		}
+		else if (Def.bFalseAlarm)
+		{
+			A->Far(TEXT("dog1"), AtThree + FVector(12.0, 1.0, 8.0), 0.18f, 1.04f);
+		}
+		else
+		{
+			A->RelayClack(AtThree, false);
+			A->Far(TEXT("dog1"), AtThree + FVector(10.0, 1.5, 6.0), 0.20f, 0.92f);
+		}
+	}
+
+	void PostComingOmen(US47Main* M, const FS47FieldTickerDef& Def, const FVector& AtThree, double DurationS)
+	{
+		if (!M || !M->Omen) return;
+		FS47OmenSource Src;
+		Src.Id = FString::Printf(TEXT("ticker:%s"), *Def.Id.ToString());
+		Src.At = AtThree;
+		Src.Severity = Def.bFalseAlarm ? 0.22 : (Def.Sys == S47LoudSlots::ESys::Dread ? 0.55 : 0.42);
+		Src.Reach = Def.bFalseAlarm ? 90.0 : 180.0;
+		Src.bComing = true;
+		Src.bResidual = false;
+		M->Omen->Post(Src, FMath::Max(0.0, DurationS));
+	}
+
+	void ClearComingOmen(US47Main* M, const FS47FieldTickerDef& Def)
+	{
+		if (!M || !M->Omen) return;
+		FS47OmenSource Src;
+		Src.Id = FString::Printf(TEXT("ticker:%s"), *Def.Id.ToString());
+		M->Omen->Post(Src, 0.0);
+	}
+
+	const TArray<FS47FieldTickerDef>& BuildCatalog()
+	{
+		static TArray<FS47FieldTickerDef>* List = nullptr;
+		if (List) return *List;
+		List = new TArray<FS47FieldTickerDef>();
+
+		auto Add = [&](const TCHAR* Id, S47LoudSlots::ESys Sys, int32 MinN, int32 MaxN, double MinH, double MaxH,
+			bool bOnce, bool bFalseAlarm, double LeadS, double HoldS,
+			const TCHAR* Area, const TCHAR* Kind, const TCHAR* AnchorId, float Chance, const TCHAR* Notice)
+		{
+			FS47FieldTickerDef D;
+			D.Id = FName(Id);
+			D.Sys = Sys;
+			D.MinNight = MinN;
+			D.MaxNight = MaxN;
+			D.MinHour = MinH;
+			D.MaxHour = MaxH;
+			D.bOnce = bOnce;
+			D.bFalseAlarm = bFalseAlarm;
+			D.AudioLeadS = LeadS;
+			D.HoldS = HoldS;
+			D.Area = FName(Area);
+			D.Kind = FName(Kind);
+			D.AnchorId = FName(AnchorId);
+			D.Chance = Chance;
+			D.NoticeText = Notice;
+			List->Add(MoveTemp(D));
+		};
+
+		// Natt 1-7+: 12 varierte VotV-inspirerte hendelser (3 falske alarmer = 25 %)
+		Add(TEXT("ft_substation_arc"), S47LoudSlots::ESys::Light, 1, 10, 19.5, 28.5, false, true, 3.5, 18.0,
+			TEXT("saro"), TEXT("lure"), TEXT("substation_fence"), 0.28f,
+			TEXT("A dry ceramic crackle snaps from the feeder fence; wind shakes loose tumbleweed off the insulators and nothing else moves."));
+		Add(TEXT("ft_brush_wind"), S47LoudSlots::ESys::Trope, 1, 8, 20.0, 29.0, false, true, 4.0, 18.0,
+			TEXT("saro"), TEXT("stage"), TEXT("saro_north"), 0.25f,
+			TEXT("A hot desert gust rattles the north chain-link fence; after three seconds the crickets start up again."));
+		Add(TEXT("ft_road_coyote"), S47LoudSlots::ESys::Dread, 2, 12, 20.5, 28.5, false, true, 4.5, 18.0,
+			TEXT("road"), TEXT("lure"), TEXT("culvert_east"), 0.22f,
+			TEXT("Gravel shifts down in the county road culvert, then two scrub coyotes bolt across the bar ditch."));
+		Add(TEXT("ft_farm_df_hum"), S47LoudSlots::ESys::Light, 1, 14, 20.0, 28.5, false, false, 5.0, 150.0,
+			TEXT("farm"), TEXT("lure"), TEXT("windmill_pad"), 0.32f,
+			TEXT("Steady sixty-cycle hum on the air and a pale amber glow holding near the Alderete windmill."));
+		Add(TEXT("ft_outpost_horizon_light"), S47LoudSlots::ESys::Light, 1, 12, 19.8, 28.0, false, false, 4.5, 150.0,
+			TEXT("land"), TEXT("stage"), TEXT("east_ridge"), 0.30f,
+			TEXT("Low horizon flare drifting slowly above the east caliche ridge."));
+		Add(TEXT("ft_road_df_bearing"), S47LoudSlots::ESys::Hook, 2, 16, 21.0, 28.5, false, false, 5.5, 160.0,
+			TEXT("road"), TEXT("lure"), TEXT("mile_post_7"), 0.28f,
+			TEXT("Clean bearing pulse along County Road 7 pointing toward a dark wedge above the borrow pit."));
+		Add(TEXT("ft_saro_fence_watcher"), S47LoudSlots::ESys::Dread, 5, 30, 22.0, 29.0, false, false, 5.0, 125.0,
+			TEXT("saro"), TEXT("lure"), TEXT("gate_west"), 0.24f,
+			TEXT("Night noise cuts dead by the west perimeter gate; something upright holds just past the saltbush."));
+		Add(TEXT("ft_farm_crawler"), S47LoudSlots::ESys::Dread, 4, 24, 22.0, 28.5, false, false, 4.5, 120.0,
+			TEXT("farm"), TEXT("stage"), TEXT("barn_yard"), 0.22f,
+			TEXT("Slow dry scraping along the timber side of the Alderete barn."));
+		Add(TEXT("ft_town_beacon"), S47LoudSlots::ESys::Light, 3, 20, 20.5, 28.0, false, false, 5.0, 140.0,
+			TEXT("town"), TEXT("lure"), TEXT("caliche_edge"), 0.26f,
+			TEXT("Cold white light hanging still above the old spur line south of Caliche."));
+		Add(TEXT("ft_deep_arroyo_signal"), S47LoudSlots::ESys::Trope, 6, 30, 23.0, 29.0, true, false, 6.0, 180.0,
+			TEXT("land"), TEXT("lure"), TEXT("arroyo_bend"), 0.25f,
+			TEXT("Every band drops flat for three seconds while an unfamiliar form stands in the arroyo wash."));
+		Add(TEXT("ft_yard_cable_snap"), S47LoudSlots::ESys::Light, 3, 18, 21.0, 28.5, true, false, 4.0, 130.0,
+			TEXT("saro"), TEXT("lure"), TEXT("array_apron"), 0.26f,
+			TEXT("Ozone crackle over the array apron as a low metallic rim clears the eastern pedestals."));
+		Add(TEXT("ft_dusk_relay_light"), S47LoudSlots::ESys::Hook, 2, 15, 19.5, 25.5, false, false, 3.5, 135.0,
+			TEXT("town"), TEXT("stage"), TEXT("caliche_pole"), 0.20f,
+			TEXT("Double squelch burst on the scanner -- a pale point holds steady above the roadside power pole."));
+
+		return *List;
+	}
+}
+
+const TArray<FS47FieldTickerDef>& FS47FieldTicker::Catalog()
+{
+	return S47FieldTickerLocal::BuildCatalog();
+}
+
+const FS47FieldTickerDef* FS47FieldTicker::FindDef(FName Id)
+{
+	for (const FS47FieldTickerDef& D : Catalog())
+	{
+		if (D.Id == Id) return &D;
+	}
+	return nullptr;
+}
+
+bool FS47FieldTicker::PreRollAllows(const US47Main* M, const FS47FreeformSession& S, int32 Night, double NightHour)
+{
+	if (!M || !S.RulesLive() || S.InTutorial() || S.Held()) return false;
+	if (S.Director && S.Director->IsHushed()) return false;
+	if (!M->Web || !M->Web->IsLoaded() || !M->Player || !M->World || M->World->bBusy) return false;
+	if (M->ModalOpen()) return false;
+	if (S.Jobs().ContainsByPredicate([](const FS47FreeformSession::FJob& J)
+		{ return J.Stage == FS47FreeformSession::EJobStage::Integrating; }))
+	{
+		return false;
+	}
+	if (S47NightTally::Busy() || M->OneAtATime()) return false;
+	if (FS47WeekCase::Holds(M) || FS47WeekCase::WeekCaseNightHolds(M) || S47Cryptid::Quiet()) return false;
+	if (S47LoudSlots::StoryNight(Night)) return false;
+	if (S.Happenings && (S.Happenings->BigOwns(Night) || S.Happenings->BigLive())) return false;
+	if (Busy() || FS47HiveFieldManifest::Active()) return false;
+	(void)NightHour;
+	return true;
+}
+
+const FS47FieldTickerDef* FS47FieldTicker::PickForRoll(int32 Seed, int32 Night, double NightHour, const TSet<FName>& DoneOnce, bool bIgnoreLiveGates)
+{
+	if (Night < 1) return nullptr;
+
+	TArray<const FS47FieldTickerDef*> Pool;
+	const S47NightShape::FShape& Shape = S47NightShape::Live();
+	const S47LoudSlots::FNight& Book = S47LoudSlots::Tonight();
+	S47NightShape::FCtx Ctx;
+	Ctx.bChase = Shape.bChase;
+	Ctx.bAfterUsed = Shape.bAfterUsed;
+	Ctx.bAtSaro = Shape.bPeakAtSaro;
+	Ctx.bSingle = S47NightShape::CapOf(Book) <= 1;
+	Ctx.bRoom = S47NightShape::PeakRoom(Book);
+
+	for (const FS47FieldTickerDef& D : Catalog())
+	{
+		if (Night < D.MinNight || Night > D.MaxNight) continue;
+		if (NightHour < D.MinHour || NightHour > D.MaxHour) continue;
+		if (D.bOnce && DoneOnce.Contains(D.Id)) continue;
+		if (!bIgnoreLiveGates)
+		{
+			const FString What = D.Id.ToString();
+			if (!S47LoudSlots::May(D.Sys, Night, NightHour, false, What)) continue;
+			if (!S47NightShape::Permits(S47NightShape::On(), S47NightShape::Now(), D.Sys, What, false, Ctx)) continue;
+		}
+		Pool.Add(&D);
+	}
+	if (Pool.IsEmpty()) return nullptr;
+
+	const int32 SafeSeed = S47NightTally::Seed(Seed);
+	const int32 Bucket = FMath::Clamp(int32(FMath::FloorToDouble(NightHour * 2.0)), 0, 96);
+	const uint32 PickSalt = S47NightTally::SaltOf(0x4654504Bu, Bucket);
+	const float PickR = S47NightTally::DrawWith(SafeSeed, Night, PickSalt);
+	const int32 Idx = FMath::Clamp(int32(FMath::FloorToDouble(double(PickR) * double(Pool.Num()))), 0, Pool.Num() - 1);
+	const FS47FieldTickerDef* Chosen = Pool[Idx];
+
+	const uint32 GateSalt = S47NightTally::SaltOf(0x46544348u, Bucket + int32(Chosen->Sys) * 1009);
+	const float GateR = S47NightTally::DrawWith(SafeSeed, Night, GateSalt);
+	return GateR < Chosen->Chance ? Chosen : nullptr;
+}
+
+void FS47FieldTicker::Step(US47Main* M, FS47FreeformSession& S, double Dt)
+{
+	using namespace S47FieldTickerLocal;
+	FTickerRun& Active = Run();
+
+	if (!M || !S.Active() || !S.RulesLive() || S.InTutorial() || S.Held() || (S.Director && S.Director->IsHushed()))
+	{
+		if (Active.bActive) CancelForTest();
+		return;
+	}
+
+	if (Active.bActive)
+	{
+		const double SafeDt = FMath::Clamp(Dt, 0.0, 0.1);
+		Active.LeadLeftS -= SafeDt;
+		const FVector AnchorThree = AnchorToThree(Active.Anchor, M);
+
+		if (!Active.bAudioFired)
+		{
+			Active.bAudioFired = true;
+			PlayLeadAudio(M, Active.Def, AnchorThree);
+		}
+		PostComingOmen(M, Active.Def, AnchorThree, FMath::Max(1.0, Active.LeadLeftS + 1.0));
+		S47NightTally::Keep(Active.Def.Sys, Active.Night, Active.Def.Id.ToString(), false,
+			FMath::Max(10.0, Active.LeadLeftS + (Active.Def.bFalseAlarm ? 6.0 : Active.Def.HoldS)));
+
+		if (Active.LeadLeftS <= 0.0)
+		{
+			const FS47FieldTickerDef FinishedDef = Active.Def;
+			const FS47AnchorEntry FinishedAnchor = Active.Anchor;
+			const int32 FinishedNight = Active.Night;
+			Active = FTickerRun();
+			ClearComingOmen(M, FinishedDef);
+
+			if (FinishedDef.bOnce) DoneOnceSet().Add(FinishedDef.Id);
+
+			if (FinishedDef.bFalseAlarm)
+			{
+				if (M->UI && !FinishedDef.NoticeText.IsEmpty())
+				{
+					M->UI->Toast(FinishedDef.NoticeText, 5.f);
+				}
+				const FString What = FinishedDef.Id.ToString();
+				S47NightTally::End(FinishedDef.Sys, What, TEXT("false_alarm"));
+				S47LoudSlots::Untake(FinishedDef.Sys, FinishedNight, What);
+				UE_LOG(LogTemp, Display, TEXT("S47: field ticker %s resolved as false_alarm on night %d"),
+					*What, FinishedNight);
+			}
+			else
+			{
+				if (!FS47HiveFieldManifest::TriggerFromTicker(M, S, FinishedDef, &FinishedAnchor))
+				{
+					const FString What = FinishedDef.Id.ToString();
+					S47NightTally::End(FinishedDef.Sys, What, TEXT("manifest_skipped"));
+					S47LoudSlots::Untake(FinishedDef.Sys, FinishedNight, What);
+				}
+			}
+		}
+		return;
+	}
+
+	const double Clock = S.Clock();
+	const int32 Night = FS47FreeformSession::NightOf(Clock);
+	const double NightHour = FS47Happenings::NightHour(Clock);
+	if (!PreRollAllows(M, S, Night, NightHour)) return;
+
+	const int32 Bucket = FMath::Clamp(int32(FMath::FloorToDouble(NightHour * 2.0)), 0, 96);
+	if (LastRollNight == Night && LastRollBucket == Bucket) return;
+	LastRollNight = Night;
+	LastRollBucket = Bucket;
+
+	const FS47FieldTickerDef* Picked = PickForRoll(S.Seed(), Night, NightHour, DoneOnceSet(), false);
+	if (!Picked) return;
+
+	const bool bPreferSaro = FS47HiveFieldManifest::ShouldPrioritizeSaro(Night);
+	FS47AnchorEntry Resolved = FS47HiveFieldManifest::ResolveAnchorFor(M, Picked->Area, Picked->Kind, Picked->AnchorId, bPreferSaro);
+	const FString What = Picked->Id.ToString();
+	S47LoudSlots::Took(Picked->Sys, Night, false, What, false);
+	S47NightTally::Keep(Picked->Sys, Night, What, false, Picked->AudioLeadS + (Picked->bFalseAlarm ? 12.0 : Picked->HoldS));
+
+	Active.bActive = true;
+	Active.Def = *Picked;
+	Active.Anchor = Resolved;
+	Active.Night = Night;
+	Active.LeadLeftS = FMath::Max(1.0, Picked->AudioLeadS);
+	Active.bAudioFired = false;
+
+	const FVector AtThree = AnchorToThree(Resolved, M);
+	PlayLeadAudio(M, *Picked, AtThree);
+	Active.bAudioFired = true;
+	PostComingOmen(M, *Picked, AtThree, Active.LeadLeftS + 1.0);
+
+	UE_LOG(LogTemp, Display, TEXT("S47: field ticker %s triggered on night %d at %.2f h (anchor %s.%s, false=%d)"),
+		*What, Night, NightHour, *Resolved.Area.ToString(), *Resolved.Id.ToString(), Picked->bFalseAlarm ? 1 : 0);
+}
+
+bool FS47FieldTicker::Busy()
+{
+	return S47FieldTickerLocal::Run().bActive;
+}
+
+bool FS47FieldTicker::HasDone(FName Id)
+{
+	return S47FieldTickerLocal::DoneOnceSet().Contains(Id);
+}
+
+S47J::FObj FS47FieldTicker::Save()
+{
+	using namespace S47FieldTickerLocal;
+	TArray<FString> Done;
+	for (const FName& Id : DoneOnceSet())
+	{
+		Done.Add(Id.ToString());
+	}
+	Done.Sort();
+	if (Done.IsEmpty() && LastRollNight <= 0) return S47J::FObj();
+	auto O = S47J::New();
+	if (!Done.IsEmpty()) S47J::Set(O, TEXT("doneOnce"), Done);
+	if (LastRollNight > 0)
+	{
+		S47J::Set(O, TEXT("rollNight"), LastRollNight);
+		S47J::Set(O, TEXT("rollBucket"), LastRollBucket);
+	}
+	return O;
+}
+
+void FS47FieldTicker::Load(const S47J::FObj& Saved)
+{
+	using namespace S47FieldTickerLocal;
+	CancelForTest();
+	DoneOnceSet().Reset();
+	LastRollNight = 0;
+	LastRollBucket = -1;
+	if (!Saved.IsValid()) return;
+	for (const FString& S : S47J::Strs(Saved, TEXT("doneOnce")))
+	{
+		if (!S.IsEmpty()) DoneOnceSet().Add(FName(*S));
+	}
+	LastRollNight = FMath::Clamp(S47J::Int(Saved, TEXT("rollNight")), 0, 1000000);
+	LastRollBucket = FMath::Clamp(S47J::Int(Saved, TEXT("rollBucket"), -1), -1, 128);
+}
+
+void FS47FieldTicker::Reset()
+{
+	using namespace S47FieldTickerLocal;
+	CancelForTest();
+	DoneOnceSet().Reset();
+	LastRollNight = 0;
+	LastRollBucket = -1;
+}
+
+void FS47FieldTicker::CancelForTest()
+{
+	using namespace S47FieldTickerLocal;
+	FTickerRun& Active = Run();
+	if (!Active.bActive) return;
+	const FString What = Active.Def.Id.ToString();
+	const S47LoudSlots::ESys Sys = Active.Def.Sys;
+	Active = FTickerRun();
+	S47NightTally::End(Sys, What, TEXT("cancelled"));
+}
+
+bool FS47FieldTicker::SelfTest(TArray<FString>& Lines)
+{
+	using namespace S47FieldTickerLocal;
+	bool bOk = true;
+	const auto Check = [&](bool bCond, const TCHAR* What)
+	{
+		bOk &= bCond;
+		Lines.Add(FString::Printf(TEXT("%s field ticker: %s"), bCond ? TEXT("ok") : TEXT("FAIL"), What));
+	};
+
+	// Bevar live-tilstand rundt selvtesten.
+	const TSet<FName> SavedDone = DoneOnceSet();
+	const int32 SavedNight = LastRollNight;
+	const int32 SavedBucket = LastRollBucket;
+	Reset();
+
+	const TArray<FS47FieldTickerDef>& Cat = Catalog();
+	int32 FalseCount = 0;
+	for (const FS47FieldTickerDef& D : Cat) if (D.bFalseAlarm) ++FalseCount;
+	const double FalseRatio = Cat.Num() > 0 ? double(FalseCount) / double(Cat.Num()) : 0.0;
+	Check(Cat.Num() >= 10 && FalseRatio >= 0.18 && FalseRatio <= 0.30,
+		TEXT("catalog has 10+ VotV field tickers with ~20-25% false alarms"));
+
+	// Deterministisk trekning med S47NightTally::DrawWith.
+	TSet<FName> EmptyDone;
+	int32 HitNight = -1;
+	double HitHour = 21.0;
+	FName HitId;
+	for (int32 N = 1; N <= 7 && HitNight < 0; ++N)
+	{
+		for (double H = 19.5; H <= 28.5; H += 0.5)
+		{
+			if (const FS47FieldTickerDef* P = PickForRoll(4242, N, H, EmptyDone, true))
+			{
+				HitNight = N;
+				HitHour = H;
+				HitId = P->Id;
+				break;
+			}
+		}
+	}
+	const FS47FieldTickerDef* Repeat = HitNight > 0 ? PickForRoll(4242, HitNight, HitHour, EmptyDone, true) : nullptr;
+	Check(HitNight > 0 && Repeat && Repeat->Id == HitId,
+		TEXT("PickForRoll is deterministic for identical seed, night and hour"));
+
+	// PreRollAllows blokkeres uten gyldig live-verden / eller med Integrering / Hush.
+	FS47FreeformSession Dummy(nullptr);
+	Check(!PreRollAllows(nullptr, Dummy, 1, 21.0),
+		TEXT("PreRollAllows gates out null/inactive world"));
+
+	// Save / Load av DoneOnce.
+	DoneOnceSet().Add(TEXT("ft_deep_arroyo_signal"));
+	LastRollNight = 6;
+	LastRollBucket = 12;
+	const S47J::FObj Saved = Save();
+	Reset();
+	Check(!HasDone(TEXT("ft_deep_arroyo_signal")), TEXT("Reset clears DoneOnce"));
+	Load(Saved);
+	Check(HasDone(TEXT("ft_deep_arroyo_signal")) && LastRollNight == 6 && LastRollBucket == 12,
+		TEXT("Save/Load preserves DoneOnce and roll bucket"));
+
+	Reset();
+	DoneOnceSet() = SavedDone;
+	LastRollNight = SavedNight;
+	LastRollBucket = SavedBucket;
+	return bOk;
+}

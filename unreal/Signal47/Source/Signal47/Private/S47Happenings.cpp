@@ -1,4 +1,6 @@
 #include "S47Happenings.h"
+#include "S47FieldTicker.h"
+#include "S47HiveFieldManifest.h"
 #include "S47NightTally.h"
 #include "S47Ordinary.h"
 #include "S47FieldQuestions.h"
@@ -4078,8 +4080,13 @@ bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bF
  // LOUD-SLOTS-20261203 (s47.hive.LoudSlots, review A): the Hive's hook act only with room in the night's loud budget (counted when shown)
  if(!bForced&&!bSpine&&!S47HiveAuthor::HookMay(Id,Night,NightHour(F->Clock()))){Why=S47NightShape::Holds(S47LoudSlots::ESys::Hook,Night,NightHour(F->Clock()),false,Id)?TEXT("waiting for the night's peak"):TEXT("no loud slot left tonight");return false;} // (NIGHT-SHAPE-20261203)
  const bool bGround=!S47Hap::Background(Id);
+ if(Id==TEXT("big_night")&&!bForced)
+ {
+  FS47FieldTicker::CancelForTest();
+  FS47HiveFieldManifest::CancelForTest();
+ }
  if(bGround&&!Now.Id.IsEmpty()){Why=FString::Printf(TEXT("%s is on"),*Now.Id);return false;}
- if(!bForced&&bGround&&S47NightTally::Busy()){Why=TEXT("another loud act is under way");return false;}
+ if(!bForced&&bGround&&Id!=TEXT("big_night")&&S47NightTally::Busy()){Why=TEXT("another loud act is under way");return false;}
  // CRIT9-20261109: from ten to two the night is the week's case's (FS47WeekCase::HoldsFarm): nothing on the ground but the humor.
  const bool bRoadToCase=bSpine&&Night==7&&F->WeekCase&&!F->WeekCase->HoldsGround();
  // HUMOR-LATE-20261203 (s47.happen.HumorLate): the humour's exception is gone; the week's case holds its night from it too

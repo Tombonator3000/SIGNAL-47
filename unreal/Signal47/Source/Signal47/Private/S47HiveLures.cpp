@@ -9,6 +9,7 @@
 #include "S47Hive.h"
 #include "S47HiveAuthor.h"
 #include "S47HiveCore.h"
+#include "S47HiveFieldManifest.h"
 #include "S47Json.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
@@ -83,6 +84,13 @@ namespace S47HiveLuresLocal
 		UE_LOG(LogTemp, Display, TEXT("S47: lures: night %d the operator took the %s (%s): %s, its hook %s"), Night, S47HiveLures::VariantName(LuVariant), How,
 			bNew ? TEXT("the lure counts as caught") : TEXT("the lure was already settled, nothing changed"), *S47HiveAuthor::HookActName(Night).ToString());
 		LureJournal(Night, TEXT("went"), How);
+		if (US47Main* MainPtr = LuMain.Get())
+		{
+			if (MainPtr->Freeform && !FS47HiveFieldManifest::Active())
+			{
+				FS47HiveFieldManifest::TriggerFromLure(MainPtr, *MainPtr->Freeform, S47HiveLures::VariantName(LuVariant), Night, bNew ? E.Slot : -1);
+			}
+		}
 	}
 	void Stayed(int32 Night, const TCHAR* Cost, bool bIgnored)
 	{
@@ -91,6 +99,10 @@ namespace S47HiveLuresLocal
 		LuS.bDone = true; LuS.Status = FString::Printf(TEXT("stayed (%s)"), Cost);
 		UE_LOG(LogTemp, Display, TEXT("S47: lures: night %d the operator stayed through the %s: %s"), Night, S47HiveLures::VariantName(LuVariant), Cost);
 		LureJournal(Night, TEXT("stayed"), Cost);
+		if (bIgnored && LuMain.IsValid() && LuMain->Freeform)
+		{
+			FS47HiveFieldManifest::NoteLureIgnored(LuMain.Get(), *LuMain->Freeform, Night, S47HiveLures::VariantName(LuVariant));
+		}
 	}
 	void BrokeOff(int32 Night, const TCHAR* Why)
 	{
@@ -280,6 +292,13 @@ bool S47HiveLures::ReportFor(const FS47HiveEmission& E, int32 Night, bool bBeari
 		LuS.bReported = true; LuS.Status = TEXT("logged");
 		UE_LOG(LogTemp, Display, TEXT("S47: lures: night %d the lure logged as a field report: %s"), Night, *OutLine);
 		LureJournal(Night, TEXT("shown"), OutLine);
+		if (US47Main* MainPtr = LuMain.Get())
+		{
+			if (MainPtr->Freeform && !FS47HiveFieldManifest::Active())
+			{
+				FS47HiveFieldManifest::TriggerFromLure(MainPtr, *MainPtr->Freeform, VariantName(EVariant::Report), Night, E.Slot);
+			}
+		}
 	}
 	return true;
 }
@@ -297,6 +316,14 @@ void S47HiveLures::Step(US47Main* M, FS47FreeformSession& S, double Dt)
 	const S47HiveCore::FMind* Mind = S47Hive::LiveMind();
 	if (Mind && Mind->Plan.Night == Night && LuPlanNightN != Night) OnPlan(Night); // (a Continue with no face saved: the same face, from the seed)
 	const EVariant V = Tonight(Night);
+	if (V == EVariant::Carrier && Night >= FirstNight && Night <= LastNight && !LuS.bDone)
+	{
+		FS47HiveEmission CarrierE;
+		if (LureOf(Night, CarrierE) && Clock >= CarrierE.StartClock && !M->ModalOpen() && !Busy(M, S) && !FS47HiveFieldManifest::Active())
+		{
+			FS47HiveFieldManifest::TriggerFromLure(M, S, VariantName(V), Night, CarrierE.Slot);
+		}
+	}
 	if (LuS.bDone || (V != EVariant::TruckWakes && V != EVariant::OpenChannel)) { LampsOff(M); return; }
 	if (Night < FirstNight || Night > LastNight) return;
 	FS47HiveEmission E;
