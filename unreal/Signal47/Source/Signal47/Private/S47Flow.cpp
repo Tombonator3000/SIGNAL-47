@@ -734,6 +734,14 @@ bool US47Flow::SelfCheckOnFreeform(const TCHAR* Cmd)
 
 void US47Flow::Boot()
 {
+	if (FString SnapshotOut; FParse::Value(FCommandLine::Get(), TEXT("S47DumpWorldSnapshot="), SnapshotOut) && !SnapshotOut.IsEmpty())
+	{
+		FStart S;
+		S.bFreeform = true;
+		S.bDev = true;
+		StartGame(S);
+		return;
+	}
 	const bool bTitle = FParse::Param(FCommandLine::Get(), TEXT("S47Title")) || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightTest"));
 	// G2-20261119: -S47SaveCompatTest=<file.json> (a save's file, -UserDir under /tmp): opens that save's state as Continue opens it, in a
 	// developer case that is never saved, and after 8 s (240 frames) of play says PASS (the mode, area and clock it came up in) and quits. A save
