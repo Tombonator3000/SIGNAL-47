@@ -33,7 +33,6 @@ public:
 	/** The door's state step (Tick and SelfTest): FromHinge in metres on the ground, Dt seconds. */
 	void StepPersonalDoor(bool bShown, bool bDriving, bool bCarrier, double FromHinge, double Dt);
 	static constexpr double PersonalDoorOpenAngle = 1.02, PersonalDoorRoom = 2.6;
-	FVector PersonalPosition() const { return PresentedPosition; }
 
 private:
 	US47Main* M = nullptr;
