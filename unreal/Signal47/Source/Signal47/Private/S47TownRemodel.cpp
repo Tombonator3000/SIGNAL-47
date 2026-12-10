@@ -156,6 +156,7 @@ namespace
   TArray<FGlowRt> Glows;
   TArray<FFxRt> Fx;
   TMap<FString, double> LastFactor;  // the light factor last logged per room
+  TMap<FString, bool> LastNight;     // whether the room was in its night state when last logged
   TSharedPtr<FFilm> Film;
   TArray<FFloorRt> Floors;           // highest first
   TArray<FS47Obstacle> Truck;        // what holds the truck: the footprint and the platforms
@@ -1833,10 +1834,13 @@ namespace
     const double Over = bNight && NightLux >= 0 ? Pair.Value : All.FindRef(Pair.Key);
     const double F = Pair.Value > 1 && Over > 1 ? FMath::Clamp(Lux * Area / (.5 * Over), .01, 1.) : 0;
     Factor.Add(Pair.Key, F);
-    // (one line per room when its factor moves, not per game minute)
-    if (double& Was = B.LastFactor.FindOrAdd(Pair.Key, -1); FMath::Abs(Was - F) > .001 + .01 * F)
+    // (one line per room on initial log, zero crossing, night state flip, or meaningful factor step >= 0.05)
+    double& Was = B.LastFactor.FindOrAdd(Pair.Key, -1);
+    bool& WasNight = B.LastNight.FindOrAdd(Pair.Key, bNight);
+    if (Was < 0 || (Was <= 0) != (F <= 0) || WasNight != bNight || FMath::Abs(Was - F) >= 0.05)
     {
      Was = F;
+     WasNight = bNight;
      UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s room %s: %.1f m2, %.0f lm on of %.0f, lux %.2f%s, factor %.3f"), *B.Plan.Id, *Pair.Key, Area, Pair.Value, All.FindRef(Pair.Key), Lux, bNight ? TEXT(" (night)") : TEXT(""), F);
     }
    }
