@@ -1616,6 +1616,25 @@ namespace S47TownSitesLocal
 		// 5 cm inset keeps strip edges inside the drawn mesh while holding Breather gaps (< 0.54 m walker width) closed.
 		return SliceRockFoot(Ground, Foot, 5.0, Out, 60.0);
 	}
+
+	bool PartActiveInCollision(const S47TownSites::FSite& S, const S47TownSites::FPart& P, bool bModel, const TSet<FString>& DressedGroups)
+	{
+		return P.bSolid && (!bModel || P.bKeep) && (P.Group.IsEmpty() || !DressedGroups.Contains(S.Id + TEXT(":") + P.Group));
+	}
+
+	// Bounds of a colliding Cosmos dress piece, 5 cm inset (Unreal x is three x, Unreal y is three z).
+	bool DressBox(UPrimitiveComponent* DC, FBox2D& Out)
+	{
+		if (!DC || !DC->IsRegistered() || DC->bHiddenInGame) return false;
+		if (const UStaticMeshComponent* SMC = Cast<UStaticMeshComponent>(DC); SMC && !SMC->GetStaticMesh()) return false;
+		DC->UpdateBounds();
+		const FBox Bd = DC->Bounds.GetBox();
+		const double MinX = Bd.Min.X / 100.0 + .05, MaxX = Bd.Max.X / 100.0 - .05;
+		const double MinZ = Bd.Min.Y / 100.0 + .05, MaxZ = Bd.Max.Y / 100.0 - .05;
+		if (MaxX <= MinX || MaxZ <= MinZ) return false;
+		Out = FBox2D(FVector2D(MinX, MinZ), FVector2D(MaxX, MaxZ));
+		return true;
+	}
 }
 
 TArray<FBox2D> S47TownSites::DriveFootprints()
@@ -2050,6 +2069,35 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 			Here += FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(D.Asset)) ? 1 : 0;
 		}
 		Check(bGood, FString::Printf(TEXT("%s: %s reads%s: %d pieces with an id, a licensed path and a sane scale, each on the site's own yard, each standing in for a known group of boxes or none; %d of the assets are here"), *S.Id, *S.DressFile, bRead ? TEXT("") : *(TEXT(" NOT (") + Error + TEXT(")")), Dress.Num(), Here));
+	}
+	// BLOCKERS-20261109: DressedGroups (such as school_cosmos.json's seesaw and benches, and missing-model :model groups)
+	// leave both walk (SetColliders) and drive (SetDrive) via PartActiveInCollision; non-replaced parts stay active, and
+	// without DressedGroups the stand-in groups stay active for both walk and drive.
+	if (const FSite* Sch = Find(TEXT("school")))
+	{
+		TArray<FSite::FDress> Dress; FString Error;
+		const bool bRead = ReadDress(Sch->DressFile, Dress, &Error);
+		TSet<FString> Dressed;
+		for (const FSite::FDress& D : Dress) if (!D.Replaces.IsEmpty()) Dressed.Add(Sch->Id + TEXT(":") + D.Replaces);
+		const TSet<FString> Empty;
+		int32 Seesaw = 0, Benches = 0, Swings = 0, ReplacedActive = 0, UnreplacedActive = 0, KeptActive = 0;
+		for (const FPart& P : Sch->Parts)
+		{
+			if (!P.bSolid) continue;
+			const bool bWithDress = PartActiveInCollision(*Sch, P, true, Dressed);
+			const bool bWithoutDress = PartActiveInCollision(*Sch, P, true, Empty);
+			if (P.Group == TEXT("seesaw")) { ++Seesaw; ReplacedActive += bWithDress ? 1 : 0; UnreplacedActive += bWithoutDress ? 1 : 0; }
+			else if (P.Group == TEXT("benches")) { ++Benches; ReplacedActive += bWithDress ? 1 : 0; UnreplacedActive += bWithoutDress ? 1 : 0; }
+			else if (P.Group == TEXT("swings")) { ++Swings; KeptActive += bWithDress ? 1 : 0; }
+		}
+		bool bGrangeModel = false;
+		if (const FSite* Gr = Find(TEXT("grange")))
+		{
+			const TSet<FString> GrDressed = { TEXT("grange:model") };
+			for (const FPart& P : Gr->Parts) if (P.bSolid && P.Group == TEXT("model")) bGrangeModel |= PartActiveInCollision(*Gr, P, false, GrDressed);
+		}
+		Check(bRead && Seesaw > 0 && Benches > 0 && Swings > 0 && ReplacedActive == 0 && UnreplacedActive == Seesaw + Benches && KeptActive == Swings && !bGrangeModel,
+			FString::Printf(TEXT("DressedGroups retire replaced solid parts for both walk and drive (school seesaw=%d, benches=%d, swings=%d kept)"), Seesaw, Benches, Swings));
 	}
 	// CHURCH: the cemetery is not a trap: three ways through its fence a walker fits (0.3 m each side), and whole runs between them.
 	if (const FSite* C = Find(TEXT("cemetery")))
@@ -2632,14 +2680,13 @@ void FS47TownSites::SetColliders(bool bOn)
 				{
 					// a bought piece's walk block from its bounds (Unreal x is the world's x, Unreal y its z), 5 cm in
 					UPrimitiveComponent* DC = B.Site == S.Id && Dress->IsValidIndex(B.Dress) && (*Dress)[B.Dress].bCollide ? Cast<UPrimitiveComponent>(B.Comp.Get()) : nullptr;
-					if (!DC) continue;
-					DC->UpdateBounds();
-					const FBox Bd = DC->Bounds.GetBox();
-					FS47Rect R; R.MinX = Bd.Min.X / 100.0 + .05; R.MaxX = Bd.Max.X / 100.0 - .05; R.MinZ = Bd.Min.Y / 100.0 + .05; R.MaxZ = Bd.Max.Y / 100.0 - .05;
+					FBox2D Box;
+					if (!S47TownSitesLocal::DressBox(DC, Box)) continue;
+					FS47Rect R; R.MinX = Box.Min.X; R.MaxX = Box.Max.X; R.MinZ = Box.Min.Y; R.MaxZ = Box.Max.Y;
 					R.Id = FString::Printf(TEXT("temp:%s:dress:%s"), *S.Id, *(*Dress)[B.Dress].Id); R.bEnabled = true;
-					if (R.MaxX > R.MinX && R.MaxZ > R.MinZ) Walk.Add(R);
+					Walk.Add(R);
 				}
-		if (!S.Parts[I].bSolid || (bModel && !S.Parts[I].bKeep) || (!S.Parts[I].Group.IsEmpty() && DressedGroups.Contains(S.Id + TEXT(":") + S.Parts[I].Group))) continue;
+		if (!S47TownSitesLocal::PartActiveInCollision(S, S.Parts[I], bModel, DressedGroups)) continue;
 		const UStaticMeshComponent* BuiltShell = nullptr;
 		for (const FBuiltPart& BP : Parts)
 			if (BP.Site == S.Id && BP.Part == I && BP.bShell && !BP.bByModel) { BuiltShell = Cast<UStaticMeshComponent>(BP.Comp.Get()); break; }
@@ -2677,10 +2724,18 @@ void FS47TownSites::SetDrive(bool bOn)
 		for (const FSite& S : Sites())
 		{
 			const bool bModel = ModelsUp().Contains(S.Id);
+			if (const TArray<FSite::FDress>* Dress = S47TownSitesLocal::DressOf.Find(S.Id))
+				for (const FBuiltPart& B : Parts)
+				{
+					UPrimitiveComponent* DC = B.Site == S.Id && Dress->IsValidIndex(B.Dress) && (*Dress)[B.Dress].bCollide ? Cast<UPrimitiveComponent>(B.Comp.Get()) : nullptr;
+					FBox2D Box;
+					if (S47TownSitesLocal::DressBox(DC, Box))
+						Obstacles.Add(FS47Obstacle::Box(Box.Min.X, Box.Max.X, Box.Min.Y, Box.Max.Y));
+				}
 			for (int32 I = 0; I < S.Parts.Num(); ++I)
 			{
 				const FPart& P = S.Parts[I];
-				if (!P.bSolid || (bModel && !P.bKeep)) continue;
+				if (!S47TownSitesLocal::PartActiveInCollision(S, P, bModel, DressedGroups)) continue;
 				const UStaticMeshComponent* BuiltShell = nullptr;
 				for (const FBuiltPart& BP : Parts)
 					if (BP.Site == S.Id && BP.Part == I && BP.bShell && !BP.bByModel) { BuiltShell = Cast<UStaticMeshComponent>(BP.Comp.Get()); break; }

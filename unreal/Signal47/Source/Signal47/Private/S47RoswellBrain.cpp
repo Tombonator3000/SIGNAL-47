@@ -500,16 +500,73 @@ void FS47RoswellBrain::Move(double Dt,const FWorld& World)
  const double Speed=FMath::Min(Want*Pulse,OldSpeed+Dt*3.8);
  if (Speed<=1e-5) return; // stands where it is, its way kept
 
- FVector To=Pos+D.GetSafeNormal()*FMath::Min(D.Size(),Speed*Dt);
- bool bGrounded=true;
- if (World.GroundedStep)
+ const double StepLen=FMath::Min(D.Size(),Speed*Dt);
+ const auto TryStep=[&World](const FVector& From,const FVector& Candidate,FVector& OutTo)->bool
  {
-  const auto Grounded=World.GroundedStep(Pos,To);
-  bGrounded=Grounded.IsSet() && Finite(Grounded.GetValue()) && Distance(To,Grounded.GetValue())<.01;
-  if (bGrounded) To=Grounded.GetValue();
+  if (!Finite(Candidate) || !World.CanMove || !World.CanStand) return false;
+  OutTo=Candidate;
+  if (World.GroundedStep)
+  {
+   const auto Grounded=World.GroundedStep(From,OutTo);
+   if (!Grounded.IsSet() || !Finite(Grounded.GetValue()) || Distance(OutTo,Grounded.GetValue())>=.01) return false;
+   OutTo=Grounded.GetValue();
+  }
+  return World.CanStand(OutTo) && World.CanMove(From,OutTo) && (!World.Occupancy || World.Occupancy(OutTo)<1.);
+ };
+
+ FVector To=Pos+D.GetSafeNormal()*StepLen;
+ FVector NextTo=To;
+ bool bStepOk=TryStep(Pos,To,NextTo);
+ bool bBridged=false;
+ if (!bStepOk && World.CanStand && World.CanStand(Pos))
+ {
+  // Plan proves legs in 0.20 m steps, whereas Move advances in tiny Speed*Dt strides (down to ~1.5 mm from rest):
+  // a floor triangle seam or local point refusal between Pos and the next proved point can reject To without invalidating
+  // the route. Bridge across narrow refusals or step slightly aside along proved ground before dropping Path.
+  const FVector FlatD(D.X,0,D.Z);
+  const double FlatLen=FlatD.Size();
+  if (FlatLen>1e-4)
+  {
+   const FVector Dir=FlatD/FlatLen, Perp(-Dir.Z,0,Dir.X);
+   for (const double Ahead:{.030,.055,.085,.110})
+   {
+    const double Hop=FMath::Min(FlatLen,Ahead);
+    if (Hop<=StepLen+.003) continue;
+    const FVector Cand(Pos.X+Dir.X*Hop,Pos.Y+D.Y*(Hop/FlatLen),Pos.Z+Dir.Z*Hop);
+    if (TryStep(Pos,Cand,NextTo)) { bStepOk=true; bBridged=true; break; }
+   }
+   if (!bStepOk)
+   {
+    struct FSidestep { double Fwd, Side; };
+    static constexpr FSidestep Sidesteps[]={
+     {.030,.040},{.030,-.040},{.030,.070},{.030,-.070},
+     {.055,.055},{.055,-.055},{.055,.085},{.055,-.085}
+    };
+    for (const FSidestep& S:Sidesteps)
+    {
+     const double Fwd=FMath::Min(FlatLen,S.Fwd);
+     const FVector Cand(Pos.X+Dir.X*Fwd+Perp.X*S.Side,Pos.Y+D.Y*(Fwd/FlatLen),Pos.Z+Dir.Z*Fwd+Perp.Z*S.Side);
+     if (TryStep(Pos,Cand,NextTo)) { bStepOk=true; bBridged=true; break; }
+    }
+   }
+   if (!bStepOk && Path.Num()<96)
+   {
+    for (const double Side:{.075,-.075,.110,-.110})
+    {
+     FVector SideTo;
+     if (!TryStep(Pos,Pos+Perp*Side,SideTo)) continue;
+     const double Push=FMath::Min(FlatLen,.25);
+     const FVector Way(SideTo.X+Dir.X*Push,SideTo.Y+D.Y*(Push/FlatLen),SideTo.Z+Dir.Z*Push);
+     FVector WayTo;
+     if (!TryStep(SideTo,Way,WayTo)) continue;
+     if (!World.CanMove(WayTo,Path[NextPoint])) continue;
+     Path.Insert(WayTo,NextPoint);
+     NextTo=SideTo; bStepOk=true; bBridged=true; break;
+    }
+   }
+  }
  }
- if (!bGrounded || !World.CanMove || !World.CanStand || !World.CanStand(To) || !World.CanMove(Pos,To) ||
-  (World.Occupancy && World.Occupancy(To)>=1.))
+ if (!bStepOk)
  {
   // A door can close after planning. Stop here; never snap to the route's end
   // or report that a blocked destination was reached.
@@ -525,11 +582,12 @@ void FS47RoswellBrain::Move(double Dt,const FWorld& World)
   else if (State==EState::Stalk) { Enter(EState::Listen); DecisionAt=Age+1.; }
   return;
  }
+ To=NextTo;
  const FVector Before=Pos; Pos=To;
  const double Travel=FVector::Dist(Pos,Before); DistanceTravelled+=Travel;
  if (Distance(Pos,TrailMark)>TrailM) { Trail=TrailMark; TrailMark=Pos; } // PLAY-31-19: where it was a few metres back
  if (Distance(Pos,BlockedAt)>.6) Blocked=0;
- Velocity=(Pos-Before)/FMath::Max(Dt,1e-6);
+ Velocity=Travel>1e-6?(Pos-Before)/Travel*(bBridged?FMath::Min(Speed,Travel/FMath::Max(Dt,1e-6)):Travel/FMath::Max(Dt,1e-6)):FVector::ZeroVector;
  if (Travel>1e-6)
  {
   const double TargetYaw=Facing(Before,Pos);
@@ -1427,6 +1485,45 @@ bool FS47RoswellBrain::SelfTest(TArray<FString>& Lines)
   TArray<FS47Rect> Again=Zones; // (the same ids in new storage: a list built again reads as changed)
   const bool bKey=FS47RoswellWorld::ZoneIdsKey(Zones)==FS47RoswellWorld::ZoneIdsKey(Zones)&&FS47RoswellWorld::ZoneIdsKey(Again)!=FS47RoswellWorld::ZoneIdsKey(Zones);
   Check(bKey&&At==On&&AtX==OnX&&IdxOff.IsEmpty()&&Idx.Num()==2,TEXT("PLAY-1127-D: the thresholds' indices read once and their rects read as they stand give the same doorways as one read"));
+ }
+ {
+  // PLAY-31-19 (south door stall): Plan proves routes in 0.20 m steps, whereas Move advances in tiny Speed*Dt strides.
+  // A narrow transverse seam, longitudinal seam, or local patch between 0.20 m samples must not trap Move in an endless re-plan loop.
+  const auto PointOk=[](const FVector& P)
+  {
+   if (!Finite(P)) return false;
+   if (P.X>.405 && P.X<.430) return false; // narrow transverse floor seam missed by 0.20 m samples (0.40, 0.60)
+   if (P.X>.805 && P.X<.995 && FMath::Abs(P.Z)<.025) return false; // longitudinal seam along the centerline
+   if (P.X>1.405 && P.X<1.55 && FMath::Abs(P.Z)<.06) return false; // local 14.5 cm patch along centerline
+   return true;
+  };
+  FWorld Seam;
+  Seam.CanStand=PointOk;
+  Seam.CanMove=[&PointOk](const FVector& A,const FVector& B)
+  {
+   if (!PointOk(A) || !PointOk(B)) return false;
+   const int32 Steps=FMath::Max(1,FMath::CeilToInt(Distance(A,B)/.20));
+   for (int32 I=1; I<=Steps; ++I) if (!PointOk(FMath::Lerp(A,B,double(I)/Steps))) return false;
+   return true;
+  };
+  Seam.GroundedStep=[&Seam](const FVector& A,const FVector& B)->TOptional<FVector>
+  { return Seam.CanStand(B) && Seam.CanMove(A,B) ? TOptional<FVector>(B) : TOptional<FVector>(); };
+  Seam.FindPath=[&Seam](const FVector& A,const FVector& B)
+  { return Seam.CanMove(A,B) ? TArray<FVector>{B} : TArray<FVector>(); };
+  Seam.Sight=[](const FVector&,const FVector&){ return false; };
+  FS47RoswellBrain Body; Body.Start(EMode::Stand,FVector::ZeroVector,0,79);
+  Body.bFreeDoorways=true; Body.Errand=FVector(2.,0,0); Body.ErrandSpeed=1.2; Body.bAtGoal=false;
+  FInput Nobody; Nobody.bPlayerValid=false;
+  double MaxStepMoved=0.;
+  for (int32 I=0; I<260 && !Body.bAtGoal; ++I)
+  {
+   const FVector Prev=Body.Pos;
+   Body.Tick(.02,Nobody,Seam);
+   MaxStepMoved=FMath::Max(MaxStepMoved,FVector::Dist(Body.Pos,Prev));
+  }
+  Check(Body.bAtGoal && Distance(Body.Pos,*Body.Errand)<.12 && Body.ErrandPlans==1 && Body.TurnBacks==0 && MaxStepMoved<.12,
+   *FString::Printf(TEXT("PLAY-31-19: a body on an errand bridges narrow floor seams and sidesteps local refusals without stalling (at %.2f %.2f, plans %d, turn-backs %d, max step %.3f)"),
+    Body.Pos.X,Body.Pos.Z,Body.ErrandPlans,Body.TurnBacks,MaxStepMoved));
  }
  bOk&=FS47FieldChase::SelfTest(Lines);
  return bOk;

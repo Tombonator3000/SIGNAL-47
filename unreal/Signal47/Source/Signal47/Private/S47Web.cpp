@@ -172,7 +172,18 @@ namespace
 	// retire the old 0.50 x 0.50 m sign pole collider left at x 7984.55..7985.05, z 2041.75..2042.25 (road#walk54 / drive).
 	void RetireMovedGasSignCollider(AS47Web* W)
 	{
-		if (!W || W->Handle(TEXT("prop:gasStation")) < 0) return;
+		bool bGasStation = false;
+		if (W)
+		{
+			for (int32 I = 0; I < W->PartCount(); ++I)
+			{
+				const FS47WebNode* N = W->Node(I);
+				if (!N || N->Name != TEXT("prop:gasStation")) continue;
+				const UStaticMeshComponent* C = Cast<UStaticMeshComponent>(N->Comp.Get());
+				if (N->bVis && C && C->GetStaticMesh() && !C->bHiddenInGame) { bGasStation = true; break; }
+			}
+		}
+		if (!bGasStation) return;
 		const auto Old = [](double X0, double X1, double Z0, double Z1)
 		{
 			return FMath::Abs(X0 - 7984.55) < .06 && FMath::Abs(X1 - 7985.05) < .06 && FMath::Abs(Z0 - 2041.75) < .06 && FMath::Abs(Z1 - 2042.25) < .06;
