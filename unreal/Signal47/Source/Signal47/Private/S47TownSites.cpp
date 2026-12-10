@@ -7,6 +7,7 @@
 #include "S47GroundEdits.h"
 #include "S47FreeformTerrain.h"
 #include "S47Breather.h"
+#include "S47SaroClip.h"
 #include "S47CemeteryV2.h"
 #include "S47EventPlaces.h"
 #include "S47Fab1123.h"
@@ -831,7 +832,7 @@ namespace S47TownSitesLocal
 			// top rail stop the walker.
 			for (const double Fz : { -6.6, -3.75, -.9, 1.5, 4.35, 7.2 }) Add(3.6, Fz, .07, .07, 2.0, Steel, false, 0, nullptr, true);
 			for (const double Cz : { -3.75, 4.35 }) { Add(3.6, Cz, .02, 5.7, 1.75, Mesh, true, .1, Gate); Add(3.6, Cz, .05, 5.7, .05, Steel, false, 1.85, nullptr); }
-			Add(1.65, -6.6, 3.9, .02, 1.75, Mesh, true, .1, Gate);
+			Add(1.2, -6.6, 4.8, .02, 1.75, Mesh, true, .1, Gate);
 			Add(1.2, 7.2, 4.8, .02, 1.75, Mesh, true, .1, Gate);
 			Add(3.6, .3, .05, 2.4, .05, Steel, true, 1.75, Gate);
 			Add(3.6, .3, .05, 2.4, .05, Steel, false, .12, nullptr);
@@ -1490,6 +1491,131 @@ namespace S47TownSitesLocal
 {
 	TAutoConsoleVariable<int32> CVarTruckFoot(TEXT("s47.town.TruckFoot"), 1,
 		TEXT("TRUCK-FOOT-20261125: 1 the truck is held by what a standing town model stands on (the Grange: its main block, kitchen wing, porch, ramp, landings and steps; FSite::TruckFoot), not by the whole box round everything it exported (ModelFoot, 25.9 x 16.3 m with the open ground between the ramp and the steps); 0 the whole box, as before. Plants and visitors keep the whole box either way. Read when the truck's list for the town is first made (the first drive on Main Street)."));
+
+	// BLOCKERS-20261109: baked rock outlines (Config/Walk/rock_strips.json) and hull-strip slicing for large shell rocks
+	// (such as the Breather's ClusterRocks) so walk/drive boxes hug the turned rock foot instead of sticking past its hull.
+	struct FBakedRockBand { double Z = 0; TArray<FVector2D> Hull; };
+	struct FBakedRockFoot { FBox Bounds = FBox(ForceInit); TArray<FBakedRockBand> Bands; };
+	const TMap<FString, FBakedRockFoot>& BakedRockFeet()
+	{
+		static const TMap<FString, FBakedRockFoot> Data = []
+		{
+			TMap<FString, FBakedRockFoot> Out;
+			FString Text;
+			TSharedPtr<FJsonObject> Root;
+			const TSharedPtr<FJsonObject>* Meshes = nullptr;
+			const FString Path = FPaths::ProjectConfigDir() / TEXT("Walk/rock_strips.json");
+			if (!FFileHelper::LoadFileToString(Text, *Path) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid() || !Root->TryGetObjectField(TEXT("meshes"), Meshes))
+				return Out;
+			for (const auto& Pair : (*Meshes)->Values)
+			{
+				const TSharedPtr<FJsonObject>* M = nullptr;
+				if (!Pair.Value.IsValid() || !Pair.Value->TryGetObject(M)) continue;
+				const TArray<TSharedPtr<FJsonValue>>* Lo = nullptr, *Hi = nullptr, *Bands = nullptr;
+				if (!(*M)->TryGetArrayField(TEXT("bounds_min"), Lo) || !(*M)->TryGetArrayField(TEXT("bounds_max"), Hi) || Lo->Num() != 3 || Hi->Num() != 3 || !(*M)->TryGetArrayField(TEXT("bands"), Bands)) continue;
+				FBakedRockFoot F;
+				F.Bounds = FBox(FVector((*Lo)[0]->AsNumber(), (*Lo)[1]->AsNumber(), (*Lo)[2]->AsNumber()), FVector((*Hi)[0]->AsNumber(), (*Hi)[1]->AsNumber(), (*Hi)[2]->AsNumber()));
+				for (const TSharedPtr<FJsonValue>& V : *Bands)
+				{
+					const TSharedPtr<FJsonObject>* B = nullptr;
+					const TArray<TSharedPtr<FJsonValue>>* H = nullptr;
+					double Z = 0;
+					if (!V.IsValid() || !V->TryGetObject(B) || !(*B)->TryGetNumberField(TEXT("z"), Z) || !(*B)->TryGetArrayField(TEXT("hull"), H) || H->Num() < 6 || H->Num() % 2) continue;
+					FBakedRockBand Band;
+					Band.Z = Z;
+					for (int32 I = 0; I + 1 < H->Num(); I += 2) Band.Hull.Add(FVector2D((*H)[I]->AsNumber(), (*H)[I + 1]->AsNumber()));
+					F.Bands.Add(MoveTemp(Band));
+				}
+				F.Bands.Sort([](const FBakedRockBand& A, const FBakedRockBand& B) { return A.Z < B.Z; });
+				if (!F.Bands.IsEmpty()) Out.Add(FString(Pair.Key.ToView()), MoveTemp(F));
+			}
+			return Out;
+		}();
+		return Data;
+	}
+
+	bool SliceRockFoot(const TArray<FVector2D>& Ground, const FBox& Foot, double InsetCm, TArray<FBox2D>& Out, double StripCm = 60.0)
+	{
+		if (Ground.Num() < 3 || !Foot.IsValid) return false;
+		TArray<FVector2D> P = Ground;
+		P.Sort([](const FVector2D& A, const FVector2D& B) { return A.X < B.X || (A.X == B.X && A.Y < B.Y); });
+		const auto Turn = [](const FVector2D& O, const FVector2D& A, const FVector2D& B) { return (A.X - O.X) * (B.Y - O.Y) - (A.Y - O.Y) * (B.X - O.X); };
+		TArray<FVector2D> Hull;
+		Hull.SetNum(2 * P.Num());
+		int32 K = 0;
+		for (int32 I = 0; I < P.Num(); ++I) { while (K >= 2 && Turn(Hull[K - 2], Hull[K - 1], P[I]) <= 0) --K; Hull[K++] = P[I]; }
+		for (int32 I = P.Num() - 2, Lower = K + 1; I >= 0; --I) { while (K >= Lower && Turn(Hull[K - 2], Hull[K - 1], P[I]) <= 0) --K; Hull[K++] = P[I]; }
+		Hull.SetNum(FMath::Max(K - 1, 0));
+		if (Hull.Num() < 3) return false;
+		const FVector Size = Foot.GetSize();
+		const int32 Along = Size.X >= Size.Y ? 0 : 1, Across = 1 - Along;
+		const double A0 = Foot.Min[Along], A1 = Foot.Max[Along];
+		const int32 N = FMath::Max(1, FMath::CeilToInt((A1 - A0) / StripCm));
+		const int32 StartCount = Out.Num();
+		for (int32 S = 0; S < N; ++S)
+		{
+			const double S0 = A0 + (A1 - A0) * S / N, S1 = A0 + (A1 - A0) * (S + 1) / N, Mid = (S0 + S1) * .5;
+			double C0 = 1e18, C1 = -1e18;
+			for (int32 I = 0; I < Hull.Num(); ++I)
+			{
+				const FVector2D& Pa = Hull[I], &Pb = Hull[(I + 1) % Hull.Num()];
+				const double Ha = Pa[Along] - Mid, Hb = Pb[Along] - Mid;
+				if (Ha * Hb > 0 || Ha == Hb) continue;
+				const double C = Pa[Across] + (Pb[Across] - Pa[Across]) * (Ha / (Ha - Hb));
+				C0 = FMath::Min(C0, C);
+				C1 = FMath::Max(C1, C);
+			}
+			C0 += InsetCm;
+			C1 -= InsetCm;
+			if (C1 - C0 < 10.0) continue;
+			FVector2D Lo(0, 0), Hi(0, 0);
+			Lo[Along] = S == 0 ? S0 + InsetCm : S0;
+			Hi[Along] = S == N - 1 ? S1 - InsetCm : S1;
+			Lo[Across] = C0;
+			Hi[Across] = C1;
+			if (Hi.X > Lo.X && Hi.Y > Lo.Y) Out.Add(FBox2D(Lo / 100.0, Hi / 100.0)); // UE cm -> world metres (X, Z)
+		}
+		return Out.Num() > StartCount;
+	}
+
+	bool ShellRockStrips(const UStaticMeshComponent* C, TArray<FBox2D>& Out)
+	{
+		UStaticMesh* Mesh = C ? C->GetStaticMesh() : nullptr;
+		if (!Mesh) return false;
+		const FBakedRockFoot* Baked = BakedRockFeet().Find(Mesh->GetName());
+		if (!Baked) return false; // only rock meshes listed in Config/Walk/rock_strips.json
+		const FTransform T = C->GetComponentTransform();
+		const FBox Local = Mesh->GetBoundingBox();
+		const FBox B = Local.TransformBy(T);
+		const double Low = B.Min.Z + 150.0;
+		FBox Foot(ForceInit);
+		TArray<FVector2D> Ground;
+		bool bExact = false;
+		const TArray<FVector3f>& V = S47SaroClip::Vertices(Mesh, bExact);
+		if (bExact)
+		{
+			for (const FVector3f& Corner : V)
+			{
+				const FVector At = T.TransformPosition(FVector(Corner));
+				if (At.Z <= Low) { Foot += At; Ground.Add(FVector2D(At.X, At.Y)); }
+			}
+		}
+		else if (Local.Min.Equals(Baked->Bounds.Min, 2.0) && Local.Max.Equals(Baked->Bounds.Max, 2.0))
+		{
+			const double Scale = FMath::Max(T.GetMaximumAxisScale(), 1e-3), Under = Local.Min.Z + 150.0 / Scale;
+			const FBakedRockBand* Band = &Baked->Bands[0];
+			for (const FBakedRockBand& Each : Baked->Bands) if (Each.Z <= Under + .01) Band = &Each;
+			for (const FVector2D& P : Band->Hull)
+			{
+				const FVector At = T.TransformPosition(FVector(P.X, P.Y, Band->Z));
+				Foot += At;
+				Ground.Add(FVector2D(At.X, At.Y));
+			}
+		}
+		if (!Foot.IsValid) return false;
+		// 5 cm inset keeps strip edges inside the drawn mesh while holding Breather gaps (< 0.54 m walker width) closed.
+		return SliceRockFoot(Ground, Foot, 5.0, Out, 60.0);
+	}
 }
 
 TArray<FBox2D> S47TownSites::DriveFootprints()
@@ -1503,7 +1629,6 @@ TArray<FBox2D> S47TownSites::DriveFootprints()
 		if (!bModel) continue;
 		if (S.TruckFoot.IsEmpty()) Out.Add(ModelRect(S, S.ModelFoot));
 		else for (const FSite::FWall& T : S.TruckFoot) Out.Add(ModelRect(S, T));
-		for (const FSite::FWall& Y : S.Yards) Out.Add(ModelRect(S, Y));
 	}
 	return Out;
 }
@@ -1866,6 +1991,47 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 		}
 		Check(Uses.Num() == 4 && Uses.Contains(TEXT("ff:breather:gate")) && bClosed && FVector2D::Distance(Mouth, Out) < 6,
 			FString::Printf(TEXT("the Breather: %d uses on its pieces (gate, sign, plaque, hut), and no way from the mouth out to the street but through the fence"), Uses.Num()));
+	}
+	// BLOCKERS-20261109: school's open playground yard stays in SolidFootprints (plants/visitors) but not DriveFootprints (no unfenced drive rectangle),
+	// and SliceRockFoot turns a rotated cluster-rock foot into tight <= 60 cm hull strips that stay inside the drawn rock.
+	{
+		const bool bWasSchool = S47TownSitesLocal::ModelsUpSet.Contains(TEXT("school"));
+		if (!bWasSchool) S47TownSitesLocal::ModelsUpSet.Add(TEXT("school"));
+		const FSite* Sch = Find(TEXT("school"));
+		const FBox2D Yard = Sch && Sch->Yards.Num() ? ModelRect(*Sch, Sch->Yards[0]) : FBox2D(ForceInit);
+		const auto HasBox = [](const TArray<FBox2D>& Boxes, const FBox2D& Target)
+		{
+			return Boxes.ContainsByPredicate([&Target](const FBox2D& B)
+			{
+				return FMath::Abs(B.Min.X - Target.Min.X) < .05 && FMath::Abs(B.Max.X - Target.Max.X) < .05
+					&& FMath::Abs(B.Min.Y - Target.Min.Y) < .05 && FMath::Abs(B.Max.Y - Target.Max.Y) < .05;
+			});
+		};
+		const bool bYardSolidOnly = S47TownSitesLocal::CVarTruckFoot.GetValueOnAnyThread() == 0
+			|| (Yard.bIsValid && HasBox(SolidFootprints(), Yard) && !HasBox(DriveFootprints(), Yard));
+		if (!bWasSchool) S47TownSitesLocal::ModelsUpSet.Remove(TEXT("school"));
+		Check(bYardSolidOnly, TEXT("school playground yard (23x14 m) stays in SolidFootprints without adding an unfenced DriveFootprints wall"));
+
+		TArray<FVector2D> Oval;
+		FBox Foot(ForceInit);
+		const double C = FMath::Cos(FMath::DegreesToRadians(-28.0)), Sn = FMath::Sin(FMath::DegreesToRadians(-28.0));
+		for (int32 A = 0; A < 16; ++A)
+		{
+			const double Th = 2.0 * PI * A / 16.0, Lx = 240.0 * FMath::Cos(Th), Ly = 155.0 * FMath::Sin(Th);
+			const FVector2D Pt(Lx * C - Ly * Sn, Lx * Sn + Ly * C);
+			Oval.Add(Pt);
+			Foot += FVector(Pt.X, Pt.Y, 0.0);
+		}
+		TArray<FBox2D> Strips;
+		const bool bSliced = S47TownSitesLocal::SliceRockFoot(Oval, Foot, 5.0, Strips, 60.0);
+		bool bTight = bSliced && Strips.Num() >= 4;
+		const FVector2D CornerMin(Foot.Min.X / 100.0, Foot.Min.Y / 100.0), CornerMax(Foot.Max.X / 100.0, Foot.Max.Y / 100.0);
+		for (const FBox2D& St : Strips)
+		{
+			const FVector2D Sz = St.GetSize();
+			bTight &= FMath::Min(Sz.X, Sz.Y) <= .65 && !St.IsInside(CornerMin) && !St.IsInside(CornerMax);
+		}
+		Check(bTight, FString::Printf(TEXT("Breather rock SliceRockFoot cuts rotated cluster hull into %d tight strips without bare corners"), Strips.Num()));
 	}
 	// SCHOOL-PLAYGROUND: the bought pieces' file (passes with and without the assets)
 	for (const FSite& S : Sites()) if (!S.DressFile.IsEmpty())
@@ -2474,7 +2640,21 @@ void FS47TownSites::SetColliders(bool bOn)
 					if (R.MaxX > R.MinX && R.MaxZ > R.MinZ) Walk.Add(R);
 				}
 		if (!S.Parts[I].bSolid || (bModel && !S.Parts[I].bKeep) || (!S.Parts[I].Group.IsEmpty() && DressedGroups.Contains(S.Id + TEXT(":") + S.Parts[I].Group))) continue;
+		const UStaticMeshComponent* BuiltShell = nullptr;
+		for (const FBuiltPart& BP : Parts)
+			if (BP.Site == S.Id && BP.Part == I && BP.bShell && !BP.bByModel) { BuiltShell = Cast<UStaticMeshComponent>(BP.Comp.Get()); break; }
+		TArray<FBox2D> RockStrips;
 		int32 K = 0;
+		if (BuiltShell && S.Parts[I].bFoot && S47TownSitesLocal::ShellRockStrips(BuiltShell, RockStrips))
+		{
+			for (const FBox2D& B : RockStrips)
+			{
+				FS47Rect R; R.MinX = B.Min.X; R.MaxX = B.Max.X; R.MinZ = B.Min.Y; R.MaxZ = B.Max.Y;
+				R.Id = FString::Printf(TEXT("temp:%s:%d:%d"), *S.Id, I, K++); R.bEnabled = true;
+				Walk.Add(R);
+			}
+			continue;
+		}
 		for (const FBox2D& B : Footprint(S, S.Parts[I]))
 		{
 			FS47Rect R; R.MinX = Road.X + B.Min.X; R.MaxX = Road.X + B.Max.X; R.MinZ = Road.Z + B.Min.Y; R.MaxZ = Road.Z + B.Max.Y;
@@ -2492,7 +2672,50 @@ void FS47TownSites::SetDrive(bool bOn)
 	if (!Area) return;
 	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
 	if (Obstacles.IsEmpty())
-		for (const FBox2D& B : DriveFootprints()) Obstacles.Add(FS47Obstacle::Box(Road.X + B.Min.X, Road.X + B.Max.X, Road.Z + B.Min.Y, Road.Z + B.Max.Y));
+	{
+		const bool bTruckFoot = S47TownSitesLocal::CVarTruckFoot.GetValueOnAnyThread() != 0;
+		for (const FSite& S : Sites())
+		{
+			const bool bModel = ModelsUp().Contains(S.Id);
+			for (int32 I = 0; I < S.Parts.Num(); ++I)
+			{
+				const FPart& P = S.Parts[I];
+				if (!P.bSolid || (bModel && !P.bKeep)) continue;
+				const UStaticMeshComponent* BuiltShell = nullptr;
+				for (const FBuiltPart& BP : Parts)
+					if (BP.Site == S.Id && BP.Part == I && BP.bShell && !BP.bByModel) { BuiltShell = Cast<UStaticMeshComponent>(BP.Comp.Get()); break; }
+				TArray<FBox2D> RockStrips;
+				if (BuiltShell && P.bFoot && S47TownSitesLocal::ShellRockStrips(BuiltShell, RockStrips))
+				{
+					for (const FBox2D& B : RockStrips) Obstacles.Add(FS47Obstacle::Box(B.Min.X, B.Max.X, B.Min.Y, B.Max.Y));
+					continue;
+				}
+				for (const FBox2D& B : Footprint(S, P)) Obstacles.Add(FS47Obstacle::Box(Road.X + B.Min.X, Road.X + B.Max.X, Road.Z + B.Min.Y, Road.Z + B.Max.Y));
+			}
+			if (!bModel) continue;
+			if (!bTruckFoot || S.TruckFoot.IsEmpty())
+			{
+				const FBox2D B = ModelRect(S, S.ModelFoot);
+				Obstacles.Add(FS47Obstacle::Box(Road.X + B.Min.X, Road.X + B.Max.X, Road.Z + B.Min.Y, Road.Z + B.Max.Y));
+			}
+			else
+			{
+				for (const FSite::FWall& T : S.TruckFoot)
+				{
+					const FBox2D B = ModelRect(S, T);
+					Obstacles.Add(FS47Obstacle::Box(Road.X + B.Min.X, Road.X + B.Max.X, Road.Z + B.Min.Y, Road.Z + B.Max.Y));
+				}
+			}
+			if (!bTruckFoot)
+			{
+				for (const FSite::FWall& Y : S.Yards)
+				{
+					const FBox2D B = ModelRect(S, Y);
+					Obstacles.Add(FS47Obstacle::Box(Road.X + B.Min.X, Road.X + B.Max.X, Road.Z + B.Min.Y, Road.Z + B.Max.Y));
+				}
+			}
+		}
+	}
 	// Others keep places in the list by index (the farm's controlled spans): never removed, only sent far off and brought back.
 	constexpr double Away = 1000000;
 	for (const FS47Obstacle& Mine : Obstacles)
