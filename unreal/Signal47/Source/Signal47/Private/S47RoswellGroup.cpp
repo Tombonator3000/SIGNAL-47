@@ -83,24 +83,32 @@ struct FS47RoswellGroup::FImpl
  // PLAY-31-19 (s47.alien.DoorPass2): the doors as they stood last frame, in this scene (empty while it is off)
  TMap<FString,bool> LastDoors; FString LastDoorsArea;
  // PLAY-31-19 (s47.alien.DoorPass3): the doors' undrawn use boxes of DoorBoxArea, read once for it
- TArray<TWeakObjectPtr<UPrimitiveComponent>> DoorBoxes; FString DoorBoxArea;
+ TArray<TWeakObjectPtr<UPrimitiveComponent>> DoorBoxes; FString DoorBoxArea; TWeakObjectPtr<AS47Web> DoorBoxWeb;
  void IgnoreBodies()
  {
   World.IgnoredComponents.Reset();
   for (const auto& A:Actors) if (A->Body && A->Body->Mesh.IsValid()) World.IgnoredComponents.Add(A->Body->Mesh.Get());
   // PLAY-31-19 (s47.alien.DoorPass3): the doors' undrawn use boxes are no wall (the visitor entrance's stood in its own doorway)
-  if (M && M->Web && S47RoswellGroupLocal::CvRoswellDoorPass3.GetValueOnGameThread()!=0)
+  const bool bPass3=S47RoswellGroupLocal::CvRoswellDoorPass3.GetValueOnGameThread()!=0;
+  if (M && M->Web && bPass3)
   {
-   // (read once for an area, review 5)
-   if (DoorBoxArea!=M->Web->Area())
+   const bool bWebLoaded=M->Web->IsLoaded();
+   if (!bWebLoaded) { DoorBoxArea.Reset(); DoorBoxes.Reset(); DoorBoxWeb.Reset(); }
+   else
    {
-    DoorBoxArea=M->Web->Area(); DoorBoxes.Reset();
-    TArray<UPrimitiveComponent*> Boxes; M->Web->DoorPickBoxes(DoorBoxArea,Boxes);
-    for (UPrimitiveComponent* C:Boxes) DoorBoxes.Add(C);
+    const FString Area=M->Web->Area();
+    const bool bAnyStale=DoorBoxes.ContainsByPredicate([](const TWeakObjectPtr<UPrimitiveComponent>& C){return !C.IsValid();});
+    // (read once for a loaded area, refreshing if the web instance changed or any weak box went stale)
+    if (FS47RoswellGroup::ShouldRefreshDoorBoxes(true,true,DoorBoxWeb.Get()==M->Web.Get(),DoorBoxArea,Area,bAnyStale))
+    {
+     DoorBoxWeb=M->Web; DoorBoxArea=Area; DoorBoxes.Reset();
+     TArray<UPrimitiveComponent*> Boxes; M->Web->DoorPickBoxes(DoorBoxArea,Boxes);
+     for (UPrimitiveComponent* C:Boxes) if (C) DoorBoxes.Add(C);
+    }
+    for (const TWeakObjectPtr<UPrimitiveComponent>& C:DoorBoxes) if (C.IsValid()) World.IgnoredComponents.Add(C);
    }
-   for (const TWeakObjectPtr<UPrimitiveComponent>& C:DoorBoxes) if (C.IsValid()) World.IgnoredComponents.Add(C);
   }
-  if (M && M->Night && M->Night->Glimpses)
+  if (M && M->Web && M->Night && M->Night->Glimpses)
    M->Night->Glimpses->Figure().Traverse([this](FS47Obj O)
    { if (const auto* N=M->Web->Node(O.I)) if (auto* C=Cast<UPrimitiveComponent>(N->Comp.Get())) World.IgnoredComponents.Add(C); });
  }
@@ -305,31 +313,47 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
    const int32 N=FMath::Min(8-NightCount,FMath::FRand()<.25?2:1);
    if (!Spawn(N,FS47RoswellBrain::EMode::Curious,Roof,true) && Roof) Spawn(N,FS47RoswellBrain::EMode::Curious,false,true);
    P->Wait=30+FMath::FRand()*40;
+   for (const auto& A:P->Actors) Active+=A->bActive?1:0;
   }
  }
  P->IgnoreBodies(); P->PlansThisFrame=0;
  // PLAY-31-19 (s47.alien.DoorPass3): the place's shared grid kept read while a body is out (see the switch)
  if (Active>0 && !bHeld && S47RoswellGroupLocal::CvRoswellDoorPass3.GetValueOnGameThread()!=0 && S47AlienPath::SharedOn()) FS47AlienPathWorld::Use(M);
- // PLAY-31-19 (s47.alien.DoorPass2): which doors opened or shut since the last frame, each by its doorway (its walk zones)
+ // PLAY-31-19 (s47.alien.DoorPass2): which doors opened or shut since the last frame, each by its doorway (its walk zones, and East Wing lock colliders in saro)
  const bool bDoorPass2=S47RoswellGroupLocal::CvRoswellDoorPass2.GetValueOnGameThread()!=0;
- TArray<TPair<FBox2D,bool>,TInlineAllocator<4>> DoorChanges;
- if (bDoorPass2)
+ TArray<TPair<FBox2D,bool>> DoorChanges;
+ if (bDoorPass2 && M->Web->IsLoaded())
  {
   // (only the doors of this scene: a door of another area has its zones in that area's coordinates, review 1)
   TMap<FString,bool> DoorsNow=M->Web->DoorStates();
   for (auto It=DoorsNow.CreateIterator(); It; ++It) if (M->Web->DoorAreaOf(It.Key())!=P->Scene) It.RemoveCurrent();
+  TMap<FString,FBox2D> BoxesNow;
+  if (P->Scene==TEXT("saro"))
+  {
+   for (const FS47Rect& R:M->Web->Colliders())
+   {
+    if (!R.Id.StartsWith(TEXT("eastwing:lock-"))) continue;
+    const bool bOpen=!R.bEnabled;
+    DoorsNow.Add(R.Id,bOpen);
+    if (P->LastDoorsArea==P->Scene)
+     if (const bool* Was=P->LastDoors.Find(R.Id); Was && *Was!=bOpen)
+      BoxesNow.Add(R.Id,FBox2D(FVector2D(R.MinX,R.MinZ),FVector2D(R.MaxX,R.MaxZ)));
+   }
+  }
   if (P->LastDoorsArea==P->Scene)
    for (const TPair<FString,bool>& Door:DoorsNow)
    {
+    if (BoxesNow.Contains(Door.Key)) continue;
     const bool* Was=P->LastDoors.Find(Door.Key);
     if (!Was || *Was==Door.Value) continue;
     FBox2D Box(ForceInit);
     for (const FS47Rect& R:M->Web->DoorZoneRects(Door.Key)) { Box+=FVector2D(R.MinX,R.MinZ); Box+=FVector2D(R.MaxX,R.MaxZ); }
-    if (Box.bIsValid) DoorChanges.Add(TPair<FBox2D,bool>(Box,Door.Value));
+    if (Box.bIsValid) BoxesNow.Add(Door.Key,Box);
    }
+  FS47RoswellGroup::DiffDoorStates(DoorsNow,BoxesNow,P->LastDoors,P->LastDoorsArea==P->Scene,DoorChanges);
   P->LastDoors=MoveTemp(DoorsNow); P->LastDoorsArea=P->Scene;
  }
- else if (!P->LastDoorsArea.IsEmpty()) { P->LastDoors.Reset(); P->LastDoorsArea.Reset(); }
+ else if (!bDoorPass2 && !P->LastDoorsArea.IsEmpty()) { P->LastDoors.Reset(); P->LastDoorsArea.Reset(); }
  // ALIEN-SENSE-20261123 (S47AlienSense.h): while its bodies step, what each small one senses is kept in the figures' one table
  const S47AlienSense::FLiveScope SenseScope;
  const int32 First=P->Actors.IsEmpty()?0:P->DecisionTurn++%P->Actors.Num();
@@ -629,3 +653,87 @@ FString FS47RoswellGroup::TestWalkWhy(const FVector& From,const FVector& To) con
 }
 void FS47RoswellGroup::TestIgnoreNow() { P->IgnoreBodies(); }
 FString FS47RoswellGroup::TestFloorScan(const FVector2D& Centre,const FVector2D& Axis,double HalfAlong,double HalfAcross,double Y) const { return P->World.FloorScan(Centre,Axis,HalfAlong,HalfAcross,Y); }
+
+bool FS47RoswellGroup::ShouldRefreshDoorBoxes(bool bPass3On,bool bWebLoaded,bool bSameWeb,const FString& CachedArea,const FString& CurrentArea,bool bAnyStaleBox)
+{
+ if (!bPass3On || !bWebLoaded || CurrentArea.IsEmpty()) return false;
+ return !bSameWeb || CachedArea!=CurrentArea || bAnyStaleBox;
+}
+
+void FS47RoswellGroup::DiffDoorStates(const TMap<FString,bool>& DoorsNow,const TMap<FString,FBox2D>& BoxesNow,const TMap<FString,bool>& LastDoors,bool bSameScene,TArray<TPair<FBox2D,bool>>& OutChanges)
+{
+ OutChanges.Reset();
+ if (!bSameScene) return;
+ for (const TPair<FString,bool>& Door:DoorsNow)
+ {
+  const bool* Was=LastDoors.Find(Door.Key);
+  if (!Was || *Was==Door.Value) continue;
+  if (const FBox2D* Box=BoxesNow.Find(Door.Key); Box && Box->bIsValid) OutChanges.Add(TPair<FBox2D,bool>(*Box,Door.Value));
+ }
+}
+
+bool FS47RoswellGroup::SelfTest(TArray<FString>& Lines)
+{
+ bool bOk=true;
+ const auto Check=[&](bool bGood,const FString& What)
+ {
+  bOk&=bGood;
+  Lines.Add(FString::Printf(TEXT("%s roswellGroup: %s"),bGood?TEXT("ok"):TEXT("FAIL"),*What));
+ };
+ // PLAY-31-19 (DoorPass3): DoorBoxArea must never latch before Web is loaded or on an empty area, must refresh on area/web change or stale boxes, and stay cached otherwise.
+ {
+  const FString Empty, Saro(TEXT("saro")), Town(TEXT("town"));
+  Check(!ShouldRefreshDoorBoxes(true,false,true,Empty,Saro,false)
+   && !ShouldRefreshDoorBoxes(true,true,true,Empty,Empty,false)
+   && !ShouldRefreshDoorBoxes(false,true,true,Empty,Saro,false)
+   && ShouldRefreshDoorBoxes(true,true,true,Empty,Saro,false)
+   && !ShouldRefreshDoorBoxes(true,true,true,Saro,Saro,false)
+   && ShouldRefreshDoorBoxes(true,true,false,Saro,Saro,false)
+   && ShouldRefreshDoorBoxes(true,true,true,Saro,Town,false)
+   && ShouldRefreshDoorBoxes(true,true,true,Saro,Saro,true),
+   TEXT("PLAY-31-19: DoorBoxArea waits for a loaded area, caches once per web/area, and refreshes on area/web change or stale pick boxes"));
+ }
+ // PLAY-31-19 & ALIEN-AI-20261120 (DoorPass2): diffing tracks both web doors and East Wing lock colliders, drops active crossing routes on close, and wakes waiting bodies on open.
+ {
+  TMap<FString,FBox2D> Boxes;
+  Boxes.Add(TEXT("south"),FBox2D(FVector2D(-2.9,3.5),FVector2D(-1.9,5.5)));
+  Boxes.Add(TEXT("eastwing:lock-personnel"),FBox2D(FVector2D(21.3,5.25),FVector2D(22.4,5.5)));
+  Boxes.Add(TEXT("eastwing:lock-service"),FBox2D(FVector2D(38.35,1.2),FVector2D(38.6,2.3)));
+  TMap<FString,bool> Frame0; Frame0.Add(TEXT("south"),true); Frame0.Add(TEXT("eastwing:lock-personnel"),true); Frame0.Add(TEXT("eastwing:lock-service"),true);
+  TMap<FString,bool> Last;
+  TArray<TPair<FBox2D,bool>> Changes;
+  DiffDoorStates(Frame0,Boxes,Last,false,Changes);
+  Check(Changes.IsEmpty(),TEXT("DoorPass2: scene entry records baseline without spurious door changes"));
+  Last=Frame0;
+  TMap<FString,bool> Frame1=Frame0; Frame1[TEXT("eastwing:lock-personnel")]=false;
+  DiffDoorStates(Frame1,Boxes,Last,true,Changes);
+  Check(Changes.Num()==1 && !Changes[0].Value && Changes[0].Key.Equals(Boxes[TEXT("eastwing:lock-personnel")]),
+   TEXT("ALIEN-AI-20261120: closing East Wing personnel door emits its doorway box as shut"));
+  FS47RoswellBrain Outbound; Outbound.Start(FS47RoswellBrain::EMode::Curious,FVector(21.85,0,2.0),0,91);
+  Outbound.bDoorPass2=true; Outbound.bFreeDoorways=true; Outbound.Errand=FVector(21.85,0,8.0); Outbound.bAtGoal=false;
+  FS47RoswellBrain::FWorld W;
+  W.CanStand=[](const FVector&){return true;};
+  W.CanMove=[](const FVector&,const FVector&){return true;};
+  W.GroundedStep=[](const FVector&,const FVector& To)->TOptional<FVector>{return To;};
+  W.FindPath=[](const FVector&,const FVector& To){return TArray<FVector>{FVector(21.85,0,5.375),To};};
+  W.Sight=[](const FVector&,const FVector&){return false;};
+  FS47RoswellBrain::FInput Nobody; Nobody.bPlayerValid=false;
+  Outbound.Tick(.05,Nobody,W);
+  const bool bHadRoute=Outbound.RouteLeft()==2;
+  for (const TPair<FBox2D,bool>& Ch:Changes) Outbound.DoorChanged(Ch.Key,Ch.Value);
+  const bool bDroppedOnClose=bHadRoute && Outbound.RouteLeft()==0 && Outbound.DoorReplans==1;
+  // Re-opening wakes a waiting body whose RepathAt was deferred.
+  Last=Frame1;
+  TMap<FString,bool> Frame2=Frame1; Frame2[TEXT("eastwing:lock-personnel")]=true;
+  DiffDoorStates(Frame2,Boxes,Last,true,Changes);
+  FS47RoswellBrain Waiting; Waiting.Start(FS47RoswellBrain::EMode::Curious,FVector(21.85,0,8.0),0,92);
+  Waiting.bDoorPass2=true; Waiting.bAtGoal=false;
+  W.FindPath=[](const FVector&,const FVector&){return TArray<FVector>();};
+  Waiting.Errand=FVector(21.85,0,2.0);
+  Waiting.Tick(.05,Nobody,W);
+  for (const TPair<FBox2D,bool>& Ch:Changes) Waiting.DoorChanged(Ch.Key,Ch.Value);
+  Check(bDroppedOnClose && Changes.Num()==1 && Changes[0].Value && Waiting.DoorReplans==1,
+   TEXT("PLAY-31-19 & ALIEN-AI-20261120: East Wing door close drops crossing route immediately and reopen wakes waiting body"));
+ }
+ return bOk;
+}
