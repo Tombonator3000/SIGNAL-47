@@ -881,7 +881,7 @@ void US47Flow::Boot()
 		if (M->Away) M->Away->Restored();
 		if (M->TownLayer) M->TownLayer->Refile(S47J::FObj());
 		if (M->Night) M->Night->Restored();
-		if (M->Office) M->Office->Begin(nullptr, M->Story->bEveningTimeline && M->Evening && M->Evening->Opening());
+		if (M->Office) M->Office->Begin(nullptr, false);
 		if (M->RoomLights) M->RoomLights->Begin();
 		if (M->SkyVisitors) M->SkyVisitors->Begin(nullptr, M->Story->bEveningTimeline);
 		if(M->FieldRadio) M->FieldRadio->Begin(nullptr);
@@ -4375,7 +4375,6 @@ FS47NbExtras US47Flow::NotebookExtras() const
 
 FS47MapView US47Flow::MapView() const
 {
-	const AS47Story* S = M->Story;
 	FS47MapView V;
 	V.At = MapAt();
 	if (M->IsFreeform() && M->Freeform && M->Freeform->Places) M->Freeform->Places->FillMap(V);
@@ -4465,7 +4464,6 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 	const FString TruckAt = bDriving ? TEXT("Driving") : Truck ? TEXT("Parked / ") + S47J::Str(Truck, TEXT("area")) : TEXT("No retained vehicle position");
 	const TArray<FString> Town = TownSeen();
 	const bool bFree = M->IsFreeform() && M->Freeform;
-	const bool bCh1 = M->IsFreeform();
 	const bool bOut = bFree && !M->Freeform->AtSaroNow();
 	TArray<FS47KitItem> Kit;
 	TArray<S47Holdings::FLine> Meta; // (Freeform) each one's id, whether it is usable now, and where it is when it says so itself
@@ -4476,7 +4474,6 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 		Meta.Add(L); Kit.Add(MoveTemp(Item));
 	};
 	Put(TEXT("notebook"), { TEXT("Notebook"), FString::Printf(TEXT("%s opens it. Tabs: Now, Knowledge, Documents, Album, Kit, Map and Guide."), *S47Keys::Said(TEXT("notebook"))), FString(), TEXT("notebook"), FString() });
-	if (bCh1 && !M->IsFreeform()) Put(TEXT("jacket"), { TEXT("SARO jacket"), TEXT("From the hook by the east door. The reflective band across the back."), TEXT("On"), TEXT("jacket"), FString() });
 	if (HaveCamera && HaveCamera())
 	{
 		Put(TEXT("camera"), { TEXT("Field camera"), FString::Printf(TEXT("The SARO field camera. %s raises it, %s takes the picture: the case frames on sheet film, anything else out of the instant back, into the album."), *S47Keys::Said(TEXT("camera")), *S47Keys::Said(TEXT("shutter"))),
@@ -4499,7 +4496,7 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 		}
 		else Put(TEXT("flashlight"), { TEXT("Flashlight"), FString::Printf(TEXT("From the passenger seat of the truck. %s switches it."), *S47Keys::Said(TEXT("light"))), M->Night->Flashlight->bOn ? TEXT("On") : TEXT("Off"), TEXT("flashlight"), FString() }, bLit);
 	}
-	if (bCh1) Put(TEXT("truck_keys"), { TEXT("Truck keys"), M->IsFreeform() ? TEXT("The service truck starts on the pad outside the SERVICE YARD exit. The keys stay in it. Its current area is recorded below.") : TEXT("The service truck. The keys stay in it."), TruckAt, TEXT("keys"), TEXT("SERVICE") });
+	if (M->IsFreeform()) Put(TEXT("truck_keys"), { TEXT("Truck keys"), TEXT("The service truck starts on the pad outside the SERVICE YARD exit. The keys stay in it. Its current area is recorded below."), TruckAt, TEXT("keys"), TEXT("SERVICE") });
 	if (Papers) Put(TEXT("papers"), { TEXT("Papers"), TEXT("Every paper and field record kept, counted together. Documents shows the originals; Knowledge the field records."), FString::FromInt(Papers), TEXT("papers"), FString() });
 	// PT-NOTEBOOK-20261109: Freeform's town calls never ring the payphone (its events wait for Story's chapters), but a key kept over from
 	// a Story run in the same session would bring the nickel along: there it shows no year, and not the drawing with the date on it.
