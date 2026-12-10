@@ -8244,6 +8244,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    const bool bDay10WatchedContinue=KeptWatched.Day()==10&&KeptWatched.TubeBroken(2)&&KeptWatched.TubeWorn(2)&&KeptWatched.TubeBroken(3)&&KeptWatched.TubeWornDay==9;
    const bool bNextDay=KeptWatched.DayShiftTubes(10)==1&&!KeptWatched.TubeBroken(2)&&KeptWatched.TubeBroken(3)&&!KeptWatched.TubeWorn(2)&&KeptWatched.TubeRemarkDue(10)&&!KeptWatched.TubeRemarkDue(11);
    KeptWatched.TubeRemarkSaid();
+   const bool bRemarkDone=!KeptWatched.TubeRemarkDue(10)&&KeptWatched.DayShiftTubes(11)==0;
    KeptWatched.WearTube(4,10);
    FS47FreeformSession Kept3(nullptr);Kept3.Begin(S47J::Read(S47J::Write(KeptWatched.Save())),false);
    const bool bMultiNight=Kept3.TubeBroken(3)&&!Kept3.TubeWorn(3)&&Kept3.TubeBroken(4)&&Kept3.TubeWorn(4)&&Kept3.TubeWornDay==10
@@ -8252,7 +8253,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    const bool bMendCleared=Mend.MendTubes(1)==1&&Mend.WornTubeCount()==0&&!Mend.TubeBroken(2)&&!Mend.TubeWorn(2);
    Old.Stop();Kept.Stop();Kept2.Stop();KeptWatched.Stop();Kept3.Stop();Mend.Stop();
    Check(bWore&&!bWorkLight&&!bWoreAgain&&bCutKept&&bPreEightKept&&bJsonKept&&bContinueKept&&bAwayReturnKept&&bReturnPowerKept
-    &&bSecondContinue&&bWatchedHold&&bDay10WatchedContinue&&bNextDay&&!KeptWatched.TubeRemarkDue(10)&&KeptWatched.DayShiftTubes(11)==0&&bMultiNight&&bMendCleared,
+    &&bSecondContinue&&bWatchedHold&&bDay10WatchedContinue&&bNextDay&&bRemarkDone&&bMultiNight&&bMendCleared,
     TEXT("Tubes: one burned out of age stays dark through power cut/return, area travel before 08:00 and multiple JSON Save/Continue loads, is replaced at 08:00 once unwatched (or by MendTubes), Dale's word is due once; sabotage's stays out"));
   }
  }
