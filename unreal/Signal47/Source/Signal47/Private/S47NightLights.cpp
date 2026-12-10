@@ -1,5 +1,6 @@
 // LIGHT-ROOMS-20261203: see S47NightLights.h.
 #include "S47NightLights.h"
+#include "S47AnchorRegistry.h"
 #include "S47Aftermath.h"
 #include "S47Atmos.h"
 #include "S47Audio.h"
@@ -296,9 +297,12 @@ void AS47Web::EndPlay(const EEndPlayReason::Type Reason)
 	if (NightLightsState) NightLightsState->ReleaseHold(); // LIGHT-ROOMS-20261203
 	if (ArtSublevel)
 	{
+		ArtSublevel->OnLevelShown.RemoveDynamic(this, &AS47Web::OnSublevelShown);
 		ArtSublevel->SetIsRequestingUnloadAndRemoval(true);
 		ArtSublevel = nullptr;
 	}
+	FS47AnchorRegistry::Get().ClearLiveWorld(GetWorld());
+	FS47AnchorRegistry::Get().DetachWorldHooks(GetWorld());
 	S47Atmos::ResetStart();
 	S47RoadTerrain::SetLivingRoads(false);
 	Super::EndPlay(Reason);

@@ -7,6 +7,7 @@
 #include "S47SaroAnchors.h"
 #include "S47Three.h"
 #include "S47TownAnchors.h"
+#include "Engine/Level.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
@@ -15,6 +16,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
+#include <cstdlib>
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47AnchorRegistry, Log, All);
 
@@ -63,12 +65,15 @@ namespace S47AnchorRegistryLocal
 
 	bool TryParsePositiveOrZeroDouble(const FString& Str, double& OutValue)
 	{
-		if (Str.IsEmpty() || ContainsWhitespace(Str))
+		if (Str.IsEmpty() || ContainsWhitespace(Str) || Str.StartsWith(TEXT("0x"), ESearchCase::IgnoreCase))
 		{
 			return false;
 		}
-		double Parsed = 0.0;
-		if (!LexTryParseString(Parsed, *Str) || !FMath::IsFinite(Parsed) || Parsed < 0.0)
+		const FTCHARToUTF8 Utf8(*Str);
+		const char* Begin = Utf8.Get();
+		char* End = nullptr;
+		const double Parsed = std::strtod(Begin, &End);
+		if (End == Begin || End == nullptr || *End != '\0' || !FMath::IsFinite(Parsed) || Parsed < 0.0)
 		{
 			return false;
 		}
@@ -280,6 +285,9 @@ namespace S47AnchorRegistryLocal
 		}
 
 		OutEntry.WorldUE = FS47AnchorRegistry::ThreeToWorldUE(OutEntry.PosThree);
+		OutEntry.bHasWorldUE = true;
+		OutEntry.bHasPosThree = true;
+		OutEntry.bHasAreaPosThree = true;
 		OutEntry.YawDeg = FRotator::NormalizeAxis(FMath::RadiansToDegrees(Mark.Yaw));
 		OutEntry.Source = S47AnchorRegistry::ESource::MarksJson;
 		OutEntry.Actor.Reset();
@@ -318,19 +326,139 @@ FS47AnchorRegistry::FS47AnchorRegistry()
 	RegisterBuiltinDefaults();
 }
 
+FS47AnchorRegistry::~FS47AnchorRegistry()
+{
+	DetachWorldHooks();
+}
+
 FS47AnchorRegistry& FS47AnchorRegistry::Get()
 {
 	static FS47AnchorRegistry Instance;
 	return Instance;
 }
 
-void FS47AnchorRegistry::Reset()
+void FS47AnchorRegistry::ClearAll()
 {
 	DefaultDefs.Reset();
 	MarksEntries.Reset();
 	LiveEntries.Reset();
 	ResolvedEntries.Reset();
 	ResolvedIndex.Reset();
+
+	CachedWorld.Reset();
+	CachedVisibleLevelCount = -1;
+	CachedLevelsHash = 0;
+	bLiveDirty = true;
+
+	bMarksLoaded = false;
+	CachedMarksPath.Reset();
+	CachedMarksMtime = FDateTime::MinValue();
+}
+
+void FS47AnchorRegistry::ResetSession()
+{
+	MarksEntries.Reset();
+	LiveEntries.Reset();
+
+	CachedWorld.Reset();
+	CachedVisibleLevelCount = -1;
+	CachedLevelsHash = 0;
+	bLiveDirty = true;
+
+	bMarksLoaded = false;
+	CachedMarksPath.Reset();
+	CachedMarksMtime = FDateTime::MinValue();
+
+	RebuildResolved();
+}
+
+void FS47AnchorRegistry::Reset()
+{
+	ClearAll();
+	RegisterBuiltinDefaults();
+}
+
+void FS47AnchorRegistry::MarkDirty()
+{
+	bLiveDirty = true;
+	CachedVisibleLevelCount = -1;
+	CachedLevelsHash = 0;
+}
+
+void FS47AnchorRegistry::ClearLiveWorld(UWorld* World)
+{
+	if (World != nullptr && CachedWorld.IsValid() && CachedWorld.Get() != World)
+	{
+		return;
+	}
+	LiveEntries.Reset();
+	CachedWorld.Reset();
+	CachedVisibleLevelCount = -1;
+	CachedLevelsHash = 0;
+	bLiveDirty = true;
+	RebuildResolved();
+}
+
+void FS47AnchorRegistry::AttachWorldHooks(UWorld* World)
+{
+	if (!World)
+	{
+		return;
+	}
+	if (HookedWorld.Get() == World && LevelAddedHandle.IsValid())
+	{
+		return;
+	}
+	DetachWorldHooks();
+
+	HookedWorld = World;
+	LevelAddedHandle = FWorldDelegates::LevelAddedToWorld.AddLambda([this](ULevel* /*Level*/, UWorld* InWorld)
+	{
+		if (InWorld && HookedWorld.Get() == InWorld)
+		{
+			MarkDirty();
+			RefreshIfNeeded(InWorld);
+		}
+	});
+	LevelRemovedHandle = FWorldDelegates::LevelRemovedFromWorld.AddLambda([this](ULevel* /*Level*/, UWorld* InWorld)
+	{
+		if (InWorld && HookedWorld.Get() == InWorld)
+		{
+			MarkDirty();
+		}
+	});
+	WorldCleanupHandle = FWorldDelegates::OnWorldCleanup.AddLambda([this](UWorld* InWorld, bool /*bSessionEnded*/, bool /*bCleanupResources*/)
+	{
+		if (InWorld && HookedWorld.Get() == InWorld)
+		{
+			ClearLiveWorld(InWorld);
+			DetachWorldHooks(InWorld);
+		}
+	});
+}
+
+void FS47AnchorRegistry::DetachWorldHooks(UWorld* World)
+{
+	if (World != nullptr && HookedWorld.IsValid() && HookedWorld.Get() != World)
+	{
+		return;
+	}
+	if (LevelAddedHandle.IsValid())
+	{
+		FWorldDelegates::LevelAddedToWorld.Remove(LevelAddedHandle);
+		LevelAddedHandle.Reset();
+	}
+	if (LevelRemovedHandle.IsValid())
+	{
+		FWorldDelegates::LevelRemovedFromWorld.Remove(LevelRemovedHandle);
+		LevelRemovedHandle.Reset();
+	}
+	if (WorldCleanupHandle.IsValid())
+	{
+		FWorldDelegates::OnWorldCleanup.Remove(WorldCleanupHandle);
+		WorldCleanupHandle.Reset();
+	}
+	HookedWorld.Reset();
 }
 
 void FS47AnchorRegistry::RegisterBuiltinDefaults()
@@ -347,6 +475,9 @@ void FS47AnchorRegistry::RegisterBuiltinDefaults()
 		Seat.AreaPosThree = FVector(SeatX, 0.0, SeatZ);
 		Seat.PosThree = AreaToSceneThree(Seat.Area, Seat.Id, Seat.AreaPosThree);
 		Seat.WorldUE = ThreeToWorldUE(Seat.PosThree);
+		Seat.bHasAreaPosThree = true;
+		Seat.bHasPosThree = true;
+		Seat.bHasWorldUE = true;
 		Seat.RadiusM = SeatM;
 		Seat.Source = S47AnchorRegistry::ESource::DefaultDef;
 		DefaultDefs.Add(MakeKey(Seat.Area, Seat.Kind, Seat.Id), Seat);
@@ -360,6 +491,9 @@ void FS47AnchorRegistry::RegisterBuiltinDefaults()
 			Stage.AreaPosThree = FVector(StageX, StageUp, StageZ);
 			Stage.PosThree = AreaToSceneThree(Stage.Area, Stage.Id, Stage.AreaPosThree);
 			Stage.WorldUE = ThreeToWorldUE(Stage.PosThree);
+			Stage.bHasAreaPosThree = true;
+			Stage.bHasPosThree = true;
+			Stage.bHasWorldUE = true;
 			Stage.Source = S47AnchorRegistry::ESource::DefaultDef;
 			DefaultDefs.Add(MakeKey(Stage.Area, Stage.Kind, Stage.Id), Stage);
 		}
@@ -388,12 +522,33 @@ void FS47AnchorRegistry::RegisterBuiltinDefaults()
 	RebuildResolved();
 }
 
-int32 FS47AnchorRegistry::RefreshFromWorld(UWorld* World, const FString& OptionalMarksJsonPath)
+void FS47AnchorRegistry::ComputeWorldLevelsSignature(UWorld* World, int32& OutVisibleCount, uint64& OutHash)
 {
-	LiveEntries.Reset();
+	OutVisibleCount = 0;
+	OutHash = 0;
+	if (!World)
+	{
+		return;
+	}
+
+	uint64 Hash = 14695981039346656037ull;
+	for (const ULevel* Level : World->GetLevels())
+	{
+		if (Level && Level->bIsVisible)
+		{
+			++OutVisibleCount;
+			const uint64 PtrVal = static_cast<uint64>(reinterpret_cast<uintptr_t>(Level));
+			Hash ^= PtrVal;
+			Hash *= 1099511628211ull;
+		}
+	}
+	OutHash = Hash;
+}
+
+void FS47AnchorRegistry::LoadMarksFromPath(const FString& MarksPath)
+{
 	MarksEntries.Reset();
 
-	const FString MarksPath = OptionalMarksJsonPath.IsEmpty() ? S47DirectorMarks::Path() : OptionalMarksJsonPath;
 	TArray<FS47DirectorMark> Marks;
 	const S47DirectorMarks::ERead ReadState = S47DirectorMarks::ReadFile(MarksPath, Marks);
 	if (ReadState == S47DirectorMarks::ERead::Bad)
@@ -411,6 +566,15 @@ int32 FS47AnchorRegistry::RefreshFromWorld(UWorld* World, const FString& Optiona
 			}
 		}
 	}
+
+	bMarksLoaded = true;
+	CachedMarksPath = MarksPath;
+	CachedMarksMtime = IFileManager::Get().GetTimeStamp(*MarksPath);
+}
+
+void FS47AnchorRegistry::ScanWorldActors(UWorld* World)
+{
+	LiveEntries.Reset();
 
 	if (World)
 	{
@@ -431,6 +595,9 @@ int32 FS47AnchorRegistry::RefreshFromWorld(UWorld* World, const FString& Optiona
 			ParsedActor.WorldUE = Actor->GetActorLocation();
 			ParsedActor.PosThree = WorldUEToThree(ParsedActor.WorldUE);
 			ParsedActor.AreaPosThree = SceneThreeToArea(ParsedActor.Area, ParsedActor.Id, ParsedActor.PosThree);
+			ParsedActor.bHasWorldUE = true;
+			ParsedActor.bHasPosThree = true;
+			ParsedActor.bHasAreaPosThree = true;
 			ParsedActor.YawDeg = FRotator::NormalizeAxis(Actor->GetActorRotation().Yaw);
 			ParsedActor.Source = S47AnchorRegistry::ESource::LiveActor;
 			ParsedActor.Actor = Actor;
@@ -445,6 +612,47 @@ int32 FS47AnchorRegistry::RefreshFromWorld(UWorld* World, const FString& Optiona
 		}
 	}
 
+	CachedWorld = World;
+	ComputeWorldLevelsSignature(World, CachedVisibleLevelCount, CachedLevelsHash);
+	bLiveDirty = false;
+}
+
+int32 FS47AnchorRegistry::RefreshFromWorld(UWorld* World, const FString& OptionalMarksJsonPath)
+{
+	const FString MarksPath = OptionalMarksJsonPath.IsEmpty() ? S47DirectorMarks::Path() : OptionalMarksJsonPath;
+	LoadMarksFromPath(MarksPath);
+	ScanWorldActors(World);
+	RebuildResolved();
+	return LiveEntries.Num();
+}
+
+int32 FS47AnchorRegistry::RefreshIfNeeded(UWorld* World, const FString& OptionalMarksJsonPath)
+{
+	const FString MarksPath = OptionalMarksJsonPath.IsEmpty() ? S47DirectorMarks::Path() : OptionalMarksJsonPath;
+	const FDateTime CurrentMtime = IFileManager::Get().GetTimeStamp(*MarksPath);
+	const bool bMarksChanged = !bMarksLoaded || CachedMarksPath != MarksPath || CurrentMtime != CachedMarksMtime;
+
+	int32 VisibleCount = 0;
+	uint64 LevelsHash = 0;
+	ComputeWorldLevelsSignature(World, VisibleCount, LevelsHash);
+	const bool bWorldChanged = bLiveDirty
+		|| CachedWorld.Get() != World
+		|| CachedVisibleLevelCount != VisibleCount
+		|| CachedLevelsHash != LevelsHash;
+
+	if (!bMarksChanged && !bWorldChanged)
+	{
+		return LiveEntries.Num();
+	}
+
+	if (bMarksChanged)
+	{
+		LoadMarksFromPath(MarksPath);
+	}
+	if (bWorldChanged)
+	{
+		ScanWorldActors(World);
+	}
 	RebuildResolved();
 	return LiveEntries.Num();
 }
@@ -534,8 +742,8 @@ bool FS47AnchorRegistry::ParseTagSet(const TArray<FName>& Tags, FS47AnchorEntry&
 			continue;
 		}
 
-		const FString Raw = Tag.ToString().TrimStartAndEnd();
-		if (!Raw.StartsWith(TEXT("S47Anchor."), ESearchCase::IgnoreCase))
+		const FString Raw = Tag.ToString();
+		if (ContainsWhitespace(Raw) || !Raw.StartsWith(TEXT("S47Anchor."), ESearchCase::IgnoreCase))
 		{
 			continue;
 		}
@@ -560,7 +768,7 @@ bool FS47AnchorRegistry::ParseTagSet(const TArray<FName>& Tags, FS47AnchorEntry&
 
 		if (Parts.Num() == 3 && Parts[1].Equals(TEXT("LookAt"), ESearchCase::IgnoreCase))
 		{
-			if (!Parts[2].IsEmpty() && !ContainsWhitespace(Parts[2]))
+			if (!Parts[2].IsEmpty())
 			{
 				OutParsed.LookAtId = NormalizeLowerName(Parts[2]);
 			}
@@ -569,7 +777,7 @@ bool FS47AnchorRegistry::ParseTagSet(const TArray<FName>& Tags, FS47AnchorEntry&
 
 		if (Parts.Num() == 3 && Parts[1].Equals(TEXT("Group"), ESearchCase::IgnoreCase))
 		{
-			if (!Parts[2].IsEmpty() && !ContainsWhitespace(Parts[2]))
+			if (!Parts[2].IsEmpty())
 			{
 				OutParsed.GroupName = NormalizeLowerName(Parts[2]);
 			}
@@ -580,11 +788,10 @@ bool FS47AnchorRegistry::ParseTagSet(const TArray<FName>& Tags, FS47AnchorEntry&
 		{
 			const FName AreaName = NormalizeLowerName(Parts[1]);
 			const FName KindName = NormalizeLowerName(Parts[2]);
-			const FString IdRaw = Parts[3].TrimStartAndEnd();
+			const FString& IdRaw = Parts[3];
 			if (S47AnchorRegistry::IsValidArea(AreaName)
 				&& S47AnchorRegistry::IsValidKind(KindName)
-				&& !IdRaw.IsEmpty()
-				&& !ContainsWhitespace(IdRaw))
+				&& !IdRaw.IsEmpty())
 			{
 				OutParsed.Area = AreaName;
 				OutParsed.Kind = KindName;
@@ -659,23 +866,47 @@ FS47AnchorEntry FS47AnchorRegistry::NormalizeEntry(const FS47AnchorEntry& InEntr
 		Out.Actor.Reset();
 	}
 
-	if (Out.PosThree.IsNearlyZero() && !Out.WorldUE.IsNearlyZero())
+	const bool bAnyExplicit = Out.bHasWorldUE || Out.bHasPosThree || Out.bHasAreaPosThree;
+	bool bHaveWorld = bAnyExplicit ? Out.bHasWorldUE : !Out.WorldUE.IsNearlyZero();
+	bool bHaveScene = bAnyExplicit ? Out.bHasPosThree : !Out.PosThree.IsNearlyZero();
+	bool bHaveArea = bAnyExplicit ? Out.bHasAreaPosThree : !Out.AreaPosThree.IsNearlyZero();
+
+	if (!bHaveWorld && !bHaveScene && !bHaveArea)
 	{
-		Out.PosThree = WorldUEToThree(Out.WorldUE);
-	}
-	if (Out.AreaPosThree.IsNearlyZero() && !Out.PosThree.IsNearlyZero())
-	{
-		Out.AreaPosThree = SceneThreeToArea(Out.Area, Out.Id, Out.PosThree);
-	}
-	if (Out.PosThree.IsNearlyZero() && !Out.AreaPosThree.IsNearlyZero())
-	{
-		Out.PosThree = AreaToSceneThree(Out.Area, Out.Id, Out.AreaPosThree);
-	}
-	if (Out.WorldUE.IsNearlyZero() && !Out.PosThree.IsNearlyZero())
-	{
-		Out.WorldUE = ThreeToWorldUE(Out.PosThree);
+		if (ForcedSource == S47AnchorRegistry::ESource::DefaultDef)
+		{
+			bHaveArea = true;
+		}
+		else
+		{
+			bHaveWorld = true;
+		}
 	}
 
+	if (!bHaveScene && bHaveWorld)
+	{
+		Out.PosThree = WorldUEToThree(Out.WorldUE);
+		bHaveScene = true;
+	}
+	if (!bHaveScene && bHaveArea)
+	{
+		Out.PosThree = AreaToSceneThree(Out.Area, Out.Id, Out.AreaPosThree);
+		bHaveScene = true;
+	}
+	if (!bHaveArea && bHaveScene)
+	{
+		Out.AreaPosThree = SceneThreeToArea(Out.Area, Out.Id, Out.PosThree);
+		bHaveArea = true;
+	}
+	if (!bHaveWorld && bHaveScene)
+	{
+		Out.WorldUE = ThreeToWorldUE(Out.PosThree);
+		bHaveWorld = true;
+	}
+
+	Out.bHasWorldUE = bHaveWorld;
+	Out.bHasPosThree = bHaveScene;
+	Out.bHasAreaPosThree = bHaveArea;
 	return Out;
 }
 
@@ -717,7 +948,7 @@ bool FS47AnchorRegistry::SelfTest(TArray<FString>& Lines)
 		bOk &= bCond;
 	};
 
-	// 1. ParseTagSet: canonical tags, metadata, case-insensitivity, and invalid inputs
+	// 1. ParseTagSet: canonical tags, metadata, case-insensitivity, strict number & whitespace rejection
 	{
 		FS47AnchorEntry Parsed;
 		const TArray<FName> ValidTags = {
@@ -750,13 +981,20 @@ bool FS47AnchorRegistry::SelfTest(TArray<FString>& Lines)
 			&& MixedCase.LookAtId == FName(TEXT("dish_01"))
 			&& MixedCase.GroupName == FName(TEXT("shift_a"));
 
-		FS47AnchorEntry BadRadius;
-		const TArray<FName> BadRadiusTags = {
+		FS47AnchorEntry BadMeta;
+		const TArray<FName> BadMetaTags = {
 			FName(TEXT("S47Anchor.road.stage.county_bend")),
 			FName(TEXT("S47Anchor.Radius.notanumber")),
-			FName(TEXT("S47Anchor.Radius.-5"))
+			FName(TEXT("S47Anchor.Radius.-5")),
+			FName(TEXT("S47Anchor.Radius.45m")),
+			FName(TEXT("S47Anchor.Radius.12.5.3")),
+			FName(TEXT("S47Anchor.LookAt. bar")),
+			FName(TEXT("S47Anchor.Group. baz"))
 		};
-		const bool bBadRadiusIgnored = ParseTagSet(BadRadiusTags, BadRadius) && BadRadius.RadiusM == 0.0;
+		const bool bBadMetaIgnored = ParseTagSet(BadMetaTags, BadMeta)
+			&& BadMeta.RadiusM == 0.0
+			&& BadMeta.LookAtId.IsNone()
+			&& BadMeta.GroupName.IsNone();
 
 		FS47AnchorEntry Dummy;
 		const bool bRejectsInvalid = !ParseTagSet({}, Dummy)
@@ -764,25 +1002,39 @@ bool FS47AnchorRegistry::SelfTest(TArray<FString>& Lines)
 			&& !ParseTagSet({ FName(TEXT("S47Anchor.moon.seat.foo")) }, Dummy)
 			&& !ParseTagSet({ FName(TEXT("S47Anchor.farm.prop.foo")) }, Dummy)
 			&& !ParseTagSet({ FName(TEXT("S47Anchor.farm.seat.")) }, Dummy)
+			&& !ParseTagSet({ FName(TEXT("S47Anchor.farm.seat. foo")) }, Dummy)
 			&& !ParseTagSet({ FName(TEXT("S47Anchor.farm.seat")) }, Dummy)
 			&& !ParseTagSet({ FName(TEXT("S47Anchor.farm.seat.a.b")) }, Dummy);
 
-		Check(bValid && bMixed && bBadRadiusIgnored && bRejectsInvalid,
-			TEXT("ParseTagSet parses canonical primary and metadata tags case-insensitively and rejects invalid tags"));
+		Check(bValid && bMixed && bBadMetaIgnored && bRejectsInvalid,
+			TEXT("ParseTagSet parses canonical primary/metadata tags case-insensitively and rejects invalid radii, whitespace, and malformed primary tags"));
 	}
 
-	// 2. Priority enforcement: LiveActor > MarksJson > DefaultDef
+	// 2. Priority enforcement: LiveActor > MarksJson > DefaultDef, Reset vs ClearAll, RefreshIfNeeded, and zero-area-origin normalization
 	{
 		FS47AnchorRegistry Reg;
-		Reg.Reset();
+		Reg.ClearAll();
+
+		FS47AnchorEntry ZeroRoadDef;
+		ZeroRoadDef.Area = FName(TEXT("road"));
+		ZeroRoadDef.Kind = FName(TEXT("seat"));
+		ZeroRoadDef.Id = FName(TEXT("road_origin"));
+		ZeroRoadDef.AreaPosThree = FVector::ZeroVector;
+		ZeroRoadDef.bHasAreaPosThree = true;
+		Reg.RegisterFallbackDef(ZeroRoadDef);
+
+		const FS47AnchorEntry* OriginEntry = Reg.Find(TEXT("road"), TEXT("seat"), TEXT("road_origin"));
+		const bool bZeroOriginOk = OriginEntry
+			&& OriginEntry->AreaPosThree.Equals(FVector::ZeroVector, 1e-6)
+			&& OriginEntry->PosThree.Equals(FVector(8000.0, 0.0, 0.0), 1e-6)
+			&& OriginEntry->WorldUE.Equals(FVector(800000.0, 0.0, 0.0), 1e-3);
 
 		FS47AnchorEntry DefEntry;
 		DefEntry.Area = FName(TEXT("farm"));
 		DefEntry.Kind = FName(TEXT("lure"));
 		DefEntry.Id = FName(TEXT("pond_west"));
 		DefEntry.AreaPosThree = FVector(-100.0, 0.0, 500.0);
-		DefEntry.PosThree = AreaToSceneThree(DefEntry.Area, DefEntry.Id, DefEntry.AreaPosThree);
-		DefEntry.WorldUE = ThreeToWorldUE(DefEntry.PosThree);
+		DefEntry.bHasAreaPosThree = true;
 		DefEntry.RadiusM = 10.0;
 		Reg.RegisterFallbackDef(DefEntry);
 
@@ -819,13 +1071,16 @@ bool FS47AnchorRegistry::SelfTest(TArray<FString>& Lines)
 			&& AfterMark->AreaPosThree.Equals(FVector(-220.0, 3.0, 640.0), 1e-3)
 			&& FMath::IsNearlyEqual(AfterMark->RadiusM, 45.0, 1e-6);
 
+		// Calling RefreshIfNeeded with unchanged path/world should be a fast no-op
+		const int32 LiveCached = Reg.RefreshIfNeeded(nullptr, TempMarksPath);
+		const bool bCachedOk = LiveCached == 0 && Reg.Find(TEXT("farm"), TEXT("lure"), TEXT("pond_west")) == AfterMark;
+
 		FS47AnchorEntry LiveEntry;
 		LiveEntry.Area = FName(TEXT("farm"));
 		LiveEntry.Kind = FName(TEXT("lure"));
 		LiveEntry.Id = FName(TEXT("pond_west"));
 		LiveEntry.WorldUE = FVector(-25000.0, 95000.0, 400.0);
-		LiveEntry.PosThree = WorldUEToThree(LiveEntry.WorldUE);
-		LiveEntry.AreaPosThree = SceneThreeToArea(LiveEntry.Area, LiveEntry.Id, LiveEntry.PosThree);
+		LiveEntry.bHasWorldUE = true;
 		LiveEntry.RadiusM = 52.0;
 		LiveEntry.LookAtId = FName(TEXT("road_bend"));
 		LiveEntry.GroupName = FName(TEXT("night_patrol"));
@@ -843,6 +1098,13 @@ bool FS47AnchorRegistry::SelfTest(TArray<FString>& Lines)
 			&& !Reg.HasLiveAnchors(TEXT("road"))
 			&& Reg.LiveCount() == 1;
 
+		// ClearLiveWorld clears live entries without wiping marks/defaults
+		Reg.ClearLiveWorld(nullptr);
+		const FS47AnchorEntry* AfterClearLive = Reg.Find(TEXT("farm"), TEXT("lure"), TEXT("pond_west"));
+		const bool bClearLiveOk = AfterClearLive
+			&& AfterClearLive->Source == S47AnchorRegistry::ESource::MarksJson
+			&& Reg.LiveCount() == 0;
+
 		const FString MissingPath = TempMarksPath + TEXT(".missing");
 		Reg.RefreshFromWorld(nullptr, MissingPath);
 		const FS47AnchorEntry* RevertedDef = Reg.Find(TEXT("farm"), TEXT("lure"), TEXT("pond_west"));
@@ -851,8 +1113,14 @@ bool FS47AnchorRegistry::SelfTest(TArray<FString>& Lines)
 			&& !Reg.HasLiveAnchors()
 			&& Reg.LiveCount() == 0;
 
-		Check(bDefOk && bMarkOk && bLiveOk && bRevertOk,
-			TEXT("strict priority enforced: LiveActor > MarksJson > DefaultDef, and RefreshFromWorld safely clears stale live/marks"));
+		// Reset() restores all 49 built-in default entries
+		Reg.Reset();
+		const bool bResetRestoresBuiltins = Reg.List().Num() == 49
+			&& Reg.Find(TEXT("saro"), TEXT("seat"), TEXT("ctrl_window")) != nullptr
+			&& Reg.LiveCount() == 0;
+
+		Check(bZeroOriginOk && bDefOk && bMarkOk && bCachedOk && bLiveOk && bClearLiveOk && bRevertOk && bResetRestoresBuiltins,
+			TEXT("strict priority (LiveActor > MarksJson > DefaultDef), zero-origin road conversion, caching, ClearLiveWorld, and Reset restoring built-in defaults"));
 	}
 
 	// 3. Built-in Defs[] + UE <-> Three / FromRoad conversions against known anchor coordinates

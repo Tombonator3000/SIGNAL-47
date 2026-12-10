@@ -1030,6 +1030,7 @@ void AS47Web::BeginPlay()
 	BuildNativeLighting();
 	S47Startup::Mark(TEXT("Web:860 BuildNativeLighting()")); // LAG-STARTUP-20261126 (log only)
 	BuildZonePostVolumes();
+	FS47AnchorRegistry::Get().AttachWorldHooks(GetWorld());
 	BuildArtSublevel();
 	Enter(TEXT("saro"));
 	S47Startup::Mark(TEXT("Web:861 Enter(TEXT())")); // LAG-STARTUP-20261126 (log only)
@@ -1179,7 +1180,7 @@ void AS47Web::Enter(const FString& Area)
 	{
 		if (UTexture2D* Tex = LoadObject<UTexture2D>(nullptr, **T)) SkyMid->SetTextureParameterValue(TEXT("Sky"), Tex);
 	}
-	FS47AnchorRegistry::Get().RefreshFromWorld(GetWorld());
+	FS47AnchorRegistry::Get().RefreshIfNeeded(GetWorld());
 }
 
 void AS47Web::ApplyHemi()
@@ -2687,5 +2688,14 @@ void AS47Web::BuildArtSublevel()
 	const TSoftObjectPtr<UWorld> ArtLevel(FSoftObjectPath(TEXT("/Game/Signal47/Maps/CalicheWorld_Art.CalicheWorld_Art")));
 	ArtSublevel = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(
 		World, ArtLevel, FVector::ZeroVector, FRotator::ZeroRotator, bSuccess, TEXT("CalicheWorld_Art_Inst"));
+	if (bSuccess && ArtSublevel)
+	{
+		ArtSublevel->OnLevelShown.AddDynamic(this, &AS47Web::OnSublevelShown);
+	}
 	UE_LOG(LogS47Web, Display, TEXT("S47: CalicheWorld_Art sublevel streamed (%s)"), bSuccess && ArtSublevel ? TEXT("PASS") : TEXT("FAIL"));
+}
+
+void AS47Web::OnSublevelShown()
+{
+	FS47AnchorRegistry::Get().RefreshFromWorld(GetWorld());
 }
