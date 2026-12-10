@@ -6,8 +6,8 @@
 
 Oppstartshygiene gjennomført: maskinsperre aktiv (`systemd-inhibit --who=signal47`), `wt-ai` sikre kilder kopiert til `unreal/ArtSource/Lived/saro/` og avviklet til **4 arbeidskopier totalt** (`SIGNAL-47` + `wt-n1`, `wt-lift`, `wt-loopb`), eldre testbygg ryddet via `prune-test-builds.py` (>= 137 GB ledig på `/home`), og krasjsjekk i `~/Games/Signal47/Linux/Signal47/Saved/Crashes/` viser 0 krasjer etter 29. nov (`Chaos::FPendingSpatialDataQueue::Remove`).
 
-- **Hovedkopi (`SIGNAL-47`, `codex/caliche-originalbutikk` @ `5afa072b3`):** Integrasjon, syntakssjekk, `q.py`-motorvindu, `gate.py`-fletting og endelig D333-pakking/installasjon. Ledig plass kl. 04:36: **145 GB** på `/home`, `systemd-inhibit` aktiv (`1085204`).
-- **Flettet & verifisert i dette skiftet (`Bolke 1–10`, alle med uavhengig kodegjennomgang + `gate.py --quick` 0 FAIL):**
+- **Hovedkopi (`SIGNAL-47`, `codex/caliche-originalbutikk` @ `67f272e40`):** Integrasjon, syntakssjekk, `q.py`-motorvindu, `gate.py`-fletting og endelig D333-pakking/installasjon. Timessjekk kl. 05:15 CET: **145 GB** ledig på `/home`, `systemd-inhibit` aktiv (`1085204`).
+- **Flettet & verifisert i dette skiftet (`Bolke 1–12`, alle med uavhengig kodegjennomgang + `gate.py --quick` 0 FAIL):**
   - **Bolke 1–3 (`NATT-ANKER`, `FELT-0212`, `TOM-1127-22`, `PLAN-CHECK-1/2`, `GPU-FPS`/`LAG-STARTUP`):** Flettet med 0 FAIL.
   - **Bolke 4 (`990dc99cd` + `6121c2489`):** `CALICHE-GROUND` + `GRANGE-GROUND` bakt til `SM_FF_Ground_Road` (6 steder, `0.0021 m`), `Jeep2 r16c` (Gauntlet 8.5/10 PASS, 4K/2K PBR, UE-import PASS), `-S47SaroToiletTest` PASS, 5 nye Night Shift-ruter PASS=5 FAIL=0 (`odd-visitors-5/9`, `bin-pile`, `ending-clean/taken`), verkstedgulv-verifisering PASS.
   - **Bolke 5 (`1b7ea3f88`):** `PLAY-31-32` (`S47Decoder` lyd/romklang), `SIGNAL-EXT-08` (`S47ReceiverMonitor`), `Rig2SeatY = 0.15` (`-S47CattleRigShots` hatt klarer C10-taket), `BakedMatch` (Feed & Sheriff logger `baked into the ground mesh` på ramme 1), og `S47Handling`/Story-opprydding.
@@ -15,13 +15,18 @@ Oppstartshygiene gjennomført: maskinsperre aktiv (`systemd-inhibit --who=signal
   - **Bolke 7–8 (`8720d23a9` -> `8d0d7b166`):** `PLAY-31-19` `PlaceCorridorSide` + diagnostikk, `S47Blockers::SelfTest` i HUD + Motel/Array `Looks (M6)`, `D203` dyp rubinrød alarmlampe under ACES (`-S47AlarmLampShots` PASS, 15 bilder inspisert), styrket `PLAY-31-34` `Tubes`-selvtest, `SCHOOL-V2` `SchoolShutAudit` + `WalkBothShut` med E1+S1 sperret, `S47HighwayPower::SyncStemObstacles` (`Looks (M6)` Motel **0 blockers PASS** og Farm **0 blockers PASS**), og `S47TownSites` fjernet `temp:breather:*` + stor skolegård `drive road#1780`.
   - **Bolke 9 (`e442e0fce`):** `S47RecordsRoom` `records:doorThreshold`-terskelplate + `S47RoswellWorld::Support()` (`bPlanningExhausted`-lekkasje fikset), `S47LooksDev` `BuiltIn[]` utvidet med SARO V2-skall, `FS47CalicheFx::SelfTest` registrert i `S47HUD`, `STORY-OUT` 3a (`S47Substation*`).
   - **Bolke 10 (`5afa072b3`):** `S47Web::RetireMovedGasSignCollider` rettet (`prop:gasStation`), `S47TownSites` `PartActiveInCollision`/`DressBox` delt mellom `SetColliders` og `SetDrive` (`DressedGroups`), `S47RoswellBrain::Move` `TryStep`/sømbro + sidelengssteg for `door south`-stans, og `STORY-OUT` 3b (`S47Flow::GameState`).
-  - **Sløyfe 1 bekreftet etter Bolke 9 + 10 (`task-7927`, `RC=0`):**
-    * `-S47AlienDoorTestDoor=all`: **5/5 dører PASS** (`exit`, `south` med `0 turn-backs, 0 freed`, `east`, `lab`, `records`; bilder inspisert i `/home/tom/scratch-bm/aliendoor-verify5/`).
-    * `-S47DevSweepGroup="Looks (M6)"`: **45/45 PASS (0 FAIL)** (`SARO: things in the walls` 0 treff, og **0 blockers** på SARO, Main Street, vei, arrayfelt, motell og gård).
-- **Pågående Bolke 11 (`codex/shift-b11-combined` @ `ef01b3159`, `SYNTAX/LINT PASS` + `APPROVED`, sendes til `gate.py --quick`):**
-  - **`wt-n1` (`11A`, `d657f5e32`):** `PROPS-REUSE` + `TOILET-LOOK` deterministisk `SelfTest`-dekning i `S47PropsReuse.cpp` og `S47SaroToilet.cpp`.
-  - **`wt-lift` (`11B`, `0f7dc5cd3`):** `CHURCH-COLONIAL` skriftestol + sakristiskap i `Tools/cosmosconvent/layout.py` -> `church_convent.json` (`WayOut Pocket == 0`), misjonskirkens silhuett i `SS47FieldMap.cpp`, samt `S47Convent::SelfTest`.
-  - **`wt-loopb` (`11C`, `acb3da95e`):** `STORY-OUT` skive 3c (`S47ArrivalArea` i `S47EveningVisual.h/.cpp` og `S47Evening.cpp`).
+  - **Bolke 11 (`6c391d18a`, `gate.py --quick` PASS `28.9s` / `111.6s`):** `PROPS-REUSE` + `TOILET-LOOK` deterministisk `SelfTest` (`S47PropsReuse.cpp`, `S47SaroToilet.cpp`), `CHURCH-COLONIAL` skriftestol + sakristiskap + misjonskirke-silhuett (`layout.py`, `church_convent.json`, `SS47FieldMap.cpp`, `S47Convent.cpp`), `STORY-OUT` 3c (`S47ArrivalArea` i `S47EveningVisual.h/.cpp` og `S47Evening.cpp`).
+  - **`TOILET-LOOK-20261124` runde 2 (`5470e7d51`):** Bakt i Blender (`SAROTOILET VALIDATE PASS 0 issues`), importert (`SAROTOILETV2 IMPORT PASS 8 meshes 63 assets`), og verifisert i Unreal via `-S47SaroToiletTest` (`RC=0`, `S47: saro toilet test PASS`, 4 bilder inspisert med ovale boltehetter og slitt speil).
+  - **Bolke 12 (`67f272e40`, `gate.py --quick` PASS `39.3s` / `106.8s`):** Alle 6 `SelfTest`-kandidater bekreftet transitive + `-S47Freeform` i `webaudio-compare/compare.py`; `TOWN-REMODEL-20261112` skrånende fortau + fugebakstykker i `S47TownRemodel.cpp` (Radio, Cinema, Feed); `STORY-OUT` 3d i `S47Flow.cpp`.
+  - **Sløyfe 1 / Diagnostikk-runde 1 (`/home/tom/scratch-bm/diag-b11/`):**
+    * `-S47AlienDoorTestDoor=all`: **5/5 PASS**; `-S47DevSweepGroup="Looks (M6)"`: **45/45 PASS (0 blockers)**.
+    * `-S47SchoolWalkTest`: **PASS 65/65**; `-S47FreeformEvidenceTest`: **PASS (78 steg / 102 sjekker)**.
+    * `-S47MissionAldereteTest`: **FAIL 50/52** (`farm_lights` `mesa_light`-anker 320 m bort mistet plassvern i `EventDistance`, pluss `TallKeptFarOn` 47 m mot gammel `42.5`-grense i test).
+    * `-S47AssessMonthTest=routine`: **FAIL** på dag 32 (`dusk_orb` ble hengende på tvers av 6-timers hopp og holdt `OneAtATime()` aktiv).
+- **Pågående Bolke 13 (tre disjunkte arbeidskopier, parallelt med Diagnostikk-runde 2 i `q.py`):**
+  - **`wt-n1` (`13A`, `codex/shift-b13a-alderete-dusk`):** Eier `S47FreeformDirector.cpp`, `S47MissionAldereteTest.cpp` (fiks `farm_lights`/`EventDistance` plassvern, `TallKeptFarOn`-grense og `DuskOrbPastDawn` for `S47AssessMonthTest=routine`).
+  - **`wt-lift` (`13B`, `codex/shift-b13b-nightshift-workshop`):** Eier `S47MidnightBackrooms.cpp`, `S47StationGrime.cpp`, `Config/Props/gas_grime.json` (demp utbrent midtfelt på verkstedgulv + olje-/slitasjedekaler mot `ref_1986_workshop.png`).
+  - **`wt-loopb` (`13C`, `codex/shift-b13c-school-altroute`):** Eier `S47TownSites.cpp` (legg til `-S47SchoolAltRouteTest` for `SCHOOL-V2` fluktrute med `E1` og `S1` sperret).
 
 ## D330–D331 · Caliche Night Shift AAA-løft & visuell finpuss 9. desember 2026 (Caliche 0.9.331 installert)
 
