@@ -7,9 +7,14 @@
 #include "S47Web.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
+#include "Misc/PackageName.h"
 #include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "UObject/Package.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47OpenLand, Log, All);
 
@@ -102,6 +107,49 @@ namespace
 		for (auto* C : Touched) { C->MarkRenderStateDirty(); if (auto* H = Cast<UHierarchicalInstancedStaticMeshComponent>(C)) H->BuildTreeIfOutdated(false, true); }
 	}
 
+	// PT-FARM-GROUND: the rim's fence draws on UHierarchicalInstancedStaticMeshComponent, so a material without
+	// MATUSAGE_InstancedStaticMeshes falls back to the engine's grey default grid in cooked builds. Verify instancing
+	// usage before binding M_Town_DarkWood / M_Town_Metal, and fall back to a tinted M_Web_Lit_Opaque MID if missing
+	// or unflagged.
+	bool InstancedMaterialReady(const UMaterialInterface* Material)
+	{
+		const UMaterial* Base = Material ? Material->GetMaterial() : nullptr;
+		const EBlendMode Blend = Material ? Material->GetBlendMode() : BLEND_Translucent;
+		return Base && Base->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes)
+			&& Material->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes)
+			&& Material->CheckMaterialUsage_Concurrent(MATUSAGE_InstancedStaticMeshes)
+			&& (Blend == BLEND_Opaque || Blend == BLEND_Masked);
+	}
+
+	UMaterialInterface* LoadPackageMaterial(const TCHAR* Package)
+	{
+		if (!Package || !FPackageName::DoesPackageExist(Package)) return nullptr;
+		const FString ObjectPath = FString(Package) + TEXT(".") + FPaths::GetBaseFilename(Package);
+		return LoadObject<UMaterialInterface>(nullptr, *ObjectPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+
+	UMaterialInterface* ResolveFenceMaterial(UObject* Outer, const TCHAR* Package, const TCHAR* Role, uint32 FallbackHex, float Roughness, float Metalness, bool* bOutUsedFallback = nullptr, bool bWarn = true)
+	{
+		if (bOutUsedFallback) *bOutUsedFallback = false;
+		if (UMaterialInterface* Mat = LoadPackageMaterial(Package); InstancedMaterialReady(Mat)) return Mat;
+		if (bWarn)
+		{
+			UE_LOG(LogS47OpenLand, Warning, TEXT("S47: rim fence %s material (%s) is missing or lacks MATUSAGE_InstancedStaticMeshes; using lit instanced fallback"),
+				Role ? Role : TEXT("fence"), Package ? Package : TEXT("null"));
+		}
+		UMaterialInterface* Base = LoadPackageMaterial(TEXT("/Game/Web/Base/M_Web_Lit_Opaque"));
+		if (!InstancedMaterialReady(Base)) return nullptr;
+		UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, Outer ? Outer : GetTransientPackage());
+		if (!Mid) return nullptr;
+		Mid->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(FallbackHex));
+		Mid->SetScalarParameterValue(TEXT("NativeLighting"), 1.f);
+		Mid->SetScalarParameterValue(TEXT("Roughness"), Roughness);
+		Mid->SetScalarParameterValue(TEXT("Metalness"), Metalness);
+		Mid->SetScalarParameterValue(TEXT("EmissivePower"), 0.f);
+		if (bOutUsedFallback) *bOutUsedFallback = true;
+		return Mid;
+	}
+
 	UHierarchicalInstancedStaticMeshComponent* NewFencePart(AS47Web* W, UStaticMesh* Cube, UMaterialInterface* Material, int32 Cull)
 	{
 		auto* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(W);
@@ -123,8 +171,13 @@ namespace
 		PostCount = 0;
 		UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 		if (!Cube) { UE_LOG(LogS47OpenLand, Warning, TEXT("S47: no cube for the rim's fence: it is not drawn")); return; }
-		auto* Wood = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/TownBuildings/Materials/M_Town_DarkWood.M_Town_DarkWood"));
-		auto* Metal = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/TownBuildings/Materials/M_Town_Metal.M_Town_Metal"));
+		UMaterialInterface* Wood = ResolveFenceMaterial(W, TEXT("/Game/TownBuildings/Materials/M_Town_DarkWood"), TEXT("post"), 0x4b3828, .85f, 0.f);
+		UMaterialInterface* Metal = ResolveFenceMaterial(W, TEXT("/Game/TownBuildings/Materials/M_Town_Metal"), TEXT("wire"), 0x6f7376, .45f, .85f);
+		if (!Wood || !Metal)
+		{
+			UE_LOG(LogS47OpenLand, Warning, TEXT("S47: rim fence skipped: no instancing-ready material for posts or wires"));
+			return;
+		}
 		UHierarchicalInstancedStaticMeshComponent* Posts = NewFencePart(W, Cube, Wood, 130000), * Wires = NewFencePart(W, Cube, Metal, 45000);
 		using namespace S47OpenLand;
 		const double X0 = RimX0 - FenceOut, X1 = RimX1 + FenceOut, Z0 = RimZ0 - FenceOut, Z1 = RimZ1 + FenceOut;
@@ -311,6 +364,32 @@ namespace S47OpenLand
 		const bool bOk = Found == 2 * 7801 && Kept == 0 && bThin;
 		Lines.Add(FString::Printf(TEXT("%s highway fence gone: %d of %d points on its two lines keep wire or post (want 0); the pasture's keep %d (counted only); long and thin %d"),
 			bOk ? TEXT("PASS") : TEXT("FAIL"), Kept, Found, Pasture, bThin ? 1 : 0));
-		return bOk;
+
+		// PT-FARM-GROUND: rim fence HISM materials must be instancing-ready or fall back to an instancing-ready lit MID.
+		bool bMatOk = !InstancedMaterialReady(nullptr) && LoadPackageMaterial(TEXT("/Game/DoesNotExist/M_Missing_RimFence")) == nullptr;
+		if (UMaterialInterface* Trans = LoadPackageMaterial(TEXT("/Game/Web/Base/M_Web_Unlit_Trans")))
+			bMatOk &= !InstancedMaterialReady(Trans);
+		const bool bLitBase = FPackageName::DoesPackageExist(TEXT("/Game/Web/Base/M_Web_Lit_Opaque"));
+		auto CheckMat = [&](const TCHAR* Package, const TCHAR* Role, uint32 Hex, float Rough, float Metalness)
+		{
+			bool bFallback = false;
+			UMaterialInterface* Resolved = ResolveFenceMaterial(GetTransientPackage(), Package, Role, Hex, Rough, Metalness, &bFallback);
+			if (FPackageName::DoesPackageExist(Package))
+			{
+				UMaterialInterface* Loaded = LoadPackageMaterial(Package);
+				bMatOk &= Loaded && InstancedMaterialReady(Loaded) && Resolved == Loaded && !bFallback;
+			}
+			else if (bLitBase) bMatOk &= Resolved && InstancedMaterialReady(Resolved) && bFallback;
+			else bMatOk &= Resolved == nullptr && !bFallback;
+		};
+		CheckMat(TEXT("/Game/TownBuildings/Materials/M_Town_DarkWood"), TEXT("post"), 0x4b3828, .85f, 0.f);
+		CheckMat(TEXT("/Game/TownBuildings/Materials/M_Town_Metal"), TEXT("wire"), 0x6f7376, .45f, .85f);
+		bool bMissingFallback = false;
+		UMaterialInterface* Missing = ResolveFenceMaterial(GetTransientPackage(), TEXT("/Game/DoesNotExist/M_Missing_RimFence"), TEXT("test"), 0x4b3828, .85f, 0.f, &bMissingFallback, false);
+		if (bLitBase) bMatOk &= Missing && InstancedMaterialReady(Missing) && bMissingFallback;
+		else bMatOk &= Missing == nullptr && !bMissingFallback;
+		Lines.Add(FString::Printf(TEXT("%s rim fence HISM materials: instanced usage check and lit fallback verified (missing fallback=%d)"),
+			bMatOk ? TEXT("PASS") : TEXT("FAIL"), bMissingFallback ? 1 : 0));
+		return bOk && bMatOk;
 	}
 }
