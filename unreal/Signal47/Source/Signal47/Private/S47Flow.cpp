@@ -3457,7 +3457,7 @@ S47J::FObj US47Flow::GameState()
 	State->RemoveField(TEXT("observing")); // STORY-OUT-20261123: the Story evening's observing schedule is gone; an old save's field is dropped, as Freeform always did
 	// G2-20261119: the spine (SC04, SC08, SC11) is gone; an old save's "spine" is kept as it was (read by nothing).
  // Otherwise retain Carry's exact unknown JSON value; disabling an unsupported version must not erase it.
-	if (Checkpoint == TEXT("freeform") || Checkpoint == TEXT("routine") || Checkpoint == TEXT("nightService"))
+	if (Checkpoint == TEXT("freeform") || Checkpoint == TEXT("routine"))
 	{
 		const S47J::FObj Routine = M->Story->SaveRoutine();
 		// STORY-OUT-20261123: in Freeform the room's radio and jacket (S47SaroRoomThings) under the routine's names, radioOn, radioHeard, jacket
