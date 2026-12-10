@@ -185,9 +185,11 @@ namespace S47TownSites
 	FBox2D ModelRect(const FSite& S, const FSite::FWall& R);
 	// All of them, for the survey sheet.
 	TArray<FBox2D> SolidFootprints();
-	// TRUCK-FOOT-20261125: what holds the truck (FS47TownSites::SetDrive): as SolidFootprints, with a standing model's TruckFoot in its
-	// ModelFoot's place while s47.town.TruckFoot is 1.
-	TArray<FBox2D> DriveFootprints();
+	// Road-local 2D footprints holding the walker (active non-dressed solid parts and, for standing ModelsUp() sites, S.Walls).
+	TArray<FBox2D> WalkFootprints(const TSet<FString>* DressedGroups = nullptr);
+	// TRUCK-FOOT-20261125: what holds the truck (FS47TownSites::SetDrive): active non-dressed solid parts, with a standing model's
+	// TruckFoot in its ModelFoot's place while s47.town.TruckFoot is 1 (and Yards only while it is 0).
+	TArray<FBox2D> DriveFootprints(const TSet<FString>* DressedGroups = nullptr);
 	/** PCG-TOWN-BARE: a late site (S47TownMap's roads, lots, terraces, stairs) has registered bare ground (S47GroundEdits::SetBare): the plants
 	 *  already standing there are to be hidden again, on the next Step. */
 	void PlantsStale();
@@ -213,6 +215,9 @@ public:
 	int32 ColliderCount() const;
 	int32 HiddenPlants() const { return Hidden.Num(); }
 	bool Seated(const FString& Id) const;
+	// World-space 2D boxes expected to hold the walker (CollidersMutable("road")) and the truck (LegArea("road")->Obstacles):
+	// active non-dressed solid parts (or baked ShellRockStrips), colliding Dress pieces, and ModelsUp() walls/drive footprints.
+	void ExpectedCollisionBoxes(TArray<FBox2D>& OutWalk, TArray<FBox2D>& OutDrive) const;
 	// N1110: the Breather's draft, words and night (S47Breather.h), on the pieces of its row.
 	class FS47Breather* Breather() const { return BreatherPart.Get(); }
 	// PHOTO-LOOP-20261122 (S47PhotoLoop.h, s47.photo.Coherence): the trailer court's water tower as it is drawn (its bTower parts, shown),
@@ -271,6 +276,7 @@ private:
 	TSharedPtr<struct FS47SchoolWalk> SchoolWalk;
 	void StepSchoolWalk(double Dt);
 	void WallLevels(const S47TownSites::FSite& S);
+	void CollectActiveWorldBoxes(const S47TownSites::FSite& S, TFunctionRef<void(const FBox2D&, const FString&)> Emit) const;
 	void BuildLamps();
 	void StepLamps();
 	bool Build();
