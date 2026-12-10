@@ -29,8 +29,8 @@ void FS47FreeformTest::StepAlarmLampShots(double Dt)
  if(Age>150){Finish(false,FString::Printf(TEXT("alarm lamp shots exceeded the time bound at stage %d"),Stage));return;}
  if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Freeform->Field||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->World)return;
  auto& F=*M->Freeform;FS47FreeformWorld& W=*F.Field;
- IConsoleVariable* Lamp=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.ArrayAlarmLamp"));
- IConsoleVariable* Lit=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.ArrayAlarmLampTest"));
+ static IConsoleVariable* const Lamp=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.ArrayAlarmLamp"));
+ static IConsoleVariable* const Lit=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.ArrayAlarmLampTest"));
  static const TCHAR* const Modes[]={TEXT("off"),TEXT("on"),TEXT("old")};
  static const TCHAR* const Views[]={TEXT("seat"),TEXT("close"),TEXT("side"),TEXT("door-south"),TEXT("door-east")};
  constexpr int32 ViewCount=int32(UE_ARRAY_COUNT(Views)),ShotCount=ViewCount*int32(UE_ARRAY_COUNT(Modes));
