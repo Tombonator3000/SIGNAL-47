@@ -2607,6 +2607,8 @@ void Init(US47Main* M)
 
 namespace
 {
+ constexpr int32 MaxInteriorShadowsPerBuilding = 4;
+
  // Per-light interior shadow gating: lights in the player's current room (+1 m XY margin, Floor - 0.5 .. Ceiling + 0.5 Z slab) always cast shadows;
  // cross-room spillover is gated to 3D eye-height (Bz + 1.5 m) proximity (5.5 m enable / 7.0 m hysteresis) and missing rooms fall back to 8.0 / 10.5 m.
  bool InteriorLightShouldCastShadow(const FPlan& Plan, const FLight& PL, double Bx, double By, double Bz, bool bCurrentlyActive)
@@ -2622,6 +2624,39 @@ namespace
   return DistM <= EffectiveM;
  }
 
+ // True when the player stands inside one of Plan's rooms (0.2 m interior-doorway pad, clamped inside Footprint when valid, within room Floor/Ceiling Z slab).
+ bool IsPlayerInsidePlan(const FPlan& Plan, double Bx, double By, double Bz)
+ {
+  if (Plan.Foot.Ok() && !Plan.Foot.In(Bx, By, -0.05)) return false;
+  for (const FRoom& R : Plan.Rooms)
+  {
+   const double Ceiling = R.Ceiling > R.Floor ? R.Ceiling : R.Floor + 3.0;
+   if (R.R.In(Bx, By, 0.2) && Bz >= R.Floor - 0.5 && Bz <= Ceiling + 0.1) return true;
+  }
+  return false;
+ }
+
+ bool IsInStrictRoom(const FPlan& Plan, const FLight& PL, double Bx, double By, double Bz)
+ {
+  const FRoom* R = Plan.Room(PL.Room);
+  if (!R) return false;
+  const double Ceiling = R->Ceiling > R->Floor ? R->Ceiling : R->Floor + 3.0;
+  return R->R.In(Bx, By, 0.15) && Bz >= R->Floor - 0.5 && Bz <= Ceiling + 0.1;
+ }
+
+ // Suppresses distant other-building outside* shadows while the player is indoors (> 16/18 m from footprint), keeping own-building and close exterior transitions intact.
+ bool OutsideShadowsShouldCast(double Near, double DistFoot, bool bInOtherBuilding, bool bCurrentlyActive)
+ {
+  if (Near <= 0) return true;
+  constexpr double OutsideShadowNearM = 80.;
+  if (bInOtherBuilding)
+  {
+   constexpr double OtherOutsideEnableM = 16., OtherOutsideHoldM = 18.;
+   return DistFoot <= (bCurrentlyActive ? OtherOutsideHoldM : OtherOutsideEnableM);
+  }
+  return DistFoot <= FMath::Max(Near, OutsideShadowNearM);
+ }
+
  void SetLightShadowActive(FLightRt& L, bool bWantLight)
  {
   if (bWantLight == L.bShadowActive) return;
@@ -2629,11 +2664,50 @@ namespace
   L.bShadowActive = bWantLight;
  }
 
- void UpdateShadowGating(FBuilt& B, const FVector& PlayerPos)
+ // Selects active interior shadow lights within MaxActive, prioritizing current-room lights, lower ShadowRank (0 hero before 1 before 2+; -1 -> 1),
+ // and closer 3D eye distance (with 0.5 m hysteresis for already-active shadows).
+ void SelectInteriorShadowLights(const FPlan& Plan, double Bx, double By, double Bz, int32 MaxActive, TArray<FLightRt>& Lights)
+ {
+  struct FCandidate
+  {
+   int32 LightIdx = 0;
+   bool bSameRoom = false;
+   int32 Rank = 1;
+   double EffDist = 0;
+  };
+  TArray<FCandidate, TInlineAllocator<32>> Passing;
+  for (int32 I = 0; I < Lights.Num(); ++I)
+  {
+   FLightRt& L = Lights[I];
+   if (!L.bShadow || !Plan.Lights.IsValidIndex(L.Plan)) continue;
+   const FLight& PL = Plan.Lights[L.Plan];
+   if (PL.Room.StartsWith(TEXT("outside"))) continue;
+   if (!InteriorLightShouldCastShadow(Plan, PL, Bx, By, Bz, L.bShadowActive))
+   {
+    SetLightShadowActive(L, false);
+    continue;
+   }
+   const double DistM = FMath::Sqrt(FMath::Square(Bx - PL.At.X) + FMath::Square(By - PL.At.Y) + FMath::Square((Bz + 1.5) - PL.At.Z));
+   const int32 Rank = PL.ShadowRank < 0 ? 1 : PL.ShadowRank;
+   Passing.Add({ I, IsInStrictRoom(Plan, PL, Bx, By, Bz), Rank, L.bShadowActive ? DistM - 0.5 : DistM });
+  }
+  if (MaxActive <= 0 || Passing.Num() <= MaxActive)
+  {
+   for (const FCandidate& C : Passing) SetLightShadowActive(Lights[C.LightIdx], true);
+   return;
+  }
+  Passing.StableSort([](const FCandidate& X, const FCandidate& Y)
+  {
+   if (X.bSameRoom != Y.bSameRoom) return X.bSameRoom;
+   if (X.Rank != Y.Rank) return X.Rank < Y.Rank;
+   return X.EffDist < Y.EffDist;
+  });
+  for (int32 K = 0; K < Passing.Num(); ++K) SetLightShadowActive(Lights[Passing[K].LightIdx], K < MaxActive);
+ }
+
+ void UpdateShadowGating(FBuilt& B, const FVector& PlayerPos, const FBuilt* InsideBuilding)
  {
   const double Near = CVarTownRemodelShadowNear.GetValueOnGameThread();
-  constexpr double OutsideShadowNearM = 80.;
-  const double OutsideNear = Near <= 0 ? 0. : FMath::Max(Near, OutsideShadowNearM);
   const FBox4& Foot = B.Plan.Foot;
   const double Bx = PlayerPos.X - B.Plan.Root.X, By = B.Plan.Root.Z - PlayerPos.Z, Bz = PlayerPos.Y - B.Plan.Root.Y;
   const double DistFoot = FMath::Sqrt(FMath::Square(FMath::Max3(Foot.X0 - Bx, 0., Bx - Foot.X1)) + FMath::Square(FMath::Max3(Foot.Y0 - By, 0., By - Foot.Y1)));
@@ -2644,28 +2718,23 @@ namespace
    {
     B.ShadowsNear = 0;
     for (FLightRt& L : B.Lights)
-     if (L.bShadow && !B.Plan.Lights[L.Plan].Room.StartsWith(TEXT("outside")))
+     if (L.bShadow && B.Plan.Lights.IsValidIndex(L.Plan) && !B.Plan.Lights[L.Plan].Room.StartsWith(TEXT("outside")))
       SetLightShadowActive(L, false);
    }
   }
   else
   {
    B.ShadowsNear = 1;
-   for (FLightRt& L : B.Lights)
-   {
-    if (!L.bShadow) continue;
-    const FLight& PL = B.Plan.Lights[L.Plan];
-    if (PL.Room.StartsWith(TEXT("outside"))) continue;
-    SetLightShadowActive(L, InteriorLightShouldCastShadow(B.Plan, PL, Bx, By, Bz, L.bShadowActive));
-   }
+   SelectInteriorShadowLights(B.Plan, Bx, By, Bz, Near > 0 ? MaxInteriorShadowsPerBuilding : 0, B.Lights);
   }
-  const int32 WantOutside = OutsideNear <= 0 || DistFoot <= OutsideNear ? 1 : 0;
+  const bool bInOtherBuilding = InsideBuilding != nullptr && InsideBuilding != &B;
+  const int32 WantOutside = OutsideShadowsShouldCast(Near, DistFoot, bInOtherBuilding, B.ShadowsOutsideNear == 1) ? 1 : 0;
   if (WantOutside != B.ShadowsOutsideNear)
   {
    B.ShadowsOutsideNear = WantOutside;
    const bool bWantOutside = WantOutside != 0;
    for (FLightRt& L : B.Lights)
-    if (L.bShadow && B.Plan.Lights[L.Plan].Room.StartsWith(TEXT("outside")))
+    if (L.bShadow && B.Plan.Lights.IsValidIndex(L.Plan) && B.Plan.Lights[L.Plan].Room.StartsWith(TEXT("outside")))
      SetLightShadowActive(L, bWantOutside);
   }
  }
@@ -2675,6 +2744,19 @@ void Update(US47Main* M)
 {
  if (!M || !M->Web || Built.IsEmpty()) return;
  bool bAny = false;
+ const FBuilt* InsideBuilding = nullptr;
+ FVector PlayerPos = FVector::ZeroVector;
+ if (M->Player)
+ {
+  PlayerPos = FVector(M->Player->Pos.X, M->Player->FloorY + M->Player->Lift, M->Player->Pos.Z);
+  for (const auto& Pair : Built)
+  {
+   const FBuilt& B = Pair.Value;
+   if (!B.bOn) continue;
+   const double Bx = PlayerPos.X - B.Plan.Root.X, By = B.Plan.Root.Z - PlayerPos.Z, Bz = PlayerPos.Y - B.Plan.Root.Y;
+   if (IsPlayerInsidePlan(B.Plan, Bx, By, Bz)) { InsideBuilding = &B; break; }
+  }
+ }
  for (auto& Pair : Built)
  {
   FBuilt& B = Pair.Value;
@@ -2699,9 +2781,9 @@ void Update(US47Main* M)
   // (the old studio's photograph is shown and hidden by the town's own night: kept out each frame; a handful of nodes)
   for (FS47Obj& O : B.HiddenObjs) if (O) O.SetVisible(false);
   if (!B.bLotMoved && CVarTownRemodelGround.GetValueOnGameThread()) B.bLotMoved = MoveLot(M->Web, B.Plan);
-  // look2 + perf-b16a + perf-b17a + perf-b18a: outside* lights use an 80 m footprint gate; interior lights gate per 3D room (+1 m XY margin, [-0.5, +0.5] Z slab)
-  // with 5.5/7.0 m 3D cross-room proximity from eye height (8.0/10.5 m missing-room fallback) while within s47.TownRemodelShadowNear metres. Switched on state change only.
-  if (M->Player) UpdateShadowGating(B, FVector(M->Player->Pos.X, M->Player->FloorY + M->Player->Lift, M->Player->Pos.Z));
+  // look2 + perf-b16a + perf-b17a + perf-b18a: outside* lights use an 80 m footprint gate (suppressed past 16/18 m on other buildings while indoors);
+  // interior lights gate per 3D room (+1 m XY margin, [-0.5, +0.5] Z slab) with 5.5/7.0 m cross-room proximity and ShadowRank-prioritized cap (4) while within s47.TownRemodelShadowNear. Switched on state change only.
+  if (M->Player) UpdateShadowGating(B, PlayerPos, InsideBuilding);
   // S47Props placed anew after this building stood (AS47Props::Build empties its floors and places the old station again): it
   // should not happen without S47CalicheAccess::Init coming after, and if it does it is said loudly and put right.
   bool bLost = !B.Floors.IsEmpty() && AS47Props::FloorCount(FString(TEXT("remodel:")) + B.Plan.Id) == 0;
@@ -3538,6 +3620,108 @@ bool SelfTest(TArray<FString>& Lines)
 
   Check(bRoomFar && bCrossRoom && bMissingRoom && bVerticalRoom && bDiagonal3D,
    TEXT("interior shadow gating: 3D room +1.0 m XY / [-0.5,+0.5] Z slab, 5.5/7.0 m 3D cross-room proximity, 8.0/10.5 m missing-room fallback, upstairs containment, and 3D diagonal rejection"));
+ }
+ // ShadowRank-aware per-building interior shadow budget and indoor distant-outside* suppression
+ {
+  const auto MakeLight = [](const TCHAR* Id, const TCHAR* Room, const FVector& At, int32 Rank)
+  {
+   FLight L; L.Id = Id; L.Room = Room; L.At = At; L.Reach = 8.0; L.bShadow = true; L.ShadowRank = Rank;
+   return L;
+  };
+  const auto MakePlan = [&]()
+  {
+   FPlan P; P.Foot = { -24., 0., -10., 10. };
+   FRoom Foyer; Foyer.Id = TEXT("foyer"); Foyer.R = { -9.875, -0.3, -4.925, 4.925 }; Foyer.Floor = 0.0; Foyer.Ceiling = 2.75;
+   FRoom Hall; Hall.Id = TEXT("hall"); Hall.R = { -20.875, -10.125, -7.375, 7.375 }; Hall.Floor = 0.0; Hall.Ceiling = 6.6;
+   FRoom Wc; Wc.Id = TEXT("wc"); Wc.R = { -9.875, -6.0, -9.5, -5.1 }; Wc.Floor = 0.0; Wc.Ceiling = 2.75;
+   FRoom Stair; Stair.Id = TEXT("stair"); Stair.R = { -9.875, -6.0, 5.1, 9.5 }; Stair.Floor = 0.0; Stair.Ceiling = 2.75;
+   P.Rooms = { Foyer, Hall, Wc, Stair };
+   return P;
+  };
+  const FPlan P = MakePlan();
+  const bool bInsideOk = IsPlayerInsidePlan(P, -5.0, 0.0, 0.0)
+   && IsPlayerInsidePlan(P, -10.0, 0.0, 0.0)
+   && !IsPlayerInsidePlan(P, 0.5, 0.0, 0.0)
+   && !IsPlayerInsidePlan(P, -5.0, 0.0, 3.5);
+  const bool bOutsideOk = OutsideShadowsShouldCast(4.0, 50.0, false, false)
+   && OutsideShadowsShouldCast(4.0, 80.0, false, false)
+   && !OutsideShadowsShouldCast(4.0, 81.0, false, true)
+   && OutsideShadowsShouldCast(4.0, 0.0, false, false)
+   && OutsideShadowsShouldCast(4.0, 15.0, true, false)
+   && !OutsideShadowsShouldCast(4.0, 17.0, true, false)
+   && OutsideShadowsShouldCast(4.0, 17.0, true, true)
+   && !OutsideShadowsShouldCast(4.0, 33.0, true, true)
+   && !OutsideShadowsShouldCast(4.0, 50.0, true, true)
+   && OutsideShadowsShouldCast(0.0, 50.0, true, false);
+
+  // Same-room ShadowRank=0 stays shadowed over closer ShadowRank=1 lights; same-room beats cross-room rank 0.
+  FPlan RankPlan = MakePlan();
+  RankPlan.Lights = {
+   MakeLight(TEXT("foyer_1"), TEXT("foyer"), FVector(-1.9, 0.0, 2.5), 0),
+   MakeLight(TEXT("foyer_2"), TEXT("foyer"), FVector(-5.0, 0.0, 2.5), 1),
+   MakeLight(TEXT("foyer_3"), TEXT("foyer"), FVector(-7.0, 0.0, 2.5), 1),
+   MakeLight(TEXT("foyer_4"), TEXT("foyer"), FVector(-8.0, -1.0, 2.5), 1),
+   MakeLight(TEXT("wc_1"), TEXT("wc"), FVector(-8.0, -5.3, 2.5), 0),
+  };
+  TArray<FLightRt> Rt1;
+  for (int32 I = 0; I < RankPlan.Lights.Num(); ++I) Rt1.Add({ I, nullptr, 0, 0, 0, true, false, false });
+  SelectInteriorShadowLights(RankPlan, -7.5, -2.5, 0.0, 3, Rt1);
+  const bool bSameRoomRank = Rt1[0].bShadowActive && !Rt1[1].bShadowActive && Rt1[2].bShadowActive && Rt1[3].bShadowActive && !Rt1[4].bShadowActive;
+
+  // Cross-room ShadowRank=0 beats closer cross-room ShadowRank=1 when capped at 4.
+  FPlan CrossPlan = MakePlan();
+  CrossPlan.Lights = {
+   MakeLight(TEXT("foyer_1"), TEXT("foyer"), FVector(-5.0, 0.0, 2.5), 0),
+   MakeLight(TEXT("foyer_2"), TEXT("foyer"), FVector(-6.0, 0.0, 2.5), 1),
+   MakeLight(TEXT("hall_1"), TEXT("hall"), FVector(-10.5, 0.0, 2.5), 1),
+   MakeLight(TEXT("hall_2"), TEXT("hall"), FVector(-10.8, 0.5, 2.5), 1),
+   MakeLight(TEXT("wc_1"), TEXT("wc"), FVector(-8.0, -4.5, 2.5), 0),
+   MakeLight(TEXT("stair_1"), TEXT("stair"), FVector(-8.0, 4.5, 2.5), 0),
+  };
+  TArray<FLightRt> Rt2;
+  for (int32 I = 0; I < CrossPlan.Lights.Num(); ++I) Rt2.Add({ I, nullptr, 0, 0, 0, true, false, false });
+  SelectInteriorShadowLights(CrossPlan, -8.0, 0.0, 0.0, 4, Rt2);
+  const bool bCrossRoomRank = Rt2[0].bShadowActive && Rt2[1].bShadowActive && !Rt2[2].bShadowActive && !Rt2[3].bShadowActive && Rt2[4].bShadowActive && Rt2[5].bShadowActive;
+
+  // End-to-end UpdateShadowGating across two buildings 40 m apart: indoor player suppresses distant other-building outside* while keeping own outside*.
+  bool bGatingE2E = true;
+  if (CVarTownRemodelShadowNear.GetValueOnGameThread() > 0.f)
+  {
+   FBuilt BldA, BldB;
+   BldA.Plan = MakePlan(); BldA.Plan.Root = FVector(0., 0., 0.);
+   BldA.Plan.Lights = {
+    MakeLight(TEXT("a_f1"), TEXT("foyer"), FVector(-2.0, 0.0, 2.5), 0),
+    MakeLight(TEXT("a_f2"), TEXT("foyer"), FVector(-6.0, 0.0, 2.5), 1),
+    MakeLight(TEXT("a_f3"), TEXT("foyer"), FVector(-7.0, 0.0, 2.5), 1),
+    MakeLight(TEXT("a_f4"), TEXT("foyer"), FVector(-8.0, 1.0, 2.5), 1),
+    MakeLight(TEXT("a_wc"), TEXT("wc"), FVector(-8.0, -5.2, 2.5), 0),
+    MakeLight(TEXT("a_ext"), TEXT("outside:street"), FVector(0.5, 0.0, 2.5), 0),
+   };
+   for (int32 I = 0; I < BldA.Plan.Lights.Num(); ++I) BldA.Lights.Add({ I, nullptr, 0, 0, 0, true, true, false });
+
+   BldB.Plan = MakePlan(); BldB.Plan.Root = FVector(0., 0., -40.);
+   BldB.Plan.Lights = {
+    MakeLight(TEXT("b_f1"), TEXT("foyer"), FVector(-5.0, 0.0, 2.5), 0),
+    MakeLight(TEXT("b_ext"), TEXT("outside:street"), FVector(0.5, 0.0, 2.5), 0),
+   };
+   for (int32 I = 0; I < BldB.Plan.Lights.Num(); ++I) BldB.Lights.Add({ I, nullptr, 0, 0, 0, true, true, false });
+
+   const FVector InA(-7.5, 0.0, 2.5); // Three-space: X=-7.5, Y=0, Z=2.5 -> BldA local (-7.5, -2.5, 0.0)
+   UpdateShadowGating(BldA, InA, &BldA);
+   UpdateShadowGating(BldB, InA, &BldA);
+   int32 AInt = 0;
+   for (int32 I = 0; I < 5; ++I) AInt += BldA.Lights[I].bShadowActive ? 1 : 0;
+   bGatingE2E &= BldA.ShadowsNear == 1 && AInt == 4 && BldA.ShadowsOutsideNear == 1 && BldA.Lights[5].bShadowActive
+    && BldB.ShadowsNear == 0 && !BldB.Lights[0].bShadowActive && BldB.ShadowsOutsideNear == 0 && !BldB.Lights[1].bShadowActive;
+
+   const FVector Outdoors(5.0, 0.0, -20.0); // Outside both buildings, 20 m from each
+   UpdateShadowGating(BldA, Outdoors, nullptr);
+   UpdateShadowGating(BldB, Outdoors, nullptr);
+   bGatingE2E &= BldA.ShadowsOutsideNear == 1 && BldA.Lights[5].bShadowActive && BldB.ShadowsOutsideNear == 1 && BldB.Lights[1].bShadowActive;
+  }
+
+  Check(bInsideOk && bOutsideOk && bSameRoomRank && bCrossRoomRank && bGatingE2E,
+   TEXT("shadow rank & indoor distant-outside gating: inside room/doorway detection, 16/18 m other-building outside* suppression while indoors, same-room & ShadowRank priority within per-building cap of 4"));
  }
  return bAll;
 }
