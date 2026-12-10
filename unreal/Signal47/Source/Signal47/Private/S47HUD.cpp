@@ -360,7 +360,15 @@
 #include "S47MissedPrints.h" // MISSED-PRINTS-20261205
 #include "S47TownAnchors.h"
 #include "S47Ladders.h"
+#include "S47HighwayLandscape.h"
+#include "S47TownFacade.h"
+#include "S47TownLots.h"
+#include "S47TownMap.h"
+#include "S47TownMapDev.h"
+#include "S47TownRoad.h"
 #include "S47TownStairs.h"
+#include "S47TownWalk.h"
+#include "S47TownWalls.h"
 #include "S47SaroLocks.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HUD, Log, All);
@@ -1044,6 +1052,32 @@ void AS47HUD::Start()
 		bOk &= FS47CabinetZoom::SelfTest(Lines); // (CABINET-ZOOM-20261127: the array cabinet's zoom: the photograph's size on the face, the eye's distance and aim)
 		S47SelfTestStep(TEXT("S47TownStairs::SelfTest"));
 		bOk &= S47TownStairs::SelfTest(Lines); // (REFACTOR-20261201: the town map's stair maths, pure; until now only an automation test)
+		{
+			auto RunErrTest = [&](const TCHAR* Tag, TFunctionRef<bool(TArray<FString>&)> Fn)
+			{
+				TArray<FString> Errs;
+				const bool bPass = Fn(Errs);
+				bOk &= bPass;
+				for (const FString& E : Errs) Lines.Add(FString::Printf(TEXT("FAIL %s: %s"), Tag, *E));
+				if (bPass) Lines.Add(FString::Printf(TEXT("ok   %s"), Tag));
+			};
+			S47SelfTestStep(TEXT("S47TownMap::SelfTest"));
+			RunErrTest(TEXT("townmap"), S47TownMap::SelfTest);
+			S47SelfTestStep(TEXT("S47TownRoad::SelfTest"));
+			RunErrTest(TEXT("townroad"), S47TownRoad::SelfTest);
+		}
+		S47SelfTestStep(TEXT("S47TownLots::SelfTest"));
+		bOk &= S47TownLots::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47TownFacade::SelfTest"));
+		bOk &= S47TownFacade::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47TownWalls::SelfTest"));
+		bOk &= S47TownWalls::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47TownWalk::SelfTest"));
+		bOk &= S47TownWalk::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47TownMapDev::SelfTest"));
+		bOk &= S47TownMapDev::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47HighwayLandscape::SelfTest"));
+		bOk &= S47HighwayLandscape::SelfTest(Lines);
 		S47SelfTestStep(TEXT("S47IndoorAudio::SelfTest"));
 		bOk &= S47IndoorAudio::SelfTest(Lines); // (INDOOR-QUIET-20261120: no outdoor sound inside a building; an open door lets a little in)
 		S47SelfTestStep(TEXT("US47Flow::ThumbReadbackSelfTest"));

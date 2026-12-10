@@ -26,6 +26,9 @@
 #include "S47FieldRadio.h"
 #include "S47Keys.h"
 #include "S47FxLift.h"
+#include "S47SaroAnchors.h"
+#include "S47SpineBeats.h"
+#include "S47TextFix.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -681,6 +684,49 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    });
   });
  }
+ // TOM-1127-22 (Night 19, FencePale19 / saro:yard_lamp_edge): pale figure by the east yard fence under the yard lamp edge after Drown19 (~03:10).
+ AddDev(E,G,TEXT("Night 19: pale figure by the east fence"),TEXT("03:12 on night 19, SARO east yard by the lamp edge (after 1420 drowned); look at it to record and drive it back"),[this,Haps]
+ {
+  auto* Sess=Session();FS47Happenings* Hap=Haps();
+  if(!Sess||!Hap){Tell(false,TEXT("Freeform only"));return;}
+  if(DevGateRefuses(S47TextFixOn(),DevRun(),true)){Tell(false,TEXT("this needs a developer run, where nothing is saved. F10, Run the night, Go to a test run."));return;}
+  const S47SpineBeats::FBeat& Fence=S47SpineBeats::Of(S47SpineBeats::EBeat::FencePale19);
+  const int32 CurNight=FS47FreeformSession::NightOf(Sess->Clock());
+  if(CurNight>Fence.Night||(CurNight==Fence.Night&&FS47Happenings::NightHour(Sess->Clock())>=Fence.Until))
+  {
+   Tell(false,FString::Printf(TEXT("this game is past night %d's window: start a new Freeform test run"),Fence.Night));
+   return;
+  }
+  // Ensure we enter Night 19 before Go() advances ToHour (even if currently in Night 18 after midnight, where Day() == 19).
+  const double Night19Eve=double(Fence.Night-1)*86400.+20.*3600.;
+  if(Sess->Clock()<Night19Eve)Sess->TestAdvance(Night19Eve-Sess->Clock());
+  const S47SaroAnchors::FAnchor& Anc=S47SaroAnchors::Get(S47SaroAnchors::EAnchor::YardLampEdge);
+  const FVector2D YardSeat=(Anc.SeatX!=0||Anc.SeatZ!=0)?FVector2D(Anc.SeatX,Anc.SeatZ):FVector2D(9.8,7.9);
+  const double Fx=(Anc.StageX!=0||Anc.StageZ!=0)?Anc.StageX:11.9;
+  const double Fz=(Anc.StageX!=0||Anc.StageZ!=0)?Anc.StageZ:-11.;
+  FStage Stage;Stage.Day=Fence.Night;Stage.From=Fence.From-24.+2./60.;Stage.To=Fence.Until-24.;Stage.Area=TEXT("saro");Stage.bNeedsDev=true;
+  Stage.Where=[YardSeat]{return YardSeat;};
+  Stage.Yaw=UE_DOUBLE_PI;
+  Go(Stage,[this,Haps,Fx,Fz]
+  {
+   auto* Fs=Session();FS47Happenings* Hs=Haps();
+   if(!Fs||!Hs){Tell(false,TEXT("Freeform only"));return;}
+   FString Why;bool bStarted=false;
+   for(int32 Step=0;Step<4;++Step)
+   {
+    if(!Hs->DevSpinePlayLead(Why))break;
+    if(Why.Contains(TEXT("pale figure at the fence"))){bStarted=true;break;}
+    // Clear earlier Night 19 steps (dogs_hush / Truck19 dusk_orb) so FencePale19 is shown cleanly by itself.
+    if(Fs->Director&&Fs->Director->Busy())Fs->Director->CancelForTest();
+    if(!Hs->Ground().IsEmpty())Hs->DevClear(false);
+   }
+   if(!bStarted){Tell(false,Why.IsEmpty()?FString(TEXT("FencePale19 did not start")):Why);return;}
+   const double EyeY=M&&M->Player?M->Player->FloorY+.85:.85;
+   AimAt(FVector(Fx,EyeY,Fz));
+   UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 Night 19 FencePale19 started at (%.1f, %.1f)"),Fx,Fz);
+   Tell(true,TEXT("Something pale stands low by the east yard fence under the lamp edge. Watch it to record it and see it draw back."),7);
+  });
+ });
  // ---- M7: the first big night (S47BigNight.cpp), each shape where it can be met, and the day after ----
  // -S47DevSweep=/tmp/dir "-S47DevSweepGroup=First big night (M7)" runs it in turn; its own pictures are bignight-<what>.png beside the
  // sweep's. The natural line comes first: it needs a game that has not reached night 2 or 3 yet.

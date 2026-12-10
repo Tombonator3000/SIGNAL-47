@@ -3544,7 +3544,7 @@ struct FS47MidnightStation::FState
 	}
 	static bool RealCarSounds()
 	{
-		static IConsoleVariable* Real=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.RealCarSounds"));
+		static IConsoleVariable* const Real=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.RealCarSounds"));
 		return Real && Real->GetInt()!=0;
 	}
 	void CarSoundStop()

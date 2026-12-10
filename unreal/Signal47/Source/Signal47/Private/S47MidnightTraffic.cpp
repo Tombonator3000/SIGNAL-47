@@ -861,7 +861,7 @@ public:
 // FS47MidnightTraffic needs the station's "sounds on" switch without the station's header: read the cvar by name, as the tests do.
 static bool CalicheSoundsOn()
 {
-	static IConsoleVariable* Sounds=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Sounds"));
+	static IConsoleVariable* const Sounds=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.caliche.Sounds"));
 	return !Sounds || Sounds->GetInt()!=0;
 }
 bool FS47MidnightTrafficCar::Real() { return CVarCalicheRealCarSounds.GetValueOnGameThread()!=0; }

@@ -463,10 +463,10 @@ namespace S47TownMap
 			R.Length = R.S.Num() ? R.S.Last() : 0;
 			R.GroundY.SetNum(R.Line.Num());
 			for (int32 I = 0; I < R.Line.Num(); ++I) R.GroundY[I] = Plan.GroundY(R.Line[I].X, R.Line[I].Y);
-			// a span between two points that both give y follows those heights (lerped by arc length), not the ground
+			// a span where at least one point gives y follows those endpoint heights (ground where omitted, lerped by arc length)
 			for (int32 C = 0; C + 1 < R.Points.Num() && C + 1 < Idx.Num(); ++C)
 			{
-				if (!R.Points[C].bHasY || !R.Points[C + 1].bHasY) continue;
+				if (!R.Points[C].bHasY && !R.Points[C + 1].bHasY) continue;
 				const int32 A = Idx[C], B = Idx[C + 1];
 				const double SA = R.S[A], SB = R.S[B];
 				for (int32 I = A; I <= B; ++I)
