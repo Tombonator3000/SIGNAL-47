@@ -585,7 +585,7 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
             _apply_walker_collision(hism, m)
             num_custom = int(m.get('NumCustomDataFloats', 0) or 0)
             if num_custom > 0:
-                hism.set_editor_property('num_custom_data_floats', num_custom)
+                hism.set_num_custom_data_floats(num_custom)
             kept_instances = list(m.get('Instances', []))
             transforms = [
                 unreal.Transform(
@@ -602,7 +602,9 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
                     for idx, inst in enumerate(kept_instances):
                         cd = inst.get('CustomData')
                         if cd:
-                            hism.set_custom_data(idx, [float(v) for v in cd], False)
+                            for c_idx, val in enumerate(cd):
+                                is_last = (idx == len(kept_instances) - 1 and c_idx == len(cd) - 1)
+                                hism.set_custom_data_value(idx, c_idx, float(val), is_last)
             if dyn_tag:
                 _add_actor_tags(actor, [dyn_tag])
             actor.set_actor_label(label)
