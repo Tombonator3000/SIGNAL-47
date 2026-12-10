@@ -3,6 +3,8 @@
 #include "S47FieldRadio.h"
 #include "S47Freeform.h"
 #include "S47Main.h"
+#include "S47OpenLand.h"
+#include "S47Web.h"
 #include "S47FarmShedDoor.h"
 #include "S47CaseShot.h"
 #include "S47ShedGlow.h"
@@ -157,21 +159,54 @@ void FS47DevFreeform::AddWeekCase(FS47DevEvents& E)
    });
   });
  });
- // Patch 3: the truck. These need the player in the truck at the Alderete place (drive there: the stage cannot seat her in it).
+ // Patch 3: the truck. Outside a developer run these need the player in the truck at the Alderete place; in a dev run / sweep, seat the truck onto the "saro" leg at the yard cleanly first.
  const auto InTruck=[this,Case,Say](TFunction<void(FS47WeekCase*)> Then)
  {
   FS47WeekCase* C=Case();
   if(!C||!M->World){Say(false,TEXT("Freeform only"));return;}
-  if(!M->World->bDriving){Say(false,TEXT("get in the truck and drive it to the Alderete yard first"));return;}
-  if(C->HoldsGround()){Then(C);return;}
-  FString Why;
-  if(!C->DevStart(Why)){Say(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
-  WaitFor([Case]{FS47WeekCase* W=Case();return W&&W->HoldsGround();},6,[Case,Then]{if(FS47WeekCase* W=Case())Then(W);},
-   [Say]{Say(false,TEXT("the case did not begin: the truck is not at the farm (within reach of the feed shed)"));});
+  const auto StartAtYard=[this,Case,Say,Then](FS47WeekCase* W)
+  {
+   if(W->HoldsGround()){Then(W);return;}
+   FString Why;
+   if(!W->DevStart(Why)){Say(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
+   WaitFor([Case]{FS47WeekCase* X=Case();return X&&X->HoldsGround();},6,[Case,Then]{if(FS47WeekCase* X=Case())Then(X);},
+    [Say]{Say(false,TEXT("the case did not begin: the truck is not at the farm (within reach of the feed shed)"));});
+  };
+  if(!M->World->bDriving)
+  {
+   if(!DevRun()){Say(false,TEXT("get in the truck and drive it to the Alderete yard first"));return;}
+  }
+  else if(!DevRun()||(M->Web&&M->Web->Area()==TEXT("saro")&&C->PlayerAtSite(M)))
+  {
+   StartAtYard(C);return;
+  }
+  if(M->World->bBusy){Say(false,TEXT("a trip is already starting"));return;}
+  ClearRunning();
+  if(M->World->bDriving)M->World->StopDriving();
+  ToHour(2+50/60.,3.5);
+  FS47TripOpts O;O.Legs={TEXT("saro"),TEXT("road"),TEXT("station01")};O.Places={TEXT("diner")};O.Leg=TEXT("saro");
+  O.AtPos=FS47WeekCase::CabYard();O.AtHeading=-UE_DOUBLE_HALF_PI;
+  M->World->StartTrip(TEXT("saro"),FString(),O);
+  WaitFor([this]{return M->World&&M->World->bDriving&&!M->World->bBusy&&M->Web&&M->Web->Area()==TEXT("saro");},6,
+   [Case,Say,StartAtYard]
+   {
+    FS47WeekCase* W=Case();
+    if(!W){Say(false,TEXT("Freeform only"));return;}
+    StartAtYard(W);
+   },
+   [Say]{Say(false,TEXT("could not seat the truck on the Alderete yard"));});
  };
- E.AddFreeform(Group,TEXT("Week case: truck dies on the yard"),TEXT("in the truck at the Alderete place: the case on the ground and the engine dead, wanting the key; it will not catch until it is far off and you have been quiet 20 s, or after five minutes"),[InTruck,Say]
+ E.AddFreeform(Group,TEXT("Week case: truck dies on the yard"),TEXT("in the truck at the Alderete place: the case on the ground and the engine dead, wanting the key; it will not catch until it is far off and you have been quiet 20 s, or after five minutes"),[this,Case,InTruck,Say]
  {
-  InTruck([Say](FS47WeekCase* C){FString Why;const bool bOk=C->DevStall(Why);Say(bOk,bOk?FString(TEXT("the engine died on the yard: E turns the key. ")+C->CabText()):Why);});
+  FS47WeekCase* Before=Case();
+  const bool bWasDead=Before&&Before->HoldsGround()&&Before->CabNow().bStalled&&!Before->CabNow().bCaught&&M->World&&M->World->Trouble.Kind()==ES47Trouble::Stall;
+  InTruck([this,Say,bWasDead](FS47WeekCase* C)
+  {
+   FString Why;
+   const bool bNowDead=!bWasDead&&C->CabNow().bStalled&&!C->CabNow().bCaught&&M->World&&M->World->Trouble.Kind()==ES47Trouble::Stall;
+   const bool bOk=bNowDead||C->DevStall(Why);
+   Say(bOk,bOk?FString(TEXT("the engine died on the yard: E turns the key. ")+C->CabText()):Why);
+  });
  });
  E.AddFreeform(Group,TEXT("Week case: start attempt heard"),TEXT("the dead truck: a turn of the key, the starter cranking and not catching; heard at the truck (a noise for whatever listens, where the searcher goes first)"),[this,InTruck,Case,Say]
  {
@@ -241,7 +276,8 @@ void FS47DevFreeform::AddWeekCase(FS47DevEvents& E)
  E.AddFreeform(Group,TEXT("Week two case: start now at the church"),TEXT("01:50, 50 m before the church's front door in Caliche, the case waiting there: walk up to it (the bell, the altar's lamp, the back pew)"),[this,Church,SayChurch]
  {
   FStage Stage;Stage.From=1+50/60.;Stage.To=3.5;Stage.Area=TEXT("road");
-  Stage.Where=[]{return FVector2D(S47ChurchCase::OriginX-50.,S47ChurchCase::OriginZ);};
+  Stage.Where=[]{const FVector At=S47OpenLand::FromRoad(TEXT("road"),S47ChurchCase::OriginX-50.,S47ChurchCase::OriginZ);return FVector2D(At.X,At.Z);};
+  Stage.Yaw=-UE_DOUBLE_HALF_PI;
   Go(Stage,[Church,SayChurch]
   {
    FS47WeekCaseChurch* C=Church();FString Why;
@@ -249,12 +285,26 @@ void FS47DevFreeform::AddWeekCase(FS47DevEvents& E)
    SayChurch(bOk,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);
   });
  });
- E.AddFreeform(Group,TEXT("Week two case: phase 3 now (the back door)"),TEXT("on the ground at the church: the sacristy's back door goes in, the altar's lamp out, and it looks through the church; get low and dark behind the screen, the curtains or the back pews"),[Church,SayChurch]
+ E.AddFreeform(Group,TEXT("Week two case: phase 3 now (the back door)"),TEXT("on the ground at the church: the sacristy's back door goes in, the altar's lamp out, and it looks through the church; get low and dark behind the screen, the curtains or the back pews"),[this,Church,SayChurch]
  {
   FS47WeekCaseChurch* C=Church();FString Why;
   if(!C){SayChurch(false,TEXT("Freeform only"));return;}
-  const bool bOk=C->DevPhase3(Why);
-  SayChurch(bOk,Why);
+  if(!S47ChurchCase::On()){SayChurch(false,TEXT("s47.week.Case2 is 0"));return;}
+  if(C->HoldsGround()){const bool bOk=C->DevPhase3(Why);SayChurch(bOk,Why);return;}
+  FStage Stage;Stage.From=1+50/60.;Stage.To=3.5;Stage.Area=TEXT("road");
+  Stage.Where=[]{const FVector At=S47OpenLand::FromRoad(TEXT("road"),S47ChurchCase::OriginX+3.,S47ChurchCase::OriginZ);return FVector2D(At.X,At.Z);};
+  Stage.Yaw=-UE_DOUBLE_HALF_PI;
+  Go(Stage,[this,Church,SayChurch]
+  {
+   FS47WeekCaseChurch* W=Church();FString Why2;
+   if(!W||!W->DevStart(Why2)){SayChurch(false,Why2.IsEmpty()?FString(TEXT("Freeform only")):Why2);return;}
+   WaitFor([Church]{FS47WeekCaseChurch* X=Church();return X&&X->HoldsGround();},6,[Church,SayChurch]
+   {
+    FS47WeekCaseChurch* X=Church();FString Why3;
+    const bool bOk=X&&X->DevPhase3(Why3);
+    SayChurch(bOk,Why3.IsEmpty()?FString(TEXT("Freeform only")):Why3);
+   },[SayChurch]{SayChurch(false,TEXT("it did not begin at the church (out of reach?)"));});
+  });
  });
  E.AddFreeform(Group,TEXT("Week two case: show hiding places"),TEXT("the church's three places to hide, each with its two doors out, and how far each is"),[Church,SayChurch]
  {
@@ -309,12 +359,24 @@ void FS47DevFreeform::AddWeekCase(FS47DevEvents& E)
    SayField(bOk,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);
   });
  });
- E.AddFreeform(Group,TEXT("Week four case: phase 3 now (the search)"),TEXT("on the ground on the field: it looks through the dishes one by one; low and dark with the lamp off, or get inside"),[Field,SayField]
+ E.AddFreeform(Group,TEXT("Week four case: phase 3 now (the search)"),TEXT("on the ground on the field: it looks through the dishes one by one; low and dark with the lamp off, or get inside"),[this,Field,SayField]
  {
   FS47WeekCaseField* C=Field();FString Why;
   if(!C){SayField(false,TEXT("Freeform only"));return;}
-  const bool bOk=C->DevPhase3(Why);
-  SayField(bOk,Why);
+  if(!S47FieldCase::On()){SayField(false,TEXT("s47.week.Case4 is 0"));return;}
+  if(C->HoldsGround()){const bool bOk=C->DevPhase3(Why);SayField(bOk,Why);return;}
+  FStage Stage;Stage.From=1+10/60.;Stage.To=3.5;Stage.Area=TEXT("saro");Stage.Where=[]{return FVector2D(4.,-22.);};Stage.Yaw=0;
+  Go(Stage,[this,Field,SayField]
+  {
+   FS47WeekCaseField* W=Field();FString Why2;
+   if(!W||!W->DevStart(Why2)){SayField(false,Why2.IsEmpty()?FString(TEXT("Freeform only")):Why2);return;}
+   WaitFor([Field]{FS47WeekCaseField* X=Field();return X&&X->HoldsGround();},6,[Field,SayField]
+   {
+    FS47WeekCaseField* X=Field();FString Why3;
+    const bool bOk=X&&X->DevPhase3(Why3);
+    SayField(bOk,Why3.IsEmpty()?FString(TEXT("Freeform only")):Why3);
+   },[SayField]{SayField(false,TEXT("it did not begin on the field (out of reach?)"));});
+  });
  });
  E.AddFreeform(Group,TEXT("Week four case: power back now"),TEXT("as if the breaker at the far cabinet were held: the relays back across the field, the station up, and one dish turning high on 026"),[Field,SayField]
  {
