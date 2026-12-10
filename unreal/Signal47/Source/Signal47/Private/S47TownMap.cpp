@@ -294,7 +294,7 @@ namespace S47TownMap
 		else
 		{
 			V = IConsoleManager::Get().FindConsoleVariable(*(TEXT("s47.townmap.Place.") + Place));
-			Cache.Add(Place, V);
+			if (V) Cache.Add(Place, V);
 		}
 		if (V) return V->GetInt() != 0;
 		return Place != TEXT("caliche");

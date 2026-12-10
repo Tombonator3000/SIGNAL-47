@@ -73,11 +73,6 @@ namespace S47FabFactoryLocal
  TMap<TWeakObjectPtr<US47Main>, FState> States;
  bool bSaidMissing = false;
 
- FVector BoundsFoot(const UStaticMesh* Mesh)
- {
-  const FBox B = Mesh->GetBoundingBox();
-  return FVector(B.GetCenter().X, B.GetCenter().Y, B.Min.Z);
- }
  // FAB-FACTORY2-20261120: the middle of the foot of the mesh's bounds as it stands turned by Rot and scaled (a tyre laid flat), from
  // its origin, in Unreal's axes.
  FVector TurnedFoot(const UStaticMesh* Mesh, const FRotator& Rot, double Scale)
