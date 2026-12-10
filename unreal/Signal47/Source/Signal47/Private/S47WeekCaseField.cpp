@@ -2,6 +2,7 @@
 #include "S47DreadHaunt.h" // DREAD-SETS-20261202 (s47.horror.SetsQuiet)
 #include "S47Attention.h"
 #include "S47Audio.h"
+#include "S47CaseShot.h"
 #include "S47CaseTokens.h"
 #include "S47DishArray.h"
 #include "S47Drive.h"
@@ -75,6 +76,11 @@ namespace S47WeekField
 {
  constexpr uint32 SaltNight=0x57463431u,SaltAuto=0x57463432u,SaltLen=0x57463433u,SaltLook=0x57463434u,SaltGap=0x57463435u,SaltDark=0x57463436u,SaltFit=0x57463437u;
  const TCHAR* const OmenId=TEXT("weekcase:field");
+ const TCHAR* const ShotTag=TEXT("field");
+ FVector BreachShotAt(const FVector& Fig){return Fig+FVector(0,2.,0);}
+ FVector LightShotAt(bool bPlaced,const FVector& Fig,const FVector& Look){return bPlaced?Fig+FVector(0,2.,0):Look+FVector(0,1.,0);}
+ bool MayOfferBreachShot(bool bPlaced,const US47Main* Main){return bPlaced&&Main&&Main->Web&&Main->Web->Area()==TEXT("saro");}
+ bool MayOfferLightShot(bool bHere,bool bOut,double DistM){return bHere&&bOut&&DistM<S47FieldCase::LookReach*1.5;}
  // Tom's voice rule (2 Dec): only his recorded takes in his name (Narrative/DaleVoice/catalog.json, the bank's "walkie" clips).
  struct FTake { const TCHAR* Id; const TCHAR* Text; };
  const FTake Takes[]={
@@ -601,6 +607,7 @@ void FS47WeekCaseField::Apply(const FS47WeekCase::FOut& O,EPhase Was)
   if(M->Audio&&bFigPlaced){FS47Sound B;B.Gain=.35f;B.At=FigAt+FVector(0,2.,0);B.Dur=1.8f;M->Audio->Sfx(TEXT("alienRadio"),B);}
   if(bFigPlaced)S47ShedSound::Play(M,S47ShedSound::EKind::Breath,FigAt+FVector(0,2.,0),.9f,.85f,int32(Paced)%4,0.f);
   if(M->UI&&!S47FieldCase::Pace())M->UI->Thought(S47FieldCase::ThoughtSearch(),5.f); // (Case4Pace: at the first look, StepLooks)
+  if(S47WeekField::MayOfferBreachShot(bFigPlaced,M))S47CaseShot::Offer(M,S47CaseShot::EKind::Door,S47WeekField::BreachShotAt(FigAt),S.CaseNight,S47WeekField::ShotTag); // CASE-SHOT-20261204 (N-11)
   UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: phase three at %s: it looks through the field, %d looks"),*S47Hap::ClockText(F->Clock()),Order.Num());
  }
  if(O.bOver)
@@ -994,8 +1001,9 @@ void FS47WeekCaseField::StepLooks(double Dt)
    if(bFelt){S47Rumble::Pulse(M,.9f,.4f,S47Rumble::Thump);S47Felt::Shake(M,.35);if(M->Stress)M->Stress->Startle(.6);}
    return;
   }
-  if(bHere&&bOut&&Dist<S47FieldCase::LookReach*1.5)
+  if(S47WeekField::MayOfferLightShot(bHere,bOut,Dist))
   {
+   S47CaseShot::Offer(M,S47CaseShot::EKind::Light,S47WeekField::LightShotAt(bFigPlaced,FigAt,At),S.CaseNight,S47WeekField::ShotTag); // CASE-SHOT-20261204 (N-11): its light over the place the player is in
    if(M->UI&&S47FieldCase::SayThought(bPace,Facing(At+FVector(0,1.,0)),false))M->UI->Thought(S47SetsQuiet::Say(S47FieldCase::ThoughtPassed()),4.f);
    if(bFelt)S47Rumble::Pulse(M,.6f,.9f,S47Rumble::Heartbeat); // passed over: one held heartbeat
   }
@@ -1594,6 +1602,40 @@ bool FS47WeekCaseField::SelfTest(TArray<FString>& Lines)
    Check(bStarted&&bPhase3&&bRestore&&bRepeatRefused&&bKeepRestored&&bExtStart&&bExtPhase3&&bExtRefused&&bExtKept,
     TEXT("DevPhase3 activates the power cut before DarkT finishes so DevRestore succeeds cleanly, without breaking already-restored or external-fault states"));
   }
+ }
+ // CASE-SHOT-20261204 (N-11) / PLAN-CHECK-2: Week 4 breach and light-sweep camera grabs, truck/indoor exclusion, book parity, and reduced motion.
+ {
+  const FVector Fig(12.,0.,-40.),Look(15.,0.,-43.);
+  const FVector DoorAt=S47WeekField::BreachShotAt(Fig);
+  const FVector SweepPlaced=S47WeekField::LightShotAt(true,Fig,Look);
+  const FVector SweepFallback=S47WeekField::LightShotAt(false,Fig,Look);
+  const bool bAims=DoorAt.Equals(FVector(12.,2.,-40.))&&SweepPlaced.Equals(FVector(12.,2.,-40.))&&SweepFallback.Equals(FVector(15.,1.,-43.));
+  const bool bGate=!S47WeekField::MayOfferBreachShot(false,nullptr)&&!S47WeekField::MayOfferBreachShot(true,nullptr)
+   &&S47WeekField::MayOfferLightShot(true,true,S47FieldCase::LookReach*1.5-.1)
+   &&!S47WeekField::MayOfferLightShot(true,false,5.)&&!S47WeekField::MayOfferLightShot(false,true,5.)
+   &&!S47WeekField::MayOfferLightShot(true,true,S47FieldCase::LookReach*1.5);
+  S47CaseShot::FBook Book;
+  const bool bBookFresh=FCString::Strcmp(S47WeekField::ShotTag,TEXT("field"))==0
+   &&S47CaseShot::FreeFor(Book,S47CaseShot::EKind::Door,26,S47WeekField::ShotTag)
+   &&S47CaseShot::FreeFor(Book,S47CaseShot::EKind::Light,26,S47WeekField::ShotTag);
+  S47CaseShot::Use(Book,S47CaseShot::EKind::Door,26,S47WeekField::ShotTag);
+  S47CaseShot::Use(Book,S47CaseShot::EKind::Light,26,S47WeekField::ShotTag);
+  const bool bBookUsed=!S47CaseShot::FreeFor(Book,S47CaseShot::EKind::Door,26,S47WeekField::ShotTag)
+   &&!S47CaseShot::FreeFor(Book,S47CaseShot::EKind::Light,26,S47WeekField::ShotTag)
+   &&S47CaseShot::FreeFor(Book,S47CaseShot::EKind::Door,26,TEXT("post"));
+  S47CaseShot::FIn Clear;Clear.DistM=15.;
+  const TCHAR* RefuseWhy=TEXT("");
+  const bool bClear=S47CaseShot::Decide(Clear,RefuseWhy);
+  S47CaseShot::FIn Reduced=Clear;Reduced.bHeadMotion=false;
+  const bool bReduced=!S47CaseShot::Decide(Reduced,RefuseWhy);
+  S47CaseShot::FIn Driving=Clear;Driving.bDriving=true;
+  const bool bDriving=!S47CaseShot::Decide(Driving,RefuseWhy);
+  S47CaseShot::FIn NearLight=Clear;NearLight.bLight=true;NearLight.DistM=1.5;
+  const bool bNearLight=!S47CaseShot::Decide(NearLight,RefuseWhy);
+  const bool bSafeNull=!S47CaseShot::Offer(nullptr,S47CaseShot::EKind::Door,DoorAt,26,S47WeekField::ShotTag)
+   &&!S47CaseShot::Offer(nullptr,S47CaseShot::EKind::Light,SweepPlaced,26,S47WeekField::ShotTag);
+  Check(bAims&&bGate&&bBookFresh&&bBookUsed&&bClear&&bReduced&&bDriving&&bNearLight&&bSafeNull,
+   TEXT("week four case shots aim at the figure/sweep, gate on outdoor/non-truck states, track field book parity, and respect reduced motion"));
  }
  // The words: clean by the happenings' list, the script lint, no names; the hook says where and when, never what.
  {

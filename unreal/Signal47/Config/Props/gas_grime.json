@@ -570,7 +570,7 @@
      7984.45,
      2082.6
     ],
-    "y": 4.4,
+    "y": 5.45,
     "r": [
      1.1,
      0.72
@@ -580,7 +580,7 @@
     "lift": 0,
     "opacity": 0.78,
     "outside": true,
-    "window": 0.45,
+    "window": 0.55,
     "must_snap": true
    },
    {
@@ -1113,18 +1113,18 @@
     "kind": "traffic",
     "cause": "heavy mechanic foot traffic and ground-in shop grit across the bright center slab",
     "at": [
-     7976.3,
-     2080.9
+     7976.8,
+     2081.2
     ],
     "y": 6.158,
     "r": [
-     2.35,
-     1.75
+     2.8,
+     2.2
     ],
     "turn": 10,
     "face": "+x",
     "lift": 0,
-    "opacity": 0.68,
+    "opacity": 0.72,
     "outside": false,
     "window": 0.35,
     "must_snap": true
@@ -1176,18 +1176,18 @@
     "kind": "threshold",
     "cause": "warm-brown workshop grit, dusty footprints, and aged concrete patina across the south-west slab",
     "at": [
-     7974.8,
-     2080.6
+     7974.6,
+     2080.0
     ],
     "y": 6.158,
     "r": [
-     1.45,
-     1.35
+     1.7,
+     1.6
     ],
     "turn": 18,
     "face": "+x",
     "lift": 0,
-    "opacity": 0.66,
+    "opacity": 0.68,
     "outside": false,
     "window": 0.35,
     "must_snap": true
@@ -1244,13 +1244,13 @@
     ],
     "y": 6.158,
     "r": [
-     1.55,
-     1.25
+     2.1,
+     1.6
     ],
     "turn": -18,
     "face": "+x",
     "lift": 0,
-    "opacity": 0.84,
+    "opacity": 0.68,
     "outside": false,
     "window": 0.35,
     "must_snap": true
@@ -1261,17 +1261,59 @@
     "cause": "warm dusty scuffing and ground-in shop wear around the south lift post slab",
     "at": [
      7975.8,
-     2080.6
+     2080.4
     ],
     "y": 6.158,
     "r": [
-     1.45,
-     1.15
+     1.9,
+     1.5
     ],
     "turn": 24,
     "face": "+x",
     "lift": 0,
-    "opacity": 0.78,
+    "opacity": 0.64,
+    "outside": false,
+    "window": 0.35,
+    "must_snap": true
+   },
+   {
+    "id": "bay-east-apron-wear",
+    "kind": "traffic",
+    "cause": "scuffed mechanic path and dusty concrete wash between the east drums, breaker wall, and bay door apron",
+    "at": [
+     7980.4,
+     2081.2
+    ],
+    "y": 6.158,
+    "r": [
+     2.1,
+     1.85
+    ],
+    "turn": -8,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.62,
+    "outside": false,
+    "window": 0.35,
+    "must_snap": true
+   },
+   {
+    "id": "bay-north-lane-wear",
+    "kind": "threshold",
+    "cause": "weathered concrete dust and foot traffic along the north lockers, tire rack, and NE drums",
+    "at": [
+     7977.8,
+     2085.6
+    ],
+    "y": 6.158,
+    "r": [
+     3.2,
+     1.6
+    ],
+    "turn": 4,
+    "face": "+x",
+    "lift": 0,
+    "opacity": 0.56,
     "outside": false,
     "window": 0.35,
     "must_snap": true
@@ -1376,7 +1418,7 @@
     "turn": -28,
     "face": "+x",
     "lift": 0,
-    "opacity": 0.62,
+    "opacity": 0.52,
     "outside": false,
     "window": 0.35,
     "must_snap": true

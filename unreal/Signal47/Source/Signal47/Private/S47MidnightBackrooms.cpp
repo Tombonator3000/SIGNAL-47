@@ -506,7 +506,9 @@ void FS47MidnightBackrooms::MirrorFixtures(int32 Mask)
 }
 void FS47MidnightBackrooms::StepFixtures(double Dt)
 {
+	const bool bWasDress=Dress.Shows();
 	S47MidnightDressing::StepAll(); // BACKROOMS-3A: the two switches, live
+	if(Dress.Shows()!=bWasDress) ApplyLights();
 	StepJanitor(); // MODELS5: the closet's shelf after both swaps
 	for(int32 I=0;I<4;++I)
 	{
@@ -1376,11 +1378,14 @@ void FS47MidnightBackrooms::Dress3A(UStaticMeshComponent* DoorBox)
 			Dressed+=Made;
 		}
 	}
-	// the service bay: a wide fill under each of its two hanging fixtures, on the bay's circuit (it was black past their narrow pools)
+	// the service bay: calibrated downward tubes (replacing town.json's specular-heavy 170+200 lm bay lamps while Dress shows)
+	// plus soft unshadowed bounces to lift the north-west USED TIRES corner and rafters without double-lighting the SW slab.
 	{
 		const int32 G=Dress.Group();
-		struct FFill { FVector At; float Lumens; double Reach; };
-		for(const FFill& F:{FFill{{7977.40,9.40,2079.90},32.f,6.5},FFill{{7979.60,9.40,2085.60},34.f,6.}})
+		struct FFill { FVector At; float Lumens; double Reach; double Barn; float Spec; };
+		for(const FFill& F:{
+			FFill{{7977.40,9.40,2079.90},86.f,7.5,80.,0.08f},
+			FFill{{7979.60,9.40,2085.60},115.f,8.0,84.,0.10f}})
 		{
 			auto* Rect=Part<URectLightComponent>();
 			Rect->SetWorldLocationAndRotation(S47Three::ToUE(F.At),FRotator(-90.,90.,0.));
@@ -1390,21 +1395,25 @@ void FS47MidnightBackrooms::Dress3A(UStaticMeshComponent* DoorBox)
 			Rect->SetAttenuationRadius(float(F.Reach*100.));
 			Rect->SetSourceWidth(16.f);
 			Rect->SetSourceHeight(120.f);
-			Rect->SetBarnDoorAngle(88.f);
-			Rect->SetSpecularScale(0.06f);
+			Rect->SetBarnDoorAngle(float(F.Barn));
+			Rect->SetBarnDoorLength(16.f);
+			Rect->SetIndirectLightingIntensity(1.2f);
+			Rect->SetSpecularScale(F.Spec);
 			Rect->SetCastShadows(true);
 			Circuits[Workshop].Lamps.Add(Rect);
 			Dress.NewLight(G,Rect,F.Lumens);
 		}
-		for(const FFill& BounceDef:{FFill{{7977.60,9.72,2082.30},32.f,6.5},FFill{{7980.60,8.95,2085.10},40.f,5.5}})
+		for(const FFill& BounceDef:{
+			FFill{{7975.20,8.75,2086.40},42.f,6.0,0.,0.03f},
+			FFill{{7979.80,9.65,2083.20},24.f,7.5,0.,0.02f}})
 		{
 			auto* Bounce=Part<UPointLightComponent>();
 			Bounce->SetWorldLocation(S47Three::ToUE(BounceDef.At));
 			Bounce->SetAttenuationRadius(float(BounceDef.Reach*100.));
 			Bounce->SetIntensityUnits(ELightUnits::Lumens);
 			Bounce->SetIntensity(BounceDef.Lumens);
-			Bounce->SetLightColor(FLinearColor(.92f,.91f,.84f));
-			Bounce->SetSpecularScale(0.04f);
+			Bounce->SetLightColor(FLinearColor(.93f,.91f,.83f));
+			Bounce->SetSpecularScale(BounceDef.Spec);
 			Bounce->SetCastShadows(false);
 			Circuits[Workshop].Lamps.Add(Bounce);
 			Dress.NewLight(G,Bounce,BounceDef.Lumens);
@@ -1438,10 +1447,10 @@ void FS47MidnightBackrooms::Start(US47Main* Owner)
 		Box(Camera.Mount-Direction*.015,{.015,.065,.065},TEXT("SteelDark"))->SetWorldRotation(Rotation);
 	}
 	BuildRear();
+	Dress.Step();
 	ApplyLights();
 	FinishExterior();
 	ClearGroundCover();
-	Dress.Step();
 }
 
 void FS47MidnightBackrooms::Power(bool On)
@@ -1455,7 +1464,10 @@ void FS47MidnightBackrooms::ApplyLights()
 	// gasInsideTubes in town.json supplies the factory lighting and the original storefront.
 	constexpr uint32 ShopLamps=0b001001111111u, WorkshopLamps=0b000110000000u;
 	const bool ShopOn=Circuits[Shop].On, WorkshopOn=Circuits[Workshop].On;
-	AS47Props::SetLitLampMask(TEXT("gasInsideTubes"),(ShopOn?0u:ShopLamps)|(WorkshopOn?0u:WorkshopLamps),ShopOn && WorkshopOn);
+	// BACKROOMS-3A: when Dress3A's bay fixtures show, mask town.json's specular-heavy bay lamps (7 & 8) so the SW floor is not double-lit,
+	// while keeping gasInsideTubes LitLevel and tube glass glow for outages and CircuitMatchesForTest.
+	const bool bDressWorkshop=Dress.Shows();
+	AS47Props::SetLitLampMask(TEXT("gasInsideTubes"),(ShopOn?0u:ShopLamps)|((WorkshopOn && !bDressWorkshop)?0u:WorkshopLamps),ShopOn && WorkshopOn);
 	if(ReceivingLamp.IsValid()) ReceivingLamp->SetVisibility(HasPower);
 	if(ReceivingLampNew.IsValid()) ReceivingLampNew->SetVisibility(HasPower);
 	for(int32 I=0;I<RoomCount;++I)
