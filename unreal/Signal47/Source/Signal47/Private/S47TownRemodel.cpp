@@ -122,7 +122,7 @@ namespace
  struct FDoorRt { int32 Plan = -1; bool bOpen = true; double K = 1; int32 Node = -1; TArray<TWeakObjectPtr<UStaticMeshComponent>> Leaves; };
  // (Base: the intensity ApplyLights gave it, before flicker; Phase: the light's own offset into its curve)
  struct FLightRt { int32 Plan = -1; TWeakObjectPtr<ULocalLightComponent> Light; double Base = 0, Phase = 0, K = 0; bool bShadow = false;
-  bool bExtHalo = false; TWeakObjectPtr<UMaterialBillboardComponent> Halo; TWeakObjectPtr<UMaterialInstanceDynamic> HaloMid; };
+  bool bShadowActive = false; bool bExtHalo = false; TWeakObjectPtr<UMaterialBillboardComponent> Halo; TWeakObjectPtr<UMaterialInstanceDynamic> HaloMid; };
  // (look lift, NIAGARA.md 5.1: the moths at a lit door lamp, the station's swarm (S47Moths); Light: index into FBuilt::Lights)
  struct FFxRt { int32 Light = -1; TWeakObjectPtr<UNiagaraComponent> C; bool bOn = false; };
  // (look2, NIAGARA.md 3: the projector's beam, haze, steam and motes from the contract's fx; At/To world UE cm, Ext half box cm)
@@ -1565,7 +1565,8 @@ namespace
     C->SetWorldRotation((S47Three::ToUE(Aim) - C->GetComponentLocation()).Rotation());
    }
    const bool bExtHalo = L.Room.StartsWith(TEXT("outside")) && L.Type == TEXT("point") && L.On == TEXT("night") && !L.bPractical;
-   B.Lights.Add({ I, C, 0, double(GetTypeHash(L.Id) % 1000) * .0137, 0, C->CastShadows != 0, bExtHalo });
+   const bool bCastShadows = C->CastShadows != 0;
+   B.Lights.Add({ I, C, 0, double(GetTypeHash(L.Id) % 1000) * .0137, 0, bCastShadows, bCastShadows, bExtHalo });
   }
   // ---- the contract's effects (look lift): tonight the moths at the door lamps; every other kind is read and left for later
   if (CVarTownRemodelFx.GetValueOnGameThread() != 0)
@@ -2604,6 +2605,69 @@ void Init(US47Main* M)
  if (FS47Town* Town = M->TownLayer ? M->TownLayer->Town.Get() : nullptr) Town->RePlaceCar();
 }
 
+namespace
+{
+ // Per-light interior shadow gating with room match (+1 m margin) and radial hysteresis (+2.5 m turn-off) so entering a large
+ // building only shadows the player's current room and immediate neighbourhood without render-state thrashing at boundaries.
+ bool InteriorLightShouldCastShadow(const FPlan& Plan, const FLight& PL, double Bx, double By, bool bCurrentlyActive)
+ {
+  const FRoom* R = Plan.Room(PL.Room);
+  const bool bInRoom = R && R->R.In(Bx, By, 1.0);
+  const double DistM = FMath::Sqrt(FMath::Square(Bx - PL.At.X) + FMath::Square(By - PL.At.Y));
+  const double ThresholdM = FMath::Min(FMath::Max(double(PL.Reach), 8.0) * 1.4, 14.0);
+  const double EffectiveM = bCurrentlyActive ? ThresholdM + 2.5 : ThresholdM;
+  return bInRoom || (DistM <= EffectiveM);
+ }
+
+ void SetLightShadowActive(FLightRt& L, bool bWantLight)
+ {
+  if (bWantLight == L.bShadowActive) return;
+  if (ULocalLightComponent* C = L.Light.Get()) C->SetCastShadows(bWantLight);
+  L.bShadowActive = bWantLight;
+ }
+
+ void UpdateShadowGating(FBuilt& B, const FVector& PlayerPos)
+ {
+  const double Near = CVarTownRemodelShadowNear.GetValueOnGameThread();
+  constexpr double OutsideShadowNearM = 80.;
+  const double OutsideNear = Near <= 0 ? 0. : FMath::Max(Near, OutsideShadowNearM);
+  const FBox4& Foot = B.Plan.Foot;
+  const double Bx = PlayerPos.X - B.Plan.Root.X, By = B.Plan.Root.Z - PlayerPos.Z;
+  const double DistFoot = FMath::Sqrt(FMath::Square(FMath::Max3(Foot.X0 - Bx, 0., Bx - Foot.X1)) + FMath::Square(FMath::Max3(Foot.Y0 - By, 0., By - Foot.Y1)));
+  const int32 Want = Near <= 0 || DistFoot < Near ? 1 : 0;
+  if (Want == 0)
+  {
+   if (B.ShadowsNear != 0)
+   {
+    B.ShadowsNear = 0;
+    for (FLightRt& L : B.Lights)
+     if (L.bShadow && !B.Plan.Lights[L.Plan].Room.StartsWith(TEXT("outside")))
+      SetLightShadowActive(L, false);
+   }
+  }
+  else
+  {
+   B.ShadowsNear = 1;
+   for (FLightRt& L : B.Lights)
+   {
+    if (!L.bShadow) continue;
+    const FLight& PL = B.Plan.Lights[L.Plan];
+    if (PL.Room.StartsWith(TEXT("outside"))) continue;
+    SetLightShadowActive(L, InteriorLightShouldCastShadow(B.Plan, PL, Bx, By, L.bShadowActive));
+   }
+  }
+  const int32 WantOutside = OutsideNear <= 0 || DistFoot <= OutsideNear ? 1 : 0;
+  if (WantOutside != B.ShadowsOutsideNear)
+  {
+   B.ShadowsOutsideNear = WantOutside;
+   const bool bWantOutside = WantOutside != 0;
+   for (FLightRt& L : B.Lights)
+    if (L.bShadow && B.Plan.Lights[L.Plan].Room.StartsWith(TEXT("outside")))
+     SetLightShadowActive(L, bWantOutside);
+  }
+ }
+}
+
 void Update(US47Main* M)
 {
  if (!M || !M->Web || Built.IsEmpty()) return;
@@ -2632,29 +2696,9 @@ void Update(US47Main* M)
   // (the old studio's photograph is shown and hidden by the town's own night: kept out each frame; a handful of nodes)
   for (FS47Obj& O : B.HiddenObjs) if (O) O.SetVisible(false);
   if (!B.bLotMoved && CVarTownRemodelGround.GetValueOnGameThread()) B.bLotMoved = MoveLot(M->Web, B.Plan);
-  // look2 (perf: the sheriff seen from the street at noon cost +2 ms): a room's shadowed lights cast their shadows only while the player
-  // is within s47.TownRemodelShadowNear metres of the footprint (inside, at the door, at a window); from across the street a lit room
-  // through the glass needs no shadow of its own. Switched on the change only (a shadow switch remakes the light's render state).
-  if (M->Player)
-  {
-   const double Near = CVarTownRemodelShadowNear.GetValueOnGameThread();
-   constexpr double OutsideShadowNearM = 80.;
-   const double OutsideNear = Near <= 0 ? 0. : FMath::Max(Near, OutsideShadowNearM);
-   const FBox4& F = B.Plan.Foot; const double Bx = M->Player->Pos.X - B.Plan.Root.X, By = B.Plan.Root.Z - M->Player->Pos.Z;
-   const double D = FMath::Sqrt(FMath::Square(FMath::Max3(F.X0 - Bx, 0., Bx - F.X1)) + FMath::Square(FMath::Max3(F.Y0 - By, 0., By - F.Y1)));
-   const int32 Want = Near <= 0 || D < Near ? 1 : 0;
-   if (Want != B.ShadowsNear)
-   {
-    B.ShadowsNear = Want;
-    for (const FLightRt& L : B.Lights) if (L.bShadow && !B.Plan.Lights[L.Plan].Room.StartsWith(TEXT("outside"))) if (ULocalLightComponent* C = L.Light.Get()) C->SetCastShadows(Want != 0);
-   }
-   const int32 WantOutside = OutsideNear <= 0 || D <= OutsideNear ? 1 : 0;
-   if (WantOutside != B.ShadowsOutsideNear)
-   {
-    B.ShadowsOutsideNear = WantOutside;
-    for (const FLightRt& L : B.Lights) if (L.bShadow && B.Plan.Lights[L.Plan].Room.StartsWith(TEXT("outside"))) if (ULocalLightComponent* C = L.Light.Get()) C->SetCastShadows(WantOutside != 0);
-   }
-  }
+  // look2 + perf-b16a: outside* lights use an 80 m footprint gate; interior lights gate per room (+1 m margin) and radial threshold
+  // with +2.5 m turn-off hysteresis while within s47.TownRemodelShadowNear metres of the footprint. Switched on state change only.
+  if (M->Player) UpdateShadowGating(B, M->Player->Pos);
   // S47Props placed anew after this building stood (AS47Props::Build empties its floors and places the old station again): it
   // should not happen without S47CalicheAccess::Init coming after, and if it does it is said loudly and put right.
   bool bLost = !B.Floors.IsEmpty() && AS47Props::FloorCount(FString(TEXT("remodel:")) + B.Plan.Id) == 0;
@@ -3440,6 +3484,37 @@ bool SelfTest(TArray<FString>& Lines)
 
   Check(bRadioOk && bCinemaOk && bFeedOk && bSingleOk,
    TEXT("front walk slabs: continuous joint elevations across unpadded slopes (radio, cinema), non-overlapping kerb/slab X ranges, recessed joint backing strips, flat pad with zero kerb up (feed), and single-slab edge case"));
+ }
+ // perf-b16a: per-light interior shadow gating (room match + 1 m margin, clamped reach threshold, +2.5 m turn-off hysteresis)
+ {
+  FPlan ShadowPlan;
+  FRoom Foyer; Foyer.Id = TEXT("foyer"); Foyer.R = { 0., 2., 0., 2. };
+  FRoom Hall; Hall.Id = TEXT("hall"); Hall.R = { 12., 35., 0., 16. };
+  ShadowPlan.Rooms = { Foyer, Hall };
+
+  FLight FoyerLight; FoyerLight.Id = TEXT("l_foyer"); FoyerLight.Room = TEXT("foyer"); FoyerLight.At = FVector(1., 1., 3.); FoyerLight.Reach = 4.0; // ThresholdM = 11.2
+  FLight HallLight; HallLight.Id = TEXT("l_hall"); HallLight.Room = TEXT("hall"); HallLight.At = FVector(34., 8., 3.); HallLight.Reach = 12.0; // ThresholdM = 14.0 (clamped)
+  FLight UnlistedLight; UnlistedLight.Id = TEXT("l_unlisted"); UnlistedLight.Room = TEXT("unlisted"); UnlistedLight.At = FVector(0., 0., 3.); UnlistedLight.Reach = 6.0; // ThresholdM = 11.2
+
+  const bool bRoomFar = InteriorLightShouldCastShadow(ShadowPlan, HallLight, 12.5, 8.0, false)
+   && InteriorLightShouldCastShadow(ShadowPlan, HallLight, 11.0, 8.0, false)
+   && !InteriorLightShouldCastShadow(ShadowPlan, HallLight, 10.9, 8.0, true);
+  const bool bFoyerThresh = InteriorLightShouldCastShadow(ShadowPlan, FoyerLight, 1.0 + 11.1, 1.0, false)
+   && !InteriorLightShouldCastShadow(ShadowPlan, FoyerLight, 1.0 + 11.3, 1.0, false)
+   && InteriorLightShouldCastShadow(ShadowPlan, FoyerLight, 1.0 + 11.3, 1.0, true)
+   && InteriorLightShouldCastShadow(ShadowPlan, FoyerLight, 1.0 + 13.6, 1.0, true)
+   && !InteriorLightShouldCastShadow(ShadowPlan, FoyerLight, 1.0 + 13.8, 1.0, true);
+  const bool bHallClamp = InteriorLightShouldCastShadow(ShadowPlan, HallLight, 34.0, 8.0 + 13.9, false)
+   && !InteriorLightShouldCastShadow(ShadowPlan, HallLight, 34.0, 8.0 + 14.1, false)
+   && InteriorLightShouldCastShadow(ShadowPlan, HallLight, 34.0, 8.0 + 14.1, true)
+   && !InteriorLightShouldCastShadow(ShadowPlan, HallLight, 34.0, 8.0 + 16.6, true);
+  const bool bMissingRoom = InteriorLightShouldCastShadow(ShadowPlan, UnlistedLight, 11.1, 0.0, false)
+   && !InteriorLightShouldCastShadow(ShadowPlan, UnlistedLight, 12.0, 0.0, false)
+   && InteriorLightShouldCastShadow(ShadowPlan, UnlistedLight, 12.0, 0.0, true)
+   && !InteriorLightShouldCastShadow(ShadowPlan, UnlistedLight, 14.0, 0.0, true);
+
+  Check(bRoomFar && bFoyerThresh && bHallClamp && bMissingRoom,
+   TEXT("interior shadow gating: room +1.0 m margin, clamped 8..14 m reach threshold, +2.5 m turn-off hysteresis, and missing-room fallback"));
  }
  return bAll;
 }
