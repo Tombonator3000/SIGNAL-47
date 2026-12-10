@@ -86,8 +86,8 @@ namespace
 	{
 		// Separating-axis test for the actual rotated footprint against a protected rectangle.
 		// A small margin keeps the car's visible edges off the passage and stair railing.
-		const double W = FS47EveningVisual::PersonalHalfWidth() + 0.15;
-		const double L = FS47EveningVisual::PersonalHalfLength() + 0.15;
+		const double W = S47ArrivalArea::PersonalHalfWidth() + 0.15;
+		const double L = S47ArrivalArea::PersonalHalfLength() + 0.15;
 		const double C = FMath::Cos(Heading), S = FMath::Sin(Heading);
 		const double DX = P.X - (MinX + MaxX) * 0.5, DZ = P.Z - (MinZ + MaxZ) * 0.5;
 		const double RX = (MaxX - MinX) * 0.5, RZ = (MaxZ - MinZ) * 0.5;
@@ -250,11 +250,11 @@ void FS47EveningVisual::ParkPersonal(const FVector& Position, double Heading)
 	// Preserve every accepted visitor-area stop exactly. The controller already checked
 	// physical obstacles; this repair is only for older poses on the building/service pad.
 	if (!FMath::IsFinite(Position.X)||!FMath::IsFinite(Position.Y)||!FMath::IsFinite(Position.Z)||!FMath::IsFinite(Heading)
-        || (!FitsArrivalArea(Position, Heading) && (WagonOverlaps(PersonalPark, Heading, 6.6, 13, 2.7, 12.4)
+        || (!S47ArrivalArea::Fits(Position, Heading) && (WagonOverlaps(PersonalPark, Heading, 6.6, 13, 2.7, 12.4)
 		|| WagonOverlaps(PersonalPark, Heading, 5, 13, -0.6, 4.5)
 		|| WagonOverlaps(PersonalPark, Heading, -6, 6.6, 4.8, 10.8))))
 	{
-		PersonalPark = ArrivalPark();
+		PersonalPark = S47ArrivalArea::Park();
 		PersonalHeading = 0;
 	}
 	bParked = true;
@@ -263,13 +263,13 @@ void FS47EveningVisual::ParkPersonal(const FVector& Position, double Heading)
 void FS47EveningVisual::RestorePersonal(const FVector& P,double H,int32 Version)
 {
  const bool OldFallback=FVector2D(P.X-4.5,P.Z-14).Size()<.15;
- if(Version<2&&OldFallback)ParkPersonal(ArrivalPark(),0);else ParkPersonal(P,H);
+ if(Version<2&&OldFallback)ParkPersonal(S47ArrivalArea::Park(),0);else ParkPersonal(P,H);
 }
 
 void FS47EveningVisual::SetParked(bool bOn)
 {
 	if (bOn) ParkPersonal(PersonalPark, PersonalHeading);
-	else { bParked = false; PersonalPark = ArrivalPark(); PersonalHeading = 0; }
+	else { bParked = false; PersonalPark = S47ArrivalArea::Park(); PersonalHeading = 0; }
 }
 
 void FS47EveningVisual::Tick(bool bCommute, bool bDriving, FS47Truck* Carrier, bool bArrived,

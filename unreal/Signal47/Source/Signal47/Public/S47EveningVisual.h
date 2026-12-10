@@ -22,9 +22,6 @@ public:
 	/** Restore from intro_arrived. Visitor gravel is clear of the annex plinth and SARO 07. */
 	void SetParked(bool bOn);
 	void RestorePersonal(const FVector& Position,double Heading,int32 ParkingVersion);
-	// STORY-OUT 27: the visitor area and the personal car's measures live in S47ArrivalArea.h (US47World and FS47Truck read them there)
-	static FVector ArrivalPark() { return S47ArrivalArea::Park(); }
-	static bool FitsArrivalArea(const FVector& Position,double Heading) { return S47ArrivalArea::Fits(Position, Heading); }
 	void Hide();
 	FVector ParkedPosition() const { return PersonalPark; }
 	double ParkedHeading() const { return PersonalHeading; }
@@ -37,8 +34,6 @@ public:
 	void StepPersonalDoor(bool bShown, bool bDriving, bool bCarrier, double FromHinge, double Dt);
 	static constexpr double PersonalDoorOpenAngle = 1.02, PersonalDoorRoom = 2.6;
 	FVector PersonalPosition() const { return PresentedPosition; }
-	static double PersonalHalfWidth() { return S47ArrivalArea::PersonalHalfWidth(); }
-	static double PersonalHalfLength() { return S47ArrivalArea::PersonalHalfLength(); }
 
 private:
 	US47Main* M = nullptr;
@@ -56,7 +51,7 @@ private:
 	FS47Node* HeldPlate = nullptr;
 	FS47Node* HeldCup = nullptr;
 	bool bBuilt = false, bParked = false;
-	FVector PersonalPark = ArrivalPark();
+	FVector PersonalPark = S47ArrivalArea::Park();
 	double PersonalHeading = 0;
 	double DoorAngle = 0;
 	double DoorK = 0, DoorRoom = PersonalDoorRoom; // DoorK: 0 shut, 1 open (eased into DoorAngle)

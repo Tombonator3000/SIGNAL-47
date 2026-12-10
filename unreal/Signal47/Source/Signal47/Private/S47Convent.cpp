@@ -462,6 +462,21 @@ namespace
 		const bool bBoth = WayOut(P, true, true, &Pocket), bByBack = WayOut(P, false, true), bByFront = WayOut(P, true, false), bNone = WayOut(P, false, false);
 		Check(bByBack && bByFront && !bNone, TEXT("two ways out: with the front door blocked one leaves by the sacristy's back door, with the back door blocked by the front; with both shut the walls hold"));
 		Check(bBoth && Pocket == 0, FString::Printf(TEXT("no collider seals the nave: from the aisle past the pews, round the altar screen and through the sacristy to the open ground; %d cells of floor cut off"), Pocket));
+		{
+			const auto HasPiece = [&P](const TCHAR* Id, const TCHAR* Mesh) { return P.Pieces.ContainsByPredicate([Id, Mesh](const FPiece& Q) { return Q.Id == Id && Q.Mesh == Mesh; }); };
+			const auto HasBox = [&P](const TCHAR* Id) { return P.Boxes.ContainsByPredicate([Id](const FBoxPart& B) { return B.Id == Id; }); };
+			const FRectL* ConfBlock = P.Blocks.FindByPredicate([](const FRectL& R) { return R.Id == TEXT("confessional"); });
+			const FRectL* CabBlock = P.Blocks.FindByPredicate([](const FRectL& R) { return R.Id == TEXT("vestmentCabinet"); });
+			const bool bConfPieces = HasPiece(TEXT("confChair"), TEXT("SM_Chair")) && HasPiece(TEXT("confCross"), TEXT("SM_ChurchTableCross"))
+				&& HasPiece(TEXT("confCurtainNE"), TEXT("SM_ChurchCurtain")) && HasPiece(TEXT("confCurtainNW"), TEXT("SM_ChurchCurtain"))
+				&& HasPiece(TEXT("confCurtainSE"), TEXT("SM_ChurchCurtain")) && HasPiece(TEXT("confCurtainSW"), TEXT("SM_ChurchCurtain"));
+			const bool bConfBoxes = HasBox(TEXT("confBack")) && HasBox(TEXT("confWallN")) && HasBox(TEXT("confWallS")) && HasBox(TEXT("confRoof"))
+				&& HasBox(TEXT("sacCabinetBody")) && HasBox(TEXT("sacCabinetCap"));
+			const bool bConfClear = ConfBlock && ConfBlock->X0 >= 0.2 - 1e-3 && ConfBlock->X1 <= 1.00 + 1e-3 && ConfBlock->Z0 >= 2.50 - 1e-3 && ConfBlock->Z1 <= 4.30 + 1e-3;
+			const bool bCabClear = CabBlock && CabBlock->X0 >= 12.2 - 1e-3 && CabBlock->X1 <= 12.80 + 1e-3 && CabBlock->Z0 >= 1.60 - 1e-3 && CabBlock->Z1 <= 2.05 + 1e-3;
+			Check(bConfPieces && bConfBoxes && bConfClear && bCabClear,
+				TEXT("confessional booth (southwest nave, 1.0 m clear of front pew) and sacristy vestment cabinet have their pieces, boxes and colliders clear of doors and hide spots"));
+		}
 		// the cemetery's path starts at the back door
 		bool bPath = false; double PathX = 0, PathZ = 0;
 		if (const S47TownSites::FSite* C = S47TownSites::Find(TEXT("cemetery")))
