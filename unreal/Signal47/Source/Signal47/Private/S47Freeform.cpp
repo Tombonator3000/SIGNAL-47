@@ -8166,9 +8166,10 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    for(const auto& JV:S47J::Arr(LegacySave,TEXT("jobs")))if(JV.IsValid()&&JV->Type==EJson::Object&&JV->AsObject().IsValid())
    {
     JV->AsObject()->RemoveField(TEXT("asHeard"));
-    S47J::Set(JV->AsObject(),TEXT("soundVersion"),0.);
+    JV->AsObject()->RemoveField(TEXT("recordingSound"));
    }
    FS47FreeformSession LegSess(nullptr);LegSess.Begin(LegacySave);
+   bLegacyV0&=LegSess.Work.Num()==4;
    for(int32 S=0;S<4&&S<LegSess.Work.Num();++S)
     bLegacyV0&=LegSess.Work[S].RecordingSoundVersion==0&&TakeClarity(LegSess.Work[S])==1.f&&KeptOf(&LegSess.Work[S])==nullptr;
    LegSess.Stop();

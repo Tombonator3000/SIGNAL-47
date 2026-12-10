@@ -208,6 +208,7 @@ bool US47Audio::ReceiverMonitorSelfTest(TArray<FString>& Lines)
   bRelease&=CtrlRms>.005&&ExtRender()<1e-5;
   Check(bAllSources&&bTuning,TEXT("SIGNAL-EXT-08: all four card sources render shaped monitor audio with audible tuning response and zero leftover shape"));
   Check(bRelease,TEXT("SIGNAL-EXT-08: monitor and tape stops consume leftover shapes, render silence cleanly, and restore on next frame"));
+  if(ExtA->Ctx.IsValid())ExtA->Ctx->Close();
  }
  return Good;
 }
