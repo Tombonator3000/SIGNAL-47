@@ -326,8 +326,30 @@ void FS47AlienDoorTest::Step(double Dt)
     if(const TOptional<FVector> Got=PlaceAt(Base+Across*Off);Got&&G->TestWalk(*From,*Got))return Got;
    return TOptional<FVector>();
   };
+  auto PlaceCorridorSide=[&](int32 Side,const TOptional<FVector>& From)->TOptional<FVector>
+  {
+   if(!From)return TOptional<FVector>();
+   for(const double MouthD:{0.10,-0.15,-0.05,-0.25})
+   {
+    const FVector2D Mouth2D=Centre+Axis*double(Side)*(HalfDepth+MouthD);
+    const TOptional<FVector> MouthPt=PlaceAt(Mouth2D);
+    const bool bFromMouth=MouthPt&&G->TestWalk(*From,*MouthPt);
+    for(const double Off:{0.85,-0.85,1.2,-1.2,1.6,-1.6,2.2,-2.2})
+    {
+     if(FMath::Abs(Off)<HalfWidth+0.55)continue;
+     const TOptional<FVector> Got=PlaceAt(Mouth2D+Across*Off);
+     if(!Got||SideOf(*Got,0)!=Side||InDoorway(*Got))continue;
+     if(G->TestWalk(*From,*Got)||(bFromMouth&&G->TestWalk(*MouthPt,*Got)))return Got;
+    }
+   }
+   return TOptional<FVector>();
+  };
   // Tight interiors (e.g. records work table) can block .35+ past HalfDepth; keep .20/.12 as last resort.
-  const TOptional<FVector> A=Place(-1,{.35,.5,.7,.9,1.2,1.5,.20,.12},Mid),B=Place(1,{.35,.5,.7,.9,1.2,1.5,.20,.12},Mid);
+  // T-junction doors (e.g. recordsDoor opening into the E-W corridor across from the hall dresser)
+  // may have no straight-ahead spot past the opposite wall/furniture; fall back laterally along the corridor.
+  TOptional<FVector> A=Place(-1,{.35,.5,.7,.9,1.2,1.5,.20,.12},Mid),B=Place(1,{.35,.5,.7,.9,1.2,1.5,.20,.12},Mid);
+  if(!A)A=PlaceCorridorSide(-1,Mid);
+  if(!B)B=PlaceCorridorSide(1,Mid);
   TOptional<FVector> FA=Place(-1,{3.5,3.,4.2,2.6,5.,6.},A),FB=Place(1,{3.5,3.,4.2,2.6,5.,6.},B);
   if(!FA)FA=PlaceOff(A,{3.5,-3.5,3.,-3.,4.2,-4.2,2.6,-2.6});
   if(!FB)FB=PlaceOff(B,{3.5,-3.5,3.,-3.,4.2,-4.2,2.6,-2.6});

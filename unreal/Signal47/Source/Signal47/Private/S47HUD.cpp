@@ -171,6 +171,7 @@
 #include "S47FarmWorld.h"
 #include "S47FabFactory.h"
 #include "S47OpenLand.h"
+#include "S47Blockers.h"
 #include "S47GasBayDoor.h"
 #include "S47Convent.h"
 #include "S47Graphics.h"
@@ -1048,6 +1049,8 @@ void AS47HUD::Start()
 		bOk &= S47TexCap::SelfTest(Lines); // (D203-20261126: the 8192 imports at 4096 below Ultra, s47.perf.Tex8kBias)
 		S47SelfTestStep(TEXT("S47CraftBody::SelfTest"));
 		bOk &= S47CraftBody::SelfTest(Lines, Saro.Get()); // (UFO-BODIES-20261203: the four bodies build within their size, one per act, s47.craft.Bodies 0 makes none)
+		S47SelfTestStep(TEXT("S47Blockers::SelfTest"));
+		bOk &= S47Blockers::SelfTest(Lines); // (BLOCKERS-20261109: Meets, IsUsableBlocker, Inside, KnownOf, NearestDrawn)
 		// Several modules prefix their failures ("props: FAIL ...") or put FAIL
 		// after the check name. Keep those diagnostics when the overall test fails.
 		for (const FString& L : Lines)

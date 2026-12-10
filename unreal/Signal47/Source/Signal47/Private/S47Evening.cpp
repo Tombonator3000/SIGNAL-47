@@ -6,19 +6,15 @@
 #include "S47Main.h"
 #include "S47Story.h"
 #include "S47World.h"
-#include "S47Walker.h"
 #include "S47Web.h"
 #include "S47Audio.h"
-#include "S47Flow.h"
 #include "S47Kit.h"
 #include "S47Inter.h"
 #include "S47UI.h"
 #include "S47Media.h"
 #include "S47Radio.h"
-#include "S47Score.h"
 #include "S47RecordedDialogue.h"
 #include "S47Timeline.h"
-#include "Misc/CommandLine.h"
 
 FS47Evening::FS47Evening(US47Main* InM) : M(InM)
 {
@@ -270,11 +266,10 @@ void FS47Evening::ShowDialogue()
    },Rows.Num()==1));
   }
  }
- const FString Current=S->Id;
  if (Pack.Flag(TEXT("food_bought")) && !Pack.Flag(TEXT("intro_arrived"))) Rows.Add(S47Kit::Small(Pack.Flag(TEXT("arrival_order_burger"))?TEXT("Burger, fries and coffee / one paid order"):TEXT("Sandwich, chips and coffee / one paid order")));
  // This panel owns its character queue. The generic description reader must
  // neither offer a second narration nor label paid-order UI as unrecorded.
- M->UI->Open(S47Kit::Shell(M->UI,Title,S47Kit::Unread(S47Kit::Col(Rows)),820,true),[this,Current]{bDialogueOpen=false; SpokenLine.Empty(); Voice->Stop(); Changed();});
+ M->UI->Open(S47Kit::Shell(M->UI,Title,S47Kit::Unread(S47Kit::Col(Rows)),820,true),[this]{bDialogueOpen=false; SpokenLine.Empty(); Voice->Stop(); Changed();});
 }
 void FS47Evening::AfterDialogue()
 {

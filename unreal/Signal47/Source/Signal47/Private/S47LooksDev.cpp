@@ -454,6 +454,10 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
  { Blockers(TEXT("diner"), FVector2D(8000 - 2, 2140), TEXT("Main Street")); });
  E.AddFreeform(Group, TEXT("Invisible blockers on the road"), TEXT("11:00 by the substation: the same for the road's walk, which holds Caliche, the motel, the substation and the farm"), [Blockers]
  { Blockers(TEXT("diner"), FVector2D(7896, 520), TEXT("the road")); });
+ E.AddFreeform(Group, TEXT("Invisible blockers at the motel"), TEXT("11:00 at the motel in SARO: every walk collider, drive obstacle and kept-out box here whose edge has nothing drawn by it"), [Blockers]
+ { Blockers(TEXT("saro"), FVector2D(-40.6, 675.0), TEXT("the motel")); });
+ E.AddFreeform(Group, TEXT("Invisible blockers in the array field"), TEXT("11:00 out in the array field: the same past z -200 out to the perimeter"), [Blockers]
+ { Blockers(TEXT("saro"), FVector2D(0.0, -290.0), TEXT("the array field")); });
 
  // ---- STREETLAMPS: each lamp's foot against the ground under it, where the lamps are drawn ----
  const auto Feet = [this, Log](const FString& Area, const FVector2D& At)
