@@ -117,6 +117,10 @@ namespace S47WeekPost
  double Pace(const US47Main* M){return M&&M->Freeform&&M->Freeform->Director?FMath::Max(1.,M->Freeform->Director->TestPaceNow()):1.;}
  // The tiers take the hour of the day (0 to 24); the machine counts the night's hours on past midnight.
  double DayHour(double NightHour){return FMath::Fmod(NightHour,24.);}
+ void ResetHookShift(FS47WeekCase::FState& St,FS47WeekCasePost::FPost& P,double& HookSinceRef,int32 Moved)
+ {
+  P.Night=Moved;St.CaseNight=Moved;St.Phase=FS47WeekCase::EPhase::Hook;St.bDaleHook=St.bSlip=St.bNightCall=false;HookSinceRef=-1;
+ }
 }
 
 // ---------------------------------------------------------------- the plan
@@ -271,7 +275,7 @@ bool FS47WeekCasePost::Recheck(int32 Night)
  if(Moved!=Post.Night)
  {
   UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: the big night moved to %d: the case moves from night %d to %d"),Big,Post.Night,Moved);
-  Post.Night=Moved;S.CaseNight=Moved;M->RequestAutosave();
+  S47WeekPost::ResetHookShift(S,Post,HookSince,Moved);M->RequestAutosave();
  }
  return true;
 }
@@ -678,6 +682,7 @@ bool FS47WeekCasePost::DevStart(FString& Why)
  if(Use.Who.IsEmpty()){Why=TEXT("nobody is gone from a post: set up the empty post first");return false;}
  if(!bDevBefore){DevBefore=S;DevPost=Post;bDevBefore=true;}
  Clean(TEXT("F10 start"));
+ HookSince=-1;
  Post=Use;
  S=FS47WeekCase::FState();S.Phase=EPhase::Night;S.bForced=true;S.bDaleHook=S.bSlip=S.bNightCall=true;
  S.CaseNight=FS47FreeformSession::NightOf(F->Clock());Post.Night=S.CaseNight;
@@ -688,7 +693,7 @@ bool FS47WeekCasePost::DevStart(FString& Why)
 void FS47WeekCasePost::DevStop()
 {
  Clean(TEXT("F10 stop"));
- DaleLines.Reset();DaleOwns=EDale::None;
+ DaleLines.Reset();DaleOwns=EDale::None;HookSince=-1;
  if(bDevBefore){S=DevBefore;Post=DevPost;}else S=FS47WeekCase::FState();
  if(HoldsGround())S.Phase=EPhase::Night;
  bDevBefore=false;
@@ -843,6 +848,49 @@ bool FS47WeekCasePost::SelfTest(TArray<FString>& Lines)
    Keys.Add(K);Texts.Add(TraceText(O));
   }
   Check(bTraces&&Texts.Num()==4,TEXT("ways out B to E each leave a record of their own the morning after, a lead on the land (s47.case.Endings2)"));
+ }
+ // Phase/state invariants, TierLets/PlanFor bounds, DevStart/DevStop guards, and Hook night-shift reset.
+ {
+  const FS47WeekCase::FPlan PT=PlanFor(7,18);
+  const double BreachedAt=FMath::Min(PT.ArriveAt+FMath::Clamp(PT.Phase2Len,30.,150.)*UsualRate/3600.,31.9);
+  Check(PT.ArriveAt>=S47NightTiers::GlimpseHour(18)&&FMath::IsNearlyEqual(PT.CallAt,PT.ArriveAt-.5)&&FMath::IsNearlyEqual(PT.CallUntil,PT.ArriveAt+.5)
+   &&PT.Phase1Auto>=270.&&PT.Phase1Auto<=330.&&PT.Phase2Len>=80.&&PT.Phase2Len<=100.
+   &&TierLets(PT.ArriveAt,UsualRate,PT,18)==S47NightTiers::Allows(ES47Allowed::Full,S47WeekPost::DayHour(BreachedAt),18),
+   TEXT("post plan hours, phase lengths, and TierLets agree with the night tiers"));
+
+  FS47WeekCasePost Dev(nullptr);
+  bool bPhases=true;
+  for(const EPhase Ph:{EPhase::Hook,EPhase::Day,EPhase::Night,EPhase::Phase1,EPhase::Phase2,EPhase::Phase3,EPhase::Out,EPhase::Done})
+  {
+   Dev.S=FState();Dev.S.Phase=Ph;Dev.S.CaseNight=18;Dev.S.bSettled=(Ph==EPhase::Out);
+   const bool bWantGround=(Ph==EPhase::Phase1||Ph==EPhase::Phase2||Ph==EPhase::Phase3);
+   const bool bWantPlace=(Ph==EPhase::Night);
+   const bool bWantNight=(Ph==EPhase::Day||Ph==EPhase::Night||Ph==EPhase::Phase1||Ph==EPhase::Phase2||Ph==EPhase::Phase3);
+   bPhases&=Dev.HoldsGround()==bWantGround&&Dev.HoldsPlace()==bWantPlace&&Dev.NightHolds(18,26.5)==bWantNight;
+   if(Ph==EPhase::Day)bPhases&=!Dev.NightHolds(18,18.);
+   if(Ph==EPhase::Out){Dev.S.bSettled=false;bPhases&=Dev.NightHolds(18,26.5);}
+  }
+  FString WhyNull;
+  Dev.S=FState();Dev.S.Phase=EPhase::Phase1;Dev.S.CaseNight=18;
+  const bool bRefusesNull=!Dev.DevStart(WhyNull)&&!WhyNull.IsEmpty();
+  Dev.DevBefore=FState();Dev.DevBefore.Phase=EPhase::Phase2;Dev.DevBefore.CaseNight=17;
+  Dev.DevPost=FPost();Dev.DevPost.Who=TEXT("attendant");Dev.DevPost.Place=TEXT("gas");Dev.DevPost.Gone=16;Dev.DevPost.Night=17;
+  Dev.bDevBefore=true;
+  Dev.S.Phase=EPhase::Phase3;Dev.S.CaseNight=18;Dev.Post=FPost();Dev.Post.Night=18;Dev.HookSince=12.;
+  Dev.DevStop();
+  const bool bRestored=Dev.Phase()==EPhase::Night&&Dev.S.CaseNight==17&&Dev.Post.Night==17&&Dev.Post.Who==TEXT("attendant")&&Dev.HookSince<0&&!Dev.bDevBefore;
+
+  FS47WeekCasePost Shift(nullptr);
+  Shift.Post.Who=TEXT("attendant");Shift.Post.Place=TEXT("gas");Shift.Post.Gone=17;Shift.Post.Back=21;Shift.Post.Night=18;
+  Shift.S.Phase=EPhase::Hook;Shift.S.CaseNight=18;Shift.S.bDaleHook=true;Shift.S.bSlip=true;Shift.S.bNightCall=true;Shift.HookSince=25.;
+  const int32 Moved=PlanNight(3,Shift.Post.Gone,Shift.Post.Back,18,17+1);
+  S47WeekPost::ResetHookShift(Shift.S,Shift.Post,Shift.HookSince,Moved);
+  FIn AtMoved;AtMoved.Night=Moved-1;AtMoved.Hour=9.;AtMoved.BigNight=AnchorFor(Moved,Moved-1);AtMoved.Rate=14.67;AtMoved.Dt=0;
+  const FOut HookMoved=FS47WeekCase::StepState(Shift.S,PlanFor(3,Moved),AtMoved);
+  const bool bHookReset=Moved!=18&&Moved>=FirstNight&&Moved<=LastNight&&Shift.Post.Night==Moved&&Shift.S.CaseNight==Moved
+   &&Shift.S.Phase==EPhase::Hook&&!Shift.S.bDaleHook&&!Shift.S.bSlip&&!Shift.S.bNightCall&&Shift.HookSince<0&&HookMoved.bDaleHook;
+  Check(bPhases&&bRefusesNull&&bRestored&&bHookReset,
+   TEXT("all post phases keep hold/night invariants, DevStart refuses without Freeform, DevStop restores prior state, and Hook night shifts reset hook/slip flags"));
  }
  // The words: clean, no names, no brands, no Story's number or clock, and nothing of what it is before it.
  {
