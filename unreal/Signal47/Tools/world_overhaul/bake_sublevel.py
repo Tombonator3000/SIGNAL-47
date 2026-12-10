@@ -169,6 +169,10 @@ def validate_snapshot_schema(data, source_path):
         is_hism = bool(m.get('IsHISM', False))
         if is_hism:
             hism_count += 1
+            num_custom = m.get('NumCustomDataFloats', 0)
+            if not isinstance(num_custom, int) or isinstance(num_custom, bool) or num_custom < 0:
+                errors.append(f'{source_path}: StaticMeshes[{idx}].NumCustomDataFloats must be a non-negative integer')
+                num_custom = 0
             insts = m.get('Instances', [])
             if not isinstance(insts, list):
                 errors.append(f'{source_path}: StaticMeshes[{idx}].Instances must be a list')
@@ -178,6 +182,16 @@ def validate_snapshot_schema(data, source_path):
                     if not isinstance(inst, dict) or not _is_vec_dict(inst.get('Location')) or not _is_rot_dict(inst.get('Rotation')) or not _is_vec_dict(inst.get('Scale3D')):
                         errors.append(f'{source_path}: StaticMeshes[{idx}].Instances[{j}] invalid transform')
                         break
+                    if 'CustomData' in inst:
+                        cd = inst['CustomData']
+                        if not isinstance(cd, list) or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in cd):
+                            errors.append(f'{source_path}: StaticMeshes[{idx}].Instances[{j}].CustomData must be a list of numbers')
+                            break
+                        if num_custom > 0 and len(cd) != num_custom:
+                            errors.append(
+                                f'{source_path}: StaticMeshes[{idx}].Instances[{j}].CustomData length {len(cd)} != NumCustomDataFloats {num_custom}'
+                            )
+                            break
 
         for mat_slot in m.get('MaterialOverrides', []):
             if not isinstance(mat_slot, dict) or 'SlotIndex' not in mat_slot or 'MaterialPath' not in mat_slot:
@@ -569,17 +583,28 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
             if cull_max > 0:
                 hism.set_cull_distances(cull_min, cull_max)
             _apply_walker_collision(hism, m)
+            num_custom = int(m.get('NumCustomDataFloats', 0) or 0)
+            if num_custom > 0:
+                hism.set_num_custom_data_floats(num_custom)
+            kept_instances = list(m.get('Instances', []))
             transforms = [
                 unreal.Transform(
                     location=_ue_vec(inst['Location']),
                     rotation=_ue_rot(inst['Rotation']),
                     scale=_ue_vec(inst['Scale3D']),
                 )
-                for inst in m.get('Instances', [])
+                for inst in kept_instances
             ]
             if transforms:
                 hism.add_instances(transforms, False, True)
                 spawned['instances'] += len(transforms)
+                if num_custom > 0:
+                    for idx, inst in enumerate(kept_instances):
+                        cd = inst.get('CustomData')
+                        if cd:
+                            for c_idx, val in enumerate(cd):
+                                is_last = (idx == len(kept_instances) - 1 and c_idx == len(cd) - 1)
+                                hism.set_custom_data_value(idx, c_idx, float(val), is_last)
             if dyn_tag:
                 _add_actor_tags(actor, [dyn_tag])
             actor.set_actor_label(label)
