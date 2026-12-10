@@ -1,4 +1,6 @@
 #include "S47HUD.h"
+#include "S47WorldSnapshot.h"
+#include "S47FreeformTerrain.h"
 #include "S47AnchorRegistry.h"
 #include "SS47LastBroadcast.h"
 #include "S47DreadHaunt.h"
@@ -1585,6 +1587,24 @@ void AS47HUD::Start()
 
 void AS47HUD::StartTests()
 {
+	if (FString DumpDir; FParse::Value(FCommandLine::Get(), TEXT("S47DumpWorldSnapshot="), DumpDir) && !DumpDir.IsEmpty())
+	{
+		TWeakObjectPtr<AS47HUD> Self = this;
+		const double WaitUntil = FPlatformTime::Seconds() + 1.5;
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Self, DumpDir, WaitUntil](float)
+		{
+			if (!Self.IsValid()) return false;
+			if (FPlatformTime::Seconds() < WaitUntil) return true;
+			US47Main* M = US47Main::Get(Self.Get());
+			if (!M || !M->Web || !M->Web->IsLoaded()) return true;
+			S47FreeformTerrain::Reconcile(M);
+			const bool bOk = S47WorldSnapshot::Dump(M, DumpDir);
+			if (bOk) FPlatformMisc::RequestExit(false, TEXT("S47DumpWorldSnapshot"));
+			else FPlatformMisc::RequestExitWithStatus(false, 1);
+			return false;
+		}), 0.25f);
+		return;
+	}
 	S47CaptureSoundTest::Start(US47Main::Get(this));
 	S47MenuPointerTest::Start(US47Main::Get(this));
 	S47ReactiveLightTest::Start(US47Main::Get(this));

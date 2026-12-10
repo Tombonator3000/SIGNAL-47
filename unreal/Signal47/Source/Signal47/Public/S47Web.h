@@ -399,6 +399,7 @@ private:
 	friend struct FS47Obj;
 	friend struct FS47Light;
 	friend struct FS47Mat;
+	friend struct FS47WorldSnapshotAccess;
 	static FQuat S47ThreeEuler(double X, double Y, double Z);
 	bool bLoaded = false;
 	void BuildRetroProps();
