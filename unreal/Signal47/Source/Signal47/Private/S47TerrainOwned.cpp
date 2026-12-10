@@ -569,16 +569,17 @@ void S47TerrainOwned::Reconcile(AS47Web* W, TSharedPtr<FS47TerrainOwnedState>& S
 	if (!W) return;
 	if (!State.IsValid()) State = MakeShared<FS47TerrainOwnedState>();
 	FS47TerrainOwnedState& S = *State;
+	const bool bBaked = W->HasBakedTerrainRoads();
 	const int32 Mode = L::bDevBefore ? 0 : RangeMode();
 	// T16-02, the rocks: built once the land is on, then shown while the range shows (the shared landscape hides it indoors)
-	const bool bWantRocks = bReliefOn && Range && Mode >= 1;
+	const bool bWantRocks = !bBaked && bReliefOn && Range && Mode >= 1;
 	if (bWantRocks && !S.bRocksTried) L::BuildRocks(W, S, Range);
 	const bool bShowRocks = bWantRocks && Range->IsVisible() && !Range->bHiddenInGame;
 	if (bShowRocks != S.bRocksShown)
 	{
 		S.bRocksShown = bShowRocks;
 		for (const TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>& Weak : S.Rocks)
-			if (UHierarchicalInstancedStaticMeshComponent* C = Weak.Get()) { C->SetVisibility(bShowRocks); C->SetHiddenInGame(!bShowRocks); }
+			if (UHierarchicalInstancedStaticMeshComponent* C = Weak.Get()) { C->SetVisibility(bShowRocks); C->SetHiddenInGame(!bShowRocks); C->SetCollisionEnabled(bShowRocks ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision); }
 	}
 	// FAB-1123: Tom's cliffs of 23 November with the rest, and only with s47.look.Fab1123 1
 	const bool bShowFab23 = bShowRocks && S47Fab1123::On();
@@ -586,15 +587,15 @@ void S47TerrainOwned::Reconcile(AS47Web* W, TSharedPtr<FS47TerrainOwnedState>& S
 	{
 		S.bFab23Shown = bShowFab23;
 		for (const TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>& Weak : S.Fab23Rocks)
-			if (UHierarchicalInstancedStaticMeshComponent* C = Weak.Get()) { C->SetVisibility(bShowFab23); C->SetHiddenInGame(!bShowFab23); }
+			if (UHierarchicalInstancedStaticMeshComponent* C = Weak.Get()) { C->SetVisibility(bShowFab23); C->SetHiddenInGame(!bShowFab23); C->SetCollisionEnabled(bShowFab23 ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision); }
 	}
 	// MEGAPLANTS-20261123 (s47.look.Megaplants, 0 by default): the reeds by the stock tank and the trough, the junipers on the range's foot
 	// and by the windmill: built the first time they are wanted, shown while the land is (the range in sight: outside). No allocation.
-	S47Megaplants::Reconcile(W, bReliefOn && Range && Range->IsVisible() && !Range->bHiddenInGame);
+	S47Megaplants::Reconcile(W, !bBaked && bReliefOn && Range && Range->IsVisible() && !Range->bHiddenInGame);
 	// the palette, on the range's MID and the skin's
 	if (Range && RangeMid) L::Palette(S, RangeMid, Mode == 1 || Mode == 3);
 	// the skin: S47FreeformTerrain keeps whichever RangeSkin says on the range from the next frame
-	const bool bWantSkin = bReliefOn && Range && RangeMid && Mode == 3;
+	const bool bWantSkin = !bBaked && bReliefOn && Range && RangeMid && Mode == 3;
 	if (bWantSkin && !S.bSkinTried) L::MakeSkin(S, RangeMid);
 	const bool bSkin = bWantSkin && S.Skin.IsValid();
 	if (bSkin != S.bSkinOn && Range)
@@ -614,7 +615,7 @@ void S47TerrainOwned::Reconcile(AS47Web* W, TSharedPtr<FS47TerrainOwnedState>& S
 	}
 	if (bShowPatch) L::TonePatch(S, GroundMid);
 	// FAB-1123, the playa's cracked mud: built once the land is on (hidden), shown in the areas the farm's patches are, with the look
-	const bool bWantPlaya = bReliefOn && !L::bDevBefore;
+	const bool bWantPlaya = !bBaked && bReliefOn && !L::bDevBefore;
 	if (bWantPlaya && !S.bPlayaTried) L::BuildPlaya(W, S);
 	const bool bShowPlaya = bWantPlaya && S.bPatchArea && S.PlayaMid.IsValid() && S47Fab1123::On();
 	if (bShowPlaya != S.bPlayaShown)

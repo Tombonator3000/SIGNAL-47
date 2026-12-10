@@ -164,7 +164,7 @@ bool AS47Web::AuditHighwayLandscape(TArray<FString>& Lines) const
   const FS47WebNode* N=Node(Pair.Key);const UPrimitiveComponent* C=N?Cast<UPrimitiveComponent>(N->Comp.Get()):nullptr;
   FTransform Want=Pair.Value*S47HighwayLandscape::AreaTransform(CurrentArea);
   Check(C && C->GetComponentTransform().Equals(Want,.03),N?N->Name:TEXT("missing shared component"));
-  Check(C && C->IsVisible()==(S47HighwayLandscape::Exterior(CurrentArea)&&N->bVis),TEXT("component visibility follows continuous area"));
+  Check(C && C->IsVisible()==(!IsDetachedBakedTerrainNode(Pair.Key)&&S47HighwayLandscape::Exterior(CurrentArea)&&N->bVis),TEXT("component visibility follows continuous area"));
  }
  Ok&=S47HighwayLandscape::SelfTest(Lines);
  if(RouteNature)Ok&=RouteNature->Audit(Lines);

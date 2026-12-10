@@ -449,7 +449,7 @@ void S47Nature::Reconcile(AS47Web* W, UStaticMeshComponent* Range, UMaterialInst
 	const bool bLight = On() && Now >= S.Next;
 	if (bLight) { S.Next = Now + .25; L::Light(W->GetWorld(), S); }
 	// the sharpened range's mesh in place of the old one while on (same frame, UVs and foot), the old one back when off
-	if (Range)
+	if (Range && Range->Mobility != EComponentMobility::Static)
 	{
 		UStaticMesh* Have = Range->GetStaticMesh();
 		if (S.bOnRange && S.Mesh && Have != S.Mesh.Get()) { S.OldMesh.Reset(Have); Range->SetStaticMesh(S.Mesh.Get()); }
@@ -458,7 +458,7 @@ void S47Nature::Reconcile(AS47Web* W, UStaticMeshComponent* Range, UMaterialInst
 	if (!bWant || !bLight) return;
 	const L::FParsed& P = L::Parse();
 	L::Copy(RangeMid, S.Range.Get(), P.Owned[0]);
-	L::Copy(MesaOwn, S.Mesa.Get(), P.Owned[1]);
+	L::Copy(MesaOwn ? MesaOwn : RangeMid, S.Mesa.Get(), P.Owned[1]);
 	L::Tone(S, P, S.Range.Get(), 1, Range);
 	L::Tone(S, P, S.Mesa.Get(), 2, Range);   // (the mesas stand in the range's frame, with its transform)
 }
@@ -473,6 +473,12 @@ UMaterialInterface* S47Nature::RangeMaterial(const AS47Web* W)
 {
 	const S47NatureLocal::FState& S = S47NatureLocal::State();
 	return W && S.World.Get() == W && S.bOnRange && On() ? S.Range.Get() : nullptr;
+}
+
+UMaterialInterface* S47Nature::MesaMaterial(const AS47Web* W)
+{
+	const S47NatureLocal::FState& S = S47NatureLocal::State();
+	return W && S.World.Get() == W && S.bOnRange && On() ? S.Mesa.Get() : nullptr;
 }
 
 UMaterialInstanceDynamic* S47Nature::AirSource()

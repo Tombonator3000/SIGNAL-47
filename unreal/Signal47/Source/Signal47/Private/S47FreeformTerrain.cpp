@@ -17,7 +17,9 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Level.h"
 #include "Engine/StaticMesh.h"
+#include "GameFramework/Actor.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -33,10 +35,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47FreeformTerrain, Log, All);
 // Held by the world (AS47Web::FreeformTerrain), so it and the meshes it keeps alive go when the world goes.
 struct FS47FreeformTerrainState
 {
-	struct FGroundSwap { TWeakObjectPtr<UStaticMeshComponent> C; TStrongObjectPtr<UStaticMesh> Flat, Relief; TArray<TStrongObjectPtr<UMaterialInterface>> FlatMaterials; };
+	struct FGroundSwap { int32 Node = -1; TWeakObjectPtr<UStaticMeshComponent> C; TStrongObjectPtr<UStaticMesh> Flat, Relief; TArray<TStrongObjectPtr<UMaterialInterface>> FlatMaterials; };
 	struct FInstanceRow { TWeakObjectPtr<UInstancedStaticMeshComponent> C; TArray<int32> Index; TArray<FTransform> Flat, Lifted; };
 	struct FPropLift { TWeakObjectPtr<UStaticMeshComponent> C; FTransform Flat; double Dy = 0; };
-	struct FWireSwap { TWeakObjectPtr<UStaticMeshComponent> C; TStrongObjectPtr<UStaticMesh> Flat, Lifted; };
+	struct FWireSwap { int32 Node = -1; TWeakObjectPtr<UStaticMeshComponent> C; TStrongObjectPtr<UStaticMesh> Flat, Lifted; };
 	// The mesas' own component takes the range: S47Sky, S47HighwayLandscape and its transform stay as they are. FAB-WORLD-20261119
 	// (Tom 19 Nov: «ikke behold gamle story fjell»): for good; the old mesas never come back on it.
 	struct FRangeSwap { TWeakObjectPtr<UStaticMeshComponent> C; TStrongObjectPtr<UStaticMesh> Range; };
@@ -52,6 +54,10 @@ struct FS47FreeformTerrainState
 	TArray<FString> Notes;
 	// T16-02 / T16-03 with owned assets (S47TerrainOwned): the rocks at the range's foot, its palette and skin, the farm's ground patches
 	TSharedPtr<FS47TerrainOwnedState> Owned;
+	struct FBakedRoadEdge { TWeakObjectPtr<UStaticMeshComponent> C; TStrongObjectPtr<UMaterialInstanceDynamic> Mid; bool bSand = false; bool bYard = false; };
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> BakedGrounds, BakedRanges, BakedCorridors, BakedMesas;
+	TArray<FBakedRoadEdge> BakedRoadEdges;
+	TSet<TWeakObjectPtr<ULevel>> BoundBakedLevels;
 	int32 Instances = 0, Segments = 0;
 	bool bPrepared = false, bFailed = false, bOn = false;
 };
@@ -201,6 +207,7 @@ namespace
 	{
 		for (int32 NodeId : CurvedRoadNodes)
 		{
+			if (W->IsDetachedBakedTerrainNode(NodeId)) continue;
 			const FS47WebNode* N = W->Node(NodeId);
 			UStaticMeshComponent* C = N ? Cast<UStaticMeshComponent>(N->Comp.Get()) : nullptr;
 			UStaticMesh* Source = C ? C->GetStaticMesh() : nullptr;
@@ -208,6 +215,7 @@ namespace
 			if (UStaticMesh* Curved = CurveRoadStripCopy(W, Source, NodeId))
 			{
 				FS47FreeformTerrainState::FWireSwap Entry;
+				Entry.Node = NodeId;
 				Entry.C = C;
 				Entry.Flat = TStrongObjectPtr<UStaticMesh>(Source);
 				Entry.Lifted = TStrongObjectPtr<UStaticMesh>(Curved);
@@ -262,6 +270,7 @@ namespace
 	{
 		for (int32 I = 0; I < W->PartCount(); ++I)
 		{
+			if (W->IsDetachedBakedTerrainNode(I)) continue;
 			const FS47WebNode* N = W->Node(I);
 			auto* C = N ? Cast<UInstancedStaticMeshComponent>(N->Comp.Get()) : nullptr;
 			if (!C || !C->GetStaticMesh()) continue;
@@ -306,6 +315,7 @@ namespace
 		int32 Straddling = 0;
 		for (int32 I = 0; I < W->PartCount(); ++I)
 		{
+			if (W->IsDetachedBakedTerrainNode(I)) continue;
 			const FS47WebNode* N = W->Node(I);
 			if (!N || !N->Name.StartsWith(TEXT("prop:")) || W->IsHighwayShared(I)) continue;
 			auto* C = Cast<UStaticMeshComponent>(N->Comp.Get());
@@ -422,6 +432,7 @@ namespace
 	{
 		for (int32 I = 0; I < W->PartCount(); ++I)
 		{
+			if (W->IsDetachedBakedTerrainNode(I)) continue;
 			const FS47WebNode* N = W->Node(I);
 			if (!N) continue;
 			auto* C = Cast<UStaticMeshComponent>(N->Comp.Get());
@@ -434,6 +445,7 @@ namespace
 				if (Lifted)
 				{
 					FS47FreeformTerrainState::FWireSwap Entry;
+					Entry.Node = I;
 					Entry.C = C; Entry.Flat.Reset(Source); Entry.Lifted.Reset(Lifted);
 					S.Wires.Add(MoveTemp(Entry));
 					S.Notes.Add(FString::Printf(TEXT("g%d wires follow the table at %d vertices"), N->Geo, Moved));
@@ -522,6 +534,7 @@ namespace
 			if (!Relief) return Fail(FString::Printf(TEXT("%s is not installed"), Want.Path));
 			if (!Relief->GetBodySetup()) UE_LOG(LogS47FreeformTerrain, Warning, TEXT("S47: %s has no collision: the walker's void guard will refuse it"), Want.Path);
 			FS47FreeformTerrainState::FGroundSwap Entry;
+			Entry.Node = Want.Node;
 			Entry.C = C; Entry.Flat.Reset(C->GetStaticMesh()); Entry.Relief.Reset(Relief);
 			Swaps.Add(MoveTemp(Entry));
 		}
@@ -589,26 +602,192 @@ namespace
 				if (UPrimitiveComponent* FinaleMesh = Cast<UPrimitiveComponent>(FinaleNode->Comp.Get()))
 					FinaleMesh->SetCollisionEnabled(bOn ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryOnly);
 	}
-	void ApplyRelief(FS47FreeformTerrainState& S, bool bOn)
+	void HideReplacedVisuals(AS47Web* W, FS47FreeformTerrainState& S)
+	{
+		if (!W || !W->HasBakedTerrainRoads()) return;
+		auto SuppressComp = [](UPrimitiveComponent* P)
+		{
+			if (!P) return;
+			P->SetVisibility(false, false);
+			P->SetHiddenInGame(true);
+			P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		};
+		for (const auto& G : S.Grounds) if (W->IsDetachedBakedTerrainNode(G.Node)) SuppressComp(G.C.Get());
+		if (W->IsDetachedBakedTerrainNode(ReliefCorridorGroundNode)) SuppressComp(S.Corridor.Get());
+		SuppressComp(S.Range.C.Get());
+		for (const auto& Wire : S.Wires) if (W->IsDetachedBakedTerrainNode(Wire.Node)) SuppressComp(Wire.C.Get());
+		for (const auto& Road : S.CurvedRoads) if (W->IsDetachedBakedTerrainNode(Road.Node)) SuppressComp(Road.C.Get());
+		W->DetachBakedTerrainRoadsDuplicates();
+	}
+	bool MatPathMatches(UMaterialInterface* Mat, TFunctionRef<bool(const FString&)> Pred)
+	{
+		for (UMaterialInterface* Cur = Mat; Cur;)
+		{
+			if (Pred(Cur->GetPathName())) return true;
+			const UMaterialInstance* Inst = Cast<UMaterialInstance>(Cur);
+			Cur = Inst ? Inst->Parent.Get() : nullptr;
+		}
+		return false;
+	}
+	void ScanBakedLevels(AS47Web* W, FS47FreeformTerrainState& S)
+	{
+		if (!W || !W->HasBakedTerrainRoads()) return;
+		TArray<ULevel*> LoadedLevels;
+		W->CollectLoadedTerrainRoadsLevels(LoadedLevels, false);
+		for (ULevel* BakedLevel : LoadedLevels)
+		{
+			if (!BakedLevel || S.BoundBakedLevels.Contains(BakedLevel)) continue;
+			S.BoundBakedLevels.Add(BakedLevel);
+			for (AActor* BakedActor : BakedLevel->Actors)
+			{
+				if (!BakedActor) continue;
+				const FString ActorName = BakedActor->GetName();
+				TInlineComponentArray<UStaticMeshComponent*> ActorComps;
+				BakedActor->GetComponents(ActorComps);
+				for (UStaticMeshComponent* BakedComp : ActorComps)
+				{
+					if (!BakedComp || !BakedComp->GetStaticMesh() || BakedComp->IsA<UInstancedStaticMeshComponent>()) continue;
+					const FString MeshName = BakedComp->GetStaticMesh()->GetName();
+					UMaterialInterface* Slot0 = BakedComp->GetNumMaterials() > 0 ? BakedComp->GetMaterial(0) : nullptr;
+					const bool bEdgeMat = MatPathMatches(Slot0, [](const FString& P) { return P.Contains(TEXT("M_S47_RoadEdge")) || P.Contains(TEXT("M_Fab1116_RoadEdge")); });
+					if (bEdgeMat)
+					{
+						UMaterialInstanceDynamic* EdgeMid = UMaterialInstanceDynamic::Create(Slot0, GetTransientPackage());
+						if (EdgeMid)
+						{
+							EdgeMid->SetForceMipLevelsToBeResident(true, true, -1.f, 0, true);
+							if (S.Mid) EdgeMid->CopyParameterOverrides(S.Mid.Get());
+							const bool bSandEdge = ActorName.Contains(TEXT("Sand")) || MeshName.Contains(TEXT("Sand"));
+							const bool bYardEdge = ActorName.Contains(TEXT("SaroYard")) || MeshName.Contains(TEXT("SaroYard"));
+							if (bSandEdge) EdgeMid->SetVectorParameterValue(TEXT("Gain"), FLinearColor(1.06f, 1.00f, .92f, 1.f));
+							for (int32 SlotIdx = 0; SlotIdx < BakedComp->GetNumMaterials(); ++SlotIdx) BakedComp->SetMaterial(SlotIdx, EdgeMid);
+							FS47FreeformTerrainState::FBakedRoadEdge EdgeRec;
+							EdgeRec.C = BakedComp;
+							EdgeRec.Mid.Reset(EdgeMid);
+							EdgeRec.bSand = bSandEdge;
+							EdgeRec.bYard = bYardEdge;
+							S.BakedRoadEdges.Add(MoveTemp(EdgeRec));
+						}
+						continue;
+					}
+					const bool bRangeMat = MatPathMatches(Slot0, [](const FString& P) { return P.Contains(TEXT("M_S47_FreeformRange")) || P.Contains(TEXT("M_S47_NatureRange")); });
+					if (bRangeMat || MeshName.Contains(TEXT("SM_FF_Range")) || MeshName.Contains(TEXT("SM_S47_NatureRange")) || ActorName.Contains(TEXT("streetGroundMesas")))
+					{
+						S.BakedRanges.AddUnique(BakedComp);
+						continue;
+					}
+					const bool bMesaMat = MatPathMatches(Slot0, [](const FString& P) { return P.Contains(TEXT("M_S47_Mesas")) || P.Contains(TEXT("M_S47_NatureMesa")); });
+					if (bMesaMat || MeshName.Contains(TEXT("SM_S47_Mesas")) || ActorName.Contains(TEXT("S47Mesas")))
+					{
+						S.BakedMesas.AddUnique(BakedComp);
+						continue;
+					}
+					const bool bCorridorOldMat = MatPathMatches(Slot0, [](const FString& P) { return P.Contains(TEXT("MI_W416")); });
+					if (ActorName.Contains(TEXT("saroCorridorGround")) || MeshName.Contains(TEXT("saroCorridorGround")) || bCorridorOldMat)
+					{
+						S.BakedCorridors.AddUnique(BakedComp);
+						continue;
+					}
+					const bool bGroundMat = MatPathMatches(Slot0, [](const FString& P) { return P.Contains(TEXT("M_S47_FreeformGround")) || P.Contains(TEXT("M_Fab1116_FreeformGround")); });
+					if (MeshName.Contains(TEXT("SM_FF_Ground_Road")) || MeshName.Contains(TEXT("SM_FF_Ground_Saro"))
+						|| (bGroundMat && (MeshName.Contains(TEXT("SM_Baked_Caliche_TerrainRoads_")) || ActorName.Contains(TEXT("RoadGround")) || ActorName.Contains(TEXT("SaroGround"))
+							|| ActorName.Contains(TEXT("RoadEdgeRoadLip")) || ActorName.Contains(TEXT("Skirt")) || ActorName.Contains(TEXT("CorridorLip")))))
+					{
+						S.BakedGrounds.AddUnique(BakedComp);
+					}
+				}
+			}
+		}
+	}
+	void SyncBakedMaterials(AS47Web* W, FS47FreeformTerrainState& S)
+	{
+		if (!W || !W->HasBakedTerrainRoads()) return;
+		ScanBakedLevels(W, S);
+		auto ApplyMatList = [](const TArray<TWeakObjectPtr<UStaticMeshComponent>>& Comps, UMaterialInterface* Want)
+		{
+			if (!Want) return;
+			for (const TWeakObjectPtr<UStaticMeshComponent>& Weak : Comps)
+			{
+				UStaticMeshComponent* Comp = Weak.Get();
+				if (!Comp) continue;
+				for (int32 SlotIdx = 0; SlotIdx < Comp->GetNumMaterials(); ++SlotIdx)
+				{
+					if (Comp->GetMaterial(SlotIdx) != Want) Comp->SetMaterial(SlotIdx, Want);
+				}
+			}
+		};
+		ApplyMatList(S.BakedGrounds, S.Mid.Get());
+		ApplyMatList(S.BakedCorridors, S.CorridorMid.Get());
+		UMaterialInterface* RangeWant = S47TerrainOwned::RangeSkin(S.Owned.Get());
+		if (!RangeWant) RangeWant = S.RangeMid.Get();
+		if (UMaterialInterface* NatureRange = S47Nature::RangeMaterial(W)) RangeWant = NatureRange;
+		ApplyMatList(S.BakedRanges, RangeWant);
+		UMaterialInterface* MesaWant = S47Nature::MesaMaterial(W);
+		if (!MesaWant) MesaWant = S47Mesas::OwnMid();
+		ApplyMatList(S.BakedMesas, MesaWant);
+		const UMaterialInstanceDynamic* PlainGround = S.Mid.Get();
+		const UMaterialInstanceDynamic* YardGround = S.CorridorMid.Get();
+		for (const auto& EdgeRec : S.BakedRoadEdges)
+		{
+			UMaterialInstanceDynamic* EdgeMid = EdgeRec.Mid.Get();
+			const UMaterialInstanceDynamic* Src = EdgeRec.bYard && YardGround ? YardGround : PlainGround;
+			if (!EdgeMid || !Src) continue;
+			for (const TCHAR* Param : { TEXT("GroundTint"), TEXT("CrustTint"), TEXT("GravelTint") })
+			{
+				FLinearColor WantVal, HaveVal;
+				if (Src->GetVectorParameterValue(Param, WantVal) && (!EdgeMid->GetVectorParameterValue(Param, HaveVal) || !HaveVal.Equals(WantVal, .001f)))
+					EdgeMid->SetVectorParameterValue(Param, WantVal);
+			}
+			for (const TCHAR* Param : { TEXT("GravelAmount"), TEXT("CrustAmount"), TEXT("WetK") })
+			{
+				float WantVal = 0.f, HaveVal = 0.f;
+				if (Src->GetScalarParameterValue(Param, WantVal) && (!EdgeMid->GetScalarParameterValue(Param, HaveVal) || !FMath::IsNearlyEqual(HaveVal, WantVal, .001f)))
+					EdgeMid->SetScalarParameterValue(Param, WantVal);
+			}
+			if (UStaticMeshComponent* Comp = EdgeRec.C.Get())
+			{
+				for (int32 SlotIdx = 0; SlotIdx < Comp->GetNumMaterials(); ++SlotIdx)
+				{
+					if (Comp->GetMaterial(SlotIdx) != EdgeMid) Comp->SetMaterial(SlotIdx, EdgeMid);
+				}
+			}
+		}
+	}
+	UStaticMeshComponent* VisibleBakedRange(const FS47FreeformTerrainState& S)
+	{
+		for (const TWeakObjectPtr<UStaticMeshComponent>& Weak : S.BakedRanges)
+		{
+			UStaticMeshComponent* Comp = Weak.Get();
+			if (Comp && Comp->IsRegistered() && Comp->IsVisible()) return Comp;
+		}
+		for (const TWeakObjectPtr<UStaticMeshComponent>& Weak : S.BakedRanges)
+		{
+			if (UStaticMeshComponent* Comp = Weak.Get()) return Comp;
+		}
+		return nullptr;
+	}
+	void ApplyRelief(AS47Web* W, FS47FreeformTerrainState& S, bool bOn)
 	{
 		const double Started = FPlatformTime::Seconds();
+		const bool bBaked = W && W->HasBakedTerrainRoads();
 		S47Relief::SetActive(bOn);
 		S47RoadTerrain::SetLivingRoads(bOn);
 		for (auto& G : S.Grounds)
 		{
 			UStaticMeshComponent* C = G.C.Get();
 			if (!C) continue;
+			const bool bDetached = W && W->IsDetachedBakedTerrainNode(G.Node);
 			if (bOn)
 			{
 				// What S47MesaRock has given it so far comes back when the land goes flat again. Collision settings stay with the component.
 				G.FlatMaterials.Reset();
 				for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot) G.FlatMaterials.Emplace(C->GetMaterial(Slot));
-				C->SetStaticMesh(G.Relief.Get());
+				if (!bDetached) C->SetStaticMesh(G.Relief.Get());
 				for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot) C->SetMaterial(Slot, S.Mid.Get());
 			}
 			else
 			{
-				C->SetStaticMesh(G.Flat.Get());
+				if (!bDetached) C->SetStaticMesh(G.Flat.Get());
 				for (int32 Slot = 0; Slot < G.FlatMaterials.Num(); ++Slot) C->SetMaterial(Slot, G.FlatMaterials[Slot].Get());
 			}
 		}
@@ -641,9 +820,19 @@ namespace
 			if (bOn) C->SetWorldLocation(C->GetComponentLocation() + FVector(0, 0, Lift.Dy * 100));
 			else C->SetRelativeTransform(Lift.Flat);
 		}
-		for (const auto& Wire : S.Wires) if (UStaticMeshComponent* C = Wire.C.Get()) SwapMeshKeepingMaterials(C, bOn ? Wire.Lifted.Get() : Wire.Flat.Get());
-		for (const auto& Road : S.CurvedRoads) if (UStaticMeshComponent* C = Road.C.Get()) SwapMeshKeepingMaterials(C, bOn ? Road.Lifted.Get() : Road.Flat.Get());
-		ApplyRange(S, bOn);
+		for (const auto& Wire : S.Wires)
+		{
+			if (W && W->IsDetachedBakedTerrainNode(Wire.Node)) continue;
+			if (UStaticMeshComponent* C = Wire.C.Get()) SwapMeshKeepingMaterials(C, bOn ? Wire.Lifted.Get() : Wire.Flat.Get());
+		}
+		for (const auto& Road : S.CurvedRoads)
+		{
+			if (W && W->IsDetachedBakedTerrainNode(Road.Node)) continue;
+			if (UStaticMeshComponent* C = Road.C.Get()) SwapMeshKeepingMaterials(C, bOn ? Road.Lifted.Get() : Road.Flat.Get());
+		}
+		if (!bBaked) ApplyRange(S, bOn);
+		HideReplacedVisuals(W, S);
+		SyncBakedMaterials(W, S);
 		S.bOn = bOn;
 		UE_LOG(LogS47FreeformTerrain, Display, TEXT("S47: Freeform's land %s in %.1f ms"), bOn ? TEXT("on") : TEXT("off"), (FPlatformTime::Seconds() - Started) * 1000);
 	}
@@ -669,9 +858,10 @@ namespace S47FreeformTerrain
 		}
 		FS47FreeformTerrainState& S = *W->FreeformTerrain;
 		const bool bWant = bShared && W->HighwayLandscapeReady();
+		const bool bBaked = W->HasBakedTerrainRoads();
 		if (bWant && !S.bPrepared && !S.bFailed) PrepareRelief(W, S);
 		const bool bNext = bWant && S.bPrepared;
-		if (bNext != S.bOn) { ApplyRelief(S, bNext); HideOldSoil(W, bNext); S47HighwayPower::Reseat(W); }
+		if (bNext != S.bOn) { ApplyRelief(W, S, bNext); HideOldSoil(W, bNext); S47HighwayPower::Reseat(W); }
 		else if (S.bOn)
 		{
 			// Whoever sets a material on the ground later must not take it back to the flat land's.
@@ -681,18 +871,26 @@ namespace S47FreeformTerrain
 			if (!RangeWant) RangeWant = S.RangeMid.Get();
 			// NATURE-20261201 (s47.look.Nature): its copy of the range's graph, toned from the MID above (S47Nature.h)
 			if (UMaterialInterface* Nature = S47Nature::RangeMaterial(W)) RangeWant = Nature;
-			if (UStaticMeshComponent* C = S.Range.C.Get()) if (C->GetMaterial(0) != RangeWant) C->SetMaterial(0, RangeWant);
+			if (!bBaked)
+			{
+				if (UStaticMeshComponent* C = S.Range.C.Get()) if (C->GetMaterial(0) != RangeWant) C->SetMaterial(0, RangeWant);
+			}
+			else
+			{
+				HideReplacedVisuals(W, S);
+			}
 			if (UStaticMeshComponent* C = S.Corridor.Get()) if (C->GetMaterial(0) != S.CorridorMid.Get()) C->SetMaterial(0, S.CorridorMid.Get());
 		}
 		// T16-02 / T16-03 (s47.look.RangeOwned, s47.look.FarmGround): built once the land is on, then shown, hidden and toned; no allocation.
-		UStaticMeshComponent* RangeOn = S.Range.C.Get();
-		if (RangeOn && RangeOn->GetStaticMesh() != S.Range.Range.Get() && !S47Nature::IsNatureMesh(RangeOn->GetStaticMesh())) RangeOn = nullptr;
+		UStaticMeshComponent* RangeOn = bBaked ? VisibleBakedRange(S) : S.Range.C.Get();
+		if (!bBaked && RangeOn && RangeOn->GetStaticMesh() != S.Range.Range.Get() && !S47Nature::IsNatureMesh(RangeOn->GetStaticMesh())) RangeOn = nullptr;
 		S47TerrainOwned::Reconcile(W, S.Owned, S.bOn, RangeOn, S.RangeMid.Get(), S.Mid.Get());
 		// MESAS-20261201 (s47.look.Mesas): with the range, in its frame, toned as it is (S47Mesas.h)
-		S47Mesas::Reconcile(W, S.bOn ? RangeOn : nullptr, RangeMid(W));
+		S47Mesas::Reconcile(W, S.bOn && !bBaked ? RangeOn : nullptr, RangeMid(W));
 		// NATURE-20261201 (s47.look.Nature): after the mesas, which it draws as well
 		S47Nature::Reconcile(W, S.bOn ? RangeOn : nullptr, RangeMid(W));
-		S47SlopePlants::Reconcile(W, S.bOn ? RangeOn : nullptr, RangeMid(W));   // SLOPEPLANTS-20261201 (s47.look.SlopePlants): plants on the hills and mesas
+		if (bBaked && S.bOn) SyncBakedMaterials(W, S);
+		S47SlopePlants::Reconcile(W, S.bOn && !bBaked ? RangeOn : nullptr, RangeMid(W));   // SLOPEPLANTS-20261201 (s47.look.SlopePlants): plants on the hills and mesas
 		return S.bOn;
 	}
 	void SitesChanged(AS47Web* Web) { if (Web && IsOn(Web)) HideOldSoil(Web, true); }
@@ -715,9 +913,15 @@ namespace S47FreeformTerrain
 	const TCHAR* RoadMeshPath() { return ReliefRoadPath; }
 	bool HoldsMaterial(const AS47Web* Web, const UStaticMeshComponent* Component)
 	{
-		if (!IsOn(Web)) return false;
-		for (const auto& G : Web->FreeformTerrain->Grounds) if (G.C.Get() == Component) return true;
-		return Component && (Web->FreeformTerrain->Range.C.Get() == Component || Web->FreeformTerrain->Corridor.Get() == Component);
+		if (!IsOn(Web) || !Component) return false;
+		const FS47FreeformTerrainState& S = *Web->FreeformTerrain;
+		for (const auto& G : S.Grounds) if (G.C.Get() == Component) return true;
+		for (const auto& Weak : S.BakedGrounds) if (Weak.Get() == Component) return true;
+		for (const auto& Weak : S.BakedRanges) if (Weak.Get() == Component) return true;
+		for (const auto& Weak : S.BakedCorridors) if (Weak.Get() == Component) return true;
+		for (const auto& Weak : S.BakedMesas) if (Weak.Get() == Component) return true;
+		for (const auto& Edge : S.BakedRoadEdges) if (Edge.C.Get() == Component) return true;
+		return S.Range.C.Get() == Component || S.Corridor.Get() == Component;
 	}
 	UMaterialInstanceDynamic* GroundMid(const AS47Web* Web) { return IsOn(Web) ? Web->FreeformTerrain->Mid.Get() : nullptr; }
 	UMaterialInstanceDynamic* RangeMid(const AS47Web* Web)

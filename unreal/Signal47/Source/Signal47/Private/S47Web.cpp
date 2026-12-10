@@ -49,6 +49,7 @@
 #include "S47SubstationDetail.h"
 #include "S47RouteNature.h"
 #include "S47VramProbe.h"
+#include "S47HighwayLandscape.h"
 
 #include "Components/BillboardComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -61,6 +62,7 @@
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
+#include "Engine/Level.h"
 #include "Engine/LevelStreamingDynamic.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/StaticMesh.h"
@@ -1032,6 +1034,7 @@ void AS47Web::BeginPlay()
 	BuildZonePostVolumes();
 	FS47AnchorRegistry::Get().AttachWorldHooks(GetWorld());
 	BuildArtSublevel();
+	BuildTerrainRoadsSublevels();
 	Enter(TEXT("saro"));
 	S47Startup::Mark(TEXT("Web:861 Enter(TEXT())")); // LAG-STARTUP-20261126 (log only)
 	CloseAllDoors();
@@ -1085,10 +1088,19 @@ void AS47Web::ApplyVisibility(int32 I, bool bParent)
 	const bool bHighway = HighwaySharedNodes.Contains(I);
 	const bool bExterior = CurrentArea == TEXT("saro") || CurrentArea == TEXT("road") || CurrentArea == TEXT("diner") || CurrentArea == TEXT("station01");
 	const bool bOn = N.bVis && (bHighway ? bExterior : bParent);
+	const bool bSelfOn = bOn && !DetachedBakedTerrainNodes.Contains(I);
 	if (USceneComponent* C = N.Comp.Get())
 	{
-		if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(C)) P->SetVisibility(bOn, false);
-		for (USceneComponent* Ch : C->GetAttachChildren()) if (Ch && !CompNode.Contains(Cast<UPrimitiveComponent>(Ch)) && Ch->IsA<UMaterialBillboardComponent>()) Ch->SetVisibility(bOn, false);
+		if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(C))
+		{
+			P->SetVisibility(bSelfOn, false);
+			if (DetachedBakedTerrainNodes.Contains(I))
+			{
+				P->SetHiddenInGame(true);
+				P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			}
+		}
+		for (USceneComponent* Ch : C->GetAttachChildren()) if (Ch && !CompNode.Contains(Cast<UPrimitiveComponent>(Ch)) && Ch->IsA<UMaterialBillboardComponent>()) Ch->SetVisibility(bSelfOn, false);
 	}
 	for (int32 Ch : N.Children) ApplyVisibility(Ch, bOn);
 }
@@ -1146,6 +1158,7 @@ void AS47Web::Enter(const FString& Area)
 {
 	if (CurrentArea != Area) bSkyCaptured = false;
 	CurrentArea = Area;
+	UpdateTerrainRoadsSublevels(Area);
 	UpdateHighwayLandscape();
 	// the motel's lot is SARO's area, the diner stands in the road's (World.enter)
 	auto Shown = [&](const FString& A)
@@ -2695,7 +2708,245 @@ void AS47Web::BuildArtSublevel()
 	UE_LOG(LogS47Web, Display, TEXT("S47: CalicheWorld_Art sublevel streamed (%s)"), bSuccess && ArtSublevel ? TEXT("PASS") : TEXT("FAIL"));
 }
 
+void AS47Web::HideRoadOnlyActorsInLevel(ULevelStreamingDynamic* Sublevel)
+{
+	if (!Sublevel) return;
+	if (ULevel* Lvl = Sublevel->GetLoadedLevel())
+	{
+		for (AActor* A : Lvl->Actors)
+		{
+			if (!IsValid(A) || !A->ActorHasTag(TEXT("S47Scope.RoadOnly"))) continue;
+			A->SetActorHiddenInGame(true);
+			A->SetActorEnableCollision(false);
+			TInlineComponentArray<USceneComponent*> Comps;
+			A->GetComponents(Comps);
+			for (USceneComponent* SC : Comps)
+			{
+				if (!SC) continue;
+				SC->SetVisibility(false, true);
+				SC->SetHiddenInGame(true);
+				if (UPrimitiveComponent* PC = Cast<UPrimitiveComponent>(SC))
+				{
+					PC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				}
+			}
+		}
+	}
+}
+
 void AS47Web::OnSublevelShown()
 {
 	FS47AnchorRegistry::Get().RefreshFromWorld(GetWorld());
+	if (!bTerrainRoadsBaked) bTerrainRoadsBaked = HasBakedSublevel(TEXT("Caliche_TerrainRoads"));
+	HideRoadOnlyActorsInLevel(TerrainRoadsSaro);
+	HideRoadOnlyActorsInLevel(TerrainRoadsStation01);
+	if (bTerrainRoadsBaked) DetachBakedTerrainRoadsDuplicates();
+}
+
+void AS47Web::BuildTerrainRoadsSublevels()
+{
+	UWorld* World = GetWorld();
+	const TCHAR* MapPackage = TEXT("/Game/Signal47/Maps/Caliche_TerrainRoads");
+	if (!World || !FPackageName::DoesPackageExist(MapPackage))
+	{
+		UE_LOG(LogS47Web, Display, TEXT("S47: Caliche_TerrainRoads sublevel absent; skipped"));
+		return;
+	}
+	const TSoftObjectPtr<UWorld> TerrainLevel(FSoftObjectPath(TEXT("/Game/Signal47/Maps/Caliche_TerrainRoads.Caliche_TerrainRoads")));
+	auto LoadInstance = [&](const TCHAR* InstanceName, const FTransform& Transform, bool bStartVisible) -> ULevelStreamingDynamic*
+	{
+		bool bSuccess = false;
+		ULevelStreamingDynamic* LS = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(
+			World, TerrainLevel, Transform, bSuccess, InstanceName);
+		if (!bSuccess || !LS)
+		{
+			UE_LOG(LogS47Web, Warning, TEXT("S47: Caliche_TerrainRoads instance %s failed to stream"), InstanceName);
+			return nullptr;
+		}
+		LS->SetShouldBeVisible(bStartVisible);
+		LS->OnLevelShown.AddDynamic(this, &AS47Web::OnSublevelShown);
+		return LS;
+	};
+	TerrainRoadsRoad = LoadInstance(TEXT("Caliche_TerrainRoads_Road"), FTransform::Identity, false);
+	TerrainRoadsSaro = LoadInstance(TEXT("Caliche_TerrainRoads_Saro"), S47HighwayLandscape::AreaTransform(TEXT("saro")), true);
+	TerrainRoadsStation01 = LoadInstance(TEXT("Caliche_TerrainRoads_Station01"), S47HighwayLandscape::AreaTransform(TEXT("station01")), false);
+	World->FlushLevelStreaming(EFlushLevelStreamingType::Full);
+	bTerrainRoadsBaked = HasBakedSublevel(TEXT("Caliche_TerrainRoads"));
+	HideRoadOnlyActorsInLevel(TerrainRoadsSaro);
+	HideRoadOnlyActorsInLevel(TerrainRoadsStation01);
+	if (bTerrainRoadsBaked) DetachBakedTerrainRoadsDuplicates();
+	UE_LOG(LogS47Web, Display, TEXT("S47: Caliche_TerrainRoads instances ready (baked=%d, road=%d saro=%d station01=%d)"),
+		bTerrainRoadsBaked ? 1 : 0, TerrainRoadsRoad ? 1 : 0, TerrainRoadsSaro ? 1 : 0, TerrainRoadsStation01 ? 1 : 0);
+}
+
+void AS47Web::UpdateTerrainRoadsSublevels(const FString& Area, bool bForceFlush)
+{
+	UWorld* World = GetWorld();
+	if (!World || (!TerrainRoadsRoad && !TerrainRoadsSaro && !TerrainRoadsStation01)) return;
+	const bool bWantRoad = Area == TEXT("road") || Area == TEXT("diner");
+	const bool bWantSaro = Area == TEXT("saro");
+	const bool bWantStation = Area == TEXT("station01");
+	bool bChanged = false;
+	bool bNeedsFullFlush = false;
+	auto ApplyWant = [&](ULevelStreamingDynamic* LS, bool bWant)
+	{
+		if (!LS) return;
+		if (LS->GetShouldBeVisibleFlag() != bWant)
+		{
+			LS->SetShouldBeVisible(bWant);
+			bChanged = true;
+		}
+		if (bWant)
+		{
+			const ULevel* Loaded = LS->GetLoadedLevel();
+			if (!Loaded) { bChanged = true; bNeedsFullFlush = true; }
+			else if (!Loaded->bIsVisible) bChanged = true;
+		}
+	};
+	ApplyWant(TerrainRoadsRoad, bWantRoad);
+	ApplyWant(TerrainRoadsSaro, bWantSaro);
+	ApplyWant(TerrainRoadsStation01, bWantStation);
+	if (bChanged || bForceFlush)
+	{
+		World->FlushLevelStreaming(bNeedsFullFlush ? EFlushLevelStreamingType::Full : EFlushLevelStreamingType::Visibility);
+		if (!bTerrainRoadsBaked) bTerrainRoadsBaked = HasBakedSublevel(TEXT("Caliche_TerrainRoads"));
+		HideRoadOnlyActorsInLevel(TerrainRoadsSaro);
+		HideRoadOnlyActorsInLevel(TerrainRoadsStation01);
+		if (bTerrainRoadsBaked) DetachBakedTerrainRoadsDuplicates();
+	}
+}
+
+bool AS47Web::HasBakedSublevel(const TCHAR* SublevelName) const
+{
+	if (!SublevelName || !*SublevelName) return false;
+	const FName SentinelTag(*FString::Printf(TEXT("S47Baked.%s"), SublevelName));
+	auto HasSentinel = [&](const ULevel* Level) -> bool
+	{
+		if (!Level) return false;
+		for (const AActor* Actor : Level->Actors)
+		{
+			if (Actor && Actor->Tags.Contains(SentinelTag)) return true;
+		}
+		return false;
+	};
+	for (const ULevelStreamingDynamic* LS : { TerrainRoadsRoad.Get(), TerrainRoadsSaro.Get(), TerrainRoadsStation01.Get(), ArtSublevel.Get() })
+	{
+		if (LS && HasSentinel(LS->GetLoadedLevel())) return true;
+	}
+	if (const UWorld* World = GetWorld())
+	{
+		for (const ULevel* Level : World->GetLevels())
+		{
+			if (HasSentinel(Level)) return true;
+		}
+	}
+	return false;
+}
+
+void AS47Web::CollectLoadedTerrainRoadsLevels(TArray<ULevel*>& OutLevels, bool bVisibleOnly) const
+{
+	OutLevels.Reset();
+	for (const ULevelStreamingDynamic* LS : { TerrainRoadsRoad.Get(), TerrainRoadsSaro.Get(), TerrainRoadsStation01.Get() })
+	{
+		if (!LS) continue;
+		ULevel* Level = LS->GetLoadedLevel();
+		if (!Level) continue;
+		if (bVisibleOnly && !Level->bIsVisible) continue;
+		OutLevels.AddUnique(Level);
+	}
+	if (OutLevels.IsEmpty())
+	{
+		if (const UWorld* World = GetWorld())
+		{
+			for (ULevel* Level : World->GetLevels())
+			{
+				if (!Level) continue;
+				if (bVisibleOnly && !Level->bIsVisible) continue;
+				for (const AActor* Actor : Level->Actors)
+				{
+					if (Actor && Actor->Tags.Contains(TEXT("S47Baked.Caliche_TerrainRoads")))
+					{
+						OutLevels.AddUnique(Level);
+						break;
+					}
+				}
+			}
+		}
+	}
+}
+
+UPrimitiveComponent* AS47Web::BakedTerrainGroundForArea(const FString& Area, bool bCorridor) const
+{
+	TArray<ULevel*> Levels;
+	if (Area == TEXT("saro") && TerrainRoadsSaro && TerrainRoadsSaro->GetLoadedLevel()) Levels.Add(TerrainRoadsSaro->GetLoadedLevel());
+	else if (Area == TEXT("station01") && TerrainRoadsStation01 && TerrainRoadsStation01->GetLoadedLevel()) Levels.Add(TerrainRoadsStation01->GetLoadedLevel());
+	else if ((Area == TEXT("road") || Area == TEXT("diner")) && TerrainRoadsRoad && TerrainRoadsRoad->GetLoadedLevel()) Levels.Add(TerrainRoadsRoad->GetLoadedLevel());
+	if (Levels.IsEmpty()) CollectLoadedTerrainRoadsLevels(Levels, true);
+	for (ULevel* Level : Levels)
+	{
+		if (!Level) continue;
+		for (AActor* Actor : Level->Actors)
+		{
+			if (!Actor) continue;
+			TInlineComponentArray<UStaticMeshComponent*> Comps;
+			Actor->GetComponents(Comps);
+			for (UStaticMeshComponent* Comp : Comps)
+			{
+				if (!Comp || !Comp->GetStaticMesh()) continue;
+				const FString MeshName = Comp->GetStaticMesh()->GetName();
+				const FString ActorName = Actor->GetName();
+				if (bCorridor)
+				{
+					if (ActorName.Contains(TEXT("saroCorridorGround")) || MeshName.Contains(TEXT("saroCorridorGround")) ||
+						ActorName.Contains(TEXT("Corridor")) || MeshName.Contains(TEXT("Corridor")))
+					{
+						return Comp;
+					}
+					continue;
+				}
+				if (Area == TEXT("saro"))
+				{
+					if (MeshName.Contains(TEXT("SM_FF_Ground_Saro")) || ActorName.Contains(TEXT("SM_FF_Ground_Saro"))) return Comp;
+				}
+				else
+				{
+					if (MeshName.Contains(TEXT("SM_FF_Ground_Road")) || ActorName.Contains(TEXT("SM_FF_Ground_Road"))) return Comp;
+				}
+			}
+		}
+	}
+	return nullptr;
+}
+
+void AS47Web::DetachBakedTerrainRoadsDuplicates()
+{
+	if (!bTerrainRoadsBaked) return;
+	auto DetachNode = [&](int32 NodeIdx)
+	{
+		if (!Nodes.IsValidIndex(NodeIdx)) return;
+		DetachedBakedTerrainNodes.Add(NodeIdx);
+		if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(Nodes[NodeIdx].Comp.Get()))
+		{
+			P->SetVisibility(false, false);
+			P->SetHiddenInGame(true);
+			P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			for (USceneComponent* Ch : P->GetAttachChildren())
+			{
+				if (Ch && !CompNode.Contains(Cast<UPrimitiveComponent>(Ch)) && Ch->IsA<UMaterialBillboardComponent>())
+				{
+					Ch->SetVisibility(false, false);
+				}
+			}
+		}
+	};
+	for (int32 NodeIdx : HighwaySharedNodes)
+	{
+		if (Nodes.IsValidIndex(NodeIdx) && Nodes[NodeIdx].Name.StartsWith(TEXT("highway:ranch:"))) continue;
+		DetachNode(NodeIdx);
+	}
+	for (int32 NodeIdx : { 1242, 1243, 1820, 1821 }) DetachNode(NodeIdx);
+	for (int32 NodeIdx = 0; NodeIdx < Nodes.Num(); ++NodeIdx)
+	{
+		if (Nodes[NodeIdx].Geo == 918) DetachNode(NodeIdx);
+	}
 }

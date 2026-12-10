@@ -1201,15 +1201,18 @@ namespace
 	{
 		EdgeRun.bTried = true;
 		if (FParse::Param(FCommandLine::Get(), TEXT("S47RoadEdgeOff"))) { UE_LOG(LogS47RoadEdge, Display, TEXT("S47: road edge off by -S47RoadEdgeOff")); return; }
+		const bool bSkipRoad = W->HasBakedTerrainRoads();
 		const int32 RoadRoot = W->Handle(TEXT("world.legs.road.area.group")), Site = W->Handle(TEXT("ext.group"));
 		// FAB-1116: the asphalt scan on the strips and oil, patches and debris on the highway, when Tom's Megascans are imported.
-		S47Fab1116::DressHighway(W, EdgeStrips, UE_ARRAY_COUNT(EdgeStrips));
-		if (RoadRoot >= 0) S47Fab1116::AddRoadDecals(W, RoadRoot, -2000, 3400);
+		TArray<int32> LiveStrips;
+		for (const int32 Strip : EdgeStrips) if (!W->IsDetachedBakedTerrainNode(Strip)) LiveStrips.Add(Strip);
+		if (LiveStrips.Num() > 0) S47Fab1116::DressHighway(W, LiveStrips.GetData(), LiveStrips.Num());
+		if (!bSkipRoad && RoadRoot >= 0) S47Fab1116::AddRoadDecals(W, RoadRoot, -2000, 3400);
 		// (and the edge from the Megascans ground's copy, when the ground is that copy: S47Fab1116::GroundMaterial gives both or neither)
 		UMaterialInterface* Material = S47Fab1116::GroundMaterial() ? S47Fab1116::RoadEdgeMaterial() : nullptr;
 		if (!Material && !FPackageName::DoesPackageExist(EdgeMaterialPackage)) { UE_LOG(LogS47RoadEdge, Display, TEXT("S47: road edge is not imported: the road stays as it was")); return; }
 		if (!Material) Material = LoadObject<UMaterialInterface>(nullptr, EdgeMaterialPath);
-		if (!Material || RoadRoot < 0) { UE_LOG(LogS47RoadEdge, Warning, TEXT("S47: road edge: no material or no road node")); return; }
+		if (!Material || (!bSkipRoad && RoadRoot < 0)) { UE_LOG(LogS47RoadEdge, Warning, TEXT("S47: road edge: no material or no road node")); return; }
 		const auto NewMid = [&]() -> UMaterialInstanceDynamic*
 		{
 			auto* Mid = UMaterialInstanceDynamic::Create(Material, W);
@@ -1223,25 +1226,29 @@ namespace
 		EdgeRun.Land2 = NewMid(); EdgeRun.Corridor2 = NewMid(); EdgeRun.Sand = NewMid(); EdgeRun.SandCorridor = NewMid();
 		for (const TWeakObjectPtr<UMaterialInstanceDynamic>& Weak : { EdgeRun.Sand, EdgeRun.SandCorridor }) if (UMaterialInstanceDynamic* Mid = Weak.Get()) Mid->SetVectorParameterValue(TEXT("Gain"), EdgeSandGain);
 		const double Started = FPlatformTime::Seconds();
-		int32 RoadSheet = -1, RoadLip = -1;
-		{
-			FEdgeMesh M;
-			EdgeAddHighway(M, EdgeHighwayRows(-2000, 3400));
-			RoadSheet = EdgeAddRibbon(W, RoadRoot, TEXT("S47RoadEdgeRoad"), M, EdgeRun.Land.Get());
-		}
+		double Second = 0;
 		UMaterialInstanceDynamic* Ground = S47FreeformTerrain::GroundMid(W);
-		if (Ground)
+		if (!bSkipRoad && RoadRoot >= 0)
 		{
-			FEdgeMesh M;
-			EdgeAddLip(M, EdgeHighwayRows(-2000, 3400));
-			RoadLip = EdgeAddRibbon(W, RoadRoot, TEXT("S47RoadEdgeRoadLip"), M, Ground);
+			int32 RoadSheet = -1, RoadLip = -1;
+			{
+				FEdgeMesh M;
+				EdgeAddHighway(M, EdgeHighwayRows(-2000, 3400));
+				RoadSheet = EdgeAddRibbon(W, RoadRoot, TEXT("S47RoadEdgeRoad"), M, EdgeRun.Land.Get());
+			}
+			if (Ground)
+			{
+				FEdgeMesh M;
+				EdgeAddLip(M, EdgeHighwayRows(-2000, 3400));
+				RoadLip = EdgeAddRibbon(W, RoadRoot, TEXT("S47RoadEdgeRoadLip"), M, Ground);
+			}
+			EdgeAddStones(W, RoadRoot, TEXT("road"), -2000, 3396);
+			EdgeAddHighwaySkirt(W, RoadRoot, Ground, 40, 360, TEXT("North"));
+			EdgeAddHighwaySkirt(W, RoadRoot, Ground, 620, 1940, TEXT("South"));
+			const double Started2 = FPlatformTime::Seconds();
+			EdgeBuild2(W, RoadRoot, TEXT("Road"), -2000, 3400, EdgeRun.Land2.Get(), EdgeRun.Sand.Get(), Ground, RoadSheet, RoadLip);
+			Second = FPlatformTime::Seconds() - Started2;
 		}
-		EdgeAddStones(W, RoadRoot, TEXT("road"), -2000, 3396);
-		EdgeAddHighwaySkirt(W, RoadRoot, Ground, 40, 360, TEXT("North"));
-		EdgeAddHighwaySkirt(W, RoadRoot, Ground, 620, 1940, TEXT("South"));
-		const double Started2 = FPlatformTime::Seconds();
-		EdgeBuild2(W, RoadRoot, TEXT("Road"), -2000, 3400, EdgeRun.Land2.Get(), EdgeRun.Sand.Get(), Ground, RoadSheet, RoadLip);
-		double Second = FPlatformTime::Seconds() - Started2;
 		if (W->Node(EdgeCorridorNode))
 		{
 			int32 CorridorSheet = -1, CorridorLip = -1;
@@ -1360,7 +1367,7 @@ namespace S47RoadEdge
 							SC->SetCollisionEnabled(bOn ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
 			}
 			// A flat sheet needs no shadow, and over the land's bumps its edge draws one. Back in Story.
-			if (bWas != bOn) for (const int32 Strip : EdgeStrips) if (const FS47WebNode* N = W->Node(Strip)) if (auto* C = Cast<UPrimitiveComponent>(N->Comp.Get())) C->SetCastShadow(!bOn);
+			if (bWas != bOn) for (const int32 Strip : EdgeStrips) if (!W->IsDetachedBakedTerrainNode(Strip)) if (const FS47WebNode* N = W->Node(Strip)) if (auto* C = Cast<UPrimitiveComponent>(N->Comp.Get())) C->SetCastShadow(!bOn);
 		}
 		// The second edge's decals follow the road's own node, as FAB's do (a decal is no primitive: the node's visibility does not reach it).
 		for (const TWeakObjectPtr<UDecalComponent>& Weak : EdgeRun.Decals)

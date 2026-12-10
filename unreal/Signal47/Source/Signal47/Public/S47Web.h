@@ -129,6 +129,13 @@ public:
 	bool AuditHighwayRanch(TArray<FString>& Lines) const;
 	void ReconcileFarmRanch(bool bFreeform);
 	bool AuditSaroArrival(TArray<FString>& Lines) const;
+	bool HasBakedSublevel(const TCHAR* SublevelName) const;
+	bool HasBakedTerrainRoads() const { return bTerrainRoadsBaked; }
+	const FString& AreaName() const { return CurrentArea; }
+	bool IsDetachedBakedTerrainNode(int32 InNode) const { return DetachedBakedTerrainNodes.Contains(InNode); }
+	void CollectLoadedTerrainRoadsLevels(TArray<class ULevel*>& OutLevels, bool bVisibleOnly = false) const;
+	UPrimitiveComponent* BakedTerrainGroundForArea(const FString& Area, bool bCorridor = false) const;
+	void DetachBakedTerrainRoadsDuplicates();
 	bool AuditCalicheHomes(TArray<FString>& Lines) const;
 	// D37-SARO-EMPTY-20261109: SARO's staff corner is empty (no parked staff cars), false with a SKIP line when it was not built.
 	bool AuditStaffFleet(TArray<FString>& Lines) const;
@@ -474,8 +481,16 @@ private:
 	UPROPERTY() TObjectPtr<class APostProcessVolume> LightingPost;
 	UPROPERTY() TArray<TObjectPtr<class UPostProcessComponent>> ZonePostVolumes;
 	UPROPERTY() TObjectPtr<class ULevelStreamingDynamic> ArtSublevel;
+	UPROPERTY() TObjectPtr<class ULevelStreamingDynamic> TerrainRoadsRoad;
+	UPROPERTY() TObjectPtr<class ULevelStreamingDynamic> TerrainRoadsSaro;
+	UPROPERTY() TObjectPtr<class ULevelStreamingDynamic> TerrainRoadsStation01;
+	bool bTerrainRoadsBaked = false;
+	TSet<int32> DetachedBakedTerrainNodes;
 	void BuildZonePostVolumes();
 	void BuildArtSublevel();
+	void BuildTerrainRoadsSublevels();
+	void UpdateTerrainRoadsSublevels(const FString& Area, bool bForceFlush = false);
+	void HideRoadOnlyActorsInLevel(class ULevelStreamingDynamic* Sublevel);
 	UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> LightingFog;
 	UPROPERTY() TObjectPtr<USkyLightComponent> NightSky;
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> DawnSun;

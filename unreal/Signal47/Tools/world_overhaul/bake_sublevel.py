@@ -409,6 +409,18 @@ def _add_actor_tags(actor, tag_list):
     actor.set_editor_property('tags', existing)
 
 
+def _terrain_roads_scope_tag(sublevel, item):
+    if sublevel != 'Caliche_TerrainRoads':
+        return None
+    if (
+        item.get('SourceOwner') != 'S47Web_0:HighwayLandscapeRoot'
+        or item.get('ComponentName') == 'N1242'
+        or 'SM_FF_Ground_Road' in item.get('StaticMesh', '')
+    ):
+        return 'S47Scope.RoadOnly'
+    return 'S47Scope.SharedLandscape'
+
+
 def _unique_label(base, used_labels):
     clean = base.replace(':', '_')
     if clean not in used_labels:
@@ -610,8 +622,9 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
                             for c_idx, val in enumerate(cd):
                                 is_last = (idx == len(kept_instances) - 1 and c_idx == len(cd) - 1)
                                 hism.set_custom_data_value(idx, c_idx, float(val), is_last)
-            if dyn_tag:
-                _add_actor_tags(actor, [dyn_tag])
+            actor_tags = [t for t in (dyn_tag, _terrain_roads_scope_tag(sublevel, m)) if t]
+            if actor_tags:
+                _add_actor_tags(actor, actor_tags)
             actor.set_actor_label(label)
             actor.set_folder_path(folder)
             spawned['hisms'] += 1
@@ -628,8 +641,9 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
             smc.set_cast_shadow(bool(m.get('CastShadow', False)))
             _apply_walker_collision(smc, m)
             actor.set_actor_scale3d(scale)
-            if dyn_tag:
-                _add_actor_tags(actor, [dyn_tag])
+            actor_tags = [t for t in (dyn_tag, _terrain_roads_scope_tag(sublevel, m)) if t]
+            if actor_tags:
+                _add_actor_tags(actor, actor_tags)
             actor.set_actor_label(label)
             actor.set_folder_path(folder)
             spawned['meshes'] += 1
@@ -696,6 +710,9 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
         comp.set_decal_material(mat_obj)
         comp.set_editor_property('decal_size', _ue_vec(dc['DecalSize']))
         actor.set_actor_scale3d(_ue_vec(dc['Scale3D']))
+        decal_scope = _terrain_roads_scope_tag(sublevel, dc)
+        if decal_scope:
+            _add_actor_tags(actor, [decal_scope])
         label = _unique_label(dc.get('ComponentName') or 'BakedDecal', used_labels)
         actor.set_actor_label(label)
         actor.set_folder_path(f"Baked/{dc.get('Area', area_name)}/{dc.get('Category', 'Decals')}")

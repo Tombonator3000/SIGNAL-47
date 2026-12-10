@@ -24,6 +24,8 @@ namespace S47Nature
 	void Reconcile(AS47Web* W, UStaticMeshComponent* Range, UMaterialInstanceDynamic* RangeMid);
 	/** What the range should draw with: the nature MID while on and made, else null (the caller keeps its own). */
 	UMaterialInterface* RangeMaterial(const AS47Web* W);
+	/** What the mesas should draw with: the nature mesa MID while on and made, else null. */
+	UMaterialInterface* MesaMaterial(const AS47Web* W);
 	/** The sharpened range (SM_S47_NatureRange) S47Nature has put on the range's component: it is the range all the same. */
 	bool IsNatureMesh(const UStaticMesh* Mesh);
 	/** The range's nature MID while on (its NHazeLight, NHazeAbsorb for whatever stands in the same air), else null. */
