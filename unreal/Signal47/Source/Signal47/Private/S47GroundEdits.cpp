@@ -152,9 +152,8 @@ TArray<FBox2D> ClearBoxes()
 	return Out;
 }
 
-bool Baked(const FString& Id)
+bool BakedMatch(const FString& Id)
 {
-	if (!S47Relief::Active()) return false;
 	FReadScopeLock R(Lock);
 	ReadBaked();
 	const FSiteEdits* Mine = Sites.FindByPredicate([&Id](const FSiteEdits& S) { return S.Id == Id; });
@@ -163,6 +162,11 @@ bool Baked(const FString& Id)
 	for (int32 I = 0; I < Mine->Pads.Num(); ++I) if (!Near(Mine->Pads[I].R, Theirs->Pads[I].R) || FMath::Abs(Mine->Pads[I].Y - Theirs->Pads[I].Y) > .02 || FMath::Abs(Mine->Pads[I].Bank - Theirs->Pads[I].Bank) > .02) return false;
 	for (int32 I = 0; I < Mine->Cuts.Num(); ++I) if (!Near(Mine->Cuts[I].R, Theirs->Cuts[I].R)) return false;
 	return true;
+}
+
+bool Baked(const FString& Id)
+{
+	return S47Relief::Active() && BakedMatch(Id);
 }
 
 FString Json()

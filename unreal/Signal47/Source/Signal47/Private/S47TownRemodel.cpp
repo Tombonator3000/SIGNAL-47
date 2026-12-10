@@ -1021,7 +1021,7 @@ namespace
   // Only what the drawn ground mesh and its collision hold is played on: an unbaked pad would put the walker and SurfaceY off the land
   // that is drawn. -S47GroundEditsDump (to make the bake's list) or -S47GroundPadUnbaked (a dev look at the walker's side) register it anyway.
   S47GroundEdits::Set(Site, { Pad }, {});
-  const bool bBaked = S47GroundEdits::Baked(Site);
+  const bool bBaked = S47GroundEdits::BakedMatch(Site);
   static const bool bForce = FParse::Param(FCommandLine::Get(), TEXT("S47GroundEditsDump")) || FParse::Param(FCommandLine::Get(), TEXT("S47GroundPadUnbaked"));
   const bool bKeep = bBaked || bForce;
   GroundPadsSkipped.Remove(Site);
