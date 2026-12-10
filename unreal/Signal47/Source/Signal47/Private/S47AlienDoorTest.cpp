@@ -326,22 +326,42 @@ void FS47AlienDoorTest::Step(double Dt)
     if(const TOptional<FVector> Got=PlaceAt(Base+Across*Off);Got&&G->TestWalk(*From,*Got))return Got;
    return TOptional<FVector>();
   };
+  static constexpr double CorridorMouthDs[]={0.10,-0.05,-0.15,-0.25,-0.35,-0.45,-0.55,-0.65,-0.75,-0.85};
+  static constexpr double CorridorOffs[]={0.85,-0.85,1.2,-1.2,1.6,-1.6,2.2,-2.2,2.8,-2.8};
+  auto FindMouth=[&](const FVector2D& Mouth2D,const FVector& From)->TOptional<FVector>
+  {
+   TOptional<FVector> FirstStandable;
+   for(const double K:{0.,0.15,-0.15})
+   {
+    if(K!=0.&&FMath::Abs(K)>FMath::Max(0.,HalfWidth-0.25))continue;
+    if(const TOptional<FVector> Cand=PlaceAt(Mouth2D+Across*K))
+    {
+     if(!FirstStandable)FirstStandable=Cand;
+     if(G->TestWalk(From,*Cand))return Cand;
+    }
+   }
+   return FirstStandable;
+  };
   auto PlaceCorridorSide=[&](int32 Side,const TOptional<FVector>& From)->TOptional<FVector>
   {
    if(!From)return TOptional<FVector>();
-   for(const double MouthD:{0.10,-0.15,-0.05,-0.25})
+   TArray<FVector> ReachableMouths,ValidSpots;
+   for(const double MouthD:CorridorMouthDs)
    {
     const FVector2D Mouth2D=Centre+Axis*double(Side)*(HalfDepth+MouthD);
-    const TOptional<FVector> MouthPt=PlaceAt(Mouth2D);
+    const TOptional<FVector> MouthPt=FindMouth(Mouth2D,*From);
     const bool bFromMouth=MouthPt&&G->TestWalk(*From,*MouthPt);
-    for(const double Off:{0.85,-0.85,1.2,-1.2,1.6,-1.6,2.2,-2.2})
+    if(bFromMouth)ReachableMouths.Add(*MouthPt);
+    for(const double Off:CorridorOffs)
     {
      if(FMath::Abs(Off)<HalfWidth+0.55)continue;
      const TOptional<FVector> Got=PlaceAt(Mouth2D+Across*Off);
      if(!Got||SideOf(*Got,0)!=Side||InDoorway(*Got))continue;
      if(G->TestWalk(*From,*Got)||(bFromMouth&&G->TestWalk(*MouthPt,*Got)))return Got;
+     ValidSpots.Add(*Got);
     }
    }
+   for(const FVector& Mouth:ReachableMouths)for(const FVector& Spot:ValidSpots)if(G->TestWalk(Mouth,Spot))return Spot;
    return TOptional<FVector>();
   };
   // Tight interiors (e.g. records work table) can block .35+ past HalfDepth; keep .20/.12 as last resort.
@@ -360,10 +380,46 @@ void FS47AlienDoorTest::Step(double Dt)
    FA?*FA->ToCompactString():TEXT("none"),FB?*FB->ToCompactString():TEXT("none"));
   if(!A||!B)
   {
-   // why not: the first near point each side that may be stood on, and the walk to it from the middle
-   for(const int32 Side:{-1,1})if(!(Side<0?A:B)&&Mid)for(const double D:{.5,.9,1.2})
-    if(const TOptional<FVector> Q=PlaceAt(Centre+Axis*double(Side)*(HalfDepth+D)))
-    {UE_LOG(LogTemp,Display,TEXT("S47: alien door test: side %d at %s from the middle %s: %s"),Side,*Q->ToCompactString(),*Mid->ToCompactString(),*G->TestWalkWhy(*Mid,*Q));break;}
+   // why not: straight-ahead and T-junction corridor standable candidates and TestWalkWhy from the middle
+   for(const int32 Side:{-1,1})if(!(Side<0?A:B)&&Mid)
+   {
+    bool bAnyStraight=false;
+    for(const double D:{.35,.5,.7,.9,1.2,1.5,.20,.12})
+     if(const TOptional<FVector> Q=PlaceAt(Centre+Axis*double(Side)*(HalfDepth+D)))
+     {
+      UE_LOG(LogTemp,Display,TEXT("S47: alien door test: side %d straight at %s from middle %s: %s"),Side,*Q->ToCompactString(),*Mid->ToCompactString(),*G->TestWalkWhy(*Mid,*Q));
+      bAnyStraight=true;break;
+     }
+    if(!bAnyStraight)UE_LOG(LogTemp,Display,TEXT("S47: alien door test: side %d straight: no standable candidate"),Side);
+    TOptional<FVector> DiagMouth;
+    int32 MouthLogs=0,CorridorLogs=0;
+    for(const double MouthD:CorridorMouthDs)
+    {
+     const FVector2D Mouth2D=Centre+Axis*double(Side)*(HalfDepth+MouthD);
+     const TOptional<FVector> MouthPt=FindMouth(Mouth2D,*Mid);
+     if(MouthPt)
+     {
+      const bool bReach=G->TestWalk(*Mid,*MouthPt);
+      if(!DiagMouth||(bReach&&!G->TestWalk(*Mid,*DiagMouth)))DiagMouth=MouthPt;
+      if(MouthLogs++<4)
+       UE_LOG(LogTemp,Display,TEXT("S47: alien door test: side %d corridor mouth (d=%.2f) %s from middle %s: %s"),
+        Side,MouthD,*MouthPt->ToCompactString(),*Mid->ToCompactString(),*G->TestWalkWhy(*Mid,*MouthPt));
+     }
+     for(const double Off:CorridorOffs)
+     {
+      if(CorridorLogs>=6||FMath::Abs(Off)<HalfWidth+0.55)continue;
+      const TOptional<FVector> Got=PlaceAt(Mouth2D+Across*Off);
+      if(!Got||SideOf(*Got,0)!=Side||InDoorway(*Got))continue;
+      const TOptional<FVector>& RefMouth=MouthPt?MouthPt:DiagMouth;
+      const FString ViaMouth=RefMouth?G->TestWalkWhy(*RefMouth,*Got):TEXT("no standable mouth");
+      UE_LOG(LogTemp,Display,TEXT("S47: alien door test: side %d corridor lateral (d=%.2f off=%.2f) %s: from middle=%s; from mouth=%s"),
+       Side,MouthD,Off,*Got->ToCompactString(),*G->TestWalkWhy(*Mid,*Got),*ViaMouth);
+      ++CorridorLogs;
+     }
+    }
+    if(MouthLogs==0&&CorridorLogs==0)
+     UE_LOG(LogTemp,Display,TEXT("S47: alien door test: side %d corridor: no standable mouth or lateral candidate"),Side);
+   }
   }
   if(!A||!B){Line(false,TEXT("setup"),TEXT("no place a body may stand on one side of the doorway"));CompleteDoor(TEXT("no sides"));return;}
   SideA=*A;SideB=*B;FarA=FA?*FA:SideA;FarB=FB?*FB:SideB;

@@ -511,6 +511,18 @@ bool SelfTest(TArray<FString>& Lines)
  const FString NearStr = NearestDrawn(EmptyDrawn, WallFaces, FaceNameList, NearWall);
  Check(NearStr.Contains(TEXT("MotelShellMesh")) && NearStr.Contains(TEXT("1.5 m off")),
   *FString::Printf(TEXT("NearestDrawn measures standing big-mesh Faces when small Drawn list is empty (%s)"), *NearStr));
+ // 5. Adjacent 60 cm rock strips hide shared interior edges via Inside while testing exposed outer edges, and moved drive circles miss old poles.
+ const TArray<FBlocker> Strips = {
+  { TEXT("walk"), TEXT("temp:breather:0:0"), 7930.0, 7930.6, 2142.0, 2148.0, false },
+  { TEXT("walk"), TEXT("temp:breather:0:1"), 7930.6, 7931.2, 2142.0, 2148.0, false }
+ };
+ Check(Inside(Strips, Strips[0], FVector2D(7930.6, 2145.0)) && !Inside(Strips, Strips[0], FVector2D(7930.0, 2145.0)),
+  TEXT("Inside hides shared interior seam between adjacent rock strips and tests exposed outer edge"));
+ const TArray<FDrawn> PoleDrawn = { { FBox(FVector(-6.9, 0.0, 416.65), FVector(-6.5, 8.0, 417.05)), false, TEXT("PoleMesh") } };
+ const FBlocker OldStem{ TEXT("drive"), TEXT("saro#109"), -9.24, -8.76, 416.61, 417.09, true };
+ const FString OldNear = NearestDrawn(PoleDrawn, {}, {}, OldStem);
+ Check(OldNear.Contains(TEXT("PoleMesh")) && OldNear.Contains(TEXT("1.9 m off")),
+  *FString::Printf(TEXT("NearestDrawn reports offset for an un-synced drive stem circle (%s)"), *OldNear));
  return bOk;
 }
 }

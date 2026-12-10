@@ -167,6 +167,43 @@ namespace
 		(*Leg)->SetArrayField(TEXT("obstacles"), NewObs);
 		UE_LOG(LogS47Web, Display, TEXT("S47: propane tank's box at SARO ends at its caps, x %.2f..%.2f (walk and drive; BLOCKERS-20261109)"), PX - Now, PX + Now);
 	}
+
+	// BLOCKERS-20261109: town.json's gasStation moved the roadside GAS/DIESEL sign 8.35 m east to x 7993.15, z 2042.00;
+	// retire the old 0.50 x 0.50 m sign pole collider left at x 7984.55..7985.05, z 2041.75..2042.25 (road#walk54 / drive).
+	void RetireMovedGasSignCollider(AS47Web* W)
+	{
+		if (!W || W->Handle(TEXT("prop:gasStation")) < 0) return;
+		const auto Old = [](double X0, double X1, double Z0, double Z1)
+		{
+			return FMath::Abs(X0 - 7984.55) < .06 && FMath::Abs(X1 - 7985.05) < .06 && FMath::Abs(Z0 - 2041.75) < .06 && FMath::Abs(Z1 - 2042.25) < .06;
+		};
+		int32 WalkDisabled = 0, DriveRemoved = 0;
+		for (FS47Rect& R : W->CollidersMutable(TEXT("road")))
+		{
+			if (R.bEnabled && Old(R.MinX, R.MaxX, R.MinZ, R.MaxZ)) { R.bEnabled = false; ++WalkDisabled; }
+		}
+		const TSharedPtr<FJsonObject>& Drive = W->DriveData();
+		const TSharedPtr<FJsonObject>* Legs = nullptr, * Leg = nullptr;
+		const TArray<TSharedPtr<FJsonValue>>* Obs = nullptr;
+		if (Drive.IsValid() && Drive->TryGetObjectField(TEXT("legs"), Legs) && (*Legs)->TryGetObjectField(TEXT("road"), Leg) && (*Leg)->TryGetArrayField(TEXT("obstacles"), Obs))
+		{
+			TArray<TSharedPtr<FJsonValue>> Kept;
+			Kept.Reserve(Obs->Num());
+			for (const TSharedPtr<FJsonValue>& V : *Obs)
+			{
+				const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+				if (V->TryGetArray(A) && A->Num() == 4 && Old((*A)[0]->AsNumber(), (*A)[1]->AsNumber(), (*A)[2]->AsNumber(), (*A)[3]->AsNumber()))
+				{
+					++DriveRemoved;
+					continue;
+				}
+				Kept.Add(V);
+			}
+			if (DriveRemoved > 0) (*Leg)->SetArrayField(TEXT("obstacles"), Kept);
+		}
+		if (WalkDisabled || DriveRemoved)
+			UE_LOG(LogS47Web, Display, TEXT("S47: retired moved gas sign collider at road 7984.80 2042.00 (walk %d, drive %d; BLOCKERS-20261109)"), WalkDisabled, DriveRemoved);
+	}
 }
 
 AS47Web::AS47Web()
@@ -867,6 +904,7 @@ void AS47Web::BeginPlay()
 	RouteNature = FS47RouteNature::Build(this);
 	S47Startup::Mark(TEXT("Web:788 RouteNature = FS47RouteNature::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	FitPropaneTank(this);
+	RetireMovedGasSignCollider(this);
 	S47Startup::Mark(TEXT("Web:789 FitPropaneTank(this)")); // LAG-STARTUP-20261126 (log only)
 	// YARD-READABLE-20261121: the truck pad's flights down, railing openings, yellow edges and small lights (playtest N1)
 	S47SaroYard::Build(this);

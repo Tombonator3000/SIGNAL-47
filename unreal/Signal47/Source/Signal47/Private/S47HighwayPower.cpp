@@ -1,6 +1,9 @@
 // One detailed roadside line, shared in the canonical road frame. Unreal only.
 #include "S47HighwayPower.h"
+#include "S47Drive.h"
+#include "S47Main.h"
 #include "S47Web.h"
+#include "S47World.h"
 #include "S47Geo.h"
 #include "S47RoadShape.h"
 #include "S47RoadTerrain.h"
@@ -549,9 +552,42 @@ void AS47Web::BuildHighwayPower()
  UE_LOG(LogS47HighwayPower,Display,TEXT("S47: highway power ready main=%d spur=%d wireSegments=%d oldOverheadTriangles=%d preservedFenceTriangles=%d removedWalkStems=%d removedDriveStems=%d outsidePowerSegments=%d outsideFenceSegments=%d; canonical roadX15, wreck/fences/substation preserved"),State.MainPoles,State.SpurPoles,State.WireSegments,State.RemovedOverheadTriangles,State.PreservedWireTriangles,State.RemovedWalkBlocks,State.RemovedDriveBlocks,State.RemovedOutsidePowerSegments,State.PreservedOutsideFenceSegments);
 }
 
+static int32 SyncStemObstacles(TArray<FS47Obstacle>& Obstacles,const FString& Area,const FVector& Offset,const TArray<FVector>& MatchOldFeet,const TArray<FVector>& NewFeet)
+{
+ TArray<FS47Obstacle> Wanted;
+ Wanted.Reserve(NewFeet.Num());
+ for(const FVector& P:NewFeet)
+ {
+  if(Area==TEXT("saro")&&(P.Z<-316||P.Z>485))continue;
+  Wanted.Add(FS47Obstacle::Circle(P.X+Offset.X,P.Z+Offset.Z,StemHalf));
+ }
+ const auto MatchesOld=[&](const FS47Obstacle& O)
+ {
+  if(O.bCircle)
+  {
+   if(FMath::Abs(O.R-.3)>=.002&&FMath::Abs(O.R-StemHalf)>=.002)return false;
+   return MatchOldFeet.ContainsByPredicate([&](const FVector& P){return FMath::Abs(P.X+Offset.X-O.X)<.05&&FMath::Abs(P.Z+Offset.Z-O.Z)<.05;});
+  }
+  FS47Rect R;R.MinX=O.MinX;R.MaxX=O.MaxX;R.MinZ=O.MinZ;R.MaxZ=O.MaxZ;
+  return OldFoot(R,MatchOldFeet,Offset);
+ };
+ int32 Removed=0,Next=0;
+ for(int32 I=0;I<Obstacles.Num();++I)
+ {
+  if(!MatchesOld(Obstacles[I]))continue;
+  ++Removed;
+  if(Next<Wanted.Num())Obstacles[I]=Wanted[Next++];
+  else Obstacles[I]=FS47Obstacle::Box(1e9,1e9+.01,1e9,1e9+.01);
+ }
+ for(;Next<Wanted.Num();++Next)Obstacles.Add(Wanted[Next]);
+ return Removed;
+}
+
 void SyncStemColliders(AS47Web* W,const TArray<FVector>& MatchOldFeet,const TArray<FVector>& NewFeet,int32* OutRemovedWalk=nullptr,int32* OutRemovedDrive=nullptr)
 {
  if(!W)return;
+ US47Main* Main=US47Main::Get(W);
+ US47World* World=Main&&Main->Web.Get()==W?Main->World.Get():nullptr;
  for(const FString& Area:{FString(TEXT("saro")),FString(TEXT("road"))})
  {
   const FVector Offset=Area==TEXT("saro")?FVector(-24,0,300):RoadOrigin;
@@ -562,6 +598,12 @@ void SyncStemColliders(AS47Web* W,const TArray<FVector>& MatchOldFeet,const TArr
   {
    if(Area==TEXT("saro")&&(P.Z<-316||P.Z>485))continue;
    FS47Rect R;R.MinX=P.X+Offset.X-StemHalf;R.MaxX=P.X+Offset.X+StemHalf;R.MinZ=P.Z+Offset.Z-StemHalf;R.MaxZ=P.Z+Offset.Z+StemHalf;R.Id=TEXT("highway:power:stem");Cs.Add(R);
+  }
+  // EnsureLegs copies DriveData once before Freeform's living-road Reseat; keep the live leg's Obstacles in sync too.
+  if(World)if(IS47DriveArea* LiveLeg=World->LegArea(Area))
+  {
+   const int32 RemovedLive=SyncStemObstacles(LiveLeg->Obstacles,Area,Offset,MatchOldFeet,NewFeet);
+   if(OutRemovedDrive)*OutRemovedDrive+=RemovedLive;
   }
   const TSharedPtr<FJsonObject>* Legs=nullptr,*Leg=nullptr;const TArray<TSharedPtr<FJsonValue>>* Obstacles=nullptr;
   if(!W->DriveData().IsValid()||!W->DriveData()->TryGetObjectField(TEXT("legs"),Legs)||!(*Legs)->TryGetObjectField(Area,Leg)||!(*Leg)->TryGetArrayField(TEXT("obstacles"),Obstacles))continue;
@@ -734,6 +776,19 @@ bool S47HighwayPower::SelfTest(TArray<FString>& Lines)
    S47Relief::SetActive(false);
   }
   else Lines.Add(TEXT("INFO pole fix: no relief table here; Freeform's land not checked"));
+ }
+ {
+  const FVector SaroOff(-24,0,300);
+  TArray<FS47Obstacle> Live={FS47Obstacle::Box(1,2,3,4),FS47Obstacle::Circle(-9,416.85,StemHalf),FS47Obstacle::Box(5,6,7,8),FS47Obstacle::Circle(-9,545.29,.3),FS47Obstacle::Circle(-9,610.55,StemHalf)};
+  const TArray<FVector> OldFeet={FVector(15,0,116.85),FVector(15,0,245.29),FVector(15,0,310.55)};
+  const TArray<FVector> NewFeet={FVector(17.4,0,116.85),FVector(12.8,0,245.29),FVector(13.1,0,310.55)};
+  const int32 Moved=SyncStemObstacles(Live,TEXT("saro"),SaroOff,OldFeet,NewFeet);
+  const bool bSynced=Moved==3&&Live.Num()==5&&!Live[0].bCircle&&Live[0].MinX==1&&!Live[2].bCircle&&Live[2].MinX==5
+   &&Live[1].bCircle&&FMath::Abs(Live[1].X-(17.4-24))<.01&&FMath::Abs(Live[1].R-StemHalf)<.001
+   &&Live[3].bCircle&&FMath::Abs(Live[3].X-(12.8-24))<.01&&FMath::Abs(Live[3].Z-545.29)<.01
+   &&Live[4].bCircle&&FMath::Abs(Live[4].X-(13.1-24))<.01&&FMath::Abs(Live[4].Z-610.55)<.01;
+  Lines.Add(FString::Printf(TEXT("%s pole fix: live drive stem sync moved=%d keepIndices=%s"),bSynced?TEXT("PASS"):TEXT("FAIL"),Moved,bSynced?TEXT("yes"):TEXT("no")));
+  Good&=bSynced;
  }
  return Good;
 }

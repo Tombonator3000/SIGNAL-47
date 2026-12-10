@@ -8217,18 +8217,44 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    Check(bOrder&&bNone&&Back2==2&&!Dark.TubeBroken(6)&&!Dark.TubeBroken(7)&&Dark.TubeBroken(5)&&Dark.NextTubes(2).Num()==2&&Dark.MendTubes(9)==4&&Dark.BrokenTubes.IsEmpty(),TEXT("Tubes: each sabotage puts out the next two working ones until the room is dark but for the working light; a pair from the store puts the last two back"));
   }
   Check(Back.Num()==1&&Back.Contains(3)&&TubesFrom({0.,1.,2.,9.,-1.,NAN}).Num()==1&&TubesFrom({}).IsEmpty(),TEXT("Tubes: the break is saved and read back; an older save has none; nonsense is dropped"));
-  { // PLAY-31-34 (14 Nov): a tube burned out of age stays dark through a Continue and the rest of the night, comes back at the next 08:00
-   // (not the same day's), and Dale's word is due that evening only; a sabotaged tube is not the day shift's to replace.
-   FS47FreeformSession Old(nullptr);
-   const bool bWore=Old.WearTube(2,9),bWorkLight=Old.WearTube(1,9);Old.BreakTube(3);
-   FS47FreeformSession Kept(nullptr);Kept.BrokenTubes=TubesFrom(TubesToSave(Old.BrokenTubes));Kept.WornTubes=TubesFrom(TubesToSave(Old.WornTubes)).Intersect(Kept.BrokenTubes);Kept.TubeWornDay=Old.TubeWornDay;
-   const bool bSameDay=Kept.DayShiftTubes(9)==0&&Kept.TubeBroken(2)&&!Kept.TubeRemarkDue(9)
-    &&Kept.DayShiftTubes(10,true)==0&&Kept.TubeBroken(2)&&!Kept.TubeRemarkDue(10); // (REVIEW 14 Nov: never while he watches; it waits)
-   const bool bNextDay=Kept.DayShiftTubes(10)==1&&!Kept.TubeBroken(2)&&Kept.TubeBroken(3)&&!Kept.TubeWorn(2)&&Kept.TubeRemarkDue(10)&&!Kept.TubeRemarkDue(11);
-   Kept.TubeRemarkSaid();
-   FS47FreeformSession Mend(nullptr);Mend.WearTube(2,4);Mend.MendTubes(1);
-   Check(bWore&&!bWorkLight&&bSameDay&&bNextDay&&!Kept.TubeRemarkDue(10)&&Kept.DayShiftTubes(11)==0&&Mend.WornTubeCount()==0&&!Mend.TubeBroken(2),
-    TEXT("Tubes: one burned out of age keeps through a save and the night, the day shift puts it back at the next 08:00 (never with the player in the control room: it waits for him to go), Dale's word is due that evening once; sabotage's stays out"));
+  { // PLAY-31-34 (14 Nov): a tube burned out of age stays dark through power cuts/returns, area travel/return before 08:00, and
+   // multiple JSON Save/Continue rounds, comes back at the next 08:00 (not the same shift day, never while watched), and Dale's word is
+   // due that evening only; a sabotaged tube is not the day shift's to replace, and manual store spares (MendTubes) also clear it.
+   FS47FreeformSession Old(nullptr);Old.Begin(nullptr);Old.TestAdvance(8*SecondsPerDay+14*3600.); // shift day 9, 22:00
+   const bool bWore=Old.WearTube(2,Old.Day()),bWorkLight=Old.WearTube(1,Old.Day()),bWoreAgain=Old.WearTube(2,Old.Day());Old.BreakTube(3);
+   Old.SetPowerFault(true);
+   const bool bCutKept=Old.Day()==9&&Old.PowerFault()&&!Old.HasPower()&&Old.TubeBroken(2)&&Old.TubeWorn(2)&&Old.TubeBroken(3)&&!Old.TubeWorn(3);
+   Old.SetPowerFault(false);
+   Old.TestAdvance(9*3600.); // 07:00 before 08:00, still shift day 9
+   const bool bPreEightKept=!Old.PowerFault()&&Old.HasPower()&&Old.Day()==9&&Old.DayShiftTubes(9)==0&&Old.TubeBroken(2)&&Old.TubeWorn(2)&&Old.TubeBroken(3)&&!Old.TubeRemarkDue(9);
+   const S47J::FObj Loaded1=S47J::Read(S47J::Write(Old.Save()));
+   const bool bJsonKept=Loaded1.IsValid()&&S47J::Nums(Loaded1,TEXT("brokenTubes")).Contains(2.)&&S47J::Nums(Loaded1,TEXT("brokenTubes")).Contains(3.)
+    &&S47J::Nums(Loaded1,TEXT("wornTubes")).Contains(2.)&&!S47J::Nums(Loaded1,TEXT("wornTubes")).Contains(3.)&&S47J::Int(Loaded1,TEXT("tubeWornDay"))==9;
+   FS47FreeformSession Kept(nullptr);Kept.Begin(Loaded1,false);
+   const bool bContinueKept=Kept.Day()==9&&Kept.TubeBroken(2)&&Kept.TubeWorn(2)&&Kept.TubeBroken(3)&&!Kept.TubeWorn(3)&&Kept.WornTubeCount()==1&&Kept.TubeWornDay==9;
+   // Away from SARO (!watched) and back inside before 08:00 + another power cycle and second JSON Save/Continue do not relight it
+   const bool bAwayReturnKept=Kept.DayShiftTubes(9,false)==0&&Kept.TestAdvance(1800.)&&Kept.Day()==9&&Kept.DayShiftTubes(9,true)==0&&Kept.TubeBroken(2)&&Kept.TubeWorn(2)&&Kept.TubeBroken(3);
+   Kept.SetPowerFault(true);Kept.SetPowerFault(false);
+   const bool bReturnPowerKept=!Kept.PowerFault()&&Kept.TubeBroken(2)&&Kept.TubeWorn(2)&&Kept.TubeBroken(3)&&Kept.TubeWornDay==9;
+   FS47FreeformSession Kept2(nullptr);Kept2.Begin(S47J::Read(S47J::Write(Kept.Save())),false);
+   const bool bSecondContinue=Kept2.Day()==9&&Kept2.TubeBroken(2)&&Kept2.TubeWorn(2)&&Kept2.TubeBroken(3)&&Kept2.TubeWornDay==9;
+   const bool bWatchedHold=Kept2.DayShiftTubes(10,true)==0&&Kept2.TubeBroken(2)&&Kept2.TubeWorn(2)&&!Kept2.TubeRemarkDue(10); // (REVIEW 14 Nov: never while he watches; it waits)
+   Kept2.WorldClock+=2400.;Kept2.DayNumber=10; // 08:10 on day 10, saved while still in the control room watching
+   FS47FreeformSession KeptWatched(nullptr);KeptWatched.Begin(S47J::Read(S47J::Write(Kept2.Save())),false);
+   const bool bDay10WatchedContinue=KeptWatched.Day()==10&&KeptWatched.TubeBroken(2)&&KeptWatched.TubeWorn(2)&&KeptWatched.TubeBroken(3)&&KeptWatched.TubeWornDay==9;
+   const bool bNextDay=KeptWatched.DayShiftTubes(10)==1&&!KeptWatched.TubeBroken(2)&&KeptWatched.TubeBroken(3)&&!KeptWatched.TubeWorn(2)&&KeptWatched.TubeRemarkDue(10)&&!KeptWatched.TubeRemarkDue(11);
+   KeptWatched.TubeRemarkSaid();
+   const bool bRemarkDone=!KeptWatched.TubeRemarkDue(10)&&KeptWatched.DayShiftTubes(11)==0;
+   KeptWatched.WearTube(4,10);
+   FS47FreeformSession Kept3(nullptr);Kept3.Begin(S47J::Read(S47J::Write(KeptWatched.Save())),false);
+   const bool bMultiNight=Kept3.TubeBroken(3)&&!Kept3.TubeWorn(3)&&Kept3.TubeBroken(4)&&Kept3.TubeWorn(4)&&Kept3.TubeWornDay==10
+    &&Kept3.DayShiftTubes(11)==1&&!Kept3.TubeBroken(4)&&!Kept3.TubeWorn(4)&&Kept3.TubeBroken(3);
+   FS47FreeformSession Mend(nullptr);Mend.Begin(nullptr);Mend.WearTube(2,4);
+   const bool bMendCleared=Mend.MendTubes(1)==1&&Mend.WornTubeCount()==0&&!Mend.TubeBroken(2)&&!Mend.TubeWorn(2);
+   Old.Stop();Kept.Stop();Kept2.Stop();KeptWatched.Stop();Kept3.Stop();Mend.Stop();
+   Check(bWore&&!bWorkLight&&!bWoreAgain&&bCutKept&&bPreEightKept&&bJsonKept&&bContinueKept&&bAwayReturnKept&&bReturnPowerKept
+    &&bSecondContinue&&bWatchedHold&&bDay10WatchedContinue&&bNextDay&&bRemarkDone&&bMultiNight&&bMendCleared,
+    TEXT("Tubes: one burned out of age stays dark through power cut/return, area travel before 08:00 and multiple JSON Save/Continue loads, is replaced at 08:00 once unwatched (or by MendTubes), Dale's word is due once; sabotage's stays out"));
   }
  }
  S47CaptureSound::FTrack SoundPolicy;SoundPolicy.Begin(TEXT("sound-policy-original"),false,{});
