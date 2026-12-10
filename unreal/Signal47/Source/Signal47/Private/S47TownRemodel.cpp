@@ -2341,6 +2341,55 @@ bool SetDoor(const FString& Building, const FString& DoorId, bool bOpen)
  return false;
 }
 
+// LAG-STARTUP-20261126 (s47.startup.EarlyTownCheck): FPlan::Load and FPlan::Check are pure (the contract's JSON and its own rules: the
+// cinema's reachability floods take some 3 s on the game thread); with the switch at 1 they run on worker threads from the map load's start
+// and Init (plus BuildPreload when already ready) takes their result (waiting for it if not done). A plan asked for with other
+// -S47TownRemodelForce than it was made with is made again.
+static TAutoConsoleVariable<int32> CVarEarlyTownCheck(TEXT("s47.startup.EarlyTownCheck"), 1,
+ TEXT("LAG-STARTUP-20261126: 0 as before (each rebuilt building's contract is read and checked on the game thread in Init); 1 (default) the same read and "
+  "check run on worker threads from the map load's start (PreLoadMap), Init (and BuildPreload when ready) takes the result. The same files and rules. Read at the map load."));
+namespace
+{
+ TMap<FString, TFuture<TSharedPtr<FEarlyPlan>>> GEarlyPlans;
+ bool bEarlyForce = false;
+
+ void WaitAndResetEarlyPlans()
+ {
+  for (auto& P : GEarlyPlans) if (P.Value.IsValid()) P.Value.Wait(); // LAG-STARTUP-20261126 (no worker left running at reset/shutdown)
+  GEarlyPlans.Reset();
+ }
+ void LaunchEarlyPlans(bool bForce)
+ {
+  WaitAndResetEarlyPlans();
+  bEarlyForce = bForce;
+  for (const FString& Id : Asked())
+  {
+   GEarlyPlans.Add(Id, Async(EAsyncExecution::ThreadPool, [Id, bForce]
+   {
+    TSharedPtr<FEarlyPlan> R = MakeShared<FEarlyPlan>();
+    R->bLoaded = R->Plan.Load(Id, R->Why, R->bMissing, bForce);
+    if (R->bLoaded) R->Plan.Check(R->Fails);
+    return R;
+   }));
+  }
+ }
+}
+static TSharedPtr<FEarlyPlan> TakeEarlyPlan(const FString& Id, bool bForce)
+{
+ TFuture<TSharedPtr<FEarlyPlan>> F;
+ if (!GEarlyPlans.RemoveAndCopyValue(Id, F) || !F.IsValid()) return nullptr;
+ const double T0 = FPlatformTime::Seconds();
+ TSharedPtr<FEarlyPlan> R = F.Get();
+ UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: contract read and checked early on a worker (s47.startup.EarlyTownCheck), waited %.3f s"), *Id, FPlatformTime::Seconds() - T0);
+ return R && bForce == bEarlyForce ? R : nullptr;
+}
+static void StartEarlyPlans()
+{
+ WaitAndResetEarlyPlans();
+ if (CVarEarlyTownCheck.GetValueOnGameThread() == 0) return;
+ LaunchEarlyPlans(FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelForce")));
+}
+
 // ---- ASYNC-TOWN-20261123: the preload (S47TownRemodel.h ArmPreload). Game thread only: the map load's PreLoadMap arms it, the map's
 // world's initialisation starts it, Init waits for each building's share before it stands that building and lets it all go after.
 namespace
@@ -2381,10 +2430,31 @@ namespace
  void BuildPreload(bool bForce, TArray<FPreloadGroup>& Groups, TArray<FString>& All)
  {
   Groups.Reset(); All.Reset();
+  const bool bUseEarly = CVarEarlyTownCheck.GetValueOnGameThread() != 0 && bForce == bEarlyForce;
   for (const FString& Id : Asked())
   {
-   FPlan P; FString Why; bool bMissing = false;
-   if (!P.Load(Id, Why, bMissing, bForce)) continue;
+   FPlan SyncPlan;
+   TSharedPtr<FEarlyPlan> Early;
+   const FPlan* PlanPtr = nullptr;
+   if (bUseEarly)
+   {
+    if (const TFuture<TSharedPtr<FEarlyPlan>>* EarlyF = GEarlyPlans.Find(Id); EarlyF && EarlyF->IsValid() && EarlyF->IsReady())
+    {
+     Early = EarlyF->Get();
+     if (Early)
+     {
+      if (!Early->bLoaded) continue;
+      PlanPtr = &Early->Plan;
+     }
+    }
+   }
+   if (!PlanPtr)
+   {
+    FString Why; bool bMissing = false;
+    if (!SyncPlan.Load(Id, Why, bMissing, bForce)) continue;
+    PlanPtr = &SyncPlan;
+   }
+   const FPlan& P = *PlanPtr;
    FPreloadGroup& G = Groups.AddDefaulted_GetRef();
    G.Id = Id;
    const auto Add = [&All, &G](const FString& Path) { if (!Path.IsEmpty() && !All.Contains(Path)) { All.Add(Path); G.Paths.Add(Path); } };
@@ -2488,44 +2558,6 @@ namespace
  }
 }
 
-// LAG-STARTUP-20261126 (s47.startup.EarlyTownCheck): FPlan::Load and FPlan::Check are pure (the contract's JSON and its own rules: the
-// cinema's reachability floods take some 3 s on the game thread); with the switch at 1 they run on worker threads from the map load's start
-// and Init takes their result (waiting for it if not done). A plan asked for with other -S47TownRemodelForce than it was made with is made again.
-static TAutoConsoleVariable<int32> CVarEarlyTownCheck(TEXT("s47.startup.EarlyTownCheck"), 0,
- TEXT("LAG-STARTUP-20261126: 0 as before (each rebuilt building's contract is read and checked on the game thread in Init); 1 the same read and "
-  "check run on worker threads from the map load's start (PreLoadMap), Init takes the result. The same files and rules. Read at the map load."));
-namespace
-{
- TMap<FString, TFuture<TSharedPtr<FEarlyPlan>>> GEarlyPlans;
- bool bEarlyForce = false;
-}
-static TSharedPtr<FEarlyPlan> TakeEarlyPlan(const FString& Id, bool bForce)
-{
- TFuture<TSharedPtr<FEarlyPlan>> F;
- if (!GEarlyPlans.RemoveAndCopyValue(Id, F) || !F.IsValid()) return nullptr;
- const double T0 = FPlatformTime::Seconds();
- TSharedPtr<FEarlyPlan> R = F.Get();
- UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: contract read and checked early on a worker (s47.startup.EarlyTownCheck), waited %.3f s"), *Id, FPlatformTime::Seconds() - T0);
- return R && bForce == bEarlyForce ? R : nullptr;
-}
-static void StartEarlyPlans()
-{
- GEarlyPlans.Reset();
- if (CVarEarlyTownCheck.GetValueOnGameThread() == 0) return;
- bEarlyForce = FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelForce"));
- for (const FString& Id : Asked())
- {
-  const bool bForce = bEarlyForce;
-  GEarlyPlans.Add(Id, Async(EAsyncExecution::ThreadPool, [Id, bForce]
-  {
-   TSharedPtr<FEarlyPlan> R = MakeShared<FEarlyPlan>();
-   R->bLoaded = R->Plan.Load(Id, R->Why, R->bMissing, bForce);
-   if (R->bLoaded) R->Plan.Check(R->Fails);
-   return R;
-  }));
- }
-}
-
 void ArmPreload()
 {
  if (!IsInGameThread()) return;
@@ -2550,8 +2582,7 @@ void ArmPreload()
 
 void EndPreload()
 {
- for (auto& P : GEarlyPlans) if (P.Value.IsValid()) P.Value.Wait(); // LAG-STARTUP-20261126 (no worker left running at shutdown)
- GEarlyPlans.Reset();
+ WaitAndResetEarlyPlans();
  if (PreWorldInit.IsValid()) FWorldDelegates::OnPostWorldInitialization.Remove(PreWorldInit);
  PreWorldInit.Reset();
  ReleasePreload();
@@ -3426,6 +3457,95 @@ bool SelfTest(TArray<FString>& Lines)
   const bool bLine = PreloadLine(170, 3.256, .5) == TEXT("S47: async town: 170 packages preloaded in 3.26 s, Init waited 0.50 s");
   Check(Bad.IsEmpty() && bSame && bSwitch && bLine, FString::Printf(TEXT("async town: the preload list from %d contracts holds %d assets (%d of them imported here), each building's parts first in its contract's order, its step and walk materials and the shared ones, each once, the same twice; -S47NoAsyncTown or s47.startup.AsyncTown 0 (now %d) keep the old way%s"),
    Contracts, All.Num(), Here, CVarAsyncTown.GetValueOnGameThread(), Bad.IsEmpty() ? TEXT("") : *(TEXT(": ") + Bad)));
+ }
+ // LAG-STARTUP-20261126 (s47.startup.EarlyTownCheck): worker Load + Check matches synchronous Load + Check, BuildPreload reuses ready
+ // results without draining them before Init, and mismatched-force / empty-cache fallbacks match identically (headless-safe).
+ {
+  TMap<FString, TFuture<TSharedPtr<FEarlyPlan>>> SavedEarly = MoveTemp(GEarlyPlans);
+  const bool bSavedForce = bEarlyForce;
+  GEarlyPlans.Reset();
+
+  LaunchEarlyPlans(false);
+  for (auto& Pair : GEarlyPlans) if (Pair.Value.IsValid()) Pair.Value.Wait();
+
+  TArray<FPreloadGroup> EarlyGroups, SyncGroups;
+  TArray<FString> EarlyAll, SyncAll;
+  BuildPreload(false, EarlyGroups, EarlyAll);
+
+  bool bEarlyParity = GEarlyPlans.Num() == Asked().Num();
+  FString EarlyBad;
+  if (!bEarlyParity) EarlyBad = TEXT("BuildPreload drained GEarlyPlans");
+
+  for (const FString& PlanId : Asked())
+  {
+   const TSharedPtr<FEarlyPlan> Early = TakeEarlyPlan(PlanId, false);
+   FPlan SyncPlan; FString SyncWhy; bool bSyncMissing = false;
+   const bool bSyncLoaded = SyncPlan.Load(PlanId, SyncWhy, bSyncMissing, false);
+   TArray<FString> SyncFails;
+   if (bSyncLoaded) SyncPlan.Check(SyncFails);
+
+   bool bMatch = Early.IsValid()
+    && Early->bLoaded == bSyncLoaded
+    && Early->bMissing == bSyncMissing
+    && Early->Why == SyncWhy
+    && Early->Fails == SyncFails;
+   if (bMatch && bSyncLoaded)
+   {
+    bMatch = Early->Plan.Id == SyncPlan.Id
+     && Early->Plan.Revision == SyncPlan.Revision
+     && Early->Plan.bSide == SyncPlan.bSide
+     && Early->Plan.Root.Equals(SyncPlan.Root, 1e-9)
+     && Early->Plan.Front == SyncPlan.Front
+     && Early->Plan.Height == SyncPlan.Height
+     && Early->Plan.Parts.Num() == SyncPlan.Parts.Num()
+     && Early->Plan.Rooms.Num() == SyncPlan.Rooms.Num()
+     && Early->Plan.Doors.Num() == SyncPlan.Doors.Num()
+     && Early->Plan.Walls.Num() == SyncPlan.Walls.Num()
+     && Early->Plan.Furniture.Num() == SyncPlan.Furniture.Num()
+     && Early->Plan.Lights.Num() == SyncPlan.Lights.Num()
+     && Early->Plan.Spots.Num() == SyncPlan.Spots.Num()
+     && Early->Plan.Anchors.Num() == SyncPlan.Anchors.Num()
+     && Early->Plan.Links.Num() == SyncPlan.Links.Num()
+     && Early->Plan.Routes.Num() == SyncPlan.Routes.Num();
+    for (int32 PartIdx = 0; bMatch && PartIdx < SyncPlan.Parts.Num(); ++PartIdx)
+    {
+     const FPart& Ep = Early->Plan.Parts[PartIdx];
+     const FPart& Sp = SyncPlan.Parts[PartIdx];
+     bMatch = Ep.Name == Sp.Name && Ep.Role == Sp.Role && Ep.Materials == Sp.Materials;
+    }
+   }
+   if (!bMatch)
+   {
+    bEarlyParity = false;
+    if (EarlyBad.IsEmpty()) EarlyBad = PlanId + TEXT(" worker plan/check parity mismatch");
+   }
+  }
+
+  // Empty GEarlyPlans -> synchronous fallback in BuildPreload and TakeEarlyPlan.
+  const bool bDrained = GEarlyPlans.IsEmpty();
+  BuildPreload(false, SyncGroups, SyncAll);
+  bool bPreloadParity = bDrained && EarlyAll == SyncAll && EarlyGroups.Num() == SyncGroups.Num();
+  for (int32 GroupIdx = 0; bPreloadParity && GroupIdx < SyncGroups.Num(); ++GroupIdx)
+   bPreloadParity = EarlyGroups[GroupIdx].Id == SyncGroups[GroupIdx].Id && EarlyGroups[GroupIdx].Paths == SyncGroups[GroupIdx].Paths;
+  if (!bPreloadParity && EarlyBad.IsEmpty()) EarlyBad = TEXT("BuildPreload ready/fallback mismatch");
+
+  // Mismatched bForce falls back to nullptr and cleanly waits/resets remaining worker futures.
+  bool bForceFallbackOk = true;
+  if (!Ids().IsEmpty())
+  {
+   LaunchEarlyPlans(false);
+   bForceFallbackOk = !TakeEarlyPlan(Ids()[0], true).IsValid();
+   WaitAndResetEarlyPlans();
+  }
+  if (!bForceFallbackOk && EarlyBad.IsEmpty()) EarlyBad = TEXT("mismatched bForce did not fall back");
+
+  GEarlyPlans = MoveTemp(SavedEarly);
+  bEarlyForce = bSavedForce;
+  const int32 EarlySwitch = CVarEarlyTownCheck.GetValueOnGameThread();
+  const bool bEarlySwitchOk = EarlySwitch == 0 || EarlySwitch == 1;
+  Check(bEarlyParity && bPreloadParity && bForceFallbackOk && bEarlySwitchOk,
+   FString::Printf(TEXT("early town check: worker Load+Check matches synchronous Load+Check for %d buildings, BuildPreload ready/fallback parity, bForce mismatch fallback; s47.startup.EarlyTownCheck %d%s"),
+    Asked().Num(), EarlySwitch, EarlyBad.IsEmpty() ? TEXT("") : *(TEXT(": ") + EarlyBad)));
  }
  // The decided frames agree with what the old town has there: each new facade on the old front wall's line.
  for (const FString& Id : Ids())
