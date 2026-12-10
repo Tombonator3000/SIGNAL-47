@@ -196,37 +196,59 @@ void FS47DevFreeform::AddWeekCase(FS47DevEvents& E)
    },
    [Say]{Say(false,TEXT("could not seat the truck on the Alderete yard"));});
  };
- E.AddFreeform(Group,TEXT("Week case: truck dies on the yard"),TEXT("in the truck at the Alderete place: the case on the ground and the engine dead, wanting the key; it will not catch until it is far off and you have been quiet 20 s, or after five minutes"),[this,Case,InTruck,Say]
+ const auto WaitKeyReady=[this,Say](bool bAllowCranking,TFunction<void()> Ready)
+ {
+  WaitFor([this,bAllowCranking]
+  {
+   if(!M->World||!M->World->bDriving||M->World->Trouble.Kind()!=ES47Trouble::Stall)return true;
+   return M->World->Trouble.Stage()!=TEXT("dying")&&(bAllowCranking||!M->World->Trouble.Cranking());
+  },4,MoveTemp(Ready),[Say]{Say(false,TEXT("the engine did not finish dying in time for the key"));});
+ };
+ E.AddFreeform(Group,TEXT("Week case: truck dies on the yard"),TEXT("in the truck at the Alderete place: the case on the ground and the engine dead, wanting the key; it will not catch until it is far off and you have been quiet 20 s, or after five minutes"),[this,Case,InTruck,Say,WaitKeyReady]
  {
   FS47WeekCase* Before=Case();
   const bool bWasDead=Before&&Before->HoldsGround()&&Before->CabNow().bStalled&&!Before->CabNow().bCaught&&M->World&&M->World->Trouble.Kind()==ES47Trouble::Stall;
-  InTruck([this,Say,bWasDead](FS47WeekCase* C)
+  InTruck([this,Case,Say,WaitKeyReady,bWasDead](FS47WeekCase* C)
   {
    FString Why;
    const bool bNowDead=!bWasDead&&C->CabNow().bStalled&&!C->CabNow().bCaught&&M->World&&M->World->Trouble.Kind()==ES47Trouble::Stall;
    const bool bOk=bNowDead||C->DevStall(Why);
-   Say(bOk,bOk?FString(TEXT("the engine died on the yard: E turns the key. ")+C->CabText()):Why);
+   if(!bOk){Say(false,Why);return;}
+   WaitKeyReady(true,[Case,Say]{FS47WeekCase* W=Case();Say(true,FString(TEXT("the engine died on the yard: E turns the key. "))+(W?W->CabText():FString()));});
   });
  });
- E.AddFreeform(Group,TEXT("Week case: start attempt heard"),TEXT("the dead truck: a turn of the key, the starter cranking and not catching; heard at the truck (a noise for whatever listens, where the searcher goes first)"),[this,InTruck,Case,Say]
+ E.AddFreeform(Group,TEXT("Week case: start attempt heard"),TEXT("the dead truck: a turn of the key, the starter cranking and not catching; heard at the truck (a noise for whatever listens, where the searcher goes first)"),[this,InTruck,Case,Say,WaitKeyReady]
  {
-  InTruck([this,Case,Say](FS47WeekCase* C)
-  {
-   FString Why;const double Was=C->LastSoundTime();
-   if(!C->CabNow().bStalled)C->DevStall(Why);
-   if(!C->DevTurnKey(Why)){Say(false,Why);return;}
-   WaitFor([Case,Was]{FS47WeekCase* W=Case();return W&&W->LastSoundTime()>Was;},4,[Case,Say]{FS47WeekCase* W=Case();Say(true,TEXT("the starter was heard at the truck. ")+(W?W->CabText():FString()));},
-    [Say]{Say(false,TEXT("the turn was not heard (the case let go of the truck?)"));});
-  });
- });
- E.AddFreeform(Group,TEXT("Week case: truck catches now"),TEXT("the dead truck catches on this turn of the key, whatever the rules say (not while it is at the cab)"),[this,InTruck,Case,Say]
- {
-  InTruck([this,Case,Say](FS47WeekCase* C)
+  InTruck([this,Case,Say,WaitKeyReady](FS47WeekCase* C)
   {
    FString Why;
-   if(!C->DevCatch(Why)){Say(false,Why);return;}
-   WaitFor([this]{return M->World&&M->World->Trouble.Kind()==ES47Trouble::None;},6,[Case,Say]{FS47WeekCase* W=Case();Say(true,TEXT("the engine caught. ")+(W?W->CabText():FString()));},
-    [Say]{Say(false,TEXT("it cranked but did not catch"));});
+   if(!C->CabNow().bStalled||C->CabNow().bCaught||!M->World||M->World->Trouble.Kind()!=ES47Trouble::Stall)
+   {
+    if(!C->DevStall(Why)){Say(false,Why);return;}
+   }
+   WaitKeyReady(false,[this,Case,Say]
+   {
+    FS47WeekCase* W0=Case();FString Why2;
+    if(!W0){Say(false,TEXT("Freeform only"));return;}
+    const double Was=W0->LastSoundTime();
+    if(!W0->DevTurnKey(Why2)){Say(false,Why2);return;}
+    WaitFor([Case,Was]{FS47WeekCase* W=Case();return W&&W->LastSoundTime()>Was;},4,[Case,Say]{FS47WeekCase* W=Case();Say(true,TEXT("the starter was heard at the truck. ")+(W?W->CabText():FString()));},
+     [Say]{Say(false,TEXT("the turn was not heard (the case let go of the truck?)"));});
+   });
+  });
+ });
+ E.AddFreeform(Group,TEXT("Week case: truck catches now"),TEXT("the dead truck catches on this turn of the key, whatever the rules say (not while it is at the cab)"),[this,InTruck,Case,Say,WaitKeyReady]
+ {
+  InTruck([this,Case,Say,WaitKeyReady](FS47WeekCase* C)
+  {
+   WaitKeyReady(true,[this,Case,Say]
+   {
+    FS47WeekCase* W0=Case();FString Why;
+    if(!W0){Say(false,TEXT("Freeform only"));return;}
+    if(!W0->DevCatch(Why)){Say(false,Why);return;}
+    WaitFor([this]{return M->World&&M->World->Trouble.Kind()==ES47Trouble::None;},6,[Case,Say]{FS47WeekCase* W=Case();Say(true,TEXT("the engine caught. ")+(W?W->CabText():FString()));},
+     [Say]{Say(false,TEXT("it cranked but did not catch"));});
+   });
   });
  });
  // PLAN-CHECK-1 (UKESAKER patch 4, s47.week.Searcher): the searcher in phase three, from the truck or from the door, and where the farm's

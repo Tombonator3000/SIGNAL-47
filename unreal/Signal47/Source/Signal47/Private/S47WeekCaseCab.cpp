@@ -278,8 +278,8 @@ bool FS47WeekCase::DevCatch(FString& Why)
  US47World* W=M?M->World:nullptr;
  if(!W||!W->bDriving||W->Trouble.Kind()!=ES47Trouble::Stall){Why=TEXT("no dead truck to start");return false;}
  if(bHeldKey){Why=TEXT("not while it is at the cab");return false;}
- bDevCatch=true;if(!Cab.bStalled){Cab=FCab();Cab.bStalled=true;HoldStall();}
  if(!W->Trouble.WantsKey()&&!W->Trouble.Cranking()){Why=TEXT("the engine does not want the key now");return false;}
+ bDevCatch=true;if(!Cab.bStalled){Cab=FCab();Cab.bStalled=true;HoldStall();}
  if(W->Trouble.WantsKey())W->Trouble.TurnKey();
  return true;
 }

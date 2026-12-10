@@ -135,6 +135,40 @@ namespace S47WeekField
    :FString::Printf(TEXT("S-08 relay cabinet / hold to reset breaker (%d%%)"),Pct);
  }
  double CabinetWorkDelta(double Dt,bool bHolding){return Dt<=0.?0.:Dt*(bHolding?1.75:1.0);}
+ struct FPowerCutRefs
+ {
+  US47Main* Main=nullptr;
+  double& OutDarkT;
+  int32& OutDarkDone;
+  int32 DarkCount=0;
+  bool& bOutLampsPending;
+  bool& bOutFieldDark;
+  bool& bOutCut;
+  bool& bOutOurFault;
+  double& OutGreenIn;
+ };
+ void ActivatePowerCut(const FPowerCutRefs& R)
+ {
+  if(!R.Main||!R.Main->Freeform)return;
+  R.bOutLampsPending=false;
+  R.OutDarkT=-1;
+  R.OutDarkDone=R.DarkCount;
+  if(FS47DishArray* Arr=IsValid(R.Main->SaroNight)&&R.Main->SaroNight->Dishes?R.Main->SaroNight->Dishes.Get():nullptr;Arr&&!R.bOutFieldDark)
+  {
+   Arr->FieldLights(TOptional<double>(0.));
+   R.bOutFieldDark=true;
+  }
+  auto* F=R.Main->Freeform.Get();
+  if(!F->PowerFault())
+  {
+   F->SetPowerFault(true);
+   R.bOutOurFault=true;
+   // The county's crew gets to it in the end (as after a passage), so nobody is left without a way on.
+   F->SetPowerFaultUntil(F->Clock()+FS47FreeformSession::SkyFaultMinutes*60.);
+  }
+  R.bOutCut=true;
+  R.OutGreenIn=6.;
+ }
 }
 
 // ---------------------------------------------------------------- the pure part
@@ -659,19 +693,9 @@ void FS47WeekCaseField::StepDark(double Dt)
  // (Case4Pace, no array to watch: the lamps' thought all the same, once)
  if(bLampsPending&&DarkSeq.IsEmpty()){bLampsPending=false;if(M->UI)M->UI->Thought(S47FieldCase::ThoughtLampsGo(),5.f);}
  if(DarkDone<DarkSeq.Num()||DarkT<DarkAt(DarkSeq.Num())+S47FieldCase::CutAfter)return;
- bLampsPending=false;
  // The station now: the lamps' own colours back (the cut keeps what they are and takes all of it down), and the feeder fault.
  GiveBeacons();
- DarkT=-1;
- auto* F=M->Freeform.Get();
- if(!F->PowerFault())
- {
-  F->SetPowerFault(true);
-  bOurFault=true;
-  // The county's crew gets to it in the end (as after a passage), so nobody is left without a way on.
-  F->SetPowerFaultUntil(F->Clock()+FS47FreeformSession::SkyFaultMinutes*60.);
- }
- bCut=true;
+ S47WeekField::ActivatePowerCut({M,DarkT,DarkDone,DarkSeq.Num(),bLampsPending,bFieldDark,bCut,bOurFault,GreenIn});
  {
   // (Case4Pace) inside the station, or facing it, the player sees it go: nothing said
   bool bOutNow=false;const bool bAt=AtField(&bOutNow);
@@ -680,7 +704,6 @@ void FS47WeekCaseField::StepDark(double Dt)
  }
  if(S47FieldCase::Felt())S47Rumble::Pulse(M,.7f,1.2f,S47Rumble::Low); // HORROR-SETS-20261202 (s47.week.Case4Felt): the cut, in the floor
  if(M->Audio){FS47Sound Th;Th.Gain=.6f;Th.Rate=.65f;M->Audio->Sfx(TEXT("thudSoft"),Th);M->Audio->Beep(55.f,1.2f,.05f,0.f,TEXT("sine"));}
- GreenIn=6.;
  UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: the array is dark; the station's power goes%s"),bOurFault?TEXT(""):TEXT(" (a fault was already on)"));
 }
 void FS47WeekCaseField::GiveBackPower()
@@ -1225,6 +1248,13 @@ bool FS47WeekCaseField::DevPhase3(FString& Why)
  if(LookAtT.IsEmpty())LookAtT=S47FieldCase::LookTimes(F->Seed()+S.CaseNight);
  if(!bFigPlaced)PlaceFigure();
  S.Phase=EPhase::Phase3;S.Age=0;S.bHeldForStory=false;S.bDoorBroken=true;S.DoorNight=S.CaseNight;
+ // Jumping to phase 3 before DarkT finished must still activate the array/station power cut so DevRestore and the pilot work.
+ if(!bCut&&!bRestored)
+ {
+  GiveBeacons();
+  S47WeekField::ActivatePowerCut({M,DarkT,DarkDone,DarkSeq.Num(),bLampsPending,bFieldDark,bCut,bOurFault,GreenIn});
+  UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: phase 3 jump activates the power cut%s"),bOurFault?TEXT(""):TEXT(" (a fault was already on)"));
+ }
  FS47WeekCase::FOut O;O.bBreach=true;
  Apply(O,Was);
  Why=TEXT("it looks through the field now: get low and dark, or inside");
@@ -1527,6 +1557,42 @@ bool FS47WeekCaseField::SelfTest(TArray<FString>& Lines)
    const bool bDevOff=!Off.DevStart(WhyOff)&&!Off.DevPhase3(WhyOff)&&!Off.DevForce(EOutcome::C,WhyOff);
    Var->Set(*FString::FromInt(Was),By);
    Check(bDevOff,TEXT("s47.week.Case4 0 refuses DevStart, DevPhase3 and DevForce cleanly"));
+  }
+  if(S47FieldCase::On())
+  {
+   US47Main* Host=NewObject<US47Main>();
+   Host->SessionMode=ES47SessionMode::Freeform;
+   Host->Freeform=MakeShared<FS47FreeformSession>(Host);
+   Host->Freeform->Begin(nullptr);
+   FS47FreeformSession* F=Host->Freeform.Get();
+   FS47WeekCaseField* Field=F->WeekField.Get();
+   FString Why;
+   const bool bStarted=Field&&Field->DevStart(Why);
+   if(Field)
+   {
+    Field->S.Phase=EPhase::Phase1;Field->DarkT=0;Field->DarkDone=0;
+   }
+   const bool bPhase3=Field&&Field->DevPhase3(Why)&&Field->Phase()==EPhase::Phase3&&Field->bCut&&Field->bOurFault&&!Field->bRestored&&F->PowerFault()&&Field->DarkT<0;
+   const bool bRestore=Field&&Field->DevRestore(Why)&&Field->PowerBack()&&!F->PowerFault()&&F->HasFinding(S47WeekField::Key(TEXT("power"),Field->S.CaseNight));
+   FString WhyAgain;
+   const bool bRepeatRefused=Field&&!Field->DevRestore(WhyAgain)&&!WhyAgain.IsEmpty();
+   // Already restored before DevPhase3: must stay restored and not re-cut power.
+   const bool bKeepRestored=Field&&Field->DevPhase3(Why)&&Field->PowerBack()&&!F->PowerFault();
+   if(Field)Field->DevStop();
+   // External power fault already on before DevPhase3: DevPhase3 records bCut without taking ownership or clearing it on DevRestore/DevStop.
+   F->SetPowerFault(true);
+   const bool bExtStart=Field&&Field->DevStart(Why);
+   if(Field)Field->S.Phase=EPhase::Phase1;
+   const bool bExtPhase3=Field&&Field->DevPhase3(Why)&&Field->bCut&&!Field->bOurFault&&F->PowerFault();
+   FString WhyExt;
+   const bool bExtRefused=Field&&!Field->DevRestore(WhyExt)&&!WhyExt.IsEmpty()&&F->PowerFault();
+   if(Field)Field->DevStop();
+   const bool bExtKept=F->PowerFault();
+   F->SetPowerFault(false);
+   Host->Freeform->Stop();
+   Host->Freeform.Reset();
+   Check(bStarted&&bPhase3&&bRestore&&bRepeatRefused&&bKeepRestored&&bExtStart&&bExtPhase3&&bExtRefused&&bExtKept,
+    TEXT("DevPhase3 activates the power cut before DarkT finishes so DevRestore succeeds cleanly, without breaking already-restored or external-fault states"));
   }
  }
  // The words: clean by the happenings' list, the script lint, no names; the hook says where and when, never what.

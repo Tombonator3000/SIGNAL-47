@@ -127,7 +127,6 @@ public:
 	double Gt() const { return GameTime; }
 	void SetClock(double Sec) { ClockSec = Sec; }
 	void BeginFreeform(const TSharedPtr<FJsonObject>& Routine);
-	void AimArray(double Az, double El, double Slew) { PointDishes(Az, El, Slew); }
 	// The console's card: Freeform's job's while one is selected, else the stage's.
 	const FS47Profile& ConsoleProfile() const;
 	double ConsoleQuality() const { return Rx.Quality(ConsoleProfile()); }

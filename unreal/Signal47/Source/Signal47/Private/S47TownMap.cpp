@@ -285,7 +285,18 @@ namespace S47TownMap
 	bool PlaceEnabled(const FString& Place)
 	{
 		if (!Enabled()) return false;
-		if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(*(TEXT("s47.townmap.Place.") + Place))) return V->GetInt() != 0;
+		static TMap<FString, IConsoleVariable*> Cache;
+		IConsoleVariable* V = nullptr;
+		if (IConsoleVariable** Found = Cache.Find(Place))
+		{
+			V = *Found;
+		}
+		else
+		{
+			V = IConsoleManager::Get().FindConsoleVariable(*(TEXT("s47.townmap.Place.") + Place));
+			Cache.Add(Place, V);
+		}
+		if (V) return V->GetInt() != 0;
 		return Place != TEXT("caliche");
 	}
 
