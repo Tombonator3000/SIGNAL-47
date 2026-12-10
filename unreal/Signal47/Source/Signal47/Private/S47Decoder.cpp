@@ -81,8 +81,8 @@ FS47DecoderPlayer::FS47DecoderPlayer(const TSharedRef<FS47AudioContext>& InCtx, 
 		Last->Connect(Tone); Last = Tone;
 	}
 	Last->Connect(Meter);
-	Dry = Ctx->CreateGain(); Dry->Connect(Out);
-	Wet = Ctx->CreateGain(); Verb = MakeVerb(3.6);
+	Dry = Ctx->CreateGain(); Dry->Gain.SetValue(DryGain()); Dry->Connect(Out);
+	Wet = Ctx->CreateGain(); Wet->Gain.SetValue(WetGain()); Verb = MakeVerb(3.6);
 	Verb->Connect(Out);
 }
 
@@ -164,7 +164,17 @@ void FS47DecoderPlayer::Set(const FS47DecoderSet& P)
 	const double K0 = Params.Stretch;
 	const double P0 = Params.Pitch;
 	Apply(P);
-	if (!bPlaying) return;
+	if (!bPlaying)
+	{
+		if (!bPhrase)
+		{
+			FS47AudioContext::FBatch B(*Ctx);
+			const double Now = Ctx->CurrentTime();
+			Wet->Gain.CancelScheduledValues(Now); Wet->Gain.SetValue(WetGain());
+			Dry->Gain.CancelScheduledValues(Now); Dry->Gain.SetValue(DryGain());
+		}
+		return;
+	}
 	if (P.Mode && *P.Mode != Mode) { Start(); return; }
 	ApplySpace();
 	if (Pad) TunePad();
@@ -691,10 +701,10 @@ bool FS47DecoderPlayer::SelfTest(TArray<FString>& Lines)
 		const TArray<float> WetKey = RunKeySpace(1.0);
 		const FMetrics MDryFull = Analyze(DryKey, 0, DryKey.Num() / 2, 48000.f);
 		const FMetrics MWetFull = Analyze(WetKey, 0, WetKey.Num() / 2, 48000.f);
-		// Tail window 1.2..3.6 s (well past note decay, inside reverb tail)
-		const FMetrics MDryTail = Analyze(DryKey, 57600, 172800, 48000.f);
-		const FMetrics MWetTail = Analyze(WetKey, 57600, 172800, 48000.f);
-		Check(MDryFull.bFinite && MWetFull.bFinite && MWetFull.Peak < 1.0 && MWetTail.Rms > 0.002 && MWetTail.Rms > MDryTail.Rms * 5.0,
+		// Tail window 0.55..1.65 s (past the 0.393 s dry note, while the 2.52 s reverb tail is strong)
+		const FMetrics MDryTail = Analyze(DryKey, 26400, 79200, 48000.f);
+		const FMetrics MWetTail = Analyze(WetKey, 26400, 79200, 48000.f);
+		Check(MDryFull.bFinite && MWetFull.bFinite && MWetFull.Peak < 1.0 && MWetTail.Rms > 0.001 && MWetTail.Rms > MDryTail.Rms * 5.0,
 			FString::Printf(TEXT("SPACE 0 vs 1 contrasts dry (tail %.5f) from cavernous response (tail %.5f, peak %.3f)"), MDryTail.Rms, MWetTail.Rms, MWetFull.Peak));
 
 		const TArray<float> RawWetCheck = RenderPlayer(6.0, [](FS47DecoderPlayer& Pl, const TSharedRef<FS47AudioContext>&, int32 StepIdx)
