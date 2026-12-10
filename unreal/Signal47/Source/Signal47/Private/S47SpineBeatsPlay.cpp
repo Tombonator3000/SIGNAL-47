@@ -473,18 +473,22 @@ void FS47Happenings::StopSpineFencePale()
  SpineFencePale.bActive=false;
  SpineFencePale.bSeen=false;
  SpineFencePale.bRetreating=false;
+ SpineFencePale.bDevForced=false;
  SpineFencePale.Age=0;
  SpineFencePale.SeenFor=0;
  SpineFencePale.RetreatLeft=0;
 }
 
-void FS47Happenings::StepSpineFencePale(double Dt,int32 Night,double Hour,double Clock,const FString& Area)
+void FS47Happenings::StepSpineFencePale(double Dt,int32 Night,double Hour,double Clock,const FString& Area,bool bDevForce)
 {
  using namespace S47SpineBeats;
  const FBeat& Fence=Of(EBeat::FencePale19);
  if(!SpineFencePale.bActive)
  {
-  if(!SpineBeatLive(Fence,Night)||!InWindow(Fence,Hour)||!Ready(SpineBeats,Fence))return;
+  const bool bCanStart=bDevForce
+   ?(S47SpineBeats::On()&&Night==Fence.Night&&InWindow(Fence,Hour))
+   :(SpineBeatLive(Fence,Night)&&InWindow(Fence,Hour)&&Ready(SpineBeats,Fence));
+  if(!bCanStart)return;
   if(Area!=TEXT("saro")||ScenarioHolds()||BigLive()||!M||!M->Player||!M->Web||!M->Web->IsLoaded())return;
   const S47SaroAnchors::FAnchor& Anc=S47SaroAnchors::Get(S47SaroAnchors::EAnchor::YardLampEdge);
   const double Fx=(Anc.StageX!=0||Anc.StageZ!=0)?Anc.StageX:11.9;
@@ -510,13 +514,14 @@ void FS47Happenings::StepSpineFencePale(double Dt,int32 Night,double Hour,double
   SpineFencePale.Yaw=FMath::Atan2(FacePt.Z-Fz,FacePt.X-Fx);
   SpineFencePale.HeadYaw=SpineFencePale.Yaw;
   SpineFencePale.Age=0;SpineFencePale.SeenFor=0;SpineFencePale.RetreatLeft=0;
-  SpineFencePale.bActive=true;SpineFencePale.bSeen=false;SpineFencePale.bRetreating=false;
+  SpineFencePale.bActive=true;SpineFencePale.bSeen=false;SpineFencePale.bRetreating=false;SpineFencePale.bDevForced=bDevForce;
   SpineBeats.Opened|=Bit(EBeat::FencePale19);SpineBeats.Came|=Bit(EBeat::FencePale19);
   S47Gaze::Watch(TEXT("saro:yard_lamp_edge"),TEXT("figure"),TEXT("saro"),Night);
   UE_LOG(LogS47SpineBeats,Display,TEXT("S47: spine night %d: pale figure at fence (%.1f, %.1f) at %s"),Night,Fx,Fz,*S47Hap::ClockText(Clock));
  }
  if(!SpineFencePale.bActive)return;
- if(!M||!M->Player||!M->Web||!M->Web->IsLoaded()||SpineFencePale.Web.Get()!=M->Web.Get()||Area!=TEXT("saro")||Night!=Fence.Night||BigLive()||ScenarioHolds()||(!SpineFencePale.bRetreating&&(!SpineBeatLive(Fence,Night)||Hour>=Fence.Until)))
+ const bool bKeepLive=SpineFencePale.bDevForced?S47SpineBeats::On():SpineBeatLive(Fence,Night);
+ if(!M||!M->Player||!M->Web||!M->Web->IsLoaded()||SpineFencePale.Web.Get()!=M->Web.Get()||Area!=TEXT("saro")||Night!=Fence.Night||BigLive()||ScenarioHolds()||(SpineFencePale.bDevForced&&!S47SpineBeats::On())||(!SpineFencePale.bRetreating&&(!bKeepLive||Hour>=Fence.Until)))
  {
   StopSpineFencePale();
   return;
@@ -712,13 +717,14 @@ bool FS47Happenings::DevSpinePlayLead(FString& OutWhy)
   {
    SpineBeats.Done|=Bit(EBeat::Drown19);
    const FString CurArea=M->Web?M->Web->Area():FString();
-   StepSpineFencePale(0.,Night,27.2,F->Clock(),CurArea);
+   StepSpineFencePale(0.,Night,27.2,F->Clock(),CurArea,true);
    if(SpineFencePale.bActive){OutWhy=TEXT("Triggered n19 pale figure at the fence.");return true;}
    const FBeat& Fence=Of(EBeat::FencePale19);
    if(CurArea!=TEXT("saro"))OutWhy=TEXT("Fence figure needs player at SARO.");
    else if(BigLive()||ScenarioHolds())OutWhy=TEXT("Fence figure held back by active scenario or big night.");
-   else if(!SpineBeatLive(Fence,Night))OutWhy=TEXT("Fence figure inactive tonight (spine switch off or night 19 row held).");
+   else if(!S47SpineBeats::On())OutWhy=TEXT("Fence figure inactive tonight (spine switch off).");
    else if(!M->Player||!M->Web||!M->Web->IsLoaded())OutWhy=TEXT("Fence figure needs loaded SARO scene.");
+   else if(!SpineBeatLive(Fence,Night))OutWhy=TEXT("Fence figure could not spawn (night 19 row held).");
    else OutWhy=TEXT("Fence figure could not spawn.");
    return false;
   }

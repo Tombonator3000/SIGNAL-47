@@ -1179,10 +1179,11 @@ private:
   TWeakObjectPtr<AS47Web> Web;
   FVector At=FVector::ZeroVector;
   double Yaw=0,HeadYaw=0,Age=0,SeenFor=0,RetreatLeft=0;
-  bool bActive=false,bSeen=false,bRetreating=false;
+  bool bActive=false,bSeen=false,bRetreating=false,bDevForced=false;
  };
  FFencePaleRun SpineFencePale;
- void StepSpineFencePale(double Dt,int32 Night,double Hour,double Clock,const FString& Area);
+ // bDevForce: bypasses SpineBeatLive/Ready (e.g. farm-mission row hold) for F10 dev testing; keeps area/safety gates.
+ void StepSpineFencePale(double Dt,int32 Night,double Hour,double Clock,const FString& Area,bool bDevForce=false);
  void StopSpineFencePale();
  double N3AwayPrevClock=-1.;
  // ANYWHERE-20261108: a landing that came down unseen and unlogged is called in by somebody out there who saw it, on the CB or
