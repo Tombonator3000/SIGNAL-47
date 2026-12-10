@@ -254,8 +254,60 @@ struct FS47WorldSnapshotAccess
 		return Web->GeoPaths[N->Geo];
 	}
 
-	static FString FindLightRoleTag(const AS47Web* Web, const ULightComponent* L, const FString& AreaKey, const FString& CompName)
+	static FString FindLightRoleTag(
+		const AS47Web* Web,
+		const ULightComponent* L,
+		const FString& AreaKey,
+		const FString& CompName,
+		const TMap<const USceneComponent*, FString>& SceneNodeNames)
 	{
+		if (!L) return FString();
+
+		const FString OwnerName = L->GetOwner() ? L->GetOwner()->GetName() : FString();
+
+		auto MatchesText = [&](const TCHAR* Substr, bool bPrefix = false) -> bool
+		{
+			if (bPrefix ? CompName.StartsWith(Substr) : CompName.Contains(Substr)) return true;
+			if (bPrefix ? OwnerName.StartsWith(Substr) : OwnerName.Contains(Substr)) return true;
+			for (const FName& T : L->ComponentTags)
+			{
+				const FString TS = T.ToString();
+				if (bPrefix ? TS.StartsWith(Substr) : TS.Contains(Substr)) return true;
+			}
+			for (const USceneComponent* Cur = L; Cur; Cur = Cur->GetAttachParent())
+			{
+				const FString CurName = Cur->GetName();
+				if (bPrefix ? CurName.StartsWith(Substr) : CurName.Contains(Substr)) return true;
+				if (const FString* NodePtr = SceneNodeNames.Find(Cur))
+				{
+					if (bPrefix ? NodePtr->StartsWith(Substr) : NodePtr->Contains(Substr)) return true;
+				}
+				else if (const UPrimitiveComponent* Prim = Cast<UPrimitiveComponent>(Cur))
+				{
+					const FString NodeN = NodeNameOf(Web, Prim);
+					if (!NodeN.IsEmpty() && (bPrefix ? NodeN.StartsWith(Substr) : NodeN.Contains(Substr))) return true;
+				}
+				for (const FName& T : Cur->ComponentTags)
+				{
+					const FString TS = T.ToString();
+					if (bPrefix ? TS.StartsWith(Substr) : TS.Contains(Substr)) return true;
+				}
+			}
+			return false;
+		};
+
+		// Precise role matches (checked before generic Web light array fallbacks)
+		if (MatchesText(TEXT("BarnDay"))) return TEXT("S47Light.farm.barn");
+		if (MatchesText(TEXT("S47FarmLight"), true)) return TEXT("S47Light.farm.exterior");
+		if (MatchesText(TEXT("S47LandShack_LampLight"))) return TEXT("S47Light.land.shack");
+		if (MatchesText(TEXT("S47Exterior_Station"), true)) return TEXT("S47Light.station01.exterior");
+		if (MatchesText(TEXT("S47Fixture_Hut"), true)) return TEXT("S47Light.station01.hut");
+		if (MatchesText(TEXT("S47Exterior_CourtPorch"), true)) return TEXT("S47Light.motel.porch");
+		if (MatchesText(TEXT("S47TownLight_"), true)) return TEXT("S47Light.town.remodel");
+		if (MatchesText(TEXT("S47LiftNeonLight")) || MatchesText(TEXT("S47LiftGooseLight"))) return TEXT("S47Light.nightshift.neon");
+		if (MatchesText(TEXT("EmergencyLights")) || MatchesText(TEXT("Emergency"))) return TEXT("S47Light.nightshift.emergency");
+		if (MatchesText(TEXT("Backrooms")) || MatchesText(TEXT("Backroom"))) return TEXT("S47Light.nightshift.backroom");
+
 		if (Web)
 		{
 			for (const auto& F : Web->FixtureLights)
@@ -410,15 +462,24 @@ namespace
 		UMaterialInterface* Cur = Mat;
 		for (int32 Guard = 0; Cur && Guard < 16; ++Guard)
 		{
-			const FString Path = Cur->GetPathName();
-			if (!Cur->HasAnyFlags(RF_Transient) && !Path.StartsWith(TEXT("/Engine/Transient")))
-			{
-				return Path;
-			}
 			if (const UMaterialInstanceDynamic* Mid = Cast<UMaterialInstanceDynamic>(Cur))
 			{
 				Cur = Mid->Parent.Get();
 				continue;
+			}
+			const UPackage* Outermost = Cur->GetOutermost();
+			const FString OutermostName = Outermost ? Outermost->GetName() : FString();
+			const FString Path = Cur->GetPathName();
+			if (Outermost
+				&& !Cur->HasAnyFlags(RF_Transient)
+				&& Outermost != GetTransientPackage()
+				&& !Outermost->ContainsMap()
+				&& !OutermostName.StartsWith(TEXT("/Engine/Transient"))
+				&& !OutermostName.StartsWith(TEXT("/Engine/Maps/"))
+				&& (OutermostName.StartsWith(TEXT("/Game/")) || OutermostName.StartsWith(TEXT("/Engine/")))
+				&& !Path.StartsWith(TEXT("/Engine/Transient")))
+			{
+				return Path;
 			}
 			if (const UMaterialInstance* Mi = Cast<UMaterialInstance>(Cur))
 			{
@@ -468,6 +529,7 @@ namespace
 		FVector Location = FVector::ZeroVector;
 		FRotator Rotation = FRotator::ZeroRotator;
 		FVector Scale3D = FVector::OneVector;
+		TArray<float> CustomData;
 	};
 
 	struct FMeshRec
@@ -488,6 +550,7 @@ namespace
 		bool bIsHISM = false;
 		int32 CullStart = 0;
 		int32 CullEnd = 0;
+		int32 NumCustomDataFloats = 0;
 		TArray<FInstRec> Instances;
 		FString Area;
 		FString Category;
@@ -1599,6 +1662,8 @@ namespace
 						Rec.bIsHISM = true;
 						Rec.CullStart = ISM->InstanceStartCullDistance;
 						Rec.CullEnd = ISM->InstanceEndCullDistance;
+						const int32 NumCustom = FMath::Max(0, ISM->NumCustomDataFloats);
+						Rec.NumCustomDataFloats = NumCustom;
 						const int32 Count = ISM->GetInstanceCount();
 						Rec.Instances.Reserve(Count);
 						for (int32 K = 0; K < Count; ++K)
@@ -1611,7 +1676,16 @@ namespace
 							IR.Location = InstWorld.GetLocation();
 							IR.Rotation = InstWorld.Rotator();
 							IR.Scale3D = InstWorld.GetScale3D();
-							Rec.Instances.Add(IR);
+							if (NumCustom > 0)
+							{
+								IR.CustomData.Reserve(NumCustom);
+								for (int32 CIdx = 0; CIdx < NumCustom; ++CIdx)
+								{
+									const int32 FlatIdx = K * NumCustom + CIdx;
+									IR.CustomData.Add(ISM->PerInstanceSMCustomData.IsValidIndex(FlatIdx) ? ISM->PerInstanceSMCustomData[FlatIdx] : 0.0f);
+								}
+							}
+							Rec.Instances.Add(MoveTemp(IR));
 						}
 						if (Rec.Instances.IsEmpty()) continue;
 					}
@@ -1633,7 +1707,7 @@ namespace
 					Rec.SourceOwner = SourceOwnerStr;
 					Rec.ActorLabel = ActorLabel;
 					Rec.ComponentName = Comp->GetName();
-					Rec.DynamicRoleTag = FS47WorldSnapshotAccess::FindLightRoleTag(Web, LC, AreaStr, Comp->GetName());
+					Rec.DynamicRoleTag = FS47WorldSnapshotAccess::FindLightRoleTag(Web, LC, AreaStr, Comp->GetName(), SceneNodeNames);
 
 					if (const USpotLightComponent* Spot = Cast<USpotLightComponent>(LC))
 					{
@@ -2089,6 +2163,10 @@ namespace
 			{
 				O->SetNumberField(TEXT("CullStartDistance"), M.CullStart);
 				O->SetNumberField(TEXT("CullEndDistance"), M.CullEnd);
+				if (M.NumCustomDataFloats > 0)
+				{
+					O->SetNumberField(TEXT("NumCustomDataFloats"), M.NumCustomDataFloats);
+				}
 				TArray<TSharedPtr<FJsonValue>> InstArr;
 				InstArr.Reserve(M.Instances.Num());
 				for (const FInstRec& IR : M.Instances)
@@ -2097,6 +2175,16 @@ namespace
 					IO->SetObjectField(TEXT("Location"), MakeVecObj(IR.Location));
 					IO->SetObjectField(TEXT("Rotation"), MakeRotObj(IR.Rotation));
 					IO->SetObjectField(TEXT("Scale3D"), MakeVecObj(IR.Scale3D));
+					if (M.NumCustomDataFloats > 0 && IR.CustomData.Num() > 0)
+					{
+						TArray<TSharedPtr<FJsonValue>> CdArr;
+						CdArr.Reserve(IR.CustomData.Num());
+						for (float Val : IR.CustomData)
+						{
+							CdArr.Add(MakeShared<FJsonValueNumber>(CleanZero(double(Val))));
+						}
+						IO->SetArrayField(TEXT("CustomData"), CdArr);
+					}
 					InstArr.Add(MakeShared<FJsonValueObject>(IO));
 				}
 				O->SetArrayField(TEXT("Instances"), InstArr);
