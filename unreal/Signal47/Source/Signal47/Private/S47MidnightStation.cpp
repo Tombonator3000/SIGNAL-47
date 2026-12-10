@@ -1504,7 +1504,6 @@ struct FS47MidnightStation::FState
 	{
 		if(!DeskRadioReceiver) return;
 		if(!DeskRadioOn()) { DeskRadioReceiver->Set(false); return; }
-		const bool bDucked=FS47MidnightStation::RadioDuckedForState(bTalking,CircuitOut);
 		DeskRadioReceiver->Power=CircuitOut ? 0. : (PatronUvCopy && Visitor==EVisitor::Waiting ? .85 : 1.);
 		DeskRadioReceiver->Muffle=bTalking ? .78 : (Threats>0 ? .22 : 0.);
 		if(!CircuitOut && DeskRadioReceiver->bOn && ((PatronUvCopy && Visitor==EVisitor::Waiting) || Threats>0))
@@ -1516,7 +1515,6 @@ struct FS47MidnightStation::FState
 			}
 		}
 		else RadioDriftClock=FMath::Max(RadioDriftClock,PatronUvCopy?2.5:10.);
-		(void)bDucked;
 	}
 	void StepPatronUvAndTells(double Dt)
 	{
