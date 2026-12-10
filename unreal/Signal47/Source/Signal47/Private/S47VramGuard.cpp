@@ -452,7 +452,8 @@ namespace
 		FTextureMemoryStats Texture;
 		if (GDynamicRHI) RHIGetTextureMemoryStats(Texture);
 		int32 Group = 3;
-		if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.TextureQuality"))) Group = V->GetInt();
+		static IConsoleVariable* const V = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.TextureQuality"));
+		if (V) Group = V->GetInt();
 		const bool bHighHardware = A.Detail >= 1 && A.IndirectLighting > 0 && A.bHardwareRayTracing;
 		return S47VramGuard::Legacy(A, bHighHardware && Texture.DedicatedVideoMemory >= 8ll * 1024 * 1024 * 1024, Group);
 	}

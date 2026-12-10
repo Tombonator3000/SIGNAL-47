@@ -419,8 +419,8 @@ bool S47CaseShot::SelfTest(TArray<FString>& Lines)
   const bool bOk=Decide(In,Why);
   bool bNo=true;
   { FIn X=In;X.bOn=false;bNo&=!Decide(X,Why); }
-  { FIn X=In;X.bMoments=false;bNo&=!Decide(X,Why); }
-  { FIn X=In;X.bHeadMotion=false;bNo&=!Decide(X,Why); }
+  { FIn X=In;X.bMoments=false;bNo&=!Decide(X,Why)&&*Why!=0; }
+  { FIn X=In;X.bHeadMotion=false;bNo&=!Decide(X,Why)&&*Why!=0; }
   { FIn X=In;X.bDriving=true;bNo&=!Decide(X,Why);bNo&=FCString::Strcmp(Why,TEXT("in the truck"))==0; }
   { FIn X=In;X.bMenu=true;bNo&=!Decide(X,Why); }
   { FIn X=In;X.bCinematic=true;bNo&=!Decide(X,Why); }
@@ -428,29 +428,40 @@ bool S47CaseShot::SelfTest(TArray<FString>& Lines)
   { FIn X=In;X.bHeld=true;bNo&=!Decide(X,Why); }
   { FIn X=In;X.bLens=true;bNo&=!Decide(X,Why); }
   { FIn X=In;X.DistM=MaxDistM+1;bNo&=!Decide(X,Why); }
+  { FIn X=In;X.DistM=FMath::Sqrt(-1.0);bNo&=!Decide(X,Why); }
   { FIn X=In;X.bLight=true;X.DistM=1.0;const bool bNear=!Decide(X,Why);X.DistM=MinLightM+.5;const bool bFar=Decide(X,Why);X.bLight=false;X.DistM=1.0;bNo&=bNear&&bFar&&Decide(X,Why);} // N-40: a light grab aimed within 3 m of the eye (the hide the player stands in) is refused; the door grab is not
   Check(bOk&&bNo,TEXT("given with all clear; refused with the switch off, reduced motion, Camera moments off, in the truck, a menu, a cinematic, a taking, a held camera, the lens or far off"));
  }
  // ---- the player's input breaks it ----
- Check(!Broken(0,0,0)&&!Broken(.01,.01,.1)&&Broken(.2,0,0)&&Broken(0,-.2,0)&&Broken(0,0,.8),TEXT("a small drift of the mouse leaves it; a turn of the look or a step breaks it"));
+ {
+  const double Nan=FMath::Sqrt(-1.0);
+  Check(!Broken(0,0,0)&&!Broken(.01,.01,.1)&&!Broken(Nan,0,0)&&Broken(.2,0,0)&&Broken(0,-.2,0)&&Broken(0,0,.8),TEXT("a small drift of the mouse leaves it; a turn of the look or a step breaks it"));
+ }
  // ---- breach arm visual: both styles, reduced motion gating, and clean teardown ----
  {
   const FBreachArmPose Shadow=BreachArmPose(.25,true,true,EArmStyle::ShadowFingers);
   const FBreachArmPose Full=BreachArmPose(.25,true,true,EArmStyle::FullBacklitArm);
+  const FBreachArmPose AtZero=BreachArmPose(0.0,true,true,EArmStyle::ShadowFingers);
+  const FBreachArmPose AtNan=BreachArmPose(FMath::Sqrt(-1.0),true,true,EArmStyle::ShadowFingers);
   const FBreachArmPose Before=BreachArmPose(-.05,true,true,EArmStyle::ShadowFingers);
   const FBreachArmPose After=BreachArmPose(BreachArmSeconds,true,true,EArmStyle::ShadowFingers);
-  const bool bVariants=Shadow.bVisible&&Full.bVisible&&Shadow.Alpha>0&&Full.ReachOutCm>Shadow.ReachOutCm&&!Before.bVisible&&!After.bVisible
+  const bool bVariants=Shadow.bVisible&&Full.bVisible&&Shadow.Alpha>0&&Full.ReachOutCm>Shadow.ReachOutCm&&!AtZero.bVisible&&!AtNan.bVisible&&!Before.bVisible&&!After.bVisible
    &&FCString::Strcmp(ArmStyleName(EArmStyle::ShadowFingers),TEXT("shadow_fingers"))==0
    &&FCString::Strcmp(ArmStyleName(EArmStyle::FullBacklitArm),TEXT("full_backlit_arm"))==0;
   const FBreachArmPose NoMoments=BreachArmPose(.25,false,true,EArmStyle::ShadowFingers);
   const FBreachArmPose RushNormal=BreachArmPose(.08,true,true,EArmStyle::FullBacklitArm);
   const FBreachArmPose RushSoft=BreachArmPose(.08,true,false,EArmStyle::FullBacklitArm);
-  const bool bReduced=!NoMoments.bVisible&&RushSoft.bVisible&&RushSoft.ReachOutCm<RushNormal.ReachOutCm;
+  const FBreachArmPose PeakNormal=BreachArmPose(.7,true,true,EArmStyle::FullBacklitArm);
+  const FBreachArmPose PeakSoft=BreachArmPose(.7,true,false,EArmStyle::FullBacklitArm);
+  const bool bReduced=!NoMoments.bVisible&&RushSoft.bVisible&&RushSoft.ReachOutCm<RushNormal.ReachOutCm
+   &&PeakSoft.bVisible&&PeakSoft.ReachOutCm<PeakNormal.ReachOutCm&&PeakSoft.CurlDeg<PeakNormal.CurlDeg;
+  FString ForceWhy;
+  const bool bNullCalls=!Offer(nullptr,EKind::Door,FVector::ZeroVector,5,TEXT("shed"))&&!Force(nullptr,EKind::Door,FVector::ZeroVector,ForceWhy);
   ShowBreachArm(nullptr,nullptr,EArmStyle::FullBacklitArm);
   const bool bSafeNull=!BreachArmLive();
   HideBreachArm();
   const bool bTeardown=!BreachArmLive();
-  Check(bVariants&&bReduced&&bSafeNull&&bTeardown,TEXT("breach arm supports shadow fingers and full backlit arm, gates on reduced motion, and tears down cleanly"));
+  Check(bVariants&&bReduced&&bNullCalls&&bSafeNull&&bTeardown,TEXT("breach arm supports shadow fingers and full backlit arm, gates on reduced motion, and tears down cleanly"));
  }
  return bAll;
 }

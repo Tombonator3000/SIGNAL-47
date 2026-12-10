@@ -57,7 +57,7 @@ void FS47M1ViewTest::Step(double Dt)
  if(!M||!M->Flow||!M->Freeform||!M->Freeform->Active()||!M->Freeform->Happenings||!M->World||!M->Web||!M->Web->IsLoaded()||!M->Player||M->Flow->bStarting||S47Startup::Blocking())return;
  auto& F=*M->Freeform;auto& H=*F.Happenings;US47World& W=*M->World;AS47Walker& P=*M->Player;
  if(M->UI)M->UI->ClearToasts(); // nothing lies over the view (the toasts covered the crosshair in the first round)
- IConsoleVariable* Reach=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.m1.Reach"));
+ static IConsoleVariable* const Reach=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.m1.Reach"));
  const FVector House=S47FarmHouse::Point(6,4.4)+FVector(-24,0,300);
  if(Stage==0)
  {

@@ -58,6 +58,20 @@ namespace S47WeekSearchLocal
  constexpr double EyeUp=2.3,LightUp=2.5,StuckSeconds=3.,StuckM=.6,SoundFresh=240.;
  bool LiveEnough(US47Main* M){return !IsEngineExitRequested()&&!GExitPurge&&!IsGarbageCollecting()&&IsValid(M);}
  double Flat(const FVector& A,const FVector& B){return FVector2D::Distance(FVector2D(A.X,A.Z),FVector2D(B.X,B.Z));}
+ TOptional<FVector> InitialSoundTarget(double InSoundTime,double NowSeconds,const FVector& InSoundAt)
+ {
+  if(InSoundTime>0.&&FMath::IsFinite(InSoundTime)&&FMath::IsFinite(NowSeconds)&&NowSeconds-InSoundTime<SoundFresh)return InSoundAt;
+  return TOptional<FVector>();
+ }
+ bool CanFrameFlash(bool bDrawn,const FVector& Eye,double Yaw,const FVector& BodyAt)
+ {
+  const FVector2D Fwd(-FMath::Sin(Yaw),-FMath::Cos(Yaw)),To(BodyAt.X-Eye.X,BodyAt.Z-Eye.Z);
+  return bDrawn&&To.Size()>.5&&FVector2D::DotProduct(Fwd,To.GetSafeNormal())>FMath::Cos(FMath::DegreesToRadians(30.));
+ }
+ void CollectFreshNoises(FS47FieldChase::FSense& Sense)
+ {
+  for(const S47Noise::FNoise& Fell:S47Noise::Fresh(.4))Sense.Noises.Add({Fell.At,Fell.Loudness});
+ }
 }
 
 struct FS47WeekCase::FSearchRun
@@ -69,17 +83,31 @@ struct FS47WeekCase::FSearchRun
  TArray<FVector> Points,Looks;TArray<FString> Labels;
  FVector At=FVector::ZeroVector,Goal=FVector::ZeroVector,Look=FVector::ZeroVector;
  double Yaw=0,Clock=0,Pace=0,SweepT=0;
- bool bGone=false,bGaveUp=false,bTaken=false,bSaidIn=false,bDrawn=false,bStuckNow=false,bFlashRecorded=false,bFlashHeld=false;
+ bool bGone=false,bGaveUp=false,bTaken=false,bSaidIn=false,bDrawn=false,bStuckNow=false,bFlashRecorded=false;
  bool bNoHides=false;      // no hiding place drawn: the old reserve stands (no feed, no giving up of its own)
  bool bBreachDue=false,bWasDriving=false,bSaidDown=false;int32 BreachSaid=0;double UpInHide=0;
  double HoldLeft=0;        // WEEKPATCH5-20261202 (s47.week.BreachHold): seconds of play it stays in the shed before it steps out
- double FlashFreezeLeft=0;
+ S47FarmHides::FFlashFreezeState FlashFreeze;
  int32 PassedSaid=0,InHide=-1;
- FVector PlayerWas=FVector::ZeroVector,FlashLook=FVector::ZeroVector;bool bPlayerWas=false,bLampWas=false;
+ FVector PlayerWas=FVector::ZeroVector;bool bPlayerWas=false,bLampWas=false;
  FVector StuckFrom=FVector::ZeroVector;double StuckFor=0;
  FString LastWhy;
- void Reset(){Brain=FS47FarmSearcher();Attn.Reset();Points.Reset();Looks.Reset();Labels.Reset();At=Goal=Look=FlashLook=FVector::ZeroVector;Yaw=Clock=Pace=SweepT=0;
-  bGone=bGaveUp=bTaken=bSaidIn=bStuckNow=bFlashRecorded=bFlashHeld=false;bNoHides=bBreachDue=bWasDriving=bSaidDown=false;BreachSaid=0;UpInHide=0;HoldLeft=0;FlashFreezeLeft=0;PassedSaid=0;InHide=-1;bPlayerWas=bLampWas=false;StuckFor=0;LastWhy.Reset();}
+ bool Feed(double NearCabM,const FVector& From,double& OutDist,bool& bOutNear) const
+ {
+  if(!Brain.Began())return false;
+  bOutNear=false;OutDist=1e4;
+  if(bGone||bTaken||HoldLeft>0)return true; // (still in the shed: nothing at the truck yet)
+  OutDist=S47WeekSearchLocal::Flat(From,At);bOutNear=OutDist<NearCabM;
+  return true;
+ }
+ double TryFlashFreeze(const FVector& Eye,double InYaw,bool bFramed,bool bClear)
+ {
+  if(!bFramed||!bClear||FlashFreeze.bHeld)return 0.;
+  const double Hold=S47CameraKit::Held(Eye,InYaw,At);
+  return S47FarmHides::ActivateFlashFreeze(FlashFreeze,Hold,Eye);
+ }
+ void Reset(){Brain=FS47FarmSearcher();Attn.Reset();Points.Reset();Looks.Reset();Labels.Reset();At=Goal=Look=FVector::ZeroVector;Yaw=Clock=Pace=SweepT=0;
+  bGone=bGaveUp=bTaken=bSaidIn=bStuckNow=bFlashRecorded=false;bNoHides=bBreachDue=bWasDriving=bSaidDown=false;BreachSaid=0;UpInHide=0;HoldLeft=0;FlashFreeze.Reset();PassedSaid=0;InHide=-1;bPlayerWas=bLampWas=false;StuckFor=0;LastWhy.Reset();}
 };
 
 bool FS47WeekCase::SearchGaveUp() const{return Search.IsValid()&&Search->bGaveUp;}
@@ -163,11 +191,11 @@ void FS47WeekCase::StartSearch()
   return;
  }
  const FVector Home=ShedDoor();
- const bool bSound=SoundTime>0&&FPlatformTime::Seconds()-SoundTime<SoundFresh;
- R.Brain.Begin(R.Points,R.Looks,Home,bSound?TOptional<FVector>(SoundAt):TOptional<FVector>(),M->Freeform->Seed()^(S.CaseNight*7919));
+ const TOptional<FVector> Sound=InitialSoundTarget(SoundTime,FPlatformTime::Seconds(),SoundAt);
+ R.Brain.Begin(R.Points,R.Looks,Home,Sound,M->Freeform->Seed()^(S.CaseNight*7919));
  // Review: it comes out facing where it goes first (the sound, else its first place), never the player.
  {
-  const FVector First=bSound?SoundAt:R.Brain.OrderNow().Num()>0?R.Points[R.Brain.OrderNow()[0]]:Home+FVector(0,0,-1);
+  const FVector First=Sound.IsSet()?*Sound:R.Brain.OrderNow().Num()>0?R.Points[R.Brain.OrderNow()[0]]:Home+FVector(0,0,-1);
   R.At=Home;R.Yaw=FMath::Atan2(First.Z-Home.Z,First.X-Home.X);R.Clock=0;
  }
  // WEEKPATCH5-20261202 (UKESAKER patch 4, s47.week.BreachHold): on foot near the door as it bursts (the door throws her back within
@@ -184,18 +212,15 @@ void FS47WeekCase::StartSearch()
  SearcherFeed=[this,Weak](double& OutDist,bool& bOutNear)->bool
  {
   const TSharedPtr<FSearchRun> Run=Weak.Pin();
-  if(!Run||!Run->Brain.Began())return false;
-  bOutNear=false;OutDist=1e4;
-  if(Run->bGone||Run->bTaken||Run->HoldLeft>0)return true; // (still in the shed: nothing at the truck yet)
+  if(!Run)return false;
   const FS47DriveController* D=M&&M->World&&M->World->bDriving?M->World->CabDrive():nullptr;
   const FVector From=D?D->Pos:M&&M->Player?M->Player->Pos:ShedDoor();
-  OutDist=S47WeekSearchLocal::Flat(From,Run->At);bOutNear=OutDist<NearCab;
-  return true;
+  return Run->Feed(NearCab,From,OutDist,bOutNear);
  };
  // Where to go: said by StepSearch once the player can take it in (on foot, nothing open), and again on getting out of the truck.
  R.bBreachDue=true;
  UE_LOG(LogS47WeekSearch,Display,TEXT("S47: week case: the searcher is out, %d hiding places%s, first to %s%s"),R.Points.Num(),Left.IsEmpty()?TEXT(""):*(TEXT(" (")+Left+TEXT(")")),
-  bSound?TEXT("the last sound"):TEXT("the hiding places"),R.bDrawn?TEXT(""):TEXT(" (no body drawn)"));
+  Sound.IsSet()?TEXT("the last sound"):TEXT("the hiding places"),R.bDrawn?TEXT(""):TEXT(" (no body drawn)"));
  if(R.HoldLeft>0)UE_LOG(LogS47WeekSearch,Display,TEXT("S47: week case: the searcher stays in the shed %.1f s (s47.week.BreachHold): time to run"),R.HoldLeft);
 }
 
@@ -230,21 +255,16 @@ bool FS47WeekCase::FlashSeen(const FVector& Eye,double Yaw)
  const bool bClear=!W||!W->LineTraceSingleByChannel(Hit,S47Three::ToUE(BodyEye),S47Three::ToUE(Eye),ECC_Visibility,Q);
  if(!S47CameraKit::GivesAway(Eye,BodyEye,bClear))return false;
  // In the frame: the better find, once a case (the flash's price is the sound above).
- const FVector2D Fwd(-FMath::Sin(Yaw),-FMath::Cos(Yaw)),To(BodyEye.X-Eye.X,BodyEye.Z-Eye.Z);
- const bool bFramed=R.bDrawn&&To.Size()>.5&&FVector2D::DotProduct(Fwd,To.GetSafeNormal())>FMath::Cos(FMath::DegreesToRadians(30.));
+ const bool bFramed=CanFrameFlash(R.bDrawn,Eye,Yaw,BodyEye);
  if(bFramed&&!R.bFlashRecorded&&M->Freeform)
  {
   R.bFlashRecorded=true;
   const FString Key=FString::Printf(TEXT("weekcase_flash_d%d"),S.CaseNight);
   if(!M->Freeform->HasFinding(Key))M->Freeform->RecordEvidence(Key,S47FarmHides::FlashRecord(S47Script::PlayerClock(M->Freeform->Clock())));
   M->Freeform->TagEvidence(Key,S47Dossier::EKind::Tall,S47Dossier::EType::Shape);
-  UE_LOG(LogS47WeekSearch,Display,TEXT("S47: week case: the flash caught the searcher %.0f m off: the better find"),To.Size());
+  UE_LOG(LogS47WeekSearch,Display,TEXT("S47: week case: the flash caught the searcher %.0f m off: the better find"),Flat(Eye,BodyEye));
  }
- if(bFramed&&bClear&&!R.bFlashHeld)
- {
-  const double Hold=S47CameraKit::Held(Eye,Yaw,R.At);
-  if(Hold>0){R.bFlashHeld=true;R.FlashFreezeLeft=Hold;R.FlashLook=Eye;}
- }
+ R.TryFlashFreeze(Eye,Yaw,bFramed,bClear);
  return true;
 }
 
@@ -329,7 +349,7 @@ void FS47WeekCase::StepSearch(double Dt)
  const double Daylight=M->Life&&M->Life->Sky.IsValid()?M->Life->Sky->Daylight():0.;
  Sense.SightScale=S47Weather::SightScale(M->Web->MoonLightNow(),Wx.bOn?Wx.Dust:0.,Daylight,bLampOn);
  Sense.HearScale=Wx.bOn?1.-.5*FMath::Clamp(Wx.Wind,0.,1.):1.;
- for(const S47Noise::FNoise& Fell:S47Noise::Fresh(.4))if(Sense.Noises.Num()<4)Sense.Noises.Add({Fell.At,Fell.Loudness});
+ CollectFreshNoises(Sense);
  const bool bAlert=R.Brain.Doing()==FS47FarmSearcher::EDo::Hunt||R.Brain.Doing()==FS47FarmSearcher::EDo::Look;
  const bool bSeen=D>0&&FS47FieldChase::Sees(2,Sense,Clear,bAlert);
  FS47FieldChase::EBy By=FS47FieldChase::EBy::Sound;
@@ -350,9 +370,9 @@ void FS47WeekCase::StepSearch(double Dt)
  }
 
  // ---- its brain, on the clues ----
- R.FlashFreezeLeft=FMath::Max(0.,R.FlashFreezeLeft-D);
+ S47FarmHides::StepFlashFreeze(R.FlashFreeze,D);
  FS47FarmSearcher::FIn In;
- In.Dt=D;In.Body=R.At;In.Obs=Obs;In.bHeld=R.Attn.Holding()||R.FlashFreezeLeft>0;In.HeldLook=R.Attn.Holding()?R.Attn.LookAt():R.FlashFreezeLeft>0?R.FlashLook:R.Look;In.bMayTake=!bDriving&&R.bDrawn; // (never a body the player could not see: without its model it only searches)
+ In.Dt=D;In.Body=R.At;In.Obs=Obs;In.bHeld=R.Attn.Holding()||R.FlashFreeze.Left>0;In.HeldLook=R.Attn.Holding()?R.Attn.LookAt():R.FlashFreeze.Left>0?R.FlashFreeze.LookAt:R.Look;In.bMayTake=!bDriving&&R.bDrawn; // (never a body the player could not see: without its model it only searches)
  In.bStuck=R.bStuckNow;
  const FS47FarmSearcher::FOut O=R.Brain.Step(In);
  R.bStuckNow=false;
@@ -377,7 +397,7 @@ void FS47WeekCase::StepSearch(double Dt)
  R.Clock+=D;R.Goal=O.Goal;R.Look=O.Look;
  double Speed=O.Pace;bool bBack=false;
  if(R.Attn.Holding()&&R.Attn.BackSpeed()>0){Speed=R.Attn.BackSpeed();bBack=true;}
- if(R.FlashFreezeLeft>0)Speed=0;
+ if(R.FlashFreeze.Left>0)Speed=0;
  R.Pace=Speed;
  const FVector FaceAt=Speed>0&&!bBack?R.Goal:R.Look;
  const double Face=FMath::Atan2(FaceAt.Z-R.At.Z,FaceAt.X-R.At.X);
@@ -406,7 +426,7 @@ void FS47WeekCase::StepSearch(double Dt)
  if(R.Body&&R.Body->bBuilt)
  {
   R.Body->Stand=O.Do==FS47FarmSearcher::EDo::Look?ES47Clip::LookAround:ES47Clip::Observe;
-  const bool bFreeze=(R.FlashFreezeLeft>0||R.Attn.Doing()==FS47VisitAttention::EDo::Watch)&&R.Body->Creature.Clips&&R.Body->Creature.Clips->Has(ES47Clip::Freeze);
+  const bool bFreeze=(R.FlashFreeze.Left>0||R.Attn.Doing()==FS47VisitAttention::EDo::Watch)&&R.Body->Creature.Clips&&R.Body->Creature.Clips->Has(ES47Clip::Freeze);
   R.Body->Act=bFreeze?ES47Clip::Freeze:ES47Clip::Num;
   R.Body->Apply(bShow,R.At,R.Yaw,Face,Speed>0?.85:0.,R.Clock*3,R.Clock,FS47PaleBody::EPose::Walk);
  }
@@ -445,4 +465,95 @@ void FS47WeekCase::StepSearch(double Dt)
  L->SetOuterConeAngle(Cone);L->SetInnerConeAngle(Cone*.45f);
  L->SetIntensity(CvLumens.GetValueOnGameThread()*float(FMath::Clamp(R.Clock/.8,0.,1.)));
  L->SetVisibility(true);
+}
+
+bool FS47WeekCase::SearchSelfTest(TArray<FString>& Lines)
+{
+ using namespace S47WeekSearchLocal;
+ bool bAll=true;
+ const auto Check=[&](bool bOk,const FString& What){bAll&=bOk;Lines.Add(FString::Printf(TEXT("%s week search: %s"),bOk?TEXT("PASS"):TEXT("FAIL"),*What));};
+ const TArray<FVector> Pts={FVector(20,0,0),FVector(0,0,25),FVector(-25,0,0),FVector(0,0,-30)};
+ const TArray<FVector> Lks={FVector(20,0,3.6),FVector(3.6,0,25),FVector(-25,0,3.6),FVector(3.6,0,-30)};
+ const FVector Home(0,0,0);
+ // 1. Breach knockback + hold + SearcherFeed gating while held in the shed.
+ {
+  FSearchRun Run;
+  double OutDist=0;bool bNear=true;
+  const bool bBefore=!Run.Feed(NearCab,FVector(2,0,2),OutDist,bNear);
+  Run.Brain.Begin(Pts,Lks,Home,TOptional<FVector>(),7);
+  Run.At=Home;
+  FVector2D PushDir;
+  const bool bThrown=FS47FarmShedDoor::BreachPush(FVector2D(.3,1.4),PushDir);
+  Run.HoldLeft=S47FarmHides::HoldFor(true,1.4,false);
+  const double Shake=S47FarmHides::BreachShake(true,1.4,bThrown,false);
+  const bool bHeldFeed=Run.Feed(NearCab,FVector(2,0,2),OutDist,bNear)&&!bNear&&OutDist>=1e4;
+  Run.HoldLeft=0.;
+  const bool bNearFeed=Run.Feed(NearCab,FVector(3,0,4),OutDist,bNear)&&bNear&&FMath::IsNearlyEqual(OutDist,5.,1e-6);
+  const bool bFarFeed=Run.Feed(NearCab,FVector(30,0,0),OutDist,bNear)&&!bNear&&FMath::IsNearlyEqual(OutDist,30.,1e-6);
+  Run.bGone=true;
+  const bool bGoneFeed=Run.Feed(NearCab,FVector(1,0,1),OutDist,bNear)&&!bNear&&OutDist>=1e4;
+  Check(bBefore&&bThrown&&PushDir.Y>0&&Shake>1.0&&bHeldFeed&&bNearFeed&&bFarFeed&&bGoneFeed,
+   TEXT("breach knockback pushes outward, holds the searcher in the shed out of SearcherFeed, then tracks near/far cab distance"));
+ }
+ // 2. Flash-freeze wiring: framing, one-shot hold, step countdown, reset, and null safety.
+ {
+  FSearchRun Run;
+  Run.Brain.Begin(Pts,Lks,Home,TOptional<FVector>(),7);
+  Run.At=FVector(0,0,-8);
+  Run.bDrawn=true;
+  const FVector Eye(0,1.6,0);
+  const bool bFramed=CanFrameFlash(true,Eye,0.,Run.At+FVector(0,EyeUp,0));
+  const bool bOffCone=!CanFrameFlash(true,Eye,UE_DOUBLE_PI,Run.At+FVector(0,EyeUp,0));
+  const bool bNotDrawn=!CanFrameFlash(false,Eye,0.,Run.At+FVector(0,EyeUp,0));
+  const double Held=Run.TryFlashFreeze(Eye,0.,bFramed,true);
+  const double Second=Run.TryFlashFreeze(Eye,0.,bFramed,true);
+  FS47FarmSearcher::FIn In;In.Dt=.25;In.Body=Run.At;
+  S47FarmHides::StepFlashFreeze(Run.FlashFreeze,In.Dt);
+  In.bHeld=Run.FlashFreeze.Left>0;In.HeldLook=Run.FlashFreeze.LookAt;
+  const FS47FarmSearcher::FOut Out=Run.Brain.Step(In);
+  const bool bStepFrozen=Run.FlashFreeze.Left>0&&Out.Pace==0.&&Out.Look.Equals(Eye,1e-6);
+  const bool bExpired=!S47FarmHides::StepFlashFreeze(Run.FlashFreeze,5.)&&Run.FlashFreeze.Left==0.;
+  Run.Reset();
+  Run.Brain.Begin(Pts,Lks,Home,TOptional<FVector>(),7);
+  Run.At=FVector(0,0,-8);Run.bDrawn=true;
+  const double AfterReset=Run.TryFlashFreeze(Eye,0.,bFramed,true);
+  FS47WeekCase NullCase(nullptr);
+  const bool bNullSafe=!NullCase.FlashSeen(Eye,0.)&&!NullCase.SearchGaveUp()&&NullCase.SearchText().Len()>0;
+  Check(bFramed&&bOffCone&&bNotDrawn&&Held>0.&&Second==0.&&bStepFrozen&&bExpired&&AfterReset>0.&&bNullSafe,
+   TEXT("flash freeze triggers once per search when framed and clear, freezes pace toward the flash eye, and resets safely"));
+ }
+ // 3. Sound-lure wiring: fresh initial target and S47Noise::Fresh intake without dropping the 5th loud lure.
+ {
+  const FVector CabSound(12,0,-6);
+  const bool bFresh=InitialSoundTarget(100.,200.,CabSound).IsSet()&&InitialSoundTarget(100.,200.,CabSound)->Equals(CabSound,1e-6);
+  const bool bStale=!InitialSoundTarget(100.,100.+SoundFresh,CabSound).IsSet()&&!InitialSoundTarget(0.,200.,CabSound).IsSet();
+  S47Noise::Clear();
+  for(int32 I=0;I<4;++I)S47Noise::Make(FVector(50.+I,0,50.),.1,TEXT("quiet step"),false);
+  const FVector LureAt(-8,0,-8);
+  S47Noise::Make(LureAt,1.8,TEXT("thrown stone"),false);
+  FS47FieldChase::FSense Sense;
+  Sense.BodyEye=FVector(0,EyeUp,0);Sense.BodyForward=FVector(1,0,0);
+  CollectFreshNoises(Sense);
+  S47Noise::Clear();
+  FS47FieldChase::EBy By=FS47FieldChase::EBy::Sight;
+  const TOptional<FVector> Heard=FS47FieldChase::Hears(2,Sense,[](const FVector&,const FVector&){return true;},By);
+  FS47FarmSearcher Br;Br.Begin(Pts,Lks,Home,TOptional<FVector>(),3);
+  FS47FarmSearcher::FIn In;In.Dt=.2;In.Body=Home;In.Obs=FS47FieldChase::Observe(false,FVector::ZeroVector,Heard,By);
+  const FS47FarmSearcher::FOut Out=Br.Step(In);
+  Check(bFresh&&bStale&&Sense.Noises.Num()==5&&Heard.IsSet()&&Heard->Equals(LureAt,1e-6)&&Out.Do==FS47FarmSearcher::EDo::ToSound&&Out.Goal.Equals(LureAt,1e-6)&&Out.Hide<0,
+   TEXT("sound lures preserve initial fresh target and all fresh S47Noise cues so loud thrown lures draw the searcher"));
+ }
+ // 4. Null / off-area world wrappers.
+ {
+  FS47WeekCase NullCase(nullptr);
+  TArray<FVector> P,L;TArray<FString> Lb;FString Log,Why;
+  const bool bBuilt=NullCase.BuildHides(P,L,Lb,&Log);
+  const bool bHidesOk=(bBuilt==(P.Num()>0))&&P.Num()==L.Num()&&P.Num()==Lb.Num()&&(bBuilt||!Log.IsEmpty());
+  NullCase.StartSearch();
+  NullCase.StepSearch(0.1);
+  NullCase.StopSearch();
+  const bool bNoDev=!NullCase.DevSearchFrom(false,Why)&&!Why.IsEmpty();
+  Check(bHidesOk&&bNoDev&&!NullCase.SearchGaveUp()&&!NullCase.HidesText().IsEmpty(),TEXT("search wrappers handle null game state cleanly and keep BuildHides consistent"));
+ }
+ return bAll;
 }

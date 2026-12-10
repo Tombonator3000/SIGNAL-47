@@ -76,7 +76,7 @@ void FS47FreeformTest::StepArrayWear(double Dt)
  const int32 B=Stage>=100?(Stage-100)/10:0;const int32 Sub=Stage>=100?(Stage-100)%10:0;
  // QUICK-REPAIR-20261124: the west, east and centre branches walk the panels and steps (s47.loop.QuickRepair 0); the far branch is done in
  // one go when the switch was on at the start (else stepwise too)
- static bool bQuickAfter=false;IConsoleVariable* QuickCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.QuickRepair"));
+ static bool bQuickAfter=false;static IConsoleVariable* const QuickCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.QuickRepair"));
  const bool bQuickLeg=bQuickAfter&&Stage>=100&&B==3;
  if(Stage==0)
  {
