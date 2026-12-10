@@ -380,7 +380,38 @@ bool S47SpineBeats::SelfTest(TArray<FString>& Lines)
   Check(L.Done==S.Done&&L.Missed==S.Missed&&L.Opened==S.Opened&&L.Came==S.Came&&L.Slips==S.Slips&&L.bReported
    &&L.N3.bPostPosted&&L.N3.bPostPicked&&L.N3.bPostPaid&&!L.N3.bDewRuined&&FMath::IsNearlyEqual(L.N3.AwaySeconds,1500.)&&L.N3.bWasAway&&L.N3.bOpsDone&&L.N3.bLogbookNote
    &&!Save(FState()).IsValid()&&Load(S47J::FObj()).Done==0&&!Load(S47J::FObj()).N3.Any()
-   &&!Load(S47J::FObj()).bReported&&J.Done==S47SpineBeatsLocal::AllBits&&J.Missed==0,TEXT("kept in the save as it was; an older save or a new game has none; a bad number keeps only real beats"));
+   &&!Load(S47J::FObj()).bReported&&J.Done==S47SpineBeatsLocal::AllBits&&J.Missed==0&&(J.Done&Bit(EBeat::FencePale19))!=0,TEXT("kept in the save as it was; an older save or a new game has none; a bad number keeps only real beats"));
+ }
+ // Night 19 FencePale19: window (27+10/60 .. 29), off-window/live rules, chaining after Drown19, missed/no-miss follow-on rules, and save-load persistence.
+ {
+  const FBeat& Fence=Of(EBeat::FencePale19);
+  const bool bWindow=InWindow(Fence,27.+10./60.)&&InWindow(Fence,27.2)&&InWindow(Fence,28.99)
+   &&!InWindow(Fence,24.5)&&!InWindow(Fence,27.)&&!InWindow(Fence,27.+9.99/60.)&&!InWindow(Fence,29.)&&!InWindow(Fence,29.5);
+  const bool bLive=Live(true,Fence,19,true,false)&&!Live(false,Fence,19,true,false)&&!Live(true,Fence,18,true,false)
+   &&!Live(true,Fence,20,true,false)&&!Live(true,Fence,19,false,false)&&!Live(true,Fence,19,true,true);
+  FState TruckOnly;TruckOnly.Done=Bit(EBeat::Truck19);
+  FState DrownDone;DrownDone.Done=Bit(EBeat::Drown19);
+  FState DrownCame;DrownCame.Came=Bit(EBeat::Drown19);
+  FState DrownMissed;DrownMissed.Missed=Bit(EBeat::Drown19);
+  FState FenceDone=DrownDone;FenceDone.Done|=Bit(EBeat::FencePale19);
+  FState FenceMissed=DrownDone;FenceMissed.Missed|=Bit(EBeat::FencePale19);
+  FState TruckMissed=DrownDone;TruckMissed.Missed=Bit(EBeat::Truck19);
+  const bool bChain=!Ready(FState(),Fence)&&!Ready(TruckOnly,Fence)&&Ready(DrownDone,Fence)&&Ready(DrownCame,Fence)
+   &&!Ready(DrownMissed,Fence)&&!Ready(FenceDone,Fence)&&!Ready(FenceMissed,Fence)
+   &&RowText(DrownDone,Fence,27.2).IsEmpty()&&PlacesTonight(true,TruckMissed,19,true,false).IsEmpty();
+  FState FenceOpen=DrownDone;FenceOpen.Opened|=Bit(EBeat::FencePale19);
+  const bool bNoMiss=CloseAt(Fence)==18.*86400.+29.*3600.&&SlipGoneAt(Fence)==19.*86400.+20.*3600.
+   &&!MissNow(FenceOpen,Fence,CloseAt(Fence)-1.)&&!MissNow(FenceOpen,Fence,CloseAt(Fence))&&!MissNow(FenceOpen,Fence,30.*86400.)
+   &&FencePaleStandS>0.&&FencePaleStareGoneS>0.&&FencePaleMaxS>0.&&FencePaleNearM>0.&&FencePaleMaxS!=47.;
+  FState FReady=FenceOpen;
+  const FState FReadyL=Load(Save(FReady));
+  const FState FDoneL=Load(Save(FenceDone));
+  const FState FMissL=Load(Save(FenceMissed));
+  const bool bSave=Ready(FReadyL,Fence)&&FReadyL.Has(FReadyL.Opened,EBeat::FencePale19)
+   &&FDoneL.IsDone(EBeat::FencePale19)&&FDoneL.IsDone(EBeat::Drown19)&&!FDoneL.IsMissed(EBeat::FencePale19)&&!Ready(FDoneL,Fence)
+   &&FMissL.IsMissed(EBeat::FencePale19)&&!Ready(FMissL,Fence);
+  Check(bWindow&&bLive&&bChain&&bNoMiss&&bSave,
+   TEXT("night 19 FencePale19: window 03:10-05:00 only, off-window/live rules, chains only after Drown19, follow-on never missed, and save/load keeps state"));
  }
  // Night 3: post box row until 20:40 dew deadline, OPS return ready with mail or >=20 min away from 20:10+.
  {

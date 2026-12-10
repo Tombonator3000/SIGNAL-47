@@ -2607,16 +2607,15 @@ void Init(US47Main* M)
 
 namespace
 {
- // Per-light interior shadow gating with room match (+1 m margin) and radial hysteresis (+2.5 m turn-off) so entering a large
- // building only shadows the player's current room and immediate neighbourhood without render-state thrashing at boundaries.
+ // Per-light interior shadow gating: lights in the player's current room (+1 m margin) always cast shadows;
+ // cross-room spillover is gated to adjacent-doorway proximity (5.5 m enable / 7.0 m hysteresis) and missing rooms fall back to 8.0 / 10.5 m.
  bool InteriorLightShouldCastShadow(const FPlan& Plan, const FLight& PL, double Bx, double By, bool bCurrentlyActive)
  {
   const FRoom* R = Plan.Room(PL.Room);
-  const bool bInRoom = R && R->R.In(Bx, By, 1.0);
+  if (R && R->R.In(Bx, By, 1.0)) return true;
   const double DistM = FMath::Sqrt(FMath::Square(Bx - PL.At.X) + FMath::Square(By - PL.At.Y));
-  const double ThresholdM = FMath::Min(FMath::Max(double(PL.Reach), 8.0) * 1.4, 14.0);
-  const double EffectiveM = bCurrentlyActive ? ThresholdM + 2.5 : ThresholdM;
-  return bInRoom || (DistM <= EffectiveM);
+  const double EffectiveM = R ? (bCurrentlyActive ? 7.0 : 5.5) : (bCurrentlyActive ? 10.5 : 8.0);
+  return DistM <= EffectiveM;
  }
 
  void SetLightShadowActive(FLightRt& L, bool bWantLight)
@@ -2696,8 +2695,8 @@ void Update(US47Main* M)
   // (the old studio's photograph is shown and hidden by the town's own night: kept out each frame; a handful of nodes)
   for (FS47Obj& O : B.HiddenObjs) if (O) O.SetVisible(false);
   if (!B.bLotMoved && CVarTownRemodelGround.GetValueOnGameThread()) B.bLotMoved = MoveLot(M->Web, B.Plan);
-  // look2 + perf-b16a: outside* lights use an 80 m footprint gate; interior lights gate per room (+1 m margin) and radial threshold
-  // with +2.5 m turn-off hysteresis while within s47.TownRemodelShadowNear metres of the footprint. Switched on state change only.
+  // look2 + perf-b16a + perf-b17a: outside* lights use an 80 m footprint gate; interior lights gate per room (+1 m margin)
+  // with 5.5/7.0 m cross-room doorway proximity (8.0/10.5 m missing-room fallback) while within s47.TownRemodelShadowNear metres. Switched on state change only.
   if (M->Player) UpdateShadowGating(B, M->Player->Pos);
   // S47Props placed anew after this building stood (AS47Props::Build empties its floors and places the old station again): it
   // should not happen without S47CalicheAccess::Init coming after, and if it does it is said loudly and put right.
@@ -3485,36 +3484,39 @@ bool SelfTest(TArray<FString>& Lines)
   Check(bRadioOk && bCinemaOk && bFeedOk && bSingleOk,
    TEXT("front walk slabs: continuous joint elevations across unpadded slopes (radio, cinema), non-overlapping kerb/slab X ranges, recessed joint backing strips, flat pad with zero kerb up (feed), and single-slab edge case"));
  }
- // perf-b16a: per-light interior shadow gating (room match + 1 m margin, clamped reach threshold, +2.5 m turn-off hysteresis)
+ // perf-b17a: per-light interior shadow gating (room match + 1 m margin, 5.5/7.0 m cross-room proximity, 8.0/10.5 m missing-room fallback)
  {
   FPlan ShadowPlan;
   FRoom Foyer; Foyer.Id = TEXT("foyer"); Foyer.R = { 0., 2., 0., 2. };
   FRoom Hall; Hall.Id = TEXT("hall"); Hall.R = { 12., 35., 0., 16. };
   ShadowPlan.Rooms = { Foyer, Hall };
 
-  FLight FoyerLight; FoyerLight.Id = TEXT("l_foyer"); FoyerLight.Room = TEXT("foyer"); FoyerLight.At = FVector(1., 1., 3.); FoyerLight.Reach = 4.0; // ThresholdM = 11.2
-  FLight HallLight; HallLight.Id = TEXT("l_hall"); HallLight.Room = TEXT("hall"); HallLight.At = FVector(34., 8., 3.); HallLight.Reach = 12.0; // ThresholdM = 14.0 (clamped)
-  FLight UnlistedLight; UnlistedLight.Id = TEXT("l_unlisted"); UnlistedLight.Room = TEXT("unlisted"); UnlistedLight.At = FVector(0., 0., 3.); UnlistedLight.Reach = 6.0; // ThresholdM = 11.2
+  FLight FoyerLight; FoyerLight.Id = TEXT("l_foyer"); FoyerLight.Room = TEXT("foyer"); FoyerLight.At = FVector(1., 1., 3.); FoyerLight.Reach = 4.0;
+  FLight HallLight; HallLight.Id = TEXT("l_hall"); HallLight.Room = TEXT("hall"); HallLight.At = FVector(34., 8., 3.); HallLight.Reach = 12.0;
+  FLight UnlistedLight; UnlistedLight.Id = TEXT("l_unlisted"); UnlistedLight.Room = TEXT("unlisted"); UnlistedLight.At = FVector(0., 0., 3.); UnlistedLight.Reach = 6.0;
 
+  // Same room (+1.0 m margin): stays true even far beyond 7.0 m; turns false outside margin when beyond 7.0 m.
   const bool bRoomFar = InteriorLightShouldCastShadow(ShadowPlan, HallLight, 12.5, 8.0, false)
    && InteriorLightShouldCastShadow(ShadowPlan, HallLight, 11.0, 8.0, false)
    && !InteriorLightShouldCastShadow(ShadowPlan, HallLight, 10.9, 8.0, true);
-  const bool bFoyerThresh = InteriorLightShouldCastShadow(ShadowPlan, FoyerLight, 1.0 + 11.1, 1.0, false)
-   && !InteriorLightShouldCastShadow(ShadowPlan, FoyerLight, 1.0 + 11.3, 1.0, false)
-   && InteriorLightShouldCastShadow(ShadowPlan, FoyerLight, 1.0 + 11.3, 1.0, true)
-   && InteriorLightShouldCastShadow(ShadowPlan, FoyerLight, 1.0 + 13.6, 1.0, true)
-   && !InteriorLightShouldCastShadow(ShadowPlan, FoyerLight, 1.0 + 13.8, 1.0, true);
-  const bool bHallClamp = InteriorLightShouldCastShadow(ShadowPlan, HallLight, 34.0, 8.0 + 13.9, false)
-   && !InteriorLightShouldCastShadow(ShadowPlan, HallLight, 34.0, 8.0 + 14.1, false)
-   && InteriorLightShouldCastShadow(ShadowPlan, HallLight, 34.0, 8.0 + 14.1, true)
-   && !InteriorLightShouldCastShadow(ShadowPlan, HallLight, 34.0, 8.0 + 16.6, true);
-  const bool bMissingRoom = InteriorLightShouldCastShadow(ShadowPlan, UnlistedLight, 11.1, 0.0, false)
-   && !InteriorLightShouldCastShadow(ShadowPlan, UnlistedLight, 12.0, 0.0, false)
-   && InteriorLightShouldCastShadow(ShadowPlan, UnlistedLight, 12.0, 0.0, true)
-   && !InteriorLightShouldCastShadow(ShadowPlan, UnlistedLight, 14.0, 0.0, true);
+  // Different room (outside foyer's +1.0 m margin): enables <= 5.5 m, refuses 6.5 m when inactive, keeps 6.5 m (< 7.0 m) when active, off past 7.0 m.
+  const bool bCrossRoom = InteriorLightShouldCastShadow(ShadowPlan, FoyerLight, 1.0 + 5.4, 1.0, false)
+   && InteriorLightShouldCastShadow(ShadowPlan, FoyerLight, 1.0 + 5.5, 1.0, false)
+   && !InteriorLightShouldCastShadow(ShadowPlan, FoyerLight, 1.0 + 6.5, 1.0, false)
+   && InteriorLightShouldCastShadow(ShadowPlan, FoyerLight, 1.0 + 6.5, 1.0, true)
+   && !InteriorLightShouldCastShadow(ShadowPlan, FoyerLight, 1.0 + 7.1, 1.0, true)
+   && !InteriorLightShouldCastShadow(ShadowPlan, HallLight, 34.0, 8.0 + 13.9, false)
+   && !InteriorLightShouldCastShadow(ShadowPlan, HallLight, 34.0, 8.0 + 13.9, true);
+  // Missing room (R == nullptr): enables <= 8.0 m, keeps up to 10.5 m hysteresis, turns off past 10.5 m.
+  const bool bMissingRoom = InteriorLightShouldCastShadow(ShadowPlan, UnlistedLight, 7.9, 0.0, false)
+   && InteriorLightShouldCastShadow(ShadowPlan, UnlistedLight, 8.0, 0.0, false)
+   && !InteriorLightShouldCastShadow(ShadowPlan, UnlistedLight, 9.0, 0.0, false)
+   && InteriorLightShouldCastShadow(ShadowPlan, UnlistedLight, 9.0, 0.0, true)
+   && InteriorLightShouldCastShadow(ShadowPlan, UnlistedLight, 10.5, 0.0, true)
+   && !InteriorLightShouldCastShadow(ShadowPlan, UnlistedLight, 10.6, 0.0, true);
 
-  Check(bRoomFar && bFoyerThresh && bHallClamp && bMissingRoom,
-   TEXT("interior shadow gating: room +1.0 m margin, clamped 8..14 m reach threshold, +2.5 m turn-off hysteresis, and missing-room fallback"));
+  Check(bRoomFar && bCrossRoom && bMissingRoom,
+   TEXT("interior shadow gating: room +1.0 m margin, 5.5/7.0 m cross-room proximity, and 8.0/10.5 m missing-room fallback"));
  }
  return bAll;
 }
