@@ -738,13 +738,14 @@ namespace
  // places: a sheet laid on the land was under it, look4 N3). A trace down from 1.5 m over the land, taken only within 15 cm over it
  // (a step's tread or a car is not the ground). LotLift: the highest lift found, for the log.
  double LotLift = 0;
- double SurfaceAt(AS47Web* W, const FPlan& P, double BX, double BY)
+ double SurfaceAt(AS47Web* W, const FPlan& P, double BX, double BY, const TArray<const UPrimitiveComponent*>* Ignore = nullptr)
  {
   const double G = GroundAt(W, P, BX, BY);
   UWorld* World = W ? W->GetWorld() : nullptr;
   if (!World) return G;
   const FVector T = P.World(BX, BY, 0);
   FHitResult Hit; FCollisionQueryParams Q(TEXT("S47TownRemodelSurface"), false);
+  if (Ignore) for (const UPrimitiveComponent* Ic : *Ignore) if (Ic) Q.AddIgnoredComponent(Ic);
   if (!World->LineTraceSingleByChannel(Hit, S47Three::ToUE(FVector(T.X, G + 1.5, T.Z)), S47Three::ToUE(FVector(T.X, G - .3, T.Z)), ECC_Visibility, Q)) return G;
   const double Y = Hit.ImpactPoint.Z / 100.;
   if (Y < G - .1 || Y > G + .15) return G;
@@ -794,7 +795,7 @@ namespace
   Mid->SetVectorParameterValue(TEXT("Emissive"), FLinearColor::Black); Mid->SetScalarParameterValue(TEXT("Opacity"), float(Strength));
   return Mid;
  }
- void MeshStain(AS47Web* W, const FPlan& P, USceneComponent* ParentComp, int32 Parent, UMaterialInterface* Mat, const FVector2D& A, const FVector2D& Bp, double HalfAcross, const FString& Name)
+ void MeshStain(AS47Web* W, const FPlan& P, USceneComponent* ParentComp, int32 Parent, UMaterialInterface* Mat, const FVector2D& A, const FVector2D& Bp, double HalfAcross, const FString& Name, const TArray<const UPrimitiveComponent*>* Ignore = nullptr)
  {
   NoteLoad(PathDisc);
   static UStaticMesh* Disc = LoadObject<UStaticMesh>(nullptr, PathDisc);
@@ -805,12 +806,166 @@ namespace
   C->SetupAttachment(ParentComp); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Disc); C->SetMaterial(0, Mat);
   C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(false); C->SetReceivesDecals(false);
   C->RegisterComponent();
-  C->SetWorldLocation(S47Three::ToUE(FVector((TA.X + TB.X) / 2, SurfaceAt(W, P, (A.X + Bp.X) / 2, (A.Y + Bp.Y) / 2) + .035, (TA.Z + TB.Z) / 2)));
+  C->SetWorldLocation(S47Three::ToUE(FVector((TA.X + TB.X) / 2, SurfaceAt(W, P, (A.X + Bp.X) / 2, (A.Y + Bp.Y) / 2, Ignore) + .035, (TA.Z + TB.Z) / 2)));
   C->SetWorldRotation(FRotator(0, FMath::RadiansToDegrees(FMath::Atan2(Dz, Dx)), 0));
   C->SetWorldScale3D(FVector(Len, HalfAcross * 2, .0005));
   W->AdoptNode(C, Parent, Name);
  }
- int32 FrontKit(AS47Web* W, const FPlan& P, USceneComponent* ParentComp, int32 Parent, UStaticMesh* CubeMesh, UMaterialInterface* Fallback, int32& Decals)
+
+ // TOWN-REMODEL-20261112: continuous, non-overlapping front walk slabs, kerbs and recessed joint backing strips.
+ // Adjacent slabs share NodeTop[i] at each joint (no vertical step jumps on sloping unpadded lots such as radio/cinema),
+ // the main slab stops at the inner kerb face (no coplanar slab/kerb Z-fighting), and interior 12 mm expansion joints
+ // sit over a recessed dark joint strip so no open air slit cuts through to the ground.
+ struct FFrontWalkSlab
+ {
+  double Y0 = 0, Y1 = 0, TopA = 0, TopB = 0, Bottom = 0, RollDeg = 0, SlopeLen = 0, SlabLen = 0;
+  FVector SlabCenter = FVector::ZeroVector, SlabSize = FVector::ZeroVector;
+  FVector KerbCenter = FVector::ZeroVector, KerbSize = FVector::ZeroVector;
+ };
+ struct FFrontWalkJoint
+ {
+  double Y = 0, Top = 0, JointTop = 0, Bottom = 0;
+  FVector SlabCenter = FVector::ZeroVector, SlabSize = FVector::ZeroVector;
+  bool bHasKerbStrip = false;
+  FVector KerbCenter = FVector::ZeroVector, KerbSize = FVector::ZeroVector;
+ };
+ struct FFrontWalkLayout
+ {
+  double SlabW = 0, KerbW = 0, Seg = 0;
+  TArray<double> NodeTop;
+  TArray<FFrontWalkSlab> Slabs;
+  TArray<FFrontWalkJoint> Joints;
+  bool bValid = false;
+ };
+ FFrontWalkLayout BuildFrontWalkLayout(double X0, double X1, double FrontSign, double Y0, double Y1, double SlabTargetM, double ProudM, double KerbUpM,
+  TFunctionRef<void(double X, double Y, double& OutSurfaceZ, double& OutGroundZ)> SampleFn)
+ {
+  FFrontWalkLayout Out;
+  const double WalkW = X1 - X0, SpanY = Y1 - Y0;
+  if (!(WalkW > .02) || !(SpanY > .05) || !FMath::IsFinite(SlabTargetM) || SlabTargetM <= .05 || !FMath::IsFinite(ProudM) || !FMath::IsFinite(KerbUpM) || KerbUpM < 0.)
+   return Out;
+  const double S = FrontSign >= 0. ? 1. : -1.;
+  const double KerbW = FMath::Min(.18, WalkW * .5);
+  const double SlabW = WalkW - KerbW;
+  if (SlabW <= .01 || KerbW <= .01) return Out;
+  const int32 Segs = FMath::Max(1, FMath::RoundToInt(SpanY / SlabTargetM));
+  const double Seg = SpanY / Segs;
+  const double Edge = S > 0. ? X1 : X0;
+  const double SlabCX = (X0 + X1) * .5 - S * KerbW * .5;
+  const double KerbCX = Edge - S * KerbW * .5;
+  Out.SlabW = SlabW; Out.KerbW = KerbW; Out.Seg = Seg;
+
+  const auto SampleSlice = [&](double SliceY, double& OutHi, double& OutLo)
+  {
+   OutHi = -1e9; OutLo = 1e9;
+   for (const double SX : { X0, (X0 + X1) * .5, X1 })
+   {
+    double Surf = 0., Grnd = 0.;
+    SampleFn(SX, SliceY, Surf, Grnd);
+    if (!FMath::IsFinite(Grnd)) Grnd = 0.;
+    if (!FMath::IsFinite(Surf)) Surf = Grnd;
+    OutHi = FMath::Max(OutHi, Surf);
+    OutLo = FMath::Min(OutLo, Grnd);
+   }
+  };
+
+  Out.NodeTop.SetNum(Segs + 1);
+  TArray<double> NodeLo; NodeLo.SetNum(Segs + 1);
+  for (int32 I = 0; I <= Segs; ++I)
+  {
+   double Hi = 0., Lo = 0.;
+   SampleSlice(Y0 + I * Seg, Hi, Lo);
+   Out.NodeTop[I] = Hi + ProudM;
+   NodeLo[I] = Lo;
+  }
+
+  TArray<double> SegLo; SegLo.SetNum(Segs);
+  for (int32 I = 0; I < Segs; ++I)
+  {
+   const double A = Y0 + I * Seg;
+   SegLo[I] = FMath::Min(NodeLo[I], NodeLo[I + 1]);
+   for (const double T : { .25, .5, .75 })
+   {
+    double Hi = 0., Lo = 0.;
+    SampleSlice(A + T * Seg, Hi, Lo);
+    SegLo[I] = FMath::Min(SegLo[I], Lo);
+    const double Req = Hi + ProudM;
+    const double Chord = FMath::Lerp(Out.NodeTop[I], Out.NodeTop[I + 1], T);
+    if (Req > Chord)
+    {
+     const double Deficit = Req - Chord;
+     Out.NodeTop[I] += Deficit;
+     Out.NodeTop[I + 1] += Deficit;
+    }
+   }
+  }
+
+  constexpr double HalfGap = .006;
+  constexpr double JointWidth = .020; // overlaps 4 mm into each adjacent 6 mm-inset slab so sloped ends never leak
+  constexpr double JointHalf = JointWidth * .5;
+  Out.Slabs.Reserve(Segs);
+  for (int32 I = 0; I < Segs; ++I)
+  {
+   FFrontWalkSlab Sb;
+   Sb.Y0 = Y0 + I * Seg;
+   Sb.Y1 = Sb.Y0 + Seg;
+   Sb.TopA = Out.NodeTop[I];
+   Sb.TopB = Out.NodeTop[I + 1];
+   Sb.Bottom = SegLo[I] - .2;
+   const double DY = Sb.TopB - Sb.TopA;
+   Sb.SlopeLen = FMath::Sqrt(Seg * Seg + DY * DY);
+   const double CosT = Seg / Sb.SlopeLen, SinT = DY / Sb.SlopeLen;
+   Sb.RollDeg = FMath::RadiansToDegrees(FMath::Atan2(DY, Seg));
+   const double InsetA = I > 0 ? HalfGap : 0.;
+   const double InsetB = (I + 1 < Segs) ? HalfGap : 0.;
+   Sb.SlabLen = FMath::Max(.05, Sb.SlopeLen - InsetA - InsetB);
+   const double MidShift = (InsetA - InsetB) * .5;
+   const double TopMidY = (Sb.Y0 + Sb.Y1) * .5 + MidShift * CosT;
+   const double TopMidZ = (Sb.TopA + Sb.TopB) * .5 + MidShift * SinT;
+   const double SlabH = FMath::Max(.25, FMath::Max(Sb.TopA, Sb.TopB) - Sb.Bottom);
+   const double KerbH = FMath::Max(.25, FMath::Max(Sb.TopA, Sb.TopB) + KerbUpM - Sb.Bottom);
+   Sb.SlabCenter = FVector(SlabCX, TopMidY + SinT * (SlabH * .5), TopMidZ - CosT * (SlabH * .5));
+   Sb.SlabSize = FVector(SlabW, SlabH, Sb.SlabLen);
+   Sb.KerbCenter = FVector(KerbCX, TopMidY + SinT * (KerbH * .5), TopMidZ + KerbUpM - CosT * (KerbH * .5));
+   Sb.KerbSize = FVector(KerbW, KerbH, Sb.SlabLen);
+   Out.Slabs.Add(Sb);
+  }
+
+  Out.Joints.Reserve(FMath::Max(0, Segs - 1));
+  for (int32 I = 1; I < Segs; ++I)
+  {
+   FFrontWalkJoint Jt;
+   Jt.Y = Y0 + I * Seg;
+   Jt.Top = Out.NodeTop[I];
+   const double PrevSlope = (Out.NodeTop[I] - Out.NodeTop[I - 1]) / Seg;
+   const double NextSlope = (Out.NodeTop[I + 1] - Out.NodeTop[I]) / Seg;
+   const double MinNeighbourTop = FMath::Min(Jt.Top - JointHalf * PrevSlope, Jt.Top + JointHalf * NextSlope);
+   Jt.JointTop = FMath::Min(Jt.Top - .006, MinNeighbourTop - .002);
+   Jt.Bottom = FMath::Min(SegLo[I - 1], SegLo[I]) - .2;
+   const double StripH = FMath::Max(.20, Jt.JointTop - Jt.Bottom);
+   if (KerbUpM > .001)
+   {
+    Jt.SlabCenter = FVector(SlabCX, Jt.Y, (Jt.JointTop + Jt.Bottom) * .5);
+    Jt.SlabSize = FVector(FMath::Max(.01, SlabW - .002), StripH, JointWidth);
+    Jt.bHasKerbStrip = true;
+    const double KerbJointTop = Jt.JointTop + KerbUpM;
+    const double KerbStripH = FMath::Max(.20, KerbJointTop - Jt.Bottom);
+    Jt.KerbCenter = FVector(KerbCX, Jt.Y, (KerbJointTop + Jt.Bottom) * .5);
+    Jt.KerbSize = FVector(FMath::Max(.01, KerbW - .002), KerbStripH, JointWidth);
+   }
+   else
+   {
+    Jt.SlabCenter = FVector((X0 + X1) * .5, Jt.Y, (Jt.JointTop + Jt.Bottom) * .5);
+    Jt.SlabSize = FVector(FMath::Max(.01, WalkW - .002), StripH, JointWidth);
+   }
+   Out.Joints.Add(Jt);
+  }
+
+  Out.bValid = true;
+  return Out;
+ }
+
+ int32 FrontKit(AS47Web* W, const FPlan& P, USceneComponent* ParentComp, int32 Parent, UStaticMesh* CubeMesh, UMaterialInterface* Fallback, int32& Decals, const TArray<const UPrimitiveComponent*>* Ignore = nullptr)
  {
   const TSharedPtr<FJsonObject> K = S47J::Obj(S47J::Obj(Look(), TEXT("front_kit")), *P.Id);
   if (!K || !CubeMesh || !ParentComp || P.bSide) return 0;
@@ -822,10 +977,18 @@ namespace
    if (FMath::Abs((S > 0 ? Pl.R.X0 : Pl.R.X1) - FX) < .15) Line = S > 0 ? FMath::Max(Line, Pl.R.X1) : FMath::Min(Line, Pl.R.X0);
   const double Edge = Line + S * S47J::Num(K, TEXT("apron_m"), 1.2), X0 = FMath::Min(FX, Edge), X1 = FMath::Max(FX, Edge);
   const double Y0 = F.Y0 - S47J::Num(K, TEXT("side_m"), .3), Y1 = F.Y1 + S47J::Num(K, TEXT("side_m"), .3);
-  const int32 Segs = FMath::Max(1, FMath::RoundToInt((Y1 - Y0) / S47J::Num(K, TEXT("slab_m"), 2.5)));
-  const double Seg = (Y1 - Y0) / Segs, Kerb = .18;
+  const double SlabTarget = S47J::Num(K, TEXT("slab_m"), 2.5);
+  const double Proud = S47J::Num(K, TEXT("proud_m"), .05), KerbUp = FMath::Max(0., S47J::Num(K, TEXT("kerb_up_m"), .03));
+  const FFrontWalkLayout Walk = BuildFrontWalkLayout(X0, X1, S, Y0, Y1, SlabTarget, Proud, KerbUp,
+   [&](double BX, double BY, double& OutSurf, double& OutGrnd)
+   {
+    OutSurf = SurfaceAt(W, P, BX, BY, Ignore) - P.Root.Y;
+    OutGrnd = GroundAt(W, P, BX, BY) - P.Root.Y;
+   });
+  const double Seg = Walk.bValid ? Walk.Seg : (Y1 - Y0), Kerb = Walk.bValid ? Walk.KerbW : .18;
+  const double SlabW = Walk.bValid ? Walk.SlabW : FMath::Max(.05, (X1 - X0) - Kerb);
   const FString SlabName = S47J::Str(K, TEXT("slab"));
-  UMaterialInterface* SlabMat = Worn(W, P, SlabName, FMath::Sqrt(Seg * (X1 - X0)), Fallback);
+  UMaterialInterface* SlabMat = Worn(W, P, SlabName, FMath::Sqrt(Seg * SlabW), Fallback);
   UMaterialInterface* KerbMat = Worn(W, P, S47J::Str(K, TEXT("kerb"), SlabName), FMath::Sqrt(Seg * Kerb), Fallback);
   // TOWN-LOOK6-20261119 (Tom 19 Nov: «the Feed & Seed front walk reads a bit dark and hard»): the walk is the engine cube, which has
   // no Dirt colour layer, so a look instance with VertexDirt on (the feed's Foundation, whose parts export the layer) read the cube's
@@ -834,23 +997,36 @@ namespace
   // (front_kit.<building>.vertex_dirt, default 0), only the instance's own texture and macro.
   for (UMaterialInterface* Mi : { SlabMat, KerbMat })
    if (UMaterialInstanceDynamic* Mid = Cast<UMaterialInstanceDynamic>(Mi)) Mid->SetScalarParameterValue(TEXT("VertexDirt"), float(S47J::Num(K, TEXT("vertex_dirt"), 0)));
+  UMaterialInterface* JointMat = Fallback;
+  if (UMaterialInterface* JointBase = Fallback ? Fallback->GetMaterial() : nullptr)
+  {
+   UMaterialInstanceDynamic* JMid = UMaterialInstanceDynamic::Create(JointBase, W);
+   JMid->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(0x3a3732));
+   JMid->SetScalarParameterValue(TEXT("Roughness"), .95f);
+   JointMat = JMid;
+  }
   const auto Land = [&](double Xa, double Xb, double Ya, double Yb, double& Hi, double& Lo)
   {
    Hi = -1e9; Lo = 1e9;
-   for (const double X : { Xa, (Xa + Xb) / 2, Xb }) for (const double Y : { Ya, (Ya + Yb) / 2, Yb }) { const double G = SurfaceAt(W, P, X, Y) - P.Root.Y, G0 = GroundAt(W, P, X, Y) - P.Root.Y; Hi = FMath::Max(Hi, G); Lo = FMath::Min(Lo, G0); }
+   for (const double X : { Xa, (Xa + Xb) / 2, Xb }) for (const double Y : { Ya, (Ya + Yb) / 2, Yb }) { const double G = SurfaceAt(W, P, X, Y, Ignore) - P.Root.Y, G0 = GroundAt(W, P, X, Y) - P.Root.Y; Hi = FMath::Max(Hi, G); Lo = FMath::Min(Lo, G0); }
   };
   int32 N = 0;
-  for (int32 I = 0; I < Segs; ++I)
+  for (const FFrontWalkSlab& Sb : Walk.Slabs)
   {
-   const double A = Y0 + I * Seg, Bv = A + Seg;
-   double Hi, Lo; Land(X0, X1, A, Bv, Hi, Lo);
-   // (look6: proud_m, how far the walk stands over the highest ground under it, and kerb_up_m, the kerb over the walk: the feed's walk
-   // stood 10-15 cm proud of its gravel lot with a kerb on top, and its shaded front faces read as a dark hard ledge)
-   const double Top = Hi + S47J::Num(K, TEXT("proud_m"), .05), Bottom = Lo - .2, KerbUp = S47J::Num(K, TEXT("kerb_up_m"), .03);
-   // (a 12 mm joint between slabs, as a poured walk has)
-   Cube(W, ParentComp, Parent, CubeMesh, SlabMat, P.World((X0 + X1) / 2, (A + Bv) / 2, (Top + Bottom) / 2), FVector(X1 - X0, Top - Bottom, Seg - .012), TEXT("town-remodel:front:slab:") + P.Id); ++N;
-   const double KX = Edge - S * Kerb / 2;
-   Cube(W, ParentComp, Parent, CubeMesh, KerbMat, P.World(KX, (A + Bv) / 2, (Top + KerbUp + Bottom) / 2), FVector(Kerb, Top + KerbUp - Bottom, Seg - .012), TEXT("town-remodel:front:kerb:") + P.Id); ++N;
+   Cube(W, ParentComp, Parent, CubeMesh, SlabMat, P.World(Sb.SlabCenter.X, Sb.SlabCenter.Y, Sb.SlabCenter.Z), Sb.SlabSize, TEXT("town-remodel:front:slab:") + P.Id, Sb.RollDeg, false); ++N;
+   Cube(W, ParentComp, Parent, CubeMesh, KerbMat, P.World(Sb.KerbCenter.X, Sb.KerbCenter.Y, Sb.KerbCenter.Z), Sb.KerbSize, TEXT("town-remodel:front:kerb:") + P.Id, Sb.RollDeg, false); ++N;
+  }
+  for (const FFrontWalkJoint& Jt : Walk.Joints)
+  {
+   if (UStaticMeshComponent* Js = Cube(W, ParentComp, Parent, CubeMesh, JointMat, P.World(Jt.SlabCenter.X, Jt.SlabCenter.Y, Jt.SlabCenter.Z), Jt.SlabSize, TEXT("town-remodel:front:joint:") + P.Id))
+    Js->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   ++N;
+   if (Jt.bHasKerbStrip)
+   {
+    if (UStaticMeshComponent* Jk = Cube(W, ParentComp, Parent, CubeMesh, JointMat, P.World(Jt.KerbCenter.X, Jt.KerbCenter.Y, Jt.KerbCenter.Z), Jt.KerbSize, TEXT("town-remodel:front:joint:") + P.Id))
+     Jk->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    ++N;
+   }
   }
   // Each flight's foot: on past the walk a landing slab; from the foot (or the walk's edge) a worn path out.
   UMaterialInterface* BandAsset = FarmGround(TEXT("M_Farm_GroundBand"));
@@ -861,7 +1037,7 @@ namespace
   for (const FLink& L : P.Links)
   {
    const FDescent Ds = DescentOf(W, P, L);
-   if (Ds.Run <= 0 || !Ds.bAxisX) { if (Path && Ds.Run > 0) { const double Sg = L.Dir.StartsWith(TEXT("-")) ? -1 : 1, Ft = Sg > 0 ? Ds.R.Y1 : Ds.R.Y0, Mx = (Ds.R.X0 + Ds.R.X1) / 2; MeshStain(W, P, ParentComp, Parent, Path, FVector2D(Mx, Ft - Sg * .2), FVector2D(Mx, Ft + Sg * 3.), FMath::Max(.7, L.Width / 2 + .15), PathName); ++N; } continue; }
+   if (Ds.Run <= 0 || !Ds.bAxisX) { if (Path && Ds.Run > 0) { const double Sg = L.Dir.StartsWith(TEXT("-")) ? -1 : 1, Ft = Sg > 0 ? Ds.R.Y1 : Ds.R.Y0, Mx = (Ds.R.X0 + Ds.R.X1) / 2; MeshStain(W, P, ParentComp, Parent, Path, FVector2D(Mx, Ft - Sg * .2), FVector2D(Mx, Ft + Sg * 3.), FMath::Max(.7, L.Width / 2 + .15), PathName, Ignore); ++N; } continue; }
    const double Sg = L.Dir.StartsWith(TEXT("-")) ? -1 : 1, Foot = Sg > 0 ? Ds.R.X1 : Ds.R.X0, My = (Ds.R.Y0 + Ds.R.Y1) / 2;
    double From = Foot;
    if (Sg == S && (Foot - Edge) * S > .05)
@@ -872,7 +1048,7 @@ namespace
     From = Lb;
    }
    else if (Sg == S) From = Edge;
-   if (Path) { MeshStain(W, P, ParentComp, Parent, Path, FVector2D(From - Sg * .15, My), FVector2D(From + Sg * S47J::Num(K, TEXT("path_m"), 3.5), My), FMath::Max(.7, L.Width / 2 + .15), PathName); ++N; }
+   if (Path) { MeshStain(W, P, ParentComp, Parent, Path, FVector2D(From - Sg * .15, My), FVector2D(From + Sg * S47J::Num(K, TEXT("path_m"), 3.5), My), FMath::Max(.7, L.Width / 2 + .15), PathName, Ignore); ++N; }
   }
   // The street lot's side edges (S47Lived lays it from the facade to the highway's shoulder, as MoveLot puts it): soil over the edge.
   const double WorldFX = P.Root.X + FX, RoadEdge = RoadEdgeX(P), Out = (RoadEdge - WorldFX) * P.Front;
@@ -892,7 +1068,7 @@ namespace
    if (R.Num() < 5) continue;
    if (!Oil) Oil = StainMid(W, FLinearColor(.02f, .019f, .018f), S47J::Num(K, TEXT("oil_opacity"), .45));
    const FVector2D C(R[0], R[1]), Dir(FMath::Cos(FMath::DegreesToRadians(R[4])), FMath::Sin(FMath::DegreesToRadians(R[4])));
-   MeshStain(W, P, ParentComp, Parent, Oil, C - Dir * R[2] / 2, C + Dir * R[2] / 2, R[3], TEXT("town-remodel:front:oil:") + P.Id); ++N;
+   MeshStain(W, P, ParentComp, Parent, Oil, C - Dir * R[2] / 2, C + Dir * R[2] / 2, R[3], TEXT("town-remodel:front:oil:") + P.Id, Ignore); ++N;
   }
   return N;
  }
@@ -1075,6 +1251,7 @@ namespace
 
   // ---- the parts
   TMap<FString, UStaticMeshComponent*> Comps;
+  TArray<const UPrimitiveComponent*> FrontIgnore;
   for (const FPart& Pt : P.Parts)
   {
    if (Pt.Role == TEXT("door") || Pt.Role == TEXT("ground")) continue;
@@ -1089,6 +1266,7 @@ namespace
    C->RegisterComponent(); C->SetWorldLocation(S47Three::ToUE(P.Root));
    W->AdoptNode(C, Parent, TEXT("town-remodel:") + Pt.Name);
    Comps.Add(Pt.Name, C);
+   FrontIgnore.Add(C);
   }
   for (const FGlow& G : P.Glows)
    if (UStaticMeshComponent* C = Comps.FindRef(G.Part))
@@ -1204,7 +1382,7 @@ namespace
     // (the slab's own yaw-free slope: its pitch is the fall along the frame's axis as Unreal sees it)
     // Unreal: a positive pitch lifts the +x end, a positive roll lowers the +y end, and the frame's +y is Unreal's -y.
     const double Fall = FMath::RadiansToDegrees(FMath::Atan2(GroundZ - TopZ, Ds.Run)) * (bPlus ? 1 : -1);
-    Cube(W, ParentComp, Parent, CubeMesh, Worn(W, P, StepMaterial(P, L, false), FMath::Sqrt(Len * L.Width), Stone), P.World(MidX, MidY, (TopZ + GroundZ) / 2 - .06), Ds.bAxisX ? FVector(Len, .12, L.Width) : FVector(L.Width, .12, Len), TEXT("town-remodel:ramp:") + P.Id + TEXT(":") + L.Id, Fall, Ds.bAxisX);
+    FrontIgnore.Add(Cube(W, ParentComp, Parent, CubeMesh, Worn(W, P, StepMaterial(P, L, false), FMath::Sqrt(Len * L.Width), Stone), P.World(MidX, MidY, (TopZ + GroundZ) / 2 - .06), Ds.bAxisX ? FVector(Len, .12, L.Width) : FVector(L.Width, .12, Len), TEXT("town-remodel:ramp:") + P.Id + TEXT(":") + L.Id, Fall, Ds.bAxisX));
    }
    else
    {
@@ -1216,7 +1394,7 @@ namespace
      const double Along = (K - .5) * Tread * (bPlus ? 1 : -1);
      const double Edge = Ds.bAxisX ? (bPlus ? Ds.R.X0 : Ds.R.X1) : (bPlus ? Ds.R.Y0 : Ds.R.Y1);
      const FVector At = Ds.bAxisX ? P.World(Edge + Along, MidY, (Top + Bottom) / 2) : P.World(MidX, Edge + Along, (Top + Bottom) / 2);
-     Cube(W, ParentComp, Parent, CubeMesh, TreadMat, At, Ds.bAxisX ? FVector(Tread, Top - Bottom, L.Width) : FVector(L.Width, Top - Bottom, Tread), TEXT("town-remodel:step:") + P.Id + TEXT(":") + L.Id);
+     FrontIgnore.Add(Cube(W, ParentComp, Parent, CubeMesh, TreadMat, At, Ds.bAxisX ? FVector(Tread, Top - Bottom, L.Width) : FVector(L.Width, Top - Bottom, Tread), TEXT("town-remodel:step:") + P.Id + TEXT(":") + L.Id));
          }
          // Cheek walls (look lift, defect 3): a flight of more than two risers gets a 20 cm concrete cheek on each open side, its top
          // 25 cm over the nosing line, down into the ground; it holds the walk and the truck like a wall.
@@ -1229,7 +1407,7 @@ namespace
      {
       const double Off = Side * (L.Width / 2 + .1);
       const FVector At = Ds.bAxisX ? P.World(MidX, MidY + Off, (TopZ + GroundZ) / 2 + .25 - Deep / 2) : P.World(MidX + Off, MidY, (TopZ + GroundZ) / 2 + .25 - Deep / 2);
-      Cube(W, ParentComp, Parent, CubeMesh, CheekMat, At, Ds.bAxisX ? FVector(Len, Deep, .2) : FVector(.2, Deep, Len), TEXT("town-remodel:cheek:") + P.Id + TEXT(":") + L.Id, Fall, Ds.bAxisX);
+      FrontIgnore.Add(Cube(W, ParentComp, Parent, CubeMesh, CheekMat, At, Ds.bAxisX ? FVector(Len, Deep, .2) : FVector(.2, Deep, Len), TEXT("town-remodel:cheek:") + P.Id + TEXT(":") + L.Id, Fall, Ds.bAxisX));
       // the top step's end is level: a short block there so the cheek meets the slab without a gap
       FBox4 Cheek = Ds.bAxisX ? FBox4{ Ds.R.X0, Ds.R.X1, MidY + Off - .1, MidY + Off + .1 } : FBox4{ MidX + Off - .1, MidX + Off + .1, Ds.R.Y0, Ds.R.Y1 };
       for (const TCHAR* Area : { TEXT("road"), TEXT("diner") }) W->CollidersMutable(Area).Add(WalkRect(P, Cheek, FMath::Min(TopZ, GroundZ) - .4, FMath::Max(TopZ, GroundZ) + .9, Tag + TEXT(":cheek:") + L.Id));
@@ -1255,6 +1433,7 @@ namespace
    if (G.bRect) for (const double CX : { G.R.X0, G.R.X1 }) for (const double CY : { G.R.Y0, G.R.Y1 }) Y = FMath::Min(Y, GroundAt(W, P, CX, CY));
    C->SetWorldLocation(S47Three::ToUE(FVector(P.Root.X + G.X, Y, P.Root.Z - G.Y))); C->SetWorldRotation(FRotator(0, -G.Yaw, 0));
    W->AdoptNode(C, Parent, TEXT("town-remodel:ground:") + P.Id + TEXT(":") + G.Id);
+   FrontIgnore.Add(C);
    if (!G.bRect) continue;
    for (const TCHAR* Area : { TEXT("road"), TEXT("diner") }) W->CollidersMutable(Area).Add(WalkRect(P, G.R, -1e9 - P.Root.Y, 1e9 - P.Root.Y, Tag + TEXT(":ground:") + G.Id));
    B.Truck.Add(FS47Obstacle::Box(P.Root.X + G.R.X0, P.Root.X + G.R.X1, P.Root.Z - G.R.Y1, P.Root.Z - G.R.Y0));
@@ -1264,7 +1443,7 @@ namespace
   if (CVarTownRemodelGround.GetValueOnGameThread() && Stone)
   {
    int32 Decals = 0; LotLift = 0;
-   const int32 Pieces = FrontKit(W, P, ParentComp, Parent, CubeMesh, Stone, Decals);
+   const int32 Pieces = FrontKit(W, P, ParentComp, Parent, CubeMesh, Stone, Decals, &FrontIgnore);
    if (Pieces + Decals) UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: front kit: %d slabs, kerbs and stain sheets, %d ground decals; lot surface up to %.2f m over the land"), *P.Id, Pieces, Decals, LotLift);
   }
   // (look6: -S47TownRemodelGroundLog: what the eye sees on the ground before the front, every 2 m out to 24 m: the component and its
@@ -3161,6 +3340,76 @@ bool SelfTest(TArray<FString>& Lines)
   if (!X || X->Alive < 0) { Lines.Add(FString::Printf(TEXT("SKIP town remodel: %s's exposure box in %s not given its body yet"), *V.Building, *V.Room)); continue; }
   Check(V.bAlive ? V.bBody && V.SkyKeep >= 100 && !V.bBias : !V.bBody, FString::Printf(TEXT("look volumes: %s's exposure box in %s %s (%s %d): %s a body, SkyKeep %.0f, %s"),
    *V.Building, *V.Room, V.bAlive ? TEXT("drawn") : TEXT("not drawn, as before"), *V.Cvar, V.bWanted ? 1 : 0, V.bBody ? TEXT("has") : TEXT("has no"), V.SkyKeep, V.bBias ? TEXT("an exposure bias") : TEXT("no exposure bias")));
+ }
+ // TOWN-REMODEL-20261112: front walk slab continuity, non-overlapping kerb/slab X ranges, recessed joint backing, 0 NaNs
+ {
+  const auto FiniteVec = [](const FVector& Vec) { return FMath::IsFinite(Vec.X) && FMath::IsFinite(Vec.Y) && FMath::IsFinite(Vec.Z); };
+  const auto RadioLand = [](double SX, double SY, double& OutSurf, double& OutGrnd)
+  {
+   const double Base = -.22 + (SY + 7.3) * .006 + (SX + 2.7) * .004;
+   const double Hump = FMath::Max(0., .06 - FMath::Abs(SY - 1.2) * .08);
+   OutGrnd = Base;
+   OutSurf = Base + Hump;
+  };
+  const FFrontWalkLayout Radio = BuildFrontWalkLayout(-2.7, 0.0, -1.0, -7.3, 7.3, 2.5, .05, .03, RadioLand);
+  bool bRadioOk = Radio.bValid && Radio.Slabs.Num() == 6 && Radio.Joints.Num() == 5 && Radio.NodeTop.Num() == 7
+   && FMath::IsNearlyEqual(Radio.SlabW + Radio.KerbW, 2.7, 1e-9);
+  for (int32 I = 0; I < Radio.Slabs.Num(); ++I)
+  {
+   const FFrontWalkSlab& Sb = Radio.Slabs[I];
+   bRadioOk &= FiniteVec(Sb.SlabCenter) && FiniteVec(Sb.SlabSize) && FiniteVec(Sb.KerbCenter) && FiniteVec(Sb.KerbSize) && FMath::IsFinite(Sb.RollDeg);
+   const double SlabMinX = Sb.SlabCenter.X - Sb.SlabSize.X * .5;
+   const double KerbMaxX = Sb.KerbCenter.X + Sb.KerbSize.X * .5;
+   bRadioOk &= KerbMaxX <= SlabMinX + 1e-9;
+   if (I + 1 < Radio.Slabs.Num())
+   {
+    bRadioOk &= FMath::IsNearlyEqual(Sb.TopB, Radio.Slabs[I + 1].TopA, 1e-9);
+    bRadioOk &= FMath::IsNearlyEqual(Sb.TopB, Radio.Joints[I].Top, 1e-9);
+   }
+   for (const double T : { 0., .25, .5, .75, 1. })
+   {
+    const double SY = FMath::Lerp(Sb.Y0, Sb.Y1, T);
+    double MaxS = -1e9;
+    for (const double SX : { -2.7, -1.35, 0.0 }) { double Sf = 0., Gr = 0.; RadioLand(SX, SY, Sf, Gr); MaxS = FMath::Max(MaxS, Sf); }
+    bRadioOk &= FMath::Lerp(Sb.TopA, Sb.TopB, T) >= MaxS + .05 - 1e-9;
+   }
+  }
+  for (const FFrontWalkJoint& Jt : Radio.Joints)
+  {
+   bRadioOk &= FiniteVec(Jt.SlabCenter) && FiniteVec(Jt.SlabSize) && FiniteVec(Jt.KerbCenter) && FiniteVec(Jt.KerbSize);
+   bRadioOk &= Jt.SlabSize.Z >= .018 && Jt.JointTop <= Jt.Top - .005 && Jt.SlabSize.X < Radio.SlabW && Jt.bHasKerbStrip;
+  }
+
+  const FFrontWalkLayout Cinema = BuildFrontWalkLayout(0.0, 4.2, 1.0, -10.3, 10.3, 2.5, .05, .03,
+   [](double, double SY, double& OutSurf, double& OutGrnd) { OutSurf = OutGrnd = -.30 - (SY + 10.3) * .03; });
+  bool bCinemaOk = Cinema.bValid && Cinema.Slabs.Num() == 8 && Cinema.Joints.Num() == 7;
+  for (int32 I = 0; I < Cinema.Slabs.Num(); ++I)
+  {
+   const FFrontWalkSlab& Sb = Cinema.Slabs[I];
+   bCinemaOk &= FiniteVec(Sb.SlabCenter) && FiniteVec(Sb.SlabSize) && Sb.RollDeg < -1.0;
+   const double SlabMaxX = Sb.SlabCenter.X + Sb.SlabSize.X * .5;
+   const double KerbMinX = Sb.KerbCenter.X - Sb.KerbSize.X * .5;
+   bCinemaOk &= SlabMaxX <= KerbMinX + 1e-9;
+   if (I + 1 < Cinema.Slabs.Num()) bCinemaOk &= FMath::IsNearlyEqual(Sb.TopB, Cinema.Slabs[I + 1].TopA, 1e-9);
+  }
+
+  const FFrontWalkLayout Feed = BuildFrontWalkLayout(0.0, 3.6, 1.0, -12.3, 4.3, 2.5, -.03, 0.0,
+   [](double, double, double& OutSurf, double& OutGrnd) { OutSurf = OutGrnd = -.34; });
+  bool bFeedOk = Feed.bValid && Feed.Slabs.Num() == 7 && Feed.Joints.Num() == 6;
+  for (const FFrontWalkSlab& Sb : Feed.Slabs)
+  {
+   bFeedOk &= FMath::Abs(Sb.RollDeg) < 1e-9 && FMath::IsNearlyEqual(Sb.TopA, -.37, 1e-9)
+    && (Sb.SlabCenter.X + Sb.SlabSize.X * .5) <= (Sb.KerbCenter.X - Sb.KerbSize.X * .5) + 1e-9;
+  }
+  for (const FFrontWalkJoint& Jt : Feed.Joints) bFeedOk &= !Jt.bHasKerbStrip;
+
+  const FFrontWalkLayout Single = BuildFrontWalkLayout(-1.5, 0.0, -1.0, -1.0, 1.0, 2.5, .05, .03,
+   [](double, double, double& OutSurf, double& OutGrnd) { OutSurf = OutGrnd = -.2; });
+  const bool bSingleOk = Single.bValid && Single.Slabs.Num() == 1 && Single.Joints.IsEmpty()
+   && FMath::IsNearlyEqual(Single.Slabs[0].SlabLen, Single.Slabs[0].SlopeLen, 1e-9);
+
+  Check(bRadioOk && bCinemaOk && bFeedOk && bSingleOk,
+   TEXT("front walk slabs: continuous joint elevations across unpadded slopes (radio, cinema), non-overlapping kerb/slab X ranges, recessed joint backing strips, flat pad with zero kerb up (feed), and single-slab edge case"));
  }
  return bAll;
 }
