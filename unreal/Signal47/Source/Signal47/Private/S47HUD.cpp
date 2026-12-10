@@ -484,6 +484,7 @@ void AS47HUD::Start()
 	UGameViewportClient* Viewport = GEngine ? GEngine->GameViewport : nullptr;
 	APlayerController* PC = GetOwningPlayerController();
 	if (!Viewport || !PC) return;
+	S47Startup::Mark(TEXT("HUD:start")); // LAG-STARTUP-20261126 (log only)
 	// BUMPER-COVER-20261123 (Tom 23 Nov: the start tape "stops for 10 seconds"): all of this function, through the title and
 	// S47Startup::Prepare, is one game-thread frame of some 12 s; MoviePlayer's loading thread paints the tape meanwhile and
 	// stops when this scope ends (only while the tape is on the screen: never in a test or tool run; s47.startup.BumperCover 0
@@ -495,6 +496,7 @@ void AS47HUD::Start()
 	Walker = Cast<AS47Walker>(PC->GetPawn());
 	Audio = NewObject<US47Audio>(this);
 	Audio->Init(GetWorld());
+	S47Startup::Mark(TEXT("HUD:Audio->Init")); // LAG-STARTUP-20261126 (log only)
 	UE_LOG(LogS47HUD, Display, TEXT("S47: station %s, story %s, walker %s, RHI %s"), Saro.IsValid() ? TEXT("found") : TEXT("MISSING"), Story.IsValid() ? TEXT("found") : TEXT("MISSING"), Walker.IsValid() ? TEXT("found") : TEXT("MISSING"), GDynamicRHI ? GDynamicRHI->GetName() : TEXT("none"));
 
 	if (FParse::Param(FCommandLine::Get(), TEXT("S47SelfTest")))
@@ -1105,6 +1107,7 @@ void AS47HUD::Start()
 		if (!bOk) FFileHelper::SaveStringArrayToFile(Lines, *(FPaths::ProjectSavedDir() / TEXT("S47SelfTest-lines.txt")));
 		UE_LOG(LogS47HUD, Display, TEXT("S47: self test %s (%d checks)"), bOk ? TEXT("OK") : TEXT("FAILED"), Lines.Num());
 	}
+	S47Startup::Mark(TEXT("HUD:SelfTest")); // LAG-STARTUP-20261126 (log only)
 
 	// the deps every ported module is handed (main.ts)
 	US47Main* M = US47Main::Get(this);
