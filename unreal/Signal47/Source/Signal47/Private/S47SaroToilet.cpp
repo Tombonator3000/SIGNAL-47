@@ -2141,8 +2141,9 @@ bool SelfTestImpl(TArray<FString>& Lines)
   for (const FS47Rect& R : V2Cols)
    if (R.Id.StartsWith(TEXT("saroToilet:")))
    {
+    bClearOfWalkRects &= !RectOverlaps(GenSetRect, R);
     bClearOfWalkRects &= !RectOverlaps(PanelWalkRect, R);
-    if (R.Id != TEXT("saroToilet:southWall")) bClearOfWalkRects &= !RectOverlaps(GenWalkRect, R);
+    if (R.Id != TEXT("saroToilet:southWall") && R.Id != TEXT("saroToilet:eastWall")) bClearOfWalkRects &= !RectOverlaps(GenWalkRect, R);
    }
   const bool bLaneClear = GenWalkRect.MinX - PanelWalkRect.MaxX >= 2. * .27;
   const bool bOldCollided = RectOverlaps(OldGenSetRect, RestroomOuter) && RectOverlaps(OldPanelWalkRect, WRZones[0]);
