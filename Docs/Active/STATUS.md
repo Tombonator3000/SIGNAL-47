@@ -1,12 +1,23 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 9. desember 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 10. desember 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
 [Overleveringen for bonusmodusene](../CURRENT_HANDOFF.md) samler spillflyt, innhold, testgrunnlag og åpne punkter for Caliche Night Shift og Dead Air County.
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
+
+## SIGNAL / 47 0.9.333 — Samlet natt-/dagskift (klargjort 10. desember 2026)
+
+- **Utgangspunkt & fremdrift:** 27 sammenhengende bolker (`Bolke 1–27`, fra D332 `c763711e4` til `3aa2a5cfba` på `codex/caliche-originalbutikk`) besto uavhengig kodegjennomgang (`VERDICT: APPROVED`) og `gate.py --quick` med `0 FAIL`. `ProjectVersion` er bumpet til `0.9.333` for Sløyfe 3 full gate, pakking, pakkede tester og installasjon til `~/Games/Signal47/Linux` (med `d332` som rollback).
+- **Viktigste kode-, ytelses- og stabilitetsløft (`Bolke 1–27`):**
+  - **Feltarbeid, 30-netters ryggrad & kontroller:** Fullført `NattForNatt` (`S47Gaze`, gårdsankre, én hendelsesteller og frølåst trekning), `FELT-0212`-sjekker, `Week case (T)` **37/37 PASS** (`PLAN-CHECK-1/2`, `S47CaseShot::Offer`), `TOM-1127-22` Natt 3/19/21/25 + `S47SpineBeats::SelfTest`, samt `SS47TapePanel` tastatur-/håndkontrollfokus for Alderete-spoleopptak (`24C`).
+  - **Ytelse, VRAM & oppstart (`GPU-FPS-20261123` / `LAG-STARTUP`):** Innendørs `ShadowRank`-tak (maks 4 skyggelys per bygg) + `16/18 m` utelyssupprimering (`cinema-room-foyer-a-night` skyggelys `14 -> 5`), `s47.startup.EarlyTownCheck` på som standard (`waited 0.000 s` for `cinema`, `radio` og `feed` i `School (M4)`), og `s47.perf.MirrorEveryOther` satt til standard `1` (avlastet førerhusspeil med bevart `SelfTest`-paritet for `0`/`1`). Målt ved `Town (M4)` (`38.7 fps`, `gpu 14.5 ms`), `School (M4)` (`37.6–43.7 fps`, `gpu 12.3–14.7 ms`) og `Grange hall (M4)` (`42.8 fps`, `gpu 14.0 ms`, `5204/7731 MB` VRAM, `0` shadow pool-overløp og `0` VRAM-avvisninger).
+  - **Verden, bygg, lyd & AI (`M4`–`M7`):** `CALICHE-GROUND` + `GRANGE-GROUND` bakt (`SM_FF_Ground_Road`, `s47.town.GroundFeedSheriff=1`), `TOILET-LOOK` runde 2 (`SM_SaroToiletV2_WC` ovale boltehetter, slitt speil, generator flyttet sør for toalettvegger + `SelfTest`), `PT-FARM-GROUND` `MATUSAGE_InstancedStaticMeshes`-vakt og fallback i `S47OpenLand.cpp`, `PLAY-31-32` tydeligere `PITCH`/`TIME`/`SPACE` + limiter + `Start()`-snap i `S47Decoder.cpp`, `PLAY-31-19`/`ALIEN-AI` `eastwing:lock-*`-sporing, `DoorBoxArea`-sikring og toveis dørpassering i `S47AlienPath`/`S47RoswellGroup`, `PLAY-1126-08` `CattleRig2`-oppsett (`Rig2SeatY = 0.15` + `SelfTest`), og synkroniserte aktive walk/drive-bokser (`Town (M4)` **`19/19 PASS`**, `Walker held at 432/432, truck at 335/335`).
+  - **Caliche Night Shift (`order-wholesale`, G-05 Watcher, bakrom):** Rettet `ThreatNavigation`-tak + diskgang-waypoint (`23A`), ekspeditørvendt `+Z` `ParkedCaseAimOffset` (`24A`), G-05 Watcher siktlinjesjekk i `StepBin` og `pump-island`-klarering (`25A`, `watcher` **`PASS`**), `ResolveShopWasteUse` sikteprioritet (`26A`, `bin-pile` **`PASS`**, `d330-features` **`PASS`**), og Natt 6 døråpning (`27D`, **`order-wholesale` `PASS`** ende-til-ende i editor), samt dempet verkstedsgulv-lys/glans og `62/62` dekaler (`05-verksted.png` + `night-all` / `odd-visitors-5/9` / `bin-pile` / `ending-clean/taken` **`PASS`** i editor).
+- **Verifiseringsstatus ved frys:** Editor-kjøringer besto for `Town (M4)` (`19/19`), `Cemetery (M4)` (`8/8`), `Grange hall (M4)` (`21/21`), `Station 01 (SURVEY-01)` (`6/6`), `Week case (T)` (`37/37`), `watcher`, `bin-pile`, `d330-features` og `order-wholesale` (`First big night (M7)`: `21/24 PASS`, 3 linjer avgrenset av dev-sweep-timere). Full `gate.py`, `-S47NormalJourney`, pakking og pakkede tester for `0.9.333` gjenstår (utføres i Sløyfe 3 før endelig installasjon).
+- **UNVERIFIED (gjenstår alltid):** Manuell gjennomspilling og lytte-/utseende-aksept fra Tom direkte i installert `~/Games/Signal47/Linux`.
 
 ## World & SARO Overhaul 0.9.332 (installert standard 9. desember 2026)
 
