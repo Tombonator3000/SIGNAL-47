@@ -93,8 +93,10 @@ void FS47Happenings::HideDriveOutSet(bool bNew)
 void FS47Happenings::StepDriveOut(double Dt)
 {
  auto* F=M?M->Freeform.Get():nullptr;
- if(!F||!F->Places||!F->RulesLive()||F->InTutorial()){HideDriveOut();return;}
+ if(!F||!F->Places||F->InTutorial()){HideDriveOut();return;}
+ if(!F->RulesLive()&&!bDriveOutDev){HideDriveOut();return;}
  StepDriveOutRig(Dt);
+ if(!F->RulesLive())return;
  // the call: asked every two seconds, once a night on its night
  DriveOutTry-=Dt;if(DriveOutTry>0)return;DriveOutTry=2.;
  const double Clock=F->Clock();const int32 Night=FS47FreeformSession::NightOf(Clock);
@@ -331,6 +333,7 @@ bool FS47Happenings::DevDriveOut(double RoadX,double RoadZ,FString& Why)
  if(!F||!F->Places){Why=TEXT("no Freeform session");return false;}
  if(!S47PhotoLoop::DriveOut()){Why=TEXT("s47.photo.DriveOut is 0");return false;}
  const double Clock=F->Clock();
+ bDriveOutDev=true;
  DriveOutCalled=FS47FreeformSession::NightOf(Clock);HideDriveOut();
  if(!F->Places->CallCircle(TEXT("windmill"),RoadX,RoadZ,Clock,F->Day(),4.,0.,.5f,S47PhotoLoop::LiveS)){Why=TEXT("the map took no circle (one today already, or off the map)");return false;}
  UE_LOG(LogS47DriveOut,Display,TEXT("S47: drive-out (dev): the call heard, its gate at %.0f %.0f"),RoadX,RoadZ);

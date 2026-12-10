@@ -1,0 +1,55 @@
+{
+  "_doc": "PROPS-REUSE: placement of cat:deskTelephone and cat:deskLamp (Config/Props/catalogue.json) on desks in Caliche (radio station, Feed & Seed, cinema). Three world metres: world = building_root + (bx, bz, -by). All spots sit clear of chairs, existing lights, doors, and walk routes.",
+  "area": "diner",
+  "walk": "road",
+  "leg": "",
+  "grounds": ["diner", "road"],
+  "parent": "world.town.group",
+  "props": [
+    {
+      "id": "radioStaffDeskLamp",
+      "model": "cat:deskLamp",
+      "at": [8026.82, 5.2022, 2039.68],
+      "yaw": 180,
+      "ground": false,
+      "trace": false,
+      "what": "a desk lamp on the west side of the radio staff office desk, base at the back and shade facing the +Z chair"
+    },
+    {
+      "id": "radioStaffDeskPhone",
+      "model": "cat:deskTelephone",
+      "at": [8027.50, 5.2022, 2039.85],
+      "yaw": 180,
+      "ground": false,
+      "trace": false,
+      "what": "a rotary desk telephone on the east side of the radio staff office desk, keypad facing the +Z chair"
+    },
+    {
+      "id": "feedOfficeDeskPhone",
+      "model": "cat:deskTelephone",
+      "at": [7983.18, 12.0856, 2203.62],
+      "yaw": 0,
+      "ground": false,
+      "trace": false,
+      "what": "a desk telephone at the west end of the Feed & Seed office desk, facing the -Z chair and clear of the east lamp"
+    },
+    {
+      "id": "cinemaBoothDeskLamp",
+      "model": "cat:deskLamp",
+      "at": [7980.68, 12.7474, 2158.35],
+      "yaw": 90,
+      "ground": false,
+      "trace": false,
+      "what": "a desk lamp on the cinema projection booth desk, facing the -X stool"
+    },
+    {
+      "id": "cinemaOfficeDeskPhone",
+      "model": "cat:deskTelephone",
+      "at": [7982.55, 9.7474, 2171.35],
+      "yaw": 0,
+      "ground": false,
+      "trace": false,
+      "what": "a desk telephone at the west end of the cinema ticket office desk, facing the -Z chair and clear of the east lamp"
+    }
+  ]
+}

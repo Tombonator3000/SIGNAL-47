@@ -99,7 +99,9 @@ def check(animal):
                 continue
             a = unreal.AnimPoseExtensions.get_bone_pose(ref, bone, unreal.AnimPoseSpaces.WORLD)
             b = unreal.AnimPoseExtensions.get_bone_pose(pose, bone, unreal.AnimPoseSpaces.WORLD)
-            turn = a.rotation.quaternion().angular_distance(b.rotation.quaternion()) * 57.2958
+            qa = a.rotation if hasattr(a.rotation, 'angular_distance') else a.rotation.quaternion()
+            qb = b.rotation if hasattr(b.rotation, 'angular_distance') else b.rotation.quaternion()
+            turn = qa.angular_distance(qb) * 57.2958
             log('%s %s %s: moved %.1f, turned %.1f deg, scale %s against %s' % (animal, clip, bone, (a.translation - b.translation).length(), turn, vec(b.scale3d), vec(a.scale3d)))
     for i, slot in enumerate(mesh.get_editor_property('materials')):
         mat = slot.get_editor_property('material_interface')

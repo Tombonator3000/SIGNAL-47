@@ -1617,7 +1617,7 @@ void FS47Happenings::Stop()
  if(bGmRoar&&IsValid(M)&&IsValid(M->Audio)&&!IsEngineExitRequested())M->Audio->Stop(S47Hap::GmRoarKey,.1f);
  bGmRoar=false;
  // PLAY-1126-08: the drive-out's idling pickup does not outlive the session (Continue, the menu); it starts over when next drawn
- StopDriveOutIdle(.2);DriveOutAge=-1;DriveOutNearFor=0;DriveOutSightAsks=0;
+ StopDriveOutIdle(.2);DriveOutAge=-1;DriveOutNearFor=0;DriveOutSightAsks=0;bDriveOutDev=false;
  if(!Now.Id.IsEmpty()&&IsValid(M)&&!IsEngineExitRequested()&&!IsGarbageCollecting())PutAway(Now.Id);
  EndFirstDay(); // D46-20261110: the first day's motors and what its beats had still to do
  S47Gaze::ClosePrefix(TEXT("place:")); // GAZE-20261203: a place still holding the ground as the session goes (Continue, the menu): its gaze line
@@ -8996,6 +8996,7 @@ void FS47Happenings::DevClear(bool bSites)
  if(bSites)Sites.Reset();
  StopSpineFencePale();N3AwayPrevClock=-1.;
  RedHillStop();if(bRedHillForced&&!bRedHillTest){bRedHillForced=false;RedHillDevPlace.Empty();} // SCEN-REDHILL-20261122: what it drew is put away (drawn again if it is still its night); an F10 line's red light is over with it
+ bDriveOutDev=false;
  HideAll();
 }
 

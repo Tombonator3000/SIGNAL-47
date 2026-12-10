@@ -83,10 +83,21 @@ def plan(path):
                   'Bought lamp parts differ from the lamp anchors', sorted(aux))
     for part in model['parts']:
         fleet.require(part['pivot_three_m'] == anchors['parts'][part['name']]['pivot_three_m'], 'Pivot differs from anchors', part['name'])
+    body_bounds = anchors['parts'].get('SM_Jeep2_Body', {}).get('bounds_blender_m')
+    spare_bounds = anchors['parts'].get('SM_Jeep2_SpareWheel', {}).get('bounds_blender_m')
+    rear_reach = {}
+    if body_bounds:
+        rear_reach['body_m'] = round(-body_bounds[0][1], 4)
+    if spare_bounds:
+        rear_reach['spare_m'] = round(-spare_bounds[0][1], 4)
+    if rear_reach:
+        rear_reach['max_m'] = round(max(rear_reach.values()), 4)
+        rear_reach['within_half_length_2_12'] = rear_reach['max_m'] <= 2.12
     data['runtime_notes'] = {
         'parts': sorted(PARTS), 'anchors': str(anchors_path),
         'bought_lamps': {name: row['lamps_three_m'] for name, row in aux.items()},
         'pivots_three_m': {p['name']: p['pivot_three_m'] for p in model['parts']},
+        'rear_reach_m': rear_reach,
         'live_faces': 'Speed/Fuel/Temp/Radio faces receive the live MGauge MID at runtime; UVs crop the same DashRT.',
         'fallback': 'S47TripoFleet.cpp keeps the previous Jeep until every Jeep 2 mesh loads.'}
     return data
@@ -104,7 +115,8 @@ def main():
         args = parser.parse_args(); data = plan(args.manifest)
         print(json.dumps({'status': 'PLAN_ONLY', 'parts': data['runtime_notes']['parts'],
                           'materials': [row['name'] for row in data['models'][0]['materials']],
-                          'pivots_three_m': data['runtime_notes']['pivots_three_m']}, indent=1))
+                          'pivots_three_m': data['runtime_notes']['pivots_three_m'],
+                          'rear_reach_m': data['runtime_notes']['rear_reach_m']}, indent=1))
 
 
 if __name__ == '__main__': main()
