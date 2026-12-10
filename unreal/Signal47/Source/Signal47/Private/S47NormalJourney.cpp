@@ -36,6 +36,7 @@
 #include "S47EastWing.h"
 #include "S47Observing.h"
 #include "S47OpenLand.h"
+#include "S47OneStation.h"
 #include "S47FarmWorld.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/SlateUser.h"
@@ -503,13 +504,20 @@ namespace
     case 45:if(!Check(W.ShopOpen(),TEXT("shop actually open at natural clock"))||!Use(TEXT("ff:shop")))return false;Go(46);break;
     case 46:case 47:case 48:
     {
-     const bool Relay=Stage==47;
-     const FString Shelf=Relay?TEXT("ff:shelf:relay"):TEXT("ff:shelf:fuse");
-     if(!Place(Shelf,FVector(0,0,-1))||!Use(Shelf))return false;
-     M->Player->Place(7981.8,2068.8,0);Aim(W.InteractionPoint(TEXT("ff:shop")));
-     if(!Use(TEXT("ff:shop")))return false;
-     Go(Stage+1000);break;
+     const FString Shelf=Stage==47?TEXT("ff:shelf:relay"):TEXT("ff:shelf:fuse");
+     if(!Place(Shelf,FVector(0,0,-1)))return false;
+     Go(Stage+500);break;
     }
+    case 546:case 547:case 548:
+    {
+     const FString Shelf=Stage==547?TEXT("ff:shelf:relay"):TEXT("ff:shelf:fuse");
+     if(!Use(Shelf))return false;
+     M->UI->Close(true);M->Player->Place(7981.8,2068.8,0);Aim(W.InteractionPoint(TEXT("ff:shop")));
+     Go(Stage+100);break;
+    }
+    case 646:case 647:case 648:
+     if(!Use(TEXT("ff:shop")))return false;
+     Go(Stage+400);break;
     case 1046:case 1047:case 1048:
      if(!Click(Stage==1047?TEXT("drive relay / $25"):TEXT("control fuse / $5")))return false;
      Go(Stage-999);break;
@@ -535,7 +543,7 @@ namespace
     case 57:if(!Travel(TEXT("diner")))return true;if(!AS47Props::IsDoorOpen(TEXT("gasDoor"))){if(!Place(TEXT("town:gasDoor"),FVector(0,0,-1)))return false;Go(570);}else Go(60);break;
     case 570:if(!Use(TEXT("town:gasDoor")))return false;Go(571);break;
     case 571:if(!Check(AS47Props::IsDoorOpen(TEXT("gasDoor")),TEXT("actual shop door opened again before the counter")))return false;Go(60);break;
-    case 60:if(!Check(W.ParcelStage()==1&&W.ParcelContents().FindRef(TEXT("fuse"))==2&&W.ParcelContents().FindRef(TEXT("relay"))==1&&F.Budget()+F.StandbyPaid()==S47J::Num(Base,TEXT("cash"))-15,TEXT("normal Continue retains paid counter basket")))return false;M->UI->Close(true);M->Player->Place(7981.8,2068.8,0);Aim(W.InteractionPoint(TEXT("ff:parcel")));Go(61);break;
+    case 60:if(!Check(W.ParcelStage()==1&&W.ParcelContents().FindRef(TEXT("fuse"))==2&&W.ParcelContents().FindRef(TEXT("relay"))==1&&F.Budget()+F.StandbyPaid()==S47J::Num(Base,TEXT("cash"))-15,TEXT("normal Continue retains paid counter basket")))return false;M->UI->Close(true);M->Player->Place(S47OneStation::Wants(S47OneStation::EPart::Fixtures)?7981.0:7981.8,2068.8,0);Aim(W.InteractionPoint(TEXT("ff:parcel")));Go(61);break;
     case 61:if(!Use(TEXT("ff:parcel"))||!Place(TEXT("ff:cargo"),FVector(1.4,0,0)))return false;Go(62);break;
     case 62:
     {
