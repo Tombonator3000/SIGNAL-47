@@ -67,7 +67,8 @@ void FS47FreeformTest::StepArrayMini(double Dt)
  // DECLARED fixture: the Director's own faults and events stay out of the count
  if(F.Director&&Age-Amt.DirectorQuiet>1.){Amt.DirectorQuiet=Age;F.Director->Stop();}
  static const TCHAR* Junctions[]={TEXT("S-13"),TEXT("S-16"),TEXT("S-14"),TEXT("S-17")};
- IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.array.MiniGames"));
+ static IConsoleVariable* const Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.array.MiniGames"));
+ static IConsoleVariable* const MiniLook=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.array.MiniLook"));
  auto Approach=[&](const TCHAR* Id)
  {
   M->UI->Close(true);const FVector T=W.InteractionPoint(FString(TEXT("field:"))+Id);M->Player->Place(T.X+1.6,T.Z+.8,0);
@@ -231,15 +232,14 @@ void FS47FreeformTest::StepArrayMini(double Dt)
  // ---- Round 2: the look's switch: 0 is the drawn box of round 1 (the F10 practice job, nothing spent) ----
  case 57:
  {
-  IConsoleVariable* Look=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.array.MiniLook"));
-  if(!Check(Look&&S47ArrayMini::Photo(),TEXT("s47.array.MiniLook exists and is 1 by default")))return;
-  Look->Set(0);M->UI->Close(true);
+  if(!Check(MiniLook&&S47ArrayMini::Photo(),TEXT("s47.array.MiniLook exists and is 1 by default")))return;
+  MiniLook->Set(0);M->UI->Close(true);
   if(!Check(W.DevMini(EGame::Fuse)&&W.MiniGame()&&!W.MiniGame()->bPhoto,TEXT("s47.array.MiniLook 0: the job opens as the drawn box of round 1")))return;
   Go(58,.9);return;
  }
  case 58:Snap(TEXT("mini-look0-fuse"));Go(59,.5);return;
  case 59:
-  if(IConsoleVariable* Look=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.array.MiniLook")))Look->Set(1);
+  if(MiniLook)MiniLook->Set(1);
   M->UI->Close(true);Go(60,.5);return;
  // ---- a sabotaged dish: the cut feed twisted back by hand, then its fuse ----
  case 60:

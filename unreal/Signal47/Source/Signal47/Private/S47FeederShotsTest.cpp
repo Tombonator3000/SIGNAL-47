@@ -34,8 +34,8 @@ void FS47FreeformTest::StepFeederShots(double Dt)
  if(Age>300){Finish(false,FString::Printf(TEXT("feeder shots exceeded the time bound at stage %d"),Stage));return;}
  if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Freeform->Field||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->World)return;
  auto& F=*M->Freeform;FS47FreeformWorld& W=*F.Field;
- IConsoleVariable* Look=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.FeederV2"));
- IConsoleVariable* ArcHold=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.FeederArcHold"));
+ static IConsoleVariable* const Look=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.FeederV2"));
+ static IConsoleVariable* const ArcHold=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.FeederArcHold"));
  static const TCHAR* const Names[]={TEXT("closed-day"),TEXT("open-day"),TEXT("old-day"),TEXT("open-night"),TEXT("arc-night"),TEXT("isolated-night"),TEXT("closed-night")};
  constexpr int32 SetCount=int32(UE_ARRAY_COUNT(Names));
  const FVector Target(S47FeederLook::AtX,S47FeederLook::AtY+.05,S47FeederLook::AtZ);
