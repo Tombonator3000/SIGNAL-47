@@ -157,7 +157,47 @@ namespace
 namespace S47MidnightYard
 {
 	constexpr double ShopFloor = 5.446;
+	constexpr double FaceReachCm = 245., FaceMinDot = .78, ClerkEyeHeightM = 1.62;
+	inline double AimDotUE(const FVector& EyeUE,const FVector& ForwardUE,const FVector& TargetUE)
+	{
+		return FVector::DotProduct((TargetUE-EyeUE).GetSafeNormal(),ForwardUE);
+	}
+	inline bool WithinAimConeUE(const FVector& EyeUE,const FVector& ForwardUE,const FVector& TargetUE,
+		double MaxReachCm=FaceReachCm,double MinDot=FaceMinDot)
+	{
+		const FVector Delta=TargetUE-EyeUE;
+		return Delta.SizeSquared()<=FMath::Square(MaxReachCm) && AimDotUE(EyeUE,ForwardUE,TargetUE)>=MinDot;
+	}
+	// Pure aim-priority check for WasteUse (Tie/Lift): suppresses a peripheral Marks[5]/bag cone hit when the clerk aims
+	// more directly at a competing usable target (e.g. Carton at Marks[1] or WholesaleShelf).
+	enum class EWaste : uint8 { Filling, Full, Carried, Parked, Tossing, Disposed };
+	enum class EWasteUse : uint8 { None, Tie, Lift, Throw };
+	inline bool WasteCandidateBeaten(const FVector& EyeUE,const FVector& ForwardUE,const FVector& WasteTargetUE,
+		bool bCompetitorUsable,const FVector& CompetitorTargetUE)
+	{
+		return bCompetitorUsable && AimDotUE(EyeUE,ForwardUE,CompetitorTargetUE)>AimDotUE(EyeUE,ForwardUE,WasteTargetUE);
+	}
+	inline EWasteUse ResolveShopWasteUse(const FVector& EyeUE,const FVector& ForwardUE,bool bHandsFree,EWaste InWasteState,
+		bool bWasteReachable,const FVector& WasteTargetUE,bool bBetterCompetitor)
+	{
+		if(!bHandsFree || !bWasteReachable) return EWasteUse::None;
+		if(InWasteState==EWaste::Full)
+		{
+			if(!WithinAimConeUE(EyeUE,ForwardUE,WasteTargetUE)) return EWasteUse::None;
+			return bBetterCompetitor ? EWasteUse::None : EWasteUse::Tie;
+		}
+		if(InWasteState==EWaste::Parked)
+			return bBetterCompetitor ? EWasteUse::None : EWasteUse::Lift;
+		return EWasteUse::None;
+	}
 	struct FMark { const TCHAR* Name; FVector Stand, Aim; };
+	inline FVector ShelfRailNearestUE(const FMark& Mark,const FVector& EyeUE,const FVector& ForwardUE)
+	{
+		const FVector Point=S47Three::ToUE(Mark.Aim);
+		const double Depth=FVector::DotProduct(Point-EyeUE,ForwardUE);
+		const FVector Cursor=EyeUE+ForwardUE*Depth;
+		return FVector(Point.X,FMath::Clamp(Cursor.Y,Point.Y-31.,Point.Y+31.),Point.Z);
+	}
 	const FMark Marks[] = {
 		{TEXT("Counter"), {7981.15,ShopFloor,2071.55}, {7981.1,6.68,2070.12}},
 		{TEXT("Carton"), {7980.55,ShopFloor,2075.05}, {7981.05,5.66,2075.7}},
@@ -580,7 +620,7 @@ struct FS47MidnightStation::FState
 	}
 	enum class EBin : uint8 { Quiet, Watching, Rattling, Open, Left };
 	EBin BinVisit=EBin::Quiet;
-	enum class EWaste : uint8 { Filling, Full, Carried, Parked, Tossing, Disposed };
+	using EWaste = S47MidnightYard::EWaste;
 	EWaste Waste=EWaste::Filling;
 	TWeakObjectPtr<UStaticMeshComponent> ShopLiner, ShopBag, BagKnot;
 	FVector TossOrigin=FVector::ZeroVector;
@@ -1997,12 +2037,74 @@ struct FS47MidnightStation::FState
 			if(bFull) Rubbish->SetWorldLocation(S47Three::ToUE(Bin-FVector(.045,.057,0.)));
 		}
 	}
-	enum class EWasteUse : uint8 { None, Tie, Lift, Throw };
+	FVector BoxAimUE(UStaticMeshComponent* Box,const FMark& Home) const
+	{
+		return Box && LooseBoxes.Contains(TWeakObjectPtr<UStaticMeshComponent>(Box))
+			? Box->Bounds.Origin : S47Three::ToUE(Aim(Home));
+	}
+	bool BetterAimedInteractionBeatsWaste(const FVector& WasteTargetUE) const
+	{
+		if(Hand!=EHand::Empty) return false;
+		const FVector EyeUE=M->Player->EyeUE(), ForwardUE=M->Player->ForwardUE();
+		auto Beats=[&](const FVector& TargetUE)
+		{
+			return WasteCandidateBeaten(EyeUE,ForwardUE,WasteTargetUE,true,TargetUE);
+		};
+		auto MarkBeats=[&](const FMark& TargetMark)
+		{
+			return Beats(S47Three::ToUE(Aim(TargetMark))) && Faces(TargetMark);
+		};
+		if(CartonInReach() && Beats(BoxAimUE(Cast<UStaticMeshComponent>(Carton.Get()),Marks[1]))) return true;
+		if(CanReachBox(FleetBox.Get(),WholesaleShelf) && Beats(BoxAimUE(FleetBox.Get(),WholesaleShelf))) return true;
+		if(bUnpacking)
+		{
+			const int32 Row=ShelfInReach();
+			if(Row!=INDEX_NONE && Beats(ShelfRailNearestUE(StockDisplay[Row],EyeUE,ForwardUE))) return true;
+		}
+		if(SectionWorkOpen())
+		{
+			double SectionDot=0.;
+			if(SectionCartonInReach(&SectionDot)!=INDEX_NONE && SectionDot>AimDotUE(EyeUE,ForwardUE,WasteTargetUE)) return true;
+		}
+		if(const int32 GroceryRow=GroceryInReach(); GroceryRow!=INDEX_NONE
+			&& Beats(BoxAimUE(GroceryBoxes[GroceryRow].Get(),GroceryDrops[GroceryRow]))) return true;
+		if(const int32 Bin=BinInReach(); Bin!=INDEX_NONE && !SectionCartonBeatsBin(Bin)
+			&& Beats(S47Three::ToUE(StockBins[Bin].Aim))) return true;
+		if(RosterNight>=5 && SlipSigned && !CrateShelved && SupplyCrate.IsValid()
+			&& CanReachBox(SupplyCrate.Get(),DeliverySlip) && Beats(BoxAimUE(SupplyCrate.Get(),DeliverySlip))) return true;
+		if(!SlipSigned && SupplyPaper.IsValid() && MarkBeats(DeliverySlip)) return true;
+		if(Incidents>DisposedIncidents && MarkBeats(IncidentParcel)) return true;
+		if(Mop.IsValid() && MarkBeats(IncidentMop)) return true;
+		if(!Binned && MarkBeats(Marks[4])) return true;
+		if(!Clean && MarkBeats(Marks[3])) return true;
+		if(BrokenDoor!=1 && MarkBeats(Marks[7])) return true;
+		if(BrokenDoor!=0 && Visitor==EVisitor::Away && MarkBeats(Marks[6])) return true;
+		if(DeskRadioOn() && MarkBeats(DeskRadioMark)) return true;
+		if(const int32 UvIdx=UvClueInView(); UvIdx!=INDEX_NONE && Beats(S47Three::ToUE(UvClues[UvIdx].Aim))) return true;
+		if(CircuitOut && MarkBeats(Breaker)) return true;
+		if((Pump==EPump::Parked || Pump==EPump::Filling || Pump==EPump::Paid) && MarkBeats(PumpMark())) return true;
+		if(PlatePanel.IsValid() && (Pump==EPump::Parked || Pump==EPump::Filling || Pump==EPump::Paid) && MarkBeats(PlateMark())) return true;
+		if(const FMark* Site=SensorInteraction(); Site && Beats(S47Three::ToUE(Aim(*Site)))) return true;
+		return false;
+	}
+	using EWasteUse = S47MidnightYard::EWasteUse;
 	EWasteUse WasteUse(bool bHandsFree) const
 	{
 		if(Threats || Caught) return EWasteUse::None;
-		if(bHandsFree && Waste==EWaste::Full && Faces(Marks[5])) return EWasteUse::Tie;
-		if(bHandsFree && Waste==EWaste::Parked && CanReachBox(ShopBag.Get(),Marks[5])) return EWasteUse::Lift;
+		if(bHandsFree && Waste==EWaste::Full)
+		{
+			const FVector BinUE=S47Three::ToUE(Aim(Marks[5]));
+			return Faces(Marks[5])
+				? ResolveShopWasteUse(M->Player->EyeUE(),M->Player->ForwardUE(),true,Waste,true,BinUE,BetterAimedInteractionBeatsWaste(BinUE))
+				: EWasteUse::None;
+		}
+		if(bHandsFree && Waste==EWaste::Parked)
+		{
+			const FVector BagUE=BoxAimUE(ShopBag.Get(),Marks[5]);
+			return CanReachBox(ShopBag.Get(),Marks[5])
+				? ResolveShopWasteUse(M->Player->EyeUE(),M->Player->ForwardUE(),true,Waste,true,BagUE,BetterAimedInteractionBeatsWaste(BagUE))
+				: EWasteUse::None;
+		}
 		if(Hand!=EHand::TrashBag || !YardLid.IsValid() || BinVisit==EBin::Rattling || BinVisit==EBin::Open || BinClimb>0.)
 			return EWasteUse::None;
 		return BinPointed(M->Player->EyeUE(),M->Player->ForwardUE(),AtBin(.42,.95,0),.91,235.)
@@ -2142,11 +2244,11 @@ struct FS47MidnightStation::FState
 	{
 		const FVector Eye=M->Player->EyeUE(), Target=S47Three::ToUE(Aim(P));
 		const FVector Delta=Target-Eye;
-		const double Dot=FVector::DotProduct(Delta.GetSafeNormal(),M->Player->ForwardUE());
-		const bool Near=Delta.SizeSquared()<=FMath::Square(245.);
+		const double Dot=AimDotUE(Eye,M->Player->ForwardUE(),Target);
+		const bool Near=Delta.SizeSquared()<=FMath::Square(FaceReachCm);
 		const bool TraceSpill=&P==&Marks[3] && FVector2D::Distance(XZ(M->Player->Pos),XZ(P.Aim))<2.1
 			&& FParse::Param(FCommandLine::Get(),TEXT("S47MidnightTest")) && FPlatformTime::Seconds()-LastSpillTrace>4.;
-		if((!Near || Dot<.78) && !TraceSpill) return false;
+		if((!Near || Dot<FaceMinDot) && !TraceSpill) return false;
 		// A close item can be on furniture itself. Reject a wall/shelf well in front of it.
 		FHitResult Hit;
 		const bool Blocked=VisibleHit(Eye,Target,Hit) && Hit.Distance+38.<Delta.Size();
@@ -2156,7 +2258,7 @@ struct FS47MidnightStation::FState
 			UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche spill: floor %.2f apron %.2f eye %s target %s range %.2f dot %.3f hit %s at %.1f cm blocked %d"),
 				M->Player->FloorY,Aim(P).Y,*S47Three::ToThree(Eye).ToString(),*S47Three::ToThree(Target).ToString(),Delta.Size()*.01,Dot,*GetNameSafe(Hit.GetComponent()),Hit.Distance,Blocked);
 		}
-		return Near && Dot>=.78 && !Blocked;
+		return Near && Dot>=FaceMinDot && !Blocked;
 	}
 	UStaticMeshComponent* Prop(const FString& Path,const FVector& Bottom,const FVector& Extent,const TCHAR* Material=nullptr)
 	{
@@ -2345,12 +2447,9 @@ struct FS47MidnightStation::FState
 		{
 			const FMark& Mark=StockDisplay[Row];
 			if (!Faces(Mark)) continue;
-			const FVector Point=S47Three::ToUE(Mark.Aim);
 			// Select the whole width of the rail, including visibly empty positions.
-			const double Depth=FVector::DotProduct(Point-Eye,Forward);
-			const FVector Cursor=Eye+Forward*Depth;
-			const FVector Nearest(Point.X,FMath::Clamp(Cursor.Y,Point.Y-31.,Point.Y+31.),Point.Z);
-			const double Dot=FVector::DotProduct((Nearest-Eye).GetSafeNormal(),Forward);
+			const FVector Nearest=ShelfRailNearestUE(Mark,Eye,Forward);
+			const double Dot=AimDotUE(Eye,Forward,Nearest);
 			if (Dot>Best) { Closest=Row; Best=Dot; }
 		}
 		return Closest;
@@ -7979,6 +8078,28 @@ void FS47MidnightStation::TimecardChainSelfTest(TFunctionRef<void(bool,const FSt
 	const bool bUvOk=(ComputeUvNoteReveal(false,120.,1.,false)==0. && ComputeUvNoteReveal(true,200.,0.98,false)>0.8
 		&& ComputeUvNoteReveal(true,500.,0.95,false)==0. && ComputeUvNoteReveal(true,500.,0.95,true)>0.3);
 	Check(bUvOk,TEXT("Caliche D330 UV notes: hidden in white light, scaled by beam alignment and extended by 365 nm bulb upgrade"));
+	const FVector CartonEyeUE=S47Three::ToUE(Marks[1].Stand+FVector(0.,ClerkEyeHeightM,0.));
+	const FVector BinEyeUE=S47Three::ToUE(Marks[5].Stand+FVector(0.,ClerkEyeHeightM,0.));
+	const FVector CartonAimUE=S47Three::ToUE(Marks[1].Aim);
+	const FVector BinAimUE=S47Three::ToUE(Marks[5].Aim);
+	const FVector AimCartonFwd=(CartonAimUE-CartonEyeUE).GetSafeNormal();
+	const FVector AimBinFromCartonFwd=(BinAimUE-CartonEyeUE).GetSafeNormal();
+	const FVector AimBinFromBinFwd=(BinAimUE-BinEyeUE).GetSafeNormal();
+	const bool bCartonBeatsWaste=WithinAimConeUE(CartonEyeUE,AimCartonFwd,CartonAimUE)
+		&& WithinAimConeUE(CartonEyeUE,AimCartonFwd,BinAimUE)
+		&& ResolveShopWasteUse(CartonEyeUE,AimCartonFwd,true,EWaste::Full,true,BinAimUE,
+			WasteCandidateBeaten(CartonEyeUE,AimCartonFwd,BinAimUE,true,CartonAimUE))==EWasteUse::None
+		&& ResolveShopWasteUse(CartonEyeUE,AimCartonFwd,true,EWaste::Full,true,BinAimUE,
+			WasteCandidateBeaten(CartonEyeUE,AimCartonFwd,BinAimUE,false,CartonAimUE))==EWasteUse::Tie;
+	Check(bCartonBeatsWaste,TEXT("Caliche Carton vs WasteUse: aiming at Carton.Aim from Carton.Stand lets usable Carton beat peripheral Tie and lift the full trash bag"));
+	const bool bWasteWinsDirect=WithinAimConeUE(CartonEyeUE,AimBinFromCartonFwd,BinAimUE)
+		&& ResolveShopWasteUse(CartonEyeUE,AimBinFromCartonFwd,true,EWaste::Full,true,BinAimUE,
+			WasteCandidateBeaten(CartonEyeUE,AimBinFromCartonFwd,BinAimUE,true,CartonAimUE))==EWasteUse::Tie
+		&& WithinAimConeUE(BinEyeUE,AimBinFromBinFwd,BinAimUE)
+		&& ResolveShopWasteUse(BinEyeUE,AimBinFromBinFwd,true,EWaste::Full,true,BinAimUE,
+			WasteCandidateBeaten(BinEyeUE,AimBinFromBinFwd,BinAimUE,true,CartonAimUE))==EWasteUse::Tie
+		&& FState::WastePrompt(EWasteUse::Tie)==TEXT("Tie and lift the full trash bag");
+	Check(bWasteWinsDirect,TEXT("Caliche Carton vs WasteUse: aiming at Marks[5].Aim from Carton.Stand or Bin.Stand keeps Tie and lift the full trash bag"));
 }
 bool FS47MidnightStation::ReliefCopyHunts() { return CVarCalicheReliefCopyHunts.GetValueOnGameThread()!=0; }
 bool FS47MidnightStation::ReliefCopyInside() const
