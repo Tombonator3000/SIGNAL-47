@@ -6,7 +6,9 @@
 #include "S47Three.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/LightComponent.h"
 #include "Components/RectLightComponent.h"
+#include "Engine/Level.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -342,6 +344,7 @@ TSharedPtr<FS47MotelV2> FS47MotelV2::Build(AS47Web* W)
    for(int32 Row=0;Row<2;++Row)
    {
     auto* L=NewObject<URectLightComponent>(W,Row==0?TEXT("S47MotelNeonLower"):TEXT("S47MotelNeonUpper"));
+    L->ComponentTags.AddUnique(TEXT("S47Light.motel.neon"));
     L->SetupAttachment(C);L->SetMobility(EComponentMobility::Movable);L->SetIntensityUnits(ELightUnits::Lumens);L->SetIntensity(0);
     L->SetLightColor(Tint);L->SetSourceWidth(Size.Y*(Row==0?.94f:.82f));L->SetSourceHeight(Size.Z*.20f);
     L->SetAttenuationRadius(180.f);L->SetCastShadows(true);L->SetCastVolumetricShadow(false);L->SetVolumetricScatteringIntensity(0.f);L->SetSpecularScale(0.f);
@@ -674,4 +677,117 @@ TOptional<FVector> FS47MotelV2::SignPhotoTarget()
  if(!C||!Mesh)return {};
  // The illuminated lettering bounds exclude the long support posts; aim at the actual installed sign face.
  return S47Three::ToThree(C->GetComponentTransform().TransformPosition(Mesh->GetBounds().Origin));
+}
+
+void FS47MotelV2::DetachBakedDuplicates()
+{
+ AS47Web* W=Web.Get();
+ if(!W||!W->HasBakedOutposts())return;
+ TSet<int32> KeepNodes;
+ auto MarkKeepTree=[&](int32 RootNode)
+ {
+  if(RootNode<0)return;
+  TArray<int32> Pending;Pending.Add(RootNode);
+  while(!Pending.IsEmpty())
+  {
+   const int32 N=Pending.Pop(EAllowShrinking::No);
+   if(KeepNodes.Contains(N))continue;
+   KeepNodes.Add(N);
+   if(const auto* Node=W->Node(N))Pending.Append(Node->Children);
+  }
+ };
+ for(const auto& Pair:ProtectedComponents)MarkKeepTree(Pair.Key);
+ KeepNodes.Add(686);KeepNodes.Add(770);
+ for(int32 I=0;I<W->PartCount();++I)
+ {
+  const auto* N=W->Node(I);if(!N)continue;
+  if(N->Name==TEXT("motel-v2:live-room6-window")||(N->Name.StartsWith(TEXT("motel-v2:timber-door-"))&&N->Name.EndsWith(TEXT("-6"))))KeepNodes.Add(I);
+ }
+ for(const auto& P:Parts)
+ {
+  UStaticMeshComponent* C=P.Get();if(!C)continue;
+  const int32 N=W->NodeOf(C);
+  if(N>=0&&KeepNodes.Contains(N))continue;
+  Retire(C);
+ }
+ auto RetireWebSubtree=[&](const TCHAR* HandlePath)
+ {
+  const int32 RootNode=W->Handle(HandlePath);if(RootNode<0)return;
+  TArray<int32> Pending;Pending.Add(RootNode);
+  while(!Pending.IsEmpty())
+  {
+   const int32 I=Pending.Pop(EAllowShrinking::No);
+   const auto* N=W->Node(I);if(!N)continue;
+   Pending.Append(N->Children);
+   if(KeepNodes.Contains(I))continue;
+   if(auto* C=Cast<UStaticMeshComponent>(N->Comp.Get()))
+   {
+    if(I==PayphoneNode){C->SetVisibility(false,false);C->SetHiddenInGame(true,false);}
+    else Retire(C);
+   }
+  }
+ };
+ RetireWebSubtree(TEXT("world.motel.group"));
+ RetireWebSubtree(TEXT("world.room6.group"));
+ if(ULevel* MainLvl=W->BakedOutpostsMainLevel())
+ {
+  TArray<FGlow> BakedGlows;
+  for(AActor* A:MainLvl->Actors)
+  {
+   if(!IsValid(A)||!A->ActorHasTag(TEXT("S47Scope.MotelSaro")))continue;
+   auto* SMC=A->FindComponentByClass<UStaticMeshComponent>();
+   if(!SMC||!SMC->GetStaticMesh())continue;
+   const FString MeshName=SMC->GetStaticMesh()->GetName();
+   const bool Office=MeshName==TEXT("SM_Sierra_GlowOffice"),Exterior=MeshName==TEXT("SM_Sierra_GlowExterior"),Room06=MeshName==TEXT("SM_Sierra_GlowRoom06"),Sign=MeshName==TEXT("SM_Sierra_GlowSign");
+   if(!Office&&!Exterior&&!Room06&&!Sign)continue;
+   const int32 Slot=Room06?6:Office?0:Sign?8:INDEX_NONE,DaySlot=Room06?6:Sign?8:2;
+   for(int32 K=0;K<SMC->GetNumMaterials();++K)
+   {
+    bool Spatial=false;
+    if(Office&&K==0&&SMC->GetMaterial(K)&&SMC->GetMaterial(K)->GetName()==TEXT("M_MotelV2_GlowOffice"))
+    {
+     auto* DayMaterial=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/MotelV2/Materials/M_MotelV2_GlowOfficeDaylight.M_MotelV2_GlowOfficeDaylight"));float Mask=0;FLinearColor Base;
+     if(DayMaterial&&DayMaterial->GetScalarParameterValue(FMaterialParameterInfo(TEXT("ExteriorDaylightMask")),Mask)&&DayMaterial->GetVectorParameterValue(FMaterialParameterInfo(TEXT("EmissiveFactor")),Base))
+     {SMC->SetMaterial(K,DayMaterial);Spatial=true;}
+    }
+    if(auto* Mid=SMC->CreateDynamicMaterialInstance(K))
+    {
+     BakedGlows.Add({Mid,Mid->K2_GetVectorParameterValue(TEXT("EmissiveFactor")),Slot,Room06?4.f:Office?6.f:Sign?9.f:1.f,DaySlot,Spatial});
+    }
+   }
+   if(Sign)
+   {
+    NeonSign=SMC;
+    PhotoSignComponent=SMC;
+   }
+  }
+  if(!BakedGlows.IsEmpty())Glows=MoveTemp(BakedGlows);
+ }
+ const TArray<ULightComponent*> BakedNeon=W->FindBakedLightsByRole(TEXT("S47Light.motel.neon"),true);
+ if(!BakedNeon.IsEmpty())
+ {
+  TSet<ULightComponent*> Used;
+  for(auto& Weak:NeonSpill)
+  {
+   URectLightComponent* Old=Weak.Get();if(!Old||Old->GetOwner()!=W)continue;
+   URectLightComponent* Best=nullptr;double BestDistSq=50.0*50.0;
+   for(ULightComponent* Cand:BakedNeon)
+   {
+    if(!Cand||Used.Contains(Cand))continue;
+    auto* Rect=Cast<URectLightComponent>(Cand);if(!Rect)continue;
+    const double D=FVector::DistSquared(Rect->GetComponentLocation(),Old->GetComponentLocation());
+    if(D<=BestDistSq){BestDistSq=D;Best=Rect;}
+   }
+   if(Best)
+   {
+    Used.Add(Best);
+    Best->SetMobility(EComponentMobility::Movable);Best->SetIntensityUnits(ELightUnits::Lumens);
+    Best->SetLightColor(Old->GetLightColor());Best->SetSourceWidth(Old->SourceWidth);Best->SetSourceHeight(Old->SourceHeight);
+    Best->SetAttenuationRadius(Old->AttenuationRadius);Best->SetCastShadows(Old->CastShadows);Best->SetCastVolumetricShadow(Old->bCastVolumetricShadow);
+    Best->SetVolumetricScatteringIntensity(Old->VolumetricScatteringIntensity);Best->SetSpecularScale(Old->SpecularScale);
+    Weak=Best;Old->SetVisibility(false);Old->DestroyComponent();
+   }
+  }
+ }
+ Update();
 }

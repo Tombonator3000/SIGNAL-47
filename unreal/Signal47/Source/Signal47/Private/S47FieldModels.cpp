@@ -3,6 +3,7 @@
 #include "S47Three.h"
 #include "S47Glow.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Level.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Dom/JsonObject.h"
@@ -133,5 +134,120 @@ void AS47Web::UpdateFieldModels()
   FLinearColor Color=FLinearColor::White;
   if (Source->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Color")),Color))
   { B.Mid->SetVectorParameterValue(TEXT("Color"),Color); B.Mid->SetVectorParameterValue(TEXT("TextureTint"),Color); B.Mid->SetVectorParameterValue(TEXT("EmissiveFactor"),Color*B.Emission); }
+ }
+}
+
+void AS47Web::DetachBakedFieldModelsDuplicates()
+{
+ if (!bOutpostsBaked) return;
+ ULevel* MainLvl = BakedOutpostsMainLevel();
+ const int32 SiteRoot = Handle(TEXT("world.site.group"));
+ if (SiteRoot < 0) return;
+
+ TSet<int32> KeepNodes;
+ auto MarkKeepTree = [&](int32 RootNode)
+ {
+  if (RootNode < 0) return;
+  TArray<int32> Pending; Pending.Add(RootNode);
+  while (!Pending.IsEmpty())
+  {
+   const int32 N = Pending.Pop(EAllowShrinking::No);
+   if (KeepNodes.Contains(N)) continue;
+   KeepNodes.Add(N);
+   if (const FS47WebNode* Node = this->Node(N)) Pending.Append(Node->Children);
+  }
+ };
+ for (const TCHAR* KeepHandle : {
+  TEXT("world.site.objs.hutDoorLeaf"),
+  TEXT("world.site.objs.lampHead"),
+  TEXT("world.site.objs.lampHood"),
+  TEXT("world.site.objs.fieldPhoneHandset"),
+  TEXT("world.site.objs.drawer"),
+  TEXT("world.site.objs.drawerInside"),
+  TEXT("world.site.objs.fx")
+ })
+ {
+  MarkKeepTree(Handle(KeepHandle));
+ }
+
+ auto IsStationNode = [&](int32 NodeIdx) -> bool
+ {
+  for (int32 P = NodeIdx; P >= 0; P = Nodes.IsValidIndex(P) ? Nodes[P].Parent : -1)
+  {
+   if (P == SiteRoot) return true;
+  }
+  return false;
+ };
+
+ auto IsDynamicFieldModelPart = [](const FString& Name) -> bool
+ {
+  return Name.StartsWith(TEXT("SM_ArchiveProps_"))
+   || Name == TEXT("SM_FieldStation_Hut_Door")
+   || Name == TEXT("SM_FieldKit_LampHead")
+   || Name == TEXT("SM_FieldKit_LampBulb")
+   || Name == TEXT("SM_FieldKit_LampHood")
+   || Name == TEXT("SM_FieldKit_Handset")
+   || Name == TEXT("SM_FieldKit_ReceiverDial");
+ };
+
+ auto FindBakedMatch = [&](const UStaticMeshComponent* Orig) -> UStaticMeshComponent*
+ {
+  if (!MainLvl || !Orig || !Orig->GetStaticMesh()) return nullptr;
+  UStaticMeshComponent* Best = nullptr;
+  double BestDistSq = 40.0 * 40.0;
+  for (AActor* A : MainLvl->Actors)
+  {
+   if (!IsValid(A) || !A->ActorHasTag(TEXT("S47Scope.Station01"))) continue;
+   UStaticMeshComponent* Cand = A->FindComponentByClass<UStaticMeshComponent>();
+   if (!Cand || Cand->GetStaticMesh() != Orig->GetStaticMesh()) continue;
+   const double D = FVector::DistSquared(Cand->GetComponentLocation(), Orig->GetComponentLocation());
+   if (D <= BestDistSq) { BestDistSq = D; Best = Cand; }
+  }
+  return Best;
+ };
+
+ for (const auto& WeakC : FieldModelComponents)
+ {
+  UStaticMeshComponent* C = WeakC.Get();
+  if (!C) continue;
+  const int32 N = NodeOf(C);
+  if (N < 0 || !IsStationNode(N)) continue;
+  const FString NodeName = Nodes.IsValidIndex(N) ? Nodes[N].Name : C->GetName();
+  if (IsDynamicFieldModelPart(NodeName) || KeepNodes.Contains(N)) continue;
+
+  const FString UsableId = UsableAt(C);
+  if (UStaticMeshComponent* Baked = FindBakedMatch(C))
+  {
+   if (!UsableId.IsEmpty()) MarkBakedUsable(Baked, UsableId);
+   for (int32 Slot = 0; Slot < C->GetNumMaterials() && Slot < Baked->GetNumMaterials(); ++Slot)
+   {
+    if (UMaterialInstanceDynamic* Mid = Cast<UMaterialInstanceDynamic>(C->GetMaterial(Slot)))
+    {
+     Baked->SetMaterial(Slot, Mid);
+    }
+   }
+  }
+  C->SetVisibility(false, false);
+  C->SetHiddenInGame(true, false);
+  C->SetCastShadow(false);
+  C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ }
+
+ // Retire duplicate static web nodes under world.site.group (including stationGround / scatter once baked).
+ TArray<int32> Pending; Pending.Add(SiteRoot);
+ while (!Pending.IsEmpty())
+ {
+  const int32 N = Pending.Pop(EAllowShrinking::No);
+  if (!Nodes.IsValidIndex(N)) continue;
+  Pending.Append(Nodes[N].Children);
+  if (KeepNodes.Contains(N)) continue;
+  if (IsDynamicFieldModelPart(Nodes[N].Name)) continue;
+  if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(Nodes[N].Comp.Get()))
+  {
+   DetachedBakedOutpostsNodes.Add(N);
+   P->SetVisibility(false, false);
+   P->SetHiddenInGame(true, false);
+   P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  }
  }
 }

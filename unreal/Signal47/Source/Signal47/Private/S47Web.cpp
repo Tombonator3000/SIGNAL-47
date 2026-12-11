@@ -53,6 +53,7 @@
 
 #include "Components/BillboardComponent.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/LightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/MaterialBillboardComponent.h"
 #include "Components/PointLightComponent.h"
@@ -64,6 +65,7 @@
 #include "Dom/JsonObject.h"
 #include "Engine/Level.h"
 #include "Engine/LevelStreamingDynamic.h"
+#include "Engine/Light.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
@@ -1035,6 +1037,7 @@ void AS47Web::BeginPlay()
 	FS47AnchorRegistry::Get().AttachWorldHooks(GetWorld());
 	BuildArtSublevel();
 	BuildTerrainRoadsSublevels();
+	BuildOutpostsSublevels();
 	Enter(TEXT("saro"));
 	S47Startup::Mark(TEXT("Web:861 Enter(TEXT())")); // LAG-STARTUP-20261126 (log only)
 	CloseAllDoors();
@@ -1159,6 +1162,7 @@ void AS47Web::Enter(const FString& Area)
 	if (CurrentArea != Area) bSkyCaptured = false;
 	CurrentArea = Area;
 	UpdateTerrainRoadsSublevels(Area);
+	UpdateOutpostsSublevels(Area);
 	UpdateHighwayLandscape();
 	// the motel's lot is SARO's area, the diner stands in the road's (World.enter)
 	auto Shown = [&](const FString& A)
@@ -2508,8 +2512,20 @@ int32 AS47Web::AdoptNode(UPrimitiveComponent* C, int32 Parent, const FString& Na
 	return I;
 }
 
+void AS47Web::MarkBakedUsable(UPrimitiveComponent* Comp, const FString& Id)
+{
+	if (!Comp || Id.IsEmpty()) return;
+	BakedUsable.Add(Comp, Id);
+	if (Comp->GetCollisionEnabled() == ECollisionEnabled::NoCollision) Comp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Comp->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+}
+
 FString AS47Web::UsableAt(const UPrimitiveComponent* C) const
 {
+	if (C)
+	{
+		if (const FString* BId = BakedUsable.Find(C)) return *BId;
+	}
 	const int32* N = CompNode.Find(C);
 	if (!N) return FString();
 	for (int32 I = *N; I >= 0; I = Nodes[I].Parent)
@@ -2741,6 +2757,9 @@ void AS47Web::OnSublevelShown()
 	HideRoadOnlyActorsInLevel(TerrainRoadsSaro);
 	HideRoadOnlyActorsInLevel(TerrainRoadsStation01);
 	if (bTerrainRoadsBaked) DetachBakedTerrainRoadsDuplicates();
+	if (!bOutpostsBaked) bOutpostsBaked = HasBakedSublevel(TEXT("Caliche_Outposts"));
+	ApplyOutpostsActorScopes(CurrentArea);
+	if (bOutpostsBaked) DetachBakedOutpostsDuplicates();
 }
 
 void AS47Web::BuildTerrainRoadsSublevels()
@@ -2829,7 +2848,7 @@ bool AS47Web::HasBakedSublevel(const TCHAR* SublevelName) const
 		}
 		return false;
 	};
-	for (const ULevelStreamingDynamic* LS : { TerrainRoadsRoad.Get(), TerrainRoadsSaro.Get(), TerrainRoadsStation01.Get(), ArtSublevel.Get() })
+	for (const ULevelStreamingDynamic* LS : { TerrainRoadsRoad.Get(), TerrainRoadsSaro.Get(), TerrainRoadsStation01.Get(), OutpostsMain.Get(), OutpostsFarmSaro.Get(), ArtSublevel.Get() })
 	{
 		if (LS && HasSentinel(LS->GetLoadedLevel())) return true;
 	}
@@ -2948,5 +2967,369 @@ void AS47Web::DetachBakedTerrainRoadsDuplicates()
 	for (int32 NodeIdx = 0; NodeIdx < Nodes.Num(); ++NodeIdx)
 	{
 		if (Nodes[NodeIdx].Geo == 918) DetachNode(NodeIdx);
+	}
+}
+
+namespace
+{
+	void ApplyBakedOutpostActorVisibility(
+		AActor* Actor,
+		bool bShow,
+		TMap<TWeakObjectPtr<UPrimitiveComponent>, TEnumAsByte<ECollisionEnabled::Type>>& SavedCollisions)
+	{
+		if (!IsValid(Actor)) return;
+		const bool bIsLightActor = Actor->IsA<ALight>() || [&]()
+		{
+			for (const FName& T : Actor->Tags)
+			{
+				if (T.ToString().StartsWith(TEXT("S47Light."))) return true;
+			}
+			return false;
+		}();
+
+		Actor->SetActorHiddenInGame(!bShow);
+		if (!bIsLightActor)
+		{
+			Actor->SetActorEnableCollision(bShow);
+		}
+		TInlineComponentArray<USceneComponent*> Comps;
+		Actor->GetComponents(Comps);
+		for (USceneComponent* SC : Comps)
+		{
+			if (!SC) continue;
+			SC->SetHiddenInGame(!bShow);
+			if (!bIsLightActor)
+			{
+				SC->SetVisibility(bShow, true);
+				if (UPrimitiveComponent* PC = Cast<UPrimitiveComponent>(SC))
+				{
+					if (!bShow)
+					{
+						if (!SavedCollisions.Contains(PC))
+						{
+							SavedCollisions.Add(PC, PC->GetCollisionEnabled());
+						}
+						PC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					}
+					else if (const TEnumAsByte<ECollisionEnabled::Type>* Prev = SavedCollisions.Find(PC))
+					{
+						PC->SetCollisionEnabled(Prev->GetValue());
+					}
+				}
+			}
+		}
+	}
+
+	template <typename TLightComp>
+	TLightComp* ClaimNearestBakedLight(
+		const FVector& TargetWorldLoc,
+		const TArray<ULightComponent*>& Candidates,
+		TSet<ULightComponent*>& Used)
+	{
+		TLightComp* Best = nullptr;
+		double BestDistSq = 50.0 * 50.0;
+		for (ULightComponent* Cand : Candidates)
+		{
+			if (!Cand || Used.Contains(Cand)) continue;
+			TLightComp* Typed = Cast<TLightComp>(Cand);
+			if (!Typed) continue;
+			const double DistSq = FVector::DistSquared(Typed->GetComponentLocation(), TargetWorldLoc);
+			if (DistSq <= BestDistSq)
+			{
+				BestDistSq = DistSq;
+				Best = Typed;
+			}
+		}
+		if (Best) Used.Add(Best);
+		return Best;
+	}
+
+	void CopySpotLightRuntimeSettings(const USpotLightComponent* Src, USpotLightComponent* Dst)
+	{
+		if (!Src || !Dst) return;
+		Dst->SetMobility(EComponentMobility::Movable);
+		Dst->SetIntensityUnits(Src->IntensityUnits);
+		Dst->SetInnerConeAngle(Src->InnerConeAngle);
+		Dst->SetOuterConeAngle(Src->OuterConeAngle);
+		Dst->SetAttenuationRadius(Src->AttenuationRadius);
+		Dst->SetSourceRadius(Src->SourceRadius);
+		Dst->SetSoftSourceRadius(Src->SoftSourceRadius);
+		Dst->SetCastShadows(Src->CastShadows);
+		Dst->SetCastVolumetricShadow(Src->bCastVolumetricShadow);
+		Dst->ContactShadowLengthInWS = Src->ContactShadowLengthInWS;
+		Dst->ContactShadowLength = Src->ContactShadowLength;
+		Dst->ContactShadowCastingIntensity = Src->ContactShadowCastingIntensity;
+		Dst->SetVolumetricScatteringIntensity(Src->VolumetricScatteringIntensity);
+		Dst->SetIndirectLightingIntensity(Src->IndirectLightingIntensity);
+		Dst->SetLightColor(Src->GetLightColor());
+		Dst->SetIntensity(Src->Intensity);
+		Dst->SetVisibility(Src->IsVisible());
+	}
+
+	void CopyRectLightRuntimeSettings(const URectLightComponent* Src, URectLightComponent* Dst)
+	{
+		if (!Src || !Dst) return;
+		Dst->SetMobility(EComponentMobility::Movable);
+		Dst->SetIntensityUnits(Src->IntensityUnits);
+		Dst->SetSourceWidth(Src->SourceWidth);
+		Dst->SetSourceHeight(Src->SourceHeight);
+		Dst->SetAttenuationRadius(Src->AttenuationRadius);
+		Dst->SetBarnDoorAngle(Src->BarnDoorAngle);
+		Dst->SetBarnDoorLength(Src->BarnDoorLength);
+		Dst->SetCastShadows(Src->CastShadows);
+		Dst->SetCastVolumetricShadow(Src->bCastVolumetricShadow);
+		Dst->ContactShadowLengthInWS = Src->ContactShadowLengthInWS;
+		Dst->ContactShadowLength = Src->ContactShadowLength;
+		Dst->ContactShadowCastingIntensity = Src->ContactShadowCastingIntensity;
+		Dst->SetShadowBias(Src->ShadowBias);
+		Dst->SetShadowSlopeBias(Src->ShadowSlopeBias);
+		Dst->SetVolumetricScatteringIntensity(Src->VolumetricScatteringIntensity);
+		Dst->SetIndirectLightingIntensity(Src->IndirectLightingIntensity);
+		Dst->SetLightColor(Src->GetLightColor());
+		Dst->SetIntensity(Src->Intensity);
+		Dst->SetVisibility(Src->IsVisible());
+	}
+}
+
+void AS47Web::BuildOutpostsSublevels()
+{
+	UWorld* World = GetWorld();
+	const TCHAR* MapPackage = TEXT("/Game/Signal47/Maps/Caliche_Outposts");
+	if (!World || !FPackageName::DoesPackageExist(MapPackage))
+	{
+		UE_LOG(LogS47Web, Display, TEXT("S47: Caliche_Outposts sublevel absent; skipped"));
+		return;
+	}
+	const TSoftObjectPtr<UWorld> OutpostsLevel(FSoftObjectPath(TEXT("/Game/Signal47/Maps/Caliche_Outposts.Caliche_Outposts")));
+	auto LoadInstance = [&](const TCHAR* InstanceName, const FTransform& Transform, bool bStartVisible) -> ULevelStreamingDynamic*
+	{
+		bool bSuccess = false;
+		ULevelStreamingDynamic* LS = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(
+			World, OutpostsLevel, Transform, bSuccess, InstanceName);
+		if (!bSuccess || !LS)
+		{
+			UE_LOG(LogS47Web, Warning, TEXT("S47: Caliche_Outposts instance %s failed to stream"), InstanceName);
+			return nullptr;
+		}
+		LS->SetShouldBeVisible(bStartVisible);
+		LS->OnLevelShown.AddDynamic(this, &AS47Web::OnSublevelShown);
+		return LS;
+	};
+	OutpostsMain = LoadInstance(TEXT("Caliche_Outposts_Main"), FTransform::Identity, true);
+	OutpostsFarmSaro = LoadInstance(TEXT("Caliche_Outposts_FarmSaro"), S47HighwayLandscape::AreaTransform(TEXT("saro")), false);
+	World->FlushLevelStreaming(EFlushLevelStreamingType::Full);
+	bOutpostsBaked = HasBakedSublevel(TEXT("Caliche_Outposts"));
+	ApplyOutpostsActorScopes(CurrentArea);
+	if (bOutpostsBaked) DetachBakedOutpostsDuplicates();
+	UE_LOG(LogS47Web, Display, TEXT("S47: Caliche_Outposts instances ready (baked=%d, main=%d farmsaro=%d)"),
+		bOutpostsBaked ? 1 : 0, OutpostsMain ? 1 : 0, OutpostsFarmSaro ? 1 : 0);
+}
+
+void AS47Web::UpdateOutpostsSublevels(const FString& Area, bool bForceFlush)
+{
+	UWorld* World = GetWorld();
+	if (!World || (!OutpostsMain && !OutpostsFarmSaro)) return;
+	const US47Main* Main = US47Main::Get(this);
+	const bool bFreeform = Main && Main->IsFreeform();
+	const bool bWantMain = Area == TEXT("road") || Area == TEXT("diner") || Area == TEXT("saro") || Area == TEXT("station01");
+	const bool bWantFarmSaro = bFreeform && Area == TEXT("saro");
+	bool bChanged = false;
+	bool bNeedsFullFlush = false;
+	auto ApplyWant = [&](ULevelStreamingDynamic* LS, bool bWant)
+	{
+		if (!LS) return;
+		if (LS->GetShouldBeVisibleFlag() != bWant)
+		{
+			LS->SetShouldBeVisible(bWant);
+			bChanged = true;
+		}
+		if (bWant)
+		{
+			const ULevel* Loaded = LS->GetLoadedLevel();
+			if (!Loaded) { bChanged = true; bNeedsFullFlush = true; }
+			else if (!Loaded->bIsVisible) bChanged = true;
+		}
+	};
+	ApplyWant(OutpostsMain, bWantMain);
+	ApplyWant(OutpostsFarmSaro, bWantFarmSaro);
+	if (bChanged || bForceFlush)
+	{
+		World->FlushLevelStreaming(bNeedsFullFlush ? EFlushLevelStreamingType::Full : EFlushLevelStreamingType::Visibility);
+		if (!bOutpostsBaked) bOutpostsBaked = HasBakedSublevel(TEXT("Caliche_Outposts"));
+		ApplyOutpostsActorScopes(Area);
+		if (bOutpostsBaked) DetachBakedOutpostsDuplicates();
+	}
+	else
+	{
+		ApplyOutpostsActorScopes(Area);
+	}
+}
+
+void AS47Web::RefreshOutpostsVisibility()
+{
+	UpdateOutpostsSublevels(CurrentArea, false);
+}
+
+void AS47Web::ApplyOutpostsActorScopes(const FString& Area)
+{
+	const US47Main* Main = US47Main::Get(this);
+	const bool bFreeform = Main && Main->IsFreeform();
+	const bool bRoadArea = Area == TEXT("road") || Area == TEXT("diner");
+	const bool bSaroArea = Area == TEXT("saro");
+	const bool bStationArea = Area == TEXT("station01");
+
+	if (ULevel* MainLvl = BakedOutpostsMainLevel())
+	{
+		for (AActor* A : MainLvl->Actors)
+		{
+			if (!IsValid(A)) continue;
+			const bool bFarm = A->ActorHasTag(TEXT("S47Scope.FarmRoad"));
+			const bool bLand = A->ActorHasTag(TEXT("S47Scope.LandRoad"));
+			const bool bMotel = A->ActorHasTag(TEXT("S47Scope.MotelSaro"));
+			const bool bStation = A->ActorHasTag(TEXT("S47Scope.Station01"));
+			if (!bFarm && !bLand && !bMotel && !bStation) continue;
+			const bool bShow =
+				(bFarm && bFreeform && bRoadArea)
+				|| (bLand && bFreeform && bRoadArea)
+				|| (bMotel && bSaroArea)
+				|| (bStation && bStationArea);
+			ApplyBakedOutpostActorVisibility(A, bShow, SavedOutpostsCollisions);
+		}
+	}
+	if (ULevel* FarmLvl = BakedOutpostsFarmSaroLevel())
+	{
+		for (AActor* A : FarmLvl->Actors)
+		{
+			if (!IsValid(A)) continue;
+			const bool bFarm = A->ActorHasTag(TEXT("S47Scope.FarmRoad"));
+			const bool bHasAnyScope = bFarm
+				|| A->ActorHasTag(TEXT("S47Scope.LandRoad"))
+				|| A->ActorHasTag(TEXT("S47Scope.MotelSaro"))
+				|| A->ActorHasTag(TEXT("S47Scope.Station01"));
+			if (!bHasAnyScope) continue;
+			const bool bShow = bFarm && bFreeform && bSaroArea;
+			ApplyBakedOutpostActorVisibility(A, bShow, SavedOutpostsCollisions);
+		}
+	}
+}
+
+ULevel* AS47Web::BakedOutpostsMainLevel() const
+{
+	return OutpostsMain ? OutpostsMain->GetLoadedLevel() : nullptr;
+}
+
+ULevel* AS47Web::BakedOutpostsFarmSaroLevel() const
+{
+	return OutpostsFarmSaro ? OutpostsFarmSaro->GetLoadedLevel() : nullptr;
+}
+
+void AS47Web::CollectLoadedOutpostsLevels(TArray<ULevel*>& OutLevels, bool bVisibleOnly) const
+{
+	OutLevels.Reset();
+	for (const ULevelStreamingDynamic* LS : { OutpostsMain.Get(), OutpostsFarmSaro.Get() })
+	{
+		if (!LS) continue;
+		ULevel* Level = LS->GetLoadedLevel();
+		if (!Level) continue;
+		if (bVisibleOnly && !Level->bIsVisible) continue;
+		OutLevels.AddUnique(Level);
+	}
+	if (OutLevels.IsEmpty())
+	{
+		if (const UWorld* World = GetWorld())
+		{
+			for (ULevel* Level : World->GetLevels())
+			{
+				if (!Level) continue;
+				if (bVisibleOnly && !Level->bIsVisible) continue;
+				for (const AActor* Actor : Level->Actors)
+				{
+					if (Actor && Actor->Tags.Contains(TEXT("S47Baked.Caliche_Outposts")))
+					{
+						OutLevels.AddUnique(Level);
+						break;
+					}
+				}
+			}
+		}
+	}
+}
+
+TArray<ULightComponent*> AS47Web::FindBakedLightsByRole(FName RoleTag, bool bIncludeHiddenSublevels) const
+{
+	TArray<ULightComponent*> Out;
+	if (RoleTag.IsNone()) return Out;
+	TArray<ULevel*> Levels;
+	CollectLoadedOutpostsLevels(Levels, !bIncludeHiddenSublevels);
+	for (ULevel* Level : Levels)
+	{
+		if (!Level) continue;
+		for (AActor* Actor : Level->Actors)
+		{
+			if (!IsValid(Actor)) continue;
+			const bool bActorTagged = Actor->ActorHasTag(RoleTag);
+			TInlineComponentArray<ULightComponent*> Comps;
+			Actor->GetComponents(Comps);
+			for (ULightComponent* LC : Comps)
+			{
+				if (!LC) continue;
+				if (bActorTagged || LC->ComponentTags.Contains(RoleTag))
+				{
+					Out.AddUnique(LC);
+				}
+			}
+		}
+	}
+	return Out;
+}
+
+void AS47Web::DetachBakedOutpostsDuplicates()
+{
+	if (!bOutpostsBaked) return;
+	if (MotelV2)
+	{
+		MotelV2->DetachBakedDuplicates();
+	}
+	DetachBakedFieldModelsDuplicates();
+
+	// Rebind Motel porch & Station01 exterior spot lights to baked actors when present.
+	const TArray<ULightComponent*> PorchBaked = FindBakedLightsByRole(TEXT("S47Light.motel.porch"), true);
+	const TArray<ULightComponent*> StationBaked = FindBakedLightsByRole(TEXT("S47Light.station01.exterior"), true);
+	TSet<ULightComponent*> UsedLights;
+	for (FExteriorLight& EL : ExteriorLights)
+	{
+		USpotLightComponent* Old = EL.Light.Get();
+		if (!Old || Old->GetOwner() != this) continue;
+		const bool bPorch = Old->ComponentTags.Contains(TEXT("S47Light.motel.porch")) || Old->GetName().StartsWith(TEXT("S47Exterior_CourtPorch"));
+		const bool bStation = Old->ComponentTags.Contains(TEXT("S47Light.station01.exterior")) || Old->GetName().StartsWith(TEXT("S47Exterior_Station"));
+		if (!bPorch && !bStation) continue;
+		const TArray<ULightComponent*>& Candidates = bPorch ? PorchBaked : StationBaked;
+		if (USpotLightComponent* Baked = ClaimNearestBakedLight<USpotLightComponent>(Old->GetComponentLocation(), Candidates, UsedLights))
+		{
+			CopySpotLightRuntimeSettings(Old, Baked);
+			EL.Light = Baked;
+			EL.LastK = -1.f;
+			EL.bWasOn = Baked->IsVisible();
+			Old->SetVisibility(false);
+			Old->DestroyComponent();
+		}
+	}
+
+	// Rebind Station01 hut rect lights to baked actors when present.
+	const TArray<ULightComponent*> HutBaked = FindBakedLightsByRole(TEXT("S47Light.station01.hut"), true);
+	for (FFixtureLight& FL : FixtureLights)
+	{
+		URectLightComponent* Old = FL.Light.Get();
+		if (!Old || Old->GetOwner() != this) continue;
+		const bool bHut = Old->ComponentTags.Contains(TEXT("S47Light.station01.hut")) || Old->GetName().StartsWith(TEXT("S47Fixture_Hut"));
+		if (!bHut) continue;
+		if (URectLightComponent* Baked = ClaimNearestBakedLight<URectLightComponent>(Old->GetComponentLocation(), HutBaked, UsedLights))
+		{
+			CopyRectLightRuntimeSettings(Old, Baked);
+			FL.Light = Baked;
+			FL.LastK = -1.f;
+			Old->SetVisibility(false);
+			Old->DestroyComponent();
+		}
 	}
 }

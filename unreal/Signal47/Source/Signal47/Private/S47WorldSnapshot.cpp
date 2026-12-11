@@ -4,6 +4,7 @@
 #include "S47CalicheLift.h"
 #include "S47EventPlaces.h"
 #include "S47FarmAnchors.h"
+#include "S47FarmLights.h"
 #include "S47FarmWorld.h"
 #include "S47Freeform.h"
 #include "S47FreeformTerrain.h"
@@ -149,6 +150,20 @@ struct FS47WorldSnapshotAccess
 			if (DynNode >= 0) MarkNodeTree(DynNode);
 		}
 
+		// Outposts dynamic/interactive props (TV, doors, lamps, field handset)
+		for (const TCHAR* DynHandle : {
+			TEXT("world.motel.tv.group"),
+			TEXT("world.motel.objs.room6DoorLeaf"),
+			TEXT("world.site.objs.hutDoorLeaf"),
+			TEXT("world.site.objs.lampHead"),
+			TEXT("world.site.objs.lampHood"),
+			TEXT("world.site.objs.fieldPhoneHandset")
+		})
+		{
+			const int32 H = Web->Handle(DynHandle);
+			if (H >= 0) MarkNodeTree(H);
+		}
+
 		// Vehicles (SARO-07 / player trucks / town cars)
 		for (const TCHAR* VehHandle : {
 			TEXT("world.saroTruck"),
@@ -287,6 +302,20 @@ struct FS47WorldSnapshotAccess
 	{
 		if (!L) return FString();
 
+		for (const FName& T : L->ComponentTags)
+		{
+			const FString TS = T.ToString();
+			if (TS.StartsWith(TEXT("S47Light."))) return TS;
+		}
+		for (const USceneComponent* Cur = L->GetAttachParent(); Cur; Cur = Cur->GetAttachParent())
+		{
+			for (const FName& T : Cur->ComponentTags)
+			{
+				const FString TS = T.ToString();
+				if (TS.StartsWith(TEXT("S47Light."))) return TS;
+			}
+		}
+
 		const FString OwnerName = L->GetOwner() ? L->GetOwner()->GetName() : FString();
 
 		auto MatchesText = [&](const TCHAR* Substr, bool bPrefix = false) -> bool
@@ -324,6 +353,8 @@ struct FS47WorldSnapshotAccess
 		if (MatchesText(TEXT("BarnDay"))) return TEXT("S47Light.farm.barn");
 		if (MatchesText(TEXT("S47FarmLight"), true)) return TEXT("S47Light.farm.exterior");
 		if (MatchesText(TEXT("S47LandShack_LampLight"))) return TEXT("S47Light.land.shack");
+		if (MatchesText(TEXT("S47MotelNeon"))) return TEXT("S47Light.motel.neon");
+		if (MatchesText(TEXT("S47WindowLight_court"))) return TEXT("S47Light.motel.window");
 		if (MatchesText(TEXT("S47Exterior_Station"), true)) return TEXT("S47Light.station01.exterior");
 		if (MatchesText(TEXT("S47Fixture_Hut"), true)) return TEXT("S47Light.station01.hut");
 		if (MatchesText(TEXT("S47Exterior_CourtPorch"), true)) return TEXT("S47Light.motel.porch");
@@ -1134,10 +1165,14 @@ namespace
 		if (IsArtSublevelActor(Actor, Web)) { OutReason = TEXT("CalicheWorld_Art"); return true; }
 		if (const ULevel* Lvl = Actor->GetLevel())
 		{
-			if (const UPackage* Pkg = Lvl->GetOutermost(); Pkg && Pkg->GetName().Contains(TEXT("Caliche_TerrainRoads")))
+			if (const UPackage* Pkg = Lvl->GetOutermost())
 			{
-				OutReason = TEXT("Caliche_TerrainRoads");
-				return true;
+				const FString PkgName = Pkg->GetName();
+				if (PkgName.Contains(TEXT("Caliche_TerrainRoads")) || PkgName.Contains(TEXT("Caliche_Outposts")))
+				{
+					OutReason = TEXT("BakedSublevel");
+					return true;
+				}
 			}
 		}
 		for (const FName& T : Actor->Tags)
@@ -1209,7 +1244,25 @@ namespace
 			}
 		}
 
-		if (Light && !Light->IsVisible()) { OutReason = TEXT("HiddenLight"); return true; }
+		if (Light && !Light->IsVisible())
+		{
+			bool bCaptureHiddenOutpostLight = false;
+			for (const FName& T : Light->ComponentTags)
+			{
+				const FString TS = T.ToString();
+				if (TS.StartsWith(TEXT("S47Light.motel.")) || TS.StartsWith(TEXT("S47Light.farm."))
+					|| TS.StartsWith(TEXT("S47Light.station01.")) || TS.StartsWith(TEXT("S47Light.land.")))
+				{
+					bCaptureHiddenOutpostLight = true;
+					break;
+				}
+			}
+			if (!bCaptureHiddenOutpostLight)
+			{
+				OutReason = TEXT("HiddenLight");
+				return true;
+			}
+		}
 		if (Decal && (Decal->bHiddenInGame || !Decal->IsVisible())) { OutReason = TEXT("HiddenDecal"); return true; }
 
 		const FString CompName = Comp->GetName();
@@ -1227,6 +1280,16 @@ namespace
 			OutReason = TEXT("DynamicDoorLeaf");
 			return true;
 		}
+		if (CompName.StartsWith(TEXT("S47LandCairn_"))
+			|| CompName.StartsWith(TEXT("S47LandShack_"))
+			|| CompName.StartsWith(TEXT("S47LandMine_"))
+			|| CompName.StartsWith(TEXT("S47LandMineCave_"))
+			|| CompName.StartsWith(TEXT("S47LandMill_"))
+			|| CompName.StartsWith(TEXT("S47Place_")))
+		{
+			OutReason = TEXT("DynamicLandPlace");
+			return true;
+		}
 		if (NodeName.StartsWith(TEXT("town-remodel:")) && (NodeName.Contains(TEXT("Leaf")) || NodeName.EndsWith(TEXT("Door"))) && !NodeName.Contains(TEXT("Frame")))
 		{
 			OutReason = TEXT("DynamicDoorLeaf");
@@ -1240,6 +1303,28 @@ namespace
 		if (CompName.Contains(TEXT("gasRollUp")) || NodeName.Contains(TEXT("gasRollUp")))
 		{
 			OutReason = TEXT("DynamicDoorLeaf");
+			return true;
+		}
+		// Outposts dynamic/animated/drifting props & runtime lamps
+		if (NodeName == TEXT("motel-v2:live-room6-window") || CompName == TEXT("motel-v2:live-room6-window")
+			|| NodeName.StartsWith(TEXT("highway:ranch:")) || NodeName.StartsWith(TEXT("farm:gate:"))
+			|| NodeName == TEXT("s1receiverDial") || CompName.Contains(TEXT("SM_FieldKit_ReceiverDial"))
+			|| CompName.StartsWith(TEXT("S47StreetLamp_motel_"))
+			|| CompName.StartsWith(TEXT("S47TrafoLamp")) || CompName.StartsWith(TEXT("S47FarmLamp")) || CompName.StartsWith(TEXT("S47SignLamp"))
+			|| CompName.StartsWith(TEXT("S47LandCairn_"))
+			|| CompName == TEXT("S47LandShack_Door") || CompName == TEXT("S47LandShack_Calendar")
+			|| CompName == TEXT("S47LandShack_Page") || CompName == TEXT("S47LandShack_Glass") || CompName == TEXT("S47LandShack_LampGlass"))
+		{
+			OutReason = TEXT("DynamicOutpostProp");
+			return true;
+		}
+		if (CompName.StartsWith(TEXT("S47LandMill_"))
+			&& (CompName.EndsWith(TEXT("_Head")) || CompName.EndsWith(TEXT("_Wheel")) || CompName.EndsWith(TEXT("_Rod"))
+				|| CompName.EndsWith(TEXT("_Float")) || CompName.EndsWith(TEXT("_Lid")) || CompName.EndsWith(TEXT("_Page"))
+				|| CompName.EndsWith(TEXT("_VaneLabel")) || CompName.EndsWith(TEXT("_WireRun"))
+				|| CompName.Contains(TEXT("_WireKnot")) || CompName.EndsWith(TEXT("_LidWire")) || CompName.EndsWith(TEXT("_Ground"))))
+		{
+			OutReason = TEXT("DynamicWindmillPart");
 			return true;
 		}
 
@@ -1364,31 +1449,34 @@ namespace
 		}
 
 		// 1) Farm / HighwayRanch / Land places (Outposts)
-		if (MatchesFarmNameOrTag(CompName, NodeName, Comp->ComponentTags)
-			|| MatchesFarmAttachChain(Comp, Web, SceneNodeNames)
-			|| MeshPath.Contains(TEXT("/FarmBuildings/")) || MeshPath.Contains(TEXT("/FarmDressing/"))
+		if (CompName.StartsWith(TEXT("S47Place_trough")) || CompName.StartsWith(TEXT("S47Land")) || CompName.StartsWith(TEXT("S47Impact")))
+		{
+			OutSublevel = ESublevelId::Outposts;
+			OutCategory = (CompName.StartsWith(TEXT("S47LandMill_")) && WorldLocUE.X > 400000.0 && FMath::Abs(WorldLocUE.Y - 21300.0) < 12000.0)
+				? TEXT("Farm") : TEXT("LandPlaces");
+			OutSourceHint = (OutCategory == TEXT("Farm")) ? TEXT("S47FarmWindmill") : TEXT("FS47Places");
+			return true;
+		}
+		const bool bTownOrSiteNotFarm = CompName.StartsWith(TEXT("S47TempSite_"))
+			|| CompName.StartsWith(TEXT("TownRemodel"))
+			|| CompName.StartsWith(TEXT("S47Homes"))
+			|| CompName.StartsWith(TEXT("S47NewHomes"))
+			|| CompName.StartsWith(TEXT("S47Place_"))
+			|| NodeName.StartsWith(TEXT("town-remodel:"))
+			|| WorldLocUE.Y > 180000.0;
+		const bool bFarmAssetFallback = !bTownOrSiteNotFarm && (
+			MeshPath.Contains(TEXT("/FarmBuildings/")) || MeshPath.Contains(TEXT("/FarmDressing/"))
 			|| MeshPath.Contains(TEXT("/AldereteV2/")) || MeshPath.Contains(TEXT("/Lived/Farm"))
 			|| MeshPath.Contains(TEXT("/Lived/Farmyard/"))
 			|| DecalMatPath.Contains(TEXT("/FarmBuildings/")) || DecalMatPath.Contains(TEXT("/Lived/Farm"))
-			|| DecalMatPath.Contains(TEXT("/AldereteV2/")))
+			|| DecalMatPath.Contains(TEXT("/AldereteV2/")));
+		if (MatchesFarmNameOrTag(CompName, NodeName, Comp->ComponentTags)
+			|| MatchesFarmAttachChain(Comp, Web, SceneNodeNames)
+			|| bFarmAssetFallback)
 		{
 			OutSublevel = ESublevelId::Outposts;
 			OutCategory = TEXT("Farm");
 			OutSourceHint = TEXT("S47FarmWorld");
-			return true;
-		}
-		if (CompName.StartsWith(TEXT("S47LandMill_")) && WorldLocUE.X > 400000.0 && FMath::Abs(WorldLocUE.Y - 21300.0) < 12000.0)
-		{
-			OutSublevel = ESublevelId::Outposts;
-			OutCategory = TEXT("Farm");
-			OutSourceHint = TEXT("S47FarmWindmill");
-			return true;
-		}
-		if (CompName.StartsWith(TEXT("S47Land")) || CompName.StartsWith(TEXT("S47Impact")))
-		{
-			OutSublevel = ESublevelId::Outposts;
-			OutCategory = TEXT("LandPlaces");
-			OutSourceHint = TEXT("FS47Places");
 			return true;
 		}
 
@@ -1579,7 +1667,7 @@ namespace
 			OutSourceHint = TEXT("SpatialStation01");
 			return true;
 		}
-		if (FMath::Abs(WorldLocUE.X) < 50000.0 && WorldLocUE.Y > 55000.0 && WorldLocUE.Y < 85000.0)
+		if (FMath::Abs(WorldLocUE.X) < 50000.0 && WorldLocUE.Y >= 64500.0 && WorldLocUE.Y < 74000.0)
 		{
 			OutSublevel = ESublevelId::Outposts;
 			OutCategory = TEXT("Motel");
@@ -2442,6 +2530,7 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 	S47FreeformTerrain::Reconcile(Main);
 	S47FreeformTerrain::FollowArea(Web);
 	S47FarmWorld::Reconcile(Main);
+	S47FarmLights::Update(Main, 0.0);
 	S47CalicheAccess::Update();
 	S47StationExterior::Step(Main);
 	S47StationGrime::Step(Main);

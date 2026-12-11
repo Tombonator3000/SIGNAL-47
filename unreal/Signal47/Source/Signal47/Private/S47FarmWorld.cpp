@@ -16,6 +16,10 @@
 #include "S47Glow.h"
 #include "S47Walker.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/LightComponent.h"
+#include "Engine/DecalActor.h"
+#include "Engine/Level.h"
+#include "Components/DecalComponent.h"
 #include "S47Main.h"
 #include "S47World.h"
 #include "S47Web.h"
@@ -216,6 +220,40 @@ namespace
  {
   if(DecalWorld.Get()!=W){DecalWorld=W;FarmDecals.Reset();DecalTones.Reset();bDecalsTried=false;DecalDay=-1.f;}
   if(!On||bDecalsTried||!S47FarmBuildings::Available())return;bDecalsTried=true;
+  if(W&&W->HasBakedOutposts())
+  {
+   TArray<ULevel*> Levels;W->CollectLoadedOutpostsLevels(Levels,false);
+   for(ULevel* Lvl:Levels)for(AActor* A:Lvl->Actors)
+   {
+    if(!IsValid(A)||!A->ActorHasTag(TEXT("S47Scope.FarmRoad")))continue;
+    auto* DC=A->FindComponentByClass<UDecalComponent>();
+    UMaterialInterface* Mat=DC?DC->GetDecalMaterial():nullptr;
+    if(!DC||!Mat)continue;
+    const FString MatName=Mat->GetName();
+    FLinearColor Tint=FLinearColor::White,ByDay=DecalSoilByDay;float Opacity=1.f;
+    if(MatName.Contains(TEXT("RoadDecal"))||MatName.Contains(TEXT("RoadEnd"))||MatName.Contains(TEXT("TrackDecal")))
+    {Tint=DecalRoadTint;ByDay=DecalRoadByDay;Opacity=1.f;}
+    else if(MatName.Contains(TEXT("GroundBand")))
+    {Tint=DecalBandTint;Opacity=DecalBandOpacity;}
+    else if(MatName.Contains(TEXT("WornField")))
+    {
+     const float HalfAcross=DC->DecalSize.Y;
+     if(HalfAcross>=1000.f){Tint=DecalFieldTint;Opacity=DecalYardOpacity;}
+     else if(HalfAcross>=200.f){Tint=DecalFieldTint;Opacity=DecalDoorOpacity;}
+     else{Tint=DecalCornerTint;Opacity=DecalCornerOpacity;}
+    }
+    else continue;
+    auto* Mid=Cast<UMaterialInstanceDynamic>(Mat);
+    if(!Mid){Mid=UMaterialInstanceDynamic::Create(Mat,DC);DC->SetDecalMaterial(Mid);}
+    if(Mid)
+    {
+     Mid->SetVectorParameterValue(TEXT("Tint"),Tint);Mid->SetScalarParameterValue(TEXT("Opacity"),Opacity);
+     Mid->SetForceMipLevelsToBeResident(true,true,-1.f,0,true);
+     DecalTones.Add({Mid,Tint,ByDay});
+    }
+   }
+   return;
+  }
   const auto Load=[](const TCHAR* Name)->UMaterialInterface*
   {
    const FString Package=FString::Printf(TEXT("/Game/FarmBuildings/Materials/%s"),Name);
@@ -332,7 +370,7 @@ namespace
   // The road area draws this land itself; only SARO's terms lack it. The ring's and each strip's own material: their day tones follow.
   Show(YardGround.Get(),Area==TEXT("saro"),NodeMaterial(W,7));
   // With the decals the ribbon goes: an opaque plate can only ever end in an edge.
-  Show(FarmRoad.Get(),(Area==TEXT("saro")||bRoadArea)&&FarmDecals.IsEmpty(),NodeMaterial(W,bRoadArea?1250:959));
+  Show(FarmRoad.Get(),(Area==TEXT("saro")||bRoadArea)&&FarmDecals.IsEmpty()&&!W->HasBakedOutposts(),NodeMaterial(W,bRoadArea?1250:959));
  }
  // The exported strip lies 3.5 cm over the land at rows 4 m apart, -.9 to 6.7 cm between them, with a shadow under its edge.
  // FarmRoad replaces it in Freeform: sunk this far it stays out of sight, and the walking floor is the terrain's and does not move.
@@ -353,14 +391,59 @@ namespace
  // The original barn, house and sheds. Freeform only; each is a whole mesh turned on the spot, as the plan has it.
  struct FBuilding{TWeakObjectPtr<UStaticMeshComponent> C;FVector Road;double Degrees=0;};
  TArray<FBuilding> Buildings;TWeakObjectPtr<AS47Web> BuildingWorld;bool bBuildingsTried=false;
- TWeakObjectPtr<UMaterialInstanceDynamic> WindowMid;FLinearColor WindowLit=FLinearColor::Black;
+ TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> WindowMids;FLinearColor WindowLit=FLinearColor::Black;
  TWeakObjectPtr<UPointLightComponent> BarnDay;
+ TArray<TWeakObjectPtr<UPointLightComponent>> BakedBarnDays;
  // ALDERETE-V2-20261119: V2's furniture and its lit glass, on the shell's pivot; not sites (BuildingsShown counts those).
  TArray<FBuilding> HouseExtras;TWeakObjectPtr<UStaticMeshComponent> LitPanes;bool bPanesLit=false;
  void BuildBuildings(AS47Web* W,bool On)
  {
-  if(BuildingWorld.Get()!=W){BuildingWorld=W;Buildings.Reset();HouseExtras.Reset();LitPanes.Reset();WindowMid.Reset();bBuildingsTried=false;}
+  if(BuildingWorld.Get()!=W){BuildingWorld=W;Buildings.Reset();HouseExtras.Reset();LitPanes.Reset();WindowMids.Reset();BarnDay.Reset();BakedBarnDays.Reset();bBuildingsTried=false;}
   if(!On||bBuildingsTried||!S47FarmBuildings::Available())return;bBuildingsTried=true;
+  if(W&&W->HasBakedOutposts())
+  {
+   TArray<ULevel*> Levels;W->CollectLoadedOutpostsLevels(Levels,false);
+   for(ULevel* Lvl:Levels)for(AActor* A:Lvl->Actors)
+   {
+    if(!IsValid(A)||!A->ActorHasTag(TEXT("S47Scope.FarmRoad")))continue;
+    auto* SMC=A->FindComponentByClass<UStaticMeshComponent>();
+    if(!SMC)continue;
+    const int32 Slot=SMC->GetMaterialIndex(TEXT("M_Farm_WindowLit"));
+    if(Slot!=INDEX_NONE)if(auto* Mid=SMC->CreateDynamicMaterialInstance(Slot)){WindowMids.Add(Mid);WindowLit=Mid->K2_GetVectorParameterValue(TEXT("EmissiveFactor"));}
+   }
+   for(ULightComponent* LC:W->FindBakedLightsByRole(TEXT("S47Light.farm.barn"),true))
+   {
+    if(auto* Pt=Cast<UPointLightComponent>(LC))
+    {
+     Pt->SetMobility(EComponentMobility::Movable);Pt->SetIntensityUnits(ELightUnits::Lumens);
+     Pt->SetLightColor(FLinearColor(1.f,.93f,.82f));Pt->SetAttenuationRadius(1100.f);Pt->SetCastShadows(false);Pt->SetVolumetricScatteringIntensity(0.f);
+     BakedBarnDays.Add(Pt);
+    }
+   }
+   if(BakedBarnDays.IsEmpty()&&S47FarmBuildings::Sites().Num()>0)
+   {
+    auto* L=NewObject<UPointLightComponent>(W,TEXT("BarnDay"));L->SetupAttachment(W->GetRootComponent());L->SetMobility(EComponentMobility::Movable);L->SetIntensityUnits(ELightUnits::Lumens);L->SetIntensity(0);
+    L->SetLightColor(FLinearColor(1.f,.93f,.82f));L->SetAttenuationRadius(1100.f);L->SetCastShadows(false);L->SetVolumetricScatteringIntensity(0.f);L->ComponentTags.AddUnique(TEXT("S47Light.farm.barn"));L->RegisterComponent();
+    const S47FarmBuildings::FSite& BarnSite=S47FarmBuildings::Sites()[0];
+    const FVector BarnPos=S47Three::ToUE(S47FarmBuildings::Anchor(BarnSite))+FVector(0,0,330);
+    L->SetWorldLocation(BarnPos);
+    BarnDay=L;
+   }
+   if(S47FarmHouseV2::Has()&&S47FarmHouseV2::FurnitureHere()&&S47FarmBuildings::Sites().Num()>1)
+   {
+    const S47FarmBuildings::FSite& House=S47FarmBuildings::Sites()[1];
+    if(auto* Mesh=LoadObject<UStaticMesh>(nullptr,S47FarmHouseV2::LitPanesMesh(),nullptr,LOAD_NoWarn|LOAD_Quiet))
+    {
+     auto* C=NewObject<UStaticMeshComponent>(W);C->SetupAttachment(W->GetRootComponent());C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Mesh);
+     C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCollisionResponseToAllChannels(ECR_Ignore);
+     C->SetReceivesDecals(false);C->SetCastShadow(false);C->RegisterComponent();
+     W->AdoptNode(C,INDEX_NONE,TEXT("farm:building:houseLitPanes"));
+     HouseExtras.Add({C,S47FarmBuildings::Anchor(House),FMath::RadiansToDegrees(-House.Yaw)});
+     LitPanes=C;
+    }
+   }
+   return;
+  }
   for(const S47FarmBuildings::FSite& Site:S47FarmBuildings::Sites())
   {
    auto* Mesh=LoadObject<UStaticMesh>(nullptr,Site.Mesh);
@@ -402,12 +485,12 @@ namespace
    // The daylight that gets in through the big doors and the gaps in the boards. Off after dark.
    if(FCString::Stristr(Site.Mesh,TEXT("Barn")))
    {
-    auto* L=NewObject<UPointLightComponent>(W);L->SetupAttachment(C);L->SetMobility(EComponentMobility::Movable);L->SetIntensityUnits(ELightUnits::Lumens);L->SetIntensity(0);
-    L->SetLightColor(FLinearColor(1.f,.93f,.82f));L->SetAttenuationRadius(1100.f);L->SetCastShadows(false);L->SetVolumetricScatteringIntensity(0.f);L->RegisterComponent();L->SetRelativeLocation(FVector(0,0,330));
+    auto* L=NewObject<UPointLightComponent>(W,TEXT("BarnDay"));L->SetupAttachment(C);L->SetMobility(EComponentMobility::Movable);L->SetIntensityUnits(ELightUnits::Lumens);L->SetIntensity(0);
+    L->SetLightColor(FLinearColor(1.f,.93f,.82f));L->SetAttenuationRadius(1100.f);L->SetCastShadows(false);L->SetVolumetricScatteringIntensity(0.f);L->ComponentTags.AddUnique(TEXT("S47Light.farm.barn"));L->RegisterComponent();L->SetRelativeLocation(FVector(0,0,330));
     BarnDay=L;
    }
    const int32 Slot=C->GetMaterialIndex(TEXT("M_Farm_WindowLit"));
-   if(Slot!=INDEX_NONE)if(auto* Mid=C->CreateDynamicMaterialInstance(Slot)){WindowMid=Mid;WindowLit=Mid->K2_GetVectorParameterValue(TEXT("EmissiveFactor"));}
+   if(Slot!=INDEX_NONE)if(auto* Mid=C->CreateDynamicMaterialInstance(Slot)){WindowMids.Add(Mid);WindowLit=Mid->K2_GetVectorParameterValue(TEXT("EmissiveFactor"));}
   }
   if(S47FarmHouseV2::Has()&&S47FarmHouseV2::FurnitureHere()&&S47FarmBuildings::Sites().Num()>1)
   {
@@ -455,6 +538,7 @@ namespace
   bPanesLit=On&&(Hour>=18.25||Hour<6.25);
   if(auto* C=LitPanes.Get()){const bool bShow=bPanesLit&&S47HighwayLandscape::Exterior(W->Area());if(C->IsVisible()!=bShow)C->SetVisibility(bShow);}
   const int32 State=!On?0:(Hour>=18.75||Hour<6.25)?2:1; // Same night as S47FarmNight.
+  if(auto* L=BarnDay.Get(); L&&W&&W->HasBakedOutposts())L->SetWorldLocation(S47Three::ToUE(S47FarmWorld::RoadToArea(W->Area(),S47FarmBuildings::Anchor(S47FarmBuildings::Sites()[0])))+FVector(0,0,330));
   if(State==WindowState)return;WindowState=State;
   for(const FWindowGlow& Row:WindowGlows)if(FS47GlowPoints* G=W->Glow(Row.Node))
   {
@@ -462,8 +546,19 @@ namespace
    G->SetOutputScale(Row.Index,State==1?0.f:1.f);
   }
   for(const FWindowGlow& Row:YardGlows)if(FS47GlowPoints* G=W->Glow(Row.Node))if(G->Bill.IsValidIndex(Row.Index)&&G->Bill[Row.Index].IsValid())G->Bill[Row.Index]->SetVisibility(!On);
-  if(auto* Mid=WindowMid.Get())Mid->SetVectorParameterValue(TEXT("EmissiveFactor"),State==2?WindowLit:FLinearColor::Black);
-  if(auto* L=BarnDay.Get())L->SetIntensity(State==1?1100.f:0.f);
+  for(const auto& WeakMid:WindowMids)if(auto* Mid=WeakMid.Get())Mid->SetVectorParameterValue(TEXT("EmissiveFactor"),State==2?WindowLit:FLinearColor::Black);
+  for(const auto& WeakL:BakedBarnDays)if(auto* L=WeakL.Get())
+  {
+   const bool bLit=State==1;
+   L->SetIntensity(bLit?1100.f:0.f);
+   if(L->IsVisible()!=bLit)L->SetVisibility(bLit);
+  }
+  if(auto* L=BarnDay.Get())
+  {
+   const bool bLit=State==1;
+   L->SetIntensity(bLit?1100.f:0.f);
+   if(L->IsVisible()!=bLit)L->SetVisibility(bLit);
+  }
  }
  // A save from before the buildings can stand where a wall is now. The walker never enters one by itself, and it
  // could not leave one either: walk it out to the nearest clear ground. No save field changes.
@@ -484,7 +579,7 @@ namespace
  }
  void Build(AS47Web* W)
  {
-  if(Built==W)return;Built=W;Parts.Reset();auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));if(!Cube)return;
+  if(Built==W)return;Built=W;Parts.Reset();if(W&&W->HasBakedOutposts())return;auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));if(!Cube)return;
   auto* PostMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Lived/Farmyard/SM_Yard_FencePost.SM_Yard_FencePost"));
   auto* BunkMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Lived/Farmyard/SM_Yard_FeedBunk.SM_Yard_FeedBunk"));
   auto* Wood=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/TownBuildings/Materials/M_Town_DarkWood.M_Town_DarkWood"));auto* Metal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/TownBuildings/Materials/M_Town_Metal.M_Town_Metal"));
@@ -551,7 +646,9 @@ namespace S47FarmWorld
  }
  bool BuildingsShown(const US47Main* M)
  {
-  if(!M||!M->Web||BuildingWorld.Get()!=M->Web.Get()||Buildings.Num()!=S47FarmBuildings::Sites().Num())return false;
+  if(!M||!M->Web||BuildingWorld.Get()!=M->Web.Get())return false;
+  if(M->Web->HasBakedOutposts())return Enabled(M)&&GateReady(M)&&S47FarmBuildings::Available();
+  if(Buildings.Num()!=S47FarmBuildings::Sites().Num())return false;
   for(const auto& B:Buildings){const auto* C=B.C.Get();if(!C||!C->GetStaticMesh()||!C->IsVisible()||C->bHiddenInGame)return false;}
   return true;
  }
@@ -570,12 +667,31 @@ namespace S47FarmWorld
  {
   if(!M||!M->Web)return FVector::ZeroVector;FBox Bounds(ForceInit);
   // Between the house and the barn: the yard, not a point inside a wall. Without them, the middle of the old group.
-  if(BuildingsShown(M)){for(int32 I=0;I<2;++I)Bounds+=Buildings[I].C->Bounds.GetBox();return S47Three::ToThree(Bounds.GetCenter());}
+  if(BuildingsShown(M))
+  {
+   if(M->Web->HasBakedOutposts())
+   {
+    ULevel* Lvl=(M->Web->Area()==TEXT("saro"))?M->Web->BakedOutpostsFarmSaroLevel():M->Web->BakedOutpostsMainLevel();
+    if(Lvl)for(AActor* A:Lvl->Actors)
+    {
+     if(!IsValid(A)||!A->ActorHasTag(TEXT("S47Scope.FarmRoad")))continue;
+     if(auto* SMC=A->FindComponentByClass<UStaticMeshComponent>())if(SMC->GetStaticMesh())
+     {
+      const FString MN=SMC->GetStaticMesh()->GetName();
+      if(MN.Contains(TEXT("Barn"))||MN.Contains(TEXT("FarmHouse"))||MN.Contains(TEXT("Alderete")))Bounds+=SMC->Bounds.GetBox();
+     }
+    }
+    if(Bounds.IsValid)return S47Three::ToThree(Bounds.GetCenter());
+    if(S47FarmBuildings::Sites().Num()>=2)return RoadToArea(M->Web->Area(),(S47FarmBuildings::Anchor(S47FarmBuildings::Sites()[0])+S47FarmBuildings::Anchor(S47FarmBuildings::Sites()[1]))*.5);
+   }
+   for(int32 I=0;I<2;++I)Bounds+=Buildings[I].C->Bounds.GetBox();
+   return S47Three::ToThree(Bounds.GetCenter());
+  }
   for(int32 I=0;;++I){const auto* N=M->Web->Node(I);if(!N)break;if(N->Name.StartsWith(TEXT("highway:ranch:g")))if(auto* C=Cast<UStaticMeshComponent>(N->Comp.Get()))Bounds+=C->Bounds.GetBox();}return Bounds.IsValid?S47Three::ToThree(Bounds.GetCenter()):FVector::ZeroVector;
  }
  void Reconcile(US47Main* M)
  {
-  if(!M||!M->Web||!M->World)return;auto* W=M->Web.Get();const bool bLandscape=S47FreeformTerrain::Reconcile(M);S47FreeformTerrain::FollowArea(W);S47RoadEdge::Reconcile(W,bLandscape);ReconcileRanch(M);const bool On=Enabled(M)&&GateReady(M);M->World->ReconcileFarm(On);Build(W);BuildBuildings(W,On);S47FarmWindmill::Reconcile(W,On);S47FarmDressing::Reconcile(W,On);BuildFarmDecals(W,On);ClearRoad(W,On);ClearHousePad(W,On);SinkRanchRoad(W,On);ReconcileGround(W,On);ReconcileWindow(M,W,On);if(On)ToneFarmDecals(M);
+  if(!M||!M->Web||!M->World)return;auto* W=M->Web.Get();const bool bLandscape=S47FreeformTerrain::Reconcile(M);S47FreeformTerrain::FollowArea(W);S47RoadEdge::Reconcile(W,bLandscape);ReconcileRanch(M);W->RefreshOutpostsVisibility();const bool On=Enabled(M)&&GateReady(M);M->World->ReconcileFarm(On);Build(W);BuildBuildings(W,On);S47FarmWindmill::Reconcile(W,On);S47FarmDressing::Reconcile(W,On);BuildFarmDecals(W,On);ClearRoad(W,On);ClearHousePad(W,On);SinkRanchRoad(W,On);ReconcileGround(W,On);ReconcileWindow(M,W,On);if(On)ToneFarmDecals(M);
   if(On)KeepPlayerOutOfWalls(M,W);
   if(On)M->World->KeepParkedOutOfFarmWalls();
   const bool Apply=AppliedWorld!=W||AppliedArea!=W->Area()||AppliedOn!=On;
@@ -612,7 +728,7 @@ namespace S47FarmWorld
   for(const auto& R:Rocks){auto* C=R.C.Get();FTransform T;if(!C||!C->GetInstanceTransform(R.Index,T,false)||!T.Equals(Enabled(M)?R.Clear:R.Original,.00001))Good=false;}
   Lines.Add(FString::Printf(TEXT("%s farm road clearance actual instance bounds checked=%d relocated=%d mode=%s"),Good?TEXT("PASS"):TEXT("FAIL"),Checked,Rocks.Num(),Enabled(M)?TEXT("Freeform"):TEXT("Story")));return Good;
  }
- bool Ready(US47Main* M){TArray<FString> Clearance;return RoadClearance(M,Clearance)&&Enabled(M)&&GateReady(M)&&HouseVisible(M)&&Built==M->Web.Get()&&Parts.Num()>30;}
+ bool Ready(US47Main* M){TArray<FString> Clearance;return RoadClearance(M,Clearance)&&Enabled(M)&&GateReady(M)&&HouseVisible(M)&&Built==M->Web.Get()&&(M->Web->HasBakedOutposts()||Parts.Num()>30);}
  bool Audit(US47Main* M,TArray<FString>& Lines)
  {
   const bool Good=M&&GateReady(M)&&RoadClearance(M,Lines)&&(!Enabled(M)||Ready(M));Lines.Add(FString(Good?TEXT("PASS "):TEXT("FAIL "))+TEXT("farm exact gate partitions, native housegroup and mode-derived physical access"));return Good;

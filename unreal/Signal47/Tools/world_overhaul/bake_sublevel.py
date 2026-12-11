@@ -409,16 +409,47 @@ def _add_actor_tags(actor, tag_list):
     actor.set_editor_property('tags', existing)
 
 
-def _terrain_roads_scope_tag(sublevel, item):
-    if sublevel != 'Caliche_TerrainRoads':
-        return None
-    if (
-        item.get('SourceOwner') != 'S47Web_0:HighwayLandscapeRoot'
-        or item.get('ComponentName') == 'N1242'
-        or 'SM_FF_Ground_Road' in item.get('StaticMesh', '')
-    ):
-        return 'S47Scope.RoadOnly'
-    return 'S47Scope.SharedLandscape'
+def _scope_tags(sublevel, item):
+    if sublevel == 'Caliche_TerrainRoads':
+        if (
+            item.get('SourceOwner') != 'S47Web_0:HighwayLandscapeRoot'
+            or item.get('ComponentName') == 'N1242'
+            or 'SM_FF_Ground_Road' in item.get('StaticMesh', '')
+        ):
+            return ['S47Scope.RoadOnly']
+        return ['S47Scope.SharedLandscape']
+    if sublevel == 'Caliche_Outposts':
+        cat = item.get('Category', '')
+        cname = item.get('ComponentName', '')
+        source_owner = item.get('SourceOwner', '')
+        area = item.get('Area', '')
+        dyn_tag = item.get('DynamicRoleTag', '')
+        if cname.startswith('S47Place_trough_') or source_owner.endswith(':FS47Places') or cat == 'LandPlaces':
+            return ['S47Scope.LandRoad']
+        if cat == 'Farm' or dyn_tag.startswith('S47Light.farm.'):
+            return ['S47Scope.FarmRoad']
+        if cat == 'Motel' or dyn_tag.startswith('S47Light.motel.') or area == 'saro':
+            return ['S47Scope.MotelSaro']
+        if cat == 'Station01' or dyn_tag.startswith('S47Light.station01.') or area == 'station01':
+            return ['S47Scope.Station01']
+        if dyn_tag.startswith('S47Light.land.'):
+            return ['S47Scope.LandRoad']
+    return []
+
+
+def _merged_tags(*groups):
+    out = []
+    for g in groups:
+        if not g:
+            continue
+        if isinstance(g, str):
+            items = [g]
+        else:
+            items = g
+        for t in items:
+            if t and t not in out:
+                out.append(t)
+    return out
 
 
 def _unique_label(base, used_labels):
@@ -622,7 +653,7 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
                             for c_idx, val in enumerate(cd):
                                 is_last = (idx == len(kept_instances) - 1 and c_idx == len(cd) - 1)
                                 hism.set_custom_data_value(idx, c_idx, float(val), is_last)
-            actor_tags = [t for t in (dyn_tag, _terrain_roads_scope_tag(sublevel, m)) if t]
+            actor_tags = _merged_tags(dyn_tag, _scope_tags(sublevel, m))
             if actor_tags:
                 _add_actor_tags(actor, actor_tags)
             actor.set_actor_label(label)
@@ -639,9 +670,11 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
                 if mat_obj is not None:
                     smc.set_material(int(ms['SlotIndex']), mat_obj)
             smc.set_cast_shadow(bool(m.get('CastShadow', False)))
+            if not bool(m.get('bVisible', True)):
+                smc.set_visibility(False)
             _apply_walker_collision(smc, m)
             actor.set_actor_scale3d(scale)
-            actor_tags = [t for t in (dyn_tag, _terrain_roads_scope_tag(sublevel, m)) if t]
+            actor_tags = _merged_tags(dyn_tag, _scope_tags(sublevel, m))
             if actor_tags:
                 _add_actor_tags(actor, actor_tags)
             actor.set_actor_label(label)
@@ -686,9 +719,17 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
                 lc.set_source_width(float(lt.get('SourceWidth', 64.0)))
             if hasattr(lc, 'set_source_height'):
                 lc.set_source_height(float(lt.get('SourceHeight', 64.0)))
+        lc.set_visibility(bool(lt.get('bVisible', True)))
         dyn_tag = lt.get('DynamicRoleTag', '')
+        light_tags = _merged_tags(dyn_tag, _scope_tags(sublevel, lt))
+        if light_tags:
+            _add_actor_tags(actor, light_tags)
         if dyn_tag:
-            _add_actor_tags(actor, [dyn_tag])
+            ctags = list(lc.component_tags)
+            dname = unreal.Name(dyn_tag)
+            if dname not in ctags:
+                ctags.append(dname)
+                lc.set_editor_property('component_tags', ctags)
         label = _unique_label(lt.get('ComponentName') or 'BakedLight', used_labels)
         actor.set_actor_label(label)
         actor.set_folder_path(f"Lights/{lt.get('Area', area_name)}")
@@ -709,10 +750,12 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
         comp.set_mobility(_ue_mobility(dc, is_light=False))
         comp.set_decal_material(mat_obj)
         comp.set_editor_property('decal_size', _ue_vec(dc['DecalSize']))
+        if not bool(dc.get('bVisible', True)):
+            comp.set_visibility(False)
         actor.set_actor_scale3d(_ue_vec(dc['Scale3D']))
-        decal_scope = _terrain_roads_scope_tag(sublevel, dc)
-        if decal_scope:
-            _add_actor_tags(actor, [decal_scope])
+        decal_tags = _merged_tags(dc.get('DynamicRoleTag', ''), _scope_tags(sublevel, dc))
+        if decal_tags:
+            _add_actor_tags(actor, decal_tags)
         label = _unique_label(dc.get('ComponentName') or 'BakedDecal', used_labels)
         actor.set_actor_label(label)
         actor.set_folder_path(f"Baked/{dc.get('Area', area_name)}/{dc.get('Category', 'Decals')}")

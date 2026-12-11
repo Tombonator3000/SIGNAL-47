@@ -131,11 +131,20 @@ public:
 	bool AuditSaroArrival(TArray<FString>& Lines) const;
 	bool HasBakedSublevel(const TCHAR* SublevelName) const;
 	bool HasBakedTerrainRoads() const { return bTerrainRoadsBaked; }
+	bool HasBakedOutposts() const { return bOutpostsBaked; }
 	const FString& AreaName() const { return CurrentArea; }
 	bool IsDetachedBakedTerrainNode(int32 InNode) const { return DetachedBakedTerrainNodes.Contains(InNode); }
+	bool IsDetachedBakedOutpostsNode(int32 InNode) const { return DetachedBakedOutpostsNodes.Contains(InNode); }
 	void CollectLoadedTerrainRoadsLevels(TArray<class ULevel*>& OutLevels, bool bVisibleOnly = false) const;
+	void CollectLoadedOutpostsLevels(TArray<class ULevel*>& OutLevels, bool bVisibleOnly = false) const;
+	class ULevel* BakedOutpostsMainLevel() const;
+	class ULevel* BakedOutpostsFarmSaroLevel() const;
+	TArray<ULightComponent*> FindBakedLightsByRole(FName RoleTag, bool bIncludeHiddenSublevels = false) const;
+	void MarkBakedUsable(class UPrimitiveComponent* Comp, const FString& Id);
+	void RefreshOutpostsVisibility();
 	UPrimitiveComponent* BakedTerrainGroundForArea(const FString& Area, bool bCorridor = false) const;
 	void DetachBakedTerrainRoadsDuplicates();
+	void DetachBakedOutpostsDuplicates();
 	bool AuditCalicheHomes(TArray<FString>& Lines) const;
 	// D37-SARO-EMPTY-20261109: SARO's staff corner is empty (no parked staff cars), false with a SKIP line when it was not built.
 	bool AuditStaffFleet(TArray<FString>& Lines) const;
@@ -412,6 +421,7 @@ private:
 	void BuildRetroProps();
 	void BuildFieldModels();
 	void UpdateFieldModels();
+	void DetachBakedFieldModelsDuplicates();
 	TArray<TWeakObjectPtr<class UStaticMeshComponent>> FieldModelComponents, FieldModelRetired;
 	struct FFieldModelBinding { TWeakObjectPtr<class UMaterialInstanceDynamic> Mid; int32 Source; bool Shared; float Emission; };
 	TArray<FFieldModelBinding> FieldModelBindings;
@@ -486,11 +496,20 @@ private:
 	UPROPERTY() TObjectPtr<class ULevelStreamingDynamic> TerrainRoadsStation01;
 	bool bTerrainRoadsBaked = false;
 	TSet<int32> DetachedBakedTerrainNodes;
+	UPROPERTY() TObjectPtr<class ULevelStreamingDynamic> OutpostsMain;
+	UPROPERTY() TObjectPtr<class ULevelStreamingDynamic> OutpostsFarmSaro;
+	bool bOutpostsBaked = false;
+	TSet<int32> DetachedBakedOutpostsNodes;
+	TMap<TWeakObjectPtr<const class UPrimitiveComponent>, FString> BakedUsable;
+	TMap<TWeakObjectPtr<class UPrimitiveComponent>, TEnumAsByte<ECollisionEnabled::Type>> SavedOutpostsCollisions;
 	void BuildZonePostVolumes();
 	void BuildArtSublevel();
 	void BuildTerrainRoadsSublevels();
 	void UpdateTerrainRoadsSublevels(const FString& Area, bool bForceFlush = false);
 	void HideRoadOnlyActorsInLevel(class ULevelStreamingDynamic* Sublevel);
+	void BuildOutpostsSublevels();
+	void UpdateOutpostsSublevels(const FString& Area, bool bForceFlush = false);
+	void ApplyOutpostsActorScopes(const FString& Area);
 	UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> LightingFog;
 	UPROPERTY() TObjectPtr<USkyLightComponent> NightSky;
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> DawnSun;
