@@ -3177,6 +3177,14 @@ void AS47Web::ApplyOutpostsActorScopes(const FString& Area)
 	const bool bRoadArea = Area == TEXT("road") || Area == TEXT("diner");
 	const bool bSaroArea = Area == TEXT("saro");
 	const bool bStationArea = Area == TEXT("station01");
+	{
+		const ULevel* KeyMain = BakedOutpostsMainLevel();
+		const ULevel* KeyFarm = BakedOutpostsFarmSaroLevel();
+		const FString Key = FString::Printf(TEXT("%s|%d|%p|%d|%p|%d"), *Area, bFreeform ? 1 : 0,
+			KeyMain, KeyMain ? KeyMain->Actors.Num() : 0, KeyFarm, KeyFarm ? KeyFarm->Actors.Num() : 0);
+		if (Key == AppliedOutpostsScopeKey) return;
+		AppliedOutpostsScopeKey = Key;
+	}
 
 	if (ULevel* MainLvl = BakedOutpostsMainLevel())
 	{

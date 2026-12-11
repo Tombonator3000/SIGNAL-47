@@ -502,6 +502,7 @@ private:
 	TSet<int32> DetachedBakedOutpostsNodes;
 	TMap<TWeakObjectPtr<const class UPrimitiveComponent>, FString> BakedUsable;
 	TMap<TWeakObjectPtr<class UPrimitiveComponent>, TEnumAsByte<ECollisionEnabled::Type>> SavedOutpostsCollisions;
+	FString AppliedOutpostsScopeKey; // area, mode and loaded levels the scopes were last applied for (skips the per-frame pass)
 	void BuildZonePostVolumes();
 	void BuildArtSublevel();
 	void BuildTerrainRoadsSublevels();
