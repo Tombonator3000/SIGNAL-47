@@ -15,6 +15,7 @@
 #include "S47Story.h"
 #include "S47Inter.h"
 #include "S47Audio.h"
+#include "S47Observing.h"
 #include "S47Score.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -97,6 +98,7 @@ void FS47FreeformInWorldTest::Finish(bool Good,const FString& Why)
  const bool ScreensOnly=FParse::Param(FCommandLine::Get(),TEXT("S47FreeformScreensOnly"));
  const bool SearchOnly=FParse::Param(FCommandLine::Get(),TEXT("S47ReceiverSearchOnly"));
  const bool SoundOnly=FParse::Param(FCommandLine::Get(),TEXT("S47SoundReferencesOnly"));
+ const int32 PartialModes=int32(ScreensOnly)+int32(SearchOnly)+int32(SoundOnly);
  if(Good)for(const TCHAR* Name:{TEXT("operations.png"),TEXT("status.png"),TEXT("tracking.png"),TEXT("receiver.png"),TEXT("pump-before.png"),TEXT("pump-after.png"),TEXT("actual-jeep-driver.png"),TEXT("fysisk-audio.png"),TEXT("space-reference-desk.png"),TEXT("receiver-search.png")})
  {
   if(SearchOnly!=(FString(Name)==TEXT("receiver-search.png")))continue;
@@ -123,6 +125,13 @@ void FS47FreeformInWorldTest::Finish(bool Good,const FString& Why)
   S47J::Set(O,TEXT("method"),TEXT("Production CRT opening and live session update, explicit receiver dial values, carrier graph response, music hold, screen switch, power loss and native screenshot."));
   S47J::Set(O,TEXT("limits"),TEXT("Isolated developer profile and explicit dial/camera fixtures; no actual mouse navigation or human listening acceptance. PCM is tested separately by ReceiverMonitorSelfTest."));
  }
+ S47J::Set(O,TEXT("partial"),PartialModes!=0);
+ if(PartialModes>1)
+ {
+  S47J::Set(O,TEXT("scope"),TEXT("invalid overlapping partial routes"));
+  S47J::Set(O,TEXT("method"),TEXT("No route selected."));
+  S47J::Set(O,TEXT("limits"),TEXT("Use one partial mode per process."));
+ }
  if(!Root.IsEmpty())FFileHelper::SaveStringToFile(S47J::Write(O,true),*(Root/TEXT("result.json")));
  FPlatformMisc::RequestExitWithStatus(false,Good?0:1);
 }
@@ -136,6 +145,11 @@ void FS47FreeformInWorldTest::Step(double Dt)
   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   if(!User.StartsWith(TEXT("/tmp/"))){Finish(false,TEXT("explicit temporary profile required"));return;}
   Root=FPaths::ProjectSavedDir()/TEXT("FreeformInWorldTest");IFileManager::Get().MakeDirectory(*Root,true);
+  // The receipt and required screenshots belong to exactly one route.
+  const auto* Cmd=FCommandLine::Get();
+  if(int32(FParse::Param(Cmd,TEXT("S47FreeformScreensOnly")))+int32(FParse::Param(Cmd,TEXT("S47ReceiverSearchOnly")))
+     +int32(FParse::Param(Cmd,TEXT("S47SoundReferencesOnly")))>1)
+  {Finish(false,TEXT("select only one in-world partial route"));return;}
  }
  Age+=FMath::Clamp(Dt,0.,.2);if(Age>238){Finish(false,TEXT("bounded in-world test timeout"));return;}
  if(!M||!M->Flow||!M->Freeform||!M->Freeform->Active()||!M->Freeform->Field||!M->Web||!M->Web->IsLoaded()||!M->World||!M->Player||M->Flow->bStarting||S47Startup::Blocking())return;
@@ -147,7 +161,14 @@ void FS47FreeformInWorldTest::Step(double Dt)
   if(F.Director)F.Director->Stop();DayBefore=F.Day();CardsBefore=Cards(DayBefore);CaptureCards(TEXT("before-save"));
   if(!Check(F.Jobs().Num()>=3&&!CardsBefore.IsEmpty(),TEXT("daily source parameter cards exist in production session")))return;
   if(FParse::Param(FCommandLine::Get(),TEXT("S47ReceiverSearchOnly")))
-  {if(!OpenScreen(3))return;Go(50);return;}
+  {
+   // Freeform mixes the live source only when the array actually points at it.
+   int32 Pulsar=INDEX_NONE;
+   for(int32 I=0;I<F.Jobs().Num();++I)
+    if(F.Jobs()[I].Source==1&&F.Jobs()[I].Stage<=FS47FreeformSession::EJobStage::Pointed){Pulsar=I;break;}
+   if(!Check(Pulsar!=INDEX_NONE&&F.SelectJob(Pulsar)&&F.PointSelected(),TEXT("receiver search commands an available pulsar through tracking")))return;
+   Go(49);return;
+  }
   if(FParse::Param(FCommandLine::Get(),TEXT("S47SoundReferencesOnly")))
   {
    if(!Check(F.AudioDesk.IsValid(),TEXT("production reference desk exists")))return;
@@ -394,44 +415,86 @@ void FS47FreeformInWorldTest::Step(double Dt)
   if(!Check(M->Score&&!M->Score->MusicHeld(),TEXT("Freeform music is released after reference listening")))return;
   Finish(true,TEXT("six staged space references exercised through native SARO controls; no human listening acceptance"));return;
  }
+ if(Stage==49)
+ {
+  if(M->Web->DishesMoving()||Age-At<.5)return;
+  if(!Check(M->Web->DishCount()==27&&F.CurrentJob()&&F.CurrentJob()->Source==1,TEXT("pulsar array has stopped slewing")))return;
+  const auto* P=F.ConsoleProfile();
+  if(!Check(M->Story&&P,TEXT("receiver search has a live profile and receiver")))return;
+  const double Az=.5*(P->Az[0]+P->Az[1]);
+  const double El=F.CurrentJob()->bGenerated?F.CurrentJob()->Card.El:FS47Observing::Runs()[1].El;
+  // Fresh Freeform starts with the outer branches down. Check all 27 against
+  // the actual wear plan before testing both encoders on every working dish.
+  const auto& Wear=W.ArrayWear();
+  if(!Check(Wear.bActive&&Wear.DownCount()==15,TEXT("new Freeform station has fifteen dishes awaiting branch repairs")))return;
+  int32 Aligned=0;
+  for(int32 I=0;I<27;++I)
+  {
+   const bool Remote=M->Web->DishRemoteAvailable(I);
+   if(!Check(Remote==(Wear.BranchOfDish(M->Web->DishId(I))==nullptr),FString::Printf(TEXT("pulsar dish %d availability agrees with branch wear"),I)))return;
+   if(!Remote)continue;
+   if(!Check(FMath::Abs(FMath::FindDeltaAngleDegrees(M->Web->DishAz(I),Az))<=.1&&
+      FMath::Abs(M->Web->DishEl(I)-El)<=.1,FString::Printf(TEXT("pulsar encoder %d aligned on both axes"),I)))return;
+   ++Aligned;
+  }
+  if(!Check(Aligned==12&&Aligned==F.AvailableDishCount()&&!F.ArrayBlocked(),TEXT("all twelve working dishes pointed at the requested pulsar and ready to measure")))return;
+  if(!OpenScreen(3))return;Go(50);return;
+ }
  if(Stage==50)
  {
   if(Age-At<1)return;
   if(!Check(F.TerminalWindowRendered()&&M->Audio&&M->Audio->ReceiverMonitorOn(),TEXT("physical receiver starts continuous monitor through production Step")))return;
   if(!Check(M->Score&&!M->Score->MusicHeld()&&M->Score->MusicDuck()<.5,TEXT("search listening lowers the adaptive music without stopping it")))return;
-  const auto* P=F.ConsoleProfile();if(!Check(P!=nullptr,TEXT("receiver uses the current observing profile")))return;
-  auto& Rx=M->Story->Rx;Rx.Frequency=P->F;Rx.Gain=P->Gain[0];Rx.Bandwidth=P->Bw[0];Rx.Azimuth=(P->Az[0]+P->Az[1])*.5;
+  const auto* P=F.ConsoleProfile();if(!Check(M->Story&&P!=nullptr,TEXT("receiver uses the current observing profile")))return;
+  auto& Rx=M->Story->Rx;Rx.Frequency=P->F;Rx.Gain=(P->Gain[0]+P->Gain[1])*.5;Rx.Bandwidth=(P->Bw[0]+P->Bw[1])*.5;Rx.Azimuth=(P->Az[0]+P->Az[1])*.5;
   Go(51);return;
  }
  if(Stage==51)
  {
   if(Age-At<.7)return;
-  if(!Check(M->Story->Rx.Quality(*F.ConsoleProfile())>.99&&M->Audio->Carrier.Gain->Gain.Value()>.02,TEXT("meter lock produces strong carrier through live receiver update")))return;
+  const auto* Profile=F.ConsoleProfile();
+  if(!Check(Profile&&M->Story&&M->Audio&&M->Audio->ReceiverMonitorOn(),TEXT("live monitor has an active observing profile")))return;
+  const auto& Graph=M->Audio->ReceiverTexture;
+  if(!Check(Graph.Source&&Graph.Noise&&Graph.SignalGain&&Graph.NoiseGain&&Graph.Id==TEXT("freeform-source-1"),TEXT("Freeform pulsar signal and noise nodes exist")))return;
+  if(!Check(M->Story->Rx.Quality(*Profile)>.99&&Graph.SignalGain->Gain.Value()>.02,TEXT("meter lock produces strong carrier through live receiver update")))return;
   FScreenshotRequest::RequestScreenshot(Root/TEXT("receiver-search.png"),true,false);
-  M->Story->Rx.Frequency=F.ConsoleProfile()->F+.4;Go(52);return;
+  Go(57);return;
+ }
+ if(Stage==57)
+ {
+  if(Age-At<.2||FScreenshotRequest::IsScreenshotRequested())return;
+  const auto* P=F.ConsoleProfile();
+  if(!Check(M->Story&&P,TEXT("receiver remains on the selected card after capture")))return;
+  M->Story->Rx.Frequency=P->F+.4;Go(52);return;
  }
  if(Stage==52)
  {
   if(Age-At<.7)return;
-  if(!Check(M->Audio->Carrier.Gain->Gain.Value()<.001&&M->Audio->Carrier.Stat->Gain.Value()>.005,TEXT("detuning replaces locked carrier with audible search static")))return;
+  if(!Check(M->Audio&&M->Audio->ReceiverMonitorOn()&&M->Audio->ReceiverTexture.SignalGain&&M->Audio->ReceiverTexture.NoiseGain,
+    TEXT("detuning preserves both receiver nodes")))return;
+  SearchNoise=M->Audio->ReceiverTexture.NoiseGain;
+  if(!Check(M->Audio->ReceiverTexture.SignalGain->Gain.Value()<.001&&SearchNoise->Gain.Value()>.005,TEXT("detuning replaces locked carrier with audible search static")))return;
   if(!OpenScreen(0))return;Go(53);return;
  }
  if(Stage==53)
  {
   if(Age-At<.7)return;
-  if(!Check(!M->Audio->ReceiverMonitorOn()&&M->Audio->Carrier.Stat->Gain.Value()<.0001&&!M->Score->MusicHeld(),TEXT("switching workstations silences search and releases music")))return;
+  if(!Check(M->Audio&&!M->Audio->ReceiverMonitorOn()&&!M->Audio->ReceiverTexture.Source&&SearchNoise&&SearchNoise->Gain.Value()<.0001&&M->Score&&!M->Score->MusicHeld()&&M->Score->MusicDuck()>.99,TEXT("switching workstations silences search and releases music")))return;
   if(!OpenScreen(3))return;Go(54);return;
  }
  if(Stage==54)
  {
   if(Age-At<.7)return;
-  if(!Check(M->Audio->ReceiverMonitorOn(),TEXT("reopening receiver resumes continuous monitor")))return;
+  if(!Check(M->Audio&&M->Audio->ReceiverMonitorOn()&&M->Audio->ReceiverTexture.NoiseGain&&
+     M->Audio->ReceiverTexture.NoiseGain->Gain.Value()>.005,TEXT("reopening receiver resumes continuous monitor")))return;
+  // ReceiverTextureStop resets the graph. Keep its actual gain to check the fade after release.
+  SearchNoise=M->Audio->ReceiverTexture.NoiseGain;
   F.SetPowerFault(true);Go(55);return;
  }
  if(Stage==55)
  {
   if(Age-At<.7||F.PowerSagging())return; // M1-POWERFELT-20261122: the lights sag about 1.2 s before the cut
-  if(!Check(!M->Audio->ReceiverMonitorOn()&&M->Audio->Carrier.Stat->Gain.Value()<.0001,TEXT("feeder power loss silences receiver monitor")))return;
+  if(!Check(M->Audio&&!M->Audio->ReceiverMonitorOn()&&!M->Audio->ReceiverTexture.Source&&SearchNoise&&SearchNoise->Gain.Value()<.0001&&M->Score&&M->Story&&!M->Story->Rx.bPowered,TEXT("feeder power loss silences receiver monitor")))return;
   F.SetPowerFault(false);M->UI->Close(true);
   M->Player->Place(60,60,0);M->Score->Held.FaceQuiet=[] { return 47.; };
   Go(56);return;
@@ -439,6 +502,7 @@ void FS47FreeformInWorldTest::Step(double Dt)
  if(Stage==56)
  {
   if(Age-At<1)return;
+  if(!M->Score){Finish(false,TEXT("score no longer available after receiver power loss"));return;}
   if(M->Score->Playing.IsEmpty()&&Age-At<20)return;
   if(!Check(M->Space==TEXT("yard")&&!M->Score->MusicHeld(),TEXT("outdoor Freeform music is released despite an inactive Story silence timer")))return;
   if(!Check(M->Score->Playing==M->Score->MusicWant()&&M->Score->ActiveDecks()>0,TEXT("ordinary outdoor update starts the imported score stream")))return;

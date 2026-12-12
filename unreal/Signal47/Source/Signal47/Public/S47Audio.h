@@ -481,6 +481,7 @@ private:
 	float BufferPeak(const TSharedPtr<FS47AudioBuffer>& B);
 	void DuckForSfx(const TSharedPtr<FS47AudioBuffer>& B, const FS47Sound& O);
 	friend class FS47EastWingSound;
+	friend class FS47FreeformInWorldTest; // Inspect the live Freeform graph without changing the mix.
 	friend struct FS47IndoorAudioTestAccess; // INDOOR-QUIET-20261120: its self test sounds an offline audio (S47IndoorAudio.cpp)
 	TMap<FString, TArray<TSharedPtr<FS47OscillatorNode>>> HumSources;
 	TArray<double> ThunderEnds; // FREE-SFX-20261117: when the recorded rolls sounding now end (at most two at once)
