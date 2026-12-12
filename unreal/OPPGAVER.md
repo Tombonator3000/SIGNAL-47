@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2D og prøven for 3. b397f796b er første motortestede SARO-kode. Arbeid videre fra ~/scratch-bm/etappe6/quick_1212/layers/v2. Se mapcheck.out og s47-e6-map-preview-1212. Ikke gjenta bake.sh. Neste er step2.patch og append_saro_decals.py med separat tørrkjøring, prøve mot opprinnelig kart, tillegg og gjenåpning. Bevar wt-loopb 2181c8434 med SARO-kilder, wt-n1 9d71308d8 med eget manusarbeid og integrert wt-lift fe4d50dc6.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2D og prøven for 3. Kl. 16.15 CET er 3d29830ff pluss step2.list og assemble_county.py under arbeid. Se ~/scratch-bm/etappe6/quick_1212/layers/v2 og systemctl --user list-units 's47-e6-*'. Sjekk wear_qa.out, county-preview.out, records_before.out og rd.out før videre tester. Aldri gjenta wear-append eller bake.sh. Ingen nye kartlagringer før kontroller og kopi. Bevar wt-loopb 2181c8434 med SARO-kilder, wt-n1 9d71308d8 med eget manusarbeid og integrert wt-lift fe4d50dc6.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
