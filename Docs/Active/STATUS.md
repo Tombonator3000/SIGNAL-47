@@ -76,7 +76,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **2C skolegård | VERIFIED på Main kl. 23.06 CET** b9e04be5d. Town gjenåpnet med 1 098 aktører. Samtlige 1 068 tidligere tilstander og GUID-er bevart. 30 nye faste deler og fire materialinstanser. Alle fem lag, 3 199 aktører, 70 ankere og ingen ekstern referanse til de 63 løse modellene. I lagret kart besto skoleveien 65/65, alternativet med E1 og S1 sperret 31/31 og styrt natt ni 14/14. Alle seks bildepar kontrollert. Selvtest 11 299/11 299. Uten de ni valgfrie modellene besto original og isolert prøve 65/65 før ordinær lagring. Normal Freeform, pakking og installasjon gjenstår. D333 er uendret.
 
-**2D SARO | IN PROGRESS** Neste prøve gjelder 39 faste projeksjoner ved ankomsten. SARO har 562 aktører før prøven. Bevar farge, avstand, lysstyrke og brukerendringer ved retur. Se arrival39 under arbeidsroten i OPPGAVER.
+**2D SARO | IN PROGRESS kl. 23.15 CET** Editorbygg med sju lokale kilder over c6bdf9414. SARO_Observatory har fortsatt 562 aktører. Første bildeserie avvist fordi Freeform satte klokken tilbake til morgen. I views-before-v2 er 21 faktiske opptak ved kl. 15.30, 18.30 og 22.00 bekreftet mot spill, himmel og tidsstempel på samme ramme. De 39 opprinnelige projeksjonene bruker to materialinstanser med nattfaktor 1 til 0,5. Ingen værovergang observert. StationWorld på opprinnelig kart er startet. Kontroller isolert kart, bildene og turen før lagring i arbeidskartet.
 
 **Åpent under -game** Den separate nullfeilkontrollen i begge kartprøvene feilet på sju Python-spor fra eksperimentelle Unreal-editorverktøy. De 58 linjene var identiske med ServiceArray2. Se logg 12. desember.
 
