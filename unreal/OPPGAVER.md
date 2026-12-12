@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk c75c4a2ba. 2B avsluttet i editor. Codex eier 2C, eksportør, baking og ett motorvindu via q.py. wt-lift fe4d50dc6 integrert, kan vurderes for rydding ved neste samlekjøring. Bevar wt-loopb 2181c8434 og wt-n1 9d71308d8. Ingen ny kopi.
+Hovedkopi på codex/caliche-originalbutikk, sist kontrollert ef015d52c kl. 12.34. Codex eier 2C, kollisjonskontroll av 2A/2B og ett motorvindu via q.py. Bevar lokale kart og separat manusarbeid. wt-lift fe4d50dc6 integrert, kan vurderes for rydding ved neste samlekjøring. Bevar wt-loopb 2181c8434 og wt-n1 9d71308d8. Ingen ny kopi.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 

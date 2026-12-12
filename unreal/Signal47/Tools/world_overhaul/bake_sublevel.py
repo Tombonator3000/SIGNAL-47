@@ -308,6 +308,9 @@ def _apply_walker_collision(comp, entry):
         and entry.get('VisibilityResponse') == 'Block'
         and entry.get('CollisionEnabled') != 'NoCollision'
     )
+    # UStaticMeshComponent uses its mesh profile again on load unless
+    # SetCollisionProfileName explicitly opts out of default collision.
+    comp.set_collision_profile_name('BlockAll' if wants_block else 'NoCollision')
     if wants_block:
         comp.set_collision_enabled(unreal.CollisionEnabled.QUERY_ONLY)
         comp.set_collision_response_to_all_channels(unreal.CollisionResponseType.ECR_IGNORE)

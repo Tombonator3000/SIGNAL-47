@@ -2676,3 +2676,7 @@ Nattskift på `codex/caliche-originalbutikk` (D321 fortsatt standardinstallasjon
 ## 12.12.2026 kl. 12.02 CET | 2B VERIFIED i editor
 - c75c4a2ba, FarmWorldTest 24 kontroller PASS, Farm lights (T) 20/20. Kontrollert rutebilder og 23.30-bilder i outposts_v4_1212/dark. ProductionViews ga dagslys i alle tre serier. Ingen motorjobb aktiv. Kart er lokale og sikret separat.
 - 2C starter med kontroll av snapshot/Caliche_Town.json og lysroller. Bevar separat historiearbeid i wt-n1 9d71308d8 og delte dokumenter. Dokumentkontroll har fortsatt 46 funn, 28 over gammel referanse.
+
+## 12.12.2026 kl. 12.34 CET | 2C IN PROGRESS
+- a3923ee03, f3db4aafe og dokumentfletting ef015d52c. Bygg og self PASS. Avgrenset eksport med -S47SnapshotTownBoundOnly. Se ~/scratch-bm/etappe6/town_shells_1212. Første reload feilet på QueryAndPhysics. Rettet 47 QueryOnly og kontrollert 24 NoCollision i nytt kart mot sikret original. reload3.log PASS, 12 ankere, 71 deler. Kopi i backup/Caliche_Town-shells-collision-1212.umap. 79 tidligere filer uendret.
+- -S47TownRemodelTest -S47TownRemodel=all -S47Freeform PASS 443 før og etter. Skumringsbilder 04/08 kontrollert. Uavhengig gjennomgang og test_guard.py PASS. s47-e6-2cverify-1212 kjører før s47-e6-2caudit-1212. Kontroller map.out, results.json og audit.log før videre arbeid. Ikke kjør bake.sh på nytt.
