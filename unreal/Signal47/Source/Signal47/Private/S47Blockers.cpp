@@ -7,6 +7,7 @@
 #include "S47OpenLand.h"
 #include "S47PlaylogFixes.h"
 #include "S47SaroClip.h"
+#include "S47StreetLamps.h"
 #include "S47Three.h"
 #include "S47TownLayer.h"
 #include "S47TownSites.h"
@@ -380,12 +381,13 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
  TArray<FDrawn> Drawn;
  TArray<FFace> Faces;
  TArray<FNearest> Nearest;
+ TArray<FString> MeshLines;
  int32 Big = 0, Unread = 0;
  auto Scan = [&](bool bReport)
  {
   // Share positions and the read-only index view across instances, retaining just one mesh.
   UStaticMesh* Cached = nullptr;
-  const TArray<FVector3f>* Positions = nullptr;
+  TConstArrayView<FVector3f> Positions;
   FIndexArrayView Ix;
   for (TActorIterator<AActor> It(World); It; ++It)
   {
@@ -396,6 +398,9 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
    {
     UStaticMesh* Mesh = C ? C->GetStaticMesh() : nullptr;
     if (!Mesh || !C->IsRegistered() || !C->IsVisible() || C->bHiddenInGame || !C->bRenderInMainPass) continue;
+    TConstArrayView<FVector3f> CutPos;
+    TConstArrayView<uint32> CutIx;
+    const bool bCut = S47StreetLamps::CutTriangles(Mesh, CutPos, CutIx);
     const FBox Local = Mesh->GetBoundingBox();
     UInstancedStaticMeshComponent* Instances = Cast<UInstancedStaticMeshComponent>(C);
     const int32 Count = Instances ? Instances->GetInstanceCount() : 1;
@@ -407,7 +412,7 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
      else if (!Instances->GetInstanceTransform(J, T, true) || !(T.GetScale3D().GetMin() > .01)) continue;
      const FBox U = Local.TransformBy(T);
      FBox Three(ForceInit); Three += S47Three::ToThree(U.Min); Three += S47Three::ToThree(U.Max);
-     const bool bBig = Three.GetSize().X > BigSize || Three.GetSize().Z > BigSize;
+     const bool bBig = bCut || Three.GetSize().X > BigSize || Three.GetSize().Z > BigSize;
      const FBox2D Box({Three.Min.X,Three.Min.Z}, {Three.Max.X,Three.Max.Z});
      // Face coordinates are floats. Include outward rounding at the cell edge.
      const FBox2D Reach = bBig ? Box.ExpandBy(.02) : Box;
@@ -426,10 +431,22 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
       {
        S47SaroClip::Forget();
        Cached = Mesh;
-       bool bExact = false;
-       Positions = &S47SaroClip::Vertices(Mesh, bExact);
-       Ix = Indices(Mesh, Positions->Num(), bExact);
+       if (bCut)
+       {
+        Positions = CutPos;
+        Ix = FIndexArrayView(CutIx.GetData(), CutIx.Num(), true);
+        if (!bReport) MeshLines.Add(FString::Printf(TEXT("  blocker cut %s on %s: %d retained triangles"),
+         *Mesh->GetPathName(), *C->GetPathName(), CutIx.Num() / 3));
+       }
+       else
+       {
+        bool bExact = false;
+        Positions = S47SaroClip::Vertices(Mesh, bExact);
+        Ix = Indices(Mesh, Positions.Num(), bExact);
+       }
       }
+      // A fully cut batch still has its original bounds. It covers no edge and cannot be nearest.
+      if (bCut && !Ix.Num()) continue;
      }
      if (bReport && Label.IsEmpty()) Label = C->GetName();
      if (!bBig || !Ix.Num())
@@ -440,12 +457,12 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
        continue;
       }
       const int32 Index = Drawn.Add({ Three, bBig, FString() });
-      if (bBig && Unread < 8) Lines.Add(FString::Printf(TEXT("  unread blocker mesh %s on %s"), *Mesh->GetPathName(), *C->GetPathName()));
+      if (bBig && Unread < 8) MeshLines.Add(FString::Printf(TEXT("  unread blocker mesh %s on %s"), *Mesh->GetPathName(), *C->GetPathName()));
       Unread += bBig;
       Grid.Visit(Box, [Index](FProbeCell& Bin) { Bin.Boxes.Add(Index); return false; });
       continue;
      }
-     const auto& V = *Positions;
+     const auto& V = Positions;
      for (int32 K = 0; K + 2 < Ix.Num(); K += 3)
      {
       if (FMath::Max3(Ix[K], Ix[K + 1], Ix[K + 2]) >= uint32(V.Num())) break;
@@ -562,6 +579,7 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
    Out.Add(Found);
   }
  }
+ const int32 Small = Drawn.Num() - Unread;
  if (!Out.IsEmpty())
  {
   Faces.Empty(); Drawn.Empty(); Grid.Cells.Empty();
@@ -571,10 +589,11 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
  }
  Out.Sort([](const FBlocker& A, const FBlocker& B) { return (A.MaxX - A.MinX) * (A.MaxZ - A.MinZ) > (B.MaxX - B.MinX) * (B.MaxZ - B.MinZ); });
  Lines.Add(FString::Printf(TEXT("Blockers in %s (walk %s): %d walk, %d drive, %d land; %d here, %d with no visible ground under them (other places); %d with nothing drawn within %.2f m, %d more known to stand for something drawn (%d small things, %d big meshes read)%s"),
-  *Area, *Walk, NWalk, NDrive, NLand, Seen, Away, Out.Num(), Pad, KnownLines.Num(), Drawn.Num() - Unread, Big,
+  *Area, *Walk, NWalk, NDrive, NLand, Seen, Away, Out.Num(), Pad, KnownLines.Num(), Small, Big,
   Unread ? *FString::Printf(TEXT("; INFO %d big meshes only by their whole box (triangles unread: no CPU data), %d blockers not measured here by them"), Unread, ByBoxLines.Num()) : TEXT("")));
  for (const FBlocker& Bk : Out)
   Lines.Add(FString::Printf(TEXT("  %s %s: x %.2f..%.2f z %.2f..%.2f (%.2f x %.2f m%s)"), *Bk.Kind, *Bk.Id, Bk.MinX, Bk.MaxX, Bk.MinZ, Bk.MaxZ, Bk.MaxX - Bk.MinX, Bk.MaxZ - Bk.MinZ, Bk.bCircle ? TEXT(", a circle") : TEXT("")));
+ Lines.Append(MeshLines);
  Lines.Append(KnownLines);
  Lines.Append(ByBoxLines);
  return Out;

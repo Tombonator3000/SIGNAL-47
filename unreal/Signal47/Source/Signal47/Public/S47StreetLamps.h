@@ -105,6 +105,8 @@ namespace S47StreetLamps
  // Counts: the triangles taken per box. Null: the batch has no CPU data (nothing is changed). The caller sets it on the component
  // (InitResources first), as the lamps do.
  SIGNAL47_API UStaticMesh* CutBatch(AS47Web* W, UStaticMeshComponent* Batch, const TArray<FBox>& Boxes, TArray<int32>& Counts);
+ // Exact local UE positions and retained indices until the next cut. True with zero indices means nothing is drawn.
+ SIGNAL47_API bool CutTriangles(const UStaticMesh* Mesh, TConstArrayView<FVector3f>& Positions, TConstArrayView<uint32>& Indices);
  // How many of a batch's triangles lie wholly inside each box, from its CPU data only. False: not readable.
  SIGNAL47_API bool CountBatch(const UStaticMeshComponent* Batch, const TArray<FBox>& Boxes, TArray<int32>& Counts);
 }

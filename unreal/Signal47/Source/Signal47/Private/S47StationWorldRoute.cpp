@@ -37,6 +37,7 @@ namespace
   double Began=0,At=0,SampleAt=0,Distance=0,MaxStep=0;FVector Last=FVector::ZeroVector;
   TWeakObjectPtr<UStaticMeshComponent> Apron;
   bool Probe=false, Reverse=false;
+  uint64 HutFrame=0;
   FString Root,LastLeg;TArray<FVector2D> Walk;TArray<TSharedPtr<FJsonValue>> Evidence,Trace;
  };
  FState State;
@@ -207,8 +208,23 @@ namespace S47StationWorldRoute
     const FVector2D Here(M->Player->Pos.X,M->Player->Pos.Z);
     if(!Check(M,(Here-FVector2D(-10.05,8003.8)).Size()<.25&&World->TruckAt==TEXT("station01")&&!World->bDriving,
       TEXT("restored inside the hut with the service vehicle at Station01"))||!Landscape(M,W))return;
-    Photo(TEXT("hut-inside"));
+    // A direct load can reach this point on the first rendered frame (materials still compiling).
+    // Keep that evidence alongside a second shot at the same position after the renderer has ticked.
+    Photo(TEXT("hut-first-frame"));
+    if(M->Freeform->Director)M->Freeform->Director->Stop();
+    State.HutFrame=GFrameCounter;Go(30);return;
    }
+  }
+  if(State.Stage==30)
+  {
+   if(World->bBusy||GFrameCounter-State.HutFrame<90||Now-State.At<3.)return;
+   if(!M->IsFreeform()||World->Area!=TEXT("station01")||World->bDriving||
+      (FVector2D(M->Player->Pos.X,M->Player->Pos.Z)-FVector2D(-10.05,8003.8)).Size()>=.25)
+   {Finish(M,false,TEXT("hut changed during render warmup"));return;}
+   Photo(TEXT("hut-inside"));
+  }
+  if(State.Stage==3||State.Stage==30)
+  {
    if(M->Freeform->Director)M->Freeform->Director->Stop();Path({{-10.05,8006.},{-22.315,8019.},{-22.315,8023.4},{-22.315,8029.},{-19.25,8031.4}});Go(4);return;
   }
   if(State.Stage==4)

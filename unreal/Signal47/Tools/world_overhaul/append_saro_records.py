@@ -45,7 +45,7 @@ def sources(snapshot):
                 and row['CollisionEnabled'] == 'NoCollision' and row['VisibilityResponse'] == 'Ignore'
                 and row['bVisible'] and row['CastShadow'] and not row['bTransientMesh'] and not row['IsHISM']
                 and all(x == 1 for x in row['Scale3D'].values()) and key not in chosen, key)
-        chosen[key] = dict(row, group=group, label='Records_' + name, material=slot['MaterialPath'],
+        chosen[key] = dict(row, group=group, label='Records_' + name, material=slot['MaterialPath'], materials=[slot['MaterialPath']],
                            folder='Baked/SARO/Records/' + group.capitalize())
     require(Counter(e['group'] for e in chosen.values()) == GROUPS and len({k.casefold() for k in chosen}) == 96
             and len({e['StaticMesh'] for e in chosen.values()}) == 19
@@ -93,14 +93,14 @@ class ExistingActors:
         return self.original
 
 
-def inspect(editor, decals, previous, rows):
+def inspect_parts(editor, previous, rows, prefix, inspect_previous):
     existing, new = ExistingActors(), {}
     channels = [unreal.CollisionChannel.ECC_VISIBILITY, baker._use_channel(), unreal.CollisionChannel.ECC_PAWN,
                 unreal.CollisionChannel.ECC_CAMERA, unreal.CollisionChannel.ECC_WORLD_STATIC,
                 unreal.CollisionChannel.ECC_WORLD_DYNAMIC]
     for a in editor.get_all_level_actors():
         tags = list(map(str, a.tags))
-        if not any(t.startswith(PREFIX) for t in tags):
+        if not any(t.startswith(prefix) for t in tags):
             existing.original.append(a)
             continue
         key, = tags
@@ -116,60 +116,75 @@ def inspect(editor, decals, previous, rows):
                 and c.get_collision_enabled() == unreal.CollisionEnabled.NO_COLLISION
                 and all(c.get_collision_response_to_channel(ch) == unreal.CollisionResponseType.ECR_IGNORE for ch in channels)
                 and c.static_mesh.get_path_name() == row['StaticMesh'] and not c.get_editor_property('override_materials')
-                and [m.get_path_name() for m in c.get_materials()] == [row['material']], 'flags or materials ' + key)
+                and [m.get_path_name() for m in c.get_materials()] == row['materials'], 'flags or materials ' + key)
         require(math.dist(pose[:3], [row['Location'][f] for f in 'xyz']) < .001 and pose[6:] == [1., 1., 1.]
                 and all(abs(math.remainder(x - row['Rotation'][f], 360.)) < .001
                         for x, f in zip(pose[3:6], ('pitch', 'yaw', 'roll'))), 'transform ' + key)
         new[key] = dict(guid=a.get_editor_property('actor_guid').to_string(), pose=pose,
-                        mesh=row['StaticMesh'], material=row['material'], label=row['label'], folder=row['folder'])
-    require(wear.inspect(existing, decals) == previous and new.keys() == rows.keys(), 'changed original or missing new actor')
+                        mesh=row['StaticMesh'], label=row['label'], folder=row['folder'])
+        if 'material' in row:
+            new[key]['material'] = row['material']
+        else:
+            new[key]['materials'] = row['materials']
+    require(inspect_previous(existing) == previous and new.keys() == rows.keys(), 'changed original or missing new actor')
     actors = {**previous, **new}
     require(len({v['guid'] for v in actors.values()}) == len(actors), 'duplicate GUID')
     return actors
 
 
+def inspect(editor, decals, previous, rows):
+    return inspect_parts(editor, previous, rows, PREFIX, lambda old: wear.inspect(old, decals))
+
+
 def main(args):
+    run_pass(args, ORIGINAL, WEAR_REPORT, 316, 'records', sources, meshes,
+             lambda snapshot, old: lambda actors: wear.inspect(actors, wear.sources(snapshot)), PREFIX)
+
+
+def run_pass(args, original, prior_hash, prior_count, name, select, load, prior, prefix):
     require(re.search(r'(?i)(?:^|\s)-run=pythonscript(?:\s|$)', unreal.SystemLibrary.get_command_line()),
             'isolated PythonScript commandlet required')
     target = wear.TARGET
     require(args.mode in ('dry-run', 'append', 'verify')
             and Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())).resolve() == wear.CONTENT
             and not target.is_symlink() and not args.backup.is_symlink() and not args.backup.samefile(target)
-            and wear.digest(args.backup) == ORIGINAL, 'project or independent backup mismatch')
+            and wear.digest(args.backup) == original, 'project or independent backup mismatch')
     raw = args.previous_report.read_bytes()
-    require(hashlib.sha256(raw).hexdigest() == WEAR_REPORT, 'wrong wear report')
+    require(hashlib.sha256(raw).hexdigest() == prior_hash, 'wrong previous report')
     old = json.loads(raw)
-    require(old['mode'] == 'append' and old['saved'] == ORIGINAL and old['snapshot'] == wear.INVENTORY
-            and len(old['actors']) == 316, 'unverified previous pass')
+    require(old['mode'] == 'append' and old['saved'] == original and old['snapshot'] == wear.INVENTORY
+            and len(old['actors']) == prior_count, 'unverified previous pass')
     verify = args.mode == 'verify'
     if verify:
         report = json.loads(args.report.read_bytes())
-        require(report['mode'] == 'append' and report['backup'] == ORIGINAL and report['previous'] == WEAR_REPORT
+        require(report['mode'] == 'append' and report['backup'] == original and report['previous'] == prior_hash
                 and report['snapshot'] == wear.INVENTORY and report['saved'] == wear.digest(target), 'wrong append report')
     else:
         require(args.report.suffix == '.json' and not os.path.lexists(args.report)
-                and args.report.parent.is_dir() and wear.digest(target) == ORIGINAL, 'report exists or map changed')
-    decals, rows = wear.sources(args.snapshot), sources(args.snapshot)
-    assets = meshes(rows)
+                and args.report.parent.is_dir() and wear.digest(target) == original, 'report exists or map changed')
+    rows = select(args.snapshot)
+    assets = load(rows)
+    previous = prior(args.snapshot, old['actors'])
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     editor = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     require(not unreal.EditorLoadingAndSavingUtils.get_dirty_map_packages()
             and levels.load_level('/Engine/Maps/Entry') and levels.load_level(wear.MAP), 'dirty maps or failed load')
     if not verify:
-        inspect(editor, decals, old['actors'], {})
+        inspect_parts(editor, old['actors'], {}, prefix, previous)
         for key, row in rows.items():
             add(editor, key, row, assets[row['StaticMesh']])
-    actors = inspect(editor, decals, old['actors'], rows)
+    actors = inspect_parts(editor, old['actors'], rows, prefix, previous)
     if verify:
         require(actors == report['actors'], 'changed after reopening')
     else:
         with args.report.open('x', encoding='utf-8') as output:
-            require(wear.digest(target) == wear.digest(args.backup) == ORIGINAL, 'concurrent edit')
+            require(wear.digest(target) == wear.digest(args.backup) == original, 'concurrent edit')
             if args.mode == 'append':
                 require(levels.save_current_level(), 'save failed')
-            json.dump(dict(mode=args.mode, actors=actors, backup=ORIGINAL, previous=WEAR_REPORT,
+            json.dump(dict(mode=args.mode, actors=actors, backup=original, previous=prior_hash,
                            snapshot=wear.INVENTORY, saved=wear.digest(target)), output, allow_nan=False)
-    unreal.log(f'S47 SARO records {args.mode} PASS {len(actors)} actors, 316 preserved, 96 storage models')
+    kind = "storage models" if name == "records" else "models"
+    unreal.log(f'S47 SARO {name} {args.mode} PASS {len(actors)} actors, {prior_count} preserved, {len(rows)} {kind}')
 
 
 if __name__ == '__main__':

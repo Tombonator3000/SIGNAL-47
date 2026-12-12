@@ -1066,5 +1066,15 @@ UStaticMesh* CutBatch(AS47Web* W, UStaticMeshComponent* Batch, const TArray<FBox
  return W && Batch ? Cut(W, Batch, Boxes, Counts) : nullptr;
 }
 
+bool CutTriangles(const UStaticMesh* Mesh, TConstArrayView<FVector3f>& Positions, TConstArrayView<uint32>& Indices)
+{
+ const FCutCopy* Copy = Mesh ? CutCopies().Find(Mesh) : nullptr;
+ if (!Copy) return false;
+ // Cut validated all three indices before appending each retained triangle.
+ Positions = Copy->Pos;
+ Indices = Copy->Index;
+ return true;
+}
+
 bool CountBatch(const UStaticMeshComponent* Batch, const TArray<FBox>& Boxes, TArray<int32>& Counts) { return CountIn(Batch, Boxes, Counts); }
 }

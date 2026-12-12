@@ -103,6 +103,46 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
  return C;
 }
 
+UStaticMeshComponent* FS47WorldLayer::ClaimWingPart(AS47Web* Web, FName Tag, const UStaticMesh* Expected)
+{
+ ULevel* Level = Get();
+ if (!Level || !IsValid(Web) || Level->GetWorld() != Web->GetWorld() || !Expected ||
+     !Tag.ToString().StartsWith(TEXT("S47SaroPart.eastwing."))) return nullptr;
+ AActor* Found = nullptr;
+ int32 Matches = 0;
+ for (AActor* A : Level->Actors)
+ {
+  if (!IsValid(A) || !A->ActorHasTag(Tag)) continue;
+  if (Found) Mask(Found, true, false);
+  Found = A;
+  ++Matches;
+ }
+ if (!Found) return nullptr; // Pre-migration map.
+ auto* C = Cast<UStaticMeshComponent>(Found->GetRootComponent());
+ int32 Keys = 0;
+ for (FName Key : Found->Tags) if (Key.ToString().StartsWith(TEXT("S47SaroPart."))) ++Keys;
+ if (Matches != 1 || Keys != 1 || !IsValid(C) || C->GetOwner() != Found || !C->IsRegistered()
+     || C->GetStaticMesh() != Expected || C->Mobility != EComponentMobility::Movable
+     || C->BodyInstance.GetCollisionEnabled(false) != ECollisionEnabled::NoCollision
+     || C->GetGenerateOverlapEvents() || C->CanEverAffectNavigation() || C->bHiddenInGame || !C->GetVisibleFlag()
+     || C->GetComponentTransform().ContainsNaN() || C->GetComponentScale().GetMin() <= 0.)
+ {
+  Mask(Found, true, false);
+  UE_LOG(LogTemp, Error, TEXT("S47: invalid or duplicate %s, using runtime furnishing"), *Tag.ToString());
+  return nullptr;
+ }
+ // The wing controls component visibility. Its original visible flag belongs to the borrowed level.
+ const bool bVisible = C->GetVisibleFlag();
+ C->SetVisibility(Web->Area() == TEXT("saro"), false);
+ Mask(Found, false);
+ if (FMask* Saved = Masks.Find(Found); Saved && !Saved->SaroRoot.IsValid())
+ {
+  Saved->SaroRoot = C;
+  Saved->bWasVisible = bVisible;
+ }
+ return C;
+}
+
 void FS47WorldLayer::IndexSaroDecals(ULevel* Level)
 {
  for (AActor* A : Level->Actors)
