@@ -52,7 +52,7 @@ Dette er et første timingforslag for prototype, ikke målt eller låst spilleti
 
 Hvis denne fordelingen presser den eksisterende slutten, begynn skyoppbyggingen tidligere i SC13 og forkort den tydelige fartøyvisningen. Ikke forleng THE EVENT eller kamerauttrekket for å få plass til ekstra opptak.
 
-Timinggrunnlaget er kontrollert i [S47Chapter6.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47Chapter6.cpp): EVENT = 47, PULL = 34; StartPullout starter etter EVENT og registrerer 05:29:47. En tidligere generell idé om en frittstående 40-sekunders sekvens er derfor ikke en ny tidskontrakt.
+Timinggrunnlaget er kontrollert i [S47Chapter6.cpp](https://github.com/Tombonator3000/SIGNAL-47/blob/667e6d10a492f453f2a828825141c5b5f78d86d1/unreal/Signal47/Source/Signal47/Private/S47Chapter6.cpp): EVENT = 47, PULL = 34; StartPullout starter etter EVENT og registrerer 05:29:47. En tidligere generell idé om en frittstående 40-sekunders sekvens er derfor ikke en ny tidskontrakt.
 
 Kameraet skal i utgangspunktet følge eksisterende spillerperspektiv og finaleregi. Bruk plassering, frontruteutsyn, lyd og lys til å gjøre avsløringen naturlig synlig. Unngå en ny brå kamerarykk eller ubegrunnet utstigning. Prøv også spillere som ser ned, ser bakover eller har annen FOV.
 

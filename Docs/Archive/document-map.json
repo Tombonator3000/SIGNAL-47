@@ -12,6 +12,17 @@
   ],
   "documents": [
     {
+      "old_path": "Docs/Active/STATUS.md",
+      "new_path": "Docs/Archive/STATUS_til_0.9.331.md",
+      "status": "Referanse",
+      "original_sha256": "6fca6e45a276a32690cc85202e911d40451cedae43896ab5a8c007e670dca440",
+      "reason": "Delvis flytting fra og med overskriften Caliche Night Shift 0.9.331. Gjeldende status beholder opprinnelig sti.",
+      "original_lines": [
+        56,
+        2552
+      ]
+    },
+    {
       "old_path": "Docs/ART_PASS_01.md",
       "new_path": "Docs/Archive/Unity/ART_PASS_01.md",
       "status": "Erstattet",

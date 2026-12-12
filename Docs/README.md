@@ -1,6 +1,10 @@
 # SIGNAL / 47: start her
 
-**Status: Gjeldende** · Gjelder Unreal-utgaven. Sist kontrollert 28. oktober 2026.
+**Status: Gjeldende** · Gjelder Unreal-utgaven. Sist kontrollert 12. desember 2026.
+
+**Når du starter** åpner du [arbeidslista](Active/TODO.md), [siste levering](Active/STATUS.md) og [arbeidsdelingen](../unreal/OPPGAVER.md). Finn riktig spillmodus før du velger designkilde. [Freeform](Design/World/UFOHistorie30/README.md) er hovedspillet. [Bonusmodusene](CURRENT_HANDOFF.md) har egne forløp.
+
+[Lokalt vedlikehold](Active/Guides/VEDLIKEHOLD.md) · [Tidligere bygg og prøver](Archive/STATUS_til_0.9.331.md)
 
 | Det du vil vite | Åpne |
 | --- | --- |

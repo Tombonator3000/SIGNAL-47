@@ -14,7 +14,7 @@ Arbeidslisten står i [TODO](../TODO.md). Alle funn nedenfor er åpne, ingen ret
 
 ### LOGIC-01 / P1: Continue under SC11-telexen kan låse reisen
 
-Kilde: [S47SC11.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47SC11.cpp), linje 91–101, 140–158, 190–194 og 618–620. [S47Flow.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47Flow.cpp), `GameSaveBlock`.
+Kilde: [S47SC11.cpp](https://github.com/Tombonator3000/SIGNAL-47/blob/758bd31ee8a1d018e99761ae3a9ba9033ace172a/unreal/Signal47/Source/Signal47/Private/S47SC11.cpp), linje 91–101, 140–158, 190–194 og 618–620. [S47Flow.cpp](https://github.com/Tombonator3000/SIGNAL-47/blob/758bd31ee8a1d018e99761ae3a9ba9033ace172a/unreal/Signal47/Source/Signal47/Private/S47Flow.cpp), `GameSaveBlock`.
 
 Et lagret `Telex` blir ved `Begin` gjort om til `Collect`, samtidig som begge samleflaggene settes til true. Samlehandlingene skjules nettopp når flaggene er true; telexhandlingen krever `Telex`. Den eneste overgangen tilbake til `Telex` skjer etter en gyldig samlehandling. Dermed finnes ingen tilgjengelig handling etter innlasting. `SetStep(Telex)` bestiller autosave og gjeldende lagringsvakt sperrer ikke dette vinduet. Eksisterende selvtest kontrollerer den strandede tilstanden uten å prøve videre progresjon.
 
@@ -24,7 +24,7 @@ Et lagret `Telex` blir ved `Begin` gjort om til `Collect`, samtidig som begge sa
 
 ### LOGIC-02 / P1: Usett avreise fra SC02 har ingen fortsettelse
 
-Kilde: [S47Horror.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47Horror.cpp), linje 608–619 og 701–707; [S47HorrorThreat.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47HorrorThreat.cpp), rundt linje 529; [S47Spine.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47Spine.cpp), rundt linje 293.
+Kilde: [S47Horror.cpp](https://github.com/Tombonator3000/SIGNAL-47/blob/758bd31ee8a1d018e99761ae3a9ba9033ace172a/unreal/Signal47/Source/Signal47/Private/S47Horror.cpp), linje 608–619 og 701–707; [S47HorrorThreat.cpp](https://github.com/Tombonator3000/SIGNAL-47/blob/758bd31ee8a1d018e99761ae3a9ba9033ace172a/unreal/Signal47/Source/Signal47/Private/S47HorrorThreat.cpp), rundt linje 529; [S47Spine.cpp](https://github.com/Tombonator3000/SIGNAL-47/blob/758bd31ee8a1d018e99761ae3a9ba9033ace172a/unreal/Signal47/Source/Signal47/Private/S47Spine.cpp), rundt linje 293.
 
 Spilleren kan kjøre klar uten at kroppen har blitt visuelt registrert. SC02 går da til `Unwitnessed`. Bare `Escaped`, med presentert flukt, åpner SC03. Ingen produksjonsgren gjenopptar `Unwitnessed`, og SC04 venter på fullført SC03. Tilstanden lagres.
 
@@ -34,7 +34,7 @@ Spilleren kan kjøre klar uten at kroppen har blitt visuelt registrert. SC02 gå
 
 ### LOGIC-03 / P2: Egen bil er ikke tilgjengelig etter introen
 
-Kilde: [S47Evening.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47Evening.cpp), linje 283; [S47EveningVisual.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47EveningVisual.cpp), linje 285; [S47World.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47World.cpp), linje 175–203 og 1946–1983.
+Kilde: [S47Evening.cpp](https://github.com/Tombonator3000/SIGNAL-47/blob/758bd31ee8a1d018e99761ae3a9ba9033ace172a/unreal/Signal47/Source/Signal47/Private/S47Evening.cpp), linje 283; [S47EveningVisual.cpp](https://github.com/Tombonator3000/SIGNAL-47/blob/758bd31ee8a1d018e99761ae3a9ba9033ace172a/unreal/Signal47/Source/Signal47/Private/S47EveningVisual.cpp), linje 285; [S47World.cpp](https://github.com/Tombonator3000/SIGNAL-47/blob/758bd31ee8a1d018e99761ae3a9ba9033ace172a/unreal/Signal47/Source/Signal47/Private/S47World.cpp), linje 175–203 og 1946–1983.
 
 Godkjent [tidslinje](../../Design/Story/TIDSLINJE_SC01_SC13_2026-10-29.md) tillater egen bil fra SC03. Eneste ordinære `BeginCommute`-inngang er åpningen. Etterpå er bilen et parkert synlig objekt med kollisjonsboks, uten registrert innstigningshandling. Servicebilen er fortsatt standardreisen; dette er et manglende godkjent valg, ikke et påvist stopp i servicebilruten.
 
@@ -42,7 +42,7 @@ Godkjent [tidslinje](../../Design/Story/TIDSLINJE_SC01_SC13_2026-10-29.md) tilla
 
 ### LOGIC-04 / P2: Feil mål mens Ortiz løftes
 
-Kilde: [S47HorrorSC03.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47HorrorSC03.cpp), linje 596–611, 640 og 683.
+Kilde: [S47HorrorSC03.cpp](https://github.com/Tombonator3000/SIGNAL-47/blob/758bd31ee8a1d018e99761ae3a9ba9033ace172a/unreal/Signal47/Source/Signal47/Private/S47HorrorSC03.cpp), linje 596–611, 640 og 683.
 
 Etter første kontakt viser `Lift` fortsatt `TELL ORTIZ WHAT YOU SAW`. Samhandling med Ortiz er bare gyldig i `Meet`. Videre progresjon krever at spilleren ser den svevende Ortiz lenge nok. En spiller som følger målet forsøker en utilgjengelig samtale; hvis spilleren ser bort, venter scenen ubegrenset.
 
@@ -50,7 +50,7 @@ Etter første kontakt viser `Lift` fortsatt `TELL ORTIZ WHAT YOU SAW`. Samhandli
 
 ### LOGIC-05 / P2: Dineren sender spilleren til bilen før obligatorisk telefon
 
-Kilde: [S47Chapter5.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47Chapter5.cpp), linje 336, 351 og 369–377.
+Kilde: [S47Chapter5.cpp](https://github.com/Tombonator3000/SIGNAL-47/blob/758bd31ee8a1d018e99761ae3a9ba9033ace172a/unreal/Signal47/Source/Signal47/Private/S47Chapter5.cpp), linje 336, 351 og 369–377.
 
 P13 løst gir `road` og mål om C og bilen utenfor. Avreise nekter likevel inntil Ward er oppringt. Notatboken nevner samtalen, men HUD gir ikke den neste nødvendige handlingen. Dette er samme type frustrasjon som Toms tidligere bilrapport.
 
@@ -58,7 +58,7 @@ P13 løst gir `road` og mål om C og bilen utenfor. Avreise nekter likevel innti
 
 ### LOGIC-06 / P2: Gamle C-instruksjoner motsier kurerturen
 
-Kilde: [S47Chapter5.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47Chapter5.cpp), linje 336–337; [S47Chapter6.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47Chapter6.cpp), linje 242–249 og 269–273.
+Kilde: [S47Chapter5.cpp](https://github.com/Tombonator3000/SIGNAL-47/blob/758bd31ee8a1d018e99761ae3a9ba9033ace172a/unreal/Signal47/Source/Signal47/Private/S47Chapter5.cpp), linje 336–337; [S47Chapter6.cpp](https://github.com/Tombonator3000/SIGNAL-47/blob/758bd31ee8a1d018e99761ae3a9ba9033ace172a/unreal/Signal47/Source/Signal47/Private/S47Chapter6.cpp), linje 242–249 og 269–273.
 
 Ny SC13 sier kureren ved mile 10.4 og passér C uten stopp. Eldre mål ber fortsatt spilleren følge C til bolten ved mile 8, og ved snuing sier spillet `Ward can wait. The bolt is ahead.` Stillstand nær C gir også gammelt hint om linjen foran. Kartlegging av C er nødvendig for å unngå stedet; den skal ikke presenteres som dagens reisemål.
 
@@ -66,7 +66,7 @@ Ny SC13 sier kureren ved mile 10.4 og passér C uten stopp. Eldre mål ber forts
 
 ### LOGIC-07 / P2: Beviset i SC04 har faste, mulige fremtidige tider
 
-Kilde: [S47SC04.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47SC04.cpp), linje 158–163, 192 og 277–281.
+Kilde: [S47SC04.cpp](https://github.com/Tombonator3000/SIGNAL-47/blob/758bd31ee8a1d018e99761ae3a9ba9033ace172a/unreal/Signal47/Source/Signal47/Private/S47SC04.cpp), linje 158–163, 192 og 277–281.
 
 Stripen sier alltid strøm tilbake 01:52 og avrivning 02:58. SC04 starter ved 02:55 og lar spilleren ta stripen straks. Avrivningen kan dermed beskrive fremtiden; ved langsommere spilling beskriver den et tidspunkt som allerede er passert. Faktisk T01-fullføringsstempel finnes. Ortiz-stempelet brukes allerede dynamisk.
 
@@ -74,7 +74,7 @@ Stripen sier alltid strøm tilbake 01:52 og avrivning 02:58. SC04 starter ved 02
 
 ### LOGIC-08 / P2: SC08 tilskriver spilleren en uprøvd spoleobservasjon
 
-Kilde: [S47SC08.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47SC08.cpp), linje 114–118 og 137–149.
+Kilde: [S47SC08.cpp](https://github.com/Tombonator3000/SIGNAL-47/blob/758bd31ee8a1d018e99761ae3a9ba9033ace172a/unreal/Signal47/Source/Signal47/Private/S47SC08.cpp), linje 114–118 og 137–149.
 
 Bruk av lobbydøren setter spolen som ferdig og skriver at spilleren har hørt samme svar uansett eget spørsmål. Den faktiske handlingen spiller bare en klikklyd og åpner Earls dokument. Notatet forteller hva Earl gjorde; journalen gjør det til spillerens egen gjennomførte kontroll. Dette er et bevis-/presentasjonsavvik, ikke en progresjonslås.
 
@@ -82,7 +82,7 @@ Bruk av lobbydøren setter spolen som ferdig og skriver at spilleren har hørt s
 
 ### LOGIC-09 / P2: Tilfeldig bortføring bruker gammel hendelsestidslinje
 
-Kilde: [S47Away.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47Away.cpp), linje 82–89, 509–510 og 536; [S47Abduction.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47Abduction.cpp), linje 30 og 275; [S47Timeline.h](../../../unreal/Signal47/Source/Signal47/Public/S47Timeline.h), linje 34–36.
+Kilde: [S47Away.cpp](https://github.com/Tombonator3000/SIGNAL-47/blob/758bd31ee8a1d018e99761ae3a9ba9033ace172a/unreal/Signal47/Source/Signal47/Private/S47Away.cpp), linje 82–89, 509–510 og 536; [S47Abduction.cpp](https://github.com/Tombonator3000/SIGNAL-47/blob/758bd31ee8a1d018e99761ae3a9ba9033ace172a/unreal/Signal47/Source/Signal47/Private/S47Abduction.cpp), linje 30 og 275; [S47Timeline.h](https://github.com/Tombonator3000/SIGNAL-47/blob/758bd31ee8a1d018e99761ae3a9ba9033ace172a/unreal/Signal47/Source/Signal47/Public/S47Timeline.h), linje 34–36.
 
 `Fixed()` bruker fortsatt gamle ch2/ch3/ch4-grenser 03:40, 04:35 og 05:00; ch1 bruker den tidlige hendelsen pluss 40 minutter. Tilfeldig bortføring krever minst 18 minutter til neste faste punkt, også i nye saker som ikke skal miste tid. Nye kapitler begynner 04:25, 04:50 og 05:12, og ch1 begynner først etter SC04 rundt 03:15. Dermed blir mange av de bevarte tilfeldige hendelsenes vinduer stengt for tidlig eller helt. Den særskilte STATION01-hendelsen har en egen nyere korreksjon, som ikke retter `Fixed()`.
 
