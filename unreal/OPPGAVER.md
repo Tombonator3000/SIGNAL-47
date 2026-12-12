@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk 2de857245. Codex eier 2C. Kart med 580 aktører gjenåpnet og sikret. Ikke kjør append på nytt. s47-e6-street-map-1212 kjører via q.py, se ~/scratch-bm/etappe6/quick_1212/advance.out, after-street.out og routes-street. Fortsett fra første manglende prøve. Bevar wt-loopb 2181c8434 med SARO-kilder, wt-n1 9d71308d8 med eget manusarbeid og integrert wt-lift fe4d50dc6.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, inkludert S47TownLevel, S47TownRemodel, append_town_sites.py og Caliche_Town. Kontrollgren recovery/e6-before-lamps-1212 ved 7492922ee. Se ~/scratch-bm/etappe6/quick_1212/lights/run.out og routes-prelights. Ingen gjentakelse av street-tillegget. Kontroller kø og kartkopi før neste operasjon. Bevar wt-loopb 2181c8434 med SARO-kilder, wt-n1 9d71308d8 med eget manusarbeid og integrert wt-lift fe4d50dc6.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 

@@ -10,7 +10,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 ## 12. desember 2026 | Etappe 6 | 2A–2C IN PROGRESS
 
-**2C IN PROGRESS kl. 14.57 CET** Editorbygg 2de857245. **VERIFIED ved gjenåpning** Caliche_Town har 419 modeller, 148 dekaler, 12 ankere og én markør. De 311 eldre aktørene beholdt kontrollerte egenskaper. Uavhengig kopi i ~/scratch-bm/etappe6/backup/Caliche_Town-street-1212.umap med SHA-256 som begynner med 12ba73b56c. Test i spill på dette kartet pågår.
+**2C IN PROGRESS kl. 15.05 CET** Kartet med 580 aktører er prøvd med editorbygg 2de857245. **VERIFIED** 419/419 modeller, 148/148 dekaler, 14 rom med 18 dørblad, 443/443 bygningskontroller og to butikkturer med fire innlastinger, standardpumpe og seks kollisjonstreff. Ni morgenbilder og fem nattbilder gjennomgått før og etter uten ny synlig regresjon. Uavhengig kopi i ~/scratch-bm/etappe6/backup/Caliche_Town-street-1212.umap, SHA-256 begynner med 12ba73b56c. De 311 eldre aktørene beholdt kontrollerte egenskaper. Neste editorbygg med støtte for å knytte bygningslys til kartet er kompilert.
 
 **VERIFIED før utvidelsen** 11 295 selvtester og to butikkturer fra SARO med fire Fortsett-innlastinger, seks fysiske søyletreff og fem målepunkter for pumpe, synlighet og kollisjon. Rettet uønsket bytte av bensinpumpe ved Fortsett. 298/298 modeller, fire butikkmodeller og terrengmåling for seks bygg besto. Åtte morgenbilder kontrollert. Seks ankerhendelser med 35/35 steg, inkludert fire flyttinger og tilbakeføringer. Fire hendelser krevde tvangsutløsning. Installert D333 uendret.
 
