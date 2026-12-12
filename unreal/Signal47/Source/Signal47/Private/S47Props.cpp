@@ -39,6 +39,7 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47TownLevel.h"
+#include "S47WorldLayer.h"
 #include "S47World.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -268,6 +269,7 @@ void AS47Props::Build(AS47Web* InWeb)
 		if (!TourDir.IsEmpty()) ReadViews(File, Only);
 		if (!bOff) BuildFile(File, F);
 	}
+	if (InWeb->SaroLayer) InWeb->SaroLayer->AuditDale(bOff ? TEXT("off") : TEXT("built"));
 	if (!TourDir.IsEmpty()) UE_LOG(LogS47Props, Display, TEXT("S47: props tour of %d views into %s%s"), Views.Num(), *TourDir, bOff ? TEXT(" without the props") : TEXT(""));
 	UE_LOG(LogS47Props, Display, TEXT("S47: props placed %d"), Placed.Num());
 	// -S47PropsDoor=<use id>: that door open from the start (the walk in, the pictures inside)
@@ -286,6 +288,11 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 	// the default node to hang under: the file's, or the area's first root
 	int32 FileParent = W->Handle(Str(File, TEXT("parent")));
 	if (FileParent < 0) if (const TSet<int32>* S = AreaNodes.Find(Area)) if (TSet<int32>::TConstIterator It(*S); It) FileParent = *It;
+	const bool bDaleFile = Name == TEXT("dale-office.json") && Area == TEXT("saro")
+		&& FileParent >= 0 && FileParent == W->Handle(TEXT("annex.group"));
+	const bool bAuditDale = bDaleFile && FParse::Param(FCommandLine::Get(), TEXT("S47DaleAudit"));
+	int32 DaleBound = 0;
+	TSet<FName> DaleIds;
 	int32 Count = 0, Blocks = 0;
 	const TArray<TSharedPtr<FJsonValue>> None;
 	const TArray<TSharedPtr<FJsonValue>>* Props = &None;
@@ -294,9 +301,28 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 	{
 		const TSharedPtr<FJsonObject> P = V->AsObject();
 		const FString Id = Str(P, TEXT("id"), Str(P, TEXT("model")));
-		UStaticMesh* Mesh = MeshOf(Str(P, TEXT("model")));
 		FVector Th;
-		if (!Mesh || !At(P, Th)) { UE_LOG(LogS47Props, Warning, TEXT("S47: props: %s %s: no mesh or no place"), *Name, *Id); continue; }
+		const bool bAt = At(P, Th);
+		// Only passive, explicitly positioned office dressing. Interactive parts stay on the original path.
+		bool bDale = bDaleFile && Id.StartsWith(TEXT("dale-")) && bAt && !Th.ContainsNaN()
+			&& !Bool(P, TEXT("ground"), true) && !Bool(P, TEXT("collide"), true) && !Bool(P, TEXT("trace"), true)
+			&& W->Node(FileParent);
+		if (bDale)
+			for (const TCHAR* Field : { TEXT("parent"), TEXT("replaces"), TEXT("local"), TEXT("when"), TEXT("paper"), TEXT("door"),
+				TEXT("swing"), TEXT("beacon"), TEXT("lit"), TEXT("blocks"), TEXT("trim"), TEXT("unblock"), TEXT("zones"), TEXT("floors") })
+				if (P->HasField(Field)) { bDale = false; break; }
+		if (bDale)
+		{
+			bool bDuplicate = false;
+			DaleIds.Add(FName(*Id), &bDuplicate);
+			if (bDuplicate) { UE_LOG(LogS47Props, Error, TEXT("S47: duplicate office prop %s"), *Id); continue; }
+		}
+		UStaticMeshComponent* Dale = bDale && W->SaroLayer ? W->SaroLayer->ClaimDalePart(W, Id) : nullptr;
+		const FString Model = Str(P, TEXT("model"));
+		// An editor replacement does not require the old package. Without a usable slot, try the original manifest.
+		UStaticMesh* Mesh = Dale ? Dale->GetStaticMesh().Get() : bDale
+			? S47PropCatalogue::LoadIfHere(Assets.Contains(Model) ? Assets.FindRef(Model) : S47PropCatalogue::Resolve(Model)) : MeshOf(Model);
+		if (!Mesh || !bAt) { UE_LOG(LogS47Props, Warning, TEXT("S47: props: %s %s: no mesh or no place"), *Name, *Id); continue; }
 		// what it replaces: out of sight, and the first is its parent
 		TArray<UPrimitiveComponent*> Hidden;
 		int32 Parent = W->Handle(Str(P, TEXT("parent")));
@@ -327,7 +353,7 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		const FTransform T = ThreeToUE(Th, Yaw, Scale, Pitch, Roll);
 		const bool bStore = !bLocal && Name == TEXT("town.json") && (Id == TEXT("gasStation") || Id == TEXT("gasCanopyTubes")
 			|| Id == TEXT("gasInsideTubes") || Id == TEXT("gasSignFaces"));
-		UStaticMeshComponent* C = nullptr;
+		UStaticMeshComponent* C = Dale;
 		if (bStore && W->TownLevel)
 			C = W->TownLevel->Claim(FS47TownLevel::RemodelKey(TEXT("store"), Id), &T, Mesh, FS47TownLevel::EProp::Store);
 		const bool bBound = C != nullptr;
@@ -340,7 +366,7 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		// D44-20261110: a Nanite model whose material's base was never marked for Nanite draws with the grey default material in the
 		// packaged game, though not in the editor (which marks it in memory). The hall dresser's base is the engine's own glTF
 		// default, which cannot be saved. Such a prop is drawn from its ordinary mesh instead, decided before it is registered.
-		if (Mesh->HasValidNaniteData())
+		if (!Dale && Mesh->HasValidNaniteData())
 			for (const FStaticMaterial& Slot : Mesh->GetStaticMaterials())
 				if (const UMaterial* Base = Slot.MaterialInterface ? Slot.MaterialInterface->GetMaterial() : nullptr; Base && !Base->GetUsageByFlag(MATUSAGE_Nanite))
 				{
@@ -350,17 +376,21 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 				}
 		if(Id==TEXT("stationPayphone"))S47StationPhone::Register(W,C);
 		// the floor and sight see it; the use trace only when it stands for a thing to use
-		C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-		C->SetCollisionResponseToAllChannels(ECR_Ignore);
-		C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
-		// (trace false: the exported things to use behind it answer the use trace as before)
-		if (!Hidden.IsEmpty() && Bool(P, TEXT("trace"), true)) C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+		if (!Dale)
+		{
+			C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+			C->SetCollisionResponseToAllChannels(ECR_Ignore);
+			C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+			// (trace false: the exported things to use behind it answer the use trace as before)
+			if (!Hidden.IsEmpty() && Bool(P, TEXT("trace"), true)) C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+		}
 		if (!bBound)
 		{
 			C->SetCastShadow(true);
 			C->RegisterComponent();
 		}
-		if (bBound)
+		if (Dale) ++DaleBound;
+		else if (bBound)
 		{
 			UE_LOG(LogS47Props, Display, TEXT("S47 Town: store bound %s %s"), *Id, *Mesh->GetPathName());
 		}
@@ -380,6 +410,18 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		Pl.Id = Id;
 		Pl.Comp = C;
 		Pl.Node = W->AdoptNode(C, Parent, TEXT("prop:") + Id);
+		if (bAuditDale)
+		{
+			const auto* N = W->Node(Pl.Node);
+			const bool bNode = N && N->Comp.Get() == C && N->Parent == FileParent && W->NodeOf(C) == Pl.Node && W->UsableAt(C).IsEmpty()
+				&& C->GetVisibleFlag() == W->ObjAt(Pl.Node).Shown();
+			UE_LOG(LogS47Props, Display, TEXT("S47 Dale id=%s bound=%d node=%d plan=%d query=%d shadow=%d slots=%d mesh=%s"),
+				*Id, int32(Dale != nullptr), int32(bNode), int32(C->GetComponentTransform().Equals(T, .001)),
+				int32(C->GetCollisionEnabled() == ECollisionEnabled::QueryOnly && C->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Block
+					&& C->GetCollisionResponseToChannel(ECC_GameTraceChannel1) == ECR_Ignore), int32(C->CastShadow), C->GetNumMaterials(), *Mesh->GetPathName());
+			for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot)
+				UE_LOG(LogS47Props, Display, TEXT("S47 Dale material id=%s slot=%d asset=%s"), *Id, Slot, *GetPathNameSafe(C->GetMaterial(Slot)));
+		}
 		Pl.When = W->Handle(Str(P, TEXT("when")));
 		Pl.bPaper = Bool(P, TEXT("paper"), false);
 		Pl.Rest = C->GetRelativeTransform();
@@ -461,6 +503,8 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		// (a local prop moves: what it stands for keeps its own collider, the patrol car's carCol)
 		if (Bool(P, TEXT("collide"), false) && !bLocal) Blocks += AddCollider(PWalk, Leg, Mesh->GetBoundingBox().TransformBy(T), Num(P, TEXT("pad"), 0.05), TEXT("prop:") + Id);
 	}
+	if (bDaleFile)
+		UE_LOG(LogS47Props, Display, TEXT("S47 Dale ownership level=%d runtime=%d skipped=%d"), DaleBound, Count - DaleBound, Props->Num() - Count);
 	Blocks += BuildRows(File, Name, Walk, Leg, Areas, FileParent, Count);
 	Blocks += BuildScatter(File, Name, Walk, Leg, Areas, FileParent, Count);
 	UE_LOG(LogS47Props, Display, TEXT("S47: props %s: %d placed, %d in the way"), *Name, Count, Blocks);

@@ -2,6 +2,7 @@
 from collections import Counter
 from pathlib import Path
 import hashlib
+import json
 import os
 import re
 import sys
@@ -64,6 +65,59 @@ def check_wing(actor, tag, expected, channels):
                 and shell.wear.pose(actor) == [0.] * 6 + [1.] * 3, 'shell alignment ' + tag)
 
 
+DALE = 'S47SaroPart.dale.'
+PRE_DALE = 'a7c4f90cd2435c51f51cde7359be9de0616d3a35023dbde4e6717e6493bdfb4a'
+
+
+def dale_paths():
+    # A missing Free manifest must not drop the expected keys or allow empty soft paths.
+    data = json.loads((CONTENT.parent / 'Config/Props/dale-office.json').read_bytes())
+    result = {}
+    for prop in data['props']:
+        model = prop['model']
+        path = model
+        if not model.startswith('/Game/'):
+            group = 'Radio' if model == 'cassette_tcd5' else 'Office'
+            pack = next((p for p in ('office_assets_radio', 'retro_office_props') if model.startswith(p+'_')), model)
+            path = f'/Game/Free/{group}/{pack}/StaticMeshes/{model}.{model}'
+        result[DALE + prop['id']] = path
+    # Sorted tag=soft-path pairs verified independently against the SARO snapshot.
+    pairs = '\n'.join(sorted(k+'='+v for k, v in result.items()))
+    require(len(result) == len(data['props']) == 72 and hashlib.sha256(pairs.encode()).hexdigest() ==
+            'c0eb2fd93263b55dab2bb08227a8cd0d9f24db3d6e1d38879432ff9393ff7b34', 'Dale manifest changed')
+    return result
+
+
+def check_dale(a, key, expected, channels):
+    require(key in expected and isinstance(a, unreal.S47OptionalMeshPart) and len(a.tags) == 1
+            and a.get_actor_enable_collision() is False
+            and a.get_editor_property('hidden') and a.get_editor_property('block_visibility')
+            and a.root_component and a.root_component.get_editor_property('mobility') == unreal.ComponentMobility.MOVABLE,
+            'invalid Dale placement ' + key)
+    pieces = a.get_components_by_class(unreal.StaticMeshComponent)
+    c = a.static_mesh_component
+    # Initial parity is checked on append. A replacement must resolve to the
+    # saved mesh, and only a known optional package can legitimately be absent.
+    saved = a.get_placement_mesh_path()
+    require(saved and saved.startswith('/') and '.' in saved, 'missing Dale mesh path ' + key)
+    if not c:
+        package = expected[key].split('.')[0]
+        require(saved == expected[key] and not pieces and
+                not (CONTENT / (package.removeprefix('/Game/') + '.uasset')).is_file(),
+                'unavailable replacement or failed Dale registration ' + key)
+        return False
+    require(c and len(pieces) == 1 and c == pieces[0] and c.get_owner() == a and c.get_attach_parent() == a.root_component
+            and c.static_mesh and c.static_mesh.get_path_name() == saved
+            and c.get_editor_property('visible') and not c.get_editor_property('hidden_in_game')
+            and c.get_editor_property('mobility') == unreal.ComponentMobility.MOVABLE
+            and c.get_collision_object_type() == unreal.CollisionChannel.ECC_WORLD_DYNAMIC
+            and c.get_editor_property('body_instance').get_editor_property('collision_enabled') == unreal.CollisionEnabled.QUERY_ONLY
+            and all(c.get_collision_response_to_channel(ch) == (unreal.CollisionResponseType.ECR_BLOCK
+                    if ch == unreal.CollisionChannel.ECC_VISIBILITY else unreal.CollisionResponseType.ECR_IGNORE)
+                    for ch in channels), 'invalid Dale model ' + key)
+    return True
+
+
 def assemble(mode):
     files, levels = unreal.EditorLoadingAndSavingUtils, unreal.EditorLevelUtils
     require(not files.get_dirty_map_packages(), 'dirty maps before preview')
@@ -122,6 +176,9 @@ def assemble(mode):
     channels = [unreal.CollisionChannel.ECC_VISIBILITY, shell.baker._use_channel(), unreal.CollisionChannel.ECC_PAWN,
                 unreal.CollisionChannel.ECC_CAMERA, unreal.CollisionChannel.ECC_WORLD_STATIC, unreal.CollisionChannel.ECC_WORLD_DYNAMIC]
     restroom = toilet.manifest()
+    # Only the byte-identical last pre-Dale map can omit all 72 placements.
+    legacy = hashlib.sha256((MAPS / 'SARO_Observatory.umap').read_bytes()).hexdigest() == PRE_DALE
+    dale, present, saro_guids = {} if legacy else dale_paths(), 0, set()
     counts, markers, keys = Counter(), Counter(), set()
     for actor in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
         level = actor.get_level()
@@ -129,6 +186,10 @@ def assemble(mode):
         require(actor.get_outer() == level, 'unexpected actor owner ' + actor.get_path_name())
         require(actor.get_class().get_name() not in ('S47Web', 'S47Story'), 'GameMode owns Web and Story')
         require(name != 'Persistent', 'unexpected persistent actor ' + actor.get_path_name())
+        if name == 'SARO_Observatory':
+            guid = actor.get_editor_property('actor_guid').to_string()
+            require(guid not in saro_guids, 'duplicate SARO GUID ' + guid)
+            saro_guids.add(guid)
         counts[name] += 1
         role = None
         for tag in map(str, actor.tags):
@@ -143,7 +204,9 @@ def assemble(mode):
                     role = tag
                     require(name == owner and tag.casefold() not in keys, 'wrong owner or duplicate ' + tag)
                     if prefix in ('S47SaroPart.', 'S47TownPart.'):
-                        if tag.startswith('S47TownPart.convent.'):
+                        if tag.startswith(DALE):
+                            present += int(check_dale(actor, tag, dale, channels))
+                        elif tag.startswith('S47TownPart.convent.'):
                             require(isinstance(actor, unreal.S47ConventPart), 'invalid convent actor ' + tag)
                             pieces = actor.get_components_by_class(unreal.StaticMeshComponent)
                             if actor.uses_mission_church():
@@ -177,8 +240,10 @@ def assemble(mode):
     required_lab = {(lab.PREFIX + 'SM_PhotoLab_' + part).casefold() for part in lab.PARTS}
     require(required_lab <= keys, 'missing fixed photolab details')
     require({k.casefold() for k in restroom} <= keys, 'missing restroom meshes')
-    require(counts['SARO_Observatory'] == 487 and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
-    for prefix, expected in [('s47saropart.', 177), (toilet.PREFIX.casefold(), 6), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
+    require({k for k in keys if k.startswith(DALE.casefold())} == {k.casefold() for k in dale}, 'Dale key set')
+    unreal.log(f'S47 Dale: {len(dale)} placements, {present} present, {len(dale)-present} placements without local model')
+    require(counts['SARO_Observatory'] - len(dale) == 487 and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
+    for prefix, expected in [('s47saropart.', 177 + len(dale)), (toilet.PREFIX.casefold(), 6), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
                              ('s47saropart.eastwing.eastwingprop_', 54), (shell.PREFIX.casefold(), 5),
                              ('s47sarodecal.', 289), ('s47townpart.', 729), ('s47townpart.convent.', 105),
                              ('s47towndecal.', 148), ('s47townlight_', 138), ('s47anchor.saro.', 20), ('s47anchor.town.', 12)]:

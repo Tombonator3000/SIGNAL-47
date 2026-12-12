@@ -1,6 +1,9 @@
 #include "S47WorldLayer.h"
-#if WITH_EDITOR
+#include "S47OptionalMeshPart.h"
 #include "Engine/StaticMesh.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#if WITH_EDITOR
 #include "CollisionQueryParams.h"
 #endif
 #include "S47Web.h"
@@ -186,11 +189,80 @@ UStaticMeshComponent* FS47WorldLayer::ClaimWingPart(AS47Web* Web, FName Tag, con
  return C;
 }
 
-void FS47WorldLayer::IndexSaroDecals(ULevel* Level)
+UStaticMeshComponent* FS47WorldLayer::ClaimDalePart(AS47Web* Web, const FString& Id)
+{
+ const FName Key(*(TEXT("S47SaroPart.dale.") + Id));
+ auto* Part = Cast<AS47OptionalMeshPart>(DaleActors.FindRef(Key).Get());
+ if (!Part || !IsValid(Web) || !Get() || Part->GetLevel() != Get() || Web->GetWorld() != Part->GetWorld()) return nullptr;
+ auto* C = Part->StaticMeshComponent.Get();
+ if (!IsValid(C)) return nullptr; // The editor's optional mesh may be absent on this machine.
+ FCollisionResponseContainer Channels(ECR_Ignore);
+ Channels.SetResponse(ECC_Visibility, ECR_Block);
+ if (!Part->IsHidden() || Part->GetActorEnableCollision() || !Part->bBlockVisibility
+     || !C->IsRegistered() || C->GetOwner() != Part || !Part->GetRootComponent() || C->GetAttachParent() != Part->GetRootComponent()
+     || !C->GetRelativeTransform().Equals(FTransform::Identity, .0001) || C->GetComponentTransform().ContainsNaN()
+     || C->GetComponentScale().GetMin() <= 0. || !C->GetStaticMesh() || C->GetStaticMesh() != Part->Mesh.Get()
+     || C->GetCollisionObjectType() != ECC_WorldDynamic || C->Mobility != EComponentMobility::Movable || C->bHiddenInGame || !C->GetVisibleFlag()
+     || C->BodyInstance.GetCollisionEnabled(false) != ECollisionEnabled::QueryOnly || C->GetCollisionResponseToChannels() != Channels
+     || Web->NodeOf(C) != INDEX_NONE)
+ {
+  UE_LOG(LogTemp, Error, TEXT("S47 SARO: incompatible %s, using runtime office prop"), *Key.ToString());
+  return nullptr;
+ }
+ // AdoptNode will supply the annex visibility chain. No collision, material or transform writes on the component.
+ Mask(Part, false, true);
+ if (FMask* Saved = Masks.Find(Part))
+ {
+  Saved->SaroRoot = C;
+  Saved->bWasVisible = C->GetVisibleFlag();
+ }
+ return C;
+}
+
+void FS47WorldLayer::AuditDale(const TCHAR* Phase) const
+{
+ if (!FParse::Param(FCommandLine::Get(), TEXT("S47DaleAudit"))) return;
+ int32 Active = 0, Dormant = 0, Visible = 0, Registered = 0, Ready = 0;
+ for (const auto& Pair : DaleActors)
+ {
+  const auto* A = Cast<AS47OptionalMeshPart>(Pair.Value.Get());
+  if (!A) continue;
+  const auto* C = A->StaticMeshComponent.Get();
+  if (A->IsHidden() && !A->GetActorEnableCollision()) ++Dormant;
+  if (IsValid(C) && C->IsRegistered() && !A->IsHidden() && A->GetActorEnableCollision()
+      && C->GetCollisionEnabled() == ECollisionEnabled::QueryOnly) ++Active;
+  // EndPlay may run after the sublevel unregistered its components. Report the
+  // visibility flag we return separately from availability in a live world.
+  if (IsValid(C))
+  {
+   const bool bVisible = C->GetVisibleFlag() && !C->bHiddenInGame;
+   if (bVisible) ++Visible;
+   if (C->IsRegistered()) ++Registered;
+   if (C->IsRegistered() && bVisible) ++Ready;
+  }
+ }
+ UE_LOG(LogTemp, Display, TEXT("S47 Dale %s indexed=%d active=%d dormant=%d componentVisible=%d registered=%d ready=%d"),
+  Phase, DaleActors.Num(), Active, Dormant, Visible, Registered, Ready);
+}
+
+void FS47WorldLayer::IndexSaroParts(ULevel* Level)
 {
  for (AActor* A : Level->Actors)
  {
   if (!IsValid(A)) continue;
+  // No model is active until its exact manifest row is accepted (including -S47PropsOff).
+  int32 PartKeys = 0;
+  for (FName Tag : A->Tags) if (Tag.ToString().StartsWith(TEXT("S47SaroPart."))) ++PartKeys;
+  for (FName Tag : A->Tags) if (Tag.ToString().StartsWith(TEXT("S47SaroPart.dale.")))
+  {
+   Mask(A, true, false);
+   if (PartKeys != 1 || !A->IsA<AS47OptionalMeshPart>() || DaleActors.Contains(Tag))
+   {
+    DaleActors.FindOrAdd(Tag).Reset();
+    UE_LOG(LogTemp, Error, TEXT("S47 SARO: invalid or duplicate office key %s"), *Tag.ToString());
+   }
+   else DaleActors.Add(Tag, A);
+  }
   TArray<FName, TInlineAllocator<1>> Keys;
   for (FName Tag : A->Tags)
    if (Tag.ToString().StartsWith(TEXT("S47SaroDecal."))) Keys.Add(Tag);
@@ -442,7 +514,9 @@ void FS47WorldLayer::Unload()
   AActor* A = Pair.Key.Get();
   if (!A || !Bound.IsValid() || A->GetLevel() != Bound.Get()) continue;
   const FMask& State = Pair.Value;
-  if (auto* C = State.SaroRoot.Get(); C && C->GetOwner() == A && A->GetRootComponent() == C)
+  const auto* Optional = Cast<AS47OptionalMeshPart>(A);
+  if (auto* C = State.SaroRoot.Get(); C && C->GetOwner() == A && (A->GetRootComponent() == C
+      || (Optional && Optional->StaticMeshComponent.Get() == C && C->GetAttachParent() == A->GetRootComponent())))
   {
    if (C->GetVisibleFlag() != State.bWasVisible) C->SetVisibility(State.bWasVisible, false);
    // Look lends its use trace to the current Web. Return only the state
@@ -457,6 +531,8 @@ void FS47WorldLayer::Unload()
   if (State.Hidden.ShouldRestore(A->IsHidden())) A->SetActorHiddenInGame(State.Hidden.bBefore);
   if (State.Collision.ShouldRestore(A->GetActorEnableCollision())) A->SetActorEnableCollision(State.Collision.bBefore);
  }
+ if (!DaleActors.IsEmpty() && !Owned.IsValid()) AuditDale(TEXT("returned"));
+ DaleActors.Reset();
  Masks.Reset();
  Bound.Reset();
  if (auto* Area = BorrowedArea.Get(); Area && !Area->GetIsRequestingUnloadAndRemoval())
@@ -563,7 +639,7 @@ ULevel* FS47WorldLayer::Bind(UWorld* World, const TCHAR* MapName, const TCHAR* I
      if (IsValid(A) && A->ActorHasTag(Marker)) return Reject(TEXT("sentinel also present in another level"));
  }
  Bound = Level;
- if (!bArea && FCString::Strcmp(MapName, TEXT("SARO_Observatory")) == 0) IndexSaroDecals(Level);
+ if (!bArea && FCString::Strcmp(MapName, TEXT("SARO_Observatory")) == 0) IndexSaroParts(Level);
  if (BorrowedArea.IsValid() && FCString::Strcmp(MapName, TEXT("Caliche_Outposts")) == 0)
   SaveOutpostLights(Level);
  UE_LOG(LogTemp, Display, TEXT("S47 layer %s: %s, package=%s"), MapName,

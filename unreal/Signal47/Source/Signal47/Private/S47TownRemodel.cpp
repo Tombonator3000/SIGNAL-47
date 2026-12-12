@@ -783,6 +783,10 @@ namespace
   if (Ignore) for (const UPrimitiveComponent* Ic : *Ignore) if (Ic) Q.AddIgnoredComponent(Ic);
   if (!World->LineTraceSingleByChannel(Hit, S47Three::ToUE(FVector(T.X, G + 1.5, T.Z)), S47Three::ToUE(FVector(T.X, G - .3, T.Z)), ECC_Visibility, Q)) return G;
   const double Y = Hit.ImpactPoint.Z / 100.;
+  static const bool bSurfaceAudit = FParse::Param(FCommandLine::Get(), TEXT("S47FrontSurfaceAudit"));
+  if (bSurfaceAudit && Ignore && Y > G && Y <= G + .15)
+   UE_LOG(LogS47TownRemodel, Display, TEXT("S47 FrontSurface %s x=%.3f y=%.3f lift=%.5f source=%s mesh=%s"),
+    *P.Id, BX, BY, Y - G, *GetPathNameSafe(Hit.GetComponent()), *GetPathNameSafe(Cast<UStaticMeshComponent>(Hit.GetComponent()) ? CastChecked<UStaticMeshComponent>(Hit.GetComponent())->GetStaticMesh().Get() : nullptr));
   if (Y < G - .1 || Y > G + .15) return G;
   LotLift = FMath::Max(LotLift, Y - G);
   return FMath::Max(G, Y);
@@ -1034,6 +1038,11 @@ namespace
   // All walk probes have finished. Keep the original order: subsequent landings and oil
   // see the walk on ECC_Visibility, including when the town is not yet drawn.
   int32 N = 0, Bound = 0, SlabIndex = 0, JointIndex = 0;
+  // Without the TownBuildings trim, the deck heights and slopes are sampled on a different
+  // lot. Keep the whole continuous run on that plan. Load already masked its map parts.
+  const bool bBareLot = FParse::Param(FCommandLine::Get(), TEXT("S47PropsOff"))
+   || FParse::Param(FCommandLine::Get(), TEXT("S47TownBuildingsOff"));
+  if (bBareLot) UE_LOG(LogS47TownRemodel, Display, TEXT("S47 FrontWalk %s: runtime on bare lot (original ground mesh)"), *P.Id);
   const auto WalkPiece = [&](const TCHAR* Kind, int32 Index, UMaterialInterface* Material, const FVector& Center, const FVector& Size, double Roll, const TCHAR* NodeKind)
   {
    const FName Key = FS47TownLevel::RemodelKey(P.Id, FString::Printf(TEXT("Front_%s_%02d"), Kind, Index));
@@ -1042,7 +1051,7 @@ namespace
    const FTransform Plan(FRotator(0, 0, Roll), S47Three::ToUE(At), FVector(Size.X, Size.Z, Size.Y));
    UMaterialInstanceDynamic* Mid = Cast<UMaterialInstanceDynamic>(Material);
    UMaterialInterface* Base = Mid ? Mid->Parent.Get() : Material;
-   UStaticMeshComponent* Baked = W->TownLevel ? W->TownLevel->Claim(Key, &Plan, CubeMesh, FS47TownLevel::EProp::FrontWalk) : nullptr;
+   UStaticMeshComponent* Baked = W->TownLevel && !bBareLot ? W->TownLevel->Claim(Key, &Plan, CubeMesh, FS47TownLevel::EProp::FrontWalk) : nullptr;
    static const bool bAudit = FParse::Param(FCommandLine::Get(), TEXT("S47FrontKitAudit"));
    if (bAudit)
    {
@@ -1050,13 +1059,26 @@ namespace
     UE_LOG(LogS47TownRemodel, Display, TEXT("S47 FrontWalk key=%s xyz=%.7f,%.7f,%.7f scale=%.7f,%.7f,%.7f roll=%.7f material=%s bound=%d"),
      *Key.ToString(), Pos.X, Pos.Y, Pos.Z, Scale.X, Scale.Y, Scale.Z, Roll, *GetPathNameSafe(Base), int32(Baked != nullptr));
    }
-   if (!Baked) return Cube(W, ParentComp, Parent, CubeMesh, Material, At, Size, Node, Roll, false);
-   // The snapshot records the parent assets. Restore UV/macro scaling, vertex dirt
-   // and joint tint only for the authored base. Keep deliberate editor replacements.
-   if (Mid && Baked->GetMaterial(0) == Base) W->TownLevel->UseMid(Baked, 0, Mid);
-   W->AdoptNode(Baked, Parent, Node);
-   ++Bound;
-   return Baked;
+   UStaticMeshComponent* Piece = Baked;
+   if (Baked)
+   {
+    // Restore UV/macro scaling, vertex dirt and joint tint only for the authored base.
+    if (Mid && Baked->GetMaterial(0) == Base) W->TownLevel->UseMid(Baked, 0, Mid);
+    W->AdoptNode(Baked, Parent, Node);
+    ++Bound;
+   }
+   else Piece = Cube(W, ParentComp, Parent, CubeMesh, Material, At, Size, Node, Roll, false);
+   const bool bJoint = FCString::Strcmp(NodeKind, TEXT("joint")) == 0;
+   if (Piece && bJoint) Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   if (bAudit)
+   {
+    const bool bMatches = IsValid(Piece) && Piece->IsRegistered() && Piece->GetStaticMesh() == CubeMesh
+     && (Baked || (Piece->GetComponentTransform().Equals(Plan, .0001) && Piece->GetMaterial(0) == Material))
+     && Piece->GetCollisionEnabled() == (bJoint ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryOnly)
+     && (bJoint || Piece->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Block) && W->NodeOf(Piece) != INDEX_NONE;
+    UE_LOG(LogS47TownRemodel, Display, TEXT("S47 FrontAudit key=%s bound=%d joint=%d matches=%d"),
+     *Key.ToString(), int32(Baked != nullptr), int32(bJoint), int32(bMatches));
+   }
   };
   for (const FFrontWalkSlab& Sb : Walk.Slabs)
   {
@@ -1066,13 +1088,11 @@ namespace
   }
   for (const FFrontWalkJoint& Jt : Walk.Joints)
   {
-   if (UStaticMeshComponent* Js = WalkPiece(TEXT("SlabJoint"), JointIndex, JointMat, Jt.SlabCenter, Jt.SlabSize, 0., TEXT("joint")))
-    Js->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   WalkPiece(TEXT("SlabJoint"), JointIndex, JointMat, Jt.SlabCenter, Jt.SlabSize, 0., TEXT("joint"));
    ++N;
    if (Jt.bHasKerbStrip)
    {
-    if (UStaticMeshComponent* Jk = WalkPiece(TEXT("KerbJoint"), JointIndex, JointMat, Jt.KerbCenter, Jt.KerbSize, 0., TEXT("joint")))
-     Jk->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    WalkPiece(TEXT("KerbJoint"), JointIndex, JointMat, Jt.KerbCenter, Jt.KerbSize, 0., TEXT("joint"));
     ++N;
    }
    ++JointIndex;
