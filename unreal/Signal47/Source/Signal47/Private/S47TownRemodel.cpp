@@ -1604,33 +1604,57 @@ namespace
   if (!B.bLookLights) { ApplyLookLights(B.Plan); B.bLookLights = true; }
   const bool bShaped = LightMode() == 1;
   const TSet<int32> Shadowed = bShaped ? ShadowPick(P) : TSet<int32>();
+  int32 BoundLights = 0;
   for (int32 I = 0; I < P.Lights.Num(); ++I)
   {
-   const FLight& L = P.Lights[I];
+   FLight& L = B.Plan.Lights[I];
+   const FName Key(*FString::Printf(TEXT("S47TownLight_%s_%s"), *P.Id, *L.Id));
    ULocalLightComponent* C = nullptr;
-   if (bShaped) C = Shaped(W, P, L, Shadowed.Contains(I));
+   if (bShaped && !P.bSide && W->TownLevel)
+   {
+    const bool bDesk = L.Type == TEXT("point") && L.Fixture.Equals(TEXT("desk"), ESearchCase::IgnoreCase);
+    const UClass* Expected = L.Type == TEXT("spot") || bDesk ? USpotLightComponent::StaticClass()
+       : L.Type == TEXT("rect") || L.Type == TEXT("tube") ? URectLightComponent::StaticClass() : UPointLightComponent::StaticClass();
+    C = W->TownLevel->ClaimLight(Key, Expected, P.Room(L.Room) != nullptr, L.Lumens);
+   }
+   if (C)
+   {
+    // Feed the same live plan: room calibration, halo colour, shadow proximity and attached FX.
+    // The authored component is already placed 8 cm below the plan's fixture.
+    const FVector Local = S47Three::ToThree(C->GetComponentLocation()) - P.Root;
+    const FVector Fixture(Local.X, -Local.Z, Local.Y + .08);
+    if (!Fixture.Equals(L.At, .00001)) L.At = Fixture;
+    if (C->LightColor != L.Color.ToFColor(true)) L.Color = C->GetLightColor();
+    if (!Shadowed.Contains(I) && C->CastShadows) C->SetCastShadows(false);
+    ++BoundLights;
+   }
    else
    {
-    if (L.Type == TEXT("spot")) { USpotLightComponent* S = NewObject<USpotLightComponent>(W); S->SetOuterConeAngle(42); S->SetInnerConeAngle(24); C = S; }
-    else if (L.Type == TEXT("rect") || L.Type == TEXT("tube")) { URectLightComponent* R = NewObject<URectLightComponent>(W); R->SetSourceWidth(L.Type == TEXT("tube") ? 120.f : 60.f); R->SetSourceHeight(L.Type == TEXT("tube") ? 10.f : 30.f); R->SetBarnDoorAngle(88); C = R; }
-    else C = NewObject<UPointLightComponent>(W);
-    C->SetLightColor(L.Color); C->SetAttenuationRadius(float(L.Reach * 100)); C->SetCastShadows(L.bShadow);
-   }
-   C->ComponentTags.Add(FName(*FString::Printf(TEXT("S47TownLight_%s_%s"), *P.Id, *L.Id))); // ATMOS2: named for the night haze's beam list
-   C->SetupAttachment(ParentComp); C->SetMobility(EComponentMobility::Movable); C->SetIntensityUnits(ELightUnits::Lumens);
-   C->SetIntensity(0);
-   C->RegisterComponent();
-   // (a fixture's glowing face is the point given: the light hangs a hand under it so the fixture does not shadow its own room)
-   C->SetWorldLocation(S47Three::ToUE(P.World(L.At.X, L.At.Y, L.At.Z - .08)));
-   if (!C->IsA<UPointLightComponent>() || C->IsA<USpotLightComponent>())
-   {
-    const FVector Aim = L.bAim ? P.World(L.Aim.X, L.Aim.Y, L.Aim.Z) : P.World(L.At.X, L.At.Y, L.At.Z - 1);
-    C->SetWorldRotation((S47Three::ToUE(Aim) - C->GetComponentLocation()).Rotation());
+    if (bShaped) C = Shaped(W, P, L, Shadowed.Contains(I));
+    else
+    {
+     if (L.Type == TEXT("spot")) { USpotLightComponent* S = NewObject<USpotLightComponent>(W); S->SetOuterConeAngle(42); S->SetInnerConeAngle(24); C = S; }
+     else if (L.Type == TEXT("rect") || L.Type == TEXT("tube")) { URectLightComponent* R = NewObject<URectLightComponent>(W); R->SetSourceWidth(L.Type == TEXT("tube") ? 120.f : 60.f); R->SetSourceHeight(L.Type == TEXT("tube") ? 10.f : 30.f); R->SetBarnDoorAngle(88); C = R; }
+     else C = NewObject<UPointLightComponent>(W);
+     C->SetLightColor(L.Color); C->SetAttenuationRadius(float(L.Reach * 100)); C->SetCastShadows(L.bShadow);
+    }
+    C->ComponentTags.Add(Key); // ATMOS2: named for the night haze's beam list
+    C->SetupAttachment(ParentComp); C->SetMobility(EComponentMobility::Movable); C->SetIntensityUnits(ELightUnits::Lumens);
+    C->SetIntensity(0);
+    C->RegisterComponent();
+    // (a fixture's glowing face is the point given: the light hangs a hand under it so the fixture does not shadow its own room)
+    C->SetWorldLocation(S47Three::ToUE(P.World(L.At.X, L.At.Y, L.At.Z - .08)));
+    if (!C->IsA<UPointLightComponent>() || C->IsA<USpotLightComponent>())
+    {
+     const FVector Aim = L.bAim ? P.World(L.Aim.X, L.Aim.Y, L.Aim.Z) : P.World(L.At.X, L.At.Y, L.At.Z - 1);
+     C->SetWorldRotation((S47Three::ToUE(Aim) - C->GetComponentLocation()).Rotation());
+    }
    }
    const bool bExtHalo = L.Room.StartsWith(TEXT("outside")) && L.Type == TEXT("point") && L.On == TEXT("night") && !L.bPractical;
    const bool bCastShadows = C->CastShadows != 0;
    B.Lights.Add({ I, C, 0, double(GetTypeHash(L.Id) % 1000) * .0137, 0, bCastShadows, bCastShadows, bExtHalo });
   }
+  UE_LOG(LogS47TownRemodel, Display, TEXT("S47 Town lights: %s bound %d/%d mode=%d"), *P.Id, BoundLights, B.Lights.Num(), LightMode());
   // ---- the contract's effects (look lift): tonight the moths at the door lamps; every other kind is read and left for later
   if (CVarTownRemodelFx.GetValueOnGameThread() != 0)
    for (const FFx& X : P.Fx)
@@ -2651,6 +2675,65 @@ void EndPreload()
  ReleasePreload();
 }
 
+// -S47TownLightAudit: the authored plan and actual shaped component, including unlit lamps.
+// Read only. Do not export C->Intensity, Rt.Base or runtime visibility as authored lumens.
+static bool AuditTownLights(const FBuilt& B, const TMap<FString,double>& Raw, TSet<FName>& Seen)
+{
+ const FPlan& P = B.Plan;
+ bool Ok = B.bOn && B.Lights.Num() == P.Lights.Num() && !B.Lights.IsEmpty();
+ for (const FLightRt& Rt : B.Lights)
+ {
+  const ULocalLightComponent* C = Rt.Light.Get();
+  if (!C || !C->IsRegistered() || !P.Lights.IsValidIndex(Rt.Plan)) { Ok = false; continue; }
+  const FLight& L = P.Lights[Rt.Plan];
+  const FString Key = FString::Printf(TEXT("S47TownLight_%s_%s"), *P.Id, *L.Id);
+  const FName Tag(*Key);
+  if (L.Id.IsEmpty() || Seen.Contains(Tag) || !C->ComponentHasTag(Tag) || C->IntensityUnits != ELightUnits::Lumens
+      || C->Mobility != EComponentMobility::Movable)
+  {
+   UE_LOG(LogS47TownRemodel, Error, TEXT("S47_TOWN_LIGHT_INVALID %s"), *Key);
+   Ok = false; continue;
+  }
+  Seen.Add(Tag);
+  const FVector At = C->GetComponentLocation(), Scale = C->GetComponentScale();
+  const FRotator Rot = C->GetComponentRotation();
+  const FLinearColor RGB = C->GetLightColor();
+  const auto O = S47J::New();
+  S47J::Set(O, TEXT("key"), Key); S47J::Set(O, TEXT("building"), P.Id); S47J::Set(O, TEXT("revision"), P.Revision);
+  S47J::Set(O, TEXT("id"), L.Id); S47J::Set(O, TEXT("room"), L.Room); S47J::Set(O, TEXT("on"), L.On);
+  S47J::Set(O, TEXT("fixture"), L.Fixture); S47J::Set(O, TEXT("flicker"), L.Flicker); S47J::Set(O, TEXT("glowSlot"), L.GlowSlot);
+  S47J::Set(O, TEXT("practical"), L.bPractical); S47J::Set(O, TEXT("halo"), Rt.bExtHalo);
+  S47J::Set(O, TEXT("contractType"), L.Type); S47J::Set(O, TEXT("componentClass"), C->GetClass()->GetName());
+  S47J::Set(O, TEXT("atM"), TArray<double>{L.At.X,L.At.Y,L.At.Z});
+  if (L.bAim) S47J::Set(O, TEXT("aimM"), TArray<double>{L.Aim.X,L.Aim.Y,L.Aim.Z});
+  if (const double* Original = Raw.Find(L.Id)) S47J::Set(O, TEXT("contractLumens"), *Original);
+  else S47J::SetNull(O, TEXT("contractLumens")); // added by _look.json
+  S47J::Set(O, TEXT("planLumens"), L.Lumens); S47J::Set(O, TEXT("planRGB"), TArray<double>{L.Color.R,L.Color.G,L.Color.B});
+  S47J::Set(O, TEXT("planReachM"), L.Reach); S47J::Set(O, TEXT("planShadow"), L.bShadow); S47J::Set(O, TEXT("shadowRank"), L.ShadowRank);
+  S47J::Set(O, TEXT("xyzCm"), TArray<double>{At.X,At.Y,At.Z}); S47J::Set(O, TEXT("pyrDeg"), TArray<double>{Rot.Pitch,Rot.Yaw,Rot.Roll});
+  S47J::Set(O, TEXT("scale"), TArray<double>{Scale.X,Scale.Y,Scale.Z}); S47J::Set(O, TEXT("linearRGB"), TArray<double>{RGB.R,RGB.G,RGB.B});
+  S47J::Set(O, TEXT("shadowEligible"), Rt.bShadow); S47J::Set(O, TEXT("attenuationCm"), double(C->AttenuationRadius));
+  S47J::Set(O, TEXT("volumetric"), double(C->VolumetricScatteringIntensity));
+  S47J::Set(O, TEXT("maxDrawCm"), double(C->MaxDrawDistance)); S47J::Set(O, TEXT("fadeCm"), double(C->MaxDistanceFadeRange));
+  if (const auto* R = Cast<URectLightComponent>(C))
+  {
+   S47J::Set(O, TEXT("rectCm"), TArray<double>{R->SourceWidth,R->SourceHeight});
+   S47J::Set(O, TEXT("barnDeg"), double(R->BarnDoorAngle)); S47J::Set(O, TEXT("barnCm"), double(R->BarnDoorLength));
+  }
+  if (const auto* Pt = Cast<UPointLightComponent>(C))
+  {
+   S47J::Set(O, TEXT("radiusCm"), double(Pt->SourceRadius)); S47J::Set(O, TEXT("softRadiusCm"), double(Pt->SoftSourceRadius));
+   S47J::Set(O, TEXT("lengthCm"), double(Pt->SourceLength));
+  }
+  if (const auto* Spot = Cast<USpotLightComponent>(C))
+   S47J::Set(O, TEXT("coneDeg"), TArray<double>{Spot->InnerConeAngle,Spot->OuterConeAngle});
+  UE_LOG(LogS47TownRemodel, Display, TEXT("S47_TOWN_LIGHT %s"), *S47J::Write(O));
+ }
+ UE_LOG(LogS47TownRemodel, Display, TEXT("S47_TOWN_LIGHT_GROUP %s raw=%d plan=%d components=%d"),
+  *P.Id, Raw.Num(), P.Lights.Num(), B.Lights.Num());
+ return Ok;
+}
+
 void Init(US47Main* M)
 {
  for (auto& Pair : Built) for (FNeonRt& N : Pair.Value.Neon) N.Sign.Destroy(); // (NEON-20261119: a new world's buildings make their own)
@@ -2670,6 +2753,9 @@ void Init(US47Main* M)
  if (Pre.bStarted && PreloadOffNow()) ReleasePreload();
  PreVerdict = FPreloadVerdict();
  bNoting = Pre.bStarted; Noted.Reset();
+ const bool bAuditLights = FParse::Param(FCommandLine::Get(), TEXT("S47TownLightAudit"));
+ TSet<FName> LightKeys;
+ bool bLightsOk = true;
  for (const FString& Id : Asked())
  {
   FBuilt& B = Built.Add(Id);
@@ -2689,9 +2775,18 @@ void Init(US47Main* M)
   S47Startup::Mark(*FString::Printf(TEXT("town remodel %s contract"), *Id)); // LAG-STARTUP-20261126 (log only)
   WaitPreload(Id); // (ASYNC-TOWN-20261123: what of this building has not come in yet; nothing without the preload)
   S47Startup::Mark(*FString::Printf(TEXT("town remodel %s preload wait"), *Id)); // LAG-STARTUP-20261126 (log only)
+  TMap<FString,double> RawLumens;
+  if (bAuditLights) for (const FLight& L : B.Plan.Lights) RawLumens.Add(L.Id, L.Lumens);
   B.bOn = Stand(M, B);
+  if (bAuditLights) bLightsOk &= AuditTownLights(B, RawLumens, LightKeys);
   S47Startup::Mark(*FString::Printf(TEXT("town remodel %s stand"), *Id)); // LAG-STARTUP-20261126 (log only)
   if (!B.bOn) UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s does not stand, its room is S47CalicheAccess's plain one: %s"), *Id, *B.Why);
+ }
+ if (bAuditLights)
+ {
+  for (const FString& Id : Ids()) bLightsOk &= Built.Contains(Id) && Built.FindChecked(Id).bOn;
+  if (bLightsOk) { UE_LOG(LogS47TownRemodel, Display, TEXT("S47_TOWN_LIGHT_PASS unique=%d mode=%d"), LightKeys.Num(), LightMode()); }
+  else { UE_LOG(LogS47TownRemodel, Error, TEXT("S47_TOWN_LIGHT_FAIL unique=%d mode=%d"), LightKeys.Num(), LightMode()); }
  }
  FinishPreload();
  S47TownDay::Reseat();

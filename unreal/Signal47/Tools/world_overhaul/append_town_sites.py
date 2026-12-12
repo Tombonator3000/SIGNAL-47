@@ -3,8 +3,10 @@ For the store and homes, provide the previous append report, the same diner
 diagnostic, Config/Props/town.json and Content/CalicheHomes/assembly.json.
 For access, add --access-assembly Content/CalicheAccess/assembly.json and use the homes append report.
 For the full street, add --frontkit-log and --decal-log from unbound audits.
+For lamps, pass the earlier audits plus --light-log, followed by the street report and its verified map backup.
 Run verify in a fresh UE Python commandlet with the append report and original backup.
 """
+from collections import Counter
 import argparse
 import hashlib
 import json
@@ -67,6 +69,10 @@ def sources(args):
     if getattr(args, 'decal_log', None):
         require(args.frontkit_log, 'Expected a verified front walk plan')
         sites.update(town_decals(args.decal_log, json.loads(args.inventory.read_bytes())['Decals']))
+    if getattr(args, 'light_log', None):
+        require(args.decal_log and args.frontkit_log, 'Require the full street')
+        parts.update(sites)
+        sites = read_lights(args.light_log)
     return parts, anchors, sites
 
 
@@ -105,6 +111,99 @@ def access_parts(assembly, inventory):
         result[key] = dict(entry, ComponentName=name, DynamicRoleTag=key)
     require(len(result) == len({m['ComponentName'] for m in result.values()}) == 23, 'Wrong access group')
     return result
+
+
+def read_lights(log):
+    lines = log.read_text(errors='replace').splitlines()
+    require(sum('S47_TOWN_LIGHT_PASS unique=138 mode=1' in l for l in lines) == 1
+         and not any('S47_TOWN_LIGHT_FAIL' in l or 'S47_TOWN_LIGHT_INVALID' in l for l in lines)
+         and any('Log file closed' in l for l in lines), 'Require one complete mode 1 light audit')
+    lights = {}
+    seen = set()
+    for line in lines:
+        if 'S47_TOWN_LIGHT {' not in line:
+            continue
+        row = json.loads(line.split('S47_TOWN_LIGHT ', 1)[1])
+        key = row['key']
+        require(key == f"S47TownLight_{row['building']}_{row['id']}" and key.casefold() not in seen, f'Bad key {key}')
+        seen.add(key.casefold())
+        require(row['scale'] == [1, 1, 1] and row['planLumens'] >= 0 and row['attenuationCm'] > 0, f'Bad lamp {key}')
+        require(all(len(row[k]) == 3 and all(math.isfinite(v) for v in row[k])
+                 for k in ('xyzCm', 'pyrDeg', 'linearRGB')), f'Bad vectors {key}')
+        for value in properties(row).values():
+            require(math.isfinite(value), f'Non-finite value {key}')
+        lights[key] = row
+    require(Counter(v['building'] for v in lights.values()) == dict(cinema=48, radio=35, feed=25, sheriff=30),
+         'Changed contract count')
+    require(Counter(v['componentClass'] for v in lights.values()) ==
+         dict(PointLightComponent=78, SpotLightComponent=31, RectLightComponent=29), 'Changed shape counts')
+    return lights
+
+
+def properties(v):
+    values = dict(intensity=v['planLumens'], attenuation_radius=v['attenuationCm'],
+                  volumetric_scattering_intensity=v['volumetric'], max_draw_distance=v['maxDrawCm'],
+                  max_distance_fade_range=v['fadeCm'])
+    if v['componentClass'] == 'RectLightComponent':
+        values.update(source_width=v['rectCm'][0], source_height=v['rectCm'][1],
+                      barn_door_angle=v['barnDeg'], barn_door_length=v['barnCm'])
+    else:
+        values.update(source_radius=v['radiusCm'], soft_source_radius=v['softRadiusCm'], source_length=v['lengthCm'])
+        if v['componentClass'] == 'SpotLightComponent':
+            values.update(outer_cone_angle=v['coneDeg'][1], inner_cone_angle=v['coneDeg'][0])
+    return values
+
+
+def actor_class(v):
+    return dict(PointLightComponent=unreal.PointLight, SpotLightComponent=unreal.SpotLight,
+                RectLightComponent=unreal.RectLight)[v['componentClass']]
+
+
+def add_light(editor, key, row):
+    pitch, yaw, roll = row['pyrDeg']
+    a = editor.spawn_actor_from_class(actor_class(row), unreal.Vector(*row['xyzCm']),
+                                      unreal.Rotator(pitch=pitch, yaw=yaw, roll=roll))
+    a.set_actor_hidden_in_game(True)
+    comp = a.get_component_by_class(unreal.LightComponent)
+    comp.set_mobility(unreal.ComponentMobility.MOVABLE)
+    comp.set_editor_property('intensity_units', unreal.LightUnits.LUMENS)
+    for name, value in properties(row).items():
+        comp.set_editor_property(name, float(value))
+    comp.set_light_color(unreal.LinearColor(*row['linearRGB'], 1.0))
+    comp.set_cast_shadows(row['shadowEligible'])
+    comp.set_editor_property('component_tags', [unreal.Name(key)])
+    a.set_editor_property('tags', [unreal.Name(key)])
+    a.set_actor_label(key)
+    a.set_folder_path(f"Baked/Town/{row['building']}/Lights")
+
+
+def inspect_light(a, key, row, state):
+    require(isinstance(a, actor_class(row)) and state['folder'] == f"Baked/Town/{row['building']}/Lights"
+         and state['label'] == key and a.get_editor_property('hidden'), f'Actor {key}')
+    c = a.get_component_by_class(unreal.LightComponent)
+    get = c.get_editor_property
+    require(c.get_class().get_name() == row['componentClass'] and c == a.root_component
+         and list(map(str, get('component_tags'))) == [key]
+         and get('intensity_units') == unreal.LightUnits.LUMENS
+         and get('mobility') == unreal.ComponentMobility.MOVABLE
+         and get('cast_shadows') == row['shadowEligible']
+         and get('visible') and not get('hidden_in_game') and get('affects_world'), f'Component {key}')
+    p = state['pose']
+    require(math.dist(p[:3], row['xyzCm']) < .001 and p[6:] == row['scale'], f'Transform {key}')
+    pitch, yaw, roll = row['pyrDeg']
+    if abs(abs(pitch) - 90) < .0001:
+        sign = 1 if pitch < 0 else -1
+        require(abs(p[3] - pitch) < .001 and abs(math.remainder(p[4]-yaw + sign*(p[5]-roll), 360.)) < .001,
+             f'Pole rotation {key}')
+        p[3:6] = [round(pitch, 4), round((yaw + sign*roll) % 360, 4), 0.]
+    else:
+        require(all(abs(math.remainder(v-w, 360.)) < .001 for v,w in zip(p[3:6], row['pyrDeg'])), f'Rotation {key}')
+    state['values'] = {k: get(k) for k in properties(row)}
+    for k, expected in properties(row).items():
+        require(math.isclose(state['values'][k], expected, abs_tol=.0001, rel_tol=.000001), f'{key} {k}')
+    rgb = c.get_light_color()
+    state['rgb'] = [rgb.r, rgb.g, rgb.b]
+    require(math.dist(state['rgb'], row['linearRGB']) < .0001, f'Light color {key}')
 
 
 def same_down_angle(rot, actual):
@@ -333,9 +432,9 @@ def inspect_level(editor, parts, anchors, sites):
     states = {}
     for actor in editor.get_all_level_actors():
         tags = sorted(map(str, actor.tags))
-        keys = [t for t in tags if t.startswith(('S47TownPart.', 'S47TownDecal.', 'S47Anchor.town.', 'S47Baked.'))]
+        keys = [t for t in tags if t.startswith(('S47TownPart.', 'S47TownDecal.', 'S47TownLight_', 'S47Anchor.town.', 'S47Baked.'))]
         if not keys:
-            require(not isinstance(actor, (unreal.StaticMeshActor, unreal.DecalActor))
+            require(not isinstance(actor, (unreal.StaticMeshActor, unreal.DecalActor, unreal.Light))
                     and not any(t.startswith('S47Anchor.') for t in tags), f'Unbound {actor.get_name()}')
             continue
         key, = keys
@@ -349,6 +448,9 @@ def inspect_level(editor, parts, anchors, sites):
         if key not in parts:
             continue
         entry = parts[key]
+        if key.startswith('S47TownLight_'):
+            inspect_light(actor, key, entry, state)
+            continue
         if key.startswith('S47TownDecal.'):
             inspect_decal(actor, key, entry, state)
             continue
@@ -386,6 +488,8 @@ def inspect_level(editor, parts, anchors, sites):
 
 
 def append_site(editor, key, entry):
+    if key.startswith('S47TownLight_'):
+        return add_light(editor, key, entry)
     if key.startswith('S47TownDecal.'):
         return append_decal(editor, key, entry)
     actor = editor.spawn_actor_from_class(unreal.StaticMeshActor, baker._ue_vec(entry['Location']),
@@ -427,6 +531,9 @@ def main(args):
             previous = json.loads(args.previous_report.read_bytes())
             require(previous['mode'] == 'append' and current == previous['actors'], 'Town differs from reviewed report')
         for entry in sites.values():
+            if 'componentClass' in entry:
+                actor_class(entry)
+                continue
             paths = ([entry['DecalMaterial']] if 'DecalMaterial' in entry else
                      [entry['StaticMesh']] + [m['MaterialPath'] for m in entry['MaterialOverrides']])
             for path in paths:
@@ -455,6 +562,7 @@ if __name__ == '__main__':
     parser.add_argument('--access-assembly', type=Path)
     parser.add_argument('--frontkit-log', type=Path)
     parser.add_argument('--decal-log', type=Path)
+    parser.add_argument('--light-log', type=Path)
     parser.add_argument('--previous-report', type=Path)
     parser.add_argument('--mode', required=True, choices=('dry-run', 'append', 'verify'))
     main(parser.parse_args())
