@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex følger 3 kl. 23.52 CET, kart ea8ff4c40 over 144 bevarte oppføringer. wt-lift fe4d50dc6, wt-n1 9d71308d8, wt-loopb 2181c8434 og D333 urørt. Under ~/scratch-bm/etappe6/quick_1212/layers/v2 les gates-3/run39.out og editor39-checks.out, sjekk systemctl --user is-active s47-e6-main39-1212. Editor og rx ferdig, evidence startet. Én motorjobb via q.py. Etter porten kontroller isolerte ankre før midlertidig instrumentering av menyen. Ikke gjenta append. Ingen aktiv filkonflikt. Gjennomgang av 4 gjelder avgrenset bygg og prøve, ingen produksjonsankre er lagt til.
+Hovedkopi på codex/caliche-originalbutikk. Codex følger 3 kl. 00.08 CET 13.12. d55943b98, 144 eksisterende oppføringer bevart, én egen endring i S47FreeformTest.cpp. wt-lift fe4d50dc6, wt-n1 9d71308d8 og wt-loopb 2181c8434 uendret. Les ~/scratch-bm/etappe6/quick_1212/layers/v2/gates-3/camera/v3/start.out og s47-e6-bench3-1212 før neste jobb. Sjekk delrapport, bilder og fulltest. Område 4 i ticker/stage4 forberedes separat, ingen produksjonsankre lagt til. D333 er fortsatt installert.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
