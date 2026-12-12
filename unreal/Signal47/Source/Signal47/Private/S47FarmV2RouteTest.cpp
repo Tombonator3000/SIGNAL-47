@@ -128,6 +128,7 @@ namespace
   int32 Stage=0,Route=0,Wp=0,Phase=0,Passed=0,Ran=0,Total=0,Shots=0;
   double Began=0,At=0,PhaseAt=0,Best=1e9,BestAt=0,Hold=0,LastFloor=0,LastRaw=0,Walked=0;
   FVector Last=FVector::ZeroVector,ProbeFrom=FVector::ZeroVector,SavedAt=FVector::ZeroVector,ResetTo=FVector::ZeroVector;
+  bool bQuick=false;
   FString Root;double ShotAt=0,ResetH=0;TArray<FString> Pending;
   TArray<FString> Shot,Results;
   TArray<TSharedPtr<FJsonValue>> Evidence;
@@ -258,11 +259,21 @@ namespace
   auto O=S47J::New();S47J::Set(O,TEXT("status"),bAll?TEXT("PASS"):TEXT("FAIL"));S47J::Set(O,TEXT("passed"),S.Passed);S47J::Set(O,TEXT("total"),S.Total);
   S47J::Set(O,TEXT("reason"),Why);S47J::Set(O,TEXT("seconds"),FPlatformTime::Seconds()-S.Began);S47J::Set(O,TEXT("walkedMetres"),S.Walked);
   S47J::Set(O,TEXT("results"),S.Results);S47J::Set(O,TEXT("shots"),S.Shot);O->SetArrayField(TEXT("evidence"),S.Evidence);
-  S47J::Set(O,TEXT("method"),TEXT("Walker TestMove through AS47Walker::MoveBy/Resolve and its own floor lookup (US47World::LandY, S47FarmHouseV2::FloorAt); doors by the eye ray (US47Inter::Pick) and UseId; T1 blocked by two test colliders; save by US47Flow::GameState to disk and StartGame from it. Place only at the start, after a failed route and for the load."));
-  S47J::Set(O,TEXT("limits"),TEXT("API-driven input, not a human playtest; no AI in the house; screenshots need a look."));
+  if(S.bQuick)
+  {
+   S47J::Set(O,TEXT("quickOnly"),TEXT("blocked"));
+   S47J::Set(O,TEXT("method"),TEXT("Walker TestMove from the yard through 4c, 4c-b and 4c-c with D01 and T1 blocked. Ground and anchor checks included."));
+   S47J::Set(O,TEXT("limits"),TEXT("API-driven partial route. No save/load, vehicle or AI test. Screenshots require visual review."));
+  }
+  else
+  {
+   S47J::Set(O,TEXT("method"),TEXT("Walker TestMove through AS47Walker::MoveBy/Resolve and its own floor lookup (US47World::LandY, S47FarmHouseV2::FloorAt); doors by the eye ray (US47Inter::Pick) and UseId; T1 blocked by two test colliders; save by US47Flow::GameState to disk and StartGame from it. Place only at the start, after a failed route and for the load."));
+   S47J::Set(O,TEXT("limits"),TEXT("API-driven input, not a human playtest; no AI in the house; screenshots need a look."));
+  }
   if(!S.Root.IsEmpty())FFileHelper::SaveStringToFile(S47J::Write(O,true),*(S.Root/TEXT("result.json")));
   if(!Why.IsEmpty())UE_LOG(LogTemp,Display,TEXT("S47 FarmV2 routes: %s"),*Why);
-  UE_LOG(LogTemp,Display,TEXT("S47 FarmV2 routes %s %d/%d (bevis %s)"),bAll?TEXT("PASS"):TEXT("FAIL"),S.Passed,S.Total,*S.Root);
+  if(S.bQuick){UE_LOG(LogTemp,Display,TEXT("S47 FarmV2 quick blocked %s %d/%d (bevis %s)"),bAll?TEXT("PASS"):TEXT("FAIL"),S.Passed,S.Total,*S.Root);}
+  else UE_LOG(LogTemp,Display,TEXT("S47 FarmV2 routes %s %d/%d (bevis %s)"),bAll?TEXT("PASS"):TEXT("FAIL"),S.Passed,S.Total,*S.Root);
   FPlatformMisc::RequestExitWithStatus(false,bAll?0:1);
  }
 
@@ -272,11 +283,24 @@ namespace
   if(FS47FarmHouseDoors* D=Doors(M))for(const TCHAR* Id:R.Shut){const int32 I=D->IndexOf(DoorName(Id));if(I>=0)D->SetOpenQuietly(I,false);}
   if(R.bD01Shut)if(FS47FarmHouseDoors* D=Doors(M)){const int32 I=D->IndexOf(DoorName(TEXT("D01")));if(I>=0&&D->IsOpen(I))D->SetOpenQuietly(I,false);}
   Blocks(M,R.bT1Block);M->Player->SetCrouch(R.bCrouch);
+  if(S.bQuick)
+  {
+   bool Foot=false,Top=false;
+   for(const FS47Rect& C:M->Web->CollidersMutable(Saro))if(C.bEnabled)
+   {
+    Foot|=C.Id==TEXT("test:farmv2:T1:foot");
+    Top|=C.Id==TEXT("test:farmv2:T1:top");
+   }
+   const FS47FarmHouseDoors* D=Doors(M);
+   const int32 I=D?D->IndexOf(DoorName(TEXT("D01"))):INDEX_NONE;
+   if(!R.bD01Shut||!R.bT1Block||!Foot||!Top||I==INDEX_NONE||D->IsOpen(I)){Finish(M,TEXT("D01 eller T1 er ikke sperret"));return;}
+  }
   S.Wp=0;S.Phase=0;S.RouteBad=false;S.HaveLast=false;S.Best=1e9;S.BestAt=FPlatformTime::Seconds();
   UE_LOG(LogTemp,Display,TEXT("S47 FarmV2 route %s START at %s (D01 %s, T1 %s%s)"),*R.Name,*Where(M->Player.Get()),R.bD01Shut?TEXT("sperret"):TEXT("fri"),R.bT1Block?TEXT("sperret"):TEXT("fri"),R.bCrouch?TEXT(", huket"):TEXT(""));
  }
  void NextRoute(US47Main* M)
  {
+  if(S.bQuick&&S.Ran==3){Finish(M,FString());return;}
   ++S.Route;
   if(S.Route>=Routes().Num()){Finish(M,FString());return;}
   BeginRoute(M);
@@ -392,6 +416,7 @@ namespace
   {
    FS47FarmHouseDoors* D=Doors(M);const int32 I=D?D->IndexOf(DoorName(Wp.Door)):-1;
    if(I<0){Fail(M,FString::Printf(TEXT("dør %s finnes ikke"),Wp.Door));return;}
+   if(S.bQuick&&S.Phase==1&&D->IsOpen(I)){Fail(M,FString::Printf(TEXT("%s var allerede åpen før Use"),Wp.Door));return;}
    if(S.Phase==1){if(D->IsOpen(I)){Next();return;}Aim(M,D->Middle(I)+FVector(0,1.05,0));S.Phase=2;S.PhaseAt=Now;return;}
    if(S.Phase==2)
    {
@@ -472,8 +497,18 @@ namespace S47FarmV2RouteTest
   if(!S.Started)
   {
    FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
-   S.Started=true;S.Began=Now;S.Root=FPaths::ProjectSavedDir()/TEXT("FarmV2RouteTest")/FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S"));IFileManager::Get().MakeDirectory(*S.Root,true);
-   S.Total=Routes().Num()+1; // and the load in plan 02
+   FString Only;
+   S.bQuick=FParse::Param(FCommandLine::Get(),TEXT("S47FarmV2Only"))||FParse::Value(FCommandLine::Get(),TEXT("S47FarmV2Only="),Only,false);
+   S.Started=true;S.Began=Now;S.Root=FPaths::ProjectSavedDir()/(S.bQuick?TEXT("FarmV2Quick"):TEXT("FarmV2RouteTest"))/FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S"));IFileManager::Get().MakeDirectory(*S.Root,true);
+   if(S.bQuick)
+   {
+    if(Only!=TEXT("blocked")){Finish(M,TEXT("ukjent eller tom -S47FarmV2Only, ventet blocked"));return;}
+    S.Route=Routes().IndexOfByPredicate([](const FRoute& R){return R.Name.StartsWith(TEXT("4c "));});
+    if(S.Route==INDEX_NONE||!Routes().IsValidIndex(S.Route+2)||!Routes()[S.Route+1].Name.StartsWith(TEXT("4c-b "))||!Routes()[S.Route+2].Name.StartsWith(TEXT("4c-c ")))
+    {Finish(M,TEXT("mangler sammenhengende delruter 4c, 4c-b og 4c-c"));return;}
+    S.Total=3; // GroundAudit adds its own checks to both modes.
+   }
+   else S.Total=Routes().Num()+1; // and the load in plan 02
    if(FParse::Param(FCommandLine::Get(),TEXT("S47FarmWorldTest"))){Finish(M,TEXT("ikke sammen med -S47FarmWorldTest"));return;}
    if(!User.StartsWith(TEXT("/tmp/"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),FPaths::ConvertRelativePathToFull(User))||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active()||!M->Flow->bDevRun||M->Flow->CaseId!=0)
    {Finish(M,TEXT("krever -S47Freeform, utviklerkjøring case 0 og en UserDir under /tmp"));return;}
@@ -496,6 +531,7 @@ namespace S47FarmV2RouteTest
   {
    if(!S47FarmWorld::Ready(M)){if(Now-S.At>30)Finish(M,TEXT("gården ble ikke klar"));return;}
    GroundAudit();
+   if(S.bQuick&&S.Total!=12){Finish(M,TEXT("mangler bakke- eller ankerkontroller"));return;}
    if(M->UI)M->UI->Close(true);if(M->Freeform->Director)M->Freeform->Director->Stop();
    // The fixture: the service truck parked in the yard, the player in the yard in front of the veranda.
    auto Save=M->Flow->GameState();
@@ -513,7 +549,19 @@ namespace S47FarmV2RouteTest
    if(M->World->Area!=Saro||M->World->bDriving||!Doors(M)||Doors(M)->Num()!=9){Finish(M,TEXT("startoppsettet står ikke til fots i SARO med V2s ni dører"));return;}
    const FVector Q=Plan(M->Player.Get());
    if(FVector2D::Distance(FVector2D(Q.X,Q.Y),FVector2D(6,-5))>.3){Finish(M,FString::Printf(TEXT("spilleren står ikke på tunet etter oppsettet, men ved %s"),*Where(M->Player.Get())));return;}
-   PutBlocks(M);S.Stage=2;S.Route=0;BeginRoute(M);return;
+   if(S.bQuick)
+   {
+    // A fresh yard fixture has closed exterior doors. D08 must already be open for the bedroom.
+    const FS47FarmHouseDoors* D=Doors(M);
+    for(const TCHAR* Id:{TEXT("D01"),TEXT("D02"),TEXT("D03"),TEXT("D04"),TEXT("D05"),TEXT("D06"),TEXT("D07"),TEXT("D08"),TEXT("D09")})
+    {
+     const FString Name=DoorName(Id);
+     const int32 I=D->IndexOf(Name);
+     if(I<0||D->IsOpen(I)==S47FarmHouseV2::IsOuter(Name)){Finish(M,FString::Printf(TEXT("mangler %s eller feil startstilling"),Id));return;}
+    }
+    UE_LOG(LogTemp,Display,TEXT("S47 FarmV2 quick START blocked"));
+   }
+   PutBlocks(M);S.Stage=2;BeginRoute(M);return;
   }
   if(M->Mode!=US47Main::EMode::Play)return;
   if(M->UI&&M->UI->Modal())M->UI->Close(true);

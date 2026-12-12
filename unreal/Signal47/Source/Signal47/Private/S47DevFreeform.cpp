@@ -2857,6 +2857,19 @@ void FS47DevFreeform::StepSweep(double Dt)
  if(SweepDir.IsEmpty()||!Menu)return;
  TArray<const FS47DevEvents::FEvent*> Lines;
  for(const auto& Ev:Menu->Events())if(Ev.bFreeform&&Ev.Group!=TEXT("Run the night")&&Ev.Group!=TEXT("Time and place")&&!Ev.Group.StartsWith(TEXT("No line"))&&(SweepOnly.IsEmpty()||Ev.Group==SweepOnly))Lines.Add(&Ev);
+ // An exact label keeps a focused exercise stable if the group is reordered.
+ static FString QuickLabel;
+ static const bool bQuick=FParse::Value(FCommandLine::Get(),TEXT("S47DevSweepLabel="),QuickLabel,false)
+  ||FParse::Param(FCommandLine::Get(),TEXT("S47DevSweepLabel"));
+ if(bQuick)
+ {
+  Lines.RemoveAll([](const FS47DevEvents::FEvent* Ev){return Ev->Label!=QuickLabel;});
+  if(QuickLabel.IsEmpty()||SweepOnly.IsEmpty()||Lines.Num()>1)
+  {
+   UE_LOG(LogS47DevFreeform,Error,TEXT("S47: F10 quick needs one group and a unique label"));
+   SweepDir.Empty();FPlatformMisc::RequestExitWithStatus(false,1);return;
+  }
+ }
  SweepWait-=Dt;
  // The menu's lines may not be there yet in the first frames of a game: a sweep that found none ended at once with "0 of 0"
  // (9 November, Reach and skies). Wait up to a minute for them before saying so.
@@ -2866,6 +2879,12 @@ void FS47DevFreeform::StepSweep(double Dt)
   // The line's own work, then a moment for it to show (allow up to 109 s for BigNight HoldMost+Record sweeps).
   if(!Waiting.IsEmpty()&&SweepWait>-105)return;
   if(SweepWait>0)return;
+  if(!Lines.IsValidIndex(SweepIndex))
+  {
+   UE_LOG(LogS47DevFreeform,Error,TEXT("S47: F10 pending line disappeared"));
+   SweepDir.Empty();FPlatformMisc::RequestExitWithStatus(false,1);return;
+  }
+  if(bQuick&&!Waiting.IsEmpty()){bLastOk=false;LastText=TEXT("timed out waiting for the line");}
   const auto* L=Lines[SweepIndex];
   (bLastOk?SweepGood:SweepBad)+=1;
   UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 sweep %d/%d %s: %s / %s: %s"),SweepIndex+1,Lines.Num(),bLastOk?TEXT("PASS"):TEXT("FAIL"),*L->Group,*L->Label,*LastText);
@@ -2877,13 +2896,18 @@ void FS47DevFreeform::StepSweep(double Dt)
  if(SweepIndex>=Lines.Num())
  {
   // Only reached with -S47DevSweep= / -S47GearShots= given (SweepDir is empty otherwise). Wait ~1.5 s so the last picture is written, then exit.
-  if(SweepIndex==Lines.Num()){UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 sweep COMPLETE: %d started, %d refused, of %d"),SweepGood,SweepBad,Lines.Num());++SweepIndex;SweepWait=1.5;return;}
+  if(SweepIndex==Lines.Num())
+  {
+   if(bQuick){UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 quick %s: %s / %s"),Lines.Num()==1&&SweepGood==1&&!SweepBad?TEXT("PASS"):TEXT("FAIL"),*SweepOnly,*QuickLabel);}
+   else {UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 sweep COMPLETE: %d started, %d refused, of %d"),SweepGood,SweepBad,Lines.Num());}
+   ++SweepIndex;SweepWait=1.5;return;
+  }
   const int32 ExitCode=(SweepBad>0||Lines.IsEmpty())?1:0;
   SweepDir.Empty();FPlatformMisc::RequestExitWithStatus(false,ExitCode);return;
  }
  ClearRunning();
  if(M->UI)M->UI->Close(true);
- bLastOk=true;LastText=TEXT("no word from the line");
+ bLastOk=!bQuick;LastText=TEXT("no word from the line");
  const auto* L=Lines[SweepIndex];
  UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 sweep line %d/%d: %s / %s"),SweepIndex+1,Lines.Num(),*L->Group,*L->Label);
  if(L->Fn)L->Fn();

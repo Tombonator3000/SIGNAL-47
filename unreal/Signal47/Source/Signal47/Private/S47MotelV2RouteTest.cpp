@@ -85,7 +85,7 @@ namespace
   bool Started=false,Done=false,bAdvance=false,RouteBad=false,HaveLast=false;
   int32 Stage=0,Route=0,Wp=0,Phase=0,Ran=0,Passed=0,Total=0,Shots=0,Looks=0,FloorRays=0;
   double Began=0,At=0,PhaseAt=0,Best=1e9,BestAt=0,Walked=0,RouteWalked=0,FloorLo=0,FloorHi=0,ShotAt=0,Hold=0;
-  FVector Last=FVector::ZeroVector;FString Root;TArray<FString> Results,Pending,Shot;TArray<TSharedPtr<FJsonValue>> Evidence;
+  FVector Last=FVector::ZeroVector;FString Root,Only;TArray<FString> Results,Pending,Shot;TArray<TSharedPtr<FJsonValue>> Evidence;
  };
  FRun S;
 
@@ -123,15 +123,25 @@ namespace
   if(M&&M->Player){M->Player->TestMove.Reset();M->Player->bTestRun=false;}
   const bool bAll=S.Total>0&&S.Passed==S.Total&&Why.IsEmpty();
   auto O=S47J::New();S47J::Set(O,TEXT("status"),bAll?TEXT("PASS"):TEXT("FAIL"));S47J::Set(O,TEXT("passed"),S.Passed);S47J::Set(O,TEXT("total"),S.Total);
+  if(!S.Only.IsEmpty())S47J::Set(O,TEXT("quickOnly"),S.Only);
   S47J::Set(O,TEXT("reason"),Why);S47J::Set(O,TEXT("seconds"),FPlatformTime::Seconds()-S.Began);S47J::Set(O,TEXT("walkedMetres"),S.Walked);S47J::Set(O,TEXT("looks"),S.Looks);
   S47J::Set(O,TEXT("floorRays"),S.FloorRays);S47J::Set(O,TEXT("results"),S.Results);S47J::Set(O,TEXT("shots"),S.Shot);O->SetArrayField(TEXT("evidence"),S.Evidence);
-  S47J::Set(O,TEXT("method"),TEXT("Freeform, developer case 0. Walker TestMove through AS47Walker's own collision and floor lookup; placed only at a route's start. Court stops use FS47MotelV2::FloorAt and nine rays to find the rendered surface. Looks use US47Inter::ExamineAt and the bell uses US47Inter::Pick. Room 6 via GoRoom6 and LeaveRoom6."));
-  S47J::Set(O,TEXT("limits"),MotelKeyRoute()
-   ?TEXT("Developer fixture grants the key without shop acquisition. Pick and UseId operate both doors. Walker crosses the threshold inside. Exit uses the normal transition. Pictures require visual review.")
-   :TEXT("Direct transition bypasses the key and door interactions. Pictures require visual review."));
+  if(!S.Only.IsEmpty()&&S.Only!=TEXT("room6"))
+  {
+   S47J::Set(O,TEXT("method"),TEXT("One selected Walker leg with its own floor, collision and waypoint checks."));
+   S47J::Set(O,TEXT("limits"),TEXT("No room transition or other legs. Pictures require visual review."));
+  }
+  else
+  {
+   S47J::Set(O,TEXT("method"),TEXT("Freeform, developer case 0. Walker TestMove through AS47Walker's own collision and floor lookup; placed only at a route's start. Court stops use FS47MotelV2::FloorAt and nine rays to find the rendered surface. Looks use US47Inter::ExamineAt and the bell uses US47Inter::Pick. Room 6 via GoRoom6 and LeaveRoom6."));
+   S47J::Set(O,TEXT("limits"),MotelKeyRoute()
+    ?TEXT("Developer fixture grants the key without shop acquisition. Pick and UseId operate both doors. Walker crosses the threshold inside. Exit uses the normal transition. Pictures require visual review.")
+    :TEXT("Direct transition bypasses the key and door interactions. Pictures require visual review."));
+  }
   if(!S.Root.IsEmpty())FFileHelper::SaveStringToFile(S47J::Write(O,true),*(S.Root/TEXT("result.json")));
   if(!Why.IsEmpty())UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 routes: %s"),*Why);
-  UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 routes %s %d/%d (gikk %.1f m, %d blikk, bevis %s)"),bAll?TEXT("PASS"):TEXT("FAIL"),S.Passed,S.Total,S.Walked,S.Looks,*S.Root);
+  if(!S.Only.IsEmpty()){UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 quick %s %s %d/%d (%s)"),*S.Only,bAll?TEXT("PASS"):TEXT("FAIL"),S.Passed,S.Total,*S.Root);}
+  else UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 routes %s %d/%d (gikk %.1f m, %d blikk, bevis %s)"),bAll?TEXT("PASS"):TEXT("FAIL"),S.Passed,S.Total,S.Walked,S.Looks,*S.Root);
   FPlatformMisc::RequestExitWithStatus(false,bAll?0:1);
  }
  // The bell's plate on the office's front wall: FS47Places::MotelDesk on the walk's floor, its middle 1.15 m up (S47Places.cpp, kind
@@ -288,13 +298,24 @@ namespace S47MotelV2RouteTest
    if(!User.StartsWith(TEXT("/tmp/"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),FPaths::ConvertRelativePathToFull(User))||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active()||!M->Flow->bDevRun||M->Flow->CaseId!=0)
    {Finish(M,TEXT("krever -S47Freeform, utviklerkjøring case 0 og en UserDir under /tmp"));return;}
    for(const TCHAR* Flag:{TEXT("S47FarmV2RouteTest"),TEXT("S47FarmWorldTest"),TEXT("S47FreeformTest"),TEXT("S47MotelTv")})if(FParse::Param(FCommandLine::Get(),Flag)){Finish(M,TEXT("ikke sammen med en annen prøve som styrer spilleren"));return;}
+   // Isolate a numbered leg, or approach room 6 from the lot and exercise both doors and the walk back.
+   if(FParse::Param(FCommandLine::Get(),TEXT("S47MotelV2Only"))||FParse::Value(FCommandLine::Get(),TEXT("S47MotelV2Only="),S.Only,false))
+   {
+    const bool bRoom=S.Only==TEXT("room6");
+    const FString Prefix=bRoom?TEXT("3 "):S.Only+TEXT(" ");
+    S.Route=Routes().IndexOfByPredicate([&](const FRoute& R){return R.Name.StartsWith(Prefix);});
+    if(S.Route==INDEX_NONE||S.Only.IsEmpty()||S.Only.Contains(TEXT(" "))||(bRoom&&!MotelKeyRoute())){Finish(M,TEXT("ukjent delrute eller mangler -S47MotelV2ReyesKey"));return;}
+    S.Total=bRoom?3:1;
+   }
    // (V2's floors are there only when its kit loaded, FS47MotelV2::Build; the installation's own audit line is in the log)
    if(!FMath::IsFinite(FS47MotelV2::FloorAt(Aisle,Room6Z))||!FMath::IsFinite(FS47MotelV2::FloorAt(Lot,697.5))){Finish(M,TEXT("motell V2 er ikke inne (ingen V2-flater ved rom 6 og på plassen)"));return;}
    if(M->UI)M->UI->Close(true);if(M->Freeform->Director)M->Freeform->Director->Stop();
    if(M->World->bDriving){Finish(M,TEXT("spilleren sitter i bilen ved start"));return;}
    if(M->World->Area!=Saro)M->World->Enter(Saro);
    S.Stage=1;S.At=Now;
-   UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 routes START %d ruter og rom 6, bevis %s"),Routes().Num(),*S.Root);return;
+   if(S.Only.IsEmpty()){UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 routes START %d ruter og rom 6, bevis %s"),Routes().Num(),*S.Root);}
+   else {UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 quick START %s"),*S.Only);}
+   return;
   }
   if(!S.Pending.IsEmpty())
   {
@@ -308,7 +329,7 @@ namespace S47MotelV2RouteTest
   {
    if(M->World->bBusy||M->Mode!=US47Main::EMode::Play||Now-S.At<1)return;
    if(M->World->Area!=Saro){Finish(M,TEXT("kom ikke til SARO-området der motellet står"));return;}
-   S.Stage=2;S.Route=0;BeginRoute(M);return;
+   S.Stage=2;BeginRoute(M);return;
   }
   if(S.Stage==2)
   {
@@ -317,8 +338,9 @@ namespace S47MotelV2RouteTest
    if(S.bAdvance)
    {
     S.bAdvance=false;
-    if(++S.Route<Routes().Num()){BeginRoute(M);return;}
-    // Room 6: the walker stands in its door's recess (route 7b's end), then in by the world's own way.
+    if(!S.Only.IsEmpty()&&S.Only!=TEXT("room6")){Finish(M,FString());return;}
+    if(S.Only.IsEmpty()&&++S.Route<Routes().Num()){BeginRoute(M);return;}
+    // Room 6: the walker stands in its door's recess (end of 7b or quick approach 3), then in by the world's own way.
     if(FVector2D(P->Pos.X-Recess,P->Pos.Z-Room6Z).Size()>1.){S.Results.Add(TEXT("S47 MotelV2 room 6 FAIL: spilleren står ikke ved døra til rom 6"));Finish(M,TEXT("siste rute endte ikke ved rom 6"));return;}
     if(MotelKeyRoute())
     {
