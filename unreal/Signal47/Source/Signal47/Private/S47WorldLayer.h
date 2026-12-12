@@ -26,8 +26,9 @@ struct FS47WorldLayer
  ULevel* Get() const;
  UStaticMeshComponent* BindSaroPart(AS47Web* Web, FName Tag, int32 Parent, const TCHAR* Name, int32& Node, const UStaticMesh* Expected = nullptr,
    const FTransform* RequiredTransform = &FTransform::Identity);
- // Unpowered EastWing props live in its Parts list, outside the Web node hierarchy.
- UStaticMeshComponent* ClaimWingPart(AS47Web* Web, FName Tag, const UStaticMesh* Expected);
+ // EastWing owns visibility in Parts. Only the fixed walls and ceiling participate in traces.
+ enum class EWingPart : uint8 { Prop, Finish, Structure };
+ UStaticMeshComponent* ClaimWingPart(AS47Web* Web, FName Tag, const UStaticMesh* Expected, EWingPart Kind = EWingPart::Prop);
  // Full S47SaroDecal.<ComponentName> key. Placement and projection belong to the level.
  UDecalComponent* ClaimDecal(FName Key, UMaterialInterface* Parent, UMaterialInstanceDynamic*& OutMID);
  // False only for non-layer components. A replaced decal no longer accepts driver writes.

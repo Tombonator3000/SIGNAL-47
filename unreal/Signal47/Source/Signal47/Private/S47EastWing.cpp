@@ -1375,9 +1375,23 @@ bool FS47EastWing::BuildDetailed()
  UMaterialInterface* SignArt=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/SaroSite/Materials/M_SaroSite_Sign.M_SaroSite_Sign"));
  if(!SignArt)return false;
  AS47Web* W=M->Web;
+ int32 LevelParts=0;
  for(int32 I=0;I<Meshes.Num();++I)
  {
-  UStaticMeshComponent* C=NewObject<UStaticMeshComponent>(W,*FString::Printf(TEXT("EastWingNative_%s"),Names[I]));
+  const FString PartName=FString::Printf(TEXT("EastWingNative_%s"),Names[I]);
+  if(I<5&&W->SaroLayer)
+  {
+   const FName Key(*(TEXT("S47SaroPart.eastwing.")+PartName));
+   const auto Kind=I<2?FS47WorldLayer::EWingPart::Structure:FS47WorldLayer::EWingPart::Finish;
+   if(auto* Part=W->SaroLayer->ClaimWingPart(W,Key,Meshes[I],Kind))
+   {
+    // Paint and sign overrides are persistent level materials. Never stack MIDs across Web lifetimes.
+    Parts.Add(Part);
+    ++LevelParts;
+    continue;
+   }
+  }
+  UStaticMeshComponent* C=NewObject<UStaticMeshComponent>(W,*PartName);
   C->SetStaticMesh(Meshes[I]);C->SetMobility(EComponentMobility::Movable);C->SetCastShadow(I!=3);
   C->SetCollisionEnabled(I==0||I==1?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);C->SetCollisionResponseToAllChannels(ECR_Block);
   if(I==4)for(int32 Slot=0;Slot<Meshes[I]->GetStaticMaterials().Num();++Slot)
@@ -1403,6 +1417,7 @@ bool FS47EastWing::BuildDetailed()
   if(I>=5)NativeDoors.Add(C);
  }
  BuildDoorFit(Meshes[2],Meshes[5]);
+ UE_LOG(LogS47EastWing,Display,TEXT("S47: EastWing native fixed parts bound %d/5, runtime doors %d"),LevelParts,NativeDoors.Num());
  UE_LOG(LogS47EastWing,Display,TEXT("S47: east wing authored shell mounted: eight meshes, three LODs, retained sign art, native mode-controlled doors"));
  return true;
 }

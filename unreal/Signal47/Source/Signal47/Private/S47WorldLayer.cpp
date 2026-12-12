@@ -103,7 +103,7 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
  return C;
 }
 
-UStaticMeshComponent* FS47WorldLayer::ClaimWingPart(AS47Web* Web, FName Tag, const UStaticMesh* Expected)
+UStaticMeshComponent* FS47WorldLayer::ClaimWingPart(AS47Web* Web, FName Tag, const UStaticMesh* Expected, EWingPart Kind)
 {
  ULevel* Level = Get();
  if (!Level || !IsValid(Web) || Level->GetWorld() != Web->GetWorld() || !Expected ||
@@ -121,20 +121,34 @@ UStaticMeshComponent* FS47WorldLayer::ClaimWingPart(AS47Web* Web, FName Tag, con
  auto* C = Cast<UStaticMeshComponent>(Found->GetRootComponent());
  int32 Keys = 0;
  for (FName Key : Found->Tags) if (Key.ToString().StartsWith(TEXT("S47SaroPart."))) ++Keys;
- if (Matches != 1 || Keys != 1 || !IsValid(C) || C->GetOwner() != Found || !C->IsRegistered()
+ const bool bNative = Kind != EWingPart::Prop;
+ const auto Collision = Kind == EWingPart::Structure ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision;
+ // StaticMeshActor defaults differ from a bare Web component. A shell has to fit the
+ // physical doors, the walker rectangles and the independently placed wall decals.
+ const auto* Defaults = GetDefault<UStaticMeshComponent>();
+ if (Matches != 1 || Keys != 1 || Found->GetLevel() != Level || !IsValid(C) || C->GetOwner() != Found || !C->IsRegistered()
      || C->GetStaticMesh() != Expected || C->Mobility != EComponentMobility::Movable
-     || C->BodyInstance.GetCollisionEnabled(false) != ECollisionEnabled::NoCollision
-     || C->GetGenerateOverlapEvents() || C->CanEverAffectNavigation() || C->bHiddenInGame || !C->GetVisibleFlag()
-     || C->GetComponentTransform().ContainsNaN() || C->GetComponentScale().GetMin() <= 0.)
+     || C->BodyInstance.GetCollisionEnabled(false) != Collision
+     || C->GetGenerateOverlapEvents() != (bNative && Defaults->GetGenerateOverlapEvents())
+     || C->CanEverAffectNavigation() != (bNative && Defaults->CanEverAffectNavigation())
+     || C->bHiddenInGame || !C->GetVisibleFlag()
+     || C->GetComponentTransform().ContainsNaN() || C->GetComponentScale().GetMin() <= 0.
+     || (bNative && (!Found->IsHidden() || Found->GetActorEnableCollision() || C->GetAttachParent()
+                     || !C->GetAttachChildren().IsEmpty() || !C->GetComponentTransform().Equals(FTransform::Identity, .0001)
+                     || C->GetCollisionObjectType() != ECC_WorldDynamic
+                     || !(C->GetCollisionResponseToChannels() == FCollisionResponseContainer(ECR_Block)))))
  {
   Mask(Found, true, false);
-  UE_LOG(LogTemp, Error, TEXT("S47: invalid or duplicate %s, using runtime furnishing"), *Tag.ToString());
+  UE_LOG(LogTemp, Error, TEXT("S47: invalid or duplicate %s, using runtime wing part"), *Tag.ToString());
   return nullptr;
  }
  // The wing controls component visibility. Its original visible flag belongs to the borrowed level.
  const bool bVisible = C->GetVisibleFlag();
  C->SetVisibility(Web->Area() == TEXT("saro"), false);
- Mask(Found, false);
+ // A native actor stays inert until BuildDetailed accepts all eight meshes and SignArt.
+ // As before, area changes affect visibility only. Unload returns both actor flags.
+ if (bNative) Mask(Found, false, true);
+ else Mask(Found, false);
  if (FMask* Saved = Masks.Find(Found); Saved && !Saved->SaroRoot.IsValid())
  {
   Saved->SaroRoot = C;
