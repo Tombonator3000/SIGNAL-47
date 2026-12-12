@@ -574,6 +574,8 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
             mobility = _ue_mobility(m, is_light=False)
             actor = eas.spawn_actor_from_class(unreal.TargetPoint, loc, rot)
             assert actor is not None, f'Failed to spawn HISM actor {label}'
+            # ATargetPoint is hidden in game by default: the HISM it carries must draw.
+            actor.set_actor_hidden_in_game(False)
             if actor.root_component is not None:
                 actor.root_component.set_mobility(mobility)
             handles = sds.k2_gather_subobject_data_for_instance(actor)
