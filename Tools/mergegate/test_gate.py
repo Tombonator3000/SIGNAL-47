@@ -11,6 +11,63 @@ def fx(n):
 
 
 class Logs(unittest.TestCase):
+    def test_hitch_replay_does_not_count(self):
+        for key, log in [('rx', 'rx_ok.log'), ('regress', 'regress_ok.log'),
+                         ('self', 'self_ok.log'), ('evidence', 'evidence_ok.log')]:
+            with self.subTest(key=key):
+                text = fx(log)
+                replay = 'LogS47Play: Display: S47 PLAY: HITCH | log: ' + text.replace('\n', ' ')
+                self.assertEqual(gate.judge(CH[key], replay)['pass_count'], 0)
+                r = gate.judge(CH[key], text + '\n' + replay)
+                self.assertEqual(r['pass_count'], gate.judge(CH[key], text)['pass_count'])
+                self.assertEqual(gate.judge(CH[key], text + '\nS47 FAIL')['verdict'], 'FAIL')
+
+    def test_freeform_report_requires_direct_results(self):
+        for key, scope, stage in [('rx', 'internal-control-native', 84), ('regress', 'full', 31)]:
+            with self.subTest(key=key):
+                body = 'LogTemp: Display: S47 Freeform PASS stage0: initial\n'
+                body += f'LogTemp: Display: S47 Freeform PASS stage{stage}: checked\n'
+                end = 'LogTemp: Display: S47 Freeform result PASS: OK\n'
+                row = {'pass': True, 'check': 'checked', 'stage': stage}
+                report = {'scope': scope, 'status': 'PASS', 'checks': 2, 'evidence': [dict(row, stage=0, check='initial'), row]}
+                self.assertIsNone(gate.report_error(key, body + end, report))
+                self.assertTrue(gate.report_error(key, body, report))
+                self.assertTrue(gate.report_error(key, end + body, report))
+                self.assertTrue(gate.report_error(key, body + end + end, report))
+                self.assertTrue(gate.report_error(key, body + end, dict(report, scope='field-and-events')))
+                self.assertTrue(gate.report_error(key, body + body + end, report))
+                self.assertTrue(gate.report_error(key, end, report))
+                self.assertTrue(gate.report_error(key, body + end, dict(report, evidence=[dict(row, **{'pass': False})])))
+
+    def test_evidence_report_requires_continue(self):
+        points = [{'crossPoint': i} for i in range(5)]
+        report = {'stage': 78, 'ordinaryContinues': 1, 'status': 'PASS', 'checks': 2, 'crossPointsObserved': 5,
+                  'evidence': [{'pass': True, 'check': 'start', 'stage': 0}, *points,
+                               {'pass': True, 'check': 'filed', 'stage': 77}]}
+        line = ('LogTemp: Display: S47 Evidence PASS: start\n'
+                'LogTemp: Display: S47 Evidence PASS: filed\n'
+                'LogTemp: Display: S47 Evidence PASS stage78 checks2 walked81.15: OK\n')
+        self.assertTrue(gate.report_error('evidence', line + 'LogTemp: Display: S47 Evidence PASS stage78 checks1 walked81.15: OK\n', report))
+        self.assertTrue(gate.report_error('evidence', line.replace('checks2', 'checks3'), report))
+        self.assertTrue(gate.report_error('evidence', line, dict(report, crossPointsObserved=4)))
+        self.assertTrue(gate.report_error('evidence', line, dict(report, evidence=report['evidence'][::6])))
+        self.assertIsNone(gate.report_error('evidence', line, report))
+        self.assertTrue(gate.report_error('evidence', line, dict(report, ordinaryContinues=0)))
+        self.assertTrue(gate.report_error('evidence', line, dict(report, stage=77)))
+
+    def test_missing_report_cannot_pass(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as path:
+            rule = dict(CH['rx'], min_matches=3)
+            def success(cmd, stdout, **kwargs):
+                stdout.write(fx('rx_ok.log'))
+                return gate.subprocess.CompletedProcess(cmd, 0)
+            with patch.object(gate, 'probe_command', return_value=[]), patch.object(gate.subprocess, 'run', success):
+                result = gate.run_probe('rx', rule, path, None, path, str(time.time_ns()))
+            self.assertEqual(result['verdict'], 'FAIL')
+            self.assertEqual(result['pass_count'], 3)
+            self.assertTrue(result['why'])
+
     def test_build(self):
         self.assertEqual(gate.judge(CH['build'], fx('build_ok.log'))['verdict'], 'PASS')
         self.assertEqual(gate.judge(CH['build'], 'Result: Failed\n')['verdict'], 'FAIL')
@@ -45,10 +102,12 @@ class Freeze(unittest.TestCase):
     def mk(self, t, n, inst, age_h=0):
         os.makedirs(os.path.join(t, n))
         p = os.path.join(t, n, 'freeze.json')
-        open(p, 'w').write('{}')
+        with open(p, 'w') as f:
+            f.write('{}')
         os.utime(p, (time.time() - age_h * 3600,) * 2)
         if inst:
-            open(os.path.join(t, n, 'installed.json'), 'w').write('{}')
+            with open(os.path.join(t, n, 'installed.json'), 'w') as f:
+                f.write('{}')
 
     def test_freeze(self):
         with tempfile.TemporaryDirectory() as t:
@@ -83,10 +142,15 @@ class Budget(unittest.TestCase):
             self.assertIsNone(gate.budget_check('x', p, now + 60))
             gate.budget_tick('x', p)
             self.assertIn('budsjett brukt', gate.budget_check('x', p, now + 60))
-            self.assertIsNone(json.load(open(p))['x']['estimated_cost'])
+            with open(p) as f:
+                self.assertIsNone(json.load(f)['x']['estimated_cost'])
 
 
 class Plan(unittest.TestCase):
+    def test_missing_probe_rejected(self):
+        with self.assertRaises(KeyError):
+            gate.build_plan({'build': CH['build']}, [])
+
     def test_quick_and_full_plan(self):
         self.assertEqual([n for n, _, _ in gate.build_plan(CH, [])], ['build', 'self', 'rx', 'evidence', 'regress'])
         self.assertEqual([n for n, _, _ in gate.build_plan(CH, [], quick=True)], ['build', 'self'])

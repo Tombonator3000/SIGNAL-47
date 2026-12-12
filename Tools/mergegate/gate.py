@@ -140,7 +140,7 @@ def probe_command(rule, repo, userdir, extra_args=None):
 
 def build_plan(checks, extras, quick=False):
     order = QUICK_ORDER if quick else ORDER
-    plan = [(n, checks[n], None) for n in order if n in checks]
+    plan = [(n, checks[n], None) for n in order]
     for e in extras:
         parts = e.split(':', 2)
         if len(parts) != 3:
@@ -151,15 +151,73 @@ def build_plan(checks, extras, quick=False):
     return plan
 
 
+def report_error(name, text, report):
+    """Sammenlign bare spillets egne kontrollinjer med resultatet for denne kjøringen."""
+    prefix = r'^(?:\[[0-9.:-]+\]\[ *[0-9]+\])?LogTemp: Display: '
+    if not isinstance(report, dict) or report.get('status') != 'PASS':
+        return 'mangler bestått sluttrapport'
+    rows = report.get('evidence')
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        return 'ugyldig bevisliste'
+    evidence = name == 'evidence'
+    checks = [r for r in rows if not (evidence and 'crossPoint' in r and 'check' not in r)]
+    if not checks or report.get('checks') != len(checks) or any(
+            r.get('pass') is not True or not isinstance(r.get('check'), str)
+            or type(r.get('stage')) is not int for r in checks):
+        return 'mangler kontroll eller har feil i resultatfilen'
+    if checks[0]['stage'] != 0:
+        return 'første kontroll mangler'
+    if evidence:
+        points = [r['crossPoint'] for r in rows if 'crossPoint' in r]
+        if report.get('crossPointsObserved') != 5 or points != list(range(5)):
+            return 'ufullstendig kryssmåling'
+        if checks[-1]['stage'] != 77 or report.get('stage') != 78 or report.get('ordinaryContinues', 0) != 1:
+            return 'ufullstendig bevisreise'
+        if len(re.findall(prefix + r'S47 Evidence PASS stage', text, re.M)) != 1:
+            return 'mangler entydig sluttrapport for bevisreisen'
+        finish = r'S47 Evidence PASS stage78 checks' + str(len(checks)) + r' walked'
+        body = r'S47 Evidence PASS: (.*)$'
+        expected = [r['check'] for r in checks]
+    else:
+        scope, last = {'rx': ('internal-control-native', 84), 'regress': ('full', 31)}[name]
+        if report.get('scope') != scope or checks[-1]['stage'] != last:
+            return 'forkortet prøve eller feil sluttsteg'
+        finish = r'S47 Freeform result PASS:'
+        body = r'S47 Freeform PASS stage(\d+): (.*)$'
+        expected = [(str(r['stage']), r['check']) for r in checks]
+    end = list(re.finditer(prefix + finish, text, re.M))
+    lines = list(re.finditer(prefix + body, text, re.M))
+    if len(end) != 1 or not lines or lines[-1].end() >= end[0].start():
+        return 'mangler entydig sluttlinje etter siste kontroll'
+    direct = [m.group(1) if evidence else m.groups() for m in lines]
+    if direct != expected:
+        return 'resultatfil og direkte kontrollinjer er ulike'
+
+
 def run_probe(name, rule, repo, extra_args, logdir, stamp):
     log = os.path.join(logdir, name + '.log')
-    cmd = probe_command(rule, repo, '/tmp/s47-mergegate-%s-%s' % (name, stamp), extra_args)
+    userdir = '/tmp/s47-mergegate-%s-%s' % (name, stamp)
+    cmd = probe_command(rule, repo, userdir, extra_args)
+    folder = 'FreeformEvidenceTest' if name == 'evidence' else 'FreeformTest'
+    report = os.path.join(userdir, 'Saved', folder, 'result.json')
+    existing = os.path.lexists(report)
     t0 = time.time()
     with open(log, 'w') as f:
         rc = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT).returncode
     with open(log, errors='replace') as f:
         text = f.read()
     res = judge(rule, text, rc)
+    if name in ('rx', 'regress', 'evidence') and res['verdict'] == 'PASS':
+        try:
+            if existing or os.path.islink(report):
+                raise ValueError('gammel resultatfil eller lenke')
+            with open(report, encoding='utf-8-sig') as f:
+                reason = report_error(name, text, json.load(f))
+        except (ValueError, OSError) as exc:
+            reason = str(exc)
+        if reason:
+            res['verdict'] = 'FAIL'
+            res['why'].append(reason)
     res.update(name=name, seconds=round(time.time() - t0, 1), log=log)
     return res
 
