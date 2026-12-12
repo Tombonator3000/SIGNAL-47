@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk 4963e9872. Codex koordinerer 2C, delprøver og ett motorvindu via q.py. Farm-agenten har levert S47FarmV2RouteTest.cpp, planagenten append_town_sites.py. Hovedagenten overtar begge. Eksisterende kontrollagent gjennomgår uten skriverett. Ingen ny kopi. wt-lift fe4d50dc6 integrert, kan vurderes ved neste samlekjøring. Bevar wt-loopb 2181c8434 med lokale SARO-kilder og wt-n1 9d71308d8 med eget manusarbeid.
+Hovedkopi på codex/caliche-originalbutikk 4aaf3625e. Codex eier 2C og styrer én jobb i q.py. Uavhengige kontroller av delprøver, stedstillegg og neste butikkendring utført. Aktuell kø og bevis i ~/scratch-bm/etappe6/quick_1212. Neste skrivejobb krever vellykket combined.sh dry-run, byteidentisk sikkerhetskopi, kontrollerte 207 plan-ID-er og nytt motorvindu. Bevar wt-loopb 2181c8434 med lokale SARO-kilder, wt-n1 9d71308d8 med eget manusarbeid og integrert wt-lift fe4d50dc6 fram til neste samlekjøring.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
