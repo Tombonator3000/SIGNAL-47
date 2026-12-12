@@ -118,6 +118,50 @@ def check_dale(a, key, expected, channels):
     return True
 
 
+MESA = 'S47TownPart.diner.SM_MesaV2_'
+PRE_MESA = 'cb426456fc82c7ab95f4e0b41665cd5df397d6f794a76867211bf646f61aa013'
+MESA_KEYS = {MESA + part for part in ('Shell', 'Walls', 'Floor', 'Counter', 'Booths', 'Kitchen', 'Glass')}
+
+
+def check_mesa(a, key, channels):
+    # The walking plan fixes the frame. Initial model, shadow and material parity
+    # belong to append. ClaimMesa checks replacement geometry against the plan.
+    solid = key != MESA + 'Glass'
+    require(key in MESA_KEYS and isinstance(a, unreal.S47OptionalMeshPart) and len(a.tags) == 1
+            and a.get_editor_property('hidden') and not a.get_actor_enable_collision()
+            and a.get_editor_property('block_visibility') == solid and a.root_component
+            and a.root_component.get_editor_property('mobility') == unreal.ComponentMobility.MOVABLE
+            and not a.get_attach_parent_actor(), 'invalid Mesa placement ' + key)
+    saved = a.get_placement_mesh_path()
+    require(saved and saved.startswith('/') and '.' in saved, 'missing Mesa mesh path ' + key)
+    c = a.static_mesh_component
+    # Same unparented site frame used by S47MesaDinerV2::RootOrigin.
+    for t in [a.get_actor_transform()] + ([c.get_world_transform()] if c else []):
+        require(all(abs(getattr(t.translation, f)-v) < .001 and abs(getattr(t.scale3d, f)-1.) < .001
+                    and abs(getattr(t.rotation, f)) < .001 for f, v in zip('xyz', (797995., 199995., 430.900639)))
+                and abs(abs(t.rotation.w)-1.) < .001, 'misaligned Mesa frame ' + key)
+    pieces = a.get_components_by_class(unreal.StaticMeshComponent)
+    if not c:
+        model = key.split('.')[-1]
+        package = 'Licensed/Tripo20261115/Diner/' + model
+        require(not pieces and saved == '/Game/' + package + '.' + model
+                and not (CONTENT / (package+'.uasset')).is_file(), 'unavailable Mesa replacement or registration ' + key)
+        return False
+    mode = unreal.CollisionEnabled.QUERY_ONLY if solid else unreal.CollisionEnabled.NO_COLLISION
+    require(len(pieces) == 1 and c == pieces[0] and c.get_owner() == a and c.get_attach_parent() == a.root_component
+            and c.static_mesh and c.static_mesh.get_path_name() == saved
+            and c.get_editor_property('cast_shadow') == a.get_editor_property('cast_shadow')
+            and c.get_editor_property('receives_decals') and c.get_editor_property('visible')
+            and not c.get_editor_property('hidden_in_game') and all(c.get_materials())
+            and c.get_editor_property('mobility') == unreal.ComponentMobility.MOVABLE
+            and c.get_collision_object_type() == unreal.CollisionChannel.ECC_WORLD_DYNAMIC
+            and c.get_editor_property('body_instance').get_editor_property('collision_enabled') == mode
+            and all(c.get_collision_response_to_channel(ch) == (unreal.CollisionResponseType.ECR_BLOCK
+                    if solid and ch == unreal.CollisionChannel.ECC_VISIBILITY else unreal.CollisionResponseType.ECR_IGNORE)
+                    for ch in channels), 'invalid Mesa component ' + key)
+    return True
+
+
 def assemble(mode):
     files, levels = unreal.EditorLoadingAndSavingUtils, unreal.EditorLevelUtils
     require(not files.get_dirty_map_packages(), 'dirty maps before preview')
@@ -179,6 +223,9 @@ def assemble(mode):
     # Only the byte-identical last pre-Dale map can omit all 72 placements.
     legacy = hashlib.sha256((MAPS / 'SARO_Observatory.umap').read_bytes()).hexdigest() == PRE_DALE
     dale, present, saro_guids = {} if legacy else dale_paths(), 0, set()
+    pre_mesa = hashlib.sha256((MAPS / 'Caliche_Town.umap').read_bytes()).hexdigest() == PRE_MESA
+    mesa = set() if pre_mesa else MESA_KEYS
+    mesa_present, town_guids = 0, set()
     counts, markers, keys = Counter(), Counter(), set()
     for actor in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
         level = actor.get_level()
@@ -190,6 +237,10 @@ def assemble(mode):
             guid = actor.get_editor_property('actor_guid').to_string()
             require(guid not in saro_guids, 'duplicate SARO GUID ' + guid)
             saro_guids.add(guid)
+        if name == 'Caliche_Town':
+            guid = actor.get_editor_property('actor_guid').to_string()
+            require(guid not in town_guids, 'duplicate Town GUID ' + guid)
+            town_guids.add(guid)
         counts[name] += 1
         role = None
         for tag in map(str, actor.tags):
@@ -206,6 +257,8 @@ def assemble(mode):
                     if prefix in ('S47SaroPart.', 'S47TownPart.'):
                         if tag.startswith(DALE):
                             present += int(check_dale(actor, tag, dale, channels))
+                        elif tag.startswith(MESA):
+                            mesa_present += int(check_mesa(actor, tag, channels))
                         elif tag.startswith('S47TownPart.convent.'):
                             require(isinstance(actor, unreal.S47ConventPart), 'invalid convent actor ' + tag)
                             pieces = actor.get_components_by_class(unreal.StaticMeshComponent)
@@ -242,10 +295,13 @@ def assemble(mode):
     require({k.casefold() for k in restroom} <= keys, 'missing restroom meshes')
     require({k for k in keys if k.startswith(DALE.casefold())} == {k.casefold() for k in dale}, 'Dale key set')
     unreal.log(f'S47 Dale: {len(dale)} placements, {present} present, {len(dale)-present} placements without local model')
+    require(counts['Caliche_Town'] == 1028 + len(mesa)
+            and {k for k in keys if k.startswith(MESA.casefold())} == {k.casefold() for k in mesa}, 'Town count or Mesa keys')
+    unreal.log(f'S47 Mesa: {len(mesa)} placements, {mesa_present} present, {len(mesa)-mesa_present} without local model')
     require(counts['SARO_Observatory'] - len(dale) == 487 and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
     for prefix, expected in [('s47saropart.', 177 + len(dale)), (toilet.PREFIX.casefold(), 6), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
                              ('s47saropart.eastwing.eastwingprop_', 54), (shell.PREFIX.casefold(), 5),
-                             ('s47sarodecal.', 289), ('s47townpart.', 729), ('s47townpart.convent.', 105),
+                             ('s47sarodecal.', 289), ('s47townpart.', 729 + len(mesa)), ('s47townpart.convent.', 105),
                              ('s47towndecal.', 148), ('s47townlight_', 138), ('s47anchor.saro.', 20), ('s47anchor.town.', 12)]:
         require(sum(k.startswith(prefix) for k in keys) == expected, 'reference count ' + prefix)
     unreal.log(f'S47 preview actors {dict(counts)} markers {dict(markers)}')

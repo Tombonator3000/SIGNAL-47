@@ -117,10 +117,12 @@ void AS47Web::BuildMesaDiner()
  // (METAHUMAN-OUT-20261124: no MetaHuman waitress; the Tripo figure in blue is the Mesa's waitress, FS47TripoNpcs)
  UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner ready: 4 kept native parts and V2, 13 original proxies and 9 dynamic objects retained; %d obsolete walk boxes disabled; open door footprint %.3f %.3f %.3f %.3f"),Removed,Leaf.MinX,Leaf.MaxX,Leaf.MinZ,Leaf.MaxZ);
  if (!FParse::Param(FCommandLine::Get(),TEXT("S47MesaDinerAudit"))) return;
+ bool bDataOk=false;
  if (bV2)
  {
   // MESA-DINER-V2: D02, both public routes both ways, a blocked D01 or D02, the staff route and the land outside, on the live walk sets
   TArray<FString> Lines; const bool bData=S47MesaDinerV2::AuditData(this,Origin,Lines);
+  bDataOk=bData;
   for (const FString& L:Lines) { if (L.StartsWith(TEXT("FAIL"))) { UE_LOG(LogS47MesaDiner,Error,TEXT("S47: %s"),*L); } else { UE_LOG(LogS47MesaDiner,Display,TEXT("S47: %s"),*L); } }
   UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner V2 audit data %s (%d checks)"),bData?TEXT("PASS"):TEXT("FAIL"),Lines.Num());
  }
@@ -128,7 +130,7 @@ void AS47Web::BuildMesaDiner()
  const double WalkIn=3.7, AisleMin=-.85, AisleMax=-.35;
  // The walker takes at most 0.1 s of a frame (S47Walker MoveDt), the looping timer catches up on every hitch: so the walks are judged by
  // the distance walked or by the walker standing still over frames, not by timer seconds alone (startup hitches of 0.3 s fell 0.3 m short)
- struct FProbe { int32 Stage=0; double T=0,At=0,X0=0,LastX=0,LastZ=0; uint64 Frame=0; int32 Still=0; bool Done=false; };
+ struct FProbe { int32 Stage=0; double T=0,At=0,X0=0,LastX=0,LastZ=0; uint64 Frame=0; int32 Still=0; bool Done=false, Passed=false; };
  const TSharedRef<FProbe> P=MakeShared<FProbe>(); FTimerHandle Timer; TWeakObjectPtr<AS47Web> Self=this;
  GetWorldTimerManager().SetTimer(Timer,[Self,P,Leaf,WalkIn,AisleMin,AisleMax] {
   if (P->Done) return;
@@ -139,7 +141,7 @@ void AS47Web::BuildMesaDiner()
   // owning reference underneath the callback. A done guard leaves it inert until world teardown.
   // start a timed walk from where the walker stands now
   auto Walk=[&](int32 Stage) { P->At=P->T; P->Stage=Stage; P->X0=P->LastX=M->Player->Pos.X; P->LastZ=M->Player->Pos.Z; P->Frame=GFrameCounter; P->Still=0; };
-  auto Finish=[&](bool Pass,const TCHAR* Why) { P->Done=true; M->Player->TestMove.Reset(); UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner audit %s: %s"),Pass?TEXT("PASS"):TEXT("FAIL"),Why); };
+  auto Finish=[&](bool Pass,const TCHAR* Why) { P->Done=true; P->Passed=Pass; M->Player->TestMove.Reset(); UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner audit %s: %s"),Pass?TEXT("PASS"):TEXT("FAIL"),Why); };
   if (P->T>20) { Finish(false,TEXT("walking or initialization timeout")); return; }
   if (P->Stage==0) {
    if (P->T<2 || M->Mode!=US47Main::EMode::Play) return;
@@ -202,5 +204,9 @@ void AS47Web::BuildMesaDiner()
   }
  },.1f,true);
  // MESA-DINER-V2-20261119: then the routes through D02 and the other doors, both ways and with D01 or D02 blocked, by the walker itself
- if (bV2) S47MesaDinerV2::WalkAudit(this,Origin,[P] { return P->Done; });
+ if (bV2) S47MesaDinerV2::WalkAudit(this,Origin,[P,bDataOk]() -> TOptional<bool> {
+  if (!P->Done) return {};
+  return bDataOk && P->Passed;
+ });
+ else FPlatformMisc::RequestExitWithStatus(false,1);
 }

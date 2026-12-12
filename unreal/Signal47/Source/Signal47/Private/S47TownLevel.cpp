@@ -3,6 +3,8 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "S47ConventPart.h"
+#include "S47OptionalMeshPart.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "Components/DecalComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/RectLightComponent.h"
@@ -63,6 +65,22 @@ void FS47TownLevel::Load(UWorld* World)
  for (AActor* A : Level->Actors)
  {
   if (!IsValid(A)) continue;
+  const auto IsMesa = [](FName Key) { return Key.ToString().StartsWith(TEXT("S47TownPart.diner.SM_MesaV2_")); };
+  if (A->Tags.ContainsByPredicate(IsMesa))
+  {
+   Layer.Mask(A, true, false);
+   const int32 Keys = A->Tags.FilterByPredicate([](FName Key) { return Key.ToString().StartsWith(TEXT("S47TownPart.")); }).Num();
+   for (FName Tag : A->Tags) if (IsMesa(Tag))
+   {
+    if (Keys != 1 || Mesa.Contains(Tag) || !A->IsA<AS47OptionalMeshPart>())
+    {
+     Mesa.FindOrAdd(Tag).Reset();
+     UE_LOG(LogTemp, Error, TEXT("S47 Town: invalid or duplicate Mesa key %s"), *Tag.ToString());
+    }
+    else Mesa.Add(Tag, A);
+   }
+   continue;
+  }
   if (A->IsA<AS47ConventPart>())
   {
    Layer.Mask(A, true, false);
@@ -120,6 +138,119 @@ void FS47TownLevel::Load(UWorld* World)
   UE_LOG(LogTemp, Error, TEXT("S47 Town: invalid or duplicate %s, keeping runtime part"), *Bad.ToString());
  }
  UE_LOG(LogTemp, Display, TEXT("S47 Town: %d parts indexed"), Parts.Num());
+ AuditMesa(TEXT("loaded"));
+}
+
+bool FS47TownLevel::ClaimMesa(const TArray<UStaticMesh*>& Fixed, const FTransform& Frame, UMaterialInterface* Clean,
+ UMaterialInterface* LeafClean, int32& CleanSlots, int32& LeafSlots)
+{
+ if (Fixed.Num() != 7 || Mesa.Num() != Fixed.Num() || !Layer.Get()) return false;
+ int32 Shell = 0, Walls = 0;
+ bool bOriginal = true;
+ TSet<FName> Checked;
+ for (UStaticMesh* Mesh : Fixed)
+ {
+  if (!IsValid(Mesh)) return false;
+  const FString Name = Mesh->GetName();
+  const FName Key = RemodelKey(TEXT("diner"), Name);
+  auto* Part = Cast<AS47OptionalMeshPart>(Mesa.FindRef(Key).Get());
+  if (!Part || Part->GetLevel() != Layer.Get() || !Part->ActorHasTag(Key) || Checked.Contains(Key)) return false;
+  Checked.Add(Key);
+  const auto* C = Part->StaticMeshComponent.Get();
+  const UStaticMesh* Model = Part->Mesh.Get();
+  const auto Reject = [&](const TCHAR* Reason) {
+   UE_LOG(LogTemp, Warning, TEXT("S47 Mesa rejected %s (%s): %s; check the walk plan before replacing the kit"),
+    *Key.ToString(), *Part->GetPlacementMeshPath(), Reason);
+   return false;
+  };
+  const bool bSolid = Name != TEXT("SM_MesaV2_Glass");
+  FCollisionResponseContainer Channels(ECR_Ignore);
+  if (bSolid) Channels.SetResponse(ECC_Visibility, ECR_Block);
+  if (!Part->IsHidden() || Part->GetActorEnableCollision() || !IsValid(Model)
+      || Part->bBlockVisibility != bSolid || !Part->GetRootComponent()
+      || !IsValid(C) || C->GetOwner() != Part || C->GetAttachParent() != Part->GetRootComponent()
+      || !C->IsRegistered() || !C->bReceivesDecals || !C->GetVisibleFlag() || C->bHiddenInGame || bool(C->CastShadow) != Part->bCastShadow
+      || C->Mobility != EComponentMobility::Movable || C->GetStaticMesh() != Model || C->GetNumMaterials() < 1
+      || C->GetComponentTransform().ContainsNaN() || !C->GetComponentTransform().Equals(Frame, .001)
+      || !C->GetRelativeTransform().Equals(FTransform::Identity, .0001) || C->GetCollisionObjectType() != ECC_WorldDynamic
+      || C->BodyInstance.GetCollisionEnabled(false) != (bSolid ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision)
+      || C->GetCollisionResponseToChannels() != Channels) return Reject(TEXT("placement, component or collision"));
+  // Keys identify roles, not the editor's current model. A replacement must still fit
+  // the locked pivot and local envelope. Recheck openings on the live route after an edit.
+  if (Model != Mesh)
+  {
+   const FBox Original = Mesh->GetBoundingBox(), Edited = Model->GetBoundingBox();
+   if (Model->GetNumLODs() < 1 || Model->GetNumTriangles(0) <= 0 || !Edited.IsValid || !Original.IsValid
+       || !Edited.Min.Equals(Original.Min, 1.) || !Edited.Max.Equals(Original.Max, 1.))
+    return Reject(TEXT("replacement outside measured bounds or empty"));
+   if (bSolid)
+   {
+    const auto* Body = Model->GetBodySetup();
+    if (!Body || !Mesh->GetBodySetup() || Body->GetCollisionTraceFlag() != Mesh->GetBodySetup()->GetCollisionTraceFlag()
+        || (Body->AggGeom.GetElementCount() == 0 && Body->GetCollisionTraceFlag() != CTF_UseComplexAsSimple))
+     return Reject(TEXT("replacement collision"));
+   }
+  }
+  // The append pass checks exact parity. Later edits own their finish and shadows.
+  if (Model != Mesh || Part->bCastShadow != bSolid) bOriginal = false;
+  for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot)
+  {
+   const auto* Actual = C->GetMaterial(Slot);
+   if (!IsValid(Actual)) return Reject(TEXT("missing material"));
+   if (Part->Materials.IsValidIndex(Slot) && !Part->Materials[Slot].IsNull() && Part->Materials[Slot].Get() != Actual)
+    return Reject(TEXT("unresolved material override"));
+   if (Clean == Actual) ++Shell;
+   if (LeafClean == Actual) ++Walls;
+   if (Model != Mesh) continue;
+   const auto* Expected = Mesh->GetMaterial(Slot);
+   if (!Expected) return Reject(TEXT("missing original material"));
+   if (Expected->GetName() == TEXT("M_MesaV2_Tripo")) Expected = Clean;
+   else if (Name == TEXT("SM_MesaV2_Walls") && Expected->GetName() == TEXT("M_Mesa_WallCream")) Expected = LeafClean;
+   if (Actual != Expected) bOriginal = false;
+  }
+ }
+ if (FParse::Param(FCommandLine::Get(), TEXT("S47MesaPartAudit")))
+  UE_LOG(LogTemp, Display, TEXT("S47 Mesa fixed importParity=%d shellClean=%d leafClean=%d"), int32(bOriginal), Shell, Walls);
+ // Whole kit or none. These seven used to hang off Web's root with no area visibility chain.
+ for (const auto& Pair : Mesa) Layer.Mask(Pair.Value.Get(), false, true);
+ CleanSlots += Shell;
+ LeafSlots += Walls;
+ AuditMesa(TEXT("applied"));
+ return true;
+}
+
+void FS47TownLevel::AuditMesa(const TCHAR* Phase) const
+{
+ if (!FParse::Param(FCommandLine::Get(), TEXT("S47MesaPartAudit"))) return;
+ int32 Visible = 0, Query = 0, Dormant = 0, Registered = 0;
+ for (const auto& Pair : Mesa)
+ {
+  const auto* Part = Cast<AS47OptionalMeshPart>(Pair.Value.Get());
+  if (!Part) continue;
+  const auto* C = Part->StaticMeshComponent.Get();
+  if (Part->IsHidden() && !Part->GetActorEnableCollision()) ++Dormant;
+  // During world teardown a borrowed component can be unregistered before
+  // Unload. Its mesh and materials are still readable, but it cannot draw or trace.
+  if (!IsValid(C)) continue;
+  const bool bRegistered = C->IsRegistered();
+  if (bRegistered) ++Registered;
+  const UStaticMesh* Model = C->GetStaticMesh();
+  if (bRegistered && !Part->IsHidden() && C->GetVisibleFlag() && !C->bHiddenInGame) ++Visible;
+  if (bRegistered && Part->GetActorEnableCollision() && C->GetCollisionEnabled() == ECollisionEnabled::QueryOnly
+      && C->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Block && C->GetCollisionResponseToChannel(ECC_GameTraceChannel1) == ECR_Ignore) ++Query;
+  if (FCString::Strcmp(Phase, TEXT("loaded")) == 0 || FCString::Strcmp(Phase, TEXT("released")) == 0 || FCString::Strcmp(Phase, TEXT("applied")) == 0)
+  {
+   FString Slots;
+   for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot) Slots += TEXT(" ") + GetPathNameSafe(C->GetMaterial(Slot));
+   UE_LOG(LogTemp, Display, TEXT("S47 Mesa appearance %s key=%s mesh=%s shadow=%d materials=%s"), Phase, *Pair.Key.ToString(),
+    *GetPathNameSafe(Model), int32(C->CastShadow), *Slots);
+  }
+  if (FCString::Strcmp(Phase, TEXT("applied")) == 0)
+   for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot)
+    UE_LOG(LogTemp, Display, TEXT("S47 Mesa fixed key=%s mesh=%s slot=%d material=%s"), *Pair.Key.ToString(),
+     *GetPathNameSafe(Model), Slot, *GetPathNameSafe(C->GetMaterial(Slot)));
+ }
+ UE_LOG(LogTemp, Display, TEXT("S47 Mesa fixed %s indexed=%d visible=%d query=%d dormant=%d registered=%d"), Phase, Mesa.Num(), Visible, Query, Dormant, Registered);
 }
 
 UStaticMeshComponent* FS47TownLevel::Claim(FName Key, const FTransform* WalkPlan, const UStaticMesh* ExpectedMesh, EProp Prop)
@@ -218,7 +349,7 @@ UDecalComponent* FS47TownLevel::ClaimDecal(FName Key, UMaterialInstanceDynamic* 
 
 void FS47TownLevel::SetArea(const FString& Area, bool bVisible)
 {
- if (bShow == bVisible) return;
+ if (bShow == bVisible) { AuditMesa(*Area); return; }
  bShow = bVisible;
  int32 Lit = 0;
  for (FName Key : ClaimedLights)
@@ -237,6 +368,7 @@ void FS47TownLevel::SetArea(const FString& Area, bool bVisible)
   }
  UE_LOG(LogTemp, Display, TEXT("S47 Town decals: %d/%d bound, shown=%d area=%s visible=%d"), ClaimedDecals.Num(), Decals.Num(), bShow, *Area, VisibleDecals);
  for (FName Key : Claimed) ShowTownPart(Layer, Parts.FindChecked(Key).Get(), bShow, QueryProps.Contains(Key));
+ AuditMesa(*Area);
 #if !UE_BUILD_SHIPPING
  // -S47TownPartAudit=S47TownPart.diner.backPot105. Read back the claimed component
  // after masking, not the source plan. Compare the log with the saved level inventory.
@@ -343,7 +475,12 @@ void FS47TownLevel::Unload()
    C->SetMaterial(Change.Slot, Change.Before.Get());
  }
  ChangedMaterials.Reset();
+ // An owned stream can linger until the next flush. Borrowed flags are returned by Layer.Unload.
+ for (const auto& Pair : Mesa)
+  if (auto* A = Pair.Value.Get(); A && !Layer.Borrows(A)) Layer.Mask(A, true, false);
  Layer.Unload();
+ AuditMesa(TEXT("released"));
+ Mesa.Reset();
  Lamps.Reset();
  ClaimedLights.Reset();
  Decals.Reset();

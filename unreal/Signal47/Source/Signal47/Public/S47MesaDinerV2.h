@@ -93,6 +93,8 @@ namespace S47MesaDinerV2
  // MESA-DINER-V2-20261119: -S47MesaDinerAudit's walks with the game's walker (after Ready() says the old walk is done): both public
  // routes both ways, D01 and D02 blocked in turn both ways, the staff route by D04/D03, D05 and D06, and a blocked D01 that must
  // stall. One PASS/FAIL line per route, a total, and the process exits (1 on any FAIL).
- SIGNAL47_API void WalkAudit(AS47Web* W, const FVector& Origin, TFunction<bool()> Ready);
+ // Prerequisites is unset while the entrance test runs, then reports data and entrance success.
+ // -S47MesaRoute=<id> with -S47MesaDinerAudit runs those checks and all picks before one route.
+ SIGNAL47_API void WalkAudit(AS47Web* W, const FVector& Origin, TFunction<TOptional<bool>()> Prerequisites);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

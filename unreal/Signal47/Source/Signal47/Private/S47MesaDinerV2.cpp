@@ -17,6 +17,7 @@
 #include "Components/TextRenderComponent.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
+#include "UObject/StrongObjectPtr.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
@@ -213,7 +214,8 @@ TArray<UStaticMesh*> S47MesaDinerV2::LoadAll()
  {
   const FString Key(Path);
   UStaticMesh* Mesh = FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Key)) ? LoadObject<UStaticMesh>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
-  if (!S47MesaDinerV2Local::Whole(Mesh))
+  // A redirect to a different model is not the measured kit. Reject before BuildMesaDiner hides the original.
+  if (!S47MesaDinerV2Local::Whole(Mesh) || !Mesh->GetPathName().Equals(Key, ESearchCase::CaseSensitive))
   {
    if (Mesh || !Out.IsEmpty()) UE_LOG(LogS47MesaDinerV2, Warning, TEXT("S47: Mesa Diner V2: %s missing or incomplete; the web export's diner stays"), Path);
    return {};
@@ -727,6 +729,13 @@ bool S47MesaDinerV2::Apply(AS47Web* W, const FVector& O, const TArray<UStaticMes
 {
  using namespace S47MesaDinerV2Local;
  if (!W || Meshes.Num() != UE_ARRAY_COUNT(Names)) return false;
+ // Keep the fallback assets alive while the dressing builder loads other packages.
+ TArray<TStrongObjectPtr<UStaticMesh>> KeepMeshes;
+ for (int32 I = 0; I < Meshes.Num(); ++I)
+ {
+  if (!Whole(Meshes[I]) || !Meshes[I]->GetPathName().Equals(PartPaths()[I], ESearchCase::CaseSensitive)) return false;
+  KeepMeshes.Emplace(Meshes[I]);
+ }
  if (!W->Obj(TEXT("world.diner.group"))) return false;
  for (const FMove& Mv : Moves()) if (!W->Obj(FString(TEXT("world.diner.")) + Mv.Path)) return false;
  // DINER-EXTERIOR-20261119 (Tom: "imprints of windows and a door on the building itself that don't line up with the real windows and
@@ -735,7 +744,9 @@ bool S47MesaDinerV2::Apply(AS47Web* W, const FVector& O, const TArray<UStaticMes
  // projects plain stucco, the red fascia and the roof from the shell's own frame; M_MesaV2_LeafClean keeps the leaf cream inside and
  // gives its outward faces at the outer walls the same stucco. Without them, as before.
  UMaterialInterface* Clean = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MesaDiner/Materials/M_MesaV2_ShellClean.M_MesaV2_ShellClean"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+ const TStrongObjectPtr<UMaterialInterface> KeepClean(Clean);
  UMaterialInterface* LeafClean = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MesaDiner/Materials/M_MesaV2_LeafClean.M_MesaV2_LeafClean"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+ const TStrongObjectPtr<UMaterialInterface> KeepLeafClean(LeafClean);
  int32 CleanSlots = 0, LeafSlots = 0;
  // Everything above is read-only.
  // REFACTOR-C-20261119: the frame is the diner's root (Origin, yaw 0, scale 1), where the old kit's shell stood (BuildMesaDiner held
@@ -743,7 +754,8 @@ bool S47MesaDinerV2::Apply(AS47Web* W, const FVector& O, const TArray<UStaticMes
  const FTransform At(FQuat::Identity, S47Three::ToUE(O), FVector::OneVector);
  UE_LOG(LogS47MesaDinerV2, Display, TEXT("S47: Mesa Diner V2 frame (root): loc=%.6f,%.6f,%.6f quat=%.8f,%.8f,%.8f,%.8f scale=%.6f,%.6f,%.6f"),
   At.GetLocation().X, At.GetLocation().Y, At.GetLocation().Z, At.GetRotation().X, At.GetRotation().Y, At.GetRotation().Z, At.GetRotation().W, At.GetScale3D().X, At.GetScale3D().Y, At.GetScale3D().Z);
- for (int32 I = 0; I < Meshes.Num(); ++I)
+ int32 RuntimeFixed = 0, RuntimeDoors = 0;
+ auto RuntimePart = [&](int32 I)
  {
   UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W, *FString::Printf(TEXT("MesaDinerV2_%s"), Names[I] + 3));
   C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(W->GetRootComponent());
@@ -769,6 +781,14 @@ bool S47MesaDinerV2::Apply(AS47Web* W, const FVector& O, const TArray<UStaticMes
    C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
   }
   C->RegisterComponent();
+  if (C->IsRegistered()) { if (I < StaffDoorsPart || I == GlassPart) ++RuntimeFixed; else ++RuntimeDoors; }
+ };
+ // Keep the three door models live. Defer the fixed parts only on maps with the new placement actors.
+ TArray<UStaticMesh*> Fixed;
+ for (int32 I = 0; I < Meshes.Num(); ++I)
+ {
+  if ((I < StaffDoorsPart || I == GlassPart) && W->TownLevel && W->TownLevel->HasMesaParts()) Fixed.Add(Meshes[I]);
+  else RuntimePart(I);
  }
  // today's tubes sit over V2's ceiling: their fittings again under it, on the same anchors (S47FixtureLighting puts the light there too)
  int32 Tubes = 0;
@@ -908,7 +928,15 @@ bool S47MesaDinerV2::Apply(AS47Web* W, const FVector& O, const TArray<UStaticMes
  // MESA-DINER-V2-20261119 (seen at 08:00): on the mid booth's west bench the driver faced the counter (+y), as on his old stool, sideways
  // into the bench back: a quarter turn faces him across his table (+x). BuildMesaDiner runs once per load, on the export's rotation.
  if (FS47Obj Driver = W->Obj(TEXT("world.diner.objs.driver"))) Driver.SetRotY(Driver.Rotation().Y - UE_DOUBLE_HALF_PI);
- UE_LOG(LogS47MesaDinerV2, Display, TEXT("S47: Mesa Diner V2 exterior: %s"), CleanSlots > 0 ? *FString::Printf(TEXT("M_MesaV2_ShellClean on %d Tripo slot(s), M_MesaV2_LeafClean on %d wall slot(s)"), CleanSlots, LeafSlots) : TEXT("the Tripo albedo (M_MesaV2_ShellClean not in this build)"));
+ // Commit only at the success point, after the checks, plan, dressing, walk sets and proxies.
+ const bool bBound = !Fixed.IsEmpty() && W->TownLevel && W->TownLevel->ClaimMesa(Fixed, At, Clean, LeafClean, CleanSlots, LeafSlots);
+ if (!bBound && !Fixed.IsEmpty())
+ {
+  UE_LOG(LogS47MesaDinerV2, Warning, TEXT("S47: Mesa fixed set incompatible, retaining all seven runtime models"));
+  for (int32 I = 0; I < Meshes.Num(); ++I) if (Fixed.Contains(Meshes[I])) RuntimePart(I);
+ }
+ UE_LOG(LogS47MesaDinerV2, Display, TEXT("S47 Mesa fixed level=%d runtime=%d doors=%d"), bBound ? Fixed.Num() : 0, RuntimeFixed, RuntimeDoors);
+ UE_LOG(LogS47MesaDinerV2, Display, TEXT("S47: Mesa Diner V2 exterior: %s"), CleanSlots > 0 ? *FString::Printf(TEXT("M_MesaV2_ShellClean on %d Tripo slot(s), M_MesaV2_LeafClean on %d wall slot(s)"), CleanSlots, LeafSlots) : (bBound ? TEXT("level-authored exterior") : TEXT("the Tripo albedo (M_MesaV2_ShellClean not in this build)")));
  UE_LOG(LogS47MesaDinerV2, Display, TEXT("S47: Mesa Diner V2 in: %d parts on the diner's root, %d old walk boxes off, %d new, %d zones, %d anchors moved, %d tube fittings under the ceiling, %d dressing pieces, %d walk slabs outside D02/D03"),
   Meshes.Num(), Off, On, Zones().Num() * 2, Moves().Num(), Tubes, Dressed, Slabs);
  return true;
@@ -973,26 +1001,26 @@ bool S47MesaDinerV2::AuditData(AS47Web* W, const FVector& O, TArray<FString>& Li
 // D05 and D06 in and out; and once with D01 blocked straight at it, which must stall (the blocks do stop the walker).
 namespace S47MesaDinerV2Local
 {
- struct FWalkRoute { const TCHAR* Name; TArray<FVector2D> Pts; TArray<FPlanRect> Blocks; bool bMustStall = false; };
+ struct FWalkRoute { const TCHAR* Id; const TCHAR* Name; TArray<FVector2D> Pts; TArray<FPlanRect> Blocks; bool bMustStall = false; };
  TArray<FWalkRoute> WalkRoutes()
  {
   const FPlanRect NoD01 = P(8.40, 9.60, -.10, .30, TEXT("audit:blockD01")), NoD02 = P(17.70, 18.30, 4.80, 6.00, TEXT("audit:blockD02"));
   const TArray<FVector2D> OutByD02 = {{10.15, 5.7}, {15.8, 5.7}, {15.8, 5.4}, {19.6, 5.4}, {19.6, -1.5}};
   const TArray<FVector2D> OutByD01 = {{10.15, 5.7}, {15.8, 5.7}, {15.8, 2.6}, {9.0, 2.6}, {9.0, -1.5}};
   return {
-   {TEXT("green: lot > D01 > front aisle > east cross > D02 > east walk > lot"), S47MesaDinerV2::RouteGreen(), {}},
-   {TEXT("green back: lot > D02 > front aisle > D01 > lot"), Reversed(S47MesaDinerV2::RouteGreen()), {}},
-   {TEXT("rust: lot > D01 > west cross > counter aisle > D02 > lot"), S47MesaDinerV2::RouteRust(), {}},
-   {TEXT("rust back: lot > D02 > counter aisle > west cross > D01 > lot"), Reversed(S47MesaDinerV2::RouteRust()), {}},
-   {TEXT("D01 blocked: coffee > D02 > lot"), OutByD02, {NoD01}},
-   {TEXT("D01 blocked: lot > D02 > coffee"), Reversed(OutByD02), {NoD01}},
-   {TEXT("D02 blocked: coffee > D01 > lot"), OutByD01, {NoD02}},
-   {TEXT("D02 blocked: lot > D01 > coffee"), Reversed(OutByD01), {NoD02}},
-   {TEXT("staff: hall > D04 > kitchen > D03 > rear landing > east walk > lot"), S47MesaDinerV2::RouteStaff(), {}},
-   {TEXT("staff back: lot > D03 > kitchen > D04 > hall"), Reversed(S47MesaDinerV2::RouteStaff()), {}},
-   {TEXT("D05: hall > kitchen > hall"), {{14.7, 5.9}, {14.7, 7.7}, {13.3, 7.7}, {14.7, 7.7}, {14.7, 5.9}}, {}},
-   {TEXT("D06: hall > toilet > hall"), {{16.6, 5.9}, {16.6, 8.5}, {16.6, 5.9}}, {}},
-   {TEXT("D01 blocked, straight at it from the lot (must stall)"), {{9.0, -1.5}, {9.0, 2.6}}, {NoD01}, true}};
+   {TEXT("green"), TEXT("green: lot > D01 > front aisle > east cross > D02 > east walk > lot"), S47MesaDinerV2::RouteGreen(), {}},
+   {TEXT("green-back"), TEXT("green back: lot > D02 > front aisle > D01 > lot"), Reversed(S47MesaDinerV2::RouteGreen()), {}},
+   {TEXT("rust"), TEXT("rust: lot > D01 > west cross > counter aisle > D02 > lot"), S47MesaDinerV2::RouteRust(), {}},
+   {TEXT("rust-back"), TEXT("rust back: lot > D02 > counter aisle > west cross > D01 > lot"), Reversed(S47MesaDinerV2::RouteRust()), {}},
+   {TEXT("d01-out"), TEXT("D01 blocked: coffee > D02 > lot"), OutByD02, {NoD01}},
+   {TEXT("d01-in"), TEXT("D01 blocked: lot > D02 > coffee"), Reversed(OutByD02), {NoD01}},
+   {TEXT("d02-out"), TEXT("D02 blocked: coffee > D01 > lot"), OutByD01, {NoD02}},
+   {TEXT("d02-in"), TEXT("D02 blocked: lot > D01 > coffee"), Reversed(OutByD01), {NoD02}},
+   {TEXT("staff"), TEXT("staff: hall > D04 > kitchen > D03 > rear landing > east walk > lot"), S47MesaDinerV2::RouteStaff(), {}},
+   {TEXT("staff-back"), TEXT("staff back: lot > D03 > kitchen > D04 > hall"), Reversed(S47MesaDinerV2::RouteStaff()), {}},
+   {TEXT("d05"), TEXT("D05: hall > kitchen > hall"), {{14.7, 5.9}, {14.7, 7.7}, {13.3, 7.7}, {14.7, 7.7}, {14.7, 5.9}}, {}},
+   {TEXT("d06"), TEXT("D06: hall > toilet > hall"), {{16.6, 5.9}, {16.6, 8.5}, {16.6, 5.9}}, {}},
+   {TEXT("stall"), TEXT("D01 blocked, straight at it from the lot (must stall)"), {{9.0, -1.5}, {9.0, 2.6}}, {NoD01}, true}};
  }
  // the hall's proxies picked by the use ray (2.4 m) from where a guest stands at them (plan x, y), the moved ones and the kept ones
  struct FPickAt { const TCHAR* Id; double X, Y; };
@@ -1001,21 +1029,40 @@ namespace S47MesaDinerV2Local
   {TEXT("payphone"), .85, 2.15}, {TEXT("jukebox"), 15.80, 3.10}};
 }
 
-void S47MesaDinerV2::WalkAudit(AS47Web* W, const FVector& O, TFunction<bool()> Ready)
+void S47MesaDinerV2::WalkAudit(AS47Web* W, const FVector& O, TFunction<TOptional<bool>()> Prerequisites)
 {
  using namespace S47MesaDinerV2Local;
  if (!W || !W->GetWorld()) return;
  struct FState
  {
-  TArray<FWalkRoute> Routes; int32 Route = -1, Pt = 0, Passed = 0, Failed = 0, Pick = 0, PicksOk = 0;
+  TArray<FWalkRoute> Routes; FString Only; int32 Route = -1, Pt = 0, Passed = 0, Failed = 0, Pick = 0, PicksOk = 0;
   double T = 0, RouteAt = 0, MovedAt = 0, LastX = 0, LastZ = 0, FloorLo = 0, FloorHi = 0, Walked = 0; bool bDone = false;
  };
  const TSharedRef<FState> S = MakeShared<FState>(); S->Routes = WalkRoutes();
+ const TCHAR* Cmd = FCommandLine::Get();
+ FString Token;
+ while (FParse::Token(Cmd, Token, false))
+ {
+  if (!Token.StartsWith(TEXT("-S47MesaRoute"))) continue;
+  if (S->Only.IsEmpty() && Token.RemoveFromStart(TEXT("-S47MesaRoute=")) && !Token.IsEmpty())
+   S->Routes.RemoveAll([&](const FWalkRoute& R) { return !Token.Equals(R.Id, ESearchCase::IgnoreCase); });
+  else S->Routes.Reset();
+  if (S->Routes.Num() != 1)
+  {
+   UE_LOG(LogS47MesaDinerV2, Error, TEXT("S47: Mesa Diner V2 partial walk FAIL: invalid or repeated -S47MesaRoute"));
+   FPlatformMisc::RequestExitWithStatus(false, 1);
+   return;
+  }
+  S->Only = S->Routes[0].Id;
+  UE_LOG(LogS47MesaDinerV2, Display, TEXT("S47: Mesa Diner V2 PARTIAL walk selected %s"), *S->Only);
+ }
  const TWeakObjectPtr<AS47Web> Self(W); FTimerHandle Timer;
- W->GetWorldTimerManager().SetTimer(Timer, [Self, S, O, Ready] {
+ W->GetWorldTimerManager().SetTimer(Timer, [Self, S, O, Prerequisites] {
   if (S->bDone) return;
   AS47Web* Web = Self.Get(); US47Main* M = Web ? US47Main::Get(Web) : nullptr;
-  if (!Web || !M || !M->Player || !M->World || S47Startup::Blocking() || M->Mode != US47Main::EMode::Play || (Ready && !Ready())) return;
+  if (!Web || !M || !M->Player || !M->World || S47Startup::Blocking() || M->Mode != US47Main::EMode::Play) return;
+  const TOptional<bool> Initial = Prerequisites();
+  if (!Initial.IsSet()) return;
   S->T += .1;
   AS47Walker* Pl = M->Player;
   const auto Plan = [&O](double X, double Z) { return FVector2D(9.0 - (Z - O.Z), 2.0 - (X - O.X)); };
@@ -1033,8 +1080,13 @@ void S47MesaDinerV2::WalkAudit(AS47Web* W, const FVector& O, TFunction<bool()> R
    if (++S->Route >= S->Routes.Num())
    {
     S->bDone = true;
-    const bool bAll = S->Failed == 0 && S->Passed == S->Routes.Num() && S->PicksOk == int32(UE_ARRAY_COUNT(Picks));
-    UE_LOG(LogS47MesaDinerV2, Display, TEXT("S47: Mesa Diner V2 walk audit %s: %d of %d routes, %d of %d picks"), bAll ? TEXT("PASS") : TEXT("FAIL"), S->Passed, S->Routes.Num(),
+    const bool bAll = Initial.GetValue() && S->Failed == 0 && S->Passed == S->Routes.Num() && S->PicksOk == int32(UE_ARRAY_COUNT(Picks));
+    if (!S->Only.IsEmpty())
+    {
+     UE_LOG(LogS47MesaDinerV2, Display, TEXT("S47: Mesa Diner V2 PARTIAL walk %s route=%s passed=%d picks=%d/%d prerequisites=%d"),
+      bAll ? TEXT("PASS") : TEXT("FAIL"), *S->Only, S->Passed, S->PicksOk, int32(UE_ARRAY_COUNT(Picks)), int32(Initial.GetValue()));
+    }
+    else UE_LOG(LogS47MesaDinerV2, Display, TEXT("S47: Mesa Diner V2 walk audit %s: %d of %d routes, %d of %d picks"), bAll ? TEXT("PASS") : TEXT("FAIL"), S->Passed, S->Routes.Num(),
      S->PicksOk, int32(UE_ARRAY_COUNT(Picks)));
     FPlatformMisc::RequestExitWithStatus(false, bAll ? 0 : 1);
     return;
@@ -1104,7 +1156,18 @@ void S47MesaDinerV2::WalkAudit(AS47Web* W, const FVector& O, TFunction<bool()> R
     FString Zn; for (const FS47Rect& Z : Web->Zones()) if (Z.bEnabled && Pl->Pos.X >= Z.MinX - .4 && Pl->Pos.X <= Z.MaxX + .4 && Pl->Pos.Z >= Z.MinZ - .4 && Pl->Pos.Z <= Z.MaxZ + .4) Zn += TEXT(" ") + (Z.Id.IsEmpty() ? FString(TEXT("unnamed")) : Z.Id);
     UE_LOG(LogS47MesaDinerV2, Display, TEXT("S47: Mesa Diner V2 walk stuck: area %s, boxes%s; zones within 0.4 m:%s"), *Web->Area(), *Near, *Zn);
    }
-   Next(R.bMustStall, FString::Printf(TEXT("%s at plan (%.2f, %.2f), %.2f m short of point %d (%.2f, %.2f)"), R.bMustStall ? TEXT("stopped") : TEXT("stuck"), At.X, At.Y,
+   // A frozen pawn, a blocked spawn or a stall elsewhere must never pass the closed-D01 test.
+   bool bStoppedAtBlock = false;
+   if (R.bMustStall && R.Blocks.Num() == 1 && S->Walked >= 1.0 && FMath::Abs(At.X - R.Pts[0].X) <= .04)
+   {
+    const FS47Rect Block = ToWorld(R.Blocks[0], O);
+    const double Gap = Pl->Pos.X - Block.MaxX - Pl->Radius;
+    if (Gap >= -.005 && Gap <= .04)
+     for (const FS47Rect& C : Web->Colliders())
+      if (C.bEnabled && C.Id == Block.Id && FMath::IsNearlyEqual(C.MaxX, Block.MaxX, .001)
+          && Pl->Pos.Z >= C.MinZ && Pl->Pos.Z <= C.MaxZ) { bStoppedAtBlock = true; break; }
+   }
+   Next(bStoppedAtBlock, FString::Printf(TEXT("%s at plan (%.2f, %.2f), %.2f m short of point %d (%.2f, %.2f)"), R.bMustStall ? TEXT("stopped") : TEXT("stuck"), At.X, At.Y,
     FVector2D::Distance(At, R.Pts[S->Pt]), S->Pt, R.Pts[S->Pt].X, R.Pts[S->Pt].Y));
    return;
   }

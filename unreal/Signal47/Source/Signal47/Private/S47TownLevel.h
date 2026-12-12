@@ -21,6 +21,9 @@ struct FS47TownLevel
  void Load(UWorld* World);
  void SetArea(const FString& Area, bool bVisible);
  void Unload();
+ bool HasMesaParts() const { return !Mesa.IsEmpty(); }
+ bool ClaimMesa(const TArray<UStaticMesh*>& Fixed, const FTransform& Frame, UMaterialInterface* Clean,
+   UMaterialInterface* LeafClean, int32& CleanSlots, int32& LeafSlots);
  UStaticMeshComponent* Claim(FName Key, const FTransform* WalkPlan = nullptr, const UStaticMesh* ExpectedMesh = nullptr, EProp Prop = EProp::None);
  UDecalComponent* ClaimDecal(FName Key, UMaterialInstanceDynamic* Tint = nullptr);
  UMaterialInstanceDynamic* UseMid(UStaticMeshComponent* C, int32 Slot, UMaterialInstanceDynamic* Supplied = nullptr);
@@ -31,6 +34,9 @@ struct FS47TownLevel
 
 private:
  FS47WorldLayer Layer;
+ // Always shown once applied. Never add these to the area-managed Parts or Claimed sets.
+ TMap<FName, TWeakObjectPtr<AActor>> Mesa;
+ void AuditMesa(const TCHAR* Phase) const;
  struct FMaterialChange
  {
   TWeakObjectPtr<UStaticMeshComponent> Part;
