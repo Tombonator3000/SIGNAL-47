@@ -10,7 +10,9 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 ## 12. desember 2026 | Etappe 6 | 2A–2C IN PROGRESS
 
-**2C IN PROGRESS kl. 13.56 CET** 4aaf3625e og Caliche_Town med skole, Grange og 207 faste dekordeler i Mesa Diner. **VERIFIED ved gjenåpning** 280 modeller, 12 ankere og én nivåmarkør. De 84 tidligere aktørene beholdt sine kontrollerte egenskaper og GUID-er. Ny separat kartkopi i ~/scratch-bm/etappe6/backup/Caliche_Town-sites-diner-1212.umap, SHA-256 med prefiks 21e8e545. Bilder og ruter for disse 209 tilleggene kontrolleres separat. Byhendelser leser fortsatt posisjoner fra S47TownAnchors::Get sin hurtigbuffer. Flytting av nivåanker er foreløpig ikke bekreftet i spill.
+**2C IN PROGRESS kl. 13.56 CET** 4aaf3625e og Caliche_Town med skole, Grange og 207 faste dekordeler i Mesa Diner. **VERIFIED ved gjenåpning** 280 modeller, 12 ankere og én nivåmarkør. De 84 tidligere aktørene beholdt sine kontrollerte egenskaper og GUID-er. Ny separat kartkopi i ~/scratch-bm/etappe6/backup/Caliche_Town-sites-diner-1212.umap, SHA-256 med prefiks 21e8e545.
+
+**VERIFIED i editor på kartet med 280 modeller** Alle bundet i spillet, blant dem 207 kontrollerte plan-ID-er i Mesa Diner. 13/13 gangruter og 11/11 interaksjoner der. Grange 21/21, skolens hovedrute 65/65 og alternativ 31/31. Town M4 19/19 og TownRemodel 443/443. Ingen ny installasjon. Byhendelsene leser fortsatt markeringer og standardposisjoner i S47TownAnchors::Get. Flytting av nivåanker er foreløpig ikke bekreftet i spillet.
 
 **Kollisjonsretting kl. 12.45 CET** Etter 7df532291 er 264 statiske deler i TerrainRoads og 362 i Outposts rettet uten ny baking. UE tok tilbake standardkollisjon fra modellene ved gjenåpning. 59 deler på gården manglet QueryOnly. Gjenåpning VERIFIED med 348/348 og 376/376 korrekte moduser og kontrollerte kanaler. Ingen HISM endret. Sikrede kart ligger i ~/scratch-bm/etappe6/backup/*-collision-1212.umap.
 
