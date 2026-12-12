@@ -99,10 +99,10 @@ void FS47FreeformInWorldTest::Finish(bool Good,const FString& Why)
  const bool SearchOnly=FParse::Param(FCommandLine::Get(),TEXT("S47ReceiverSearchOnly"));
  const bool SoundOnly=FParse::Param(FCommandLine::Get(),TEXT("S47SoundReferencesOnly"));
  const int32 PartialModes=int32(ScreensOnly)+int32(SearchOnly)+int32(SoundOnly);
- if(Good)for(const TCHAR* Name:{TEXT("operations.png"),TEXT("status.png"),TEXT("tracking.png"),TEXT("receiver.png"),TEXT("pump-before.png"),TEXT("pump-after.png"),TEXT("actual-jeep-driver.png"),TEXT("fysisk-audio.png"),TEXT("space-reference-desk.png"),TEXT("receiver-search.png")})
+ if(Good)for(const TCHAR* Name:{TEXT("operations.png"),TEXT("status.png"),TEXT("tracking.png"),TEXT("receiver.png"),TEXT("pump-before.png"),TEXT("pump-after.png"),TEXT("actual-jeep-driver.png"),TEXT("fysisk-audio.png"),TEXT("space-reference-desk.png"),TEXT("space-reference-playing.png"),TEXT("receiver-search.png")})
  {
   if(SearchOnly!=(FString(Name)==TEXT("receiver-search.png")))continue;
-  if(!SearchOnly&&SoundOnly!=(FString(Name)==TEXT("space-reference-desk.png")))continue;
+  if(!SearchOnly&&SoundOnly!=(FString(Name)==TEXT("space-reference-desk.png")||FString(Name)==TEXT("space-reference-playing.png")))continue;
   if(ScreensOnly && FString(Name)!=TEXT("operations.png") && FString(Name)!=TEXT("status.png") && FString(Name)!=TEXT("tracking.png") && FString(Name)!=TEXT("receiver.png"))continue;
   TArray<uint8> Bytes;const bool PNG=FFileHelper::LoadFileToArray(Bytes,*(Root/Name))&&Bytes.Num()>1000&&Bytes[0]==137&&Bytes[1]==80&&Bytes[2]==78&&Bytes[3]==71;
   if(!Check(PNG,FString(TEXT("native screenshot exists with PNG signature: "))+Name)){Good=false;}
@@ -144,7 +144,13 @@ void FS47FreeformInWorldTest::Step(double Dt)
   FS47FreeformSession::JourneyLadder(); // LOOP-SIMPLE-20261124
   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   if(!User.StartsWith(TEXT("/tmp/"))){Finish(false,TEXT("explicit temporary profile required"));return;}
-  Root=FPaths::ProjectSavedDir()/TEXT("FreeformInWorldTest");IFileManager::Get().MakeDirectory(*Root,true);
+  const FString Output=FPaths::ProjectSavedDir()/TEXT("FreeformInWorldTest");
+  if(IFileManager::Get().DirectoryExists(*Output)||!IFileManager::Get().MakeDirectory(*Output,true))
+  {
+   UE_LOG(LogTemp,Error,TEXT("S47 InWorld FAIL: require a fresh output directory under a temporary profile"));
+   Finish(false,TEXT("fresh output directory required"));return;
+  }
+  Root=Output;
   // The receipt and required screenshots belong to exactly one route.
   const auto* Cmd=FCommandLine::Get();
   if(int32(FParse::Param(Cmd,TEXT("S47FreeformScreensOnly")))+int32(FParse::Param(Cmd,TEXT("S47ReceiverSearchOnly")))
@@ -186,7 +192,7 @@ void FS47FreeformInWorldTest::Step(double Dt)
  }
  if(Stage==2)
  {
-  if(Age-At<.25)return;M->UI->Close(true);
+  if(Age-At<.25||FScreenshotRequest::IsScreenshotRequested())return;M->UI->Close(true);
   if(++ScreenIndex<4){if(!OpenScreen(ScreenIndex))return;Go(1);return;}
   if(FParse::Param(FCommandLine::Get(),TEXT("S47FreeformScreensOnly"))){Finish(true,TEXT("four native workstations rendered"));return;}
   if(!Restore(TEXT("cards-and-terminals")))return;Go(3);return;
@@ -220,7 +226,14 @@ void FS47FreeformInWorldTest::Step(double Dt)
  }
  if(Stage==12)
  {
-  if(Age-At<.9)return;FScreenshotRequest::RequestScreenshot(Root/TEXT("pump-before.png"),true,false);
+  // An immediate OnUse would draw STOP FUEL on the before frame. Let the sign stream in after the area transfer.
+  if(Age-At<3.||FScreenshotRequest::IsScreenshotRequested())return;
+  if(!Check(!W.PumpActive()&&W.VehicleFuel()==FuelBefore&&F.Budget()==CashBefore,TEXT("before image shows an idle pump with the original tank and budget")))return;
+  FScreenshotRequest::RequestScreenshot(Root/TEXT("pump-before.png"),true,false);Go(121);return;
+ }
+ if(Stage==121)
+ {
+  if(Age-At<.2||FScreenshotRequest::IsScreenshotRequested())return;
   const FString Picked=M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE());
   if(!Check(Picked==TEXT("ff:pump")||Picked==TEXT("town:pumps"),TEXT("native eye ray reaches actual regular pump meter: ")+Picked))return;
   M->Player->OnUse(Picked);
@@ -261,7 +274,7 @@ void FS47FreeformInWorldTest::Step(double Dt)
  }
  if(Stage==181)
  {
-  if(Age-At<.2)return;const FVector P=W.InteractionPoint(TEXT("ff:pump"));M->Player->Place(P.X+9.,P.Z,0);
+  if(Age-At<.2||FScreenshotRequest::IsScreenshotRequested())return;const FVector P=W.InteractionPoint(TEXT("ff:pump"));M->Player->Place(P.X+9.,P.Z,0);
   if(!Check(!W.StartPump()&&!W.PumpActive()&&F.Budget()==CashBefore-3,TEXT("player outside actual pump reach cannot start delivery or payment")))return;
   ParkAtPump();M->World->Roam(TEXT("diner"));Go(19);return;
  }
@@ -276,25 +289,38 @@ void FS47FreeformInWorldTest::Step(double Dt)
   if(Age-At<13.)return; // Let ordinary boarding/pump notices fade before the visual check.
   const auto* Truck=M->World->CabTruck();
   if(!Check(M->World->bDriving&&Truck&&Truck->bDriving&&Truck->TripoJeep()&&Truck->JeepCabReady(),TEXT("production driving fixture uses the real mounted Jeep interior and native driver seat without fallback")))return;
-  const TCHAR* MeshNames[]={TEXT("SM_TripoJeep_InteriorBody"),TEXT("SM_TripoJeep_Interior"),TEXT("SM_TripoJeep_Steering"),TEXT("SM_TripoJeep_SpeedFace"),TEXT("SM_TripoJeep_FuelFace"),TEXT("SM_TripoJeep_TempFace"),TEXT("SM_TripoJeep_RadioFace")};
-  for(const TCHAR* Name:MeshNames)
+  const TCHAR* const Classic[]={TEXT("SM_TripoJeep_InteriorBody"),TEXT("SM_TripoJeep_Interior"),TEXT("SM_TripoJeep_Steering"),TEXT("SM_TripoJeep_SpeedFace"),TEXT("SM_TripoJeep_FuelFace"),TEXT("SM_TripoJeep_TempFace"),TEXT("SM_TripoJeep_RadioFace")};
+  // InstallJeep2 mounts separate cab, floor, seats and wheels. Never let a legacy fallback certify this configuration.
+  const bool NewCab=Truck->Jeep2Cab();
+  if(!Check(NewCab!=FParse::Param(FCommandLine::Get(),TEXT("S47OldJeep")),TEXT("installed cab matches the requested Jeep generation")))return;
+  const TCHAR* const Jeep2[]={TEXT("SM_Jeep2_Body"),TEXT("SM_Jeep2_Cab"),TEXT("SM_Jeep2_CabFloor"),TEXT("SM_Jeep2_Seats"),
+   TEXT("SM_Jeep2_Steering"),TEXT("SM_Jeep2_SpeedFace"),TEXT("SM_Jeep2_FuelFace"),TEXT("SM_Jeep2_TempFace"),TEXT("SM_Jeep2_RadioFace"),
+   TEXT("SM_Jeep2_WheelFL"),TEXT("SM_Jeep2_WheelFR"),TEXT("SM_Jeep2_WheelRL"),TEXT("SM_Jeep2_WheelRR")};
+  const int32 Count=NewCab?UE_ARRAY_COUNT(Jeep2):UE_ARRAY_COUNT(Classic);
+  for(int32 Index=0;Index<Count;++Index)
   {
-   bool Found=false;
+   const TCHAR* Name=NewCab?Jeep2[Index]:Classic[Index];
+   int32 Found=0;
    Truck->Body.Traverse([&](FS47Obj O)
    {
     const auto* N=M->Web->Node(O.I);const auto* C=N?Cast<UStaticMeshComponent>(N->Comp.Get()):nullptr;
     const UStaticMesh* Mesh=C?C->GetStaticMesh():nullptr;
-    // N1110: since the wheel split the body is SM_TripoJeep_WheelBody (Lived or TripoFleet), in place of the cab body (S47TripoFleet::InstallJeep)
-    const bool bBodyName=FString(Name)==TEXT("SM_TripoJeep_InteriorBody")&&Mesh&&Mesh->GetName()==TEXT("SM_TripoJeep_WheelBody");
-    if(Mesh&&(Mesh->GetName()==Name||bBodyName)&&(Mesh->GetPathName().StartsWith(TEXT("/Game/Licensed/TripoFleet/"))||Mesh->GetPathName().StartsWith(TEXT("/Game/Lived/")))&&Mesh->GetRenderData()&&Mesh->GetNumLODs()>0&&Mesh->GetNumTriangles(0)>0&&C->IsRegistered()&&C->IsVisible()&&!C->bHiddenInGame&&O.Shown())Found=true;
+    if(!Mesh)return;
+    const FString Actual=Mesh->GetName();
+    if(Actual!=Name && !(!NewCab&&Index==0&&Actual==TEXT("SM_TripoJeep_WheelBody")))return;
+    const FString Suffix=Actual+TEXT(".")+Actual;
+    const FString Fleet=NewCab?TEXT("/Game/Licensed/TripoFleet/jeep2/"):TEXT("/Game/Licensed/TripoFleet/classic_jeep/");
+    if((Mesh->GetPathName()==Fleet+Suffix||Mesh->GetPathName()==TEXT("/Game/Lived/Truck/")+Suffix)
+       &&Mesh->GetRenderData()&&Mesh->GetNumLODs()==3&&Mesh->GetNumTriangles(0)>0
+       &&C->IsRegistered()&&C->IsVisible()&&!C->bHiddenInGame&&O.Shown())++Found;
    });
-   if(!Check(Found,FString(TEXT("actual driving Jeep has a valid visible mounted native mesh: "))+Name))return;
+   if(!Check(Found==1,FString::Printf(TEXT("actual driving Jeep has a valid visible mounted native mesh: %s (found %d)"),Name,Found)))return;
   }
   FScreenshotRequest::RequestScreenshot(Root/TEXT("actual-jeep-driver.png"),true,false);Go(192);return;
  }
  if(Stage==192)
  {
-  if(Age-At<.25)return;
+  if(Age-At<.25||FScreenshotRequest::IsScreenshotRequested())return;
   M->World->StopDriving();M->UI->Close(true);M->World->Enter(TEXT("saro"));Go(20);return;
  }
  if(Stage==20)
@@ -346,7 +372,16 @@ void FS47FreeformInWorldTest::Step(double Dt)
  if(Stage==26)
  {
   if(Age-At<.35)return;if(!UseAimedAudio(TEXT("ff:audio:play")))return;
-  if(!Check(F.AudioPlaying()&&!M->ModalOpen()&&F.AudioDesk->Label(TEXT("ff:audio:play")).Contains(TEXT("Stop")),TEXT("native PLAY key starts actual transport and updates its physical interaction status")))return;
+  // StepAudio prepares captured tape, discards the build frame and starts on a stable frame.
+  // Send PLAY only once. A second press during preparation would cancel the transport.
+  if(!Check((F.AudioPreparing()||F.AudioPlaying())&&!M->ModalOpen()&&F.AudioSource()==0,TEXT("native PLAY accepts the original without a modal")))return;
+  Go(261);return;
+ }
+ if(Stage==261)
+ {
+  if(F.AudioPreparing()&&Age-At<5.)return;
+  if(!Check(!F.AudioPreparing()&&F.AudioSource()==0&&F.AudioDesk&&F.AudioDesk->ListeningPosition()
+     &&F.AudioPlaying()&&!M->ModalOpen()&&F.AudioDesk->Label(TEXT("ff:audio:play")).Contains(TEXT("Stop")),TEXT("native PLAY key starts actual transport and updates its physical interaction status")))return;
   ClockBefore=F.Clock();Go(27);return;
  }
  if(Stage==27)
@@ -371,7 +406,7 @@ void FS47FreeformInWorldTest::Step(double Dt)
  }
  if(Stage==30)
  {
-  if(Age-At<.35)return;
+  if(Age-At<.35||FScreenshotRequest::IsScreenshotRequested())return;
   Finish(true);return;
  }
  if(Stage==38)
@@ -387,7 +422,7 @@ void FS47FreeformInWorldTest::Step(double Dt)
  }
  if(Stage==40)
  {
-  if(Age-At<.5)return;
+  if(Age-At<.5||FScreenshotRequest::IsScreenshotRequested())return;
   if(!Check(F.AudioDesk->ListeningPosition(),TEXT("powered reference desk reachable in actual SARO scene")))return;
   if(!UseAimedAudio(TEXT("ff:audio:ref_play")))return;
   if(!Check(F.AudioDesk->Label(TEXT("ff:audio:ref_play")).Contains(TEXT("Stop")),TEXT("native reference key starts staged recording")))return;
@@ -397,8 +432,15 @@ void FS47FreeformInWorldTest::Step(double Dt)
  if(Stage==41)
  {
   if(Age-At<.8)return;
+  if(!Check(F.AudioDesk&&F.AudioDesk->ReferencePlaying()&&F.AudioDesk->ReferenceIndex()==ScreenIndex,
+     FString::Printf(TEXT("staged reference still playing at index %d"),ScreenIndex)))return;
   if(!Check(!F.AudioPlaying()&&F.CurrentJob()&&F.CurrentJob()->OriginalCovered==0&&F.CurrentJob()->ControlCovered==0&&!F.CurrentJob()->bAudioReviewed,TEXT("listening reference grants no acquisition or comparison coverage")))return;
-  if(ScreenIndex==0)FScreenshotRequest::RequestScreenshot(Root/TEXT("space-reference-desk.png"),true,false);
+  if(ScreenIndex==0)FScreenshotRequest::RequestScreenshot(Root/TEXT("space-reference-playing.png"),true,false);
+  Go(411);return;
+ }
+ if(Stage==411)
+ {
+  if(FScreenshotRequest::IsScreenshotRequested())return;
   F.AudioDesk->Use(TEXT("ff:audio:ref_stop"));
   if(!Check(F.AudioDesk->Label(TEXT("ff:audio:ref_play")).Contains(TEXT("Play")),TEXT("reference stop returns physical transport to stopped state")))return;
   if(++ScreenIndex<6)
@@ -406,6 +448,7 @@ void FS47FreeformInWorldTest::Step(double Dt)
    F.AudioDesk->Use(TEXT("ff:audio:ref_next"));AimAt(F.AudioDesk->InteractionPoint(TEXT("ff:audio:ref_play")));Go(40);return;
   }
   F.AudioDesk->Use(TEXT("ff:audio:ref_play"));
+  if(!Check(F.AudioDesk->ReferencePlaying(),TEXT("reference restarted before walking away")))return;
   const FVector P=F.AudioDesk->InteractionPoint(TEXT("ff:audio:ref_play"));M->Player->Place(P.X,P.Z-4,0);Go(42);return;
  }
  if(Stage==42)
