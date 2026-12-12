@@ -233,14 +233,7 @@ namespace
      }
      if(A->ActorHasTag(TEXT("S47Light.farm.exterior")))
      {
-      if(auto* Pt=A->FindComponentByClass<UPointLightComponent>())
-      {
-       Pt->SetMobility(EComponentMobility::Movable);Pt->SetIntensityUnits(ELightUnits::Lumens);
-       Pt->SetLightColor(Warm);Pt->SetCastShadows(true);Pt->SetVolumetricScatteringIntensity(0);
-       if(FVector::Dist(Pt->GetComponentLocation(),HouseUE)<150.f){Pt->SetAttenuationRadius(900.f);Pt->SetSourceRadius(10.f);(bSaro?S.BakedHouseSaro:S.BakedHouseMain)=Pt;}
-       else if(FVector::Dist(Pt->GetComponentLocation(),BarnUE)<400.f){Pt->SetAttenuationRadius(1000.f);Pt->SetSourceRadius(3.f);(bSaro?S.BakedBarnSaro:S.BakedBarnMain)=Pt;}
-      }
-      else if(auto* Sp=A->FindComponentByClass<USpotLightComponent>())
+      if(auto* Sp=A->FindComponentByClass<USpotLightComponent>())
       {
        if(FVector::Dist(Sp->GetComponentLocation(),YardUE)<120.f)
        {
@@ -249,6 +242,13 @@ namespace
         Sp->SetAttenuationRadius(3200.f);Sp->SetSourceRadius(6.f);Sp->SetCastShadows(false);Sp->SetVolumetricScatteringIntensity(.3f);
         (bSaro?S.BakedYardSaro:S.BakedYardMain)=Sp;
        }
+      }
+      else if(auto* Pt=A->FindComponentByClass<UPointLightComponent>())
+      {
+       Pt->SetMobility(EComponentMobility::Movable);Pt->SetIntensityUnits(ELightUnits::Lumens);
+       Pt->SetLightColor(Warm);Pt->SetCastShadows(true);Pt->SetVolumetricScatteringIntensity(0);
+       if(FVector::Dist(Pt->GetComponentLocation(),HouseUE)<150.f){Pt->SetAttenuationRadius(900.f);Pt->SetSourceRadius(10.f);(bSaro?S.BakedHouseSaro:S.BakedHouseMain)=Pt;}
+       else if(FVector::Dist(Pt->GetComponentLocation(),BarnUE)<400.f){Pt->SetAttenuationRadius(1000.f);Pt->SetSourceRadius(3.f);(bSaro?S.BakedBarnSaro:S.BakedBarnMain)=Pt;}
       }
      }
     }
@@ -510,7 +510,9 @@ namespace S47FarmLights
    K*=S47PassCurve::LampFactor(S47Three::ToUE(At)); // PASS-CURVE-20261203 (s47.night.PassCurve): a passing craft's curve on the lamp, its head and lens with it (exactly 1 else)
    S.YardK=K;
    const FLinearColor Colour=FMath::Lerp(MercuryCold,Mercury,float(Cold));
-   const bool bNear=Away(At)<500;
+   // The snapshot covers the whole road area, regardless of the observer's distance.
+   static const bool bSnapshot=[](){FString Path;return FParse::Value(FCommandLine::Get(),TEXT("S47DumpWorldSnapshot="),Path);}();
+   const bool bNear=bSnapshot||Away(At)<500;
    if(!S.bBakedYardMeshes)for(const FPart& P:S.YardParts)Show(P.C.Get(),bNear);
    S47StreetLamps::FGlow& YG=S.bBakedYardMeshes?(Area==TEXT("saro")?S.BakedYardGlowSaro:S.BakedYardGlowMain):S.YardGlow;
    if(YG)S47StreetLamps::Shine(YG,bNear&&K>0?Colour*float(6.*K):FLinearColor::Black);

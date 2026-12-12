@@ -65,7 +65,6 @@
 #include "Dom/JsonObject.h"
 #include "Engine/Level.h"
 #include "Engine/LevelStreamingDynamic.h"
-#include "Engine/Light.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
@@ -2972,52 +2971,11 @@ void AS47Web::DetachBakedTerrainRoadsDuplicates()
 
 namespace
 {
-	void ApplyBakedOutpostActorVisibility(
-		AActor* Actor,
-		bool bShow,
-		TMap<TWeakObjectPtr<UPrimitiveComponent>, TEnumAsByte<ECollisionEnabled::Type>>& SavedCollisions)
+	void ApplyBakedOutpostActorVisibility(AActor* Actor, bool bShow)
 	{
-		if (!IsValid(Actor)) return;
-		const bool bIsLightActor = Actor->IsA<ALight>() || [&]()
-		{
-			for (const FName& T : Actor->Tags)
-			{
-				if (T.ToString().StartsWith(TEXT("S47Light."))) return true;
-			}
-			return false;
-		}();
-
+		// Scope is an actor-level mask. Keep component visibility and collision profiles intact.
 		Actor->SetActorHiddenInGame(!bShow);
-		if (!bIsLightActor)
-		{
-			Actor->SetActorEnableCollision(bShow);
-		}
-		TInlineComponentArray<USceneComponent*> Comps;
-		Actor->GetComponents(Comps);
-		for (USceneComponent* SC : Comps)
-		{
-			if (!SC) continue;
-			SC->SetHiddenInGame(!bShow);
-			if (!bIsLightActor)
-			{
-				SC->SetVisibility(bShow, true);
-				if (UPrimitiveComponent* PC = Cast<UPrimitiveComponent>(SC))
-				{
-					if (!bShow)
-					{
-						if (!SavedCollisions.Contains(PC))
-						{
-							SavedCollisions.Add(PC, PC->GetCollisionEnabled());
-						}
-						PC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-					}
-					else if (const TEnumAsByte<ECollisionEnabled::Type>* Prev = SavedCollisions.Find(PC))
-					{
-						PC->SetCollisionEnabled(Prev->GetValue());
-					}
-				}
-			}
-		}
+		Actor->SetActorEnableCollision(bShow);
 	}
 
 	template <typename TLightComp>
@@ -3201,7 +3159,7 @@ void AS47Web::ApplyOutpostsActorScopes(const FString& Area)
 				|| (bLand && bFreeform && bRoadArea)
 				|| (bMotel && bSaroArea)
 				|| (bStation && bStationArea);
-			ApplyBakedOutpostActorVisibility(A, bShow, SavedOutpostsCollisions);
+			ApplyBakedOutpostActorVisibility(A, bShow);
 		}
 	}
 	if (ULevel* FarmLvl = BakedOutpostsFarmSaroLevel())
@@ -3216,7 +3174,7 @@ void AS47Web::ApplyOutpostsActorScopes(const FString& Area)
 				|| A->ActorHasTag(TEXT("S47Scope.Station01"));
 			if (!bHasAnyScope) continue;
 			const bool bShow = bFarm && bFreeform && bSaroArea;
-			ApplyBakedOutpostActorVisibility(A, bShow, SavedOutpostsCollisions);
+			ApplyBakedOutpostActorVisibility(A, bShow);
 		}
 	}
 }

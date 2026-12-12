@@ -644,10 +644,64 @@ namespace S47FarmWorld
   if(S47FarmBuildings::FloorAt(X,Z,Y))return Y;
   return S47FarmHouse::OnPad(X,Z)?S47FarmHouse::PadY():S47RoadTerrain::SurfaceY(X,Z);
  }
+ static ULevel* ActiveFarmLevel(const AS47Web* W)
+ {
+  if(W->Area()==TEXT("saro"))return W->BakedOutpostsFarmSaroLevel();
+  if(W->Area()==TEXT("road")||W->Area()==TEXT("diner"))return W->BakedOutpostsMainLevel();
+  return nullptr;
+ }
+ static bool FarmMeshShown(const UStaticMeshComponent* C,const ULevel* Level)
+ {
+  if(!C||!C->IsRegistered()||!C->GetStaticMesh()||!C->IsVisible()||C->bHiddenInGame)return false;
+  const AActor* A=C->GetOwner();
+  return IsValid(A)&&A->GetLevel()==Level&&!A->IsHidden()&&A->ActorHasTag(TEXT("S47Scope.FarmRoad"));
+ }
+ static bool BakedBuildingsShown(const AS47Web* W)
+ {
+  ULevel* Level=ActiveFarmLevel(W);
+  if(!Level||!Level->bIsVisible)return false;
+  // Lights and ladders query this every frame. Bind by site once per instance, then check live visibility.
+  static TWeakObjectPtr<ULevel> BoundLevel;
+  static int32 ActorCount=0;
+  static TArray<TWeakObjectPtr<UStaticMeshComponent>> Sites;
+  const auto& Expected=S47FarmBuildings::Sites();
+  if(BoundLevel.Get()!=Level||ActorCount!=Level->Actors.Num())
+  {
+   BoundLevel=Level;ActorCount=Level->Actors.Num();Sites.Reset();Sites.SetNum(Expected.Num());
+   for(AActor* A:Level->Actors)
+   {
+    if(!IsValid(A)||!A->ActorHasTag(TEXT("S47Scope.FarmRoad")))continue;
+    auto* C=A->FindComponentByClass<UStaticMeshComponent>();
+    if(!C||!C->GetStaticMesh())continue;
+    const FString Path=C->GetStaticMesh()->GetPathName();
+    for(int32 I=0;I<Expected.Num();++I)if(Path==Expected[I].Mesh){Sites[I]=C;break;}
+   }
+  }
+  for(const auto& Site:Sites)if(!FarmMeshShown(Site.Get(),Level))return false;
+  return !Sites.IsEmpty()&&Sites.Num()==Expected.Num();
+ }
+ static bool BakedPartsShown(const AS47Web* W)
+ {
+  ULevel* Level=ActiveFarmLevel(W);
+  if(!Level||!Level->bIsVisible)return false;
+  int32 Count=0;
+  for(AActor* A:Level->Actors)
+  {
+   if(!IsValid(A)||!A->ActorHasTag(TEXT("S47Scope.FarmRoad")))continue;
+   auto* C=A->FindComponentByClass<UStaticMeshComponent>();
+   if(!FarmMeshShown(C,Level))continue;
+   // Build() uses these fence posts, troughs and the cube fallback for Parts.
+   const FString Path=C->GetStaticMesh()->GetPathName();
+   if(Path==TEXT("/Game/Lived/Farmyard/SM_Yard_FencePost.SM_Yard_FencePost")
+    ||Path==TEXT("/Game/Lived/Farmyard/SM_Yard_FeedBunk.SM_Yard_FeedBunk")
+    ||Path==TEXT("/Engine/BasicShapes/Cube.Cube"))++Count;
+  }
+  return Count>30;
+ }
  bool BuildingsShown(const US47Main* M)
  {
   if(!M||!M->Web||BuildingWorld.Get()!=M->Web.Get())return false;
-  if(M->Web->HasBakedOutposts())return Enabled(M)&&GateReady(M)&&S47FarmBuildings::Available();
+  if(M->Web->HasBakedOutposts())return Enabled(M)&&GateReady(M)&&S47FarmBuildings::Available()&&BakedBuildingsShown(M->Web.Get());
   if(Buildings.Num()!=S47FarmBuildings::Sites().Num())return false;
   for(const auto& B:Buildings){const auto* C=B.C.Get();if(!C||!C->GetStaticMesh()||!C->IsVisible()||C->bHiddenInGame)return false;}
   return true;
@@ -661,6 +715,7 @@ namespace S47FarmWorld
  bool HouseVisible(const US47Main* M)
  {
   if(BuildingsShown(M))return true;
+  if(M&&M->Web&&M->Web->HasBakedOutposts())return false;
   if(!M||!M->Web)return false;int32 Count=0;for(int32 I=0;;++I){const auto* N=M->Web->Node(I);if(!N)break;if(N->Name.StartsWith(TEXT("highway:ranch:g")))if(auto* C=Cast<UStaticMeshComponent>(N->Comp.Get()))if(C->IsVisible()&&!C->bHiddenInGame)++Count;}return Count==3;
  }
  FVector HousePhotoPoint(const US47Main* M)
@@ -671,11 +726,11 @@ namespace S47FarmWorld
   {
    if(M->Web->HasBakedOutposts())
    {
-    ULevel* Lvl=(M->Web->Area()==TEXT("saro"))?M->Web->BakedOutpostsFarmSaroLevel():M->Web->BakedOutpostsMainLevel();
+    ULevel* Lvl=ActiveFarmLevel(M->Web.Get());
     if(Lvl)for(AActor* A:Lvl->Actors)
     {
      if(!IsValid(A)||!A->ActorHasTag(TEXT("S47Scope.FarmRoad")))continue;
-     if(auto* SMC=A->FindComponentByClass<UStaticMeshComponent>())if(SMC->GetStaticMesh())
+     if(auto* SMC=A->FindComponentByClass<UStaticMeshComponent>();FarmMeshShown(SMC,Lvl))
      {
       const FString MN=SMC->GetStaticMesh()->GetName();
       if(MN.Contains(TEXT("Barn"))||MN.Contains(TEXT("FarmHouse"))||MN.Contains(TEXT("Alderete")))Bounds+=SMC->Bounds.GetBox();
@@ -728,7 +783,7 @@ namespace S47FarmWorld
   for(const auto& R:Rocks){auto* C=R.C.Get();FTransform T;if(!C||!C->GetInstanceTransform(R.Index,T,false)||!T.Equals(Enabled(M)?R.Clear:R.Original,.00001))Good=false;}
   Lines.Add(FString::Printf(TEXT("%s farm road clearance actual instance bounds checked=%d relocated=%d mode=%s"),Good?TEXT("PASS"):TEXT("FAIL"),Checked,Rocks.Num(),Enabled(M)?TEXT("Freeform"):TEXT("Story")));return Good;
  }
- bool Ready(US47Main* M){TArray<FString> Clearance;return RoadClearance(M,Clearance)&&Enabled(M)&&GateReady(M)&&HouseVisible(M)&&Built==M->Web.Get()&&(M->Web->HasBakedOutposts()||Parts.Num()>30);}
+ bool Ready(US47Main* M){TArray<FString> Clearance;return RoadClearance(M,Clearance)&&Enabled(M)&&GateReady(M)&&HouseVisible(M)&&Built==M->Web.Get()&&(M->Web->HasBakedOutposts()?BakedPartsShown(M->Web.Get()):Parts.Num()>30);}
  bool Audit(US47Main* M,TArray<FString>& Lines)
  {
   const bool Good=M&&GateReady(M)&&RoadClearance(M,Lines)&&(!Enabled(M)||Ready(M));Lines.Add(FString(Good?TEXT("PASS "):TEXT("FAIL "))+TEXT("farm exact gate partitions, native housegroup and mode-derived physical access"));return Good;

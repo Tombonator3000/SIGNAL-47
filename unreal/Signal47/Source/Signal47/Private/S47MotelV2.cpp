@@ -729,8 +729,9 @@ void FS47MotelV2::DetachBakedDuplicates()
  };
  RetireWebSubtree(TEXT("world.motel.group"));
  RetireWebSubtree(TEXT("world.room6.group"));
- if(ULevel* MainLvl=W->BakedOutpostsMainLevel())
+ if(ULevel* MainLvl=W->BakedOutpostsMainLevel();MainLvl&&BoundGlowLevel.Get()!=MainLvl)
  {
+  // Preserve undimmed emissive factors across repeated area switches.
   TArray<FGlow> BakedGlows;
   for(AActor* A:MainLvl->Actors)
   {
@@ -761,7 +762,7 @@ void FS47MotelV2::DetachBakedDuplicates()
     PhotoSignComponent=SMC;
    }
   }
-  if(!BakedGlows.IsEmpty())Glows=MoveTemp(BakedGlows);
+  if(!BakedGlows.IsEmpty()){Glows=MoveTemp(BakedGlows);BoundGlowLevel=MainLvl;}
  }
  const TArray<ULightComponent*> BakedNeon=W->FindBakedLightsByRole(TEXT("S47Light.motel.neon"),true);
  if(!BakedNeon.IsEmpty())

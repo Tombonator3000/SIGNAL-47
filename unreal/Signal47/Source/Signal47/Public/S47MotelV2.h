@@ -43,6 +43,7 @@ private:
  int32 ExpectedPartCount=0;
  struct FGlow { TWeakObjectPtr<UMaterialInstanceDynamic> Mid; FLinearColor Base; int32 Slot; float Reference; int32 DaySlot=INDEX_NONE; bool SpatialDaylight=false; };
  TArray<FGlow> Glows;
+ TWeakObjectPtr<class ULevel> BoundGlowLevel;
  TWeakObjectPtr<UStaticMeshComponent> NeonSign;
  TArray<TWeakObjectPtr<URectLightComponent>> NeonSpill;
  // NEON-20261119: the sign's halo (its rect lights are the spill); the letters are one slot, so the whole sign is a worn tube
