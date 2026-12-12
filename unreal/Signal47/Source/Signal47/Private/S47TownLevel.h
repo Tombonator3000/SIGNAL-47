@@ -1,10 +1,14 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/EngineTypes.h"
+#include "S47WorldLayer.h"
 
 class UDecalComponent;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class ULocalLightComponent;
-class ULevelStreamingDynamic;
+class URectLightComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UWorld;
@@ -18,20 +22,55 @@ struct FS47TownLevel
  void SetArea(const FString& Area, bool bVisible);
  void Unload();
  UStaticMeshComponent* Claim(FName Key, const FTransform* WalkPlan = nullptr, const UStaticMesh* ExpectedMesh = nullptr, EProp Prop = EProp::None);
- UDecalComponent* ClaimDecal(FName Key);
+ UDecalComponent* ClaimDecal(FName Key, UMaterialInstanceDynamic* Tint = nullptr);
+ UMaterialInstanceDynamic* UseMid(UStaticMeshComponent* C, int32 Slot, UMaterialInstanceDynamic* Supplied = nullptr);
+ void TrackPropLight(UStaticMeshComponent* Fixture, URectLightComponent* Light);
+ static bool ReturnedLight(const TWeakObjectPtr<ULocalLightComponent>& Light);
  ULocalLightComponent* ClaimLight(FName Key, const UClass* Expected, bool bInterior, double& Lumens);
  static FName RemodelKey(const FString& Building, const FString& Part);
 
 private:
- TWeakObjectPtr<ULevelStreamingDynamic> Stream;
+ FS47WorldLayer Layer;
+ struct FMaterialChange
+ {
+  TWeakObjectPtr<UStaticMeshComponent> Part;
+  TWeakObjectPtr<UStaticMesh> Mesh;
+  TWeakObjectPtr<UDecalComponent> Decal;
+  int32 Slot = INDEX_NONE;
+  TWeakObjectPtr<UMaterialInstanceDynamic> Mid;
+  TWeakObjectPtr<UMaterialInterface> Before;
+ };
+ TArray<FMaterialChange> ChangedMaterials;
+ struct FPartState
+ {
+  TWeakObjectPtr<UStaticMeshComponent> Part;
+  TWeakObjectPtr<UStaticMesh> Mesh;
+  double Height = 0, ScaleZ = 1;
+  float Cull = 0;
+  ECollisionEnabled::Type Collision = ECollisionEnabled::NoCollision;
+  FCollisionResponseContainer Responses;
+  bool bHidden = false, bVisible = false, bBoundary = false;
+ };
+ TMap<FName, FPartState> BorrowedParts;
  TMap<FName,TWeakObjectPtr<UStaticMeshComponent>> Parts;
  TMap<FName,TWeakObjectPtr<UDecalComponent>> Decals;
  struct FLamp
  {
   TWeakObjectPtr<ULocalLightComponent> Component;
   float Lumens = 0;
-  bool bShadow = false;
+  bool bShadow = false, bVisible = false, bHidden = false;
+  TWeakObjectPtr<AActor> Owner;
+  float Scattering = 0;
+  bool bVolumetricShadow = false;
  };
+ // Includes rejected and duplicate components, which are muted before claims.
+ TArray<FLamp> BorrowedLamps;
+ struct FPropLight
+ {
+  TWeakObjectPtr<UStaticMeshComponent> Fixture;
+  TWeakObjectPtr<URectLightComponent> Light;
+ };
+ TArray<FPropLight> RuntimePropLights;
  TMap<FName,FLamp> Lamps;
  TSet<FName> ClaimedLights;
  TSet<FName> ClaimedDecals;
@@ -39,3 +78,8 @@ private:
  TSet<FName> QueryProps;
  bool bShow = false;
 };
+
+namespace S47TownRemodel { void ReleaseTownLights(const FS47TownLevel* Owner); }
+namespace S47PassCurve { void ForgetTownLight(ULocalLightComponent* C); }
+namespace S47LampLift { void ForgetTownLight(ULocalLightComponent* C); }
+namespace S47Atmos { void ForgetTownLight(ULocalLightComponent* C); }

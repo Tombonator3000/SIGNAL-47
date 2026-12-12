@@ -8,17 +8,20 @@
 #include "Engine/SpotLight.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Level.h"
-#include "Engine/LevelStreamingDynamic.h"
-#include "Engine/World.h"
-#include "Misc/PackageName.h"
+#include "GameFramework/Actor.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 namespace
 {
- void ShowTownLamp(ULocalLightComponent* C, bool bShow)
+ // A scan or cached lamp list can outlive Web even within the same UWorld.
+ TSet<TWeakObjectPtr<ULocalLightComponent>> ReturnedTownLights;
+
+ void ShowTownLamp(FS47WorldLayer& Layer, ULocalLightComponent* C, bool bShow)
  {
   // The owner also hides halos. IsVisible() on a light ignores its owner's hidden flag,
   // so hide the component for atmosphere scans without changing the driver's on/off bit.
-  C->GetOwner()->SetActorHiddenInGame(!bShow);
+  Layer.Mask(C->GetOwner(), !bShow);
   C->SetHiddenInGame(!bShow);
  }
 
@@ -29,11 +32,10 @@ namespace
       || (A->GetClass() == ASpotLight::StaticClass() && C->GetClass() == USpotLightComponent::StaticClass());
  }
 
- void ShowTownPart(UStaticMeshComponent* Part, bool bShow, bool bQueryProp)
+ void ShowTownPart(FS47WorldLayer& Layer, UStaticMeshComponent* Part, bool bShow, bool bQueryProp)
  {
   if (!Part || !IsValid(Part->GetOwner())) return;
-  Part->GetOwner()->SetActorHiddenInGame(!bShow);
-  Part->GetOwner()->SetActorEnableCollision(bShow || bQueryProp);
+  Layer.Mask(Part->GetOwner(), !bShow, bShow || bQueryProp);
  }
 }
 
@@ -42,26 +44,17 @@ FName FS47TownLevel::RemodelKey(const FString& Building, const FString& Part)
  return FName(*(TEXT("S47TownPart.") + Building + TEXT(".") + Part));
 }
 
+bool FS47TownLevel::ReturnedLight(const TWeakObjectPtr<ULocalLightComponent>& Light)
+{
+ return (!ReturnedTownLights.IsEmpty() && ReturnedTownLights.Contains(Light)) || FS47WorldLayer::IsReturnedOutpostLight(Light);
+}
+
 void FS47TownLevel::Load(UWorld* World)
 {
- if (!World || !FPackageName::DoesPackageExist(TEXT("/Game/Signal47/Maps/Caliche_Town"))) return;
- const TSoftObjectPtr<UWorld> Map(FSoftObjectPath(TEXT("/Game/Signal47/Maps/Caliche_Town.Caliche_Town")));
- bool bOk = false;
- Stream = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(World, Map, FTransform::Identity, bOk, TEXT("Caliche_Town_Main"));
- if (!bOk || !Stream.IsValid())
- {
-  UE_LOG(LogTemp, Error, TEXT("S47 Town: stream failed"));
-  return;
- }
- Stream->SetShouldBeVisible(true);
- World->FlushLevelStreaming(EFlushLevelStreamingType::Full);
- ULevel* Level = Stream->GetLoadedLevel();
- if (!Level || !Level->bIsVisible)
- {
-  UE_LOG(LogTemp, Error, TEXT("S47 Town: level not ready"));
-  Unload();
-  return;
- }
+ ULevel* Level = Layer.Load(World, TEXT("Caliche_Town"));
+ if (!Level) return;
+ for (auto It = ReturnedTownLights.CreateIterator(); It; ++It)
+  if (!It->IsValid()) It.RemoveCurrent();
  TSet<FName> Duplicates;
  for (AActor* A : Level->Actors)
  {
@@ -73,7 +66,14 @@ void FS47TownLevel::Load(UWorld* World)
   const FName* ComponentKey = Lamp ? Lamp->ComponentTags.FindByPredicate(IsLamp) : nullptr;
   if (ActorKey || ComponentKey)
   {
-   A->SetActorHiddenInGame(true);
+   FLamp Original;
+   if (Lamp)
+   {
+    Original = FLamp{Lamp, Lamp->Intensity, bool(Lamp->CastShadows), Lamp->GetVisibleFlag(), bool(Lamp->bHiddenInGame), A,
+      Lamp->VolumetricScatteringIntensity, bool(Lamp->bCastVolumetricShadow)};
+    if (Layer.Borrows(A)) BorrowedLamps.Add(Original);
+   }
+   Layer.Mask(A, true);
    const FName Key = ActorKey ? *ActorKey : *ComponentKey;
    const bool bLampValid = Lamp && ActorKey && ComponentKey && *ComponentKey == Key
      && A->Tags.FilterByPredicate(IsLamp).Num() == 1 && Lamp->ComponentTags.FilterByPredicate(IsLamp).Num() == 1
@@ -82,7 +82,7 @@ void FS47TownLevel::Load(UWorld* World)
      && Lamp->IntensityUnits == ELightUnits::Lumens && FMath::IsFinite(Lamp->Intensity) && Lamp->Intensity >= 0
      && !Lamp->GetComponentTransform().ContainsNaN() && Lamp->GetComponentScale().Equals(FVector::OneVector, .001);
    if (!bLampValid || Lamps.Contains(Key)) Duplicates.Add(Key);
-   else Lamps.Add(Key, FLamp{Lamp, Lamp->Intensity, bool(Lamp->CastShadows)});
+   else Lamps.Add(Key, Original);
    if (Lamp) { Lamp->SetHiddenInGame(true); Lamp->SetVisibility(false); Lamp->SetIntensity(0); }
    continue;
   }
@@ -90,7 +90,7 @@ void FS47TownLevel::Load(UWorld* World)
   {
    if (Tag.ToString().StartsWith(TEXT("S47TownDecal.")))
    {
-    A->SetActorHiddenInGame(true);
+    Layer.Mask(A, true);
     auto* Decal = Cast<UDecalComponent>(A->GetRootComponent());
     if (Decals.Contains(Tag) || !Decal || !Decal->GetDecalMaterial()) Duplicates.Add(Tag);
     else Decals.Add(Tag, Decal);
@@ -98,8 +98,7 @@ void FS47TownLevel::Load(UWorld* World)
    }
    if (!Tag.ToString().StartsWith(TEXT("S47TownPart."))) continue;
    auto* Part = A->FindComponentByClass<UStaticMeshComponent>();
-   A->SetActorHiddenInGame(true);
-   A->SetActorEnableCollision(false);
+   Layer.Mask(A, true, false);
    if (Parts.Contains(Tag) || !Part || !Part->GetStaticMesh()) Duplicates.Add(Tag);
    else Parts.Add(Tag, Part);
   }
@@ -147,8 +146,16 @@ UStaticMeshComponent* FS47TownLevel::Claim(FName Key, const FTransform* WalkPlan
   // the shells and store variants copy effective collision even when starting at SARO.
   QueryProps.Add(Key);
  }
+ // Web changes visibility even for non-query models. The site driver also rewrites
+ // school and grange channels. Snapshot once, before either driver can touch them.
+ if (Layer.Borrows(Part->GetOwner()) && !BorrowedParts.Contains(Key))
+ {
+  BorrowedParts.Add(Key, FPartState{Part, Part->GetStaticMesh(), Part->GetComponentLocation().Z,
+    Part->GetComponentScale().Z, Part->CachedMaxDrawDistance, Part->BodyInstance.GetCollisionEnabled(false),
+    Part->GetCollisionResponseToChannels(), bool(Part->bHiddenInGame), Part->GetVisibleFlag(), Prop == EProp::Boundary});
+ }
  Claimed.Add(Key);
- ShowTownPart(Part, bShow, Prop != EProp::None);
+ ShowTownPart(Layer, Part, bShow, Prop != EProp::None);
  return Part;
 }
 
@@ -166,18 +173,37 @@ ULocalLightComponent* FS47TownLevel::ClaimLight(FName Key, const UClass* Expecte
  }
  Lumens = Slot->Lumens;
  C->SetCastShadows(Slot->bShadow);
+ ReturnedTownLights.Remove(C);
  ClaimedLights.Add(Key);
- ShowTownLamp(C, bShow);
+ ShowTownLamp(Layer, C, bShow);
  return C;
 }
 
-UDecalComponent* FS47TownLevel::ClaimDecal(FName Key)
+UMaterialInstanceDynamic* FS47TownLevel::UseMid(UStaticMeshComponent* C, int32 Slot, UMaterialInstanceDynamic* Supplied)
+{
+ if (!C || Slot < 0) return nullptr;
+ auto* Before = C->OverrideMaterials.IsValidIndex(Slot) ? C->OverrideMaterials[Slot].Get() : nullptr;
+ auto* Mid = Supplied ? Supplied : C->CreateDynamicMaterialInstance(Slot);
+ if (Supplied) C->SetMaterial(Slot, Supplied);
+ // The MID retains its parent. A null override must go back to inheriting the mesh slot.
+ if (Mid && Mid != Before && Layer.Borrows(C->GetOwner()) && C->GetMaterial(Slot) == Mid)
+  ChangedMaterials.Add({C, C->GetStaticMesh(), nullptr, Slot, Mid, Before});
+ return Mid;
+}
+
+UDecalComponent* FS47TownLevel::ClaimDecal(FName Key, UMaterialInstanceDynamic* Tint)
 {
  const auto* Found = Decals.Find(Key);
  auto* Decal = Found ? Found->Get() : nullptr;
  if (!Decal || !IsValid(Decal->GetOwner())) return nullptr;
  ClaimedDecals.Add(Key);
- Decal->GetOwner()->SetActorHiddenInGame(!bShow);
+ if (Tint && Decal->GetDecalMaterial() == Tint->Parent.Get())
+ {
+  if (Layer.Borrows(Decal->GetOwner()))
+   ChangedMaterials.Add({nullptr, nullptr, Decal, INDEX_NONE, Tint, Decal->GetDecalMaterial()});
+  Decal->SetDecalMaterial(Tint);
+ }
+ Layer.Mask(Decal->GetOwner(), !bShow);
  return Decal;
 }
 
@@ -189,7 +215,7 @@ void FS47TownLevel::SetArea(const FString& Area, bool bVisible)
  for (FName Key : ClaimedLights)
   if (auto* C = Lamps.FindChecked(Key).Component.Get(); C && IsValid(C->GetOwner()))
   {
-   ShowTownLamp(C, bShow);
+   ShowTownLamp(Layer, C, bShow);
    if (C->IsVisible() && C->Intensity > 0) ++Lit;
   }
  UE_LOG(LogTemp, Display, TEXT("S47 Town lights: %d/%d bound, shown=%d area=%s lit=%d"), ClaimedLights.Num(), Lamps.Num(), bShow, *Area, Lit);
@@ -197,18 +223,88 @@ void FS47TownLevel::SetArea(const FString& Area, bool bVisible)
  for (FName Key : ClaimedDecals)
   if (auto* D = Decals.FindChecked(Key).Get(); D && IsValid(D->GetOwner()))
   {
-   D->GetOwner()->SetActorHiddenInGame(!bShow);
+   Layer.Mask(D->GetOwner(), !bShow);
    if (D->IsRegistered() && D->IsVisible() && !D->bHiddenInGame && !D->GetOwner()->IsHidden()) ++VisibleDecals;
   }
  UE_LOG(LogTemp, Display, TEXT("S47 Town decals: %d/%d bound, shown=%d area=%s visible=%d"), ClaimedDecals.Num(), Decals.Num(), bShow, *Area, VisibleDecals);
- for (FName Key : Claimed) ShowTownPart(Parts.FindChecked(Key).Get(), bShow, QueryProps.Contains(Key));
+ for (FName Key : Claimed) ShowTownPart(Layer, Parts.FindChecked(Key).Get(), bShow, QueryProps.Contains(Key));
  UE_LOG(LogTemp, Display, TEXT("S47 Town: %d/%d bound, shown=%d area=%s"), Claimed.Num(), Parts.Num(), bShow, *Area);
+}
+
+void FS47TownLevel::TrackPropLight(UStaticMeshComponent* Fixture, URectLightComponent* Light)
+{
+ // Record the specific runtime child created by AddLit, never adopt an authored sibling by name.
+ if (IsValid(Fixture) && IsValid(Light) && Layer.Borrows(Fixture->GetOwner()) && Light->GetOuter() == Fixture)
+  RuntimePropLights.Add({Fixture, Light});
 }
 
 void FS47TownLevel::Unload()
 {
- if (Stream.IsValid()) Stream->SetIsRequestingUnloadAndRemoval(true);
- Stream.Reset();
+ // Detach the driver first. A new Web must see authored lumens, not the last night frame.
+ S47TownRemodel::ReleaseTownLights(this);
+ for (const FPropLight& Prop : RuntimePropLights)
+ {
+  auto* Fixture = Prop.Fixture.Get();
+  auto* Light = Prop.Light.Get();
+  if (!Fixture || !Light || !Layer.Borrows(Fixture->GetOwner()) || Light->GetOwner() != Fixture->GetOwner()
+      || Light->GetOuter() != Fixture || Light->GetAttachParent() != Fixture) continue;
+  S47Atmos::ForgetTownLight(Light);
+  Light->DestroyComponent();
+ }
+ RuntimePropLights.Reset();
+ // Seat and ShowAll own the vertical fit and component flags until Web returns the level.
+ for (const auto& Pair : BorrowedParts)
+ {
+  const auto& Old = Pair.Value;
+  auto* Part = Old.Part.Get();
+  if (!Part || !Layer.Borrows(Part->GetOwner()) || Part->GetOwner()->GetRootComponent() != Part
+      || Part->GetStaticMesh() != Old.Mesh.Get() || !Part->GetOwner()->ActorHasTag(Pair.Key)) continue;
+  if (Old.bBoundary && Part->GetOwner()->ActorHasTag(TEXT("S47SiteAutoSeat")))
+  {
+   FVector Pos = Part->GetComponentLocation(), Size = Part->GetComponentScale();
+   Pos.Z = Old.Height;
+   Size.Z = Old.ScaleZ;
+   Part->SetWorldLocation(Pos);
+   Part->SetWorldScale3D(Size);
+  }
+  if (Old.bBoundary) Part->SetCachedMaxDrawDistance(Old.Cull);
+  Part->SetHiddenInGame(Old.bHidden);
+  Part->SetVisibility(Old.bVisible);
+  if (Part->GetCollisionResponseToChannels() != Old.Responses) Part->SetCollisionResponseToChannels(Old.Responses);
+  if (Part->BodyInstance.GetCollisionEnabled(false) != Old.Collision) Part->SetCollisionEnabled(Old.Collision);
+ }
+ BorrowedParts.Reset();
+ for (const FLamp& Original : BorrowedLamps)
+ {
+  auto* C = Original.Component.Get();
+  AActor* A = Original.Owner.Get();
+  if (!C || !Layer.Borrows(A) || A->GetRootComponent() != C || C->GetOwner() != A) continue;
+  ReturnedTownLights.Add(C);
+  S47PassCurve::ForgetTownLight(C);
+  S47LampLift::ForgetTownLight(C);
+  S47Atmos::ForgetTownLight(C);
+  if (FMath::IsFinite(Original.Scattering) && C->VolumetricScatteringIntensity != Original.Scattering)
+   C->SetVolumetricScatteringIntensity(Original.Scattering);
+  if (bool(C->bCastVolumetricShadow) != Original.bVolumetricShadow) C->SetCastVolumetricShadow(Original.bVolumetricShadow);
+  if (FMath::IsFinite(Original.Lumens) && C->Intensity != Original.Lumens) C->SetIntensity(Original.Lumens);
+  if (bool(C->CastShadows) != Original.bShadow) C->SetCastShadows(Original.bShadow);
+  if (C->GetVisibleFlag() != Original.bVisible) C->SetVisibility(Original.bVisible);
+  if (bool(C->bHiddenInGame) != Original.bHidden) C->SetHiddenInGame(Original.bHidden);
+ }
+ BorrowedLamps.Reset();
+ for (int32 I = ChangedMaterials.Num() - 1; I >= 0; --I)
+ {
+  const FMaterialChange& Change = ChangedMaterials[I];
+  auto* Mid = Change.Mid.Get();
+  if (!Mid || Change.Before.IsStale()) continue;
+  if (auto* D = Change.Decal.Get(); D && Layer.Borrows(D->GetOwner()) && D->GetDecalMaterial() == Mid)
+   D->SetDecalMaterial(Change.Before.Get());
+  if (auto* C = Change.Part.Get(); C && Layer.Borrows(C->GetOwner()) && Change.Mesh.IsValid()
+      && C->GetStaticMesh() == Change.Mesh.Get() && C->GetMaterial(Change.Slot) == Mid)
+   C->SetMaterial(Change.Slot, Change.Before.Get());
+ }
+ ChangedMaterials.Reset();
+ Layer.Unload();
  Lamps.Reset();
  ClaimedLights.Reset();
  Decals.Reset();

@@ -1,6 +1,8 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Neon.h"
+#include "UObject/StrongObjectPtr.h"
+class AActor;
 class AS47Web;
 class UStaticMeshComponent;
 class UStaticMesh;
@@ -16,7 +18,8 @@ public:
  ~FS47MotelV2();
  static TSharedPtr<FS47MotelV2> Build(AS47Web* Web);
  void Update();
- void DetachBakedDuplicates(const TMap<FString,int32>& Handles);
+ void DetachBakedDuplicates(const TMap<FString,int32>& Handles,const struct FS47WorldLayer* Layer);
+ void ReturnBakedGlows();
  bool Audit(TArray<FString>& Lines) const;
  static double FloorAt(double X,double Z);
  static TOptional<FVector> SignPhotoTarget();
@@ -43,6 +46,17 @@ private:
  int32 ExpectedPartCount=0;
  struct FGlow { TWeakObjectPtr<UMaterialInstanceDynamic> Mid; FLinearColor Base; int32 Slot; float Reference; int32 DaySlot=INDEX_NONE; bool SpatialDaylight=false; };
  TArray<FGlow> Glows;
+ struct FGlowLease
+ {
+  TWeakObjectPtr<UStaticMeshComponent> Part;
+  TWeakObjectPtr<AActor> Owner;
+  TWeakObjectPtr<UStaticMesh> Mesh;
+  int32 Slot;
+  TWeakObjectPtr<UMaterialInstanceDynamic> Applied;
+  // The office daylight parent is not the original material. Keep that override alive across GC.
+  TStrongObjectPtr<UMaterialInterface> Before;
+ };
+ TArray<FGlowLease> GlowLeases;
  TWeakObjectPtr<class ULevel> BoundGlowLevel;
  TWeakObjectPtr<UStaticMeshComponent> NeonSign;
  TArray<TWeakObjectPtr<URectLightComponent>> NeonSpill;

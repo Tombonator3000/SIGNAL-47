@@ -2,6 +2,7 @@
 #include "S47MotelV2.h"
 #include "HAL/IConsoleManager.h"
 #include "S47Web.h"
+#include "S47WorldLayer.h"
 #include "S47Glow.h"
 #include "S47Three.h"
 #include "Components/StaticMeshComponent.h"
@@ -679,7 +680,25 @@ TOptional<FVector> FS47MotelV2::SignPhotoTarget()
  return S47Three::ToThree(C->GetComponentTransform().TransformPosition(Mesh->GetBounds().Origin));
 }
 
-void FS47MotelV2::DetachBakedDuplicates(const TMap<FString,int32>& Handles)
+void FS47MotelV2::ReturnBakedGlows()
+{
+ for(const auto& Lease:GlowLeases)
+ {
+  auto* C=Lease.Part.Get();
+  auto* A=Lease.Owner.Get();
+  auto* Applied=Lease.Applied.Get();
+  if(!C||!A||!Applied||!BoundGlowLevel.IsValid()||A->GetLevel()!=BoundGlowLevel.Get()||C->GetOwner()!=A||
+     C->GetStaticMesh()!=Lease.Mesh.Get()||!C->OverrideMaterials.IsValidIndex(Lease.Slot)||
+     C->OverrideMaterials[Lease.Slot].Get()!=Applied)continue;
+  // Restore inheritance as well as explicit overrides. Never overwrite a later assignment.
+  C->SetMaterial(Lease.Slot,Lease.Before.Get());
+ }
+ GlowLeases.Reset();
+ if(BoundGlowLevel.IsValid())Glows.Reset();
+ BoundGlowLevel.Reset();
+}
+
+void FS47MotelV2::DetachBakedDuplicates(const TMap<FString,int32>& Handles,const FS47WorldLayer* Layer)
 {
  AS47Web* W=Web.Get();
  if(!W||!W->HasBakedOutposts())return;
@@ -739,6 +758,7 @@ void FS47MotelV2::DetachBakedDuplicates(const TMap<FString,int32>& Handles)
 
  if(ULevel* MainLvl=W->BakedOutpostsMainLevel();MainLvl&&BoundGlowLevel.Get()!=MainLvl)
  {
+  ReturnBakedGlows();
   // Preserve undimmed emissive factors across repeated area switches.
   TArray<FGlow> BakedGlows;
   for(AActor* A:MainLvl->Actors)
@@ -752,15 +772,27 @@ void FS47MotelV2::DetachBakedDuplicates(const TMap<FString,int32>& Handles)
    const int32 Slot=Room06?6:Office?0:Sign?8:INDEX_NONE,DaySlot=Room06?6:Sign?8:2;
    for(int32 K=0;K<SMC->GetNumMaterials();++K)
    {
+    auto* Source=SMC->GetMaterial(K);
+    if(!Source)continue;
+    auto* Before=SMC->OverrideMaterials.IsValidIndex(K)?SMC->OverrideMaterials[K].Get():nullptr;
     bool Spatial=false;
-    if(Office&&K==0&&SMC->GetMaterial(K)&&SMC->GetMaterial(K)->GetName()==TEXT("M_MotelV2_GlowOffice"))
+    if(Office&&K==0&&Source->GetName()==TEXT("M_MotelV2_GlowOffice"))
     {
      auto* DayMaterial=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/MotelV2/Materials/M_MotelV2_GlowOfficeDaylight.M_MotelV2_GlowOfficeDaylight"));float Mask=0;FLinearColor Base;
      if(DayMaterial&&DayMaterial->GetScalarParameterValue(FMaterialParameterInfo(TEXT("ExteriorDaylightMask")),Mask)&&DayMaterial->GetVectorParameterValue(FMaterialParameterInfo(TEXT("EmissiveFactor")),Base))
-     {SMC->SetMaterial(K,DayMaterial);Spatial=true;}
+     {Source=DayMaterial;Spatial=true;}
     }
-    if(auto* Mid=SMC->CreateDynamicMaterialInstance(K))
+    // CreateDynamicMaterialInstance(K) can return somebody else's MID. Never drive it directly.
+    auto* Existing=Cast<UMaterialInstanceDynamic>(Source);
+    auto* Parent=Existing?Existing->Parent.Get():Source;
+    if(!Parent)continue;
+    if(auto* Mid=UMaterialInstanceDynamic::Create(Parent,SMC))
     {
+     if(Existing)Mid->CopyInterpParameters(Existing);
+     SMC->SetMaterial(K,Mid);
+     if(SMC->GetMaterial(K)!=Mid)continue;
+     if(Layer&&Layer->Borrows(A))
+      GlowLeases.Add({SMC,A,SMC->GetStaticMesh(),K,Mid,TStrongObjectPtr<UMaterialInterface>(Before)});
      BakedGlows.Add({Mid,Mid->K2_GetVectorParameterValue(TEXT("EmissiveFactor")),Slot,Room06?4.f:Office?6.f:Sign?9.f:1.f,DaySlot,Spatial});
     }
    }

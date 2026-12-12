@@ -24,6 +24,7 @@
 #include "S47NightLook.h"
 #include "S47Sky.h"
 #include "S47TownSites.h"
+#include "S47TownLevel.h"
 #include "S47Web.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
@@ -519,6 +520,14 @@ float S47Atmos::LampScatterOwn(const ULightComponent* L, float Unscaled)
 	return IsBeam(L, Words) ? FMath::Max(0.f, CvLampBeam.GetValueOnGameThread()) : LampScatter(Unscaled);
 }
 
+void S47Atmos::ForgetTownLight(ULocalLightComponent* C)
+{
+ // TownLevel restores its authored values. Neither pass may write back an old frame later.
+ const TWeakObjectPtr<ULightComponent> Key(C);
+ S47AtmosLocal::Saved.Remove(Key);
+ S47AtmosLocal::Taken.Remove(Key);
+}
+
 void S47Atmos::StepBeams(UWorld* World, const FVector& EyeUE)
 {
 	using namespace S47AtmosLocal;
@@ -546,7 +555,7 @@ void S47Atmos::StepBeams(UWorld* World, const FVector& EyeUE)
 	for (const TWeakObjectPtr<ULocalLightComponent>& W : Known)
 	{
 		ULocalLightComponent* L = W.Get();
-		if (!L || L->ComponentHasTag(BeamTag)) continue; // (the flashlight and the headlights set their own each frame)
+		if (!L || FS47TownLevel::ReturnedLight(W) || L->ComponentHasTag(BeamTag)) continue; // (the flashlight and the headlights set their own each frame)
 		if (Taken.Contains(TWeakObjectPtr<ULightComponent>(L))) continue; // (NIGHTHAZE3: a fog pocket's lamp is the pocket's)
 		// (a light made to scatter more than Unreal's default 1 is an effect of its own: the shed's shafts, the massive light, the
 		// UFOs' beams, the invasion's floods. They keep theirs; so does one this pass has already taken down)
@@ -705,7 +714,7 @@ void S47Atmos::StepPockets(UWorld* World, float Daylight, const FVector& EyeUE, 
 	{
 		const double D = FVector::Dist2D(P.Centre, EyeUE) / 100.0 - P.R;
 		bool bLit = false;
-		for (const TWeakObjectPtr<ULocalLightComponent>& W : P.Lights) if (const ULocalLightComponent* L = W.Get()) bLit |= L->IsVisible() && L->Intensity > 0.f;
+		for (const TWeakObjectPtr<ULocalLightComponent>& W : P.Lights) if (const ULocalLightComponent* L = W.Get(); L && !FS47TownLevel::ReturnedLight(W)) bLit |= L->IsVisible() && L->Intensity > 0.f;
 		const float HeroK = P.bOwn ? 0.f : HeroGate * FS47SaroHero::PocketBase(*P.Spec);
 		P.K = FMath::Max((P.bOwn ? BaseOwn : Base) * (P.bOwn || Only.IsEmpty() || Only.Contains(P.Spec) ? 1.f : 0.f), HeroK) * float(FMath::Clamp((Reach - D) / 25.0, 0.0, 1.0)) * (bLit ? 1.f : 0.f);
 		ULocalFogVolumeComponent* F = P.Fog.Get();
@@ -739,7 +748,7 @@ void S47Atmos::StepPockets(UWorld* World, float Daylight, const FVector& EyeUE, 
 		if (!FMath::IsNearlyEqual(F->HeightFogExtinction, Ht, .0005f)) F->SetHeightFogExtinction(Ht);
 		if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Rd, .0005f)) F->SetRadialFogExtinction(Rd);
 		if (!F->IsVisible()) F->SetVisibility(true);
-		for (const TWeakObjectPtr<ULocalLightComponent>& W : P.Lights) if (ULocalLightComponent* L = W.Get()) { float& K = Want.FindOrAdd(L); K = FMath::Max(K, P.K); }
+		for (const TWeakObjectPtr<ULocalLightComponent>& W : P.Lights) if (ULocalLightComponent* L = W.Get(); L && !FS47TownLevel::ReturnedLight(W)) { float& K = Want.FindOrAdd(L); K = FMath::Max(K, P.K); }
 	}
 	// the lamps: raised by their pocket's strength from what they had (their owner may set it again: that is what they have then),
 	// with a volumetric shadow while in it; given back all they had once no pocket wants them

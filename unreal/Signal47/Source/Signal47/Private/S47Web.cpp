@@ -1,5 +1,6 @@
 #include "S47Web.h"
 #include "S47TownLevel.h"
+#include "S47WorldLayer.h"
 #include "S47LandLineShack.h"
 #include "S47LandMine.h"
 #include "S47AnchorRegistry.h"
@@ -859,6 +860,7 @@ void AS47Web::UpdateCrtMaterials()
 void AS47Web::BeginPlay()
 {
 	Super::BeginPlay();
+	FS47WorldLayer::FlushRetired(GetWorld());
 	S47Startup::Mark(TEXT("Web:753 Super::BeginPlay()")); // LAG-STARTUP-20261126 (log only)
 	// Everything below is placed and checked against the flat land; Freeform's relief goes on after the mode is chosen.
 	S47Relief::SetActive(false);
@@ -878,6 +880,8 @@ void AS47Web::BeginPlay()
 	// Town props and diner claim their parts by plan id before creating fallback components.
 	TownLevel = MakeShared<FS47TownLevel>();
 	TownLevel->Load(GetWorld());
+	SaroLayer = MakeShared<FS47WorldLayer>();
+	SaroLayer->Load(GetWorld(), TEXT("SARO_Observatory"));
 	// (Unreal only) the free models in the world, Config/Props (S47Props.h)
 	if (AS47Props* Props = GetWorld()->SpawnActor<AS47Props>()) Props->Build(this);
 	S47Startup::Mark(TEXT("Web:763 if (AS47Props Props = GetWorld()->SpawnActorAS47Props>()) Props->Build")); // LAG-STARTUP-20261126 (log only)
@@ -2712,23 +2716,12 @@ void AS47Web::BuildZonePostVolumes()
 
 void AS47Web::BuildArtSublevel()
 {
-	UWorld* World = GetWorld();
-	const TCHAR* ArtMapPackage = TEXT("/Game/Signal47/Maps/CalicheWorld_Art");
-	if (!World || !FPackageName::DoesPackageExist(ArtMapPackage))
+	ArtLayer = MakeShared<FS47WorldLayer>();
+	if (ArtLayer->Load(GetWorld(), TEXT("CalicheWorld_Art")))
 	{
-		UE_LOG(LogS47Web, Display, TEXT("S47: CalicheWorld_Art sublevel absent; skipped"));
-		return;
+		FS47AnchorRegistry::Get().RefreshFromWorld(GetWorld());
+		UE_LOG(LogS47Web, Display, TEXT("S47: CalicheWorld_Art sublevel streamed (PASS)"));
 	}
-	bool bSuccess = false;
-	// Use LoadLevelInstanceBySoftObjectPtr with the canonical object path so UE doesn't call AssetRegistry.GetFirstPackageByName in -game.
-	const TSoftObjectPtr<UWorld> ArtLevel(FSoftObjectPath(TEXT("/Game/Signal47/Maps/CalicheWorld_Art.CalicheWorld_Art")));
-	ArtSublevel = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(
-		World, ArtLevel, FVector::ZeroVector, FRotator::ZeroRotator, bSuccess, TEXT("CalicheWorld_Art_Inst"));
-	if (bSuccess && ArtSublevel)
-	{
-		ArtSublevel->OnLevelShown.AddDynamic(this, &AS47Web::OnSublevelShown);
-	}
-	UE_LOG(LogS47Web, Display, TEXT("S47: CalicheWorld_Art sublevel streamed (%s)"), bSuccess && ArtSublevel ? TEXT("PASS") : TEXT("FAIL"));
 }
 
 void AS47Web::HideRoadOnlyActorsInLevel(ULevelStreamingDynamic* Sublevel)
@@ -2793,7 +2786,10 @@ void AS47Web::BuildTerrainRoadsSublevels()
 		LS->OnLevelShown.AddDynamic(this, &AS47Web::OnSublevelShown);
 		return LS;
 	};
-	TerrainRoadsRoad = LoadInstance(TEXT("Caliche_TerrainRoads_Road"), FTransform::Identity, false);
+	RoadLayer = MakeShared<FS47WorldLayer>();
+	TerrainRoadsRoad = RoadLayer->LoadArea(World, TEXT("Caliche_TerrainRoads"), TEXT("Caliche_TerrainRoads_Road"), false);
+	if (!TerrainRoadsRoad) return;
+	TerrainRoadsRoad->OnLevelShown.AddDynamic(this, &AS47Web::OnSublevelShown);
 	TerrainRoadsSaro = LoadInstance(TEXT("Caliche_TerrainRoads_Saro"), S47HighwayLandscape::AreaTransform(TEXT("saro")), true);
 	TerrainRoadsStation01 = LoadInstance(TEXT("Caliche_TerrainRoads_Station01"), S47HighwayLandscape::AreaTransform(TEXT("station01")), false);
 	World->FlushLevelStreaming(EFlushLevelStreamingType::Full);
@@ -2855,7 +2851,10 @@ bool AS47Web::HasBakedSublevel(const TCHAR* SublevelName) const
 		}
 		return false;
 	};
-	for (const ULevelStreamingDynamic* LS : { TerrainRoadsRoad.Get(), TerrainRoadsSaro.Get(), TerrainRoadsStation01.Get(), OutpostsMain.Get(), OutpostsFarmSaro.Get(), ArtSublevel.Get() })
+	// Neither an unrelated map nor a projection may stand in for a rejected identity stream.
+	if (FCString::Strcmp(SublevelName, TEXT("Caliche_TerrainRoads")) == 0) return TerrainRoadsRoad && HasSentinel(TerrainRoadsRoad->GetLoadedLevel());
+	if (FCString::Strcmp(SublevelName, TEXT("Caliche_Outposts")) == 0) return OutpostsMain && HasSentinel(OutpostsMain->GetLoadedLevel());
+	for (const ULevelStreamingDynamic* LS : { TerrainRoadsRoad.Get(), TerrainRoadsSaro.Get(), TerrainRoadsStation01.Get(), OutpostsMain.Get(), OutpostsFarmSaro.Get() })
 	{
 		if (LS && HasSentinel(LS->GetLoadedLevel())) return true;
 	}
@@ -3085,7 +3084,10 @@ void AS47Web::BuildOutpostsSublevels()
 		LS->OnLevelShown.AddDynamic(this, &AS47Web::OnSublevelShown);
 		return LS;
 	};
-	OutpostsMain = LoadInstance(TEXT("Caliche_Outposts_Main"), FTransform::Identity, true);
+	OutpostsLayer = MakeShared<FS47WorldLayer>();
+	OutpostsMain = OutpostsLayer->LoadArea(World, TEXT("Caliche_Outposts"), TEXT("Caliche_Outposts_Main"), true);
+	if (!OutpostsMain) return;
+	OutpostsMain->OnLevelShown.AddDynamic(this, &AS47Web::OnSublevelShown);
 	OutpostsFarmSaro = LoadInstance(TEXT("Caliche_Outposts_FarmSaro"), S47HighwayLandscape::AreaTransform(TEXT("saro")), false);
 	World->FlushLevelStreaming(EFlushLevelStreamingType::Full);
 	bOutpostsBaked = HasBakedSublevel(TEXT("Caliche_Outposts"));
@@ -3174,7 +3176,7 @@ void AS47Web::ApplyOutpostsActorScopes(const FString& Area)
 				|| (bLandAvailable && bFreeform && bRoadArea)
 				|| (bMotel && bSaroArea)
 				|| (bStation && bStationArea);
-			ApplyBakedOutpostActorVisibility(A, bShow);
+			OutpostsLayer->Mask(A, !bShow, bShow);
 		}
 	}
 	if (ULevel* FarmLvl = BakedOutpostsFarmSaroLevel())
@@ -3269,7 +3271,7 @@ void AS47Web::DetachBakedOutpostsDuplicates()
 	if (!bOutpostsBaked) return;
 	if (MotelV2)
 	{
-		MotelV2->DetachBakedDuplicates(Handles);
+		MotelV2->DetachBakedDuplicates(Handles,OutpostsLayer.Get());
 	}
 	DetachBakedFieldModelsDuplicates();
 

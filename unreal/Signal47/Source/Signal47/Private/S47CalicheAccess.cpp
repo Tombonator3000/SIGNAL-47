@@ -49,7 +49,7 @@ namespace
  void ApplyLamps();
  struct FExteriorGlow {TWeakObjectPtr<UMaterialInstanceDynamic> Mid;FLinearColor Base;};
  TArray<FExteriorGlow> ExteriorGlows;float LastExteriorMask=-1.f;
- void BindExterior(UStaticMeshComponent* C,const FString& Name)
+ void BindExterior(UStaticMeshComponent* C,const FString& Name,FS47TownLevel* Town=nullptr)
  {
   // Active CalicheAccess replacements, reviewed against the actual 31-Oct imported FBX.
   // Preserve original constant emission; the retired TB2 family's clock driver does not own these parts.
@@ -67,7 +67,7 @@ namespace
    const auto& Slots=C->GetStaticMesh()->GetStaticMaterials();auto* Material=C->GetMaterial(E.Slot);FLinearColor Base;
    if(!Slots.IsValidIndex(E.Slot)||Slots[E.Slot].MaterialSlotName.ToString()!=E.Material||!Material||Material->GetPathName()!=FString(TEXT("/Game/TownBuildings/Materials/"))+E.Material+TEXT(".")+E.Material||!Material->GetVectorParameterValue(FMaterialParameterInfo(TEXT("EmissiveFactor")),Base))
    {UE_LOG(LogTemp,Error,TEXT("S47 LIGHT01 active Access rejected exact exterior binding %s slot%d %s"),*Name,E.Slot,E.Material);continue;}
-   if(auto* Mid=C->CreateDynamicMaterialInstance(E.Slot))
+   if(auto* Mid=Town?Town->UseMid(C,E.Slot):C->CreateDynamicMaterialInstance(E.Slot))
    {ExteriorGlows.Add({Mid,Base});UE_LOG(LogTemp,Display,TEXT("S47 LIGHT01 active Access exterior %s slot%d %s: original constant base retained, ordinary town daylight mask"),*Name,E.Slot,E.Material);}
   }
  }
@@ -377,7 +377,7 @@ void Init(US47Main* M)
     if(auto* Part=W->TownLevel->Claim(Key,&Plan,Meshes[Name],FS47TownLevel::EProp::Access))
     {
      W->AdoptNode(Part,Parent,TEXT("caliche-access:")+Name);
-     BindExterior(Part,Name);++Bound;
+     BindExterior(Part,Name,W->TownLevel.Get());++Bound;
      continue;
     }
    }

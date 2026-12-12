@@ -12,6 +12,7 @@
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
 #include "S47Web.h"
+#include "S47TownLevel.h"
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "Components/LocalLightComponent.h"
@@ -178,7 +179,7 @@ namespace S47PassCurveLocal
 		for (const TWeakObjectPtr<ULocalLightComponent>& W : S.Known)
 		{
 			ULocalLightComponent* L = W.Get();
-			if (!L) continue;
+			if (!L || FS47TownLevel::ReturnedLight(W)) continue;
 			const double D = FVector::Dist(L->GetComponentLocation(), S.EyeUE);
 			if (D >= Reach) continue;
 			Here.Add(W);
@@ -328,6 +329,12 @@ float S47PassCurve::FarmLampFactor(const FVector& LampUE)
 }
 
 float S47PassCurve::GiveBack(const FHeld& H, float Current) { return Current == H.Written ? H.Base : Current; }
+
+void S47PassCurve::ForgetTownLight(ULocalLightComponent* C)
+{
+ // TownLevel restores authored intensity next. Do not end the pass for unrelated lamps.
+ S47PassCurveLocal::G().Held.Remove(C);
+}
 
 void S47PassCurve::Release(US47Main*)
 {

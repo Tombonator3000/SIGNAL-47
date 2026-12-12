@@ -138,6 +138,7 @@ public:
 	void CollectLoadedTerrainRoadsLevels(TArray<class ULevel*>& OutLevels, bool bVisibleOnly = false) const;
 	void CollectLoadedOutpostsLevels(TArray<class ULevel*>& OutLevels, bool bVisibleOnly = false) const;
 	TSharedPtr<struct FS47TownLevel> TownLevel;
+	TSharedPtr<struct FS47WorldLayer> SaroLayer;
 	class ULevel* BakedOutpostsMainLevel() const;
 	class ULevel* BakedOutpostsFarmSaroLevel() const;
 	TArray<ULightComponent*> FindBakedLightsByRole(FName RoleTag, bool bIncludeHiddenSublevels = false) const;
@@ -491,7 +492,7 @@ private:
 	// Exported lamp state feeds native lights; shared material pools never add light twice.
 	UPROPERTY() TObjectPtr<class APostProcessVolume> LightingPost;
 	UPROPERTY() TArray<TObjectPtr<class UPostProcessComponent>> ZonePostVolumes;
-	UPROPERTY() TObjectPtr<class ULevelStreamingDynamic> ArtSublevel;
+	TSharedPtr<FS47WorldLayer> ArtLayer, RoadLayer, OutpostsLayer;
 	UPROPERTY() TObjectPtr<class ULevelStreamingDynamic> TerrainRoadsRoad;
 	UPROPERTY() TObjectPtr<class ULevelStreamingDynamic> TerrainRoadsSaro;
 	UPROPERTY() TObjectPtr<class ULevelStreamingDynamic> TerrainRoadsStation01;

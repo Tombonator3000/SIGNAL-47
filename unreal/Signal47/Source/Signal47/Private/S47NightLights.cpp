@@ -14,6 +14,8 @@
 #include "S47Three.h"
 #include "S47Web.h"
 #include "S47TownLevel.h"
+#include "S47WorldLayer.h"
+#include "S47MotelV2.h"
 #include "S47World.h"
 
 #include "Components/RectLightComponent.h"
@@ -293,22 +295,29 @@ struct FS47NightLightsState
 	~FS47NightLightsState() { ReleaseHold(); }
 };
 
+namespace S47FarmWorld { void ReturnBakedMaterials(AS47Web* Web,const FS47WorldLayer* Layer); }
+
 void AS47Web::EndPlay(const EEndPlayReason::Type Reason)
 {
+	S47FarmWorld::ReturnBakedMaterials(this,OutpostsLayer.Get());
 	if (TownLevel) { TownLevel->Unload(); TownLevel.Reset(); }
 	if (NightLightsState) NightLightsState->ReleaseHold(); // LIGHT-ROOMS-20261203
-	if (ArtSublevel)
-	{
-		ArtSublevel->OnLevelShown.RemoveDynamic(this, &AS47Web::OnSublevelShown);
-		ArtSublevel->SetIsRequestingUnloadAndRemoval(true);
-		ArtSublevel = nullptr;
-	}
-	for (TObjectPtr<ULevelStreamingDynamic>* TerrainSublevel : { &TerrainRoadsRoad, &TerrainRoadsSaro, &TerrainRoadsStation01, &OutpostsMain, &OutpostsFarmSaro })
+	if (SaroLayer) { SaroLayer->Unload(); SaroLayer.Reset(); }
+	if (ArtLayer) { ArtLayer->Unload(); ArtLayer.Reset(); }
+	if (TerrainRoadsRoad) TerrainRoadsRoad->OnLevelShown.RemoveDynamic(this, &AS47Web::OnSublevelShown);
+	if (OutpostsMain) OutpostsMain->OnLevelShown.RemoveDynamic(this, &AS47Web::OnSublevelShown);
+	TerrainRoadsRoad = nullptr;
+	if (MotelV2) MotelV2->ReturnBakedGlows();
+	OutpostsMain = nullptr;
+	if (RoadLayer) { RoadLayer->Unload(); RoadLayer.Reset(); }
+	if (OutpostsLayer) { OutpostsLayer->Unload(); OutpostsLayer.Reset(); }
+	// All three transformed projections are private instances.
+	for (TObjectPtr<ULevelStreamingDynamic>* TerrainSublevel : { &TerrainRoadsSaro, &TerrainRoadsStation01, &OutpostsFarmSaro })
 	{
 		if (*TerrainSublevel)
 		{
 			(*TerrainSublevel)->OnLevelShown.RemoveDynamic(this, &AS47Web::OnSublevelShown);
-			(*TerrainSublevel)->SetIsRequestingUnloadAndRemoval(true);
+			FS47WorldLayer::Retire(TerrainSublevel->Get());
 			*TerrainSublevel = nullptr;
 		}
 	}

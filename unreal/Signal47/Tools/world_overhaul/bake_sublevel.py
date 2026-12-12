@@ -19,6 +19,7 @@ UE Editor Python (also validates asset paths & HISM material usage without writi
 """
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -485,8 +486,44 @@ def _unique_label(base, used_labels):
     return lbl
 
 
+def _check_saro_initial(data, exists):
+    # The inventory also includes interactive screens, dishes, door leaves, active CRTs and effects.
+    # They have their own drivers. Never write those over an authored observatory.
+    if exists:
+        raise ValueError('Refusing to replace an existing SARO_Observatory map')
+    expected = {'SaroControlRoomFinishes', 'SaroCorridorFinishes', 'saro:v2:exteriorArch',
+                'saro:v2:controlShell', 'saro:v2:heroConsoles', 'saro:v2:corridorDetail'}
+    models = data.get('StaticMeshes', [])
+    if (len(models) != len(expected) or {m['ComponentName'] for m in models} != expected
+            or data.get('Lights') or data.get('Decals')):
+        raise ValueError('Expected only the six reviewed SARO meshes')
+    for m in models:
+        if (m.get('DynamicRoleTag') != 'S47SaroPart.' + m['ComponentName'] or m['IsHISM']
+                or m['CollisionEnabled'] != 'NoCollision' or not m['bVisible'] or m['bTransientMesh'] or not m['CastShadow']
+                or any(abs(x) > .00001 for key in ('Location', 'Rotation') for x in m[key].values())
+                or any(abs(x - 1) > .00001 for x in m['Scale3D'].values())):
+            raise ValueError('Invalid room identity, transform or flags')
+    pairs = {'seat': set(), 'stage': set()}
+    for anchor in data['Anchors']:
+        kind = anchor['Kind']
+        ident = anchor['Id'].removeprefix('saro:')
+        if (not ident or anchor['Area'] != 'saro' or kind not in pairs or ident.casefold() in pairs[kind]
+                or f'S47Anchor.saro.{kind}.{ident}' not in anchor['Tags']):
+            raise ValueError('Invalid or duplicate SARO anchor')
+        pairs[kind].add(ident.casefold())
+    if len(pairs['seat']) != 10 or pairs['seat'] != pairs['stage']:
+        raise ValueError('Expected ten matched SARO seat/stage pairs')
+    # Six surfaces, 38 material slots and twenty anchor definitions from the reviewed initial selection.
+    encoded = json.dumps(data, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
+    if hashlib.sha256(encoded).hexdigest() != '902cf709849adba60e2a8cc2edd38306acc192c26c8645a00dd6567225b3ef12':
+        raise ValueError('Unreviewed first SARO selection')
+
+
 def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
     eal = unreal.EditorAssetLibrary
+
+    if sublevel == 'SARO_Observatory' and not dry_run:
+        _check_saro_initial(data, eal.does_asset_exist('/Game/Signal47/Maps/SARO_Observatory'))
 
     if sublevel == 'Caliche_Town' and not dry_run:
         # Inventory snapshots contain live doors, vehicles and switches.
@@ -577,7 +614,13 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
     sds = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
     map_pkg = f'/Game/Signal47/Maps/{sublevel}'
 
-    if eal.does_asset_exist(map_pkg):
+    if sublevel in ('Caliche_Town', 'SARO_Observatory'):
+        content = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())
+        if os.path.lexists(os.path.join(content, 'Signal47', 'Maps', sublevel + '.umap')) or eal.does_asset_exist(map_pkg):
+            raise ValueError(f'Refusing to replace protected {sublevel}')
+        if not les.new_level(map_pkg):
+            raise RuntimeError(f'Failed to create {map_pkg}')
+    elif eal.does_asset_exist(map_pkg):
         assert les.load_level(map_pkg), f'Failed to load existing {map_pkg}'
     else:
         assert les.new_level(map_pkg), f'Failed to create {map_pkg}'
@@ -718,6 +761,13 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
             smc = actor.static_mesh_component
             smc.set_mobility(_ue_mobility(m, is_light=False))
             smc.set_static_mesh(mesh_obj)
+            if sublevel == 'SARO_Observatory' and dyn_tag.startswith('S47SaroPart.'):
+                # Keep the component visible. The room driver claims the actor at runtime.
+                actor.set_actor_hidden_in_game(True)
+                smc.set_editor_property('generate_overlap_events', False)
+                group = {'saro:v2:exteriorArch': 'Exterior', 'SaroCorridorFinishes': 'Corridor',
+                         'saro:v2:corridorDetail': 'Corridor'}.get(base_lbl, 'ControlRoom')
+                folder = 'Baked/SARO/' + group
             for ms in m.get('MaterialOverrides', []):
                 mat_obj = loaded_mats.get(ms.get('MaterialPath', ''))
                 if mat_obj is not None:

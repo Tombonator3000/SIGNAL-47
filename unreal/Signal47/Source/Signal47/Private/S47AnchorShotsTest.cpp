@@ -5,6 +5,11 @@
 #include "S47LoudSlots.h"
 #include "S47TownAnchors.h"
 #include "S47AnchorRegistry.h"
+#include "S47AnchorActs.h"
+#include "S47GroundCover.h"
+#include "S47WindowWarn.h"
+#include "S47WorldLayer.h"
+#include "Engine/Level.h"
 #include "Engine/TargetPoint.h"
 #include "Components/SceneComponent.h"
 #include "Misc/ScopeExit.h"
@@ -89,6 +94,7 @@
 //      wanted). The church's two yield while the week-two case holds the church: UNVERIFIED, said so. On night 29 the refuge line too.
 //      s47.anchor.Town 0: T is SKIP.
 //   T alone: -S47AnchorShotsT=only
+//   Add -S47SaroAnchorMoveTest to -S47AnchorShotsC=only to move and restore the live SARO points before C.
 //   Add -S47TownAnchorMoveTest to T alone to probe the live points and restore them before the pictures.
 namespace S47AnchorShotsLocal
 {
@@ -244,6 +250,90 @@ namespace S47AnchorShotsLocal
    *Cm.ToString(),int32(bMoved),int32(bRead),bSeat?TEXT("checked on restore"):bScene?TEXT("+0.40 m"):TEXT("FAIL"),int32(bBack)));
   return bOk;
  }
+ // Standalone game only. Move one live point at a time without refreshing the
+ // registry. Check both halves, the actual Stage and the print's glass offset.
+ bool AsMoveSaroPoint(US47Main* M,S47SaroAnchors::EAnchor K,bool bSeat)
+ {
+  using namespace S47SaroAnchors;
+  const TCHAR* Kind=bSeat?TEXT("seat"):TEXT("stage");
+  const TCHAR* Id=Def(K).Id;
+  const FString Name=FString::Printf(TEXT("C move %s %s"),Id,Kind);
+  const auto Point=[&]() -> ATargetPoint*
+  {
+   const auto* E=FS47AnchorRegistry::Get().Find(TEXT("saro"),FName(Kind),FName(Id+5));
+   return E&&E->Source==S47AnchorRegistry::ESource::LiveActor?Cast<ATargetPoint>(E->Actor.Get()):nullptr;
+  };
+  ULevel* Saro=M->Web->SaroLayer?M->Web->SaroLayer->Get():nullptr;
+  const FName Key(*FString::Printf(TEXT("S47Anchor.saro.%s.%s"),Kind,Id+5));
+  int32 Copies=0;
+  for(const ULevel* L:M->Web->GetWorld()->GetLevels())
+   if(IsValid(L)&&L->bIsVisible)
+    for(const AActor* Candidate:L->Actors)
+     if(IsValid(Candidate))for(const FName T:Candidate->Tags)if(T==Key)++Copies;
+  ATargetPoint* A=Point();
+  USceneComponent* C=IsValid(A)?A->GetRootComponent():nullptr;
+  if(!IsValid(C)||!C->IsRegistered()||C->GetAttachParent()||A->GetWorld()!=M->Web->GetWorld()
+    ||!Saro||A->GetLevel()!=Saro||Copies!=1||!A->ActorHasTag(Key))
+  {
+   AsStep(Name,TEXT("FAIL"),TEXT("expected one live target in the bound observatory"));return false;
+  }
+  const FTransform Saved=A->GetActorTransform();
+  const EComponentMobility::Type Mobility=C->GetMobility();
+  const FAnchor Before=Get(K);
+  const FVector Local=S47Three::ToThree(Saved.GetLocation());
+  const FVector Seat(Before.SeatX,Before.SeatM,Before.SeatZ);
+  const bool bPrint=K==EAnchor::CtrlGlassHigh;
+  const auto CheckPrint=[&](const FVector& At)
+  {
+   if(!bPrint)return true;
+   FVector Printed;
+   if(!S47AnchorActs::StageScene(M,S47AnchorActs::EAct::Handprint,Printed))return false;
+   const double PaneY=M->Player->FloorY+At.Y-S47GroundCover::SaroLand(At.X,At.Z);
+   const double PaneZ=FS47WindowWarn::GlassZ-.05+At.Z-Def(K).StageZ;
+   return Printed.Equals(FVector(At.X,PaneY,PaneZ),.0001);
+  };
+  FVector Scene;
+  if(!StageScene(M,K,Scene)||!Before.bLiveSeat||!Before.bLiveStage||Before.bFromMarks
+    ||(bSeat ? !FVector2D(Seat.X,Seat.Z).Equals(FVector2D(Local.X,Local.Z),.0001):!Scene.Equals(Local,.0001))
+    ||!CheckPrint(Scene))
+  {
+   AsStep(Name,TEXT("FAIL"),TEXT("SARO gameplay position does not match its target"));return false;
+  }
+  const auto Matches=[&](const FVector& Delta)
+  {
+   const FAnchor Now=Get(K);
+   const FVector StageDelta=bSeat?FVector::ZeroVector:Delta;
+   const FVector SeatDelta=bSeat?Delta:FVector::ZeroVector;
+   FVector At;
+   return Now.bLiveSeat&&Now.bLiveStage&&!Now.bFromMarks
+    &&FVector(Now.SeatX,Now.SeatM,Now.SeatZ).Equals(Seat+SeatDelta,.0001)
+    &&FVector(Now.StageX,Now.LiveStageY,Now.StageZ).Equals(Scene+StageDelta,.0001)
+    &&StageScene(M,K,At)&&At.Equals(Scene+StageDelta,.0001)
+    &&CheckPrint(At);
+  };
+  const FVector Cm=bSeat?FVector(125,-75,0):FVector(35,20,40);
+  const FVector Destination=Saved.GetLocation()+Cm;
+  bool bMoved=false,bRead=false;
+  {
+   ON_SCOPE_EXIT
+   {
+    if(IsValid(A)&&IsValid(C))
+    {
+     A->SetActorTransform(Saved,false,nullptr,ETeleportType::TeleportPhysics);
+     if(C->GetMobility()!=Mobility)C->SetMobility(Mobility);
+    }
+   };
+   if(Mobility!=EComponentMobility::Movable)C->SetMobility(EComponentMobility::Movable);
+   bMoved=A->SetActorLocation(Destination,false,nullptr,ETeleportType::TeleportPhysics)&&A->GetActorLocation().Equals(Destination,.001);
+   bRead=Matches(S47Three::ToThree(Cm));
+  }
+  const bool bBack=IsValid(A)&&IsValid(C)&&Point()==A&&A->GetRootComponent()==C&&C->IsRegistered()&&C->GetMobility()==Mobility
+   &&A->GetActorTransform().Equals(Saved,.001)&&Matches(FVector::ZeroVector);
+  const bool bOk=bMoved&&bRead&&bBack;
+  AsStep(Name,bOk?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("UE delta cm %s, moved %d, gameplay %d, restored %d"),
+   *Cm.ToString(),int32(bMoved),int32(bRead),int32(bBack)));
+  return bOk;
+ }
  // the player's view on a point (three-space)
  void AsAim(AS47Walker* P,const FVector& Target)
  {
@@ -356,6 +446,15 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
    AsRun.DMode=FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShotsD="),DArg)&&DArg==TEXT("only")?2:FParse::Param(FCommandLine::Get(),TEXT("S47AnchorShotsD"))?1:0;
    FString TArg;
    AsRun.TMode=FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShotsT="),TArg)&&TArg==TEXT("only")?2:FParse::Param(FCommandLine::Get(),TEXT("S47AnchorShotsT"))?1:0;
+  }
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47SaroAnchorMoveTest")))
+  {
+   UWorld* World=M->Web->GetWorld();
+   if(AsRun.CMode!=2||AsRun.DMode||AsRun.TMode||!World||World->WorldType!=EWorldType::Game||!M->Flow->bDevRun||!S47SaroAnchors::On())
+   {
+    AsStep(TEXT("C move setup"),TEXT("FAIL"),TEXT("requires -S47AnchorShotsC=only, standalone developer run and enabled SARO anchors"));
+    End(TEXT("SARO move prerequisites"));return;
+   }
   }
   if(FParse::Param(FCommandLine::Get(),TEXT("S47TownAnchorMoveTest")))
   {
@@ -735,6 +834,19 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
  // ---- 60: the player in the control room on the window Seat, facing away from the glass ----
  if(Stage==60)
  {
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47SaroAnchorMoveTest")))
+  {
+   if(M->World->bBusy)return;
+   if(M->World->Area!=TEXT("saro")||M->Web->Area()!=TEXT("saro"))
+   {
+    AsStep(TEXT("C move area"),TEXT("FAIL"),TEXT("not in SARO"));End(TEXT("SARO move area"));return;
+   }
+   for(const auto& Row:S47SaroAnchors::All())
+    if(!AsMoveSaroPoint(M,Row.Kind,true)||!AsMoveSaroPoint(M,Row.Kind,false))
+    {
+     End(TEXT("SARO movement or restoration failed"));return;
+    }
+  }
   Clear();Lamp(false);
   D.TestHush(false);
   if(!S47SaroAnchors::On())
@@ -752,7 +864,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   AsAim(P,Here+FVector(0,P->Eye,10)); // away from the north glass, level
   const bool bIn=FS47FieldRadio::InSaroBuilding(M),bRoom=FS47ArrayShot::InControlRoom(P->Pos),bSeat=S47SaroAnchors::OnSeat(A,P->Pos.X,P->Pos.Z);
   AsStep(TEXT("C0 on the window Seat"),bIn&&bRoom&&bSeat?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("scene %.2f %.2f (Seat %.2f %.2f r %.1f, %s), in the building %d, in the control room %d, night %d %.2f h"),
-   P->Pos.X,P->Pos.Z,A.SeatX,A.SeatZ,A.SeatM,A.bFromMarks?TEXT("from the marks"):TEXT("the station's own geometry"),bIn?1:0,bRoom?1:0,Night,HourNow));
+   P->Pos.X,P->Pos.Z,A.SeatX,A.SeatZ,A.SeatM,A.bLiveSeat?TEXT("live Seat"):A.bSeatFromMarks?TEXT("from the marks"):TEXT("the station's own geometry"),bIn?1:0,bRoom?1:0,Night,HourNow));
   if(!(bIn&&bRoom&&bSeat)){End(TEXT("C: not on the Seat"));return;}
   Go(61,1.);return;
  }

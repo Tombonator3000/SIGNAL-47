@@ -13,6 +13,7 @@
 #include "S47Weather.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47WorldLayer.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -65,16 +66,18 @@ namespace S47SaroV2Local
 
 		void Reset()
 		{
-			auto DestroySlot = [](FSlot& S)
+			auto ReleaseSlot = [this](FSlot& S)
 			{
-				if (UStaticMeshComponent* C = S.Comp.Get(); IsValid(C)) C->DestroyComponent();
+				// The level returns borrowed roots at EndPlay. A delayed reset must not
+				// hide or destroy a component already in use by another Web.
+				if (auto* C = S.Comp.Get(); C && Web.IsValid() && C->GetOwner() == Web.Get()) C->DestroyComponent();
 				S = FSlot();
 			};
-			DestroySlot(ExtArch);
-			DestroySlot(ControlShell);
-			DestroySlot(HeroConsoles);
-			DestroySlot(CorridorDetail);
-			DestroySlot(Vending);
+			ReleaseSlot(ExtArch);
+			ReleaseSlot(ControlShell);
+			ReleaseSlot(HeroConsoles);
+			ReleaseSlot(CorridorDetail);
+			ReleaseSlot(Vending);
 			for (TWeakObjectPtr<UNiagaraComponent>* Fx : { &ControlDust, &AnnexDust, &YardDrift })
 			{
 				if (UNiagaraComponent* C = Fx->Get(); IsValid(C))
@@ -97,11 +100,12 @@ namespace S47SaroV2Local
 	TMap<TWeakObjectPtr<US47Main>, TSharedPtr<FState>> States;
 
 	void SpawnMesh(AS47Web* W, int32 ParentIdx, const TCHAR* PackagePath, const TCHAR* CompName,
-		const FVector& ThreePos, bool bCastShadow, FSlot& OutSlot)
+		const FVector& ThreePos, bool bCastShadow, FSlot& OutSlot, bool bLevelPart = false)
 	{
 		if (OutSlot.Comp.IsValid() || OutSlot.bTried || ParentIdx < 0) return;
 		const FS47WebNode* Parent = W->Node(ParentIdx);
 		if (!Parent || !Parent->Comp.IsValid()) return;
+		USceneComponent* Attach = Parent->Comp.Get();
 		UStaticMesh* Asset = nullptr;
 		const EMeshLoad Status = TryLoadMesh(PackagePath, Asset);
 		if (Status == EMeshLoad::Compiling) return;
@@ -111,8 +115,21 @@ namespace S47SaroV2Local
 			UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO V2 optional mesh unavailable: %s"), PackagePath);
 			return;
 		}
+		// Only the four identity meshes are candidates. The vending machine
+		// keeps its live emissive material, placement and existing interaction.
+		if (bLevelPart && W->SaroLayer)
+		{
+			const FName Key(*(FString(TEXT("S47SaroPart.")) + CompName));
+			if (auto* Bound = W->SaroLayer->BindSaroPart(W, Key, ParentIdx, CompName, OutSlot.NodeId, Asset))
+			{
+				OutSlot.Comp = Bound;
+				OutSlot.bTried = true;
+				UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO V2 bound %s as %s"), *Key.ToString(), CompName);
+				return;
+			}
+		}
 		auto* C = NewObject<UStaticMeshComponent>(W, CompName);
-		C->SetupAttachment(Parent->Comp.Get());
+		C->SetupAttachment(Attach);
 		C->SetMobility(EComponentMobility::Movable);
 		C->SetStaticMesh(Asset);
 		C->SetCollisionProfileName(TEXT("NoCollision"));
@@ -312,17 +329,17 @@ namespace S47SaroV2
 			const int32 AnnexIdx = W->Handle(TEXT("annex.interior"));
 			if (ExtIdx >= 0 && W->NodeWorldThree(ExtIdx).Equals(FTransform::Identity, 0.0001))
 			{
-				SpawnMesh(W, ExtIdx, ExtArchPath, TEXT("saro:v2:exteriorArch"), FVector::ZeroVector, true, S.ExtArch);
+				SpawnMesh(W, ExtIdx, ExtArchPath, TEXT("saro:v2:exteriorArch"), FVector::ZeroVector, true, S.ExtArch, true);
 				HideLegacyYardProps(W, S);
 			}
 			if (RoomIdx >= 0 && W->NodeWorldThree(RoomIdx).Equals(FTransform::Identity, 0.0001))
 			{
-				SpawnMesh(W, RoomIdx, ControlShellPath, TEXT("saro:v2:controlShell"), FVector::ZeroVector, true, S.ControlShell);
-				SpawnMesh(W, RoomIdx, HeroConsolesPath, TEXT("saro:v2:heroConsoles"), FVector::ZeroVector, true, S.HeroConsoles);
+				SpawnMesh(W, RoomIdx, ControlShellPath, TEXT("saro:v2:controlShell"), FVector::ZeroVector, true, S.ControlShell, true);
+				SpawnMesh(W, RoomIdx, HeroConsolesPath, TEXT("saro:v2:heroConsoles"), FVector::ZeroVector, true, S.HeroConsoles, true);
 			}
 			if (AnnexIdx >= 0 && W->NodeWorldThree(AnnexIdx).Equals(FTransform::Identity, 0.0001))
 			{
-				SpawnMesh(W, AnnexIdx, CorridorDetailPath, TEXT("saro:v2:corridorDetail"), FVector::ZeroVector, true, S.CorridorDetail);
+				SpawnMesh(W, AnnexIdx, CorridorDetailPath, TEXT("saro:v2:corridorDetail"), FVector::ZeroVector, true, S.CorridorDetail, true);
 				SpawnMesh(W, AnnexIdx, VendingMachinePath, TEXT("saro:v2:vendingMachine"), FVector(1.35, 0.0, 6.55), true, S.Vending);
 				HideLegacyVendingVisuals(W, S);
 				HideCrookedCorridorTile(W, S);

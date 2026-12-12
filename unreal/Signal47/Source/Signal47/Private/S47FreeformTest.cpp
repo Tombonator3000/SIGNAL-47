@@ -134,6 +134,12 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
  if(FParse::Param(FCommandLine::Get(),TEXT("S47LoggerJourneyTest"))){S47J::Set(O,TEXT("scope"),TEXT("logger-full-active-window"));S47J::Set(O,TEXT("method"),TEXT("Explicit access and approach/dial fixtures; actual eye-ray/OnUse at depot, bench, field post and printer; production menu callbacks for loan/assembly/tune/acquisition/comparison. Full active game-clock sampling and real SARO acquisition, disk/Flow Continue mid-window and after comparison. No natural access, walking route, native menu clicks, Visitors contact or human listening claim."));}
  {FString ShadeShotsDir;if(FParse::Value(FCommandLine::Get(),TEXT("S47ShadeShots="),ShadeShotsDir)){S47J::Set(O,TEXT("scope"),TEXT("shade-shots-native"));S47J::Set(O,TEXT("method"),TEXT("SHADE-SHOTS-20261203. Freeform with a /tmp profile; the clock moved to the night at 23:30, the Director hushed and the ground cleared; the player placed on foot in SARO's yard and aimed; the Shadow Man's body made and posed by FS47Happenings::DevShadeAt through the game's own prop (figure_near's shade; for the old body the shadow crossing's glimpse_shadow made after s47.cryptid.NewShade 0) and turned to the camera as StepFigure turns it; the lamp switched by its flag. Pictures by native screenshot, not judged by the test."));}}
  S47J::Set(O,TEXT("limits"),TEXT("No human three-day pacing acceptance, subjective horror/listening, full-story regression or recipient hardware acceptance."));
+ FString AnchorDir;
+ if(FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShots="),AnchorDir))
+ {
+  S47J::Set(O,TEXT("scope"),TEXT("anchor-shots-partial"));
+  S47J::Set(O,TEXT("method"),TEXT("Isolated anchor scenes. Only the checks listed in evidence ran. See anchor-shots.txt for skipped scenes and forced triggers."));
+ }
  FFileHelper::SaveStringToFile(S47J::Write(O,true),*(Root/TEXT("result.json")));
  FPlatformMisc::RequestExitWithStatus(false,Good?0:1);
 }

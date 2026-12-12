@@ -12,7 +12,10 @@
 #include "S47WorldLife.h"
 #include "Components/RectLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Level.h"
+#include "S47WorldLayer.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
 
@@ -46,11 +49,27 @@ struct FS47SaroRooms::FState
  double RetryWait = 0;
  bool bMissingReported = false, bControlMissingReported = false;
 
+ // An unclaimed finish is hidden in game by default in the map, including with the control-room opt-out.
+ void BindFinish(FName Tag, int32 Parent, const TCHAR* NodeName, TWeakObjectPtr<UStaticMeshComponent>& Slot, int32& Node)
+ {
+  if (Slot.IsValid() || !Web.IsValid() || !Web->SaroLayer) return;
+  Slot = Web->SaroLayer->BindSaroPart(Web.Get(), Tag, Parent, NodeName, Node);
+  if (!Slot.IsValid()) return;
+  UE_LOG(LogS47SaroRooms, Display, TEXT("SARO room bound %s as %s"), *Tag.ToString(), NodeName);
+ }
+
  void Reset()
  {
-  if (auto* C = Finish.Get()) C->DestroyComponent();
+  const auto Release = [this](UStaticMeshComponent* C)
+  {
+   if (!C || !IsValid(C->GetOwner())) return;
+   if (C->GetOwner() == Web.Get()) C->DestroyComponent();
+   // EndPlay may already have returned this finish to another Web.
+   else if (Web.IsValid() && Web->SaroLayer) Web->SaroLayer->Mask(C->GetOwner(), true);
+  };
+  Release(Finish.Get());
   Finish.Reset(); FinishNode = -1;
-  if (auto* C = ControlFinish.Get()) C->DestroyComponent();
+  Release(ControlFinish.Get());
   ControlFinish.Reset(); ControlFinishNode = -1;
   for (FBounce& B : Bounces)
   {
@@ -97,6 +116,7 @@ void FS47SaroRooms::TryBuildCorridor()
  const FS47WebNode* Parent = Annex ? W->Node(Annex.I) : nullptr;
  if (!Parent || !Parent->Comp.IsValid() || !W->NodeWorldThree(Annex.I).Equals(FTransform::Identity, .0001)) return;
  USceneComponent* Attach = Parent->Comp.Get();
+ State->BindFinish(TEXT("S47SaroPart.SaroCorridorFinishes"), Annex.I, TEXT("saro:rooms:corridorFinishes"), State->Finish, State->FinishNode);
  if (!State->Finish.IsValid())
  {
   // Native finish assets are optional on a public source clone. Until import is
@@ -158,6 +178,7 @@ void FS47SaroRooms::TryBuildControlRoom()
  const FS47WebNode* Parent = Room ? W->Node(Room.I) : nullptr;
  if (!Parent || !Parent->Comp.IsValid() || !W->NodeWorldThree(Room.I).Equals(FTransform::Identity, .0001)) return;
  USceneComponent* Attach = Parent->Comp.Get();
+ State->BindFinish(TEXT("S47SaroPart.SaroControlRoomFinishes"), Room.I, TEXT("saro:rooms:controlFinishes"), State->ControlFinish, State->ControlFinishNode);
  if (!State->ControlFinish.IsValid())
  {
   if (FPackageName::DoesPackageExist(ControlPackage))

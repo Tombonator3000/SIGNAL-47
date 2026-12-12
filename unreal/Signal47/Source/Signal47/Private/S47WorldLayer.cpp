@@ -1,0 +1,339 @@
+#include "S47WorldLayer.h"
+#include "S47Web.h"
+#include "S47TownLevel.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Components/RectLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/Level.h"
+#include "Engine/LevelStreamingDynamic.h"
+#include "Engine/World.h"
+#include "GameFramework/Actor.h"
+#include "Misc/PackageName.h"
+#include "UObject/Package.h"
+
+namespace
+{
+ // Only streams explicitly retired by Web qualify. No name-based ownership inference.
+ TArray<TWeakObjectPtr<ULevelStreamingDynamic>> RetiredWebStreams;
+ TSet<TWeakObjectPtr<ULocalLightComponent>> ReturnedOutpostLights;
+}
+
+void FS47WorldLayer::Retire(ULevelStreamingDynamic* Stream)
+{
+ if (!IsValid(Stream)) return;
+ RetiredWebStreams.AddUnique(Stream);
+ Stream->SetIsRequestingUnloadAndRemoval(true);
+}
+
+void FS47WorldLayer::FlushRetired(UWorld* World)
+{
+ if (!IsValid(World)) return;
+ bool bPending = false;
+ for (const auto& Weak : RetiredWebStreams)
+  if (auto* S = Weak.Get(); S && S->GetWorld() == World && S->GetIsRequestingUnloadAndRemoval()
+      && World->GetStreamingLevels().Contains(S)) { bPending = true; break; }
+ if (bPending) World->FlushLevelStreaming(EFlushLevelStreamingType::Full);
+ RetiredWebStreams.RemoveAll([World](const auto& Weak)
+ {
+  auto* S = Weak.Get();
+  return !S || (S->GetWorld() == World && !World->GetStreamingLevels().Contains(S));
+ });
+}
+
+ULevel* FS47WorldLayer::Get() const
+{
+ ULevel* Level = Bound.Get();
+ return Level && Level->bIsVisible ? Level : nullptr;
+}
+
+// The baked actor remains the owner. AdoptNode supplies the original Web parent and
+// visibility chain, without replacing editor materials or attaching to a runtime actor.
+UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int32 Parent, const TCHAR* Name, int32& Node, const UStaticMesh* Expected)
+{
+ ULevel* Level = Get();
+ if (!Level || !IsValid(Web) || Level->GetWorld() != Web->GetWorld()) return nullptr;
+ AActor* Found = nullptr;
+ for (AActor* A : Level->Actors)
+  if (IsValid(A) && A->ActorHasTag(Tag))
+  {
+   if (Found) { UE_LOG(LogTemp, Error, TEXT("S47: duplicate SARO part %s"), *Tag.ToString()); return nullptr; }
+   Found = A;
+  }
+ if (!Found) { UE_LOG(LogTemp, Warning, TEXT("S47: missing %s, using runtime mesh"), *Tag.ToString()); return nullptr; }
+ int32 Keys = 0;
+ for (FName Key : Found->Tags) if (Key.ToString().StartsWith(TEXT("S47SaroPart."))) ++Keys;
+ auto* C = Cast<UStaticMeshComponent>(Found->GetRootComponent());
+ if (Keys != 1 || Found->GetLevel() != Level || !IsValid(C) || C->GetOwner() != Found || !C->IsRegistered()
+     || !C->GetStaticMesh() || (Expected && C->GetStaticMesh() != Expected) || !Found->GetActorEnableCollision()
+     || C->GetCollisionEnabled() != ECollisionEnabled::NoCollision || C->bHiddenInGame
+     || !C->GetComponentTransform().Equals(FTransform::Identity, .0001))
+ {
+  UE_LOG(LogTemp, Error, TEXT("S47: invalid SARO part %s, keeping runtime geometry"), *Tag.ToString());
+  return nullptr;
+ }
+ const bool bVisible = C->GetVisibleFlag();
+ int32 Index = Web->NodeOf(C);
+ if (Index == INDEX_NONE) Index = Web->AdoptNode(C, Parent, Name);
+ const FS47WebNode* N = Index >= 0 ? Web->Node(Index) : nullptr;
+ if (!N || N->Parent != Parent || N->Name != Name || N->Comp.Get() != C)
+ {
+  UE_LOG(LogTemp, Error, TEXT("S47: conflicting Web node for %s"), *Tag.ToString());
+  return nullptr;
+ }
+ Node = Index;
+ Mask(Found, false);
+ if (FMask* Saved = Masks.Find(Found); Saved && !Saved->SaroRoot.IsValid())
+ {
+  Saved->SaroRoot = C;
+  Saved->bWasVisible = bVisible;
+ }
+ return C;
+}
+
+void FS47WorldLayer::Mask(AActor* Actor, bool bHidden, TOptional<bool> Collision)
+{
+ if (!IsValid(Actor) || !Bound.IsValid() || Actor->GetLevel() != Bound.Get()) return;
+ if (!Owned.IsValid())
+ {
+  FMask& State = Masks.FindOrAdd(TWeakObjectPtr<AActor>(Actor));
+  State.Hidden.Write(Actor->IsHidden(), bHidden);
+  if (Collision.IsSet()) State.Collision.Write(Actor->GetActorEnableCollision(), Collision.GetValue());
+ }
+ Actor->SetActorHiddenInGame(bHidden);
+ if (Collision.IsSet()) Actor->SetActorEnableCollision(Collision.GetValue());
+}
+
+bool FS47WorldLayer::Borrows(const AActor* Actor) const
+{
+ return !Owned.IsValid() && Bound.IsValid() && IsValid(Actor) && Actor->GetLevel() == Bound.Get();
+}
+
+bool FS47WorldLayer::IsReturnedOutpostLight(const TWeakObjectPtr<ULocalLightComponent>& Light)
+{
+ return !ReturnedOutpostLights.IsEmpty() && ReturnedOutpostLights.Contains(Light);
+}
+
+// Snapshot the identity copy before any Farm, Motel or Station driver sees it.
+// A projected copy is owned by Web and disappears with its stream.
+void FS47WorldLayer::SaveOutpostLights(ULevel* Level)
+{
+ static const FName Roles[] = {
+  TEXT("S47Light.farm.barn"), TEXT("S47Light.farm.exterior"), TEXT("S47Light.motel.neon"),
+  TEXT("S47Light.motel.window"), TEXT("S47Light.motel.porch"),
+  TEXT("S47Light.station01.exterior"), TEXT("S47Light.station01.hut") };
+ for (auto It = ReturnedOutpostLights.CreateIterator(); It; ++It)
+  if (!It->IsValid()) It.RemoveCurrent();
+ for (AActor* A : Level->Actors)
+ {
+  if (!Borrows(A)) continue;
+  auto* C = Cast<ULocalLightComponent>(A->GetRootComponent());
+  if (!IsValid(C) || C->GetOwner() != A) continue;
+  FName Role = NAME_None;
+  for (FName Tag : Roles)
+   if (A->ActorHasTag(Tag) || C->ComponentHasTag(Tag)) { Role = Tag; break; }
+  if (Role.IsNone()) continue;
+  const TWeakObjectPtr<AActor> Owner(A);
+  const TWeakObjectPtr<ULocalLightComponent> Weak(C);
+  ReturnedOutpostLights.Remove(Weak);
+  const EComponentMobility::Type Mobility = C->Mobility;
+  const FTransform Pose = C->GetRelativeTransform();
+  const auto Units = C->IntensityUnits;
+  const FColor Color = C->LightColor;
+  const bool Visible = C->GetVisibleFlag(), Shadows = C->CastShadows, VolShadow = C->bCastVolumetricShadow;
+  const float Power = C->Intensity, Radius = C->AttenuationRadius, Specular = C->SpecularScale;
+  const float Scatter = C->VolumetricScatteringIntensity, Indirect = C->IndirectLightingIntensity;
+  const float Bias = C->ShadowBias, Slope = C->ShadowSlopeBias;
+  const bool WorldLength = C->ContactShadowLengthInWS;
+  const float Length = C->ContactShadowLength, Casting = C->ContactShadowCastingIntensity;
+  const auto* Point = Cast<UPointLightComponent>(C);
+  const auto* Spot = Cast<USpotLightComponent>(C);
+  const auto* Rect = Cast<URectLightComponent>(C);
+  const float Source = Point ? Point->SourceRadius : 0, Soft = Point ? Point->SoftSourceRadius : 0;
+  const float Inner = Spot ? Spot->InnerConeAngle : 0, Outer = Spot ? Spot->OuterConeAngle : 0;
+  const float Width = Rect ? Rect->SourceWidth : 0, Height = Rect ? Rect->SourceHeight : 0;
+  const float BarnAngle = Rect ? Rect->BarnDoorAngle : 0, BarnLength = Rect ? Rect->BarnDoorLength : 0;
+
+  RestoreLights.Emplace([=](const FS47WorldLayer& Layer)
+  {
+   auto* L = Weak.Get();
+   auto* Actor = Owner.Get();
+   if (!L || !Layer.Borrows(Actor) || Actor->GetRootComponent() != L || L->GetOwner() != Actor
+       || !(Actor->ActorHasTag(Role) || L->ComponentHasTag(Role))) return false;
+   ReturnedOutpostLights.Add(Weak);
+   S47PassCurve::ForgetTownLight(L);
+   S47LampLift::ForgetTownLight(L);
+   S47Atmos::ForgetTownLight(L);
+   if (L->Mobility != EComponentMobility::Movable) L->SetMobility(EComponentMobility::Movable);
+   if (!L->GetRelativeTransform().EqualsNoScale(Pose, 1.e-6)) L->SetRelativeLocationAndRotation(Pose.GetLocation(), Pose.GetRotation());
+   L->SetIntensityUnits(Units);
+   L->SetLightFColor(Color);
+   L->SetAttenuationRadius(Radius);
+   L->SetSpecularScale(Specular);
+   L->SetCastShadows(Shadows);
+   L->SetCastVolumetricShadow(VolShadow);
+   L->SetVolumetricScatteringIntensity(Scatter);
+   L->SetIndirectLightingIntensity(Indirect);
+   L->SetShadowBias(Bias);
+   L->SetShadowSlopeBias(Slope);
+   L->ContactShadowLengthInWS = WorldLength;
+   L->ContactShadowLength = Length;
+   L->ContactShadowCastingIntensity = Casting;
+   if (auto* P = Cast<UPointLightComponent>(L))
+   {
+    P->SetSourceRadius(Source);
+    P->SetSoftSourceRadius(Soft);
+   }
+   if (auto* S = Cast<USpotLightComponent>(L))
+   {
+    S->SetInnerConeAngle(Inner);
+    S->SetOuterConeAngle(Outer);
+   }
+   if (auto* R = Cast<URectLightComponent>(L))
+   {
+    R->SetSourceWidth(Width);
+    R->SetSourceHeight(Height);
+    R->SetBarnDoorAngle(BarnAngle);
+    R->SetBarnDoorLength(BarnLength);
+   }
+   L->SetIntensity(Power);
+   L->SetVisibility(Visible);
+   if (L->Mobility != Mobility) L->SetMobility(Mobility);
+   L->MarkRenderStateDirty();
+   return true;
+  });
+ }
+}
+
+void FS47WorldLayer::Unload()
+{
+ if (!RestoreLights.IsEmpty())
+ {
+  int32 Restored = 0;
+  for (auto& Restore : RestoreLights) if (Restore(*this)) ++Restored;
+  UE_LOG(LogTemp, Display, TEXT("S47 Outposts: returned %d/%d borrowed lights"), Restored, RestoreLights.Num());
+  RestoreLights.Reset();
+ }
+ // A borrowed map can outlive its Web. Restore scoped actors before returning stream flags.
+ for (const auto& Pair : Masks)
+ {
+  AActor* A = Pair.Key.Get();
+  if (!A || !Bound.IsValid() || A->GetLevel() != Bound.Get()) continue;
+  const FMask& State = Pair.Value;
+  if (auto* C = State.SaroRoot.Get(); C && C->GetOwner() == A && A->GetRootComponent() == C && C->GetVisibleFlag() != State.bWasVisible)
+   C->SetVisibility(State.bWasVisible, false);
+  if (State.Hidden.ShouldRestore(A->IsHidden())) A->SetActorHiddenInGame(State.Hidden.bBefore);
+  if (State.Collision.ShouldRestore(A->GetActorEnableCollision())) A->SetActorEnableCollision(State.Collision.bBefore);
+ }
+ Masks.Reset();
+ Bound.Reset();
+ if (auto* Area = BorrowedArea.Get(); Area && !Area->GetIsRequestingUnloadAndRemoval())
+ {
+  Area->SetShouldBeVisible(bWasVisible);
+  Area->SetShouldBeLoaded(bWasLoaded);
+ }
+ BorrowedArea.Reset();
+ if (ULevelStreamingDynamic* Stream = Owned.Get())
+ {
+  Stream->SetShouldBeVisible(false);
+  Retire(Stream);
+ }
+ Owned.Reset();
+}
+
+ULevel* FS47WorldLayer::Load(UWorld* World, const TCHAR* MapName)
+{
+ return Bind(World, MapName, nullptr, true);
+}
+
+ULevelStreamingDynamic* FS47WorldLayer::LoadArea(UWorld* World, const TCHAR* MapName, const TCHAR* InstanceName, bool bStartVisible)
+{
+ if (!InstanceName || !Bind(World, MapName, InstanceName, bStartVisible)) return nullptr;
+ return Owned.IsValid() ? Owned.Get() : BorrowedArea.Get();
+}
+
+ULevel* FS47WorldLayer::Bind(UWorld* World, const TCHAR* MapName, const TCHAR* InstanceName, bool bStartVisible)
+{
+ if (!IsValid(World) || !MapName || !*MapName || Bound.IsValid() || Owned.IsValid() || BorrowedArea.IsValid()) return nullptr;
+ const bool bArea = InstanceName != nullptr;
+ const bool bArt = FCString::Strcmp(MapName, TEXT("CalicheWorld_Art")) == 0;
+ const FString Package = FString(TEXT("/Game/Signal47/Maps/")) + MapName;
+ const FName Marker(*(FString(TEXT("S47Baked.")) + MapName));
+ const auto Reject = [&](const TCHAR* Why) -> ULevel*
+ {
+  UE_LOG(LogTemp, Error, TEXT("S47 layer %s rejected: %s"), MapName, Why);
+  Unload();
+  return nullptr;
+ };
+ // Compare the full asset path, never just the short map name. PIE renames WorldAsset,
+ // and a dynamic instance can refer to the same source through PackageNameToLoad.
+ ULevel* Level = UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()) == Package ? World->PersistentLevel.Get() : nullptr;
+ ULevelStreaming* Stream = nullptr;
+ for (ULevelStreaming* Candidate : World->GetStreamingLevels())
+ {
+  if (!IsValid(Candidate)) continue;
+  const FString Asset = UWorld::RemovePIEPrefix(Candidate->GetWorldAssetPackageName());
+  const FString Source = Candidate->PackageNameToLoad.IsNone() ? Asset : UWorld::RemovePIEPrefix(Candidate->PackageNameToLoad.ToString());
+  if (Asset != Package && Source != Package) continue;
+  if (Level || Stream) return Reject(TEXT("duplicate persistent or streaming source"));
+  if (Asset != Package || Source != Package
+      || !Candidate->LevelTransform.Equals(FTransform::Identity, .0001) || Candidate->GetIsRequestingUnloadAndRemoval())
+   return Reject(TEXT("conflicting instance, transform or streaming policy"));
+  Stream = Candidate;
+ }
+ if (bArea && Level) return Reject(TEXT("area cannot be the persistent level"));
+ if (Stream && bArea)
+ {
+  auto* Area = Cast<ULevelStreamingDynamic>(Stream);
+  if (!Area || Area->ShouldBeAlwaysLoaded()) return Reject(TEXT("area must use dynamic streaming"));
+  BorrowedArea = Area;
+  bWasLoaded = Area->ShouldBeLoaded();
+  bWasVisible = Area->GetShouldBeVisibleFlag();
+  Area->SetShouldBeLoaded(true);
+  Area->SetShouldBeVisible(bStartVisible);
+ }
+ else if (Stream && !Stream->ShouldBeAlwaysLoaded()) return Reject(TEXT("expected AlwaysLoaded"));
+ if (!Level && !Stream)
+ {
+  if (!FPackageName::DoesPackageExist(Package)) return nullptr;
+  const TSoftObjectPtr<UWorld> Map{FSoftObjectPath(Package + TEXT(".") + MapName)};
+  bool bOk = false;
+  const FString Alias = bArea ? FString(InstanceName) : FString(MapName) + (bArt ? TEXT("_Inst") : TEXT("_Main"));
+  Owned = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(World, Map, FTransform::Identity, bOk, Alias);
+  Stream = Owned.Get();
+  if (!bOk || !Stream) return Reject(TEXT("dynamic load failed"));
+  Stream->SetShouldBeVisible(bStartVisible);
+ }
+ if (Stream)
+ {
+  if (!Stream->GetLoadedLevel() || bool(Stream->GetLoadedLevel()->bIsVisible) != bStartVisible)
+   World->FlushLevelStreaming(EFlushLevelStreamingType::Full);
+  if (!IsValid(Stream) || Stream->GetIsRequestingUnloadAndRemoval()) return Reject(TEXT("stream removed during load"));
+  Level = Stream->GetLoadedLevel();
+ }
+ // Removing a level from visibility clears OwningWorld in game, even when the stream still owns the loaded level.
+ const bool bOurStream = Stream && Stream->GetWorld() == World && Stream->GetLoadedLevel() == Level;
+ if (!IsValid(Level) || bool(Level->bIsVisible) != bStartVisible || (Stream && !bOurStream)
+     || (Level->GetWorld() != World && !(bArea && !bStartVisible && bOurStream && !Level->GetWorld())))
+  return Reject(TEXT("level missing, wrong visibility or wrong world"));
+ if (!Owned.IsValid() && UWorld::RemovePIEPrefix(Level->GetOutermost()->GetName()) != Package)
+  return Reject(TEXT("loaded package mismatch"));
+ // Art is hand-authored and predates the bake sentinel.
+ if (!bArt)
+ {
+  int32 Count = 0;
+  for (const AActor* A : Level->Actors)
+   if (IsValid(A)) for (FName Tag : A->Tags) if (Tag == Marker) ++Count;
+  if (Count != 1) return Reject(TEXT("missing or duplicate sentinel"));
+  for (const ULevel* Other : World->GetLevels())
+   if (IsValid(Other) && Other != Level)
+    for (const AActor* A : Other->Actors)
+     if (IsValid(A) && A->ActorHasTag(Marker)) return Reject(TEXT("sentinel also present in another level"));
+ }
+ Bound = Level;
+ if (BorrowedArea.IsValid() && FCString::Strcmp(MapName, TEXT("Caliche_Outposts")) == 0)
+  SaveOutpostLights(Level);
+ UE_LOG(LogTemp, Display, TEXT("S47 layer %s: %s, package=%s"), MapName,
+  Owned.IsValid() ? TEXT("owned") : bArea ? TEXT("borrowed dynamic") : Stream ? TEXT("borrowed AlwaysLoaded") : TEXT("borrowed persistent"), *Level->GetOutermost()->GetName());
+ return Level;
+}

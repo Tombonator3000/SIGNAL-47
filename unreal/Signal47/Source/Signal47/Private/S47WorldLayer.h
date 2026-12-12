@@ -1,0 +1,60 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+class AActor;
+class AS47Web;
+class ULocalLightComponent;
+class UStaticMesh;
+class UStaticMeshComponent;
+class ULevel;
+class ULevelStreamingDynamic;
+class UWorld;
+
+// One identity layer. Projected copies remain separate and always belong to Web.
+// Fixed layers may be persistent or AlwaysLoaded. Area switches need dynamic streams.
+struct FS47WorldLayer
+{
+ FS47WorldLayer() = default;
+ FS47WorldLayer(const FS47WorldLayer&) = delete;
+ FS47WorldLayer& operator=(const FS47WorldLayer&) = delete;
+ ULevel* Load(UWorld* World, const TCHAR* MapName);
+ ULevelStreamingDynamic* LoadArea(UWorld* World, const TCHAR* MapName, const TCHAR* InstanceName, bool bStartVisible);
+ ULevel* Get() const;
+ UStaticMeshComponent* BindSaroPart(AS47Web* Web, FName Tag, int32 Parent, const TCHAR* Name, int32& Node, const UStaticMesh* Expected = nullptr);
+ // Only the flags written by Web belong to this mask. A decal or finish never claims collision.
+ void Mask(AActor* Actor, bool bHidden, TOptional<bool> Collision = {});
+ bool Borrows(const AActor* Actor) const;
+ static bool IsReturnedOutpostLight(const TWeakObjectPtr<ULocalLightComponent>& Light);
+ void Unload();
+ static void Retire(ULevelStreamingDynamic* Stream);
+ static void FlushRetired(UWorld* World);
+
+private:
+ void SaveOutpostLights(ULevel* Level);
+ TArray<TUniqueFunction<bool(const FS47WorldLayer&)>> RestoreLights;
+ struct FFlag
+ {
+  bool bTracked = false, bBefore = false, bLast = false;
+  void Write(bool bCurrent, bool bNext)
+  {
+   // A later writer may have taken over this flag between area switches.
+   if (!bTracked || bCurrent != bLast) bBefore = bCurrent;
+   bTracked = true;
+   bLast = bNext;
+  }
+  bool ShouldRestore(bool bCurrent) const { return bTracked && bCurrent == bLast && bCurrent != bBefore; }
+ };
+ struct FMask
+ {
+  FFlag Hidden, Collision;
+  TWeakObjectPtr<UStaticMeshComponent> SaroRoot;
+  bool bWasVisible = false;
+ };
+ TMap<TWeakObjectPtr<AActor>, FMask> Masks;
+ ULevel* Bind(UWorld* World, const TCHAR* MapName, const TCHAR* InstanceName, bool bStartVisible);
+ TWeakObjectPtr<ULevelStreamingDynamic> BorrowedArea;
+ bool bWasLoaded = false, bWasVisible = false;
+ TWeakObjectPtr<ULevelStreamingDynamic> Owned;
+ TWeakObjectPtr<ULevel> Bound;
+};

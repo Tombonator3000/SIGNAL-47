@@ -90,12 +90,15 @@ namespace S47SaroAnchors
 	{
 		EAnchor Kind = EAnchor::CtrlWindow;
 		bool bFromMarks = false;
+		bool bSeatFromMarks = false, bStageFromMarks = false;
+		bool bLiveSeat = false, bLiveStage = false;
+		double LiveStageY = 0; // absolute scene metres, while StageUp remains relative to the exported ground
 		double SeatX = 0, SeatZ = 0, SeatM = 0;
 		double StageX = 0, StageUp = 0, StageZ = 0;
 	};
 	// From marks first (the note begins with the id; the last of each kind wins), else the list. Pure.
 	SIGNAL47_API FAnchor Resolve(EAnchor A, TArrayView<const FS47DirectorMark> Marks);
-	// The same from the marks file, read once a session (ResetSession reads again).
+	// Live seat and stage independently override the session marks and defaults.
 	SIGNAL47_API const FAnchor& Get(EAnchor A);
 	SIGNAL47_API bool OnSeat(const FAnchor& A, double X, double Z);
 	// Marks place an indoor Seat this close, an outdoor one this close.

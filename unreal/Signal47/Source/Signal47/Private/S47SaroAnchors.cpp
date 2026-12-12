@@ -1,6 +1,10 @@
 // ANCHOR-SARO-20261203: the station's anchors (S47SaroAnchors.h).
 #include "S47SaroAnchors.h"
 #include "S47ArrayShot.h"
+#include "S47AnchorRegistry.h"
+#include "S47GroundCover.h"
+#include "Engine/Level.h"
+#include "GameFramework/Actor.h"
 #include "S47DirectorMarks.h"
 #include "S47DoorLoop.h"
 #include "S47Hide.h"
@@ -106,8 +110,29 @@ namespace S47SaroAnchorsLocal
 	// only (no rest after it; not saved: the dish beats are once a game and come after the dusk_orb hours).
 	struct FUse { int32 Seed = 0; int32 Night[int32(EAnchor::Num)] = {}; int32 Tonight[int32(EAnchor::Num)] = {}; };
 	FUse& Uses() { static FUse U; return U; }
-	struct FCache { bool bHave[int32(EAnchor::Num)] = {}; FAnchor A[int32(EAnchor::Num)]; };
+	struct FCache { bool bHave[int32(EAnchor::Num)] = {}; FAnchor Base[int32(EAnchor::Num)], A[int32(EAnchor::Num)]; };
 	FCache& Cache() { static FCache C; return C; }
+
+	// Actor movement does not change the level signature. Read its current transform
+	// on every lookup, and never keep it in the marks/default cache.
+	const FS47AnchorEntry* LivePoint(FName Kind, FName Id, FVector& Scene)
+	{
+		static const FName Saro(TEXT("saro"));
+		const auto* E = FS47AnchorRegistry::Get().Find(Saro, Kind, Id);
+		if (!E || E->Source != S47AnchorRegistry::ESource::LiveActor) return nullptr;
+		const AActor* Actor = E->Actor.Get();
+		if (!Actor || Actor->IsActorBeingDestroyed() || !Actor->GetLevel() || !Actor->GetLevel()->bIsVisible || !Actor->GetRootComponent()) return nullptr;
+		Scene = FS47AnchorRegistry::WorldUEToThree(Actor->GetActorLocation());
+		return Scene.ContainsNaN() ? nullptr : E;
+	}
+
+	const TCHAR* Placement(const FAnchor& A)
+	{
+		if (A.bLiveSeat && A.bLiveStage) return TEXT("live Seat and Stage");
+		if (A.bLiveSeat) return TEXT("live Seat");
+		if (A.bLiveStage) return TEXT("live Stage");
+		return A.bFromMarks ? TEXT("from the marks") : TEXT("the station's own geometry");
+	}
 
 	// The visit held now: one anchor at a time, for one incident of dusk_orb in one game on one night. Kept after the hold for that
 	// incident (FlightAge's held seconds, the shift fading out) until the next incident.
@@ -257,7 +282,7 @@ namespace S47SaroAnchorsLocal
 		Use(K, Seed, Night);
 		S.Kind = K; S.H = H; S.Shift = Shift; S.bFlight = true;
 		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the low lights hold over the dishes, %.0f m out from the control room's glass, lifted %.1f m (%s), waiting up to %.0f s for the gaze"),
-			D.Id, FVector2D::Distance(FVector2D(P->Pos.X, P->Pos.Z), FVector2D(Stage.X, Stage.Z)), Shift.Size(), Get(K).bFromMarks ? TEXT("from the marks") : TEXT("the station's own geometry"), D.WaitS);
+			D.Id, FVector2D::Distance(FVector2D(P->Pos.X, P->Pos.Z), FVector2D(Stage.X, Stage.Z)), Shift.Size(), S47SaroAnchorsLocal::Placement(Get(K)), D.WaitS);
 		return true;
 	}
 
@@ -273,7 +298,7 @@ namespace S47SaroAnchorsLocal
 		Use(K, Seed, Night);
 		S.Kind = K;
 		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the light over the truck holds, %.0f m from the player in the yard (%s), waiting up to %.0f s for the gaze"),
-			D.Id, FVector::Dist(In.TruckAt, FVector(P->Pos.X, P->FloorY, P->Pos.Z)), Get(K).bFromMarks ? TEXT("the Seat from the marks") : TEXT("the station's own geometry"), D.WaitS);
+			D.Id, FVector::Dist(In.TruckAt, FVector(P->Pos.X, P->FloorY, P->Pos.Z)), S47SaroAnchorsLocal::Placement(Get(K)), D.WaitS);
 		return true;
 	}
 
@@ -369,7 +394,7 @@ S47SaroAnchors::FAnchor S47SaroAnchors::Resolve(EAnchor A, TArrayView<const FS47
 			}
 			else if (K.Area == TEXT("saro")) { Out.StageX = K.Eye.X; Out.StageZ = K.Eye.Z; Out.StageUp = 1.5; } // (indoors: no land under it, the eye)
 			else continue;
-			Out.bFromMarks = true;
+			Out.bStageFromMarks = Out.bFromMarks = true;
 		}
 		else if (K.Kind == TEXT("view"))
 		{
@@ -378,7 +403,7 @@ S47SaroAnchors::FAnchor S47SaroAnchors::Resolve(EAnchor A, TArrayView<const FS47
 			else if (K.Cam.bSet) { const FVector S = S47OpenLand::FromRoad(TEXT("saro"), K.Cam.X, K.Cam.Z); Out.SeatX = S.X; Out.SeatZ = S.Z; }
 			else continue;
 			Out.SeatM = D.bSeatIndoors ? MarkSeatInM : MarkSeatOutM;
-			Out.bFromMarks = true;
+			Out.bSeatFromMarks = Out.bFromMarks = true;
 		}
 	}
 	return Out;
@@ -388,7 +413,31 @@ const S47SaroAnchors::FAnchor& S47SaroAnchors::Get(EAnchor A)
 {
 	S47SaroAnchorsLocal::FCache& C = S47SaroAnchorsLocal::Cache();
 	const int32 I = FMath::Clamp(int32(A), 0, int32(EAnchor::Num) - 1);
-	if (!C.bHave[I]) { C.A[I] = Resolve(EAnchor(I), S47DirectorMarks::Known()); C.bHave[I] = true; }
+	if (!C.bHave[I]) { C.Base[I] = Resolve(EAnchor(I), S47DirectorMarks::Known()); C.bHave[I] = true; }
+	FAnchor Out = C.Base[I];
+	const FName Id(Def(Out.Kind).Id + 5); // strip "saro:" as in the level tags
+	static const FName Seat(TEXT("seat")), Stage(TEXT("stage"));
+	FVector Scene;
+	if (const auto* Live = S47SaroAnchorsLocal::LivePoint(Seat, Id, Scene))
+	{
+		Out.bLiveSeat = true;
+		Out.bSeatFromMarks = false;
+		Out.SeatX = Scene.X; Out.SeatZ = Scene.Z;
+		if (Live->RadiusM > 0.) Out.SeatM = Live->RadiusM;
+	}
+	if (S47SaroAnchorsLocal::LivePoint(Stage, Id, Scene))
+	{
+		Out.bLiveStage = true;
+		Out.bStageFromMarks = false;
+		Out.StageX = Scene.X; Out.StageZ = Scene.Z;
+		Out.LiveStageY = Scene.Y;
+		// Invert S47WorldSnapshot's projection, including exterior Stages viewed from indoors.
+		const bool bIndoor = Out.Kind == EAnchor::HallServiceDoor || Out.Kind == EAnchor::DeskHide
+			|| Out.Kind == EAnchor::RecordsNook || Out.Kind == EAnchor::PhoneHall;
+		Out.StageUp = Scene.Y - (bIndoor ? 0. : S47GroundCover::SaroLand(Scene.X, Scene.Z));
+	}
+	Out.bFromMarks = Out.bSeatFromMarks || Out.bStageFromMarks;
+	C.A[I] = Out;
 	return C.A[I];
 }
 
@@ -452,7 +501,7 @@ bool S47SaroAnchors::StageScene(US47Main* M, EAnchor A, FVector& Out)
 {
 	if (!M || !M->Web) return false;
 	const FAnchor& An = Get(A);
-	Out = FVector(An.StageX, US47Night::SaroFloorAt(M->Web, An.StageX, An.StageZ) + An.StageUp, An.StageZ);
+	Out = FVector(An.StageX, An.bLiveStage ? An.LiveStageY : US47Night::SaroFloorAt(M->Web, An.StageX, An.StageZ) + An.StageUp, An.StageZ);
 	return true;
 }
 
@@ -681,7 +730,7 @@ bool S47SaroAnchors::HoldDishAct(US47Main* M, EDishAct Act)
 	}
 	D.Phase = FDish::Waiting;
 	UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the %s waits for the view to come to the dishes (%.0f deg off, %s), up to %.0f s"),
-		Def(EAnchor::CtrlWindow).Id, DishActName(Act), Now.OffDeg, Get(EAnchor::CtrlWindow).bFromMarks ? TEXT("the Seat from the marks") : TEXT("the station's own geometry"), Def(EAnchor::CtrlWindow).WaitS);
+		Def(EAnchor::CtrlWindow).Id, DishActName(Act), Now.OffDeg, S47SaroAnchorsLocal::Placement(Get(EAnchor::CtrlWindow)), Def(EAnchor::CtrlWindow).WaitS);
 	return true;
 }
 
@@ -773,7 +822,7 @@ void S47SaroAnchors::StepFrame(US47Main* M, double Dt)
 					R.bWatching = true; R.Act.Begin();
 					R.Gaze.Begin(Df.Id, TEXT("door open"), TEXT("saro"), Night);
 					UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the service door stands open %.0f m down the corridor (%s), watched up to %.0f s"),
-						Df.Id, FVector::Dist(Base, FVector(M->Player->Pos.X, Base.Y, M->Player->Pos.Z)), Get(EAnchor::HallServiceDoor).bFromMarks ? TEXT("from the marks") : TEXT("the station's own geometry"), Df.WaitS);
+						Df.Id, FVector::Dist(Base, FVector(M->Player->Pos.X, Base.Y, M->Player->Pos.Z)), S47SaroAnchorsLocal::Placement(Get(EAnchor::HallServiceDoor)), Df.WaitS);
 				}
 			}
 			else

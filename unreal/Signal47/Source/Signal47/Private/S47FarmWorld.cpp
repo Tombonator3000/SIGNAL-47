@@ -23,6 +23,8 @@
 #include "S47Main.h"
 #include "S47World.h"
 #include "S47Web.h"
+#include "S47WorldLayer.h"
+#include "UObject/StrongObjectPtr.h"
 #include "S47Geo.h"
 #include "S47RoadTerrain.h"
 #include "S47RoadShape.h"
@@ -396,14 +398,37 @@ namespace
  TArray<TWeakObjectPtr<UPointLightComponent>> BakedBarnDays;
  // ALDERETE-V2-20261119: V2's furniture and its lit glass, on the shell's pivot; not sites (BuildingsShown counts those).
  TArray<FBuilding> HouseExtras;TWeakObjectPtr<UStaticMeshComponent> LitPanes;bool bPanesLit=false;
- bool ApplyShellTexture(UStaticMeshComponent* C,int32 TripoSlot)
+ // Only the identity level can outlive Web. Preserve null overrides (mesh inheritance) too.
+ struct FFarmMaterialLease
+ {
+  TWeakObjectPtr<AS47Web> Web;
+  TWeakObjectPtr<AActor> Actor;
+  TWeakObjectPtr<UStaticMeshComponent> Part;
+  TWeakObjectPtr<UStaticMesh> Mesh;
+  int32 Slot;
+  TWeakObjectPtr<UMaterialInstanceDynamic> Applied;
+  TStrongObjectPtr<UMaterialInterface> Before;
+ };
+ TArray<FFarmMaterialLease> FarmMaterialLeases;
+ bool SetFarmMaterial(AS47Web* W,UStaticMeshComponent* C,int32 Slot,UMaterialInstanceDynamic* Mid)
+ {
+  AActor* A=C->GetOwner();
+  if(W&&A&&A->GetLevel()==W->BakedOutpostsMainLevel())
+  {
+   auto* Before=C->OverrideMaterials.IsValidIndex(Slot)?C->OverrideMaterials[Slot].Get():nullptr;
+   FarmMaterialLeases.Add({W,A,C,C->GetStaticMesh(),Slot,Mid,TStrongObjectPtr<UMaterialInterface>(Before)});
+  }
+  C->SetMaterial(Slot,Mid);
+  return C->GetMaterial(Slot)==Mid;
+ }
+ bool ApplyShellTexture(UStaticMeshComponent* C,int32 TripoSlot,AS47Web* W=nullptr)
  {
     if(TripoSlot==INDEX_NONE)return false;
     auto* Clean=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/AldereteV2/Materials/M_Alderete_ShellClean.M_Alderete_ShellClean"),nullptr,LOAD_NoWarn|LOAD_Quiet);
     auto* Albedo=LoadObject<UTexture>(nullptr,TEXT("/Game/Licensed/Tripo20261115/Alderete/Materials/Textures/T_M_Alderete_Tripo_base_color.T_M_Alderete_Tripo_base_color"),nullptr,LOAD_NoWarn|LOAD_Quiet);
     UMaterialInstanceDynamic* Mid=Clean&&Albedo?UMaterialInstanceDynamic::Create(Clean,C):nullptr;
-    if(Mid){Mid->SetTextureParameterValue(TEXT("TripoBC"),Albedo);C->SetMaterial(TripoSlot,Mid);}
-    return Mid!=nullptr;
+    if(Mid){Mid->SetTextureParameterValue(TEXT("TripoBC"),Albedo);return SetFarmMaterial(W,C,TripoSlot,Mid);}
+    return false;
  }
  void BuildBuildings(AS47Web* W,bool On)
  {
@@ -421,10 +446,20 @@ namespace
     {
      for(int32 I=0;I<SMC->GetNumMaterials();++I)
       if(auto* Mat=SMC->GetMaterial(I);Mat&&Mat->GetPathName()==TEXT("/Game/AldereteV2/Materials/M_Alderete_ShellClean.M_Alderete_ShellClean"))
-       if(ApplyShellTexture(SMC,I))UE_LOG(LogTemp,Display,TEXT("S47: restored baked TripoBC on %s"),*SMC->GetPathName());
+       if(ApplyShellTexture(SMC,I,W))UE_LOG(LogTemp,Display,TEXT("S47: restored baked TripoBC on %s"),*SMC->GetPathName());
     }
     const int32 Slot=SMC->GetMaterialIndex(TEXT("M_Farm_WindowLit"));
-    if(Slot!=INDEX_NONE)if(auto* Mid=SMC->CreateDynamicMaterialInstance(Slot)){WindowMids.Add(Mid);WindowLit=Mid->K2_GetVectorParameterValue(TEXT("EmissiveFactor"));}
+    if(Slot==INDEX_NONE)continue;
+    // CreateDynamicMaterialInstance can return a pre-existing MID. Never dim somebody else's material.
+    auto* Source=SMC->GetMaterial(Slot);
+    auto* Existing=Cast<UMaterialInstanceDynamic>(Source);
+    auto* Parent=Existing?Existing->Parent.Get():Source;
+    if(!Parent)continue;
+    if(auto* Mid=UMaterialInstanceDynamic::Create(Parent,SMC))
+    {
+     if(Existing)Mid->CopyInterpParameters(Existing);
+     if(SetFarmMaterial(W,SMC,Slot,Mid)){WindowMids.Add(Mid);WindowLit=Mid->K2_GetVectorParameterValue(TEXT("EmissiveFactor"));}
+    }
    }
    for(ULightComponent* LC:W->FindBakedLightsByRole(TEXT("S47Light.farm.barn"),true))
    {
@@ -636,6 +671,27 @@ namespace
 }
 namespace S47FarmWorld
 {
+ void ReturnBakedMaterials(AS47Web* Web,const FS47WorldLayer* Layer)
+ {
+  const TWeakObjectPtr<AS47Web> Owner(Web);
+  if(BuildingWorld.HasSameIndexAndSerialNumber(Owner))
+  {
+   WindowMids.Reset();
+   BakedBarnDays.Reset(); // the layer returns the barn light after the driver lets go
+  }
+  for(int32 I=FarmMaterialLeases.Num()-1;I>=0;--I)
+  {
+   const auto& Lease=FarmMaterialLeases[I];
+   if(!Lease.Web.HasSameIndexAndSerialNumber(Owner))continue;
+   auto* C=Lease.Part.Get();
+   auto* A=Lease.Actor.Get();
+   auto* Applied=Lease.Applied.Get();
+   if(Layer&&Layer->Borrows(A)&&C&&Applied&&C->GetOwner()==A&&Lease.Mesh.IsValid()&&C->GetStaticMesh()==Lease.Mesh.Get()
+      &&C->OverrideMaterials.IsValidIndex(Lease.Slot)&&C->OverrideMaterials[Lease.Slot].Get()==Applied)
+    C->SetMaterial(Lease.Slot,Lease.Before.Get());
+   FarmMaterialLeases.RemoveAt(I);
+  }
+ }
  bool Enabled(const US47Main* M){return M&&M->IsFreeform();}
  FVector HouseOffset(const US47Main* M){return Enabled(M)?FVector(-310,0,0):FVector::ZeroVector;}
  FVector HerdOffset(const US47Main* M){return Enabled(M)?FVector(92,0,-316):FVector::ZeroVector;}

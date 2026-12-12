@@ -21,6 +21,7 @@
 #include "S47Props.h"
 #include "S47SaroLight.h"
 #include "S47Web.h"
+#include "S47TownLevel.h"
 #include "UObject/UObjectIterator.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
@@ -531,6 +532,13 @@ namespace S47LampLiftLocal
 	}
 }
 
+void S47LampLift::ForgetTownLight(ULocalLightComponent* C)
+{
+ using namespace S47LampLiftLocal;
+ FLift Lift;
+ if (Lifts.RemoveAndCopyValue(C, Lift)) GiveBack(C, Lift);
+}
+
 const FName S47LampLift::HeadTag(TEXT("S47LampLiftHead"));
 const FName S47LampLift::BarTag(TEXT("S47LampLiftBar"));
 
@@ -685,7 +693,7 @@ void S47LampLift::Step(UWorld* World, float Daylight, const FVector& EyeUE, int3
 	for (const TWeakObjectPtr<ULocalLightComponent>& W : Known)
 	{
 		ULocalLightComponent* L = W.Get();
-		if (!L) continue;
+		if (!L || FS47TownLevel::ReturnedLight(W)) continue;
 		// (the flashlight and the truck's headlights set their own scattering each frame; the truck's, tagged a headlight, get the air)
 		if (L->ComponentHasTag(S47Atmos::BeamTag)) { if (L->ComponentHasTag(HeadTag)) { WatchMove(L, Now); if (!S47Atmos::GroundHeadTamed()) WantAir(L, EKind::Head); } continue; }
 		// (the town patrol car's bar sets its own scattering: S47Props::UpdateBeacon; it gets the air)

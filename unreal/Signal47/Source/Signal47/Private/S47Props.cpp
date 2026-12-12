@@ -822,7 +822,7 @@ void AS47Props::AddLit(UStaticMeshComponent* C, int32 Node, const TSharedPtr<FJs
 		FLinearColor F;
 		if (!M || !M->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("EmissiveFactor")), F) || F.R + F.G + F.B < 0.001f) continue;
 		FLit::FGlow G;
-		G.Mid = C->CreateDynamicMaterialInstance(I, M);
+		G.Mid = W->TownLevel && C->GetOwner() != W ? W->TownLevel->UseMid(C, I) : C->CreateDynamicMaterialInstance(I, M);
 		// Optional art tint changes a fixture's tube phosphor without changing its flood schedule.
 		const TArray<TSharedPtr<FJsonValue>>* Tint = nullptr;
 		if (J->TryGetArrayField(TEXT("emissive_tint"), Tint) && Tint->Num() == 3)
@@ -862,6 +862,7 @@ void AS47Props::AddLit(UStaticMeshComponent* C, int32 Node, const TSharedPtr<FJs
 		R->SetIndirectLightingIntensity(1.f);
 		R->SetVisibility(false);
 		R->RegisterComponent();
+		if (W->TownLevel && C->GetOwner() != W) W->TownLevel->TrackPropLight(C, R);
 		FLit::FLamp Lamp;
 		Lamp.Light = R;
 		Lamp.Lumens = float(Num(O, TEXT("lumens"), 500.0));

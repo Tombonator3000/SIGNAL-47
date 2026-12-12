@@ -181,6 +181,7 @@ namespace
  TMap<FString, FBuilt> Built;
  TWeakObjectPtr<US47Main> Main;
  IS47DriveArea* TruckFor = nullptr;
+ TWeakPtr<FS47TownLevel> LightOwner; // the TownLevel driving this Built array
  TWeakObjectPtr<AS47Web> InitFor; // the world Init last ran for
  float LastDark = -2.f; double LastHour = -1, LastLamp = -1; bool bLastAir = false;
 
@@ -612,7 +613,7 @@ namespace
   const FRotator Rotation(-90, FMath::RadiansToDegrees(FMath::Atan2(Dz, Dx)) - 90, 90);
   const FVector Size((Reach + .5) * 100, HalfAcross * 100, Len * 50);
   const FName Key(*(TEXT("S47TownDecal.") + Name));
-  UDecalComponent* D = W->TownLevel ? W->TownLevel->ClaimDecal(Key) : nullptr;
+  UDecalComponent* D = W->TownLevel ? W->TownLevel->ClaimDecal(Key, Cast<UMaterialInstanceDynamic>(Mat)) : nullptr;
   const bool bBound = D != nullptr;
   auto* Mid = Cast<UMaterialInstanceDynamic>(Mat);
   if (!D)
@@ -626,9 +627,6 @@ namespace
    D->RegisterComponent();
    D->SetWorldLocationAndRotation(At, Rotation);
   }
-  // Preserve editor placement, projection and material overrides. Stock materials
-  // reuse the exact same transient tint/opacity instances tracked by ToneGround.
-  else if (Mid && D->GetDecalMaterial() == Mid->Parent.Get()) D->SetDecalMaterial(Mid);
   static const bool bAudit = FParse::Param(FCommandLine::Get(), TEXT("S47TownDecalAudit"));
   if (bAudit)
   {
@@ -1055,7 +1053,7 @@ namespace
    if (!Baked) return Cube(W, ParentComp, Parent, CubeMesh, Material, At, Size, Node, Roll, false);
    // The snapshot records the parent assets. Restore UV/macro scaling, vertex dirt
    // and joint tint only for the authored base. Keep deliberate editor replacements.
-   if (Mid && Baked->GetMaterial(0) == Base) Baked->SetMaterial(0, Mid);
+   if (Mid && Baked->GetMaterial(0) == Base) W->TownLevel->UseMid(Baked, 0, Mid);
    W->AdoptNode(Baked, Parent, Node);
    ++Bound;
    return Baked;
@@ -1340,7 +1338,7 @@ namespace
     UMaterialInterface* Mat = Slot != INDEX_NONE ? C->GetMaterial(Slot) : nullptr;
     FLinearColor Base = FLinearColor::Black;
     if (!Mat || !Mat->GetVectorParameterValue(FMaterialParameterInfo(TEXT("EmissiveFactor")), Base)) { UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s: glow %s/%s has no EmissiveFactor; left as imported"), *P.Id, *G.Part, *G.Slot); continue; }
-    if (UMaterialInstanceDynamic* Mid = C->CreateDynamicMaterialInstance(Slot))
+    if (UMaterialInstanceDynamic* Mid = W->TownLevel ? W->TownLevel->UseMid(C, Slot) : C->CreateDynamicMaterialInstance(Slot))
     {
      FGlowRt& R = B.Glows.Add_GetRef({ G.Group, Mid, Base, G.Slot, Base });
      R.Part = G.Part;
@@ -2734,8 +2732,29 @@ static bool AuditTownLights(const FBuilt& B, const TMap<FString,double>& Raw, TS
  return Ok;
 }
 
+// Only the billboards made by SyncExtHalo belong to this driver. The lamp actor
+// and any independently authored children live in the map and can outlast Web.
+void ReleaseTownLights(const FS47TownLevel* Owner)
+{
+ if (Owner && LightOwner.Pin().Get() != Owner) return;
+ for (auto& Pair : Built)
+  for (FLightRt& L : Pair.Value.Lights)
+  {
+   if (auto* Halo = L.Halo.Get())
+    if (auto* C = L.Light.Get(); C && Halo->GetOwner() == C->GetOwner() && Halo->GetAttachParent() == C)
+     Halo->DestroyComponent();
+   L.Halo.Reset();
+   L.HaloMid.Reset();
+   L.Light.Reset();
+  }
+ LightOwner.Reset();
+}
+
 void Init(US47Main* M)
 {
+ // Also cover Init twice on a live Web, before Built drops the only halo handles.
+ ReleaseTownLights(nullptr);
+ if (M && M->Web) LightOwner = M->Web->TownLevel;
  for (auto& Pair : Built) for (FNeonRt& N : Pair.Value.Neon) N.Sign.Destroy(); // (NEON-20261119: a new world's buildings make their own)
  Main = M; Built.Reset(); TruckFor = nullptr; GroundTones.Reset(); GroundDay = -1.f; LastDark = -2.f; LastHour = -1; LastLamp = -1;
  InitFor = M ? M->Web.Get() : nullptr;

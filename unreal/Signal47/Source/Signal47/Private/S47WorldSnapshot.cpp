@@ -1,4 +1,5 @@
 #include "S47WorldSnapshot.h"
+#include "S47WorldLayer.h"
 
 #include "S47CalicheAccess.h"
 #include "S47CalicheLift.h"
@@ -221,7 +222,7 @@ struct FS47WorldSnapshotAccess
 
 	static ULevel* ArtLevel(const AS47Web* Web)
 	{
-		return Web && Web->ArtSublevel ? Web->ArtSublevel->GetLoadedLevel() : nullptr;
+		return Web && Web->ArtLayer ? Web->ArtLayer->Get() : nullptr;
 	}
 
 	static bool IsUnderWebHandle(const AS47Web* Web, int32 NodeIdx, const TCHAR* HandlePath)
@@ -1194,6 +1195,11 @@ namespace
 		}
 		for (const FName& T : Actor->Tags)
 		{
+			if (T.ToString().StartsWith(TEXT("S47SaroPart.")))
+			{
+				OutReason = TEXT("BakedSaroFinish");
+				return true;
+			}
 			if (T.ToString().StartsWith(TEXT("S47Baked.")))
 			{
 				OutReason = TEXT("S47BakedSentinel");

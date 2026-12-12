@@ -162,7 +162,7 @@ namespace S47AnchorActsLocal
 	bool AtSaro(US47Main* M) { return M->Web->Area() == TEXT("saro") && !Driving(M); }
 
 	// The anchor as placed (its table or its marks): Seat and Stage in the anchor's own terms (SARO's scene, or road-local).
-	struct FPlace { double SeatX = 0, SeatZ = 0, SeatM = 0, StageX = 0, StageUp = 0, StageZ = 0; bool bFromMarks = false; };
+	struct FPlace { double SeatX = 0, SeatZ = 0, SeatM = 0, StageX = 0, StageUp = 0, StageZ = 0; bool bFromMarks = false, bLiveStage = false, bStageFromMarks = false; double LiveY = 0; };
 	FPlace PlaceOf(const FDef& D)
 	{
 		FPlace P;
@@ -174,6 +174,7 @@ namespace S47AnchorActsLocal
 		else
 		{
 			const S47SaroAnchors::FAnchor& A = S47SaroAnchors::Get(SA(D.Anchor));
+			P.bLiveStage = A.bLiveStage; P.bStageFromMarks = A.bStageFromMarks; P.LiveY = A.LiveStageY;
 			P.SeatX = A.SeatX; P.SeatZ = A.SeatZ; P.SeatM = A.SeatM; P.StageX = A.StageX; P.StageUp = A.StageUp; P.StageZ = A.StageZ; P.bFromMarks = A.bFromMarks;
 		}
 		if (D.Up >= 0) P.StageUp = D.Up;
@@ -266,9 +267,13 @@ namespace S47AnchorActsLocal
 		else if (!bIndoorStage) Y = US47Night::SaroFloorAt(M->Web, S.X, S.Z);
 		double Z = S.Z;
 		// the print on the glass's outer face (the table's Stage is the peek spot outside it), its height over the room's floor
-		if (D.Act == EAct::Handprint && !P.bFromMarks) Z = FS47WindowWarn::GlassZ - .05;
+		if (D.Act == EAct::Handprint && P.bLiveStage)
+			Z += FS47WindowWarn::GlassZ - .05 - S47SaroAnchors::Def(SA::CtrlGlassHigh).StageZ;
+		else if (D.Act == EAct::Handprint && !P.bStageFromMarks) Z = FS47WindowWarn::GlassZ - .05;
 		OutGround = FVector(S.X, Y, Z);
-		Out = FVector(S.X, Y + P.StageUp, Z);
+		// Keep ground-bound acts on their support and the print at pane height.
+		const bool bAbsolute = P.bLiveStage && D.Up < 0 && D.Act != EAct::Handprint;
+		Out = FVector(S.X, bAbsolute ? P.LiveY : Y + P.StageUp, Z);
 		if (bOutFound) *bOutFound = bFound;
 		return true;
 	}
