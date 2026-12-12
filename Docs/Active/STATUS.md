@@ -52,6 +52,10 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **2D | VERIFIED i korridoren kl. 19.33 CET** 69c7dc9f2. Alle fire feilene fra dd964d3f5 er lukket i tre separate bildeprøver. Tre dører med tolv materialspor per prøve. Med Lookdev var ni spor erstattet. Uten Lookdev beholdt alle tolv originalmaterialene. Toalettveggen hadde 112 trekanter med låst dør og 98 med ferdig rom. Arkivveggen hadde 50 med aktivt arkivmateriale. Ingen trekanter over vindusåpningen. Selvtest 11 298/11 298.
 
+**2D og 3 | VERIFIED i delprøver ved 69c7dc9f2** På Main besto OPS-navigasjon 46/46, stasjonsarkiv 13/13, OPS-arkiv 6/6 og antenneservice 379/379 med seks gjenopprettinger. En eldre syntetisk lagring med storyDirector og spine besto Fortsett. Unreal Editor åpnet Main med fem undernivåer, 3 054 unike aktører og 70 anker-ID-er. Ti aktørvalg besto og kartfilene var uendret.
+
+**IN PROGRESS** Ved 200 % tekst var OPS-overskrifter overlappende og to faner utenfor glasset. Det første bildet etter Fortsett i Station 01 er svært mørkt selv med oppvarming. Undersøk faktisk innfading.
+
 **5 | BLOCKED før frysing** 63 usporede modellfiler. Ingen eksterne referanser funnet i Unreal Asset Registry. Alle fem kontrollnivåene viste Main som referanse. Filene ligger urørt.
 
 **2C VERIFIED for to bonusprøver** Med 923 aktører besto Night Shift strømbrudd på 65,5 s og Dead Air stasjonskontroll med tre bilder og lukket spillprosess. Begge bruker 417 modeller, 138 lys og 148 dekaler. FS47TownSites::Begin krever Freeform for skole, Grange og de 205 delene på kirkegården. Fem bilder fra strømbruddet og tre fra Dead Air gjennomgått.

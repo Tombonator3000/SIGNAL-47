@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 19.33 CET ved 69c7dc9f2. D333 urørt. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Kontorprøven er lukket i office/checkpoint.out. Sjekk systemctl --user list-units 's47-e6-*', station/run.out og station/warm.out før neste jobb med q.py. Kontroller OPS, stasjonsarkiv, antenneservice, lagring og første synlige bilde etter Fortsett. Ikke gjenta append. Behold alle kartkopier i etappe6/backup. Etappe 4 i ticker/frame/frame3.patch og ticker/exact.patch er utkast. Bevar wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler og wt-n1 9d71308d8. 143 opprinnelige statuslinjer, 20 sporede, bevart.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 19.48 CET ved e59823631. D333 urørt. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Se station/proof.out og editor/main2.log. Fem kildefiler under kontroll i opsfix/changed.sha utover de 143 opprinnelige statuslinjene, 20 sporede. Sjekk systemctl --user list-units 's47-e6-*' og opsfix/execute.out før videre q.py. Kontroller seks OPS-bilder før selvtest og ruteprøver. Ingen ny append. Kartkopier i etappe6/backup. Farm undersøker 2C i backdoor og plan arbeider med feltankre i ticker/anchor, kun i arbeidsroten. Bevar wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler og wt-n1 9d71308d8.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
