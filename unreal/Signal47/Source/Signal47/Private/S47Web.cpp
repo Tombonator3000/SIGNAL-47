@@ -875,6 +875,9 @@ void AS47Web::BeginPlay()
 	S47Startup::Mark(TEXT("Web:760 BuildRetroProps()")); // LAG-STARTUP-20261126 (log only)
 	BuildAuthoredArray();
 	S47Startup::Mark(TEXT("Web:761 BuildAuthoredArray()")); // LAG-STARTUP-20261126 (log only)
+	// Town props and diner claim their parts by plan id before creating fallback components.
+	TownLevel = MakeShared<FS47TownLevel>();
+	TownLevel->Load(GetWorld());
 	// (Unreal only) the free models in the world, Config/Props (S47Props.h)
 	if (AS47Props* Props = GetWorld()->SpawnActor<AS47Props>()) Props->Build(this);
 	S47Startup::Mark(TEXT("Web:763 if (AS47Props Props = GetWorld()->SpawnActorAS47Props>()) Props->Build")); // LAG-STARTUP-20261126 (log only)
@@ -882,9 +885,6 @@ void AS47Web::BeginPlay()
 	S47Startup::Mark(TEXT("Web:764 BuildRadioStation()")); // LAG-STARTUP-20261126 (log only)
 	BuildCalicheStreet();
 	S47Startup::Mark(TEXT("Web:765 BuildCalicheStreet()")); // LAG-STARTUP-20261126 (log only)
-	// The diner claims its fixed decoration by plan id before creating fallback components.
-	TownLevel = MakeShared<FS47TownLevel>();
-	TownLevel->Load(GetWorld());
 	BuildMesaDiner();
 	S47Startup::Mark(TEXT("Web:766 BuildMesaDiner()")); // LAG-STARTUP-20261126 (log only)
 	BuildCalicheNature();

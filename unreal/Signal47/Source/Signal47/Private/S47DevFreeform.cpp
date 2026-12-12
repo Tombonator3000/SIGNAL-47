@@ -1,5 +1,5 @@
-#include "S47EyeAdapt.h"
 #include "S47DevFreeform.h"
+#include "S47EyeAdapt.h"
 #include "S47NightPage.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/App.h"

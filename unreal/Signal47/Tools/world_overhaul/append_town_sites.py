@@ -1,4 +1,6 @@
-"""One additive Caliche_Town migration. Use separate dry-run and append reports.
+"""Add reviewed parts to Caliche_Town. Keep separate dry-run and append reports.
+For the store and homes, provide the previous append report, the same diner
+diagnostic, Config/Props/town.json and Content/CalicheHomes/assembly.json.
 Run verify in a fresh UE Python commandlet with the append report and original backup.
 """
 import argparse
@@ -44,7 +46,72 @@ def sources(args):
         sites[key] = dict(entry, DynamicRoleTag=key)
     if args.diner_log:
         sites.update(diner_parts(args.diner_log, inventory))
+    if args.store_config:
+        require(args.diner_log is not None and args.previous_report is not None, 'Require reviewed Town migration')
+        parts.update(sites)
+        sites = store_parts(args.store_config, inventory)
+    if args.homes_assembly:
+        require(args.store_config, 'Expected the original store plan')
+        sites.update(home_parts(args.homes_assembly, inventory))
     return parts, anchors, sites
+
+
+def home_parts(assembly, inventory):
+    require(digest(assembly) == '681e7336ef15729360fa218adafe31cce5151c5b9216a0b4198e04aa949e3e18',
+            'Unexpected Caliche Homes assembly')
+    plan = json.loads(assembly.read_bytes())
+    require(len(plan['parts']) == 12 and len(plan['signs']) == 2, 'Wrong homes plan')
+    result = {}
+    # H05-H07 reuse the same meshes, and share the same source owner.
+    for name, spec in {**plan['parts'], **plan['signs']}.items():
+        x, up, z = spec['site_world_three_m']
+        target = [x * 100, z * 100, up * 100]
+        entry, = [m for m in inventory if m['SourceOwner'] == 'S47Web_0:S47CalicheHomes'
+                  and m['StaticMesh'] == spec['asset']
+                  and math.dist([m['Location'][k] for k in 'xyz'], target) < .001]
+        require(all(abs(v) < .00001 for v in entry['Rotation'].values())
+                and all(abs(v-1) < .00001 for v in entry['Scale3D'].values()), f'Pose {name}')
+        require(entry['bVisible'] and entry['CastShadow'] and entry['ReceivesDecals']
+                and not entry['bTransientMesh'] and not entry['IsHISM']
+                and entry['CollisionEnabled'] == 'QueryOnly' and entry['VisibilityResponse'] == 'Block',
+                f'Flags {name}')
+        if name in plan['signs']:
+            slots = {s['SlotIndex']: s['MaterialPath'].split('.')[-1] for s in entry['MaterialOverrides']}
+            require(slots == {0: 'MI_W638', 1: 'MI_W641', 2: 'MI_W642'}, f'Sign materials {name}')
+        key = 'S47TownPart.homes.' + name
+        result[key] = dict(entry, ComponentName=name, DynamicRoleTag=key)
+    require(len(result) == 14, 'Duplicate house identity')
+    return result
+
+
+# Reconstruct the four authored props, before the mode-specific Lift mesh and light MIDs.
+def store_parts(config, inventory):
+    require(digest(config) == '27f32595516bcf5ebdd68e4843444e617ba403fd4e475bfebfb1a4fd3880c6e1', 'Different store plan')
+    data = json.loads(config.read_bytes())['props']
+    entries = {}
+    for ident in ('gasStation', 'gasSignFaces', 'gasCanopyTubes', 'gasInsideTubes'):
+        m, = [v for v in inventory if v['ComponentName'].startswith('Prop_' + ident + '_')]
+        p, = [v for v in data if v.get('id') == ident]
+        require(p['parent'] == 'world.town.group' and not p['trace'] and not p['ground']
+                and not p.get('local'), f'Parent or placement policy {ident}')
+        x, up, z = p['at']
+        require(math.dist([m['Location'][v] for v in 'xyz'], [x*100, z*100, up*100]) < .001,
+                f'Location {ident}')
+        require(all(abs(r) < .00001 for r in m['Rotation'].values())
+                and all(i == 1 for i in m['Scale3D'].values()), f'Rotation or scale {ident}')
+        require(m['CollisionEnabled'] == 'QueryOnly' and m['VisibilityResponse'] == 'Block',
+                f'Collision {ident}')
+        require(m['CastShadow'] and m['ReceivesDecals'] and not m['IsHISM'], f'Flags {ident}')
+        model = p['model']
+        original = model if model.startswith('/Game/') else f'/Game/Free/Town/gas_station/StaticMeshes/{model}.{model}'
+        if ident != 'gasStation':
+            require(m['StaticMesh'] == original, f'Unexpected store plan or inventory for {ident}')
+        else:
+            require(original.endswith('/gas_station_Station.gas_station_Station'),
+                    f'Expected the original station mesh for {ident}')
+        key = 'S47TownPart.store.' + ident
+        entries[key] = dict(m, ComponentName='Store_' + ident, StaticMesh=original, DynamicRoleTag=key, MaterialOverrides=[])
+    return entries
 
 
 # SHA-256 of the reviewed index-to-plan-id pairs in the diagnostic run.
@@ -134,7 +201,12 @@ def inspect_level(editor, parts, anchors, sites):
             mode = unreal.CollisionEnabled.NO_COLLISION if diner else unreal.CollisionEnabled.QUERY_ONLY
             wanted = [unreal.CollisionResponseType.ECR_IGNORE.value] * 6
             if not diner:
-                wanted[:2] = [unreal.CollisionResponseType.ECR_BLOCK.value] * 2
+                store = key.startswith('S47TownPart.store.')
+                count = 2 if key in baker.TOWN_USE_MODELS else 1
+                wanted[:count] = [unreal.CollisionResponseType.ECR_BLOCK.value] * count
+                if store:
+                    require(comp.get_editor_property('mobility') == unreal.ComponentMobility.MOVABLE
+                            and not comp.get_editor_property('override_materials'), f'Store variant base {key}')
             require(comp.get_collision_enabled() == mode and responses == wanted, f'Collision {key}')
             require(comp.get_editor_property('visible') and not comp.get_editor_property('hidden_in_game')
                     and comp.get_editor_property('cast_shadow') == entry['CastShadow']
@@ -148,7 +220,8 @@ def append_site(editor, key, entry):
     actor = editor.spawn_actor_from_class(unreal.StaticMeshActor, baker._ue_vec(entry['Location']),
                                           baker._ue_rot(entry['Rotation']))
     comp = actor.static_mesh_component
-    comp.set_mobility(unreal.ComponentMobility.STATIC)
+    movable = key.startswith('S47TownPart.store.')
+    comp.set_mobility(unreal.ComponentMobility.MOVABLE if movable else unreal.ComponentMobility.STATIC)
     comp.set_static_mesh(unreal.load_asset(entry['StaticMesh']))
     for slot in entry['MaterialOverrides']:
         comp.set_material(slot['SlotIndex'], unreal.load_asset(slot['MaterialPath']))
@@ -179,6 +252,9 @@ def main(args):
         require(before == digest(package), 'Backup does not match the current map')
         require(not args.report.exists(), 'Use a new report path')
         current = inspect_level(editor, parts, anchors, sites)
+        if args.store_config:
+            previous = json.loads(args.previous_report.read_bytes())
+            require(previous['mode'] == 'append' and current == previous['actors'], 'Town differs from reviewed report')
         for entry in sites.values():
             for path in [entry['StaticMesh']] + [m['MaterialPath'] for m in entry['MaterialOverrides']]:
                 require(unreal.load_asset(path) is not None, f'Missing {path}')
@@ -201,5 +277,8 @@ if __name__ == '__main__':
     for arg in ('inventory', 'baseline', 'backup', 'report'):
         parser.add_argument('--' + arg, required=True, type=Path)
     parser.add_argument('--diner-log', type=Path)
+    parser.add_argument('--store-config', type=Path)
+    parser.add_argument('--homes-assembly', type=Path)
+    parser.add_argument('--previous-report', type=Path)
     parser.add_argument('--mode', required=True, choices=('dry-run', 'append', 'verify'))
     main(parser.parse_args())

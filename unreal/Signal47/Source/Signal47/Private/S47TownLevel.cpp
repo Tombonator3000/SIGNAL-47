@@ -7,11 +7,11 @@
 
 namespace
 {
- void ShowTownPart(UStaticMeshComponent* Part, bool bShow)
+ void ShowTownPart(UStaticMeshComponent* Part, bool bShow, bool bQueryProp)
  {
   if (!Part || !IsValid(Part->GetOwner())) return;
   Part->GetOwner()->SetActorHiddenInGame(!bShow);
-  Part->GetOwner()->SetActorEnableCollision(bShow);
+  Part->GetOwner()->SetActorEnableCollision(bShow || bQueryProp);
  }
 }
 
@@ -62,7 +62,7 @@ void FS47TownLevel::Load(UWorld* World)
  UE_LOG(LogTemp, Display, TEXT("S47 Town: %d parts indexed"), Parts.Num());
 }
 
-UStaticMeshComponent* FS47TownLevel::Claim(FName Key, const FTransform* WalkPlan)
+UStaticMeshComponent* FS47TownLevel::Claim(FName Key, const FTransform* WalkPlan, const UStaticMesh* ExpectedMesh, EProp Prop)
 {
  const auto* Found = Parts.Find(Key);
  auto* Part = Found ? Found->Get() : nullptr;
@@ -75,8 +75,22 @@ UStaticMeshComponent* FS47TownLevel::Claim(FName Key, const FTransform* WalkPlan
   UE_LOG(LogTemp, Error, TEXT("S47 Town: %s misaligned with walk plan, keeping runtime part"), *Key.ToString());
   return nullptr;
  }
+ // The sign posts and the store's sockets use exact plan heights. House height is authored.
+ if (Prop != EProp::None)
+ {
+  if (!WalkPlan || Part->GetStaticMesh() != ExpectedMesh
+      || (Prop == EProp::Store && Part->Mobility != EComponentMobility::Movable)
+      || (Prop != EProp::Home && FMath::Abs(Part->GetComponentLocation().Z - WalkPlan->GetLocation().Z) > 1.0))
+  {
+   UE_LOG(LogTemp, Error, TEXT("S47 Town: %s incompatible with prop plan, keeping runtime part"), *Key.ToString());
+   return nullptr;
+  }
+  // These props retain query collision outside town, as on Web. CalicheGround probes
+  // the shells and store variants copy effective collision even when starting at SARO.
+  QueryProps.Add(Key);
+ }
  Claimed.Add(Key);
- ShowTownPart(Part, bShow);
+ ShowTownPart(Part, bShow, Prop != EProp::None);
  return Part;
 }
 
@@ -84,7 +98,7 @@ void FS47TownLevel::SetArea(const FString& Area, bool bVisible)
 {
  if (bShow == bVisible) return;
  bShow = bVisible;
- for (FName Key : Claimed) ShowTownPart(Parts.FindChecked(Key).Get(), bShow);
+ for (FName Key : Claimed) ShowTownPart(Parts.FindChecked(Key).Get(), bShow, QueryProps.Contains(Key));
  UE_LOG(LogTemp, Display, TEXT("S47 Town: %d/%d bound, shown=%d area=%s"), Claimed.Num(), Parts.Num(), bShow, *Area);
 }
 
@@ -94,5 +108,6 @@ void FS47TownLevel::Unload()
  Stream.Reset();
  Parts.Reset();
  Claimed.Reset();
+ QueryProps.Reset();
  bShow = false;
 }

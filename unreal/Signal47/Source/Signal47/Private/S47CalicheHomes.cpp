@@ -1,6 +1,7 @@
 #include "S47CalicheHomes.h"
 #include "S47StationPhone.h"
 #include "S47Web.h"
+#include "S47TownLevel.h"
 #include "S47Three.h"
 #include "S47RoadTerrain.h"
 #include "Components/StaticMeshComponent.h"
@@ -187,12 +188,28 @@ TSharedPtr<FS47CalicheHomes> FS47CalicheHomes::Build(AS47Web* W,bool bTownReady)
  }
  // Aktiver ett samlet sett før US47World::Init/EnsureLegs. Kopien av
  // kjørehindringene får dermed de fire stolpene på deres nye plass.
+ int32 Bound=0;
  for(auto& R:Ready)
  {
-  R.Comp->RegisterComponent();R.Comp->SetWorldLocation(S47Three::ToUE(R.At));R.Comp->SetWorldRotation(FRotator::ZeroRotator);
+  // Claim only after all checks and staging succeed. H05-H07 reuse assets but belong to CalicheAccess.
+  const FName Key=FS47TownLevel::RemodelKey(TEXT("homes"),R.Name);
+  const FTransform Plan(FQuat::Identity,S47Three::ToUE(R.At));
+  const auto Prop=R.Name.StartsWith(TEXT("SM_Homes_Sign"))?FS47TownLevel::EProp::Sign:FS47TownLevel::EProp::Home;
+  auto* Baked=W->TownLevel?W->TownLevel->Claim(Key,&Plan,R.Mesh,Prop):nullptr;
+  if(Baked)
+  {
+   // Only the unregistered fallback belongs to Web. Keep authored materials and transforms.
+   R.Comp->DestroyComponent();R.Comp=Baked;++Bound;
+  }
+  else
+  {
+   R.Comp->ComponentTags.AddUnique(Key);
+   R.Comp->RegisterComponent();R.Comp->SetWorldLocation(Plan.GetLocation());R.Comp->SetWorldRotation(FRotator::ZeroRotator);
+  }
   const int32 I=W->AdoptNode(R.Comp,Parent,TEXT("caliche-homes:")+R.Name);F->Installed.Add({I,Triangles(R.Mesh),R.Comp,R.Mesh});
   if(R.Name.StartsWith(TEXT("SM_Homes_Sign")))++F->SignParts;else ++F->HouseParts;
  }
+ UE_LOG(LogS47CalicheHomes,Display,TEXT("S47 Town: Caliche homes bound %d/%d"),Bound,Ready.Num());
  for(const auto& Cut:Cuts)
  {
   Cut.Comp->SetStaticMesh(Cut.Mesh);for(int32 I=0;I<Cut.Materials.Num();++I)Cut.Comp->SetMaterial(I,Cut.Materials[I]);

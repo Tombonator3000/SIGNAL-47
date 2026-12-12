@@ -1046,6 +1046,56 @@ void FS47FreeformTest::Step(double Dt)
  if(FParse::Param(FCommandLine::Get(),TEXT("S47ShopBasketTest")))
  {
   if(Age>120){Finish(false,TEXT("bounded store basket test timeout"));return;}
+  // -S47StoreCollisionCheck extends the basket route in the migrated town with the default lift variants.
+  auto StoreCollision=[&](bool InTown)
+  {
+   if(!FParse::Param(FCommandLine::Get(),TEXT("S47StoreCollisionCheck")))return true;
+   const TCHAR* Area=InTown?TEXT("diner"):TEXT("saro");
+   if(!Check(M->Web&&M->Web->AreaName()==Area,FString::Printf(TEXT("store collision fixture reached %s"),Area)))return false;
+   UStaticMeshComponent* Station=nullptr;
+   for(const TCHAR* Id:{TEXT("gasStation"),TEXT("gasInsideTubes"),TEXT("gasCanopyTubes"),TEXT("gasSignFaces")})
+   {
+    UStaticMeshComponent* C=AS47Props::PlacedMesh(Id);
+    AActor* Owner=IsValid(C)?C->GetOwner():nullptr;
+    const FName Tag(*(FString(TEXT("S47TownPart.store."))+Id));
+    if(!Check(IsValid(Owner)&&Owner->ActorHasTag(Tag)&&Owner->GetRootComponent()==C&&C->IsRegistered()&&C->GetStaticMesh()
+       &&Owner->IsHidden()==!InTown&&Owner->GetActorEnableCollision()&&C->GetCollisionEnabled()==ECollisionEnabled::QueryOnly,
+       FString::Printf(TEXT("%s streamed root, area visibility and effective query collision in %s"),Id,Area)))return false;
+    if(FCString::Strcmp(Id,TEXT("gasStation"))==0)Station=C;
+   }
+   // Freeform opens the rear rooms on the first town tick. Begin() in the stock fixture
+   // closes them again just before the second return to SARO.
+   if(Stage==0||Stage==87083)
+   {
+    const TCHAR* Plain=S47OneStation::FreeformTripo()?TEXT("SM_CalicheStation_NoRegularPump"):TEXT("gas_station_Station");
+    return Check(Station&&!Station->IsVisible()&&Station->GetStaticMesh()->GetName()==Plain
+       &&Station->GetCollisionResponseToChannel(ECC_Visibility)==ECR_Block,TEXT("plain station hidden in SARO with query collision"));
+   }
+   using S47CalicheLift::EObject;
+   if(!Check(Station&&Station->GetStaticMesh()->GetName().EndsWith(TEXT("_Lift"))&&Station->IsVisible()==InTown
+      &&S47CalicheLift::Shows(EObject::Counter)&&S47CalicheLift::Shows(EObject::Canopy),TEXT("station visibility and lifted counter and canopy")))return false;
+   TArray<UStaticMeshComponent*> Parts;
+   Station->GetOwner()->GetComponents<UStaticMeshComponent>(Parts);
+   int32 Counters=0,Columns=0;
+   for(UStaticMeshComponent* Part:Parts)
+   {
+    if(!IsValid(Part)||!Part->GetStaticMesh())continue;
+    const FString Mesh=Part->GetStaticMesh()->GetName();
+    const bool Counter=Mesh==TEXT("SM_CalicheOld_Counter");
+    if(!Counter&&Mesh!=TEXT("SM_CalicheLift_CanopyColumn"))continue;
+    if(!Check(Part->IsRegistered()&&Part->GetCollisionEnabled()==ECollisionEnabled::QueryOnly
+       &&Part->GetCollisionResponseToChannel(ECC_Visibility)==ECR_Block&&bool(Part->bHiddenInGame)==Counter,
+       FString::Printf(TEXT("%s effective visibility collision and variant state in %s"),*Mesh,Area)))return false;
+    if(Counter){++Counters;continue;}
+    // Probe each column's own UCX above the pump. The old canopy still collides in the same space.
+    const FVector ColumnCenter=Part->GetComponentLocation()+FVector(0,0,270),Offset(95,0,0);
+    FHitResult Hit;
+    if(!Check(Part->LineTraceComponent(Hit,ColumnCenter-Offset,ColumnCenter+Offset,FCollisionQueryParams(TEXT("S47StoreColumn"),false))&&Hit.bBlockingHit,
+       FString::Printf(TEXT("canopy column UCX blocks a probe in %s"),Area)))return false;
+    ++Columns;
+   }
+   return Check(Counters==1&&Columns==2,FString::Printf(TEXT("store collision in %s found %d old counter and %d lifted columns"),Area,Counters,Columns));
+  };
   auto Contents=[&](){const auto& C=F.Field->ParcelContents();return C.Num()==2&&C.FindRef(TEXT("fuse"))==2&&C.FindRef(TEXT("relay"))==1;};
   auto StockUnchanged=[&](){return F.InventoryCount(TEXT("fuse"))==ShopFuses&&F.InventoryCount(TEXT("relay"))==ShopRelays;};
   auto Place=[&](const FVector& P){M->Player->Place(P.X,P.Z,0);};
@@ -1071,6 +1121,7 @@ void FS47FreeformTest::Step(double Dt)
    if(!Check(M->Flow->bDevRun&&F.Field&&F.Field->ParcelStage()==0&&F.Budget()>=35,TEXT("isolated store fixture starts with funds and no parcel")))return;
    M->UI->Close(true);F.Director->Stop();const double Hour=FMath::Fmod(F.Clock(),86400.);
    if(!Check(F.TestAdvance(FMath::Fmod(10*3600.-Hour+86400.,86400.)),TEXT("store fixture advances real clock to trading hours")))return;
+   if(!StoreCollision(false))return;
    ShopCash=F.Budget();ShopFuses=F.InventoryCount(TEXT("fuse"));ShopRelays=F.InventoryCount(TEXT("relay"));ShopDelivered=F.Field->DeliveredParcels();ShopCargo=F.Field->CargoDeliveries();
    M->World->PlaceTruck(TEXT("diner"));M->World->Enter(TEXT("diner"));Go(8701,.4);return;
   }
@@ -1081,6 +1132,7 @@ void FS47FreeformTest::Step(double Dt)
   }
   if(Stage==87011)
   {
+   if(!StoreCollision(true))return;
    const FVector Counter=F.Field->InteractionPoint(TEXT("ff:shop"));
    if(!Check(FVector2D(M->Player->Pos.X-Counter.X,M->Player->Pos.Z-Counter.Z).Size()<2.4&&FMath::Abs(M->Player->FloorY-Counter.Y)<3.,TEXT("outside-wall rejection fixture is within ordinary counter distance and height range")))return;
    if(!Check(!F.Field->Purchase(TEXT("fuse"))&&F.Budget()==ShopCash&&F.Field->ParcelStage()==0,TEXT("ordinary purchase is rejected outside the shop wall even within counter range")))return;
@@ -1229,7 +1281,9 @@ void FS47FreeformTest::Step(double Dt)
   }
   if(Stage==8707)
   {
-   if(M->World->bBusy)return;M->World->PlaceTruck(TEXT("saro"));const FVector Cargo=F.Field->InteractionPoint(TEXT("ff:cargo"));Place(Cargo+FVector(1.4,0,0));F.Field->Use(TEXT("ff:cargo"));
+   if(M->World->bBusy)return;
+   if(!StoreCollision(false))return;
+   M->World->PlaceTruck(TEXT("saro"));const FVector Cargo=F.Field->InteractionPoint(TEXT("ff:cargo"));Place(Cargo+FVector(1.4,0,0));F.Field->Use(TEXT("ff:cargo"));
    // Critic 12 Nov: the loaded rack opens its panel; unloading is its button.
    if(!Check(F.Field->ParcelStage()==3&&M->UI->Modal(),TEXT("the loaded rack opens its panel and keeps the parcel until its unload button")))return;
    F.Field->UnloadFromRack();M->UI->Close(true);
@@ -1256,6 +1310,7 @@ void FS47FreeformTest::Step(double Dt)
   }
   if(Stage==87082)
   {
+   if(!StoreCollision(true))return;
    ShopCash=F.Budget();ShopRelays=F.InventoryCount(TEXT("relay"));
    if(!PickSupply(TEXT("fuse")))return;
    if(!Check(F.Field->Purchase(TEXT("fuse"))&&F.InventoryCount(TEXT("fuse"))==98&&F.Field->ParcelContents().FindRef(TEXT("fuse"))==1&&F.Budget()==ShopCash-5,TEXT("explicit stock-98 fixture buys one paid fuse up to combined cap99")))return;
@@ -1271,7 +1326,9 @@ void FS47FreeformTest::Step(double Dt)
   }
   if(Stage==87083)
   {
-   if(M->World->bBusy)return;const FVector Receiving=F.Field->InteractionPoint(TEXT("ff:delivery"));Place(Receiving+FVector(0,0,1.5));F.Field->Use(TEXT("ff:delivery"));
+   if(M->World->bBusy)return;
+   if(!StoreCollision(false))return;
+   const FVector Receiving=F.Field->InteractionPoint(TEXT("ff:delivery"));Place(Receiving+FVector(0,0,1.5));F.Field->Use(TEXT("ff:delivery"));
    const auto& C=F.Field->ParcelContents();
    if(!Check(F.Field->ParcelStage()==2&&C.Num()==2&&C.FindRef(TEXT("fuse"))==1&&C.FindRef(TEXT("relay"))==1&&F.InventoryCount(TEXT("fuse"))==99&&F.InventoryCount(TEXT("relay"))==ShopRelays&&F.Budget()==ShopCash-30&&F.Field->DeliveredParcels()==ShopDelivered&&F.Field->CargoDeliveries()==ShopCargo&&F.Field->ServiceSupplyDeliveries()==WorkBudget,TEXT("one full stock item blocks the entire delivery without partial credit, parcel loss, charge or counters")))return;
    if(!Check(F.Field->Consume(TEXT("fuse")),TEXT("explicit boundary fixture frees one stock slot")))return;

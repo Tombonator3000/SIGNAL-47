@@ -38,6 +38,7 @@
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "S47TownLevel.h"
 #include "S47World.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -324,15 +325,24 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		// placements retain zero pitch/roll, including every door and vehicle.
 		const double Pitch = Num(P, TEXT("pitch"), 0), Roll = Num(P, TEXT("roll"), 0);
 		const FTransform T = ThreeToUE(Th, Yaw, Scale, Pitch, Roll);
-		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W, *FString::Printf(TEXT("Prop_%s_%d"), *Id, Placed.Num()));
-		C->SetMobility(EComponentMobility::Movable);
-		C->SetStaticMesh(Mesh);
+		const bool bStore = !bLocal && Name == TEXT("town.json") && (Id == TEXT("gasStation") || Id == TEXT("gasCanopyTubes")
+			|| Id == TEXT("gasInsideTubes") || Id == TEXT("gasSignFaces"));
+		UStaticMeshComponent* C = nullptr;
+		if (bStore && W->TownLevel)
+			C = W->TownLevel->Claim(FS47TownLevel::RemodelKey(TEXT("store"), Id), &T, Mesh, FS47TownLevel::EProp::Store);
+		const bool bBound = C != nullptr;
+		if (!C)
+		{
+			C = NewObject<UStaticMeshComponent>(W, *FString::Printf(TEXT("Prop_%s_%d"), *Id, Placed.Num()));
+			C->SetMobility(EComponentMobility::Movable);
+			C->SetStaticMesh(Mesh);
+		}
 		// D44-20261110: a Nanite model whose material's base was never marked for Nanite draws with the grey default material in the
 		// packaged game, though not in the editor (which marks it in memory). The hall dresser's base is the engine's own glTF
 		// default, which cannot be saved. Such a prop is drawn from its ordinary mesh instead, decided before it is registered.
 		if (Mesh->HasValidNaniteData())
 			for (const FStaticMaterial& Slot : Mesh->GetStaticMaterials())
-				if (const UMaterial* Base = Slot.MaterialInterface ? Slot.MaterialInterface->GetMaterial() : nullptr; Base && !Base->bUsedWithNanite)
+				if (const UMaterial* Base = Slot.MaterialInterface ? Slot.MaterialInterface->GetMaterial() : nullptr; Base && !Base->GetUsageByFlag(MATUSAGE_Nanite))
 				{
 					C->SetForceDisableNanite(true);
 					UE_LOG(LogS47Props, Display, TEXT("S47: props: %s %s: drawn without Nanite (%s is not marked for it)"), *Name, *Id, *Base->GetPathName());
@@ -345,9 +355,16 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 		// (trace false: the exported things to use behind it answer the use trace as before)
 		if (!Hidden.IsEmpty() && Bool(P, TEXT("trace"), true)) C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
-		C->SetCastShadow(true);
-		C->RegisterComponent();
-		if (bLocal)
+		if (!bBound)
+		{
+			C->SetCastShadow(true);
+			C->RegisterComponent();
+		}
+		if (bBound)
+		{
+			UE_LOG(LogS47Props, Display, TEXT("S47 Town: store bound %s %s"), *Id, *Mesh->GetPathName());
+		}
+		else if (bLocal)
 		{
 			// in the parent's own terms: it goes where the story moves the node (S47Town PlaceCar)
 			if (FMath::IsNaN(Th.Y)) Th.Y = 0;

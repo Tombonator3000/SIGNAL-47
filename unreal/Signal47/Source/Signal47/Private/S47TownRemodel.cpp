@@ -593,7 +593,7 @@ namespace
   const UStaticMesh* Mesh = C ? C->GetStaticMesh() : nullptr;
   if (!Mesh || !Mesh->HasValidNaniteData()) return;
   for (const FStaticMaterial& Slot : Mesh->GetStaticMaterials())
-   if (const UMaterial* Base = Slot.MaterialInterface ? Slot.MaterialInterface->GetMaterial() : nullptr; Base && !Base->bUsedWithNanite)
+   if (const UMaterial* Base = Slot.MaterialInterface ? Slot.MaterialInterface->GetMaterial() : nullptr; Base && !Base->GetUsageByFlag(MATUSAGE_Nanite))
    {
     C->SetForceDisableNanite(true);
     UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s %s: drawn without Nanite (%s is not marked for it)"), *Building, *Part, *Base->GetPathName());
