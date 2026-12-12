@@ -1,4 +1,5 @@
 #include "S47SaroToilet.h"
+#include "S47OfficeAudit.h"
 #include "S47SaroInside.h"
 #include "S47TextCritic.h"
 #include "S47Image.h"
@@ -687,7 +688,9 @@ namespace S47SaroToiletLocal
    const FS47WebNode* N = W->Node(C.Node);
    auto* Comp = N && N->Geo == C.Geo ? Cast<UStaticMeshComponent>(N->Comp.Get()) : nullptr;
    bool bAll = false;
+   UStaticMesh* Before = Comp ? Comp->GetStaticMesh() : nullptr;
    const int32 Got = Comp ? CutComponent(W, Comp, C.Box, bAll) : -1;
+   if (C.Geo == 313 && Comp) S47OfficeWindow::RestroomCut(W, Comp, Before, Comp->GetStaticMesh());
    if (bAll) { W->SetVisible(C.Node, false); Comp->SetVisibility(false); Comp->SetHiddenInGame(true); Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
    Report += FString::Printf(TEXT(" g%d %s"), C.Geo, Got < 0 ? TEXT("kept (no CPU data)") : *FString::Printf(TEXT("-%d%s"), Got, Got < C.Min || Got > C.Max ? TEXT(" (unexpected)") : TEXT("")));
   }

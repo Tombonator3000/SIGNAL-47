@@ -1,4 +1,5 @@
 #include "S47SaroDoorDetail.h"
+#include "S47OfficeAudit.h"
 
 #include "S47Three.h"
 #include "S47Web.h"
@@ -192,7 +193,7 @@ namespace
   C->SetGenerateOverlapEvents(false); C->SetCastShadow(true); SetMaterials(C, Kit, bServiceLeaf);
   W->AddInstanceComponent(C); C->RegisterComponent(); Node = W->AdoptNode(C, Parent, Name); return C;
  }
- bool CurrentMaterials(const UStaticMeshComponent* C, const FKit& Kit, bool bServiceLeaf)
+ bool CurrentMaterials(const AS47Web* W, const UStaticMeshComponent* C, const FKit& Kit, bool bServiceLeaf)
  {
   if (!C || !C->GetStaticMesh()) return false;
   const auto& Slots = C->GetStaticMesh()->GetStaticMaterials();
@@ -202,7 +203,7 @@ namespace
    FName Name = Slots[I].MaterialSlotName;
    if (bServiceLeaf && Name == TEXT("M_Office_Walnut")) Name = TEXT("M_Office_CabinetEnamel");
    UMaterialInterface* const* Expected = Kit.Materials.Find(Name);
-   if (!Expected || C->GetMaterial(I) != *Expected) return false;
+   if (!Expected || !S47Lookdev::MatchesSlot(W, C, I, *Expected)) return false;
   }
   return true;
  }
@@ -304,7 +305,7 @@ bool Audit(AS47Web* W, TArray<FString>& Lines)
     !D.Leaf->bHiddenInGame && !D.Frame->bHiddenInGame &&
     D.Leaf->IsVisible() == W->ObjAt(D.LeafNode).Shown() && D.Frame->IsVisible() == W->ObjAt(D.FrameNode).Shown() &&
     D.Leaf->GetCollisionEnabled() == ECollisionEnabled::NoCollision && D.Frame->GetCollisionEnabled() == ECollisionEnabled::NoCollision &&
-    CurrentMaterials(D.Leaf.Get(),Have->Kit,!D.bArchive) && CurrentMaterials(D.Frame.Get(),Have->Kit,false);
+    CurrentMaterials(W,D.Leaf.Get(),Have->Kit,!D.bArchive) && CurrentMaterials(W,D.Frame.Get(),Have->Kit,false);
   }
   for (const FOld& Old : D.Old)
   {

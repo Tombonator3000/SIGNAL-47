@@ -26,6 +26,7 @@
 #include "S47Story.h"
 #include "S47Three.h"
 #include "S47Web.h"
+#include "S47OfficeAudit.h"
 #include "S47World.h"
 #include "S47WorldLayer.h"
 #include "Misc/CommandLine.h"
@@ -161,7 +162,7 @@ namespace
   bool bBuilt[PartCount] = {};
   FString Why[PartCount];
   int32 Props[PartCount] = {};
-  TWeakObjectPtr<UMaterialInterface> Block, Floor;
+  TWeakObjectPtr<UMaterialInterface> Block, Floor, AppliedWall;
   TArray<TWeakObjectPtr<UStaticMeshComponent>> Walls;
   TWeakObjectPtr<UStaticMeshComponent> FloorComp, CeilingComp, LampComp, ThresholdComp;
   TWeakObjectPtr<URectLightComponent> LampLight;
@@ -520,7 +521,8 @@ namespace
   S.Walls.Reset(); S.Walls.Add(Walls);
   // S47Office's green skin over the partition east of the door (x -3.4..-0.94, 6 mm): the same block wall as the rest of the room.
   if (UStaticMeshComponent* Skin = Cast<UStaticMeshComponent>(Named(W, TEXT("annex.group"), TEXT("office:partitionRecords")))) S.Walls.Add(Skin);
-  for (const auto& Wall : S.Walls) Wear(Wall.Get(), FS47SaroInside::RecordsBlock(Block)); // (SARO-INSIDE-20261201: the painted 1986 tint)
+  S.AppliedWall = FS47SaroInside::RecordsBlock(Block);
+  for (const auto& Wall : S.Walls) Wear(Wall.Get(), S.AppliedWall.Get()); // (SARO-INSIDE-20261201: the painted 1986 tint)
   Wear(FloorComp, Floor);
   return true;
  }
@@ -805,6 +807,18 @@ namespace
  }
 }
 
+bool WallBinding(const AS47Web* W, const UStaticMeshComponent* C, UMaterialInterface*& Out)
+{
+ for (const auto& Pair : States)
+ {
+  const FState& S = Pair.Value;
+  if (!Pair.Key.IsValid() || S.Web.Get() != W || !S.bBuilt[Surfaces]) continue;
+  Out = !S.Walls.IsEmpty() && S.Walls[0].Get() == C ? S.AppliedWall.Get() : nullptr;
+  return true; // A broken binding must fail the audit, even if the original is still present.
+ }
+ return false;
+}
+
 void Update(US47Main* M, double Dt)
 {
  if (!M || !OffReason().IsEmpty()) return;
@@ -853,7 +867,12 @@ void Update(US47Main* M, double Dt)
   if (S.bBuilt[Layout]) { RetireNamed(W, TEXT("records:flatCarton")); for (FS47Rect& R : W->CollidersMutable(TEXT("saro"))) if (R.Id == TEXT("records:flatCartons")) R.bEnabled = false; }
  }
  // The export's own materials can come back on a node (a private copy for a story colour): the walls and floor keep the new ones.
- if (S.bBuilt[Surfaces]) { for (const auto& Wall : S.Walls) Wear(Wall.Get(), FS47SaroInside::RecordsBlock(S.Block.Get())); Wear(S.FloorComp.Get(), S.Floor.Get()); }
+ if (S.bBuilt[Surfaces])
+ {
+  S.AppliedWall = FS47SaroInside::RecordsBlock(S.Block.Get());
+  for (const auto& Wall : S.Walls) Wear(Wall.Get(), S.AppliedWall.Get());
+  Wear(S.FloorComp.Get(), S.Floor.Get());
+ }
  // RECORDS-BLEED-20261201 (Tom 1 Dec: light bleeding into the records room): the shells cast shadows from both faces (0: as they were)
  {
   const bool bGuard = CvRecordsBleed.GetValueOnGameThread() != 0;
