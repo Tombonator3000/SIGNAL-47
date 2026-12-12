@@ -20,6 +20,7 @@ Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang kre
 - [x] **2C skolegård | VERIFIED i editor** b9e04be5d. 30/30, hovedrute, alternativrute og nattbesøk på Main. Kontroller pakkekandidaten i 5.
 - [ ] **3 ytelse | IN PROGRESS** Etter kortere kollisjonsberegning gjenstår en separat stans rundt 1,1 s ved kontroll av gangveier. Mål endringer mot samme 129 veier, dører og komponenter. Utkast i gridaudit er uprøvd i motor.
   - **Gameplay Visibility Audit | DEFERRED** Skolebesøket er IMPLEMENTERT og AKTIVERBART i styrt prøve. Klokken ble satt til 22.40. Besøket startet først 23.10 på natt ni. Fire krittmotiver kunne fotograferes, men strekene var svake i begge kart. Undersøk lesbarhet, ventetid, sikt og forbindelsen mellom bjelle og besøk uten testflagg. OPPDAGBAR, FORSTÅELIG og VERIFISERT I VANLIG SPILL er uavklart.
+  - **Gameplay Visibility Audit og 7F | DEFERRED** Ferist og hjulunderlag er AKTIVERBARE i kjøreturen station-before-v2. EngineRattle og EngineTyres i S47AudioWeb.cpp har bare logg. Eget gruslag er IMPLEMENTERT i S47EngineSound.cpp. Lytt på asfalt, grus og ferist med samme kjøretøy. OPPDAGBAR, FORSTÅELIG og VERIFISERT I VANLIG SPILL er uavklart. Unngå dobbelt gruslag.
 
 - [x] **2C kirke | VERIFIED i editor og -game** b8cda382b har 33 faste deler i tillegg til de 105 modellene. Terrengfølgende deler står igjen i kode. Gjenta pakkeprøvene i trinn 5.
 
