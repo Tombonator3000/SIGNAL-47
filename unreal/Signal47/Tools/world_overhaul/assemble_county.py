@@ -141,8 +141,19 @@ def assemble(mode):
                     role = tag
                     require(name == owner and tag.casefold() not in keys, 'wrong owner or duplicate ' + tag)
                     if prefix in ('S47SaroPart.', 'S47TownPart.'):
-                        require(isinstance(actor, unreal.StaticMeshActor) and actor.static_mesh_component.static_mesh,
-                                'invalid mesh actor ' + tag)
+                        if tag.startswith('S47TownPart.convent.'):
+                            require(isinstance(actor, unreal.S47ConventPart), 'invalid convent actor ' + tag)
+                            pieces = actor.get_components_by_class(unreal.StaticMeshComponent)
+                            if actor.uses_mission_church():
+                                c = actor.static_mesh_component
+                                require(len(pieces) == 1 and c and c == pieces[0] and c.static_mesh
+                                        and c.get_attach_parent() == actor.root_component,
+                                        'invalid convent model ' + tag)
+                            else:
+                                require(not pieces, 'mission church active with white church ' + tag)
+                        else:
+                            require(isinstance(actor, unreal.StaticMeshActor) and actor.static_mesh_component.static_mesh,
+                                    'invalid mesh actor ' + tag)
                     if tag.casefold().startswith(shell.wing.PREFIX.casefold()):
                         check_wing(actor, tag, expected_wing, channels)
                     if prefix == 'S47TownLight_':
@@ -164,7 +175,7 @@ def assemble(mode):
     require(counts['SARO_Observatory'] == 481 and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
     for prefix, expected in [('s47saropart.', 171), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
                              ('s47saropart.eastwing.eastwingprop_', 54), (shell.PREFIX.casefold(), 5),
-                             ('s47sarodecal.', 289), ('s47townpart.', 624),
+                             ('s47sarodecal.', 289), ('s47townpart.', 729), ('s47townpart.convent.', 105),
                              ('s47towndecal.', 148), ('s47townlight_', 138), ('s47anchor.saro.', 20), ('s47anchor.town.', 12)]:
         require(sum(k.startswith(prefix) for k in keys) == expected, 'reference count ' + prefix)
     unreal.log(f'S47 preview actors {dict(counts)} markers {dict(markers)}')

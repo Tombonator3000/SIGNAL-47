@@ -1,4 +1,6 @@
 #include "S47TownLevel.h"
+#include "S47Convent.h"
+#include "S47ConventPart.h"
 #include "Components/DecalComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/RectLightComponent.h"
@@ -59,6 +61,11 @@ void FS47TownLevel::Load(UWorld* World)
  for (AActor* A : Level->Actors)
  {
   if (!IsValid(A)) continue;
+  if (A->IsA<AS47ConventPart>())
+  {
+   Layer.Mask(A, true, false);
+   if (!S47Convent::Present()) continue;
+  }
   // A partial tag edit must not leave a second light shining alongside the fallback.
   auto* Lamp = Cast<ULocalLightComponent>(A->GetRootComponent());
   const auto IsLamp = [](FName Tag) { return Tag.ToString().StartsWith(TEXT("S47TownLight_")); };
@@ -257,8 +264,14 @@ void FS47TownLevel::Unload()
  {
   const auto& Old = Pair.Value;
   auto* Part = Old.Part.Get();
-  if (!Part || !Layer.Borrows(Part->GetOwner()) || Part->GetOwner()->GetRootComponent() != Part
-      || Part->GetStaticMesh() != Old.Mesh.Get() || !Part->GetOwner()->ActorHasTag(Pair.Key)) continue;
+  AActor* Owner = Part ? Part->GetOwner() : nullptr;
+  if (!IsValid(Owner) || !Layer.Borrows(Owner) || Part->GetStaticMesh() != Old.Mesh.Get() || !Owner->ActorHasTag(Pair.Key)) continue;
+  if (Owner->GetRootComponent() != Part)
+  {
+   const auto* Slot = Cast<AS47ConventPart>(Owner);
+   if (!Slot || Slot->StaticMeshComponent.Get() != Part || !Slot->GetRootComponent()
+       || Part->GetAttachParent() != Slot->GetRootComponent()) continue;
+  }
   if (Old.bBoundary && Part->GetOwner()->ActorHasTag(TEXT("S47SiteAutoSeat")))
   {
    FVector Pos = Part->GetComponentLocation(), Size = Part->GetComponentScale();

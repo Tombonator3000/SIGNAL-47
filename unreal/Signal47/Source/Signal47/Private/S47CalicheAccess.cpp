@@ -26,6 +26,8 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -151,6 +153,12 @@ bool AuditDoors(US47Main* Owner,TArray<FString>& Lines)
  }
  const bool All=Expected.IsEmpty()&&Rooms.Num()==14&&Passed==14&&Seen.Num()==18;
  Lines.Add(FString::Printf(TEXT("%s access audit rooms=%d/14 leaves=%d/18"),All?TEXT("PASS"):TEXT("FAIL"),Passed,Seen.Num()));
+ if (FParse::Param(FCommandLine::Get(), TEXT("S47ConventAudit")))
+ {
+  const bool Back = S47Convent::AuditAccess(Owner, Lines);
+  Lines.Add(Back ? TEXT("PASS convent audit") : TEXT("FAIL convent audit"));
+  return All && Back;
+ }
  return All;
 }
 
@@ -496,7 +504,7 @@ void Restore(const S47J::FObj& State)
  const auto Doors=S47J::Obj(State,TEXT("calicheAccessDoors"));for(FRoom& R:Rooms){R.bOpen=S47J::Bool(Doors,*R.Id,R.bRemodel?R.bOpen:true);Sync(R);} // (a rebuilt building's main door: as its contract starts it when the save has none)
  for(const TCHAR* Door:{TEXT("gasDoor"),TEXT("radioLobbyDoor")})if(AS47Props::IsDoorOpen(Door)!=S47J::Bool(Doors,Door,true))AS47Props::UseDoor(Door);
  S47GasBayDoor::SetOpen(S47J::Bool(Doors,TEXT("gasBay"),false),true); // (a new game's, and an old save's: shut)
- S47Convent::SetBackOpen(S47J::Bool(Doors,TEXT("churchBack"),false),true); // (CHURCH-COLONIAL-20261113: the sacristy's back door, shut in a new game)
+ S47Convent::RestoreBack(Doors); // (CHURCH-COLONIAL-20261113: the sacristy's back door, shut in a new game)
  S47CemeteryV2::SetGateOpen(S47J::Bool(Doors,TEXT("cemeteryGate"),false),true); // (CHURCH-CEMETERY-20261113: the cemetery's gate, shut in a new game and in an older save)
  S47TownRemodel::Restore(State);
 }
