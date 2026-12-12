@@ -28,6 +28,8 @@ Editoren skal være primær for visuell plassering. Bevar manuelle endringer, st
 
 **Implementert i 62daec0da og 75c0ef6b0** Østfløyens 28 faste detaljer følger Parts uten nye Web-noder. Lånte aktører får opprinnelig synlighet tilbake. De to flate gulvbeleggene har egne materialer og ingen gangkollisjon. Ved fremtidig import avvises ukjent målfil, ulagret endring og avvik mellom filnavn og modell før skriving. Tidligere FBX-er beholdes. Nye eksporter utelater tomme kollisjonsformer på disse flatene.
 
+**IMPLEMENTED i d78b2dbae** De fem faste østfløydelene har stabile navn under Baked/SARO/EastWing/Shell. Vegg og tak beholder QueryOnly. Listverk, vindusglass og skilt har ingen kollisjon. Spillkoden låner delene etter at alle modellene og skiltet er tilgjengelige. Farge og skiltmateriale ligger i kartet. Dørblad, strøm, gangfelt og skifte av område styres videre i C++. Skallet må ha samme plassering som døråpningene til de kan flyttes samlet. Ugyldige koblinger skal gi loggfeil og underkjenne testen.
+
 **Forslag til 3** Tre faste nivåer for Art, Town og SARO. TerrainRoads og Outposts trenger dynamisk synlighet for koordinatøyene. Prøv dem forhåndslastet med identitetstransform og hver sin opprinnelige synlighet. Verifiser lånte aktører, private projeksjoner, retur av materialer og ny Web før oppstartskartet endres.
 
 **Forslag til utprøving** Teknikkene i [Etappe 7](TODO.md#etappe-7) vurderes etter migreringen. Endringer krever målbar nytte for spill eller atmosfære og kontroll av kostnad på utviklingsmaskinen.

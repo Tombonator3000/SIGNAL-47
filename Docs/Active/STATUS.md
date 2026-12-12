@@ -24,6 +24,8 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **2D | VERIFIED mottaker i isolert delprøve kl. 17.22 CET** 81f3353d3. Ny Freeform med 12 fungerende antenner og 15 som trenger reparasjon. Testen kontrollerte alle 27 mot slitasjeplanen og begge aksene på de 12 aktive. Ekte ReceiverTexture, signallås, støy, OPS, musikk og strømbrudd. 67/67, ett CRT-bilde gjennomgått. To samtidige delvalg ble avvist før første sjekk. Lytteinntrykk, full utstyrsreise, nye kart og pakke gjenstår.
 
+**2D | VERIFIED på delruter kl. 17.30 CET** d78b2dbae. SARO_Observatory er lagret og gjenåpnet med 445 aktører. Alle 440 tidligere beholdt. Fem nye deler og tre varige materialinstanser. Spillet bandt 5/5, med tre dynamiske dører. Kontrollerte 24 DoorFit-par, EastWingAi 12/12 og AlienDoor 5/5 i editor fra Entry. Kartkopi ~/scratch-bm/etappe6/backup/SARO_Observatory-shell-1212.umap. Direkte kollisjonsprøve på selve veggen i hovedkartet, persistering etter manuelle endringer, full reise, lagring og pakke står åpne.
+
 **2C VERIFIED for to bonusprøver** Med 923 aktører besto Night Shift strømbrudd på 65,5 s og Dead Air stasjonskontroll med tre bilder og lukket spillprosess. Begge bruker 417 modeller, 138 lys og 148 dekaler. FS47TownSites::Begin krever Freeform for skole, Grange og de 205 delene på kirkegården. Fem bilder fra strømbruddet og tre fra Dead Air gjennomgått.
 
 **2C IN PROGRESS kl. 15.33 CET** Editorbygg 1ba0c3a08. Caliche_Town har 923 aktører. **VERIFIED** 624 modeller, 148 dekaler, 138 lys, 12 ankere og én markør. 718 eldre aktører beholdt kontrollerte verdier og GUID-er. Kart og 14 materialinstanser er lokale og usporede. Kopier i ~/scratch-bm/etappe6/backup/Caliche_Town-fence-1212.umap og Caliche_Town-palette-1212.
