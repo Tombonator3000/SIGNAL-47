@@ -1,6 +1,8 @@
 # Aktivt arbeid
 
-**Gjelder:** kategorien beskrevet her. **Sist kontrollert:** 28. oktober 2026.
+**Gjelder:** kategorien beskrevet her. **Sist kontrollert:** 12. desember 2026.
+
+Start med den aktuelle oppgaven. Les detaljene for den berørte natta, modusen eller kartdelen. Bruk [vedlikeholdsveiledningen](Guides/VEDLIKEHOLD.md) til lokal kontroll av grener, lagrede endringer og byggefiler. Tidligere testresultater finnes i [byggarkivet](../Archive/STATUS_til_0.9.331.md).
 
 **Status: Gjeldende** · Én samlet inngang til nåværende Unreal-arbeid.
 

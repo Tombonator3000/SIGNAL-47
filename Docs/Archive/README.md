@@ -1,6 +1,8 @@
 # Arkiv og erstattede dokumenter
 
-**Gjelder:** kategorien beskrevet her. **Sist kontrollert:** 28. oktober 2026.
+**Gjelder:** kategorien beskrevet her. **Sist kontrollert:** 12. desember 2026.
+
+[Tidligere bygg til og med 0.9.331](STATUS_til_0.9.331.md) dekker tester, installasjoner og kjente forbehold fra utviklingen. For gjeldende utgave, se [aktiv status](../Active/STATUS.md).
 
 **Status: Erstattet / Referanse** · Arkivinnhold styrer ikke dagens Unreal-utvikling. Se [beslutningene](../Active/DECISIONS.md) og [gjeldende status](../Active/STATUS.md).
 
