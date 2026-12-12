@@ -12,7 +12,8 @@ Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang kre
 - [x] **2A VERIFIED** Terreng og veier i editor. Ruter, hurtiggate og bilder med skyer er kontrollert. Se [status](STATUS.md).
 - [x] **2B VERIFIED i editor** Avtalte ruter og bildepar bestått. Se status for supplerende tester av lys, frakt, terskelen og dørene i rom 6.
 - [ ] **Oppfølging i 3 og 7A** Kontroller utsynet fra svalgangen ved rom 6, mål høydedata mot redigert terreng ved Station 01, prøv ordinær nøkkelhenting, foto og pakkede overganger. Rett tidsstyringen av ProductionViews før gjenbruk som nattbevis.
-- [ ] **2C IN PROGRESS** Gjenstår å avgrense øvrige statiske grupper, kontrollere Night Shift d330-features, backroom-hunt, order-wholesale og night-all ved integrasjon. Behold kontroller for strømbrudd og Dead Air ved endret kartlasting. Ingen hard avhengighet av valgfrie ressurser.
+- [x] **2C og 3 | VERIFIED på Main i editor** d330-features, backroom-hunt, order-wholesale, night-all, outage og deadair på 2bdc7295b.
+- [ ] **2C IN PROGRESS** Avgrens øvrige statiske grupper og mål teksturbehovet i Night Shift. Bevar skillet mellom moduser og valgfrie ressurser. Full pakket kontroll i 5.
 - [x] **2D første kart | VERIFIED i avgrenset prøve** 27 aktører. Seks faktiske modellbindinger, 20 punkter flyttet og tilbakeført, vindusprøve, dører, skjul og østfløy. Se STATUS om lysforskjell ved kameraet.
 - [x] **2D VERIFIED ved gjenåpning og oppstart** 170 EastWingGrime og 119 SaroInsideWear med grunnmateriale og projeksjon. 289/289 aktive ved SARO, 0/289 etter stabilt områdebytte.
 - [x] **2D arkiv | VERIFIED** 96 modeller og 66 etiketter i spill, se STATUS. Separate kontroller av aktiv sikt og gangfelt fortsetter.

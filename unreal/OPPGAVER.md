@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 18.09 CET ved e07df8c4f. Main er standard. D333 urørt. Neste kontroll er systemctl --user list-units 's47-e6-*' og ~/scratch-bm/etappe6/quick_1212/layers/v2/startup/qa.out. s47-e6-mainqa-1212 kjører Night Shift og Dead Air fra nightmain/run-1dhrm_x_. Les results.json og faktiske bilder før konklusjon. Ikke start ny kjøring mens køen går. lab og persist er forberedelser i scratch. Ikke bak på nytt. Kontroller startup/default.sha, lamps/source.sha, baked-audit/inputs.sha, county-live.sha fra repoet. 20 sporede lokale endringer i dokumenter inkludert arbeidsloggen er bevart, 143 statuslinjer totalt. wt-lift fe4d50dc6, wt-loopb 2181c8434 og wt-n1 9d71308d8 urørt.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 18.25 CET ved 2bdc7295b. D333 urørt. 6/6 delruter på Main verifisert. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Les systemctl --user list-units 's47-e6-*', lab/preflight.out, persist/start.out og times/start.out før arbeid. Ingen ny baking. Sammenlign tidskontrollerte fotolabbilder før og etter med identiske innganger. times/clock.patch og lab/source.patch er gjennomgått, krever ny kontroll etter bygg. Ikke ta med Developers-kartet i commit eller pakke. 20 opprinnelige sporede endringer og øvrige lokale filer bevart. wt-lift fe4d50dc6, wt-loopb 2181c8434 og wt-n1 9d71308d8. Kladd for 4 i ticker, ingen motorprøve.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
