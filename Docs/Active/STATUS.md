@@ -46,6 +46,8 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **2D og 3 | VERIFIED på Main kl. 18.58 CET** Bygg 80e4a8ecb. SaroToilet besto i begge retninger med skjul og lås, EastWingAi 12/12 med blokkert personalutgang og AlienDoor 40/40 ved alle fem dører. 49 bilder gjennomgått. Første bilde av arkivgangen er mørkere enn det neste. Avklar lys og eksponering ved oppstart før bildegodkjenning.
 
+**2C og 3 | VERIFIED i delprøver kl. 19.12 CET** 446dc26a8. Caliche_Town har 1 028 aktører, alle 923 tidligere bevart. Hovedkartet har 3 048 aktører fordelt på fem nivåer. Freeform bandt 729/729 deler, hvorav 105 i San Isidro. Ingen faste kirkedeler bygd på nytt. 20 terrengtilpassede fortsatt i spillkode. Tre bildepar gjennomgått. Begge kirkevarianter besto dørprøven med 14 rom og 18 dørblad. Bakdøren besto treff begge veier og tilbakeføring fra minnet. Night Shift bandt 522/729 og besto strømbrudd. Teksturvarsel fortsatt synlig. Selvtest 11 298/11 298. D333 fortsatt installert.
+
 **2C VERIFIED for to bonusprøver** Med 923 aktører besto Night Shift strømbrudd på 65,5 s og Dead Air stasjonskontroll med tre bilder og lukket spillprosess. Begge bruker 417 modeller, 138 lys og 148 dekaler. FS47TownSites::Begin krever Freeform for skole, Grange og de 205 delene på kirkegården. Fem bilder fra strømbruddet og tre fra Dead Air gjennomgått.
 
 **2C IN PROGRESS kl. 15.33 CET** Editorbygg 1ba0c3a08. Caliche_Town har 923 aktører. **VERIFIED** 624 modeller, 148 dekaler, 138 lys, 12 ankere og én markør. 718 eldre aktører beholdt kontrollerte verdier og GUID-er. Kart og 14 materialinstanser er lokale og usporede. Kopier i ~/scratch-bm/etappe6/backup/Caliche_Town-fence-1212.umap og Caliche_Town-palette-1212.

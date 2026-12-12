@@ -13,7 +13,8 @@ Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang kre
 - [x] **2B VERIFIED i editor** Avtalte ruter og bildepar bestått. Se status for supplerende tester av lys, frakt, terskelen og dørene i rom 6.
 - [ ] **Oppfølging i 3 og 7A** Kontroller utsynet fra svalgangen ved rom 6, mål høydedata mot redigert terreng ved Station 01, prøv ordinær nøkkelhenting, foto og pakkede overganger. Klokker og himmel er verifisert for fotolaben i Freeform. Gjenta målingen ved motellet.
 - [x] **2C og 3 | VERIFIED på Main i editor** d330-features, backroom-hunt, order-wholesale, night-all, outage og deadair på 2bdc7295b.
-- [ ] **2C IN PROGRESS** Avgrens øvrige statiske grupper og mål teksturbehovet i Night Shift. Bevar skillet mellom moduser og valgfrie ressurser. Full pakket kontroll i 5.
+- [x] **2C San Isidro | VERIFIED i delprøver** 446dc26a8. 105 faste deler. Kontrollerte misjonskirken og reservekirken via -S47AccessAudit -S47ConventAudit med og uten -S47NoConvent. Ny kontroll av Night Shift strømbrudd.
+- [ ] **2C IN PROGRESS** Prøv bakdøren med faktisk spiller og Fortsett fra disk. Avgrens øvrige statiske grupper og mål teksturbehovet i Night Shift. Kontroller pakking med og uten tilgang til valgfrie ressurser i 5.
 - [x] **2D første kart | VERIFIED i avgrenset prøve** 27 aktører. Seks faktiske modellbindinger, 20 punkter flyttet og tilbakeført, vindusprøve, dører, skjul og østfløy. Se STATUS om lysforskjell ved kameraet.
 - [x] **2D VERIFIED ved gjenåpning og oppstart** 170 EastWingGrime og 119 SaroInsideWear med grunnmateriale og projeksjon. 289/289 aktive ved SARO, 0/289 etter stabilt områdebytte.
 - [x] **2D arkiv | VERIFIED** 96 modeller og 66 etiketter i spill, se STATUS. Separate kontroller av aktiv sikt og gangfelt fortsetter.

@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 18.58 CET ved e18e0fb8c. D333 urørt. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. wingmain1.out besto på Main. Sjekk systemctl --user list-units 's47-e6-*', convent/before.out og convent/*.out før nye jobber. Neste er isolert prøve av 105 valgfrie kirkemodeller med beskyttelse av reservekirken og 923 tidligere aktører. Bevar Caliche_Town ved ae1a4c51 og sikkerhetskopien Caliche_Town-fence-1212.umap frem til kontrollert integrasjon. Etappe 4 i ticker/frame/frame3.patch og ticker/exact.patch er utkast. Bevar wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler og wt-n1 9d71308d8. Opprinnelige 143 statuslinjer, 20 sporede, bevart.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 19.12 CET ved 446dc26a8. D333 urørt. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Se convent/checkpoint.out, convent/doorprobe/checked.sha og nightmain/run-rja0h5xc/outage. Ikke gjenta append for Town. Sjekk systemctl --user list-units 's47-e6-*' og toilet/dry.out før neste jobb med q.py. Neste er seks faste deler i SARO med prøve av brukstreff, skjul og tilbakeføring. Sikret 481-aktørkart i ~/scratch-bm/etappe6/backup/SARO_Observatory-photolab-1212.umap. Etappe 4 i ticker/frame/frame3.patch og ticker/exact.patch er utkast. Bevar wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler og wt-n1 9d71308d8. Opprinnelige 143 statuslinjer, 20 sporede, bevart.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
