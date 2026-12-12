@@ -25,6 +25,10 @@ Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang kre
 - [x] **2D utstyrsreise | VERIFIED på Entry** 86 kontroller. Faktisk treff på østfløyens vegg og tilbakeføring av nivåtilstand kontrollert separat på Main.
 - [x] **2D | VERIFIED på Main** Seks referanser kontrollert ved fysisk spiller, hver med faktisk indeks og aktiv transport. To separate bilder.
 - [x] **2D fotolab | VERIFIED på Main** 80e4a8ecb. Ti modeller. Fremkalling og forstørrelse, to kamerarunder, fotobevis med 4 gjenopprettinger. 170/289 dekaler med SaroInside av er tidligere kontrollert på Main.
+
+- [x] **2D toalett | VERIFIED i delprøve** dd964d3f5. Seks faste deler, fire faktiske treff, mørke, låsing, passering, eldre variant og to runder med gjenbruk.
+- [ ] **2D kontor | IN PROGRESS** Prøv korridoren med og uten ferdig toalett og med opprinnelige dørmaterialer. Krev fri vindusåpning etter begge veggendringene og ni registrerte materialbindinger ved vanlig oppstart.
+- [ ] **5 før frysing** Avklar 63 usporede modeller i Content/Signal47/Baked uten tap av lokalt arbeid. Kontroller avhengigheter på endelig kart og i kokt kandidat. Se release/loose.json og refs1.json under arbeidsroten i oppgaveloggen.
 - [ ] **2D videre** Følg opp teksturvarsel i Jeep med målinger fra equipment-j4. Avklar øvrige statiske grupper og 698 Arrival-dekaler med dynamisk styrke og farge. Behold strømstyring, kollisjonsrektangler, kalendere og privat utstyr i drift.
   - **Gameplay Visibility Audit | DEFERRED** Landingssporet er IMPLEMENTERT og AKTIVERBART i styrt fotoprøve. Mørkt merke lavt i originalbildet selv om målet rapporteres i sentrum. Skjermbildet ved eksponering viser lukkeren. Undersøk OPPDAGBAR, FORSTÅELIG og VERIFISERT I VANLIG SPILL separat.
 - [x] **Station 01 | VERIFIED i editor** Main tur-retur, Fortsett, seks terrengkontroller og ni ulike bilder. Mørk første ramme under forsert oppstart følges opp separat.
