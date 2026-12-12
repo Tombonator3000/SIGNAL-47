@@ -254,6 +254,13 @@ void AS47Web::UpdateFixtureLighting()
 	const int32 Annex = FloodSet(TEXT("annex"));
 	// LIGHT-ROOMS-20261203 (S47NightLights.h): how much night it is for the pools (0 with s47.look.NightPools off), the tired tubes' switch,
 	// how near danger is (Freeform: FS47Omen at the eye) and the player's calm-flashes setting
+	// The windowless annex is culled outside its door bands. Only this parent is
+	// a drawing mask. Local visibility, other parents and room power still count.
+	static const FString InteriorPath(TEXT("annex.interior"));
+	const int32* Interior = Annex >= 0 ? Handles.Find(InteriorPath) : nullptr;
+#if !UE_BUILD_SHIPPING
+	static const bool bTubeAudit = FParse::Param(FCommandLine::Get(), TEXT("S47TubePowerAudit"));
+#endif
 	const float PoolNightK = S47NightLights::PoolNight(SkyDawn, S47NightLights::PoolsOn());
 	const bool TiredOn = S47NightLights::TiredOn();
 	const bool TubesLie = S47NightLights::TubesLieOn(); // HORROR-CRIT3-20261203
@@ -271,7 +278,16 @@ void AS47Web::UpdateFixtureLighting()
 			if (!FMath::IsNearlyEqual(L->AttenuationRadius, Reach, .5f)) L->SetAttenuationRadius(Reach);
 			if (!FMath::IsNearlyEqual(L->BarnDoorAngle, Barn, .1f)) L->SetBarnDoorAngle(Barn);
 		}
-		float K = ObjAt(P.Node).Shown() ? 1.f : 0.f;
+		const bool bNodeShown = ObjAt(P.Node).Shown();
+		const bool bAnnexTube = Interior && P.Set == Annex && !P.bDesk &&
+			(P.Slot == 0 || P.Slot == 1 || P.Slot == 3 || P.Slot == 4);
+		float K = bNodeShown ? 1.f : 0.f;
+		if (bAnnexTube && !bNodeShown && Nodes.IsValidIndex(P.Node))
+		{
+			K = 1.f;
+			for (int32 N = P.Node; N >= 0; N = Nodes[N].Parent)
+				if (N != *Interior && !Nodes[N].bVis) { K = 0.f; break; }
+		}
 		if (P.Set >= 0) K *= FMath::Max(0.f, FloodPos(P.Set, P.Slot).A * FloodScaleOf(P.Set) / FMath::Max(0.001f, P.Reference));
 		else
 		{
@@ -308,16 +324,17 @@ void AS47Web::UpdateFixtureLighting()
 				if (!Rooms->RoomEnabled(Room)) K = 0.f;
 			}
 		}
+		const float RawK = K;
+		float BallastK = K;
 		// Fluorescent tubes strike on and die off on real switch events (S47TubeFlicker).
 		// A breaking tube's sputter is its own flicker: the ballast still follows it, but its die-off blips would
 		// add flashes over the 3 a second limit, so the sputter is what is shown.
 		if (!P.bDesk)
 		{
 			const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
-			const float RawK = K;
-			const float Shown = P.Flicker.Apply(Now, K, uint32(P.Node));
+			BallastK = P.Flicker.Apply(Now, K, uint32(P.Node));
 			const bool bSputter = P.bBroken && Now - P.BrokeAt < (P.bWorn ? FS47TubeFlicker::SparkSecs(true) : FS47TubeFlicker::BreakSecs(false)) + .5;
-			if (!bSputter) K = Shown;
+			if (!bSputter) K = BallastK;
 			// LIGHT-ROOMS-20261203 (s47.look.TiredTubes): the room's tired tube stutters, sags and strikes slowly, more as something comes
 			// near; its room's hum swells with it (FS47RoomLights). Calm flashes: a slow sag, never a blink. A broken tube is just dark.
 			if (P.bTired && TiredOn && !P.bBroken && !bSputter)
@@ -325,9 +342,12 @@ void AS47Web::UpdateFixtureLighting()
 				// HORROR-CRIT3-20261203 (s47.lamps.TubesLie): the tube's own spells, not the threat (0: FS47Omen as before)
 				const uint32 TubeSeed = uint32(P.Node) * 2654435761u ^ 0x71edu;
 				K = P.Tired.Apply(Now, RawK, K, TubeSeed, S47NightLights::TubeDanger(TubesLie, Now, TubeSeed, Danger), bCalmFlash);
-				if (Room) S47NightLights::NoteBuzz(Room, P.Tired.Buzz, Now);
+				if (Room && (!bAnnexTube || bNodeShown)) S47NightLights::NoteBuzz(Room, P.Tired.Buzz, Now);
 			}
 		}
+		// Keep the starter and ballast on actual supply while hidden. Neither
+		// their output nor a switch-off afterglow may leak out of the culled room.
+		if (bAnnexTube && !bNodeShown) K = 0.f;
 		L->SetVisibility(K > 0.0001f);
 		// Obj.SetColor can replace a diffuser with its private MID during a story flicker.
 		// Follow the material actually on the mesh, including a replacement at unchanged power.
@@ -366,5 +386,25 @@ void AS47Web::UpdateFixtureLighting()
 			P.LastK = K;
 			if (FParse::Param(FCommandLine::Get(), TEXT("S47LightLog"))) UE_LOG(LogTemp, Display, TEXT("S47: fixture node=%d k=%.4f lm=%.2f"), P.Node, K, L->Intensity);
 		}
+#if !UE_BUILD_SHIPPING
+		// -S47TubePowerAudit samples real output and supply without ticking either driver twice.
+		if (bTubeAudit && bAnnexTube && Room && GetWorld())
+		{
+			struct FSample { double Time = -1.; float Raw = -1.f; bool bDraw = false, bLit = false; };
+			static TMap<TWeakObjectPtr<URectLightComponent>, FSample> Samples;
+			if (Samples.Num() > 8)
+				for (auto It = Samples.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
+			FSample& Last = Samples.FindOrAdd(P.Light);
+			const double Now = GetWorld()->GetTimeSeconds();
+			if (bNodeShown != Last.bDraw || L->IsVisible() != Last.bLit || RawK != Last.Raw || Now - Last.Time >= .25)
+			{
+				UE_LOG(LogTemp, Display, TEXT("S47 TubePower frame=%llu t=%.4f node=%d slot=%d room=%s own=%d annex=%d shown=%d enabled=%d a=%.4f scale=%.4f ref=%.4f raw=%.4f ballastActive=%d ballast=%.4f tired=%d buzz=%.4f k=%.4f visible=%d lm=%.4f"),
+					(uint64)GFrameCounter, Now, P.Node, P.Slot, Room, int32(ObjAt(P.Node).Visible()), int32(ObjAt(*Interior).Shown()),
+					int32(bNodeShown), int32(!Rooms || Rooms->RoomEnabled(Room)), FloodPos(Annex, P.Slot).A, FloodScaleOf(Annex),
+					P.Reference, RawK, int32(P.Flicker.Active(Now)), BallastK, int32(P.bTired), P.Tired.Buzz, K, int32(L->IsVisible()), L->Intensity);
+				Last = {Now, RawK, bNodeShown, L->IsVisible()};
+			}
+		}
+#endif
 	}
 }

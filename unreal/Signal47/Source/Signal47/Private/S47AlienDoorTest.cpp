@@ -588,28 +588,32 @@ void FS47AlienDoorTest::Step(double Dt)
   if(!Watch(Dt,TEXT("shut-ahead"))){CompleteDoor(TEXT("shut-ahead"));return;}
   const FS47RoswellGroup::FDoorProbe Pr=G->TestProbe(Id);
   LookAt(Pr.Pos+FVector(0,.6,0));
-  if(S47AlienDoorTestLocal::DoorFlat(Pr.Pos,Target)<S47AlienDoorTestLocal::ReachM){BeginCase(SideOf(Pr.Pos,0)>=0?SideA:SideB);Stage=EStage::ShutAhead;return;}
+  // Wait until the outgoing route is actually consumed. Changing the errand
+  // while it still has a point can leave the body walking away from the door.
+  if(Pr.RouteLeft==0&&S47AlienDoorTestLocal::DoorFlat(Pr.Pos,Target)<S47AlienDoorTestLocal::ReachM){BeginCase(SideOf(Pr.Pos,0)>=0?SideA:SideB);Stage=EStage::ShutAhead;return;}
   if(Clock-At>30){UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the way: %s"),*G->TestWhy(Id,Target));Line(false,TEXT("shut-ahead"),FString::Printf(TEXT("did not reach a few metres off the door in 30 s: at %s, %d route points left, %d routes asked, freeing %d, last refused step: %s"),*Pr.Pos.ToCompactString(),Pr.RouteLeft,Pr.ErrandPlans-PlansAt,int32(Pr.bFreeing),Pr.StepWhy.IsEmpty()?TEXT("none"):*Pr.StepWhy));CompleteDoor(TEXT("shut-ahead"));}
   return;
  }
  case EStage::ShutAhead:
  {
+  const double PreviousGap=bHaveLast?GapToDoorway(LastPos):-1.;
   if(!Watch(Dt,TEXT("shut-ahead"))){CompleteDoor(TEXT("shut-ahead"));return;}
   const FS47RoswellGroup::FDoorProbe Pr=G->TestProbe(Id);
   LookAt(FVector(Centre.X,Pr.Pos.Y+.8,Centre.Y));
   const double Gap=GapToDoorway(Pr.Pos);
   if(!bActed)
   {
-   if(Gap>.8&&Gap<2.5&&Pr.RouteLeft>0)
+   if(Gap>.8&&Gap<2.5&&Pr.RouteLeft>0&&Pr.ErrandPlans>PlansAt&&Gap<PreviousGap&&M->Web->IsDoorOpen(Item))
    {
     bActed=true;ActedAt=Clock;S0=AlongOf(Pr.Pos);ReplansAt=Pr.DoorReplans;PlansAt=Pr.ErrandPlans;Crossings=0;
     M->Web->SetDoorOpen(DoorId,false,false);
-    UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the door %s shut %.2f m ahead of the body walking at it (%d route points left)"),*DoorId,Gap,Pr.RouteLeft);
+    UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the door %s shut %.2f m ahead of the body walking at it (%d route points left), returning %.5f -> %.5f m"),*DoorId,Gap,Pr.RouteLeft,PreviousGap,Gap);
     Shot(TEXT("06-shut-ahead"));
    }
    else if(Clock-At>20){Line(false,TEXT("shut-ahead"),FString::Printf(TEXT("never walked at the door within 20 s (at %.2f m from the doorway, %d route points)"),Gap,Pr.RouteLeft));CompleteDoor(TEXT("shut-ahead"));}
    return;
   }
+  if(M->Web->IsDoorOpen(Item)){Line(false,TEXT("shut-ahead"),TEXT("the door did not stay closed ahead of the body"));CompleteDoor(TEXT("shut-ahead"));return;}
   MinGap=FMath::Min(MinGap,Gap);
   const double Since=Clock-ActedAt;
   if(Since>4.&&!bShot1){Shot(TEXT("07-before-shut-door"));bShot1=true;}

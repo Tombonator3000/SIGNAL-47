@@ -1102,17 +1102,56 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
  }
  if (!bShared)
  {
- Method = TEXT("graph");
- TArray<FVector2D> Seeds;
- for (const FPoint& P : Candidates((From + To) * .5, M->Web->Area(), bRoof)) Seeds.Add(Flat(P.Pos));
- if (bPlanningExhausted) return {};
- Route = FS47ThreatNavigation::FindPath(Flat(From), Flat(To), Seeds, Blocks(bRoof), Radius,
-  [this, &Lift, &From, bDoorStart](const FVector2D& A, const FVector2D& B)
+ const auto Obstacles = Blocks(bRoof);
+ auto Walk = [this, &Lift, &From, bDoorStart](const FVector2D& A, const FVector2D& B)
+ {
+  const auto X = Lift(A), Y = Lift(B);
+  return X.IsSet() && Y.IsSet() && MoveAllowed(X.GetValue(), Y.GetValue()) &&
+   !(bDoorStart && A.Equals(Flat(From), .001) && ByDoor(X.GetValue(), Y.GetValue()) && StartWhy(X.GetValue(), Y.GetValue()));
+ };
+ // Turning from a short corridor into an open doorway can clip the jamb on a
+ // diagonal. Try one corner on the approach side before expanding the full graph.
+ // Use the same obstacle clearance, support, sweep and query budget as the graph.
+ const FVector2D A = Flat(From), B = Flat(To);
+ if (!bRoof && M->Web->Area() == TEXT("saro") && FVector2D::Distance(A, B) <= 6.)
+ {
+  for (const auto& Door : M->Web->DoorStates())
   {
-   const auto X = Lift(A), Y = Lift(B);
-   return X.IsSet() && Y.IsSet() && MoveAllowed(X.GetValue(), Y.GetValue()) &&
-    !(bDoorStart && A.Equals(Flat(From), .001) && ByDoor(X.GetValue(), Y.GetValue()) && StartWhy(X.GetValue(), Y.GetValue()));
-  });
+   if (!Door.Value || M->Web->DoorAreaOf(Door.Key) != M->Web->Area()) continue;
+   FBox2D Box(ForceInit);
+   for (const FS47Rect& R : M->Web->DoorZoneRects(Door.Key))
+   {
+    Box += FVector2D(R.MinX, R.MinZ);
+    Box += FVector2D(R.MaxX, R.MaxZ);
+   }
+   if (!Box.bIsValid) continue;
+   const FVector2D C = Box.GetCenter(), Half = Box.GetExtent();
+   const bool AlongX = Half.X >= Half.Y;
+   const double Depth = AlongX ? Half.X : Half.Y;
+   const double Start = AlongX ? A.X - C.X : A.Y - C.Y;
+   const double End = AlongX ? B.X - C.X : B.Y - C.Y;
+   if (Start * End >= 0. || FMath::Abs(Start) < Depth || FMath::Abs(End) < Depth) continue;
+   const double Offset = (Start < 0. ? -1. : 1.) * (Depth + .35);
+   const FVector2D Corner = C + (AlongX ? FVector2D(Offset, 0.) : FVector2D(0., Offset));
+   if (FVector2D::Distance(A, Corner) + FVector2D::Distance(Corner, B) > 7. ||
+    !FS47ThreatNavigation::SegmentClear(A, Corner, Obstacles, Radius) ||
+    !FS47ThreatNavigation::SegmentClear(Corner, B, Obstacles, Radius)) continue;
+   if (Walk(A, Corner) && Walk(Corner, B))
+   {
+    Method = TEXT("door approach");
+    Route.Add(Corner); Route.Add(B);
+   }
+   break;
+  }
+ }
+ if (Route.IsEmpty())
+ {
+  Method = TEXT("graph");
+  TArray<FVector2D> Seeds;
+  for (const FPoint& P : Candidates((From + To) * .5, M->Web->Area(), bRoof)) Seeds.Add(Flat(P.Pos));
+  if (bPlanningExhausted) return {};
+  Route = FS47ThreatNavigation::FindPath(A, B, Seeds, Obstacles, Radius, Walk);
+ }
  }
  }
  Outcome = bPlanningExhausted ? TEXT("native query budget") : TEXT("no complete graph route");
