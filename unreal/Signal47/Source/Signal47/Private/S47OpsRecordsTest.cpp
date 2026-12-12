@@ -11,6 +11,10 @@
 #include "SS47Widgets.h"
 #include "Framework/Application/SlateApplication.h"
 #include "UnrealClient.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "S47HUD.h"
+#include "SS47ScreenView.h"
 
 // OPS-RECORDS-20261115 (Tom 15 November, d74 on the TV), -S47OpsRecordsTest: OPS / RECORDS on the glass with a night's worth of
 // findings, for a look. Fixture: the fourth morning, 36 field and bench records over four days written into the save (the record
@@ -20,10 +24,22 @@
 void FS47FreeformTest::StepOpsRecords(double Dt)
 {
  Age+=FMath::Min(Dt,.2);if(Hold>0){Hold-=Dt;return;}
- if(Age>120){Finish(false,FString::Printf(TEXT("ops records exceeded the time bound at stage %d"),Stage));return;}
+ static float WasScale=1.f;
+ if(Age>120){if(Stage>=8)S47Style::SetUiScale(WasScale);Finish(false,FString::Printf(TEXT("ops records exceeded the time bound at stage %d"),Stage));return;}
  if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->World)return;
  auto& F=*M->Freeform;
- static float WasScale=1.f;
+ static TWeakPtr<SS47ScreenView> Prev;
+ static uint64 Draws=0;
+ const auto View=[&]()->TSharedPtr<SS47ScreenView>
+ {
+  const auto Modal=M->Hud?M->Hud->ModalWidget():nullptr;
+  return Modal&&Modal->GetTypeAsString()==TEXT("SS47ScreenView")?StaticCastSharedPtr<SS47ScreenView>(Modal):nullptr;
+ };
+ const auto Resize=[&](float Scale)
+ {
+  const auto Screen=View();Prev=Screen;Draws=Screen?Screen->RenderedFrames():0;
+  S47Style::SetUiScale(Scale);F.ArchiveTab=1;F.ArchivePick.Empty();F.OpenArchive();
+ };
  const auto Press=[](const FKey& K){if(FSlateApplication::IsInitialized())FSlateApplication::Get().ProcessKeyDownEvent(FKeyEvent(K,FModifierKeysState(),0,false,0,0));};
  if(Stage==0)
  {
@@ -73,8 +89,26 @@ void FS47FreeformTest::StepOpsRecords(double Dt)
   if(!Check(F.ArchiveTab==2&&F.OperationsSection()==3,TEXT("RB steps to the next tab (SERVICE)")))return;
   Shot(TEXT("ops-records-service"));Go(7,.4);return;
  }
- if(Stage==7){WasScale=S47Style::UiScale();S47Style::SetUiScale(2.f);F.ArchiveTab=1;F.ArchivePick.Empty();F.OpenArchive();Go(8,1.);return;}
- if(Stage==8){Shot(TEXT("ops-records-200"));Go(9,.4);return;}
+ if(Stage==7){WasScale=S47Style::UiScale();Resize(2.f);Go(8,1.);return;}
+ // Optional extra scales run on the same 36-record fixture. Keep the original four pictures.
+ const bool More=FParse::Param(FCommandLine::Get(),TEXT("S47OpsScaleAudit"));
+ if(Stage==8||Stage==11||Stage==13)
+ {
+  const int32 Scale=Stage==8?200:Stage==11?125:150;
+  const auto Screen=View();
+  if(Screen&&Screen==Prev.Pin()&&Screen->RenderedFrames()<=Draws)return;
+  const bool Ready=Screen&&Screen==Prev.Pin()&&Screen->RenderedFrames()>Draws&&F.ActiveTerminalScreen()==3
+   &&F.TerminalOnGlass()&&F.TerminalWindowRendered()&&F.OperationsSection()==3&&F.ArchiveTab==1
+   &&F.FindingCount()==36&&FMath::IsNearlyEqual(S47Style::UiScale(),Scale*.01f);
+  if(!Check(Ready,FString::Printf(TEXT("FINDINGS remains on the rendered OPS terminal with 36 records at %d percent"),Scale)))
+  {S47Style::SetUiScale(WasScale);return;}
+  Shot(FString::Printf(TEXT("ops-records-%d"),Scale));
+  Go(Stage==8?(More?10:9):Stage==11?12:9,.4);return;
+ }
+ if(Stage==10||Stage==12)
+ {
+  Resize(Stage==10?1.25f:1.5f);Go(Stage+1,1.);return;
+ }
  if(Stage==9)
  {
   S47Style::SetUiScale(WasScale);M->UI->Close(true);

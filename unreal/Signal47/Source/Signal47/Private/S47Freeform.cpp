@@ -95,6 +95,7 @@
 #include "S47FarmHouse.h"
 #include "SS47TapeScope.h"
 #include "S47FreeformTerminal.h"
+#include "SS47Widgets.h"
 #include "S47FreeformRecords.h"
 #include "S47GameStyle.h"
 #include "S47ReceiverReadout.h"
@@ -3082,7 +3083,9 @@ TSharedRef<SWidget> FS47FreeformSession::OpsShell(int32 Section,TSharedRef<SWidg
  // D48-20261110 (Tom): no SERVICE here; the array PC's MAINTENANCE tab owns service. OVERVIEW keeps the summary that points there (OpenServiceGuide).
  Items.Add({TEXT("SUPPLIES"),Section==5,[this]{Feedback.Empty();OpsSection=5;OpenOperations();}});
  Items.Add({TEXT("PHOTOGRAPHS"),Section==6,[this]{Feedback.Empty();OpenPhotos();},PhotoDeskDue()}); // FIX-20261110: the film record and its allowance desk
- return T::Columns({{.21f,S47Kit::Col({T::Nav(Items),T::Small(TEXT("ESC / EXIT  SOP / CARD AT DESK"))})},{.79f,Content}},16);
+ // Leave space for PHOTOGRAPHS and its due mark at 200% without abbreviating button labels.
+ const float MenuShare=FMath::Max(.21f,.1375f*S47Style::UiScale());
+ return T::Columns({{MenuShare,S47Kit::Col({T::Nav(Items),T::Small(TEXT("ESC / EXIT  SOP / CARD AT DESK"))})},{1.f-MenuShare,Content}},16);
 }
 void FS47FreeformSession::OpenOperations()
 {

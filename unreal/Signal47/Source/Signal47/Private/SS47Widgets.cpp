@@ -1,4 +1,7 @@
 #include "SS47Widgets.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "UnrealClient.h"
 #include "S47TextFix.h"
 #include "SS47ScreenView.h"
 #include "SS47Notebook.h"
@@ -1513,6 +1516,16 @@ int32 SS47Hud::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateR
 		FSlateDrawElement::MakeBox(Out, Top + 1, G.ToPaintGeometry(), WhiteBrush.Get(), ESlateDrawEffect::None, FLinearColor(0, 0, 0, A));
 		Top += 1;
 	}
+#if !UE_BUILD_SHIPPING
+	// Continue can release input while the HUD is still fading. Report the
+	// actual overlay on the requested frame without delaying or replacing it.
+	static const bool bRouteCapture = FParse::Param(FCommandLine::Get(), TEXT("S47StationWorldRoute"));
+	if (bRouteCapture && FScreenshotRequest::IsScreenshotRequested())
+	{
+		UE_LOG(LogTemp, Display, TEXT("S47 StationWorld capture fade=%.5f target=%d flash=%.5f frame=%llu file=%s"),
+			FadeAlpha, int32(bFadeOn), FlashT, static_cast<unsigned long long>(GFrameCounter), *FScreenshotRequest::GetFilename());
+	}
+#endif
 	if (FadeAlpha > 0.f)
 	{
 		FSlateDrawElement::MakeBox(Out, Top + 1, G.ToPaintGeometry(), WhiteBrush.Get(), ESlateDrawEffect::None, FLinearColor(0, 0, 0, FadeAlpha));

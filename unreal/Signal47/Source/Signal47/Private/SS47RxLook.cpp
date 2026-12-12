@@ -187,6 +187,9 @@ int32 SS47RxHeader::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateR
 	using S47RxLook::Num;
 	const FVector2f Sz(G.GetLocalSize());
 	const FS47RxLive& Now = S47RxLRead(Live);
+	// Painted into a 68-pixel instrument strip. Its ruler, line spacing and
+	// glyph advances use glass pixels. Keep accessibility scaling on the pages below.
+	const S47Style::FFixedText HeaderPixels;
 	const FS47RxLPen Pen{ Out, G, L };
 	// ---- the emblem: a dish on its mount, in strokes ----
 	{
