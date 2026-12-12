@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 
 class AS47Web;
+struct FS47WorldLayer;
 class US47Main;
 class UMaterialInstanceDynamic;
 class UStaticMesh;
@@ -18,6 +19,8 @@ namespace S47FreeformTerrain
 	/** Follows the session's mode; does nothing while the answer stays the same, so it can be asked every frame.
 	 *  Call it before anything that places things on the ground for the new mode. True while the relief is on. */
 	bool Reconcile(US47Main* Main);
+	/** EndPlay, before returning the road stream. Projected terrain belongs to Web. */
+	void ReturnBakedMaterials(AS47Web* Web, const FS47WorldLayer* RoadLayer);
 	bool IsOn(const AS47Web* Web);
 	/** One of the two relief meshes now on this world's ground (S47SaroSeam's and S47RadioWoman's checks accept it). */
 	bool IsRelief(const AS47Web* Web, const UStaticMesh* Mesh);

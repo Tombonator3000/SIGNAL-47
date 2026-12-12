@@ -735,6 +735,16 @@ FString FS47EastWing::LabFogState(const FVector& EyeUE) const
  return Out;
 }
 
+void FS47EastWing::SyncGrimeVisibility()
+{
+ if(!bBuilt||!M||!M->Web)return;
+ const bool Shown=M->Web->Area()==TEXT("saro");
+ // Only decals change here. The ticker owns the power, haze and door states.
+ for(const auto& P:Parts)
+  if(auto* D=Cast<UDecalComponent>(P.Get()))
+   if(!M->Web->SaroLayer||!M->Web->SaroLayer->SetDecalVisible(D,Shown))D->SetVisibility(Shown,false);
+}
+
 bool FS47EastWing::Step(float Dt)
 {
  if(!bBuilt&&M&&M->Web&&M->Web->IsLoaded()&&M->World)Init();

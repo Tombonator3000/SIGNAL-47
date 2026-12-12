@@ -25,6 +25,8 @@ public:
  void Init();
  void Begin(const S47J::FObj& Saved);
  S47J::FObj Save() const;
+ // The independent ticker can run before World enters the next area.
+ void SyncGrimeVisibility();
  bool Built() const { return bBuilt; }
  static float LabMood(); // FOG6: s47.eastwing.LabMood's amount now, 0..1 (S47FarmNight takes its glow off the lab's pocket by it)
  static bool OwnsLabFogDensity(); // FOG5: s47.eastwing.LabHaze 1 or .LabRadial: the lab pocket's radial extinction is the wing's, not the yard haze's

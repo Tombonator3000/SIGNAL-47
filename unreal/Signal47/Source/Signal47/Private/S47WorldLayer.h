@@ -24,7 +24,8 @@ struct FS47WorldLayer
  ULevel* Load(UWorld* World, const TCHAR* MapName);
  ULevelStreamingDynamic* LoadArea(UWorld* World, const TCHAR* MapName, const TCHAR* InstanceName, bool bStartVisible);
  ULevel* Get() const;
- UStaticMeshComponent* BindSaroPart(AS47Web* Web, FName Tag, int32 Parent, const TCHAR* Name, int32& Node, const UStaticMesh* Expected = nullptr);
+ UStaticMeshComponent* BindSaroPart(AS47Web* Web, FName Tag, int32 Parent, const TCHAR* Name, int32& Node, const UStaticMesh* Expected = nullptr,
+   const FTransform* RequiredTransform = &FTransform::Identity);
  // Full S47SaroDecal.<ComponentName> key. Placement and projection belong to the level.
  UDecalComponent* ClaimDecal(FName Key, UMaterialInterface* Parent, UMaterialInstanceDynamic*& OutMID);
  // False only for non-layer components. A replaced decal no longer accepts driver writes.

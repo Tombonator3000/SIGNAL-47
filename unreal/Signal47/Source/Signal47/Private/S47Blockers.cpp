@@ -19,12 +19,13 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
+#include "StaticMeshResources.h"
 
 namespace S47Blockers
 {
 namespace
 {
- constexpr double Cell = 8, BigSize = 4, Fine = 2;
+ constexpr double BigSize = 4, Fine = 2;
  struct FDrawn { FBox Box; bool bBig = false; FString Name; };
  // A standing face of a big mesh (a wall, a fence, a post): its corners in three metres. Flat ground never stands.
  struct FFace { FVector3f A, B, C; int32 NameIdx = INDEX_NONE; };
@@ -34,17 +35,13 @@ namespace
    && Bk.MinX <= Bk.MaxX && Bk.MinZ <= Bk.MaxZ
    && FMath::Abs(Bk.MinX) <= 1e5 && FMath::Abs(Bk.MaxX) <= 1e5 && FMath::Abs(Bk.MinZ) <= 1e5 && FMath::Abs(Bk.MaxZ) <= 1e5;
  }
- // Its triangles' corner indices: the render data's, or the editor's source; empty when neither is kept.
- void Indices(UStaticMesh* Mesh, TArray<uint32>& Out)
+ // Use the render index view only while a matching CPU buffer is retained.
+ FIndexArrayView Indices(UStaticMesh* Mesh, int32 NV, bool bExact)
  {
-  Out.Reset();
-  if (const FStaticMeshRenderData* RD = Mesh->GetRenderData(); RD && RD->LODResources.Num() > 0 && RD->LODResources[0].IndexBuffer.GetNumIndices() > 0)
-  {
-   bool bExact = false;
-   const int32 NV = S47SaroClip::Vertices(Mesh, bExact).Num();
-   const uint32 RV = RD->LODResources[0].VertexBuffers.PositionVertexBuffer.GetNumVertices();
-   if (bExact && uint32(NV) == RV) { RD->LODResources[0].IndexBuffer.GetCopy(Out); return; }
-  }
+  const FStaticMeshRenderData* RD = Mesh->GetRenderData();
+  if (bExact && RD && RD->LODResources.Num() && RD->LODResources[0].IndexBuffer.GetIndexDataSize() && RD->LODResources[0].IndexBuffer.GetNumIndices() && RD->LODResources[0].VertexBuffers.PositionVertexBuffer.GetNumVertices() == uint32(NV))
+   return RD->LODResources[0].IndexBuffer.GetArrayView();
+  return {};
  }
  // The triangle's shadow on the ground meets the square (separating axes: the square's two, the triangle's three).
  bool Meets(const FVector2D T[3], const FBox2D& Sq)
@@ -203,27 +200,82 @@ namespace
     BestSq = FMath::Min(BestSq, DistSqPointSeg2D(Corners[K], T2[E], T2[(E + 1) % 3]));
   return FMath::Sqrt(BestSq);
  }
- // The nearest thing drawn to a flagged box (its name and the gap in metres): the list then says what class of box it is and what stands by it.
+ // Only cells touched by actual test squares are indexed. Huge meshes visit the
+ // sparse keys, never a world-sized rectangle. Bounds include the full slack.
+ struct FProbeCell
+ {
+  FBox2D Need{ForceInit};
+  TArray<int32> Boxes, Triangles;
+ };
+ struct FProbeGrid
+ {
+  TMap<FIntPoint, FProbeCell> Cells;
+  FBox2D Bounds{ForceInit};
+  void Add(const FBox2D& Sq)
+  {
+   Bounds += Sq;
+   const FIntPoint A = CellOf(Sq.Min.X, Sq.Min.Y, Fine), B = CellOf(Sq.Max.X, Sq.Max.Y, Fine);
+   for (int32 X = A.X; X <= B.X; ++X) for (int32 Z = A.Y; Z <= B.Y; ++Z)
+    Cells.FindOrAdd(FIntPoint(X,Z)).Need += Sq;
+  }
+  template<class T> bool Visit(const FBox2D& Box, T Fn)
+  {
+   if (Cells.IsEmpty() || !Bounds.Intersect(Box)) return false;
+   const FIntPoint A = CellOf(Box.Min.X, Box.Min.Y, Fine), B = CellOf(Box.Max.X, Box.Max.Y, Fine);
+   if ((int64(B.X) - A.X + 1) * (int64(B.Y) - A.Y + 1) > Cells.Num())
+   {
+    for (auto& Pair : Cells)
+     if (Pair.Value.Need.Intersect(Box) && Fn(Pair.Value)) return true;
+   }
+   else
+   {
+    for (int32 X = A.X; X <= B.X; ++X) for (int32 Z = A.Y; Z <= B.Y; ++Z)
+     if (auto* Bin = Cells.Find(FIntPoint(X,Z)); Bin && Bin->Need.Intersect(Box) && Fn(*Bin)) return true;
+   }
+   return false;
+  }
+ };
+ // Reports need the nearest thing even outside the probe grid. Stream this
+ // separate search only for actual findings, preserving boxes before faces on ties.
+ struct FNearest
+ {
+  double Best = 1e18;
+  FString Name;
+  bool bFace = false;
+  double GapSq(const FBox2D& Box, const FBlocker& B) const
+  {
+   const double Dx = FMath::Max3(Box.Min.X - B.MaxX, B.MinX - Box.Max.X, 0.0);
+   const double Dz = FMath::Max3(Box.Min.Y - B.MaxZ, B.MinZ - Box.Max.Y, 0.0);
+   return Dx * Dx + Dz * Dz;
+  }
+  void Box(const FBox& D, const FString& Label, const FBlocker& B)
+  {
+   if (D.Max.Y - D.Min.Y < .15) return;
+   const double Gap = FMath::Sqrt(GapSq(FBox2D({D.Min.X,D.Min.Z},{D.Max.X,D.Max.Z}), B));
+   if (Gap < Best || (bFace && Gap == Best)) { Best = Gap; Name = Label; bFace = false; }
+  }
+  void Face(const FFace& F, const FBox2D& Bounds, const FString& Label, const FBlocker& B)
+  {
+   if (GapSq(Bounds, B) >= Best * Best) return;
+   const double Gap = GapFaceToBlocker(F, B);
+   if (Gap < Best) { Best = Gap; Name = Label; bFace = true; }
+  }
+  FString Describe() const
+  {
+   return Name.IsEmpty() ? FString(TEXT("nothing drawn near")) : FString::Printf(TEXT("nearest drawn: %s, %.1f m off"), *Name, Best);
+  }
+ };
+ FBox2D FaceBounds(const FFace& F)
+ {
+  return FBox2D({FMath::Min3(F.A.X,F.B.X,F.C.X), FMath::Min3(F.A.Z,F.B.Z,F.C.Z)},
+                {FMath::Max3(F.A.X,F.B.X,F.C.X), FMath::Max3(F.A.Z,F.B.Z,F.C.Z)});
+ }
  FString NearestDrawn(const TArray<FDrawn>& Things, const TArray<FFace>& Faces, const TArray<FString>& FaceNames, const FBlocker& B)
  {
-  double Best = 1e18; FString Name;
-  for (const FDrawn& D : Things)
-  {
-   if (D.Box.Max.Y - D.Box.Min.Y < .15) continue;
-   const double Dx = FMath::Max3(D.Box.Min.X - B.MaxX, B.MinX - D.Box.Max.X, 0.0), Dz = FMath::Max3(D.Box.Min.Z - B.MaxZ, B.MinZ - D.Box.Max.Z, 0.0);
-   const double Gap = FMath::Sqrt(Dx * Dx + Dz * Dz);
-   if (Gap < Best) { Best = Gap; Name = D.Name; }
-  }
-  for (const FFace& F : Faces)
-  {
-   if (!FaceNames.IsValidIndex(F.NameIdx)) continue;
-   const double BoundDx = FMath::Max3(double(FMath::Min3(F.A.X, F.B.X, F.C.X)) - B.MaxX, B.MinX - double(FMath::Max3(F.A.X, F.B.X, F.C.X)), 0.0);
-   const double BoundDz = FMath::Max3(double(FMath::Min3(F.A.Z, F.B.Z, F.C.Z)) - B.MaxZ, B.MinZ - double(FMath::Max3(F.A.Z, F.B.Z, F.C.Z)), 0.0);
-   if (BoundDx * BoundDx + BoundDz * BoundDz >= Best * Best) continue;
-   const double Gap = GapFaceToBlocker(F, B);
-   if (Gap < Best) { Best = Gap; Name = FaceNames[F.NameIdx]; }
-  }
-  return Name.IsEmpty() ? FString(TEXT("nothing drawn near")) : FString::Printf(TEXT("nearest drawn: %s, %.1f m off"), *Name, Best);
+  FNearest Result;
+  for (const FDrawn& D : Things) Result.Box(D.Box, D.Name, B);
+  for (const FFace& F : Faces) if (FaceNames.IsValidIndex(F.NameIdx)) Result.Face(F, FaceBounds(F), FaceNames[F.NameIdx], B);
+  return Result.Describe();
  }
  // A walk area's name for the area the player is in, and its drive leg's.
  FString WalkOf(const FString& Area) { return Area == TEXT("diner") ? FString(TEXT("road")) : Area; }
@@ -238,74 +290,6 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
  AS47Web* W = M->Web;
  UWorld* World = W->GetWorld();
  const FString Area = W->Area(), Walk = WalkOf(Area);
- // ---- what is drawn: small things by their boxes in a grid; big ones by their vertices, finer ----
- TArray<FDrawn> Drawn;
- TMap<FIntPoint, TArray<int32>> Grid;
- TArray<FFace> Faces;
- TArray<FString> FaceNames;
- TMap<FIntPoint, TArray<int32>> FaceGrid;
- int32 Big = 0;
- for (TActorIterator<AActor> It(World); It; ++It)
- {
-  TArray<UStaticMeshComponent*> Comps;
-  It->GetComponents<UStaticMeshComponent>(Comps);
-  for (UStaticMeshComponent* C : Comps)
-  {
-   UStaticMesh* Mesh = C ? C->GetStaticMesh() : nullptr;
-   if (!Mesh || !C->IsRegistered() || !C->IsVisible() || C->bHiddenInGame || !C->bRenderInMainPass) continue;
-   const FBox Local = Mesh->GetBoundingBox();
-   TArray<FTransform> Ts;
-   if (UInstancedStaticMeshComponent* I = Cast<UInstancedStaticMeshComponent>(C))
-   {
-    for (int32 K = 0; K < I->GetInstanceCount(); ++K) { FTransform T; if (I->GetInstanceTransform(K, T, true) && T.GetScale3D().GetMin() > .01) Ts.Add(T); }
-   }
-   else Ts.Add(C->GetComponentTransform());
-   for (const FTransform& T : Ts)
-   {
-    const FBox U = Local.TransformBy(T);
-    FBox Three(ForceInit); Three += S47Three::ToThree(U.Min); Three += S47Three::ToThree(U.Max);
-    const bool bBig = Three.GetSize().X > BigSize || Three.GetSize().Z > BigSize;
-    if (!bBig)
-    {
-     const int32 Index = Drawn.Add({ Three, false, C->GetName() });
-     const FIntPoint A = CellOf(Three.Min.X, Three.Min.Z, Cell), B = CellOf(Three.Max.X, Three.Max.Z, Cell);
-     for (int32 X = A.X; X <= B.X; ++X) for (int32 Z = A.Y; Z <= B.Y; ++Z) Grid.FindOrAdd(FIntPoint(X, Z)).Add(Index);
-     continue;
-    }
-    ++Big;
-    bool bExact = false;
-    const TArray<FVector3f>& V = S47SaroClip::Vertices(Mesh, bExact);
-    TArray<uint32> Ix; Indices(Mesh, Ix);
-    if (Ix.IsEmpty())
-    {
-     // no triangles to read: its box stands for it, as a small thing's does
-     const int32 Index = Drawn.Add({ Three, true, C->GetName() });
-     const FIntPoint A = CellOf(Three.Min.X, Three.Min.Z, Cell), B = CellOf(Three.Max.X, Three.Max.Z, Cell);
-     for (int32 X = A.X; X <= B.X; ++X) for (int32 Z = A.Y; Z <= B.Y; ++Z) Grid.FindOrAdd(FIntPoint(X, Z)).Add(Index);
-     continue;
-    }
-    int32 FaceNameIdx = INDEX_NONE;
-    for (int32 K = 0; K + 2 < Ix.Num(); K += 3)
-    {
-     if (FMath::Max3(Ix[K], Ix[K + 1], Ix[K + 2]) >= uint32(V.Num())) break;
-     FFace F;
-     F.A = FVector3f(S47Three::ToThree(T.TransformPosition(FVector(V[Ix[K]]))));
-     F.B = FVector3f(S47Three::ToThree(T.TransformPosition(FVector(V[Ix[K + 1]]))));
-     F.C = FVector3f(S47Three::ToThree(T.TransformPosition(FVector(V[Ix[K + 2]]))));
-     const FVector3f N = FVector3f::CrossProduct(F.B - F.A, F.C - F.A);
-     const float Len = N.Size();
-     if (Len < 1e-8f || FMath::Abs(N.Y) / Len > .7f) continue; // flat: ground, a floor, a roof's top
-     if (FaceNameIdx == INDEX_NONE) FaceNameIdx = FaceNames.Add(C->GetName());
-     F.NameIdx = FaceNameIdx;
-     const int32 Index = Faces.Add(F);
-     const FIntPoint A = CellOf(FMath::Min3(F.A.X, F.B.X, F.C.X), FMath::Min3(F.A.Z, F.B.Z, F.C.Z), Fine);
-     const FIntPoint B = CellOf(FMath::Max3(F.A.X, F.B.X, F.C.X), FMath::Max3(F.A.Z, F.B.Z, F.C.Z), Fine);
-     if ((B.X - A.X + 1) * (B.Y - A.Y + 1) > 400) continue; // a face hundreds of metres long is a backdrop, not a wall here
-     for (int32 X = A.X; X <= B.X; ++X) for (int32 Z = A.Y; Z <= B.Y; ++Z) FaceGrid.FindOrAdd(FIntPoint(X, Z)).Add(Index);
-    }
-   }
-  }
- }
  // ---- the blockers ----
  TArray<FBlocker> All;
  int32 NWalk = 0, NDrive = 0, NLand = 0;
@@ -347,9 +331,9 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
  // ---- each against what is drawn ----
  int32 Away = 0, Seen = 0;
  TArray<FString> KnownLines, ByBoxLines;
- TMap<int32, bool> StrungOf;
- int32 Unread = 0;
- for (const FDrawn& D : Drawn) Unread += D.bBig;
+ struct FMeasure { const FBlocker* Bk; double Slack; TArray<FVector2D> Edge; };
+ TArray<FMeasure> Measures;
+ FProbeGrid Grid;
  FCollisionQueryParams Q(SCENE_QUERY_STAT(S47Blockers), true);
  for (const FBlocker& Bk : All)
  {
@@ -364,11 +348,144 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
   {
    if (!World->LineTraceSingleByChannel(Hit, S47Three::ToUE(Mid.X, 400, Mid.Y), S47Three::ToUE(Mid.X, -400, Mid.Y), ECC_Visibility, Each)) break;
    UPrimitiveComponent* P = Hit.GetComponent();
-   if (P && P->IsVisible() && !P->bHiddenInGame) { bGround = true; break; }
+   if (P && P->IsVisible() && !P->bHiddenInGame && (!P->GetOwner() || !P->GetOwner()->IsHidden())) { bGround = true; break; }
    Each.AddIgnoredComponent(P);
   }
   if (!bGround) { ++Away; continue; }
   ++Seen;
+  const double Slack = Pad + TempStrip(Bk);
+  // Round its edge every half metre (the edge is what one walks or drives into): the share with nothing drawn by it.
+  TArray<FVector2D> Edge;
+  if (Bk.bCircle)
+  {
+   const double R = (Bk.MaxX - Bk.MinX) / 2;
+   const int32 N = FMath::Max(6, FMath::CeilToInt(2 * PI * R / .5));
+   for (int32 I = 0; I < N; ++I) Edge.Add(FVector2D(Mid.X + R * FMath::Cos(2 * PI * I / N), Mid.Y + R * FMath::Sin(2 * PI * I / N)));
+  }
+  else
+  {
+   const FVector2D C[] = { { Bk.MinX, Bk.MinZ }, { Bk.MaxX, Bk.MinZ }, { Bk.MaxX, Bk.MaxZ }, { Bk.MinX, Bk.MaxZ } };
+   for (int32 S = 0; S < 4; ++S)
+   {
+    const FVector2D A = C[S], B = C[(S + 1) % 4];
+    const int32 N = FMath::Max(2, FMath::CeilToInt(FVector2D::Distance(A, B) / .5));
+    for (int32 I = 0; I < N; ++I) Edge.Add(A + (B - A) * (double(I) / N));
+   }
+  }
+  for (const FVector2D& P : Edge)
+   Grid.Add(FBox2D({P.X-Slack,P.Y-Slack}, {P.X+Slack,P.Y+Slack}));
+  Measures.Add({ &Bk, Slack, MoveTemp(Edge) });
+ }
+ // All remains intact: even unmeasured neighbours count for Inside.
+ TArray<FDrawn> Drawn;
+ TArray<FFace> Faces;
+ TArray<FNearest> Nearest;
+ int32 Big = 0, Unread = 0;
+ auto Scan = [&](bool bReport)
+ {
+  // Share positions and the read-only index view across instances, retaining just one mesh.
+  UStaticMesh* Cached = nullptr;
+  const TArray<FVector3f>* Positions = nullptr;
+  FIndexArrayView Ix;
+  for (TActorIterator<AActor> It(World); It; ++It)
+  {
+   if (It->IsHidden()) continue;
+   TArray<UStaticMeshComponent*> Comps;
+   It->GetComponents<UStaticMeshComponent>(Comps);
+   for (UStaticMeshComponent* C : Comps)
+   {
+    UStaticMesh* Mesh = C ? C->GetStaticMesh() : nullptr;
+    if (!Mesh || !C->IsRegistered() || !C->IsVisible() || C->bHiddenInGame || !C->bRenderInMainPass) continue;
+    const FBox Local = Mesh->GetBoundingBox();
+    UInstancedStaticMeshComponent* Instances = Cast<UInstancedStaticMeshComponent>(C);
+    const int32 Count = Instances ? Instances->GetInstanceCount() : 1;
+    FString Label;
+    for (int32 J = 0; J < Count; ++J)
+    {
+     FTransform T;
+     if (!Instances) T = C->GetComponentTransform();
+     else if (!Instances->GetInstanceTransform(J, T, true) || !(T.GetScale3D().GetMin() > .01)) continue;
+     const FBox U = Local.TransformBy(T);
+     FBox Three(ForceInit); Three += S47Three::ToThree(U.Min); Three += S47Three::ToThree(U.Max);
+     const bool bBig = Three.GetSize().X > BigSize || Three.GetSize().Z > BigSize;
+     const FBox2D Box({Three.Min.X,Three.Min.Z}, {Three.Max.X,Three.Max.Z});
+     // Face coordinates are floats. Include outward rounding at the cell edge.
+     const FBox2D Reach = bBig ? Box.ExpandBy(.02) : Box;
+     if (bReport)
+     {
+      bool bNear = false;
+      for (int32 I = 0; I < Out.Num(); ++I)
+       if (Nearest[I].GapSq(Reach, Out[I]) <= Nearest[I].Best * Nearest[I].Best) { bNear = true; break; }
+      if (!bNear) continue;
+     }
+     else if (!Grid.Visit(Reach, [](FProbeCell&) { return true; })) continue;
+     if (bBig)
+     {
+      if (!bReport) ++Big;
+      if (Cached != Mesh)
+      {
+       S47SaroClip::Forget();
+       Cached = Mesh;
+       bool bExact = false;
+       Positions = &S47SaroClip::Vertices(Mesh, bExact);
+       Ix = Indices(Mesh, Positions->Num(), bExact);
+      }
+     }
+     if (bReport && Label.IsEmpty()) Label = C->GetName();
+     if (!bBig || !Ix.Num())
+     {
+      if (bReport)
+      {
+       for (int32 I = 0; I < Out.Num(); ++I) Nearest[I].Box(Three, Label, Out[I]);
+       continue;
+      }
+      const int32 Index = Drawn.Add({ Three, bBig, FString() });
+      if (bBig && Unread < 8) Lines.Add(FString::Printf(TEXT("  unread blocker mesh %s on %s"), *Mesh->GetPathName(), *C->GetPathName()));
+      Unread += bBig;
+      Grid.Visit(Box, [Index](FProbeCell& Bin) { Bin.Boxes.Add(Index); return false; });
+      continue;
+     }
+     const auto& V = *Positions;
+     for (int32 K = 0; K + 2 < Ix.Num(); K += 3)
+     {
+      if (FMath::Max3(Ix[K], Ix[K + 1], Ix[K + 2]) >= uint32(V.Num())) break;
+      FFace F;
+      F.A = FVector3f(S47Three::ToThree(T.TransformPosition(FVector(V[Ix[K]]))));
+      F.B = FVector3f(S47Three::ToThree(T.TransformPosition(FVector(V[Ix[K + 1]]))));
+      F.C = FVector3f(S47Three::ToThree(T.TransformPosition(FVector(V[Ix[K + 2]]))));
+      const FVector3f N = FVector3f::CrossProduct(F.B - F.A, F.C - F.A);
+      const float Len = N.Size();
+      if (Len < 1e-8f || FMath::Abs(N.Y) / Len > .7f) continue; // flat: ground, a floor, a roof's top
+      const FBox2D Bounds = FaceBounds(F);
+      if (bReport)
+      {
+       for (int32 I = 0; I < Out.Num(); ++I) Nearest[I].Face(F, Bounds, Label, Out[I]);
+       continue;
+      }
+      if (!Grid.Bounds.Intersect(Bounds)) continue;
+      // Apply the original backdrop rule to the full face BEFORE restricting its grid.
+      const FIntPoint A = CellOf(Bounds.Min.X, Bounds.Min.Y, Fine), B = CellOf(Bounds.Max.X, Bounds.Max.Y, Fine);
+      if ((int64(B.X)-A.X+1) * (int64(B.Y)-A.Y+1) > 400) continue;
+      int32 Index = INDEX_NONE;
+      Grid.Visit(Bounds, [&](FProbeCell& Bin)
+      {
+       if (Index == INDEX_NONE) Index = Faces.Add(F);
+       Bin.Triangles.Add(Index);
+       return false;
+      });
+     }
+    }
+   }
+  }
+  S47SaroClip::Forget();
+ };
+ if (!Measures.IsEmpty()) Scan(false);
+ TMap<int32, bool> StrungOf;
+ for (const FMeasure& Measure : Measures)
+ {
+  const FBlocker& Bk = *Measure.Bk;
+  const double Slack = Measure.Slack;
+  const auto& Edge = Measure.Edge;
   // LOOKS-M6-20261125: a thin flat thing (under 0.15 m high, under 5 cm across in plan) with nothing under it within 0.1 m is a wire,
   // a strand or a rail held up in the air (the cemetery's wire fence: three 1 cm strands at 0.30, 0.62 and 0.94 m, the middle one
   // its walk box), drawn and seen, not a decal on the ground. Asked once for each such thing, only when it is the one by a point.
@@ -388,15 +505,14 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
   };
   // Whatever is drawn standing within Pad of a point: a small thing taller than a decal, or a standing face of a big mesh.
   // 0: nothing; 1: drawn; 2 (LOOKS-M6-20261125): only the whole box of a big mesh whose triangles could not be read stands there
-  const double Slack = Pad + TempStrip(Bk);
   const auto DrawnAt = [&](double PX, double PZ) -> int32
   {
    const FBox2D Sq(FVector2D(PX - Slack, PZ - Slack), FVector2D(PX + Slack, PZ + Slack));
    bool bByBox = false;
-   const FIntPoint GA = CellOf(Sq.Min.X, Sq.Min.Y, Cell), GB = CellOf(Sq.Max.X, Sq.Max.Y, Cell);
+   const FIntPoint GA = CellOf(Sq.Min.X, Sq.Min.Y, Fine), GB = CellOf(Sq.Max.X, Sq.Max.Y, Fine);
    for (int32 GX = GA.X; GX <= GB.X; ++GX) for (int32 GZ = GA.Y; GZ <= GB.Y; ++GZ)
-    if (const TArray<int32>* In = Grid.Find(FIntPoint(GX, GZ)))
-     for (const int32 I : *In)
+    if (const auto* In = Grid.Cells.Find(FIntPoint(GX, GZ)))
+     for (const int32 I : In->Boxes)
      {
       const FBox& D = Drawn[I].Box;
       if (D.Max.X < Sq.Min.X || D.Min.X > Sq.Max.X || D.Max.Z < Sq.Min.Y || D.Min.Z > Sq.Max.Y) continue;
@@ -406,8 +522,8 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
      }
    const FIntPoint A = CellOf(Sq.Min.X, Sq.Min.Y, Fine), B = CellOf(Sq.Max.X, Sq.Max.Y, Fine);
    for (int32 X = A.X; X <= B.X; ++X) for (int32 Z = A.Y; Z <= B.Y; ++Z)
-    if (const TArray<int32>* In = FaceGrid.Find(FIntPoint(X, Z)))
-     for (const int32 I : *In)
+    if (const auto* In = Grid.Cells.Find(FIntPoint(X, Z)))
+     for (const int32 I : In->Triangles)
      {
       const FFace& F = Faces[I];
       const FVector2D T2[3] = { { F.A.X, F.A.Z }, { F.B.X, F.B.Z }, { F.C.X, F.C.Z } };
@@ -415,24 +531,6 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
      }
    return bByBox ? 2 : 0;
   };
-  // Round its edge every half metre (the edge is what one walks or drives into): the share with nothing drawn by it.
-  TArray<FVector2D> Edge;
-  if (Bk.bCircle)
-  {
-   const double R = (Bk.MaxX - Bk.MinX) / 2;
-   const int32 N = FMath::Max(6, FMath::CeilToInt(2 * PI * R / .5));
-   for (int32 I = 0; I < N; ++I) Edge.Add(FVector2D(Mid.X + R * FMath::Cos(2 * PI * I / N), Mid.Y + R * FMath::Sin(2 * PI * I / N)));
-  }
-  else
-  {
-   const FVector2D C[] = { { Bk.MinX, Bk.MinZ }, { Bk.MaxX, Bk.MinZ }, { Bk.MaxX, Bk.MaxZ }, { Bk.MinX, Bk.MaxZ } };
-   for (int32 S = 0; S < 4; ++S)
-   {
-    const FVector2D A = C[S], B = C[(S + 1) % 4];
-    const int32 N = FMath::Max(2, FMath::CeilToInt(FVector2D::Distance(A, B) / .5));
-    for (int32 I = 0; I < N; ++I) Edge.Add(A + (B - A) * (double(I) / N));
-   }
-  }
   int32 Bare = 0, ByBox = 0, Open = Edge.Num();
   FBox2D BareBox(ForceInit);
   // (BLOCKERS-20261109: a point inside others of its kind is no edge one meets, and does not count)
@@ -460,9 +558,16 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
     continue;
    }
    FBlocker Found = Bk;
-   Found.Id += FString::Printf(TEXT(" (%d%% of its edge bare, at x %.2f..%.2f z %.2f..%.2f; %s)"), Bare * 100 / Open, BareBox.Min.X, BareBox.Max.X, BareBox.Min.Y, BareBox.Max.Y, *NearestDrawn(Drawn, Faces, FaceNames, Bk));
+   Found.Id += FString::Printf(TEXT(" (%d%% of its edge bare, at x %.2f..%.2f z %.2f..%.2f; "), Bare * 100 / Open, BareBox.Min.X, BareBox.Max.X, BareBox.Min.Y, BareBox.Max.Y);
    Out.Add(Found);
   }
+ }
+ if (!Out.IsEmpty())
+ {
+  Faces.Empty(); Drawn.Empty(); Grid.Cells.Empty();
+  Nearest.SetNum(Out.Num());
+  Scan(true);
+  for (int32 I = 0; I < Out.Num(); ++I) Out[I].Id += Nearest[I].Describe() + TEXT(")");
  }
  Out.Sort([](const FBlocker& A, const FBlocker& B) { return (A.MaxX - A.MinX) * (A.MaxZ - A.MinZ) > (B.MaxX - B.MinX) * (B.MaxZ - B.MinZ); });
  Lines.Add(FString::Printf(TEXT("Blockers in %s (walk %s): %d walk, %d drive, %d land; %d here, %d with no visible ground under them (other places); %d with nothing drawn within %.2f m, %d more known to stand for something drawn (%d small things, %d big meshes read)%s"),
@@ -472,7 +577,6 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
   Lines.Add(FString::Printf(TEXT("  %s %s: x %.2f..%.2f z %.2f..%.2f (%.2f x %.2f m%s)"), *Bk.Kind, *Bk.Id, Bk.MinX, Bk.MaxX, Bk.MinZ, Bk.MaxZ, Bk.MaxX - Bk.MinX, Bk.MaxZ - Bk.MinZ, Bk.bCircle ? TEXT(", a circle") : TEXT("")));
  Lines.Append(KnownLines);
  Lines.Append(ByBoxLines);
- S47SaroClip::Forget();
  return Out;
 }
 
@@ -523,6 +627,21 @@ bool SelfTest(TArray<FString>& Lines)
  const FString OldNear = NearestDrawn(PoleDrawn, {}, {}, OldStem);
  Check(OldNear.Contains(TEXT("PoleMesh")) && OldNear.Contains(TEXT("1.9 m off")),
   *FString::Printf(TEXT("NearestDrawn reports offset for an un-synced drive stem circle (%s)"), *OldNear));
+ // 6. Sparse cells retain slack across boundaries and long strips, even with no player radius.
+ FProbeGrid Probe;
+ Probe.Add(FBox2D({-3.85,-1.85},{-.15,1.85}));
+ Probe.Add(FBox2D({8099.65,2140.0},{8100.35,2140.7}));
+ const auto Any = [](FProbeCell&) { return true; };
+ const int32 Before = Probe.Cells.Num();
+ Check(Probe.Visit(FBox2D({-4.,1.85},{-3.85,2.}), Any)
+  && Probe.Visit(FBox2D({8100.,2140.},{8100.,2140.}), Any)
+  && !Probe.Visit(FBox2D({0.,0.},{1.,1.}), Any), TEXT("padded edge contact and distant samples survive sparse lookup"));
+ Check(Probe.Visit(FBox2D({-100000.,-100000.},{100000.,100000.}), Any)
+  && Probe.Cells.Num() == Before, TEXT("a whole-world mesh uses only the measured cells"));
+ FNearest Tied;
+ Tied.Face(WallFaces[0], FaceBounds(WallFaces[0]), TEXT("wall"), NearWall);
+ Tied.Box(FBox(FVector(10,0,1), FVector(12,1,4)), TEXT("post"), NearWall);
+ Check(Tied.Name == TEXT("post"), TEXT("nearest report prefers a drawn box over an equally close face"));
  return bOk;
 }
 }

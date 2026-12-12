@@ -208,6 +208,15 @@ namespace
  // road, the yard and the soil at the walls have no edge, and they follow the land by themselves (Tools/farmbuildings/ground_decals.py).
  // A decal's U runs along its local Z and V along Y (DeferredDecal.usf); the road's and the band's maps are alike on both sides.
  struct FFarmDecal{TWeakObjectPtr<UDecalComponent> C;FVector Road=FVector::ZeroVector;double Degrees=0;};
+ struct FFarmDecalLease
+ {
+  TWeakObjectPtr<AS47Web> Web;
+  TWeakObjectPtr<AActor> Actor;
+  TWeakObjectPtr<UDecalComponent> Decal;
+  TWeakObjectPtr<UMaterialInterface> Before; // kept alive by Applied's parent
+  TWeakObjectPtr<UMaterialInstanceDynamic> Applied;
+ };
+ TArray<FFarmDecalLease> FarmDecalLeases;
  struct FDecalTone{TWeakObjectPtr<UMaterialInstanceDynamic> Mid;FLinearColor Tint=FLinearColor::White,ByDay=FLinearColor::White;};
  TArray<FFarmDecal> FarmDecals;TArray<FDecalTone> DecalTones;TWeakObjectPtr<AS47Web> DecalWorld;bool bDecalsTried=false;float DecalDay=-1.f;
  constexpr double DecalRoadHalf=3.8,DecalBandHalf=.9,DecalMargin=.5; // Half widths of ground_decals.py's maps; how far past the land a box reaches.
@@ -247,7 +256,16 @@ namespace
     }
     else continue;
     auto* Mid=Cast<UMaterialInstanceDynamic>(Mat);
-    if(!Mid){Mid=UMaterialInstanceDynamic::Create(Mat,DC);DC->SetDecalMaterial(Mid);}
+    const bool bMain=Lvl==W->BakedOutpostsMainLevel();
+    if(bMain&&Mid)continue; // never retint a different driver's MID
+    if(!Mid)
+    {
+     Mid=UMaterialInstanceDynamic::Create(Mat,DC);
+     if(!Mid)continue;
+     DC->SetDecalMaterial(Mid);
+     if(DC->GetDecalMaterial()!=Mid)continue;
+     if(bMain)FarmDecalLeases.Add({W,A,DC,Mat,Mid});
+    }
     if(Mid)
     {
      Mid->SetVectorParameterValue(TEXT("Tint"),Tint);Mid->SetScalarParameterValue(TEXT("Opacity"),Opacity);
@@ -698,6 +716,22 @@ namespace S47FarmWorld
  void ReturnBakedMaterials(AS47Web* Web,const FS47WorldLayer* Layer)
  {
   const TWeakObjectPtr<AS47Web> Owner(Web);
+  if(DecalWorld.HasSameIndexAndSerialNumber(Owner))
+  {
+   DecalTones.Reset();
+   DecalWorld.Reset();
+  }
+  for(int32 I=FarmDecalLeases.Num()-1;I>=0;--I)
+  {
+   const auto& Lease=FarmDecalLeases[I];
+   if(!Lease.Web.HasSameIndexAndSerialNumber(Owner))continue;
+   auto* D=Lease.Decal.Get();
+   auto* A=Lease.Actor.Get();
+   if(Layer&&Layer->Borrows(A)&&D&&D->GetOwner()==A&&A->ActorHasTag(TEXT("S47Scope.FarmRoad"))
+      &&Lease.Before.IsValid()&&Lease.Applied.IsValid()&&D->GetDecalMaterial()==Lease.Applied.Get())
+    D->SetDecalMaterial(Lease.Before.Get());
+   FarmDecalLeases.RemoveAt(I);
+  }
   if(BuildingWorld.HasSameIndexAndSerialNumber(Owner))
   {
    WindowMids.Reset();

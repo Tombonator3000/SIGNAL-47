@@ -52,7 +52,7 @@ ULevel* FS47WorldLayer::Get() const
 
 // The baked actor remains the owner. AdoptNode supplies the original Web parent and
 // visibility chain, without replacing editor materials or attaching to a runtime actor.
-UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int32 Parent, const TCHAR* Name, int32& Node, const UStaticMesh* Expected)
+UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int32 Parent, const TCHAR* Name, int32& Node, const UStaticMesh* Expected, const FTransform* RequiredTransform)
 {
  ULevel* Level = Get();
  if (!Level || !IsValid(Web) || Level->GetWorld() != Web->GetWorld()) return nullptr;
@@ -63,14 +63,23 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
    if (Found) { UE_LOG(LogTemp, Error, TEXT("S47: duplicate SARO part %s"), *Tag.ToString()); return nullptr; }
    Found = A;
   }
+ const bool bStorage = Tag.ToString().StartsWith(TEXT("S47SaroPart.records."));
+ if (!Found && bStorage) return nullptr; // Older maps contain no storage actors.
  if (!Found) { UE_LOG(LogTemp, Warning, TEXT("S47: missing %s, using runtime mesh"), *Tag.ToString()); return nullptr; }
  int32 Keys = 0;
  for (FName Key : Found->Tags) if (Key.ToString().StartsWith(TEXT("S47SaroPart."))) ++Keys;
  auto* C = Cast<UStaticMeshComponent>(Found->GetRootComponent());
+ // The six original surfaces share the origin. Archive pieces are individually placed
+ // in the editor and their atlas labels follow the live transform in RecordsRoom.
  if (Keys != 1 || Found->GetLevel() != Level || !IsValid(C) || C->GetOwner() != Found || !C->IsRegistered()
      || !C->GetStaticMesh() || (Expected && C->GetStaticMesh() != Expected) || !Found->GetActorEnableCollision()
      || C->GetCollisionEnabled() != ECollisionEnabled::NoCollision || C->bHiddenInGame
-     || !C->GetComponentTransform().Equals(FTransform::Identity, .0001))
+     || C->GetComponentTransform().ContainsNaN()
+     || (RequiredTransform && !C->GetComponentTransform().Equals(*RequiredTransform, bStorage ? .001 : .0001))
+     || (!RequiredTransform && !bStorage)
+     || (bStorage && (!C->GetComponentScale().IsUniform(.0001) || C->GetComponentScale().GetMin() <= 0.
+                     || C->GetGenerateOverlapEvents() || C->CanEverAffectNavigation()
+                     || C->GetCollisionResponseToChannel(ECC_Visibility) != ECR_Ignore)))
  {
   UE_LOG(LogTemp, Error, TEXT("S47: invalid SARO part %s, keeping runtime geometry"), *Tag.ToString());
   return nullptr;
@@ -182,8 +191,16 @@ void FS47WorldLayer::AuditDecals(FName Area, bool bInside)
   if (Pair.Value.Key.ToString().StartsWith(TEXT("S47SaroDecal.EastWingGrime_"))) ++Wing;
   else ++Wear;
  }
- const FString Line = FString::Printf(TEXT("area=%s inside=%d valid=%d/%d wing=%d wear=%d"),
-   *Area.ToString(), int32(bInside), Valid, DecalActors.Num(), Wing, Wear);
+ int32 UnclaimedVisible = 0;
+ for (const auto& Entry : DecalActors)
+ {
+  AActor* A = Entry.Value.Get();
+  if (!A || A->IsHidden()) continue;
+  auto* D = Cast<UDecalComponent>(A->GetRootComponent());
+  if (D && D->IsRegistered() && D->IsVisible() && !D->bHiddenInGame && !DecalLeases.Contains(D)) ++UnclaimedVisible;
+ }
+ const FString Line = FString::Printf(TEXT("area=%s inside=%d valid=%d/%d wing=%d wear=%d unclaimed_visible=%d"),
+   *Area.ToString(), int32(bInside), Valid, DecalActors.Num(), Wing, Wear, UnclaimedVisible);
  if (LastDecalAudit == Line) return;
  LastDecalAudit = Line;
  UE_LOG(LogTemp, Display, TEXT("S47 SARO decal visibility %s"), *Line);

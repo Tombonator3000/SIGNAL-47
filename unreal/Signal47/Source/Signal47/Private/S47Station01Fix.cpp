@@ -6,6 +6,7 @@
 #include "S47Main.h"
 #include "S47MesaRock.h"
 #include "S47Web.h"
+#include "S47WorldLayer.h"
 #include "S47Weather.h"
 #include "S47WeatherLive.h"
 #include "Components/StaticMeshComponent.h"
@@ -27,9 +28,46 @@ namespace
 	// The exported nodes, found by name under the station's group (manifest 1103, 1120 under stationCorridor, 1105-1109).
 	const TCHAR* const ScatterNames[] = { TEXT("scatter-block"), TEXT("scatter-slab"), TEXT("scatter-creo"), TEXT("scatter-yucca"), TEXT("scatter-grass") };
 
-	struct FGround { TWeakObjectPtr<UStaticMeshComponent> C; TWeakObjectPtr<UMaterialInterface> Was; bool bOurs = false; };
+	struct FPartLease
+	{
+		TWeakObjectPtr<UStaticMeshComponent> C;
+		TWeakObjectPtr<AActor> Actor;
+		TWeakObjectPtr<UStaticMesh> Mesh;
+		bool bOurs = false;
+		void Claim(UStaticMeshComponent* Part) { Actor = Part->GetOwner(); Mesh = Part->GetStaticMesh(); bOurs = true; }
+		bool SamePart(UStaticMeshComponent* Part) const
+		{
+			return bOurs && Part && Actor.IsValid() && Part->GetOwner() == Actor.Get()
+				&& Mesh.IsValid() && Part->GetStaticMesh() == Mesh.Get();
+		}
+	};
+	struct FGround : FPartLease
+	{
+		TStrongObjectPtr<UMaterialInterface> Before;
+		TWeakObjectPtr<UMaterialInterface> Applied;
+		bool StillApplied(UStaticMeshComponent* Part) const
+		{
+			return SamePart(Part) && Applied.IsValid() && Part->OverrideMaterials.IsValidIndex(0)
+				&& Part->OverrideMaterials[0].Get() == Applied.Get();
+		}
+		void Return()
+		{
+			auto* Part = C.Get();
+			if (StillApplied(Part)) Part->SetMaterial(0, Before.Get());
+			Before.Reset(); Applied.Reset(); bOurs = false;
+		}
+	};
 	struct FHidden { TWeakObjectPtr<UStaticMeshComponent> C; bool bOurs = false; ECollisionEnabled::Type WasCollision = ECollisionEnabled::NoCollision; };
-	struct FNative { TWeakObjectPtr<UStaticMeshComponent> C; bool bOurs = false; int32 WasLod = 0; };
+	struct FNative : FPartLease
+	{
+		int32 WasLod = 0;
+		void Return()
+		{
+			auto* Part = C.Get();
+			if (SamePart(Part) && Part->ForcedLodModel == 1 && WasLod != 1) Part->SetForcedLodModel(WasLod);
+			bOurs = false;
+		}
+	};
 	struct FState
 	{
 		TWeakObjectPtr<AS47Web> Web;
@@ -180,14 +218,16 @@ namespace
 			UMaterialInterface* Now = C->GetMaterial(0);
 			if (Want && !G.bOurs && (Cast<UMaterialInstanceDynamic>(Now) || (S.Web.IsValid() && S.Web->HasBakedOutposts())))
 			{
-				G.Was = Now; G.bOurs = true; C->SetMaterial(0, Want);
+				// Null means the slot inherited the mesh material.
+				G.Before.Reset(C->OverrideMaterials.IsValidIndex(0) ? C->OverrideMaterials[0].Get() : nullptr);
+				G.Claim(C); G.Applied = Want; C->SetMaterial(0, Want);
 			}
-			else if (Want && G.bOurs && Now != Want) C->SetMaterial(0, Want);   // SARO's instance came (or went) since
-			else if (!bOn && G.bOurs)
+			else if (Want && Now != Want && G.StillApplied(C))
 			{
-				if (UMaterialInterface* Was = G.Was.Get()) C->SetMaterial(0, Was);
-				G.bOurs = false;
+				// SARO's instance came or went. Leave a replacement by a different driver alone.
+				G.Applied = Want; C->SetMaterial(0, Want);
 			}
+			else if (!bOn && G.bOurs) G.Return();
 		}
 		// the scatter only while Freeform's own plants and rocks stand round the station (S47Flora natural, Freeform only)
 		const bool bHide = bOn && M && M->IsFreeform();
@@ -211,9 +251,24 @@ namespace
 		{
 			UStaticMeshComponent* C = N.C.Get();
 			if (!C) continue;
-			if (bOn && !N.bOurs) { N.WasLod = C->ForcedLodModel; N.bOurs = true; if (C->ForcedLodModel != 1) C->SetForcedLodModel(1); }
-			else if (!bOn && N.bOurs) { if (C->ForcedLodModel != N.WasLod) C->SetForcedLodModel(N.WasLod); N.bOurs = false; }
+			if (bOn && !N.bOurs) { N.WasLod = C->ForcedLodModel; N.Claim(C); if (C->ForcedLodModel != 1) C->SetForcedLodModel(1); }
+			else if (!bOn && N.bOurs) N.Return();
 		}
+	}
+}
+
+namespace S47Station01Fix
+{
+	void ReturnBaked(AS47Web* Web, const FS47WorldLayer* Layer)
+	{
+		if (!S.Web.HasSameIndexAndSerialNumber(TWeakObjectPtr<AS47Web>(Web))) return;
+		// Scatter is owned by Web. Only the two ground slots and native LODs can outlive it.
+		if (Layer)
+		{
+			for (FGround& G : S.Grounds) if (Layer->Borrows(G.Actor.Get())) G.Return();
+			for (FNative& N : S.Native) if (Layer->Borrows(N.Actor.Get())) N.Return();
+		}
+		S = FState{};
 	}
 }
 

@@ -878,6 +878,7 @@ void US47World::Enter(const FString& NewArea)
 	if (M && M->Web)
 	{
 		M->Web->Enter(NewArea);
+		if (M->EastWing) M->EastWing->SyncGrimeVisibility();
 		M->Web->SetFogDensity(NewArea == TEXT("roswell") ? FOG_OLDROAD : FOG);
 	}
 	// a truck shows where it stands, or where it is being driven (AS47Web shows every truck with

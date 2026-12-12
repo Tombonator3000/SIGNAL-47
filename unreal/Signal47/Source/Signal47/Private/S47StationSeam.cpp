@@ -306,6 +306,9 @@ void Ensure(AS47Web* W)
 		const uint32 A = Indices[I], B = Indices[I + 1], C = Indices[I + 2];
 		const FVector3f N = FVector3f::CrossProduct(Positions[B] - Positions[A], Positions[C] - Positions[A]);
 		Normals[A] += N; Normals[B] += N; Normals[C] += N;
+		// The normal is up in station-local XY. Unreal draws the opposite winding
+		// for a front face. Keep the normal, reverse the draw order before export.
+		Swap(Indices[I + 1], Indices[I + 2]);
 	}
 	FBox Bounds(ForceInit); for (const FVector3f& Q : Positions) Bounds += FVector(Q);
 	UStaticMesh* Mesh = NewObject<UStaticMesh>(W, NAME_None, RF_Transient);

@@ -14,6 +14,7 @@
 #include "S47TerrainOwned.h"
 #include "S47Three.h"
 #include "S47Web.h"
+#include "S47WorldLayer.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -58,6 +59,39 @@ struct FS47FreeformTerrainState
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> BakedGrounds, BakedRanges, BakedCorridors, BakedMesas;
 	TArray<FBakedRoadEdge> BakedRoadEdges;
 	TSet<TWeakObjectPtr<ULevel>> BoundBakedLevels;
+	// The road and its projected copies share the same writers. Only EndPlay knows
+	// which level was borrowed. Track a slot on its first actual change, not on scan.
+	using FSlotKey = TPair<TWeakObjectPtr<UStaticMeshComponent>, int32>;
+	struct FSlot
+	{
+		TWeakObjectPtr<AActor> Actor;
+		TWeakObjectPtr<UStaticMesh> Mesh;
+		TStrongObjectPtr<UMaterialInterface> Before;
+		TWeakObjectPtr<UMaterialInterface> Applied;
+		bool StillApplied(UStaticMeshComponent* C, int32 Index) const
+		{
+			return C && Actor.IsValid() && C->GetOwner() == Actor.Get() && Mesh.IsValid() && C->GetStaticMesh() == Mesh.Get()
+				&& Applied.IsValid() && C->OverrideMaterials.IsValidIndex(Index) && C->OverrideMaterials[Index].Get() == Applied.Get();
+		}
+	};
+	TMap<FSlotKey, FSlot> BakedSlots;
+	void SetBakedSlot(UStaticMeshComponent* C, int32 Index, UMaterialInterface* Want)
+	{
+		if (!Want || C->GetMaterial(Index) == Want) return;
+		const FSlotKey Key{TWeakObjectPtr<UStaticMeshComponent>(C), Index};
+		FSlot* Slot = BakedSlots.Find(Key);
+		if (!Slot)
+		{
+			Slot = &BakedSlots.Add(Key);
+			Slot->Actor = C->GetOwner();
+			Slot->Mesh = C->GetStaticMesh();
+			// A null override means the mesh supplies this material.
+			Slot->Before.Reset(C->OverrideMaterials.IsValidIndex(Index) ? C->OverrideMaterials[Index].Get() : nullptr);
+		}
+		else if (!Slot->StillApplied(C, Index)) return; // another writer took over
+		C->SetMaterial(Index, Want);
+		Slot->Applied = Want;
+	}
 	int32 Instances = 0, Segments = 0;
 	bool bPrepared = false, bFailed = false, bOn = false;
 };
@@ -652,15 +686,25 @@ namespace
 					const bool bEdgeMat = MatPathMatches(Slot0, [](const FString& P) { return P.Contains(TEXT("M_S47_RoadEdge")) || P.Contains(TEXT("M_Fab1116_RoadEdge")); });
 					if (bEdgeMat)
 					{
-						UMaterialInstanceDynamic* EdgeMid = UMaterialInstanceDynamic::Create(Slot0, GetTransientPackage());
+						// A pre-existing runtime edge may already have overrides. Give this
+						// Web its own sibling rather than using a dynamic parent.
+						auto* Existing = Cast<UMaterialInstanceDynamic>(Slot0);
+						auto* Parent = Existing ? Existing->Parent.Get() : Slot0;
+						if (!Parent || Parent->IsA<UMaterialInstanceDynamic>()) continue;
+						UMaterialInstanceDynamic* EdgeMid = UMaterialInstanceDynamic::Create(Parent, GetTransientPackage());
 						if (EdgeMid)
 						{
 							EdgeMid->SetForceMipLevelsToBeResident(true, true, -1.f, 0, true);
-							if (S.Mid) EdgeMid->CopyParameterOverrides(S.Mid.Get());
+							if (Existing)
+							{
+								EdgeMid->CopyParameterOverrides(Existing);
+								if (S.Mid) EdgeMid->CopyInterpParameters(S.Mid.Get());
+							}
+							else if (S.Mid) EdgeMid->CopyParameterOverrides(S.Mid.Get());
 							const bool bSandEdge = ActorName.Contains(TEXT("Sand")) || MeshName.Contains(TEXT("Sand"));
 							const bool bYardEdge = ActorName.Contains(TEXT("SaroYard")) || MeshName.Contains(TEXT("SaroYard"));
 							if (bSandEdge) EdgeMid->SetVectorParameterValue(TEXT("Gain"), FLinearColor(1.06f, 1.00f, .92f, 1.f));
-							for (int32 SlotIdx = 0; SlotIdx < BakedComp->GetNumMaterials(); ++SlotIdx) BakedComp->SetMaterial(SlotIdx, EdgeMid);
+							for (int32 SlotIdx = 0; SlotIdx < BakedComp->GetNumMaterials(); ++SlotIdx) S.SetBakedSlot(BakedComp, SlotIdx, EdgeMid);
 							FS47FreeformTerrainState::FBakedRoadEdge EdgeRec;
 							EdgeRec.C = BakedComp;
 							EdgeRec.Mid.Reset(EdgeMid);
@@ -703,7 +747,7 @@ namespace
 	{
 		if (!W || !W->HasBakedTerrainRoads()) return;
 		ScanBakedLevels(W, S);
-		auto ApplyMatList = [](const TArray<TWeakObjectPtr<UStaticMeshComponent>>& Comps, UMaterialInterface* Want)
+		auto ApplyMatList = [&S](const TArray<TWeakObjectPtr<UStaticMeshComponent>>& Comps, UMaterialInterface* Want)
 		{
 			if (!Want) return;
 			for (const TWeakObjectPtr<UStaticMeshComponent>& Weak : Comps)
@@ -712,7 +756,7 @@ namespace
 				if (!Comp) continue;
 				for (int32 SlotIdx = 0; SlotIdx < Comp->GetNumMaterials(); ++SlotIdx)
 				{
-					if (Comp->GetMaterial(SlotIdx) != Want) Comp->SetMaterial(SlotIdx, Want);
+					S.SetBakedSlot(Comp, SlotIdx, Want);
 				}
 			}
 		};
@@ -748,7 +792,7 @@ namespace
 			{
 				for (int32 SlotIdx = 0; SlotIdx < Comp->GetNumMaterials(); ++SlotIdx)
 				{
-					if (Comp->GetMaterial(SlotIdx) != EdgeMid) Comp->SetMaterial(SlotIdx, EdgeMid);
+					S.SetBakedSlot(Comp, SlotIdx, EdgeMid);
 				}
 			}
 		}
@@ -840,6 +884,29 @@ namespace
 
 namespace S47FreeformTerrain
 {
+	void ReturnBakedMaterials(AS47Web* Web, const FS47WorldLayer* RoadLayer)
+	{
+		if (!Web || !Web->FreeformTerrain.IsValid()) return;
+		int32 Borrowed = 0, Restored = 0;
+		if (RoadLayer)
+		{
+			for (const auto& Pair : Web->FreeformTerrain->BakedSlots)
+			{
+				const auto& Slot = Pair.Value;
+				if (!RoadLayer->Borrows(Slot.Actor.Get())) continue;
+				++Borrowed;
+				auto* C = Pair.Key.Key.Get();
+				const int32 Index = Pair.Key.Value;
+				if (!Slot.StillApplied(C, Index)) continue;
+				C->SetMaterial(Index, Slot.Before.Get());
+				if ((C->OverrideMaterials.IsValidIndex(Index) ? C->OverrideMaterials[Index].Get() : nullptr) == Slot.Before.Get()) ++Restored;
+			}
+		}
+		if (Borrowed) UE_LOG(LogS47FreeformTerrain, Display, TEXT("S47 TerrainRoads: returned %d/%d borrowed material slots"), Restored, Borrowed);
+		// Release strong material and mesh references, including the private projections.
+		Web->FreeformTerrain.Reset();
+	}
+
 	bool UsesSharedLandscape(const US47Main* Main)
 	{
 		return Main && (Main->IsFreeform() || Main->SessionMode == ES47SessionMode::Midnight);

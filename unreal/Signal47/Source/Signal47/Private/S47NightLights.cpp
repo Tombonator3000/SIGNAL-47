@@ -7,6 +7,7 @@
 #include "S47Dread30.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
+#include "S47FreeformTerrain.h"
 #include "S47Happenings.h"
 #include "S47Main.h"
 #include "S47Omen.h"
@@ -295,10 +296,12 @@ struct FS47NightLightsState
 	~FS47NightLightsState() { ReleaseHold(); }
 };
 
+namespace S47Station01Fix { void ReturnBaked(AS47Web* Web,const FS47WorldLayer* Layer); }
 namespace S47FarmWorld { void ReturnBakedMaterials(AS47Web* Web,const FS47WorldLayer* Layer); }
 
 void AS47Web::EndPlay(const EEndPlayReason::Type Reason)
 {
+	S47Station01Fix::ReturnBaked(this,OutpostsLayer.Get());
 	S47FarmWorld::ReturnBakedMaterials(this,OutpostsLayer.Get());
 	if (TownLevel) { TownLevel->Unload(); TownLevel.Reset(); }
 	if (NightLightsState) NightLightsState->ReleaseHold(); // LIGHT-ROOMS-20261203
@@ -309,6 +312,7 @@ void AS47Web::EndPlay(const EEndPlayReason::Type Reason)
 	TerrainRoadsRoad = nullptr;
 	if (MotelV2) MotelV2->ReturnBakedGlows();
 	OutpostsMain = nullptr;
+	S47FreeformTerrain::ReturnBakedMaterials(this, RoadLayer.Get());
 	if (RoadLayer) { RoadLayer->Unload(); RoadLayer.Reset(); }
 	if (OutpostsLayer) { OutpostsLayer->Unload(); OutpostsLayer.Reset(); }
 	// All three transformed projections are private instances.

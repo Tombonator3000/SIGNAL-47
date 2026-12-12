@@ -27,6 +27,8 @@
 #include "S47Three.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47WorldLayer.h"
+#include "Misc/CommandLine.h"
 #include "S47Atmos.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
@@ -280,7 +282,11 @@ namespace
  }
 
  // ---------- placing ----------
- struct FCtx { AS47Web* W = nullptr; FState* S = nullptr; int32 Part = 0, Parent = -1; USceneComponent* ParentComp = nullptr; };
+ struct FCtx { AS47Web* W = nullptr; FState* S = nullptr; int32 Part = 0, Parent = -1; USceneComponent* ParentComp = nullptr;
+  // Each card/slip immediately follows its carton, binder or cabinet in the same build pass.
+  UStaticMeshComponent* LabelOwner = nullptr;
+  FTransform OwnerPlan = FTransform::Identity;
+ };
  bool Open(FCtx& C, AS47Web* W, FState& S, int32 Part)
  {
   C.W = W; C.S = &S; C.Part = Part;
@@ -294,14 +300,38 @@ namespace
  double Facing(double Dx, double Dz) { return FMath::RadiansToDegrees(FMath::Atan2(-Dx, Dz)); }
  UStaticMeshComponent* Place(FCtx& C, const FString& Name, UStaticMesh* M, const FVector& At, double Yaw, const FRotator& Tilt = FRotator::ZeroRotator, bool bShadow = true)
  {
+  C.LabelOwner = nullptr;
   if (!M || !C.ParentComp) return nullptr;
-  auto* Comp = NewObject<UStaticMeshComponent>(C.W, *FString::Printf(TEXT("S47Records_%d_%s"), C.S->Seq++, *Name.Replace(TEXT(":"), TEXT("_"))));
+  const int32 Seq = C.S->Seq++;
+  const FString Suffix = Name.Replace(TEXT(":"), TEXT("_"));
+  const FTransform Planned(FQuat(FRotator(0, Yaw, 0)) * FQuat(Tilt), S47Three::ToUE(At));
+  if (C.W->SaroLayer && (C.Part == Shelving || C.Part == Cabinets || C.Part == Bay2 || C.Part == Bookcase))
+  {
+   const FName Key(*(TEXT("S47SaroPart.records.") + Suffix));
+   int32 Node = INDEX_NONE;
+   // The walk and sight boxes, supporting shelves and drawer contents remain authored as a unit.
+   const bool bFixed = Name == TEXT("bay2") || Name.StartsWith(TEXT("shelfBay")) || Name == TEXT("shelfEnd")
+    || Name == TEXT("cabinet0") || Name == TEXT("cabinet1") || Name == TEXT("cabinet2");
+   // A missing level or an older SARO map keeps Place's original path and deterministic sequence.
+   if (auto* Bound = C.W->SaroLayer->BindSaroPart(C.W, Key, C.Parent, *(TEXT("records:") + Name), Node, M, bFixed ? &Planned : nullptr))
+   {
+    C.LabelOwner = Bound;
+    C.OwnerPlan = Planned;
+    C.S->Made.Add(Bound);
+    ++C.S->Props[C.Part];
+    if (FParse::Param(FCommandLine::Get(), TEXT("S47RecordsAudit")))
+     UE_LOG(LogS47RecordsRoom, Display, TEXT("S47 records bound %s plan=%d shadow=%d decals=%d"),
+      *Suffix, int32(Bound->GetComponentTransform().Equals(Planned, .001)), int32(Bound->CastShadow == bShadow), int32(Bound->bReceivesDecals));
+    return Bound;
+   }
+  }
+  auto* Comp = NewObject<UStaticMeshComponent>(C.W, *FString::Printf(TEXT("S47Records_%d_%s"), Seq, *Suffix));
   Comp->SetupAttachment(C.ParentComp); Comp->SetMobility(EComponentMobility::Movable); Comp->SetStaticMesh(M);
   Comp->SetCollisionProfileName(TEXT("NoCollision")); Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
   Comp->SetCollisionResponseToAllChannels(ECR_Ignore); Comp->SetGenerateOverlapEvents(false); Comp->SetCanEverAffectNavigation(false);
   Comp->SetCastShadow(bShadow);
   C.W->AddInstanceComponent(Comp); Comp->RegisterComponent();
-  Comp->SetWorldTransform(FTransform(FQuat(FRotator(0, Yaw, 0)) * FQuat(Tilt), S47Three::ToUE(At)));
+  Comp->SetWorldTransform(Planned);
   C.W->AdoptNode(Comp, C.Parent, TEXT("records:") + Name);
   C.S->Made.Add(Comp); ++C.S->Props[C.Part];
   return Comp;
@@ -335,7 +365,12 @@ namespace
   Comp->SetCollisionProfileName(TEXT("NoCollision")); Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
   Comp->SetCollisionResponseToAllChannels(ECR_Ignore); Comp->SetGenerateOverlapEvents(false); Comp->SetCanEverAffectNavigation(false); Comp->SetCastShadow(false);
   C.W->AddInstanceComponent(Comp); Comp->RegisterComponent();
-  Comp->SetWorldTransform(FTransform(Q, S47Three::ToUE(Centre), FVector(Length, Height, 1)));
+  const FTransform Card(Q, S47Three::ToUE(Centre), FVector(Length, Height, 1));
+  const FTransform Live = C.LabelOwner ? Card.GetRelativeTransform(C.OwnerPlan) * C.LabelOwner->GetComponentTransform() : Card;
+  Comp->SetWorldTransform(Live);
+  if (FParse::Param(FCommandLine::Get(), TEXT("S47RecordsAudit")))
+   UE_LOG(LogS47RecordsRoom, Display, TEXT("S47 records label %s storage=%d plan=%d cell=%d"),
+    *Name, int32(C.LabelOwner != nullptr), int32(Comp->GetComponentTransform().Equals(Card, .001)), CellIndex);
   C.W->AdoptNode(Comp, C.Parent, TEXT("records:") + Name);
   C.S->Made.Add(Comp); ++C.S->Props[C.Part];
  }

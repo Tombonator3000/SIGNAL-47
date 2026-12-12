@@ -761,6 +761,11 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
             smc = actor.static_mesh_component
             smc.set_mobility(_ue_mobility(m, is_light=False))
             smc.set_static_mesh(mesh_obj)
+            # Only the original seam asset was exported with downward-facing triangles.
+            # New exports reverse the indices in S47StationSeam and have a new mesh hash.
+            if (sublevel == 'Caliche_Outposts' and m['ComponentName'] == 'Station01_SeamApron'
+                    and mesh_obj.get_name() == 'SM_Baked_Caliche_Outposts_e088f29f'):
+                smc.set_reverse_culling(True)
             if sublevel == 'SARO_Observatory' and dyn_tag.startswith('S47SaroPart.'):
                 # Keep the component visible. The room driver claims the actor at runtime.
                 actor.set_actor_hidden_in_game(True)
