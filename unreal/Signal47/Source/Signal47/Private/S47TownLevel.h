@@ -13,7 +13,7 @@ struct FS47TownLevel
  void Load(UWorld* World);
  void SetArea(const FString& Area, bool bVisible);
  void Unload();
- UStaticMeshComponent* Claim(FName Key);
+ UStaticMeshComponent* Claim(FName Key, const FTransform* WalkPlan = nullptr);
  static FName RemodelKey(const FString& Building, const FString& Part);
 
 private:

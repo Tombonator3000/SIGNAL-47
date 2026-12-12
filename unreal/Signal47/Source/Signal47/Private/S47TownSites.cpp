@@ -30,6 +30,7 @@
 #include "S47Tripo1115.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "S47TownLevel.h"
 #include "S47World.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -2418,7 +2419,18 @@ bool FS47TownSites::Build()
 			if (Up) UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: %s: %d Cosmos pieces stand on the site, in place of %d groups of boxes"), *S.Id, Up, DressedGroups.Num());
 		}
 		// The site's real model, when its asset is there (SCHOOL-V2 stage 2); the stand-in boxes and their words go unseen then.
-		UStaticMesh* Model = S.Model.IsEmpty() ? nullptr : LoadObject<UStaticMesh>(nullptr, *S.Model);
+		const FName Key = FS47TownLevel::RemodelKey(S.Id, TEXT("Model"));
+		UStaticMeshComponent* Baked = nullptr;
+		if (W->TownLevel && !S.Model.IsEmpty())
+		{
+			const FVector Road = S47Legs::ORIGINS(TEXT("road"));
+			const FVector2D At = ToRoad(S, S.ModelX, S.ModelZ);
+			const FTransform WalkPlan(FRotator(0, S.Yaw + S.ModelYaw, 0), S47Three::ToUE(FVector(Road.X + At.X, 0, Road.Z + At.Y)));
+			Baked = W->TownLevel->Claim(Key, &WalkPlan);
+		}
+		UStaticMesh* Model = nullptr;
+		if (Baked) Model = Baked->GetStaticMesh();
+		else if (!S.Model.IsEmpty()) Model = LoadObject<UStaticMesh>(nullptr, *S.Model);
 		if (!S.Model.IsEmpty() && !Model)
 		{
 			UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: %s has no model at %s (Tools/freemodels/import_free.sh): its boxes stand"), *S.Id, *S.Model);
@@ -2427,14 +2439,20 @@ bool FS47TownSites::Build()
 		}
 		if (Model)
 		{
-			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W, *FString::Printf(TEXT("S47Site_%s_Model"), *S.Id));
-			C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(W->GetRootComponent());
-			C->SetStaticMesh(Model); C->SetCastShadow(true);
+			UStaticMeshComponent* C = Baked;
+			if (!C)
+			{
+				C = NewObject<UStaticMeshComponent>(W, *FString::Printf(TEXT("S47Site_%s_Model"), *S.Id));
+				C->ComponentTags.AddUnique(Key);
+				C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(W->GetRootComponent());
+				C->SetStaticMesh(Model); C->SetCastShadow(true);
+			}
+			else UE_LOG(LogS47TownSites, Display, TEXT("S47 Town: bound %s at %s"), *Key.ToString(), *C->GetComponentLocation().ToString());
 			// As the boxes: sight, camera and use rays stop at its walls (complex collision from the import); the walker and the truck are
 			// still held by the stand-in boxes' footprints until the walls get colliders of their own (stage 3).
 			C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore);
 			C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
-			C->RegisterComponent();
+			if (!Baked) C->RegisterComponent();
 			FBuiltPart B; B.Site = S.Id; B.bModel = true; B.Comp = C; Parts.Add(B);
 			++Models;
 			if (S47TownSitesLocal::Square(S.Yaw)) S47TownSitesLocal::ModelsUpSet.Add(S.Id);
@@ -2506,7 +2524,7 @@ bool FS47TownSites::Build()
 	{
 		UPrimitiveComponent* C = Cast<UPrimitiveComponent>(B.Comp.Get());
 		if (!C) continue;
-		const int32 Node = W->AdoptNode(C, Root, C->GetName());
+		const int32 Node = W->AdoptNode(C, Root, B.bModel ? FString::Printf(TEXT("S47Site_%s_Model"), *B.Site) : C->GetName());
 		const FSite* Owner = B.bWords || Node < 0 ? nullptr : Find(B.Site);
 		const FString Use = Owner && Owner->Parts.IsValidIndex(B.Part) ? Owner->Parts[B.Part].Use : FString();
 		if (Use.IsEmpty()) continue;
@@ -2562,7 +2580,12 @@ void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 				Hi = FMath::Max(Hi, Road.Y + S47RoadTerrain::NaturalY(At.X, At.Y));
 			}
 			const FVector2D At = ToRoad(*S, S->ModelX, S->ModelZ);
-			C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, Hi - S->ModelLift, Road.Z + At.Y)), FRotator(0, S->Yaw + S->ModelYaw, 0));
+			// The streamed actor owns its transform. Keep authored height through both seating passes.
+			// Plan coordinates still define the XY footprints of walls and stairs.
+			const FVector Pivot = S47Three::ToUE(FVector(Road.X + At.X, Hi - S->ModelLift, Road.Z + At.Y));
+			const FRotator Facing(0, S->Yaw + S->ModelYaw, 0);
+			if (C->GetOwner() == Scene.Get()) C->SetWorldLocationAndRotation(Pivot, Facing);
+			else Hi = S47Three::ToThree(C->GetComponentLocation()).Y + S->ModelLift;
 			// SCHOOL-V2 stage 3: the walker's floors inside, over the ground floor (Hi - ModelLift + ModelFloorUp), laid down again at
 			// each seating; the exits' steps run down to the land at their far end.
 			const double FloorY = Hi - S->ModelLift + S->ModelFloorUp;
@@ -3556,6 +3579,6 @@ void FS47TownSites::StepSchoolWalk(double Dt)
 	if (!SchoolWalk) SchoolWalk = MakeShared<FS47SchoolWalk>();
 	const FS47SchoolWalkCfg Cfg = bAlt
 		? FS47SchoolWalkCfg{ TEXT("school alt-route test"), 1000, 1100, 0., true, true, true, true }
-		: FS47SchoolWalkCfg{ TEXT("school walk test"), 1560, -1050, -.6, false, false, false, false };
+		: FS47SchoolWalkCfg{ TEXT("school walk test"), 1560, -1050, -.6, false, false, false, FParse::Param(FCommandLine::Get(), TEXT("S47SchoolWalkExit")) };
 	RunSchoolWalk(*SchoolWalk, Dt, M, [this] { if (!SeatedSites.Contains(TEXT("school"))) Seat(TEXT("school"), true); }, [this] { return ModelFloorY.Find(TEXT("school")); }, Cfg);
 }

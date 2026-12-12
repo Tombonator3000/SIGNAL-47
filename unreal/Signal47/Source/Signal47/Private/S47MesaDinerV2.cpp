@@ -9,6 +9,7 @@
 #include "S47RoadTerrain.h"
 #include "S47Startup.h"
 #include "S47Three.h"
+#include "S47TownLevel.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
@@ -358,6 +359,22 @@ namespace S47MesaDinerV2Local
  FVector2D OnSide(int32 Side, double K, double A)
  {
   return Side == 0 ? FVector2D(A, -K) : Side == 1 ? FVector2D(A, 10 + K) : Side == 2 ? FVector2D(-K, A) : FVector2D(18 + K, A);
+ }
+ // Only independent decoration. Keep whole light assemblies with FS47Diner's Web material scan,
+ // door panes with the leaves, and fixtures with their own proxies, text or fixed walk boxes.
+ FName DressKey(const S47MesaDinerV2::FDress& D)
+ {
+  if (D.Shape == S47MesaDinerV2::DressText || D.Axis || !D.Mat || !D.Surface || FCString::Stricmp(D.Surface, TEXT("door")) == 0) return NAME_None;
+  const FString Mat(D.Mat);
+  if (Mat.EndsWith(TEXT("Glow")) || Mat == TEXT("Fluorescent")) return NAME_None;
+  static const TCHAR* const Decor[] = {
+   TEXT("trim:"), TEXT("table"), TEXT("counterWest:"), TEXT("counterEast:"), TEXT("cups"), TEXT("hatchFrame:"),
+   TEXT("paintingCounter:"), TEXT("paintingEast:"), TEXT("shelf:"), TEXT("hatchPlates"), TEXT("hatchPot"),
+   TEXT("wainscot:"), TEXT("grid:"), TEXT("vent"), TEXT("backPlates"), TEXT("backPot"), TEXT("counterPot"),
+   TEXT("rangePot"), TEXT("blinds"), TEXT("facade:")};
+  for (const TCHAR* Prefix : Decor)
+   if (D.Id.StartsWith(Prefix)) return FS47TownLevel::RemodelKey(TEXT("diner"), D.Id);
+  return NAME_None;
  }
  const TCHAR* const DressMeshes[] = {TEXT("/Engine/BasicShapes/Cube.Cube"), TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), TEXT("/Engine/BasicShapes/Sphere.Sphere"), TEXT("/Engine/BasicShapes/Cone.Cone")};
 }
@@ -814,6 +831,7 @@ bool S47MesaDinerV2::Apply(AS47Web* W, const FVector& O, const TArray<UStaticMes
   UStaticMesh* Shapes[UE_ARRAY_COUNT(DressMeshes)] = {};
   for (int32 K = 0; K < UE_ARRAY_COUNT(DressMeshes); ++K) Shapes[K] = LoadObject<UStaticMesh>(nullptr, DressMeshes[K], nullptr, LOAD_NoWarn | LOAD_Quiet);
   TMap<FString, UMaterialInterface*> Mats;
+  const bool bReportDress = !UE_BUILD_SHIPPING && FParse::Param(FCommandLine::Get(), TEXT("S47DinerDressMap"));
   const TArray<FDress>& Ds = Dressing();
   for (int32 I = 0; I < Ds.Num(); ++I)
   {
@@ -833,9 +851,23 @@ bool S47MesaDinerV2::Apply(AS47Web* W, const FVector& O, const TArray<UStaticMes
    UMaterialInterface*& Mat = Mats.FindOrAdd(D.Mat);
    if (!Mat) Mat = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/MesaDiner/Materials/M_Mesa_%s.M_Mesa_%s"), D.Mat, D.Mat), nullptr, LOAD_NoWarn | LOAD_Quiet);
    UStaticMesh* Shape = D.Shape < UE_ARRAY_COUNT(Shapes) ? Shapes[D.Shape] : nullptr;
+   const FName Key = DressKey(D);
+   if (!Key.IsNone())
+   {
+    auto* Bound = W->TownLevel ? W->TownLevel->Claim(Key) : nullptr;
+    if (bReportDress)
+    {
+     // Join to the inventory by index once. The saved actor retains the plan id across reorderings.
+     const FVector Pos = At.TransformPosition(Site);
+     UE_LOG(LogS47MesaDinerV2, Display, TEXT("S47_DINER_DRESS index=%d key=%s xyz=%.6f,%.6f,%.6f scale=%.6f,%.6f,%.6f mesh=%s material=%s claimed=%d"),
+      I, *Key.ToString(), Pos.X, Pos.Y, Pos.Z, D.Sy, D.Sx, D.Sz, *GetPathNameSafe(Shape), *GetPathNameSafe(Mat), int32(Bound != nullptr));
+    }
+    if (Bound) { ++Dressed; continue; }
+   }
    if (!Mat || !Shape) { ++Undressed; continue; }
    UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W, MakeUniqueObjectName(W, UStaticMeshComponent::StaticClass(), FName(*FString::Printf(TEXT("MesaDinerV2_Dress%03d"), I))));
    C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(W->GetRootComponent());
+   if (!Key.IsNone()) C->ComponentTags.AddUnique(Key);
    C->SetStaticMesh(Shape); C->SetMaterial(0, Mat);
    const FString MatName(D.Mat);
    C->SetCastShadow(!(MatName == TEXT("WindowGlass") || MatName == TEXT("PendantGlow")) && D.Sz > .03);
@@ -1151,6 +1183,17 @@ bool S47MesaDinerV2::SelfTest(TArray<FString>& Lines)
  const TArray<FString> DressBad = DressProblems();
  Check(DressBad.IsEmpty() && Dressing().Num() > 200, FString::Printf(TEXT("the %d dressing pieces stand in the shell, on a surface, out of the walk lines and door swings "), Dressing().Num())
   + FString::Join(TArray<FString>(DressBad.GetData(), FMath::Min(DressBad.Num(), 6)), TEXT("; ")));
+ TSet<FName> DecorKeys;
+ bool bUnique = true;
+ for (const FDress& D : Dressing())
+ {
+  const FName Key = DressKey(D);
+  if (Key.IsNone()) continue;
+  bUnique &= !DecorKeys.Contains(Key);
+  DecorKeys.Add(Key);
+ }
+ Check(bUnique && DecorKeys.Contains(FName(TEXT("S47TownPart.diner.trim:counterLip"))),
+  FString::Printf(TEXT("%d fixed decorations have unique Town keys independent of their indices"), DecorKeys.Num()));
  // ...and by the anchors they dress: the menu proxy on the board, the brewer behind the coffee, a holder on every table and the counter,
  // the till by the regular's cup; the jukebox and the payphone (today's SM_Mesa_Fixtures, kept) on their plan places
  const auto Find = [](const TCHAR* Id) { for (const FDress& D : Dressing()) if (D.Id == Id) return &D; return static_cast<const FDress*>(nullptr); };

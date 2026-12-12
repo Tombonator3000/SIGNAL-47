@@ -882,6 +882,9 @@ void AS47Web::BeginPlay()
 	S47Startup::Mark(TEXT("Web:764 BuildRadioStation()")); // LAG-STARTUP-20261126 (log only)
 	BuildCalicheStreet();
 	S47Startup::Mark(TEXT("Web:765 BuildCalicheStreet()")); // LAG-STARTUP-20261126 (log only)
+	// The diner claims its fixed decoration by plan id before creating fallback components.
+	TownLevel = MakeShared<FS47TownLevel>();
+	TownLevel->Load(GetWorld());
 	BuildMesaDiner();
 	S47Startup::Mark(TEXT("Web:766 BuildMesaDiner()")); // LAG-STARTUP-20261126 (log only)
 	BuildCalicheNature();
@@ -1040,8 +1043,6 @@ void AS47Web::BeginPlay()
 	BuildArtSublevel();
 	BuildTerrainRoadsSublevels();
 	BuildOutpostsSublevels();
-	TownLevel = MakeShared<FS47TownLevel>();
-	TownLevel->Load(GetWorld());
 	Enter(TEXT("saro"));
 	S47Startup::Mark(TEXT("Web:861 Enter(TEXT())")); // LAG-STARTUP-20261126 (log only)
 	CloseAllDoors();

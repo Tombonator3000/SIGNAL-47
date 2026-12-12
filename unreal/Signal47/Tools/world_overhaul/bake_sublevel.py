@@ -299,6 +299,19 @@ def _ue_light_units(units_str):
     return mapping.get(units_str, unreal.LightUnits.UNITLESS)
 
 
+TOWN_USE_MODELS = {'S47TownPart.school.Model', 'S47TownPart.grange.Model'}
+
+
+def _use_channel():
+    # CollisionProfile renames GameTraceChannel1 to S47Use for reflection.
+    for name in dir(unreal.CollisionChannel):
+        if name.replace('_', '').upper() in ('ECCS47USE', 'ECCGAMETRACECHANNEL1'):
+            channel = getattr(unreal.CollisionChannel, name)
+            if channel.value == 14:
+                return channel
+    raise RuntimeError('S47Use channel missing from the project collision profile')
+
+
 def _apply_walker_collision(comp, entry):
     """Enforce AS47Walker safety: NoCollision + ECC_Visibility=ECR_Ignore by default."""
     category = entry.get('Category', '')
@@ -318,6 +331,8 @@ def _apply_walker_collision(comp, entry):
             unreal.CollisionChannel.ECC_VISIBILITY,
             unreal.CollisionResponseType.ECR_BLOCK,
         )
+        if entry.get('DynamicRoleTag') in TOWN_USE_MODELS:
+            comp.set_collision_response_to_channel(_use_channel(), unreal.CollisionResponseType.ECR_BLOCK)
     else:
         comp.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
         comp.set_collision_response_to_all_channels(unreal.CollisionResponseType.ECR_IGNORE)

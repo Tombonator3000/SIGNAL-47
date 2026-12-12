@@ -62,11 +62,19 @@ void FS47TownLevel::Load(UWorld* World)
  UE_LOG(LogTemp, Display, TEXT("S47 Town: %d parts indexed"), Parts.Num());
 }
 
-UStaticMeshComponent* FS47TownLevel::Claim(FName Key)
+UStaticMeshComponent* FS47TownLevel::Claim(FName Key, const FTransform* WalkPlan)
 {
  const auto* Found = Parts.Find(Key);
  auto* Part = Found ? Found->Get() : nullptr;
  if (!Part) return nullptr;
+ // A moved model must never silently separate from its plan's walls, exits and stairs.
+ if (WalkPlan && (FVector::Dist2D(Part->GetComponentLocation(), WalkPlan->GetLocation()) > 1.0
+     || !Part->GetComponentQuat().Equals(WalkPlan->GetRotation(), 1.e-5)
+     || !Part->GetComponentScale().Equals(WalkPlan->GetScale3D(), .001)))
+ {
+  UE_LOG(LogTemp, Error, TEXT("S47 Town: %s misaligned with walk plan, keeping runtime part"), *Key.ToString());
+  return nullptr;
+ }
  Claimed.Add(Key);
  ShowTownPart(Part, bShow);
  return Part;
