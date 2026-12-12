@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2D og forprøve av 3. Kl. 17.30 CET er d78b2dbae sikret. Under ~/scratch-bm/etappe6/quick_1212/layers/v2 er shell/final.sha og shell/paint.sha kontrollert. Ikke gjenta shell/append. Se props26/preview.out, county-preview-6.log og systemctl --user list-units 's47-e6-*' før neste bygg. Kandidater i next2, props26 og reuse. assemble_county.py og append_saro_props.py under arbeid. wt-lift fe4d50dc6, wt-loopb 2181c8434 og wt-n1 9d71308d8 urørt. Entry og D333 fortsatt gjeldende.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2D og forprøve av 3. Kl. 17.37 CET ad73e42fe. I ~/scratch-bm/etappe6/quick_1212/layers/v2 er props26/final.sha, shell/paint.sha og county-four.sha kontrollert. Ingen ny append eller baking av disse kartene. Kontroller systemctl --user list-units 's47-e6-*', next2/qa.out, guard/queue.out og trial.out. Full utstyrsreise må passere før county_trial.sh. Sjekk om Main finnes før kjøring. Ny prøve av nivåutlån i S47GameMode.h/.cpp og S47WorldLayer.cpp samt assemble_county.py er utenfor kontrollpunktet. Entry og installert D333 uendret. wt-lift fe4d50dc6, wt-loopb 2181c8434 og wt-n1 9d71308d8 urørt.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
