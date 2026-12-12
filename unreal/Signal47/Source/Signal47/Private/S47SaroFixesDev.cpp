@@ -1,4 +1,5 @@
 #include "S47DevFreeform.h"
+#include "Misc/CommandLine.h"
 #include "HAL/PlatformProperties.h"
 #include "S47Blockers.h"
 #include "S47Freeform.h"
@@ -321,4 +322,67 @@ void FS47DevFreeform::AddSaroFixes(FS47DevEvents& E)
    });
   });
  });
+ // Register only for this exact quick sweep. Keep the regular F10 menu and full sweep unchanged.
+ FString Requested;
+ if (FParse::Value(FCommandLine::Get(), TEXT("S47DevSweepLabel="), Requested, false) && Requested == TEXT("Records interior blockers"))
+  E.AddFreeform(Group, TEXT("Records interior blockers"), TEXT("Inside the records room, check the furniture against the walk boxes."), [this, Log]
+  {
+   FStage S; S.From = 11; S.To = 12.5; S.Area = TEXT("saro"); S.bNeedsDev = true;
+   S.Where = [] { return FVector2D(-3.9, 7.35); };
+   Go(S, [this, Log]
+   {
+    AimAt(FVector(-2.6, .9, 9.2));
+    After(2.5, [this, Log]
+    {
+     AS47Web* Web = M ? M->Web.Get() : nullptr;
+     if (!Web || !M->World || !M->Player || M->World->bBusy || M->World->bDriving
+         || Web->Area() != TEXT("saro") || M->World->Area != TEXT("saro")
+         || !FVector2D(M->Player->Pos.X, M->Player->Pos.Z).Equals(FVector2D(-3.9, 7.35), .25))
+     { Tell(false, TEXT("Not standing inside the records room")); return; }
+     const FS47Obj Inside = Web->Obj(TEXT("annex.interior"));
+     if (!Inside.Shown()) { Tell(false, TEXT("Records interior is hidden")); return; }
+     TArray<FString> Lines;
+     TArray<S47Blockers::FBlocker> Measured;
+     const auto Found = S47Blockers::Run(M, .35, Lines, &Measured);
+     Log(Lines);
+     for (const auto& B : Found)
+      if (B.Id.StartsWith(TEXT("records:")) || (B.MaxX > -6 && B.MinX < -1 && B.MaxZ > 6.8 && B.MinZ < 10.5))
+      { Tell(false, TEXT("Bare records blocker: ") + B.Id); return; }
+     int32 Count = 0;
+     for (const auto& R : Web->CollidersMutable(TEXT("saro")))
+     {
+      if (!R.bEnabled || !R.Id.StartsWith(TEXT("records:"))) continue;
+      ++Count;
+      int32 Hits = 0;
+      for (const auto& B : Measured) if (B.Kind == TEXT("walk") && B.Id == R.Id) ++Hits;
+      if (Hits != 1) { Tell(false, TEXT("Missing, ambiguous or inconclusive edge measurement: ") + R.Id); return; }
+     }
+     // Check the actual model at each box. Nearby binders, the ceiling or a sight proxy cannot substitute.
+     struct FModel { const TCHAR* Box; const TCHAR* Node; const TCHAR* Mesh; };
+     static const FModel Models[] = {
+      { TEXT("records:floorCartons"), TEXT("records:floorCarton0"), TEXT("SM_InteriorOwned_ArchiveBox") },
+      { TEXT("records:floorCartons"), TEXT("records:floorCarton1"), TEXT("SM_InteriorOwned_ArchiveBox") },
+      { TEXT("records:bay2"), TEXT("records:bay2"), TEXT("SM_Rec_ShelfBay2") },
+      { TEXT("records:clerkChair"), TEXT("lic:folding_chair"), TEXT("g312") }
+     };
+     for (const auto& Model : Models)
+     {
+      const auto* Box = Measured.FindByPredicate([&](const auto& B) { return B.Kind == TEXT("walk") && B.Id == Model.Box; });
+      const FS47Obj Obj = Inside.Find(Model.Node);
+      const auto* N = Web->Node(Obj.I);
+      const auto* C = N ? Cast<UStaticMeshComponent>(N->Comp.Get()) : nullptr;
+      if (!Box || !Obj.Shown() || !IsValid(C) || !C->IsRegistered() || !C->IsVisible() || C->bHiddenInGame
+          || !C->bRenderInMainPass || !IsValid(C->GetOwner()) || C->GetOwner()->IsHidden()
+          || !C->GetStaticMesh() || C->GetStaticMesh()->GetName() != Model.Mesh || !C->GetMaterial(0))
+      { Tell(false, FString(TEXT("Missing measured box or visible model: ")) + Model.Node); return; }
+      const FBox Bounds = C->Bounds.GetBox();
+      const FVector P = S47Three::ToUE((Box->MinX + Box->MaxX) * .5, 0., (Box->MinZ + Box->MaxZ) * .5);
+      if (!Bounds.IsValid || !Bounds.IsInsideOrOnXY(P) || Bounds.GetSize().Z < 15. || Bounds.Min.Z > 50. || Bounds.Max.Z < 10.)
+      { Tell(false, FString(TEXT("Model misses the walk box: ")) + Model.Node); return; }
+      UE_LOG(LogS47SaroFixesDev, Display, TEXT("S47 records measured %s: %s %s"), Model.Box, Model.Node, *C->GetPathName());
+     }
+     Tell(true, FString::Printf(TEXT("Records interior: %d walk boxes measured, both cartons, shelf and chair visible"), Count), 10);
+    });
+   });
+  });
 }

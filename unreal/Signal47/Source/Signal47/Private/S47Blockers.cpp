@@ -282,8 +282,9 @@ namespace
  FString WalkOf(const FString& Area) { return Area == TEXT("diner") ? FString(TEXT("road")) : Area; }
 }
 
-TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
+TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines, TArray<FBlocker>* Measured)
 {
+ if (Measured) Measured->Reset();
  S47SaroClip::Forget();
  constexpr double MeasureReach = 200; // metres from the player: what is drawn round one
  TArray<FBlocker> Out;
@@ -558,6 +559,7 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
    if (Inside(All, Bk, P)) { --Open; continue; }
    if (By == 2) ++ByBox; else { ++Bare; BareBox += P; }
   }
+  if (Measured && Open > 0 && ByBox == 0 && Bare * 4 <= Open) Measured->Add(Bk);
   // LOOKS-M6-20261125: passed only because a big mesh's whole box stands for what it draws (a package: no CPU data for its triangles);
   // the editor reads the same mesh face by face. Said, so a pass here is not taken for a measure (the editor run decides these).
   if (Open > 0 && Bare * 4 <= Open && (Bare + ByBox) * 4 > Open)

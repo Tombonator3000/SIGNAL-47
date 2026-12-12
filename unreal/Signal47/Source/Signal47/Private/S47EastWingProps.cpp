@@ -221,7 +221,23 @@ bool FS47EastWingProps::Build(US47Main* Main,TArray<TWeakObjectPtr<USceneCompone
   UStaticMesh* Mesh=Meshes[Path];
   const FString Name=FString::Printf(TEXT("EastWingProp_%02d_%s"),Index,P.Asset);
   // Reviewed entries only. New fixtures, colliders and calendar attachments must use the normal builder.
-  const bool Fixed=(Index==32&&FCString::Strcmp(P.Asset,TEXT("SM_EW_VinylFloor"))==0)
+  static const TSet<FName> LooseProps={
+   TEXT("EastWingProp_02_SM_EW_Microscope"), TEXT("EastWingProp_03_SM_EW_Centrifuge"),
+   TEXT("EastWingProp_04_SM_EW_LabScale"), TEXT("EastWingProp_05_SM_EW_SampleJar"),
+   TEXT("EastWingProp_06_SM_EW_ErlenmeyerFlask"), TEXT("EastWingProp_07_SM_EW_LabStool"),
+   TEXT("EastWingProp_08_SM_EW_LabStool"), TEXT("EastWingProp_10_SM_EW_Multimeter"),
+   TEXT("EastWingProp_11_SM_EW_SolderingIron"), TEXT("EastWingProp_13_SM_EW_Pegboard"),
+   TEXT("EastWingProp_14_SM_EW_WallTools"), TEXT("EastWingProp_17_SM_EW_CrateFuses"),
+   TEXT("EastWingProp_18_SM_EW_CrateRelays"), TEXT("EastWingProp_23_SM_EW_FireExtinguisher"),
+   TEXT("EastWingProp_24_SM_EW_DrainGrate"), TEXT("EastWingProp_56_SM_EW_ReagentShelf"),
+   TEXT("EastWingProp_57_SM_EW_LabStool"), TEXT("EastWingProp_58_SM_EW_LabStool"),
+   TEXT("EastWingProp_59_SM_EW_PosterGlasses"), TEXT("EastWingProp_60_SM_EW_WallClock"),
+   TEXT("EastWingProp_61_SM_EW_NoticeBoard"), TEXT("EastWingProp_62_SM_EW_PosterRF"),
+   TEXT("EastWingProp_66_SM_EW_FirstAidBox"), TEXT("EastWingProp_70_SM_EW_FloorJack"),
+   TEXT("EastWingProp_79_SM_EW_SwampCooler"), TEXT("EastWingProp_80_SM_EW_HoseReel"),
+  };
+  const bool Fixed=LooseProps.Contains(FName(*Name))
+   ||(Index==32&&FCString::Strcmp(P.Asset,TEXT("SM_EW_VinylFloor"))==0)
    ||(Index>=33&&Index<=45&&FCString::Strcmp(P.Asset,TEXT("SM_EW_SteelJoist"))==0)
    ||(Index>=46&&Index<=51&&FCString::Strcmp(P.Asset,TEXT("SM_EW_CeilingConduit"))==0)
    ||(Index==71&&FCString::Strcmp(P.Asset,TEXT("SM_EW_GarageSlab"))==0)
@@ -275,7 +291,7 @@ bool FS47EastWingProps::Build(US47Main* Main,TArray<TWeakObjectPtr<USceneCompone
    C->SetMaterial(Slot,Dynamic);Emission.Add({Dynamic,Glow});
   }
  }
- UE_LOG(LogS47EastWingProps,Display,TEXT("S47 east wing: %d/28 fixed props bound"),LevelParts);
+ UE_LOG(LogS47EastWingProps,Display,TEXT("S47 east wing: %d/54 fixed props bound"),LevelParts);
  BuildCalendars(Web,Blades,Parts);
  bBuilt=true;
  UE_LOG(LogS47EastWingProps,Display,TEXT("S47: east wing furnishing: %d instances, %d distinct imported models, %d powered emissive slots; actual roll-up door supplied by shell"),UE_ARRAY_COUNT(Layout),Meshes.Num(),Emission.Num());
