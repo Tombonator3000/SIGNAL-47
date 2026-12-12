@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 20.48 CET over 49ab72de0. Fem lokale Mesa-filer. D333 og 144 andre statuslinjer bevart. wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler, wt-n1 9d71308d8. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Kontroller systemctl --user list-units 's47-e6-*', mesa/return/run.out, mesa/checkoff.out og mesa/editcheck/all.out. Én jobb via q.py. Sikre alle innganger og prøv mesa/checkreview.py før produksjonskartet. Behold etappe6/backup og prøvekartene inntil pakkeprøven. 2D neste i control, kun kladder.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 21.02 CET over 679f7c573. Mesa verifisert lokalt. D333 og 144 andre statuslinjer bevart. wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler, wt-n1 9d71308d8. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Neste oppdrag er 2D kontrollrom. Kontroller systemctl --user list-units 's47-e6-*', control/start.out og control/editor/verified.json før videre arbeid. Én jobb via q.py. Bevar etappe6/backup og mesa/production. Ingen opprydding eller pakking nå.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 

@@ -26,6 +26,8 @@ Editoren skal være primær for visuell plassering. Bevar manuelle endringer, st
 
 **Implementert i e51a5f482** AS47OptionalMeshPart lagrer modell og materialer som myke referanser. Kartet beholder identitet, transform og innstillinger også på maskiner uten privat innhold. Komponenten opprettes når modellen finnes. Dales rekvisitter aktiveres ved treff på riktig manifest-ID og bruker anneksgruppens synlighet. Ved retur skilles det mellom synlighetsflagg og registrerte komponenter.
 
+**Implementert i 679f7c573** Mesa V2 aktiverer de sju faste delene samlet når modellsett og gangplan passer. Ved frakoblet privat pakke eller eldre variant forblir kartdelene skjult og originalbygget brukes. Materialer og skygger kan redigeres. Dørene og gangplanen styres fortsatt i kode. Valgt delrute krever oppvarming og egne PARTIAL-resultater. Ugyldig eller gjentatt rutevalg skal feile.
+
 På den opprinnelige bakken uten TownBuildings gir sporingen andre helninger og høyder. Bruk den sammenhengende beregnede gangplanen ved -S47PropsOff og -S47TownBuildingsOff. Behold kartdelene skjult uten kollisjon i disse variantene og samme toleranser for vanlig spill.
 
 **Implementert i dd964d3f5** Toalettets seks faste modeller ligger i SARO_Observatory. WC, vask, bøtte og håndklær har spørringskollisjon på S47Use mens de er bundet. Alle seks skal være passive når de leveres tilbake. Speil og lysrør beholder dynamiske materialer. Samme koordinater som i importen er nødvendig for samsvar med spillfunksjonene.

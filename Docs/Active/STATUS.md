@@ -66,7 +66,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **3 redigering | VERIFIED i isolert kart** 1 028 aktører i Town. Flytting, materialbytte, lysverdi og anker besto lagring og gjenåpning. Vanlig generering avviste overskriving. Sammenlignet kilden og den endrede kopien i Main, inkludert kollisjon. Lysverdien ble lest i spillet. Lysstyrke i ferdig bilde og pakking gjenstår.
 
-**2C Mesa | IN PROGRESS kl. 20.48 CET** Fem lokale kildefiler over 49ab72de0. Isolert Town har 1 035 aktører. Alle 1 028 tidligere beholdt. Main med og uten privat pakke besto i editor. Kontrollert to bildepar i spill. Fasaden beholdt endret materiale og skygge ved gjenåpning og to runder med gjenbruk. Ordinær Town har fremdeles 1 028. Avvent grønn returkontroll, reserveveier og uavhengig gjennomgang før innlegging.
+**2C Mesa | VERIFIED i editor og -game ved 679f7c573** Town har 1 035 unike aktører. Alle 1 028 tidligere beholdt. Sju redigerbare Mesa V2-deler og tre bevegelige dører. Alle 207 detaljer hentet én gang. Main har fem delkart. Inn- og utvendig bildepar kontrollert. Ordinær runde besto 13/13 ruter, 11/11 treff, inngang, 18 datakontroller og 11 298 selvtester. D01 med -S47MesaDinerAudit -S47MesaRoute=stall tok 52,5 s i prøvekopien mot 227,6 s for full runde på ordinært kart med samme bygg. Målt forskjell 175,1 s uten kø og med én måling per variant. Pakket spill gjenstår.
 
 **Åpent under -game** Den separate nullfeilkontrollen i begge kartprøvene feilet på sju Python-spor fra eksperimentelle Unreal-editorverktøy. De 58 linjene var identiske med ServiceArray2. Se logg 12. desember.
 
