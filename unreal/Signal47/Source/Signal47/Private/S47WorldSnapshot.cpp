@@ -77,6 +77,8 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Misc/SecureHash.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -935,6 +937,20 @@ namespace
 			return EBakeTransientResult::Ok;
 		}
 
+		// Existing packages may contain editor changes. Reuse the persisted asset,
+		// never rename it away or overwrite it during a snapshot.
+		if (FPackageName::DoesPackageExist(PkgPath))
+		{
+			if (!LoadObject<UStaticMesh>(nullptr, *FullAssetPath))
+			{
+				return RecordFailure(TEXT("ExistingMeshUnreadable"));
+			}
+			Ctx.BakedPackagePaths.Add(PkgPath);
+			Ctx.PtrCache.Add(PtrKey, FullAssetPath);
+			OutAssetPath = FullAssetPath;
+			return EBakeTransientResult::Ok;
+		}
+
 		FMeshDescription MeshDesc;
 		FStaticMeshAttributes Attrs(MeshDesc);
 		Attrs.Register();
@@ -1038,9 +1054,9 @@ namespace
 			return RecordFailure(TEXT("CreatePackageFailed"));
 		}
 		Pkg->FullyLoad();
-		if (UObject* Existing = FindObject<UObject>(Pkg, *AssetName))
+		if (FindObject<UObject>(Pkg, *AssetName))
 		{
-			Existing->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional);
+			return RecordFailure(TEXT("ExistingUnsavedObject"));
 		}
 
 		UStaticMesh* NewMesh = NewObject<UStaticMesh>(Pkg, *AssetName, RF_Public | RF_Standalone);
@@ -2470,7 +2486,15 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 		return false;
 	}
 
+	// Keep a partial export separate from the original four-level snapshot.
+	const bool bOutpostsOnly = FParse::Param(FCommandLine::Get(), TEXT("S47SnapshotOutpostsOnly"));
 	const FString FullOutDir = FPaths::ConvertRelativePathToFull(OutDir);
+	if (bOutpostsOnly && (Web->HasBakedOutposts() || IFileManager::Get().FileExists(*(FullOutDir / TEXT("manifest_summary.json")))
+		|| IFileManager::Get().FileExists(*(FullOutDir / TEXT("Caliche_Outposts.json")))))
+	{
+		UE_LOG(LogS47WorldSnapshot, Error, TEXT("S47_WORLD_SNAPSHOT_FAIL reason=OutpostsAlreadyBakedOrOutputInUse"));
+		return false;
+	}
 	IFileManager::Get().MakeDirectory(*FullOutDir, true);
 
 	// Ensure Freeform relief is active before capturing
@@ -2491,6 +2515,14 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 	for (int32 I = 0; I < int32(ESublevelId::Num); ++I) Buckets[I].Id = static_cast<ESublevelId>(I);
 
 	FBakeTransientContext BakeCtx;
+	TSet<ESublevelId> SaroPass = { ESublevelId::Outposts };
+	TSet<ESublevelId> RoadPass = { ESublevelId::Outposts };
+	if (!bOutpostsOnly)
+	{
+		SaroPass.Add(ESublevelId::SARO);
+		RoadPass.Add(ESublevelId::TerrainRoads);
+		RoadPass.Add(ESublevelId::Town);
+	}
 	TSet<const UActorComponent*> VisitedComps;
 	TMap<FString, int32> ExcludedByClass;
 	TMap<FString, int32> ExcludedByOwner;
@@ -2513,7 +2545,7 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 	S47SaroToilet::Update(Main, 1.5);
 	{
 		const TSet<FString> Pass1OutpostCats = { TEXT("Motel") };
-		CapturePass(World, Web, SceneNodeNames, { ESublevelId::SARO, ESublevelId::Outposts }, &Pass1OutpostCats, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, BakeCtx, ExcludedByClass, ExcludedByOwner);
+		CapturePass(World, Web, SceneNodeNames, SaroPass, &Pass1OutpostCats, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, BakeCtx, ExcludedByClass, ExcludedByOwner);
 	}
 
 	// Pass 2: Station01 (captured while "station01" is active)
@@ -2544,7 +2576,7 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 	if (Main->Freeform) Main->Freeform->Step(0.05);
 
 	FS47WorldSnapshotAccess::BuildSceneNodeMap(Web, SceneNodeNames);
-	CapturePass(World, Web, SceneNodeNames, { ESublevelId::TerrainRoads, ESublevelId::Town, ESublevelId::Outposts }, nullptr, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, BakeCtx, ExcludedByClass, ExcludedByOwner);
+	CapturePass(World, Web, SceneNodeNames, RoadPass, nullptr, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, BakeCtx, ExcludedByClass, ExcludedByOwner);
 
 	// Populate all 25 field anchors + FS47Places lures
 	BuildAnchorRecords(Buckets);
@@ -2563,6 +2595,7 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 	for (int32 I = 0; I < int32(ESublevelId::Num); ++I)
 	{
 		FSublevelBucket& B = Buckets[I];
+		if (bOutpostsOnly && B.Id != ESublevelId::Outposts) continue;
 		SortBucketDeterministically(B);
 
 		const FString Stem = SublevelFileStem(B.Id);
