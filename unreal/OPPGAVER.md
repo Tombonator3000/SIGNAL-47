@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2D og forprøve av 3. Kl. 17.09 CET er østfløyen sikret på 62daec0da og 75c0ef6b0. I ~/scratch-bm/etappe6/quick_1212/layers/v2 ligger audio/active.out og filkontroll i audio/sources.sha. Sjekk systemctl --user list-units 's47-e6-*' --state=running før ny motorjobb via q.py. Neste er equipment-rx2 og county.sh preview 5 med county-v5.sha. Ikke gjenta flat/apply eller wing/append. Behold SARO_Observatory-wing-1212.umap, alle eldre sikringer og øvrige lokale endringer. wt-loopb 2181c8434, wt-n1 9d71308d8 og integrert wt-lift fe4d50dc6 uendret.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2D og forprøve av 3. 81f3353d3 kl. 17.22 CET. I ~/scratch-bm/etappe6/quick_1212/layers/v2 har shell/activate.out status på fem deler, tilhørende kartkvittering shell/append-1.json. Kontroller systemctl --user list-units 's47-e6-*' og q.py før videre arbeid. Ved kvittering må append aldri gjentas. Kontroller shell/final.sha og verify-1.log. Se deretter på doors-after og shell-after før ny kartendring. Tre skallkilder, append_saro_shell.py og assemble_county.py under arbeid. Ingen endring av andre arbeidskopier, Entry eller D333.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 

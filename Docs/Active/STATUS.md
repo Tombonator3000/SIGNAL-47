@@ -22,7 +22,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **IN PROGRESS** Hurtigprøve av hindringer tok 46 s i motoren. Alle 992 gamle stolpetrekanter på N35 var fjernet. Ingen uleselige store modeller i prøven, seks kjente hindringer med interiøret skjult. 268 lokale bokser mot 274 i fullserien. Utvendig bokstreff kan koble en hylle til taket i arkivet. Kontroller inne i rommet før endelig konklusjon.
 
-**BLOCKED i første mottakerprøve** Den isolerte utviklerprøven krasjet i S47FreeformInWorldTest.cpp:409 før strømbrudd. Den leste Story-kanalen Carrier ved kjøring av Freeform. Rettelse mot ReceiverTexture under bygging. Normal spilling og installasjonen ble ikke brukt i prøven.
+**2D | VERIFIED mottaker i isolert delprøve kl. 17.22 CET** 81f3353d3. Ny Freeform med 12 fungerende antenner og 15 som trenger reparasjon. Testen kontrollerte alle 27 mot slitasjeplanen og begge aksene på de 12 aktive. Ekte ReceiverTexture, signallås, støy, OPS, musikk og strømbrudd. 67/67, ett CRT-bilde gjennomgått. To samtidige delvalg ble avvist før første sjekk. Lytteinntrykk, full utstyrsreise, nye kart og pakke gjenstår.
 
 **2C VERIFIED for to bonusprøver** Med 923 aktører besto Night Shift strømbrudd på 65,5 s og Dead Air stasjonskontroll med tre bilder og lukket spillprosess. Begge bruker 417 modeller, 138 lys og 148 dekaler. FS47TownSites::Begin krever Freeform for skole, Grange og de 205 delene på kirkegården. Fem bilder fra strømbruddet og tre fra Dead Air gjennomgått.
 
