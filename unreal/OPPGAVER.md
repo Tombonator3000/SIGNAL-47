@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 18.25 CET ved 2bdc7295b. D333 urørt. 6/6 delruter på Main verifisert. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Les systemctl --user list-units 's47-e6-*', lab/preflight.out, persist/start.out og times/start.out før arbeid. Ingen ny baking. Sammenlign tidskontrollerte fotolabbilder før og etter med identiske innganger. times/clock.patch og lab/source.patch er gjennomgått, krever ny kontroll etter bygg. Ikke ta med Developers-kartet i commit eller pakke. 20 opprinnelige sporede endringer og øvrige lokale filer bevart. wt-lift fe4d50dc6, wt-loopb 2181c8434 og wt-n1 9d71308d8. Kladd for 4 i ticker, ingen motorprøve.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 18.43 CET ved fc0a5d956. D333 urørt. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Les systemctl --user list-units 's47-e6-*', pay/start.out og pay/queue.out, deretter lab/<prøve>.out og game.log. Kontroller pay/final.sha fra repoet. Pågående endringer gjelder kun SARO_Observatory.umap, PhotoLabDetail, ProductionViews, FreeformTest, assemble_county.py og append_saro_photolab.py. Ikke kjør ny append. Fotokrav i lab/economy1 hadde feil forventning, prøves om igjen i economy2 med kontroll av kvittering. Rettelser for etappe 4 i ticker/frame/frame3.patch og ticker/exact.patch er kun utkast. Bevar wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler og wt-n1 9d71308d8. Opprinnelige 143 statuslinjer bevart.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
