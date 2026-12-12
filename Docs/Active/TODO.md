@@ -34,6 +34,8 @@ Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang kre
 
 - [x] **2D og 3 | VERIFIED i delprøver** Navigasjon i OPS, arkiv, antenneservice, eldre lagringsfelter, ti objektvalg og redigering i isolert Town med vern mot ny generering. Se persist/case_6a70490a411d83a7.
 - [x] **2D Dales kontor | VERIFIED i delprøver** e51a5f482. Kontroller også 72 valgfrie rekvisitter og 116 materialspor ved pakking. Behold -S47DaleAudit og -S47FrontKitAudit til målrettet kontroll av eierskap og kollisjon.
+
+- [ ] **2D kontrollrom | IN PROGRESS** Bekreft at flyttet konsollist med nytt materiale gjenåpnes og bindes i spill. Prøv -S47LivedOff og -S47Rx3DetailOff hver for seg før tillegg på ordinært kart. Kontroller fem delkart, 70 ankre, editorvalg, mottaker og gjenbruk.
 - [x] **2D OPS | VERIFIED i delprøve** 5a1c5f5f8. Bruk -S47OpsScaleAudit sammen med -S47OpsRecordsTest for ekstrabilder. Innfading dokumentert ved Station 01. Undersøk arkivgangen separat.
 - [ ] **5 før frysing** Avklar 63 usporede modeller i Content/Signal47/Baked uten tap av lokalt arbeid. Kontroller avhengigheter på endelig kart og i kokt kandidat. Se release/loose.json og refs1.json under arbeidsroten i oppgaveloggen.
 - [ ] **2D videre** Følg opp teksturvarsel i Jeep med målinger fra equipment-j4. Avklar øvrige statiske grupper og 698 Arrival-dekaler med dynamisk styrke og farge. Behold strømstyring, kollisjonsrektangler, kalendere og privat utstyr i drift.

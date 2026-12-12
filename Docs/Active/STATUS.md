@@ -68,6 +68,8 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **2C Mesa | VERIFIED i editor og -game ved 679f7c573** Town har 1 035 unike aktører. Alle 1 028 tidligere beholdt. Sju redigerbare Mesa V2-deler og tre bevegelige dører. Alle 207 detaljer hentet én gang. Main har fem delkart. Inn- og utvendig bildepar kontrollert. Ordinær runde besto 13/13 ruter, 11/11 treff, inngang, 18 datakontroller og 11 298 selvtester. D01 med -S47MesaDinerAudit -S47MesaRoute=stall tok 52,5 s i prøvekopien mot 227,6 s for full runde på ordinært kart med samme bygg. Målt forskjell 175,1 s uten kø og med én måling per variant. Pakket spill gjenstår.
 
+**2D kontrollrom | IN PROGRESS kl. 21.08 CET** Fem lokale kildefiler over c2a21e812. Tre valgfrie modeller prøvd på Main i isolert SARO. 562 aktører, 559 bevart, 110 harde avhengigheter uendret. Ti bildepar kontrollert i spill, alle tre hentet fra kartet med riktig transform, skygge og antall materialspor. Kartet i hovedkopien har fortsatt 559.
+
 **Åpent under -game** Den separate nullfeilkontrollen i begge kartprøvene feilet på sju Python-spor fra eksperimentelle Unreal-editorverktøy. De 58 linjene var identiske med ServiceArray2. Se logg 12. desember.
 
 **5 | BLOCKED før frysing** 63 usporede modellfiler. Ingen eksterne referanser funnet i Unreal Asset Registry. Alle fem kontrollnivåene viste Main som referanse. Filene ligger urørt.
