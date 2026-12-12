@@ -44,6 +44,8 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **3 | VERIFIED ved gjenåpning i editor** Ingen dupliserte GUID-er, skjulte editoraktører eller manglende mappetilhørighet blant de 2 943 aktørene. 70 entydige spillankre, 98 HISM-komponenter med 366 560 instanser. Ingen PlayerStart, volum-, navigasjons- eller HLOD-aktører i uttrekket. Kontroller spillets egen oppstart og ruting separat. Jeep har fortsatt teksturvarsel.
 
+**2D og 3 | VERIFIED på Main kl. 18.58 CET** Bygg 80e4a8ecb. SaroToilet besto i begge retninger med skjul og lås, EastWingAi 12/12 med blokkert personalutgang og AlienDoor 40/40 ved alle fem dører. 49 bilder gjennomgått. Første bilde av arkivgangen er mørkere enn det neste. Avklar lys og eksponering ved oppstart før bildegodkjenning.
+
 **2C VERIFIED for to bonusprøver** Med 923 aktører besto Night Shift strømbrudd på 65,5 s og Dead Air stasjonskontroll med tre bilder og lukket spillprosess. Begge bruker 417 modeller, 138 lys og 148 dekaler. FS47TownSites::Begin krever Freeform for skole, Grange og de 205 delene på kirkegården. Fem bilder fra strømbruddet og tre fra Dead Air gjennomgått.
 
 **2C IN PROGRESS kl. 15.33 CET** Editorbygg 1ba0c3a08. Caliche_Town har 923 aktører. **VERIFIED** 624 modeller, 148 dekaler, 138 lys, 12 ankere og én markør. 718 eldre aktører beholdt kontrollerte verdier og GUID-er. Kart og 14 materialinstanser er lokale og usporede. Kopier i ~/scratch-bm/etappe6/backup/Caliche_Town-fence-1212.umap og Caliche_Town-palette-1212.
