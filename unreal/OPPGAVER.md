@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex har 2C, 2D og 3 kl. 22.19 CET over 8a07b770b. Bevar 144 øvrige oppføringer og D333. Skolens fire lokale kilder fra forrige post og ni i school30/fix/files. wt-n1 9d71308d8, wt-lift fe4d50dc6 og wt-loopb 2181c8434 med kunstfiler urørt. Rot ~/scratch-bm/etappe6/quick_1212/layers/v2. Kontroller systemctl --user status s47-e6-schoolqa-1212 og school30/fix/tests.out før arbeid. Én UE-jobb med q.py. Finn første uavklarte prøve i fix/tests.sh yard2 none2 walk2 og routes/*/pass.json. Ikke kjør start.sh igjen. Kartkopi etappe6/backup/Caliche_Town-before-school30-1212.umap. Ikke bruk production/append.sh med gamle hashes.
+Hovedkopi på codex/caliche-originalbutikk. Codex har 2C, 2D og 3 kl. 22.35 CET over a0dc94223. Bevar 144 øvrige oppføringer og D333. Skolens fire lokale kilder og ni i school30/fix/files. Etter ny prøvepatch står ti kodefiler i school30/signs/files inklusive S47Main.cpp. wt-n1 9d71308d8, wt-lift fe4d50dc6 og wt-loopb 2181c8434 urørt. Rot ~/scratch-bm/etappe6/quick_1212/layers/v2. Se systemctl --user list-units 's47-e6-*', school30/fix/tests.out og school30/signs/advance.out. s47-e6-schoolsigns-1212 avventer skolekøen, kontrollerer alle seks bevis og kjører signs/apply.sh én gang. Se etter førprøvens partial.json og inspiser bildene. Ikke gjenta start eller apply. Produksjonskart og etappe6/backup/Caliche_Town-before-school30-1212.umap skal ha samme SHA frem til kontrollert lagring. Én motorjobb med q.py.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
