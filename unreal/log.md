@@ -2661,3 +2661,6 @@ Nattskift på `codex/caliche-originalbutikk` (D321 fortsatt standardinstallasjon
 
 ## 12.12.2026 kl. 10.08 CET | Etappe 6, 2A VERIFIED i editor
 - f7572446b og kart v3, gate.py build/self PASS 11 294, Town 19/19, Motel 16/16, Farm 28/28. Før/etter inkl. Station 01 og skyer kontrollert i `~/scratch-bm/etappe6/{check_2a_1212,verify_fence_1212,verify_2a_1212,clouds_2a_1212}`. To avviste profilforsøk kan ryddes ved neste samlekjøring. Ingen aktiv motorjobb ved overgang til 2B.
+
+## 12.12.2026 kl. 10.40 CET | 2B IMPLEMENTED, kontroll pågår
+- 07a38ea8b integrerer fe4d50dc6 med hytte, gruve og vinduslys. Bygg og self 11 294 PASS. Nytt lokalt kart med 586 aktører, reload2 PASS. Se ~/scratch-bm/etappe6/outposts_v2_1212. Doble ankere og bildeavvik på gården og ved Station 01 må rettes før godkjenning.

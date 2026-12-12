@@ -10,7 +10,7 @@ Dette er den samlede aktive listen. Faktisk leveringsstatus står i [STATUS](STA
 Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang krever uavhengig gjennomgang, viste før/etter-bilder og grønn gate. Bevar alle andre åpne oppgaver nedenfor.
 
 - [x] **2A VERIFIED** Terreng og veier i editor. Ruter, hurtiggate og bilder med skyer er kontrollert. Se [status](STATUS.md).
-- [ ] **2B** Etter 2A, eksporter på nytt med rettet kode. Kontroller kategori, lysroller, gårdsarm og hode før Caliche_Outposts opprettes. Verifiser motell, gård, ranch, fjernbygg og Station 01 (6/6), dører, foto, brukspunkter og lys gjennom tur/retur uten duplikater eller mistet kollisjon.
+- [ ] **2B IN PROGRESS** Kart v2 er opprettet. Rett ankerregistrering, vegetasjon ved Station 01 og materialer på gården. Kontroller begge vinduslys ved motellet og gårdsarm og hode. Verifiser motell, gård, ranch, fjernbygg og Station 01 (6/6), dører, foto, brukspunkter og lys gjennom tur/retur uten duplikater eller mistet kollisjon.
 - [ ] **2C** Caliche_Town med originalbutikk, bensinstasjon, fortau, interiør, skilt, lys, NPC-er og bevis. Town 19, Grange 21, SchoolWalk/AltRoute samt d330-features, night-all, backroom-hunt og order-wholesale.
 - [ ] **2D** SARO_Observatory med kontrollrom, antenner, anneks, sporing, signalbehandling, OPS, strøm og eksisterende ankere. AlienDoor all 5/5, EastWingAi, SaroToilet og hurtiggate.
 - [ ] **3** CalicheCounty_Main med faste AlwaysLoaded-nivåer, terrengtransform, én AS47Web, oppstartskart og seks kart i cook. Kontroller eierskap, HLOD, volumer, navigasjon, kollisjon, spawn, reise, lys og Fortsett. Flytt rekvisitt og anker, åpne på nytt og prøv både editor og pakke.

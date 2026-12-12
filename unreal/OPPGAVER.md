@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 10.08 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk, 2A-vindu avsluttet. Codex eier 2B-integrasjon, dokumentasjon og sekvensielt motorvindu via q.py. Codex eier wt-lift fe4d50dc6 for 2B. wt-loopb 2181c8434 bevares for 4, wt-n1 f3595b98c ledig. Ingen ny kopi. Claude-økten stoppet ved innlogging.
+Hovedkopi på codex/caliche-originalbutikk 07a38ea8b. Codex eier 2B-rettinger, ankerregister, dokumentasjon og sekvensielt motorvindu via q.py (s47-e6-2bmap-1212). wt-lift fe4d50dc6 er integrert og kan vurderes for rydding ved neste samlekjøring. wt-loopb 2181c8434 bevares for 4, wt-n1 f3595b98c ledig. Ingen ny kopi. Claude-økten stoppet ved innlogging.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
