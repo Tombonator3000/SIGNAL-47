@@ -2,8 +2,8 @@
 """UE Editor Python baker & standalone JSON validator for Etappe 1B world snapshots.
 
 Reads deterministic JSON snapshots produced by -S47DumpWorldSnapshot=<outdir>
-and creates or updates /Game/Signal47/Maps/<Sublevel>.umap:
-  - Preserves all actors in Outliner folder UserEdited (including subfolders).
+and creates /Game/Signal47/Maps/<Sublevel>.umap:
+  - Refuses to regenerate existing maps. Use a scoped migration for authored levels.
   - Places baked meshes/decals in Baked/<Area>/<Category>, lights in Lights/<Area>,
     anchors & sentinel in Anchors/<Area>.
   - Sets ComponentMobility.STATIC on static meshes/decals/lights (or STATIONARY/MOVABLE
@@ -22,6 +22,7 @@ import argparse
 import hashlib
 import json
 import os
+from pathlib import Path
 import sys
 
 try:
@@ -72,7 +73,7 @@ def _parse_args(argv):
     parser.add_argument(
         '--report',
         default=os.environ.get('S47_BAKE_REPORT', ''),
-        help='Optional path to write JSON bake/validation report.',
+        help='New .json report outside Content. Existing reports are preserved.',
     )
     args, _unknown = parser.parse_known_args(argv)
     return args
@@ -519,7 +520,40 @@ def _check_saro_initial(data, exists):
         raise ValueError('Unreviewed first SARO selection')
 
 
+def _fresh_target(name):
+    # UserEdited alone cannot protect a material override or a moved actor still under Baked.
+    if name not in CANONICAL_SUBLEVELS:
+        raise ValueError('Expected a canonical sublevel')
+    files = unreal.EditorLoadingAndSavingUtils
+    if files.get_dirty_map_packages() or files.get_dirty_content_packages():
+        raise ValueError('Refusing to bake with unsaved editor changes')
+    content = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()))
+    target = content / 'Signal47' / 'Maps' / (name + '.umap')
+    if (target.resolve() != target or os.path.lexists(target)
+            or unreal.EditorAssetLibrary.does_asset_exist('/Game/Signal47/Maps/' + name)):
+        raise ValueError(f'Refusing to replace protected {name}. Use a scoped migration.')
+    return target
+
+
+def _check_new_level(package, actors):
+    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    levels = unreal.EditorLevelUtils.get_levels(world)
+    if (world.get_path_name() != package + '.' + package.rsplit('/', 1)[1] or len(levels) != 1
+            or levels[0].get_outer() != world or any(a.get_level() != levels[0] for a in actors)):
+        raise RuntimeError(f'Unexpected world or actor owner for {package}')
+
+
+def _new_report(filename):
+    path = Path(filename).absolute()
+    if (path.suffix.casefold() != '.json' or path.resolve() != path or os.path.lexists(path)
+            or any(part.casefold() == 'content' for part in path.parts)):
+        raise ValueError(f'Expected a new JSON report outside Content: {path}')
+    return path
+
+
 def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
+    if not dry_run:
+        _fresh_target(sublevel)
     eal = unreal.EditorAssetLibrary
 
     if sublevel == 'SARO_Observatory' and not dry_run:
@@ -614,30 +648,18 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
     sds = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
     map_pkg = f'/Game/Signal47/Maps/{sublevel}'
 
-    if sublevel in ('Caliche_Town', 'SARO_Observatory'):
-        content = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())
-        if os.path.lexists(os.path.join(content, 'Signal47', 'Maps', sublevel + '.umap')) or eal.does_asset_exist(map_pkg):
-            raise ValueError(f'Refusing to replace protected {sublevel}')
-        if not les.new_level(map_pkg):
-            raise RuntimeError(f'Failed to create {map_pkg}')
-    elif eal.does_asset_exist(map_pkg):
-        assert les.load_level(map_pkg), f'Failed to load existing {map_pkg}'
-    else:
-        assert les.new_level(map_pkg), f'Failed to create {map_pkg}'
-
-    preserved_user_edited = 0
-    removed_managed = 0
-    used_labels = set()
-    for actor in list(eas.get_all_level_actors()):
-        if _is_user_edited(actor):
-            preserved_user_edited += 1
-            used_labels.add(actor.get_actor_label())
-            continue
-        if _is_managed_actor(actor):
-            eas.destroy_actor(actor)
-            removed_managed += 1
-        else:
-            used_labels.add(actor.get_actor_label())
+    path = _fresh_target(sublevel)
+    if not les.new_level(map_pkg):
+        raise RuntimeError(f'Failed to create {map_pkg}')
+    # UE 5.8 writes the initial package immediately. Never save over a later disk edit.
+    if path.resolve() != path or not path.is_file() or path.stat().st_nlink != 1:
+        raise RuntimeError(f'Unexpected new package {path}')
+    created = hashlib.sha256(path.read_bytes()).digest()
+    actors = list(eas.get_all_level_actors())
+    _check_new_level(map_pkg, actors)
+    if any(_is_managed_actor(a) or _is_user_edited(a) for a in actors):
+        raise RuntimeError('New level unexpectedly contains authored actors')
+    used_labels = {a.get_actor_label() for a in actors}
 
     area_name = data.get('Area', sublevel)
     spawned = {
@@ -900,7 +922,12 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
     sentinel.set_actor_label(_unique_label(f'S47Baked_{sublevel}', used_labels))
     sentinel.set_folder_path(f'Anchors/{area_name}')
 
-    assert les.save_current_level(), f'Failed to save {map_pkg}'
+    _check_new_level(map_pkg, eas.get_all_level_actors())
+    if (path.resolve() != path or path.stat().st_nlink != 1
+            or hashlib.sha256(path.read_bytes()).digest() != created):
+        raise RuntimeError(f'New package changed before save: {path}')
+    if not les.save_current_level():
+        raise RuntimeError(f'Failed to save {map_pkg}')
 
     return {
         'status': 'PASS',
@@ -908,8 +935,8 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
         'sublevel': sublevel,
         'map_package': map_pkg,
         'sentinel_tag': sentinel_tag,
-        'preserved_user_edited': preserved_user_edited,
-        'removed_previous_managed': removed_managed,
+        'preserved_user_edited': 0,
+        'removed_previous_managed': 0,
         'spawned': spawned,
         'missing_assets': missing_assets,
         'hism_materials': hism_mat_report,
@@ -973,6 +1000,11 @@ def main(argv=None):
     else:
         raise SystemExit('Specify --input <json> or --all <dir> (see --help)')
 
+    if args.report:
+        _new_report(args.report)
+    if HAS_UNREAL and not args.dry_run and args.all_dir:
+        for _, name in targets:
+            _fresh_target(name)
     results = []
     any_fail = False
     for json_path, sublevel in targets:
@@ -990,7 +1022,7 @@ def main(argv=None):
 
     if args.report:
         os.makedirs(os.path.dirname(os.path.abspath(args.report)), exist_ok=True)
-        with open(args.report, 'w', encoding='utf-8') as f:
+        with _new_report(args.report).open('x', encoding='utf-8') as f:
             json.dump(summary, f, indent=2)
 
     print('S47_BAKE_SUBLEVEL_RESULT', json.dumps(summary, indent=2))
