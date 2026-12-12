@@ -24,6 +24,8 @@ Editoren skal være primær for visuell plassering. Bevar manuelle endringer, st
 
 **Implementert lokalt i 2D** SARO_Observatory lagrer grunnmateriale, plassering, størrelse og sortering for 289 dekaler med stabile nøkler. EastWing og SaroInside eier styrke og synlighet i spill. Legg bare til fra verifisert original med separat kopi og kontroll av eksisterende aktører. Avvis endret kart før lagring.
 
+**Implementert i 78651d877** Arkivets etiketter bruker den levende forelderens transform og et fast motiv per nøkkel. Påkrevde passasjer og siktlinjer binder møbler til kontrollerte plasseringer. Løse permer og esker kan flyttes med positiv, uniform skala. Ved avvik bevares redigeringen i kartet og spillet kan falle tilbake til kjent plassering. Delprøven med lagret hyttetilstand teller aldri som gjennomført kjøretur.
+
 **Forslag til 3** Tre faste nivåer for Art, Town og SARO. TerrainRoads og Outposts trenger dynamisk synlighet for koordinatøyene. Prøv dem forhåndslastet med identitetstransform og hver sin opprinnelige synlighet. Verifiser lånte aktører, private projeksjoner, retur av materialer og ny Web før oppstartskartet endres.
 
 **Forslag til utprøving** Teknikkene i [Etappe 7](TODO.md#etappe-7) vurderes etter migreringen. Endringer krever målbar nytte for spill eller atmosfære og kontroll av kostnad på utviklingsmaskinen.
