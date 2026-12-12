@@ -1,0 +1,205 @@
+"""UE 5.8.4 PythonScript commandlet only. Inspect or create the persistent world once. Never save a sublevel."""
+from collections import Counter
+from pathlib import Path
+import hashlib
+import os
+import re
+import sys
+import unreal
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import append_saro_shell as shell
+import append_saro_props as props
+
+CONTENT = Path(__file__).resolve().parents[2] / 'Content'
+ROOT = '/Game/Signal47/Maps/'
+MAPS = CONTENT / ROOT.removeprefix('/Game/')
+# None = AlwaysLoaded. The two booleans are game startup visibility, not editor visibility.
+LAYERS = {'CalicheWorld_Art': None, 'Caliche_Town': None, 'SARO_Observatory': None,
+          'Caliche_TerrainRoads': False, 'Caliche_Outposts': True}
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError('S47 main preview: ' + message)
+
+
+def fingerprints():
+    return {p.name: (p.stat().st_mtime_ns, hashlib.sha256(p.read_bytes()).hexdigest())
+            for p in MAPS.glob('*.umap')}
+
+
+def identity(stream):
+    t = stream.get_editor_property('level_transform')
+    pos, rot, scale = t.translation, t.rotation, t.scale3d
+    return all(abs(v) <= .0001 for v in (pos.x, pos.y, pos.z, rot.x, rot.y, rot.z, abs(rot.w) - 1,
+                                       scale.x - 1, scale.y - 1, scale.z - 1))
+
+
+def check_wing(actor, tag, expected, channels):
+    require(tag in expected and len(actor.tags) == 1, 'unexpected EastWing key ' + tag)
+    c = actor.static_mesh_component
+    native = tag.startswith(shell.PREFIX)
+    query = tag in (shell.PREFIX + 'Shell', shell.PREFIX + 'Ceiling')
+    mode = unreal.CollisionEnabled.QUERY_ONLY if query else unreal.CollisionEnabled.NO_COLLISION
+    response = unreal.CollisionResponseType.ECR_BLOCK if native else unreal.CollisionResponseType.ECR_IGNORE
+    lighting = c.get_editor_property('lighting_channels')
+    # The actor mask keeps the native shell inert until BuildDetailed. Check the underlying body.
+    require(c == actor.root_component and c.static_mesh.get_path_name() == expected[tag]
+            and actor.get_editor_property('hidden') and actor.get_actor_enable_collision() == (not native)
+            and c.get_editor_property('visible') and not c.get_editor_property('hidden_in_game')
+            and c.get_editor_property('mobility') == unreal.ComponentMobility.MOVABLE
+            and c.get_editor_property('generate_overlap_events') == native
+            and c.get_editor_property('can_ever_affect_navigation') == native
+            and not c.get_editor_property('use_default_collision')
+            and c.get_editor_property('body_instance').get_editor_property('collision_enabled') == mode
+            and all(c.get_collision_response_to_channel(ch) == response for ch in channels)
+            and c.get_editor_property('cast_shadow') == (tag != shell.PREFIX + 'WindowGlass')
+            and [lighting.get_editor_property('channel' + str(i)) for i in range(3)] == [True, False, False],
+            'EastWing flags or mesh ' + tag)
+    if native:
+        require(c.get_collision_object_type() == unreal.CollisionChannel.ECC_WORLD_DYNAMIC
+                and shell.wear.pose(actor) == [0.] * 6 + [1.] * 3, 'shell alignment ' + tag)
+
+
+def assemble(mode):
+    files, levels = unreal.EditorLoadingAndSavingUtils, unreal.EditorLevelUtils
+    require(not files.get_dirty_map_packages(), 'dirty maps before preview')
+    for name in LAYERS:
+        require((MAPS / (name + '.umap')).is_file() and unreal.EditorAssetLibrary.does_asset_exist(ROOT + name),
+                'missing map ' + name)
+    if mode == 'verify':
+        world = files.load_map(ROOT + MAIN)
+        require(world and world.get_path_name() == ROOT + MAIN + '.' + MAIN, 'persistent map load')
+        persistent = next(l for l in levels.get_levels(world) if l.get_outer() == world)
+        streams = {name: unreal.GameplayStatics.get_streaming_level(world, ROOT + name) for name in LAYERS}
+        for name, visible in LAYERS.items():
+            cls = unreal.LevelStreamingAlwaysLoaded if visible is None else unreal.LevelStreamingDynamic
+            require(streams[name] and streams[name].get_class() == cls.static_class(), 'stream class ' + name)
+    else:
+        world = files.new_blank_map(False)
+        require(world and world.get_name() == 'Untitled' and not world.get_path_name().startswith('/Game/'),
+                'expected a disposable editor world')
+        persistent, = levels.get_levels(world)
+        require(persistent.get_outer() == world, 'persistent owner')
+        streams = {}
+        for name, visible in LAYERS.items():
+            cls = unreal.LevelStreamingAlwaysLoaded if visible is None else unreal.LevelStreamingDynamic
+            stream = levels.add_level_to_world(world, ROOT + name, cls)
+            require(stream and stream.get_class() == cls.static_class(), 'stream class ' + name)
+            if visible is not None:
+                stream.set_editor_property('initially_loaded', True)
+                stream.set_editor_property('initially_visible', visible)
+            streams[name] = stream
+    # Check every reference again after the last refresh, including its owning outer and source package.
+    owners = {persistent.get_path_name(): 'Persistent'}
+    for name, stream in streams.items():
+        package = ROOT + name
+        require(stream.get_outer() == world and unreal.GameplayStatics.get_streaming_level(world, package) == stream,
+                'stream ownership or lookup ' + package)
+        require(identity(stream) and stream.is_level_loaded() and stream.is_level_visible(), 'editor load ' + package)
+        level = stream.get_loaded_level()
+        ref = stream.get_editor_property('world_asset')
+        require(level and ref and level.get_outer() == ref and ref.get_path_name() == package + '.' + name,
+                'world asset reference ' + package)
+        require(level.get_path_name() not in owners, 'shared level ' + package)
+        owners[level.get_path_name()] = name
+        if LAYERS[name] is not None:
+            require(stream.get_editor_property('initially_loaded')
+                    and stream.get_editor_property('initially_visible') == LAYERS[name], 'startup flags ' + package)
+        unreal.log(f'S47 preview {package} {stream.get_class().get_name()} editor_visible=true '
+                   f'game_visible={LAYERS[name] is not False} identity=true owner={world.get_path_name()}')
+    paths = [level.get_path_name() for level in levels.get_levels(world)]
+    require(len(paths) == 6 and set(paths) == owners.keys(), 'extra, missing or duplicate levels')
+
+    expected_wing = {shell.wing.PREFIX + f'EastWingProp_{i:02d}_SM_EW_{kind}':
+                     f'/Game/EastWing/Props/Extras/SM_EW_{kind}.SM_EW_{kind}' for i, kind in shell.wing.EXPECTED.items()}
+    expected_wing.update({tag: f'/Game/EastWing/Props/{props.group(i)}/SM_EW_{props.EXPECTED[i]}.SM_EW_{props.EXPECTED[i]}'
+                          for tag, i in props.KEYS.items()})
+    expected_wing.update({shell.PREFIX + k: f'/Game/EastWing/Shell/SM_EW_{k}.SM_EW_{k}' for k in shell.SLOTS})
+    channels = [unreal.CollisionChannel.ECC_VISIBILITY, shell.baker._use_channel(), unreal.CollisionChannel.ECC_PAWN,
+                unreal.CollisionChannel.ECC_CAMERA, unreal.CollisionChannel.ECC_WORLD_STATIC, unreal.CollisionChannel.ECC_WORLD_DYNAMIC]
+    counts, markers, keys = Counter(), Counter(), set()
+    for actor in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+        level = actor.get_level()
+        name = owners[level.get_path_name()]
+        require(actor.get_outer() == level, 'unexpected actor owner ' + actor.get_path_name())
+        require(actor.get_class().get_name() != 'S47Web', 'GameMode owns Web startup')
+        require(name != 'Persistent', 'unexpected persistent actor ' + actor.get_path_name())
+        counts[name] += 1
+        role = None
+        for tag in map(str, actor.tags):
+            if tag.startswith('S47Baked.'):
+                require(tag == 'S47Baked.' + name and isinstance(actor, unreal.TargetPoint), 'wrong sentinel ' + tag)
+                markers[name] += 1
+            for prefix, owner in (('S47SaroPart.', 'SARO_Observatory'), ('S47SaroDecal.', 'SARO_Observatory'), ('S47Anchor.saro.', 'SARO_Observatory'),
+                                  ('S47Anchor.town.', 'Caliche_Town'), ('S47TownPart.', 'Caliche_Town'),
+                                  ('S47TownDecal.', 'Caliche_Town'), ('S47TownLight_', 'Caliche_Town')):
+                if tag.startswith(prefix):
+                    require(role is None, f'multiple roles {role} and {tag} on {actor.get_path_name()}')
+                    role = tag
+                    require(name == owner and tag.casefold() not in keys, 'wrong owner or duplicate ' + tag)
+                    if prefix in ('S47SaroPart.', 'S47TownPart.'):
+                        require(isinstance(actor, unreal.StaticMeshActor) and actor.static_mesh_component.static_mesh,
+                                'invalid mesh actor ' + tag)
+                    if tag.casefold().startswith(shell.wing.PREFIX.casefold()):
+                        check_wing(actor, tag, expected_wing, channels)
+                    if prefix == 'S47TownLight_':
+                        lamp = actor.root_component
+                        require(isinstance(lamp, unreal.LocalLightComponent) and
+                                [str(t) for t in lamp.component_tags if str(t).startswith(prefix)] == [tag],
+                                'invalid town light ' + tag)
+                    if prefix in ('S47TownDecal.', 'S47SaroDecal.'):
+                        require(isinstance(actor.root_component, unreal.DecalComponent), 'invalid decal ' + tag)
+                    keys.add(tag.casefold())
+    require(all(counts[name] > 0 for name in LAYERS), 'empty layer')
+    require(markers == Counter({k: 1 for k in LAYERS if k != 'CalicheWorld_Art'}), f'sentinels {markers}')
+    fixed = {'s47saropart.' + key for key in (
+        'sarocontrolroomfinishes', 'sarocorridorfinishes', 'saro:v2:controlshell',
+        'saro:v2:exteriorarch', 'saro:v2:corridordetail', 'saro:v2:heroconsoles')}
+    require(fixed <= keys, 'missing SARO shell or finishes')
+    require(counts['SARO_Observatory'] == 471 and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
+    for prefix, expected in [('s47saropart.', 161), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
+                             ('s47saropart.eastwing.eastwingprop_', 54), (shell.PREFIX.casefold(), 5),
+                             ('s47sarodecal.', 289), ('s47townpart.', 624),
+                             ('s47towndecal.', 148), ('s47townlight_', 138), ('s47anchor.saro.', 20), ('s47anchor.town.', 12)]:
+        require(sum(k.startswith(prefix) for k in keys) == expected, 'reference count ' + prefix)
+    unreal.log(f'S47 preview actors {dict(counts)} markers {dict(markers)}')
+
+    return world
+
+
+MAIN = 'CalicheCounty_Main'
+
+
+def run(mode='preview'):
+    require(mode in ('preview', 'create', 'verify'), 'unknown mode')
+    require(re.search(r'(?i)(?:^|\s)-run=pythonscript(?:\s|$)', unreal.SystemLibrary.get_command_line()),
+            'launch in a separate PythonScript process')
+    require(Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())).resolve() == CONTENT,
+            'unexpected project')
+    target = MAPS / (MAIN + '.umap')
+
+    def vacant():
+        return not os.path.lexists(target) and not unreal.EditorAssetLibrary.does_asset_exist(ROOT + MAIN)
+
+    if mode == 'create':
+        require(vacant(), 'refusing to replace an existing main world')
+    before = fingerprints()
+    try:
+        world = assemble(mode)
+        require(fingerprints() == before, 'a map changed during setup')
+        if mode == 'create':
+            require(vacant(), 'a main world was created during setup')
+            require(unreal.EditorLoadingAndSavingUtils.save_map(world, ROOT + MAIN), 'could not save main world')
+            require(target.is_file(), 'main world file missing')
+    finally:
+        after = fingerprints()
+        if mode == 'create':
+            after.pop(target.name, None)
+        require(after == before, 'map files changed')
+    unreal.log(f'S47 main {mode} PASS 5 identity layers and no changes to sublevels')
+
+
+if __name__ == '__main__':
+    run()

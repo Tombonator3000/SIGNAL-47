@@ -13,6 +13,13 @@ class SIGNAL47_API AS47GameMode : public AGameModeBase
 
 public:
 	AS47GameMode();
+#if WITH_EDITOR
+	virtual void StartPlay() override;
+#endif
 	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override { return nullptr; }
+#if WITH_EDITOR
+private:
+	bool bLayerReuseTest = false;
+#endif
 };
