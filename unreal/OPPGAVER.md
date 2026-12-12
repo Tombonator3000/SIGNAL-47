@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk fe03e518b. Codex eier 2C og styrer én jobb i q.py. s47-e6-sites-routes-1212 kontrollerer 280 modeller og 12 ankere etter lagring og ny innlasting. Følg ~/scratch-bm/etappe6/quick_1212/sites-routes.out og sites-evidence.out. Ikke kjør append på nytt. Separate patchforslag i scratch for butikk, byankre, boliger og 2D. Bevar wt-loopb 2181c8434 med lokale SARO-kilder, wt-n1 9d71308d8 med eget manusarbeid og integrert wt-lift fe4d50dc6 til neste samlekjøring.
+Hovedkopi på codex/caliche-originalbutikk bddfd3f97. Codex eier 2C og styrer én jobb i q.py. Kart med 311 aktører kontrollert. Ikke kjør append på nytt. s47-e6-homes-map-1212 følger opp bildene, boligene, butikkturen og flyttbare ankere. Se ~/scratch-bm/etappe6/quick_1212/extend.out og after-homes.out. Hvis serien stanser, fortsett fra første manglende prøve. Ingen andre skal redigere kartet. Bevar wt-loopb 2181c8434 med lokale SARO-kilder, wt-n1 9d71308d8 med eget manusarbeid og integrert wt-lift fe4d50dc6 til neste samlekjøring.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
