@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex følger 4 kl. 00.28 CET 13.12 etter 2b7058f7f og 14d46b90c. wt-loopb 2181c8434 integrert, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten aktive oppdrag. 144 lokale oppføringer bevart. Under ~/scratch-bm/etappe6/quick_1212/layers/v2 les ticker/stage4/gate7.out, gate7.commit og ticker/qa/full7. Kontroller s47-e6-gate4-1212 og s47-e6-fields8-1212, ingen annen GPU-jobb eller endring av bygggrunnlaget mens porten pågår. Deretter feltprøver via fields8.sh og visuell kontroll før kartarbeid. D333 beskyttet.
+Hovedkopi på codex/caliche-originalbutikk. Codex følger 4 kl. 00.59 CET 13.12. b6e6122e0 la kun til designmateriale etter ad6bddf22. 145 øvrige lokale oppføringer bevart. wt-loopb 2181c8434 integrert, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten motoroppdrag. Under ~/scratch-bm/etappe6/quick_1212/layers/v2/ticker/stage4 se baseline10, combined2/trial-a4hskwj9, cont9.out og cont10.out. Ingen motorjobb ved loggføring. Neste er craft2 mot begge feltkart etter kontroll av systemctl --user list-units 's47-e6-*' og Git-status. Bruk q.py og behold D333.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
