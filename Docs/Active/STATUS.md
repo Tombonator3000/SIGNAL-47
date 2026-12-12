@@ -66,6 +66,8 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **3 redigering | VERIFIED i isolert kart** 1 028 aktører i Town. Flytting, materialbytte, lysverdi og anker besto lagring og gjenåpning. Vanlig generering avviste overskriving. Sammenlignet kilden og den endrede kopien i Main, inkludert kollisjon. Lysverdien ble lest i spillet. Lysstyrke i ferdig bilde og pakking gjenstår.
 
+**2C Mesa | IN PROGRESS kl. 20.48 CET** Fem lokale kildefiler over 49ab72de0. Isolert Town har 1 035 aktører. Alle 1 028 tidligere beholdt. Main med og uten privat pakke besto i editor. Kontrollert to bildepar i spill. Fasaden beholdt endret materiale og skygge ved gjenåpning og to runder med gjenbruk. Ordinær Town har fremdeles 1 028. Avvent grønn returkontroll, reserveveier og uavhengig gjennomgang før innlegging.
+
 **Åpent under -game** Den separate nullfeilkontrollen i begge kartprøvene feilet på sju Python-spor fra eksperimentelle Unreal-editorverktøy. De 58 linjene var identiske med ServiceArray2. Se logg 12. desember.
 
 **5 | BLOCKED før frysing** 63 usporede modellfiler. Ingen eksterne referanser funnet i Unreal Asset Registry. Alle fem kontrollnivåene viste Main som referanse. Filene ligger urørt.
