@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk 91ba66227. Codex eier 2C og q.py. 311 aktører, siste kopi Caliche_Town-homes-store-1212.umap. Se ~/scratch-bm/etappe6/quick_1212/fix2/retest.out og store-basket.log i samme mappe. Før skriving må den samlede planen sjekkes med pave_dry.sh. Tidligere walk-dry er bare for 121 modeller. Bevar wt-loopb 2181c8434 med SARO-kilder, wt-n1 9d71308d8 med eget manusarbeid og integrert wt-lift fe4d50dc6.
+Hovedkopi på codex/caliche-originalbutikk 2de857245. Codex eier 2C. Kart med 580 aktører gjenåpnet og sikret. Ikke kjør append på nytt. s47-e6-street-map-1212 kjører via q.py, se ~/scratch-bm/etappe6/quick_1212/advance.out, after-street.out og routes-street. Fortsett fra første manglende prøve. Bevar wt-loopb 2181c8434 med SARO-kilder, wt-n1 9d71308d8 med eget manusarbeid og integrert wt-lift fe4d50dc6.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
