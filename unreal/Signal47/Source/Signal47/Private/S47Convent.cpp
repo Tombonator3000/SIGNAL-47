@@ -151,6 +151,21 @@ namespace
 		FS47Rect R; R.MinX = Root.X + FMath::Min(X0, X1); R.MaxX = Root.X + FMath::Max(X0, X1); R.MinZ = Root.Z + FMath::Min(Z0, Z1); R.MaxZ = Root.Z + FMath::Max(Z0, Z1); R.Id = Id;
 		return R;
 	}
+	FName BoxKey(const FBoxPart& B) { return FS47TownLevel::RemodelKey(TEXT("convent.box"), B.Id); }
+
+	const FBoxPart* FixedBox(const AS47ConventPart* Part)
+	{
+		return Plan().Boxes.FindByPredicate([Part](const FBoxPart& B) { return !B.bLand && Part->ActorHasTag(BoxKey(B)); });
+	}
+
+	UMaterialInstanceDynamic* BoxFinish(UStaticMeshComponent* C, UMaterialInterface* Plain, const FLinearColor& Color)
+	{
+		auto* Mid = UMaterialInstanceDynamic::Create(Plain, C);
+		Mid->SetVectorParameterValue(TEXT("Color"), Color);
+		Mid->SetScalarParameterValue(TEXT("Roughness"), .95f);
+		return Mid;
+	}
+
 	void Prim(UStaticMeshComponent* C, bool bShadow)
 	{
 		C->SetMobility(EComponentMobility::Movable);
@@ -233,8 +248,27 @@ namespace
 		AS47Web* W = M->Web.Get(); // isolated AccessAudit, already in diner
 		UWorld* World = W->GetWorld();
 		if (!World || !M->Player || !M->Inter || W->Area() != TEXT("diner")) return false;
-		const bool Off = FParse::Param(FCommandLine::Get(), TEXT("S47NoConvent"));
+		const bool Disabled = FParse::Param(FCommandLine::Get(), TEXT("S47NoConvent"));
+		const bool ExpectMissing = FParse::Param(FCommandLine::Get(), TEXT("S47ExpectConventMissing"));
 		const FPlan& P = Plan();
+		if (ExpectMissing)
+		{
+			// This probe hides the whole pack, independently of the explicit legacy switch.
+			TSet<FName> Models, Missing;
+			for (const FPiece& Q : P.Pieces)
+			{
+				const FString Path = P.AssetOf(Q);
+				const FName Key(*Path);
+				Models.Add(Key);
+				if (!S47PropCatalogue::Here(Path)) Missing.Add(Key);
+			}
+			const bool Absent = FParse::Param(FCommandLine::Get(), TEXT("S47ConventBoxAudit"))
+				&& !Disabled && P.bRead && P.MeshRoot == TEXT("/Game/Licensed/CosmosConvent/Convent/Meshes")
+				&& P.Pieces.Num() == 125 && Models.Num() == 28 && Missing.Num() == Models.Num() && !Present();
+			Lines.Add(FString::Printf(TEXT("%s convent missing unique=%d"), Absent ? TEXT("PASS") : TEXT("FAIL"), Missing.Num()));
+			if (!Absent) return false;
+		}
+		const bool Off = Disabled || ExpectMissing;
 		FCollisionResponseContainer Sight(ECR_Ignore);
 		Sight.SetResponse(ECC_Visibility, ECR_Block);
 		auto Live = [&](UStaticMeshComponent* C, const FCollisionResponseContainer& Channels)
@@ -244,11 +278,19 @@ namespace
 				&& C->GetStaticMesh() && C->GetCollisionEnabled() == ECollisionEnabled::QueryOnly
 				&& C->GetCollisionResponseToChannels() == Channels;
 		};
-		int32 Slots = 0, Bound = 0;
+		int32 Slots = 0, Bound = 0, BoxSlots = 0, BoxBound = 0;
+		TSet<FName> BoxIds;
 		TSet<FString> Seen;
 		for (TActorIterator<AS47ConventPart> It(World); It; ++It)
 		{
-			++Slots;
+			const auto* Box = FixedBox(*It);
+			if (Box)
+			{
+				if (BoxIds.Contains(BoxKey(*Box))) return false;
+				BoxIds.Add(BoxKey(*Box));
+				++BoxSlots;
+			}
+			else ++Slots;
 			auto* C = It->StaticMeshComponent.Get();
 			if (Off)
 			{
@@ -257,6 +299,27 @@ namespace
 			}
 			if (!Live(C, Sight) || C->GetOwner() != *It) return false;
 			const auto* N = W->Node(W->NodeOf(C));
+			if (Box)
+			{
+				if (!N || N->Comp.Get() != C || N->Name != TEXT("caliche-convent:box:") + Box->Id
+					|| C->GetStaticMesh()->GetPathName() != TEXT("/Engine/BasicShapes/Cube.Cube")
+					|| bool(C->CastShadow) != It->bCastShadow || !C->GetMaterial(0)) return false;
+				if (It->Materials.Num() && !It->Materials[0].IsNull())
+				{
+					if (C->GetMaterial(0) != It->Materials[0].Get()) return false;
+				}
+				else
+				{
+					const auto* Mid = Cast<UMaterialInstanceDynamic>(C->GetMaterial(0));
+					FLinearColor Color; float Roughness = 0;
+					if (!Mid || Mid->GetOuter() != C || !Mid->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Color")), Color)
+						|| !Color.Equals(It->BoxColor, 1.e-5f) || !Mid->GetScalarParameterValue(FMaterialParameterInfo(TEXT("Roughness")), Roughness)
+						|| !FMath::IsNearlyEqual(Roughness, .95f)) return false;
+				}
+				Seen.Add(N->Name);
+				++BoxBound;
+				continue;
+			}
 			const FPiece* Piece = P.Pieces.FindByPredicate([&](const FPiece& Q)
 			{
 				return !Q.bLand && It->ActorHasTag(FS47TownLevel::RemodelKey(TEXT("convent"), Q.Id));
@@ -269,6 +332,12 @@ namespace
 		bool Ok = Slots == 105 && Bound == (Off ? 0 : 105) && Present() == !Off && Standing() == !Off;
 		Ok &= (Off ? S47CalicheAccess::OldChurchParts() > 0 : S47CalicheAccess::OldChurchParts() == 0);
 		Lines.Add(FString::Printf(TEXT("%s convent bindings slots=%d active=%d"), Ok ? TEXT("PASS") : TEXT("FAIL"), Slots, Bound));
+		if (BoxSlots || FParse::Param(FCommandLine::Get(), TEXT("S47ConventBoxAudit")))
+		{
+			const bool BoxesOk = BoxSlots == 33 && BoxBound == (Off ? 0 : 33);
+			Lines.Add(FString::Printf(TEXT("%s convent boxes slots=%d active=%d"), BoxesOk ? TEXT("PASS") : TEXT("FAIL"), BoxSlots, BoxBound));
+			Ok &= BoxesOk;
+		}
 		int32 Nodes = 0;
 		for (int32 I = 0; I < W->PartCount(); ++I)
 			if (const auto* N = W->Node(I); N && N->Name.StartsWith(TEXT("caliche-convent:")))
@@ -277,7 +346,7 @@ namespace
 				if (Seen.Contains(N->Name)) ++Nodes;
 			}
 		if (Off) return Ok && !M->Inter->Get(BackUse) && !S.Leaf.IsValid();
-		if (Nodes != Bound) return false;
+		if (Nodes != Bound + BoxBound) return false;
 
 		auto* Leaf = S.Leaf.Get();
 		auto* Use = M->Inter->Get(BackUse);
@@ -409,19 +478,29 @@ namespace
 			++S.Up;
 		}
 		UE_LOG(LogS47Convent, Display, TEXT("S47: church ownership level=%d fixedRuntime=%d ground=%d"), Bound, Fixed - Bound, S.Land.Num());
+		int32 BoxBound = 0, BoxRuntime = 0, BoxGround = 0;
 		if (Cube && Plain) for (const FBoxPart& B : P.Boxes)
 		{
-			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W, MakeUniqueObjectName(W, UStaticMeshComponent::StaticClass(), FName(*(TEXT("S47ConventBox_") + B.Id))));
-			C->SetupAttachment(Parent); C->SetStaticMesh(Cube); Prim(C, B.bShadow);
-			UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Plain, C);
-			Mid->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(B.Colour)); Mid->SetScalarParameterValue(TEXT("Roughness"), .95f);
-			C->SetMaterial(0, Mid);
-			C->RegisterComponent();
 			const double BX = Root.X + B.At.X, BZ = Root.Z + B.At.Z;
-			C->SetWorldLocation(S47Three::ToUE(BX, B.bLand ? LandY(S.Origin, BX, BZ) + B.At.Y : Root.Y + B.At.Y, BZ)); C->SetWorldScale3D(FVector(B.Size.X, B.Size.Z, B.Size.Y));
+			const double Y = (B.bLand ? LandY(S.Origin, BX, BZ) : Root.Y) + B.At.Y;
+			const FTransform Pose(FQuat::Identity, S47Three::ToUE(BX, Y, BZ), FVector(B.Size.X, B.Size.Z, B.Size.Y));
+			UStaticMeshComponent* C = nullptr;
+			if (!B.bLand && W->TownLevel)
+				C = W->TownLevel->Claim(BoxKey(B), &Pose, Cube, FS47TownLevel::EProp::Access);
+			if (C) ++BoxBound;
+			else
+			{
+				if (B.bLand) ++BoxGround; else ++BoxRuntime;
+				C = NewObject<UStaticMeshComponent>(W, MakeUniqueObjectName(W, UStaticMeshComponent::StaticClass(), FName(*(TEXT("S47ConventBox_") + B.Id))));
+				C->SetupAttachment(Parent); C->SetStaticMesh(Cube); Prim(C, B.bShadow);
+				C->SetMaterial(0, BoxFinish(C, Plain, S47Three::Hex(B.Colour)));
+				C->RegisterComponent();
+				C->SetWorldLocation(Pose.GetLocation()); C->SetWorldScale3D(Pose.GetScale3D());
+			}
 			W->AdoptNode(C, ParentNode, TEXT("caliche-convent:box:") + B.Id);
 			if (B.bLand) S.Land.Add({ C, BX, BZ, B.At.Y });
 		}
+		UE_LOG(LogS47Convent, Display, TEXT("S47: church boxes level=%d fixedRuntime=%d ground=%d"), BoxBound, BoxRuntime, BoxGround);
 		// Words on a board (the letter board by the street), pale paint; TextRender faces its own +X.
 		for (const FWordsL& Wd : P.Words)
 		{
@@ -666,16 +745,35 @@ bool AS47ConventPart::UsesMissionChurch() const
 	return S47Convent::Present();
 }
 
+FString AS47ConventPart::GetPlacementMaterialPath(int32 Index) const
+{
+	if (!Materials.IsValidIndex(Index) || Materials[Index].IsNull()) return FString();
+	return Materials[Index].ToSoftObjectPath().ToString();
+}
+
 void AS47ConventPart::RefreshPart()
 {
 	if (IsTemplate() || !GetWorld() || !RootComponent || !RootComponent->IsRegistered()) return;
 	const S47Convent::FPlan& Plan = S47Convent::Plan();
-	const S47Convent::FPiece* Piece = UsesMissionChurch() ? Plan.Pieces.FindByPredicate(
+	const bool bActive = UsesMissionChurch()
+		&& Tags.FilterByPredicate([](FName Tag) { return Tag.ToString().StartsWith(TEXT("S47TownPart.")); }).Num() == 1;
+	const S47Convent::FPiece* Piece = bActive ? Plan.Pieces.FindByPredicate(
 		[this](const S47Convent::FPiece& Q)
 		{
 			return !Q.bLand && ActorHasTag(FS47TownLevel::RemodelKey(TEXT("convent"), Q.Id));
 		}) : nullptr;
 	UStaticMesh* Mesh = Piece ? S47PropCatalogue::LoadIfHere(Plan.AssetOf(*Piece)) : nullptr;
+	// The optional actor owns its finish throughout Web loans. A missing mission
+	// pack or an unresolved override must never produce a bare engine cube.
+	const bool bBox = bActive && !Piece && S47Convent::FixedBox(this);
+	UMaterialInterface* Finish = nullptr;
+	UMaterialInterface* Plain = nullptr;
+	if (bBox && Materials.Num() <= 1)
+	{
+		if (!Materials.IsEmpty() && !Materials[0].IsNull()) Finish = Materials[0].LoadSynchronous();
+		else Plain = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+		if (Plain || Finish) Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	}
 	if (!Mesh)
 	{
 		if (IsValid(StaticMeshComponent)) StaticMeshComponent->DestroyComponent();
@@ -691,7 +789,14 @@ void AS47ConventPart::RefreshPart()
 	C->SetStaticMesh(Mesh);
 	S47Convent::Prim(C, bCastShadow);
 	C->EmptyOverrideMaterials();
-	for (int32 I = 0; I < FMath::Min(C->GetNumMaterials(), Materials.Num()); ++I)
+	if (bBox)
+	{
+		// Actor collision starts disabled on the new slots, including before registration.
+		C->SetCollisionObjectType(ECC_WorldDynamic);
+		if (!GetActorEnableCollision()) C->BodyInstance.SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		C->SetMaterial(0, Finish ? Finish : S47Convent::BoxFinish(C, Plain, BoxColor));
+	}
+	else for (int32 I = 0; I < FMath::Min(C->GetNumMaterials(), Materials.Num()); ++I)
 	{
 		if (!Materials[I].IsNull())
 			if (auto* Material = Materials[I].LoadSynchronous()) C->SetMaterial(I, Material);

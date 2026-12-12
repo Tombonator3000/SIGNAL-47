@@ -277,8 +277,16 @@ def assemble(mode):
         control = {CONTROL + name: model+'.'+model.split('/')[-1] for name, (model, _, _) in CONTROL_MODELS.items()}
     control_present = 0
     dale, present, saro_guids = {} if legacy else dale_paths(), 0, set()
-    pre_mesa = hashlib.sha256((MAPS / 'Caliche_Town.umap').read_bytes()).hexdigest() == PRE_MESA
-    mesa = set() if pre_mesa else MESA_KEYS
+    town_sha = hashlib.sha256((MAPS / 'Caliche_Town.umap').read_bytes()).hexdigest()
+    mesa = set() if town_sha == PRE_MESA else MESA_KEYS
+    box_prefix = 'S47TownPart.convent.box.'
+    boxes = {}
+    if town_sha not in (PRE_MESA, 'f1927d623f64f04bbd32541759dd8d0c876deab8bfcc2f675f3b647ccf9b2e53'):
+        import append_town_church as mission
+        plan = json.loads((CONTENT.parent / 'Config/Props/church_convent.json').read_bytes())
+        boxes = {box_prefix + b['id']: b for b in plan['boxes'] if not b.get('land')}
+        require(len(boxes) == 33 and len(plan['boxes']) == 36, 'unexpected mission church plan')
+    church_present = 0
     mesa_present, town_guids = 0, set()
     counts, markers, keys = Counter(), Counter(), set()
     for actor in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
@@ -315,6 +323,27 @@ def assemble(mode):
                             control_present += int(check_optional_saro(actor, tag, control, channels, trace=False))
                         elif tag.startswith(MESA):
                             mesa_present += int(check_mesa(actor, tag, channels))
+                        elif tag.startswith(box_prefix):
+                            require(tag in boxes and isinstance(actor, unreal.S47ConventPart), 'invalid church box ' + tag)
+                            enabled = actor.uses_mission_church()
+                            mission.check_box(actor, tag, not enabled)
+                            church_present += int(enabled)
+                            # Fixed by the walk plan. Color, material, and shadow remain editable.
+                            x, y, z = boxes[tag]['at']
+                            w, h, d = boxes[tag]['size']
+                            xyz = [802100 + 100*x, 209550 + 100*z, 631.5627861022949 + 100*y]
+                            frames = [('actor', actor.get_actor_transform())]
+                            if enabled:
+                                frames.append(('mesh', actor.static_mesh_component.get_world_transform()))
+                            for role, t in frames:
+                                error = f'{tag} {role} outside church Access plan'
+                                require(math.hypot(t.translation.x-xyz[0], t.translation.y-xyz[1]) <= 1.
+                                        and abs(t.translation.z-xyz[2]) <= 1., f'{error}: {t.translation} expected {xyz}')
+                                require(abs(abs(t.rotation.w)-1.) <= .00001
+                                        and all(abs(getattr(t.rotation, f)) <= .00001 for f in 'xyz'),
+                                        f'{error}: {t.rotation} expected identity')
+                                require(all(abs(getattr(t.scale3d, f)-v) <= .001 for f,v in zip('xyz', (w, d, h))),
+                                        f'{error}: scale {t.scale3d} expected {(w, d, h)}')
                         elif tag.startswith('S47TownPart.convent.'):
                             require(isinstance(actor, unreal.S47ConventPart), 'invalid convent actor ' + tag)
                             pieces = actor.get_components_by_class(unreal.StaticMeshComponent)
@@ -351,7 +380,10 @@ def assemble(mode):
     require({k.casefold() for k in restroom} <= keys, 'missing restroom meshes')
     require({k for k in keys if k.startswith(DALE.casefold())} == {k.casefold() for k in dale}, 'Dale key set')
     unreal.log(f'S47 Dale: {len(dale)} placements, {present} present, {len(dale)-present} placements without local model')
-    require(counts['Caliche_Town'] == 1028 + len(mesa)
+    require({k for k in keys if k.startswith(box_prefix.casefold())} == {k.casefold() for k in boxes}
+            and church_present in (0, len(boxes)), 'missing or mixed church boxes')
+    unreal.log(f'S47 Church: {len(boxes)} fixed placements, {church_present} present')
+    require(counts['Caliche_Town'] == 1028 + len(mesa) + len(boxes)
             and {k for k in keys if k.startswith(MESA.casefold())} == {k.casefold() for k in mesa}, 'Town count or Mesa keys')
     unreal.log(f'S47 Mesa: {len(mesa)} placements, {mesa_present} present, {len(mesa)-mesa_present} without local model')
     require(control_present == len(control) and {k for k in keys if k.startswith(CONTROL.casefold())} == {k.casefold() for k in control}, 'Control key set')
@@ -359,7 +391,7 @@ def assemble(mode):
     require(counts['SARO_Observatory'] - len(dale) - len(control) == 487 and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
     for prefix, expected in [('s47saropart.', 177 + len(dale) + len(control)), (toilet.PREFIX.casefold(), 6), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
                              ('s47saropart.eastwing.eastwingprop_', 54), (shell.PREFIX.casefold(), 5),
-                             ('s47sarodecal.', 289), ('s47townpart.', 729 + len(mesa)), ('s47townpart.convent.', 105),
+                             ('s47sarodecal.', 289), ('s47townpart.', 729 + len(mesa) + len(boxes)), ('s47townpart.convent.', 105 + len(boxes)),
                              ('s47towndecal.', 148), ('s47townlight_', 138), ('s47anchor.saro.', 20), ('s47anchor.town.', 12)]:
         require(sum(k.startswith(prefix) for k in keys) == expected, 'reference count ' + prefix)
     unreal.log(f'S47 preview actors {dict(counts)} markers {dict(markers)}')
