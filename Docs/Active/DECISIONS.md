@@ -16,7 +16,9 @@ Editoren skal være primær for visuell plassering. Bevar manuelle endringer, st
 
 **Implementert i 1ba0c3a08** Faste deler av kirkegårdens mur, portinnramming og gjerde ligger i Caliche_Town. Farge og ruhet kommer fra 14 delte materialinstanser. MPC_Web styrer NativeLighting. Portblad og bruk blir i spillet. Bare deler merket S47SiteAutoSeat får automatisk vertikal bakketilpasning.
 
-**Forslag til kontroll i 2D og 3** Behold eksisterende streaming. Town, SARO og kunstnivået kan bruke AlwaysLoaded. Terreng og utposter må kunne skjules av områdestyringen. UE 5.8.4 låser synligheten for AlwaysLoaded. Prøv derfor disse to som innlastede dynamiske nivåer i Levels med identitetstransform og separat synlighetsstyring. Behold nødvendige projeksjoner for andre koordinatsystemer. Gjenbruk nivåene når de finnes. Tilbakefør materialer, lys, kollisjon og synlighet ved eierskifte. Verifiser ny Web i samme verden før bytte av oppstartskart.
+**Implementert i 673ef1a7d** Kunstnivå, Town og SARO ligger i Main som AlwaysLoaded. UE 5.8.4 låser synligheten på slike nivåer. Terreng og utposter er derfor innlastede dynamiske nivåer med identitetstransform og områdestyrt synlighet. Tre private projeksjoner betjener andre koordinatsystemer. Kontroller tilbakeføring av materialer, lys, kollisjon og synlighet og ny Web i samme verden før standardbytte.
+
+**Implementert i 75c6b6769** Vanlig bake kan opprette et kart én gang. Avvis eksisterende kart også når en redigering fortsatt ligger under Baked. Det beskytter GUID-er og manuelle plasseringer og materialvalg. Videre endringer krever avgrenset migrering med sammenligning mot sikret kart. Bruk en ny JSON-sti utenfor Content ved rapport. Kontroller eventuell ufullstendig førstegangsfil ved avbrudd.
 
 **Implementert i første SARO-kart** Førstegangsverktøyet godtar bare de seks kontrollerte flatene og ti ankerpar med nøyaktig utvalgsavtrykk. Både filsystem og ressursregister sperrer eksisterende kart. Senere tillegg krever kontrollert utvidelse med bevaring av redigerte aktører. Bruk fortsatt eksisterende logikk for skjermer, dørblad, automat og lysstyring.
 
