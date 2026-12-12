@@ -170,6 +170,7 @@ void AS47Web::BuildFixtureLighting()
 		P.Reference = FMath::Max(0.001f, FloodPos(Set, Slot).A * FloodScaleOf(Set));
 		P.Color = FloodCol(Set, Slot);
 		URectLightComponent* L = NewObject<URectLightComponent>(this, FName(*FString::Printf(TEXT("S47Fixture_%s"), Name)));
+		if (FCString::Strncmp(Name, TEXT("Hut"), 3) == 0) L->ComponentTags.AddUnique(TEXT("S47Light.station01.hut"));
 		L->SetupAttachment(GetRootComponent()); L->SetMobility(EComponentMobility::Movable);
 		L->SetWorldLocation(S47Three::ToUE(At));
 		L->SetWorldRotation(FRotationMatrix::MakeFromXY(S47Three::DirToUE(Facing), S47Three::DirToUE(Across)).Rotator());

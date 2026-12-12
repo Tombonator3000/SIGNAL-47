@@ -37,4 +37,5 @@ private:
 	TWeakObjectPtr<AS47Web> Web;
 	TWeakObjectPtr<UStaticMeshComponent> Mesh;
 	FDelegateHandle LightTick;
+	bool bBakedLightsBound = false;
 };

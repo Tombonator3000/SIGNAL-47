@@ -178,6 +178,8 @@ void AS47Web::BuildExteriorLighting()
 			G->SetPosition(GlowIndex, NodeWorldThree(G->Node).InverseTransformPosition(P.bStreetHead ? P.At + FVector(0, .06, 0) /* 3 cm up inside the bowl */ : P.At));
 		}
 		USpotLightComponent* L = NewObject<USpotLightComponent>(this, FName(*FString::Printf(TEXT("S47Exterior_%s"), Name)));
+		if (FCString::Strncmp(Name, TEXT("CourtPorch"), 10) == 0) L->ComponentTags.AddUnique(TEXT("S47Light.motel.porch"));
+		else if (FCString::Strncmp(Name, TEXT("Station"), 7) == 0) L->ComponentTags.AddUnique(TEXT("S47Light.station01.exterior"));
 		L->SetupAttachment(GetRootComponent()); L->SetMobility(EComponentMobility::Movable);
 		L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(0);
 		L->SetWorldLocationAndRotation(S47Three::ToUE(P.At), S47Three::DirToUE(P.Target - P.At).Rotation());

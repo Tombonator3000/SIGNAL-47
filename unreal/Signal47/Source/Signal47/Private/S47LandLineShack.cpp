@@ -1,6 +1,7 @@
 // LAND-PLACES-LINESHACK-20261114 (→ M6, M1): see S47LandLineShack.h. Unreal's frame for the shack is its own ground: x east, y south,
 // z up, centimetres (the meshes come in so: Blender's north is -y here), under a root that stands on the place at the seat's height.
 #include "S47LandLineShack.h"
+#include "S47BakedLand.h"
 #include "S47Drive.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
@@ -103,7 +104,21 @@ namespace S47LandLineShackLocal
  UStaticMeshComponent* Make(AS47Web* W,USceneComponent* Parent,const TCHAR* Mesh,bool bSolid,bool bShadow=true)
  {
   UStaticMesh* Asset=MeshOf(Mesh);if(!Asset||!Parent)return nullptr;
-  auto* C=NewObject<UStaticMeshComponent>(W,*FString::Printf(TEXT("S47LandShack_%s"),Mesh));
+  const FString Key=FString::Printf(TEXT("S47LandShack_%s"),Mesh);
+  // The step follows the ground. Moving parts, lamp and evidence keep the live root.
+  static const TSet<FString> Fixed={TEXT("Walls"),TEXT("Floor"),TEXT("Roof"),TEXT("Stones"),TEXT("Stove"),TEXT("Cot"),TEXT("Table"),TEXT("Shelf"),TEXT("Barrel"),TEXT("Rail"),TEXT("Sash")};
+  const bool bFixed=Fixed.Contains(Mesh);
+  if(bFixed&&W->HasBakedOutposts())
+  {
+   if(auto* Baked=S47BakedLand::Find(W,Key))
+   {
+    Shack.All.Add(Baked);
+    return Baked;
+   }
+   UE_LOG(LogS47LandLineShack,Warning,TEXT("S47: no baked %s, using live component"),*Key);
+  }
+  auto* C=NewObject<UStaticMeshComponent>(W,*Key);
+  if(bFixed)C->ComponentTags.Add(TEXT("S47StaticLand"));
   C->SetupAttachment(Parent);C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Asset);C->SetCastShadow(bShadow);C->bCastContactShadow=false;
   C->SetGenerateOverlapEvents(false);C->SetCanEverAffectNavigation(false);C->SetReceivesDecals(false);
   if(bSolid){C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);}
@@ -159,7 +174,7 @@ namespace S47LandLineShackLocal
   if(!Shack.Step.IsValid()||!Shack.Door.IsValid()||!Shack.Back.IsValid()||!Shack.Glass.IsValid()||!CanC||!LampC||!Shack.LampGlass.IsValid()||!Shack.Calendar.IsValid()||!Shack.Page.IsValid()||!TallyC)
   {
    UE_LOG(LogS47LandLineShack,Warning,TEXT("S47: land line shack: a mesh would not load; the place keeps its old shapes"));
-   for(const auto& P:Shack.All)if(auto* C=P.Get())C->DestroyComponent();
+   for(const auto& P:Shack.All)if(auto* C=P.Get();C&&C->GetOwner()==W)C->DestroyComponent();
    Shack.All.Reset();R->DestroyComponent();Shack.Root.Reset();
    return false;
   }
@@ -177,7 +192,11 @@ namespace S47LandLineShackLocal
    for(const auto& P:Shack.All)if(UStaticMeshComponent* C=P.Get())
    {
     if(C==Shack.Glass.Get()||C==Shack.LampGlass.Get())continue;
-    const FString N=C->GetName();
+    FString N=C->GetName();
+    if(C->GetOwner()!=W)for(const FName Tag:C->GetOwner()->Tags)
+    {
+     if(Tag.ToString().StartsWith(TEXT("S47LandPart."))){N=Tag.ToString();break;}
+    }
     if(N.EndsWith(TEXT("_Stones")))Tone(C,StoneTint);
     else if(N.EndsWith(TEXT("_Step")))Tone(C,bTwo?StepTint:StoneTint);
     else if(bTwo&&N.EndsWith(TEXT("_Roof")))Tone(C,RoofTint);
@@ -197,6 +216,7 @@ namespace S47LandLineShackLocal
   const FString Use=FS47Places::UseId(PlaceId);
   for(const auto& P:Shack.All)if(UStaticMeshComponent* C=P.Get())
   {
+   if(C->GetOwner()!=W){W->MarkBakedUsable(C,Use);continue;}
    const FS47Obj O=W->ObjAt(W->AdoptNode(C,RoadRoot,FString::Printf(TEXT("landplace:%s"),*C->GetName())));
    if(O&&C->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)W->MarkUsable(O.I,C==Shack.Door.Get()?FString(DoorUse):Use);
   }
@@ -418,6 +438,13 @@ bool Audit(US47Main* M,TArray<FString>& Lines,bool bTrace)
  if(!Shack.bBuilt||!Shack.Root.IsValid()||!Shack.bShown){Lines.Add(TEXT("PASS land line shack: not drawn yet (the place is not built, or not in Freeform)"));return true;}
  int32 Seen=0;for(const auto& P:Shack.All)if(const UStaticMeshComponent* C=P.Get())Seen+=C->IsVisible()&&!C->bHiddenInGame?1:0;
  Say(Seen>=int32(UE_ARRAY_COUNT(Names))-1,FString::Printf(TEXT("the model is placed at road %.1f %.1f (%d pieces drawn, %s)"),Shack.PlaceX,Shack.PlaceZ,Seen,Shack.bSeated?TEXT("on the measured ground"):TEXT("on the planned ground")));
+ if(const auto* R=Shack.Root.Get())for(const auto& Weak:Shack.All)
+ {
+  const auto* C=Weak.Get();
+  if(!C||C->GetOwner()==M->Web.Get())continue;
+  const double Gap=FVector::Distance(C->GetComponentLocation(),R->GetComponentLocation());
+  Say(C->IsRegistered()&&!C->GetOwner()->IsHidden()&&Gap<=5.,FString::Printf(TEXT("baked %s aligned with live door root (%.2f cm)"),*GetNameSafe(C->GetStaticMesh()),Gap));
+ }
  const double FloorOver=Shack.Up+Floor-Shack.DoorGround,StepIn=Shack.Up+Floor-Shack.StepUp,StepOut=Shack.StepUp-Shack.StepGround;
  Say(FloorOver<=.36&&StepIn<=.3&&StepOut<=.3,FString::Printf(TEXT("in at the door in steps a walker takes (.3 m): the floor %.2f m over the door's ground, the door stone %.2f under the floor and %.2f over its own ground"),FloorOver,StepIn,StepOut));
  double Least=1e9,Most=-1e9;

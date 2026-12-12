@@ -217,8 +217,9 @@ namespace
  {
   if(Built==W)return;Built=W;Pieces.Reset();Applied.Reset();Expected=0;Failed=0;
   if(!S47FarmDressing::Available())return;
+  const bool bBaked=W->HasBakedOutposts();
   const TSet<FString>& Stand=Standing();
-  for(const FPropRow& R:PropRows)
+  if(!bBaked)for(const FPropRow& R:PropRows)
   {
    if(!Stand.Contains(R.Name))continue;
    FPiece P;if(!Add(W,R.Name,EKind::Prop,R.Mesh,R.Flags,R.Cull,P))continue;
@@ -232,7 +233,7 @@ namespace
    P.bFab=true;S47FabFactory::MossOff(P.C.Get());
    P.Road=FVector(R.X,S47FarmWorld::FloorRoad(R.X,R.Z),R.Z);P.Yaw+=-R.Yaw;Pieces.Add(P);
   }
-  for(const FRunRow& R:RunRows)
+  if(!bBaked)for(const FRunRow& R:RunRows)
   {
    // Whole spans from one end to the other, each a little longer or shorter than the mesh so they meet, each tipped to the next one's
    // ground. One component a run, the spans its instances: a fence of thirty spans is one thing to draw and to cull.
@@ -260,7 +261,7 @@ namespace
     FPiece Post;if(Add(W,R.Name,EKind::Post,PostMesh,R.Flags,R.Cull,Post)){Post.Road=FVector(B.X,S47FarmWorld::FloorRoad(B.X,B.Y),B.Y);Post.Yaw=Yaw;Pieces.Add(Post);}
    }
   }
-  for(const FSetRow& R:SetRows)
+  if(!bBaked)for(const FSetRow& R:SetRows)
   {
    if(!SetStands(R))continue;
    const S47FarmBuildings::FSite* Site=SiteNamed(R.Site);
@@ -268,7 +269,7 @@ namespace
    // Exactly where S47FarmWorld puts the building itself: the set is modelled in the building's own metres.
    P.Road=S47FarmBuildings::Anchor(*Site);P.Yaw=FMath::RadiansToDegrees(-Site->Yaw);Pieces.Add(P);
   }
-  BuildDitch(W);
+  if(!bBaked)BuildDitch(W);
   UE_LOG(LogTemp,Display,TEXT("S47: farm dressing: %d of %d pieces placed (%d props, %d runs, %d sets in the tables; %d rows imported); %d solids; house set %s"),
    Pieces.Num(),Expected,int32(UE_ARRAY_COUNT(PropRows)),int32(UE_ARRAY_COUNT(RunRows)),int32(UE_ARRAY_COUNT(SetRows)),Stand.Num(),S47FarmDressing::Solids().Num(),S47FarmHouseV2::Has()?TEXT("V2"):TEXT("v1"));
  }
@@ -411,7 +412,7 @@ namespace S47FarmDressing
   // 4. What stands in the world, when one has been built: every imported row placed, and each thing's solids under the thing itself
   // (by the mesh's own bounds: a prop moved in the table without its solids, or a mesh whose origin is not where the row thinks).
   int32 Placed=0,Measured=0;
-  if(Built.IsValid()&&!Off())
+  if(Built.IsValid()&&!Built->HasBakedOutposts()&&!Off())
   {
    for(const FPiece& P:Pieces)Placed+=P.C.IsValid()?1:0;
    if(Failed>0||Placed!=Expected)Fault(FString::Printf(TEXT("%d of %d imported pieces are placed (%d did not load)"),Placed,Expected,Failed));

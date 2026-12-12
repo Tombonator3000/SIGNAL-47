@@ -9,6 +9,8 @@
 #include "S47Weather.h"
 #include "S47WeatherLive.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Level.h"
+#include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -73,8 +75,48 @@ namespace
 		if (Root < 0) return;
 		const int32 Ground = ChildNamed(W, Root, TEXT("stationGround"));
 		const int32 Corridor = ChildNamed(W, ChildNamed(W, Root, TEXT("stationCorridor")), TEXT("stationCorridorGround"));
-		for (int32 I : { Ground, Corridor }) if (UStaticMeshComponent* C = MeshOf(W, I)) Keep(S.Grounds, C);
-		for (const TCHAR* Name : ScatterNames) if (UStaticMeshComponent* C = MeshOf(W, ChildNamed(W, Root, Name))) Keep(S.Scatter, C);
+		if (W->HasBakedOutposts())
+		{
+			if (ULevel* MainLvl = W->BakedOutpostsMainLevel())
+			{
+				for (int32 I : { Ground, Corridor })
+				{
+					UStaticMeshComponent* WebG = MeshOf(W, I);
+					if (!WebG) continue;
+					const FVector TargetLoc = WebG->GetComponentLocation();
+					for (AActor* A : MainLvl->Actors)
+					{
+						if (!IsValid(A) || !A->ActorHasTag(TEXT("S47Scope.Station01"))) continue;
+						auto* SMC = A->FindComponentByClass<UStaticMeshComponent>();
+						if (!SMC || !SMC->GetStaticMesh()) continue;
+						if (FVector::DistSquared(SMC->GetComponentLocation(), TargetLoc) < 2500.0 && SMC->GetNumMaterials() >= 1)
+						{
+							if (UMaterialInterface* M0 = SMC->GetMaterial(0); M0 && (M0->GetName().Contains(TEXT("DesertGround")) || M0->GetName().Contains(TEXT("Web"))))
+							{
+								Keep(S.Grounds, SMC);
+								break;
+							}
+						}
+					}
+				}
+				for (AActor* A : MainLvl->Actors)
+				{
+					if (!IsValid(A) || !A->ActorHasTag(TEXT("S47Scope.Station01"))) continue;
+					auto* SMC = A->FindComponentByClass<UStaticMeshComponent>();
+					if (!SMC || !SMC->GetStaticMesh()) continue;
+					const FString MN = SMC->GetStaticMesh()->GetName();
+					if (MN.StartsWith(TEXT("SM_FieldStation_")) || MN.StartsWith(TEXT("SM_FieldKit_")))
+					{
+						Keep(S.Native, SMC);
+					}
+				}
+			}
+		}
+		else
+		{
+			for (int32 I : { Ground, Corridor }) if (UStaticMeshComponent* C = MeshOf(W, I)) Keep(S.Grounds, C);
+			for (const TCHAR* Name : ScatterNames) if (UStaticMeshComponent* C = MeshOf(W, ChildNamed(W, Root, Name))) Keep(S.Scatter, C);
+		}
 		// the native kit's parts are adopted under their own names (S47FieldModels AdoptNode): only those under the station's group
 		// (the archive's SM_ArchiveProps_* stand at SARO under annex.*, and are never touched)
 		for (int32 I = 0; const FS47WebNode* N = W->Node(I); ++I)
@@ -84,7 +126,7 @@ namespace
 			for (int32 P = N->Parent; P >= 0 && !bStation; P = W->Node(P) ? W->Node(P)->Parent : -1) bStation = P == Root;
 			if (UStaticMeshComponent* C = Cast<UStaticMeshComponent>(N->Comp.Get()); C && bStation) Keep(S.Native, C);
 		}
-		S.bFound = S.Grounds.Num() == 2 && S.Scatter.Num() == UE_ARRAY_COUNT(ScatterNames) && S.Native.Num() > 0;
+		S.bFound = S.Grounds.Num() >= 2 && (W->HasBakedOutposts() || S.Scatter.Num() == UE_ARRAY_COUNT(ScatterNames)) && S.Native.Num() > 0;
 		UE_LOG(LogS47Station01Fix, Display, TEXT("S47: Station01Fix found %d of 2 ground meshes, %d of %d web scatter draws, %d native parts"),
 			S.Grounds.Num(), S.Scatter.Num(), int32(UE_ARRAY_COUNT(ScatterNames)), S.Native.Num());
 	}
@@ -136,7 +178,7 @@ namespace
 			UStaticMeshComponent* C = G.C.Get();
 			if (!C || C->GetNumMaterials() < 1) continue;
 			UMaterialInterface* Now = C->GetMaterial(0);
-			if (Want && !G.bOurs && Cast<UMaterialInstanceDynamic>(Now))
+			if (Want && !G.bOurs && (Cast<UMaterialInstanceDynamic>(Now) || (S.Web.IsValid() && S.Web->HasBakedOutposts())))
 			{
 				G.Was = Now; G.bOurs = true; C->SetMaterial(0, Want);
 			}

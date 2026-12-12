@@ -1,5 +1,6 @@
 #include "S47WindowLight.h"
 
+#include "Components/LightComponent.h"
 #include "Components/RectLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
@@ -21,7 +22,7 @@ namespace
 FS47WindowLights::~FS47WindowLights()
 {
 	FWorldDelegates::OnWorldPostActorTick.Remove(LightTick);
-	for (const FWin& Wn : Wins) if (URectLightComponent* L = Wn.Light.Get()) L->DestroyComponent();
+	for (const FWin& Wn : Wins) if (URectLightComponent* L = Wn.Light.Get(); L && L->GetOwner() == Web.Get()) L->DestroyComponent();
 }
 
 bool FS47WindowLights::Build(AS47Web* W, const TSharedPtr<FJsonObject>& J)
@@ -88,6 +89,7 @@ bool FS47WindowLights::Build(AS47Web* W, const TSharedPtr<FJsonObject>& J)
 			L->ContactShadowLengthInWS = true; L->ContactShadowLength = 18.f;
 			L->ContactShadowCastingIntensity = 0.65f;
 			L->SetVolumetricScatteringIntensity(0.35f);
+			if ((Name == TEXT("motel") || Name == TEXT("court"))) L->ComponentTags.AddUnique(TEXT("S47Light.motel.window"));
 			L->SetVisibility(false);
 			L->RegisterComponent();
 			L->SetWorldLocationAndRotation(S47Three::ToUE(Location), S47Three::DirToUE(Out).Rotation());
@@ -122,6 +124,50 @@ void FS47WindowLights::Update()
 {
 	AS47Web* W = Web.Get();
 	if (!W) return;
+	if (!bBakedLightsBound && (Name == TEXT("motel") || Name == TEXT("court")) && W->HasBakedOutposts())
+	{
+		const TArray<ULightComponent*> Baked = W->FindBakedLightsByRole(TEXT("S47Light.motel.window"), true);
+		if (!Baked.IsEmpty())
+		{
+			bBakedLightsBound = true;
+			TSet<ULightComponent*> Used;
+			for (FWin& Wn : Wins)
+			{
+				URectLightComponent* Old = Wn.Light.Get();
+				if (!Old || Old->GetOwner() != W) continue;
+				URectLightComponent* Best = nullptr;
+				double BestDistSq = 50.0 * 50.0;
+				for (ULightComponent* Cand : Baked)
+				{
+					if (!Cand || Used.Contains(Cand)) continue;
+					URectLightComponent* Rect = Cast<URectLightComponent>(Cand);
+					if (!Rect) continue;
+					const double DistSq = FVector::DistSquared(Rect->GetComponentLocation(), Old->GetComponentLocation());
+					if (DistSq <= BestDistSq) { BestDistSq = DistSq; Best = Rect; }
+				}
+				if (Best)
+				{
+					Used.Add(Best);
+					Best->SetMobility(EComponentMobility::Movable);
+					Best->SetIntensityUnits(ELightUnits::Lumens);
+					Best->SetSourceWidth(Old->SourceWidth);
+					Best->SetSourceHeight(Old->SourceHeight);
+					Best->SetAttenuationRadius(Old->AttenuationRadius);
+					Best->SetBarnDoorAngle(Old->BarnDoorAngle);
+					Best->SetBarnDoorLength(Old->BarnDoorLength);
+					Best->SetCastShadows(Old->CastShadows);
+					Best->SetCastVolumetricShadow(Old->bCastVolumetricShadow);
+					Best->ContactShadowLengthInWS = Old->ContactShadowLengthInWS;
+					Best->ContactShadowLength = Old->ContactShadowLength;
+					Best->ContactShadowCastingIntensity = Old->ContactShadowCastingIntensity;
+					Best->SetVolumetricScatteringIntensity(Old->VolumetricScatteringIntensity);
+					Wn.Light = Best;
+					Old->SetVisibility(false);
+					Old->DestroyComponent();
+				}
+			}
+		}
+	}
 	if (UStaticMeshComponent* M = Mesh.Get()) M->SetVisibility(false);
 	const bool bArea = Parent < 0 || FS47Obj(W, Parent).Shown();
 	const double Scale = FMath::Max(0.f, W->FloodScaleOf(Set)) / BaseScale;
