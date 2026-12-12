@@ -78,7 +78,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **2D SARO ankomst | VERIFIED på Main kl. 23.46 CET** ea8ff4c40. 39 faste dekaler i SARO_Observatory med to delte materialinstanser. 601 aktører ved SARO og 3238 på Main, alle 3199 tidligere ID-er og 70 ankre bevart. 21 opptak ved tre klokkeslett, 9 langs ruten og to lastinger med manuell overstyring. StationWorld 17/17 med Fortsett og retur, 11 299 selvtester. Stabile bilder viste ingen ny synlig feil ved SARO. I det forserte startbildet er himmelen mørk i alle tre kjøringer og bildekanten tydelig mørkere i produksjonsprøven. Ingen værovergang observert. D333 er fortsatt installert.
 
-**3 | IN PROGRESS** Kontroller identitet og valg i ordinær editor, deretter rx, evidence og regress. Mørk himmel på første bilde med forsert oppstart vedvarer også i referansen. Kontroller vanlig Fortsett separat. Ingen pakket verifikasjon av dette kontrollpunktet.
+**3 | IN PROGRESS kl. 23.52 CET** Kartgrunnlag ea8ff4c40 VERIFIED for 19 valg i ordinær editor uten endring, 3238 identiske ID-er, navn, mapper, klasser og tagger. 98 HISM med 366 560 instanser. Fire overganger, seks terrengprøver og ni bilder kontrollert mot samme binærfil og kart. RX besto med 596 PASS-linjer og 20 kontrollerte bilder. Ved avslutning rapporterte Vulkan 192 MultiBuf-oppføringer som også forekom i tre tidligere editorlogger. Spillprosessen rapporterte to Image-oppføringer. Sjekk levetid ved gjentatt bruk. Gjenstår evidence, regress, vanlig Fortsett, pakket spill og full akseptanse av verden.
 
 **Åpent under -game** Den separate nullfeilkontrollen i begge kartprøvene feilet på sju Python-spor fra eksperimentelle Unreal-editorverktøy. De 58 linjene var identiske med ServiceArray2. Se logg 12. desember.
 
