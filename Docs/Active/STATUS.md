@@ -58,7 +58,9 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **3 og 7A | VERIFIED i avgrenset spillprøve kl. 20.05 CET** To separate prosesser lastet Main med originalen og en skrivebeskyttet, isolert Town-kopi på 1 028 aktører. I spillet beholdt kaffekannen flytting 7 cm og endret materiale fra krom til keramikk. Dinerens vindusanker flyttet 35 cm i kartet og ble lest fra aktiv aktør. Kontroll av lysplanen ga 200 og 275 lumen. Begge viste 729/729 bygningsdeler, 138/138 lys, 14/14 rom og 18/18 dørblad. Dette måler ikke lysutbytte eller pakket spill.
 
-**2C | BLOCKED i fysisk prøve** Kirkens bakdør stoppet spilleren med lukket blad og svarte på bruk, men utpassering fikk tidsavbrudd i steg 5. Den separate nullfeilkontrollen ved kartprøvene feilet på sju Python-spor fra eksperimentelle editorverktøy under -game. Disse var identiske med tidligere ServiceArray2.
+**2C | VERIFIED ved kirken kl. 20.12 CET** e83de80a2. Spilleren passerte bakdøren ved San Isidro begge veier. Lukket dør stanset spilleren 38 cm fra midten på begge sider. 31/31 kontroller, to gjenopprettinger fra disk, to bilder og selvtest 11 298/11 298. Brukte ordinær spillerbevegelse fra en styrt startposisjon og GameState til StartGame uten menyklikk.
+
+**Åpent under -game** Den separate nullfeilkontrollen i begge kartprøvene feilet på sju Python-spor fra eksperimentelle Unreal-editorverktøy. De 58 linjene var identiske med ServiceArray2. Se logg 12. desember.
 
 **5 | BLOCKED før frysing** 63 usporede modellfiler. Ingen eksterne referanser funnet i Unreal Asset Registry. Alle fem kontrollnivåene viste Main som referanse. Filene ligger urørt.
 

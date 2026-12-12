@@ -22,6 +22,8 @@ Editoren skal være primær for visuell plassering. Bevar manuelle endringer, st
 
 **Implementert i 446dc26a8** AS47ConventPart lar Town lagre identitet, plassering, materialvalg og skygger uten hard avhengighet av den lokale modellpakken. Eksisterende plan velger modell med S47TownPart.convent.<id>. Delen får en midlertidig modellkomponent i editor og spill når hele pakken er tilgjengelig. Med reservekirken er den tom. Gangplanen begrenser plassering. Flyttes delen ut av stilling, logges avvik og eksisterende plassering brukes i spill. Behold terrengtilpasning, dørblad og lys i spillkoden.
 
+**Implementert i e83de80a2** Sakristiets gulv fortsetter forbi kirkens romsone. Legg en sammenhengende gangsone gjennom bakre bue i road og diner. Utenfor romsonen testet fotgjengeren den faste sperren fra kjøretøylisten også med åpen dør. Behold sperren for kjøretøy, de to aktive dørkollisjonene, veggene og møblene. Den fysiske delprøven krever å nå terrenget utenfor gangsonen.
+
 **Implementert i dd964d3f5** Toalettets seks faste modeller ligger i SARO_Observatory. WC, vask, bøtte og håndklær har spørringskollisjon på S47Use mens de er bundet. Alle seks skal være passive når de leveres tilbake. Speil og lysrør beholder dynamiske materialer. Samme koordinater som i importen er nødvendig for samsvar med spillfunksjonene.
 
 **Implementert i 69c7dc9f2** Kontorprøven kontrollerer aktivt materiale mot opprinnelig spor og registrert Lookdev-binding på samme komponent, inkludert kilden, modellen, erstatningen og forelderen. Arkivet oppgir faktisk veggmateriale. Toalettkuttet på g313 må bevare nøyaktig den ordnede indekslisten uten de 14 trekantene i det avgrensede feltet. Behold kontroll av vindusåpning, transform og glass etter begge endringene.
