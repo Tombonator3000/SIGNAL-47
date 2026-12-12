@@ -21,6 +21,7 @@
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "S47TownLevel.h"
 #include "S47World.h"
 #include "Components/PointLightComponent.h"
 #include "Components/RectLightComponent.h"
@@ -1257,7 +1258,19 @@ namespace
   for (const FPart& Pt : P.Parts)
   {
    if (Pt.Role == TEXT("door") || Pt.Role == TEXT("ground")) continue;
+   const FName PartKey = FS47TownLevel::RemodelKey(P.Id, Pt.Name);
+   if (W->TownLevel)
+   {
+    if (auto* Baked = W->TownLevel->Claim(PartKey))
+    {
+     NaniteGuard(Baked, P.Id, Pt.Name);
+     Comps.Add(Pt.Name, Baked);
+     FrontIgnore.Add(Baked);
+     continue;
+    }
+   }
    UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W);
+   C->ComponentTags.AddUnique(PartKey);
    C->SetupAttachment(ParentComp); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Meshes[Pt.Name]);
    NaniteGuard(C, P.Id, Pt.Name);
    // (role dirt, look lift: a decal sheet over the walls, neither seen by traces nor casting a shadow)

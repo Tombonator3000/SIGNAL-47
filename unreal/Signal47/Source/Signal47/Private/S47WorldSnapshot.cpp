@@ -1285,13 +1285,14 @@ namespace
 		const FString CompName = Comp->GetName();
 		const FString NodeName = Prim ? FS47WorldSnapshotAccess::NodeNameOf(Web, Prim) : FString();
 
+		const FString BaseName = Comp->GetFName().GetPlainNameString();
 		// Dynamic door leaves (not frames; Mesa_Door is baked open static)
-		if (CompName == TEXT("S47ShedDoorLeaf") || CompName == TEXT("S47CemeteryGateBar")
-			|| CompName == TEXT("EastWing_DoorOpen") || CompName == TEXT("EastWing_DoorClosed") || CompName == TEXT("EastWing_GarageClosed")
-			|| CompName == TEXT("EastWingNative_SM_EW_PersonnelDoor") || CompName == TEXT("EastWingNative_SM_EW_RollUpDoor") || CompName == TEXT("EastWingNative_SM_EW_ServiceDoor")
-			|| CompName == TEXT("S47GasBayLeaf") || CompName == TEXT("S47GasBayBar")
-			|| CompName == TEXT("S47GasBayHandle") || CompName == TEXT("S47GasBayStrap")
-			|| CompName.StartsWith(TEXT("S47OldDoor")) || CompName == TEXT("S47VisitBacaDoor")
+		if (BaseName == TEXT("S47ShedDoorLeaf") || BaseName == TEXT("S47CemeteryGateBar")
+			|| BaseName == TEXT("EastWing_DoorOpen") || BaseName == TEXT("EastWing_DoorClosed") || BaseName == TEXT("EastWing_GarageClosed")
+			|| BaseName == TEXT("EastWingNative_SM_EW_PersonnelDoor") || BaseName == TEXT("EastWingNative_SM_EW_RollUpDoor") || BaseName == TEXT("EastWingNative_SM_EW_ServiceDoor")
+			|| BaseName == TEXT("S47GasBayLeaf") || BaseName == TEXT("S47GasBayBar")
+			|| BaseName == TEXT("S47GasBayHandle") || BaseName == TEXT("S47GasBayStrap")
+			|| CompName.StartsWith(TEXT("S47OldDoor")) || BaseName == TEXT("S47VisitBacaDoor")
 			|| NodeName == TEXT("annex.objs.restroomDoor") || NodeName.StartsWith(TEXT("ff:olddoor:")))
 		{
 			OutReason = TEXT("DynamicDoorLeaf");
@@ -1829,6 +1830,11 @@ namespace
 						{
 							Rec.MaterialOverrides.Add({ Slot, MatPath });
 						}
+					}
+					if (SubId == ESublevelId::Town)
+					{
+						for (FName Tag : SMC->ComponentTags)
+							if (Tag.ToString().StartsWith(TEXT("S47TownPart."))) Rec.DynamicRoleTag = Tag.ToString();
 					}
 					Rec.bReceivesDecals = SMC->bReceivesDecals;
 					Rec.bCastShadow = SMC->CastShadow != 0;
@@ -2491,7 +2497,8 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 
 	// Keep a partial export separate from the original four-level snapshot.
 	const bool bOutpostsOnly = FParse::Param(FCommandLine::Get(), TEXT("S47SnapshotOutpostsOnly"));
-	const bool bTownOnly = FParse::Param(FCommandLine::Get(), TEXT("S47SnapshotTownOnly"));
+	const bool bTownBoundOnly = FParse::Param(FCommandLine::Get(), TEXT("S47SnapshotTownBoundOnly"));
+	const bool bTownOnly = bTownBoundOnly || FParse::Param(FCommandLine::Get(), TEXT("S47SnapshotTownOnly"));
 	const FString FullOutDir = FPaths::ConvertRelativePathToFull(OutDir);
 	if (bTownOnly && (bOutpostsOnly || FPackageName::DoesPackageExist(TEXT("/Game/Signal47/Maps/Caliche_Town"))
 		|| IFileManager::Get().DirectoryExists(*FullOutDir) || IFileManager::Get().FileExists(*FullOutDir)))
@@ -2598,6 +2605,23 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 
 	// Populate all 25 field anchors + FS47Places lures
 	BuildAnchorRecords(Buckets);
+
+	// Keep the inventory export for diagnostics. The level may only claim
+	// geometry for which the builder has supplied a stable binding.
+	if (bTownBoundOnly)
+	{
+		FSublevelBucket& Town = Buckets[int32(ESublevelId::Town)];
+		Town.Meshes.RemoveAll([](const FMeshRec& Part) { return !Part.DynamicRoleTag.StartsWith(TEXT("S47TownPart.")); });
+		Town.Lights.Reset();
+		Town.Decals.Reset();
+		TSet<FName> Keys;
+		for (const FMeshRec& Part : Town.Meshes) Keys.Add(FName(*Part.DynamicRoleTag));
+		if (Town.Meshes.IsEmpty() || Keys.Num() != Town.Meshes.Num())
+		{
+			UE_LOG(LogS47WorldSnapshot, Error, TEXT("S47_WORLD_SNAPSHOT_FAIL reason=EmptyOrDuplicateTownBindings"));
+			return false;
+		}
+	}
 
 	// Sort all buckets deterministically and serialize
 	bool bAllOk = true;

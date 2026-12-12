@@ -137,6 +137,7 @@ public:
 	bool IsDetachedBakedOutpostsNode(int32 InNode) const { return DetachedBakedOutpostsNodes.Contains(InNode); }
 	void CollectLoadedTerrainRoadsLevels(TArray<class ULevel*>& OutLevels, bool bVisibleOnly = false) const;
 	void CollectLoadedOutpostsLevels(TArray<class ULevel*>& OutLevels, bool bVisibleOnly = false) const;
+	TSharedPtr<struct FS47TownLevel> TownLevel;
 	class ULevel* BakedOutpostsMainLevel() const;
 	class ULevel* BakedOutpostsFarmSaroLevel() const;
 	TArray<ULightComponent*> FindBakedLightsByRole(FName RoleTag, bool bIncludeHiddenSublevels = false) const;

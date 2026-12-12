@@ -1,4 +1,5 @@
 #include "S47Web.h"
+#include "S47TownLevel.h"
 #include "S47LandLineShack.h"
 #include "S47LandMine.h"
 #include "S47AnchorRegistry.h"
@@ -1039,6 +1040,8 @@ void AS47Web::BeginPlay()
 	BuildArtSublevel();
 	BuildTerrainRoadsSublevels();
 	BuildOutpostsSublevels();
+	TownLevel = MakeShared<FS47TownLevel>();
+	TownLevel->Load(GetWorld());
 	Enter(TEXT("saro"));
 	S47Startup::Mark(TEXT("Web:861 Enter(TEXT())")); // LAG-STARTUP-20261126 (log only)
 	CloseAllDoors();
@@ -1174,6 +1177,7 @@ void AS47Web::Enter(const FString& Area)
 		if (Area == TEXT("roswell") && A == TEXT("diner")) return true;
 		return false;
 	};
+	if (TownLevel) TownLevel->SetArea(Area, Shown(TEXT("diner")));
 	for (const auto& KV : AreaRoots) for (int32 R : KV.Value) SetVisible(R, Shown(KV.Key));
 	// SCEN-K-FIX3-20261122: the roots this left hidden, for OutOfArea (as the loop left them: a root in two areas' lists is the last one's)
 	HiddenAreaRoots.Reset();

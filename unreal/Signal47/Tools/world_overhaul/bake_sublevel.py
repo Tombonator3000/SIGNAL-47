@@ -470,6 +470,29 @@ def _unique_label(base, used_labels):
 def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
     eal = unreal.EditorAssetLibrary
 
+    if sublevel == 'Caliche_Town' and not dry_run:
+        # Inventory snapshots contain live doors, vehicles and switches.
+        # Reject them before touching assets or the current editor world.
+        if eal.does_asset_exist('/Game/Signal47/Maps/Caliche_Town'):
+            raise ValueError('Refusing to replace an existing Caliche_Town map')
+        keys = [m.get('DynamicRoleTag', '') for m in data.get('StaticMeshes', [])]
+        if (not keys or any(not k.startswith('S47TownPart.') for k in keys)
+                or len({k.casefold() for k in keys}) != len(keys)
+                or data.get('Lights') or data.get('Decals')):
+            raise ValueError('Caliche_Town requires a unique bound-part export')
+
+        pairs = set()
+        for anchor in data['Anchors']:
+            kind = anchor['Kind']
+            ident = anchor['Id'].removeprefix('town:')
+            tag = f'S47Anchor.town.{kind}.{ident}'
+            if (not ident or anchor.get('Area') != 'town' or kind not in ('seat', 'stage')
+                    or tag not in anchor['Tags'] or (kind, ident.casefold()) in pairs):
+                raise ValueError(f'Invalid or duplicate town anchor {tag}')
+            pairs.add((kind, ident.casefold()))
+        if len(pairs) != 12 or {i for k, i in pairs if k == 'seat'} != {i for k, i in pairs if k == 'stage'}:
+            raise ValueError('Expected six complete town seat/stage pairs')
+
     # Validate assets in Content Browser
     missing_assets = []
     loaded_meshes = {}
@@ -497,6 +520,9 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
 
     for w in stats.get('warnings', []):
         unreal.log_warning(f'S47 bake: {w}')
+
+    if not dry_run and (missing_assets or stats.get('transient_without_fallback', 0)):
+        raise ValueError(f'Incomplete snapshot for {sublevel}, refusing to modify level or materials: {missing_assets}')
 
     # Also check HISM materials from mesh default slots when no MaterialOverrides exist
     extra_hism_mats = set(stats['_hism_material_paths'])
@@ -600,8 +626,11 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
         scale = _ue_vec(m['Scale3D'])
         folder = f"Baked/{m.get('Area', area_name)}/{m.get('Category', 'Misc')}"
         base_lbl = m.get('ComponentName') or m.get('ActorLabel') or 'BakedMesh'
-        label = _unique_label(base_lbl, used_labels)
         dyn_tag = m.get('DynamicRoleTag', '')
+        if sublevel == 'Caliche_Town' and dyn_tag.startswith('S47TownPart.'):
+            _, building, base_lbl = dyn_tag.split('.', 2)
+            folder = f'Baked/Town/{building}'
+        label = _unique_label(base_lbl, used_labels)
 
         if m.get('IsHISM', False):
             mobility = _ue_mobility(m, is_light=False)
@@ -821,7 +850,9 @@ def _process_one(json_path, sublevel_override, dry_run):
         data = json.load(f)
 
     stats, errors = validate_snapshot_schema(data, json_path)
-    sublevel = sublevel_override or stats.get('sublevel') or os.path.splitext(os.path.basename(json_path))[0]
+    sublevel = sublevel_override or stats.get('sublevel')
+    if sublevel not in CANONICAL_SUBLEVELS or sublevel != stats.get('sublevel'):
+        errors.append(f'{json_path}: target must match the canonical Sublevel in the snapshot')
     if errors:
         return {
             'status': 'FAIL',

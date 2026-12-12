@@ -13,6 +13,7 @@
 #include "S47RoadTerrain.h"
 #include "S47Three.h"
 #include "S47Web.h"
+#include "S47TownLevel.h"
 #include "S47World.h"
 
 #include "Components/RectLightComponent.h"
@@ -294,6 +295,7 @@ struct FS47NightLightsState
 
 void AS47Web::EndPlay(const EEndPlayReason::Type Reason)
 {
+	if (TownLevel) { TownLevel->Unload(); TownLevel.Reset(); }
 	if (NightLightsState) NightLightsState->ReleaseHold(); // LIGHT-ROOMS-20261203
 	if (ArtSublevel)
 	{
