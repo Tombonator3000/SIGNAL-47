@@ -2658,3 +2658,6 @@ Nattskift på `codex/caliche-originalbutikk` (D321 fortsatt standardinstallasjon
 ## 12.12.2026 kl. 09.31 CET | Etappe 6, overtakelse fra f3595b98c
 - 7356a20ef bevarer HISM-rettelsen fra 79688133f. 9 bildepar kontrollert. 2A v3 har kraftlinjer, men feil gjerde. f7572446b retter gjerde og doble beitestolper. Delbygg og selvtest 11 294 PASS før siste frakobling, ny kontroll i `~/scratch-bm/etappe6/verify_2a_1212`. Første ruteprofiler utenfor /tmp avvist. D333 er urørt.
 - wt-lift 45702550f og fe4d50dc6 rettet kollisjon, lysbindinger, gårdskontroll og avgrenset eksport. Syntaks PASS. Bruk `-S47DumpWorldSnapshot=<ny mappe> -S47SnapshotOutpostsOnly` etter 2A og nytt bygg, sjekk FailedTransientMeshes og lysroller før baking. Kontrollpunkt recovery/e6-1212-before-integration og v3-kart i etappe6/backup. Ingen kopier avviklet.
+
+## 12.12.2026 kl. 10.08 CET | Etappe 6, 2A VERIFIED i editor
+- f7572446b og kart v3, gate.py build/self PASS 11 294, Town 19/19, Motel 16/16, Farm 28/28. Før/etter inkl. Station 01 og skyer kontrollert i `~/scratch-bm/etappe6/{check_2a_1212,verify_fence_1212,verify_2a_1212,clouds_2a_1212}`. To avviste profilforsøk kan ryddes ved neste samlekjøring. Ingen aktiv motorjobb ved overgang til 2B.

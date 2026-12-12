@@ -9,7 +9,7 @@ Dette er den samlede aktive listen. Faktisk leveringsstatus står i [STATUS](STA
 
 Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang krever uavhengig gjennomgang, viste før/etter-bilder og grønn gate. Bevar alle andre åpne oppgaver nedenfor.
 
-- [ ] **2A** Kontroller avvik ved motellet og lys med samme vær. Kjør MotelV2 16, FarmV2 28 og Town M4 19 på v3, bekreft faktisk kartlasting, kollisjon, veikanter og sonebytter. Kjør bygg og selvtest.
+- [x] **2A VERIFIED** Terreng og veier i editor. Ruter, hurtiggate og bilder med skyer er kontrollert. Se [status](STATUS.md).
 - [ ] **2B** Etter 2A, eksporter på nytt med rettet kode. Kontroller kategori, lysroller, gårdsarm og hode før Caliche_Outposts opprettes. Verifiser motell, gård, ranch, fjernbygg og Station 01 (6/6), dører, foto, brukspunkter og lys gjennom tur/retur uten duplikater eller mistet kollisjon.
 - [ ] **2C** Caliche_Town med originalbutikk, bensinstasjon, fortau, interiør, skilt, lys, NPC-er og bevis. Town 19, Grange 21, SchoolWalk/AltRoute samt d330-features, night-all, backroom-hunt og order-wholesale.
 - [ ] **2D** SARO_Observatory med kontrollrom, antenner, anneks, sporing, signalbehandling, OPS, strøm og eksisterende ankere. AlienDoor all 5/5, EastWingAi, SaroToilet og hurtiggate.
