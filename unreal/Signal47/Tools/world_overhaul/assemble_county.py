@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import append_saro_shell as shell
 import append_saro_props as props
 import append_saro_photolab as lab
+import append_saro_toilet as toilet
 
 CONTENT = Path(__file__).resolve().parents[2] / 'Content'
 ROOT = '/Game/Signal47/Maps/'
@@ -120,6 +121,7 @@ def assemble(mode):
     expected_wing.update({shell.PREFIX + k: f'/Game/EastWing/Shell/SM_EW_{k}.SM_EW_{k}' for k in shell.SLOTS})
     channels = [unreal.CollisionChannel.ECC_VISIBILITY, shell.baker._use_channel(), unreal.CollisionChannel.ECC_PAWN,
                 unreal.CollisionChannel.ECC_CAMERA, unreal.CollisionChannel.ECC_WORLD_STATIC, unreal.CollisionChannel.ECC_WORLD_DYNAMIC]
+    restroom = toilet.manifest()
     counts, markers, keys = Counter(), Counter(), set()
     for actor in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
         level = actor.get_level()
@@ -154,6 +156,8 @@ def assemble(mode):
                         else:
                             require(isinstance(actor, unreal.StaticMeshActor) and actor.static_mesh_component.static_mesh,
                                     'invalid mesh actor ' + tag)
+                    if tag.casefold().startswith(toilet.PREFIX.casefold()):
+                        toilet.check(actor, tag, restroom)
                     if tag.casefold().startswith(shell.wing.PREFIX.casefold()):
                         check_wing(actor, tag, expected_wing, channels)
                     if prefix == 'S47TownLight_':
@@ -172,8 +176,9 @@ def assemble(mode):
     require(fixed <= keys, 'missing SARO shell or finishes')
     required_lab = {(lab.PREFIX + 'SM_PhotoLab_' + part).casefold() for part in lab.PARTS}
     require(required_lab <= keys, 'missing fixed photolab details')
-    require(counts['SARO_Observatory'] == 481 and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
-    for prefix, expected in [('s47saropart.', 171), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
+    require({k.casefold() for k in restroom} <= keys, 'missing restroom meshes')
+    require(counts['SARO_Observatory'] == 487 and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
+    for prefix, expected in [('s47saropart.', 177), (toilet.PREFIX.casefold(), 6), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
                              ('s47saropart.eastwing.eastwingprop_', 54), (shell.PREFIX.casefold(), 5),
                              ('s47sarodecal.', 289), ('s47townpart.', 729), ('s47townpart.convent.', 105),
                              ('s47towndecal.', 148), ('s47townlight_', 138), ('s47anchor.saro.', 20), ('s47anchor.town.', 12)]:

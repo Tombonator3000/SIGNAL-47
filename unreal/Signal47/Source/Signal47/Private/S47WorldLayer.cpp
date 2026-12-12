@@ -68,6 +68,7 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
    Found = A;
   }
  const bool bStorage = Tag.ToString().StartsWith(TEXT("S47SaroPart.records."));
+ const bool bRestroom = Tag.ToString().StartsWith(TEXT("S47SaroPart.toilet."));
  if (!Found && bStorage) return nullptr; // Older maps contain no storage actors.
  if (!Found) { UE_LOG(LogTemp, Warning, TEXT("S47: missing %s, using runtime mesh"), *Tag.ToString()); return nullptr; }
  int32 Keys = 0;
@@ -81,6 +82,8 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
      || C->GetComponentTransform().ContainsNaN()
      || (RequiredTransform && !C->GetComponentTransform().Equals(*RequiredTransform, bStorage ? .001 : .0001))
      || (!RequiredTransform && !bStorage)
+     || (bRestroom && (C->GetCollisionResponseToChannel(ECC_GameTraceChannel1) != ECR_Ignore
+                       || C->GetCollisionResponseToChannel(ECC_Visibility) != ECR_Ignore))
      || (bStorage && (!C->GetComponentScale().IsUniform(.0001) || C->GetComponentScale().GetMin() <= 0.
                      || C->GetGenerateOverlapEvents() || C->CanEverAffectNavigation()
                      || C->GetCollisionResponseToChannel(ECC_Visibility) != ECR_Ignore)))
@@ -105,6 +108,28 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
   Saved->bWasVisible = bVisible;
  }
  return C;
+}
+
+bool FS47WorldLayer::EnableRestroomLook(UStaticMeshComponent* Part)
+{
+ AActor* Owner = IsValid(Part) ? Part->GetOwner() : nullptr;
+ if (!IsValid(Owner) || !Get() || Owner->GetLevel() != Get() || Owner->GetRootComponent() != Part
+     || Part->GetCollisionEnabled() != ECollisionEnabled::NoCollision
+     || Part->GetCollisionResponseToChannel(ECC_GameTraceChannel1) != ECR_Ignore) return false;
+ if (Borrows(Owner))
+ {
+  FMask* Saved = Masks.Find(Owner);
+  if (!Saved || (Saved->SaroRoot.IsValid() && Saved->SaroRoot.Get() != Part)) return false;
+  if (!Saved->SaroRoot.IsValid())
+  {
+   Saved->SaroRoot = Part;
+   Saved->bWasVisible = Part->GetVisibleFlag();
+  }
+  Saved->bRestroomLook = true;
+ }
+ Part->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+ Part->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+ return true;
 }
 
 UStaticMeshComponent* FS47WorldLayer::ClaimWingPart(AS47Web* Web, FName Tag, const UStaticMesh* Expected, EWingPart Kind)
@@ -417,8 +442,18 @@ void FS47WorldLayer::Unload()
   AActor* A = Pair.Key.Get();
   if (!A || !Bound.IsValid() || A->GetLevel() != Bound.Get()) continue;
   const FMask& State = Pair.Value;
-  if (auto* C = State.SaroRoot.Get(); C && C->GetOwner() == A && A->GetRootComponent() == C && C->GetVisibleFlag() != State.bWasVisible)
-   C->SetVisibility(State.bWasVisible, false);
+  if (auto* C = State.SaroRoot.Get(); C && C->GetOwner() == A && A->GetRootComponent() == C)
+  {
+   if (C->GetVisibleFlag() != State.bWasVisible) C->SetVisibility(State.bWasVisible, false);
+   // Look lends its use trace to the current Web. Return only the state
+   // we installed on top of the verified NoCollision / Ignore defaults.
+   if (State.bRestroomLook && C->BodyInstance.GetCollisionEnabled(false) == ECollisionEnabled::QueryOnly
+       && C->GetCollisionResponseToChannel(ECC_GameTraceChannel1) == ECR_Block)
+   {
+    C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Ignore);
+   }
+  }
   if (State.Hidden.ShouldRestore(A->IsHidden())) A->SetActorHiddenInGame(State.Hidden.bBefore);
   if (State.Collision.ShouldRestore(A->GetActorEnableCollision())) A->SetActorEnableCollision(State.Collision.bBefore);
  }
@@ -646,6 +681,36 @@ bool S47TestBorrowedLayers(UWorld* World)
    return IsValid(Sample) && Sample->GetLevel() == Level && IsValid(Mesh) && Sample->GetRootComponent() == Mesh
     && Mesh->GetStaticMesh() && Sample->IsHidden() == Hidden && Sample->GetActorEnableCollision() == Collision;
   };
+  const auto Restroom = [&](FS47WorldLayer* Layer)
+  {
+   if (!Saro) return true;
+   int32 Total = 0, Active = 0;
+   TSet<FString> Expected = { TEXT("Shell"), TEXT("WC"), TEXT("Basin"), TEXT("Towels"), TEXT("Paper"), TEXT("Bucket") };
+   for (AActor* A : Level->Actors)
+   {
+    if (!IsValid(A)) continue;
+    for (FName Key : A->Tags)
+    {
+     FString Part = Key.ToString();
+     if (!Part.RemoveFromStart(TEXT("S47SaroPart.toilet.SM_SaroToiletV2_"))) continue;
+     if (Expected.Remove(Part) != 1) return false;
+     ++Total;
+     auto* C = Cast<UStaticMeshComponent>(A->GetRootComponent());
+     if (!C || !A->IsHidden() || !A->GetActorEnableCollision() || !C->GetVisibleFlag()
+         || C->GetCollisionEnabled() != ECollisionEnabled::NoCollision
+         || C->GetCollisionResponseToChannel(ECC_GameTraceChannel1) != ECR_Ignore) return false;
+     if (Layer && (Part == TEXT("WC") || Part == TEXT("Basin") || Part == TEXT("Bucket") || Part == TEXT("Towels")))
+     {
+      Layer->Mask(A, false);
+      if (!Layer->EnableRestroomLook(C) || C->GetCollisionEnabled() != ECollisionEnabled::QueryOnly
+          || C->GetCollisionResponseToChannel(ECC_GameTraceChannel1) != ECR_Block) return false;
+      ++Active;
+     }
+    }
+   }
+   UE_LOG(LogTemp, Display, TEXT("S47 layer reuse restroom parts=%d active=%d"), Total, Active);
+   return Expected.IsEmpty() && Total == 6 && Active == (Layer ? 4 : 0);
+  };
   for (int32 Round = 1; Round <= 2; ++Round)
   {
    UE_LOG(LogTemp, Display, TEXT("S47 layer reuse round %s %d"), Name, Round);
@@ -664,7 +729,9 @@ bool S47TestBorrowedLayers(UWorld* World)
      OK = OK && Check(false) && !Layer.Get() && Layer.Borrows(Sample);
     }
    }
+   OK = OK && Restroom(&Layer);
    Layer.Unload();
+   OK = OK && Restroom(nullptr);
    // Road returns hidden. Repeat its ray before the requested hide takes effect.
    if (!bVisible) OK = OK && Restored() && TraceState(Collision);
    World->FlushLevelStreaming(EFlushLevelStreamingType::Full);

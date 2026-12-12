@@ -26,6 +26,7 @@ struct FS47WorldLayer
  ULevel* Get() const;
  UStaticMeshComponent* BindSaroPart(AS47Web* Web, FName Tag, int32 Parent, const TCHAR* Name, int32& Node, const UStaticMesh* Expected = nullptr,
    const FTransform* RequiredTransform = &FTransform::Identity);
+ bool EnableRestroomLook(UStaticMeshComponent* Part);
  // EastWing owns visibility in Parts. Only the fixed walls and ceiling participate in traces.
  enum class EWingPart : uint8 { Prop, Finish, Structure };
  UStaticMeshComponent* ClaimWingPart(AS47Web* Web, FName Tag, const UStaticMesh* Expected, EWingPart Kind = EWingPart::Prop);
@@ -74,6 +75,7 @@ private:
  {
   FFlag Hidden, Collision;
   TWeakObjectPtr<UStaticMeshComponent> SaroRoot;
+  bool bRestroomLook = false;
   bool bWasVisible = false;
  };
  TMap<TWeakObjectPtr<AActor>, FMask> Masks;

@@ -4,6 +4,8 @@
 #include "S47Image.h"
 #include "S47Main.h"
 #include "S47Web.h"
+#include "S47WorldLayer.h"
+#include "Engine/Level.h"
 #include "S47Walker.h"
 #include "S47World.h"
 #include "S47Inter.h"
@@ -568,7 +570,7 @@ namespace S47SaroToiletLocal
   TUniquePtr<FBody> Body; bool bBodyTried = false;
   // the test
   ETest Test = ETest::Off; double TestT = 0; FString ShotDir; bool bSnapped = false;
-  bool bTPassage = false, bTOutside = false;
+  bool bTPassage = false, bTOutside = false, bTLooks = false;
   bool bTCheck = false, bTHidden = false, bTStopped = false, bTTried = false, bTNeverOpen = true, bTHiddenThrough = true, bTMusic = false, bTMusicPool = false, bTOpenAgain = false;
   double TMaxK = 0, TStopDist = 1e9;
  };
@@ -835,7 +837,34 @@ namespace S47SaroToiletLocal
    D.Face(1, -1, DoorTop, WallX0, WallX1, DoorZ0, DoorZ1, 1.2);
    MeshPart(W, Group, TEXT("endWall"), D, Paint);
   }
-  if (bV2) Part(W, Interior, TEXT("v2Shell"), V2Shell, nullptr, FVector::ZeroVector, FVector(1));   // the floor, the tiles, the band, the paint
+  // The six FBX meshes have room coordinates baked in. The tube and mirror
+  // use per-session dynamic materials and stay with Web.
+  int32 Authored = 0, Bound = 0;
+  if (ULevel* Level = W->SaroLayer ? W->SaroLayer->Get() : nullptr)
+   for (AActor* A : Level->Actors)
+    if (IsValid(A))
+     for (const FName& Key : A->Tags)
+      if (Key.ToString().StartsWith(TEXT("S47SaroPart.toilet.")))
+      {
+       ++Authored;
+       W->SaroLayer->Mask(A, true);
+      }
+  const auto FixedV2 = [&](const TCHAR* PartName, UStaticMesh* Model) -> UStaticMeshComponent*
+  {
+   if (Authored)
+   {
+    const FName Key(*(TEXT("S47SaroPart.toilet.") + Model->GetName()));
+    const FString NodeName = FString(TEXT("saroToilet:")) + PartName;
+    int32 Index = INDEX_NONE;
+    if (auto* C = W->SaroLayer->BindSaroPart(W, Key, Interior, *NodeName, Index, Model))
+    {
+     ++Bound;
+     return C;
+    }
+   }
+   return Part(W, Interior, PartName, Model, nullptr, FVector::ZeroVector, FVector(1));
+  };
+  if (bV2) FixedV2(TEXT("v2Shell"), V2Shell);   // the floor, the tiles, the band, the paint
   // SARO-TOILET-V2 dark fix: with only the imported shell inside, Lumen lit the shut, switched-off room evenly (the shell's surface cache
   // carries light from outside its single-sided box; s47.debug bisect 26 Nov: the old faces as hidden GI-only geometry make it dark again).
   // So under V2 the old floor, tiles, band and paint are still built, hidden in game, but kept for Lumen and for shadows, offset 3 mm
@@ -883,7 +912,19 @@ namespace S47SaroToiletLocal
   auto Look = [&](UStaticMeshComponent* C, const TCHAR* Say)
   {
    if (!C) return;
-   C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block); C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+   if (C->GetOwner() != W)
+   {
+    if (!W->SaroLayer || !W->SaroLayer->EnableRestroomLook(C))
+    {
+     UE_LOG(LogS47SaroToilet, Error, TEXT("S47: restroom use binding failed for %s"), *C->GetName());
+     return;
+    }
+   }
+   else
+   {
+    C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+    C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+   }
    for (int32 I = 0; I < W->PartCount(); ++I) if (const FS47WebNode* N = W->Node(I)) if (N->Comp.Get() == C) { Looks.Add({ I, FString(Say) }); break; }
   };
   const double TZ = ToiletZ;
@@ -891,18 +932,17 @@ namespace S47SaroToiletLocal
   if (bV2)
   {
    // SARO-TOILET-V2: the WC, the basin and its taps and trap, the mirror, the paper, the towel cabinet, the mop bucket (scene_spec.json)
-   const auto V2 = [&](const TCHAR* PartName, UStaticMesh* PartMesh) { return Part(W, Interior, PartName, PartMesh, nullptr, FVector::ZeroVector, FVector(1)); };
-   Look(V2(TEXT("v2WC"), V2WC), TEXT("A plain white toilet with a black seat. Somebody has scrubbed it since Dale's note came down; the rust under the rim stayed."));
-   Look(V2(TEXT("v2Basin"), V2Basin), TEXT("A wall basin, one tap for hot that runs cold. The cold one has left a brown line down to the drain."));
-   if (UStaticMeshComponent* MirrorC = V2(TEXT("v2Mirror"), V2Mirror))
+   Look(FixedV2(TEXT("v2WC"), V2WC), TEXT("A plain white toilet with a black seat. Somebody has scrubbed it since Dale's note came down; the rust under the rim stayed."));
+   Look(FixedV2(TEXT("v2Basin"), V2Basin), TEXT("A wall basin, one tap for hot that runs cold. The cold one has left a brown line down to the drain."));
+   if (UStaticMeshComponent* MirrorC = Part(W, Interior, TEXT("v2Mirror"), V2Mirror, nullptr, FVector::ZeroVector, FVector(1)))
    {
     if (UMaterialInstanceDynamic* Mid = MirrorC->CreateDynamicMaterialInstance(0))
      Mid->SetScalarParameterValue(TEXT("GlassRoughScale"), .05f);
     Look(MirrorC, TEXT("The mirror is going black from its edges in. In the dark it holds nothing at all."));
    }
-   V2(TEXT("v2Paper"), V2Paper);
-   Look(V2(TEXT("v2Towels"), V2Towels), TEXT("Paper towels, the brown kind. One hangs out of the slot, as somebody left it."));
-   Look(V2(TEXT("v2Bucket"), V2Bucket), S47TextCritic::T(TEXT("A mop in a bucket of gray water. Whoever had the night shift before you meant to come back for it."),TEXT("A mop in a bucket of grey water. Whoever had the night shift before you meant to come back for it.")));
+   FixedV2(TEXT("v2Paper"), V2Paper);
+   Look(FixedV2(TEXT("v2Towels"), V2Towels), TEXT("Paper towels, the brown kind. One hangs out of the slot, as somebody left it."));
+   Look(FixedV2(TEXT("v2Bucket"), V2Bucket), S47TextCritic::T(TEXT("A mop in a bucket of gray water. Whoever had the night shift before you meant to come back for it."),TEXT("A mop in a bucket of grey water. Whoever had the night shift before you meant to come back for it.")));
   }
   else
   {
@@ -1062,6 +1102,9 @@ namespace S47SaroToiletLocal
    if (const FS47WebNode* N = W->Node(I); N && N->Geo == 455)
     if (auto* C = Cast<UStaticMeshComponent>(N->Comp.Get())) { St.Grime = C; St.GrimeNode = I; break; }
 
+  if (Authored && (Authored != 6 || Bound != (bV2 ? 6 : 0)))
+   UE_LOG(LogS47SaroToilet, Error, TEXT("S47: restroom binding mismatch %d/%d v2=%d"), Bound, Authored, int32(bV2));
+  UE_LOG(LogS47SaroToilet, Display, TEXT("S47: restroom ownership level=%d fixedRuntime=%d v2=%d looks=%d"), Bound, bV2 ? 6-Bound : 0, int32(bV2), Looks.Num());
   AddInteractions(M, St, DoorNode, BoltNode, SwitchNode, Looks);
   UE_LOG(LogS47SaroToilet, Display, TEXT("S47: saro toilet built: room x %.2f..%.2f z %.2f..%.2f, leaf %s, fixtures %s; cut:%s"), RoomX0, RoomX1, RoomZ0, RoomZ1,
    Door ? TEXT("SM_Office_Door") : TEXT("stand-in box"), bV2 ? TEXT("V2") : TEXT("primitives"), *St.CutReport);
@@ -1610,6 +1653,54 @@ namespace S47SaroToiletLocal
  // blocks (a trace on Visibility, Camera and Pawn at three heights, corridor to room and back: the sight blockers, the leaf, an export
  // batch left in the opening); nothing still drawn lies across the opening from the room side (the site's wear hidden here); the
  // outside faces carry real materials, not the engine's default.
+ bool TestV2Looks(US47Main* M)
+ {
+  AS47Web* W = M ? M->Web.Get() : nullptr;
+  if (!W || !W->GetWorld() || !M->Inter || !M->Player || W->Area() != TEXT("saro")) return false;
+  const FVector Eye = M->Player->EyeUE();
+  if (!S47Three::ToThree(Eye).Equals(FVector(3.45, 1.62, 6.35), .12)) return false;
+  struct FRay { const TCHAR* Name; FVector AimThree; const TCHAR* Opening; };
+  const FRay Rays[] = {
+   { TEXT("WC"), FVector(4.135,.61,5.35), TEXT("A plain white toilet") },
+   { TEXT("Basin"), FVector(2.98,.74,5.20), TEXT("A wall basin") },
+   { TEXT("Bucket"), FVector(3.982,.075,6.575), TEXT("A mop in a bucket") },
+   { TEXT("Towels"), FVector(3.52,1.22,4.90), TEXT("Paper towels") }
+  };
+  bool All = true;
+  const FCollisionQueryParams Query(SCENE_QUERY_STAT(S47ToiletLook), true);
+  for (const FRay& Ray : Rays)
+  {
+   const FVector Dir = (S47Three::ToUE(Ray.AimThree) - Eye).GetSafeNormal();
+   FHitResult Hit;
+   const bool Blocked = W->GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + Dir * 300., ECC_GameTraceChannel1, Query);
+   auto* C = Cast<UStaticMeshComponent>(Hit.GetComponent());
+   const int32 Index = C ? W->NodeOf(C) : INDEX_NONE;
+   const auto* N = W->Node(Index);
+   const FString Mesh = FString(TEXT("SM_SaroToiletV2_")) + Ray.Name;
+   const FString Expected = FString::Printf(TEXT("saroToilet:look%d"), Index);
+   auto* It = M->Inter->Get(Expected);
+   auto* Owner = C ? C->GetOwner() : nullptr;
+   FString Id, Say;
+   const bool Ok = Blocked && !Hit.bStartPenetrating && Hit.Distance > 0 && Hit.Distance <= 300
+    && IsValid(C) && IsValid(Owner) && !Owner->IsHidden() && Owner->GetActorEnableCollision()
+    && C->IsRegistered() && C->IsVisible() && !C->bHiddenInGame && C->GetStaticMesh()
+    && C->GetStaticMesh()->GetPathName() == TEXT("/Game/SaroToiletV2/Meshes/") + Mesh + TEXT(".") + Mesh
+    && (W->SaroLayer && W->SaroLayer->Get() && Owner->GetLevel() == W->SaroLayer->Get()
+                   && Owner->GetRootComponent() == C && Owner->ActorHasTag(FName(*(TEXT("S47SaroPart.toilet.") + Mesh))))
+    && N && N->Comp.Get() == C && N->Name == FString(TEXT("saroToilet:v2")) + Ray.Name
+    && C->GetCollisionEnabled() == ECollisionEnabled::QueryOnly
+    && C->GetCollisionResponseToChannel(ECC_GameTraceChannel1) == ECR_Block
+    && C->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Ignore
+    && W->UsableAt(C) == Expected && It && It->Object == W->ObjAt(Index)
+    && It->bLook && !It->Use && It->Examine && It->ExamineRange == 3.
+    && M->Inter->ExamineAt(Eye, Dir, Id, Say) && Id == Expected && Say.StartsWith(Ray.Opening);
+   Line(Ok, FString::Printf(TEXT("S47Use %s native=1 hit=%s owner=%s node=%d examine=%s distance=%.1f cm"),
+    Ray.Name, *GetNameSafe(C), *GetNameSafe(Owner), Index, *Id, Hit.Distance));
+   All &= Ok;
+  }
+  return All;
+ }
+
  void TestGeometry(US47Main* M, FState& St)
  {
   AS47Web* W = M->Web.Get();
@@ -1755,13 +1846,20 @@ namespace S47SaroToiletLocal
     St.bTOpenAgain = St.DoorK > .99 && !HiddenNow(M) && M->Player->Sneak() < .5;
     Line(St.bTOpenAgain, FString::Printf(TEXT("unbolted, lit and open again: not hidden (Sneak %.2f)"), M->Player->Sneak()));
     TestGeometry(M, St);
+    if (FParse::Param(FCommandLine::Get(), TEXT("S47RestroomAudit")))
+    {
+     const bool Looks = St.bV2 && TestV2Looks(M);
+     Line(Looks, TEXT("all four fixed restroom fixtures can be examined"));
+     St.bTLooks = Looks;
+    }
    }
    if (Snap(3.3, TEXT("saro_toilet_4_open"))) Next(ETest::Done);
    return;
   case ETest::Done:
    if (St.TestT < 1.5) return;
    {
-    const bool bAll = St.bTHidden && St.bTStopped && St.TStopDist < .35 && St.bTTried && St.bTNeverOpen && St.bTHiddenThrough && St.bTMusic && St.bTOpenAgain && St.bTPassage && St.bTOutside;
+    const bool bAll = St.bTHidden && St.bTStopped && St.TStopDist < .35 && St.bTTried && St.bTNeverOpen && St.bTHiddenThrough && St.bTMusic && St.bTOpenAgain && St.bTPassage && St.bTOutside
+     && (!FParse::Param(FCommandLine::Get(), TEXT("S47RestroomAudit")) || St.bTLooks);
     UE_LOG(LogS47SaroToilet, Display, TEXT("S47: saro toilet test %s (pictures in %s)"), bAll ? TEXT("PASS") : TEXT("FAIL"), *St.ShotDir);
     St.Test = ETest::Exit;
     FPlatformMisc::RequestExitWithStatus(false, bAll ? 0 : 1);
