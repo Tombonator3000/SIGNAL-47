@@ -701,6 +701,9 @@ void FS47MotelV2::DetachBakedDuplicates(const TMap<FString,int32>& Handles)
  for(const auto& Entry:Handles)
   if(Entry.Key.StartsWith(TEXT("world.motel.proxies."))||Entry.Key.StartsWith(TEXT("world.room6.proxies.")))
    MarkKeepTree(Entry.Value);
+ // This separate interior is never in the exterior snapshot. Keep its
+ // lining, furnishing and collision when the player visits the room.
+ MarkKeepTree(W->Handle(TEXT("world.room6.group")));
  for(const auto& Pair:ProtectedComponents)MarkKeepTree(Pair.Key);
  KeepNodes.Add(686);KeepNodes.Add(770);
  for(int32 I=0;I<W->PartCount();++I)
@@ -733,7 +736,7 @@ void FS47MotelV2::DetachBakedDuplicates(const TMap<FString,int32>& Handles)
   }
  };
  RetireWebSubtree(TEXT("world.motel.group"));
- RetireWebSubtree(TEXT("world.room6.group"));
+
  if(ULevel* MainLvl=W->BakedOutpostsMainLevel();MainLvl&&BoundGlowLevel.Get()!=MainLvl)
  {
   // Preserve undimmed emissive factors across repeated area switches.

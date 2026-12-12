@@ -52,7 +52,8 @@ namespace S47CarPaintLocal
    for (ULevel* Level : { M, F }) if (Level)
     for (AActor* A : Level->Actors)
     {
-     if (!IsValid(A) || !A->ActorHasTag(TEXT("S47Scope.FarmRoad"))) continue;
+     if (!IsValid(A)) continue;
+     if (!A->ActorHasTag(TEXT("S47Scope.FarmRoad")) && !(Level == M && A->ActorHasTag(TEXT("S47Scope.MotelSaro")))) continue;
      auto* C = A->FindComponentByClass<UStaticMeshComponent>();
      if (S47CarPaint::IsCar(C)) Cars.Add(C);
     }

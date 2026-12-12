@@ -177,6 +177,9 @@ void US47TownLayer::Init(US47Main* InM)
 			if (Before) Before(A);
 			if (A == TEXT("diner")) M->Player->Floor = [this](double X, double Z) { return Town->FloorAt(X, Z); };
 			else if (A == TEXT("saro")) M->Player->Floor = [this](double X, double Z) { return US47Night::SaroFloorAt(M->Web, X, Z); };
+			// Room 6 has its own origin. The court is over two metres below
+			// its floor, outside the walker's upward trace on arrival.
+			else if (A == TEXT("room6")) M->Player->Floor = [](double, double) { return 0.0; };
 			else M->Player->Floor = {};
 		};
 		M->Player->Floor = [this](double X, double Z) { return US47Night::SaroFloorAt(M->Web, X, Z); };

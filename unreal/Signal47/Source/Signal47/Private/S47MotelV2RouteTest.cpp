@@ -5,6 +5,7 @@
 #include "S47Main.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
+#include "S47Predecessor.h"
 #include "S47FreeformDirector.h"
 #include "S47Web.h"
 #include "S47World.h"
@@ -27,6 +28,7 @@
 
 namespace
 {
+ bool MotelKeyRoute(){return FParse::Param(FCommandLine::Get(),TEXT("S47MotelV2ReyesKey"));}
  const TCHAR* const Saro=TEXT("saro");
  // SARO's x and z, metres (Tools/motelv2/runtime_layout.json): the lot's asphalt x -40.8..-30.2, the covered walk -43.6..-40.76 with a
  // post on the kerb at every fifth z, the door recesses at x -43.15 on z 680..715 (room 6 at 705), the office door on z 674.1.
@@ -123,8 +125,10 @@ namespace
   auto O=S47J::New();S47J::Set(O,TEXT("status"),bAll?TEXT("PASS"):TEXT("FAIL"));S47J::Set(O,TEXT("passed"),S.Passed);S47J::Set(O,TEXT("total"),S.Total);
   S47J::Set(O,TEXT("reason"),Why);S47J::Set(O,TEXT("seconds"),FPlatformTime::Seconds()-S.Began);S47J::Set(O,TEXT("walkedMetres"),S.Walked);S47J::Set(O,TEXT("looks"),S.Looks);
   S47J::Set(O,TEXT("floorRays"),S.FloorRays);S47J::Set(O,TEXT("results"),S.Results);S47J::Set(O,TEXT("shots"),S.Shot);O->SetArrayField(TEXT("evidence"),S.Evidence);
-  S47J::Set(O,TEXT("method"),TEXT("Freeform, developer case 0. Walker TestMove through AS47Walker's own collision and floor lookup; placed only at a route's start. At every stop the floor is FS47MotelV2::FloorAt and nine rays down find the rendered surface; looks by US47Inter::ExamineAt, the bell by US47Inter::Pick. Room 6 by US47World::GoRoom6 and LeaveRoom6 called directly."));
-  S47J::Set(O,TEXT("limits"),TEXT("API-driven input, not a human playtest. Freeform has no way into room 6 for the player; nobody is in the motel; the pictures need a look."));
+  S47J::Set(O,TEXT("method"),TEXT("Freeform, developer case 0. Walker TestMove through AS47Walker's own collision and floor lookup; placed only at a route's start. Court stops use FS47MotelV2::FloorAt and nine rays to find the rendered surface. Looks use US47Inter::ExamineAt and the bell uses US47Inter::Pick. Room 6 via GoRoom6 and LeaveRoom6."));
+  S47J::Set(O,TEXT("limits"),MotelKeyRoute()
+   ?TEXT("Developer fixture grants the key without shop acquisition. Pick and UseId operate both doors. Walker crosses the threshold inside. Exit uses the normal transition. Pictures require visual review.")
+   :TEXT("Direct transition bypasses the key and door interactions. Pictures require visual review."));
   if(!S.Root.IsEmpty())FFileHelper::SaveStringToFile(S47J::Write(O,true),*(S.Root/TEXT("result.json")));
   if(!Why.IsEmpty())UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 routes: %s"),*Why);
   UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 routes %s %d/%d (gikk %.1f m, %d blikk, bevis %s)"),bAll?TEXT("PASS"):TEXT("FAIL"),S.Passed,S.Total,S.Walked,S.Looks,*S.Root);
@@ -316,8 +320,20 @@ namespace S47MotelV2RouteTest
     if(++S.Route<Routes().Num()){BeginRoute(M);return;}
     // Room 6: the walker stands in its door's recess (route 7b's end), then in by the world's own way.
     if(FVector2D(P->Pos.X-Recess,P->Pos.Z-Room6Z).Size()>1.){S.Results.Add(TEXT("S47 MotelV2 room 6 FAIL: spilleren står ikke ved døra til rom 6"));Finish(M,TEXT("siste rute endte ikke ved rom 6"));return;}
-    UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 room 6: Freeform har ingen bruk på døra (US47World::GoRoom6 har ingen kall); kalles direkte fra %s"),*Where(P));
-    M->World->GoRoom6();S.Stage=3;S.At=Now;return;
+    if(MotelKeyRoute())
+    {
+     auto* Pred=M->Freeform->Predecessor.Get();
+     const int32 Door=ProxyNode(M,TEXT("room6Door"));
+     if(!Pred||!FS47Predecessor::Room6On()||!M->Web->Node(Door)){Finish(M,TEXT("mangler Reyes eller romdøra"));return;}
+     Pred->TestRoom6Key();
+     const FVector Eye=P->EyeUE();
+     const FString Picked=M->Inter->Pick(Eye,M->Web->WorldUE(Door)-Eye);
+     UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 room 6: Reyes key, Pick '%s' at %s"),*Picked,*Where(P));
+     if(Picked!=TEXT("room6Door")){Finish(M,TEXT("blikket med nøkkel treffer ikke døra til rom 6"));return;}
+     M->Inter->UseId(Picked);
+    }
+    else M->World->GoRoom6();
+    S.Stage=3;S.At=Now;return;
    }
    Step(M,Now);return;
   }
@@ -325,14 +341,51 @@ namespace S47MotelV2RouteTest
   {
    if(Now-S.At<3.)return; // (past GoRoom6's half second and its fade, so the picture is of the room)
    if(M->World->bBusy||M->World->Area!=TEXT("room6")){if(Now-S.At>12){S.Results.Add(TEXT("S47 MotelV2 room 6 FAIL: GoRoom6 kom ikke inn i rom 6"));++S.Ran;Finish(M,TEXT("rom 6 kunne ikke gås inn i"));}return;}
+   if(MotelKeyRoute()&&(!M->Freeform->Predecessor||!M->Freeform->Predecessor->Room6Opened())){Finish(M,TEXT("rom 6 ikke registrert åpnet med nøkkel"));return;}
    const bool bIn=FMath::IsFinite(P->FloorY)&&FMath::IsFinite(P->Pos.X)&&FMath::IsFinite(P->Pos.Z);
-   // What is under the feet in there is said, not judged: nobody gets in here in Freeform.
+   // Reyes uses the same transition. Require an actual surface at the authored floor.
    FHitResult Under;FCollisionQueryParams UnderQ(SCENE_QUERY_STAT(S47MotelV2RouteRoom6),true,P);
    const bool bUnder=M->Web->GetWorld()->LineTraceSingleByChannel(Under,S47Three::ToUE(P->Pos.X,P->FloorY+.5,P->Pos.Z),S47Three::ToUE(P->Pos.X,P->FloorY-.5,P->Pos.Z),ECC_Visibility,UnderQ);
    UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 room 6: inne ved %s, gulvflate under føttene: %s"),*Where(P),
     bUnder?*FString::Printf(TEXT("%s på %.3f"),*GetNameSafe(Under.GetComponent()),S47Three::ToThree(Under.ImpactPoint).Y):TEXT("ingen treff"));
    if(!bIn){S.Results.Add(TEXT("S47 MotelV2 room 6 FAIL: spilleren har ingen gyldig plass i rom 6"));++S.Ran;Finish(M,TEXT("rom 6 ga ingen gyldig plass"));return;}
-   Photo(TEXT("rom6-inne"));M->World->LeaveRoom6();S.Stage=4;S.At=Now;return;
+   if(!bUnder||FMath::Abs(P->FloorY)>.015||FMath::Abs(S47Three::ToThree(Under.ImpactPoint).Y-P->FloorY)>.015)
+   {
+    Photo(TEXT("rom6-gulv-FAIL"));S.Results.Add(TEXT("S47 MotelV2 room 6 FAIL: ingen gulvflate ved rommets nullnivå innen 1,5 cm"));++S.Ran;
+    Finish(M,TEXT("feil ganghøyde eller gulvtreff i rom 6"));return;
+   }
+   Photo(TEXT("rom6-ankomst"));
+   if(MotelKeyRoute()){S.Stage=6;S.At=Now;return;}
+   M->World->LeaveRoom6();S.Stage=4;S.At=Now;return;
+  }
+  if(S.Stage==6)
+  {
+   if(Now-S.At>8){P->TestMove.Reset();Finish(M,TEXT("kom ikke over terskelen i rom 6"));return;}
+   const FVector2D D(-1.4-P->Pos.X,-7997.7-P->Pos.Z);
+   if(D.Size()>.08)
+   {
+    P->Yaw=FMath::Atan2(-D.X,-D.Y);P->Pitch=-.08;
+    P->TestMove=FVector2D(0,-FMath::Min(1.,D.Size()/.4));return;
+   }
+   P->TestMove.Reset();
+   if(!M->World->Indoors(P->Pos)||FMath::Abs(P->FloorY)>.015){Finish(M,TEXT("rom 6 mangler riktig innside eller ganghøyde"));return;}
+   FHitResult FloorHit;
+   const FCollisionQueryParams FloorQuery(SCENE_QUERY_STAT(S47MotelV2Inside),true,P);
+   if(!M->Web->GetWorld()->LineTraceSingleByChannel(FloorHit,S47Three::ToUE(P->Pos.X,.5,P->Pos.Z),S47Three::ToUE(P->Pos.X,-.5,P->Pos.Z),ECC_Visibility,FloorQuery)
+    ||FMath::Abs(S47Three::ToThree(FloorHit.ImpactPoint).Y-P->FloorY)>.015)
+   {Photo(TEXT("rom6-innside-FAIL"));Finish(M,TEXT("mangler gulvtreff innen 1,5 cm inne i rom 6"));return;}
+   Photo(TEXT("rom6-inne"));S.Stage=7;S.At=Now;return;
+  }
+  if(S.Stage==7)
+  {
+   if(Now-S.At<.5)return;
+   const int32 Door=M->Web->Handle(TEXT("world.room6.proxies.door"));
+   if(!M->Web->Node(Door)){Finish(M,TEXT("mangler utgang i rom 6"));return;}
+   const FVector Eye=P->EyeUE();
+   const FString Picked=M->Inter->Pick(Eye,M->Web->WorldUE(Door)-Eye);
+   UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 room 6: exit Pick '%s' at %s"),*Picked,*Where(P));
+   if(Picked!=TEXT("r6ff:door")){Finish(M,TEXT("utgangsdøra i rom 6 svarer ikke"));return;}
+   M->Inter->UseId(Picked);S.Stage=4;S.At=Now;return;
   }
   if(S.Stage==4)
   {
