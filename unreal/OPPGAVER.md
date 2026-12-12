@@ -2,9 +2,9 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
-## 12. desember 2026 kl. 10.08 CET | IN PROGRESS | Codex
+## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk 07a38ea8b. Codex eier 2B-rettinger, ankerregister, dokumentasjon og sekvensielt motorvindu via q.py (s47-e6-2bmap-1212). wt-lift fe4d50dc6 er integrert og kan vurderes for rydding ved neste samlekjøring. wt-loopb 2181c8434 bevares for 4, wt-n1 f3595b98c ledig. Ingen ny kopi. Claude-økten stoppet ved innlogging.
+Hovedkopi på codex/caliche-originalbutikk c75c4a2ba. 2B avsluttet i editor. Codex eier 2C, eksportør, baking og ett motorvindu via q.py. wt-lift fe4d50dc6 integrert, kan vurderes for rydding ved neste samlekjøring. Bevar wt-loopb 2181c8434 og wt-n1 9d71308d8. Ingen ny kopi.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 

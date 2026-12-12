@@ -2664,3 +2664,15 @@ Nattskift på `codex/caliche-originalbutikk` (D321 fortsatt standardinstallasjon
 
 ## 12.12.2026 kl. 10.40 CET | 2B IMPLEMENTED, kontroll pågår
 - 07a38ea8b integrerer fe4d50dc6 med hytte, gruve og vinduslys. Bygg og self 11 294 PASS. Nytt lokalt kart med 586 aktører, reload2 PASS. Se ~/scratch-bm/etappe6/outposts_v2_1212. Doble ankere og bildeavvik på gården og ved Station 01 må rettes før godkjenning.
+
+## 12.12.2026 kl. 11.03 CET | 2B IN PROGRESS
+- 07a38ea8b i outposts_v2_1212. Hytte, gruve, Station 01 F10 6/6 og FarmV2 28/28 PASS. MotelV2 FAIL 13/16. Tre treffområder ble deaktivert. Feltbilder og logger i outposts_1212/after og outposts_v2_1212.
+- Hovedkopi fea33ba0b med lokale rettinger. Uavhengig gjennomgang og syntaks PASS. s47-e6-2bcheck-1212 via q.py kjører bygg, self, bilder, StationWorldRoute, F10, MotelV2 og FarmV2. Kontroller ~/scratch-bm/etappe6/outposts_v3_1212/{run.out,map.out} og kildehashene i source.sha256. Samme lokale kart. Kontroller null bom ved porten, ingen doble ankere, begge vinduer, vegetasjon, pickup og tak før neste trinn.
+
+## 12.12.2026 kl. 11.48 CET | 2B IN PROGRESS
+- 22573e2a8, outposts_v3_1212. Hurtiggate PASS. StationWorldRoute 17 kontroller PASS, F10 6/6, MotelV2 16/16, FarmV2 28/28. Bildekontroll avdekket hvite biler og gammel feil med rom 6 under bakken.
+- c75c4a2ba, outposts_v4_1212. Syntaks, bygg og self 11 294 PASS. -S47Freeform -S47MotelV2RouteTest -S47MotelV2ReyesKey 16/16 med gulvtreff ved ankomst og inne. Kontrollert bilder. Neste kontroll er ranch.log og FarmWorldTest i profilen fra ranch_profile. Ingen ny baking.
+
+## 12.12.2026 kl. 12.02 CET | 2B VERIFIED i editor
+- c75c4a2ba, FarmWorldTest 24 kontroller PASS, Farm lights (T) 20/20. Kontrollert rutebilder og 23.30-bilder i outposts_v4_1212/dark. ProductionViews ga dagslys i alle tre serier. Ingen motorjobb aktiv. Kart er lokale og sikret separat.
+- 2C starter med kontroll av snapshot/Caliche_Town.json og lysroller. Bevar separat historiearbeid i wt-n1 9d71308d8 og delte dokumenter. Dokumentkontroll har fortsatt 46 funn, 28 over gammel referanse.

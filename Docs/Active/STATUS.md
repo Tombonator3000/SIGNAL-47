@@ -8,7 +8,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## 12. desember 2026 | Etappe 6 | 2A VERIFIED i editor | 2B IN PROGRESS
+## 12. desember 2026 | Etappe 6 | 2A og 2B VERIFIED i editor | 2C IN PROGRESS
 
 Installert standard er fortsatt D333 fra a983be1c5 (binær kontrollert mot kvitteringen). d84a212d9 dokumenterte leveransen. Lokalt utgangspunkt er f3595b98c på codex/caliche-originalbutikk. Ingen ny installasjon.
 
@@ -16,7 +16,10 @@ Installert standard er fortsatt D333 fra a983be1c5 (binær kontrollert mot kvitt
 - **VERIFIED** Stolper og kabler er tilbake på 08 og 08b. Sammenlignet 01, 02, 04, 04b, 05, 06, 07, 08 og 08b. Station 01 er tatt på nytt med v3 og avsluttet med kode 0. f7572446b gjenoppretter fjerning av gamle stolper ved motellet og yttergjerdet og kobler ut doble stolper N1247/N1248. Ny kontroll med -S47EditorClouds etter ferdig shader viste samsvar i skumringslys. Editorens spillmodus har ellers skyer av som standard.
 - **VERIFIED** 2A v3 med f7572446b i UnrealEditor -game. Syntaks, bygg og 11 294 selvtester PASS. Town M4 19/19, MotelV2 16/16 (589,1 m, 14 blikk), FarmV2 28/28 inkludert D01 og T1 sperret samtidig. Alle tre logget baked=1 og avsluttet med kode 0. Eldre Chaos-varsler for East Wing gjelder to dekorflater med NoCollision. Pakket kontroll gjenstår i underetappe 5.
 - **IMPLEMENTED** 07a38ea8b integrerer wt-lift fe4d50dc6 og binder hytte og gruvedekor. Ny eksport bare av Outposts. 77 kontrollerte filer uendret. Bygg og 11 294 selvtester PASS før kartet. Caliche_Outposts v2 lagret og gjenåpnet uten feil eller advarsler. 362 statiske komponenter, 14 HISM med 219 instanser, 22 lys, 163 dekaler, 24 ankere og én markør. Lokal kopi i ~/scratch-bm/etappe6/backup/Caliche_Outposts-v2-1212.umap.
-- **BLOCKED** Godkjenning av 2B venter på korrigering av doble ankere fra FarmSaro, manglende vegetasjon ved Station 01 og materialavvik på gården. Begge bildekjøringer i outposts_v2_1212 avsluttet med kode 0. Feltprøver og ruter pågår. Underetappe 4 i wt-loopb er ikke runtimeverifisert.
+- **VERIFIED** Delprøver på 2B-kartet. Hytte og gruve med før/etter-bilder, 11 faste deler ved hyttedøra og stopp ved gruvesjakten. 22573e2a8 rettet doble ankere, vegetasjon, gårdsmaterialer, deaktiverte treffområder ved motellet (før 13/16) og 12 173 bom på bakken ved porten. Nye bilder og logger i outposts_v3_1212. Begge motellvinduer 0 cm avvik. Station 01 F10 6/6, StationWorldRoute 17 kontroller med fire områdeskifter, 2 881 m og lagring i bygget. Ingen doble ankere, null bom på bakken. FarmV2 28/28, også med D01 og T1 sperret.
+- **VERIFIED** c75c4a2ba gjenoppretter lakk ved motellet og det separate interiøret i rom 6. Førbildet viste spilleren 2,099 m under gulvet. Rommet har eget nullnivå og beholder egne aktører i runtime. Bygg og 11 294 selvtester PASS. MotelV2 med -S47MotelV2ReyesKey PASS 16/16, 589,1 m, 14 blikk. Begge dørinteraksjoner og gulvtreff ute og inne. Testnøkkel gitt direkte, henting i butikken ikke prøvd. Åpen horisont fra svalgangen i det separate rommet krever vurdering.
+- **VERIFIED** Ranch, frakt, lagring og port 24 kontroller i FarmWorldTest. Farm lights (T) 20/20. Motellserien fra ProductionViews ga dagslys også med nattetikett. Bruk de fem faktiske 23.30-bildene i outposts_v4_1212/dark for neon og vinduer. Bassenget ligger mørkt. Disse resultatene gjelder editor, ikke pakke eller fri redigering av terreng. Portens høydemåling bruker fortsatt kildeflatene.
+- **IN PROGRESS** 2C. Eldre Caliche_Town.json har 2 648 meshkomponenter, 104 lys hvor 29 mangler rolle, 118 dekaler og 12 ankere. Undersøk før baking. Underetappe 4 i wt-loopb er ikke runtimeverifisert.
 
 ## SIGNAL / 47 0.9.333 — Samlet natt-/dagskift (installert standard 10. desember 2026)
 
