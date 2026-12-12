@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex kl. 00.25 CET 13.12. Lokal flettecommit 2b7058f7f med wt-loopb 2181c8434. wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten aktive oppdrag. 144 lokale oppføringer bevart. Andre samtidige redigeringer i TODO, GAME_BIBLE og CalichePilot/Himmel er holdt utenfor kodeflettingen. Under ~/scratch-bm/etappe6/quick_1212/layers/v2 se ticker/stage4/flight7.out og gates-3/camera/room/live7. Neste kontroll er den fysiske lysbryteren ved arbeidsbenken, deretter samlet gate og de isolerte feltprøvene. Sjekk s47-e6-*-1212 før ny jobb. D333 beskyttet.
+Hovedkopi på codex/caliche-originalbutikk. Codex følger 4 kl. 00.28 CET 13.12 etter 2b7058f7f og 14d46b90c. wt-loopb 2181c8434 integrert, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten aktive oppdrag. 144 lokale oppføringer bevart. Under ~/scratch-bm/etappe6/quick_1212/layers/v2 les ticker/stage4/gate7.out, gate7.commit og ticker/qa/full7. Kontroller s47-e6-gate4-1212 og s47-e6-fields8-1212, ingen annen GPU-jobb eller endring av bygggrunnlaget mens porten pågår. Deretter feltprøver via fields8.sh og visuell kontroll før kartarbeid. D333 beskyttet.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
