@@ -1,12 +1,20 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 10. desember 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 12. desember 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
 [Overleveringen for bonusmodusene](../CURRENT_HANDOFF.md) samler spillflyt, innhold, testgrunnlag og åpne punkter for Caliche Night Shift og Dead Air County.
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
+
+## 12. desember 2026 | Etappe 6 | IN PROGRESS | 2A
+
+Installert standard er fortsatt D333 fra a983be1c5 (binær kontrollert mot kvitteringen). d84a212d9 dokumenterte leveransen. Lokalt utgangspunkt er f3595b98c på codex/caliche-originalbutikk. Ingen ny installasjon.
+
+- **IMPLEMENTED** Ankerregister, eksportør og streaming av Caliche_TerrainRoads. **VERIFIED** v3-loggene viser 0 feil og advarsler ved baking og ny innlasting, 504 aktører, 141 dekaler, 14 ankere og 84 HISM med 366 341 instanser, ingen skjulte HISM-aktører. 7356a20ef tar inn synlighetsrettelsen fra 79688133f separat. Kart og Baked er lokale, usporede kilder. Git alene gjenoppretter dem ikke.
+- **VERIFIED** Stolper og kabler er tilbake på 08 og 08b. Sammenlignet 01, 02, 04, 04b, 05, 06, 07, 08 og 08b. Station 01 er tatt på nytt med v3 og avsluttet med kode 0. **IN PROGRESS** f7572446b gjenoppretter fjerning av gamle stolper ved motellet og yttergjerdet, og kobler ut doble veistående stolper N1247/N1248. Første del besto bygg og 11 294 selvtester. Ny gate og ruter på hele rettelsen gjenstår. Kontroller også endret himmel/lys. Tidligere ruter gjelder eldre kart.
+- **IMPLEMENTED** 2B-kandidat i wt-lift (45702550f og fe4d50dc6), syntaks og lint bestått. **BLOCKED** Gammel Outposts-eksport mangler lysroller. Krever ny eksport, kontroll av gårdslys, bindinger og kollisjon ved sonebytte. Underetappe 4 i wt-loopb er ikke runtimeverifisert.
 
 ## SIGNAL / 47 0.9.333 — Samlet natt-/dagskift (installert standard 10. desember 2026)
 

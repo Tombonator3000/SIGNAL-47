@@ -2,6 +2,10 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## 12. desember 2026 kl. 09.31 CET | IN PROGRESS | Codex
+
+Hovedkopi f7572446b, dokumentasjon, 2A og sekvensielt motorvindu via q.py (s47-e6-2a-1212.service). Codex eier wt-lift fe4d50dc6 for 2B. wt-loopb 2181c8434 bevares for 4, wt-n1 f3595b98c ledig. Ingen ny kopi. Claude-økten stoppet ved innlogging.
+
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
 Oppstartshygiene gjennomført: maskinsperre aktiv (`systemd-inhibit --who=signal47`), `wt-ai` sikre kilder kopiert til `unreal/ArtSource/Lived/saro/` og avviklet til **4 arbeidskopier totalt** (`SIGNAL-47` + `wt-n1`, `wt-lift`, `wt-loopb`), eldre testbygg ryddet via `prune-test-builds.py` (>= 137 GB ledig på `/home`), og krasjsjekk i `~/Games/Signal47/Linux/Signal47/Saved/Crashes/` viser 0 krasjer etter 29. nov (`Chaos::FPendingSpatialDataQueue::Remove`).

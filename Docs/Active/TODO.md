@@ -5,6 +5,33 @@ Dette er den samlede aktive listen. Faktisk leveringsstatus står i [STATUS](STA
 
 
 
+## Etappe 6 | 0.9.334 | IN PROGRESS
+
+Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang krever uavhengig gjennomgang, viste før/etter-bilder og grønn gate. Bevar alle andre åpne oppgaver nedenfor.
+
+- [ ] **2A** Kontroller avvik ved motellet og lys med samme vær. Kjør MotelV2 16, FarmV2 28 og Town M4 19 på v3, bekreft faktisk kartlasting, kollisjon, veikanter og sonebytter. Kjør bygg og selvtest.
+- [ ] **2B** Etter 2A, eksporter på nytt med rettet kode. Kontroller kategori, lysroller, gårdsarm og hode før Caliche_Outposts opprettes. Verifiser motell, gård, ranch, fjernbygg og Station 01 (6/6), dører, foto, brukspunkter og lys gjennom tur/retur uten duplikater eller mistet kollisjon.
+- [ ] **2C** Caliche_Town med originalbutikk, bensinstasjon, fortau, interiør, skilt, lys, NPC-er og bevis. Town 19, Grange 21, SchoolWalk/AltRoute samt d330-features, night-all, backroom-hunt og order-wholesale.
+- [ ] **2D** SARO_Observatory med kontrollrom, antenner, anneks, sporing, signalbehandling, OPS, strøm og eksisterende ankere. AlienDoor all 5/5, EastWingAi, SaroToilet og hurtiggate.
+- [ ] **3** CalicheCounty_Main med faste AlwaysLoaded-nivåer, terrengtransform, én AS47Web, oppstartskart og seks kart i cook. Kontroller eierskap, HLOD, volumer, navigasjon, kollisjon, spawn, reise, lys og Fortsett. Flytt rekvisitt og anker, åpne på nytt og prøv både editor og pakke.
+- [ ] **4** Prøv 2181c8434 mot faktisk verden. NightTally End/Busy, pause kontra avbrudd, vern mot nye spawnforsøk, s03_failure under opptak, tidsvinduer og falske alarmer. Følg feltvarsel til aktiv Hive ved anker, PBR-modell, Niagara, romlig lyd, Gaze, foto, F10 og konsekvens neste natt. Bevar milepælsnettene.
+- [ ] **5** Uavhengig kontroll på seks steder og Night Shift. Full gate med syntax/build/self/rx/evidence/regress. SARO til feltbevis og neste natt via Fortsett. Kontroller diskreserve før freeze/pakking, ingen nye SkipPackage eller materialfeil. Smoke, pakket Freeform/Hive, ni Night Shift-ruter og fire moduser med capture_d330.py. Attest, lokal installasjon med D333 som retur og oppdater CURRENT_HANDOFF.
+
+## Etappe 7
+
+**PLANNED** Start etter verifisert Etappe 6. Kartlegg eksisterende funksjon først. Sammenlign små prototyper i samme utsnitt og lys. Behold særpreget til New Mexico i april 1986.
+
+- [ ] **7A** Stabile navn, mapper og referanser i Outliner, byttbare ressurser og verktøy for enkeltinstanser i grupper. I isolert testkart flyttes et objekt, lys og materiale endres, kartet lagres og åpnes på nytt. Kjør normal generering. Bekreft at alle endringer, kollisjon og spillreferanser overlever uten duplikater. Krev selektiv baking med beskyttede overstyringer.
+- [ ] **7B** Prøv Landscape med Edit Layers og materialer, splines for terreng, vei og kraftlinjer, PCG, foliage, HISM, virtuelle teksturer og dekaler. Kontroller terrengskjøter og kjørbarhet før utskifting.
+- [ ] **7C** Sammenlign Lumen, refleksjoner, virtuelle skyggekart, Sky Atmosphere, skyer og lokal/volumetrisk tåke. Prøv eksponering inne/ute, soloppgang, skumring, måne, nattehimmel, vær og strømbrudd.
+- [ ] **7D** Gjør Niagara justerbar for støv, sand, rusk, insekter ved lys, røyk, damp, gnister, utstyrsfeil, lokale avvik, UFO, landing og møter. Bevar lange rolige perioder.
+- [ ] **7E** Gjenbruk egne modeller først. Prøv Nanite selektivt. Kontroller PBR og materialinstanser for veislitasje, støv, glass, metall, maling, betong, tre, CRT og praktiske lys og nødlys.
+- [ ] **7F** Prøv MetaSounds, romlyd, okklusjon, romklang inne, vind ute, elektrisk utstyr, antennemotorer, radio, fjerne lyder og retningsbestemte trusler ved møter med vesener.
+- [ ] **7G** Prøv Animation Blueprints, Control Rig, IK, Sequencer og fysisk animasjon på instrumenter, dører, maskiner og vesener. Spilleren skal beholde kontrollen.
+- [ ] **7H** Mål hvert større tiltak på Kubuntu/Vulkan og RTX 3080 10 GiB. Logg CPU/GPU-tid, RAM/VRAM, shaderkompilering, teksturstrømming, tegnekall, skyggebudsjett, lastetid og hakking på representative reiser. Tilpass kvalitetsvalg mot stabile 60 FPS der det er praktisk.
+
+## Øvrige åpne oppgaver
+
 - [ ] **NATT-ANKER-20261203 / P0 (→ M1, M3): lærdommen inn i spillet (Tom 3. des 14:45).** Plan og rekkefølge i [NattForNatt/PLAN](../Design/World/NattForNatt/PLAN.md). Del 1: (1) felles blikksjekk `S47Gaze` med logg seen/glimpsed/missed (`s47.gaze.Log`), (2) regimerkene som ankre på gården, lyset foran mesaen og den bleke i lyktkanten (`s47.anchor.Farm`), (3) én hendelsesteller og frølåst trekning per natt (`s47.night.OneTally`, `s47.night.Seeded`). Del 2 og 3 står i planen.
 - [ ] **FELT-0212 / P0 (→ M1, M3): feltarbeidet skal merkes (Tom 2. des 18:00, «VÆR ABSURD AMBISIØS, FULL CARTE BLANCHE, AGENTER OG HARNES»).** Mye «skjer, men merkes ikke» må bli mye bedre. Seks deler: (1) hvert verktøy svarer på sitt eget spørsmål (foto hva, magnetometer hvor, bånd når og mønster, gips at noe tok i bakken; ulike bevistyper gir høyere grad), (2) kvalitet mot risiko leses i søkeren, nærvær er prisen, (3) vanlige forklaringer lønner seg, (4) hvert utfall gir én synlig endring når du kommer tilbake, (5) CROSSTALK-peilinger fra to netter krysses på kartet, (6) stedet husker deg (The Hive). Konkrete hull: ukesak uke 4, saken i skjulet natt 4–5 eller tidligere, bilen gir aldri fangst i uke 1, sniking i Plaza, INVASION og scenene J–N, Alderete-forløpet med bare håndkontroll. Kartlegging startet 18:00 (fire lesere).
 - [ ] **HIVE-CROSSTALK-20261125 (→ M7):** The Hive og CROSSTALK på mottakeren er på som standard (Toms valg 26. nov, `s47.alien.Hive`, `s47.signal.Crosstalk`; ekte sted for peilingene 1. des, se HIVE-PLACES). Gjenstår: Toms spilling.

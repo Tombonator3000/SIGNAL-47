@@ -1,8 +1,16 @@
 # Gjeldende beslutninger
 
-**Status:** Gjeldende. **Gjelder:** Retning og arbeidsregler for SIGNAL / 47. **Sist kontrollert:** 7. desember 2026.
+**Status:** Gjeldende. **Gjelder:** Retning og arbeidsregler for SIGNAL / 47. **Sist kontrollert:** 12. desember 2026.
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
+
+## 12. desember 2026 | Vedtatt av Tom | Redigerbar Unreal-verden
+
+Fullfør Etappe 6 i UE 5.8.4 med dagens koordinatøyer og AreaTransform/LevelTransform. Behold den eksisterende strømmemodellen. Prioritet ved samme ankernøkkel er LiveActor > marks.json > DefaultDef. RebuildResolved legger inn standard, markeringer og levende aktører i denne rekkefølgen. Flytting må også verifiseres i spillet.
+
+Editoren skal være primær for visuell plassering. Bevar manuelle endringer, stabile identiteter og spillreferanser ved ny generering. Bruk varige ressurser og redigerbare grupper der instanser trengs. Simulering og vedvarende spilltilstand kan fortsatt ligge i C++. Eksponer relevante valg gjennom Unreal-egenskaper, Blueprint, dataressurser, tabeller, materialinstanser og editorverktøy.
+
+**Forslag til utprøving** Teknikkene i [Etappe 7](TODO.md#etappe-7) vurderes etter migreringen. Endringer krever målbar nytte for spill eller atmosfære og kontroll av kostnad på utviklingsmaskinen.
 
 ## Tom 7. desember kl. 22.45: svar om spilløkka i Night Shift
 
