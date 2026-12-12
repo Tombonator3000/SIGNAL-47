@@ -4,6 +4,10 @@
 #include "S47SaroAnchors.h"
 #include "S47LoudSlots.h"
 #include "S47TownAnchors.h"
+#include "S47AnchorRegistry.h"
+#include "Engine/TargetPoint.h"
+#include "Components/SceneComponent.h"
+#include "Misc/ScopeExit.h"
 #include "S47DuskOrb.h"
 #include "S47EventPlaces.h"
 #include "S47FarmAnchors.h"
@@ -85,6 +89,7 @@
 //      wanted). The church's two yield while the week-two case holds the church: UNVERIFIED, said so. On night 29 the refuge line too.
 //      s47.anchor.Town 0: T is SKIP.
 //   T alone: -S47AnchorShotsT=only
+//   Add -S47TownAnchorMoveTest to T alone to probe the live points and restore them before the pictures.
 namespace S47AnchorShotsLocal
 {
  constexpr int32 AsNight=8;
@@ -173,6 +178,72 @@ namespace S47AnchorShotsLocal
   UE_LOG(LogTemp,Display,TEXT("S47: anchor shots: %s %s: %s"),Verdict,*Name,*Detail);
  }
  void AsNote(const FString& Text){AsRun.Notes.Add(Text);UE_LOG(LogTemp,Display,TEXT("S47: anchor shots: %s"),*Text);}
+ // An actual runtime target point, not a synthetic registry entry. No rescan between reads.
+ bool AsMovePoint(US47Main* M,S47TownAnchors::EAnchor K,bool bSeat)
+ {
+  using S47TownAnchors::FAnchor;
+  const TCHAR* Kind=bSeat?TEXT("seat"):TEXT("stage");
+  const TCHAR* Id=S47TownAnchors::Def(K).Id;
+  const FString Name=FString::Printf(TEXT("T move %s %s"),Id,Kind);
+  const auto Point=[&]() -> ATargetPoint*
+  {
+   const FS47AnchorEntry* E=FS47AnchorRegistry::Get().Find(TEXT("town"),FName(Kind),FName(Id+5));
+   return E&&E->Source==S47AnchorRegistry::ESource::LiveActor?Cast<ATargetPoint>(E->Actor.Get()):nullptr;
+  };
+  ATargetPoint* A=Point();
+  USceneComponent* C=IsValid(A)?A->GetRootComponent():nullptr;
+  if(!IsValid(C)||!C->IsRegistered()||C->GetAttachParent()||A->GetWorld()!=M->Web->GetWorld())
+  {
+   AsStep(Name,TEXT("FAIL"),TEXT("missing live unattached target point in this game world"));return false;
+  }
+  const FTransform Saved=A->GetActorTransform();
+  const EComponentMobility::Type Mobility=C->GetMobility();
+  const FAnchor Before=S47TownAnchors::Get(K); // copies: Get returns a reference into the session cache
+  const FVector Local=S47Three::ToThree(Saved.GetLocation());
+  const FVector Projected=S47OpenLand::FromRoad(M->Web->Area(),bSeat?Before.SeatX:Before.StageX,bSeat?Before.SeatZ:Before.StageZ);
+  if(!FVector2D(Local.X,Local.Z).Equals(FVector2D(Projected.X,Projected.Z),.0001))
+  {
+   AsStep(Name,TEXT("FAIL"),TEXT("target point and gameplay anchor disagree in this area's coordinate frame"));return false;
+  }
+  FVector Scene;
+  if(!S47TownAnchors::StageScene(M,K,Scene))
+  {
+   AsStep(Name,TEXT("FAIL"),TEXT("no Stage in the current area"));return false;
+  }
+  const auto Matches=[&](const FAnchor& V,const FVector& Delta)
+  {
+   return FVector(V.SeatX,V.SeatZ,V.SeatM).Equals(FVector(Before.SeatX+Delta.X,Before.SeatZ+Delta.Y,Before.SeatM),.0001)
+       && FVector(V.StageX,V.StageZ,V.StageUp).Equals(FVector(Before.StageX,Before.StageZ,Before.StageUp+Delta.Z),.0001);
+  };
+  const FVector Cm=bSeat?FVector(125,-75,0):FVector(0,0,40);
+  const FVector Destination=Saved.GetLocation()+Cm;
+  bool bMoved=false,bRead=false,bScene=false;
+  {
+   ON_SCOPE_EXIT
+   {
+    if(IsValid(A)&&IsValid(C))
+    {
+     A->SetActorTransform(Saved,false,nullptr,ETeleportType::TeleportPhysics);
+     if(C->GetMobility()!=Mobility)C->SetMobility(Mobility);
+    }
+   };
+   if(Mobility!=EComponentMobility::Movable)C->SetMobility(EComponentMobility::Movable);
+   bMoved=A->SetActorLocation(Destination,false,nullptr,ETeleportType::TeleportPhysics)&&A->GetActorLocation().Equals(Destination,.001);
+   const FAnchor During=S47TownAnchors::Get(K);
+   bRead=Matches(During,Cm/100.);
+   // The floor probe depends on the Seat direction, so check the vertical delta with the Seat at rest.
+   FVector Shifted;
+   bScene=bSeat||(S47TownAnchors::StageScene(M,K,Shifted)&&Shifted.Equals(Scene+FVector(0,.4,0),.0001));
+  }
+  FVector Restored;
+  const bool bBack=IsValid(A)&&IsValid(C)&&Point()==A&&A->GetRootComponent()==C&&C->IsRegistered()&&C->GetMobility()==Mobility
+   &&A->GetActorTransform().Equals(Saved,.001)&&Matches(S47TownAnchors::Get(K),FVector::ZeroVector)
+   &&S47TownAnchors::StageScene(M,K,Restored)&&Restored.Equals(Scene,.0001);
+  const bool bOk=bMoved&&bRead&&bScene&&bBack;
+  AsStep(Name,bOk?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("UE delta cm %s, moved %d, Get %d, StageScene %s, restored %d"),
+   *Cm.ToString(),int32(bMoved),int32(bRead),bSeat?TEXT("checked on restore"):bScene?TEXT("+0.40 m"):TEXT("FAIL"),int32(bBack)));
+  return bOk;
+ }
  // the player's view on a point (three-space)
  void AsAim(AS47Walker* P,const FVector& Target)
  {
@@ -286,13 +357,22 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
    FString TArg;
    AsRun.TMode=FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShotsT="),TArg)&&TArg==TEXT("only")?2:FParse::Param(FCommandLine::Get(),TEXT("S47AnchorShotsT"))?1:0;
   }
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47TownAnchorMoveTest")))
+  {
+   UWorld* World=M->Web->GetWorld();
+   if(AsRun.TMode!=2||!World||World->WorldType!=EWorldType::Game||!M->Flow->bDevRun||!S47TownAnchors::On())
+   {
+    AsStep(TEXT("T move setup"),TEXT("FAIL"),TEXT("requires -S47AnchorShotsT=only, standalone developer run and enabled town anchors"));
+    End(TEXT("town move prerequisites"));return;
+   }
+  }
   if(AsRun.TMode==2)
   {
    // ANCHOR-TOWN-20261204: T alone, A to D not run
    AsRun.ModeA=AsRun.ModeB=TEXT("not run (-S47AnchorShotsT=only)");
    if(AsRun.CMode!=0||AsRun.DMode!=0){AsRun.CMode=AsRun.DMode=0;AsNote(TEXT("-S47AnchorShotsT=only: parts C and D not run"));}
    AsRun.bGazeLog=S47Gaze::LogOn();
-   Go(100,.5);return;
+   Go(FParse::Param(FCommandLine::Get(),TEXT("S47TownAnchorMoveTest"))?120:100,.5);return;
   }
   if(AsRun.DMode==2)
   {
@@ -941,6 +1021,30 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
  }
  // ======== T: Caliche's anchors (ANCHOR-TOWN-20261204, optional) ========
  if(Stage<100||Stage>=200)return;
+ // Both checks and their restoration gates must pass before T takes its first picture.
+ if(Stage==120||Stage==121)
+ {
+  const bool bMotel=Stage==120;
+  const TCHAR* Area=bMotel?TEXT("saro"):TEXT("road");
+  if(Age-At>40.)
+  {
+   AsStep(TEXT("T move area"),TEXT("FAIL"),FString::Printf(TEXT("could not enter %s in 40 s"),Area));
+   End(TEXT("town move area"));return;
+  }
+  if(M->World->bBusy)return;
+  if(M->World->Area!=Area||M->Web->Area()!=Area)
+  {
+   if(!AsRun.bTEnter){AsRun.bTEnter=true;M->World->Enter(Area);}
+   return;
+  }
+  const auto K=bMotel?S47TownAnchors::EAnchor::Room6Window:S47TownAnchors::EAnchor::ChurchTower;
+  if(!AsMovePoint(M,K,true)||!AsMovePoint(M,K,false))
+  {
+   End(TEXT("town target movement or restoration failed"));return;
+  }
+  AsRun.bTEnter=false;
+  Go(bMotel?121:100,.5);return;
+ }
  // ---- 100: the switch ----
  if(Stage==100)
  {
@@ -1019,7 +1123,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   const bool bIn=S47FarmAnchors::IndoorsAt(M,FVector(P->Pos.X,P->FloorY,P->Pos.Z));
   const bool bFree=S47TownAnchors::Free(TR.K,F.Seed(),Night);
   AsStep(Tag+TEXT(" 0 on its Seat"),bSeat&&bIn==TD.bSeatIndoors&&bFree?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("road %.1f %.1f (Seat %.1f %.1f r %.0f), indoors %d (wanted %d), free tonight %d, %s"),
-   Rx,Rz,TA.SeatX,TA.SeatZ,TA.SeatM,bIn?1:0,TD.bSeatIndoors?1:0,bFree?1:0,TA.bFromMarks?TEXT("from the marks"):TEXT("the table")));
+   Rx,Rz,TA.SeatX,TA.SeatZ,TA.SeatM,bIn?1:0,TD.bSeatIndoors?1:0,bFree?1:0,TA.bLiveSeat?TEXT("live Seat"):TA.bFromMarks?TEXT("from the marks"):TEXT("the table")));
   if(!(bSeat&&bIn==TD.bSeatIndoors&&bFree)){TNext();return;}
   Mark();Go(103,0);return;
  }

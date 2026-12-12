@@ -1,6 +1,11 @@
 // ANCHOR-TOWN-20261204: Caliche's anchors (S47TownAnchors.h).
 #include "S47TownAnchors.h"
+#include "S47AnchorRegistry.h"
 #include "S47Audio.h"
+#include "S47Geo.h"
+#include "S47RoadTerrain.h"
+#include "Engine/Level.h"
+#include "GameFramework/Actor.h"
 #include "S47CraftBody.h"
 #include "S47DirectorMarks.h"
 #include "S47FarmAnchors.h"
@@ -86,8 +91,33 @@ namespace S47TownAnchorsLocal
 
 	struct FUse { int32 Seed = 0; int32 Night[int32(EAnchor::Num)] = {}; };
 	FUse& Uses() { static FUse U; return U; }
-	struct FCache { bool bHave[int32(EAnchor::Num)] = {}; FAnchor A[int32(EAnchor::Num)]; };
+	struct FCache
+	{
+		bool bHave[int32(EAnchor::Num)] = {};
+		FAnchor Base[int32(EAnchor::Num)], A[int32(EAnchor::Num)];
+	};
 	FCache& Cache() { static FCache C; return C; }
+	// The registry owns discovery and streaming. Read the weak actor's current transform:
+	// moving a target point does not change the visible level signature.
+	const FS47AnchorEntry* LivePoint(FName Kind, FName Id, FVector& Road)
+	{
+		static const FName Town(TEXT("town"));
+		const FS47AnchorEntry* Entry = FS47AnchorRegistry::Get().Find(Town, Kind, Id);
+		if (!Entry || Entry->Source != S47AnchorRegistry::ESource::LiveActor) return nullptr;
+		const AActor* Actor = Entry->Actor.Get();
+		if (!Actor || Actor->IsActorBeingDestroyed() || !Actor->GetLevel() || !Actor->GetLevel()->bIsVisible || !Actor->GetRootComponent()) return nullptr;
+		const FVector World = Actor->GetActorLocation();
+		if (World.ContainsNaN()) return nullptr;
+		Road = FS47AnchorRegistry::SceneThreeToArea(Town, Id, FS47AnchorRegistry::WorldUEToThree(World));
+		return Entry;
+	}
+	const TCHAR* Placement(const FAnchor& Anchor)
+	{
+		if (Anchor.bLiveSeat && Anchor.bLiveStage) return TEXT("live Seat and Stage");
+		if (Anchor.bLiveSeat) return TEXT("live Seat");
+		if (Anchor.bLiveStage) return TEXT("live Stage");
+		return Anchor.bFromMarks ? TEXT("from the marks") : TEXT("the town's own geometry");
+	}
 	bool& TestOffFlag() { static bool b = false; return b; }
 
 	enum class EPhase : uint8 { None, Pending, Shown, Going };
@@ -805,7 +835,7 @@ namespace S47TownAnchorsLocal
 		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: Seat road %.1f %.1f r %.0f (%s, ground %s %.2f), Stage road %.1f %.1f, %.2f up (%s %s), %.0f m apart (%s)"),
 			D.Id, A.SeatX, A.SeatZ, A.SeatM, D.bSeatIndoors ? TEXT("indoors") : TEXT("out of doors"), bSeatGround ? TEXT("found") : TEXT("MISSING"), SeatY,
 			A.StageX, A.StageZ, St.Y, LowStage(D.Act) ? TEXT("floor") : TEXT("under it"), bGround ? TEXT("found") : TEXT("MISSING"),
-			FVector2D::Distance(FVector2D(A.SeatX, A.SeatZ), FVector2D(A.StageX, A.StageZ)), A.bFromMarks ? TEXT("from the marks") : TEXT("the town's own geometry"));
+			FVector2D::Distance(FVector2D(A.SeatX, A.SeatZ), FVector2D(A.StageX, A.StageZ)), Placement(A));
 	}
 
 	// The act is over: its line, its look gone.
@@ -1009,7 +1039,29 @@ const S47TownAnchors::FAnchor& S47TownAnchors::Get(EAnchor A)
 {
 	S47TownAnchorsLocal::FCache& C = S47TownAnchorsLocal::Cache();
 	const int32 I = FMath::Clamp(int32(A), 0, int32(EAnchor::Num) - 1);
-	if (!C.bHave[I]) { C.A[I] = Resolve(EAnchor(I), S47DirectorMarks::Known()); C.bHave[I] = true; }
+	if (!C.bHave[I]) { C.Base[I] = Resolve(EAnchor(I), S47DirectorMarks::Known()); C.bHave[I] = true; }
+	FAnchor Out = C.Base[I];
+	const FDef& D = Def(Out.Kind);
+	const FName Id(D.Id + 5); // strip "town:" as in the baked tags
+	static const FName Seat(TEXT("seat")), Stage(TEXT("stage"));
+	FVector Road;
+	if (const FS47AnchorEntry* Live = S47TownAnchorsLocal::LivePoint(Seat, Id, Road))
+	{
+		Out.bLiveSeat = true;
+		Out.SeatX = Road.X; Out.SeatZ = Road.Z;
+		if (Live->RadiusM > 0.) Out.SeatM = Live->RadiusM;
+	}
+	if (S47TownAnchorsLocal::LivePoint(Stage, Id, Road))
+	{
+		Out.bLiveStage = true;
+		Out.StageX = Road.X; Out.StageZ = Road.Z;
+		// StagePoint adds the measured floor or canopy. Sample the current relief,
+		// including after a mode switch that leaves the same world coordinates.
+		const double BaseY = Out.Kind == EAnchor::Room6Window ? S47Geo::MOTEL_AT().Y : S47RoadTerrain::SurfaceY(Road.X, Road.Z);
+		Out.StageUp = Road.Y - BaseY;
+	}
+	if (Out.bLiveSeat && Out.bLiveStage) Out.bFromMarks = false;
+	C.A[I] = Out;
 	return C.A[I];
 }
 
@@ -1314,13 +1366,21 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 			if (K == EAnchor::GasForecourt) BeginWitness(M, *F, A); // N-17 (s47.town.Witness17)
 			A.Drawn = A.Stage;
 			A.ArcDeg = -70; A.ArcDir = 1;
-			if (D.Act == EAct::WindowShadow && !FindRoom6Window(M, A)) FitWindow(M, A);
+			if (D.Act == EAct::WindowShadow)
+			{
+				// Keep the original fit for the as-baked point. A moved live Stage owns
+				// its position, while the window still supplies orientation and size.
+				const FVector Placed = A.Stage;
+				if (!FindRoom6Window(M, A)) FitWindow(M, A);
+				if (An.bLiveStage && !FVector(An.StageX, An.StageUp, An.StageZ).Equals(FVector(D.StageX, D.StageUp, D.StageZ), .001))
+					A.Stage = Placed;
+			}
 			Build(M, A);
 			A.G->SetVisible(false);
 			if (UPointLightComponent* L = A.Lamp.Get()) L->SetVisibility(false); // (ROUND2: nothing lit before it shows)
 			if (UPointLightComponent* L = A.Rim.Get()) L->SetVisibility(false);
 			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the player is on the Seat (%s), night %d %02d:%02d; its %s waits to show out of view (%s)"), D.Id, TypeName(D.Type), Night,
-				int32(Hour), int32(FMath::Fmod(Hour * 60., 60.)), ActName(D.Act), An.bFromMarks ? TEXT("from the marks") : TEXT("the town's own geometry"));
+				int32(Hour), int32(FMath::Fmod(Hour * 60., 60.)), ActName(D.Act), Placement(An));
 			break;
 		}
 		if (A.Phase == EPhase::None) return;

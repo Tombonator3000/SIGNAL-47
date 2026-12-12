@@ -109,13 +109,14 @@ namespace S47TownAnchors
 	{
 		EAnchor Kind = EAnchor::GasForecourt;
 		bool bFromMarks = false;
+		bool bLiveSeat = false, bLiveStage = false;
 		double SeatX = 0, SeatZ = 0, SeatM = 0;
 		double StageX = 0, StageUp = 0, StageZ = 0;
 	};
 	// From marks first (the note begins with the id, the next character not a letter, digit or '_'; the last of each kind wins), else the
 	// list. Pure.
 	SIGNAL47_API FAnchor Resolve(EAnchor A, TArrayView<const FS47DirectorMark> Marks);
-	SIGNAL47_API const FAnchor& Get(EAnchor A); // from the marks file, read once a session
+	SIGNAL47_API const FAnchor& Get(EAnchor A); // each live actor overrides its own part of the session marks / definition
 	SIGNAL47_API bool OnSeat(const FAnchor& A, double RoadX, double RoadZ);
 	inline constexpr double MarkSeatInM = 3, MarkSeatOutM = 10; // a Seat a mark has placed: this radius indoors, out of doors
 
