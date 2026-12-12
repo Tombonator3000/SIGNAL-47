@@ -15,6 +15,7 @@
 #include "CollisionShape.h"
 #include "Materials/MaterialInterface.h"
 #include "CoreGlobals.h"
+#include "Misc/CommandLine.h"
 #include "UObject/GarbageCollection.h"
 
 void US47FreeformCarryContact::Hit(UPrimitiveComponent* Body,AActor* Other,UPrimitiveComponent* Part,FVector Impulse,const FHitResult& Contact)
@@ -140,7 +141,13 @@ void FS47FreeformCarry::Stop()
 bool FS47FreeformCarry::Release(bool Drop)
 {
  if(!Live()||LastState!=2||!M->Freeform||M->Freeform->Held())return false;auto* C=Body();if(!C)return false;FHitResult H;
- const FVector Start=C->GetComponentLocation();if(!Ground(Start,H))return false;
+ const FVector Start=C->GetComponentLocation();
+ const bool bFirm=Ground(Start,H);
+#if !UE_BUILD_SHIPPING
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47StoreCollisionCheck")))
+  UE_LOG(LogTemp,Display,TEXT("S47 parcel ground: firm=%d start=%s hit=%s position=%s normal=%s"),int32(bFirm),*Start.ToString(),*GetNameSafe(H.GetComponent()),*H.ImpactPoint.ToString(),*H.ImpactNormal.ToString());
+#endif
+ if(!bFirm)return false;
  SupportPoint=H.ImpactPoint;SupportNormal=H.ImpactNormal;
  // The support is a measured local contact patch, never an invented floor.
  // Query-only native scenery is also enforced by the sweep guard each update.

@@ -817,7 +817,17 @@ void FS47FreeformWorld::OverrideExisting()
 
 bool FS47FreeformWorld::Build()
 {
- if(bBuilt){if(M&&M->Web){InstallPumpModel(M->Web->Handle(TEXT("world.legs.road.area.group")));InstallServiceCabinet();}return true;}if(!M||!M->Web||!M->Web->IsLoaded()||!M->Inter)return false;
+ if(bBuilt)
+ {
+  if(M&&M->Web)
+  {
+   // Begin also runs on Continue. Reuse the same pump choice as the initial meter placement below.
+   if(S47OneStation::FreeformTripo())InstallPumpModel(M->Web->Handle(TEXT("world.legs.road.area.group")));
+   InstallServiceCabinet();
+  }
+  return true;
+ }
+ if(!M||!M->Web||!M->Web->IsLoaded()||!M->Inter)return false;
  const int32 Saro=M->Web->Handle(TEXT("ext.group")),Road=M->Web->Handle(TEXT("world.legs.road.area.group"));if(Saro<0||Road<0)return false;
  // The existing photo-lab storage has film cartons. This small labelled stock
  // carton brings that supply to the dry camera bench without changing its model.

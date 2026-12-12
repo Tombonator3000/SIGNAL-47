@@ -1063,11 +1063,15 @@ void FS47FreeformTest::Step(double Dt)
        FString::Printf(TEXT("%s streamed root, area visibility and effective query collision in %s"),Id,Area)))return false;
     if(FCString::Strcmp(Id,TEXT("gasStation"))==0)Station=C;
    }
+   const bool bTrimmed=S47OneStation::FreeformTripo();
+   if(!Check(Station&&Station->GetStaticMesh()->GetName().Contains(TEXT("_NoRegularPump"))==bTrimmed&&F.Field->TripoPumpLoaded()==bTrimmed,
+     FString::Printf(TEXT("REGULAR pump matches the selected station variant in %s (mesh %s, separate pump %d)"),Area,
+       *GetNameSafe(Station?Station->GetStaticMesh():nullptr),int32(F.Field->TripoPumpLoaded()))))return false;
    // Freeform opens the rear rooms on the first town tick. Begin() in the stock fixture
    // closes them again just before the second return to SARO.
    if(Stage==0||Stage==87083)
    {
-    const TCHAR* Plain=S47OneStation::FreeformTripo()?TEXT("SM_CalicheStation_NoRegularPump"):TEXT("gas_station_Station");
+    const TCHAR* Plain=bTrimmed?TEXT("SM_CalicheStation_NoRegularPump"):TEXT("gas_station_Station");
     return Check(Station&&!Station->IsVisible()&&Station->GetStaticMesh()->GetName()==Plain
        &&Station->GetCollisionResponseToChannel(ECC_Visibility)==ECR_Block,TEXT("plain station hidden in SARO with query collision"));
    }
@@ -1107,6 +1111,7 @@ void FS47FreeformTest::Step(double Dt)
   auto StockUnchanged=[&](){return F.InventoryCount(TEXT("fuse"))==ShopFuses&&F.InventoryCount(TEXT("relay"))==ShopRelays;};
   auto Place=[&](const FVector& P){M->Player->Place(P.X,P.Z,0);};
   auto Aim=[&](const FVector& Target){const FVector Eye(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);const FVector D=Target-Eye;M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());};
+  auto StandAtParcel=[&](){Place(FVector(S47OneStation::Wants(S47OneStation::EPart::Fixtures)?7981.0:7981.8,0,2068.8));};
   auto PickSupply=[&](const FString& Supply) {
    M->UI->Close(true);
    const FString Id=TEXT("ff:shelf:")+Supply;
@@ -1245,14 +1250,15 @@ void FS47FreeformTest::Step(double Dt)
   {
    if(M->World->bBusy)return;
    if(!Check(F.Field->ParcelStage()==1&&Contents()&&StockUnchanged()&&F.Budget()==ShopCash-35&&F.Field->DeliveredParcels()==ShopDelivered&&F.Field->CargoDeliveries()==ShopCargo,TEXT("disk Continue before pickup retains the complete paid counter basket without charge, stock or delivery credit")))return;
-   F.Director->Stop();M->UI->Close(true);const FVector Parcel=F.Field->InteractionPoint(TEXT("ff:parcel"));Place(FVector(S47OneStation::Wants(S47OneStation::EPart::Fixtures)?7981.0:7981.8,0,2068.8)); /* ONE-STATION: within reach of the parcel on the long run */Aim(Parcel);Go(87051,.3);return;
+   F.Director->Stop();M->UI->Close(true);const FVector Parcel=F.Field->InteractionPoint(TEXT("ff:parcel"));StandAtParcel(); /* ONE-STATION: within reach of the parcel on the long run */Aim(Parcel);Go(87051,.3);return;
   }
   if(Stage==87051)
   {
    if(!Check(M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE())==TEXT("ff:parcel"),TEXT("native interaction ray reaches the paid counter parcel")))return;
    M->Player->OnUse(TEXT("ff:parcel"));
    if(!Check(F.Field->ParcelStage()==2&&Contents()&&!F.Field->Purchase(TEXT("fuse"))&&F.Budget()==ShopCash-35,TEXT("pickup carries the complete paid basket and locks further remote purchases")))return;
-   // Back away from the counter with real Walker input before releasing the parcel.
+   // TestMove.Y=-1 walks forward. Turn away from the shared till first, into the clear entry aisle.
+   M->Player->Yaw=0.;M->Player->Pitch=-.08;
    Snapshot=S47J::New();S47J::Set(Snapshot,TEXT("startX"),M->Player->Pos.X);S47J::Set(Snapshot,TEXT("startZ"),M->Player->Pos.Z);
    M->Player->TestMove=FVector2D(0,-1);Go(87052,.6);return;
   }
@@ -1260,7 +1266,8 @@ void FS47FreeformTest::Step(double Dt)
   {
    M->Player->TestMove.Reset();
    const FVector2D Before(S47J::Num(Snapshot,TEXT("startX")),S47J::Num(Snapshot,TEXT("startZ")));
-   if(!Check(FVector2D(M->Player->Pos.X-Before.X,M->Player->Pos.Z-Before.Y).Size()>.15,TEXT("actual Walker movement transports the paid basket away from the counter")))return;
+   if(!Check(FVector2D(M->Player->Pos.X-Before.X,M->Player->Pos.Z-Before.Y).Size()>.15&&M->Player->Pos.Z<Before.Y-.15,
+     FString::Printf(TEXT("actual Walker movement transports the paid basket away from the counter (%.3f %.3f to %.3f %.3f)"),Before.X,Before.Y,M->Player->Pos.X,M->Player->Pos.Z)))return;
    if(!Check(F.Field->DropParcel(true)&&F.Field->ParcelStage()==4&&Contents()&&StockUnchanged()&&F.Budget()==ShopCash-35,TEXT("production drop releases the paid basket without inventory or money mutation")))return;
    Go(87053,2.5);return;
   }
@@ -1330,6 +1337,11 @@ void FS47FreeformTest::Step(double Dt)
    if(!Check(!F.Field->Purchase(TEXT("fuse"))&&F.Budget()==ShopCash-5&&F.Field->ParcelContents().FindRef(TEXT("fuse"))==1&&F.InventoryCount(TEXT("fuse"))==98,TEXT("purchase above combined cap99 is rejected without charge or content change")))return;
    if(!PickSupply(TEXT("relay")))return;
    if(!Check(F.Field->Purchase(TEXT("relay"))&&F.Budget()==ShopCash-30,TEXT("second supply remains purchasable when only fuse reaches cap")))return;
+   // The shared till puts the parcel on the long run, outside the 2.8 m pickup radius of the shelf fixture.
+   StandAtParcel();
+   const FVector AtParcel=F.Field->InteractionPoint(TEXT("ff:parcel"));
+   if(!Check(FVector2D(M->Player->Pos.X-AtParcel.X,M->Player->Pos.Z-AtParcel.Z).Size()<=2.8,
+     TEXT("boundary fixture is within actual parcel reach")))return;
    F.Field->Use(TEXT("ff:parcel"));if(!Check(F.Field->ParcelStage()==2,TEXT("boundary fixture picks up its paid two-item parcel")))return;
    // Simulate an independent stock increase after purchase, retaining paid contents.
    Snapshot=S47J::Read(S47J::Write(F.Field->Save()));S47J::Set(S47J::Obj(Snapshot,TEXT("stock")),TEXT("fuse"),99);F.Field->Begin(Snapshot);
