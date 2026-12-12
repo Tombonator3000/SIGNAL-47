@@ -2680,3 +2680,8 @@ Nattskift på `codex/caliche-originalbutikk` (D321 fortsatt standardinstallasjon
 ## 12.12.2026 kl. 12.34 CET | 2C IN PROGRESS
 - a3923ee03, f3db4aafe og dokumentfletting ef015d52c. Bygg og self PASS. Avgrenset eksport med -S47SnapshotTownBoundOnly. Se ~/scratch-bm/etappe6/town_shells_1212. Første reload feilet på QueryAndPhysics. Rettet 47 QueryOnly og kontrollert 24 NoCollision i nytt kart mot sikret original. reload3.log PASS, 12 ankere, 71 deler. Kopi i backup/Caliche_Town-shells-collision-1212.umap. 79 tidligere filer uendret.
 - -S47TownRemodelTest -S47TownRemodel=all -S47Freeform PASS 443 før og etter. Skumringsbilder 04/08 kontrollert. Uavhengig gjennomgang og test_guard.py PASS. s47-e6-2cverify-1212 kjører før s47-e6-2caudit-1212. Kontroller map.out, results.json og audit.log før videre arbeid. Ikke kjør bake.sh på nytt.
+
+## 12.12.2026 kl. 12.46 CET | Kollisjonskontroll 2A–2C
+- 7df532291 på codex/caliche-originalbutikk. Town 19/19, Grange 21/21, begge kode 0. Kontrollert skjermbilder fra begge og 04/08 i skumring og natt. Før retting. Dokumentkontroll 18 funn, 0 nye.
+- Første match-kjøring fant ikke skript fra relativ sti. Absolutt sti ga entydige treff for alle 724 deler ved null posisjonsavvik. Uavhengig gjennomgang før retting, sikkerhetskopier bytekontrollert før lagring. Rettet bare genererte statiske deler, 626 totalt. repair.out og *-post.json i ~/scratch-bm/etappe6/town_shells_1212. Gjenåpning 0 feil, 0 advarsler. TerrainRoads 97 QueryOnly / 251 av, Outposts 191 / 185. Bykart uendret.
+- s47-e6-profiles-1212 via q.py. Sjekk profiles.out og routes-profiles i samme mappe. Ikke kjør repair.sh igjen. Kart ikke i Git. Bevar også eldre v3/v2. Ingen ny pakke.
