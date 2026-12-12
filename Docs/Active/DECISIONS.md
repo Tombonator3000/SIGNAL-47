@@ -28,6 +28,8 @@ Editoren skal være primær for visuell plassering. Bevar manuelle endringer, st
 
 **Implementert i 679f7c573** Mesa V2 aktiverer de sju faste delene samlet når modellsett og gangplan passer. Ved frakoblet privat pakke eller eldre variant forblir kartdelene skjult og originalbygget brukes. Materialer og skygger kan redigeres. Dørene og gangplanen styres fortsatt i kode. Valgt delrute krever oppvarming og egne PARTIAL-resultater. Ugyldig eller gjentatt rutevalg skal feile.
 
+**Implementert i a68b88275** Kontrollrommets passive gulv, konsoll og RX3 eies av SARO_Observatory. Nivået kan overstyre plassering og materialer innenfor formkravene. Delene arver rommets synlighet og har ingen egen kollisjon. Uavhengige brytere for innredning og mottakerdetaljer beholdes. Koden eier fortsatt lampene, indikatorene, strømhendelen, interaksjonene og de eksisterende kollisjonsformene. Det skal være trygt å starte på et eldre kart.
+
 På den opprinnelige bakken uten TownBuildings gir sporingen andre helninger og høyder. Bruk den sammenhengende beregnede gangplanen ved -S47PropsOff og -S47TownBuildingsOff. Behold kartdelene skjult uten kollisjon i disse variantene og samme toleranser for vanlig spill.
 
 **Implementert i dd964d3f5** Toalettets seks faste modeller ligger i SARO_Observatory. WC, vask, bøtte og håndklær har spørringskollisjon på S47Use mens de er bundet. Alle seks skal være passive når de leveres tilbake. Speil og lysrør beholder dynamiske materialer. Samme koordinater som i importen er nødvendig for samsvar med spillfunksjonene.

@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 21.08 CET over c2a21e812. Fem lokale kontrollromsfiler. D333 og 144 andre statuslinjer bevart. wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler, wt-n1 9d71308d8. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Se systemctl --user status s47-e6-control-1212, control/start.out, control/extra.out og control/editcheck/all.out. Én jobb via q.py. Kontroller begge av-valg og manuell endring før control/stage.sh. Bevar etappe6/backup/SARO_Observatory-before-control-1212.umap. Forberedte kirkeendringer bare i church33, uavhengig av ordinær Town.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 21.20 CET over a68b88275. D333 og 144 øvrige statuslinjer bevart. wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler, wt-n1 9d71308d8. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Kontrollrom lokalt verifisert. Se systemctl --user list-units 's47-e6-*', control/checkpoint.out og church33/start.out. Neste er 33 faste kirkedeler. Én jobb via q.py. Bevar etappe6/backup inkludert baked-63-1212. Ingen endring av D333.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
