@@ -14,6 +14,10 @@ Editoren skal være primær for visuell plassering. Bevar manuelle endringer, st
 
 **Implementert i 929088c0c** Caliche_Town eier plassering, form, farge og grunnstyrke for 138 lys i de fire ombygde bygningene. ID for bygg og lyspunkt følger aktør og komponent. Ordinær lysmodus bruker nivået. Eksisterende styring av åpningstider, strøm, glød, flimmer og skygger beholdes. Andre lysmoduser og manglende binding bruker fortsatt spillets bygger. Verifiser faktisk binding per bygg mot en separat, ubundet referanse. Antall registrerte lys alene beviser ikke at kartet er i bruk.
 
+**Implementert i 1ba0c3a08** Faste deler av kirkegårdens mur, portinnramming og gjerde ligger i Caliche_Town. Farge og ruhet kommer fra 14 delte materialinstanser. MPC_Web styrer NativeLighting. Portblad og bruk blir i spillet. Bare deler merket S47SiteAutoSeat får automatisk vertikal bakketilpasning.
+
+**Forslag til kontroll i 2D og 3** Behold eksisterende streaming. Town, SARO og kunstnivået kan bruke AlwaysLoaded. Terreng og utposter må kunne skjules av områdestyringen. UE 5.8.4 låser synligheten for AlwaysLoaded. Prøv derfor disse to som innlastede dynamiske nivåer i Levels med identitetstransform og separat synlighetsstyring. Behold nødvendige projeksjoner for andre koordinatsystemer. Gjenbruk nivåene når de finnes. Tilbakefør materialer, lys, kollisjon og synlighet ved eierskifte. Verifiser ny Web i samme verden før bytte av oppstartskart.
+
 **Forslag til utprøving** Teknikkene i [Etappe 7](TODO.md#etappe-7) vurderes etter migreringen. Endringer krever målbar nytte for spill eller atmosfære og kontroll av kostnad på utviklingsmaskinen.
 
 ## Tom 7. desember kl. 22.45: svar om spilløkka i Night Shift
