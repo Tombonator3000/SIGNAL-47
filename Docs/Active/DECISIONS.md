@@ -10,6 +10,8 @@ Fullfør Etappe 6 i UE 5.8.4 med dagens koordinatøyer og AreaTransform/LevelTra
 
 Editoren skal være primær for visuell plassering. Bevar manuelle endringer, stabile identiteter og spillreferanser ved ny generering. Bruk varige ressurser og redigerbare grupper der instanser trengs. Simulering og vedvarende spilltilstand kan fortsatt ligge i C++. Eksponer relevante valg gjennom Unreal-egenskaper, Blueprint, dataressurser, tabeller, materialinstanser og editorverktøy.
 
+**Implementert i 2C** Legg til kontrollerte deler i Caliche_Town fra en gjennomgått liste. En ny kjøring skal avvise ukjente eller doble nøkler før lagring. Kontroller eksisterende aktører mot sikkerhetskopien og åpne kartet i en ny prosess. Plan-ID følger aktøren også om byggerekkefølgen endres. Skole og Grange har egne vegger og trapper i gangplanen. Ved avvik i grunnriss, rotasjon eller skala melder spillet feil og bruker byggemodellen fra planen. Flytting av hele bygg med samlet kollisjon er fortsatt åpen.
+
 **Forslag til utprøving** Teknikkene i [Etappe 7](TODO.md#etappe-7) vurderes etter migreringen. Endringer krever målbar nytte for spill eller atmosfære og kontroll av kostnad på utviklingsmaskinen.
 
 ## Tom 7. desember kl. 22.45: svar om spilløkka i Night Shift

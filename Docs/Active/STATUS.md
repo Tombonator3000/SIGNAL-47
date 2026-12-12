@@ -10,7 +10,9 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 ## 12. desember 2026 | Etappe 6 | 2A–2C IN PROGRESS
 
-**Siste kartendring kl. 12.45 CET** Etter 7df532291 er 264 statiske deler i TerrainRoads og 362 i Outposts rettet uten ny baking. UE tok tilbake standardkollisjon fra modellene ved gjenåpning. 59 deler på gården manglet QueryOnly. Gjenåpning VERIFIED med 348/348 og 376/376 korrekte moduser og kontrollerte kanaler. Ingen HISM endret. Sikrede kart ligger i ~/scratch-bm/etappe6/backup/*-collision-1212.umap.
+**2C IN PROGRESS kl. 13.56 CET** 4aaf3625e og Caliche_Town med skole, Grange og 207 faste dekordeler i Mesa Diner. **VERIFIED ved gjenåpning** 280 modeller, 12 ankere og én nivåmarkør. De 84 tidligere aktørene beholdt sine kontrollerte egenskaper og GUID-er. Ny separat kartkopi i ~/scratch-bm/etappe6/backup/Caliche_Town-sites-diner-1212.umap, SHA-256 med prefiks 21e8e545. Bilder og ruter for disse 209 tilleggene kontrolleres separat. Byhendelser leser fortsatt posisjoner fra S47TownAnchors::Get sin hurtigbuffer. Flytting av nivåanker er foreløpig ikke bekreftet i spill.
+
+**Kollisjonsretting kl. 12.45 CET** Etter 7df532291 er 264 statiske deler i TerrainRoads og 362 i Outposts rettet uten ny baking. UE tok tilbake standardkollisjon fra modellene ved gjenåpning. 59 deler på gården manglet QueryOnly. Gjenåpning VERIFIED med 348/348 og 376/376 korrekte moduser og kontrollerte kanaler. Ingen HISM endret. Sikrede kart ligger i ~/scratch-bm/etappe6/backup/*-collision-1212.umap.
 
 **VERIFIED etter rettingen** FarmV2 28/28 med D01 og T1 sperret, 707,2 m, lagring og retur til bilen. MotelV2 16/16 med tildelt nøkkel og gulvtreff i rom 6. StationWorld 17 kontroller, 2 881 m, fire områdeskifter og Fortsett. Town 19/19, Grange 21/21, TownRemodel 443/443, SchoolWalk 65/65, SchoolAltRoute 31/31 og Night Shift d330-features 8/8.
 
