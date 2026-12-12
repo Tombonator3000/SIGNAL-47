@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex har 2D og 3 kl. 23.15 CET over c6bdf9414. 144 andre oppføringer, wt-lift fe4d50dc6, wt-n1 9d71308d8, wt-loopb 2181c8434 og installert D333 bevares. Rot ~/scratch-bm/etappe6/quick_1212/layers/v2. I arrival39 har Codex files2 og source2.sha. Sjekk systemctl --user is-active s47-e6-arrivalretry-1212 og before2.out, station-before-v2.out, editor-v2.out, isolated2.out og trial-check2.out før fortsettelse. Bare én motorjobb via q.py. Ikke kjør førstekjeden på nytt. Produksjon krever egen godkjenning av bildeparene. Ingen annen agent skriver i repoet.
+Hovedkopi på codex/caliche-originalbutikk. Codex har 2D og 3 kl. 23.35 CET over 05f26f1f3. Sju kildefiler og SARO-kartet i tillegg til 144 andre oppføringer. Behold wt-lift fe4d50dc6, wt-n1 9d71308d8, wt-loopb 2181c8434 og installert D333. Rot ~/scratch-bm/etappe6/quick_1212/layers/v2. Kart lagret. Ikke gjenta append. Sjekk systemctl --user is-active s47-e6-arrivalprod-1212 og arrival39/production/after.out, *-actual-v2.out, self.out. Sammenlign compare-actual-v2 med førbildene før proof2.py og complete2.sh. Én motorjobb via q.py. Forberedelser til 4 i ticker/stage4 utenfor repo.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
