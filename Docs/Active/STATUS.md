@@ -56,6 +56,10 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **2D | VERIFIED på Main kl. 19.58 CET** 5a1c5f5f8. OPS-arkivet besto 9/9. Alle fem faner og hele sidemenyen vises på glass ved 100, 125, 150 og 200 % tekst. Navigasjon 46/46, stasjonsarkiv 13/13, antenneservice med seks gjenopprettinger og selvtest 11 298/11 298 besto. 21 skjermbilder gjennomgått. På første bilde etter Fortsett ved Station 01 var innfadingen 0,94915. Inne var den 0,00000. Etterprøvd med syv bilder, inkludert gjenopprettet veiskjøt. Gjelder bare denne inngangen.
 
+**3 og 7A | VERIFIED i avgrenset spillprøve kl. 20.05 CET** To separate prosesser lastet Main med originalen og en skrivebeskyttet, isolert Town-kopi på 1 028 aktører. I spillet beholdt kaffekannen flytting 7 cm og endret materiale fra krom til keramikk. Dinerens vindusanker flyttet 35 cm i kartet og ble lest fra aktiv aktør. Kontroll av lysplanen ga 200 og 275 lumen. Begge viste 729/729 bygningsdeler, 138/138 lys, 14/14 rom og 18/18 dørblad. Dette måler ikke lysutbytte eller pakket spill.
+
+**2C | BLOCKED i fysisk prøve** Kirkens bakdør stoppet spilleren med lukket blad og svarte på bruk, men utpassering fikk tidsavbrudd i steg 5. Den separate nullfeilkontrollen ved kartprøvene feilet på sju Python-spor fra eksperimentelle editorverktøy under -game. Disse var identiske med tidligere ServiceArray2.
+
 **5 | BLOCKED før frysing** 63 usporede modellfiler. Ingen eksterne referanser funnet i Unreal Asset Registry. Alle fem kontrollnivåene viste Main som referanse. Filene ligger urørt.
 
 **2C VERIFIED for to bonusprøver** Med 923 aktører besto Night Shift strømbrudd på 65,5 s og Dead Air stasjonskontroll med tre bilder og lukket spillprosess. Begge bruker 417 modeller, 138 lys og 148 dekaler. FS47TownSites::Begin krever Freeform for skole, Grange og de 205 delene på kirkegården. Fem bilder fra strømbruddet og tre fra Dead Air gjennomgått.

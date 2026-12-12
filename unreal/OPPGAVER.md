@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 19.58 CET ved 5a1c5f5f8. D333 urørt. 143 opprinnelige statuslinjer, 20 sporede. Bevar wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler og wt-n1 9d71308d8. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Se opsfix/checkpoint.out og systemctl --user list-units 's47-e6-*'. Sjekk persist/result4.out for isolert kopi med 1 028 aktører. Neste kildeprøve er backdoor/start.sh med walk2.patch og persist/part.patch. Kontroller walk1.out og persist/edited-1.out mot source-1.out. Én jobb via q.py. Farm og plan forbereder kun utkast i dale/code og dale/editor. Ingen ny append på originalnivåene. Behold etappe6/backup.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 20.05 CET ved be268f9f4. D333 urørt. Bevar wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler og wt-n1 9d71308d8. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Sjekk systemctl --user list-units 's47-e6-*' og backdoor/trace/start.out. Kun to aktive kildefiler, S47FreeformTest.cpp og S47TownLevel.cpp, i tillegg til 144 andre statuslinjer. Ikke rør øvrige filer. Les walktrace/game.log etter walk1 steg 5. Verifiser årsak før zone.patch. Én jobb via q.py. Dale-utkast holdes i dale/shared, dale/code og dale/editor. Ingen ny append på originalnivåene. Behold etappe6/backup og persist/case_6a70490a411d83a7.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
