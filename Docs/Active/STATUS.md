@@ -80,6 +80,9 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **3 | IN PROGRESS 13.12 kl. 00.13 CET** Main ea8ff4c40 og korrigert testkamera 375e1f0bf. 3238 aktører i editor med 98 HISM og 366 560 instanser. StationWorld 17/17, selvtest 11 299, RX 581, evidence 102 og regress 252 direkte kontroller før kameraretting. VERIFIED i delprøve etter retting med 91 kontroller, sju gjeninnlastinger, ekte siktestråler og sju kontrollerte bilder ved benker og strømbrudd. Fortsett fra tittel med isolert Station 01-lagring viser interiøret under og etter innblending. Gjenstår full gate med 4 og pakket verifikasjon. D333 fortsatt installert.
 
+**4 | IN PROGRESS 13.12 kl. 00.25 CET** 2b7058f7f integrerer 2181c8434 lokalt. VERIFIED i isolert ActiveSame med 43 kontroller, LiveActor for east_ridge, tegn før hendelsen, presentert fartøy, korrekt nattlogg ved avvist og godtatt venting. Hurtiggate med 11337 selvtester. IMPLEMENTED for feltfoto og konsekvenser, øvrige feltprøver og full gate gjenstår. Produksjonskartene har fremdeles ingen av de tolv nøyaktige feltnøklene. Feltreglene avviser manglende plasser før de bruker nattens kvote. Ikke godkjent for vanlig spill eller installasjon.
+
+
 **Åpent under -game** Den separate nullfeilkontrollen i begge kartprøvene feilet på sju Python-spor fra eksperimentelle Unreal-editorverktøy. De 58 linjene var identiske med ServiceArray2. Se logg 12. desember.
 
 **5 | BLOCKED før frysing** 63 usporede modellfiler. Ingen eksterne referanser funnet i Unreal Asset Registry. Alle fem kontrollnivåene viste Main som referanse. Filene ligger urørt.
