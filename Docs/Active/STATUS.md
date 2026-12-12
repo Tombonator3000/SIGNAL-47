@@ -10,7 +10,9 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 ## 12. desember 2026 | Etappe 6 | 2A–2C IN PROGRESS
 
-**2C IN PROGRESS kl. 15.05 CET** Kartet med 580 aktører er prøvd med editorbygg 2de857245. **VERIFIED** 419/419 modeller, 148/148 dekaler, 14 rom med 18 dørblad, 443/443 bygningskontroller og to butikkturer med fire innlastinger, standardpumpe og seks kollisjonstreff. Ni morgenbilder og fem nattbilder gjennomgått før og etter uten ny synlig regresjon. Uavhengig kopi i ~/scratch-bm/etappe6/backup/Caliche_Town-street-1212.umap, SHA-256 begynner med 12ba73b56c. De 311 eldre aktørene beholdt kontrollerte egenskaper. Neste editorbygg med støtte for å knytte bygningslys til kartet er kompilert.
+**2C IN PROGRESS kl. 15.19 CET** Editorbygg 929088c0c med 718 aktører i Caliche_Town. **VERIFIED** 419 modeller, 148 dekaler, 138 lys, 12 ankere og én markør. Gjenåpning beholdt de 580 eldre aktørenes kontrollerte egenskaper. Kartet er lokalt og usporet. Uavhengig kopi i ~/scratch-bm/etappe6/backup/Caliche_Town-lamps-1212.umap, SHA-256 begynner med c4b99d512c.
+
+**VERIFIED med lys** 48/48 i kinoen, 35/35 i radioen, 25/25 i fôrbutikken, 30/30 på sheriffkontoret. Tretten bildepar kontrollert med likt antall aktive lys, skyggekastere og glødende flater per bygg. Town M4 19/19, 432/432 gangkollisjoner og 335/335 bilkollisjoner. 443/443 bygningskontroller, 14 rom med 18 dørblad. Standardpumpe og Tripo i separate butikkprøver med fire Fortsett og seks kollisjonstreff hver. Lysene slukket ved hver retur til SARO. 11 295 selvtester. Før lysene kom inn var også ni morgenbilder og fem nattbilder av hovedgaten gjennomgått. D333 er fortsatt installert.
 
 **VERIFIED før utvidelsen** 11 295 selvtester og to butikkturer fra SARO med fire Fortsett-innlastinger, seks fysiske søyletreff og fem målepunkter for pumpe, synlighet og kollisjon. Rettet uønsket bytte av bensinpumpe ved Fortsett. 298/298 modeller, fire butikkmodeller og terrengmåling for seks bygg besto. Åtte morgenbilder kontrollert. Seks ankerhendelser med 35/35 steg, inkludert fire flyttinger og tilbakeføringer. Fire hendelser krevde tvangsutløsning. Installert D333 uendret.
 
