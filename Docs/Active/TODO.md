@@ -17,7 +17,8 @@ Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang kre
 - [x] **2C San Isidro | VERIFIED på Main** e83de80a2. -S47Freeform -S47Relaunched -S47OwnerAudit -S47FreeformTest -S47ConventWalkTest med egen tom -UserDir under /tmp. Sikting, bruk, bevegelse og gjenopprettet kollisjon i road og diner.
 - [ ] **2C IN PROGRESS** Avklar gjenværende terrengtilpasning ved kirke og skole. Kontroller teksturbehov i Night Shift, forsyninger og pakking med og uten valgfrie ressurser i 5.
 
-- [ ] **2C skolegård | IN PROGRESS** Kontroller høyde, skala og kollisjon før og etter på 30 faste deler. Krev gangruten med og uten ni valgfrie modeller, full scenario- og bildeprøve, bevart bevegelig huske, gjenåpning av Main og 31 trinn med E1 og S1 blokkert.
+- [ ] **2C skolegård | IN PROGRESS** På nytt bygg kreves 129/129 veier, fire sammenhengende områder, tre aktive figurer med første ID bevart i natt 9-prøven, 14 kontroller og alle seks bilder vurdert visuelt. Kontroller også eierskap når et annet besøk bruker samme sted. Gjenta gangruten med og uten ni modeller siden kollisjonskoden er endret. Verifiser så ordinær Town, Main og 31 trinn med E1 og S1 sperret.
+  - **Gameplay Visibility Audit | DEFERRED** Skolebesøket er IMPLEMENTERT og AKTIVERBART i styrt prøve. Klokken ble satt til 22.40. Besøket startet først 23.10 på natt ni. Kontroller ventetid, sikten fra gården og overgangen fra bjelle til besøk i vanlig Freeform. OPPDAGBAR, FORSTÅELIG og VERIFISERT I VANLIG SPILL er uavklart.
 
 - [x] **2C kirke | VERIFIED i editor og -game** b8cda382b har 33 faste deler i tillegg til de 105 modellene. Terrengfølgende deler står igjen i kode. Gjenta pakkeprøvene i trinn 5.
 
