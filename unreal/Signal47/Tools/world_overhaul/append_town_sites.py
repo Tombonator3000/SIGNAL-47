@@ -73,7 +73,115 @@ def sources(args):
         require(args.decal_log and args.frontkit_log, 'Require the full street')
         parts.update(sites)
         sites = read_lights(args.light_log)
+    if getattr(args, 'cemetery_log', None):
+        require(args.light_log and args.previous_report, 'Expected the complete lit street')
+        parts.update(sites)
+        sites = cemetery_boundary(inventory, args.cemetery_log)
+        require(not (parts.keys() & sites.keys()), 'Duplicate perimeter')
     return parts, anchors, sites
+
+
+BOUNDARY = 'S47TownPart.cemetery.'
+
+
+def cemetery_boundary(inventory, audit):
+    # Reviewed indices in the pinned V2 export. The standalone moving gate bars are never candidates.
+    result = {}
+    for i in range(205):
+        name = f'S47TempSite_cemetery_{i}'
+        m, = [e for e in inventory if e['ComponentName'] == name and e['SourceOwner'].endswith(':S47TownSites')]
+        require(m['StaticMesh'] in ('/Engine/BasicShapes/Cube.Cube', '/Engine/BasicShapes/Cylinder.Cylinder')
+                and m['bVisible'] and not m['IsHISM'] and m['CastShadow'] and m['ReceivesDecals']
+                and m['CollisionEnabled'] == 'QueryOnly' and m['VisibilityResponse'] == 'Block'
+                and m['MaterialOverrides'] == [{'SlotIndex': 0, 'MaterialPath': '/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque'}],
+                f'Unexpected boundary part {name}')
+        group = 'wall' if i < 42 else 'gate' if i < 66 else 'fence'
+        key = f'{BOUNDARY}{group}_{i:03d}'
+        result[key] = dict(m, DynamicRoleTag=key)
+    rows = audit.read_bytes()
+    lines = rows.decode('utf-8').splitlines()
+    require(lines and 'Log file closed' in lines[-1] and sum('Log file closed' in l for l in lines) == 1,
+            'Incomplete cemetery audit')
+    seen, colours = set(), {}
+    fingerprint = hashlib.sha256(rows).hexdigest()
+    for line in lines:
+        if 'S47_CEMETERY' not in line:
+            continue
+        match = re.fullmatch(r' key=(\S+) hex=([0-9a-fA-F]{6}) rgb=([0-9.eE,+-]+) bound=0',
+                             line.partition('S47_CEMETERY')[2].rstrip())
+        require(match, f'Invalid cemetery audit row {line}')
+        key, tint, values = match.groups()
+        require(key in result and key not in seen, f'Unexpected cemetery key {key}')
+        seen.add(key)
+        rgb = tuple(map(float, values.split(',')))
+        expected = tuple(v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4
+                         for v in (b / 255 for b in bytes.fromhex(tint)))
+        require(len(rgb) == 3 and all(abs(v - ref) < 2e-6 for v, ref in zip(rgb, expected)), f'Colour {key}')
+        name = 'MI_Cemetery_' + tint.lower()
+        require(colours.setdefault(name, rgb) == rgb, f'Inconsistent colour {name}')
+        path = f'{CEMETERY}/{name}.{name}'
+        result[key].update(MaterialOverrides=[dict(SlotIndex=0, MaterialPath=path)], rgb=rgb, audit=fingerprint)
+    require(seen == result.keys(), f'Missing sites {result.keys() - seen}')
+    return result
+
+
+CEMETERY = '/Game/Signal47/Baked/Town/Cemetery'
+WEB_LIT = '/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque'
+SCALARS = {'Roughness': .9}
+
+
+def check_native_lighting():
+    # import_web.py wires NativeLighting to MPC_Web. AS47Web sets it per world.
+    collection = unreal.load_asset('/Game/Web/Base/MPC_Web.MPC_Web')
+    require(isinstance(collection, unreal.MaterialParameterCollection)
+            and sum(str(param.get_editor_property('parameter_name')).lower() == 'nativelighting'
+                    for param in collection.get_editor_property('scalar_parameters')) == 1,
+            'Missing NativeLighting in MPC_Web')
+
+
+def check_colour(mi, path, rgb):
+    lib = unreal.MaterialEditingLibrary
+    require(isinstance(mi, unreal.MaterialInstanceConstant) and mi.get_path_name() == path
+            and mi.get_editor_property('parent') == unreal.load_asset(WEB_LIT), f'Wrong instance {path}')
+    c = lib.get_material_instance_vector_parameter_value(mi, 'Color')
+    require(all(abs(v - target) < 2e-6 for v, target in zip((c.r, c.g, c.b, c.a), (*rgb, 1.))), f'Colour {path}')
+    for key, target in SCALARS.items():
+        require(abs(lib.get_material_instance_scalar_parameter_value(mi, key) - target) < 2e-6,
+                f'Scalar {key} on {path}')
+
+
+def cemetery_instances(content, sites, create):
+    # Level and all meshes were checked before this step. Reserve a fresh directory for the whole palette.
+    lib, assets = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary
+    parent = unreal.load_asset(WEB_LIT)
+    require(isinstance(parent, unreal.Material) and parent.get_path_name() == WEB_LIT
+            and 'nativelighting' not in {str(n).lower() for n in lib.get_scalar_parameter_names(parent)}
+            and 'color' in {str(n).lower() for n in lib.get_vector_parameter_names(parent)}
+            and all(k.lower() in {str(n).lower() for n in lib.get_scalar_parameter_names(parent)} for k in SCALARS),
+            'Missing Web material or parameters')
+    folder = content / CEMETERY.removeprefix('/Game/')
+    palette = {e['MaterialOverrides'][0]['MaterialPath']: e['rgb'] for e in sites.values()}
+    require(folder.resolve() == folder.absolute() and (not folder.exists() or not any(folder.iterdir())),
+            f'Unsafe or occupied palette directory {folder}')
+    for path in palette:
+        require(not assets.does_asset_exist(path.partition('.')[0]), f'Existing material {path}')
+    if not create:
+        return
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    pending = []
+    for path, rgb in sorted(palette.items()):
+        package, _, name = path.partition('.')
+        require(not assets.does_asset_exist(package), f'Concurrent creation {path}')
+        mi = tools.create_asset(name, CEMETERY, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        require(mi and mi.get_path_name() == path, f'Cannot create {path}')
+        lib.set_material_instance_parent(mi, parent)
+        lib.set_material_instance_vector_parameter_value(mi, 'Color', unreal.LinearColor(*rgb, 1.))
+        for k, v in SCALARS.items():
+            lib.set_material_instance_scalar_parameter_value(mi, k, v)
+        lib.update_material_instance(mi)
+        check_colour(mi, path, rgb)
+        pending.append(mi)
+    return pending
 
 
 def access_parts(assembly, inventory):
@@ -473,7 +581,12 @@ def inspect_level(editor, parts, anchors, sites):
             wanted = [unreal.CollisionResponseType.ECR_IGNORE.value] * 6
             if not passive:
                 store = key.startswith('S47TownPart.store.')
-                count = 2 if key in baker.TOWN_USE_MODELS else 1
+                boundary = key.startswith(BOUNDARY)
+                if boundary:
+                    check_colour(comp.get_material(0), entry['MaterialOverrides'][0]['MaterialPath'], entry['rgb'])
+                    require(comp.get_editor_property('mobility') == unreal.ComponentMobility.MOVABLE
+                            and 'S47SiteAutoSeat' in tags, f'Perimeter seat {key}')
+                count = 2 if boundary or key in baker.TOWN_USE_MODELS else 1
                 wanted[:count] = [unreal.CollisionResponseType.ECR_BLOCK.value] * count
                 if store:
                     require(comp.get_editor_property('mobility') == unreal.ComponentMobility.MOVABLE
@@ -487,7 +600,7 @@ def inspect_level(editor, parts, anchors, sites):
     return states
 
 
-def append_site(editor, key, entry):
+def append_site(editor, key, entry, palette=None):
     if key.startswith('S47TownLight_'):
         return add_light(editor, key, entry)
     if key.startswith('S47TownDecal.'):
@@ -495,22 +608,30 @@ def append_site(editor, key, entry):
     actor = editor.spawn_actor_from_class(unreal.StaticMeshActor, baker._ue_vec(entry['Location']),
                                           baker._ue_rot(entry['Rotation']))
     comp = actor.static_mesh_component
-    movable = key.startswith('S47TownPart.store.')
+    movable = key.startswith(('S47TownPart.store.', BOUNDARY))
     comp.set_mobility(unreal.ComponentMobility.MOVABLE if movable else unreal.ComponentMobility.STATIC)
     comp.set_static_mesh(unreal.load_asset(entry['StaticMesh']))
     for slot in entry['MaterialOverrides']:
-        comp.set_material(slot['SlotIndex'], unreal.load_asset(slot['MaterialPath']))
+        path = slot['MaterialPath']
+        comp.set_material(slot['SlotIndex'], palette[path] if palette else unreal.load_asset(path))
     comp.set_cast_shadow(entry['CastShadow'])
     comp.set_receives_decals(entry['ReceivesDecals'])
     baker._apply_walker_collision(comp, entry)
+    tags = [key]
+    if key.startswith(BOUNDARY):
+        comp.set_collision_response_to_channel(baker._use_channel(), unreal.CollisionResponseType.ECR_BLOCK)
+        tags.append('S47SiteAutoSeat')
     actor.set_actor_scale3d(baker._ue_vec(entry['Scale3D']))
-    baker._add_actor_tags(actor, [key])
+    baker._add_actor_tags(actor, tags)
     actor.set_actor_label(entry['ComponentName'])
     actor.set_folder_path('Baked/Town/' + key.split('.')[1])
 
 
 def main(args):
     parts, anchors, sites = sources(args)
+    if getattr(args, 'cemetery_log', None):
+        check_native_lighting()
+    audit = next(iter(sites.values()))['audit'] if getattr(args, 'cemetery_log', None) else None
     content = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()))
     package = content / 'Signal47/Maps/Caliche_Town.umap'
     require(not package.is_symlink() and not args.backup.samefile(package), 'Require independent backup')
@@ -520,7 +641,8 @@ def main(args):
     require(levels.load_level('/Engine/Maps/Entry') and levels.load_level(MAP), 'Cannot reopen Town')
     if args.mode == 'verify':
         report = json.loads(args.report.read_bytes())
-        require(report['mode'] == 'append' and report['backup'] == before, 'Wrong append report')
+        require(report['mode'] == 'append' and report['backup'] == before
+                and report.get('cemetery_audit') == audit, 'Wrong append report')
         current = inspect_level(editor, {**parts, **sites}, anchors, sites)
         require(current == report['actors'], 'Actor state changed after reload')
     else:
@@ -531,6 +653,11 @@ def main(args):
             previous = json.loads(args.previous_report.read_bytes())
             require(previous['mode'] == 'append' and current == previous['actors'], 'Town differs from reviewed report')
         for entry in sites.values():
+            if audit:
+                mesh = unreal.load_asset(entry['StaticMesh'])
+                require(isinstance(mesh, unreal.StaticMesh) and mesh.get_path_name() == entry['StaticMesh'],
+                        f"Missing mesh {entry['StaticMesh']}")
+                continue
             if 'componentClass' in entry:
                 actor_class(entry)
                 continue
@@ -538,14 +665,28 @@ def main(args):
                      [entry['StaticMesh']] + [m['MaterialPath'] for m in entry['MaterialOverrides']])
             for path in paths:
                 require(unreal.load_asset(path) is not None, f'Missing {path}')
+        if audit:
+            pending = cemetery_instances(content, sites, args.mode == 'append')
         if args.mode == 'append':
+            palette = {mi.get_path_name(): mi for mi in pending} if audit else None
             for key, entry in sites.items():
-                append_site(editor, key, entry)
+                append_site(editor, key, entry, palette)
             updated = inspect_level(editor, {**parts, **sites}, anchors, sites)
             require(all(updated[k] == v for k, v in current.items()), 'Existing actors changed')
             current = updated
+            if audit:
+                # Save only after actor checks. Never replace an existing package.
+                require(digest(package) == digest(args.backup) == before, 'Concurrent edit')
+                for mi in pending:
+                    dest = content / CEMETERY.removeprefix('/Game/') / (mi.get_name() + '.uasset')
+                    require(not dest.exists() and not dest.is_symlink()
+                            and unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False),
+                            f'Cannot save new material {dest}')
         with args.report.open('x', encoding='utf-8') as output:
-            json.dump(dict(mode=args.mode, backup=before, actors=current), output, allow_nan=False)
+            data = dict(mode=args.mode, backup=before, actors=current)
+            if audit:
+                data['cemetery_audit'] = audit
+            json.dump(data, output, allow_nan=False)
         if args.mode == 'append':
             require(digest(package) == digest(args.backup) == before, 'Concurrent map or backup edit')
             require(levels.save_current_level(), 'Town save failed')
@@ -563,6 +704,7 @@ if __name__ == '__main__':
     parser.add_argument('--frontkit-log', type=Path)
     parser.add_argument('--decal-log', type=Path)
     parser.add_argument('--light-log', type=Path)
+    parser.add_argument('--cemetery-log', type=Path)
     parser.add_argument('--previous-report', type=Path)
     parser.add_argument('--mode', required=True, choices=('dry-run', 'append', 'verify'))
     main(parser.parse_args())

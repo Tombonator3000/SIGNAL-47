@@ -122,7 +122,9 @@ UStaticMeshComponent* FS47TownLevel::Claim(FName Key, const FTransform* WalkPlan
  // A moved model must never silently separate from its plan's walls, exits and stairs.
  if (WalkPlan && (FVector::Dist2D(Part->GetComponentLocation(), WalkPlan->GetLocation()) > 1.0
      || !Part->GetComponentQuat().Equals(WalkPlan->GetRotation(), 1.e-5)
-     || !Part->GetComponentScale().Equals(WalkPlan->GetScale3D(), .001)))
+     || (Prop == EProp::Boundary
+         ? FVector::Dist2D(Part->GetComponentScale(), WalkPlan->GetScale3D()) > .001
+         : !Part->GetComponentScale().Equals(WalkPlan->GetScale3D(), .001))))
  {
   UE_LOG(LogTemp, Error, TEXT("S47 Town: %s misaligned with walk plan, keeping runtime part"), *Key.ToString());
   return nullptr;
@@ -131,8 +133,12 @@ UStaticMeshComponent* FS47TownLevel::Claim(FName Key, const FTransform* WalkPlan
  if (Prop != EProp::None)
  {
   if (!WalkPlan || Part->GetStaticMesh() != ExpectedMesh
-      || (Prop == EProp::Store && Part->Mobility != EComponentMobility::Movable)
-      || (Prop != EProp::Home && FMath::Abs(Part->GetComponentLocation().Z - WalkPlan->GetLocation().Z) > 1.0))
+      || (Prop == EProp::Boundary && (!Part->IsRegistered() || !IsValid(Part->GetOwner())
+          || Part->GetComponentTransform().ContainsNaN() || Part->GetComponentScale().Z <= 0
+          || Part->GetCollisionResponseToChannel(ECC_Visibility) != ECR_Block
+          || Part->GetCollisionResponseToChannel(ECC_GameTraceChannel1) != ECR_Block))
+      || ((Prop == EProp::Store || Prop == EProp::Boundary) && Part->Mobility != EComponentMobility::Movable)
+      || (Prop != EProp::Home && Prop != EProp::Boundary && FMath::Abs(Part->GetComponentLocation().Z - WalkPlan->GetLocation().Z) > 1.0))
   {
    UE_LOG(LogTemp, Error, TEXT("S47 Town: %s incompatible with prop plan, keeping runtime part"), *Key.ToString());
    return nullptr;
