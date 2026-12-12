@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 17.51 CET ved 673ef1a7d. I ~/scratch-bm/etappe6/quick_1212/layers/v2 kontroller trial.out, drive1.out, baked-audit/inputs.sha og county-live.sha. Main er opprettet og sikret. Ikke kjør create eller ny baking. Se systemctl --user list-units 's47-e6-*'. Full StationWorld og basket via drive-queue.sh. Deretter lydprøve og faktisk ny Web i samme verden. S47FreeformInWorldTest.cpp er lokal, tape/source.sha og refs/ref.patch. Entry og D333 uendret. wt-lift fe4d50dc6, wt-loopb 2181c8434 og wt-n1 9d71308d8 urørt.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 18.01 CET ved 3b582cde3. Se systemctl --user list-units 's47-e6-*' og ~/scratch-bm/etappe6/quick_1212/layers/v2. drive1.out og refs/start.out besto. web/a1 fant tre etterlatte aktører. Oppfølging i web/cleanup/start.out og web/a2. Ikke kjør create eller ny baking. Før bytte kreves to faktiske Web-livsløp i samme verden uten rester. Bekreft standardstart, én Web og Story, Fortsett og Night Shift. Entry og D333 uendret. wt-lift fe4d50dc6, wt-loopb 2181c8434 og wt-n1 9d71308d8 urørt.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
