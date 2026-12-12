@@ -1089,9 +1089,16 @@ void FS47FreeformTest::Step(double Dt)
     if(Counter){++Counters;continue;}
     // Probe each column's own UCX above the pump. The old canopy still collides in the same space.
     const FVector ColumnCenter=Part->GetComponentLocation()+FVector(0,0,270),Offset(95,0,0);
-    FHitResult Hit;
-    if(!Check(Part->LineTraceComponent(Hit,ColumnCenter-Offset,ColumnCenter+Offset,FCollisionQueryParams(TEXT("S47StoreColumn"),false))&&Hit.bBlockingHit,
-       FString::Printf(TEXT("canopy column UCX blocks a probe in %s"),Area)))return false;
+    // UE 5.8 LineTrace_Geom uses BuildOverlapAll. Check geometry on the component, blocking on the actual visibility channel.
+    FCollisionQueryParams Probe(TEXT("S47StoreColumn"),false);
+    FHitResult ShapeHit,BlockHit;
+    const bool bShape=Part->LineTraceComponent(ShapeHit,ColumnCenter-Offset,ColumnCenter+Offset,Probe);
+    for(UStaticMeshComponent* Other:Parts)
+     if(IsValid(Other)&&Other->GetStaticMesh()&&Other->GetStaticMesh()->GetName()==TEXT("SM_CalicheOld_Canopy"))Probe.AddIgnoredComponent(Other);
+    const bool bBlocks=Part->GetWorld()->LineTraceSingleByChannel(BlockHit,ColumnCenter-Offset,ColumnCenter+Offset,ECC_Visibility,Probe);
+    if(!Check(bShape&&bBlocks&&BlockHit.bBlockingHit&&BlockHit.GetComponent()==Part&&FMath::Abs(ShapeHit.Distance-BlockHit.Distance)<1.f,
+       FString::Printf(TEXT("canopy column UCX blocks a probe in %s (geometry %d at %.1f, visibility %s at %.1f, expected %s)"),
+        Area,int32(bShape),ShapeHit.Distance,*GetNameSafe(BlockHit.GetComponent()),BlockHit.Distance,*Part->GetName())))return false;
     ++Columns;
    }
    return Check(Counters==1&&Columns==2,FString::Printf(TEXT("store collision in %s found %d old counter and %d lifted columns"),Area,Counters,Columns));

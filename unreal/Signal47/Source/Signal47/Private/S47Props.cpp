@@ -875,8 +875,11 @@ void AS47Props::AddLit(UStaticMeshComponent* C, int32 Node, const TSharedPtr<FJs
 		for (int32 I = 0; I < L.Lamps.Num(); ++I) if (L.Lamps[I].Flicker > 0) Fl.Add(I);
 		if (Fl.Num() > 0)
 		{
-			L.FailingLamp = Fl[int32(GetTypeHash(C->GetName()) % uint32(Fl.Num()))];
-			UE_LOG(LogS47Props, Display, TEXT("S47: station look: tube phase %s: lamp %d of %d flickering fails (s47.look.TubePhase %d)"), *C->GetName(), L.FailingLamp, Fl.Num(), TubePhaseOn() ? 1 : 0);
+			// AddLit follows Placed.Add. Keep the legacy fixture seed even when both level roots are named StaticMeshComponent0.
+			const FString FixtureName = !Placed.IsEmpty() && Placed.Last().Comp.Get() == C && C->GetOwner() != W
+				? FString::Printf(TEXT("Prop_%s_%d"), *Placed.Last().Id, Placed.Num() - 1) : C->GetName();
+			L.FailingLamp = Fl[int32(GetTypeHash(FixtureName) % uint32(Fl.Num()))];
+			UE_LOG(LogS47Props, Display, TEXT("S47: station look: tube phase %s: lamp %d of %d flickering fails (s47.look.TubePhase %d)"), *FixtureName, L.FailingLamp, Fl.Num(), TubePhaseOn() ? 1 : 0);
 		}
 	}
 	UE_LOG(LogS47Props, Display, TEXT("S47: props: %s lit by flood %d slot %d: %d glowing materials, %d lights"), *C->GetName(), L.Set, L.Slot, L.Glows.Num(), L.Lamps.Num());
