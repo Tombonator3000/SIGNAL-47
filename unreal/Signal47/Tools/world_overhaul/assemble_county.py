@@ -3,6 +3,7 @@ from collections import Counter
 from pathlib import Path
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -88,33 +89,79 @@ def dale_paths():
     return result
 
 
-def check_dale(a, key, expected, channels):
+CONTROL = 'S47SaroPart.control.'
+PRE_CONTROL = '4cfc25933f177a91c1fd56100a14fb40fa51a7129a3fd3a802cc0fc816d207a6'
+CONTROL_NAMES = {'LivedControlFloor', 'Saro1986_RX3Detail', 'Saro1986_ConsoleTrim'}
+
+
+def check_control(a, c, key):
+    # Match the room driver's role test in mesh-local space. Do not freeze editor transforms.
+    mesh = c.static_mesh
+    require(mesh.get_num_lods() > 0 and mesh.get_num_triangles(0) > 0, 'empty control mesh ' + key)
+    box = mesh.get_bounding_box()
+    x, y, height = [getattr(box.max, f) - getattr(box.min, f) for f in 'xyz']
+    width, depth = max(x, y), min(x, y)
+    roles = {'LivedControlFloor': height < depth and width <= 2 * depth,
+             'Saro1986_RX3Detail': height > width,
+             'Saro1986_ConsoleTrim': 0 < height < width and width > 2 * depth}
+    require(box.get_editor_property('is_valid') and all(map(math.isfinite, (x, y, height)))
+            and depth > 0 and height >= 0 and roles[key.removeprefix(CONTROL)], 'control mesh proportions ' + key)
+    for t in (a.get_actor_transform(), c.get_world_transform()):
+        require(all(math.isfinite(getattr(v, f)) for v in (t.translation, t.scale3d, t.rotation) for f in 'xyz')
+                and math.isfinite(t.rotation.w) and min(t.scale3d.x, t.scale3d.y, t.scale3d.z) > 0,
+                'invalid control transform ' + key)
+    t = c.get_relative_transform()
+    require(all(abs(getattr(t.translation, f)) <= .0001 and abs(getattr(t.rotation, f)) <= .0001
+                and abs(getattr(t.scale3d, f)-1.) <= .0001 for f in 'xyz') and abs(abs(t.rotation.w)-1.) <= .0001
+            and not a.get_editor_property('is_editor_only_actor')
+            and not c.get_editor_property('generate_overlap_events') and not c.get_editor_property('can_ever_affect_navigation')
+            and c.get_editor_property('cast_shadow') == a.get_editor_property('cast_shadow'),
+            'control flags or attachment ' + key)
+    materials = c.get_materials()
+    require(len(materials) > 0 and all(materials), 'missing control material ' + key)
+    # A broken TSoftObjectPtr also reads as None in Python. Check its serialized path.
+    for i in range(len(a.get_editor_property('materials'))):
+        path = a.get_placement_material_path(i)
+        require(not path or (i < len(materials) and materials[i].get_path_name() == path),
+                f'unresolved control material {key} slot {i}')
+
+
+def check_optional_saro(a, key, expected, channels, *, trace):
     require(key in expected and isinstance(a, unreal.S47OptionalMeshPart) and len(a.tags) == 1
             and a.get_actor_enable_collision() is False
-            and a.get_editor_property('hidden') and a.get_editor_property('block_visibility')
+            and a.get_editor_property('hidden') and a.get_editor_property('block_visibility') == trace
             and a.root_component and a.root_component.get_editor_property('mobility') == unreal.ComponentMobility.MOVABLE,
-            'invalid Dale placement ' + key)
+            'invalid optional SARO placement ' + key)
     pieces = a.get_components_by_class(unreal.StaticMeshComponent)
     c = a.static_mesh_component
     # Initial parity is checked on append. A replacement must resolve to the
     # saved mesh, and only a known optional package can legitimately be absent.
     saved = a.get_placement_mesh_path()
-    require(saved and saved.startswith('/') and '.' in saved, 'missing Dale mesh path ' + key)
+    require(saved and saved.startswith('/') and '.' in saved, 'missing optional SARO mesh path ' + key)
+    if key.startswith(CONTROL):
+        # Unlike the optional Dale packs, all three original control assets are tracked.
+        require(c, 'missing control model ' + key)
+        channels = [getattr(unreal.CollisionChannel, n) for n in dir(unreal.CollisionChannel) if n.isupper()]
+        channels = [ch for ch in channels if 0 <= getattr(ch, 'value', -1) < 32]
+        require(unreal.CollisionChannel.ECC_VISIBILITY in channels and shell.baker._use_channel() in channels,
+                'control channels unavailable')
     if not c:
         package = expected[key].split('.')[0]
         require(saved == expected[key] and not pieces and
                 not (CONTENT / (package.removeprefix('/Game/') + '.uasset')).is_file(),
-                'unavailable replacement or failed Dale registration ' + key)
+                'unavailable replacement or failed optional SARO registration ' + key)
         return False
     require(c and len(pieces) == 1 and c == pieces[0] and c.get_owner() == a and c.get_attach_parent() == a.root_component
             and c.static_mesh and c.static_mesh.get_path_name() == saved
             and c.get_editor_property('visible') and not c.get_editor_property('hidden_in_game')
             and c.get_editor_property('mobility') == unreal.ComponentMobility.MOVABLE
             and c.get_collision_object_type() == unreal.CollisionChannel.ECC_WORLD_DYNAMIC
-            and c.get_editor_property('body_instance').get_editor_property('collision_enabled') == unreal.CollisionEnabled.QUERY_ONLY
+            and c.get_editor_property('body_instance').get_editor_property('collision_enabled') == (unreal.CollisionEnabled.QUERY_ONLY if trace else unreal.CollisionEnabled.NO_COLLISION)
             and all(c.get_collision_response_to_channel(ch) == (unreal.CollisionResponseType.ECR_BLOCK
-                    if ch == unreal.CollisionChannel.ECC_VISIBILITY else unreal.CollisionResponseType.ECR_IGNORE)
-                    for ch in channels), 'invalid Dale model ' + key)
+                    if trace and ch == unreal.CollisionChannel.ECC_VISIBILITY else unreal.CollisionResponseType.ECR_IGNORE)
+                    for ch in channels), 'invalid optional SARO model ' + key)
+    if key.startswith(CONTROL):
+        check_control(a, c, key)
     return True
 
 
@@ -221,7 +268,14 @@ def assemble(mode):
                 unreal.CollisionChannel.ECC_CAMERA, unreal.CollisionChannel.ECC_WORLD_STATIC, unreal.CollisionChannel.ECC_WORLD_DYNAMIC]
     restroom = toilet.manifest()
     # Only the byte-identical last pre-Dale map can omit all 72 placements.
-    legacy = hashlib.sha256((MAPS / 'SARO_Observatory.umap').read_bytes()).hexdigest() == PRE_DALE
+    saro = hashlib.sha256((MAPS / 'SARO_Observatory.umap').read_bytes()).hexdigest()
+    legacy = saro == PRE_DALE
+    control = {}
+    if saro not in (PRE_DALE, PRE_CONTROL):
+        from append_saro_dale import CONTROL_MODELS
+        require(set(CONTROL_MODELS) == CONTROL_NAMES, 'unexpected control manifest')
+        control = {CONTROL + name: model+'.'+model.split('/')[-1] for name, (model, _, _) in CONTROL_MODELS.items()}
+    control_present = 0
     dale, present, saro_guids = {} if legacy else dale_paths(), 0, set()
     pre_mesa = hashlib.sha256((MAPS / 'Caliche_Town.umap').read_bytes()).hexdigest() == PRE_MESA
     mesa = set() if pre_mesa else MESA_KEYS
@@ -256,7 +310,9 @@ def assemble(mode):
                     require(name == owner and tag.casefold() not in keys, 'wrong owner or duplicate ' + tag)
                     if prefix in ('S47SaroPart.', 'S47TownPart.'):
                         if tag.startswith(DALE):
-                            present += int(check_dale(actor, tag, dale, channels))
+                            present += int(check_optional_saro(actor, tag, dale, channels, trace=True))
+                        elif tag.startswith(CONTROL):
+                            control_present += int(check_optional_saro(actor, tag, control, channels, trace=False))
                         elif tag.startswith(MESA):
                             mesa_present += int(check_mesa(actor, tag, channels))
                         elif tag.startswith('S47TownPart.convent.'):
@@ -298,8 +354,10 @@ def assemble(mode):
     require(counts['Caliche_Town'] == 1028 + len(mesa)
             and {k for k in keys if k.startswith(MESA.casefold())} == {k.casefold() for k in mesa}, 'Town count or Mesa keys')
     unreal.log(f'S47 Mesa: {len(mesa)} placements, {mesa_present} present, {len(mesa)-mesa_present} without local model')
-    require(counts['SARO_Observatory'] - len(dale) == 487 and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
-    for prefix, expected in [('s47saropart.', 177 + len(dale)), (toilet.PREFIX.casefold(), 6), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
+    require(control_present == len(control) and {k for k in keys if k.startswith(CONTROL.casefold())} == {k.casefold() for k in control}, 'Control key set')
+    unreal.log(f'S47 Control: {len(control)} placements, {control_present} present')
+    require(counts['SARO_Observatory'] - len(dale) - len(control) == 487 and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
+    for prefix, expected in [('s47saropart.', 177 + len(dale) + len(control)), (toilet.PREFIX.casefold(), 6), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
                              ('s47saropart.eastwing.eastwingprop_', 54), (shell.PREFIX.casefold(), 5),
                              ('s47sarodecal.', 289), ('s47townpart.', 729 + len(mesa)), ('s47townpart.convent.', 105),
                              ('s47towndecal.', 148), ('s47townlight_', 138), ('s47anchor.saro.', 20), ('s47anchor.town.', 12)]:

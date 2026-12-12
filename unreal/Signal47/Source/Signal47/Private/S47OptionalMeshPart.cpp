@@ -41,6 +41,12 @@ FString AS47OptionalMeshPart::GetPlacementMeshPath() const
 	return Mesh.ToSoftObjectPath().ToString();
 }
 
+FString AS47OptionalMeshPart::GetPlacementMaterialPath(int32 Index) const
+{
+	if (!Materials.IsValidIndex(Index) || Materials[Index].IsNull()) return FString();
+	return Materials[Index].ToSoftObjectPath().ToString();
+}
+
 void AS47OptionalMeshPart::RefreshPart()
 {
 	if (IsTemplate() || !GetWorld() || !RootComponent || !RootComponent->IsRegistered()) return;
@@ -63,6 +69,14 @@ void AS47OptionalMeshPart::RefreshPart()
 	C->SetMobility(EComponentMobility::Movable);
 	C->SetStaticMesh(Model);
 	C->SetCastShadow(bCastShadow);
+	// These passive level parts inherit room visibility, never overlaps or navigation.
+	if (ActorHasTag(TEXT("S47SaroPart.control.LivedControlFloor"))
+		|| ActorHasTag(TEXT("S47SaroPart.control.Saro1986_RX3Detail"))
+		|| ActorHasTag(TEXT("S47SaroPart.control.Saro1986_ConsoleTrim")))
+	{
+		C->SetGenerateOverlapEvents(false);
+		C->SetCanEverAffectNavigation(false);
+	}
 	C->SetCollisionObjectType(ECC_WorldDynamic);
 	// The driver masks actor collision until claim. SetCollisionEnabled on the
 	// component compares against that masked value, which can hide a mode change.

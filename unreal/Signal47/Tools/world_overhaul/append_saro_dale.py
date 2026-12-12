@@ -1,4 +1,8 @@
-"""One-time additive import of the 72 passive office props.
+"""Additive placement of optional SARO parts, in two separately guarded passes.
+
+The default pass adds 72 passive office props. --control needs the verified
+office map, a new backup and its append report. It adds the floor, RX3 trim
+and console edges. Both passes refuse a map modified after the last save.
 
 Use separate dry-run, append and verify commandlets. --folder names a test
 copy in Content/Developers. --production targets only the fingerprinted
@@ -68,7 +72,42 @@ def sources(snapshot):
     return rows
 
 
-def assets(rows):
+CONTROL = 'S47SaroPart.control.'
+OFFICE_MAP = '4cfc25933f177a91c1fd56100a14fb40fa51a7129a3fd3a802cc0fc816d207a6'
+OFFICE_REPORT = '6f7813a706f2cf61ca08e638258695253aeef8d175f1d76636a47d0d22a6b50a'
+CONTROL_MODELS = {
+    'LivedControlFloor': ('/Game/Lived/Control/SM_Lived_ControlFloor', 1, 'Control room floor'),
+    'Saro1986_RX3Detail': ('/Game/Signal47/Art/Saro1986/SM_Saro1986_RX3Detail', 8, 'RX3 rack hardware'),
+    'Saro1986_ConsoleTrim': ('/Game/Signal47/Art/Saro1986/SM_Saro1986_ConsoleTrim', 3, 'Console trim and drawers'),
+}
+
+
+def control_sources(snapshot):
+    require(wear.digest(snapshot) == wear.INVENTORY, 'wrong SARO snapshot')
+    rows = {}
+    for row in json.loads(snapshot.read_bytes())['StaticMeshes']:
+        name = row['ComponentName']
+        if name not in CONTROL_MODELS:
+            continue
+        model, slots, label = CONTROL_MODELS[name]
+        key = CONTROL + name
+        shadow = name != 'LivedControlFloor'
+        require(key not in rows and row['Category'] == 'ControlRoom' and row['SourceOwner'] == 'S47Web_0:SARO'
+                and row['Area'] == 'SARO' and row['bVisible'] and row['CastShadow'] == shadow
+                and not row['bTransientMesh'] and not row['IsHISM'] and row['VisibilityResponse'] == 'Ignore'
+                and row['CollisionEnabled'] == 'NoCollision' and row['CollisionProfile'] == 'Custom'
+                and row['StaticMesh'] == model+'.'+model.split('/')[-1]
+                and all(v == 0 for t in ('Location','Rotation') for v in row[t].values())
+                and all(v == 1 for v in row['Scale3D'].values())
+                and [m['SlotIndex'] for m in row['MaterialOverrides']] == list(range(slots)), key)
+        rows[key] = dict(mesh=row['StaticMesh'], materials=[m['MaterialPath'] for m in row['MaterialOverrides']],
+                         xyz=row['Location'], rotation=row['Rotation'], scale=row['Scale3D'], shadow=shadow,
+                         label=label, folder='Baked/SARO/ControlRoom')
+    require(len(rows) == 3, 'missing control room placement')
+    return rows
+
+
+def assets(rows, expected=25):
     result = {}
     for row in rows.values():
         path = row['mesh']
@@ -78,7 +117,7 @@ def assets(rows):
                 and all(mesh.get_material(i) and mesh.get_material(i).get_path_name() == mat
                         for i, mat in enumerate(row['materials'])), 'missing mesh or changed native material ' + path)
         result[path] = mesh
-    require(len(result) == 25, 'unexpected mesh count')
+    require(len(result) == expected, 'unexpected mesh count')
     return result
 
 
@@ -97,8 +136,8 @@ def add(editor, key, row, mesh):
     a.set_actor_hidden_in_game(True)
     a.set_actor_enable_collision(False)
     a.set_editor_property('tags', [ue.Name(key)])
-    a.set_editor_property('cast_shadow', True)
-    a.set_editor_property('block_visibility', True)
+    a.set_editor_property('cast_shadow', row.get('shadow', True))
+    a.set_editor_property('block_visibility', key.startswith(PREFIX))
     a.set_editor_property('mesh', mesh)
     a.refresh_part()
     a.set_actor_label(row['label'])
@@ -117,37 +156,44 @@ def check_transform(t, row):
 def check(a, key, rows):
     require(key in rows and isinstance(a, ue.S47OptionalMeshPart) and list(map(str, a.tags)) == [key], key)
     row, c = rows[key], a.static_mesh_component
+    trace = key.startswith(PREFIX)
+    shadow = row.get('shadow', True)
+    require(not a.get_editor_property('is_editor_only_actor') and c
+            and not c.get_editor_property('is_editor_only'), 'editor-only part ' + key)
     require(a.get_actor_label() == row['label'] and str(a.get_folder_path()) == row['folder']
             and a.get_editor_property('hidden') and not a.get_actor_enable_collision()
-            and a.get_editor_property('cast_shadow') and a.get_editor_property('block_visibility')
+            and a.get_editor_property('cast_shadow') == shadow and a.get_editor_property('block_visibility') == trace
             and not a.get_editor_property('materials') and a.get_attach_parent_actor() is None
             and c and c.get_owner() == a and c.get_attach_parent() == a.root_component
             and len(a.get_components_by_class(ue.StaticMeshComponent)) == 1
             and c.get_editor_property('visible') and not c.get_editor_property('hidden_in_game')
-            and c.get_editor_property('cast_shadow') and c.get_editor_property('receives_decals')
+            and c.get_editor_property('cast_shadow') == shadow and c.get_editor_property('receives_decals')
             and c.get_editor_property('mobility') == ue.ComponentMobility.MOVABLE
             and a.get_placement_mesh_path() == row['mesh']
             and c.static_mesh.get_path_name() == row['mesh'] and not c.get_editor_property('override_materials')
             and [m.get_path_name() for m in c.get_materials()] == row['materials'], 'Dale actor ' + key)
+    if not trace:
+        require(not c.get_editor_property('generate_overlap_events')
+                and not c.get_editor_property('can_ever_affect_navigation'), 'unexpected ground interaction ' + key)
     check_transform(a.get_actor_transform(), row)
     check_transform(c.get_world_transform(), row)
     # The actor is disabled until claimed. GetCollisionEnabled() would include the owner mask.
     body = c.get_editor_property('body_instance')
-    require(body.get_editor_property('collision_enabled') == ue.CollisionEnabled.QUERY_ONLY
+    require(body.get_editor_property('collision_enabled') == (ue.CollisionEnabled.QUERY_ONLY if trace else ue.CollisionEnabled.NO_COLLISION)
             and c.get_collision_object_type() == ue.CollisionChannel.ECC_WORLD_DYNAMIC, 'Dale body ' + key)
     channels = [getattr(ue.CollisionChannel, n) for n in dir(ue.CollisionChannel) if n.isupper()]
     channels = [ch for ch in channels if 0 <= getattr(ch, 'value', -1) < 32]
     require(ue.CollisionChannel.ECC_VISIBILITY in channels and records.baker._use_channel() in channels
             and all(c.get_collision_response_to_channel(ch) == (ue.CollisionResponseType.ECR_BLOCK
-                    if ch == ue.CollisionChannel.ECC_VISIBILITY else ue.CollisionResponseType.ECR_IGNORE)
+                    if trace and ch == ue.CollisionChannel.ECC_VISIBILITY else ue.CollisionResponseType.ECR_IGNORE)
                     for ch in channels), 'Dale response ' + key)
 
 
-def inspect(editor, previous, rows, inspect_old):
+def inspect(editor, previous, rows, inspect_old, prefix=PREFIX):
     existing, new = records.ExistingActors(), {}
     for a in editor.get_all_level_actors():
-        if not any(str(t).lower().startswith(PREFIX.lower()) for t in a.tags):
-            require(not isinstance(a, ue.S47OptionalMeshPart), 'unkeyed optional part')
+        if not any(str(t).lower().startswith(prefix.lower()) for t in a.tags):
+            require(prefix == CONTROL or not isinstance(a, ue.S47OptionalMeshPart), 'unkeyed optional part')
             existing.original.append(a)
             continue
         key, = map(str, a.tags)
@@ -160,24 +206,37 @@ def inspect(editor, previous, rows, inspect_old):
     return states
 
 
-def check_dependencies(rows):
+def dependencies():
     registry = ue.AssetRegistryHelpers.get_asset_registry()
     registry.scan_paths_synchronous([wear.MAP.rsplit('/', 1)[0]], True)
-    def packages(hard):
+    def packages(hard, include_editor=True):
         opts = ue.AssetRegistryDependencyOptions()
         for name, value in dict(include_hard_package_references=hard, include_soft_package_references=not hard,
-                                include_game_package_references=True, include_editor_only_package_references=True,
+                                include_game_package_references=True, include_editor_only_package_references=include_editor,
                                 include_searchable_names=False, include_soft_management_references=False,
                                 include_hard_management_references=False).items():
             opts.set_editor_property(name, value)
         return set(map(str, registry.get_dependencies(wear.MAP, opts) or []))
+    return packages(True), packages(False, False)
+
+
+def check_dependencies(rows, previous_hard=None):
     meshes = {r['mesh'].split('.')[0] for r in rows.values()}
     materials = {p.split('.')[0] for r in rows.values() for p in r['materials']}
-    hard, soft = packages(True), packages(False)
+    hard, soft = dependencies()
+    if previous_hard is not None:
+        # The corridor already uses the three console finishes. No new hard
+        # dependency is needed for these passive placements.
+        require(hard and sorted(hard) == previous_hard and meshes <= soft and not meshes & hard,
+                'control room changed the hard dependency set or lost a soft mesh')
+        return
     require(hard and meshes <= soft and not (meshes | materials) & hard, 'missing soft or unwanted hard references')
 
 
 def main(args):
+    control = getattr(args, 'control', False)
+    original, report_hash = (OFFICE_MAP, OFFICE_REPORT) if control else (ORIGINAL, REPORT)
+    prefix = CONTROL if control else PREFIX
     require(args.mode in ('dry-run', 'append', 'verify')
             and re.search(r'(?i)(?:^|\s)-run=pythonscript(?:\s|$)', ue.SystemLibrary.get_command_line())
             and PROJECT/'Content' == wear.CONTENT, 'Dale commandlet required')
@@ -192,13 +251,13 @@ def main(args):
     require(report.suffix == '.json' and report.parent.is_dir() and report.resolve() == report
             and not report.is_relative_to(wear.CONTENT)
             and (report.is_file() if verify else not os.path.lexists(report)), 'unsafe report')
-    rows = sources(args.snapshot)
-    meta = dict(previous=REPORT, snapshot=wear.INVENTORY, backup=ORIGINAL, manifest=rows,
+    rows = control_sources(args.snapshot) if control else sources(args.snapshot)
+    meta = dict(previous=report_hash, snapshot=wear.INVENTORY, backup=original, manifest=rows,
                 level=wear.MAP, config=PLAN, models=MODELS)
-    expected = ORIGINAL
+    expected = original
     if verify:
         saved = json.loads(report.read_bytes())
-        require(saved['mode'] == 'append' and saved['saved'] != ORIGINAL
+        require(saved['mode'] == 'append' and saved['saved'] != original
                 and all(saved[k] == v for k, v in meta.items()), 'wrong append report')
         expected = saved['saved']
 
@@ -207,34 +266,53 @@ def main(args):
                 and not args.backup.is_relative_to(wear.CONTENT)
                 and target.stat().st_nlink == args.backup.stat().st_nlink == 1
                 and not args.backup.samefile(wear.TARGET) and not args.backup.samefile(target)
-                and (args.production or (not target.samefile(wear.TARGET) and wear.digest(wear.TARGET) == ORIGINAL))
-                and wear.digest(args.backup) == ORIGINAL
-                and wear.digest(target) == expected and wear.digest(args.previous_report) == REPORT
+                and (args.production or (not target.samefile(wear.TARGET) and wear.digest(wear.TARGET) == original))
+                and wear.digest(args.backup) == original
+                and wear.digest(target) == expected and wear.digest(args.previous_report) == report_hash
                 and wear.digest(args.snapshot) == wear.INVENTORY and wear.digest(CONFIG) == PLAN
                 and wear.digest(FREE) == MODELS, 'changed maps or inputs')
 
     guard()
     old = json.loads(args.previous_report.read_bytes())
-    require(old['mode'] == 'append' and old['saved'] == ORIGINAL and old['snapshot'] == wear.INVENTORY,
+    require(old['mode'] == 'append' and old['saved'] == original and old['snapshot'] == wear.INVENTORY,
             'wrong previous report')
     previous = old['actors']
-    inspect_old = prior(args.snapshot, previous)
-    meshes = assets(rows)
+    if control:
+        office = sources(args.snapshot)
+        require(old['manifest'] == office and len(previous) == 559, 'unexpected office report')
+        base = {k:v for k,v in previous.items() if k not in office}
+        older = prior(args.snapshot, base)
+        assets(office)
+        def inspect_old(subset):
+            return inspect(subset, base, office, older)
+    else:
+        inspect_old = prior(args.snapshot, previous)
+    meshes = assets(rows, 3 if control else 25)
     editor = ue.get_editor_subsystem(ue.EditorActorSubsystem)
     levels = ue.get_editor_subsystem(ue.LevelEditorSubsystem)
     guard()
     dirty = ue.EditorLoadingAndSavingUtils.get_dirty_map_packages
     require(not dirty() and levels.load_level('/Engine/Maps/Entry') and not dirty()
             and levels.load_level(wear.MAP) and not dirty(), 'dirty or unloadable level')
+    if control and not verify:
+        hard, _ = dependencies()
+        require(hard and not any(r['mesh'].split('.')[0] in hard for r in rows.values()),
+                'missing baseline or control mesh already hard')
+        meta['prior_hard'] = sorted(hard)
     if not verify:
-        inspect(editor, previous, {}, inspect_old)
+        inspect(editor, previous, {}, inspect_old, prefix)
         for key, row in rows.items():
             add(editor, key, row, meshes[row['mesh']])
-    actors = inspect(editor, previous, rows, inspect_old)
+    actors = inspect(editor, previous, rows, inspect_old, prefix)
     guard()
     if verify:
         require(actors == saved['actors'] and not dirty(), 'Dale level changed after reopening')
-        check_dependencies(rows)
+        if control:
+            require(isinstance(saved.get('prior_hard'), list) and saved['prior_hard'], 'no baseline')
+            check_dependencies(rows, saved['prior_hard'])
+            check_dependencies(office)
+        else:
+            check_dependencies(rows)
     else:
         with report.open('x', encoding='utf-8') as out:
             if args.mode == 'append':
@@ -242,15 +320,17 @@ def main(args):
                 require([p.get_name() for p in dirty()] == [wear.MAP]
                         and levels.save_current_level() and not dirty(), 'Dale save failed')
                 expected = wear.digest(target)
-                require(expected != ORIGINAL, 'unchanged level')
+                require(expected != original, 'unchanged level')
                 guard()
             json.dump(dict(meta, mode=args.mode, saved=expected, actors=actors), out, allow_nan=False)
-    ue.log(f'S47 SARO Dale {args.mode} PASS {len(actors)} actors, 487 preserved, 72 optional props')
+    group = 'Control' if control else 'Dale'
+    ue.log(f'S47 SARO {group} {args.mode} PASS {len(actors)} actors, {len(previous)} preserved, {len(rows)} optional props')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mode', required=True, choices=('dry-run','append','verify'))
+    parser.add_argument('--control', action='store_true')
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument('--folder')
     target.add_argument('--production', action='store_true')

@@ -12,6 +12,7 @@
 #include "S47Three.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47WorldLayer.h"
 #include "S47WorldLife.h"
 #include "Components/DecalComponent.h"
 #include "Components/PointLightComponent.h"
@@ -108,10 +109,15 @@ namespace
  {
   const FS47Obj Room=W->Obj(TEXT("room.group"));
   if(!Room)return;
-  if(S.FloorNode<0)if(UStaticMesh* Floor=OptionalMesh(TEXT("/Game/Lived/Control/SM_Lived_ControlFloor")))
+  if(S.FloorNode<0)
   {
-   UStaticMeshComponent* C=nullptr;
-   S.FloorNode=PlaceRoomMesh(W,Room.I,Floor,TEXT("LivedControlFloor"),false,C);
+   const TCHAR* Name=TEXT("LivedControlFloor");
+   if(!W->SaroLayer||!W->SaroLayer->BindSaroPart(W,TEXT("S47SaroPart.control.LivedControlFloor"),Room.I,Name,S.FloorNode,nullptr,nullptr))
+    if(UStaticMesh* Floor=OptionalMesh(TEXT("/Game/Lived/Control/SM_Lived_ControlFloor")))
+    {
+     UStaticMeshComponent* C=nullptr;
+     S.FloorNode=PlaceRoomMesh(W,Room.I,Floor,Name,false,C);
+    }
   }
   if(S.DressNode<0)if(UStaticMesh* Dress=OptionalMesh(TEXT("/Game/Lived/Control/SM_Lived_ControlDressing")))
   {

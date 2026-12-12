@@ -3,6 +3,7 @@
 #include "S47Main.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47WorldLayer.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Misc/CommandLine.h"
@@ -21,8 +22,12 @@ struct FS47Rx3Detail::FState
  bool bMissingReported = false;
  void Reset()
  {
-  if (UStaticMeshComponent* C = Mesh.Get()) C->DestroyComponent();
-  if (UStaticMeshComponent* C = Console.Get()) C->DestroyComponent();
+  // Only private components belong to this Web. The layer may already be lent to its successor.
+  if (AS47Web* Owner = Web.Get())
+  {
+   if (auto* C = Mesh.Get(); C && C->GetOwner() == Owner) C->DestroyComponent();
+   if (auto* C = Console.Get(); C && C->GetOwner() == Owner) C->DestroyComponent();
+  }
   Mesh.Reset(); Node = -1; RetryWait = 0; bMissingReported = false;
   Console.Reset(); ConsoleNode = -1;
  }
@@ -51,9 +56,21 @@ void FS47Rx3Detail::TryBuild()
  const FS47Obj Room = W->Obj(TEXT("room.group"));
  const FS47WebNode* Parent = Room ? W->Node(Room.I) : nullptr;
  if (!Parent || !Parent->Comp.IsValid() || !W->NodeWorldThree(Room.I).Equals(FTransform::Identity, .0001)) return;
+ // AdoptNode can reallocate the node array on the first addition.
+ USceneComponent* Attach = Parent->Comp.Get();
  auto Add=[&](const TCHAR* Name,const TCHAR* ComponentName,TWeakObjectPtr<UStaticMeshComponent>& Target,int32& NodeId)
  {
  if (Target.IsValid()) return false;
+ // An authored replacement can stand alone, even without the original package.
+ if (W->SaroLayer)
+ {
+  const FName Key(*(FString(TEXT("S47SaroPart.control.")) + ComponentName));
+  if (auto* Bound = W->SaroLayer->BindSaroPart(W, Key, Room.I, ComponentName, NodeId, nullptr, nullptr))
+  {
+   Target = Bound;
+   return true;
+  }
+ }
  const FString Package=FString(TEXT("/Game/Signal47/Art/Saro1986/"))+Name;
  if (!FPackageName::DoesPackageExist(Package))
  {
@@ -67,7 +84,6 @@ void FS47Rx3Detail::TryBuild()
  const FString Path = Package + TEXT(".")+Name;
  UStaticMesh* Asset = LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
  if (!Asset || Asset->IsCompiling()) return false;
- USceneComponent* Attach = Parent->Comp.Get();
  auto* C = NewObject<UStaticMeshComponent>(W,ComponentName);
  C->SetupAttachment(Attach); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Asset);
  C->SetCollisionProfileName(TEXT("NoCollision")); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);

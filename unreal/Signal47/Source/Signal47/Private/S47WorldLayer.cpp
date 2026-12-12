@@ -5,6 +5,7 @@
 #include "Misc/Parse.h"
 #if WITH_EDITOR
 #include "CollisionQueryParams.h"
+#include "StaticMeshCompiler.h"
 #endif
 #include "S47Web.h"
 #include "S47TownLevel.h"
@@ -72,19 +73,83 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
   }
  const bool bStorage = Tag.ToString().StartsWith(TEXT("S47SaroPart.records."));
  const bool bRestroom = Tag.ToString().StartsWith(TEXT("S47SaroPart.toilet."));
- if (!Found && bStorage) return nullptr; // Older maps contain no storage actors.
+ const bool bControl = Tag.ToString().StartsWith(TEXT("S47SaroPart.control."));
+ if (!Found && (bStorage || bControl)) return nullptr; // Older maps lack these actors.
  if (!Found) { UE_LOG(LogTemp, Warning, TEXT("S47: missing %s, using runtime mesh"), *Tag.ToString()); return nullptr; }
  int32 Keys = 0;
  for (FName Key : Found->Tags) if (Key.ToString().StartsWith(TEXT("S47SaroPart."))) ++Keys;
  auto* C = Cast<UStaticMeshComponent>(Found->GetRootComponent());
+ if (bControl)
+ {
+  // Optional placements have a transient child under a persistent scene root.
+  // Check the body directly: the disabled actor masks its collision mode.
+  auto* Part = Cast<AS47OptionalMeshPart>(Found);
+  UStaticMesh* Model = Part ? Part->Mesh.Get() : nullptr;
+#if WITH_EDITOR
+  // As for MidnightDressing, finish only this optional editor mesh before reading its bounds.
+  if (IsValid(Model) && Model->IsCompiling())
+  {
+   TArray<UStaticMesh*> Pending = { Model };
+   FStaticMeshCompilingManager::Get().FinishCompilation(Pending);
+  }
+#endif
+  C = IsValid(Part) ? Part->StaticMeshComponent.Get() : nullptr;
+  if (!IsValid(Part) || !IsValid(Model) || Model->IsCompiling() || Found->IsEditorOnly() || !Found->IsHidden() || Found->GetActorEnableCollision()
+      || Part->bBlockVisibility || !Found->GetRootComponent() || Part->Mesh.Get() != Model
+      || !IsValid(C) || C->GetStaticMesh() != Model || C->GetComponentScale().GetMin() <= 0.
+      || C->GetAttachParent() != Found->GetRootComponent() || !C->GetVisibleFlag()
+      || !C->GetRelativeTransform().Equals(FTransform::Identity, .0001) || bool(C->CastShadow) != Part->bCastShadow
+      || C->Mobility != EComponentMobility::Movable || C->GetGenerateOverlapEvents() || C->CanEverAffectNavigation()
+      || C->BodyInstance.GetCollisionEnabled(false) != ECollisionEnabled::NoCollision
+      || C->GetCollisionResponseToChannels() != FCollisionResponseContainer(ECR_Ignore))
+  {
+   UE_LOG(LogTemp, Warning, TEXT("S47 SARO control: incompatible %s, keeping runtime geometry"), *Tag.ToString());
+   return nullptr;
+  }
+  // Passive trim has no walk plan or use target. Check its local shape independently
+  // of the authored actor pose. The append pass checks parity against the snapshot.
+  const FBox Box = Model->GetBoundingBox();
+  const FVector Size = Box.GetSize();
+  const double Width = FMath::Max(Size.X, Size.Y), Depth = FMath::Min(Size.X, Size.Y);
+  const bool bFloor = Tag == TEXT("S47SaroPart.control.LivedControlFloor");
+  const bool bRack = Tag == TEXT("S47SaroPart.control.Saro1986_RX3Detail");
+  const bool bTrim = Tag == TEXT("S47SaroPart.control.Saro1986_ConsoleTrim");
+  // The floor is broad (12 x 9 m); the console is a strip (6.91 x .91 m).
+  // Split their low profiles at 2:1 so a raised floor cannot double as trim.
+  if (!Box.IsValid || Model->GetNumLODs() < 1 || Model->GetNumTriangles(0) <= 0 || C->GetNumMaterials() < 1
+      || Size.ContainsNaN() || Depth <= 0. || Size.Z < 0.
+      || !((bFloor && Size.Z < Depth && Width <= 2. * Depth) || (bRack && Size.Z > Width)
+           || (bTrim && Size.Z > 0. && Width > Size.Z && Width > 2. * Depth)))
+  {
+   UE_LOG(LogTemp, Warning, TEXT("S47 SARO control: invalid geometry for %s: %s"), *Tag.ToString(), *Model->GetPathName());
+   return nullptr;
+  }
+  // RefreshPart can leave the native finish visible when a soft override fails to load.
+  for (int32 Slot = 0; Slot < Part->Materials.Num(); ++Slot)
+  {
+   const auto& Override = Part->Materials[Slot];
+   if (!Override.IsNull() && (Slot >= C->GetNumMaterials() || !Override.IsValid() || Override.Get() != C->GetMaterial(Slot)))
+   {
+    UE_LOG(LogTemp, Warning, TEXT("S47 SARO control: invalid override on %s slot %d: %s"),
+     *Tag.ToString(), Slot, *Part->GetPlacementMaterialPath(Slot));
+    return nullptr;
+   }
+  }
+  for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot)
+   if (!IsValid(C->GetMaterial(Slot)))
+   {
+    UE_LOG(LogTemp, Warning, TEXT("S47 SARO control: missing material on %s slot %d"), *Tag.ToString(), Slot);
+    return nullptr;
+   }
+ }
  // The six original surfaces share the origin. Archive pieces are individually placed
  // in the editor and their atlas labels follow the live transform in RecordsRoom.
  if (Keys != 1 || Found->GetLevel() != Level || !IsValid(C) || C->GetOwner() != Found || !C->IsRegistered()
-     || !C->GetStaticMesh() || (Expected && C->GetStaticMesh() != Expected) || !Found->GetActorEnableCollision()
+     || !C->GetStaticMesh() || (Expected && C->GetStaticMesh() != Expected) || (!bControl && !Found->GetActorEnableCollision())
      || C->GetCollisionEnabled() != ECollisionEnabled::NoCollision || C->bHiddenInGame
      || C->GetComponentTransform().ContainsNaN()
      || (RequiredTransform && !C->GetComponentTransform().Equals(*RequiredTransform, bStorage ? .001 : .0001))
-     || (!RequiredTransform && !bStorage)
+     || (!RequiredTransform && !bStorage && !bControl)
      || (bRestroom && (C->GetCollisionResponseToChannel(ECC_GameTraceChannel1) != ECR_Ignore
                        || C->GetCollisionResponseToChannel(ECC_Visibility) != ECR_Ignore))
      || (bStorage && (!C->GetComponentScale().IsUniform(.0001) || C->GetComponentScale().GetMin() <= 0.
@@ -110,6 +175,10 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
   Saved->SaroRoot = C;
   Saved->bWasVisible = bVisible;
  }
+ if (bControl)
+  UE_LOG(LogTemp, Display, TEXT("S47 SARO control bound %s node=%d parent=%d shadow=%d slots=%d mesh=%s identity=%d x=%.3f slot0=%s"),
+   *Tag.ToString(), Index, Parent, int32(C->CastShadow), C->GetNumMaterials(), *C->GetStaticMesh()->GetPathName(),
+   int32(C->GetComponentTransform().Equals(FTransform::Identity, .0001)), C->GetComponentLocation().X, *C->GetMaterial(0)->GetPathName());
  return C;
 }
 
@@ -250,6 +319,8 @@ void FS47WorldLayer::IndexSaroParts(ULevel* Level)
  for (AActor* A : Level->Actors)
  {
   if (!IsValid(A)) continue;
+  // The independent Lived and RX3 flags may leave the passive parts unclaimed.
+  for (FName Tag : A->Tags) if (Tag.ToString().StartsWith(TEXT("S47SaroPart.control."))) Mask(A, true, false);
   // No model is active until its exact manifest row is accepted (including -S47PropsOff).
   int32 PartKeys = 0;
   for (FName Tag : A->Tags) if (Tag.ToString().StartsWith(TEXT("S47SaroPart."))) ++PartKeys;

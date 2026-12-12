@@ -40,6 +40,10 @@ public:
 	UFUNCTION(BlueprintPure, Category="Placement")
 	FString GetPlacementMeshPath() const;
 
+	// Python must distinguish an empty slot from a missing optional override.
+	UFUNCTION(BlueprintPure, Category="Placement")
+	FString GetPlacementMaterialPath(int32 Index) const;
+
 	UFUNCTION(BlueprintCallable, CallInEditor, Category="Placement")
 	void RefreshPart();
 };
