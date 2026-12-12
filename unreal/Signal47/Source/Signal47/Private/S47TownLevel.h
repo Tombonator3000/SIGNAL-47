@@ -11,7 +11,7 @@ class UWorld;
 // over for the runtime builder, including when an optional plan is off.
 struct FS47TownLevel
 {
- enum class EProp { None, Home, Sign, Store };
+ enum class EProp { None, Home, Sign, Store, Access, FrontWalk };
  void Load(UWorld* World);
  void SetArea(const FString& Area, bool bVisible);
  void Unload();

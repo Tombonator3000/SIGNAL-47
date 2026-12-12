@@ -1,6 +1,7 @@
 """Add reviewed parts to Caliche_Town. Keep separate dry-run and append reports.
 For the store and homes, provide the previous append report, the same diner
 diagnostic, Config/Props/town.json and Content/CalicheHomes/assembly.json.
+For access, add --access-assembly Content/CalicheAccess/assembly.json and use the homes append report.
 Run verify in a fresh UE Python commandlet with the append report and original backup.
 """
 import argparse
@@ -53,7 +54,96 @@ def sources(args):
     if args.homes_assembly:
         require(args.store_config, 'Expected the original store plan')
         sites.update(home_parts(args.homes_assembly, inventory))
+    if getattr(args, 'access_assembly', None):
+        require(args.homes_assembly, 'Expected the complete homes and store migration')
+        parts.update(sites)
+        sites = access_parts(args.access_assembly, inventory)
+    if getattr(args, 'frontkit_log', None):
+        require(args.homes_assembly and args.access_assembly, 'Expected access and front walk together')
+        walk = frontkit_parts(args.frontkit_log, inventory)
+        require(not (set(walk) & (parts.keys() | sites.keys())), 'Duplicate walk key')
+        sites.update(walk)
     return parts, anchors, sites
+
+
+def access_parts(assembly, inventory):
+    require(digest(assembly) == '3d8ae87d7779f45b85b0944e201c6333f13fefe42fec1f67cae1ed654d3435df',
+            'Unexpected Caliche Access assembly')
+    plan = json.loads(assembly.read_bytes())
+    # Ground-seated heights (UE cm) for this inventory only. Runtime checks the live terrain again.
+    seats = {'H05': 660.754528, 'H06': 930.837879, 'H07': 1057.031336}
+    families = {'Laundry', 'Souvenir', 'H01', 'H02', 'H03', 'H04', *seats}
+    require({b['id'] for b in plan['buildings'] if b.get('ground_seat')} == set(seats), 'Changed seating')
+    result = {}
+    for name, part in plan['parts'].items():
+        if part['role'] != 'static' or part['family'] not in families:
+            continue
+        x, up, z = part['root']
+        target = [x * 100, z * 100, seats.get(part['family'], up * 100)]
+        entry, = [m for m in inventory if m['SourceOwner'] == 'S47Web_0:S47CalicheHomes'
+                  and m['StaticMesh'] == part['asset']
+                  and math.dist([m['Location'][k] for k in 'xyz'], target) < .001]
+        glass = name.endswith('_Glass')
+        require(entry['bVisible'] and entry['ReceivesDecals'] and entry['CastShadow'] == (not glass)
+                and not entry['IsHISM'] and not entry['bTransientMesh']
+                and all(abs(v) < .00001 for v in entry['Rotation'].values())
+                and all(abs(v-1) < .00001 for v in entry['Scale3D'].values()), f'Pose or flags {name}')
+        require(entry['CollisionEnabled'] == ('NoCollision' if glass else 'QueryOnly')
+                and entry['VisibilityResponse'] == ('Ignore' if glass else 'Block'), f'Collision {name}')
+        slots = {s['SlotIndex']: s['MaterialPath'] for s in entry['MaterialOverrides']}
+        require(set(slots) == set(range(len(part['materials']))), f'Material slots {name}')
+        for label, path in part.get('material_overrides', {}).items():
+            require(slots[part['materials'].index(label)] == path, f'Colour variant {name} {label}')
+        if name == 'SM_Access_Laundry_Fixtures':
+            require(slots[10] == '/Game/TownBuildings/Materials/M_Town_WarmGlow.M_Town_WarmGlow',
+                    'Wrong exterior daylight base')
+        key = 'S47TownPart.access.' + name
+        result[key] = dict(entry, ComponentName=name, DynamicRoleTag=key)
+    require(len(result) == len({m['ComponentName'] for m in result.values()}) == 23, 'Wrong access group')
+    return result
+
+
+def frontkit_parts(log, inventory):
+    # Component numbers only identify records in the SHA-locked inventory.
+    # A new run verifies each pairing by plan key, pose and material before any write.
+    records = {}
+    for line in log.read_text(errors='replace').splitlines():
+        if 'S47 FrontWalk key=' not in line:
+            continue
+        fields = dict(token.split('=', 1) for token in line.split('S47 FrontWalk ', 1)[1].split())
+        key = fields['key']
+        require(key not in records and fields['bound'] == '0', f'Duplicate or already bound {key}')
+        records[key] = fields
+    candidates = [m for m in inventory if m['SourceOwner'] == 'S47Web_0:S47TownRemodel'
+                  and m['StaticMesh'] == '/Engine/BasicShapes/Cube.Cube']
+    cubes = {m['ComponentName']: m for m in candidates}
+    require(len(candidates) == len(cubes) == 163, 'Unexpected remodel cubes')
+    result = {}
+    # FrontKit emits slab + kerb in descending world Y, then joints. Feed has a single flush strip.
+    for building, first, count in [('cinema', 302, 8), ('radio', 389, 6), ('feed', 464, 7), ('sheriff', 527, 7)]:
+        kinds = [('Slab', 'Kerb'), ('SlabJoint',) if building == 'feed' else ('SlabJoint', 'KerbJoint')]
+        number = first
+        for group, names in enumerate(kinds):
+            for index in range(count-group):
+                for name in names:
+                    key = f'S47TownPart.{building}.Front_{name}_{index:02d}'
+                    fields = records.pop(key)
+                    m = cubes.pop(f'StaticMeshComponent_{number}')
+                    number += 1
+                    mode = 'NoCollision' if group else 'QueryOnly'
+                    require(m['CollisionEnabled'] == mode and m['VisibilityResponse'] == 'Block'
+                            and m['bVisible'] and m['CastShadow'] and not m['ReceivesDecals']
+                            and not m['bTransientMesh'] and not m['IsHISM'], f'Flags {key}')
+                    require(m['MaterialOverrides'] == [{'SlotIndex': 0, 'MaterialPath': fields['material']}],
+                            f'Material {key}')
+                    for src, dst in [('xyz', 'Location'), ('scale', 'Scale3D')]:
+                        require(math.dist([m[dst][c] for c in 'xyz'], list(map(float, fields[src].split(',')))) < .0001,
+                                f'Changed {dst} {key}')
+                    require(abs(m['Rotation']['roll'] - float(fields['roll'])) < .0001
+                            and not m['Rotation']['pitch'] and not m['Rotation']['yaw'], f'Rotation {key}')
+                    result[key] = dict(m, DynamicRoleTag=key, ComponentName=key.split('.', 1)[1].replace('.', '_'))
+    require(not records and len(result) == 98, 'Unexpected FrontKit scope')
+    return result
 
 
 def home_parts(assembly, inventory):
@@ -197,10 +287,12 @@ def inspect_level(editor, parts, anchors, sites):
             require(state['folder'] == 'Baked/Town/' + key.split('.')[1], f'Folder {key}')
             require(all(materials[m['SlotIndex']] == m['MaterialPath'] for m in entry['MaterialOverrides']),
                     f'Materials {key}')
-            diner = key.startswith('S47TownPart.diner.')
-            mode = unreal.CollisionEnabled.NO_COLLISION if diner else unreal.CollisionEnabled.QUERY_ONLY
+            joint = re.fullmatch(r'S47TownPart\.[^.]+\.Front_(Slab|Kerb)Joint_[0-9]{2}', key)
+            passive = key.startswith('S47TownPart.diner.') or joint or key in (
+                'S47TownPart.access.SM_Access_Laundry_Glass', 'S47TownPart.access.SM_Access_Souvenir_Glass')
+            mode = unreal.CollisionEnabled.NO_COLLISION if passive else unreal.CollisionEnabled.QUERY_ONLY
             wanted = [unreal.CollisionResponseType.ECR_IGNORE.value] * 6
-            if not diner:
+            if not passive:
                 store = key.startswith('S47TownPart.store.')
                 count = 2 if key in baker.TOWN_USE_MODELS else 1
                 wanted[:count] = [unreal.CollisionResponseType.ECR_BLOCK.value] * count
@@ -279,6 +371,8 @@ if __name__ == '__main__':
     parser.add_argument('--diner-log', type=Path)
     parser.add_argument('--store-config', type=Path)
     parser.add_argument('--homes-assembly', type=Path)
+    parser.add_argument('--access-assembly', type=Path)
+    parser.add_argument('--frontkit-log', type=Path)
     parser.add_argument('--previous-report', type=Path)
     parser.add_argument('--mode', required=True, choices=('dry-run', 'append', 'verify'))
     main(parser.parse_args())

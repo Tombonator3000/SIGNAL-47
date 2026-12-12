@@ -9,6 +9,7 @@
 #include <limits>
 #include "S47Main.h"
 #include "S47Web.h"
+#include "S47TownLevel.h"
 #include "S47World.h"
 #include "S47Walker.h"
 #include "S47Inter.h"
@@ -256,7 +257,7 @@ void Init(US47Main* M)
  const int32 Parent=W->Handle(TEXT("world.town.group"));const auto* PN=W->Node(Parent);if(!PN||!PN->Comp.IsValid())return;const TWeakObjectPtr<USceneComponent> ParentComp=PN->Comp;
  const auto Parts=J->GetObjectField(TEXT("parts"));TMap<FString,UStaticMesh*> Meshes;
  // CALICHE-HOMES: an optional part (the new homes', from other houses' models) that will not load leaves its own building out, not the town.
- TSet<FString> Unbuilt;
+ TSet<FString> Unbuilt;int32 Bound=0;
  for(const auto& Pair:Parts->Values)
  {
   const auto R=Pair.Value->AsObject();auto* Mesh=LoadObject<UStaticMesh>(nullptr,*R->GetStringField(TEXT("asset")));
@@ -299,7 +300,22 @@ void Init(US47Main* M)
    if(bRemodel)continue; // (its shell, glass, interior, fixtures and door are the rebuilt building's own)
    if(bConvent&&!Door)continue;
    if(R.Id==TEXT("Church")&&!Door)++OldChurch;
+   const FVector At=S47Three::ToUE(Vec(P->GetArrayField(TEXT("root")))+FVector(0,Lift,0));
+   const bool Fixed=!Door&&P->GetStringField(TEXT("role"))==TEXT("static");
+   const FName Key=Fixed?FS47TownLevel::RemodelKey(TEXT("access"),Name):NAME_None;
+   if(Fixed&&W->TownLevel)
+   {
+    // Keep seated rooms aligned with their live floors, steps and door leaves.
+    const FTransform Plan(FQuat::Identity,At);
+    if(auto* Part=W->TownLevel->Claim(Key,&Plan,Meshes[Name],FS47TownLevel::EProp::Access))
+    {
+     W->AdoptNode(Part,Parent,TEXT("caliche-access:")+Name);
+     BindExterior(Part,Name);++Bound;
+     continue;
+    }
+   }
    auto* C=NewObject<UStaticMeshComponent>(W);C->SetupAttachment(ParentComp.Get());C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Meshes[Name]);
+   if(Fixed)C->ComponentTags.AddUnique(Key);
    // CALICHE-HOMES: another colour of the same house, by its slot's name (the shells' own MI_Homes_ instances).
    const TSharedPtr<FJsonObject>* Over=nullptr;
    if(P->TryGetObjectField(TEXT("material_overrides"),Over)&&Over&&Over->IsValid())for(const auto& O:(*Over)->Values)
@@ -307,7 +323,7 @@ void Init(US47Main* M)
     const int32 Slot=C->GetMaterialIndex(FName(*FString(O.Key.ToView())));FString Path;
     if(Slot!=INDEX_NONE&&O.Value->TryGetString(Path))if(auto* Mat=LoadObject<UMaterialInterface>(nullptr,*Path))C->SetMaterial(Slot,Mat);
    }
-   const bool Glass=Name.EndsWith(TEXT("Glass"));C->SetCollisionEnabled(Glass?ECollisionEnabled::NoCollision:ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,Glass?ECR_Ignore:ECR_Block);C->SetCastShadow(!Glass);if(Door)C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);C->RegisterComponent();C->SetWorldLocation(S47Three::ToUE(Vec(P->GetArrayField(TEXT("root")))+FVector(0,Lift,0)));
+   const bool Glass=Name.EndsWith(TEXT("Glass"));C->SetCollisionEnabled(Glass?ECollisionEnabled::NoCollision:ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,Glass?ECR_Ignore:ECR_Block);C->SetCastShadow(!Glass);if(Door)C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);C->RegisterComponent();C->SetWorldLocation(At);
    if(bConvent&&Door){const FVector Size=Meshes[Name]->GetBounds().BoxExtent*2.;C->SetWorldScale3D(FVector(1,Size.Y>1?R.Width*100./Size.Y:1.,Size.Z>1?R.Height*100./Size.Z:1.));}
    const int32 Node=W->AdoptNode(C,Parent,TEXT("caliche-access:")+Name);
    BindExterior(C,Name);
@@ -376,6 +392,7 @@ void Init(US47Main* M)
  }
  for(const TCHAR* Door:{TEXT("gasDoor"),TEXT("radioLobbyDoor")})if(!AS47Props::IsDoorOpen(Door))AS47Props::UseDoor(Door);
  UE_LOG(LogTemp,Display,TEXT("S47: Caliche playtest access ready, %d physical rooms and movable entry doors; %d exact exterior daylight bindings"),Rooms.Num(),ExteriorGlows.Num());
+ UE_LOG(LogTemp,Display,TEXT("S47 Town: Caliche access bound %d"),Bound);
  S47CalicheNewHomes::Build(M);
  Update();
 }

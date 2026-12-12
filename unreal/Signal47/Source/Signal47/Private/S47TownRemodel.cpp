@@ -1013,24 +1013,53 @@ namespace
    Hi = -1e9; Lo = 1e9;
    for (const double X : { Xa, (Xa + Xb) / 2, Xb }) for (const double Y : { Ya, (Ya + Yb) / 2, Yb }) { const double G = SurfaceAt(W, P, X, Y, Ignore) - P.Root.Y, G0 = GroundAt(W, P, X, Y) - P.Root.Y; Hi = FMath::Max(Hi, G); Lo = FMath::Min(Lo, G0); }
   };
-  int32 N = 0;
+  // All walk probes have finished. Keep the original order: subsequent landings and oil
+  // see the walk on ECC_Visibility, including when the town is not yet drawn.
+  int32 N = 0, Bound = 0, SlabIndex = 0, JointIndex = 0;
+  const auto WalkPiece = [&](const TCHAR* Kind, int32 Index, UMaterialInterface* Material, const FVector& Center, const FVector& Size, double Roll, const TCHAR* NodeKind)
+  {
+   const FName Key = FS47TownLevel::RemodelKey(P.Id, FString::Printf(TEXT("Front_%s_%02d"), Kind, Index));
+   const FString Node = FString(TEXT("town-remodel:front:")) + NodeKind + TEXT(":") + P.Id;
+   const FVector At = P.World(Center.X, Center.Y, Center.Z);
+   const FTransform Plan(FRotator(0, 0, Roll), S47Three::ToUE(At), FVector(Size.X, Size.Z, Size.Y));
+   UMaterialInstanceDynamic* Mid = Cast<UMaterialInstanceDynamic>(Material);
+   UMaterialInterface* Base = Mid ? Mid->Parent.Get() : Material;
+   UStaticMeshComponent* Baked = W->TownLevel ? W->TownLevel->Claim(Key, &Plan, CubeMesh, FS47TownLevel::EProp::FrontWalk) : nullptr;
+   static const bool bAudit = FParse::Param(FCommandLine::Get(), TEXT("S47FrontKitAudit"));
+   if (bAudit)
+   {
+    const FVector Pos = Plan.GetLocation(), Scale = Plan.GetScale3D();
+    UE_LOG(LogS47TownRemodel, Display, TEXT("S47 FrontWalk key=%s xyz=%.7f,%.7f,%.7f scale=%.7f,%.7f,%.7f roll=%.7f material=%s bound=%d"),
+     *Key.ToString(), Pos.X, Pos.Y, Pos.Z, Scale.X, Scale.Y, Scale.Z, Roll, *GetPathNameSafe(Base), int32(Baked != nullptr));
+   }
+   if (!Baked) return Cube(W, ParentComp, Parent, CubeMesh, Material, At, Size, Node, Roll, false);
+   // The snapshot records the parent assets. Restore UV/macro scaling, vertex dirt
+   // and joint tint only for the authored base. Keep deliberate editor replacements.
+   if (Mid && Baked->GetMaterial(0) == Base) Baked->SetMaterial(0, Mid);
+   W->AdoptNode(Baked, Parent, Node);
+   ++Bound;
+   return Baked;
+  };
   for (const FFrontWalkSlab& Sb : Walk.Slabs)
   {
-   Cube(W, ParentComp, Parent, CubeMesh, SlabMat, P.World(Sb.SlabCenter.X, Sb.SlabCenter.Y, Sb.SlabCenter.Z), Sb.SlabSize, TEXT("town-remodel:front:slab:") + P.Id, Sb.RollDeg, false); ++N;
-   Cube(W, ParentComp, Parent, CubeMesh, KerbMat, P.World(Sb.KerbCenter.X, Sb.KerbCenter.Y, Sb.KerbCenter.Z), Sb.KerbSize, TEXT("town-remodel:front:kerb:") + P.Id, Sb.RollDeg, false); ++N;
+   WalkPiece(TEXT("Slab"), SlabIndex, SlabMat, Sb.SlabCenter, Sb.SlabSize, Sb.RollDeg, TEXT("slab")); ++N;
+   WalkPiece(TEXT("Kerb"), SlabIndex, KerbMat, Sb.KerbCenter, Sb.KerbSize, Sb.RollDeg, TEXT("kerb")); ++N;
+   ++SlabIndex;
   }
   for (const FFrontWalkJoint& Jt : Walk.Joints)
   {
-   if (UStaticMeshComponent* Js = Cube(W, ParentComp, Parent, CubeMesh, JointMat, P.World(Jt.SlabCenter.X, Jt.SlabCenter.Y, Jt.SlabCenter.Z), Jt.SlabSize, TEXT("town-remodel:front:joint:") + P.Id))
+   if (UStaticMeshComponent* Js = WalkPiece(TEXT("SlabJoint"), JointIndex, JointMat, Jt.SlabCenter, Jt.SlabSize, 0., TEXT("joint")))
     Js->SetCollisionEnabled(ECollisionEnabled::NoCollision);
    ++N;
    if (Jt.bHasKerbStrip)
    {
-    if (UStaticMeshComponent* Jk = Cube(W, ParentComp, Parent, CubeMesh, JointMat, P.World(Jt.KerbCenter.X, Jt.KerbCenter.Y, Jt.KerbCenter.Z), Jt.KerbSize, TEXT("town-remodel:front:joint:") + P.Id))
+    if (UStaticMeshComponent* Jk = WalkPiece(TEXT("KerbJoint"), JointIndex, JointMat, Jt.KerbCenter, Jt.KerbSize, 0., TEXT("joint")))
      Jk->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     ++N;
    }
+   ++JointIndex;
   }
+  UE_LOG(LogS47TownRemodel, Display, TEXT("S47 FrontWalk %s: %d/%d bound"), *P.Id, Bound, N);
   // Each flight's foot: on past the walk a landing slab; from the foot (or the walk's edge) a worn path out.
   UMaterialInterface* BandAsset = FarmGround(TEXT("M_Farm_GroundBand"));
   // (a worn path as a flat oval read as a pale hard-edged plate on the lots in the look4 N6 pictures: off unless path_opacity > 0)
