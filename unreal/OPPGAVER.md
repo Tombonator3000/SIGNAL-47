@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex følger 3 kl. 00.08 CET 13.12. d55943b98, 144 eksisterende oppføringer bevart, én egen endring i S47FreeformTest.cpp. wt-lift fe4d50dc6, wt-n1 9d71308d8 og wt-loopb 2181c8434 uendret. Les ~/scratch-bm/etappe6/quick_1212/layers/v2/gates-3/camera/v3/start.out og s47-e6-bench3-1212 før neste jobb. Sjekk delrapport, bilder og fulltest. Område 4 i ticker/stage4 forberedes separat, ingen produksjonsankre lagt til. D333 er fortsatt installert.
+Hovedkopi på codex/caliche-originalbutikk. Codex har kontrollert 375e1f0bf kl. 00.13 CET 13.12 og tar 4. wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten aktive oppdrag, wt-loopb 2181c8434 er flettemål. 144 lokale oppføringer beholdt. Under ~/scratch-bm/etappe6/quick_1212/layers/v2/ticker/stage4 se lint6.out og flight6.out. Sjekk s47-e6-pilot4-1212 og MERGE_HEAD. Ved påbegynt integrasjon, les pilotresultat og kjør guard46.sh ready6 før commit. Ingen ny merge oppå en aktiv. Full gate og isolerte feltprøver gjenstår. D333 beskyttet.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
