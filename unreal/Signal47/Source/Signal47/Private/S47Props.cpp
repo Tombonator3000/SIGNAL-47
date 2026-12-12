@@ -841,7 +841,12 @@ void AS47Props::AddLit(UStaticMeshComponent* C, int32 Node, const TSharedPtr<FJs
 		const TArray<TSharedPtr<FJsonValue>>* Sz = nullptr;
 		const bool bSize = O->TryGetArrayField(TEXT("size"), Sz) && Sz->Num() == 2;
 		const double Wd = bSize ? (*Sz)[0]->AsNumber() : 1.0, Ht = bSize ? (*Sz)[1]->AsNumber() : 1.0;
-		URectLightComponent* R = NewObject<URectLightComponent>(C, *FString::Printf(TEXT("PropLit%d_%d"), Lits.Num(), L.Lamps.Num()));
+		// A borrowed fixture outlives Web. A destroyed lamp may still be awaiting render cleanup.
+		// Keep the final numeric index for S47StationExterior and never overwrite an existing UObject.
+		FName LampName(*FString::Printf(TEXT("PropLit%d_%d"), Lits.Num(), L.Lamps.Num()));
+		for (int32 Generation = 1; StaticFindObjectFast(nullptr, C, LampName); ++Generation)
+			LampName = FName(*FString::Printf(TEXT("PropLit%d_R%d_%d"), Lits.Num(), Generation, L.Lamps.Num()));
+		URectLightComponent* R = NewObject<URectLightComponent>(C, LampName);
 		R->SetupAttachment(C);
 		R->SetMobility(EComponentMobility::Movable);
 		R->SetRelativeLocation(S47Three::ToUE(At));

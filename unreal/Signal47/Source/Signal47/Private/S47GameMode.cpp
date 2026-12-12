@@ -13,6 +13,7 @@
 
 #include "Engine/LevelStreaming.h"
 #include "Engine/Level.h"
+#include "Components/RectLightComponent.h"
 #include "S47WorldLayer.h"
 
 static bool S47CheckOwners(UWorld* W, int32 WantedWeb, int32 WantedStory)
@@ -56,6 +57,19 @@ static bool S47CheckWebReuse(UWorld* W)
 				|| Pair.Key->GetLoadedLevel() != Pair.Value) return false;
 		return Levels.Num() == 5;
 	};
+	const auto FixtureLights = [&]()
+	{
+		int32 Count = 0;
+		for (const auto& Pair : Levels)
+			for (AActor* A : Pair.Value->Actors)
+				if (IsValid(A))
+					for (UActorComponent* C : A->GetComponents())
+						if (IsValid(C) && C->IsA<URectLightComponent>() && C->IsRegistered()
+							&& C->GetName().StartsWith(TEXT("PropLit"))) ++Count;
+		UE_LOG(LogTemp, Display, TEXT("S47 Web reuse mounted lamps %d"), Count);
+		return Count;
+	};
+	if (FixtureLights() != 0) return false;
 	TSet<TWeakObjectPtr<AActor>> Original;
 	for (AActor* A : W->PersistentLevel->Actors) if (IsValid(A)) Original.Add(A);
 	for (int32 Round = 1; Round <= 2; ++Round)
@@ -64,7 +78,7 @@ static bool S47CheckWebReuse(UWorld* W)
 		AS47Web* Web = W->SpawnActor<AS47Web>();
 		if (!IsValid(Web) || !Web->HasActorBegunPlay() || !Web->IsLoaded() || !Web->HasBakedTerrainRoads()
 			|| !Web->HasBakedOutposts() || !S47CheckOwners(W, 1, 0) || !SameLevels()
-			|| W->GetStreamingLevels().Num() != 8) return false;
+			|| W->GetStreamingLevels().Num() != 8 || FixtureLights() != 18) return false;
 		if (!Web->Destroy()) return false;
 		FS47WorldLayer::FlushRetired(W);
 		W->FlushLevelStreaming(EFlushLevelStreamingType::Full);
@@ -82,7 +96,8 @@ static bool S47CheckWebReuse(UWorld* W)
 				Clean = false;
 			}
 		UE_LOG(LogTemp, Display, TEXT("S47 Web reuse returned %d levels"), W->GetStreamingLevels().Num());
-		if (!Clean || !S47CheckOwners(W, 0, 0) || !SameLevels() || W->GetStreamingLevels().Num() != 5) return false;
+		if (!Clean || !S47CheckOwners(W, 0, 0) || !SameLevels() || W->GetStreamingLevels().Num() != 5
+			|| FixtureLights() != 0) return false;
 	}
 	return true;
 }
