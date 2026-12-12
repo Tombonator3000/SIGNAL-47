@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 18.43 CET ved fc0a5d956. D333 urørt. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Les systemctl --user list-units 's47-e6-*', pay/start.out og pay/queue.out, deretter lab/<prøve>.out og game.log. Kontroller pay/final.sha fra repoet. Pågående endringer gjelder kun SARO_Observatory.umap, PhotoLabDetail, ProductionViews, FreeformTest, assemble_county.py og append_saro_photolab.py. Ikke kjør ny append. Fotokrav i lab/economy1 hadde feil forventning, prøves om igjen i economy2 med kontroll av kvittering. Rettelser for etappe 4 i ticker/frame/frame3.patch og ticker/exact.patch er kun utkast. Bevar wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler og wt-n1 9d71308d8. Opprinnelige 143 statuslinjer bevart.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 18.52 CET ved 80e4a8ecb. D333 urørt. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Sjekk systemctl --user list-units 's47-e6-*', wingmain1.out og wingmain1/<prøve>/game.log før nye jobber. Neste kontroll er toalett, østfløy og fem dører på Main via main_wing.sh. Fotolab, betaling og ankre kontrollert, se pay/finalcheck3.out, pay/final.sha og layout/layout1.json. Ikke kjør ny append. Etappe 4 i ticker/frame/frame3.patch og ticker/exact.patch er utkast. Bevar wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler og wt-n1 9d71308d8. Opprinnelige 143 statuslinjer, 20 sporede, bevart.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
