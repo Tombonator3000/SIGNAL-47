@@ -60,6 +60,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **2C | VERIFIED ved kirken kl. 20.12 CET** e83de80a2. Spilleren passerte bakdøren ved San Isidro begge veier. Lukket dør stanset spilleren 38 cm fra midten på begge sider. 31/31 kontroller, to gjenopprettinger fra disk, to bilder og selvtest 11 298/11 298. Brukte ordinær spillerbevegelse fra en styrt startposisjon og GameState til StartGame uten menyklikk.
 
+**2D kontor | VERIFIED i editor og delprøver kl. 20.37 CET** e51a5f482. SARO_Observatory har 559 aktører. 487 beholdt og 72 valgfrie rekvisitter i Dales kontor. Kontrollert gjenåpning, fem nivåer i Main, 116 materialspor, ni bildepar og to runder med gjenbruk. Isolert uten Northwood beholdt kartet alle plasseringene og viste 65 av 72 modeller. Uten rekvisitter forble 72 inaktive. Pakket spill og full gjennomspilling gjenstår.
+
+**2C fortau | VERIFIED i delprøver** Med ordinære bygninger bruker spillet 98 kartdeler. Med -S47PropsOff følger de 98 delene originalt underlag. Begge prøvene kontrollerte 42 skjøter uten kollisjon og 56 flater med kollisjon. Eldre lagring ble lest og skrevet i begge.
+
+**3 redigering | VERIFIED i isolert kart** 1 028 aktører i Town. Flytting, materialbytte, lysverdi og anker besto lagring og gjenåpning. Vanlig generering avviste overskriving. Sammenlignet kilden og den endrede kopien i Main, inkludert kollisjon. Lysverdien ble lest i spillet. Lysstyrke i ferdig bilde og pakking gjenstår.
+
 **Åpent under -game** Den separate nullfeilkontrollen i begge kartprøvene feilet på sju Python-spor fra eksperimentelle Unreal-editorverktøy. De 58 linjene var identiske med ServiceArray2. Se logg 12. desember.
 
 **5 | BLOCKED før frysing** 63 usporede modellfiler. Ingen eksterne referanser funnet i Unreal Asset Registry. Alle fem kontrollnivåene viste Main som referanse. Filene ligger urørt.

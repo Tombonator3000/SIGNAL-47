@@ -24,6 +24,10 @@ Editoren skal være primær for visuell plassering. Bevar manuelle endringer, st
 
 **Implementert i e83de80a2** Sakristiets gulv fortsetter forbi kirkens romsone. Legg en sammenhengende gangsone gjennom bakre bue i road og diner. Utenfor romsonen testet fotgjengeren den faste sperren fra kjøretøylisten også med åpen dør. Behold sperren for kjøretøy, de to aktive dørkollisjonene, veggene og møblene. Den fysiske delprøven krever å nå terrenget utenfor gangsonen.
 
+**Implementert i e51a5f482** AS47OptionalMeshPart lagrer modell og materialer som myke referanser. Kartet beholder identitet, transform og innstillinger også på maskiner uten privat innhold. Komponenten opprettes når modellen finnes. Dales rekvisitter aktiveres ved treff på riktig manifest-ID og bruker anneksgruppens synlighet. Ved retur skilles det mellom synlighetsflagg og registrerte komponenter.
+
+På den opprinnelige bakken uten TownBuildings gir sporingen andre helninger og høyder. Bruk den sammenhengende beregnede gangplanen ved -S47PropsOff og -S47TownBuildingsOff. Behold kartdelene skjult uten kollisjon i disse variantene og samme toleranser for vanlig spill.
+
 **Implementert i dd964d3f5** Toalettets seks faste modeller ligger i SARO_Observatory. WC, vask, bøtte og håndklær har spørringskollisjon på S47Use mens de er bundet. Alle seks skal være passive når de leveres tilbake. Speil og lysrør beholder dynamiske materialer. Samme koordinater som i importen er nødvendig for samsvar med spillfunksjonene.
 
 **Implementert i 69c7dc9f2** Kontorprøven kontrollerer aktivt materiale mot opprinnelig spor og registrert Lookdev-binding på samme komponent, inkludert kilden, modellen, erstatningen og forelderen. Arkivet oppgir faktisk veggmateriale. Toalettkuttet på g313 må bevare nøyaktig den ordnede indekslisten uten de 14 trekantene i det avgrensede feltet. Behold kontroll av vindusåpning, transform og glass etter begge endringene.

@@ -30,7 +30,8 @@ Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang kre
 - [x] **2D toalett | VERIFIED i delprøve** dd964d3f5. Seks faste deler, fire faktiske treff, mørke, låsing, passering, eldre variant og to runder med gjenbruk.
 - [x] **2D kontor | VERIFIED i delprøver** 69c7dc9f2. Tre varianter av office-corridor-west-east. Aktiv materialbinding, arkivvegg og vindusåpning etter toalettkutt. Bildeprøven viser korridoren. Kontroller fortsatt selve vinduet visuelt fra kontoret.
 
-- [x] **2D og 3 | VERIFIED i delprøver** Navigasjon i OPS, arkiv, antenneservice, eldre lagringsfelter og ti faktiske objektvalg i editor. Flytting, lagring og ny baking i isolert kart krever egen kontroll.
+- [x] **2D og 3 | VERIFIED i delprøver** Navigasjon i OPS, arkiv, antenneservice, eldre lagringsfelter, ti objektvalg og redigering i isolert Town med vern mot ny generering. Se persist/case_6a70490a411d83a7.
+- [x] **2D Dales kontor | VERIFIED i delprøver** e51a5f482. Kontroller også 72 valgfrie rekvisitter og 116 materialspor ved pakking. Behold -S47DaleAudit og -S47FrontKitAudit til målrettet kontroll av eierskap og kollisjon.
 - [x] **2D OPS | VERIFIED i delprøve** 5a1c5f5f8. Bruk -S47OpsScaleAudit sammen med -S47OpsRecordsTest for ekstrabilder. Innfading dokumentert ved Station 01. Undersøk arkivgangen separat.
 - [ ] **5 før frysing** Avklar 63 usporede modeller i Content/Signal47/Baked uten tap av lokalt arbeid. Kontroller avhengigheter på endelig kart og i kokt kandidat. Se release/loose.json og refs1.json under arbeidsroten i oppgaveloggen.
 - [ ] **2D videre** Følg opp teksturvarsel i Jeep med målinger fra equipment-j4. Avklar øvrige statiske grupper og 698 Arrival-dekaler med dynamisk styrke og farge. Behold strømstyring, kollisjonsrektangler, kalendere og privat utstyr i drift.
@@ -43,7 +44,7 @@ Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang kre
 - [ ] **2D** SARO_Observatory med kontrollrom, antenner, anneks, sporing, signalbehandling, OPS, strøm og eksisterende ankere. Undersøk mørkt første bilde i arkivgangen og gjenstående statiske deler.
 - [x] **3 | VERIFIED på delruter** Main som standard, lagret med fem nivåer, oppstart uten kartadresse, to faktiske Web-livsløp før spillerøkt, bevarte nivåobjekter, Fortsett, 170 dekaler med SaroInside av, selvtest.
 - [x] **3 og 7A | VERIFIED i isolert kopi** Manuell plassering, anker, materiale, lys og to kollisjonstreff over lagring og gjenåpning. Kontrollerte at generatoren avviste overskriving.
-- [ ] **3 videre** Kontroller mørk første ramme ved direkte Fortsett, HLOD, volumer, navigasjon, spawn, kollisjon, normal editor, lagring og pakket reise. Verifiser spillbruk av en redigert kopi. Hold vanlig spill, snarveier og renderingsprøver adskilt.
+- [ ] **3 videre** Kontroller mørk første ramme ved direkte Fortsett, HLOD, volumer, navigasjon, spawn, kollisjon, normal editor, lagring og pakket reise. Gjenta spillprøven av redigert kart etter pakking. Hold vanlig spill, snarveier og renderingsprøver adskilt.
 - [ ] **4** Prøv 2181c8434 mot faktisk verden. NightTally End/Busy, pause kontra avbrudd, vern mot nye spawnforsøk, s03_failure under opptak, tidsvinduer og falske alarmer. Følg feltvarsel til aktiv Hive ved anker, PBR-modell, Niagara, romlig lyd, Gaze, foto, F10 og konsekvens neste natt. Bevar milepælsnettene.
 - [ ] **5** Uavhengig kontroll på seks steder og Night Shift. Full gate med syntax/build/self/rx/evidence/regress. SARO til feltbevis og neste natt via Fortsett. Kontroller diskreserve før freeze/pakking, ingen nye SkipPackage eller materialfeil. Smoke, pakket Freeform/Hive, ni Night Shift-ruter og fire moduser med capture_d330.py. Attest, lokal installasjon med D333 som retur og oppdater CURRENT_HANDOFF.
 

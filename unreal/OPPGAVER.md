@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 20.12 CET ved e83de80a2. D333 og 144 øvrige lokale statuslinjer bevart. Bevar wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler og wt-n1 9d71308d8. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Sjekk systemctl --user list-units 's47-e6-*', backdoor/checkpoint.out og dale/before2.out. Fortsett 2D i dale med 72 valgfrie rekvisitter. Kontroller først ni dagbilder under before og så isolert redigeringsprøve. Én jobb via q.py. Behold etappe6/backup og persist/case_6a70490a411d83a7.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 20.37 CET ved e51a5f482. D333 og 144 øvrige statuslinjer beholdt. wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler, wt-n1 9d71308d8. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Se dale/checkpoint.out, mesa/before.out og systemctl --user list-units 's47-e6-*'. Neste 2C Mesa. Kontroller mesa/start.out før ny jobb via q.py. Behold etappe6/backup, dale/editor/verified.json og persist/case_6a70490a411d83a7. Prøvekart kan vurderes ved neste samlede rydding etter pakkeprøven.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
