@@ -72,7 +72,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **2C San Isidro | VERIFIED i editor og -game ved b8cda382b** Town har 1 068 unike aktører. Alle 1 035 tidligere identiteter er bevart. Kirken henter 105 modeller og 33 faste deler fra kartet. Main åpnet med fem nivåer, 3 169 aktører og 70 ankre. Dag, skumring, natt, 14/14 rom, 18/18 dørblad, 31 gangkontroller med to gjenopptak og 11 298 selvtester bestått. Frakoblet og avslått modellpakke prøvd i isolert kopi. Pakking gjenstår.
 
-**2D lys og sørdør | IN PROGRESS kl. 21.49 CET** Tre kildeendringer over 7a5d63fb0. Sonevisning ga falsk nytenning av fire lysrør og glød i skjult rom. Rettet i editorbygget. Seks bilder og 19 kontroller av faktisk førstegangsstart bestått. AlienDoor på samme bygg feilet ved sørdøra. Den eldre prøven kunne lukke på utgående vei. Ikke bruk eldre 5/5 som bevis for reell retur. Ny prøve med målbar tilnærming og kontroll av lukket dør kreves.
+**2D lys og sørdør | VERIFIED på Main ved 5047cf515** Dørprøven besto alle fem med fullført utreise og dokumentert retur før lukking. 40 bildepar kontrollert. Begge korridorrør og begge arkivrør ga lys ved alle tre innganger og null lys mens annekset var skjult. Ekte korridorbryter i første vakt prøvd separat med 19 kontroller og seks bilder på samme lyskode før ruterettelsen. Selvtest 11 298 og EastWingAi bestått. Pakket spill gjenstår.
 
 **Åpent under -game** Den separate nullfeilkontrollen i begge kartprøvene feilet på sju Python-spor fra eksperimentelle Unreal-editorverktøy. De 58 linjene var identiske med ServiceArray2. Se logg 12. desember.
 

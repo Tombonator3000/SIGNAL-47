@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 21.49 CET over 7a5d63fb0. Tre lokale filer S47FixtureLighting.cpp, S47AlienDoorTest.cpp og S47RoswellWorld.cpp samt 144 øvrige statusoppføringer. D333 beholdt. wt-n1 9d71308d8, wt-lift fe4d50dc6 og wt-loopb 2181c8434 med lokale kunstfiler. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Les systemctl --user status s47-e6-return-1212, records-light/doorfix/run.out, all1.out, all1/doors/game.log og self.out. Ved feil stanses kjeden. Undersøk før ny prøve via q.py. school30 er forberedt, ingen endring i Town eller låven.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 21.56 CET ved 5047cf515. 144 øvrige lokale oppføringer og D333 beholdt. wt-n1 9d71308d8, wt-lift fe4d50dc6 og wt-loopb 2181c8434 med lokale kunstfiler. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Neste er school30/start.sh, førprøve og isolert Town via school30/trial/flows.sh. Kontroller s47-e6-school30-1212 og school30/start.out, flows.out, trial/run.out før videre arbeid. Én jobb via q.py. Ingen ny baking av ordinær Town før bildepar, terrengmål, rutebevis og ny kontroll.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 

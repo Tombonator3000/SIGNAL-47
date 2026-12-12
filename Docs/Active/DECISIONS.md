@@ -32,6 +32,8 @@ Editoren skal være primær for visuell plassering. Bevar manuelle endringer, st
 
 **Implementert i a68b88275** Kontrollrommets passive gulv, konsoll og RX3 eies av SARO_Observatory. Nivået kan overstyre plassering og materialer innenfor formkravene. Delene arver rommets synlighet og har ingen egen kollisjon. Uavhengige brytere for innredning og mottakerdetaljer beholdes. Koden eier fortsatt lampene, indikatorene, strømhendelen, interaksjonene og de eksisterende kollisjonsformene. Det skal være trygt å starte på et eldre kart.
 
+**Implementert i 5047cf515** Synligheten til annex.interior styrer hva de fire takrørene viser. Strøm, rombryter og øvrige foreldre styrer fortsatt tenning og flimmer. På korte SARO-ruter som møter dørkarmen skrått, prøver planleggeren en sving ved en åpen dør før fullt grafsøk. Begge strekninger krever ordinær klaring, gulv og fysisk kollisjonskontroll innen opprinnelig budsjett.
+
 På den opprinnelige bakken uten TownBuildings gir sporingen andre helninger og høyder. Bruk den sammenhengende beregnede gangplanen ved -S47PropsOff og -S47TownBuildingsOff. Behold kartdelene skjult uten kollisjon i disse variantene og samme toleranser for vanlig spill.
 
 **Implementert i dd964d3f5** Toalettets seks faste modeller ligger i SARO_Observatory. WC, vask, bøtte og håndklær har spørringskollisjon på S47Use mens de er bundet. Alle seks skal være passive når de leveres tilbake. Speil og lysrør beholder dynamiske materialer. Samme koordinater som i importen er nødvendig for samsvar med spillfunksjonene.
