@@ -28,6 +28,8 @@
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 
+namespace S47FarmWorld { S47StreetLamps::FGlow DressYardHead(AS47Web* W,UStaticMeshComponent* Head); }
+
 DEFINE_LOG_CATEGORY_STATIC(LogS47FarmLights,Log,All);
 
 static TAutoConsoleVariable<float> CvBarn(TEXT("s47.farmlights.Barn"),300.f,TEXT("FARM-LIGHTS: the barn's bulb, lumens. 0: dark."));
@@ -228,7 +230,7 @@ namespace
       {
        S.bBakedYardMeshes=true;
        S47StreetLamps::FGlow& G=bSaro?S.BakedYardGlowSaro:S.BakedYardGlowMain;
-       G=S47StreetLamps::Dress(W,SMC);
+       G=bSaro?S47StreetLamps::Dress(W,SMC):S47FarmWorld::DressYardHead(W,SMC);
       }
      }
      if(A->ActorHasTag(TEXT("S47Light.farm.exterior")))

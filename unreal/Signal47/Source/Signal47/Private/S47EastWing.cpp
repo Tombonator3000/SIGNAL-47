@@ -8,6 +8,7 @@
 #include "S47FreeformWorld.h"
 #include "S47Story.h"
 #include "S47Web.h"
+#include "S47WorldLayer.h"
 #include "S47Obj.h"
 #include "S47Three.h"
 #include "S47World.h"
@@ -451,15 +452,34 @@ void FS47EastWing::Grime()
  UMaterialInterface* Base=Mat(TEXT("M_EW_GrimeWallBase"));UMaterialInterface* Dust=Mat(TEXT("M_EW_FloorEdgeDust"));
  UMaterialInterface* Scuff=Mat(TEXT("M_EW_GrimeScuff"));UMaterialInterface* Streak=Mat(TEXT("M_EW_GrimeStreaks"));
  if(!Base||!Dust||!Scuff||!Streak){UE_LOG(LogS47EastWing,Warning,TEXT("S47: east wing grime decals unavailable; clean surfaces kept"));return;}
- int32 Count=0;
+ int32 Count=0; int32 BoundCount = 0;
  auto Decal=[&](UMaterialInterface* Mt,const FVector& At,const FRotator& Rot,const FVector& HalfCm,float Opacity)
  {
-  UDecalComponent* D=NewObject<UDecalComponent>(W,*FString::Printf(TEXT("EastWingGrime_%03d"),Count++));
-  UMaterialInstanceDynamic* I=UMaterialInstanceDynamic::Create(Mt,D);I->SetScalarParameterValue(TEXT("Opacity"),Opacity);
-  // -S47EastWingDecalProbe: paint wall/floor bands saturated red to verify texture orientation in screenshots.
-  if(FParse::Param(FCommandLine::Get(),TEXT("S47EastWingDecalProbe"))&&(Mt==Base||Mt==Dust)){I->SetVectorParameterValue(TEXT("Tint"),FLinearColor(3,0,0));}
-  D->SetDecalMaterial(I);D->DecalSize=HalfCm;D->SetFadeScreenSize(0.f);
-  D->SetupAttachment(W->GetRootComponent());D->RegisterComponent();D->SetWorldLocationAndRotation(S47Three::ToUE(At),Rot);Parts.Add(D);
+  const FString Name = FString::Printf(TEXT("EastWingGrime_%03d"), Count++);
+  const FName Key(*(FString(TEXT("S47SaroDecal.")) + Name));
+  UMaterialInstanceDynamic* I = nullptr;
+  UDecalComponent* D = W->SaroLayer ? W->SaroLayer->ClaimDecal(Key, Mt, I) : nullptr;
+  if (D) ++BoundCount;
+  else
+  {
+   D = NewObject<UDecalComponent>(W, *Name);
+   I = UMaterialInstanceDynamic::Create(Mt, D);
+   D->SetDecalMaterial(I); D->DecalSize = HalfCm; D->SetFadeScreenSize(0.f);
+   D->SetupAttachment(W->GetRootComponent()); D->RegisterComponent();
+   D->SetWorldLocationAndRotation(S47Three::ToUE(At), Rot);
+  }
+  I->SetScalarParameterValue(TEXT("Opacity"), Opacity);
+  if (FParse::Param(FCommandLine::Get(), TEXT("S47EastWingDecalProbe")) && (Mt == Base || Mt == Dust))
+   I->SetVectorParameterValue(TEXT("Tint"), FLinearColor(3, 0, 0));
+  Parts.Add(D);
+  if (FParse::Param(FCommandLine::Get(), TEXT("S47SaroDecalAudit")))
+  {
+   const FTransform Plan(Rot, S47Three::ToUE(At));
+   const bool bMatches = Plan.Equals(D->GetComponentTransform(), .001) && D->DecalSize.Equals(HalfCm, .001)
+    && D->SortOrder == 0 && FMath::IsNearlyEqual(D->FadeScreenSize, 0.f) && D->GetDecalMaterial() == I
+    && I->Parent.Get() == Mt && FMath::IsNearlyEqual(I->K2_GetScalarParameterValue(TEXT("Opacity")), Opacity);
+   UE_LOG(LogTemp, Display, TEXT("S47 SARO decal %s level=%d plan=%d opacity=%.7f"), *Name, int32(D->GetOwner()!=W), int32(bMatches), Opacity);
+  }
  };
  // Interior wall faces per room: bX true = wall at x=C spanning z A..B; Dir is +1/-1 toward the wall.
  struct FWall{bool bX;double C,A,B;int Dir;};
@@ -530,6 +550,7 @@ void FS47EastWing::Grime()
     Decal(Dust,Ground,FRotator(-90,F.Yaw+180,90),FVector(12,55,Half),.9f);
    }
  }
+ UE_LOG(LogTemp, Display, TEXT("S47 SARO EastWingGrime bound %d/%d"), BoundCount, Count);
  UE_LOG(LogS47EastWing,Display,TEXT("S47: east wing grime: %d deferred decals (wall bases, floor dust, jamb scuffs, run-off)"),Count);
 }
 
@@ -722,7 +743,15 @@ bool FS47EastWing::Step(float Dt)
  {
   // Not adopted into the exported hierarchy: shown only while SARO is the loaded area.
   const bool Shown=M->Web->Area()==TEXT("saro");
-  if(Shown!=bShown){bShown=Shown;for(const auto& P:Parts)if(USceneComponent* C=P.Get())C->SetVisibility(Shown,true);}
+  if(Shown!=bShown)
+  {
+   bShown=Shown;
+   for(const auto& P:Parts)if(USceneComponent* C=P.Get())
+   {
+    if(auto* D=Cast<UDecalComponent>(C); D && M->Web->SaroLayer && M->Web->SaroLayer->SetDecalVisible(D,Shown))continue;
+    C->SetVisibility(Shown,true);
+   }
+  }
   const bool Free=M->IsFreeform();
   const bool Powered=Free?(M->Freeform&&M->Freeform->HasPowerForReactiveLight()):(M->Story&&M->Story->bPowered);
   DoorControls();LeafControls();TubeSwitchControls();GarageSwitchControls();StepDoor(Dt,Free,Powered);

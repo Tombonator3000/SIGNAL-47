@@ -12,6 +12,7 @@
 #include "S47FarmDressing.h"
 #include "S47LandWindmill.h"
 #include "S47FarmLights.h"
+#include "S47StreetLamps.h"
 #include "S47Freeform.h"
 #include "S47Glow.h"
 #include "S47Walker.h"
@@ -406,10 +407,17 @@ namespace
   TWeakObjectPtr<UStaticMeshComponent> Part;
   TWeakObjectPtr<UStaticMesh> Mesh;
   int32 Slot;
-  TWeakObjectPtr<UMaterialInstanceDynamic> Applied;
+  TWeakObjectPtr<UMaterialInterface> Applied; // Dress also matches non-lens LOD slots to their LOD0 materials
   TStrongObjectPtr<UMaterialInterface> Before;
  };
  TArray<FFarmMaterialLease> FarmMaterialLeases;
+ struct FFarmYardHalo
+ {
+  TWeakObjectPtr<AS47Web> Web;
+  TWeakObjectPtr<UStaticMeshComponent> Head;
+  TWeakObjectPtr<UMaterialBillboardComponent> Halo;
+ };
+ TArray<FFarmYardHalo> FarmYardHalos;
  bool SetFarmMaterial(AS47Web* W,UStaticMeshComponent* C,int32 Slot,UMaterialInstanceDynamic* Mid)
  {
   AActor* A=C->GetOwner();
@@ -671,6 +679,22 @@ namespace
 }
 namespace S47FarmWorld
 {
+ S47StreetLamps::FGlow DressYardHead(AS47Web* W,UStaticMeshComponent* Head)
+ {
+  // The main copy may be borrowed. Dress sets the lens and matches other LOD slots too.
+  TArray<TStrongObjectPtr<UMaterialInterface>> Before;
+  for(int32 I=0;I<Head->OverrideMaterials.Num();++I)Before.Emplace(Head->OverrideMaterials[I].Get());
+  auto Glow=S47StreetLamps::Dress(W,Head);
+  for(int32 I=0;I<Head->OverrideMaterials.Num();++I)
+  {
+   auto* Applied=Head->OverrideMaterials[I].Get();
+   auto* Original=Before.IsValidIndex(I)?Before[I].Get():nullptr;
+   if(Applied&&Applied!=Original)
+    FarmMaterialLeases.Add({W,Head->GetOwner(),Head,Head->GetStaticMesh(),I,Applied,TStrongObjectPtr<UMaterialInterface>(Original)});
+  }
+  if(Glow.Halo.IsValid())FarmYardHalos.Add({W,Head,Glow.Halo});
+  return Glow;
+ }
  void ReturnBakedMaterials(AS47Web* Web,const FS47WorldLayer* Layer)
  {
   const TWeakObjectPtr<AS47Web> Owner(Web);
@@ -678,6 +702,16 @@ namespace S47FarmWorld
   {
    WindowMids.Reset();
    BakedBarnDays.Reset(); // the layer returns the barn light after the driver lets go
+  }
+  for(int32 I=FarmYardHalos.Num()-1;I>=0;--I)
+  {
+   const auto& Lease=FarmYardHalos[I];
+   if(!Lease.Web.HasSameIndexAndSerialNumber(Owner))continue;
+   auto* Head=Lease.Head.Get();
+   auto* Halo=Lease.Halo.Get();
+   if(Layer&&Head&&Layer->Borrows(Head->GetOwner())&&Halo&&Halo->GetOwner()==Web&&Halo->GetAttachParent()==Head)
+    Halo->DestroyComponent();
+   FarmYardHalos.RemoveAt(I);
   }
   for(int32 I=FarmMaterialLeases.Num()-1;I>=0;--I)
   {

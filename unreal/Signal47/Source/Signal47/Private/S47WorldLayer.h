@@ -4,6 +4,9 @@
 
 class AActor;
 class AS47Web;
+class UDecalComponent;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class ULocalLightComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
@@ -22,6 +25,11 @@ struct FS47WorldLayer
  ULevelStreamingDynamic* LoadArea(UWorld* World, const TCHAR* MapName, const TCHAR* InstanceName, bool bStartVisible);
  ULevel* Get() const;
  UStaticMeshComponent* BindSaroPart(AS47Web* Web, FName Tag, int32 Parent, const TCHAR* Name, int32& Node, const UStaticMesh* Expected = nullptr);
+ // Full S47SaroDecal.<ComponentName> key. Placement and projection belong to the level.
+ UDecalComponent* ClaimDecal(FName Key, UMaterialInterface* Parent, UMaterialInstanceDynamic*& OutMID);
+ // False only for non-layer components. A replaced decal no longer accepts driver writes.
+ bool SetDecalVisible(UDecalComponent* Decal, bool bVisible);
+ void AuditDecals(FName Area, bool bInside);
  // Only the flags written by Web belong to this mask. A decal or finish never claims collision.
  void Mask(AActor* Actor, bool bHidden, TOptional<bool> Collision = {});
  bool Borrows(const AActor* Actor) const;
@@ -45,6 +53,19 @@ private:
   }
   bool ShouldRestore(bool bCurrent) const { return bTracked && bCurrent == bLast && bCurrent != bBefore; }
  };
+ struct FDecalLease
+ {
+  FName Key;
+  TWeakObjectPtr<AActor> Owner;
+  TWeakObjectPtr<UMaterialInterface> Before;
+  TWeakObjectPtr<UMaterialInstanceDynamic> Applied;
+  FFlag Visible;
+ };
+ TMap<FName, TWeakObjectPtr<AActor>> DecalActors;
+ TMap<TWeakObjectPtr<UDecalComponent>, FDecalLease> DecalLeases;
+ void IndexSaroDecals(ULevel* Level);
+ void ReturnSaroDecals();
+ FString LastDecalAudit;
  struct FMask
  {
   FFlag Hidden, Collision;

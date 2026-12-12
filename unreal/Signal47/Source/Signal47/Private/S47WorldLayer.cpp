@@ -1,6 +1,9 @@
 #include "S47WorldLayer.h"
 #include "S47Web.h"
 #include "S47TownLevel.h"
+#include "Components/DecalComponent.h"
+#include "Engine/DecalActor.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/RectLightComponent.h"
@@ -89,6 +92,124 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
   Saved->bWasVisible = bVisible;
  }
  return C;
+}
+
+void FS47WorldLayer::IndexSaroDecals(ULevel* Level)
+{
+ for (AActor* A : Level->Actors)
+ {
+  if (!IsValid(A)) continue;
+  TArray<FName, TInlineAllocator<1>> Keys;
+  for (FName Tag : A->Tags)
+   if (Tag.ToString().StartsWith(TEXT("S47SaroDecal."))) Keys.Add(Tag);
+  for (FName Key : Keys)
+  {
+   // Reject the entire collision, including an earlier entry for the same key.
+   if (Keys.Num() != 1 || DecalActors.Contains(Key))
+   {
+    DecalActors.FindOrAdd(Key).Reset();
+    UE_LOG(LogTemp, Error, TEXT("S47 SARO: duplicate or ambiguous decal %s"), *Key.ToString());
+   }
+   else DecalActors.Add(Key, A);
+  }
+ }
+}
+
+UDecalComponent* FS47WorldLayer::ClaimDecal(FName Key, UMaterialInterface* Parent, UMaterialInstanceDynamic*& OutMID)
+{
+ OutMID = nullptr;
+ ULevel* Level = Get();
+ AActor* A = DecalActors.FindRef(Key).Get();
+ if (!Level || !A || !IsValid(Parent)) return nullptr;
+ auto* D = Cast<UDecalComponent>(A->GetRootComponent());
+ if (!IsValid(D) || D->GetOwner() != A || A->GetLevel() != Level || !A->ActorHasTag(Key)
+     || A->GetClass() != ADecalActor::StaticClass() || !D->IsRegistered()) return nullptr;
+ if (const FDecalLease* Existing = DecalLeases.Find(D))
+ {
+  auto* Mid = Existing->Applied.Get();
+  if (!Mid || Existing->Key != Key || Existing->Owner.Get() != A || Existing->Before.Get() != Parent
+      || D->GetDecalMaterial() != Mid) return nullptr;
+  OutMID = Mid;
+  return D;
+ }
+ // Parent is the same loaded asset passed by EastWing or SaroInside. Never reuse
+ // a material instance belonging to a different Web or an editor override.
+ if (!A->IsHidden() || D->Mobility != EComponentMobility::Movable || !D->GetVisibleFlag() || D->bHiddenInGame
+     || D->GetDecalMaterial() != Parent || Parent->IsA<UMaterialInstanceDynamic>()
+     || D->GetComponentTransform().ContainsNaN() || D->DecalSize.ContainsNaN() || D->DecalSize.GetMin() <= 0.)
+ {
+  UE_LOG(LogTemp, Error, TEXT("S47 SARO: incompatible decal %s, retaining runtime fallback"), *Key.ToString());
+  return nullptr;
+ }
+ auto* Mid = UMaterialInstanceDynamic::Create(Parent, D);
+ if (!Mid || Mid->Parent.Get() != Parent) return nullptr;
+ D->SetDecalMaterial(Mid);
+ if (D->GetDecalMaterial() != Mid) return nullptr;
+ // Mid is held by the component and keeps its parent alive through GC.
+ DecalLeases.Add(TWeakObjectPtr<UDecalComponent>(D), FDecalLease{Key, A, Parent, Mid, FFlag{}});
+ Mask(A, false);
+ OutMID = Mid;
+ return D;
+}
+
+bool FS47WorldLayer::SetDecalVisible(UDecalComponent* Decal, bool bVisible)
+{
+ if (!IsValid(Decal)) return false;
+ auto* Lease = DecalLeases.Find(Decal);
+ if (!Lease) return false;
+ AActor* A = Lease->Owner.Get();
+ if (A && Bound.IsValid() && A->GetLevel() == Bound.Get() && A->GetRootComponent() == Decal
+     && Decal->GetOwner() == A && A->ActorHasTag(Lease->Key) && Lease->Applied.IsValid()
+     && Decal->GetDecalMaterial() == Lease->Applied.Get() && Decal->GetVisibleFlag() != bVisible)
+ {
+  Lease->Visible.Write(Decal->GetVisibleFlag(), bVisible);
+  Decal->SetVisibility(bVisible, false);
+ }
+ return true;
+}
+
+void FS47WorldLayer::AuditDecals(FName Area, bool bInside)
+{
+ int32 Wing = 0, Wear = 0, Valid = 0;
+ for (const auto& Pair : DecalLeases)
+ {
+  auto* D = Pair.Key.Get();
+  auto* Owner = Pair.Value.Owner.Get();
+  if (!D || !Owner || !D->IsRegistered() || !Bound.IsValid() || Owner->GetLevel() != Bound.Get()
+      || D->GetOwner() != Owner || !Pair.Value.Applied.IsValid() || D->GetDecalMaterial() != Pair.Value.Applied.Get()) continue;
+  ++Valid;
+  if (Owner->IsHidden() || !D->IsVisible() || D->bHiddenInGame) continue;
+  if (Pair.Value.Key.ToString().StartsWith(TEXT("S47SaroDecal.EastWingGrime_"))) ++Wing;
+  else ++Wear;
+ }
+ const FString Line = FString::Printf(TEXT("area=%s inside=%d valid=%d/%d wing=%d wear=%d"),
+   *Area.ToString(), int32(bInside), Valid, DecalActors.Num(), Wing, Wear);
+ if (LastDecalAudit == Line) return;
+ LastDecalAudit = Line;
+ UE_LOG(LogTemp, Display, TEXT("S47 SARO decal visibility %s"), *Line);
+}
+
+void FS47WorldLayer::ReturnSaroDecals()
+{
+ int32 Restored = 0;
+ for (const auto& Pair : DecalLeases)
+ {
+  auto* D = Pair.Key.Get();
+  const auto& Lease = Pair.Value;
+  AActor* A = Lease.Owner.Get();
+  if (!D || !A || !Bound.IsValid() || A->GetLevel() != Bound.Get() || A->GetRootComponent() != D
+      || D->GetOwner() != A || !A->ActorHasTag(Lease.Key) || !Lease.Before.IsValid()
+      || !Lease.Applied.IsValid() || D->GetDecalMaterial() != Lease.Applied.Get()) continue;
+  if (Lease.Visible.ShouldRestore(D->GetVisibleFlag())) D->SetVisibility(Lease.Visible.bBefore, false);
+  D->SetDecalMaterial(Lease.Before.Get());
+  // Borrowed actors are restored by Masks. Hide private actors until their stream is gone.
+  if (Owned.IsValid()) A->SetActorHiddenInGame(true);
+  ++Restored;
+ }
+ if (!DecalActors.IsEmpty())
+  UE_LOG(LogTemp, Display, TEXT("S47 SARO: returned %d decals, %d claimed, %d indexed"), Restored, DecalLeases.Num(), DecalActors.Num());
+ DecalLeases.Reset();
+ DecalActors.Reset();
 }
 
 void FS47WorldLayer::Mask(AActor* Actor, bool bHidden, TOptional<bool> Collision)
@@ -207,6 +328,7 @@ void FS47WorldLayer::SaveOutpostLights(ULevel* Level)
 
 void FS47WorldLayer::Unload()
 {
+ ReturnSaroDecals();
  if (!RestoreLights.IsEmpty())
  {
   int32 Restored = 0;
@@ -331,6 +453,7 @@ ULevel* FS47WorldLayer::Bind(UWorld* World, const TCHAR* MapName, const TCHAR* I
      if (IsValid(A) && A->ActorHasTag(Marker)) return Reject(TEXT("sentinel also present in another level"));
  }
  Bound = Level;
+ if (!bArea && FCString::Strcmp(MapName, TEXT("SARO_Observatory")) == 0) IndexSaroDecals(Level);
  if (BorrowedArea.IsValid() && FCString::Strcmp(MapName, TEXT("Caliche_Outposts")) == 0)
   SaveOutpostLights(Level);
  UE_LOG(LogTemp, Display, TEXT("S47 layer %s: %s, package=%s"), MapName,

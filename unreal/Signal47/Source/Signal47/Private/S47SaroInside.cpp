@@ -6,6 +6,8 @@
 #include "S47Sky.h"
 #include "S47Three.h"
 #include "S47Web.h"
+#include "S47WorldLayer.h"
+#include "Misc/CommandLine.h"
 #include "S47World.h"
 #include "S47WorldLife.h"
 #include "Components/DecalComponent.h"
@@ -100,15 +102,33 @@ namespace S47SaroInsideLocal
 		UMaterialInterface* Scuff = Mat(TEXT("M_EW_GrimeScuff"));
 		S.bBuilt = true;
 		if (!Base || !Dust || !Scuff) { UE_LOG(LogS47SaroInside, Warning, TEXT("S47: SARO inside wear decals unavailable; clean surfaces kept")); }
-		int32 Count = 0;
+		int32 Count = 0; int32 BoundCount = 0;
 		auto Decal = [&](UMaterialInterface* Mt, int32 Kind, const FVector& At, const FRotator& Rot, const FVector& HalfCm, float Opacity)
 		{
 			if (!Mt) return;
-			UDecalComponent* D = NewObject<UDecalComponent>(W, *FString::Printf(TEXT("SaroInsideWear_%03d"), Count++));
-			UMaterialInstanceDynamic* I = UMaterialInstanceDynamic::Create(Mt, D); I->SetScalarParameterValue(TEXT("Opacity"), Opacity);
-			D->SetDecalMaterial(I); D->DecalSize = HalfCm; D->SetFadeScreenSize(.002f);
-			D->SetupAttachment(W->GetRootComponent()); D->RegisterComponent(); D->SetWorldLocationAndRotation(S47Three::ToUE(At), Rot);
-			D->SetVisibility(false);
+			const FString Name = FString::Printf(TEXT("SaroInsideWear_%03d"), Count++);
+			const FName Key(*(FString(TEXT("S47SaroDecal.")) + Name));
+			UMaterialInstanceDynamic* I = nullptr;
+			UDecalComponent* D = W->SaroLayer ? W->SaroLayer->ClaimDecal(Key, Mt, I) : nullptr;
+			if (D) ++BoundCount;
+			else
+			{
+			 D = NewObject<UDecalComponent>(W, *Name);
+			 I = UMaterialInstanceDynamic::Create(Mt, D);
+			 D->SetDecalMaterial(I); D->DecalSize = HalfCm; D->SetFadeScreenSize(.002f);
+			 D->SetupAttachment(W->GetRootComponent()); D->RegisterComponent();
+			 D->SetWorldLocationAndRotation(S47Three::ToUE(At), Rot);
+			}
+			I->SetScalarParameterValue(TEXT("Opacity"), Opacity);
+			if (!W->SaroLayer || !W->SaroLayer->SetDecalVisible(D, false)) D->SetVisibility(false);
+			if (FParse::Param(FCommandLine::Get(), TEXT("S47SaroDecalAudit")))
+			{
+			 const FTransform Plan(Rot, S47Three::ToUE(At));
+			 const bool bMatches = Plan.Equals(D->GetComponentTransform(), .001) && D->DecalSize.Equals(HalfCm, .001)
+			  && D->SortOrder == 0 && FMath::IsNearlyEqual(D->FadeScreenSize, .002f) && D->GetDecalMaterial() == I
+			  && I->Parent.Get() == Mt && FMath::IsNearlyEqual(I->K2_GetScalarParameterValue(TEXT("Opacity")), Opacity);
+			 UE_LOG(LogTemp, Display, TEXT("S47 SARO decal %s level=%d plan=%d opacity=%.7f"), *Name, int32(D->GetOwner()!=W), int32(bMatches), Opacity);
+			}
 			S.Decals.Add({ D, I, Kind, Opacity });
 		};
 		FRandomStream R(1986);
@@ -167,6 +187,7 @@ namespace S47SaroInsideLocal
 			F->SetFogEmissive(FLinearColor::Black); F->SetVisibility(false);
 			S.Fogs.Add(F);
 		}
+		UE_LOG(LogTemp, Display, TEXT("S47 SARO SaroInsideWear bound %d/%d"), BoundCount, Count);
 		UE_LOG(LogS47SaroInside, Display, TEXT("S47: SARO inside wear placed: %d decals, %d dust volumes"), S.Decals.Num(), S.Fogs.Num());
 	}
 }
@@ -269,7 +290,12 @@ void FS47SaroInside::Update(US47Main* M, double Dt)
 	const bool bOn = On();
 	const bool bHere = M->World && M->World->Area == TEXT("saro");
 	// nothing to do while it is off and was off (0: the rooms exactly as before; nothing is built)
-	if (!bOn && !SSI::S.bWasOn) return;
+	static const bool bAudit = FParse::Param(FCommandLine::Get(), TEXT("S47SaroDecalAudit"));
+	const auto Audit = [&]()
+	{
+		if (bAudit && W->SaroLayer && M->World) W->SaroLayer->AuditDecals(FName(*M->World->Area), bOn);
+	};
+	if (!bOn && !SSI::S.bWasOn) { Audit(); return; }
 	const FTable& T = Table();
 	// (review 1 Dec: when every decal is gone, e.g. the actor's components were cleared, build them again)
 	if (SSI::S.bBuilt && SSI::S.Decals.Num() > 0 && !SSI::S.Decals.ContainsByPredicate([](const SSI::FDecal& D) { return D.D.IsValid(); }))
@@ -320,7 +346,7 @@ void FS47SaroInside::Update(US47Main* M, double Dt)
 	{
 		const float K = Kinds[FMath::Clamp(D.Kind, 0, 4)];
 		const bool bShow = bOn && bHere && K > 0;
-		if (C->IsVisible() != bShow) C->SetVisibility(bShow);
+		if (C->IsVisible() != bShow && (!W->SaroLayer || !W->SaroLayer->SetDecalVisible(C, bShow))) C->SetVisibility(bShow);
 		if (bShow && !FMath::IsNearlyEqual(D.Set, D.Base * K)) if (UMaterialInstanceDynamic* I = D.Mid.Get()) { I->SetScalarParameterValue(TEXT("Opacity"), D.Base * K); D.Set = D.Base * K; }
 	}
 	// the dust in the air: only where the volumetric fog draws it (in its own pass a local volume is a flat veil)
@@ -361,5 +387,6 @@ void FS47SaroInside::Update(US47Main* M, double Dt)
 		UE_LOG(LogS47SaroInside, Display, TEXT("S47: SARO inside look %s (%d tubes, dev \"%s\")"), bOn ? TEXT("on") : TEXT("off"), SSI::S.Tubes.Num(), *SSI::CvDev.GetValueOnGameThread());
 		SSI::S.bSaid = true;
 	}
+	Audit();
 	SSI::S.bWasOn = bOn;
 }
