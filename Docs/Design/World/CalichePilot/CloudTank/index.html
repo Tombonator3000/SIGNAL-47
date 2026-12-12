@@ -1,0 +1,151 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SIGNAL / 47 • Sky study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090f15;color:#f3f0e5;font:13px system-ui;--a:#ffb075;--l:#b4c4ca}main{height:100svh;min-height:640px;display:flex;flex-direction:column}header,footer,nav,.line,.tools{display:flex;align-items:center;gap:16px}header,footer{padding:0 4vw}header{height:65px;border-bottom:1px solid #ffffff24}b{font-size:19px;letter-spacing:3px}i,output,.lit{color:var(--a)}small,button,label,output,.mono{font:11px monospace;letter-spacing:1.4px;text-transform:uppercase}small,label{color:var(--l)}.right{margin-left:auto}button,select{background:#111b23;color:inherit;border:1px solid #ffffff31;border-radius:5px;padding:10px;cursor:pointer}button:hover,button:focus-visible,button.on{color:var(--a);border-color:var(--a)}#view{position:relative;isolation:isolate;overflow:hidden;flex:1;min-height:300px;background:linear-gradient(#111c30,#bd7456)}canvas,svg,.film{position:absolute;inset:0;width:100%;height:100%;z-index:-1}.film{background:linear-gradient(#02091355,transparent 22%,transparent 55%,#040911dd),radial-gradient(ellipse,transparent 50%,#03081566)}nav{margin:22px 4vw;justify-content:space-between}article{position:absolute;bottom:7%;left:4vw;max-width:min(530px,80%);text-shadow:0 2px 8px black}h1{font:normal clamp(30px,4vw,62px) Georgia;margin:8px 0}p{margin:0;color:#dcdedb;line-height:1.5;font-size:15px}section{padding:20px 4vw 15px;border-top:1px solid #ffffff30}.line{gap:13px}input{width:100%;accent-color:var(--a);cursor:pointer;margin:0;min-width:0}#day{flex:1}#number{font:22px monospace;min-width:83px}.tools{margin-top:19px;gap:3vw}label{flex:1;min-width:0}label output{float:right}label input{display:block;margin-top:10px}footer{height:36px;color:#8295a2;border-top:1px solid #ffffff16}footer small{font-size:10px}.clean header,.clean article,.clean section,.clean footer,.clean nav{display:none}.clean #view{cursor:pointer}#reveal{background:#ffc18d;color:#23170c;font-weight:bold}#error{position:absolute;top:27%;padding:4vw} @media(max-width:760px){.wide{display:none}header{height:50px}b{font-size:15px}.tools{display:grid;grid-template-columns:1fr 1fr;gap:14px 20px}footer small,small,label,output,button{font-size:10px;letter-spacing:1px}#number{font-size:17px;min-width:64px}.line{gap:7px}section{padding-top:13px}article{max-width:93%;bottom:5%}p{font-size:13px}nav{margin-top:14px}#reveal{padding:10px 7px}h1{font-size:30px}header{gap:9px}}
+
+body{font-size:16px}p{font-size:16px}button,label,output{font-size:14px;letter-spacing:.6px}button{min-height:42px}small,.mono,footer small{font-size:12px}input{min-height:24px}#view{background:url(sky.jpg) center/cover}video{display:none;width:100%;min-height:0;flex:1;background:#05090e}body.movie video{display:block}body.movie #view,body.movie section,body.movie #hide{display:none}
+@media(max-width:760px){p{font-size:15px}nav span.mono{font-size:11px;letter-spacing:.4px}header small{display:none}header{height:56px}#hide{margin-left:auto}header button{padding:7px;font-size:12px}b{letter-spacing:1px}#number{font-size:15px;min-width:55px}.line button{font-size:12px}.tools{margin-top:12px;gap:9px 20px}label input{margin-top:2px}footer small{font-size:11px;letter-spacing:.2px}footer{height:29px}main{min-height:660px}article{bottom:4%}h1{font-size:27px}#reveal{min-width:76px}}
+@media(max-height:550px){main.clean{min-height:0}.movie main{min-height:0}}
+</style><main><header><b>SIGNAL <i>/</i> 47</b><small class="wide">SARO &nbsp; / &nbsp; Atmospheric studies</small><small class="right lit">Cloud tank &nbsp; 01</small><button id="hide" title="Tap scene to return">Cinema</button><button id="movie">Video</button></header><video playsinline controls preload="none" poster="sky.jpg" muted><source src="cloud.webm" type="video/webm"><source src="cloud.mp4" type="video/mp4"></video>
+<div id="view"><canvas></canvas><svg viewBox="0 0 1200 540" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"><defs><g id="dish" stroke="#090f16" fill="none"><path d="M-43 2 L0 -112 43 2 M-30 -35H30 M-18 -60H18 M-30 -35L32 0M30 -35L-32 0" stroke-width="5"/><path d="M-9 0V-107H9V0" fill="#090f16"/><g transform="translate(0 -104) rotate(24)"><path d="M-99 -50 Q0 60 99 -50 Q0 45 -99 -50" fill="#090f16" stroke-width="4"/><path d="M-99 -50L0 15 99 -50M-76 -31L0 -118 76 -31M-24 -4L0 -118 24 -4" stroke-width="3"/><ellipse cy="-50" rx="100" ry="9" stroke-width="3"/><circle r="5" cy="-118" fill="#ff7742"/></g></g></defs><use href="#dish" transform="translate(975 514) scale(.84)"/><use href="#dish" transform="translate(759 500) scale(.42)"/><use href="#dish" transform="translate(643 484) scale(.24)"/><path fill="#080e15" d="M0 470L172 469 440 483 651 467 720 480 837 479 931 485 1100 472 1200 466V540H0Z"/><path fill="#10151b" d="M1030 487v-33h84v30z"/><path stroke="#ed925c" stroke-width="5" stroke-dasharray="7 7" d="M1036 463h72"/></svg><div class="film"></div><nav><span class="mono">+ &nbsp; CALICHE &nbsp; / &nbsp; NM</span><span id="wind" class="mono"></span></nav><div id="error"></div><article><small id="tag" class="lit"></small><h1></h1><p></p></article></div>
+<section><div class="line"><button id="play">Pause</button><output id="number"></output><input aria-label="Day" id="day" type="range" min="1" max="30" value="30"><button id="reveal">Reveal</button></div>
+<div class="tools"></div></section><footer><small>April 1986 &nbsp; / &nbsp; visual prototype</small><small class="right" id="perf"></small></footer></main>
+<script>
+const $=id=>document.getElementById(id), cv=document.querySelector('canvas'),gl=cv.getContext('webgl2',{alpha:false,antialias:false});
+let names=['Light','Density','Roll','Opening'],t=6,playing=true,seq=-1,day=30,dirty=true;
+document.querySelector('.tools').innerHTML=names.map((n,i)=>'<label>'+n+'<output id="v'+i+'"></output><input type="range" min="0" max="100" id="r'+i+'"></label>').join('');
+const sliders=names.map((_,i)=>$('r'+i)), stories=[
+[3,'Routine','The western sky','Watch the high clouds drift east above the dishes. Learn the wind.',82,35,16,0],
+[7,'First sighting','Light in the folds','A warm pulse travels through the cloud. The ground stays dark.',51,56,32,0],
+[14,'Anomaly','Against the wind','One bank moves west. The thin layer above it still drifts east.',40,59,45,0],
+[21,'Transit','A shadow crosses Caliche','Something broad darkens the ridge before the cloud arrives.',63,72,54,0],
+[27,'Storm','A storm without rain','The base holds level as the folds climb. A second glow answers the first.',22,87,80,0],
+[30,'Final approach','Behind the cloud bank','Press Reveal for 47 seconds. Follow the fourth light from SARO. The bank opens at 30 s.',35,86,72,32]];
+function values(){if(!gl){sliders[3].disabled=day!=30;sliders[2].disabled=day==30;}sliders.forEach((s,i)=>$('v'+i).textContent=s.value+'%');dirty=true}
+function setDay(n){day=+n;$('day').value=n;seq=-1;let [end,tag,title,desc,...params]=stories.find(s=>day<=s[0]);$('number').textContent='DAY '+String(day).padStart(2,'0');$('tag').textContent='0'+(stories.findIndex(s=>s[0]==end)+1)+' / '+tag;document.querySelector('h1').textContent=title;document.querySelector('p').textContent=desc;$('wind').textContent=day<8?'WIND → E':'WIND → E   /   BANK ← W';if(day==28||day==29){document.querySelector('h1').textContent=day==28?'The cairn':'The last dark night';document.querySelector('p').textContent=day==28?'A line of light over the ridge. The bank stays closed.':'Only the underside remains. The last light has gone out.';params=[day==28?39:14,94,75,0]}sliders.forEach((s,i)=>s.value=params[i]);values()}
+$('day').oninput=e=>setDay(e.target.value);sliders.forEach((s,i)=>s.oninput=()=>{if(i==3)seq=-1;values()});
+function pause(){playing=!playing;$('play').textContent=playing?'Pause':'Play'}
+$('play').onclick=pause;$('reveal').onclick=()=>{setDay(30);t=6;sliders[3].value=0;seq=0;if(!playing)pause();values()};
+$('hide').onclick=()=>document.body.classList.add('clean');$('view').onclick=()=>document.body.classList.remove('clean');onkeydown=e=>{if(e.key=='Escape')$('view').click();if(e.code=='Space'&&e.target==document.body){e.preventDefault();pause()}};
+setDay(30);
+function start(){
+if(!gl)throw Error('Enable WebGL 2 in a current browser to view this study.');
+const prog=gl.createProgram();
+function shader(type,src){let s=gl.createShader(type);gl.shaderSource(s,'#version 300 es\n'+src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(prog,s)}
+shader(gl.VERTEX_SHADER,'void main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}');
+shader(gl.FRAGMENT_SHADER,`
+precision highp float;
+uniform highp sampler3D tex;
+uniform vec2 res;
+uniform float T,D,L,F,R,A,B;
+out vec4 color;
+float n(vec3 p){return textureLod(tex,(p+.5)/64.,0.).r;}
+float fb(vec3 p){return .52*n(p)+.27*n(p*2.08)+.14*n(p*4.24)+.07*n(p*8.6);}
+float hash(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))));}
+float dens(vec3 p){
+float w=T*(D<8.?-1.:1.)*.12;
+vec3 q=p*vec3(7.,8.,6.);q.x+=w;q.y-=T*.065*R;
+float b=n(q*.52+7.);
+q+=R*1.7*vec3(b,n(q*.57+2.),n(q*.48+12.));
+float h=.77*fb(q)+.23*fb(3.8*q),base=-.15+.05*(b-.5);
+float cut=A*1.04-.16+(.3-b)*.36;
+float edge=abs(p.x+.10*p.y)-cut; if(D<30.)edge=min(edge,.12+.15*sin(7.*p.x+w*1.5)+.1*b);
+float cap=.012+.23*F+.52*(fb(q*.34+17.)-.5);
+float mask=min(min((p.y-base)*2.5,cap-p.y),min(edge,.56-abs(p.z)));
+return smoothstep(-.04,.14,mask+(h-.5)*.53)*F*1.6;
+}
+void main(){
+vec2 uv=gl_FragCoord.xy/res, u=(uv-.5)*vec2(res.x/res.y,1.);
+float fit=min(1.,res.x/res.y*.83);u.x/=fit;
+float x=u.x,y=u.y-.055;
+vec3 light=mix(vec3(.34,.48,.78),vec3(1.,.64,.37),smoothstep(.1,.52,L));
+vec3 horizon=mix(vec3(.13,.21,.34),vec3(1.12,.54,.27),L);
+vec3 sky=mix(horizon,mix(vec3(.014,.034,.09),vec3(.12,.34,.52),L),smoothstep(-.36,.39,y));
+float sun=length(vec2(x+.39,y-.11));
+sky+=light*(.17/(.12+sun)+1.8*(1.-smoothstep(.034,.037,sun)))*(.27+L);
+sky+=step(.998,hash(floor(u*560.)))*(1.-L)*.7*smoothstep(-.1,.3,y);
+sky+=.21*smoothstep(.47,.75,fb(vec3(x*3.-T*.045,y*28.,5.)))*light;
+float s=x*1.33;
+float rim=.037-.078*s*s,low=-.052+.049*s*s;
+float ship=0.;
+if(D>=30.&&abs(s)<.92&&y<rim+.087*exp(-s*s*13.)&&y>low){
+ship=1.;float a=abs(y-rim);
+sky=vec3(.012,.021,.038)+vec3(.14,.085,.05)*smoothstep(.04,.12,y)+light*(.05*n(vec3(s*100.,y*390.,2.))+.21*exp(-a*180.));
+sky+=vec3(1.,.37,.1)*exp(-a*420.)*(.21+step(.7,cos(95.*s)));
+sky+=vec3(.9,.3,.07)*exp(-abs(y-low)*135.)*.42;
+}
+float trans=1.;vec3 cloud=vec3(0.);
+float pulse=D<4.?0.:pow(.5+.5*cos(T*1.26),3.);
+if(y>-.255&&y<.49){
+float j=hash(gl_FragCoord.xy);
+for(int i=0;i<44;i++){
+vec3 p=vec3(x,y,(float(i)+j)*.028-.61);
+if(ship>.5&&p.z>.22)break;
+float d=dens(p);if(d<.002)continue;
+float shade=dens(p+vec3(-.049,.062,.032))+.55*dens(p+vec3(-.14,.15,.1));
+vec3 c=vec3(.055,.082,.13)*(.48+L)+light*(.18+L)*exp(-2.4*shade)*(.5+.65*smoothstep(-.18,.29,y));
+float flash=exp(-4.*length(vec3(x+.18,y-.03,p.z-.15)));
+c+=vec3(1.,.27,.045)*flash*(pulse*1.7+(D>=28.?.92:0.));
+if(D>=22.)c+=vec3(.6,.68,1.)*exp(-6.*length(p-vec3(.45,.08,.1)))*pow(.5+.5*sin(T*1.26),6.);
+float a=1.-exp(-d*.38);cloud+=trans*a*c;trans*=1.-a;if(trans<.009)break;
+}}
+sky=cloud+trans*sky;
+if(D>=30.){
+for(int i=0;i<4;i++){
+float xc=(float(i)-1.5)*.18;
+float yc=.054-.10*xc*xc;
+if(i==2) yc=mix(-.31,yc,smoothstep(12.,30.,B));
+float r=length(vec2(x-xc,y-yc));
+float bright=(i==2?smoothstep(12.,13.,B):1.);
+sky+=bright*vec3(1.,.75,.42)*(2.*exp(-r*230.)+.42*exp(-r*32.));
+}}
+for(int i=0;i<4;i++){
+float k=float(i),h=-.31-k*.046+.19*(fb(vec3(x*4.+k,9.*k,7.))-.5)+.045*sin(8.*x+k);
+if(y<h){sky=mix(horizon*.44,vec3(.012,.024,.038),.3+k*.23);if(D>=15.)sky*=.4+.6*smoothstep(.1,.55,abs(x+.8*sin(T*.28)));}}
+color=vec4(pow(max(sky,vec3(0.)),vec3(.86))+(hash(gl_FragCoord.xy+T)-.5)*.018,1.);
+}`);
+gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
+let noise=new Uint8Array(64**3),seed=47;for(let i=0;i<noise.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;noise[i]=seed>>>24}
+let m=gl.TEXTURE_3D;gl.bindTexture(m,gl.createTexture());gl.texImage3D(m,0,gl.R8,64,64,64,0,gl.RED,gl.UNSIGNED_BYTE,noise);gl.texParameteri(m,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(m,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+let loc=name=>gl.getUniformLocation(prog,name),last=0,count=0,stamp=0,scale=1;
+function resize(){let f=Math.min(1.5,Math.sqrt(510000/(cv.clientWidth*cv.clientHeight)))*scale;cv.width=Math.round(cv.clientWidth*f);cv.height=Math.round(cv.clientHeight*f);gl.viewport(0,0,cv.width,cv.height);dirty=true}
+new ResizeObserver(resize).observe(cv);resize();
+function frame(ms){requestAnimationFrame(frame);let dt=Math.min(.5,(ms-last)/1000);last=ms;if(document.body.classList.contains('movie')||(!playing&&!dirty))return;
+if(playing){t+=dt;if(seq>=0){seq+=dt;sliders[3].value=100*(.5-.5*Math.cos(Math.PI*Math.max(0.,Math.min(1,(seq-30)/17))));values();if(seq>=47)seq=-1}}
+dirty=false;gl.uniform2f(loc('res'),cv.width,cv.height);[t,day,...sliders.map(s=>s.value/100)].forEach((v,i)=>gl.uniform1f(loc('TDLFRA'[i]),v));gl.uniform1f(loc('B'),seq<0?30+sliders[3].value*.17:seq);$('reveal').textContent=seq<0?'Reveal':Math.floor(seq)+' / 47 s';gl.drawArrays(gl.TRIANGLES,0,3);
+count++;if(ms-stamp>1600){let fps=Math.round(count*1000/(ms-stamp));$('perf').textContent='WebGL 2 / '+fps+' fps';if(fps<22&&scale>.56){scale*=.8;resize()}count=0;stamp=ms}}
+requestAnimationFrame(frame)}
+let vid=document.querySelector('video'),wasPlaying=true,failed=false;
+function videoMode(){
+let show=document.body.classList.toggle('movie');
+$('movie').textContent=show?'Interactive':'Video';
+if(show){wasPlaying=playing;playing=false;vid.play().catch(()=>{});$('perf').textContent='47 s / VIDEO'}
+else{vid.pause();playing=wasPlaying;dirty=true;$('perf').textContent=gl?'WebGL 2':'Lite / 3D frames'}}
+$('movie').onclick=videoMode;
+function fallback(){if(failed)return;failed=true;if(!document.body.classList.contains('movie'))videoMode();$('movie').hidden=true;$('perf').textContent='Video / WebGL unavailable'}
+cv.addEventListener('webglcontextlost',fallback);
+function lite(){
+const sheets=[],ctx=cv.getContext('2d');
+if(!ctx)return fallback();
+cv.width=512;cv.height=256;
+const sheet=k=>{if(!sheets[k]){let a=new Image();a.src='bank'+k+'.jpg';a.onerror=fallback;sheets[k]=a}return sheets[k]};
+let last=performance.now(),prior=-1;
+$('perf').textContent='Lite / 3D frames';
+function step(now){
+if(failed)return;requestAnimationFrame(step);
+let dt=Math.min(.3,(now-last)/1000);last=now;
+if(document.body.classList.contains('movie'))return;
+if(playing){t+=dt;if(seq>=0){seq+=dt;sliders[3].value=100*(.5-.5*Math.cos(Math.PI*Math.max(0,Math.min(1,(seq-30)/17))));values();if(seq>=47)seq=-1}}
+$('reveal').textContent=seq<0?'Reveal':Math.floor(seq)+' / 47 s';
+let stage=day<28?stories.findIndex(s=>day<=s[0]):day-23;
+let v=sliders.map(s=>+s.value),params=stories[Math.min(5,stage)].slice(4);
+if(stage===5||stage===6)params=[stage===5?39:14,94,75,0];
+let clock=seq>=0?seq:30+17*Math.acos(1-v[3]/50)/Math.PI;
+let frame=stage===7?112+Math.round(clock*3):stage*16+Math.floor((1-Math.cos(t*(.22+v[2]*.006)))*7.5);
+let k=frame>>4,a=sheet(k);if(seq>=0&&k<15)sheet(k+1);
+if(!a.naturalWidth)return;
+cv.style.filter='brightness('+Math.max(.35,1+(v[0]-params[0])*.013)+') contrast('+Math.max(.35,1+(v[1]-params[1])*.007)+')';
+if(frame!==prior){ctx.drawImage(a,(frame%4)*512,((frame>>2)%4)*256,512,256,0,0,512,256);prior=frame}
+}
+requestAnimationFrame(step)}
+try{if(gl)start();else lite()}catch(e){console.error(e);fallback()}
+</script></html>
