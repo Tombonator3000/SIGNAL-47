@@ -630,6 +630,8 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
                 if mat_obj is not None:
                     hism.set_material(int(ms['SlotIndex']), mat_obj)
             hism.set_cast_shadow(bool(m.get('CastShadow', False)))
+            if 'ReceivesDecals' in m:
+                hism.set_receives_decals(bool(m['ReceivesDecals']))
             cull_min = int(m.get('CullStartDistance', 0))
             cull_max = int(m.get('CullEndDistance', 0))
             if cull_max > 0:
@@ -674,6 +676,8 @@ def _run_unreal_bake_or_dry_run(data, sublevel, stats, dry_run):
                 if mat_obj is not None:
                     smc.set_material(int(ms['SlotIndex']), mat_obj)
             smc.set_cast_shadow(bool(m.get('CastShadow', False)))
+            if 'ReceivesDecals' in m:
+                smc.set_receives_decals(bool(m['ReceivesDecals']))
             if not bool(m.get('bVisible', True)):
                 smc.set_visibility(False)
             _apply_walker_collision(smc, m)

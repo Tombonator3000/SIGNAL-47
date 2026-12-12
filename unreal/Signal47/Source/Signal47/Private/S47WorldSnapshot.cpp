@@ -599,6 +599,7 @@ namespace
 		bool bBakedFromTransient = false;
 		FString FallbackStaticMesh;
 		TArray<FMatSlotRec> MaterialOverrides;
+		bool bReceivesDecals = true;
 		bool bCastShadow = false;
 		bool bVisible = true;
 		FString CollisionEnabled;
@@ -1184,7 +1185,7 @@ namespace
 			if (const UPackage* Pkg = Lvl->GetOutermost())
 			{
 				const FString PkgName = Pkg->GetName();
-				if (PkgName.Contains(TEXT("Caliche_TerrainRoads")) || PkgName.Contains(TEXT("Caliche_Outposts")))
+				if (PkgName.Contains(TEXT("Caliche_TerrainRoads")) || PkgName.Contains(TEXT("Caliche_Outposts")) || PkgName.Contains(TEXT("Caliche_Town")))
 				{
 					OutReason = TEXT("BakedSublevel");
 					return true;
@@ -1829,6 +1830,7 @@ namespace
 							Rec.MaterialOverrides.Add({ Slot, MatPath });
 						}
 					}
+					Rec.bReceivesDecals = SMC->bReceivesDecals;
 					Rec.bCastShadow = SMC->CastShadow != 0;
 					Rec.bVisible = SMC->IsVisible() && !SMC->bHiddenInGame;
 					Rec.CollisionEnabled = CollisionEnabledStr(SMC->GetCollisionEnabled());
@@ -2336,6 +2338,7 @@ namespace
 				MatArr.Add(MakeShared<FJsonValueObject>(MO));
 			}
 			O->SetArrayField(TEXT("MaterialOverrides"), MatArr);
+			O->SetBoolField(TEXT("ReceivesDecals"), M.bReceivesDecals);
 			O->SetBoolField(TEXT("CastShadow"), M.bCastShadow);
 			O->SetBoolField(TEXT("bVisible"), M.bVisible);
 			O->SetStringField(TEXT("CollisionEnabled"), M.CollisionEnabled);
@@ -2488,7 +2491,14 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 
 	// Keep a partial export separate from the original four-level snapshot.
 	const bool bOutpostsOnly = FParse::Param(FCommandLine::Get(), TEXT("S47SnapshotOutpostsOnly"));
+	const bool bTownOnly = FParse::Param(FCommandLine::Get(), TEXT("S47SnapshotTownOnly"));
 	const FString FullOutDir = FPaths::ConvertRelativePathToFull(OutDir);
+	if (bTownOnly && (bOutpostsOnly || FPackageName::DoesPackageExist(TEXT("/Game/Signal47/Maps/Caliche_Town"))
+		|| IFileManager::Get().DirectoryExists(*FullOutDir) || IFileManager::Get().FileExists(*FullOutDir)))
+	{
+		UE_LOG(LogS47WorldSnapshot, Error, TEXT("S47_WORLD_SNAPSHOT_FAIL reason=TownAlreadyBakedOrConflictingOutputOrScope"));
+		return false;
+	}
 	if (bOutpostsOnly && (Web->HasBakedOutposts() || IFileManager::Get().FileExists(*(FullOutDir / TEXT("manifest_summary.json")))
 		|| IFileManager::Get().FileExists(*(FullOutDir / TEXT("Caliche_Outposts.json")))))
 	{
@@ -2517,7 +2527,12 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 	FBakeTransientContext BakeCtx;
 	TSet<ESublevelId> SaroPass = { ESublevelId::Outposts };
 	TSet<ESublevelId> RoadPass = { ESublevelId::Outposts };
-	if (!bOutpostsOnly)
+	if (bTownOnly)
+	{
+		RoadPass.Reset();
+		RoadPass.Add(ESublevelId::Town);
+	}
+	else if (!bOutpostsOnly)
 	{
 		SaroPass.Add(ESublevelId::SARO);
 		RoadPass.Add(ESublevelId::TerrainRoads);
@@ -2535,26 +2550,29 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 		else Web->Enter(Area);
 	};
 
-	// Pass 1: SARO & Motel (captured while "saro" is active and annex.interior is shown)
-	// FarmWorld and LandPlaces are filtered out here so Pass 3 ("road") captures them in canonical road frame (8000,0,0).
-	EnterArea(TEXT("saro"));
-	S47FreeformTerrain::Reconcile(Main);
-	S47FreeformTerrain::FollowArea(Web);
-	Web->Obj(TEXT("annex.interior")).SetVisible(true);
-	FS47SaroRooms::Update(Main, 1.5);
-	S47SaroToilet::Update(Main, 1.5);
+	if (!bTownOnly)
 	{
-		const TSet<FString> Pass1OutpostCats = { TEXT("Motel") };
-		CapturePass(World, Web, SceneNodeNames, SaroPass, &Pass1OutpostCats, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, BakeCtx, ExcludedByClass, ExcludedByOwner);
-	}
+		// Pass 1: SARO & Motel (captured while "saro" is active and annex.interior is shown)
+		// FarmWorld and LandPlaces are filtered out here so Pass 3 ("road") captures them in canonical road frame (8000,0,0).
+		EnterArea(TEXT("saro"));
+		S47FreeformTerrain::Reconcile(Main);
+		S47FreeformTerrain::FollowArea(Web);
+		Web->Obj(TEXT("annex.interior")).SetVisible(true);
+		FS47SaroRooms::Update(Main, 1.5);
+		S47SaroToilet::Update(Main, 1.5);
+		{
+			const TSet<FString> Pass1OutpostCats = { TEXT("Motel") };
+			CapturePass(World, Web, SceneNodeNames, SaroPass, &Pass1OutpostCats, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, BakeCtx, ExcludedByClass, ExcludedByOwner);
+		}
 
-	// Pass 2: Station01 (captured while "station01" is active)
-	EnterArea(TEXT("station01"));
-	S47Station01Fix::Step(Web, 1.0);
-	S47Station01Fix::Step(Web, 1.0);
-	{
-		const TSet<FString> Pass2OutpostCats = { TEXT("Station01") };
-		CapturePass(World, Web, SceneNodeNames, { ESublevelId::Outposts }, &Pass2OutpostCats, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, BakeCtx, ExcludedByClass, ExcludedByOwner);
+		// Pass 2: Station01 (captured while "station01" is active)
+		EnterArea(TEXT("station01"));
+		S47Station01Fix::Step(Web, 1.0);
+		S47Station01Fix::Step(Web, 1.0);
+		{
+			const TSet<FString> Pass2OutpostCats = { TEXT("Station01") };
+			CapturePass(World, Web, SceneNodeNames, { ESublevelId::Outposts }, &Pass2OutpostCats, ExcludedWebNodes, ExcludedComps, VisitedComps, Buckets, BakeCtx, ExcludedByClass, ExcludedByOwner);
+		}
 	}
 
 	// Pass 3: Canonical "road" frame (8000,0,0) for HighwayLandscapeRoot, Caliche_Town, FarmWorld, LandPlaces
@@ -2596,6 +2614,7 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 	{
 		FSublevelBucket& B = Buckets[I];
 		if (bOutpostsOnly && B.Id != ESublevelId::Outposts) continue;
+		if (bTownOnly && B.Id != ESublevelId::Town) continue;
 		SortBucketDeterministically(B);
 
 		const FString Stem = SublevelFileStem(B.Id);
