@@ -233,7 +233,9 @@ void US47Main::Step(double Dt)
 	if (PumpTest) PumpTest->Step(Dt); // SCEN-PUMP-20261122
 	if (ArroyoTest) ArroyoTest->Step(Dt); // SCEN-ARROYO-20261121
 	if (CairnTest) CairnTest->Step(Dt);
-	if (SchoolYardTest) SchoolYardTest->Step(Dt);
+	// Decide once per tick so entering or leaving stage 7 cannot run the fixture twice.
+	const bool bYardAfterLamp = SchoolYardTest && SchoolYardTest->CaptureAfterLamp();
+	if (SchoolYardTest && !bYardAfterLamp) SchoolYardTest->Step(Dt);
 	if (AlienDoorTest) AlienDoorTest->Step(Dt); // PLAY-31-19
 	if (M1ViewTest) M1ViewTest->Step(Dt);
 	if (ShadowManTest) ShadowManTest->Step(Dt); // SCEN-SHADOWMAN-20261121
@@ -335,6 +337,7 @@ void US47Main::Step(double Dt)
 	S47OneStation::Step(this); // ONE-STATION-20261208: the fixtures outside the Night Shift, the static SARO rack, the REGULAR pump's choice
 	// main.ts: the flashlight held from the eyes (core/Flashlight.ts)
 	if (Night) Night->FlashlightStep(Dt);
+	if (bYardAfterLamp && SchoolYardTest) SchoolYardTest->Step(Dt);
 	// the player's strain (after the flashlight: a lit lamp is one thing it reads)
 	if (!Stress) Stress = MakeShared<FS47Stress>(this);
 	Stress->Step(Dt);

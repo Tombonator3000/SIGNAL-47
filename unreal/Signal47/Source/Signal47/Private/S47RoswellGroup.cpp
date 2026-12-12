@@ -194,7 +194,31 @@ int32 FS47RoswellGroup::Spawn(int32 Count,FS47RoswellBrain::EMode Mode,bool bRoo
  auto* M=P->M;
  if (!M || !M->Player || !M->Web || !M->Night || !M->Night->Glimpses || !M->Night->Glimpses->HasNativeBody()) return 0;
  if (!bNatural) { Clear(); P->bDev=!bControlled; P->bControlled=bControlled; }
- P->Scene=M->Web->Area(); P->IgnoreBodies();
+ P->Scene=M->Web->Area();
+ return PlaceBodies(Count,Mode,bRoof,bNatural,bControlled,Near);
+}
+int32 FS47RoswellGroup::ExpandControlled(int32 Wanted)
+{
+ auto* M=P->M;
+ if (Wanted<2 || Wanted>4 || !M || !M->Player || !M->Web || !M->Night || !M->Night->Glimpses ||
+     M->Night->Glimpses->RoswellGroup()!=this || !M->Night->Glimpses->HasNativeBody() ||
+     !P->bControlled || P->bDev || P->bShaped || P->PendingRestore || P->Scene!=M->Web->Area()) return INDEX_NONE;
+ int32 Active=0;
+ for (const auto& A:P->Actors) if (A->bActive)
+ {
+  if (A->bNatural || A->bRoof || A->Leave.bLeaving || A->Brain.Mode!=FS47RoswellBrain::EMode::Curious ||
+      !A->Root.IsValid() || !A->Body || !A->Body->Ready()) return INDEX_NONE;
+  ++Active;
+ }
+ if (!Active) return INDEX_NONE;
+ // No Clear: retain the visit's identity, attention, path and memory. Occupied checks the original body too.
+ if (Active<Wanted) PlaceBodies(Wanted-Active,FS47RoswellBrain::EMode::Curious,false,false,true,TOptional<FVector>());
+ return Views().Num();
+}
+int32 FS47RoswellGroup::PlaceBodies(int32 Count,FS47RoswellBrain::EMode Mode,bool bRoof,bool bNatural,bool bControlled,const TOptional<FVector>& Near)
+{
+ auto* M=P->M;
+ P->IgnoreBodies();
  const FVector Feet(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
  const auto Cam=M->Night->GlimpseIn(true).Cam;
  const bool bNear=bControlled&&!bRoof&&Near.IsSet();

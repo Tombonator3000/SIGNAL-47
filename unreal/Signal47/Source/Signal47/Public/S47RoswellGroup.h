@@ -32,6 +32,8 @@ public:
  // LOOP-R10B: Near, a controlled body's way in (an open door): the places nearest it first, within NearReach of it, else none.
  static constexpr double NearReach=9.;
  int32 Spawn(int32 Count,FS47RoswellBrain::EMode Mode,bool bRoof=false,bool bNatural=false,bool bControlled=false,const TOptional<FVector>& Near=TOptional<FVector>());
+ // Add only to the current curious ground visit. Returns the active total or INDEX_NONE for a different owner.
+ int32 ExpandControlled(int32 Wanted);
  S47J::FObj Save() const;
  bool Restore(const S47J::FObj& Saved);
  void ReleaseControlled();
@@ -85,6 +87,7 @@ public:
  static void DiffDoorStates(const TMap<FString,bool>& DoorsNow,const TMap<FString,FBox2D>& BoxesNow,const TMap<FString,bool>& LastDoors,bool bSameScene,TArray<TPair<FBox2D,bool>>& OutChanges);
  static bool SelfTest(TArray<FString>& Lines);
 private:
+ int32 PlaceBodies(int32 Count,FS47RoswellBrain::EMode Mode,bool bRoof,bool bNatural,bool bControlled,const TOptional<FVector>& Near);
  struct FImpl;
  TUniquePtr<FImpl> P;
 };

@@ -208,6 +208,9 @@ FString FS47SchoolYard::TapeRecord(const FString& Clock)
 }
 FString FS47SchoolYard::VisitRecord(const FString& PlaceId,const FString& Clock,int32 Count,int32 Outcome)
 {
+ if(Count==1)
+  return FString::Printf(TEXT("At %s at %s: one small figure came out of the dark between the swing and the fence.%s"),
+   *Clock,*PlaceWords(PlaceId),Outcome==2?TEXT(" After that I remember nothing until it was light, and hours had gone."):TEXT(" When I did not move it went the way it had come."));
  const FString Many=Count>=4?TEXT("four"):Count==3?TEXT("three"):Count==2?TEXT("two"):TEXT("one");
  return FString::Printf(TEXT("At %s at %s: %s small figures came out of the dark into the yard, between the swing and the fence. They stopped, turned their heads together, and looked round the corner of the building. They went to what was new, the lamp and what I had put down, and stood close to it.%s"),
   *Clock,*PlaceWords(PlaceId),*Many,
@@ -381,6 +384,7 @@ bool FS47SchoolYard::SelfTest(TArray<FString>& Lines)
  {
   const FString All=CallerLine(Places[0])+CallerLine(Places[1])+CallerLine(Places[2])+PrintsRecord(Places[0],false)+PrintsRecord(Places[1],true)+ChalkRecord(Places[2],TEXT("21:40"))+SwingRecord(TEXT("21:50"),true)+SwingRecord(TEXT("21:50"),false)
    +BellRecord(TEXT("22:10"))+TapeRecord(TEXT("22:12"))+VisitRecord(Places[0],TEXT("23:40"),3,1)+VisitRecord(Places[2],TEXT("00:40"),4,2);
+  Check(VisitRecord(Places[0],TEXT("23:40"),1,1).Contains(TEXT("one small figure came")),TEXT("a lone visitor is recorded in the singular"));
   Check(Plain(All)&&ChalkRecord(Places[1],TEXT("21:40")).Contains(TEXT("cemetery"))&&VisitRecord(Places[0],TEXT("23:40"),3,1).Contains(TEXT("23:40"))&&VisitRecord(Places[0],TEXT("23:40"),3,1).Contains(TEXT("three"))
    &&CallerLine(Places[0]).Contains(TEXT("small faces")),TEXT("the records say when, where and what was there to see, and name nothing"));
  }

@@ -286,6 +286,8 @@ def assemble(mode):
         plan = json.loads((CONTENT.parent / 'Config/Props/church_convent.json').read_bytes())
         boxes = {box_prefix + b['id']: b for b in plan['boxes'] if not b.get('land')}
         require(len(boxes) == 33 and len(plan['boxes']) == 36, 'unexpected mission church plan')
+    import append_town_school as school
+    yard = set(school.KEYS) if boxes and town_sha != school.ORIGINAL else set()
     church_present = 0
     mesa_present, town_guids = 0, set()
     counts, markers, keys = Counter(), Counter(), set()
@@ -323,6 +325,9 @@ def assemble(mode):
                             control_present += int(check_optional_saro(actor, tag, control, channels, trace=False))
                         elif tag.startswith(MESA):
                             mesa_present += int(check_mesa(actor, tag, channels))
+                        elif tag.startswith(school.PREFIX):
+                            require(tag in yard, 'unexpected school part ' + tag)
+                            school.check_plan(actor, tag)
                         elif tag.startswith(box_prefix):
                             require(tag in boxes and isinstance(actor, unreal.S47ConventPart), 'invalid church box ' + tag)
                             enabled = actor.uses_mission_church()
@@ -383,7 +388,10 @@ def assemble(mode):
     require({k for k in keys if k.startswith(box_prefix.casefold())} == {k.casefold() for k in boxes}
             and church_present in (0, len(boxes)), 'missing or mixed church boxes')
     unreal.log(f'S47 Church: {len(boxes)} fixed placements, {church_present} present')
-    require(counts['Caliche_Town'] == 1028 + len(mesa) + len(boxes)
+    require({k for k in keys if k.startswith(school.PREFIX.casefold())} == {k.casefold() for k in yard},
+            'wrong schoolyard keys')
+    unreal.log(f'S47 School: {len(yard)} fixed yard parts')
+    require(counts['Caliche_Town'] == 1028 + len(mesa) + len(boxes) + len(yard)
             and {k for k in keys if k.startswith(MESA.casefold())} == {k.casefold() for k in mesa}, 'Town count or Mesa keys')
     unreal.log(f'S47 Mesa: {len(mesa)} placements, {mesa_present} present, {len(mesa)-mesa_present} without local model')
     require(control_present == len(control) and {k for k in keys if k.startswith(CONTROL.casefold())} == {k.casefold() for k in control}, 'Control key set')
@@ -391,7 +399,7 @@ def assemble(mode):
     require(counts['SARO_Observatory'] - len(dale) - len(control) == 487 and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
     for prefix, expected in [('s47saropart.', 177 + len(dale) + len(control)), (toilet.PREFIX.casefold(), 6), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
                              ('s47saropart.eastwing.eastwingprop_', 54), (shell.PREFIX.casefold(), 5),
-                             ('s47sarodecal.', 289), ('s47townpart.', 729 + len(mesa) + len(boxes)), ('s47townpart.convent.', 105 + len(boxes)),
+                             ('s47sarodecal.', 289), ('s47townpart.', 729 + len(mesa) + len(boxes) + len(yard)), ('s47townpart.convent.', 105 + len(boxes)),
                              ('s47towndecal.', 148), ('s47townlight_', 138), ('s47anchor.saro.', 20), ('s47anchor.town.', 12)]:
         require(sum(k.startswith(prefix) for k in keys) == expected, 'reference count ' + prefix)
     unreal.log(f'S47 preview actors {dict(counts)} markers {dict(markers)}')

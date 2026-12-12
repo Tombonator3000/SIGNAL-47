@@ -159,7 +159,8 @@ void FS47Happenings::StepSchoolYard(double Dt)
   In.SeenK=bFoot?S47Sneak::RestSeen(M->Player->Sneak(),Lamp&&Lamp->bOn&&!Lamp->Dead(),FeetMps):1.;
  }
  const bool bOurs=Site&&Site->Armed()&&Site->PlaceId()==PlaceId;
- In.bVisitOn=bOurs&&Site->PlanBegun()&&Site->PlanEnded()==0;
+ const bool bYardPlan=bOurs&&SYard.ArmedOn()==Night&&SYard.VisitOn()!=Night;
+ In.bVisitOn=bYardPlan&&Site->PlanBegun()&&Site->PlanEnded()==0;
  In.bRecording=F->Tape&&F->Tape->Recording();
  const FS47SchoolYard::EPhase Was=SYard.Phase();
  const FS47SchoolYard::FOut O=SYard.Step(Dt,In);
@@ -213,7 +214,7 @@ void FS47Happenings::StepSchoolYard(double Dt)
    else
    {
     if(bYardForceVisit)Site->TestReadyVisit(); // a test's: past the near-contact refusals (FS47Rhythm), as F10's
-    SYard.Armed(Night);bYardEnded=false;YardGroupNight=0;YardSawBody=false;
+    SYard.Armed(Night);bYardEnded=false;YardGroupNight=YardGroupCount=0;YardSawBody=false;
     UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard: marks at %s, two to four of the small ones may come (night %d, %s)"),*PlaceId,Night,*S47Hap::ClockText(Clock));
     M->RequestAutosave();
    }
@@ -222,7 +223,7 @@ void FS47Happenings::StepSchoolYard(double Dt)
  }
  // Continue restores waiting marks; the plan is attached again, the marks not moved, a finished visit not re-armed.
  if(Site&&bOurs&&SYard.ArmedOn()==Night&&SYard.VisitOn()!=Night&&!Site->HasPlan()&&Site->PlanEnded()==0&&Site->WillStandAt(Clock))Site->Plan(MakePlan());
- if(bOurs&&Site->PlanBegun())
+ if(In.bVisitOn)
  {
   // The group: two to four of them. The first came out of cover (the visit's own); the rest come the same way, once.
   auto G=M->Night?M->Night->Glimpses:TSharedPtr<FS47Glimpses>();
@@ -232,17 +233,20 @@ void FS47Happenings::StepSchoolYard(double Dt)
    // (SCHOOL-STAGE7-20261122, above: the player's distance from it; V.Distance is what it has walked)
    const bool bNear=CvSchoolYardSeenNear.GetValueOnGameThread()!=0;
    for(const FS47RoswellGroup::FView& V:Views)if(V.bRendered&&(bNear?AwayFrom(V.Pos):V.Distance)<=FS47SchoolYard::SmallMaxM+20.)YardSawBody=true;
-   if(Site->VisitStage()==2&&YardGroupNight!=Night&&Views.Num()>=1)
+   if(Site->VisitStage()==2&&Site->VisitKind()==0&&YardGroupNight!=Night&&Views.Num()>=1)
    {
     const int32 Want=FS47SchoolYard::GroupFor(F->Seed(),Night);
-    const int32 More=Want>Views.Num()?G->ControlledSpawn(Want-Views.Num(),FS47RoswellBrain::EMode::Curious,false):0;
-    YardGroupNight=Night;YardGroupCount=Views.Num()+More;
-    UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard: %d of the small ones out (wanted %d)"),YardGroupCount,Want);
+    const int32 Total=G->ExpandControlled(Want);
+    if(Total!=INDEX_NONE)
+    {
+     YardGroupNight=Night;YardGroupCount=Total;
+     UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard: %d of the small ones out (wanted %d), first id %d, before %d"),YardGroupCount,Want,Views[0].Id,Views.Num());
+    }
    }
   }
  }
  // 5: the visit ended; how, and what it leaves.
- if(bOurs&&Site->PlanEnded()>0&&!bYardEnded&&SYard.VisitOn()!=Night)
+ if(bYardPlan&&Site->PlanEnded()>0&&!bYardEnded)
  {
   bYardEnded=true;
   const int32 Out=Site->PlanEnded();
@@ -251,9 +255,9 @@ void FS47Happenings::StepSchoolYard(double Dt)
   if(Out>=1&&Out<=3&&YardSawBody)
   {
    const FString K=Key(TEXT("visit"),Night);
-   F->RecordEvidence(K,FS47SchoolYard::VisitRecord(PlaceId,S47Hap::ClockText(Clock),FMath::Max(2,YardGroupCount),Out));
+   F->RecordEvidence(K,FS47SchoolYard::VisitRecord(PlaceId,S47Hap::ClockText(Clock),FMath::Max(1,YardGroupCount),Out));
    F->TagEvidence(K,S47Dossier::EKind::Small,S47Dossier::EType::Shape,Night);
-   Deed(FString::Printf(TEXT("Small figures came to %s."),*FS47SchoolYard::PlaceWords(PlaceId)));
+   Deed(FString::Printf(TEXT("%s came to %s."),YardGroupCount>1?TEXT("Small figures"):TEXT("A small figure"),*FS47SchoolYard::PlaceWords(PlaceId)));
   }
   M->RequestAutosave();
  }

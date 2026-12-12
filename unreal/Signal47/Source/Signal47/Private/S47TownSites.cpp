@@ -89,6 +89,19 @@ namespace S47TownSitesLocal
 	{
 		S47TownSites::FPart P; P.X = X; P.Z = Z; P.W = W; P.D = D; P.H = H; P.Colour = Colour; P.bSolid = bSolid; return P;
 	}
+	// Fixed parts of the school plan only. The moving third swing belongs to Happenings.
+	const TCHAR* SchoolYardGroup(const S47TownSites::FPart& P, int32 Index)
+	{
+		if (!P.bKeep) return nullptr;
+		if (P.Group == TEXT("swings") && Index >= 4 && Index <= 12) return TEXT("swings");
+		if (!P.Group.IsEmpty()) return nullptr; // never the optional dress groups, even without the pack
+		if (Index == 2) return TEXT("flagpole");
+		if (Index == 3) return TEXT("path");
+		if (Index >= 32 && Index <= 43) return TEXT("fence");
+		if (Index >= 50 && Index <= 56) return TEXT("rack");
+		return nullptr;
+	}
+
 	// SCHOOL-V2 stage 3: the school's inside from its plan (~/Assets/signal47-free/own/caliche_school/src/school_plan.py: centimetres, x east,
 	// y north, the south-west corner at 0,0; the model turned a quarter clockwise on the site, so the plan's north is the site's +x and the
 	// plan's east the site's +z (south)). Walls with the doors as gaps, the floors and the stair, the lights.
@@ -2477,7 +2490,8 @@ bool FS47TownSites::Build()
 			UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: %s stands as its model (bounds x %.0f..%.0f y %.0f..%.0f z %.0f..%.0f cm; %d walls, %d floors, %d lights)"), *S.Id, MB.Min.X, MB.Max.X, MB.Min.Y, MB.Max.Y, MB.Min.Z, MB.Max.Z, S.Walls.Num(), S.Floors.Num(), S.Lights.Num());
 		}
 		int32 BoundaryCount = 0, BoundCount = 0;
-		const bool bAuditBoundary = FParse::Param(FCommandLine::Get(), TEXT("S47CemeteryAudit"));
+		const bool bSchool = S.Id == TEXT("school");
+		const bool bAuditBoundary = FParse::Param(FCommandLine::Get(), bSchool ? TEXT("S47SchoolFixedAudit") : TEXT("S47CemeteryAudit"));
 		int32 Shells = 0;
 		for (int32 I = 0; I < S.Parts.Num(); ++I)
 		{
@@ -2492,14 +2506,17 @@ bool FS47TownSites::Build()
 				FBuiltPart B; B.Site = S.Id; B.Part = I; B.Comp = D; Parts.Add(B);
 				continue;
 			}
-			// Only the fixed perimeter. The two gate leaves have their own builder and movement.
-			if (S.Id == TEXT("cemetery") && !P.bGround && !P.bBulb && P.Use.IsEmpty() && P.Shell.IsEmpty()
+			// Only fixed parts. Moving gate leaves and the scenario swing have their own builders.
+			const TCHAR* Yard = bSchool ? SchoolYardGroup(P, I) : nullptr;
+			const bool bPerimeter = S.Id == TEXT("cemetery")
+				&& (P.Group == TEXT("cemetery_wall") || P.Group == TEXT("cemetery_gate") || P.Group == TEXT("cemetery_fence"));
+			if ((Yard || bPerimeter) && !P.bGround && !P.bBulb && P.Use.IsEmpty() && P.Shell.IsEmpty()
 				&& !P.bShellOnly && P.Tex == ETrailerTex::None && !(Model && !P.bKeep)
-				&& !DressedGroups.Contains(S.Id + TEXT(":") + P.Group)
-				&& (P.Group == TEXT("cemetery_wall") || P.Group == TEXT("cemetery_gate") || P.Group == TEXT("cemetery_fence")))
+				&& !DressedGroups.Contains(S.Id + TEXT(":") + P.Group))
 			{
 				++BoundaryCount;
-				const FName BoundaryKey = FS47TownLevel::RemodelKey(S.Id, FString::Printf(TEXT("%s_%03d"), *P.Group.Mid(9), I));
+				const FName BoundaryKey = FS47TownLevel::RemodelKey(S.Id, Yard
+					? FString::Printf(TEXT("Yard_%s_%03d"), Yard, I) : FString::Printf(TEXT("%s_%03d"), *P.Group.Mid(9), I));
 				const FVector Road = S47Legs::ORIGINS(TEXT("road"));
 				const FVector2D At = ToRoad(S, P.X, P.Z);
 				const FTransform Plan(FRotator(P.Pitch, S.Yaw + P.Yaw, 0),
@@ -2509,7 +2526,7 @@ bool FS47TownSites::Build()
 				if (bAuditBoundary)
 				{
 					const FLinearColor RGB = S47Three::Hex(P.Colour);
-					UE_LOG(LogS47TownSites, Display, TEXT("S47_CEMETERY key=%s hex=%06x rgb=%.9f,%.9f,%.9f bound=%d"),
+					UE_LOG(LogS47TownSites, Display, TEXT("%s key=%s hex=%06x rgb=%.9f,%.9f,%.9f bound=%d"), Yard ? TEXT("S47_SCHOOL_FIXED") : TEXT("S47_CEMETERY"),
 						*BoundaryKey.ToString(), uint32(P.Colour), RGB.R, RGB.G, RGB.B, Boundary != nullptr);
 				}
 				if (Boundary)
@@ -2535,7 +2552,11 @@ bool FS47TownSites::Build()
 			FBuiltPart B; B.Site = S.Id; B.Part = I; B.bByModel = (Model && !P.bKeep) || (!P.Group.IsEmpty() && DressedGroups.Contains(S.Id + TEXT(":") + P.Group)) || (P.bShellOnly && !Shell); B.bShell = Shell != nullptr; B.bBulb = P.bBulb; B.Comp = C; Parts.Add(B);
 			if (Shell) ++Shells;
 		}
-		if (BoundaryCount) UE_LOG(LogS47TownSites, Display, TEXT("S47 cemetery: %d/%d fixed perimeter parts bound"), BoundCount, BoundaryCount);
+		if (bSchool)
+		{
+			UE_LOG(LogS47TownSites, Display, TEXT("S47 school: %d/%d fixed yard parts bound"), BoundCount, BoundaryCount);
+		}
+		else if (BoundaryCount) UE_LOG(LogS47TownSites, Display, TEXT("S47 cemetery: %d/%d fixed perimeter parts bound"), BoundCount, BoundaryCount);
 		if (Shells) UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: %s: %d boxes stand as their Tripo model (TRIPO-1115)"), *S.Id, Shells);
 		for (int32 I = 0; I < S.Words.Num(); ++I)
 		{
@@ -2561,7 +2582,7 @@ bool FS47TownSites::Build()
 	{
 		UPrimitiveComponent* C = Cast<UPrimitiveComponent>(B.Comp.Get());
 		if (!C) continue;
-		const bool bBoundary = B.Site == TEXT("cemetery") && B.Part >= 0 && C->GetOwner() != W;
+		const bool bBoundary = (B.Site == TEXT("cemetery") || B.Site == TEXT("school")) && B.Part >= 0 && C->GetOwner() != W;
 		const FString PartName = bBoundary ? FString::Printf(TEXT("S47TempSite_%s_%d"), *B.Site, B.Part) : C->GetName();
 		const int32 Node = W->AdoptNode(C, Root, B.bModel ? FString::Printf(TEXT("S47Site_%s_Model"), *B.Site) : PartName);
 		const FSite* Owner = B.bWords || Node < 0 ? nullptr : Find(B.Site);
@@ -2758,7 +2779,7 @@ void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 			const double LiftBase = P.LiftFrom >= 0 ? Bottom[P.LiftFrom] : Top[B.Part];   // a roof item shares the shell's reference, so it follows the roof on a slope
 			const double Y0 = P.Lift > 0 ? LiftBase + P.Lift : Bottom[B.Part] - .3;
 			const double Y1 = (P.Lift > 0 ? LiftBase + P.Lift : Top[B.Part]) + P.H;
-			if (B.Site == TEXT("cemetery") && C->GetOwner() != Scene.Get())
+			if ((B.Site == TEXT("cemetery") || B.Site == TEXT("school")) && C->GetOwner() != Scene.Get())
 			{
 				// Optional terrain fit on both seat passes. Remove the tag to author vertical placement.
 				if (C->GetOwner()->ActorHasTag(TEXT("S47SiteAutoSeat")))
@@ -2802,30 +2823,32 @@ void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 	}
 	if (Wanted) UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: %s: %d of %d parts in Codex's material sets (TRAILERPARK-TEXTURES, %d tilings)%s"), *Site, Worn, Wanted, TexTiled.Num(),
 		Worn < Wanted ? TEXT("; the rest keep their colours (their sets are not in this build: Tools/trailerpark_textures)") : TEXT(""));
-	if (Site == TEXT("cemetery") && bWithFloor && FParse::Param(FCommandLine::Get(), TEXT("S47CemeteryAudit")))
+	const bool bSchoolAudit = Site == TEXT("school") && FParse::Param(FCommandLine::Get(), TEXT("S47SchoolFixedAudit"));
+	if (bWithFloor && (bSchoolAudit || (Site == TEXT("cemetery") && FParse::Param(FCommandLine::Get(), TEXT("S47CemeteryAudit")))))
 	{
 		auto* MPC = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Web/Base/MPC_Web.MPC_Web"));
 		auto* Instance = MPC && Scene.IsValid() ? Scene->GetWorld()->GetParameterCollectionInstance(MPC) : nullptr;
 		float Native = 0;
 		if (!Instance || !Instance->GetScalarParameterValue(TEXT("NativeLighting"), Native) || Native != 1.f)
 		{
-			UE_LOG(LogS47TownSites, Error, TEXT("S47: cemetery missing native lighting on MPC_Web"));
+			UE_LOG(LogS47TownSites, Error, TEXT("S47: %s missing native lighting on MPC_Web"), *Site);
 		}
 		else
 		{
-			UE_LOG(LogS47TownSites, Display, TEXT("S47: cemetery MPC_Web NativeLighting=1"));
+			UE_LOG(LogS47TownSites, Display, TEXT("S47: %s MPC_Web NativeLighting=1"), *Site);
 		}
 		for (const FBuiltPart& B : Parts)
 		{
 			if (B.Site != Site || !S->Parts.IsValidIndex(B.Part)) continue;
 			const FString& Group = S->Parts[B.Part].Group;
-			if (Group != TEXT("cemetery_wall") && Group != TEXT("cemetery_gate") && Group != TEXT("cemetery_fence")) continue;
+			if (bSchoolAudit ? !S47TownSitesLocal::SchoolYardGroup(S->Parts[B.Part], B.Part)
+				: (Group != TEXT("cemetery_wall") && Group != TEXT("cemetery_gate") && Group != TEXT("cemetery_fence"))) continue;
 			const auto* Mesh = Cast<UStaticMeshComponent>(B.Comp.Get());
 			if (!Mesh || !Mesh->IsRegistered()) continue;
 			const bool bBlocks = Mesh->GetCollisionEnabled() == ECollisionEnabled::QueryOnly
 				&& Mesh->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Block
 				&& Mesh->GetCollisionResponseToChannel(ECC_GameTraceChannel1) == ECR_Block;
-			UE_LOG(LogS47TownSites, Display, TEXT("S47_PERIMETER seat=%d z=%.6f height=%.6f query=%d"),
+			UE_LOG(LogS47TownSites, Display, TEXT("%s seat=%d z=%.6f height=%.6f query=%d"), bSchoolAudit ? TEXT("S47_SCHOOL_SEAT") : TEXT("S47_PERIMETER"),
 				B.Part, Mesh->GetComponentLocation().Z, Mesh->GetComponentScale().Z, bBlocks);
 		}
 	}

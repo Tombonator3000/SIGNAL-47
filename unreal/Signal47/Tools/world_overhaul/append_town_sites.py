@@ -82,6 +82,7 @@ def sources(args):
 
 
 BOUNDARY = 'S47TownPart.cemetery.'
+SCHOOL = 'S47TownPart.school.Yard_'
 
 
 def cemetery_boundary(inventory, audit):
@@ -150,7 +151,7 @@ def check_colour(mi, path, rgb):
                 f'Scalar {key} on {path}')
 
 
-def cemetery_instances(content, sites, create):
+def cemetery_instances(content, sites, create, directory=CEMETERY):
     # Level and all meshes were checked before this step. Reserve a fresh directory for the whole palette.
     lib, assets = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary
     parent = unreal.load_asset(WEB_LIT)
@@ -159,7 +160,7 @@ def cemetery_instances(content, sites, create):
             and 'color' in {str(n).lower() for n in lib.get_vector_parameter_names(parent)}
             and all(k.lower() in {str(n).lower() for n in lib.get_scalar_parameter_names(parent)} for k in SCALARS),
             'Missing Web material or parameters')
-    folder = content / CEMETERY.removeprefix('/Game/')
+    folder = content / directory.removeprefix('/Game/')
     palette = {e['MaterialOverrides'][0]['MaterialPath']: e['rgb'] for e in sites.values()}
     require(folder.resolve() == folder.absolute() and (not folder.exists() or not any(folder.iterdir())),
             f'Unsafe or occupied palette directory {folder}')
@@ -172,7 +173,7 @@ def cemetery_instances(content, sites, create):
     for path, rgb in sorted(palette.items()):
         package, _, name = path.partition('.')
         require(not assets.does_asset_exist(package), f'Concurrent creation {path}')
-        mi = tools.create_asset(name, CEMETERY, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        mi = tools.create_asset(name, directory, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
         require(mi and mi.get_path_name() == path, f'Cannot create {path}')
         lib.set_material_instance_parent(mi, parent)
         lib.set_material_instance_vector_parameter_value(mi, 'Color', unreal.LinearColor(*rgb, 1.))
@@ -581,7 +582,7 @@ def inspect_level(editor, parts, anchors, sites):
             wanted = [unreal.CollisionResponseType.ECR_IGNORE.value] * 6
             if not passive:
                 store = key.startswith('S47TownPart.store.')
-                boundary = key.startswith(BOUNDARY)
+                boundary = key.startswith((BOUNDARY, SCHOOL))
                 if boundary:
                     check_colour(comp.get_material(0), entry['MaterialOverrides'][0]['MaterialPath'], entry['rgb'])
                     require(comp.get_editor_property('mobility') == unreal.ComponentMobility.MOVABLE
@@ -608,7 +609,7 @@ def append_site(editor, key, entry, palette=None):
     actor = editor.spawn_actor_from_class(unreal.StaticMeshActor, baker._ue_vec(entry['Location']),
                                           baker._ue_rot(entry['Rotation']))
     comp = actor.static_mesh_component
-    movable = key.startswith(('S47TownPart.store.', BOUNDARY))
+    movable = key.startswith(('S47TownPart.store.', BOUNDARY, SCHOOL))
     comp.set_mobility(unreal.ComponentMobility.MOVABLE if movable else unreal.ComponentMobility.STATIC)
     comp.set_static_mesh(unreal.load_asset(entry['StaticMesh']))
     for slot in entry['MaterialOverrides']:
@@ -618,7 +619,7 @@ def append_site(editor, key, entry, palette=None):
     comp.set_receives_decals(entry['ReceivesDecals'])
     baker._apply_walker_collision(comp, entry)
     tags = [key]
-    if key.startswith(BOUNDARY):
+    if key.startswith((BOUNDARY, SCHOOL)):
         comp.set_collision_response_to_channel(baker._use_channel(), unreal.CollisionResponseType.ECR_BLOCK)
         tags.append('S47SiteAutoSeat')
     actor.set_actor_scale3d(baker._ue_vec(entry['Scale3D']))

@@ -462,6 +462,12 @@ bool FS47Glimpses::SelfTest(TArray<FString>& Lines)
 
 int32 FS47Glimpses::ControlledSpawn(int32 Number,FS47RoswellBrain::EMode Mode,bool bRoof,const TOptional<FVector>& Near)
 { const int32 N=Group?Group->Spawn(Number,Mode,bRoof,false,true,Near):0;if(Group)SyncGroup();return N; }
+int32 FS47Glimpses::ExpandControlled(int32 Wanted)
+{
+ const int32 Total=Group?Group->ExpandControlled(Wanted):INDEX_NONE;
+ if(Total!=INDEX_NONE)SyncGroup();
+ return Total;
+}
 void FS47Glimpses::ControlledStep(double Dt,const FS47GlimpsesIn& Input)
 { if(Group){Group->Update(Dt,Input);SyncGroup();} }
 void FS47Glimpses::ControlledRelease(){if(Group)Group->ReleaseControlled();}
