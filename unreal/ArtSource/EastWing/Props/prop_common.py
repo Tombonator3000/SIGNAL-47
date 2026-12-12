@@ -115,11 +115,15 @@ def finish_asset(name,outdir,description,sources=[],license_id='LicenseRef-Proje
     assert all(math.isfinite(v) for p in points for v in p)
     assert len(mesh.data.uv_layers)>0
     dims=[hi[i]-lo[i] for i in range(3)]
-    collision=box('UCX_'+name+'_00',[(lo[i]+hi[i])/2 for i in range(3)],dims,None,0)
-    collision.display_type='WIRE';collision.hide_render=True
+    # These two finish layers lie above the walk surface. A zero-height UCX cannot form a convex hull.
+    finish=name in ('SM_EW_GarageSlab','SM_EW_VinylFloor') and dims[2]==0
+    if not finish:
+        collision=box('UCX_'+name+'_00',[(lo[i]+hi[i])/2 for i in range(3)],dims,None,0)
+        collision.display_type='WIRE';collision.hide_render=True
     def export(path,objects):
         select(objects);bpy.ops.export_scene.fbx(filepath=str(path),use_selection=True,object_types={'MESH'},apply_unit_scale=True,apply_scale_options='FBX_SCALE_UNITS',axis_forward='-Y',axis_up='Z',bake_anim=False,mesh_smooth_type='FACE',path_mode='RELATIVE',use_mesh_modifiers=True)
-    export(outdir/(name+'.fbx'),[mesh,collision]);bpy.data.objects.remove(collision,do_unlink=True)
+    export(outdir/(name+'.fbx'),[mesh] if finish else [mesh,collision])
+    if not finish:bpy.data.objects.remove(collision,do_unlink=True)
     lods=[]
     for i,ratio in [(1,.5),(2,.25)]:
         c=mesh.copy();c.data=mesh.data.copy();bpy.context.scene.collection.objects.link(c);c.name=name+'_LOD'+str(i)
@@ -142,7 +146,7 @@ def finish_asset(name,outdir,description,sources=[],license_id='LicenseRef-Proje
                     p=Path(bpy.path.abspath(n.image.filepath))
                     if p.exists():
                         textures.append(str(p));rec['maps'][p.name]=str(p)
-    row={'asset':name,'description':description,'fbx':name+'.fbx','editable':blend.name,'units':'metres; FBX unit metadata centimetres conversion','front':'-Y','up':'Z','pivot':[0,0,0],'bounds_m':[lo,hi],'dimensions_m':dims,'triangles':len(mesh.data.polygons),'uv_layers':len(mesh.data.uv_layers),'materials':[m.name for m in mesh.data.materials if m],'material_parameters':material_records,'textures':sorted(set(textures)),'lods':lods,'collision':'UCX bounding box: integrator must disable for movable/interactive detail and replace with fitted collision for open shelving','license':{'id':license_id,'origin':'Original project-authored geometry unless source attribution below states otherwise. No external asset license implied.','sources':sources},'runtime_status':'NOT_IMPORTED; Claude owns integration'}
+    row={'asset':name,'description':description,'fbx':name+'.fbx','editable':blend.name,'units':'metres; FBX unit metadata centimetres conversion','front':'-Y','up':'Z','pivot':[0,0,0],'bounds_m':[lo,hi],'dimensions_m':dims,'triangles':len(mesh.data.polygons),'uv_layers':len(mesh.data.uv_layers),'materials':[m.name for m in mesh.data.materials if m],'material_parameters':material_records,'textures':sorted(set(textures)),'lods':lods,'collision':'NoCollision: flat floor finish' if finish else 'UCX bounding box: integrator must disable for movable/interactive detail and replace with fitted collision for open shelving','license':{'id':license_id,'origin':'Original project-authored geometry unless source attribution below states otherwise. No external asset license implied.','sources':sources},'runtime_status':'NOT_IMPORTED; Claude owns integration'}
     for suffix in ['.fbx','.blend']:row[suffix[1:]+'_sha256']=hashlib.sha256((outdir/(name+suffix)).read_bytes()).hexdigest()
     (outdir/(name+'.asset.json')).write_text(json.dumps(row,indent=2)+'\n')
     (outdir/(name+'.license.json')).write_text(json.dumps({'asset':name,**row['license']},indent=2)+'\n')
