@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C og 2D. Kontrollpunkt 3e567bd11 og recovery/e6-before-saro-1212 før endringer i 26 filer. Kart, kopier og eget arbeid i Source, DefaultGame.ini og bake_sublevel.py skal bevares. Sjekk s47-e6-saro-cpp-1212, ~/scratch-bm/etappe6/quick_1212/layers/v2/build/results.out og after/game.log før neste jobb. Kartet er opprettet. Ikke gjenta bake.sh. Neste er binding og flytteprøve, så doors, ai og toilet via routes.sh. Bevar wt-loopb 2181c8434 med SARO-kilder, wt-n1 9d71308d8 med eget manusarbeid og integrert wt-lift fe4d50dc6.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2D og prøven for 3. b397f796b er første motortestede SARO-kode. Arbeid videre fra ~/scratch-bm/etappe6/quick_1212/layers/v2. Se mapcheck.out og s47-e6-map-preview-1212. Ikke gjenta bake.sh. Neste er step2.patch og append_saro_decals.py med separat tørrkjøring, prøve mot opprinnelig kart, tillegg og gjenåpning. Bevar wt-loopb 2181c8434 med SARO-kilder, wt-n1 9d71308d8 med eget manusarbeid og integrert wt-lift fe4d50dc6.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 

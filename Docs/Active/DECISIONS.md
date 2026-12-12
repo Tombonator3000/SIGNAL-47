@@ -20,6 +20,8 @@ Editoren skal være primær for visuell plassering. Bevar manuelle endringer, st
 
 **Implementert i første SARO-kart** Førstegangsverktøyet godtar bare de seks kontrollerte flatene og ti ankerpar med nøyaktig utvalgsavtrykk. Både filsystem og ressursregister sperrer eksisterende kart. Senere tillegg krever kontrollert utvidelse med bevaring av redigerte aktører. Bruk fortsatt eksisterende logikk for skjermer, dørblad, automat og lysstyring.
 
+**Implementert i b397f796b** Ståsted og hendelsespunkt slås opp uavhengig. Posisjonen fra en synlig nivåaktør leses på nytt ved bruk. Bare marks.json og standardverdiene kan ligge i mellomlageret. Håndavtrykket følger glassets flate med høyde over kontrollromsgulvet. Kontrollerte flyttinger er begrenset til utviklertesten i en isolert spillprosess.
+
 **Forslag til utprøving** Teknikkene i [Etappe 7](TODO.md#etappe-7) vurderes etter migreringen. Endringer krever målbar nytte for spill eller atmosfære og kontroll av kostnad på utviklingsmaskinen.
 
 ## Tom 7. desember kl. 22.45: svar om spilløkka i Night Shift

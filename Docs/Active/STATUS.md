@@ -10,7 +10,9 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 ## 12. desember 2026 | Etappe 6 | 2A–2D IN PROGRESS
 
-**2D IN PROGRESS kl. 15.42 CET** Første SARO_Observatory lagret og åpnet på nytt. **VERIFIED i editor** seks flater i kontrollrom, korridor og eksteriør, 38 materialspor, ti par med ståsted og hendelsespunkt, én nivåmarkør. Alle 27 GUID-er unike. Sikret som ~/scratch-bm/etappe6/backup/SARO_Observatory-initial-1212.umap. Ikke kjør første baking på nytt. Kode for tilkobling og gjenbruk under bygging. Oppstart fortsatt Entry. Før etappe 3 må materialene til gårdens lys og gjenbruk av nivåer kontrolleres.
+**2D IN PROGRESS kl. 15.58 CET** Editorbygg b397f796b. Første SARO_Observatory med 27 unike aktører og 38 materialspor er sikret som ~/scratch-bm/etappe6/backup/SARO_Observatory-initial-1212.umap. **VERIFIED i spill** seks modeller fra nivået, 20 flyttinger og tilbakeføringer av ståsted og hendelsespunkt, sju vinduskontroller natt 8. SARO-toalett 15 kontroller, EastWingAi 12, AlienDoor fem dører og 11 295 selvtester. Oppstart fortsatt Entry. Installert D333 uendret.
+
+**Åpent visuelt funn** På c1_away er gulvet nær kamera mørkere enn på førbildet. Øvrig rom, konsoller, vindu, antenner og lysfenomen samsvarer visuelt. Sammenlign samme utsnitt i de neste to avgrensede prøvene. Ingen endring av lysstyrke før årsaken er kjent. Før 3 må materialene til gårdens lys og gjenbruk av nivåer kontrolleres.
 
 **2C VERIFIED for to bonusprøver** Med 923 aktører besto Night Shift strømbrudd på 65,5 s og Dead Air stasjonskontroll med tre bilder og lukket spillprosess. Begge bruker 417 modeller, 138 lys og 148 dekaler. FS47TownSites::Begin krever Freeform for skole, Grange og de 205 delene på kirkegården. Fem bilder fra strømbruddet og tre fra Dead Air gjennomgått.
 
