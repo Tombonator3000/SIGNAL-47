@@ -89,11 +89,18 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
  if(FParse::Param(FCommandLine::Get(),TEXT("S47FieldPlanTest")))S47J::Set(O,TEXT("scope"),TEXT("field-plan-disk-continue"));
  if(FParse::Param(FCommandLine::Get(),TEXT("S47PrinterLegacyQueueTest")))S47J::Set(O,TEXT("scope"),TEXT("legacy-printer-queue-regression"));
  if(FParse::Param(FCommandLine::Get(),TEXT("S47NightWorkTest")))S47J::Set(O,TEXT("scope"),TEXT("night-work-state-fixtures"));
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47BenchFeederTest")))
+ {
+  S47J::Set(O,TEXT("scope"),TEXT("partial-bench-feeder"));
+  S47J::Set(O,TEXT("partial"),true);
+ }
  if(!PhotoEvent.IsEmpty())S47J::Set(O,TEXT("photoFixtureEvent"),PhotoEvent);
  if(FParse::Param(FCommandLine::Get(),TEXT("S47PhotoEconomyTest")))
   S47J::Set(O,TEXT("method"),PhotoEvent==TEXT("feeder_presence")?TEXT("Photo-only native fixture: explicit nighttime clock, road placement and Force encounter; rendered ControlledPhotoBody, real camera and separate live flashlight-OFF/ON exposures. Actor and camera may move; this is not identical-pose lighting A/B. A qualifying ON exposure and one incident claim do not imply that ON created the claim: OFF may already qualify. Production OPS registration plus unpaid/paid disk Flow restores verify payment persistence. No natural scheduling, acquisition/audio journey or OS-input beta is established."):TEXT("Photo-only native fixture: Force landing trace, explicit camera placement, real rendered exposure, duplicate guard, physical OPS registration and unpaid/paid disk Flow restores. No natural scheduling, acquisition/audio journey or OS-input beta is established."));
  else
   S47J::Set(O,TEXT("method"),TEXT("Isolated native Freeform integration: actual timed encoder settling, acquisition and audio; production workstation callbacks, full disk/Flow restores, accelerated day transitions and explicit event fixtures. Screenshots are native Vulkan. Fixture placement does not establish a natural town drive or human input/listening."));
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47BenchFeederTest")))
+  S47J::Set(O,TEXT("method"),TEXT("PARTIAL: third-day disk fixture, explicit field placements, bench and delivery, service and forced events through feeder repair and Continue."));
  if(FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTripHoldTest")))
  {
   S47J::Set(O,TEXT("method"),TEXT("Explicit receiver tuning and one array target command; real generated pulsar job, timed acquisition, retained original, internal control, Roam/StartTrip busy callback and ordinary stationary exit. Frame samples compare native encoders, control progress and world clock through the actual transition; no bBusy write, natural commute or OS-input claim."));
@@ -256,6 +263,24 @@ void FS47FreeformTest::Step(double Dt)
   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   Root=FPaths::ProjectSavedDir()/TEXT("FreeformTest");IFileManager::Get().MakeDirectory(*Root,true);
   if(!Check(User.StartsWith(TEXT("/tmp/")),TEXT("explicit isolated temporary profile required")))return;
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47BenchFeederTest")))
+  {
+   TArray<FString> Tokens,Switches;
+   FCommandLine::Parse(FCommandLine::Get(),Tokens,Switches);
+   FString From;
+   bool Isolated=FParse::Value(FCommandLine::Get(),TEXT("S47FreeformTestFrom="),From)
+    &&From.StartsWith(TEXT("/tmp/S47-freeform-"))&&From.EndsWith(TEXT("/third-day.json"))&&!From.Contains(TEXT(".."))
+    &&!User.Contains(TEXT(".."))&&User.Len()>5&&!FPaths::FileExists(Root/TEXT("result.json"))
+    &&Switches.Contains(TEXT("S47Freeform"))&&Switches.Contains(TEXT("S47FreeformTest"));
+   int32 Sources=0;
+   for(const FString& Arg:Switches)
+   {
+    if(Arg==TEXT("S47FreeformTestFrom=")+From){++Sources;continue;}
+    if(Arg.StartsWith(TEXT("S47"))&&Arg!=TEXT("S47Freeform")&&Arg!=TEXT("S47FreeformTest")
+     &&Arg!=TEXT("S47BenchFeederTest")&&Arg!=TEXT("S47Relaunched"))Isolated=false;
+   }
+   if(!Check(Isolated&&Sources==1,TEXT("PARTIAL bench and feeder requires isolated field resume")))return;
+  }
   if(FParse::Param(FCommandLine::Get(),TEXT("S47ConventWalkTest")))
   {
    TArray<FString> Tokens,Switches;
@@ -2172,6 +2197,8 @@ void FS47FreeformTest::Step(double Dt)
  }
  if(Stage==20)
  {
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47BenchFeederTest")))
+   if(!Check(bFieldResume&&M->IsFreeform()&&F.Day()==3&&F.Field&&F.Director,TEXT("bench and feeder start from day three with physical adapters")))return;
   M->UI->Close(true);F.Director->Stop();M->World->Enter(TEXT("road"));Go(40,.5);return;
  }
  if(Stage==40)
@@ -2222,23 +2249,61 @@ void FS47FreeformTest::Step(double Dt)
  if(Stage==43)
  {
   if(M->World->bBusy)return;
-  const FVector P=F.Field->StandPoint(TEXT("ff:bench"));M->Player->Place(P.X,P.Z,0);
+  const FVector Stand=F.Field->StandPoint(TEXT("ff:bench"));M->Player->Place(Stand.X,Stand.Z,0);
+  const FVector P=F.Field->InteractionPoint(TEXT("ff:bench"));
   const FVector D=P-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);
   M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
   Snapshot=F.Field->Save();F.Field->Stop();Go(431,6.0);return;
  }
- if(Stage==431){Shot(TEXT("bench-before"));Go(432,.2);return;}
+ // Retain each unlit capture. Repeat with the player's own lamp so the surface and equipment can be inspected.
+ if(Stage==831||Stage==833||Stage==834)
+ {
+  if(FScreenshotRequest::IsScreenshotRequested())return;
+  if(!Check(M->Night&&M->Night->Flashlight&&!M->Night->Flashlight->bOn&&M->Night->Flashlight->Toggle(),TEXT("work area inspection switches on the carried lamp")))return;
+  Go(Stage+10,.45);return;
+ }
+ if(Stage==841||Stage==843||Stage==844)
+ {
+  if(!Check(M->Night->Flashlight->bOn&&M->Night->Flashlight->Intensity()>0,TEXT("work area inspection has native flashlight illumination")))return;
+  Shot(Stage==841?TEXT("bench-before-lit"):Stage==843?TEXT("bench-after-lit"):TEXT("service-bench-lit"));
+  Go(Stage+10,.2);return;
+ }
+ if(Stage==851||Stage==853||Stage==854)
+ {
+  if(FScreenshotRequest::IsScreenshotRequested())return;
+  if(!Check(M->Night->Flashlight->Toggle()&&!M->Night->Flashlight->bOn,TEXT("work area inspection returns the carried lamp to off")))return;
+  Go(Stage==851?432:Stage==853?44:440,.3);return;
+ }
+ if(Stage==431){Shot(TEXT("bench-before"));Go(831,.2);return;}
  if(Stage==432){F.Field->Begin(Snapshot);Go(433,2.0);return;}
- if(Stage==433){Shot(TEXT("bench-after"));Go(44,.2);return;}
+ if(Stage==433)
+ {
+  const FString Picked=M->Inter?M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE()):FString();
+  if(!Check(Picked==TEXT("ff:bench"),TEXT("rebuilt calibration bench is in the interaction ray: ")+Picked))return;
+  Shot(TEXT("bench-after"));Go(833,.2);return;
+ }
  if(Stage==44)
  {
   const int32 Before=F.InventoryCount(TEXT("fuse"));F.Field->Use(TEXT("ff:bench"));
   if(!Check(F.Field->ParcelStage()==2&&F.InventoryCount(TEXT("fuse"))==Before,TEXT("calibration bench cannot unpack a supply parcel remotely from garage receiving")))return;
-  const FVector Receiving=F.Field->InteractionPoint(TEXT("ff:delivery"));M->Player->Place(Receiving.X,Receiving.Z+1.5,0);F.Field->Use(TEXT("ff:delivery"));
+  ShopFuses=Before;
+  const FVector Receiving=F.Field->InteractionPoint(TEXT("ff:delivery"));
+  M->Player->Place(Receiving.X,Receiving.Z+1.5,0);
+  // Match the scaled receiving tabletop used by FreeformReceivingLabel, below the logical interaction point.
+  const FVector Target=Receiving+FVector(0,.9325*1.2/1.8-.90,0);
+  const FVector D=Target-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);
+  M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+  Go(434,.3);return; // allow the walker camera to follow the move into receiving
+ }
+ if(Stage==434)
+ {
+  const FString Picked=M->Inter?M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE()):FString();
+  if(!Check(Picked==TEXT("ff:delivery"),TEXT("receiving table is in the interaction ray: ")+Picked))return;
+  const int32 Before=ShopFuses;F.Field->Use(Picked);
   if(!Check(F.Field->ParcelStage()==0&&F.InventoryCount(TEXT("fuse"))==Before+1,TEXT("physical garage receiving unpacks one purchased part into persistent stock")))return;
   F.Field->Use(TEXT("ff:delivery"));M->UI->Close(true);
   if(!Check(F.InventoryCount(TEXT("fuse"))==Before+1,TEXT("repeated garage receiving use does not duplicate delivered supplies")))return;
-  Shot(TEXT("service-bench"));Go(440,.3);return;
+  Shot(TEXT("service-bench"));Go(834,.2);return;
  }
  if(Stage==440)
  {
@@ -2365,7 +2430,7 @@ void FS47FreeformTest::Step(double Dt)
   if(F.Director->ActiveEvent()==TEXT("observer")||F.Director->ActiveEvent()==TEXT("service_presence"))
    if(!Check(M->Night&&M->Night->Glimpses&&!M->Night->Glimpses->Individuals().IsEmpty(),TEXT("controlled encounter has a real native individual after its warning")))return;
   if(F.Director->ActiveEvent()==TEXT("feeder_fault"))
-  { M->World->Enter(TEXT("road"));Go(90,.4);return; }
+  { Go(224,.15);return; } // finish the SARO frame before unloading this site
   if(F.Director->ActiveEvent()==TEXT("wrong_source")||F.Director->ActiveEvent()==TEXT("time_disagreement")||F.Director->ActiveEvent()==TEXT("duplicate_print"))
   { Go(60);return; }
   if(F.Director->ActiveEvent()==TEXT("landing_trace"))
@@ -2376,6 +2441,13 @@ void FS47FreeformTest::Step(double Dt)
    Go(23,.4);return;
   }
   Go(221,.4);return; // render the requested image before changing/restoring this event
+ }
+ if(Stage==224)
+ {
+  if(FScreenshotRequest::IsScreenshotRequested())return;
+  M->World->Enter(TEXT("road"));
+  const FVector P=F.Field->InteractionPoint(TEXT("ff:feeder"));M->Player->Place(P.X-1.4,P.Z,0);
+  Go(90,.4);return;
  }
  if(Stage==222)
  {
@@ -2499,6 +2571,10 @@ void FS47FreeformTest::Step(double Dt)
  if(Stage==92)
  {
   if(!Check(!F.PowerFault(),TEXT("repaired feeder remains powered after ordinary Continue")))return;
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47BenchFeederTest")))
+  {
+   Finish(true,TEXT("PARTIAL bench and feeder through restored power"));return;
+  }
   F.Director->Stop();F.Director->Begin(nullptr);++EventIndex;Go(21,.3);return;
  }
  if(Stage==30)
