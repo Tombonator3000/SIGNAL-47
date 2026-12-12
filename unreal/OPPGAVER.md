@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 18.01 CET ved 3b582cde3. Se systemctl --user list-units 's47-e6-*' og ~/scratch-bm/etappe6/quick_1212/layers/v2. drive1.out og refs/start.out besto. web/a1 fant tre etterlatte aktører. Oppfølging i web/cleanup/start.out og web/a2. Ikke kjør create eller ny baking. Før bytte kreves to faktiske Web-livsløp i samme verden uten rester. Bekreft standardstart, én Web og Story, Fortsett og Night Shift. Entry og D333 uendret. wt-lift fe4d50dc6, wt-loopb 2181c8434 og wt-n1 9d71308d8 urørt.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 18.09 CET ved e07df8c4f. Main er standard. D333 urørt. Neste kontroll er systemctl --user list-units 's47-e6-*' og ~/scratch-bm/etappe6/quick_1212/layers/v2/startup/qa.out. s47-e6-mainqa-1212 kjører Night Shift og Dead Air fra nightmain/run-1dhrm_x_. Les results.json og faktiske bilder før konklusjon. Ikke start ny kjøring mens køen går. lab og persist er forberedelser i scratch. Ikke bak på nytt. Kontroller startup/default.sha, lamps/source.sha, baked-audit/inputs.sha, county-live.sha fra repoet. 20 sporede lokale endringer i dokumenter inkludert arbeidsloggen er bevart, 143 statuslinjer totalt. wt-lift fe4d50dc6, wt-loopb 2181c8434 og wt-n1 9d71308d8 urørt.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 

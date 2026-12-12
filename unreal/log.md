@@ -2799,3 +2799,7 @@ Nattskift på `codex/caliche-originalbutikk` (D321 fortsatt standardinstallasjon
 ## 12.12.2026 kl. 18.01 CET | Etappe 3 | 3b582cde3
 - Main kjøretur 377 s inkludert 21 s til motorloggen åpnet. 17/17, 2880,6 m, største steg 5,09 m. 0 bom ved terrengsøm. routes-county1/route-proof/route.jpg og layers/v2/drive-review/road.jpg kontrollert. Hut-prøven 85 s, 292 s spart ved isolert feilsøking. Full butikkprøve 81 s. Kartlasting 9,32 og 9,63 s.
 - refs bygget 2 cpp og link på 23,49 s, 43,8 med kø. 79 s for seks referanser, to bilder i equipment-refs1. web/a1 FAIL etter første Destroy i Main. S47Props_0, PostProcessVolume_0 og ExponentialHeightFog_0 ble igjen selv om fem nivåer og 22 lys kom tilbake. Retting avgrenset til egne runtime-aktører ved eksplisitt Destroy.
+
+## 12.12.2026 kl. 18.09 CET | 3 | af782ebd1 og e07df8c4f
+- web/a2 46 s, ingen gjenværende aktører etter to runder. 18 varsler om overskrevet PropLit ved remontering. Endret navn kun ved opptatt plass. web/a3 51 s med kø. Kontrollerte 0,18,0,18,0 armaturlys, begge runder med fem nivåer bevart, 22/22 lys tilbake og ingen overwrite. Bygg og link 25,08 s, 45,6 med kø.
+- hut-start1 med skyer, faktisk standardoppstart 18,942 s, kart 9,198 s. 85 s med kø. Sju bilder, første mørkt, stabil hytte og hel terrengsøm. routes-off1 fem vekslinger, ingen synlige inaktive dekaler, alle 170 returnert. Selvtest 97,1 s med kø og 11 298 kontroller på Main. 18.08 startet seriell Night Shift-kontroll i nightmain/run-1dhrm_x_. Ingen pakking.
