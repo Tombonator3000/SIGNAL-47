@@ -16,6 +16,9 @@
 #include "S47Web.h"
 #include "S47TownLevel.h"
 #include "S47WorldLayer.h"
+#include "S47Props.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Engine/PostProcessVolume.h"
 #include "S47MotelV2.h"
 #include "S47World.h"
 
@@ -334,6 +337,19 @@ void AS47Web::EndPlay(const EEndPlayReason::Type Reason)
 	FS47AnchorRegistry::Get().DetachWorldHooks(GetWorld());
 	S47Atmos::ResetStart();
 	S47RoadTerrain::SetLivingRoads(false);
+	// Removing Web alone leaves the world alive. Level teardown already owns normal shutdown.
+	if (Reason == EEndPlayReason::Destroyed && GetWorld() && !GetWorld()->bIsTearingDown)
+	{
+		const auto Owned = Children; // Destroy removes the actor from Children.
+		for (AActor* Child : Owned)
+		{
+			if (!IsValid(Child) || Child->GetOwner() != this || Child->HasAnyFlags(RF_WasLoaded)
+				|| Child->GetLevel() != GetLevel()) continue;
+			if (Child == LightingPost.Get() || (IsValid(LightingFog) && Child == LightingFog->GetOwner())
+				|| (Child->GetClass() == AS47Props::StaticClass() && Child->ActorHasTag(TEXT("S47WebRuntimeProps"))))
+				Child->Destroy();
+		}
+	}
 	Super::EndPlay(Reason);
 }
 

@@ -883,7 +883,12 @@ void AS47Web::BeginPlay()
 	SaroLayer = MakeShared<FS47WorldLayer>();
 	SaroLayer->Load(GetWorld(), TEXT("SARO_Observatory"));
 	// (Unreal only) the free models in the world, Config/Props (S47Props.h)
-	if (AS47Props* Props = GetWorld()->SpawnActor<AS47Props>()) Props->Build(this);
+	if (AS47Props* Props = GetWorld()->SpawnActor<AS47Props>())
+	{
+		Props->Tags.Add(TEXT("S47WebRuntimeProps"));
+		Props->SetOwner(this);
+		Props->Build(this);
+	}
 	S47Startup::Mark(TEXT("Web:763 if (AS47Props Props = GetWorld()->SpawnActorAS47Props>()) Props->Build")); // LAG-STARTUP-20261126 (log only)
 	BuildRadioStation();
 	S47Startup::Mark(TEXT("Web:764 BuildRadioStation()")); // LAG-STARTUP-20261126 (log only)
@@ -989,6 +994,7 @@ void AS47Web::BeginPlay()
 	S47Startup::Mark(TEXT("Web:823 APostProcessVolume V = GetWorld()->SpawnActorAPostProcessVolume>()")); // LAG-STARTUP-20261126 (log only)
 	V->bUnbound = true;
 	S47Startup::Mark(TEXT("Web:824 V->bUnbound = true")); // LAG-STARTUP-20261126 (log only)
+	V->SetOwner(this);
 	LightingPost = V;
 	S47Startup::Mark(TEXT("Web:825 LightingPost = V")); // LAG-STARTUP-20261126 (log only)
 	FPostProcessSettings& S = V->Settings;

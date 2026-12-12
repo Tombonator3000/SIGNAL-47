@@ -384,6 +384,7 @@ void AS47Web::BuildNativeLighting()
 	BuildExteriorLighting();
 	BuildLabLighting();
 	AExponentialHeightFog* Fog = GetWorld()->SpawnActor<AExponentialHeightFog>();
+	Fog->SetOwner(this);
 	LightingFog = Fog->GetComponent();
 	LightingFog->SetVolumetricFog(true);
 	LightingFog->SetFogHeightFalloff(0.18f);
