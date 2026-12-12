@@ -430,6 +430,8 @@ def _scope_tags(sublevel, item):
             return ['S47Scope.FarmRoad']
         if cat == 'Motel' or dyn_tag.startswith('S47Light.motel.') or area == 'saro':
             return ['S47Scope.MotelSaro']
+        if cname == 'Station01_SeamApron':
+            return ['S47Scope.Station01', 'S47Site.StationSeam']
         if cat == 'Station01' or dyn_tag.startswith('S47Light.station01.') or area == 'station01':
             return ['S47Scope.Station01']
         if dyn_tag.startswith('S47Light.land.'):

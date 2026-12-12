@@ -8,6 +8,7 @@
 #include "S47Three.h"
 #include "S47TownAnchors.h"
 #include "Engine/Level.h"
+#include "Engine/LevelStreaming.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
@@ -578,10 +579,23 @@ void FS47AnchorRegistry::ScanWorldActors(UWorld* World)
 
 	if (World)
 	{
+		// The projected copies draw the road landscape and farm in other coordinate
+		// frames. Only the identity instances own gameplay anchors in these maps.
+		static const FName Outposts(TEXT("/Game/Signal47/Maps/Caliche_Outposts"));
+		static const FName Terrain(TEXT("/Game/Signal47/Maps/Caliche_TerrainRoads"));
+		TSet<const ULevel*> Projections;
+		for (const ULevelStreaming* Stream : World->GetStreamingLevels())
+		{
+			if (Stream && Stream->GetLoadedLevel() && !Stream->LevelTransform.Equals(FTransform::Identity)
+				&& (Stream->PackageNameToLoad == Outposts || Stream->PackageNameToLoad == Terrain))
+			{
+				Projections.Add(Stream->GetLoadedLevel());
+			}
+		}
 		for (TActorIterator<AActor> It(World); It; ++It)
 		{
 			AActor* Actor = *It;
-			if (!IsValid(Actor) || Actor->Tags.Num() == 0)
+			if (!IsValid(Actor) || Actor->Tags.Num() == 0 || Projections.Contains(Actor->GetLevel()))
 			{
 				continue;
 			}

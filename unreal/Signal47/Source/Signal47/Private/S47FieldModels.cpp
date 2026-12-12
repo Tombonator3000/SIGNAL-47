@@ -227,13 +227,15 @@ void AS47Web::DetachBakedFieldModelsDuplicates()
     }
    }
   }
+  else continue;
+  DetachedBakedOutpostsNodes.Add(N);
   C->SetVisibility(false, false);
   C->SetHiddenInGame(true, false);
   C->SetCastShadow(false);
   C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
  }
 
- // Retire duplicate static web nodes under world.site.group (including stationGround / scatter once baked).
+ // Only retire matching baked draws. The live flora patch is refilled at the station.
  TArray<int32> Pending; Pending.Add(SiteRoot);
  while (!Pending.IsEmpty())
  {
@@ -242,8 +244,9 @@ void AS47Web::DetachBakedFieldModelsDuplicates()
   Pending.Append(Nodes[N].Children);
   if (KeepNodes.Contains(N)) continue;
   if (IsDynamicFieldModelPart(Nodes[N].Name)) continue;
-  if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(Nodes[N].Comp.Get()))
+  if (UStaticMeshComponent* P = Cast<UStaticMeshComponent>(Nodes[N].Comp.Get()))
   {
+   if (DetachedBakedOutpostsNodes.Contains(N) || !FindBakedMatch(P)) continue;
    DetachedBakedOutpostsNodes.Add(N);
    P->SetVisibility(false, false);
    P->SetHiddenInGame(true, false);

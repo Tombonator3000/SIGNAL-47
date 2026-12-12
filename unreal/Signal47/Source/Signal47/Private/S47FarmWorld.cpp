@@ -396,6 +396,15 @@ namespace
  TArray<TWeakObjectPtr<UPointLightComponent>> BakedBarnDays;
  // ALDERETE-V2-20261119: V2's furniture and its lit glass, on the shell's pivot; not sites (BuildingsShown counts those).
  TArray<FBuilding> HouseExtras;TWeakObjectPtr<UStaticMeshComponent> LitPanes;bool bPanesLit=false;
+ bool ApplyShellTexture(UStaticMeshComponent* C,int32 TripoSlot)
+ {
+    if(TripoSlot==INDEX_NONE)return false;
+    auto* Clean=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/AldereteV2/Materials/M_Alderete_ShellClean.M_Alderete_ShellClean"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+    auto* Albedo=LoadObject<UTexture>(nullptr,TEXT("/Game/Licensed/Tripo20261115/Alderete/Materials/Textures/T_M_Alderete_Tripo_base_color.T_M_Alderete_Tripo_base_color"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+    UMaterialInstanceDynamic* Mid=Clean&&Albedo?UMaterialInstanceDynamic::Create(Clean,C):nullptr;
+    if(Mid){Mid->SetTextureParameterValue(TEXT("TripoBC"),Albedo);C->SetMaterial(TripoSlot,Mid);}
+    return Mid!=nullptr;
+ }
  void BuildBuildings(AS47Web* W,bool On)
  {
   if(BuildingWorld.Get()!=W){BuildingWorld=W;Buildings.Reset();HouseExtras.Reset();LitPanes.Reset();WindowMids.Reset();BarnDay.Reset();BakedBarnDays.Reset();bBuildingsTried=false;}
@@ -408,6 +417,12 @@ namespace
     if(!IsValid(A)||!A->ActorHasTag(TEXT("S47Scope.FarmRoad")))continue;
     auto* SMC=A->FindComponentByClass<UStaticMeshComponent>();
     if(!SMC)continue;
+    if(SMC->GetStaticMesh()&&SMC->GetStaticMesh()->GetPathName()==S47FarmHouseV2::ShellMesh())
+    {
+     for(int32 I=0;I<SMC->GetNumMaterials();++I)
+      if(auto* Mat=SMC->GetMaterial(I);Mat&&Mat->GetPathName()==TEXT("/Game/AldereteV2/Materials/M_Alderete_ShellClean.M_Alderete_ShellClean"))
+       if(ApplyShellTexture(SMC,I))UE_LOG(LogTemp,Display,TEXT("S47: restored baked TripoBC on %s"),*SMC->GetPathName());
+    }
     const int32 Slot=SMC->GetMaterialIndex(TEXT("M_Farm_WindowLit"));
     if(Slot!=INDEX_NONE)if(auto* Mid=SMC->CreateDynamicMaterialInstance(Slot)){WindowMids.Add(Mid);WindowLit=Mid->K2_GetVectorParameterValue(TEXT("EmissiveFactor"));}
    }
@@ -460,10 +475,7 @@ namespace
    {
     int32 TripoSlot=INDEX_NONE;
     for(int32 Slot=0;Slot<C->GetNumMaterials();++Slot)if(const UMaterialInterface* Mat=C->GetMaterial(Slot))if(Mat->GetName()==TEXT("M_Alderete_Tripo"))TripoSlot=Slot;
-    auto* Clean=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/AldereteV2/Materials/M_Alderete_ShellClean.M_Alderete_ShellClean"),nullptr,LOAD_NoWarn|LOAD_Quiet);
-    auto* Albedo=LoadObject<UTexture>(nullptr,TEXT("/Game/Licensed/Tripo20261115/Alderete/Materials/Textures/T_M_Alderete_Tripo_base_color.T_M_Alderete_Tripo_base_color"),nullptr,LOAD_NoWarn|LOAD_Quiet);
-    UMaterialInstanceDynamic* Mid=TripoSlot!=INDEX_NONE&&Clean&&Albedo?UMaterialInstanceDynamic::Create(Clean,C):nullptr;
-    if(Mid){Mid->SetTextureParameterValue(TEXT("TripoBC"),Albedo);C->SetMaterial(TripoSlot,Mid);}
+    const bool Mid=ApplyShellTexture(C,TripoSlot);
     UE_LOG(LogTemp,Display,TEXT("S47: Alderete V2 shell: %s"),Mid?TEXT("M_Alderete_ShellClean on the walls, the Tripo albedo on roof and veranda"):TEXT("the Tripo albedo (M_Alderete_ShellClean or its texture not in this build)"));
    }
    // ...and the structure's outer walls, seen where the shell has no wall of its own (under the front eaves): the same stucco outside.

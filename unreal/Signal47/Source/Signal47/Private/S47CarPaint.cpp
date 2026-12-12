@@ -3,6 +3,7 @@
 #include "S47Web.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Level.h"
 #include "Engine/Texture.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -34,6 +35,29 @@ namespace S47CarPaintLocal
   if (MeshIsCar.Num() > 4096) MeshIsCar.Reset();
   MeshIsCar.Add(Mesh, B);
   return B;
+ }
+
+ // Rebuild the short list only when one of the streamed instances changes.
+ void CollectCars(AS47Web* W, TArray<UStaticMeshComponent*>& All)
+ {
+  W->GetComponents<UStaticMeshComponent>(All);
+  if (!W->HasBakedOutposts()) return;
+  static TWeakObjectPtr<ULevel> Main, Farm;
+  static TArray<TWeakObjectPtr<UStaticMeshComponent>> Cars;
+  ULevel* M = W->BakedOutpostsMainLevel();
+  ULevel* F = W->BakedOutpostsFarmSaroLevel();
+  if (Main.Get() != M || Farm.Get() != F)
+  {
+   Main = M; Farm = F; Cars.Reset();
+   for (ULevel* Level : { M, F }) if (Level)
+    for (AActor* A : Level->Actors)
+    {
+     if (!IsValid(A) || !A->ActorHasTag(TEXT("S47Scope.FarmRoad"))) continue;
+     auto* C = A->FindComponentByClass<UStaticMeshComponent>();
+     if (S47CarPaint::IsCar(C)) Cars.Add(C);
+    }
+  }
+  for (const auto& Car : Cars) if (Car.IsValid()) All.Add(Car.Get());
  }
 
  bool Has(const FString& S, std::initializer_list<const TCHAR*> Words)
@@ -170,11 +194,25 @@ int32 S47CarPaint::Dress(AS47Web* W)
  UMaterialInterface* Lit = LoadObject<UMaterialInterface>(nullptr, LitPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
  UMaterialInterface* Glass = LoadObject<UMaterialInterface>(nullptr, GlassPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
  if (!Lit) return 0;
- TArray<UStaticMeshComponent*> All; W->GetComponents<UStaticMeshComponent>(All);
+ TArray<UStaticMeshComponent*> All; CollectCars(W, All);
  int32 Done = 0;
  for (UStaticMeshComponent* C : All)
  {
   if (!IsCar(C) || C->ComponentTags.Contains(Tag) || C->ComponentTags.Contains(Skip)) continue;
+  if (C->GetOwner() != W)
+  {
+   // The baked car stores the persistent parents of our runtime paint. Only
+   // restore the imported atlas inputs if every slot still belongs to us.
+   bool bPaint = true;
+   for (int32 I = 0; I < C->GetNumMaterials(); ++I)
+   {
+    auto* Current = C->GetMaterial(I);
+    if (Current != Lit && Current != Glass) { bPaint = false; break; }
+   }
+   if (!bPaint) continue;
+   for (int32 I = 0; I < C->GetNumMaterials(); ++I) C->SetMaterial(I, C->GetStaticMesh()->GetMaterial(I));
+   UE_LOG(LogS47CarPaint, Display, TEXT("S47: restoring baked car paint on %s"), *C->GetPathName());
+  }
   // A car someone has already painted all over for a scene of its own (the visitors' black sedan) is theirs. Critics, round 8: one
   // dynamic slot used to skip the whole car (wagon 23's white body left its glass, tyres and chrome grey); now only the slots that
   // already have a dynamic material are left as they are, slot by slot, and the rest are dressed.
@@ -276,7 +314,7 @@ int32 S47CarPaint::Measure(AS47Web* W, TArray<FString>& Lines)
  TArray<FString> Each;
  if (W)
  {
-  TArray<UStaticMeshComponent*> All; W->GetComponents<UStaticMeshComponent>(All);
+  TArray<UStaticMeshComponent*> All; CollectCars(W, All);
   for (UStaticMeshComponent* C : All)
   {
    if (!IsCar(C) || !C->ComponentTags.Contains(Tag)) continue;

@@ -301,7 +301,7 @@ void AS47Web::EndPlay(const EEndPlayReason::Type Reason)
 		ArtSublevel->SetIsRequestingUnloadAndRemoval(true);
 		ArtSublevel = nullptr;
 	}
-	for (TObjectPtr<ULevelStreamingDynamic>* TerrainSublevel : { &TerrainRoadsRoad, &TerrainRoadsSaro, &TerrainRoadsStation01 })
+	for (TObjectPtr<ULevelStreamingDynamic>* TerrainSublevel : { &TerrainRoadsRoad, &TerrainRoadsSaro, &TerrainRoadsStation01, &OutpostsMain, &OutpostsFarmSaro })
 	{
 		if (*TerrainSublevel)
 		{
@@ -312,6 +312,9 @@ void AS47Web::EndPlay(const EEndPlayReason::Type Reason)
 	}
 	bTerrainRoadsBaked = false;
 	DetachedBakedTerrainNodes.Reset();
+	bOutpostsBaked = false;
+	DetachedBakedOutpostsNodes.Reset();
+	AppliedOutpostsScopeKey.Reset();
 	FS47AnchorRegistry::Get().ClearLiveWorld(GetWorld());
 	FS47AnchorRegistry::Get().DetachWorldHooks(GetWorld());
 	S47Atmos::ResetStart();

@@ -679,7 +679,7 @@ TOptional<FVector> FS47MotelV2::SignPhotoTarget()
  return S47Three::ToThree(C->GetComponentTransform().TransformPosition(Mesh->GetBounds().Origin));
 }
 
-void FS47MotelV2::DetachBakedDuplicates()
+void FS47MotelV2::DetachBakedDuplicates(const TMap<FString,int32>& Handles)
 {
  AS47Web* W=Web.Get();
  if(!W||!W->HasBakedOutposts())return;
@@ -696,6 +696,11 @@ void FS47MotelV2::DetachBakedDuplicates()
    if(const auto* Node=W->Node(N))Pending.Append(Node->Children);
   }
  };
+ // The exporter excludes interaction proxies, including grouped room doors.
+ // Keep their hit areas and children live in both the court and room 6.
+ for(const auto& Entry:Handles)
+  if(Entry.Key.StartsWith(TEXT("world.motel.proxies."))||Entry.Key.StartsWith(TEXT("world.room6.proxies.")))
+   MarkKeepTree(Entry.Value);
  for(const auto& Pair:ProtectedComponents)MarkKeepTree(Pair.Key);
  KeepNodes.Add(686);KeepNodes.Add(770);
  for(int32 I=0;I<W->PartCount();++I)

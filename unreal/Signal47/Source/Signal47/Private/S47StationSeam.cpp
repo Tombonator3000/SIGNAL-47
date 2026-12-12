@@ -9,6 +9,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/HitResult.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Level.h"
+#include "Misc/ScopeExit.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInterface.h"
 #include "StaticMeshResources.h"
@@ -117,6 +119,38 @@ void Ensure(AS47Web* W)
 			RootI, Ground != nullptr, Corridor != nullptr);
 		return;
 	}
+	// The station is out of scope at startup. Its level actors have collision
+	// disabled until arrival. Query only the three source surfaces synchronously
+	// for the walker's height grid and restore the detached state on every exit.
+	TArray<UStaticMeshComponent*> QuerySurfaces;
+	UStaticMeshComponent* BakedApron = nullptr;
+	UStaticMeshComponent* BakedGround = nullptr;
+	if (ULevel* Level = W->BakedOutpostsMainLevel())
+	{
+		for (AActor* Actor : Level->Actors)
+		{
+			if (!IsValid(Actor) || !Actor->ActorHasTag(TEXT("S47Scope.Station01"))) continue;
+			auto* Part = Actor->FindComponentByClass<UStaticMeshComponent>();
+			if (!Part || !Part->GetStaticMesh()) continue;
+			if (Part->GetStaticMesh() == Ground->GetStaticMesh()) BakedGround = Part;
+			// The original v2 map predates the role tag.
+			if (Actor->ActorHasTag(TEXT("S47Site.StationSeam")) ||
+				Part->GetStaticMesh()->GetFName() == TEXT("SM_Baked_Caliche_Outposts_e088f29f")) BakedApron = Part;
+		}
+		for (auto* Surface : { Ground, Corridor, Track })
+		{
+			if (Surface && W->IsDetachedBakedOutpostsNode(W->NodeOf(Surface)) &&
+				Surface->GetCollisionEnabled() == ECollisionEnabled::NoCollision)
+			{
+				QuerySurfaces.Add(Surface);
+				Surface->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+			}
+		}
+	}
+	ON_SCOPE_EXIT
+	{
+		for (auto* Surface : QuerySurfaces) Surface->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	};
 	St.Origin = S47Legs::ORIGINS(TEXT("station01"));
 	St.Ground = Ground;
 
@@ -253,6 +287,17 @@ void Ensure(AS47Web* W)
 	if (Indices.IsEmpty())
 	{
 		UE_LOG(LogS47StationSeam, Warning, TEXT("S47: STATION 01 seam: no ground found under the apron (%d rays missed): nothing made"), St.Missed);
+		return;
+	}
+	if (BakedApron)
+	{
+		St.Apron = BakedApron;
+		if (BakedGround) St.Ground = BakedGround;
+		St.Triangles = Indices.Num() / 3;
+		St.bBuilt = true;
+		St.bShown = CvStationSeam.GetValueOnGameThread() != 0;
+		BakedApron->SetHiddenInGame(!St.bShown);
+		UE_LOG(LogS47StationSeam, Display, TEXT("S47 baked: %s"), *Describe());
 		return;
 	}
 	Normals.SetNumZeroed(Positions.Num());

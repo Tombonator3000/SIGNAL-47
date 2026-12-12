@@ -161,6 +161,7 @@ void FS47WindowLights::Update()
 					Best->ContactShadowLength = Old->ContactShadowLength;
 					Best->ContactShadowCastingIntensity = Old->ContactShadowCastingIntensity;
 					Best->SetVolumetricScatteringIntensity(Old->VolumetricScatteringIntensity);
+					UE_LOG(LogTemp, Display, TEXT("S47: motel window bound to %s, offset %.2f cm"), *Best->GetPathName(), FMath::Sqrt(BestDistSq));
 					Wn.Light = Best;
 					Old->SetVisibility(false);
 					Old->DestroyComponent();

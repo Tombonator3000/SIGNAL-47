@@ -115,8 +115,8 @@ namespace
 		else
 		{
 			for (int32 I : { Ground, Corridor }) if (UStaticMeshComponent* C = MeshOf(W, I)) Keep(S.Grounds, C);
-			for (const TCHAR* Name : ScatterNames) if (UStaticMeshComponent* C = MeshOf(W, ChildNamed(W, Root, Name))) Keep(S.Scatter, C);
 		}
+		for (const TCHAR* Name : ScatterNames) if (UStaticMeshComponent* C = MeshOf(W, ChildNamed(W, Root, Name))) Keep(S.Scatter, C);
 		// the native kit's parts are adopted under their own names (S47FieldModels AdoptNode): only those under the station's group
 		// (the archive's SM_ArchiveProps_* stand at SARO under annex.*, and are never touched)
 		for (int32 I = 0; const FS47WebNode* N = W->Node(I); ++I)
@@ -124,9 +124,9 @@ namespace
 			if (!N->Name.StartsWith(TEXT("SM_FieldStation_")) && !N->Name.StartsWith(TEXT("SM_FieldKit_"))) continue;
 			bool bStation = false;
 			for (int32 P = N->Parent; P >= 0 && !bStation; P = W->Node(P) ? W->Node(P)->Parent : -1) bStation = P == Root;
-			if (UStaticMeshComponent* C = Cast<UStaticMeshComponent>(N->Comp.Get()); C && bStation) Keep(S.Native, C);
+			if (UStaticMeshComponent* C = Cast<UStaticMeshComponent>(N->Comp.Get()); C && bStation && !W->IsDetachedBakedOutpostsNode(I)) Keep(S.Native, C);
 		}
-		S.bFound = S.Grounds.Num() >= 2 && (W->HasBakedOutposts() || S.Scatter.Num() == UE_ARRAY_COUNT(ScatterNames)) && S.Native.Num() > 0;
+		S.bFound = S.Grounds.Num() == 2 && S.Scatter.Num() == UE_ARRAY_COUNT(ScatterNames) && S.Native.Num() > 0;
 		UE_LOG(LogS47Station01Fix, Display, TEXT("S47: Station01Fix found %d of 2 ground meshes, %d of %d web scatter draws, %d native parts"),
 			S.Grounds.Num(), S.Scatter.Num(), int32(UE_ARRAY_COUNT(ScatterNames)), S.Native.Num());
 	}

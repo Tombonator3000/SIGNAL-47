@@ -16,7 +16,7 @@ public:
  ~FS47MotelV2();
  static TSharedPtr<FS47MotelV2> Build(AS47Web* Web);
  void Update();
- void DetachBakedDuplicates();
+ void DetachBakedDuplicates(const TMap<FString,int32>& Handles);
  bool Audit(TArray<FString>& Lines) const;
  static double FloorAt(double X,double Z);
  static TOptional<FVector> SignPhotoTarget();

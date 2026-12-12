@@ -20,6 +20,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Level.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/FileHelper.h"
@@ -123,9 +124,21 @@ namespace S47StationWorldRoute
   {
    if(World->bBusy||World->bDriving||Now-State.At<3)return;
    if(!Check(M,World->Area==TEXT("station01")&&State.Changes>=2,TEXT("actual outward route turns off highway and crosses both area handoffs")))return;
-   int32 Parts=0;for(int32 I=0;;++I){const auto* N=W->Node(I);if(!N)break;if(N->Name.StartsWith(TEXT("SM_FieldStation_Hut_")))if(auto* C=Cast<UStaticMeshComponent>(N->Comp.Get()))if(C->GetStaticMesh()&&C->GetStaticMesh()->GetNumLODs()==3&&C->IsVisible())++Parts;}
+   // Count the same five meshes across live and streamed owners, including
+   // the moving door. Reject duplicate visible copies and missing parts.
+   int32 Parts=0;TSet<FName> Names;
+   auto CountPart=[&](UStaticMeshComponent* C)
+   {
+    if(!C||!C->GetStaticMesh()||C->GetStaticMesh()->GetNumLODs()!=3||!C->IsVisible()||C->bHiddenInGame||C->GetOwner()->IsHidden())return;
+    if(!C->GetStaticMesh()->GetName().StartsWith(TEXT("SM_FieldStation_Hut_")))return;
+    ++Parts;Names.Add(C->GetStaticMesh()->GetFName());
+   };
+   for(int32 I=0;;++I){const auto* N=W->Node(I);if(!N)break;if(N->Name.StartsWith(TEXT("SM_FieldStation_Hut_")))CountPart(Cast<UStaticMeshComponent>(N->Comp.Get()));}
+   TArray<ULevel*> Loaded;W->CollectLoadedOutpostsLevels(Loaded,true);
+   for(ULevel* L:Loaded)for(AActor* A:L->Actors)
+    if(IsValid(A)&&A->ActorHasTag(TEXT("S47Scope.Station01")))CountPart(A->FindComponentByClass<UStaticMeshComponent>());
    bool Gate=false;for(const auto& Z:W->ZonesMutable(TEXT("station01")))if(Z.Id==TEXT("walkThrough"))Gate=Z.bEnabled;
-   if(!Check(M,Parts==5&&Gate,TEXT("all five actual native hut parts and Freeform walk-through gate are available")))return;
+   if(!Check(M,Parts==5&&Names.Num()==5&&Gate,TEXT("all five actual native hut parts and Freeform walk-through gate are available")))return;
    if(!StationFlora(M,W))return;
    // WORLD-01: 2-4 m east of the gate pad, across the track, the ground is the seam apron, not the trench 0.7 m under it (S47StationSeam)
    {double Seam=0;const bool Covered=S47StationSeam::FloorAt(-25.,8042.,Seam)&&Seam>S47Legs::StationGroundAt(-25.,8042.)+.3;

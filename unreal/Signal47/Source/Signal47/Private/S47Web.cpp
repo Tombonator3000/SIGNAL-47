@@ -1092,13 +1092,14 @@ void AS47Web::ApplyVisibility(int32 I, bool bParent)
 	const bool bHighway = HighwaySharedNodes.Contains(I);
 	const bool bExterior = CurrentArea == TEXT("saro") || CurrentArea == TEXT("road") || CurrentArea == TEXT("diner") || CurrentArea == TEXT("station01");
 	const bool bOn = N.bVis && (bHighway ? bExterior : bParent);
-	const bool bSelfOn = bOn && !DetachedBakedTerrainNodes.Contains(I);
+	const bool bDetached = DetachedBakedTerrainNodes.Contains(I) || DetachedBakedOutpostsNodes.Contains(I);
+	const bool bSelfOn = bOn && !bDetached;
 	if (USceneComponent* C = N.Comp.Get())
 	{
 		if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(C))
 		{
 			P->SetVisibility(bSelfOn, false);
-			if (DetachedBakedTerrainNodes.Contains(I))
+			if (bDetached)
 			{
 				P->SetHiddenInGame(true);
 				P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -3263,7 +3264,7 @@ void AS47Web::DetachBakedOutpostsDuplicates()
 	if (!bOutpostsBaked) return;
 	if (MotelV2)
 	{
-		MotelV2->DetachBakedDuplicates();
+		MotelV2->DetachBakedDuplicates(Handles);
 	}
 	DetachBakedFieldModelsDuplicates();
 
