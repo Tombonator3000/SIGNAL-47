@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 19.27 CET ved dd964d3f5. D333 urørt. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Se toilet/partial.out, toilet/fallback.out og office/start.out. Kontorprøven pågår, kontroller systemctl --user list-units 's47-e6-*' før neste jobb med q.py. Bevar kontorendringene i fem cpp-filer og S47OfficeAudit.h. Ikke gjenta append, behold backup/SARO_Observatory-photolab-1212.umap under etappe6. Etappe 4 i ticker/frame/frame3.patch og ticker/exact.patch er utkast. Bevar wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler og wt-n1 9d71308d8. 143 opprinnelige statuslinjer, 20 sporede, bevart.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 19.33 CET ved 69c7dc9f2. D333 urørt. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Kontorprøven er lukket i office/checkpoint.out. Sjekk systemctl --user list-units 's47-e6-*', station/run.out og station/warm.out før neste jobb med q.py. Kontroller OPS, stasjonsarkiv, antenneservice, lagring og første synlige bilde etter Fortsett. Ikke gjenta append. Behold alle kartkopier i etappe6/backup. Etappe 4 i ticker/frame/frame3.patch og ticker/exact.patch er utkast. Bevar wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler og wt-n1 9d71308d8. 143 opprinnelige statuslinjer, 20 sporede, bevart.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 

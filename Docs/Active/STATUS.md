@@ -50,7 +50,9 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **2D og 3 | VERIFIED i delprøver kl. 19.27 CET** dd964d3f5. Seks faste modeller i SARO, nå 487 aktører med alle 481 tidligere bevart. 3 054 totalt i fem nivåer. Fire undersøkelsestreff fra spillerøyet. Begge rundene ved gjenbruk ga fire aktive treff og null etter retur. Eldre romvariant besto. Selvtest 11 298/11 298. D333 uendret.
 
-**BLOCKED ved dd964d3f5** Kontorprøven stoppet på vinduet og tre dører i både vanlig og låst variant. Uten Lookdev besto dørene. Arkivveggen får nytt materiale og toalettåpningen endrer den andre vindusveggen. Separat leveringshinder i 5 er 63 usporede modellfiler. Ingen eksterne referanser funnet i Unreal Asset Registry. Alle fem kontrollnivåene viste Main som referanse. Filene ligger urørt.
+**2D | VERIFIED i korridoren kl. 19.33 CET** 69c7dc9f2. Alle fire feilene fra dd964d3f5 er lukket i tre separate bildeprøver. Tre dører med tolv materialspor per prøve. Med Lookdev var ni spor erstattet. Uten Lookdev beholdt alle tolv originalmaterialene. Toalettveggen hadde 112 trekanter med låst dør og 98 med ferdig rom. Arkivveggen hadde 50 med aktivt arkivmateriale. Ingen trekanter over vindusåpningen. Selvtest 11 298/11 298.
+
+**5 | BLOCKED før frysing** 63 usporede modellfiler. Ingen eksterne referanser funnet i Unreal Asset Registry. Alle fem kontrollnivåene viste Main som referanse. Filene ligger urørt.
 
 **2C VERIFIED for to bonusprøver** Med 923 aktører besto Night Shift strømbrudd på 65,5 s og Dead Air stasjonskontroll med tre bilder og lukket spillprosess. Begge bruker 417 modeller, 138 lys og 148 dekaler. FS47TownSites::Begin krever Freeform for skole, Grange og de 205 delene på kirkegården. Fem bilder fra strømbruddet og tre fra Dead Air gjennomgått.
 

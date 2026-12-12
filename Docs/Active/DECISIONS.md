@@ -24,6 +24,8 @@ Editoren skal være primær for visuell plassering. Bevar manuelle endringer, st
 
 **Implementert i dd964d3f5** Toalettets seks faste modeller ligger i SARO_Observatory. WC, vask, bøtte og håndklær har spørringskollisjon på S47Use mens de er bundet. Alle seks skal være passive når de leveres tilbake. Speil og lysrør beholder dynamiske materialer. Samme koordinater som i importen er nødvendig for samsvar med spillfunksjonene.
 
+**Implementert i 69c7dc9f2** Kontorprøven kontrollerer aktivt materiale mot opprinnelig spor og registrert Lookdev-binding på samme komponent, inkludert kilden, modellen, erstatningen og forelderen. Arkivet oppgir faktisk veggmateriale. Toalettkuttet på g313 må bevare nøyaktig den ordnede indekslisten uten de 14 trekantene i det avgrensede feltet. Behold kontroll av vindusåpning, transform og glass etter begge endringene.
+
 **Implementert i 75c6b6769** Vanlig bake kan opprette et kart én gang. Avvis eksisterende kart også når en redigering fortsatt ligger under Baked. Det beskytter GUID-er og manuelle plasseringer og materialvalg. Videre endringer krever avgrenset migrering med sammenligning mot sikret kart. Bruk en ny JSON-sti utenfor Content ved rapport. Kontroller eventuell ufullstendig førstegangsfil ved avbrudd.
 
 **Implementert i første SARO-kart** Førstegangsverktøyet godtar bare de seks kontrollerte flatene og ti ankerpar med nøyaktig utvalgsavtrykk. Både filsystem og ressursregister sperrer eksisterende kart. Senere tillegg krever kontrollert utvidelse med bevaring av redigerte aktører. Bruk fortsatt eksisterende logikk for skjermer, dørblad, automat og lysstyring.
