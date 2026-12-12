@@ -10,6 +10,7 @@ import unreal
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import append_saro_shell as shell
 import append_saro_props as props
+import append_saro_photolab as lab
 
 CONTENT = Path(__file__).resolve().parents[2] / 'Content'
 ROOT = '/Game/Signal47/Maps/'
@@ -124,7 +125,7 @@ def assemble(mode):
         level = actor.get_level()
         name = owners[level.get_path_name()]
         require(actor.get_outer() == level, 'unexpected actor owner ' + actor.get_path_name())
-        require(actor.get_class().get_name() != 'S47Web', 'GameMode owns Web startup')
+        require(actor.get_class().get_name() not in ('S47Web', 'S47Story'), 'GameMode owns Web and Story')
         require(name != 'Persistent', 'unexpected persistent actor ' + actor.get_path_name())
         counts[name] += 1
         role = None
@@ -158,8 +159,10 @@ def assemble(mode):
         'sarocontrolroomfinishes', 'sarocorridorfinishes', 'saro:v2:controlshell',
         'saro:v2:exteriorarch', 'saro:v2:corridordetail', 'saro:v2:heroconsoles')}
     require(fixed <= keys, 'missing SARO shell or finishes')
-    require(counts['SARO_Observatory'] == 471 and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
-    for prefix, expected in [('s47saropart.', 161), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
+    required_lab = {(lab.PREFIX + 'SM_PhotoLab_' + part).casefold() for part in lab.PARTS}
+    require(required_lab <= keys, 'missing fixed photolab details')
+    require(counts['SARO_Observatory'] == 481 and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
+    for prefix, expected in [('s47saropart.', 171), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
                              ('s47saropart.eastwing.eastwingprop_', 54), (shell.PREFIX.casefold(), 5),
                              ('s47sarodecal.', 289), ('s47townpart.', 624),
                              ('s47towndecal.', 148), ('s47townlight_', 138), ('s47anchor.saro.', 20), ('s47anchor.town.', 12)]:

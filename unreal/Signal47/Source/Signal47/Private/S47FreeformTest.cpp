@@ -1683,12 +1683,21 @@ void FS47FreeformTest::Step(double Dt)
    if(!Check(Original&&!Original->bUnavailable&&!Original->Url.IsEmpty(),TEXT("qualifying night claim references an actual retained exposure")))return;
    PhotoClaimId=Claim.Id;RetainedPhotoId=Original->Id;RetainedPhotoUrl=Original->Url;Shot(TEXT("photo-night-lamp-on"));Go(8002,.25);return;
   }
+  const bool bTraceCase=PhotoEvent==TEXT("landing_trace")&&!FParse::Param(FCommandLine::Get(),TEXT("S47PhotoFullAllowance"));
+  const int32 TraceGrade=S47PhotoLoop::Grade()?S47PhotoLoop::GradeClear:S47PhotoLoop::GradeNone;
+  if(bTraceCase&&(Stage==8003||Stage==80042||Stage==80044||Stage==8005))
+  {
+   const auto* Restored=M->Night->Album->Shots().FindByPredicate([this](const FS47AlbumShot& P){return P.Id==RetainedPhotoId;});
+   if(!Check(Restored&&Restored->Grade==TraceGrade,TEXT("the retained trace preserves its shutter grade on disk and in Flow")))return;
+  }
   if(Stage==8001)
   {
    if(!Check(F.Director->PhysicalObjectPresented(),TEXT("photographic subject has a real visible native component")))return;
    M->FieldCamera->Raise(true);M->FieldCamera->Sync();const auto Photo=M->Night->Album->Expose();M->FieldCamera->Raise(false);
    if(!Check(!Photo.bUnavailable&&!Photo.Url.IsEmpty()&&F.Director->PhotoClaims().Num()==1&&F.Budget()==PhotoBudget,TEXT("rendered photograph queues one documentation claim without shutter payment")))return;
    PhotoClaimId=F.Director->PhotoClaims()[0].Id;RetainedPhotoId=Photo.Id;RetainedPhotoUrl=Photo.Url;
+   if(bTraceCase&&!Check(PhotoClaimId.StartsWith(TEXT("landing_trace."))&&Photo.Grade==TraceGrade,
+     TEXT("the controlled landing trace has the expected shutter grade and claim ID")))return;
    Shot(TEXT("photo-evidence"));Go(8002,.5);return;
   }
   if(Stage==8002)
@@ -1834,25 +1843,49 @@ void FS47FreeformTest::Step(double Dt)
    Finish(true,TEXT("full field allowance: single registration and PHOTO PAY agree on two prints, their receipts, Ward credit and money"));
    return;
   }
+  // Only the landing trace has a fixed, source-free subject. Do not infer expected pay
+  // from FiledPrints or GradedPay: both use the same calculation as the cashier.
+  int32 ExpectedPay=20;
+  if((Stage==80045||Stage==8005)&&bTraceCase)
+  {
+   const auto* Print=M->Night->Album->Shots().FindByPredicate([this](const FS47AlbumShot& P){return P.Id==RetainedPhotoId;});
+   const auto& Claims=F.Director->PhotoClaims();
+   if(!Check(Print&&Print->IsDeveloped()&&Claims.Num()==1&&Claims[0].PhotoId==RetainedPhotoId&&Claims[0].Id==PhotoClaimId
+     &&Claims[0].SourceId.IsEmpty()&&!Claims[0].bClose&&!Claims[0].bHot&&!Print->bFlash&&!F.HasKit(TEXT("film"))&&F.Debt()==0,
+     TEXT("the retained trace is a single developed claim without a field source, bonus or debt")))return;
+   const bool Half=FS47FreeformSession::EvidenceStanding()&&FS47FreeformSession::EvidenceLeads();
+   // CLEAR pays 125% of $20, or of $10 under Standing. Round halves up.
+   ExpectedPay=S47PhotoLoop::Grade()?(Half?13:25):(Half?10:20);
+   if(!Check(Print->Grade==TraceGrade,TEXT("the filed original still has its shutter grade")))return;
+   if(Stage==80045&&!Check(F.SideLeftThisWeek()>=ExpectedPay&&F.Budget()==PhotoBudget,
+      TEXT("trace starts with its full allowance available")))return;
+   UE_LOG(LogTemp,Display,TEXT("S47: trace pay stage=%d grade=%d expected=%d before=%d now=%d"),Stage,Print->Grade,ExpectedPay,PhotoBudget,F.Budget());
+  }
   if(Stage==80045)
   {
    // PAY-AT-OPS-20261127 (s47.econ.PayAtOps): the print the bench hung unpaid is filed, and OPS's PHOTO PAY pays it once
    if(S47PhotoOwn::PayAtOps())
    {
     TArray<S47PhotoLoop::FFiled> FiledNow;F.FiledPrints(FiledNow);
-    if(!Check(FiledNow.Num()==1&&FiledNow[0].Key==PhotoClaimId&&F.Budget()==PhotoBudget,TEXT("PAY-AT-OPS: the developed print is filed for pay at OPS, nothing paid at the bench")))return;
-    if(!Check(F.CanRegisterPhotoEvidence()&&F.PayFiledPrints()==1&&F.Budget()==PhotoBudget+20,TEXT("PAY-AT-OPS: physical powered OPS pays the filed print once: exactly $20")))return;
+    if(!Check(FiledNow.Num()==1&&FiledNow[0].Key==PhotoClaimId&&(!bTraceCase||FiledNow[0].Owed==ExpectedPay)&&F.Budget()==PhotoBudget,TEXT("PAY-AT-OPS: the developed print is filed for pay at OPS, nothing paid at the bench")))return;
+    if(!Check(F.CanRegisterPhotoEvidence()&&F.PayFiledPrints()==1&&F.Budget()==PhotoBudget+ExpectedPay,FString::Printf(TEXT("PAY-AT-OPS: physical powered OPS pays the filed print once: exactly $%d"),ExpectedPay)))return;
     F.FiledPrints(FiledNow);
-    if(!Check(FiledNow.IsEmpty()&&F.PayFiledPrints()==0&&F.Budget()==PhotoBudget+20,TEXT("PAY-AT-OPS: a second PAY FILED PRINTS pays nothing")))return;
+    if(!Check(FiledNow.IsEmpty()&&F.PayFiledPrints()==0&&F.Budget()==PhotoBudget+ExpectedPay,TEXT("PAY-AT-OPS: a second PAY FILED PRINTS pays nothing")))return;
    }
-   else if(!Check(F.CanRegisterPhotoEvidence()&&F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget+20,TEXT("physical powered OPS registers developed original and credits exactly $20")))return;
-   if(!Check(!F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget+20,TEXT("repeat registration cannot pay the same incident twice")))return;
+   else if(!Check(F.CanRegisterPhotoEvidence()&&F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget+ExpectedPay,FString::Printf(TEXT("physical powered OPS registers developed original and credits exactly $%d"),ExpectedPay)))return;
+   if(!Check(!F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget+ExpectedPay,TEXT("repeat registration cannot pay the same incident twice")))return;
+   if(bTraceCase)
+   {
+    const FString Receipt=F.FindingText(TEXT("photo-registration.")+PhotoClaimId);
+    if(!Check(Receipt.Contains(FString::Printf(TEXT("Field allowance: $%d."),ExpectedPay))
+      &&Receipt.Contains(FString::Printf(TEXT("Total credited: $%d."),ExpectedPay)),TEXT("OPS receipt matches both allowance and cash for the retained trace")))return;
+   }
    if(!Restore(TEXT("photo-paid")))return;Go(8005,1);return;
   }
   if(Stage==8005)
   {
    const auto* Original=M->Night->Album->Shots().FindByPredicate([this](const FS47AlbumShot& P){return P.Id==RetainedPhotoId;});
-   if(!Check(F.Director->PhotoClaims().Num()==1&&F.Director->PhotoClaims()[0].bPaid&&!F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget+20&&Original&&Original->Url==RetainedPhotoUrl,TEXT("paid claim, original image and exactly-once balance survive Continue")))return;
+   if(!Check(F.Director->PhotoClaims().Num()==1&&F.Director->PhotoClaims()[0].bPaid&&!F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget+ExpectedPay&&Original&&Original->Url==RetainedPhotoUrl,TEXT("paid claim, original image and exactly-once balance survive Continue")))return;
    Finish(true,TEXT("photographic economy fixture: actual rendered native subject, duplicate guard, physical wet-bench tank/fixer/collection, OPS and exposed/processing/developed/paid disk Continue"));return;
   }
   return;

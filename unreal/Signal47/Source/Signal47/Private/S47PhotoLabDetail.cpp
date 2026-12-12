@@ -3,6 +3,8 @@
 #include "S47PhotoLabTrayFix.h"
 
 #include "S47Web.h"
+#include "S47WorldLayer.h"
+#include "Engine/Level.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
@@ -53,8 +55,26 @@ namespace
 
 bool Build(AS47Web* W)
 {
- if (!W || FParse::Param(FCommandLine::Get(), TEXT("S47PhotoLabDetailOff")) ||
-     FParse::Param(FCommandLine::Get(), TEXT("S47PropsOff"))) return false;
+ if (!W) return false;
+ ULevel* Observatory = W->SaroLayer ? W->SaroLayer->Get() : nullptr;
+ const bool Disabled = FParse::Param(FCommandLine::Get(), TEXT("S47PhotoLabDetailOff"))
+     || FParse::Param(FCommandLine::Get(), TEXT("S47PropsOff"));
+ int32 Authored = 0;
+ if (Observatory)
+  for (AActor* A : Observatory->Actors)
+   if (IsValid(A))
+    for (FName T : A->Tags)
+     if (T.ToString().StartsWith(TEXT("S47SaroPart.photolab.")))
+     {
+      ++Authored;
+      if (Disabled && !A->IsHidden())
+       UE_LOG(LogTemp, Error, TEXT("S47: disabled photolab detail is visible: %s"), *T.ToString());
+     }
+ if (Disabled)
+ {
+  UE_LOG(LogTemp, Display, TEXT("S47: photolab detail disabled, %d authored"), Authored);
+  return false;
+ }
 
  const int32 Parent = W->Handle(TEXT("yard.occluders[2]"));
  const FS47WebNode* Lab = W->Node(Parent);
@@ -99,8 +119,20 @@ bool Build(AS47Web* W)
   return false;
  }
 
+ int32 Bound = 0;
  for (int32 I = 0; I < Meshes.Num(); ++I)
  {
+  if (Authored)
+  {
+   // These FBX meshes already contain world-space coordinates. The bench and use rays stay in the game.
+   const FName Key(*(FString(TEXT("S47SaroPart.photolab.")) + Parts[I].Name));
+   int32 Index = INDEX_NONE;
+   if (W->SaroLayer->BindSaroPart(W, Key, Parent, *(Prefix + Parts[I].Name), Index, Meshes[I], &FTransform::Identity))
+   {
+    ++Bound;
+    continue;
+   }
+  }
   UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W,
    *FString::Printf(TEXT("S47PhotoLabDetail_%s"), Parts[I].Name));
   C->SetMobility(EComponentMobility::Movable);
@@ -118,6 +150,9 @@ bool Build(AS47Web* W)
   W->AdoptNode(C, Parent, Prefix + Parts[I].Name);
  }
  UE_LOG(LogTemp, Display, TEXT("S47: photolab detail installed parts=%d triangles=%d; original collision, interactions and light controls retained"), Meshes.Num(), TotalTriangles);
+ if (Authored && (Authored != UE_ARRAY_COUNT(Parts) || Bound != Authored))
+  UE_LOG(LogTemp, Error, TEXT("S47: photolab detail binding mismatch %d/%d"), Bound, Authored);
+ UE_LOG(LogTemp, Display, TEXT("S47: photolab ownership level=%d runtime=%d"), Bound, Meshes.Num() - Bound);
  S47PhotoLabTrayFix::Build(W);
  return true;
 }

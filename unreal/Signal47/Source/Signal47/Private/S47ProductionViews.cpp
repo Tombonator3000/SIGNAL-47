@@ -1,5 +1,6 @@
 // Explicit isolated camera fixtures. These do not claim walking, controller or driving proof.
 #include "S47Web.h"
+#include "S47WorldLayer.h"
 #include "S47SaroSite.h"
 #include "S47Fleet.h"
 #include "S47TownBuildings.h"
@@ -16,6 +17,10 @@
 #include "S47Flow.h"
 #include "S47Story.h"
 #include "S47Startup.h"
+#include "S47Warmup.h"
+#include "S47Freeform.h"
+#include "S47Sky.h"
+#include "S47WorldLife.h"
 #include "S47UI.h"
 #include "Components/LocalLightComponent.h"
 #include "Components/PointLightComponent.h"
@@ -87,8 +92,13 @@ namespace
    bool Known=false;for(const TCHAR* Expected:Names)Known|=Name==Expected;
    const bool Unique=!Seen.Contains(Name);Seen.Add(Name);
    const UStaticMeshComponent* C=Cast<UStaticMeshComponent>(N->Comp.Get());
-   bool Part=Known&&Unique&&C&&C->GetStaticMesh()&&Lab&&N->Parent==Parent&&
-    C->GetAttachParent()==Lab->Comp.Get()&&N->bVis&&W->ObjAt(I).Shown()&&C->IsVisible()&&!C->bHiddenInGame&&
+   const AActor* Owner=C?C->GetOwner():nullptr;
+   const bool Authored=IsValid(Owner)&&W->SaroLayer&&Owner->GetLevel()==W->SaroLayer->Get()
+    &&Owner->GetRootComponent()==C&&!C->GetAttachParent()&&!Owner->IsHidden()&&Owner->Tags.Num()==1
+    &&Owner->ActorHasTag(FName(*(FString(TEXT("S47SaroPart.photolab."))+Name)));
+   const bool Attached=Owner==W&&Lab&&C&&C->GetAttachParent()==Lab->Comp.Get();
+   bool Part=Known&&Unique&&C&&C->GetStaticMesh()&&Lab&&N->Parent==Parent&&W->NodeOf(C)==I&&
+    (Authored||Attached)&&N->bVis&&W->ObjAt(I).Shown()&&C->IsVisible()&&!C->bHiddenInGame&&
     C->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&!C->GetGenerateOverlapEvents()&&
     C->GetComponentTransform().Equals(FTransform::Identity,.001);
    if(C&&C->GetStaticMesh())
@@ -209,13 +219,51 @@ void AS47Web::BeginProductionViews()
   {TEXT("saro-wall-base-east"),TEXT("saro"),{4.1,0,2.6},{5.977,.16,3.2}},
   {TEXT("saro-wall-base-west"),TEXT("saro"),{-3.4,0,1.2},{-5.977,.16,.95}},
  };
- struct FState {int32 MotionFrame=0;double MotionElapsed=0,MotionAt=0;bool bWallMotion=false;int32 Index=0,LastLight=INDEX_NONE,OnlyLight=INDEX_NONE;bool Placed=false,Done=false,bFloorOverride=false,bExit=false,bHadCinematic=false,bPreviousCinematic=false;double Since=0,Hold=2.5,RequestedAt=0;float PrevFov=-1;FString Dir,Suite,OnlyView,PendingFile;TFunction<double(double,double)> PreviousFloor;FTimerHandle Timer;};
- const auto State=MakeShared<FState>();State->bWallMotion=FParse::Param(FCommandLine::Get(),TEXT("S47WallBaseMotion"));FParse::Value(FCommandLine::Get(),TEXT("S47ProductionShots="),State->Dir);FParse::Value(FCommandLine::Get(),TEXT("S47ProductionSuite="),State->Suite);
+ struct FState {
+  bool bHeld=false,bWasMenuPaused=false,bWasStoryPaused=false;
+  uint64 PlacedFrame=0;
+  int32 Written=0;
+  bool bFiltered=false,bInvalidSelector=false;
+  int32 MotionFrame=0;double MotionElapsed=0,MotionAt=0;bool bWallMotion=false;int32 Index=0,LastLight=INDEX_NONE,OnlyLight=INDEX_NONE;bool Placed=false,Done=false,bFloorOverride=false,bExit=false,bHadCinematic=false,bPreviousCinematic=false;double Since=0,Hold=2.5,RequestedAt=0;float PrevFov=-1;FString Dir,Suite,OnlyView,PendingFile;TFunction<double(double,double)> PreviousFloor;FTimerHandle Timer;};
+ const auto State=MakeShared<FState>();State->bWallMotion=FParse::Param(FCommandLine::Get(),TEXT("S47WallBaseMotion"));FParse::Value(FCommandLine::Get(),TEXT("S47ProductionShots="),State->Dir);
  // BILDEPROVER-AVSLUTT-20261115: the tour ends the game itself after the last complete PNG (it waits for the file); -S47ProductionNoExit keeps it open.
  State->bExit=!FParse::Param(FCommandLine::Get(),TEXT("S47ProductionNoExit"));
  // Fast art iteration: request one existing camera/time without rerunning a suite.
- FParse::Value(FCommandLine::Get(),TEXT("S47ProductionView="),State->OnlyView);
- FParse::Value(FCommandLine::Get(),TEXT("S47ProductionLight="),State->OnlyLight);
+ // Treat a missing selector as the default, but never turn invalid input into a wider run.
+ const TCHAR* Args=FCommandLine::Get();
+ FString Token;
+ int32 LightCount=0,ViewCount=0,SuiteCount=0;
+ while(FParse::Token(Args,Token,false))
+ {
+  if(!Token.RemoveFromStart(TEXT("--"))&&!Token.RemoveFromStart(TEXT("-"))&&!Token.RemoveFromStart(TEXT("/")))continue;
+  FString Key,Value;
+  if(!Token.Split(TEXT("="),&Key,&Value))Key=Token;
+  if(Key==TEXT("S47ProductionLight"))
+  {
+   ++LightCount;
+   if(Value.Len()==1&&Value[0]>='0'&&Value[0]<='2')State->OnlyLight=Value[0]-'0';
+   else State->bInvalidSelector=true;
+  }
+  else if(Key==TEXT("S47ProductionView"))
+  {
+   ++ViewCount;
+   if(Value.IsEmpty())State->bInvalidSelector=true;
+   State->OnlyView=Value;
+  }
+  else if(Key==TEXT("S47ProductionSuite"))
+  {
+   ++SuiteCount;
+   static const TCHAR* Suites[]={TEXT("saro"),TEXT("town"),TEXT("motel"),TEXT("signal"),TEXT("homes"),TEXT("documents"),TEXT("cinema-posters"),
+    TEXT("room6"),TEXT("field"),TEXT("archive"),TEXT("photolab"),TEXT("saro-overlays"),TEXT("saro-wall-base"),TEXT("triponpcs"),TEXT("interiors"),TEXT("all")};
+   bool Known=false;
+   for(const TCHAR* Suite:Suites)Known|=Value==Suite;
+   if(!Known)State->bInvalidSelector=true;
+   State->Suite=Value;
+  }
+ }
+ State->bFiltered=LightCount>0||ViewCount>0;
+ State->bInvalidSelector|=LightCount>1||ViewCount>1||SuiteCount>1;
+
  const TWeakObjectPtr<AS47Web> Self=this;
  GetWorldTimerManager().SetTimer(State->Timer,[Self,State]{
   if(State->Done)return;AS47Web* W=Self.Get();auto* M=W?US47Main::Get(W):nullptr;
@@ -224,8 +272,13 @@ void AS47Web::BeginProductionViews()
   auto Finish=[State,W,M,RestoreFixtureFloor](bool Pass,const TCHAR* Why)
   {
    RestoreFixtureFloor();if(State->bHadCinematic)M->Story->SetCinematic(State->bPreviousCinematic);
+   if(State->bHeld){M->bPausedByMenu=State->bWasMenuPaused;M->Story->SetPaused(State->bWasStoryPaused);}
    State->Done=true;W->GetWorldTimerManager().ClearTimer(State->Timer);
-   if(Pass){UE_LOG(LogS47ProductionViews,Display,TEXT("S47: production views PASS; camera fixtures only, input and interactions separate"));}
+   if(Pass&&State->bFiltered)
+   {
+    UE_LOG(LogS47ProductionViews,Display,TEXT("S47: production views PARTIAL PASS, %d PNGs, view=%s light=%d"),State->Written,*State->OnlyView,State->OnlyLight);
+   }
+   else if(Pass){UE_LOG(LogS47ProductionViews,Display,TEXT("S47: production views PASS; camera fixtures only, input and interactions separate"));}
    else {UE_LOG(LogS47ProductionViews,Error,TEXT("S47: production views FAIL %s"),Why);}
    if(State->bExit){if(Pass)FPlatformMisc::RequestExit(false);else FPlatformMisc::RequestExitWithStatus(false,1);}
   };
@@ -235,6 +288,7 @@ void AS47Web::BeginProductionViews()
    if(ProductionPngWritten(State->PendingFile))
    {
     UE_LOG(LogS47ProductionViews,Display,TEXT("S47: production screenshot written %s"),*State->PendingFile);
+    ++State->Written;
     State->PendingFile.Empty();
     if(State->bWallMotion&&FString(Views[State->Index%UE_ARRAY_COUNT(Views)].Name)==TEXT("saro-overlay-floor")&&State->MotionFrame<4)
     {++State->MotionFrame;State->MotionAt=FPlatformTime::Seconds();return;} // Hold the pose while its PNG is written.
@@ -245,6 +299,7 @@ void AS47Web::BeginProductionViews()
   }
   if(S47Startup::Blocking()||M->Flow->bStarting||M->World->bBusy||M->Mode!=US47Main::EMode::Play)return;
   FString UserDir;if(!M->Flow->bDevRun||M->Flow->CaseId!=0||!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),UserDir)||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(M->Flow->Saves.Dir),FPaths::ConvertRelativePathToFull(UserDir))||State->Dir.IsEmpty()){Fail(TEXT("requires isolated unsaved profile"));return;}
+  if(State->bInvalidSelector){Fail(TEXT("invalid suite, camera or light selector"));return;}
   while(State->Index<UE_ARRAY_COUNT(Views)*3)
   {
    const int32 I=State->Index%UE_ARRAY_COUNT(Views);const bool Saro=I<4;
@@ -260,9 +315,23 @@ void AS47Web::BeginProductionViews()
     ||(State->Suite.IsEmpty()&&I>12)){++State->Index;continue;}break;
   }
   // This branch is reached only after the final PendingFile has a complete PNG terminator.
-  if(State->Index>=UE_ARRAY_COUNT(Views)*3){Finish(true,TEXT("complete"));return;}
+  if(State->Index>=UE_ARRAY_COUNT(Views)*3)
+  {
+   if(!State->Written){Fail(TEXT("no matching camera and light"));return;}
+   Finish(true,TEXT("complete"));return;
+  }
   const int32 I=State->Index%UE_ARRAY_COUNT(Views),Light=State->Index/UE_ARRAY_COUNT(Views);const auto& V=Views[I];const double Now=FPlatformTime::Seconds();
   const bool bMotelView=FString(V.Name).StartsWith(TEXT("motel-")),bSignalView=FString(V.Name).StartsWith(TEXT("signal-"));
+  const bool bFree=M->IsFreeform();
+  if(State->bHeld&&!bFree){Fail(TEXT("session changed during Freeform fixture"));return;}
+  if(bFree&&(S47Warmup::Blocking()||!M->UI||M->UI->Faded()))
+  {
+   State->Since=Now;
+   State->PlacedFrame=GFrameCounter;
+   return;
+  }
+  static const double Clock[]={-12.*3600,-5.5*3600,-2.*3600};
+  const double TargetTime=86400.+Clock[Light];
   if(!State->Placed)
   {
    if(M->World->bDriving){Fail(TEXT("fixture starts outside vehicle"));return;}
@@ -278,8 +347,27 @@ void AS47Web::BeginProductionViews()
     State->PreviousFloor=MoveTemp(M->Player->Floor);State->bFloorOverride=true;
     M->Player->Floor=[](double,double){return 0.;};
    }
-   static const double Clock[]={-12.*3600,-5.5*3600,-2.*3600};
-   if(LightChanged){M->Story->SetClock(Clock[Light]);State->LastLight=Light;}
+   if(LightChanged)
+   {
+    if(bFree)
+    {
+     // Freeform owns the clock. A cinematic alone cannot hold it between placement and capture.
+     if(!State->bHeld)
+     {
+      State->bWasMenuPaused=M->bPausedByMenu;
+      State->bWasStoryPaused=M->Story->IsPaused();
+      State->bHeld=true;
+     }
+     M->bPausedByMenu=true;
+     M->Story->SetPaused(true);
+     if(!M->Freeform){Fail(TEXT("missing Freeform session"));return;}
+     double Advance=TargetTime-FMath::Fmod(M->Freeform->Clock(),86400.);
+     if(Advance<0)Advance+=86400.;
+     if(!M->Freeform->TestAdvance(Advance)){Fail(TEXT("cannot advance Freeform fixture"));return;}
+    }
+    else M->Story->SetClock(Clock[Light]);
+    State->LastLight=Light;
+   }
    const FString ViewName(V.Name);
    if(ViewName.StartsWith(TEXT("signal-"))){State->PrevFov=M->Player->Fov;M->Player->Fov=ViewName==TEXT("signal-span")?55.f:22.f;}
    else if(ViewName.StartsWith(TEXT("cinema-poster-"))){State->PrevFov=M->Player->Fov;M->Player->Fov=50.f;}
@@ -301,9 +389,9 @@ void AS47Web::BeginProductionViews()
    if(FString(V.Area)==TEXT("room6")&&FMath::Abs(M->Player->FloorY)>.0001){Fail(TEXT("Room6 fixture must stand on authored floor0"));return;}
    const FVector Eye(V.Foot.X,M->Player->FloorY+M->Player->Eye,V.Foot.Z),D=V.Target-Eye;
    M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FMath::Sqrt(D.X*D.X+D.Z*D.Z));
-   State->Hold=AreaChanged||LightChanged?5.:2.5;State->Since=Now;State->Placed=true;return;
+   State->Hold=AreaChanged||LightChanged?5.:2.5;State->Since=Now;State->PlacedFrame=GFrameCounter;State->Placed=true;return;
   }
-  if(Now-State->Since<State->Hold)return;
+  if(Now-State->Since<State->Hold||(bFree&&GFrameCounter-State->PlacedFrame<30))return;
   const bool WallMotion=State->bWallMotion&&FString(V.Name)==TEXT("saro-overlay-floor");
   if(WallMotion)
   {
@@ -373,6 +461,19 @@ void AS47Web::BeginProductionViews()
   if(!Ok){Fail(TEXT("native installation audit"));return;}
   static const TCHAR* Lights[]={TEXT("day"),TEXT("dusk"),TEXT("night")};const FString Name=FString(Lights[Light])+TEXT("-")+V.Name+(WallMotion?FString::Printf(TEXT("-camera-slide-%02d"),State->MotionFrame):FString()),File=State->Dir/(Name+TEXT(".png"));
   IFileManager::Get().MakeDirectory(*State->Dir,true);if(IFileManager::Get().FileExists(*File)){Fail(TEXT("refusing evidence overwrite"));return;}
+  if(bFree)
+  {
+   if(!State->bHeld||!M->bPausedByMenu||!M->Story->IsPaused()||!M->Freeform||!M->Life||!M->Life->Sky)
+   {Fail(TEXT("missing paused session or sky"));return;}
+   const double SessionTime=FMath::Fmod(M->Freeform->Clock(),86400.);
+   const double StoryTime=M->Story->Clock(),SkyTime=M->Life->Sky->ClockOfDay;
+   const double Daylight=M->Life->Sky->Daylight();
+   const bool Lit=Light==0 ? Daylight>.99 : Light==1 ? Daylight>0.&&Daylight<1. : Daylight>=0.&&Daylight<.01;
+   UE_LOG(LogS47ProductionViews,Display,TEXT("S47: fixture clock %s session=%.2f story=%.2f sky=%.2f daylight=%.5f frames=%llu"),
+    *Name,SessionTime,StoryTime,SkyTime,Daylight,GFrameCounter-State->PlacedFrame);
+   if(!Lit||!FMath::IsNearlyEqual(SessionTime,TargetTime,1.)||!FMath::IsNearlyEqual(StoryTime,TargetTime,1.)||!FMath::IsNearlyEqual(SkyTime,TargetTime,1.))
+   {Fail(TEXT("Freeform capture clock or daylight mismatch"));return;}
+  }
   if(M->UI)M->UI->ClearToasts();FScreenshotRequest::RequestScreenshot(File,true,false);
   UE_LOG(LogS47ProductionViews,Display,TEXT("S47: production view %s foot=%.3f,%.3f,%.3f eye=%.3f"),*Name,M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z,M->Player->FloorY+M->Player->Eye);
   State->PendingFile=File;State->RequestedAt=FPlatformTime::Seconds();
