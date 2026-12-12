@@ -312,7 +312,8 @@ void S47LoudSlots::Untake(ESys S,int32 Night,const FString& What)
  using namespace S47LoudSlotsLocal;
  if(!On()||LsLive.Night!=Night||!LsLive.Had(S,What))return;
  LsLive.Untake(S,What);
- S47NightTally::End(S,What,TEXT("its slot was given back"));
+ // A caller may have already sealed its own row with a more specific reason.
+ if(!S47NightTally::OneTallyOn()||S47NightTally::Owns(S,What))S47NightTally::End(S,What,TEXT("its slot was given back"));
  UE_LOG(LogTemp,Display,TEXT("S47: loud slots: night %d %s %s gives its slot back (%d of %d)"),Night,SysName(S),*What,LsLive.Used,LsLive.SlotsN);
 }
 void S47LoudSlots::TookOwn(ESys S,int32 Night,const FString& What)

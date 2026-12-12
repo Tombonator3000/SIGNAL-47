@@ -31,7 +31,13 @@ namespace S47PhotoGaze
 
 	// ---- who stands now (once a frame from the watcher's place; nothing with the setting off) ----
 	SIGNAL47_API void Stands(const FString& Id, int32 Night, TArrayView<const FVector> PointsUE, double RangeUE, double SlackUE,
-		TArrayView<UPrimitiveComponent* const> Ignore, bool bIndoors);
+		TArrayView<UPrimitiveComponent* const> Ignore, bool bIndoors, bool bOwnTarget = false);
+	// Same sight as Seen, without stamping the log or the album.
+	SIGNAL47_API bool InSight(const AS47Web* Web, const US47FieldCamera& F, const FString& Id);
+	inline FString FieldKey(const FString& Id) { return FString(TEXT("field-manifest:")) + Id; }
+
+	// Retire only this source when its scene changes, without discarding a proven photo.
+	SIGNAL47_API void Withdraw(const FString& Id);
 
 	// ---- the pure rules ----
 	// Where a point (Unreal's terms) lands on the photograph from EyeUE looking along Rot with a vertical field VFovDeg and the frame's
@@ -50,7 +56,7 @@ namespace S47PhotoGaze
 	// ---- at the shutter (FS47Album::Expose, the player's own free frame, rendered and graded: a legible one) ----
 	// The thing this frame shows (the clearest nearest the middle), or empty. A thing shown: its watcher's verdict that night is seen
 	// (S47Gaze::PhotoSeen) and the log line is written.
-	SIGNAL47_API FString Seen(const AS47Web* Web, const US47FieldCamera& F);
+	SIGNAL47_API FString Seen(const AS47Web* Web, const US47FieldCamera& F, TArrayView<const TPair<FString, FVector2D>> Targets = {});
 
 	// ---- the words on the developed print ----
 	inline constexpr const TCHAR* SeenWord = TEXT("SEEN");

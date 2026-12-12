@@ -23,6 +23,7 @@
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47NightRhythm.h"
+#include "S47NightTally.h"
 #include "S47Omen.h"
 #include "S47OpenLand.h"
 #include "S47OutsideLight.h"
@@ -893,6 +894,12 @@ bool FS47Happenings::BeginBig(const FString& Variant,bool bForced,FString& Why)
  Now=FActive();Now.Id=TEXT("big_night");Now.Variant=BigVariantName(BigVar);Now.Place=BigPlace;Now.Title=BigTitle;Now.X=BigX;Now.Z=BigZ;Now.Yaw=BigAz;
  Now.Len=S47Big::Len;Now.bForced=bForced;Now.Serial=Serial+1;Now.Clock=F->Clock();
  BigFlick=0;
+ // Etappe 4D: milepælsnetter (BigNight 13/16/25) reserverer S47NightTally eksklusivt.
+ if(!bForced)
+ {
+  S47LoudSlots::TookOwn(S47LoudSlots::ESys::Spine,Night,TEXT("big_night"));
+  S47NightTally::Keep(S47LoudSlots::ESys::Spine,Night,TEXT("big_night"),true,S47Big::Len+120.);
+ }
  // The night goes quiet first, from the place's direction: crickets, birds, the gear starting to feel it.
  FVector Ground;const bool bHere=WorldOf(BigX,BigZ,Ground);
  S47HapOmen::Forewarn(M,TEXT("happen:big_night"),Eye(),bHere?&Ground:nullptr,180,.55,40);
@@ -953,6 +960,7 @@ void FS47Happenings::BigRecordArray(bool bWasThere)
 }
 void FS47Happenings::EndBigEffects()
 {
+ if(S47NightTally::Owns(S47LoudSlots::ESys::Spine,TEXT("big_night")))S47NightTally::End(S47LoudSlots::ESys::Spine,TEXT("big_night"),TEXT("big night over"));
  if(IsEngineExitRequested()||GExitPurge||!IsValid(M)){bBigPower=bBigMotors=bBigDimmed=bBigToneOn=false;return;}
  if(bBigPower&&IsValid(M->SaroNight)&&M->SaroNight->Power)M->SaroNight->Power->Restore();
  if(bBigMotors&&IsValid(M->Audio))M->Audio->StopMotors(TEXT("bigNight"));
@@ -1116,6 +1124,7 @@ void FS47Happenings::StepBig(double Dt)
   }
  }
  // Out there, in that direction: the shape of tonight, in soft light, and the glow over its horizon before it (DrawBig).
+ if(BigNight>0&&!Now.bForced)S47NightTally::Keep(S47LoudSlots::ESys::Spine,BigNight,TEXT("big_night"),true,FMath::Max(60.,S47Big::Len-Age+60.));
  DrawBig(Age,Ground,bHere);
  if(bHere&&Age>=Climax&&Age<ClimaxEnd&&!BigFollow.Contains(TEXT("seen")))
  {

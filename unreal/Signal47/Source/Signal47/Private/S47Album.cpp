@@ -371,7 +371,7 @@ FS47AlbumShot FS47Album::Expose()
 	// the camera still stands at the lens.
 	if (F && D.Web && Snap.bRendered && !bFace && Shot.Grade >= S47PhotoLoop::GradeFaint)
 	{
-		Shot.GazeSeen = S47PhotoGaze::Seen(D.Web, *F);
+		Shot.GazeSeen = S47PhotoGaze::Seen(D.Web, *F, Shot.Targets);
 		if (!Shot.GazeSeen.IsEmpty())
 		{
 			const int32 Was = Shot.Grade;

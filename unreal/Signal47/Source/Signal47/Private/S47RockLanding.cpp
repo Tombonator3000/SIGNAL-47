@@ -12,6 +12,7 @@
 #include "S47Image.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
+#include "S47NightTally.h"
 #include "S47LoudSlots.h"
 #include "S47Omen.h"
 #include "S47OutsideLight.h"
@@ -322,6 +323,7 @@ namespace S47RockLandingLocal
 		Drop(S);
 		if (M && M->Omen) { FS47OmenSource Src; Src.Id = TEXT("ufo:rock"); M->Omen->Post(Src, 0); }
 		S.R.Phase = EPhase::Idle;
+		if (bWasOut) S47NightTally::End(S47LoudSlots::ESys::Craft, TEXT("rock_landing"), Why);
 		if (!bWasOut || !Alive(M)) return;
 		const FS47FreeformSession& F = *M->Freeform;
 		const bool bPhoto = S47Gaze::PhotoSeen(GazeId, S.Night) > 0;
@@ -462,6 +464,7 @@ void S47RockLanding::Step(US47Main* M, double Dt)
 		const FS47Cam Cam = FS47Cam::Of(M->Player);
 		if (!SetsFrom(Dist, S47Gaze::OffDeg(Cam.Pos, Cam.Forward, Rock + FVector(0, 2, 0)))) return;
 		// LOUD-SLOTS-20261203 (s47.hive.LoudSlots): the night's craft slot; refused, a later night (up to 11), then it lapses
+		if (S47NightTally::Busy()) { S.CheckIn = 5.; return; }
 		if (!S47LoudSlots::May(S47LoudSlots::ESys::Craft, Night, Hour, false, TEXT("rock_landing"))) { S.CheckIn = 5.; return; }
 		if (Set(M, S, Night, false, false)) { S.HadNightCached = -1; S47LoudSlots::Took(S47LoudSlots::ESys::Craft, Night, false, TEXT("rock_landing")); }
 		else S.CheckIn = 2.;
@@ -483,6 +486,8 @@ void S47RockLanding::Step(US47Main* M, double Dt)
 		if (S.Gaze.bActive) S.Gaze.End();
 		S.Sight.Reset(); Drop(S);
 		if (M->Omen) { FS47OmenSource Src; Src.Id = TEXT("ufo:rock"); M->Omen->Post(Src, 0); }
+		if (!S.bDev) S47LoudSlots::Untake(S47LoudSlots::ESys::Craft, S.Night, TEXT("rock_landing"));
+		else S47NightTally::End(S47LoudSlots::ESys::Craft, TEXT("rock_landing"), TEXT("left before looking"));
 		UE_LOG(LogTemp, Display, TEXT("S47: rock landing: the player went %.0f m off without a look; taken back, nothing spent"), DistM);
 		return;
 	}

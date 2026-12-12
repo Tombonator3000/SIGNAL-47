@@ -70,7 +70,7 @@ namespace S47NightTally
   TArray<FActive> Now;
   // Begin or keep: in progress until Clock+HoldSeconds (kept: never shortened). Returns true when it began now.
   bool Keep(S47LoudSlots::ESys S,int32 Night,const FString& What,bool bExempt,double Clock,double HoldSeconds);
-  bool End(S47LoudSlots::ESys S,const FString& What);
+  bool End(S47LoudSlots::ESys S,const FString& What,int32* OutNight=nullptr);
   // Drop what lapsed (past Until, or of another night): their names out (for the log).
   void Lapse(double Clock,int32 Night,TArray<FString>* Out=nullptr,TArray<FActive>* OutActs=nullptr);
   bool Has(S47LoudSlots::ESys S,const FString& What) const;
@@ -95,6 +95,8 @@ namespace S47NightTally
  SIGNAL47_API bool Blocking(S47LoudSlots::ESys S,int32 Night,double NightHour,bool bExempt,const FString& What);
  SIGNAL47_API int32 Active();   // loud acts in progress now (0 with the switch off)
  SIGNAL47_API bool Busy();      // Active() > 0: for sleep, wait and save code
+ SIGNAL47_API bool BusyNonLight(); // any non-light loud act in progress (consistent rest, wait and save lock)
+ SIGNAL47_API bool Owns(S47LoudSlots::ESys S,const FString& What); // true while (S, What) holds the live tally
  SIGNAL47_API FString ActiveText(); // "trope pacer, spine drone10" (empty: none), for the readout
  SIGNAL47_API void Reset();
  // NIGHT-PAGE-20261203 (F10 "Tonight (N)", S47NightPage.h): tonight's loud acts with the world clock they began and ended at. Dev only, not saved,

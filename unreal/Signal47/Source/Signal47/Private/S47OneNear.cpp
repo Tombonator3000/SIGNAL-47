@@ -142,8 +142,9 @@ S47OneNear::EKind S47OneNear::KindOf(const FString& OmenId)
 	static const TCHAR* const Craft[] = {
 		TEXT("director:close_pass"), TEXT("highway"), TEXT("night:landing"), TEXT("night:car_light"), TEXT("night:car_dies"),
 		TEXT("night:big_night"), TEXT("taken"), TEXT("mission:saucer") };
-	if (OmenId.StartsWith(TEXT("body:"))) return EKind::Body;
-	if (OmenId.StartsWith(TEXT("ufo:"))) return EKind::Craft;
+	if (OmenId.StartsWith(TEXT("body:")) || OmenId.StartsWith(TEXT("field:")) || OmenId.StartsWith(TEXT("ticker:"))) return EKind::Body;
+	if (OmenId.StartsWith(TEXT("ufo:")) || OmenId == TEXT("lure:pacer")) return EKind::Craft;
+	if (OmenId.StartsWith(TEXT("lure:"))) return EKind::Body;
 	for (const TCHAR* Id : Bodies) if (OmenId == Id) return EKind::Body;
 	for (const TCHAR* Id : Craft) if (OmenId == Id) return EKind::Craft;
 	return EKind::None;
@@ -400,7 +401,10 @@ bool S47OneNear::SelfTest(TArray<FString>& Lines)
 	}
 	// what counts: real bodies and close craft only
 	Check(KindOf(TEXT("body:3")) == EKind::Body && KindOf(TEXT("visit")) == EKind::Body && KindOf(TEXT("door")) == EKind::Body && KindOf(TEXT("highway")) == EKind::Craft
-		&& KindOf(TEXT("ufo:craft")) == EKind::Craft && KindOf(TEXT("director:close_pass")) == EKind::Craft, TEXT("the small ones, a visit's body, the door, the highway's light and the craft up close count"));
+		&& KindOf(TEXT("ufo:craft")) == EKind::Craft && KindOf(TEXT("director:close_pass")) == EKind::Craft
+		&& KindOf(TEXT("field:chase")) == EKind::Body && KindOf(TEXT("ticker:pulse")) == EKind::Body
+		&& KindOf(TEXT("lure:voice")) == EKind::Body && KindOf(TEXT("lure:pacer")) == EKind::Craft,
+		TEXT("the small ones, a visit's body, the door, the highway's light, field/lure/ticker sources and the craft up close count"));
 	Check(KindOf(TEXT("dev")) == EKind::None && KindOf(TEXT("script:haunt_waits")) == EKind::None && KindOf(TEXT("dread:echo")) == EKind::None
 		&& KindOf(TEXT("script:cryptid_quiet")) == EKind::None && KindOf(TEXT("marks")) == EKind::None && KindOf(TEXT("ring")) == EKind::None
 		&& KindOf(TEXT("rx:answer")) == EKind::None && KindOf(TEXT("event:x")) == EKind::None, TEXT("no fakes: F10's made-up one, the felt cues, the dread, a hush, what was left behind"));

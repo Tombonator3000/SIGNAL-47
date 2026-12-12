@@ -482,7 +482,7 @@ void FS47TakenGlimpse::StepChair(double Dt)
  // DREAD-WIRE-20261202 (s47.dread.Ledger): its own gates AND the night's ledger; the shutter is the night's beat (variant: which of two)
  int32 DreadV=-1;
  if(!S47Dread30::Allow(true,S47Dread30::On(),[&]{return S47Dread30::Want(*F,FName(TEXT("EmptyChair")),DreadV);}))return;
- if(S47Dread30::On())S47Dread30::Did(FName(TEXT("EmptyChair")),FMath::Clamp(Chairs,0,1));
+ if(S47Dread30::On()){S47Dread30::Did(FName(TEXT("EmptyChair")),FMath::Clamp(Chairs,0,1));S47Dread30::End(FName(TEXT("EmptyChair")),TEXT("shutter clicked"));}
  ChairClock=F->Clock();ChairNight=Night;++Chairs;ChairSat=0;
  ChairSeed=int32(S47TakenGlimpseLocal::Mix(uint32(F->Seed())*0x9E3779B1U^uint32(FMath::FloorToDouble(ChairClock)))&0x7fffffff);
  // DREAD-QUIET-20261202 (horror critique 2, 8: drawn rectangles do not convince): the room really photographed, now, from out in the

@@ -293,7 +293,11 @@ struct FS47NightLightsState
 	// a beat broken off by the web going away (EndPlay, or destroyed) gives its night's slot back
 	void ReleaseHold()
 	{
-		if (bRunning && !bRecorded) S47Dread30::Release(FName(TEXT("LampsDie")));
+		if (bRunning)
+		{
+			if (!bRecorded) S47Dread30::Release(FName(TEXT("LampsDie")));
+			else S47Dread30::End(FName(TEXT("LampsDie")), TEXT("lamps restored"));
+		}
 		bRunning = false;
 	}
 	~FS47NightLightsState() { ReleaseHold(); }

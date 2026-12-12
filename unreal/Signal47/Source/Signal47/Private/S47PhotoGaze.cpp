@@ -17,7 +17,7 @@ namespace S47PhotoGazeLocal
 		TArray<FVector, TInlineAllocator<4>> Pts;
 		double Range = 0, Slack = 60;
 		TArray<TWeakObjectPtr<UPrimitiveComponent>, TInlineAllocator<16>> Ignore;
-		bool bIndoors = false;
+		bool bIndoors = false, bOwnTarget = false;
 		uint64 Frame = 0;
 	};
 	TArray<FStand>& List() { static TArray<FStand> L; return L; }
@@ -26,7 +26,7 @@ namespace S47PhotoGazeLocal
 
 bool S47PhotoGaze::On() { return S47PhotoGazeLocal::CvGazeProof.GetValueOnGameThread() != 0; }
 
-void S47PhotoGaze::Stands(const FString& Id, int32 Night, TArrayView<const FVector> PointsUE, double RangeUE, double SlackUE, TArrayView<UPrimitiveComponent* const> Ignore, bool bIndoors)
+void S47PhotoGaze::Stands(const FString& Id, int32 Night, TArrayView<const FVector> PointsUE, double RangeUE, double SlackUE, TArrayView<UPrimitiveComponent* const> Ignore, bool bIndoors, bool bOwnTarget)
 {
 	using namespace S47PhotoGazeLocal;
 	if (!On() || Id.IsEmpty() || PointsUE.Num() == 0) return;
@@ -39,10 +39,16 @@ void S47PhotoGaze::Stands(const FString& Id, int32 Night, TArrayView<const FVect
 		S = &L.AddDefaulted_GetRef();
 		S->Id = Id;
 	}
-	S->Night = Night; S->Range = RangeUE; S->Slack = SlackUE; S->bIndoors = bIndoors; S->Frame = GFrameCounter;
+	S->Night = Night; S->Range = RangeUE; S->Slack = SlackUE; S->bIndoors = bIndoors; S->bOwnTarget = bOwnTarget; S->Frame = GFrameCounter;
 	S->Pts.Reset(); S->Pts.Append(PointsUE.GetData(), FMath::Min(PointsUE.Num(), 4));
 	S->Ignore.Reset();
 	for (UPrimitiveComponent* C : Ignore) if (C && S->Ignore.Num() < 16) S->Ignore.Add(C);
+}
+
+void S47PhotoGaze::Withdraw(const FString& Id)
+{
+	using namespace S47PhotoGazeLocal;
+	List().RemoveAll([&](const FStand& Stand) { return Stand.Id == Id; });
 }
 
 bool S47PhotoGaze::InFrame(const FVector& EyeUE, const FRotator& Rot, double VFovDeg, double Aspect, const FVector& AtUE)
@@ -74,24 +80,45 @@ int32 S47PhotoGaze::LiftFor(int32 Grade, bool bSeen, bool bRule)
 	return FMath::Min(Grade + 1, S47PhotoLoop::GradeClose);
 }
 
-FString S47PhotoGaze::Seen(const AS47Web* Web, const US47FieldCamera& F)
+namespace S47PhotoGazeLocal
+{
+	S47Gaze::FSight Sight(const AS47Web* Web, const US47FieldCamera& F, const FStand& S)
+	{
+		const double Aspect = double(US47FieldCamera::PHOTO_W) / double(US47FieldCamera::PHOTO_H), VFov = F.LensFov();
+		TArray<UPrimitiveComponent*, TInlineAllocator<16>> Ign;
+		for (const TWeakObjectPtr<UPrimitiveComponent>& W : S.Ignore) if (UPrimitiveComponent* C = W.Get()) Ign.Add(C);
+		const double Slack = S.Slack;
+		return S47PhotoGaze::Proves(F.PhotoLoc, F.PhotoRot, VFov, Aspect, S.Pts, S.Range,
+			[Web, &Ign, Slack](const FVector& From, const FVector& To) { return S47Gaze::ClearTo(Web, From, To, Ign, Slack); });
+	}
+}
+
+bool S47PhotoGaze::InSight(const AS47Web* Web, const US47FieldCamera& F, const FString& Id)
+{
+	using namespace S47PhotoGazeLocal;
+	if (!On() || !Web) return false;
+	const auto* S = List().FindByPredicate([&Id](const FStand& X) { return X.Id == Id; });
+	return S && S->bOwnTarget && !S->bIndoors && GFrameCounter <= S->Frame + StaleFrames && Sight(Web, F, *S).bClear;
+}
+
+FString S47PhotoGaze::Seen(const AS47Web* Web, const US47FieldCamera& F, TArrayView<const TPair<FString, FVector2D>> Targets)
 {
 	using namespace S47PhotoGazeLocal;
 	if (!On() || !Web) return FString();
 	TArray<FStand>& L = List();
 	L.RemoveAll([](const FStand& X) { return GFrameCounter > X.Frame + StaleFrames; });
 	if (L.IsEmpty()) return FString();
-	const double Aspect = double(US47FieldCamera::PHOTO_W) / double(US47FieldCamera::PHOTO_H), VFov = F.LensFov();
 	const FStand* Best = nullptr;
 	double BestOff = 0;
 	for (const FStand& S : L)
 	{
 		if (S.bIndoors) { UE_LOG(LogTemp, Display, TEXT("S47: photo gaze %s: not shown (indoors)"), *S.Id); continue; }
-		TArray<UPrimitiveComponent*, TInlineAllocator<16>> Ign;
-		for (const TWeakObjectPtr<UPrimitiveComponent>& W : S.Ignore) if (UPrimitiveComponent* C = W.Get()) Ign.Add(C);
-		const double Slack = S.Slack;
-		const S47Gaze::FSight G = Proves(F.PhotoLoc, F.PhotoRot, VFov, Aspect, S.Pts, S.Range,
-			[Web, &Ign, Slack](const FVector& From, const FVector& To) { return S47Gaze::ClearTo(Web, From, To, Ign, Slack); });
+		if (S.bOwnTarget)
+		{
+			const FString Key = FieldKey(S.Id);
+			if (!Targets.ContainsByPredicate([&Key](const auto& T) { return T.Key == Key; })) continue;
+		}
+		const S47Gaze::FSight G = Sight(Web, F, S);
 		if (!G.bClear)
 		{
 			UE_LOG(LogTemp, Display, TEXT("S47: photo gaze %s: not shown (%.0f deg off the lens, %s)"), *S.Id, G.OffDeg, G.bInCone ? TEXT("not in the frame or blocked") : TEXT("out of the frame"));

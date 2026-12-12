@@ -21,6 +21,7 @@
 #include "S47LoudSlots.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
+#include "S47NightTally.h"
 #include "S47NightTiers.h"
 #include "S47OpenLand.h"
 #include "S47Omen.h"
@@ -193,6 +194,7 @@ namespace S47UfoCloseLocal
 		if (M->HighwayUfo && M->HighwayUfo->Busy()) return true;
 		if (FS47ScriptPlayer::Busy(M) || FS47WeekCase::Holds(M)) return true;
 		if (S47RockLanding::Busy()) return true; // ROCK-LANDING-20261205 (N-45): one craft at a time
+		if (S47NightTally::Busy()) return true;
 		return FS47OutsideLight::AnyShown();
 	}
 	// a pass came that night, seen (its record) or not (its quiet mark): kept through Continue
@@ -479,6 +481,7 @@ namespace S47UfoCloseLocal
 		P.bOn = false; P.Scan.bPending = false;
 		if (S.Ufo) S.Ufo->Hide();
 		Unpost(M, TEXT("ufo:craft"));
+		S47NightTally::End(S47LoudSlots::ESys::Craft, TEXT("pass"), P.bHorizon ? TEXT("horizon broken off") : Why);
 		if (P.Gaze.bActive) P.Gaze.End(); // CRAFT-HORIZON-20261204: its gaze line, if it still held on the horizon
 		if (P.bHorizon)
 		{
@@ -572,6 +575,7 @@ namespace S47UfoCloseLocal
 		S.W.bOn = false;
 		if (S.Flood) { S.Flood->SetAir(0, FVector::ZeroVector, FLinearColor::White, true); S.Flood->Hide(); }
 		Unpost(M, TEXT("ufo:saro"));
+		S47NightTally::End(S47LoudSlots::ESys::Flood, TEXT("saro_windows"), TEXT("windows cleared"));
 		// broken off before its end: kept quietly, so that Continue does not bring it again tonight
 		if (Alive(M) && S47UfoClose::SaroPhase(S.W.T) != S47UfoClose::ESaro::Done && S.W.T >= S47UfoClose::SaroBefore)
 			M->Freeform->RecordEvidence(S47UfoClose::SaroKey(S.W.Night), FString::Printf(TEXT("The control room lamps went out at %s and came back by themselves."), *Hm(S.W.Clock)));

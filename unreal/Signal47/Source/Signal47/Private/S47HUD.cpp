@@ -7,6 +7,8 @@
 #include "S47Dread30.h"
 #include "S47DreadEcho.h"
 #include "S47FieldOutcome.h"
+#include "S47FieldTicker.h"
+#include "S47HiveFieldManifest.h"
 #include "S47Ordinary.h"
 #include "S47EventsWait.h"
 #include "S47ReceiverAnswer.h"
@@ -814,6 +816,8 @@ void AS47HUD::Start()
 		bOk &= S47AnchorActs::CairnSouthSelfTest(Lines); // N-60: the pale one from the south at the cairn, night 28 after the act on the rise (pure, save/load)
 		S47SelfTestStep(TEXT("S47AnchorRegistrySelfTest"));
 		bOk &= S47AnchorRegistrySelfTest(Lines); // Etappe 1C: tag parsing, LiveActor > MarksJson > DefaultDef priority, UE <-> Three/FromRoad conversions
+		S47SelfTestStep(TEXT("FS47FieldTicker::SelfTest & FS47HiveFieldManifest::SelfTest"));
+		bOk &= FS47FieldTicker::SelfTest(Lines) & FS47HiveFieldManifest::SelfTest(Lines); // Etappe 4B/4C: datadrevne felt-tickers, 3D Hive-lokker, ankeroppslag og neste-natt-konsekvenser
 		S47SelfTestStep(TEXT("S47GateLight::SelfTest"));
 		bOk &= S47GateLight::SelfTest(Lines); // GATE-LIGHT-20261205: the light that turns at the gate on 9-14, and not on 15
 		S47SelfTestStep(TEXT("S47MissedPrints::SelfTest"));

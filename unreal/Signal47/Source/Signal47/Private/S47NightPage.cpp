@@ -73,8 +73,8 @@ TArray<S47NightPage::FRow> S47NightPage::Build(const FInput& In)
 		Watch(R, What); Photo(R, Key);
 		Rows.Add(R);
 	};
-	for (const FString& K : In.Granted) if (!Keys.Contains(K)) { Keys.Add(K); FromKey(K); }
-	for (const FString& K : In.Refused) if (!Keys.Contains(K)) { Keys.Add(K); FromKey(K); }
+	for (const FString& K : In.Granted) if (K != TEXT("own") && !Keys.Contains(K)) { Keys.Add(K); FromKey(K); }
+	for (const FString& K : In.Refused) if (K != TEXT("own") && !Keys.Contains(K)) { Keys.Add(K); FromKey(K); }
 	// 3. watched things that were never an act of the loud book
 	for (int32 I = 0; I < In.Gaze.Num(); ++I)
 	{

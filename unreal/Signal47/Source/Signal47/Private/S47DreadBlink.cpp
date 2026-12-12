@@ -226,6 +226,7 @@ void FS47DreadBlink::Fire()
 
 void FS47DreadBlink::EndBlack(bool bRemoveTicker)
 {
+	if (Overlay.IsValid() || Ticker.IsValid()) S47Dread30::End(FName(TEXT("Blink")), TEXT("blink finished"));
 	if (bRemoveTicker && Ticker.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(Ticker);
 	Ticker.Reset();
 	if (Overlay.IsValid() && GEngine && GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(Overlay.ToSharedRef());

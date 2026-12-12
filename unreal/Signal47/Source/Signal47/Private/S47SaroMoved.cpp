@@ -719,6 +719,12 @@ void FS47SaroMoved::Slept()
  TryOwed(true);
 }
 
+void FS47SaroMoved::NoteExternalOwed(int32 InNight)
+{
+ if(!S47SaroDisturbed::On()||InNight<=0)return;
+ if(InNight>Owed){Owed=InNight;bOwedDev=false;OwedT=0;}
+}
+
 FString FS47SaroMoved::DevDisturb()
 {
  using namespace S47SaroMovedLocal;

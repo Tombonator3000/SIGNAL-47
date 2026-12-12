@@ -75,7 +75,7 @@ namespace S47NightShapeLocal
   bool bCame=false,bExCame=false;
   for(const FString& K:L.Granted)
   {
-   if(K==TEXT("own")||K==S47LoudSlots::FNight::OwnSpineKey)continue;
+   if(K==TEXT("own")||K==S47LoudSlots::FNight::OwnSpineKey||L.PendingSight.Contains(K))continue;
    if(K.StartsWith(TEXT("cryptid:"))&&K.Len()<=9)continue; // (an early night's letter: the plan's claim)
    bCame=true;
    if(L.ExemptKeys.Contains(K))bExCame=true;

@@ -18,6 +18,8 @@
 #include "S47Happenings.h"
 #include "S47HighwayUfo.h"
 #include "S47Keys.h"
+#include "S47LoudSlots.h"
+#include "S47NightTally.h"
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47NightRhythm.h"
@@ -533,6 +535,17 @@ void FS47WeekCaseField::Step(double Dt)
   const FS47WeekCase::FOut O=FS47WeekCase::StepState(S,P,In);
   if(S.Phase!=Was)UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: %s -> %s (%s) at %s, night %d"),FS47WeekCase::PhaseName(Was),FS47WeekCase::PhaseName(S.Phase),*O.Why,*S47Hap::ClockText(F->Clock()),In.Night);
   Apply(O,Was);
+  if(S47NightTally::OneTallyOn())
+  {
+   if(HoldsGround())
+   {
+    const int32 TallyNight=FS47FreeformSession::NightOf(F->Clock());
+    S47LoudSlots::TookOwn(S47LoudSlots::ESys::Spine,TallyNight,TEXT("weekcase:field"));
+    S47NightTally::Keep(S47LoudSlots::ESys::Spine,TallyNight,TEXT("weekcase:field"),true,S47NightTally::HoldS(S47LoudSlots::ESys::Spine));
+   }
+   else if(S47NightTally::Owns(S47LoudSlots::ESys::Spine,TEXT("weekcase:field")))
+    S47NightTally::End(S47LoudSlots::ESys::Spine,TEXT("weekcase:field"),TEXT("off the ground"));
+  }
   StepDale();
   StepHail();
   StepGround(D);
@@ -1038,6 +1051,7 @@ void FS47WeekCaseField::Clean(const TCHAR* Why)
  if(bCabShook&&bWorld&&M->World)M->World->CabShake=0;
  bCabShook=false;
  bRhythmBegan=false;bOnGround=false;SeenFor=-1;
+ S47NightTally::End(S47LoudSlots::ESys::Spine,TEXT("weekcase:field"),Why);
  S47WeekField::CabinetUxMap().Remove(this);
  if(bWorld&&FCString::Strcmp(Why,TEXT("stop"))!=0)UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: cleaned up (%s)"),Why);
 }

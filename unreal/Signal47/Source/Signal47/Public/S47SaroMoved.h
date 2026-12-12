@@ -57,6 +57,8 @@ public:
  S47J::FObj Save() const;
  // S47SaroDisturbed: a rest of the player's at SARO is over (FS47IndoorDread::Slept): what a visit owed may be laid while they slept.
  void Slept();
+ // Etappe 4C: når spilleren følger en felt-manifestasjon/lokker ut i feltet, legges et merke på SARO ved neste retur.
+ void NoteExternalOwed(int32 InNight);
  // S47SaroDisturbed's F10 line: one owed tonight past the rarity, laid now if it can be. What is said back.
  FString DevDisturb();
 

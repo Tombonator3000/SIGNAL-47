@@ -6,6 +6,7 @@
 #include "S47HiveAuthor.h"
 #include "S47LoudSlots.h"
 #include "S47NightLights.h"
+#include "S47NightTally.h"
 #include "S47WeekCase.h"
 #include "S47WeekCaseChurch.h"
 #include "S47WeekCaseField.h"
@@ -585,6 +586,11 @@ void S47Dread30::Record(int32 Night, FName Beat, int32 Variant, bool bLie)
 	Live().Did(Night, Beat, Variant, bLie);
 	S47HiveAuthor::NoteDreadBeat(Beat, Night); // HIVE-AUTHOR-20261203
 	UE_LOG(LogTemp, Display, TEXT("S47: dread: %s variant %d on night %d recorded%s"), *Beat.ToString(), Variant, Night, bLie ? TEXT(" (the lie)") : TEXT(""));
+}
+void S47Dread30::End(FName Beat, const TCHAR* Why)
+{
+	if (!On()) return;
+	S47NightTally::End(S47LoudSlots::ESys::Dread, Beat.ToString(), Why);
 }
 S47J::FObj S47Dread30::Save() { return Live().Save(); }
 void S47Dread30::Load(const S47J::FObj& O) { Live().Load(O); }

@@ -277,7 +277,9 @@ namespace S47DreadEchoLocal
 		}
 		auto& F = *M->Freeform;
 		Record(M, St);
+		const bool bWasEcho = St.EchoBusy > 0;
 		St.EchoBusy = FMath::Max(0., St.EchoBusy - Dt);
+		if (bWasEcho && St.EchoBusy <= 0) S47Dread30::End(EchoBeat, TEXT("echo finished"));
 		if ((St.EchoLook -= Dt) > 0 || St.EchoBusy > 0) return;
 		St.EchoLook = 1.5;
 		if (F.Held() || M->ModalOpen() || !M->World || !M->Player || (F.Taken && F.Taken->Busy())) return;
@@ -410,8 +412,12 @@ namespace S47DreadEchoLocal
 		if (St.CallOut.IsValid() || !St.CallSrcs.IsEmpty())
 		{
 			const double Now = M->Audio && M->Audio->Ctx.IsValid() ? M->Audio->Ctx->CurrentTime() : 1e20;
-			if (Now >= St.CallEnd) { St.CallSrcs.Reset(); St.CallOut.Reset(); }
-			else if (!M->Player || FVector::Distance(M->Player->Pos, St.CallAt) > (St.bCradle ? S47DreadEcho::LeaveCradleM : S47DreadEcho::LeaveM)) StopVoice(M, St);
+			if (Now >= St.CallEnd) { St.CallSrcs.Reset(); St.CallOut.Reset(); S47Dread30::End(CallBeat, TEXT("call ended")); }
+			else if (!M->Player || FVector::Distance(M->Player->Pos, St.CallAt) > (St.bCradle ? S47DreadEcho::LeaveCradleM : S47DreadEcho::LeaveM))
+			{
+				StopVoice(M, St);
+				S47Dread30::End(CallBeat, TEXT("walked off"));
+			}
 		}
 		if (St.bRinging)
 		{
@@ -430,7 +436,7 @@ namespace S47DreadEchoLocal
 			const bool bNear = M->Player && !St.PhoneAt.IsZero() && FVector::Distance(M->Player->Pos, St.PhoneAt) <= Earshot();
 			// DREAD-QUIET-20261202: the ring is heard; nothing says it
 			if (bNear && !St.bRingToasted && M->UI) { St.bRingToasted = true; if (!S47Dread30::Quiet()) M->UI->Toast(TEXT("The control room phone is ringing."), 4); }
-			if (St.RingLeft <= 0) { StopRing(M, St, .1f); UE_LOG(LogTemp, Display, TEXT("S47: dread: the wrong call rang out unanswered")); }
+			if (St.RingLeft <= 0) { StopRing(M, St, .1f); S47Dread30::End(CallBeat, TEXT("unanswered")); UE_LOG(LogTemp, Display, TEXT("S47: dread: the wrong call rang out unanswered")); }
 			return;
 		}
 		if (St.CallNight == Night || (St.CallLook -= Dt) > 0) return;
@@ -495,8 +501,10 @@ void S47DreadEcho::Step(US47Main* M, double Dt, bool bPhoneBusy)
 	if (!WrongCallOn() || bPhoneBusy)
 	{
 		// switched off, or a real call on the line: the wrong one stops at once
+		const bool bWasCall = St->bRinging || St->CallOut.IsValid() || !St->CallSrcs.IsEmpty();
 		if (St->bRinging) StopRing(M, *St, .05f);
 		StopVoice(M, *St);
+		if (bWasCall) S47Dread30::End(CallBeat, TEXT("yielded"));
 	}
 	StepCall(M, *St, Dt, bPhoneBusy);
 	StepEcho(M, *St, Dt);
@@ -509,8 +517,10 @@ void S47DreadEcho::Yield(US47Main* M)
 	using namespace S47DreadEchoLocal;
 	FState& St = S();
 	if (!M || St.Owner.Get() != M) return;
+	const bool bWasCall = St.bRinging || St.CallOut.IsValid() || !St.CallSrcs.IsEmpty();
 	if (St.bRinging) { StopRing(M, St, .05f); UE_LOG(LogTemp, Display, TEXT("S47: dread: the wrong call's ring gives way to a real call")); }
 	StopVoice(M, St);
+	if (bWasCall) S47Dread30::End(CallBeat, TEXT("yielded"));
 }
 
 bool S47DreadEcho::AnswerPhone(US47Main* M)
@@ -525,6 +535,7 @@ bool S47DreadEcho::AnswerPhone(US47Main* M)
 	if (!IsValid(A) || !A->Ctx.IsValid() || !A->SfxBus.IsValid())
 	{
 		if (M->UI) M->UI->Toast(TEXT("An open line. Nobody. Then the click."), 4);
+		S47Dread30::End(CallBeat, TEXT("no audio"));
 		return true;
 	}
 	const bool bQuiet = S47Dread30::Quiet();
@@ -561,6 +572,8 @@ void S47DreadEcho::Stop(US47Main* M)
 	FState& St = S();
 	if (M && St.Owner.Get() == M)
 	{
+		if (St.bRinging || St.CallOut.IsValid() || !St.CallSrcs.IsEmpty()) S47Dread30::End(CallBeat, TEXT("stopped"));
+		if (St.EchoBusy > 0) S47Dread30::End(EchoBeat, TEXT("stopped"));
 		StopRing(M, St, .1f);
 		StopVoice(M, St);
 		// the microphone given back, unless the field recorder holds it now

@@ -20,6 +20,8 @@
 #include "S47DevWaves.h"
 #include <limits>
 #include "S47SmallHints.h"
+#include "S47FieldTicker.h"
+#include "S47HiveFieldManifest.h"
 #include "S47NightTally.h"
 #include "S47Rhythm.h"
 #include "S47Taken.h"
@@ -662,9 +664,20 @@ bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;LightsShownClock=-1;bLight
  if(M&&M->Freeform)ExpireNightChoices(M->Freeform->Day(),Night());
  if(M&&M->SkyVisitors)M->SkyVisitors->BeginFreeform(S47J::Obj(O,TEXT("highSky")));
 }
+void FS47FreeformDirector::TestHush(bool bOn)
+{
+ bTestHush=bOn;
+ if(bOn)
+ {
+  FS47FieldTicker::CancelForTest();
+  FS47HiveFieldManifest::CancelForTest();
+ }
+}
 void FS47FreeformDirector::Stop()
 {
  bEnabled=bApplied=false;GroupRestore.Reset();
+ FS47FieldTicker::CancelForTest();
+ FS47HiveFieldManifest::CancelForTest();
  ResetFelt(); // FELT-EVENTS-20261204 (REVIEW F3)
  if(IsEngineExitRequested()||IsGarbageCollecting()||!IsValid(M)||M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed))return;
  if(IsValid(M)&&M->SkyVisitors)M->SkyVisitors->StopFreeform();
@@ -782,7 +795,7 @@ bool FS47FreeformDirector::EventDistance(double& OutM)const
 }
 bool FS47FreeformDirector::OtherDramaticHere()const
 {
- const bool bHeld=HoldsPlayerElsewhere(),bOwn=!bHeld&&OwnDramatic();
+ const bool bHeld=HoldsPlayerElsewhere()||(S47NightTally::Busy()&&!OwnDramatic()),bOwn=!bHeld&&OwnDramatic();
  double D=0;const bool bKnown=bOwn&&EventDistance(D);
  return S47Mission::EventHoldsScene(bHeld,bOwn,bKnown,D);
 }
@@ -1037,6 +1050,7 @@ bool FS47FreeformDirector::PeakStart(const FString& Id,const FVector* Ground,dou
  // anywhere no save can be written) it waits until the player is out of the truck; the director's rest after an event and a test's hush.
  if(!M->Flow||!M->Flow->FreeformSaveBlock().IsEmpty()){Why=TEXT("no save now (at the wheel): it waits until the player is out of the truck");return false;}
  if(ActiveTime<RestUntil||bTestHush){Why=TEXT("the director rests after its last event");return false;}
+ if(S47NightTally::Busy()){Why=TEXT("another loud act is under way");return false;}
  // (review 2) and the holds: the week's case on the farm or at its place, a planned mission's scene, the dark
  if(FS47WeekCase::HoldsFarm(M)||FS47WeekCasePost::HoldsPlace(M)||FS47WeekCase::Holds(M)){Why=TEXT("the week's case holds the night");return false;}
  if(Missions&&Missions->HoldsSlot()){Why=TEXT("a planned mission's scene holds the event place");return false;}
@@ -1051,6 +1065,11 @@ bool FS47FreeformDirector::PeakStart(const FString& Id,const FVector* Ground,dou
  bPeakAct=true;Changed();
  return true;
 }
+static bool RecordingHoldsFault(const FString& Id,bool Forced,bool AlreadyApplied,const TArray<FS47FreeformSession::FJob>& Jobs)
+{
+ return !Forced&&!AlreadyApplied&&(Id==TEXT("s03_failure")||Id==TEXT("feeder_fault"))
+  &&Jobs.ContainsByPredicate([](const FS47FreeformSession::FJob& J){return J.Stage==FS47FreeformSession::EJobStage::Integrating;});
+}
 bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)const
 {
  if(M&&M->HighwayUfo&&M->HighwayUfo->Busy())return false;
@@ -1063,6 +1082,7 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
  // DIRECTOR-MODE-01: nor while the developer flies the director's camera.
  if(S47DirectorCam::On(M)||FS47DevWaves::On(M))return false; // (and the F10 wave shooter, a dev toy)
  const auto* D=Definition(Id);if(!bEnabled||!D||!M||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!Event.IsEmpty()||M->Freeform->Held())return false;
+ if(!Forced&&At<0&&S47NightTally::Busy())return false;
  // CRIT9-20261109: from ten to two the night is the week's case's: no threat, major or presence on the ground before it begins.
  // WEEK3-CASE-20261117: the same from the week-three case's call until it begins at its place in town (FS47WeekCasePost::HoldsPlace).
  if(!Forced&&(FS47WeekCase::HoldsFarm(M)||FS47WeekCasePost::HoldsPlace(M)))
@@ -1156,6 +1176,7 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
  if((Id==TEXT("observer")||Id==TEXT("service_presence")||Id==TEXT("feeder_presence")||Id==TEXT("array_presence"))&&(!M->Night||!M->Night->Glimpses||!M->Night->Glimpses->HasNativeBody()||!M->Night->Glimpses->Individuals().IsEmpty()))return false;
  if(Id==TEXT("s03_failure")&&(!M->Freeform->Field||M->Freeform->Field->HasArrayFault()||M->Freeform->PowerFault()))return false;
  if(Id==TEXT("feeder_fault")&&M->Freeform->PowerFault())return false;
+ if(RecordingHoldsFault(Id,Forced,false,M->Freeform->Jobs()))return false;
  if(Id==TEXT("empty_car")&&(!Effects->Car||InView(EmptyCarReference)))return false;
  if(Id==TEXT("landing_trace")){FString Place;FVector Trace;if(!PickTrace(Place,Trace,Forced)||InView(Trace,40))return false;}
  return true;
@@ -1373,6 +1394,8 @@ bool FS47FreeformDirector::CancelForTest()
 void FS47FreeformDirector::Apply()
 {
  if(bApplied||Event.IsEmpty()||!M||!M->Freeform)return;
+ // Acquisition can start after selection or before Continue. Keep the pending choice until recording ends.
+ if(RecordingHoldsFault(Event,bForcedEvent,bEffectsApplied,M->Freeform->Jobs()))return;
  if(!bChoiceStored)
  {
   if(!M->Flow||M->Flow->bStarting||M->Flow->bRestoringNow)return;
@@ -1962,13 +1985,7 @@ FString FS47FreeformDirector::RestBlock() const
  // WEEKLY-CASE-20261109: the week's case on the ground.
  if(const FString Week=FS47WeekCase::RestBlockOf(M);!Week.IsEmpty())return Week;
  // NIGHT-TALLY-20261203: a non-light loud act in progress stops a rest (lights in the sky do not).
- if(S47NightTally::OneTallyOn()&&S47NightTally::Busy())
- {
-  for(const S47NightTally::FEvent& TallyEv:S47NightTally::Events())
-  {
-   if(TallyEv.End<0.&&TallyEv.Sys!=S47LoudSlots::ESys::Light)return TEXT("Not now.");
-  }
- }
+ if(S47NightTally::BusyNonLight())return TEXT("Not now.");
  return FString();
 }
 void FS47FreeformDirector::EndForRest()
@@ -2851,6 +2868,40 @@ int32 FS47FreeformDirector::PhotoReward(const FString& ClaimId,double Quality)
  const int32 Base=StrangeBase(G);if(Base<=0||!FMath::IsFinite(Quality))return 0;
  return FMath::Max(1,FMath::RoundToInt(Base*FMath::Lerp(.6,1.25,FMath::Clamp(Quality/.25,0.,1.))));
 }
+namespace
+{
+ // Measure both regions on the same retained frame before Album applies the gaze lift.
+ // A separate paid subject still needs its own proof in Photo, even on a kept frame.
+ bool ReadFieldPrint(FS47AlbumShot& Shot,const FString& Source,const FVector2D& Centre,double Size,const FBox2D& Region,
+  const FBox2D& ClaimRegion,double Threshold,uint8& Kind,TFunctionRef<int32()> GradeBody,bool bOrb=false)
+ {
+  if(!(Size>=.025)||!FMath::IsFinite(Size))return false;
+  TArray<FColor> Pixels;int32 W=0,H=0;
+  if(!S47Image::DecodePixels(Shot.Url,Pixels,W,H)){Kind=uint8(S47PhotoLoop::EShot::Dark);return false;}
+  double Mean=SubjectMean(Pixels,W,H,Region);
+  if(Mean<0&&bOrb&&Region.bIsValid&&W>=320&&H>=200&&H<300&&FMath::IsFinite(Centre.Y))
+  {
+   // At 200 rows the inner half of a .02-high orb can round inward to just one row.
+   // Snap vertically to the nearest pixel boundary. After the centre crop and inward
+   // rounding, +/-1.125 yields precisely the two nearest rows. Never retry a dark reading.
+   const int32 Row=FMath::RoundToInt(Centre.Y*H);
+   FBox2D Aligned=Region;
+   Aligned.Min.Y=(Row-2.25)/H;Aligned.Max.Y=(Row+2.25)/H;
+   Mean=SubjectMean(Pixels,W,H,Aligned);
+  }
+  UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: field photo %s on %s: size %.4f mean %.2f threshold %.2f"),*Source,*Shot.Id,Size,Mean,Threshold);
+  if(!(Mean>=Threshold)){Kind=uint8(S47PhotoLoop::EShot::Dark);return false;}
+  const int32 Grade=GradeBody();
+  if(Grade<S47PhotoLoop::GradeFaint)return false;
+  Shot.Targets.Add({S47PhotoGaze::FieldKey(Source),Centre});
+  Shot.Grade=Grade;Kind=uint8(S47PhotoLoop::EShot::Kept);
+  return !(SubjectMean(Pixels,W,H,ClaimRegion)>=Threshold);
+ }
+ void GradeClaim(FS47AlbumShot& Shot,bool bDarkBesideField,bool bLamps,TFunctionRef<int32()> GradeSubject)
+ {
+  if(!bDarkBesideField||bLamps)Shot.Grade=GradeSubject();
+ }
+}
 void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
 {
  TaggedShot.Empty();TaggedIncident.Empty();TaggedTitle.Empty();bTaggedLamps=false;TaggedQuality=0;TaggedRegion=FBox2D(ForceInit);PhotoSubjectMean=-1;PendingOrdShot.Empty();PendingOrds.Reset();
@@ -3232,11 +3283,41 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
    Offer(TEXT("aftermath"),TEXT("what was left out there"),false,.08,FBox2D(FVector2D(.2,.2),FVector2D(.8,.8)));
   TaggedQuality=BestQ;TaggedRegion=BestRegion;GradeAt=BestAt;
  }
+ // A field sighting can stand on its own, without creating a second paid incident.
+ // Judge its own retained pixels before Seen can stamp it, even if another subject also qualifies.
+ bool bDarkBesideField=false;
+ bool bFieldOrb=false;
+ if(!bQuietPhoto&&ShutterShot==Shot.Id&&Shot.Pose.IsSet()&&!Shot.Url.IsEmpty()&&Shot.Text!=FS47Album::FACE_LINE&&S47PhotoGaze::On()&&S47PhotoLoop::Grade())
+ if(const auto* Body=FS47HiveFieldManifest::PhotoBody(M,bFieldOrb))
+ {
+  const FString Source=FS47HiveFieldManifest::ActiveSourceId();
+  const FVector CentreUE=bFieldOrb?Body->GetComponentLocation():Body->Bounds.Origin;
+  const FVector At=S47Three::ToThree(CentreUE);
+  if(S47PhotoGaze::InSight(M->Web.Get(),*Camera,Source)&&!S47Cryptid::PhotoHides(*Camera,World,At))
+  {
+   FVector2D Centre(.5,.5);FBox2D Bounds(ForceInit);double Size=0;
+   if(bFieldOrb)
+   {
+    const auto P=Camera->Project(At);const double Dist=FVector::Dist(Camera->PhotoLoc,CentreUE)*.01;
+    FHitResult Hit;FCollisionQueryParams Params(SCENE_QUERY_STAT(FreeformPhotoSight),true);if(M->Player)Params.AddIgnoredActor(M->Player);
+    const bool Clear=!World->LineTraceSingleByChannel(Hit,Camera->PhotoLoc,CentreUE,ECC_Visibility,Params)||Hit.Component.Get()==Body;
+    if(S47OrbPhoto::InFrame(P.bFront,P.U,P.V,Dist,Clear,true))
+    {
+     Centre=FVector2D(P.U,P.V);Bounds=FBox2D(Centre-FVector2D(.01,.01),Centre+FVector2D(.01,.01));
+     Size=S47OrbPhoto::Quality(Dist);
+    }
+   }
+   else Size=BoxSight(Body->Bounds.GetBox(),TArray<const UPrimitiveComponent*>{Body},Centre,Bounds);
+   bDarkBesideField=ReadFieldPrint(Shot,Source,Centre,Size,Bounds,TaggedRegion,
+    S47CameraKit::DarkThreshold(M->Freeform->HasKit(TEXT("film")),Camera->bLastFlash),ShutterKind,
+    [&](){return S47PhotoLoop::GradeNow(M,Shot,Size,Bounds,TOptional<FVector>(At));},bFieldOrb);
+  }
+ }
  if(TaggedQuality<.025)
  {
   // Nothing to make out on the print; what is too small for it is kept with the frame (ENLARGE-20261108, EnlargedSubject).
   if(!SmallKey.IsEmpty())Shot.Targets.Add({FString::Printf(TEXT("%s%d:%s"),SmallPrefix,FMath::RoundToInt(SmallSize*10000),*SmallKey),SmallAt});
-  if(ShutterShot==Shot.Id&&PendingOrds.IsEmpty())ShutterKind=uint8(SmallKey.IsEmpty()?S47PhotoLoop::EShot::Empty:S47PhotoLoop::EShot::Speck); // FELT-0212
+  if(ShutterShot==Shot.Id&&ShutterKind==uint8(S47PhotoLoop::EShot::Unknown)&&PendingOrds.IsEmpty())ShutterKind=uint8(SmallKey.IsEmpty()?S47PhotoLoop::EShot::Empty:S47PhotoLoop::EShot::Speck); // FELT-0212
   return;
  }
  TaggedShot=Shot.Id;TaggedIncident=!MissionKey.IsEmpty()?MissionKey:!StrangeKey.IsEmpty()?StrangeKey:RoadPhoto?RoadIncident:IncidentId;
@@ -3244,13 +3325,23 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
  bTaggedLamps=!MissionKey.IsEmpty()||bStrangeLamps||(StrangeKey.IsEmpty()&&(RoadPhoto||Event==TEXT("flyover")||Event==TEXT("close_pass")||Event==TEXT("response_lights")||Event==TEXT("farm_lights")||Event==TEXT("town_lights")));
  Shot.Targets.Add({TEXT("freeform:")+TaggedIncident,FVector2D(.5,.5)});
  // PHOTO-GRADE-20261124 (S47PhotoLoop.h, s47.photo.Grade): graded at the shutter, said only on the developed print; never a trail camera's
- if(!bQuietPhoto)Shot.Grade=S47PhotoLoop::GradeNow(M,Shot,TaggedQuality,TaggedRegion,GradeAt);
+ if(!bQuietPhoto)GradeClaim(Shot,bDarkBesideField,bTaggedLamps,[&](){return S47PhotoLoop::GradeNow(M,Shot,TaggedQuality,TaggedRegion,GradeAt);});
 }
 void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
 {
  // A body in the frame, however the picture comes out: the stores' offer of better film waits on this and nothing else.
  if(!bQuietPhoto&&M&&M->Freeform&&M->Freeform->FarmSite&&!Shot.bUnavailable&&M->Freeform->FarmSite->VisitBodyDistance()>=0&&M->Freeform->FarmSite->VisitBodyDistance()<60&&!M->Freeform->HasFinding(TEXT("body_photo")))
   M->Freeform->RecordEvidence(TEXT("body_photo"),TEXT("A frame on the roll with something standing in it. It is on the film, whatever it comes out as."));
+ // TagPhoto resets each hand-held shot to Unknown. Only a separately exposed field body
+ // can already be Kept here. Ordinary props still link independently, never on borrowed light.
+ const bool bKeptAtShutter=!bQuietPhoto&&ShutterShot==Shot.Id&&ShutterKind==uint8(S47PhotoLoop::EShot::Kept)&&Shot.Grade>=S47PhotoLoop::GradeFaint;
+ if(!bQuietPhoto&&ShutterShot==Shot.Id&&ShutterKind==uint8(S47PhotoLoop::EShot::Dark)
+    &&TaggedQuality<.025&&PendingOrdShot!=Shot.Id&&!Shot.bUnavailable&&!Shot.Url.IsEmpty())
+ {
+  // No ordinary or paid subject left to judge. Keep the empty print through Continue.
+  if(S47PhotoOwn::LateTitle()){DarkShots.AddUnique(Shot.Id);while(DarkShots.Num()>MostDark)DarkShots.RemoveAt(0);Changed();}
+  if(M&&M->UI)M->UI->Toast(S47PhotoOwn::DarkShutterLine(S47PhotoOwn::LateTitle()),4);
+ }
  if(PendingOrdShot==Shot.Id)
  {
   if(!Shot.bUnavailable&&!Shot.Url.IsEmpty()&&PendingOrds.Num()>0)
@@ -3275,7 +3366,7 @@ void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
      if(M&&M->Freeform)M->Freeform->SourceLink(Ord.SourceId,TEXT("photo"),Shot.Id,Shot.Clock);
     }
    }
-   if(TaggedQuality<.025)
+   if(TaggedQuality<.025&&!bKeptAtShutter)
    {
     if(bAnyExposed)
     {
@@ -3308,6 +3399,7 @@ void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
    // SHUTTER-QUIET-20261120: no claim and no pay, as before; the film frame is spent (the album's). At the shutter it is a photograph
    // like any other; that nothing came out is found on the print (PrintEmpty, at the wet bench and the film counter).
    TaggedShot.Empty();
+   if(bKeptAtShutter)return; // reject this dark claim, without blacking out the independently exposed subject
    if(S47PhotoOwn::LateTitle()){DarkShots.AddUnique(Shot.Id);while(DarkShots.Num()>MostDark)DarkShots.RemoveAt(0);Changed();}
    if(!bQuietPhoto&&ShutterShot==Shot.Id)ShutterKind=uint8(S47PhotoLoop::EShot::Dark); // FELT-0212
    if(M&&M->UI&&!bQuietPhoto)M->UI->Toast(S47PhotoOwn::DarkShutterLine(S47PhotoOwn::LateTitle()),4);
@@ -4013,6 +4105,25 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
  }
  auto Active=S47J::Clone(Saved);S47J::Set(Active,TEXT("event"),TEXT("extra_pulse"));S47J::Set(Active,TEXT("age"),12.5);S47J::Set(Active,TEXT("controlled"),true);R.Begin(Active);
  Check(R.ActiveEvent()==TEXT("extra_pulse")&&R.EventAge()==12.5&&R.Busy(),TEXT("pending incident restores its selected identity, control and phase"));
+ {
+  using EStage=FS47FreeformSession::EJobStage;
+  TArray<FS47FreeformSession::FJob> Cards;Cards.SetNum(2);
+  Cards[0].Stage=EStage::Recorded;Cards[1].Stage=EStage::Pointed;
+  for(const TCHAR* Fault:{TEXT("s03_failure"),TEXT("feeder_fault")})
+  {
+   const bool bBefore=!RecordingHoldsFault(Fault,false,false,Cards);
+   auto Pending=S47J::Clone(Active);S47J::Set(Pending,TEXT("event"),Fault);S47J::Set(Pending,TEXT("age"),0.);
+   S47J::Set(Pending,TEXT("effectsApplied"),false);S47J::Set(Pending,TEXT("forced"),false);
+   R.Begin(S47J::Read(S47J::Write(Pending)));
+   Cards[1].Stage=EStage::Integrating;
+   const bool bHeld=R.Event==Fault&&R.bChoiceStored&&!R.bApplied&&RecordingHoldsFault(R.Event,R.bForcedEvent,R.bEffectsApplied,Cards);
+   const bool bExceptions=!RecordingHoldsFault(Fault,true,false,Cards)&&!RecordingHoldsFault(Fault,false,true,Cards)
+    &&!RecordingHoldsFault(TEXT("roof_steps"),false,false,Cards);
+   Cards[1].Stage=EStage::Chart;
+   Check(bBefore&&bHeld&&bExceptions&&!RecordingHoldsFault(Fault,false,false,Cards),
+    FCString::Strcmp(Fault,TEXT("s03_failure"))==0?TEXT("pending S-03 waits for acquisition after selection and Continue"):TEXT("pending feeder waits for acquisition after selection and Continue"));
+  }
+ }
  auto Applied=S47J::Clone(Active);S47J::Set(Applied,TEXT("event"),TEXT("feeder_fault"));S47J::Set(Applied,TEXT("effectsApplied"),true);R.Begin(Applied);
  Check(S47J::Bool(R.Save(),TEXT("effectsApplied"))&&R.EventId()==TEXT("feeder_fault"),TEXT("saved applied hardware incident keeps its consumed-effect fact across presentation restore"));
  Applied->RemoveField(TEXT("effectsApplied"));R.Begin(Applied);
@@ -4272,6 +4383,64 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
    &&OrdDark.ShutterKind==uint8(S47PhotoLoop::EShot::Dark)
    &&OrdDark.ShutterKind!=uint8(S47PhotoLoop::EShot::Empty)
    &&(!S47PhotoOwn::LateTitle()||OrdDark.DarkShots.Contains(DarkShot.Id));
+
+  // Exercise shutter exposure and grade selection on disjoint regions, then the real
+  // Photo path. Only the live camera inputs to GradeNow are replaced by measured grade fixtures.
+  {
+   TArray<FColor> Split;Split.Init(FColor(1,1,1,255),32*16);
+   for(int32 Y=0;Y<16;++Y)for(int32 X=0;X<16;++X)Split[Y*32+X]=FColor(200,200,200,255);
+   const FBox2D LeftRegion(FVector2D(.05,.1),FVector2D(.45,.9)),RightRegion(FVector2D(.55,.1),FVector2D(.95,.9));
+   const double Limit=S47CameraKit::DarkThreshold(false,false);
+   S47PhotoLoop::FGradeIn Large,SmallBody;Large.Size=.4;Large.Centre=LeftRegion.GetCenter();SmallBody.Size=.03;SmallBody.Centre=RightRegion.GetCenter();
+   const auto BodyGrade=[&](){return S47PhotoLoop::GradeOf(Large);};
+   const auto OtherGrade=[&](){return S47PhotoLoop::GradeOf(SmallBody);};
+   {
+    const FVector2D Spot(.5,.501),Half(.01,.01);const FBox2D OrbRegion(Spot-Half,Spot+Half);
+    TArray<FColor> Fallback;Fallback.Init(FColor::White,320*200);
+    FS47AlbumShot WhiteOrb;WhiteOrb.Id=TEXT("white_orb");WhiteOrb.Url=S47Image::ToDataUrl(Fallback,320,200,true,62);
+    uint8 OrbKind=uint8(S47PhotoLoop::EShot::Unknown);
+    ReadFieldPrint(WhiteOrb,TEXT("ufo:test"),Spot,.03,OrbRegion,FBox2D(ForceInit),Limit,OrbKind,OtherGrade,true);
+    Check(SubjectMean(Fallback,320,200,OrbRegion)<0&&WhiteOrb.Grade==OtherGrade()&&WhiteOrb.Targets.Num()==1
+     &&OrbKind==uint8(S47PhotoLoop::EShot::Kept),TEXT("fallback orb: a white 320x200 print at v=.501 retains its two nearest rows"));
+    for(int32 Y=99;Y<=100;++Y)for(int32 X=159;X<=160;++X)Fallback[Y*320+X]=FColor::Black;
+    FS47AlbumShot BlackOrb;BlackOrb.Id=TEXT("black_orb");BlackOrb.Url=S47Image::ToDataUrl(Fallback,320,200,false);
+    OrbKind=uint8(S47PhotoLoop::EShot::Unknown);
+    ReadFieldPrint(BlackOrb,TEXT("ufo:test"),Spot,.03,OrbRegion,FBox2D(ForceInit),Limit,OrbKind,OtherGrade,true);
+    Check(!BlackOrb.Url.IsEmpty()&&BlackOrb.Grade==S47PhotoLoop::GradeNone&&BlackOrb.Targets.IsEmpty()
+     &&OrbKind==uint8(S47PhotoLoop::EShot::Dark),TEXT("fallback orb: a white surround cannot light a black two-by-two core"));
+   }
+   FS47AlbumShot Pair;Pair.Id=TEXT("mixed_field");Pair.Url=S47Image::ToDataUrl(Split,32,16,false);
+   FS47FreeformDirector Mixed(nullptr);Mixed.Begin(nullptr);Mixed.ShutterShot=Pair.Id;
+   const bool bOtherDark=ReadFieldPrint(Pair,TEXT("ufo:test"),Large.Centre,Large.Size,LeftRegion,RightRegion,Limit,Mixed.ShutterKind,BodyGrade);
+   GradeClaim(Pair,bOtherDark,false,OtherGrade);
+   Check(bOtherDark&&BodyGrade()>OtherGrade()&&Pair.Grade==BodyGrade()&&Pair.Targets.Num()==1
+    &&Mixed.ShutterKind==uint8(S47PhotoLoop::EShot::Kept),TEXT("a dark claim cannot supply the grade before the field gaze lift"));
+   FS47AlbumShot LitPair;LitPair.Id=TEXT("mixed_lit");LitPair.Url=Pair.Url;
+   uint8 LitKind=uint8(S47PhotoLoop::EShot::Unknown);
+   const bool bLitDark=ReadFieldPrint(LitPair,TEXT("ufo:test"),Large.Centre,Large.Size,LeftRegion,LeftRegion,Limit,LitKind,BodyGrade);
+   GradeClaim(LitPair,bLitDark,false,OtherGrade);
+   Check(!bLitDark&&LitPair.Grade==OtherGrade(),TEXT("a readable paid subject retains its own grade"));
+   Pair.Grade=S47PhotoGaze::LiftFor(Pair.Grade,true,true);
+   Mixed.TaggedShot=Pair.Id;Mixed.TaggedIncident=TEXT("other");Mixed.TaggedQuality=SmallBody.Size;Mixed.TaggedRegion=RightRegion;Mixed.bTaggedLamps=false;
+   Mixed.Photo(Pair);
+   Check(Pair.Grade==S47PhotoGaze::LiftFor(BodyGrade(),true,true)&&Mixed.TaggedShot.IsEmpty()&&Mixed.Claims.IsEmpty()&&!Mixed.DarkShots.Contains(Pair.Id)
+    &&Mixed.ShutterKind==uint8(S47PhotoLoop::EShot::Kept),TEXT("a dark second subject earns nothing and leaves the field print intact"));
+   FS47FreeformDirector WithOrd(nullptr);WithOrd.Begin(nullptr);WithOrd.ShutterShot=Pair.Id;
+   FS47AlbumShot Ord;Ord.Id=Pair.Id;Ord.Url=Pair.Url;
+   ReadFieldPrint(Ord,TEXT("ufo:test"),Large.Centre,Large.Size,LeftRegion,RightRegion,Limit,WithOrd.ShutterKind,BodyGrade);
+   WithOrd.PendingOrdShot=Ord.Id;WithOrd.PendingOrds.Add({TEXT("radiosonde_d2"),RightRegion,false});
+   WithOrd.Photo(Ord);
+   Check(WithOrd.PendingOrds.IsEmpty()&&!WithOrd.DarkShots.Contains(Ord.Id)&&WithOrd.ShutterKind==uint8(S47PhotoLoop::EShot::Kept),
+    TEXT("a dark ordinary prop cannot erase an exposed field print"));
+   FS47AlbumShot Unlit;Unlit.Id=TEXT("dark_field");Unlit.Url=DarkUrl;
+   FS47FreeformDirector Alone(nullptr);Alone.Begin(nullptr);Alone.ShutterShot=Unlit.Id;
+   ReadFieldPrint(Unlit,TEXT("ufo:test"),Large.Centre,Large.Size,LeftRegion,FBox2D(ForceInit),Limit,Alone.ShutterKind,BodyGrade);
+   Alone.Photo(Unlit);
+   FS47FreeformDirector Restored(nullptr);Restored.Begin(Alone.Save());
+   Check(Unlit.Grade==S47PhotoLoop::GradeNone&&Unlit.Targets.IsEmpty()&&Alone.ShutterKind==uint8(S47PhotoLoop::EShot::Dark)
+    &&Alone.Claims.IsEmpty()&&(!S47PhotoOwn::LateTitle()||(Alone.PrintEmpty(Unlit.Id)&&Restored.PrintEmpty(Unlit.Id))),
+    TEXT("a lone dark field body earns no proof and the empty print survives Continue"));
+  }
 
   FS47FreeformDirector OrdBright(nullptr);OrdBright.Begin(nullptr);
   FS47AlbumShot BrightShot;BrightShot.Id=TEXT("ord_bright");BrightShot.Url=BrightUrl;BrightShot.Clock=101;

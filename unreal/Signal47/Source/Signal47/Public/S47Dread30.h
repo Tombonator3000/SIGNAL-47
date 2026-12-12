@@ -199,6 +199,7 @@ namespace S47Dread30
 	// DREAD-WIRE-20261202: a beat that happened on a given night (a consequence at the taking, or a beat finished later than asked, as
 	// the lights coming back). Nothing with s47.dread.Ledger 0 (the save stays as before).
 	SIGNAL47_API void Record(int32 Night, FName Beat, int32 Variant, bool bLie = false);
+	SIGNAL47_API void End(FName Beat, const TCHAR* Why = TEXT("over"));
 	// The call sites' rule (pure): the beat's own gates AND the ledger; with the ledger off the own gates alone, and Ask (which draws the
 	// night's plan) is only called when the own gates already hold and the ledger is on.
 	inline bool Allow(bool bOwn, bool bLedger, TFunctionRef<bool()> Ask) { return bOwn && (!bLedger || Ask()); }

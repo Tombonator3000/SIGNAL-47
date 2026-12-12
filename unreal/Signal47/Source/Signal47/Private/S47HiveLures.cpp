@@ -9,6 +9,7 @@
 #include "S47Hive.h"
 #include "S47HiveAuthor.h"
 #include "S47HiveCore.h"
+#include "S47HiveFieldManifest.h"
 #include "S47Json.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
@@ -66,6 +67,14 @@ namespace S47HiveLuresLocal
 		if (!Detail.IsEmpty()) S47J::Set(O, TEXT("detail"), Detail);
 		S47Hive::Journal(S47J::Write(O));
 	}
+	// The carrier is available only while it is on air. A live second bait
+	// (truck, channel or report) has a separate schedule and is handled below.
+	bool CarrierAvailable(const FS47HiveEmission& E, double Clock)
+	{
+		return E.StartClock <= Clock && Clock < E.EndClock
+			&& (E.Heard == ES47HiveHeard::None || E.Heard == ES47HiveHeard::Caught);
+	}
+
 	bool LureOf(int32 Night, FS47HiveEmission& Out)
 	{
 		for (const FS47HiveEmission& E : S47Hive::TonightEmissions()) if (E.bLure && E.Night == Night) { Out = E; return true; }
@@ -83,6 +92,13 @@ namespace S47HiveLuresLocal
 		UE_LOG(LogTemp, Display, TEXT("S47: lures: night %d the operator took the %s (%s): %s, its hook %s"), Night, S47HiveLures::VariantName(LuVariant), How,
 			bNew ? TEXT("the lure counts as caught") : TEXT("the lure was already settled, nothing changed"), *S47HiveAuthor::HookActName(Night).ToString());
 		LureJournal(Night, TEXT("went"), How);
+		if (US47Main* MainPtr = LuMain.Get())
+		{
+			if (MainPtr->Freeform && !FS47HiveFieldManifest::Active())
+			{
+				FS47HiveFieldManifest::TriggerFromLure(MainPtr, *MainPtr->Freeform, S47HiveLures::VariantName(LuVariant), Night, bNew ? E.Slot : -1);
+			}
+		}
 	}
 	void Stayed(int32 Night, const TCHAR* Cost, bool bIgnored)
 	{
@@ -91,6 +107,10 @@ namespace S47HiveLuresLocal
 		LuS.bDone = true; LuS.Status = FString::Printf(TEXT("stayed (%s)"), Cost);
 		UE_LOG(LogTemp, Display, TEXT("S47: lures: night %d the operator stayed through the %s: %s"), Night, S47HiveLures::VariantName(LuVariant), Cost);
 		LureJournal(Night, TEXT("stayed"), Cost);
+		if (bIgnored && LuMain.IsValid() && LuMain->Freeform)
+		{
+			FS47HiveFieldManifest::NoteLureIgnored(LuMain.Get(), *LuMain->Freeform, Night, S47HiveLures::VariantName(LuVariant));
+		}
 	}
 	void BrokeOff(int32 Night, const TCHAR* Why)
 	{
@@ -280,6 +300,13 @@ bool S47HiveLures::ReportFor(const FS47HiveEmission& E, int32 Night, bool bBeari
 		LuS.bReported = true; LuS.Status = TEXT("logged");
 		UE_LOG(LogTemp, Display, TEXT("S47: lures: night %d the lure logged as a field report: %s"), Night, *OutLine);
 		LureJournal(Night, TEXT("shown"), OutLine);
+		if (US47Main* MainPtr = LuMain.Get())
+		{
+			if (MainPtr->Freeform && !FS47HiveFieldManifest::Active())
+			{
+				FS47HiveFieldManifest::TriggerFromLure(MainPtr, *MainPtr->Freeform, VariantName(EVariant::Report), Night, E.Slot);
+			}
+		}
 	}
 	return true;
 }
@@ -297,6 +324,14 @@ void S47HiveLures::Step(US47Main* M, FS47FreeformSession& S, double Dt)
 	const S47HiveCore::FMind* Mind = S47Hive::LiveMind();
 	if (Mind && Mind->Plan.Night == Night && LuPlanNightN != Night) OnPlan(Night); // (a Continue with no face saved: the same face, from the seed)
 	const EVariant V = Tonight(Night);
+	if (V == EVariant::Carrier && Night >= FirstNight && Night <= LastNight && !LuS.bDone)
+	{
+		FS47HiveEmission CarrierE;
+		if (LureOf(Night, CarrierE) && CarrierAvailable(CarrierE, Clock) && !M->ModalOpen() && !Busy(M, S) && !FS47HiveFieldManifest::Active())
+		{
+			FS47HiveFieldManifest::TriggerFromLure(M, S, VariantName(V), Night, CarrierE.Slot);
+		}
+	}
 	if (LuS.bDone || (V != EVariant::TruckWakes && V != EVariant::OpenChannel)) { LampsOff(M); return; }
 	if (Night < FirstNight || Night > LastNight) return;
 	FS47HiveEmission E;
@@ -406,6 +441,19 @@ bool S47HiveLures::SelfTest(TArray<FString>& Lines)
 	const int32 N = FMath::Min(A.Num(), MaxActs);
 	Check(N > 20, FString::Printf(TEXT("the catalog is there (%d acts)"), N));
 	if (N <= 20) return bOk;
+	{
+		FS47HiveEmission Test;
+		Test.StartClock = 100.; Test.EndClock = 200.;
+		using S47HiveLuresLocal::CarrierAvailable;
+		Check(!CarrierAvailable(Test, 99.) && CarrierAvailable(Test, 100.) && !CarrierAvailable(Test, 200.),
+			TEXT("carrier opens at start and closes exactly at end"));
+		Test.Heard = ES47HiveHeard::Caught;
+		const bool Caught = CarrierAvailable(Test, 150.);
+		Test.Heard = ES47HiveHeard::Followed;
+		const bool Followed = CarrierAvailable(Test, 150.);
+		Test.Heard = ES47HiveHeard::Ignored;
+		Check(Caught && !Followed && !CarrierAvailable(Test, 150.), TEXT("only an unresolved carrier can still lead into the field"));
+	}
 	// the share by week, old and new, over seeds and the four ways of playing
 	double LN[2][4] = {}, NN[2][4] = {}, LA[2][4] = {}, AA[2][4] = {};
 	bool bRules = true, bSame = true, bDiffer = false, bDet = true, bFinale = true;

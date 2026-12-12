@@ -52,6 +52,23 @@
 #include "HAL/FileManager.h"
 #include "UnrealClient.h"
 #include "S47SaroAnchors.h"
+#if !UE_BUILD_SHIPPING
+#include "Engine/Level.h"
+#include "Engine/LevelStreaming.h"
+#include "Engine/TargetPoint.h"
+#include "Engine/World.h"
+#include "UObject/Package.h"
+#include "S47FieldFrame.h"
+#include "S47Cryptid.h"
+#include "S47Happenings.h"
+#include "S47WeekCase.h"
+#include "S47FieldTicker.h"
+#include "S47HiveFieldManifest.h"
+#include "S47Gaze.h"
+#include "S47PhotoGaze.h"
+#include "S47NightShape.h"
+#include "S47NightTally.h"
+#endif
 
 namespace
 {
@@ -142,6 +159,31 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
  if(FParse::Param(FCommandLine::Get(),TEXT("S47LoggerJourneyTest"))){S47J::Set(O,TEXT("scope"),TEXT("logger-full-active-window"));S47J::Set(O,TEXT("method"),TEXT("Explicit access and approach/dial fixtures; actual eye-ray/OnUse at depot, bench, field post and printer; production menu callbacks for loan/assembly/tune/acquisition/comparison. Full active game-clock sampling and real SARO acquisition, disk/Flow Continue mid-window and after comparison. No natural access, walking route, native menu clicks, Visitors contact or human listening claim."));}
  {FString ShadeShotsDir;if(FParse::Value(FCommandLine::Get(),TEXT("S47ShadeShots="),ShadeShotsDir)){S47J::Set(O,TEXT("scope"),TEXT("shade-shots-native"));S47J::Set(O,TEXT("method"),TEXT("SHADE-SHOTS-20261203. Freeform with a /tmp profile; the clock moved to the night at 23:30, the Director hushed and the ground cleared; the player placed on foot in SARO's yard and aimed; the Shadow Man's body made and posed by FS47Happenings::DevShadeAt through the game's own prop (figure_near's shade; for the old body the shadow crossing's glimpse_shadow made after s47.cryptid.NewShade 0) and turned to the camera as StepFigure turns it; the lamp switched by its flag. Pictures by native screenshot, not judged by the test."));}}
  S47J::Set(O,TEXT("limits"),TEXT("No human three-day pacing acceptance, subjective horror/listening, full-story regression or recipient hardware acceptance."));
+#if !UE_BUILD_SHIPPING
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47TickerLiveTest")))
+ {
+  FString SkipCase,PhotoCase;
+  if(FParse::Value(FCommandLine::Get(),TEXT("-TickerPhoto="),PhotoCase))
+  {
+   S47J::Set(O,TEXT("scope"),TEXT("partial-field-ticker-photo"));
+   S47J::Set(O,TEXT("case"),PhotoCase);
+   S47J::Set(O,TEXT("partial"),true);
+   S47J::Set(O,TEXT("method"),TEXT("Seed 1, photolab pickup callback, live east_ridge. Explicit walker placement, real area handoff and aimed native shutter. Album and consequence through disk Continue. No manual travel or visual acceptance."));
+  }
+  else if(FParse::Value(FCommandLine::Get(),TEXT("-TickerSkip="),SkipCase))
+  {
+   S47J::Set(O,TEXT("scope"),TEXT("partial-field-ticker-skip"));
+   S47J::Set(O,TEXT("case"),SkipCase);
+   S47J::Set(O,TEXT("method"),TEXT("Seed 1, held Step calls, rejected wait, then WaitUntil on night one or TestAdvance across dawn. No natural timeout or Continue claim."));
+  }
+  else
+  {
+   S47J::Set(O,TEXT("scope"),TEXT("partial-field-ticker-timeout"));
+   S47J::Set(O,TEXT("method"),TEXT("Developer seed 1, night one at 19:51. The east_ridge stage must resolve to its live level actor. Ordinary Step, unobserved timeout, disk Continue and night two priority."));
+  }
+  S47J::Set(O,TEXT("limits"),TEXT("No production anchor approval, visual or audio acceptance, natural scheduling rate, second-night spawn or other rule coverage."));
+ }
+#endif
  FString AnchorDir;
  if(FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShots="),AnchorDir))
  {
@@ -252,6 +294,471 @@ void FS47FreeformTest::LogPhotoFrame(const FString& Label,const FS47AlbumShot& P
 void FS47FreeformTest::Step(double Dt)
 {
  if(bDone)return;
+#if !UE_BUILD_SHIPPING
+ // Separate process only. Do not enter the legacy journey driver or override any live gate.
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47TickerLiveTest")))
+ {
+  FString SkipCase;FParse::Value(FCommandLine::Get(),TEXT("-TickerSkip="),SkipCase);
+  FString PhotoCase;FParse::Value(FCommandLine::Get(),TEXT("-TickerPhoto="),PhotoCase);
+  const bool ActivePhoto=PhotoCase==TEXT("ActivePhoto");
+  if(!bInit)
+  {
+   bInit=true;
+   const TCHAR* Line=FCommandLine::Get();
+   FString User;
+   TArray<FString> Tokens,Switches;FCommandLine::Parse(Line,Tokens,Switches);
+   int32 SkipArgs=0;
+   for(const FString& Flag:Switches)if(Flag.StartsWith(TEXT("TickerSkip")))++SkipArgs;
+   const bool KnownSkip=SkipCase==TEXT("LeadSame")||SkipCase==TEXT("LeadNext")
+     ||SkipCase==TEXT("ActiveSame")||SkipCase==TEXT("ActiveNext");
+   bool Exclusive=SkipArgs==0?SkipCase.IsEmpty():SkipArgs==1&&KnownSkip;
+   int32 PhotoArgs=0;
+   for(const FString& Flag:Switches)if(Flag.StartsWith(TEXT("TickerPhoto")))++PhotoArgs;
+   Exclusive&=PhotoArgs==0?PhotoCase.IsEmpty():PhotoArgs==1&&ActivePhoto&&SkipArgs==0;
+   for(const FString& Flag:Switches)
+    if(Flag.StartsWith(TEXT("S47"))&&!Flag.Equals(TEXT("S47TickerLiveTest"),ESearchCase::IgnoreCase)
+       &&!Flag.Equals(TEXT("S47FreeformTest"),ESearchCase::IgnoreCase)&&!Flag.Equals(TEXT("S47Freeform"),ESearchCase::IgnoreCase)
+       &&!Flag.Equals(TEXT("S47Relaunched"),ESearchCase::IgnoreCase))Exclusive=false;
+   Root=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("FreeformTest"));
+   if(!Exclusive||!FParse::Param(Line,TEXT("unattended"))||!FParse::Param(Line,TEXT("S47Freeform"))
+      ||!FParse::Param(Line,TEXT("S47FreeformTest"))||!FParse::Value(Line,TEXT("UserDir="),User)
+      ||!User.StartsWith(TEXT("/tmp/s47-ticker-"))||User.Len()!=22||User.Right(6).Contains(TEXT("/"))
+      ||User.Contains(TEXT(".."))||!FPaths::IsUnderDirectory(Root,User)
+      ||IFileManager::Get().DirectoryExists(*Root)||!IFileManager::Get().MakeDirectory(*Root,true))
+   {
+    UE_LOG(LogTemp,Error,TEXT("S47 ticker test rejected: use only -unattended -S47Freeform -S47FreeformTest -S47TickerLiveTest and a fresh /tmp/s47-ticker-XXXXXX profile"));
+    bDone=true;FPlatformMisc::RequestExitWithStatus(false,1);return;
+   }
+  }
+  Age+=FMath::Min(Dt,.2);
+  if(Age>75.){Finish(false,TEXT("ticker timeout waiting for live stages"));return;}
+  if(!M||!M->Web||!M->Web->IsLoaded()||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()
+     ||!M->Freeform||!M->Freeform->Active()||!M->World||!M->UI||!M->Player)return;
+  if(!M->IsFreeform()||!M->Flow->bDevRun||M->Flow->CaseId!=0)
+  {Finish(false,TEXT("requires isolated Freeform developer case zero"));return;}
+  auto& F=*M->Freeform;
+  const FString Id=TEXT("ft_outpost_horizon_light");
+  const FString Source=TEXT("ufo:")+Id;
+  const auto Sys=S47LoudSlots::ESys::Light;
+  const bool Lead=FS47FieldTicker::Busy(),Up=FS47HiveFieldManifest::Active();
+  const bool Own=S47NightTally::Owns(Sys,Id);
+  if(Stage==0)
+  {
+   if(Age<3.)return;
+   if(!Check(F.Day()==1&&F.Clock()<19*3600.&&M->Web->Area()==TEXT("saro")&&!Lead&&!Up&&!S47NightTally::Busy(),
+      TEXT("fresh first morning at SARO, no existing loud act")))return;
+   M->UI->Close(true);
+   RestorePatch=[](const S47J::FObj& State)
+   {
+    if(const auto Session=S47J::Obj(State,TEXT("freeform")))S47J::Set(Session,TEXT("jobSeed"),1);
+   };
+   if(!Restore(TEXT("ticker-seed")))return;
+   Go(1);return;
+  }
+  if(Stage==1)
+  {
+   if(Age-At<.5)return;
+   M->UI->Close(true);F.TestEndFirstShift();F.TestLiveRules();
+   if(ActivePhoto)
+   {
+    if(!Check(M->Inter&&M->Night&&M->Night->Album&&M->FieldCamera&&M->PhotoLab&&!M->FieldCamera->bHave
+       &&S47Gaze::LogOn()&&S47PhotoGaze::On()&&S47PhotoLoop::Grade()&&!F.HasFinding(TEXT("field_manifest_d1_east_ridge")),
+       TEXT("fresh camera, no ridge finding and ordinary photo grading and gaze enabled")))return;
+    const FVector Prev=M->Player->Pos;const double Heading=M->Player->Yaw;
+    M->Player->Place(17.25,-1.9,0);
+    const auto* Pickup=M->Inter->Get(TEXT("fieldCamera"));
+    if(!Check(Pickup&&bool(Pickup->Use),TEXT("photolab camera interaction exists")))return;
+    Pickup->Use();
+    M->Player->Place(Prev.X,Prev.Z,Heading);
+    CameraShots=M->Night->Album->Shots().Num();CameraFilm=M->Night->Album->Left();
+    if(!Check(M->FieldCamera->bHave&&!M->FieldCamera->bRaised&&CameraShots==0&&CameraFilm>0,
+       TEXT("production pickup supplied camera with fresh album and loaded film")))return;
+   }
+   // Enter the Signs phase after the separate 18:30-19:15 dusk visit window, before roll bucket 39.
+   // A missed dusk reschedules normally. Never interrupt an active visit or bypass live rules.
+   if(!Check(F.Seed()==1&&S47NightTally::Seed(0)==1&&S47NightTally::OneTallyOn()&&S47NightShape::On()
+      &&FS47HiveFieldManifest::Consequences().IsEmpty()&&F.TestAdvance(19.35*3600.-F.Clock()),
+      TEXT("seed one and empty history, live shape and tally at dusk")))return;
+   Go(2);return;
+  }
+  if(Stage==2)
+  {
+   if(Age-At<.35)return;
+   UWorld* W=M->Web->GetWorld();
+   const FString Maps=TEXT("/Game/Signal47/Maps/");
+   const FString Outposts=Maps+TEXT("Caliche_Outposts");
+   if(!Check(IsValid(W)&&UWorld::RemovePIEPrefix(W->GetOutermost()->GetName())==Maps+TEXT("CalicheCounty_Main")
+      &&M->World->Area==TEXT("saro")&&M->Web->Area()==TEXT("saro"),
+      TEXT("ticker test runs in the main world at SARO")))return;
+
+   // In Freeform at SARO the farm projection is visible beside the original. Count
+   // both explicitly, including actors on loaded levels outside the visible iterator.
+   ULevel* Original=M->Web->BakedOutpostsMainLevel();
+   ULevel* Projected=M->Web->BakedOutpostsFarmSaroLevel();
+   if(!Check(IsValid(Original)&&IsValid(Projected)&&Original!=Projected&&Original->bIsVisible&&Projected->bIsVisible,
+      TEXT("distinct visible Outposts identity and SARO projection")))return;
+   // Independent of Registry, S47FieldFrame and AreaTransform. The road scene has
+   // its origin shifted by 8000 m and SARO stands at road (24,-300) m (S47Geo.h).
+   const FVector RoadToSaroCm(-802400.,30000.,0.);
+   TSet<FString> Identity;
+   TSet<ULevel*> Loaded;
+   Loaded.Add(W->PersistentLevel.Get());
+   bool Projection=false;
+   for(ULevelStreaming* Stream:W->GetStreamingLevels())
+   {
+    if(!Check(IsValid(Stream)&&Stream->GetWorld()==W&&!Stream->GetIsRequestingUnloadAndRemoval()
+       &&IsValid(Stream->GetLoadedLevel())&&!Loaded.Contains(Stream->GetLoadedLevel()),
+       TEXT("each stream owns a unique loaded layer")))return;
+    ULevel* Layer=Stream->GetLoadedLevel();
+    Loaded.Add(Layer);
+    const FString Asset=UWorld::RemovePIEPrefix(Stream->GetWorldAssetPackageName());
+    const FString Src=Stream->PackageNameToLoad.IsNone()?Asset:UWorld::RemovePIEPrefix(Stream->PackageNameToLoad.ToString());
+    if(Stream->LevelTransform.Equals(FTransform::Identity,.0001))
+    {
+     if(!Check(Asset==Src&&!Identity.Contains(Asset)&&(Layer==Original)==(Src==Outposts)&&Layer!=Projected,
+        TEXT("original layers have distinct, unaliased identity sources")))return;
+     Identity.Add(Asset);
+    }
+    else if(Layer==Projected||Src==Outposts||Asset==Outposts)
+    {
+     if(!Check(!Projection&&Layer==Projected&&Src==Outposts&&Asset!=Outposts
+        &&Stream->LevelTransform.Equals(FTransform(RoadToSaroCm),.0001),
+        TEXT("only the SARO projection duplicates the Outposts source")))return;
+     Projection=true;
+    }
+   }
+   if(!Check(Projection&&Identity.Num()==5&&Identity.Contains(Outposts)&&Identity.Contains(Maps+TEXT("Caliche_Town"))
+      &&Identity.Contains(Maps+TEXT("SARO_Observatory"))&&Identity.Contains(Maps+TEXT("CalicheWorld_Art"))
+      &&Identity.Contains(Maps+TEXT("Caliche_TerrainRoads")),TEXT("all five original identity layers loaded")))return;
+   AActor* Authored=nullptr;
+   AActor* Copy=nullptr;
+   const FName Tag(TEXT("S47Anchor.land.stage.east_ridge"));
+   for(ULevel* Level:Loaded)for(AActor* A:Level->Actors)
+   {
+    if(!IsValid(A)||!A->ActorHasTag(Tag))continue;
+    if(!Check(A->IsA<ATargetPoint>()&&A->GetLevel()==Level&&A->GetWorld()==W
+       &&((Level==Original&&!Authored)||(Level==Projected&&!Copy)),
+       TEXT("no duplicate east_ridge on any original layer or foreign projection")))return;
+    if(Level==Original)Authored=A;else Copy=A;
+   }
+   if(!Check(Authored&&Copy&&Authored!=Copy,TEXT("one authored east_ridge and one projected copy")))return;
+   const FVector Raw=Authored->GetActorLocation();
+   const FVector SceneM(Raw.X*.01,Raw.Z*.01,Raw.Y*.01);
+   const FVector AreaM(SceneM.X-8000.,SceneM.Y,SceneM.Z);
+   const FVector AtUE=Raw+RoadToSaroCm;
+   if(!Check(!Raw.ContainsNaN()&&Copy->GetActorLocation().Equals(AtUE,.01),
+      TEXT("SARO projection matches independent translation from the original actor")))return;
+   // For the moved-map replay, supply the baseline and reopened editor reports.
+   // The controller mounts a separate edited Outposts map. Never mutate this world.
+   const FString Cmd=FCommandLine::Get();
+   const bool Moved=Cmd.Contains(TEXT("-TickerMovedFrom"))||Cmd.Contains(TEXT("-TickerExpected"));
+   if(Moved)
+   {
+    auto ReadCm=[&](const TCHAR* Prefix,FVector& V)
+    {
+     for(int32 I=0;I<3;++I)
+     {
+      const FString Arg=FString::Printf(TEXT("-%s%ccm="),Prefix,TEXT("XYZ")[I]);
+      FString Value;
+      if(!FParse::Value(*Cmd,*Arg,Value)||!Value.IsNumeric())return false;
+      V[I]=FCString::Atod(*Value);
+     }
+     return !V.ContainsNaN();
+    };
+    FVector Before,After;
+    if(!Check(ReadCm(TEXT("TickerMovedFrom"),Before)&&ReadCm(TEXT("TickerExpected"),After)
+       &&FVector::Dist2D(Before,After)>2.&&Raw.Equals(After,.01),
+       TEXT("isolated replay uses the moved map at its reopened editor coordinates")))return;
+   }
+   UE_LOG(LogTemp,Display,TEXT("S47 ticker east_ridge moved=%d raw_cm=%.6f,%.6f,%.6f saro_cm=%.6f,%.6f,%.6f"),
+          int32(Moved),Raw.X,Raw.Y,Raw.Z,AtUE.X,AtUE.Y,AtUE.Z);
+   auto& Registry=FS47AnchorRegistry::Get();Registry.RefreshIfNeeded(M->Web->GetWorld());
+   const auto* Ref=Registry.Find(TEXT("land"),TEXT("stage"),TEXT("east_ridge"));
+   if(!Check(Ref&&Ref->Source==S47AnchorRegistry::ESource::LiveActor&&Ref->Actor.IsValid()&&Ref->bHasAreaPosThree
+      &&Ref->bHasWorldUE&&!Ref->AreaPosThree.ContainsNaN()&&Ref->Actor->GetWorld()==M->Web->GetWorld()
+      &&Ref->Actor.Get()==Authored&&Ref->WorldUE.Equals(Raw,.01)&&Ref->bHasPosThree
+      &&Ref->PosThree.Equals(SceneM,.0001)&&Ref->AreaPosThree.Equals(AreaM,.0001),
+      TEXT("east_ridge is a registered level actor at its authored world position")))return;
+   const FS47AnchorEntry Point=*Ref;
+   const auto Target=FS47HiveFieldManifest::ResolveAnchorFor(M,Point.Area,Point.Kind,Point.Id,false);
+   if(!Check(Target.Id==Point.Id&&Target.Kind==Point.Kind&&Target.Area==Point.Area&&Target.Actor==Point.Actor
+      &&Target.Source==S47AnchorRegistry::ESource::LiveActor&&Target.bHasAreaPosThree
+      &&Target.AreaPosThree.Equals(Point.AreaPosThree,.001),TEXT("ticker resolves the exact live east_ridge stage")))return;
+   if(!Check(Target.bHasWorldUE&&Target.WorldUE.Equals(Raw,.01)&&Target.AreaPosThree.Equals(AreaM,.0001)
+      &&S47Three::ToUE(S47FieldFrame::Scene(Target,TEXT("saro"))).Equals(AtUE,.01),
+      TEXT("production conversion agrees with independently projected editor coordinates")))return;
+   Snapshot=S47J::New();S47J::Set(Snapshot,TEXT("x"),AtUE.X);S47J::Set(Snapshot,TEXT("y"),AtUE.Y);
+   if(ActivePhoto){S47J::Set(Snapshot,TEXT("roadX"),Raw.X);S47J::Set(Snapshot,TEXT("roadY"),Raw.Y);}
+   // N1 bucket 39, two Light candidates, pick .87560 and gate .22165. No forced trigger.
+   constexpr double Hour=19.85;
+   const auto* Def=FS47FieldTicker::FindDef(FName(*Id));
+   const bool Ready=FS47FieldTicker::PreRollAllows(M,F,1,Hour);
+   const auto* Forecast=Ready?FS47FieldTicker::PickForRoll(F.Seed(),1,Hour,TSet<FName>(),false):nullptr;
+   UE_LOG(LogTemp,Display,TEXT("S47 ticker test forecast: seed=%d day=%d clock=%.3f def=%d ready=%d pick=%s live=%d tutorial=%d held=%d hush=%d world=%d modal=%d leg=%s tally=%d one=%d week=%d weekNight=%d quiet=%d story=%d big=%d lead=%d up=%d"),
+    F.Seed(),F.Day(),F.Clock()/3600.,int32(Def&&!Def->bFalseAlarm&&Def->Sys==Sys&&Def->AnchorId==Point.Id),int32(Ready),Forecast?*Forecast->Id.ToString():TEXT("none"),
+    int32(F.RulesLive()),int32(F.InTutorial()),int32(F.Held()),int32(F.Director&&F.Director->IsHushed()),int32(M->World->bBusy),int32(M->ModalOpen()),
+    *S47FieldFrame::ActiveLeg(M),int32(S47NightTally::Busy()),int32(M->OneAtATime()),int32(FS47WeekCase::Holds(M)),int32(FS47WeekCase::WeekCaseNightHolds(M)),
+    int32(S47Cryptid::Quiet()),int32(S47LoudSlots::StoryNight(1)),int32(F.Happenings&&(F.Happenings->BigOwns(1)||F.Happenings->BigLive())),int32(Lead),int32(Up));
+   if(!Check(Def&&!Def->bFalseAlarm&&Def->Sys==Sys&&Def->AnchorId==Point.Id
+      &&Ready&&Forecast==Def
+      &&F.TestAdvance(Hour*3600.-F.Clock()),TEXT("live gates and deterministic bucket predict the horizon light")))return;
+   Go(3);return;
+  }
+  const auto Events=S47NightTally::Events().FilterByPredicate([&](const S47NightTally::FEvent& E)
+   {return E.Night==1&&E.Sys==Sys&&E.What==Id;});
+  const bool Tracked=Own&&S47NightTally::Busy()&&Events.Num()==1&&Events[0].End<0&&S47LoudSlots::Tonight().Had(Sys,Id);
+  auto CheckPeak=[&](bool PresentedNow)
+  {
+   S47LoudSlots::FNight Reopened;
+   Reopened.Load(S47LoudSlots::Tonight().Save());
+   const auto& Shape=S47NightShape::Live();
+   return Check(Shape.Night==1&&Shape.bPeakSpent==PresentedNow&&(Shape.LastLoud>=0.)==PresentedNow
+      &&Reopened.Night==1&&Reopened.Had(Sys,Id)==PresentedNow,
+      PresentedNow?TEXT("presented saucer committed the Peak and its saved slot"):TEXT("no Peak or saved slot for an unpresented warning"));
+  };
+  auto ProbeSkip=[&](bool Manifest)
+  {
+   const bool Next=SkipCase.EndsWith(TEXT("Next"));
+   const double Before=F.Clock();
+   if(!Check(!F.Held()&&Tracked&&Events[0].Start>=0.&&FS47HiveFieldManifest::Consequences().IsEmpty(),
+      TEXT("skip starts unpaused with one open row and no history")))return;
+   // Longer than the complete 4.5 s warning. A pause is not a clock skip.
+   M->bPausedByMenu=true;
+   const bool Held=F.Held();
+   for(int32 I=0;I<60;++I)
+   {
+    FS47FieldTicker::Step(M,F,.1);
+    FS47HiveFieldManifest::Step(M,F,.1);
+   }
+   M->bPausedByMenu=false;
+   if(!Check(Held&&!F.Held()&&!F.WaitUntil(Before)&&F.Clock()==Before&&S47NightTally::Owns(Sys,Id)
+      &&FS47FieldTicker::Busy()!=Manifest&&FS47HiveFieldManifest::Active()==Manifest
+      &&FS47HiveFieldManifest::Consequences().IsEmpty(),TEXT("held and refused wait retain the same phase and tally")))return;
+   // Night one's spine may forbid sleeping past its first turn. Never bypass that refusal.
+   const double Delta=Next?86400.:240.;
+   const bool Advanced=Next?F.TestAdvance(Delta):F.WaitUntil(Before+Delta);
+   if(!Check(Advanced&&F.Clock()==Before+Delta&&FS47FreeformSession::NightOf(F.Clock())==(Next?2:1),
+      TEXT("accepted skip reached the exact same-night or next-night target")))return;
+   if(!Check(!FS47FieldTicker::Busy()&&!FS47HiveFieldManifest::Active()&&!S47NightTally::Owns(Sys,Id),
+      TEXT("skip itself closed the act before another Step or cleanup")))return;
+   FS47FieldTicker::CancelForTest();
+   FS47HiveFieldManifest::CancelForTest();
+   const auto Rows=S47NightTally::Events().FilterByPredicate([&](const S47NightTally::FEvent& E)
+    {return E.Night==1&&E.Sys==Sys&&E.What==Id;});
+   const auto& Log=FS47HiveFieldManifest::Consequences();
+   if(!Check(!FS47FieldTicker::Busy()&&!FS47HiveFieldManifest::Active()&&!S47NightTally::Owns(Sys,Id)
+      &&Rows.Num()==1&&Rows[0].Start==Events[0].Start&&Rows[0].End>=Rows[0].Start&&Rows[0].End<=Before
+      &&Rows[0].Why==(Manifest?TEXT("manifest timeout"):TEXT("cancelled"))
+      &&S47LoudSlots::Had(Sys,1,Id)==Manifest&&Log.Num()==int32(Manifest)
+      &&(!Manifest||(Log[0].Night==1&&!Log[0].bFollowed&&Log[0].SourceId==Source))
+      &&FS47HiveFieldManifest::ShouldPrioritizeSaro(2)==Manifest&&FS47HiveFieldManifest::FollowedCount()==0
+      &&FS47HiveFieldManifest::IgnoredCount()==int32(Manifest),
+      TEXT("one sealed original row, lead refunded or manifest ignored once on its own night")))return;
+   if(!Next&&!CheckPeak(Manifest))return;
+   Finish(true,TEXT("PARTIAL: held, refused and accepted field skip ")+SkipCase);
+  };
+  if(Stage==3)
+  {
+   if(!Check(Lead&&!Up&&Tracked,TEXT("production Step began the expected lead with one active tally and slot")))return;
+   if(!CheckPeak(false))return;
+   if(SkipCase.StartsWith(TEXT("Lead"))){ProbeSkip(false);return;}
+   S47J::Set(Snapshot,TEXT("lastLeadClock"),F.Clock());Go(4);return;
+  }
+  if(Stage==4&&Lead)
+  {
+   if(Up||!Tracked){Finish(false,TEXT("lead lost ownership or overlapped a manifestation"));return;}
+   S47J::Set(Snapshot,TEXT("lastLeadClock"),F.Clock());
+   return;
+  }
+  if(ActivePhoto&&Stage>=40&&Stage<=44)
+  {
+   if(!M->Night||!M->Night->Album||!M->FieldCamera||!M->PhotoLab||!M->FieldCamera->bHave)
+   {Finish(false,TEXT("photo equipment or album lost"));return;}
+   auto& Album=*M->Night->Album;
+   const FString Subject=TEXT("field-manifest:")+Source;
+   const auto HasSubject=[&](const FS47AlbumShot& Exposure)
+   {
+    int32 Matches=0;
+    for(const auto& Pair:Exposure.Targets)if(Pair.Key==Subject)++Matches;
+    return Matches==1;
+   };
+   const FString Finding=TEXT("field_manifest_d1_east_ridge");
+   const FVector Road(S47J::Num(Snapshot,TEXT("roadX")),S47J::Num(Snapshot,TEXT("roadY")),0.);
+   TInlineComponentArray<UStaticMeshComponent*> Meshes(M->Web.Get());
+   UStaticMeshComponent* Body=nullptr;
+   for(auto* C:Meshes)if(IsValid(C)&&C->IsRegistered()&&C->IsVisible()&&!C->bHiddenInGame&&C->GetStaticMesh()
+      &&C->GetStaticMesh()->GetPathName()==TEXT("/Game/Licensed/TripoFleet/ufo_saucer/SM_TripoFleet_Saucer.SM_TripoFleet_Saucer"))
+   {
+    if(Body){Finish(false,TEXT("duplicate saucer in photo scene"));return;}
+    Body=C;
+   }
+   if(Stage<=42)
+   {
+    if(!Up||Lead||!Tracked||Events[0].Start!=S47J::Num(Snapshot,TEXT("row"))||FS47HiveFieldManifest::ActiveSourceId()!=Source
+       ||FS47HiveFieldManifest::ActiveAnchorId()!=TEXT("east_ridge")||!FS47HiveFieldManifest::Consequences().IsEmpty()
+       ||F.HasFinding(Finding)||S47Gaze::PhotoSeenDuring(Source,1,0.,1e300))
+    {Finish(false,TEXT("subject ended or was credited before exposure"));return;}
+    if(Stage==40&&(M->World->Area!=TEXT("diner")||M->Web->Area()!=TEXT("diner")||Age-At<.6))
+    {
+     if(Age-At>3.)Finish(false,TEXT("walker did not hand off to the Caliche road scene"));
+     return;
+    }
+    if(!Body||M->World->Area!=TEXT("diner")||M->Web->Area()!=TEXT("diner")||M->World->bDriving
+       ||M->World->bBusy||F.Held()||M->ModalOpen()||M->Web->IsHidden()||FVector::Dist2D(Body->GetComponentLocation(),Road)>=1.)
+    {Finish(false,TEXT("live saucer not presented on original road XY in an unpaused on-foot scene"));return;}
+    const FVector Center=Body->GetComponentLocation(),Eye=M->Player->EyeUE();
+    const FVector Aim=S47Three::ToThree(Center-Eye);
+    const double Flat=FVector::Dist2D(Center,Eye);
+    if(Flat<2600.||Flat>3000.){Finish(false,TEXT("walker not at the expected field viewpoint"));return;}
+    if(Stage==40)
+    {
+     M->Player->Yaw=FMath::Atan2(-Aim.X,-Aim.Z);
+     M->Player->Pitch=FMath::Atan2(Aim.Y,FVector2D(Aim.X,Aim.Z).Size());
+     M->PhotoLab->Toggle();
+     if(!Check(M->FieldCamera->bRaised,TEXT("camera controller raised the collected camera after a real area handoff")))return;
+     Go(41);return;
+    }
+    if(Age-At<.2)return;
+    M->FieldCamera->Sync();
+    const FVector Lens=M->FieldCamera->PhotoLoc;
+    const FRotator Look=M->FieldCamera->PhotoRot;
+    UPrimitiveComponent* Ignore[]={Body};
+    if(!Check(M->FieldCamera->bRaised&&FVector::DotProduct(Look.Vector(),(Center-Lens).GetSafeNormal())>.996
+       &&S47PhotoGaze::InFrame(Lens,Look,M->FieldCamera->LensFov(),double(US47FieldCamera::PHOTO_W)/US47FieldCamera::PHOTO_H,Center)
+       &&S47Gaze::ClearTo(M->Web.Get(),Lens,Center,TArrayView<UPrimitiveComponent* const>(Ignore,1),90.),
+       TEXT("actual lens sees the active saucer unobstructed near the frame centre")))return;
+    if(Stage==41)
+    {
+     if(!Check(!FScreenshotRequest::IsScreenshotRequested(),TEXT("viewfinder evidence channel free")))return;
+     Shot(TEXT("ticker-viewfinder"));Go(42);return;
+    }
+    if(!Check(IFileManager::Get().FileSize(*(Root/TEXT("ticker-viewfinder.png")))>0
+       &&Album.Shots().Num()==CameraShots&&Album.Left()==CameraFilm,TEXT("viewfinder captured without consuming a film frame")))return;
+    S47J::Set(Snapshot,TEXT("shutter"),F.Clock());
+    M->PhotoLab->Shutter();
+    if(!Check(Album.Shots().Num()==CameraShots+1&&Album.Left()==CameraFilm-1,TEXT("production shutter consumed exactly one frame")))return;
+    const auto& Original=Album.Shots().Last();
+    RetainedPhotoId=Original.Id;RetainedPhotoUrl=Original.Url;
+    TArray<uint8> Bytes;int32 Comma=INDEX_NONE;
+    TArray<FColor> Pixels;int32 Width=0,Height=0;
+    auto Report=S47J::New();
+    S47J::Set(Report,TEXT("tickerPhoto"),Original.Id);S47J::Set(Report,TEXT("gaze"),Original.GazeSeen);
+    S47J::Set(Report,TEXT("matchedSubject"),HasSubject(Original));
+    S47J::Set(Report,TEXT("grade"),Original.Grade);S47J::Set(Report,TEXT("source"),Source);
+    S47J::Set(Report,TEXT("body"),Center.ToString());S47J::Set(Report,TEXT("eye"),Eye.ToString());
+    S47J::Set(Report,TEXT("filmLeft"),Album.Left());S47J::Set(Report,TEXT("targets"),Original.Targets.Num());
+    Evidence.Add(MakeShared<FJsonValueObject>(Report));
+    if(!Check(!Original.bUnavailable&&!Original.IsDeveloped()&&!Original.Id.IsEmpty()
+       &&Original.Url.FindChar(TCHAR(','),Comma)&&FBase64::Decode(Original.Url.Mid(Comma+1),Bytes)
+       &&Bytes.Num()>2&&Bytes[0]==0xff&&Bytes[1]==0xd8&&FFileHelper::SaveArrayToFile(Bytes,*(Root/TEXT("ticker-original.jpg")))
+       &&S47Image::DecodePixels(Original.Url,Pixels,Width,Height)&&((Width==640&&Height==400)||(Width==320&&Height==200))
+       &&Pixels.Num()==Width*Height&&Original.Pose.IsSet()&&Original.Pose->Valid()&&Original.Pose->Scene==TEXT("diner")
+       &&Original.Pose->Eye.Equals(S47Three::ToThree(Lens),.02)
+       &&FVector::DotProduct(Original.Pose->Forward,(S47Three::ToThree(Center)-Original.Pose->Eye).GetSafeNormal())>.996,
+       TEXT("actual rendered album JPEG and exposure pose retained for review")))return;
+    if(!Check(HasSubject(Original)&&Original.Grade>=S47PhotoLoop::GradeFaint&&Original.GazeSeen==Source
+       &&S47Gaze::PhotoSeenDuring(Source,1,0.,1e300),TEXT("the native album graded the field subject and recorded this gaze proof")))return;
+    M->PhotoLab->Toggle();
+    Go(43);return;
+   }
+   if(Stage==43&&Up&&Age-At<.5)return;
+   if(Stage==44&&Age-At<.5)return;
+   const auto& Log=FS47HiveFieldManifest::Consequences();
+   if(!Check(!Up&&!Lead&&!Own&&!Body&&F.HasFinding(Finding)&&Log.Num()==1&&Log[0].Night==1&&Log[0].SourceId==Source
+      &&Log[0].Area==TEXT("land")&&Log[0].AnchorId==TEXT("east_ridge")&&Log[0].bFollowed&&!Log[0].bNextNightAtSaro
+      &&FS47HiveFieldManifest::FollowedCount()==1&&FS47HiveFieldManifest::IgnoredCount()==0
+      &&!FS47HiveFieldManifest::ShouldPrioritizeSaro(2),TEXT("one followed ridge incident and one field finding, no ignored-night priority")))return;
+   if(Stage==43)
+   {
+    const auto Watches=S47Gaze::Records().FilterByPredicate([&](const S47Gaze::FRecord& R){return R.Id==Source&&R.Night==1;});
+    if(!Check(!S47NightTally::Busy()&&Events.Num()==1&&Events[0].Start==S47J::Num(Snapshot,TEXT("row"))
+       &&Events[0].End>Events[0].Start&&Events[0].End>=S47J::Num(Snapshot,TEXT("shutter"))
+       &&Events[0].End<S47J::Num(Snapshot,TEXT("deadline"))&&Events[0].Why==TEXT("photographed")
+       &&Watches.Num()==1&&Watches[0].Verdict==S47Gaze::EVerdict::Seen&&Watches[0].Secs<S47Gaze::SeenSecs,
+       TEXT("F10 closed the same row as photographed before an unaided Seen verdict or timeout")))return;
+    if(!CheckPeak(true))return;
+    auto Row=S47J::New();S47J::Set(Row,TEXT("f10Reason"),Events[0].Why);S47J::Set(Row,TEXT("end"),Events[0].End);
+    S47J::Set(Row,TEXT("start"),Events[0].Start);S47J::Set(Row,TEXT("sightSeconds"),Watches[0].Secs);
+    Evidence.Add(MakeShared<FJsonValueObject>(Row));
+    if(!Restore(TEXT("ticker-photo")))return;
+    Go(44);return;
+   }
+   if(!Check(Restores==2&&Album.Shots().Num()==CameraShots+1&&Album.Left()==CameraFilm-1
+      &&Album.Shots().Last().Id==RetainedPhotoId&&Album.Shots().Last().Url==RetainedPhotoUrl
+      &&HasSubject(Album.Shots().Last())&&Album.Shots().Last().GazeSeen==Source&&Album.Shots().Last().Grade>=S47PhotoLoop::GradeFaint,
+      TEXT("disk Continue preserved the exact graded exposure, gaze ID and film count")))return;
+   Finish(true,TEXT("PARTIAL: ActivePhoto on one live horizon light, physical shutter and disk Continue"));return;
+  }
+  if(Stage==4||Stage==5)
+  {
+   if(!Check(M->World->Area==TEXT("saro")&&M->Web->Area()==TEXT("saro"),TEXT("manifest observed at SARO")))return;
+   const FVector Target(S47J::Num(Snapshot,TEXT("x")),S47J::Num(Snapshot,TEXT("y")),0.);
+   TInlineComponentArray<UStaticMeshComponent*> Meshes(M->Web.Get());
+   int32 Bodies=0,AtPoint=0;
+   for(auto* C:Meshes)if(IsValid(C)&&C->IsRegistered()&&C->IsVisible()&&!C->bHiddenInGame&&C->GetStaticMesh()
+     &&C->GetStaticMesh()->GetPathName()==TEXT("/Game/Licensed/TripoFleet/ufo_saucer/SM_TripoFleet_Saucer.SM_TripoFleet_Saucer"))
+   {
+    ++Bodies;
+    if(FVector::Dist2D(C->GetComponentLocation(),Target)<1.)++AtPoint;
+   }
+   if(Up)
+   {
+    if(Lead||!Tracked||Bodies!=1||AtPoint!=1||FS47HiveFieldManifest::ActiveSourceId()!=Source
+       ||FS47HiveFieldManifest::ActiveAnchorId()!=TEXT("east_ridge"))
+    {Finish(false,TEXT("missing, duplicate or unexpected saucer, source, anchor or tally"));return;}
+    if(Stage==4)
+    {
+     // Both production Steps see the previous clock. Freeform advances it before this observer.
+     const double StartClock=S47J::Num(Snapshot,TEXT("lastLeadClock"),-1.);
+     const auto* Def=FS47FieldTicker::FindDef(FName(*Id));
+     if(!Check(Age-At>=4.&&Def&&Def->HoldS==150.&&StartClock>0.&&S47NightTally::Now()==StartClock
+        &&F.Clock()>=StartClock&&F.Clock()<=FS47FreeformSession::AdvanceClock(StartClock,.1)+1.e-6,
+        TEXT("lead handed off to one saucer on the exact live stage at the pre-step clock")))return;
+     if(!CheckPeak(true))return;
+     if(ActivePhoto)
+     {
+      S47J::Set(Snapshot,TEXT("row"),Events[0].Start);S47J::Set(Snapshot,TEXT("deadline"),StartClock+Def->HoldS);
+      // Use the projected location in the current SARO scene. WalkOver resolves the road scene.
+      M->Player->Place(Target.X*.01,Target.Y*.01+28.,UE_DOUBLE_PI);
+      Go(40);return;
+     }
+     if(SkipCase.StartsWith(TEXT("Active"))){ProbeSkip(true);return;}
+     S47J::Set(Snapshot,TEXT("deadline"),StartClock+Def->HoldS);Go(5);
+    }
+    return;
+   }
+   const double Deadline=S47J::Num(Snapshot,TEXT("deadline"),-1.);
+   if(!Check(Stage==5&&!Lead&&!Own&&!S47NightTally::Busy()&&!Bodies&&Events.Num()==1
+      &&Events[0].End>Events[0].Start&&Events[0].Why==TEXT("manifest timeout")
+      &&Deadline>0.&&Events[0].End>=Deadline&&Events[0].End<=FS47FreeformSession::AdvanceClock(Deadline,.1)+1.e-6,
+      TEXT("unobserved saucer timed out after its hold, removed its body and ended the same F10 row")))return;
+   if(!Restore(TEXT("ticker-ignored")))return;
+   Go(6);return;
+  }
+  const auto& History=FS47HiveFieldManifest::Consequences();
+  if(Stage==6)
+  {
+   if(Age-At<.5)return;
+   F.TestLiveRules();
+   if(!Check(Restores==2&&!Lead&&!Up&&!Own&&History.Num()==1&&History[0].Night==1&&!History[0].bFollowed
+      &&History[0].SourceId==Source&&History[0].Area==TEXT("land")&&History[0].AnchorId==TEXT("east_ridge")
+      &&History[0].bNextNightAtSaro&&FS47HiveFieldManifest::IgnoredCount()==1&&FS47HiveFieldManifest::FollowedCount()==0,
+      TEXT("unmodified Continue retained exactly one ignored incident")))return;
+   if(!Check(F.TestAdvance(86400.+19.35*3600.-F.Clock()),TEXT("advance the actual session to the second dusk")))return;
+   Go(7);return;
+  }
+  if(Stage!=7){Finish(false,TEXT("unexpected ticker test stage"));return;}
+  if(Age-At<.35)return;
+  const int32 Night=FS47FreeformSession::NightOf(F.Clock());
+  const bool Prefer=FS47HiveFieldManifest::ShouldPrioritizeSaro(Night);
+  const auto Next=FS47HiveFieldManifest::ResolveAnchorFor(M,TEXT("land"),TEXT("stage"),TEXT("east_ridge"),Prefer);
+  if(!Check(Night==2&&History.Num()==1&&Prefer&&!FS47HiveFieldManifest::ShouldPrioritizeSaro(1)
+     &&FS47HiveFieldManifest::ShouldPrioritizeSaro(3)&&!FS47HiveFieldManifest::ShouldPrioritizeSaro(4)
+     &&Next.Area==TEXT("saro")&&Next.Source==S47AnchorRegistry::ESource::LiveActor&&Next.Actor.IsValid(),
+     TEXT("night two selects a live SARO point and the priority window ends after night three")))return;
+  Finish(true,TEXT("PARTIAL: seeded lead, saucer, timeout, tally end, Continue and next-night anchor priority"));return;
+ }
+#endif
  if(!bInit)
  {
   FString TuneShotsArg; // TUNE-SHOTS-20261203 (-S47TuneShots=<dir>)
