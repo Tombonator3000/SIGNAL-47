@@ -14,6 +14,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Math/RandomStream.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/PackageName.h"
 #include "RenderUtils.h"
 #include "StaticMeshResources.h"
@@ -23,6 +25,7 @@
 #include "S47SaroSurfaces.h"
 #include "S47Three.h"
 #include "S47Web.h"
+#include "S47WorldLayer.h"
 #include "UObject/UObjectIterator.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroHeroDress, Log, All);
@@ -94,7 +97,10 @@ namespace S47SaroHeroDressLocal
 		int32 Crumbs = 0, Spills = 0, Ruts = 0;
 		TWeakObjectPtr<USpotLightComponent> LowFill, Sky, SkyWall;
 		float SkyKey = -1;
+		bool bToneAudit = false;
+		float SampleWet = -1.f, SampleDim = -1.f;
 		int32 WallPales = 0, Fores = 0;
+		TArray<TWeakObjectPtr<UDecalComponent>> Arrival; // level-owned, never in All
 		// round 32 (NATURE5, s47.look.Nature): the dust's thin veil from the tar into the yard
 		TWeakObjectPtr<UMaterialInstanceDynamic> VeilMid;
 		int32 Veils = 0, Splits = 0;
@@ -147,6 +153,8 @@ namespace S47SaroHeroDressLocal
 		}
 		// (round 10: the walls' lighting channels as they were)
 		for (const FState::FChannel& Ch : St.Channels) if (UPrimitiveComponent* P = Ch.Comp.Get()) P->SetLightingChannels(Ch.Was.bChannel0, Ch.Was.bChannel1, Ch.Was.bChannel2);
+		if (AS47Web* W = St.Web.Get(); W && W->SaroLayer)
+			for (const auto& D : St.Arrival) W->SaroLayer->SetDecalVisible(D.Get(), false);
 		for (const TWeakObjectPtr<USceneComponent>& C : St.All) if (USceneComponent* P = C.Get()) P->DestroyComponent();
 		const TWeakObjectPtr<AS47Web> Web = St.Web;
 		if (St.bBuilt) UE_LOG(LogS47SaroHeroDress, Display, TEXT("S47: SARO hero dress removed (%d components)"), St.All.Num());
@@ -895,6 +903,59 @@ namespace S47SaroHeroDressLocal
 		St.All.Add(D);
 		return D;
 	}
+	// Only these two deterministic groups have stable indices. The level owns the
+	// projection, while one MID per group still drives both level and fallback decals.
+	void Arrival(AS47Web* W, UMaterialInterface* Base, UMaterialInstanceDynamic* Shared, const TCHAR* Group, int32 Index,
+		const FVector& At, const FRotator& Rot, const FVector& Size)
+	{
+		const FString Key = FString::Printf(TEXT("S47SaroDecal.Arrival%s_%03d"), Group, Index);
+		if (!IsValid(Base) || !IsValid(Shared) || Shared->Parent.Get() != Base)
+		{
+			UE_LOG(LogS47SaroHeroDress, Error, TEXT("S47: invalid arrival material driver for %s"), *Key);
+			return;
+		}
+		const FName Tag(*Key);
+		UMaterialInstanceDynamic* Bound = nullptr;
+		UDecalComponent* D = W->SaroLayer ? W->SaroLayer->ClaimDecal(Tag, Base, Bound, Shared) : nullptr;
+		// Old levels have no key. A present key that fails validation can still be visible,
+		// including after a material was changed while the previous lease was live.
+		if (!D && W->SaroLayer && W->SaroLayer->HasDecalKey(Tag))
+		{
+			UE_LOG(LogS47SaroHeroDress, Error, TEXT("S47: arrival binding rejected for %s, level decal left intact"), *Key);
+			return;
+		}
+		const bool bLevel = D != nullptr;
+		if (D)
+		{
+			St.Arrival.Add(D);
+			W->SaroLayer->SetDecalVisible(D, true);
+		}
+		else
+		{
+			D = NewObject<UDecalComponent>(W);
+			D->SetDecalMaterial(Shared);
+			D->DecalSize = Size;
+			D->SetFadeScreenSize(.002f);
+			D->SetupAttachment(W->GetRootComponent());
+			D->RegisterComponent();
+			D->SetWorldLocationAndRotation(At, Rot);
+			St.All.Add(D);
+		}
+		static const bool bAudit = FParse::Param(FCommandLine::Get(), TEXT("S47ArrivalDecalAudit"));
+		if (bAudit)
+		{
+			const FVector P = D->GetComponentLocation(), S = D->DecalSize;
+			const FQuat Q = D->GetComponentQuat();
+			const bool bPlan = D->GetComponentTransform().Equals(FTransform(Rot, At), .0001) && S.Equals(Size, .0001);
+			const bool bActive = D->IsRegistered() && !D->GetOwner()->IsHidden() && D->IsVisible() && !D->bHiddenInGame
+				&& Shared && D->GetDecalMaterial() == Shared && Shared->Parent.Get() == Base;
+			UE_LOG(LogS47SaroHeroDress, Display, TEXT("S47_ARRIVAL key=%s level=%d plan=%d xyz=%.9f,%.9f,%.9f quat=%.12f,%.12f,%.12f,%.12f size=%.9f,%.9f,%.9f active=%d"),
+				*Key, int32(bLevel), int32(bPlan), P.X, P.Y, P.Z, Q.X, Q.Y, Q.Z, Q.W, S.X, S.Y, S.Z, int32(bActive));
+			UE_LOG(LogS47SaroHeroDress, Display, TEXT("S47_ARRIVAL_BIND key=%s component=%u mid=%u fade=%.6f sort=%d"),
+				*Key, D->GetUniqueID(), Shared ? Shared->GetUniqueID() : 0u, D->FadeScreenSize, D->SortOrder);
+			St.bToneAudit = true;
+		}
+	}
 	void BuildWallGrime(AS47Web* W, const FS47SaroHero::FTable& T)
 	{
 		UMaterialInterface* Base = Load(DecalPath);
@@ -938,7 +999,10 @@ namespace S47SaroHeroDressLocal
 				{
 					const float Wide = P.FRandRange(.22f, .6f), Run = P.FRandRange(.55f, 1.f);
 					if (&F == &WallFaces[0] && A > -1.2 && A < 1.9) continue;
-					LayWall(W, Pale, F, A, F.Top - .05, Wide, F.Reach * Run); ++St.WallPales;
+					const FVector At = F.bAlongX ? FVector(A, F.Top - .05, F.At) : FVector(F.At, F.Top - .05, A);
+					const FVector Into = S47Three::DirToUE(F.bAlongX ? FVector(0, 0, -F.Out) : FVector(-F.Out, 0, 0));
+					Arrival(W, Base, Pale, TEXT("Pale"), St.WallPales++, S47Three::ToUE(At),
+						FRotationMatrix::MakeFromXZ(Into, FVector::UpVector).Rotator(), FVector(18., Wide * 100., F.Reach * Run * 100.));
 				}
 		}
 		// round 11: the plinths' top ledge under the wall packs (the annex's south wall, the wing's): a dark, matte strip along it
@@ -948,12 +1012,10 @@ namespace S47SaroHeroDressLocal
 			St.LedgeMid = Ledge;
 			// (X its middle, Z the wall's face, Half its half length: longer than the wall, the strip's round ends lie beyond it)
 			const struct { double X, Z, Half; } Ledges[] = { { -2., 10.8, 5.4 }, { 29.6, 5.5, 11.2 } };
+			int32 Index = 0;
 			for (const auto& Lg : Ledges)
-			{
-				UDecalComponent* Dc = Lay(W, Ledge, Lg.X, 0., Lg.Z + .05, Lg.Half, 7., 0.);
-				Dc->DecalSize = FVector(7., 22., Lg.Half * 100.);
-				Dc->MarkRenderStateDirty();
-			}
+				Arrival(W, Base, Ledge, TEXT("Ledge"), Index++, S47Three::ToUE(FVector(Lg.X, 0., Lg.Z + .05)),
+					FRotator(-90., 0., 0.), FVector(7., 22., Lg.Half * 100.));
 		}
 		if (T.WallFoot > 0)
 		{
@@ -999,6 +1061,25 @@ namespace S47SaroHeroDressLocal
 			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(T.LedgeDim, 0.f, 1.f));
 			D->SetScalarParameterValue(TEXT("Roughness"), .97f);
 			D->SetScalarParameterValue(TEXT("Break"), .15f); D->SetScalarParameterValue(TEXT("Size"), 30.f); D->SetScalarParameterValue(TEXT("Soft"), .05f);
+		}
+		// Audit only. Read both drivers again as light or weather changes in the same Web.
+		if (St.bToneAudit || (St.SampleWet >= 0.f &&
+			(FMath::Abs(St.SampleWet - Wet) > .025f || FMath::Abs(St.SampleDim - Dim) > .025f)))
+		{
+			const bool bFirst = St.bToneAudit;
+			St.bToneAudit = false;
+			St.SampleWet = Wet;
+			St.SampleDim = Dim;
+			for (UMaterialInstanceDynamic* Mid : { St.PaleMid.Get(), St.LedgeMid.Get() })
+			{
+				if (!Mid) continue;
+				FLinearColor C = FLinearColor::Black;
+				float Opacity = 0.f;
+				const bool bRead = Mid->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Color")), C)
+					&& Mid->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Opacity")), Opacity);
+				UE_LOG(LogS47SaroHeroDress, Display, TEXT("%s mid=%u read=%d rgb=%.7f,%.7f,%.7f opacity=%.7f wet=%.7f dim=%.7f streak=%.7f ledge=%.7f"),
+					bFirst ? TEXT("S47_ARRIVAL_TONE") : TEXT("S47_SURFACE_TONE"), Mid->GetUniqueID(), int32(bRead), C.R, C.G, C.B, Opacity, Wet, Dim, T.WallStreak, T.LedgeDim);
+			}
 		}
 		if (UMaterialInstanceDynamic* D = St.DampMid.Get())
 		{

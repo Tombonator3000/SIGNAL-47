@@ -350,20 +350,31 @@ void FS47WorldLayer::IndexSaroParts(ULevel* Level)
  }
 }
 
-UDecalComponent* FS47WorldLayer::ClaimDecal(FName Key, UMaterialInterface* Parent, UMaterialInstanceDynamic*& OutMID)
+UDecalComponent* FS47WorldLayer::ClaimDecal(FName Key, UMaterialInterface* Parent, UMaterialInstanceDynamic*& OutMID,
+   UMaterialInstanceDynamic* Shared)
 {
  OutMID = nullptr;
+ if (Shared && (!IsValid(Shared) || Shared->Parent.Get() != Parent)) return nullptr;
  ULevel* Level = Get();
  AActor* A = DecalActors.FindRef(Key).Get();
  if (!Level || !A || !IsValid(Parent)) return nullptr;
  auto* D = Cast<UDecalComponent>(A->GetRootComponent());
  if (!IsValid(D) || D->GetOwner() != A || A->GetLevel() != Level || !A->ActorHasTag(Key)
      || A->GetClass() != ADecalActor::StaticClass() || !D->IsRegistered()) return nullptr;
- if (const FDecalLease* Existing = DecalLeases.Find(D))
+ if (FDecalLease* Existing = DecalLeases.Find(D))
  {
   auto* Mid = Existing->Applied.Get();
   if (!Mid || Existing->Key != Key || Existing->Owner.Get() != A || Existing->Before.Get() != Parent
       || D->GetDecalMaterial() != Mid) return nullptr;
+  // Hero dress rebuilds its two shared drivers on re-entry or a shape change.
+  // Only replace our own previous binding, never an intervening material edit.
+  if (Shared && Shared != Mid)
+  {
+   if (Mid->GetOuter() != Shared->GetOuter()) return nullptr;
+   D->SetDecalMaterial(Shared);
+   if (D->GetDecalMaterial() != Shared) return nullptr;
+   Existing->Applied = Mid = Shared;
+  }
   OutMID = Mid;
   return D;
  }
@@ -373,10 +384,10 @@ UDecalComponent* FS47WorldLayer::ClaimDecal(FName Key, UMaterialInterface* Paren
      || D->GetDecalMaterial() != Parent || Parent->IsA<UMaterialInstanceDynamic>()
      || D->GetComponentTransform().ContainsNaN() || D->DecalSize.ContainsNaN() || D->DecalSize.GetMin() <= 0.)
  {
-  UE_LOG(LogTemp, Error, TEXT("S47 SARO: incompatible decal %s, retaining runtime fallback"), *Key.ToString());
+  UE_LOG(LogTemp, Error, TEXT("S47 SARO: incompatible decal %s"), *Key.ToString());
   return nullptr;
  }
- auto* Mid = UMaterialInstanceDynamic::Create(Parent, D);
+ auto* Mid = Shared ? Shared : UMaterialInstanceDynamic::Create(Parent, D);
  if (!Mid || Mid->Parent.Get() != Parent) return nullptr;
  D->SetDecalMaterial(Mid);
  if (D->GetDecalMaterial() != Mid) return nullptr;
@@ -405,28 +416,33 @@ bool FS47WorldLayer::SetDecalVisible(UDecalComponent* Decal, bool bVisible)
 
 void FS47WorldLayer::AuditDecals(FName Area, bool bInside)
 {
- int32 Wing = 0, Wear = 0, Valid = 0;
+ int32 Wing = 0, Wear = 0, Valid = 0, ArrivalCount = 0, ArrivalValid = 0, ArrivalVisible = 0;
  for (const auto& Pair : DecalLeases)
  {
   auto* D = Pair.Key.Get();
   auto* Owner = Pair.Value.Owner.Get();
   if (!D || !Owner || !D->IsRegistered() || !Bound.IsValid() || Owner->GetLevel() != Bound.Get()
       || D->GetOwner() != Owner || !Pair.Value.Applied.IsValid() || D->GetDecalMaterial() != Pair.Value.Applied.Get()) continue;
-  ++Valid;
+  const bool bArrival = Pair.Value.Key.ToString().StartsWith(TEXT("S47SaroDecal.Arrival"));
+  if (bArrival) ++ArrivalValid;
+  else ++Valid;
   if (Owner->IsHidden() || !D->IsVisible() || D->bHiddenInGame) continue;
-  if (Pair.Value.Key.ToString().StartsWith(TEXT("S47SaroDecal.EastWingGrime_"))) ++Wing;
+  if (bArrival) ++ArrivalVisible;
+  else if (Pair.Value.Key.ToString().StartsWith(TEXT("S47SaroDecal.EastWingGrime_"))) ++Wing;
   else ++Wear;
  }
  int32 UnclaimedVisible = 0;
  for (const auto& Entry : DecalActors)
  {
+  if (Entry.Key.ToString().StartsWith(TEXT("S47SaroDecal.Arrival"))) ++ArrivalCount;
   AActor* A = Entry.Value.Get();
   if (!A || A->IsHidden()) continue;
   auto* D = Cast<UDecalComponent>(A->GetRootComponent());
   if (D && D->IsRegistered() && D->IsVisible() && !D->bHiddenInGame && !DecalLeases.Contains(D)) ++UnclaimedVisible;
  }
- const FString Line = FString::Printf(TEXT("area=%s inside=%d valid=%d/%d wing=%d wear=%d unclaimed_visible=%d"),
-   *Area.ToString(), int32(bInside), Valid, DecalActors.Num(), Wing, Wear, UnclaimedVisible);
+ const FString Line = FString::Printf(TEXT("area=%s inside=%d valid=%d/%d wing=%d wear=%d unclaimed_visible=%d arrival_valid=%d/%d arrival_visible=%d"),
+   *Area.ToString(), int32(bInside), Valid, DecalActors.Num() - ArrivalCount, Wing, Wear, UnclaimedVisible,
+   ArrivalValid, ArrivalCount, ArrivalVisible);
  if (LastDecalAudit == Line) return;
  LastDecalAudit = Line;
  UE_LOG(LogTemp, Display, TEXT("S47 SARO decal visibility %s"), *Line);

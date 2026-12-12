@@ -269,6 +269,8 @@ def assemble(mode):
     restroom = toilet.manifest()
     # Only the byte-identical last pre-Dale map can omit all 72 placements.
     saro = hashlib.sha256((MAPS / 'SARO_Observatory.umap').read_bytes()).hexdigest()
+    import append_saro_arrival as arrival
+    arrival_keys = set() if saro in (PRE_DALE, PRE_CONTROL, arrival.ORIGINAL) else arrival.KEYS
     legacy = saro == PRE_DALE
     control = {}
     if saro not in (PRE_DALE, PRE_CONTROL):
@@ -373,6 +375,9 @@ def assemble(mode):
                                 'invalid town light ' + tag)
                     if prefix in ('S47TownDecal.', 'S47SaroDecal.'):
                         require(isinstance(actor.root_component, unreal.DecalComponent), 'invalid decal ' + tag)
+                    if tag.casefold().startswith(arrival.PREFIX.casefold()):
+                        require(tag in arrival_keys, 'unexpected arrival role ' + tag)
+                        arrival.check(actor, tag)
                     keys.add(tag.casefold())
     require(all(counts[name] > 0 for name in LAYERS), 'empty layer')
     require(markers == Counter({k: 1 for k in LAYERS if k != 'CalicheWorld_Art'}), f'sentinels {markers}')
@@ -396,10 +401,12 @@ def assemble(mode):
     unreal.log(f'S47 Mesa: {len(mesa)} placements, {mesa_present} present, {len(mesa)-mesa_present} without local model')
     require(control_present == len(control) and {k for k in keys if k.startswith(CONTROL.casefold())} == {k.casefold() for k in control}, 'Control key set')
     unreal.log(f'S47 Control: {len(control)} placements, {control_present} present')
-    require(counts['SARO_Observatory'] - len(dale) - len(control) == 487 and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
+    require({k for k in keys if k.startswith(arrival.PREFIX.casefold())} == {k.casefold() for k in arrival_keys},
+            'arrival key set')
+    require(counts['SARO_Observatory'] - len(dale) - len(control) - len(arrival_keys) == 487 and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
     for prefix, expected in [('s47saropart.', 177 + len(dale) + len(control)), (toilet.PREFIX.casefold(), 6), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
                              ('s47saropart.eastwing.eastwingprop_', 54), (shell.PREFIX.casefold(), 5),
-                             ('s47sarodecal.', 289), ('s47townpart.', 729 + len(mesa) + len(boxes) + len(yard)), ('s47townpart.convent.', 105 + len(boxes)),
+                             ('s47sarodecal.', 289 + len(arrival_keys)), ('s47townpart.', 729 + len(mesa) + len(boxes) + len(yard)), ('s47townpart.convent.', 105 + len(boxes)),
                              ('s47towndecal.', 148), ('s47townlight_', 138), ('s47anchor.saro.', 20), ('s47anchor.town.', 12)]:
         require(sum(k.startswith(prefix) for k in keys) == expected, 'reference count ' + prefix)
     unreal.log(f'S47 preview actors {dict(counts)} markers {dict(markers)}')

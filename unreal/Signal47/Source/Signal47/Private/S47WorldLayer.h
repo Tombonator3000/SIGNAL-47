@@ -33,7 +33,10 @@ struct FS47WorldLayer
  enum class EWingPart : uint8 { Prop, Finish, Structure };
  UStaticMeshComponent* ClaimWingPart(AS47Web* Web, FName Tag, const UStaticMesh* Expected, EWingPart Kind = EWingPart::Prop);
  // Full S47SaroDecal.<ComponentName> key. Placement and projection belong to the level.
- UDecalComponent* ClaimDecal(FName Key, UMaterialInterface* Parent, UMaterialInstanceDynamic*& OutMID);
+ // An invalid or ambiguous level entry still owns its key. A second projector must not cover it.
+ bool HasDecalKey(FName Key) const { return DecalActors.Contains(Key); }
+ UDecalComponent* ClaimDecal(FName Key, UMaterialInterface* Parent, UMaterialInstanceDynamic*& OutMID,
+   UMaterialInstanceDynamic* Shared = nullptr);
  // False only for non-layer components. A replaced decal no longer accepts driver writes.
  bool SetDecalVisible(UDecalComponent* Decal, bool bVisible);
  void AuditDecals(FName Area, bool bInside);

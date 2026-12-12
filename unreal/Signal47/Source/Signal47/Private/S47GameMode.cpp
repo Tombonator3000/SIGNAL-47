@@ -14,6 +14,9 @@
 #include "Engine/LevelStreaming.h"
 #include "Engine/Level.h"
 #include "Components/RectLightComponent.h"
+#include "Components/DecalComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/ScopeExit.h"
 #include "S47WorldLayer.h"
 
 static bool S47CheckOwners(UWorld* W, int32 WantedWeb, int32 WantedStory)
@@ -36,6 +39,93 @@ static bool S47CheckOwners(UWorld* W, int32 WantedWeb, int32 WantedStory)
 	UE_LOG(LogTemp, Display, TEXT("S47 world owners web=%d story=%d"), Web, Story);
 	return Web == WantedWeb && Story == WantedStory;
 }
+
+// Only the isolated two-Web test. No player or Hero tick is involved.
+struct FS47ArrivalReuse
+{
+	struct FPart
+	{
+		FName Key;
+		TWeakObjectPtr<AActor> Actor;
+		TWeakObjectPtr<UDecalComponent> Decal;
+	};
+	TArray<FPart> Parts;
+	TWeakObjectPtr<ULevel> Saro;
+	TWeakObjectPtr<UMaterialInterface> Base;
+	TWeakObjectPtr<UDecalComponent> Changed;
+	TWeakObjectPtr<UMaterialInstanceDynamic> Override;
+
+	bool Original() const
+	{
+		if (!Saro.IsValid() || !Base.IsValid() || Parts.Num() != 39) return false;
+		for (const FPart& P : Parts)
+		{
+			auto* D = P.Decal.Get();
+			auto* A = P.Actor.Get();
+			if (!D || !A || A->GetLevel() != Saro.Get() || !Saro->Actors.Contains(A) || A->GetRootComponent() != D || D->GetOwner() != A || !A->ActorHasTag(P.Key)
+				|| !A->IsHidden() || !D->IsRegistered() || !D->GetVisibleFlag() || D->bHiddenInGame
+				|| D->GetDecalMaterial() != Base.Get()) return false;
+		}
+		return true;
+	}
+
+	bool Borrow(AS47Web* Web, int32 Round)
+	{
+		auto* Layer = Web->SaroLayer.Get();
+		auto* Level = Layer ? Layer->Get() : nullptr;
+		if (!Level || Level->GetOutermost()->GetName() != TEXT("/Game/Signal47/Maps/SARO_Observatory")) return false;
+		if (Round == 1)
+		{
+			Saro = Level;
+			Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Signal47/Look/M_SaroHero_GroundDecal.M_SaroHero_GroundDecal"));
+			for (AActor* A : Level->Actors) if (IsValid(A))
+				for (FName Tag : A->Tags) if (Tag.ToString().StartsWith(TEXT("S47SaroDecal.Arrival")))
+					Parts.Add(FPart{Tag, A, Cast<UDecalComponent>(A->GetRootComponent())});
+		}
+		if (Level != Saro.Get() || !Original()) return false;
+		auto* Pale = UMaterialInstanceDynamic::Create(Base.Get(), Web);
+		auto* Ledge = UMaterialInstanceDynamic::Create(Base.Get(), Web);
+		if (!Pale || !Ledge || Pale == Ledge || Pale->Parent.Get() != Base.Get() || Ledge->Parent.Get() != Base.Get()) return false;
+		for (int32 I = 0; I < 39; ++I)
+		{
+			const FName Key(*FString::Printf(TEXT("S47SaroDecal.Arrival%s_%03d"), I < 37 ? TEXT("Pale") : TEXT("Ledge"), I < 37 ? I : I - 37));
+			const FPart* P = Parts.FindByPredicate([Key](const FPart& Part) { return Part.Key == Key; });
+			if (!P || !Layer->Borrows(P->Actor.Get())) return false;
+			auto* Shared = I < 37 ? Pale : Ledge;
+			UMaterialInstanceDynamic* Bound = nullptr;
+			auto* D = Layer->ClaimDecal(Key, Base.Get(), Bound, Shared);
+			if (!D || D != P->Decal.Get() || Bound != Shared || D->GetDecalMaterial() != Shared
+				|| D->GetOwner()->IsHidden() || !D->IsVisible() || !Layer->SetDecalVisible(D, false) || D->GetVisibleFlag()) return false;
+		}
+		if (Round == 2)
+		{
+			// One later writer wins, both now and through EndPlay. Leave the component
+			// visible as it was originally, since our lease no longer owns its flags.
+			const FPart& P = Parts[0];
+			auto* D = P.Decal.Get();
+			if (!Layer->SetDecalVisible(D, true) || !D->IsVisible()) return false;
+			Changed = D;
+			Override = UMaterialInstanceDynamic::Create(Base.Get(), D);
+			if (!Override.IsValid()) return false;
+			D->SetDecalMaterial(Override.Get());
+			UMaterialInstanceDynamic* Bound = nullptr;
+			auto* Replacement = P.Key.ToString().Contains(TEXT("ArrivalPale_")) ? Ledge : Pale;
+			if (Layer->ClaimDecal(P.Key, Base.Get(), Bound, Replacement) || Bound || !Layer->SetDecalVisible(D, false)
+				|| !D->GetVisibleFlag() || D->GetDecalMaterial() != Override.Get()) return false;
+		}
+		return true;
+	}
+
+	bool UndoOverride()
+	{
+		auto* D = Changed.Get();
+		if (!D || !Override.IsValid() || !Base.IsValid() || D->GetDecalMaterial() != Override.Get()) return false;
+		const bool bVisible = D->GetVisibleFlag();
+		D->SetDecalMaterial(Base.Get());
+		Changed.Reset();
+		return bVisible;
+	}
+};
 
 // Real Web BeginPlay/EndPlay in the same game world, before HUD timers or a player session.
 // Keep all five authored streams and their original level objects. Only projections may come and go.
@@ -72,6 +162,9 @@ static bool S47CheckWebReuse(UWorld* W)
 	if (FixtureLights() != 0) return false;
 	TSet<TWeakObjectPtr<AActor>> Original;
 	for (AActor* A : W->PersistentLevel->Actors) if (IsValid(A)) Original.Add(A);
+	const bool bArrival = FParse::Param(FCommandLine::Get(), TEXT("S47ArrivalDecalAudit"));
+	FS47ArrivalReuse Arrival;
+	ON_SCOPE_EXIT { if (Arrival.Changed.IsValid()) Arrival.UndoOverride(); };
 	for (int32 Round = 1; Round <= 2; ++Round)
 	{
 		UE_LOG(LogTemp, Display, TEXT("S47 Web reuse round %d"), Round);
@@ -79,9 +172,16 @@ static bool S47CheckWebReuse(UWorld* W)
 		if (!IsValid(Web) || !Web->HasActorBegunPlay() || !Web->IsLoaded() || !Web->HasBakedTerrainRoads()
 			|| !Web->HasBakedOutposts() || !S47CheckOwners(W, 1, 0) || !SameLevels()
 			|| W->GetStreamingLevels().Num() != 8 || FixtureLights() != 18) return false;
+		const bool bClaimed = !bArrival || Arrival.Borrow(Web, Round);
 		if (!Web->Destroy()) return false;
 		FS47WorldLayer::FlushRetired(W);
 		W->FlushLevelStreaming(EFlushLevelStreamingType::Full);
+		if (bArrival)
+		{
+			if (!bClaimed || (Round == 2 && !Arrival.UndoOverride()) || !Arrival.Original()) return false;
+			UE_LOG(LogTemp, Display, TEXT("S47 Web reuse arrival round %d: claimed 39/39 hidden 39/39 shared 37+2 restored %d override %d original 39/39"),
+				Round, Round == 1 ? 39 : 38, Round == 2 ? 1 : 0);
+		}
 		bool Clean = true;
 		for (const TWeakObjectPtr<AActor>& A : Original)
 			if (!A.IsValid() || A->GetLevel() != W->PersistentLevel || !W->PersistentLevel->Actors.Contains(A.Get()))
