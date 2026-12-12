@@ -1,5 +1,7 @@
 #include "S47FreeformTest.h"
 #include "S47Convent.h"
+#include "S47EastWing.h"
+#include "Components/RectLightComponent.h"
 #include "S47OneStation.h"
 #include "S47SmallHints.h"
 #include "S47CalicheLift.h"
@@ -118,6 +120,12 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
   S47J::Set(O,TEXT("method"),TEXT("Isolated native Freeform integration: actual timed encoder settling, acquisition and audio; production workstation callbacks, full disk/Flow restores, accelerated day transitions and explicit event fixtures. Screenshots are native Vulkan. Fixture placement does not establish a natural town drive or human input/listening."));
  if(FParse::Param(FCommandLine::Get(),TEXT("S47BenchFeederTest")))
   S47J::Set(O,TEXT("method"),TEXT("PARTIAL: third-day disk fixture, explicit field placements, bench and delivery, service and forced events through feeder repair and Continue."));
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47TubeSwitchTest")))
+ {
+  S47J::Set(O,TEXT("scope"),TEXT("partial-eastwing-switch"));
+  S47J::Set(O,TEXT("partial"),true);
+  S47J::Set(O,TEXT("method"),TEXT("PARTIAL: day three, placed walker, physical switch ray and use, calibration bench off/on/off. Review the frames separately."));
+ }
  if(FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTripHoldTest")))
  {
   S47J::Set(O,TEXT("method"),TEXT("Explicit receiver tuning and one array target command; real generated pulsar job, timed acquisition, retained original, internal control, Roam/StartTrip busy callback and ordinary stationary exit. Frame samples compare native encoders, control progress and world clock through the actual transition; no bBusy write, natural commute or OS-input claim."));
@@ -770,7 +778,8 @@ void FS47FreeformTest::Step(double Dt)
   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   Root=FPaths::ProjectSavedDir()/TEXT("FreeformTest");IFileManager::Get().MakeDirectory(*Root,true);
   if(!Check(User.StartsWith(TEXT("/tmp/")),TEXT("explicit isolated temporary profile required")))return;
-  if(FParse::Param(FCommandLine::Get(),TEXT("S47BenchFeederTest")))
+  const bool TubeProbe=FParse::Param(FCommandLine::Get(),TEXT("S47TubeSwitchTest"));
+  if(TubeProbe||FParse::Param(FCommandLine::Get(),TEXT("S47BenchFeederTest")))
   {
    TArray<FString> Tokens,Switches;
    FCommandLine::Parse(FCommandLine::Get(),Tokens,Switches);
@@ -784,7 +793,7 @@ void FS47FreeformTest::Step(double Dt)
    {
     if(Arg==TEXT("S47FreeformTestFrom=")+From){++Sources;continue;}
     if(Arg.StartsWith(TEXT("S47"))&&Arg!=TEXT("S47Freeform")&&Arg!=TEXT("S47FreeformTest")
-     &&Arg!=TEXT("S47BenchFeederTest")&&Arg!=TEXT("S47Relaunched"))Isolated=false;
+     &&Arg!=(TubeProbe?TEXT("S47TubeSwitchTest"):TEXT("S47BenchFeederTest"))&&Arg!=TEXT("S47Relaunched"))Isolated=false;
    }
    if(!Check(Isolated&&Sources==1,TEXT("PARTIAL bench and feeder requires isolated field resume")))return;
   }
@@ -2701,6 +2710,59 @@ void FS47FreeformTest::Step(double Dt)
   const int32 Photos=M->Night->Album->SaveData()->GetArrayField(TEXT("shots")).Num(),Left=M->Night->Album->Left();
   if(!Check(M->Night->Album->AddFilm(36)&&M->Night->Album->Left()==Left+36&&M->Night->Album->SaveData()->GetArrayField(TEXT("shots")).Num()==Photos,TEXT("loading fresh film preserves all archived photographs")))return;
   if(!Restore(TEXT("third-day")))return;F.Director->Stop();Go(20);return;
+ }
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47TubeSwitchTest")))
+ {
+  if(!M->Player||!M->World||!M->EastWing||!M->Inter||!M->Night||!M->Night->Flashlight||!F.Field||!M->UI)
+  {Finish(false,TEXT("missing switch test adapters"));return;}
+  if(FScreenshotRequest::IsScreenshotRequested())return;
+  const auto* Forced=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.eastwing.TubesTest"));
+  if(!Forced||Forced->GetInt()!=0||M->Night->Flashlight->bOn||!F.HasPowerForReactiveLight()
+     ||M->Web->Area()!=TEXT("saro")||M->World->Area!=TEXT("saro")||F.Day()!=3)
+  {Finish(false,TEXT("requires powered day three SARO, lamp off and no forced tubes"));return;}
+  const FString Key=TEXT("eastwing:tube-switch");
+  auto Aim=[&](bool Switch)
+  {
+   const FVector Stand=Switch?FVector(22.9,0,4.05):F.Field->StandPoint(TEXT("ff:bench"));
+   const FVector Target=Switch?FVector(22.9,1.30,5.239):F.Field->InteractionPoint(TEXT("ff:bench"));
+   M->Player->Place(Stand.X,Stand.Z,0);
+   const FVector D=Target-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);
+   M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+  };
+  if(Stage==20)
+  {
+   if(!Check(bFieldResume&&M->IsFreeform()&&M->EastWing->Built()&&bool(M->Player->OnUse),TEXT("native day three switch ready")))return;
+   M->UI->Close(true);Aim(false);Go(860,1.5);return;
+  }
+  if(Stage==860||Stage==863||Stage==866)
+  {
+   const bool Lit=Stage==863;
+   const auto State=M->EastWing->Save();
+   TInlineComponentArray<URectLightComponent*> Lamps(M->Web.Get());
+   int32 Total=0,On=0;
+   for(auto* L:Lamps)if(IsValid(L)&&L->GetName().StartsWith(TEXT("EastWingLight_")))
+   {
+    const bool Expect=Lit&&!L->GetName().StartsWith(TEXT("EastWingLight_Garage"));
+    if(!L->IsRegistered()||L->IsVisible()!=Expect||!(Expect?L->Intensity>0:L->Intensity==0))
+    {Finish(false,TEXT("unexpected tube output: ")+L->GetName());return;}
+    ++Total;if(Expect)++On;
+   }
+   if(!Check(Total==7&&On==(Lit?4:0)&&S47J::Bool(State,TEXT("tubes"),!Lit)==Lit&&!S47J::Bool(State,TEXT("garageTubes"),true)
+     &&M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE())==TEXT("ff:bench"),
+     FString::Printf(TEXT("ff:bench in ray, %d of %d tubes lit"),On,Total)))return;
+   Shot(Stage==860?TEXT("room-off"):Lit?TEXT("room-on"):TEXT("room-restored"));Go(Stage+1,.25);return;
+  }
+  if(Stage==861||Stage==864){Aim(true);Go(Stage+1,.55);return;}
+  if(Stage==862||Stage==865)
+  {
+   const FString Picked=M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE());
+   if(!Check(Picked==Key,TEXT("picked ")+Picked))return;
+   M->Player->OnUse(Picked);
+   if(!Check(S47J::Bool(M->EastWing->Save(),TEXT("tubes"),Stage!=862)==(Stage==862),TEXT("physical switch changed state")))return;
+   Aim(false);Go(Stage+1,3.5);return;
+  }
+  if(Stage==867){Finish(true,TEXT("PARTIAL east wing switch and bench off/on/off"));return;}
+  Finish(false,TEXT("unexpected tube test stage"));return;
  }
  if(Stage==20)
  {
