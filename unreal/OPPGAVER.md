@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2D og prøven for 3. Kl. 16.48 CET er 78651d877 lokalt kontrollpunkt. Se ~/scratch-bm/etappe6/quick_1212/layers/v2 og systemctl --user list-units 's47-e6-*' --state=running. Nye kartkopier i ~/scratch-bm/etappe6/backup, SARO_Observatory-records-1212 og Caliche_Outposts-seam-1212. Ikke gjenta append eller apply. Neste kodeprøve i wing, se county4.out før opprettelse av hovedkart. Ingen endring i arbeidsdelingen med wt-loopb 2181c8434, wt-n1 9d71308d8 og integrert wt-lift fe4d50dc6.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2D og forprøve av 3. Kl. 17.09 CET er østfløyen sikret på 62daec0da og 75c0ef6b0. I ~/scratch-bm/etappe6/quick_1212/layers/v2 ligger audio/active.out og filkontroll i audio/sources.sha. Sjekk systemctl --user list-units 's47-e6-*' --state=running før ny motorjobb via q.py. Neste er equipment-rx2 og county.sh preview 5 med county-v5.sha. Ikke gjenta flat/apply eller wing/append. Behold SARO_Observatory-wing-1212.umap, alle eldre sikringer og øvrige lokale endringer. wt-loopb 2181c8434, wt-n1 9d71308d8 og integrert wt-lift fe4d50dc6 uendret.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 

@@ -16,7 +16,13 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **2D | VERIFIED i editor kl. 16.48 CET** 78651d877, 11298 selvtester. SARO_Observatory 412 aktører. Kontrollert 316 beholdte og 96 nye arkivmodeller ved gjenåpning. I spill ble 96 modeller bundet og alle 66 etikettene beholdt riktig motiv. SARO fixes (T) 33/33 før og etter flytting. Alle fire arkivpar gjennomgått. G55 og G60 har igjen CPU-data. Generatoren nås uten gammel hylle og ganghindring. Seks andre kollisjonsbokser kan fortsatt ikke bedømmes fra denne prøven. Ingen endring av D333 eller Entry.
 
-**Station 01 | VERIFIED på delrute** Den svarte stripen er borte etter endret tegnretning på én flate. Alle 586 aktører kontrollert ved gjenåpning, 12/12 ved hytta, to landskap og fast kamera med kontrollbilder. Begge delprøvene tok mørkt interiørbilde på første bilderamme etter Fortsett. Behold første bilde og kontroller også etter innlasting. Kjør hele reisen med ni egne bilder før integrasjon. Kontroller også dekaler ved overgang med interiør på og av. Forrige kontroll med 17/17 gjaldt tidligere kart.
+**2D | VERIFIED i avgrenset editorprøve kl. 17.09 CET** 62daec0da. SARO_Observatory har nå 440 aktører. 412 tidligere og 28 nye kontrollerte ved gjenåpning. 28/28 bundet i spill med 81 detaljer, åtte strømstyrte materialspor og 12/12 kontroller av lyd og ruter ved blokkert personalutgang. 96 arkivdeler, 66 etiketter og 289 dekaler bekreftet. Fem bildepar gjennomgått. Sikkerhetskopi ~/scratch-bm/etappe6/backup/SARO_Observatory-wing-1212.umap. Siste selvtest på 78651d877, D333 fortsatt installert.
+
+**Station 01 | VERIFIED på delrute** Stripa er borte og 12/12 besto også med nytt bilde. Første bilderamme ved direkte innlasting var mørk med pågående shaderarbeid. Etter 90 bilder og minst tre sekunder var lamper, bord, radio og utsikt tilbake. Første bilde beholdt. Full reise med ni bilder og begge interiørinnstillinger for områdebytte gjenstår.
+
+**IN PROGRESS** Hurtigprøve av hindringer tok 46 s i motoren. Alle 992 gamle stolpetrekanter på N35 var fjernet. Ingen uleselige store modeller i prøven, seks kjente hindringer med interiøret skjult. 268 lokale bokser mot 274 i fullserien. Utvendig bokstreff kan koble en hylle til taket i arkivet. Kontroller inne i rommet før endelig konklusjon.
+
+**BLOCKED i første mottakerprøve** Den isolerte utviklerprøven krasjet i S47FreeformInWorldTest.cpp:409 før strømbrudd. Den leste Story-kanalen Carrier ved kjøring av Freeform. Rettelse mot ReceiverTexture under bygging. Normal spilling og installasjonen ble ikke brukt i prøven.
 
 **2C VERIFIED for to bonusprøver** Med 923 aktører besto Night Shift strømbrudd på 65,5 s og Dead Air stasjonskontroll med tre bilder og lukket spillprosess. Begge bruker 417 modeller, 138 lys og 148 dekaler. FS47TownSites::Begin krever Freeform for skole, Grange og de 205 delene på kirkegården. Fem bilder fra strømbruddet og tre fra Dead Air gjennomgått.
 
