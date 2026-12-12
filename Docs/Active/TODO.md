@@ -30,7 +30,7 @@ Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang kre
 - [x] **2D kontor | VERIFIED i delprøver** 69c7dc9f2. Tre varianter av office-corridor-west-east. Aktiv materialbinding, arkivvegg og vindusåpning etter toalettkutt. Bildeprøven viser korridoren. Kontroller fortsatt selve vinduet visuelt fra kontoret.
 
 - [x] **2D og 3 | VERIFIED i delprøver** Navigasjon i OPS, arkiv, antenneservice, eldre lagringsfelter og ti faktiske objektvalg i editor. Flytting, lagring og ny baking i isolert kart krever egen kontroll.
-- [ ] **2D OPS | IN PROGRESS** Kontroller glass og alle faner ved 100, 125, 150 og 200 % tekst. Sammenhold første bilde etter Fortsett i Station 01 med målt innfading.
+- [x] **2D OPS | VERIFIED i delprøve** 5a1c5f5f8. Bruk -S47OpsScaleAudit sammen med -S47OpsRecordsTest for ekstrabilder. Innfading dokumentert ved Station 01. Undersøk arkivgangen separat.
 - [ ] **5 før frysing** Avklar 63 usporede modeller i Content/Signal47/Baked uten tap av lokalt arbeid. Kontroller avhengigheter på endelig kart og i kokt kandidat. Se release/loose.json og refs1.json under arbeidsroten i oppgaveloggen.
 - [ ] **2D videre** Følg opp teksturvarsel i Jeep med målinger fra equipment-j4. Avklar øvrige statiske grupper og 698 Arrival-dekaler med dynamisk styrke og farge. Behold strømstyring, kollisjonsrektangler, kalendere og privat utstyr i drift.
   - **Gameplay Visibility Audit | DEFERRED** Landingssporet er IMPLEMENTERT og AKTIVERBART i styrt fotoprøve. Mørkt merke lavt i originalbildet selv om målet rapporteres i sentrum. Skjermbildet ved eksponering viser lukkeren. Undersøk OPPDAGBAR, FORSTÅELIG og VERIFISERT I VANLIG SPILL separat.

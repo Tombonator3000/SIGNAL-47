@@ -54,7 +54,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **2D og 3 | VERIFIED i delprøver ved 69c7dc9f2** På Main besto OPS-navigasjon 46/46, stasjonsarkiv 13/13, OPS-arkiv 6/6 og antenneservice 379/379 med seks gjenopprettinger. En eldre syntetisk lagring med storyDirector og spine besto Fortsett. Unreal Editor åpnet Main med fem undernivåer, 3 054 unike aktører og 70 anker-ID-er. Ti aktørvalg besto og kartfilene var uendret.
 
-**IN PROGRESS** Ved 200 % tekst var OPS-overskrifter overlappende og to faner utenfor glasset. Det første bildet etter Fortsett i Station 01 er svært mørkt selv med oppvarming. Undersøk faktisk innfading.
+**2D | VERIFIED på Main kl. 19.58 CET** 5a1c5f5f8. OPS-arkivet besto 9/9. Alle fem faner og hele sidemenyen vises på glass ved 100, 125, 150 og 200 % tekst. Navigasjon 46/46, stasjonsarkiv 13/13, antenneservice med seks gjenopprettinger og selvtest 11 298/11 298 besto. 21 skjermbilder gjennomgått. På første bilde etter Fortsett ved Station 01 var innfadingen 0,94915. Inne var den 0,00000. Etterprøvd med syv bilder, inkludert gjenopprettet veiskjøt. Gjelder bare denne inngangen.
 
 **5 | BLOCKED før frysing** 63 usporede modellfiler. Ingen eksterne referanser funnet i Unreal Asset Registry. Alle fem kontrollnivåene viste Main som referanse. Filene ligger urørt.
 

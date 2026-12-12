@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 19.48 CET ved e59823631. D333 urørt. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Se station/proof.out og editor/main2.log. Fem kildefiler under kontroll i opsfix/changed.sha utover de 143 opprinnelige statuslinjene, 20 sporede. Sjekk systemctl --user list-units 's47-e6-*' og opsfix/execute.out før videre q.py. Kontroller seks OPS-bilder før selvtest og ruteprøver. Ingen ny append. Kartkopier i etappe6/backup. Farm undersøker 2C i backdoor og plan arbeider med feltankre i ticker/anchor, kun i arbeidsroten. Bevar wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler og wt-n1 9d71308d8.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 19.58 CET ved 5a1c5f5f8. D333 urørt. 143 opprinnelige statuslinjer, 20 sporede. Bevar wt-lift fe4d50dc6, wt-loopb 2181c8434 med lokale kunstfiler og wt-n1 9d71308d8. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Se opsfix/checkpoint.out og systemctl --user list-units 's47-e6-*'. Sjekk persist/result4.out for isolert kopi med 1 028 aktører. Neste kildeprøve er backdoor/start.sh med walk2.patch og persist/part.patch. Kontroller walk1.out og persist/edited-1.out mot source-1.out. Én jobb via q.py. Farm og plan forbereder kun utkast i dale/code og dale/editor. Ingen ny append på originalnivåene. Behold etappe6/backup.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 

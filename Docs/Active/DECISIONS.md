@@ -26,6 +26,8 @@ Editoren skal være primær for visuell plassering. Bevar manuelle endringer, st
 
 **Implementert i 69c7dc9f2** Kontorprøven kontrollerer aktivt materiale mot opprinnelig spor og registrert Lookdev-binding på samme komponent, inkludert kilden, modellen, erstatningen og forelderen. Arkivet oppgir faktisk veggmateriale. Toalettkuttet på g313 må bevare nøyaktig den ordnede indekslisten uten de 14 trekantene i det avgrensede feltet. Behold kontroll av vindusåpning, transform og glass etter begge endringene.
 
+**Implementert i 5a1c5f5f8** Den tegnede instrumentskinnen har fast høyde på 68 piksler. Behold fast tekststørrelse i denne stripen. Sidene under bruker valgt tekststørrelse. OPS-menyen får mer bredde ved stor tekst, og fanelinjen kan gå over flere rader. Bruk samme 36 poster og vent på ny tegning av samme terminal før hvert ekstra bilde. StationWorld måler innfading på forespurt bilde, uten å utsette bildet.
+
 **Implementert i 75c6b6769** Vanlig bake kan opprette et kart én gang. Avvis eksisterende kart også når en redigering fortsatt ligger under Baked. Det beskytter GUID-er og manuelle plasseringer og materialvalg. Videre endringer krever avgrenset migrering med sammenligning mot sikret kart. Bruk en ny JSON-sti utenfor Content ved rapport. Kontroller eventuell ufullstendig førstegangsfil ved avbrudd.
 
 **Implementert i første SARO-kart** Førstegangsverktøyet godtar bare de seks kontrollerte flatene og ti ankerpar med nøyaktig utvalgsavtrykk. Både filsystem og ressursregister sperrer eksisterende kart. Senere tillegg krever kontrollert utvidelse med bevaring av redigerte aktører. Bruk fortsatt eksisterende logikk for skjermer, dørblad, automat og lysstyring.
