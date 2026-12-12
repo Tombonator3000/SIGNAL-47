@@ -3,6 +3,7 @@
 #include "S47Json.h"
 class US47Main;
 class AS47Web;
+class UStaticMeshComponent;
 
 // TOWN-REMODEL-20261118 (Tom, 18 November: the Plaza cinema, 1420 AM, the Feed & Seed and the sheriff's substation rebuilt after the
 // build specs of 12 November as real buildings of several rooms). One module for all four, driven by each building's contract
@@ -112,6 +113,8 @@ namespace S47TownRemodel
  // put down in each room, on each landing and along each flight is on the floor the contract says and in no wall; each door opens
  // and shuts with its walk box; each use spot and standing NPC spot can be stood on. The player is moved about: a test run only.
  bool WorldTest(US47Main* Main, TArray<FString>& Lines);
+ // -S47AccessAudit: include both leaves and retain a scripted partial swing.
+ bool AuditMainLeaves(const FString& Id, TArray<UStaticMeshComponent*>& Leaves, double& Swing);
  // The picture tour's numbers (look lift, 18 Nov): of every standing building, the lights lit now, how many of them cast shadows,
  // and the glows driven; per building as "id lit/shadowed/glows".
  struct FLightCount { FString Id; int32 Lit = 0, Shadowed = 0, Glows = 0; };

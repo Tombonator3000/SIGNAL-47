@@ -6,6 +6,7 @@
 // It ends the game itself after the last complete PNG; -S47TownRemodelViewsNoExit keeps it open. No building standing is a failure.
 //   -S47Freeform -S47Relaunched -S47TownRemodel=all -S47TownRemodelViews -S47TownRemodelViewsDir=<dir> -UserDir=<isolated dir> -unattended
 #include "S47TownRemodel.h"
+#include "S47CalicheAccess.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47Main.h"
@@ -271,11 +272,23 @@ void S47BeginTownRemodelViews(AS47Web* W)
 
 void S47BeginTownRemodelTest(AS47Web* W)
 {
-	if (!W || !FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelTest"))) return;
+	const bool bAccess = FParse::Param(FCommandLine::Get(), TEXT("S47AccessAudit"));
+	if (!W || (!bAccess && !FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelTest")))) return;
+	if (bAccess)
+	{
+		FString Profile;
+		if (!FParse::Value(FCommandLine::Get(), TEXT("UserDir="), Profile) ||
+			!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(Profile), TEXT("/tmp")))
+		{
+			UE_LOG(LogS47TownRemodelViews, Error, TEXT("S47: FAIL access audit requires an isolated temporary profile"));
+			FPlatformMisc::RequestExitWithStatus(false, 1);
+			return;
+		}
+	}
 	const TSharedRef<FTimerHandle> Timer = MakeShared<FTimerHandle>();
 	const TSharedRef<double> Ready = MakeShared<double>(0);
 	const TWeakObjectPtr<AS47Web> Self = W;
-	W->GetWorldTimerManager().SetTimer(*Timer, [Self, Timer, Ready]
+	W->GetWorldTimerManager().SetTimer(*Timer, [Self, Timer, Ready, bAccess]
 	{
 		AS47Web* Web = Self.Get();
 		US47Main* M = Web ? US47Main::Get(Web) : nullptr;
@@ -294,13 +307,19 @@ void S47BeginTownRemodelTest(AS47Web* W)
 		if (Now - *Ready < 4.0) return;
 		Web->GetWorldTimerManager().ClearTimer(*Timer);
 		TArray<FString> Lines;
-		const bool bOk = S47TownRemodel::WorldTest(M, Lines);
+		bool bOk = !bAccess || S47CalicheAccess::AuditDoors(M, Lines);
+		if (!bAccess || FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelTest"))) bOk &= S47TownRemodel::WorldTest(M, Lines);
 		for (const FString& L : Lines)
 		{
 			if (L.StartsWith(TEXT("FAIL"))) { UE_LOG(LogS47TownRemodelViews, Error, TEXT("S47: %s"), *L); }
 			else { UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: %s"), *L); }
 		}
-		if (bOk) { UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: town remodel test PASS (%d lines)"), Lines.Num()); FPlatformMisc::RequestExit(false); }
+		if (bOk)
+		{
+			if (!bAccess || FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelTest")))
+				UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: town remodel test PASS (%d lines)"), Lines.Num());
+			FPlatformMisc::RequestExit(false);
+		}
 		else FPlatformMisc::RequestExitWithStatus(false, 1);
 	}, .1f, true);
 }

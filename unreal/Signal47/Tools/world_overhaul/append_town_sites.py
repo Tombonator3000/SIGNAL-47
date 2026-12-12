@@ -2,6 +2,7 @@
 For the store and homes, provide the previous append report, the same diner
 diagnostic, Config/Props/town.json and Content/CalicheHomes/assembly.json.
 For access, add --access-assembly Content/CalicheAccess/assembly.json and use the homes append report.
+For the full street, add --frontkit-log and --decal-log from unbound audits.
 Run verify in a fresh UE Python commandlet with the append report and original backup.
 """
 import argparse
@@ -63,6 +64,9 @@ def sources(args):
         walk = frontkit_parts(args.frontkit_log, inventory)
         require(not (set(walk) & (parts.keys() | sites.keys())), 'Duplicate walk key')
         sites.update(walk)
+    if getattr(args, 'decal_log', None):
+        require(args.frontkit_log, 'Expected a verified front walk plan')
+        sites.update(town_decals(args.decal_log, json.loads(args.inventory.read_bytes())['Decals']))
     return parts, anchors, sites
 
 
@@ -101,6 +105,76 @@ def access_parts(assembly, inventory):
         result[key] = dict(entry, ComponentName=name, DynamicRoleTag=key)
     require(len(result) == len({m['ComponentName'] for m in result.values()}) == 23, 'Wrong access group')
     return result
+
+
+def same_down_angle(rot, actual):
+    # At pitch -90, yaw and roll are not unique. Their sum is.
+    return (abs(actual[0] + 90.) < .001 and abs(rot['pitch'] + 90.) < .001
+            and abs(math.remainder(actual[1] + actual[2] - rot['yaw'] - rot['roll'], 360.)) < .001)
+
+
+def town_decals(log, inventory, bound=False):
+    records = {}
+    for line in log.read_text(errors='replace').splitlines():
+        if 'S47 TownDecal key=' not in line:
+            continue
+        fields = dict(token.split('=', 1) for token in line.split('S47 TownDecal ', 1)[1].split())
+        key = fields['key']
+        require(key not in records and fields['bound'] == str(int(bound)), f'Duplicate or wrong binding {key}')
+        records[key] = fields
+    result = {}
+    for dc in inventory:
+        name = dc['ComponentName']
+        m = re.fullmatch(r'TownRemodel(Footing|Front)_(cinema|radio|feed|sheriff)_[0-9]{3}', name)
+        if not m:
+            continue
+        key = 'S47TownDecal.' + name
+        fields = records.pop(key)
+        material = dc['DecalMaterial']
+        require(material == fields['material'] and material.rsplit('.', 1)[-1] in ('M_Farm_GroundBand', 'M_Farm_WornField')
+                and dc['SourceOwner'] == 'S47Web_0:S47TownRemodel' and dc['bVisible']
+                and all(v == 1 for v in dc['Scale3D'].values()), f'Decal source {key}')
+        sort = 2 if material.endswith('.M_Farm_GroundBand') else 1
+        require(int(fields['sort']) == sort and float(fields['fade']) == 0 and fields['mid'] == '1' and fields['ready'] == '1',
+                f'Decal tint or ordering {key}')
+        for src, dst in [('xyz', 'Location'), ('size', 'DecalSize')]:
+            require(math.dist([dc[dst][c] for c in 'xyz'], list(map(float, fields[src].split(',')))) < .001,
+                    f'Changed {dst} {key}')
+        require(same_down_angle(dc['Rotation'], list(map(float, fields['rot'].split(',')))), f'Angle {key}')
+        result[key] = dict(dc, Sort=sort, Folder=f'Baked/Town/{m[2]}/Decals')
+    require(len(result) == 148 and not records, 'Expected exactly 148 reviewed decals')
+    return result
+
+
+def inspect_decal(actor, key, entry, state):
+    comp = actor.decal
+    size = comp.get_editor_property('decal_size')
+    pose_now = state['pose']
+    state.update(size=[round(getattr(size, c), 5) for c in 'xyz'],
+                 material=comp.get_decal_material().get_path_name(),
+                 sort=comp.get_editor_property('sort_order'), fade=comp.get_editor_property('fade_screen_size'))
+    require(state['folder'] == entry['Folder'] and state['label'] == entry['ComponentName']
+            and state['sort'] == entry['Sort'] and state['fade'] == 0 and state['material'] == entry['DecalMaterial']
+            and comp.get_editor_property('visible') and not comp.get_editor_property('hidden_in_game'),
+            f'Decal properties {key}')
+    for actual, name in ((pose_now[:3], 'Location'), (state['size'], 'DecalSize'), (pose_now[6:], 'Scale3D')):
+        require(math.dist(actual, [entry[name][c] for c in 'xyz']) < .001, f'Decal {name} {key}')
+    require(same_down_angle(entry['Rotation'], pose_now[3:6]), f'Decal rotation {key}')
+    # Compare the effective down-facing rotation across reloads, including ±180 degrees.
+    pose_now[3:6] = [-90., round((pose_now[4] + pose_now[5]) % 360., 4) % 360., 0.]
+
+
+def append_decal(editor, key, entry):
+    actor = editor.spawn_actor_from_class(unreal.DecalActor, baker._ue_vec(entry['Location']),
+                                          baker._ue_rot(entry['Rotation']))
+    comp = actor.decal
+    comp.set_decal_material(unreal.load_asset(entry['DecalMaterial']))
+    comp.set_editor_property('decal_size', baker._ue_vec(entry['DecalSize']))
+    comp.set_editor_property('sort_order', entry['Sort'])
+    comp.set_editor_property('fade_screen_size', 0.)
+    baker._add_actor_tags(actor, [key])
+    actor.set_actor_label(entry['ComponentName'])
+    actor.set_folder_path(entry['Folder'])
 
 
 def frontkit_parts(log, inventory):
@@ -259,9 +333,9 @@ def inspect_level(editor, parts, anchors, sites):
     states = {}
     for actor in editor.get_all_level_actors():
         tags = sorted(map(str, actor.tags))
-        keys = [t for t in tags if t.startswith(('S47TownPart.', 'S47Anchor.town.', 'S47Baked.'))]
+        keys = [t for t in tags if t.startswith(('S47TownPart.', 'S47TownDecal.', 'S47Anchor.town.', 'S47Baked.'))]
         if not keys:
-            require(not isinstance(actor, unreal.StaticMeshActor)
+            require(not isinstance(actor, (unreal.StaticMeshActor, unreal.DecalActor))
                     and not any(t.startswith('S47Anchor.') for t in tags), f'Unbound {actor.get_name()}')
             continue
         key, = keys
@@ -275,6 +349,9 @@ def inspect_level(editor, parts, anchors, sites):
         if key not in parts:
             continue
         entry = parts[key]
+        if key.startswith('S47TownDecal.'):
+            inspect_decal(actor, key, entry, state)
+            continue
         comp = actor.static_mesh_component
         require(comp.static_mesh and comp.static_mesh.get_path_name() == entry['StaticMesh'], f'Mesh {key}')
         materials = [m.get_path_name() if m else None for m in comp.get_materials()]
@@ -309,6 +386,8 @@ def inspect_level(editor, parts, anchors, sites):
 
 
 def append_site(editor, key, entry):
+    if key.startswith('S47TownDecal.'):
+        return append_decal(editor, key, entry)
     actor = editor.spawn_actor_from_class(unreal.StaticMeshActor, baker._ue_vec(entry['Location']),
                                           baker._ue_rot(entry['Rotation']))
     comp = actor.static_mesh_component
@@ -348,7 +427,9 @@ def main(args):
             previous = json.loads(args.previous_report.read_bytes())
             require(previous['mode'] == 'append' and current == previous['actors'], 'Town differs from reviewed report')
         for entry in sites.values():
-            for path in [entry['StaticMesh']] + [m['MaterialPath'] for m in entry['MaterialOverrides']]:
+            paths = ([entry['DecalMaterial']] if 'DecalMaterial' in entry else
+                     [entry['StaticMesh']] + [m['MaterialPath'] for m in entry['MaterialOverrides']])
+            for path in paths:
                 require(unreal.load_asset(path) is not None, f'Missing {path}')
         if args.mode == 'append':
             for key, entry in sites.items():
@@ -373,6 +454,7 @@ if __name__ == '__main__':
     parser.add_argument('--homes-assembly', type=Path)
     parser.add_argument('--access-assembly', type=Path)
     parser.add_argument('--frontkit-log', type=Path)
+    parser.add_argument('--decal-log', type=Path)
     parser.add_argument('--previous-report', type=Path)
     parser.add_argument('--mode', required=True, choices=('dry-run', 'append', 'verify'))
     main(parser.parse_args())

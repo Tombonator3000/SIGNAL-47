@@ -87,6 +87,73 @@ namespace
   for(const TCHAR* Area:{TEXT("road"),TEXT("diner")})for(auto& C:Main->Web->CollidersMutable(Area))if(C.Id==TEXT("access:door:")+R.Id)C.bEnabled=!R.bOpen;
  }
 }
+// -S47AccessAudit: exercise Sync in one frame without UseDoor/SetOpenQuietly (both request saves).
+bool AuditDoors(US47Main* Owner,TArray<FString>& Lines)
+{
+ if(!Owner||Main.Get()!=Owner||!Owner->Web||Owner->Web->Area()!=TEXT("diner"))
+ {Lines.Add(TEXT("FAIL access audit: town not active"));return false;}
+ TSet<FString> Expected={TEXT("Sheriff"),TEXT("Cinema"),TEXT("Feed"),TEXT("Radio"),TEXT("Church"),TEXT("Laundry"),TEXT("Souvenir"),
+                        TEXT("H01"),TEXT("H02"),TEXT("H03"),TEXT("H04"),TEXT("H05"),TEXT("H06"),TEXT("H07")};
+ TSet<UStaticMeshComponent*> Seen;
+ int32 Passed=0;
+ for(FRoom& R:Rooms)
+ {
+  TArray<UStaticMeshComponent*> Leaves;
+  double Swing=0;
+  bool Ok=Expected.Remove(R.Id)==1;
+  if(R.bRemodel)Ok&=S47TownRemodel::AuditMainLeaves(R.Id,Leaves,Swing);
+  else Leaves.Add(R.Leaf.Get());
+  TArray<FTransform> Before;
+  for(auto* C:Leaves)
+  {
+   if(!IsValid(C)||!C->IsRegistered()||!C->GetStaticMesh()||!C->IsVisible()||C->bHiddenInGame||Seen.Contains(C)
+      ||C->GetCollisionEnabled()!=ECollisionEnabled::QueryOnly||C->GetCollisionResponseToChannel(ECC_GameTraceChannel1)!=ECR_Block
+      ||C->GetCollisionResponseToChannel(ECC_Visibility)!=ECR_Block){Ok=false;continue;}
+   Seen.Add(C);Before.Add(C->GetComponentTransform());
+  }
+  TArray<FS47Rect*> Boxes;
+  for(const TCHAR* Area:{TEXT("road"),TEXT("diner")})
+  {
+   const int32 Count=Boxes.Num();
+   for(auto& Box:Owner->Web->CollidersMutable(Area))if(Box.Id==TEXT("access:door:")+R.Id)Boxes.Add(&Box);
+   Ok&=Boxes.Num()==Count+1;
+  }
+  if(Ok)
+  {
+   // The latch, both walk frames and a hand-held pose can disagree. Restore them independently.
+   const bool WasOpen=R.bOpen, Road=Boxes[0]->bEnabled, Diner=Boxes[1]->bEnabled;
+   for(bool Open:{false,true,false})
+   {
+    R.bOpen=Open;Sync(R);
+    if(Open&&Leaves.Num()==2)
+     Ok&=Leaves[0]->GetComponentRotation().Yaw*Leaves[1]->GetComponentRotation().Yaw<0;
+    Ok&=IsOpen(R.Id)==Open&&Boxes[0]->bEnabled!=Open&&Boxes[1]->bEnabled!=Open;
+    for(int32 I=0;I<Leaves.Num();++I)
+    {
+     const FTransform Now=Leaves[I]->GetComponentTransform();
+     const double Angle=FMath::Abs(Now.Rotator().Yaw);
+     Ok&=Now.GetLocation().Equals(Before[I].GetLocation(),.1)&&Now.GetScale3D().Equals(Before[I].GetScale3D(),.001)
+        &&(Open?Angle>90.&&Angle<100.:Angle<.01);
+    }
+   }
+   R.bOpen=WasOpen;
+   if(R.bRemodel)S47TownRemodel::PoseMainDoor(R.Id,Swing);
+   Boxes[0]->bEnabled=Road;Boxes[1]->bEnabled=Diner;
+   for(int32 I=0;I<Leaves.Num();++I)
+   {
+    Leaves[I]->SetWorldTransform(Before[I]);
+    Ok&=Leaves[I]->GetComponentTransform().Equals(Before[I],.001);
+   }
+   Ok&=IsOpen(R.Id)==WasOpen&&Boxes[0]->bEnabled==Road&&Boxes[1]->bEnabled==Diner;
+  }
+  Passed+=Ok?1:0;
+  Lines.Add(FString::Printf(TEXT("%s access door %s leaves=%d blockers=%d"),Ok?TEXT("PASS"):TEXT("FAIL"),*R.Id,Leaves.Num(),Boxes.Num()));
+ }
+ const bool All=Expected.IsEmpty()&&Rooms.Num()==14&&Passed==14&&Seen.Num()==18;
+ Lines.Add(FString::Printf(TEXT("%s access audit rooms=%d/14 leaves=%d/18"),All?TEXT("PASS"):TEXT("FAIL"),Passed,Seen.Num()));
+ return All;
+}
+
 bool MoveNearestDoor(const FVector& At,double Range)
 {
  FRoom* Best=nullptr;double Near=Range;

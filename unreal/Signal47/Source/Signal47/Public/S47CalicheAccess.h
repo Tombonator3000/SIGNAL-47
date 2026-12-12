@@ -8,6 +8,7 @@ class UPointLightComponent;
 namespace S47CalicheAccess
 {
  void Init(US47Main* Main);
+ bool AuditDoors(US47Main* Owner, TArray<FString>& Lines);
  void Update();
  void Save(const S47J::FObj& State);
  void Restore(const S47J::FObj& State);

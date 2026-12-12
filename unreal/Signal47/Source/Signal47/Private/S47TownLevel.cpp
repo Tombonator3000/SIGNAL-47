@@ -1,4 +1,5 @@
 #include "S47TownLevel.h"
+#include "Components/DecalComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Level.h"
 #include "Engine/LevelStreamingDynamic.h"
@@ -46,6 +47,14 @@ void FS47TownLevel::Load(UWorld* World)
   if (!IsValid(A)) continue;
   for (FName Tag : A->Tags)
   {
+   if (Tag.ToString().StartsWith(TEXT("S47TownDecal.")))
+   {
+    A->SetActorHiddenInGame(true);
+    auto* Decal = Cast<UDecalComponent>(A->GetRootComponent());
+    if (Decals.Contains(Tag) || !Decal || !Decal->GetDecalMaterial()) Duplicates.Add(Tag);
+    else Decals.Add(Tag, Decal);
+    continue;
+   }
    if (!Tag.ToString().StartsWith(TEXT("S47TownPart."))) continue;
    auto* Part = A->FindComponentByClass<UStaticMeshComponent>();
    A->SetActorHiddenInGame(true);
@@ -57,6 +66,7 @@ void FS47TownLevel::Load(UWorld* World)
  for (FName Bad : Duplicates)
  {
   Parts.Remove(Bad);
+  Decals.Remove(Bad);
   UE_LOG(LogTemp, Error, TEXT("S47 Town: invalid or duplicate %s, keeping runtime part"), *Bad.ToString());
  }
  UE_LOG(LogTemp, Display, TEXT("S47 Town: %d parts indexed"), Parts.Num());
@@ -94,10 +104,28 @@ UStaticMeshComponent* FS47TownLevel::Claim(FName Key, const FTransform* WalkPlan
  return Part;
 }
 
+UDecalComponent* FS47TownLevel::ClaimDecal(FName Key)
+{
+ const auto* Found = Decals.Find(Key);
+ auto* Decal = Found ? Found->Get() : nullptr;
+ if (!Decal || !IsValid(Decal->GetOwner())) return nullptr;
+ ClaimedDecals.Add(Key);
+ Decal->GetOwner()->SetActorHiddenInGame(!bShow);
+ return Decal;
+}
+
 void FS47TownLevel::SetArea(const FString& Area, bool bVisible)
 {
  if (bShow == bVisible) return;
  bShow = bVisible;
+ int32 VisibleDecals = 0;
+ for (FName Key : ClaimedDecals)
+  if (auto* D = Decals.FindChecked(Key).Get(); D && IsValid(D->GetOwner()))
+  {
+   D->GetOwner()->SetActorHiddenInGame(!bShow);
+   if (D->IsRegistered() && D->IsVisible() && !D->bHiddenInGame && !D->GetOwner()->IsHidden()) ++VisibleDecals;
+  }
+ UE_LOG(LogTemp, Display, TEXT("S47 Town decals: %d/%d bound, shown=%d area=%s visible=%d"), ClaimedDecals.Num(), Decals.Num(), bShow, *Area, VisibleDecals);
  for (FName Key : Claimed) ShowTownPart(Parts.FindChecked(Key).Get(), bShow, QueryProps.Contains(Key));
  UE_LOG(LogTemp, Display, TEXT("S47 Town: %d/%d bound, shown=%d area=%s"), Claimed.Num(), Parts.Num(), bShow, *Area);
 }
@@ -106,6 +134,8 @@ void FS47TownLevel::Unload()
 {
  if (Stream.IsValid()) Stream->SetIsRequestingUnloadAndRemoval(true);
  Stream.Reset();
+ Decals.Reset();
+ ClaimedDecals.Reset();
  Parts.Reset();
  Claimed.Reset();
  QueryProps.Reset();

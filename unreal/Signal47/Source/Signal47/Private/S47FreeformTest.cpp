@@ -1135,13 +1135,18 @@ void FS47FreeformTest::Step(double Dt)
   if(Stage==8701)
   {
    if(M->World->bBusy)return;
-   Place(FVector(7983.8,0,2070.1));Go(87011,.3);return;
+   // The shared till moved the supply card west to 7981.135. Stand east of the frontage and clear of the ice box.
+   Place(FVector(7983.48,0,2070.25));Go(87011,.3);return;
   }
   if(Stage==87011)
   {
    if(!StoreCollision(true))return;
    const FVector Counter=F.Field->InteractionPoint(TEXT("ff:shop"));
-   if(!Check(FVector2D(M->Player->Pos.X-Counter.X,M->Player->Pos.Z-Counter.Z).Size()<2.4&&FMath::Abs(M->Player->FloorY-Counter.Y)<3.,TEXT("outside-wall rejection fixture is within ordinary counter distance and height range")))return;
+   const double RangeToCounter=FVector2D(M->Player->Pos.X-Counter.X,M->Player->Pos.Z-Counter.Z).Size();
+   if(!Check(M->Player->Pos.X>7983.14&&RangeToCounter<2.4&&FMath::Abs(M->Player->FloorY-Counter.Y)<3.,
+     FString::Printf(TEXT("outside-wall rejection fixture is within ordinary counter distance and height range (x %.3f z %.3f distance %.3f floor %.3f)"),M->Player->Pos.X,M->Player->Pos.Z,RangeToCounter,M->Player->FloorY)))return;
+   F.Field->OpenShop();
+   if(!Check(!M->UI->Modal(),TEXT("counter menu cannot open through the east wall")))return;
    if(!Check(!F.Field->Purchase(TEXT("fuse"))&&F.Budget()==ShopCash&&F.Field->ParcelStage()==0,TEXT("ordinary purchase is rejected outside the shop wall even within counter range")))return;
    Place(FVector(7983.75,0,2067.2005));if(!AS47Props::IsDoorOpen(TEXT("gasDoor")))M->Inter->UseId(TEXT("town:gasDoor"));Go(87012,.6);return;
   }

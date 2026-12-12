@@ -601,6 +601,48 @@ namespace
    }
  }
 
+ void GroundDecal(AS47Web* W, const FPlan& P, USceneComponent* Parent, UMaterialInterface* Mat, const FVector2D& A, const FVector2D& Bp, double HalfAcross, int32 Sort, const FString& Name)
+ {
+  const FVector TA = P.World(A.X, A.Y, 0), TB = P.World(Bp.X, Bp.Y, 0);
+  const double Cx = (TA.X + TB.X) / 2, Cz = (TA.Z + TB.Z) / 2, Dx = TB.X - TA.X, Dz = TB.Z - TA.Z, Len = FMath::Max(.01, FMath::Sqrt(Dx * Dx + Dz * Dz));
+  const double Cy = GroundAt(W, P, (A.X + Bp.X) / 2, (A.Y + Bp.Y) / 2);
+  double Reach = 0;
+  for (int32 I = -2; I <= 2; ++I) for (int32 J = -1; J <= 1; ++J) Reach = FMath::Max(Reach, FMath::Abs(GroundAt(W, P, FMath::Lerp(A.X, Bp.X, .5 + I / 4.) + J * HalfAcross * (Bp.Y - A.Y) / Len, FMath::Lerp(A.Y, Bp.Y, .5 + I / 4.) - J * HalfAcross * (Bp.X - A.X) / Len) - Cy));
+  const FVector At = S47Three::ToUE(FVector(Cx, Cy, Cz));
+  const FRotator Rotation(-90, FMath::RadiansToDegrees(FMath::Atan2(Dz, Dx)) - 90, 90);
+  const FVector Size((Reach + .5) * 100, HalfAcross * 100, Len * 50);
+  const FName Key(*(TEXT("S47TownDecal.") + Name));
+  UDecalComponent* D = W->TownLevel ? W->TownLevel->ClaimDecal(Key) : nullptr;
+  const bool bBound = D != nullptr;
+  auto* Mid = Cast<UMaterialInstanceDynamic>(Mat);
+  if (!D)
+  {
+   D = NewObject<UDecalComponent>(W, *Name);
+   D->SetupAttachment(Parent);
+   D->SetDecalMaterial(Mat);
+   D->SetFadeScreenSize(0.f);
+   D->SortOrder = Sort;
+   D->DecalSize = Size;
+   D->RegisterComponent();
+   D->SetWorldLocationAndRotation(At, Rotation);
+  }
+  // Preserve editor placement, projection and material overrides. Stock materials
+  // reuse the exact same transient tint/opacity instances tracked by ToneGround.
+  else if (Mid && D->GetDecalMaterial() == Mid->Parent.Get()) D->SetDecalMaterial(Mid);
+  static const bool bAudit = FParse::Param(FCommandLine::Get(), TEXT("S47TownDecalAudit"));
+  if (bAudit)
+  {
+   const FRotator R = D->GetComponentRotation();
+   const FVector Position = D->GetComponentLocation(), ActualSize = D->DecalSize;
+   const bool bReady = D->IsRegistered() && D->IsVisible() && !D->bHiddenInGame && D->GetComponentScale().Equals(FVector::OneVector, .0001);
+   auto* Actual = D->GetDecalMaterial();
+   auto* Dynamic = Cast<UMaterialInstanceDynamic>(Actual);
+   UE_LOG(LogS47TownRemodel, Display, TEXT("S47 TownDecal key=%s xyz=%.7f,%.7f,%.7f rot=%.7f,%.7f,%.7f size=%.7f,%.7f,%.7f sort=%d fade=%.7f material=%s bound=%d mid=%d ready=%d hidden=%d"),
+    *Key.ToString(), Position.X, Position.Y, Position.Z, R.Pitch, R.Yaw, R.Roll, ActualSize.X, ActualSize.Y, ActualSize.Z, D->SortOrder, D->FadeScreenSize,
+    *GetPathNameSafe(Dynamic ? Dynamic->Parent.Get() : Actual), int32(bBound), int32(Mid && Mid == Actual), int32(bReady), int32(D->GetOwner()->IsHidden()));
+  }
+ }
+
  // TOWN-LOOK2-20261119 (critic: «the ground ... the weak point»; item 3): the footing, with the farm's own ground decals (S47FarmWorld,
  // Tools/farmbuildings/ground_decals.py): the soil band against the walls (M_Farm_GroundBand, 1.8 m across the wall line, in pieces of
  // at most 4 m so it follows the land), worn patches in the corners and before each exterior door (M_Farm_WornField). Tinted as the
@@ -636,16 +678,8 @@ namespace
   // From A to B (B frame, metres) along the decal's U, HalfAcross across: as S47FarmWorld's Piece, on the land under it.
   const auto Piece = [&](UMaterialInterface* Mat, const FVector2D& A, const FVector2D& Bp, double HalfAcross)
   {
-   const FVector TA = P.World(A.X, A.Y, 0), TB = P.World(Bp.X, Bp.Y, 0);
-   const double Cx = (TA.X + TB.X) / 2, Cz = (TA.Z + TB.Z) / 2, Dx = TB.X - TA.X, Dz = TB.Z - TA.Z, Len = FMath::Max(.01, FMath::Sqrt(Dx * Dx + Dz * Dz));
-   const double Cy = GroundAt(W, P, (A.X + Bp.X) / 2, (A.Y + Bp.Y) / 2);
-   double Reach = 0;
-   for (int32 I = -2; I <= 2; ++I) for (int32 J = -1; J <= 1; ++J) Reach = FMath::Max(Reach, FMath::Abs(GroundAt(W, P, FMath::Lerp(A.X, Bp.X, .5 + I / 4.) + J * HalfAcross * (Bp.Y - A.Y) / Len, FMath::Lerp(A.Y, Bp.Y, .5 + I / 4.) - J * HalfAcross * (Bp.X - A.X) / Len) - Cy));
-   UDecalComponent* D = NewObject<UDecalComponent>(W, *FString::Printf(TEXT("TownRemodelFooting_%s_%03d"), *P.Id, N++));
-   D->SetupAttachment(Parent); D->SetDecalMaterial(Mat); D->SetFadeScreenSize(0.f); D->SortOrder = 1 + (Mat == Band ? 1 : 0);
-   D->DecalSize = FVector((Reach + .5) * 100, HalfAcross * 100, Len * 50);
-   D->RegisterComponent();
-   D->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Cx, Cy, Cz)), FRotator(-90, FMath::RadiansToDegrees(FMath::Atan2(Dz, Dx)) - 90, 90));
+   GroundDecal(W, P, Parent, Mat, A, Bp, HalfAcross, Mat == Band ? 2 : 1,
+    FString::Printf(TEXT("TownRemodelFooting_%s_%03d"), *P.Id, N++));
   };
   const FBox4& F = P.Foot;
   const FVector2D C[4] = { { F.X0, F.Y0 }, { F.X1, F.Y0 }, { F.X1, F.Y1 }, { F.X0, F.Y1 } };
@@ -768,20 +802,6 @@ namespace
   Mid->SetForceMipLevelsToBeResident(true, true, -1.f, 0, true);
   GroundTones.Add({ Mid, Tint }); GroundDay = -1.f;
   return Mid;
- }
- // One ground decal from A to B (frame B metres), HalfAcross to each side, on the land under it (as GroundStrips' pieces).
- void GroundDecal(AS47Web* W, const FPlan& P, USceneComponent* Parent, UMaterialInterface* Mat, const FVector2D& A, const FVector2D& Bp, double HalfAcross, int32 Sort, int32& N)
- {
-  const FVector TA = P.World(A.X, A.Y, 0), TB = P.World(Bp.X, Bp.Y, 0);
-  const double Cx = (TA.X + TB.X) / 2, Cz = (TA.Z + TB.Z) / 2, Dx = TB.X - TA.X, Dz = TB.Z - TA.Z, Len = FMath::Max(.01, FMath::Sqrt(Dx * Dx + Dz * Dz));
-  const double Cy = GroundAt(W, P, (A.X + Bp.X) / 2, (A.Y + Bp.Y) / 2);
-  double Reach = 0;
-  for (int32 I = -2; I <= 2; ++I) for (int32 J = -1; J <= 1; ++J) Reach = FMath::Max(Reach, FMath::Abs(GroundAt(W, P, FMath::Lerp(A.X, Bp.X, .5 + I / 4.) + J * HalfAcross * (Bp.Y - A.Y) / Len, FMath::Lerp(A.Y, Bp.Y, .5 + I / 4.) - J * HalfAcross * (Bp.X - A.X) / Len) - Cy));
-  UDecalComponent* D = NewObject<UDecalComponent>(W, *FString::Printf(TEXT("TownRemodelFront_%s_%03d"), *P.Id, N++));
-  D->SetupAttachment(Parent); D->SetDecalMaterial(Mat); D->SetFadeScreenSize(0.f); D->SortOrder = Sort;
-  D->DecalSize = FVector((Reach + .5) * 100, HalfAcross * 100, Len * 50);
-  D->RegisterComponent();
-  D->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Cx, Cy, Cz)), FRotator(-90, FMath::RadiansToDegrees(FMath::Atan2(Dz, Dx)) - 90, 90));
  }
  // A stain lying on the land as a thin lit translucent disc (the town's M_Web_Lit_Trans_2S, flat colour and Opacity) stretched to an
  // oval: the street lots are slabs of their own a hand over the land that the farm's soil decals do not paint (look4 N1-N4: neither
@@ -1090,7 +1110,8 @@ namespace
    const double XA = FX, XB = RoadEdge - P.Root.X;
    const int32 Count = FMath::Max(1, FMath::RoundToInt(FMath::Abs(XB - XA) / 4));
    for (const double Y : { F.Y0 - .6, F.Y1 + .6 })
-    for (int32 I = 0; I < Count; ++I) GroundDecal(W, P, ParentComp, Band, FVector2D(FMath::Lerp(XA, XB, double(I) / Count), Y), FVector2D(FMath::Lerp(XA, XB, double(I + 1) / Count), Y), .8, 2, Decals);
+    for (int32 I = 0; I < Count; ++I) GroundDecal(W, P, ParentComp, Band, FVector2D(FMath::Lerp(XA, XB, double(I) / Count), Y), FVector2D(FMath::Lerp(XA, XB, double(I + 1) / Count), Y), .8, 2,
+     FString::Printf(TEXT("TownRemodelFront_%s_%03d"), *P.Id, Decals++));
   }
   // Oil where the cars stand (mesh stains: the lot is asphalt).
   UMaterialInterface* Oil = nullptr;
@@ -2956,6 +2977,16 @@ bool MainDoorLocked(const FString& AccessId)
 }
 
 namespace { void DayCheck(const FPlan& P, TFunctionRef<void(bool, const FString&)> Check); }
+bool AuditMainLeaves(const FString& Id, TArray<UStaticMeshComponent*>& Leaves, double& Swing)
+{
+ const FBuilt* B = FindOn(Id);
+ if (!B || !B->Doors.IsValidIndex(B->Main)) return false;
+ const FDoorRt& Dr = B->Doors[B->Main];
+ Swing = Dr.K;
+ for (const auto& Leaf : Dr.Leaves) Leaves.Add(Leaf.Get());
+ return Dr.bOpen == (Swing > .5) && Leaves.Num() == 2;
+}
+
 bool WorldTest(US47Main* M, TArray<FString>& Lines)
 {
  int32 Checks = 0, Bad = 0;
