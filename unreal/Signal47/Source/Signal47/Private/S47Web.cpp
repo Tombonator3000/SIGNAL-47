@@ -2945,6 +2945,10 @@ void AS47Web::DetachBakedTerrainRoadsDuplicates()
 		DetachNode(NodeIdx);
 	}
 	for (int32 NodeIdx : { 1242, 1243, 1820, 1821 }) DetachNode(NodeIdx);
+	// The road's pasture posts are baked with their final scales. SARO's
+	// separate posts (g667/g668) still need the live OpenLand filter.
+	if (Nodes.IsValidIndex(1247) && Nodes[1247].Geo == 878) DetachNode(1247);
+	if (Nodes.IsValidIndex(1248) && Nodes[1248].Geo == 879) DetachNode(1248);
 	for (int32 NodeIdx = 0; NodeIdx < Nodes.Num(); ++NodeIdx)
 	{
 		if (Nodes[NodeIdx].Geo == 918) DetachNode(NodeIdx);

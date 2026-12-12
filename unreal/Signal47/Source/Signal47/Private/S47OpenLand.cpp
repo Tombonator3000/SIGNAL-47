@@ -332,13 +332,8 @@ namespace S47OpenLand
 	void ReconcileFence(AS47Web* Web, bool bOn, const FString& Area)
 	{
 		if (!Web) return;
-		if (Web->HasBakedTerrainRoads())
-		{
-			bFenceShown = false;
-			if (auto* C = PostsC.Get()) { C->SetVisibility(false); C->SetHiddenInGame(true); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
-			if (auto* C = WiresC.Get()) { C->SetVisibility(false); C->SetHiddenInGame(true); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
-			return;
-		}
+		// TerrainRoads does not own the SARO posts or the dynamic rim fence.
+		// Reconcile both even while the road terrain is streamed.
 		// (only with the relief on: its copy of the wires is the one that has them cut, S47FreeformTerrain)
 		if (bOn && S47Relief::Active() && OldPostWorld.Get() != Web) ScanOldPosts(Web);
 		if (OldPostWorld.Get() == Web) ApplyOldPosts(bOn && S47Relief::Active());
