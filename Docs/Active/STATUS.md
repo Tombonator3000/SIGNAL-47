@@ -74,6 +74,8 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **2D lys og sørdør | VERIFIED på Main ved 5047cf515** Dørprøven besto alle fem med fullført utreise og dokumentert retur før lukking. 40 bildepar kontrollert. Begge korridorrør og begge arkivrør ga lys ved alle tre innganger og null lys mens annekset var skjult. Ekte korridorbryter i første vakt prøvd separat med 19 kontroller og seks bilder på samme lyskode før ruterettelsen. Selvtest 11 298 og EastWingAi bestått. Pakket spill gjenstår.
 
+**2C skolegård | IN PROGRESS kl. 22.03 CET** Over 679146138 har en separat Town fått 30 faste deler og fire materialinstanser. Gjenåpnet med alle tidligere 1 068 bevart og 1 098 unike aktører. Førprøven med ni modeller besto 65 av 65 og kontrollerte begge kanaler på alle 30. Ordinær Town er fortsatt på 1 068. Separat prøve av farm.stage.barn_yard har verifisert terreng og gjenåpning i en kopi av Outposts. Ikke integrert i spillkartet.
+
 **Åpent under -game** Den separate nullfeilkontrollen i begge kartprøvene feilet på sju Python-spor fra eksperimentelle Unreal-editorverktøy. De 58 linjene var identiske med ServiceArray2. Se logg 12. desember.
 
 **5 | BLOCKED før frysing** 63 usporede modellfiler. Ingen eksterne referanser funnet i Unreal Asset Registry. Alle fem kontrollnivåene viste Main som referanse. Filene ligger urørt.

@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 21.56 CET ved 5047cf515. 144 øvrige lokale oppføringer og D333 beholdt. wt-n1 9d71308d8, wt-lift fe4d50dc6 og wt-loopb 2181c8434 med lokale kunstfiler. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Neste er school30/start.sh, førprøve og isolert Town via school30/trial/flows.sh. Kontroller s47-e6-school30-1212 og school30/start.out, flows.out, trial/run.out før videre arbeid. Én jobb via q.py. Ingen ny baking av ordinær Town før bildepar, terrengmål, rutebevis og ny kontroll.
+Hovedkopi på codex/caliche-originalbutikk. Codex eier 2C, 2D og 3 kl. 22.03 CET over 679146138. Fire lokale kilder i unreal/Signal47, S47TownSites.cpp, append_town_school.py, append_town_sites.py og assemble_county.py. D333 og 144 øvrige oppføringer bevart. wt-n1 9d71308d8, wt-lift fe4d50dc6 og wt-loopb 2181c8434 med kunstfiler. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2. Sjekk systemctl --user status s47-e6-school30-1212, school30/flows.out, trial/run.out og routes/*/pass.json. Ikke gjenta start.sh eller opprett ny kopi. Ved feil fortsett fra første uavklarte steg i trial/flows.sh. Bevar etappe6/backup/Caliche_Town-before-school30-1212.umap. Én UE-jobb via q.py.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
