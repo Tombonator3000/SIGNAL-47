@@ -18,6 +18,8 @@ Editoren skal være primær for visuell plassering. Bevar manuelle endringer, st
 
 **Forslag til kontroll i 2D og 3** Behold eksisterende streaming. Town, SARO og kunstnivået kan bruke AlwaysLoaded. Terreng og utposter må kunne skjules av områdestyringen. UE 5.8.4 låser synligheten for AlwaysLoaded. Prøv derfor disse to som innlastede dynamiske nivåer i Levels med identitetstransform og separat synlighetsstyring. Behold nødvendige projeksjoner for andre koordinatsystemer. Gjenbruk nivåene når de finnes. Tilbakefør materialer, lys, kollisjon og synlighet ved eierskifte. Verifiser ny Web i samme verden før bytte av oppstartskart.
 
+**Implementert i første SARO-kart** Førstegangsverktøyet godtar bare de seks kontrollerte flatene og ti ankerpar med nøyaktig utvalgsavtrykk. Både filsystem og ressursregister sperrer eksisterende kart. Senere tillegg krever kontrollert utvidelse med bevaring av redigerte aktører. Bruk fortsatt eksisterende logikk for skjermer, dørblad, automat og lysstyring.
+
 **Forslag til utprøving** Teknikkene i [Etappe 7](TODO.md#etappe-7) vurderes etter migreringen. Endringer krever målbar nytte for spill eller atmosfære og kontroll av kostnad på utviklingsmaskinen.
 
 ## Tom 7. desember kl. 22.45: svar om spilløkka i Night Shift

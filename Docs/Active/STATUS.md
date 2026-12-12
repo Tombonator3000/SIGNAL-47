@@ -8,7 +8,11 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## 12. desember 2026 | Etappe 6 | 2A–2C IN PROGRESS
+## 12. desember 2026 | Etappe 6 | 2A–2D IN PROGRESS
+
+**2D IN PROGRESS kl. 15.42 CET** Første SARO_Observatory lagret og åpnet på nytt. **VERIFIED i editor** seks flater i kontrollrom, korridor og eksteriør, 38 materialspor, ti par med ståsted og hendelsespunkt, én nivåmarkør. Alle 27 GUID-er unike. Sikret som ~/scratch-bm/etappe6/backup/SARO_Observatory-initial-1212.umap. Ikke kjør første baking på nytt. Kode for tilkobling og gjenbruk under bygging. Oppstart fortsatt Entry. Før etappe 3 må materialene til gårdens lys og gjenbruk av nivåer kontrolleres.
+
+**2C VERIFIED for to bonusprøver** Med 923 aktører besto Night Shift strømbrudd på 65,5 s og Dead Air stasjonskontroll med tre bilder og lukket spillprosess. Begge bruker 417 modeller, 138 lys og 148 dekaler. FS47TownSites::Begin krever Freeform for skole, Grange og de 205 delene på kirkegården. Fem bilder fra strømbruddet og tre fra Dead Air gjennomgått.
 
 **2C IN PROGRESS kl. 15.33 CET** Editorbygg 1ba0c3a08. Caliche_Town har 923 aktører. **VERIFIED** 624 modeller, 148 dekaler, 138 lys, 12 ankere og én markør. 718 eldre aktører beholdt kontrollerte verdier og GUID-er. Kart og 14 materialinstanser er lokale og usporede. Kopier i ~/scratch-bm/etappe6/backup/Caliche_Town-fence-1212.umap og Caliche_Town-palette-1212.
 
