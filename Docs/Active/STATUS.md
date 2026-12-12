@@ -70,7 +70,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **2D kontrollrom | VERIFIED i editor og -game ved a68b88275** SARO har 562 aktører. Gulv, konsoll og RX3 fra nivået, 559 tidligere aktører bevart. Tre aktive bindinger sammen og to og én med av-valgene hver for seg. Ti bildepar kontrollert. I separat kart beholdt konsollen flytting 2 cm og svart bakelitt ved lagring, gjenåpning og i spillet. Main har 3 136 aktører i fem delkart, 70 entydige ankre og 14 kontrollerte valg i editor. 11 298 selvtester og to runder gjenbruk besto. Full mottakertest og pakking gjenstår.
 
-**2C San Isidro | IN PROGRESS kl. 21.27 CET** To lokale C++-filer over 407a59d56. Isolert Town har 1 068 aktører med alle 1 035 tidligere bevart. 105 faste modeller og 33 faste bygningsdeler fra kartet, 20 modeller og 3 tavledeler følger terreng. Main åpnet med og uten modellpakken. Første spillprøve besto 14/14 rom, 18/18 dørblad, 33/33 tillegg og bakdør lukket, åpen, lukket. Ordinær Town har fremdeles 1 035 aktører.
+**2C San Isidro | VERIFIED i editor og -game ved b8cda382b** Town har 1 068 unike aktører. Alle 1 035 tidligere identiteter er bevart. Kirken henter 105 modeller og 33 faste deler fra kartet. Main åpnet med fem nivåer, 3 169 aktører og 70 ankre. Dag, skumring, natt, 14/14 rom, 18/18 dørblad, 31 gangkontroller med to gjenopptak og 11 298 selvtester bestått. Frakoblet og avslått modellpakke prøvd i isolert kopi. Pakking gjenstår.
 
 **Åpent under -game** Den separate nullfeilkontrollen i begge kartprøvene feilet på sju Python-spor fra eksperimentelle Unreal-editorverktøy. De 58 linjene var identiske med ServiceArray2. Se logg 12. desember.
 

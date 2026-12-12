@@ -17,7 +17,7 @@ Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang kre
 - [x] **2C San Isidro | VERIFIED på Main** e83de80a2. -S47Freeform -S47Relaunched -S47OwnerAudit -S47FreeformTest -S47ConventWalkTest med egen tom -UserDir under /tmp. Sikting, bruk, bevegelse og gjenopprettet kollisjon i road og diner.
 - [ ] **2C IN PROGRESS** Avklar gjenværende terrengtilpasning ved kirke og skole. Kontroller teksturbehov i Night Shift, forsyninger og pakking med og uten valgfrie ressurser i 5.
 
-- [ ] **2C kirke | IN PROGRESS** Kontroller farger, skygger, kollisjon og de tre lysforholdene, -S47NoConvent og fysisk frakoblet modellpakke med -S47ExpectConventMissing. Før ordinær Town videre etter grønn gjenåpning, full AccessAudit, faktisk gange ved bakdøra og selvtest. Behold terrengtilpasningen.
+- [x] **2C kirke | VERIFIED i editor og -game** b8cda382b har 33 faste deler i tillegg til de 105 modellene. Terrengfølgende deler står igjen i kode. Gjenta pakkeprøvene i trinn 5.
 
 - [x] **2C Mesa | VERIFIED i editor og -game ved 679f7c573** Sju faste fra kart, null doble, tre dørmodeller i drift. D01 stopper etter 1,1 m. Delrute rapporterer PARTIAL. Full audit beholdt. To runder med gjenbruk, eldre variant, manglende modellpakke og separat SaveCompat med rekvisitter av. Kontroller også pakket i 5.
 - [x] **2D første kart | VERIFIED i avgrenset prøve** 27 aktører. Seks faktiske modellbindinger, 20 punkter flyttet og tilbakeført, vindusprøve, dører, skjul og østfløy. Se STATUS om lysforskjell ved kameraet.

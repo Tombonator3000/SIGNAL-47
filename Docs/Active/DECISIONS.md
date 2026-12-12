@@ -22,6 +22,8 @@ Editoren skal være primær for visuell plassering. Bevar manuelle endringer, st
 
 **Implementert i 446dc26a8** AS47ConventPart lar Town lagre identitet, plassering, materialvalg og skygger uten hard avhengighet av den lokale modellpakken. Eksisterende plan velger modell med S47TownPart.convent.<id>. Delen får en midlertidig modellkomponent i editor og spill når hele pakken er tilgjengelig. Med reservekirken er den tom. Gangplanen begrenser plassering. Flyttes delen ut av stilling, logges avvik og eksisterende plassering brukes i spill. Behold terrengtilpasning, dørblad og lys i spillkoden.
 
+**Implementert i b8cda382b** Samme aktørtype lagrer de 33 faste delene med formkrav, farge, valgfritt materiale og skygge. Behold 20 modeller og tre tavledeler som følger faktisk terreng i spillkoden. Skillet bevarer grunnkontakt og den eksisterende reservekirken. Prøven med fysisk frakoblet pakke krever at alle 28 modeller mangler og at kirken ikke er slått av med bryter.
+
 **Implementert i e83de80a2** Sakristiets gulv fortsetter forbi kirkens romsone. Legg en sammenhengende gangsone gjennom bakre bue i road og diner. Utenfor romsonen testet fotgjengeren den faste sperren fra kjøretøylisten også med åpen dør. Behold sperren for kjøretøy, de to aktive dørkollisjonene, veggene og møblene. Den fysiske delprøven krever å nå terrenget utenfor gangsonen.
 
 **Implementert i e51a5f482** AS47OptionalMeshPart lagrer modell og materialer som myke referanser. Kartet beholder identitet, transform og innstillinger også på maskiner uten privat innhold. Komponenten opprettes når modellen finnes. Dales rekvisitter aktiveres ved treff på riktig manifest-ID og bruker anneksgruppens synlighet. Ved retur skilles det mellom synlighetsflagg og registrerte komponenter.
