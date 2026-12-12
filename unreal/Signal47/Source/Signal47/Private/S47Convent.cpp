@@ -444,6 +444,12 @@ namespace
 			FS47Rect Door = WalkRect(Root, P.Back.X - .11, P.Back.X + .11, P.Back.Y - P.DoorWidth * .5 + .04, P.Back.Y + P.DoorWidth * .5 - .04, BackRect);
 			Door.bEnabled = true;
 			Cs.Add(Door);
+			// The room zone ends before the sacristy. Give the rear arch the
+			// same kind of continuous walk zone as the front entrance. Otherwise
+			// OnLand tests the truck's static obstacle even after the leaf opens.
+			// The actual walls, furniture and dynamic door still clip each step.
+			W->ZonesMutable(Area).Add(WalkRect(Root, 13.9 - .7, P.Back.X + 1.,
+				P.Back.Y - P.DoorWidth * .5, P.Back.Y + P.DoorWidth * .5, TEXT("convent:entry:back")));
 		}
 		// The sacristy's floor past the room's own footprint (CalicheAccess gives the room's), level with it.
 		AS47Props::RemoveFloors(FloorTag);

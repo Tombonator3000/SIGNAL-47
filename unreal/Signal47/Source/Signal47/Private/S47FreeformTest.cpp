@@ -1,4 +1,5 @@
 #include "S47FreeformTest.h"
+#include "S47Convent.h"
 #include "S47OneStation.h"
 #include "S47SmallHints.h"
 #include "S47CalicheLift.h"
@@ -140,13 +141,18 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
   S47J::Set(O,TEXT("scope"),TEXT("anchor-shots-partial"));
   S47J::Set(O,TEXT("method"),TEXT("Isolated anchor scenes. Only the checks listed in evidence ran. See anchor-shots.txt for skipped scenes and forced triggers."));
  }
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47ConventWalkTest")))
+ {
+  S47J::Set(O,TEXT("scope"),TEXT("convent-back-walk"));
+  S47J::Set(O,TEXT("method"),TEXT("Developer case 0. One placement in the sacristy, walker TestMove, camera Pick and OnUse. Two disk restores via GameState and StartGame, opposite live latch before each load. No menu input."));
+ }
  FFileHelper::SaveStringToFile(S47J::Write(O,true),*(Root/TEXT("result.json")));
  FPlatformMisc::RequestExitWithStatus(false,Good?0:1);
 }
 bool FS47FreeformTest::Restore(const FString& Name)
 {
  const auto O=M->Flow->GameState();const FString File=Root/(Name+TEXT(".json"));
- if(RestorePatch){RestorePatch(O);RestorePatch=nullptr;}
+ if(RestorePatch){RestorePatch(O);RestorePatch=nullptr;if(bDone)return false;}
  if(!Check(FFileHelper::SaveStringToFile(S47J::Write(O),*File),TEXT("full state written to isolated disk: ")+Name))return false;
  FString Text;if(!Check(FFileHelper::LoadFileToString(Text,*File),TEXT("fresh disk state read: ")+Name))return false;
  const auto State=S47J::Read(Text);if(!Check(State&&S47J::Str(State,TEXT("sessionMode"))==TEXT("freeform"),TEXT("saved mode identity retained: ")+Name))return false;
@@ -250,6 +256,16 @@ void FS47FreeformTest::Step(double Dt)
   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   Root=FPaths::ProjectSavedDir()/TEXT("FreeformTest");IFileManager::Get().MakeDirectory(*Root,true);
   if(!Check(User.StartsWith(TEXT("/tmp/")),TEXT("explicit isolated temporary profile required")))return;
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47ConventWalkTest")))
+  {
+   TArray<FString> Tokens,Switches;
+   FCommandLine::Parse(FCommandLine::Get(),Tokens,Switches);
+   bool OnlyWalk=FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest"));
+   for(const FString& Arg:Tokens)
+    if(Arg.StartsWith(TEXT("S47"))&&Arg!=TEXT("S47Freeform")&&Arg!=TEXT("S47Relaunched")&&Arg!=TEXT("S47OwnerAudit")
+     &&Arg!=TEXT("S47FreeformTest")&&Arg!=TEXT("S47ConventWalkTest"))OnlyWalk=false;
+   if(!Check(OnlyWalk,TEXT("standalone convent walk flags")))return;
+  }
   FS47FreeformSession::JourneyLadder(); // LOOP-SIMPLE-20261124
   if(IConsoleVariable* Pa=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.PartsAtHand")))Pa->Set(0,ECVF_SetByCode); // PARTS-AT-HAND-20261124: the shop, service, mail, broke, rescue and array wear journeys walk the old supply steps (the parcel collected, carried, loaded, unpacked at GARAGE RECEIVING; parts from the pouch only); the new rule is in FS47FreeformWorld::PartsSelfTest
   if(IConsoleVariable* Sc=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.ui.ShopClear")))Sc->Set(0,ECVF_SetByCode); // SHOP-CLEAR-20261125: these journeys press the old counter's keys by their labels ("drive relay / $25"); the plain list is checked by S47ShopClear::SelfTest
@@ -295,6 +311,157 @@ void FS47FreeformTest::Step(double Dt)
  if(!M||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!M->Flow||M->Flow->bStarting||S47Startup::Blocking())return;
  Age+=FMath::Min(Dt,.2);if(Age>(FParse::Param(FCommandLine::Get(),TEXT("S47CaseFieldTest"))?1200:900)){Finish(false,TEXT("bounded integration timeout"));return;}if(Hold>0){Hold-=Dt;return;}
  auto& F=*M->Freeform;using J=FS47FreeformSession::EJobStage;
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47ConventWalkTest")))
+ {
+  if((Stage==5||Stage==15||Stage==17)&&Age-At>18&&M->World&&M->Player&&M->Inter&&M->UI)
+  {
+   // Inspect only at an already failed deadline. Walkable may warm the open-land cache.
+   const auto* Walker=M->Player.Get();
+   const auto* Back=M->Inter->Get(TEXT("access:ChurchBack"));
+   const auto* Part=Back?M->Web->Node(Back->Object.I):nullptr;
+   const auto* Panel=Part?Part->Comp.Get():nullptr;
+   const FVector2D Door=S47Convent::BackDoorRoad();
+   const double Centre=8000.+Door.X-.3,Side=Walker->Pos.Z,R=Walker->Radius;
+   UE_LOG(LogTemp,Display,TEXT("S47 church timeout stage=%d t=%.2f busy=%d faded=%d open=%d leafYaw=%.4f dx=%.6f z=%.6f y=%.4f r=%.5f"),
+    Stage,Age-At,int32(M->World->bBusy),int32(M->UI->Faded()),int32(S47Convent::BackOpen()),Panel?Panel->GetComponentRotation().Yaw:999.,
+    Walker->Pos.X-Centre,Side,Walker->FloorY,R);
+   UE_LOG(LogTemp,Display,TEXT("S47 church input active=%d controller=%d held=%d hide=%d testY=%.1f yaw=%.5f speed=%.4f from=%.6f"),
+    int32(Walker->IsActive()),int32(Walker->GetController()!=nullptr),int32(Walker->bCameraHeld),int32(Walker->bHideLock),
+    Walker->TestMove?Walker->TestMove->Y:0.,Walker->Yaw,Walker->Speed*Walker->MoveScale*Walker->TiredWalk,Walker->MoveFrom.X-Centre);
+   for(const TCHAR* A:{TEXT("road"),TEXT("diner")})if(M->Web->HasWalkArea(A))
+    for(const FS47Rect& B:M->Web->CollidersMutable(A))
+     if(B.Id==TEXT("convent:door:back")||(B.bEnabled&&Side>B.MinZ-R&&Side<B.MaxZ+R&&B.MaxX+R>Centre-1.1&&B.MinX-R<Centre+1.1))
+      UE_LOG(LogTemp,Display,TEXT("S47 church blocker area=%s id=%s enabled=%d dx=[%.4f,%.4f] z=[%.4f,%.4f] heightMatch=%d"),
+       A,*B.Id,int32(B.bEnabled),B.MinX-R-Centre,B.MaxX+R-Centre,B.MinZ-R,B.MaxZ+R,int32(Walker->FloorY>=B.MinY&&Walker->FloorY<=B.MaxY));
+   for(const FS47Rect& B:M->Web->Zones())
+    if(Side>=B.MinZ&&Side<=B.MaxZ&&B.MaxX>Centre-1.5&&B.MinX<Centre+1.5)
+     UE_LOG(LogTemp,Display,TEXT("S47 church zone id=%s enabled=%d dx=[%.4f,%.4f] z=[%.4f,%.4f]"),
+      *B.Id,int32(B.bEnabled),B.MinX+R-Centre,B.MaxX-R-Centre,B.MinZ+R,B.MaxZ-R);
+   if(const auto* Drive=M->World->LegArea(TEXT("road")))
+    for(const auto& Box:Drive->Obstacles)
+     if(!Box.bCircle&&Side>Box.MinZ-R&&Side<Box.MaxZ+R&&Box.MaxX+R>Centre-1.1&&Box.MinX-R<Centre+1.1)
+      UE_LOG(LogTemp,Display,TEXT("S47 church vehicle box dx=[%.5f,%.5f] z=[%.5f,%.5f]"),Box.MinX-Centre,Box.MaxX-Centre,Box.MinZ,Box.MaxZ);
+   for(double Offset:{-.5,-.35,0.,.35,.5})
+    UE_LOG(LogTemp,Display,TEXT("S47 church ground dx=%.2f walkable=%d reason=%s"),Offset,
+     int32(Walker->Walkable(Centre+Offset,Side)),*M->World->WhyNotLand(Centre+Offset,Side));
+   FString Line;
+   for(int32 I=-20;I<=20;++I)Line+=Walker->Walkable(Centre+.05*I,Side)?TEXT("1"):TEXT("0");
+   UE_LOG(LogTemp,Display,TEXT("S47 church walkable dx=-1..1 by .05 (zones/ground before blockers) %s"),*Line);
+  }
+  if(Age>90||Age-At>18){Finish(false,FString::Printf(TEXT("church back door timeout stage %d"),Stage));return;}
+  if(!M->World||!M->Player||!M->Inter||!M->UI||M->World->bBusy||M->UI->Faded())return;
+  AS47Walker* P=M->Player.Get();
+  const FString Use=TEXT("access:ChurchBack");
+  const FVector2D Road=S47Convent::BackDoorRoad();
+  const double X=8000.+Road.X-.3,Z=Road.Y; // centre of wall, not the outer face
+  if(Stage==0)
+  {
+   if(Age<3.)return;
+   if(!Check(M->Flow->bDevRun&&M->Flow->CaseId==0&&F.Director&&S47Convent::Standing()&&!S47Convent::BackOpen()
+    &&FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(Root),TEXT("/tmp")),TEXT("isolated mission church, new game with temporary test profile and shut back door")))return;
+   M->UI->Close(true);F.Director->Stop();
+   M->World->PlaceTruck(TEXT("diner"));M->World->Enter(TEXT("diner"));Go(1,.6);return;
+  }
+  if(!M->Flow->bDevRun||M->Flow->CaseId!=0||M->World->Area!=TEXT("diner")||M->Web->Area()!=TEXT("diner")||M->World->bDriving||!S47Convent::Standing())
+  {Finish(false,TEXT("mission church walk lost its isolated town frame"));return;}
+  const auto* It=M->Inter->Get(Use);
+  const auto* Node=It?M->Web->Node(It->Object.I):nullptr;
+  auto* Leaf=Node?Cast<UStaticMeshComponent>(Node->Comp.Get()):nullptr;
+  if(!IsValid(Leaf)||!Leaf->IsRegistered()||!Leaf->IsVisible()||Leaf->bHiddenInGame||M->Web->UsableAt(Leaf)!=Use)
+  {Finish(false,TEXT("sacristy has no live use leaf"));return;}
+  auto Posed=[this,Leaf](bool Open)
+  {
+   if(S47Convent::BackOpen()!=Open||!Leaf->GetComponentQuat().Equals(FRotator(0,Open?275.:180.,0).Quaternion(),.001))return false;
+   for(const TCHAR* Area:{TEXT("road"),TEXT("diner")})
+   {
+    if(!M->Web->HasWalkArea(Area))return false;
+    int32 Matches=0;
+    for(const FS47Rect& Rect:M->Web->CollidersMutable(Area))
+     if(Rect.Id==TEXT("convent:door:back")){if(Rect.bEnabled==Open)return false;++Matches;}
+    if(Matches!=1)return false;
+   }
+   return true;
+  };
+  auto Forward=[&](int32 Sign){P->Yaw=-Sign*UE_DOUBLE_HALF_PI;P->Pitch=-.08;P->TestMove=FVector2D(0,-1);};
+  const double DX=P->Pos.X-X;
+  if(Stage==1)
+  {
+   P->Place(X-.88,Z,0);
+   if(!Check(Posed(false)&&FMath::Abs(P->Pos.X-X+.88)<.04&&FMath::Abs(P->Pos.Z-Z)<.04,TEXT("one placement inside sacristy")))return;
+   Forward(1);Go(2);return;
+  }
+  if(FMath::Abs(P->Pos.Z-Z)>.10||FMath::Abs(P->FloorY-Leaf->GetComponentLocation().Z*.01)>.22)
+  {Finish(false,TEXT("walker left church threshold or floor"));return;}
+  if(Stage==17)
+  {
+   if(!Posed(false))return;
+   if(!Check(DX>.3,TEXT("closed leaf and both colliders ready before outside walk")))return;
+   Forward(-1);Go(10);return;
+  }
+  if(Stage==2||Stage==10)
+  {
+   if(!Posed(false)){Finish(false,TEXT("leaf or collider changed during blocked walk"));return;}
+   const int32 Sign=Stage==2?1:-1;
+   if(Sign*DX>-.10){Finish(false,TEXT("closed back door let player through"));return;}
+   if(Age-At<1.25){Forward(Sign);return;}
+   P->TestMove.Reset();
+   if(!Check(Posed(false)&&FMath::Abs(Sign*DX+.11+P->Radius)<.025,
+     FString::Printf(TEXT("shut leaf stops actual walker direction=%d dx=%.3f"),Sign,DX)))return;
+   Go(Stage+1,.2);return;
+  }
+  if(Stage==3||Stage==8||Stage==13)
+  {
+   const FVector Aim=S47Three::ToThree(Leaf->Bounds.Origin-P->EyeUE());
+   P->Yaw=FMath::Atan2(-Aim.X,-Aim.Z);P->Pitch=FMath::Atan2(Aim.Y,FVector2D(Aim.X,Aim.Z).Size());
+   Go(Stage+1,.35);return;
+  }
+  if(Stage==4||Stage==9||Stage==14)
+  {
+   const FString Hit=M->Inter->Pick(P->EyeUE(),P->ForwardUE());
+   if(!Check(Posed(Stage==9)&&bool(P->OnUse)&&Hit==Use&&P->FocusedId()==Use,
+    FString::Printf(TEXT("sacristy door targeted by actual walker camera: %s focus=%s"),*Hit,*P->FocusedId())))return;
+   P->OnUse(Hit);
+   if(!Check(S47Convent::BackOpen()==(Stage!=9),TEXT("ordinary walker use toggles the sacristy door")))return;
+   if(Stage==9){Go(17);return;}
+   Go(Stage+1,.9);return;
+  }
+  if(Stage==5||Stage==15)
+  {
+   if(!Posed(true))return;
+   const int32 Sign=Stage==5?1:-1;
+   if(Sign*DX<.76){Forward(Sign);return;}
+   P->TestMove.Reset();
+   if(!Check(Sign*DX<1.05,FString::Printf(TEXT("actual walker crossed the open doorway direction=%d dx=%.3f"),Sign,DX)))return;
+   Shot(Stage==5?TEXT("church-out"):TEXT("church-in"));Go(Stage+1,.4);return;
+  }
+  if(Stage==6||Stage==11)
+  {
+   const bool Open=Stage==6;
+   if(!Check(Posed(Open)&&DX>.3,TEXT("player is outside before disk Continue")))return;
+   // Invalidate only live state AFTER GameState captured it. Never edit the save.
+   RestorePatch=[this,Open,Posed](const S47J::FObj& State)
+   {
+    Snapshot=State;
+    S47Convent::SetBackOpen(!Open,true);
+    Check(Posed(!Open),FString::Printf(TEXT("opposite live leaf and both colliders before Continue open=%d"),int32(!Open)));
+   };
+   if(!Restore(Open?TEXT("church-open"):TEXT("church-shut")))return;
+   Go(Stage+1,.7);return;
+  }
+  if(Stage==7||Stage==12)
+  {
+   const bool Open=Stage==7;
+   const auto Pose=S47J::Obj(Snapshot,TEXT("pose"));
+   const auto Doors=S47J::Obj(Snapshot,TEXT("calicheAccessDoors"));
+   if(!Check(Restores==(Open?1:2)&&Posed(Open)&&DX>.3&&Pose&&S47J::Bool(Doors,TEXT("churchBack"),!Open)==Open
+    &&FMath::Abs(P->Pos.X-S47J::Num(Pose,TEXT("x")))<.04&&FMath::Abs(P->Pos.Z-S47J::Num(Pose,TEXT("z")))<.04,
+    FString::Printf(TEXT("disk Continue returned the outside walker, leaf and both colliders open=%d"),int32(Open))))return;
+   if(F.Director)F.Director->Stop();
+   Go(Stage+1);return;
+  }
+  if(Stage==16){Finish(Restores==2,TEXT("church back door, actual walker and two disk Flow restores"));return;}
+  Finish(false,TEXT("unexpected church walk stage"));return;
+ }
  if(FParse::Param(FCommandLine::Get(),TEXT("S47CaseFieldTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47CaseFieldPreview"))){if(!CaseFieldTest)CaseFieldTest=MakeShared<FS47CaseFieldTest>(*this,M);CaseFieldTest->Step(Dt);return;}
  if(FParse::Param(FCommandLine::Get(),TEXT("S47DuskOrbTest"))){StepDuskOrb(Dt);return;}
 // Insert after auto& F=*M->Freeform; in Step. Run with -S47FreeformTest -S47NightLoggerTest.

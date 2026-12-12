@@ -1,5 +1,7 @@
 #include "S47TownLevel.h"
 #include "S47Convent.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "S47ConventPart.h"
 #include "Components/DecalComponent.h"
 #include "Components/PointLightComponent.h"
@@ -235,6 +237,30 @@ void FS47TownLevel::SetArea(const FString& Area, bool bVisible)
   }
  UE_LOG(LogTemp, Display, TEXT("S47 Town decals: %d/%d bound, shown=%d area=%s visible=%d"), ClaimedDecals.Num(), Decals.Num(), bShow, *Area, VisibleDecals);
  for (FName Key : Claimed) ShowTownPart(Layer, Parts.FindChecked(Key).Get(), bShow, QueryProps.Contains(Key));
+#if !UE_BUILD_SHIPPING
+ // -S47TownPartAudit=S47TownPart.diner.backPot105. Read back the claimed component
+ // after masking, not the source plan. Compare the log with the saved level inventory.
+ FString Requested;
+ if (bShow && FParse::Value(FCommandLine::Get(), TEXT("S47TownPartAudit="), Requested))
+ {
+  const FName Key(*Requested);
+  const auto* Found = Parts.Find(Key);
+  const auto* C = Found ? Found->Get() : nullptr;
+  const auto* A = IsValid(C) ? C->GetOwner() : nullptr;
+  if (!IsValid(A) || !Claimed.Contains(Key) || !Layer.Borrows(A) || !A->ActorHasTag(Key)
+      || !C->IsRegistered() || !C->GetStaticMesh() || C->GetNumMaterials() < 1 || !C->GetMaterial(0))
+  {
+   UE_LOG(LogTemp, Error, TEXT("S47 Town part audit failed for %s"), *Requested);
+  }
+  else
+  {
+   const FVector P = C->GetComponentLocation();
+   UE_LOG(LogTemp, Display, TEXT("S47 Town part audit key=%s component=%s xyz=%.4f,%.4f,%.4f mesh=%s material0=%s visible=%d"),
+    *Key.ToString(), *C->GetPathName(), P.X, P.Y, P.Z, *C->GetStaticMesh()->GetPathName(), *C->GetMaterial(0)->GetPathName(),
+    int32(C->IsVisible() && !C->bHiddenInGame && !A->IsHidden()));
+  }
+ }
+#endif
  UE_LOG(LogTemp, Display, TEXT("S47 Town: %d/%d bound, shown=%d area=%s"), Claimed.Num(), Parts.Num(), bShow, *Area);
 }
 
