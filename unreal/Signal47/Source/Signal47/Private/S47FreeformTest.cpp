@@ -26,12 +26,15 @@
 #include "S47Observing.h"
 #include "S47Story.h"
 #include "S47UI.h"
+#include "S47Omen.h"
+#include "SS47Widgets.h"
 #include "S47HUD.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Text/STextBlock.h"
 #include "S47Web.h"
 #include "S47World.h"
 #include "S47Walker.h"
+#include "S47FarmWorld.h"
 #include "S47Startup.h"
 #include "S47Night.h"
 #include "S47Album.h"
@@ -61,12 +64,14 @@
 #include "Engine/World.h"
 #include "UObject/Package.h"
 #include "S47FieldFrame.h"
+#include "NiagaraComponent.h"
 #include "S47Cryptid.h"
 #include "S47Happenings.h"
 #include "S47WeekCase.h"
 #include "S47FieldTicker.h"
 #include "S47HiveFieldManifest.h"
 #include "S47Gaze.h"
+#include "S47NightPage.h"
 #include "S47PhotoGaze.h"
 #include "S47NightShape.h"
 #include "S47NightTally.h"
@@ -80,6 +85,26 @@ namespace
   if (W->GetTypeAsString() == TEXT("STextBlock") && StaticCastSharedRef<STextBlock>(W)->GetText().ToString() == Label) return true;
   auto* Children = W->GetChildren();
   for (int32 I = 0; Children && I < Children->Num(); ++I) if (PhotoButtonText(Children->GetChildAt(I), Label)) return true;
+  return false;
+ }
+ // Compose can show more than one notification in a single STextBlock.
+ // Check a whole rendered line. A play-log entry or a partial match is not enough.
+ bool VisibleNotice(const TSharedRef<SWidget>& W, const FString& Notice, int32& Count)
+ {
+  if (!W->GetVisibility().IsVisible() || W->GetRenderOpacity() <= 0.f) return false;
+  if (W->GetTypeAsString() == TEXT("STextBlock"))
+  {
+   const auto Size = W->GetCachedGeometry().GetLocalSize();
+   if (Size.X <= 0.f || Size.Y <= 0.f || Notice.IsEmpty()) return false;
+   TArray<FString> Lines;
+   StaticCastSharedRef<STextBlock>(W)->GetText().ToString().ParseIntoArrayLines(Lines, false);
+   if (!Lines.ContainsByPredicate([&Notice](const FString& Line) { return Line.Equals(Notice, ESearchCase::CaseSensitive); })) return false;
+   Count = Lines.Num();
+   return true;
+  }
+  auto* Children = W->GetChildren();
+  for (int32 I = 0; Children && I < Children->Num(); ++I)
+   if (VisibleNotice(Children->GetChildAt(I), Notice, Count)) return true;
   return false;
  }
  void PhotoButtons(const TSharedRef<SWidget>& W, const FString& Label, TArray<TSharedRef<SButton>>& Out)
@@ -170,8 +195,15 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
 #if !UE_BUILD_SHIPPING
  if(FParse::Param(FCommandLine::Get(),TEXT("S47TickerLiveTest")))
  {
-  FString SkipCase,PhotoCase;
-  if(FParse::Value(FCommandLine::Get(),TEXT("-TickerPhoto="),PhotoCase))
+  FString SkipCase,PhotoCase,PointCase;
+  if(FParse::Value(FCommandLine::Get(),TEXT("-TickerPoint="),PointCase))
+  {
+   const bool North=PointCase==TEXT("saro_north");
+   S47J::Set(O,TEXT("scope"),North?TEXT("partial-field-ticker-false"):TEXT("partial-field-ticker-point"));
+   S47J::Set(O,TEXT("case"),PointCase);S47J::Set(O,TEXT("partial"),true);
+   S47J::Set(O,TEXT("method"),North?TEXT("Seeded live false alarm, positioned walker, omen and slot refund. Check toast separately."):TEXT("Seeded disk fixture, advanced clock and placed walker. One live roll, active presentation and sight verdict only."));
+  }
+  else if(FParse::Value(FCommandLine::Get(),TEXT("-TickerPhoto="),PhotoCase))
   {
    S47J::Set(O,TEXT("scope"),TEXT("partial-field-ticker-photo"));
    S47J::Set(O,TEXT("case"),PhotoCase);
@@ -309,6 +341,9 @@ void FS47FreeformTest::Step(double Dt)
   FString SkipCase;FParse::Value(FCommandLine::Get(),TEXT("-TickerSkip="),SkipCase);
   FString PhotoCase;FParse::Value(FCommandLine::Get(),TEXT("-TickerPhoto="),PhotoCase);
   const bool ActivePhoto=PhotoCase==TEXT("ActivePhoto");
+  FString PointCase;FParse::Value(FCommandLine::Get(),TEXT("-TickerPoint="),PointCase);
+  const bool North=PointCase==TEXT("saro_north");
+  const int32 PointSeed=North?7:PointCase==TEXT("windmill_pad")?39:PointCase==TEXT("barn_yard")?65:PointCase==TEXT("gate_west")?1211:1;
   if(!bInit)
   {
    bInit=true;
@@ -323,6 +358,9 @@ void FS47FreeformTest::Step(double Dt)
    int32 PhotoArgs=0;
    for(const FString& Flag:Switches)if(Flag.StartsWith(TEXT("TickerPhoto")))++PhotoArgs;
    Exclusive&=PhotoArgs==0?PhotoCase.IsEmpty():PhotoArgs==1&&ActivePhoto&&SkipArgs==0;
+   int32 PointArgs=0;
+   for(const FString& Flag:Switches)if(Flag.StartsWith(TEXT("TickerPoint")))++PointArgs;
+   Exclusive&=PointArgs==0?PointCase.IsEmpty():PointArgs==1&&PointSeed!=1&&SkipArgs==0&&PhotoArgs==0;
    for(const FString& Flag:Switches)
     if(Flag.StartsWith(TEXT("S47"))&&!Flag.Equals(TEXT("S47TickerLiveTest"),ESearchCase::IgnoreCase)
        &&!Flag.Equals(TEXT("S47FreeformTest"),ESearchCase::IgnoreCase)&&!Flag.Equals(TEXT("S47Freeform"),ESearchCase::IgnoreCase)
@@ -347,6 +385,19 @@ void FS47FreeformTest::Step(double Dt)
   auto& F=*M->Freeform;
   const FString Id=TEXT("ft_outpost_horizon_light");
   const FString Source=TEXT("ufo:")+Id;
+  const auto JoinedFieldRow=[](const FString& Rule,const FString& Subject,S47LoudSlots::ESys Slot,int32 Night,bool Photo)
+  {
+   const auto Book=S47NightPage::Collect();
+   const FString SlotKey=FString::Printf(TEXT("%s:%s"),S47LoudSlots::SysName(Slot),*Rule);
+   if(Book.Night!=Night||!Book.Granted.Contains(SlotKey))return false;
+   const auto Records=Book.Gaze.FilterByPredicate([&](const S47Gaze::FRecord& G){return G.Night==Night&&G.Id==Subject;});
+   if(Records.Num()!=1||Records[0].Verdict!=S47Gaze::EVerdict::Seen)return false;
+   const auto Lines=S47NightPage::Build(Book).FilterByPredicate([&](const S47NightPage::FRow& R)
+    {return R.Id==Rule||R.Id==Subject;});
+   return Lines.Num()==1&&Lines[0].Id==Rule&&Lines[0].bStarted&&Lines[0].bEnded&&Lines[0].bGaze
+      &&Lines[0].Claim==S47NightPage::EClaim::Claimed&&Lines[0].Verdict==S47Gaze::EVerdict::Seen
+      &&Lines[0].Secs==Records[0].Secs&&Lines[0].bPhoto==Photo&&(Photo?Lines[0].Secs<S47Gaze::SeenSecs:Lines[0].Secs>=S47Gaze::SeenSecs);
+  };
   const auto Sys=S47LoudSlots::ESys::Light;
   const bool Lead=FS47FieldTicker::Busy(),Up=FS47HiveFieldManifest::Active();
   const bool Own=S47NightTally::Owns(Sys,Id);
@@ -356,9 +407,9 @@ void FS47FreeformTest::Step(double Dt)
    if(!Check(F.Day()==1&&F.Clock()<19*3600.&&M->Web->Area()==TEXT("saro")&&!Lead&&!Up&&!S47NightTally::Busy(),
       TEXT("fresh first morning at SARO, no existing loud act")))return;
    M->UI->Close(true);
-   RestorePatch=[](const S47J::FObj& State)
+   RestorePatch=[PointSeed](const S47J::FObj& State)
    {
-    if(const auto Session=S47J::Obj(State,TEXT("freeform")))S47J::Set(Session,TEXT("jobSeed"),1);
+    if(const auto Session=S47J::Obj(State,TEXT("freeform")))S47J::Set(Session,TEXT("jobSeed"),PointSeed);
    };
    if(!Restore(TEXT("ticker-seed")))return;
    Go(1);return;
@@ -384,10 +435,204 @@ void FS47FreeformTest::Step(double Dt)
    }
    // Enter the Signs phase after the separate 18:30-19:15 dusk visit window, before roll bucket 39.
    // A missed dusk reschedules normally. Never interrupt an active visit or bypass live rules.
+   if(!PointCase.IsEmpty())
+   {
+    const double Dusk=(North||PointCase==TEXT("windmill_pad")?0.:5.*86400.)+19.35*3600.;
+    if(!Check(F.Seed()==PointSeed&&S47NightTally::Seed(0)==PointSeed&&S47NightTally::OneTallyOn()&&S47NightShape::On()
+       &&S47LoudSlots::On()&&FS47HiveFieldManifest::Consequences().IsEmpty()&&F.TestAdvance(Dusk-F.Clock()),
+       TEXT("live seeded point at dusk: ")+PointCase))return;
+    Go(2);return;
+   }
    if(!Check(F.Seed()==1&&S47NightTally::Seed(0)==1&&S47NightTally::OneTallyOn()&&S47NightShape::On()
       &&FS47HiveFieldManifest::Consequences().IsEmpty()&&F.TestAdvance(19.35*3600.-F.Clock()),
       TEXT("seed one and empty history, live shape and tally at dusk")))return;
    Go(2);return;
+  }
+  // Explicit pilot seeds and clock jumps only. The production roll, warning and gaze own the encounter.
+  if(!PointCase.IsEmpty())
+  {
+   const bool Gate=PointCase==TEXT("gate_west"),Orb=PointCase==TEXT("windmill_pad");
+   const FName AreaKey=Gate||North?FName(TEXT("saro")):FName(TEXT("farm"));
+   const FName KindKey=Gate||Orb?FName(TEXT("lure")):FName(TEXT("stage"));
+   const FName PointKey(*PointCase);
+   const FString Incident=North?TEXT("ft_brush_wind"):Orb?TEXT("ft_farm_df_hum"):Gate?TEXT("ft_saro_fence_watcher"):TEXT("ft_farm_crawler");
+   const FString ExpectedSource=(Orb?TEXT("ufo:"):TEXT("body:"))+Incident;
+   const auto Channel=North?S47LoudSlots::ESys::Trope:Orb?S47LoudSlots::ESys::Light:S47LoudSlots::ESys::Dread;
+   const int32 N=Orb||North?1:6;
+   const double Hour=Orb||North?20.1:22.1;
+   const auto* Entry=FS47FieldTicker::FindDef(FName(*Incident));
+   const FVector Raw=North?FVector(400.,-1960.,-62.):Gate?FVector(-900.,-1750.,-62.):Orb?FVector(814708.739408,21109.504053,-73.4104):FVector(812800.,16000.,-40.2397);
+   const FVector AtSaro=Gate||North?Raw:Raw+FVector(-802400.,30000.,0.);
+   if(Stage==2)
+   {
+    if(Age-At<.4)return;
+    UWorld* W=M->Web->GetWorld();
+    auto& Reg=FS47AnchorRegistry::Get();Reg.RefreshIfNeeded(W);
+    const auto* A=Reg.Find(AreaKey,KindKey,PointKey);
+    const FString Maps=TEXT("/Game/Signal47/Maps/");
+    if(!Check(W&&UWorld::RemovePIEPrefix(W->GetOutermost()->GetName())==Maps+TEXT("CalicheCounty_Main")
+       &&M->Web->Area()==TEXT("saro")&&A&&A->Source==S47AnchorRegistry::ESource::LiveActor
+       &&A->Actor.IsValid()&&A->Actor->GetWorld()==W&&A->Actor->IsA<ATargetPoint>()
+       &&UWorld::RemovePIEPrefix(A->Actor->GetOutermost()->GetName())==Maps+(Gate||North?TEXT("SARO_Observatory"):TEXT("Caliche_Outposts"))
+       &&A->Actor->ActorHasTag(FName(*(TEXT("S47Anchor.")+AreaKey.ToString()+TEXT(".")+KindKey.ToString()+TEXT(".")+PointCase)))
+       &&A->Actor->GetActorLocation().Equals(Raw,.1)&&A->bHasWorldUE&&A->WorldUE.Equals(Raw,.1)&&A->bHasAreaPosThree
+       &&S47Three::ToUE(S47FieldFrame::Scene(*A,TEXT("saro"))).Equals(AtSaro,.1),
+       TEXT("authored main-world actor and SARO projection: ")+PointCase))return;
+    const FS47AnchorEntry Original=*A;
+    const auto Exact=FS47HiveFieldManifest::ResolveAnchorFor(M,AreaKey,KindKey,PointKey,false);
+    if(!Check(Entry&&Entry->bFalseAlarm==North&&Entry->Sys==Channel&&Entry->Area==AreaKey&&Entry->Kind==KindKey&&Entry->AnchorId==PointKey
+       &&Exact.Actor==Original.Actor&&Exact.Source==S47AnchorRegistry::ESource::LiveActor&&Exact.Id==PointKey
+       &&FS47FreeformSession::NightOf(F.Clock())==N&&!F.QuietNight(N)&&!FS47HiveFieldManifest::ShouldPrioritizeSaro(N)
+       &&FS47FieldTicker::PreRollAllows(M,F,N,Hour),TEXT("exact unblocked point before roll: ")+Incident))return;
+    const auto* Roll=FS47FieldTicker::PickForRoll(F.Seed(),N,Hour,TSet<FName>(),false);
+    if(!Check(Roll==Entry,TEXT("live forecast: ")+(Roll?Roll->Id.ToString():FString(TEXT("none")))))return;
+    if(North)
+    {
+     const auto& Before=S47LoudSlots::Tonight();
+     if(!Check(Before.Night==N&&!Before.Had(Channel,Incident)&&Before.PendingSight.IsEmpty()
+        &&M->Omen&&M->Audio&&Entry->AudioLeadS==4.&&!Entry->NoticeText.IsEmpty(),TEXT("no previous brush claim, warning systems ready")))return;
+     Snapshot=S47J::New();S47J::Set(Snapshot,TEXT("used"),Before.Used);S47J::Set(Snapshot,TEXT("spent"),Before.Spent);
+     M->Player->Place(-4.,-15.5,0.);
+     const FVector Aim=S47Three::ToThree(AtSaro-M->Player->EyeUE());
+     M->Player->Yaw=FMath::Atan2(-Aim.X,-Aim.Z);
+    }
+    if(!Check(F.TestAdvance((N-1)*86400.+Hour*3600.-F.Clock()),TEXT("entered target half hour")))return;
+    Go(61);return;
+   }
+   const auto Rows=S47NightTally::Events().FilterByPredicate([&](const S47NightTally::FEvent& E)
+    {return E.Night==N&&E.Sys==Channel&&E.What==Incident;});
+   const bool Open=Rows.Num()==1&&Rows[0].End<0&&S47NightTally::Owns(Channel,Incident)&&S47NightTally::Busy()
+      &&S47LoudSlots::Tonight().Had(Channel,Incident);
+   if(North)
+   {
+    const auto& Book=S47LoudSlots::Tonight();
+    const FString Key=FString::Printf(TEXT("%s:%s"),S47LoudSlots::SysName(Channel),*Incident);
+    if(!Entry||!M->Omen||Book.Night!=N||Up||S47NightShape::Live().bPeakSpent||!FS47HiveFieldManifest::Consequences().IsEmpty()
+       ||F.HasFinding(TEXT("field_manifest_d1_saro_north"))||S47FieldFrame::ActiveLeg(M)!=TEXT("saro")||M->World->bDriving)
+    {Finish(false,TEXT("invalid false alarm state"));return;}
+    const auto Signs=M->Omen->Sources().FilterByPredicate([&](const FS47OmenSource& O){return O.Id==TEXT("ticker:")+Incident;});
+    if(Stage==61)
+    {
+     if(!Check(Open&&Lead&&Book.PendingSight.Contains(Key)&&Book.SpentKeys.Contains(Key)
+        &&Book.Used==S47J::Num(Snapshot,TEXT("used"))+1&&Book.Spent==S47J::Num(Snapshot,TEXT("spent"))+1,
+        TEXT("one live pending brush claim and one point spent")))return;
+     S47J::Set(Snapshot,TEXT("start"),Rows[0].Start);Go(62);return;
+    }
+    if(Stage==62&&Lead)
+    {
+     if(!Open||Rows[0].Start!=S47J::Num(Snapshot,TEXT("start"))||!Book.PendingSight.Contains(Key))
+     {Finish(false,TEXT("lost brush warning"));return;}
+     if(Age-At>.35&&(Signs.Num()!=1||!Signs[0].bComing||Signs[0].bResidual||Signs[0].Severity!=.22||Signs[0].Reach!=90.
+        ||!S47Three::ToUE(Signs[0].At).Equals(AtSaro,.1)||FVector::Dist(M->Player->EyeUE(),AtSaro)>1200.))
+     {Finish(false,TEXT("wrong or missing north fence omen"));return;}
+     if(Age-At>.35)S47J::Set(Snapshot,TEXT("sign"),1.);
+     return;
+    }
+    if(Lead||Rows.Num()!=1||Rows[0].Start!=S47J::Num(Snapshot,TEXT("start"))||Rows[0].End<=Rows[0].Start
+       ||Rows[0].Why!=TEXT("false_alarm")||S47NightTally::Busy()||Book.Had(Channel,Incident)||Book.PendingSight.Contains(Key)
+       ||Book.SpentKeys.Contains(Key)||Book.Used!=S47J::Num(Snapshot,TEXT("used"))||Book.Spent!=S47J::Num(Snapshot,TEXT("spent")))
+    {Finish(false,TEXT("brush tally or refund failed"));return;}
+    if(Stage==62)
+    {
+     if(!Check(Age-At>=Entry->AudioLeadS-.4&&S47J::Num(Snapshot,TEXT("sign"))==1.,
+       TEXT("north fence omen ended as false_alarm and refunded claim and point")))return;
+     Go(65);return;
+    }
+    if(Age-At<.45)return;
+    if(!Signs.IsEmpty()){Finish(false,TEXT("brush omen remained"));return;}
+    if(Stage==65)
+    {
+     // A play-log toast may still be behind other messages. Wait for this line on the actual HUD.
+     auto* Hud=M->Hud?M->Hud->HudWidget():nullptr;
+     int32 LineCount=0;
+     if(!Hud||!VisibleNotice(Hud->AsShared(),Entry->NoticeText,LineCount))
+     {
+      S47J::Set(Snapshot,TEXT("noticeAt"),0.);
+      if(Age-At>20.)Finish(false,TEXT("north fence warning never reached the visible HUD"));
+      return;
+     }
+     if(S47J::Num(Snapshot,TEXT("noticeAt"))<=0.){S47J::Set(Snapshot,TEXT("noticeAt"),Age);return;}
+     if(Age-S47J::Num(Snapshot,TEXT("noticeAt"))<.3)return;
+     if(!Check(!FScreenshotRequest::IsScreenshotRequested(),TEXT("brush warning withdrawn before notice capture")))return;
+     UE_LOG(LogTemp,Display,TEXT("S47: north fence HUD exact line in %d lines: %s"),LineCount,*Entry->NoticeText);
+     Shot(PointCase);Go(66);return;
+    }
+    if(FScreenshotRequest::IsScreenshotRequested())return;
+    const auto Page=S47NightPage::Collect();
+    const auto Lines=S47NightPage::Build(Page).FilterByPredicate([&](const S47NightPage::FRow& R){return R.Id==Incident;});
+    if(!Check(Stage==66&&Page.Night==N&&!Page.Granted.Contains(Key)&&Lines.Num()==1&&Lines[0].bStarted&&Lines[0].bEnded
+       &&Lines[0].Claim==S47NightPage::EClaim::None&&!Lines[0].bGaze&&!Lines[0].bPhoto&&IFileManager::Get().FileSize(*(Root/(PointCase+TEXT(".png"))))>0,
+       TEXT("one closed brush record without gaze or photo, capture saved")))return;
+    Finish(true,TEXT("PARTIAL: live false alarm saro_north"));return;
+   }
+   if(Stage==61)
+   {
+    if(!Check(Open&&Lead&&!Up&&!S47NightShape::Live().bPeakSpent,TEXT("one real warning before presentation")))return;
+    // Exact authored anchors only. These are test viewpoints, never replacements for an absent actor.
+    M->Player->Place(AtSaro.X*.01+(Gate?5.:0.),AtSaro.Y*.01+(Gate?2.:Orb?-13.:-6.),0.);
+    Go(62);return;
+   }
+   if(Stage==62&&Lead)
+   {
+    if(!Open||Up)Finish(false,TEXT("lost or overlapping warning"));
+    return;
+   }
+   if(Stage==62||Stage==63)
+   {
+    bool IsOrb=false;
+    const UPrimitiveComponent* Body=FS47HiveFieldManifest::PhotoBody(M,IsOrb);
+    const auto* Mesh=Cast<UStaticMeshComponent>(Body);
+    const auto* Fx=Cast<UNiagaraComponent>(Body);
+    const FString Model=Gate?TEXT("SM_Tripo_shadow_man_v2"):TEXT("SM_Tripo_crawler");
+    if(!Entry||!Open||!Up||Lead||!S47NightShape::Live().bPeakSpent||F.Held()||M->World->bDriving
+       ||S47FieldFrame::ActiveLeg(M)!=TEXT("saro")||FS47HiveFieldManifest::ActiveSourceId()!=ExpectedSource
+       ||FS47HiveFieldManifest::ActiveAnchorId()!=PointKey||!Body||Body->GetOwner()!=M->Web.Get()||IsOrb!=Orb
+       ||!Body->GetComponentLocation().Equals(AtSaro+FVector(0,0,Orb?750.:0.),5.)
+       ||(Orb?(!Fx||!Fx->IsActive()||Fx->IsComplete()):(!Mesh||!Mesh->GetStaticMesh()||Mesh->GetStaticMesh()->GetName()!=Model)))
+    {Finish(false,TEXT("invalid active body or frame: ")+PointCase+(Body?Body->GetComponentLocation().ToString():FString(TEXT(" absent"))));return;}
+    if(!Gate)
+    {
+     // Compare the walker's independent land callback and the visible yard to the real actor, not the ring below.
+     const auto Yard=S47FarmWorld::VisibleYardZ(M->Web.Get(),AtSaro);
+     if(!Yard.IsSet()||!M->Player->LandFloor){Finish(false,TEXT("missing visible farm yard or walker floor"));return;}
+     const double FloorCm=100.*M->Player->LandFloor(AtSaro.X*.01,AtSaro.Y*.01);
+     const double BaseCm=Body->GetComponentLocation().Z-(Orb?750.:0.);
+     if(!FMath::IsFinite(FloorCm)||!FMath::IsFinite(Yard.GetValue())||FMath::Abs(FloorCm-AtSaro.Z)>5.
+        ||FMath::Abs(BaseCm-FloorCm)>5.||FMath::Abs(BaseCm-Yard.GetValue())>5.||FMath::Abs(Yard.GetValue()-FloorCm)>5.)
+     {Finish(false,TEXT("farm actor, yard and walker floor disagree"));return;}
+     if(Stage==62)UE_LOG(LogTemp,Display,TEXT("S47: farm ground %s anchor=%.3f yard=%.3f walker=%.3f base=%.3f cm"),*PointCase,AtSaro.Z,Yard.GetValue(),FloorCm,BaseCm);
+    }
+    const FVector Centre=Orb?Body->GetComponentLocation():Body->Bounds.Origin;
+    const FVector Eye=M->Player->EyeUE();
+    if(Stage==62)
+    {
+     if(!Check(Age-At>=Entry->AudioLeadS-.4&&FS47HiveFieldManifest::Consequences().IsEmpty(),
+       TEXT("active native subject at authored point after lead: ")+Body->GetComponentLocation().ToString()))return;
+     const FVector Aim=S47Three::ToThree(Centre-Eye);
+     M->Player->Yaw=FMath::Atan2(-Aim.X,-Aim.Z);
+     M->Player->Pitch=FMath::Atan2(Aim.Y,FVector2D(Aim.X,Aim.Z).Size());
+     Go(63);return;
+    }
+    if(Age-At<.45)return;
+    if(!Check(FVector::DotProduct(M->Player->ForwardUE(),(Centre-Eye).GetSafeNormal())>.99
+       &&S47Gaze::ClearTo(M->Web.Get(),Eye,Centre,TArrayView<UPrimitiveComponent* const>(),5.)
+       &&!FScreenshotRequest::IsScreenshotRequested(),TEXT("near clear on-foot sightline: ")+PointCase))return;
+    Shot(PointCase);Go(64);return;
+   }
+   if(Stage==64)
+   {
+    if(Up&&Age-At<6.)return;
+    const auto& History=FS47HiveFieldManifest::Consequences();
+    if(!Check(!Up&&!Lead&&!Open&&!S47NightTally::Owns(Channel,Incident)&&Rows.Num()==1&&Rows[0].Why==TEXT("seen")
+       &&JoinedFieldRow(Incident,ExpectedSource,Channel,N,false)&&Rows[0].End>Rows[0].Start
+       &&History.Num()==1&&History[0].SourceId==ExpectedSource&&History[0].Night==N&&History[0].bFollowed
+       &&History[0].AnchorId==PointKey&&!History[0].bNextNightAtSaro
+       &&F.HasFinding(FString::Printf(TEXT("field_manifest_d%d_%s"),N,*PointCase))
+       &&!S47Gaze::PhotoSeenDuring(ExpectedSource,N,0.,1e300)&&IFileManager::Get().FileSize(*(Root/(PointCase+TEXT(".png"))))>0,
+       TEXT("one seen row and finding without shutter: ")+PointCase))return;
+    Finish(true,TEXT("PARTIAL: live field sight ")+PointCase);return;
+   }
+   Finish(false,TEXT("unexpected point stage"));return;
   }
   if(Stage==2)
   {
@@ -682,7 +927,8 @@ void FS47FreeformTest::Step(double Dt)
     if(!Check(!S47NightTally::Busy()&&Events.Num()==1&&Events[0].Start==S47J::Num(Snapshot,TEXT("row"))
        &&Events[0].End>Events[0].Start&&Events[0].End>=S47J::Num(Snapshot,TEXT("shutter"))
        &&Events[0].End<S47J::Num(Snapshot,TEXT("deadline"))&&Events[0].Why==TEXT("photographed")
-       &&Watches.Num()==1&&Watches[0].Verdict==S47Gaze::EVerdict::Seen&&Watches[0].Secs<S47Gaze::SeenSecs,
+       &&Watches.Num()==1&&Watches[0].Verdict==S47Gaze::EVerdict::Seen&&Watches[0].Secs<S47Gaze::SeenSecs
+       &&JoinedFieldRow(Id,Source,Sys,1,true),
        TEXT("F10 closed the same row as photographed before an unaided Seen verdict or timeout")))return;
     if(!CheckPeak(true))return;
     auto Row=S47J::New();S47J::Set(Row,TEXT("f10Reason"),Events[0].Why);S47J::Set(Row,TEXT("end"),Events[0].End);

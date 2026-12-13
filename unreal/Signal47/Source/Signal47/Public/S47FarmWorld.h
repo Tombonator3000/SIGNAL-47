@@ -11,6 +11,8 @@ namespace S47FarmWorld
  FVector HouseOffset(const US47Main* Main);
  FVector HerdOffset(const US47Main* Main);
  FVector RoadToArea(const FString& Area,const FVector& RoadLocal);
+ // UE cm on the visible, non-colliding SARO yard, excluding the sloped perimeter.
+ TOptional<double> VisibleYardZ(const AS47Web* Web,const FVector& PointUE);
  bool InRoadAccess(double RoadX,double RoadZ);
  double FloorRoad(double RoadX,double RoadZ);
  // ALDERETE-V2-20261115: with the feet's road Y, the storey they are on (S47FarmHouseV2::FloorAt); NaN is FloorRoad's ground floor.

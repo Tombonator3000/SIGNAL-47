@@ -14,6 +14,7 @@
 #include "S47Cryptid.h"
 #include "S47EventPlaces.h"
 #include "S47FarmSite.h"
+#include "S47FarmWorld.h"
 #include "S47FieldFrame.h"
 #include "S47FieldRadio.h"
 #include "S47Flow.h"
@@ -61,6 +62,30 @@ namespace S47HiveFieldManifestLocal
 	constexpr double GroundArriveM = 58.0;
 	constexpr double AerialArriveM = 115.0;
 
+	// Match FxLift: the light ring and the downward beam start at the belly,
+	// not the pivot inside the hull. These components only rotate about Z.
+	struct FCraftMount
+	{
+		double BellyZ = 0.;
+		double Radius = 230.;
+		double Beam(double Bob = 0.) const { return AerialHeightCm + BellyZ + Bob; }
+		double DustZ(double Bob = 0.) const { return .5 * Beam(Bob) - AerialHeightCm; }
+		double LampZ() const { return Lamp; }
+		double Lamp = 0.;
+	};
+
+	FCraftMount CraftMount(const FBox& Local, bool bSaucer)
+	{
+		if (!Local.IsValid) return {};
+		const FVector Size = Local.GetSize();
+		// The Tripo saucer extends 221 cm below its pivot. At 90% radius its lower
+		// rim is only 132 cm down. Keep the ring close to the skin, and light the
+		// recessed underside from below the central dome using the existing lamp.
+		const double Bottom = FMath::Clamp(Local.Min.Z, -AerialHeightCm + 100., 0.);
+		return { bSaucer ? Bottom * .64 : Bottom, .45 * FMath::Max(Size.X, Size.Y),
+			Bottom - (bSaucer ? 140. : 60.) };
+	}
+
 	struct FActiveManifest
 	{
 		bool bActive = false;
@@ -85,6 +110,7 @@ namespace S47HiveFieldManifestLocal
 		bool bAppliedCalm = false;
 		FString ActiveLeg;
 		double SceneYaw = 0.;
+		FCraftMount Mount;
 		FString AudioHumKey;
 
 		S47Gaze::FWatcher Watcher;
@@ -279,10 +305,17 @@ namespace S47HiveFieldManifestLocal
 			auto* C = Hit.GetComponent();
 			if (!C) break;
 			if (Web->OutOfArea(C) || !Shown(C)) { Q.AddIgnoredComponent(C); continue; }
-			if (Flying) return FVector(Hit.ImpactPoint) + FVector(0., 0., AerialHeightCm);
-			// Never push the figure through a visible obstruction to find soil below.
-			if (Hit.bStartPenetrating || Hit.ImpactNormal.Z <= 0. || !Terrain(Web, C)) return {};
-			return FVector(Hit.ImpactPoint);
+			// Keep the first visible obstruction. The SARO farm yard covers the relief but has no collision.
+			const bool Soil = !Hit.bStartPenetrating && Hit.ImpactNormal.Z > 0. && Terrain(Web, C);
+			if (!Flying && !Soil) return {};
+			FVector Ground(Hit.ImpactPoint);
+			if (Soil && Leg == TEXT("saro"))
+			{
+				const auto Yard = S47FarmWorld::VisibleYardZ(Web, Ground);
+				if (Yard.IsSet()) Ground.Z = FMath::Max(Ground.Z, Yard.GetValue());
+			}
+			if (Flying) Ground.Z += AerialHeightCm;
+			return Ground;
 		}
 		if (Flying) return BaseUE + FVector(0., 0., AerialHeightCm);
 		return {};
@@ -307,7 +340,7 @@ namespace S47HiveFieldManifestLocal
 		if (A.bUsesGlow)
 			S47FxPass::Apply(Fx, S47FxPass::GlowExtra(0.75, 0.80, 0.65, bLow, bCalm));
 		else if (A.Visual == ES47ManifestVisual::CraftSaucer || A.Visual == ES47ManifestVisual::CraftTriangle)
-			S47FxPass::Apply(Fx, S47FxPass::UfoFrame(230.0, AerialHeightCm, 0.72, 0.0, 1.0, Tier, bCalm));
+			S47FxPass::Apply(Fx, S47FxPass::UfoFrame(A.Mount.Radius, A.Mount.Beam(), 0.72, 0.0, 1.0, Tier, bCalm));
 		else if (A.Visual == ES47ManifestVisual::Cosmic)
 			S47FxPass::Apply(Fx, S47FxPass::CosmicFrame(195.0, 0.5, 1.0, Tier, bCalm));
 		else if (A.Visual != ES47ManifestVisual::Orb)
@@ -346,6 +379,7 @@ namespace S47HiveFieldManifestLocal
 				Comp->SetWorldRotation(FRotator(0.0, A.SceneYaw, 0.0));
 				Comp->RegisterComponent();
 				A.MeshComp = Comp;
+				if (IsAerialVisual(A.Visual)) A.Mount = CraftMount(Mesh->GetBoundingBox(), A.Visual == ES47ManifestVisual::CraftSaucer);
 			}
 		}
 
@@ -354,13 +388,13 @@ namespace S47HiveFieldManifestLocal
 		{
 			if (UNiagaraComponent* UfoFx = S47FxPass::Make(Web, Root, S47FxPass::Ufo, TEXT("S47ManifestUfoFx")))
 			{
-				UfoFx->SetWorldLocation(A.WorldUE);
+				UfoFx->SetWorldLocation(A.WorldUE + FVector(0., 0., A.Mount.BellyZ));
 				A.PrimaryFx = UfoFx;
 			}
 			if (UNiagaraComponent* DustFx = S47FxPass::Make(Web, Root, S47FxPass::BeamDust, TEXT("S47ManifestBeamDust")))
 			{
-				DustFx->SetWorldLocation(A.WorldUE - FVector(0.0, 0.0, AerialHeightCm * 0.5));
-				S47FxPass::Apply(DustFx, S47FxPass::BeamFrame(AerialHeightCm, 180.0, 0.75, 0.35, FVector::ZeroVector, Tier, FLinearColor(0.95f, 0.85f, 0.65f, 1.f)));
+				DustFx->SetWorldLocation(A.WorldUE + FVector(0., 0., A.Mount.DustZ()));
+				S47FxPass::Apply(DustFx, S47FxPass::BeamFrame(A.Mount.Beam(), 180.0, 0.75, 0.35, FVector::ZeroVector, Tier, FLinearColor(0.95f, 0.85f, 0.65f, 1.f)));
 				A.SecondaryFx = DustFx;
 			}
 		}
@@ -412,12 +446,13 @@ namespace S47HiveFieldManifestLocal
 			UPointLightComponent* Light = NewObject<UPointLightComponent>(Web);
 			Light->SetMobility(EComponentMobility::Movable);
 			Light->SetIntensityUnits(ELightUnits::Lumens);
-			Light->SetIntensity(A.Visual == ES47ManifestVisual::Orb ? 1400.f : 2200.f);
+			Light->SetIntensity(A.Visual == ES47ManifestVisual::Orb ? 1400.f :
+				A.Visual == ES47ManifestVisual::CraftSaucer ? 8800.f : 2200.f);
 			Light->SetAttenuationRadius(2600.f);
 			Light->SetLightColor(A.Visual == ES47ManifestVisual::CraftTriangle ? FLinearColor(0.95f, 0.42f, 0.25f) : FLinearColor(1.f, 0.88f, 0.68f));
 			Light->SetCastShadows(false);
 			Light->AttachToComponent(Root, FAttachmentTransformRules::KeepWorldTransform);
-			Light->SetWorldLocation(A.WorldUE);
+			Light->SetWorldLocation(A.WorldUE + FVector(0., 0., A.Mount.LampZ()));
 			Light->RegisterComponent();
 			A.PointLight = Light;
 		}
@@ -483,7 +518,7 @@ namespace S47HiveFieldManifestLocal
 			}
 			if (auto* Light = A.PointLight.Get())
 			{
-				Light->SetWorldLocation(A.WorldUE);
+				Light->SetWorldLocation(A.WorldUE + FVector(0., 0., A.Mount.LampZ()));
 				Light->SetVisibility(bShow);
 			}
 			const auto MoveFx = [&](UNiagaraComponent* FX, double Offset)
@@ -494,8 +529,8 @@ namespace S47HiveFieldManifestLocal
 				FX->SetVisibility(bShow);
 				if (bShow) FX->Activate(true);
 			};
-			MoveFx(A.PrimaryFx.Get(), A.Visual == ES47ManifestVisual::Cosmic ? 95. : 0.);
-			MoveFx(A.SecondaryFx.Get(), A.Visual == ES47ManifestVisual::Orb ? 0. : -AerialHeightCm * .5);
+			MoveFx(A.PrimaryFx.Get(), A.Visual == ES47ManifestVisual::Cosmic ? 95. : A.Mount.BellyZ);
+			MoveFx(A.SecondaryFx.Get(), A.Visual == ES47ManifestVisual::Orb ? 0. : A.Mount.DustZ());
 			if (!bShow) return true;
 		}
 
@@ -991,11 +1026,17 @@ void FS47HiveFieldManifest::Step(US47Main* M, FS47FreeformSession& S, double Dt)
 			Mesh->SetWorldRotation(FRotator(0.0, A.SceneYaw + A.Age * 24.0, 0.0));
 			if (UNiagaraComponent* UfoFx = A.PrimaryFx.Get())
 			{
-				UfoFx->SetWorldLocation(A.WorldUE + FVector(0.0, 0.0, BobCm));
+				UfoFx->SetWorldLocation(A.WorldUE + FVector(0., 0., BobCm + A.Mount.BellyZ));
+				UfoFx->SetVariableFloat(TEXT("User.Beam"), float(A.Mount.Beam(BobCm)));
+			}
+			if (UNiagaraComponent* Dust = A.SecondaryFx.Get())
+			{
+				Dust->SetWorldLocation(A.WorldUE + FVector(0., 0., A.Mount.DustZ(BobCm)));
+				Dust->SetVariableFloat(TEXT("User.Length"), float(A.Mount.Beam(BobCm)));
 			}
 			if (UPointLightComponent* Light = A.PointLight.Get())
 			{
-				Light->SetWorldLocation(A.WorldUE + FVector(0.0, 0.0, BobCm));
+				Light->SetWorldLocation(A.WorldUE + FVector(0., 0., BobCm + A.Mount.LampZ()));
 			}
 		}
 	}
@@ -1220,6 +1261,20 @@ bool FS47HiveFieldManifest::SelfTest(TArray<FString>& Lines)
 		Lines.Add(FString::Printf(TEXT("%s hive manifest: %s"), bCond ? TEXT("ok") : TEXT("FAIL"), What));
 	};
 
+	{
+		const FCraftMount Saucer = CraftMount(FBox(FVector(-600., -599., -221.), FVector(600., 599., 221.)), true);
+		Check(Saucer.LampZ() < -221. && Saucer.BellyZ < -132. && Saucer.BellyZ > -150. && Saucer.Radius == 540.
+			&& Saucer.Beam() == AerialHeightCm + Saucer.BellyZ && Saucer.DustZ() - .5 * Saucer.Beam() == -AerialHeightCm,
+			TEXT("the lamp clears the saucer and the beam still reaches the anchor plane"));
+		for (double Bob : {-32., 32.})
+		{
+			Check(Saucer.DustZ(Bob) - .5 * Saucer.Beam(Bob) == -AerialHeightCm
+				&& FMath::IsNearlyEqual(Saucer.DustZ(Bob) + .5 * Saucer.Beam(Bob), Saucer.BellyZ + Bob, 1.e-6),
+				TEXT("the dust column ends at the surface as the craft bobs"));
+		}
+		const FCraftMount Orb;
+		Check(Orb.LampZ() == 0. && Orb.BellyZ == 0., TEXT("a glow without a hull stays centred"));
+	}
 	{
 		FS47HiveEmission Test;
 		Test.Night = 9; Test.Slot = 2; Test.bLure = true;

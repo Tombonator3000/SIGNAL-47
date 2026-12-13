@@ -42,14 +42,23 @@ TArray<S47NightPage::FRow> S47NightPage::Build(const FInput& In)
 		for (int32 I = In.Gaze.Num() - 1; I >= 0; --I)
 		{
 			const S47Gaze::FRecord& G = In.Gaze[I];
-			if (GazeUsed[I] || G.Night != In.Night || What.IsEmpty() || !(G.Id == What || G.Id.StartsWith(What) || What.StartsWith(G.Id))) continue;
+			if (GazeUsed[I] || G.Night != In.Night || What.IsEmpty() || G.Id.IsEmpty()) continue;
+			// The field tally keeps the rule ID. Its watcher and shutter share a typed subject ID.
+			// Never let a shorter legacy prefix claim a field observation.
+			const bool bField = G.Id.StartsWith(TEXT("ufo:ft_")) || G.Id.StartsWith(TEXT("body:ft_"));
+			if (bField || What.StartsWith(TEXT("ft_")))
+			{
+				if (G.Id != What && !(bField && What.StartsWith(TEXT("ft_")) && G.Id.Mid(G.Id.Find(TEXT(":")) + 1) == What)) continue;
+				R.bPhoto = In.Photo.Contains(G.Id);
+			}
+			else if (!G.Id.StartsWith(What) && !What.StartsWith(G.Id)) continue;
 			GazeUsed[I] = true;
 			R.bGaze = true; R.Verdict = G.Verdict; R.Secs = G.Secs; R.Dist = G.Dist;
 			if (!G.Place.IsEmpty()) R.Place = G.Place;
 			return;
 		}
 	};
-	const auto Photo = [&In](FRow& R, const FString& Key) { R.bPhoto = In.Photo.Contains(Key) || In.Photo.Contains(R.Id); };
+	const auto Photo = [&In](FRow& R, const FString& Key) { R.bPhoto = R.bPhoto || In.Photo.Contains(Key) || In.Photo.Contains(R.Id); };
 	// 1. what the tally began (it has the clocks)
 	for (const S47NightTally::FEvent& E : In.Events)
 	{
@@ -59,7 +68,11 @@ TArray<S47NightPage::FRow> S47NightPage::Build(const FInput& In)
 		R.Sys = SysName(E.Sys); R.Id = E.What;
 		const FString Key = KeyOf(E.Sys, E.What);
 		R.Claim = ClaimOf(Key);
-		if (R.Claim == EClaim::None || (E.bExempt && R.Claim == EClaim::Claimed)) R.Claim = E.bExempt ? EClaim::Exempt : EClaim::Claimed;
+		// A closed ticker warning can leave a tally row without spending a slot.
+		const bool bReleased = E.What.StartsWith(TEXT("ft_")) && R.bEnded && !In.Granted.Contains(Key)
+			&& (E.Why == TEXT("false_alarm") || E.Why == TEXT("manifest_skipped") || E.Why == TEXT("cancelled"));
+		if (!bReleased && (R.Claim == EClaim::None || (E.bExempt && R.Claim == EClaim::Claimed)))
+			R.Claim = E.bExempt ? EClaim::Exempt : EClaim::Claimed;
 		Watch(R, E.What); Photo(R, Key);
 		Keys.Add(Key); Rows.Add(R);
 	}
@@ -202,6 +215,33 @@ bool S47NightPage::SelfTest(TArray<FString>& Lines)
 	}
 	const TArray<FString> L = PageLines(In, TEXT("Near 0.40"), TEXT("1.50"), 2, 3);
 	Check(L.Num() == 7 && L[0] == TEXT("Tonight (night 12): Near 0.40; debt owed 1.50; loud slots 2 of 3"), TEXT("the header: Near now, debt owed, slots used of total, then a line a row"));
+	FInput Field;
+	Field.Night = 12;
+	Field.Events = { Ev(ESys::Light, TEXT("ufo"), 12, Base, Base + 2., false),
+		Ev(ESys::Light, TEXT("ft_outpost_horizon_light"), 12, Base + 10., Base + 20., false),
+		Ev(ESys::Dread, TEXT("ft_farm_crawler"), 12, Base + 30., Base + 40., false) };
+	Field.Granted = { TEXT("light:ft_outpost_horizon_light"), TEXT("dread:ft_farm_crawler") };
+	G1.Id = TEXT("ufo:ft_outpost_horizon_light");
+	G2.Id = TEXT("body:ft_farm_crawler");
+	G3.Id = G1.Id;
+	S47Gaze::FRecord Other = G2;
+	Other.Id += TEXT("_other");
+	Field.Gaze = { G1, G2, Other, G3 };
+	Field.Photo = { G1.Id };
+	const TArray<FRow> Joined = Build(Field);
+	Check(Joined.Num() == 4 && !Joined[0].bGaze && Joined[1].bEnded && Joined[1].bGaze && Joined[1].bPhoto
+		&& Joined[1].Verdict == G1.Verdict && Joined[1].Place == G1.Place && Joined[1].Secs == G1.Secs,
+		TEXT("typed field photo and gaze join the started light, never a shorter prefix or another night"));
+	Check(Joined.Num() == 4 && Joined[2].bEnded && Joined[2].bGaze && !Joined[2].bPhoto
+		&& Joined[2].Verdict == G2.Verdict && Joined[2].Place == G2.Place && Joined[3].Id == Other.Id && !Joined[3].bStarted,
+		TEXT("body gaze joins only the exact field ID and preserves a different subject"));
+	FInput Warning;
+	Warning.Night = 12;
+	Warning.Events.Add(Ev(ESys::Trope, TEXT("ft_brush_wind"), 12, Base, Base + 4., false));
+	Warning.Events[0].Why = TEXT("false_alarm");
+	const auto Released = Build(Warning);
+	Check(Released.Num() == 1 && Released[0].bEnded && Released[0].Claim == EClaim::None
+		&& RowLine(Released[0]).Contains(TEXT(" | no claim | ")), TEXT("a refunded false alarm retains its clocks without a current claim"));
 	FInput Empty; Empty.Night = 3;
 	Check(PageLines(Empty, TEXT("Near off"), TEXT("off"), 0, 1).Num() == 2, TEXT("an empty night says so"));
 	return bOk;

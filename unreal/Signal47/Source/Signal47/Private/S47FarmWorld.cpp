@@ -164,6 +164,27 @@ namespace
   C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCastShadow(false);C->RegisterComponent();W->AdoptNode(C,INDEX_NONE,FString(Name));return C;
  }
  constexpr double YardX0=107,YardX1=201,YardZ0=130,YardZ1=290,YardFlatX=163,YardFlatZ0=140,YardFlatZ1=280,YardDive=1;
+ // Retain only the small yard grid, not the RHI buffers. Sample GroundMesh's exact diagonal.
+ struct FYardSurface
+ {
+  TWeakObjectPtr<UStaticMesh> Mesh;
+  TArray<FVector> Points;
+  int32 Cols=0;
+  TOptional<double> Sample(double X,double Z) const
+  {
+   if(Cols<2||!FMath::IsFinite(X)||!FMath::IsFinite(Z))return {};
+   for(int32 I=0;I+Cols+1<Points.Num();++I)
+   {
+    if((I+1)%Cols==0)continue;
+    const FVector& A=Points[I];const FVector& D=Points[I+Cols+1];
+    if(X<A.X||X>D.X||Z<A.Z||Z>D.Z||D.X>YardFlatX||A.Z<YardFlatZ0||D.Z>YardFlatZ1)continue;
+    const double U=(X-A.X)/(D.X-A.X),V=(Z-A.Z)/(D.Z-A.Z),B=Points[I+Cols].Y,C=Points[I+1].Y;
+    return U+V<=1?A.Y+(B-A.Y)*U+(C-A.Y)*V:D.Y+(C-D.Y)*(1-U)+(B-D.Y)*(1-V);
+   }
+   return {};
+  }
+ };
+ FYardSurface YardSurface;
  UStaticMesh* MakeYardGround(AS47Web* W,UMaterialInterface* Material)
  {
   TArray<double> Xs,Zs;
@@ -179,7 +200,9 @@ namespace
    const double Sx=X-24,Sz=Z+300,Shade=.81+.25*FMath::Sin(Sx*.013)*FMath::Cos(Sz*.011);
    G.UV.Add(FVector2f(Sx/5,Sz/5));const float Grey=float(Shade);G.Color.Add(FLinearColor(Grey,Grey,Grey,1.f).ToFColor(false));
   }
-  return GroundMesh(W,TEXT("S47FarmYardGround"),G,Material);
+  UStaticMesh* Mesh=GroundMesh(W,TEXT("S47FarmYardGround"),G,Material);
+  YardSurface.Mesh=Mesh;YardSurface.Points=MoveTemp(G.Pos);YardSurface.Cols=G.Cols;
+  return Mesh;
  }
  // roadProps.ts ranchRoad, rowed every metre instead of every four so it follows the land with no daylight under it, and
  // ending at the yard: the last 8 m and the outer metre go over to the desert's own colour, as a track's edges do.
@@ -367,7 +390,7 @@ namespace
  }
  void ReconcileGround(AS47Web* W,bool On)
  {
-  if(GroundWorld.Get()!=W){GroundWorld=W;YardGround.Reset();FarmRoad.Reset();bGroundTried=false;}
+  if(GroundWorld.Get()!=W){GroundWorld=W;YardSurface=FYardSurface();YardGround.Reset();FarmRoad.Reset();bGroundTried=false;}
   if(On&&!bGroundTried&&W->HighwayLandscapeReady())
   {
    UMaterialInterface* Ring=NodeMaterial(W,7);UMaterialInterface* Gravel=NodeMaterial(W,959);
@@ -769,6 +792,18 @@ namespace S47FarmWorld
   if(Area==TEXT("station01")){const auto S=S47Geo::RoadToStation(P.X,P.Z);return FVector(S.X,P.Y+S47Geo::STATION_DY(),S.Z+8000);}
   return P+FVector(8000,0,0);
  }
+ TOptional<double> VisibleYardZ(const AS47Web* Web,const FVector& PointUE)
+ {
+  const auto* C=YardGround.Get();
+  if(!IsValid(Web)||GroundWorld.Get()!=Web||Web->Area()!=TEXT("saro")||Web->IsHidden()||!C||C->GetOwner()!=Web
+     ||!C->IsRegistered()||!C->IsVisible()||C->bHiddenInGame||!YardSurface.Mesh.IsValid()||C->GetStaticMesh().Get()!=YardSurface.Mesh.Get())return {};
+  const FVector Origin=S47Three::ToUE(RoadToArea(Web->Area(),FVector::ZeroVector));
+  if(!C->GetComponentTransform().Equals(FTransform(Origin),.0001))return {};
+  const FVector Local=S47Three::ToThree(PointUE-Origin);
+  if(!InRoadAccess(Local.X,Local.Z))return {};
+  if(const auto Y=YardSurface.Sample(Local.X,Local.Z);Y.IsSet())return Origin.Z+100.*Y.GetValue();
+  return {};
+ }
  bool InRoadAccess(double X,double Z)
  {
   return (X>=6&&X<=116&&FMath::Abs(Z-S47RoadTerrain::RanchZ(X))<=3.1)||(X>=27&&X<=161&&Z>=150&&Z<=268);
@@ -984,6 +1019,14 @@ namespace S47FarmWorld
   const bool Lights=S47FarmLights::SelfTest(Lines); // FARM-LIGHTS: the bulb's swing, the hours, the flicker, where each light hangs
   const bool Gate=GateSelfTest(Lines); // FARM-GATE-20261109: the open gate stays open when the list moves under it, both ways, both frames
   const bool Dressing=S47FarmDressing::SelfTest(Lines); // FARM-AIR-20261106-13: nothing that stands about the farm reaches into what the game uses
-  return Good&&Moved&&Relief&&Lights&&Gate&&Dressing;
+  FYardSurface Sample;Sample.Cols=2;
+  Sample.Points={{120,0,150},{120,1,160},{140,2,150},{140,6,160}};
+  const auto NearSide=Sample.Sample(125,152.5),FarSide=Sample.Sample(135,157.5);
+  const bool Yard=NearSide.IsSet()&&NearSide.GetValue()==.75&&FarSide.IsSet()&&FarSide.GetValue()==3.75
+   &&!Sample.Sample(119,155).IsSet()&&!VisibleYardZ(nullptr,FVector::ZeroVector).IsSet();
+  Sample.Points[2].X=Sample.Points[3].X=180;
+  const bool YardOK=Yard&&!Sample.Sample(130,155).IsSet();
+  Lines.Add(FString(YardOK?TEXT("PASS "):TEXT("FAIL "))+TEXT("farm visible yard: both triangles, no edge dive or missing owner"));
+  return Good&&Moved&&Relief&&Lights&&Gate&&Dressing&&YardOK;
  }
 }
