@@ -27,6 +27,10 @@
 #include "S47Story.h"
 #include "S47UI.h"
 #include "S47Omen.h"
+#include "S47Handling.h"
+#include "S47IndoorDread.h"
+#include "S47SaroMoved.h"
+#include "S47SaroDisturbed.h"
 #include "SS47Widgets.h"
 #include "S47HUD.h"
 #include "Widgets/Input/SButton.h"
@@ -81,6 +85,8 @@
 #include "S47Gaze.h"
 #include "S47NightPage.h"
 #include "S47PhotoGaze.h"
+#include "Components/BoxComponent.h"
+#include "S47CameraKit.h"
 #include "S47NightShape.h"
 #include "S47NightTally.h"
 #endif
@@ -224,19 +230,37 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
    S47J::Set(O,TEXT("case"),SkipCase);
    S47J::Set(O,TEXT("method"),TEXT("Seed 1, held Step calls, rejected wait, then WaitUntil on night one or TestAdvance across dawn. No natural timeout or Continue claim."));
   }
+  else if(FParse::Param(FCommandLine::Get(),TEXT("TickerReturn")))
+  {
+   S47J::Set(O,TEXT("scope"),TEXT("partial-carrier-return"));S47J::Set(O,TEXT("partial"),true);
+   S47J::Set(O,TEXT("method"),TEXT("Replay of an isolated Carrier photograph save. Clock jump, native room changes and positioned observer. No travel or ordinary pacing claim."));
+  }
   else if(FString CarrierArg;FParse::Value(FCommandLine::Get(),TEXT("-TickerCarrier="),CarrierArg))
   {
    const bool DriveProbe=FParse::Param(FCommandLine::Get(),TEXT("TickerDrive"));
    const bool DrivePhoto=FParse::Param(FCommandLine::Get(),TEXT("TickerDrivePhoto"));
    S47J::Set(O,TEXT("scope"),DrivePhoto?TEXT("partial-carrier-drive-photo"):DriveProbe?TEXT("partial-carrier-drive"):TEXT("partial-field-carrier"));S47J::Set(O,TEXT("partial"),true);
    S47J::Set(O,TEXT("case"),CarrierArg);
-   if(DriveProbe)
+   if(FParse::Param(FCommandLine::Get(),TEXT("TickerBlock")))
+   {
+    S47J::Set(O,TEXT("scope"),TEXT("partial-carrier-lower-block"));
+    S47J::Set(O,TEXT("method"),TEXT("Real Carrier from SARO, walker positioned at farm after activation, temporary Visibility-only lower ray obstruction at shutter. No travel or visual acceptance."));
+    S47J::Set(O,TEXT("probe"),Snapshot);
+   }
+   else if(DriveProbe)
    {
     S47J::Set(O,TEXT("trip"),Snapshot);
     if(DrivePhoto)S47J::Set(O,TEXT("method"),TEXT("Pre-night lab and garage placements. Native Carrier, drive, active subject, shutter, F10 and disk restore. No manual travel or visual acceptance claim."));
     else S47J::Set(O,TEXT("method"),TEXT("Pre-night lab and garage placements, seeded carrier, pickup and boarding callbacks. Walker TestMove, player handling from garage. Lens to fixed coordinates only."));
    }
    else S47J::Set(O,TEXT("method"),TEXT("Seeded disk fixture, accelerated time. Native Hive plan, carrier window, Hook ownership and physical presentation only."));
+  }
+  else if(FParse::Param(FCommandLine::Get(),TEXT("TickerBig")))
+  {
+   S47J::Set(O,TEXT("scope"),TEXT("partial-field-big-night"));
+   S47J::Set(O,TEXT("case"),TEXT("TickerBig"));S47J::Set(O,TEXT("partial"),true);
+   S47J::Set(O,TEXT("method"),TEXT("Seed 6938. M7 natural scheduling enabled in developer profile. Clock placed at the planned time before the first scheduling step. SARO yard, automatic aim, live bucket crossing, disk Continue."));
+   if(Snapshot)S47J::Set(O,TEXT("big"),Snapshot);
   }
   else if(FParse::Param(FCommandLine::Get(),TEXT("TickerFollow")))
   {
@@ -489,7 +513,10 @@ void FS47FreeformTest::Step(double Dt)
   FString CarrierArg;
   const bool DriveProbe=FParse::Param(FCommandLine::Get(),TEXT("TickerDrive"));
   const bool DrivePhoto=FParse::Param(FCommandLine::Get(),TEXT("TickerDrivePhoto"));
+  const bool BlockTest=FParse::Param(FCommandLine::Get(),TEXT("TickerBlock"));
   const bool CarrierTest=FParse::Value(FCommandLine::Get(),TEXT("-TickerCarrier="),CarrierArg);
+  const bool ReturnProbe=FParse::Param(FCommandLine::Get(),TEXT("TickerReturn"));
+  const bool BigTest=FParse::Param(FCommandLine::Get(),TEXT("TickerBig"));
   const bool FollowTest=FParse::Param(FCommandLine::Get(),TEXT("TickerFollow"));
   FString SkipCase;FParse::Value(FCommandLine::Get(),TEXT("-TickerSkip="),SkipCase);
   FString PhotoCase;FParse::Value(FCommandLine::Get(),TEXT("-TickerPhoto="),PhotoCase);
@@ -502,7 +529,7 @@ void FS47FreeformTest::Step(double Dt)
   const bool Bearing=PointCase==TEXT("mile_post_7"),RoadPoint=T02||Bearing||TownPoint;
   const bool Triangle=Bearing||Pole,AirPoint=Triangle||Edge;
   const bool Apron=PointCase==TEXT("array_apron"),ArroyoPoint=PointCase==TEXT("arroyo_bend"),OncePoint=Apron||ArroyoPoint;
-  const int32 PointSeed=CarrierTest?FCString::Atoi(*CarrierArg):Apron?133:ArroyoPoint?398:Pole?85:Edge?221:Bearing?164:Arc?58:Culvert?69:North?7:PointCase==TEXT("windmill_pad")?39:PointCase==TEXT("barn_yard")?65:PointCase==TEXT("gate_west")?1211:1;
+  const int32 PointSeed=BigTest?6938:CarrierTest?FCString::Atoi(*CarrierArg):Apron?133:ArroyoPoint?398:Pole?85:Edge?221:Bearing?164:Arc?58:Culvert?69:North?7:PointCase==TEXT("windmill_pad")?39:PointCase==TEXT("barn_yard")?65:PointCase==TEXT("gate_west")?1211:1;
   if(!bInit)
   {
    bInit=true;
@@ -523,6 +550,15 @@ void FS47FreeformTest::Step(double Dt)
    int32 FollowArgs=0;
    for(const FString& Flag:Switches)if(Flag.StartsWith(TEXT("TickerFollow")))++FollowArgs;
    Exclusive&=FollowTest?FollowArgs==1&&SkipArgs==0&&PhotoArgs==0&&PointArgs==0:FollowArgs==0;
+   int32 BigArgs=0,ReturnArgs=0,AllTickerArgs=0;
+   for(const FString& Flag:Switches)
+   {
+    if(Flag.StartsWith(TEXT("Ticker")))++AllTickerArgs;
+    if(Flag.StartsWith(TEXT("TickerReturn")))++ReturnArgs;
+    if(Flag.StartsWith(TEXT("TickerBig")))++BigArgs;
+   }
+   Exclusive&=ReturnProbe?ReturnArgs==1&&AllTickerArgs==1:ReturnArgs==0;
+   Exclusive&=BigTest?BigArgs==1&&AllTickerArgs==1:BigArgs==0;
    int32 DriveArgs=0,DrivePhotoArgs=0;
    for(const FString& Flag:Switches)if(Flag.StartsWith(TEXT("TickerDrive")))
    {
@@ -532,6 +568,9 @@ void FS47FreeformTest::Step(double Dt)
    }
    Exclusive&=DrivePhoto?DrivePhotoArgs==1&&DriveProbe:DrivePhotoArgs==0;
    Exclusive&=DriveProbe?DriveArgs==1&&CarrierTest&&CarrierArg==TEXT("41472"):DriveArgs==0;
+   int32 BlockArgs=0;
+   for(const FString& Flag:Switches)if(Flag.StartsWith(TEXT("TickerBlock")))++BlockArgs;
+   Exclusive&=BlockTest?BlockArgs==1&&AllTickerArgs==2&&CarrierTest&&CarrierArg==TEXT("41472")&&!DriveProbe&&!DrivePhoto:BlockArgs==0;
    int32 CarrierArgs=0;
    for(const FString& Flag:Switches)if(Flag.StartsWith(TEXT("TickerCarrier")))++CarrierArgs;
    Exclusive&=CarrierTest?CarrierArgs==1&&FollowArgs==0&&PointArgs==0&&PhotoArgs==0&&SkipArgs==0
@@ -552,7 +591,7 @@ void FS47FreeformTest::Step(double Dt)
    }
   }
   Age+=FMath::Min(Dt,.2);
-  if(Age>(DriveProbe&&Stage>=82?160.:75.)){Finish(false,FString::Printf(TEXT("ticker timeout waiting for stage %d"),Stage));return;}
+  if(Age>(BigTest?230.:DriveProbe&&Stage>=82?160.:75.)){Finish(false,FString::Printf(TEXT("ticker timeout waiting for stage %d"),Stage));return;}
   if(!M||!M->Web||!M->Web->IsLoaded()||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()
      ||!M->Freeform||!M->Freeform->Active()||!M->World||!M->UI||!M->Player)return;
   if(!M->IsFreeform()||!M->Flow->bDevRun||M->Flow->CaseId!=0)
@@ -576,16 +615,165 @@ void FS47FreeformTest::Step(double Dt)
   const auto Sys=S47LoudSlots::ESys::Light;
   const bool Lead=FS47FieldTicker::Busy(),Up=FS47HiveFieldManifest::Active();
   const bool Own=S47NightTally::Owns(Sys,Id);
+  if(ReturnProbe)
+  {
+   using K=FS47SaroMoved::EKind;
+   constexpr int32 Previous=23,Next=24;
+   const FString Subject=TEXT("lure:barn_yard"),Finding=TEXT("field_manifest_d23_barn_yard");
+   if(Stage==0)
+   {
+    if(Age<3.)return;
+    FString Text;
+    if(!Check(F.Day()==1&&!Lead&&!Up&&FFileHelper::LoadFileToString(Text,*(FPaths::ProjectSavedDir()/TEXT("CarrierProof.json"))),
+       TEXT("fresh profile and existing Carrier save")))return;
+    const auto Disk=S47J::Read(Text);
+    if(!Disk){Finish(false,TEXT("missing or corrupt Carrier save"));return;}
+    const auto Session=S47J::Obj(Disk,TEXT("freeform"));
+    const auto MovedState=S47J::Obj(S47J::Obj(Session,TEXT("indoorDread")),TEXT("moved"));
+    if(!Check(Session&&MovedState&&S47J::Str(Disk,TEXT("sessionMode"))==TEXT("freeform")&&S47J::Int(Session,TEXT("jobSeed"))==41472
+       &&S47J::Int(MovedState,TEXT("owed"))==Previous&&!MovedState->HasField(TEXT("kind")),
+       TEXT("prior photo session carries only a pending disturbance")))return;
+    M->UI->Close(true);
+    RestorePatch=[Disk](const S47J::FObj& O){O->Values=Disk->Values;};
+    if(!Restore(TEXT("returned")))return;
+    Go(1);return;
+   }
+   if(Age-At<.5)return;
+   auto* Moved=F.IndoorDread?F.IndoorDread->Moved():nullptr;
+   const auto& History=FS47HiveFieldManifest::Consequences();
+   if(!Moved||F.Seed()!=41472||History.Num()!=1||History[0].SourceId!=Subject||History[0].Night!=Previous
+     ||!History[0].bFollowed||History[0].bNextNightAtSaro||!F.HasFinding(Finding)||!M->Night||!M->Night->Album
+     ||M->Night->Album->Shots().Num()!=1||M->Night->Album->Shots()[0].GazeSeen!=Subject||Up||Lead
+     ||M->World->Area!=TEXT("saro")||M->World->bDriving||M->Web->IsHidden())
+   {Finish(false,TEXT("lost original photograph, consequence or SARO session"));return;}
+   if(Stage==1)
+   {
+    M->UI->Close(true);F.TestLiveRules();
+    if(!Check(F.Day()==Previous&&F.RulesLive()&&S47SaroDisturbed::On()&&Moved->OwedNight()==Previous
+      &&Moved->PlacedKind()==K::None&&Moved->DoneNights().IsEmpty()&&!F.HasFinding(TEXT("saro_moved_first"))
+      &&S47SaroDisturbed::After(F.Seed(),Previous,Next,0)&&F.TestAdvance(Previous*86400.+20.*3600.-F.Clock()),
+      TEXT("loaded live debt and native draw, advance to next evening without forcing placement")))return;
+    Go(2);return;
+   }
+   if(F.Day()!=Next||!F.RulesLive()){Finish(false,TEXT("wrong evening or rules"));return;}
+   if(Stage==2)
+   {
+    if(Moved->PlacedKind()==K::None&&Moved->OwedNight()==Previous&&Age-At<20.)return;
+    const auto Pending=Moved->Save();
+    UE_LOG(LogTemp,Display,TEXT("S47 Carrier return: %s"),*S47J::Write(Pending));
+    if(!Check(Moved->PlacedNight()==Next&&Moved->PlacedAfter()&&Moved->PlacedUntil()>F.Clock()
+       &&Moved->OwedNight()==0&&!Moved->PlacedSeen()&&Moved->DoneNights().Num()==1&&Moved->DoneNights()[0]==Next
+       &&S47J::Int(Pending,TEXT("room"),-1)==int32(FS47SaroMoved::ERoom::Control),
+       TEXT("one native disturbance laid out of sight in control on night 24")))return;
+    FVector Aim,Home;
+    if(Moved->PlacedKind()==K::Mug&&F.Handling&&F.Handling->Coffee()>0&&F.Handling->MugWhere(Home,Aim))Aim.Y+=.08;
+    else if(Moved->PlacedKind()==K::Chair&&Moved->ConsoleChairFloor(S47J::Int(Pending,TEXT("chair"),-1),Aim))Aim.Y+=.55;
+    else {Finish(false,TEXT("expected physical mug or chair in control"));return;}
+    // Position only after the room has changed. Gaze and discovery use normal sight checks.
+    bool Placed=false;
+    for(double Z:{1.55,1.9,1.2,2.3,-1.5})
+    {
+     if(!M->Player->Walkable(Aim.X,Aim.Z+Z))continue;
+     M->Player->Place(Aim.X,Aim.Z+Z,Z>0?0.:UE_DOUBLE_PI);
+     const FVector Offset=Aim-(M->Player->Pos+FVector(0,1.62,0));
+     M->Player->Pitch=FMath::Atan2(Offset.Y,FVector2D(Offset.X,Offset.Z).Size());
+     Placed=true;break;
+    }
+    if(!Check(Placed&&M->Night->Flashlight&&(M->Night->Flashlight->bOn||M->Night->Flashlight->Toggle()),
+       TEXT("positioned inspector with actual flashlight in control")))return;
+    Go(3);return;
+   }
+   if(Stage==3)
+   {
+    if(!Moved->PlacedSeen()&&Age-At<4.)return;
+    Shot(TEXT("return-control"));Go(4);return;
+   }
+   if(FScreenshotRequest::IsScreenshotRequested())return;
+   FVector KeptAt,KeptHome;
+   const bool StillHere=Moved->PlacedKind()==K::Mug?F.Handling&&F.Handling->Coffee()>0&&F.Handling->MugWhere(KeptHome,KeptAt):
+      Moved->PlacedKind()==K::Chair&&Moved->ConsoleChairFloor(S47J::Int(Moved->Save(),TEXT("chair"),-1),KeptAt);
+   if(!Check(Stage==4&&StillHere&&Moved->PlacedSeen()&&Moved->PlacedAfter()&&Moved->PlacedNight()==Next
+      &&Moved->PlacedUntil()>F.Clock()&&IFileManager::Get().FileSize(*(Root/TEXT("return-control.png")))>0,
+      TEXT("night 24 disturbance actually noticed by the production observer")))return;
+   Finish(true,TEXT("PARTIAL: Carrier save to next evening, native disturbance and positioned observation."));return;
+  }
+  if(BigTest&&Stage>=90)
+  {
+   auto* H=F.Happenings.Get();
+   const auto Spine=S47LoudSlots::ESys::Spine;
+   const FString Key=TEXT("big_night");
+   const double Hour=FS47Happenings::NightHour(F.Clock());
+   const int32 Bucket=FMath::FloorToInt(Hour*2.);
+   if(Stage==95&&!F.RulesLive())F.TestLiveRules();
+   if(!H||F.Seed()!=6938||FS47FreeformSession::NightOf(F.Clock())!=2||!F.RulesLive()||F.InTutorial()
+      ||M->Web->Area()!=TEXT("saro")||!H->BigOwns(2)||H->BigHas(TEXT("forced"))||H->BigHas(TEXT("unseen"))
+      ||Lead||Up||FS47FieldTicker::Save()||FS47FieldTicker::PreRollAllows(M,F,2,Hour)
+      ||!FS47HiveFieldManifest::Consequences().IsEmpty())
+   {Finish(false,FString::Printf(TEXT("M7 guard failed stage %d hour %.6f lead %d up %d"),Stage,Hour,int32(Lead),int32(Up)));return;}
+   const auto Rows=S47NightTally::Events().FilterByPredicate([&](const S47NightTally::FEvent& E)
+    {return E.Night==2&&E.Sys==Spine&&E.What==Key;});
+   const bool HeldByBig=S47NightTally::Owns(Spine,Key);
+   if(Stage==91&&!H->BigLive()){if(Bucket!=53)Finish(false,TEXT("M7 never started in bucket 53"));return;}
+   if(Stage<=93||(Stage==94&&H->BigLive()))
+   {
+    FVector Site;
+    if(!H->BigLive()||H->BigHappened()!=2||!HeldByBig||!S47NightTally::Busy()||S47NightTally::Active()!=1
+       ||Rows.Num()!=1||Rows[0].End>=0||!Rows[0].bExempt||!S47LoudSlots::Tonight().Had(Spine,Key)||!H->LiveAt(Site))
+    {Finish(false,TEXT("M7 missing live location, sole tally or spine slot"));return;}
+    const FVector Aim=Site+FVector(0,220,0)-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);
+    M->Player->Yaw=FMath::Atan2(-Aim.X,-Aim.Z);M->Player->Pitch=FMath::Atan2(Aim.Y,FVector2D(Aim.X,Aim.Z).Size());
+    if(Stage==91)
+    {
+     if(!Check(Bucket==53&&Hour>=26.92436,TEXT("unforced M7 holds Spine before bucket boundary")))return;
+     Go(92);
+    }
+    if(Stage==92&&Bucket==54)
+    {
+     if(!Check(!FS47FieldTicker::Save()&&!Lead&&!Up,TEXT("live M7 crossed 03:00 without consuming a roll or spawning")))return;
+     Go(93);
+    }
+    if(Stage==93&&H->BigCameUp()&&H->BigHas(TEXT("seen")))
+    {
+     if(!Check(!FScreenshotRequest::IsScreenshotRequested()&&H->BigHas(TEXT("turned")),
+        TEXT("live climax seen at SARO after array turned")))return;
+     Shot(TEXT("big-climax"));Go(94);
+    }
+    return;
+   }
+   if(Stage==95&&Age-At<2.)return;
+   const auto State=S47J::Obj(H->Save(),TEXT("big"));
+   if(!Check(State&&S47J::Int(State,TEXT("night"))==2&&S47J::Int(State,TEXT("variant"),-1)==0
+      &&!S47J::Str(State,TEXT("place")).IsEmpty()&&H->BigHappened()==2&&!H->BigLive()&&!HeldByBig
+      &&H->BigHas(TEXT("seen"))&&H->BigHas(TEXT("turned"))&&H->BigHas(TEXT("array"))
+      &&F.HasFinding(TEXT("landing_seen_d2_wide"))&&F.HasFinding(TEXT("array_burst_d2_turn"))
+      &&IFileManager::Get().FileSize(*(Root/TEXT("big-climax.png")))>0,TEXT("settled M7 with array, sighting, evidence and screenshot")))return;
+   if(Stage==94)
+   {
+    if(!Check(Rows.Num()==1&&Rows[0].End>Rows[0].Start&&Rows[0].Why==TEXT("big night over"),
+       TEXT("single M7 End after normal completion")))return;
+    Snapshot=State;
+    if(!Restore(TEXT("ticker-big")))return;
+    Go(95);return;
+   }
+   if(Stage!=95||!Snapshot){Finish(false,TEXT("unexpected M7 stage"));return;}
+   bool Same=Restores==2&&S47J::Str(State,TEXT("place"))==S47J::Str(Snapshot,TEXT("place"));
+   for(const TCHAR* Field:{TEXT("x"),TEXT("z"),TEXT("clock"),TEXT("az"),TEXT("el")})
+    Same&=FMath::IsNearlyEqual(S47J::Num(State,Field),S47J::Num(Snapshot,Field),.0001);
+   // LoadBig intentionally drops an in-flight hail. No pending call may be replayed.
+   for(const FString& Flag:S47J::Strs(Snapshot,TEXT("follow")))Same&=Flag==TEXT("hail")?!H->BigHas(Flag):H->BigHas(Flag);
+   if(!Check(Same,TEXT("disk Continue retains site, bearing, clock, follow flags and does not replay M7")))return;
+   Finish(true,TEXT("PARTIAL M7, live ticker exclusion, evidence and disk Continue"));return;
+  }
   if(Stage==0)
   {
    if(Age<3.)return;
    if(!Check(F.Day()==1&&F.Clock()<19*3600.&&M->Web->Area()==TEXT("saro")&&!Lead&&!Up&&!S47NightTally::Busy(),
       TEXT("fresh first morning at SARO, no existing loud act")))return;
    M->UI->Close(true);
-   RestorePatch=[PointSeed,DriveProbe](const S47J::FObj& State)
+   RestorePatch=[PointSeed,Garage=DriveProbe||BlockTest](const S47J::FObj& State)
    {
     if(const auto Session=S47J::Obj(State,TEXT("freeform")))S47J::Set(Session,TEXT("jobSeed"),PointSeed);
-    if(DriveProbe)
+    if(Garage)
     {
      // Dev starts park outside. Reproduce StartGame's closed garage and Jeep before Continue.
      auto Wing=S47J::Obj(State,TEXT("eastWingDoors")),Jeep=S47J::Obj(State,TEXT("truckPose"));
@@ -603,9 +791,41 @@ void FS47FreeformTest::Step(double Dt)
   {
    if(Age-At<.5)return;
    M->UI->Close(true);F.TestEndFirstShift();F.TestLiveRules();
+   if(BigTest)
+   {
+    UWorld* W=M->Web->GetWorld();
+    if(!Check(IsValid(W)&&UWorld::RemovePIEPrefix(W->GetOutermost()->GetName())==TEXT("/Game/Signal47/Maps/CalicheCounty_Main")
+       &&F.Happenings&&F.Seed()==6938&&S47NightTally::Seed(0)==6938&&F.RulesLive()&&!F.InTutorial()
+       &&S47NightTally::OneTallyOn()&&S47LoudSlots::On()&&S47NightShape::On()&&!F.Happenings->BigHappened()
+       &&!F.Happenings->EventOn()&&!Lead&&!Up&&!S47NightTally::Busy()&&!FS47FieldTicker::Save(),
+       TEXT("Main ready with fresh M7 planner and live rules")))return;
+    // M7's developer opt-in. Never start, force, end or clear the act in the driver.
+    F.Happenings->DevBigNatural();
+    const auto Plan=F.Happenings->BigPlan();
+    const auto* Draw=FS47FieldTicker::PickForRoll(6938,2,27.,TSet<FName>(),true);
+    if(!Check(Plan.Night==2&&Plan.Variant==0&&FMath::IsNearlyEqual(Plan.Hour,26.92437,.00001)
+       &&F.Happenings->BigOwns(2)&&Draw&&Draw->Id==FName(TEXT("ft_substation_arc")),
+       TEXT("M7 night two, seed-only control draw for bucket 54 is ft_substation_arc")))return;
+    M->Player->Place(7.,19.,UE_DOUBLE_PI);
+    // As in the M7 sweep, enter at the planned hour. Check exclusion now, before
+    // StepBigDue can start the act and make the general busy gate sufficient.
+    if(!Check(F.TestAdvance(86400.+Plan.Hour*3600.-F.Clock()),TEXT("entered bucket 53 at the planned time")))return;
+    Go(90);
+    const double Scheduled=FS47Happenings::NightHour(F.Clock());
+    if(!Check(FS47FreeformSession::NightOf(F.Clock())==2&&FMath::FloorToInt(Scheduled*2.)==53
+      &&F.Happenings->BigOwns(2)&&!F.Happenings->BigLive()&&!F.Happenings->BigHappened()
+      &&!F.Happenings->BigHas(TEXT("forced"))&&!F.Happenings->BigHas(TEXT("unseen"))
+      &&!S47NightTally::Owns(S47LoudSlots::ESys::Spine,TEXT("big_night"))
+      &&!S47NightTally::Events().ContainsByPredicate([](const S47NightTally::FEvent& E)
+       {return E.Night==2&&E.Sys==S47LoudSlots::ESys::Spine&&E.What==TEXT("big_night");})
+      &&!FS47FieldTicker::Save()&&FS47HiveFieldManifest::Consequences().IsEmpty()
+      &&FS47FieldTicker::PreRollAllows(M,F,1,Scheduled)&&!FS47FieldTicker::PreRollAllows(M,F,2,Scheduled),
+       TEXT("pre-roll permitted by other gates and refused for the planned night")))return;
+    Go(91);return;
+   }
    if(CarrierTest)
    {
-    if(DriveProbe)
+    if(DriveProbe||BlockTest)
     {
      const auto* Pickup=M->Inter?M->Inter->Get(TEXT("fieldCamera")):nullptr;
      if(!Check(M->FieldCamera&&!M->FieldCamera->bHave&&Pickup&&bool(Pickup->Use),TEXT("photolab fixture pickup available")))return;
@@ -1358,6 +1578,100 @@ void FS47FreeformTest::Step(double Dt)
       &&F.TestAdvance(Hour*3600.-F.Clock()),TEXT("live gates and deterministic bucket predict the horizon light")))return;
    Go(3);return;
   }
+  if(BlockTest&&(Stage==82||Stage==83))
+  {
+   if(FScreenshotRequest::IsScreenshotRequested())return;
+   if(Stage==82)
+   {
+    if(Age-At<.45)return;
+    Shot(TEXT("block-viewfinder"));Go(83);return;
+   }
+   if(Age-At<.1)return;
+   const FString Subject=TEXT("lure:barn_yard"),Claim=TEXT("lure_carrier_n23");
+   bool Orb=false;
+   const auto* Body=Cast<UStaticMeshComponent>(FS47HiveFieldManifest::PhotoBody(M,Orb));
+   auto* Cam=M->FieldCamera.Get();
+   if(!Check(Up&&!Lead&&!F.Held()&&!M->World->bDriving&&Cam&&Cam->bRaised&&M->PhotoLab&&M->Night&&M->Night->Album
+     &&M->Night->Album->Shots().IsEmpty()&&M->Night->Album->Left()==CameraFilm&&S47NightTally::Owns(S47LoudSlots::ESys::Hook,Claim)
+     &&FS47HiveFieldManifest::ActiveSourceId()==Subject&&!Orb&&IsValid(Body)&&Body->GetStaticMesh()
+     &&Body->GetStaticMesh()->GetPathName()==TEXT("/Game/Licensed/TripoFleet/ufo_saucer/SM_TripoFleet_Saucer.SM_TripoFleet_Saucer")
+     &&Body->GetComponentScale().Equals(FVector::OneVector)&&Body->GetUpVector().Equals(FVector::UpVector)
+     &&IFileManager::Get().FileSize(*(Root/TEXT("block-viewfinder.png")))>0,TEXT("uncredited live Carrier over the farm before obstruction")))return;
+   Cam->Sync();
+   const FVector Lens=Cam->PhotoLoc,Pivot=Body->GetComponentLocation(),Center=Body->Bounds.Origin;
+   const FBox Local=Body->GetStaticMesh()->GetBoundingBox();
+   const double R=FMath::Min(FMath::Min(-Local.Min.X,Local.Max.X),FMath::Min(-Local.Min.Y,Local.Max.Y))/FMath::Sqrt(2.);
+   const FVector Lower=Pivot+FVector(0.,0.,Local.Min.Z*.5);
+   // Mirror BoxSight's corner projection for an independent read of the denied frame.
+   FBox2D Region(ForceInit);bool InView=true;
+   for(int32 K=0;K<8;++K)
+   {
+    const auto Q=Cam->Project(S47Three::ToThree(Pivot+FVector(K&1?R:-R,K&2?R:-R,K&4?0.:Local.Min.Z)));
+    InView&=Q.bFront&&Q.U>.06&&Q.U<.94&&Q.V>.04&&Q.V<.96;Region+=FVector2D(Q.U,Q.V);
+   }
+   UWorld* World=M->Web->GetWorld();
+   auto Trace=[&](const FVector& To,const UBoxComponent* Expected=nullptr)
+   {
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(S47BlockProbe),true);Query.AddIgnoredActor(M->Player);
+    FHitResult Hit;const bool HitAny=World->LineTraceSingleByChannel(Hit,Lens,To,ECC_Visibility,Query);
+    return Expected?HitAny&&Hit.GetComponent()==Expected&&!Hit.bStartPenetrating&&Hit.Time>.45f&&Hit.Time<.55f:
+      !HitAny||Hit.GetComponent()==Body;
+   };
+   auto Clear=[&]{return S47PhotoGaze::InSight(M->Web.Get(),*Cam,Subject)&&Trace(Center)
+     &&!S47Cryptid::PhotoHides(*Cam,World,S47Three::ToThree(Center));};
+   if(!Check(Local.IsValid&&R>0&&Local.Min.Z<-70.&&Local.Max.Z>0&&Lens.Z<Pivot.Z+Local.Min.Z
+     &&FVector::Dist2D(Lens,FVector(7174.,49506.,0.))<20.&&FVector::Dist2D(Pivot,FVector(10400.,46000.,0.))<.1
+     &&InView&&Region.GetSize().GetMax()>=.025&&Clear()&&Trace(Lower),TEXT("both photographic rays initially clear at the measured lens")))return;
+   auto* Box=NewObject<UBoxComponent>(M->Web.Get(),NAME_None,RF_Transient);
+   Box->InitBoxExtent(FVector(4.));Box->SetCanEverAffectNavigation(false);Box->SetGenerateOverlapEvents(false);
+   Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);Box->SetCollisionResponseToAllChannels(ECR_Ignore);
+   Box->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);Box->SetHiddenInGame(true);
+   Box->SetWorldLocation((Lens+Lower)*.5);Box->RegisterComponent();
+   // Synchronous. No early return or engine tick between registration and destruction.
+   const uint64 Frame=GFrameCounter;
+   const bool Before=Box->IsRegistered()&&Clear()&&Trace(Lower,Box);
+   if(Before)M->PhotoLab->Shutter();
+   const bool During=Before&&Cam->PhotoLoc.Equals(Lens,.01)&&Clear()&&Trace(Lower,Box);
+   Box->DestroyComponent();
+   const bool Removed=(!IsValid(Box)||!Box->IsRegistered())&&Clear()&&Trace(Lower)&&GFrameCounter==Frame;
+   const bool Same=FS47HiveFieldManifest::ActiveSourceId()==Subject;
+   if(Same)FS47HiveFieldManifest::CancelForTest();
+   if(!Check(During&&Removed&&Same,TEXT("only the lower ray hit our box immediately before and after Shutter, both clear after removal")))return;
+   const auto& Album=*M->Night->Album;
+   if(!Check(Album.Left()==CameraFilm-1&&Album.Shots().Num()==1,TEXT("one physical exposure on loaded film")))return;
+   const auto& Photo=Album.Shots()[0];
+   TArray<FColor> Pixels;TArray<uint8> Bytes;int32 W=0,H=0,Comma=INDEX_NONE;
+   if(!Check(!Photo.bUnavailable&&!Photo.IsDeveloped()&&Photo.Pose.IsSet()&&Photo.Pose->Valid()&&Photo.Pose->Scene==TEXT("saro")
+     &&Photo.Pose->Eye.Equals(S47Three::ToThree(Lens),.02)&&Photo.Url.FindChar(TCHAR(','),Comma)
+     &&FBase64::Decode(Photo.Url.Mid(Comma+1),Bytes)&&Bytes.Num()>2&&Bytes[0]==0xff&&Bytes[1]==0xd8
+     &&FFileHelper::SaveArrayToFile(Bytes,*(Root/TEXT("block-original.jpg")))&&S47Image::DecodePixels(Photo.Url,Pixels,W,H)
+     &&((W==640&&H==400)||(W==320&&H==200))&&Pixels.Num()==W*H,TEXT("retained JPEG from the blocked shutter")))return;
+   const FVector2D Margin=Region.GetSize()*.25,A=Region.Min+Margin,B=Region.Max-Margin;
+   const int32 X0=FMath::CeilToInt(A.X*W),X1=FMath::FloorToInt(B.X*W),Y0=FMath::CeilToInt(A.Y*H),Y1=FMath::FloorToInt(B.Y*H);
+   if(X1-X0<2||Y1-Y0<2){Finish(false,TEXT("undersized lower-hull sample"));return;}
+   double Sum=0;
+   for(int32 Y=Y0;Y<Y1;++Y)for(int32 X=X0;X<X1;++X){const FColor& C=Pixels[Y*W+X];Sum+=.3*C.R+.59*C.G+.11*C.B;}
+   const double Mean=Sum/((X1-X0)*(Y1-Y0)),Limit=S47CameraKit::DarkThreshold(F.HasKit(TEXT("film")),Cam->bLastFlash);
+   Snapshot=S47J::New();S47J::Set(Snapshot,TEXT("mean"),Mean);S47J::Set(Snapshot,TEXT("limit"),Limit);
+   S47J::Set(Snapshot,TEXT("crop"),TArray<double>{double(X0),double(Y0),double(X1),double(Y1)});
+   S47J::Set(Snapshot,TEXT("photo"),Photo.Id);S47J::Set(Snapshot,TEXT("lens"),Lens.ToString());
+   UE_LOG(LogTemp,Display,TEXT("S47 block photo %s lower mean %.3f threshold %.3f lens %s upper %s lower %s current frame %d"),
+    *Photo.Id,Mean,Limit,*Lens.ToString(),*Center.ToString(),*Lower.ToString(),int32(GFrameCounter==Frame));
+   const auto Rows=S47NightTally::Events().FilterByPredicate([&](const S47NightTally::FEvent& E){return E.Night==23&&E.What==Claim;});
+   const auto Slots=S47Hive::TonightEmissions().FilterByPredicate([](const FS47HiveEmission& E){return E.bLure;});
+   const auto Watches=S47Gaze::Records().FilterByPredicate([&](const S47Gaze::FRecord& G){return G.Night==23&&G.Id==Subject;});
+   if(!Check(Mean>=Limit&&Photo.Grade==S47PhotoLoop::GradeNone&&Photo.GazeSeen.IsEmpty()
+     &&Photo.Targets.ContainsByPredicate([](const auto& T){return T.Key==FS47FreeformSession::NightReadTarget;})
+     &&!Photo.Targets.ContainsByPredicate([](const auto& T){return T.Key.StartsWith(TEXT("field-manifest:"));})
+     &&Watches.Num()==1&&Watches[0].Verdict!=S47Gaze::EVerdict::Seen&&!S47Gaze::PhotoSeenDuring(Subject,23,0.,1e300),TEXT("lit lower hull with no credited photo, field target or photo gaze")))return;
+   if(!Check(!FS47HiveFieldManifest::Active()&&!S47NightTally::Busy()&&Rows.Num()==1&&Rows[0].Why==TEXT("cancelled")
+     &&Rows[0].GazeId==Subject&&Rows[0].End>Rows[0].Start&&Slots.Num()==1&&Slots[0].Night==23&&Slots[0].Slot==S47HiveCore::MaxPlan
+     &&Slots[0].Heard==ES47HiveHeard::None&&FS47HiveFieldManifest::Consequences().IsEmpty()
+     &&FS47HiveFieldManifest::IgnoredCount()==0&&FS47HiveFieldManifest::FollowedCount()==0
+     &&!FS47HiveFieldManifest::ShouldPrioritizeSaro(24)&&!F.HasFinding(TEXT("field_manifest_d23_barn_yard")),
+     TEXT("single cancelled Hook, no Followed, Ignored or evidence consequence")))return;
+   Finish(true,TEXT("PARTIAL: Carrier lower-hull obstruction, one denied exposure and controlled cancellation"));return;
+  }
   if(DrivePhoto&&Stage>=88)
   {
    constexpr int32 N=23;
@@ -1698,6 +2012,21 @@ void FS47FreeformTest::Step(double Dt)
    }
    if(!Check(Count==1&&!M->Web->IsHidden(),TEXT("one physical saucer over the projected barn yard")))return;
    Go(82);
+   if(BlockTest)
+   {
+    if(!Check(!FScreenshotRequest::IsScreenshotRequested(),TEXT("clear evidence channel for the unblocked viewfinder")))return;
+    // Reuse the positive control's start. At the farm another event can own this slot first.
+    // Only the obstruction probe places the observer after the live Carrier is confirmed.
+    M->Player->Place(71.74,495.06,0.);
+    const FVector Aim=S47Three::ToThree(FVector(10400.,46000.,710.)-FVector(7174.,49506.,106.7));
+    M->Player->Yaw=FMath::Atan2(-Aim.X,-Aim.Z);M->Player->Pitch=FMath::Atan2(Aim.Y,FVector2D(Aim.X,Aim.Z).Size());
+    if(!M->PhotoLab){Finish(false,TEXT("missing photo lab"));return;}
+    M->PhotoLab->Toggle();
+    if(!Check(M->FieldCamera->bRaised&&M->Night->Album->Shots().IsEmpty()&&S47Gaze::LogOn()&&S47PhotoGaze::On()
+      &&S47PhotoLoop::Grade()&&!M->World->bDriving,TEXT("fresh camera raised on foot after Carrier activation")))return;
+    CameraFilm=M->Night->Album->Left();
+    return;
+   }
    if(DriveProbe)
    {
     Snapshot=S47J::New();S47J::Set(Snapshot,TEXT("start"),F.Clock());
