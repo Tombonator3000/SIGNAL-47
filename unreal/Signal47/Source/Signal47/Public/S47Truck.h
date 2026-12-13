@@ -6,6 +6,7 @@
 #include "S47Mirrors.h"
 #include "S47Bobblehead.h"
 
+namespace S47Drive { SIGNAL47_API bool SelfTest(TArray<FString>& Lines); }
 class US47Main;
 class AS47Web;
 class SS47Dash;
@@ -178,6 +179,7 @@ struct SIGNAL47_API FS47Truck
 	FS47Bobblehead* Bobblehead() const { return Bobble.Get(); }
 
 private:
+	friend bool S47Drive::SelfTest(TArray<FString>& Lines);
 	US47Main* M = nullptr;
 	AS47Web* Web = nullptr;
 	FS47Obj Wheels, Needles, Keys, WheelSpin, CompassCard, GlowPoints;

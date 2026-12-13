@@ -9,6 +9,7 @@
 #include "S47RoadShape.h"
 #include "S47Three.h"
 #include "S47Truck.h"
+#include "S47JeepHubs.h"
 
 #include "HAL/IConsoleManager.h"
 
@@ -18,6 +19,14 @@ namespace
 	constexpr double MAX_STEER = 32 * UE_DOUBLE_PI / 180;
 	constexpr double LF = 1.8, LR = WHEELBASE - LF;          // centre of the truck to the front and rear axles
 	constexpr double HALF_W = 1.0, HALF_L = 2.65, TRACK = 0.84;
+	// Only the suspension follows the installed Jeep. Keep the bicycle model and slope force unchanged.
+	struct FContactAxles { double Front, Rear, HalfTrack; };
+	FContactAxles ContactAxles(const FS47Truck* Vehicle)
+	{
+		if (!Vehicle || !Vehicle->Jeep2Cab() || Vehicle->IsPersonalVehicle()) return { LF, LR, TRACK };
+		const auto& Hubs = S47Jeep::Hubs;
+		return { -Hubs[0].Z, Hubs[2].Z, Hubs[1].X };
+	}
 	constexpr double ACCEL = 3.5, BRAKE = 8, REVERSE = 5, LAT = 7.5;
 	constexpr double RATIOS[3] = { 2.48, 1.48, 1.0 }, FINAL = 3.08, IDLE = FS47DriveController::IDLE;
 	constexpr double YAW_MAX = 110 * UE_DOUBLE_PI / 180, PITCH0 = -0.08;
@@ -321,7 +330,7 @@ void FS47DriveController::Update(double Dt, const FS47DriveIn& Input, const FVec
 	// (bHandling, not in Drive.ts: a slope pulls the truck back uphill and on downhill; a truck at
 	// a stop with no throttle stays where it is, as on its brake. SLOPE-STOP-20261123: one pushed at a bank digs in rather than wallows)
 	if (bHandling && (bPulling || FMath::Abs(V) > 0.5) && !(bPushing && BankNear > 0) && BankState != EBank::Sliding && BankState != EBank::Dug)
-		A -= SLOPE_G * FMath::Sin(Ground().Pitch);
+		A -= SLOPE_G * FMath::Sin(Ground(false).Pitch);
 	// ---------- SLOPE-STOP-20261123: the bog-down, the slide back, dug in (bSlopeFeel) ----------
 	bool bBankHeld = false;          // the bank's deceleration holds it this frame: it stops the truck and never pushes it back
 	bool bBankSlide = false;         // sliding back: the speed is the slide's, and the wheels do not steer it
@@ -520,18 +529,21 @@ void FS47DriveController::Update(double Dt, const FS47DriveIn& Input, const FVec
 }
 
 // Heights under the four wheels give the body its height, pitch and roll.
-FS47DriveController::FGround FS47DriveController::Ground() const
+FS47DriveController::FGround FS47DriveController::Ground(bool bForSuspension) const
 {
 	FGround G;
 	if (!Area || !Area->HasHeight()) return G;
 	const double Sx = -FMath::Sin(Heading), Sz = -FMath::Cos(Heading); // forward
 	const double Rx = FMath::Cos(Heading), Rz = -FMath::Sin(Heading);  // right
 	auto At = [&](double F, double R) { return Area->Height(Pos.X + Sx * F + Rx * R, Pos.Z + Sz * F + Rz * R); };
-	const double Fl = At(LF, -TRACK), Fr = At(LF, TRACK), Rl = At(-LR, -TRACK), Rr = At(-LR, TRACK);
+	const FContactAxles Ax = ContactAxles(bForSuspension ? Truck : nullptr);
+	const double Span = Ax.Front + Ax.Rear;
+	const double Fl = At(Ax.Front, -Ax.HalfTrack), Fr = At(Ax.Front, Ax.HalfTrack);
+	const double Rl = At(-Ax.Rear, -Ax.HalfTrack), Rr = At(-Ax.Rear, Ax.HalfTrack);
 	const double Front = (Fl + Fr) / 2, Rear = (Rl + Rr) / 2;
-	G.Y = Rear + (Front - Rear) * LR / WHEELBASE;
-	G.Pitch = FMath::Atan2(Front - Rear, WHEELBASE);
-	G.Roll = FMath::Atan2((Fr + Rr - Fl - Rl) / 2, 2 * TRACK);
+	G.Y = Rear + (Front - Rear) * Ax.Rear / Span;
+	G.Pitch = FMath::Atan2(Front - Rear, Span);
+	G.Roll = FMath::Atan2((Fr + Rr - Fl - Rl) / 2, 2 * Ax.HalfTrack);
 	G.At[0] = Fl; G.At[1] = Fr; G.At[2] = Rl; G.At[3] = Rr;
 	return G;
 }
@@ -680,8 +692,9 @@ void FS47DriveController::Pose(double Dt, double WheelAngle, bool bSettle)
 		// the wheels stay on the ground while the body rides its springs: each one hangs as far
 		// below its place on the body as the ground is (fl, fr, rl, rr)
 		const double Sr = FMath::Sin(B.Roll) * FMath::Cos(B.Pitch), Sp = FMath::Sin(B.Pitch);
+		const FContactAxles Ax = ContactAxles(Truck);
 		double Drops[4];
-		for (int32 i = 0; i < 4; ++i) Drops[i] = G.At[i] - (B.Y + ((i % 2) ? TRACK : -TRACK) * Sr - (i < 2 ? -LF : LR) * Sp);
+		for (int32 i = 0; i < 4; ++i) Drops[i] = G.At[i] - (B.Y + ((i % 2) ? Ax.HalfTrack : -Ax.HalfTrack) * Sr - (i < 2 ? -Ax.Front : Ax.Rear) * Sp);
 		Truck->SetWheelDrops(Drops);
 		// (SLOPE-STOP-20261123: the wheels turn at the tread's speed, spinning on a bank while the truck stands or slides back)
 		Truck->Update(Dt, BankSpin > 0 ? Speed + BankDir * BankSpin * BANK_SPIN_MS : Speed, WheelAngle);
@@ -726,6 +739,38 @@ bool S47Drive::SelfTest(TArray<FString>& Lines)
 	auto Near3 = [&Near](const FVector& A, const FVector& B, double Tol) { return Near(A.X, B.X, Tol) && Near(A.Y, B.Y, Tol) && Near(A.Z, B.Z, Tol); };
 	auto DinerOrigin = [] { const S47RoadShape::FDinerAt& D = S47RoadShape::DINER(); return FVector(8000 + D.X, D.Y + 0.1, D.Z); };
 	Check(Near(FS47DriveController::LockAt(0, 1), 32 * UE_DOUBLE_PI / 180), TEXT("full lock at a standstill is 32 degrees"));
+	{
+		// A planar ramp cannot distinguish wheelbases. Test both a crest and a dip with crossfall.
+		struct FTwistedRoad : IS47DriveArea
+		{
+			double Bend = 1;
+			virtual FS47Surface Surface(double, double) const override { return {}; }
+			virtual bool HasHeight() const override { return true; }
+			virtual double Height(double X, double Z) const override { return Bend * (.03 * Z * Z + .018 * X * Z + .012 * X * X); }
+		} Road;
+		FS47Truck Vehicle;
+		FS47DriveController Drive(&Vehicle, &Road);
+		Drive.Place(FVector::ZeroVector, 0);
+		const FVector OldPosition = Vehicle.Position, OldRotation = Vehicle.Rotation;
+		Vehicle.bJeep2 = true;
+		Vehicle.bPersonalVehicle = true;
+		Drive.Place(FVector::ZeroVector, 0);
+		Check(Vehicle.Position.Equals(OldPosition, 1e-9) && Vehicle.Rotation.Equals(OldRotation, 1e-9), TEXT("the personal vehicle keeps the original axle samples"));
+		Vehicle.bPersonalVehicle = false;
+		bool bContact = true;
+		for (double SignOfBend : { -1., 1. })
+		{
+			Road.Bend = SignOfBend;
+			Drive.Place(FVector::ZeroVector, 0);
+			for (int32 I = 0; I < 4; ++I)
+			{
+				const FVector Hub = S47Jeep::Hubs[I];
+				const FVector Foot = Vehicle.LocalToWorld(FVector(Hub.X, Vehicle.Drops[I], Hub.Z));
+				bContact &= Near(Foot.Y, Road.Height(Foot.X, Foot.Z), .001);
+			}
+		}
+		Check(bContact, TEXT("Jeep 2: all four contact points within 1 mm on a twisted crest and dip"));
+	}
 	{
 		struct FComfortRoad : IS47DriveArea
 		{

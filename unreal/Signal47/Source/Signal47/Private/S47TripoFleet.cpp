@@ -1,6 +1,7 @@
 #include "S47TripoFleet.h"
 #include "S47Fleet.h"
 #include "S47Truck.h"
+#include "S47JeepHubs.h"
 #include "S47Three.h"
 #include "S47Web.h"
 #include "S47Props.h"
@@ -110,7 +111,6 @@ namespace
   {TEXT("SM_Jeep2_SpareWheel"),FVector(0.33,1.13,2.075)}};
  // The four-view's 2.2 m wheelbase: the front axle 0.41 m further back than the Tripo body's, the rear where it was; hubs symmetric.
  const TCHAR* JEEP2_WHEELS[]={TEXT("SM_Jeep2_WheelFL"),TEXT("SM_Jeep2_WheelFR"),TEXT("SM_Jeep2_WheelRL"),TEXT("SM_Jeep2_WheelRR")};
- const FVector JEEP2_HUBS[]={FVector(-.75,.445,-.95),FVector(.75,.445,-.95),FVector(-.75,.445,1.249),FVector(.75,.445,1.249)};
  const double JEEP2_RADIUS=.445;
  // JEEP2-LAMPS-20261118: the lamps money can buy, parts of their own (FS47Fleet::AuxRoofBar, AuxDriving). At = the middle of the
  // set's lenses (anchors.json body.aux_lamps), where its beam starts.
@@ -149,8 +149,8 @@ TUniquePtr<FS47Fleet> FS47TripoFleet::InstallJeep2(AS47Web* W,FS47Truck& T)
   F->NativeParts.Add(C);
   for(int32 I=0;I<4;++I)
   {
-   auto* P=Part(W,Wheels[I],T.Body.I,FString::Printf(TEXT("jeep2:wheel:%s:%d"),*T.Path,I),JEEP2_HUBS[I]);if(!P)return Fail();
-   F->NativeParts.Add(P);F->WheelParts.Add(P);F->WheelAt.Add(JEEP2_HUBS[I]);F->WheelRadius.Add(JEEP2_RADIUS);F->ExpectedWheels.Add(P->GetRelativeTransform());
+   auto* P=Part(W,Wheels[I],T.Body.I,FString::Printf(TEXT("jeep2:wheel:%s:%d"),*T.Path,I),S47Jeep::Hubs[I]);if(!P)return Fail();
+   F->NativeParts.Add(P);F->WheelParts.Add(P);F->WheelAt.Add(S47Jeep::Hubs[I]);F->WheelRadius.Add(JEEP2_RADIUS);F->ExpectedWheels.Add(P->GetRelativeTransform());
   }
   F->bJeepWheels=true;
   for(int32 I=0;I<UE_ARRAY_COUNT(JEEP2);++I)

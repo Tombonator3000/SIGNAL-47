@@ -197,7 +197,7 @@ private:
 	double WheelLock(double InSpeed, double Grip) const;
 	struct FBody { double Y = 0, VY = 0, Pitch = 0, VP = 0, Roll = 0, VR = 0; } Body;
 	struct FGround { double Y = 0, Pitch = 0, Roll = 0; double At[4] = { 0, 0, 0, 0 }; };
-	FGround Ground() const;
+	FGround Ground(bool bForSuspension = true) const;
 	bool Hit() const;
 	/** HWY-WALL-20261113: what Hit() meets, in words (Blocked, or the obstacle's index and shape), for the log when a head-on knock stops the truck. */
 	FString HitWhy() const;

@@ -1,5 +1,6 @@
 #include "S47Startup.h"
 #if PLATFORM_LINUX && !WITH_EDITOR
+#include "Misc/DelayedAutoRegister.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/file.h>
@@ -299,19 +300,44 @@ namespace
 			FPlatformProcess::Sleep(0.1f);
 		}
 	}
+
+	// Linux game targets link this module into the executable. StartupModule runs after
+	// Vulkan has already claimed memory. A direct desktop launch also bypasses q.py.
+	void CheckBeforeGraphics()
+	{
+		if (IsRunningCommandlet() || IsRunningDedicatedServer()) return;
+		if (SecondInstance())
+		{
+			UE_LOG(LogS47Startup, Warning, TEXT("S47: this profile already has a running game; the second start closes"));
+			FPlatformMisc::RequestExitWithStatus(true, 75, TEXT("S47SecondInstance"));
+			return;
+		}
+
+		for (FPlatformProcess::FProcEnumerator Processes; Processes.MoveNext();)
+		{
+			const auto Info = Processes.GetCurrent();
+			if (Info.GetPID() == FPlatformProcess::GetCurrentProcessId()) continue;
+			const FString Name = Info.GetName();
+			if (Name == TEXT("UnrealEditor") || Name == TEXT("UnrealEditor-Cmd") || Name == TEXT("Signal47"))
+			{
+				UE_LOG(LogS47Startup, Warning, TEXT("S47: %s is still running. Close it before starting SIGNAL / 47."), *Name);
+				FPlatformMisc::RequestExitWithStatus(true, 75, TEXT("S47GraphicsBusy"));
+				return;
+			}
+		}
+		UE_LOG(LogS47Startup, Display, TEXT("S47: Linux launch check passed before RHI"));
+	}
+#if IS_MONOLITHIC
+	FDelayedAutoRegisterHelper LaunchCheck(EDelayedRegisterRunPhase::PreRHIInit, &CheckBeforeGraphics);
+#endif
 }
 #endif
 
 void S47Startup::Initialize()
 {
 	if (IsRunningCommandlet() || IsRunningDedicatedServer()) return;
-#if PLATFORM_LINUX && !WITH_EDITOR
-	if (SecondInstance())
-	{
-		UE_LOG(LogTemp, Warning, TEXT("S47: this profile already has a running game; the second start closes"));
-		FPlatformMisc::RequestExit(true, TEXT("S47SecondInstance"));
-		return;
-	}
+#if PLATFORM_LINUX && !WITH_EDITOR && !IS_MONOLITHIC
+	CheckBeforeGraphics();
 #endif
 	PreserveWindowedStartupSize();
 	// FULLSCREEN-MOUSE-20261123: a saved FULLSCREEN from 0.9.185 or before is read as a borderless window on Linux, before the engine
