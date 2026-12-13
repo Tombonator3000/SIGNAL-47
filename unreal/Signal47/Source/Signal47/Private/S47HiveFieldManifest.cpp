@@ -61,6 +61,8 @@ namespace S47HiveFieldManifestLocal
 	constexpr double LeaveRangeM = 160.0;
 	constexpr double GroundArriveM = 58.0;
 	constexpr double AerialArriveM = 115.0;
+	constexpr double AerialRangeM = 320.0;
+	constexpr double LureMinimumS = 180.0;
 
 	// Match FxLift: the light ring and the downward beam start at the belly,
 	// not the pivot inside the hull. These components only rotate about Z.
@@ -565,6 +567,17 @@ namespace S47HiveFieldManifestLocal
 		return bFollowed ? E.Heard != ES47HiveHeard::Followed : E.Heard == ES47HiveHeard::None;
 	}
 
+	// World seconds. On the night clock the original three minutes last only 12.3 s.
+	// A distant Carrier may stay while its own unresolved signal is on the air.
+	double CarrierWindow(const FS47HiveEmission& E, int32 Night, int32 Slot, double Clock)
+	{
+		if (!E.bLure || E.Night != Night || Slot < 0 || E.Slot != Slot
+			|| !(E.StartClock <= Clock && Clock < E.EndClock)
+			|| (E.Heard != ES47HiveHeard::None && E.Heard != ES47HiveHeard::Caught)) return LureMinimumS;
+		const double Limit = FS47FreeformSession::AdvanceClock(Clock, 180.);
+		return FMath::Max(LureMinimumS, FMath::Min(E.EndClock, Limit) - Clock);
+	}
+
 	void RecordOutcome(const FActiveManifest& Finished, bool bFollowed)
 	{
 		if (Finished.EmissionSlot < 0) return;
@@ -905,7 +918,18 @@ bool FS47HiveFieldManifest::TriggerFromLure(US47Main* M, FS47FreeformSession& S,
 
 	Store().LastLureNightTriggered = Night;
 	S47LoudSlots::Took(S47LoudSlots::ESys::Hook, Night, false, What, true);
-	constexpr double LureHoldS = 180.0;
+	double LureHoldS = LureMinimumS;
+	if (VariantStr == TEXT("carrier") && Anchor.Area == TEXT("farm") && Anchor.bHasAreaPosThree
+		&& S47FieldFrame::ActiveLeg(M) == TEXT("saro"))
+	{
+		const FVector Target = S47FieldFrame::Scene(Anchor, TEXT("saro"));
+		const FVector Eye = S47Three::ToThree(M->Player->EyeUE());
+		if (FVector2D::Distance({Eye.X, Eye.Z}, {Target.X, Target.Z}) > AerialRangeM)
+		{
+			for (const auto& E : S47Hive::TonightEmissions())
+				LureHoldS = FMath::Max(LureHoldS, CarrierWindow(E, Night, EmissionSlot, Clock));
+		}
+	}
 	S47NightTally::Keep(S47LoudSlots::ESys::Hook, Night, What, false, LureHoldS + 5.0);
 
 	FActiveManifest& A = Act();
@@ -931,6 +955,7 @@ bool FS47HiveFieldManifest::TriggerFromLure(US47Main* M, FS47FreeformSession& S,
 		return false;
 	}
 	S47LoudSlots::ConfirmSight(A.Sys, A.Night, A.TallyWhat);
+	S47NightTally::NoteLureGaze(A.Night, A.TallyWhat, A.SourceId);
 	A.Watcher.Begin(A.SourceId, VisualGazeKind(A.Visual), A.Anchor.Area.ToString(), Night);
 	A.Sight.Reset();
 
@@ -1087,7 +1112,7 @@ void FS47HiveFieldManifest::Step(US47Main* M, FS47FreeformSession& S, double Dt)
 			if (IsValid(Mesh)) IgnoreComps.Add(Mesh);
 		}
 		const AS47Web* Web = M->Web.Get();
-		const double RangeUE = (IsAerialVisual(A.Visual) ? 320.0 : 180.0) * 100.0;
+		const double RangeUE = (IsAerialVisual(A.Visual) ? AerialRangeM : 180.0) * 100.0;
 
 		if (A.Sight.Due(SafeDt))
 		{
@@ -1285,6 +1310,20 @@ bool FS47HiveFieldManifest::SelfTest(TArray<FString>& Lines)
 	{
 		FS47HiveEmission Test;
 		Test.Night = 9; Test.Slot = 2; Test.bLure = true;
+		const double Start = 8.*86400. + 23.*3600.;
+		Test.StartClock = Start; Test.EndClock = Start + 2000.;
+		Check(CarrierWindow(Test, 9, 2, Start) == 2000. && CarrierWindow(Test, 9, 2, Start + 1900.) == 180.
+			&& CarrierWindow(Test, 9, 2, Start - 1.) == 180. && CarrierWindow(Test, 9, 3, Start) == 180.
+			&& CarrierWindow(Test, 10, 2, Start) == 180., TEXT("only the current Carrier can extend the field window while on air"));
+		Test.Heard = ES47HiveHeard::Caught;
+		Test.EndClock = Start + 4200.;
+		const double Longest = CarrierWindow(Test, 9, 2, Start);
+		Test.Heard = ES47HiveHeard::Followed;
+		const bool bClosed = CarrierWindow(Test, 9, 2, Start) == 180.;
+		Test.Heard = ES47HiveHeard::Ignored;
+		Check(Longest == 2640. && bClosed && CarrierWindow(Test, 9, 2, Start) == 180.,
+			TEXT("a caught Carrier may wait up to three active minutes, a resolved one gets no extra time"));
+		Test.Heard = ES47HiveHeard::None;
 		Check(MayRecord(Test, 9, 2, false) && !MayRecord(Test, 10, 2, true) && !MayRecord(Test, 9, 3, true),
 			TEXT("a missed signal belongs to a single night and lure slot"));
 		Test.Heard = ES47HiveHeard::Caught;

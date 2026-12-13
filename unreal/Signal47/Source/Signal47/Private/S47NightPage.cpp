@@ -37,7 +37,7 @@ TArray<S47NightPage::FRow> S47NightPage::Build(const FInput& In)
 	};
 	TArray<bool> GazeUsed;
 	GazeUsed.Init(false, In.Gaze.Num());
-	const auto Watch = [&In, &GazeUsed](FRow& R, const FString& What)
+	const auto Watch = [&In, &GazeUsed](FRow& R, const FString& What, const FString& GazeId)
 	{
 		for (int32 I = In.Gaze.Num() - 1; I >= 0; --I)
 		{
@@ -46,7 +46,12 @@ TArray<S47NightPage::FRow> S47NightPage::Build(const FInput& In)
 			// The field tally keeps the rule ID. Its watcher and shutter share a typed subject ID.
 			// Never let a shorter legacy prefix claim a field observation.
 			const bool bField = G.Id.StartsWith(TEXT("ufo:ft_")) || G.Id.StartsWith(TEXT("body:ft_"));
-			if (bField || What.StartsWith(TEXT("ft_")))
+			if (!GazeId.IsEmpty() || G.Id.StartsWith(TEXT("lure:")))
+			{
+				if (GazeId != G.Id) continue;
+				R.bPhoto = In.Photo.Contains(G.Id);
+			}
+			else if (bField || What.StartsWith(TEXT("ft_")))
 			{
 				if (G.Id != What && !(bField && What.StartsWith(TEXT("ft_")) && G.Id.Mid(G.Id.Find(TEXT(":")) + 1) == What)) continue;
 				R.bPhoto = In.Photo.Contains(G.Id);
@@ -68,12 +73,17 @@ TArray<S47NightPage::FRow> S47NightPage::Build(const FInput& In)
 		R.Sys = SysName(E.Sys); R.Id = E.What;
 		const FString Key = KeyOf(E.Sys, E.What);
 		R.Claim = ClaimOf(Key);
-		// A closed ticker warning can leave a tally row without spending a slot.
-		const bool bReleased = E.What.StartsWith(TEXT("ft_")) && R.bEnded && !In.Granted.Contains(Key)
-			&& (E.Why == TEXT("false_alarm") || E.Why == TEXT("manifest_skipped") || E.Why == TEXT("cancelled"));
+		// On initial presentation failure Untake can close the row before FinishManifest.
+		// A later scene loss after presentation retains its real grant.
+		const bool bTicker = E.What.StartsWith(TEXT("ft_"));
+		const bool bLure = E.Sys == S47LoudSlots::ESys::Hook && E.What.StartsWith(TEXT("lure_"));
+		const bool bReleased = R.bEnded && !In.Granted.Contains(Key)
+			&& ((bTicker && (E.Why == TEXT("false_alarm") || E.Why == TEXT("manifest_skipped") || E.Why == TEXT("cancelled")))
+				|| ((bTicker || bLure) && (E.Why == TEXT("presentation unavailable") || E.Why == TEXT("its slot was given back"))));
 		if (!bReleased && (R.Claim == EClaim::None || (E.bExempt && R.Claim == EClaim::Claimed)))
 			R.Claim = E.bExempt ? EClaim::Exempt : EClaim::Claimed;
-		Watch(R, E.What); Photo(R, Key);
+		Watch(R, E.What, E.GazeId);
+		if (E.GazeId.IsEmpty()) Photo(R, Key);
 		Keys.Add(Key); Rows.Add(R);
 	}
 	// 2. the slots' own book: claims the tally did not carry (a cryptid, the spine, the switch off) and refusals; no clock
@@ -83,7 +93,7 @@ TArray<S47NightPage::FRow> S47NightPage::Build(const FInput& In)
 		FString Sys, What;
 		if (!Key.Split(TEXT(":"), &Sys, &What)) { Sys = TEXT("?"); What = Key; }
 		R.Sys = Sys; R.Id = What; R.Claim = ClaimOf(Key);
-		Watch(R, What); Photo(R, Key);
+		Watch(R, What, FString()); Photo(R, Key);
 		Rows.Add(R);
 	};
 	for (const FString& K : In.Granted) if (K != TEXT("own") && !Keys.Contains(K)) { Keys.Add(K); FromKey(K); }
@@ -242,6 +252,37 @@ bool S47NightPage::SelfTest(TArray<FString>& Lines)
 	const auto Released = Build(Warning);
 	Check(Released.Num() == 1 && Released[0].bEnded && Released[0].Claim == EClaim::None
 		&& RowLine(Released[0]).Contains(TEXT(" | no claim | ")), TEXT("a refunded false alarm retains its clocks without a current claim"));
+	FInput Lure;
+	Lure.Night = 12;
+	Lure.Events = { Ev(ESys::Light, TEXT("lure"), 12, Base, Base + 2., false),
+		Ev(ESys::Hook, TEXT("lure_carrier_n12"), 12, Base + 10., Base + 20., false) };
+	Lure.Granted = { TEXT("hook:lure_carrier_n12") };
+	G1.Id = TEXT("lure:barn_yard"); G2.Id = TEXT("lure:barn_yard_extra"); G3.Id = G1.Id;
+	Lure.Events[1].GazeId = G1.Id;
+	Lure.Gaze = { G1, G2, G3 }; Lure.Photo = { G1.Id };
+	const auto Bound = Build(Lure);
+	Check(Bound.Num() == 3 && !Bound[0].bGaze && Bound[1].Id == Lure.Events[1].What && Bound[1].Claim == EClaim::Claimed
+		&& Bound[1].bGaze && Bound[1].bPhoto && Bound[1].Place == G1.Place && Bound[1].Verdict == G1.Verdict
+		&& Bound[2].Id == G2.Id && !Bound[2].bPhoto && !Bound[2].bStarted,
+		TEXT("only the exact same-night lure subject joins the hook's F10 row and photo"));
+	Lure.Photo = { G2.Id, Lure.Events[1].What };
+	const auto Wrong = Build(Lure);
+	Check(Wrong.Num() == 3 && Wrong[1].bGaze && !Wrong[1].bPhoto && Wrong[2].bPhoto,
+		TEXT("a related anchor or the hook name alone cannot prove a lure photograph"));
+	Lure.Gaze.Reset(); Lure.Photo.Reset(); Lure.Granted.Reset();
+	Lure.Events[1].GazeId.Empty();
+	Lure.Events[1].Why = TEXT("its slot was given back");
+	Lure.Events.Add(Ev(ESys::Light, TEXT("ft_yard_cable_snap"), 12, Base + 30., Base + 32., false));
+	Lure.Events[2].Why = TEXT("presentation unavailable");
+	const auto Failed = Build(Lure);
+	Check(Failed.Num() == 3 && Failed[0].Claim == EClaim::Claimed && Failed[1].Claim == EClaim::None
+		&& Failed[2].Claim == EClaim::None && !Failed[1].bGaze && !Failed[2].bGaze,
+		TEXT("a failed first presentation leaves clocks but no invented claim, for both refund reasons"));
+	Lure.Events[1].Why = TEXT("presentation unavailable");
+	Lure.Granted = { TEXT("hook:lure_carrier_n12"), TEXT("light:ft_yard_cable_snap") };
+	const auto Later = Build(Lure);
+	Check(Later.Num() == 3 && Later[1].Claim == EClaim::Claimed && Later[2].Claim == EClaim::Claimed,
+		TEXT("later scene loss cannot erase an already granted lure or ticker"));
 	FInput Empty; Empty.Night = 3;
 	Check(PageLines(Empty, TEXT("Near off"), TEXT("off"), 0, 1).Num() == 2, TEXT("an empty night says so"));
 	return bOk;

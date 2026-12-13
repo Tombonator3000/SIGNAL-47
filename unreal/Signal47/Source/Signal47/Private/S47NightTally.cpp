@@ -2,6 +2,7 @@
 #include "S47NightTally.h"
 #include "HAL/IConsoleManager.h"
 #include "S47Hive.h"
+#include "S47AlienAgenda.h"
 #include "S47HiveCore.h"
 
 namespace S47NightTallyLocal
@@ -174,6 +175,18 @@ void S47NightTally::Keep(S47LoudSlots::ESys S,int32 Night,const FString& What,bo
  }
 }
 void S47NightTally::Begin(S47LoudSlots::ESys S,int32 Night,const FString& What,bool bExempt){Keep(S,Night,What,bExempt,HoldS(S));}
+void S47NightTally::NoteLureGaze(int32 Night,const FString& What,const FString& Subject)
+{
+ using namespace S47NightTallyLocal;
+ if(!What.StartsWith(TEXT("lure_"))||!Subject.StartsWith(TEXT("lure:"))||Subject.Len()<=5)return;
+ for(int32 I=NtEvents.Num()-1;I>=0;--I)
+ {
+  FEvent& E=NtEvents[I];
+  if(E.Sys!=S47LoudSlots::ESys::Hook||E.Night!=Night||E.What!=What||E.End>=0.)continue;
+  if(E.GazeId.IsEmpty())E.GazeId=Subject;
+  return;
+ }
+}
 void S47NightTally::End(S47LoudSlots::ESys S,const FString& What,const TCHAR* Why)
 {
  using namespace S47NightTallyLocal;
@@ -298,15 +311,18 @@ bool S47NightTally::SelfTest(TArray<FString>& Lines)
   Check(bStill&&bLapsed&&bEnded&&bNewNight,TEXT("in progress until its time, its end or the next night; then the next may start"));
  }
  // 3. the live path through the loud slots: a stacking refusal, exempt through it, and the switch 0 gives the old path
- if(!S47Hive::On())Lines.Add(TEXT("ok night tally: live path skipped (the Hive is off, so are the loud slots and the tally)"));
- else
+ // The HUD's legacy suite holds Agenda off. Scope the live fixture to this section.
+ const bool bHiveAtEntry=S47Hive::On();
  {
+  const S47AlienAgenda::FTestHold WithAgenda(1);
+  const S47Hive::FTestHold WithHive(1);
   using namespace S47NightTallyLocal;
   const FBook WasBook=NtLive;const double WasClock=NtClock;const TArray<FString> WasSaid=NtRefusedSaid;
   const TArray<FEvent> WasEvents=NtEvents;
   S47LoudSlots::SetForTest(1);SetForTest(1,-1);
   NtLive=FBook();NtRefusedSaid.Reset();
   const int32 Night=22; // (three slots: the budget itself never says no here)
+  const S47LoudSlots::FNight WasLoud=S47LoudSlots::SwapForTest(S47LoudSlots::FNight());
   Tick((Night-1)*86400.+23.*3600.);
   Keep(ESys::Trope,Night,TEXT("pacer"),false,HoldS(ESys::Trope));
   const bool bBusy=Busy()&&BusyNonLight()&&Owns(ESys::Trope,TEXT("pacer"))&&Active()==1;
@@ -320,7 +336,7 @@ bool S47NightTally::SelfTest(TArray<FString>& Lines)
   SetForTest(0,-1);
   const bool bOff=!Stacks(ESys::Light,Night,23.1,false,TEXT("farm_lights_test"))&&!Busy()&&!BusyNonLight()&&Active()==0;
   S47LoudSlots::FNight WindowBook;WindowBook.Begin(24,1,nullptr,false);
-  const S47LoudSlots::FNight WasLoud=S47LoudSlots::SwapForTest(WindowBook);
+  S47LoudSlots::SwapForTest(WindowBook);
   SetForTest(1,-1);NtLive=FBook();NtEvents.Reset();
   Tick(23*86400.+23.5*3600.);
   S47LoudSlots::Took(ESys::Dread,24,false,TEXT("NightOperator"),true);
@@ -328,6 +344,21 @@ bool S47NightTally::SelfTest(TArray<FString>& Lines)
   S47LoudSlots::Untake(ESys::Dread,24,TEXT("NightOperator"));
   const bool bWindowReleased=!Busy()&&!Blocking(ESys::Light,24,23.5,false,TEXT("town_lights"))
    &&NtEvents.Num()==1&&NtEvents[0].End==NtClock;
+  const FString Lure=TEXT("lure_carrier_n24"),Subject=TEXT("lure:barn_yard");
+  Keep(ESys::Hook,24,Lure,false,180.);
+  NoteLureGaze(23,Lure,Subject);NoteLureGaze(24,TEXT("lure_report_n24"),Subject);
+  NoteLureGaze(24,Lure,TEXT("lure:"));
+  const bool bBlank=NtEvents.Num()==2&&NtEvents.Last().GazeId.IsEmpty();
+  NoteLureGaze(24,Lure,Subject);NoteLureGaze(24,Lure,TEXT("lure:gate_west"));
+  End(ESys::Hook,Lure,TEXT("seen"));
+  Keep(ESys::Light,24,Lure,false,180.);
+  NoteLureGaze(24,Lure,Subject);
+  End(ESys::Light,Lure,TEXT("test_done"));
+  Keep(ESys::Hook,24,TEXT("lure_report_n24"),false,180.);
+  End(ESys::Hook,TEXT("lure_report_n24"),TEXT("its slot was given back"));
+  NoteLureGaze(24,TEXT("lure_report_n24"),Subject);
+  Check(bBlank&&NtEvents.Num()==4&&NtEvents[1].GazeId==Subject&&NtEvents[2].GazeId.IsEmpty()
+    &&NtEvents[3].GazeId.IsEmpty()&&!Busy(),TEXT("F10 joins a presented lure once, only to its open hook on the same night"));
   S47LoudSlots::SwapForTest(WasLoud);
   SetForTest(-1,-1);S47LoudSlots::SetForTest(-1);
   NtLive=WasBook;NtClock=WasClock;NtRefusedSaid=WasSaid;NtEvents=WasEvents;
@@ -335,6 +366,7 @@ bool S47NightTally::SelfTest(TArray<FString>& Lines)
   Check(bBusy&&bLightOnlyBusy&&bStack&&bPlanAsk&&bExemptPass,TEXT("live: while a loud act is in progress the next live ask is refused (a plan's ask is not), an exempt one passes, Busy()/BusyNonLight()/Owns() say so"));
   Check(bOff,TEXT("s47.night.OneTally 0: nothing refused for stacking, nothing in progress (as before)"));
  }
+ Check(S47Hive::On()==bHiveAtEntry,TEXT("live tally fixture restores the surrounding Hive setting"));
  // 4. seeded draws: the same seed, night and salt give the same choice; nights and salts vary it
  {
   bool bSame=true;int32 FarmFirst=0,Differs=0,SaltDiffers=0;

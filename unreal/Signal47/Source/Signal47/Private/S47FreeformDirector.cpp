@@ -300,6 +300,7 @@ namespace
 
 struct FS47FreeformDirector::FEffects
 {
+ static constexpr TCHAR SaucerPath[]=TEXT("/Game/Licensed/TripoFleet/ufo_saucer/SM_TripoFleet_Saucer.SM_TripoFleet_Saucer");
  US47Main* M=nullptr;
  TUniquePtr<FS47UfoPresentation> Ufo;
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts;
@@ -373,7 +374,6 @@ struct FS47FreeformDirector::FEffects
   Ufo=MakeUnique<FS47UfoPresentation>(M->Web.Get());
   // Reuse Tom's imported saucer when locally available. Optional licensed art
   // is never required for compiling or running the public-source fallback.
-  const TCHAR* SaucerPath=TEXT("/Game/Licensed/TripoFleet/ufo_saucer/SM_TripoFleet_Saucer.SM_TripoFleet_Saucer");
   UStaticMeshComponent* Hull=nullptr;
   if(FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(SaucerPath))))
    Hull=Mesh(TEXT("FreeformUfoHull"),SaucerPath,FVector(5,35,-80),FVector(1),0xffffff,true);
@@ -2870,6 +2870,17 @@ int32 FS47FreeformDirector::PhotoReward(const FString& ClaimId,double Quality)
 }
 namespace
 {
+ // The rotating saucer's world box includes sky and grows with yaw. Looking up
+ // from below, meter the solid lower hull inside the rim, in world centimetres.
+ // The hull is upright, circular and centred on its pivot. Do not rotate the box.
+ FBox LowerHull(const FBox& Local,const FVector& Pivot,double LensZ)
+ {
+  if(!Local.IsValid||!(Local.Min.Z<0.&&Local.Max.Z>0.&&LensZ<Pivot.Z+Local.Min.Z))return FBox(ForceInit);
+  const double Radius=FMath::Min(FMath::Min(-Local.Min.X,Local.Max.X),FMath::Min(-Local.Min.Y,Local.Max.Y));
+  if(!(Radius>0.))return FBox(ForceInit);
+  const double R=Radius/FMath::Sqrt(2.);
+  return FBox(Pivot+FVector(-R,-R,Local.Min.Z),Pivot+FVector(R,R,0.));
+ }
  // Measure both regions on the same retained frame before Album applies the gaze lift.
  // A separate paid subject still needs its own proof in Photo, even on a kept frame.
  bool ReadFieldPrint(FS47AlbumShot& Shot,const FString& Source,const FVector2D& Centre,double Size,const FBox2D& Region,
@@ -3308,7 +3319,23 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
     }
    }
    else Size=BoxSight(Body->Bounds.GetBox(),TArray<const UPrimitiveComponent*>{Body},Centre,Bounds);
-   bDarkBesideField=ReadFieldPrint(Shot,Source,Centre,Size,Bounds,TaggedRegion,
+   FBox2D Meter=Bounds;
+   if(!bFieldOrb&&Size>=.025)
+   {
+    const auto* Hull=Cast<UStaticMeshComponent>(Body);
+    if(Hull&&Hull->GetStaticMesh()&&Hull->GetStaticMesh()->GetPathName()==FEffects::SaucerPath
+       &&Hull->GetComponentScale().Equals(FVector::OneVector)&&Hull->GetUpVector().Equals(FVector::UpVector))
+    {
+     const FBox Lower=LowerHull(Hull->GetStaticMesh()->GetBoundingBox(),Hull->GetComponentLocation(),Camera->PhotoLoc.Z);
+     if(Lower.IsValid)
+     {
+      // Require both sight lines. No fallback to a brighter region on a miss.
+      FVector2D HullCentre;Meter=FBox2D(ForceInit);
+      if(BoxSight(Lower,{Body},HullCentre,Meter)<.025)Size=0.;
+     }
+    }
+   }
+   bDarkBesideField=ReadFieldPrint(Shot,Source,Centre,Size,Meter,TaggedRegion,
     S47CameraKit::DarkThreshold(M->Freeform->HasKit(TEXT("film")),Camera->bLastFlash),ShutterKind,
     [&](){return S47PhotoLoop::GradeNow(M,Shot,Size,Bounds,TOptional<FVector>(At));},bFieldOrb);
   }
@@ -4027,6 +4054,13 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
   Check(bDoor,TEXT("LOOP-R10B: service door left open: tonight's yard visit is drawn; shut before it comes, given back (the danger slot's own draw stands); once it has come, nothing given back"));
  }
  {
+  const FVector Pivot(20.,30.,700.);
+  const FBox Mesh(FVector(-600.,-599.,-221.),FVector(600.,599.,221.));
+  const FBox Lower=LowerHull(Mesh,Pivot,100.);
+  Check(Lower.IsValid&&Lower.Min.Z==479.&&Lower.Max.Z==700.
+    &&FMath::IsNearlyEqual(FVector::Dist2D(Pivot,Lower.Max),599.,.001)
+    &&!LowerHull(Mesh,Pivot,479.).IsValid&&!LowerHull(FBox(ForceInit),Pivot,100.).IsValid,
+    TEXT("only an observer below the hull meters its inscribed lower half"));
   constexpr int32 W=100,H=100;const FBox2D Region(FVector2D(.4,.4),FVector2D(.6,.6));
   TArray<FColor> P;P.Init(FColor(3,3,3),W*H);
   for(int32 Y=40;Y<60;++Y)for(int32 X=40;X<60;++X)P[Y*W+X]=FColor(100,100,100);

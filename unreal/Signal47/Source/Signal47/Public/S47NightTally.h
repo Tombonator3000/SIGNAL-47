@@ -101,7 +101,9 @@ namespace S47NightTally
  SIGNAL47_API void Reset();
  // NIGHT-PAGE-20261203 (F10 "Tonight (N)", S47NightPage.h): tonight's loud acts with the world clock they began and ended at. Dev only, not saved,
  // cleared on a new night and a Reset; empty with s47.night.OneTally 0. End < 0: still in progress.
- struct SIGNAL47_API FEvent{S47LoudSlots::ESys Sys=S47LoudSlots::ESys::Count;FString What,Why;int32 Night=0;double Start=-1,End=-1;bool bExempt=false;};
+ struct SIGNAL47_API FEvent{S47LoudSlots::ESys Sys=S47LoudSlots::ESys::Count;FString What,Why;int32 Night=0;double Start=-1,End=-1;bool bExempt=false;FString GazeId;};
+ // F10 only. The lure spends its slot under a variant name, but the camera records the actual anchor.
+ SIGNAL47_API void NoteLureGaze(int32 Night,const FString& What,const FString& Subject);
  SIGNAL47_API const TArray<FEvent>& Events();
  SIGNAL47_API double Now(); // the world clock as last ticked (under 0: none yet)
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
