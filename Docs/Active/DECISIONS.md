@@ -4,6 +4,12 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## 13. desember 2026 | Teknisk valg i 7018a49be | Fjern Carrier og feltfoto
+
+**IMPLEMENTED, til vurdering i vanlig spill** Den gamle fristen på 180 spillsekunder utløp etter 25 m ved avreise fra SARO. Når en Carrier starter i SARO-området med registrert gårdsanker utenfor 320 m, får den inntil resten av egen uavklarte sending, høyst tre aktive minutter. Minstetiden beholdes. Lengre varighet holder også den felles telleren opptatt. Følg opp virkningen på andre hendelser. Øvrige lokkere og deres trekksjanser er uendret.
+
+Lysmåleren på et feltfoto tatt nedenfra skal lese underskroget på den importerte tallerkenen. Rotasjon gjorde den ytre boksen større enn motivet. Krev fri sikt til både senter og nedre skrog. Behold helfigur for størrelse og gradering, samme filmterskel og én måling. F10 knytter motivet til den åpne Hook-raden med riktig natt og navn.
+
 ## 12. desember 2026 | Vedtatt av Tom | Redigerbar Unreal-verden
 
 Fullfør Etappe 6 i UE 5.8.4 med dagens koordinatøyer og AreaTransform/LevelTransform. Behold den eksisterende strømmemodellen. Prioritet ved samme ankernøkkel er LiveActor > marks.json > DefaultDef. RebuildResolved legger inn standard, markeringer og levende aktører i denne rekkefølgen. Flytting må også verifiseres i spillet.
