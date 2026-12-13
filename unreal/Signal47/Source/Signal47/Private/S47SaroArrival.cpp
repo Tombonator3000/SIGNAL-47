@@ -185,6 +185,49 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
   C->SetWorldLocation(S47Three::ToUE(At));C->SetWorldScale3D(S47Three::DirToUE(Size));
   const int32 I=W->AdoptNode(C,Parent,FString(TEXT("arrival:"))+Name);W->ObjAt(I).SetScale(Size);S->Parts.Add(C);if(Floor)Floors.Add(C);return C;
  };
+ // Neither of these visual-only boxes participates in Batch B's size-dependent swaps.
+ // Keep the level's cube transform and material intact. The legacy route still uses the original MID.
+ auto FixedBox=[&](const TCHAR* Name,const FVector& At,const FVector& Size,UMaterialInterface* Original)
+ {
+  const FName Key(*(FString(TEXT("S47SaroPart.entryDetail."))+Name));
+  const FString NodeName=FString(TEXT("arrival:"))+Name;
+  int32 Index=INDEX_NONE;
+  auto* C=W->SaroLayer?W->SaroLayer->BindSaroPart(W,Key,Parent,*NodeName,Index,Cube,nullptr):nullptr;
+  const bool bBound=C!=nullptr;
+  if(bBound)S->Parts.Add(C);
+  else C=Box(Name,At,Size,Original);
+  if(!FParse::Param(FCommandLine::Get(),TEXT("S47EntryDetailAudit")))return;
+  const auto* N=W->Node(W->NodeOf(C));
+  const bool NodeOk=N&&N->Parent==Parent&&N->Name==NodeName&&N->Comp.Get()==C&&(!bBound||W->NodeOf(C)==Index);
+  const bool NoQuery=C->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&C->GetCollisionResponseToChannels()==FCollisionResponseContainer(ECR_Ignore);
+  auto* Actual=C->GetMaterial(0);
+  // Runtime MIDs can retain zero overrides even for names absent from this base.
+  // Compare the declared inputs and reject unexpected nonzero values on either side.
+  FLinearColor A=FLinearColor::Black,B=FLinearColor::Black,DefaultColor;
+  const FHashedMaterialParameterInfo ColorInfo(TEXT("Color"));
+  bool Matches=Actual&&Original&&Base&&Actual->GetBaseMaterial()==Base->GetBaseMaterial()
+   &&Original->GetBaseMaterial()==Base->GetBaseMaterial()&&Base->GetVectorParameterValue(ColorInfo,DefaultColor)
+   &&Actual->GetVectorParameterValue(ColorInfo,A)&&Original->GetVectorParameterValue(ColorInfo,B)&&A.Equals(B,.00001f);
+  UE_LOG(LogS47SaroArrival,Display,TEXT("S47 EntryPaint %s color=%s original=%s baseMatch=%d"),Name,*A.ToString(),*B.ToString(),int32(Matches));
+  for(const TCHAR* Param:{TEXT("Roughness"),TEXT("Metallic"),TEXT("Metalness"),TEXT("EmissivePower")})
+  {
+   const FHashedMaterialParameterInfo Info(Param);
+   float DefaultValue=0,Value=0,Expected=0;
+   const bool Declared=Base&&Base->GetScalarParameterValue(Info,DefaultValue);
+   const bool Have=Actual&&Actual->GetScalarParameterValue(Info,Value);
+   const bool Had=Original&&Original->GetScalarParameterValue(Info,Expected);
+   const bool Required=FCString::Strcmp(Param,TEXT("Roughness"))==0||FCString::Strcmp(Param,TEXT("Metallic"))==0;
+   const bool Same=Declared?(Have&&Had&&FMath::IsNearlyEqual(Value,Expected,.00001f))
+     :(!Required&&(!Have||Value==0.f)&&(!Had||Expected==0.f));
+   UE_LOG(LogS47SaroArrival,Display,TEXT("S47 EntryPaint %s %s declared=%d actual=%d/%.7f original=%d/%.7f match=%d"),
+    Name,Param,int32(Declared),int32(Have),Value,int32(Had),Expected,int32(Same));
+   Matches&=Same;
+  }
+  const FTransform Plan(FQuat::Identity,S47Three::ToUE(At),S47Three::DirToUE(Size));
+  UE_LOG(LogS47SaroArrival,Display,TEXT("S47 EntryDetail key=%s level=%d node=%d noQuery=%d pose=%d shadow=%d params=%d slot0=%s transform=%s"),
+   *Key.ToString(),int32(bBound),int32(NodeOk),int32(NoQuery),int32(C->GetComponentTransform().Equals(Plan,.0001)),
+   int32(C->CastShadow),int32(Matches),*GetPathNameSafe(Actual),*C->GetComponentTransform().ToString());
+ };
  auto Query=[&](const FVector& At,const FVector& Size)
  {
   UBoxComponent* Q=NewObject<UBoxComponent>(W);Q->SetMobility(EComponentMobility::Movable);Q->SetupAttachment(ParentComp);
@@ -201,7 +244,7 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
  S->WalkPaving=Paving(TEXT("continuousConcreteWalk"),WalkMesh,Kerb);
  Query(FVector(-13,-.66,15.5),FVector(10.4,.12,10));
  Query(FVector(-13,-.66,21.25),FVector(7,.12,1.5));
- Box(TEXT("serviceStopLine"),FVector(-18.6,-.573,23.15),FVector(.4,.004,2.2),Paint);
+ FixedBox(TEXT("serviceStopLine"),FVector(-18.6,-.573,23.15),FVector(.4,.004,2.2),Paint);
  for(double X:{-17.3,-14.3,-11.3,-8.3})Box(TEXT("bayLine"),FVector(X,-.597+FinishOffset,14.3),FVector(.065,.004,5.5),Paint);
  for(double X:{-15.8,-12.8,-9.8})
  {
@@ -280,7 +323,7 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
  // SARO-DOOR-20261203 (the owner: the SARO RECEPTION sign floats off the wall, its shadow shows a gap): build_entrance.py's
  // reception_plaque, 26 mm thick at x -.070 of the root, has its back at x -6.327; the annex's west face stands at -6.300 (g313), a
  // 27 mm gap. A mounting board fills it, a little inside the plaque's edge (as the plaque's own standoff), so it bears on the blocks.
- Box(TEXT("receptionPlaqueBoard"),FVector(-6.3135,1.50,7.05),FVector(.027,.22,.42),Mat(0x3c3b37,.8f));
+ FixedBox(TEXT("receptionPlaqueBoard"),FVector(-6.3135,1.50,7.05),FVector(.027,.22,.42),Mat(0x3c3b37,.8f));
  Box(TEXT("westKerb"),FVector(-18.25,-.57,15.5),FVector(.10,.18,10.10),Kerb);
  // Leave a real opening where the short visitor path meets the entrance ramp.
  for(const FVector& Span:{FVector(-18.3,-12.2,0),FVector(-11.0,-7.7,0)})
@@ -401,6 +444,11 @@ void FS47SaroArrival::Update()
  for(int32 I:RetiredSurfaces)if(const auto* N=W->Node(I))if(auto* C=Cast<UStaticMeshComponent>(N->Comp.Get())){C->SetVisibility(false,false);C->SetHiddenInGame(true,false);}
  for(const auto& Weak:FloorQueries)if(UPrimitiveComponent* C=Weak.Get())C->SetCollisionEnabled(Shown?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
  for(const auto& Weak:Parts)if(UPrimitiveComponent* C=Weak.Get())C->SetVisibility(Shown,false);
+ if(bLastShown!=Shown&&FParse::Param(FCommandLine::Get(),TEXT("S47EntryDetailAudit")))
+  for(const auto& Weak:Parts)if(auto* Part=Weak.Get())
+   if(const auto* N=W->Node(W->NodeOf(Part));N&&(N->Name==TEXT("arrival:serviceStopLine")||N->Name==TEXT("arrival:receptionPlaqueBoard")))
+    UE_LOG(LogS47SaroArrival,Display,TEXT("S47 EntryDetail name=%s shown=%d visible=%d"),
+     *N->Name,int32(Shown),int32(Part->IsRegistered()&&Part->IsVisible()&&!Part->bHiddenInGame&&IsValid(Part->GetOwner())&&!Part->GetOwner()->IsHidden()));
  if(bLastShown!=Shown&&FParse::Param(FCommandLine::Get(),TEXT("S47EntryAudit")))
  {
   auto Visible=[](const UStaticMeshComponent* Part)

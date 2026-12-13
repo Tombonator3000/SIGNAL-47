@@ -25,6 +25,8 @@
 #include "Engine/StaticMesh.h"
 #include "StaticMeshResources.h"
 #include "Engine/World.h"
+#include "Engine/Level.h"
+#include "UObject/Package.h"
 #include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -272,8 +274,9 @@ void AS47Props::Build(AS47Web* InWeb)
 	if (InWeb->SaroLayer)
 	{
 		const TCHAR* Phase = bOff ? TEXT("off") : TEXT("built");
-		InWeb->SaroLayer->AuditOfficeParts(Phase, false);
-		InWeb->SaroLayer->AuditOfficeParts(Phase, true);
+		InWeb->SaroLayer->AuditOfficeParts(Phase, FS47WorldLayer::EOfficeGroup::Dale);
+		InWeb->SaroLayer->AuditOfficeParts(Phase, FS47WorldLayer::EOfficeGroup::Desk);
+		InWeb->SaroLayer->AuditOfficeParts(Phase, FS47WorldLayer::EOfficeGroup::Station);
 	}
 	if (!TourDir.IsEmpty()) UE_LOG(LogS47Props, Display, TEXT("S47: props tour of %d views into %s%s"), Views.Num(), *TourDir, bOff ? TEXT(" without the props") : TEXT(""));
 	UE_LOG(LogS47Props, Display, TEXT("S47: props placed %d"), Placed.Num());
@@ -314,7 +317,12 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		TEXT("control-detail-supervisor-working-notebook"),
 		TEXT("control-detail-supervisor-small-note-pad")
 	};
-	int32 OfficeBound = 0, DeskPlaced = 0;
+	const bool bStationFile = Name.Equals(TEXT("saro.json"), ESearchCase::CaseSensitive)
+		&& Str(File, TEXT("area")).Equals(TEXT("saro"), ESearchCase::CaseSensitive)
+		&& Str(File, TEXT("parent")).Equals(TEXT("room.group"), ESearchCase::CaseSensitive)
+		&& FileParent >= 0 && FileParent == W->Handle(TEXT("room.group"));
+	const bool bAuditStation = bStationFile && FParse::Param(FCommandLine::Get(), TEXT("S47StationPropsAudit"));
+	int32 OfficeBound = 0, DeskPlaced = 0, StationPlaced = 0;
 	TSet<FName> Retained;
 	TSet<FName> OfficeIds;
 	int32 Count = 0, Blocks = 0;
@@ -339,21 +347,34 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 			for (const TCHAR* Field : { TEXT("parent"), TEXT("replaces"), TEXT("local"), TEXT("when"), TEXT("paper"), TEXT("door"),
 				TEXT("swing"), TEXT("beacon"), TEXT("lit"), TEXT("blocks"), TEXT("trim"), TEXT("unblock"), TEXT("zones"), TEXT("floors") })
 				if (P->HasField(Field)) { bOffice = false; break; }
-		if (bOffice)
+		// Only the two passive rows. A new field (e.g. replaces or when) returns the row to the regular builder.
+		const FString Model = Str(P, TEXT("model"));
+		const bool bStationId = bStationFile && (Id == TEXT("cbMic") || Id == TEXT("recordsPhone"));
+		const bool bMic = bStationId && Id.Equals(TEXT("cbMic"), ESearchCase::CaseSensitive);
+		const int32 StationParent = bStationId && !bMic ? W->Handle(TEXT("annex.group")) : FileParent;
+		const bool bStation = bStationId && bAt && !Th.ContainsNaN() && W->Node(StationParent)
+			&& P->HasField(TEXT("id")) && P->HasTypedField<EJson::Number>(TEXT("yaw"))
+			&& !Bool(P, TEXT("ground"), true) && P->Values.Num() == (bMic ? 5 : 6)
+			&& (bMic ? Model.Equals(TEXT("office_assets_radio_Microphone_34"), ESearchCase::CaseSensitive)
+				: (Id.Equals(TEXT("recordsPhone"), ESearchCase::CaseSensitive) && Model.Equals(TEXT("office_phone"), ESearchCase::CaseSensitive)
+					&& Str(P, TEXT("parent")).Equals(TEXT("annex.group"), ESearchCase::CaseSensitive)));
+		if (bOffice || bStationId)
 		{
 			bool bDuplicate = false;
 			OfficeIds.Add(FName(*Id), &bDuplicate);
 			if (bDuplicate) { UE_LOG(LogS47Props, Error, TEXT("S47: duplicate office prop %s"), *Id); continue; }
 		}
-		UStaticMeshComponent* OfficePart = bOffice && W->SaroLayer ? W->SaroLayer->ClaimOfficePart(W, Id, bDesk) : nullptr;
-		const FString Model = Str(P, TEXT("model"));
+		bOffice = bOffice || bStation;
+		using EOfficeGroup = FS47WorldLayer::EOfficeGroup;
+		const auto OfficeGroup = bStation ? EOfficeGroup::Station : bDesk ? EOfficeGroup::Desk : EOfficeGroup::Dale;
+		UStaticMeshComponent* OfficePart = bOffice && W->SaroLayer ? W->SaroLayer->ClaimOfficePart(W, Id, OfficeGroup) : nullptr;
 		// An editor replacement does not require the old package. Without a usable slot, try the original manifest.
 		UStaticMesh* Mesh = OfficePart ? OfficePart->GetStaticMesh().Get() : bOffice
-			? S47PropCatalogue::LoadIfHere(Assets.Contains(Model) ? Assets.FindRef(Model) : S47PropCatalogue::Resolve(Model)) : MeshOf(Model);
+			? S47PropCatalogue::LoadIfHere((bStation || Assets.Contains(Model)) ? Assets.FindRef(Model) : S47PropCatalogue::Resolve(Model)) : MeshOf(Model);
 		if (!Mesh || !bAt) { UE_LOG(LogS47Props, Warning, TEXT("S47: props: %s %s: no mesh or no place"), *Name, *Id); continue; }
 		// what it replaces: out of sight, and the first is its parent
 		TArray<UPrimitiveComponent*> Hidden;
-		int32 Parent = W->Handle(Str(P, TEXT("parent")));
+		int32 Parent = bStation ? StationParent : W->Handle(Str(P, TEXT("parent")));
 		for (const FString& R : Strs(P, TEXT("replaces")))
 		{
 			const int32 N = W->Handle(R);
@@ -438,20 +459,28 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		Pl.Id = Id;
 		Pl.Comp = C;
 		Pl.Node = W->AdoptNode(C, Parent, TEXT("prop:") + Id);
+		if (bStation) ++StationPlaced;
 		if (bDesk) ++DeskPlaced;
 		else if (bAuditDesk && C->GetOwner() == W && W->NodeOf(C) == Pl.Node && Pl.Node >= 0
 			&& (Id == TEXT("control-detail-cabinet-retained-file") || Id == TEXT("control-detail-cabinet-retained-pages")
 				|| Id == TEXT("control-detail-cabinet-retained-notebook"))) Retained.Add(FName(*Id));
-		if (bAuditDale || (bAuditDesk && bDesk))
+		if (bAuditDale || (bAuditDesk && bDesk) || (bAuditStation && bStation))
 		{
-			const TCHAR* Group = bDesk ? TEXT("Desk") : TEXT("Dale");
+			const TCHAR* Group = bStation ? TEXT("StationProps") : bDesk ? TEXT("Desk") : TEXT("Dale");
 			const auto* N = W->Node(Pl.Node);
-			const bool bNode = N && N->Comp.Get() == C && N->Parent == FileParent && W->NodeOf(C) == Pl.Node && W->UsableAt(C).IsEmpty()
+			const bool bNode = N && N->Comp.Get() == C && N->Parent == (bStation ? StationParent : FileParent)
+				&& (!bStation || (OfficePart ? C->GetOwner() != W : C->GetOwner() == W)) && W->NodeOf(C) == Pl.Node && W->UsableAt(C).IsEmpty()
 				&& C->GetVisibleFlag() == W->ObjAt(Pl.Node).Shown();
 			UE_LOG(LogS47Props, Display, TEXT("S47 %s id=%s bound=%d node=%d plan=%d query=%d shadow=%d slots=%d mesh=%s"),
 				Group, *Id, int32(OfficePart != nullptr), int32(bNode), int32(C->GetComponentTransform().Equals(T, .001)),
 				int32(C->GetCollisionEnabled() == ECollisionEnabled::QueryOnly && C->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Block
 					&& C->GetCollisionResponseToChannel(ECC_GameTraceChannel1) == ECR_Ignore), int32(C->CastShadow), C->GetNumMaterials(), *Mesh->GetPathName());
+			if (bStation)
+			{
+				const FVector Position = C->GetComponentLocation();
+				UE_LOG(LogS47Props, Display, TEXT("S47 StationProps pose id=%s parent=%s xyz=%.6f,%.6f,%.6f owner=%s"),
+					*Id, bMic ? TEXT("room.group") : TEXT("annex.group"), Position.X, Position.Y, Position.Z, *GetPathNameSafe(C->GetOwner()));
+			}
 			for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot)
 				UE_LOG(LogS47Props, Display, TEXT("S47 %s material id=%s slot=%d asset=%s"), Group, *Id, Slot, *GetPathNameSafe(C->GetMaterial(Slot)));
 		}
@@ -538,6 +567,9 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 	}
 	if (bDaleFile)
 		UE_LOG(LogS47Props, Display, TEXT("S47 Dale ownership level=%d runtime=%d skipped=%d"), OfficeBound, Count - OfficeBound, Props->Num() - Count);
+	if (bAuditStation)
+		UE_LOG(LogS47Props, Display, TEXT("S47 StationProps ownership level=%d runtime=%d skipped=%d"),
+			OfficeBound, StationPlaced - OfficeBound, 2 - StationPlaced);
 	if (bAuditDesk)
 		UE_LOG(LogS47Props, Display, TEXT("S47 Desk ownership level=%d runtime=%d skipped=%d retained=%d"),
 			OfficeBound, DeskPlaced - OfficeBound, int32(UE_ARRAY_COUNT(DeskIds)) - DeskPlaced, Retained.Num());
@@ -795,6 +827,83 @@ void AS47Props::ReadViews(const TSharedPtr<FJsonObject>& File, const TArray<FStr
 	}
 }
 
+// Audit at the two ordinary tour shutter times. No mutating, loading or claiming actors here.
+static bool S47AuditNine(AS47Web* W, const FString& View)
+{
+	ULevel* Layer = W && W->SaroLayer ? W->SaroLayer->Get() : nullptr;
+	if (!Layer || W->Area() != TEXT("saro") || Layer->GetOutermost()->GetName() != TEXT("/Game/Signal47/Maps/SARO_Observatory")) return false;
+	// The retired hunt proxy is still allowed to block rays. The free typewriter is optional.
+	const FS47Obj Table = W->Obj(TEXT("annex.interior")).Find(TEXT("SM_ArchiveProps_WorkTable"));
+	const auto* N = W->Node(Table.I);
+	const auto* Old = N ? Cast<UPrimitiveComponent>(N->Comp.Get()) : nullptr;
+	const auto* Free = AS47Props::PlacedMesh(TEXT("typewriter"));
+	if (!Old || !Old->bHiddenInGame || Old->CastShadow || (Free && (!Free->bHiddenInGame || Free->CastShadow))) return false;
+
+	// The first pose is inside the control room with the annex shut.
+	const bool bArchive = View == TEXT("annex-records");
+	if (W->Obj(TEXT("annex.interior")).Shown() != bArchive) return false;
+	TArray<UStaticMeshComponent*> Registered;
+	TArray<AActor*> Actors;
+	for (ULevel* L : W->GetWorld()->GetLevels()) if (IsValid(L) && L->bIsVisible)
+		for (AActor* A : L->Actors) if (IsValid(A))
+		{
+			if (!A->Tags.IsEmpty()) Actors.Add(A);
+			for (UActorComponent* Part : A->GetComponents())
+				if (auto* C = Cast<UStaticMeshComponent>(Part); IsValid(C) && C->IsRegistered() && C->GetStaticMesh())
+					Registered.Add(C);
+		}
+
+	TSet<UStaticMeshComponent*> Seen;
+	for (const TCHAR* Suffix : { TEXT("station.cbMic"), TEXT("station.recordsPhone"), TEXT("records.workTable"),
+		TEXT("records.tablePapers"), TEXT("records.tableFolders"), TEXT("records.typewriter"), TEXT("records.fittings"),
+		TEXT("entryDetail.serviceStopLine"), TEXT("entryDetail.receptionPlaqueBoard") })
+	{
+		FString Group, Id;
+		FString(Suffix).Split(TEXT("."), &Group, &Id);
+		const bool Station = Group == TEXT("station"), Entry = Group == TEXT("entryDetail");
+		const FName Tag(*(FString(TEXT("S47SaroPart.")) + Suffix));
+		const FString Name = (Station ? TEXT("prop:") : Entry ? TEXT("arrival:") : TEXT("records:")) + Id;
+		const int32 Parent = W->Handle(Station ? (Id == TEXT("cbMic") ? TEXT("room.group") : TEXT("annex.group"))
+			: Entry ? TEXT("world.grounds.group") : TEXT("annex.interior"));
+		// recordsPhone inherits annex.group, NOT annex.interior. Both props and the entry stay active.
+		const bool Expected = Station || Entry || bArchive;
+		int32 Tags = 0, Nodes = 0, Copies = 0, Drawn = 0;
+		for (AActor* A : Actors) if (A->ActorHasTag(Tag)) ++Tags;
+		for (int32 I = 0; I < W->PartCount(); ++I) if (const auto* P = W->Node(I); P && P->Name == Name) ++Nodes;
+		UStaticMeshComponent* Match = nullptr;
+		for (auto* C : Registered) if (C->GetOwner()->ActorHasTag(Tag))
+		{
+			if (Match) return false;
+			Match = C;
+		}
+		if (!Match || Seen.Contains(Match)) return false;
+		Seen.Add(Match);
+		AActor* Owner = Match->GetOwner();
+		const auto* Node = W->Node(W->NodeOf(Match));
+		for (auto* C : Registered)
+			if (C->GetStaticMesh() == Match->GetStaticMesh() && C->GetComponentTransform().Equals(Match->GetComponentTransform(), .01))
+			{
+				++Copies;
+				if (!C->GetOwner()->IsHidden() && !C->bHiddenInGame && C->IsVisible()) ++Drawn;
+			}
+		const bool Shown = Node && W->ObjAt(W->NodeOf(Match)).Shown();
+		const bool Visible = !Owner->IsHidden() && !Match->bHiddenInGame && Match->IsVisible();
+		const bool Bound = Parent >= 0 && Node && Node->Name == Name && Node->Parent == Parent && Node->Comp.Get() == Match
+			&& !Owner->IsHidden() && !Match->bHiddenInGame && Node->bVis && Owner->GetLevel() == Layer && Owner->Tags.Num() == 1 && W->SaroLayer->Borrows(Owner)
+			&& (!Station || AS47Props::PlacedMesh(Id) == Match) && W->UsableAt(Match).IsEmpty();
+		const bool Query = Match->GetCollisionEnabled() == (Station ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision)
+			&& Match->GetCollisionResponseToChannel(ECC_Visibility) == (Station ? ECR_Block : ECR_Ignore)
+			&& Match->GetCollisionResponseToChannel(ECC_GameTraceChannel1) == ECR_Ignore;
+		UE_LOG(LogS47Props, Display, TEXT("S47 Nine view=%s key=%s tags=%d nodes=%d copies=%d shown=%d visible=%d drawn=%d bound=%d query=%d uid=%u mesh=%s slot=%s"),
+			*View, Suffix, Tags, Nodes, Copies, int32(Shown), int32(Visible), Drawn, int32(Bound), int32(Query), Match->GetUniqueID(),
+			*GetPathNameSafe(Match->GetStaticMesh()), *GetPathNameSafe(Match->GetMaterial(0)));
+		if (Shown != Expected || Visible != Expected || Match->GetVisibleFlag() != Expected || Drawn != int32(Expected)) return false;
+		if (!Bound || !Query || Tags != 1 || Nodes != 1 || Copies != 1 || Match->GetNumMaterials() != 1 || !Match->GetMaterial(0)) return false;
+	}
+	return Seen.Num() == 9;
+}
+
+
 void AS47Props::Tour(float Dt)
 {
 	// a view every 4 s once the world has had 6 s to settle (the lights, the sky's capture); the
@@ -828,6 +937,14 @@ void AS47Props::Tour(float Dt)
 	}
 	if (!bTourShot && TourT >= 6 + Step * 4 + 3)
 	{
+		if (FParse::Param(FCommandLine::Get(), TEXT("S47SaroNineAudit")) &&
+			(Views.Num() != 2 || V.Name != (Step == 0 ? TEXT("saro-radio") : TEXT("annex-records")) || !S47AuditNine(Web.Get(), V.Name)))
+		{
+			UE_LOG(LogS47Props, Error, TEXT("S47 Nine FAIL %s"), *V.Name);
+			TourDir.Empty();
+			FPlatformMisc::RequestExitWithStatus(false, 1);
+			return;
+		}
 		bTourShot = true;
 		FScreenshotRequest::RequestScreenshot(FPaths::Combine(TourDir, V.Name + TEXT(".png")), false, false);
 	}

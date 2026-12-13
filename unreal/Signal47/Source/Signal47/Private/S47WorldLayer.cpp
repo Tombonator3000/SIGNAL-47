@@ -1,5 +1,6 @@
 #include "S47WorldLayer.h"
 #include "S47OptionalMeshPart.h"
+#include "Engine/StaticMeshActor.h"
 #include "Engine/StaticMesh.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -74,7 +75,8 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
  const bool bStorage = Tag.ToString().StartsWith(TEXT("S47SaroPart.records."));
  const bool bRestroom = Tag.ToString().StartsWith(TEXT("S47SaroPart.toilet."));
  const bool bControl = Tag.ToString().StartsWith(TEXT("S47SaroPart.control."));
- const bool bEntry = Tag.ToString().StartsWith(TEXT("S47SaroPart.arrival."));
+ const bool bDetail = Tag == TEXT("S47SaroPart.entryDetail.serviceStopLine") || Tag == TEXT("S47SaroPart.entryDetail.receptionPlaqueBoard");
+ const bool bEntry = bDetail || Tag.ToString().StartsWith(TEXT("S47SaroPart.arrival."));
  if (!Found && (bStorage || bControl || bEntry)) return nullptr; // Older maps lack these actors.
  if (!Found) { UE_LOG(LogTemp, Warning, TEXT("S47: missing %s, using runtime mesh"), *Tag.ToString()); return nullptr; }
  int32 Keys = 0;
@@ -154,7 +156,16 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
       && !Found->IsEditorOnly() && C->GetVisibleFlag() && C->Mobility == EComponentMobility::Movable
       && C->GetComponentScale().GetMin() > 0. && C->BodyInstance.GetCollisionEnabled(false) == ECollisionEnabled::NoCollision
       && C->GetCollisionResponseToChannels() == FCollisionResponseContainer(ECR_Ignore)
-      && (RequiredTransform || C->Bounds.BoxExtent.X < 30.) && C->GetNumMaterials() > 0;
+      && (bDetail || RequiredTransform || C->Bounds.BoxExtent.X < 30.) && C->GetNumMaterials() > 0;
+  // A missing override would silently display the engine cube's default material.
+  if (bDetail && bReady)
+  {
+   bReady = Found->GetClass() == AStaticMeshActor::StaticClass() && C->GetNumMaterials() == 1
+       && C->OverrideMaterials.Num() == 1 && C->OverrideMaterials[0].Get() == C->GetMaterial(0);
+#if WITH_EDITORONLY_DATA
+   bReady &= !C->IsEditorOnly();
+#endif
+  }
   for (int32 Slot = 0; bReady && Slot < C->GetNumMaterials(); ++Slot) bReady = IsValid(C->GetMaterial(Slot));
   if (!bReady)
   {
@@ -279,10 +290,11 @@ UStaticMeshComponent* FS47WorldLayer::ClaimWingPart(AS47Web* Web, FName Tag, con
  return C;
 }
 
-UStaticMeshComponent* FS47WorldLayer::ClaimOfficePart(AS47Web* Web, const FString& Id, bool bDesk)
+UStaticMeshComponent* FS47WorldLayer::ClaimOfficePart(AS47Web* Web, const FString& Id, EOfficeGroup Group)
 {
- const FName Key(*((bDesk ? TEXT("S47SaroPart.desk.") : TEXT("S47SaroPart.dale.")) + Id));
- const auto& Actors = bDesk ? DeskActors : DaleActors;
+ const bool bDesk = Group == EOfficeGroup::Desk, bStation = Group == EOfficeGroup::Station;
+ const FName Key(*((bStation ? TEXT("S47SaroPart.station.") : bDesk ? TEXT("S47SaroPart.desk.") : TEXT("S47SaroPart.dale.")) + Id));
+ const auto& Actors = bStation ? StationActors : bDesk ? DeskActors : DaleActors;
  auto* Part = Cast<AS47OptionalMeshPart>(Actors.FindRef(Key).Get());
  if (!Part || !IsValid(Web) || !Get() || Part->GetLevel() != Get() || Web->GetWorld() != Part->GetWorld()) return nullptr;
  auto* C = Part->StaticMeshComponent.Get();
@@ -300,6 +312,21 @@ UStaticMeshComponent* FS47WorldLayer::ClaimOfficePart(AS47Web* Web, const FStrin
   UE_LOG(LogTemp, Error, TEXT("S47 SARO: incompatible %s, using runtime office prop"), *Key.ToString());
   return nullptr;
  }
+ if (bStation)
+ {
+  if (!Part->ActorHasTag(Key) || !C->GetNumMaterials()) return nullptr;
+  for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot)
+   if (!IsValid(C->GetMaterial(Slot))) return nullptr;
+  for (int32 Slot = 0; Slot < Part->Materials.Num(); ++Slot)
+  {
+   const auto& Override = Part->Materials[Slot];
+   if (!Override.IsNull() && (Slot >= C->GetNumMaterials() || Override.Get() != C->GetMaterial(Slot)))
+   {
+    UE_LOG(LogTemp, Warning, TEXT("S47 SARO: unavailable %s material %d, using runtime prop"), *Key.ToString(), Slot);
+    return nullptr;
+   }
+  }
+ }
  // AdoptNode will supply the room or annex visibility chain. No collision, material or transform writes on the component.
  Mask(Part, false, true);
  if (FMask* Saved = Masks.Find(Part))
@@ -310,10 +337,11 @@ UStaticMeshComponent* FS47WorldLayer::ClaimOfficePart(AS47Web* Web, const FStrin
  return C;
 }
 
-void FS47WorldLayer::AuditOfficeParts(const TCHAR* Phase, bool bDesk) const
+void FS47WorldLayer::AuditOfficeParts(const TCHAR* Phase, EOfficeGroup Group) const
 {
- if (!FParse::Param(FCommandLine::Get(), bDesk ? TEXT("S47DeskAudit") : TEXT("S47DaleAudit"))) return;
- const auto& Actors = bDesk ? DeskActors : DaleActors;
+ const bool bDesk = Group == EOfficeGroup::Desk, bStation = Group == EOfficeGroup::Station;
+ if (!FParse::Param(FCommandLine::Get(), bStation ? TEXT("S47StationPropsAudit") : bDesk ? TEXT("S47DeskAudit") : TEXT("S47DaleAudit"))) return;
+ const auto& Actors = bStation ? StationActors : bDesk ? DeskActors : DaleActors;
  int32 Active = 0, Dormant = 0, Visible = 0, Registered = 0, Ready = 0;
  for (const auto& Pair : Actors)
  {
@@ -334,7 +362,7 @@ void FS47WorldLayer::AuditOfficeParts(const TCHAR* Phase, bool bDesk) const
   }
  }
  UE_LOG(LogTemp, Display, TEXT("S47 %s %s indexed=%d active=%d dormant=%d componentVisible=%d registered=%d ready=%d"),
-  bDesk ? TEXT("Desk") : TEXT("Dale"), Phase, Actors.Num(), Active, Dormant, Visible, Registered, Ready);
+  bStation ? TEXT("StationProps") : bDesk ? TEXT("Desk") : TEXT("Dale"), Phase, Actors.Num(), Active, Dormant, Visible, Registered, Ready);
 }
 
 void FS47WorldLayer::IndexSaroParts(ULevel* Level)
@@ -344,6 +372,7 @@ void FS47WorldLayer::IndexSaroParts(ULevel* Level)
   if (!IsValid(A)) continue;
   // Dormant even if arrival validation stops early or a duplicated key needs a runtime fallback.
   for (FName Tag : A->Tags) if (Tag.ToString().StartsWith(TEXT("S47SaroPart.arrival."))) Mask(A, true, false);
+  for (FName Tag : A->Tags) if (Tag.ToString().StartsWith(TEXT("S47SaroPart.entryDetail."))) Mask(A, true, false);
   // The independent Lived and RX3 flags may leave the passive parts unclaimed.
   for (FName Tag : A->Tags) if (Tag.ToString().StartsWith(TEXT("S47SaroPart.control."))) Mask(A, true, false);
   // No model is active until its exact manifest row is accepted (including -S47PropsOff).
@@ -353,10 +382,12 @@ void FS47WorldLayer::IndexSaroParts(ULevel* Level)
   {
    const FString Name = Tag.ToString();
    const bool bDesk = Name.StartsWith(TEXT("S47SaroPart.desk."));
-   if (!bDesk && !Name.StartsWith(TEXT("S47SaroPart.dale."))) continue;
-   auto& Actors = bDesk ? DeskActors : DaleActors;
+   const bool bStation = Name.StartsWith(TEXT("S47SaroPart.station."));
+   if (!bStation && !bDesk && !Name.StartsWith(TEXT("S47SaroPart.dale."))) continue;
+   auto& Actors = bStation ? StationActors : bDesk ? DeskActors : DaleActors;
    Mask(A, true, false);
-   if (PartKeys != 1 || !A->IsA<AS47OptionalMeshPart>() || Actors.Contains(Tag))
+   const bool bUnknownStation = bStation && Tag != TEXT("S47SaroPart.station.cbMic") && Tag != TEXT("S47SaroPart.station.recordsPhone");
+   if (bUnknownStation || PartKeys != 1 || !A->IsA<AS47OptionalMeshPart>() || Actors.Contains(Tag))
    {
     Actors.FindOrAdd(Tag).Reset();
     UE_LOG(LogTemp, Error, TEXT("S47 SARO: invalid or duplicate office key %s"), *Tag.ToString());
@@ -649,6 +680,12 @@ void FS47WorldLayer::Unload()
   }
   if (State.Hidden.ShouldRestore(A->IsHidden())) A->SetActorHiddenInGame(State.Hidden.bBefore);
   if (State.Collision.ShouldRestore(A->GetActorEnableCollision())) A->SetActorEnableCollision(State.Collision.bBefore);
+  if (State.SaroRoot.IsValid() && FParse::Param(FCommandLine::Get(), TEXT("S47EntryDetailAudit")))
+   for (FName Tag : A->Tags)
+    if (Tag.ToString().StartsWith(TEXT("S47SaroPart.entryDetail.")))
+     UE_LOG(LogTemp, Display, TEXT("S47 EntryDetail returned key=%s hidden=%d actorCollision=%d visible=%d slot0=%s"),
+      *Tag.ToString(), int32(A->IsHidden()), int32(A->GetActorEnableCollision()), int32(State.SaroRoot->GetVisibleFlag()),
+      *GetPathNameSafe(State.SaroRoot->GetMaterial(0)));
   if (State.SaroRoot.IsValid() && FParse::Param(FCommandLine::Get(), TEXT("S47EntryAudit")))
    for (FName Tag : A->Tags)
    {
@@ -658,8 +695,10 @@ void FS47WorldLayer::Unload()
       *Id, int32(A->IsHidden()), int32(A->GetActorEnableCollision()), int32(State.SaroRoot->GetVisibleFlag()));
    }
  }
- if (!DaleActors.IsEmpty() && !Owned.IsValid()) AuditOfficeParts(TEXT("returned"), false);
- if (!DeskActors.IsEmpty() && !Owned.IsValid()) AuditOfficeParts(TEXT("returned"), true);
+ if (!DaleActors.IsEmpty() && !Owned.IsValid()) AuditOfficeParts(TEXT("returned"), EOfficeGroup::Dale);
+ if (!DeskActors.IsEmpty() && !Owned.IsValid()) AuditOfficeParts(TEXT("returned"), EOfficeGroup::Desk);
+ if (!StationActors.IsEmpty() && !Owned.IsValid()) AuditOfficeParts(TEXT("returned"), EOfficeGroup::Station);
+ StationActors.Reset();
  DaleActors.Reset();
  DeskActors.Reset();
  Masks.Reset();

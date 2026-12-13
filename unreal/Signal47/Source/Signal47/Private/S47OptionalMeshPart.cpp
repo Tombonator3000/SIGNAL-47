@@ -36,6 +36,16 @@ void AS47OptionalMeshPart::OnConstruction(const FTransform& Transform)
 	RefreshPart();
 }
 
+#if WITH_EDITOR
+bool AS47OptionalMeshPart::HasPlacementResponses(UStaticMeshComponent* Component, bool bTraceVisibility)
+{
+	if (!IsValid(Component)) return false;
+	FCollisionResponseContainer Expected(ECR_Ignore);
+	if (bTraceVisibility) Expected.SetResponse(ECC_Visibility, ECR_Block);
+	return Component->GetCollisionResponseToChannels() == Expected;
+}
+#endif
+
 FString AS47OptionalMeshPart::GetPlacementMeshPath() const
 {
 	return Mesh.ToSoftObjectPath().ToString();

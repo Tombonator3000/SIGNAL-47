@@ -44,6 +44,12 @@ public:
 	UFUNCTION(BlueprintPure, Category="Placement")
 	FString GetPlacementMaterialPath(int32 Index) const;
 
+#if WITH_EDITOR
+	// Unreal Python hides most trace channels. Compare the full mask before accepting a placement.
+	UFUNCTION(BlueprintPure, Category="Placement")
+	static bool HasPlacementResponses(UStaticMeshComponent* Component, bool bTraceVisibility);
+#endif
+
 	UFUNCTION(BlueprintCallable, CallInEditor, Category="Placement")
 	void RefreshPart();
 };

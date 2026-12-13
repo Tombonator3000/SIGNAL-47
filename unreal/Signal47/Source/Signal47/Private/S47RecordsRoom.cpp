@@ -306,12 +306,16 @@ namespace
   const int32 Seq = C.S->Seq++;
   const FString Suffix = Name.Replace(TEXT(":"), TEXT("_"));
   const FTransform Planned(FQuat(FRotator(0, Yaw, 0)) * FQuat(Tilt), S47Three::ToUE(At));
-  if (C.W->SaroLayer && (C.Part == Shelving || C.Part == Cabinets || C.Part == Bay2 || C.Part == Bookcase))
+  // The archive table keeps the old hunt collision. Its small props are independent of the walk plan.
+  const bool bTableProp = C.Part == Table && (Name == TEXT("workTable") || Name == TEXT("tablePapers") || Name == TEXT("tableFolders"));
+  const bool bFixedRoom = C.Part == Fittings && Name == TEXT("fittings");
+  if (C.W->SaroLayer && (C.Part == Shelving || C.Part == Cabinets || C.Part == Bay2 || C.Part == Bookcase
+      || bTableProp || bFixedRoom || (C.Part == Typewriter && Name == TEXT("typewriter"))))
   {
    const FName Key(*(TEXT("S47SaroPart.records.") + Suffix));
    int32 Node = INDEX_NONE;
    // The walk and sight boxes, supporting shelves and drawer contents remain authored as a unit.
-   const bool bFixed = Name == TEXT("bay2") || Name.StartsWith(TEXT("shelfBay")) || Name == TEXT("shelfEnd")
+   const bool bFixed = bFixedRoom || Name == TEXT("workTable") || Name == TEXT("bay2") || Name.StartsWith(TEXT("shelfBay")) || Name == TEXT("shelfEnd")
     || Name == TEXT("cabinet0") || Name == TEXT("cabinet1") || Name == TEXT("cabinet2");
    // A missing level or an older SARO map keeps Place's original path and deterministic sequence.
    if (auto* Bound = C.W->SaroLayer->BindSaroPart(C.W, Key, C.Parent, *(TEXT("records:") + Name), Node, M, bFixed ? &Planned : nullptr))

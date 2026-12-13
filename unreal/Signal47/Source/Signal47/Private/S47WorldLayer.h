@@ -27,8 +27,9 @@ struct FS47WorldLayer
  UStaticMeshComponent* BindSaroPart(AS47Web* Web, FName Tag, int32 Parent, const TCHAR* Name, int32& Node, const UStaticMesh* Expected = nullptr,
    const FTransform* RequiredTransform = &FTransform::Identity);
  bool EnableRestroomLook(UStaticMeshComponent* Part);
- UStaticMeshComponent* ClaimOfficePart(AS47Web* Web, const FString& Id, bool bDesk);
- void AuditOfficeParts(const TCHAR* Phase, bool bDesk) const;
+ enum class EOfficeGroup : uint8 { Dale, Desk, Station };
+ UStaticMeshComponent* ClaimOfficePart(AS47Web* Web, const FString& Id, EOfficeGroup Group);
+ void AuditOfficeParts(const TCHAR* Phase, EOfficeGroup Group) const;
  // EastWing owns visibility in Parts. Only the fixed walls and ceiling participate in traces.
  enum class EWingPart : uint8 { Prop, Finish, Structure };
  UStaticMeshComponent* ClaimWingPart(AS47Web* Web, FName Tag, const UStaticMesh* Expected, EWingPart Kind = EWingPart::Prop);
@@ -78,7 +79,7 @@ private:
  };
  TMap<FName, TWeakObjectPtr<AActor>> DecalActors;
  TMap<TWeakObjectPtr<UDecalComponent>, FDecalLease> DecalLeases;
- TMap<FName, TWeakObjectPtr<AActor>> DaleActors, DeskActors;
+ TMap<FName, TWeakObjectPtr<AActor>> DaleActors, DeskActors, StationActors;
  void IndexSaroParts(ULevel* Level);
  void ReturnSaroDecals();
  FString LastDecalAudit;
