@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex del 4 og 5 kl. 03.49 CET 13.12. 3277be0c1 og 84 øvrige lokale statusoppføringer. wt-loopb 2181c8434 integrert via 2b7058f7f, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten motoroppdrag. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2/ticker/stage4. Se checkpoint27, visual26 og ../../release/d334/held.status. Sjekk s47-e6-finalgate2-1212 og finalgate/full2.out før eventuell oppstart. Neste er finalgate/probes.py full2 på dokumentasjonscommit. Bind pakking til den nye kjøringen etter godkjenning. 63 arkiverte filer og D333 beholdes.
+Hovedkopi på codex/caliche-originalbutikk. Codex 13.12 kl. 04.57 CET. 61255d255, del 5 IN PROGRESS. Første D334 arkivert som avvist. Seks kildefiler i arbeid for grus og tilgang, 84 øvrige Git-oppføringer bevart. wt-loopb 2181c8434 integrert via 2b7058f7f, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten motoroppdrag. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d334. Se gravel, peers, qa og held.status. Før videre arbeid kontroller systemctl --user list-units 's47-e6-*' og spillprosessen. Bruk q.py. Behold D333 og sikkerhetskopier.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
