@@ -221,14 +221,29 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
    S47J::Set(O,TEXT("case"),SkipCase);
    S47J::Set(O,TEXT("method"),TEXT("Seed 1, held Step calls, rejected wait, then WaitUntil on night one or TestAdvance across dawn. No natural timeout or Continue claim."));
   }
+  else if(FParse::Param(FCommandLine::Get(),TEXT("TickerFollow")))
+  {
+   S47J::Set(O,TEXT("scope"),TEXT("partial-field-ticker-follow"));
+   S47J::Set(O,TEXT("case"),TEXT("TickerFollow"));S47J::Set(O,TEXT("partial"),true);
+   S47J::Set(O,TEXT("method"),TEXT("Seed 1. Ignored ridge, disk Continue, clock advanced to the second night, live roll and positioned walker at west gate."));
+  }
   else
   {
    S47J::Set(O,TEXT("scope"),TEXT("partial-field-ticker-timeout"));
    S47J::Set(O,TEXT("method"),TEXT("Developer seed 1, night one at 19:51. The east_ridge stage must resolve to its live level actor. Ordinary Step, unobserved timeout, disk Continue and night two priority."));
   }
-  S47J::Set(O,TEXT("limits"),TEXT("No production anchor approval, visual or audio acceptance, natural scheduling rate, second-night spawn or other rule coverage."));
+  if(FParse::Param(FCommandLine::Get(),TEXT("TickerFollow")))
+   S47J::Set(O,TEXT("limits"),TEXT("No continuous night, natural scheduling rate, unaided discovery or visual or audio acceptance."));
+  else
+   S47J::Set(O,TEXT("limits"),TEXT("No production anchor approval, visual or audio acceptance, natural scheduling rate, second-night spawn or other rule coverage."));
  }
 #endif
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47RecordingFaultTest")))
+ {
+  S47J::Set(O,TEXT("scope"),TEXT("partial-recording-fault"));
+  S47J::Set(O,TEXT("partial"),true);
+  S47J::Set(O,TEXT("method"),TEXT("Developer case 0, intact array, profile tuning and TestBegin before RECORD in the same tick. Real encoders, acquisition and pending s03_failure across disk/Flow Continue. Checks Apply and subsequent physical fault, not the natural draw or player input."));
+ }
  FString AnchorDir;
  if(FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShots="),AnchorDir))
  {
@@ -340,9 +355,121 @@ void FS47FreeformTest::Step(double Dt)
 {
  if(bDone)return;
 #if !UE_BUILD_SHIPPING
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47RecordingFaultTest")))
+ {
+  if(!bInit)
+  {
+   bInit=true;
+   const TCHAR* Line=FCommandLine::Get();
+   TArray<FString> Tokens,Switches;FCommandLine::Parse(Line,Tokens,Switches);
+   FString User;int32 Selections=0,Profiles=0;bool Only=true;
+   for(const FString& Flag:Switches)
+   {
+    if(Flag.Equals(TEXT("S47RecordingFaultTest"),ESearchCase::IgnoreCase))++Selections;
+    else if(Flag.StartsWith(TEXT("UserDir=")))++Profiles;
+    else if(Flag.StartsWith(TEXT("Ticker"))||(Flag.StartsWith(TEXT("S47"))&&Flag!=TEXT("S47Freeform")
+      &&Flag!=TEXT("S47FreeformTest")&&Flag!=TEXT("S47Relaunched")))Only=false;
+   }
+   Root=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("FreeformTest"));
+   if(!Only||Selections!=1||Profiles!=1||!FParse::Param(Line,TEXT("unattended"))||!FParse::Param(Line,TEXT("S47Freeform"))
+      ||!FParse::Param(Line,TEXT("S47FreeformTest"))||!FParse::Value(Line,TEXT("UserDir="),User)
+      ||!User.StartsWith(TEXT("/tmp/s47-record-"))||User.Len()!=22||User.Right(6).Contains(TEXT("/"))
+      ||User.Contains(TEXT(".."))||!FPaths::IsUnderDirectory(Root,User)
+      ||IFileManager::Get().DirectoryExists(*Root)||!IFileManager::Get().MakeDirectory(*Root,true))
+   {
+    UE_LOG(LogTemp,Error,TEXT("Recording fault test requires isolated /tmp/s47-record-XXXXXX and no other route"));
+    bDone=true;FPlatformMisc::RequestExitWithStatus(false,1);return;
+   }
+  }
+  Age+=FMath::Min(Dt,.2);
+  if(Age>120.){Finish(false,TEXT("recording fault timeout"));return;}
+  if(!M||!M->Web||!M->Web->IsLoaded()||!M->Flow||M->Flow->bStarting||M->Flow->bRestoringNow||S47Startup::Blocking()
+     ||!M->Freeform||!M->Freeform->Active()||!M->World||!M->Story||!M->UI||Age<3.)return;
+  auto& F=*M->Freeform;using J=FS47FreeformSession::EJobStage;
+  if(!M->IsFreeform()||!M->Flow->bDevRun||M->Flow->CaseId!=0||M->World->Area!=TEXT("saro")
+     ||!F.Director||!F.Field||F.Director->IsHushed()||F.PowerFault()||M->Web->DishCount()!=27)
+  {Finish(false,TEXT("requires powered SARO developer case zero with active director"));return;}
+  const FString Fault=TEXT("s03_failure");
+  // The event name is historical. Its ordinary service rotation starts at S-05, not the training target S-03.
+  const FString Dish=TEXT("S-05");
+  auto Healthy=[&](){return !F.Field->HasArrayFault()&&F.AvailableDishCount()==27&&F.Field->NextServiceDish()==Dish;};
+  if(Stage==0)
+  {
+   M->UI->Close(true);
+   if(!Check(Healthy()&&F.Director->ActiveEvent().IsEmpty()&&F.SelectJob(1)&&F.CurrentJob()&&F.CurrentJob()->Source==1,
+      TEXT("intact array, no active event, selected pulsar order")))return;
+   F.SetAnomaly(true);F.SetPhenomenon(TEXT("time_disagreement"));
+   const auto P=F.ConsoleProfile();if(!Check(P!=nullptr,TEXT("generated pulsar profile supplies tuning")))return;
+   auto& Rx=M->Story->Rx;Rx.Frequency=P->F;Rx.Azimuth=(P->Az[0]+P->Az[1])/2;
+   Rx.Gain=(P->Gain[0]+P->Gain[1])/2;Rx.Bandwidth=(P->Bw[0]+P->Bw[1])/2;
+   if(!Check(F.PointSelected(),TEXT("production array pointing command")))return;
+   Go(1);return;
+  }
+  const auto* Job=F.CurrentJob();
+  if(!Job||Job->Source!=1||Job->Id.IsEmpty()){Finish(false,TEXT("lost pulsar card"));return;}
+  const double Length=Job->bGenerated?Job->Card.Seconds:FS47Observing::Runs()[1].Seconds;
+  if(Stage==1)
+  {
+   if(M->Web->DishesMoving()){At=Age;return;}
+   if(Age-At<1.5||F.Held())return;
+   if(!Check(Healthy()&&Job->Stage==J::Pointed&&S47J::Num(F.Save(),TEXT("settle"))==1.
+     &&F.Director->TestBegin(Fault)&&F.StartAcquisition()&&Job->Stage==J::Integrating&&Job->Elapsed==0.,
+     TEXT("selected s03_failure then started actual recording before first Apply")))return;
+   Snapshot=F.Director->Save();S47J::Set(Snapshot,TEXT("job"),Job->Id);S47J::Set(Snapshot,TEXT("length"),Length);
+   if(!Check(!S47J::Str(Snapshot,TEXT("incidentId")).IsEmpty()&&!S47J::Bool(Snapshot,TEXT("forced"))
+     &&!S47J::Bool(Snapshot,TEXT("effectsApplied"),true)&&Healthy(),TEXT("pending choice released from forced mode without effects")))return;
+   Go(2);return;
+  }
+  const auto D=F.Director->Save();
+  const double Active=S47J::Num(D,TEXT("activeTime"));
+  const bool Same=S47J::Str(D,TEXT("incidentId"))==S47J::Str(Snapshot,TEXT("incidentId"))
+   &&S47J::Int(D,TEXT("incidentSerial"))==S47J::Int(Snapshot,TEXT("incidentSerial"))
+   &&Job->Id==S47J::Str(Snapshot,TEXT("job"))&&Length==S47J::Num(Snapshot,TEXT("length"));
+  if(!Same){Finish(false,TEXT("changed incident or recording"));return;}
+  if(Job->Stage==J::Integrating)
+  {
+   if(!Healthy()||F.Director->ActiveEvent()!=Fault||S47J::Bool(D,TEXT("forced"))||S47J::Bool(D,TEXT("effectsApplied"),true)
+      ||S47J::Bool(D,TEXT("owedArray"))||S47J::Num(D,TEXT("age"),-1)!=0.)
+   {Finish(false,TEXT("pending hardware fault advanced, vanished or interrupted the take"));return;}
+   if(Stage==2&&Job->Elapsed>=1.)
+   {
+    if(!Check(Active>S47J::Num(Snapshot,TEXT("activeTime"))+.5&&Job->Elapsed<Length&&M->Flow->FreeformSaveBlock().IsEmpty(),
+       TEXT("director and take advanced together without applying the pending fault")))return;
+    S47J::Set(Snapshot,TEXT("before"),Job->Elapsed);S47J::Set(Snapshot,TEXT("beforeActive"),Active);
+    if(!Restore(TEXT("recording-pending-s03")))return;
+    const auto* Loaded=M->Freeform->CurrentJob();
+    if(!Check(Loaded&&Loaded->Stage==J::Integrating&&Loaded->Id==S47J::Str(Snapshot,TEXT("job"))
+       &&FMath::IsNearlyEqual(Loaded->Elapsed,S47J::Num(Snapshot,TEXT("before")),.00001)
+       &&M->Freeform->Director&&M->Freeform->Director->ActiveEvent()==Fault,
+       TEXT("synchronous Flow reload retained the exact in-progress acquisition and pending fault")))return;
+    Go(3);return;
+   }
+   const double Before=S47J::Num(Snapshot,TEXT("before"));
+   if(Stage==3)
+   {
+    if(!Check(Restores==1&&Job->Elapsed>=Before-.00001&&Job->Elapsed<Length&&Active>=S47J::Num(Snapshot,TEXT("beforeActive"))-.00001,
+       TEXT("disk Continue retained the same pending choice and partial take")))return;
+    Go(4);return;
+   }
+   if(Stage==4&&Job->Elapsed>=Before+1.)
+   {
+    if(!Check(Active>S47J::Num(Snapshot,TEXT("beforeActive"))+.5,TEXT("director and take advanced again after Continue, all 27 still remote")))return;
+    Go(5);
+   }
+   return;
+  }
+  if(!Check(Stage==5&&Job->Stage==J::Chart&&Job->Elapsed==Length&&Length>2.&&Restores==1
+    &&F.Director->ActiveEvent().IsEmpty()&&S47J::Bool(D,TEXT("owedArray"))&&F.Field->HasArrayFault()
+    &&F.Field->ServiceDishId()==Dish&&F.Field->ServiceDishIndex()!=INDEX_NONE&&F.AvailableDishCount()==26,
+    TEXT("full take reached chart and the same pending incident isolated S-05 at completion")))return;
+  for(int32 I=0;I<27;++I)if(M->Web->DishRemoteAvailable(I)!=(M->Web->DishId(I)!=Dish))
+  {Finish(false,TEXT("per-dish remote mask mismatch"));return;}
+  Finish(true,TEXT("PARTIAL: pending s03_failure held through recording and disk Continue, released at chart"));return;
+ }
  // Separate process only. Do not enter the legacy journey driver or override any live gate.
  if(FParse::Param(FCommandLine::Get(),TEXT("S47TickerLiveTest")))
  {
+  const bool FollowTest=FParse::Param(FCommandLine::Get(),TEXT("TickerFollow"));
   FString SkipCase;FParse::Value(FCommandLine::Get(),TEXT("-TickerSkip="),SkipCase);
   FString PhotoCase;FParse::Value(FCommandLine::Get(),TEXT("-TickerPhoto="),PhotoCase);
   const bool ActivePhoto=PhotoCase==TEXT("ActivePhoto");
@@ -372,6 +499,9 @@ void FS47FreeformTest::Step(double Dt)
    int32 PointArgs=0;
    for(const FString& Flag:Switches)if(Flag.StartsWith(TEXT("TickerPoint")))++PointArgs;
    Exclusive&=PointArgs==0?PointCase.IsEmpty():PointArgs==1&&PointSeed!=1&&SkipArgs==0&&PhotoArgs==0;
+   int32 FollowArgs=0;
+   for(const FString& Flag:Switches)if(Flag.StartsWith(TEXT("TickerFollow")))++FollowArgs;
+   Exclusive&=FollowTest?FollowArgs==1&&SkipArgs==0&&PhotoArgs==0&&PointArgs==0:FollowArgs==0;
    for(const FString& Flag:Switches)
     if(Flag.StartsWith(TEXT("S47"))&&!Flag.Equals(TEXT("S47TickerLiveTest"),ESearchCase::IgnoreCase)
        &&!Flag.Equals(TEXT("S47FreeformTest"),ESearchCase::IgnoreCase)&&!Flag.Equals(TEXT("S47Freeform"),ESearchCase::IgnoreCase)
@@ -1409,6 +1539,81 @@ void FS47FreeformTest::Step(double Dt)
    if(!Check(F.TestAdvance(86400.+19.35*3600.-F.Clock()),TEXT("advance the actual session to the second dusk")))return;
    Go(7);return;
   }
+  if(FollowTest&&Stage>=8)
+  {
+   const FString Rule=TEXT("ft_farm_df_hum"),Subject=TEXT("ufo:")+Rule;
+   const FString Claim=TEXT("light:")+Rule;
+   const auto& Budget=S47LoudSlots::Tonight();
+   const auto Rows=S47NightTally::Events().FilterByPredicate([&](const S47NightTally::FEvent& E)
+    {return E.Night==2&&E.Sys==Sys&&E.What==Rule;});
+   const bool Open=Rows.Num()==1&&Rows[0].End<0&&S47NightTally::Owns(Sys,Rule)&&S47NightTally::Busy();
+   const FVector West(-900.,-1750.,-62.),Pivot=West+FVector(0.,0.,750.);
+   if(F.Seed()!=1||FS47FreeformSession::NightOf(F.Clock())!=2||Restores!=2||M->World->bDriving||F.Held()
+      ||S47FieldFrame::ActiveLeg(M)!=TEXT("saro")||!M->Omen||History.IsEmpty()||History[0].Night!=1
+      ||History[0].SourceId!=Source||History[0].bFollowed||!History[0].bNextNightAtSaro||History[0].AnchorId!=TEXT("east_ridge")
+      ||Budget.Night!=2||Budget.Used!=1||Budget.Spent!=1||!Budget.Had(Sys,Rule)||!Budget.SpentKeys.Contains(Claim))
+   {Finish(false,TEXT("lost prior consequence or wrong night two owner"));return;}
+   if(Stage==8)
+   {
+    const auto Saved=FS47FieldTicker::Save();
+    if(!Check(Open&&Lead&&!Up&&History.Num()==1&&!S47NightShape::Live().bPeakSpent&&Budget.PendingSight.Contains(Claim)
+       &&S47J::Int(Saved,TEXT("rollNight"))==2&&S47J::Int(Saved,TEXT("rollBucket"))==44,
+       TEXT("ordinary second-night Step reserved the farm light in bucket 44")))return;
+    Snapshot=S47J::New();S47J::Set(Snapshot,TEXT("secondStart"),Rows[0].Start);
+    M->Player->Place(-4.,-15.5,0.);
+    Go(9);return;
+   }
+   if(Rows.Num()!=1||Rows[0].Start!=S47J::Num(Snapshot,TEXT("secondStart")))
+   {Finish(false,TEXT("wrong second-night row identity"));return;}
+   if(Stage==9&&Lead)
+   {
+    if(!Open||Up||History.Num()!=1){Finish(false,TEXT("interrupted second lead"));return;}
+    if(Age-At>.35)
+    {
+     const auto Signals=M->Omen->Sources().FilterByPredicate([&](const FS47OmenSource& O){return O.Id==TEXT("ticker:")+Rule;});
+     if(Signals.Num()!=1||!Signals[0].bComing||Signals[0].bResidual||Signals[0].Reach!=180.
+        ||!S47Three::ToUE(Signals[0].At).Equals(West,.1))
+     {Finish(false,TEXT("farm warning did not move to west gate"));return;}
+     S47J::Set(Snapshot,TEXT("westLead"),1.);
+    }
+    return;
+   }
+   bool IsOrb=false;
+   const auto* Fx=Cast<UNiagaraComponent>(FS47HiveFieldManifest::PhotoBody(M,IsOrb));
+   if(Stage==9||Stage==10)
+   {
+    if(!Open||Lead||!Up||History.Num()!=1||Budget.PendingSight.Contains(Claim)||!S47NightShape::Live().bPeakSpent
+       ||FS47HiveFieldManifest::ActiveAnchorId()!=TEXT("gate_west")||FS47HiveFieldManifest::ActiveSourceId()!=Subject
+       ||!IsOrb||!IsValid(Fx)||!Fx->GetAsset()||!Fx->IsActive()||Fx->IsComplete()||!Fx->IsRegistered()
+       ||Fx->GetOwner()!=M->Web.Get()||!Fx->IsVisible()||Fx->bHiddenInGame||M->Web->IsHidden()
+       ||!Fx->GetComponentLocation().Equals(Pivot,5.))
+    {Finish(false,TEXT("west gate lacks the live redirected Niagara orb"));return;}
+    const FVector Eye=M->Player->EyeUE(),Aim=S47Three::ToThree(Pivot-Eye);
+    if(Stage==9)
+    {
+     if(!Check(Age-At>=4.6&&S47J::Num(Snapshot,TEXT("westLead"))==1.,
+        TEXT("warning and orb redirected to SARO gate_west: ")+Fx->GetComponentLocation().ToString()))return;
+     M->Player->Yaw=FMath::Atan2(-Aim.X,-Aim.Z);
+     M->Player->Pitch=FMath::Atan2(Aim.Y,FVector2D(Aim.X,Aim.Z).Size());
+     Go(10);return;
+    }
+    if(Age-At<.45)return;
+    if(!Check(FVector::Dist2D(Eye,West)<600.&&FVector::DotProduct(M->Player->ForwardUE(),(Pivot-Eye).GetSafeNormal())>.99
+       &&S47Gaze::ClearTo(M->Web.Get(),Eye,Pivot,TArrayView<UPrimitiveComponent* const>(),5.)
+       &&!FScreenshotRequest::IsScreenshotRequested(),TEXT("clear second-night sightline from the west gate approach")))return;
+    Shot(TEXT("follow-west"));Go(11);return;
+   }
+   if(Stage==11&&Up&&Age-At<6.)return;
+   if(!Check(Stage==11&&!Up&&!Lead&&!S47NightTally::Owns(Sys,Rule)&&!Fx&&Rows[0].Why==TEXT("seen")
+      &&Rows[0].End>Rows[0].Start&&JoinedFieldRow(Rule,Subject,Sys,2,false)
+      &&History.Num()==2&&History[1].Night==2&&History[1].Area==TEXT("saro")&&History[1].AnchorId==TEXT("gate_west")
+      &&History[1].SourceId==Subject&&History[1].bFollowed&&!History[1].bNextNightAtSaro
+      &&FS47HiveFieldManifest::IgnoredCount()==1&&FS47HiveFieldManifest::FollowedCount()==1
+      &&F.HasFinding(TEXT("field_manifest_d2_gate_west"))&&!F.HasFinding(TEXT("field_manifest_d2_windmill_pad"))
+      &&IFileManager::Get().FileSize(*(Root/TEXT("follow-west.png")))>0,
+      TEXT("one seen F10 row and west gate finding after one ignored ridge")))return;
+   Finish(true,TEXT("PARTIAL: ignored ridge, Continue, redirected second-night farm light seen at west gate"));return;
+  }
   if(Stage!=7){Finish(false,TEXT("unexpected ticker test stage"));return;}
   if(Age-At<.35)return;
   const int32 Night=FS47FreeformSession::NightOf(F.Clock());
@@ -1418,6 +1623,33 @@ void FS47FreeformTest::Step(double Dt)
      &&FS47HiveFieldManifest::ShouldPrioritizeSaro(3)&&!FS47HiveFieldManifest::ShouldPrioritizeSaro(4)
      &&Next.Area==TEXT("saro")&&Next.Source==S47AnchorRegistry::ESource::LiveActor&&Next.Actor.IsValid(),
      TEXT("night two selects a live SARO point and the priority window ends after night three")))return;
+  if(FollowTest)
+  {
+   // Probe the original seed at a selected half-hour. Earlier buckets, including a possible
+   // false alarm, do not run during TestAdvance. Only production Step may start this act.
+   constexpr double Hour=22.1;
+   const auto* Def=FS47FieldTicker::FindDef(TEXT("ft_farm_df_hum"));
+   const auto* Roll=FS47FieldTicker::PickForRoll(F.Seed(),2,Hour,TSet<FName>(),false);
+   const auto Normal=FS47HiveFieldManifest::ResolveAnchorFor(M,TEXT("farm"),TEXT("lure"),TEXT("windmill_pad"),false);
+   const auto Shift=FS47HiveFieldManifest::ResolveAnchorFor(M,TEXT("farm"),TEXT("lure"),TEXT("windmill_pad"),Prefer);
+   const FVector West(-900.,-1750.,-62.);
+   UE_LOG(LogTemp,Display,TEXT("S47 follow night=%d seed=%d pick=%s normal=%s shifted=%s"),Night,F.Seed(),
+    Roll?*Roll->Id.ToString():TEXT("none"),*Normal.Id.ToString(),*Shift.Id.ToString());
+   if(!Check(F.Seed()==1&&S47NightTally::Seed(0)==1&&Def&&Roll==Def&&!Def->bFalseAlarm&&!Def->bOnce
+      &&Def->Sys==Sys&&Def->Area==TEXT("farm")&&Def->Kind==TEXT("lure")&&Def->AnchorId==TEXT("windmill_pad")
+      &&Def->AudioLeadS==5.&&FS47FieldTicker::PreRollAllows(M,F,2,Hour)
+      &&Normal.Actor.IsValid()&&Normal.Source==S47AnchorRegistry::ESource::LiveActor&&Normal.Actor!=Shift.Actor
+      &&Normal.Area==TEXT("farm")&&Normal.Id==Def->AnchorId&&Shift.Area==TEXT("saro")&&Shift.Kind==TEXT("lure")
+      &&Shift.Id==TEXT("gate_west")&&Shift.Actor==Next.Actor&&Shift.Actor.IsValid()&&Shift.Actor->IsA<ATargetPoint>()
+      &&Shift.Actor->ActorHasTag(FName(TEXT("S47Anchor.saro.lure.gate_west")))&&Shift.Actor->GetLevel()->bIsVisible
+      &&UWorld::RemovePIEPrefix(Shift.Actor->GetOutermost()->GetName())==TEXT("/Game/Signal47/Maps/SARO_Observatory")
+      &&Shift.Actor->GetActorLocation().Equals(West,.1)&&S47Three::ToUE(S47FieldFrame::Scene(Shift,TEXT("saro"))).Equals(West,.1)
+      &&M->Audio&&M->Omen&&!F.HasFinding(TEXT("field_manifest_d2_gate_west"))&&!F.HasFinding(TEXT("field_manifest_d2_windmill_pad"))
+      &&S47LoudSlots::Tonight().Night==2&&S47LoudSlots::Tonight().Used==0&&S47LoudSlots::Tonight().Spent==0,
+      TEXT("live second-night forecast changes the farm lure to the original SARO gate actor")))return;
+   if(!Check(F.TestAdvance(86400.+Hour*3600.-F.Clock()),TEXT("advance to the selected second-night bucket")))return;
+   Go(8);return;
+  }
   Finish(true,TEXT("PARTIAL: seeded lead, saucer, timeout, tally end, Continue and next-night anchor priority"));return;
  }
 #endif
