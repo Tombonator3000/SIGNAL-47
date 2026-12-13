@@ -209,6 +209,57 @@ def check_mesa(a, key, channels):
     return True
 
 
+# The old layers may omit a whole batch only at their exact pre-append hashes.
+# Anchor positions and yaw are authored in the editor, never inferred from the ticker.
+OUTPOSTS, OBSERVATORY = 'Caliche_Outposts', 'SARO_Observatory'
+PRE_FIELD_OUTPOSTS = '1d398a3242a11b4b97cc480060ba9d9f8c84b6d247903662aca11f1ca431dee1'
+PRE_FIELD_SARO = '204a432baff695d81206f712e1b42e10fc92da1aa343b5880ffa1e6c8a9836cc'
+FIELD_POINTS = {
+    'S47Anchor.farm.stage.barn_yard': (OUTPOSTS, 'Farm'),
+    'S47Anchor.land.stage.east_ridge': (OUTPOSTS, 'OpenLand'),
+    'S47Anchor.farm.lure.windmill_pad': (OUTPOSTS, 'Farm'),
+    'S47Anchor.saro.lure.gate_west': (OBSERVATORY, 'fence'),
+    'S47Anchor.saro.stage.saro_north': (OBSERVATORY, 'fence'),
+}
+
+
+def check_anchor(actor, level, expected, seen):
+    tags = list(map(str, actor.tags))
+    anchor_tags = [s for s in tags if s.casefold().startswith('s47anchor.')]
+    if not anchor_tags:
+        return
+    # Group, LookAt and Radius are metadata. A group can span many actors,
+    # but a single actor may not carry two groups or two primary keys.
+    primary = [s for s in anchor_tags if s.split('.')[1].casefold() not in ('group', 'lookat', 'radius')]
+    groups = [s for s in anchor_tags if s.casefold().startswith('s47anchor.group.')]
+    require(len(primary) == len(groups) == 1 and groups[0].split('.')[2].strip(),
+            'invalid anchor tags ' + str(tags))
+    tag = primary[0]
+    key = tag.casefold()
+    parts = key.split('.')
+    owners = {'farm': OUTPOSTS, 'land': OUTPOSTS, 'saro': OBSERVATORY,
+              'town': 'Caliche_Town', 'road': 'Caliche_TerrainRoads'}
+    require(len(parts) == 4 and owners.get(parts[1]) == level and parts[2] in ('lure', 'seat', 'stage')
+            and parts[3] and not any(c.isspace() for c in tag) and key not in seen
+            and isinstance(actor, unreal.TargetPoint), 'invalid anchor or duplicate ' + tag)
+    seen.add(key)
+    if key not in expected:
+        return
+    exact = expected[key]
+    owner, group = FIELD_POINTS[exact]
+    c = actor.root_component
+    require(level == owner and sorted(tags) == sorted([exact, 'S47Anchor.Group.' + group])
+            and not actor.get_attach_parent_actor() and not actor.get_editor_property('is_editor_only_actor')
+            and actor.get_editor_property('hidden') and not actor.is_hidden_ed()
+            and c and c.get_owner() == actor and c.get_class().get_name() == 'SceneComponent'
+            and not c.get_editor_property('is_editor_only') and not list(c.get_editor_property('component_tags'))
+            and not actor.get_components_by_class(unreal.StaticMeshComponent), 'invalid field point ' + tag)
+    for t in (actor.get_actor_transform(), c.get_world_transform()):
+        require(all(math.isfinite(getattr(v, f)) for v in (t.translation, t.scale3d, t.rotation) for f in 'xyz')
+                and math.isfinite(t.rotation.w) and min(t.scale3d.x, t.scale3d.y, t.scale3d.z) > 0,
+                'invalid field transform ' + tag)
+
+
 def assemble(mode):
     files, levels = unreal.EditorLoadingAndSavingUtils, unreal.EditorLevelUtils
     require(not files.get_dirty_map_packages(), 'dirty maps before preview')
@@ -292,6 +343,12 @@ def assemble(mode):
     yard = set(school.KEYS) if boxes and town_sha != school.ORIGINAL else set()
     church_present = 0
     mesa_present, town_guids = 0, set()
+    outposts = hashlib.sha256((MAPS / 'Caliche_Outposts.umap').read_bytes()).hexdigest()
+    previous = {OUTPOSTS: outposts == PRE_FIELD_OUTPOSTS,
+                OBSERVATORY: saro in (PRE_DALE, PRE_CONTROL, arrival.ORIGINAL, PRE_FIELD_SARO)}
+    expected_points = {k.casefold(): k for k, (owner, _) in FIELD_POINTS.items() if not previous[owner]}
+    added = Counter(FIELD_POINTS[k][0] for k in expected_points.values())
+    anchors = set()
     counts, markers, keys = Counter(), Counter(), set()
     for actor in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
         level = actor.get_level()
@@ -307,6 +364,7 @@ def assemble(mode):
             guid = actor.get_editor_property('actor_guid').to_string()
             require(guid not in town_guids, 'duplicate Town GUID ' + guid)
             town_guids.add(guid)
+        check_anchor(actor, name, expected_points, anchors)
         counts[name] += 1
         role = None
         for tag in map(str, actor.tags):
@@ -379,6 +437,9 @@ def assemble(mode):
                         require(tag in arrival_keys, 'unexpected arrival role ' + tag)
                         arrival.check(actor, tag)
                     keys.add(tag.casefold())
+    require(anchors.intersection(k.casefold() for k in FIELD_POINTS) == expected_points.keys()
+            and len(anchors) == 70 + len(expected_points), 'missing or unexpected field anchors')
+    require(counts[OUTPOSTS] == 586 + added[OUTPOSTS], 'Outposts actor count')
     require(all(counts[name] > 0 for name in LAYERS), 'empty layer')
     require(markers == Counter({k: 1 for k in LAYERS if k != 'CalicheWorld_Art'}), f'sentinels {markers}')
     fixed = {'s47saropart.' + key for key in (
@@ -403,11 +464,11 @@ def assemble(mode):
     unreal.log(f'S47 Control: {len(control)} placements, {control_present} present')
     require({k for k in keys if k.startswith(arrival.PREFIX.casefold())} == {k.casefold() for k in arrival_keys},
             'arrival key set')
-    require(counts['SARO_Observatory'] - len(dale) - len(control) - len(arrival_keys) == 487 and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
+    require(counts['SARO_Observatory'] - len(dale) - len(control) - len(arrival_keys) == 487 + added[OBSERVATORY] and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
     for prefix, expected in [('s47saropart.', 177 + len(dale) + len(control)), (toilet.PREFIX.casefold(), 6), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
                              ('s47saropart.eastwing.eastwingprop_', 54), (shell.PREFIX.casefold(), 5),
                              ('s47sarodecal.', 289 + len(arrival_keys)), ('s47townpart.', 729 + len(mesa) + len(boxes) + len(yard)), ('s47townpart.convent.', 105 + len(boxes)),
-                             ('s47towndecal.', 148), ('s47townlight_', 138), ('s47anchor.saro.', 20), ('s47anchor.town.', 12)]:
+                             ('s47towndecal.', 148), ('s47townlight_', 138), ('s47anchor.saro.', 20 + added[OBSERVATORY]), ('s47anchor.town.', 12)]:
         require(sum(k.startswith(prefix) for k in keys) == expected, 'reference count ' + prefix)
     unreal.log(f'S47 preview actors {dict(counts)} markers {dict(markers)}')
 
