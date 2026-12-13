@@ -2,6 +2,30 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## Etappe 6 | Arbeidskø
+
+| ID | Eier | P | Status | Oppgave | Avhenger av | Filområde | Aksept og test | Resultat |
+|---|---|---|---|---|---|---|---|---|
+| E6-A0 | Codex | P0 | INTEGRATED | SARO skrivebord | - | unreal/Signal47/Content | Lagre, åpne, to Web-runder, bilder | 6ca6eb5f5 |
+| E6-B1 | Codex | P0 | INTEGRATED | Tak i Caliche og Plaza ved retur | E6-A0 | unreal/Signal47/Source/Signal47/Private/S47FarmAnchors.cpp, unreal/Signal47/Source/Signal47/Private/S47TownAnchors.cpp, unreal/Signal47/Source/Signal47/Private/S47TownLevel.h, unreal/Signal47/Source/Signal47/Private/S47TownLevel.cpp | T1–6, fire flyttinger, Fortsett, selvtest | 101917c06, 35/35, lampe 12,187 m, 11 357 selvtester |
+| E6-Q1 | review | P0 | VERIFIED | Uavhengig kodekontroll | - | READ | Spor eier og høyde | Godkjent for prøve, mål Plaza-lampen |
+| E6-C1 | review | P1 | VERIFIED | D334 ressursbruk | - | READ | Tell varsler og finn treg rute | 33 logger, diner 37,9 FPS |
+| E6-H1 | farm | P1 | INTEGRATED | Les kø og finn skrivekonflikter | - | Tools/mergegate/status.py | Negativprøver og reell tabell | 44 + 16 delkontroller, 44f5e8088 |
+| E6-D1 | plan | P1 | VERIFIED | Synlighet i Freeform | - | READ | Seks spor med kode og teststatus | Vanlig spill uavklart |
+| E6-D2 | plan | P1 | VERIFIED | Sjekk Gone i wt-n1 | E6-D1 | READ | Sammenhold vedtak og tester | Tredje bortføring i begge grener |
+| E6-A1 | farm | P1 | VERIFIED | Resterende SARO-deler | E6-A0 | READ | Spor avhengigheter | To skilt og fast inngang |
+| E6-Q2 | Codex | P0 | VERIFIED | Full gate | E6-B1,E6-Q1 | READ | Alle prøver og kvitteringer | 101917c06 |
+| E6-A2 | farm | P1 | REVIEW | Utkast til binding av inngang | E6-A1 | unreal/Signal47/Source/Signal47/Private/S47SaroArrival.cpp, unreal/Signal47/Source/Signal47/Private/S47WorldLayer.cpp | Tre lån og retur, eldre kart | guarded.patch |
+| E6-A3 | plan | P1 | VERIFIED | Finn prøvene for ankomst | E6-A1 | READ | Finn rute og hull | SaroViews, GarageStart, StationWorld |
+| E6-A4 | review | P1 | VERIFIED | Kontroller grunnlag | E6-A1 | READ | Sammenlign plassering og referanser | 17 spor og 8 materialer |
+| E6-A5 | Codex | P1 | IN_PROGRESS | Isolert kartprøve for inngang | E6-A1 | unreal/Signal47/Content/Signal47/Maps/SARO_Observatory.umap, unreal/Signal47/Tools/world_overhaul/assemble_county.py | Behold 616 identiteter, tre nye, to modeller, last på nytt | guarded.patch under Q2 |
+| E6-Q3 | review | P1 | VERIFIED | Eierskap og retur | E6-A1 | READ | Avvis vedlegg og ekstra kollisjon | Sperrer i guarded.patch |
+| E6-Q4 | review | P1 | VERIFIED | Isolert lagring | E6-A1 | READ | Ingen skriving til produksjonskart | Godkjent for prøve |
+| E6-B3 | plan | P1 | REVIEW | Plaza natt 22, 24 og 29 | E6-B1 | unreal/Signal47/Source/Signal47/Private/S47AnchorShotsTest.cpp, unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp | Separate bilder, klokke og blikk, delprøve | quick/candidate.patch |
+| E6-L1 | Codex | P0 | BLOCKED | Neste Linux-kandidat | E6-Q2 | unreal/Signal47/Content | Nytt pakkevindu, full leveransekontroll | D334 beholdes |
+
+Hovedagenten koordinerer all skriving og én tung jobb via q.py. Ingen binærfiler er til redigering nå. Kjør `python3 Tools/mergegate/status.py` fra repoet for å lese tabellen og sjekke filområder.
+
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
 Hovedkopi på codex/caliche-originalbutikk. Codex 13.12.2026 kl. 10.28 CET. D334 4fac06223 installert. 84 øvrige Git-oppføringer er bevart. wt-loopb 2181c8434 integrert via 2b7058f7f, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten motoroppdrag. Se ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d334. Kontroller systemctl --user list-units 's47-e6-*', DELIVERING og spillprosessen før fortsettelse. Bruk q.py. Behold D333 og sikkerhetskopiene. Vurder første avviste D334 og D331 ved neste samlede rydding. Codex har fullført skrivebordene i editor på 6ca6eb5f5. Ingen aktiv motorjobb ved kontroll. Bevis i ~/scratch-bm/etappe6/quick_1212/layers/v2/desk og ticker/stage4/desk17. Behold exchange og ~/scratch-bm/etappe6/backup/SARO-before-desk-1213.umap. Neste avgrensede kontroll er Plaza og de gjenværende SARO-avhengighetene i TODO. Bruk absolutt sti ved kall av desk/build.sh.

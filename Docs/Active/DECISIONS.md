@@ -4,6 +4,10 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## 13. desember 2026 | Tom | Visuell kandidat for Etappe 7C
+
+**Godkjent som referanse** Cloud Tank V2, The Wake, i `Docs/Design/World/CalichePilot/CloudTank/V2/` er grunnlag for utprøving ved SARO natt 30. Integrasjon og ytelse er uavklart. Behold spillerens synsvinkel og prøv fra både observatoriet og veien etter Etappe 6. Bensinstasjonen med omtrent 300 meter vei er fortsatt første område for visuell kvalitetskontroll.
+
 ## 13. desember 2026 | Teknisk valg i 7018a49be | Fjern Carrier og feltfoto
 
 **IMPLEMENTED, til vurdering i vanlig spill** Den gamle fristen på 180 spillsekunder utløp etter 25 m ved avreise fra SARO. Når en Carrier starter i SARO-området med registrert gårdsanker utenfor 320 m, får den inntil resten av egen uavklarte sending, høyst tre aktive minutter. Minstetiden beholdes. Lengre varighet holder også den felles telleren opptatt. Følg opp virkningen på andre hendelser. Øvrige lokkere og deres trekksjanser er uendret.

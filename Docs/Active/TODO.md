@@ -17,7 +17,7 @@ Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang kre
 - [x] **2C San Isidro | VERIFIED på Main** e83de80a2. -S47Freeform -S47Relaunched -S47OwnerAudit -S47FreeformTest -S47ConventWalkTest med egen tom -UserDir under /tmp. Sikting, bruk, bevegelse og gjenopprettet kollisjon i road og diner.
 - [x] **2C og 5 | VERIFIED på D334** San Isidro dag, skumring og natt, skole med begge ruter og besøk, bakdør begge veier og tilgang i 14 rom. Volumetriske skyer var på i pakken og av i editorreferansen. Mål lys med samme himmelinnstillinger i 7C.
 - [ ] **5 videre** Kontroller teksturbehov i Night Shift, forsyninger og pakking med og uten valgfrie ressurser.
-- [ ] **2C | IN PROGRESS** Ved town:plaza_marquee treffer Seat Tarmac på 8,16, men Stage mangler gulvtreff i både D333 og D334. S47TownAnchors.cpp bruker spillerens FloorY som reserve. Kontroller plasseringen og synligheten ved kinoen natt 22, 24 og 29 før gulvet godkjennes. Tidligere T6 i quick_1212/moves.log viste tre små farkoster og lys natt 29. Avstand ved start var 22 m til Stage. Sluttloggen for blikk viste 97 m. Skill mål og tidspunkt ved ny kontroll.
+- [ ] **2C | IN PROGRESS** Plaza på 101917c06. Natt 29 og styrt Fortsett fra lavere terreng besto. Startmålet var Stage 22 m unna. S47Gaze.cpp lagrer siste observerte avstand til et bevegelig mål, 98 m i sluttloggen her. Kontroller natt 22 og 24, og gjenta ved pakking.
 
 - [x] **2C skolegård | VERIFIED i editor** b9e04be5d. 30/30, hovedrute, alternativrute og nattbesøk på Main. Kontroller pakkekandidaten i 5.
 - [ ] **3 ytelse | IN PROGRESS** Etter kortere kollisjonsberegning gjenstår en separat stans rundt 1,1 s ved kontroll av gangveier. Mål endringer mot samme 129 veier, dører og komponenter. Utkast i gridaudit er uprøvd i motor.
@@ -69,6 +69,23 @@ Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang kre
   - **Gameplay Visibility Audit | DEFERRED** Skolegården er AKTIVERBAR ved styrt besøk. På bildet 06-small-one-close-lit er tre øyepar synlige, men kroppene er vanskelige å skille fra bakgrunnen. I feltprøven var låveryktet tilgjengelig, mens den ansatte valgte feeder først. Mål OPPDAGBAR og FORSTÅELIG over flere vanlige spillforløp. Ingen endring av balansen.
 - [x] **5 | VERIFIED for lokal D334** full3, pakking, røyktest, seks steder, felt, by, ni Night Shift-ruter, fire moduser, uavhengig gjennomgang, attest, lokal installasjon og kontroll av lagring. Se [status](STATUS.md).
   - **3 og 7H** VSM Non-Nanite Marking Job Queue overflow i alle sju opptak med både 61255d255 og 4fac06223 mot ett i D333. Ved avslutning varsles også fortsatt én Vulkan-bildeallokering. Nattvei 08b mørkere enn D332, på nivå med D333. Mål skyggetid og lys separat. Kontroller de tolv faste papirrekvisittene i control-detail, behold de tre flyttbare dynamiske.
+
+- [ ] **2D | IN PROGRESS** Flytt de to faste besøksskiltene og inngangspartiet til SARO i separat prøve. Verifiser 616 bevarte og tre nye identiteter, to Web-runder, synlighet ved områdebytte, rampe, dør og eldre kart. Behold dørbeslag på hengselet.
+- [ ] **3 og 7H** D334 har VSM-køvarsel i 33 av 33 logger og én ufrigjort Vulkan-bilderessurs ved avslutning i 23. Mål samme Jeep-rute ved diner med og uten speiloppdatering. Én av 20 måleperioder overskred teksturbudsjettet. Prøv 1 064 MB i egen profil med VRAM-vern og sammenlign mot 1 000 MB før eventuelle endringer.
+
+### E6-D1 · P1 · Hva merker spilleren i Freeform?
+
+**IN PROGRESS.** D334 på `4fac06223`. Kode viser IMPLEMENTERT. Styrt spill viser AKTIVERBAR. For alle radene er OPPDAGBAR og FORSTÅELIG uten veiledning uavklart, og VERIFISERT I VANLIG SPILL mangler. Ved neste prøve uten testflagg, tidsflytting eller F10-hjelp, noter når spilleren oppdager tegnet, hva de tror det betyr og hva de gjør.
+
+| Situasjon og kilde | Vilkår, tegn og følge | Bevis og neste kontroll |
+|---|---|---|
+| Dag 4 · S47SpineWeek1.cpp:52–65, S47WeekCase.cpp:541–606 | Ved sak natt 5 varsler OPS fra 18.00. Ved oppmøte i SARO kl. 02.14 høres skriveren og antennene dreier. Peilingen til gården kan leses frem til dag 5 kl. 19. | Tidsregler selvtestet. Sammenlign oppmøte, søvn og Fortsett. Finner spilleren kartmerket uten hjelp? |
+| Grå i felt · S47AlienInPlay.cpp:43–85, S47AlienVoice.cpp:53 | Fra natt 5 til fots ute. Ett nattkast mot ukefare × 0,8 / 1,2 / 1,6 etter oppmerksomhet, justert for eksponering. Observasjon, tilnærming eller par. | Portene har selvtest. Kontroller om pust og skikkelse kan lokaliseres før nærkontakt, og om retrett leses som et valg. |
+| Bortføring · S47Taken.cpp:162–197, S47Predecessor.cpp:993–1000 | Ved tapt tid varsler Ward. Koden kan gi Gone dagen etter tredje registrerte bortføring. Vedtak 11.12 krever utstilling og bil ved tredje, bord og Gone ved fjerde. | **BLOCKED** i hovedgren og wt-n1 på 9d71308d8. S47AssessMonthTest.cpp:186 forventer gammel grense. Prøv brev, radio, oppvåkning og Fortsett gjennom alle fire. |
+| Feltfoto · S47Freeform.cpp:3506, S47FieldPay.cpp:18–25 | Følg lyset, få motiv i søkeren og ta bildet. Album registrerer eksponeringen. Gradering kan endre betaling for godkjente krav. | D334 Hive natt 23, 641 m, 33 kontroller og Fortsett. Sammenlign synlig og for mørkt motiv. Kontroller begrunnelse i OPS og ingen dobbeltbetaling. |
+| Nattoppgjør · S47FreeformRewards.cpp:115–140 | Ved nattskifte gir inntekt eller særskilt oppfølging skriverlyd og morgenark. Tom natt uten oppfølging gir ikke ark. | Selvtest av arket. Følg én betalt og én stille natt, avstem kontanter og tilbakeholdte beløp før og etter Fortsett. |
+| Konkurrerende hendelser · S47FieldTicker.cpp:166–168,218–279,359–375 | Opptatt natt stopper forsøk. Ved ledig halvtime trekkes én kandidat. Nordgjerdet natt 1–8 kl. 20–05 har 25 % bare hvis valgt. Vindvarselet ender som falsk alarm og frigir plassen. | D334 M7 og nordgjerdet besto 22 og 16 styrte kontroller. Følg to konkurrerende varsler og sjekk om spilleren merker avslutning og neste mulighet. |
+
 
 ## Etappe 7
 

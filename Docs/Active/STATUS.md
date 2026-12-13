@@ -16,6 +16,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 - Kirken hadde 31 kontroller. Skolen besto 65 og 31 trinn og skolegårdens besøk. Utstyrsreisen besto 86 kontroller. Ni Night Shift-ruter godkjent. I styrt Freeform kjørte vi 641 m til gården, fotograferte lysfenomenet og kontrollerte F10, Fortsett og en flyttet kopp natt 24. Første M7 og falsk alarm ved nordgjerdet er kontrollert. Vanlig spill og oppdagbarhet gjenstår.
 - **IN PROGRESS** Videre redigering og ytelse. Jeep viste teksturvarsel, 1 013 MB ønsket av 1 000 MB. Én 14 s kjøreprøve ga 37,9 bilder/s og 24,6 ms GPU-tid. 2 530 MB videominne var ledig. Skyggekøen for ikke-Nanite-mesher og Vulkan ved avslutning må følges opp. Se [oppgavene](TODO.md) for gjenstående redigering, rutekontroll og vanlig spill.
 
+### Etter D334 | Caliche i editor | 13.12.2026 kl. 10.59 CET
+
+**VERIFIED i delprøver** 101917c06. Overføringen av tak til kartet brøt innendørskontrollen i kirken og dineren. Spillet gjenkjenner nå de aktive takkomponentene. Byruten gikk fra 25 godkjente trinn og to stopp til 35/35 med alle fire flyttinger tilbakeført. Tolv bildepar viser samme bygg, stolper og kabler i utsnittene. Klokke, meldinger og personer varierer. Kirketårn, sidedør og rom 6 krevde tvang i denne kjøringen. På natt 29 ved retur fra bensinstasjonen fant Plaza lokal grunn. Lampen var registrert og synlig på 12,187 m, 0,800 m under Stage. Prøven brukte en tilpasset kopi av en utviklerlagring.
+
+**Samlet kontroll** VERIFIED på 101917c06. build 21,2 s, self 103,0 s, rx 171,5 s, evidence 234,2 s, regress 421,4 s. Kjøringene og de tolv bildeparene gjelder editor. Den installerte 0.9.334 har fortsatt tidligere kode. Neste kandidat må også kontrollere skrivebordene og Caliche.
+
 ### Etter D334 | 2D i editor | 13.12.2026 kl. 10.28 CET
 
 **VERIFIED i delprøver på 6ca6eb5f5.** I SARO_Observatory kan 12 skrivebordsrekvisitter velges og flyttes under Baked/SARO/ControlRoom/Desks. Tre deler som flyttes under bøtta, styres fortsatt av spillet. Main har 3 262 aktører og 82 ankere. Uendret antall HISM og instanser. Ti bildepar og to Web-runder på både nytt og gammelt kart er kontrollert. Separat prøve med rekvisitter av og eldre lagring besto. Isolert endring av plassering og materiale overlevde gjenåpning. Generatoren avviste overskriving. Bygg og 11 357 selvtestkontroller besto. Endringen er ikke i installert D334. Ny full gate og pakket kontroll gjenstår før neste levering.

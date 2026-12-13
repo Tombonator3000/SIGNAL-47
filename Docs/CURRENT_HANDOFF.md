@@ -2,6 +2,12 @@
 
 [STATUS](Active/STATUS.md) fører gjeldende bygg og leveringshistorikk. [TODO](Active/TODO.md) fører oppgaver og [DECISIONS](Active/DECISIONS.md) fører vedtak. Freeform, Caliche Night Shift og Dead Air County åpnes fra samme hovedmeny. Prøv bonusmodusene med egne testprofiler.
 
+## Utvikling etter D334 | 13.12.2026 kl. 10.59 CET
+
+Gren `codex/caliche-originalbutikk`, kode 101917c06, køleser 44f5e8088. Kjør `python3 Tools/mergegate/status.py` for eiere og avhengigheter. 84 tidligere lokale oppføringer er bevart. Behold wt-n1 på 9d71308d8 for avtalt historiegjennomgang, wt-lift på fe4d50dc6 og wt-loopb på 2181c8434 med lokale Blender-kilder. D333 og D334 beholdes. Begge pakkeforsøk i skiftet er brukt.
+
+Arbeidsmappe `~/scratch-bm/etappe6/quick_1212/layers/v2/plaza`. Samlet kontroll i gate/full1 VERIFIED på 101917c06. build 21,2 s, self 103,0 s, rx 171,5 s, evidence 234,2 s, regress 421,4 s. Sjekk gate/full1.out, q.py og aktive spillprosesser før ny motorjobb. Ingen overlapp. Kontroller `roof/moves.log`, `compat/at_gas/game.log` og `compat/check_return.py`. Full T-rute tok 197 s med kø, retur alene 67 s med kø. Motorstart omfattet kartlasting. T-ruten målte 26,99 s med kart på 10,56 s. Retur målte 23,83 s med kart på 9,75 s. Første køventing ved retur var rundt 15 s. Disse prøvene dekker ulike feil. Neste steg etter grønn gate er bilder av SARO på uendret kart og skjermet prøve i entry via trial2.sh, først dry-run. Behold originalkartet ved ethvert avvik. Se [arbeidskøen](../unreal/OPPGAVER.md) for deloppgavene.
+
 ## Lokal D334, 13. desember 2026
 
 Installert 0.9.334 fra 4fac06223 på codex/caliche-originalbutikk. Start med ~/Games/Signal47/Linux/Signal47.sh. Spillet bruker CalicheCounty_Main. D333 er tilgjengelig for retur. Etter installasjonen er menyer og selvtester kontrollert. De styrte prøvene av feltfoto, neste natt, Night Shift og alle fire moduser ble kjørt på den samme binærfilen før installasjon. Se [gjeldende status](Active/STATUS.md) og [gjenstående arbeid](Active/TODO.md).
