@@ -8,9 +8,13 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## 13. desember 2026 | Etappe 6 | 5 IN PROGRESS
+## SIGNAL / 47 0.9.334 | Etappe 6 | Lokal levering 13. desember 2026
 
-**Siste kontroll 13.12 kl. 05.11 CET** D333 er installert. Første D334 er avvist og arkivert. de5da8851 retter testens timer og lar kartflatene følge grusfargen gjennom dagen og etter regn. Editorprøven viste tre materialbindinger og tre tilbakeføringer. Ranchveien beholder dynamisk høyde. Funksjonskontroller i byen ga 14/14 rom, 18/18 dørblad og 443/443 bygningskontroller. Separat kontroll av Vulkan ved avslutning ga access MATCHED_WARNING (0 B MultiBuf), remodel MATCHED_WARNING (0 B MultiBuf). Gjenstår full gate, pakket kontroll av grus i samme lys, Vulkan, rutene og lokal installasjon.
+**VERIFIED lokalt 13.12.2026 kl. 10.08 CET** Installert D334 på 4fac06223, kode de5da8851, kart dfaee2d42. Standardstart ~/Games/Signal47/Linux/Signal47.sh. D333 beholdt for retur. Lagringsfilene var uendret etter installasjon. Ingen publisering.
+
+- CalicheCounty_Main med fem kartlag. 3 250 aktøridentiteter, 82 ankere og 98 HISM med 366 560 instanser var kontrollert ved lagring og gjenåpning. Pakket oppstart, 11 357 selvtestkontroller, 15 bildepar mot D333 og fire moduser kontrollert. Grusen ved Station 01, stolper og kabler er bevart. Tilgangsprøven gjennomførte 14 rom og 18 dørblad.
+- Kirken hadde 31 kontroller. Skolen besto 65 og 31 trinn og skolegårdens besøk. Utstyrsreisen besto 86 kontroller. Ni Night Shift-ruter godkjent. I styrt Freeform kjørte vi 641 m til gården, fotograferte lysfenomenet og kontrollerte F10, Fortsett og en flyttet kopp natt 24. Første M7 og falsk alarm ved nordgjerdet er kontrollert. Vanlig spill og oppdagbarhet gjenstår.
+- **IN PROGRESS** Videre redigering og ytelse. Jeep viste teksturvarsel, 1 013 MB ønsket av 1 000 MB. Én 14 s kjøreprøve ga 37,9 bilder/s og 24,6 ms GPU-tid. 2 530 MB videominne var ledig. Skyggekøen for ikke-Nanite-mesher og Vulkan ved avslutning må følges opp. Se [oppgavene](TODO.md) for gjenstående redigering, rutekontroll og vanlig spill.
 
 ### Tidligere milepæler 12.–13. desember
 

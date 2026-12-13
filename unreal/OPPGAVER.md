@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex 13.12 kl. 05.11 CET. Del 5 IN PROGRESS etter de5da8851. D333 installert. Neste jobb er full3 i ~/scratch-bm/etappe6/quick_1212/layers/v2/ticker/stage4/finalgate. Se release/d334/gravel, peers, qa og held.status fra samme v2. 84 øvrige Git-oppføringer bevart. wt-loopb 2181c8434 integrert via 2b7058f7f, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten motoroppdrag. Kontroller systemctl --user list-units 's47-e6-*', DELIVERING og spillprosessen før fortsettelse. Bruk q.py. Behold første avviste D334 og bevis til ny levering er sikret.
+Hovedkopi på codex/caliche-originalbutikk. Codex 13.12.2026 kl. 10.08 CET. D334 4fac06223 installert. 84 øvrige Git-oppføringer er bevart. wt-loopb 2181c8434 integrert via 2b7058f7f, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten motoroppdrag. Se ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d334. Kontroller systemctl --user list-units 's47-e6-*', DELIVERING og spillprosessen før fortsettelse. Bruk q.py. Behold D333 og sikkerhetskopiene. Vurder første avviste D334 og D331 ved neste samlede rydding. Neste kildeoppgave er de tolv faste papirrekvisittene i SARO. Behold de tre flyttbare dynamiske.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
