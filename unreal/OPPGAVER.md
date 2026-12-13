@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex følger 4 kl. 01.28 CET 13.12. e31edf49c på e2897422c. 145 øvrige lokale oppføringer bevart. wt-loopb 2181c8434 integrert, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten motoroppdrag. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2/ticker/stage4. Se checkpoint12/source, proof.sha, verified og pointqa/pilot2. Ingen motorjobb ved loggføring. Sjekk systemctl --user list-units 's47-e6-*' og Git før fortsettelse. Neste er checkpoint12/maps.sh med q.py. Engangskjøring i farm_append, saro_append, countyMain/run1 og checkpoint12/check1. Ikke overskriv delresultater. Behold D333.
+Hovedkopi på codex/caliche-originalbutikk. Codex følger del 4 kl. 01.40 CET 13.12. 195243380 med fem feltankre. 145 øvrige lokale oppføringer bevart. wt-loopb 2181c8434 integrert, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten motoroppdrag. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2/ticker/stage4. Se checkpoint12/maps.commit, verified-live.sha, post/final.sha, swap/transaction.json og live. Sjekk systemctl --user list-units 's47-e6-*', git status og disk før fortsettelse. Neste prøve er roadprep med nye kartfingeravtrykk, county8 og t02v3. Tidligere roadprep/maps.sha viser kartene før 195243380. Ingen ny kopi av prosjektet. Behold D333.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
