@@ -238,7 +238,7 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
   else if(FParse::Param(FCommandLine::Get(),TEXT("TickerReturnWindow")))
   {
    S47J::Set(O,TEXT("scope"),TEXT("partial-carrier-return-window"));S47J::Set(O,TEXT("partial"),true);
-   S47J::Set(O,TEXT("method"),TEXT("Isolated Carrier photo save. Clock jump, positioned observer, area and truck transfer. Actual eye ray, use and visible subtitle at the night window. No driving or natural scheduling claim."));
+   S47J::Set(O,TEXT("method"),TEXT("Isolated Carrier photo save. Clock jump, positioned observer, area and truck transfer. Wait for the attendant, actual eye ray, visible subtitle and subsequent watch receipt at the night window. No driving or natural scheduling claim."));
   }
   else if(FParse::Param(FCommandLine::Get(),TEXT("TickerReturnRadio")))
   {
@@ -708,10 +708,32 @@ void FS47FreeformTest::Step(double Dt)
      const FString Picked=M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE());
      if(!Check(!Barn&&!Asked&&M->Player->OnUse&&Picked==Use&&M->Inter->LabelOf(Picked)==TEXT("Night window"),
         TEXT("first interaction through the night window eye ray, hit ")+Picked))return;
+     if(!Check(!F.HasFinding(TEXT("gearnote_d24_1")),TEXT("no prior gear note on the evening of the conversation")))return;
      M->Player->OnUse(Picked);Go(9);return;
     }
     const auto Panel=M->Hud->ModalWidget();
     const FString Heard=S47J::Str(S47J::Obj(Said,TEXT("lastSaid")),*Who);
+    const FString Note=F.FindingText(TEXT("gearnote_d24_1"));
+    if(!Note.StartsWith(TEXT("At 20:"))||Note.Len()<9||F.HasFinding(TEXT("gearnote_d24_2")))
+    {Finish(false,TEXT("expected one new evening gear note while talking, found ")+Note);return;}
+    const FString Receipt=TEXT("You write down the time: ")+Note.Mid(3,5)+TEXT(".");
+    auto* Hud=M->Hud->HudWidget();
+    int32 Count=0;
+    const bool UpNow=Hud&&VisibleNotice(Hud->AsShared(),Receipt,Count);
+    if(Stage==11)
+    {
+     if(Age-At<.6)return;
+     if(!UpNow&&Age-At<6.)return;
+     if(!Check(UpNow&&!Panel&&Asked&&Barn&&Snapshot&&S47J::Str(Snapshot,TEXT("note"))==Note,
+        TEXT("watch receipt visible after leaving with one unchanged finding: ")+Receipt))return;
+     Shot(TEXT("return-note"));Go(12);return;
+    }
+    if(Stage==12)
+    {
+     if(!Check(!Panel&&IFileManager::Get().FileSize(*(Root/TEXT("return-note.png")))>0,TEXT("watch receipt frame written")))return;
+     Finish(true,TEXT("PARTIAL: positioned observer, night window conversation and deferred watch receipt."));return;
+    }
+    if(UpNow){Finish(false,TEXT("watch receipt overlaps the conversation"));return;}
     if(!Barn||!Asked||!Panel||!Heard.Contains(TEXT("lights out by the Alderete barn")))
     {Finish(false,TEXT("no first barn conversation at the window: ")+Heard);return;}
     if(Stage==9)
@@ -741,7 +763,10 @@ void FS47FreeformTest::Step(double Dt)
      Shot(TEXT("return-window"));Go(10);return;
     }
     if(!Check(Stage==10&&IFileManager::Get().FileSize(*(Root/TEXT("return-window.png")))>0,TEXT("window frame written")))return;
-    Finish(true,TEXT("PARTIAL: positioned observer and night window conversation."));return;
+    Snapshot=S47J::New();S47J::Set(Snapshot,TEXT("note"),Note);
+    if(!Panel->OnKeyDown(Panel->GetCachedGeometry(),FKeyEvent(EKeys::Escape,FModifierKeysState(),0,false,0,0)).IsEventHandled())
+    {Finish(false,TEXT("night window did not accept leaving"));return;}
+    Go(11);return;
    }
    auto* Moved=F.IndoorDread?F.IndoorDread->Moved():nullptr;
    const auto& History=FS47HiveFieldManifest::Consequences();

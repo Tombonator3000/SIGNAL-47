@@ -26,6 +26,7 @@
 #include "S47Taken.h"
 #include "S47Three.h"
 #include "S47UI.h"
+#include "S47NpcPanel.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include <limits>
@@ -283,7 +284,7 @@ void FS47Omen::Reset()
 	Now.Reset(); Sensed.Reset(); ReadIn = 0; LevelNow = 0; LevelRealNow = 0; LevelThreatNow = 0; OnsetAge = 1e9; DevLeft = 0; DevAge = 0; Posted.Reset();
 	for (double& Lv : LevelBy) Lv = 0;
 	Drawn = FS47OmenOrdinary(); DrawnSlot = -1; DevKind = ES47Ordinary::None; DevKindLeft = 0;
-	FeltWhat.Reset(); SinceFelt = 1e9; bFeltReal = bFeltWay = false; bModalWas = false; FeltWatch.Reset();
+	FeltWhat.Reset(); SinceFelt = 1e9; bFeltReal = bFeltWay = false; bModalWas = false; FeltWatch.Reset(); PendingNoteToast.Reset();
 }
 
 void FS47Omen::Gather(TArray<FS47OmenSource>& Out) const
@@ -488,7 +489,14 @@ void FS47Omen::WriteNote()
 	}
 	Fs.RegisterFinding(Id, NoteText(FeltWhat, FeltWatch, Where, WayWord));
 	++NoteCount; ++NotesEver;
-	if (NotesEver <= 2 && M->UI) M->UI->Toast(FString::Printf(TEXT("You write down the time: %s."), FeltWatch.IsEmpty() ? TEXT("--:--") : *FeltWatch), 4);
+	if (NotesEver <= 2 && M->UI)
+	{
+		const FString Receipt = FString::Printf(TEXT("You write down the time: %s."), FeltWatch.IsEmpty() ? TEXT("--:--") : *FeltWatch);
+		// The talk opened on this frame. Keep the finding and original watch time,
+		// but give this receipt its four seconds after the subtitles leave.
+		if (!S47NpcPanel::OpenSpeaker().IsEmpty()) PendingNoteToast = Receipt;
+		else M->UI->Toast(Receipt, 4);
+	}
 	if (bLog)
 	{
 		UE_LOG(LogS47Omen, Display, TEXT("S47: omen note %s (%s): %s"), *Id, bFeltReal ? TEXT("something real") : TEXT("ordinary"), *Fs.FindingText(Id));
@@ -500,6 +508,12 @@ void FS47Omen::StepNote()
 {
 	// The notebook or the map opened soon after the gear acted up, out of the game's own pause: the time goes down.
 	const bool bModal = M->ModalOpen() && !M->bPausedByMenu;
+	if (!PendingNoteToast.IsEmpty() && M->UI && !bModal && !M->bPausedByMenu)
+	{
+		const FString Receipt = MoveTemp(PendingNoteToast);
+		PendingNoteToast.Reset();
+		M->UI->Toast(Receipt, 4);
+	}
 	if (bModal && !bModalWas && !FeltWhat.IsEmpty() && SinceFelt < NoteWindow) WriteNote();
 	bModalWas = bModal;
 }
@@ -509,7 +523,7 @@ void FS47Omen::Step(double Dt)
 	if (!bLogChecked) { bLogChecked = true; bLog = FParse::Param(FCommandLine::Get(), TEXT("S47OmenLog")); }
 	if (!M || !M->IsFreeform() || M->Mode != US47Main::EMode::Play || !M->Player)
 	{
-		if (!Now.IsEmpty() || LevelNow > 0 || !FeltWhat.IsEmpty()) Reset();
+		if (!Now.IsEmpty() || LevelNow > 0 || !FeltWhat.IsEmpty() || !PendingNoteToast.IsEmpty()) Reset();
 		S47Cryptid::Frame(M, 0); // CRYPTID-QUIET-20261203: nothing is near (the room's echo back)
 		return;
 	}

@@ -169,7 +169,7 @@ private:
 	double SinceFelt = 1e9;
 	bool bFeltReal = false, bFeltWay = false, bModalWas = false;
 	FVector FeltFrom = FVector::ZeroVector;
-	FString FeltWatch;
+	FString FeltWatch, PendingNoteToast;
 	int32 NoteCount = 0, NotesEver = 0, FeltCount = 0, FeltRealCount = 0, LoggedNight = 0;
 	int32 NightNow() const;
 	void Gather(TArray<FS47OmenSource>& Out) const;
