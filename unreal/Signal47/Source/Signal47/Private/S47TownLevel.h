@@ -21,6 +21,7 @@ struct FS47TownLevel
  void Load(UWorld* World);
  void SetArea(const FString& Area, bool bVisible);
  void Unload();
+ bool IsActiveRoof(const UStaticMeshComponent* Component) const;
  bool HasMesaParts() const { return !Mesa.IsEmpty(); }
  bool ClaimMesa(const TArray<UStaticMesh*>& Fixed, const FTransform& Frame, UMaterialInterface* Clean,
    UMaterialInterface* LeafClean, int32& CleanSlots, int32& LeafSlots);

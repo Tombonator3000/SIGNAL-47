@@ -237,6 +237,14 @@ namespace S47TownAnchorsLocal
 			const FVector2D Toward = FVector2D(Seat.X - S.X, Seat.Z - S.Z).GetSafeNormal();
 			Probe += Toward;
 			Y = GroundAt(M, Probe.X, Probe.Y, Floor + 2.2, Floor, bHit);
+			// On a return to the road, the night 29 lamp can be restored while
+			// the player's floor is still below the cinema. Retry from the local
+			// grade used by Get() for StageUp, keeping the trace below the roof.
+			if (!bHit && K == EAnchor::PlazaMarquee)
+			{
+				const double Grade = S47RoadTerrain::SurfaceY(A.StageX, A.StageZ);
+				Y = GroundAt(M, Probe.X, Probe.Y, Grade + 2.2, Grade, bHit);
+			}
 		}
 		else Y = GroundAt(M, S.X, S.Z, Floor + 60., Floor, bHit);
 		Out = FVector(S.X, Y + A.StageUp, S.Z);
@@ -1278,14 +1286,16 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 		if (bRefuge && !Ss.Refuge.IsValid())
 		{
 			FVector St;
-			if (StagePoint(M, EAnchor::PlazaMarquee, St))
+			bool bGround = false;
+			if (StagePoint(M, EAnchor::PlazaMarquee, St, &bGround))
 				if (UPointLightComponent* L = MakeLamp(M, FLinearColor(1.f, .78f, .52f), 3000., 11.))
 				{
 					L->SetCastShadows(true); // (review: the marquee's light on the walk and the street, not through the walls)
 					const FVector Toward = FVector(Get(EAnchor::PlazaMarquee).SeatX - Get(EAnchor::PlazaMarquee).StageX, 0, Get(EAnchor::PlazaMarquee).SeatZ - Get(EAnchor::PlazaMarquee).StageZ).GetSafeNormal();
 					L->SetWorldLocation(S47Three::ToUE(St + Toward * 3. - FVector(0, .8, 0)));
 					Ss.Refuge = L;
-					UE_LOG(LogTemp, Display, TEXT("S47: anchor town:plaza_marquee: night %d, the marquee's light is up for the rest of the night (the refuge)"), Night);
+					UE_LOG(LogTemp, Display, TEXT("S47: anchor town:plaza_marquee: night %d, the marquee's light is up for the rest of the night (the refuge), floor %.3f, ground %d, stage %.3f, lamp %.3f, registered %d, visible %d"),
+						Night, M->Player->FloorY, int32(bGround), St.Y, S47Three::ToThree(L->GetComponentLocation()).Y, int32(L->IsRegistered()), int32(L->IsVisible()));
 				}
 		}
 		else if (!bRefuge && Ss.Refuge.IsValid()) Drop(Ss.Refuge);

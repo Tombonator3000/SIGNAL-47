@@ -12,6 +12,7 @@
 #include "S47LoudSlots.h"
 #include "S47OpenLand.h"
 #include "S47Three.h"
+#include "S47TownLevel.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "HAL/IConsoleManager.h"
@@ -193,10 +194,11 @@ bool S47FarmAnchors::IndoorsAt(US47Main* M, const FVector& FeetScene)
 			if (!World->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Q)) break;
 			UPrimitiveComponent* C = Hit.GetComponent();
 			if (!C) return true;
-			// ANCHOR-FIX5-20261203: a roof is a visible building part of the world's own (a static mesh of the Web's, not foliage nor an
-			// instanced field); invisible volumes, foliage, landscape and anything else are passed
+			// A visible Web building or its active level roof. Keep skipping
+			// hidden volumes, foliage and unrelated scene geometry.
 			const UStaticMeshComponent* Sm = Cast<UStaticMeshComponent>(C);
-			if (Sm && !C->IsA<UInstancedStaticMeshComponent>() && C->GetOwner() == M->Web && C->IsVisible() && !C->bHiddenInGame && !M->Web->OutOfArea(C)) return true;
+			if (Sm && !C->IsA<UInstancedStaticMeshComponent>() && C->IsVisible() && !C->bHiddenInGame && !M->Web->OutOfArea(C)
+				&& (C->GetOwner() == M->Web || (M->Web->TownLevel && M->Web->TownLevel->IsActiveRoof(Sm)))) return true;
 			Q.AddIgnoredComponent(C);
 		}
 	}

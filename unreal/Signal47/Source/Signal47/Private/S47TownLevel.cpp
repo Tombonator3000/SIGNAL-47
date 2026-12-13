@@ -141,6 +141,32 @@ void FS47TownLevel::Load(UWorld* World)
  AuditMesa(TEXT("loaded"));
 }
 
+// Anchor sight traces used to hit Web-owned components. Check the exact
+// active component, not just a tag or the presence of the town sublevel.
+bool FS47TownLevel::IsActiveRoof(const UStaticMeshComponent* Component) const
+{
+ const AActor* Owner = IsValid(Component) ? Component->GetOwner() : nullptr;
+ if (!IsValid(Owner) || !Layer.Get() || Owner->GetLevel() != Layer.Get()
+     || Owner->IsHidden() || !Owner->GetActorEnableCollision() || !Component->IsRegistered()
+     || !Component->IsQueryCollisionEnabled() || Component->GetCollisionResponseToChannel(ECC_Visibility) != ECR_Block)
+  return false;
+ // Mesa keeps its parts outside the area-managed Claimed set.
+ static const FName Shell = RemodelKey(TEXT("diner"), TEXT("SM_MesaV2_Shell"));
+ if (Owner->ActorHasTag(Shell) && Mesa.FindRef(Shell).Get() == Owner)
+ {
+  const auto* Part = Cast<AS47OptionalMeshPart>(Owner);
+  return Part && Part->StaticMeshComponent.Get() == Component;
+ }
+ static const FName Roofs[] = {
+  RemodelKey(TEXT("convent.box"), TEXT("roofNave")),
+  RemodelKey(TEXT("convent.box"), TEXT("roofSacristy")),
+  RemodelKey(TEXT("cinema"), TEXT("SM_TR_Cinema_Roof"))
+ };
+ for (FName Key : Roofs)
+  if (Owner->ActorHasTag(Key) && Claimed.Contains(Key) && Parts.FindRef(Key).Get() == Component) return true;
+ return false;
+}
+
 bool FS47TownLevel::ClaimMesa(const TArray<UStaticMesh*>& Fixed, const FTransform& Frame, UMaterialInterface* Clean,
  UMaterialInterface* LeafClean, int32& CleanSlots, int32& LeafSlots)
 {
