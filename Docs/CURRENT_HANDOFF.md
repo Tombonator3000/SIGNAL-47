@@ -2,13 +2,17 @@
 
 [STATUS](Active/STATUS.md) fører gjeldende bygg og leveringshistorikk. [TODO](Active/TODO.md) fører oppgaver og [DECISIONS](Active/DECISIONS.md) fører vedtak. Freeform, Caliche Night Shift og Dead Air County åpnes fra samme hovedmeny. Prøv bonusmodusene med egne testprofiler.
 
-## D335 | 13.12.2026 kl. 15.16 CET
+## D335 | 13.12.2026 kl. 18.21 CET
 
-**E6-B7** På toppen av 9c21d33a0. Se godkjent hode i d335/approved.head etter lokal integrasjon. Kart 9de258ff3. Avvist full4 på 9c21d33a0 er bevart i failed-gate-9c21d33a0. Ny full4 ligger under ../../plaza/entry/gate fra d335. Les build3/gate.out og full4.out. Etter full PASS brukes batch.sh prepare package smoke én gang. Sjekk package-attempt, timing, kvitteringer og aktive prosesser først. Sammenlign ground/camera/before1, after2 og ground/return/loop2 med ground/packed etter smoke. Ikke installer uten komplett kandidatkontroll og attest. SARO-utkast og opptaksprøve under saroprops og eligibility er egne påfølgende oppgaver. D334 er fortsatt installert.
+**E6-L1 VERIFIED og installert.** Attest og kontroll av installasjon i `~/scratch-bm/Signal47-day-20261106/d335`. Installasjonskvittering 969e183ce5bb, 362 uendrede filer i Saved, oppstart og meny kontrollert. D334 er bekreftet returpunkt. Ekstraforsøket er brukt. 109,58 GB ledig. D332 står på listen for neste samlede rydding. Ingen aktive leveransejobber. Etappe 6 er åpen.
 
-Fortsett i `~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335` på codex/caliche-originalbutikk. Startpunkt 30789c948. 89 lokale Git-oppføringer før arbeidet, fasit i held.status. Uendrede arbeidskopier. Se STATUS og E6-L1. Gammel blokkering om disk og antall pakkeforsøk er avløst av E6-L3 og Toms godkjenning av ett ekstra forsøk. Sjekk alltid package-attempt, utmappen `~/scratch-bm/Signal47-day-20261106/d335`, timing, dagens prosesser og status før videre kjøring. Ikke start et nytt forsøk når et allerede er brukt. E6-Q39 gjelder tidligere kode. D335 trenger egen full gate i plaza/entry/gate/full4, godkjente pakketester, visuell kontroll, separat attest og installasjonskontroll. Behold D334.
+Arbeidsområde `~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335`. Hovedgren `codex/caliche-originalbutikk`. Kode c4f7eb6fb, kart 9de258ff3. De 89 tidligere lokale Git-oppføringene skal bevares. Sammenlign med `held.status` før nye endringer. wt-lift fe4d50dc6, wt-loopb 2181c8434 med private eksportfiler og wt-n1 9d71308d8. Ingen ny kopi. Se `unreal/OPPGAVER.md` og `unreal/log.md` for eiere og klokkeslett. Ikke gjenta pakking dette skiftet.
 
-## Utvikling etter D334 | 13.12.2026 kl. 13.45 CET
+**Neste utviklingsprøve.** Kontroller q.py og låser på nytt. Bruk samme modul og kilde for den isolerte SARO-kjeden. Prøv `saroprops/code/station.patch`, `saroprops/records/records.patch` og `entryparts/code/entry.patch` med eksisterende syntakskontroll og editorbygg. Kartverktøyene skal først brukes på private kopier. Kontroller 619 → 621 med `saroprops/level/trial.sh`, deretter 626 med `saroprops/archivelevel/prepare3.py` og 628 med `entryparts/level/safe3.py`. Krev tørrprøve, gjenåpning, uendrede GUID-er og eldre bindinger. Ikke erstatt manuelle plasseringer. Test reservevalg, skjuling og gjenoppretting før eventuell integrasjon.
+
+Andre isolerte utkast er `grid/stale/editor.patch`, `departure/suite.patch`, `eligibility/eligibility.patch`, `nightbudget/checked.patch` og `room6/capture/channels.patch`. `post/test.sh` krever forberedt `trial.head` og `trial.sha` etter bygg. `weather/run.py trial1` krever to like materialidentiteter før og etter regn. Tidligere utkast uten disse rettelsene skal ikke brukes som godkjent resultat. Se TODO for åpne krav til 3, 4 og 5. Ingen av disse senere utkastene er med i D335.
+
+## Historisk kontrollpunkt etter D334 | 13.12.2026 kl. 13.45 CET
 
 Hovedgren `codex/caliche-originalbutikk`, kode 7e4344920, kart 9de258ff3. 84 tidligere lokale Git-oppføringer bevart. Kjør `python3 Tools/mergegate/status.py` for oppgaver. De fire arbeidskopiene beholdes. wt-lift fe4d50dc6 er ren. wt-loopb 2181c8434 har lokale Blender-kilder. Behold wt-n1 9d71308d8 til avtalt historiegjennomgang. Gjennomgå overlapp i fire filer før fletting.
 
@@ -24,7 +28,7 @@ E6-Q24. Full gate VERIFIED på 058342b33. build 40,0 s, self 101,9 s, rx 175,7 s
 
 E6-Q39. Full gate VERIFIED på 7e4344920. build 41,3 s, self 103,4 s, rx 173,0 s, evidence 232,1 s, regress 424,3 s. Sum 974,1 s med kø. 11 371 selvtestkontroller, 581 på mottakeren, 102 på bevisruten med Fortsett og 263 i regresjon med 21 gjenopprettinger fra disk. Kvitteringer i entry/gate/full3. Ingen aktive eller ventende prøver eller underagentoppgaver ved dette kontrollpunktet. E6-D13 og D16 er integrert. Førbilder i voice/print/dev1, kontroll med blokkert sikt i voice/print/dark1. Sluttbilder i voice/album/view1/evidence. For ny delprøve på samme modul, kjør `bash print.sh nyttnavn` fra voice/album etter kontroll av q.py og at motoren er ledig. Skriptet bruker ny isolert profil og kjører -TickerReturnPrint. Ikke bruk eldre modulkvitteringer. Første selvtest manglet kvittering etter kode 143. Ny prøve i voice/album/retry og full3 besto.
 
-Neste leveringssteg er E6-L1. Bekreft pakkevindu og diskreserve. Kontroller gjeldende Git-status og q.py før frys. Ta vare på D334 og brukerens siste lagringer. Bruk separat kandidat og nye kvitteringer. Gjenta pakket spill, foto, Fortsett, nattluke, radio og SARO, deretter ordinære leveransekontroller. Ingen ny baking. Se de åpne punktene i TODO.
+Tidligere leveringssteg var E6-L1. Bekreft pakkevindu og diskreserve. Kontroller gjeldende Git-status og q.py før frys. Ta vare på D334 og brukerens siste lagringer. Bruk separat kandidat og nye kvitteringer. Gjenta pakket spill, foto, Fortsett, nattluke, radio og SARO, deretter ordinære leveransekontroller. Ingen ny baking. Se de åpne punktene i TODO.
 
 Prøv senere vanlig kanalvalg, lyd, vestporten og NPC-respons uten teststyring. Kontroller vekselvirkningen med ordinære signaler og forvarsel. SARO-kandidatene cbMic_219 og recordsPhone_225 har adskilte foreldre og trenger egen kartprøve. Behold den separate brukstelefonen recPhone.
 
@@ -32,7 +36,7 @@ To oppstarter av installert D334 under pågående editorprøve feilet kl. 12.07 
 
 Startvernet i Tools/mergegate/play.sh er kun prøvd i simulering via launch/test.py. Det deler startlås med q.py. Direkte start og leveranser mellom prosesser krever egen samordning. q.py kan slippe gjennom en ventende jobb uten lås etter tre timer. Se klokkeslett og prosess før gjenopptakelse.
 
-E6-L1 BLOCKED. Begge pakkeforsøkene er brukt. Nytt vindu eller Toms godkjenning kreves. 103,40 GB ledig ved kontroll, 8,60 GB under 112 GB før klargjøring. Behold minst 100 GB ledig. Kjente Btrfs-par er allerede delt. Se release/d334/peers fra v2. Kontroller fysisk gevinst før eventuell samlet opprydding. Unngå chain.sh som sender til fjernlager. Ingen sikker sluttid før pakkevindu og ordinær spillprøve er avklart.
+E6-L1 var blokkert før det ekstra forsøket. Begge pakkeforsøkene er brukt. Nytt vindu eller Toms godkjenning kreves. 103,40 GB ledig ved kontroll, 8,60 GB under 112 GB før klargjøring. Behold minst 100 GB ledig. Kjente Btrfs-par er allerede delt. Se release/d334/peers fra v2. Kontroller fysisk gevinst før eventuell samlet opprydding. Unngå chain.sh som sender til fjernlager. Ingen sikker sluttid før pakkevindu og ordinær spillprøve er avklart.
 
 ## Lokal D334, 13. desember 2026
 

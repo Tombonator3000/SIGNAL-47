@@ -81,20 +81,20 @@
 | E6-Q40 | review | P0 | VERIFIED | D335 pakkeløp | E6-Q39 | READ | Frys, test og retur | Krever ny gate for D335 |
 | E6-L3 | Codex | P0 | VERIFIED | Samlet rydding før D335 | E6-Q39 | ~/scratch-bm/Signal47-day-20261106 | Tørrkjøring, bevar D334, kontroller lagringer og disk | D334, D333 og D332 beholdt. 121,95 GB ledig |
 | E6-L4 | plan | P0 | VERIFIED | D335 frys, pakke og smoke | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/packdraft/package335.py | Statisk prøve og kontroll av kildebinding | Statisk sjekk og binding mot D334 |
-| E6-L5 | review | P0 | REVIEW | D335 pakket prøve og attest | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/qa/close | Uendrede krav og nye kvitteringer | Offline D334, avventer D335 |
-| E6-B4 | farm | P0 | TESTING | Mål nav og bakkekontakt | E6-B2 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/jeep | Isolert utkast med målinger | Syntaks godkjent og tidligere målinger i jeep |
-| E6-C5 | Codex | P0 | TESTING | Tidlig Linux-kontroll | E6-C1 | unreal/Signal47/Source/Signal47/Private/S47Startup.cpp | Avvis aktiv motor før RHI og behold profilvern | Godkjent i Q41, må prøves i pakke |
+| E6-L5 | review | P0 | VERIFIED | D335 pakket prøve og attest | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/qa/close | Uendrede krav og nye kvitteringer | Attest og ny kontroll av alle profiler ved installasjon |
+| E6-B4 | farm | P0 | INTEGRATED | Mål nav og bakkekontakt | E6-B2 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/jeep | Isolert utkast med målinger | 9c21d33a0, syntetisk måling. Dynamisk prøve E6-B9 |
+| E6-C5 | Codex | P0 | VERIFIED | Tidlig Linux-kontroll | E6-C1 | unreal/Signal47/Source/Signal47/Private/S47Startup.cpp | Avvis aktiv motor før RHI og behold profilvern | Tre samtidighetsprøver ga kode 75 før RHI. Samtidig start ikke målt |
 | E6-Q41 | plan | P0 | VERIFIED | Tidlig prosesskontroll | E6-C1 | READ | Kontroller init og relansering | Godkjent for pakkeprøve |
 | E6-Q42 | review | P0 | VERIFIED | Hjulgeometri | E6-B2 | READ | Kontroller beregning og syntetisk prøve | Godkjent for prøve |
-| E6-Q43 | plan | P0 | REVIEW | Radio, nattluke og foto | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/qa/extra/returns | Tre profiler og D334-original | Tidligere prøver lest |
-| E6-Q44 | farm | P0 | REVIEW | Garasje, T og StationWorld | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/qa/extra/station | Tre profiler og 24 bilder | Tidligere prøver lest |
+| E6-Q43 | plan | P0 | VERIFIED | Radio, nattluke og foto | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/qa/extra/returns | Tre profiler og D334-original | 16 + 18 + 29 i pakken, åtte bilder lest |
+| E6-Q44 | farm | P0 | VERIFIED | Garasje, T og StationWorld | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/qa/extra/station | Tre profiler og 24 bilder | 12, 36 og 17. E6-Q70 |
 | E6-Q45 | review | P0 | VERIFIED | Linux, Jeep og kjede | E6-Q41,E6-Q42 | READ | Gjennomgå endelig diff | Godkjent før gate |
 | E6-Q46 | plan | P0 | VERIFIED | Gjennomgå startprøve og kjørelinjer | E6-Q45 | READ | Kontroller kø, returkoder og bindinger | Reservasjonstoken rettet før test |
 | E6-A8 | review | P1 | VERIFIED | SARO mikrofon og telefon | E6-A7 | READ | Aktive foreldre og modellrettigheter | To passive, veggtelefon separat |
 | E6-A9 | review | P1 | REVIEW | SARO bindingsutkast etter D335 | E6-A8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saroprops/code | Kun isolert patch | Avventer D335 |
 | E6-A10 | farm | P1 | REVIEW | Isolert nivåtillegg etter D335 | E6-A8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saroprops/level | Utkast uten kjøring | Avventer D335 |
-| E6-Q47 | plan | P0 | REVIEW | Pakket opptaksvern | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/qa/extra/record | 15 kontroller og diskretur | Klart til prøve |
-| E6-Q48 | review | P0 | REVIEW | Pakkede tillegg | E6-Q40 | READ | Revider profil og godkjenning | Dale og Desk skjerpet |
+| E6-Q47 | plan | P0 | VERIFIED | Pakket opptaksvern | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/qa/extra/record | 15 kontroller og diskretur | 15 av 15 med diskretur i pakken |
+| E6-Q48 | review | P0 | VERIFIED | Pakkede tillegg | E6-Q40 | READ | Revider profil og godkjenning | Oppdatert kontroll av Dale, Desk og tilleggsruter i Q85 |
 | E6-B5 | farm | P1 | REVIEW | Høyde langs veiene | E6-B2 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/ground/grass.py | Mål avvik, oppgi begrensninger | 11 mulige avvik ved skolen |
 | E6-D17 | plan | P1 | REVIEW | Naturlig valg av S-03 | E6-D16 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/eligibility | Vurder test uten forhåndsvalg | Utkast, ikke kjørt |
 | E6-Q49 | Codex | P0 | BLOCKED | D335 full gate | E6-Q45 | READ | Fem grønne prøver på samme kode og kart | Avvist, full /tmp ved array-tab.png |
@@ -104,9 +104,65 @@
 | E6-B7 | Codex | P0 | INTEGRATED | Skolegård i Main | E6-Q50 | unreal/Signal47/Source/Signal47/Private/S47TownSites.cpp, unreal/Signal47/Source/Signal47/Private/S47FreeformTerrain.cpp, unreal/Signal47/Source/Signal47/Private/S47Web.cpp, unreal/Signal47/Source/Signal47/Private/S47TownPlantMask.h | Før og etter, retur og full gate | Åtte bilder og to returer i editor |
 | E6-Q52 | review | P0 | VERIFIED | Retur av enkeltinstanser | E6-B7 | READ | Bekreft indeks, transform og eier | a9838d7c, krev etterprøve |
 | E6-B8 | farm | P0 | VERIFIED | Skift skole og SARO | E6-B7 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/ground/return | Maskering og tilbakeføring ved to besøk | To ganger 926 av 926 i loop2 |
-| E6-Q53 | plan | P0 | REVIEW | Skolegård i pakke | E6-B6 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/ground/packed | Nye bilder og kontroll av kandidat | Klar til pakket prøve |
-| E6-Q54 | Codex | P0 | TESTING | Gate på endelig D335-kode | E6-Q52,E6-B8 | READ | Fem prøver på samme hode | Ny full4 etter E6-Q49 |
-| E6-L1 | Codex | P0 | IN_PROGRESS | Neste Linux-kandidat | E6-Q39 | unreal/Signal47/Content | Ett ekstra forsøk, full leveransekontroll | D334 beholdes |
+| E6-Q53 | plan | P0 | VERIFIED | Skolegård i pakke | E6-B6 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/ground/packed | Nye bilder og kontroll av kandidat | Åtte bildepar, 926 tilbake og 9 av 9 materialspor |
+| E6-Q54 | Codex | P0 | VERIFIED | Gate på endelig D335-kode | E6-Q52,E6-B8 | READ | Fem prøver på samme hode | full4 c4f7eb6fb på 962,8 s |
+| E6-Q55 | farm | P0 | VERIFIED | Pakkede ruter, motell og gård | E6-B8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/routes/outposts | Knytt rutene til kandidat | Motell 16/16. Gård 28/28, 58 bilder. Q78 |
+| E6-Q56 | review | P0 | VERIFIED | Pakkede ruter, by og SARO | E6-B8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/routes/town | Kartlegg hull og målrett prøver | M4 19/19, kino 443, Plaza 16, ankomst 21 bilder, utgang 8 |
+| E6-Q57 | plan | P0 | VERIFIED | Kontroller D335 før frys | E6-B8 | READ | Uavhengig kontroll av kandidatkjede og retur | Kjede og returpunkt kontrollert |
+| E6-Q58 | plan | P0 | VERIFIED | Gjenstående migrering | E6-Q52 | READ | Sammenhold plan og kode | 2C og 2D fortsatt åpne |
+| E6-Q59 | review | P1 | VERIFIED | Redigeringstest for SARO | E6-A8 | READ | Gjennomgå prøve og retur | Rettelser kontrollert i Q63 |
+| E6-A11 | Codex | P1 | REVIEW | Isolert editorprøve | E6-A8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saroprops/edit | Flytt 2 cm, materiale, gjenåpne og avvis overskriving | Statisk sjekk, ikke motorprøve |
+| E6-Q60 | review | P0 | VERIFIED | Kandidatruter uteposter | E6-B8 | READ | Kontroller q, logger og avvisning | Krever nøyaktig to lysbindinger |
+| E6-Q61 | farm | P0 | VERIFIED | Kandidatruter skole og by | E6-B8 | READ | Kontroller q, logger og retur | Kontroller sluttkode og planteretur |
+| E6-A12 | Codex | P1 | REVIEW | Arkivrommets faste modeller | E6-A8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saroprops/records | Verifiser fem navn og faktisk modell før endring | Frakoblet utvalg og patch |
+| E6-Q62 | plan | P1 | VERIFIED | Bygningsvarianter 2C | E6-Q58 | READ | Spor synlighet og eierskap | Fire deler i rom 6. Skjulte bygg avvist |
+| E6-Q63 | review | P0 | VERIFIED | Kartisolasjon og bindingsprøve | E6-A8 | READ | Kontroller Q59 etter rettelser | Klar for isolert prøve med låst modul |
+| E6-Q64 | farm | P1 | VERIFIED | Rekvisitter i arkivet | E6-A8 | READ | Kontroller fem modellvalg og bevarte bindinger | Statisk gjennomgang, sjekk skjuling ved av-flagg |
+| E6-Q65 | Codex | P0 | VERIFIED | Leveranseprøver på D335 | E6-Q54 | READ | Isolerte profiler, ruter, bilder og gjenåpning | 31 profiler og 247 bevis, tilleggsprøver og uavhengig visuell kontroll |
+| E6-A13 | farm | P1 | REVIEW | Isolert arkivkart | E6-Q64 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saroprops/archivelevel | Fem nye etter 621, ingen skriving i prosjekt | Sju negative prøver, krever 621 |
+| E6-A14 | plan | P1 | REVIEW | Spor faktisk rom 6 | E6-Q62 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/room6/capture | Registrer fire synlige deler og lokale koordinater | Patch 12e94a94 til isolert prøving |
+| E6-Q66 | review | P1 | VERIFIED | Vurder asynkron kontroll av gangveier | E6-Q58 | READ | Levetid og målehull | Mål alle rammer og sett endret rutenett i kø på nytt |
+| E6-C6 | Codex | P1 | REVIEW | Fjern stans under gangveikontroll | E6-Q66 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/grid/measured.patch | 129 av 129, mål alle rammer | Isolert utkast |
+| E6-Q67 | review | P1 | VERIFIED | Måling ved gangveikontroll | E6-Q66 | READ | Avvis brudd i rammerekken | Krever egen kontroll av revisjonsskifte |
+| E6-D18 | plan | P1 | VERIFIED | Tre styrte ankerhendelser | E6-D1 | READ | Undersøk ordinære vilkår for T1, T2 og T5 | Budsjett stoppet alle tre i moves |
+| E6-D19 | plan | P1 | REVIEW | T1, T2 og T5 uten tvang | E6-D18 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/nightbudget | Ingen budsjettomgåelse eller falsk PASS | Isolert prøveutkast |
+| E6-Q68 | review | P0 | VERIFIED | Retur ved avslutning | E6-Q44 | READ | Spor EndPlay og avregistrering | Separat krav ved pakket nedstenging |
+| E6-Q69 | farm | P0 | VERIFIED | Øvrige StationWorld-krav | E6-Q44 | READ | Kontroller alle resultatfiler og målinger | 17 av 17 og ni bilder |
+| E6-Q70 | review | P0 | VERIFIED | Uavhengig gjennomgang av etterprøve | E6-Q68,E6-Q69 | READ | Uendret original og dokumentert avslutning | Godkjent. Se stationproof |
+| E6-Q71 | farm | P1 | VERIFIED | Ankerbudsjett uten tvang | E6-D18 | READ | Undersøk utkastet for T1, T2 og T5 | Tre krav til budsjett og profil. Se Q77 |
+| E6-Q72 | Codex | P0 | VERIFIED | Fortsett med eldre felt og natt 29 | E6-Q54 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saves | Separate profiler og 240 rammer | To separate profiler. 426 og 329 rammer |
+| E6-Q73 | review | P0 | VERIFIED | Ekstra leveransebevis | E6-Q44 | READ | Undersøk StationWorld og Hive | Første saro-out har ulikt kamera |
+| E6-Q74 | review | P0 | VERIFIED | Manglende eierlinje | E6-Q60 | READ | Avklar omfang i pakket kjøring | Kun editor. Tell pakkede objekter |
+| E6-Q75 | review | P1 | VERIFIED | Blå horisont ved rom 6 | E6-Q62 | READ | Sammenlign eldre og ny ankomst | Eldre avvik. Eget område mangler utsyn |
+| E6-Q76 | Codex | P0 | VERIFIED | Eierprøve etter last | E6-Q74 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/owners | To klasser og riktig hovedkart | 1 Web, 1 Story. Kortprøve 3/3 |
+| E6-Q77 | farm | P1 | VERIFIED | Ny vurdering av ankerbudsjett | E6-Q71 | READ | Profil, logg, kostnad og tidspunkt | Klar til avgrenset prøve |
+| E6-Q78 | review | P0 | VERIFIED | Rute og separat telling | E6-Q76 | READ | Sjekk kandidat, kvitteringer og avgrensning | To separate bevis godkjent |
+| E6-Q79 | plan | P0 | VERIFIED | Reserve og antall pakker | E6-Q54 | READ | Kontroller krav etter D335 | 109,55 GB, krav 102 GB. D332 på neste samlede ryddeliste |
+| E6-C7 | Codex | P1 | REVIEW | Flytt saro-out forbi innfading | E6-Q73 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/departure | Bilde etter kontrollert avreise | Syntaks godkjent. Ikke bygget |
+| E6-B9 | farm | P1 | REVIEW | Mål nav etter kjøring og Fortsett | E6-Q42 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/jeep/live | Faktisk transformert hjul mot underlag | Samlet med C7 i departure/suite.patch, syntaks set9 |
+| E6-A15 | plan | P1 | VERIFIED | Klassifiser rester ved inngangen | E6-A8 | READ | Sjekk eksisterende modeller og avhengigheter | Tre faste, 17 med BatchB |
+| E6-A16 | plan | P1 | REVIEW | To faste inngangsdeler | E6-A15 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/entryparts/code | Materialer, manuelle valg og retur | To parametere fra eksisterende farger. Syntaks i set10 |
+| E6-C8 | review | P1 | REVIEW | Prøve av endret rutenett | E6-Q67 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/grid/stale | Behandle siste revisjon, forkast foreldet | 29 negative kontroller. Syntaks i set10 |
+| E6-Q80 | Codex | P0 | VERIFIED | Pakket Dale, Desk, FrontWalk og biler | E6-Q54 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/bindings | 84 bindinger, 136 materialspor, 98 gangveisdeler og ti bilder | 84 modeller, 136 materialspor, 98 gangveisdeler og 10 bildepar |
+| E6-Q81 | review | P0 | VERIFIED | Supplerende ruter i D335 | E6-Q55,E6-Q56 | READ | Gård, skole, by og SARO | Ingen nye hindre. Se D335Farm, M4, Arrival og Exit |
+| E6-Q82 | farm | P1 | VERIFIED | Inngangsdetaljer E6-A16 | E6-A15 | READ | Sjekk manuelle overstyringer, levetid og retur | Godkjent for privat prøve. Sjekk identitet, synlighet og retur |
+| E6-Q83 | plan | P1 | VERIFIED | Samlet avreise og hjulprøve E6-B9, E6-C7 | E6-Q42,E6-Q73 | READ | Sjekk mål, koordinater og avreise | Godkjent for isolert måling. Høydefelt og synlig dekk må skilles |
+| E6-Q84 | review | P0 | VERIFIED | Registrert ved retur | E6-Q54 | READ | Skill mellom de to rekkefølgene ved avslutning | 84 skjult og uten aktørkollisjon, alle fremdeles registrert |
+| E6-A17 | plan | P1 | REVIEW | Kartprøve for skiltplate og stopplinje | E6-Q82 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/entryparts/level | Vern av manuelle valg og gjenåpning | Seks avvisninger i safe.py med begge nye kildehashene. Krever 626 |
+| E6-A18 | farm | P1 | VERIFIED | Værskifte ved SARO | E6-Q56 | READ | Følg våtverdi fra kilde til avlesning | Pakket prøve kun tørr. Én målrettet F10-prøve mulig |
+| E6-A19 | farm | P1 | REVIEW | Mål våte flater i egen profil | E6-A18 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/weather | To materialer før og etter, ett bilde | Testutkast weather/run.py, 21 negative prøver |
+| E6-Q85 | review | P0 | VERIFIED | D335 første pakkegrupper | E6-Q54 | READ | Gjennomgå hovedprøver, by, rom, Hive og felt | Full4, røyk, by, skole, rom, Hive og felt. Ytelsesavvik videreføres |
+| E6-Q86 | farm | P1 | VERIFIED | Kjede for 626 og 628 | E6-Q82 | READ | E6-A17, fryste kilder og privat prøve | Sikre SHA for begge kildefiler og egen originalbinding. Se safe.py |
+| E6-Q87 | plan | P1 | VERIFIED | Gjenstående migreringskrav | E6-Q54 | READ | Godkjent plan mot nåværende kode og prøver | D335 er delmål. Åpne 3.3, vanlige hendelser og nytt sluttbygg |
+| E6-Q88 | plan | P1 | VERIFIED | Sammenlign 08b før migrering | E6-Q54 | READ | D332, D333 og D335. Se etter loggført endring | Uavklart lysning i D332. Mørkt før migrering |
+| E6-Q89 | review | P0 | VERIFIED | Visuell sammenligning | E6-Q54 | READ | Alle 15 mot D333 og D334, seks mot D332 | Sju kjøringer uten ny synlig regresjon |
+| E6-Q90 | review | P0 | VERIFIED | Lokal levering | E6-Q65 | READ | Night Shift og pakkebevis | Ni ruter, 32 par, fem kartlag og 71 lydfiler |
+| E6-Q91 | review | P0 | VERIFIED | Kombinerte prøveflagg | E6-Q65 | READ | Avgrens utviklerprøver | Fant ugyldig kanal 64, avgrens grid |
+| E6-Q92 | farm | P0 | VERIFIED | Beskytt kartforsøk | E6-Q86 | READ | Kontroller 626 og 628 | Rettet fem manglende i opptelling, 13 avvisninger |
+| E6-Q93 | farm | P0 | IN_PROGRESS | County-kompatibilitet | E6-Q92 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saroprops/countylive | Hele grupper og eldre kart | Privat utkast |
+| E6-Q94 | review | P0 | REVIEW | SARO og rettede prøver | E6-Q91 | READ | Kanaler, flagg, reservevalg | Under gjennomgang |
+| E6-Q95 | plan | P1 | IN_PROGRESS | Rom 6 tilstand | E6-Q91 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/room6/validate | Før, inne og retur | Frakoblet kontroll |
+| E6-L1 | Codex | P0 | VERIFIED | Neste Linux-kandidat | E6-Q39 | unreal/Signal47/Content | Ett ekstra forsøk, full leveransekontroll | D335 installert, D334 kontrollert, 362 filer i Saved uendret |
 
 Hovedagenten koordinerer all skriving og én tung jobb via q.py. Ingen binærfiler er til redigering nå. Kjør `python3 Tools/mergegate/status.py` fra repoet for å lese tabellen og sjekke filområder.
 

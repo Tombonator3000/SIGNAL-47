@@ -8,6 +8,19 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## SIGNAL / 47 0.9.335 | Etappe 6 | Lokal levering 13. desember 2026
+
+**INSTALLERT og VERIFISERT I PAKKET SPILL kl. 18.21 CET.** Lokal Linux/Vulkan på c4f7eb6fb, kart 9de258ff3. Start via `~/Games/Signal47/Linux/Signal47.sh`. Installert oppstartsprøve tok 62,24 s, retur 0. Alle 362 filer i Saved uendret. Seks filer kontrollert med SHA-256 i både installasjonen og reservebygget `~/scratch-bm/Signal47-day-20261106/d334/candidate/Linux`. D334 på 4fac06223 er beholdt.
+
+- **Spillerfunn i D334.** Tom opplevde bedre respons via Moonlight og mer naturlige lyskilder. Biler og rekvisitter kan sveve, vegetasjon følger ikke alltid veihøyden, og retning, detaljgrad, lysfarger og nattehimmel varierer. Det er fortsatt uavklart hvilke funn som skyldes migreringen.
+- **Endringer i D335.** 9c21d33a0 flyttet prøvene for fjæringen fra 3,30 m til Jeep 2s faktiske akselavstand på 2,199 m. I to beregninger sank største avvik fra 8,32 til 0,51 mm og fra 6,28 til 0,19 mm. Ti bildepar i editor. Kontakt under kjøring må måles. c4f7eb6fb bruker samme grense på kartlaget som i Web på lekeplassen. Åtte vinkler viser forskjellen. 926 av 40 358 instanser i 14 grupper ble berørt, ni materialplasser gjenopprettet.
+- **Uavhengig kontroll.** Q85, Q89 og Q90 godkjente lokal levering. Ni Night Shift-ruter og 32 bildepar fra fire moduser. Pakkeinnholdet stemmer for fem kartlag, seks aktive ankerpar og 71 lydfiler. Avspilling er ikke lyttekontrollert. 31 profiler og 247 bevisoppføringer i kontrollen før attest. Dette er et delbygg i Etappe 6.
+- **VERIFIED i editor og pakket spill.** Full4 brukte 962,8 s. Bygg og 11 373 selvtester, 580 mottakerkontroller, 102 beviskontroller og 263 regresjonskontroller besto. Ett ekstra pakkeforsøk ble brukt. Cook 11 167 pakker, ingen feil og tre kjente varsler. Røykprøve på Linux/Vulkan og tre avvisninger av simulerte prosesskonflikter før RHI. Samtidig oppstart i nøyaktig samme øyeblikk er ikke målt.
+- **Kart og ruter.** 15 bildepar mot både D333 og D334, seks mot D332. Kraftlinjene er synlige. Motell 16/16, gård 28/28, M4 19/19, kino 443/443. StationWorld 17/17 med fire overganger og Fortsett. Eiertelling i separat rom 6-prøve viste én Web og én Story i Main. Blå horisont på svalgangen og tidlig innfading ved avreise fra SARO står igjen.
+- **SARO og Caliche.** To besøksskilt og inngangen bruker nivåets modeller. Dales kontor og kontrollpultene bruker 72 og 12, med 136 materialspor som i editor. 98 gangveisdeler kontrollert. Skole 65/65 og 31/31. Etter nattbesøk kom alle 926 midlertidig skjulte planteinstanser tilbake. Krittspor er fortsatt svake. Utstyrsreise 86 kontroller.
+- **Styrt Freeform.** Feltfoto på natt 23, flyttet kopp og låverykte på neste vakt. Hive 33/33 og 11/11, M7 22/22, falskalarm ved nordgjerdet 16/16, 1420 AM 16/16, nattluke 18/18, fotografi fra D334 29/29. OPS avviste gjentatt betaling for funnet uten betalingsgrunnlag. To separate gjenopptak dekket eldre Story-felter og Plaza natt 29. T1/T2/T5 ble tvangsutløst i ankerprøven. Naturlig oppdagelse og vanlig gjennomspilling er åpne.
+- **Ytelse og lys.** På veien 37,7 FPS og 24,6 ms GPU over 14 s, 1 013 MB ønsket i teksturbuffer på 1 000 MB. Stans på 1 039 ms ved gangveikontroll, VSM-køvarsel og Vulkan-varsel ved nedstenging består. Høyre himmelutsnitt på nattvei 08b målte 16,99 på gråskala 0–255 både i D333 før migreringen og i D335. D332 målte 115,73. Lysningen i D332 er ikke forklart.
+
 ## SIGNAL / 47 0.9.334 | Etappe 6 | Lokal levering 13. desember 2026
 
 **VERIFIED lokalt 13.12.2026 kl. 10.08 CET** Installert D334 på 4fac06223, kode de5da8851, kart dfaee2d42. Standardstart ~/Games/Signal47/Linux/Signal47.sh. D333 beholdt for retur. Lagringsfilene var uendret etter installasjon. Ingen publisering.
@@ -15,16 +28,6 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 - CalicheCounty_Main med fem kartlag. 3 250 aktøridentiteter, 82 ankere og 98 HISM med 366 560 instanser var kontrollert ved lagring og gjenåpning. Pakket oppstart, 11 357 selvtestkontroller, 15 bildepar mot D333 og fire moduser kontrollert. Grusen ved Station 01, stolper og kabler er bevart. Tilgangsprøven gjennomførte 14 rom og 18 dørblad.
 - Kirken hadde 31 kontroller. Skolen besto 65 og 31 trinn og skolegårdens besøk. Utstyrsreisen besto 86 kontroller. Ni Night Shift-ruter godkjent. I styrt Freeform kjørte vi 641 m til gården, fotograferte lysfenomenet og kontrollerte F10, Fortsett og en flyttet kopp natt 24. Første M7 og falsk alarm ved nordgjerdet er kontrollert. Vanlig spill og oppdagbarhet gjenstår.
 - **IN PROGRESS** Videre redigering og ytelse. Jeep viste teksturvarsel, 1 013 MB ønsket av 1 000 MB. Én 14 s kjøreprøve ga 37,9 bilder/s og 24,6 ms GPU-tid. 2 530 MB videominne var ledig. Skyggekøen for ikke-Nanite-mesher og Vulkan ved avslutning må følges opp. Se [oppgavene](TODO.md) for gjenstående redigering, rutekontroll og vanlig spill.
-
-### Kandidat D335 | 13.12.2026 kl. 15.16 CET
-
-**E6-L1 | IN PROGRESS** Kode 9c21d33a0 med tidlig Linux-sjekk før Vulkan og fjæring ved de faktiske hjulnavene til Jeep 2. På to analytiske veiprøver sank største beregnede avvik fra 8,32 til 0,51 mm og fra 6,28 til 0,19 mm. Ti bildepar i editor. Selvtest 11 373. Mottakerprøven i E6-Q49 ble avvist etter full /tmp. Bildene er sikret og ny full kontroll kreves etter E6-B7.
-
-**E6-B7 | VERIFIED i editor** I Main viste førbildene svevende busker inne på skolens lekeplass selv etter at Web meldte 926 skjulte. Den samme tomtegrensen brukes nå på det synlige kartlaget. Åtte kameravinkler før og etter, 926 av 40 358 kartinstanser i 14 grupper skjult, 926 av 926 lokale transformasjoner og ni materialplasser tilbake ved avslutning. Kartene er uendret. Gjelder Caliche-tomtene. De øvrige terrengfunnene og pakket spill gjenstår.
-
-**IN PROGRESS** Tom har godkjent ett ekstra lokalt pakkeforsøk. D334 er fortsatt standard og verifisert returpunkt. Førkontroll av D334 og 361 filer i Saved besto. Ryddingen ga 121,95 GB ledig. Se E6-L3 i arbeidsdelingen.
-
-**Spillerfunn på D334** Tom opplevde bedre respons via Moonlight og mer naturlige lyskilder. Enkelte biler og objekter svever, vegetasjon kan bomme på veihøyden, og retning, detaljgrad, lysfarger og nattehimmel varierer. Det er ikke fastslått hvilke avvik som skyldes migreringen. Første måling viser at Jeep 2 har 2,199 m mellom akslene, mens fjæringen tok prøver 3,30 m fra hverandre.
 
 ### Etter D334 | Album og fotolab | 13.12.2026 kl. 13.45 CET
 
