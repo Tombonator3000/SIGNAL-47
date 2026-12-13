@@ -76,7 +76,24 @@
 | E6-C2 | Codex | P0 | BLOCKED | Samtidig oppstart | E6-C1 | READ | Prøv begge startrekkefølger | To Vulkan-krasj |
 | E6-Q38 | review | P0 | VERIFIED | Etterkontroll av feltfoto | E6-D16 | READ | Les tre bilder og testrapport | Hele graden og korrekt kravtekst |
 | E6-Q39 | Codex | P0 | VERIFIED | Samlet kontroll av feltfoto | E6-Q38 | READ | Fem grønne prøver, verifiserte kvitteringer | 7e4344920, entry/gate/full3 |
-| E6-L1 | Codex | P0 | BLOCKED | Neste Linux-kandidat | E6-Q39 | unreal/Signal47/Content | Nytt pakkevindu, full leveransekontroll | D334 beholdes |
+| E6-B2 | farm | P0 | VERIFIED | Bil og terreng i D334 | - | READ | Spor høyde til kode | Avvik i nav, vegetasjon uavklart |
+| E6-A7 | plan | P0 | VERIFIED | Rest mot vedtatt migrering | - | READ | Kontroller kode og kart | SARO, Town og pakket Freeform gjenstår |
+| E6-Q40 | review | P0 | VERIFIED | D335 pakkeløp | E6-Q39 | READ | Frys, test og retur | Krever ny gate for D335 |
+| E6-L3 | Codex | P0 | VERIFIED | Samlet rydding før D335 | E6-Q39 | ~/scratch-bm/Signal47-day-20261106 | Tørrkjøring, bevar D334, kontroller lagringer og disk | D334, D333 og D332 beholdt. 121,95 GB ledig |
+| E6-L4 | plan | P0 | VERIFIED | D335 frys, pakke og smoke | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/packdraft/package335.py | Statisk prøve og kontroll av kildebinding | Statisk sjekk og binding mot D334 |
+| E6-L5 | review | P0 | REVIEW | D335 pakket prøve og attest | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/qa/close | Uendrede krav og nye kvitteringer | Offline D334, avventer D335 |
+| E6-B4 | farm | P0 | TESTING | Mål nav og bakkekontakt | E6-B2 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/jeep | Isolert utkast med målinger | Syntaks godkjent og tidligere målinger i jeep |
+| E6-C5 | Codex | P0 | TESTING | Tidlig Linux-kontroll | E6-C1 | unreal/Signal47/Source/Signal47/Private/S47Startup.cpp | Avvis aktiv motor før RHI og behold profilvern | Godkjent i Q41, må prøves i pakke |
+| E6-Q41 | plan | P0 | VERIFIED | Tidlig prosesskontroll | E6-C1 | READ | Kontroller init og relansering | Godkjent for pakkeprøve |
+| E6-Q42 | review | P0 | VERIFIED | Hjulgeometri | E6-B2 | READ | Kontroller beregning og syntetisk prøve | Godkjent for prøve |
+| E6-Q43 | plan | P0 | REVIEW | Radio, nattluke og foto | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/qa/extra/returns | Tre profiler og D334-original | Tidligere prøver lest |
+| E6-Q44 | farm | P0 | REVIEW | Garasje, T og StationWorld | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/qa/extra/station | Tre profiler og 24 bilder | Tidligere prøver lest |
+| E6-Q45 | review | P0 | VERIFIED | Linux, Jeep og kjede | E6-Q41,E6-Q42 | READ | Gjennomgå endelig diff | Godkjent før gate |
+| E6-Q46 | plan | P0 | VERIFIED | Gjennomgå startprøve og kjørelinjer | E6-Q45 | READ | Kontroller kø, returkoder og bindinger | Reservasjonstoken rettet før test |
+| E6-A8 | review | P1 | VERIFIED | SARO mikrofon og telefon | E6-A7 | READ | Aktive foreldre og modellrettigheter | To passive, veggtelefon separat |
+| E6-A9 | review | P1 | IN_PROGRESS | SARO bindingsutkast etter D335 | E6-A8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saroprops/code | Kun isolert patch | Åpen |
+| E6-A10 | farm | P1 | IN_PROGRESS | Isolert nivåtillegg etter D335 | E6-A8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saroprops/level | Utkast uten kjøring | Åpen |
+| E6-L1 | Codex | P0 | IN_PROGRESS | Neste Linux-kandidat | E6-Q39 | unreal/Signal47/Content | Ett ekstra forsøk, full leveransekontroll | D334 beholdes |
 
 Hovedagenten koordinerer all skriving og én tung jobb via q.py. Ingen binærfiler er til redigering nå. Kjør `python3 Tools/mergegate/status.py` fra repoet for å lese tabellen og sjekke filområder.
 

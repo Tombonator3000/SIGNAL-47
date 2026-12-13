@@ -2,6 +2,10 @@
 
 [STATUS](Active/STATUS.md) fører gjeldende bygg og leveringshistorikk. [TODO](Active/TODO.md) fører oppgaver og [DECISIONS](Active/DECISIONS.md) fører vedtak. Freeform, Caliche Night Shift og Dead Air County åpnes fra samme hovedmeny. Prøv bonusmodusene med egne testprofiler.
 
+## D335 | 13.12.2026 kl. 15.16 CET
+
+Fortsett i `~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335` på codex/caliche-originalbutikk. Startpunkt 30789c948. 89 lokale Git-oppføringer før arbeidet, fasit i held.status. Uendrede arbeidskopier. Se STATUS og E6-L1. Gammel blokkering om disk og antall pakkeforsøk er avløst av E6-L3 og Toms godkjenning av ett ekstra forsøk. Sjekk alltid package-attempt, utmappen `~/scratch-bm/Signal47-day-20261106/d335`, timing, dagens prosesser og status før videre kjøring. Ikke start et nytt forsøk når et allerede er brukt. E6-Q39 gjelder tidligere kode. D335 trenger egen full gate i plaza/entry/gate/full4, godkjente pakketester, visuell kontroll, separat attest og installasjonskontroll. Behold D334.
+
 ## Utvikling etter D334 | 13.12.2026 kl. 13.45 CET
 
 Hovedgren `codex/caliche-originalbutikk`, kode 7e4344920, kart 9de258ff3. 84 tidligere lokale Git-oppføringer bevart. Kjør `python3 Tools/mergegate/status.py` for oppgaver. De fire arbeidskopiene beholdes. wt-lift fe4d50dc6 er ren. wt-loopb 2181c8434 har lokale Blender-kilder. Behold wt-n1 9d71308d8 til avtalt historiegjennomgang. Gjennomgå overlapp i fire filer før fletting.

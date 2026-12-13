@@ -79,6 +79,8 @@ Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang kre
 - [ ] **4 og 5 | Feltfoto** Kontroller samme fil og et godkjent krav på neste Linux-kandidat. Les begrunnelsen på selve OPS-skjermen og i ukesrapporten. Prøv også tavle og vegg, en lengre bildetekst, et mørkt bilde og et foto med et separat gyldig krav. Behold pris og eksisterende lagringsdata.
 - [ ] **4 | Opptak** -S47RecordingFaultTest besto 15/15 for en feil valgt før RECORD. Prøv også om s03_failure kan velges før, under og etter faktisk opptak uten forhåndsvalg. Kontroller Eligible med ledig hendelsesplass og friskt anlegg. Samme natt og neste natt med -TickerSkip har simulert pause. -TickerBlock avbryter eksplisitt. Gjenta med vanlige spillkontroller.
 
+- [ ] **E6-B4 og 3** Sammenlign hjulkontakt i Jeep 2 mot faktisk vei, ved parkering, utstigning og Fortsett. Mål vegetasjonsrøtter mot veiskulder og synlig terreng. Skill mellom underlag, pivot, editorendring og styrt rotasjon før eventuell justering. Sammenlign Melkeveien og lysfargene med lik tid, vær, eksponering og skyer. Behold den større visuelle jobben til Etappe 7.
+
 - [ ] **P0 ved lokal testing** Hindre overlapp også når spillet åpnes etter at en motorprøve har startet. Verifiser begge startrekkefølger uten å fremprovosere ny minnesvikt. Se STATUS.
 
 - [ ] **3 og 7H** D334 har VSM-køvarsel i 33 av 33 logger og én ufrigjort Vulkan-bilderessurs ved avslutning i 23. Mål samme Jeep-rute ved diner med og uten speiloppdatering. Én av 20 måleperioder overskred teksturbudsjettet. Prøv 1 064 MB i egen profil med VRAM-vern og sammenlign mot 1 000 MB før eventuelle endringer.

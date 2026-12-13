@@ -3112,3 +3112,7 @@ Nattskift på `codex/caliche-originalbutikk` (D321 fortsatt standardinstallasjon
 
 - E6-D16. Syntaks og inkrementelt bygg, 37,2 s bygg. Delprøve 29/29 med to diskreturer og tre visuelt kontrollerte bilder på 73 s med kø. Se plaza/voice/album/view1. Våtbenk, kort og storvisning. Den gjenbrukte D334-lagringen sparte en ny kjørerute som opprinnelig tok 109,1 s. Ingen måling av netto tidsgevinst på ny modul.
 - Første testprosess mistet kvitteringen med kode 143. Motoren fullførte 11 371 og avsluttet normalt. Se voice/album/retry/orphan.log. Ny isolert selvtest besto på 81,7 s. Full gate VERIFIED på 7e4344920. build 41,3 s, self 103,4 s, rx 173,0 s, evidence 232,1 s, regress 424,3 s. Sum 974,1 s med kø. 11 371 selvtestkontroller, 581 på mottakeren, 102 på bevisruten med Fortsett og 263 i regresjon med 21 gjenopprettinger fra disk. Bevis i entry/gate/full3. D334 uendret. Ingen ny pakking eller opprydding.
+
+### 13.12.2026 kl. 15.06 CET | Etappe 6 | 30789c948 på codex/caliche-originalbutikk
+
+- E6-L3. Etter tørrkjøring og kontroll mot pakkekvitteringer ble 21 genererte filer fra D329, D331 og avvist 61255d255 fjernet. 26,30 GB logisk. Ledig plass på Btrfs fra 103,36 til 121,95 GB. D334 i bruk og i reserve, D333 og D332 kontrollert. 361 filer i Saved uendret. Bevis i v2/release/d335. Tom har godkjent ett ekstra lokalt pakkeforsøk.

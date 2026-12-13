@@ -16,6 +16,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 - Kirken hadde 31 kontroller. Skolen besto 65 og 31 trinn og skolegårdens besøk. Utstyrsreisen besto 86 kontroller. Ni Night Shift-ruter godkjent. I styrt Freeform kjørte vi 641 m til gården, fotograferte lysfenomenet og kontrollerte F10, Fortsett og en flyttet kopp natt 24. Første M7 og falsk alarm ved nordgjerdet er kontrollert. Vanlig spill og oppdagbarhet gjenstår.
 - **IN PROGRESS** Videre redigering og ytelse. Jeep viste teksturvarsel, 1 013 MB ønsket av 1 000 MB. Én 14 s kjøreprøve ga 37,9 bilder/s og 24,6 ms GPU-tid. 2 530 MB videominne var ledig. Skyggekøen for ikke-Nanite-mesher og Vulkan ved avslutning må følges opp. Se [oppgavene](TODO.md) for gjenstående redigering, rutekontroll og vanlig spill.
 
+### Kandidat D335 | 13.12.2026 kl. 15.16 CET
+
+**IN PROGRESS** Tom har godkjent ett ekstra lokalt pakkeforsøk. D334 er fortsatt standard og verifisert returpunkt. Førkontroll av D334 og 361 filer i Saved besto. Ryddingen ga 121,95 GB ledig. Se E6-L3 i arbeidsdelingen.
+
+**Spillerfunn på D334** Tom opplevde bedre respons via Moonlight og mer naturlige lyskilder. Enkelte biler og objekter svever, vegetasjon kan bomme på veihøyden, og retning, detaljgrad, lysfarger og nattehimmel varierer. Det er ikke fastslått hvilke avvik som skyldes migreringen. Første måling viser at Jeep 2 har 2,199 m mellom akslene, mens fjæringen tok prøver 3,30 m fra hverandre.
+
 ### Etter D334 | Album og fotolab | 13.12.2026 kl. 13.45 CET
 
 **INTEGRATED 7e4344920.** Kortet gir plass til tekst på flere linjer. Stort bilde tilpasser metadatalinjen til bredden. Laben viser vei til mulige krav ved OPS. Ingen justering av betaling, tillit eller lagringsformat. D334 er fortsatt installert.
