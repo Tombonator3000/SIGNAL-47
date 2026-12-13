@@ -239,7 +239,7 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
   else if(FParse::Param(FCommandLine::Get(),TEXT("TickerReturnPrint")))
   {
    S47J::Set(O,TEXT("scope"),TEXT("partial-carrier-return-print"));S47J::Set(O,TEXT("partial"),true);
-   S47J::Set(O,TEXT("method"),TEXT("Original D334 exposure, positioned operator, door and safelight fixture, three native wet-bench buttons in steps mode, disk Continue, Ward reading and OPS eligibility, notebook image. No travel, week rollover or manual controls."));
+   S47J::Set(O,TEXT("method"),TEXT("Original D334 exposure, positioned operator, door and safelight fixture, three native wet-bench buttons in steps mode, disk Continue, Ward reading and OPS eligibility, notebook and enlarged view. No travel, week rollover or manual controls."));
   }
   else if(FParse::Param(FCommandLine::Get(),TEXT("TickerReturnWindow")))
   {
@@ -867,8 +867,40 @@ void FS47FreeformTest::Step(double Dt)
      if(!Check(M->Hud->ModalWidget().IsValid(),TEXT("notebook open for screen inspection")))return;
      Shot(TEXT("field-album"));Go(11);return;
     }
-    if(!Check(Stage==11&&IFileManager::Get().FileSize(*(Root/TEXT("field-lab.png")))>0
-       &&IFileManager::Get().FileSize(*(Root/TEXT("field-album.png")))>0,TEXT("both print frames written")))return;
+    const auto Book=M->Hud->ModalWidget();
+    if(!Book||Book->GetTypeAsString()!=TEXT("SS47Notebook")){Finish(false,TEXT("expected the photo notebook"));return;}
+    if(Stage==11)
+    {
+     if(!Check(Book->OnKeyDown(Book->GetCachedGeometry(),FKeyEvent(EKeys::Enter,FModifierKeysState(),0,false,0,0)).IsEventHandled(),
+        TEXT("native notebook accepts opening the selected print")))return;
+     Go(12);return;
+    }
+    if(Stage==12)
+    {
+     bool Back=false,Grade=false,Caption=false;
+     TFunction<void(TSharedRef<SWidget>)> Read=[&](TSharedRef<SWidget> W)
+     {
+      if(!W->GetVisibility().IsVisible()||W->GetRenderOpacity()<=0.f)return;
+      if(W->GetTypeAsString()==TEXT("STextBlock"))
+      {
+       const auto Size=W->GetCachedGeometry().GetLocalSize();
+       if(Size.X<=0||Size.Y<=0)return;
+       const auto Line=StaticCastSharedRef<STextBlock>(W)->GetText().ToString();
+       Back|=Line.Contains(TEXT("Back to the album"));
+       Grade|=Line.Contains(TEXT("CLEAR / SEEN"));
+       Caption|=Line==S47PhotoGaze::FieldCaption;
+       return;
+      }
+      auto* Children=W->GetChildren();
+      for(int32 I=0;Children&&I<Children->Num();++I)Read(Children->GetChildAt(I));
+     };
+     Read(Book.ToSharedRef());
+     if(!Check(Back&&Grade&&Caption,TEXT("open print has back control, grade and caption for visual inspection")))return;
+     Shot(TEXT("field-large"));Go(13);return;
+    }
+    if(!Check(Stage==13&&IFileManager::Get().FileSize(*(Root/TEXT("field-lab.png")))>0
+       &&IFileManager::Get().FileSize(*(Root/TEXT("field-album.png")))>0
+       &&IFileManager::Get().FileSize(*(Root/TEXT("field-large.png")))>0,TEXT("all three print frames written")))return;
     Finish(true,TEXT("PARTIAL: field print developed, restored and read at SARO"));return;
    }
    if(Stage==1)

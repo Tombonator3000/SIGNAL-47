@@ -3251,13 +3251,17 @@ TSharedRef<SWidget> SS47Notebook::Print(int32 I, float W, bool bBig)
 	// (.al-cap b and small: the big print's caption is read as its description, bindAlbum's show)
 	auto Cap = [bBig](TSharedRef<SWidget> T) { return bBig ? S47Kit::Readable(T) : T; };
 	TSharedRef<SWidget> Img = Tex ? StaticCastSharedRef<SWidget>(SNew(SImage).Image(Picture(Tex))) : StaticCastSharedRef<SWidget>(SNew(SBorder).BorderImage(Box(C(0x0c0c0d))));
+	// A contact print has room to grow. Keep the large print within the screen.
+	TSharedRef<SWidget> Meta = Cap(SNew(STextBlock).Text(FText::FromString(S.Meta)).Font(Hand(Sf)).ColorAndOpacity(C(0x4b4a58))
+		.WrapTextAt(bBig ? 0.f : P(Iw)));
+	if (bBig) Meta = SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left)[Meta];
 	TSharedRef<SWidget> Paper = SNew(SBorder).BorderImage(Box(C(0xebe5d4))).Padding(FMargin(P(Edge), P(Edge), P(Edge), 0))
 	[
 		SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).WidthOverride(P(Iw)).HeightOverride(P(Ih))[Img]]
 		+ SVerticalBox::Slot().AutoHeight()
 		[
-			SNew(SBox).WidthOverride(P(Iw)).HeightOverride(P(Bottom)).Padding(FMargin(0, P(0.024f * W), 0, 0)).Clipping(EWidgetClipping::ClipToBounds)
+			SNew(SBox).WidthOverride(P(Iw)).MinDesiredHeight(P(Bottom)).HeightOverride(bBig ? FOptionalSize(P(Bottom)) : FOptionalSize()).Padding(FMargin(0, P(0.024f * W), 0, 0)).Clipping(EWidgetClipping::ClipToBounds)
 			[
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()
@@ -3265,7 +3269,7 @@ TSharedRef<SWidget> SS47Notebook::Print(int32 I, float W, bool bBig)
 					SNew(SBox).MaxDesiredHeight(P(Bf * 0.98f * (bBig ? 3 : 2) * 1.25f)).Clipping(EWidgetClipping::ClipToBounds)
 					[Cap(SNew(STextBlock).Text(FText::FromString(S.Text)).Font(Hand(Bf)).ColorAndOpacity(C(0x22305a)).AutoWrapText(true).LineHeightPercentage(0.98f))]
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, P(2), 0, 0)[Cap(SNew(STextBlock).Text(FText::FromString(S.Meta)).Font(Hand(Sf)).ColorAndOpacity(C(0x4b4a58)))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, P(2), 0, 0)[Meta]
 			]
 		]
 	];
