@@ -5,6 +5,13 @@
 // after the switch has been drawn for 30 frames and two seconds; the GPU time over those two seconds goes in the log for each picture.
 //   -S47AtmosViews -S47AtmosDir=<dir> -UserDir=<isolated dir> -unattended   (-S47AtmosViewsOnly=town,sky picks views by name)
 #include "S47Atmos.h"
+#if WITH_EDITOR
+#include "S47Inter.h"
+#include "S47Obj.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#endif
 #include "S47EastWing.h"
 #include "S47Flashlight.h"
 #include "S47Night.h"
@@ -43,6 +50,55 @@
 #include "Misc/App.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47AtmosViews, Log, All);
+
+#if WITH_EDITOR
+// Geometry probe only. Do not reposition the player or decide the outcome of the picture test.
+static void S47SiteSignProbe(AS47Web* W, US47Main* M, bool bOn)
+{
+	const FString Id(TEXT("look:siteSign"));
+	const FS47WebItem* Item = W->Item(Id);
+	const FS47WebNode* N = Item ? W->Node(Item->Node) : nullptr;
+	const auto* C = N ? Cast<UPrimitiveComponent>(N->Comp.Get()) : nullptr;
+	if (!IsValid(C) || !C->IsRegistered() || !Item->bBox || !Item->bLook || W->UsableAt(C) != Id ||
+		!M->Inter || M->Web != W || !M->IsFreeform() || W->Area() != TEXT("saro") || M->World->bDriving ||
+		W->GetWorld()->GetOutermost()->GetName() != TEXT("/Game/Signal47/Maps/CalicheCounty_Main"))
+	{
+		UE_LOG(LogS47AtmosViews, Display, TEXT("S47 siteSign unavailable"));
+		return;
+	}
+	int32 Signs = 0, Drawn = 0;
+	for (int32 J = 0; J < W->PartCount(); ++J)
+	{
+		const auto* Part = W->Node(J);
+		if (!Part || Part->Name != TEXT("arrival:v2MonumentSign")) continue;
+		++Signs;
+		const auto* Mon = Cast<UStaticMeshComponent>(Part->Comp.Get());
+		if (IsValid(Mon) && Mon->IsRegistered() && Mon->IsVisible() && !Mon->bHiddenInGame && W->ObjAt(J).Shown()
+			&& Mon->GetComponentTransform().Equals(FTransform(FVector(-730,1550,-60)), .01)
+			&& GetNameSafe(Mon->GetStaticMesh()) == TEXT("SM_SaroV2_MonumentSign")) ++Drawn;
+	}
+	const FVector At = C->GetComponentLocation();
+	const FVector Lo = S47Three::ToUE(Item->Min), Hi = S47Three::ToUE(Item->Max);
+	UE_LOG(LogS47AtmosViews, Display, TEXT("S47 siteSign phase=%d node=%d parent=%d geo=%d uid=%u shown=%d query=%d signs=%d drawn=%d at=%.2f,%.2f,%.2f min=%.2f,%.2f,%.2f max=%.2f,%.2f,%.2f"),
+		int32(bOn), Item->Node, N->Parent, N->Geo, C->GetUniqueID(), int32(W->ObjAt(Item->Node).Shown()),
+		int32(C->IsQueryCollisionEnabled() && C->GetCollisionResponseToChannel(ECC_GameTraceChannel1) == ECR_Block),
+		Signs, Drawn, At.X, At.Y, At.Z, Lo.X, Lo.Y, Lo.Z, Hi.X, Hi.Y, Hi.Z);
+	struct FSiteRay { const TCHAR* Name; FVector Eye, Aim; };
+	const FSiteRay Rays[] = {
+		{ TEXT("west"), FVector(-1000,1550,105), FVector(-750,1550,20) },
+		{ TEXT("east"), FVector(-460,1550,105), FVector(-710,1550,20) },
+		{ TEXT("old"), FVector(-1700,2080,105), FVector(-1450,2080,5) }
+	};
+	for (const auto& Ray : Rays)
+	{
+		FString Got, Words;
+		const bool bHit = M->Inter->ExamineAt(Ray.Eye, Ray.Aim-Ray.Eye, Got, Words);
+		const bool bWords = Words == TEXT("SARO. SOUTHWEST ASTRONOMICAL RESEARCH OBSERVATORY. AUTHORIZED VEHICLES ONLY. NO VISITORS AFTER DARK. Sun-bleached on the side facing the highway.");
+		UE_LOG(LogS47AtmosViews, Display, TEXT("S47 siteSign ray=%s hit=%d id=%s text=%d"), Ray.Name,
+			int32(bHit), Got.IsEmpty() ? TEXT("-") : *Got, int32(bWords));
+	}
+}
+#endif
 
 namespace S47AtmosViewsLocal
 {
@@ -654,6 +710,10 @@ void S47Atmos::BeginViews(AS47Web* W)
 		const bool bMoodView = SAV::bHeroMode || FString(V.Place).StartsWith(TEXT("f6-")) || FString(V.Place).Contains(TEXT("mood"));
 		if (Now - State->Since < SAV::SettleSecs * (bMoodView ? 2. : 1.) || GFrameCounter - State->SinceFrame < uint64(SAV::SettleFrames)) return;
 		const bool bOn = State->Phase == SAV::EPhase::On;
+#if WITH_EDITOR
+		if (FParse::Param(FCommandLine::Get(), TEXT("S47SiteSignAudit")) && FString(V.Place) == TEXT("hero-shell-dusk-west"))
+			S47SiteSignProbe(Web, M, bOn);
+#endif
 		const FString Name = FString::Printf(TEXT("%02d-%s-%s-%s.png"), State->Index + 1, V.Place, *SAV::HourText(V.Hour), bOn ? TEXT("on") : TEXT("off"));
 		const FString File = State->Dir / Name;
 		IFileManager::Get().MakeDirectory(*State->Dir, true);

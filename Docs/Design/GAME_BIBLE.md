@@ -476,6 +476,12 @@ Albumet skal la spilleren se egne bilder. Eventuell kasting i Freeform krever et
 
 **Videre forslag:** Kjøpte eller funne plakater og gjenstander kan gjøre andre rom personlige. De trenger bestemte kilder, plassering, lagring og en håndtering som ikke blokkerer arbeidsflater, dører eller fluktruter. Fri dekorering av alle rom er ikke automatisk del av første omfang.
 
+### Like viktig å høre som å se
+
+Lyd og grafikk har lik prioritet. Når operatøren slår av strømmen, kan vifta gå noen omdreininger til. I stillheten blir skrittene ute ved gjerdet hørbare. Spilleren kan gå til vinduet, følge sporet eller bli ved mottakeren. Et avvik på instrumentet eller et avtrykk i støvet skal også kunne lede en spiller som ikke hører skrittene.
+
+Gi hvert sted en normal lyd spilleren kan lære. La avviket komme fra samme sted og samme hendelse som signalet, lyset og senere funn. En radio som skurrer kan fortelle at noe er nær. Den skal ikke avsløre om det er farlig. Prøv først med bildet skjult, så med lyden av. [Lydregi gjennom måneden](World/AudioDirector/LYDREGI.md) knytter dette til natt 4 og den 47 sekunder lange avreisen.
+
 ### Lydens roller
 
 Miljølyd etablerer stedet før skrekk: vifter, lysrør, transformator, tastatur, printer, motor, dekk, radio, kjøleskap og mennesker har konkrete kilder og rom. Senere fravær, feil plassering eller uventet gjentakelse av kjente lyder kan skape uro. Stillhet skal få plass og ha betydning for spillerens valg.

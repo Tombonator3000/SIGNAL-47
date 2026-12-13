@@ -18,6 +18,66 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/ScopeExit.h"
 #include "S47WorldLayer.h"
+#include "S47Props.h"
+#include "S47Obj.h"
+#include "S47Fab1123B.h"
+#include "S47OptionalMeshPart.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+
+bool S47ReuseBuildShell(AS47Web* Web, UStaticMeshComponent* Shell);
+bool S47ReuseShellBounce(AS47Web* Web, UStaticMeshComponent* Shell);
+
+struct FS47ShellReuse
+{
+ TWeakObjectPtr<AS47OptionalMeshPart> Part;
+ TWeakObjectPtr<UStaticMeshComponent> Mesh;
+ TArray<TWeakObjectPtr<UMaterialInterface>> Slots;
+ bool Original(UWorld* World, bool First)
+ {
+  const FName Tag(TEXT("S47SaroPart.lived.LivedSaroShell"));
+  const FString Path(TEXT("/Game/Lived/Shell/SM_Lived_SaroShell.SM_Lived_SaroShell"));
+  int32 Copies=0;
+  AActor* Owner=nullptr;
+  for(ULevel* L:World->GetLevels())if(IsValid(L))for(AActor* A:L->Actors)if(IsValid(A))
+  {
+   if(A->ActorHasTag(Tag)){if(Owner)return false;Owner=A;}
+   for(UActorComponent* P:A->GetComponents())
+    if(auto* C=Cast<UStaticMeshComponent>(P);IsValid(C)&&C->IsRegistered()&&C->GetStaticMesh()&&C->GetStaticMesh()->GetPathName()==Path)++Copies;
+  }
+  auto* A=Cast<AS47OptionalMeshPart>(Owner);
+  auto* C=A?A->StaticMeshComponent.Get():nullptr;
+  if(Copies!=1||!A||!IsValid(C)||A->Tags.Num()!=1||!A->IsHidden()||A->GetActorEnableCollision()
+   ||A->GetLevel()->GetOutermost()->GetName()!=TEXT("/Game/Signal47/Maps/SARO_Observatory")
+   ||C->GetOwner()!=A||!C->IsRegistered()||!C->GetVisibleFlag()||C->bHiddenInGame||!C->CastShadow
+   ||C->GetAttachParent()!=A->GetRootComponent()||!C->GetComponentTransform().Equals(FTransform::Identity,.0001)
+   ||C->BodyInstance.GetCollisionEnabled(false)!=ECollisionEnabled::NoCollision
+   ||!AS47OptionalMeshPart::HasPlacementResponses(C,false)||C->CanEverAffectNavigation()||C->GetGenerateOverlapEvents()
+   ||!C->LightingChannels.bChannel0||C->LightingChannels.bChannel1||C->LightingChannels.bChannel2
+   ||!C->GetStaticMesh()||C->GetStaticMesh()->GetPathName()!=Path||C->GetNumMaterials()!=8)return false;
+  if(First){Part=A;Mesh=C;}
+  if(Part.Get()!=A||Mesh.Get()!=C)return false;
+  for(int32 I=0;I<8;++I)
+  {
+   auto* Mat=C->GetMaterial(I);
+   if(!IsValid(Mat))return false;
+   if(First)Slots.Add(Mat);
+   if(!Slots.IsValidIndex(I)||Slots[I].Get()!=Mat)return false;
+  }
+  return Slots.Num()==8&&S47ReuseShellBounce(nullptr,C);
+ }
+ bool Borrow(AS47Web* Web,int32 Round)
+ {
+  auto* A=Part.Get();
+  auto* C=Mesh.Get();
+  if(!A||!C||!Web->SaroLayer||!Web->SaroLayer->Borrows(A)||!A->IsHidden()||Web->NodeOf(C)!=INDEX_NONE
+   ||!S47ReuseBuildShell(Web,C)||A->IsHidden()||A->GetActorEnableCollision()||!S47ReuseShellBounce(Web,C))return false;
+  Web->SetVisible(Web->NodeOf(C),false);
+  if(C->GetVisibleFlag()||!C->IsRegistered()||C->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)return false;
+  UE_LOG(LogTemp,Display,TEXT("S47 shell reuse claim round=%d actor=%u mesh=%u channel2=1 visible=0 slots=8"),Round,A->GetUniqueID(),C->GetUniqueID());
+  return true;
+ }
+};
 
 static bool S47CheckOwners(UWorld* W, int32 WantedWeb, int32 WantedStory)
 {
@@ -127,6 +187,89 @@ struct FS47ArrivalReuse
 	}
 };
 
+// Editor-only probe of the three *current* Web-owned packing table props. No pumping the clock,
+// no resetting the production cache between rounds. Inspect all phases even on a failed toggle.
+struct FS47PackingProbe
+{
+	TWeakObjectPtr<UStaticMeshComponent> Live[3];
+
+	bool Measure(AS47Web* Web, int32 Round, const TCHAR* Phase, bool bOn)
+	{
+		static const TCHAR* const Roles[] = { TEXT("Toolbox"), TEXT("HandTools"), TEXT("WireSpool") };
+		static const double X[] = { 797590., 797705., 797800. };
+		const int32 Parent = Web->Handle(TEXT("world.town.group"));
+		const auto* Root = Web->Node(Parent);
+		bool Good = Root && Web->Area() == TEXT("diner") && Web->ObjAt(Parent).Shown() && S47Fab1123B::On() == bOn;
+		FCollisionResponseContainer Mask(ECR_Ignore);
+		Mask.SetResponse(ECC_Visibility, ECR_Block);
+		const auto Mode = bOn ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision;
+		for (int32 I = 0; I < 3; ++I)
+		{
+			const FString Id = FString(TEXT("fab1123bPack")) + Roles[I];
+			const FString Name = TEXT("prop:") + Id;
+			UStaticMeshComponent* C = AS47Props::PlacedMesh(Id);
+			if (!IsValid(C)) { UE_LOG(LogTemp, Error, TEXT("S47 Pack missing %s"), *Id); Good = false; continue; }
+			if (!Live[I].IsValid()) Live[I] = C;
+			const int32 Index = Web->NodeOf(C);
+			const auto* N = Web->Node(Index);
+			int32 Named = 0, Copies = 0;
+			for (int32 J = 0; J < Web->PartCount(); ++J)
+				if (const auto* P = Web->Node(J); P && P->Name == Name) ++Named;
+			const FString Mesh = FString::Printf(TEXT("/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_%s.SM_Fab1123_%s"), Roles[I], Roles[I]);
+			const FString Slot = FString::Printf(TEXT("/Game/Licensed/Fab20261123/Meshes/Materials/M_Fab1123_%s.M_Fab1123_%s"), Roles[I], Roles[I]);
+			for (ULevel* Level : Web->GetWorld()->GetLevels()) if (IsValid(Level))
+				for (AActor* A : Level->Actors) if (IsValid(A))
+					for (UActorComponent* Part : A->GetComponents())
+						if (auto* Other = Cast<UStaticMeshComponent>(Part); IsValid(Other) && Other->IsRegistered()
+							&& Other->GetStaticMesh() == C->GetStaticMesh()) ++Copies;
+			const FTransform Plan(FRotator(0., I == 1 ? -90. : 0., 0.), FVector(X[I], 219865., 1222.56));
+			const bool Pose = C->GetComponentTransform().Equals(Plan, .001);
+			const bool Bound = Root && N && N->Parent == Parent && N->Name == Name && N->Comp.Get() == C && N->bVis
+				&& C->GetOwner() == Web && C->IsRegistered() && C->GetAttachParent() == (Root->Comp.IsValid() ? Root->Comp.Get() : Web->GetRootComponent())
+				&& Web->ObjAt(Index).Shown() && Web->UsableAt(C).IsEmpty() && Live[I].Get() == C;
+			const bool Query = C->GetCollisionEnabled() == Mode && C->BodyInstance.GetCollisionEnabled(false) == Mode
+				&& C->GetCollisionResponseToChannels() == Mask && !Web->Colliders().ContainsByPredicate([&](const FS47Rect& R)
+				{ return R.Id == Name || R.Id.StartsWith(Name + TEXT(":")); });
+			const bool Draw = C->IsVisible() && !Web->IsHidden() && !C->bHiddenInGame;
+			const bool Correct = Pose && Bound && Named == 1 && Copies == 1 && Query && Draw == bOn
+				&& C->GetVisibleFlag() && bool(C->bHiddenInGame) != bOn && C->CastShadow && C->bReceivesDecals
+				&& C->GetNumMaterials() == 1 && Mesh == GetPathNameSafe(C->GetStaticMesh()) && Slot == GetPathNameSafe(C->GetMaterial(0));
+			UE_LOG(LogTemp, Display, TEXT("S47 Pack round=%d phase=%s id=%s uid=%u bound=%d nodes=%d copies=%d pose=%d drawn=%d hidden=%d queryOnly=%d collisionOK=%d ok=%d mesh=%s slot=%s"),
+				Round, Phase, *Id, C->GetUniqueID(), int32(Bound), Named, Copies, int32(Pose), int32(Draw), int32(C->bHiddenInGame),
+				int32(C->GetCollisionEnabled() == ECollisionEnabled::QueryOnly), int32(Query), int32(Correct),
+				*GetPathNameSafe(C->GetStaticMesh()), *GetPathNameSafe(C->GetMaterial(0)));
+			Good &= Correct;
+		}
+		return Good;
+	}
+
+	bool Cycle(AS47Web* Web, int32 Round)
+	{
+		if (Web->Area() != TEXT("saro") || !S47Fab1123B::On() || S47Fab1123B::PumpOn()) return false;
+		Web->Enter(TEXT("diner"));
+		S47Fab1123B::Reconcile(Web);
+		bool Good = Measure(Web, Round, TEXT("on"), true);
+		S47Fab1123B::DevBefore(true);
+		S47Fab1123B::Reconcile(Web);
+		Good &= Measure(Web, Round, TEXT("off"), false);
+		S47Fab1123B::DevBefore(false);
+		S47Fab1123B::Reconcile(Web);
+		Good &= Measure(Web, Round, TEXT("restore"), true);
+		Web->Enter(TEXT("saro"));
+		for (const auto& Item : Live) if (!Item.IsValid() || Item->GetVisibleFlag()) Good = false;
+		UE_LOG(LogTemp, Display, TEXT("S47 Pack round=%d cycle=%d area=%s"), Round, int32(Good), *Web->Area());
+		return Good && Web->Area() == TEXT("saro");
+	}
+
+	bool Returned(int32 Round) const
+	{
+		int32 Left = 0;
+		for (const auto& Item : Live) if (Item.IsValid()) ++Left;
+		UE_LOG(LogTemp, Display, TEXT("S47 Pack round=%d stillLive=%d"), Round, Left);
+		return Left == 0;
+	}
+};
+
 // Real Web BeginPlay/EndPlay in the same game world, before HUD timers or a player session.
 // Keep all five authored streams and their original level objects. Only projections may come and go.
 static bool S47CheckWebReuse(UWorld* W)
@@ -163,6 +306,19 @@ static bool S47CheckWebReuse(UWorld* W)
 	TSet<TWeakObjectPtr<AActor>> Original;
 	for (AActor* A : W->PersistentLevel->Actors) if (IsValid(A)) Original.Add(A);
 	const bool bArrival = FParse::Param(FCommandLine::Get(), TEXT("S47ArrivalDecalAudit"));
+	const bool bShell=FParse::Param(FCommandLine::Get(),TEXT("S47ShellAudit"));
+	const bool bPack = FParse::Param(FCommandLine::Get(), TEXT("S47PackAudit"));
+	// One optional lease probe per isolated world. Shell reuse calls BuildOutside directly.
+	if (int32(bPack) + int32(bShell) + int32(bArrival) > 1
+		|| (bShell && FParse::Param(FCommandLine::Get(), TEXT("S47LivedOff")))
+		|| (bPack && (FParse::Param(FCommandLine::Get(), TEXT("S47PropsOff"))
+			|| FParse::Param(FCommandLine::Get(), TEXT("S47Fab1123Off")))))
+	{
+		UE_LOG(LogTemp, Error, TEXT("S47 incompatible Web probe flags"));
+		return false;
+	}
+	FS47ShellReuse Shell;
+	if(bShell&&!Shell.Original(W,true))return false;
 	FS47ArrivalReuse Arrival;
 	ON_SCOPE_EXIT { if (Arrival.Changed.IsValid()) Arrival.UndoOverride(); };
 	for (int32 Round = 1; Round <= 2; ++Round)
@@ -172,10 +328,19 @@ static bool S47CheckWebReuse(UWorld* W)
 		if (!IsValid(Web) || !Web->HasActorBegunPlay() || !Web->IsLoaded() || !Web->HasBakedTerrainRoads()
 			|| !Web->HasBakedOutposts() || !S47CheckOwners(W, 1, 0) || !SameLevels()
 			|| W->GetStreamingLevels().Num() != 8 || FixtureLights() != 18) return false;
+		FS47PackingProbe Pack;
+		const bool bToggled = !bPack || Pack.Cycle(Web, Round);
 		const bool bClaimed = !bArrival || Arrival.Borrow(Web, Round);
+		const bool bShellOk=!bShell||Shell.Borrow(Web,Round);
 		if (!Web->Destroy()) return false;
 		FS47WorldLayer::FlushRetired(W);
 		W->FlushLevelStreaming(EFlushLevelStreamingType::Full);
+		if (bPack && (!Pack.Returned(Round) || !bToggled)) return false;
+		if(bShell)
+		{
+			if(!bShellOk||!Shell.Original(W,false))return false;
+			UE_LOG(LogTemp,Display,TEXT("S47 shell reuse returned round=%d actor=%u mesh=%u channel2=0 visible=1 slots=8"),Round,Shell.Part->GetUniqueID(),Shell.Mesh->GetUniqueID());
+		}
 		if (bArrival)
 		{
 			if (!bClaimed || (Round == 2 && !Arrival.UndoOverride()) || !Arrival.Original()) return false;
@@ -207,6 +372,13 @@ bool S47TestBorrowedLayers(UWorld* World);
 void AS47GameMode::StartPlay()
 {
 	const auto* Cmd = FCommandLine::Get();
+	if ((FParse::Param(Cmd, TEXT("S47PackAudit")) && !FParse::Param(Cmd, TEXT("S47WebReuseTest")))
+		|| (FParse::Param(Cmd, TEXT("S47ShellAudit")) && FParse::Param(Cmd, TEXT("S47LayerReuseTest"))))
+	{
+		UE_LOG(LogTemp, Error, TEXT("S47 requested audit on unsupported test route"));
+		FPlatformMisc::RequestExitWithStatus(false, 1);
+		return;
+	}
 	if (int32(FParse::Param(Cmd, TEXT("S47WebReuseTest"))) + int32(FParse::Param(Cmd, TEXT("S47LayerReuseTest")))
 		+ int32(FParse::Param(Cmd, TEXT("S47OwnerAudit"))) > 1)
 	{

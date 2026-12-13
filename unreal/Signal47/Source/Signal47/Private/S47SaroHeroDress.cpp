@@ -316,12 +316,19 @@ namespace S47SaroHeroDressLocal
 			for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
 			{
 				UStaticMeshComponent* C = *It;
-				if (C->GetWorld() != W->GetWorld() || C->IsTemplate() || !C->IsRegistered() || !C->GetName().StartsWith(TEXT("LivedSaro"))) continue;
+				if (C->GetWorld() != W->GetWorld() || C->IsTemplate() || !C->IsRegistered()) continue;
+				const bool bShell = C->GetOwner() && C->GetOwner()->ActorHasTag(TEXT("S47SaroPart.lived.LivedSaroShell"));
+				if (bShell)
+				{
+					const auto* N = W->Node(W->NodeOf(C));
+					if (!N || N->Name != TEXT("LivedSaroShell") || C->GetOwner()->IsHidden()) continue;
+				}
+				else if (!C->GetName().StartsWith(TEXT("LivedSaro"))) continue;
 				if (St.Channels.ContainsByPredicate([C](const FState::FChannel& Ch) { return Ch.Comp.Get() == C; })) continue;
 				FState::FChannel Ch; Ch.Comp = C; Ch.Was = C->LightingChannels;
 				C->SetLightingChannels(Ch.Was.bChannel0, Ch.Was.bChannel1, true);
 				St.Channels.Add(Ch);
-				if (Names.Len() < 400) Names += TEXT(" ") + C->GetName();
+				if (Names.Len() < 400) Names += TEXT(" ") + (bShell ? FString(TEXT("LivedSaroShell")) : C->GetName());
 			}
 			if (St.Channels.Num() > Had) { if (Had == 0) St.ChannelFoundAt = Now; UE_LOG(LogS47SaroHeroDress, Display, TEXT("S47: SARO hero annex: %d wall parts in the bounce sources' own lighting channel (%d in all):%s"), St.Channels.Num() - Had, St.Channels.Num(), *Names); }
 			else if (bFirst && St.ChannelSeeks == 6) { UE_LOG(LogS47SaroHeroDress, Warning, TEXT("S47: SARO hero annex: no LivedSaro wall part found, the bounce sources light all as in round 9")); }
@@ -1958,6 +1965,17 @@ namespace S47SaroHeroDressLocal
 }
 namespace SSD = S47SaroHeroDressLocal;
 
+void FS47SaroHero::ReturnShellChannel(UStaticMeshComponent* Shell)
+{
+	SSD::St.Channels.RemoveAll([Shell](const SSD::FState::FChannel& Ch)
+	{
+		if (Ch.Comp.Get() != Shell) return false;
+		const auto Now = Shell->LightingChannels;
+		if (!Ch.Was.bChannel2 && Now.bChannel2) Shell->SetLightingChannels(Now.bChannel0, Now.bChannel1, false);
+		return true;
+	});
+}
+
 void FS47SaroHero::Dress(AS47Web* W, bool bOn, float Night, float Wet, float LampK, float LampCd, const FVector& EyeThree, const FTable& T)
 {
 	if (!W) return;
@@ -1996,3 +2014,18 @@ void FS47SaroHero::Dress(AS47Web* W, bool bOn, float Night, float Wet, float Lam
 	SSD::StepPaint(W, FMath::Clamp(Night, 0.f, 1.f), T);
 	SSD::StepGround(FMath::Clamp(Wet, 0.f, 1.f), FMath::Clamp(Night, 0.f, 1.f), T);
 }
+
+#if WITH_EDITOR
+// The ordinary owner transition clears stale Web state. Only run the wall-channel pass.
+bool S47ReuseShellBounce(AS47Web* Web, UStaticMeshComponent* Shell)
+{
+ const auto Tracked=[Shell]() { return SSD::St.Channels.ContainsByPredicate(
+  [Shell](const SSD::FState::FChannel& Ch) { return Ch.Comp.Get()==Shell; }); };
+ if(!Web)return !Tracked()&&!Shell->LightingChannels.bChannel2;
+ if(SSD::St.bBuilt||SSD::St.Web.IsValid()||Tracked()||Shell->LightingChannels.bChannel2)return false;
+ const FS47SaroHero::FTable Table;
+ FS47SaroHero::Dress(Web,false,0.f,0.f,0.f,0.f,FVector::ZeroVector,Table);
+ SSD::StepFillChannel(Table);
+ return Tracked()&&Shell->LightingChannels.bChannel2&&SSD::St.Channels.Num()==2;
+}
+#endif

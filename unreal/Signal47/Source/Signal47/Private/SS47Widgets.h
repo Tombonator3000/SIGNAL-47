@@ -79,6 +79,8 @@ public:
 	bool LocationCard(const FString& Line1, const FString& Line2, const FString& Line3);
 	void Fade(bool bOn, const FString& Text);
 	bool IsFaded() const { return bFadeOn; }
+	// The trip can release input before the last visible fade frame.
+	bool IsClearForRoutePhoto() const { return !bFadeOn && FadeAlpha == 0.f && FlashT == 0.f; }
 	// UI.ts: the objective line (top left), a closer look's words (under the crosshair), the
 	// amber seconds clock, the field camera's viewfinder and its shutter
 	void Objective(const FString& Text);

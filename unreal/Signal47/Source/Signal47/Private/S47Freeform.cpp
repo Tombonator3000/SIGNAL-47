@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "Misc/Paths.h"
 #include "S47FieldTicker.h"
 #include "S47HiveFieldManifest.h"
 #include "S47NightTally.h"
@@ -366,6 +367,46 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  Settle=CrossSample=AudioCursor=AutosaveAt=IntegrationPulse=0;CrossPoint=0;bCrossRunning=false;ArrayJob.Empty();
  SkyFix.Reset();SkyFixJob.Empty();SkyTabKey.Empty();SkyHandAt=-1; // RX-ACQUIRE-SKY-20261113: no chart, page or hand-over carried from another game
  if(!Saved&&bOneNight){Tutorial=0;WorldClock=17*3600+20*60;} // Story's one night: day 1, from the drive to SARO at 17:20 (Tom 12 Nov: like the old Story; at SARO about 18:00), nothing to teach
+#if WITH_EDITOR
+ // D23: one searched fixture, seeded at new game creation, before any job-dependent plan.
+ // Continue reads the ordinary save below. Never rewrite that save or its seed.
+ bool bTownProbe=false;
+ if(M&&M->Freeform.Get()==this&&M->Flow&&M->Flow->bDevRun&&M->Flow->CaseId==0&&!bOneNight
+    &&FParse::Param(FCommandLine::Get(),TEXT("S47TownMidnightProbe"))&&FParse::Param(FCommandLine::Get(),TEXT("unattended")))
+ {
+  TArray<FString> Tokens,Args;FCommandLine::Parse(FCommandLine::Get(),Tokens,Args);
+  FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
+  const FString Base=FPaths::GetPath(User);
+  bTownProbe=Args.Contains(TEXT("S47TownSeed=485430"))&&Args.Contains(TEXT("S47AnchorShotsT=only"))&&Args.Contains(TEXT("S47Freeform"))
+   &&(Args.Contains(TEXT("S47TownBudget=T1"))||Args.Contains(TEXT("S47TownBudget=T2"))||Args.Contains(TEXT("S47TownBudget=T5")))
+   &&FPaths::GetPath(Base)==TEXT("/tmp")&&Base.StartsWith(TEXT("/tmp/s47-budget-"),ESearchCase::CaseSensitive)&&!Base.Contains(TEXT(".."))
+   &&User.Equals(Base/TEXT("run"),ESearchCase::CaseSensitive)&&Args.Contains(FString(TEXT("S47AnchorShots="))+(Base/TEXT("shots")));
+  const TArray<FString> Only={TEXT("S47TownMidnightProbe"),TEXT("S47Freeform"),TEXT("S47AnchorShotsT=only"),
+   TEXT("S47TownSeed=485430"),TEXT("S47TownBudget=T1"),TEXT("S47TownBudget=T2"),TEXT("S47TownBudget=T5"),
+   FString(TEXT("S47AnchorShots="))+(Base/TEXT("shots")),TEXT("S47Relaunched"),TEXT("S47NoStartup"),
+   FString(TEXT("UserDir="))+User,TEXT("unattended")};
+  TSet<FString> ProbeFlags;int32 ProbeCaseCount=0;
+  for(const FString& Arg:Args)
+  {
+   if(Arg.StartsWith(TEXT("S47TownBudget=")))++ProbeCaseCount;
+   if(Arg.StartsWith(TEXT("S47"))||Arg.StartsWith(TEXT("UserDir"))||Arg.StartsWith(TEXT("unattended")))
+   {
+    if(!Only.Contains(Arg)||ProbeFlags.Contains(Arg))bTownProbe=false;
+    ProbeFlags.Add(Arg);
+   }
+   if(Arg.StartsWith(TEXT("ExecCmds"))||Arg.StartsWith(TEXT("ini:")))bTownProbe=false;
+  }
+  bTownProbe&=ProbeCaseCount==1&&ProbeFlags.Contains(TEXT("S47TownMidnightProbe"))&&ProbeFlags.Contains(TEXT("unattended"))
+   &&ProbeFlags.Contains(FString(TEXT("UserDir="))+User)&&Base.Len()==24;
+  if(bTownProbe)TestLiveRules();
+ }
+ if(bTownProbe)
+ {
+  JobSeed=Saved?S47J::Int(Saved,TEXT("jobSeed"),0):485430;
+  if(!Saved)UE_LOG(LogTemp,Display,TEXT("S47: town probe searched new game seed %d before plans, live %d"),JobSeed,int32(RulesLive()));
+ }
+ else
+#endif
  JobSeed=M&&M->Flow&&!M->Flow->bDevRun?int32(FDateTime::UtcNow().GetTicks()^FPlatformTime::Cycles64()):470047;
  S47AlienAgenda::SetTrail(JobSeed,S47AlienAgenda::TrailFor(JobSeed)); // ALIEN-AGENDA-20261124: a new game's place from 1947 (a save's below)
  Journal.Load(S47J::Obj(Saved,TEXT("journal")));

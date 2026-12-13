@@ -802,7 +802,26 @@ double S47AlienPath::DoorWidth(const FGrid& G,const FBoxId& Door)
  return Narrowest>1e8?0.:Narrowest;
 }
 
+S47AlienPath::FGrid S47AlienPath::FGrid::RouteSnapshot() const
+{
+ check(Ready()&&!Settling());
+ FGrid R;
+ R.Min=Min;R.Max=Max;R.W=W;R.H=H;R.PartCount=PartCount;
+ R.Cell=Cell;R.Dist=Dist;R.Part=Part;
+ R.Src.Rooms=Src.Rooms;R.Src.Solid=Src.Solid;R.Src.Shut=Src.Shut;
+ R.Cost.Init(0.f,W*H);R.Came.Init(-1,W*H);R.Seen.Init(0u,W*H);
+ R.bReady=true;
+ return R;
+}
+
 bool S47AlienPath::Audit(const FGrid& G,const TArray<FVector2D>& Spawns,TArray<FString>& Lines)
+{
+ FAuditCounts Counts;
+ const bool bRoutes=AuditRoutes(G,Spawns,Lines,Counts);
+ return G.Ready()&&AuditDoors(G,Lines)&&bRoutes;
+}
+
+bool S47AlienPath::AuditRoutes(const FGrid& G,const TArray<FVector2D>& Spawns,TArray<FString>& Lines,FAuditCounts& Counts)
 {
  using namespace S47AlienPathLocal;
  bool bOk=true;
@@ -866,6 +885,7 @@ bool S47AlienPath::Audit(const FGrid& G,const TArray<FVector2D>& Spawns,TArray<F
   return Ids.IsEmpty()?FString(TEXT("a shut door on the way")):Ids;
  };
  // every room from every way in, and from the first room
+ const auto Query=[&](const FVector2D& A,const FVector2D& B,TArray<FVector2D>& P){++Counts.Paths;return G.Path(A,B,P);};
  int32 Ways=0,Reached=0,Behind=0;
  for(int32 R=0;R<In.Rooms.Num();++R)
  {
@@ -875,7 +895,7 @@ bool S47AlienPath::Audit(const FGrid& G,const TArray<FVector2D>& Spawns,TArray<F
   for(int32 S=0;S<Spawns.Num();++S)
   {
    ++Ways;
-   if(G.Path(Spawns[S],Stand[R],P)&&G.Path(Stand[R],Spawns[S],P)){++Reached;continue;}
+   if(Query(Spawns[S],Stand[R],P)&&Query(Stand[R],Spawns[S],P)){++Reached;continue;}
    FVector2D From;
    const int32 T=G.Nearest(Spawns[S],3.,From)?ThroughAt(From):-1;
    if(T>=0&&T==ThroughAt(Stand[R]))++Shut;
@@ -884,6 +904,7 @@ bool S47AlienPath::Audit(const FGrid& G,const TArray<FVector2D>& Spawns,TArray<F
   if(R>0&&Has[0])
   {
    ++Ways;
+   ++Counts.Same;
    if(G.Same(Stand[0],Stand[R]))++Reached;
    else if(const int32 T=ThroughAt(Stand[0]);T>=0&&T==ThroughAt(Stand[R]))ShutFrom0=1;
    else Fail(FString::Printf(TEXT("room %s cannot be reached from room %s"),*In.Rooms[R].Id,*In.Rooms[0].Id));
@@ -896,6 +917,15 @@ bool S47AlienPath::Audit(const FGrid& G,const TArray<FVector2D>& Spawns,TArray<F
   }
  }
  Lines.Add(FString::Printf(TEXT("%d rooms, %d ways in: %d of %d ways through found, %d behind a shut door; %d connected parts"),In.Rooms.Num(),Spawns.Num(),Reached,Ways,Behind,G.Parts()));
+ return bOk;
+}
+
+bool S47AlienPath::AuditDoors(const FGrid& G,TArray<FString>& Lines)
+{
+ using namespace S47AlienPathLocal;
+ bool bOk=true;
+ const FInput& In=G.Input();
+ const auto Fail=[&](const FString& S){bOk=false;Lines.Add(TEXT("FAIL ")+S);};
  // every door: wide enough for a body, and joined to walk on both sides with no gap
  for(const FBoxId& D:In.Doors)
  {
@@ -998,6 +1028,16 @@ bool S47AlienPath::SelfTest(TArray<FString>& Lines)
   TArray<FString> L;
   const TArray<FVector2D> Spawns={Yard,FVector2D(-12,-9),FVector2D(0,15)};
   Check(Audit(G,Spawns,L),TEXT("the audit passes the station as built"));
+  {
+   const FGrid Copy=G.RouteSnapshot();
+   TArray<FString> Split,Doors;FAuditCounts Counts;
+   const bool bDoors=AuditDoors(G,Doors);
+   const bool bRoutes=AuditRoutes(Copy,Spawns,Split,Counts);
+   Split.Append(Doors);
+   Check(!Copy.Input().Land&&!Copy.Input().Ground&&bDoors&&bRoutes&&Split==L
+    &&Counts.Paths==2*Spawns.Num()*In.Rooms.Num()&&Counts.Same==In.Rooms.Num()-1,
+    TEXT("isolated audit preserves all station routes in both directions, door findings and room links"));
+  }
   FInput Cut=In;Cut.Walk.RemoveAt(2);Cut.Doors.RemoveAt(0);
   // (REVIEW3-20261125: bounded like the grid above, and said if it never got read)
   FGrid Gc;Gc.Begin(Cut);{int32 N=0;while(!Gc.Build(1<<20)&&++N<400){}}

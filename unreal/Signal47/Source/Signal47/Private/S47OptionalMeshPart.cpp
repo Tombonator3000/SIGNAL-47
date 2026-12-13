@@ -80,7 +80,8 @@ void AS47OptionalMeshPart::RefreshPart()
 	C->SetStaticMesh(Model);
 	C->SetCastShadow(bCastShadow);
 	// These passive level parts inherit room visibility, never overlaps or navigation.
-	if (ActorHasTag(TEXT("S47SaroPart.control.LivedControlFloor"))
+	if (ActorHasTag(TEXT("S47SaroPart.lived.LivedSaroShell"))
+		|| ActorHasTag(TEXT("S47SaroPart.control.LivedControlFloor"))
 		|| ActorHasTag(TEXT("S47SaroPart.control.Saro1986_RX3Detail"))
 		|| ActorHasTag(TEXT("S47SaroPart.control.Saro1986_ConsoleTrim")))
 	{

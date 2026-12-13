@@ -1,4 +1,9 @@
 #include "S47FreeformTest.h"
+#if PLATFORM_LINUX
+#include <unistd.h>
+#include <sys/stat.h>
+#include <cerrno>
+#endif
 #include "S47Convent.h"
 #include "S47EastWing.h"
 #include "Components/RectLightComponent.h"
@@ -134,6 +139,13 @@ namespace
  }
 }
 
+#if !UE_BUILD_SHIPPING
+namespace S47RecordingProbe
+{
+ void Request(const FS47FreeformDirector* Owner,bool Want);
+ bool Consume();
+}
+#endif
 bool FS47FreeformTest::Check(bool Good,const FString& Text)
 {
  ++Checks;auto O=S47J::New();S47J::Set(O,TEXT("check"),Text);S47J::Set(O,TEXT("pass"),Good);S47J::Set(O,TEXT("stage"),Stage);Evidence.Add(MakeShared<FJsonValueObject>(O));
@@ -144,10 +156,32 @@ void FS47FreeformTest::Go(int32 Next,double Delay){Stage=Next;At=Age;Hold=Delay;
 void FS47FreeformTest::Shot(const FString& Name){FScreenshotRequest::RequestScreenshot(Root/(Name+TEXT(".png")),true,false);}
 void FS47FreeformTest::Finish(bool Good,const FString& Why)
 {
+ FString TownArg;
+ if(!bDone&&FParse::Value(FCommandLine::Get(),TEXT("S47TownBudget="),TownArg))
+ {
+  bDone=true;if(M&&M->Player)M->Player->TestMove.Reset();
+  Good=Good&&Restores==1&&Why==TEXT("town live observation complete");
+  auto Result=S47J::New();
+  S47J::Set(Result,TEXT("scope"),TEXT("partial-town-budget-")+TownArg);
+  S47J::Set(Result,TEXT("partial"),true);S47J::Set(Result,TEXT("status"),Good?TEXT("PARTIAL"):TEXT("FAIL"));
+  S47J::Set(Result,TEXT("reason"),Why);S47J::Set(Result,TEXT("checks"),Checks);S47J::Set(Result,TEXT("diskFlowRestores"),Restores);
+  S47J::Set(Result,TEXT("method"),TEXT("Seeded developer save, accelerated clock, placed walker and steered view. One live claim, no discovery or full route verdict."));
+  Result->SetArrayField(TEXT("evidence"),Evidence);
+  if(Root.IsEmpty()||!FFileHelper::SaveStringToFile(S47J::Write(Result,true),*(Root/TEXT("result.json")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,&IFileManager::Get(),FILEWRITE_NoReplaceExisting))Good=false;
+  UE_LOG(LogTemp,Display,TEXT("S47 Freeform result %s: %s %s"),Good?TEXT("PARTIAL"):TEXT("FAIL"),*TownArg,*Why);
+  FPlatformMisc::RequestExitWithStatus(false,Good?0:1);return;
+ }
  if(bDone)return;bDone=true;if(M&&M->Player)M->Player->TestMove.Reset();
  S47SaroAnchors::TestOff(false); // ANCHOR-SARO-20261203: a test that held the station's anchors off (S47DuskOrbTest) lets go
  const bool Plaza=FParse::Param(FCommandLine::Get(),TEXT("S47PlazaQuickTest"));
- const TCHAR* Verdict=Good?(Plaza?TEXT("PARTIAL"):TEXT("PASS")):TEXT("FAIL");
+ bool PartialOnly=Plaza;
+#if !UE_BUILD_SHIPPING
+ const bool Eligibility=FParse::Param(FCommandLine::Get(),TEXT("S47RecordingEligibilityTest"));
+ const bool Payout=FParse::Param(FCommandLine::Get(),TEXT("S47PayoutTest"));
+ PartialOnly|=Payout;
+ PartialOnly|=Eligibility;
+#endif
+ const TCHAR* Verdict=Good?(PartialOnly?TEXT("PARTIAL"):TEXT("PASS")):TEXT("FAIL");
  UE_LOG(LogTemp,Display,TEXT("S47 Freeform result %s: %s"),Verdict,*Why); // sluttlinja i loggen, for flettegatens regex
  auto O=S47J::New();S47J::Set(O,TEXT("status"),Verdict);S47J::Set(O,TEXT("reason"),Why);S47J::Set(O,TEXT("checks"),Checks);S47J::Set(O,TEXT("diskFlowRestores"),Restores);S47J::Set(O,TEXT("scope"),FParse::Param(FCommandLine::Get(),TEXT("S47ServiceArrayTest"))?TEXT("all-array-service-native"):FParse::Param(FCommandLine::Get(),TEXT("S47TutorialContract"))?TEXT("first-shift-normal-routine"):FParse::Param(FCommandLine::Get(),TEXT("S47ArrayCapacityTest"))?TEXT("array-capacity-controlled-fixture"):FParse::Param(FCommandLine::Get(),TEXT("S47GuidanceTest"))?TEXT("guidance-state-fixtures"):FParse::Param(FCommandLine::Get(),TEXT("S47OpsNavigationTest"))?TEXT("ops-native-navigation"):FParse::Param(FCommandLine::Get(),TEXT("S47ShopBasketTest"))?TEXT("shop-multivare-native-fixture"):FParse::Param(FCommandLine::Get(),TEXT("S47CameraPickupTest"))?TEXT("camera-physical-pickup"):FParse::Param(FCommandLine::Get(),TEXT("S47PrinterTest"))?TEXT("printer-native-fixture"):FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTripHoldTest"))?TEXT("actual-trip-work-hold"):FParse::Param(FCommandLine::Get(),TEXT("S47PhotoEconomyTest"))?TEXT("photo-economy-rendered-fixture"):bFieldResume?TEXT("field-and-events"):TEXT("full"));O->SetArrayField(TEXT("evidence"),Evidence);
  if(FParse::Param(FCommandLine::Get(),TEXT("S47FieldPlanTest")))S47J::Set(O,TEXT("scope"),TEXT("field-plan-disk-continue"));
@@ -197,6 +231,8 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
  if(FParse::Param(FCommandLine::Get(),TEXT("S47ArrayMiniTest"))){S47J::Set(O,TEXT("scope"),TEXT("array-mini-native"));S47J::Set(O,TEXT("method"),TEXT("New worn game with explicit stock and player-placement fixtures; physical eye-ray at branch junctions and the panels' actual buttons; each job's slip and the peaking's drag as Slate pointer presses on the drawn box; the right steps by the game's own solver through the same press functions; two disk/Flow restores. Not a human hand: pace, legibility and feel are not judged."));}
  if(FParse::Param(FCommandLine::Get(),TEXT("S47InternalControlTest"))){S47J::Set(O,TEXT("scope"),TEXT("internal-control-native"));S47J::Set(O,TEXT("method"),TEXT("Explicit discrepancy and tuning fixtures; real recording; receiver tabs and keys by SimulateClick (the glass is a virtual window); the reel deck by Slate pointer events through hit testing (move, down, up a frame later); no OS mouse."));}
  if(FParse::Param(FCommandLine::Get(),TEXT("S47GarageStartTest"))){S47J::Set(O,TEXT("scope"),TEXT("garage-start-native"));S47J::Set(O,TEXT("method"),TEXT("Real walking and driving input from the new-game start; door toggles and the wall control use production callbacks without aiming; the trip to the garage is a declared placement."));}
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47GarageStartTest"))&&FParse::Param(FCommandLine::Get(),TEXT("S47VisitorWalk")))
+ {S47J::Set(O,TEXT("scope"),TEXT("garage-visitor-walk-native"));S47J::Set(O,TEXT("method"),TEXT("Continuous walker input through the visitor entrance both ways with one aimed use, west steps up and down. Garage placements and wall callback follow."));}
  if(FParse::Param(FCommandLine::Get(),TEXT("S47OpsRecordsTest"))){S47J::Set(O,TEXT("scope"),TEXT("ops-records-glass"));S47J::Set(O,TEXT("method"),TEXT("Fixture: the fourth morning and 36 records written into the save. The OPS terminal by its own Use, the list moved by D-pad and RB key events, shots at 100 % and 200 % text size. Layout is judged from the pictures."));}
  if(FParse::Param(FCommandLine::Get(),TEXT("S47StationFilesTest"))){S47J::Set(O,TEXT("scope"),TEXT("station-files-native"));S47J::Set(O,TEXT("method"),TEXT("Developer start in the control room. The files are shown through the session's own records screen, on the OPS glass and as the binder's paper; the clock is advanced to the third morning."));}
  if(FParse::Param(FCommandLine::Get(),TEXT("S47TvChannelTest"))){S47J::Set(O,TEXT("scope"),TEXT("tv-channel-native"));S47J::Set(O,TEXT("method"),TEXT("Developer start in the control room, the operator set down in front of Dale's set in Operations. The switch is used through the player's own use callback; the interference is asked for as F10 asks for it; the clock is advanced to half a minute before two and the sign-off then comes by itself, in real time."));}
@@ -299,6 +335,11 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
   else
    S47J::Set(O,TEXT("limits"),TEXT("No production anchor approval, visual or audio acceptance, natural scheduling rate, second-night spawn or other rule coverage."));
  }
+ if(Eligibility)
+ {
+  S47J::Set(O,TEXT("scope"),TEXT("partial-recording-eligibility"));S47J::Set(O,TEXT("partial"),true);
+  S47J::Set(O,TEXT("method"),TEXT("Developer case zero. Three unforced eligibility checks before the first scheduled draw. No event selected or restored."));
+ }
 #endif
  if(FParse::Param(FCommandLine::Get(),TEXT("S47RecordingFaultTest")))
  {
@@ -323,7 +364,14 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
   S47J::Set(O,TEXT("partial"),true);
   S47J::Set(O,TEXT("method"),TEXT("PARTIAL: controlled clock, placement, view and director hush. Live Plaza claims only. No route, full T or ordinary discovery verdict."));
  }
- if(!FFileHelper::SaveStringToFile(S47J::Write(O,true),*(Root/TEXT("result.json")))&&Plaza)Good=false;
+#if !UE_BUILD_SHIPPING
+ if(Payout)
+ {
+  S47J::Set(O,TEXT("scope"),TEXT("partial-live-photo-retry"));S47J::Set(O,TEXT("partial"),true);
+  S47J::Set(O,TEXT("method"),TEXT("Isolated landing trace fixture. Actual shutter, wet bench and OPS. Live rules for payment and retries. Full disk Flow restores, no menu or natural encounter verdict."));
+ }
+#endif
+ if(!FFileHelper::SaveStringToFile(S47J::Write(O,true),*(Root/TEXT("result.json")))&&PartialOnly)Good=false;
  FPlatformMisc::RequestExitWithStatus(false,Good?0:1);
 }
 bool FS47FreeformTest::Restore(const FString& Name)
@@ -423,7 +471,34 @@ void FS47FreeformTest::Step(double Dt)
 {
  if(bDone)return;
 #if !UE_BUILD_SHIPPING
- if(FParse::Param(FCommandLine::Get(),TEXT("S47RecordingFaultTest")))
+ const bool Eligibility=FParse::Param(FCommandLine::Get(),TEXT("S47RecordingEligibilityTest"));
+ const bool Payout=FParse::Param(FCommandLine::Get(),TEXT("S47PayoutTest"));
+ if(!bInit&&Payout)
+ {
+  const TCHAR* Line=FCommandLine::Get();
+  FString Profile;TArray<FString> Tokens,Switches;FCommandLine::Parse(Line,Tokens,Switches);
+  TArray<FString> Required={TEXT("S47Freeform"),TEXT("S47FreeformTest"),TEXT("S47PhotoEconomyTest"),TEXT("S47PayoutTest"),TEXT("S47NewCases"),TEXT("S47Relaunched")};
+  bool Exclusive=true;int32 Profiles=0;
+  for(const FString& Flag:Switches)
+  {
+   if(Flag.StartsWith(TEXT("UserDir=")))++Profiles;
+   else if(Flag.StartsWith(TEXT("S47")))Exclusive&=Required.RemoveSingle(Flag)==1;
+   else if(Flag.StartsWith(TEXT("Ticker"))||Flag.StartsWith(TEXT("ExecCmds=")))Exclusive=false;
+  }
+  const FString Target=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("FreeformTest"));
+  IFileManager& Files=IFileManager::Get();
+  if(!Exclusive||!Required.IsEmpty()||Profiles!=1||!FParse::Param(Line,TEXT("unattended"))
+     ||!FParse::Value(Line,TEXT("UserDir="),Profile)||!Profile.StartsWith(TEXT("/tmp/s47-payout-"),ESearchCase::CaseSensitive)
+     ||Profile.Len()!=24||Profile.Right(8).Contains(TEXT("/"))||Profile.Contains(TEXT(".."))||Profile.Contains(TEXT("\\"))
+     ||!Target.Equals(Profile/TEXT("Saved/FreeformTest"),ESearchCase::CaseSensitive)||!Files.DirectoryExists(*Profile)
+     ||Files.IsSymlink(*Profile)||Files.IsSymlink(*(Profile/TEXT("Saved")))||Files.IsSymlink(*Target)
+     ||Files.DirectoryExists(*Target)||Files.FileExists(*Target)||!Files.MakeDirectory(*Target,true))
+  {
+   UE_LOG(LogTemp,Error,TEXT("Payout test requires exclusive fresh temporary profile and live case rules"));
+   bDone=true;FPlatformMisc::RequestExitWithStatus(false,1);return;
+  }
+ }
+ if(Eligibility||FParse::Param(FCommandLine::Get(),TEXT("S47RecordingFaultTest")))
  {
   if(!bInit)
   {
@@ -433,7 +508,7 @@ void FS47FreeformTest::Step(double Dt)
    FString User;int32 Selections=0,Profiles=0;bool Only=true;
    for(const FString& Flag:Switches)
    {
-    if(Flag.Equals(TEXT("S47RecordingFaultTest"),ESearchCase::IgnoreCase))++Selections;
+    if(Flag.Equals(Eligibility?TEXT("S47RecordingEligibilityTest"):TEXT("S47RecordingFaultTest"),ESearchCase::IgnoreCase))++Selections;
     else if(Flag.StartsWith(TEXT("UserDir=")))++Profiles;
     else if(Flag.StartsWith(TEXT("Ticker"))||(Flag.StartsWith(TEXT("S47"))&&Flag!=TEXT("S47Freeform")
       &&Flag!=TEXT("S47FreeformTest")&&Flag!=TEXT("S47Relaunched")))Only=false;
@@ -441,11 +516,11 @@ void FS47FreeformTest::Step(double Dt)
    Root=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("FreeformTest"));
    if(!Only||Selections!=1||Profiles!=1||!FParse::Param(Line,TEXT("unattended"))||!FParse::Param(Line,TEXT("S47Freeform"))
       ||!FParse::Param(Line,TEXT("S47FreeformTest"))||!FParse::Value(Line,TEXT("UserDir="),User)
-      ||!User.StartsWith(TEXT("/tmp/s47-record-"))||User.Len()!=22||User.Right(6).Contains(TEXT("/"))
+      ||!User.StartsWith(Eligibility?TEXT("/tmp/s47-choice-"):TEXT("/tmp/s47-record-"))||User.Len()!=22||User.Right(6).Contains(TEXT("/"))
       ||User.Contains(TEXT(".."))||!FPaths::IsUnderDirectory(Root,User)
       ||IFileManager::Get().DirectoryExists(*Root)||!IFileManager::Get().MakeDirectory(*Root,true))
    {
-    UE_LOG(LogTemp,Error,TEXT("Recording fault test requires isolated /tmp/s47-record-XXXXXX and no other route"));
+    UE_LOG(LogTemp,Error,TEXT("%s"),Eligibility?TEXT("Eligibility test requires isolated /tmp/s47-choice-XXXXXX and no other route"):TEXT("Recording fault test requires isolated /tmp/s47-record-XXXXXX and no other route"));
     bDone=true;FPlatformMisc::RequestExitWithStatus(false,1);return;
    }
   }
@@ -476,6 +551,47 @@ void FS47FreeformTest::Step(double Dt)
   const auto* Job=F.CurrentJob();
   if(!Job||Job->Source!=1||Job->Id.IsEmpty()){Finish(false,TEXT("lost pulsar card"));return;}
   const double Length=Job->bGenerated?Job->Card.Seconds:FS47Observing::Runs()[1].Seconds;
+  if(Eligibility)
+  {
+   if(!Healthy()||F.Day()!=1||F.InTutorial()||F.Held()||!F.Director->ActiveEvent().IsEmpty()
+      ||S47NightTally::Busy()||M->Web->Area()!=TEXT("saro")||!M->Flow->FreeformSaveBlock().IsEmpty()
+      ||Job->Id!=TEXT("FF-D0001-J2")||Length<=2.||Restores!=0)
+   {Finish(false,TEXT("requires a free incident slot, intact SARO and the first pulsar order"));return;}
+   if(Stage==1)
+   {
+    if(M->Web->DishesMoving()){At=Age;return;}
+    if(Age-At<1.5)return;
+    if(!Check(Job->Stage==J::Pointed&&S47J::Num(F.Save(),TEXT("settle"))==1.,TEXT("receiver settled, no event selected")))return;
+    S47RecordingProbe::Request(F.Director.Get(),true);Go(11);return;
+   }
+   if(Stage==11)
+   {
+    if(!Check(Job->Stage==J::Pointed&&S47RecordingProbe::Consume(),TEXT("s03_failure eligible before RECORD")))return;
+    if(!Check(F.StartAcquisition()&&Job->Stage==J::Integrating&&Job->Elapsed==0.,TEXT("recording started without an incident")))return;
+    Go(12);return;
+   }
+   if(Stage==12)
+   {
+    if(Job->Stage!=J::Integrating){Finish(false,TEXT("recording ended before probe"));return;}
+    if(Job->Elapsed<1.)return;
+    S47RecordingProbe::Request(F.Director.Get(),false);Go(13);return;
+   }
+   if(Stage==13)
+   {
+    if(!Check(Job->Stage==J::Integrating&&Job->Elapsed>=1.&&Job->Elapsed<Length&&S47RecordingProbe::Consume(),
+       TEXT("s03_failure refused specifically at the recording gate")))return;
+    Go(14);return;
+   }
+   if(Stage==14)
+   {
+    if(Job->Stage==J::Integrating)return;
+    if(!Check(Job->Stage==J::Chart&&Job->Elapsed==Length,TEXT("full take reached chart without an incident")))return;
+    S47RecordingProbe::Request(F.Director.Get(),true);Go(15);return;
+   }
+   if(!Check(Stage==15&&Job->Stage==J::Chart&&Job->Elapsed==Length&&S47RecordingProbe::Consume(),
+      TEXT("s03_failure eligible again after RECORD")))return;
+   Finish(true,TEXT("PARTIAL: unforced s03_failure eligibility before, during and after acquisition"));return;
+  }
   if(Stage==1)
   {
    if(M->Web->DishesMoving()){At=Age;return;}
@@ -2745,6 +2861,75 @@ void FS47FreeformTest::Step(double Dt)
   FString FeltShotsArg; // FELT-SHOTS-20261204 (-S47FeltShots=<dir>)
   bInit=true;if(!FParse::Param(FCommandLine::Get(),TEXT("S47PlazaQuickTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47ServiceArrayTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47OpsRecordsTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47TerminalShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47AlarmLampShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47TelexShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47PropFixShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47PoleShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47FeederShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47RainShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47CattleRigShots"))&&!FParse::Value(FCommandLine::Get(),TEXT("S47TuneShots="),TuneShotsArg)&&!FParse::Value(FCommandLine::Get(),TEXT("S47ShadeShots="),ShadeShotsArg)&&!FParse::Value(FCommandLine::Get(),TEXT("S47MarkWorldShots="),MarkWorldArg)&&!FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShots="),AnchorShotsArg)&&!FParse::Value(FCommandLine::Get(),TEXT("S47FeltShots="),FeltShotsArg)){bDone=true;return;} // -S47Freeform -S47OpsRecordsTest (flettegatens ekstraprøve) kjører uten -S47FreeformTest
   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
+  // Refuse an unsafe fixture before MakeDirectory, Check or Finish can write a result.
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47TownMidnightProbe"))||FCString::Stristr(FCommandLine::Get(),TEXT("-S47TownBudget"))||FCString::Stristr(FCommandLine::Get(),TEXT("-S47TownSeed"))||FParse::Value(FCommandLine::Get(),TEXT("S47TownBudget="),AnchorShotsArg))
+  {
+   TArray<FString> Tokens,Switches;FCommandLine::Parse(FCommandLine::Get(),Tokens,Switches);
+   FString TownArg,SeedText,Shots;
+   FParse::Value(FCommandLine::Get(),TEXT("S47TownBudget="),TownArg);
+   FParse::Value(FCommandLine::Get(),TEXT("S47TownSeed="),SeedText);
+   FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShots="),Shots);
+   const FString Base=FPaths::GetPath(User);
+   int32 Modes=0,Dirs=0,Cases=0,Seeds=0,Users=0;
+   int32 Probes=0;
+   bool Clean=Switches.Contains(TEXT("S47Freeform"))&&(TownArg==TEXT("T1")||TownArg==TEXT("T2")||TownArg==TEXT("T5"))
+    &&SeedText.Len()<=9&&FCString::Atoi(*SeedText)>0&&SeedText==FString::FromInt(FCString::Atoi(*SeedText));
+   for(const FString& Arg:Switches)
+   {
+#if WITH_EDITOR
+    if(Arg.Equals(TEXT("S47TownMidnightProbe"),ESearchCase::CaseSensitive)){++Probes;continue;}
+#endif
+    if(Arg==TEXT("S47AnchorShotsT=only"))++Modes;
+    else if(Arg==TEXT("S47TownBudget=")+TownArg)++Cases;
+    else if(Arg==TEXT("S47TownSeed=")+SeedText)++Seeds;
+    else if(Arg==TEXT("S47AnchorShots=")+Shots)++Dirs;
+    else if(Arg==TEXT("UserDir=")+User)++Users;
+    else if((Arg.StartsWith(TEXT("S47"))&&Arg!=TEXT("S47Freeform")&&Arg!=TEXT("S47NoStartup")&&Arg!=TEXT("S47Relaunched"))
+         ||Arg.StartsWith(TEXT("UserDir"))||Arg.StartsWith(TEXT("ExecCmds"))||Arg.StartsWith(TEXT("ini:")))Clean=false;
+   }
+   Clean&=(Probes==0&&!FParse::Param(FCommandLine::Get(),TEXT("S47TownMidnightProbe")))||(Probes==1&&SeedText==TEXT("485430")&&Switches.Contains(TEXT("unattended")));
+   Clean&=Modes==1&&Dirs==1&&Cases==1&&Seeds==1&&Users==1&&FPaths::GetPath(Base)==TEXT("/tmp")
+    &&Base.StartsWith(TEXT("/tmp/s47-budget-"),ESearchCase::CaseSensitive)&&Base.Len()>16&&!Base.Contains(TEXT(".."))
+    &&User.Equals(Base/TEXT("run"),ESearchCase::CaseSensitive)&&Shots.Equals(Base/TEXT("shots"),ESearchCase::CaseSensitive);
+#if PLATFORM_LINUX
+   const FString Saved=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());
+   FString DirPath=FPaths::GetPath(Saved/TEXT("FreeformTest"));
+   Clean&=DirPath.StartsWith(User+TEXT("/"),ESearchCase::CaseSensitive)&&!DirPath.Contains(TEXT(".."));
+   const auto OwnedDir=[](const FString& Path,bool Private)
+   {
+    struct stat St{};
+    return ::lstat(TCHAR_TO_UTF8(*Path),&St)==0&&S_ISDIR(St.st_mode)&&St.st_uid==::geteuid()&&(!Private||!(St.st_mode&0077));
+   };
+   const auto Absent=[](const FString& Path)
+   {
+    struct stat St{};
+    const int Code=::lstat(TCHAR_TO_UTF8(*Path),&St);
+    return Code<0&&errno==ENOENT;
+   };
+   while(Clean&&!DirPath.Equals(User,ESearchCase::CaseSensitive))
+   {
+    Clean=DirPath.Len()>User.Len()&&OwnedDir(DirPath,false);DirPath=FPaths::GetPath(DirPath);
+   }
+   const FString Saves=Saved/TEXT("SaveGames");
+   Clean=Clean&&OwnedDir(Base,true)&&OwnedDir(User,false)&&Absent(Shots)&&Absent(Saved/TEXT("FreeformTest"));
+   if(Clean&&!Absent(Saves))
+   {
+    TArray<FString> Existing;
+    Clean=OwnedDir(Saves,false);
+    if(Clean)IFileManager::Get().FindFiles(Existing,*(Saves/TEXT("save-*.json")),true,false);
+    Clean&=Existing.IsEmpty();
+   }
+   Clean=Clean
+    &&::mkdir(TCHAR_TO_UTF8(*(Saved/TEXT("FreeformTest"))),0700)==0;
+#else
+   Clean=false;
+#endif
+   if(!Clean)
+   {
+    bDone=true;UE_LOG(LogTemp,Display,TEXT("S47 Freeform result FAIL: invalid or reused live town profile"));
+    FPlatformMisc::RequestExitWithStatus(false,1);return;
+   }
+  }
   Root=FPaths::ProjectSavedDir()/TEXT("FreeformTest");IFileManager::Get().MakeDirectory(*Root,true);
   if(!Check(User.StartsWith(TEXT("/tmp/")),TEXT("explicit isolated temporary profile required")))return;
   if(FParse::Param(FCommandLine::Get(),TEXT("S47PlazaQuickTest")))
@@ -4535,6 +4720,24 @@ void FS47FreeformTest::Step(double Dt)
    Finish(true,TEXT("full field allowance: single registration and PHOTO PAY agree on two prints, their receipts, Ward credit and money"));
    return;
   }
+#if !UE_BUILD_SHIPPING
+  if(Payout&&(Stage==80045||Stage==8005||Stage==8006))
+  {
+   F.TestLiveRules();
+   if(!Check(bTraceCase&&M->Flow->bDevRun&&M->Flow->CaseId==0&&F.Day()==1&&F.RulesLive()&&F.SourcesLive()
+     &&F.EvidenceStanding()&&F.EvidenceLeads()&&S47PhotoLoop::Grade()&&S47PhotoOwn::PayAtOps()&&F.CanRegisterPhotoEvidence(),
+     TEXT("payout: live rules and physical powered OPS are active")))return;
+   if(Stage==80045&&!Check(F.SideLeftThisWeek()==60&&F.StandingCounted()==0,TEXT("payout: full untouched first week and no marks")))return;
+   if(Stage==8006)
+   {
+    const auto& PaidClaims=F.Director->PhotoClaims();
+    if(!Check(PaidClaims.Num()==1&&PaidClaims[0].Id==PhotoClaimId&&PaidClaims[0].bPaid&&F.Budget()==PhotoBudget+13
+       &&F.Debt()==0&&F.SideLeftThisWeek()==47&&F.StandingCounted()==4&&Restores==5,
+       TEXT("payout: retry survived second paid disk Continue unchanged")))return;
+    Finish(true,TEXT("one positive OPS print after Continue and no second credit"));return;
+   }
+  }
+#endif
   // Only the landing trace has a fixed, source-free subject. Do not infer expected pay
   // from FiledPrints or GradedPay: both use the same calculation as the cashier.
   int32 ExpectedPay=20;
@@ -4578,6 +4781,18 @@ void FS47FreeformTest::Step(double Dt)
   {
    const auto* Original=M->Night->Album->Shots().FindByPredicate([this](const FS47AlbumShot& P){return P.Id==RetainedPhotoId;});
    if(!Check(F.Director->PhotoClaims().Num()==1&&F.Director->PhotoClaims()[0].bPaid&&!F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget+ExpectedPay&&Original&&Original->Url==RetainedPhotoUrl,TEXT("paid claim, original image and exactly-once balance survive Continue")))return;
+#if !UE_BUILD_SHIPPING
+   if(Payout)
+   {
+    TArray<S47PhotoLoop::FFiled> Remaining;F.FiledPrints(Remaining);
+    if(!Check(ExpectedPay==13&&Remaining.IsEmpty()&&F.SideLeftThisWeek()==47&&F.StandingCounted()==4&&F.CanRegisterPhotoEvidence()
+       &&F.PayFiledPrints()==0&&F.CanRegisterPhotoEvidence()&&!F.Director->RegisterPhotoClaim(PhotoClaimId)
+       &&F.Budget()==PhotoBudget+ExpectedPay&&F.Debt()==0&&F.SideLeftThisWeek()==47&&F.StandingCounted()==4,
+       TEXT("payout: repeated OPS batch and single submission after Continue pay nothing")))return;
+    if(!Restore(TEXT("photo-rechecked")))return;
+    Go(8006,1);return;
+   }
+#endif
    Finish(true,TEXT("photographic economy fixture: actual rendered native subject, duplicate guard, physical wet-bench tank/fixer/collection, OPS and exposed/processing/developed/paid disk Continue"));return;
   }
   return;

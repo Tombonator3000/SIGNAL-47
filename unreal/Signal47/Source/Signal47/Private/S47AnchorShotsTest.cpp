@@ -3,6 +3,13 @@
 #include "UnrealClient.h"
 #include "S47FieldRadio.h"
 #include "S47SaroAnchors.h"
+#if PLATFORM_LINUX
+#include <sys/stat.h>
+#endif
+#include "S47NightBudget.h"
+#include "S47NightShape.h"
+#include "S47NightTally.h"
+#include "S47Json.h"
 #include "S47LoudSlots.h"
 #include "S47TownAnchors.h"
 #include "S47AnchorRegistry.h"
@@ -21,6 +28,9 @@
 #include "S47Flashlight.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
+#include "S47WeekCaseChurch.h"
+#include "S47WeekCaseField.h"
+#include "S47NightRhythm.h"
 #include "S47FreeformDirector.h"
 #include "S47Gaze.h"
 #include "S47Happenings.h"
@@ -106,9 +116,17 @@ namespace S47AnchorShotsLocal
  {
   FCriticalSection Lock;
   TArray<FString> Lines;
+  bool bDirectTown=false;
   virtual void Serialize(const TCHAR* V,ELogVerbosity::Type,const FName&) override
   {
    if(!V||FCString::Strstr(V,TEXT("anchor shots")))return;
+   if(bDirectTown)
+   {
+    if(FCString::Strncmp(V,TEXT("S47: anchor "),12)==0||FCString::Strncmp(V,TEXT("S47: gaze "),10)==0
+       ||FCString::Strncmp(V,TEXT("S47: night budget "),18)==0)
+    {FScopeLock L(&Lock);Lines.Add(FString(V).Left(400));}
+    return;
+   }
    static const TCHAR* const Keep[]={TEXT("S47: first day: "),TEXT("S47: anchor "),TEXT("S47: gaze "),TEXT("S47: Freeform event "),TEXT("S47: site visit begins"),TEXT("S47: event place farm_lights"),TEXT("S47: spine lights"),TEXT("S47: farm lights")};
    for(const TCHAR* K:Keep)if(FCString::Strstr(V,K)){FScopeLock L(&Lock);Lines.Add(FString(V).Left(400));return;}
   }
@@ -118,7 +136,7 @@ namespace S47AnchorShotsLocal
   FString Find(const TCHAR* Sub,int32 From)
   {
    FScopeLock L(&Lock);
-   for(int32 I=FMath::Max(0,From);I<Lines.Num();++I)if(Lines[I].Contains(Sub))return Lines[I];
+   for(int32 I=FMath::Max(0,From);I<Lines.Num();++I)if(bDirectTown?Lines[I].StartsWith(Sub):Lines[I].Contains(Sub))return Lines[I];
    return FString();
   }
   TArray<FString> Copy(){FScopeLock L(&Lock);return Lines;}
@@ -164,6 +182,11 @@ namespace S47AnchorShotsLocal
   {S47TownAnchors::EAnchor::DinerWindow,17,23.,TEXT("diner")},
   {S47TownAnchors::EAnchor::Room6Window,22,23.5,TEXT("saro")},
   {S47TownAnchors::EAnchor::PlazaMarquee,29,23.,TEXT("road")},
+ };
+ const FAsTownRow BudgetOnly[]={
+  {S47TownAnchors::EAnchor::ChurchTower,11,1.5,TEXT("road")},
+  {S47TownAnchors::EAnchor::ChurchSideDoor,12,22.05,TEXT("road")},
+  {S47TownAnchors::EAnchor::Room6Window,22,1.5,TEXT("saro")},
  };
  const FAsTownRow PlazaOnly[]={
   {S47TownAnchors::EAnchor::PlazaMarquee,22,23.,TEXT("road")},
@@ -382,6 +405,13 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
  using namespace S47AnchorShotsLocal;
  Age+=FMath::Min(Dt,.2);
  const bool Plaza=FParse::Param(FCommandLine::Get(),TEXT("S47PlazaQuickTest"));
+ FString BudgetCase,SeedArg;
+ const bool BudgetRun=FParse::Value(FCommandLine::Get(),TEXT("S47TownBudget="),BudgetCase);
+ const bool StrictTown=Plaza||BudgetRun;
+ if(BudgetRun)FParse::Value(FCommandLine::Get(),TEXT("S47TownSeed="),SeedArg);
+ const int32 TownSeed=FCString::Atoi(*SeedArg);
+ const bool bProbe=BudgetRun&&FParse::Param(FCommandLine::Get(),TEXT("S47TownMidnightProbe"));
+ const int32 BudgetIndex=BudgetCase==TEXT("T1")?0:BudgetCase==TEXT("T2")?1:2;
  // ---- the end: the summary file, the log tap let go, one verdict ----
  const auto End=[&](const FString& Why)
  {
@@ -391,10 +421,10 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   if(AsRun.CMode!=0)Out+=FString::Printf(TEXT("C control room window (s47.anchor.Saro %d): %s\n\n"),S47SaroAnchors::On()?1:0,*AsRun.ModeC);
   if(AsRun.DMode!=0)Out+=FString::Printf(TEXT("D night 1's turn at 00:41 from the window (s47.anchor.Saro %d): %s\n\n"),S47SaroAnchors::On()?1:0,*AsRun.ModeD);
   if(AsRun.TMode!=0)Out+=FString::Printf(TEXT("T Caliche's six anchors (s47.anchor.Town %d): %s\n\n"),S47TownAnchors::On()?1:0,*AsRun.ModeT);
-  if(Plaza)
+  if(StrictTown)
   {
-   Out=TEXT("PARTIAL Plaza only: 22/24/29 at 23:00. Clock advanced, walker placed, director hushed, view steered. No forced grants. Review all six frames.\n");
-   bool Images=AsRun.Files.Num()==6&&!FScreenshotRequest::IsScreenshotRequested();
+   Out=BudgetRun?FString::Printf(TEXT("PARTIAL %s seed %d: one live attempt. Clock advanced, walker placed, view steered. Review both frames.\n"),*BudgetCase,TownSeed):TEXT("PARTIAL Plaza only: 22/24/29 at 23:00. Clock advanced, walker placed, director hushed, view steered. No forced grants. Review all six frames.\n");
+   bool Images=AsRun.Files.Num()==(BudgetRun?2:6)&&!FScreenshotRequest::IsScreenshotRequested();
    for(const FString& Name:AsRun.Files)
    {
     double L=0.;FString Reason;
@@ -402,7 +432,12 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
     Out+=FString::Printf(TEXT("%s mean %.2f %s\n"),*Name,L,*Reason);
     Images&=Read&&L>=AsLumaMin;
    }
-   if(!Images||AsRun.TI!=3||AsRun.Steps.Num()!=16||AsRun.bSkip)
+   if(BudgetRun)
+   {
+    if(!Images||AsRun.TI!=1||AsRun.Steps.Num()!=5||AsRun.bSkip||AsRun.bTForced)
+     AsStep(TEXT("live coverage"),TEXT("FAIL"),TEXT("one live attempt, five checks and two readable non-black frames required"));
+   }
+   else if(!Images||AsRun.TI!=3||AsRun.Steps.Num()!=16||AsRun.bSkip)
     AsStep(TEXT("Plaza coverage"),TEXT("FAIL"),TEXT("expected three nights, 16 checks and six readable non-black frames"));
    for(FAsStep& S:AsRun.Steps)if(S.Verdict!=TEXT("PASS"))S.Verdict=TEXT("FAIL");
   }
@@ -416,11 +451,12 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   Out+=TEXT("\nnotes:\n");for(const FString& N:AsRun.Notes)Out+=TEXT("  ")+N+TEXT("\n");
   Out+=TEXT("\nanchor and gaze lines in the log:\n");
   if(AsRun.Tap)for(const FString& L:AsRun.Tap->Copy())Out+=TEXT("  ")+L+TEXT("\n");
-  const TCHAR* Result=Plaza?(bAll?TEXT("PARTIAL"):TEXT("FAIL")):AsRun.bSkip?TEXT("SKIP"):bAll?TEXT("PASS"):TEXT("FAIL");
+  const TCHAR* Result=StrictTown?(bAll?TEXT("PARTIAL"):TEXT("FAIL")):AsRun.bSkip?TEXT("SKIP"):bAll?TEXT("PASS"):TEXT("FAIL");
   Out+=FString::Printf(TEXT("\nresult: %s (%s)\n"),Result,*Why);
-  if(!Root.IsEmpty()&&!FFileHelper::SaveStringToFile(Out,*(Root/TEXT("anchor-shots.txt")))&&Plaza)bAll=false;
+  if(!Root.IsEmpty()&&!FFileHelper::SaveStringToFile(Out,*(Root/TEXT("anchor-shots.txt")))&&StrictTown)bAll=false;
   if(AsRun.Tap&&GLog){GLog->RemoveOutputDevice(AsRun.Tap);delete AsRun.Tap;AsRun.Tap=nullptr;}
   if(M&&M->Player)M->Player->Pitch=0;
+  if(BudgetRun){Finish(bAll,bAll?Why:Why+TEXT(" (see anchor-shots.txt)"));return;}
   if(M&&M->Freeform&&M->Freeform->Director)M->Freeform->Director->TestHush(false);
   if(Plaza)
   {
@@ -467,25 +503,32 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   FString Dir;FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShots="),Dir);
   AsRun=FAsRun();
   if(Dir.IsEmpty()){AsStep(TEXT("setup"),TEXT("FAIL"),TEXT("-S47AnchorShots=<dir> names a folder"));End(TEXT("no folder"));return;}
-  if(Plaza)
+  if(StrictTown)
   {
    FString User,Only;
    FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
    FPaths::NormalizeDirectoryName(User);
    const FString Base=FPaths::GetPath(User);
    UWorld* World=M->Web->GetWorld();
-   if(!Base.StartsWith(TEXT("/tmp/s47-plaza-"),ESearchCase::CaseSensitive)||FPaths::GetPath(Base)!=TEXT("/tmp")
+   if(!Base.StartsWith(BudgetRun?TEXT("/tmp/s47-budget-"):TEXT("/tmp/s47-plaza-"),ESearchCase::CaseSensitive)||FPaths::GetPath(Base)!=TEXT("/tmp")
       ||User!=(Base/TEXT("run"))||Dir!=(Base/TEXT("shots"))||IFileManager::Get().DirectoryExists(*Dir)
       ||!World||World->WorldType!=EWorldType::Game||World->GetOutermost()->GetName()!=TEXT("/Game/Signal47/Maps/CalicheCounty_Main")
       ||!M->Flow->bDevRun||!S47TownAnchors::On()||!S47Gaze::LogOn()||!S47LoudSlots::On()
+      ||(BudgetRun&&(Plaza||M->Flow->CaseId!=0||D.IsHushed()||F.Day()!=1||F.Clock()>=19*3600.||M->World->Area!=TEXT("saro")
+         ||TownSeed<1||SeedArg!=FString::FromInt(TownSeed)||!S47NightBudget::On()||!S47NightShape::On()||!S47NightTally::OneTallyOn()))
       ||!FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShotsT="),Only)||Only!=TEXT("only"))
    {
+    if(BudgetRun){AsStep(TEXT("live setup"),TEXT("FAIL"),TEXT("require fresh /tmp/s47-budget-*/run and sibling shots, Main case 0 and enabled gates"));End(TEXT("invalid town setup"));return;}
     AsStep(TEXT("Plaza setup"),TEXT("FAIL"),TEXT("requires fresh /tmp/s47-plaza-*/run and sibling shots, Main, town-only, gaze and loud slots"));
     End(TEXT("invalid Plaza setup"));return;
    }
   }
-  Root=FPaths::ConvertRelativePathToFull(Dir);IFileManager::Get().MakeDirectory(*Root,true);
-  AsRun.Tap=new FAsTap();if(GLog)GLog->AddOutputDevice(AsRun.Tap);
+#if PLATFORM_LINUX
+  if(BudgetRun&&::mkdir(TCHAR_TO_UTF8(*Dir),0700)!=0)
+  {AsStep(TEXT("live setup"),TEXT("FAIL"),TEXT("cannot create exclusive shots directory"));End(TEXT("unsafe shots"));return;}
+#endif
+  Root=FPaths::ConvertRelativePathToFull(Dir);if(!BudgetRun)IFileManager::Get().MakeDirectory(*Root,true);
+  AsRun.Tap=new FAsTap();AsRun.Tap->bDirectTown=BudgetRun;if(GLog)GLog->AddOutputDevice(AsRun.Tap);
   UE_LOG(LogTemp,Display,TEXT("S47: anchor shots dir: %s"),*Root);
   {
    FString CArg;
@@ -519,6 +562,53 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
    AsRun.ModeA=AsRun.ModeB=TEXT("not run (-S47AnchorShotsT=only)");
    if(AsRun.CMode!=0||AsRun.DMode!=0){AsRun.CMode=AsRun.DMode=0;AsNote(TEXT("-S47AnchorShotsT=only: parts C and D not run"));}
    AsRun.bGazeLog=S47Gaze::LogOn();
+   if(BudgetRun)
+   {
+    int32 Church=0,Field=0;
+    if(bProbe)
+    {
+     if(F.Seed()!=485430||TownSeed!=485430||!F.WeekChurch||!F.WeekField||!F.RulesLive()||S47NightTally::Seed(0)!=TownSeed||RestorePatch)
+     {AsStep(TEXT("live setup"),TEXT("FAIL"),TEXT("seed must come from new game"));End(TEXT("new game seed"));return;}
+     Church=F.WeekChurch->PlannedNight();Field=F.WeekField->PlannedNight();
+    }
+    else
+    {
+     RestorePatch=[TownSeed](const S47J::FObj& State)
+     {
+      if(auto Session=S47J::Obj(State,TEXT("freeform")))S47J::Set(Session,TEXT("jobSeed"),TownSeed);
+     };
+    }
+    if(!Restore(TEXT("town-seed")))
+    {
+     if(AsRun.Tap&&GLog){GLog->RemoveOutputDevice(AsRun.Tap);delete AsRun.Tap;AsRun.Tap=nullptr;}
+     return;
+    }
+    if(bProbe&&(!M->Freeform||M->Freeform->Seed()!=TownSeed||!M->Freeform->WeekChurch||!M->Freeform->WeekField
+       ||M->Freeform->WeekChurch->PlannedNight()!=Church||M->Freeform->WeekField->PlannedNight()!=Field
+       ||!M->Freeform->RulesLive()||Church!=9||Field!=26||S47NightTally::Seed(0)!=TownSeed))
+    {AsStep(TEXT("live setup"),TEXT("FAIL"),TEXT("restored seed or plans"));End(TEXT("restored plans"));return;}
+    if(bProbe)
+    {
+     // A separate upper bound. No changes to Tonight(), no live claims or queued events.
+     const FAsTownRow& Row=BudgetOnly[BudgetIndex];
+     const int32 N=Row.Night;
+     const S47TownAnchors::FDef& Def=S47TownAnchors::Def(Row.K);
+     int32 Eligible=0;
+     for(int32 Sample=1;Sample<=1024;++Sample)
+     {
+      const int32 Plan=FS47WeekCaseChurch::PlanNight(Sample,0);
+      S47LoudSlots::FNight Local;
+      Local.Begin(N-1,S47LoudSlots::Slots(N-1),nullptr,Plan==N-1);
+      Local.Begin(N,S47LoudSlots::Slots(N),nullptr,Plan==N);
+      const bool Calm=S47NightBudget::Calm(FS47NightRhythm::Quiet(Sample,N),N,Plan==N,Local.bAfterOwn);
+      Local.UseBudget(S47NightBudget::BudgetFor(N,Calm));
+      if(S47TownAnchors::OpenOn(Def,N,0.)&&Local.May(S47LoudSlots::ESys::Glimpse,Def.Id,24.,false))++Eligible;
+     }
+     AsNote(FString::Printf(TEXT("conditional budget ceiling %s initial church plan only seeds 1..1024 eligible %d, no other claims"),*BudgetCase,Eligible));
+    }
+    if(bProbe)AsNote(FString::Printf(TEXT("searched probe restored seed %d church %d field %d, clock skip only, not frequency"),TownSeed,Church,Field));
+    Go(100,2.);return;
+   }
    Go(FParse::Param(FCommandLine::Get(),TEXT("S47TownAnchorMoveTest"))?120:100,.5);return;
   }
   if(AsRun.DMode==2)
@@ -1219,16 +1309,31 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   AsRun.TI=0;AsRun.bTEnter=false;AsRun.bTForced=false;
   Go(101,.5);return;
  }
- const int32 TCount=Plaza?UE_ARRAY_COUNT(PlazaOnly):UE_ARRAY_COUNT(AsTown);
+ const int32 TCount=BudgetRun?1:Plaza?UE_ARRAY_COUNT(PlazaOnly):UE_ARRAY_COUNT(AsTown);
  if(AsRun.TI>=TCount)
  {
+  if(BudgetRun)
+  {
+   bool Completed=AsRun.Steps.Num()==5;
+   for(const auto& StepResult:AsRun.Steps)Completed&=StepResult.Verdict==TEXT("PASS");
+   End(Completed?TEXT("town live observation complete"):TEXT("incomplete observation"));return;
+  }
   S47LoudSlots::SetForTest(-1);D.TestHush(false);
   if(Plaza){End(TEXT("three scripted Plaza nights, manual visual review required"));return;}
   End(AsRun.TMode==2?TEXT("the town's anchors run"):TEXT("the anchors and the town's run"));return;
  }
- const FAsTownRow& TR=Plaza?PlazaOnly[AsRun.TI]:AsTown[AsRun.TI];
+ FAsTownRow TR=BudgetRun?BudgetOnly[BudgetIndex]:Plaza?PlazaOnly[AsRun.TI]:AsTown[AsRun.TI];
+ if(bProbe)TR.Hour=0.; // The original three observation times stay unchanged without this flag.
  const S47TownAnchors::FDef& TD=S47TownAnchors::Def(TR.K);
- const FString Tag=Plaza?FString::Printf(TEXT("Plaza%d %s"),TR.Night,TD.Id):FString::Printf(TEXT("T%d %s"),AsRun.TI+1,TD.Id);
+ const FString Tag=BudgetRun?BudgetCase+TEXT(" ")+TD.Id:Plaza?FString::Printf(TEXT("Plaza%d %s"),TR.Night,TD.Id):FString::Printf(TEXT("T%d %s"),AsRun.TI+1,TD.Id);
+ if(BudgetRun&&(F.Seed()!=TownSeed||D.IsHushed()||AsRun.bTForced||!S47LoudSlots::On()||!S47Gaze::LogOn()||!S47TownAnchors::On()
+    ||!S47NightBudget::On()||!S47NightShape::On()||!S47NightTally::OneTallyOn()
+    ||(Stage>=102&&(Night!=TR.Night||!S47TownAnchors::OpenOn(TD,Night,HourNow)||M->World->bBusy||M->World->Area!=TR.Area
+       ||M->Web->Area()!=TR.Area||F.InTutorial()||!F.RulesLive()||S47NightTally::Seed(0)!=TownSeed
+       ||S47LoudSlots::Tonight().Night!=Night||!S47LoudSlots::Tonight().bPoints))))
+ {
+  AsStep(Tag,TEXT("FAIL"),TEXT("live context, seed, area or night changed"));End(TEXT("invalid live context"));return;
+ }
  if(Plaza&&Stage>=102&&(Night!=TR.Night||HourNow<23.||HourNow>=24.||M->World->Area!=TR.Area||M->Web->Area()!=TR.Area
     ||!S47Gaze::LogOn()||!S47LoudSlots::On()||AsRun.bTForced))
  {
@@ -1253,7 +1358,8 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
  // ---- 101: the area and the clock (forward only) ----
  if(Stage==101)
  {
-  Clear();Lamp(false);D.TestHush(true);F.TestLiveRules();F.TestEndFirstShift();
+  if(!BudgetRun){Clear();Lamp(false);D.TestHush(true);}
+  F.TestLiveRules();F.TestEndFirstShift();
   if(M->World->bDriving){M->World->StopDriving();return;}
   if(M->World->bBusy){if(Age-At>40){AsStep(Tag+TEXT(" 0 its area"),TEXT("FAIL"),TEXT("the world stayed busy 40 s"));TNext();}return;}
   if(M->World->Area!=TR.Area)
@@ -1262,9 +1368,22 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
    if(Age-At>40){AsStep(Tag+TEXT(" 0 its area"),TEXT("FAIL"),FString::Printf(TEXT("not in %s in 40 s (in %s)"),TR.Area,*M->World->Area));TNext();}
    return;
   }
+  // Establish the preceding night in the actual loud book before the jump (bAfterOwn).
+  if(BudgetRun)
+  {
+   const double Previous=double(TR.Night-2)*86400.+21.*3600.;
+   if(F.Clock()<Previous)
+   {
+    if(!F.TestAdvance(Previous-F.Clock())){AsStep(Tag,TEXT("FAIL"),TEXT("previous clock"));End(TEXT("clock"));return;}
+    Go(101,2.);return;
+   }
+   if(S47LoudSlots::Tonight().Night!=TR.Night-1||!S47LoudSlots::Tonight().bPoints)
+   {AsStep(Tag,TEXT("FAIL"),TEXT("preceding night not prepared"));End(TEXT("clock"));return;}
+   AsNote(TEXT("previous: ")+S47LoudSlots::Readout());
+  }
   const double H=S47TownAnchors::NightHourOf(TR.Hour);
   const double Want=double(TR.Night-1)*86400.+H*3600.;
-  if(Plaza)
+  if(StrictTown)
   {
    // Do not advance while standing on the previous Seat. The next act could start before Mark().
    if(AsRun.TI==0)AsRun.PlazaStart=P->Pos;
@@ -1274,7 +1393,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
       ||S47TownAnchors::OnSeat(S47TownAnchors::Get(TR.K),X,Z)||S47TownAnchors::HoldingNow()
       ||F.Clock()>=Want||!F.TestAdvance(Want-F.Clock())||!FMath::IsNearlyEqual(F.Clock(),Want,.01))
    {
-    AsStep(Tag,TEXT("FAIL"),TEXT("expected idle off-seat road start and exact advance to 23:00"));End(TEXT("Plaza clock"));return;
+    AsStep(Tag,TEXT("FAIL"),BudgetRun?TEXT("expected idle off-seat start and exact clock"):TEXT("expected idle off-seat road start and exact advance to 23:00"));End(TEXT("Plaza clock"));return;
    }
   }
   else if(F.Clock()<Want)F.TestAdvance(Want-F.Clock());
@@ -1293,7 +1412,29 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
  {
   Clear();
   const S47TownAnchors::FAnchor& TA=S47TownAnchors::Get(TR.K);
-  if(Plaza&&(!TA.bLiveSeat||!TA.bLiveStage||S47TownAnchors::HoldingNow()||S47LoudSlots::Had(S47LoudSlots::ESys::Glimpse,Night,TD.Id)))
+  if(BudgetRun)
+  {
+   const auto BudgetEvents=AsRun.Tap->Copy();
+   int32 ExpectedNight=Night-1;
+   for(const FString& Line:BudgetEvents)
+   {
+    if(!Line.EndsWith(TEXT(" spent on the night's own"))||!Line.Contains(TEXT(" points"))||!Line.Contains(TEXT(", at most ")))continue;
+    const FString Prev=FString::Printf(TEXT("S47: night budget %d: "),Night-1);
+    const FString Current=FString::Printf(TEXT("S47: night budget %d: "),Night);
+    if(!Line.StartsWith(Prev)&&!Line.StartsWith(Current))continue;
+    if(ExpectedNight>Night||!Line.StartsWith(ExpectedNight==Night?Current:Prev))
+    {AsStep(Tag,TEXT("FAIL"),TEXT("repeated or out-of-order live budgets"));End(TEXT("budget setup"));return;}
+    ++ExpectedNight;
+   }
+   if(ExpectedNight!=Night+1)
+   {AsStep(Tag,TEXT("FAIL"),TEXT("missing direct budgets before Seat"));End(TEXT("budget setup"));return;}
+   AsNote(TEXT("before Seat: ")+S47LoudSlots::Readout());
+   if(S47LoudSlots::Tonight().Refused.Contains(FString(TEXT("glimpse:"))+TD.Id))
+   {AsStep(Tag,TEXT("FAIL"),TEXT("previous refusal"));End(TEXT("stale refusal"));return;}
+   for(const auto& Record:S47Gaze::Records())if(Record.Night==Night&&Record.Id==TD.Id)
+   {AsStep(Tag,TEXT("FAIL"),TEXT("existing gaze"));End(TEXT("stale record"));return;}
+  }
+  if(StrictTown&&(!TA.bLiveSeat||!TA.bLiveStage||S47TownAnchors::HoldingNow()||S47LoudSlots::Had(S47LoudSlots::ESys::Glimpse,Night,TD.Id)))
   {
    AsStep(Tag,TEXT("FAIL"),TEXT("missing live points or existing claim"));End(TEXT("Plaza reset"));return;
   }
@@ -1308,13 +1449,19 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   AsStep(Tag+TEXT(" 0 on its Seat"),bSeat&&bIn==TD.bSeatIndoors&&bFree?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("road %.1f %.1f (Seat %.1f %.1f r %.0f), indoors %d (wanted %d), free tonight %d, %s"),
    Rx,Rz,TA.SeatX,TA.SeatZ,TA.SeatM,bIn?1:0,TD.bSeatIndoors?1:0,bFree?1:0,TA.bLiveSeat?TEXT("live Seat"):TA.bFromMarks?TEXT("from the marks"):TEXT("the table")));
   if(!(bSeat&&bIn==TD.bSeatIndoors&&bFree)){TNext();return;}
-  if(Plaza)AsRun.PlazaLook=-1.;
+  if(StrictTown)AsRun.PlazaLook=-1.;
   Mark();Go(103,0);return;
  }
  // ---- 103: until it shows (looking away; the bell and the window show at once) ----
  if(Stage==103)
  {
   TAway();
+  if(BudgetRun&&!TLine(TEXT(": waits on its Seat, the night's loud book says not now")).IsEmpty())
+  {
+   AsStep(Tag,TEXT("FAIL"),TEXT("live gate refused: ")+S47LoudSlots::Readout());
+   End(S47LoudSlots::Tonight().Refused.Contains(FString(TEXT("glimpse:"))+TD.Id)?
+    TEXT("night budget refused: points or count cap including reservations"):TEXT("night shape or active act refused"));return;
+  }
   const FString Shows=TLine(TEXT(": shows"));
   if(!Shows.IsEmpty())
   {
@@ -1323,7 +1470,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   }
   const FString Yield=TLine(TEXT(": yields"));
   if(!Yield.IsEmpty()){AsStep(Tag+TEXT(" 1 it shows"),TEXT("UNVERIFIED"),Yield.TrimStartAndEnd());TNext();return;}
-  if(!Plaza&&!AsRun.bTForced&&Age-At>15)
+  if(!StrictTown&&!AsRun.bTForced&&Age-At>15)
   {
    AsRun.bTForced=true;S47LoudSlots::SetForTest(0);
    const FString Waits=TLine(TEXT(": waits"));
@@ -1337,7 +1484,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   }
   return;
  }
- if(Plaza&&(Stage==104||Stage==105))
+ if(StrictTown&&(Stage==104||Stage==105))
  {
   FVector AtNow;
   const TCHAR* Holding=S47TownAnchors::HoldingNow();
@@ -1352,25 +1499,25 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
  {
   TAway();
   const double Off=AsOff(P,TStage());
-  if(Plaza&&(Off<=S47Gaze::GlanceDeg||FScreenshotRequest::IsScreenshotRequested()))
+  if(StrictTown&&(Off<=S47Gaze::GlanceDeg||FScreenshotRequest::IsScreenshotRequested()))
   {
    AsStep(Tag,TEXT("FAIL"),TEXT("unexpected sight or pending screenshot"));End(TEXT("Plaza image"));return;
   }
-  Shoot(Plaza?FString::Printf(TEXT("plaza%d_away"),Night):FString::Printf(TEXT("t%d_away"),AsRun.TI+1),FString::Printf(TEXT("%s, what it shows %.0f deg off the view"),TD.Id,Off));
+  Shoot(BudgetRun?BudgetCase+TEXT("_away"):Plaza?FString::Printf(TEXT("plaza%d_away"),Night):FString::Printf(TEXT("t%d_away"),AsRun.TI+1),FString::Printf(TEXT("%s, what it shows %.0f deg off the view"),TD.Id,Off));
   Go(105,.3);return;
  }
  // ---- 105: the view on what is shown, held 3 s; tN_look ----
  if(Stage==105)
  {
   AsAim(P,TStage());
-  if(Plaza&&AsRun.PlazaLook<0.)AsRun.PlazaLook=Age;
-  if(Age-(Plaza?AsRun.PlazaLook:At)<3.)return;
+  if(StrictTown&&AsRun.PlazaLook<0.)AsRun.PlazaLook=Age;
+  if(Age-(StrictTown?AsRun.PlazaLook:At)<3.)return;
   const double Off=AsOff(P,TStage());
-  if(Plaza&&(FScreenshotRequest::IsScreenshotRequested()))
+  if(StrictTown&&(FScreenshotRequest::IsScreenshotRequested()))
   {
    AsStep(Tag,TEXT("FAIL"),TEXT("unexpected sight or pending screenshot"));End(TEXT("Plaza image"));return;
   }
-  Shoot(Plaza?FString::Printf(TEXT("plaza%d_look"),Night):FString::Printf(TEXT("t%d_look"),AsRun.TI+1),FString::Printf(TEXT("%s, %.1f deg off the view"),TD.Id,Off));
+  Shoot(BudgetRun?BudgetCase+TEXT("_look"):Plaza?FString::Printf(TEXT("plaza%d_look"),Night):FString::Printf(TEXT("t%d_look"),AsRun.TI+1),FString::Printf(TEXT("%s, %.1f deg off the view"),TD.Id,Off));
   AsStep(Tag+TEXT(" 2 looked at 3 s"),Off>=0&&Off<=S47Gaze::SeenDeg?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("%.1f deg off the view (%.0f wanted), %s"),Off,S47Gaze::SeenDeg,S47TownAnchors::HoldingNow()?TEXT("still up"):TEXT("already over")));
   Go(106,0);return;
  }
@@ -1381,13 +1528,50 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   const FString Gz=Heard(*(FString(TEXT("S47: gaze "))+TD.Id));
   const FString Over=TLine(TEXT(": over"));
   if((Gz.IsEmpty()||Over.IsEmpty())&&Age-At<TD.WaitS+S47TownAnchors::GoS+10.)return;
-  if(Plaza)
+  if(StrictTown)
   {
    const auto Records=S47Gaze::Records().FilterByPredicate([&](const S47Gaze::FRecord& R){return R.Night==Night&&R.Id==TD.Id;});
    if(Records.Num()!=1||Records[0].Verdict!=S47Gaze::EVerdict::Seen||Records[0].Secs<S47Gaze::SeenSecs)
    {
     AsStep(Tag,TEXT("FAIL"),TEXT("expected one real seen record for this night"));End(TEXT("Plaza observation"));return;
    }
+  }
+  if(BudgetRun)
+  {
+   const auto& Book=S47LoudSlots::Tonight();
+   const FString Key=FString(TEXT("glimpse:"))+TD.Id;
+   const int32 Slot=Book.SpentKeys.IndexOfByKey(Key);
+   const FString Action=TR.K==S47TownAnchors::EAnchor::Room6Window?
+    TLine(TEXT(": the shadow glides across the window (looked at,")):TLine(TEXT(": goes (seen after "));
+   const FString Prefix=FString(TEXT("S47: anchor "))+TD.Id;
+   const auto Lines=AsRun.Tap->Copy();
+   int32 Show=-1,Move=-1,Gone=-1,Seen=-1,Hits=0;
+   for(int32 I=AsRun.TapFrom;I<Lines.Num();++I)
+   {
+    if(Lines[I].StartsWith(Prefix+TEXT(": shows"))){Show=I;++Hits;}
+    if(!Action.IsEmpty()&&Lines[I]==Action){Move=I;++Hits;}
+    if(Lines[I].StartsWith(Prefix+TEXT(": over"))){Gone=I;++Hits;}
+    if(Lines[I].StartsWith(FString(TEXT("S47: gaze "))+TD.Id+TEXT(" "))){Seen=I;++Hits;}
+   }
+   AsNote(TEXT("after observation: ")+S47LoudSlots::Readout());
+   const int32 Cost=S47NightBudget::CostOf(S47LoudSlots::ESys::Glimpse,TD.Id).Points;
+   int64 Charged=0;TSet<FString> ChargedKeys;
+   if(Book.SpentKeys.Num()!=Book.SpentPts.Num())
+   {AsStep(Tag,TEXT("FAIL"),TEXT("unpaired spending entries"));End(TEXT("budget audit"));return;}
+   for(int32 I=0;I<Book.SpentKeys.Num();++I)
+   {
+    const auto& Item=Book.SpentKeys[I];
+    if(ChargedKeys.Contains(Item)||Book.SpentPts[I]<0)
+    {AsStep(Tag,TEXT("FAIL"),TEXT("duplicate or invalid spend"));End(TEXT("budget audit"));return;}
+    ChargedKeys.Add(Item);
+    if(!Book.ReportKeys.Contains(Item))Charged+=Book.SpentPts[I];
+   }
+   if(Charged!=Book.Spent||Book.Spent<Cost||Cost!=(BudgetIndex==0?1:2))
+   {AsStep(Tag,TEXT("FAIL"),TEXT("non-report total or town cost mismatch"));End(TEXT("budget audit"));return;}
+   if(Hits!=4||Show<0||Move<=Show||Gone<=Move||Seen<=Gone||!Gz.Contains(TEXT(" seen "))||!Over.Contains(TEXT("over (gone; seen after "))
+      ||S47TownAnchors::HoldingNow()||Book.Refused.Contains(Key)||!Book.Granted.Contains(Key)||Book.ExemptKeys.Contains(Key)||Book.ReportKeys.Contains(Key)
+      ||Book.PendingSight.Contains(Key)||!Book.SpentPts.IsValidIndex(Slot)||Book.SpentPts[Slot]!=Cost)
+   {AsStep(Tag,TEXT("FAIL"),TEXT("expected one ordered observation and real non-exempt spend"));End(TEXT("live observation"));return;}
   }
   if(Plaza&&(!Gz.Contains(TEXT("town:plaza_marquee seen "))||!Over.Contains(TEXT("over (gone; seen after "))
      ||S47TownAnchors::HoldingNow()||TLine(TEXT(": goes (seen after ")).IsEmpty()

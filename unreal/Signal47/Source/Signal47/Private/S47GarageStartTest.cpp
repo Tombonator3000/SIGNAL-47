@@ -1,5 +1,7 @@
 #include "S47FreeformTest.h"
 #include "S47Main.h"
+#include "S47Inter.h"
+#include "S47SaroYardReadable.h"
 #include "S47Freeform.h"
 #include "S47FreeformWorld.h"
 #include "S47EastWing.h"
@@ -34,6 +36,70 @@ void FS47FreeformTest::StepGarageStart(double Dt)
   const auto Pose=S47J::Obj(W->TruckSave(),TEXT("pose"));
   if(!Check(W->TruckAt==TEXT("saro")&&Pose&&FMath::Abs(S47J::Num(Pose,TEXT("x"))-35.4)<.1&&FMath::Abs(S47J::Num(Pose,TEXT("z"))+.4)<.1&&FMath::Abs(S47J::Num(Pose,TEXT("y")))<.08,TEXT("Jeep stands level in the middle of the garage")))return;
   Shot(TEXT("garage-start-view.png"));Go(1,1.);return;
+ }
+ // Optional continuous walk. No Place or scripted door state until the garage fixture.
+ if((Stage==1||Stage>=20)&&FParse::Param(FCommandLine::Get(),TEXT("S47VisitorWalk")))
+ {
+  AS47Walker& Walker=*M->Player;
+  const double X=Walker.Pos.X,Z=Walker.Pos.Z,Y=Walker.FloorY;
+  const FString Id=TEXT("exitDoor");
+  if(W->bBusy||W->bDriving||M->Web->Area()!=TEXT("saro")||Walker.InAir()||!M->Inter||
+     !Walker.OnUse||M->ModalOpen()||!FMath::IsFinite(X+Y+Z)||M->Web->IsDoorOpen(Id)!=(Stage>=23)||Age-At>15.)
+  {
+   Walker.TestMove.Reset();
+   Check(false,FString::Printf(TEXT("visitor walk context or timeout stage %d at %.3f %.3f %.3f"),Stage,X,Z,Y));return;
+  }
+  if(Stage==1){Walker.TestMove=FVector2D(0,-1);Go(20);return;}
+  if(Stage==20)
+  {
+   if(Age-At<2.6)return;
+   Walker.TestMove.Reset();
+   if(!Check(X<-6.43&&X>-6.95&&FMath::Abs(Z-5.7)<.1&&FMath::Abs(Y)<.05,
+       FString::Printf(TEXT("closed visitor leaf stops forward walk x=%.3f z=%.3f y=%.3f"),X,Z,Y)))return;
+   Walker.TestMove=FVector2D(0,1);Go(21);return;
+  }
+  if(Stage==21)
+  {
+   if(X>-7.25)return;
+   Walker.TestMove.Reset();Walker.Yaw=-UE_DOUBLE_HALF_PI;Walker.Pitch=-.12;Go(22,.4);return;
+  }
+  if(Stage==22)
+  {
+   const FString Hit=M->Inter->Pick(Walker.EyeUE(),Walker.ForwardUE());
+   if(!Check(Hit==Id&&X>=-7.55&&X<=-7.2&&FMath::Abs(Z-5.7)<.1,
+       FString::Printf(TEXT("outside visitor pick %s x=%.3f z=%.3f"),*Hit,X,Z)))return;
+   Walker.OnUse(Hit);
+   if(!Check(M->Web->IsDoorOpen(Id),TEXT("walking up the ramp reaches the visitor entrance and it opens from outside")))return;
+   Go(23,1.2);return;
+  }
+  // Midpoints measure the live west flight's continuous walk profile, not individual mesh risers.
+  struct FVisitPoint{double X,Z,Y;const TCHAR* Label;};
+  static constexpr FVisitPoint Route[]={
+   {-4.8,5.7,0,TEXT("corridor")},{-7.34,5.7,0,TEXT("outside")},{-9.1,5.7,-.3,TEXT("ramp")},
+   {-11.6,5.7,-.6,TEXT("foot")},{-11.6,12.2,-.6,TEXT("lot")},{5.35,12.2,-.6,TEXT("turn")},
+   {5.35,10.7,-.6,TEXT("lower")},{6.15,10.7,-.3,TEXT("up")},{7.12,10.7,0,TEXT("pad")},
+   {6.15,10.7,-.3,TEXT("down")},{5.35,10.7,-.6,TEXT("back")}
+  };
+  const int32 Index=Stage-23;
+  if(Index<0||Index>=int32(UE_ARRAY_COUNT(Route))){Check(false,TEXT("unexpected visitor stage"));return;}
+  const FVisitPoint& T=Route[Index];
+  const double Dist=FVector2D(T.X-X,T.Z-Z).Size();
+  if(Dist>.045)
+  {
+   Walker.Yaw=FMath::Atan2(X-T.X,Z-T.Z);Walker.Pitch=-.20;
+   Walker.TestMove=FVector2D(0,-FMath::Min(1.,Dist*3.));return;
+  }
+  if(Walker.TestMove.IsSet()){Walker.TestMove.Reset();if(Index==1||Index==6)Walker.Yaw=-UE_DOUBLE_HALF_PI;Go(Stage,.45);return;}
+  double Profile=0;
+  const bool Flight=Index==7||Index==9;
+  const bool Matched=!Flight||(S47SaroYard::FloorAt(M->Web.Get(),X,Z,Profile)&&FMath::Abs(Profile-Y)<.04);
+  if(!Check(Matched&&FMath::Abs(Y-T.Y)<.05,
+      FString::Printf(TEXT("visitor walk %s x=%.3f z=%.3f y=%.3f"),T.Label,X,Z,Y)))return;
+  if(Index==0)Shot(TEXT("visitor-inside.png"));
+  if(Index==1)Shot(TEXT("visitor-outside.png"));
+  if(Index==6)Shot(TEXT("visitor-steps.png"));
+  if(Index+1<int32(UE_ARRAY_COUNT(Route))){Go(Stage+1,(Index==0||Index==1||Index==6)?.45:0.);return;}
+  M->Player->Place(35.4,11,0);M->Player->Pitch=.05;Go(5,1.5);return;
  }
  if(Stage==1){M->Player->TestMove=FVector2D(0,-1);Go(2);return;}
  if(Stage==2)

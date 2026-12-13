@@ -453,6 +453,26 @@ bool AS47Web::Load()
 		for (const TSharedPtr<FJsonValue>& Z : Arr(O, TEXT("zones"))) D.Zones.Add(int32(Z->AsNumber()));
 		const TSharedPtr<FJsonObject>* L = nullptr;
 		if (O->TryGetObjectField(TEXT("leaf"), L)) D.Leaf = ToRect(*L);
+		// The stoop walk zone ends at -6.00, so its 27 cm margin puts the eye
+		// exactly in the closed visitor leaf. Keep the landing and save zones
+		// intact and use the walker's usual swept furniture collision.
+		if (D.Area == TEXT("saro") && D.Id == TEXT("exit") && D.Inter == TEXT("exitDoor") &&
+			D.Shut.Num() == 1 && D.Shut[0].Num() == 16 && D.Zones.Num() == 1)
+		{
+			auto* Yard = Walks.Find(D.Area);
+			if (Yard && Yard->Key.IsValidIndex(D.Zones[0]))
+			{
+				const FS47Rect& Opening = Yard->Key[D.Zones[0]];
+				const double X = D.Shut[0][12];
+				FS47Rect Leaf;
+				Leaf.Id = TEXT("saro:visitorDoorClosed");
+				Leaf.MinX = X - .04; Leaf.MaxX = X + .04;
+				Leaf.MinZ = Opening.MinZ; Leaf.MaxZ = Opening.MaxZ;
+				Leaf.MinY = -.2; Leaf.MaxY = 2.08;
+				Leaf.bEnabled = !D.bOpen;
+				Yard->Value.Add(Leaf);
+			}
+		}
 		Doors.Add(D);
 	}
 	// PLAY2-DOORLEAF-20261124 (Tom, 0.9.201: "the door to SARO: you must stand right inside the door before it can be opened"): the
@@ -900,6 +920,15 @@ void AS47Web::BeginPlay()
 	BuildCalicheNature();
 	S47Startup::Mark(TEXT("Web:767 BuildCalicheNature()")); // LAG-STARTUP-20261126 (log only)
 	SaroArrival = FS47SaroArrival::Build(this);
+	if (SaroArrival)
+	{
+		// Per Web, before S47Looks binds. Never edit the shared manifest or a level actor.
+		FS47WebItem* SiteLook = ItemList.FindByPredicate([](const FS47WebItem& It) { return It.Id == TEXT("look:siteSign"); });
+		if (!SiteLook || !SaroArrival->SyncMonumentLook(*SiteLook))
+		{
+			UE_LOG(LogS47Web, Display, TEXT("S47 monument: retained independent or unavailable look box"));
+		}
+	}
 	S47Startup::Mark(TEXT("Web:768 SaroArrival = FS47SaroArrival::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	BuildHighwayPower();
 	S47Startup::Mark(TEXT("Web:769 BuildHighwayPower()")); // LAG-STARTUP-20261126 (log only)
@@ -1941,6 +1970,8 @@ void AS47Web::SetDoor(FDoor& D, bool bOpen, bool bInstant)
 	D.bOpen = bOpen;
 	auto& W = Walks.FindOrAdd(D.Area);
 	for (int32 Z : D.Zones) if (W.Key.IsValidIndex(Z)) W.Key[Z].bEnabled = bOpen;
+	if (D.Area == TEXT("saro") && D.Id == TEXT("exit"))
+		for (FS47Rect& R : W.Value) if (R.Id == TEXT("saro:visitorDoorClosed")) R.bEnabled = !bOpen;
 	if (D.Leaf)
 	{
 		// ENTRANCE-USABLE-20261204: the leaf's rect as it swings now (mirrored when inward); either one is taken away on closing
@@ -2162,6 +2193,13 @@ bool AS47Web::ToggleDoor(const FString& ItemId)
 		const FVector P = S47Three::ToThree(Eye);
 		const auto& W = Walks.FindOrAdd(D->Area);
 		constexpr double Radius = 0.27;
+		// A point on the landing can still overlap the leaf when it shuts.
+		// Check the footprint even though the stoop is an enabled zone.
+		if (D->Area == TEXT("saro") && D->Id == TEXT("exit"))
+			for (const FS47Rect& R : W.Value)
+				if (R.Id == TEXT("saro:visitorDoorClosed") && P.X + Radius > R.MinX && P.X - Radius < R.MaxX &&
+					P.Z + Radius > R.MinZ && P.Z - Radius < R.MaxZ)
+					return Refuse(TEXT("You are in the doorway. Step clear of the threshold to close the door."));
 		// Standing in the room in front of the door is not the threshold: another enabled zone
 		// still holds the player, so the door closes (Tom's play test 29 October: ~30 refusals).
 		bool bHeldElsewhere = false;

@@ -169,6 +169,9 @@ public:
 	static constexpr double IDLE = 650;
 
 private:
+#if WITH_EDITOR
+	friend struct FS47StationBodyPair;
+#endif
 	double Steer = 0;
 	bool bReverse = false;
 	double ShiftHold = 0;

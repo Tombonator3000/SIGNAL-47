@@ -142,9 +142,33 @@ def check_groups(keys, station, work, detail):
             'c3dc2b53cfe950a9af65885420b5fee22468e44a308444b16731a469b04d1cf7', 'archive key set')
 
 
+PRE_LIVED = 'c4139f44dafddaf0aeb1a13a72e86e448b9d4790ee8be78646547b6bf621debd'
+LIVED = 'S47SaroPart.lived.LivedSaroShell'
+LIVED_MODEL = '/Game/Lived/Shell/SM_Lived_SaroShell.SM_Lived_SaroShell'
+LIVED_GUID = '01A270AAD2E275168CCE23A39822D5A3'
+
+
+def lived_models(saro, detail):
+    if not detail or saro == PRE_LIVED:
+        return {}
+    require(re.fullmatch('[0-9A-F]{32}', LIVED_GUID) and LIVED_GUID != '0'*32,
+            'unsealed SARO shell or changed 628 map')
+    return {LIVED: LIVED_MODEL}
+
+
+def check_lived_keys(keys, guids, lived):
+    require({k for k in keys if k.startswith('s47saropart.lived.')} == {k.casefold() for k in lived},
+            'SARO shell key set')
+    if lived:
+        old = {g.upper() for g in guids} - {LIVED_GUID}
+        require(len(guids) == 629 and len(old) == 628 and hashlib.sha256('\n'.join(sorted(old)).encode()).hexdigest()
+                == '7b0c12f2eaf7f446358f3bafca75db5e95d42346f508445a0968a336800a513a', 'changed SARO identities')
+
+
 def check_new_part(a, key, models, channels, hard, soft):
     station = key.startswith(STATION)
-    cls = unreal.S47OptionalMeshPart if station else unreal.StaticMeshActor
+    roof = key == LIVED
+    cls = unreal.S47OptionalMeshPart if station or roof else unreal.StaticMeshActor
     require(key in models and a.get_class() == cls.static_class() and list(map(str, a.tags)) == [key]
             and not a.get_attach_parent_actor() and not a.is_hidden_ed() and a.get_editor_property('hidden')
             and not a.get_editor_property('is_editor_only_actor'), 'invalid SARO placement ' + key)
@@ -152,15 +176,28 @@ def check_new_part(a, key, models, channels, hard, soft):
     require(all(math.isfinite(getattr(v, f)) for v in (t.translation, t.scale3d, t.rotation) for f in 'xyz')
             and math.isfinite(t.rotation.w) and min(t.scale3d.x, t.scale3d.y, t.scale3d.z) > 0, 'transform ' + key)
     c = a.static_mesh_component
-    if station:
-        present = check_optional_saro(a, key, models, channels, trace=True)
+    if station or roof:
+        present = check_optional_saro(a, key, models, channels, trace=station)
+        if roof:
+            require(present and a.get_placement_mesh_path() == LIVED_MODEL
+                    and a.get_editor_property('actor_guid').to_string().upper() == LIVED_GUID
+                    and c.static_mesh.get_num_lods() > 0 and c.static_mesh.get_num_triangles(0) > 0
+                    and c.get_num_materials() == 8 and not c.get_editor_property('generate_overlap_events')
+                    and not c.get_editor_property('can_ever_affect_navigation')
+                    and c.get_editor_property('cast_shadow') == a.get_editor_property('cast_shadow'),
+                    'invalid SARO shell binding')
+            # Door registration is fixed. Authored finishes and shadows may change.
+            for pose in (t, c.get_world_transform()):
+                require(all(abs(getattr(pose.translation, f)) <= .0001 and abs(getattr(pose.rotation, f)) <= .0001
+                            and abs(getattr(pose.scale3d, f)-1.) <= .0001 for f in 'xyz')
+                        and abs(abs(pose.rotation.w)-1.) <= .0001, 'SARO shell outside door frame')
         mesh = a.get_placement_mesh_path().split('.')[0]
         require(mesh in soft and mesh not in hard, 'station soft reference ' + key)
         require(all(not a.get_placement_material_path(i) or a.get_placement_material_path(i).split('.')[0] in soft
                     for i in range(len(a.get_editor_property('materials')))), 'missing soft material ' + key)
         if not present:
             return False
-        require(unreal.S47OptionalMeshPart.has_placement_responses(c, True), 'station trace mask ' + key)
+        require(unreal.S47OptionalMeshPart.has_placement_responses(c, station), 'station or shell trace mask ' + key)
         relative = c.get_relative_transform()
         require(all(abs(getattr(relative.translation, f)) < .0001 and abs(getattr(relative.rotation, f)) < .0001
                     and abs(getattr(relative.scale3d, f) - 1.) < .0001 for f in 'xyz')
@@ -487,6 +524,7 @@ def assemble(mode):
     old_saro = (PRE_DALE, PRE_CONTROL, arrival.ORIGINAL, PRE_FIELD_SARO, PRE_APRON, PRE_DESK)
     entry = {} if saro in (*old_saro, PRE_ENTRY) else ENTRY_MODELS
     station, work, detail = additions(saro, old_saro)
+    lived = lived_models(saro, detail)
     station_present = 0
     if station:
         from append_saro_dale import dependencies
@@ -527,7 +565,7 @@ def assemble(mode):
     expected_points = {k.casefold(): k for k, (owner, _) in FIELD_POINTS.items()
                        if not previous[owner] and k not in pending}
     added = Counter(FIELD_POINTS[k][0] for k in expected_points.values())
-    new_names = {k.casefold(): k for k in (*STATION_MODELS, *WORK_MODELS, *DETAIL_MODELS)}
+    new_names = {k.casefold(): k for k in (*STATION_MODELS, *WORK_MODELS, *DETAIL_MODELS, LIVED)}
     anchors = set()
     counts, markers, keys = Counter(), Counter(), set()
     for actor in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
@@ -544,6 +582,10 @@ def assemble(mode):
             guid = actor.get_editor_property('actor_guid').to_string()
             require(guid not in town_guids, 'duplicate Town GUID ' + guid)
             town_guids.add(guid)
+        if detail and LIVED not in map(str, actor.tags):
+            require(not any(c.static_mesh and c.static_mesh.get_path_name() == LIVED_MODEL
+                            for c in actor.get_components_by_class(unreal.StaticMeshComponent)),
+                    'unbound SARO shell ' + actor.get_path_name())
         check_anchor(actor, name, expected_points, anchors)
         counts[name] += 1
         role = None
@@ -570,6 +612,9 @@ def assemble(mode):
                             models = station if tag.startswith(STATION) else detail if tag.startswith(DETAIL) else work
                             if check_new_part(actor, tag, models, extra_channels, hard, soft) and tag.startswith(STATION):
                                 station_present += 1
+                        elif tag == LIVED:
+                            require(lived and check_new_part(actor, tag, lived, extra_channels, hard, soft),
+                                    'unexpected SARO shell')
                         elif tag.startswith(DESK):
                             desk_present += int(check_optional_saro(actor, tag, desk, channels, trace=True))
                         elif tag.startswith(CONTROL):
@@ -644,6 +689,7 @@ def assemble(mode):
     require({k for k in keys if k.startswith(DALE.casefold())} == {k.casefold() for k in dale}, 'Dale key set')
     require({k for k in keys if k.startswith(DESK.casefold())} == {k.casefold() for k in desk}, 'Desk key set')
     check_groups(keys, station, work, detail)
+    check_lived_keys(keys, saro_guids, lived)
     unreal.log(f'S47 StationProps: {len(station)} placements, {station_present} present, {len(station)-station_present} without local model')
     unreal.log(f'S47 Desk: {len(desk)} placements, {desk_present} present, {len(desk)-desk_present} without local model')
     unreal.log(f'S47 Dale: {len(dale)} placements, {present} present, {len(dale)-present} placements without local model')
@@ -661,8 +707,8 @@ def assemble(mode):
     require({k for k in keys if k.startswith(arrival.PREFIX.casefold())} == {k.casefold() for k in arrival_keys},
             'arrival key set')
     require({k for k in keys if k.startswith(ENTRY.casefold())} == {k.casefold() for k in entry}, 'entry key set')
-    require(counts['SARO_Observatory'] - len(work) - len(detail) - len(station) - len(entry) - len(dale) - len(desk) - len(control) - len(arrival_keys) == 487 + added[OBSERVATORY] and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
-    for prefix, expected in [('s47saropart.', 177 + len(work) + len(detail) + len(station) + len(entry) + len(dale) + len(desk) + len(control)), (toilet.PREFIX.casefold(), 6), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96 + len(work)), ('s47saropart.eastwing.', 59),
+    require(counts['SARO_Observatory'] - len(lived) - len(work) - len(detail) - len(station) - len(entry) - len(dale) - len(desk) - len(control) - len(arrival_keys) == 487 + added[OBSERVATORY] and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
+    for prefix, expected in [('s47saropart.', 177 + len(lived) + len(work) + len(detail) + len(station) + len(entry) + len(dale) + len(desk) + len(control)), (toilet.PREFIX.casefold(), 6), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96 + len(work)), ('s47saropart.eastwing.', 59),
                              ('s47saropart.eastwing.eastwingprop_', 54), (shell.PREFIX.casefold(), 5),
                              ('s47sarodecal.', 289 + len(arrival_keys)), ('s47townpart.', 729 + len(mesa) + len(boxes) + len(yard)), ('s47townpart.convent.', 105 + len(boxes)),
                              ('s47towndecal.', 148), ('s47townlight_', 138), ('s47anchor.saro.', 20 + added[OBSERVATORY]), ('s47anchor.town.', 12 + added[TOWN])]:

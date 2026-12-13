@@ -276,6 +276,8 @@ struct SIGNAL47_API FS47SaroHero
 	static float DuskSoft();
 	/** Round 11: the dusk's share 0..1 (whole between a daylight of .08 and .25; 0 by day and by night), as Step found it. */
 	static float Dusk();
+	/** Remove only the borrowed station shell from the wall bounce channel before another Web can claim it. */
+	static void ReturnShellChannel(class UStaticMeshComponent* Shell);
 	/** Round 6, from Step: the lit window, the ground's shade and the asphalt's edge, the foreground's pieces (S47SaroHeroDress.cpp).
 	 *  bOn: the look on and the eye at SARO; Night, Wet 0..1; LampK: the station's wall packs' feed 0..1 and their candela at full. */
 	static void Dress(AS47Web* W, bool bOn, float Night, float Wet, float LampK, float LampCd, const FVector& EyeThree, const FTable& T);

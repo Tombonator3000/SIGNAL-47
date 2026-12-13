@@ -140,10 +140,11 @@ namespace S47Fab1123BLocal
 	struct FState
 	{
 		TWeakObjectPtr<UWorld> World;
+		TWeakObjectPtr<AS47Web> Web;
 		double Born = 0, NextFind = 0, NextPump = 0;
 		uint64 Applied = 0;                     // which of Places show, as last applied to what is held (bit I; Wanted)
 		bool bApplied = false;
-		uint64 Found = 0;                       // which of Places are held in this world (bit I)
+		uint64 Found = 0;                       // which of Places are held by this Web (bit I)
 		TArray<FHeld> Held;
 		// the pump: Tom's Tripo pump (FS47FreeformWorld's "FreeformTripoRegularPump") and ours on its foot
 		TWeakObjectPtr<UStaticMeshComponent> Tripo, FabPump;
@@ -443,11 +444,12 @@ void S47Fab1123B::Reconcile(AS47Web* W)
 	if (!World) return;
 	FState& S = State();
 	const double Now = FPlatformTime::Seconds();
-	if (S.World.Get() != World)
+	if (S.World.Get() != World || S.Web.Get() != W)
 	{
-		// (a new world: what the old one held went with it; its pump component too)
+		// Rebuilding Web in the same world replaces placements, walk boxes and pump components.
 		S = FState();
 		S.World = World;
+		S.Web = W;
 		S.Born = Now;
 	}
 	const bool bOn = On();

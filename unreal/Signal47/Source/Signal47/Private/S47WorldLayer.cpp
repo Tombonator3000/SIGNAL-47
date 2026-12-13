@@ -1,5 +1,6 @@
 #include "S47WorldLayer.h"
 #include "S47OptionalMeshPart.h"
+#include "S47SaroHero.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/StaticMesh.h"
 #include "Misc/CommandLine.h"
@@ -74,15 +75,16 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
   }
  const bool bStorage = Tag.ToString().StartsWith(TEXT("S47SaroPart.records."));
  const bool bRestroom = Tag.ToString().StartsWith(TEXT("S47SaroPart.toilet."));
+ const bool bShell = Tag == TEXT("S47SaroPart.lived.LivedSaroShell");
  const bool bControl = Tag.ToString().StartsWith(TEXT("S47SaroPart.control."));
  const bool bDetail = Tag == TEXT("S47SaroPart.entryDetail.serviceStopLine") || Tag == TEXT("S47SaroPart.entryDetail.receptionPlaqueBoard");
  const bool bEntry = bDetail || Tag.ToString().StartsWith(TEXT("S47SaroPart.arrival."));
- if (!Found && (bStorage || bControl || bEntry)) return nullptr; // Older maps lack these actors.
+ if (!Found && (bStorage || bControl || bEntry || bShell)) return nullptr; // Older maps lack these actors.
  if (!Found) { UE_LOG(LogTemp, Warning, TEXT("S47: missing %s, using runtime mesh"), *Tag.ToString()); return nullptr; }
  int32 Keys = 0;
  for (FName Key : Found->Tags) if (Key.ToString().StartsWith(TEXT("S47SaroPart."))) ++Keys;
  auto* C = Cast<UStaticMeshComponent>(Found->GetRootComponent());
- if (bControl)
+ if (bControl || bShell)
  {
   // Optional placements have a transient child under a persistent scene root.
   // Check the body directly: the disabled actor masks its collision mode.
@@ -121,7 +123,10 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
   // Split their low profiles at 2:1 so a raised floor cannot double as trim.
   if (!Box.IsValid || Model->GetNumLODs() < 1 || Model->GetNumTriangles(0) <= 0 || C->GetNumMaterials() < 1
       || Size.ContainsNaN() || Depth <= 0. || Size.Z < 0.
-      || !((bFloor && Size.Z < Depth && Width <= 2. * Depth) || (bRack && Size.Z > Width)
+      // The shell frames real doors. Retain the model and door registration, not a bounds approximation.
+      || !((bShell && Model == Expected && RequiredTransform && RequiredTransform->Equals(FTransform::Identity, .0001)
+                  && C->GetNumMaterials() == 8 && Found->Tags.Num() == 1)
+           || (bFloor && Size.Z < Depth && Width <= 2. * Depth) || (bRack && Size.Z > Width)
            || (bTrim && Size.Z > 0. && Width > Size.Z && Width > 2. * Depth)))
   {
    UE_LOG(LogTemp, Warning, TEXT("S47 SARO control: invalid geometry for %s: %s"), *Tag.ToString(), *Model->GetPathName());
@@ -176,7 +181,7 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
  // The six original surfaces share the origin. Archive pieces are individually placed
  // in the editor and their atlas labels follow the live transform in RecordsRoom.
  if (Keys != 1 || Found->GetLevel() != Level || !IsValid(C) || C->GetOwner() != Found || !C->IsRegistered()
-     || !C->GetStaticMesh() || (Expected && C->GetStaticMesh() != Expected) || (!bControl && !bEntry && !Found->GetActorEnableCollision())
+     || !C->GetStaticMesh() || (Expected && C->GetStaticMesh() != Expected) || (!bControl && !bShell && !bEntry && !Found->GetActorEnableCollision())
      || C->GetCollisionEnabled() != ECollisionEnabled::NoCollision || C->bHiddenInGame
      || C->GetComponentTransform().ContainsNaN()
      || (RequiredTransform && !C->GetComponentTransform().Equals(*RequiredTransform, bStorage ? .001 : .0001))
@@ -373,6 +378,7 @@ void FS47WorldLayer::IndexSaroParts(ULevel* Level)
   // Dormant even if arrival validation stops early or a duplicated key needs a runtime fallback.
   for (FName Tag : A->Tags) if (Tag.ToString().StartsWith(TEXT("S47SaroPart.arrival."))) Mask(A, true, false);
   for (FName Tag : A->Tags) if (Tag.ToString().StartsWith(TEXT("S47SaroPart.entryDetail."))) Mask(A, true, false);
+  if (A->ActorHasTag(TEXT("S47SaroPart.lived.LivedSaroShell"))) Mask(A, true, false);
   // The independent Lived and RX3 flags may leave the passive parts unclaimed.
   for (FName Tag : A->Tags) if (Tag.ToString().StartsWith(TEXT("S47SaroPart.control."))) Mask(A, true, false);
   // No model is active until its exact manifest row is accepted (including -S47PropsOff).
@@ -668,6 +674,12 @@ void FS47WorldLayer::Unload()
   if (auto* C = State.SaroRoot.Get(); C && C->GetOwner() == A && (A->GetRootComponent() == C
       || (Optional && Optional->StaticMeshComponent.Get() == C && C->GetAttachParent() == A->GetRootComponent())))
   {
+   if (Optional && A->ActorHasTag(TEXT("S47SaroPart.lived.LivedSaroShell")))
+   {
+    FS47SaroHero::ReturnShellChannel(C);
+    if (FParse::Param(FCommandLine::Get(), TEXT("S47ShellAudit")))
+     UE_LOG(LogTemp, Display, TEXT("S47 shell release channel2=%d"), int32(C->LightingChannels.bChannel2));
+   }
    if (C->GetVisibleFlag() != State.bWasVisible) C->SetVisibility(State.bWasVisible, false);
    // Look lends its use trace to the current Web. Return only the state
    // we installed on top of the verified NoCollision / Ignore defaults.

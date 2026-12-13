@@ -438,6 +438,63 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
  S->Update();UE_LOG(LogS47SaroArrival,Display,TEXT("S47: SARO arrival ready: opaque lot visual top -0.576 / query and gameplay -0.600, personal bay -12.8/14.3, sign -7.3/15.5, exact concrete cut %d+%d, walk/drive moved %d/%d; original ramps and room apertures preserved"),Patch.Kept,Patch.Removed,S->WalkMoved,S->DriveMoved);return S;
 }
 
+// Keep the exported, hidden look mesh and its metadata together. Its local parent
+// is the identity SARO group, not the monument's grounds group. Never reparent it.
+bool FS47SaroArrival::SyncMonumentLook(FS47WebItem& Look) const
+{
+ AS47Web* W=Web.Get();
+ if(!W||WalkMoved!=1||DriveMoved!=1||RemovedTriangles!=12||!Look.bBox||!Look.bLook||
+    Look.Id!=TEXT("look:siteSign")||W->Item(Look.Id)!=&Look)return false;
+ for(const auto& It:W->Items())if(&It!=&Look&&(It.Id==Look.Id||It.Node==Look.Node))return false;
+ const auto* N=W->Node(Look.Node);
+ const auto* Root=N?W->Node(N->Parent):nullptr;
+ auto* C=N?Cast<UStaticMeshComponent>(N->Comp.Get()):nullptr;
+ if(!N||N->Name!=Look.Id||N->Geo!=34||N->Parent!=6||!N->Children.IsEmpty()||N->bInstanced||
+    !N->Q.Equals(FQuat::Identity,.000001)||!N->S.Equals(FVector::OneVector,.000001)||
+    !Root||!Root->Comp.IsValid()||!Root->Comp->GetComponentTransform().Equals(FTransform::Identity,.0001)||
+    !IsValid(C)||C->GetOwner()!=W||!C->IsRegistered()||C->GetMobility()!=EComponentMobility::Movable||
+    !C->bHiddenInGame||C->GetAttachParent()!=Root->Comp.Get()||C->GetAttachChildren().Num()!=0||
+    !C->GetStaticMesh()||C->GetStaticMesh()->GetPathName()!=TEXT("/Game/Web/Geo/geo_000/StaticMeshes/g34.g34")||!C->IsQueryCollisionEnabled()||
+    C->GetCollisionResponseToChannel(ECC_GameTraceChannel1)!=ECR_Block||W->UsableAt(C)!=Look.Id||
+    W->ItemOf(C)!=&Look||!W->ObjAt(Look.Node).Shown())return false;
+
+ // The V2 monument and the older raised slab both stand at NewSign in X/Z.
+ // Only accept the exact installed runtime part. Leave replacements and custom positions alone.
+ int32 Matches=0;
+ for(const auto& Weak:Parts)if(auto* Part=Cast<UStaticMeshComponent>(Weak.Get()))
+ {
+  const int32 I=W->NodeOf(Part);
+  const auto* P=W->Node(I);
+  if(!P)continue;
+  const bool V2=P->Name==TEXT("arrival:v2MonumentSign");
+  if(!V2&&P->Name!=TEXT("arrival:signMonument"))continue;
+  const FVector At=V2?NewSign:FVector(NewSign.X,.06,NewSign.Z);
+  const FVector Scale=V2?FVector::OneVector:S47Three::DirToUE(FVector(.4,1.32,3.4));
+  const TCHAR* Model=V2?TEXT("/Game/Signal47/Art/Saro1986/V2/SM_SaroV2_MonumentSign.SM_SaroV2_MonumentSign"):TEXT("/Engine/BasicShapes/Cube.Cube");
+  if(++Matches!=1||Part->GetOwner()!=W||!Part->IsRegistered()||!Part->GetVisibleFlag()||Part->bHiddenInGame||
+     !W->ObjAt(I).Shown()||!Part->GetStaticMesh()||Part->GetStaticMesh()->GetPathName()!=Model||
+     !Part->GetComponentTransform().Equals(FTransform(FQuat::Identity,S47Three::ToUE(At),Scale),.0001))return false;
+ }
+ if(Matches!=1)return false;
+ const FVector Target=NewSign+FVector(0,.65,0),Source(-14.5,.05,20.8),Half(.30,.65,1.75);
+ if(!(Source+SignDelta).Equals(Target,.000001))return false;
+ auto AtBox=[&](const FVector& Centre)
+ {
+  const FBox B=W->ObjAt(Look.Node).WorldBox();
+  return B.IsValid&&N->P.Equals(Centre,.00001)&&C->GetComponentTransform().Equals(FTransform(S47Three::ToUE(Centre)),.0001)
+   &&Look.Min.Equals(Centre-Half,.00001)&&Look.Max.Equals(Centre+Half,.00001)
+   &&B.Min.Equals(Look.Min,.0001)&&B.Max.Equals(Look.Max,.0001);
+ };
+ if(AtBox(Target))return true;
+ if(!AtBox(Source))return false;
+ const FVector Original=N->P,OldMin=Look.Min,OldMax=Look.Max;
+ W->SetPosition(Look.Node,Original+SignDelta);
+ Look.Min+=SignDelta;Look.Max+=SignDelta;
+ if(AtBox(Target))return true;
+ W->SetPosition(Look.Node,Original);Look.Min=OldMin;Look.Max=OldMax;
+ return false;
+}
+
 void FS47SaroArrival::Update()
 {
  AS47Web* W=Web.Get();if(!W)return;const bool Shown=W->Area()==TEXT("saro");

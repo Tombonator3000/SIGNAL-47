@@ -74,6 +74,7 @@ namespace
  {
   TWeakObjectPtr<AS47Web> Web;
   int32 FloorNode=-1,DressNode=-1,OutNode=-1,CorridorNode=-1;
+  int32 ShellAudit=-1;
   int32 ShellNode=-1,ShellOldNode=-1; // SARO-SHELL-20261127: the shell, and the web node it stands in for
   bool bShellTried=false,bShellHidOld=false,bShellSaid=false;
   TWeakObjectPtr<UMaterialInstanceDynamic> Green,Amber,Red,Bulb;
@@ -354,7 +355,9 @@ namespace
    if(ShellMesh)
    {
     UStaticMeshComponent* ShellComp=nullptr;
-    S.ShellNode=PlaceRoomMesh(W,Ext,ShellMesh,TEXT("LivedSaroShell"),true,ShellComp);
+    if(W->SaroLayer)
+     ShellComp=W->SaroLayer->BindSaroPart(W,TEXT("S47SaroPart.lived.LivedSaroShell"),Ext,TEXT("LivedSaroShell"),S.ShellNode,ShellMesh,&FTransform::Identity);
+    if(!ShellComp)S.ShellNode=PlaceRoomMesh(W,Ext,ShellMesh,TEXT("LivedSaroShell"),true,ShellComp);
     if(S.ShellNode<0)return; // (the ext group's component not there yet: again on the next retry)
    }
    S.bShellTried=true;
@@ -395,6 +398,30 @@ namespace
     else if(!bShellShown&&S.bShellHidOld){W->SetVisible(S.ShellOldNode,true);S.bShellHidOld=false;}
    }
    if(!S.bShellSaid&&bShell){S.bShellSaid=true;UE_LOG(LogS47Lived,Display,TEXT("S47: SARO shell on (s47.look.SaroShell 1): web node %d hidden %s"),S.ShellOldNode,S.bShellHidOld?TEXT("yes"):TEXT("no"));}
+  }
+  static const bool bAuditShell=FParse::Param(FCommandLine::Get(),TEXT("S47ShellAudit"));
+  if(bAuditShell&&S.ShellNode>=0&&S.ShellOldNode>=0&&M->World&&M->World->Area==TEXT("saro")&&M->Mode==US47Main::EMode::Play)
+  {
+   const auto* Node=W->Node(S.ShellNode);
+   auto* Part=Node?Cast<UStaticMeshComponent>(Node->Comp.Get()):nullptr;
+   const auto* Roof=W->Node(S.ShellOldNode);
+   auto* Old=Roof?Cast<UPrimitiveComponent>(Roof->Comp.Get()):nullptr;
+   if(Part&&Part->IsRegistered()&&Old&&Old->IsRegistered())
+   {
+    const int32 Bits=(CVarSaroShell.GetValueOnGameThread()!=0?1:0)|(Part->IsVisible()?2:0)
+     |(W->IsVisible(S.ShellOldNode)?4:0)|(Part->LightingChannels.bChannel2?8:0);
+    if(S.ShellAudit!=Bits)
+    {
+     if(S.ShellAudit<0)
+      for(int32 I=0;I<Part->GetNumMaterials();++I)
+       UE_LOG(LogS47Lived,Display,TEXT("S47 shell slot %d %s"),I,*GetPathNameSafe(Part->GetMaterial(I)));
+     S.ShellAudit=Bits;
+     const bool bLevel=W->SaroLayer&&W->SaroLayer->Borrows(Part->GetOwner());
+     UE_LOG(LogS47Lived,Display,TEXT("S47 shell audit level=%d mode=%d visible=%d old=%d oldVisible=%d channel2=%d node=%d roof=%d slots=%d shadow=%d"),
+      int32(bLevel),Bits&1,int32(Part->IsVisible()&&!Part->bHiddenInGame&&!Part->GetOwner()->IsHidden()),
+      int32(W->IsVisible(S.ShellOldNode)),int32(Old->IsVisible()&&!Old->bHiddenInGame),int32(Part->LightingChannels.bChannel2),S.ShellNode,S.ShellOldNode,Part->GetNumMaterials(),int32(Part->CastShadow));
+    }
+   }
   }
   // SARO's own power (S47SaroPower.h): all of this goes with it, and comes back when the inside does.
   const float Power=M->SaroNight&&M->SaroNight->Power?float(FMath::Clamp(M->SaroNight->Power->Inner,0.,1.)):1.f;
@@ -437,3 +464,21 @@ void S47Lived::Update(US47Main* Main,double Dt)
  Show(S,Main,W,Dt);
  ShowHouseDay(S,Main);
 }
+
+#if WITH_EDITOR
+// Only reached through the isolated two-Web check. No session, placement or player setters.
+bool S47ReuseBuildShell(AS47Web* Web, UStaticMeshComponent* Shell)
+{
+ FState State;
+ State.Web=Web;
+ BuildOutside(State,Web);
+ if(State.ShellNode<0||State.OutNode<0||State.ShellOldNode!=23)return false;
+ const int32 Count=Web->PartCount();
+ BuildOutside(State,Web);
+ const auto* Node=Web->Node(State.ShellNode);
+ return Web->PartCount()==Count&&Node&&Node->Name==TEXT("LivedSaroShell")&&Node->Comp.Get()==Shell
+  &&Web->NodeOf(Shell)==State.ShellNode&&Node->Parent==Web->Handle(TEXT("ext.group"))
+  &&Node->Parent>=0&&Node->bVis&&Shell->GetVisibleFlag()==Web->ObjAt(State.ShellNode).Shown()
+  &&Web->UsableAt(Shell).IsEmpty();
+}
+#endif

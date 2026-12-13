@@ -1046,10 +1046,13 @@ bool FS47FreeformDirector::PeakStart(const FString& Id,const FVector* Ground,dou
 {
  if(!M||!M->Freeform||!M->Web){Why=TEXT("no session");return false;}
  if(!Event.IsEmpty()){Why=FString::Printf(TEXT("the director's %s is under way"),*Event);return false;}
- // (review 1) Start(Forced) passes the guards a night's own start keeps: asked here, and the caller tries again later. At the wheel (or
- // anywhere no save can be written) it waits until the player is out of the truck; the director's rest after an event and a test's hush.
- if(!M->Flow||!M->Flow->FreeformSaveBlock().IsEmpty()){Why=TEXT("no save now (at the wheel): it waits until the player is out of the truck");return false;}
- if(ActiveTime<RestUntil||bTestHush){Why=TEXT("the director rests after its last event");return false;}
+ // Start(Forced) would skip these guards. The caller retries after the block clears.
+ // A field encounter can hold saving even while the player is on foot.
+ if(!M->Flow){Why=TEXT("no game flow");return false;}
+ if(const FString Block=M->Flow->FreeformSaveBlock();!Block.IsEmpty())
+ {Why=FString::Printf(TEXT("saving blocked (driving=%d): %s"),int32(M->World&&M->World->bDriving),*Block);return false;}
+ if(ActiveTime<RestUntil){Why=TEXT("the director rests after its last event");return false;}
+ if(bTestHush){Why=TEXT("director hushed by test");return false;}
  if(S47NightTally::Busy()){Why=TEXT("another loud act is under way");return false;}
  // (review 2) and the holds: the week's case on the farm or at its place, a planned mission's scene, the dark
  if(FS47WeekCase::HoldsFarm(M)||FS47WeekCasePost::HoldsPlace(M)||FS47WeekCase::Holds(M)){Why=TEXT("the week's case holds the night");return false;}
@@ -1065,6 +1068,23 @@ bool FS47FreeformDirector::PeakStart(const FString& Id,const FVector* Ground,dou
  bPeakAct=true;Changed();
  return true;
 }
+#if !UE_BUILD_SHIPPING
+// One isolated developer run, game thread only. Sample the private predicate on the
+// next live step. Never start an event or advance its random stream for this test.
+namespace S47RecordingProbe
+{
+ static const FS47FreeformDirector* Waiting=nullptr;
+ static bool WantEligible=false,Measuring=false,RecordingRefusal=false,Matched=false;
+ void Request(const FS47FreeformDirector* Owner,bool Want)
+ {
+  Waiting=Owner;WantEligible=Want;Matched=false;
+ }
+ bool Consume()
+ {
+  const bool Result=Matched;Matched=false;Waiting=nullptr;return Result;
+ }
+}
+#endif
 static bool RecordingHoldsFault(const FString& Id,bool Forced,bool AlreadyApplied,const TArray<FS47FreeformSession::FJob>& Jobs)
 {
  return !Forced&&!AlreadyApplied&&(Id==TEXT("s03_failure")||Id==TEXT("feeder_fault"))
@@ -1176,7 +1196,13 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
  if((Id==TEXT("observer")||Id==TEXT("service_presence")||Id==TEXT("feeder_presence")||Id==TEXT("array_presence"))&&(!M->Night||!M->Night->Glimpses||!M->Night->Glimpses->HasNativeBody()||!M->Night->Glimpses->Individuals().IsEmpty()))return false;
  if(Id==TEXT("s03_failure")&&(!M->Freeform->Field||M->Freeform->Field->HasArrayFault()||M->Freeform->PowerFault()))return false;
  if(Id==TEXT("feeder_fault")&&M->Freeform->PowerFault())return false;
- if(RecordingHoldsFault(Id,Forced,false,M->Freeform->Jobs()))return false;
+ if(RecordingHoldsFault(Id,Forced,false,M->Freeform->Jobs()))
+ {
+#if !UE_BUILD_SHIPPING
+  if(S47RecordingProbe::Measuring&&!Forced&&At<0&&Id==TEXT("s03_failure"))S47RecordingProbe::RecordingRefusal=true;
+#endif
+  return false;
+ }
  if(Id==TEXT("empty_car")&&(!Effects->Car||InView(EmptyCarReference)))return false;
  if(Id==TEXT("landing_trace")){FString Place;FVector Trace;if(!PickTrace(Place,Trace,Forced)||InView(Trace,40))return false;}
  return true;
@@ -2248,6 +2274,22 @@ void FS47FreeformDirector::Step(double Dt)
   // Not only at dusk: the low lights keep their own hour in the dark. The same event, the same path, the same photograph.
   if(!M->Freeform->InTutorial()&&!ArrayOrbsHoldsDusk()&&(bTestOrbNight||(M->Flow&&!M->Flow->bDevRun&&!M->Freeform->QuietNight(Day)&&bEyes))&&DuskOrb.ReadyNight(M->Freeform->Clock())&&Start(TEXT("dusk_orb"),false)) // M1-ORBS-NIGHT-20261122: held on night 1 like the dusk schedule
   {UE_LOG(LogTemp,Display,TEXT("S47: dusk orb night visit %d starts at %.2f h, from the schedule"),DuskOrb.NightVisitCount(),FMath::Fmod(M->Freeform->Clock(),86400.)/3600.);return;}
+#if !UE_BUILD_SHIPPING
+  if(S47RecordingProbe::Waiting==this)
+  {
+   using namespace S47RecordingProbe;
+   Waiting=nullptr;
+   const auto* Job=M->Freeform->CurrentJob();
+   const bool Open=Job&&MinorLeft>0&&!bTestHush&&RestUntil<=ActiveTime&&ActiveTime<NextAt
+    &&IncidentSerial==0&&Event.IsEmpty()&&!S47NightTally::Busy()&&!bOwedArray;
+   RecordingRefusal=false;Measuring=true;
+   const bool Allowed=Eligible(TEXT("s03_failure"),false);
+   Measuring=false;
+   Matched=Open&&(Allowed==WantEligible)&&(RecordingRefusal!=WantEligible);
+   UE_LOG(LogS47FreeformDirector,Display,TEXT("S47 eligibility s03_failure open=%d allowed=%d recordingRefusal=%d minor=%d active=%.4f next=%.4f elapsed=%.4f"),
+    Open,Allowed,RecordingRefusal,MinorLeft,ActiveTime,NextAt,Job?double(Job->Elapsed):-1.);
+  }
+#endif
   if(ActiveTime<NextAt||ActiveTime<RestUntil)return;{const FS47RhythmData Plain;const FS47RhythmData& R=M->Rhythm?M->Rhythm->Data():Plain;NextAt=ActiveTime+Random.FRandRange(float(R.TickMin),float(R.TickMaxAt(Day,M->Freeform->Clock())));}
   if(bNight)
   {

@@ -14,6 +14,7 @@ class FS47SaroArrival
 {
 public:
  static TSharedPtr<FS47SaroArrival> Build(AS47Web* W);
+ bool SyncMonumentLook(struct FS47WebItem& Look) const;
  void Update();
  bool Audit(TArray<FString>& Lines) const;
  void RetireCanopyLight(); // Detailed entrance uses the existing FireExit feed and one emitter.

@@ -25,6 +25,13 @@
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
 #include "UnrealClient.h"
+#if WITH_EDITOR
+#include "S47Mirrors.h"
+#include "S47Truck.h"
+#include "RenderTimer.h"
+#include "DynamicRHI.h"
+#include "RHIStats.h"
+#endif
 
 namespace
 {
@@ -286,6 +293,41 @@ void FS47FreeformInWorldTest::Step(double Dt)
  }
  if(Stage==191)
  {
+#if WITH_EDITOR
+  static const bool bCabPerf=FParse::Param(FCommandLine::Get(),TEXT("S47CabPerf"));
+  if(bCabPerf && !bCabReported && Age-At>=3.)
+  {
+   const auto* Car=M->World->CabTruck();
+   const FS47Mirrors* Glass=Car ? Car->Mirrors() : nullptr;
+   if(!Glass || !Glass->Live() || !M->World->bDriving || !Car->bDriving)
+   {Finish(false,TEXT("CabPerf lost the driver or live mirrors"));return;}
+   const double Now=FPlatformTime::Seconds();
+   if(CabLast>0.)
+   {
+    CabFrames.Add((Now-CabLast)*1000.);
+    CabGame+=FPlatformTime::ToMilliseconds(GGameThreadTime);
+    CabRender+=FPlatformTime::ToMilliseconds(GRenderThreadTime);
+    CabRhi+=FPlatformTime::ToMilliseconds(GRHIThreadTime);
+    CabGpu+=FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+    CabDraws+=GNumDrawCallsRHI[0];
+   }
+   else CabFirst=Glass->Captures();
+   CabLast=Now;
+   CabLastCapture=Glass->Captures();
+   if(Age-At>=12.)
+   {
+    const int32 N=CabFrames.Num();
+    if(N<90 || CabGpu<=0 || CabLastCapture<=CabFirst)
+    {Finish(false,TEXT("CabPerf lacks frame, GPU or mirror samples"));return;}
+    CabFrames.Sort();
+    double Total=0;for(double Frame:CabFrames)Total+=Frame;
+    UE_LOG(LogTemp,Display,TEXT("S47 CabPerf n=%d captures=%d frame=%.3f p95=%.3f max=%.3f game=%.3f render=%.3f rhi=%.3f gpu=%.3f draws=%.1f tier=%d"),
+     N,CabLastCapture-CabFirst,Total/N,CabFrames[FMath::CeilToInt(N*.95)-1],CabFrames.Last(),
+     CabGame/N,CabRender/N,CabRhi/N,CabGpu/N,CabDraws/N,S47Mirrors::Quality());
+    bCabReported=true;
+   }
+  }
+#endif
   if(Age-At<13.)return; // Let ordinary boarding/pump notices fade before the visual check.
   const auto* Truck=M->World->CabTruck();
   if(!Check(M->World->bDriving&&Truck&&Truck->bDriving&&Truck->TripoJeep()&&Truck->JeepCabReady(),TEXT("production driving fixture uses the real mounted Jeep interior and native driver seat without fallback")))return;

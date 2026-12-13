@@ -179,6 +179,9 @@ struct SIGNAL47_API FS47Truck
 	FS47Bobblehead* Bobblehead() const { return Bobble.Get(); }
 
 private:
+#if WITH_EDITOR
+	friend struct FS47StationBodyPair;
+#endif
 	friend bool S47Drive::SelfTest(TArray<FString>& Lines);
 	US47Main* M = nullptr;
 	AS47Web* Web = nullptr;

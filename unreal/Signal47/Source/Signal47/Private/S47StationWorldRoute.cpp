@@ -10,10 +10,14 @@
 #include "S47World.h"
 #include "S47Walker.h"
 #include "S47Drive.h"
+#include "S47Truck.h"
+#include "S47JeepHubs.h"
 #include "S47Geo.h"
 #include "S47Legs.h"
 #include "S47Flow.h"
 #include "S47UI.h"
+#include "S47HUD.h"
+#include "SS47Widgets.h"
 #include "S47Startup.h"
 #include "S47Json.h"
 #include "S47Three.h"
@@ -29,6 +33,69 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
 #include "UnrealClient.h"
+#if WITH_EDITOR
+// Two unbound trucks, no callbacks, steering or world writes. Replay only Pose
+// on a straight stretch. Compare the control to the live autopilot every frame.
+struct FS47StationBodyPair
+{
+ FS47Truck A,B;
+ FS47DriveController Control{&A,nullptr}, Handling{&B,nullptr};
+ double LastTime=0,StartZ=0,MaxError=0;
+ int32 Steps=0;
+ explicit FS47StationBodyPair(const FS47DriveController& Live)
+ {
+  A.bJeep2=B.bJeep2=true;
+  Control.Body=Handling.Body=Live.Body;
+  LastTime=Live.T;StartZ=Live.Pos.Z;
+  Handling.bHandling=true;
+ }
+ bool Step(const FS47DriveController& Live)
+ {
+  const double Dt=Live.T-LastTime;
+  if(Dt==0)return true;
+  if(!FMath::IsFinite(Dt)||Dt<0||Dt>.25||Live.bHandling||!Live.Area||!Live.Area->HasHeight()
+     ||!Live.Truck||!Live.Truck->Jeep2Cab()||Live.Truck->IsPersonalVehicle()||Live.Speed<12||Live.Speed>14
+     ||FMath::Abs(Live.YawRate)>.01||FMath::Abs(Live.LatG)>.001||Live.BankSpin!=0)return false;
+  LastTime=Live.T;++Steps;
+  for(auto* D:{&Control,&Handling})
+  {
+   D->Area=Live.Area;D->Pos=Live.Pos;D->Heading=Live.Heading;D->Speed=Live.Speed;
+   D->T=Live.T;D->Surface=Live.Surface;D->Accel=Live.Accel;D->YawRate=Live.YawRate;
+   // Reset the knock phase at segment entry. Feed only this straight-line distance.
+   if(D->bHandling)D->Odo=FMath::Abs(Live.Pos.Z-StartZ);
+   D->Pose(Dt,0.);
+   D->Area=nullptr;
+  }
+  if(!A.Position.Equals(Live.Truck->Position,.00001)||!A.Rotation.Equals(Live.Truck->Rotation,.00001)
+     ||B.Position.ContainsNaN()||B.Rotation.ContainsNaN())return false;
+  for(int32 I=0;I<4;++I)
+  {
+   const double E=FMath::Abs(A.Drops[I]-Live.Truck->Drops[I]);
+   if(!FMath::IsFinite(E)||!FMath::IsFinite(B.Drops[I]))return false;
+   MaxError=FMath::Max(E,MaxError);
+  }
+  return MaxError<.00001;
+ }
+ bool Read(const FS47DriveController& Live,const S47J::FObj& O) const
+ {
+  if(Steps<1||!Live.Area||Live.T!=LastTime||!Handling.bHandling||Control.bHandling)return false;
+  S47J::Set(O,TEXT("steps"),Steps);S47J::Set(O,TEXT("startZ"),StartZ);
+  S47J::Set(O,TEXT("controlErrorMM"),1000*MaxError);
+  S47J::Set(O,TEXT("centre"),TArray<double>{Live.Pos.X,Live.Pos.Z});
+  const TCHAR* Names[]={TEXT("FL"),TEXT("FR"),TEXT("RL"),TEXT("RR")};
+  for(int32 I=0;I<4;++I)
+  {
+   const auto& H=S47Jeep::Hubs[I];
+   const FVector P=A.LocalToWorld(FVector(H.X,A.Drops[I],H.Z));
+   const FVector Q=B.LocalToWorld(FVector(H.X,B.Drops[I],H.Z));
+   const double Floor=Live.Area->Height(Q.X,Q.Z);
+   if(!FMath::IsFinite(Floor)||P.ContainsNaN()||Q.ContainsNaN())return false;
+   S47J::Set(O,Names[I],TArray<double>{P.X,P.Y,P.Z,1000*A.Drops[I],Q.X,Q.Y,Q.Z,Floor,1000*B.Drops[I]});
+  }
+  return true;
+ }
+};
+#endif
 namespace
 {
  struct FState
@@ -36,7 +103,15 @@ namespace
   TWeakObjectPtr<AS47Web> W;int32 Stage=0,Checks=0,Changes=0,Waypoint=0;bool Done=false,Started=false,HavePosition=false,Partial=false,Hut=false;
   double Began=0,At=0,SampleAt=0,Distance=0,MaxStep=0;FVector Last=FVector::ZeroVector;
   TWeakObjectPtr<UStaticMeshComponent> Apron;
-  bool Probe=false, Reverse=false;
+#if WITH_EDITOR
+  bool CompareBodies=false;
+  TUniquePtr<FS47StationBodyPair> Bodies;
+  int32 BodyOut=0,BodyBack=0;
+#endif
+  bool HubAudit=false;
+  TSet<FString> HubCoverage;
+  TArray<TSharedPtr<FJsonValue>> HubSamples;
+  bool Probe=false, Reverse=false, DepartureRequested=false;
   uint64 HutFrame=0;
   FString Root,LastLeg;TArray<FVector2D> Walk;TArray<TSharedPtr<FJsonValue>> Evidence,Trace;
  };
@@ -45,6 +120,9 @@ namespace
  void Finish(US47Main* M,bool Good,const FString& Why)
  {
   if(State.Done)return;State.Done=true;if(M&&M->Player)M->Player->TestMove.Reset();if(M&&M->World)M->World->Autopilot.Reset();
+#if WITH_EDITOR
+  State.Bodies.Reset();
+#endif
   if(auto* A=State.Apron.Get())
   {
    A->SetReverseCulling(State.Reverse);
@@ -73,6 +151,61 @@ namespace
  bool Landscape(US47Main* M,AS47Web* W)
  {
   TArray<FString> Lines;const bool Good=W->AuditHighwayLandscape(Lines);auto O=S47J::New();S47J::Set(O,TEXT("area"),W->Area());S47J::Set(O,TEXT("landscapeAudit"),Good);S47J::Set(O,TEXT("lines"),FString::Join(Lines,TEXT("\n")));State.Evidence.Add(MakeShared<FJsonValueObject>(O));return Check(M,Good,TEXT("actual shared landscape has the correct transform and visibility in ")+W->Area());
+ }
+ // Observe actual mesh pivots. Wheel spin does not rotate the contact radius.
+ bool MeasureHubs(US47Main* M,AS47Web* W,double Speed)
+ {
+  auto* World=M->World.Get();
+  const bool Moving=World->bDriving;
+  const FString Leg=Moving?World->Leg:World->Area;
+  const auto* T=World->TruckHere();
+  const auto* Body=T?W->Node(T->Body.I):nullptr;
+  const auto* Parent=Body?Body->Comp.Get():nullptr;
+  const auto* Surface=World->LegArea(Leg);
+  if(!T||!Parent||!T->Jeep2Cab()||T->IsPersonalVehicle()||!Surface||!Surface->HasHeight()||
+     (Moving?(State.Stage!=1&&State.Stage!=5):(State.Stage!=2&&State.Stage!=3))||
+     (Moving?(Leg!=TEXT("saro")&&Leg!=TEXT("road")&&Leg!=TEXT("station01")):(Leg!=TEXT("station01")||World->TruckAt!=Leg)))
+  {Finish(M,false,TEXT("expected active Jeep 2 and driving surface"));return false;}
+  const FString Phase=Moving?(State.Stage==1?TEXT("out"):TEXT("back")):(State.Stage==2?TEXT("park"):TEXT("continue"));
+  auto O=S47J::New();S47J::Set(O,TEXT("phase"),Phase);S47J::Set(O,TEXT("leg"),Leg);S47J::Set(O,TEXT("truck"),T->Path);
+  S47J::Set(O,TEXT("seconds"),FPlatformTime::Seconds()-State.Began);S47J::Set(O,TEXT("speed"),Speed);
+  const TCHAR* Names[]={TEXT("FL"),TEXT("FR"),TEXT("RL"),TEXT("RR")};
+  for(int32 I=0;I<4;++I)
+  {
+   const FString Key=FString::Printf(TEXT("jeep2:wheel:%s:%d"),*T->Path,I);
+   const UStaticMeshComponent* Wheel=nullptr;int32 Count=0;
+   for(int32 Child:Body->Children)if(const auto* N=W->Node(Child);N&&N->Name==Key)
+   {++Count;Wheel=Cast<UStaticMeshComponent>(N->Comp.Get());}
+   if(Count!=1||!IsValid(Wheel)||Wheel->GetOwner()!=W||W->IsHidden()||Wheel->GetAttachParent()!=Parent||
+      !Wheel->IsRegistered()||!Wheel->IsVisible()||Wheel->bHiddenInGame||!Wheel->GetStaticMesh()||
+      Wheel->GetStaticMesh()->GetName()!=FString(TEXT("SM_Jeep2_Wheel"))+Names[I]||!Wheel->GetComponentScale().Equals(FVector::OneVector,.0001))
+   {Finish(M,false,TEXT("invalid Jeep 2 wheel ")+Key);return false;}
+   const FVector Delta=S47Three::ToThree(Wheel->GetRelativeLocation())-S47Jeep::Hubs[I];
+   const FVector Hub=S47Three::ToThree(Wheel->GetComponentLocation());
+   const FVector Foot=S47Three::ToThree(Wheel->GetComponentLocation()-Parent->GetUpVector()*44.5);
+   if(Hub.ContainsNaN()||Foot.ContainsNaN()||Delta.ContainsNaN()||FMath::Abs(Delta.X)>.0001||FMath::Abs(Delta.Z)>.0001||
+      FMath::Abs(Delta.Y)>.0901||!Hub.Equals(T->LocalToWorld(S47Jeep::Hubs[I]+Delta),.002))
+   {Finish(M,false,TEXT("invalid Jeep 2 transform ")+Key);return false;}
+   const double FloorY=Surface->Height(Foot.X,Foot.Z);
+   if(!FMath::IsFinite(FloorY)){Finish(M,false,TEXT("invalid ground under ")+Key);return false;}
+   S47J::Set(O,Names[I],TArray<double>{Hub.X,Hub.Y,Hub.Z,Foot.X,Foot.Y,Foot.Z,FloorY,1000*(Foot.Y-FloorY),1000*Delta.Y});
+  }
+#if WITH_EDITOR
+  if(State.CompareBodies&&Moving&&Leg==TEXT("saro"))
+  {
+   const auto* D=World->CabDrive();
+   if(!D){Finish(M,false,TEXT("missing live controller"));return false;}
+   if(D->Pos.Z>=350&&D->Pos.Z<=645)
+   {
+    auto Pair=S47J::New();
+    if(!State.Bodies||D->Truck!=T||D->Area!=Surface||!State.Bodies->Read(*D,Pair))
+    {Finish(M,false,TEXT("SARO straight body pair unavailable"));return false;}
+    S47J::Set(O,TEXT("bodyPair"),Pair);
+    if(State.Stage==1)++State.BodyOut;else ++State.BodyBack;
+   }
+  }
+#endif
+  State.HubCoverage.Add(Phase+TEXT("/")+Leg);State.HubSamples.Add(MakeShared<FJsonValueObject>(O));return true;
  }
  bool StationFlora(US47Main* M,AS47Web* W)
  {
@@ -116,6 +249,12 @@ namespace S47StationWorldRoute
     || FParse::Param(Cmd,TEXT("S47StationWorldOnly")) || FCString::Strifind(Cmd,TEXT("-S47StationWorldOnly="));
    State.Probe=FParse::Param(Cmd,TEXT("S47StationSeamProbe"));
    State.Partial=Assets||Selected||State.Probe;
+   State.HubAudit=FParse::Param(Cmd,TEXT("S47JeepHubAudit"));
+   if(State.HubAudit&&State.Partial){Finish(M,false,TEXT("Jeep 2 measurements require full StationWorld"));return;}
+#if WITH_EDITOR
+   State.CompareBodies=FParse::Param(Cmd,TEXT("S47JeepBodyPair"));
+   if(State.CompareBodies&&!State.HubAudit){Finish(M,false,TEXT("body pair requires full Jeep hub audit"));return;}
+#endif
    State.Hut=Selected&&!Assets&&Only==TEXT("hut");
    if((Selected||State.Probe)&&!State.Hut){Finish(M,false,TEXT("expected only -S47StationWorldOnly=hut without AssetsOnly"));return;}
    FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
@@ -138,7 +277,7 @@ namespace S47StationWorldRoute
     US47Flow::FStart Start;Start.bDev=true;Start.State=Save;M->Flow->StartGame(Start);Go(3);return;
    }
    if(Assets){Finish(M,true,TEXT("cooked model and exact phone remainder ready; separate source run covers physical route"));return;}
-   Photo(TEXT("saro-out"));World->StartTrip(TEXT("saro"),TEXT("station01"));World->Autopilot=13.;Go(1);return;
+   World->StartTrip(TEXT("saro"),TEXT("station01"));World->Autopilot=13.;Go(1);return;
   }
   if(Now-State.Began>420){Finish(M,false,TEXT("bounded round-trip route timed out"));return;}
   if(World->bDriving)
@@ -148,6 +287,20 @@ namespace S47StationWorldRoute
     const FVector Canon=W->HighwayMapEye(D->Pos);
     if(State.HavePosition){const double Step=FVector2D(Canon.X-State.Last.X,Canon.Z-State.Last.Z).Size();State.Distance+=Step;State.MaxStep=FMath::Max(State.MaxStep,Step);if(Step>12){Finish(M,false,TEXT("real drive coordinate handoff jumped more than12m"));return;}}
     State.Last=Canon;State.HavePosition=true;
+    // StartTrip can still show the control room on its first frame. Capture the
+    // outbound cab by travelled distance before the first level handoff.
+    if(State.Stage==1&&!State.DepartureRequested)
+    {
+     if(State.Distance>25.||State.Changes||World->Leg!=TEXT("saro"))
+     {Finish(M,false,TEXT("missed the SARO departure capture window"));return;}
+     const SS47Hud* Overlay=M->Hud?M->Hud->HudWidget():nullptr;
+     if(State.Distance>=6.&&Now-State.Began>=2.&&!World->bBusy&&Overlay&&Overlay->IsClearForRoutePhoto()
+        &&!FScreenshotRequest::IsScreenshotRequested())
+     {
+      Photo(TEXT("saro-out"));State.DepartureRequested=true;
+      UE_LOG(LogTemp,Display,TEXT("S47 StationWorld departure saro metres=%.3f seconds=%.3f"),State.Distance,Now-State.Began);
+     }
+    }
     if(World->Leg!=State.LastLeg)
     {
      if(!State.LastLeg.IsEmpty())
@@ -159,8 +312,20 @@ namespace S47StationWorldRoute
      }
      State.LastLeg=World->Leg;
     }
+#if WITH_EDITOR
+    if(State.CompareBodies)
+    {
+     if(World->Leg!=TEXT("saro")||D->Pos.Z<310||D->Pos.Z>680)State.Bodies.Reset();
+     else
+     {
+      if(!State.Bodies)State.Bodies=MakeUnique<FS47StationBodyPair>(*D);
+      if(!State.Bodies->Step(*D)){Finish(M,false,TEXT("SARO straight body replay diverged"));return;}
+     }
+    }
+#endif
     if(Now-State.SampleAt>.2)
     {
+     if(State.HubAudit&&!World->bBusy&&FMath::Abs(D->Speed)>.5&&!MeasureHubs(M,W,D->Speed))return;
      auto O=S47J::New();S47J::Set(O,TEXT("seconds"),Now-State.Began);S47J::Set(O,TEXT("leg"),World->Leg);S47J::Set(O,TEXT("canonicalPosition"),TArray<double>{Canon.X,Canon.Y,Canon.Z});S47J::Set(O,TEXT("speed"),D->Speed);State.Trace.Add(MakeShared<FJsonValueObject>(O));State.SampleAt=Now;
     }
    }
@@ -168,6 +333,8 @@ namespace S47StationWorldRoute
   if(State.Stage==1)
   {
    if(World->bBusy||World->bDriving||Now-State.At<3)return;
+   if(!State.DepartureRequested||IFileManager::Get().FileSize(*(State.Root/TEXT("saro-out.png")))<=0)
+   {Finish(M,false,TEXT("outbound SARO frame not written"));return;}
    if(!Check(M,World->Area==TEXT("station01")&&State.Changes>=2,TEXT("actual outward route turns off highway and crosses both area handoffs")))return;
    // Count the same five meshes across live and streamed owners, including
    // the moving door. Reject duplicate visible copies and missing parts.
@@ -194,6 +361,7 @@ namespace S47StationWorldRoute
   {
    if(!Walk(M))return;Photo(TEXT("hut-inside"));
    if(!Check(M,M->Player->Pos.Z<8004.2,TEXT("ordinary Walker input crosses Freeform gate and actual hut doorway")))return;
+   if(State.HubAudit&&!MeasureHubs(M,W,0))return;
    auto Save=M->Flow->GameState();const FString File=State.Root/TEXT("hut-continue.json");FString Text;
    if(!Check(M,FFileHelper::SaveStringToFile(S47J::Write(Save),*File)&&FFileHelper::LoadFileToString(Text,*File),TEXT("full ordinary hut save written and freshly read")))return;
    US47Flow::FStart Start;Start.bDev=true;Start.State=S47J::Read(Text);M->Flow->StartGame(Start);State.HavePosition=false;Go(3);return;
@@ -202,6 +370,7 @@ namespace S47StationWorldRoute
   {
    if(World->bBusy||Now-State.At<.6)return;bool Gate=false;for(const auto& Z:W->ZonesMutable(TEXT("station01")))if(Z.Id==TEXT("walkThrough"))Gate=Z.bEnabled;
    if(!Check(M,M->IsFreeform()&&World->Area==TEXT("station01")&&Gate&&M->Player->Pos.Z<8004.2,TEXT("disk/Flow continue retains hut position and reopens only the Freeform walk gate")))return;
+   if(State.HubAudit&&!MeasureHubs(M,W,0))return;
    if(!StationFlora(M,W))return;
    if(State.Hut)
    {
@@ -295,6 +464,23 @@ namespace S47StationWorldRoute
    if(!Check(M,World->Area==TEXT("station01")&&!World->bDriving&&(Here-FVector2D(-19.25,8031.4)).Size()<.25,
      TEXT("Walker exits hut and gate to the service vehicle")))return;
    Finish(M,true,TEXT("hut restore and exit walk only. PNGs await review"));return;
+  }
+  if(State.HubAudit&&State.Stage==6&&Now-State.At>.5)
+  {
+   auto R=S47J::New();
+   S47J::Set(R,TEXT("method"),TEXT("Each wheel [hub XYZ m, footprint XYZ m, Height m, vertical gap mm (+air), suspension offset mm]. Leg Three frame, Y up. Footprint = actual pivot minus 445 mm along body up. Driving surface, not rendered tread or collision trace. Route PASS does not certify contact."));
+#if WITH_EDITOR
+   if(State.CompareBodies)
+   {
+    if(State.BodyOut<60||State.BodyBack<60){Finish(M,false,TEXT("missing matched SARO stretches"));return;}
+    S47J::Set(R,TEXT("bodyPairMethod"),TEXT("Straight SARO Pose replay only, reset knock phase, no player steering. Control foot XYZ m/drop mm, handling foot XYZ m/Height m/drop mm."));
+   }
+#endif
+   R->SetArrayField(TEXT("samples"),State.HubSamples);
+   const FString File=State.Root/TEXT("jeep-hubs.json");
+   if(State.HubCoverage.Num()!=8||IFileManager::Get().FileExists(*File)||!FFileHelper::SaveStringToFile(S47J::Write(R),*File))
+   {Finish(M,false,TEXT("incomplete Jeep 2 coverage or report unavailable"));return;}
+   UE_LOG(LogTemp,Display,TEXT("S47 Jeep 2 measured %d four-wheel samples across eight phases; review gaps separately"),State.HubSamples.Num());
   }
   if(State.Stage==6&&Now-State.At>.5)Finish(M,true,TEXT("actual Station01 return journey, gate/hut walking and disk continue complete; route PNGs await visual review"));
  }

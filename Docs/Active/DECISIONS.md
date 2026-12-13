@@ -1,8 +1,14 @@
 # Gjeldende beslutninger
 
-**Status:** Gjeldende. **Gjelder:** Retning og arbeidsregler for SIGNAL / 47. **Sist kontrollert:** 12. desember 2026.
+**Status:** Gjeldende. **Gjelder:** Retning og arbeidsregler for SIGNAL / 47. **Sist kontrollert:** 13. desember 2026.
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
+
+## 13. desember 2026 | Tom | Lyd og grafikk har lik prioritet
+
+Lyd bærer navigasjon, etterforskning, atmosfære og historie fra første utkast til spilltest. Ved en viktig hendelse skal det være mulig å etterprøve hva som skjedde, hvor og når, på tvers av lyd, bilde, signaler og spor. Sentrale valg må også kunne oppdages uten lyd. Behold SIDEBAND og eksisterende hendelsesregi. [Lydregi og lytteprøve](../Design/World/AudioDirector/LYDREGI.md) beskriver hva som skal prøves. Teknologivalg er åpne.
+
+Søk i lokale kilder og inkluderte pakker først. AudioHero er prioritert ekstern katalog. Ingen kjøp eller bruk av kreditter uten Toms uttrykkelige godkjenning. Kontroller pakken og bruksretten før bruk. Hold originaler private og utenfor KI-systemer, også ved analyse.
 
 ## 13. desember 2026 | Teknisk valg i e90cc3d38 | Reaksjoner etter Fortsett
 

@@ -20,7 +20,8 @@ public:
  // The ways in: twelve places round the grid's edge where a body may stand (for the audit and -S47InvasionPathTest).
  static const TArray<FVector2D>& Ways();
  // The audit of the grid as it stands (S47AlienPath::Audit), run when it was last read; and what it said.
- static bool AuditOk();
+ static bool AuditOk(); // false while a diagnostic audit is pending
+ static void ShutdownAudit();
  // What was read, for the log.
  static FString Said();
 };

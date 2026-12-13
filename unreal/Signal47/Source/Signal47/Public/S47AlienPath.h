@@ -90,6 +90,8 @@ namespace S47AlienPath
  public:
   // The bounds (the hull and the rooms, MarginM round them; a smaller margin if that is more than MaxCells) and the empty cells.
   void Begin(const FInput& In);
+  // Only for AuditRoutes on a settled grid. No world callbacks or shared scratch space.
+  FGrid RouteSnapshot() const;
   // Reads the land of up to Cells cells more (In.Land: the slow part, asked once a cell); true once all is read and the walls, the
   // room for a body and the connected parts are worked out.
   bool Build(int32 Cells);
@@ -209,6 +211,9 @@ namespace S47AlienPath
  // its narrowest; every door touches two walk rects with no gap over GapM. A line for each finding; false if any fails.
  // PATH-TEST2-20261125: a room that is not reached, but would be were the shut doors (In.Shut) open, is behind a shut door: one line
  // that says so and which door (no finding: a locked office or a shut restroom is as the door rules say).
+ struct FAuditCounts { int32 Paths=0,Same=0; };
+ SIGNAL47_API bool AuditRoutes(const FGrid& G,const TArray<FVector2D>& Spawns,TArray<FString>& Lines,FAuditCounts& Counts);
+ SIGNAL47_API bool AuditDoors(const FGrid& G,TArray<FString>& Lines);
  SIGNAL47_API bool Audit(const FGrid& G,const TArray<FVector2D>& Spawns,TArray<FString>& Lines);
  // A door's narrowest opening, metres, across the way through it (its long side).
  SIGNAL47_API double DoorWidth(const FGrid& G,const FBoxId& Door);
