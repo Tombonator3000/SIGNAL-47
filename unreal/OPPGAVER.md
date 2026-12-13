@@ -72,9 +72,11 @@
 | E6-Q35 | review | P0 | VERIFIED | Gjennomgå to bilder | E6-D13 | READ | Sammenlign bilde og utbetaling | Kortet kutter graden, laben lover betaling |
 | E6-Q36 | farm | P1 | VERIFIED | Fotoformat og storvisning | E6-D13 | READ | Finn visning og betjening | Enter og ShowBig |
 | E6-Q37 | review | P0 | VERIFIED | Kode for fotovisning | E6-Q35,E6-Q36 | READ | Gjennomgå visning og tekst | Kontroller tre bilder |
-| E6-D16 | Codex | P1 | IN_PROGRESS | Kort og full størrelse | E6-Q37 | unreal/Signal47/Source/Signal47/Private/S47Feedback.cpp, unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp, unreal/Signal47/Source/Signal47/Private/S47PhotoLab.cpp, unreal/Signal47/Source/Signal47/Private/SS47Notebook.cpp | Les alle linjer, kontroller lab, fortsett og OPS | voice/album |
+| E6-D16 | Codex | P1 | INTEGRATED | Kort og full størrelse | E6-Q37 | unreal/Signal47/Source/Signal47/Private/S47Feedback.cpp, unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp, unreal/Signal47/Source/Signal47/Private/S47PhotoLab.cpp, unreal/Signal47/Source/Signal47/Private/SS47Notebook.cpp | Les alle linjer, kontroller lab, fortsett og OPS | 7e4344920, 29/29 |
 | E6-C2 | Codex | P0 | BLOCKED | Samtidig oppstart | E6-C1 | READ | Prøv begge startrekkefølger | To Vulkan-krasj |
-| E6-L1 | Codex | P0 | BLOCKED | Neste Linux-kandidat | E6-Q24 | unreal/Signal47/Content | Nytt pakkevindu, full leveransekontroll | D334 beholdes |
+| E6-Q38 | review | P0 | VERIFIED | Etterkontroll av feltfoto | E6-D16 | READ | Les tre bilder og testrapport | Hele graden og korrekt kravtekst |
+| E6-Q39 | Codex | P0 | VERIFIED | Samlet kontroll av feltfoto | E6-Q38 | READ | Fem grønne prøver, verifiserte kvitteringer | 7e4344920, entry/gate/full3 |
+| E6-L1 | Codex | P0 | BLOCKED | Neste Linux-kandidat | E6-Q39 | unreal/Signal47/Content | Nytt pakkevindu, full leveransekontroll | D334 beholdes |
 
 Hovedagenten koordinerer all skriving og én tung jobb via q.py. Ingen binærfiler er til redigering nå. Kjør `python3 Tools/mergegate/status.py` fra repoet for å lese tabellen og sjekke filområder.
 
