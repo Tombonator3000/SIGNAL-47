@@ -1,6 +1,6 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 12. desember 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 13. desember 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
@@ -8,7 +8,11 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## 12. desember 2026 | Etappe 6 | 2A–2D IN PROGRESS
+## 13. desember 2026 | Etappe 6 | 5 IN PROGRESS
+
+**Siste kontroll 13.12 kl. 05.11 CET** D333 er installert. Første D334 er avvist og arkivert. de5da8851 retter testens timer og lar kartflatene følge grusfargen gjennom dagen og etter regn. Editorprøven viste tre materialbindinger og tre tilbakeføringer. Ranchveien beholder dynamisk høyde. Funksjonskontroller i byen ga 14/14 rom, 18/18 dørblad og 443/443 bygningskontroller. Separat kontroll av Vulkan ved avslutning ga access MATCHED_WARNING (0 B MultiBuf), remodel MATCHED_WARNING (0 B MultiBuf). Gjenstår full gate, pakket kontroll av grus i samme lys, Vulkan, rutene og lokal installasjon.
+
+### Tidligere milepæler 12.–13. desember
 
 **2D IN PROGRESS kl. 15.58 CET** Editorbygg b397f796b. Første SARO_Observatory med 27 unike aktører og 38 materialspor er sikret som ~/scratch-bm/etappe6/backup/SARO_Observatory-initial-1212.umap. **VERIFIED i spill** seks modeller fra nivået, 20 flyttinger og tilbakeføringer av ståsted og hendelsespunkt, sju vinduskontroller natt 8. SARO-toalett 15 kontroller, EastWingAi 12, AlienDoor fem dører og 11 295 selvtester. Oppstart fortsatt Entry. Installert D333 uendret.
 
