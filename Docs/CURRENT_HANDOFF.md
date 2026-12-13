@@ -4,6 +4,8 @@
 
 ## D335 | 13.12.2026 kl. 15.16 CET
 
+**E6-B7** På toppen av 9c21d33a0. Se godkjent hode i d335/approved.head etter lokal integrasjon. Kart 9de258ff3. Avvist full4 på 9c21d33a0 er bevart i failed-gate-9c21d33a0. Ny full4 ligger under ../../plaza/entry/gate fra d335. Les build3/gate.out og full4.out. Etter full PASS brukes batch.sh prepare package smoke én gang. Sjekk package-attempt, timing, kvitteringer og aktive prosesser først. Sammenlign ground/camera/before1, after2 og ground/return/loop2 med ground/packed etter smoke. Ikke installer uten komplett kandidatkontroll og attest. SARO-utkast og opptaksprøve under saroprops og eligibility er egne påfølgende oppgaver. D334 er fortsatt installert.
+
 Fortsett i `~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335` på codex/caliche-originalbutikk. Startpunkt 30789c948. 89 lokale Git-oppføringer før arbeidet, fasit i held.status. Uendrede arbeidskopier. Se STATUS og E6-L1. Gammel blokkering om disk og antall pakkeforsøk er avløst av E6-L3 og Toms godkjenning av ett ekstra forsøk. Sjekk alltid package-attempt, utmappen `~/scratch-bm/Signal47-day-20261106/d335`, timing, dagens prosesser og status før videre kjøring. Ikke start et nytt forsøk når et allerede er brukt. E6-Q39 gjelder tidligere kode. D335 trenger egen full gate i plaza/entry/gate/full4, godkjente pakketester, visuell kontroll, separat attest og installasjonskontroll. Behold D334.
 
 ## Utvikling etter D334 | 13.12.2026 kl. 13.45 CET

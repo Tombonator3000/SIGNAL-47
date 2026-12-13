@@ -3116,3 +3116,11 @@ Nattskift på `codex/caliche-originalbutikk` (D321 fortsatt standardinstallasjon
 ### 13.12.2026 kl. 15.06 CET | Etappe 6 | 30789c948 på codex/caliche-originalbutikk
 
 - E6-L3. Etter tørrkjøring og kontroll mot pakkekvitteringer ble 21 genererte filer fra D329, D331 og avvist 61255d255 fjernet. 26,30 GB logisk. Ledig plass på Btrfs fra 103,36 til 121,95 GB. D334 i bruk og i reserve, D333 og D332 kontrollert. 361 filer i Saved uendret. Bevis i v2/release/d335. Tom har godkjent ett ekstra lokalt pakkeforsøk.
+
+### 13.12.2026 kl. 15.41 CET | Etappe 6 | 9c21d33a0 på codex/caliche-originalbutikk
+
+- D335-kode. Full editorbygging 512,7 s. Selvtest 11 373 på 102,3 s. 10+10 kjøretøybilder. E6-Q49 avvist etter bygg 29,8 s, selvtest 105,4 s og rx 173,1 s. Feil 28 ved array-tab.png. Tom resultatfil. Feilen ligger i d335/failed-gate-9c21d33a0.
+- Plassfeil på egen tmpfs. Tørrkjøring og kontroll av 660 + 837 ferdige prøvebilder fra 8.–10. desember. Arkiv i d335/old-test-png/evidence, SHA kontrollert og gamle stier bevart. Ledig 3,01 GB i /tmp og 118,86 GB i /home. D334, D333 og D332 bevart.
+- E6-B7. 11 kandidater ved skolegården, 16,8–49,2 cm luft over terreng og kollisjonsgrunnlag. Synlig feil i Main. Uavhengig gjennomgang av a9838d7c etter endring fra gruppevis til individuell kontroll ved retur. Game-syntaks og syntaxcheck besto. Editor 31,9 s og 23,9 s. Endelig kamerarunde after2 tok 71,6 s. Åtte bildepar vurdert, 926/926 instanser og 9/9 materialer levert tilbake. Seks kart med uendrede SHA-er.
+- E6-B8. Første prøveskript endte med signal 15. Motoren avsluttet normalt, men ingen godkjent prosesskvittering. Egen profil og ny ordinær q.py-kjøring i lokal systemd-brukerjobb for å holde prosesskontrollen samlet.
+- Kl. 15.45 CET. loop2 besto fra SARO til skole, SARO og skole på nytt. To sykluser à 926 av 926. 70,6 s, 12,6 G toppminne, ingen swap registrert for jobben.

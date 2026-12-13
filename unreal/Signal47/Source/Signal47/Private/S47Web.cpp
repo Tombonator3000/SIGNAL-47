@@ -1,4 +1,5 @@
 #include "S47Web.h"
+#include "S47TownSites.h"
 #include "S47TownLevel.h"
 #include "S47WorldLayer.h"
 #include "S47LandLineShack.h"
@@ -2841,6 +2842,8 @@ void AS47Web::UpdateTerrainRoadsSublevels(const FString& Area, bool bForceFlush)
 		HideRoadOnlyActorsInLevel(TerrainRoadsSaro);
 		HideRoadOnlyActorsInLevel(TerrainRoadsStation01);
 		if (bTerrainRoadsBaked) DetachBakedTerrainRoadsDuplicates();
+		// Freeform can start at SARO, before the identity road stream registers its plants.
+		if (bWantRoad && bTerrainRoadsBaked) S47TownSites::PlantsStale();
 	}
 }
 

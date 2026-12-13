@@ -1,4 +1,5 @@
 #include "S47TownSites.h"
+#include "S47TownPlantMask.h"
 #include <atomic>
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -3122,6 +3123,7 @@ void FS47TownSites::HidePlants(bool bHide)
 {
 	if (!bHide)
 	{
+		S47TownPlantMask::Restore(Scene.Get());
 		TSet<UInstancedStaticMeshComponent*> Touched;
 		for (const FHidden& H : Hidden) if (UInstancedStaticMeshComponent* C = H.Comp.Get()) { C->UpdateInstanceTransform(H.Index, H.Was, true, false, true); Touched.Add(C); }
 		for (UInstancedStaticMeshComponent* C : Touched) { C->MarkRenderStateDirty(); if (auto* H = Cast<UHierarchicalInstancedStaticMeshComponent>(C)) H->BuildTreeIfOutdated(false, true); }
@@ -3142,6 +3144,14 @@ void FS47TownSites::HidePlants(bool bHide)
 	}
 	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
 	TArray<UInstancedStaticMeshComponent*> All;
+	const auto UnderSite = [&Under, &Road](const FVector& L)
+	{
+		const FVector2D At(L.X / 100.0 - Road.X, L.Y / 100.0 - Road.Z);
+		// SetBare includes late town roads, lots, terraces and stairs only with the town map on.
+		return Under.ContainsByPredicate([&At](const FBox2D& B) { return B.IsInside(At); })
+			|| (S47TownMap::Enabled() && S47GroundEdits::Clears(At.X, At.Y, .5));
+	};
+	S47TownPlantMask::Apply(M->Web.Get(), UnderSite);
 	M->Web->GetComponents<UInstancedStaticMeshComponent>(All);
 	int32 Kinds = 0, Seen = 0;
 	FVector2D First(0, 0);
@@ -3156,10 +3166,7 @@ void FS47TownSites::HidePlants(bool bHide)
 		{
 			FTransform T;
 			if (!C->GetInstanceTransform(I, T, true)) continue;
-			const FVector L = T.GetLocation();
-			const FVector2D At(L.X / 100.0 - Road.X, L.Y / 100.0 - Road.Z);
-			// PCG-TOWN-BARE: ground a late site keeps bare without moving the land (the town map's road, lots, terraces, stairs: S47GroundEdits::SetBare)
-			if (!Under.ContainsByPredicate([&At](const FBox2D& B) { return B.IsInside(At); }) && !(S47TownMap::Enabled() && S47GroundEdits::Clears(At.X, At.Y, .5))) continue;   // only with the town map on: the town as before otherwise
+			if (!UnderSite(T.GetLocation())) continue;
 			FHidden H; H.Comp = C; H.Index = I; H.Was = T; Hidden.Add(H);
 			FTransform Gone = T; Gone.SetScale3D(FVector(.0001));
 			C->UpdateInstanceTransform(I, Gone, true, false, true);

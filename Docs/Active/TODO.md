@@ -7,6 +7,8 @@ Dette er den samlede aktive listen. Faktisk leveringsstatus står i [STATUS](STA
 
 ## Etappe 6 | 0.9.334 | IN PROGRESS
 
+- [ ] **D335 | E6-B7 og E6-L1** Sammenlign åtte vinkler ved skolegården mellom Main og pakket spill. Krev at skole, kirkedører og feltretur virker og at alle midlertidige plantetransformer er levert tilbake. Sjekk også terrengkontakt på Jeep 2 under kjøring og etter parkering og Fortsett. Mål de øvrige svevefunnene hver for seg. D334 og lagringene skal være intakte.
+
 Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang krever uavhengig gjennomgang, viste før/etter-bilder og grønn gate. Bevar alle andre åpne oppgaver nedenfor.
 
 - [x] **2A VERIFIED** Terreng og veier i editor. Ruter, hurtiggate og bilder med skyer er kontrollert. Se [status](STATUS.md).

@@ -18,6 +18,10 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 ### Kandidat D335 | 13.12.2026 kl. 15.16 CET
 
+**E6-L1 | IN PROGRESS** Kode 9c21d33a0 med tidlig Linux-sjekk før Vulkan og fjæring ved de faktiske hjulnavene til Jeep 2. På to analytiske veiprøver sank største beregnede avvik fra 8,32 til 0,51 mm og fra 6,28 til 0,19 mm. Ti bildepar i editor. Selvtest 11 373. Mottakerprøven i E6-Q49 ble avvist etter full /tmp. Bildene er sikret og ny full kontroll kreves etter E6-B7.
+
+**E6-B7 | VERIFIED i editor** I Main viste førbildene svevende busker inne på skolens lekeplass selv etter at Web meldte 926 skjulte. Den samme tomtegrensen brukes nå på det synlige kartlaget. Åtte kameravinkler før og etter, 926 av 40 358 kartinstanser i 14 grupper skjult, 926 av 926 lokale transformasjoner og ni materialplasser tilbake ved avslutning. Kartene er uendret. Gjelder Caliche-tomtene. De øvrige terrengfunnene og pakket spill gjenstår.
+
 **IN PROGRESS** Tom har godkjent ett ekstra lokalt pakkeforsøk. D334 er fortsatt standard og verifisert returpunkt. Førkontroll av D334 og 361 filer i Saved besto. Ryddingen ga 121,95 GB ledig. Se E6-L3 i arbeidsdelingen.
 
 **Spillerfunn på D334** Tom opplevde bedre respons via Moonlight og mer naturlige lyskilder. Enkelte biler og objekter svever, vegetasjon kan bomme på veihøyden, og retning, detaljgrad, lysfarger og nattehimmel varierer. Det er ikke fastslått hvilke avvik som skyldes migreringen. Første måling viser at Jeep 2 har 2,199 m mellom akslene, mens fjæringen tok prøver 3,30 m fra hverandre.

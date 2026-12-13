@@ -91,8 +91,21 @@
 | E6-Q45 | review | P0 | VERIFIED | Linux, Jeep og kjede | E6-Q41,E6-Q42 | READ | Gjennomgå endelig diff | Godkjent før gate |
 | E6-Q46 | plan | P0 | VERIFIED | Gjennomgå startprøve og kjørelinjer | E6-Q45 | READ | Kontroller kø, returkoder og bindinger | Reservasjonstoken rettet før test |
 | E6-A8 | review | P1 | VERIFIED | SARO mikrofon og telefon | E6-A7 | READ | Aktive foreldre og modellrettigheter | To passive, veggtelefon separat |
-| E6-A9 | review | P1 | IN_PROGRESS | SARO bindingsutkast etter D335 | E6-A8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saroprops/code | Kun isolert patch | Åpen |
-| E6-A10 | farm | P1 | IN_PROGRESS | Isolert nivåtillegg etter D335 | E6-A8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saroprops/level | Utkast uten kjøring | Åpen |
+| E6-A9 | review | P1 | REVIEW | SARO bindingsutkast etter D335 | E6-A8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saroprops/code | Kun isolert patch | Avventer D335 |
+| E6-A10 | farm | P1 | REVIEW | Isolert nivåtillegg etter D335 | E6-A8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saroprops/level | Utkast uten kjøring | Avventer D335 |
+| E6-Q47 | plan | P0 | REVIEW | Pakket opptaksvern | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/qa/extra/record | 15 kontroller og diskretur | Klart til prøve |
+| E6-Q48 | review | P0 | REVIEW | Pakkede tillegg | E6-Q40 | READ | Revider profil og godkjenning | Dale og Desk skjerpet |
+| E6-B5 | farm | P1 | REVIEW | Høyde langs veiene | E6-B2 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/ground/grass.py | Mål avvik, oppgi begrensninger | 11 mulige avvik ved skolen |
+| E6-D17 | plan | P1 | REVIEW | Naturlig valg av S-03 | E6-D16 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/eligibility | Vurder test uten forhåndsvalg | Utkast, ikke kjørt |
+| E6-Q49 | Codex | P0 | BLOCKED | D335 full gate | E6-Q45 | READ | Fem grønne prøver på samme kode og kart | Avvist, full /tmp ved array-tab.png |
+| E6-B6 | farm | P0 | VERIFIED | Nærbilder ved skolen | E6-B5 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/ground/camera | Åtte faste vinkler | Åtte førbilder i Main |
+| E6-Q50 | review | P0 | VERIFIED | Eierskap skolevegetasjon | E6-B5 | READ | Kontroller Web og HISM | Kartfilter mangler |
+| E6-Q51 | plan | P0 | VERIFIED | Plass til prøver | E6-Q49 | READ | Sjekk begge partisjoner | 3,01 og 118,86 GB |
+| E6-B7 | Codex | P0 | INTEGRATED | Skolegård i Main | E6-Q50 | unreal/Signal47/Source/Signal47/Private/S47TownSites.cpp, unreal/Signal47/Source/Signal47/Private/S47FreeformTerrain.cpp, unreal/Signal47/Source/Signal47/Private/S47Web.cpp, unreal/Signal47/Source/Signal47/Private/S47TownPlantMask.h | Før og etter, retur og full gate | Åtte bilder og to returer i editor |
+| E6-Q52 | review | P0 | VERIFIED | Retur av enkeltinstanser | E6-B7 | READ | Bekreft indeks, transform og eier | a9838d7c, krev etterprøve |
+| E6-B8 | farm | P0 | VERIFIED | Skift skole og SARO | E6-B7 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/ground/return | Maskering og tilbakeføring ved to besøk | To ganger 926 av 926 i loop2 |
+| E6-Q53 | plan | P0 | REVIEW | Skolegård i pakke | E6-B6 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/ground/packed | Nye bilder og kontroll av kandidat | Klar til pakket prøve |
+| E6-Q54 | Codex | P0 | TESTING | Gate på endelig D335-kode | E6-Q52,E6-B8 | READ | Fem prøver på samme hode | Ny full4 etter E6-Q49 |
 | E6-L1 | Codex | P0 | IN_PROGRESS | Neste Linux-kandidat | E6-Q39 | unreal/Signal47/Content | Ett ekstra forsøk, full leveransekontroll | D334 beholdes |
 
 Hovedagenten koordinerer all skriving og én tung jobb via q.py. Ingen binærfiler er til redigering nå. Kjør `python3 Tools/mergegate/status.py` fra repoet for å lese tabellen og sjekke filområder.

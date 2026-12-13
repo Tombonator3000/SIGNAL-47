@@ -1,4 +1,5 @@
 #include "S47FreeformTerrain.h"
+#include "S47TownPlantMask.h"
 #include "S47HighwayPower.h"
 #include "S47Mesas.h"
 #include "S47Nature.h"
@@ -58,6 +59,13 @@ struct FS47FreeformTerrainState
 	struct FBakedRoadEdge { TWeakObjectPtr<UStaticMeshComponent> C; TStrongObjectPtr<UMaterialInstanceDynamic> Mid; bool bSand = false; bool bYard = false; };
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> BakedGrounds, BakedRanges, BakedCorridors, BakedMesas;
 	TArray<FBakedRoadEdge> BakedRoadEdges;
+	struct FTownPlants
+	{
+		TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent> Component;
+		TWeakObjectPtr<UStaticMesh> Mesh;
+		TArray<TPair<int32, FTransform>> Before;
+	};
+	TArray<FTownPlants> TownPlants;
 	TSet<TWeakObjectPtr<ULevel>> BoundBakedLevels;
 	// The road and its projected copies share the same writers. Only EndPlay knows
 	// which level was borrowed. Track a slot on its first actual change, not on scan.
@@ -882,11 +890,91 @@ namespace
 	}
 }
 
+namespace S47TownPlantMask
+{
+	static void Refresh(UHierarchicalInstancedStaticMeshComponent* C)
+	{
+		C->BuildTreeIfOutdated(false, true);
+		C->MarkRenderStateDirty();
+	}
+
+	void Restore(AS47Web* Web)
+	{
+		if (!Web || !Web->FreeformTerrain) return;
+		auto& Rows = Web->FreeformTerrain->TownPlants;
+		int32 Applied = 0, Restored = 0;
+		for (const auto& Row : Rows)
+		{
+			Applied += Row.Before.Num();
+			auto* C = Row.Component.Get();
+			if (!C || C->GetStaticMesh() != Row.Mesh.Get()) continue;
+			bool bChanged = false;
+			for (const auto& Pair : Row.Before)
+			{
+				FTransform Current, Expected = Pair.Value;
+				Expected.SetScale3D(FVector(.0001));
+				// A later edit owns its transform. Never put world coordinates back after a stream move.
+				if (Pair.Key >= C->GetInstanceCount() || !C->GetInstanceTransform(Pair.Key, Current, false)
+					|| !Current.Equals(Expected, 1.e-5)) continue;
+				if (!C->UpdateInstanceTransform(Pair.Key, Pair.Value, false, false, true)) continue;
+				bChanged = true;
+				if (C->GetInstanceTransform(Pair.Key, Current, false) && Current.Equals(Pair.Value, 1.e-5)) ++Restored;
+			}
+			if (bChanged) Refresh(C);
+		}
+		if (Applied) UE_LOG(LogS47FreeformTerrain, Display, TEXT("S47 TerrainRoads: returned %d/%d town plants"), Restored, Applied);
+		Rows.Reset();
+	}
+
+	void Apply(AS47Web* Web, TFunctionRef<bool(const FVector&)> UnderSite)
+	{
+		if (!Web || !Web->FreeformTerrain || !Web->HasBakedTerrainRoads()
+			|| (Web->AreaName() != TEXT("road") && Web->AreaName() != TEXT("diner"))) return;
+		auto& Rows = Web->FreeformTerrain->TownPlants;
+		if (!Rows.IsEmpty()) return;
+		const auto* Ground = Web->BakedTerrainGroundForArea(TEXT("road"));
+		const AActor* Owner = Ground ? Ground->GetOwner() : nullptr;
+		const ULevel* Road = Owner && Owner->ActorHasTag(TEXT("S47Scope.RoadOnly")) ? Owner->GetLevel() : nullptr;
+		if (!Road || !Road->bIsVisible || Owner->IsHidden()) return;
+		int32 Seen = 0, Applied = 0;
+		for (AActor* A : Road->Actors)
+		{
+			if (!IsValid(A) || A->IsHidden() || !A->ActorHasTag(TEXT("S47Scope.SharedLandscape"))) continue;
+			TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Components(A);
+			for (auto* C : Components)
+			{
+				if (!C->IsRegistered() || !C->IsVisible() || C->bHiddenInGame || !C->GetStaticMesh()
+					|| !C->GetStaticMesh()->GetPathName().StartsWith(TEXT("/Game/CalicheStreet/NatureVegetation/SM_CN_"))) continue;
+				FS47FreeformTerrainState::FTownPlants Row;
+				Row.Component = C;
+				Row.Mesh = C->GetStaticMesh();
+				const int32 InstanceCount = C->GetInstanceCount();
+				Seen += InstanceCount;
+				for (int32 I = 0; I < InstanceCount; ++I)
+				{
+					FTransform Before;
+					if (!C->GetInstanceTransform(I, Before, false) || Before.GetScale3D().GetAbsMin() < .001
+						|| !UnderSite(C->GetComponentTransform().TransformPosition(Before.GetLocation()))) continue;
+					FTransform Hidden = Before;
+					Hidden.SetScale3D(FVector(.0001));
+					if (C->UpdateInstanceTransform(I, Hidden, false, false, true)) Row.Before.Emplace(I, Before);
+				}
+				if (Row.Before.IsEmpty()) continue;
+				Applied += Row.Before.Num();
+				Rows.Add(MoveTemp(Row));
+				Refresh(C);
+			}
+		}
+		UE_LOG(LogS47FreeformTerrain, Display, TEXT("S47 TerrainRoads: masked %d/%d town plants in %d groups"), Applied, Seen, Rows.Num());
+	}
+}
+
 namespace S47FreeformTerrain
 {
 	void ReturnBakedMaterials(AS47Web* Web, const FS47WorldLayer* RoadLayer)
 	{
 		if (!Web || !Web->FreeformTerrain.IsValid()) return;
+		S47TownPlantMask::Restore(Web);
 		int32 Borrowed = 0, Restored = 0;
 		if (RoadLayer)
 		{
