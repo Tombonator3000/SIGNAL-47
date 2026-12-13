@@ -16,6 +16,14 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 - Kirken hadde 31 kontroller. Skolen besto 65 og 31 trinn og skolegårdens besøk. Utstyrsreisen besto 86 kontroller. Ni Night Shift-ruter godkjent. I styrt Freeform kjørte vi 641 m til gården, fotograferte lysfenomenet og kontrollerte F10, Fortsett og en flyttet kopp natt 24. Første M7 og falsk alarm ved nordgjerdet er kontrollert. Vanlig spill og oppdagbarhet gjenstår.
 - **IN PROGRESS** Videre redigering og ytelse. Jeep viste teksturvarsel, 1 013 MB ønsket av 1 000 MB. Én 14 s kjøreprøve ga 37,9 bilder/s og 24,6 ms GPU-tid. 2 530 MB videominne var ledig. Skyggekøen for ikke-Nanite-mesher og Vulkan ved avslutning må følges opp. Se [oppgavene](TODO.md) for gjenstående redigering, rutekontroll og vanlig spill.
 
+### Etter D334 | Natt 24 i Freeform | 13.12.2026 kl. 11.55 CET
+
+**INTEGRATED e90cc3d38**. Earls program kl. 21 følger opp et loggført Hive-fenomen ved låven eller vestporten natten før. Ved lik rang mellom to eksisterende rykter kan nattvakten på bensinstasjonen fortelle om låven først. Ingen ny nøkkel i lagringsfilen. D334-installasjonen er uendret.
+
+VERIFIED i avgrensede editorprøver med hver sin kopi av feltfotolagringen fra D334, frø 41472. Begge bruker Fortsett fra disk, styrt klokke og plassering. Radioprøven besto 16/16 på 78 s inkludert kø. Det kontrollerte bildet viser hele replikken og RADIO ved den parkerte Jeepen kl. 21.01. Mottakeren var innstilt av prøven og hadde signalstyrke 1,0. Brev og OPS-tekst står samtidig over replikken. Koppen er synlig i kontrollrommet kl. 20.02. Luken besto 15/15 på 116 s. Vakten var tilbake etter 33,97 s, luken lot seg bruke kl. 20.10 og spilleren fikk riktig replikk. Tidsmeldingen delte plass med siste undertekstlinje. Den nye vertsteksten bruker radiostøy og undertekst. Eget stemmeopptak finnes ikke i stemmeregisteret. Vanlig kjøring, lytting, lesbarhet uten teststyring og neste pakke gjenstår.
+
+Inkrementelt bygg 32,7 s og 11 361 selvtester på 106,7 s. Sist full gate er på 9de258ff3. Første prøve feilet på samlet tekstfelt for to separate felter og sikting fra forrige kameraposisjon. I vanlige editorlogger er 58 Python-feillinjer fra verktøy ved oppstart identiske med tidligere gate etter normalisering. Kun de isolerte C++-prøvene bruker -DisablePython. Motor, gate og kartverktøy er uendret.
+
 ### Etter D334 | SARO og Plaza i editor | 13.12.2026 kl. 11.39 CET
 
 **INTEGRATED 9de258ff3** To besøksskilt og inngangspartiet ligger i Baked/SARO/Exterior/Arrival. SARO har 619 aktører. Alle 3 262 tidligere identiteter i Main er bevart, med tre tillegg. Uendret 82 ankere, 98 HISM og 366 560 instanser. To nye modellreferanser. Døren følger hengselet og rekkverket har beholdt kollisjonen. Skiltene kan flyttes. Inngangen krever fortsatt samme plassering for å passe døren og rampen. Bytte av selve modellen utløser foreløpig reserveveien.

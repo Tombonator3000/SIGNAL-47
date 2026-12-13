@@ -4,6 +4,10 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## 13. desember 2026 | Teknisk valg i e90cc3d38 | Reaksjoner etter Fortsett
+
+Bygg oppfølgingen på 1420 AM fra lagret, fulgt lokker og samsvarende loggfunn forrige natt. Det direkte innslaget kan avvises av en opptatt kanal, og programkøen nullstilles ved Fortsett. Send oppfølgingen etter stasjonskallet kl. 21 i det ordinære programmet. Behold eksisterende tipssending, høyrangerte fortellinger og ett nytt svar per beboer per dag. Ved nattluken bryter låveryktet bare lik rang med et annet rykte. Ingen endring i sjansen for å møte fenomenet.
+
 ## 13. desember 2026 | Tom | Visuell kandidat for Etappe 7C
 
 **Godkjent som referanse** Cloud Tank V2, The Wake, i `Docs/Design/World/CalichePilot/CloudTank/V2/` er grunnlag for utprøving ved SARO natt 30. Integrasjon og ytelse er uavklart. Behold spillerens synsvinkel og prøv fra både observatoriet og veien etter Etappe 6. Bensinstasjonen med omtrent 300 meter vei er fortsatt første område for visuell kvalitetskontroll.

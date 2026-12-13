@@ -209,6 +209,8 @@ Ikke alle glimt blir arbeidsordrer. Nysgjerrigheten kommer før forsøkskortet. 
 
 Et fenomen kan observeres fra SARO, passere et område ved motellet og etterlate et mulig spor ved gården. Dette er samme hendelse med sammenhengende tid, sted og forløp. Spilleren kan se den direkte, høre om den etterpå, finne sporet på et vanlig ærend eller oppdage relevant kontekst i et tidligere foto.
 
+Etter et loggført møte ved Alderete-låven kan spilleren høre Earl undre seg over en lyd på 1420 AM neste kveld. Ved nattluken kan den ansatte fortelle om en kunde som så lys. De kjenner hver sin del av historien. Spilleren avgjør om de to utsagnene hører sammen.
+
 En uteblitt direkte observasjon må derfor ikke gjøre hele saken verdiløs. Fysiske etterspor og vitner kan finnes senere når forløpet tilsier det. De skal ikke automatisk tilskrives samme årsak bare fordi de kom samme natt. Ett rykte gjentatt av tre personer er heller ikke tre uavhengige vitner.
 
 | Sted | Særpreg | Spillerhandling |

@@ -37,7 +37,16 @@
 | E6-D6 | plan | P1 | VERIFIED | Spor nattluken | E6-D4 | READ | Finn øyestråle og synlig tekst | Unngå gjennomsiktig kopi |
 | E6-Q13 | plan | P1 | VERIFIED | Vurder nattlukeprøven | E6-D6 | READ | Synlig lagret replikk | voice3 |
 | E6-Q14 | review | P0 | VERIFIED | Vurder ny delrute | E6-D6 | READ | Eksklusivitet og bygg | voice3 |
-| E6-D7 | Codex | P0 | IN_PROGRESS | Følgen av feltfoto på radio og ved luken | E6-D4,E6-D5,E6-Q9 | unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp, unreal/Signal47/Source/Signal47/Private/S47Townsfolk.cpp, unreal/Signal47/Source/Signal47/Private/S47HiveFieldManifest.cpp, unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp, unreal/Signal47/Source/Signal47/Public/S47HiveFieldManifest.h, unreal/Signal47/Source/Signal47/Public/S47NightLine.h | Neste natt, selvtest, ekte radiotekst og første replikk | Utkast i voice |
+| E6-D7 | Codex | P0 | INTEGRATED | Følgen av feltfoto på radio og ved luken | E6-D4,E6-D5,E6-Q9 | unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp, unreal/Signal47/Source/Signal47/Private/S47Townsfolk.cpp, unreal/Signal47/Source/Signal47/Private/S47HiveFieldManifest.cpp, unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp, unreal/Signal47/Source/Signal47/Public/S47HiveFieldManifest.h, unreal/Signal47/Source/Signal47/Public/S47NightLine.h | Neste natt, selvtest, ekte radiotekst og første replikk | e90cc3d38 |
+| E6-Q15 | farm | P1 | VERIFIED | Python ved spillstart | E6-Q8 | READ | Sammenlign gate og editor | 58 identiske feillinjer |
+| E6-Q16 | review | P0 | VERIFIED | Separate radiotekster | E6-Q12 | READ | Begge felt samtidig | split.patch |
+| E6-Q17 | review | P0 | VERIFIED | Sikt etter plassering | E6-Q14 | READ | Oppdatert kamera før treff | retry/fix.patch |
+| E6-Q18 | review | P0 | VERIFIED | Radio etter Fortsett | E6-D7 | READ | Samsvar mellom kode, resultat og bilde | 16/16 |
+| E6-Q19 | plan | P0 | VERIFIED | Betjening av luken | E6-Q17 | READ | Sjekk faktisk vaktplan | Vent ved glasset |
+| E6-D8 | farm | P1 | VERIFIED | Lydkilde ved vertstekst | E6-D7 | READ | Finn klipp og signalvei | Støy uten vertsklipp |
+| E6-Q20 | review | P0 | VERIFIED | Luken etter retur | E6-D7 | READ | Sammenlign første svar og bilde | Funksjon godkjent, tekst overlapper |
+| E6-Q21 | plan | P1 | VERIFIED | Finn meldingen bak dialogen | E6-Q20 | READ | Spor hendelsen i HUD | S47Omen registrerer funn ved åpning |
+| E6-D9 | Codex | P1 | IN_PROGRESS | Vis tidsmeldingen etter dialog | E6-Q21 | unreal/Signal47/Source/Signal47/Private/S47Omen.cpp, unreal/Signal47/Source/Signal47/Public/S47Omen.h, unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp | Behold funnet, kontroller begge bilder | Nattluken |
 | E6-L1 | Codex | P0 | BLOCKED | Neste Linux-kandidat | E6-Q8 | unreal/Signal47/Content | Nytt pakkevindu, full leveransekontroll | D334 beholdes |
 
 Hovedagenten koordinerer all skriving og én tung jobb via q.py. Ingen binærfiler er til redigering nå. Kjør `python3 Tools/mergegate/status.py` fra repoet for å lese tabellen og sjekke filområder.

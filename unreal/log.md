@@ -3086,3 +3086,8 @@ Nattskift på `codex/caliche-originalbutikk` (D321 fortsatt standardinstallasjon
 
 - SARO 619 aktører. Tørrprøve, lagring, gjenåpning, Main, redigering, to Web-runder på original, eldre og redigert kart. Ankomst 29/29, garasje 12/12, StationWorld 17/17 med diskretur på 375 s. Kontrollerte 30 bildepar. Plaza PARTIAL 16 trinn på 93 s.
 - Bygg og lenking 34,25 s, med kø 44,5 s. Selvtest 11 357 på 96,4 s. Full gate VERIFIED på 9de258ff3. build 25,2 s, self 97,8 s, rx 173,9 s, evidence 239,4 s, regress 425,9 s. Totalt 962,2 s i prøvene. D334 og D333 beholdt. Bevis i ~/scratch-bm/etappe6/quick_1212/layers/v2/plaza/entry.
+
+### 13.12.2026 kl. 11.55 CET | Etappe 6 | e90cc3d38 på codex/caliche-originalbutikk
+
+- Første bygg 59,7 s, selvtest 100,6 s. Radio og nattluke feilet i testkoden. Kontrollerte to synlige tekstfelt og siktet etter kameraoppdatering. Nytt bygg 32,7 s, selvtest 106,7 s med 11 361 kontroller.
+- Radio 16/16 i retry med synlig tekst, nattluke 15/15 i last med synlig svar. Gjenbrukt radiobevis etter kontroll av at kun venting i vindusprøven og tilhørende include var endret. Se ~/scratch-bm/etappe6/quick_1212/layers/v2/plaza/voice. D334 og lagringsfilene er bevart.
