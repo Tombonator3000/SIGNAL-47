@@ -11,6 +11,7 @@
 #include "S47TextCritic.h"
 #include "S47TextFix.h"
 #include "S47PhotoOwn.h"
+#include "S47PhotoGaze.h"
 #include "S47PhotoLoop.h"
 #include "S47CasesWard.h"
 #include "S47GearEdge.h"
@@ -3702,7 +3703,7 @@ void FS47FreeformSession::OpenPhotos()
   else if(Claim)Shows=Claim->Title;
   else if(P.Text.StartsWith(TEXT("Trip camera")))Shows=P.Text;
   else if(const FString Record=NightPhotoShows(P.Clock,P.Targets);!Record.IsEmpty()){int32 Dot=INDEX_NONE;Shows=TEXT("From the night's record: ")+(Record.FindLastChar(TEXT('.'),Dot)?Record.Mid(Dot+1):Record).Replace(TEXT("-"),TEXT(" ")).Replace(TEXT("_"),TEXT(" "));}
-  else if(!bOneName&&!P.Text.IsEmpty())Shows=P.Text;
+  else if(!bOneName&&!P.Text.IsEmpty())Shows=S47PhotoGaze::PrintCaption(P);
   else Shows=TEXT("Nothing registered.");
   if(bRead&&P.bOdd)Shows+=TEXT(" Operator mark: something is in this frame.");
   if(!P.Enlarged.IsEmpty()){const int32 Of=Shots.IndexOfByPredicate([&P](const FS47AlbumShot& S){return S.Id==P.Enlarged;});Shows=(Of>=0?FString::Printf(TEXT("A print of F%02d. "),Of+1):FString(TEXT("A print. ")))+Shows;}

@@ -5,6 +5,7 @@
 
 class AS47Web;
 class US47FieldCamera;
+struct FS47AlbumShot;
 class UPrimitiveComponent;
 
 // PHOTO-GAZE-20261203 (Docs/Design/World/NattForNatt/PLAN.md item 7, «Fotoet beviser blikket»; KRITIKK.md 4: "the camera does not force
@@ -34,6 +35,10 @@ namespace S47PhotoGaze
 		TArrayView<UPrimitiveComponent* const> Ignore, bool bIndoors, bool bOwnTarget = false);
 	// Same sight as Seen, without stamping the log or the album.
 	SIGNAL47_API bool InSight(const AS47Web* Web, const US47FieldCamera& F, const FString& Id);
+	// A dark background can hide a legible field subject from the whole-frame meter.
+	SIGNAL47_API bool FieldDetail(const FS47AlbumShot& Shot);
+	SIGNAL47_API FString PrintCaption(const FS47AlbumShot& Shot);
+	inline constexpr const TCHAR* FieldCaption = TEXT("Something shows against the dark.");
 	inline FString FieldKey(const FString& Id) { return FString(TEXT("field-manifest:")) + Id; }
 
 	// Retire only this source when its scene changes, without discarding a proven photo.

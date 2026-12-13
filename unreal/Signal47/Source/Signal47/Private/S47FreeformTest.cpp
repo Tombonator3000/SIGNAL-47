@@ -88,6 +88,7 @@
 #include "S47Gaze.h"
 #include "S47NightPage.h"
 #include "S47PhotoGaze.h"
+#include "S47WardPhoto.h"
 #include "Components/BoxComponent.h"
 #include "S47CameraKit.h"
 #include "S47NightShape.h"
@@ -234,6 +235,11 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
    S47J::Set(O,TEXT("scope"),TEXT("partial-field-ticker-skip"));
    S47J::Set(O,TEXT("case"),SkipCase);
    S47J::Set(O,TEXT("method"),TEXT("Seed 1, held Step calls, rejected wait, then WaitUntil on night one or TestAdvance across dawn. No natural timeout or Continue claim."));
+  }
+  else if(FParse::Param(FCommandLine::Get(),TEXT("TickerReturnPrint")))
+  {
+   S47J::Set(O,TEXT("scope"),TEXT("partial-carrier-return-print"));S47J::Set(O,TEXT("partial"),true);
+   S47J::Set(O,TEXT("method"),TEXT("Original D334 exposure, positioned operator, door and safelight fixture, three native wet-bench buttons in steps mode, disk Continue, Ward reading and OPS eligibility, notebook image. No travel, week rollover or manual controls."));
   }
   else if(FParse::Param(FCommandLine::Get(),TEXT("TickerReturnWindow")))
   {
@@ -538,7 +544,8 @@ void FS47FreeformTest::Step(double Dt)
   const bool CarrierTest=FParse::Value(FCommandLine::Get(),TEXT("-TickerCarrier="),CarrierArg);
   const bool RadioProbe=FParse::Param(FCommandLine::Get(),TEXT("TickerReturnRadio"));
   const bool WindowProbe=FParse::Param(FCommandLine::Get(),TEXT("TickerReturnWindow"));
-  const bool ReturnProbe=RadioProbe||WindowProbe||FParse::Param(FCommandLine::Get(),TEXT("TickerReturn"));
+  const bool PrintProbe=FParse::Param(FCommandLine::Get(),TEXT("TickerReturnPrint"));
+  const bool ReturnProbe=PrintProbe||RadioProbe||WindowProbe||FParse::Param(FCommandLine::Get(),TEXT("TickerReturn"));
   const bool BigTest=FParse::Param(FCommandLine::Get(),TEXT("TickerBig"));
   const bool FollowTest=FParse::Param(FCommandLine::Get(),TEXT("TickerFollow"));
   FString SkipCase;FParse::Value(FCommandLine::Get(),TEXT("-TickerSkip="),SkipCase);
@@ -775,6 +782,95 @@ void FS47FreeformTest::Step(double Dt)
      ||M->Night->Album->Shots().Num()!=1||M->Night->Album->Shots()[0].GazeSeen!=Subject||Up||Lead
      ||M->World->Area!=TEXT("saro")||M->World->bDriving||M->Web->IsHidden())
    {Finish(false,TEXT("lost original photograph, consequence or SARO session"));return;}
+   if(PrintProbe)
+   {
+    if(M->World->bBusy||FScreenshotRequest::IsScreenshotRequested())return;
+    if(!M->Hud||!M->Inter||!F.Darkroom||!F.Director||F.Day()!=Previous)
+    {Finish(false,TEXT("missing SARO lab session"));return;}
+    auto& Album=*M->Night->Album;
+    const auto& Original=Album.Shots()[0];
+    if(Stage==1)
+    {
+     M->UI->Close(true);F.TestLiveRules();
+     const auto View=Album.View(F.Clock());
+     if(!Check(Original.LabStage==0&&Original.Grade==S47PhotoLoop::GradeClear&&Original.Text==S47PhotoOwn::EmptyCaption(true)
+       &&!Original.Url.IsEmpty()&&!Original.bUnavailable&&View.Shots.Num()==1&&View.Shots[0].Url.IsEmpty()
+       &&!View.Shots[0].Text.Contains(S47PhotoGaze::FieldCaption)&&S47PhotoOwn::PayAtOps()
+       &&S47PhotoGaze::On()&&S47PhotoLoop::Grade(),TEXT("D334 exposed film, no preview or caption before development")))return;
+     RetainedPhotoId=Original.Id;RetainedPhotoUrl=Original.Url;PhotoBudget=F.Budget();
+     const auto* Bench=M->Inter->Get(TEXT("wetBench"));
+     if(!Check(Bench&&bool(Bench->Object),TEXT("native wet bench loaded")))return;
+     M->Web->SetDoorOpen(TEXT("lab"),false,true);F.Darkroom->SetSafelight(true,true);
+     const FVector BenchAt=Bench->Object.WorldPosition();M->Player->Place(BenchAt.X,BenchAt.Z+1,0);
+     Go(2);return;
+    }
+    if(Original.Id!=RetainedPhotoId||Original.Url!=RetainedPhotoUrl||Original.Grade!=S47PhotoLoop::GradeClear
+      ||Original.Text!=S47PhotoOwn::EmptyCaption(true)||F.Budget()!=PhotoBudget)
+    {Finish(false,TEXT("source exposure, grade or balance changed"));return;}
+    if(Stage==2)
+    {
+     if(!Check(F.Darkroom->Block().IsEmpty()&&!M->Inter->LabelOf(TEXT("wetBench")).IsEmpty(),TEXT("wet bench usable under safelight")))return;
+     FS47Darkroom::StepsForTest(TEXT("the Freeform test"));M->Inter->UseId(TEXT("wetBench"));Go(3);return;
+    }
+    if(Stage>=3&&Stage<=5)
+    {
+     const int32 Before=Stage-3;
+     const FString Label=Before==0?TEXT("LOAD SEALED FILM INTO TANK"):Before==1?TEXT("TRANSFER CONTACT PRINT TO FIXER"):TEXT("COLLECT AND EXAMINE PRINT");
+     TArray<TSharedRef<SButton>> Buttons;
+     if(const auto Panel=M->Hud->ModalWidget())PhotoButtons(Panel.ToSharedRef(),Label,Buttons);
+     if(!Check(Original.LabStage==Before&&Buttons.Num()==1&&Buttons[0]->IsEnabled(),TEXT("one wet-bench action: ")+Label))return;
+#if !UE_BUILD_SHIPPING
+     Buttons[0]->SimulateClick();
+#else
+     Finish(false,TEXT("wet bench test needs a development build"));return;
+#endif
+     if(!Check(Album.Shots().Num()==1&&Album.Shots()[0].LabStage==Before+1&&F.Budget()==PhotoBudget,
+       TEXT("one processing step without payment")))return;
+     Go(Stage+1);return;
+    }
+    if(Stage==6)
+    {
+     if(!Check(Original.IsDeveloped()&&M->Hud->ModalWidget().IsValid(),TEXT("developed field print at the wet bench")))return;
+     Shot(TEXT("field-lab"));Go(7);return;
+    }
+    if(Stage==7)
+    {
+     M->UI->Close(true);
+     if(!Restore(TEXT("field-developed")))return;
+     Go(8);return;
+    }
+    if(Stage==8)
+    {
+     M->UI->Close(true);
+     const auto View=Album.View(F.Clock());
+     if(!Check(Original.LabStage==3&&View.Shots.Num()==1&&View.Shots[0].Dev==1.&&View.Shots[0].Url==RetainedPhotoUrl
+        &&View.Shots[0].Text==S47PhotoGaze::FieldCaption&&View.Shots[0].Meta.Contains(TEXT("CLEAR / SEEN")),
+        TEXT("developed notebook print matches its grade and seen subject after disk Continue")))return;
+     bool Waiting=false;
+     const auto Week=S47WardPhoto::Gather(M,Previous,Previous,Waiting);
+     if(!Check(!Waiting&&Week.Num()==1&&Week[0].Id==RetainedPhotoId&&!Week[0].bRegistrable&&!S47WardPhoto::Good(Week[0])
+        &&S47WardPhoto::Score(Week[0])==0.&&S47WardPhoto::Read(&Week[0],false).Contains(TEXT("against the dark")),
+        TEXT("Ward can see the subject without awarding trust or a claim")))return;
+     const FVector Ops=S47Three::ToThree(M->Web->PropLocation(TEXT("opsTerminal")));
+     M->Player->Place(Ops.X,Ops.Z+1,0);Go(9);return;
+    }
+    if(Stage==9)
+    {
+     TArray<S47PhotoLoop::FFiled> Due;F.FiledPrints(Due);
+     if(!Check(F.CanRegisterPhotoEvidence()&&Due.IsEmpty()&&F.Director->PhotoClaims().IsEmpty()
+        &&F.PayFiledPrints()==0&&F.PayFiledPrints()==0&&F.Budget()==PhotoBudget,
+        TEXT("powered OPS has no payable incident for this field photo, including repeat submission")))return;
+     M->UI->NotebookAt(TEXT("photos"));M->Flow->OpenNotebook();Go(10);return;
+    }
+    if(Stage==10)
+    {
+     if(!Check(M->Hud->ModalWidget().IsValid(),TEXT("notebook open for screen inspection")))return;
+     Shot(TEXT("field-album"));Go(11);return;
+    }
+    if(!Check(Stage==11&&IFileManager::Get().FileSize(*(Root/TEXT("field-lab.png")))>0
+       &&IFileManager::Get().FileSize(*(Root/TEXT("field-album.png")))>0,TEXT("both print frames written")))return;
+    Finish(true,TEXT("PARTIAL: field print developed, restored and read at SARO"));return;
+   }
    if(Stage==1)
    {
     M->UI->Close(true);F.TestLiveRules();

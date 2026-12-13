@@ -2,6 +2,7 @@
 #include "S47TownRemodel.h"
 #include "S47TrailCamera.h"
 #include "S47Album.h"
+#include "S47PhotoGaze.h"
 #include "S47Audio.h"
 #include "S47CalicheAccess.h"
 #include "S47EventPlaces.h"
@@ -889,7 +890,7 @@ void FS47TownUse::SellRows(TArray<TSharedRef<SWidget>>& Rows)
 		if (F.Director) for (const auto& O : F.Director->Observations()) bRecord |= O.PhotoId == S.Id;
 		FOffer O; O.Id = S.Id; O.Pay = PrintValue(S, bRecord, O.Why);
 		if (O.Pay <= 0) continue;
-		O.Caption = (S.Place.IsEmpty() ? FString() : S.Place + TEXT(": ")) + S.Text;
+		O.Caption = (S.Place.IsEmpty() ? FString() : S.Place + TEXT(": ")) + S47PhotoGaze::PrintCaption(S);
 		Offers.Add(O);
 	}
 	Offers.Sort([](const FOffer& A, const FOffer& B) { return A.Pay > B.Pay; });

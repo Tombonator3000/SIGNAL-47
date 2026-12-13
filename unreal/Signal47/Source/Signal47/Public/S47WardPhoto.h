@@ -43,6 +43,7 @@ namespace S47WardPhoto
   bool bControlOpen=false;  // a light at dusk whose return to the same viewpoint is not planned yet (PlanPhotoControl)
   FString PlaceTitle;       // the place in it as the land names it; empty: none (or a name that would say too much)
   int32 Grade=-1;           // PHOTO-GRADE-20261124: the grade on its back (S47PhotoLoop::GradeFaint .. GradeClose); -1 none (an older frame, the setting off)
+  bool bFieldDetail=false;   // descriptive only, no change to ranking, trust or claims
  };
 
  // What the week's prints are ranked by: a claim's photograph by its size in the frame, close work and a place in the frame on top;

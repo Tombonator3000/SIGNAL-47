@@ -617,7 +617,7 @@ void FS47DarkroomWall::Look(int32 I)
   if(UTexture2D* T=TextureOf(Id,Why))Rows.Add(SNew(SBox).HAlign(HAlign_Center)[S47Kit::Image(T,560.f)]);
   else Rows.Add(S47Kit::Text(TEXT("Only the back of the print shows. The picture will not come.")));
   Rows.Add(S47Kit::Small(LookLine(*S)));
-  if(!S->Text.IsEmpty())Rows.Add(S47Kit::Text(S->Text));
+  if(!S->Text.IsEmpty())Rows.Add(S47Kit::Text(S47PhotoGaze::PrintCaption(*S)));
   if(S->Grade>=0&&S47PhotoLoop::Grade())Rows.Add(S47Kit::Text(S47PhotoLoop::GradeBackLine(S->Grade)));
   if(const FString Gz=S47PhotoGaze::SeenBackLine(S->GazeSeen);!Gz.IsEmpty())Rows.Add(S47Kit::Text(Gz)); // PHOTO-GAZE-20261203
   if(const FString Vl=FS47Album::VeilLine(S->bVeiled);!Vl.IsEmpty())Rows.Add(S47Kit::Text(Vl)); // N-90 FILM-FOG-20261205

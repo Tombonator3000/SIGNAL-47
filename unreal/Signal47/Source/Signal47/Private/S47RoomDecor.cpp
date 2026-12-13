@@ -1,5 +1,6 @@
 #include "S47RoomDecor.h"
 #include "S47Album.h"
+#include "S47PhotoGaze.h"
 #include "S47Audio.h"
 #include "S47Darkroom.h"
 #include "S47DarkroomWall.h"
@@ -612,7 +613,7 @@ void FS47RoomDecor::OpenPanel(int32 Slot)
   List->AddSlot().Padding(0,0,0,8)
   [
    S47Kit::Two(S47Kit::Image(Texture,200.f),S47Kit::Col({
-    S47Kit::Small(S.Place.IsEmpty()?S.Text:S.Place+TEXT(" / ")+S.Text),
+    S47Kit::Small((S.Place.IsEmpty()?FString():S.Place+TEXT(" / "))+S47PhotoGaze::PrintCaption(S)),
     S47Kit::Button(HoldsPhoto(PhotoId)?TEXT("Move here"):TEXT("Hang here"),[this,Slot,PhotoId,Close]{Hang(Slot,PhotoId);Close();})}),.32f,.68f)
   ];
  }

@@ -8,6 +8,7 @@
 #include "S47Marginalia.h"
 #include "S47Night.h"
 #include "S47PhotoOwn.h"
+#include "S47PhotoGaze.h"
 #include "S47PhotoLoop.h"
 #include "S47Places.h"
 #include "HAL/IConsoleManager.h"
@@ -224,6 +225,7 @@ FString Read(const FPrint* P,bool bFilmWaiting)
  else if(!Pr.PlaceTitle.IsEmpty()&&bSubject)What+=TEXT(", and ")+Pr.PlaceTitle+TEXT(" in the frame with it");
  TArray<FString> Said;
  const FString Which=FString::Printf(TEXT("The best print of the week is %s, from night %d at %s"),*Frame(Pr.Id),S47Dossier::ShownNight(Pr.Night),*FS47Places::SlipClock(Pr.Clock));
+ if(!bSubject&&Pr.bFieldDetail)return Which+TEXT(". I can make something out against the dark. I need another frame from the same spot.");
  if(!bSubject&&Pr.bEmpty)Said.Add(Which+TEXT(", and it came up black: no horizon, nothing in it I can read."));
  else Said.Add(Which+TEXT(": ")+What+TEXT("."));
  if(!bSubject)
@@ -311,6 +313,7 @@ TArray<FPrint> Gather(US47Main* M,int32 First,int32 Last,bool& bFilmWaiting)
    // a field record OPS would register now (FS47FreeformSession::FieldRecordDue's rule)
    P.bRegistrable=S.Enlarged.IsEmpty()&&!F.NightPhotoRegistered(S.Id)&&(S.Text.StartsWith(TEXT("Trip camera"))||!F.NightPhotoShows(S.Clock,S.Targets).IsEmpty());
   }
+  P.bFieldDetail=P.Subject.IsEmpty()&&S47PhotoGaze::FieldDetail(S);
   P.bEmpty=P.Subject.IsEmpty()&&(S.Text==S47PhotoOwn::EmptyCaption(true)||S.Text==S47PhotoOwn::EmptyCaption(false)||(Dir&&Dir->PrintEmpty(S.Id)));
   // The place of the land in it; a name that would say too much is left out (the frame still counts as placed).
   const FString PlaceId=FS47Places::FramePlace(S.Targets,C?C->Id:FString());
@@ -396,6 +399,9 @@ bool SelfTest(TArray<FString>& Lines)
  const FString DuskText=Read(&Dusk,false);Said.Add(DuskText);
  Check(DuskText.Contains(TEXT("same viewpoint at OPS")),TEXT("a light at dusk without a return planned: the return to the same viewpoint"));
  FPrint Black=Print(TEXT("free16@5"),N9,TEXT(""),0,false);Black.bEmpty=true;
+ FPrint Field=Black;Field.bFieldDetail=true;
+ const FString FieldText=Read(&Field,false);Said.Add(FieldText);
+ Check(FieldText.Contains(TEXT("against the dark"))&&!FieldText.Contains(TEXT("came up black"))&&Score(Field)==Score(Black)&&!Good(Field),TEXT("a seen field subject changes the reading without changing the rank or trust"));
  const FString BlackText=Read(&Black,false);Said.Add(BlackText);
  Check(BlackText.Contains(TEXT("came up black"))&&BlackText.Contains(TEXT("Next time")),TEXT("a print that came up black is read as that"));
  Check(Frame(TEXT("free12@1"))==TEXT("frame 12")&&Frame(TEXT("trail2@1"))==TEXT("trail camera frame 2")&&Frame(TEXT("trip1@1"))==TEXT("trip camera frame 1")&&Frame(TEXT("enl3@1"))==TEXT("an enlargement")

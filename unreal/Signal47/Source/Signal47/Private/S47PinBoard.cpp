@@ -1,5 +1,6 @@
 #include "S47PinBoard.h"
 #include "S47Album.h"
+#include "S47PhotoGaze.h"
 #include "S47BoardRules.h"
 #include "S47Docs.h"
 #include "S47EventPlaces.h"
@@ -382,7 +383,7 @@ TArray<FS47BoardCard> FS47PinBoard::Cards() const
 			if (Shot.bUnavailable || Shot.Url.IsEmpty()) continue;
 			FS47BoardCard Cd;
 			Cd.Id = PrintCard(Shot.Id); Cd.Region = TEXT("ns"); Cd.Kind = TEXT("photo"); Cd.Image = Shot.Url;
-			Cd.Stamp = StampOf(Shot.Clock); Cd.Title = Shot.Place.ToUpper(); Cd.Text = Shot.Text;
+			Cd.Stamp = StampOf(Shot.Clock); Cd.Title = Shot.Place.ToUpper(); Cd.Text = S47PhotoGaze::PrintCaption(Shot);
 			Cd.bHave = Shot.IsDeveloped();
 			Cd.Where = TEXT("The film is not developed yet. The lab is at SARO.");
 			Out.Add(MoveTemp(Cd));

@@ -1,5 +1,7 @@
 // PHOTO-GAZE-20261203: a photograph proves the gaze (S47PhotoGaze.h).
 #include "S47PhotoGaze.h"
+#include "S47Album.h"
+#include "S47PhotoOwn.h"
 #include "S47FieldCamera.h"
 #include "S47PhotoLoop.h"
 #include "S47Web.h"
@@ -132,6 +134,30 @@ FString S47PhotoGaze::Seen(const AS47Web* Web, const US47FieldCamera& F, TArrayV
 	return Best->Id;
 }
 
+namespace S47PhotoGazeLocal
+{
+static bool FieldDetailFor(const FS47AlbumShot& Shot, bool bGaze, bool bGrade)
+{
+	// Read the original exposure, including pre-fix saves. Keep its caption and claims intact.
+	if (!bGaze || !bGrade || !Shot.IsDeveloped() || Shot.bUnavailable || Shot.Url.IsEmpty() || Shot.GazeSeen.IsEmpty()
+		|| Shot.Grade < S47PhotoLoop::GradeFaint || Shot.Grade > S47PhotoLoop::GradeClose
+		|| (Shot.Text != S47PhotoOwn::EmptyCaption(true) && Shot.Text != S47PhotoOwn::EmptyCaption(false))) return false;
+	const FString Key = S47PhotoGaze::FieldKey(Shot.GazeSeen);
+	return Shot.Targets.ContainsByPredicate([&Key](const auto& T) { return T.Key == Key; });
+}
+
+}
+
+bool S47PhotoGaze::FieldDetail(const FS47AlbumShot& Shot)
+{
+	return S47PhotoGazeLocal::FieldDetailFor(Shot, On(), S47PhotoLoop::Grade());
+}
+
+FString S47PhotoGaze::PrintCaption(const FS47AlbumShot& Shot)
+{
+	return FieldDetail(Shot) ? FString(FieldCaption) : Shot.Text;
+}
+
 FString S47PhotoGaze::BackTail(const FString& GazeSeen)
 {
 	return On() && !GazeSeen.IsEmpty() ? FString(TEXT(" / ")) + SeenWord : FString();
@@ -146,6 +172,29 @@ bool S47PhotoGaze::SelfTest(TArray<FString>& Lines)
 {
 	bool bOk = true;
 	auto Check = [&](bool bCond, const FString& What) { Lines.Add(FString::Printf(TEXT("%s photo gaze: %s"), bCond ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bCond; };
+	{
+		FS47AlbumShot Print;
+		Print.Url = TEXT("test"); Print.Text = S47PhotoOwn::EmptyCaption(true); Print.LabStage = 0;
+		Print.Grade = S47PhotoLoop::GradeClear; Print.GazeSeen = TEXT("lure:barn_yard");
+		Print.Targets.Add({ FieldKey(Print.GazeSeen), FVector2D(.5,.5) });
+		Check(!S47PhotoGazeLocal::FieldDetailFor(Print, true, true), TEXT("an exposed field negative stays hidden"));
+		Print.LabStage = 3;
+		Check(S47PhotoGazeLocal::FieldDetailFor(Print, true, true), TEXT("a metered field subject outweighs the empty background"));
+		Check(!S47PhotoGazeLocal::FieldDetailFor(Print, false, true) && !S47PhotoGazeLocal::FieldDetailFor(Print, true, false),
+			TEXT("gaze proof and grading both have to be enabled"));
+		Print.Text = S47PhotoOwn::EmptyCaption(false);
+		Check(S47PhotoGazeLocal::FieldDetailFor(Print, true, true), TEXT("the older empty caption is recognized too"));
+		Print.Text = TEXT("Headlights.");
+		Check(!S47PhotoGazeLocal::FieldDetailFor(Print, true, true), TEXT("a named subject keeps its caption"));
+		Print.Text = S47PhotoOwn::EmptyCaption(true); Print.bUnavailable = true;
+		Check(!S47PhotoGazeLocal::FieldDetailFor(Print, true, true), TEXT("no field detail without the original"));
+		Print.bUnavailable = false; Print.Grade = S47PhotoLoop::GradeNone;
+		Check(!S47PhotoGazeLocal::FieldDetailFor(Print, true, true), TEXT("no detail on an ungraded frame"));
+		Print.Grade = S47PhotoLoop::GradeFair; Print.GazeSeen = TEXT("lure:gate_west");
+		Check(!S47PhotoGazeLocal::FieldDetailFor(Print, true, true), TEXT("a different gaze cannot certify the subject"));
+		Print.GazeSeen.Empty();
+		Check(!S47PhotoGazeLocal::FieldDetailFor(Print, true, true), TEXT("a target alone is not a gaze verdict"));
+	}
 	// the lens at the origin looking along +X, the standard lens's field (40 degrees up and down) and the print's shape
 	const FVector Eye(0, 0, 0);
 	const FRotator Rot(0, 0, 0);

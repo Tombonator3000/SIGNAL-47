@@ -844,7 +844,7 @@ FS47AlbumView FS47Album::View(double Clock)
 		}
 		// PHOTO-GRADE-20261124: the grade on the back of a developed print, after its place and time ("Baca lease, 01:12 / CLEAR")
 		const FString Back = (S.Grade >= 0 && S47PhotoLoop::Grade() ? TEXT(" / ") + S47PhotoLoop::GradeWord(S.Grade) : FString()) + S47PhotoGaze::BackTail(S.GazeSeen) + VeilTail(S.bVeiled); // PHOTO-GAZE-20261203: " / SEEN"; N-90: " / FOGGED"
-		V.Shots.Add({ S.Id, S.Url, Dv < 1 && (S47PhotoOwn::LateTitle() || S.Id == Face || S.Targets.ContainsByPredicate([](const auto& T){return T.Key==TEXT("anomaly:n02trace")||T.Key==TEXT("anomaly:printshadow");})) ? FString() : S.Text, FString::Printf(TEXT("%s, %s"), *S.Place, *S47Text::ClockText(S.Clock, false)) + Back, Dv, S.bOdd });
+		V.Shots.Add({ S.Id, S.Url, Dv < 1 && (S47PhotoOwn::LateTitle() || S.Id == Face || S.Targets.ContainsByPredicate([](const auto& T){return T.Key==TEXT("anomaly:n02trace")||T.Key==TEXT("anomaly:printshadow");})) ? FString() : S47PhotoGaze::PrintCaption(S), FString::Printf(TEXT("%s, %s"), *S.Place, *S47Text::ClockText(S.Clock, false)) + Back, Dv, S.bOdd });
 	}
 	V.Look = [this](const FString& Id) { Looked(Id); };
 	return V;
