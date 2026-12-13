@@ -13,6 +13,7 @@
 #include "S47Crosstalk.h"
 #include "S47Cryptid.h"
 #include "S47EventPlaces.h"
+#include "S47Places.h"
 #include "S47FarmSite.h"
 #include "S47FarmWorld.h"
 #include "S47FieldFrame.h"
@@ -663,13 +664,19 @@ namespace S47HiveFieldManifestLocal
 				}
 			}
 
-			const FString PlaceId = Finished.Anchor.Area == TEXT("farm") ? TEXT("alderete")
-				: Finished.Anchor.Area == TEXT("town") ? TEXT("caliche")
-				: TEXT("highway");
-			if (S.EventPlaces.IsValid() && S.EventPlaces->Find(PlaceId))
+			// Townsfolk listen to the event catalogue, not area names. Use the frozen
+			// manifestation site in road metres, including when viewed from SARO.
+			double RoadX = 0., RoadZ = 0.;
+			const FS47EventPlace* Site = S.EventPlaces && S47OpenLand::RoadOf(
+				Finished.ActiveLeg, Finished.ThreePos.X, Finished.ThreePos.Z, RoadX, RoadZ)
+				? S.EventPlaces->NearestTo(FVector2D(RoadX, RoadZ), 45.) : nullptr;
+			if (Site)
 			{
+				const FString PlaceId = Site->Id;
 				S.EventPlaces->Used(PlaceId, IsAerialVisual(Finished.Visual) ? TEXT("lights") : TEXT("figure"));
-				if (S.Tips.IsValid())
+				// Photo corroboration has its own, smaller catalogue. A local rumour
+				// must not pay for a photograph of some other place.
+				if (S.Tips.IsValid() && FS47Places::Def(PlaceId) && !FS47Places::AtSaro(PlaceId))
 				{
 					FS47Witness::FRec Rec;
 					Rec.Id = FString::Printf(TEXT("manifest_%d_%s"), Finished.Night, *Finished.Anchor.Id.ToString());

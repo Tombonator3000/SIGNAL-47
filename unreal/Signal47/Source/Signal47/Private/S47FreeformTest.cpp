@@ -64,6 +64,7 @@
 #if !UE_BUILD_SHIPPING
 #include "CollisionShape.h"
 #include "S47EventPlaces.h"
+#include "S47Townsfolk.h"
 #include "S47RoadTerrain.h"
 #include "S47FreeformTerrain.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -665,6 +666,15 @@ void FS47FreeformTest::Step(double Dt)
        &&Moved->OwedNight()==0&&!Moved->PlacedSeen()&&Moved->DoneNights().Num()==1&&Moved->DoneNights()[0]==Next
        &&S47J::Int(Pending,TEXT("room"),-1)==int32(FS47SaroMoved::ERoom::Control),
        TEXT("one native disturbance laid out of sight in control on night 24")))return;
+    if(!F.Townsfolk||!F.EventPlaces||F.EventPlaces->TimesUsed(TEXT("barn"))!=1
+       ||F.EventPlaces->LastNight(TEXT("barn"))!=Previous||F.EventPlaces->LastKind(TEXT("barn"))!=TEXT("lights"))
+    {Finish(false,TEXT("missing previous night barn report"));return;}
+    const auto Talk=F.Townsfolk->Candidates(TEXT("attendant"));
+    const FString* Rumour=Talk.FindByPredicate([](const FString& Line){return Line.StartsWith(TEXT("rumor:barn:23 / "));});
+    if(!Rumour||F.Townsfolk->Away(TEXT("attendant"))){Finish(false,TEXT("barn rumour unavailable on night 24"));return;}
+    UE_LOG(LogTemp,Display,TEXT("S47 Carrier return attendant candidate: %s"),**Rumour);
+    const FString Spoken=F.Townsfolk->Gossip(TEXT("attendant"));
+    UE_LOG(LogTemp,Display,TEXT("S47 Carrier return attendant first line: %s"),*Spoken);
     FVector Aim,Home;
     if(Moved->PlacedKind()==K::Mug&&F.Handling&&F.Handling->Coffee()>0&&F.Handling->MugWhere(Home,Aim))Aim.Y+=.08;
     else if(Moved->PlacedKind()==K::Chair&&Moved->ConsoleChairFloor(S47J::Int(Pending,TEXT("chair"),-1),Aim))Aim.Y+=.55;
@@ -1745,6 +1755,10 @@ void FS47FreeformTest::Step(double Dt)
       &&Album.Shots().Last().Id==RetainedPhotoId&&Album.Shots().Last().Url==RetainedPhotoUrl&&Matched(Album.Shots().Last())
       &&Album.Shots().Last().Grade==S47J::Int(Snapshot,TEXT("grade"),-1),
       TEXT("exact album exposure, one followed lure, finding and slot six result, no ignored consequence")))return;
+   if(!F.EventPlaces||F.EventPlaces->TimesUsed(TEXT("barn"))!=1||F.EventPlaces->LastNight(TEXT("barn"))!=N
+      ||F.EventPlaces->LastKind(TEXT("barn"))!=TEXT("lights"))
+   {Finish(false,TEXT("Carrier did not leave one barn light report across Continue"));return;}
+   UE_LOG(LogTemp,Display,TEXT("S47 Carrier town report stage%d: lights at barn once on night %d"),Stage,N);
    if(Stage==89)
    {
     // This watcher may already have looked toward the barn during the drive. Require
