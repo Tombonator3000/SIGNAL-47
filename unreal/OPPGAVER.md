@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex del 4 kl. 02.36 CET 13.12. dfaee2d42 og 145 eksisterende lokale oppføringer bevart. wt-loopb 2181c8434 integrert via 2b7058f7f, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten motoroppdrag. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2/ticker/stage4. Se checkpoint16/maps.commit, swap/transaction.json, proof.sha, verified-live.sha og post/final.sha. Ingen motorjobb. Før nytt bygg kjøres python3 -IB hold63.py plan med gjeldende HEAD fra ../../release/d334 og sjekk av refs6.json. Kontrollert flytting bare av de 63 til sikret mappe. Deretter qa17/start.sh med preview17. D333 beholdt.
+Hovedkopi på codex/caliche-originalbutikk. Codex del 4 kl. 02.42 CET 13.12. 3b1d02ffd, 84 øvrige lokale statusoppføringer og 63 arkiverte løse filer. wt-loopb 2181c8434 integrert via 2b7058f7f, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten motoroppdrag. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2/ticker/stage4. Se checkpoint16/swap/transaction.json, checkpoint16/post/final.sha for kart, checkpoint17/commit.out for spill og ../../release/d334/held.status. Ingen motorjobb ved kontrollpunkt. Neste er qa18/start.sh med preview18b for lokker og F10. Kontroller s47-e6-carr18-1212 og qa18/first.out før ny jobb. Sjekk diskreserve før pakking.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 

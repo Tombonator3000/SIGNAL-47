@@ -80,12 +80,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **3 | IN PROGRESS 13.12 kl. 00.13 CET** Main ea8ff4c40 og korrigert testkamera 375e1f0bf. 3238 aktører i editor med 98 HISM og 366 560 instanser. StationWorld 17/17, selvtest 11 299, RX 581, evidence 102 og regress 252 direkte kontroller før kameraretting. VERIFIED i delprøve etter retting med 91 kontroller, sju gjeninnlastinger, ekte siktestråler og sju kontrollerte bilder ved benker og strømbrudd. Fortsett fra tittel med isolert Station 01-lagring viser interiøret under og etter innblending. Gjenstår full gate med 4 og pakket verifikasjon. D333 fortsatt installert. Lysbryter VERIFIED på 14d46b90c, begge treff og 0 → 4 → 0 lysrør med synlig utstyr. Samlet gate påbegynt.
 
-**4 | IN PROGRESS 13.12 kl. 02.36 CET** dfaee2d42 har alle 12 feltankre i produksjonskartene. Åpning av Main fra repoet VERIFIED med fem lag, 3 250 aktører, 82 ankre, 98 HISM og 366 560 instanser. Samme kart prøvd isolert med to engangshendelser, hver 23/23 i spill. Siste bygg med 11 346 selvtester. 71 lokale lyder bekreftet. Siste fulle gate ad6bddf22 før feltendringene. Ny full gate, opptak, faktisk fremvisning neste natt, ordinært spill og pakking gjenstår. Installert D333 er uendret.
+**4 | IN PROGRESS 13.12 kl. 02.42 CET** Main på dfaee2d42 med fem lag, 3 250 aktører, 82 ankre inkludert alle 12 feltankre, 98 HISM og 366 560 instanser. 11 346 selvtester og to engangshendelser med 23/23 hver. 3b1d02ffd VERIFIED i avgrensede prøver med reelt opptak og Fortsett gjennom utsatt antennefeil, og lys ved vestporten på natt to etter ignorert east_ridge. 71 lokale lyder bekreftet. Gjenstår aktiv Hive-lokker, kjøretur med foto, konsekvens, storhendelse, ordinært spill, full gate og pakking. D333 fortsatt installert.
 
 
 **Åpent under -game** Den separate nullfeilkontrollen i begge kartprøvene feilet på sju Python-spor fra eksperimentelle Unreal-editorverktøy. De 58 linjene var identiske med ServiceArray2. Se logg 12. desember.
 
-**5 | BLOCKED før frysing** 63 usporede modellfiler. Ingen eksterne referanser funnet i Unreal Asset Registry. Alle fem kontrollnivåene viste Main som referanse. Filene ligger urørt.
+**5 | IN PROGRESS 13.12 kl. 02.42 CET** Alle 63 usporede modellfiler er sikret utenfor leveransen. refs6 på dfaee2d42 viste 0 eksterne treff med fem positive kontroller. Flytting og uavhengig arkiv kontrollert enkeltvis. Gjenta avhengighetskontroll ved endret innhold. Kontroller diskreserve og full gate før frysing. D333 er fortsatt installert.
 
 **2C VERIFIED for to bonusprøver** Med 923 aktører besto Night Shift strømbrudd på 65,5 s og Dead Air stasjonskontroll med tre bilder og lukket spillprosess. Begge bruker 417 modeller, 138 lys og 148 dekaler. FS47TownSites::Begin krever Freeform for skole, Grange og de 205 delene på kirkegården. Fem bilder fra strømbruddet og tre fra Dead Air gjennomgått.
 
