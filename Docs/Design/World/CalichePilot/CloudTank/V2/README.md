@@ -1,6 +1,18 @@
 # SIGNAL 47 · Cloud Tank 02 · The Wake
 
-**Status** Visuelt forsøk for Etappe 7C · 13. desember 2026 · SARO, natt 30
+**Status** Visuell kandidat til spillfinalen i Etappe 7C · 13. desember 2026 · SARO, natt 30
+
+## Kandidat til spillet
+
+[Åpne mobilversjonen lokalt](mobile.html) eller [se den private nettvisningen](https://signal47-wake-v2.angrynorwegian.chatgpt.site). Trykk 39 s og veksle mellom V1 og V2. Bruk 0 s for hele forløpet. Mobilvisningen gjenbruker filmene i denne mappen og mappen over. Behold hele CloudTank samlet.
+
+**Anbefaling for Etappe 7C** Bruk V2 som visuell referanse for avsløringen ved SARO på natt 30. Behold det kalde lyset som forsvinner inn i skybanken, virvlene langs skroget og den gradvise avdekkingen av undersiden. Test en svak ekstra lyspuls mellom 20 og 35 sekunder før regien låses. Spilleren må kunne se hendelsen fra bakken uten kameratvang.
+
+**Verifisert** Videovisningen, versjonsbyttet og storskjerm ble prøvd ved 390 pikslers bredde. Shaderen er gjengitt med Mesa. WebGL 2 på fysisk mobil og spillets GPU er fortsatt uprøvd. Nettversjonens kilde er `d28cabae7b2483ad321ea555d81df7e2383d518c`. Den lokale kopien tilpasser filstiene til repoen.
+
+**Før bruk i spillet** Lag en avgrenset Unreal-test med fysisk skrog og volum. Sammenlign fra SARO og veien ved 39, 43 og 47 sekunder, og mål bildeflyt og minnebruk i pakket Linux-bygg. Bruk filmene til sammenligning. Skybevegelsen i prototypen er en tilnærming. Ingen spillkode er endret.
+
+## Nettleserforsøk
 
 Åpne [index.html](index.html) direkte i en nettleser med WebGL 2. Ingen nettverk eller pakker trengs. [Dagstudien](../index.html) beholder hele den første versjonen. V2 undersøker bare finalen. Det er ingen endringer i spillets lagring, nattklokke eller Unreal-kode.
 
