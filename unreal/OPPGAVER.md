@@ -61,7 +61,7 @@
 | E6-Q29 | review | P0 | VERIFIED | Bildetekst i spill | E6-Q27 | READ | Kontroller av-valg og pris | To oppfølgingsfunn |
 | E6-Q30 | farm | P0 | VERIFIED | Prøve med D334-foto | E6-Q28 | READ | Sjekk film og lagring | Krev hash og to diskreturer |
 | E6-Q31 | review | P0 | VERIFIED | Samlet fotorettelse | E6-Q29,E6-Q30 | READ | Kontroller funn og av-valg | Godkjent til prøve |
-| E6-D13 | Codex | P1 | IN_PROGRESS | Vis fremkalt feltmotiv | E6-D12,E6-Q31,E6-Q24 | unreal/Signal47/Source/Signal47/Private/S47Album.cpp, unreal/Signal47/Source/Signal47/Private/S47DarkroomWall.cpp, unreal/Signal47/Source/Signal47/Private/S47Freeform.cpp, unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp, unreal/Signal47/Source/Signal47/Private/S47PhotoGaze.cpp, unreal/Signal47/Source/Signal47/Private/S47PinBoard.cpp, unreal/Signal47/Source/Signal47/Private/S47RoomDecor.cpp, unreal/Signal47/Source/Signal47/Private/S47TownUse.cpp, unreal/Signal47/Source/Signal47/Private/S47WardPhoto.cpp, unreal/Signal47/Source/Signal47/Public/S47PhotoGaze.h, unreal/Signal47/Source/Signal47/Public/S47WardPhoto.h | Delprøve, bilder, selvtest og gate | voice/print/fix.patch |
+| E6-D13 | Codex | P1 | INTEGRATED | Vis fremkalt feltmotiv | E6-D12,E6-Q31,E6-Q24 | unreal/Signal47/Source/Signal47/Private/S47Album.cpp, unreal/Signal47/Source/Signal47/Private/S47DarkroomWall.cpp, unreal/Signal47/Source/Signal47/Private/S47Freeform.cpp, unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp, unreal/Signal47/Source/Signal47/Private/S47PhotoGaze.cpp, unreal/Signal47/Source/Signal47/Private/S47PinBoard.cpp, unreal/Signal47/Source/Signal47/Private/S47RoomDecor.cpp, unreal/Signal47/Source/Signal47/Private/S47TownUse.cpp, unreal/Signal47/Source/Signal47/Private/S47WardPhoto.cpp, unreal/Signal47/Source/Signal47/Public/S47PhotoGaze.h, unreal/Signal47/Source/Signal47/Public/S47WardPhoto.h | Delprøve, bilder, selvtest og gate | 89bfd23f0, 27 og 21 kontroller |
 | E6-Q32 | review | P0 | VERIFIED | Analyser startlås | E6-C1 | READ | Se på begge startrekkefølger | Direkte start mangler vern |
 | E6-C3 | Codex | P0 | VERIFIED | Simulert oppstart | E6-Q32 | READ | Begge rekkefølger og dobbeltklikk | Isolert HOME |
 | E6-C4 | Codex | P1 | VERIFIED | Mål D334 i drift | E6-C1 | READ | Åtte hele minutter | 46,0 bilder/s |
@@ -69,6 +69,10 @@
 | E6-D15 | plan | P1 | VERIFIED | Spor natt 3 | E6-D14 | READ | Kontroller tilsiktet besøk | Array Orbs har forrang |
 | E6-Q33 | farm | P1 | VERIFIED | Føring av lysplass | E6-D14 | READ | Kontroller unntak | Ikke merket som unntak |
 | E6-Q34 | review | P1 | VERIFIED | Varighet for lys | E6-D14 | READ | Sammenlign teller og hendelse | Ulik levetid |
+| E6-Q35 | review | P0 | VERIFIED | Gjennomgå to bilder | E6-D13 | READ | Sammenlign bilde og utbetaling | Kortet kutter graden, laben lover betaling |
+| E6-Q36 | farm | P1 | VERIFIED | Fotoformat og storvisning | E6-D13 | READ | Finn visning og betjening | Enter og ShowBig |
+| E6-Q37 | review | P0 | VERIFIED | Kode for fotovisning | E6-Q35,E6-Q36 | READ | Gjennomgå visning og tekst | Kontroller tre bilder |
+| E6-D16 | Codex | P1 | IN_PROGRESS | Kort og full størrelse | E6-Q37 | unreal/Signal47/Source/Signal47/Private/S47Feedback.cpp, unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp, unreal/Signal47/Source/Signal47/Private/S47PhotoLab.cpp, unreal/Signal47/Source/Signal47/Private/SS47Notebook.cpp | Les alle linjer, kontroller lab, fortsett og OPS | voice/album |
 | E6-C2 | Codex | P0 | BLOCKED | Samtidig oppstart | E6-C1 | READ | Prøv begge startrekkefølger | To Vulkan-krasj |
 | E6-L1 | Codex | P0 | BLOCKED | Neste Linux-kandidat | E6-Q24 | unreal/Signal47/Content | Nytt pakkevindu, full leveransekontroll | D334 beholdes |
 

@@ -16,6 +16,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 - Kirken hadde 31 kontroller. Skolen besto 65 og 31 trinn og skolegårdens besøk. Utstyrsreisen besto 86 kontroller. Ni Night Shift-ruter godkjent. I styrt Freeform kjørte vi 641 m til gården, fotograferte lysfenomenet og kontrollerte F10, Fortsett og en flyttet kopp natt 24. Første M7 og falsk alarm ved nordgjerdet er kontrollert. Vanlig spill og oppdagbarhet gjenstår.
 - **IN PROGRESS** Videre redigering og ytelse. Jeep viste teksturvarsel, 1 013 MB ønsket av 1 000 MB. Én 14 s kjøreprøve ga 37,9 bilder/s og 24,6 ms GPU-tid. 2 530 MB videominne var ledig. Skyggekøen for ikke-Nanite-mesher og Vulkan ved avslutning må følges opp. Se [oppgavene](TODO.md) for gjenstående redigering, rutekontroll og vanlig spill.
 
+### Etter D334 | Feltfotografi | 13.12.2026 kl. 13.23 CET
+
+**INTEGRATED 89bfd23f0.** Album, OPS og Ward tar hensyn til det målte feltmotivet når mørk bakgrunn ga tom bildetekst. Samme visning brukes på tavlen, på veggen og ved salg. Lagret bildetekst og beregning av salgspris er uendret.
+
+**VERIFIED i delprøve.** Ved våtbenken ble motivet på D334-bildet fremkalt og vist med CLEAR og SEEN. To diskreturer, uendret JPEG og negativ, ingen ny betaling eller tillit. 27/27. Ved blokkert siktlinje fikk bildet ingen uttelling, 21/21. Selvtest 11 371. Albumets miniatyr kutter fortsatt metadata. Labteksten må skille mellom levert bilde og gyldig krav. E6-D16 pågår. Neste fulle kontroll gjenstår.
+
 ### Etter D334 | Nattluken | 13.12.2026 kl. 13.17 CET
 
 **INTEGRATED 058342b33.** Når en samtale utløser notatet om en utstyrsfeil, lagres funnet straks og kvitteringen venter til samtalen er lukket. Ingen endring av andre meldinger. Det lagrede funnet følger spillet. Ventende skjermtekst nullstilles ved ny økt.

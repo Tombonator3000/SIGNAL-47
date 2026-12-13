@@ -2,9 +2,9 @@
 
 [STATUS](Active/STATUS.md) fører gjeldende bygg og leveringshistorikk. [TODO](Active/TODO.md) fører oppgaver og [DECISIONS](Active/DECISIONS.md) fører vedtak. Freeform, Caliche Night Shift og Dead Air County åpnes fra samme hovedmeny. Prøv bonusmodusene med egne testprofiler.
 
-## Utvikling etter D334 | 13.12.2026 kl. 13.17 CET
+## Utvikling etter D334 | 13.12.2026 kl. 13.23 CET
 
-Hovedgren `codex/caliche-originalbutikk`, kode 058342b33, kart 9de258ff3. 84 tidligere lokale Git-oppføringer bevart. Kjør `python3 Tools/mergegate/status.py` for oppgaver. De fire arbeidskopiene beholdes. wt-lift fe4d50dc6 er ren. wt-loopb 2181c8434 har lokale Blender-kilder. Behold wt-n1 9d71308d8 til avtalt historiegjennomgang. Gjennomgå overlapp i fire filer før fletting.
+Hovedgren `codex/caliche-originalbutikk`, kode 89bfd23f0, kart 9de258ff3. 84 tidligere lokale Git-oppføringer bevart. Kjør `python3 Tools/mergegate/status.py` for oppgaver. De fire arbeidskopiene beholdes. wt-lift fe4d50dc6 er ren. wt-loopb 2181c8434 har lokale Blender-kilder. Behold wt-n1 9d71308d8 til avtalt historiegjennomgang. Gjennomgå overlapp i fire filer før fletting.
 
 Arbeidsmappe `~/scratch-bm/etappe6/quick_1212/layers/v2/plaza`. Forrige full gate i entry/gate/full1 VERIFIED på 9de258ff3. build 25,2 s, self 97,8 s, rx 173,9 s, evidence 239,4 s, regress 425,9 s. Totalt 962,2 s i prøvene. Tidligere kontroll av Caliche i gate/full1 og roof/moves.log. Bilder i entry/paired og entry/station-*.jpg. Verifisert SARO-kart begynner med SHA-256 f0ce1c5e. Førkopi i ~/scratch-bm/etappe6/backup/SARO-before-entry-1213.umap. Ingen ny baking. Redigert testkart i entry/edit er kun for prøver.
 
@@ -14,7 +14,7 @@ E6-D7 på e90cc3d38. Radio 16/16 i retry med synlig tekst, nattluke 15/15 i last
 
 E6-D9 på 058342b33. 18/18 og to nye bilder i voice/note/window1/evidence. Sammenlign med voice/last/window1/evidence/return-window.png. Etter endringen brukes voice/note/window.sh med nytt prøvenavn og ny profil. Vakten kom tilbake etter 33,87 s. Funn kl. 20.05, samtale kl. 20.10. Én tidsmelding i loggen etter samtalebildet, lesbar på neste bilde. 114 s med kø.
 
-E6-Q24. Full gate VERIFIED på 058342b33. build 40,0 s, self 101,9 s, rx 175,7 s, evidence 280,4 s, regress 3887,9 s. Sum med kø 4485,9 s. Regresjon ventet ca. 58 min på spilløkten før motorstart kl. 13.10.38. Mottaker 581, bevisrute 102 med Fortsett, regresjon 263 med 21 gjenopprettinger fra disk. Kvitteringer i entry/gate/full2. Ingen aktiv test i serien ved overlevering. Ingen ventende underagentoppgaver. Neste tekniske kontroll er D334-fotoet fra ../release/d334/qa/hive/trial3/drive/evidence/carrier-photo.json. Bruk en isolert profil og kontroller album, fremkalling, OPS og Fortsett. Se TODO. E6-D13 forberedt utenfor repoet i voice/print. fix.patch med SHA-256 63ddcfd5 er gjennomgått for isolert prøve. Full2 er kontrollert. Bekreft fortsatt ledig motorvindu før kjøring. I voice/print, sjekk changes.sha og les run.sh og print.sh. Delprøven -TickerReturnPrint skal vise feltbildet etter fremkalling uten å endre lagring, rangering eller betaling. Kontroller begge skjermbilder. Ved neste leveringsvindu må E6-L1 avklares før frys.
+E6-Q24. Full gate VERIFIED på 058342b33. build 40,0 s, self 101,9 s, rx 175,7 s, evidence 280,4 s, regress 3887,9 s. Sum med kø 4485,9 s. Regresjon ventet ca. 58 min på spilløkten før motorstart kl. 13.10.38. Mottaker 581, bevisrute 102 med Fortsett, regresjon 263 med 21 gjenopprettinger fra disk. Kvitteringer i entry/gate/full2. Ingen aktiv test i serien ved overlevering. Ingen ventende underagentoppgaver. E6-D13 er integrert. Se voice/print/dev1 og dark1. Neste prøve E6-D16 i voice/album. Bruk -TickerReturnPrint med den samme isolerte D334-lagringen som i voice/print/print.sh. Sjekk lab, miniatyr og storvisning før samlet kontroll. Ved neste leveringsvindu må E6-L1 avklares før frys.
 
 Prøv senere vanlig kanalvalg, lyd, vestporten og NPC-respons uten teststyring. Kontroller vekselvirkningen med ordinære signaler og forvarsel. SARO-kandidatene cbMic_219 og recordsPhone_225 har adskilte foreldre og trenger egen kartprøve. Behold den separate brukstelefonen recPhone.
 

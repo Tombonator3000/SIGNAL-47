@@ -3102,3 +3102,8 @@ Nattskift på `codex/caliche-originalbutikk` (D321 fortsatt standardinstallasjon
 - D334 i spill kl. 12.16.10–12.16.24 CET. East Ridge natt 3 brukte eneste lysplass. Reell varighet 10,233 s etter 4,512 s forvarsel. Ingen registrert sikt ved første avstand 3 005 m. Tellingen returnerte til null ved utløp. Se plaza/launch/night3.txt. En senere veistrekning kl. 12.27.54 viste 31,4 bilder/s over 30 s med 17 registrerte hakkinger, maks 90 ms, ingen merket med minneopprydding. GPU 25,0 ms og teksturbehov 559 MB.
 - I samme Freeform-økt kom Array Orbs kl. 12.20.00 CET etter at East Ridge var avsluttet. Lys ble bokført som 2 av 1 uten unntaksmerking. Tellingen slapp farm_lights kl. 12.22.23 etter systemets tidsvindu. Director endte hendelsen kl. 12.27.17 med evidence=1. Ingen påvist stabling. Se plaza/launch/n3-tally.log og ledger.log. Ingen endring av spillbalansen.
 - D334 avsluttet normalt kl. 13.10.21. GPU-belastning målt i 58 intervaller. Én overskridelse av teksturbudsjett ved diner, ingen tildeling avvist. Se plaza/launch/game_end.json. Én flyttet stol ble registrert som sett i 2,3 s fra 2 m. Dette fastslår ikke hva spilleren oppfattet.
+
+### 13.12.2026 kl. 13.23 CET | Etappe 6 | 89bfd23f0 på codex/caliche-originalbutikk
+
+- E6-D13. Bygg 65,4 s og selvtest 11 371 på 102,9 s. D334 via -TickerReturnPrint 27/27 på 71 s med kø. Samme original og negativ gjennom tre benkknapper og to diskreturer. To forsøk ved OPS ga null. Ward vurdert i kode. Kontroll av skjermbildene viste avkortet korttekst og tvetydig instruks om betaling. Se plaza/voice/print/dev1. Spor til selvtest i voice/print/self.log.
+- Motsatt prøve med -TickerCarrier=41472 -TickerBlock 21/21 på 63 s med kø. Én avvist eksponering og styrt avbrudd. D334 forblir installert.
