@@ -17,7 +17,7 @@ Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang kre
 - [x] **2C San Isidro | VERIFIED på Main** e83de80a2. -S47Freeform -S47Relaunched -S47OwnerAudit -S47FreeformTest -S47ConventWalkTest med egen tom -UserDir under /tmp. Sikting, bruk, bevegelse og gjenopprettet kollisjon i road og diner.
 - [x] **2C og 5 | VERIFIED på D334** San Isidro dag, skumring og natt, skole med begge ruter og besøk, bakdør begge veier og tilgang i 14 rom. Volumetriske skyer var på i pakken og av i editorreferansen. Mål lys med samme himmelinnstillinger i 7C.
 - [ ] **5 videre** Kontroller teksturbehov i Night Shift, forsyninger og pakking med og uten valgfrie ressurser.
-- [ ] **2C | IN PROGRESS** Plaza på 101917c06. Natt 29 og styrt Fortsett fra lavere terreng besto. Startmålet var Stage 22 m unna. S47Gaze.cpp lagrer siste observerte avstand til et bevegelig mål, 98 m i sluttloggen her. Kontroller natt 22 og 24, og gjenta ved pakking.
+- [x] **2C | VERIFIED i delprøve** Plaza natt 22, 24 og 29 på 9de258ff3, styrt Fortsett på 101917c06. 22 m til ankeret ved start og siste blikk 98 m til bevegelig mål er forskjellige målinger. Bruk -S47PlazaQuickTest for avgrenset gjentakelse. Se overleveringen.
 
 - [x] **2C skolegård | VERIFIED i editor** b9e04be5d. 30/30, hovedrute, alternativrute og nattbesøk på Main. Kontroller pakkekandidaten i 5.
 - [ ] **3 ytelse | IN PROGRESS** Etter kortere kollisjonsberegning gjenstår en separat stans rundt 1,1 s ved kontroll av gangveier. Mål endringer mot samme 129 veier, dører og komponenter. Utkast i gridaudit er uprøvd i motor.
@@ -70,7 +70,10 @@ Bruk førbildene fra D333 og godkjent detaljplan 10. desember. Hver overgang kre
 - [x] **5 | VERIFIED for lokal D334** full3, pakking, røyktest, seks steder, felt, by, ni Night Shift-ruter, fire moduser, uavhengig gjennomgang, attest, lokal installasjon og kontroll av lagring. Se [status](STATUS.md).
   - **3 og 7H** VSM Non-Nanite Marking Job Queue overflow i alle sju opptak med både 61255d255 og 4fac06223 mot ett i D333. Ved avslutning varsles også fortsatt én Vulkan-bildeallokering. Nattvei 08b mørkere enn D332, på nivå med D333. Mål skyggetid og lys separat. Kontroller de tolv faste papirrekvisittene i control-detail, behold de tre flyttbare dynamiske.
 
-- [ ] **2D | IN PROGRESS** Flytt de to faste besøksskiltene og inngangspartiet til SARO i separat prøve. Verifiser 616 bevarte og tre nye identiteter, to Web-runder, synlighet ved områdebytte, rampe, dør og eldre kart. Behold dørbeslag på hengselet.
+- [x] **2D | VERIFIED i editor** To besøksskilt og inngangen ligger i kartet på 9de258ff3. 616 gamle identiteter beholdt, tre nye. Se [status](STATUS.md) for tester og begrensninger.
+- [ ] **5** Kontroller også besøksskiltene, rampen, begge dørretninger og Plaza i neste pakke. Gjenta full T-rute med flytting, samtlige obligatoriske leveransekontroller og ordinær Fortsett. Spilleprøve uten teststyring gjenstår.
+- [ ] **7A og 7C** Vurder trygg utskifting av skiltmodell og hvordan skiltet leses om natten. Behold mørket rundt stasjonen. Kontroller det østre skiltet på nært hold og ved værskifte.
+
 - [ ] **3 og 7H** D334 har VSM-køvarsel i 33 av 33 logger og én ufrigjort Vulkan-bilderessurs ved avslutning i 23. Mål samme Jeep-rute ved diner med og uten speiloppdatering. Én av 20 måleperioder overskred teksturbudsjettet. Prøv 1 064 MB i egen profil med VRAM-vern og sammenlign mot 1 000 MB før eventuelle endringer.
 
 ### E6-D1 · P1 · Hva merker spilleren i Freeform?

@@ -15,14 +15,30 @@
 | E6-D2 | plan | P1 | VERIFIED | Sjekk Gone i wt-n1 | E6-D1 | READ | Sammenhold vedtak og tester | Tredje bortføring i begge grener |
 | E6-A1 | farm | P1 | VERIFIED | Resterende SARO-deler | E6-A0 | READ | Spor avhengigheter | To skilt og fast inngang |
 | E6-Q2 | Codex | P0 | VERIFIED | Full gate | E6-B1,E6-Q1 | READ | Alle prøver og kvitteringer | 101917c06 |
-| E6-A2 | farm | P1 | REVIEW | Utkast til binding av inngang | E6-A1 | unreal/Signal47/Source/Signal47/Private/S47SaroArrival.cpp, unreal/Signal47/Source/Signal47/Private/S47WorldLayer.cpp | Tre lån og retur, eldre kart | guarded.patch |
+| E6-A2 | farm | P1 | INTEGRATED | Utkast til binding av inngang | E6-A1 | unreal/Signal47/Source/Signal47/Private/S47SaroArrival.cpp, unreal/Signal47/Source/Signal47/Private/S47WorldLayer.cpp | Tre lån og retur, eldre kart | 9de258ff3, to runder med tre lån og retur |
 | E6-A3 | plan | P1 | VERIFIED | Finn prøvene for ankomst | E6-A1 | READ | Finn rute og hull | SaroViews, GarageStart, StationWorld |
 | E6-A4 | review | P1 | VERIFIED | Kontroller grunnlag | E6-A1 | READ | Sammenlign plassering og referanser | 17 spor og 8 materialer |
-| E6-A5 | Codex | P1 | IN_PROGRESS | Isolert kartprøve for inngang | E6-A1 | unreal/Signal47/Content/Signal47/Maps/SARO_Observatory.umap, unreal/Signal47/Tools/world_overhaul/assemble_county.py | Behold 616 identiteter, tre nye, to modeller, last på nytt | guarded.patch under Q2 |
+| E6-A5 | Codex | P1 | INTEGRATED | Isolert kartprøve for inngang | E6-A1 | unreal/Signal47/Content/Signal47/Maps/SARO_Observatory.umap, unreal/Signal47/Tools/world_overhaul/assemble_county.py | Behold 616 identiteter, tre nye, to modeller, last på nytt | 9de258ff3, Main 3265 og SARO 619 |
 | E6-Q3 | review | P1 | VERIFIED | Eierskap og retur | E6-A1 | READ | Avvis vedlegg og ekstra kollisjon | Sperrer i guarded.patch |
 | E6-Q4 | review | P1 | VERIFIED | Isolert lagring | E6-A1 | READ | Ingen skriving til produksjonskart | Godkjent for prøve |
-| E6-B3 | plan | P1 | REVIEW | Plaza natt 22, 24 og 29 | E6-B1 | unreal/Signal47/Source/Signal47/Private/S47AnchorShotsTest.cpp, unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp | Separate bilder, klokke og blikk, delprøve | quick/candidate.patch |
-| E6-L1 | Codex | P0 | BLOCKED | Neste Linux-kandidat | E6-Q2 | unreal/Signal47/Content | Nytt pakkevindu, full leveransekontroll | D334 beholdes |
+| E6-B3 | plan | P1 | INTEGRATED | Plaza natt 22, 24 og 29 | E6-B1 | unreal/Signal47/Source/Signal47/Private/S47AnchorShotsTest.cpp, unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp | Separate bilder, klokke og blikk, delprøve | 9de258ff3, PARTIAL på 93 s |
+| E6-Q5 | review | P1 | VERIFIED | Isolert Plaza | E6-B3 | READ | Ingen full PASS, kontroller lys og start | 16 trinn, seks bilder |
+| E6-Q6 | review | P0 | VERIFIED | Uavhengig sluttkontroll | E6-A2,E6-A5 | READ | Eierskap, referanser og bildepar | Godkjent |
+| E6-Q8 | Codex | P0 | VERIFIED | Ny full gate | E6-A2,E6-A5,E6-B3 | READ | Fem prøver med kvitteringer | 9de258ff3 |
+| E6-A6 | farm | P1 | VERIFIED | Sorter resterende SARO-objekter | E6-A5 | READ | Finn passive rekvisitter | cbMic og recordsPhone |
+| E6-D3 | plan | P0 | VERIFIED | Kontroller oppfølging | E6-D1 | READ | Spor reell avspilling og samtale | Hull ved 1420 og første replikk |
+| E6-Q7 | review | P0 | VERIFIED | Pakkekrav | - | READ | Avklar disk og skift | 2 av 2 brukt, 105,21 GB ledig |
+| E6-D4 | plan | P0 | VERIFIED | Beboer etter Fortsett | E6-D3 | READ | Finn første replikk | Kveg før låve ved lik rang |
+| E6-D5 | farm | P0 | VERIFIED | Mottak etter Fortsett | E6-D3 | READ | Spor kø og radio | Køen nullstilles |
+| E6-Q9 | review | P0 | VERIFIED | Sendetid og lagring | E6-D3 | READ | Sjekk nattgrense og sendeflate | Bruk logg og ordinært program |
+| E6-Q10 | review | P0 | VERIFIED | Gjennomgang av radio og lagret funn | E6-D3 | READ | Kontroller natt og sted | Godkjent til prøve |
+| E6-Q11 | farm | P0 | VERIFIED | Avgrenset mottaksprøve | E6-D5 | READ | Påvis synlig tekst og unngå gamle svar | Krev minst 0,3 s |
+| E6-Q12 | review | P0 | VERIFIED | Etterkontroll radio | E6-Q11 | READ | Kontroller peker og synlighet | voice2 godkjent for test |
+| E6-D6 | plan | P1 | VERIFIED | Spor nattluken | E6-D4 | READ | Finn øyestråle og synlig tekst | Unngå gjennomsiktig kopi |
+| E6-Q13 | plan | P1 | VERIFIED | Vurder nattlukeprøven | E6-D6 | READ | Synlig lagret replikk | voice3 |
+| E6-Q14 | review | P0 | VERIFIED | Vurder ny delrute | E6-D6 | READ | Eksklusivitet og bygg | voice3 |
+| E6-D7 | Codex | P0 | IN_PROGRESS | Følgen av feltfoto på radio og ved luken | E6-D4,E6-D5,E6-Q9 | unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp, unreal/Signal47/Source/Signal47/Private/S47Townsfolk.cpp, unreal/Signal47/Source/Signal47/Private/S47HiveFieldManifest.cpp, unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp, unreal/Signal47/Source/Signal47/Public/S47HiveFieldManifest.h, unreal/Signal47/Source/Signal47/Public/S47NightLine.h | Neste natt, selvtest, ekte radiotekst og første replikk | Utkast i voice |
+| E6-L1 | Codex | P0 | BLOCKED | Neste Linux-kandidat | E6-Q8 | unreal/Signal47/Content | Nytt pakkevindu, full leveransekontroll | D334 beholdes |
 
 Hovedagenten koordinerer all skriving og én tung jobb via q.py. Ingen binærfiler er til redigering nå. Kjør `python3 Tools/mergegate/status.py` fra repoet for å lese tabellen og sjekke filområder.
 

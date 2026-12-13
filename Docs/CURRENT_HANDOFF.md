@@ -2,11 +2,17 @@
 
 [STATUS](Active/STATUS.md) fører gjeldende bygg og leveringshistorikk. [TODO](Active/TODO.md) fører oppgaver og [DECISIONS](Active/DECISIONS.md) fører vedtak. Freeform, Caliche Night Shift og Dead Air County åpnes fra samme hovedmeny. Prøv bonusmodusene med egne testprofiler.
 
-## Utvikling etter D334 | 13.12.2026 kl. 10.59 CET
+## Utvikling etter D334 | 13.12.2026 kl. 11.39 CET
 
-Gren `codex/caliche-originalbutikk`, kode 101917c06, køleser 44f5e8088. Kjør `python3 Tools/mergegate/status.py` for eiere og avhengigheter. 84 tidligere lokale oppføringer er bevart. Behold wt-n1 på 9d71308d8 for avtalt historiegjennomgang, wt-lift på fe4d50dc6 og wt-loopb på 2181c8434 med lokale Blender-kilder. D333 og D334 beholdes. Begge pakkeforsøk i skiftet er brukt.
+Hovedgren `codex/caliche-originalbutikk`, kode og kart 9de258ff3. 84 tidligere lokale Git-oppføringer bevart. Kjør `python3 Tools/mergegate/status.py` for oppgaver. De fire arbeidskopiene beholdes. wt-lift fe4d50dc6 er ren. wt-loopb 2181c8434 har lokale Blender-kilder. Behold wt-n1 9d71308d8 til avtalt historiegjennomgang. Gjennomgå overlapp i fire filer før fletting.
 
-Arbeidsmappe `~/scratch-bm/etappe6/quick_1212/layers/v2/plaza`. Samlet kontroll i gate/full1 VERIFIED på 101917c06. build 21,2 s, self 103,0 s, rx 171,5 s, evidence 234,2 s, regress 421,4 s. Sjekk gate/full1.out, q.py og aktive spillprosesser før ny motorjobb. Ingen overlapp. Kontroller `roof/moves.log`, `compat/at_gas/game.log` og `compat/check_return.py`. Full T-rute tok 197 s med kø, retur alene 67 s med kø. Motorstart omfattet kartlasting. T-ruten målte 26,99 s med kart på 10,56 s. Retur målte 23,83 s med kart på 9,75 s. Første køventing ved retur var rundt 15 s. Disse prøvene dekker ulike feil. Neste steg etter grønn gate er bilder av SARO på uendret kart og skjermet prøve i entry via trial2.sh, først dry-run. Behold originalkartet ved ethvert avvik. Se [arbeidskøen](../unreal/OPPGAVER.md) for deloppgavene.
+Arbeidsmappe `~/scratch-bm/etappe6/quick_1212/layers/v2/plaza`. Full gate i entry/gate/full1 VERIFIED på 9de258ff3. build 25,2 s, self 97,8 s, rx 173,9 s, evidence 239,4 s, regress 425,9 s. Totalt 962,2 s i prøvene. Tidligere kontroll av Caliche i gate/full1 og roof/moves.log. Bilder i entry/paired og entry/station-*.jpg. Verifisert SARO-kart begynner med SHA-256 f0ce1c5e. Førkopi i ~/scratch-bm/etappe6/backup/SARO-before-entry-1213.umap. Ingen ny baking. Redigert testkart i entry/edit er kun for prøver.
+
+Plaza kan testes i én prosess fra repoet. Lag ny profil med `d=$(mktemp -d /tmp/s47-plaza-XXXXXX)`. Bruk q.py med UnrealEditor, prosjektfilen og `/Game/Signal47/Maps/CalicheCounty_Main -game -S47Freeform -S47NoStartup -UserDir="$d/run" -S47Relaunched -S47AnchorShots="$d/shots" -S47AnchorShotsT=only -S47PlazaQuickTest -windowed -ResX=1600 -ResY=900 -unattended`. La testen opprette shots. Forvent PARTIAL med seks bilder og 16 scenekontroller. quick/run1 tok 93 s med kø. Den ordinære T-ruten tok 197 s, med seks steder og kun én Plaza-natt. Ulik dekning. Behold fulltesten.
+
+Neste oppgave er E6-D7. Utgangspunkt i voice/voice3.patch under arbeidsmappen. Bruk lagret feltfoto fra D334 qa/hive/trial3 og kontroller både en faktisk valgt replikk og synlig tekst fra 1420 AM etter Fortsett. Et umiddelbart Slot kan bli avvist. Ryktet om låven kom på kandidatlisten, men vakten snakket først om kveg. Forslaget gjelder kun likeverdige rykter ved betalingsluken og oppfølging i eksisterende program. Neste SARO-gruppe er cbMic_219 og recordsPhone_225. Behold den separate brukstelefonen recPhone.
+
+E6-Q8 avsluttet. Ingen ventende kjøretidsjobb ved kontrollpunktet. E6-L1 BLOCKED. Begge pakkekjøringene for skiftet er brukt. D334 er installert. Nytt pakkevindu og nok plass til å beholde 100 GB ledig kreves. Ved måling var 105,21 GB ledig mot 112 GB før klargjøring. D334 brukte 9,08 GB ved siste pakking. Neste kandidat trenger separat frys, nye kvitteringer og D334 som tilbakeføringsgrunnlag. Unngå chain.sh som sender til fjernlager. Ingen sikker sluttid før pakkevindu og ordinær spillprøve er avklart.
 
 ## Lokal D334, 13. desember 2026
 
