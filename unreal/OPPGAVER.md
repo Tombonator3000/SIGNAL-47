@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex del 4 kl. 02.18 CET 13.12. 9ce7c0ad9 og 145 eksisterende lokale oppføringer bevart. wt-loopb 2181c8434 integrert via 2b7058f7f, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten motoroppdrag. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2/ticker/stage4. Se checkpoint15/maps.commit, swap/transaction.json, proof.sha, verified-live.sha og post/final.sha. Neste er county12/start.sh og kontroll av session.out, deretter qa16. Bruk systemctl --user list-units 's47-e6-*'. Ikke bygg om før county12 er kontrollert. Neste er qa16 og preview16c. D333 beholdt.
+Hovedkopi på codex/caliche-originalbutikk. Codex del 4 kl. 02.36 CET 13.12. dfaee2d42 og 145 eksisterende lokale oppføringer bevart. wt-loopb 2181c8434 integrert via 2b7058f7f, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten motoroppdrag. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2/ticker/stage4. Se checkpoint16/maps.commit, swap/transaction.json, proof.sha, verified-live.sha og post/final.sha. Ingen motorjobb. Før nytt bygg kjøres python3 -IB hold63.py plan med gjeldende HEAD fra ../../release/d334 og sjekk av refs6.json. Kontrollert flytting bare av de 63 til sikret mappe. Deretter qa17/start.sh med preview17. D333 beholdt.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
