@@ -218,7 +218,11 @@ ROADS = 'Caliche_TerrainRoads'
 PRE_FIELD_ROADS = 'cb5cc7f4ddc10be65f182e647381fe70ecfe667a9a2d7a2160b1d360dd1df493'
 TOWN = 'Caliche_Town'
 PRE_FIELD_TOWN = '7eb3c7eaa84c0a5eadb09461d8c97fc937e3fb0e125251df1172d75d31a6d485'
+PRE_ARROYO = '9513a8fa4e54ac8e4b777d613a14ba88ded0e19468a4f0c76f0221e7c71c0e05'
+PRE_APRON = '9691c3fa771c88483a1ced1287b840e189956f6874884f4dae619165aa0a53f7'
 FIELD_POINTS = {
+    'S47Anchor.land.lure.arroyo_bend': (OUTPOSTS, 'OpenLand'),
+    'S47Anchor.saro.lure.array_apron': (OBSERVATORY, 'array'),
     'S47Anchor.town.lure.caliche_edge': (TOWN, 'roadside'),
     'S47Anchor.town.stage.caliche_pole': (TOWN, 'roadside'),
     'S47Anchor.road.lure.culvert_east': (ROADS, 'roadside'),
@@ -358,7 +362,14 @@ def assemble(mode):
                                       school.ORIGINAL, PRE_FIELD_TOWN),
                 ROADS: roads == PRE_FIELD_ROADS, OUTPOSTS: outposts == PRE_FIELD_OUTPOSTS,
                 OBSERVATORY: saro in (PRE_DALE, PRE_CONTROL, arrival.ORIGINAL, PRE_FIELD_SARO)}
-    expected_points = {k.casefold(): k for k, (owner, _) in FIELD_POINTS.items() if not previous[owner]}
+    # Keep the two preceding migration checkpoints readable as well as editor saves.
+    pending = set()
+    if outposts == PRE_ARROYO:
+        pending.add('S47Anchor.land.lure.arroyo_bend')
+    if saro == PRE_APRON:
+        pending.add('S47Anchor.saro.lure.array_apron')
+    expected_points = {k.casefold(): k for k, (owner, _) in FIELD_POINTS.items()
+                       if not previous[owner] and k not in pending}
     added = Counter(FIELD_POINTS[k][0] for k in expected_points.values())
     anchors = set()
     counts, markers, keys = Counter(), Counter(), set()

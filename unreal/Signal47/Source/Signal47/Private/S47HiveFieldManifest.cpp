@@ -770,7 +770,14 @@ static bool S47PickFieldAnchor(const FS47AnchorRegistry& Registry, FName Area, F
 	for (FName Candidate : Kinds)
 	{
 		const auto List = Registry.List(Area, Candidate);
-		if (!List.IsEmpty()) { Out = List[0]; return true; }
+		// Keep the existing SARO fallback order when a flight-only apron is added.
+		// An exact request for the apron was already handled above.
+		for (const auto& Entry : List)
+		{
+			if (Area == TEXT("saro") && Candidate == TEXT("lure") && Entry.Id == TEXT("array_apron")) continue;
+			Out = Entry;
+			return true;
+		}
 	}
 	return false;
 }
@@ -1400,6 +1407,16 @@ bool FS47HiveFieldManifest::SelfTest(TArray<FString>& Lines)
 		Check(bFallback && S47PickFieldAnchor(Local, TEXT("farm"), TEXT("stage"), TEXT("barn_yard"), Result)
 			&& Result.Kind == Entry.Kind && Result.Id == Entry.Id && Result.PosThree.Equals(Entry.PosThree),
 			TEXT("ft_farm_crawler prefers its exact live barn_yard stage over other lures and the default"));
+		Entry.Area = TEXT("saro");
+		Entry.Kind = TEXT("lure");
+		Entry.Id = TEXT("gate_west");
+		Local.RegisterLiveEntry(Entry);
+		Entry.Id = TEXT("array_apron");
+		Local.RegisterLiveEntry(Entry);
+		Check(S47PickFieldAnchor(Local, Entry.Area, Entry.Kind, Entry.Id, Result) && Result.Id == Entry.Id
+			&& S47PickFieldAnchor(Local, Entry.Area, Entry.Kind, NAME_None, Result) && Result.Id == TEXT("gate_west")
+			&& S47PickFieldAnchor(Local, Entry.Area, Entry.Kind, TEXT("windmill_pad"), Result) && Result.Id == TEXT("gate_west"),
+			TEXT("the flight-only SARO apron preserves the earlier ground fallback for redirects and unnamed events"));
 	}
 
 	// 2. Save / Load av NextNight-konsekvenser.

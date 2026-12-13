@@ -59,6 +59,9 @@
 #include "S47SaroAnchors.h"
 #if !UE_BUILD_SHIPPING
 #include "CollisionShape.h"
+#include "S47EventPlaces.h"
+#include "S47RoadTerrain.h"
+#include "S47FreeformTerrain.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/Level.h"
 #include "Engine/LevelStreaming.h"
@@ -350,7 +353,8 @@ void FS47FreeformTest::Step(double Dt)
   const bool Pole=PointCase==TEXT("caliche_pole"),Edge=PointCase==TEXT("caliche_edge"),TownPoint=Pole||Edge;
   const bool Bearing=PointCase==TEXT("mile_post_7"),RoadPoint=T02||Bearing||TownPoint;
   const bool Triangle=Bearing||Pole,AirPoint=Triangle||Edge;
-  const int32 PointSeed=Pole?85:Edge?221:Bearing?164:Arc?58:Culvert?69:North?7:PointCase==TEXT("windmill_pad")?39:PointCase==TEXT("barn_yard")?65:PointCase==TEXT("gate_west")?1211:1;
+  const bool Apron=PointCase==TEXT("array_apron"),ArroyoPoint=PointCase==TEXT("arroyo_bend"),OncePoint=Apron||ArroyoPoint;
+  const int32 PointSeed=Apron?133:ArroyoPoint?398:Pole?85:Edge?221:Bearing?164:Arc?58:Culvert?69:North?7:PointCase==TEXT("windmill_pad")?39:PointCase==TEXT("barn_yard")?65:PointCase==TEXT("gate_west")?1211:1;
   if(!bInit)
   {
    bInit=true;
@@ -448,6 +452,20 @@ void FS47FreeformTest::Step(double Dt)
     if(!Check(F.Seed()==PointSeed&&S47NightTally::Seed(0)==PointSeed&&S47NightTally::OneTallyOn()&&S47NightShape::On()
        &&S47LoudSlots::On()&&FS47HiveFieldManifest::Consequences().IsEmpty()&&F.TestAdvance(Dusk-F.Clock()),
        TEXT("live seeded point at dusk: ")+PointCase))return;
+    if(OncePoint)
+    {
+     if(!Check(M->World->Area==TEXT("saro")&&M->Web->Area()==TEXT("saro")&&!M->World->bDriving,
+        TEXT("one-shot starts on foot at SARO")))return;
+     if(ArroyoPoint)
+     {
+      M->World->Enter(TEXT("road"));
+      const auto* Wash=F.EventPlaces?F.EventPlaces->Find(TEXT("land:wash_mine")):nullptr;
+      if(!Check(Wash&&FMath::Abs(Wash->X+686.769553)<.01&&FMath::Abs(Wash->Z-1613.230447)<.01,
+         TEXT("live mine wash matches the surveyed approach")))return;
+      M->Player->Place(8000.+Wash->X,Wash->Z,1.77);
+     }
+     else M->Player->Place(-4.,-15.5,-1.835);
+    }
     if(RoadPoint)
     {
      if(!Check(M->World->Area==TEXT("saro")&&M->Web->Area()==TEXT("saro")&&!M->World->bDriving,
@@ -468,20 +486,21 @@ void FS47FreeformTest::Step(double Dt)
   if(!PointCase.IsEmpty())
   {
    const bool Gate=PointCase==TEXT("gate_west"),Orb=Edge||PointCase==TEXT("windmill_pad");
-   const FName AreaKey=TownPoint?FName(TEXT("town")):RoadPoint?FName(TEXT("road")):Gate||North?FName(TEXT("saro")):FName(TEXT("farm"));
-   const FName KindKey=Pole?FName(TEXT("stage")):RoadPoint||Gate||Orb?FName(TEXT("lure")):FName(TEXT("stage"));
+   const FName AreaKey=Apron?FName(TEXT("saro")):ArroyoPoint?FName(TEXT("land")):TownPoint?FName(TEXT("town")):RoadPoint?FName(TEXT("road")):Gate||North?FName(TEXT("saro")):FName(TEXT("farm"));
+   const FName KindKey=OncePoint?FName(TEXT("lure")):Pole?FName(TEXT("stage")):RoadPoint||Gate||Orb?FName(TEXT("lure")):FName(TEXT("stage"));
    const FName PointKey(*PointCase);
-   const FString Incident=Pole?TEXT("ft_dusk_relay_light"):Edge?TEXT("ft_town_beacon"):Bearing?TEXT("ft_road_df_bearing"):Arc?TEXT("ft_substation_arc"):Culvert?TEXT("ft_road_coyote"):North?TEXT("ft_brush_wind"):Orb?TEXT("ft_farm_df_hum"):Gate?TEXT("ft_saro_fence_watcher"):TEXT("ft_farm_crawler");
-   const FString ExpectedSource=(Triangle||Orb?TEXT("ufo:"):TEXT("body:"))+Incident;
-   const auto Channel=Triangle?S47LoudSlots::ESys::Hook:North?S47LoudSlots::ESys::Trope:Orb||Arc?S47LoudSlots::ESys::Light:S47LoudSlots::ESys::Dread;
+   const FString Incident=Apron?TEXT("ft_yard_cable_snap"):ArroyoPoint?TEXT("ft_deep_arroyo_signal"):Pole?TEXT("ft_dusk_relay_light"):Edge?TEXT("ft_town_beacon"):Bearing?TEXT("ft_road_df_bearing"):Arc?TEXT("ft_substation_arc"):Culvert?TEXT("ft_road_coyote"):North?TEXT("ft_brush_wind"):Orb?TEXT("ft_farm_df_hum"):Gate?TEXT("ft_saro_fence_watcher"):TEXT("ft_farm_crawler");
+   const FString ExpectedSource=(Apron||Triangle||Orb?TEXT("ufo:"):TEXT("body:"))+Incident;
+   const auto Channel=Apron?S47LoudSlots::ESys::Light:ArroyoPoint?S47LoudSlots::ESys::Trope:Triangle?S47LoudSlots::ESys::Hook:North?S47LoudSlots::ESys::Trope:Orb||Arc?S47LoudSlots::ESys::Light:S47LoudSlots::ESys::Dread;
    const int32 N=AirPoint?9:Arc||Orb||North?1:Culvert?2:6;
-   const double Hour=AirPoint?21.1:Arc?19.65:Culvert?20.6:Orb||North?20.1:22.1;
+   const double Hour=ArroyoPoint?24.1:Apron||AirPoint?21.1:Arc?19.65:Culvert?20.6:Orb||North?20.1:22.1;
    const auto* Entry=FS47FieldTicker::FindDef(FName(*Incident));
    const FVector TownEye=Pole?FVector(800650.,218127.460096,1028.262386):FVector(800000.,225500.,1278.957489);
-   const FVector Raw=Pole?FVector(801500.,219627.460096,2045.550424):Edge?FVector(800860.,231500.,1274.720848):Bearing?FVector(800000.,52000.,-237.55594009467043):Arc?FVector(788000.,52900.,10.):Culvert?FVector(788200.,52780.,-65.):North?FVector(400.,-1960.,-62.):Gate?FVector(-900.,-1750.,-62.):Orb?FVector(814708.739408,21109.504053,-73.4104):FVector(812800.,16000.,-40.2397);
-   const FVector AtSaro=Gate||North?Raw:Raw+FVector(-802400.,30000.,0.);
+   const FVector OnceEye=Apron?FVector(-400,-1550,100):FVector(731323.044738,161323.044738,81.587329);
+   const FVector Raw=Apron?FVector(1040,-1160,0):ArroyoPoint?FVector(728000,162000,-176.568420):Pole?FVector(801500.,219627.460096,2045.550424):Edge?FVector(800860.,231500.,1274.720848):Bearing?FVector(800000.,52000.,-237.55594009467043):Arc?FVector(788000.,52900.,10.):Culvert?FVector(788200.,52780.,-65.):North?FVector(400.,-1960.,-62.):Gate?FVector(-900.,-1750.,-62.):Orb?FVector(814708.739408,21109.504053,-73.4104):FVector(812800.,16000.,-40.2397);
+   const FVector AtSaro=Apron||Gate||North?Raw:Raw+FVector(-802400.,30000.,0.);
    const FVector WarningUE=RoadPoint?Raw:AtSaro;
-   const FString AlarmLeg=RoadPoint?TEXT("road"):TEXT("saro");
+   const FString AlarmLeg=ArroyoPoint||RoadPoint?TEXT("road"):TEXT("saro");
    if(Stage==2)
    {
     if(Age-At<.4)return;
@@ -492,7 +511,7 @@ void FS47FreeformTest::Step(double Dt)
     if(!Check(W&&UWorld::RemovePIEPrefix(W->GetOutermost()->GetName())==Maps+TEXT("CalicheCounty_Main")
        &&M->Web->Area()==AlarmLeg&&A&&A->Source==S47AnchorRegistry::ESource::LiveActor
        &&A->Actor.IsValid()&&A->Actor->GetWorld()==W&&A->Actor->IsA<ATargetPoint>()
-       &&UWorld::RemovePIEPrefix(A->Actor->GetOutermost()->GetName())==Maps+(TownPoint?TEXT("Caliche_Town"):RoadPoint?TEXT("Caliche_TerrainRoads"):Gate||North?TEXT("SARO_Observatory"):TEXT("Caliche_Outposts"))
+       &&UWorld::RemovePIEPrefix(A->Actor->GetOutermost()->GetName())==Maps+(TownPoint?TEXT("Caliche_Town"):RoadPoint?TEXT("Caliche_TerrainRoads"):Apron||Gate||North?TEXT("SARO_Observatory"):TEXT("Caliche_Outposts"))
        &&A->Actor->ActorHasTag(FName(*(TEXT("S47Anchor.")+AreaKey.ToString()+TEXT(".")+KindKey.ToString()+TEXT(".")+PointCase)))
        &&A->Actor->GetActorLocation().Equals(Raw,.1)&&A->bHasWorldUE&&A->WorldUE.Equals(Raw,.1)&&A->bHasAreaPosThree
        &&S47Three::ToUE(S47FieldFrame::Scene(*A,TEXT("saro"))).Equals(AtSaro,.1),
@@ -667,12 +686,84 @@ void FS47FreeformTest::Step(double Dt)
      }
      Snapshot=S47J::New();
     }
+    if(OncePoint)
+    {
+     const FName Tag(*(TEXT("S47Anchor.")+AreaKey.ToString()+TEXT(".lure.")+PointCase));
+     int32 Tagged=0;
+     for(ULevel* L:W->GetLevels())if(IsValid(L)&&L->bIsVisible)
+      for(AActor* P:L->Actors)if(IsValid(P)&&P->ActorHasTag(Tag))++Tagged;
+     const FVector Local=Apron?FVector(10.4,0,-11.6):FVector(-720.,-1.7656842,1620.);
+     UE_LOG(LogTemp,Display,TEXT("S47 once %s raw=%s local=%s eye=%s"),*PointCase,*A->WorldUE.ToString(),*A->AreaPosThree.ToString(),*M->Player->EyeUE().ToString());
+     if(!Check(Tagged==1&&A->Actor->GetLevel()->bIsVisible&&(!ArroyoPoint||A->Actor->GetLevel()==M->Web->BakedOutpostsMainLevel())
+        &&M->World->Area==AlarmLeg&&!M->World->bDriving&&M->Omen&&M->Audio&&M->Player->EyeUE().Equals(OnceEye,5.)
+        &&A->AreaPosThree.Equals(Local,.001)&&S47Three::ToUE(S47FieldFrame::Scene(*A,AlarmLeg)).Equals(Raw,.1)
+        &&Entry&&Entry->bOnce&&Entry->AudioLeadS==(Apron?4.:6.)&&Entry->HoldS==(Apron?130.:180.)
+        &&!FS47FieldTicker::HasDone(Entry->Id)&&!F.HasFinding(TEXT("field_manifest_d6_")+PointCase),
+        TEXT("unique original one-shot marker, fresh history and measured eye: ")+PointCase))return;
+     Snapshot=S47J::New();
+     if(Apron)
+     {
+      const auto* N385=M->Web->Node(385);
+      auto* Slab=N385?Cast<UStaticMeshComponent>(N385->Comp.Get()):nullptr;
+      if(!IsValid(Slab)||!Slab->GetStaticMesh()){Finish(false,TEXT("missing east walk"));return;}
+      const FBox Walk=Slab->GetStaticMesh()->GetBoundingBox().TransformBy(Slab->GetComponentTransform());
+      // N385 is a batch. At these XY, LOD0 face 17 is at Z=0 and face 19 at -66 cm.
+      // The highest vertex of the whole batch is 3.55 cm above this part of the walk.
+      const FVector OnWalk=Slab->GetComponentTransform().TransformPosition(FVector(1040.,-1160.,0.));
+      if(!Walk.IsValid||!Walk.IsInsideOrOn(Raw)||!OnWalk.Equals(Raw,.1)
+         ||!Walk.Min.Equals(FVector(630.,-1960.,-87.55),.1)||!Walk.Max.Equals(FVector(1300.,1659.941,3.55),.1))
+      {Finish(false,TEXT("array apron anchor outside east walk: ")+Walk.ToString());return;}
+      int32 Dish=INDEX_NONE;
+      for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishId(I)==TEXT("S-03"))Dish=I;
+      if(!Check(IsValid(Slab)&&Slab->IsRegistered()&&Slab->IsVisible()&&!Slab->bHiddenInGame&&!M->Web->OutOfArea(Slab)
+         &&Slab->GetStaticMesh()&&Slab->GetStaticMesh()->GetPathName()==TEXT("/Game/Web/Geo/geo_001/StaticMeshes/g233.g233")
+         &&Dish!=INDEX_NONE&&FMath::Abs(M->Web->DishX(Dish)-9.5)<.01&&FMath::Abs(M->Web->DishZ(Dish)+42.)<.01,
+         TEXT("visible service walk and true S-03 axis")))return;
+      UE_LOG(LogTemp,Display,TEXT("S47 apron S-03 az=%.3f el=%.3f moving=%d"),M->Web->DishAz(Dish),M->Web->DishEl(Dish),int32(M->Web->DishMoving(Dish)));
+     }
+     // Accept only the first visible in-area obstruction, as in ResolveGroundUE. A miss
+     // is legal for a flying craft at the slab elevation, never for a ground actor.
+     const double CentreZ=Apron?Raw.Z:S47RoadTerrain::SurfaceY(Local.X,Local.Z)*100.;
+     const FVector From(Raw.X,Raw.Y,CentreZ+(Apron?500.:300.)),To(Raw.X,Raw.Y,CentreZ-(Apron?900.:600.));
+     FCollisionQueryParams Query(SCENE_QUERY_STAT(S47OnceGround),ArroyoPoint);
+     bool Resolved=false;
+     double FloorCm=Raw.Z;
+     for(int32 I=0;I<8;++I)
+     {
+      FHitResult Hit;
+      if(!W->LineTraceSingleByChannel(Hit,From,To,ECC_Visibility,Query)){Resolved=Apron;break;}
+      auto* C=Hit.GetComponent();
+      if(!IsValid(C)||!IsValid(C->GetOwner()))break;
+      if(M->Web->OutOfArea(C)||!C->IsRegistered()||!C->IsVisible()||C->bHiddenInGame||C->GetOwner()->IsHidden())
+      {Query.AddIgnoredComponent(C);continue;}
+      const auto* SM=Cast<UStaticMeshComponent>(C);
+      const UStaticMesh* Asset=SM?SM->GetStaticMesh():nullptr;
+      FloorCm=Hit.ImpactPoint.Z;
+      UE_LOG(LogTemp,Display,TEXT("S47 once %s hit=%s mesh=%s at=%s normal=%s"),*PointCase,*GetPathNameSafe(C),*GetPathNameSafe(Asset),*Hit.ImpactPoint.ToString(),*Hit.ImpactNormal.ToString());
+      if(!Asset||Hit.bStartPenetrating||Hit.ImpactNormal.Z<.8)break;
+      if(ArroyoPoint)Resolved=Asset->GetPathName()==S47FreeformTerrain::RoadMeshPath()&&Hit.ImpactPoint.Equals(Raw,.1);
+      else Resolved=(C==M->Web->Node(385)->Comp.Get()&&FMath::Abs(FloorCm)<.1)
+         ||(S47FreeformTerrain::IsRelief(M->Web.Get(),Asset)&&FMath::Abs(FloorCm+62.)<.1);
+      break;
+     }
+     if(!Check(Resolved,TEXT("verified one-shot ground or aerial clearance: ")+PointCase))return;
+     S47J::Set(Snapshot,TEXT("pivot"),FloorCm+(Apron?750.:0.));
+    }
     const FS47AnchorEntry Original=*A;
     const auto Exact=FS47HiveFieldManifest::ResolveAnchorFor(M,AreaKey,KindKey,PointKey,false);
     if(!Check(Entry&&Entry->bFalseAlarm==Alarm&&Entry->Sys==Channel&&Entry->Area==AreaKey&&Entry->Kind==KindKey&&Entry->AnchorId==PointKey
        &&Exact.Actor==Original.Actor&&Exact.Source==S47AnchorRegistry::ESource::LiveActor&&Exact.Id==PointKey
        &&FS47FreeformSession::NightOf(F.Clock())==N&&!F.QuietNight(N)&&!FS47HiveFieldManifest::ShouldPrioritizeSaro(N)
        &&FS47FieldTicker::PreRollAllows(M,F,N,Hour),TEXT("exact unblocked point before roll: ")+Incident))return;
+    if(OncePoint)
+    {
+     // Exercise the resolver without modifying ignored-night history or live selection.
+     const auto Shift=FS47HiveFieldManifest::ResolveAnchorFor(M,TEXT("land"),TEXT("lure"),TEXT("arroyo_bend"),true);
+     const auto* West=Reg.Find(TEXT("saro"),TEXT("lure"),TEXT("gate_west"));
+     if(!Check(West&&West->Actor.IsValid()&&Shift.Source==S47AnchorRegistry::ESource::LiveActor&&Shift.Actor==West->Actor
+        &&Shift.Area==TEXT("saro")&&Shift.Id==TEXT("gate_west")&&!FS47HiveFieldManifest::ShouldPrioritizeSaro(N),
+        TEXT("resolver-only SARO redirect keeps gate_west for a ground encounter")))return;
+    }
     const auto* Roll=FS47FieldTicker::PickForRoll(F.Seed(),N,Hour,TSet<FName>(),false);
     if(!Check(Roll==Entry,TEXT("live forecast: ")+(Roll?Roll->Id.ToString():FString(TEXT("none")))))return;
     if(Alarm)
@@ -758,6 +849,14 @@ void FS47FreeformTest::Step(double Dt)
    if(Stage==61)
    {
     if(!Check(Open&&Lead&&!Up&&!S47NightShape::Live().bPeakSpent,TEXT("one real warning before presentation")))return;
+    if(OncePoint)
+    {
+     const auto& Book=S47LoudSlots::Tonight();
+     const FString Key=FString::Printf(TEXT("%s:%s"),S47LoudSlots::SysName(Channel),*Incident);
+     if(!Check(Entry&&!FS47FieldTicker::HasDone(Entry->Id)&&Book.Night==N&&Book.bPoints&&Book.PendingSight.Contains(Key)
+        &&Book.SpentKeys.Contains(Key)&&Book.Used==1&&Book.Spent==1&&Book.Budget==2,
+        TEXT("one point reserved while once credit remains unused")))return;
+    }
     if(AirPoint)
     {
      const auto& Book=S47LoudSlots::Tonight();
@@ -767,18 +866,20 @@ void FS47FreeformTest::Step(double Dt)
         TownPoint?TEXT("pending town warning with exact cost"):TEXT("one pending bearing and three points spent before the triangle")))return;
     }
     // Exact authored anchors only. These are test viewpoints, never replacements for an absent actor.
-    if(!AirPoint)M->Player->Place(AtSaro.X*.01+(Gate?5.:0.),AtSaro.Y*.01+(Gate?2.:Orb?-13.:-6.),0.);
+    if(!AirPoint&&!OncePoint)M->Player->Place(AtSaro.X*.01+(Gate?5.:0.),AtSaro.Y*.01+(Gate?2.:Orb?-13.:-6.),0.);
     Go(62);return;
    }
    if(Stage==62&&Lead)
    {
     if(!Open||Up){Finish(false,TEXT("lost or overlapping warning"));return;}
-    if(AirPoint&&Age-At>.35)
+    if(OncePoint&&(!Entry||FS47FieldTicker::HasDone(Entry->Id)))
+    {Finish(false,TEXT("premature once credit during warning"));return;}
+    if((AirPoint||OncePoint)&&Age-At>.35)
     {
      const auto Omen=M->Omen->Sources().FilterByPredicate([&](const FS47OmenSource& O){return O.Id==TEXT("ticker:")+Incident;});
      if(Omen.Num()!=1||!Omen[0].bComing||Omen[0].bResidual||Omen[0].Reach!=180.
         ||!S47Three::ToUE(Omen[0].At).Equals(Raw,.1)||S47FieldFrame::ActiveLeg(M)!=AlarmLeg)
-     {Finish(false,TEXT("missing bearing approach at road anchor"));return;}
+     {Finish(false,TEXT("missing approach at field anchor"));return;}
      S47J::Set(Snapshot,TEXT("warning"),1.);
     }
     return;
@@ -789,14 +890,55 @@ void FS47FreeformTest::Step(double Dt)
     const UPrimitiveComponent* Body=FS47HiveFieldManifest::PhotoBody(M,IsOrb);
     const auto* Mesh=Cast<UStaticMeshComponent>(Body);
     const auto* Fx=Cast<UNiagaraComponent>(Body);
-    const FString Model=Triangle?TEXT("SM_TripoFleet_Triangle"):Gate?TEXT("SM_Tripo_shadow_man_v2"):TEXT("SM_Tripo_crawler");
+    const FString Model=Apron?TEXT("SM_TripoFleet_Saucer"):ArroyoPoint?TEXT("SM_Tripo_Cosmic"):Triangle?TEXT("SM_TripoFleet_Triangle"):Gate?TEXT("SM_Tripo_shadow_man_v2"):TEXT("SM_Tripo_crawler");
     if(!Entry||!Open||!Up||Lead||!S47NightShape::Live().bPeakSpent||F.Held()||M->World->bDriving
        ||S47FieldFrame::ActiveLeg(M)!=AlarmLeg||FS47HiveFieldManifest::ActiveSourceId()!=ExpectedSource
        ||FS47HiveFieldManifest::ActiveAnchorId()!=PointKey||!Body||Body->GetOwner()!=M->Web.Get()||IsOrb!=Orb
-       ||(!AirPoint&&!Body->GetComponentLocation().Equals(AtSaro+FVector(0,0,Orb?750.:0.),5.))
+       ||(!OncePoint&&!AirPoint&&!Body->GetComponentLocation().Equals(AtSaro+FVector(0,0,Orb?750.:0.),5.))
        ||(Orb?(!Fx||!Fx->IsActive()||Fx->IsComplete()):(!Mesh||!Mesh->GetStaticMesh()||Mesh->GetStaticMesh()->GetName()!=Model)))
     {Finish(false,TEXT("invalid active body or frame: ")+PointCase+(Body?Body->GetComponentLocation().ToString():FString(TEXT(" absent"))));return;}
-    if(Triangle)
+    if(OncePoint)
+    {
+     const FVector Pivot(Raw.X,Raw.Y,S47J::Num(Snapshot,TEXT("pivot")));
+     const FVector Delta=Mesh->GetComponentLocation()-Pivot;
+     const FString AssetPath=Apron?TEXT("/Game/Licensed/TripoFleet/ufo_saucer/SM_TripoFleet_Saucer.SM_TripoFleet_Saucer"):TEXT("/Game/Licensed/TripoNew/SM_Tripo_Cosmic.SM_Tripo_Cosmic");
+     const auto& Book=S47LoudSlots::Tonight();
+     if(!FS47FieldTicker::HasDone(Entry->Id)||S47J::Num(Snapshot,TEXT("warning"))!=1.
+        ||!Book.PendingSight.IsEmpty()||Book.Spent!=1||Book.Used!=1||!Mesh->IsRegistered()||!Mesh->IsVisible()||Mesh->bHiddenInGame
+        ||Mesh->GetOwner()->IsHidden()||Mesh->GetStaticMesh()->GetPathName()!=AssetPath||Mesh->GetCollisionEnabled()!=ECollisionEnabled::NoCollision
+        ||!Mesh->GetComponentScale().Equals(FVector::OneVector,.0001)||Delta.ContainsNaN()||Delta.Size2D()>.1
+        ||FMath::Abs(Delta.Z)>(Apron?32.1:.1)||!M->Player->EyeUE().Equals(OnceEye,5.))
+     {Finish(false,TEXT("incorrect once credit, visibility, model or placement"));return;}
+     const FBox Bounds=Mesh->GetStaticMesh()->GetBoundingBox();
+     if(ArroyoPoint&&FMath::Abs(Bounds.Min.Z)>5.)
+     {UE_LOG(LogTemp,Display,TEXT("S47 Cosmic bottom %.3f cm from ground"),Bounds.Min.Z);Finish(false,TEXT("verify Cosmic foot contact"));return;}
+     if(Apron&&Stage==62)
+     {
+      const FVector E=Bounds.GetExtent(),Offset=Bounds.GetCenter();
+      if(!Bounds.Min.Equals(FVector(-600.12634,-599.20801,-220.86301),.1)||!Bounds.Max.Equals(FVector(600.10822,599.22192,220.82147),.1))
+      {Finish(false,TEXT("remeasure saucer bounds"));return;}
+      const double R=FVector2D(E.X+FMath::Abs(Offset.X),E.Y+FMath::Abs(Offset.Y)).Size();
+      const FVector Mid=Pivot+FVector(0,0,Offset.Z);
+      const FCollisionShape Box=FCollisionShape::MakeBox(FVector(R,R,E.Z+32.));
+      for(bool Complex:{false,true})
+      {
+       FHitResult Hit;
+       const FCollisionQueryParams Query(SCENE_QUERY_STAT(S47ApronMotion),Complex);
+       if(M->Web->GetWorld()->SweepSingleByChannel(Hit,Mid,Mid+FVector(0,0,.01),FQuat::Identity,ECC_Visibility,Box,Query))
+       {Finish(false,TEXT("apron motion envelope intersects ")+GetPathNameSafe(Hit.GetComponent()));return;}
+      }
+     }
+     if(Stage==63&&Age-At>=.45)
+     {
+      const auto Omen=M->Omen->Sources().FilterByPredicate([&](const FS47OmenSource& O){return O.Id==ExpectedSource;});
+      if(!Check(Omen.Num()==1&&!Omen[0].bComing&&Omen[0].Reach==(Apron?220.:150.)&&S47Three::ToUE(Omen[0].At).Equals(Pivot,.1),
+         TEXT("active one-shot omen at verified pivot")))return;
+      // The Cosmic reference pivot is at the feet. Do not aim a visibility test underground.
+      if(!S47Gaze::ClearTo(M->Web.Get(),M->Player->EyeUE(),Mesh->GetComponentLocation()+FVector(0,0,75),TArrayView<UPrimitiveComponent* const>(),5.))
+      {Finish(false,TEXT("blocked upper gaze sample"));return;}
+     }
+    }
+    else if(Triangle)
     {
      const FVector Pivot=Raw+FVector(0,0,750),Delta=Body->GetComponentLocation()-Pivot;
      if(S47J::Num(Snapshot,TEXT("warning"))!=1.||!Mesh->GetComponentScale().Equals(FVector::OneVector,.0001)
@@ -888,6 +1030,14 @@ void FS47FreeformTest::Step(double Dt)
        &&F.HasFinding(FString::Printf(TEXT("field_manifest_d%d_%s"),N,*PointCase))
        &&!S47Gaze::PhotoSeenDuring(ExpectedSource,N,0.,1e300)&&IFileManager::Get().FileSize(*(Root/(PointCase+TEXT(".png"))))>0,
        TEXT("one seen row and finding without shutter: ")+PointCase))return;
+    if(OncePoint)
+    {
+     const auto Saved=FS47FieldTicker::Save();
+     const auto Done=S47J::Strs(Saved,TEXT("doneOnce"));
+     if(!Check(Entry&&FS47FieldTicker::HasDone(Entry->Id)&&Done.Num()==1&&Done[0]==Incident
+        &&S47J::Int(Saved,TEXT("rollNight"))==N&&S47J::Int(Saved,TEXT("rollBucket"))==(ArroyoPoint?48:42),
+        TEXT("one serialized once credit for the original roll")))return;
+    }
     Finish(true,TEXT("PARTIAL: live field sight ")+PointCase);return;
    }
    Finish(false,TEXT("unexpected point stage"));return;
