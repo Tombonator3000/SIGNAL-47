@@ -587,6 +587,9 @@ void FS47WorldLayer::SaveOutpostLights(ULevel* Level)
 
 void FS47WorldLayer::Unload()
 {
+ for (auto& Restore : TrackReturns) Restore();
+ TrackUsesLevel.Reset();
+ TrackReturns.Reset();
  ReturnSaroDecals();
  if (!RestoreLights.IsEmpty())
  {

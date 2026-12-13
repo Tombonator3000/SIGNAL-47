@@ -305,10 +305,21 @@ void S47BeginTownRemodelTest(AS47Web* W)
 			return;
 		}
 		if (Now - *Ready < 4.0) return;
-		Web->GetWorldTimerManager().ClearTimer(*Timer);
+		// Clearing an executing timer destroys the delegate and invalidates its handle.
+		// Keep both the handle and the requested checks independent of its captures.
+		FTimerHandle Handle = *Timer;
+		const bool RunAccess = bAccess;
+		const bool RunRemodel = FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelTest"));
+		Web->GetWorldTimerManager().ClearTimer(Handle);
 		TArray<FString> Lines;
-		bool bOk = !bAccess || S47CalicheAccess::AuditDoors(M, Lines);
-		if (!bAccess || FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelTest"))) bOk &= S47TownRemodel::WorldTest(M, Lines);
+		bool bOk = RunAccess || RunRemodel;
+		if (RunAccess) bOk &= S47CalicheAccess::AuditDoors(M, Lines);
+		if (RunRemodel) bOk &= S47TownRemodel::WorldTest(M, Lines);
+		if (Lines.IsEmpty())
+		{
+			Lines.Add(TEXT("FAIL town audit produced no checks"));
+			bOk = false;
+		}
 		for (const FString& L : Lines)
 		{
 			if (L.StartsWith(TEXT("FAIL"))) { UE_LOG(LogS47TownRemodelViews, Error, TEXT("S47: %s"), *L); }
@@ -316,7 +327,7 @@ void S47BeginTownRemodelTest(AS47Web* W)
 		}
 		if (bOk)
 		{
-			if (!bAccess || FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelTest")))
+			if (RunRemodel)
 				UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: town remodel test PASS (%d lines)"), Lines.Num());
 			FPlatformMisc::RequestExit(false);
 		}

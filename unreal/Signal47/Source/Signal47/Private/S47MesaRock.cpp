@@ -2,6 +2,10 @@
 #include "S47Nature.h"
 #include "S47FreeformTerrain.h"
 #include "S47Web.h"
+#include "S47WorldLayer.h"
+#include "Algo/Find.h"
+#include "Engine/Level.h"
+#include "Engine/StaticMesh.h"
 #include "S47Station01Fix.h"
 #include "S47Main.h"
 #include "S47Freeform.h"
@@ -172,6 +176,81 @@ namespace
   const FLinearColor Yard=S47Nature::StationGain(Day);
   for(const FUnderSlot& S:UnderSlots)S.Mid->SetVectorParameterValue(TEXT("Color"),FMath::Lerp(S.Story,S.Story*S.Scale,Day)*Dark*(S.Scale.Equals(SandScale)?Yard:FLinearColor::White));
  }
+}
+
+// TickUnderfoot used to drive only the Web originals. A layer gets its own MID for each
+// stock slot, including the two road meshes that share a parent but have different scales.
+bool FS47WorldLayer::BindTrack(AS47Web* Web, int32 Index)
+{
+ const FS47WebNode* N = Web ? Web->Node(Index) : nullptr;
+ auto* Source = N ? Cast<UStaticMeshComponent>(N->Comp.Get()) : nullptr;
+ ULevel* Level = Bound.Get();
+ if (!Level || !Source || !Source->GetStaticMesh() || N->Mats.Num() != 1) return false;
+ if (const bool* UseLevel = TrackUsesLevel.Find(Index)) return *UseLevel;
+ const bool Station = Index == 1104 || Index == 1121;
+ if (!Station && Index != 1244 && Index != 1250) return false;
+ const FUnder* Tone = Algo::FindBy(UnderTable, Index, &FUnder::Node);
+ if (!Tone || Tone->Mat != N->Mats[0]) return false;
+ const FName Scope(Station ? TEXT("S47Scope.Station01") : TEXT("S47Scope.RoadOnly"));
+ UStaticMeshComponent* Part = nullptr;
+ for (AActor* A : Level->Actors)
+ {
+  if (!IsValid(A) || !A->ActorHasTag(Scope)) continue;
+  auto* Candidate = A->FindComponentByClass<UStaticMeshComponent>();
+  if (!Candidate || Candidate->GetStaticMesh() != Source->GetStaticMesh()) continue;
+  if (Part)
+  {
+   UE_LOG(LogS47MesaRock, Warning, TEXT("S47: ambiguous track N%d in %s"), Index, *GetNameSafe(Level));
+   return false;
+  }
+  Part = Candidate;
+ }
+ if (!Part) return false;
+ // A deliberate replacement belongs to the artist. It still supersedes the old geometry.
+ auto* Original = Part->GetMaterial(0);
+ const bool HadOverride = Part->OverrideMaterials.IsValidIndex(0) && Part->OverrideMaterials[0].Get();
+ const FString Expected = FString::Printf(TEXT("/Game/Web/Mat/MI_W%d.MI_W%d"), Tone->Mat, Tone->Mat);
+ if (!Original || Original->GetPathName() != Expected)
+ {
+  TrackUsesLevel.Add(Index, true);
+  UE_LOG(LogS47MesaRock, Display, TEXT("S47: authored track N%d keeps %s"), Index, *GetPathNameSafe(Original));
+  return true;
+ }
+ // The stock ranch strip is a moving surface, not a second fixed road. SinkRanchRoad
+ // selects its height at the gate. Only mask the unedited lowered snapshot, never a moved strip.
+ // Before the streaming level is visible the root's world transform may still be identity.
+ if (Index == 1250 && !Part->GetAttachParent() && Part->GetRelativeTransform().Equals(
+      FTransform(FVector(800000., 0., -9.)), .001))
+ {
+  Mask(Part->GetOwner(), true, false);
+  TrackUsesLevel.Add(Index, false);
+  UE_LOG(LogS47MesaRock, Display, TEXT("S47: track N1250 uses live gate height, stock snapshot masked"));
+  return false;
+ }
+ if (Index == 1250)
+  UE_LOG(LogS47MesaRock, Display, TEXT("S47: authored track N1250 keeps transform %s"), *Part->GetRelativeTransform().ToString());
+ FLinearColor Base;
+ if (!Original->GetVectorParameterValue(TEXT("Color"), Base)) return false;
+ auto* Applied = UMaterialInstanceDynamic::Create(Original, Part);
+ if (!Applied) return false;
+ Part->SetMaterial(0, Applied);
+ UnderSlots.Add({Applied, Base, Tone->Scale});
+ bUnderFresh = true;
+ TrackUsesLevel.Add(Index, true);
+ TrackReturns.Emplace([this, Index, HadOverride, C = MakeWeakObjectPtr(Part), Owner = MakeWeakObjectPtr(Part->GetOwner()),
+                          Mesh = MakeWeakObjectPtr(Part->GetStaticMesh()), Mid = MakeWeakObjectPtr(Applied)]()
+ {
+  UnderSlots.RemoveAll([&](const FUnderSlot& Slot){ return Slot.Mid.HasSameIndexAndSerialNumber(Mid); });
+  auto* Target = C.Get();
+  auto* M = Mid.Get();
+  if (!Target || !M || !M->Parent || !Borrows(Owner.Get()) || Target->GetOwner() != Owner.Get() ||
+      !Mesh.IsValid() || Target->GetStaticMesh() != Mesh.Get() || !Target->OverrideMaterials.IsValidIndex(0) ||
+      Target->OverrideMaterials[0].Get() != M) return;
+  Target->SetMaterial(0, HadOverride ? M->Parent.Get() : nullptr);
+  UE_LOG(LogS47MesaRock, Display, TEXT("S47: returned track N%d to %s"), Index, *GetNameSafe(M->Parent.Get()));
+ });
+ UE_LOG(LogS47MesaRock, Display, TEXT("S47: bound track N%d %s with %s"), Index, *GetNameSafe(Part->GetStaticMesh()), *Original->GetName());
+ return true;
 }
 
 UMaterialInstanceDynamic* S47MesaRock::DesertGround(){return GroundMid.Get();}

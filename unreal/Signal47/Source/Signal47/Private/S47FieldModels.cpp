@@ -1,5 +1,6 @@
 // Unreal-only authored field investigation kit. Story anchors and colliders remain authoritative.
 #include "S47Web.h"
+#include "S47WorldLayer.h"
 #include "S47Three.h"
 #include "S47Glow.h"
 #include "Components/StaticMeshComponent.h"
@@ -246,7 +247,12 @@ void AS47Web::DetachBakedFieldModelsDuplicates()
   if (IsDynamicFieldModelPart(Nodes[N].Name)) continue;
   if (UStaticMeshComponent* P = Cast<UStaticMeshComponent>(Nodes[N].Comp.Get()))
   {
-   if (DetachedBakedOutpostsNodes.Contains(N) || !FindBakedMatch(P)) continue;
+   if (DetachedBakedOutpostsNodes.Contains(N)) continue;
+   if (N == 1104 || N == 1121)
+   {
+    if (!OutpostsLayer || !OutpostsLayer->BindTrack(this, N)) continue;
+   }
+   else if (!FindBakedMatch(P)) continue;
    DetachedBakedOutpostsNodes.Add(N);
    P->SetVisibility(false, false);
    P->SetHiddenInGame(true, false);

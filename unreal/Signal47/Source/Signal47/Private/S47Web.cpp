@@ -2976,6 +2976,9 @@ void AS47Web::DetachBakedTerrainRoadsDuplicates()
 		DetachNode(NodeIdx);
 	}
 	for (int32 NodeIdx : { 1242, 1243, 1820, 1821 }) DetachNode(NodeIdx);
+	// The station and SARO projections mask RoadOnly. Retire the original only for an exact main-layer match.
+	for (int32 N : { 1244, 1250 })
+		if (RoadLayer && RoadLayer->BindTrack(this, N)) DetachNode(N);
 	// The road's pasture posts are baked with their final scales. SARO's
 	// separate posts (g667/g668) still need the live OpenLand filter.
 	if (Nodes.IsValidIndex(1247) && Nodes[1247].Geo == 878) DetachNode(1247);

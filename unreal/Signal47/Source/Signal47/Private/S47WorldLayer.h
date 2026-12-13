@@ -44,11 +44,16 @@ struct FS47WorldLayer
  void Mask(AActor* Actor, bool bHidden, TOptional<bool> Collision = {});
  bool Borrows(const AActor* Actor) const;
  static bool IsReturnedOutpostLight(const TWeakObjectPtr<ULocalLightComponent>& Light);
+ // Keep the authored track in charge of placement, replacing only its stock material during play.
+ bool BindTrack(AS47Web* Web, int32 Node);
  void Unload();
  static void Retire(ULevelStreamingDynamic* Stream);
  static void FlushRetired(UWorld* World);
 
 private:
+ // Reconcile can run twice per frame. Decide once per loaded layer, including the live ranch strip.
+ TMap<int32, bool> TrackUsesLevel;
+ TArray<TUniqueFunction<void()>> TrackReturns;
  void SaveOutpostLights(ULevel* Level);
  TArray<TUniqueFunction<bool(const FS47WorldLayer&)>> RestoreLights;
  struct FFlag
