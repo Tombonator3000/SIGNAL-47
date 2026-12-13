@@ -161,7 +161,7 @@ namespace S47FieldTickerLocal
 
 		// Natt 1-7+: 12 varierte VotV-inspirerte hendelser (3 falske alarmer = 25 %)
 		Add(TEXT("ft_substation_arc"), S47LoudSlots::ESys::Light, 1, 10, 19.5, 28.5, false, true, 3.5, 18.0,
-			TEXT("saro"), TEXT("lure"), TEXT("substation_fence"), 0.28f,
+			TEXT("road"), TEXT("lure"), TEXT("substation_fence"), 0.28f,
 			TEXT("A dry ceramic crackle snaps from the feeder fence; wind shakes loose tumbleweed off the insulators and nothing else moves."));
 		Add(TEXT("ft_brush_wind"), S47LoudSlots::ESys::Trope, 1, 8, 20.0, 29.0, false, true, 4.0, 18.0,
 			TEXT("saro"), TEXT("stage"), TEXT("saro_north"), 0.25f,

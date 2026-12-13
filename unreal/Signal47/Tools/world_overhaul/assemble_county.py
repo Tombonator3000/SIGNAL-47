@@ -214,7 +214,16 @@ def check_mesa(a, key, channels):
 OUTPOSTS, OBSERVATORY = 'Caliche_Outposts', 'SARO_Observatory'
 PRE_FIELD_OUTPOSTS = '1d398a3242a11b4b97cc480060ba9d9f8c84b6d247903662aca11f1ca431dee1'
 PRE_FIELD_SARO = '204a432baff695d81206f712e1b42e10fc92da1aa343b5880ffa1e6c8a9836cc'
+ROADS = 'Caliche_TerrainRoads'
+PRE_FIELD_ROADS = 'cb5cc7f4ddc10be65f182e647381fe70ecfe667a9a2d7a2160b1d360dd1df493'
+TOWN = 'Caliche_Town'
+PRE_FIELD_TOWN = '7eb3c7eaa84c0a5eadb09461d8c97fc937e3fb0e125251df1172d75d31a6d485'
 FIELD_POINTS = {
+    'S47Anchor.town.lure.caliche_edge': (TOWN, 'roadside'),
+    'S47Anchor.town.stage.caliche_pole': (TOWN, 'roadside'),
+    'S47Anchor.road.lure.culvert_east': (ROADS, 'roadside'),
+    'S47Anchor.road.lure.mile_post_7': (ROADS, 'roadside'),
+    'S47Anchor.road.lure.substation_fence': (ROADS, 'roadside'),
     'S47Anchor.farm.stage.barn_yard': (OUTPOSTS, 'Farm'),
     'S47Anchor.land.stage.east_ridge': (OUTPOSTS, 'OpenLand'),
     'S47Anchor.farm.lure.windmill_pad': (OUTPOSTS, 'Farm'),
@@ -344,7 +353,10 @@ def assemble(mode):
     church_present = 0
     mesa_present, town_guids = 0, set()
     outposts = hashlib.sha256((MAPS / 'Caliche_Outposts.umap').read_bytes()).hexdigest()
-    previous = {OUTPOSTS: outposts == PRE_FIELD_OUTPOSTS,
+    roads = hashlib.sha256((MAPS / 'Caliche_TerrainRoads.umap').read_bytes()).hexdigest()
+    previous = {TOWN: town_sha in (PRE_MESA, 'f1927d623f64f04bbd32541759dd8d0c876deab8bfcc2f675f3b647ccf9b2e53',
+                                      school.ORIGINAL, PRE_FIELD_TOWN),
+                ROADS: roads == PRE_FIELD_ROADS, OUTPOSTS: outposts == PRE_FIELD_OUTPOSTS,
                 OBSERVATORY: saro in (PRE_DALE, PRE_CONTROL, arrival.ORIGINAL, PRE_FIELD_SARO)}
     expected_points = {k.casefold(): k for k, (owner, _) in FIELD_POINTS.items() if not previous[owner]}
     added = Counter(FIELD_POINTS[k][0] for k in expected_points.values())
@@ -439,6 +451,7 @@ def assemble(mode):
                     keys.add(tag.casefold())
     require(anchors.intersection(k.casefold() for k in FIELD_POINTS) == expected_points.keys()
             and len(anchors) == 70 + len(expected_points), 'missing or unexpected field anchors')
+    require(counts[ROADS] == 504 + added[ROADS], 'TerrainRoads actor count')
     require(counts[OUTPOSTS] == 586 + added[OUTPOSTS], 'Outposts actor count')
     require(all(counts[name] > 0 for name in LAYERS), 'empty layer')
     require(markers == Counter({k: 1 for k in LAYERS if k != 'CalicheWorld_Art'}), f'sentinels {markers}')
@@ -457,7 +470,7 @@ def assemble(mode):
     require({k for k in keys if k.startswith(school.PREFIX.casefold())} == {k.casefold() for k in yard},
             'wrong schoolyard keys')
     unreal.log(f'S47 School: {len(yard)} fixed yard parts')
-    require(counts['Caliche_Town'] == 1028 + len(mesa) + len(boxes) + len(yard)
+    require(counts[TOWN] == 1028 + added[TOWN] + len(mesa) + len(boxes) + len(yard)
             and {k for k in keys if k.startswith(MESA.casefold())} == {k.casefold() for k in mesa}, 'Town count or Mesa keys')
     unreal.log(f'S47 Mesa: {len(mesa)} placements, {mesa_present} present, {len(mesa)-mesa_present} without local model')
     require(control_present == len(control) and {k for k in keys if k.startswith(CONTROL.casefold())} == {k.casefold() for k in control}, 'Control key set')
@@ -468,7 +481,7 @@ def assemble(mode):
     for prefix, expected in [('s47saropart.', 177 + len(dale) + len(control)), (toilet.PREFIX.casefold(), 6), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
                              ('s47saropart.eastwing.eastwingprop_', 54), (shell.PREFIX.casefold(), 5),
                              ('s47sarodecal.', 289 + len(arrival_keys)), ('s47townpart.', 729 + len(mesa) + len(boxes) + len(yard)), ('s47townpart.convent.', 105 + len(boxes)),
-                             ('s47towndecal.', 148), ('s47townlight_', 138), ('s47anchor.saro.', 20 + added[OBSERVATORY]), ('s47anchor.town.', 12)]:
+                             ('s47towndecal.', 148), ('s47townlight_', 138), ('s47anchor.saro.', 20 + added[OBSERVATORY]), ('s47anchor.town.', 12 + added[TOWN])]:
         require(sum(k.startswith(prefix) for k in keys) == expected, 'reference count ' + prefix)
     unreal.log(f'S47 preview actors {dict(counts)} markers {dict(markers)}')
 
