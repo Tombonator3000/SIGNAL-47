@@ -46,8 +46,31 @@
 | E6-D8 | farm | P1 | VERIFIED | Lydkilde ved vertstekst | E6-D7 | READ | Finn klipp og signalvei | Støy uten vertsklipp |
 | E6-Q20 | review | P0 | VERIFIED | Luken etter retur | E6-D7 | READ | Sammenlign første svar og bilde | Funksjon godkjent, tekst overlapper |
 | E6-Q21 | plan | P1 | VERIFIED | Finn meldingen bak dialogen | E6-Q20 | READ | Spor hendelsen i HUD | S47Omen registrerer funn ved åpning |
-| E6-D9 | Codex | P1 | IN_PROGRESS | Vis tidsmeldingen etter dialog | E6-Q21 | unreal/Signal47/Source/Signal47/Private/S47Omen.cpp, unreal/Signal47/Source/Signal47/Public/S47Omen.h, unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp | Behold funnet, kontroller begge bilder | Nattluken |
-| E6-L1 | Codex | P0 | BLOCKED | Neste Linux-kandidat | E6-Q8 | unreal/Signal47/Content | Nytt pakkevindu, full leveransekontroll | D334 beholdes |
+| E6-D9 | Codex | P1 | INTEGRATED | Vis tidsmeldingen etter dialog | E6-Q21 | unreal/Signal47/Source/Signal47/Private/S47Omen.cpp, unreal/Signal47/Source/Signal47/Public/S47Omen.h, unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp | Behold funnet, kontroller begge bilder | 058342b33 |
+| E6-Q22 | review | P1 | VERIFIED | Ventende tidsmelding | E6-Q21 | READ | Kontroller øktbytte og varighet | Funnet bevart |
+| E6-Q23 | farm | P1 | VERIFIED | Test av notat og melding | E6-Q21 | READ | Se rekkefølge, reelt klokkeslett og antall | Sjekk også loggrekkefølge |
+| E6-Q25 | review | P0 | VERIFIED | Etterkontroll av notatet | E6-D9 | READ | Replikk og én melding etter lukking | Kontrollert i to bilder og logg |
+| E6-L2 | farm | P0 | VERIFIED | Kontroller diskbevis | E6-Q8 | READ | Undersøk kjente Btrfs-par | Ingen ubrukt gevinst påvist |
+| E6-Q26 | review | P1 | VERIFIED | Avgrens opptaksbevis | E6-D1 | READ | Skill valg fra utsatt feil | Apply prøvd, Eligible åpen |
+| E6-D10 | plan | P1 | VERIFIED | Kontroller foto i lagring | E6-D1 | READ | Skill motiv fra betaling | Ufremkalt og ingen betaling |
+| E6-Q24 | Codex | P0 | VERIFIED | Full gate etter Hive | E6-D7,E6-D9 | READ | Alle fem prøver og kvitteringer | entry/gate/full2 |
+| E6-D11 | plan | P1 | VERIFIED | Synlig tomtekst | E6-D10 | READ | Følg album, OPS og Ward | Motstrid etter fremkalling |
+| E6-D12 | plan | P1 | VERIFIED | Andre fotovisninger | E6-D11 | READ | Kontroller råtekst | Fire andre visninger |
+| E6-Q27 | review | P1 | VERIFIED | Avgrens tomtekst | E6-D10 | READ | Mørke, motiv og betaling | Krev grad og riktig motiv |
+| E6-Q28 | farm | P1 | VERIFIED | Kartlegg albumprøve | E6-D10 | READ | Finn lagringsvei | Album.View |
+| E6-Q29 | review | P0 | VERIFIED | Bildetekst i spill | E6-Q27 | READ | Kontroller av-valg og pris | To oppfølgingsfunn |
+| E6-Q30 | farm | P0 | VERIFIED | Prøve med D334-foto | E6-Q28 | READ | Sjekk film og lagring | Krev hash og to diskreturer |
+| E6-Q31 | review | P0 | VERIFIED | Samlet fotorettelse | E6-Q29,E6-Q30 | READ | Kontroller funn og av-valg | Godkjent til prøve |
+| E6-D13 | Codex | P1 | IN_PROGRESS | Vis fremkalt feltmotiv | E6-D12,E6-Q31,E6-Q24 | unreal/Signal47/Source/Signal47/Private/S47Album.cpp, unreal/Signal47/Source/Signal47/Private/S47DarkroomWall.cpp, unreal/Signal47/Source/Signal47/Private/S47Freeform.cpp, unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp, unreal/Signal47/Source/Signal47/Private/S47PhotoGaze.cpp, unreal/Signal47/Source/Signal47/Private/S47PinBoard.cpp, unreal/Signal47/Source/Signal47/Private/S47RoomDecor.cpp, unreal/Signal47/Source/Signal47/Private/S47TownUse.cpp, unreal/Signal47/Source/Signal47/Private/S47WardPhoto.cpp, unreal/Signal47/Source/Signal47/Public/S47PhotoGaze.h, unreal/Signal47/Source/Signal47/Public/S47WardPhoto.h | Delprøve, bilder, selvtest og gate | voice/print/fix.patch |
+| E6-Q32 | review | P0 | VERIFIED | Analyser startlås | E6-C1 | READ | Se på begge startrekkefølger | Direkte start mangler vern |
+| E6-C3 | Codex | P0 | VERIFIED | Simulert oppstart | E6-Q32 | READ | Begge rekkefølger og dobbeltklikk | Isolert HOME |
+| E6-C4 | Codex | P1 | VERIFIED | Mål D334 i drift | E6-C1 | READ | Åtte hele minutter | 46,0 bilder/s |
+| E6-D14 | Codex | P1 | VERIFIED | Naturlig lyshendelse | E6-D1 | READ | Avstand, varighet og slutt | Utløst, ingen registrert sikt |
+| E6-D15 | plan | P1 | VERIFIED | Spor natt 3 | E6-D14 | READ | Kontroller tilsiktet besøk | Array Orbs har forrang |
+| E6-Q33 | farm | P1 | VERIFIED | Føring av lysplass | E6-D14 | READ | Kontroller unntak | Ikke merket som unntak |
+| E6-Q34 | review | P1 | VERIFIED | Varighet for lys | E6-D14 | READ | Sammenlign teller og hendelse | Ulik levetid |
+| E6-C2 | Codex | P0 | BLOCKED | Samtidig oppstart | E6-C1 | READ | Prøv begge startrekkefølger | To Vulkan-krasj |
+| E6-L1 | Codex | P0 | BLOCKED | Neste Linux-kandidat | E6-Q24 | unreal/Signal47/Content | Nytt pakkevindu, full leveransekontroll | D334 beholdes |
 
 Hovedagenten koordinerer all skriving og én tung jobb via q.py. Ingen binærfiler er til redigering nå. Kjør `python3 Tools/mergegate/status.py` fra repoet for å lese tabellen og sjekke filområder.
 

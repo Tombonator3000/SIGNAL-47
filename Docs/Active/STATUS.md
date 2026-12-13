@@ -16,13 +16,25 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 - Kirken hadde 31 kontroller. Skolen besto 65 og 31 trinn og skolegårdens besøk. Utstyrsreisen besto 86 kontroller. Ni Night Shift-ruter godkjent. I styrt Freeform kjørte vi 641 m til gården, fotograferte lysfenomenet og kontrollerte F10, Fortsett og en flyttet kopp natt 24. Første M7 og falsk alarm ved nordgjerdet er kontrollert. Vanlig spill og oppdagbarhet gjenstår.
 - **IN PROGRESS** Videre redigering og ytelse. Jeep viste teksturvarsel, 1 013 MB ønsket av 1 000 MB. Én 14 s kjøreprøve ga 37,9 bilder/s og 24,6 ms GPU-tid. 2 530 MB videominne var ledig. Skyggekøen for ikke-Nanite-mesher og Vulkan ved avslutning må følges opp. Se [oppgavene](TODO.md) for gjenstående redigering, rutekontroll og vanlig spill.
 
+### Etter D334 | Nattluken | 13.12.2026 kl. 13.17 CET
+
+**INTEGRATED 058342b33.** Når en samtale utløser notatet om en utstyrsfeil, lagres funnet straks og kvitteringen venter til samtalen er lukket. Ingen endring av andre meldinger. Det lagrede funnet følger spillet. Ventende skjermtekst nullstilles ved ny økt.
+
+**VERIFIED i editor.** Natt 24 fra feltfotolagringen på D334, 18/18. Førbildet viste klokkeslett bak replikken. På nytt bilde står replikken alene. Etter Escape vises den opprinnelige tiden én gang. Vakten kom tilbake etter 33,87 s. Funn kl. 20.05, samtale kl. 20.10. Én tidsmelding i loggen etter samtalebildet, lesbar på neste bilde. 114 s med kø. Ny selvtest med 11 361 kontroller. Ingen ny installasjon.
+
+Full gate VERIFIED på 058342b33. build 40,0 s, self 101,9 s, rx 175,7 s, evidence 280,4 s, regress 3887,9 s. Sum med kø 4485,9 s. Regresjon ventet ca. 58 min på spilløkten før motorstart kl. 13.10.38. Mottaker 581, bevisrute 102 med Fortsett, regresjon 263 med 21 gjenopprettinger fra disk. Kvitteringer i entry/gate/full2.
+
+**Åpent oppstartsproblem.** To oppstarter av installert D334 under pågående editorprøve feilet kl. 12.07 og 12.12 CET. Vulkan manglet plass til 128 MiB. Det var 1 MiB ledig ved andre oppstart. Ved neste oppstart uten editor kom spillet videre. q.py venter på Signal47 ved start, men direkte spillstart går utenom denne køen. Behold spilløkten og vent på ledig GPU.
+
+**D334 i vanlig spill.** Åtte hele minutter etter oppstart uten editor. Snitt av åtte minuttmålinger 46,0 bilder/s og 20,4 ms GPU. Under ett helt minutt med kjøring falt det til 42,9 bilder/s og 21,8 ms GPU. Høyeste teksturbehov 635 av 1 000 MB. Minst 2 356 MB ledig i spillets videominnebudsjett. Én full VSM-kø for ikke-Nanite, ingen overflyt i sidepoolen eller avviste tildelinger i målingene. Spillet er under målet på 60 bilder/s. Ingen endring av grafikkinnstillingene. D334 avsluttet normalt kl. 13.10.21 CET. 43 hele minuttperioder ga i snitt 45,0 bilder/s og 21,0 ms GPU. I alt 58 målinger inkludert kortere strekninger. Én målte 1 002 MB ønsket av 1 000 MB ved diner, 45,0 bilder/s. De tre tregeste målingene kom på veien med 559–736 MB ønsket. Ett Vulkan-varsel om ufrigjort bilderessurs ved avslutning.
+
 ### Etter D334 | Natt 24 i Freeform | 13.12.2026 kl. 11.55 CET
 
 **INTEGRATED e90cc3d38**. Earls program kl. 21 følger opp et loggført Hive-fenomen ved låven eller vestporten natten før. Ved lik rang mellom to eksisterende rykter kan nattvakten på bensinstasjonen fortelle om låven først. Ingen ny nøkkel i lagringsfilen. D334-installasjonen er uendret.
 
 VERIFIED i avgrensede editorprøver med hver sin kopi av feltfotolagringen fra D334, frø 41472. Begge bruker Fortsett fra disk, styrt klokke og plassering. Radioprøven besto 16/16 på 78 s inkludert kø. Det kontrollerte bildet viser hele replikken og RADIO ved den parkerte Jeepen kl. 21.01. Mottakeren var innstilt av prøven og hadde signalstyrke 1,0. Brev og OPS-tekst står samtidig over replikken. Koppen er synlig i kontrollrommet kl. 20.02. Luken besto 15/15 på 116 s. Vakten var tilbake etter 33,97 s, luken lot seg bruke kl. 20.10 og spilleren fikk riktig replikk. Tidsmeldingen delte plass med siste undertekstlinje. Den nye vertsteksten bruker radiostøy og undertekst. Eget stemmeopptak finnes ikke i stemmeregisteret. Vanlig kjøring, lytting, lesbarhet uten teststyring og neste pakke gjenstår.
 
-Inkrementelt bygg 32,7 s og 11 361 selvtester på 106,7 s. Sist full gate er på 9de258ff3. Første prøve feilet på samlet tekstfelt for to separate felter og sikting fra forrige kameraposisjon. I vanlige editorlogger er 58 Python-feillinjer fra verktøy ved oppstart identiske med tidligere gate etter normalisering. Kun de isolerte C++-prøvene bruker -DisablePython. Motor, gate og kartverktøy er uendret.
+Inkrementelt bygg 32,7 s og 11 361 selvtester på 106,7 s. Forrige fullkontroll ved denne målingen var på 9de258ff3. Første prøve feilet på samlet tekstfelt for to separate felter og sikting fra forrige kameraposisjon. I vanlige editorlogger er 58 Python-feillinjer fra verktøy ved oppstart identiske med tidligere gate etter normalisering. Kun de isolerte C++-prøvene bruker -DisablePython. Motor, gate og kartverktøy er uendret.
 
 ### Etter D334 | SARO og Plaza i editor | 13.12.2026 kl. 11.39 CET
 

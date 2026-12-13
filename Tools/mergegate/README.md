@@ -1,5 +1,13 @@
 # mergegate
 
+### Frivillig oppstart i et testvindu
+
+Fra repoet kan du kjøre `bash Tools/mergegate/play.sh` med de vanlige spillargumentene. Skriptet bruker standardinstallasjonen, deler startlås med q.py og venter på synlige editor-, shader- og Blender-prosesser. En ekstra start eller aktiv DELIVERING gir avslutningskode 75. Direkte oppstart fra andre programmer og eksisterende snarveier er uendret.
+
+Låsen dekker ikke en jobb som venter på å starte en ny underprosess etter at q.py har sluppet låsen. q.py kan gå uten lås etter tre timers venting. Unngå derfor oppstart under leveranser og hele serier med reserverte motorjobber. Se også unreal/OPPGAVER.md.
+
+### Integrasjon
+
 Flettemanus: hver oppgave har egen gren og eget budsjett; grenen flettes bare hvis prøvene består.
 
     python3 Tools/mergegate/gate.py budget start <oppgave> --hours 3 --rounds 4
