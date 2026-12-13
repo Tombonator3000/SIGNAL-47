@@ -66,24 +66,36 @@ def check_wing(actor, tag, expected, channels):
                 and shell.wear.pose(actor) == [0.] * 6 + [1.] * 3, 'shell alignment ' + tag)
 
 
+DESK = 'S47SaroPart.desk.'
+PRE_DESK = '0e73cde7ae4bc67de0347bc16269ec4033332223a8c29c8bc53194da110bc8c7'
 DALE = 'S47SaroPart.dale.'
 PRE_DALE = 'a7c4f90cd2435c51f51cde7359be9de0616d3a35023dbde4e6717e6493bdfb4a'
 
 
-def dale_paths():
+def office_paths(*, desk=False):
     # A missing Free manifest must not drop the expected keys or allow empty soft paths.
-    data = json.loads((CONTENT.parent / 'Config/Props/dale-office.json').read_bytes())
+    name = 'control-detail.json' if desk else 'dale-office.json'
+    data = json.loads((CONTENT.parent / 'Config/Props' / name).read_bytes())
+    retained = {'control-detail-cabinet-retained-' + suffix for suffix in ('file', 'pages', 'notebook')}
     result = {}
     for prop in data['props']:
+        if desk and prop['id'] in retained:
+            continue
         model = prop['model']
         path = model
         if not model.startswith('/Game/'):
             group = 'Radio' if model == 'cassette_tcd5' else 'Office'
             pack = next((p for p in ('office_assets_radio', 'retro_office_props') if model.startswith(p+'_')), model)
             path = f'/Game/Free/{group}/{pack}/StaticMeshes/{model}.{model}'
-        result[DALE + prop['id']] = path
+        result[(DESK if desk else DALE) + prop['id']] = path
     # Sorted tag=soft-path pairs verified independently against the SARO snapshot.
     pairs = '\n'.join(sorted(k+'='+v for k, v in result.items()))
+    if desk:
+        require(len(data['props']) == 15 and len(result) == 12 and retained <= {p['id'] for p in data['props']}
+                and data['area'] == 'saro' and data['parent'] == 'room.group'
+                and hashlib.sha256(pairs.encode()).hexdigest() ==
+                '5f0f70d78caf1d576c4f055311e79c9f40955a6addb3da524c2e69037fbc654a', 'Desk manifest changed')
+        return result
     require(len(result) == len(data['props']) == 72 and hashlib.sha256(pairs.encode()).hexdigest() ==
             'c0eb2fd93263b55dab2bb08227a8cd0d9f24db3d6e1d38879432ff9393ff7b34', 'Dale manifest changed')
     return result
@@ -342,7 +354,9 @@ def assemble(mode):
         require(set(CONTROL_MODELS) == CONTROL_NAMES, 'unexpected control manifest')
         control = {CONTROL + name: model+'.'+model.split('/')[-1] for name, (model, _, _) in CONTROL_MODELS.items()}
     control_present = 0
-    dale, present, saro_guids = {} if legacy else dale_paths(), 0, set()
+    dale, present, saro_guids = {} if legacy else office_paths(), 0, set()
+    old_saro = (PRE_DALE, PRE_CONTROL, arrival.ORIGINAL, PRE_FIELD_SARO, PRE_APRON, PRE_DESK)
+    desk, desk_present = {} if saro in old_saro else office_paths(desk=True), 0
     town_sha = hashlib.sha256((MAPS / 'Caliche_Town.umap').read_bytes()).hexdigest()
     mesa = set() if town_sha == PRE_MESA else MESA_KEYS
     box_prefix = 'S47TownPart.convent.box.'
@@ -404,6 +418,8 @@ def assemble(mode):
                     if prefix in ('S47SaroPart.', 'S47TownPart.'):
                         if tag.startswith(DALE):
                             present += int(check_optional_saro(actor, tag, dale, channels, trace=True))
+                        elif tag.startswith(DESK):
+                            desk_present += int(check_optional_saro(actor, tag, desk, channels, trace=True))
                         elif tag.startswith(CONTROL):
                             control_present += int(check_optional_saro(actor, tag, control, channels, trace=False))
                         elif tag.startswith(MESA):
@@ -474,6 +490,8 @@ def assemble(mode):
     require(required_lab <= keys, 'missing fixed photolab details')
     require({k.casefold() for k in restroom} <= keys, 'missing restroom meshes')
     require({k for k in keys if k.startswith(DALE.casefold())} == {k.casefold() for k in dale}, 'Dale key set')
+    require({k for k in keys if k.startswith(DESK.casefold())} == {k.casefold() for k in desk}, 'Desk key set')
+    unreal.log(f'S47 Desk: {len(desk)} placements, {desk_present} present, {len(desk)-desk_present} without local model')
     unreal.log(f'S47 Dale: {len(dale)} placements, {present} present, {len(dale)-present} placements without local model')
     require({k for k in keys if k.startswith(box_prefix.casefold())} == {k.casefold() for k in boxes}
             and church_present in (0, len(boxes)), 'missing or mixed church boxes')
@@ -488,8 +506,8 @@ def assemble(mode):
     unreal.log(f'S47 Control: {len(control)} placements, {control_present} present')
     require({k for k in keys if k.startswith(arrival.PREFIX.casefold())} == {k.casefold() for k in arrival_keys},
             'arrival key set')
-    require(counts['SARO_Observatory'] - len(dale) - len(control) - len(arrival_keys) == 487 + added[OBSERVATORY] and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
-    for prefix, expected in [('s47saropart.', 177 + len(dale) + len(control)), (toilet.PREFIX.casefold(), 6), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
+    require(counts['SARO_Observatory'] - len(dale) - len(desk) - len(control) - len(arrival_keys) == 487 + added[OBSERVATORY] and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
+    for prefix, expected in [('s47saropart.', 177 + len(dale) + len(desk) + len(control)), (toilet.PREFIX.casefold(), 6), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
                              ('s47saropart.eastwing.eastwingprop_', 54), (shell.PREFIX.casefold(), 5),
                              ('s47sarodecal.', 289 + len(arrival_keys)), ('s47townpart.', 729 + len(mesa) + len(boxes) + len(yard)), ('s47townpart.convent.', 105 + len(boxes)),
                              ('s47towndecal.', 148), ('s47townlight_', 138), ('s47anchor.saro.', 20 + added[OBSERVATORY]), ('s47anchor.town.', 12 + added[TOWN])]:

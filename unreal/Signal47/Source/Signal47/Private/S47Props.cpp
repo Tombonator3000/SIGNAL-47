@@ -269,7 +269,12 @@ void AS47Props::Build(AS47Web* InWeb)
 		if (!TourDir.IsEmpty()) ReadViews(File, Only);
 		if (!bOff) BuildFile(File, F);
 	}
-	if (InWeb->SaroLayer) InWeb->SaroLayer->AuditDale(bOff ? TEXT("off") : TEXT("built"));
+	if (InWeb->SaroLayer)
+	{
+		const TCHAR* Phase = bOff ? TEXT("off") : TEXT("built");
+		InWeb->SaroLayer->AuditOfficeParts(Phase, false);
+		InWeb->SaroLayer->AuditOfficeParts(Phase, true);
+	}
 	if (!TourDir.IsEmpty()) UE_LOG(LogS47Props, Display, TEXT("S47: props tour of %d views into %s%s"), Views.Num(), *TourDir, bOff ? TEXT(" without the props") : TEXT(""));
 	UE_LOG(LogS47Props, Display, TEXT("S47: props placed %d"), Placed.Num());
 	// -S47PropsDoor=<use id>: that door open from the start (the walk in, the pictures inside)
@@ -291,8 +296,27 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 	const bool bDaleFile = Name == TEXT("dale-office.json") && Area == TEXT("saro")
 		&& FileParent >= 0 && FileParent == W->Handle(TEXT("annex.group"));
 	const bool bAuditDale = bDaleFile && FParse::Param(FCommandLine::Get(), TEXT("S47DaleAudit"));
-	int32 DaleBound = 0;
-	TSet<FName> DaleIds;
+	const bool bDeskFile = Name == TEXT("control-detail.json") && Area == TEXT("saro")
+		&& Str(File, TEXT("parent")) == TEXT("room.group") && FileParent >= 0 && FileParent == W->Handle(TEXT("room.group"));
+	const bool bAuditDesk = bDeskFile && FParse::Param(FCommandLine::Get(), TEXT("S47DeskAudit"));
+	// The three retained cabinet props move with the bucket. Only these fixed desk rows may borrow actors.
+	static const TCHAR* const DeskIds[] = {
+		TEXT("control-detail-rx-left-papers-base"),
+		TEXT("control-detail-rx-left-used-folder"),
+		TEXT("control-detail-rx-left-reference-notebook"),
+		TEXT("control-detail-rx-left-loose-return"),
+		TEXT("control-detail-rx-right-reference-holder"),
+		TEXT("control-detail-rx-right-folder-low"),
+		TEXT("control-detail-rx-right-notebook"),
+		TEXT("control-detail-rx-right-folder-high"),
+		TEXT("control-detail-supervisor-closed-incoming-file"),
+		TEXT("control-detail-supervisor-returned-papers"),
+		TEXT("control-detail-supervisor-working-notebook"),
+		TEXT("control-detail-supervisor-small-note-pad")
+	};
+	int32 OfficeBound = 0, DeskPlaced = 0;
+	TSet<FName> Retained;
+	TSet<FName> OfficeIds;
 	int32 Count = 0, Blocks = 0;
 	const TArray<TSharedPtr<FJsonValue>> None;
 	const TArray<TSharedPtr<FJsonValue>>* Props = &None;
@@ -304,23 +328,27 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		FVector Th;
 		const bool bAt = At(P, Th);
 		// Only passive, explicitly positioned office dressing. Interactive parts stay on the original path.
-		bool bDale = bDaleFile && Id.StartsWith(TEXT("dale-")) && bAt && !Th.ContainsNaN()
+		bool bDesk = false;
+		if (bDeskFile && P->HasField(TEXT("id")))
+			for (const TCHAR* Exact : DeskIds)
+				if (Id.Equals(Exact, ESearchCase::CaseSensitive)) { bDesk = true; break; }
+		bool bOffice = (bDesk || (bDaleFile && Id.StartsWith(TEXT("dale-")))) && bAt && !Th.ContainsNaN()
 			&& !Bool(P, TEXT("ground"), true) && !Bool(P, TEXT("collide"), true) && !Bool(P, TEXT("trace"), true)
 			&& W->Node(FileParent);
-		if (bDale)
+		if (bOffice)
 			for (const TCHAR* Field : { TEXT("parent"), TEXT("replaces"), TEXT("local"), TEXT("when"), TEXT("paper"), TEXT("door"),
 				TEXT("swing"), TEXT("beacon"), TEXT("lit"), TEXT("blocks"), TEXT("trim"), TEXT("unblock"), TEXT("zones"), TEXT("floors") })
-				if (P->HasField(Field)) { bDale = false; break; }
-		if (bDale)
+				if (P->HasField(Field)) { bOffice = false; break; }
+		if (bOffice)
 		{
 			bool bDuplicate = false;
-			DaleIds.Add(FName(*Id), &bDuplicate);
+			OfficeIds.Add(FName(*Id), &bDuplicate);
 			if (bDuplicate) { UE_LOG(LogS47Props, Error, TEXT("S47: duplicate office prop %s"), *Id); continue; }
 		}
-		UStaticMeshComponent* Dale = bDale && W->SaroLayer ? W->SaroLayer->ClaimDalePart(W, Id) : nullptr;
+		UStaticMeshComponent* OfficePart = bOffice && W->SaroLayer ? W->SaroLayer->ClaimOfficePart(W, Id, bDesk) : nullptr;
 		const FString Model = Str(P, TEXT("model"));
 		// An editor replacement does not require the old package. Without a usable slot, try the original manifest.
-		UStaticMesh* Mesh = Dale ? Dale->GetStaticMesh().Get() : bDale
+		UStaticMesh* Mesh = OfficePart ? OfficePart->GetStaticMesh().Get() : bOffice
 			? S47PropCatalogue::LoadIfHere(Assets.Contains(Model) ? Assets.FindRef(Model) : S47PropCatalogue::Resolve(Model)) : MeshOf(Model);
 		if (!Mesh || !bAt) { UE_LOG(LogS47Props, Warning, TEXT("S47: props: %s %s: no mesh or no place"), *Name, *Id); continue; }
 		// what it replaces: out of sight, and the first is its parent
@@ -353,7 +381,7 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		const FTransform T = ThreeToUE(Th, Yaw, Scale, Pitch, Roll);
 		const bool bStore = !bLocal && Name == TEXT("town.json") && (Id == TEXT("gasStation") || Id == TEXT("gasCanopyTubes")
 			|| Id == TEXT("gasInsideTubes") || Id == TEXT("gasSignFaces"));
-		UStaticMeshComponent* C = Dale;
+		UStaticMeshComponent* C = OfficePart;
 		if (bStore && W->TownLevel)
 			C = W->TownLevel->Claim(FS47TownLevel::RemodelKey(TEXT("store"), Id), &T, Mesh, FS47TownLevel::EProp::Store);
 		const bool bBound = C != nullptr;
@@ -366,7 +394,7 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		// D44-20261110: a Nanite model whose material's base was never marked for Nanite draws with the grey default material in the
 		// packaged game, though not in the editor (which marks it in memory). The hall dresser's base is the engine's own glTF
 		// default, which cannot be saved. Such a prop is drawn from its ordinary mesh instead, decided before it is registered.
-		if (!Dale && Mesh->HasValidNaniteData())
+		if (!OfficePart && Mesh->HasValidNaniteData())
 			for (const FStaticMaterial& Slot : Mesh->GetStaticMaterials())
 				if (const UMaterial* Base = Slot.MaterialInterface ? Slot.MaterialInterface->GetMaterial() : nullptr; Base && !Base->GetUsageByFlag(MATUSAGE_Nanite))
 				{
@@ -376,7 +404,7 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 				}
 		if(Id==TEXT("stationPayphone"))S47StationPhone::Register(W,C);
 		// the floor and sight see it; the use trace only when it stands for a thing to use
-		if (!Dale)
+		if (!OfficePart)
 		{
 			C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 			C->SetCollisionResponseToAllChannels(ECR_Ignore);
@@ -389,7 +417,7 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 			C->SetCastShadow(true);
 			C->RegisterComponent();
 		}
-		if (Dale) ++DaleBound;
+		if (OfficePart) ++OfficeBound;
 		else if (bBound)
 		{
 			UE_LOG(LogS47Props, Display, TEXT("S47 Town: store bound %s %s"), *Id, *Mesh->GetPathName());
@@ -410,17 +438,22 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		Pl.Id = Id;
 		Pl.Comp = C;
 		Pl.Node = W->AdoptNode(C, Parent, TEXT("prop:") + Id);
-		if (bAuditDale)
+		if (bDesk) ++DeskPlaced;
+		else if (bAuditDesk && C->GetOwner() == W && W->NodeOf(C) == Pl.Node && Pl.Node >= 0
+			&& (Id == TEXT("control-detail-cabinet-retained-file") || Id == TEXT("control-detail-cabinet-retained-pages")
+				|| Id == TEXT("control-detail-cabinet-retained-notebook"))) Retained.Add(FName(*Id));
+		if (bAuditDale || (bAuditDesk && bDesk))
 		{
+			const TCHAR* Group = bDesk ? TEXT("Desk") : TEXT("Dale");
 			const auto* N = W->Node(Pl.Node);
 			const bool bNode = N && N->Comp.Get() == C && N->Parent == FileParent && W->NodeOf(C) == Pl.Node && W->UsableAt(C).IsEmpty()
 				&& C->GetVisibleFlag() == W->ObjAt(Pl.Node).Shown();
-			UE_LOG(LogS47Props, Display, TEXT("S47 Dale id=%s bound=%d node=%d plan=%d query=%d shadow=%d slots=%d mesh=%s"),
-				*Id, int32(Dale != nullptr), int32(bNode), int32(C->GetComponentTransform().Equals(T, .001)),
+			UE_LOG(LogS47Props, Display, TEXT("S47 %s id=%s bound=%d node=%d plan=%d query=%d shadow=%d slots=%d mesh=%s"),
+				Group, *Id, int32(OfficePart != nullptr), int32(bNode), int32(C->GetComponentTransform().Equals(T, .001)),
 				int32(C->GetCollisionEnabled() == ECollisionEnabled::QueryOnly && C->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Block
 					&& C->GetCollisionResponseToChannel(ECC_GameTraceChannel1) == ECR_Ignore), int32(C->CastShadow), C->GetNumMaterials(), *Mesh->GetPathName());
 			for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot)
-				UE_LOG(LogS47Props, Display, TEXT("S47 Dale material id=%s slot=%d asset=%s"), *Id, Slot, *GetPathNameSafe(C->GetMaterial(Slot)));
+				UE_LOG(LogS47Props, Display, TEXT("S47 %s material id=%s slot=%d asset=%s"), Group, *Id, Slot, *GetPathNameSafe(C->GetMaterial(Slot)));
 		}
 		Pl.When = W->Handle(Str(P, TEXT("when")));
 		Pl.bPaper = Bool(P, TEXT("paper"), false);
@@ -504,7 +537,10 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		if (Bool(P, TEXT("collide"), false) && !bLocal) Blocks += AddCollider(PWalk, Leg, Mesh->GetBoundingBox().TransformBy(T), Num(P, TEXT("pad"), 0.05), TEXT("prop:") + Id);
 	}
 	if (bDaleFile)
-		UE_LOG(LogS47Props, Display, TEXT("S47 Dale ownership level=%d runtime=%d skipped=%d"), DaleBound, Count - DaleBound, Props->Num() - Count);
+		UE_LOG(LogS47Props, Display, TEXT("S47 Dale ownership level=%d runtime=%d skipped=%d"), OfficeBound, Count - OfficeBound, Props->Num() - Count);
+	if (bAuditDesk)
+		UE_LOG(LogS47Props, Display, TEXT("S47 Desk ownership level=%d runtime=%d skipped=%d retained=%d"),
+			OfficeBound, DeskPlaced - OfficeBound, int32(UE_ARRAY_COUNT(DeskIds)) - DeskPlaced, Retained.Num());
 	Blocks += BuildRows(File, Name, Walk, Leg, Areas, FileParent, Count);
 	Blocks += BuildScatter(File, Name, Walk, Leg, Areas, FileParent, Count);
 	UE_LOG(LogS47Props, Display, TEXT("S47: props %s: %d placed, %d in the way"), *Name, Count, Blocks);

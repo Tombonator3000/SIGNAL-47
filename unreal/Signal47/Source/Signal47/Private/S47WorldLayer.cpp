@@ -258,10 +258,11 @@ UStaticMeshComponent* FS47WorldLayer::ClaimWingPart(AS47Web* Web, FName Tag, con
  return C;
 }
 
-UStaticMeshComponent* FS47WorldLayer::ClaimDalePart(AS47Web* Web, const FString& Id)
+UStaticMeshComponent* FS47WorldLayer::ClaimOfficePart(AS47Web* Web, const FString& Id, bool bDesk)
 {
- const FName Key(*(TEXT("S47SaroPart.dale.") + Id));
- auto* Part = Cast<AS47OptionalMeshPart>(DaleActors.FindRef(Key).Get());
+ const FName Key(*((bDesk ? TEXT("S47SaroPart.desk.") : TEXT("S47SaroPart.dale.")) + Id));
+ const auto& Actors = bDesk ? DeskActors : DaleActors;
+ auto* Part = Cast<AS47OptionalMeshPart>(Actors.FindRef(Key).Get());
  if (!Part || !IsValid(Web) || !Get() || Part->GetLevel() != Get() || Web->GetWorld() != Part->GetWorld()) return nullptr;
  auto* C = Part->StaticMeshComponent.Get();
  if (!IsValid(C)) return nullptr; // The editor's optional mesh may be absent on this machine.
@@ -278,7 +279,7 @@ UStaticMeshComponent* FS47WorldLayer::ClaimDalePart(AS47Web* Web, const FString&
   UE_LOG(LogTemp, Error, TEXT("S47 SARO: incompatible %s, using runtime office prop"), *Key.ToString());
   return nullptr;
  }
- // AdoptNode will supply the annex visibility chain. No collision, material or transform writes on the component.
+ // AdoptNode will supply the room or annex visibility chain. No collision, material or transform writes on the component.
  Mask(Part, false, true);
  if (FMask* Saved = Masks.Find(Part))
  {
@@ -288,11 +289,12 @@ UStaticMeshComponent* FS47WorldLayer::ClaimDalePart(AS47Web* Web, const FString&
  return C;
 }
 
-void FS47WorldLayer::AuditDale(const TCHAR* Phase) const
+void FS47WorldLayer::AuditOfficeParts(const TCHAR* Phase, bool bDesk) const
 {
- if (!FParse::Param(FCommandLine::Get(), TEXT("S47DaleAudit"))) return;
+ if (!FParse::Param(FCommandLine::Get(), bDesk ? TEXT("S47DeskAudit") : TEXT("S47DaleAudit"))) return;
+ const auto& Actors = bDesk ? DeskActors : DaleActors;
  int32 Active = 0, Dormant = 0, Visible = 0, Registered = 0, Ready = 0;
- for (const auto& Pair : DaleActors)
+ for (const auto& Pair : Actors)
  {
   const auto* A = Cast<AS47OptionalMeshPart>(Pair.Value.Get());
   if (!A) continue;
@@ -310,8 +312,8 @@ void FS47WorldLayer::AuditDale(const TCHAR* Phase) const
    if (C->IsRegistered() && bVisible) ++Ready;
   }
  }
- UE_LOG(LogTemp, Display, TEXT("S47 Dale %s indexed=%d active=%d dormant=%d componentVisible=%d registered=%d ready=%d"),
-  Phase, DaleActors.Num(), Active, Dormant, Visible, Registered, Ready);
+ UE_LOG(LogTemp, Display, TEXT("S47 %s %s indexed=%d active=%d dormant=%d componentVisible=%d registered=%d ready=%d"),
+  bDesk ? TEXT("Desk") : TEXT("Dale"), Phase, Actors.Num(), Active, Dormant, Visible, Registered, Ready);
 }
 
 void FS47WorldLayer::IndexSaroParts(ULevel* Level)
@@ -324,15 +326,19 @@ void FS47WorldLayer::IndexSaroParts(ULevel* Level)
   // No model is active until its exact manifest row is accepted (including -S47PropsOff).
   int32 PartKeys = 0;
   for (FName Tag : A->Tags) if (Tag.ToString().StartsWith(TEXT("S47SaroPart."))) ++PartKeys;
-  for (FName Tag : A->Tags) if (Tag.ToString().StartsWith(TEXT("S47SaroPart.dale.")))
+  for (FName Tag : A->Tags)
   {
+   const FString Name = Tag.ToString();
+   const bool bDesk = Name.StartsWith(TEXT("S47SaroPart.desk."));
+   if (!bDesk && !Name.StartsWith(TEXT("S47SaroPart.dale."))) continue;
+   auto& Actors = bDesk ? DeskActors : DaleActors;
    Mask(A, true, false);
-   if (PartKeys != 1 || !A->IsA<AS47OptionalMeshPart>() || DaleActors.Contains(Tag))
+   if (PartKeys != 1 || !A->IsA<AS47OptionalMeshPart>() || Actors.Contains(Tag))
    {
-    DaleActors.FindOrAdd(Tag).Reset();
+    Actors.FindOrAdd(Tag).Reset();
     UE_LOG(LogTemp, Error, TEXT("S47 SARO: invalid or duplicate office key %s"), *Tag.ToString());
    }
-   else DaleActors.Add(Tag, A);
+   else Actors.Add(Tag, A);
   }
   TArray<FName, TInlineAllocator<1>> Keys;
   for (FName Tag : A->Tags)
@@ -621,8 +627,10 @@ void FS47WorldLayer::Unload()
   if (State.Hidden.ShouldRestore(A->IsHidden())) A->SetActorHiddenInGame(State.Hidden.bBefore);
   if (State.Collision.ShouldRestore(A->GetActorEnableCollision())) A->SetActorEnableCollision(State.Collision.bBefore);
  }
- if (!DaleActors.IsEmpty() && !Owned.IsValid()) AuditDale(TEXT("returned"));
+ if (!DaleActors.IsEmpty() && !Owned.IsValid()) AuditOfficeParts(TEXT("returned"), false);
+ if (!DeskActors.IsEmpty() && !Owned.IsValid()) AuditOfficeParts(TEXT("returned"), true);
  DaleActors.Reset();
+ DeskActors.Reset();
  Masks.Reset();
  Bound.Reset();
  if (auto* Area = BorrowedArea.Get(); Area && !Area->GetIsRequestingUnloadAndRemoval())
