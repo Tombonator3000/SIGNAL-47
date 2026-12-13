@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex del 4 kl. 02.42 CET 13.12. 3b1d02ffd, 84 øvrige lokale statusoppføringer og 63 arkiverte løse filer. wt-loopb 2181c8434 integrert via 2b7058f7f, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten motoroppdrag. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2/ticker/stage4. Se checkpoint16/swap/transaction.json, checkpoint16/post/final.sha for kart, checkpoint17/commit.out for spill og ../../release/d334/held.status. Ingen motorjobb ved kontrollpunkt. Neste er qa18/start.sh med preview18b for lokker og F10. Kontroller s47-e6-carr18-1212 og qa18/first.out før ny jobb. Sjekk diskreserve før pakking.
+Hovedkopi på codex/caliche-originalbutikk. Codex del 4 kl. 02.58 CET 13.12. f75835f05, 84 øvrige lokale statusoppføringer og 63 arkiverte løse filer. wt-loopb 2181c8434 integrert via 2b7058f7f, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten motoroppdrag. Arbeidsrot ~/scratch-bm/etappe6/quick_1212/layers/v2/ticker/stage4. Fem filer i preview21/source, samlet diff preview22/base.patch. Se checkpoint16/post/final.sha for kart, ../../release/d334/held.status og qa21/trial1/41472/initial/game.log. Ingen motorjobb ved kontrollpunkt. Neste er qa22/start.sh med preview22 for avgrenset forsøk på å beholde fjern Carrier i gjenværende sendetid og ta foto. Sjekk s47-e6-drive22-1212 og qa22/first.out før ny jobb. Sjekk diskreserve før pakking.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
