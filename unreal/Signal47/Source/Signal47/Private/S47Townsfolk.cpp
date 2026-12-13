@@ -4,6 +4,7 @@
 #include "S47Fatigue.h"
 #include "S47GameStyle.h"
 #include "S47Freeform.h"
+#include "S47HiveFieldManifest.h"
 #include "S47GameStyle.h"
 #include "S47Kit.h"
 #include "S47Main.h"
@@ -553,6 +554,19 @@ TArray<FS47Townsfolk::FLine> FS47Townsfolk::Lines(const FString& Who) const
 	// told in the next talk; said, the outcome has landed (Gossip)
 	for (const S47FieldOutcome::FTownLine& T : S47FieldOutcome::TownLinesFor(M, Who)) Add(T.Key, T.Text, T.Key.StartsWith(TEXT("fo:trust.")) ? 54 : 95);
 	Out.Sort([](const FLine& A, const FLine& B) { return A.Rank > B.Rank; });
+	// One line per resident per day. Break a tie between existing rumours at the gas
+	// window only. Do not displace a higher priority line or change the place roll.
+	if (Who == TEXT("attendant") && FS47HiveFieldManifest::LastNightLure(F) == TEXT("barn_yard"))
+	{
+		const FString Barn = FString::Printf(TEXT("rumor:barn:%d"), Night - 1);
+		const int32 At = Out.IndexOfByPredicate([&](const FLine& L) { return L.Key == Barn; });
+		for (int32 J = 0; J < At; ++J)
+			if (Out[J].Rank == Out[At].Rank && Out[J].Key.StartsWith(TEXT("rumor:")))
+			{
+				Out.Swap(J, At);
+				break;
+			}
+	}
 	return Out;
 }
 

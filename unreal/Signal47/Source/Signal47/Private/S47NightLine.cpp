@@ -4,6 +4,7 @@
 #include "S47Weather.h"
 #include "S47Main.h"
 #include "S47Freeform.h"
+#include "S47HiveFieldManifest.h"
 #include "S47Happenings.h"
 #include "S47RadioTips.h"
 #include "S47EventPlaces.h"
@@ -751,6 +752,10 @@ TArray<TSharedPtr<FS47RadioSeg>> S47NightLine::Hour(const FS47NightLineIn& In,in
  for(int32 I=0;I<Talk.Num();++I)
  {
   AddTalk(P,Talk[I]);
+  // A short follow-up before the first record at nine. Keep the station call, songs,
+  // the tip and other reactions. The live Slot on the previous night may have been busy.
+  if(I==0&&Hour==21&&!In.LurePlace.IsEmpty())
+   AddTalk(P,Host(TEXT("rx_lure"),FString::Printf(TEXT("About that hum out by %s last night. If it starts up again, hold the phone out the window. I'd like to hear it myself."),*In.LurePlace)));
   AddRecord(P,In,Hour,K++,I>0);
   if(I==1&&bQuiet)AddQuiet(P,In,Hour);
   const bool bIntro=(K&1)==0;AddRecord(P,In,Hour,K++,bIntro);
@@ -778,6 +783,9 @@ bool S47NightLine::Fill(const US47Main* M,FS47NightLineIn& In)
  if(!M||!M->IsFreeform()||!M->Freeform)return false;
  const FS47FreeformSession& F=*M->Freeform;
  In=FS47NightLineIn();
+ const FName Lure=FS47HiveFieldManifest::LastNightLure(F);
+ if(Lure==TEXT("barn_yard"))In.LurePlace=TEXT("the Alderete barn");
+ else if(Lure==TEXT("gate_west"))In.LurePlace=TEXT("the west gate at the observatory");
  In.Night=FMath::Max(1,F.Day());In.Seed=F.Seed();In.SheriffTrust=F.SheriffTrust();In.TownTrust=F.TownTrust();
  {const FDateTime On=F.Date();In.MonthDay=On.GetMonth()*100+On.GetDay();} // REAL-1986-20261108
  if(F.Happenings.IsValid()){In.BigNight=FMath::Max(0,F.Happenings->BigLatest());In.BigPlace=F.Happenings->BigPlaceTitle();} // CHAIN-4-20261109: the latest round's
@@ -964,6 +972,16 @@ bool S47NightLine::SelfTest(TArray<FString>& Lines)
   Check(All.Contains(TEXT("rx_big2"))&&All.Contains(TEXT("rx_tip"))&&All.Contains(TEXT("rx_sheriff"))&&All.ContainsByPredicate([](const FString& Id){return Id.EndsWith(TEXT("+trust"));}),
    TEXT("the big night, a tip Earl read and the county's trust are talked of the nights after"));
   Check(Land.Contains(TEXT("north-east"))&&Land.Contains(TEXT("two fourteen"))&&Plain(Land),TEXT("last night's landing comes back with its time and its side of the dishes, as the log has them"));
+  In.LurePlace=TEXT("the Alderete barn");
+  int32 FollowUps=0;bool bWindow=true;
+  for(int32 H=20;H<=27;++H)
+  {
+   TArray<FString> Ids;const auto Segs=Hour(In,H,&Ids);
+   for(const auto& Id:Ids)if(Id==TEXT("rx_lure")){++FollowUps;bWindow&=H==21;}
+   if(H==21)bWindow&=Ids.Contains(TEXT("rx_tip"))&&Ids.IsValidIndex(1)&&Ids[1]==TEXT("rx_lure")
+    &&Segs.IsValidIndex(1)&&Segs[1]->Lines.Num()==1&&Segs[1]->Lines[0].At(0).Contains(In.LurePlace)&&Plain(Segs[1]->Lines[0].At(0));
+  }
+  Check(FollowUps==1&&bWindow,TEXT("one follow-up after the nine o'clock call, preserving the tip and naming the landmark"));
   FS47NightLineIn None;None.Night=5;None.Seed=1986;TArray<FString> Quiet;for(int32 H=20;H<=27;++H){TArray<FString> Ids;Hour(None,H,&Ids);Quiet.Append(Ids);}
   Check(!Quiet.ContainsByPredicate([](const FString& Id){return Id.StartsWith(TEXT("rx_"))||Id.EndsWith(TEXT("+trust"));}),TEXT("with nothing done, nothing said about it"));
   double C=0,A=0;ReadLogged(TEXT("At 02:14 lights came down out on the land, about 63 degrees from SARO, give or take 12, and went out on the ground."),C,A);

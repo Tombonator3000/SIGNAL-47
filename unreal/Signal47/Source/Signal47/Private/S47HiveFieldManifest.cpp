@@ -1212,6 +1212,29 @@ const TArray<FS47ManifestConsequence>& FS47HiveFieldManifest::Consequences()
 	return S47HiveFieldManifestLocal::Store().History;
 }
 
+namespace S47HiveFieldManifestLocal
+{
+	FName LoggedLure(const TArray<FS47ManifestConsequence>& History, int32 Tonight, TFunctionRef<bool(const FString&)> Logged)
+	{
+		if (Tonight <= 1) return NAME_None;
+		for (int32 I = History.Num() - 1; I >= 0; --I)
+		{
+			const auto& C = History[I];
+			if (C.Night != Tonight - 1 || !C.bFollowed || C.bNextNightAtSaro || C.AnchorId.IsNone()) continue;
+			const FString Anchor = C.AnchorId.ToString();
+			if (C.SourceId == TEXT("lure:") + Anchor && Logged(FString::Printf(TEXT("field_manifest_d%d_%s"), C.Night, *Anchor)))
+				return C.AnchorId;
+		}
+		return NAME_None;
+	}
+}
+
+FName FS47HiveFieldManifest::LastNightLure(const FS47FreeformSession& Session)
+{
+	return S47HiveFieldManifestLocal::LoggedLure(Consequences(), Session.Day(),
+		[&Session](const FString& Key) { return Session.HasFinding(Key); });
+}
+
 S47J::FObj FS47HiveFieldManifest::Save()
 {
 	using namespace S47HiveFieldManifestLocal;
@@ -1486,6 +1509,23 @@ bool FS47HiveFieldManifest::SelfTest(TArray<FString>& Lines)
 	Check(FollowedCount() == 2 && IgnoredCount() == 1 && Consequences().Num() == 1 && ShouldPrioritizeSaro(5),
 		TEXT("Save/Load preserves Followed/Ignored counts, consequences and next-night saro priority"));
 
+	FS47ManifestConsequence Lure;
+	Lure.Night = 4;
+	Lure.AnchorId = TEXT("barn_yard");
+	Lure.SourceId = TEXT("lure:barn_yard");
+	const auto Logged = [](const FString& Key) { return Key == TEXT("field_manifest_d4_barn_yard"); };
+	Store().History.Add(Lure);
+	Check(LoggedLure(Consequences(), 5, Logged).IsNone(), TEXT("an ignored lure is never reported as followed"));
+	Store().History.Last().bFollowed = true;
+	const auto SavedLure = Save();
+	Reset();
+	Load(SavedLure);
+	Check(LoggedLure(Consequences(), 5, Logged) == TEXT("barn_yard")
+		&& LoggedLure(Consequences(), 4, Logged).IsNone() && LoggedLure(Consequences(), 6, Logged).IsNone()
+		&& LoggedLure(Consequences(), 5, [](const FString&) { return false; }).IsNone(),
+		TEXT("only the next night and matching finding return a completed lure after reload"));
+	Store().History.Last().SourceId = TEXT("ufo:barn_yard");
+	Check(LoggedLure(Consequences(), 5, Logged).IsNone(), TEXT("a regular ticker at the same anchor is not a lure"));
 	Reset();
 	Store() = SavedStore;
 	(void)bWasActive;

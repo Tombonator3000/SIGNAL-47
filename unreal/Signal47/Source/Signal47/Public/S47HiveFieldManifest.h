@@ -67,6 +67,8 @@ namespace FS47HiveFieldManifest
 	SIGNAL47_API const UPrimitiveComponent* PhotoBody(US47Main* M, bool& bOrb);
 	SIGNAL47_API bool ShouldPrioritizeSaro(int32 Night);
 
+	// A previous night's completed lure with its matching log entry. No pending radio state.
+	SIGNAL47_API FName LastNightLure(const FS47FreeformSession& Session);
 	SIGNAL47_API int32 FollowedCount();
 	SIGNAL47_API int32 IgnoredCount();
 	SIGNAL47_API const TArray<FS47ManifestConsequence>& Consequences();

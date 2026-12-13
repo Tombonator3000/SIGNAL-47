@@ -65,6 +65,7 @@
 #include "CollisionShape.h"
 #include "S47EventPlaces.h"
 #include "S47Townsfolk.h"
+#include "S47TownDay.h"
 #include "S47RoadTerrain.h"
 #include "S47FreeformTerrain.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -81,6 +82,7 @@
 #include "S47FieldTicker.h"
 #include "S47HiveLures.h"
 #include "S47Truck.h"
+#include "S47Radio.h"
 #include "S47Drive.h"
 #include "S47HiveFieldManifest.h"
 #include "S47Gaze.h"
@@ -232,6 +234,16 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
    S47J::Set(O,TEXT("scope"),TEXT("partial-field-ticker-skip"));
    S47J::Set(O,TEXT("case"),SkipCase);
    S47J::Set(O,TEXT("method"),TEXT("Seed 1, held Step calls, rejected wait, then WaitUntil on night one or TestAdvance across dawn. No natural timeout or Continue claim."));
+  }
+  else if(FParse::Param(FCommandLine::Get(),TEXT("TickerReturnWindow")))
+  {
+   S47J::Set(O,TEXT("scope"),TEXT("partial-carrier-return-window"));S47J::Set(O,TEXT("partial"),true);
+   S47J::Set(O,TEXT("method"),TEXT("Isolated Carrier photo save. Clock jump, positioned observer, area and truck transfer. Actual eye ray, use and visible subtitle at the night window. No driving or natural scheduling claim."));
+  }
+  else if(FParse::Param(FCommandLine::Get(),TEXT("TickerReturnRadio")))
+  {
+   S47J::Set(O,TEXT("scope"),TEXT("partial-carrier-return-radio"));S47J::Set(O,TEXT("partial"),true);
+   S47J::Set(O,TEXT("method"),TEXT("Isolated Carrier photo save. Clock jumps, positioned observers, direct attendant gossip, stationary truck tuned by test. Requires the live broadcast caption. No claim of natural travel, conversation at the window or speaker output."));
   }
   else if(FParse::Param(FCommandLine::Get(),TEXT("TickerReturn")))
   {
@@ -524,7 +536,9 @@ void FS47FreeformTest::Step(double Dt)
   const bool DrivePhoto=FParse::Param(FCommandLine::Get(),TEXT("TickerDrivePhoto"));
   const bool BlockTest=FParse::Param(FCommandLine::Get(),TEXT("TickerBlock"));
   const bool CarrierTest=FParse::Value(FCommandLine::Get(),TEXT("-TickerCarrier="),CarrierArg);
-  const bool ReturnProbe=FParse::Param(FCommandLine::Get(),TEXT("TickerReturn"));
+  const bool RadioProbe=FParse::Param(FCommandLine::Get(),TEXT("TickerReturnRadio"));
+  const bool WindowProbe=FParse::Param(FCommandLine::Get(),TEXT("TickerReturnWindow"));
+  const bool ReturnProbe=RadioProbe||WindowProbe||FParse::Param(FCommandLine::Get(),TEXT("TickerReturn"));
   const bool BigTest=FParse::Param(FCommandLine::Get(),TEXT("TickerBig"));
   const bool FollowTest=FParse::Param(FCommandLine::Get(),TEXT("TickerFollow"));
   FString SkipCase;FParse::Value(FCommandLine::Get(),TEXT("-TickerSkip="),SkipCase);
@@ -648,6 +662,87 @@ void FS47FreeformTest::Step(double Dt)
     Go(1);return;
    }
    if(Age-At<.5)return;
+   if(WindowProbe&&Stage>=7)
+   {
+    if(M->World->bBusy||FScreenshotRequest::IsScreenshotRequested())return;
+    if(!M->Inter||!M->Hud||!F.Townsfolk||F.Day()!=Next||!F.RulesLive()||M->World->bDriving
+       ||M->World->Area!=TEXT("diner")||M->Web->Area()!=TEXT("diner")||!F.HasFinding(Finding))
+    {Finish(false,TEXT("lost Caliche or the saved lure before the night window"));return;}
+    const FString Use=TEXT("town:gasWindow"),Who=TEXT("attendant"),Told=TEXT("attendant:rumor:barn:23");
+    if(Stage==7)
+    {
+     const auto* It=M->Inter->Get(Use);
+     if(!It||!It->Object){Finish(false,TEXT("no night window proxy"));return;}
+     const FVector Center=It->Object.WorldPosition();
+     const double X=Center.X+1.55;
+     if(!Check(M->Player->Walkable(X,Center.Z),TEXT("walkable approach outside the station window")))return;
+     M->Player->Place(X,Center.Z,UE_DOUBLE_HALF_PI);
+     Go(71);return;
+    }
+    if(Stage==71)
+    {
+     // Place changes the walker immediately. The eye follows on its next tick.
+     const auto* It=M->Inter->Get(Use);
+     if(!It||!It->Object){Finish(false,TEXT("night window unloaded before aim"));return;}
+     const FVector Center=It->Object.WorldPosition();
+     const FVector Eye=S47Three::ToThree(M->Player->EyeUE());
+     const FVector D=Center-Eye;
+     UE_LOG(LogTemp,Display,TEXT("S47 Night window position %s, eye %s, bounds %s"),*Center.ToString(),*Eye.ToString(),*It->Object.WorldBox().ToString());
+     M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+     Go(8);return;
+    }
+    const auto Said=F.Townsfolk->Save();
+    const bool Asked=S47J::Int(S47J::Obj(Said,TEXT("saidDay")),*Who)==Next;
+    const bool Barn=S47J::Strs(Said,TEXT("told")).Contains(Told);
+    if(Stage==8)
+    {
+     if(Age-At<2.)return;
+     // The window really closes while the attendant steps out or walks back.
+     // Keep the normal schedule and wait at the glass. Never pin or move the NPC.
+     if(!S47TownDay::StandsAt(Who,TEXT("gas.counter")))
+     {
+      if(Age-At>44.)Finish(false,TEXT("attendant did not return to the counter, target ")+S47TownDay::SpotNow(Who));
+      return;
+     }
+     UE_LOG(LogTemp,Display,TEXT("S47 Night window staffed after %.2fs at clock %.2f"),Age-At,F.Clock());
+     const FString Picked=M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE());
+     if(!Check(!Barn&&!Asked&&M->Player->OnUse&&Picked==Use&&M->Inter->LabelOf(Picked)==TEXT("Night window"),
+        TEXT("first interaction through the night window eye ray, hit ")+Picked))return;
+     M->Player->OnUse(Picked);Go(9);return;
+    }
+    const auto Panel=M->Hud->ModalWidget();
+    const FString Heard=S47J::Str(S47J::Obj(Said,TEXT("lastSaid")),*Who);
+    if(!Barn||!Asked||!Panel||!Heard.Contains(TEXT("lights out by the Alderete barn")))
+    {Finish(false,TEXT("no first barn conversation at the window: ")+Heard);return;}
+    if(Stage==9)
+    {
+     const FString Words=TEXT("\"")+Heard+TEXT("\"");
+     TFunction<bool(TSharedRef<SWidget>)> Visible=[&](TSharedRef<SWidget> W)
+     {
+      if(!W->GetVisibility().IsVisible()||W->GetRenderOpacity()<=0.f)return false;
+      if(W->GetTypeAsString()==TEXT("STextBlock"))
+      {
+       const auto Text=StaticCastSharedRef<STextBlock>(W);
+       const auto Size=W->GetCachedGeometry().GetLocalSize();
+       return Size.X>0&&Size.Y>0&&Text->GetColorAndOpacity().GetColor(FWidgetStyle()).A>.5f&&Text->GetText().ToString()==Words;
+      }
+      auto* Children=W->GetChildren();
+      for(int32 I=0;Children&&I<Children->Num();++I)if(Visible(Children->GetChildAt(I)))return true;
+      return false;
+     };
+     if(!Visible(Panel.ToSharedRef()))
+     {
+      if(Age-At<.75)return;
+      if(Panel->GetTypeAsString()!=TEXT("SS47NpcSubs")||!Panel->OnKeyDown(Panel->GetCachedGeometry(),FKeyEvent(EKeys::Enter,FModifierKeysState(),0,false,0,0)).IsEventHandled())
+      {Finish(false,TEXT("unexpected night window panel: ")+Panel->GetTypeAsString());return;}
+      Go(9);return;
+     }
+     if(!Check(Asked&&Barn,TEXT("visible night window subtitle matches first stored statement: ")+Heard))return;
+     Shot(TEXT("return-window"));Go(10);return;
+    }
+    if(!Check(Stage==10&&IFileManager::Get().FileSize(*(Root/TEXT("return-window.png")))>0,TEXT("window frame written")))return;
+    Finish(true,TEXT("PARTIAL: positioned observer and night window conversation."));return;
+   }
    auto* Moved=F.IndoorDread?F.IndoorDread->Moved():nullptr;
    const auto& History=FS47HiveFieldManifest::Consequences();
    if(!Moved||F.Seed()!=41472||History.Num()!=1||History[0].SourceId!=Subject||History[0].Night!=Previous
@@ -681,8 +776,25 @@ void FS47FreeformTest::Step(double Dt)
     const FString* Rumour=Talk.FindByPredicate([](const FString& Line){return Line.StartsWith(TEXT("rumor:barn:23 / "));});
     if(!Rumour||F.Townsfolk->Away(TEXT("attendant"))){Finish(false,TEXT("barn rumour unavailable on night 24"));return;}
     UE_LOG(LogTemp,Display,TEXT("S47 Carrier return attendant candidate: %s"),**Rumour);
-    const FString Spoken=F.Townsfolk->Gossip(TEXT("attendant"));
-    UE_LOG(LogTemp,Display,TEXT("S47 Carrier return attendant first line: %s"),*Spoken);
+    if(RadioProbe)
+    {
+     const auto Before=F.Townsfolk->Save();
+     if(!Check(!S47J::Strs(Before,TEXT("told")).Contains(TEXT("attendant:rumor:barn:23"))
+        &&S47J::Int(S47J::Obj(Before,TEXT("saidDay")),TEXT("attendant"))!=Next,
+        TEXT("no cached barn line or previous conversation with the attendant today")))return;
+    }
+    const FString Spoken=WindowProbe?FString():F.Townsfolk->Gossip(TEXT("attendant"));
+    if(!WindowProbe)UE_LOG(LogTemp,Display,TEXT("S47 Carrier return attendant first line: %s"),*Spoken);
+    if(RadioProbe)
+    {
+     const auto Said=F.Townsfolk->Save();
+     const FString Heard=Rumour->RightChop(FString(TEXT("rumor:barn:23 / ")).Len());
+     if(!Check(Heard.Contains(TEXT("lights out by the Alderete barn"))&&Spoken==FS47Townsfolk::Speaker(TEXT("attendant"))+TEXT(": ")+Heard&&F.Townsfolk->Gossip(TEXT("attendant"))==Spoken
+        &&S47J::Strs(Said,TEXT("told")).Contains(TEXT("attendant:rumor:barn:23"))
+        &&S47J::Str(S47J::Obj(Said,TEXT("lastSaid")),TEXT("attendant"))==Heard
+        &&S47J::Int(S47J::Obj(Said,TEXT("saidDay")),TEXT("attendant"))==Next,
+        TEXT("attendant spoke the barn line first and retained it for the day")))return;
+    }
     FVector Aim,Home;
     if(Moved->PlacedKind()==K::Mug&&F.Handling&&F.Handling->Coffee()>0&&F.Handling->MugWhere(Home,Aim))Aim.Y+=.08;
     else if(Moved->PlacedKind()==K::Chair&&Moved->ConsoleChairFloor(S47J::Int(Pending,TEXT("chair"),-1),Aim))Aim.Y+=.55;
@@ -707,12 +819,59 @@ void FS47FreeformTest::Step(double Dt)
     Shot(TEXT("return-control"));Go(4);return;
    }
    if(FScreenshotRequest::IsScreenshotRequested())return;
+   if(RadioProbe&&Stage==5)
+   {
+    if(!M->Radio||!M->CarRadio||!Snapshot){Finish(false,TEXT("lost truck radio or observation state"));return;}
+    const auto Station=M->Radio->Stations.FindRef(TEXT("caliche"));
+    const FString Line=TEXT("About that hum out by the Alderete barn last night. If it starts up again, hold the phone out the window. I'd like to hear it myself.");
+    auto* Hud=M->Hud?M->Hud->HudWidget():nullptr;
+    int32 Count=0;
+    // SS47Hud::SyncToasts splits a caption into its label and the quoted words.
+    // Require both on screen in the same frames as the live transmission.
+    if(!Station||!Hud||!VisibleNotice(Hud->AsShared(),TEXT("RADIO"),Count)
+       ||!VisibleNotice(Hud->AsShared(),TEXT("\"")+Line+TEXT("\""),Count))
+    {
+     S47J::Set(Snapshot,TEXT("visibleAt"),0.);
+     if(Age-At>30.)Finish(false,TEXT("no visible nine o'clock 1420 AM follow-up at the parked truck"));
+     return;
+    }
+    const double VisibleAt=S47J::Num(Snapshot,TEXT("visibleAt"));
+    if(VisibleAt<=0.){S47J::Set(Snapshot,TEXT("visibleAt"),Age);return;}
+    if(Age-VisibleAt<.3)return;
+    const double Signal=Station->Strength(M->Radio->Clock,M->Radio->Time);
+    if(!Check(M->RadioTest.IsEmpty()&&M->World->TruckHere()&&M->bCarNear&&M->CarRadio->Live()&&!M->CarRadio->Carrying()
+       &&M->CarRadio->Station==TEXT("caliche")&&M->CarRadio->Power>0&&Station->Awake()&&Station->Listeners>0
+       &&Station->OnAir()&&Signal>=.35&&Station->Seg().Kind==TEXT("talk")&&Station->Seg().Lines.Num()==1
+       &&Station->Seg().Lines[0].At(M->Radio->Clock)==Line&&F.Clock()>=Previous*86400.+21.*3600.&&F.Clock()<Previous*86400.+22.*3600.,
+       FString::Printf(TEXT("live nine o'clock follow-up on 1420 AM and visible caption, strength %.3f"),Signal)))return;
+    Shot(TEXT("return-radio"));Go(6);return;
+   }
+   if(RadioProbe&&Stage==6)
+   {
+    if(!Check(IFileManager::Get().FileSize(*(Root/TEXT("return-radio.png")))>0,TEXT("radio frame written")))return;
+    Finish(true,TEXT("PARTIAL: positioned observation, attendant gossip and live 1420 AM caption."));return;
+   }
    FVector KeptAt,KeptHome;
    const bool StillHere=Moved->PlacedKind()==K::Mug?F.Handling&&F.Handling->Coffee()>0&&F.Handling->MugWhere(KeptHome,KeptAt):
       Moved->PlacedKind()==K::Chair&&Moved->ConsoleChairFloor(S47J::Int(Moved->Save(),TEXT("chair"),-1),KeptAt);
    if(!Check(Stage==4&&StillHere&&Moved->PlacedSeen()&&Moved->PlacedAfter()&&Moved->PlacedNight()==Next
       &&Moved->PlacedUntil()>F.Clock()&&IFileManager::Get().FileSize(*(Root/TEXT("return-control.png")))>0,
       TEXT("night 24 disturbance actually noticed by the production observer")))return;
+   if(WindowProbe)
+   {
+    M->World->PlaceTruck(TEXT("diner"));M->World->Enter(TEXT("diner"));Go(7);return;
+   }
+   if(RadioProbe)
+   {
+    if(!Check(M->World->TruckHere()&&M->CarRadio&&M->Radio&&M->RadioTest.IsEmpty()&&F.TestAdvance(Previous*86400.+21.*3600.-F.Clock()),
+       TEXT("advance to nine with a real truck and no test radio")))return;
+    const FVector Truck=M->World->TruckHere()->Group.WorldPosition();
+    M->Player->Place(Truck.X,Truck.Z+3.,0.);
+    M->Player->Pitch=0.;
+    Snapshot=S47J::New();
+    M->CarRadio->Set(true,TEXT("caliche"));
+    Go(5);return;
+   }
    Finish(true,TEXT("PARTIAL: Carrier save to next evening, native disturbance and positioned observation."));return;
   }
   if(BigTest&&Stage>=90)

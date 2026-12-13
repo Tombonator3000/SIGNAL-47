@@ -32,6 +32,7 @@ struct FS47NightLineIn
  // RADIO-CONTENT-20261118: tonight's own thing once it has come and still stands out there (FS47Happenings::OutTonight, never
  // one still to come): its event id ("landing", "carcass", "cattle_ring", "missing_person", "stranded_rv", "cb_stranded"). Empty: none.
  FString TonightKind;
+ FString LurePlace;             // spoken landmark for last night's logged lure, never an anchor id
  // The kind of tonight's first call about it that was really on the air (FS47Station::TonightAired), so that a second call
  // follows only a first. Empty: none went out tonight.
  FString TonightFirst;
