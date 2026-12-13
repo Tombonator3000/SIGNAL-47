@@ -5,6 +5,9 @@
 #include "S47SaroSurfaces.h"
 #include "S47SaroLight.h"
 #include "S47Web.h"
+#include "S47WorldLayer.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "S47Obj.h"
 #include "S47Three.h"
 #include "S47Night.h"
@@ -215,9 +218,35 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
   C->RegisterComponent();C->SetWorldTransform(FTransform(S47Three::ToUE(At)));
   W->AdoptNode(C,Attach,FString(TEXT("arrival:"))+Name);S->Parts.Add(C);return C;
  };
- for(double X:{-15.8,-9.8})S->VisitorSigns.Add(Authored(TEXT("visitorSign"),VisitorMesh,FVector(X,-.6,10.85),Parent));
+ const bool bAuditEntry=FParse::Param(FCommandLine::Get(),TEXT("S47EntryAudit"));
+ int32 EntryBound=0;
+ auto FixedEntry=[&](const TCHAR* Id,const TCHAR* Name,UStaticMesh* Asset,const FVector& At,bool bRamp)
+ {
+  const FName Key(*(FString(TEXT("S47SaroPart.arrival."))+Id));
+  const FString NodeName=FString(TEXT("arrival:"))+Name;
+  const FTransform Pose(S47Three::ToUE(At));
+  int32 Node=INDEX_NONE;
+  auto* C=W->SaroLayer?W->SaroLayer->BindSaroPart(W,Key,Parent,*NodeName,Node,Asset,bRamp?&Pose:nullptr):nullptr;
+  const bool bBound=C!=nullptr;
+  if(bBound){S->Parts.Add(C);++EntryBound;}
+  else C=Authored(Name,Asset,At,Parent);
+  if(bAuditEntry)
+  {
+   const auto* N=W->Node(W->NodeOf(C));
+   const bool bNode=N&&N->Parent==Parent&&N->Comp.Get()==C&&N->Name==NodeName;
+   const bool bQuery=C->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&C->GetCollisionResponseToChannels()==FCollisionResponseContainer(ECR_Ignore);
+   UE_LOG(LogS47SaroArrival,Display,TEXT("S47 Entry id=%s bound=%d node=%d plan=%d query=%d shadow=%d slots=%d mesh=%s"),
+    Id,int32(bBound),int32(bNode),int32(C->GetComponentTransform().Equals(Pose,.0001)),int32(bQuery),int32(C->CastShadow),C->GetNumMaterials(),*C->GetStaticMesh()->GetPathName());
+   for(int32 Slot=0;Slot<C->GetNumMaterials();++Slot)
+    UE_LOG(LogS47SaroArrival,Display,TEXT("S47 Entry material id=%s slot=%d asset=%s"),Id,Slot,*GetPathNameSafe(C->GetMaterial(Slot)));
+  }
+  return C;
+ };
+ S->VisitorSigns.Add(FixedEntry(TEXT("visitorWest"),TEXT("visitorSign"),VisitorMesh,FVector(-15.8,-.6,10.85),false));
+ S->VisitorSigns.Add(FixedEntry(TEXT("visitorEast"),TEXT("visitorSign"),VisitorMesh,FVector(-9.8,-.6,10.85),false));
  const FVector EntryRoot(-6.27,0,5.22);
- S->Entrance=Authored(TEXT("rampEntrance"),EntranceMesh,EntryRoot,Parent);
+ S->Entrance=FixedEntry(TEXT("rampEntrance"),TEXT("rampEntrance"),EntranceMesh,EntryRoot,true);
+ if(bAuditEntry)UE_LOG(LogS47SaroArrival,Display,TEXT("S47 Entry ownership level=%d runtime=%d"),EntryBound,3-EntryBound);
  S->EntranceDoor=Authored(TEXT("entranceDoorDetails"),DoorMesh,EntryRoot,Hinge);
  // SARO-DOOR-20261203 (s47.look.SaroLightDoorPaint): the leaf's export paint as painted steel (a dielectric, roughness .7, its colour kept)
  for(const int32 LeafI:W->Node(Hinge)->Children)if(const FS47WebNode* LeafN=W->Node(LeafI);LeafN&&LeafN->Geo==404)if(auto* Leaf=Cast<UStaticMeshComponent>(LeafN->Comp.Get()))
@@ -369,10 +398,20 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
 void FS47SaroArrival::Update()
 {
  AS47Web* W=Web.Get();if(!W)return;const bool Shown=W->Area()==TEXT("saro");
- bLastShown=Shown;
  for(int32 I:RetiredSurfaces)if(const auto* N=W->Node(I))if(auto* C=Cast<UStaticMeshComponent>(N->Comp.Get())){C->SetVisibility(false,false);C->SetHiddenInGame(true,false);}
  for(const auto& Weak:FloorQueries)if(UPrimitiveComponent* C=Weak.Get())C->SetCollisionEnabled(Shown?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
  for(const auto& Weak:Parts)if(UPrimitiveComponent* C=Weak.Get())C->SetVisibility(Shown,false);
+ if(bLastShown!=Shown&&FParse::Param(FCommandLine::Get(),TEXT("S47EntryAudit")))
+ {
+  auto Visible=[](const UStaticMeshComponent* Part)
+  {
+   return IsValid(Part)&&Part->IsRegistered()&&Part->IsVisible()&&!Part->bHiddenInGame&&IsValid(Part->GetOwner())&&!Part->GetOwner()->IsHidden();
+  };
+  int32 Count=int32(Visible(Entrance.Get()));
+  for(const auto& Sign:VisitorSigns)Count+=int32(Visible(Sign.Get()));
+  UE_LOG(LogS47SaroArrival,Display,TEXT("S47 Entry shown=%d visible=%d"),int32(Shown),Count);
+ }
+ bLastShown=Shown;
  const US47Main* M=US47Main::Get(W);
  const double Hour=M&&M->Story?S47Timeline::Day(M->Story->Clock())/3600:12;
  const float Night=Hour<6?1.f:Hour<7?float(7-Hour):float(FMath::Clamp((Hour-17.5)/1.25,0.,1.));
@@ -468,7 +507,10 @@ bool FS47SaroArrival::Audit(TArray<FString>& Lines)const
  Check(Entrance.IsValid()&&EntranceDoor.IsValid(),TEXT("Blender entrance canopy, surround and live door hardware present"));
  if(const AS47Web* W=Web.Get())if(const auto* N=W->Node(OldRampRails))if(const auto* Rails=Cast<UStaticMeshComponent>(N->Comp.Get()))
   Check(!Rails->IsVisible()&&Rails->GetCollisionEnabled()!=ECollisionEnabled::NoCollision,TEXT("one railing a side: the export's square ramp rails hidden under the entrance's round ones, their collision kept"));
- Check(VisitorSigns.Num()==2,TEXT("two natural sized visitor signs replace three oversized boards"));
+ Check(VisitorSigns.Num()==2&&VisitorSigns[0].IsValid()&&VisitorSigns[1].IsValid()
+  &&VisitorSigns[0].Get()!=VisitorSigns[1].Get()&&VisitorSigns[0]->IsRegistered()&&VisitorSigns[1]->IsRegistered()
+  &&!VisitorSigns[0]->GetComponentLocation().Equals(VisitorSigns[1]->GetComponentLocation(),.01),
+  TEXT("two natural sized visitor signs replace three oversized boards"));
  for(const auto& Weak:VisitorSigns)if(const auto* Sign=Weak.Get())
   Check(Sign->GetStaticMesh()&&Sign->Bounds.BoxExtent.X<30&&Sign->GetCollisionEnabled()==ECollisionEnabled::NoCollision,TEXT("visitor sign less than 60cm wide; original movement authority retained"));
  if(AS47Web* W=Web.Get())if(const auto* Detail=EntranceDoor.Get())

@@ -143,8 +143,10 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
 {
  if(bDone)return;bDone=true;if(M&&M->Player)M->Player->TestMove.Reset();
  S47SaroAnchors::TestOff(false); // ANCHOR-SARO-20261203: a test that held the station's anchors off (S47DuskOrbTest) lets go
- UE_LOG(LogTemp,Display,TEXT("S47 Freeform result %s: %s"),Good?TEXT("PASS"):TEXT("FAIL"),*Why); // sluttlinja i loggen, for flettegatens regex
- auto O=S47J::New();S47J::Set(O,TEXT("status"),Good?TEXT("PASS"):TEXT("FAIL"));S47J::Set(O,TEXT("reason"),Why);S47J::Set(O,TEXT("checks"),Checks);S47J::Set(O,TEXT("diskFlowRestores"),Restores);S47J::Set(O,TEXT("scope"),FParse::Param(FCommandLine::Get(),TEXT("S47ServiceArrayTest"))?TEXT("all-array-service-native"):FParse::Param(FCommandLine::Get(),TEXT("S47TutorialContract"))?TEXT("first-shift-normal-routine"):FParse::Param(FCommandLine::Get(),TEXT("S47ArrayCapacityTest"))?TEXT("array-capacity-controlled-fixture"):FParse::Param(FCommandLine::Get(),TEXT("S47GuidanceTest"))?TEXT("guidance-state-fixtures"):FParse::Param(FCommandLine::Get(),TEXT("S47OpsNavigationTest"))?TEXT("ops-native-navigation"):FParse::Param(FCommandLine::Get(),TEXT("S47ShopBasketTest"))?TEXT("shop-multivare-native-fixture"):FParse::Param(FCommandLine::Get(),TEXT("S47CameraPickupTest"))?TEXT("camera-physical-pickup"):FParse::Param(FCommandLine::Get(),TEXT("S47PrinterTest"))?TEXT("printer-native-fixture"):FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTripHoldTest"))?TEXT("actual-trip-work-hold"):FParse::Param(FCommandLine::Get(),TEXT("S47PhotoEconomyTest"))?TEXT("photo-economy-rendered-fixture"):bFieldResume?TEXT("field-and-events"):TEXT("full"));O->SetArrayField(TEXT("evidence"),Evidence);
+ const bool Plaza=FParse::Param(FCommandLine::Get(),TEXT("S47PlazaQuickTest"));
+ const TCHAR* Verdict=Good?(Plaza?TEXT("PARTIAL"):TEXT("PASS")):TEXT("FAIL");
+ UE_LOG(LogTemp,Display,TEXT("S47 Freeform result %s: %s"),Verdict,*Why); // sluttlinja i loggen, for flettegatens regex
+ auto O=S47J::New();S47J::Set(O,TEXT("status"),Verdict);S47J::Set(O,TEXT("reason"),Why);S47J::Set(O,TEXT("checks"),Checks);S47J::Set(O,TEXT("diskFlowRestores"),Restores);S47J::Set(O,TEXT("scope"),FParse::Param(FCommandLine::Get(),TEXT("S47ServiceArrayTest"))?TEXT("all-array-service-native"):FParse::Param(FCommandLine::Get(),TEXT("S47TutorialContract"))?TEXT("first-shift-normal-routine"):FParse::Param(FCommandLine::Get(),TEXT("S47ArrayCapacityTest"))?TEXT("array-capacity-controlled-fixture"):FParse::Param(FCommandLine::Get(),TEXT("S47GuidanceTest"))?TEXT("guidance-state-fixtures"):FParse::Param(FCommandLine::Get(),TEXT("S47OpsNavigationTest"))?TEXT("ops-native-navigation"):FParse::Param(FCommandLine::Get(),TEXT("S47ShopBasketTest"))?TEXT("shop-multivare-native-fixture"):FParse::Param(FCommandLine::Get(),TEXT("S47CameraPickupTest"))?TEXT("camera-physical-pickup"):FParse::Param(FCommandLine::Get(),TEXT("S47PrinterTest"))?TEXT("printer-native-fixture"):FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTripHoldTest"))?TEXT("actual-trip-work-hold"):FParse::Param(FCommandLine::Get(),TEXT("S47PhotoEconomyTest"))?TEXT("photo-economy-rendered-fixture"):bFieldResume?TEXT("field-and-events"):TEXT("full"));O->SetArrayField(TEXT("evidence"),Evidence);
  if(FParse::Param(FCommandLine::Get(),TEXT("S47FieldPlanTest")))S47J::Set(O,TEXT("scope"),TEXT("field-plan-disk-continue"));
  if(FParse::Param(FCommandLine::Get(),TEXT("S47PrinterLegacyQueueTest")))S47J::Set(O,TEXT("scope"),TEXT("legacy-printer-queue-regression"));
  if(FParse::Param(FCommandLine::Get(),TEXT("S47NightWorkTest")))S47J::Set(O,TEXT("scope"),TEXT("night-work-state-fixtures"));
@@ -297,7 +299,13 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
   S47J::Set(O,TEXT("scope"),TEXT("convent-back-walk"));
   S47J::Set(O,TEXT("method"),TEXT("Developer case 0. One placement in the sacristy, walker TestMove, camera Pick and OnUse. Two disk restores via GameState and StartGame, opposite live latch before each load. No menu input."));
  }
- FFileHelper::SaveStringToFile(S47J::Write(O,true),*(Root/TEXT("result.json")));
+ if(Plaza)
+ {
+  S47J::Set(O,TEXT("scope"),TEXT("partial-plaza-22-24-29"));
+  S47J::Set(O,TEXT("partial"),true);
+  S47J::Set(O,TEXT("method"),TEXT("PARTIAL: controlled clock, placement, view and director hush. Live Plaza claims only. No route, full T or ordinary discovery verdict."));
+ }
+ if(!FFileHelper::SaveStringToFile(S47J::Write(O,true),*(Root/TEXT("result.json")))&&Plaza)Good=false;
  FPlatformMisc::RequestExitWithStatus(false,Good?0:1);
 }
 bool FS47FreeformTest::Restore(const FString& Name)
@@ -2423,10 +2431,25 @@ void FS47FreeformTest::Step(double Dt)
   FString ShadeShotsArg; // SHADE-SHOTS-20261203 (-S47ShadeShots=<dir>)
   FString AnchorShotsArg; // ANCHOR-SHOTS-20261203 (-S47AnchorShots=<dir>)
   FString FeltShotsArg; // FELT-SHOTS-20261204 (-S47FeltShots=<dir>)
-  bInit=true;if(!FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47ServiceArrayTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47OpsRecordsTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47TerminalShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47AlarmLampShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47TelexShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47PropFixShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47PoleShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47FeederShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47RainShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47CattleRigShots"))&&!FParse::Value(FCommandLine::Get(),TEXT("S47TuneShots="),TuneShotsArg)&&!FParse::Value(FCommandLine::Get(),TEXT("S47ShadeShots="),ShadeShotsArg)&&!FParse::Value(FCommandLine::Get(),TEXT("S47MarkWorldShots="),MarkWorldArg)&&!FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShots="),AnchorShotsArg)&&!FParse::Value(FCommandLine::Get(),TEXT("S47FeltShots="),FeltShotsArg)){bDone=true;return;} // -S47Freeform -S47OpsRecordsTest (flettegatens ekstraprøve) kjører uten -S47FreeformTest
+  bInit=true;if(!FParse::Param(FCommandLine::Get(),TEXT("S47PlazaQuickTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47ServiceArrayTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47OpsRecordsTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47TerminalShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47AlarmLampShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47TelexShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47PropFixShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47PoleShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47FeederShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47RainShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47CattleRigShots"))&&!FParse::Value(FCommandLine::Get(),TEXT("S47TuneShots="),TuneShotsArg)&&!FParse::Value(FCommandLine::Get(),TEXT("S47ShadeShots="),ShadeShotsArg)&&!FParse::Value(FCommandLine::Get(),TEXT("S47MarkWorldShots="),MarkWorldArg)&&!FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShots="),AnchorShotsArg)&&!FParse::Value(FCommandLine::Get(),TEXT("S47FeltShots="),FeltShotsArg)){bDone=true;return;} // -S47Freeform -S47OpsRecordsTest (flettegatens ekstraprøve) kjører uten -S47FreeformTest
   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   Root=FPaths::ProjectSavedDir()/TEXT("FreeformTest");IFileManager::Get().MakeDirectory(*Root,true);
   if(!Check(User.StartsWith(TEXT("/tmp/")),TEXT("explicit isolated temporary profile required")))return;
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47PlazaQuickTest")))
+  {
+   TArray<FString> Tokens,Switches;
+   FCommandLine::Parse(FCommandLine::Get(),Tokens,Switches);
+   int32 Modes=0,Dirs=0;
+   bool Clean=true;
+   for(const FString& Arg:Switches)
+   {
+    if(Arg==TEXT("S47AnchorShotsT=only"))++Modes;
+    else if(Arg.StartsWith(TEXT("S47AnchorShots="))&&Arg.Len()>FCString::Strlen(TEXT("S47AnchorShots=")))++Dirs;
+    else if(Arg.StartsWith(TEXT("S47"))&&Arg!=TEXT("S47PlazaQuickTest")&&Arg!=TEXT("S47Freeform")
+         &&Arg!=TEXT("S47NoStartup")&&Arg!=TEXT("S47Relaunched"))Clean=false;
+   }
+   if(!Clean||Modes!=1||Dirs!=1){Finish(false,TEXT("Plaza only: exclusive -S47AnchorShots=<dir> -S47AnchorShotsT=only required"));return;}
+  }
   const bool TubeProbe=FParse::Param(FCommandLine::Get(),TEXT("S47TubeSwitchTest"));
   if(TubeProbe||FParse::Param(FCommandLine::Get(),TEXT("S47BenchFeederTest")))
   {

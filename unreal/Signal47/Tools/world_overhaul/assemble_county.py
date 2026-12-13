@@ -40,6 +40,34 @@ def identity(stream):
                                        scale.x - 1, scale.y - 1, scale.z - 1))
 
 
+def check_entry(actor, tag, channels):
+    # The door hardware and collision rails stay on the original animated rig.
+    require(tag in ENTRY_MODELS and isinstance(actor, unreal.StaticMeshActor), 'unexpected entry part ' + tag)
+    c = actor.static_mesh_component
+    model = 'SM_Arrival_' + ENTRY_MODELS[tag]
+    require(c and actor.root_component == c and not actor.get_attach_parent_actor()
+            and not c.get_attach_parent() and not c.get_children_components(False)
+            and len(actor.get_components_by_class(unreal.PrimitiveComponent)) == 1
+            and not actor.is_hidden_ed() and actor.get_editor_property('hidden') and actor.get_actor_enable_collision()
+            and not actor.get_editor_property('is_editor_only_actor') and not c.get_editor_property('is_editor_only')
+            and c.get_editor_property('mobility') == unreal.ComponentMobility.MOVABLE
+            and c.get_editor_property('visible') and not c.get_editor_property('hidden_in_game')
+            and not c.get_editor_property('can_ever_affect_navigation') and not c.get_editor_property('generate_overlap_events')
+            and c.get_collision_enabled() == unreal.CollisionEnabled.NO_COLLISION
+            and all(c.get_collision_response_to_channel(ch) == unreal.CollisionResponseType.ECR_IGNORE for ch in channels)
+            and c.static_mesh and c.static_mesh.get_path_name() == '/Game/Signal47/Art/ArrivalEntrance/' + model + '.' + model
+            and c.get_num_materials() > 0 and all(c.get_material(i) for i in range(c.get_num_materials())),
+            'invalid entry model, materials or collision ' + tag)
+    t = c.get_world_transform()
+    require(all(getattr(t.scale3d, axis) > 0 for axis in 'xyz'), 'invalid entry scale ' + tag)
+    if tag == ENTRY + 'rampEntrance':
+        require(all(abs(getattr(t.translation, k) - v) < .0001 and abs(getattr(t.scale3d, k) - 1.) < .0001
+                    and abs(getattr(t.rotation, k)) < .0001 for k, v in zip('xyz', (-627, 522, 0))),
+                'entry canopy outside the fixed ramp and door')
+    else:
+        require(unreal.SystemLibrary.get_component_bounds(c)[1].x < 30., 'visitor sign too wide ' + tag)
+
+
 def check_wing(actor, tag, expected, channels):
     require(tag in expected and len(actor.tags) == 1, 'unexpected EastWing key ' + tag)
     c = actor.static_mesh_component
@@ -66,6 +94,10 @@ def check_wing(actor, tag, expected, channels):
                 and shell.wear.pose(actor) == [0.] * 6 + [1.] * 3, 'shell alignment ' + tag)
 
 
+PRE_ENTRY = '2b0d364a23882972c791b3d67a9997090cff8c09815170f13badb1f432f57e1f'
+ENTRY = 'S47SaroPart.arrival.'
+ENTRY_MODELS = {ENTRY + 'visitorWest': 'VisitorSign', ENTRY + 'visitorEast': 'VisitorSign',
+                ENTRY + 'rampEntrance': 'Entrance'}
 DESK = 'S47SaroPart.desk.'
 PRE_DESK = '0e73cde7ae4bc67de0347bc16269ec4033332223a8c29c8bc53194da110bc8c7'
 DALE = 'S47SaroPart.dale.'
@@ -356,6 +388,7 @@ def assemble(mode):
     control_present = 0
     dale, present, saro_guids = {} if legacy else office_paths(), 0, set()
     old_saro = (PRE_DALE, PRE_CONTROL, arrival.ORIGINAL, PRE_FIELD_SARO, PRE_APRON, PRE_DESK)
+    entry = {} if saro in (*old_saro, PRE_ENTRY) else ENTRY_MODELS
     desk, desk_present = {} if saro in old_saro else office_paths(desk=True), 0
     town_sha = hashlib.sha256((MAPS / 'Caliche_Town.umap').read_bytes()).hexdigest()
     mesa = set() if town_sha == PRE_MESA else MESA_KEYS
@@ -416,7 +449,9 @@ def assemble(mode):
                     role = tag
                     require(name == owner and tag.casefold() not in keys, 'wrong owner or duplicate ' + tag)
                     if prefix in ('S47SaroPart.', 'S47TownPart.'):
-                        if tag.startswith(DALE):
+                        if tag.startswith(ENTRY):
+                            check_entry(actor, tag, channels)
+                        elif tag.startswith(DALE):
                             present += int(check_optional_saro(actor, tag, dale, channels, trace=True))
                         elif tag.startswith(DESK):
                             desk_present += int(check_optional_saro(actor, tag, desk, channels, trace=True))
@@ -506,8 +541,9 @@ def assemble(mode):
     unreal.log(f'S47 Control: {len(control)} placements, {control_present} present')
     require({k for k in keys if k.startswith(arrival.PREFIX.casefold())} == {k.casefold() for k in arrival_keys},
             'arrival key set')
-    require(counts['SARO_Observatory'] - len(dale) - len(desk) - len(control) - len(arrival_keys) == 487 + added[OBSERVATORY] and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
-    for prefix, expected in [('s47saropart.', 177 + len(dale) + len(desk) + len(control)), (toilet.PREFIX.casefold(), 6), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
+    require({k for k in keys if k.startswith(ENTRY.casefold())} == {k.casefold() for k in entry}, 'entry key set')
+    require(counts['SARO_Observatory'] - len(entry) - len(dale) - len(desk) - len(control) - len(arrival_keys) == 487 + added[OBSERVATORY] and {k.casefold() for k in expected_wing} <= keys, 'SARO count or EastWing keys')
+    for prefix, expected in [('s47saropart.', 177 + len(entry) + len(dale) + len(desk) + len(control)), (toilet.PREFIX.casefold(), 6), (lab.PREFIX.casefold(), 10), ('s47saropart.records.', 96), ('s47saropart.eastwing.', 59),
                              ('s47saropart.eastwing.eastwingprop_', 54), (shell.PREFIX.casefold(), 5),
                              ('s47sarodecal.', 289 + len(arrival_keys)), ('s47townpart.', 729 + len(mesa) + len(boxes) + len(yard)), ('s47townpart.convent.', 105 + len(boxes)),
                              ('s47towndecal.', 148), ('s47townlight_', 138), ('s47anchor.saro.', 20 + added[OBSERVATORY]), ('s47anchor.town.', 12 + added[TOWN])]:

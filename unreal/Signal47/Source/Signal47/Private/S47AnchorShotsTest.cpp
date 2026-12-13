@@ -1,5 +1,6 @@
 #include "S47FreeformTest.h"
 #include "S47ArrayShot.h"
+#include "UnrealClient.h"
 #include "S47FieldRadio.h"
 #include "S47SaroAnchors.h"
 #include "S47LoudSlots.h"
@@ -135,6 +136,8 @@ namespace S47AnchorShotsLocal
   FString ModeD=TEXT("not started");
   int32 TMode=0; // ANCHOR-TOWN-20261204: 0 no part T, 1 after the rest, 2 T alone
   FString ModeT=TEXT("not started");
+  FVector PlazaStart=FVector::ZeroVector;
+  double PlazaLook=-1;
   int32 TI=0;bool bTForced=false,bTEnter=false;
   bool bDForced=false,bDTurned=false; // FORCED: the test asks the hold itself; the dishes turned by it
   double DPastAt=-1,DHopAt=-1; // the age the clock passed 00:41 at; the last hop
@@ -160,6 +163,11 @@ namespace S47AnchorShotsLocal
   {S47TownAnchors::EAnchor::GasForecourt,17,22.5,TEXT("road")},
   {S47TownAnchors::EAnchor::DinerWindow,17,23.,TEXT("diner")},
   {S47TownAnchors::EAnchor::Room6Window,22,23.5,TEXT("saro")},
+  {S47TownAnchors::EAnchor::PlazaMarquee,29,23.,TEXT("road")},
+ };
+ const FAsTownRow PlazaOnly[]={
+  {S47TownAnchors::EAnchor::PlazaMarquee,22,23.,TEXT("road")},
+  {S47TownAnchors::EAnchor::PlazaMarquee,24,23.,TEXT("road")},
   {S47TownAnchors::EAnchor::PlazaMarquee,29,23.,TEXT("road")},
  };
  constexpr double AsLumaMin=4.;     // a picture's mean luminance (0..255) under this is black
@@ -373,6 +381,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
 {
  using namespace S47AnchorShotsLocal;
  Age+=FMath::Min(Dt,.2);
+ const bool Plaza=FParse::Param(FCommandLine::Get(),TEXT("S47PlazaQuickTest"));
  // ---- the end: the summary file, the log tap let go, one verdict ----
  const auto End=[&](const FString& Why)
  {
@@ -382,6 +391,21 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   if(AsRun.CMode!=0)Out+=FString::Printf(TEXT("C control room window (s47.anchor.Saro %d): %s\n\n"),S47SaroAnchors::On()?1:0,*AsRun.ModeC);
   if(AsRun.DMode!=0)Out+=FString::Printf(TEXT("D night 1's turn at 00:41 from the window (s47.anchor.Saro %d): %s\n\n"),S47SaroAnchors::On()?1:0,*AsRun.ModeD);
   if(AsRun.TMode!=0)Out+=FString::Printf(TEXT("T Caliche's six anchors (s47.anchor.Town %d): %s\n\n"),S47TownAnchors::On()?1:0,*AsRun.ModeT);
+  if(Plaza)
+  {
+   Out=TEXT("PARTIAL Plaza only: 22/24/29 at 23:00. Clock advanced, walker placed, director hushed, view steered. No forced grants. Review all six frames.\n");
+   bool Images=AsRun.Files.Num()==6&&!FScreenshotRequest::IsScreenshotRequested();
+   for(const FString& Name:AsRun.Files)
+   {
+    double L=0.;FString Reason;
+    const bool Read=AsLuma(Root/Name,L,Reason);
+    Out+=FString::Printf(TEXT("%s mean %.2f %s\n"),*Name,L,*Reason);
+    Images&=Read&&L>=AsLumaMin;
+   }
+   if(!Images||AsRun.TI!=3||AsRun.Steps.Num()!=16||AsRun.bSkip)
+    AsStep(TEXT("Plaza coverage"),TEXT("FAIL"),TEXT("expected three nights, 16 checks and six readable non-black frames"));
+   for(FAsStep& S:AsRun.Steps)if(S.Verdict!=TEXT("PASS"))S.Verdict=TEXT("FAIL");
+  }
   for(const FAsStep& S:AsRun.Steps)
   {
    Out+=FString::Printf(TEXT("%-10s %s: %s\n"),*S.Verdict,*S.Name,*S.Detail);
@@ -392,11 +416,18 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   Out+=TEXT("\nnotes:\n");for(const FString& N:AsRun.Notes)Out+=TEXT("  ")+N+TEXT("\n");
   Out+=TEXT("\nanchor and gaze lines in the log:\n");
   if(AsRun.Tap)for(const FString& L:AsRun.Tap->Copy())Out+=TEXT("  ")+L+TEXT("\n");
-  Out+=FString::Printf(TEXT("\nresult: %s (%s)\n"),AsRun.bSkip?TEXT("SKIP"):bAll?TEXT("PASS"):TEXT("FAIL"),*Why);
-  if(!Root.IsEmpty())FFileHelper::SaveStringToFile(Out,*(Root/TEXT("anchor-shots.txt")));
+  const TCHAR* Result=Plaza?(bAll?TEXT("PARTIAL"):TEXT("FAIL")):AsRun.bSkip?TEXT("SKIP"):bAll?TEXT("PASS"):TEXT("FAIL");
+  Out+=FString::Printf(TEXT("\nresult: %s (%s)\n"),Result,*Why);
+  if(!Root.IsEmpty()&&!FFileHelper::SaveStringToFile(Out,*(Root/TEXT("anchor-shots.txt")))&&Plaza)bAll=false;
   if(AsRun.Tap&&GLog){GLog->RemoveOutputDevice(AsRun.Tap);delete AsRun.Tap;AsRun.Tap=nullptr;}
   if(M&&M->Player)M->Player->Pitch=0;
   if(M&&M->Freeform&&M->Freeform->Director)M->Freeform->Director->TestHush(false);
+  if(Plaza)
+  {
+   UE_LOG(LogTemp,Display,TEXT("S47: anchor shots Plaza only 22/24/29 (%d steps passed, %s)"),Passed,bAll?TEXT("PARTIAL"):TEXT("FAIL"));
+   Finish(bAll,FString::Printf(TEXT("Plaza only: %s (%s)"),bAll?TEXT("PARTIAL"):TEXT("FAIL"),*Why));
+   return;
+  }
   UE_LOG(LogTemp,Display,TEXT("S47: anchor shots done (%d steps passed, %s)"),Passed,AsRun.bSkip?TEXT("SKIP"):bAll?TEXT("PASS"):TEXT("FAIL"));
   Finish(bAll,FString::Printf(TEXT("anchor shots: %s (%s)"),AsRun.bSkip?TEXT("SKIP"):bAll?TEXT("every step held"):TEXT("a step failed"),*Why));
   FPlatformMisc::RequestExit(false);
@@ -436,6 +467,23 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   FString Dir;FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShots="),Dir);
   AsRun=FAsRun();
   if(Dir.IsEmpty()){AsStep(TEXT("setup"),TEXT("FAIL"),TEXT("-S47AnchorShots=<dir> names a folder"));End(TEXT("no folder"));return;}
+  if(Plaza)
+  {
+   FString User,Only;
+   FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
+   FPaths::NormalizeDirectoryName(User);
+   const FString Base=FPaths::GetPath(User);
+   UWorld* World=M->Web->GetWorld();
+   if(!Base.StartsWith(TEXT("/tmp/s47-plaza-"),ESearchCase::CaseSensitive)||FPaths::GetPath(Base)!=TEXT("/tmp")
+      ||User!=(Base/TEXT("run"))||Dir!=(Base/TEXT("shots"))||IFileManager::Get().DirectoryExists(*Dir)
+      ||!World||World->WorldType!=EWorldType::Game||World->GetOutermost()->GetName()!=TEXT("/Game/Signal47/Maps/CalicheCounty_Main")
+      ||!M->Flow->bDevRun||!S47TownAnchors::On()||!S47Gaze::LogOn()||!S47LoudSlots::On()
+      ||!FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShotsT="),Only)||Only!=TEXT("only"))
+   {
+    AsStep(TEXT("Plaza setup"),TEXT("FAIL"),TEXT("requires fresh /tmp/s47-plaza-*/run and sibling shots, Main, town-only, gaze and loud slots"));
+    End(TEXT("invalid Plaza setup"));return;
+   }
+  }
   Root=FPaths::ConvertRelativePathToFull(Dir);IFileManager::Get().MakeDirectory(*Root,true);
   AsRun.Tap=new FAsTap();if(GLog)GLog->AddOutputDevice(AsRun.Tap);
   UE_LOG(LogTemp,Display,TEXT("S47: anchor shots dir: %s"),*Root);
@@ -1171,15 +1219,21 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   AsRun.TI=0;AsRun.bTEnter=false;AsRun.bTForced=false;
   Go(101,.5);return;
  }
- const int32 TCount=UE_ARRAY_COUNT(AsTown);
+ const int32 TCount=Plaza?UE_ARRAY_COUNT(PlazaOnly):UE_ARRAY_COUNT(AsTown);
  if(AsRun.TI>=TCount)
  {
   S47LoudSlots::SetForTest(-1);D.TestHush(false);
+  if(Plaza){End(TEXT("three scripted Plaza nights, manual visual review required"));return;}
   End(AsRun.TMode==2?TEXT("the town's anchors run"):TEXT("the anchors and the town's run"));return;
  }
- const FAsTownRow& TR=AsTown[AsRun.TI];
+ const FAsTownRow& TR=Plaza?PlazaOnly[AsRun.TI]:AsTown[AsRun.TI];
  const S47TownAnchors::FDef& TD=S47TownAnchors::Def(TR.K);
- const FString Tag=FString::Printf(TEXT("T%d %s"),AsRun.TI+1,TD.Id);
+ const FString Tag=Plaza?FString::Printf(TEXT("Plaza%d %s"),TR.Night,TD.Id):FString::Printf(TEXT("T%d %s"),AsRun.TI+1,TD.Id);
+ if(Plaza&&Stage>=102&&(Night!=TR.Night||HourNow<23.||HourNow>=24.||M->World->Area!=TR.Area||M->Web->Area()!=TR.Area
+    ||!S47Gaze::LogOn()||!S47LoudSlots::On()||AsRun.bTForced))
+ {
+  AsStep(Tag,TEXT("FAIL"),TEXT("night, area or live switches changed"));End(TEXT("Plaza context"));return;
+ }
  const auto TNext=[&](){if(AsRun.bTForced)S47LoudSlots::SetForTest(-1);AsRun.bTForced=false;AsRun.bTEnter=false;++AsRun.TI;Go(101,1.);};
  const auto TLine=[&](const TCHAR* After)->FString{return Heard(*(FString(TEXT("S47: anchor "))+TD.Id+After));};
  // what is shown now (else the Stage; else ahead)
@@ -1210,7 +1264,20 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   }
   const double H=S47TownAnchors::NightHourOf(TR.Hour);
   const double Want=double(TR.Night-1)*86400.+H*3600.;
-  if(F.Clock()<Want)F.TestAdvance(Want-F.Clock());
+  if(Plaza)
+  {
+   // Do not advance while standing on the previous Seat. The next act could start before Mark().
+   if(AsRun.TI==0)AsRun.PlazaStart=P->Pos;
+   else P->Place(AsRun.PlazaStart.X,AsRun.PlazaStart.Z,P->Yaw);
+   double X=0,Z=0;
+   if(M->Web->Area()!=TR.Area||!S47OpenLand::RoadOf(TR.Area,P->Pos.X,P->Pos.Z,X,Z)
+      ||S47TownAnchors::OnSeat(S47TownAnchors::Get(TR.K),X,Z)||S47TownAnchors::HoldingNow()
+      ||F.Clock()>=Want||!F.TestAdvance(Want-F.Clock())||!FMath::IsNearlyEqual(F.Clock(),Want,.01))
+   {
+    AsStep(Tag,TEXT("FAIL"),TEXT("expected idle off-seat road start and exact advance to 23:00"));End(TEXT("Plaza clock"));return;
+   }
+  }
+  else if(F.Clock()<Want)F.TestAdvance(Want-F.Clock());
   const int32 NightT=FS47FreeformSession::NightOf(F.Clock());
   const double HourT=FMath::Fmod(F.Clock(),86400.)/3600.;
   AsNote(FString::Printf(TEXT("%s: night %d %.2f h (wanted night %d %.2f h), in %s, seed %d"),*Tag,NightT,HourT,TR.Night,TR.Hour,*M->World->Area,F.Seed()));
@@ -1226,6 +1293,10 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
  {
   Clear();
   const S47TownAnchors::FAnchor& TA=S47TownAnchors::Get(TR.K);
+  if(Plaza&&(!TA.bLiveSeat||!TA.bLiveStage||S47TownAnchors::HoldingNow()||S47LoudSlots::Had(S47LoudSlots::ESys::Glimpse,Night,TD.Id)))
+  {
+   AsStep(Tag,TEXT("FAIL"),TEXT("missing live points or existing claim"));End(TEXT("Plaza reset"));return;
+  }
   const FVector Seat=S47OpenLand::FromRoad(M->Web->Area(),TA.SeatX,TA.SeatZ);
   P->Place(Seat.X,Seat.Z,P->Yaw);
   TAway();
@@ -1237,6 +1308,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   AsStep(Tag+TEXT(" 0 on its Seat"),bSeat&&bIn==TD.bSeatIndoors&&bFree?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("road %.1f %.1f (Seat %.1f %.1f r %.0f), indoors %d (wanted %d), free tonight %d, %s"),
    Rx,Rz,TA.SeatX,TA.SeatZ,TA.SeatM,bIn?1:0,TD.bSeatIndoors?1:0,bFree?1:0,TA.bLiveSeat?TEXT("live Seat"):TA.bFromMarks?TEXT("from the marks"):TEXT("the table")));
   if(!(bSeat&&bIn==TD.bSeatIndoors&&bFree)){TNext();return;}
+  if(Plaza)AsRun.PlazaLook=-1.;
   Mark();Go(103,0);return;
  }
  // ---- 103: until it shows (looking away; the bell and the window show at once) ----
@@ -1251,7 +1323,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   }
   const FString Yield=TLine(TEXT(": yields"));
   if(!Yield.IsEmpty()){AsStep(Tag+TEXT(" 1 it shows"),TEXT("UNVERIFIED"),Yield.TrimStartAndEnd());TNext();return;}
-  if(!AsRun.bTForced&&Age-At>15)
+  if(!Plaza&&!AsRun.bTForced&&Age-At>15)
   {
    AsRun.bTForced=true;S47LoudSlots::SetForTest(0);
    const FString Waits=TLine(TEXT(": waits"));
@@ -1265,21 +1337,40 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   }
   return;
  }
+ if(Plaza&&(Stage==104||Stage==105))
+ {
+  FVector AtNow;
+  const TCHAR* Holding=S47TownAnchors::HoldingNow();
+  if(!Holding||FCString::Strcmp(Holding,TD.Id)!=0||!S47TownAnchors::ShownAt(AtNow)
+     ||!S47LoudSlots::Had(S47LoudSlots::ESys::Glimpse,Night,TD.Id)||S47TownAnchors::Free(TR.K,F.Seed(),Night))
+  {
+   AsStep(Tag,TEXT("FAIL"),TEXT("live Plaza show, spent anchor and actual slot required"));End(TEXT("Plaza observation"));return;
+  }
+ }
  // ---- 104: tN_away ----
  if(Stage==104)
  {
   TAway();
   const double Off=AsOff(P,TStage());
-  Shoot(FString::Printf(TEXT("t%d_away"),AsRun.TI+1),FString::Printf(TEXT("%s, what it shows %.0f deg off the view"),TD.Id,Off));
+  if(Plaza&&(Off<=S47Gaze::GlanceDeg||FScreenshotRequest::IsScreenshotRequested()))
+  {
+   AsStep(Tag,TEXT("FAIL"),TEXT("unexpected sight or pending screenshot"));End(TEXT("Plaza image"));return;
+  }
+  Shoot(Plaza?FString::Printf(TEXT("plaza%d_away"),Night):FString::Printf(TEXT("t%d_away"),AsRun.TI+1),FString::Printf(TEXT("%s, what it shows %.0f deg off the view"),TD.Id,Off));
   Go(105,.3);return;
  }
  // ---- 105: the view on what is shown, held 3 s; tN_look ----
  if(Stage==105)
  {
   AsAim(P,TStage());
-  if(Age-At<3.)return;
+  if(Plaza&&AsRun.PlazaLook<0.)AsRun.PlazaLook=Age;
+  if(Age-(Plaza?AsRun.PlazaLook:At)<3.)return;
   const double Off=AsOff(P,TStage());
-  Shoot(FString::Printf(TEXT("t%d_look"),AsRun.TI+1),FString::Printf(TEXT("%s, %.1f deg off the view"),TD.Id,Off));
+  if(Plaza&&(FScreenshotRequest::IsScreenshotRequested()))
+  {
+   AsStep(Tag,TEXT("FAIL"),TEXT("unexpected sight or pending screenshot"));End(TEXT("Plaza image"));return;
+  }
+  Shoot(Plaza?FString::Printf(TEXT("plaza%d_look"),Night):FString::Printf(TEXT("t%d_look"),AsRun.TI+1),FString::Printf(TEXT("%s, %.1f deg off the view"),TD.Id,Off));
   AsStep(Tag+TEXT(" 2 looked at 3 s"),Off>=0&&Off<=S47Gaze::SeenDeg?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("%.1f deg off the view (%.0f wanted), %s"),Off,S47Gaze::SeenDeg,S47TownAnchors::HoldingNow()?TEXT("still up"):TEXT("already over")));
   Go(106,0);return;
  }
@@ -1290,13 +1381,37 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   const FString Gz=Heard(*(FString(TEXT("S47: gaze "))+TD.Id));
   const FString Over=TLine(TEXT(": over"));
   if((Gz.IsEmpty()||Over.IsEmpty())&&Age-At<TD.WaitS+S47TownAnchors::GoS+10.)return;
+  if(Plaza)
+  {
+   const auto Records=S47Gaze::Records().FilterByPredicate([&](const S47Gaze::FRecord& R){return R.Night==Night&&R.Id==TD.Id;});
+   if(Records.Num()!=1||Records[0].Verdict!=S47Gaze::EVerdict::Seen||Records[0].Secs<S47Gaze::SeenSecs)
+   {
+    AsStep(Tag,TEXT("FAIL"),TEXT("expected one real seen record for this night"));End(TEXT("Plaza observation"));return;
+   }
+  }
+  if(Plaza&&(!Gz.Contains(TEXT("town:plaza_marquee seen "))||!Over.Contains(TEXT("over (gone; seen after "))
+     ||S47TownAnchors::HoldingNow()||TLine(TEXT(": goes (seen after ")).IsEmpty()
+     ||(Night!=29&&!TLine(TEXT(": night 29,")).IsEmpty())))
+  {
+   AsStep(Tag,TEXT("FAIL"),TEXT("missing fresh seen/gone sequence or stale refuge"));End(TEXT("Plaza gaze"));return;
+  }
   if(!AsRun.bGazeLog)AsStep(Tag+TEXT(" 3 gaze line"),TEXT("SKIP"),TEXT("s47.gaze.Log 0"));
   else AsStep(Tag+TEXT(" 3 gaze line 'seen'"),Gz.Contains(TEXT(" seen"))?TEXT("PASS"):TEXT("FAIL"),Gz.IsEmpty()?FString(TEXT("no gaze line")):Gz.TrimStartAndEnd());
   AsStep(Tag+TEXT(" 4 it is over"),Over.IsEmpty()?TEXT("FAIL"):TEXT("PASS"),Over.IsEmpty()?FString(TEXT("no 'over' line")):Over.TrimStartAndEnd());
   if(TR.K==S47TownAnchors::EAnchor::PlazaMarquee&&TR.Night==S47TownAnchors::RefugeNight)
   {
    const FString Ref=TLine(TEXT(": night 29, the marquee's light is up"));
-   AsStep(Tag+TEXT(" 5 night 29's refuge light"),Ref.IsEmpty()?TEXT("FAIL"):TEXT("PASS"),Ref.IsEmpty()?FString(TEXT("no refuge line")):Ref.TrimStartAndEnd());
+   bool bLightOk=!Ref.IsEmpty();
+   if(Plaza)
+   {
+    double StageY=0.,LampY=0.;
+    FVector Actual;
+    bLightOk=bLightOk&&Ref.Contains(TEXT(", ground 1, "))&&Ref.Contains(TEXT(", registered 1, visible 1"))
+     &&FParse::Value(*Ref,TEXT("stage "),StageY)&&FParse::Value(*Ref,TEXT("lamp "),LampY)
+     &&S47TownAnchors::StageScene(M,TR.K,Actual)&&FMath::IsNearlyEqual(StageY,Actual.Y,.002)
+     &&FMath::IsNearlyEqual(LampY,StageY-.8,.002);
+   }
+   AsStep(Tag+TEXT(" 5 night 29's refuge light"),bLightOk?TEXT("PASS"):TEXT("FAIL"),Ref.IsEmpty()?FString(TEXT("no refuge line")):Ref.TrimStartAndEnd());
   }
   TNext();return;
  }

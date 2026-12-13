@@ -74,7 +74,8 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
  const bool bStorage = Tag.ToString().StartsWith(TEXT("S47SaroPart.records."));
  const bool bRestroom = Tag.ToString().StartsWith(TEXT("S47SaroPart.toilet."));
  const bool bControl = Tag.ToString().StartsWith(TEXT("S47SaroPart.control."));
- if (!Found && (bStorage || bControl)) return nullptr; // Older maps lack these actors.
+ const bool bEntry = Tag.ToString().StartsWith(TEXT("S47SaroPart.arrival."));
+ if (!Found && (bStorage || bControl || bEntry)) return nullptr; // Older maps lack these actors.
  if (!Found) { UE_LOG(LogTemp, Warning, TEXT("S47: missing %s, using runtime mesh"), *Tag.ToString()); return nullptr; }
  int32 Keys = 0;
  for (FName Key : Found->Tags) if (Key.ToString().StartsWith(TEXT("S47SaroPart."))) ++Keys;
@@ -142,14 +143,33 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
     return nullptr;
    }
  }
+ if (bEntry)
+ {
+  TInlineComponentArray<UPrimitiveComponent*> Primitives(Found);
+  // A sign can be repositioned. The round rails must still cover the original collision.
+  bool bReady = Expected && IsValid(C) && C->GetStaticMesh() == Expected && Found->IsHidden()
+      && !C->GetAttachParent() && C->GetAttachChildren().IsEmpty()
+      && !C->CanEverAffectNavigation() && !C->GetGenerateOverlapEvents()
+      && Primitives.Num() == 1 && Primitives[0] == C
+      && !Found->IsEditorOnly() && C->GetVisibleFlag() && C->Mobility == EComponentMobility::Movable
+      && C->GetComponentScale().GetMin() > 0. && C->BodyInstance.GetCollisionEnabled(false) == ECollisionEnabled::NoCollision
+      && C->GetCollisionResponseToChannels() == FCollisionResponseContainer(ECR_Ignore)
+      && (RequiredTransform || C->Bounds.BoxExtent.X < 30.) && C->GetNumMaterials() > 0;
+  for (int32 Slot = 0; bReady && Slot < C->GetNumMaterials(); ++Slot) bReady = IsValid(C->GetMaterial(Slot));
+  if (!bReady)
+  {
+   UE_LOG(LogTemp, Error, TEXT("S47: invalid entry %s, keeping runtime geometry"), *Tag.ToString());
+   return nullptr;
+  }
+ }
  // The six original surfaces share the origin. Archive pieces are individually placed
  // in the editor and their atlas labels follow the live transform in RecordsRoom.
  if (Keys != 1 || Found->GetLevel() != Level || !IsValid(C) || C->GetOwner() != Found || !C->IsRegistered()
-     || !C->GetStaticMesh() || (Expected && C->GetStaticMesh() != Expected) || (!bControl && !Found->GetActorEnableCollision())
+     || !C->GetStaticMesh() || (Expected && C->GetStaticMesh() != Expected) || (!bControl && !bEntry && !Found->GetActorEnableCollision())
      || C->GetCollisionEnabled() != ECollisionEnabled::NoCollision || C->bHiddenInGame
      || C->GetComponentTransform().ContainsNaN()
      || (RequiredTransform && !C->GetComponentTransform().Equals(*RequiredTransform, bStorage ? .001 : .0001))
-     || (!RequiredTransform && !bStorage && !bControl)
+     || (!RequiredTransform && !bStorage && !bControl && !bEntry)
      || (bRestroom && (C->GetCollisionResponseToChannel(ECC_GameTraceChannel1) != ECR_Ignore
                        || C->GetCollisionResponseToChannel(ECC_Visibility) != ECR_Ignore))
      || (bStorage && (!C->GetComponentScale().IsUniform(.0001) || C->GetComponentScale().GetMin() <= 0.
@@ -169,7 +189,8 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
   return nullptr;
  }
  Node = Index;
- Mask(Found, false);
+ if (bEntry) Mask(Found, false, true);
+ else Mask(Found, false);
  if (FMask* Saved = Masks.Find(Found); Saved && !Saved->SaroRoot.IsValid())
  {
   Saved->SaroRoot = C;
@@ -321,6 +342,8 @@ void FS47WorldLayer::IndexSaroParts(ULevel* Level)
  for (AActor* A : Level->Actors)
  {
   if (!IsValid(A)) continue;
+  // Dormant even if arrival validation stops early or a duplicated key needs a runtime fallback.
+  for (FName Tag : A->Tags) if (Tag.ToString().StartsWith(TEXT("S47SaroPart.arrival."))) Mask(A, true, false);
   // The independent Lived and RX3 flags may leave the passive parts unclaimed.
   for (FName Tag : A->Tags) if (Tag.ToString().StartsWith(TEXT("S47SaroPart.control."))) Mask(A, true, false);
   // No model is active until its exact manifest row is accepted (including -S47PropsOff).
@@ -626,6 +649,14 @@ void FS47WorldLayer::Unload()
   }
   if (State.Hidden.ShouldRestore(A->IsHidden())) A->SetActorHiddenInGame(State.Hidden.bBefore);
   if (State.Collision.ShouldRestore(A->GetActorEnableCollision())) A->SetActorEnableCollision(State.Collision.bBefore);
+  if (State.SaroRoot.IsValid() && FParse::Param(FCommandLine::Get(), TEXT("S47EntryAudit")))
+   for (FName Tag : A->Tags)
+   {
+    FString Id = Tag.ToString();
+    if (Id.RemoveFromStart(TEXT("S47SaroPart.arrival.")))
+     UE_LOG(LogTemp, Display, TEXT("S47 Entry returned id=%s hidden=%d collision=%d visible=%d"),
+      *Id, int32(A->IsHidden()), int32(A->GetActorEnableCollision()), int32(State.SaroRoot->GetVisibleFlag()));
+   }
  }
  if (!DaleActors.IsEmpty() && !Owned.IsValid()) AuditOfficeParts(TEXT("returned"), false);
  if (!DeskActors.IsEmpty() && !Owned.IsValid()) AuditOfficeParts(TEXT("returned"), true);
