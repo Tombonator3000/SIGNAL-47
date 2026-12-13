@@ -16,6 +16,10 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 - Kirken hadde 31 kontroller. Skolen besto 65 og 31 trinn og skolegårdens besøk. Utstyrsreisen besto 86 kontroller. Ni Night Shift-ruter godkjent. I styrt Freeform kjørte vi 641 m til gården, fotograferte lysfenomenet og kontrollerte F10, Fortsett og en flyttet kopp natt 24. Første M7 og falsk alarm ved nordgjerdet er kontrollert. Vanlig spill og oppdagbarhet gjenstår.
 - **IN PROGRESS** Videre redigering og ytelse. Jeep viste teksturvarsel, 1 013 MB ønsket av 1 000 MB. Én 14 s kjøreprøve ga 37,9 bilder/s og 24,6 ms GPU-tid. 2 530 MB videominne var ledig. Skyggekøen for ikke-Nanite-mesher og Vulkan ved avslutning må følges opp. Se [oppgavene](TODO.md) for gjenstående redigering, rutekontroll og vanlig spill.
 
+### Etter D334 | 2D i editor | 13.12.2026 kl. 10.28 CET
+
+**VERIFIED i delprøver på 6ca6eb5f5.** I SARO_Observatory kan 12 skrivebordsrekvisitter velges og flyttes under Baked/SARO/ControlRoom/Desks. Tre deler som flyttes under bøtta, styres fortsatt av spillet. Main har 3 262 aktører og 82 ankere. Uendret antall HISM og instanser. Ti bildepar og to Web-runder på både nytt og gammelt kart er kontrollert. Separat prøve med rekvisitter av og eldre lagring besto. Isolert endring av plassering og materiale overlevde gjenåpning. Generatoren avviste overskriving. Bygg og 11 357 selvtestkontroller besto. Endringen er ikke i installert D334. Ny full gate og pakket kontroll gjenstår før neste levering.
+
 ### Tidligere milepæler 12.–13. desember
 
 **2D IN PROGRESS kl. 15.58 CET** Editorbygg b397f796b. Første SARO_Observatory med 27 unike aktører og 38 materialspor er sikret som ~/scratch-bm/etappe6/backup/SARO_Observatory-initial-1212.umap. **VERIFIED i spill** seks modeller fra nivået, 20 flyttinger og tilbakeføringer av ståsted og hendelsespunkt, sju vinduskontroller natt 8. SARO-toalett 15 kontroller, EastWingAi 12, AlienDoor fem dører og 11 295 selvtester. Oppstart fortsatt Entry. Installert D333 uendret.

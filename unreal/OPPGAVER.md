@@ -4,7 +4,7 @@
 
 ## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
 
-Hovedkopi på codex/caliche-originalbutikk. Codex 13.12.2026 kl. 10.08 CET. D334 4fac06223 installert. 84 øvrige Git-oppføringer er bevart. wt-loopb 2181c8434 integrert via 2b7058f7f, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten motoroppdrag. Se ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d334. Kontroller systemctl --user list-units 's47-e6-*', DELIVERING og spillprosessen før fortsettelse. Bruk q.py. Behold D333 og sikkerhetskopiene. Vurder første avviste D334 og D331 ved neste samlede rydding. Neste kildeoppgave er de tolv faste papirrekvisittene i SARO. Behold de tre flyttbare dynamiske.
+Hovedkopi på codex/caliche-originalbutikk. Codex 13.12.2026 kl. 10.28 CET. D334 4fac06223 installert. 84 øvrige Git-oppføringer er bevart. wt-loopb 2181c8434 integrert via 2b7058f7f, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten motoroppdrag. Se ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d334. Kontroller systemctl --user list-units 's47-e6-*', DELIVERING og spillprosessen før fortsettelse. Bruk q.py. Behold D333 og sikkerhetskopiene. Vurder første avviste D334 og D331 ved neste samlede rydding. Codex har fullført skrivebordene i editor på 6ca6eb5f5. Ingen aktiv motorjobb ved kontroll. Bevis i ~/scratch-bm/etappe6/quick_1212/layers/v2/desk og ticker/stage4/desk17. Behold exchange og ~/scratch-bm/etappe6/backup/SARO-before-desk-1213.umap. Neste avgrensede kontroll er Plaza og de gjenværende SARO-avhengighetene i TODO. Bruk absolutt sti ved kall av desk/build.sh.
 
 ## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
 
