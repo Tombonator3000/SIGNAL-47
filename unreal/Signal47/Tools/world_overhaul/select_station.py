@@ -73,7 +73,19 @@ def validate(u, a, level, key, model, at):
             f'{key} has moved. Its current plan requires XYZ {at} cm, zero rotation and unit scale.')
 
 
-def select_station(u, part=None):
+def check_inside_tubes(u, component):
+    # S47CalicheLift maps tube roles by slot name, even with a material override.
+    slots = ('M_InTube', 'M_InTubeDead', 'M_InTubeFlicker')
+    require(tuple(map(str, component.get_material_slot_names())) == slots,
+            'gasInsideTubes needs its original three ceiling tube slots.')
+    for index, slot in enumerate(slots):
+        material = component.get_material(index)
+        require(material and any(str(name).casefold() == 'emissivefactor'
+                                 for name in u.MaterialEditingLibrary.get_vector_parameter_names(material)),
+                f'gasInsideTubes slot {index} ({slot}) needs a material with the EmissiveFactor vector parameter.')
+
+
+def select_station(u, part=None, *, check_tubes=False):
     require(part is None or part in PARTS, 'choose ' + ', '.join(PARTS))
     editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
     world = editor.get_editor_world()
@@ -88,6 +100,8 @@ def select_station(u, part=None):
     found = owners(ed.get_all_level_actors())
     for key, actor in found.items():
         validate(u, actor, level_list[0], key, *inventory[key])
+    if check_tubes:
+        check_inside_tubes(u, found["gasInsideTubes"].static_mesh_component)
     wanted = [found[part]] if part else list(found.values())
     try:
         ed.set_selected_level_actors(wanted)

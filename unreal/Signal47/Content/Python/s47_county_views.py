@@ -112,8 +112,8 @@ def source_action(action):
         if action == 'Preview':
             message = runpy.run_path(str(tools/'county_view.py'))['refresh_s03']()
         elif level == MAPS['Town'][1] and action == 'Check':
-            runpy.run_path(str(tools/'select_station.py'))['select_station'](u)
-            message = 'All four gas station bindings checked and selected.'
+            runpy.run_path(str(tools/'select_station.py'))['select_station'](u, check_tubes=True)
+            message = 'Four station bindings and three indoor tube parameters checked. All four parts selected.'
         elif level == MAPS['SARO'][1] and action in ('Check','S03'):
             mount = runpy.run_path(str(tools/'edit_mount.py'))
             actors = u.get_editor_subsystem(u.EditorActorSubsystem)
