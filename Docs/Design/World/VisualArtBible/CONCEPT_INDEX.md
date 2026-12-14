@@ -211,3 +211,43 @@ SIGNAL / 47. One full bleed 16:9 widescreen photoreal environmental film still, 
 
 </details>
 
+
+# SARO · Fototest
+
+14.12.2026 · v01 · REVIEW · Fotorealistiske tolkninger av eldre Unreal-bilder. Behold spillgeometrien ved avvik. Filmkantene gjelder bare denne testen.
+
+## PHOTO-01 · Innkjøringen
+
+[<img src="03_SARO/PHOTO-01-v01.jpg" width="480">](03_SARO/PHOTO-01-v01.jpg)
+
+[Originalt spillbilde](../../../Evidence/UnrealDeliveries/Saro-Ground-2026-11-03/road-after.png) · Prøv samme veibane med mindre utbrente høylys og tydeligere fjelltekstur.
+
+<details><summary>Prompt</summary>
+
+Convert this exact original SIGNAL / 47 Unreal game screenshot to an incredibly convincing real location photograph from April 1986, New Mexico, 35mm documentary color negative scan. A strict image-to-image photographic reconstruction. Preserve the perspective, field of view, aspect ratio, exact positions and scale of every structure, prop and horizon. Remove ALL game overlay text, time, notes, crosshair, icons and HUD, reconstruct what was behind. No invented decor, no people, no redesign. No CGI, no stylized grade. Fine optical details, natural exposure with retained highlights, real contact shadows, physical surface imperfections and restrained fine grain. Midday standing exactly on the double yellow line looking down the long cracked asphalt with repairs. Accurate dry high desert foothills, fine gravel, scattered arid scrub, power lines and streetlight. Preserve the unusual large white radio telescope array in the distance, realistic parabolic dishes with lattice structure and mechanical mounts. Low building on right retains its real physical SARO sign. Natural slightly dusty pale blue sky, strong noon sun.
+
+</details>
+
+## PHOTO-02 · Kontrollrom om natten
+
+[<img src="03_SARO/PHOTO-02-v01.jpg" width="480">](03_SARO/PHOTO-02-v01.jpg)
+
+[Originalt spillbilde](../../../Evidence/UnrealDeliveries/SARO_1986_PROPS_2026-10-30/control-night-low.png) · Bevar tre arbeidsplasser og gulvflaten. Test indirekte lys på sekskantflisene mot det varme antennelyset.
+
+<details><summary>Prompt</summary>
+
+Convert this exact original SIGNAL / 47 Unreal game screenshot to an incredibly convincing real location photograph from April 1986, New Mexico, 35mm documentary color negative scan. A strict image-to-image photographic reconstruction. Preserve the perspective, field of view, aspect ratio, exact positions and scale of every structure, prop and horizon. Remove ALL game overlay text, time, notes, crosshair, icons and HUD, reconstruct what was behind. No invented decor, no people, no redesign. No CGI, no stylized grade. Fine optical details, natural exposure with retained highlights, real contact shadows, physical surface imperfections and restrained fine grain. Interior at 10pm. Keep vast open expanse of distinctive ochre and burnt sienna hexagonal tile floor, two fluorescent fixtures, blue green two-tone walls with map, exactly three beige CRT workstations and swivel chairs along the far wide window, loose papers, small lit rack at right. Through window preserve multiple large radio telescope dishes lit by amber sodium worklights against dark night sky. Capture like real long exposure interior photograph with subtle bounced fluorescent illumination, readable dark corners, translucent window reflections. No extra lights.
+
+</details>
+
+## PHOTO-03 · Rampen
+
+[<img src="03_SARO/PHOTO-03-v01.jpg" width="480">](03_SARO/PHOTO-03-v01.jpg)
+
+[Originalt spillbilde](../../../Evidence/UnrealDeliveries/Saro-Ground-2026-11-03/yard-after.png) · Test ru murpuss, slitt sink og kontaktskygger ved stolpefoten.
+
+<details><summary>Prompt</summary>
+
+Convert this exact original SIGNAL / 47 Unreal game screenshot to an incredibly convincing real location photograph from April 1986, New Mexico, 35mm documentary color negative scan. A strict image-to-image photographic reconstruction. Preserve the perspective, field of view, aspect ratio, exact positions and scale of every structure, prop and horizon. Remove ALL game overlay text, time, notes, crosshair, icons and HUD, reconstruct what was behind. No invented decor, no people, no redesign. No CGI, no stylized grade. Fine optical details, natural exposure with retained highlights, real contact shadows, physical surface imperfections and restrained fine grain. Close utilitarian exterior midday snapshot looking DOWN at concrete ramp, welded railings, base of pole, blue drum in gap, scrub and sand and stucco walls. Keep exactly this unusual looking down composition. Concrete pores, formwork seams, tiny stones, real dried grass and powdery dust.
+
+</details>
