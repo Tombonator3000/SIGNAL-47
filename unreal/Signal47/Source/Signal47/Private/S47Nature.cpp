@@ -614,3 +614,14 @@ void S47Nature::Report(const AS47Web*, TArray<FString>& Lines)
 	Lines.Add(FString::Printf(TEXT("nature: %s, range %s, mesas %s, sun %.2f %.2f %.2f (E %.2f) (s47.look.Nature %d)"), *S.Note, S.bOnRange ? TEXT("on") : TEXT("off"),
 		S.bOnMesa ? TEXT("on") : TEXT("off"), S.SunW.X, S.SunW.Y, S.SunW.Z, S.SunE, S47NatureLocal::CvNature.GetValueOnGameThread()));
 }
+
+#if WITH_EDITOR
+namespace S47PieCleanup
+{
+void ReleaseNature(AS47Web* Web)
+{
+ auto& State = S47NatureLocal::State();
+ if (State.World.Get(true) == Web) State = S47NatureLocal::FState();
+}
+}
+#endif

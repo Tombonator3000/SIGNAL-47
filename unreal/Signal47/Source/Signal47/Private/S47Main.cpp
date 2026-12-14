@@ -587,3 +587,20 @@ void US47Main::RadioStep(double Dt)
 		UE_LOG(LogTemp, Display, TEXT("S47: radio %s live, AM %d, %s, listeners %d"), *RadioTest, S47Radio::Freq(RadioTest), *Radio->Stations[RadioTest]->Seg().Kind, Radio->Stations[RadioTest]->Listeners);
 	}
 }
+
+#if WITH_EDITOR
+namespace S47PieCleanup
+{
+void ReleaseSession(AS47Web* Web)
+{
+ // Do not call Get() during shutdown: that would create a new rooted session.
+ US47Main* Main = GMain.Get();
+ if (!Main || Main->Web.Get() != Web) return;
+ // Release cabinet originals and town bulbs before returning borrowed world components.
+ Main->Freeform.Reset();
+ if (Main->Life) Main->Life->Sky.Reset();
+ // Keep the weak lookup valid for other actors finishing EndPlay in this frame.
+ if (Main->IsRooted()) Main->RemoveFromRoot();
+}
+}
+#endif

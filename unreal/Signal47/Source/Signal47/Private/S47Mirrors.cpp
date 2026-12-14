@@ -293,6 +293,12 @@ TUniquePtr<FS47Mirrors> FS47Mirrors::Install(AS47Web* W, FS47Truck& T, const TAr
 	// not fed by the world for a couple of frames (on foot, a panel open, another area): idle and dark
 	const TWeakObjectPtr<AS47Web> WeakWeb = W;
 	FS47Mirrors* Self = R.Get();
+	// The truck can outlive PIE. Strong mirror references otherwise keep the
+	// capture's outer (Web) and its entire level alive through EndPlayMap's GC.
+	R->TearDown = FWorldDelegates::OnWorldBeginTearDown.AddLambda([Self, Owner = TWeakObjectPtr<UWorld>(W->GetWorld())](UWorld* World)
+	{
+		if (World && Owner.Get() == World) Self->Release();
+	});
 	R->Tick = FWorldDelegates::OnWorldPostActorTick.AddLambda([Self, WeakWeb](UWorld* World, ELevelTick, float)
 	{
 		if (!Self->bLive || !WeakWeb.IsValid() || WeakWeb->GetWorld() != World) return;
@@ -305,6 +311,15 @@ TUniquePtr<FS47Mirrors> FS47Mirrors::Install(AS47Web* W, FS47Truck& T, const TAr
 
 FS47Mirrors::~FS47Mirrors()
 {
+	if (TearDown.IsValid()) FWorldDelegates::OnWorldBeginTearDown.Remove(TearDown);
+	Release();
+}
+
+void FS47Mirrors::Release()
+{
+	if (bReleased) return;
+	bReleased = true;
+	bLive = false;
 	if (Tick.IsValid()) FWorldDelegates::OnWorldPostActorTick.Remove(Tick);
 	for (FGlass& G : Glass)
 	{
@@ -408,6 +423,7 @@ void FS47Mirrors::Step(const FS47Truck& T, bool bAtWheel, const FVector& EyeThre
 
 void FS47Mirrors::StepAt(bool bWant, const FQuat& CarQ, const FVector& CarP, const FVector& Eye, const FQuat& Look, double Now)
 {
+	if (bReleased) return;
 	FedFrame = GFrameCounter;
 	SetLive(bWant);
 	if (!bLive) return;

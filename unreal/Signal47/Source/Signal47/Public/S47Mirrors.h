@@ -77,7 +77,9 @@ private:
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Made;     // our fallback planes and the rear mirror's backing
 	TWeakObjectPtr<AS47Web> Web;
 	FVector Aim[Count];                                    // truck-local glass normals the view is worked from
-	FDelegateHandle Tick;
+	FDelegateHandle Tick, TearDown;
+	bool bReleased = false;
+	void Release();
 	uint64 FedFrame = 0;
 	int32 CaptureCount = 0;
 	bool bLive = false;

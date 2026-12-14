@@ -510,3 +510,15 @@ namespace S47FarmWorld
   return true;
  }
 }
+
+#if WITH_EDITOR
+namespace S47PieCleanup
+{
+void ReleaseGates(AS47Web* Web)
+{
+ if (FarmGateWorld.Get(true) != Web) return;
+ FarmGates.Reset();
+ FarmGateWorld.Reset();
+}
+}
+#endif

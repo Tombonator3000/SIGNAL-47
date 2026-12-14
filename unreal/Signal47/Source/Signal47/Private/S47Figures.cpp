@@ -11,6 +11,7 @@
 #include "S47Seen.h"
 #include "S47Three.h"
 #include "S47Web.h"
+#include "Engine/World.h"
 
 namespace
 {
@@ -226,7 +227,12 @@ UMaterialInstanceDynamic* FS47Group::Basic(const FLinearColor& Color, const TCHA
 {
 	UMaterialInterface* B = S47Figures::Base(BaseName);
 	if (!B || !Web.IsValid()) return nullptr;
-	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(B, Web.Get());
+	// Groups can outlive a PIE world. Their solid-colour MIDs must not pin the level via Outer.
+ UObject* Outer = Web.Get();
+#if WITH_EDITOR
+ if (Web->GetWorld() && Web->GetWorld()->WorldType == EWorldType::PIE) Outer = GetTransientPackage();
+#endif
+ UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(B, Outer);
 	M->SetVectorParameterValue(TEXT("Color"), Color);
 	Mids.Emplace(M);
 	return M;

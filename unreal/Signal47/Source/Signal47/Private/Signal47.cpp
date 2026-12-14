@@ -6,6 +6,10 @@
 #include "CoreGlobals.h"
 #include "Features/IModularFeatures.h"
 #include "IPIEAuthorizer.h"
+#include "Editor.h"
+#include "Engine/World.h"
+#include "Engine/LevelStreaming.h"
+#include "LevelUtils.h"
 #include "Internationalization/Text.h"
 #include "Misc/Paths.h"
 #include "UObject/Package.h"
@@ -15,6 +19,24 @@
 
 namespace
 {
+	const TCHAR* const CountyOverview = TEXT("/Game/Editor/CalicheCounty_Editor");
+
+	void ProtectOverview(const FString&, bool)
+	{
+		UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+		if (!World || World->GetOutermost()->GetName() != CountyOverview) return;
+		// Lock only the overview's streaming descriptors. Do not dirty a map or
+		// set the shared level packages read-only when opened as standalone sources.
+		int32 Locked = 0;
+		for (ULevelStreaming* Stream : World->GetStreamingLevels())
+		{
+			if (!IsValid(Stream) || !Stream->GetWorldAssetPackageName().StartsWith(TEXT("/Game/Signal47/Maps/"))) continue;
+			Stream->bLocked = true;
+			if (ULevel* Level = Stream->GetLoadedLevel(); Level && FLevelUtils::IsLevelLocked(Level)) ++Locked;
+		}
+		UE_LOG(LogTemp, Display, TEXT("S47 overview: %d shared levels locked"), Locked);
+	}
+
 	// ReadBaked (including a missing file) and the two loaded packages can outlive a PIE world.
 	// Never refresh just the JSON. One editor process must see one installed Road generation.
 	class FS47GroundPIE final : public IPIEAuthorizer
@@ -68,6 +90,16 @@ namespace
 					return MakeError(FText::FromString(FString::Printf(
 						TEXT("Signal 47 terrain changed or is unavailable (%s). Back up your edits before restarting Unreal Editor. Check both Road meshes and the terrain data before playing."),
 						*FPaths::GetCleanFilename(File.Key))));
+			// Only the play map has the right streaming policies and unshifted site frames.
+			const UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+			if (World)
+			{
+				const FString Map = World->GetOutermost()->GetName();
+				if (Map == CountyOverview
+					|| Map == TEXT("/Game/Signal47/Maps/SARO_Observatory")
+					|| Map == TEXT("/Game/Signal47/Maps/Caliche_Town"))
+					return MakeError(FText::FromString(TEXT("This is an editing view. Save your edits, then choose Tools > SIGNAL 47 - County Views > Open Gameplay Map for Play and press Play again.")));
+			}
 			return MakeValue(true);
 		}
 	};
@@ -78,6 +110,7 @@ class FSignal47Module final : public FDefaultGameModuleImpl
 {
 #if WITH_EDITOR && PLATFORM_LINUX
 	TUniquePtr<FS47GroundPIE> GroundPIE;
+	FDelegateHandle MapOpenedHandle;
 #endif
 public:
 	virtual void StartupModule() override
@@ -87,6 +120,7 @@ public:
 		if (GIsEditor && !IsRunningCommandlet())
 		{
 			GroundPIE = MakeUnique<FS47GroundPIE>();
+			MapOpenedHandle = FEditorDelegates::OnMapOpened.AddStatic(&ProtectOverview);
 			IModularFeatures::Get().RegisterModularFeature(IPIEAuthorizer::GetModularFeatureName(), GroundPIE.Get());
 		}
 #endif
@@ -94,6 +128,7 @@ public:
 	virtual void ShutdownModule() override
 	{
 #if WITH_EDITOR && PLATFORM_LINUX
+		if (MapOpenedHandle.IsValid()) FEditorDelegates::OnMapOpened.Remove(MapOpenedHandle);
 		if (GroundPIE)
 		{
 			IModularFeatures::Get().UnregisterModularFeature(IPIEAuthorizer::GetModularFeatureName(), GroundPIE.Get());
