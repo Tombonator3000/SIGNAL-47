@@ -843,6 +843,7 @@ namespace S47SaroToiletLocal
   // The six FBX meshes have room coordinates baked in. The tube and mirror
   // use per-session dynamic materials and stay with Web.
   int32 Authored = 0, Bound = 0;
+  TMap<FName, AActor*> Fixtures;
   if (ULevel* Level = W->SaroLayer ? W->SaroLayer->Get() : nullptr)
    for (AActor* A : Level->Actors)
     if (IsValid(A))
@@ -850,6 +851,7 @@ namespace S47SaroToiletLocal
       if (Key.ToString().StartsWith(TEXT("S47SaroPart.toilet.")))
       {
        ++Authored;
+       Fixtures.Add(Key, A);
        W->SaroLayer->Mask(A, true);
       }
   const auto FixedV2 = [&](const TCHAR* PartName, UStaticMesh* Model) -> UStaticMeshComponent*
@@ -859,11 +861,28 @@ namespace S47SaroToiletLocal
     const FName Key(*(TEXT("S47SaroPart.toilet.") + Model->GetName()));
     const FString NodeName = FString(TEXT("saroToilet:")) + PartName;
     int32 Index = INDEX_NONE;
-    if (auto* C = W->SaroLayer->BindSaroPart(W, Key, Interior, *NodeName, Index, Model))
+    // Only these two props ride the north wall. Their pivots are at the SARO origin.
+    // Stay clear of the mirror to the west. The other four have fixed walk or shell geometry.
+    AActor* Fixture = Fixtures.FindRef(Key);
+    const bool bWall = Fixture && (Model == V2Towels || Model == V2Paper);
+    FTransform Required = FTransform::Identity;
+    if (bWall)
+    {
+     const double X = Fixture->GetActorLocation().X;
+     if (Fixture->GetAttachParentActor() || Fixture->IsEditorOnly() || !FMath::IsFinite(X)
+         || (Model == V2Towels ? X < 0. || X > 25. : X < -10. || X > 10.))
+     {
+      UE_LOG(LogS47SaroToilet, Error, TEXT("S47: invalid north wall mount %s"), *Key.ToString());
+      return nullptr;
+     }
+     Required.SetTranslation(FVector(X, 0., 0.));
+    }
+    if (auto* C = W->SaroLayer->BindSaroPart(W, Key, Interior, *NodeName, Index, Model, &Required))
     {
      ++Bound;
      return C;
     }
+    if (bWall) return nullptr; // An invalid authored mount must not silently respawn at the old position.
    }
    return Part(W, Interior, PartName, Model, nullptr, FVector::ZeroVector, FVector(1));
   };
@@ -1662,12 +1681,38 @@ namespace S47SaroToiletLocal
   if (!W || !W->GetWorld() || !M->Inter || !M->Player || W->Area() != TEXT("saro")) return false;
   const FVector Eye = M->Player->EyeUE();
   if (!S47Three::ToThree(Eye).Equals(FVector(3.45, 1.62, 6.35), .12)) return false;
+  const bool bEdit = FParse::Param(FCommandLine::Get(), TEXT("S47RestroomWallEdit"));
+  double TowelsAimX = 3.52;
+  {
+   ULevel* Level = W->SaroLayer ? W->SaroLayer->Get() : nullptr;
+   if (!Level) return false;
+   for (const bool bTowels : { true, false })
+   {
+    if (!bTowels && !bEdit) continue;
+    const FName Key(bTowels ? TEXT("S47SaroPart.toilet.SM_SaroToiletV2_Towels") : TEXT("S47SaroPart.toilet.SM_SaroToiletV2_Paper"));
+    int32 Count = 0;
+    for (AActor* A : Level->Actors) if (IsValid(A) && A->ActorHasTag(Key))
+    {
+     auto* C = Cast<UStaticMeshComponent>(A->GetRootComponent());
+     if (++Count != 1 || !C || !C->IsRegistered() || !C->IsVisible() || A->IsHidden() || C->bHiddenInGame
+         || W->NodeOf(C) == INDEX_NONE) return false;
+     const double X = C->GetComponentLocation().X;
+     if (!FMath::IsFinite(X) || (bTowels ? X < 0. || X > 25. : X < -10. || X > 10.)
+         || (bEdit && !FMath::IsNearlyEqual(X, bTowels ? 25. : -10., .0001))
+         || !C->GetComponentTransform().Equals(FTransform(FVector(X, 0., 0.)), .0001))
+      return false;
+     if (bTowels) TowelsAimX = bEdit ? 3.77 : 3.52 + X / 100.;
+     if (bEdit) Line(true, FString::Printf(TEXT("north wall %s x=%.3f cm"), *Key.ToString(), C->GetComponentLocation().X));
+    }
+    if (Count != 1) return false;
+   }
+  }
   struct FRay { const TCHAR* Name; FVector AimThree; const TCHAR* Opening; };
   const FRay Rays[] = {
    { TEXT("WC"), FVector(4.135,.61,5.35), TEXT("A plain white toilet") },
    { TEXT("Basin"), FVector(2.98,.74,5.20), TEXT("A wall basin") },
    { TEXT("Bucket"), FVector(3.982,.075,6.575), TEXT("A mop in a bucket") },
-   { TEXT("Towels"), FVector(3.52,1.22,4.90), TEXT("Paper towels") }
+   { TEXT("Towels"), FVector(TowelsAimX,1.22,4.90), TEXT("Paper towels") }
   };
   bool All = true;
   const FCollisionQueryParams Query(SCENE_QUERY_STAT(S47ToiletLook), true);
@@ -1862,6 +1907,7 @@ namespace S47SaroToiletLocal
    if (St.TestT < 1.5) return;
    {
     const bool bAll = St.bTHidden && St.bTStopped && St.TStopDist < .35 && St.bTTried && St.bTNeverOpen && St.bTHiddenThrough && St.bTMusic && St.bTOpenAgain && St.bTPassage && St.bTOutside
+     && (!FParse::Param(FCommandLine::Get(), TEXT("S47RestroomWallEdit")) || St.bTLooks)
      && (!FParse::Param(FCommandLine::Get(), TEXT("S47RestroomAudit")) || St.bTLooks);
     UE_LOG(LogS47SaroToilet, Display, TEXT("S47: saro toilet test %s (pictures in %s)"), bAll ? TEXT("PASS") : TEXT("FAIL"), *St.ShotDir);
     St.Test = ETest::Exit;

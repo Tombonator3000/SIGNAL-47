@@ -34,6 +34,12 @@ namespace S47GroundEdits
 	SIGNAL47_API bool Baked(const FString& Id);
 	/** Same mesh-match check without gating on S47Relief::Active(), for sites registered before relief activates on frame 1. */
 	SIGNAL47_API bool BakedMatch(const FString& Id);
+	/** Compare the full proposed site without modifying the active ground. */
+	SIGNAL47_API bool BakedLayout(const FString& Id, TConstArrayView<FPad> Pads, TConstArrayView<FCut> Cuts, bool& bMissing, bool bStrict);
+	/** Preflight only. Both installed Mesa walks must match the stock or +10 cm world Y frame. */
+	SIGNAL47_API bool BakedMesaDiner(double DeltaYcm, bool& bMissing);
+	/** Compare one proposed pad against the installed terrain before registering a site. */
+	SIGNAL47_API bool BakedSinglePad(const FString& Id, const FPad& Pad, bool& bMissing, bool bStrict);
 	/** Everything registered, as the JSON the mesh tool reads. */
 	SIGNAL47_API FString Json();
 	/** Distance from a point to a rectangle, 0 inside (for tests). */

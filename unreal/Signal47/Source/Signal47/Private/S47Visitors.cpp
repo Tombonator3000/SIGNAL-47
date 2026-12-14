@@ -206,7 +206,7 @@ TArray<FBox2D> FS47Visitors::SolidNear(const FString& Area, const FVector2D& Roa
 {
 	TArray<FBox2D> Out;
 	const double W2 = Within * Within;
-	for (const FBox2D& B : S47TownSites::SolidFootprints()) if (B.ComputeSquaredDistanceToPoint(Road) < W2) Out.Add(B);
+	for (const FBox2D& B : S47TownSites::SolidFootprints(M ? M->Web.Get() : nullptr)) if (B.ComputeSquaredDistanceToPoint(Road) < W2) Out.Add(B);
 	if (!M || !IsValid(M->Web.Get())) return Out;
 	// Whatever the walker cannot walk through here (Caliche's walls, SARO's, the farm's, a parked car), in road-local terms.
 	for (const FS47Rect& R : M->Web->CollidersMutable(Area))

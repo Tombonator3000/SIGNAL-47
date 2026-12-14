@@ -6,6 +6,7 @@ class AS47Web;
 class US47Main;
 class USceneComponent;
 class UNiagaraComponent;
+class UNiagaraSystem;
 
 // NIAGARA-PASS-20261116 (Tom 16 November: «Vi må ha skikkelige Unreal Niagara-effekter»). Seven systems made by Tools/fx
 // (import_storm.py, import_glow.py, import_ground.py; README there), in the S47Fx pattern: C++ owns state, time, light, counts
@@ -16,6 +17,9 @@ class UNiagaraComponent;
 // in Tools/fx compares the two without the engine.
 namespace S47FxPass
 {
+#if WITH_EDITOR && WITH_EDITORONLY_DATA
+	void AuditRain(bool bFirst, UNiagaraSystem* Loaded);
+#endif
 	inline constexpr const TCHAR* Strike = TEXT("/Game/Signal47/FX/NS_S47_Strike.NS_S47_Strike");
 	inline constexpr const TCHAR* Rain = TEXT("/Game/Signal47/FX/NS_S47_Rain.NS_S47_Rain");
 	inline constexpr const TCHAR* Glow = TEXT("/Game/Signal47/FX/NS_S47_Glow.NS_S47_Glow");

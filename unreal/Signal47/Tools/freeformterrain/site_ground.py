@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """CALICHE-GROUND: the sites' pads, banks and cuts in Freeform's road ground (drawn mesh and collision mesh).
 
-The game says where a site wants the land level and where it wants it gone (S47GroundEdits; run it with
--S47GroundEditsDump and it writes Saved/S47GroundEdits/site_ground.json). This puts the same edits into
-mesh/SM_FF_Ground_Road.glb and mesh/SM_FF_Ground_Road_Col.glb, always from the untouched meshes kept beside
-them as *.base.glb (made on the first run), so it can be run again with another list:
+Read pads from a reviewed editor draft or the game's -S47GroundEditsDump.
+Generate a separate candidate from the untouched *.base.glb meshes, using NumPy.
+Existing visual and collision meshes, drafts and the installed metadata remain intact.
 
 - round each pad and its bank the triangles are bisected (build_mesh.refine) to about a metre,
 - every vertex there goes to lerp(land, pad height, 1 - smoothstep(distance outside the pad / bank)),
@@ -12,14 +11,16 @@ them as *.base.glb (made on the first run), so it can be run again with another 
 - steep triangles there (the tufts drawn into the mesh) are dropped,
 - each cut is clipped out exactly along its rectangle: a hole.
 
-Then: run_import.py --root <freeformterrain> --apply --only Road, and copy the list to
-Content/FreeformTerrain/site_ground.json (what S47GroundEdits::Baked reads). Plain NumPy.
+    python3 site_ground.py --root <freeformterrain> --edits <draft/site_ground.json> --stage <new directory>
 
-    python3 site_ground.py --root <freeformterrain> --edits <site_ground.json> [--baked <Content/FreeformTerrain/site_ground.json>]
+Use the resulting directory as --root for run_import.py --apply --only Road through q.py.
+Validate both staged meshes with the matching Town and site_ground.json before installation.
 """
 import argparse
 import json
 import shutil
+import os
+import tempfile
 import struct
 import sys
 from pathlib import Path
@@ -157,6 +158,36 @@ def clip_hole(A, T, r, report):
     return A, T
 
 
+def refine_banks(V, T, near, want):
+    """Keep the partial mesh conforming when longest-edge splits propagate outside a bank."""
+    n = len(V['x'])
+    while True:
+        # A split can propagate beyond any fixed halo. Check the actual frontier
+        # against untouched triangles before displacing any of the new midpoints.
+        untouched, sub = T[~near], T[near]
+        shared = np.zeros(n, bool)
+        shared[untouched] = True
+        edges = sub[shared[sub].sum(axis=1) >= 2]
+        edges = edges[:, [0, 1, 2, 0]]
+        ends = np.stack((edges[:, :-1], edges[:, 1:]), axis=2).reshape(-1, 2)
+        ends = ends[shared[ends].all(axis=1)]
+        trial, refined, _ = BM.refine(V.copy(), sub, want)
+        if not len(ends):
+            break
+        base = len(trial['x'])
+        before = ends.min(axis=1) * base + ends.max(axis=1)
+        after, _ = BM.edge_table(refined, base)
+        lost = ends[~np.isin(before, after)]
+        if not len(lost):
+            break
+        # Retry from the original vertices. Include both sides of each lost
+        # edge, even if its neighbour would not itself have requested a split.
+        grow = np.zeros(n, bool)
+        grow[lost] = True
+        near = near | grow[T].any(axis=1)
+    return trial, np.concatenate([untouched, refined])
+
+
 def edit(src, dst, sites, report):
     name, P, N, UV0, UV1, C, T = read_glb(src)
     rep = report.setdefault(name, {'source_triangles': int(len(T)), 'source_vertices': int(len(P)), 'cuts': []})
@@ -170,7 +201,8 @@ def edit(src, dst, sites, report):
             d = np.minimum(d, outside(p, xx, zz) - p['bank'] - grow)
         return d
     # 1. the tufts and other steep bits on the pads and banks go
-    near_v = reach(x, z, GROW) < 0
+    distance = reach(x, z, GROW)
+    near_v = distance < 0
     tri_near = near_v[T].any(axis=1)
     fn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
     up = np.abs(fn[:, 1]) / np.maximum(np.linalg.norm(fn, axis=1), 1e-12)
@@ -178,16 +210,16 @@ def edit(src, dst, sites, report):
     steep = tri_near & (up < .6) & (reach(cx, cz, 0) < 0)
     rep['steep_triangles_dropped'] = int(steep.sum())
     T = T[~steep]
-    tri_near = tri_near[~steep]
+    # Include coarse triangles straddling a pad even when all three corners
+    # lie outside. Distance to the bank cannot vary faster than ground distance.
+    tri_near = distance[T].min(axis=1) <= np.hypot(np.ptp(x[T], axis=1), np.ptp(z[T], axis=1))
     # 2. bisect to about a metre there
     V = {'x': P[:, 0].copy(), 'z': P[:, 2].copy(), 'y': P[:, 1].copy(), 'n': N.copy(), 'uv0': UV0.copy(), 'uv1': UV1.copy(), 'col': C.copy()}
 
     def want(xx, zz, a, b, c, longest):
         mx, mz = (xx[a] + xx[b] + xx[c]) / 3, (zz[a] + zz[b] + zz[c]) / 3
         return (longest > L_MAX) & (reach(mx, mz, GROW) < 0)
-    sub = T[tri_near]
-    V, sub, _ = BM.refine(V, sub, want)
-    T = np.concatenate([T[~tri_near], sub])
+    V, T = refine_banks(V, T, tri_near, want)
     rep['triangles_after_refine'] = int(len(T))
     # 3. heights: S47GroundEdits::Apply's rule, pad after pad
     x, z, y = V['x'], V['z'], V['y']
@@ -249,27 +281,97 @@ def edit(src, dst, sites, report):
     BM.write_glb(dst, name, A[:, 0:3], A[:, 3:6], A[:, 6:8], A[:, 8:10], A[:, 10:14], T)
 
 
+def private_path(target, *, directory=False):
+    """Accept only fresh paths in an existing private workspace."""
+    target = target.absolute()
+    project = Path(__file__).resolve().parents[2]
+    if (target.resolve() != target or target.is_relative_to(project)
+            or any(part.casefold() == 'content' for part in target.parts)
+            or (not directory and os.path.lexists(target))):
+        raise ValueError('Choose a new private path outside the Unreal project: ' + str(target))
+    parent = target if directory else target.parent
+    if not parent.is_dir():
+        raise ValueError('Missing workspace: ' + str(parent))
+    if shutil.disk_usage(parent).free < 101_000_000_000:
+        raise RuntimeError('Keep at least 100 GB free after the terrain pair')
+    return target
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--root', type=Path, required=True)
     ap.add_argument('--edits', type=Path, required=True)
-    ap.add_argument('--baked', type=Path, help='where to write the list the installed mesh holds (after a good import)')
+    ap.add_argument('--placement-sha', help='Town placement digest printed in the Unreal Output Log')
+    ap.add_argument('--stage', type=Path, help='new candidate root outside Content (default: fresh folder in report/)')
+    ap.add_argument('--baked', type=Path, help='optional new copy of the staged list outside Content')
     args = ap.parse_args()
-    data = json.loads(args.edits.read_text())
+    args.edits = args.edits.absolute()
+    args.root = args.root.absolute()
+    initial = args.edits.read_bytes()
+    data = json.loads(initial.decode('utf-8-sig'))
     sites = data['sites']
-    report = {'edits': str(args.edits), 'sites': {k: {'pads': len(v.get('pads', [])), 'cuts': len(v.get('cuts', []))} for k, v in sites.items()}}
-    for name in ('SM_FF_Ground_Road', 'SM_FF_Ground_Road_Col'):
-        dst = args.root / 'mesh' / (name + '.glb')
-        base = args.root / 'mesh' / (name + '.base.glb')
-        if not base.exists():
-            shutil.copy2(dst, base)
-        BM.log(name)
-        edit(base, dst, sites, report)
-    out = args.root / 'report' / 'site_ground.json'
-    out.write_text(json.dumps(report, indent=1) + '\n')
-    print(json.dumps(report, indent=1))
+    names = ('SM_FF_Ground_Road', 'SM_FF_Ground_Road_Col')
+    sources = {n: args.root / 'mesh' / (n + '.base.glb') for n in names}
+    if not sites or any(not f.is_file() for f in sources.values()):
+        raise ValueError('Require a site list and both original .base.glb files')
+    placement = None
+    placement_draft = args.edits.parent.name.startswith(('GrangeDraft-', 'SchoolDraft-', 'MesaDraft-'))
+    if placement_draft or args.placement_sha is not None or os.path.lexists(args.edits.with_name('placement.json')):
+        if not args.placement_sha:
+            raise ValueError('Save and reopen Town. Use the placement SHA printed by the Town terrain tool')
+        from grange_pad import check_placement, digest, file_hash
+        from terrain_topology import topology
+        project = Path(__file__).resolve().parents[2]
+        town = project/'Content/Signal47/Maps/Caliche_Town.umap'
+        placement = check_placement(project,town,args.edits,args.placement_sha,sources)
+        if digest(initial) != placement['draft']:
+            raise ValueError('Town draft changed while reading')
     if args.baked:
-        args.baked.write_text(json.dumps(data, indent=1) + '\n')
+        args.baked = private_path(args.baked)
+    if args.stage:
+        stage = private_path(args.stage)
+        if args.baked == stage:
+            raise ValueError('The separate list must not share the candidate path')
+        stage.mkdir(mode=0o700)
+    else:
+        parent = private_path(args.root / 'report', directory=True)
+        stage = Path(tempfile.mkdtemp(dir=parent, prefix='road-'))
+    (stage / 'mesh').mkdir()
+    (stage / 'report').mkdir()
+    report = dict(edits=str(args.edits), stage=str(stage), sites={
+        k: dict(pads=len(v.get('pads', [])), cuts=len(v.get('cuts', []))) for k, v in sites.items()})
+    for name, base in sources.items():
+        BM.log(name)
+        edit(base, stage / 'mesh' / (name + '.glb'), sites, report)
+        if report[name]['triangles_left_inside_cuts'] or report[name]['pads_worst_off_level_m'] >= .02:
+            raise ValueError('Check cuts and pads for ' + name)
+    payload = json.dumps(data, indent=1, allow_nan=False).encode()
+    if placement:
+        if placement['key'] == 'mesaDinerV2':
+            # Preserve the reviewed source format, including its final newline.
+            if payload != json.dumps(json.loads(initial), indent=1, allow_nan=False).encode():
+                raise ValueError('Mesa draft data changed during staging')
+            payload = initial
+        files = {}
+        for name in names:
+            mesh = stage/'mesh'/(name+'.glb')
+            before = file_hash(mesh)
+            rows = topology(mesh, sites, False)
+            if rows.keys()!=sites.keys() or not all(row['ok'] for row in rows.values()) or before!=file_hash(mesh):
+                raise ValueError('Terrain topology or mesh changed: '+name)
+            files[name] = before
+        if (digest(payload)!=placement['draft'] or
+                check_placement(project,town,args.edits,args.placement_sha,sources)!=placement):
+            raise ValueError('Town or inputs changed during staging')
+        report.update(placement=placement, placement_sha=args.placement_sha, meshes=files)
+    with (stage / 'site_ground.json').open('xb') as out:
+        out.write(payload)
+    with (stage / 'report/site_ground.json').open('x') as out:
+        json.dump(report, out, indent=1)
+    if args.baked:
+        with args.baked.open('xb') as out:
+            out.write(payload)
+    print(json.dumps(report, indent=1))
     return 0
 
 

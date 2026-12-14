@@ -13,6 +13,8 @@ class FS47Office
 public:
  explicit FS47Office(US47Main* InM);
  ~FS47Office();
+ // Inspect the dormant level placement before Flow opens saves. Report a late room failure only for this layout.
+ static bool CheckDeskStartup(AS47Web* Web, bool bRoomFailed = false);
  void Init();
  void Begin(const S47J::FObj& Saved = nullptr, bool bNewNight = false);
  void Step(double Dt);

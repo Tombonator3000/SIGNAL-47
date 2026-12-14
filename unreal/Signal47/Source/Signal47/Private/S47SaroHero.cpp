@@ -1,5 +1,6 @@
 // SARO-HERO-20261126: the station's yard as a 1986 photograph at dusk and at night (S47SaroHero.h).
 #include "S47SaroHero.h"
+#include "S47OptionalMeshPart.h"
 #include "S47Atmos.h"
 #include "S47SaroLight.h"
 
@@ -165,8 +166,14 @@ namespace S47SaroHeroLocal
 			UMeshComponent* C = *It;
 			if (C->GetWorld() != World || C->IsTemplate() || !C->IsRegistered()) continue;
 			if (FVector::Dist2D(C->Bounds.Origin, S47Three::ToUE(FVector(10, 0, 4))) > 6000.f) continue;
+			// The level registers the skin before Lived claims it. A scan here used
+			// to replace its authored slots before BindSaroPart could validate them.
+			const auto* Part = Cast<AS47OptionalMeshPart>(C->GetOwner());
+			const bool bSkin = Part && Part->ActorHasTag(TEXT("S47SaroPart.lived.LivedSaroExterior"));
+			if (bSkin && W->NodeOf(C) == INDEX_NONE) continue;
 			for (int32 K = 0; K < C->GetNumMaterials(); ++K)
 			{
+				if (bSkin && Part->Materials.IsValidIndex(K) && !Part->Materials[K].IsNull()) continue;
 				UMaterialInterface* M = C->GetMaterial(K);
 				const UMaterial* Base = M ? M->GetMaterial() : nullptr;
 				if (!Base || (Base->GetName() != TEXT("M_Lived_BlockSaro") && Base->GetName() != TEXT("M_Lived_BlockWing"))) continue;
@@ -517,6 +524,18 @@ namespace S47SaroHeroLocal
 	constexpr float CardsEveryFrameM = 60.f;
 }
 namespace SSH = S47SaroHeroLocal;
+
+void FS47SaroHero::ReturnWallMaterials(UStaticMeshComponent* Shell)
+{
+	// Never restore over a later edit or a different system's material.
+	SSH::Walls.Slots.RemoveAll([Shell](const SSH::FWallSlot& Slot)
+	{
+		if (Slot.Comp.Get() != Shell) return false;
+		if (Slot.Was.IsValid() && Slot.Now.IsValid() && Shell->GetMaterial(Slot.Slot) == Slot.Now.Get())
+			Shell->SetMaterial(Slot.Slot, Slot.Was.Get());
+		return true;
+	});
+}
 
 namespace S47SaroHeroLocal
 {

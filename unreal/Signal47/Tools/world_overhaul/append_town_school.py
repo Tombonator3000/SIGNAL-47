@@ -61,7 +61,8 @@ PLAN = {
 }
 
 
-def check_plan(actor, key):
+def check_plan(actor, key, offset_y=0.):
+    require(0. <= offset_y <= 10., 'school shift outside 0..10 cm')
     x, y, w, d, primitive = PLAN[KEYS[key]]
     require(isinstance(actor, ue.StaticMeshActor) and not actor.get_attach_parent_actor()
             and not actor.get_editor_property('is_editor_only_actor') and not actor.get_editor_property('hidden')
@@ -74,7 +75,7 @@ def check_plan(actor, key):
             and c.get_editor_property('visible') and not c.get_editor_property('hidden_in_game'),
             'school component ' + key)
     px, py, z, pitch, yaw, roll, sx, sy, sz = town.pose(actor)
-    require(math.hypot(px-x, py-y) <= 1. and math.hypot(sx-w, sy-d) <= .001 and math.isfinite(z)
+    require(math.hypot(px-x, py-(y+offset_y)) <= 1. and math.hypot(sx-w, sy-d) <= .001 and math.isfinite(z)
             and math.isfinite(sz) and sz > 0 and max(abs(pitch), abs(yaw), abs(roll)) <= .001,
             'outside school plan ' + key)
     for channel in (ue.CollisionChannel.ECC_VISIBILITY, town.baker._use_channel()):

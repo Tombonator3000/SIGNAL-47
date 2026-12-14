@@ -187,6 +187,7 @@ namespace S47AnchorShotsLocal
   {S47TownAnchors::EAnchor::ChurchTower,11,1.5,TEXT("road")},
   {S47TownAnchors::EAnchor::ChurchSideDoor,12,22.05,TEXT("road")},
   {S47TownAnchors::EAnchor::Room6Window,22,1.5,TEXT("saro")},
+  {S47TownAnchors::EAnchor::DinerWindow,17,23.,TEXT("diner")},
  };
  const FAsTownRow PlazaOnly[]={
   {S47TownAnchors::EAnchor::PlazaMarquee,22,23.,TEXT("road")},
@@ -411,7 +412,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
  if(BudgetRun)FParse::Value(FCommandLine::Get(),TEXT("S47TownSeed="),SeedArg);
  const int32 TownSeed=FCString::Atoi(*SeedArg);
  const bool bProbe=BudgetRun&&FParse::Param(FCommandLine::Get(),TEXT("S47TownMidnightProbe"));
- const int32 BudgetIndex=BudgetCase==TEXT("T1")?0:BudgetCase==TEXT("T2")?1:2;
+ const int32 BudgetIndex=BudgetCase==TEXT("T1")?0:BudgetCase==TEXT("T2")?1:BudgetCase==TEXT("T4")?3:2;
  // ---- the end: the summary file, the log tap let go, one verdict ----
  const auto End=[&](const FString& Why)
  {
@@ -1566,7 +1567,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
     ChargedKeys.Add(Item);
     if(!Book.ReportKeys.Contains(Item))Charged+=Book.SpentPts[I];
    }
-   if(Charged!=Book.Spent||Book.Spent<Cost||Cost!=(BudgetIndex==0?1:2))
+   if(Charged!=Book.Spent||Book.Spent<Cost||Cost!=((BudgetIndex==0||TR.K==S47TownAnchors::EAnchor::DinerWindow)?1:2))
    {AsStep(Tag,TEXT("FAIL"),TEXT("non-report total or town cost mismatch"));End(TEXT("budget audit"));return;}
    if(Hits!=4||Show<0||Move<=Show||Gone<=Move||Seen<=Gone||!Gz.Contains(TEXT(" seen "))||!Over.Contains(TEXT("over (gone; seen after "))
       ||S47TownAnchors::HoldingNow()||Book.Refused.Contains(Key)||!Book.Granted.Contains(Key)||Book.ExemptKeys.Contains(Key)||Book.ReportKeys.Contains(Key)

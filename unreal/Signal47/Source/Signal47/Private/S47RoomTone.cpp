@@ -1,5 +1,6 @@
 // ROOMTONE-20261120: see the header.
 #include "S47RoomTone.h"
+#include "S47MesaDinerV2.h"
 #include "S47RoomToneSynth.h"
 #include "S47IndoorAudio.h"
 #include "S47Main.h"
@@ -119,7 +120,7 @@ double LevelFor(bool bOn,EBuilding B,double Interior,double Power)
 
 bool Enabled(){return CvRoomTone.GetValueOnGameThread()!=0;}
 
-FString LandmarkAt(const FString& Area,const FVector& Feet)
+FString LandmarkAt(const FString& Area,const FVector& Feet,const FVector& DinerOrigin)
 {
  if(Area!=TEXT("road"))return FString();
  // The gas station's shop: FS47StationLook's box (S47StationLook.cpp, SSL::Pivot + X0..X1, Z0..Z1, road-local; copied, keep in step),
@@ -129,10 +130,9 @@ FString LandmarkAt(const FString& Area,const FVector& Feet)
   const double X=Feet.X-8000.-PX,Z=Feet.Z-PZ;
   if(X>=X0&&X<=X1&&Z>=Z0&&Z<=Z1)return TEXT("gas_shop");
  }
- // The Mesa Diner (V2's plan, S47MesaDinerV2.h: x 0..18 along the facade, y 0..10 back, root-local Three (2 - y, h, 9 - x); its root
- // is mesadiner.json's (7979.95, 1999.95)): the hall, the kitchen and the toilet.
+ // The Mesa hall, kitchen and toilet use the live V2 root (translation only, yaw zero).
  {
-  const double X=Feet.X-7979.95,Z=Feet.Z-1999.95;
+  const double X=Feet.X-DinerOrigin.X,Z=Feet.Z-DinerOrigin.Z;
   if(X>=-8.&&X<=2.&&Z>=-9.&&Z<=9.)return TEXT("diner");
  }
  return FString();
@@ -334,6 +334,16 @@ bool SelfTest(TArray<FString>& Lines)
 {
  bool bAll=true;
  const auto Check=[&](bool bPass,const FString& Why){Lines.Add(FString::Printf(TEXT("%s room tone: %s"),bPass?TEXT("PASS"):TEXT("FAIL"),*Why));bAll&=bPass;};
+ {
+  const FVector Base=S47MesaDinerV2::RootOrigin(),Moved=Base+FVector(0.,0.,.10);
+  const FVector Low(Base.X-2.,Base.Y,1991.),High(Base.X-2.,Base.Y,2009.);
+  Check(LandmarkAt(TEXT("road"),Low,Base)==TEXT("diner")&&LandmarkAt(TEXT("road"),Low,Moved).IsEmpty()
+      &&LandmarkAt(TEXT("road"),High,Base).IsEmpty()&&LandmarkAt(TEXT("road"),High,Moved)==TEXT("diner"),
+      TEXT("both edges of the diner tone follow the translated building"));
+  Check(LandmarkAt(TEXT("saro"),High,Moved).IsEmpty()
+      &&LandmarkAt(TEXT("road"),FVector(7979.,0.,2070.),Moved)==TEXT("gas_shop"),
+      TEXT("moving the diner preserves area and gas shop boundaries"));
+ }
  // every room the interior names has a tone; SARO's, the east wing's and Story's have none
  {
   const TCHAR* const Rooms[]={TEXT("Sheriff"),TEXT("Laundry"),TEXT("Feed"),TEXT("Cinema"),TEXT("Church"),TEXT("Souvenir"),TEXT("Radio"),TEXT("H01"),TEXT("H02"),TEXT("H03"),

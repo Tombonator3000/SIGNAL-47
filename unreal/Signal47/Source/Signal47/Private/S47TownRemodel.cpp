@@ -30,6 +30,11 @@
 #include "Components/MaterialBillboardComponent.h"
 #include "Components/DecalComponent.h"
 #include "Engine/World.h"
+#include "Misc/App.h"
+#include "Misc/MessageDialog.h"
+#if WITH_EDITOR
+#include "Editor.h"
+#endif
 #include "GameFramework/PlayerController.h"
 #include "CollisionQueryParams.h"
 #include "Components/LocalFogVolumeComponent.h"
@@ -2770,6 +2775,51 @@ void ReleaseTownLights(const FS47TownLevel* Owner)
  LightOwner.Reset();
 }
 
+static void RejectRadioBoard(const TCHAR* Why)
+{
+ UE_LOG(LogS47TownRemodel, Error, TEXT("S47: invalid 1420 AM board placement: %s"), Why);
+ if (!FApp::IsUnattended() && !IsRunningCommandlet())
+  FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(FString::Printf(
+   TEXT("Cannot start Caliche. Check the 1420 AM board on the reception mesh. %s"), Why)));
+#if WITH_EDITOR
+ if (GIsEditor)
+ {
+  if (GEditor && GEditor->PlayWorld && GEditor->PlayWorld->WorldType == EWorldType::PIE)
+   GEditor->RequestEndPlayMap();
+  return;
+ }
+#endif
+ FPlatformMisc::RequestExitWithStatus(false, 1);
+}
+
+// Keep each run's private plan authoritative for every consumer, including the
+// picture, the use trace, the stand position and the separate board anchor.
+static bool PlaceRadioBoard(FPlan& Plan, double X)
+{
+ FSpot* Spot = nullptr;
+ FAnchor* AnchorPoint = nullptr;
+ for (auto& S : Plan.Spots) if (S.Id == TEXT("radio_board"))
+ {
+  if (Spot || S.bNpc || S.Room != TEXT("reception")) return false;
+  Spot = &S;
+ }
+ for (auto& A : Plan.Anchors) if (A.Id == TEXT("radio_board"))
+ {
+  if (AnchorPoint || A.Kind != TEXT("board")) return false;
+  AnchorPoint = &A;
+ }
+ if (!Spot || !AnchorPoint || !Plan.Root.Equals(FVector(8020.,4.442167,2036.4), .00001)
+     || !Spot->Look.Equals(FVector(3.6,6.67,1.5), .00001)
+     || !FVector2D(Spot->X,Spot->Y).Equals(FVector2D(3.6,5.85), .00001)
+     || !AnchorPoint->At.Equals(FVector(3.6,6.67,1.49), .00001)) return false;
+ const double Shift = X - Spot->Look.X;
+ Spot->X += Shift;
+ Spot->Look.X = X;
+ AnchorPoint->At.X += Shift;
+ return true;
+}
+
+
 void Init(US47Main* M)
 {
  // Also cover Init twice on a live Web, before Built drops the only halo handles.
@@ -2792,6 +2842,13 @@ void Init(US47Main* M)
  if (Pre.bStarted && PreloadOffNow()) ReleasePreload();
  PreVerdict = FPreloadVerdict();
  bNoting = Pre.bStarted; Noted.Reset();
+ TOptional<double> BoardX;
+ if (M->Web->TownLevel && !M->Web->TownLevel->ReadRadioBoard(BoardX))
+ {
+  RejectRadioBoard(TEXT("check S47Placement.RadioBoard on the reception mesh"));
+  return;
+ }
+ bool bBoardApplied = false;
  const bool bAuditLights = FParse::Param(FCommandLine::Get(), TEXT("S47TownLightAudit"));
  TSet<FName> LightKeys;
  bool bLightsOk = true;
@@ -2807,7 +2864,19 @@ void Init(US47Main* M)
   if (Early) { B.Plan = MoveTemp(Early->Plan); B.Why = Early->Why; bMissing = Early->bMissing; Fails = MoveTemp(Early->Fails); }
   S47Startup::Mark(*FString::Printf(TEXT("town remodel %s contract read"), *Id)); // LAG-STARTUP-20261126 (log only)
   if (!bLoadedPlan) { UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s does not stand, its room is S47CalicheAccess's plain one: %s"), *Id, *B.Why); continue; }
-  if (!Early) B.Plan.Check(Fails);
+  const bool bEditBoard = Id == TEXT("radio") && BoardX.IsSet();
+  if (bEditBoard && !PlaceRadioBoard(B.Plan, BoardX.GetValue()))
+  {
+   RejectRadioBoard(TEXT("the reception plan does not match the board"));
+   return;
+  }
+  // Early plans validated the original spot. Check the actual standing point too.
+  if (!Early || bEditBoard) B.Plan.Check(Fails);
+  if (bEditBoard && !Fails.IsEmpty())
+  {
+   RejectRadioBoard(*Fails[0]);
+   return;
+  }
   for (const FString& F : Fails) UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s contract %s: %s"), *Id, *B.Plan.Revision, *F);
   if (!Fails.IsEmpty() && (!bForce || !B.Plan.MainDoor()))
   { B.Why = FString::Printf(TEXT("its contract fails %d rules (the first: %s)"), Fails.Num(), *Fails[0]); UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s does not stand, its room is S47CalicheAccess's plain one: %s"), *Id, *B.Why); continue; }
@@ -2817,9 +2886,19 @@ void Init(US47Main* M)
   TMap<FString,double> RawLumens;
   if (bAuditLights) for (const FLight& L : B.Plan.Lights) RawLumens.Add(L.Id, L.Lumens);
   B.bOn = Stand(M, B);
+  if (bEditBoard && B.bOn)
+  {
+   bBoardApplied = true;
+   UE_LOG(LogS47TownRemodel, Display, TEXT("S47: 1420 AM board attached, local X %.4f cm"), BoardX.GetValue()*100.);
+  }
   if (bAuditLights) bLightsOk &= AuditTownLights(B, RawLumens, LightKeys);
   S47Startup::Mark(*FString::Printf(TEXT("town remodel %s stand"), *Id)); // LAG-STARTUP-20261126 (log only)
   if (!B.bOn) UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s does not stand, its room is S47CalicheAccess's plain one: %s"), *Id, *B.Why);
+ }
+ if (BoardX.IsSet() && !bBoardApplied)
+ {
+  if (Asked().Contains(TEXT("radio"))) { RejectRadioBoard(TEXT("reception unavailable")); return; }
+  UE_LOG(LogS47TownRemodel, Display, TEXT("S47: 1420 AM board inactive with radio remodel disabled"));
  }
  if (bAuditLights)
  {
@@ -3217,6 +3296,66 @@ bool WorldTest(US47Main* M, TArray<FString>& Lines)
   }
   Lines.Add(FString::Printf(TEXT("town remodel test: look volume %s %s %+.2f EV (gain %.3f, gamma %.3f): %s"), *V.Building, *V.Room, V.Ev, V.Gain, V.Gamma, V.bAlive ? TEXT("drawn") : TEXT("not drawn")));
  }
+#if WITH_EDITOR
+ // Separate from the 443 ordinary checks. Measure the existing driver in one synchronous
+ // on/off/on cycle, restoring town power even if the dark sample fails.
+ FString PilotCase;
+ if (FParse::Value(FCommandLine::Get(), TEXT("-S47BoothPower="), PilotCase))
+ {
+  const auto Probe = [&]()
+  {
+   const TCHAR* Args = FCommandLine::Get();
+   FString Profile;
+   if (!FParse::Param(Args, TEXT("S47AccessAudit")) || !FParse::Param(Args, TEXT("S47TownLightAudit"))
+       || !FParse::Param(Args, TEXT("unattended")) || !FParse::Param(Args, TEXT("game"))
+       || !FParse::Value(Args, TEXT("UserDir="), Profile) || !Profile.StartsWith(TEXT("/tmp/s47-ed129-"))
+       || Profile.Contains(TEXT("..")) || Profile.Mid(15).Contains(TEXT("/"))
+       || M->World->Area != TEXT("diner") || LightMode() != 1 || S47CalicheAccess::TownLampLevel() != 1.) return false;
+   const bool bMoved = PilotCase == TEXT("Moved");
+   if (!bMoved && PilotCase != TEXT("Base") && PilotCase != TEXT("Edited")) return false;
+   const double Nominal = PilotCase == TEXT("Base") ? 200. : 275.;
+   const double Shift = bMoved ? 10. : 0.;
+   const FBuilt* Cinema = FindOn(TEXT("cinema"));
+   if (!Cinema || !M->Web->TownLevel.IsValid() || LightOwner.Pin() != M->Web->TownLevel) return false;
+   const FLightRt* Rt = Cinema->Lights.FindByPredicate([Cinema](const FLightRt& R)
+   {
+    return Cinema->Plan.Lights.IsValidIndex(R.Plan) && Cinema->Plan.Lights[R.Plan].Id == TEXT("booth_pilot");
+   });
+   if (!Rt) return false;
+   const FLight& Pilot = Cinema->Plan.Lights[Rt->Plan];
+   const FName Tag(TEXT("S47TownLight_cinema_booth_pilot"));
+   ULocalLightComponent* Initial = Rt->Light.Get();
+   if (!Initial || Pilot.Lumens != Nominal || Pilot.On != TEXT("always") || Pilot.Room != TEXT("booth")
+       || !Pilot.At.Equals(FVector(-8.2 + Shift / 100., -1.28, 3.92), .0001)) return false;
+   // cinema.json 4.85 x 9.85 m, two 600 lm fixtures, _look.json booth target 1.6.
+   const double Lit = Nominal * (2. * 1.6 * 4.85 * 9.85) / (1200. + Nominal);
+   const auto Sample = [&](int32 Phase, bool bOn)
+   {
+    const ULocalLightComponent* C = Rt->Light.Get();
+    if (!C || C != Initial || !C->IsRegistered() || !C->bAffectsWorld || !C->ComponentHasTag(Tag)
+        || C->GetClass() != UPointLightComponent::StaticClass() || C->IntensityUnits != ELightUnits::Lumens
+        || !IsValid(C->GetOwner()) || C->GetOwner()->GetRootComponent() != C || !C->GetOwner()->ActorHasTag(Tag)
+        || C->GetOwner()->IsHidden() || C->bHiddenInGame || C->GetWorld() != M->Web->GetWorld()
+        || !C->GetPathName().StartsWith(TEXT("/Game/Signal47/Maps/Caliche_Town.Caliche_Town:PersistentLevel."))) return false;
+    const FVector At = C->GetComponentLocation();
+    const double Power = S47CalicheAccess::TownLampLevel();
+    UE_LOG(LogS47TownRemodel, Display, TEXT("S47 pilot %s phase=%d power=%.3f plan=%.2f base=%.6f component=%.6f visible=%d xyz=%.4f,%.4f,%.4f object=%s"),
+     *PilotCase, Phase, Power, Pilot.Lumens, Rt->Base, C->Intensity, int32(C->IsVisible()), At.X, At.Y, At.Z, *C->GetPathName());
+    const double Expected = bOn ? Lit : 0.;
+    return Power == (bOn ? 1. : 0.) && Rt->K == Power && C->IsVisible() == bOn
+        && At.Equals(FVector(797680. + Shift, 216328., 1282.7393), .001)
+        && FMath::Abs(Rt->Base - Expected) < .001 && FMath::Abs(C->Intensity - Expected) < .001;
+   };
+   if (!Sample(0, true)) return false;
+   S47CalicheAccess::SetLampLevel(0.); Update(M);
+   const bool bDark = Sample(1, false);
+   S47CalicheAccess::SetLampLevel(1.); Update(M);
+   return Sample(2, true) && bDark;
+  };
+  if (!Probe()) { Lines.Add(TEXT("FAIL booth pilot power")); return false; }
+  Lines.Add(TEXT("PASS booth pilot power ") + PilotCase);
+ }
+#endif
  Lines.Add(FString::Printf(TEXT("%s town remodel test: %d checks, %d failed"), Bad ? TEXT("FAIL") : TEXT("PASS"), Checks, Bad));
  return Bad == 0;
 }

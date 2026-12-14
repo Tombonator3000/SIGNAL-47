@@ -148,6 +148,8 @@ public:
 	void DetachBakedTerrainRoadsDuplicates();
 	void DetachBakedOutpostsDuplicates();
 	bool AuditCalicheHomes(TArray<FString>& Lines) const;
+	// Editor-authored translation shared by the house, door, fixtures and lights.
+	bool CalicheHomeOffset(const FString& Id,FVector& OutThreeMetres) const;
 	// D37-SARO-EMPTY-20261109: SARO's staff corner is empty (no parked staff cars), false with a SKIP line when it was not built.
 	bool AuditStaffFleet(TArray<FString>& Lines) const;
 	bool AuditDoorReach(TArray<FString>& Lines) const; // PLAY2-DOORLEAF-20261124: each SARO door usable from 1.5 m in front of its leaf, both sides
@@ -175,6 +177,8 @@ public:
 	// taken in as a node under Parent, so the things to use can name it (FS47Obj, MarkUsable). Its
 	// transform stays the component's own: only its visibility follows the node's. Returns its index.
 	int32 AdoptNode(UPrimitiveComponent* C, int32 Parent, const FString& Name);
+	// The caller has verified the component pose. Record its local rotation without writing to the level.
+	int32 AdoptOrientedNode(UPrimitiveComponent* C, int32 Parent, const FString& Name, const FQuat& LocalRotation);
 
 	void SetFogDensity(float Density); // the scene's FogExp2 density (World.enter)
 
@@ -453,7 +457,7 @@ private:
 	TSet<int32> HighwaySharedNodes;
 	FVector HighwayOffset = FVector::ZeroVector;
 	int32 HighwayBridgeInstances = 0;
-	void BuildAuthoredArray();
+	void BuildAuthoredArray(TFunctionRef<void(bool)> BeforeInstances);
 	void UpdateRetroProps();
 	struct FRetroTv { TWeakObjectPtr<UMaterialInstanceDynamic> Screen, Pilot; };
 	TArray<FRetroTv> RetroTvs;

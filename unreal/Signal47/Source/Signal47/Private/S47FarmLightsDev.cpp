@@ -54,7 +54,12 @@ void FS47DevFreeform::AddFarmLights(FS47DevEvents& E)
   });
  };
  const auto Bulb = [] { return S47FarmWorld::RoadToArea(TEXT("saro"), S47FarmLights::BarnPivot() - FVector(0, S47FarmLights::CordLength + .1, 0)); };
- const auto YardLamp = [] { return S47FarmWorld::RoadToArea(TEXT("saro"), S47FarmLights::YardMount() + S47FarmLights::YardOut() * 1.5); };
+ const auto YardLamp = [this]
+ {
+  const TOptional<FVector> Mount=S47FarmLights::CurrentYardMount(M);
+  if(!Mount)Tell(false,TEXT("Yard lamp placement unavailable."));
+  return S47FarmWorld::RoadToArea(TEXT("saro"),Mount.Get(S47FarmLights::YardMount())+S47FarmLights::YardOut()*1.5);
+ };
  const auto Window = [Plan] { return Plan(12, 6.85, 1.5); };
 
  // GAZE-20261203 (S47Gaze.h, s47.gaze.Log): what the player saw of the latest night's watched things (the farm anchors, the lights over

@@ -1,5 +1,6 @@
 #include "S47EncounterSound.h"
 #include "S47Audio.h"
+#include "S47CB.h"
 #include "S47AlienVoice.h"
 #include "S47SoundTakes.h"
 #include "Misc/FileHelper.h"
@@ -310,6 +311,55 @@ bool FS47EncounterSound::Talk(US47Audio* Audio,const FVector& At)
  return true;
 }
 
+void FS47EncounterSound::DeadAir(double Strength,bool bDale)
+{
+ if(!Context || !RadioVolume)return;
+ const double K=NightNow>=S47AlienVoice::BleedFromNight && !bHeld && !bRadioPlaced && FMath::IsFinite(Strength)
+  ? FMath::Clamp(Strength,0.,1.) : 0.;
+ const double Now=Context->CurrentTime();
+ const bool bActive=Intrusion[0].Source || Intrusion[1].Source;
+ if(!bActive && (K<.035 || (Transmission && !Transmission->Ended())))return;
+ // A rapid approach should not leave the near response waiting out the far delay.
+ if(!bActive && K>.7)DeadAirNext=FMath::Min(DeadAirNext,Now+2.5);
+ if(!bActive && Now<DeadAirNext)return;
+ TSharedPtr<FS47AudioBuffer> Pair[2];
+ if(!bActive)
+ {
+  Pair[0]=S47CB::Clip(FString::Printf(TEXT("intrusion%d_"),Phrase));
+  Pair[1]=S47CB::Clip(FString::Printf(TEXT("answer%d_"),Phrase));
+  if(!Pair[0] || !Pair[1])
+  {
+   DeadAirNext=Now+18.;
+   Bleed(Owner.Get(),K);
+   return;
+  }
+  Phrase=(Phrase+1)%3;
+  DeadAirNext=Now+FMath::Lerp(15.,4.8,K)*FMath::FRandRange(.9f,1.15f);
+ }
+ // The second throat emerges only close by. Duck both layers under Dale's actual lines.
+ FS47AudioContext::FBatch Batch(*Context);
+ for(int32 I=0;I<2;++I)
+ {
+  FVoice& V=Intrusion[I];
+  if(!bActive)
+  {
+   V.Source=Context->CreateBufferSource();
+   V.Source->Buffer=Pair[I];
+   V.Gain=Context->CreateGain();
+   V.Gain->Gain.SetValue(0.);
+   V.Source->Connect(V.Gain);
+   V.Gain->Connect(RadioVolume);
+   V.Source->Start(Now+(I==1?.39:0.));
+  }
+  if(!V.Source)continue;
+  if(V.Source->Ended()){V={};continue;}
+  const double Level=(I==0?.045+.48*K:.45*K*K*K)*(bDale?.32:1.);
+  V.Gain->Gain.CancelAndHoldAtTime(Now);
+  V.Gain->Gain.SetTargetAtTime(K>0?Level:0.,Now,.045);
+  if(K<=0){V.Source->Stop(Now+.14);V={};}
+ }
+}
+
 bool FS47EncounterSound::Bleed(US47Audio* Audio,double Strength)
 {
  if(!Bind(Audio)||bHeld||!RadioVolume||!FMath::IsFinite(Strength)||Strength<=0)return false;
@@ -563,7 +613,7 @@ void FS47EncounterSound::UpdateRadio(US47Audio* A,double Level,TOptional<FVector
  // How long the set has heard one strongly: a glimpse at the edge of its reach is crackle only.
  if (RadioLevel>TransmissionLevel) { if (LoudSince<=NotLoud) LoudSince=Now; }
  else if (RadioLevel<.1) LoudSince=NotLoud;
- if (TransmissionBuffer && RadioGain && !bHeld && (!bMadeTransmission || NightNow>=S47AlienVoice::BleedFromNight) && LoudSince>NotLoud && Now-LoudSince>=TransmissionAfter && Now>=NextTransmission
+ if (!Intrusion[0].Source && !Intrusion[1].Source && TransmissionBuffer && RadioGain && !bHeld && (!bMadeTransmission || NightNow>=S47AlienVoice::BleedFromNight) && LoudSince>NotLoud && Now-LoudSince>=TransmissionAfter && Now>=NextTransmission
      && (!Transmission || Transmission->Ended()))
  {
   Transmission=Context->CreateBufferSource(); Transmission->Buffer=TransmissionBuffer;
@@ -603,7 +653,7 @@ void FS47EncounterSound::Hold(bool bInHeld)
 {
  if (bHeld==bInHeld) return;
  bHeld=bInHeld;
- if (bHeld) { FadeVoices(.035); BedsDown(Dread::Cut); CueUntil=0; if(Transmission) { StopTransmission(); } }
+ if (bHeld) { DeadAir(0,false); FadeVoices(.035); BedsDown(Dread::Cut); CueUntil=0; if(Transmission) { StopTransmission(); } }
  RadioMix();
 }
 
@@ -617,11 +667,13 @@ void FS47EncounterSound::Reset()
   { V.Gain->Gain.CancelScheduledValues(0); V.Gain->Gain.SetValue(0); V.Source->Stop(); }
   for (auto& V:Beds) if (V.Source)
   { V.Gain->Gain.CancelScheduledValues(0); V.Gain->Gain.SetValue(0); V.Source->Stop(); }
+  for(auto& V:Intrusion)if(V.Source){V.Source->Stop();V={};}
   if (RadioVolume) RadioVolume->Gain.SetValue(0);
   if (RadioSource) RadioSource->Stop();
   if (Transmission) Transmission->Stop();
  }
  Transmission.Reset(); TransmissionGain.Reset(); TransmissionBuffer.Reset(); NextTransmission=0; LoudSince=NotLoud;
+ DeadAirNext=0; Phrase=0;
  Voices.Reset(); Cues.Reset(); RadioSource.Reset(); RadioGain.Reset(); RadioVolume.Reset(); RadioPan.Reset();
  Context.Reset(); Owner.Reset(); bHeld=bRadioPlaced=false; RadioLevel=NextAny=CueUntil=0; LastKind=-1;
  for (double& T:NextKind) T=0;
@@ -662,6 +714,28 @@ bool FS47EncounterSound::SelfTest(TArray<FString>& Lines)
  double Peak=0; bool Finite=true;
  for (float V:Samples) { Finite&=FMath::IsFinite(V); Peak=FMath::Max(Peak,FMath::Abs(double(V))); }
  Check(Finite && Peak>.001 && Peak<.12,TEXT("original cue produces finite, bounded low-level audio"));
+ Mix.Reset(); Mix.Bind(A);
+ Mix.UpdateRadio(A,1.);
+ Mix.SetNight(S47AlienVoice::BleedFromNight-1);
+ Mix.DeadAir(1.,false);
+ Check(!Mix.Intrusion[0].Source,TEXT("walkie language stays silent before near contact"));
+ Mix.SetNight(S47AlienVoice::BleedFromNight);
+ Mix.DeadAir(.75,false);
+ Check(Mix.Intrusion[0].Source && Mix.Intrusion[1].Source,TEXT("walkie starts paired Dead Air voices"));
+ if(Mix.Intrusion[0].Source && Mix.Intrusion[1].Source)
+ {
+  auto Advance=[&]{A->Ctx->Render(Samples.GetData(),Rate/4,2);A->Ctx->Tick(.25);};
+  Advance();
+  const double Before=Mix.Intrusion[0].Gain->Gain.Value();
+  Mix.DeadAir(.75,true);
+  Advance();
+  Check(Before>.2 && Mix.Intrusion[0].Gain->Gain.Value()<Before*.5,TEXT("the foreign voice ducks under Dale"));
+  Mix.DeadAir(1.,false);
+  Advance();
+  Check(Mix.Intrusion[1].Gain->Gain.Value()>.35,TEXT("the delayed second throat opens at close range"));
+ }
+ Mix.DeadAir(0.,false);
+ Check(!Mix.Intrusion[0].Source && !Mix.Intrusion[1].Source,TEXT("retreat releases both voices"));
  Mix.Reset(); Mix.Bind(A);
  // Synthetic fixture proves the optional recording path without publishing private audio.
  Mix.TransmissionBuffer=CueBuffer(0); Mix.NextTransmission=0; Mix.bMadeTransmission=false;

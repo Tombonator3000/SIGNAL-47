@@ -1,6 +1,14 @@
 // Explicit isolated camera fixtures. These do not claim walking, controller or driving proof.
 #include "S47Web.h"
 #include "S47WorldLayer.h"
+#if WITH_EDITOR
+#include "S47TownLevel.h"
+#include "S47FreeformTerrain.h"
+#include "S47RoadTerrain.h"
+#include "S47FarmWorld.h"
+#include "Engine/World.h"
+#include "Engine/Level.h"
+#endif
 #include "S47SaroSite.h"
 #include "S47Fleet.h"
 #include "S47TownBuildings.h"
@@ -123,6 +131,14 @@ namespace
 }
 void AS47Web::BeginProductionViews()
 {
+#if !WITH_EDITOR
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47NorthContact")))
+ {
+  UE_LOG(LogS47ProductionViews,Error,TEXT("S47: production views FAIL -S47NorthContact requires an editor build"));
+  FPlatformMisc::RequestExitWithStatus(false,1);
+  return;
+ }
+#endif
  if(FParse::Param(FCommandLine::Get(),TEXT("S47ProductionCab")))
  {
   struct FCab {bool Done=false;double Since=0;FVector Start=FVector::ZeroVector;};const auto P=MakeShared<FCab>();const TWeakObjectPtr<AS47Web> Self=this;FTimerHandle Timer;
@@ -457,6 +473,99 @@ void AS47Web::BeginProductionViews()
    Lines.Add(FString::Printf(TEXT("field kit %s: %d parts, %d live bindings, %d old leaves hidden"),Ok?TEXT("PASS"):TEXT("FAIL"),W->FieldModelComponents.Num(),W->FieldModelBindings.Num(),W->FieldModelRetired.Num())); }
   if(FString(V.Name).StartsWith(TEXT("motel-"))||I==11||I==12) Ok&=W->MotelV2&&W->MotelV2->Audit(Lines);
   if(FString(V.Name).StartsWith(TEXT("homes-")))Ok&=W->AuditCalicheHomes(Lines);
+#if WITH_EDITOR
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47NorthContact")))
+  {
+   const FName Key(TEXT("S47TownPart.homes.SM_Homes_SignNorth"));
+   const auto* Sign=W->TownLevel?W->TownLevel->PeekPart(Key):nullptr;
+   auto* Soil=Cast<UStaticMeshComponent>(W->BakedTerrainGroundForArea(TEXT("road")));
+   const auto Visible=[](const UStaticMeshComponent* C)
+   {
+    return IsValid(C)&&C->IsRegistered()&&C->IsVisible()&&!C->bHiddenInGame&&IsValid(C->GetOwner())
+      &&!C->GetOwner()->IsHidden()&&IsValid(C->GetStaticMesh())&&C->GetCollisionResponseToChannel(ECC_Visibility)==ECR_Block;
+   };
+   if(!bFree||!State->bHeld||State->OnlyView!=TEXT("homes-sign-north")||State->OnlyLight!=0
+      ||W->AreaName()!=TEXT("diner")||M->World->Area!=TEXT("diner")||!S47FreeformTerrain::IsOn(W)
+      ||!S47RoadTerrain::LivingRoadsEnabled()||!W->HasBakedTerrainRoads()||!W->IsDetachedBakedTerrainNode(1242)
+      ||!Visible(Soil)||!Soil->GetOwner()->ActorHasTag(TEXT("S47Scope.RoadOnly"))
+      ||Soil->GetStaticMesh()->GetPathName()!=S47FreeformTerrain::RoadMeshPath()
+      ||!IsValid(Soil->GetStaticMesh()->ComplexCollisionMesh.Get())
+      ||Soil->GetStaticMesh()->ComplexCollisionMesh->GetPathName()!=TEXT("/Game/FreeformTerrain/SM_FF_Ground_Road_Col.SM_FF_Ground_Road_Col")
+      ||!Visible(Sign)||!Sign->GetOwner()->ActorHasTag(Key)||Sign->GetOwner()->GetRootComponent()!=Sign
+      ||Sign->GetStaticMesh()->GetPathName()!=TEXT("/Game/CalicheHomes/SM_Homes_SignNorth.SM_Homes_SignNorth")
+      ||!Sign->GetComponentQuat().Equals(FQuat::Identity,1.e-5)||!Sign->GetComponentScale().Equals(FVector::OneVector,.001))
+   {Fail(TEXT("north contact requires live Freeform diner, road and bound sign"));return;}
+   // The sign stands on the graded shoulder. Verify the visible surface
+   // independently from the lower terrain, and accept no intervening hit.
+   UStaticMeshComponent* Shoulder=nullptr;
+   for(AActor* Actor:Soil->GetOwner()->GetLevel()->Actors)
+   {
+    if(!IsValid(Actor)||!Actor->ActorHasTag(TEXT("S47Scope.RoadOnly")))continue;
+    auto* Part=Cast<UStaticMeshComponent>(Actor->GetRootComponent());
+    if(!Visible(Part)||Part->GetStaticMesh()->GetPathName()!=TEXT("/Game/Signal47/Baked/Caliche_TerrainRoads/SM_Baked_Caliche_TerrainRoads_e6a89e30.SM_Baked_Caliche_TerrainRoads_e6a89e30"))continue;
+    if(Shoulder){Fail(TEXT("duplicate north shoulder"));return;}
+    Shoulder=Part;
+   }
+   if(!Shoulder||!Shoulder->IsQueryCollisionEnabled()||!Shoulder->GetOwner()->GetActorEnableCollision()
+      ||!Shoulder->GetComponentTransform().Equals(FTransform(FVector(800000.,0.,0.)),.001)
+      ||!Sign->GetComponentLocation().Equals(FVector(799140.,189500.,299.219484),.001))
+   {Fail(TEXT("north contact missing graded shoulder or edited sign"));return;}
+   // Two foot heights relative to the rigid mesh origin (assembly.json ground_samples).
+   // Probe the post underside from below independently of the soil, even when buried.
+   auto* NorthPost=CastChecked<UStaticMeshComponent>(Sign->GetOwner()->GetRootComponent());
+   bool bNorthBoth=true;
+   for(int32 Side:{-1,1})
+   {
+    const FVector Base=Sign->GetComponentTransform().TransformPosition(FVector(Side*140.,0.,Side<0?.813784:-.831528));
+    const double X=Base.X*.01-8000.,Z=Base.Y*.01;
+    FCollisionQueryParams LandQ(SCENE_QUERY_STAT(S47NorthSoil),true,Sign->GetOwner());
+    FCollisionQueryParams PostQ(SCENE_QUERY_STAT(S47NorthPost),true,Shoulder->GetOwner());
+    FHitResult LandHit,PostHit;
+    const FVector H(0,0,180),J(0,0,12);
+    const bool bLandWorld=W->GetWorld()->LineTraceSingleByChannel(LandHit,Base+H,Base-H,ECC_Visibility,LandQ);
+    const bool bPostWorld=W->GetWorld()->LineTraceSingleByChannel(PostHit,Base-J,Base+J,ECC_Visibility,PostQ);
+    // Direct traces distinguish missing collision from intervening objects. Only world hits count.
+    FHitResult NorthLandOnly,NorthPostOnly,Lower;
+    const bool bLower=Soil->LineTraceComponent(Lower,Base+H,Base-H,LandQ);
+    UE_LOG(LogS47ProductionViews,Display,TEXT("S47 graded shoulder side=%d upper=%s lower=%s lowZ=%.4f"),Side,*GetPathNameSafe(Shoulder->GetStaticMesh()),*GetPathNameSafe(Soil->GetStaticMesh()),Lower.ImpactPoint.Z);
+    const bool bLandOnly=Shoulder->LineTraceComponent(NorthLandOnly,Base+H,Base-H,LandQ);
+    const bool bPostOnly=NorthPost->LineTraceComponent(NorthPostOnly,Base-J,Base+J,PostQ);
+    UE_LOG(LogS47ProductionViews,Display,TEXT("S47 NorthInput side=%d base=%.4f,%.4f,%.4f floor=%.4f delta=%.4f soilQuery=%d soilOwnerCollision=%d postQuery=%d postOwnerCollision=%d"),
+     Side,Base.X,Base.Y,Base.Z,S47FarmWorld::FloorRoad(X,Z)*100.,S47RoadTerrain::RoadProfileDeltaY(X,Z)*100.,
+     int32(Soil->IsQueryCollisionEnabled()),int32(Soil->GetOwner()->GetActorEnableCollision()),
+     int32(Sign->IsQueryCollisionEnabled()),int32(Sign->GetOwner()->GetActorEnableCollision()));
+    const auto LogNorthRay=[&](const TCHAR* NorthKind,bool bNorthHit,const FHitResult& NorthHit,const UPrimitiveComponent* NorthExpected)
+    {
+     const UPrimitiveComponent* NorthComp=NorthHit.GetComponent();
+     const auto* NorthOwner=IsValid(NorthComp)?NorthComp->GetOwner():nullptr;
+     UE_LOG(LogS47ProductionViews,Display,TEXT("S47 NorthRay side=%d kind=%s hit=%d expected=%d startPenetrating=%d impact=%.4f,%.4f,%.4f normalZ=%.5f dist=%.5f node=%d visible=%d hiddenInGame=%d ownerHidden=%d component=%s target=%s"),
+      Side,NorthKind,int32(bNorthHit),int32(NorthComp==NorthExpected),int32(NorthHit.bStartPenetrating),
+      NorthHit.ImpactPoint.X,NorthHit.ImpactPoint.Y,NorthHit.ImpactPoint.Z,NorthHit.ImpactNormal.Z,bNorthHit?FVector::Dist(NorthHit.ImpactPoint,Base):-1.,
+      IsValid(NorthComp)?W->NodeOf(NorthComp):-1,IsValid(NorthComp)?int32(NorthComp->IsVisible()):-1,
+      IsValid(NorthComp)?int32(NorthComp->bHiddenInGame):-1,IsValid(NorthOwner)?int32(NorthOwner->IsHidden()):-1,
+      *GetPathNameSafe(NorthComp),*GetPathNameSafe(NorthExpected));
+    };
+    LogNorthRay(TEXT("landWorld"),bLandWorld,LandHit,Shoulder);
+    LogNorthRay(TEXT("postWorld"),bPostWorld,PostHit,Sign);
+    LogNorthRay(TEXT("landOnly"),bLandOnly,NorthLandOnly,Shoulder);
+    LogNorthRay(TEXT("postOnly"),bPostOnly,NorthPostOnly,Sign);
+    if(!bLower||Lower.bStartPenetrating||Lower.GetComponent()!=Soil||!(Lower.ImpactNormal.Z>=.8)
+       ||!(FMath::Abs(Lower.ImpactPoint.Z-(Side<0?237.7544:236.1014))<.1)
+       ||!bLandOnly||NorthLandOnly.GetComponent()!=Shoulder||NorthLandOnly.bStartPenetrating
+       ||!bPostOnly||NorthPostOnly.GetComponent()!=Sign||NorthPostOnly.bStartPenetrating
+       ||!NorthLandOnly.ImpactPoint.Equals(LandHit.ImpactPoint,.1)||!NorthPostOnly.ImpactPoint.Equals(PostHit.ImpactPoint,.1)
+       ||!bLandWorld||LandHit.bStartPenetrating||LandHit.GetComponent()!=Shoulder||!(LandHit.ImpactNormal.Z>=.8)
+       ||!bPostWorld||PostHit.bStartPenetrating||PostHit.GetComponent()!=Sign||!(FVector::Dist(PostHit.ImpactPoint,Base)<=.2))
+    {bNorthBoth=false;continue;}
+    const double Foot=PostHit.ImpactPoint.Z,Ground=LandHit.ImpactPoint.Z;
+    if(!(Foot-Ground>=-2.5&&Foot<=Ground&&FMath::Abs(Ground-S47FarmWorld::FloorRoad(X,Z)*100.)<3.))
+     bNorthBoth=false;
+    UE_LOG(LogS47ProductionViews,Display,TEXT("S47 NorthContact diner Freeform side=%d x=%.4f y=%.4f foot=%.4f ground=%.4f gap=%.4f floor=%.4f delta=%.4f cm"),
+     Side,Base.X,Base.Y,Foot,Ground,Foot-Ground,S47FarmWorld::FloorRoad(X,Z)*100.,S47RoadTerrain::RoadProfileDeltaY(X,Z)*100.);
+   }
+   if(!bNorthBoth){Fail(TEXT("north contact missing expected road or sign underside"));return;}
+  }
+#endif
   for(const auto& Line:Lines)UE_LOG(LogS47ProductionViews,Display,TEXT("S47: production %s"),*Line);
   if(!Ok){Fail(TEXT("native installation audit"));return;}
   static const TCHAR* Lights[]={TEXT("day"),TEXT("dusk"),TEXT("night")};const FString Name=FString(Lights[Light])+TEXT("-")+V.Name+(WallMotion?FString::Printf(TEXT("-camera-slide-%02d"),State->MotionFrame):FString()),File=State->Dir/(Name+TEXT(".png"));

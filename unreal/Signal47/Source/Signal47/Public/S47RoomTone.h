@@ -30,7 +30,7 @@ namespace S47RoomTone
  double LevelFor(bool bOn,EBuilding B,double Interior,double Power);
  bool Enabled();                           // s47.audio.RoomTone
  // The ray-traced places' rooms by where they are (three-space feet, the area): "gas_shop", "diner" or "".
- FString LandmarkAt(const FString& Area,const FVector& Feet);
+ FString LandmarkAt(const FString& Area,const FVector& Feet,const FVector& DinerOrigin);
 
  // ---- the sounding ----
  // One listener's tones on one audio: Step each frame with the building, open or closed, and the level (ToneOf times the power).

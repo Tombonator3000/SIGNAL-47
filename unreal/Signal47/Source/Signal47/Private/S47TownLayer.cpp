@@ -191,6 +191,27 @@ void US47TownLayer::Init(US47Main* InM)
 	}
 
 	S47CalicheAccess::Init(M);
+	// BuildCalicheStreet may have moved the sign to the painted facade. Use absolute
+	// local coordinates in either layout, including a repeated Init in the same Web.
+	FVector ShopMove;
+	if (S47CalicheAccess::SouvenirOffset(M->Web.Get(), ShopMove))
+	{
+		if (FS47Obj Pane = Town->Proxy(TEXT("souvenir"))) Pane.SetZ(2062.3 + ShopMove.Z);
+		if (FS47Obj Door = Town->Proxy(TEXT("souvenirDoor"))) Door.SetZ(2066.8 + ShopMove.Z);
+		if (FS47Obj Sign = Town->Proxy(TEXT("souvenirSign")))
+			Sign.SetZ((FMath::IsNearlyEqual(Sign.Position().X, 20.48, .001) ? 2064. : 2064.1) + ShopMove.Z);
+	}
+	else if (S47CalicheAccess::SouvenirRejected(M->Web.Get()))
+	{
+		for (const TCHAR* Id : { TEXT("souvenir"), TEXT("souvenirSign"), TEXT("souvenirDoor") })
+			if (FS47Obj Proxy = Town->Proxy(Id))
+			{
+				Proxy.SetVisible(false);
+				for (const FS47Obj& Hit : Proxy.Children())
+					if (const auto* Node = M->Web->Node(Hit.I))
+						if (auto* C = Cast<UPrimitiveComponent>(Node->Comp.Get())) C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			}
+	}
 	S47Startup::Mark(TEXT("Town:159 S47CalicheAccess::Init(M)")); // LAG-STARTUP-20261126 (log only)
 	TestFlags();
 	S47Startup::Mark(TEXT("Town:160 TestFlags()")); // LAG-STARTUP-20261126 (log only)

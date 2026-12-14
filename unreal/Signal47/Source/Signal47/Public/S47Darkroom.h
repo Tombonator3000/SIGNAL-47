@@ -105,6 +105,10 @@ private:
  double PrimeWait = 0, Retry = 0;
  TSet<FString> Fogged;
  TArray<FS47Obj> Parts;
+ // A Web owns the switch components. Its mount is never serialized into a case.
+ TWeakObjectPtr<AS47Web> SwitchWeb;
+ FVector SwitchAt = FVector(12.80,1.35,-2.05);
+ bool bMountRejected = false;
  FS47Obj Plate, Lever;
  TWeakObjectPtr<UMaterialInstanceDynamic> Pilot;
  bool Build();

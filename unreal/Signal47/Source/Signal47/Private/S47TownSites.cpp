@@ -11,6 +11,7 @@
 #include "S47Convent.h"
 #include "S47PropCatalogue.h"
 #include "S47GroundEdits.h"
+#include "S47Relief.h"
 #include "S47FreeformTerrain.h"
 #include "S47Breather.h"
 #include "S47SaroClip.h"
@@ -53,6 +54,13 @@
 #include "Materials/MaterialInterface.h"
 #include "Math/RotationMatrix.h"
 #include "Engine/Texture2D.h"
+#if WITH_EDITOR && PLATFORM_LINUX
+#include "S47Flow.h"
+#include "S47Startup.h"
+#include "TimerManager.h"
+#include "HAL/FileManager.h"
+#include <sys/statvfs.h>
+#endif
 #include <limits>
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TownSites, Log, All);
@@ -374,16 +382,21 @@ namespace S47TownSitesLocal
 		constexpr uint32 Concrete = 0xa9a498, Plank = 0xcfc9bb, Tin = 0x8d8c86, Letters = 0xe9e5da, TankWhite = 0xd8d6cf;
 		const auto Keep = [&S](FPart P, double Lift = 0, bool bRound = false) { P.Lift = Lift; P.bRound = bRound; P.bKeep = true; P.Group = TEXT("model"); S.Parts.Add(P); return S.Parts.Num() - 1; };
 		const auto At = [](double Px, double Py) { return S47GrangePlan::SiteXZ(Px, Py); };
+		const auto Lot = [&Keep](FPart P, double Lift = 0, bool bRound = false)
+		{
+			P.bLot = true;
+			Keep(P, Lift, bRound);
+		};
 		// The yard (PLAN.md section 3, "Yard"; not in the GLB; caliche_grange.py's context: round 1's site places, the plan moved by the
 		// front, X + 300, and the axis, Y - 60). The flagpole before the front steps, 6.5 m on a concrete foot.
-		{ const FVector2D F = At(2550, 40); Keep(Box(F.X, F.Y, .1, .1, 6.5, Steel, false), 0, true); Keep(Box(F.X, F.Y, .4, .4, .2, Concrete, false)); }
+		{ const FVector2D F = At(2550, 40); Lot(Box(F.X, F.Y, .1, .1, 6.5, Steel, false), 0, true); Lot(Box(F.X, F.Y, .4, .4, .2, Concrete, false)); }
 		// The changeable-letter marquee at the lot's mouth, end on to the highway on two posts, its letters on both faces.
 		{
 			const FVector2D Mid = At(2950, -220);
-			for (const double Py : { -320.0, -120.0 }) { const FVector2D P = At(2950, Py); Keep(Box(P.X, P.Y, .1, .1, 2.3, GreyDark, false)); }
-			Keep(Box(Mid.X, Mid.Y, .2, 2.4, 1.0, Letters, false), 1.3);
-			S.Words.Add({ TEXT("BINGO FRI 7 PM\nPOTLUCK SAT"), Mid.X + .11, Mid.Y, 1.8, 90, .2, false, true });
-			S.Words.Add({ TEXT("BINGO FRI 7 PM\nPOTLUCK SAT"), Mid.X - .11, Mid.Y, 1.8, 270, .2, false, true });
+			for (const double Py : { -320.0, -120.0 }) { const FVector2D P = At(2950, Py); Lot(Box(P.X, P.Y, .1, .1, 2.3, GreyDark, false)); }
+			Lot(Box(Mid.X, Mid.Y, .2, 2.4, 1.0, Letters, false), 1.3);
+			S.Words.Add({ TEXT("BINGO FRI 7 PM\nPOTLUCK SAT"), Mid.X + .11, Mid.Y, 1.8, 90, .2, false, true, true });
+			S.Words.Add({ TEXT("BINGO FRI 7 PM\nPOTLUCK SAT"), Mid.X - .11, Mid.Y, 1.8, 270, .2, false, true, true });
 		}
 		// The privy in the west yard (H8, room_graph.json: plan -590, 630, site -14.9, -2.4): board and batten, 1.2 x 1.4 m, its door
 		// standing open to the west, away from the hall, so one can step in and stand out of sight of the stage door. Its three walls hold
@@ -1375,7 +1388,269 @@ namespace S47TownSitesLocal
 namespace S47TownSitesLocal { TSet<FString> ModelsUpSet; }
 const TSet<FString>& S47TownSites::ModelsUp() { return S47TownSitesLocal::ModelsUpSet; }
 
-const TArray<S47TownSites::FSite>& S47TownSites::Sites()
+namespace S47TownSitesLocal
+{
+	// This site alone. The hall, stairs and H7/H8 hides move together. Keep gravel,
+	// flagpole, marquee and its lettering in the original road frame.
+	bool FitGrange(S47TownSites::FSite& H, const S47TownSites::FSite& Lot, double PivotY, bool& bOriginal)
+	{
+		using namespace S47TownSites;
+		const FBox2D Top = ModelRect(H, { H.PadX0, H.PadX1, H.PadZ0, H.PadZ1 });
+		S47GroundEdits::FPad Pad;
+		Pad.R.X = Top.GetCenter().X; Pad.R.Z = Top.GetCenter().Y;
+		Pad.R.HalfX = Top.GetExtent().X; Pad.R.HalfZ = Top.GetExtent().Y;
+		Pad.Y = PivotY + H.ModelLift - .02; Pad.Bank = H.PadBank; // Seat, in SurfaceY metres
+		// Keep the original hall's legacy seating policy, including its imported height.
+		bOriginal = H.Yaw == 0. && FMath::Abs(H.X - Lot.X) <= 1.e-8 && FMath::Abs(H.Z - Lot.Z) <= 1.e-8
+			&& FMath::Abs(PivotY - 12.272881637573241) <= 1.e-8;
+		bool bMissing = false;
+		if (!S47GroundEdits::BakedSinglePad(H.Id, Pad, bMissing, !bOriginal))
+		{
+			if (!bMissing || !bOriginal) return false;
+			UE_LOG(LogS47TownSites, Display, TEXT("S47 Grange: original pose, no installed pad record, using legacy seating"));
+		}
+
+		// Conservative local envelope only. North of it are H08 and its junker
+		// (last edge z=2259.4); east is the highway. Never approve another lot.
+		const FBox2D Plot(FVector2D(-58., 2260.), FVector2D(-18., 2288.));
+		const FBox2D Bank = Top.ExpandBy(H.PadBank);
+		if (!Plot.IsInside(Bank.Min) || !Plot.IsInside(Bank.Max)) return false;
+		const auto Fixed = [&](double& X, double& Z)
+		{
+			const FVector2D V = ToRoad(Lot, X, Z) - FVector2D(H.X, H.Z);
+			const FVector2D L = Turn(V.X, V.Y, -H.Yaw);
+			X = L.X; Z = L.Y;
+		};
+		const FBox2D Building = ModelRect(H, H.ModelFoot);
+		TArray<FBox2D> Furniture;
+		for (FPart& P : H.Parts) if (P.bLot || P.bGround)
+		{
+			Fixed(P.X, P.Z); P.Yaw += Lot.Yaw - H.Yaw;
+			for (const FBox2D& B : Footprint(H, P))
+			{
+				if (B.Intersect(Building)) return false;
+				if (!P.bGround) Furniture.Add(B.ExpandBy(.27));
+			}
+		}
+		for (FWords& W : H.Words) if (W.bLot) { Fixed(W.X, W.Z); W.Facing += Lot.Yaw - H.Yaw; }
+		for (const FPart& P : H.Parts) if (P.bKeep && !P.bLot && !P.bGround)
+			for (const FBox2D& B : Footprint(H, P))
+			{
+				if (!Plot.IsInside(B.Min) || !Plot.IsInside(B.Max)) return false;
+				for (const FBox2D& F : Furniture) if (B.Intersect(F)) return false;
+			}
+		for (const FSite& Other : Sites()) if (Other.Id != H.Id)
+		{
+			if (!Other.Model.IsEmpty() && Bank.Intersect(ModelRect(Other, Other.ModelFoot))) return false;
+			for (const FPart& P : Other.Parts) if (P.bSolid)
+				for (const FBox2D& B : Footprint(Other, P)) if (Bank.Intersect(B)) return false;
+		}
+		return true;
+	}
+	// Start from all six sites only once. A rejected site stays absent, and
+	// changing a different owner must not reset an already placed building.
+	bool UpdatePlacement(TArray<S47TownSites::FSite>& Plan, const FString& Id, const S47TownSites::FSite* Site)
+	{
+		if (Site && Site->Id != Id) return false;
+		if (Plan.IsEmpty()) Plan = S47TownSites::Sites();
+		const int32 Index = Plan.IndexOfByPredicate([&](const auto& Row){ return Row.Id == Id; });
+		if (Index == INDEX_NONE) return false;
+		if (Site) Plan[Index] = *Site;
+		else Plan.RemoveAt(Index);
+		return true;
+	}
+
+}
+
+namespace S47TownSitesLocal
+{
+	// The admission check and both seating passes must use identical banks and floor levels.
+	void MakeSiteGround(const S47TownSites::FSite& Site, double Pivot,
+		TArray<S47GroundEdits::FPad>& Pads, TArray<S47GroundEdits::FCut>& Cuts)
+	{
+		using namespace S47TownSites;
+		const auto RectOf = [&](const FSite::FWall& R)
+		{
+			const FBox2D B = ModelRect(Site, R);
+			S47GroundEdits::FRect O;
+			O.X = B.GetCenter().X; O.Z = B.GetCenter().Y;
+			O.HalfX = B.GetExtent().X; O.HalfZ = B.GetExtent().Y;
+			return O;
+		};
+		// The apron stands two centimetres above the terrain, independent of comparison tolerance.
+		const auto Pad = [&](const FSite::FWall& Area, double Bank)
+		{
+			S47GroundEdits::FPad P; P.R = RectOf(Area);
+			P.Y = Pivot + Site.ModelLift - .02; P.Bank = Bank;
+			Pads.Add(P);
+		};
+		Pad({Site.PadX0, Site.PadX1, Site.PadZ0, Site.PadZ1}, Site.PadBank);
+		for (const auto& Yard : Site.Yards) Pad(Yard, 3.);
+		for (const auto& Hole : Site.GroundCuts)
+		{
+			S47GroundEdits::FCut K; K.R = RectOf(Hole);
+			K.Y = Pivot + Site.ModelFloorUp + Site.GroundCutY;
+			Cuts.Add(K);
+		}
+	}
+
+	bool SchoolShift(const FVector& Delta)
+	{
+		return !Delta.ContainsNaN() && FMath::Abs(Delta.X) <= 1.e-5 && Delta.Y >= -1.e-5 && Delta.Y <= 10.00001;
+	}
+}
+
+// Check before other systems read the plan, and again just before the site loop.
+// No partial claims. A school in a loaded Town is one owner with 30 fixed yard parts.
+void FS47TownLevel::PlaceSchool(bool bInvalid, const AS47Web* Web)
+{
+	using namespace S47TownSites;
+	using namespace S47TownSitesLocal;
+	if (!Layer.Get()) return;
+	const FString Id = TEXT("school");
+	const FSite* Base = Find(Id);
+	if (!Base || Base->Model.IsEmpty()) return;
+	const auto Reject = [&](const TCHAR* Why)
+	{
+		UpdatePlacement(PlacedSites, Id, nullptr);
+		UE_LOG(LogS47TownSites, Error, TEXT("S47 school: %s, no runtime copy or plan"), Why);
+	};
+	if (Web && !Find(Id, Web)) return; // rejected at load
+	const auto Part = [&](FName Key, const FString& Path) -> UStaticMeshComponent*
+	{
+		auto* C = Parts.FindRef(Key).Get();
+		auto* A = C ? C->GetOwner() : nullptr;
+		if (!SingleHallKey(A, Key) || A->GetLevel() != Layer.Get() || A->GetRootComponent() != C
+			|| !C->IsRegistered() || C->GetAttachParent() || !IsValid(C->GetStaticMesh())
+			|| C->GetStaticMesh()->GetPathName() != Path || C->GetComponentTransform().ContainsNaN()
+			|| C->BodyInstance.GetCollisionEnabled(false) != ECollisionEnabled::QueryOnly
+			|| C->GetCollisionResponseToChannel(ECC_Visibility) != ECR_Block
+			|| C->GetCollisionResponseToChannel(ECC_GameTraceChannel1) != ECR_Block) return nullptr;
+		return C;
+	};
+	const FName Key = RemodelKey(Id, TEXT("Model"));
+	auto* C = Part(Key, Base->Model);
+	if (bInvalid || !C || !C->GetComponentScale().Equals(FVector::OneVector, 1.e-6)
+		|| !C->GetComponentQuat().Equals(FRotator(0, Base->Yaw + Base->ModelYaw, 0).Quaternion(), 1.e-7))
+	{ Reject(TEXT("invalid or duplicate school owner")); return; }
+	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
+	const FVector2D Model = ToRoad(*Base, Base->ModelX, Base->ModelZ);
+	const FVector Location = C->GetComponentLocation();
+	const FVector Delta = Location - S47Three::ToUE(FVector(Road.X + Model.X, Road.Y, Road.Z + Model.Y));
+	if (!SchoolShift(Delta)) { Reject(TEXT("unsupported translation")); return; }
+	const double Pivot = S47Three::ToThree(Location).Y - Road.Y;
+	FSite S = *Base;
+	S.Z += Delta.Y * .01;
+	const bool Moved = FMath::Abs(Delta.Y) > 1.e-5;
+	if (Web && (FMath::Abs(Find(Id, Web)->Z - S.Z) > 1.e-7
+		|| (Moved && (!S47FreeformTerrain::IsOn(Web) || !S47Relief::Active()))))
+	{ Reject(TEXT("changed pose or inactive relief")); return; }
+
+	TArray<S47GroundEdits::FPad> Pads; TArray<S47GroundEdits::FCut> Cuts;
+	MakeSiteGround(S, Pivot, Pads, Cuts);
+	bool Missing = false;
+	if (Pads.Num() != 2 || Cuts.Num() != 1 || (!S47GroundEdits::BakedLayout(Id, Pads, Cuts, Missing, true)
+		&& !(Missing && !Moved && FMath::Abs(Pivot - 7.929466903686524) <= 1.e-7)))
+	{ Reject(TEXT("mismatched terrain or basement")); return; }
+
+	int32 Fixed = 0;
+	for (int32 I = 0; I < S.Parts.Num(); ++I)
+	{
+		const auto& P = S.Parts[I];
+		const TCHAR* Group = SchoolYardGroup(P, I);
+		if (!Group) continue;
+		const FName Role = RemodelKey(Id, FString::Printf(TEXT("Yard_%s_%03d"), Group, I));
+		auto* Yard = Part(Role, P.bRound ? CylPath : CubePath);
+		const FVector2D At = ToRoad(S, P.X, P.Z);
+		if (!Yard || Yard->Mobility != EComponentMobility::Movable
+			|| FVector::Dist2D(Yard->GetComponentLocation(), S47Three::ToUE(FVector(Road.X + At.X, 0., Road.Z + At.Y))) > 1.e-4
+			|| !Yard->GetComponentQuat().Equals(FRotator(P.Pitch, S.Yaw + P.Yaw, 0).Quaternion(), 1.e-7)
+			|| FVector::Dist2D(Yard->GetComponentScale(), FVector(P.W, P.D, 1.)) > 1.e-6
+			|| Yard->GetComponentScale().Z <= 0.)
+		{ Reject(*Role.ToString()); return; }
+		++Fixed;
+	}
+	if (Fixed != 30) { Reject(TEXT("incomplete fixed yard")); return; }
+	if (!Web && Moved && !UpdatePlacement(PlacedSites, Id, &S)) { Reject(TEXT("missing site")); return; }
+	if (Web)
+	{
+		UE_LOG(LogS47TownSites, Display, TEXT("S47 school placement dy_cm=%.6f parts=%d floor=%.6f"), Delta.Y, Fixed, Pivot + S.ModelFloorUp);
+	}
+}
+
+// The Grange has a single authored root with a separable roadside lot.
+// Preserve the source plan. Its local origin is offset from the imported mesh pivot.
+void FS47TownLevel::PlaceGrange(bool bInvalid)
+{
+ using namespace S47TownSites;
+ const FString Id = TEXT("grange");
+ const FSite* Base = Find(Id);
+ if (!Base || Base->Model.IsEmpty()) return; // GrangeV2 off or optional pack absent
+ bGrange = true;
+ const FName Key = RemodelKey(Id, TEXT("Model"));
+ auto* C = Parts.FindRef(Key).Get();
+ auto* Owner = C ? C->GetOwner() : nullptr;
+ const auto Reject = [&]()
+ {
+  bGrangeMoved = false;
+  S47TownSitesLocal::UpdatePlacement(PlacedSites, Id, nullptr);
+  UE_LOG(LogS47TownSites, Error, TEXT("S47 Grange: incompatible map placement, no runtime copy or plan"));
+ };
+ if (bInvalid || !SingleHallKey(Owner, Key) || Owner->GetLevel() != Layer.Get()
+     || Owner->GetRootComponent() != C || !C->IsRegistered()
+     || !C->GetStaticMesh() || C->GetStaticMesh()->GetPathName() != Base->Model
+     || C->GetComponentTransform().ContainsNaN() || !C->GetComponentScale().Equals(FVector::OneVector, 1.e-6))
+ { Reject(); return; }
+ // The walker's rectangles and floor slopes are axis-aligned. Never approximate a diagonal.
+ const double Yaw = 90. * FMath::RoundToInt((C->GetComponentRotation().Yaw - Base->ModelYaw) / 90.);
+ if (!C->GetComponentQuat().Equals(FRotator(0, Yaw + Base->ModelYaw, 0).Quaternion(), 1.e-7))
+ { Reject(); return; }
+ HallFrame = C->GetComponentTransform();
+ const FVector P = S47Three::ToThree(C->GetComponentLocation()) - S47Legs::ORIGINS(TEXT("road"));
+ const FVector2D Origin = FVector2D(P.X, P.Z) - S47TownSitesLocal::Turn(Base->ModelX, Base->ModelZ, Yaw);
+ // A height-only edit must also agree with the installed ground.
+ if (FMath::Abs(Yaw) != 180. && Yaw != 0.) { Reject(); return; }
+ FSite H = *Base;
+ H.X = Origin.X; H.Z = Origin.Y; H.Yaw = Yaw;
+ bool bOriginal = false;
+ if (!S47TownSitesLocal::FitGrange(H, *Base, P.Y, bOriginal)) { Reject(); return; }
+ if (bOriginal) return;
+ if (!S47TownSitesLocal::UpdatePlacement(PlacedSites, Id, &H)) { Reject(); return; }
+ bGrangeMoved = true;
+ UE_LOG(LogS47TownSites, Display, TEXT("S47 Grange editor plan origin=%.6f,%.6f yaw=%.0f pivot=%s"), H.X,H.Z,H.Yaw,*P.ToString());
+}
+
+UStaticMeshComponent* FS47TownLevel::ClaimGrange(const AS47Web* Web)
+{
+ if (!bGrange) return nullptr;
+ const FString Id = TEXT("grange");
+ const auto* G = PlacedSites.IsEmpty() ? S47TownSites::Find(Id)
+     : PlacedSites.FindByPredicate([&](const auto& Row){ return Row.Id == Id; });
+ if (!G) return nullptr; // already rejected during Load
+ // Load runs before Reconcile. Only the original pose may use the legacy flat ground.
+ if (bGrangeMoved && (!S47FreeformTerrain::IsOn(Web) || !S47Relief::Active()))
+ {
+  PlaceGrange(true);
+  return nullptr;
+ }
+ const FName Key = RemodelKey(Id, TEXT("Model"));
+ auto* C = Parts.FindRef(Key).Get();
+ auto* Owner = C ? C->GetOwner() : nullptr;
+ if (SingleHallKey(Owner, Key) && Owner->GetLevel() == Layer.Get() && Owner->GetRootComponent() == C
+     && C->IsRegistered() && IsValid(C->GetStaticMesh()) && C->GetStaticMesh()->GetPathName() == G->Model
+     && !C->GetComponentTransform().ContainsNaN() && C->GetComponentTransform().Equals(HallFrame, 1.e-7))
+ {
+  const FVector Road = S47Legs::ORIGINS(TEXT("road"));
+  const FVector2D At = S47TownSites::ToRoad(*G, G->ModelX, G->ModelZ);
+  const FTransform Plan(FRotator(0, G->Yaw + G->ModelYaw, 0), S47Three::ToUE(FVector(Road.X + At.X, 0, Road.Z + At.Y)));
+  if (auto* Hall = Claim(Key, &Plan)) return Hall;
+ }
+ // Revalidate before the site loop. Never abort the other five sites on a stale hall.
+ PlaceGrange(true);
+ return nullptr;
+}
+
+const TArray<S47TownSites::FSite>& S47TownSites::Sites(const AS47Web* Web)
 {
 	using namespace S47TownSitesLocal;
 	static const TArray<FSite> All = []
@@ -1389,12 +1664,13 @@ const TArray<S47TownSites::FSite>& S47TownSites::Sites()
 		}
 		return Out;
 	}();
-	return All;
+	if (Web && Web->TownLevel && !Web->TownLevel->SitePlan().IsEmpty()) return Web->TownLevel->SitePlan();
+ return All;
 }
 
-const S47TownSites::FSite* S47TownSites::Find(const FString& Id)
+const S47TownSites::FSite* S47TownSites::Find(const FString& Id, const AS47Web* Web)
 {
-	return Sites().FindByPredicate([&](const FSite& S) { return S.Id == Id; });
+ return Sites(Web).FindByPredicate([&](const FSite& S) { return S.Id == Id; });
 }
 
 FVector2D S47TownSites::ToRoad(const FSite& S, double LocalX, double LocalZ)
@@ -1478,11 +1754,11 @@ FBox2D S47TownSites::ModelRect(const FSite& S, const FSite::FWall& R)
 	return Out;
 }
 
-bool S47TownSites::WalkOver(double MinX, double MaxX, double MinZ, double MaxZ)
+bool S47TownSites::WalkOver(double MinX, double MaxX, double MinZ, double MaxZ, const AS47Web* Web)
 {
 	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
 	const auto Same = [&](const FBox2D& B) { return FMath::Abs(Road.X + B.Min.X - MinX) < .01 && FMath::Abs(Road.X + B.Max.X - MaxX) < .01 && FMath::Abs(Road.Z + B.Min.Y - MinZ) < .01 && FMath::Abs(Road.Z + B.Max.Y - MaxZ) < .01; };
-	for (const FSite& S : Sites())
+	for (const FSite& S : Sites(Web))
 	{
 		if (!ModelsUp().Contains(S.Id)) continue;
 		if (Same(ModelRect(S, S.ModelFoot))) return true;
@@ -1495,10 +1771,10 @@ bool S47TownSites::WalkOver(double MinX, double MaxX, double MinZ, double MaxZ)
 namespace { std::atomic<bool> GPlantsStale{ false }; }
 void S47TownSites::PlantsStale() { GPlantsStale = true; }
 
-TArray<FBox2D> S47TownSites::SolidFootprints()
+TArray<FBox2D> S47TownSites::SolidFootprints(const AS47Web* Web)
 {
 	TArray<FBox2D> Out;
-	for (const FSite& S : Sites())
+	for (const FSite& S : Sites(Web))
 	{
 		const bool bModel = ModelsUp().Contains(S.Id);
 		for (const FPart& P : S.Parts) if (P.bSolid && (!bModel || P.bKeep)) Out.Append(Footprint(S, P));
@@ -1694,10 +1970,10 @@ TArray<FBox2D> S47TownSites::DriveFootprints(const TSet<FString>* DressedGroups)
 	return Out;
 }
 
-TArray<FS47EventPlace> S47TownSites::EventPlaces()
+TArray<FS47EventPlace> S47TownSites::EventPlaces(const AS47Web* Web)
 {
 	TArray<FS47EventPlace> Out;
-	for (const FSite& S : Sites())
+	for (const FSite& S : Sites(Web))
 	{
 		if (S.bLandmark) continue;
 		FS47EventPlace P; P.Id = S.Id; P.Title = S.Title; P.Region = S.Id == TEXT("baca") ? TEXT("land") : TEXT("caliche");
@@ -1783,6 +2059,36 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 	using namespace S47TownSitesLocal;
 	bool bAll = true;
 	const auto Check = [&](bool bOk, const FString& What) { bAll &= bOk; Lines.Add(FString(bOk ? TEXT("PASS ") : TEXT("FAIL ")) + TEXT("temp sites: ") + What); };
+	if (const FSite* School = Find(TEXT("school")))
+	{
+		if (const FSite* Hall = Find(TEXT("grange")))
+		{
+			TArray<FSite> Plan;
+			FSite A = *School, B = *Hall;
+			Check(SchoolShift(FVector::ZeroVector) && SchoolShift(FVector(0.,10.,0.))
+				&& !SchoolShift(FVector(.01,10.,0.)) && !SchoolShift(FVector(0.,10.1,0.))
+				&& !SchoolShift(FVector(0.,-.01,0.)), TEXT("school translation stays inside the validated yard"));
+			const auto Layout = [&](const FSite& Site)
+			{
+				TArray<S47GroundEdits::FPad> Pads; TArray<S47GroundEdits::FCut> Cuts;
+				MakeSiteGround(Site, 7.929466903686524, Pads, Cuts);
+				return Pads.Num() == 2 && Cuts.Num() == 1 && FMath::Abs(Pads[0].R.Z - Site.Z + 1.) < 1.e-6
+					&& FMath::Abs(Pads[1].R.Z - Site.Z - 23.) < 1.e-6 && FMath::Abs(Cuts[0].R.Z - Site.Z - .5) < 1.e-6
+					&& FMath::Abs(Cuts[0].Y - 8.129466903686524) < 1.e-6;
+			};
+			A.Z += .1; B.X += .1;
+			Check(Layout(*School) && Layout(A), TEXT("both school pads and the basement move with the owner"));
+			const auto SchoolKept = [&]() {
+				const FSite* Moved = Plan.FindByPredicate([&](const FSite& Row){ return Row.Id == A.Id; });
+				return Moved && Moved->Z == A.Z && Moved->Z != School->Z;
+			};
+			Check(UpdatePlacement(Plan, A.Id, &A) && UpdatePlacement(Plan, B.Id, &B)
+				&& Plan.Num() == 6 && SchoolKept(), TEXT("placing the hall preserves the school plan"));
+			Check(UpdatePlacement(Plan, B.Id, nullptr) && Plan.Num() == 5 && SchoolKept()
+				&& !UpdatePlacement(Plan, B.Id, &B) && !UpdatePlacement(Plan, A.Id, &B)
+				&& SchoolKept(), TEXT("a rejected hall cannot reset the school or return through another owner"));
+		}
+	}
 	Check(Sites().Num() == 6 && Find(TEXT("trailers")) && Find(TEXT("school")) && Find(TEXT("grange")) && Find(TEXT("baca")) && Find(TEXT("breather")) && Find(TEXT("cemetery")), TEXT("the trailer park, the school, the Grange hall, the Baca place, the Breather and the cemetery are in the table"));
 	bool bNamed = true, bTitled = true, bInRim = true, bOffRoad = true, bWords = true;
 	int32 Trailers = 0, Cars = 0;
@@ -2394,10 +2700,12 @@ bool FS47TownSites::Build()
 	// CHURCH: the lot gravel S47Lived lays in front of Caliche's buildings, for a path on the land
 	const TCHAR* const GravelPath = TEXT("/Game/Lived/Town/Materials/M_Lived_LotGravel");
 	UMaterialInterface* GravelDecal = FPackageName::DoesPackageExist(GravelPath) ? LoadObject<UMaterialInterface>(nullptr, *(FString(GravelPath) + TEXT(".M_Lived_LotGravel"))) : nullptr;
-	int32 Models = 0;
+	UStaticMeshComponent* Hall = W->TownLevel ? W->TownLevel->ClaimGrange(W) : nullptr;
+	if (W->TownLevel) W->TownLevel->PlaceSchool(false, W);
+ int32 Models = 0;
 	S47TownSitesLocal::ModelsUpSet.Reset();
 	DressedGroups.Reset();
-	for (const FSite& S : Sites())
+	for (const FSite& S : Sites(Scene.Get()))
 	{
 		// CHURCH: a landmark's own yard is kept bare of plants as the land lies (no pad)
 		if (S.bLandmark && S.Yards.Num() && S47TownSitesLocal::Square(S.Yaw))
@@ -2445,7 +2753,7 @@ bool FS47TownSites::Build()
 			const FVector Road = S47Legs::ORIGINS(TEXT("road"));
 			const FVector2D At = ToRoad(S, S.ModelX, S.ModelZ);
 			const FTransform WalkPlan(FRotator(0, S.Yaw + S.ModelYaw, 0), S47Three::ToUE(FVector(Road.X + At.X, 0, Road.Z + At.Y)));
-			Baked = W->TownLevel->Claim(Key, &WalkPlan);
+			Baked = S.Id == TEXT("grange") && Hall ? Hall : W->TownLevel->Claim(Key, &WalkPlan);
 		}
 		UStaticMesh* Model = nullptr;
 		if (Baked) Model = Baked->GetStaticMesh();
@@ -2575,7 +2883,7 @@ bool FS47TownSites::Build()
 			FBuiltPart B; B.Site = S.Id; B.bWords = true; B.Words = I; B.bByModel = Model ? !Wd.bKeep : Wd.bKeep && !S.Model.IsEmpty(); B.Comp = T; Parts.Add(B);
 		}
 	}
-	for (const FSite& S : Sites()) Seat(S.Id, false);
+	for (const FSite& S : Sites(Scene.Get())) Seat(S.Id, false);
 	ShowAll(true);
 	// Into the road's area, so that they come and go with it as the town does. A part with a use is what a look picks for it (N1110).
 	UseNodes.Reset();
@@ -2586,36 +2894,41 @@ bool FS47TownSites::Build()
 		const bool bBoundary = (B.Site == TEXT("cemetery") || B.Site == TEXT("school")) && B.Part >= 0 && C->GetOwner() != W;
 		const FString PartName = bBoundary ? FString::Printf(TEXT("S47TempSite_%s_%d"), *B.Site, B.Part) : C->GetName();
 		const int32 Node = W->AdoptNode(C, Root, B.bModel ? FString::Printf(TEXT("S47Site_%s_Model"), *B.Site) : PartName);
-		const FSite* Owner = B.bWords || Node < 0 ? nullptr : Find(B.Site);
+		const FSite* Owner = B.bWords || Node < 0 ? nullptr : Find(B.Site, Scene.Get());
 		const FString Use = Owner && Owner->Parts.IsValidIndex(B.Part) ? Owner->Parts[B.Part].Use : FString();
 		if (Use.IsEmpty()) continue;
 		W->MarkUsable(Node, Use);
 		if (!UseNodes.Contains(Use)) UseNodes.Add(Use, Node);
 	}
 	bBuilt = true;
-	UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites built: %d sites, %d parts and boards, %d real models"), Sites().Num(), Parts.Num(), Models);
+	UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites built: %d sites, %d parts and boards, %d real models"), Sites(Scene.Get()).Num(), Parts.Num(), Models);
 	return true;
 }
 
 void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 {
 	using namespace S47TownSites;
-	const FSite* S = Find(Site);
+	const FSite* S = Find(Site, Scene.Get());
 	if (!S) return;
 	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
 	// Each box sits as deep as its lowest corner and reaches its height over its highest one: no gap under it on a slope.
 	TArray<double> Bottom, Top;
-	for (const FPart& P : S->Parts)
+	const auto SampleParts = [&]()
 	{
-		double Lo = TNumericLimits<double>::Max(), Hi = -TNumericLimits<double>::Max();
-		for (const FVector2D& K : { FVector2D(0, 0), FVector2D(-1, -1), FVector2D(1, -1), FVector2D(1, 1), FVector2D(-1, 1) })
+		Bottom.Reset(); Top.Reset();
+		for (const FPart& P : S->Parts)
 		{
-			const FVector2D Q = S47TownSitesLocal::PartPoint(P, K.X, K.Y), At = ToRoad(*S, Q.X, Q.Y);
-			const double G = Ground(At.X, At.Y, bWithFloor);
-			Lo = FMath::Min(Lo, G); Hi = FMath::Max(Hi, G);
+			double Lo = TNumericLimits<double>::Max(), Hi = -TNumericLimits<double>::Max();
+			for (const FVector2D& K : { FVector2D(0, 0), FVector2D(-1, -1), FVector2D(1, -1), FVector2D(1, 1), FVector2D(-1, 1) })
+			{
+				const FVector2D Q = S47TownSitesLocal::PartPoint(P, K.X, K.Y), At = ToRoad(*S, Q.X, Q.Y);
+				const double G = Ground(At.X, At.Y, bWithFloor);
+				Lo = FMath::Min(Lo, G); Hi = FMath::Max(Hi, G);
+			}
+			Bottom.Add(Lo); Top.Add(Hi);
 		}
-		Bottom.Add(Lo); Top.Add(Hi);
-	}
+	};
+	SampleParts();
 	int32 Wanted = 0, Worn = 0;   // TRAILERPARK-TEXTURES-20261122: parts with a material set, and those wearing it
 	// (the model first: it gives the land its pad, and what stands on the yard is seated on that)
 	for (int32 Pass = 0; Pass < 2; ++Pass)
@@ -2656,20 +2969,17 @@ void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 			bool bLand = false;
 			if (S->PadX1 > S->PadX0 && S47TownSitesLocal::Square(S->Yaw))
 			{
-				const auto RectOf = [&](const FSite::FWall& R) { const FBox2D B = ModelRect(*S, R); S47GroundEdits::FRect O; O.X = B.GetCenter().X; O.Z = B.GetCenter().Y; O.HalfX = B.GetExtent().X; O.HalfZ = B.GetExtent().Y; return O; };
 				TArray<S47GroundEdits::FPad> Pads; TArray<S47GroundEdits::FCut> Cuts;
-				constexpr double LandUnder = .02;   // the land lies 2 cm under the yard's level: the model's apron is at that level and would flicker with it
-				{ S47GroundEdits::FPad P; P.R = RectOf({ S->PadX0, S->PadX1, S->PadZ0, S->PadZ1 }); P.Y = Hi - Road.Y - LandUnder; P.Bank = S->PadBank; Pads.Add(P); }
-				for (const FSite::FWall& Y : S->Yards) { S47GroundEdits::FPad P; P.R = RectOf(Y); P.Y = Hi - Road.Y - LandUnder; P.Bank = 3; Pads.Add(P); }
-				for (const FSite::FWall& G : S->GroundCuts) { S47GroundEdits::FCut K; K.R = RectOf(G); K.Y = FloorY + S->GroundCutY - Road.Y; Cuts.Add(K); }
+				S47TownSitesLocal::MakeSiteGround(*S, Hi - Road.Y - S->ModelLift, Pads, Cuts);
 				S47GroundEdits::Set(S->Id, Pads, Cuts);
 				S47FreeformTerrain::SitesChanged(M->Web.Get());
 				bLand = S47GroundEdits::Baked(S->Id);
+				// The newly moved yard needs the updated pad and bank even on the first seat.
+				if (S->Id == TEXT("school") && bLand && S->Z != Find(S->Id)->Z) SampleParts();
 			}
 			if (S->PadX1 > S->PadX0)
 			{
 				// the pad's top level with the yard (Hi), 2 m thick; a bank on each side where the land is more than a step lower
-				const bool bQuarter = FMath::IsNearlyEqual(FMath::Fmod(FMath::Abs(S->Yaw), 180.0), 90.0, 1e-6);
 				for (FBuiltPart& PB : Parts)
 				{
 					UStaticMeshComponent* PC = PB.Site == Site && PB.PadSide > -2 ? Cast<UStaticMeshComponent>(PB.Comp.Get()) : nullptr;
@@ -2684,7 +2994,7 @@ void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 						const FVector2D PAt = ToRoad(*S, (Piece.MinX + Piece.MaxX) * .5, (Piece.MinZ + Piece.MaxZ) * .5);
 						// (bLand: the land lies on it; it stays 3 cm under as the ground's wall behind the wells and the areaway)
 						PC->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + PAt.X, Hi - Deep * .5 - (bLand ? .06 : 0), Road.Z + PAt.Y)), FRotator(0, S->Yaw, 0));
-						PC->SetWorldScale3D(FVector(bQuarter ? PWZ : PWX, bQuarter ? PWX : PWZ, Deep));
+						PC->SetWorldScale3D(FVector(PWX, PWZ, Deep)); // component already rotated
 						PC->SetHiddenInGame(false);
 						continue;
 					}
@@ -2713,18 +3023,21 @@ void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 			{
 				const FSite::FFloorPad& F = S->Floors[FI];
 				const FBox2D FB = ModelRect(*S, { F.MinX, F.MaxX, F.MinZ, F.MaxZ });
-				const bool bZ = F.Axis == TEXT("z");
-				double Y0 = F.Y0, Y1 = F.Y1;
-				if (F.bToLand && bLand) continue; // (the bank is the land's own: SurfaceY has it)
-				if (F.bToLand)
-				{
-					const FVector2D Lo(bZ ? FB.GetCenter().X : FB.Min.X, bZ ? FB.Min.Y : FB.GetCenter().Y), HiEnd(bZ ? FB.GetCenter().X : FB.Max.X, bZ ? FB.Max.Y : FB.GetCenter().Y);
-					if (FMath::IsNaN(Y0)) Y0 = Ground(Lo.X, Lo.Y, bWithFloor) - FloorY;
-					if (FMath::IsNaN(Y1)) Y1 = Ground(HiEnd.X, HiEnd.Y, bWithFloor) - FloorY;
-				}
-				// (the site turned: the rectangle's low end of its axis may have swapped with its high end)
-				const bool bFlip = S47TownSitesLocal::Square(S->Yaw) && (bZ ? ToRoad(*S, F.MinX, F.MinZ).Y > ToRoad(*S, F.MaxX, F.MaxZ).Y : ToRoad(*S, F.MinX, F.MinZ).X > ToRoad(*S, F.MaxX, F.MaxZ).X);
-				if (bFlip) Swap(Y0, Y1);
+				// Transform the low and high endpoints before sampling terrain. A quarter
+                // turn exchanges X and Z, and a reversed slope exchanges elevations.
+                const bool bLocalZ = F.Axis == TEXT("z");
+                const FVector2D A = ToRoad(*S, F.MinX, F.MinZ);
+                const FVector2D B1 = ToRoad(*S, bLocalZ ? F.MinX : F.MaxX, bLocalZ ? F.MaxZ : F.MinZ);
+                const bool bZ = FMath::Abs(B1.Y - A.Y) > FMath::Abs(B1.X - A.X);
+                const bool bFlip = bZ ? B1.Y < A.Y : B1.X < A.X;
+                double Y0 = F.Y0, Y1 = F.Y1;
+                if (F.bToLand && bLand) continue;
+                if (bFlip) Swap(Y0, Y1);
+                if (F.bToLand)
+                {
+                    if (FMath::IsNaN(Y0)) Y0 = Ground(bZ ? FB.GetCenter().X : FB.Min.X, bZ ? FB.Min.Y : FB.GetCenter().Y, bWithFloor) - FloorY;
+                    if (FMath::IsNaN(Y1)) Y1 = Ground(bZ ? FB.GetCenter().X : FB.Max.X, bZ ? FB.Max.Y : FB.GetCenter().Y, bWithFloor) - FloorY;
+                }
 				AS47Props::AddFloor(Road.X + FB.Min.X, Road.X + FB.Max.X, Road.Z + FB.Min.Y, Road.Z + FB.Max.Y, FloorY + Y0, FloorY + Y1, bZ ? TEXT("z") : TEXT("x"), true, Tag);
 			}
 			WallLevels(*S);
@@ -2849,8 +3162,17 @@ void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 			const bool bBlocks = Mesh->GetCollisionEnabled() == ECollisionEnabled::QueryOnly
 				&& Mesh->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Block
 				&& Mesh->GetCollisionResponseToChannel(ECC_GameTraceChannel1) == ECR_Block;
-			UE_LOG(LogS47TownSites, Display, TEXT("%s seat=%d z=%.6f height=%.6f query=%d"), bSchoolAudit ? TEXT("S47_SCHOOL_SEAT") : TEXT("S47_PERIMETER"),
-				B.Part, Mesh->GetComponentLocation().Z, Mesh->GetComponentScale().Z, bBlocks);
+			const FVector At = Mesh->GetComponentLocation();
+			if (bSchoolAudit)
+			{
+				UE_LOG(LogS47TownSites, Display, TEXT("S47_SCHOOL_SEAT seat=%d z=%.6f height=%.6f query=%d x=%.6f y=%.6f"),
+					B.Part, At.Z, Mesh->GetComponentScale().Z, bBlocks, At.X, At.Y);
+			}
+			else
+			{
+				UE_LOG(LogS47TownSites, Display, TEXT("S47_PERIMETER seat=%d z=%.6f height=%.6f query=%d"),
+					B.Part, At.Z, Mesh->GetComponentScale().Z, bBlocks);
+			}
 		}
 	}
 	// CHURCH-CEMETERY-20261113: the gate's leaves and the lamp's head on the same ground as the site's parts (S47CemeteryV2; nothing with V2 off)
@@ -2914,6 +3236,71 @@ void FS47TownSites::WallLevels(const S47TownSites::FSite& S)
 		R.MinY = S.Walls[I].Lo < -1e8 ? -1e9 : *FY + S.Walls[I].Lo;
 		R.MaxY = S.Walls[I].Hi > 1e8 ? 1e9 : *FY + S.Walls[I].Hi;
 	}
+}
+
+double FS47TownSites::GrangeFloorForAudit(bool bRequireVisible) const
+{
+	const double Missing = std::numeric_limits<double>::quiet_NaN();
+	const FString Id = TEXT("grange");
+	if (!bBuilt || !M || !Scene.IsValid() || Scene.Get() != M->Web.Get() || !S47TownSites::ModelsUp().Contains(Id)) return Missing;
+	const auto* G = S47TownSites::Find(Id, Scene.Get());
+	const double* Height = ModelFloorY.Find(Id);
+	if (!G || G->Model.IsEmpty() || !Height) return Missing;
+	const FVector O = S47Legs::ORIGINS(TEXT("road"));
+	const FVector2D H = S47TownSites::ToRoad(*G, 1., 0.); // plan (1000,390)
+	const double Floor = AS47Props::FloorAt(O.X + H.X, O.Z + H.Y, 1e9);
+	if (!FMath::IsFinite(Floor) || !FMath::IsNearlyEqual(Floor, *Height, .01)) return Missing;
+	const FVector2D At = S47TownSites::ToRoad(*G, G->ModelX, G->ModelZ);
+	const FVector Expected = S47Three::ToUE(FVector(O.X + At.X, Floor - G->ModelFloorUp, O.Z + At.Y));
+	for (const FBuiltPart& Part : Parts) if (Part.bModel && Part.Site == Id)
+	{
+		auto* C = Cast<UStaticMeshComponent>(Part.Comp.Get());
+		if (!C || !C->IsRegistered() || !IsValid(C->GetOwner()) || C->GetWorld() != Scene->GetWorld()
+			|| !C->GetStaticMesh() || C->GetStaticMesh()->GetPathName() != G->Model
+			|| !C->GetComponentLocation().Equals(Expected, 1.)
+			|| !C->GetComponentQuat().Equals(FRotator(0, G->Yaw + G->ModelYaw, 0).Quaternion(), 1.e-5)
+			|| (bRequireVisible && (!C->IsVisible() || C->bHiddenInGame || C->GetOwner()->IsHidden()))) return Missing;
+#if WITH_EDITOR && WITH_EDITORONLY_DATA
+		// Opt-in only for the shifted, half-turned ED23 fixture. M4 calls this once for each of its 16 views.
+		if (bRequireVisible && FParse::Param(FCommandLine::Get(), TEXT("S47GrangeTrace")))
+		{
+			auto* Web = Scene.Get();
+			auto* Road = Cast<UStaticMeshComponent>(Web->BakedTerrainGroundForArea(TEXT("road")));
+			const UStaticMesh* Mesh = IsValid(Road) ? Road->GetStaticMesh().Get() : nullptr;
+			const bool bReady = Web->AreaName() == TEXT("diner") && Web->HasBakedTerrainRoads()
+				&& Web->IsDetachedBakedTerrainNode(1242) && S47GroundEdits::Baked(Id)
+				&& C->GetOwner()->ActorHasTag(TEXT("S47TownPart.grange.Model"))
+				&& IsValid(Mesh) && Mesh->GetPathName() == S47FreeformTerrain::RoadMeshPath()
+				&& IsValid(Mesh->ComplexCollisionMesh.Get())
+				&& Mesh->ComplexCollisionMesh->GetPathName() == TEXT("/Game/FreeformTerrain/SM_FF_Ground_Road_Col.SM_FF_Ground_Road_Col")
+				&& Road->IsRegistered() && Road->IsVisible() && !Road->bHiddenInGame
+				&& IsValid(Road->GetOwner()) && !Road->GetOwner()->IsHidden() && Road->GetOwner()->ActorHasTag(TEXT("S47Scope.RoadOnly"));
+			// Plan (1000,390). The floor is 105 cm above the foot, the pad is 28 cm above it.
+			// The old and new pads agree in the middle. The north bank differs by 9.07 cm.
+			const FVector Deck = S47Three::ToUE(FVector(O.X + H.X, Floor, O.Z + H.Y));
+			const auto Trace = [Web](UPrimitiveComponent* Want, const FVector& Target, FHitResult& Hit)
+			{
+				const FVector Dz(0, 0, 18);
+				return Web->GetWorld()->LineTraceSingleByChannel(Hit, Target + Dz, Target - Dz,
+					ECC_Visibility, FCollisionQueryParams(SCENE_QUERY_STAT(S47GrangeTrace), true))
+					&& !Hit.bStartPenetrating && Hit.GetComponent() == Want && Hit.ImpactNormal.Z > 0.
+					&& FVector::Dist(Target, Hit.ImpactPoint) <= 1.;
+			};
+			FHitResult DeckHit, PadHit, BankHit;
+			const bool bOk = bReady && Deck.Equals(FVector(796147., 227605., 1332.288), .1)
+				&& Trace(C, Deck, DeckHit) && Trace(Road, Deck - FVector(0, 0, 77), PadHit)
+				&& Trace(Road, FVector(796105., 226293., 1214.520), BankHit);
+			UE_LOG(LogS47TownSites, Display, TEXT("S47 GrangeLive component=%s material0=%s visible=%d"),
+				*C->GetPathName(), *GetPathNameSafe(C->GetMaterial(0)), int32(C->IsVisible() && !C->bHiddenInGame && !C->GetOwner()->IsHidden()));
+			UE_LOG(LogS47TownSites, Display, TEXT("S47 GrangeTrace ok=%d ready=%d deck=%s floor=%s soil=%s bank=%s"),
+				int32(bOk), int32(bReady), *Deck.ToString(), *DeckHit.ImpactPoint.ToString(),
+				*PadHit.ImpactPoint.ToString(), *BankHit.ImpactPoint.ToString());
+			if (!bOk) return Missing;
+		}
+#endif
+		return Floor;
+	}
+	return Missing;
 }
 
 int32 FS47TownSites::ColliderCount() const
@@ -2989,7 +3376,7 @@ void FS47TownSites::ExpectedCollisionBoxes(TArray<FBox2D>& OutWalk, TArray<FBox2
 	if (!bBuilt) return;
 	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
 	const bool bTruckFoot = S47TownSitesLocal::CVarTruckFoot.GetValueOnAnyThread() != 0;
-	for (const FSite& S : Sites())
+	for (const FSite& S : Sites(Scene.Get()))
 	{
 		CollectActiveWorldBoxes(S, [&OutWalk, &OutDrive](const FBox2D& WorldBox, const FString&)
 		{
@@ -3019,7 +3406,7 @@ void FS47TownSites::SetColliders(bool bOn)
 	for (FS47Rect& R : Walk) if (R.Id.StartsWith(TEXT("temp:"))) { R.bEnabled = bOn; bHave = true; }
 	if (bHave || !bOn) return;
 	// The walker's list (the diner's area walks the road's): world terms, the road's land at x + 8000.
-	for (const FSite& S : Sites())
+	for (const FSite& S : Sites(Scene.Get()))
 	{
 		const bool bModel = ModelsUp().Contains(S.Id);
 		if (bModel)
@@ -3091,7 +3478,7 @@ void FS47TownSites::SetDrive(bool bOn)
 	if (Obstacles.IsEmpty())
 	{
 		const bool bTruckFoot = S47TownSitesLocal::CVarTruckFoot.GetValueOnAnyThread() != 0;
-		for (const FSite& S : Sites())
+		for (const FSite& S : Sites(Scene.Get()))
 		{
 			CollectActiveWorldBoxes(S, [this](const FBox2D& WorldBox, const FString&)
 			{
@@ -3134,10 +3521,10 @@ void FS47TownSites::HidePlants(bool bHide)
 	// Caliche's desert plants and the route's (S47CalicheNature, S47RouteNature) where a box stands, a metre round it: a juniper
 	// would otherwise stand up through a trailer's roof. Shrunk to nothing, never removed, so that every count they keep is as it was.
 	TArray<FBox2D> Under;
-	for (const FBox2D& B : S47TownSites::SolidFootprints()) Under.Add(B.ExpandBy(1.0));
+	for (const FBox2D& B : S47TownSites::SolidFootprints(Scene.Get())) Under.Add(B.ExpandBy(1.0));
 	for (const FBox2D& B : S47GroundEdits::ClearBoxes()) Under.Add(B.ExpandBy(.5)); // CALICHE-GROUND: pads, banks and cuts
 	// (N1110: and the Breather's landing and surround, inside its fence.)
-	for (const S47TownSites::FSite& S : S47TownSites::Sites()) if (S.bLandmark)
+	for (const S47TownSites::FSite& S : S47TownSites::Sites(Scene.Get())) if (S.bLandmark)
 	{
 		for (const S47TownSites::FPart& P : S.Parts) if (!P.bSolid && P.Lift <= 0) for (const FBox2D& B : S47TownSites::Footprint(S, P)) Under.Add(B.ExpandBy(.5));
 		for (const S47TownSites::FSite::FWall& Y : S.Yards) Under.Add(S47TownSites::ModelRect(S, Y).ExpandBy(.5)); // CHURCH: no shrub among the graves
@@ -3194,7 +3581,7 @@ void FS47TownSites::Begin()
 {
 	if (!M || !M->IsFreeform() || !IsValid(M->Web.Get())) return;
 	// A new world (a load that built the scene again): everything is made afresh in it.
-	if (Scene.Get() != M->Web.Get()) { Parts.Reset(); BulbOn.Reset(); BulbOff.Reset(); Hidden.Reset(); SeatedSites.Reset(); Obstacles.Reset(); UseNodes.Reset(); TexTiled.Reset(); bBuilt = false; bDriveAdded = false; }
+	if (Scene.Get() != M->Web.Get()) { Parts.Reset(); Lamps.Reset(); ModelFloorY.Reset(); BulbOn.Reset(); BulbOff.Reset(); Hidden.Reset(); SeatedSites.Reset(); Obstacles.Reset(); UseNodes.Reset(); TexTiled.Reset(); bBuilt = false; bDriveAdded = false; }
 	Scene = M->Web;
 	if (!Build()) return;
 	if (!BreatherPart) BreatherPart = MakeShared<FS47Breather>(M);
@@ -3234,7 +3621,7 @@ void FS47TownSites::BuildLamps()
 	if (!IsValid(W) || !Lamps.IsEmpty()) return;
 	const auto Add = [&](const FString& Site, double LocalX, double LocalZ, double Up, float Lumens, double Reach, double From, double To, const FLinearColor& Colour = FLinearColor(1.f, .78f, .52f), const double* OverY = nullptr, float Day = 0.f)
 	{
-		const FSite* S = Find(Site);
+		const FSite* S = Find(Site, Scene.Get());
 		if (!S) return;
 		const FVector2D At = ToRoad(*S, LocalX, LocalZ);
 		UPointLightComponent* C = NewObject<UPointLightComponent>(W, *FString::Printf(TEXT("S47TempLamp_%s_%d"), *Site, Lamps.Num()));
@@ -3246,7 +3633,7 @@ void FS47TownSites::BuildLamps()
 	};
 	// SCHOOL-V2 stage 3: a site standing as its model lights its rooms from the plan (cool fluorescent tubes under the ceilings, the lamp
 	// over the door warm), at heights over its ground floor; its stand-in lamps are left out.
-	for (const FSite& S : Sites()) if (const double* FloorY = ModelFloorY.Find(S.Id))
+	for (const FSite& S : Sites(Scene.Get())) if (const double* FloorY = ModelFloorY.Find(S.Id))
 		for (int32 LI = 0; LI < S.Lights.Num(); ++LI)
 		{
 			const FSite::FLight& Lt = S.Lights[LI];
@@ -3552,7 +3939,7 @@ void FS47TownSites::Step(double Dt)
 	double RX = 0, RZ = 0;
 	if (!S47OpenLand::RoadOf(Area, M->Player->Pos.X, M->Player->Pos.Z, RX, RZ)) return;
 	// On the ground the walker really stands on, once the player is near enough for it to be the land's own floor.
-	for (const S47TownSites::FSite& S : S47TownSites::Sites())
+	for (const S47TownSites::FSite& S : S47TownSites::Sites(Scene.Get()))
 		if (!SeatedSites.Contains(S.Id) && FVector2D::Distance(FVector2D(RX, RZ), FVector2D(S.X, S.Z)) < 400) Seat(S.Id, true);
 }
 
@@ -3568,28 +3955,35 @@ static void RunSchoolWalk(FS47SchoolWalk& K, double Dt, US47Main* M, TFunctionRe
 {
 	using namespace S47TownSites;
 	if (!M || !M->Player || !M->World || !M->Web) return;
-	const FSite* S = Find(TEXT("school"));
-	const double* FY = SchoolFloorY();
-	if (!S) return;
 	if (K.bDone) return;
 	K.T += Dt;
 	if (K.T < 6) return;
-	AS47Walker* P = M->Player;
-	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
-	const auto World = [&](double Px, double Py) { const FVector2D R = ToRoad(*S, S->ModelX + (Py - 1200) * .01, S->ModelZ + (Px - 1400) * .01); return FVector2D(Road.X + R.X, Road.Z + R.Y); };
-	const auto PlanOf = [&](double X, double Z) { return FVector2D((Z - Road.Z - S->Z - S->ModelZ) * 100 + 1400, (X - Road.X - S->X - S->ModelX) * 100 + 1200); };
 	if (K.At < 0)
 	{
 		if (M->Web->Area() != TEXT("diner")) M->World->Enter(TEXT("diner"));
 		EnsureSeated();
-		FY = SchoolFloorY();
-		if (!FY || !ModelsUp().Contains(TEXT("school")))
-		{
-			UE_LOG(LogS47TownSites, Warning, TEXT("S47: %s: FAIL, the school's model does not stand"), Cfg.Label);
-			K.Fails = 1; K.bDone = true;
-			if (Cfg.bExitOnDone) FPlatformMisc::RequestExitWithStatus(false, 1);
-			return;
-		}
+	}
+	// Resolve after Enter and seating. Neither the route nor its blocking boxes may use the old site.
+	const FSite* S = Find(TEXT("school"), M->Web.Get());
+	const double* FY = SchoolFloorY();
+	if (!S || !FY || !ModelsUp().Contains(TEXT("school")))
+	{
+		UE_LOG(LogS47TownSites, Warning, TEXT("S47: %s: FAIL, the school's model does not stand"), Cfg.Label);
+		M->Player->TestMove.Reset(); M->Player->bTestRun = false;
+		K.Fails = 1; K.bDone = true;
+		if (Cfg.bExitOnDone) FPlatformMisc::RequestExitWithStatus(false, 1);
+		return;
+	}
+	AS47Walker* P = M->Player;
+	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
+	const auto World = [&](double Px, double Py) { const FVector2D R = ToRoad(*S, S->ModelX + (Py - 1200) * .01, S->ModelZ + (Px - 1400) * .01); return FVector2D(Road.X + R.X, Road.Z + R.Y); };
+	const auto PlanOf = [&](double X, double Z)
+	{
+		const auto Local = S47TownSitesLocal::Turn(X - Road.X - S->X, Z - Road.Z - S->Z, -S->Yaw);
+		return FVector2D((Local.Y - S->ModelZ) * 100 + 1400, (Local.X - S->ModelX) * 100 + 1200);
+	};
+	if (K.At < 0)
+	{
 		K.Steps = BuildSchoolWalkSteps(Cfg.bAltRoute);
 		const FVector2D From = World(Cfg.StartPx, Cfg.StartPy);
 		if (Cfg.bSeedStartFloor) P->FloorY = *FY + Cfg.StartFloor;
@@ -3635,7 +4029,6 @@ static void RunSchoolWalk(FS47SchoolWalk& K, double Dt, US47Main* M, TFunctionRe
 			P->Walkable(P->Pos.X, P->Pos.Z) ? TEXT("walkable") : TEXT("NOT WALKABLE"), K.Steps.Num(), Cfg.bBlockMainE1S1 ? TEXT(" (E1 and S1 blocked)") : TEXT(""));
 		return;
 	}
-	if (!FY) return;
 	if (K.At >= K.Steps.Num())
 	{
 		P->TestMove.Reset(); P->bTestRun = false; K.bDone = true;
@@ -3680,10 +4073,168 @@ static void RunSchoolWalk(FS47SchoolWalk& K, double Dt, US47Main* M, TFunctionRe
 	if (K.T - K.BestAt > 3.5) Next(false, FString::Printf(TEXT(" (held there; %s)"), P->Walkable(P->Pos.X + Dx / D * .5, P->Pos.Z + Dz / D * .5) ? TEXT("the ground ahead is walkable: a collider") : TEXT("the ground ahead is NOT WALKABLE")));
 }
 
+#if WITH_EDITOR && PLATFORM_LINUX
+// E1 is a permanent opening. Record two ordinary saves on the original school,
+// then continue those exact bytes here and on the shifted site. No pose repair by the test.
+static void StartSchoolDisk(AS47Web* Web, bool Moved, bool Exclusive)
+{
+	const TCHAR* Cmd = FCommandLine::Get();
+	FString Profile;
+	const FString Base = TEXT("/tmp/s47-school-");
+	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("SchoolDisk"));
+	IFileManager& Files = IFileManager::Get();
+	struct statvfs Mount{};
+	auto SafeName=[](const FString& Name) {
+		for (const TCHAR C:Name) if (C>127 || !FChar::IsAlnum(C)) return false;
+		return Name.Len()==8;
+	};
+	if (!Exclusive || !FParse::Param(Cmd,TEXT("game")) || !FParse::Param(Cmd,TEXT("S47Freeform"))
+		|| !FParse::Param(Cmd,TEXT("S47SchoolFixedAudit")) || !FParse::Param(Cmd,TEXT("S47OwnerAudit"))
+		|| !FParse::Value(Cmd,TEXT("UserDir="),Profile) || !Profile.StartsWith(Base,ESearchCase::CaseSensitive)
+		|| !SafeName(Profile.Mid(Base.Len()))
+		|| !Dir.Equals(Profile/TEXT("Saved/SchoolDisk"),ESearchCase::CaseSensitive)
+		|| Files.IsSymlink(*Profile) || Files.IsSymlink(*(Profile/TEXT("Saved"))) || Files.IsSymlink(*Dir)
+		|| (Moved ? (!Files.DirectoryExists(*Dir) || statvfs(TCHAR_TO_UTF8(*Dir),&Mount)!=0 || !(Mount.f_flag & ST_RDONLY))
+		          : (Files.DirectoryExists(*Dir) || !Files.MakeDirectory(*Dir,true))))
+	{
+		UE_LOG(LogS47TownSites,Error,TEXT("SchoolDisk FAIL flags or profile"));
+		FPlatformMisc::RequestExitWithStatus(false,1); return;
+	}
+	struct FDisk { int32 Stage=1, Index=0; uint64 Frame=GFrameCounter; double Elapsed=0, Rest=0, LastX=0; };
+	const auto D=MakeShared<FDisk>();
+	FTimerHandle TickDisk;
+	Web->GetWorldTimerManager().SetTimer(TickDisk,[D,Self=TWeakObjectPtr<AS47Web>(Web),Dir,Moved] {
+		if (D->Stage<0) return;
+		AS47Web* W=Self.Get();
+		US47Main* Main=W?US47Main::Get(W):nullptr;
+		auto Fail=[&](const TCHAR* Why) {
+			if (Main && Main->Player) Main->Player->TestMove.Reset();
+			UE_LOG(LogS47TownSites,Error,TEXT("SchoolDisk FAIL moved=%d case=%d stage=%d %s"),Moved,D->Index,D->Stage,Why);
+			D->Stage=-1; FPlatformMisc::RequestExitWithStatus(false,1);
+		};
+		D->Elapsed+=.005;
+		if (D->Elapsed>75) { Fail(TEXT("timeout")); return; }
+		if (GFrameCounter==D->Frame) return;
+		D->Frame=GFrameCounter;
+		auto Active=[&] {
+			return Main && Main->Flow && !Main->Flow->bStarting && Main->World && Main->Player && Main->Web.Get()==W
+				&& Main->IsFreeform() && Main->Freeform && Main->Freeform->Active() && Main->Mode==US47Main::EMode::Play
+				&& Main->World->Area==TEXT("diner") && W->Area()==TEXT("diner");
+		};
+		if (!Active()) { Fail(TEXT("inactive")); return; }
+		auto& A=*Main->Player;
+		constexpr double FY=11.529466904;
+		const double Centre=Moved?2245.10:2245.;
+		auto Near=[](double P,double Q) { return FMath::IsNearlyEqual(P,Q,.00001); };
+		auto Site=[&] {
+			const auto* S=S47TownSites::Find(TEXT("school"),W);
+			if (!S || !Near(S->Z,Centre) || !Near(S->X,48.) || !Near(A.Radius,.27)
+				|| !S47TownSites::ModelsUp().Contains(TEXT("school"))) return false;
+			int32 Left=0, Right=0;
+			for (const auto& C:W->Colliders())
+			{
+				const bool First=C.Id==TEXT("temp:school:wall:0");
+				if (!First && C.Id!=TEXT("temp:school:wall:1")) continue;
+				if (!C.bEnabled || !(C.MinY<=FY && FY<=C.MaxY) || !Near(C.MinX,8027.9) || !Near(C.MaxX,8028.1)
+					|| !Near(C.MinZ,Centre+(First?-14.:1.)) || !Near(C.MaxZ,Centre+(First?-1.:14.))) return false;
+				if (First) ++Left; else ++Right;
+			}
+			return Left==1 && Right==1;
+		};
+		auto Free=[&](double X,double Z) {
+			for (const auto& C:W->Colliders())
+				if (C.bEnabled && FY>=C.MinY && FY<=C.MaxY && X+.27>C.MinX+1.e-6 && X-.27<C.MaxX-1.e-6
+					&& Z+.27>C.MinZ+1.e-6 && Z-.27<C.MaxZ-1.e-6) return false;
+			return true;
+		};
+		auto Clear=[&] {
+			return FMath::IsNearlyEqual(A.FloorY,FY,.001) && A.Walkable(A.Pos.X,A.Pos.Z) && Free(A.Pos.X,A.Pos.Z)
+				&& Near(A.Yaw,-UE_DOUBLE_HALF_PI) && Near(A.Pitch,-.06);
+		};
+		if (!Site()) { Fail(TEXT("wrong opening")); return; }
+		auto File=[&](int32 I){return Dir/(I?TEXT("edge.json"):TEXT("inside.json"));};
+		auto PX=[](int32 I){return I?8028.:8029.2;};
+		auto PZ=[](int32 I){return I?2244.32:2245.;};
+		if (D->Stage==1)
+		{
+			if (!Moved) for (int32 I=0;I<2;++I)
+			{
+				A.Place(PX(I),PZ(I),-UE_DOUBLE_HALF_PI);
+				if (!Clear() || !Near(A.Pos.X,PX(I)) || !Near(A.Pos.Z,PZ(I))
+					|| !FFileHelper::SaveStringToFile(S47J::Write(Main->Flow->GameState()),*File(I),
+						FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,&IFileManager::Get(),FILEWRITE_NoReplaceExisting))
+				{ Fail(TEXT("original pose or write")); return; }
+			}
+			D->Stage=2; return;
+		}
+		const int32 I=D->Index;
+		const double X=PX(I), Old=PZ(I), Z=Moved && I?2244.372:Old;
+		if (D->Stage==2)
+		{
+			FString Data;
+			if (IFileManager::Get().IsSymlink(*File(I)) || !FFileHelper::LoadFileToString(Data,*File(I)))
+			{ Fail(TEXT("read")); return; }
+			US47Flow::FStart S; S.bDev=true; S.State=S47J::Read(Data);
+			const auto P=S47J::Obj(S.State,TEXT("pose"));
+			if (S47J::Num(S47J::Obj(S.State,TEXT("freeform")),TEXT("v"))!=1
+				|| S47J::Str(S.State,TEXT("sessionMode"))!=TEXT("freeform") || S47J::Str(S.State,TEXT("checkpoint"))!=TEXT("freeform")
+				|| S47J::Str(S.State,TEXT("area"))!=TEXT("diner") || !Near(S47J::Num(P,TEXT("x")),X)
+				|| !Near(S47J::Num(P,TEXT("z")),Old) || !Near(S47J::Num(P,TEXT("y")),FY)
+				|| !Near(S47J::Num(P,TEXT("yaw")),-UE_DOUBLE_HALF_PI) || !Near(S47J::Num(P,TEXT("pitch")),-.06)
+				|| Near(A.Pos.X,X) || A.TestMove.IsSet())
+			{ Fail(TEXT("source state")); return; }
+			const bool OldWalk=A.Walkable(X,Old), OldFree=Free(X,Old);
+			UE_LOG(LogS47TownSites,Display,TEXT("SchoolDisk before moved=%d case=%d oldWalk=%d oldFree=%d"),Moved,I,OldWalk,OldFree);
+			if (!OldWalk || OldFree==(Moved && I)) { Fail(TEXT("original clearance")); return; }
+			Main->Flow->StartGame(S);
+			D->Stage=3;
+		}
+		if (!Active() || Main->Player.Get()!=&A || !Site() || !Clear() || !Near(A.Pos.Z,Z))
+		{ Fail(TEXT("position, floor or clearance")); return; }
+		if (D->Stage<=4)
+		{
+			if (!Near(A.Pos.X,X) || A.TestMove.IsSet()) { Fail(TEXT("pose drift")); return; }
+			if (D->Stage==4 && D->Elapsed<D->Rest) return;
+			UE_LOG(LogS47TownSites,Display,TEXT("SchoolDisk pose moved=%d case=%d stage=%d x=%.6f z=%.6f floor=%.6f ok=1"),Moved,I,D->Stage,A.Pos.X,A.Pos.Z,A.FloorY);
+			if (D->Stage==3) { D->Rest=D->Elapsed+.75; D->Stage=4; return; }
+			D->LastX=A.Pos.X; A.bTestRun=false; A.TestMove=FVector2D(0,-1); D->Stage=5; return;
+		}
+		const int32 Leg=D->Stage-5;
+		const double Sign=Leg==1?-1.:1., Target=Leg==0?8029.60:Leg==1?8026.50:8029.20;
+		const double Step=Sign*(A.Pos.X-D->LastX);
+		if (!A.TestMove.IsSet() || !(Step>=-1.e-6 && Step<=.20)) { Fail(TEXT("walk discontinuity")); return; }
+		D->LastX=A.Pos.X;
+		if (Sign*(A.Pos.X-Target)<0) return;
+		UE_LOG(LogS47TownSites,Display,TEXT("SchoolDisk walk moved=%d case=%d leg=%d x=%.6f z=%.6f floor=%.6f ok=1"),Moved,I,Leg,A.Pos.X,A.Pos.Z,A.FloorY);
+		if (Leg<2) { A.TestMove=FVector2D(0,Sign); ++D->Stage; return; }
+		A.TestMove.Reset();
+		if (++D->Index<2) { D->Stage=2; return; }
+		UE_LOG(LogS47TownSites,Display,TEXT("SchoolDisk PARTIAL moved=%d cases=2"),Moved);
+		D->Stage=-1; FPlatformMisc::RequestExitWithStatus(false,0);
+	},.005f,true);
+}
+#endif
+
 void FS47TownSites::StepSchoolWalk(double Dt)
 {
 	static const bool bPrimary = FParse::Param(FCommandLine::Get(), TEXT("S47SchoolWalkTest"));
 	static const bool bAlt = FParse::Param(FCommandLine::Get(), TEXT("S47SchoolAltRouteTest"));
+#if WITH_EDITOR && PLATFORM_LINUX
+	static const bool bDiskStock = FParse::Param(FCommandLine::Get(), TEXT("S47SchoolDiskStock"));
+	static const bool bDiskMoved = FParse::Param(FCommandLine::Get(), TEXT("S47SchoolDiskMoved"));
+	if (bDiskStock || bDiskMoved)
+	{
+		if (!M || !M->Player || !M->World || !M->Web || S47Startup::Blocking()) return;
+		if (!SchoolWalk) SchoolWalk = MakeShared<FS47SchoolWalk>();
+		if (SchoolWalk->bDone || (SchoolWalk->T += Dt) < 6.) return;
+		SchoolWalk->bDone = true;
+		if (M->Web->Area() != TEXT("diner")) M->World->Enter(TEXT("diner"));
+		if (!SeatedSites.Contains(TEXT("school"))) Seat(TEXT("school"), true);
+		StartSchoolDisk(M->Web.Get(), bDiskMoved, bDiskStock!=bDiskMoved && !bPrimary && !bAlt
+			&& !FParse::Param(FCommandLine::Get(),TEXT("S47SchoolWalkExit")));
+		return;
+	}
+#endif
 	if ((!bPrimary && !bAlt) || !M || !M->Player || !M->World || !M->Web) return;
 	if (!SchoolWalk) SchoolWalk = MakeShared<FS47SchoolWalk>();
 	const FS47SchoolWalkCfg Cfg = bAlt

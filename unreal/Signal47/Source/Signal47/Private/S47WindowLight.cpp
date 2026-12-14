@@ -72,7 +72,22 @@ bool FS47WindowLights::Build(AS47Web* W, const TSharedPtr<FJsonObject>& J)
 			// Pane heights are the existing source dimensions in ControlRoom/MotelFront/Town.
 			const double Height = Name == TEXT("saro") ? 1.8 : Wn.Id == TEXT("office") ? 1.36 : Wn.Id == TEXT("room6") ? 1.2 : bTv || Wn.Id == TEXT("warm") ? 1.15 : 1.7;
 			const double CentreY = Name == TEXT("saro") ? 1.85 : Wn.Id == TEXT("office") ? 1.39 : Wn.Id == TEXT("room6") ? 1.38 : bTv || Wn.Id == TEXT("warm") ? 1.5 : 1.55;
-			const FVector Location = Origin + Sill + Out * 0.08 + FVector(0, CentreY - 0.02, 0);
+			FVector Location = Origin + Sill + Out * 0.08 + FVector(0, CentreY - 0.02, 0);
+			// These three rects belong to Web, not to the moving facade. Only use a
+			// committed house offset once, in Three metres, before converting to UE.
+			if (Name == TEXT("town") && N == W->Node(1557) && M->GetOwner() == W
+				&& Parent == 1431 && Parent == W->Handle(TEXT("world.town.group")) && Set >= 0 && Set == W->FloodSet(TEXT("town")))
+			{
+				const TCHAR* Home = nullptr;
+				if (Wn.Id == TEXT("tv1") && Wn.Slot == 14) Home = TEXT("H01");
+				else if (Wn.Id == TEXT("tv2") && Wn.Slot == 15) Home = TEXT("H03");
+				else if (Wn.Id == TEXT("warm") && Wn.Slot == -1) Home = TEXT("H04");
+				if (Home)
+				{
+					FVector Offset = FVector::ZeroVector;
+					if (W->CalicheHomeOffset(Home, Offset) && !Offset.ContainsNaN()) Location += Offset;
+				}
+			}
 			URectLightComponent* L = NewObject<URectLightComponent>(W);
 			L->SetupAttachment(W->GetRootComponent());
 			L->SetMobility(EComponentMobility::Movable);

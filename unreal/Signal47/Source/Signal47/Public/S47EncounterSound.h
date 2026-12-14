@@ -42,6 +42,8 @@ public:
  // ALIEN-VOICES-20261118: the almost-voice as the set picks it up when one is near (S47AlienVoice's radio bleed), under the radio
  // slider and placed with the set. Strength 0 to 1. False if the set is not sounding, is held, or a transmission is on it now.
  bool Bleed(US47Audio* Audio,double Strength);
+ // Called after UpdateRadio. Only a carried handset can receive this pair.
+ void DeadAir(double Strength,bool bDale);
  int32 Bleeds() const { return NBleeds; }
  // The Freeform night now (0: none known, Story). The made transmission (no file) keeps to near contact's night, as the bleed does.
  void SetNight(int32 InNight) { NightNow=InNight; }
@@ -65,6 +67,9 @@ private:
  TSharedPtr<FS47AudioContext> Context;
  TArray<TSharedPtr<FS47AudioBuffer>> Cues;
  TArray<FVoice> Voices;
+ FVoice Intrusion[2];
+ double DeadAirNext=0;
+ int32 Phrase=0;
  TSharedPtr<FS47BufferSourceNode> RadioSource, Transmission;
  TSharedPtr<FS47AudioBuffer> TransmissionBuffer,MessageSound;
  TArray<TSharedPtr<FS47AudioBuffer>> Crackles;

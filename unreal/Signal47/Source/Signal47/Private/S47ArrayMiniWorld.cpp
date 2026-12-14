@@ -951,7 +951,9 @@ bool FS47FreeformWorld::CabinetFace(const FString& Dish,FS47CabinetFace& Out)
   Out.MinDist=bS03?.40:.15; // (S-03's panel stands .32 back from its door: the eye stays out of the box)
   if(Out.Width>.1&&Out.Height>.1&&!Out.Centre.ContainsNaN())return true;
  }
- if(bS03){Out.Out=FVector(-1,0,0);Out.Centre=FVector(4.647+.32,-.01,-39.4);Out.Width=.54;Out.Height=.80;Out.MinDist=.40;return true;} // (the panel as made: InstallServiceCabinet)
+ if(bS03){Out.Out=FVector(-1,0,0);Out.Centre=FVector(4.647+.32,-.01,-39.4);
+  Out.Centre+=M->Web->Vec(TEXT("s47.web.s03.delta"));
+  Out.Width=.54;Out.Height=.80;Out.MinDist=.40;return true;} // (the panel as made: InstallServiceCabinet)
  const FS47WebItem* I=M->Web->Item(TEXT("field:")+Dish);int32 D=INDEX_NONE;
  for(int32 K=0;K<M->Web->DishCount();++K)if(M->Web->DishId(K)==Dish){D=K;break;}
  if(!I||D==INDEX_NONE)return false;

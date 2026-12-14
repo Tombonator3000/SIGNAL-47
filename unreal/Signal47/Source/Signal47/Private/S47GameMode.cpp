@@ -33,10 +33,12 @@ struct FS47ShellReuse
  TWeakObjectPtr<AS47OptionalMeshPart> Part;
  TWeakObjectPtr<UStaticMeshComponent> Mesh;
  TArray<TWeakObjectPtr<UMaterialInterface>> Slots;
- bool Original(UWorld* World, bool First)
+ bool Original(UWorld* World, bool First, bool Exterior=false)
  {
-  const FName Tag(TEXT("S47SaroPart.lived.LivedSaroShell"));
-  const FString Path(TEXT("/Game/Lived/Shell/SM_Lived_SaroShell.SM_Lived_SaroShell"));
+  const int32 Count=Exterior?9:8;
+  const FName Tag(Exterior?TEXT("S47SaroPart.lived.LivedSaroExterior"):TEXT("S47SaroPart.lived.LivedSaroShell"));
+  const FString Path(Exterior?TEXT("/Game/Lived/Saro/SM_Lived_SaroExterior.SM_Lived_SaroExterior")
+                             :TEXT("/Game/Lived/Shell/SM_Lived_SaroShell.SM_Lived_SaroShell"));
   int32 Copies=0;
   AActor* Owner=nullptr;
   for(ULevel* L:World->GetLevels())if(IsValid(L))for(AActor* A:L->Actors)if(IsValid(A))
@@ -54,17 +56,39 @@ struct FS47ShellReuse
    ||C->BodyInstance.GetCollisionEnabled(false)!=ECollisionEnabled::NoCollision
    ||!AS47OptionalMeshPart::HasPlacementResponses(C,false)||C->CanEverAffectNavigation()||C->GetGenerateOverlapEvents()
    ||!C->LightingChannels.bChannel0||C->LightingChannels.bChannel1||C->LightingChannels.bChannel2
-   ||!C->GetStaticMesh()||C->GetStaticMesh()->GetPathName()!=Path||C->GetNumMaterials()!=8)return false;
+   ||!C->GetStaticMesh()||C->GetStaticMesh()->GetPathName()!=Path||C->GetNumMaterials()!=Count)return false;
   if(First){Part=A;Mesh=C;}
   if(Part.Get()!=A||Mesh.Get()!=C)return false;
-  for(int32 I=0;I<8;++I)
+  for(int32 I=0;I<Count;++I)
   {
    auto* Mat=C->GetMaterial(I);
    if(!IsValid(Mat))return false;
    if(First)Slots.Add(Mat);
    if(!Slots.IsValidIndex(I)||Slots[I].Get()!=Mat)return false;
   }
-  return Slots.Num()==8&&S47ReuseShellBounce(nullptr,C);
+  return Slots.Num()==Count&&S47ReuseShellBounce(nullptr,C);
+ }
+ // Shell.Borrow has already built both wall nodes and run the real channel pass.
+ bool CheckExterior(AS47Web* Web,int32 Round)
+ {
+  auto* A=Part.Get();
+  auto* C=Mesh.Get();
+  if(!A||!C||!Web->SaroLayer||!Web->SaroLayer->Borrows(A)||A->IsHidden()||A->GetActorEnableCollision()
+   ||!C->IsRegistered()||C->bHiddenInGame||!C->LightingChannels.bChannel2||!Web->UsableAt(C).IsEmpty())return false;
+  const int32 Id=Web->NodeOf(C);
+  const auto* Node=Id>=0?Web->Node(Id):nullptr;
+  if(!Node||Node->Name!=TEXT("LivedSaroExterior")||Node->Comp.Get()!=C||Node->Parent<0
+   ||Node->Parent!=Web->Handle(TEXT("ext.group"))||!Node->bVis||C->GetVisibleFlag()!=Web->ObjAt(Id).Shown())return false;
+  int32 Copies=0;
+  for(int32 I=0;I<Web->PartCount();++I)
+   if(const auto* N=Web->Node(I))
+    if(auto* P=Cast<UStaticMeshComponent>(N->Comp.Get());IsValid(P)&&P->GetStaticMesh()==C->GetStaticMesh())++Copies;
+  if(Copies!=1||Slots.Num()!=9||C->GetNumMaterials()!=9)return false;
+  for(int32 I=0;I<9;++I)if(!Slots[I].IsValid()||Slots[I].Get()!=C->GetMaterial(I))return false;
+  Web->SetVisible(Id,false);
+  if(C->GetVisibleFlag()||C->BodyInstance.GetCollisionEnabled(false)!=ECollisionEnabled::NoCollision)return false;
+  UE_LOG(LogTemp,Display,TEXT("S47 exterior reuse claim round=%d actor=%u mesh=%u channel2=1 visible=0 slots=9"),Round,A->GetUniqueID(),C->GetUniqueID());
+  return true;
  }
  bool Borrow(AS47Web* Web,int32 Round)
  {
@@ -307,9 +331,11 @@ static bool S47CheckWebReuse(UWorld* W)
 	for (AActor* A : W->PersistentLevel->Actors) if (IsValid(A)) Original.Add(A);
 	const bool bArrival = FParse::Param(FCommandLine::Get(), TEXT("S47ArrivalDecalAudit"));
 	const bool bShell=FParse::Param(FCommandLine::Get(),TEXT("S47ShellAudit"));
+	const bool bExterior=FParse::Param(FCommandLine::Get(),TEXT("S47ExteriorAudit"));
 	const bool bPack = FParse::Param(FCommandLine::Get(), TEXT("S47PackAudit"));
 	// One optional lease probe per isolated world. Shell reuse calls BuildOutside directly.
 	if (int32(bPack) + int32(bShell) + int32(bArrival) > 1
+		|| (bExterior && !bShell)
 		|| (bShell && FParse::Param(FCommandLine::Get(), TEXT("S47LivedOff")))
 		|| (bPack && (FParse::Param(FCommandLine::Get(), TEXT("S47PropsOff"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("S47Fab1123Off")))))
@@ -317,7 +343,8 @@ static bool S47CheckWebReuse(UWorld* W)
 		UE_LOG(LogTemp, Error, TEXT("S47 incompatible Web probe flags"));
 		return false;
 	}
-	FS47ShellReuse Shell;
+	FS47ShellReuse Shell, Exterior;
+	if(bExterior&&!Exterior.Original(W,true,true))return false;
 	if(bShell&&!Shell.Original(W,true))return false;
 	FS47ArrivalReuse Arrival;
 	ON_SCOPE_EXIT { if (Arrival.Changed.IsValid()) Arrival.UndoOverride(); };
@@ -331,11 +358,18 @@ static bool S47CheckWebReuse(UWorld* W)
 		FS47PackingProbe Pack;
 		const bool bToggled = !bPack || Pack.Cycle(Web, Round);
 		const bool bClaimed = !bArrival || Arrival.Borrow(Web, Round);
-		const bool bShellOk=!bShell||Shell.Borrow(Web,Round);
+		const bool bExteriorFree=!bExterior||(Exterior.Mesh.IsValid()&&Web->NodeOf(Exterior.Mesh.Get())==INDEX_NONE);
+		const bool bShellOk=bExteriorFree&&(!bShell||Shell.Borrow(Web,Round));
+		const bool bExteriorOk=!bExterior||(bShellOk&&Exterior.CheckExterior(Web,Round));
 		if (!Web->Destroy()) return false;
 		FS47WorldLayer::FlushRetired(W);
 		W->FlushLevelStreaming(EFlushLevelStreamingType::Full);
 		if (bPack && (!Pack.Returned(Round) || !bToggled)) return false;
+		if(bExterior)
+		{
+			if(!bExteriorOk||!Exterior.Original(W,false,true))return false;
+			UE_LOG(LogTemp,Display,TEXT("S47 exterior reuse returned round=%d actor=%u mesh=%u channel2=0 visible=1 slots=9"),Round,Exterior.Part->GetUniqueID(),Exterior.Mesh->GetUniqueID());
+		}
 		if(bShell)
 		{
 			if(!bShellOk||!Shell.Original(W,false))return false;
@@ -373,7 +407,8 @@ void AS47GameMode::StartPlay()
 {
 	const auto* Cmd = FCommandLine::Get();
 	if ((FParse::Param(Cmd, TEXT("S47PackAudit")) && !FParse::Param(Cmd, TEXT("S47WebReuseTest")))
-		|| (FParse::Param(Cmd, TEXT("S47ShellAudit")) && FParse::Param(Cmd, TEXT("S47LayerReuseTest"))))
+		|| ((FParse::Param(Cmd, TEXT("S47ShellAudit")) || FParse::Param(Cmd, TEXT("S47ExteriorAudit")))
+			&& FParse::Param(Cmd, TEXT("S47LayerReuseTest"))))
 	{
 		UE_LOG(LogTemp, Error, TEXT("S47 requested audit on unsupported test route"));
 		FPlatformMisc::RequestExitWithStatus(false, 1);

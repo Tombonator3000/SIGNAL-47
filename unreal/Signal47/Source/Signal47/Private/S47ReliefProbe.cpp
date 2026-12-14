@@ -1,6 +1,7 @@
 #include "S47ReliefProbe.h"
 #include "S47Drive.h"
 #include "S47FarmWorld.h"
+#include "S47FarmLights.h"
 #include "S47Flashlight.h"
 #include "S47Freeform.h"
 #include "S47FreeformTerrain.h"
@@ -19,6 +20,7 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
@@ -210,6 +212,62 @@ namespace
 		UE_LOG(LogS47ReliefProbe, Display, TEXT("S47: relief probe: %s"), *Line);
 		ReliefRun.Lines.Add(Line);
 	}
+#if WITH_EDITOR
+	// Only the identity map is authoritative. The hidden SARO/Station terrain projections can share actor GUIDs.
+	bool Plant175(AS47Web* Web, int32 I)
+	{
+		UWorld* World = Web->GetWorld();
+		const bool Grass = (I & 1) != 0;
+		const FString Package = Grass ? TEXT("/Game/Signal47/Maps/Caliche_TerrainRoads") : TEXT("/Game/Signal47/Maps/CalicheWorld_Art");
+		const FString Guid = Grass ? TEXT("01A2674530CF780FBCCF63734F9FECAE") : TEXT("01A25C707B24770FB45E6801340B40D2");
+		if (!World || World->GetOutermost()->GetName() != TEXT("/Game/Signal47/Maps/CalicheCounty_Main")
+			|| Web->Area() != (Grass ? TEXT("diner") : TEXT("saro"))) return false;
+		AActor* Owner = nullptr;
+		int32 Levels = 0;
+		for (ULevel* L : World->GetLevels()) if (IsValid(L) && L->bIsVisible && L->GetOutermost()->GetName() == Package)
+		{
+			++Levels;
+			for (AActor* A : L->Actors) if (IsValid(A) && A->GetActorGuid().ToString() == Guid)
+			{
+				if (Owner) return false;
+				Owner = A;
+			}
+		}
+		if (Levels != 1 || !Owner || Owner->IsHidden() || Owner->GetWorld() != World) return false;
+		TInlineComponentArray<UStaticMeshComponent*> Parts(Owner);
+		if (Parts.Num() != 1) return false;
+		UStaticMeshComponent* C = Parts[0];
+		if (!IsValid(C) || !C->IsRegistered() || !C->IsVisible() || C->bHiddenInGame || !C->GetStaticMesh()
+			|| C->GetCollisionEnabled() != ECollisionEnabled::NoCollision || !C->GetMaterial(0)) return false;
+		const auto* H = Cast<UHierarchicalInstancedStaticMeshComponent>(C);
+		FTransform Pose = C->GetComponentTransform();
+		if (Grass)
+		{
+			if (!H || H->GetInstanceCount() != 198 || !H->bHasPerInstanceHitProxies || H->InstancingRandomSeed != 231567652
+				|| !Owner->ActorHasTag(TEXT("S47Scope.SharedLandscape")) || !Pose.Equals(FTransform(FVector(800000,0,0)),.001)
+				|| C->GetStaticMesh()->GetPathName() != TEXT("/Game/Licensed/RouteNature/Meshes/SM_RN_DryGrass_A.SM_RN_DryGrass_A")
+				|| !H->GetInstanceTransform(2, Pose, true) || !H->GetInstancesOverlappingSphere(Pose.GetLocation(), 5.f, true).Contains(2)) return false;
+			for (int32 J = 0; J < 198; ++J) if (J != 2)
+			{
+				FTransform Other;
+				if (!H->GetInstanceTransform(J, Other, true) || Other.GetLocation().Equals(Pose.GetLocation(), .05)
+					|| Other.GetLocation().Equals(Pose.GetLocation()-FVector(25,0,0), .05)) return false;
+			}
+		}
+		else if (H || C != Owner->GetRootComponent() || C->GetStaticMesh()->GetPathName() != TEXT("/Game/DesertPlants/SM_DP_Yucca_A.SM_DP_Yucca_A")
+			|| C->GetMaterial(0)->GetPathName() != TEXT("/Game/DesertPlants/Materials/MI_DP_Yucca.MI_DP_Yucca")) return false;
+		const FVector Expected = Grass ? FVector(794735.248,90680.311,-255.911) : FVector(4200.,-300.,-58.);
+		const FQuat Rot = Grass ? FQuat(0,0,.91564,-.40199) : FQuat(0,0,.469699,.8828266);
+		const float Draw = C->GetLastRenderTimeOnScreen();
+		const double Age = World->GetTimeSeconds() - Draw;
+		const bool Ok = Draw > 0 && Age >= -.01 && Age < 1. && Pose.GetLocation().Equals(Expected,.02)
+			&& Pose.GetScale3D().Equals(FVector(Grass ? .76 : 1.044511),.0001) && Pose.GetRotation().Equals(Rot,.0001);
+		// Draw is component-level for HISM, not a pixel test of instance 2.
+		ProbeLine(FString::Printf(TEXT("plant175 i=%d guid=%s index=%d count=%d xyz=%.5f,%.5f,%.5f componentAge=%.6f ok=%d"),
+			I,*Guid,Grass?2:-1,H?H->GetInstanceCount():1,Pose.GetLocation().X,Pose.GetLocation().Y,Pose.GetLocation().Z,Age,int32(Ok)));
+		return Ok;
+	}
+#endif
 	void ProbeCheck(bool bPass, const FString& What)
 	{
 		ProbeLine(FString(bPass ? TEXT("PASS ") : TEXT("FAIL ")) + What);
@@ -749,6 +807,22 @@ namespace S47ReliefProbe
 
 		if (R.Phase == 0)
 		{
+			if (FParse::Param(FCommandLine::Get(), TEXT("S47YardPlacement")))
+			{
+#if WITH_EDITOR
+				if (!R.bFile || FileViews.Num()!=3 || R.bOpen || R.bRamp || R.bEdgeOnly) return ProbeFinish(TEXT("yard placement requires three file views"));
+#else
+				return ProbeFinish(TEXT("yard placement requires editor"));
+#endif
+			}
+			if (FParse::Param(FCommandLine::Get(), TEXT("S47Plant175")))
+			{
+#if WITH_EDITOR
+				if (!R.bFile || FileViews.Num()!=4 || R.bOpen || R.bRamp || R.bEdgeOnly) return ProbeFinish(TEXT("plant175 requires four file views"));
+#else
+				return ProbeFinish(TEXT("plant175 requires editor"));
+#endif
+			}
 			if (R.Now < 2) return true;
 			if (!S47FreeformTerrain::IsOn(W) || !S47Relief::Active()) return ProbeFinish(TEXT("the relief is not on: see S47FreeformTerrain's line in the log"));
 			TArray<FString> Lines;
@@ -1053,6 +1127,12 @@ namespace S47ReliefProbe
 			if (R.Now - R.Since > 1) { R.FrameSum += Dt; R.FrameMost = FMath::Max(R.FrameMost, double(Dt)); ++R.FrameCount; }
 			if (R.Now - R.Since < 2.5) return true;
 			const FReliefView& View = ProbeViewAt(R.ViewAt);
+#if WITH_EDITOR
+			if (FParse::Param(FCommandLine::Get(), TEXT("S47YardPlacement")) && (!R.bFile || Life->Area != View.Area || !S47FarmLights::CheckYardPlacement(M, R.ViewAt)))
+				return ProbeFinish(TEXT("yard lamp ownership, pose or lighting"));
+			if (FParse::Param(FCommandLine::Get(), TEXT("S47Plant175")) && (Life->Area != View.Area || !Plant175(W,R.ViewAt)))
+				return ProbeFinish(TEXT("plant175 ownership, pose or rendering"));
+#endif
 			const int32 Hour = FMath::FloorToInt(ProbeHourAt(R.HourAt));
 			const FString Shot = R.bFile ? FString(View.Name) + TEXT(".png") : R.bRamp ? FString::Printf(TEXT("relief-%02d%02d-%s.png"), RampMinutes[R.HourAt] / 60, RampMinutes[R.HourAt] % 60, View.Name) : FString::Printf(TEXT("relief-%02d-%s.png"), Hour, View.Name);
 			FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("AlbumTest") / Shot, true, false);

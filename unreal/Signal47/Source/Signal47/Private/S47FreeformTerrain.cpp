@@ -1100,3 +1100,838 @@ namespace S47FreeformTerrain
 		S47SlopePlants::Report(Web, Lines);
 	}
 }
+
+#if WITH_EDITOR && WITH_EDITORONLY_DATA && PLATFORM_LINUX
+
+
+#if WITH_EDITOR
+#include "Engine/StaticMesh.h"
+#include "StaticMeshResources.h"
+#include "Materials/MaterialInterface.h"
+#include "Hash/Blake3.h"
+
+// Same-engine Linux editor comparison of the single, resident road fallback.
+// The caller checks HiRes source, Nanite settings and the independent collision asset.
+
+#if WITH_EDITOR
+#include "StaticMeshResources.h"
+
+// Editor diagnostic only. ED499 must validate CPU buffers/sizes before this call.
+// Never touch the source buffer. The caller still checks every packed corner.
+namespace S47RoadRepair
+{
+inline bool Plan(const FStaticMeshLODResources& L, TMap<uint32,FVector3f>& Out, FString& Error)
+{
+    Out.Reset();
+    Error.Reset();
+    const auto& A=L.VertexBuffers.StaticMeshVertexBuffer;
+    const auto& P=L.VertexBuffers.PositionVertexBuffer;
+    const auto Idx=L.IndexBuffer.GetArrayView();
+    const uint32 Count=P.GetNumVertices();
+    auto Reject=[&](const TCHAR* Reason) { if (Error.IsEmpty()) Error=Reason; };
+    if (Idx.Num()%3 || !A.GetNumTexCoords() || A.GetNumVertices()!=Count)
+    { Reject(TEXT("ED530 invalid buffers")); return false; }
+    struct FAxis
+    {
+        uint32 Vertex=0;
+        int32 Hits=0;
+        FVector3d First=FVector3d::ZeroVector;
+        FVector3d Sum=FVector3d::ZeroVector;
+    };
+    FAxis Axes[3];
+    int32 Found=0, Incident=0;
+    const double NormalSlack=.867/(A.GetUseHighPrecisionTangentBasis()?32767.:127.);
+    for (int32 K=0; K<Idx.Num(); K+=3)
+    {
+        uint32 V[3];
+        bool Safe=true, Needed=false, Zero[3]={};
+        for (int32 J=0; J<3; ++J)
+        {
+            V[J]=Idx[K+J];
+            if (V[J]>=Count) { Reject(TEXT("ED530 bad index")); Safe=false; continue; }
+            const FVector3f X(A.VertexTangentX(V[J]));
+            Zero[J]=X.IsZero();
+            Needed |= Zero[J];
+        }
+        if (!Safe || !Needed) continue;
+        if (++Incident>64) { Error=TEXT("ED530 more than 64 incident triangles"); return false; }
+        FVector3d Pos[3], N[3];
+        FVector2d UV[3];
+        float W[3];
+        bool Valid=true;
+        for (int32 J=0; J<3; ++J)
+        {
+            const auto Z=A.VertexTangentZ(V[J]);
+            N[J]=FVector3d(Z.X,Z.Y,Z.Z);
+            W[J]=Z.W;
+            Pos[J]=FVector3d(P.VertexPosition(V[J]));
+            UV[J]=FVector2d(A.GetVertexUV(V[J],0));
+            UE_LOG(LogTemp,Display,TEXT("ED530 triangle=%d corner=%d vertex=%u zeroX=%d P=%.9g,%.9g,%.9g UV0=%.9g,%.9g N=%.9g,%.9g,%.9g W=%.9g"),
+                K/3,J,V[J],int32(Zero[J]),Pos[J].X,Pos[J].Y,Pos[J].Z,UV[J].X,UV[J].Y,N[J].X,N[J].Y,N[J].Z,double(W[J]));
+            Valid &= !Pos[J].ContainsNaN() && !UV[J].ContainsNaN() && !N[J].ContainsNaN()
+                && FMath::Abs(N[J].Size()-1.)<=NormalSlack && FMath::Abs(W[J])==1.f;
+        }
+        // Keep reporting every incident face, even after the first rejection.
+        if (!Valid) { Reject(TEXT("ED530 nonfinite or invalid incident attributes")); continue; }
+        const FVector3d B=Pos[1]-Pos[0], C=Pos[2]-Pos[0];
+        const FVector2d S=UV[1]-UV[0], T=UV[2]-UV[0];
+        const double Det=S.X*T.Y-S.Y*T.X;
+        if (!(FMath::Abs(Det)>1.e-6*S.Size()*T.Size()) ||
+            !(FVector3d::CrossProduct(B,C).Size()>1.e-6*B.Size()*C.Size()))
+        { Reject(TEXT("ED530 singular incident triangle or UV0")); continue; }
+        const FVector3d DU=(B*T.Y-C*S.Y)/Det, DV=(C*S.X-B*T.X)/Det;
+        for (int32 J=0; J<3; ++J)
+        {
+            if (!Zero[J]) continue;
+            int32 I=0;
+            while (I<Found && Axes[I].Vertex!=V[J]) ++I;
+            if (I==3) { Reject(TEXT("ED530 more than three used zero X")); continue; }
+            if (I==Found) Axes[Found++].Vertex=V[J];
+            FAxis& Axis=Axes[I];
+            const FVector3d Normal=N[J]/N[J].Size();
+            const FVector3d U=DU-Normal*FVector3d::DotProduct(Normal,DU);
+            if (!(U.Size()>1.e-6*DU.Size())) { Reject(TEXT("ED530 undefined projected U")); continue; }
+            const FVector3d Unit=U/U.Size();
+            // UE faces use C x B. MikkSetTSpaceBasic negates the UV sign,
+            // so packed W must agree with both -sign(Det) and (N x U).DV.
+            const double Sign=FVector3d::DotProduct(FVector3d::CrossProduct(Normal,Unit),DV);
+            if (W[J]!=(Det<0.?1.f:-1.f) || !(Sign*W[J]>1.e-6*DV.Size())) { Reject(TEXT("ED530 contradictory or undefined handedness")); continue; }
+            if (!Axis.Hits) Axis.First=Unit;
+            if (!(FVector3d::DotProduct(Axis.First,Unit)>=0.9990482215818578)) // cos(2.5 deg)
+            { Reject(TEXT("ED530 inconsistent incident +U")); continue; }
+            Axis.Sum+=Unit;
+            ++Axis.Hits;
+        }
+    }
+    if (Found!=3) Reject(TEXT("ED530 expected three indexed zero X vertices"));
+    if (!Error.IsEmpty()) return false;
+    for (const FAxis& Axis:Axes)
+    {
+        const FVector3f Unit(Axis.Sum.GetSafeNormal());
+        if (!Axis.Hits || Unit.ContainsNaN() || !FMath::IsNearlyEqual(Unit.Size(),1.f,1.e-6f))
+        { Out.Reset(); Reject(TEXT("ED530 no valid direction")); return false; }
+        Out.Add(Axis.Vertex,Unit);
+    }
+    return true;
+}
+}
+#endif
+
+namespace S47Equal499
+{
+inline bool Readable(UStaticMesh* Mesh,FString& Error)
+{
+    Error.Reset();
+    auto Fail = [&Error](const TCHAR* Detail) { Error = Detail; return false; };
+    if (!IsInGameThread() || !IsValid(Mesh) || Mesh->IsCompiling() || Mesh->HasPendingInitOrStreaming())
+        return Fail(TEXT("ED499 expected a fully loaded static mesh on the game thread"));
+    const FStaticMeshRenderData* Data = Mesh->GetRenderData();
+    if (!Data || Data->LODResources.Num() != 1)
+        return Fail(TEXT("ED499 expected a single fallback LOD"));
+    const auto& Lod = Data->LODResources[0];
+    const auto& Idx = Lod.IndexBuffer;
+    const auto& Pos = Lod.VertexBuffers.PositionVertexBuffer;
+    const auto& Attr = Lod.VertexBuffers.StaticMeshVertexBuffer;
+    const auto& Color = Lod.VertexBuffers.ColorVertexBuffer;
+    const uint32 N = Pos.GetNumVertices();
+    const uint32 UVs = Attr.GetNumTexCoords();
+    const int32 Count = Idx.GetNumIndices();
+    if (N < 3 || N > 1000000 || Count < 3 || Count > 3000000 || Count % 3 ||
+        Lod.Sections.Num() < 1 || !UVs || UVs > MAX_STATIC_TEXCOORDS ||
+        Attr.GetNumVertices() != N || Color.GetNumVertices() != N ||
+        !Idx.GetAllowCPUAccess() || !Pos.GetAllowCPUAccess() || !Attr.GetAllowCPUAccess() || !Color.GetAllowCPUAccess() ||
+        !Pos.GetVertexData() || !Attr.GetTangentData() || !Attr.GetTexCoordData() || !Color.GetVertexData() ||
+        Idx.GetIndexDataSize() != Count * (Idx.Is32Bit() ? 4 : 2) || Pos.GetStride() != 12 ||
+        Color.GetStride() != 4 || Color.GetAllocatedSize() < 4 * N)
+        return Fail(TEXT("ED499 invalid or unavailable CPU fallback buffers, including vertex colors"));
+    const auto View = Idx.GetArrayView();
+    const uint32 TangentBytes = Attr.GetUseHighPrecisionTangentBasis() ? 16u : 8u;
+    const uint32 UVBytes = UVs * (Attr.GetUseFullPrecisionUVs() ? 8u : 4u);
+    if (View.Num() != Count || Attr.GetTangentSize() != int32(N * TangentBytes) || Attr.GetTexCoordSize() != int32(N * UVBytes))
+        return Fail(TEXT("ED499 buffer length mismatch"));
+    return true;
+}
+
+inline bool Digest(UStaticMesh* Mesh, FString& Hash, FString& Error, TMap<uint32,FVector3f>* Projected=nullptr)
+{
+    Hash.Reset();
+    if (!Readable(Mesh,Error)) return false;
+    auto Fail = [&Error](const TCHAR* Detail) { Error = Detail; return false; };
+    const FStaticMeshRenderData* Data = Mesh->GetRenderData();
+    const auto& Lod = Data->LODResources[0];
+    const auto& Idx = Lod.IndexBuffer;
+    const auto& Pos = Lod.VertexBuffers.PositionVertexBuffer;
+    const auto& Attr = Lod.VertexBuffers.StaticMeshVertexBuffer;
+    const auto& Color = Lod.VertexBuffers.ColorVertexBuffer;
+    const uint32 N = Pos.GetNumVertices();
+    const uint32 UVs = Attr.GetNumTexCoords();
+    const int32 Count = Idx.GetNumIndices();
+    const auto View = Idx.GetArrayView();
+    const uint32 TangentBytes = Attr.GetUseHighPrecisionTangentBasis() ? 16u : 8u;
+    const uint32 UVBytes = UVs * (Attr.GetUseFullPrecisionUVs() ? 8u : 4u);
+
+    // The original probe and every actual candidate must still pass the strict digest.
+    // Only the separately labelled projected reference may replace the three absent +U axes.
+    if (Projected && (Count!=95645*3 || N!=48167 || UVs!=2 ||
+        !S47RoadRepair::Plan(Lod,*Projected,Error) || Projected->Num()!=3))
+    {
+        if (Error.IsEmpty()) Error=TEXT("ED526 unexpected reference");
+        return false;
+    }
+    FBlake3 Stream;
+    auto Put = [&Stream](const auto& Value) { Stream.Update(&Value, sizeof(Value)); };
+    auto Name = [&](const FString& Text)
+    {
+        FTCHARToUTF8 Bytes(*Text);
+        Put(int32(Bytes.Length()));
+        Stream.Update(Bytes.Get(), Bytes.Length());
+    };
+    auto Vector = [&](const FVector& V) { Put(V.X); Put(V.Y); Put(V.Z); };
+    auto Bounds = [&](const FBoxSphereBounds& B)
+    {
+        if (B.Origin.ContainsNaN() || B.BoxExtent.ContainsNaN() || B.BoxExtent.GetMin() < 0 ||
+            !FMath::IsFinite(B.SphereRadius) || B.SphereRadius <= 0)
+            return false;
+        Vector(B.Origin);
+        Vector(B.BoxExtent);
+        Put(B.SphereRadius);
+        return true;
+    };
+    Name(TEXT("ED499.road.lod0.v1"));
+    if (!Bounds(Data->Bounds) || !Bounds(Mesh->GetBounds()))
+        return Fail(TEXT("ED499 invalid render or extended bounds"));
+    Put(Count); Put(UVs); Put(TangentBytes); Put(UVBytes); Put(Lod.Sections.Num());
+    const auto& Slots = Mesh->GetStaticMaterials();
+    Put(Slots.Num());
+    for (const auto& Slot : Slots)
+    {
+        if (!IsValid(Slot.MaterialInterface.Get()) || (Slot.OverlayMaterialInterface && !IsValid(Slot.OverlayMaterialInterface.Get())))
+            return Fail(TEXT("ED499 invalid material"));
+        Name(Slot.MaterialSlotName.ToString());
+        Name(Slot.ImportedMaterialSlotName.ToString());
+        Name(Slot.MaterialInterface->GetPathName());
+        Name(Slot.OverlayMaterialInterface ? Slot.OverlayMaterialInterface->GetPathName() : FString());
+    }
+
+    FBox Used(ForceInit);
+    uint32 Next = 0;
+    for (const auto& Section : Lod.Sections)
+    {
+        if (!Slots.IsValidIndex(Section.MaterialIndex) || Section.FirstIndex != Next || !Section.NumTriangles ||
+            Section.NumTriangles > (uint32(Count) - Next) / 3 || Section.MinVertexIndex > Section.MaxVertexIndex ||
+            Section.MaxVertexIndex >= N)
+            return Fail(TEXT("ED499 invalid indices or section layout"));
+        Put(Section.MaterialIndex); Put(Section.NumTriangles);
+        Put(uint8(Section.bEnableCollision)); Put(uint8(Section.bCastShadow));
+        Put(uint8(Section.bVisibleInRayTracing)); Put(uint8(Section.bAffectDistanceFieldLighting));
+        Put(uint8(Section.bForceOpaque));
+        TArray<FBlake3Hash> Triangles;
+        Triangles.Reserve(int32(Section.NumTriangles));
+        for (uint32 T = 0; T < Section.NumTriangles; ++T)
+        {
+            // Hash packed bytes, not unpacked tangent vectors (would drop X.W and may alias SNORM values).
+            uint8 Corner[3][12 + 16 + MAX_STATIC_TEXCOORDS * 8 + 4];
+            FVector P[3];
+            const uint32 Size = 12 + TangentBytes + UVBytes + 4;
+            int32 First = 0;
+            for (int32 J = 0; J < 3; ++J)
+            {
+                const uint32 I = View[int32(Next++)];
+                if (I < Section.MinVertexIndex || I > Section.MaxVertexIndex)
+                    return Fail(TEXT("ED499 vertex outside section"));
+                const auto& V = Pos.VertexPosition(I);
+                const auto X = Attr.VertexTangentX(I);
+                const FVector3f* Replacement=Projected ? Projected->Find(I) : nullptr;
+                if (Replacement && !FVector3f(X).IsZero()) return Fail(TEXT("ED526 unexpected nonzero axis"));
+                const auto Z = Attr.VertexTangentZ(I);
+                if (V.ContainsNaN() || X.ContainsNaN() || Z.ContainsNaN() || FMath::Abs(Z.W) != 1.f ||
+                    FVector3f::CrossProduct(Replacement ? *Replacement : FVector3f(X), FVector3f(Z)).IsNearlyZero())
+                {
+                    Error=FString::Printf(TEXT("ED499 invalid vertex or tangent frame at triangle %u corner %d vertex %u"),T,J,I);
+                    return false;
+                }
+                for (uint32 U = 0; U < UVs; ++U)
+                    if (Attr.GetVertexUV(I,U).ContainsNaN())
+                        return Fail(TEXT("ED499 nonfinite UV"));
+                P[J] = FVector(V);
+                Used += P[J];
+                uint8* Dest = Corner[J];
+                FMemory::Memcpy(Dest, &V, 12);
+                FMemory::Memcpy(Dest + 12, static_cast<const uint8*>(Attr.GetTangentData()) + I * TangentBytes, TangentBytes);
+                if (Replacement)
+                {
+                    // Only X.xyz. Preserve the raw X.w byte(s), normal, handedness and all other fields.
+                    if (TangentBytes==8)
+                    {
+                        const FPackedNormal Packed(*Replacement);
+                        FMemory::Memcpy(Dest+12,&Packed,3);
+                    }
+                    else
+                    {
+                        const FPackedRGBA16N Packed(*Replacement);
+                        FMemory::Memcpy(Dest+12,&Packed,6);
+                    }
+                }
+                FMemory::Memcpy(Dest + 12 + TangentBytes, static_cast<const uint8*>(Attr.GetTexCoordData()) + I * UVBytes, UVBytes);
+                FMemory::Memcpy(Dest + Size - 4, &Color.VertexColor(I), 4);
+                if (J && FMemory::Memcmp(Dest, Corner[First], Size) < 0)
+                    First = J;
+            }
+            if (FVector::CrossProduct(P[1]-P[0], P[2]-P[0]).SizeSquared() == 0.)
+                return Fail(TEXT("ED499 degenerate triangle"));
+            FBlake3 Face;
+            for (int32 J = 0; J < 3; ++J)
+                Face.Update(Corner[(First + J) % 3], Size);
+            Triangles.Add(Face.Finalize());
+        }
+        Triangles.Sort();
+        for (const FBlake3Hash& Face : Triangles)
+            Stream.Update(Face.GetBytes(), sizeof(Face.GetBytes()));
+    }
+    if (Next != uint32(Count) || !Used.IsValid)
+        return Fail(TEXT("ED499 incomplete section coverage"));
+    Vector(Used.Min);
+    Vector(Used.Max);
+    Hash = LexToString(Stream.Finalize());
+    return true;
+}
+}
+#endif
+// Include at file scope in one editor TU. Call on the game thread after import.
+// A true result is a transient candidate only. Compare the two ED499 digests
+// before any further use. Keep Copy strongly referenced while inspecting it.
+
+#if WITH_EDITOR && WITH_EDITORONLY_DATA
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
+#include "MeshDescription.h"
+#include "PhysicsEngine/BodySetup.h"
+#include "StaticMeshAttributes.h"
+#include "StaticMeshCompiler.h"
+#include "StaticMeshResources.h"
+#include "UObject/Package.h"
+#include "UObject/StrongObjectPtr.h"
+
+namespace S47Lod498
+{
+inline FMeshSectionInfo Section498(const FStaticMeshSection& S)
+{
+    FMeshSectionInfo I(S.MaterialIndex);
+    I.bEnableCollision = S.bEnableCollision;
+    I.bCastShadow = S.bCastShadow;
+    I.bVisibleInRayTracing = S.bVisibleInRayTracing;
+    I.bAffectDistanceFieldLighting = S.bAffectDistanceFieldLighting;
+    I.bForceOpaque = S.bForceOpaque;
+    return I;
+}
+
+// The standard LOD builder normalizes T and N even at unit scale. A decoded
+// SNORM vector normalized naively can jump by one code. Pick a unit direction
+// inside the *same* three quantization cells. Preserve actual zero vectors.
+// The independent final comparison is still required (UE may repair bad NTBs).
+inline FVector3f Unit498(FVector3f V, float Scale)
+{
+    if (V.IsZero()) return V;
+    const auto Matches = [V,Scale](FVector3f W)
+    {
+        for (int J=0; J<3; ++J)
+            if (FMath::RoundToInt(W[J]*Scale)!=FMath::RoundToInt(V[J]*Scale)) return false;
+        return true;
+    };
+    const FVector3f Unit = V.GetSafeNormal();
+    if (Matches(Unit)) return Unit;
+    float Lo=-0.5f, Hi=0.5f;
+    for (int I=0; I<20; ++I)
+    {
+        const float Offset=(Lo+Hi)*0.5f;
+        FVector3f W=V;
+        for (int J=0; J<3; ++J)
+            W[J]=FMath::Sign(V[J])*(FMath::RoundToInt(FMath::Abs(V[J])*Scale)+Offset)/Scale;
+        if (W.SizeSquared()<1.f) Lo=Offset; else Hi=Offset;
+        if (Matches(W.GetSafeNormal())) return W.GetSafeNormal();
+    }
+    return V; // no substitute if this basis is not representable
+}
+
+inline bool Make(UStaticMesh* Source, UStaticMesh*& Copy, FString& Error, const TMap<uint32,FVector3f>& Projected)
+{
+    Copy=nullptr;
+    Error.Reset();
+    auto Fail=[&Error](const TCHAR* Message) { Error=Message; return false; };
+    if (!IsInGameThread() || !IsValid(Source) || Source->IsTemplate())
+        return Fail(TEXT("ED498 requires a live editor mesh on the game thread"));
+    const TStrongObjectPtr<UStaticMesh> Input(Source);
+    TArray<UStaticMesh*> Pending{Source};
+    FStaticMeshCompilingManager::Get().FinishCompilation(Pending);
+    UStaticMesh* const Collision=Source->ComplexCollisionMesh.Get();
+    UBodySetup* const Body=Source->GetBodySetup();
+    if (Source->IsCompiling() || !IsValid(Collision) || Collision==Source || !IsValid(Body) ||
+        Body->GetOuter()!=Source || Body->CollisionTraceFlag!=CTF_UseComplexAsSimple ||
+        Source->GetNumSourceModels()!=1 || !Source->IsMeshDescriptionValid(0) ||
+        Source->IsHiResMeshDescriptionValid() || !Source->GetLODGroup().IsNone() ||
+        !Source->GetNaniteSettings().bEnabled || !Source->HasValidNaniteData() ||
+        Source->IsReductionActive(0) || Source->GetStaticMaterials().Num()!=1)
+        return Fail(TEXT("ED498 requires one unreduced source, Nanite, one material and separate complex collision"));
+    const FMeshBuildSettings Settings=Source->GetSourceModel(0).BuildSettings;
+    // UE 5.8 MeshBuilder reads LOD0 settings even when building from HiRes.
+    // The old 4% implicit-tangent Nanite input does not consume recomputed T.
+    if (Settings.BuildScale3D!=FVector::OneVector || Settings.bRecomputeNormals ||
+        Settings.bGenerateLightmapUVs || Settings.bRemoveDegenerates || !Settings.bUseFullPrecisionUVs ||
+        Source->GetNaniteSettings().bExplicitTangents || Source->GetNaniteSettings().FallbackPercentTriangles>=1.f)
+        return Fail(TEXT("ED498 unsupported build flags, scale or explicit Nanite tangents"));
+    const auto* Data=Source->GetRenderData();
+    if (!Data || Data->LODResources.Num()!=1) return Fail(TEXT("ED498 absent LOD0"));
+    const auto& L=Data->LODResources[0];
+    const auto& P=L.VertexBuffers.PositionVertexBuffer;
+    const auto& V=L.VertexBuffers.StaticMeshVertexBuffer;
+    const auto& C=L.VertexBuffers.ColorVertexBuffer;
+    const uint32 Count=P.GetNumVertices();
+    if (L.Sections.Num()!=1 || L.Sections[0].MaterialIndex!=0 || !Source->GetMaterial(0) ||
+        !Count || Count>MAX_int32 || C.GetNumVertices()!=Count || V.GetNumVertices()!=Count ||
+        V.GetNumTexCoords()!=2 || !V.GetUseFullPrecisionUVs() ||
+        V.GetUseHighPrecisionTangentBasis()!=bool(Settings.bUseHighPrecisionTangentBasis) ||
+        !P.GetAllowCPUAccess() || !V.GetAllowCPUAccess() || !C.GetAllowCPUAccess() || !L.IndexBuffer.GetAllowCPUAccess())
+        return Fail(TEXT("ED498 requires one section, CPU-readable RGBA, positions, basis, two full UVs and indices"));
+    const FStaticMeshSection& S=L.Sections[0];
+    if (S.FirstIndex!=0 || !S.NumTriangles || S.NumTriangles>MAX_int32/12 ||
+        L.IndexBuffer.GetIndexDataSize()!=int32(3*S.NumTriangles*(L.IndexBuffer.Is32Bit()?4:2)))
+        return Fail(TEXT("ED498 incomplete LOD0 indices"));
+    const FIndexArrayView Indices=L.IndexBuffer.GetArrayView();
+    if (Indices.Num()!=int32(3*S.NumTriangles)) return Fail(TEXT("ED498 index count"));
+    const FMeshSectionInfo Section=Section498(S);
+    const FName Slot=Source->GetStaticMaterials()[0].ImportedMaterialSlotName;
+
+    FMeshDescription Low;
+    FStaticMeshAttributes A(Low);
+    A.Register();
+    Low.SetNumUVChannels(2);
+    Low.VertexInstanceAttributes().SetAttributeChannelCount(MeshAttribute::VertexInstance::TextureCoordinate,2);
+    Low.ReserveNewVertices(Count);
+    Low.ReserveNewVertexInstances(Count);
+    Low.ReserveNewTriangles(S.NumTriangles);
+    auto Positions=A.GetVertexPositions();
+    auto Normals=A.GetVertexInstanceNormals();
+    auto Tangents=A.GetVertexInstanceTangents();
+    auto Signs=A.GetVertexInstanceBinormalSigns();
+    auto Colors=A.GetVertexInstanceColors();
+    auto UVs=A.GetVertexInstanceUVs();
+    const float Scale=V.GetUseHighPrecisionTangentBasis()?32767.f:127.f;
+    int32 ZeroT=0;
+    for (uint32 I=0; I<Count; ++I)
+    {
+        const FVertexID Vertex{int32(I)};
+        const FVertexInstanceID Instance{int32(I)};
+        const FVector4f X=V.VertexTangentX(I), Z=V.VertexTangentZ(I);
+        if (P.VertexPosition(I).ContainsNaN() || X.ContainsNaN() || Z.ContainsNaN() ||
+            V.GetVertexUV(I,0).ContainsNaN() || V.GetVertexUV(I,1).ContainsNaN() || FMath::Abs(Z.W)!=1.f)
+            return Fail(TEXT("ED498 malformed vertex"));
+        Low.CreateVertexWithID(Vertex);
+        Low.CreateVertexInstanceWithID(Instance,Vertex);
+        Positions.Set(Vertex,P.VertexPosition(I));
+        Normals.Set(Instance,Unit498(FVector3f(Z),Scale));
+        const FVector3f* NewAxis=Projected.Find(I);
+        Tangents.Set(Instance,NewAxis ? *NewAxis : Unit498(FVector3f(X),Scale));
+        Signs.Set(Instance,Z.W);
+        Colors.Set(Instance,FVector4f(FLinearColor(C.VertexColor(I))));
+        for (int Channel=0; Channel<2; ++Channel) UVs.Set(Instance,Channel,V.GetVertexUV(I,Channel));
+        if (FVector3f(X).IsZero()) ++ZeroT;
+    }
+    const FPolygonGroupID Group=Low.CreatePolygonGroup();
+    A.GetPolygonGroupMaterialSlotNames().Set(Group,Slot);
+    for (int32 I=0; I<Indices.Num(); I+=3)
+    {
+        const uint32 A0=Indices[I], A1=Indices[I+1], A2=Indices[I+2];
+        if (A0>=Count || A1>=Count || A2>=Count || A0==A1 || A1==A2 || A2==A0)
+            return Fail(TEXT("ED498 invalid triangle index"));
+        const FVertexInstanceID Tri[]={FVertexInstanceID(A0),FVertexInstanceID(A1),FVertexInstanceID(A2)};
+        Low.CreateTriangle(Group,MakeConstArrayView(Tri,3));
+    }
+    UE_LOG(LogTemp,Display,TEXT("ED498 captured vertices=%u triangles=%u zeroT=%d sourceRecomputeT=%d"),
+           Count,S.NumTriangles,ZeroT,int32(Settings.bRecomputeTangents));
+
+    FMeshDescription High;
+    if (!Source->CloneMeshDescription(0,High) || High.PolygonGroups().Num()!=1 ||
+        High.Triangles().Num()<=int32(S.NumTriangles) ||
+        !High.IsPolygonGroupValid(FPolygonGroupID(0)) ||
+        FStaticMeshAttributes(High).GetPolygonGroupMaterialSlotNames()[FPolygonGroupID(0)]!=Slot)
+        return Fail(TEXT("ED498 incompatible original description or imported material slot"));
+    const int32 FullTriangles=High.Triangles().Num(), FullVertices=High.Vertices().Num();
+    TStrongObjectPtr<UStaticMesh> Result(NewObject<UStaticMesh>(GetTransientPackage(),NAME_None,RF_Transient));
+    UStaticMesh* M=Result.Get();
+    M->SetStaticMaterials(Source->GetStaticMaterials());
+    M->SetNaniteSettings(Source->GetNaniteSettings());
+    M->SetRayTracingProxySettings(Source->GetRayTracingProxySettings());
+    M->bSupportRayTracing=Source->bSupportRayTracing;
+    M->SetLightMapCoordinateIndex(Source->GetLightMapCoordinateIndex());
+    M->SetPositiveBoundsExtension(Source->GetPositiveBoundsExtension());
+    M->SetNegativeBoundsExtension(Source->GetNegativeBoundsExtension());
+    M->SetLegacyTangentScaling(Source->GetLegacyTangentScaling());
+    M->ComplexCollisionMesh=Collision;
+    M->CreateBodySetup();
+    M->GetBodySetup()->CopyBodyPropertiesFrom(Body);
+    M->SetNumSourceModels(1);
+    M->GetHiResSourceModel().BuildSettings=Settings;
+    M->GetSourceModel(0).BuildSettings=Settings;
+    M->GetSourceModel(0).BuildSettings.bRecomputeTangents=false;
+    M->GetSectionInfoMap().Set(0,0,Section);
+    M->GetOriginalSectionInfoMap().Set(0,0,Section);
+    UStaticMesh::FCommitMeshDescriptionParams Params;
+    Params.bMarkPackageDirty=false;
+    if (!M->CreateHiResMeshDescription(MoveTemp(High)) || !M->CreateMeshDescription(0,MoveTemp(Low)))
+        return Fail(TEXT("ED498 candidate descriptions unavailable"));
+    M->CommitHiResMeshDescription(Params);
+    M->CommitMeshDescription(0,Params);
+    if (!M->IsHiResMeshDescriptionValid() || M->IsReductionActive(0))
+        return Fail(TEXT("ED498 invalid HiRes or active secondary reduction"));
+    TArray<FText> Problems;
+    M->Build(true,&Problems);
+    if (!Problems.IsEmpty()) { Error=Problems[0].ToString(); return false; }
+    if (M->IsCompiling() || !M->HasValidNaniteData() || !M->GetRenderData() ||
+        M->GetRenderData()->LODResources.Num()!=1 || M->IsReductionActive(0))
+        return Fail(TEXT("ED498 incomplete candidate"));
+    const FMeshDescription* Detail=M->GetHiResMeshDescription();
+    const FMeshDescription* Base=M->GetMeshDescription(0);
+    const auto& Out=M->GetRenderData()->LODResources[0];
+    if (!Detail || Detail->Vertices().Num()!=FullVertices || Detail->Triangles().Num()!=FullTriangles ||
+        !Base || Base->Triangles().Num()!=int32(S.NumTriangles) || Out.Sections.Num()!=1 ||
+        Out.Sections[0].NumTriangles!=S.NumTriangles || Out.Sections[0].MaterialIndex!=Section.MaterialIndex ||
+        Out.Sections[0].bCastShadow!=Section.bCastShadow || Out.Sections[0].bEnableCollision!=Section.bEnableCollision ||
+        Out.Sections[0].bVisibleInRayTracing!=Section.bVisibleInRayTracing || Out.Sections[0].bForceOpaque!=Section.bForceOpaque ||
+        Out.Sections[0].bAffectDistanceFieldLighting!=Section.bAffectDistanceFieldLighting ||
+        M->GetStaticMaterials().Num()!=1 || M->GetMaterial(0)!=Source->GetMaterial(0) ||
+        M->GetStaticMaterials()[0].ImportedMaterialSlotName!=Slot ||
+        M->GetStaticMaterials()[0].MaterialSlotName!=Source->GetStaticMaterials()[0].MaterialSlotName)
+        return Fail(TEXT("ED498 count, section or material changed"));
+    if (M->ComplexCollisionMesh.Get()!=Collision || !M->GetBodySetup() || M->GetBodySetup()==Body ||
+        M->GetBodySetup()->GetOuter()!=M || M->GetBodySetup()->CollisionTraceFlag!=Body->CollisionTraceFlag)
+        return Fail(TEXT("ED498 collision ownership changed"));
+    const auto Before=Source->GetBounds(), After=M->GetBounds();
+    auto Report=[](const TCHAR* Which, const FBoxSphereBounds& B)
+    {
+        UE_LOG(LogTemp,Display,TEXT("ED526 %s center=%.17g,%.17g,%.17g extent=%.17g,%.17g,%.17g radius=%.17g"),
+            Which,B.Origin.X,B.Origin.Y,B.Origin.Z,B.BoxExtent.X,B.BoxExtent.Y,B.BoxExtent.Z,double(B.SphereRadius));
+    };
+    Report(TEXT("source"),Before);
+    Report(TEXT("source render"),Source->GetRenderData()->Bounds);
+    Report(TEXT("copy"),After);
+    Report(TEXT("copy render"),M->GetRenderData()->Bounds);
+    if (Before.Origin!=After.Origin || Before.BoxExtent!=After.BoxExtent || Before.SphereRadius!=After.SphereRadius)
+        return Fail(TEXT("ED498 bounds changed"));
+    Copy=M;
+    return true;
+}
+}
+#endif
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+#include "Async/Fundamental/Scheduler.h"
+#include "Async/TaskGraphInterfaces.h"
+#include "HAL/PlatformProcess.h"
+#include "Misc/Fork.h"
+
+namespace S47RoadFallbackProbe
+{
+static void Describe(UStaticMesh* Mesh, const TCHAR* Stage)
+{
+    const auto* R=Mesh->GetRenderData();
+    if(!R || R->LODResources.Num()!=1) return;
+    const auto& L=R->LODResources[0];
+    const auto& V=L.VertexBuffers.StaticMeshVertexBuffer;
+    const uint32 N=V.GetNumVertices();
+    if(!V.GetAllowCPUAccess() || !V.GetTangentData() || !N || N>1000000 ||
+       V.GetTangentSize()!=int32(N*(V.GetUseHighPrecisionTangentBasis()?16:8))) return;
+    if(!L.IndexBuffer.GetAllowCPUAccess() || L.IndexBuffer.GetNumIndices()<3 ||
+        L.IndexBuffer.GetNumIndices()>3000000 || L.IndexBuffer.GetIndexDataSize()!=
+        L.IndexBuffer.GetNumIndices()*(L.IndexBuffer.Is32Bit()?4:2)) return;
+    TBitArray<> Used(false,int32(N));
+    const FIndexArrayView Indices=L.IndexBuffer.GetArrayView();
+    for(int32 J=0; J<Indices.Num(); ++J)
+    {
+        if(Indices[J]>=N) return;
+        Used[int32(Indices[J])]=true;
+    }
+    int32 Zero=0, Parallel=0, UsedZero=0, UsedParallel=0;
+    for(uint32 I=0; I<N; ++I)
+    {
+        const FVector3f X(V.VertexTangentX(I)), Z(V.VertexTangentZ(I));
+        if(X.IsNearlyZero()) { ++Zero; if(Used[int32(I)]) ++UsedZero; }
+        if(FVector3f::CrossProduct(X,Z).IsNearlyZero()) { ++Parallel; if(Used[int32(I)]) ++UsedParallel; }
+    }
+    UE_LOG(LogTemp,Display,TEXT("S47 RoadFallback %s nanite=%d vertices=%u uv=%u tri=%d zeroT=%d invalidBasis=%d usedZeroT=%d usedInvalidBasis=%d"),
+        Stage,Mesh->GetNumNaniteTriangles(),N,V.GetNumTexCoords(),L.IndexBuffer.GetNumIndices()/3,Zero,Parallel,UsedZero,UsedParallel);
+}
+
+// Observation only. The raw hash intentionally preserves ordering, invalid
+// tangents and unreferenced vertices. It is never an ED499 acceptance digest.
+static bool RawWitness(UStaticMesh* Road,FString& Error)
+{
+    if (!S47Equal499::Readable(Road,Error)) return false;
+    const auto& L = Road->GetRenderData()->LODResources[0];
+    const auto& Attr = L.VertexBuffers.StaticMeshVertexBuffer;
+    const auto& Pos = L.VertexBuffers.PositionVertexBuffer;
+    const uint32 N = Pos.GetNumVertices();
+    const auto Idx = L.IndexBuffer.GetArrayView();
+    FBlake3 Stream;
+    auto Put = [&Stream](const auto& X) { Stream.Update(&X,sizeof(X)); };
+    Put(N);
+    Put(Idx.Num());
+    Put(uint8(L.IndexBuffer.Is32Bit()));
+    Put(Attr.GetNumTexCoords());
+    Put(Attr.GetTangentSize());
+    Put(Attr.GetTexCoordSize());
+    Put(L.Sections.Num());
+    for (const auto& Section : L.Sections)
+    {
+        Put(Section.MaterialIndex);
+        Put(Section.FirstIndex);
+        Put(Section.NumTriangles);
+        Put(Section.MinVertexIndex);
+        Put(Section.MaxVertexIndex);
+    }
+    TBitArray<> Seen(false,int32(N));
+    int32 UsedZero = 0;
+    for (int32 J = 0; J < Idx.Num(); ++J)
+    {
+        const uint32 I = Idx[J];
+        if (I >= N) { Error=TEXT("road index out of bounds"); return false; }
+        Put(I);
+        if (!Seen[int32(I)] && FVector3f(Attr.VertexTangentX(I)).IsNearlyZero()) ++UsedZero;
+        Seen[int32(I)]=true;
+    }
+    Stream.Update(Pos.GetVertexData(),N*12u);
+    Stream.Update(Attr.GetTangentData(),Attr.GetTangentSize());
+    Stream.Update(Attr.GetTexCoordData(),Attr.GetTexCoordSize());
+    Stream.Update(L.VertexBuffers.ColorVertexBuffer.GetVertexData(),N*4u);
+    const FString Raw = LexToString(Stream.Finalize());
+    UE_LOG(LogTemp,Display,TEXT("ED557 packed=%s tri=%d vertices=%u"), *Raw, Idx.Num()/3, N);
+    // Serial editor probe only. Preserve ED499 rejection and every packed buffer.
+    if (UsedZero==4 && Attr.GetNumTexCoords()==2 && Idx.Num()%3==0)
+    {
+        int32 Faces=0, RefCount=0;
+        for (int32 K=0; K<Idx.Num(); K+=3)
+        {
+            int32 Zeros=0;
+            for (int32 J=0; J<3; ++J)
+                if (FVector3f(Attr.VertexTangentX(Idx[K+J])).IsNearlyZero()) ++Zeros;
+            if (!Zeros) continue;
+            RefCount+=Zeros;
+            if (++Faces>256) continue; // Count overflow, never claim a complete trace.
+            for (int32 J=0; J<3; ++J)
+            {
+                const uint32 I=Idx[K+J];
+                const FVector3d Point(Pos.VertexPosition(I));
+                const FVector2d U(Attr.GetVertexUV(I,0)), V(Attr.GetVertexUV(I,1));
+                const FVector3f Axis(Attr.VertexTangentX(I));
+                const auto Z=Attr.VertexTangentZ(I);
+                UE_LOG(LogTemp,Display,TEXT("ED902 face=%d corner=%d id=%u zero=%d P=%.17g,%.17g,%.17g UV0=%.17g,%.17g UV1=%.17g,%.17g X=%.17g,%.17g,%.17g N=%.17g,%.17g,%.17g W=%.17g"),
+                    K/3,J,I,int32(Axis.IsNearlyZero()),Point.X,Point.Y,Point.Z,U.X,U.Y,V.X,V.Y,
+                    double(Axis.X),double(Axis.Y),double(Axis.Z),double(Z.X),double(Z.Y),double(Z.Z),double(Z.W));
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("ED902 faces=%d refs=%d complete=%d"),Faces,RefCount,int32(Faces<=256));
+    }
+    if (UsedZero==3)
+    {
+        TMap<uint32,FVector3f> Directions;
+        FString Why;
+        const bool Defined = S47RoadRepair::Plan(L,Directions,Why);
+        UE_LOG(LogTemp,Display,TEXT("ED557 direction=%d count=%d reason=%s"),
+            int32(Defined),Directions.Num(),Defined ? TEXT("consistent") : *Why);
+    }
+    return true;
+}
+
+
+// Include inside S47RoadFallbackProbe after Describe and RawWitness, editor only.
+// External headers: Async/Fundamental/Scheduler.h, Async/TaskGraphInterfaces.h,
+// HAL/PlatformProcess.h, Misc/Fork.h. No builds, loads or projected reference.
+#if PLATFORM_LINUX && WITH_EDITOR
+static bool SerialEnvironment(bool bRoad, FString& Error)
+{
+    const TCHAR* Line = FCommandLine::Get();
+    FString Mode;
+    Error = TEXT("expected serial Linux editor Python commandlet");
+    if (!IsInGameThread() || !GIsEditor || !IsRunningCommandlet() ||
+        !FParse::Value(Line, TEXT("run="), Mode) || Mode != TEXT("pythonscript") ||
+        !FParse::Param(Line, TEXT("S47SerialRoadProbe")) || !FParse::Param(Line, TEXT("nothreading")) ||
+        !FParse::Param(Line, TEXT("NullRHI")) || !FParse::Param(Line, TEXT("unattended")) ||
+        FParse::Param(Line, TEXT("useperfthreads")) || FParse::Param(Line, TEXT("game")) ||
+        !FTaskGraphInterface::IsRunning())
+        return false;
+
+    const bool bThreads = FPlatformProcess::SupportsMultithreading();
+    const bool bFork = FForkProcessHelper::IsForkedMultithreadInstance();
+    const uint32 Workers = LowLevelTasks::FScheduler::Get().GetNumWorkers();
+    const int32 GraphWorkers = FTaskGraphInterface::Get().GetNumWorkerThreads();
+    // IsMultithread() isn't exported by Linux Core. UE 5.8 TaskGraph.cpp
+    // returns bThreads || (bFork && GAllowTaskGraphForkMultithreading).
+    // Reject every multithreaded fork, irrespective of that private switch.
+    if (bThreads || bFork || Workers != 0 || GraphWorkers != 0)
+    {
+        Error = FString::Printf(TEXT("threading=%d workers=%u graph=%d fork=%d"),
+            int32(bThreads), Workers, GraphWorkers, int32(bFork));
+        return false;
+    }
+    const bool bVisual = FindPackage(nullptr, TEXT("/Game/FreeformTerrain/SM_FF_Ground_Road")) != nullptr;
+    const bool bCollision = FindPackage(nullptr, TEXT("/Game/FreeformTerrain/SM_FF_Ground_Road_Col")) != nullptr;
+    if (bVisual != bRoad || bCollision != bRoad)
+    {
+        Error = FString::Printf(TEXT("unexpected package residency road=%d collision=%d expected=%d"),
+            int32(bVisual), int32(bCollision), int32(bRoad));
+        return false;
+    }
+    UE_LOG(LogTemp, Display, TEXT("ED555 %s threading=%d workers=%u graph=%d fork=%d loaded=%d"),
+        bRoad ? TEXT("road") : TEXT("preflight"), int32(bThreads), Workers, GraphWorkers, int32(bFork), int32(bRoad));
+    Error.Reset();
+    return true;
+}
+
+static bool InspectSerial(FString& Error)
+{
+    UStaticMesh* Road = FindObject<UStaticMesh>(nullptr,
+        TEXT("/Game/FreeformTerrain/SM_FF_Ground_Road.SM_FF_Ground_Road"));
+    UStaticMesh* Col = FindObject<UStaticMesh>(nullptr,
+        TEXT("/Game/FreeformTerrain/SM_FF_Ground_Road_Col.SM_FF_Ground_Road_Col"));
+    auto Ready = [Road, Col]()
+    {
+        return IsValid(Road) && IsValid(Col) && Road != Col &&
+            !Road->IsCompiling() && !Col->IsCompiling() &&
+            !Road->HasPendingInitOrStreaming() && !Col->HasPendingInitOrStreaming() &&
+            !Road->GetPackage()->IsDirty() && !Col->GetPackage()->IsDirty() &&
+            Road->ComplexCollisionMesh.Get() == Col &&
+            Road->GetNumNaniteTriangles() > 0 && Road->GetNumNaniteVertices() > 0;
+    };
+    Error = TEXT("missing, pending, dirty or misbound road pair");
+    if (!Ready()) return false;
+    Describe(Road, TEXT("serial"));
+    Error.Reset();
+    if (!RawWitness(Road, Error)) return false;
+    FString Hash, Reason;
+    const bool bValid = S47Equal499::Digest(Road, Hash, Reason);
+    if (!Ready() || (bValid ? Hash.Len() != 64 || !Reason.IsEmpty() : Reason.IsEmpty()))
+    {
+        Error = TEXT("pair changed or incomplete strict witness");
+        return false;
+    }
+    // The wrapper must treat valid=0 as a rejected mesh, never as equivalence.
+    UE_LOG(LogTemp, Display, TEXT("ED555 ED499 valid=%d digest=%s reason=%s"),
+        int32(bValid), bValid ? *Hash : TEXT("-"), bValid ? TEXT("-") : *Reason);
+    return true; // measurement complete only
+}
+
+static void RunSerialProbe(bool bRoad)
+{
+    if (!IsInGameThread())
+    {
+        UE_LOG(LogTemp, Error, TEXT("ED555 rejected: game thread required"));
+        return;
+    }
+    enum class ESerialStage : uint8 { Fresh, Ready, Closed };
+    static ESerialStage Stage = ESerialStage::Fresh;
+    const bool bExpected = Stage == (bRoad ? ESerialStage::Ready : ESerialStage::Fresh);
+    Stage = ESerialStage::Closed;
+    FString Error = TEXT("duplicate or out-of-order request");
+    if (!bExpected || !SerialEnvironment(bRoad, Error) || (bRoad && !InspectSerial(Error)))
+    {
+        UE_LOG(LogTemp, Error, TEXT("ED555 rejected: %s"), *Error);
+        return;
+    }
+    if (!bRoad) Stage = ESerialStage::Ready;
+}
+static FAutoConsoleCommand SerialPreflight(TEXT("s47.qa.SerialPreflight"),
+    TEXT("Inspect the serial scheduler before loading the road."),
+    FConsoleCommandDelegate::CreateLambda([] { RunSerialProbe(false); }));
+static FAutoConsoleCommand SerialRoad(TEXT("s47.qa.SerialRoad"),
+    TEXT("Read the already loaded road under the serial scheduler."),
+    FConsoleCommandDelegate::CreateLambda([] { RunSerialProbe(true); }));
+#endif
+
+static bool Check(FString& Error, bool bProject=false)
+{
+    Error=TEXT("expected isolated Python commandlet");
+    const TCHAR* Line=FCommandLine::Get();
+    FString Run;
+    if(!IsInGameThread() || !IsRunningCommandlet() || !FParse::Value(Line,TEXT("run="),Run)
+        || Run!=TEXT("pythonscript") || !FParse::Param(Line,TEXT("S47RoadFallbackProbe"))
+        || !FParse::Param(Line,TEXT("NullRHI")) || !FParse::Param(Line,TEXT("unattended")))
+        return false;
+
+    // No path parameter, load or save. The isolated Python runner has already
+    // loaded and checked the two packages and will also verify them after us.
+    Error=TEXT("road and collision pair not loaded");
+    TStrongObjectPtr<UStaticMesh> Road(FindObject<UStaticMesh>(nullptr,
+        TEXT("/Game/FreeformTerrain/SM_FF_Ground_Road.SM_FF_Ground_Road")));
+    TStrongObjectPtr<UStaticMesh> Col(FindObject<UStaticMesh>(nullptr,
+        TEXT("/Game/FreeformTerrain/SM_FF_Ground_Road_Col.SM_FF_Ground_Road_Col")));
+    if(!IsValid(Road.Get()) || !IsValid(Col.Get()) || Road==Col) return false;
+    TArray<UStaticMesh*> Pair{Road.Get(),Col.Get()};
+    FStaticMeshCompilingManager::Get().FinishCompilation(Pair);
+    auto Clean=[&]()
+    {
+        return !Road->GetPackage()->IsDirty() && !Col->GetPackage()->IsDirty()
+            && Road->ComplexCollisionMesh.Get()==Col.Get() && !Road->IsCompiling() && !Col->IsCompiling();
+    };
+    Error=TEXT("dirty or misbound input pair");
+    if(!Clean()) return false;
+    Describe(Road.Get(),TEXT("before"));
+    const int32 Tris=Road->GetNumNaniteTriangles(), Verts=Road->GetNumNaniteVertices();
+    Error=TEXT("no full Nanite input");
+    if(Tris<=0 || Verts<=0) return false;
+    FString Before, After, Confirm;
+    TMap<uint32,FVector3f> Projected, Confirmed;
+    if (bProject)
+    {
+        Error=TEXT("ED526 incorrect reduction");
+        const auto& Settings=Road->GetNaniteSettings();
+        if (Settings.FallbackTarget!=ENaniteFallbackTarget::PercentTriangles ||
+            Settings.FallbackPercentTriangles!=.04f || Settings.FallbackRelativeError!=0.f) return false;
+        FString Raw, Rejection;
+        if (S47Equal499::Digest(Road.Get(),Raw,Rejection) ||
+            !Rejection.StartsWith(TEXT("ED499 invalid vertex or tangent frame")))
+        { Error=TEXT("ED526 original did not reproduce ED514"); return false; }
+        UE_LOG(LogTemp,Display,TEXT("ED526 original rejected: %s"),*Rejection);
+    }
+    if(!S47Equal499::Digest(Road.Get(),Before,Error,bProject ? &Projected : nullptr)) return false;
+    UStaticMesh* Result=nullptr;
+    if(!S47Lod498::Make(Road.Get(),Result,Error,Projected)) return false;
+    TStrongObjectPtr<UStaticMesh> Test(Result);
+    Error=TEXT("invalid transient mesh or source mutation");
+    if(!IsValid(Result) || Result==Road.Get() || Result==Col.Get() || !Result->HasAnyFlags(RF_Transient)
+        || Result->GetOuter()!=GetTransientPackage() || !Clean()) return false;
+    Describe(Result,TEXT("copy"));
+    if(Result->GetNumNaniteTriangles()!=Tris || Result->GetNumNaniteVertices()!=Verts)
+    {
+        Error=FString::Printf(TEXT("Nanite inputs changed from %d/%d to %d/%d"),Tris,Verts,
+            Result->GetNumNaniteTriangles(),Result->GetNumNaniteVertices());
+        return false;
+    }
+    if(!S47Equal499::Digest(Result,After,Error) || !S47Equal499::Digest(Road.Get(),Confirm,Error,bProject ? &Confirmed : nullptr)) return false;
+    if(!Clean() || After!=Before || Confirm!=Before || Before.Len()!=64)
+    {
+        Error=FString::Printf(TEXT("clean=%d before=%s copy=%s after=%s"),int32(Clean()),*Before,*After,*Confirm);
+        return false;
+    }
+    if (bProject)
+    {
+        if (Projected.Num()!=3 || Confirmed.Num()!=3) { Error=TEXT("ED526 invalid plan"); return false; }
+        UE_LOG(LogTemp,Display,TEXT("S47 RoadRepair projected=3 digest=%s"),*Before);
+    }
+    else UE_LOG(LogTemp,Display,TEXT("S47 RoadFallback memory equivalent digest=%s"),*Before);
+    return true;
+}
+static FAutoConsoleCommand ProbeRepair(TEXT("s47.qa.ProbeRoadRepair"),
+    TEXT("Isolated memory-only test against a projected reference for three absent tangent axes."),
+    FConsoleCommandDelegate::CreateLambda([]{
+        FString Error;
+        if(!Check(Error,true)) UE_LOG(LogTemp,Error,TEXT("S47 RoadRepair rejected: %s"),*Error);
+    }));
+static FAutoConsoleCommand Probe(TEXT("s47.qa.ProbeRoadFallback"),
+    TEXT("Editor-only, in-memory comparison of a loaded road and its explicit fallback."),
+    FConsoleCommandDelegate::CreateLambda([]{
+        FString Error;
+        if(!Check(Error)) UE_LOG(LogTemp,Error,TEXT("S47 RoadFallback probe rejected: %s"),*Error);
+    }));
+}
+#endif

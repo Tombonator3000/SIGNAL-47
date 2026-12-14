@@ -61,7 +61,15 @@ def prior(snapshot, previous):
     return lambda old: records.inspect_parts(old, base, parts, lab.PREFIX, inspect_base)
 
 
-def check(actor, key, rows):
+def mount_ok(key, pose, edited, x):
+    base = [0.] * 6 + [1.] * 3
+    if not edited or key not in (PREFIX + 'SM_SaroToiletV2_Towels', PREFIX + 'SM_SaroToiletV2_Paper'):
+        return pose == base
+    lo, hi = (0., 25.) if key.endswith('_Towels') else (-10., 10.)
+    return lo <= x <= hi and pose[1:] == base[1:]
+
+
+def check(actor, key, rows, edited=False):
     require(key in rows and isinstance(actor, unreal.StaticMeshActor), 'unexpected restroom part ' + key)
     c = actor.static_mesh_component
     require(c == actor.root_component and actor.get_actor_enable_collision() and actor.get_editor_property('hidden')
@@ -73,7 +81,8 @@ def check(actor, key, rows):
             and c.get_collision_response_to_channel(records.baker._use_channel()) == unreal.CollisionResponseType.ECR_IGNORE
             and c.get_collision_response_to_channel(unreal.CollisionChannel.ECC_VISIBILITY) == unreal.CollisionResponseType.ECR_IGNORE
             and c.static_mesh.get_path_name() == rows[key]['StaticMesh']
-            and wear.pose(actor) == [0.] * 6 + [1.] * 3, 'restroom actor contract ' + key)
+            and (not edited or (not actor.get_attach_parent_actor() and not actor.get_editor_property('is_editor_only_actor')))
+            and mount_ok(key, wear.pose(actor), edited, actor.get_actor_location().x), 'restroom actor contract ' + key)
 
 
 def inspect(editor, previous, rows, inspect_base):

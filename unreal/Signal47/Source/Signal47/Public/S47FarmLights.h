@@ -43,6 +43,11 @@ namespace S47FarmLights
  // ---------- where things are, road-local three-space metres ----------
  FVector BarnPivot();
  FVector YardMount();
+ // Road coordinates. An invalid baked assembly must not attract encounters.
+ TOptional<FVector> CurrentYardMount(US47Main* Main);
+#if WITH_EDITOR
+ bool CheckYardPlacement(US47Main* Main,int32 View);
+#endif
  FVector YardOut();
  FVector HouseLamp();
 

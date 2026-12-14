@@ -68,11 +68,12 @@ namespace S47FieldRadioSet
  // 500 Hz-2.8 kHz (was 900 Hz-3.6 kHz), 25 ms up (was 12 ms) and at under half the gain; a closing one (bTail) is the recorded
  // squelch tail and a long open one (2 s and more) the channel's recorded bed, when the build has them (S47CB::Clip, Tools/cbsounds).
  constexpr double SoftSquelch=.45,TailClipGain=5,BedClipGain=9,FarOverGain=1,FarOverLevel=.7;
- void Squelch(US47Audio* Audio,double After,double Seconds,double Gain,bool bTail=false)
+ void Squelch(US47Audio* Audio,double After,double Seconds,double Gain,bool bTail=false,bool bCarrier=false)
  {
   if(!Audio||!Audio->Ctx.IsValid()||!Audio->SfxBus.IsValid())return;
   if(S47Cryptid::Quiet())return; // CRYPTID-QUIET-20261203: near a cryptid the squelch does not open (the set has no floor to open on)
-  const TSharedPtr<FS47AudioBuffer> Rec=bTail?S47CB::Clip(TEXT("cbtail")):Seconds>=2?S47CB::Clip(TEXT("cbbed")):nullptr;
+  const TSharedPtr<FS47AudioBuffer> Rec=bTail?S47CB::Clip(TEXT("cbtail")):(bCarrier||Seconds>=2)?S47CB::Clip(TEXT("cbbed")):nullptr;
+  if(bCarrier&&(!Rec||Seconds<.1))return;
   FS47AudioContext::FBatch Batch(*Audio->Ctx);
   const double From=Audio->Ctx->CurrentTime()+After;
   if(Rec.IsValid()&&Rec->Duration()>.1)
@@ -371,7 +372,12 @@ bool FS47FieldRadio::Message(const FString& Text,bool bDeskToo,TFunction<void()>
  const bool bDale=!Who.IsEmpty();
  const bool bQuietDale=bDale&&!bVoiced&&M->Audio;
  const bool bHeard=bVoiced||bQuietDale||(M->Audio&&!bDale&&(S47FieldRadioSet::FarOver(M->Audio,S47FieldRadioSet::MessageSeconds-.2)||Sound.Message(M->Audio)));
- if(bVoiced){S47FieldRadioSet::Squelch(M->Audio,0,.16,.08);S47FieldRadioSet::Squelch(M->Audio,Plan.Seconds+.02,.22,.1,true);}
+ if(bVoiced)
+ {
+  S47FieldRadioSet::Squelch(M->Audio,0,.16,.08);
+  S47FieldRadioSet::Squelch(M->Audio,.08,Plan.Seconds,.035,false,true);
+  S47FieldRadioSet::Squelch(M->Audio,Plan.Seconds+.02,.22,.1,true);
+ }
  else if(bQuietDale){S47FieldRadioSet::Squelch(M->Audio,0,.16,.08);S47FieldRadioSet::Squelch(M->Audio,S47FieldRadioSet::MessageSeconds+.02,.22,.1,true);}
  if(bHeard)S47FieldRadioSet::Roger(M->Audio,bVoiced?Plan.Seconds+.05:S47FieldRadioSet::MessageSeconds);
  // Anything but Dale is the set itself breaking up: it is only heard (the broken voice and the squelch), never told in words.
@@ -1235,7 +1241,8 @@ void FS47FieldRadio::Step(double Dt)
   VoiceNight=FS47FreeformSession::NightOf(M->Freeform->Clock());
   AlienVoices.Mark=S47HiveMark::ForAct(S47HiveMark::EChannel::Sound,VoiceNight,M->Freeform->Seed(),true);
  }
- AlienVoices.Step(M->Audio,Eye,AlienBodies(Near),Dt,M->ModalOpen());
+ const auto Bodies=AlienBodies(Near);
+ AlienVoices.Step(M->Audio,Eye,Bodies,Dt,M->ModalOpen());
  if(AlienVoices.MarkPlayed()&&AlienVoices.Mark.Stage!=S47HiveMark::EStage::Three&&AlienVoices.Mark.Stage!=S47HiveMark::EStage::Missing)S47HiveMark::NoteShown(S47HiveMark::EChannel::Sound,VoiceNight);
  for(const auto& A:Near)
  {
@@ -1271,12 +1278,25 @@ void FS47FieldRadio::Step(double Dt)
  bool Listening=bOwned || (M->Audio && M->Audio->ReceiverMonitorOn());
  if(!Listening && M->Audio && M->Audio->RadioOn())
  { Listening=true; Speaker=M->Audio->AmRadioPosition(); }
- LastRadio=Listening?Heard:0;
+ // Only a present body can speak. The farm's advance warning, wind and weak equipment still crackle.
+ const bool bHandset=M->IsFreeform()&&M->Freeform&&bOwned&&!bLeftOut;
+ double BodySignal=0.;
+ if(bHandset&&Chan==1&&TxLeft<=0&&!S47Cryptid::Quiet()&&!M->ModalOpen())
+ {
+  const TOptional<FVector> Warning=M->Freeform->FarmSite?M->Freeform->FarmSite->VisitWarningAt():TOptional<FVector>();
+  for(const auto& Body:Bodies)
+  {
+   if(Body.At.ContainsNaN() || (Warning && Body.At.Equals(*Warning)))continue;
+   BodySignal=FMath::Max(BodySignal,Proximity(Eye,FPresence{Body.At,true},Reach));
+  }
+ }
+ LastRadio=Listening?FMath::Max(Heard,BodySignal):0;
  Sound.SetNight(M->IsFreeform()&&M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):0);
  Sound.UpdateRadio(M->Audio,LastRadio,Speaker,false);
  // ALIEN-VOICES-20261118: from near contact's night, one near enough is heard on the set itself now and then, the almost-voice
  // breaking up in its band (Freeform; the set must be listening; seldom, so that it stays a warning)
- if(M->IsFreeform()&&M->Freeform&&Listening&&AlienVoices.Nearest()>.3&&FS47FreeformSession::NightOf(M->Freeform->Clock())>=S47AlienVoice::BleedFromNight)
+ Sound.DeadAir(BodySignal,DaleSpeaking());
+ if(!bHandset&&M->IsFreeform()&&M->Freeform&&Listening&&AlienVoices.Nearest()>.3&&FS47FreeformSession::NightOf(M->Freeform->Clock())>=S47AlienVoice::BleedFromNight)
  {
   if((BleedIn-=Dt)<=0&&Sound.Bleed(M->Audio,AlienVoices.Nearest()))BleedIn=FMath::FRandRange(40.f,90.f);
  }

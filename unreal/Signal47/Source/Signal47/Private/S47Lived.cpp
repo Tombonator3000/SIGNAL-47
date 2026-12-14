@@ -74,7 +74,7 @@ namespace
  {
   TWeakObjectPtr<AS47Web> Web;
   int32 FloorNode=-1,DressNode=-1,OutNode=-1,CorridorNode=-1;
-  int32 ShellAudit=-1;
+  int32 ShellAudit=-1,ExteriorAudit=-1;
   int32 ShellNode=-1,ShellOldNode=-1; // SARO-SHELL-20261127: the shell, and the web node it stands in for
   bool bShellTried=false,bShellHidOld=false,bShellSaid=false;
   TWeakObjectPtr<UMaterialInstanceDynamic> Green,Amber,Red,Bulb;
@@ -345,7 +345,9 @@ namespace
   if(S.OutNode<0)if(UStaticMesh* Out=OptionalMesh(TEXT("/Game/Lived/Saro/SM_Lived_SaroExterior")))
   {
    UStaticMeshComponent* C=nullptr;
-   S.OutNode=PlaceRoomMesh(W,Ext,Out,TEXT("LivedSaroExterior"),true,C);
+   if(W->SaroLayer)
+    C=W->SaroLayer->BindSaroPart(W,TEXT("S47SaroPart.lived.LivedSaroExterior"),Ext,TEXT("LivedSaroExterior"),S.OutNode,Out,&FTransform::Identity);
+   if(!C)S.OutNode=PlaceRoomMesh(W,Ext,Out,TEXT("LivedSaroExterior"),true,C);
   }
   // SARO-SHELL-20261127: the shell in the same terms as the skin (room-origin in the ext group's, NoCollision); looked for until it is
   // placed or known not to be there
@@ -383,6 +385,26 @@ namespace
   {
    const FS47Obj Ext=W->ObjAt(W->Handle(TEXT("ext.group")));
    W->ObjAt(S.OutNode).SetVisible(M->Mode==US47Main::EMode::Play&&M->World&&M->World->Area==TEXT("saro")&&Ext&&Ext.Shown());
+  }
+  static const bool bAuditExterior=FParse::Param(FCommandLine::Get(),TEXT("S47ExteriorAudit"));
+  if(bAuditExterior&&S.OutNode>=0)
+  {
+   const auto* N=W->Node(S.OutNode);
+   auto* C=N?Cast<UStaticMeshComponent>(N->Comp.Get()):nullptr;
+   if(IsValid(C)&&C->IsRegistered()&&IsValid(C->GetOwner()))
+   {
+    const bool Shown=C->IsVisible()&&!C->bHiddenInGame&&!C->GetOwner()->IsHidden();
+    const int32 Bits=int32(Shown)+2*int32(C->LightingChannels.bChannel2)+4*int32(W->IsVisible(S.OutNode));
+    if(Bits!=S.ExteriorAudit)
+    {
+     if(S.ExteriorAudit<0)for(int32 I=0;I<C->GetNumMaterials();++I)
+      UE_LOG(LogS47Lived,Display,TEXT("S47 exterior slot %d %s"),I,*GetPathNameSafe(C->GetMaterial(I)));
+     S.ExteriorAudit=Bits;
+     UE_LOG(LogS47Lived,Display,TEXT("S47 exterior audit level=%d visible=%d channel2=%d node=%d parent=%d slots=%d shadow=%d"),
+      int32(W->SaroLayer&&W->SaroLayer->Borrows(C->GetOwner())),int32(Shown),int32(C->LightingChannels.bChannel2),
+      S.OutNode,int32(N->Parent==W->Handle(TEXT("ext.group"))),C->GetNumMaterials(),int32(C->CastShadow));
+    }
+   }
   }
   // SARO-SHELL-20261127: the shell with the skin; the web's slab and plinths off while it is on (given back once when it goes off)
   if(S.ShellNode>=0)

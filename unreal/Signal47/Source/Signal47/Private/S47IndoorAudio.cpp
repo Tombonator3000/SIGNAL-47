@@ -24,6 +24,7 @@
 #include "S47DevEvents.h"
 #include "S47SoundExport.h"
 #include "S47RoomTone.h"
+#include "S47MesaDinerV2.h"
 #include "S47UnderBed.h"
 #include "S47Office.h"
 #include "S47SaroInterior.h"
@@ -196,7 +197,11 @@ FProbe Interior01(US47Main* M,const FVector& Feet)
   }
  }
  P=Traced(M->Web?M->Web->GetWorld():nullptr,Feet,M->Player);
- if(P.Interior>0.)P.Room=S47RoomTone::LandmarkAt(Area,Feet); // (the gas station's shop, the Mesa Diner: no rooms of their own here)
+ if(P.Interior>0.&&Area==TEXT("road")&&M->Web)
+ {
+  const FS47Obj Diner=M->Web->Obj(TEXT("world.diner.group"));
+  P.Room=S47RoomTone::LandmarkAt(Area,Feet,Diner?Diner.WorldPosition():S47MesaDinerV2::RootOrigin());
+ }
  return P;
 }
 

@@ -1,6 +1,8 @@
 // ANCHOR-TOWN-20261204: Caliche's anchors (S47TownAnchors.h).
 #include "S47TownAnchors.h"
 #include "S47AnchorRegistry.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "S47Audio.h"
 #include "S47Geo.h"
 #include "S47RoadTerrain.h"
@@ -1374,7 +1376,16 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 			const FAnchor& An = Get(K);
 			const FVector Se = S47OpenLand::FromRoad(LegOf(K, M), An.SeatX, An.SeatZ);
 			A.Seat = FVector(Se.X, Feet.Y, Se.Z);
-			if (!StagePoint(M, K, A.Stage)) { A = FAct(); return; }
+			bool bStageGround = false;
+			if (!StagePoint(M, K, A.Stage, &bStageGround)) { A = FAct(); return; }
+#if WITH_EDITOR
+			if (K == EAnchor::DinerWindow)
+			{
+				FString Budget;
+				if (FParse::Value(FCommandLine::Get(), TEXT("S47TownBudget="), Budget) && Budget == TEXT("T4"))
+					UE_LOG(LogTemp, Display, TEXT("S47 T4 pending hit=%d y=%.5f"), bStageGround, A.Stage.Y);
+			}
+#endif
 			if (K == EAnchor::GasForecourt) BeginWitness(M, *F, A); // N-17 (s47.town.Witness17)
 			A.Drawn = A.Stage;
 			A.ArcDeg = -70; A.ArcDir = 1;
@@ -1486,7 +1497,32 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 	Points(A, Pts);
 	const S47Gaze::FSight S = SightOf(M, Pts, 3, S47Gaze::GlanceDeg, D.SeeMax * 1.6, true);
 	const bool bVisible = D.Act != EAct::WindowShadow || (A.Glide >= 0 && A.Glide < ShadowStandS + GlideS);
+#if WITH_EDITOR
+	const bool bFirstDinerSight = A.Kind == EAnchor::DinerWindow && A.Phase == EPhase::Shown && A.Gaze.Secs < S47Gaze::SeenSecs;
+#endif
 	A.Gaze.Tick(Dt, bVisible ? S : S47Gaze::FSight());
+#if WITH_EDITOR
+	if (bFirstDinerSight && A.Gaze.Secs >= S47Gaze::SeenSecs)
+	{
+		FString Budget;
+		if (FParse::Value(FCommandLine::Get(), TEXT("S47TownBudget="), Budget) && Budget == TEXT("T4"))
+		{
+			const auto* Lamp = A.Lamp.Get();
+			const FVector Light = Lamp ? S47Three::ToThree(Lamp->GetComponentLocation()) : FVector::ZeroVector;
+			const FVector2D Probe = FVector2D(A.Stage.X, A.Stage.Z) + FVector2D(A.Seat.X-A.Stage.X, A.Seat.Z-A.Stage.Z).GetSafeNormal();
+			const double Grade = S47RoadTerrain::SurfaceY(Probe.X-8000., Probe.Y);
+			bool bLocal=false, bSeat=false, bStage=false;
+			const double Local = GroundAt(M, Probe.X, Probe.Y, Grade+2.2, Grade, bLocal);
+			const double AtSeat = GroundAt(M, A.Seat.X, A.Seat.Z, M->Player->FloorY+2.2, 0., bSeat);
+			FVector Now;
+			const bool bFound = StagePoint(M, A.Kind, Now, &bStage) && bStage && Now.Equals(A.Stage,.005);
+			UE_LOG(LogTemp, Display, TEXT("S47 T4 seen live=%d/%d seat=%.5f,%.5f player=%.5f,%.5f floor=%.5f seatHit=%d,%.5f stage=%.5f,%.5f,%.5f up=%.5f sameHit=%d localHit=%d,%.5f drawn=%.5f age=%.5f light=%d,%.5f"),
+				An.bLiveSeat, An.bLiveStage, A.Seat.X-8000., A.Seat.Z, Rx, Rz, M->Player->FloorY, bSeat, AtSeat,
+				A.Stage.X-8000., A.Stage.Z, A.Stage.Y, An.StageUp, bFound, bLocal, Local, A.Drawn.Y, A.Age,
+				Lamp && Lamp->IsRegistered() && Lamp->IsVisible() && Lamp->Intensity > 0.f && Light.Equals(A.Drawn-FVector(0.,1.,0.),.005), Light.Y);
+		}
+	}
+#endif
 	if (bVisible && A.Phase != EPhase::Going)
 	{
 		FVector Ue[3];

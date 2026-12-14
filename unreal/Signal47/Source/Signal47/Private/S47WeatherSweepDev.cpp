@@ -195,6 +195,9 @@ void FS47DevFreeform::AddWeatherAll(FS47DevEvents& E)
 					UNiagaraComponent* N = Rig->bReal ? nullptr : Rig->C.Get();
 					const bool bMade = Rig->bReal ? Wx->RainFxOn() : N != nullptr;
 					const bool bActive = Rig->bReal ? Wx->RainFxActive() : (N && N->IsActive());
+#if WITH_EDITOR && WITH_EDITORONLY_DATA
+					S47FxPass::AuditRain(false, nullptr);
+#endif
 					const UNiagaraSystem* Sys = S47FxPass::Has(S47FxPass::Rain) ? LoadObject<UNiagaraSystem>(nullptr, S47FxPass::Rain, nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
 					if (!S47FxPass::Has(S47FxPass::Rain)) { bSkip = true; Said += TEXT("; SKIP rain FX: NS_S47_Rain not loaded"); }
 					else if (!Sys || !Sys->IsValid() || !Sys->IsReadyToRun()) { bSkip = true; Said += TEXT("; SKIP rain FX: NS_S47_Rain invalid here (the GPU emitter in an editor run)"); }

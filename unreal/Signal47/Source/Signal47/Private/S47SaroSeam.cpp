@@ -440,3 +440,198 @@ bool S47SaroSeam::Audit(AS47Web* W,TArray<FString>& Lines)
  }
  Lines.Add(FString::Printf(TEXT("SARO road seam %s: actual native triangles/collision and scene-scoped floor; %s"),Ok?TEXT("PASS"):TEXT("FAIL"),*Why));return Ok;
 }
+#if WITH_EDITOR
+#include "Chaos/TriangleMeshImplicitObject.h"
+#include "Misc/PackageName.h"
+#include "Serialization/MemoryWriter.h"
+
+// Operate on an unsaved duplicate only. Never edit, publish or save the master cable.
+// Measure distance along the surface instead of height: the plug doubles back up the wall.
+FString US47SaroSeamTools::FitDeskCable(UStaticMesh* Source, UStaticMesh* Variant, int32 Shift, bool bVerifyOnly)
+{
+ const FString Directory = TEXT("/Game/Signal47/Art/Office/DeskParts/");
+ const FString Master = TEXT("SM_Office_DeskCable");
+ const FString Name = Master + FString::Printf(TEXT("_Y%04d"), Shift);
+ if (!IsInGameThread() || !GIsEditor || IsRunningGame() || Shift < 1 || Shift > 2000 ||
+     !IsValid(Source) || !IsValid(Variant) || Source == Variant ||
+     Source->GetPathName() != Directory + Master + TEXT(".") + Master ||
+     Variant->GetPathName() != Directory + Name + TEXT(".") + Name ||
+     (!bVerifyOnly && (FPackageName::DoesPackageExist(Directory + Name) ||
+      (IsRunningCommandlet() && !FParse::Param(FCommandLine::Get(),TEXT("nop4"))))))
+  return TEXT("Expected the original lamp cable and a new, unsaved variant for this desk offset.");
+ TArray<UStaticMesh*> Meshes = {Source, Variant};
+ FStaticMeshCompilingManager::Get().FinishCompilation(Meshes);
+ auto Compatible = [&]()
+ {
+  if (!Source->GetBodySetup() || !Variant->GetBodySetup() || Source->GetBodySetup()==Variant->GetBodySetup() ||
+      Source->GetNumLODs()!=3 || Variant->GetNumLODs()!=3 || Source->GetNumTriangles(0)!=1440 ||
+      Variant->GetNumTriangles(0)!=1440 || Source->GetStaticMaterials().IsEmpty() ||
+      Source->GetStaticMaterials().Num()!=Variant->GetStaticMaterials().Num()) return false;
+  for (int32 I=0; I<Source->GetStaticMaterials().Num(); ++I)
+   if (Source->GetMaterial(I)!=Variant->GetMaterial(I) ||
+       Source->GetStaticMaterials()[I].MaterialSlotName!=Variant->GetStaticMaterials()[I].MaterialSlotName) return false;
+  for (UStaticMesh* Mesh: Meshes)
+   if (Mesh->GetBodySetup()->CollisionTraceFlag!=CTF_UseComplexAsSimple || Mesh->ComplexCollisionMesh ||
+       !Mesh->bSupportRayTracing || Mesh->GetNumTexCoords(0)<2) return false;
+  return true;
+ };
+ FMeshDescription Original, Actual;
+ if (!Compatible() || !Source->CloneMeshDescription(0,Original) || !Variant->CloneMeshDescription(0,Actual) ||
+     Original.Vertices().Num()!=728 || Original.Triangles().Num()!=1440)
+  return TEXT("Cable source or duplicate has incompatible geometry, materials or collision.");
+ auto Describe = [](FMeshDescription Copy)
+ {
+  TArray<uint8> Bytes;
+  FMemoryWriter Writer(Bytes,true);
+  Copy.Serialize(Writer);
+  return Bytes;
+ };
+ const auto Baseline = Describe(Original);
+ if (!bVerifyOnly && Describe(Actual)!=Baseline) return TEXT("Refusing to overwrite a modified cable.");
+ Original.BuildIndexers();
+ auto Positions = Original.GetVertexPositions();
+ TArray<FVertexID> Queue;
+ TMap<FVertexID, int32> Ring;
+ for (const FVertexID Id : Original.Vertices().GetElementIDs())
+ {
+  if (Positions[Id].ContainsNaN()) return TEXT("Invalid cable vertex.");
+  if (FVector3f::Dist(Positions[Id], FVector3f(-24.f,977.f,80.2f))<.3f)
+  {
+   Ring.Add(Id,0);
+   Queue.Add(Id);
+  }
+ }
+ int32 Counts[91]={};
+ for (int32 I=0; I<Queue.Num(); ++I)
+ {
+  const FVertexID Id=Queue[I];
+  const int32 Step=Ring.FindChecked(Id);
+  if (Step>=91 || ++Counts[Step]>8 ||
+      (Step==90)!=(FVector3f::Dist(Positions[Id], FVector3f(-38.f,1026.8f,26.7f))<.3f))
+   return TEXT("Unrecognized cable path or wall plug.");
+  for (const auto Next: Original.GetVertexAdjacentVertices(Id))
+   if (!Ring.Contains(Next)) { Ring.Add(Next,Step+1); Queue.Add(Next); }
+ }
+ if (Queue.Num()!=728) return TEXT("Disconnected cable.");
+ for (auto Id : Queue)
+ {
+  const double T=FMath::Clamp((Ring.FindChecked(Id)-32.)/14.,0.,1.);
+  Positions[Id].Y+=float(Shift*.001*(1.-T*T*(3.-2.*T)));
+ }
+ const auto Expected=Describe(Original);
+ if (!bVerifyOnly)
+ {
+  Variant->Modify();
+  Variant->CreateMeshDescription(0,MoveTemp(Original));
+  Variant->CommitMeshDescription(0);
+  Variant->GetBodySetup()->InvalidatePhysicsData();
+  TArray<FText> Errors;
+  Variant->Build(true,&Errors);
+  FStaticMeshCompilingManager::Get().FinishCompilation(Meshes);
+  if (Errors.Num() || !Compatible()) return TEXT("The cable could not be rebuilt. Discard the unsaved duplicate.");
+ }
+ // Creation can finish with no usable triangle shapes. Check both a new build and a cold load.
+ UBodySetup* Body=Variant->GetBodySetup();
+ Body->CreatePhysicsMeshes();
+ if (Body->TriMeshGeometries.Num()!=1 || !Body->TriMeshGeometries[0] ||
+     Body->TriMeshGeometries[0]->Elements().GetNumTriangles()<=0)
+  return TEXT("No lamp cable collision surface. Do not save the variant.");
+ FMeshDescription Check, MasterCheck;
+ if (!Variant->CloneMeshDescription(0,Check) || Describe(Check)!=Expected ||
+     !Source->CloneMeshDescription(0,MasterCheck) || Describe(MasterCheck)!=Baseline ||
+     Variant->GetBodySetup()->bFailedToCreatePhysicsMeshes)
+  return TEXT("Cable verification failed. Do not save the variant.");
+ return TEXT("OK");
+}
+
+// Editor inspection only. Keep the original resource flags and fail closed if
+// the requested CPU data is not present. Never request a rebuild or stream-in.
+static FString S47EditorReadLod(UStaticMesh* Mesh, int32 LodIndex, TRefCountPtr<const FStaticMeshLODResources>& Out)
+{
+ if (!IsInGameThread() || !IsValid(Mesh) || Mesh->IsCompiling() || Mesh->HasPendingInitOrStreaming())
+  return TEXT("mesh unavailable or busy");
+ const auto* Data = Mesh->GetRenderData();
+ if (!Data || !Data->LODResources.IsValidIndex(LodIndex) || LodIndex < int32(Data->CurrentFirstLODIdx)
+     || !Data->LODResources.GetData()[LodIndex])
+  return TEXT("render LOD not resident");
+ Out = &Data->LODResources[LodIndex];
+ const auto& P = Out->VertexBuffers.PositionVertexBuffer;
+ const auto& T = Out->VertexBuffers.StaticMeshVertexBuffer;
+ const uint32 N = P.GetNumVertices(), Channels = T.GetNumTexCoords();
+ if (!N || N > 4194304u || N != T.GetNumVertices() || !Channels || Channels > MAX_STATIC_TEXCOORDS
+     || !P.GetAllowCPUAccess() || !T.GetAllowCPUAccess() || !P.GetVertexData() || !T.GetTangentData() || !T.GetTexCoordData()
+     || P.GetStride() != sizeof(FVector3f) || P.GetAllocatedSize() != sizeof(FVector3f) * N
+     || T.GetTangentSize() != int32(N * (T.GetUseHighPrecisionTangentBasis() ? 16u : 8u))
+     || T.GetTexCoordSize() != int32(N * Channels * (T.GetUseFullPrecisionUVs() ? 8u : 4u)))
+  return TEXT("invalid CPU position, tangent or UV buffer");
+ return FString();
+}
+
+FString US47SaroSeamTools::ReadRenderSection(UStaticMesh* Mesh, int32 Section, TArray<FVector>& Vertices,
+                                             TArray<int32>& Indices, TArray<FVector2D>& UV0)
+{
+ Vertices.Reset(); Indices.Reset(); UV0.Reset();
+ TRefCountPtr<const FStaticMeshLODResources> Lod;
+ const FString Error = S47EditorReadLod(Mesh, 0, Lod);
+ if (!Error.IsEmpty()) return Error;
+ if (!Lod->Sections.IsValidIndex(Section)) return TEXT("invalid render section");
+ const auto& S = Lod->Sections[Section];
+ const auto& Buffer = Lod->IndexBuffer;
+ const auto& P = Lod->VertexBuffers.PositionVertexBuffer;
+ const auto& T = Lod->VertexBuffers.StaticMeshVertexBuffer;
+ const int32 Count = Buffer.GetNumIndices();
+ const uint64 End = uint64(S.FirstIndex) + 3ull * S.NumTriangles;
+ if (!S.NumTriangles || S.NumTriangles > 1048576u || S.FirstIndex % 3 || Count <= 0 || Count % 3
+     || End > uint64(Count) || int64(Buffer.GetIndexDataSize()) != int64(Count) * (Buffer.Is32Bit() ? 4 : 2)
+     || S.MinVertexIndex > S.MaxVertexIndex || S.MaxVertexIndex >= P.GetNumVertices()
+     || !Mesh->GetStaticMaterials().IsValidIndex(S.MaterialIndex))
+  return TEXT("invalid section, material or index range");
+ const auto View = Buffer.GetArrayView();
+ if (View.Num() != Count) return TEXT("incomplete CPU indices");
+ TMap<uint32,int32> Map;
+ TArray<FVector> Positions;
+ TArray<FVector2D> Coords;
+ TArray<int32> Local;
+ Local.Reserve(int32(3u * S.NumTriangles));
+ for (uint32 I = S.FirstIndex; I < End; ++I)
+ {
+  const uint32 V = View[int32(I)];
+  if (V < S.MinVertexIndex || V > S.MaxVertexIndex) return TEXT("vertex outside section");
+  if (const int32* Found = Map.Find(V)) { Local.Add(*Found); continue; }
+  const FVector Point(P.VertexPosition(V));
+  const FVector2D UV(T.GetVertexUV(V, 0));
+  if (Point.ContainsNaN() || UV.ContainsNaN()) return TEXT("nonfinite position or UV0");
+  const int32 NewIndex = Positions.Add(Point);
+  Map.Add(V, NewIndex); Coords.Add(UV); Local.Add(NewIndex);
+ }
+ Vertices = MoveTemp(Positions); Indices = MoveTemp(Local); UV0 = MoveTemp(Coords);
+ return FString();
+}
+
+// Count every render vertex, including vertices absent from a section's index list.
+// Match StaticMeshBuild.cpp HasBadNTB. The caller decides which counts are acceptable.
+FString US47SaroSeamTools::ReadRenderBasis(UStaticMesh* Mesh, int32 LodIndex, int32& NumVertices,
+                                          int32& ZeroNormal, int32& ZeroTangent, int32& ZeroBinormal, int32& BadTangent)
+{
+ NumVertices = ZeroNormal = ZeroTangent = ZeroBinormal = BadTangent = 0;
+ TRefCountPtr<const FStaticMeshLODResources> Lod;
+ const FString Error = S47EditorReadLod(Mesh, LodIndex, Lod);
+ if (!Error.IsEmpty()) return Error;
+ const auto& T = Lod->VertexBuffers.StaticMeshVertexBuffer;
+ int32 N = 0, A = 0, B = 0, Bad = 0;
+ for (uint32 I = 0; I < T.GetNumVertices(); ++I)
+ {
+  const FVector3f X = T.VertexTangentX(I);
+  const FVector3f Y = T.VertexTangentY(I);
+  const FVector3f Z = T.VertexTangentZ(I);
+  if (X.ContainsNaN() || Y.ContainsNaN() || Z.ContainsNaN()) return TEXT("nonfinite tangent basis");
+  N += Z.IsNearlyZero(UE_KINDA_SMALL_NUMBER);
+  A += X.IsNearlyZero(UE_KINDA_SMALL_NUMBER);
+  B += Y.IsNearlyZero(UE_KINDA_SMALL_NUMBER);
+  Bad += (X - Z).IsNearlyZero(1.f / 255.f);
+ }
+ NumVertices = int32(T.GetNumVertices());
+ ZeroNormal = N; ZeroTangent = A; ZeroBinormal = B; BadTangent = Bad;
+ return FString();
+}
+#endif

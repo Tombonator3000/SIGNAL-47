@@ -1,6 +1,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Kismet/BlueprintFunctionLibrary.h"
+#include "S47WorldLayer.generated.h"
 
 class AActor;
 class AS47Web;
@@ -96,4 +98,21 @@ private:
  bool bWasLoaded = false, bWasVisible = false;
  TWeakObjectPtr<ULevelStreamingDynamic> Owned;
  TWeakObjectPtr<ULevel> Bound;
+};
+
+// Pass objects and values across the scripting boundary. Typed element handles
+// are only meaningful inside the current level editor selection set.
+UCLASS()
+class US47WorldEditorTools : public UBlueprintFunctionLibrary
+{
+ GENERATED_BODY()
+public:
+#if WITH_EDITOR
+ UFUNCTION(BlueprintCallable, Category="Signal47|Authoring")
+ static bool CanMoveInEditor(AActor* Actor);
+ UFUNCTION(BlueprintCallable, Category="Signal47|Authoring")
+ static bool IsNatureInstanceSelected(class UHierarchicalInstancedStaticMeshComponent* Component, int32 Index);
+ UFUNCTION(BlueprintCallable, Category="Signal47|Authoring")
+ static FString FocusNatureInstance(class UHierarchicalInstancedStaticMeshComponent* Component, int32 Index, FVector ExpectedPivot);
+#endif
 };

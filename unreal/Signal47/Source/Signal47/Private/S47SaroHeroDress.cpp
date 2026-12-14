@@ -318,17 +318,19 @@ namespace S47SaroHeroDressLocal
 				UStaticMeshComponent* C = *It;
 				if (C->GetWorld() != W->GetWorld() || C->IsTemplate() || !C->IsRegistered()) continue;
 				const bool bShell = C->GetOwner() && C->GetOwner()->ActorHasTag(TEXT("S47SaroPart.lived.LivedSaroShell"));
-				if (bShell)
+				const bool bExterior = C->GetOwner() && C->GetOwner()->ActorHasTag(TEXT("S47SaroPart.lived.LivedSaroExterior"));
+				const TCHAR* Wall = bShell ? TEXT("LivedSaroShell") : bExterior ? TEXT("LivedSaroExterior") : nullptr;
+				if (Wall)
 				{
 					const auto* N = W->Node(W->NodeOf(C));
-					if (!N || N->Name != TEXT("LivedSaroShell") || C->GetOwner()->IsHidden()) continue;
+					if (!N || N->Name != Wall || N->Comp.Get() != C || C->GetOwner()->IsHidden()) continue;
 				}
 				else if (!C->GetName().StartsWith(TEXT("LivedSaro"))) continue;
 				if (St.Channels.ContainsByPredicate([C](const FState::FChannel& Ch) { return Ch.Comp.Get() == C; })) continue;
 				FState::FChannel Ch; Ch.Comp = C; Ch.Was = C->LightingChannels;
 				C->SetLightingChannels(Ch.Was.bChannel0, Ch.Was.bChannel1, true);
 				St.Channels.Add(Ch);
-				if (Names.Len() < 400) Names += TEXT(" ") + (bShell ? FString(TEXT("LivedSaroShell")) : C->GetName());
+				if (Names.Len() < 400) Names += TEXT(" ") + (Wall ? FString(Wall) : C->GetName());
 			}
 			if (St.Channels.Num() > Had) { if (Had == 0) St.ChannelFoundAt = Now; UE_LOG(LogS47SaroHeroDress, Display, TEXT("S47: SARO hero annex: %d wall parts in the bounce sources' own lighting channel (%d in all):%s"), St.Channels.Num() - Had, St.Channels.Num(), *Names); }
 			else if (bFirst && St.ChannelSeeks == 6) { UE_LOG(LogS47SaroHeroDress, Warning, TEXT("S47: SARO hero annex: no LivedSaro wall part found, the bounce sources light all as in round 9")); }
@@ -1967,6 +1969,7 @@ namespace SSD = S47SaroHeroDressLocal;
 
 void FS47SaroHero::ReturnShellChannel(UStaticMeshComponent* Shell)
 {
+	ReturnWallMaterials(Shell);
 	SSD::St.Channels.RemoveAll([Shell](const SSD::FState::FChannel& Ch)
 	{
 		if (Ch.Comp.Get() != Shell) return false;

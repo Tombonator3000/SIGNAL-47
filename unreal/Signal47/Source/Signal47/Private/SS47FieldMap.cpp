@@ -1123,11 +1123,11 @@ void SS47FieldMap::SurveyWorld() const
 	{
 		Blocks.Add({ FBox2D(FVector2D(21, 2091), FVector2D(35, 2100)) }); // the white board church
 	}
-	// M4's temporary boxes (S47TownSites; the sheet is Freeform's): drawn as the buildings they stand for, from their one table.
-	for (const FBox2D& Temp : S47TownSites::SolidFootprints()) Blocks.Add({ Temp });
-	if (S47FarmBuildings::Available()) for (const FBox2D& Plot : S47FarmBuildings::Plots()) Blocks.Add({ Plot });
 	US47Main* Mn = US47Main::Get(nullptr);
 	AS47Web* Web = Mn ? Mn->Web.Get() : nullptr;
+	// M4's temporary boxes (S47TownSites; the sheet is Freeform's): drawn as the buildings they stand for, from their one table.
+	for (const FBox2D& Temp : S47TownSites::SolidFootprints(Web)) Blocks.Add({ Temp });
+	if (S47FarmBuildings::Available()) for (const FBox2D& Plot : S47FarmBuildings::Plots()) Blocks.Add({ Plot });
 	if (Web)
 	{
 		for (int32 I = 0; I < Web->DishCount(); ++I)
@@ -1494,8 +1494,8 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 		Name(TEXT("C A L I C H E"), Town.East, (Town.Z0 + Town.Z1) * .5, FVector2f(FMath::Max(16.f, float(10 * Sc)), 0), Printed(Sc >= 1.5 ? 30 : 24), 0.f, .5f);
 		Name(TEXT("Alderete Ranch"), 146, 194, FVector2f(FMath::Max(12.f, float(8 * Sc)), 0), Printed(17), 0.f, .5f);
 		// M4's temporary boxes, named beside them on the side away from the highway, once the town is near enough to read.
-		if (Sc >= .45)
-			for (const S47TownSites::FSite& Site : S47TownSites::Sites())
+		if (const US47Main* Main = US47Main::Get(nullptr); Sc >= .45)
+			for (const S47TownSites::FSite& Site : S47TownSites::Sites(Main ? Main->Web.Get() : nullptr))
 			{
 				double Reach = 0;
 				for (const S47TownSites::FPart& Part : Site.Parts) if (Part.bSolid) for (const FBox2D& Foot : S47TownSites::Footprint(Site, Part))

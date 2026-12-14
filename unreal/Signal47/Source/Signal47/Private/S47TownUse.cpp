@@ -1,4 +1,8 @@
 #include "S47TownUse.h"
+#if WITH_EDITOR
+#include "S47TownLevel.h"
+#include "Engine/World.h"
+#endif
 #include "S47TownRemodel.h"
 #include "S47TrailCamera.h"
 #include "S47Album.h"
@@ -228,8 +232,12 @@ void FS47TownUse::Begin(const S47J::FObj& Saved)
 		}
 	}
 	if (!M || !IsValid(M->Web.Get())) return;
-	if (Scene.Get() != M->Web.Get()) { bBuilt = false; Props.Reset(); }
-	Scene = M->Web;
+	if (Scene.Get() != M->Web.Get())
+	{
+		if (Scene.IsValid()) SetPropsShown(false);
+		bBuilt = false; Props.Reset(); LureParts.Reset(); Spaceman.Reset(); PrintParts.Reset(); PrintWords.Reset();
+		Scene = M->Web;
+	}
 	if (Build()) SetPropsShown(true);
 }
 
@@ -244,9 +252,85 @@ void FS47TownUse::Step(double Dt)
 {
 	(void)Dt;
 	if (!M || !M->IsFreeform() || !IsValid(M->Web.Get())) return;
-	if (Scene.Get() != M->Web.Get()) { Scene = M->Web; bBuilt = false; Props.Reset(); LureParts.Reset(); Spaceman.Reset(); PrintParts.Reset(); }
+	if (Scene.Get() != M->Web.Get())
+	{
+		if (Scene.IsValid()) SetPropsShown(false);
+		bBuilt = false; Props.Reset(); LureParts.Reset(); Spaceman.Reset(); PrintParts.Reset(); PrintWords.Reset();
+		Scene = M->Web;
+	}
 	if (!bBuilt && Build()) SetPropsShown(true);
 	if (!bBuilt || !bLive || !M->Freeform) return;
+#if WITH_EDITOR
+	// One read-only sample per Web, after Enter has exposed the actual road. No camera or player movement.
+	if (InTown() && FParse::Param(FCommandLine::Get(), TEXT("Board955"))
+		&& FParse::Param(FCommandLine::Get(), TEXT("S47TickerLiveTest")) && FParse::Param(FCommandLine::Get(), TEXT("S47FreeformTest"))
+		&& FParse::Param(FCommandLine::Get(), TEXT("unattended")))
+	{
+		static TWeakObjectPtr<AS47Web> Measured;
+		AS47Web* W = Scene.Get();
+		if (W && W != Measured.Get())
+		{
+			Measured = W;
+			TOptional<double> X;
+			FVector Stand, Face, Anchor, Normal;
+			const FVector Center(802365., 202973., 594.2167);
+			const bool Bound = W->TownLevel && W->TownLevel->ReadRadioBoard(X) && X.IsSet() && FMath::Abs(X.GetValue()-3.65)<.00001
+				&& S47TownRemodel::Point(TEXT("radio"), TEXT("radio_board"), Stand, &Face)
+				&& S47TownRemodel::Anchor(TEXT("radio"), TEXT("radio_board"), Anchor, Normal)
+				&& S47Three::ToUE(Stand).Equals(Center+FVector(0,82,-150),.002)
+				&& S47Three::ToUE(Face).Equals(Center,.002) && S47Three::ToUE(Anchor).Equals(Center-FVector(0,0,1),.002)
+				&& Normal.Equals(FVector(0,0,1),.00001);
+			UStaticMeshComponent* Board = nullptr;
+			UTextRenderComponent* Lettering = nullptr;
+			int32 Boards = 0, Labels = 0;
+			TInlineComponentArray<UPrimitiveComponent*> Parts(W);
+			for (auto* P : Parts)
+			{
+				if (!IsValid(P) || !P->IsRegistered()) continue;
+				if (W->UsableAt(P)==TEXT("ff:town:radio")) { ++Boards; Board=Cast<UStaticMeshComponent>(P); }
+				if (auto* T=Cast<UTextRenderComponent>(P); T && T->Text.ToString()==TEXT("1420 AM\nTIPS & REQUESTS"))
+				{ ++Labels; Lettering=T; }
+			}
+			const auto Drawn = [W](UPrimitiveComponent* P)
+			{
+				return IsValid(P) && P->GetOwner()==W && !W->IsHidden() && P->IsVisible() && !P->bHiddenInGame && P->bRenderInMainPass;
+			};
+			const bool Solid = Boards==1 && Drawn(Board) && Board->GetStaticMesh() && Board->GetMaterial(0)
+				&& Board->GetComponentTransform().Equals(FTransform(FQuat::Identity,Center,FVector(.95,.03,.75)),.002)
+				&& Board->GetCollisionEnabled()==ECollisionEnabled::QueryOnly;
+			const bool Words = Labels==1 && Drawn(Lettering) && Lettering->GetComponentLocation().Equals(Center+FVector(0,2,20),.002)
+				&& Lettering->GetForwardVector().Equals(FVector(0,1,0),.00001) && Lettering->GetCollisionEnabled()==ECollisionEnabled::NoCollision;
+			auto Edge = [&](double Offset, bool Expected)
+			{
+				// Parallel rays at the midpoints of the gained and vacated 5 cm strips.
+				const FVector From=Center+FVector(Offset,82,0), To=Center+FVector(Offset,-5,0);
+				const FCollisionQueryParams Q(SCENE_QUERY_STAT(S47RadioBoard955),true);
+				FHitResult Use, Sight, Direct;
+				auto* World=W->GetWorld();
+				if (!World || !IsValid(M->Inter) || !Board) return false;
+				const bool Hit=World->LineTraceSingleByChannel(Use,From,To,ECC_GameTraceChannel1,Q);
+				const bool View=World->LineTraceSingleByChannel(Sight,From,To,ECC_Visibility,Q);
+				const bool OnBoard=Board->LineTraceComponent(Direct,From,To,Q);
+				const FString Pick=M->Inter->Pick(From,To-From);
+				UE_LOG(LogS47TownUse,Display,TEXT("ED955 edge=%.1f use=%s sight=%s direct=%d pick=%s"), Offset,
+					*GetNameSafe(Use.GetComponent()),*GetNameSafe(Sight.GetComponent()),int32(OnBoard),*Pick);
+				if (!Expected) return !Hit && !OnBoard && Sight.GetComponent()!=Board && Pick!=TEXT("ff:town:radio");
+				return Hit && View && OnBoard && Use.GetComponent()==Board && Sight.GetComponent()==Board
+					&& Pick==TEXT("ff:town:radio") && FMath::Abs(Use.Distance-80.5)<.1;
+			};
+			const bool Gained=Edge(45.,true), Vacated=Edge(-50.,false);
+			if (Bound && Solid && Words && Gained && Vacated)
+			{
+				UE_LOG(LogS47TownUse,Display,TEXT("ED955 PASS X=365 board=1 words=1 gained=1 vacated=1"));
+			}
+			else
+			{
+				UE_LOG(LogS47TownUse,Error,TEXT("ED955 FAIL bound=%d board=%d words=%d gained=%d vacated=%d"),
+					int32(Bound),int32(Solid),int32(Words),int32(Gained),int32(Vacated));
+			}
+		}
+	}
+#endif
 	WitnessIn -= Dt;
 	if (WitnessIn <= 0) { WitnessIn = 2; StepWitness(); }
 	StepThings();
@@ -393,8 +477,10 @@ FVector FS47TownUse::CounterPoint(const FString& Counter) const
 		const double F = S47CalicheAccess::FloorAt(7983.9, 2198.6);
 		return FVector(7983.9, (FMath::IsFinite(F) ? F : 11.3256) + 1.38, 2198.6);
 	}
-	const double F = S47CalicheAccess::FloorAt(8021.6, 2065.2);
-	return FVector(8022.2, (FMath::IsFinite(F) ? F : 4.9528) + 1.2, 2064.5);
+	FVector ShopMove;
+	S47CalicheAccess::SouvenirOffset(M ? M->Web.Get() : nullptr, ShopMove);
+	const double F = S47CalicheAccess::FloorAt(8021.6, 2065.2 + ShopMove.Z);
+	return FVector(8022.2, (FMath::IsFinite(F) ? F : 4.9528) + 1.2, 2064.5) + ShopMove;
 }
 
 // The way a counter's board faces (three-space x, z): the old lobby's cork board west toward the door, the Feed & Seed's east; in a
@@ -468,7 +554,9 @@ bool FS47TownUse::Build()
 		Words(TEXT("S47TownFeedWordsE"), TEXT("FEED & SEED\nHARDWARE COUNTER"), Board + FVector(N.X * .02, 0, N.Y * .02), Yaw, .068, Chalk);
 		Words(TEXT("S47TownFeedWordsW"), TEXT("FEED & SEED\nHARDWARE COUNTER"), Board + FVector(-N.X * .02, 0, -N.Y * .02), Yaw + 180, .068, Chalk);
 	}
+	const bool bShopHere = !S47CalicheAccess::SouvenirRejected(W);
 	// Souvenirs: a card standing on the shop's own cash counter, toward the door and the window (west: Unreal yaw 180).
+	if (bShopHere)
 	{
 		const FVector Top = CounterPoint(Souvenir);
 		Part(TEXT("S47TownSouvenirSign"), FVector(Top.X, Top.Y + .19, Top.Z), FVector(.03, .36, .6), 0x2b2a27, Souvenir);
@@ -513,6 +601,7 @@ bool FS47TownUse::Build()
 	};
 	for (const FString& Counter : { FString(Radio), FString(Feed), FString(Souvenir) })
 	{
+		if (!bShopHere && Counter == Souvenir) continue;
 		FS47Interactable I; I.Id = UseId(Counter); I.Range = 2.8;
 		if (const int32* Node = FirstNode.Find(Counter)) I.Object = W->ObjAt(*Node);
 		I.Label = [Label, Counter] { return Label(Counter); };
@@ -559,30 +648,36 @@ bool FS47TownUse::Build()
 		// Not on any one area's root: the truck is in every area.
 		Bit(TEXT("S47TownSpacemanBody"), Cyl, 0x8d918b, -1, Spaceman)->SetWorldScale3D(FVector(.035, .035, .07));
 		Bit(TEXT("S47TownSpacemanHead"), Ball, 0x8d918b, -1, Spaceman)->SetWorldScale3D(FVector(.05, .045, .055));
-		// The souvenir shop's window, inside the glass on the right as one looks in from the street (build_souvenir.py: window x -2.8
-		// to -.6, world z = 2064 + Blender x; the glass at world x 8020.24, the room from 8020.63): framed, black, three lights in it.
-		const double Floor = [] { const double Fl = S47CalicheAccess::FloorAt(8021.6, 2065.2); return FMath::IsFinite(Fl) ? Fl : 4.9528; }();
-		const auto Pane = [&](const FString& Name, const FVector& At, const FVector& Size, uint32 Hex)
+		if (bShopHere)
 		{
-			UStaticMeshComponent* C = Bit(Name, Cube, Hex, Root, PrintParts);
-			C->SetWorldLocation(S47Three::ToUE(At)); C->SetWorldScale3D(FVector(Size.X, Size.Z, Size.Y));
-		};
-		Pane(TEXT("S47TownPrintFrame"), FVector(8020.74, Floor + 1.75, 2062.95), FVector(.02, .30, .38), 0x3b2a1c);
-		Pane(TEXT("S47TownPrintPhoto"), FVector(8020.725, Floor + 1.75, 2062.95), FVector(.012, .24, .32), 0x09090b);
-		Pane(TEXT("S47TownPrintLight0"), FVector(8020.716, Floor + 1.80, 2062.87), FVector(.006, .026, .026), 0xf2efe4);
-		Pane(TEXT("S47TownPrintLight1"), FVector(8020.716, Floor + 1.82, 2062.95), FVector(.006, .03, .03), 0xf2efe4);
-		Pane(TEXT("S47TownPrintLight2"), FVector(8020.716, Floor + 1.78, 2063.04), FVector(.006, .022, .022), 0xf2efe4);
-		Pane(TEXT("S47TownPrintCard"), FVector(8020.73, Floor + 1.555, 2062.95), FVector(.01, .07, .34), 0xe9e2cc);
-		UTextRenderComponent* T = NewObject<UTextRenderComponent>(W, TEXT("S47TownPrintWords"));
-		T->SetMobility(EComponentMobility::Movable); T->SetupAttachment(W->GetRootComponent());
-		T->SetText(FText::FromString(TEXT("LIGHTS OVER THE FLATS\nTAKEN BY A SARO EMPLOYEE"))); T->SetWorldSize(1.9f); T->SetHorizontalAlignment(EHTA_Center); T->SetVerticalAlignment(EVRTA_TextCenter);
-		T->SetTextRenderColor(Ink); T->SetCollisionEnabled(ECollisionEnabled::NoCollision); T->SetCastShadow(false); T->RegisterComponent(); T->SetHiddenInGame(true);
-		T->SetWorldLocationAndRotation(S47Three::ToUE(FVector(8020.72, Floor + 1.555, 2062.95)), FRotator(0, 180, 0));
-		W->AdoptNode(T, Root, T->GetName());
-		PrintWords = T;
+			// The souvenir shop's window, inside the glass on the right as one looks in from the street (build_souvenir.py: window x -2.8
+			// to -.6, world z = 2064 + Blender x; the glass at world x 8020.24, the room from 8020.63): framed, black, three lights in it.
+			FVector ShopMove;
+			S47CalicheAccess::SouvenirOffset(W, ShopMove);
+			const double Fl = S47CalicheAccess::FloorAt(8021.6, 2065.2 + ShopMove.Z);
+			const double Floor = FMath::IsFinite(Fl) ? Fl : 4.9528;
+			const auto Pane = [&](const FString& Name, const FVector& At, const FVector& Size, uint32 Hex)
+			{
+				UStaticMeshComponent* C = Bit(Name, Cube, Hex, Root, PrintParts);
+				C->SetWorldLocation(S47Three::ToUE(At + ShopMove)); C->SetWorldScale3D(FVector(Size.X, Size.Z, Size.Y));
+			};
+			Pane(TEXT("S47TownPrintFrame"), FVector(8020.74, Floor + 1.75, 2062.95), FVector(.02, .30, .38), 0x3b2a1c);
+			Pane(TEXT("S47TownPrintPhoto"), FVector(8020.725, Floor + 1.75, 2062.95), FVector(.012, .24, .32), 0x09090b);
+			Pane(TEXT("S47TownPrintLight0"), FVector(8020.716, Floor + 1.80, 2062.87), FVector(.006, .026, .026), 0xf2efe4);
+			Pane(TEXT("S47TownPrintLight1"), FVector(8020.716, Floor + 1.82, 2062.95), FVector(.006, .03, .03), 0xf2efe4);
+			Pane(TEXT("S47TownPrintLight2"), FVector(8020.716, Floor + 1.78, 2063.04), FVector(.006, .022, .022), 0xf2efe4);
+			Pane(TEXT("S47TownPrintCard"), FVector(8020.73, Floor + 1.555, 2062.95), FVector(.01, .07, .34), 0xe9e2cc);
+			UTextRenderComponent* T = NewObject<UTextRenderComponent>(W, TEXT("S47TownPrintWords"));
+			T->SetMobility(EComponentMobility::Movable); T->SetupAttachment(W->GetRootComponent());
+			T->SetText(FText::FromString(TEXT("LIGHTS OVER THE FLATS\nTAKEN BY A SARO EMPLOYEE"))); T->SetWorldSize(1.9f); T->SetHorizontalAlignment(EHTA_Center); T->SetVerticalAlignment(EVRTA_TextCenter);
+			T->SetTextRenderColor(Ink); T->SetCollisionEnabled(ECollisionEnabled::NoCollision); T->SetCastShadow(false); T->RegisterComponent(); T->SetHiddenInGame(true);
+			T->SetWorldLocationAndRotation(S47Three::ToUE(FVector(8020.72, Floor + 1.555, 2062.95) + ShopMove), FRotator(0, 180, 0));
+			W->AdoptNode(T, Root, T->GetName());
+			PrintWords = T;
+		}
 	}
 	bBuilt = true;
-	UE_LOG(LogS47TownUse, Display, TEXT("S47: town counters ready: 1420 AM lobby board, Feed & Seed stand, souvenir counter (%d parts)"), Props.Num());
+	UE_LOG(LogS47TownUse, Display, TEXT("S47: town counters ready: 1420 AM lobby board, Feed & Seed stand%s (%d parts)"), bShopHere ? TEXT(", souvenir counter") : TEXT(""), Props.Num());
 	return true;
 }
 

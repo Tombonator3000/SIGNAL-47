@@ -1,10 +1,20 @@
 #include "S47FreeformTest.h"
+#include "S47Office.h"
+#include "S47OfficeOwned.h"
+#include "Materials/MaterialInterface.h"
+#include "S47WorldLife.h"
+#include "S47Sky.h"
+#if !UE_BUILD_SHIPPING
+#include "UObject/UObjectIterator.h"
+#endif
 #if PLATFORM_LINUX
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <cerrno>
 #endif
 #include "S47Convent.h"
+#include "S47TownLevel.h"
 #include "S47EastWing.h"
 #include "Components/RectLightComponent.h"
 #include "S47OneStation.h"
@@ -41,6 +51,12 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Text/STextBlock.h"
 #include "S47Web.h"
+#include "S47CalicheAccess.h"
+#if WITH_EDITOR && PLATFORM_LINUX
+#include "S47TownLevel.h"
+#include "S47TownRemodel.h"
+#endif
+#include "S47Obj.h"
 #include "S47World.h"
 #include "S47Walker.h"
 #include "S47FarmWorld.h"
@@ -178,6 +194,21 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
 #if !UE_BUILD_SHIPPING
  const bool Eligibility=FParse::Param(FCommandLine::Get(),TEXT("S47RecordingEligibilityTest"));
  const bool Payout=FParse::Param(FCommandLine::Get(),TEXT("S47PayoutTest"));
+ const bool VisitorRestore=FParse::Param(FCommandLine::Get(),TEXT("S47VisitorRestore"));
+ const bool Board976=FParse::Param(FCommandLine::Get(),TEXT("S47RadioBoardWalk"));
+ const bool ShopEdit=FParse::Param(FCommandLine::Get(),TEXT("S47SouvenirEdit"));
+ const bool ShopProbe=ShopEdit||FParse::Param(FCommandLine::Get(),TEXT("S47SouvenirStock"));
+ const bool Moved811=FParse::Param(FCommandLine::Get(),TEXT("S47DaleDeskWalk"));
+ const bool Return811=Moved811||FParse::Param(FCommandLine::Get(),TEXT("S47DaleDeskReturn"));
+ const bool Desk803=FParse::Param(FCommandLine::Get(),TEXT("S47DaleDeskAudit"));
+ const bool LampEdit=FParse::Param(FCommandLine::Get(),TEXT("S47SafeLampEdit"));
+ const bool LampProbe=LampEdit||FParse::Param(FCommandLine::Get(),TEXT("S47SafeLampStock"));
+ if(Return811){PartialOnly=true;Good&=Stage==1&&Restores==1&&Checks==11&&Why==TEXT("631 save and desk walk");}
+ if(Desk803){PartialOnly=true;Good&=Restores==1&&Stage==5&&Why==TEXT("Dale desk edge and disk Continue");}
+ if(LampProbe){PartialOnly=true;Good&=Restores==1&&Stage==5;}
+ if(Board976){PartialOnly=true;Good&=Stage==7&&Restores==0&&Checks==6&&Why==TEXT("radio E1 walk and lobby use");}
+ if(ShopProbe){PartialOnly=true;Good&=Restores==1&&Stage==6&&Checks==15;}
+ if(VisitorRestore){PartialOnly=true;Good&=Restores==1&&Stage==47&&Checks==21;}
  PartialOnly|=Payout;
  PartialOnly|=Eligibility;
 #endif
@@ -365,6 +396,37 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
   S47J::Set(O,TEXT("method"),TEXT("PARTIAL: controlled clock, placement, view and director hush. Live Plaza claims only. No route, full T or ordinary discovery verdict."));
  }
 #if !UE_BUILD_SHIPPING
+ if(Return811)
+ {
+  S47J::Set(O,TEXT("scope"),Moved811?TEXT("partial-dale-walk"):TEXT("partial-dale-return"));S47J::Set(O,TEXT("partial"),true);
+  S47J::Set(O,TEXT("method"),TEXT("ED803 read-only 631 snapshot, disk Flow and four direct MoveBy steps. No input route, visual or menu claim."));
+ }
+ if(Desk803)
+ {
+  S47J::Set(O,TEXT("scope"),TEXT("partial-dale-desk"));S47J::Set(O,TEXT("partial"),true);
+  S47J::Set(O,TEXT("method"),TEXT("ED800 +2 cm. Placed walker, direct key and door Use, live field folder ray, current disk Flow restore. No cross-map save, visual or manual route claim."));
+ }
+ if(LampProbe)
+ {
+  S47J::Set(O,TEXT("scope"),LampEdit?TEXT("partial-safelight-edit"):TEXT("partial-safelight-stock"));
+  S47J::Set(O,TEXT("partial"),true);
+  S47J::Set(O,TEXT("method"),TEXT("Placed in the lab. Physical switch ray and use, disk Flow restore, live feeder cut and return. Checks control values, not rendered light. No menu or natural discovery claim."));
+ }
+ if(Board976)
+ {
+  S47J::Set(O,TEXT("scope"),TEXT("partial-radio-board-walk"));S47J::Set(O,TEXT("partial"),true);
+  S47J::Set(O,TEXT("method"),TEXT("Developer run, one placement outside E1, player eye and OnUse at door and board, TestMove and lobby widget content. No purchase, human input or visual verdict."));
+ }
+ if(ShopProbe)
+ {
+  S47J::Set(O,TEXT("scope"),ShopEdit?TEXT("partial-souvenir-edit"):TEXT("partial-souvenir-stock"));S47J::Set(O,TEXT("partial"),true);
+  S47J::Set(O,TEXT("method"),TEXT("PARTIAL: placed approach, direct UseDoor, walking in and out; current disk save with simulated older doorway coordinates. No old file, menu, aiming or trading claim."));
+ }
+ if(VisitorRestore)
+ {
+  S47J::Set(O,TEXT("scope"),TEXT("partial-visitor-restore"));S47J::Set(O,TEXT("partial"),true);
+  S47J::Set(O,TEXT("method"),TEXT("PARTIAL: current full state with simulated legacy x/z, disk Flow restore, live closed stop, placed doorway and latch cycles. No historic file or menu claim."));
+ }
  if(Payout)
  {
   S47J::Set(O,TEXT("scope"),TEXT("partial-live-photo-retry"));S47J::Set(O,TEXT("partial"),true);
@@ -377,12 +439,130 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
 bool FS47FreeformTest::Restore(const FString& Name)
 {
  const auto O=M->Flow->GameState();const FString File=Root/(Name+TEXT(".json"));
+#if WITH_EDITOR && PLATFORM_LINUX && !UE_BUILD_SHIPPING
+ // ED301. Four independent old pose inputs, preserving all six service restores.
+ struct FOld301 { const TCHAR* Target; int32 Prior; int32 Zone; double X,Z,After; };
+ static constexpr FOld301 Cases301[]={
+  {TEXT("S-03"),0,44,4.90,-38.66,-38.608}, {TEXT("S-01"),1,44,9.50,-38.48,-38.428},
+  {TEXT("S-16"),3,44,9.50,-47.70,-47.70}, {TEXT("S-22"),5,45,2.,-43.30,-43.30}};
+ const FOld301* Old301=nullptr;
+ if(Name.StartsWith(TEXT("service-array-open-")) && FParse::Param(FCommandLine::Get(),TEXT("S47OldZones")))
+ {
+  if(Stage!=9205||ServiceTrial<0||ServiceTrial>=4||RestorePatch||!M->Web||!M->Player
+   ||M->Web->Area()!=TEXT("saro")||!M->Web->HasPath(TEXT("s47.web.s03.delta"))
+   ||!M->Web->Vec(TEXT("s47.web.s03.delta")).Equals(FVector(0.,0.,.10),1.e-6))
+  {Finish(false,TEXT("expected isolated +10 cm old-zone service trial"));return false;}
+  Old301=&Cases301[ServiceTrial];
+  const auto Pose301=S47J::Obj(O,TEXT("pose"));
+  if(!Pose301||S47J::Num(Pose301,TEXT("y"),999.)!=-.6||!Pose301->HasField(TEXT("x"))||!Pose301->HasField(TEXT("z"))
+    ||S47J::Str(O,TEXT("area"))!=TEXT("saro")||ServiceTarget!=Old301->Target||Restores!=Old301->Prior
+    ||Name!=TEXT("service-array-open-")+ServiceTarget)
+  {Finish(false,TEXT("unexpected old-zone save"));return false;}
+  S47J::Set(Pose301,TEXT("x"),Old301->X);
+  S47J::Set(Pose301,TEXT("z"),Old301->Z);
+ }
+#endif
  if(RestorePatch){RestorePatch(O);RestorePatch=nullptr;if(bDone)return false;}
  if(!Check(FFileHelper::SaveStringToFile(S47J::Write(O),*File),TEXT("full state written to isolated disk: ")+Name))return false;
  FString Text;if(!Check(FFileHelper::LoadFileToString(Text,*File),TEXT("fresh disk state read: ")+Name))return false;
  const auto State=S47J::Read(Text);if(!Check(State&&S47J::Str(State,TEXT("sessionMode"))==TEXT("freeform"),TEXT("saved mode identity retained: ")+Name))return false;
  US47Flow::FStart S;S.bDev=true;S.State=State;M->Flow->StartGame(S);++Restores;
  if(!Check(M->IsFreeform()&&M->Freeform->Active(),TEXT("ordinary Flow restore starts Freeform: ")+Name))return false;
+#if !UE_BUILD_SHIPPING
+ const bool ExpectS03Mount=FParse::Param(FCommandLine::Get(),TEXT("S47S03Mounted"));
+ if(ExpectS03Mount)
+ {
+  if(!Name.StartsWith(TEXT("service-array-"))||!M->Web||!M->Web->HasPath(TEXT("s47.web.s03.delta"))
+    ||!M->Web->HasPath(TEXT("s47.web.s03.body"))||!M->Web->HasPath(TEXT("s47.web.s03.door")))
+  {Finish(false,TEXT("missing automatic S-03 mount after Continue"));return false;}
+  const int32 BodyId=M->Web->Handle(TEXT("s47.web.s03.body")),DoorId=M->Web->Handle(TEXT("s47.web.s03.door"));
+  const FVector Delta=M->Web->Vec(TEXT("s47.web.s03.delta"),FVector(0.,0.,-1.));
+  if(BodyId<=867||DoorId!=BodyId+1||!M->Web->Node(BodyId)||!M->Web->Node(DoorId)
+    ||Delta.ContainsNaN()||Delta.X!=0.||Delta.Y!=0.||Delta.Z<0.||Delta.Z>.1
+    ||FMath::Abs(M->Web->DishZ(2)+42.-Delta.Z)>.00001)
+  {Finish(false,TEXT("invalid automatic S-03 mount after Continue"));return false;}
+  UE_LOG(LogTemp,Display,TEXT("S47 cabinet mount %s body=%d leaf=%d deltaCm=%.4f"),*Name,BodyId,DoorId,Delta.Z*100.);
+ }
+ if(ExpectS03Mount || (Name.StartsWith(TEXT("service-array-")) && (FParse::Param(FCommandLine::Get(),TEXT("S47S03Web")) || (M->Web && M->Web->HasPath(TEXT("s47.web.s03.delta"))))))
+ {
+  int32 Bodies=0, Doors=0, FieldDoors=0;
+  if(ExpectS03Mount)
+  {
+   const auto* Area=M->World?M->World->LegArea(TEXT("saro")):nullptr;
+   if(!Area){Finish(false,TEXT("missing SARO drive after Continue"));return false;}
+   // Test the final leg, not the intermediate list before the exported obstacles are applied.
+   const double Dz=M->Web->Vec(TEXT("s47.web.s03.delta")).Z;
+   const auto CountFoot=[Area](double X0,double X1,double Z0,double Z1)
+   {
+    int32 Found=0;
+    for(const auto& Box:Area->Obstacles)
+     if(!Box.bCircle&&FMath::Abs(Box.MinX-X0)<1.e-6&&FMath::Abs(Box.MaxX-X1)<1.e-6
+       &&FMath::Abs(Box.MinZ-Z0)<1.e-6&&FMath::Abs(Box.MaxZ-Z1)<1.e-6)++Found;
+    return Found;
+   };
+   const int32 Masts=CountFoot(6.3,12.7,-45.2+Dz,-38.8+Dz);
+   const int32 Cabinets=CountFoot(4.55,5.25,-39.82+Dz,-38.98+Dz);
+   const int32 Stale=Dz>1.e-6?CountFoot(6.3,12.7,-45.2,-38.8)+CountFoot(4.55,5.25,-39.82,-38.98):0;
+   UE_LOG(LogTemp,Display,TEXT("S47 mounted footprints %s mast=%d cabinet=%d stale=%d"),*Name,Masts,Cabinets,Stale);
+   if(Masts!=1||Cabinets!=1||Stale!=0){Finish(false,TEXT("incorrect S-03 drive after Continue"));return false;}
+  }
+  if(!M->Web){Finish(false,TEXT("missing Web after Continue"));return false;}
+  for(TObjectIterator<UStaticMeshComponent> It;It;++It)
+  {
+   if(!It->IsRegistered() || It->GetWorld()!=M->Web->GetWorld() || !It->GetStaticMesh())continue;
+   const FName MeshName=It->GetStaticMesh()->GetFName();
+   if(MeshName!=TEXT("SM_S03CabinetBody") && MeshName!=TEXT("SM_S03CabinetDoor"))continue;
+   const bool Body=MeshName==TEXT("SM_S03CabinetBody");
+   const auto* Own=M->Web->Node(M->Web->NodeOf(*It));
+   if(!Body && Own && Own->Name==TEXT("FreeformFieldServiceDoor") && Own->Comp.Get()==*It
+      && Own->Parent==773 && It->GetOwner()==M->Web.Get() && M->Web->UsableAt(*It)==TEXT("ff:service"))
+   {++FieldDoors;continue;}
+   const auto* Node=M->Web->Node(M->Web->Handle(Body?TEXT("s47.web.s03.body"):TEXT("s47.web.s03.door")));
+   if(!Node || Node->Comp.Get()!=*It || It->GetOwner()!=M->Web.Get() || M->Web->UsableAt(*It)!=TEXT("field:S-03"))
+   {Finish(false,TEXT("unexpected S-03 owner on Continue"));return false;}
+   if(Body)++Bodies;else ++Doors;
+  }
+  UE_LOG(LogTemp,Display,TEXT("S47 cabinet inventory %s body=%d leaf=%d field=%d"),*Name,Bodies,Doors,FieldDoors);
+  if(Bodies!=1||Doors!=1||FieldDoors!=1){Finish(false,TEXT("missing or repeated S-03 component"));return false;}
+ }
+#endif
+#if WITH_EDITOR && PLATFORM_LINUX && !UE_BUILD_SHIPPING
+ if(Old301)
+ {
+  const auto Read301=S47J::Obj(State,TEXT("pose"));
+  if(!Read301||S47J::Num(Read301,TEXT("y"),999.)!=-.6||!M->Player||!M->Web||!M->Freeform->Field||!ExpectS03Mount
+    ||S47J::Num(Read301,TEXT("x"),999.)!=Old301->X||S47J::Num(Read301,TEXT("z"),999.)!=Old301->Z)
+  {Finish(false,TEXT("missing old-zone disk input or player"));return false;}
+  const auto& Walker301=*M->Player;
+  const auto& ZoneList301=M->Web->Zones();
+  const auto& Hits301=M->Web->Colliders();
+  const auto& At301=Walker301.Pos;
+  const auto& Work301=*M->Freeform->Field;
+  if(!ZoneList301.IsValidIndex(45)||!Hits301.IsValidIndex(154))
+  {Finish(false,TEXT("old-zone geometry absent"));return false;}
+  const auto& Z301=ZoneList301[Old301->Zone];
+  const bool Edge301=ServiceTrial>=2;
+  const bool WasInside301=Old301->X>=Z301.MinX+.27&&Old301->X<=Z301.MaxX-.27
+    && Old301->Z>=Z301.MinZ-.1+.27&&Old301->Z<=Z301.MaxZ-.1-.27;
+  const bool Clear301=!Hits301.ContainsByPredicate([&](const FS47Rect& B301){
+   return B301.bEnabled&&Walker301.FloorY>=B301.MinY&&Walker301.FloorY<=B301.MaxY
+    && At301.X+.27>B301.MinX+1.e-6&&At301.X-.27<B301.MaxX-1.e-6
+    && At301.Z+.27>B301.MinZ+1.e-6&&At301.Z-.27<B301.MaxZ-1.e-6;
+  });
+  const bool Walk301=Walker301.Walkable(At301.X,At301.Z);
+  const bool Good301=M->Web->Area()==TEXT("saro")&&M->Web->Vec(TEXT("s47.web.s03.delta")).Equals(FVector(0.,0.,.10),1.e-6)
+    &&Z301.bEnabled&&Z301.Id==(Old301->Zone==44?TEXT("fApron:S-03"):TEXT("fSpur:S-03"))
+    && FMath::Abs(Z301.MinZ-(Old301->Zone==44?-47.90:-43.50))<1.e-6
+    &&WasInside301&&(Old301->Z<Z301.MinZ+.27)==Edge301
+    &&FMath::Abs(Walker301.Radius-.27)<1.e-6&&FMath::IsFinite(Walker301.FloorY)&&FMath::Abs(Walker301.FloorY+.6)<1.e-5
+    &&FMath::Abs(At301.X-Old301->X)<.0001&&FMath::Abs(At301.Z-Old301->After)<.0001
+    &&Walk301&&Clear301&&Work301.ServiceDishId()==ServiceTarget&&Work301.ServiceStage()==4
+    &&Work301.InventoryCount(TEXT("relay"))==ServiceRelays&&M->Freeform->AvailableDishCount()==26;
+  UE_LOG(LogTemp,Display,TEXT("S47 ED301 %s zone=%d disk=%.5f,%.5f restored=%.5f,%.5f floor=%.5f walk=%d clear=%d ok=%d"),
+   *Name,Old301->Zone,Old301->X,Old301->Z,At301.X,At301.Z,Walker301.FloorY,int32(Walk301),int32(Clear301),int32(Good301));
+  if(!Good301){Finish(false,TEXT("unsafe old-zone Continue before Approach"));return false;}
+ }
+#endif
  const auto P=S47J::Obj(State,TEXT("truckPose"));
  if(P&&M->World)
  {
@@ -471,8 +651,194 @@ void FS47FreeformTest::Step(double Dt)
 {
  if(bDone)return;
 #if !UE_BUILD_SHIPPING
+#if WITH_EDITOR && PLATFORM_LINUX
+ if(!bInit && (FParse::Param(FCommandLine::Get(),TEXT("S47OldZones"))
+                || FCString::Stristr(FCommandLine::Get(),TEXT("-S47OldZones"))))
+ {
+  const TCHAR* Args301=FCommandLine::Get();
+  TArray<FString> Words301,Flags301;FCommandLine::Parse(Args301,Words301,Flags301);
+  TArray<FString> Need301={TEXT("S47Freeform"),TEXT("S47FreeformTest"),TEXT("S47ServiceArrayTest"),
+   TEXT("S47OldZones"),TEXT("S47S03Mounted"),TEXT("S47NoStartup"),TEXT("S47Relaunched"),TEXT("game"),TEXT("unattended")};
+  FString User301;
+  bool Safe301=FParse::Value(Args301,TEXT("UserDir="),User301)&&User301.StartsWith(TEXT("/tmp/s47-array-"),ESearchCase::CaseSensitive)
+   &&User301.Len()==23&&FPaths::GetPath(User301)==TEXT("/tmp")&&!User301.Contains(TEXT(".."))&&!User301.Contains(TEXT("\\"));
+  for(const FString& Word301:Words301)
+   if(Word301.StartsWith(TEXT("/S47")) || Word301.StartsWith(TEXT("/UserDir"))
+    || Word301.StartsWith(TEXT("/ExecCmds")) || Word301.StartsWith(TEXT("/ini:"))) Safe301=false;
+  Need301.Add(TEXT("UserDir=")+User301);
+  for(const FString& Flag301:Flags301)
+   if(!Need301.RemoveSingle(Flag301)&&(Flag301.StartsWith(TEXT("S47"))||Flag301.StartsWith(TEXT("UserDir"))
+      ||Flag301.StartsWith(TEXT("ExecCmds"))||Flag301.StartsWith(TEXT("ini:"))))Safe301=false;
+  const FString Saved301=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("FreeformTest"));
+  FString Dir301=FPaths::GetPath(Saved301);
+  struct stat Stat301{};
+  Safe301=Safe301&&Need301.IsEmpty()&&Saved301.Equals(User301/TEXT("Saved/FreeformTest"),ESearchCase::CaseSensitive)
+    &&!Saved301.Contains(TEXT(".."))&&::lstat(TCHAR_TO_UTF8(*Saved301),&Stat301)<0&&errno==ENOENT;
+  while(Safe301)
+  {
+   Safe301=::lstat(TCHAR_TO_UTF8(*Dir301),&Stat301)==0&&S_ISDIR(Stat301.st_mode)&&Stat301.st_uid==::geteuid();
+   if(Dir301.Equals(User301,ESearchCase::CaseSensitive))break;
+   Safe301=Safe301&&Dir301.Len()>User301.Len();Dir301=FPaths::GetPath(Dir301);
+  }
+  if(!Safe301||::mkdir(TCHAR_TO_UTF8(*Saved301),0700)!=0)
+  {
+   bDone=true;UE_LOG(LogTemp,Display,TEXT("S47 Freeform result FAIL: unsafe old-zone service fixture"));
+   FPlatformMisc::RequestExitWithStatus(false,1);return;
+  }
+ }
+#endif
  const bool Eligibility=FParse::Param(FCommandLine::Get(),TEXT("S47RecordingEligibilityTest"));
  const bool Payout=FParse::Param(FCommandLine::Get(),TEXT("S47PayoutTest"));
+ const bool Board976=FParse::Param(FCommandLine::Get(),TEXT("S47RadioBoardWalk"));
+ const bool ShopEdit=FParse::Param(FCommandLine::Get(),TEXT("S47SouvenirEdit"));
+ const bool ShopProbe=ShopEdit||FParse::Param(FCommandLine::Get(),TEXT("S47SouvenirStock"));
+ const bool Moved811=FParse::Param(FCommandLine::Get(),TEXT("S47DaleDeskWalk"));
+ const bool Return811=Moved811||FParse::Param(FCommandLine::Get(),TEXT("S47DaleDeskReturn"));
+ const bool Desk803=FParse::Param(FCommandLine::Get(),TEXT("S47DaleDeskAudit"));
+ const bool LampEdit=FParse::Param(FCommandLine::Get(),TEXT("S47SafeLampEdit"));
+ const bool LampProbe=LampEdit||FParse::Param(FCommandLine::Get(),TEXT("S47SafeLampStock"));
+ if(!bInit&&(Board976||Return811||Desk803||LampProbe||ShopProbe||FParse::Param(FCommandLine::Get(),TEXT("S47VisitorRestore"))))
+ {
+  const TCHAR* Line=FCommandLine::Get();
+  FString Profile;TArray<FString> Tokens,Switches;FCommandLine::Parse(Line,Tokens,Switches);
+  TArray<FString> Required={TEXT("S47Freeform"),TEXT("S47FreeformTest"),TEXT("S47GarageStartTest"),TEXT("S47VisitorRestore"),TEXT("S47Relaunched"),TEXT("S47NoStartup")};
+  if(LampProbe)Required={TEXT("S47Freeform"),TEXT("S47FreeformTest"),TEXT("S47Relaunched"),TEXT("S47NoStartup"),LampEdit?TEXT("S47SafeLampEdit"):TEXT("S47SafeLampStock")};
+  if(ShopProbe)Required={TEXT("S47Freeform"),TEXT("S47FreeformTest"),TEXT("S47Relaunched"),TEXT("S47NoStartup"),ShopEdit?TEXT("S47SouvenirEdit"):TEXT("S47SouvenirStock")};
+  if(Return811)Required={TEXT("S47Freeform"),TEXT("S47FreeformTest"),TEXT("S47Relaunched"),TEXT("S47NoStartup"),Moved811?TEXT("S47DaleDeskWalk"):TEXT("S47DaleDeskReturn")};
+  if(Desk803)Required={TEXT("S47Freeform"),TEXT("S47FreeformTest"),TEXT("S47Relaunched"),TEXT("S47NoStartup"),TEXT("S47DaleDeskAudit")};
+  if(Board976)Required={TEXT("S47Freeform"),TEXT("S47FreeformTest"),TEXT("S47Relaunched"),TEXT("S47NoStartup"),TEXT("S47RadioBoardWalk")};
+  int32 Profiles=0;bool Only=true;
+  if(Board976||LampProbe||Desk803||Return811)
+  {
+#if WITH_EDITOR && PLATFORM_LINUX
+   Only=FParse::Param(Line,TEXT("game"));
+   for(const FString& Word:Tokens)
+    if(Word.StartsWith(TEXT("/S47"))||Word.StartsWith(TEXT("/UserDir"))||Word.StartsWith(TEXT("/ExecCmds"))||Word.StartsWith(TEXT("/ini:")))Only=false;
+#else
+   Only=false;
+#endif
+  }
+  for(const FString& Flag:Switches)
+  {
+   if(Board976&&Flag.StartsWith(TEXT("Board")))Only=false;
+   if((Board976||LampProbe||Desk803||Return811)&&Flag.StartsWith(TEXT("ini:")))Only=false;
+   if(Flag.StartsWith(TEXT("UserDir=")))++Profiles;
+   else if(Flag.StartsWith(TEXT("S47")))Only&=Required.RemoveSingle(Flag)==1;
+   else if(Flag.StartsWith(TEXT("Ticker"))||Flag.StartsWith(TEXT("ExecCmds=")))Only=false;
+  }
+  const FString Target=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("FreeformTest"));
+  IFileManager& Files=IFileManager::Get();
+  if(!Only||!Required.IsEmpty()||Profiles!=1||!FParse::Param(Line,TEXT("unattended"))
+     ||!FParse::Value(Line,TEXT("UserDir="),Profile)||!Profile.StartsWith(Board976?TEXT("/tmp/s47-ambr-"):(Return811||Desk803)?TEXT("/tmp/s47-desk-"):LampProbe?TEXT("/tmp/s47-lamp-"):ShopProbe?TEXT("/tmp/s47-shop-"):TEXT("/tmp/s47-leaf-"),ESearchCase::CaseSensitive)
+     ||Profile.Len()!=22||Profile.Right(8).Contains(TEXT("/"))||Profile.Contains(TEXT(".."))||Profile.Contains(TEXT("\\"))
+     ||!Target.Equals(Profile/TEXT("Saved/FreeformTest"),ESearchCase::CaseSensitive)||!Files.DirectoryExists(*Profile)
+     ||Files.IsSymlink(*Profile)||Files.IsSymlink(*(Profile/TEXT("Saved")))||Files.IsSymlink(*Target)
+     ||Files.DirectoryExists(*Target)||Files.FileExists(*Target)||!Files.MakeDirectory(*Target,true))
+  {
+   UE_LOG(LogTemp,Error,TEXT("Route test needs an exclusive fresh temporary profile"));
+   bDone=true;FPlatformMisc::RequestExitWithStatus(false,1);return;
+  }
+ }
+#if WITH_EDITOR && PLATFORM_LINUX
+ if(Board976)
+ {
+  // Isolated case 0. Keep the default clock, controls, door latch, walking boxes and counter.
+  if(!bInit){bInit=true;Root=FPaths::ProjectSavedDir()/TEXT("FreeformTest");}
+  Age+=FMath::Min(Dt,.2);
+  if(Age>60.){Finish(false,FString::Printf(TEXT("radio board timeout stage %d"),Stage));return;}
+  if(Hold>0.){Hold-=Dt;return;}
+  if(!M||!M->Flow||M->Flow->bStarting||M->Flow->bRestoringNow||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()
+     ||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->Inter||!M->UI||!M->World||!M->Hud)return;
+  auto& A=*M->Player;
+  const double Hour=M->Freeform->Clock()/3600.;
+  if(!M->Flow->bDevRun||!M->IsFreeform()||M->World->bDriving||M->World->bBusy||!(Hour>=8.&&Hour<9.))
+  {Finish(false,TEXT("radio board needs fresh on-foot Freeform at eight"));return;}
+  if(Stage==0)
+  {
+   if(Age<3.)return;
+   M->UI->Close(true);M->World->PlaceTruck(TEXT("diner"));M->World->Enter(TEXT("diner"));Go(1,1.);return;
+  }
+  TOptional<double> X;
+  FVector Stand,Face,Door;
+  const FString Key=TEXT("radioLobbyDoor");
+  bool Open=false;
+  if(M->World->Area!=TEXT("diner")||M->Web->Area()!=TEXT("diner")||!M->Web->TownLevel
+     ||!M->Web->TownLevel->ReadRadioBoard(X)||!X.IsSet()||FMath::Abs(X.GetValue()-3.65)>.00001
+     ||!S47TownRemodel::Point(TEXT("radio"),TEXT("radio_board"),Stand,&Face)
+     ||!Stand.Equals(FVector(8023.65,4.442167,2030.55),.00001)||!Face.Equals(Stand+FVector(0,1.5,-.82),.00001)
+     ||!S47TownRemodel::DoorMiddle(TEXT("radio"),TEXT("E1"),Door)||!Door.Equals(FVector(8020.15,4.442167,2031.4),.00001)
+     ||!S47CalicheAccess::SameDoor(TEXT("Radio"),Key)||!S47TownRemodel::DoorOpen(TEXT("radio"),TEXT("E1"),Open)
+     ||Open!=S47CalicheAccess::IsOpen(Key)||Open!=(Stage>=3))
+  {Finish(false,TEXT("radio board +5 cm, E1 or active area mismatch"));return;}
+  int32 Boxes=0;
+  for(const auto& Box:M->Web->Colliders())if(Box.Id==TEXT("access:door:Radio"))
+  {
+   if(Box.bEnabled==Open){Finish(false,TEXT("E1 blocker out of sync"));return;}
+   ++Boxes;
+  }
+  if(Boxes!=1||(Stage<7&&(!A.IsActive()||!A.OnUse||M->ModalOpen())))
+  {Finish(false,TEXT("E1 blocker count or unavailable player"));return;}
+  auto Aim=[&](const FVector& V)
+  {
+   const FVector To=V-FVector(A.Pos.X,A.FloorY+A.Eye,A.Pos.Z);
+   A.Yaw=FMath::Atan2(-To.X,-To.Z);A.Pitch=FMath::Atan2(To.Y,FVector2D(To.X,To.Z).Size());
+  };
+  auto Near=[&](double Px,double Pz){return FVector2D(A.Pos.X-Px,A.Pos.Z-Pz).Size()<.025&&A.Walkable(A.Pos.X,A.Pos.Z);};
+  auto Inside=[&]()
+  {
+   FString Room;
+   return S47CalicheAccess::RoomAt(A.Pos,Room)&&Room==TEXT("Radio")&&FMath::Abs(A.FloorY-Stand.Y)<.03;
+  };
+  if(Stage==1)
+  {
+   A.Place(8019.,Door.Z,-UE_DOUBLE_HALF_PI);
+   Aim(Door+FVector(0,1.35,-.375));Go(2,.5);return;
+  }
+  if(Stage==2)
+  {
+   const FString Pick=M->Inter->Pick(A.EyeUE(),A.ForwardUE());
+   if(!Check(Near(8019.,Door.Z)&&Pick==TEXT("access:Radio")&&A.FocusedId()==Pick,
+      TEXT("ED976 closed E1 exterior eye and focus ")+Pick))return;
+   A.OnUse(Pick);Go(3,.45);return;
+  }
+  if(Stage==3)
+  {
+   if(!Check(Near(8019.,Door.Z)&&Open&&!A.TestMove,TEXT("ED976 E1 opened by player outside")))return;
+   A.Yaw=-UE_DOUBLE_HALF_PI;A.Pitch=0.;A.TestMove=FVector2D(0,-1);Go(4);return;
+  }
+  if(Stage==4||Stage==5)
+  {
+   const bool Across=Stage==4;
+   const double Gap=Across?Stand.X-A.Pos.X:A.Pos.Z-Stand.Z;
+   const double Drift=Across?A.Pos.Z-Door.Z:A.Pos.X-Stand.X;
+   if(!A.TestMove||Age-At>12.||FMath::Abs(Drift)>.025||Gap<-.02||!A.Walkable(A.Pos.X,A.Pos.Z))
+   {Finish(false,TEXT("ED976 off E1 aisle or stopped"));return;}
+   if(Gap>.012)
+   {
+    A.TestMove=FVector2D(0,-FMath::Min(1.,Gap/.35));return;
+   }
+   A.TestMove.Reset();
+   if(!Check(Inside()&&Near(Stand.X,Across?Door.Z:Stand.Z),FString::Printf(TEXT("ED976 %s x=%.4f z=%.4f floor=%.6f"),
+     Across?TEXT("crossed E1"):TEXT("at board"),A.Pos.X,A.Pos.Z,A.FloorY)))return;
+   if(Across){A.Yaw=0.;A.TestMove=FVector2D(0,-1);Go(5);return;}
+   Aim(Face);Go(6,.45);return;
+  }
+  if(!Near(Stand.X,Stand.Z)||!Inside()||A.TestMove){Finish(false,TEXT("ED976 left board"));return;}
+  if(Stage==6)
+  {
+   const FString Pick=M->Inter->Pick(A.EyeUE(),A.ForwardUE());
+   if(!Check(Pick==TEXT("ff:town:radio")&&A.FocusedId()==Pick&&!M->Hud->ModalWidget().IsValid()
+     &&M->Inter->LabelOf(Pick)==TEXT("1420 AM / tips and requests"),
+     FString::Printf(TEXT("ED976 open counter eye and focus %s hour=%.5f"),*Pick,Hour)))return;
+   A.OnUse(Pick);Go(7,.45);return;
+  }
+  const auto Panel=M->Hud->ModalWidget();
+  if(!Check(Stage==7&&M->ModalOpen()&&Panel.IsValid()&&PhotoButtonText(Panel.ToSharedRef(),TEXT("1420 AM / LOBBY"))
+    &&PhotoButtonText(Panel.ToSharedRef(),TEXT("USED RADIO PARTS AND BATTERIES"))&&PhotoButtonText(Panel.ToSharedRef(),TEXT("Leave")),
+    TEXT("ED976 lobby panel, open parts shelf and Leave")))return;
+  Finish(true,TEXT("radio E1 walk and lobby use"));return;
+ }
+#endif
  if(!bInit&&Payout)
  {
   const TCHAR* Line=FCommandLine::Get();
@@ -668,7 +1034,13 @@ void FS47FreeformTest::Step(double Dt)
   FString PhotoCase;FParse::Value(FCommandLine::Get(),TEXT("-TickerPhoto="),PhotoCase);
   const bool ActivePhoto=PhotoCase==TEXT("ActivePhoto");
   FString PointCase;FParse::Value(FCommandLine::Get(),TEXT("-TickerPoint="),PointCase);
+  const bool EdgeShift=FParse::Param(FCommandLine::Get(),TEXT("TickerEdgeShift"));
+  const bool RoadEdit=FParse::Param(FCommandLine::Get(),TEXT("TickerRoadEdit"));
+  const bool RoadWider=FParse::Param(FCommandLine::Get(),TEXT("TickerRoadWider"));
+  const bool RoadStock=FParse::Param(FCommandLine::Get(),TEXT("TickerRoadStock"));
   const bool North=PointCase==TEXT("saro_north");
+  const bool FenceCycle965=FParse::Param(FCommandLine::Get(),TEXT("TickerFenceCycle"));
+  const bool RoadCycle=FParse::Param(FCommandLine::Get(),TEXT("TickerRoadCycle"));
   const bool Arc=PointCase==TEXT("substation_fence"),Culvert=PointCase==TEXT("culvert_east");
   const bool T02=Arc||Culvert,Alarm=North||T02;
   const bool Pole=PointCase==TEXT("caliche_pole"),Edge=PointCase==TEXT("caliche_edge"),TownPoint=Pole||Edge;
@@ -682,6 +1054,21 @@ void FS47FreeformTest::Step(double Dt)
    const TCHAR* Line=FCommandLine::Get();
    FString User;
    TArray<FString> Tokens,Switches;FCommandLine::Parse(Line,Tokens,Switches);
+   // Strip only this exact opt-in from these local lists. The existing exclusive fixture still validates all other args.
+   // Only the exact opt-in and this one T02 fixture. Keep the regular command guard below.
+   if(FenceCycle965||FCString::Stristr(Line,TEXT("TickerFenceCycle")))
+   {
+    int32 Args965=0;
+    for(const FString& Word965:Tokens)
+     if(Word965.StartsWith(TEXT("Ticker"))||Word965.StartsWith(TEXT("/Ticker")))++Args965;
+    if(!FenceCycle965||!Arc||Args965!=2||!Switches.Contains(FString(TEXT("TickerPoint=substation_fence")))
+       ||Tokens.Remove(FString(TEXT("TickerFenceCycle")))!=1||Switches.Remove(FString(TEXT("TickerFenceCycle")))!=1)
+    {Finish(false,TEXT("fence cycle requires exactly one substation_fence fixture"));return;}
+   }
+   if(RoadCycle&&(!Bearing||Tokens.Remove(FString(TEXT("TickerRoadCycle")))!=1
+      ||Switches.Remove(FString(TEXT("TickerRoadCycle")))!=1
+      ||!Switches.ContainsByPredicate([](const FString& Arg){return Arg.StartsWith(TEXT("TickerRoad"));})))
+   {Finish(false,TEXT("road area cycle requires exactly one road fixture"));return;}
    int32 SkipArgs=0;
    for(const FString& Flag:Switches)if(Flag.StartsWith(TEXT("TickerSkip")))++SkipArgs;
    const bool KnownSkip=SkipCase==TEXT("LeadSame")||SkipCase==TEXT("LeadNext")
@@ -703,6 +1090,21 @@ void FS47FreeformTest::Step(double Dt)
     if(Flag.StartsWith(TEXT("TickerReturn")))++ReturnArgs;
     if(Flag.StartsWith(TEXT("TickerBig")))++BigArgs;
    }
+   // Parse also includes de-prefixed switches in Tokens. Keep the moved fixture exclusive.
+   int32 EdgeShiftArgs=0,EdgeTickerTokens=0,RoadArgs=0;
+   for(const FString& Token:Tokens)
+   {
+    if(Token.StartsWith(TEXT("TickerEdgeShift")))++EdgeShiftArgs;
+    if(Token.StartsWith(TEXT("TickerRoad")))++RoadArgs;
+    if(Token.StartsWith(TEXT("Ticker")))++EdgeTickerTokens;
+   }
+   if(RoadEdit||RoadWider||RoadStock||RoadArgs)
+    Exclusive&=(int32(RoadEdit)+int32(RoadWider)+int32(RoadStock)==1)&&Bearing&&RoadArgs==1&&EdgeTickerTokens==2&&AllTickerArgs==2&&PointArgs==1
+       &&Switches.Contains(FString(RoadEdit?TEXT("TickerRoadEdit"):RoadWider?TEXT("TickerRoadWider"):TEXT("TickerRoadStock")))
+       &&Switches.Contains(FString(TEXT("TickerPoint=mile_post_7")));
+   if(EdgeShift||EdgeShiftArgs)
+    Exclusive&=EdgeShift&&Edge&&EdgeShiftArgs==1&&EdgeTickerTokens==2&&AllTickerArgs==2&&PointArgs==1
+       &&Switches.Contains(FString(TEXT("TickerEdgeShift")))&&Switches.Contains(FString(TEXT("TickerPoint=caliche_edge")));
    Exclusive&=ReturnProbe?ReturnArgs==1&&AllTickerArgs==1:ReturnArgs==0;
    Exclusive&=BigTest?BigArgs==1&&AllTickerArgs==1:BigArgs==0;
    int32 DriveArgs=0,DrivePhotoArgs=0;
@@ -1333,6 +1735,52 @@ void FS47FreeformTest::Step(double Dt)
      if(Pole)M->Player->Place(8006.5,2181.274600963705,-2.626043646);
      else if(Edge)M->Player->Place(8000.,2255.,-2.999228963);
      else if(Bearing)M->Player->Place(8000.,580.,0.);else M->Player->Place(7879.,520.5,PI);
+     if(RoadCycle)
+     {
+      // Web-only transition, not player travel. Enter flushes level visibility synchronously.
+      auto* CycleWeb=M->Web.Get();
+      UWorld* CycleWorld=CycleWeb->GetWorld();
+      const auto* OldNode=CycleWeb->Node(1824);
+      const auto* OldRoot=OldNode?CycleWeb->Node(OldNode->Parent):nullptr;
+      auto* OldStrip=OldNode?Cast<UStaticMeshComponent>(OldNode->Comp.Get()):nullptr;
+      if(!CycleWorld||CycleWeb->Area()!=TEXT("road")||M->World->Area!=TEXT("road")||M->World->bDriving
+         ||!OldRoot||OldRoot->Name!=TEXT("oldroad")||!OldStrip||OldStrip->GetOwner()!=CycleWeb
+         ||!OldStrip->GetStaticMesh()||OldStrip->GetStaticMesh()->GetPathName()!=TEXT("/Game/Web/Geo/geo_010/StaticMeshes/g1240.g1240"))
+      {Finish(false,TEXT("missing original N1824 road fixture"));return;}
+      const FVector AtStrip(800221.4000136,38224.,-207.240592),UpStrip(0,0,5);
+      const TCHAR* Phases[]={TEXT("road"),TEXT("diner"),TEXT("roswell"),TEXT("road")};
+      bool CycleOk=true;
+      for(int32 Phase=0;Phase<4;++Phase)
+      {
+       if(Phase)CycleWeb->Enter(Phases[Phase]); // always restore before reporting any failure
+       const bool InOld=Phase==2;
+       const bool CycleState=CycleWeb->Area()==Phases[Phase]&&M->World->Area==TEXT("road")&&!M->World->bDriving
+         &&IsValid(OldStrip)&&OldStrip->IsRegistered()&&CycleWeb->NodeOf(OldStrip)==1824
+         &&OldStrip->IsVisible()==InOld&&!OldStrip->bHiddenInGame&&!CycleWeb->IsHidden()
+         &&CycleWeb->OutOfArea(OldStrip)!=InOld&&OldStrip->GetCollisionEnabled()==ECollisionEnabled::QueryOnly
+         &&OldStrip->GetCollisionResponseToChannel(ECC_Visibility)==(InOld?ECR_Block:ECR_Ignore);
+       for(bool Precise:{false,true})
+       {
+        FCollisionQueryParams CycleQ(SCENE_QUERY_STAT(S47Area168),Precise);
+        FHitResult Surface,Extra;
+        const bool HasSurface=CycleWorld->LineTraceSingleByChannel(Surface,AtStrip+UpStrip,AtStrip-UpStrip,ECC_Visibility,CycleQ);
+        auto* Strip=Surface.GetComponent();
+        const auto* StripOwner=Surface.GetActor();
+        if(Strip)CycleQ.AddIgnoredComponent(Strip);
+        const bool More=CycleWorld->LineTraceSingleByChannel(Extra,AtStrip+UpStrip,AtStrip-UpStrip,ECC_Visibility,CycleQ);
+        const bool PhaseOk=CycleState&&HasSurface&&Strip&&StripOwner&&!More&&!Surface.bStartPenetrating
+          &&Surface.ImpactNormal.Z>.95&&Surface.ImpactPoint.Equals(FVector(AtStrip.X,AtStrip.Y,!InOld&&RoadEdit?-207.2913707:AtStrip.Z),.012)
+          &&Strip->IsRegistered()&&Strip->IsVisible()&&!Strip->bHiddenInGame&&!StripOwner->IsHidden()
+          &&(InOld?Strip==OldStrip:Strip!=OldStrip&&StripOwner->ActorHasTag(TEXT("S47Scope.RoadOnly"))
+             &&StripOwner->GetRootComponent()==Strip&&StripOwner->GetLevel()->bIsVisible);
+        CycleOk&=PhaseOk;
+        UE_LOG(LogTemp,Display,TEXT("S47 area168 webOnly=1 phase=%d web=%s playerArea=%s complex=%d node=1824 state=%d oldHit=%d extra=%d z=%.6f ok=%d part=%s"),
+          Phase,*CycleWeb->Area(),*M->World->Area,int32(Precise),int32(CycleState),int32(Strip==OldStrip),int32(More),
+          Surface.ImpactPoint.Z,int32(PhaseOk),*GetPathNameSafe(Strip));
+       }
+      }
+      if(!CycleOk){Finish(false,TEXT("N1824 visibility or collision across Web areas"));return;}
+     }
     }
     Go(2);return;
    }
@@ -1356,7 +1804,7 @@ void FS47FreeformTest::Step(double Dt)
    const auto* Entry=FS47FieldTicker::FindDef(FName(*Incident));
    const FVector TownEye=Pole?FVector(800650.,218127.460096,1028.262386):FVector(800000.,225500.,1278.957489);
    const FVector OnceEye=Apron?FVector(-400,-1550,100):FVector(731323.044738,161323.044738,81.587329);
-   const FVector Raw=Apron?FVector(1040,-1160,0):ArroyoPoint?FVector(728000,162000,-176.568420):Pole?FVector(801500.,219627.460096,2045.550424):Edge?FVector(800860.,231500.,1274.720848):Bearing?FVector(800000.,52000.,-237.55594009467043):Arc?FVector(788000.,52900.,10.):Culvert?FVector(788200.,52780.,-65.):North?FVector(400.,-1960.,-62.):Gate?FVector(-900.,-1750.,-62.):Orb?FVector(814708.739408,21109.504053,-73.4104):FVector(812800.,16000.,-40.2397);
+   const FVector Raw=Apron?FVector(1040,-1160,0):ArroyoPoint?FVector(728000,162000,-176.568420):Pole?FVector(801500.,219627.460096,2045.550424):Edge?(EdgeShift?FVector(800870.,231500.,1274.590387):FVector(800860.,231500.,1274.720848)):Bearing?FVector(800000.,52000.,-237.55594009467043):Arc?FVector(788000.,52900.,10.):Culvert?FVector(788200.,52780.,-65.):North?FVector(400.,-1960.,-62.):Gate?FVector(-900.,-1750.,-62.):Orb?FVector(814708.739408,21109.504053,-73.4104):FVector(812800.,16000.,-40.2397);
    const FVector AtSaro=Apron||Gate||North?Raw:Raw+FVector(-802400.,30000.,0.);
    const FVector WarningUE=RoadPoint?Raw:AtSaro;
    const FString AlarmLeg=ArroyoPoint||RoadPoint?TEXT("road"):TEXT("saro");
@@ -1377,16 +1825,66 @@ void FS47FreeformTest::Step(double Dt)
        TEXT("authored main-world actor and SARO projection: ")+PointCase))return;
     if(T02)
     {
+     TWeakObjectPtr<UStaticMeshComponent> OriginalWeb965;
+     int32 Node965=INDEX_NONE;
+     for(int32 Pass965=0;Pass965<(FenceCycle965?2:1);++Pass965)
+     {
      const FName Tag(*(TEXT("S47Anchor.road.lure.")+PointCase));
-     int32 Tagged=0,Fences=0;
+     // The road actor is the authority. A matching root alone cannot exclude
+     // a live Web child or a second projection blocking the original spot.
+     int32 Tagged=0,Fences=0,VisibleFences=0,TraceFences=0,WebFences=0;
+     UStaticMeshComponent *MapFence=nullptr,*WebFence=nullptr;
      for(ULevel* L:W->GetLevels())if(IsValid(L)&&L->bIsVisible)for(AActor* P:L->Actors)if(IsValid(P))
      {
       if(P->ActorHasTag(Tag))++Tagged;
-      if(L!=A->Actor->GetLevel()||P->IsHidden())continue;
-      const auto* C=Cast<UStaticMeshComponent>(P->GetRootComponent());
-      if(C&&C->IsRegistered()&&C->IsVisible()&&!C->bHiddenInGame&&C->GetStaticMesh()
-         &&C->GetStaticMesh()->GetPathName()==TEXT("/Game/Substation/SM_Substation_Fence.SM_Substation_Fence")
-         &&C->GetComponentTransform().TransformPosition(FVector(1000,720,120)).Equals(FVector(788000,52900,10),.1))++Fences;
+      TInlineComponentArray<UStaticMeshComponent*> Candidates(P);
+      for(auto* C:Candidates)
+      {
+       if(!IsValid(C)||!C->IsRegistered()||!C->GetStaticMesh()
+          ||C->GetStaticMesh()->GetPathName()!=TEXT("/Game/Substation/SM_Substation_Fence.SM_Substation_Fence"))continue;
+       const bool Drawn=!P->IsHidden()&&C->IsVisible()&&!C->bHiddenInGame;
+       const bool Blocks=P->GetActorEnableCollision()&&C->IsQueryCollisionEnabled()
+          &&C->GetCollisionResponseToChannel(ECC_Visibility)==ECR_Block;
+       if(Drawn)++VisibleFences;
+       if(Blocks)++TraceFences;
+       if(Drawn&&Blocks&&L==A->Actor->GetLevel()&&C==P->GetRootComponent()
+          &&C->GetComponentTransform().TransformPosition(FVector(1000,720,120)).Equals(FVector(788000,52900,10),.1)){++Fences;MapFence=C;}
+       if(P==M->Web.Get()){++WebFences;WebFence=C;}
+       UE_LOG(LogTemp,Display,TEXT("S47 substation fence %s drawn=%d trace=%d at=%s"),
+          *C->GetPathName(),int32(Drawn),int32(Blocks),*C->GetComponentLocation().ToString());
+      }
+     }
+     if(VisibleFences!=1||TraceFences!=1||Fences!=1)
+     {Finish(false,FString::Printf(TEXT("substation fence owners=%d drawn=%d trace=%d"),Fences,VisibleFences,TraceFences));return;}
+     // Side post at local (9.2,0). No gate upright shares this ray.
+     const FVector PostFrom(788050,53621,10),PostTo(788110,53621,10);
+     FHitResult RoadHit,CameraHit;
+     const FCollisionQueryParams PostQuery(SCENE_QUERY_STAT(S47T02Post),true);
+     const auto* FenceNode=WebFence?M->Web->Node(M->Web->NodeOf(WebFence)):nullptr;
+     if(!MapFence||WebFences!=1||!FenceNode||FenceNode->Name!=TEXT("prop:substationFence")
+        ||FenceNode->Parent!=M->Web->Handle(TEXT("world.legs.road.area.group"))
+        ||!WebFence->ComponentHasTag(TEXT("S47.JunctionFenceMasked"))||!WebFence->bHiddenInGame||WebFence->CastShadow
+        ||WebFence->GetCollisionEnabled()!=ECollisionEnabled::QueryOnly
+        ||WebFence->GetCollisionResponseToChannel(ECC_Visibility)!=ECR_Ignore
+        ||WebFence->GetCollisionResponseToChannel(ECC_GameTraceChannel1)!=ECR_Ignore
+        ||!W->LineTraceSingleByChannel(RoadHit,PostFrom,PostTo,ECC_Visibility,PostQuery)||RoadHit.GetComponent()!=MapFence
+        ||!WebFence->LineTraceComponent(CameraHit,PostFrom,PostTo,PostQuery)||CameraHit.GetComponent()!=WebFence
+        ||!RoadHit.ImpactPoint.Equals(CameraHit.ImpactPoint,.1)||FMath::Abs(RoadHit.ImpactPoint.X-788080)>5.)
+     {Finish(false,TEXT("T02 road fence visibility or Web camera occluder"));return;}
+     UE_LOG(LogTemp,Display,TEXT("S47 T02 fence post map=%s camera=%s impact=%s shadow=0"),
+        *MapFence->GetPathName(),*WebFence->GetPathName(),*RoadHit.ImpactPoint.ToString());
+     if(FenceCycle965)
+     {
+      FCollisionQueryParams OtherQuery965=PostQuery;
+      OtherQuery965.AddIgnoredComponent(MapFence);
+      FHitResult OtherHit965;
+      if(W->LineTraceSingleByChannel(OtherHit965,PostFrom,PostTo,ECC_Visibility,OtherQuery965))
+      {Finish(false,TEXT("T02 secondary road blocker: ")+GetPathNameSafe(OtherHit965.GetComponent()));return;}
+      const int32 Index965=M->Web->NodeOf(WebFence);
+      if(Index965==INDEX_NONE||FenceNode->Comp.Get()!=WebFence||!WebFence->IsVisible()||M->Web->OutOfArea(WebFence)
+         ||(Pass965&&(Index965!=Node965||OriginalWeb965.Get()!=WebFence)))
+      {Finish(false,TEXT("T02 changed road Web node"));return;}
+      UE_LOG(LogTemp,Display,TEXT("S47 T02 cycle road pass=%d node=%d masked=1"),Pass965,Index965);
      }
      TInlineComponentArray<UStaticMeshComponent*> Parts(M->Web.Get());
      // The field kit replaces the four visible cubes. Only their collision and use traces stay live.
@@ -1437,6 +1935,41 @@ void FS47FreeformTest::Step(double Dt)
         &&Part(TEXT("T02CulvertRight"),FVector(788275,52790,-70),FVector(.2,1.,.72))&&Part(TEXT("T02CulvertInterior"),FVector(788200,52835,-67),FVector(1.3,.04,.64))
         &&Blockers==1,
         TEXT("T02 road walker, unique live marker, fence corner, four culvert parts and blocker")))return;
+     if(FenceCycle965&&!Pass965)
+     {
+      // World-area changes only, no player trip. Never use the old registry entry after Enter.
+      OriginalWeb965=WebFence;
+      Node965=M->Web->NodeOf(WebFence);
+      const auto Anchor965=A->Actor;
+      TWeakObjectPtr<ULevel> Road965=A->Actor->GetLevel();
+      M->World->Enter(TEXT("saro"));
+      auto* Away965=OriginalWeb965.Get();
+      FHitResult AwayRay965,AwayCamera965;
+      const bool WorldHit965=W->LineTraceSingleByChannel(AwayRay965,PostFrom,PostTo,ECC_Visibility,PostQuery);
+      const bool Camera965=Away965&&Away965->LineTraceComponent(AwayCamera965,PostFrom,PostTo,PostQuery)
+         &&AwayCamera965.GetComponent()==Away965&&AwayCamera965.ImpactPoint.Equals(CameraHit.ImpactPoint,.1);
+      const bool Restored965=Away965&&WorldHit965&&AwayRay965.GetComponent()==Away965
+         &&AwayRay965.ImpactPoint.Equals(CameraHit.ImpactPoint,.1)&&Away965->IsRegistered()&&M->World->Area==TEXT("saro")&&M->Web->Area()==TEXT("saro")
+         &&!M->World->bDriving&&Road965.IsValid()&&!Road965->bIsVisible
+         &&M->Web->NodeOf(Away965)==Node965&&M->Web->Node(Node965)&&M->Web->Node(Node965)->Comp.Get()==Away965
+         &&!Away965->ComponentHasTag(TEXT("S47.JunctionFenceMasked"))&&!Away965->bHiddenInGame&&Away965->CastShadow
+         &&!Away965->IsVisible()&&M->Web->OutOfArea(Away965)
+         &&Away965->GetCollisionEnabled()==ECollisionEnabled::QueryOnly
+         &&Away965->GetCollisionResponseToChannel(ECC_Visibility)==ECR_Block
+         &&Away965->GetCollisionResponseToChannel(ECC_GameTraceChannel1)==ECR_Ignore;
+      UE_LOG(LogTemp,Display,TEXT("S47 T02 cycle away node=%d restored=%d camera=%d oldWorldHit=%d hit=%s"),
+         Node965,int32(Restored965),int32(Camera965),int32(WorldHit965),*GetPathNameSafe(AwayRay965.GetComponent()));
+      M->World->Enter(TEXT("road"));
+      Reg.RefreshIfNeeded(W);
+      A=Reg.Find(AreaKey,KindKey,PointKey);
+      if(!Restored965||!Camera965||!A||A->Source!=S47AnchorRegistry::ESource::LiveActor||!Anchor965.IsValid()
+         ||A->Actor!=Anchor965||A->Actor->GetWorld()!=W||A->Actor->GetLevel()!=Road965.Get()
+         ||!A->Actor->GetActorLocation().Equals(Raw,.1)||!A->bHasWorldUE||!A->WorldUE.Equals(Raw,.1)||!A->bHasAreaPosThree
+         ||M->Web->GetWorld()!=W||M->Web->Area()!=AlarmLeg||!A->Actor->ActorHasTag(Tag)
+         ||!S47Three::ToUE(S47FieldFrame::Scene(*A,TEXT("saro"))).Equals(AtSaro,.1))
+      {Finish(false,TEXT("T02 departure or returned anchor"));return;}
+     }
+     }
     }
     // Match ResolveGroundUE's eight-query limit. Verify the only excluded layer is
     // the old Roswell road hidden by Enter. Never discard a blocker in this area.
@@ -1477,19 +2010,116 @@ void FS47FreeformTest::Step(double Dt)
         &&M->Player->EyeUE().Equals(FVector(800000.,58000.,-66.706024),5.)&&M->Omen&&M->Audio
         &&Entry&&Entry->AudioLeadS==5.5&&Entry->HoldS==160.&&!F.HasFinding(TEXT("field_manifest_d9_mile_post_7")),
         TEXT("separate live bearing and county bend, road eye 60 m south")))return;
+     const TCHAR* RoadOriginal=TEXT("/Game/Signal47/Baked/Caliche_TerrainRoads/SM_Baked_Caliche_TerrainRoads_b47b9676.SM_Baked_Caliche_TerrainRoads_b47b9676");
+     const TCHAR* RoadCopy=TEXT("/Game/Signal47/Maps/SM_ED128_N1243.SM_ED128_N1243");
+     const TCHAR* RoadProfileMesh=TEXT("/Game/Signal47/WorldEdits/Roads/SM_N1243_Profile.SM_N1243_Profile");
+     const TCHAR* RoadMesh=RoadEdit?RoadCopy:RoadWider?RoadProfileMesh:RoadOriginal;
+     if(RoadEdit||RoadWider||RoadStock)
+     {
+      int32 CountStrips=0;
+      for(AActor* RoadActor:A->Actor->GetLevel()->Actors)if(IsValid(RoadActor))
+      {
+       const auto* RoadRoot=Cast<UStaticMeshComponent>(RoadActor->GetRootComponent());
+       if(!RoadRoot||!RoadRoot->GetStaticMesh())continue;
+       const FString StripPath=RoadRoot->GetStaticMesh()->GetPathName();
+       if(StripPath==RoadCopy||StripPath==RoadOriginal||StripPath==RoadProfileMesh)++CountStrips;
+      }
+      if(CountStrips!=1){Finish(false,TEXT("N1243 requires one road strip"));return;}
+     }
+     int32 RoadErrors=0;
      for(bool Complex:{false,true})
      {
       FHitResult Hit;
       bool Blocked=false;
       if(!RoadTrace(Complex,Hit,Blocked)||!Blocked){Finish(false,TEXT("missing active road crown"));return;}
-      const auto* Crown=Cast<UStaticMeshComponent>(Hit.GetComponent());
+      auto* Crown=Cast<UStaticMeshComponent>(Hit.GetComponent());
       if(Hit.bStartPenetrating||Hit.ImpactNormal.Z<.8||!Hit.ImpactPoint.Equals(Raw,.1)
          ||!Hit.GetActor()||Hit.GetActor()->GetLevel()!=A->Actor->GetLevel()||Hit.GetActor()->IsHidden()
          ||!Crown||!Crown->IsRegistered()||!Crown->IsVisible()||Crown->bHiddenInGame||!Crown->GetStaticMesh()
-         ||Crown->GetStaticMesh()->GetPathName()!=TEXT("/Game/Signal47/Baked/Caliche_TerrainRoads/SM_Baked_Caliche_TerrainRoads_b47b9676.SM_Baked_Caliche_TerrainRoads_b47b9676"))
+         ||Crown->GetStaticMesh()->GetPathName()!=RoadMesh)
       {Finish(false,TEXT("bearing road crown changed or obstructed by ")+GetPathNameSafe(Hit.GetComponent())+TEXT(" at ")+Hit.ImpactPoint.ToString());return;}
+      if(RoadEdit||RoadWider||RoadStock)
+      {
+       if(!S47FreeformTerrain::IsOn(M->Web.Get())||!S47RoadTerrain::LivingRoadsEnabled()
+          ||!M->Web->IsDetachedBakedTerrainNode(1243)||!Hit.GetActor()->ActorHasTag(TEXT("S47Scope.RoadOnly"))
+          ||Hit.GetActor()->GetRootComponent()!=Crown||!Crown->GetComponentTransform().Equals(FTransform(FVector(800000,0,0)),.0001))
+       {Finish(false,TEXT("N1243 requires live road and detached original"));return;}
+       // ED128: interior samples on each of the six changed faces. Both references use the same XY.
+       struct FRoadSample {double X,Y,Stock,Edit;};
+       static constexpr FRoadSample Samples[]={
+        {800274.2000169,38312.0,-207.9980920,-207.9513707},
+        {800300.6000186,38488.0,-208.4930920,-208.4463707},
+        {800221.4000136,38224.0,-207.2405920,-207.2913707},
+        {800274.2000169,38576.0,-207.9980920,-207.9513707},
+        {800221.4000136,38488.0,-207.2405920,-207.2913707},
+        {800195.0000119,38312.0,-207.0755920,-207.1263707},
+       };
+       // ED163 wider: LOD0 vertex 1192, local X 480.00003 -> 482.00003 cm at Y 38400.
+       // Interior weights 0.78 / 0.11 / 0.11. Stock Z is interpolated at those same shifted XYs.
+       static constexpr FRoadSample WiderSamples[]={
+        {800494.7600272,38312.0,-212.5948421,-212.5168420},
+        {800507.9600238,38488.0,-213.2548421,-213.1768420},
+        {800455.1600288,38224.0,-211.3910920,-211.3618420},
+        {800428.7600272,38312.0,-210.8960920,-210.8668420},
+        {800494.7600272,38576.0,-212.5948421,-212.5168420},
+        {800455.1600288,38488.0,-211.3910920,-211.3618420},
+       };
+       const auto& Probes=RoadWider?WiderSamples:Samples;
+       int32 RoadIndex=-1;
+       for(const FRoadSample& Pt:Probes)
+       {
+        const FVector Target(Pt.X,Pt.Y,(RoadEdit||RoadWider)?Pt.Edit:Pt.Stock),Dz(0,0,5);
+        const double FloorCm=S47FarmWorld::FloorRoad(Pt.X*.01-8000.,Pt.Y*.01)*100.;
+        ++RoadIndex;
+        // Keep the unfiltered first hit as the verdict. Extra queries only explain overlapping owners.
+        FCollisionQueryParams RoadQ(SCENE_QUERY_STAT(S47RoadEdit),Complex);
+        FHitResult Contact,DirectRoad;
+        const bool FirstRoad=W->LineTraceSingleByChannel(Contact,Target+Dz,Target-Dz,ECC_Visibility,RoadQ);
+        const bool DirectOk=Crown->LineTraceComponent(DirectRoad,Target+Dz,Target-Dz,RoadQ);
+        auto ReportRoad=[&](int32 Rank,bool Found,const FHitResult& SampleHit)
+        {
+         const auto* Part=Found?SampleHit.GetComponent():nullptr;
+         const auto* MeshPart=Cast<UStaticMeshComponent>(Part);
+         const auto* OwnerRoad=Part?Part->GetOwner():nullptr;
+         const int32 WebId=Part&&OwnerRoad==M->Web.Get()?M->Web->NodeOf(Part):INDEX_NONE;
+         const auto* NodeRoad=WebId>=0?M->Web->Node(WebId):nullptr;
+         const auto* RoadParent=NodeRoad&&NodeRoad->Parent>=0?M->Web->Node(NodeRoad->Parent):nullptr;
+         UE_LOG(LogTemp,Display,TEXT("S47 contact159 edit=%d complex=%d i=%d rank=%d hit=%d z=%.6f nz=%.6f crown=%d out=%d visible=%d hidden=%d ownerHidden=%d node=%d parent=%s part=%s mesh=%s"),
+          int32(RoadEdit||RoadWider),int32(Complex),RoadIndex,Rank,int32(Found),SampleHit.ImpactPoint.Z,SampleHit.ImpactNormal.Z,
+          int32(Part==Crown),int32(Part&&M->Web->OutOfArea(Part)),int32(Part&&Part->IsVisible()),int32(Part&&Part->bHiddenInGame),
+          int32(OwnerRoad&&OwnerRoad->IsHidden()),WebId,RoadParent?*RoadParent->Name:TEXT("-"),*GetPathNameSafe(Part),
+          MeshPart?*GetPathNameSafe(MeshPart->GetStaticMesh()):TEXT("-"));
+        };
+        ReportRoad(-1,DirectOk,DirectRoad);
+        FHitResult LayerRoad=Contact;
+        bool HasLayer=FirstRoad;
+        for(int32 Rank=0;;++Rank)
+        {
+         ReportRoad(Rank,HasLayer,LayerRoad);
+         if(RoadCycle&&HasLayer&&Rank>0)++RoadErrors; // also reject a hidden second hit after settling
+         if(!HasLayer)break;
+         if(Rank>=15||!LayerRoad.GetComponent()){++RoadErrors;break;}
+         RoadQ.AddIgnoredComponent(LayerRoad.GetComponent());
+         LayerRoad=FHitResult();
+         HasLayer=W->LineTraceSingleByChannel(LayerRoad,Target+Dz,Target-Dz,ECC_Visibility,RoadQ);
+        }
+        if(!FirstRoad||Contact.bStartPenetrating||Contact.GetComponent()!=Crown||Contact.ImpactNormal.Z<.95
+           ||!Contact.ImpactPoint.Equals(Target,.012)||!FMath::IsFinite(FloorCm)||FMath::Abs(FloorCm-Contact.ImpactPoint.Z)>.42
+           ||!DirectOk||DirectRoad.bStartPenetrating||DirectRoad.GetComponent()!=Crown||DirectRoad.ImpactNormal.Z<.95
+           ||!DirectRoad.ImpactPoint.Equals(Target,.012)||FMath::Abs(FloorCm-DirectRoad.ImpactPoint.Z)>.42)
+        {
+         ++RoadErrors;
+         UE_LOG(LogTemp,Display,TEXT("S47 drift159 complex=%d i=%d expected=%.6f observed=%.6f direct=%.6f floor=%.6f"),
+          int32(Complex),RoadIndex,Target.Z,Contact.ImpactPoint.Z,DirectRoad.ImpactPoint.Z,FloorCm);
+         continue;
+        }
+        UE_LOG(LogTemp,Display,TEXT("S47 N1243 edit=%d complex=%d x=%.5f y=%.5f z=%.6f floor=%.6f mesh=%s"),
+          int32(RoadEdit||RoadWider),int32(Complex),Pt.X,Pt.Y,Contact.ImpactPoint.Z,FloorCm,RoadMesh);
+       }
+      }
       UE_LOG(LogTemp,Display,TEXT("S47 bearing active crown complex=%d at %s"),int32(Complex),*Hit.ImpactPoint.ToString());
      }
+     if(RoadErrors){Finish(false,FString::Printf(TEXT("N1243 collision or floor drift errors=%d"),RoadErrors));return;}
      Snapshot=S47J::New();
     }
     if(TownPoint)
@@ -1528,7 +2158,7 @@ void FS47FreeformTest::Step(double Dt)
        }
       }
      }
-     const FVector Local=Pole?FVector(15,20.455504,2196.274601):FVector(8.6,12.747208,2315);
+     const FVector Local=Pole?FVector(15,20.455504,2196.274601):EdgeShift?FVector(8.7,12.74590387,2315):FVector(8.6,12.747208,2315);
      UE_LOG(LogTemp,Display,TEXT("S47: town point %s markers=%d references=%d eye=%s"),*PointCase,Count,References,*M->Player->EyeUE().ToString());
      if(!Check(Count==1&&References==1&&A->Actor->GetLevel()->bIsVisible&&M->World->Area==AlarmLeg&&!M->World->bDriving
         &&A->AreaPosThree.Equals(Local,.001)&&S47Three::ToUE(S47FieldFrame::Scene(*A,AlarmLeg)).Equals(Raw,.1)
@@ -1542,6 +2172,37 @@ void FS47FreeformTest::Step(double Dt)
       if(!RoadTrace(Complex,Hit,Blocked)){Finish(false,TEXT("invalid road trace at ")+PointCase);return;}
       if(Pole?Blocked:(!Blocked||Hit.bStartPenetrating||Hit.GetActor()!=Sign||!Hit.ImpactPoint.Equals(Raw+FVector(0,0,310),.1)))
       {Finish(false,TEXT("unexpected town aerial trace: ")+GetNameSafe(Hit.GetActor()));return;}
+     }
+     if(EdgeShift)
+     {
+      // Both simple and complex traces above already required the unique visible sign.
+      // Read the active collections consumed by the walker and truck, not the export.
+      const auto* EdgeLeg=M->World->LegArea(TEXT("road"));
+      if(!EdgeLeg||!Sign||!A->Actor->GetActorLocation().Equals(Raw,.001)||!A->WorldUE.Equals(Raw,.001)
+         ||!Sign->GetActorLocation().Equals(Raw,.001)||!A->Actor->ActorHasTag(TEXT("S47Anchor.Group.roadside")))
+      {Finish(false,TEXT("missing shifted caliche_edge pairing or drive leg"));return;}
+      const auto& EdgeWalk=M->Web->Colliders();
+      auto EdgePost=[&](double PostX,double PostZ,int32 Expected)
+      {
+       auto Matches=[&](const auto& Rect)
+       {
+        return FMath::Abs(Rect.MinX-(PostX-.15))<1.e-6&&FMath::Abs(Rect.MaxX-(PostX+.15))<1.e-6
+          &&FMath::Abs(Rect.MinZ-(PostZ-.15))<1.e-6&&FMath::Abs(Rect.MaxZ-(PostZ+.15))<1.e-6;
+       };
+       int32 FootCount=0,VehicleCount=0;
+       for(const auto& Rect:EdgeWalk)if(Matches(Rect))
+       {
+        if(!Rect.bEnabled)return false;
+        ++FootCount;
+       }
+       for(const auto& Box:EdgeLeg->Obstacles)if(!Box.bCircle&&Matches(Box))++VehicleCount;
+       UE_LOG(LogTemp,Display,TEXT("S47 edge post x=%.2f z=%.2f walk=%d drive=%d"),PostX,PostZ,FootCount,VehicleCount);
+       return FootCount==Expected&&VehicleCount==Expected;
+      };
+      if(!Check(EdgePost(8007.30,2315.,1)&&EdgePost(8010.10,2315.,1)
+         &&EdgePost(8007.20,2315.,0)&&EdgePost(8010.,2315.,0)
+         &&EdgePost(8007.20,2335.,0)&&EdgePost(8010.,2335.,0),
+         TEXT("caliche_edge shifted 10 cm, two sign hits and both live road walk and drive pairs only")))return;
      }
      Snapshot=S47J::New();
     }
@@ -2872,7 +3533,11 @@ void FS47FreeformTest::Step(double Dt)
    const FString Base=FPaths::GetPath(User);
    int32 Modes=0,Dirs=0,Cases=0,Seeds=0,Users=0;
    int32 Probes=0;
-   bool Clean=Switches.Contains(TEXT("S47Freeform"))&&(TownArg==TEXT("T1")||TownArg==TEXT("T2")||TownArg==TEXT("T5"))
+   bool Clean=Switches.Contains(TEXT("S47Freeform"))&&(TownArg==TEXT("T1")||TownArg==TEXT("T2")||TownArg==TEXT("T5")
+#if WITH_EDITOR
+    ||(TownArg==TEXT("T4")&&SeedText==TEXT("470047")&&Switches.Contains(TEXT("unattended"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47TownMidnightProbe")))
+#endif
+   )
     &&SeedText.Len()<=9&&FCString::Atoi(*SeedText)>0&&SeedText==FString::FromInt(FCString::Atoi(*SeedText));
    for(const FString& Arg:Switches)
    {
@@ -2981,6 +3646,402 @@ void FS47FreeformTest::Step(double Dt)
   if(IConsoleVariable* Sc=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.ui.ShopClear")))Sc->Set(0,ECVF_SetByCode); // SHOP-CLEAR-20261125: these journeys press the old counter's keys by their labels ("drive relay / $25"); the plain list is checked by S47ShopClear::SelfTest
  }
 #if !UE_BUILD_SHIPPING
+#if WITH_EDITOR && PLATFORM_LINUX
+ if(Return811)
+ {
+  Age+=FMath::Min(Dt,.2);
+  if(Age>60){Finish(false,TEXT("desk return timeout"));return;}
+  if(Hold>0){Hold-=Dt;return;}
+  if(!M||!M->Flow||M->Flow->bStarting||M->Flow->bRestoringNow||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()
+    ||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->World||!M->Office||!M->Office->Ready())return;
+  if(Stage==0)
+  {
+   if(Age<3)return;
+   const FString File811=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("dale-edge.json"));
+   struct stat St811{};
+   struct statvfs Mount811{};
+   FString Text811;
+   if(!Check(M->Flow->bDevRun&&!M->Office->HasKey()&&!M->Office->HasFieldSheet()
+    &&::lstat(TCHAR_TO_UTF8(*File811),&St811)==0&&S_ISREG(St811.st_mode)&&St811.st_size>0&&St811.st_size<16777216
+    &&::statvfs(TCHAR_TO_UTF8(*File811),&Mount811)==0&&(Mount811.f_flag&ST_RDONLY)
+    &&FFileHelper::LoadFileToString(Text811,*File811),TEXT("read-only 631 field sheet save")))return;
+   const auto Save811=S47J::Read(Text811);
+   if(!Check(Save811&&S47J::Str(Save811,TEXT("sessionMode"))==TEXT("freeform")&&S47J::Str(Save811,TEXT("area"))==TEXT("saro"),
+    TEXT("Freeform SARO save")))return;
+   const auto Pose811=S47J::Obj(Save811,TEXT("pose")),Room811=S47J::Obj(Save811,TEXT("office"));
+   if(!Check(Pose811&&Room811&&FMath::Abs(S47J::Num(Pose811,TEXT("x"),999.)-.05)<.00001
+    &&FMath::Abs(S47J::Num(Pose811,TEXT("z"),999.)-9.05)<.00001&&FMath::Abs(S47J::Num(Pose811,TEXT("y"),999.))<.001
+    &&S47J::Num(Room811,TEXT("interiorLayout"))==2&&S47J::Bool(Room811,TEXT("hasFieldSheet"))
+    &&S47J::Bool(Room811,TEXT("entered"))&&S47J::Bool(Room811,TEXT("doorOpen")),TEXT("ED803 original edge, field sheet and door")))return;
+   US47Flow::FStart Start811;Start811.bDev=true;Start811.State=Save811;M->Flow->StartGame(Start811);++Restores;
+   Go(1,.65);return;
+  }
+  auto& A811=*M->Player;
+  const auto At811=[&](double X,double Z)
+  {
+   return FMath::Abs(A811.Pos.X-X)<1.e-5&&FMath::Abs(A811.Pos.Z-Z)<1.e-5&&FMath::Abs(A811.FloorY)<.001
+    &&A811.Walkable(X,Z)&&M->Office->Contains(A811.Pos);
+  };
+  if(!Check(Stage==1&&Restores==1&&M->Freeform->Director&&M->IsFreeform()&&M->World->Area==TEXT("saro")&&M->Web->Area()==TEXT("saro")
+    &&M->Office->HasFieldSheet()&&M->Office->DoorOpen()&&FMath::Abs(A811.Radius-.27)<1.e-6,TEXT("office restored with field sheet")))return;
+  const double Delta811=Moved811?.02:0.;
+  int32 Desks811=0,Chairs811=0;
+  double Near811=-1.;
+  for(const auto& Box811:M->Web->Colliders())
+  {
+   if(!Box811.bEnabled)continue;
+   if(Box811.Id==TEXT("office:deskFoot"))
+   {
+    ++Desks811;
+    if(!Check(FMath::Abs(Box811.MinZ-9.31-Delta811)<1.e-6&&FMath::Abs(Box811.MaxZ-10.16-Delta811)<1.e-6
+      &&FMath::Abs(Box811.MinX+.47)<1.e-6&&FMath::Abs(Box811.MaxX-1.21)<1.e-6
+      &&Box811.MinY<=0&&Box811.MaxY>=0,TEXT("actual target desk footprint")))return;
+   }
+   if(Box811.Id==TEXT("office:chairFoot"))
+   {
+    ++Chairs811;
+    Near811=FVector2D(.05-FMath::Clamp(.05,Box811.MinX,Box811.MaxX),9.05-FMath::Clamp(9.05,Box811.MinZ,Box811.MaxZ)).Size();
+   }
+  }
+  UE_LOG(LogTemp,Display,TEXT("S47 ED811 loaded dy=%.6f x=%.6f z=%.6f chair_distance=%.6f penetration=%.6f"),
+   Delta811,A811.Pos.X,A811.Pos.Z,Near811,A811.Pos.Z+A811.Radius-9.31-Delta811);
+  if(!Check(Desks811==1&&Chairs811==1&&Near811>=0.&&At811(.05,Moved811?9.05:9.038),TEXT("expected desk clearance before input")))return;
+  // Force no displacement except production MoveBy. Keep contact at the front while sliding along the face.
+  A811.MoveBy(0.,.08);
+  if(!Check(At811(.05,9.04+Delta811),TEXT("target desk clips forward step")))return;
+  A811.MoveBy(-.10,.04);
+  if(!Check(At811(-.05,9.04+Delta811),TEXT("slide across desk front without entering")))return;
+  A811.MoveBy(.10,-.20);
+  if(!Check(At811(.05,8.84+Delta811),TEXT("reverse out of desk contact")))return;
+  A811.MoveBy(0.,.25);
+  if(!Check(At811(.05,9.04+Delta811),TEXT("return to target desk face")))return;
+  Finish(true,TEXT("631 save and desk walk"));return;
+ }
+ if(Desk803)
+ {
+  Age+=FMath::Min(Dt,.2);
+  if(Age>60){Finish(false,TEXT("desk timeout"));return;}
+  if(Hold>0){Hold-=Dt;return;}
+  if(!M||!M->Flow||M->Flow->bStarting||M->Flow->bRestoringNow||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()
+    ||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->Inter||!M->UI||!M->World||!M->Office||!M->Office->Ready())return;
+  auto& Office803=*M->Office;
+  auto& Walker803=*M->Player;
+  AS47Web* Web803=M->Web;
+  if(Stage==0)
+  {
+   if(Age<4||!Office803.KeyPlacedOnDresser())return;
+   if(!Check(M->Flow->bDevRun&&M->Freeform->Director&&M->World->Area==TEXT("saro")&&Web803->Area()==TEXT("saro")
+     &&!Office803.HasKey()&&!Office803.HasFieldSheet(),TEXT("fresh Operations trial with real dresser key")))return;
+   M->UI->Close(true);M->Freeform->Director->Stop();
+   Walker803.Place(-3.8,5.96,0);Go(1,.4);return;
+  }
+  if(Stage==1)
+  {
+   if(!Check(Office803.Use(TEXT("office:key"))&&Office803.HasKey(),TEXT("take Operations spare in reach")))return;
+   Walker803.Place(.47,6.28,UE_DOUBLE_PI);Go(2,.3);return;
+  }
+  if(Stage==2)
+  {
+   if(!Check(Office803.Use(TEXT("office:door"))&&Office803.WasUnlocked(),TEXT("unlock Operations door")))return;
+   Go(3,.8);return;
+  }
+  // Original front 9.31 minus capsule radius. Use a point just inside the *new* clearance.
+  if(Stage==3)
+  {
+   if(!Office803.DoorOpen())return;
+   Walker803.Place(.05,9.05,UE_DOUBLE_PI);
+   const FVector Aim803=FVector(.05,.8055,9.53)-FVector(.05,Walker803.FloorY+Walker803.Eye,9.05);
+   Walker803.Pitch=FMath::Atan2(Aim803.Y,.48);
+   Go(4,.6);return;
+  }
+  if(!Check((Stage==4||Stage==5)&&Restores==Stage-4&&Office803.DoorOpen()&&Office803.WasUnlocked()
+    &&M->World->Area==TEXT("saro")&&Web803->Area()==TEXT("saro")&&Office803.Contains(Walker803.Pos)
+    &&Walker803.Walkable(.05,9.05)&&FMath::Abs(Walker803.Radius-.27)<1.e-6
+    &&FMath::Abs(Walker803.Pos.X-.05)<.00001&&FMath::Abs(Walker803.Pos.Z-9.05)<.00001
+    &&FMath::Abs(Walker803.FloorY)<.001,TEXT("new one-centimetre desk clearance retained")))return;
+  TArray<FString> Details803;
+  bool Good803=Office803.AuditDocumentArt(Details803);
+  Good803&=S47OfficeOwned::Audit(Web803,Details803);
+  for(const FString& Detail803:Details803)UE_LOG(LogTemp,Display,TEXT("S47 ED803 %s"),*Detail803);
+  if(!Check(Good803,TEXT("original document and owned-prop audits")))return;
+  const auto Mesh803=[&](const TCHAR* Name803,const FVector& At803)->UStaticMeshComponent*
+  {
+   UStaticMeshComponent* Found803=nullptr;
+   for(int32 Index803=0;Index803<Web803->PartCount();++Index803)
+   {
+    const auto* Node803=Web803->Node(Index803);
+    if(!Node803||Node803->Name!=Name803)continue;
+    auto* Part803=Cast<UStaticMeshComponent>(Node803->Comp.Get());
+    if(Found803||!IsValid(Part803)||!Part803->IsRegistered()||!Part803->IsVisible()||Part803->bHiddenInGame
+       ||!IsValid(Part803->GetOwner())||Part803->GetOwner()->IsHidden()||!Part803->GetComponentLocation().Equals(At803,.001)
+       ||!S47Three::ToUE(Web803->NodeWorldThree(Index803).GetLocation()).Equals(At803,.001))return nullptr;
+    Found803=Part803;
+   }
+   return Found803;
+  };
+  const auto* Table803=Mesh803(TEXT("office:desk"),{37,975,1});
+  if(!Check(Table803&&Table803->GetOwner()->ActorHasTag(TEXT("S47SaroPart.dale.dale-worktable"))
+    &&Table803->GetOwner()->GetActorGuid().ToString()==TEXT("01A273306EF378D881CF3D25156774DD")
+    &&Web803->NodeWorldThree(Web803->NodeOf(Table803)).GetRotation().Equals(S47Three::Euler(0,UE_DOUBLE_PI,0),.00001)
+    &&GetPathNameSafe(Table803->GetMaterial(0))==TEXT("/Game/Free/Office/retro_office_props/Materials/17_-_Default.17_-_Default")
+    &&Mesh803(TEXT("officeOwned:deskArchiveBox"),{37,985,.8})&&Mesh803(TEXT("office:deskLamp"),{-24,972,79}),
+    TEXT("ED800 desk GUID material node yaw and lamp and archive box")))return;
+  struct FPaper803 {const TCHAR* Name;const TCHAR* Use;FVector At;};
+  const FPaper803 Sheets803[]={
+   {TEXT("office:deskForms"),TEXT("office:desk"),{39,952,80.44}},
+   {TEXT("office:fieldFolder"),TEXT("office:folder"),{5,953,80.55}},
+   {TEXT("office:workingIndex"),TEXT("office:index"),{-28,954,80.44}},
+   {TEXT("office:clippings"),TEXT("office:clippings"),{79,975,80.46}},
+   {TEXT("office:foldedNote"),TEXT("office:note"),{102,949,80.43}},
+   {TEXT("office:contactCard"),TEXT("office:contact"),{76,944,80.42}}};
+  for(const auto& Sheet803:Sheets803)
+  {
+   const auto* Paper803=Mesh803(Sheet803.Name,Sheet803.At);
+   if(!Check(Paper803&&Office803.Object(Sheet803.Use).I==Web803->NodeOf(Paper803)
+      &&Paper803->GetCollisionResponseToChannel(ECC_GameTraceChannel1)==ECR_Block,
+      FString(TEXT("real desk paper and use: "))+Sheet803.Name))return;
+  }
+  int32 Feet803=0,Task803=0,Bounce803=0;
+  for(const auto& Foot803:Web803->Colliders())if(Foot803.Id==TEXT("office:deskFoot"))
+  {
+   ++Feet803;
+   Good803&=Foot803.bEnabled&&FMath::Abs(Foot803.MinX+.47)<.00001&&FMath::Abs(Foot803.MaxX-1.21)<.00001
+    &&FMath::Abs(Foot803.MinZ-9.33)<.00001&&FMath::Abs(Foot803.MaxZ-10.18)<.00001;
+  }
+  for(auto* Light803:TInlineComponentArray<URectLightComponent*>(Web803))
+  {
+   const bool IsTask803=Light803->GetName()==TEXT("OperationsDeskLight");
+   if(!IsTask803&&Light803->GetName()!=TEXT("OperationsDesktopBounce"))continue;
+   if(IsTask803)++Task803;else ++Bounce803;
+   Good803&=Light803->IsRegistered()&&Light803->GetComponentLocation().Equals(IsTask803?FVector(-24,961,103):FVector(37,975,84),.001)
+    &&(!IsTask803||(Light803->IsVisible()&&FMath::Abs(Light803->Intensity-2.4f)<.001f));
+  }
+  if(!Check(Good803&&Feet803==1&&Task803==1&&Bounce803==1,TEXT("unique moved desk collider and lights")))return;
+  const FString Hit803=M->Inter->Pick(Walker803.EyeUE(),Walker803.ForwardUE());
+  if(!Check(Hit803==TEXT("office:folder")&&Walker803.OnUse&&!M->Inter->LabelOf(Hit803).IsEmpty(),TEXT("live desk folder ray")))return;
+  if(Stage==4)
+  {
+   Walker803.OnUse(Hit803);
+   if(!Check(Office803.HasFieldSheet(),TEXT("real field sheet acquired")))return;
+   M->UI->Close(true);
+   if(!Restore(TEXT("dale-edge")))return;
+   Go(5,.8);return;
+  }
+  if(!Check(Office803.HasFieldSheet(),TEXT("field sheet retained after disk Continue")))return;
+  Finish(true,TEXT("Dale desk edge and disk Continue"));return;
+ }
+ if(LampProbe)
+ {
+  Age+=FMath::Min(Dt,.2);
+  if(Age>60){Finish(false,TEXT("safelight route timeout"));return;}
+  if(Hold>0){Hold-=Dt;return;}
+  if(!M||!M->Flow||M->Flow->bStarting||M->Flow->bRestoringNow||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()
+   ||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->Inter||!M->UI||!M->World)return;
+  auto& Session=*M->Freeform;
+  if(!Session.Darkroom||!Session.Director)return;
+  auto& Lab=*Session.Darkroom;
+  auto& Walker=*M->Player;
+  const FVector Target(12.828,1.35,LampEdit?-2.15:-2.05);
+  const auto Lamps=[&](bool Red)
+  {
+   const FS47Light White=M->Web->Light(TEXT("lab.normal")),Safe=M->Web->Light(TEXT("lab.safelight"));
+   return White&&Safe&&FMath::IsNearlyEqual(White.Intensity(),Red?0.f:1.f)&&FMath::IsNearlyEqual(Safe.Intensity(),Red?1.f:0.f);
+  };
+  if(Stage==0)
+  {
+   if(Age<3)return;
+   M->UI->Close(true);Session.Director->Stop();
+   if(!Check(M->Flow->bDevRun&&M->World->Area==TEXT("saro")&&Session.HasPowerForReactiveLight()&&!Lab.SafelightOn()&&Lamps(false),
+      TEXT("fresh powered lab starts under white light")))return;
+   Walker.Place(Target.X+.9,Target.Z,UE_DOUBLE_PI/2);
+   const FVector Aim=Target-FVector(Walker.Pos.X,Walker.FloorY+Walker.Eye,Walker.Pos.Z);
+   Walker.Yaw=FMath::Atan2(-Aim.X,-Aim.Z);
+   Walker.Pitch=FMath::Atan2(Aim.Y,FVector2D(Aim.X,Aim.Z).Size());
+   Go(1,.45);return;
+  }
+  if(!Check(FMath::Abs(Walker.Pos.X-(Target.X+.9))<.01&&FMath::Abs(Walker.Pos.Z-Target.Z)<.01,
+     TEXT("lab position retained without relocation")))return;
+  if(!Check(Lab.InteractionPoint().Equals(Target,.00001),TEXT("safelight position follows the level")))return;
+  if(Stage==1||Stage==2||Stage==5)
+  {
+   const FVector Eye=Walker.EyeUE();
+   const FString Id=M->Inter->Pick(Eye,Walker.ForwardUE());
+   if(!Check(Id==FS47Darkroom::SwitchId&&Walker.OnUse&&!M->Inter->LabelOf(Id).IsEmpty(),TEXT("native forward ray sees the usable switch")))return;
+   const FVector Other(12.828,1.35,LampEdit?-2.05:-2.15);
+   if(!Check(M->Inter->Pick(Eye,S47Three::ToUE(Other)-Eye)!=Id,TEXT("no switch hit at the other wall position")))return;
+   if(Stage==1)
+   {
+    Walker.OnUse(Id);
+    if(!Check(Lab.SafelightOn()&&Lamps(true),TEXT("physical input selected red")))return;
+    if(!Restore(TEXT("safelight-red")))return;
+    Go(2,.55);return;
+   }
+   if(Stage==2)
+   {
+    if(!Check(Restores==1&&Session.HasPowerForReactiveLight()&&Lab.SafelightOn()&&Lamps(true),TEXT("Continue restored the powered red circuit")))return;
+    Session.SetPowerFault(true);Go(3,1.2);return;
+   }
+   Walker.OnUse(Id);
+   if(!Check(!Lab.SafelightOn()&&Lamps(false),TEXT("physical input returned to white")))return;
+   Finish(true,TEXT("isolated safelight and disk Continue"));return;
+  }
+  if(Stage==3)
+  {
+   if(!Check(!Session.HasPowerForReactiveLight()&&Lab.SafelightOn(),TEXT("power fault retains the switch setting")))return;
+   Session.SetPowerFault(false);Go(4,1.2);return;
+  }
+  if(Stage==4)
+  {
+   if(!Check(Session.HasPowerForReactiveLight()&&Lab.SafelightOn()&&Lamps(true),TEXT("power restored with the switch still red")))return;
+   Go(5,.2);return;
+  }
+  Finish(false,TEXT("invalid safelight stage"));return;
+ }
+#endif
+ if(ShopProbe)
+ {
+  Age+=FMath::Min(Dt,.2);
+  if(Age>90){if(M&&M->Player)M->Player->TestMove.Reset();Finish(false,TEXT("souvenir route timeout"));return;}
+  if(Hold>0){Hold-=Dt;return;}
+  if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!M->World||!M->Player||!M->UI)return;
+  auto& A=*M->Player;
+  const FString DoorId=TEXT("souvenirDoor");
+  const double DZ=ShopEdit?.1:0., Z=2066.8+DZ;
+  if(Stage==1||Stage==6)
+  {
+   // Independent readback of the seven caliche_street.json offsets. The original
+   // -90 degree yaw maps a local (X,Y,Z) to (-Z,Y,X) in Three metres.
+   const FVector ShopPivot(8025.,4.952807474136353,2064.+DZ);
+   const FVector LocalAt[]={{-1.7,2.485,4.88},{2.8,2.485,4.88},{-3.7,4.1,5.05},{0.,4.1,5.05},{3.7,4.1,5.05},
+                            {-1.7,3.22,1.7},{2.,3.22,1.7}};
+   const float Nominal[]={40.f,35.f,35.f,35.f,35.f,160.f,110.f};
+   const int32 ShopCircuit=M->Web->FloodSet(TEXT("town"));
+   const double ShopHour=M->Freeform->Clock()/3600.;
+   const double ShopSky=M->Life&&M->Life->Sky?M->Life->Sky->Daylight():-1.;
+   // Endpoints of ExteriorDaylightMask(town,1), independently from LitLevel.
+   const bool ShopDark=Stage==6;
+   if(!FMath::IsFinite(ShopSky)||!FMath::IsFinite(ShopHour)||ShopCircuit<0
+      ||(ShopDark?(ShopHour<21.||ShopHour>=22.||ShopSky!=0.||!(M->Web->FloodPool(ShopCircuit,1).A>.001f))
+                  :(ShopHour<8.||ShopHour>=9.||ShopSky<.35))
+      ||M->Web->ExteriorDaylightMask(ShopCircuit,1)!=(ShopDark?1.f:0.f))
+   {Finish(false,TEXT("souvenir actual daylight, night or town supply"));return;}
+   int32 Matched=0;
+   for(const TCHAR* FixtureId:{TEXT("souvenirShell"),TEXT("souvenirInterior")})
+   {
+    const bool Inside=FCString::Strcmp(FixtureId,TEXT("souvenirInterior"))==0;
+    const auto* Fixture=AS47Props::PlacedMesh(FixtureId);
+    const bool ExpectOn=Inside||ShopDark;
+    const float LevelK=AS47Props::LitLevel(FixtureId);
+    if(!IsValid(Fixture)||!Fixture->IsRegistered()||Fixture->GetOwner()!=M->Web.Get()||!Fixture->bHiddenInGame
+       ||!Fixture->GetComponentLocation().Equals(S47Three::ToUE(ShopPivot),.01)
+       ||!FMath::IsFinite(LevelK)||LevelK!=(ExpectOn?1.f:0.f))
+    {Finish(false,TEXT("souvenir practical owner or circuit"));return;}
+    for(USceneComponent* Child:Fixture->GetAttachChildren())
+    {
+     const auto* Light=Cast<URectLightComponent>(Child);
+     if(!Light)continue;
+     int32 Slot=INDEX_NONE;
+     for(int32 J=Inside?5:0;J<(Inside?7:5);++J)
+      if(Light->GetRelativeLocation().Equals(S47Three::ToUE(LocalAt[J]),.01)){Slot=J;break;}
+     if(Slot<0||(Matched&(1<<Slot))||Light->GetOuter()!=Fixture||Light->GetOwner()!=M->Web.Get()
+        ||!Light->IsRegistered()||Light->GetAttachParent()!=Fixture||Light->bHiddenInGame
+        ||Light->IsVisible()!=ExpectOn||!FMath::IsFinite(Light->Intensity)||Light->IntensityUnits!=ELightUnits::Lumens
+        ||Light->Intensity!=(ExpectOn?Nominal[Slot]:0.f))
+     {Finish(false,TEXT("souvenir practical duplicate, visibility or power"));return;}
+     const FVector P0=LocalAt[Slot], Actual=Light->GetComponentLocation();
+     if(!Actual.Equals(S47Three::ToUE(ShopPivot+FVector(-P0.Z,P0.Y,P0.X)),.01))
+     {Finish(false,TEXT("souvenir practical world position"));return;}
+     Matched|=1<<Slot;
+     UE_LOG(LogTemp,Display,TEXT("S47 ShopLight stage=%d slot=%d id=%s xyz=%.4f,%.4f,%.4f visible=%d intensity=%.4f hour=%.6f daylight=%.6f"),
+       Stage,Slot,FixtureId,Actual.X,Actual.Y,Actual.Z,int32(Light->IsVisible()),Light->Intensity,ShopHour,ShopSky);
+    }
+   }
+   if(Matched!=127){Finish(false,TEXT("souvenir practical missing"));return;}
+  }
+  auto Ready=[&](bool Open)
+  {
+   auto* W=M->Web.Get();FVector Offset,Middle,Normal;
+   int32 Leaves=0;
+   for(const FS47Rect& R:W->Colliders())if(R.Id==TEXT("access:door:Souvenir"))
+   {
+    if(R.bEnabled==Open||FMath::Abs(R.MinX-8020.39)>.001||FMath::Abs(R.MaxX-8020.61)>.001||
+       FMath::Abs(R.MinZ-(Z-.46))>.001||FMath::Abs(R.MaxZ-(Z+.46))>.001)return false;
+    ++Leaves;
+   }
+   return Leaves==1&&!M->World->bDriving&&W->Area()==TEXT("diner")&&A.Radius==.27
+     &&S47CalicheAccess::SouvenirOffset(W,Offset)&&Offset.Equals(FVector(0,0,DZ),.0001)
+     &&S47CalicheAccess::DoorAt(TEXT("Souvenir"),Middle,Normal)&&Middle.Equals(FVector(8020.5,4.952807474,Z),.001)&&Normal.Equals(FVector(-1,0,0))
+     &&S47CalicheAccess::SameDoor(TEXT("Souvenir"),DoorId)&&S47CalicheAccess::IsOpen(DoorId)==Open
+     &&W->Obj(TEXT("world.town.proxies.souvenirDoor")).WorldPosition().Equals(FVector(8020.4,6.052807474,Z),.002)
+     &&W->Obj(TEXT("world.town.proxies.souvenir")).WorldPosition().Equals(FVector(8020.4,6.402807474,2062.3+DZ),.002)
+     &&W->Obj(TEXT("world.town.proxies.souvenirSign")).WorldPosition().Equals(FVector(8020.48,8.332807474,2064.+DZ),.002);
+  };
+  auto Resolved=[&]()
+  {
+   return Ready(true)&&FMath::Abs(A.Pos.X-8020.50)<.001&&FMath::Abs(A.Pos.Z-(ShopEdit?2066.672:2066.600))<.001
+     &&A.Pos.Z-A.Radius>Z-.5&&A.Pos.Z+A.Radius<Z+.5&&A.Walkable(A.Pos.X,A.Pos.Z);
+  };
+  if(Stage==0)
+  {
+   if(Age<3)return;
+   M->UI->Close(true);M->World->PlaceTruck(TEXT("diner"));M->World->Enter(TEXT("diner"));Go(1,1.);return;
+  }
+  if(Stage==1)
+  {
+   if(!Check(Ready(true),FString::Printf(TEXT("souvenir door, open leaf, window, door proxy and painted sign at delta %.3f"),DZ)))return;
+   A.Place(8019.4,Z,-UE_DOUBLE_HALF_PI);Go(2,.5);return;
+  }
+  if(Stage==2)
+  {
+   if(!Check(Ready(true)&&FMath::Abs(A.Pos.X-8019.4)<.01&&FMath::Abs(A.Pos.Z-Z)<.01&&S47CalicheAccess::UseDoor(DoorId)&&Ready(false),TEXT("souvenir approach clear and door closed by ID")))return;
+   A.TestMove=FVector2D(0,-1);Go(3,1.4);return;
+  }
+  if(Stage==3)
+  {
+   A.TestMove.Reset();
+   if(!Check(Ready(false)&&FMath::Abs(A.Pos.X-8020.12)<.01&&FMath::Abs(A.Pos.Z-Z)<.01,
+      FString::Printf(TEXT("souvenir stopped at closed leaf %.4f %.4f"),A.Pos.X,A.Pos.Z)))return;
+   if(!Check(S47CalicheAccess::UseDoor(DoorId)&&Ready(true),TEXT("souvenir opens by live proxy ID")))return;
+   A.TestMove=FVector2D(0,-1);Go(4);return;
+  }
+  if(Stage==4)
+  {
+   if(A.Pos.X<8021.5&&Age-At<4)return;
+   A.TestMove.Reset();FString Room;
+   if(!Check(Ready(true)&&A.Pos.X>=8021.5&&FMath::Abs(A.Pos.Z-Z)<.01&&S47CalicheAccess::RoomAt(A.Pos,Room)&&Room==TEXT("Souvenir"),
+     FString::Printf(TEXT("souvenir walked inside %.4f %.4f"),A.Pos.X,A.Pos.Z)))return;
+   A.TestMove=FVector2D(0,1);Go(5);return;
+  }
+  if(Stage==5)
+  {
+   if(A.Pos.X>8019.9&&Age-At<4)return;
+   A.TestMove.Reset();
+   if(!Check(Ready(true)&&A.Pos.X<=8019.9&&FMath::Abs(A.Pos.Z-Z)<.01,
+     FString::Printf(TEXT("souvenir walked outside %.4f %.4f"),A.Pos.X,A.Pos.Z)))return;
+   RestorePatch=[this,DoorId](const S47J::FObj& State)
+   {
+    const auto Pose=S47J::Obj(State,TEXT("pose"));
+    if(!Check(Pose&&S47J::Obj(State,TEXT("truckPose"))&&S47J::Str(State,TEXT("area"))==TEXT("diner")
+       &&S47J::Bool(S47J::Obj(State,TEXT("calicheAccessDoors")),TEXT("Souvenir"))
+       &&S47CalicheAccess::UseDoor(DoorId)&&!S47CalicheAccess::IsOpen(DoorId),
+       TEXT("souvenir saved open, live door closed before Continue")))return;
+    S47J::Set(Pose,TEXT("x"),8020.50);S47J::Set(Pose,TEXT("z"),2066.60);
+   };
+   if(!Restore(TEXT("souvenir-legacy")))return;
+   if(!Check(M->Player.Get()==&A&&Resolved(),FString::Printf(TEXT("souvenir immediate restore %.5f %.5f"),M->Player->Pos.X,M->Player->Pos.Z)))return;
+   Go(7,1.);return;
+  }
+  if(Stage==7)
+  {
+   // Preserve the original one-second settled check before changing the clock.
+   if(!Resolved()||!M->Freeform->TestAdvance(21.*3600.-M->Freeform->Clock()))
+   {Finish(false,TEXT("souvenir unsettled before test dusk or clock advance failed"));return;}
+   Go(6,2.);return;
+  }
+  if(Stage==6&&Check(Resolved(),FString::Printf(TEXT("souvenir settled restore %.5f %.5f"),A.Pos.X,A.Pos.Z)))
+   Finish(true,TEXT("PARTIAL: souvenir proxies, closed stop, walking both ways and legacy-position disk Continue"));
+  return;
+ }
  if(FParse::Param(FCommandLine::Get(),TEXT("S47StaffRoomFreeformTest"))){S47MidnightStaffRoom::FreeformRouteStep(M,Dt,[this](bool bGood,const FString& Why){Finish(bGood,Why);});return;} // STAFF ROOM (route staff-room-freeform)
 #endif
  if(FParse::Param(FCommandLine::Get(),TEXT("S47LoggerJourneyTest"))){StepLoggerJourney(Dt);return;}
@@ -3079,7 +4140,27 @@ void FS47FreeformTest::Step(double Dt)
   auto* Leaf=Node?Cast<UStaticMeshComponent>(Node->Comp.Get()):nullptr;
   if(!IsValid(Leaf)||!Leaf->IsRegistered()||!Leaf->IsVisible()||Leaf->bHiddenInGame||M->Web->UsableAt(Leaf)!=Use)
   {Finish(false,TEXT("sacristy has no live use leaf"));return;}
-  auto Posed=[this,Leaf](bool Open)
+  // Compare with the editor marker itself, independently of the runtime depth.
+  // Keep the walk and the two Continue points measured from the original wall.
+  double Plane=X;
+  if(M->Web->TownLevel)
+  {
+   const auto* Arch=M->Web->TownLevel->PeekPart(TEXT("S47TownPart.convent.sacArch"));
+   if(IsValid(Arch)&&IsValid(Arch->GetOwner()))
+   {
+    const auto Marks=Arch->GetOwner()->GetComponentsByTag(USceneComponent::StaticClass(),TEXT("S47Hinge.ChurchBack"));
+    if(!Marks.IsEmpty())
+    {
+     const auto* Marker=Marks.Num()==1?Cast<USceneComponent>(Marks[0]):nullptr;
+     if(!IsValid(Marker)||!Marker->IsRegistered()){Finish(false,TEXT("invalid sacristy marker"));return;}
+     Plane=Marker->GetComponentLocation().X*.01;
+    }
+   }
+  }
+  const FVector Hinge=S47Three::ToThree(Leaf->GetComponentLocation());
+  if(!FMath::IsFinite(Plane)||Plane<X-.00001||Plane>X+.05001||FMath::Abs(Hinge.X-Plane)>.00002||FMath::Abs(Hinge.Z-Z+.90)>.00002)
+  {Finish(false,TEXT("church hinge does not match the arch"));return;}
+  auto Posed=[this,Leaf,Plane](bool Open)
   {
    if(S47Convent::BackOpen()!=Open||!Leaf->GetComponentQuat().Equals(FRotator(0,Open?275.:180.,0).Quaternion(),.001))return false;
    for(const TCHAR* Area:{TEXT("road"),TEXT("diner")})
@@ -3087,7 +4168,11 @@ void FS47FreeformTest::Step(double Dt)
     if(!M->Web->HasWalkArea(Area))return false;
     int32 Matches=0;
     for(const FS47Rect& Rect:M->Web->CollidersMutable(Area))
-     if(Rect.Id==TEXT("convent:door:back")){if(Rect.bEnabled==Open)return false;++Matches;}
+     if(Rect.Id==TEXT("convent:door:back"))
+     {
+      if(Rect.bEnabled==Open||FMath::Abs(Rect.MinX-Plane+.11)>.00002||FMath::Abs(Rect.MaxX-Plane-.11)>.00002)return false;
+      ++Matches;
+     }
     if(Matches!=1)return false;
    }
    return true;
@@ -3112,11 +4197,13 @@ void FS47FreeformTest::Step(double Dt)
   {
    if(!Posed(false)){Finish(false,TEXT("leaf or collider changed during blocked walk"));return;}
    const int32 Sign=Stage==2?1:-1;
-   if(Sign*DX>-.10){Finish(false,TEXT("closed back door let player through"));return;}
+   const double Gap=P->Pos.X-Plane;
+   if(Sign*Gap>-.10){Finish(false,TEXT("closed back door let player through"));return;}
    if(Age-At<1.25){Forward(Sign);return;}
    P->TestMove.Reset();
-   if(!Check(Posed(false)&&FMath::Abs(Sign*DX+.11+P->Radius)<.025,
+   if(!Check(Posed(false)&&FMath::Abs(Sign*Gap+.11+P->Radius)<.025,
      FString::Printf(TEXT("shut leaf stops actual walker direction=%d dx=%.3f"),Sign,DX)))return;
+   UE_LOG(LogTemp,Display,TEXT("S47 church latch direction=%d leaf_x=%.5f plane_x=%.5f gap=%.5f radius=%.5f"),Sign,Hinge.X,Plane,Gap,P->Radius);
    Go(Stage+1,.2);return;
   }
   if(Stage==3||Stage==8||Stage==13)
@@ -3378,6 +4465,15 @@ void FS47FreeformTest::Step(double Dt)
   {
    if(Age<3)return;
    if(!Check(M->Flow->bDevRun&&M->World->Area==TEXT("saro"),TEXT("isolated SARO service fixture")))return;
+#if !UE_BUILD_SHIPPING
+   if(FParse::Param(FCommandLine::Get(),TEXT("S47S03Mounted")))
+   {
+    if(!M->Web||!M->Web->HasPath(TEXT("s47.web.s03.delta"))||!M->Web->HasPath(TEXT("s47.web.s03.body"))
+      ||!M->Web->HasPath(TEXT("s47.web.s03.door"))||FParse::Param(FCommandLine::Get(),TEXT("S47S03Web"))
+      ||FParse::Param(FCommandLine::Get(),TEXT("S47S03Move")))
+    {Finish(false,TEXT("S-03 expected automatic level mount without test overrides"));return;}
+   }
+#endif
    F.Director->Stop();W.AddItem(TEXT("relay"),4);ServiceTrial=0;
    if(IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.QuickRepair"))){bQuickAfter=Cv->GetInt()!=0;Cv->Set(0,ECVF_SetByCode);}
    // D45-20261110: the work order is issued on the array PC's MAINTENANCE tab
@@ -3391,22 +4487,56 @@ void FS47FreeformTest::Step(double Dt)
    if(!Check(!F.CanCompleteServiceGuide(),TEXT("unfinished service cannot be archived")))return;
    if(!Check(F.TerminalLines(0).Contains(FString(TEXT("MAINTENANCE / 1 FAULT / NEXT S-03"))),TEXT("the array PC's glass names the open relay order as next")))return;
    if(!Check(F.TerminalLines(0).Contains(FString(TEXT("LAST PAGE / MAINTENANCE"))),TEXT("N1110: the array PC's idle glass names the page it was left on")))return;
-   Shot(TEXT("service-accepted"));M->UI->Close(true);Go(9205,.2);return;
+   Shot(TEXT("service-accepted"));M->UI->Close(true);
+#if !UE_BUILD_SHIPPING
+   if((FParse::Param(FCommandLine::Get(),TEXT("S47S03Web")) || (M->Web && M->Web->HasPath(TEXT("s47.web.s03.delta")))))ServiceTarget.Reset();
+#endif
+   Go(9205,.2);return;
   }
   if(Stage==9205)
   {
-   static const TCHAR* Targets[]={TEXT("S-03"),TEXT("S-01"),TEXT("S-16"),TEXT("S-22")};
-   if(ServiceTrial>0&&!Check(W.TriggerServiceFault(false,Targets[ServiceTrial]),FString(TEXT("ordinary fault starts on requested arm: "))+Targets[ServiceTrial]))return;
-   ServiceTarget=Targets[ServiceTrial];ServiceBefore=W.ServiceCompletions();ServiceRelays=W.InventoryCount(TEXT("relay"));ServiceMoved=false;
-   if(!Check(W.ServiceDishId()==ServiceTarget&&W.ServiceDishIndex()!=INDEX_NONE&&F.AvailableDishCount()==26,TEXT("only selected antenna is unavailable: ")+ServiceTarget))return;
-   for(int32 I=0;I<M->Web->DishCount();++I)if(!Check(M->Web->DishRemoteAvailable(I)==(M->Web->DishId(I)!=ServiceTarget),TEXT("per-dish remote isolation: ")+M->Web->DishId(I)))return;
-   if(ServiceTrial>0)W.DiagnoseService();
-   const int32 BeforeOpen=ServiceTrial==0?1:2;
-   if(!Check(W.ServiceStage()==BeforeOpen,TEXT("direct cabinet route or optional diagnosis remains unfinished")))return;
-   const FString Wrong=ServiceTarget==TEXT("S-01")?TEXT("field:S-19"):TEXT("field:S-01");Approach(Wrong);
-   W.Use(Wrong);W.Use(TEXT("field:")+ServiceTarget);
-   if(!Check(W.ServiceStage()==BeforeOpen&&W.InventoryCount(TEXT("relay"))==ServiceRelays,TEXT("wrong cabinet and remote target use neither advance nor consume")))return;
-   Approach(TEXT("field:")+ServiceTarget);W.Use(TEXT("field:")+ServiceTarget);
+#if !UE_BUILD_SHIPPING
+   const bool ProbeS03=ServiceTrial==0&&(FParse::Param(FCommandLine::Get(),TEXT("S47S03Web")) || (M->Web && M->Web->HasPath(TEXT("s47.web.s03.delta"))));
+   if(ProbeS03&&ServiceTarget==TEXT("S-03"))
+   {
+    const FVector Eye=M->Player->EyeUE(),Dir=M->Player->ForwardUE();
+    FHitResult Use;
+    const bool Hit=M->Web->GetWorld()->LineTraceSingleByChannel(Use,Eye,Eye+Dir*600.,ECC_GameTraceChannel1,FCollisionQueryParams(SCENE_QUERY_STAT(S47S03Eye),true));
+    const int32 HitId=Hit?M->Web->NodeOf(Use.GetComponent()):INDEX_NONE;
+    const FString Picked=M->Inter->Pick(Eye,Dir);
+    const bool Labelled=!M->Inter->LabelOf(Picked).IsEmpty();
+    UE_LOG(LogTemp,Display,TEXT("S47 cabinet camera eye=%s pick=%s labelled=%d hit=%d"),*Eye.ToString(),*Picked,int32(Labelled),HitId);
+    if(!Hit||Use.bStartPenetrating||HitId!=812||M->Web->UsableAt(Use.GetComponent())!=TEXT("field:S-03")
+       ||Picked!=TEXT("field:S-03")||!Labelled||!M->Player->OnUse||W.ServiceStage()!=1)
+    {Finish(false,TEXT("live cabinet camera pick before first repair"));return;}
+    M->Player->OnUse(Picked);
+   }
+   else
+#endif
+   {
+    static const TCHAR* Targets[]={TEXT("S-03"),TEXT("S-01"),TEXT("S-16"),TEXT("S-22")};
+    if(ServiceTrial>0&&!Check(W.TriggerServiceFault(false,Targets[ServiceTrial]),FString(TEXT("ordinary fault starts on requested arm: "))+Targets[ServiceTrial]))return;
+    ServiceTarget=Targets[ServiceTrial];ServiceBefore=W.ServiceCompletions();ServiceRelays=W.InventoryCount(TEXT("relay"));ServiceMoved=false;
+    if(!Check(W.ServiceDishId()==ServiceTarget&&W.ServiceDishIndex()!=INDEX_NONE&&F.AvailableDishCount()==26,TEXT("only selected antenna is unavailable: ")+ServiceTarget))return;
+    for(int32 I=0;I<M->Web->DishCount();++I)if(!Check(M->Web->DishRemoteAvailable(I)==(M->Web->DishId(I)!=ServiceTarget),TEXT("per-dish remote isolation: ")+M->Web->DishId(I)))return;
+    if(ServiceTrial>0)W.DiagnoseService();
+    const int32 BeforeOpen=ServiceTrial==0?1:2;
+    if(!Check(W.ServiceStage()==BeforeOpen,TEXT("direct cabinet route or optional diagnosis remains unfinished")))return;
+    const FString Wrong=ServiceTarget==TEXT("S-01")?TEXT("field:S-19"):TEXT("field:S-01");Approach(Wrong);
+    W.Use(Wrong);W.Use(TEXT("field:")+ServiceTarget);
+    if(!Check(W.ServiceStage()==BeforeOpen&&W.InventoryCount(TEXT("relay"))==ServiceRelays,TEXT("wrong cabinet and remote target use neither advance nor consume")))return;
+    Approach(TEXT("field:")+ServiceTarget);
+#if !UE_BUILD_SHIPPING
+    if(ProbeS03)
+    {
+     const FVector Aim=W.InteractionPoint(TEXT("field:S-03"))-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);
+     M->Player->Yaw=FMath::Atan2(-Aim.X,-Aim.Z);
+     M->Player->Pitch=FMath::Atan2(Aim.Y,FVector2D(Aim.X,Aim.Z).Size());
+     Go(9205,.35);return; // let the normal camera tick settle before picking
+    }
+#endif
+    W.Use(TEXT("field:")+ServiceTarget);
+   }
    if(!Check(W.ServiceStage()==4,TEXT("correct cabinet isolates and opens hatch")))return;
    if(!Restore(TEXT("service-array-open-")+ServiceTarget))return;Go(9206,.3);return;
   }
@@ -4248,13 +5378,15 @@ void FS47FreeformTest::Step(double Dt)
  if(FParse::Param(FCommandLine::Get(),TEXT("S47CameraPickupTest")))
  {
   if(Age>90){Finish(false,TEXT("bounded physical camera test timeout"));return;}
+  const bool bBenchEdit=FParse::Param(FCommandLine::Get(),TEXT("S47CameraBenchEdit"));
+  const FVector ExpectedPickup(18.55,.89,bBenchEdit?-1.72:-1.9);
   FS47PhotoLab* C1=M->PhotoLab.Get(); // the camera in hand (was chapter one)
   if(!C1||!M->FieldCamera||!M->Night||!M->Night->Album){Check(false,TEXT("production camera and album controllers available"));return;}
   if(Stage==0)
   {
    if(Age<3)return;
    M->UI->Close(true);F.Director->Stop();const auto Camera=M->Web->Obj(TEXT("room.fieldCamera"));
-   if(!Check(!M->FieldCamera->bHave&&Camera&&Camera.WorldPosition().Equals(FVector(18.55,.89,-1.9),.001)&&!M->Inter->LabelOf(TEXT("fieldCamera")).IsEmpty(),TEXT("fresh Freeform has an unowned, labelled camera on the physical photolab archive bench")))return;
+   if(!Check(!M->FieldCamera->bHave&&Camera&&Camera.WorldPosition().Equals(ExpectedPickup,.001)&&!M->Inter->LabelOf(TEXT("fieldCamera")).IsEmpty(),TEXT("fresh Freeform has an unowned, labelled camera on the physical photolab archive bench")))return;
    C1->Toggle();if(!Check(!M->FieldCamera->bRaised,TEXT("camera toggle cannot bypass physical collection")))return;
    Snapshot=S47J::Read(S47J::Write(M->Flow->GameState()));
    if(!Restore(TEXT("camera-unowned")))return;Go(8601,.3);return;
@@ -4264,6 +5396,15 @@ void FS47FreeformTest::Step(double Dt)
    if(!Check(!M->FieldCamera->bHave&&!S47J::Bool(M->Flow->GameState(),TEXT("freeformCameraOwned")),TEXT("disk Continue preserves explicit unowned camera")))return;
    M->UI->Close(true);F.Director->Stop();const auto* It=M->Inter->Get(TEXT("fieldCamera"));
    if(!Check(It&&It->Object,TEXT("physical camera has the production registered interaction object")))return;
+   if(bBenchEdit)
+   {
+    const FBox PickupBounds=It->Object.WorldBox();
+    if(!Check(It->Object==M->Web->Obj(TEXT("room.fieldCamera"))&&It->Object.Shown()
+      &&It->Object.WorldPosition().Equals(ExpectedPickup,.001)&&PickupBounds.IsValid
+      &&PickupBounds.GetCenter().Equals(ExpectedPickup+FVector(0,.06,0),.002)
+      &&PickupBounds.GetExtent().Equals(FVector(.218,.10,.218),.002),
+      TEXT("Continue kept the moved camera and interaction bounds on the dry bench")))return;
+   }
    const FVector Target=It->Object.WorldBox().GetCenter();M->Player->Place(17.25,-1.9,0);
    const FVector D=Target-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
    Go(8602,.3);return;

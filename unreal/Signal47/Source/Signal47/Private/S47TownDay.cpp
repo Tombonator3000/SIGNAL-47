@@ -9,6 +9,7 @@
 #include "S47Inter.h"
 #include "S47Kit.h"
 #include "S47Main.h"
+#include "S47MesaDinerV2.h"
 #include "S47NpcPanel.h"
 #include "S47NightLine.h"
 #include "S47Props.h"
@@ -37,6 +38,13 @@
 #include "Serialization/JsonSerializer.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TownDay, Log, All);
+
+double S47TownDay::MesaShiftZ(AS47Web* Web)
+{
+ if (!IsValid(Web) || !Web->MesaDinerV2()) return 0.;
+ const FS47Obj Group = Web->Obj(TEXT("world.diner.group"));
+ return Group ? Group.WorldPosition().Z - S47MesaDinerV2::RootOrigin().Z : 0.;
+}
 
 namespace S47TownDayLocal
 {
@@ -232,9 +240,36 @@ namespace S47TownDayLocal
  }
  FGraph& Graph() { static FGraph G; if (!G.bMade) MakeGraph(G); return G; }
  int32 NodeIndex(const FString& Id) { const TArray<FNode>& Nodes = Graph().Nodes; for (int32 I = 0; I < Nodes.Num(); ++I) if (Id == Nodes[I].Id) return I; return -1; }
- FVector2D NodeAt(int32 I) { const FNode& N = Graph().Nodes[I]; return FVector2D(N.X, N.Z); }
+ TWeakObjectPtr<US47Main> Main;
+ // Keep Graph and the schedule immutable. Only the actual shop nodes move;
+ // souv.stoop uses the existing smoker anchor, not the door.
+ bool ShopSpot(const TCHAR* Id)
+ {
+  return Id && (!FCString::Strcmp(Id, TEXT("souv.counter")) || !FCString::Strcmp(Id, TEXT("souv.evening")));
+ }
+ double ShopZ(const TCHAR* Id, double Z)
+ {
+  if (!Id || (!ShopSpot(Id) && FCString::Strcmp(Id, TEXT("SouvIn")) && FCString::Strcmp(Id, TEXT("SouvDoor")) && FCString::Strcmp(Id, TEXT("SouvOut")))) return Z;
+  const US47Main* Owner = Main.Get();
+  FVector Shift;
+  return Owner && S47CalicheAccess::SouvenirOffset(Owner->Web.Get(), Shift) ? Z + Shift.Z : Z;
+ }
+ // The last two corners follow the back wall. StDiner and StDinS belong to the street.
+ FVector2D NodePoint(const FNode& N, double DZ)
+ {
+  if (DZ != 0. && N.Id)
+   for (const TCHAR* Id : { TEXT("DinOut"), TEXT("DinDoor"), TEXT("DinIn"), TEXT("DinAisle"), TEXT("DinBooth"),
+                            TEXT("Kitchen"), TEXT("KitSouth"), TEXT("KitBack"), TEXT("DinBack"), TEXT("DinSE") })
+    if (!FCString::Strcmp(N.Id, Id)) return FVector2D(N.X, N.Z + DZ);
+  return FVector2D(N.X, ShopZ(N.Id, N.Z));
+ }
+ FVector2D SpotPoint(const FSpot& S, double DZ)
+ {
+  return FVector2D(S.X, DZ != 0. && S.Place && !FCString::Strcmp(S.Place, TEXT("diner")) ? S.Z + DZ : ShopZ(S.Id, S.Z));
+ }
+ FVector2D NodeAt(int32 I, double DZ = 0.) { return NodePoint(Graph().Nodes[I], DZ); }
  // The shortest way along the known paths, as node indices from A to B (empty: none).
- TArray<int32> Route(int32 A, int32 B)
+ TArray<int32> Route(int32 A, int32 B, double DZ = 0.)
  {
   const int32 N = Graph().Nodes.Num();
   TArray<double> D; D.Init(1e30, N); TArray<int32> From; From.Init(-1, N); TArray<bool> Done; Done.Init(false, N);
@@ -250,7 +285,7 @@ namespace S47TownDayLocal
     const int32 P = NodeIndex(E[0]), Q = NodeIndex(E[1]);
     const int32 V = P == U ? Q : Q == U ? P : -1;
     if (V < 0 || Done[V]) continue;
-    const double W = D[U] + FVector2D::Distance(NodeAt(U), NodeAt(V));
+    const double W = D[U] + FVector2D::Distance(NodeAt(U, DZ), NodeAt(V, DZ));
     if (W < D[V]) { D[V] = W; From[V] = U; }
    }
   }
@@ -258,10 +293,10 @@ namespace S47TownDayLocal
   TArray<int32> Out; for (int32 I = B; I >= 0; I = From[I]) Out.Insert(I, 0);
   return Out;
  }
- int32 Nearest(const FVector2D& P)
+ int32 Nearest(const FVector2D& P, double DZ)
  {
   int32 Best = -1; double Near = 1e30;
-  for (int32 I = 0; I < Graph().Nodes.Num(); ++I) { const double D = FVector2D::Distance(P, NodeAt(I)); if (D < Near) { Near = D; Best = I; } }
+  for (int32 I = 0; I < Graph().Nodes.Num(); ++I) { const double D = FVector2D::Distance(P, NodeAt(I, DZ)); if (D < Near) { Near = D; Best = I; } }
   return Best;
  }
 
@@ -345,13 +380,15 @@ namespace S47TownDayLocal
   // NPC-TALK-20261124: held for a talk (S47TownDay::HoldForTalk): where the player is, and real seconds held
   bool bTalk = false; FVector2D TalkAt = FVector2D::ZeroVector; double TalkFor = 0;
  };
- TWeakObjectPtr<US47Main> Main;
  bool bActive = false;
  TMap<FString, FWalker> Walkers;
  TMap<FString, FString> Holds; // N-17: day key -> the spot it is held at (S47TownDay::HoldAt)
  TMap<FString, TArray<S47TownDay::FRow>> Plans;
  int32 PlanDay = -1, PlanSeed = 0; double PlanAge = 0, LastClock = -1, Hour = 0;
- TWeakObjectPtr<UStaticMeshComponent> LunchBox; bool bLunchBuilt = false, bLunchOn = false;
+ TWeakObjectPtr<AS47Web> DayWeb;
+ TWeakObjectPtr<UStaticMeshComponent> LunchBox;
+ double LunchRetry = 0.;
+ bool bLunchOn = false;
  TMap<FString, float> Lamp;
  bool bHeldCar = false;
  // NPC-ANIM: day keys whose body walks on its own clips: whether its sit clip sits, and how far it is lowered then (metres).
@@ -363,8 +400,9 @@ namespace S47TownDayLocal
  const FBody Bodies[] = { { TEXT("mesa_waitress"), 7974.7, 1999.95 }, { TEXT("earl"), 8022.8, 2037.55 }, { TEXT("bench_woman"), 7986.0, 2130.5 } };
 
  const FSpot* SpotOf(const FString& Id) { return S47TownDay::Spot(Id); }
- bool Visible(const FSpot* S) { return S && S->Kind != FSpot::Hidden && S->Kind != FSpot::Away; }
- FVector2D Goal(const FWalker& W, const FSpot* S) { return S->Kind == FSpot::Anchor ? FVector2D(W.Anchor.X, W.Anchor.Z) : FVector2D(S->X, S->Z); }
+ bool Visible(const FSpot* S) { return S && S->Kind != FSpot::Hidden && S->Kind != FSpot::Away
+  && !(ShopSpot(S->Id) && Main.IsValid() && S47CalicheAccess::SouvenirRejected(Main->Web.Get())); }
+ FVector2D Goal(const FWalker& W, const FSpot* S, double DZ) { return S->Kind == FSpot::Anchor ? FVector2D(W.Anchor.X, W.Anchor.Z) : SpotPoint(*S, DZ); }
  // CALICHE-HOMELIFE-20261122 (s47.town.WalkHome): from an unseen spot that is not a home (the diner's back door) to a home's awake
  // spot whose way in is another node: walked out of the one and in at the other, not put there. No route search here (Step asks it
  // every frame while a walker is held back): WalkHomeWay has the way.
@@ -375,12 +413,12 @@ namespace S47TownDayLocal
   return FCString::Strcmp(From->Via, To->Via) != 0;
  }
  // The nodes of that walk, out at From's way and in at To's (empty: not a walk home, or no known path joins the two).
- TArray<int32> WalkHomeWay(const FSpot* From, const FSpot* To, bool bWalk)
+ TArray<int32> WalkHomeWay(const FSpot* From, const FSpot* To, bool bWalk, double DZ = 0.)
  {
   if (!WalksHome(From, To, bWalk)) return {};
   const int32 A = NodeIndex(From->Via), B = NodeIndex(To->Via);
   if (A < 0 || B < 0) return {};
-  TArray<int32> Way = Route(A, B);
+  TArray<int32> Way = Route(A, B, DZ);
   return Way.Num() > 1 ? Way : TArray<int32>();
  }
  // The diner's walls (the export's: x 7971.95 to 7981.95, z 1990.95 to 2008.95): the cook's body is the diner's inside them.
@@ -389,7 +427,11 @@ namespace S47TownDayLocal
  {
   const double Floor = S47CalicheAccess::FloorAt(X, Z);
   if (!FMath::IsNaN(Floor)) return Floor;
-  if (X > 7972.0 && X < 7981.8 && Z > 1991.1 && Z < 2008.8) return DinerFloor;
+  if (X > 7972.0 && X < 7981.8 && Z > 1990. && Z < 2010.)
+  {
+   const double LocalZ = Z - S47TownDay::MesaShiftZ(M ? M->Web.Get() : nullptr);
+   if (LocalZ > 1991.1 && LocalZ < 2008.8) return DinerFloor;
+  }
   // The props' own floors (the gas station's shop and its ramp: Config/Props/town.json), as the player's walk has them first
   // (critics, round 8: the attendant walked sunk into the shop's floor between the counter and the door).
   const double Prop = AS47Props::FloorAt(X, Z);
@@ -398,7 +440,7 @@ namespace S47TownDayLocal
   if (M && M->Web) if (const FS47Obj G = M->Web->Obj(TEXT("world.town.group"))) O = G.WorldPosition();
   return O.Y + S47RoadTerrain::SurfaceY(X - O.X, Z - O.Z);
  }
- void Lead(FWalker& W, const FSpot* To, bool bSnap)
+ void Lead(FWalker& W, const FSpot* To, bool bSnap, double DZ)
  {
   const FSpot* From = SpotOf(W.Arrived);
   const bool bWasWalking = W.Path.Num() > 0;
@@ -407,7 +449,7 @@ namespace S47TownDayLocal
   {
    W.bPlaced = true; W.bHidden = !Visible(To); W.Arrived = W.Target;
    const int32 V = NodeIndex(To->Via);
-   W.At = Visible(To) ? Goal(W, To) : V >= 0 ? NodeAt(V) : FVector2D(To->X, To->Z);
+   W.At = Visible(To) ? Goal(W, To, DZ) : V >= 0 ? NodeAt(V, DZ) : SpotPoint(*To, DZ);
    W.Yaw = To->Kind == FSpot::Anchor ? W.AnchorYaw : To->Yaw; W.bSeated = To->Kind == FSpot::Sit; W.Sit = W.bSeated ? 1 : 0;
    return;
   }
@@ -415,25 +457,25 @@ namespace S47TownDayLocal
   // the way home from a back door (WalkHomeWay): out there, along the street's known paths, in at the home's own door.
   if (W.bHidden && !Visible(To))
   {
-   const TArray<int32> Home = WalkHomeWay(From, To, S47TownDay::LifeNow().bWalkHome);
+   const TArray<int32> Home = WalkHomeWay(From, To, S47TownDay::LifeNow().bWalkHome, DZ);
    if (Home.Num())
    {
-    W.At = NodeAt(Home[0]); W.bHidden = false; W.bSeated = false; W.Sit = 0;
-    for (int32 I = 1; I < Home.Num(); ++I) W.Path.Add(NodeAt(Home[I]));
+    W.At = NodeAt(Home[0], DZ); W.bHidden = false; W.bSeated = false; W.Sit = 0;
+    for (int32 I = 1; I < Home.Num(); ++I) W.Path.Add(NodeAt(Home[I], DZ));
     return;
    }
    W.Arrived = W.Target; W.bSeated = false; W.Sit = 0; return;
   }
   // From a house or a back room: out of its door (where it went in) first.
   int32 Start = -1;
-  if (W.bHidden && From) { Start = NodeIndex(From->Via); if (Start >= 0) W.At = NodeAt(Start); W.bHidden = false; }
+  if (W.bHidden && From) { Start = NodeIndex(From->Via); if (Start >= 0) W.At = NodeAt(Start, DZ); W.bHidden = false; }
   else if (From && !bWasWalking) Start = NodeIndex(From->Via);
-  if (Start < 0) Start = Nearest(W.At);
-  const TArray<int32> Way = Route(Start, NodeIndex(To->Via));
-  if (Way.IsEmpty() && Start != NodeIndex(To->Via)) { Lead(W, To, true); return; }
+  if (Start < 0) Start = Nearest(W.At, DZ);
+  const TArray<int32> Way = Route(Start, NodeIndex(To->Via), DZ);
+  if (Way.IsEmpty() && Start != NodeIndex(To->Via)) { Lead(W, To, true, DZ); return; }
   // Leave a chair or a stool by its own approach, then the way, then the spot itself.
-  for (int32 I : Way) W.Path.Add(NodeAt(I));
-  if (Visible(To)) W.Path.Add(Goal(W, To));
+  for (int32 I : Way) W.Path.Add(NodeAt(I, DZ));
+  if (Visible(To)) W.Path.Add(Goal(W, To, DZ));
   W.bSeated = false;
  }
  constexpr double HoldMax = 120; // real seconds: past this a change goes ahead even in sight (a player who never looks away)
@@ -514,7 +556,6 @@ namespace S47TownDayLocal
  // A box round the booth's seat that answers the use trace while the sheriff sits there: talk to him at lunch.
  void BuildLunch(US47Main* M)
  {
-  bLunchBuilt = true;
   AS47Web* W = M->Web.Get(); if (!W || !M->Inter) return;
   const int32 Parent = W->Handle(TEXT("world.diner.group"));
   UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -526,10 +567,10 @@ namespace S47TownDayLocal
   C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCollisionResponseToAllChannels(ECR_Ignore);
   C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
   C->RegisterComponent();
-  C->SetWorldLocation(S47Three::ToUE(S->X, DinerFloor + .7, S->Z)); C->SetWorldScale3D(FVector(.6, .6, 1.3));
+  if (!C->IsRegistered()) { C->DestroyComponent(); return; }
+  C->SetWorldLocation(S47Three::ToUE(S->X, DinerFloor + .7, S->Z + S47TownDay::MesaShiftZ(W))); C->SetWorldScale3D(FVector(.6, .6, 1.3));
   const int32 Node = W->AdoptNode(C, Parent, TEXT("townday:sheriffLunch"));
   if (Node < 0) { C->DestroyComponent(); return; }
-  LunchBox = C;
   FS47Interactable I; I.Id = TEXT("townday:sheriffLunch"); I.Object = W->ObjAt(Node); I.Range = 2.4;
   // (the deputy, as every talk and paper has him; his hat on the hook, since a hat on the seat is the empty patrol car's)
   I.Label = [] { return SheriffSeatedAt(TEXT("diner.booth")) ? FString(TEXT("Talk to the deputy")) : FString(); };
@@ -540,6 +581,7 @@ namespace S47TownDayLocal
   };
   I.Examine = [] { return SheriffSeatedAt(TEXT("diner.booth")) ? FString(TEXT("The deputy, in the second booth, eating the special without looking at it. His hat is on the hook by the door.")) : FString(); };
   M->Inter->Add(I); W->MarkUsable(Node, I.Id);
+  LunchBox = C;
  }
 }
 
@@ -760,13 +802,14 @@ const S47TownDay::FSpot* S47TownDay::Spot(const FString& Id)
  for (const FSpot& S : S47TownDayLocal::Graph().Spots) if (Id == S.Id) return &S;
  return nullptr;
 }
-bool S47TownDay::InTheWay(const FBox2D& Box, double Pad)
+bool S47TownDay::InTheWay(const FBox2D& Box, double Pad, AS47Web* Web)
 {
+ const double DZ = MesaShiftZ(Web);
  const S47TownDayLocal::FGraph& G = S47TownDayLocal::Graph();
  const FBox2D Grown = Box.ExpandBy(FVector2D(Pad, Pad));
- const auto At = [&G](const TCHAR* Id, FVector2D& Out)
+ const auto At = [&G, DZ](const TCHAR* Id, FVector2D& Out)
  {
-  for (const S47TownDayLocal::FNode& N : G.Nodes) if (N.Id && Id && FCString::Strcmp(N.Id, Id) == 0) { Out = FVector2D(N.X, N.Z); return true; }
+  for (const S47TownDayLocal::FNode& N : G.Nodes) if (N.Id && Id && FCString::Strcmp(N.Id, Id) == 0) { Out = S47TownDayLocal::NodePoint(N, DZ); return true; }
   return false;
  };
  for (const S47TownDayLocal::FEdge& E : G.Edges)
@@ -777,7 +820,7 @@ bool S47TownDay::InTheWay(const FBox2D& Box, double Pad)
   const int32 N = FMath::Clamp(FMath::CeilToInt(FVector2D::Distance(A, B) / .25), 1, 2000);
   for (int32 I = 0; I <= N; ++I) if (Grown.IsInside(FMath::Lerp(A, B, double(I) / N))) return true;
  }
- for (const S47TownDay::FSpot& Sp : G.Spots) if ((Sp.Kind == S47TownDay::FSpot::Stand || Sp.Kind == S47TownDay::FSpot::Sit) && Grown.IsInside(FVector2D(Sp.X, Sp.Z))) return true;
+ for (const S47TownDay::FSpot& Sp : G.Spots) if ((Sp.Kind == S47TownDay::FSpot::Stand || Sp.Kind == S47TownDay::FSpot::Sit) && Grown.IsInside(S47TownDayLocal::SpotPoint(Sp, DZ))) return true;
  return false;
 }
 FString S47TownDay::PlaceOf(const FString& SpotId) { const FSpot* S = Spot(SpotId); return S ? FString(S->Place) : FString(); }
@@ -828,7 +871,7 @@ bool S47TownDay::Outdoors(const FString& Role)
  using namespace S47TownDayLocal;
  const FWalker* W = bActive ? Walkers.Find(DayKey(Role)) : nullptr;
  // (inside a house or a back room a walker is unseen: bHidden)
- return W && W->bPlaced && !W->bHidden && !InDiner(W->At);
+ return W && W->bPlaced && !W->bHidden && !InDiner(W->At - FVector2D(0., MesaShiftZ(Main.IsValid() ? Main->Web.Get() : nullptr)));
 }
 
 TArray<S47TownDay::FRow> S47TownDay::Plan(int32 Seed, int32 Day, int32 WeekDay, const FString& Who, const FNight& Prev, const FNight& Tonight, const FLife* Life)
@@ -1015,7 +1058,13 @@ void S47TownDay::Step(US47Main* M, double Dt)
  using namespace S47TownDayLocal;
  if (FParse::Param(FCommandLine::Get(), TEXT("S47TownDayOff")) || !M || !M->IsFreeform() || !M->Freeform || !M->Freeform->Active() || !M->Web || !M->Web->IsLoaded())
  { if (bActive) Stop(); return; }
- if (Main.Get() != M) { Walkers.Reset(); bLunchBuilt = false; LunchBox.Reset(); }
+ const double DZ = MesaShiftZ(M->Web.Get());
+ if (Main.Get() != M || DayWeb.Get() != M->Web.Get() || LunchBox.IsStale())
+ {
+  if (auto* OldLunch = LunchBox.Get(); OldLunch && OldLunch->GetWorld() == M->Web->GetWorld()) OldLunch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  // A streamed world can replace its Web while keeping Main. No path or use volume may outlive the old site.
+  Walkers.Reset(); DayWeb = M->Web.Get(); LunchRetry = 0.; bLunchOn = false; LunchBox.Reset();
+ }
  Main = M; bActive = true;
  FS47FreeformSession& F = *M->Freeform;
  const double Clock = F.Clock();
@@ -1077,13 +1126,13 @@ void S47TownDay::Step(US47Main* M, double Dt)
    // come out of the wall), held as the car is.
    const bool bHome = WalksHome(From, To, Life.bWalkHome);
    const int32 Out = bHome ? NodeIndex(From->Via) : -1;
-   if (!bJump && W.bPlaced && W.bHidden && Out >= 0 && Seen(NodeAt(Out)) && W.Held < HoldMax) { W.Held += Dt; Walk(W, Dt); continue; }
+   if (!bJump && W.bPlaced && W.bHidden && Out >= 0 && Seen(NodeAt(Out, DZ)) && W.Held < HoldMax) { W.Held += Dt; Walk(W, Dt); continue; }
    W.Held = 0;
-   const FVector2D G = Visible(To) ? Goal(W, To) : FVector2D(To->X, To->Z);
+   const FVector2D G = Visible(To) ? Goal(W, To, DZ) : SpotPoint(*To, DZ);
    // (CALICHE-HOMELIFE: the walk home goes the length of the street: anywhere in town it is walked, never put home for the distance)
    const bool bFar = !bHome && FVector2D::Distance(FVector2D(P.X, P.Z), W.At) > 90 && FVector2D::Distance(FVector2D(P.X, P.Z), G) > 90;
    W.Target = Want;
-   Lead(W, To, bJump || !bTown || bFar);
+   Lead(W, To, bJump || !bTown || bFar, DZ);
   }
   // Into the car and away: not with the player looking (he waits by it).
   Walk(W, Dt, ByCar(To) && Seen(CarAt));
@@ -1120,7 +1169,7 @@ void S47TownDay::Step(US47Main* M, double Dt)
    else
    {
     // (TOWN-REMODEL-20261118: Earl's body is where his chair is now: the rebuilt station's console, S47TownDay::Reseat)
-    FVector2D At(B.X, B.Z);
+    FVector2D At(B.X, B.Z + (Who == TEXT("mesa_waitress") ? DZ : 0.));
     if (const FSpot* Air = Who == TEXT("earl") ? SpotOf(TEXT("radio.air")) : nullptr) At = FVector2D(Air->X, Air->Z);
     *Was = HeldShow(*Was, bWant, Seen(At));
    }
@@ -1155,8 +1204,13 @@ void S47TownDay::Step(US47Main* M, double Dt)
   if (Lamp.FindRef(TEXT("Sheriff"), -1.f) != K) { Lamp.Add(TEXT("Sheriff"), K); S47CalicheAccess::SetRoomLamp(TEXT("Sheriff"), K); }
  }
  // Talk to him in his booth at lunch.
- if (!bLunchBuilt) BuildLunch(M);
- const bool bSeat = SheriffSeatedAt(TEXT("diner.booth"));
+ if (!LunchBox.IsValid() && M->Inter)
+ {
+  // Inter may arrive late. Avoid repeatedly loading a missing mesh every frame.
+  LunchRetry -= Dt;
+  if (LunchRetry <= 0.) { LunchRetry = 5.; BuildLunch(M); }
+ }
+ const bool bSeat = LunchBox.IsValid() && SheriffSeatedAt(TEXT("diner.booth"));
  if (bSeat != bLunchOn) { bLunchOn = bSeat; if (auto* C = LunchBox.Get()) C->SetCollisionEnabled(bSeat ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision); }
 }
 
@@ -1307,6 +1361,7 @@ int32 S47TownDay::MeasureSpots(AS47Web* W, TArray<FString>& Lines)
 {
  using namespace S47TownDayLocal;
  if (!W) { Lines.Add(TEXT("FAIL town day spots: no world")); return 1; }
+ const double DZ = MesaShiftZ(W);
  TArray<FS47Rect> Cs;
  for (const TCHAR* Area : { TEXT("diner"), TEXT("road") }) for (const FS47Rect& R : W->CollidersMutable(Area))
   if (R.bEnabled && !R.Id.StartsWith(TEXT("access:door:")) && R.MaxX - R.MinX < 400 && R.MaxZ - R.MinZ < 400) Cs.Add(R);
@@ -1338,12 +1393,13 @@ int32 S47TownDay::MeasureSpots(AS47Web* W, TArray<FString>& Lines)
  {
   if (S.Kind != FSpot::Stand && S.Kind != FSpot::Sit) continue;
   FString Which;
-  const bool B = In(FVector2D(S.X, S.Z), .12, S.Kind == FSpot::Sit, Which);
-  Bad += B; Each.Add(FString::Printf(TEXT("%s spot %s at %.2f %.2f%s"), B ? TEXT("FAIL") : TEXT("PASS"), S.Id, S.X, S.Z, B ? *(TEXT(" in ") + Which) : TEXT("")));
+  const FVector2D Point = SpotPoint(S, DZ);
+  const bool B = In(Point, .12, S.Kind == FSpot::Sit, Which);
+  Bad += B; Each.Add(FString::Printf(TEXT("%s spot %s at %.2f %.2f%s"), B ? TEXT("FAIL") : TEXT("PASS"), S.Id, Point.X, Point.Y, B ? *(TEXT(" in ") + Which) : TEXT("")));
  }
  for (const auto& E : Graph().Edges)
  {
-  const FVector2D A = NodeAt(NodeIndex(E[0])), B = NodeAt(NodeIndex(E[1]));
+  const FVector2D A = NodeAt(NodeIndex(E[0]), DZ), B = NodeAt(NodeIndex(E[1]), DZ);
   const int32 N = FMath::Max(1, FMath::CeilToInt(FVector2D::Distance(A, B) / .25));
   FString Which; bool Hit = false;
   for (int32 K = 0; K <= N && !Hit; ++K) Hit = In(FMath::Lerp(A, B, double(K) / N), .05, false, Which);

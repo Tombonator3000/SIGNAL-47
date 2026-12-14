@@ -8,6 +8,15 @@
 #if WITH_EDITOR
 #include "CollisionQueryParams.h"
 #include "StaticMeshCompiler.h"
+#include "Editor.h"
+#include "Selection.h"
+#include "LevelEditorViewport.h"
+#include "EditorModeManager.h"
+#include "LevelUtils.h"
+#include "Engine/TargetPoint.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Elements/Framework/EngineElementsLibrary.h"
+#include "Elements/Framework/TypedElementSelectionSet.h"
 #endif
 #include "S47Web.h"
 #include "S47TownLevel.h"
@@ -76,15 +85,17 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
  const bool bStorage = Tag.ToString().StartsWith(TEXT("S47SaroPart.records."));
  const bool bRestroom = Tag.ToString().StartsWith(TEXT("S47SaroPart.toilet."));
  const bool bShell = Tag == TEXT("S47SaroPart.lived.LivedSaroShell");
+ const bool bExterior = Tag == TEXT("S47SaroPart.lived.LivedSaroExterior");
+ const bool bWall = bShell || bExterior;
  const bool bControl = Tag.ToString().StartsWith(TEXT("S47SaroPart.control."));
  const bool bDetail = Tag == TEXT("S47SaroPart.entryDetail.serviceStopLine") || Tag == TEXT("S47SaroPart.entryDetail.receptionPlaqueBoard");
  const bool bEntry = bDetail || Tag.ToString().StartsWith(TEXT("S47SaroPart.arrival."));
- if (!Found && (bStorage || bControl || bEntry || bShell)) return nullptr; // Older maps lack these actors.
+ if (!Found && (bStorage || bControl || bEntry || bWall)) return nullptr; // Older maps lack these actors.
  if (!Found) { UE_LOG(LogTemp, Warning, TEXT("S47: missing %s, using runtime mesh"), *Tag.ToString()); return nullptr; }
  int32 Keys = 0;
  for (FName Key : Found->Tags) if (Key.ToString().StartsWith(TEXT("S47SaroPart."))) ++Keys;
  auto* C = Cast<UStaticMeshComponent>(Found->GetRootComponent());
- if (bControl || bShell)
+ if (bControl || bWall)
  {
   // Optional placements have a transient child under a persistent scene root.
   // Check the body directly: the disabled actor masks its collision mode.
@@ -124,8 +135,8 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
   if (!Box.IsValid || Model->GetNumLODs() < 1 || Model->GetNumTriangles(0) <= 0 || C->GetNumMaterials() < 1
       || Size.ContainsNaN() || Depth <= 0. || Size.Z < 0.
       // The shell frames real doors. Retain the model and door registration, not a bounds approximation.
-      || !((bShell && Model == Expected && RequiredTransform && RequiredTransform->Equals(FTransform::Identity, .0001)
-                  && C->GetNumMaterials() == 8 && Found->Tags.Num() == 1)
+      || !((bWall && Model == Expected && RequiredTransform && RequiredTransform->Equals(FTransform::Identity, .0001)
+                  && C->GetNumMaterials() == (bExterior ? 9 : 8) && Found->Tags.Num() == 1)
            || (bFloor && Size.Z < Depth && Width <= 2. * Depth) || (bRack && Size.Z > Width)
            || (bTrim && Size.Z > 0. && Width > Size.Z && Width > 2. * Depth)))
   {
@@ -181,7 +192,7 @@ UStaticMeshComponent* FS47WorldLayer::BindSaroPart(AS47Web* Web, FName Tag, int3
  // The six original surfaces share the origin. Archive pieces are individually placed
  // in the editor and their atlas labels follow the live transform in RecordsRoom.
  if (Keys != 1 || Found->GetLevel() != Level || !IsValid(C) || C->GetOwner() != Found || !C->IsRegistered()
-     || !C->GetStaticMesh() || (Expected && C->GetStaticMesh() != Expected) || (!bControl && !bShell && !bEntry && !Found->GetActorEnableCollision())
+     || !C->GetStaticMesh() || (Expected && C->GetStaticMesh() != Expected) || (!bControl && !bWall && !bEntry && !Found->GetActorEnableCollision())
      || C->GetCollisionEnabled() != ECollisionEnabled::NoCollision || C->bHiddenInGame
      || C->GetComponentTransform().ContainsNaN()
      || (RequiredTransform && !C->GetComponentTransform().Equals(*RequiredTransform, bStorage ? .001 : .0001))
@@ -378,7 +389,7 @@ void FS47WorldLayer::IndexSaroParts(ULevel* Level)
   // Dormant even if arrival validation stops early or a duplicated key needs a runtime fallback.
   for (FName Tag : A->Tags) if (Tag.ToString().StartsWith(TEXT("S47SaroPart.arrival."))) Mask(A, true, false);
   for (FName Tag : A->Tags) if (Tag.ToString().StartsWith(TEXT("S47SaroPart.entryDetail."))) Mask(A, true, false);
-  if (A->ActorHasTag(TEXT("S47SaroPart.lived.LivedSaroShell"))) Mask(A, true, false);
+  if (A->ActorHasTag(TEXT("S47SaroPart.lived.LivedSaroShell")) || A->ActorHasTag(TEXT("S47SaroPart.lived.LivedSaroExterior"))) Mask(A, true, false);
   // The independent Lived and RX3 flags may leave the passive parts unclaimed.
   for (FName Tag : A->Tags) if (Tag.ToString().StartsWith(TEXT("S47SaroPart.control."))) Mask(A, true, false);
   // No model is active until its exact manifest row is accepted (including -S47PropsOff).
@@ -674,10 +685,15 @@ void FS47WorldLayer::Unload()
   if (auto* C = State.SaroRoot.Get(); C && C->GetOwner() == A && (A->GetRootComponent() == C
       || (Optional && Optional->StaticMeshComponent.Get() == C && C->GetAttachParent() == A->GetRootComponent())))
   {
-   if (Optional && A->ActorHasTag(TEXT("S47SaroPart.lived.LivedSaroShell")))
+   if (Optional && (A->ActorHasTag(TEXT("S47SaroPart.lived.LivedSaroShell")) || A->ActorHasTag(TEXT("S47SaroPart.lived.LivedSaroExterior"))))
    {
     FS47SaroHero::ReturnShellChannel(C);
-    if (FParse::Param(FCommandLine::Get(), TEXT("S47ShellAudit")))
+    if (A->ActorHasTag(TEXT("S47SaroPart.lived.LivedSaroExterior")))
+    {
+     if (FParse::Param(FCommandLine::Get(), TEXT("S47ExteriorAudit")))
+      UE_LOG(LogTemp, Display, TEXT("S47 exterior release channel2=%d"), int32(C->LightingChannels.bChannel2));
+    }
+    else if (FParse::Param(FCommandLine::Get(), TEXT("S47ShellAudit")))
      UE_LOG(LogTemp, Display, TEXT("S47 shell release channel2=%d"), int32(C->LightingChannels.bChannel2));
    }
    if (C->GetVisibleFlag() != State.bWasVisible) C->SetVisibility(State.bWasVisible, false);
@@ -1003,5 +1019,112 @@ bool S47TestBorrowedLayers(UWorld* World)
  return Probe(TEXT("CalicheWorld_Art")) && Probe(TEXT("Caliche_Town")) && Probe(TEXT("SARO_Observatory"))
   && Probe(TEXT("Caliche_TerrainRoads"), TEXT("Caliche_TerrainRoads_Road"), false)
   && Probe(TEXT("Caliche_Outposts"), TEXT("Caliche_Outposts_Main"), true);
+}
+#endif
+
+#if WITH_EDITOR
+bool US47WorldEditorTools::CanMoveInEditor(AActor* Actor)
+{
+ if (!GIsEditor || IsRunningCommandlet() || !GEditor || GEditor->PlayWorld || GEdSelectionLock || !IsValid(Actor)) return false;
+ UWorld* World = GEditor->GetEditorWorldContext().World();
+ return World && World->WorldType == EWorldType::Editor && Actor->GetWorld() == World
+  && Actor->GetLevel() == World->GetCurrentLevel() && !FLevelUtils::IsLevelLocked(Actor)
+  && !Actor->IsHiddenEd() && !Actor->IsLockLocation();
+}
+
+static UTypedElementSelectionSet* NatureSelection(UHierarchicalInstancedStaticMeshComponent* Component, int32 Index)
+{
+ if (!IsValid(Component) || !Component->IsRegistered() || Index < 0 || Index >= Component->GetInstanceCount()) return nullptr;
+ AActor* Owner = Component->GetOwner();
+ if (!US47WorldEditorTools::CanMoveInEditor(Owner) || !Owner->IsA<ATargetPoint>()
+  || !Owner->ActorHasTag(TEXT("S47Scope.SharedLandscape")) || Owner->GetFolderPath() != TEXT("Baked/TerrainRoads/Nature")
+  || Owner->GetWorld()->GetPathName() != TEXT("/Game/Signal47/Maps/Caliche_TerrainRoads.Caliche_TerrainRoads")
+  || !Component->GetStaticMesh() || !Component->IsVisible()) return nullptr;
+ USelection* Actors = GEditor->GetSelectedActors();
+ return Actors ? Actors->GetElementSelectionSet() : nullptr;
+}
+
+bool US47WorldEditorTools::IsNatureInstanceSelected(UHierarchicalInstancedStaticMeshComponent* Component, int32 Index)
+{
+ UTypedElementSelectionSet* Set = NatureSelection(Component, Index);
+ if (!Set || Set->GetNumSelectedElements() != 1) return false;
+ const FTypedElementHandle Instance = UEngineElementsLibrary::AcquireEditorSMInstanceElementHandle(Component, Index, false);
+ return Instance && Set->IsElementSelected(Instance, FTypedElementIsSelectedOptions().SetAllowIndirect(false));
+}
+
+// The viewport filters the selection before dragging. A selected handle alone
+// doesn't prove that the widget would manipulate that particular plant.
+static FLevelEditorViewportClient* NatureMoveViewport()
+{
+ FViewport* Active = GEditor->GetActiveViewport();
+ if (Active)
+  for (FLevelEditorViewportClient* Client : GEditor->GetLevelViewportClients())
+   if (Client && Client->Viewport == Active && Client->IsPerspective() && !Client->IsTracking()
+    && Client->GetShowWidget() && Client->GetWidgetMode() == UE::Widget::WM_Translate)
+    return Client;
+ return nullptr;
+}
+
+FString US47WorldEditorTools::FocusNatureInstance(UHierarchicalInstancedStaticMeshComponent* Component, int32 Index, FVector ExpectedPivot)
+{
+ UTypedElementSelectionSet* Set = NatureSelection(Component, Index);
+ FTransform Pose;
+ if (!Set || ExpectedPivot.ContainsNaN() || !Component->GetInstanceTransform(Index, Pose, true)
+  || Pose.ContainsNaN() || !Pose.GetLocation().Equals(ExpectedPivot, .01))
+  return TEXT("Check the active level, movement locks and plant pivot.");
+ if (!NatureMoveViewport()) return TEXT("Press W in a perspective level viewport with the move widget enabled.");
+ const TArray<FTypedElementHandle> Previous = Set->GetSelectedElementHandles();
+ const FTypedElementHandle Actor = UEngineElementsLibrary::AcquireEditorActorElementHandle(Component->GetOwner(), false);
+ if (Previous.Num() != 1 || !Actor || Previous[0] != Actor) return TEXT("Select only the owning Nature actor.");
+ const FTypedElementHandle Instance = UEngineElementsLibrary::AcquireEditorSMInstanceElementHandle(Component, Index, true);
+ FTypedElementSelectionOptions Options;
+ Options.SetAllowGroups(false).SetAllowSubRootSelection(true);
+ if (!Instance || !Set->CanSelectElement(Instance, Options)) return TEXT("Unreal cannot select this instance.");
+ if (Set->SetSelection(MakeArrayView(&Instance, 1), Options))
+ {
+  Set->NotifyPendingChanges();
+  if (NatureSelection(Component, Index) != Set || !IsNatureInstanceSelected(Component, Index))
+   return TEXT("Selection changed during notification. Clear the selection before editing.");
+  if (FLevelEditorViewportClient* Client = NatureMoveViewport())
+  {
+   // DefaultEdMode and the editor pivot use the *current* level client's
+   // cached, normalized list. Refresh that list before requesting the pivot.
+   const bool bCurrent = GCurrentLevelEditingViewportClient == Client;
+   const FTypedElementListConstRef Targets = Client->GetElementsToManipulate(true);
+   if (bCurrent && Targets->Num() == 1 && Targets->Contains(Instance))
+   {
+    GEditor->NoteSelectionChange(false);
+    if (NatureSelection(Component, Index) != Set || !IsNatureInstanceSelected(Component, Index))
+     return TEXT("Selection changed during pivot update. Clear the selection before editing.");
+    if (NatureMoveViewport() == Client && GCurrentLevelEditingViewportClient == Client)
+    {
+     const FTypedElementListConstRef Current = Client->GetElementsToManipulate(true);
+     const FEditorModeTools* Modes = Client->GetModeTools();
+     const FVector Pivot = Client->GetWidgetLocation();
+     const bool bDraw = Modes && Modes->GetShowWidget();
+     const bool bTransform = Modes && Modes->UsesTransformWidget();
+     UE_LOG(LogTemp, Display, TEXT("S47 Nature widget index=%d targets=%d instance=%d flags=%d draw=%d transform=%d pivot=%s expected=%s"),
+      Index, Current->Num(), Current->Contains(Instance), int32(Client->EngineShowFlags.ModeWidgets),
+      bDraw, bTransform, *Pivot.ToString(), *ExpectedPivot.ToString());
+     if (Current->Num() == 1 && Current->Contains(Instance) && Client->EngineShowFlags.ModeWidgets
+      && bDraw && bTransform && !Pivot.ContainsNaN() && Pivot.Equals(ExpectedPivot, .01))
+      return {};
+    }
+   }
+   else
+    UE_LOG(LogTemp, Display, TEXT("S47 Nature widget rejected index=%d current=%d targets=%d instance=%d"),
+     Index, bCurrent, Targets->Num(), Targets->Contains(Instance));
+  }
+ }
+ if (NatureSelection(Component, Index) != Set || (Set->GetNumSelectedElements() != 0
+  && !IsNatureInstanceSelected(Component, Index) && Set->GetSelectedElementHandles() != Previous))
+  return TEXT("Selection changed. Clear the selection before editing.");
+ Set->SetSelection(Previous, Options);
+ Set->NotifyPendingChanges();
+ if (NatureSelection(Component, Index) == Set && Set->IsElementSelected(Actor, FTypedElementIsSelectedOptions()))
+  GEditor->NoteSelectionChange(false);
+ if (NatureSelection(Component, Index) != Set || Set->GetNumSelectedElements() != 1 || !Set->IsElementSelected(Actor, FTypedElementIsSelectedOptions()))
+  return TEXT("Selection changed. Clear the selection before editing.");
+ return TEXT("Move widget could not be verified. Owner restored. Do not drag.");
 }
 #endif

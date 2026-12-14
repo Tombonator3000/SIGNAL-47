@@ -179,9 +179,16 @@ bool S47DinerArcade::Off()
 	return A && A->bOff;
 }
 
-FVector S47DinerArcade::PlanAt()
+FVector S47DinerArcade::PlanAt(US47Main* M, bool bBackEdge)
 {
-	return S47MesaDinerV2::RootOrigin() + S47MesaDinerV2::ThreeLocal(PlanX, PlanY, WalkTop);
+	// F10 can run without a live cabinet. Use this Web's approved V2 translation, never a previous Web's Current().
+	FVector Origin = S47MesaDinerV2::RootOrigin();
+	if (IsValid(M) && IsValid(M->Web.Get()) && M->Web->MesaDinerV2())
+	{
+		const FS47Obj Group = M->Web->Obj(TEXT("world.diner.group"));
+		if (Group) Origin = Group.WorldPosition();
+	}
+	return Origin + S47MesaDinerV2::ThreeLocal(bBackEdge ? 18.04 : PlanX, PlanY, WalkTop);
 }
 
 void S47DinerArcade::Build(US47Main* M, FS47Diner& Dn)
@@ -199,7 +206,7 @@ void S47DinerArcade::Build(US47Main* M, FS47Diner& Dn)
 
 	const TSharedRef<FArcade> A = MakeShared<FArcade>();
 	A->bWakes = S47ArcadeWakes::On(); // ARCADE-WAKES-20261122: 0 builds it as before (no coin-door lamp, never switched off)
-	const FVector O = S47MesaDinerV2::RootOrigin();
+	const FVector O = Dn.Group.WorldPosition();
 	A->At = O + S47MesaDinerV2::ThreeLocal(PlanX, PlanY, WalkTop);
 	// the cabinet's frame: forward (+X) out of the wall toward the north (Three -z, Unreal -y: yaw -90), side +Y, up +Z; metres from the floor middle
 	const FTransform Base(FRotator(0, -90, 0), S47Three::ToUE(A->At));

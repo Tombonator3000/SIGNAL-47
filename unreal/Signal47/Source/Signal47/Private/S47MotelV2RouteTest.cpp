@@ -25,6 +25,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #if WITH_EDITOR
+#include "Engine/Level.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -91,12 +92,157 @@ namespace
   bool Started=false,Done=false,bAdvance=false,RouteBad=false,HaveLast=false;
   int32 Stage=0,Route=0,Wp=0,Phase=0,Ran=0,Passed=0,Total=0,Shots=0,Looks=0,FloorRays=0;
   double Began=0,At=0,PhaseAt=0,Best=1e9,BestAt=0,Walked=0,RouteWalked=0,FloorLo=0,FloorHi=0,ShotAt=0,Hold=0;
+#if WITH_EDITOR
+  FVector2D BedSaved=FVector2D::ZeroVector;bool bBedLoaded=false;
+#endif
   FVector Last=FVector::ZeroVector;FString Root,Only;TArray<FString> Results,Pending,Shot;TArray<TSharedPtr<FJsonValue>> Evidence;
  };
  FRun S;
 
 #if WITH_EDITOR
+ // Editor screenshot experiment. No attachments, new collision, imported assets or persistent changes.
+ bool Backdrop(){return FParse::Param(FCommandLine::Get(),TEXT("S47Room6Backdrop"));}
+ TArray<TWeakObjectPtr<UStaticMeshComponent>> Projections;
+ void ClearBackdrop()
+ {
+  for(auto Weak:Projections)if(auto* C=Weak.Get())C->DestroyComponent();
+  Projections.Reset();
+ }
+ bool ProjectBackdrop(AS47Web* Web)
+ {
+  TArray<ULevel*> Levels;
+  Web->CollectLoadedTerrainRoadsLevels(Levels,true);
+  ULevel* Motel=Web->BakedOutpostsMainLevel();
+  if(!Projections.IsEmpty()||Levels.Num()!=1||!Levels[0]||!Motel||Web->AreaName()!=TEXT("saro"))return false;
+  auto Unique=[](ULevel* Level,const TCHAR* Name)->UStaticMeshComponent*
+  {
+   UStaticMeshComponent* Found=nullptr;
+   for(AActor* A:Level->Actors)if(IsValid(A)&&!A->IsHidden())
+   {
+    auto* C=Cast<UStaticMeshComponent>(A->GetRootComponent());
+    if(!C||!C->GetStaticMesh()||C->GetStaticMesh()->GetName()!=Name)continue;
+    if(Found)return nullptr;
+    Found=C;
+   }
+   return Found;
+  };
+  const auto* N=Web->Node(7);
+  UStaticMeshComponent* Floor=N?Cast<UStaticMeshComponent>(N->Comp.Get()):nullptr;
+  if(!Floor||!Floor->GetStaticMesh()||Floor->GetStaticMesh()->GetName()!=TEXT("SM_FF_Ground_Saro"))return false;
+  UStaticMeshComponent* Parts[]={Floor,Unique(Levels[0],TEXT("SM_S47_NatureRange")),Unique(Levels[0],TEXT("SM_S47_Mesas")),
+    Unique(Motel,TEXT("SM_Sierra_Room07")),Unique(Motel,TEXT("SM_Sierra_CourtSurface"))};
+  const FVector Site(-4590.,67490.,-209.85684);
+  const FQuat Turn=FRotator(0.,90.,0.).Quaternion();
+  for(int32 I=0;I<5;++I)
+  {
+   auto* C=Parts[I];
+   if(!IsValid(C)||!C->IsRegistered()||!C->IsVisible()||C->bHiddenInGame||!C->GetOwner()||C->GetOwner()->IsHidden()||C->GetNumMaterials()<1)
+   {UE_LOG(LogTemp,Display,TEXT("S47 Room6Backdrop unavailable index=%d"),I);return false;}
+   FVector Pos=FVector(2870.,-799935.7,0.)+Turn.RotateVector(C->GetComponentLocation()-Site);
+   if(I>=3)
+   {
+    if(!C->GetComponentTransform().Equals(FTransform(FQuat::Identity,Site),.01))return false;
+    Pos=I==3?FVector(3043.,-799941.2,-3.):FVector(2870.,-800225.7,0.);
+   }
+   auto* Copy=NewObject<UStaticMeshComponent>(Web,NAME_None,RF_Transient);
+   Projections.Add(Copy);
+   Copy->SetMobility(EComponentMobility::Movable);
+   Copy->SetCanEverAffectNavigation(false);
+   Copy->SetGenerateOverlapEvents(false);
+   Copy->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Copy->SetCollisionResponseToAllChannels(ECR_Ignore);
+   Copy->SetStaticMesh(C->GetStaticMesh());
+   for(int32 Slot=0;Slot<C->GetNumMaterials();++Slot)
+   {
+    if(!C->GetMaterial(Slot))return false;
+    Copy->SetMaterial(Slot,C->GetMaterial(Slot));
+   }
+   Copy->SetCastShadow(C->CastShadow);
+   Copy->SetWorldTransform(FTransform(Turn*C->GetComponentQuat(),Pos,C->GetComponentScale()));
+   Copy->RegisterComponent();
+   UE_LOG(LogTemp,Display,TEXT("S47 Room6Backdrop i=%d src=%s mesh=%s from=%s to=%s"),I,*C->GetPathName(),*C->GetStaticMesh()->GetPathName(),*C->GetComponentLocation().ToString(),*Pos.ToString());
+  }
+  return true;
+ }
+ bool BackdropLive(AS47Web* Web)
+ {
+  if(Projections.Num()!=5||Web->IsHidden())return false;
+  for(auto Weak:Projections)
+  {
+   auto* C=Weak.Get();
+   if(!C||C->GetOwner()!=Web||!C->GetStaticMesh()||!C->IsRegistered()||!C->IsVisible()||C->bHiddenInGame||C->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)return false;
+  }
+  return true;
+ }
  bool Room6Sight(){return FParse::Param(FCommandLine::Get(),TEXT("S47Room6Sight"));}
+ bool BedContinue(){return FParse::Param(FCommandLine::Get(),TEXT("S47Room6BedContinue"));}
+ bool BedAudit(){return FParse::Param(FCommandLine::Get(),TEXT("S47Room6BedAudit"));}
+ bool BedModel(AS47Web* W,bool Fallback)
+ {
+  const int32 Id=W->Handle(TEXT("world.room6.objs.bed"));
+  const auto* Root=W->Node(Id);
+  if(!Root||!W->WorldUE(Id).Equals(FVector(108,-800156,0),.01)||Root->Children.Num()!=(Fallback?4:5))return false;
+  int32 Models=0,Leaves=0,Blocks=0;
+  for(int32 I:Root->Children)
+  {
+   const auto* N=W->Node(I);
+   auto* C=N?Cast<UStaticMeshComponent>(N->Comp.Get()):nullptr;
+   if(!C||!C->IsRegistered()||C->GetOwner()!=W||C->GetAttachParent()!=Root->Comp.Get()||!C->GetVisibleFlag()||!C->GetStaticMesh())return false;
+   if(N->Name==TEXT("prop:bed"))
+   {
+    if(!C->IsVisible()||C->bHiddenInGame||C->GetStaticMesh()->GetPathName()!=TEXT("/Game/Free/Motel/motel_bed/StaticMeshes/motel_bed.motel_bed")
+       ||!C->GetComponentLocation().Equals(FVector(108,-800176,0),.01))return false;
+    ++Models;
+   }
+   else
+   {
+    // Exported Room6 bed leaves, WebData/manifest.json, not the runtime node indices.
+    if(N->Geo<1129||N->Geo>1132||bool(C->bHiddenInGame)==Fallback||C->IsVisible()!=Fallback
+       ||!C->GetComponentLocation().Equals(FVector(108,-800156,0),.01)
+       ||C->GetStaticMesh()->GetName()!=FString::Printf(TEXT("g%d"),N->Geo))return false;
+    Leaves|=1<<(N->Geo-1129);
+   }
+  }
+  for(const auto& R:W->Colliders())if(R.bEnabled&&R.MinZ< -8001.56&&R.MaxZ> -8001.56&&R.MaxX>0.1)
+  {
+   if(FMath::Abs(R.MinX-.11)>.0001||FMath::Abs(R.MaxX-2.08)>.0001||FMath::Abs(R.MinZ+8002.98)>.0001||FMath::Abs(R.MaxZ+8000.38)>.0001)return false;
+   ++Blocks;
+  }
+  const int32 Proxy=W->Handle(TEXT("world.room6.proxies.bed"));
+  return Leaves==15&&Models==int32(!Fallback)&&Blocks==1&&Proxy>=0&&W->WorldUE(Proxy).Equals(FVector(108,-800156,43),.01);
+ }
+
+ // No V2 route or V2 result: PropsOff removes the entire court floor kit.
+ void BedFallback(US47Main* M,AS47Web* W)
+ {
+  const auto Done=[](bool Ok)
+  {
+   S.Done=true;
+   UE_LOG(LogTemp,Display,TEXT("S47 Room6BedFallback %s"),Ok?TEXT("PARTIAL originals=4 model=0 xcm=108"):TEXT("FAIL"));
+   FPlatformMisc::RequestExitWithStatus(false,Ok?0:1);
+  };
+  const double Now=FPlatformTime::Seconds();
+  if(!S.Began)S.Began=Now;
+  if(Now-S.Began>90){Done(false);return;}
+  if(!M||!M->World||!M->Story||!M->Player||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||M->World->bBusy||M->Mode!=US47Main::EMode::Play)return;
+  if(!S.Stage)
+  {
+   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
+   if(!User.StartsWith(TEXT("/tmp/"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),FPaths::ConvertRelativePathToFull(User))
+      ||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active()||!M->Flow->bDevRun||M->Flow->CaseId!=0||M->World->Area!=Saro
+      ||!FParse::Param(FCommandLine::Get(),TEXT("S47PropsOff"))||FMath::IsFinite(FS47MotelV2::FloorAt(Aisle,Room6Z))||BedAudit()
+      ||FParse::Param(FCommandLine::Get(),TEXT("S47MotelV2RouteTest"))){Done(false);return;}
+   M->World->GoRoom6();S.At=Now;S.Stage=1;return;
+  }
+  if(Now-S.At<2.)return;
+  if(S.Stage==1)
+  {
+   if(M->World->Area!=TEXT("room6")||!BedModel(W,true)){Done(false);return;}
+   M->World->LeaveRoom6();S.At=Now;S.Stage=2;return;
+  }
+  Done(M->World->Area==Saro);
+ }
+
  bool Room6CaptureRequested(){return FParse::Param(FCommandLine::Get(),TEXT("S47Room6Capture"));}
  bool CaptureRoom6(AS47Web* Web,const TCHAR* Phase,bool bInside)
  {
@@ -204,6 +350,9 @@ namespace
  void Finish(US47Main* M,const FString& Why)
  {
   if(S.Done)return;S.Done=true;
+#if WITH_EDITOR
+  if(Backdrop())ClearBackdrop();
+#endif
   if(M&&M->Player){M->Player->TestMove.Reset();M->Player->bTestRun=false;}
   const bool bAll=S.Total>0&&S.Passed==S.Total&&Why.IsEmpty();
   auto O=S47J::New();S47J::Set(O,TEXT("status"),bAll?TEXT("PASS"):TEXT("FAIL"));S47J::Set(O,TEXT("passed"),S.Passed);S47J::Set(O,TEXT("total"),S.Total);
@@ -222,6 +371,9 @@ namespace
     ?TEXT("Developer fixture grants the key without shop acquisition. Pick and UseId operate both doors. Walker crosses the threshold inside. Exit uses the normal transition. Pictures require visual review.")
     :TEXT("Direct transition bypasses the key and door interactions. Pictures require visual review."));
   }
+#if WITH_EDITOR
+  if(BedContinue())S47J::Set(O,TEXT("bedDiskRestored"),S.bBedLoaded);
+#endif
   if(!S.Root.IsEmpty())FFileHelper::SaveStringToFile(S47J::Write(O,true),*(S.Root/TEXT("result.json")));
   if(!Why.IsEmpty())UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 routes: %s"),*Why);
   if(!S.Only.IsEmpty()){UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 quick %s %s %d/%d (%s)"),*S.Only,bAll?TEXT("PASS"):TEXT("FAIL"),S.Passed,S.Total,*S.Root);}
@@ -233,6 +385,100 @@ namespace
  FVector BellAt(const AS47Walker* P){const FVector2D D=FS47Places::MotelDesk();return FVector(D.X,P->FloorY+1.15,D.Y);}
  // The point itself, or for the bell the spot a metre out on the walk.
  FVector2D Spot(const FWp& Wp){if(Wp.Kind!=EKind::Bell)return FVector2D(Wp.X,Wp.Z);const FVector2D D=FS47Places::MotelDesk();return FVector2D(D.X+1.,D.Y);}
+
+#if WITH_EDITOR
+ // Stages 40..49 run between the existing inside-floor check and the exit-door Pick.
+ void BedWalk(US47Main* M,AS47Web* W,double Now)
+ {
+  AS47Walker* P=M->Player.Get();
+  const double Step=FVector2D(P->Pos.X-S.Last.X,P->Pos.Z-S.Last.Z).Size();
+  if(!BedAudit()||M->World->Area!=TEXT("room6")||M->World->bBusy||M->Mode!=US47Main::EMode::Play||P->bCameraHeld
+     ||!P->IsActive()||!M->World->Indoors(P->Pos)||P->Pos.ContainsNaN()||!FMath::IsFinite(P->FloorY)||FMath::Abs(P->FloorY)>.015
+     ||FMath::Abs(P->Radius-.27)>.0001||Step>.25||Now-S.At>12.)
+  {Finish(M,FString::Printf(TEXT("Room6Bed walk stage %d at %s"),S.Stage,*Where(P)));return;}
+  S.Last=P->Pos;S.Walked+=Step;S.RouteWalked+=Step;
+  auto Next=[&](){P->TestMove.Reset();++S.Stage;S.At=Now;S.Phase=0;};
+  if(S.Stage==42)
+  {
+   // Press east for several ticks after contact. Original west edge would stop at -.12, not -.16.
+   P->Yaw=-UE_DOUBLE_HALF_PI;P->TestMove=FVector2D(0,-1);
+   if(P->Pos.X>-.158||FMath::Abs(P->Pos.Z+8001.60)>.06){Finish(M,TEXT("Room6Bed crossed west edge"));return;}
+   if(FMath::Abs(P->Pos.X+.16)>.002){S.Phase=0;return;}
+   if(!S.Phase)S.PhaseAt=Now;
+   if(++S.Phase<6||Now-S.PhaseAt<.25)return;
+   if(!BedModel(W,false)){Finish(M,TEXT("Room6Bed model or block"));return;}
+   UE_LOG(LogTemp,Display,TEXT("S47 Room6Bed contact x=%.5f z=%.5f radius=%.3f frames=%d"),P->Pos.X,P->Pos.Z,P->Radius,S.Phase);
+   Next();return;
+  }
+  if(S.Stage>=43&&S.Stage<=46)
+  {
+   struct FPoint{const TCHAR* Name;const TCHAR* Use;double X,Height;};
+   const FPoint Points[]={{TEXT("bed"),TEXT("r6ff:bed"),108,43},{TEXT("fieldCard"),TEXT("r6ff:wall0"),64,158},
+    {TEXT("letter"),TEXT("r6ff:wall1"),106,166},{TEXT("correction"),TEXT("r6ff:tally"),150,152}};
+   const auto& Pt=Points[S.Stage-43];
+   const int32 Id=W->Handle(FString(TEXT("world.room6.proxies."))+Pt.Name);
+   const auto* Use=M->Inter->Get(Pt.Use);
+   if(!Use||Id<0||!(Use->Object==W->ObjAt(Id))||!Use->Use||FMath::Abs(P->Pos.X+.16)>.002)
+   {Finish(M,TEXT("Room6Bed use registration or stance"));return;}
+   const FVector At=W->WorldUE(Id);
+   Aim(M,W->WorldThree(Id));
+   if(++S.Phase<3||Now-S.At<.35)return;
+   const FVector Eye=P->EyeUE(),Dir=P->ForwardUE();
+   const FString Hit=M->Inter->Pick(Eye,Dir);
+   UE_LOG(LogTemp,Display,TEXT("S47 Room6Bed %s xyz=%.3f,%.3f,%.3f pick=%s eye=%s"),Pt.Name,At.X,At.Y,At.Z,*Hit,*Eye.ToString());
+   if(At.ContainsNaN()||Eye.ContainsNaN()||Dir.ContainsNaN()||Hit!=Pt.Use||FVector::DotProduct((At-Eye).GetSafeNormal(),Dir)<.999
+      ||FMath::Abs(At.X-Pt.X)>.1||FMath::Abs(At.Z-Pt.Height)>.1)
+   {Finish(M,TEXT("Room6Bed camera Pick or misplaced proxy"));return;}
+   if(S.Stage!=43)
+   {
+    const FS47Obj Card=W->Obj(FString(TEXT("world.room6.objs."))+Pt.Name);
+    if(!Card||!Card.Shown()||!At.Equals(W->WorldUE(Card.I),.01)||FMath::Abs(At.Y+800300)>5.)
+    {Finish(M,TEXT("Room6Bed card offset"));return;}
+    FCollisionQueryParams Q(SCENE_QUERY_STAT(Room6BedWall),true,P);
+    if(auto* Proxy=Cast<UPrimitiveComponent>(W->Node(Id)->Comp.Get()))Q.AddIgnoredComponent(Proxy);
+    Card.Traverse([&](FS47Obj O){if(auto* C=Cast<UPrimitiveComponent>(W->Node(O.I)->Comp.Get()))Q.AddIgnoredComponent(C);});
+    FHitResult H;
+    if(!W->GetWorld()->LineTraceSingleByChannel(H,At+FVector(0,5,0),At-FVector(0,3,0),ECC_Visibility,Q)
+       ||H.bStartPenetrating||H.ImpactNormal.Y<.99||FMath::Abs(At.Y-H.ImpactPoint.Y-.4)>.1)
+    {Finish(M,TEXT("Room6Bed no supporting wall at card"));return;}
+    const auto* Wall=Cast<UStaticMeshComponent>(H.GetComponent());
+    const FString Name=Wall&&Wall->GetStaticMesh()?Wall->GetStaticMesh()->GetName():FString();
+    if((Name!=TEXT("SM_Town_Motel_Room6Shell")&&Name!=TEXT("SM_Sierra_Room6Lining"))||!Wall->IsVisible()||Wall->bHiddenInGame)
+    {Finish(M,TEXT("Room6Bed unexpected wall mesh: ")+Name);return;}
+    UE_LOG(LogTemp,Display,TEXT("S47 Room6Bed wall %s mesh=%s gapCm=%.4f"),Pt.Name,*Name,At.Y-H.ImpactPoint.Y);
+   }
+   ++S.Looks;Next();return;
+  }
+  const double X=S.Stage==49?-1.4:-.65,Z=(S.Stage==41||S.Stage==47)?-8001.6:-7997.7;
+  const FVector2D D(X-P->Pos.X,Z-P->Pos.Z);
+  if(D.Size()>.04)
+  {
+   P->Yaw=FMath::Atan2(-D.X,-D.Y);P->Pitch=-.08;P->TestMove=FVector2D(0,-FMath::Min(1.,D.Size()/.4));return;
+  }
+  if(S.Stage==40&&BedContinue()&&!S.bBedLoaded)
+  {
+   // The saved point is two metres from the arrival anchor. Walk away before rereading it.
+   P->TestMove.Reset();
+   FString Text;
+   if(!FFileHelper::LoadFileToString(Text,*(S.Root/TEXT("room6-disk.json")))){Finish(M,TEXT("Room6Continue disk read"));return;}
+   const auto State=S47J::Read(Text);
+   const auto Free=S47J::Obj(State,TEXT("freeform")),Pose=S47J::Obj(State,TEXT("pose"));
+   const auto Seen=S47J::Strs(S47J::Obj(Free,TEXT("predecessor")),TEXT("seen"));
+   if(!State||!Free||!Pose||S47J::Str(State,TEXT("sessionMode"))!=TEXT("freeform")||S47J::Str(State,TEXT("area"))!=TEXT("room6")
+      ||S47J::Int(Free,TEXT("v"))!=1||!Seen.Contains(TEXT("r6_key"))||!Seen.Contains(TEXT("r6_open"))
+      ||!FVector2D(S47J::Num(Pose,TEXT("x")),S47J::Num(Pose,TEXT("z"))).Equals(S.BedSaved,.0001)
+      ||!Pose->HasField(TEXT("y"))||FMath::Abs(S47J::Num(Pose,TEXT("y")))>.015||FMath::Abs(P->Pos.X-S.BedSaved.X)<.6)
+   {Finish(M,TEXT("Room6Continue disk identity"));return;}
+   UE_LOG(LogTemp,Display,TEXT("S47 Room6Continue read departedX=%.6f"),P->Pos.X);
+   US47Flow::FStart Start;Start.bDev=true;Start.State=State;S.Stage=39;S.At=Now;
+   M->Flow->StartGame(Start);return;
+  }
+  if(S.Stage!=49){Next();return;}
+  if(S.RouteWalked<9.7){Finish(M,TEXT("Room6Bed short return"));return;}
+  UE_LOG(LogTemp,Display,TEXT("S47 Room6Bed return %s walked=%.3f picks=4 walls=3"),*Where(P),S.RouteWalked);
+  Next();S.Stage=7;
+ }
+#endif
 
  void BeginRoute(US47Main* M)
  {
@@ -368,6 +614,10 @@ namespace S47MotelV2RouteTest
 {
  void Update(AS47Web* Web)
  {
+#if WITH_EDITOR
+  static const bool bFallback=FParse::Param(FCommandLine::Get(),TEXT("S47Room6BedFallback"));
+  if(bFallback){if(!S.Done&&Web)BedFallback(US47Main::Get(Web),Web);return;}
+#endif
   if(!FParse::Param(FCommandLine::Get(),TEXT("S47MotelV2RouteTest"))||S.Done)return;
   US47Main* M=Web?US47Main::Get(Web):nullptr;if(!M)return;
   const double Now=FPlatformTime::Seconds();
@@ -392,6 +642,10 @@ namespace S47MotelV2RouteTest
     S.Total=bRoom?3:1;
    }
 #if WITH_EDITOR
+   if(BedContinue()&&(!BedAudit()||Room6Sight()||Room6CaptureRequested()||!User.StartsWith(TEXT("/tmp/s47-ed153-"))))
+   {Finish(M,TEXT("Room6Continue requires isolated bed walk"));return;}
+   if(BedAudit()&&(S.Only!=TEXT("room6")||!MotelKeyRoute())){Finish(M,TEXT("Room6Bed audit requires room6 with Reyes key"));return;}
+   if(Backdrop()&&!Room6Sight()){Finish(M,TEXT("Room6Backdrop requires Room6Sight"));return;}
    if(Room6Sight()&&!Room6CaptureRequested()){Finish(M,TEXT("Room6Sight requires Room6Capture"));return;}
    if(Room6CaptureRequested()&&(S.Only!=TEXT("room6")||!MotelKeyRoute())){Finish(M,TEXT("Room6Capture requires -S47MotelV2Only=room6 -S47MotelV2ReyesKey"));return;}
 #endif
@@ -443,6 +697,9 @@ namespace S47MotelV2RouteTest
      const FString Picked=M->Inter->Pick(Eye,M->Web->WorldUE(Door)-Eye);
      UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 room 6: Reyes key, Pick '%s' at %s"),*Picked,*Where(P));
      if(Picked!=TEXT("room6Door")){Finish(M,TEXT("blikket med nøkkel treffer ikke døra til rom 6"));return;}
+#if WITH_EDITOR
+     if(Backdrop()&&!ProjectBackdrop(Web)){Finish(M,TEXT("Room6Backdrop failed preparation"));return;}
+#endif
      M->Inter->UseId(Picked);
     }
     else M->World->GoRoom6();
@@ -467,6 +724,13 @@ namespace S47MotelV2RouteTest
     Photo(TEXT("rom6-gulv-FAIL"));S.Results.Add(TEXT("S47 MotelV2 room 6 FAIL: ingen gulvflate ved rommets nullnivå innen 1,5 cm"));++S.Ran;
     Finish(M,TEXT("feil ganghøyde eller gulvtreff i rom 6"));return;
    }
+#if WITH_EDITOR
+   if(Backdrop()&&!BackdropLive(Web)){Finish(M,TEXT("Room6Backdrop missing on arrival"));return;}
+#endif
+#if WITH_EDITOR
+   if(BedContinue()&&(!P->Walkable(P->Pos.X,P->Pos.Z)||FVector2D(P->Pos.X+1.4,P->Pos.Z+7995.7).Size()>.02))
+   {Finish(M,TEXT("Room6Continue arrival"));return;}
+#endif
    Photo(TEXT("rom6-ankomst"));
 #if WITH_EDITOR
    if(Room6Sight()){S.Stage=31;S.At=Now;return;}
@@ -488,9 +752,26 @@ namespace S47MotelV2RouteTest
    const TCHAR* Views[]={TEXT("walk-left"),TEXT("walk-out"),TEXT("walk-right")};
    const double Offset[]={UE_DOUBLE_HALF_PI,UE_DOUBLE_PI,-UE_DOUBLE_HALF_PI};
    P->TestMove.Reset();P->Yaw=Anchor.Yaw+Offset[Index];P->Pitch=-.06;
+   if(Backdrop()&&!BackdropLive(Web)){Finish(M,TEXT("Room6Backdrop missing at sight"));return;}
    UE_LOG(LogTemp,Display,TEXT("S47 Room6Sight %s %s yaw=%.6f"),Views[Index],*Where(P),double(P->Yaw));
    Photo(Views[Index]);++S.Stage;return;
   }
+#endif
+#if WITH_EDITOR
+  if(S.Stage==39)
+  {
+   if(Now-S.At>12.){Finish(M,TEXT("Room6Continue timeout"));return;}
+   if(M->World->bBusy||M->Mode!=US47Main::EMode::Play||Now-S.At<1.)return;
+   if(!BedContinue()||S.bBedLoaded||!M->Flow->bDevRun||M->Flow->CaseId!=0||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active()
+      ||!M->Freeform->Predecessor||!M->Freeform->Predecessor->HasRoom6Key()||!M->Freeform->Predecessor->Room6Opened()
+      ||M->World->Area!=TEXT("room6")||!P->IsActive()||!P->Walkable(P->Pos.X,P->Pos.Z)||!BedModel(Web,false)
+      ||!FVector2D(P->Pos.X,P->Pos.Z).Equals(S.BedSaved,.001))
+   {Finish(M,TEXT("Room6Continue actual restore"));return;}
+   S.bBedLoaded=true;S.Stage=6;S.At=Now;
+   UE_LOG(LogTemp,Display,TEXT("S47 Room6Continue restored x=%.6f z=%.6f key=1 opened=1"),P->Pos.X,P->Pos.Z);
+   // Recheck the actual floor ray at the restored position. No new Place or key grant.
+  }
+  if(S.Stage>=40&&S.Stage<=49){BedWalk(M,Web,Now);return;}
 #endif
   if(S.Stage==6)
   {
@@ -511,6 +792,22 @@ namespace S47MotelV2RouteTest
 #if WITH_EDITOR
    if(Room6CaptureRequested()&&!CaptureRoom6(Web,TEXT("inside"),true)){Finish(M,TEXT("Room6Capture failed: inside"));return;}
 #endif
+#if WITH_EDITOR
+   if(BedAudit())
+   {
+    if(BedContinue()&&!S.bBedLoaded)
+    {
+     const FString File=S.Root/TEXT("room6-disk.json");
+     S.BedSaved=FVector2D(P->Pos.X,P->Pos.Z);
+     if(!P->Walkable(P->Pos.X,P->Pos.Z)||!BedModel(Web,false)||FPaths::FileExists(File)
+        ||!FFileHelper::SaveStringToFile(S47J::Write(M->Flow->GameState()),*File))
+     {Finish(M,TEXT("Room6Continue save"));return;}
+     UE_LOG(LogTemp,Display,TEXT("S47 Room6Continue saved x=%.6f z=%.6f"),P->Pos.X,P->Pos.Z);
+     S.Stage=40;S.At=Now;S.Last=P->Pos;S.RouteWalked=0;S.Phase=0;return;
+    }
+    Photo(TEXT("rom6-inne"));S.Stage=40;S.At=Now;S.Last=P->Pos;S.RouteWalked=0;S.Phase=0;return;
+   }
+#endif
    Photo(TEXT("rom6-inne"));S.Stage=7;S.At=Now;return;
   }
   if(S.Stage==7)
@@ -522,6 +819,9 @@ namespace S47MotelV2RouteTest
    const FString Picked=M->Inter->Pick(Eye,M->Web->WorldUE(Door)-Eye);
    UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 room 6: exit Pick '%s' at %s"),*Picked,*Where(P));
    if(Picked!=TEXT("r6ff:door")){Finish(M,TEXT("utgangsdøra i rom 6 svarer ikke"));return;}
+#if WITH_EDITOR
+   if(Backdrop()){ClearBackdrop();UE_LOG(LogTemp,Display,TEXT("S47 Room6Backdrop cleared before return"));}
+#endif
    M->Inter->UseId(Picked);S.Stage=4;S.At=Now;return;
   }
   if(S.Stage==4)

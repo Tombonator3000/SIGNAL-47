@@ -37,6 +37,76 @@ void FS47FreeformTest::StepGarageStart(double Dt)
   if(!Check(W->TruckAt==TEXT("saro")&&Pose&&FMath::Abs(S47J::Num(Pose,TEXT("x"))-35.4)<.1&&FMath::Abs(S47J::Num(Pose,TEXT("z"))+.4)<.1&&FMath::Abs(S47J::Num(Pose,TEXT("y")))<.08,TEXT("Jeep stands level in the middle of the garage")))return;
   Shot(TEXT("garage-start-view.png"));Go(1,1.);return;
  }
+#if !UE_BUILD_SHIPPING
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47VisitorRestore")))
+ {
+  auto& A=*M->Player;
+  const FString Id=TEXT("exitDoor");
+  auto Leaf=[&](bool Open,bool Occupied)
+  {
+   int32 Count=0;
+   for(const FS47Rect& R:M->Web->Colliders())if(R.Id==TEXT("saro:visitorDoorClosed"))
+   {
+    ++Count;
+    const bool Hit=A.Pos.X+A.Radius>R.MinX+1e-6&&A.Pos.X-A.Radius<R.MaxX-1e-6&&
+        A.Pos.Z+A.Radius>R.MinZ+1e-6&&A.Pos.Z-A.Radius<R.MaxZ-1e-6;
+    if(R.bEnabled==Open||Hit!=Occupied||FMath::Abs(R.MinX+6.31)>.001||FMath::Abs(R.MaxX+6.23)>.001||
+       R.MinZ>=5.70||R.MaxZ<=5.70||R.MinY>A.FloorY||R.MaxY<A.FloorY)return false;
+   }
+   return Count==1&&M->Web->IsDoorOpen(Id)==Open&&A.Radius==.27&&FMath::Abs(A.Pos.Z-5.70)<.02&&
+          FMath::Abs(A.FloorY)<.05&&A.Walkable(A.Pos.X,A.Pos.Z)&&M->Web->Area()==TEXT("saro");
+  };
+  if(Stage==1){A.TestMove=FVector2D(0,-1);Go(40,2.6);return;}
+  if(Stage==40)
+  {
+   A.TestMove.Reset();
+   if(!Check(A.Pos.X< -6.43&&A.Pos.X> -6.61&&Leaf(false,false),
+      FString::Printf(TEXT("one closed leaf stops walking x=%.5f z=%.5f r=%.2f"),A.Pos.X,A.Pos.Z,A.Radius)))return;
+   // A skipped restore must not pass from the already resolved stop.
+   A.Place(-7.35,5.70,-UE_DOUBLE_HALF_PI);
+   RestorePatch=[this](const S47J::FObj& State)
+   {
+    const auto Pose=S47J::Obj(State,TEXT("pose"));
+    if(!Check(Pose&&FMath::Abs(S47J::Num(Pose,TEXT("x"))+7.35)<.001&&S47J::Obj(State,TEXT("truckPose"))&&
+       S47J::Str(State,TEXT("area"))==TEXT("saro")&&!S47J::Bool(S47J::Obj(State,TEXT("doors")),TEXT("exit"),true),
+       TEXT("fixture starts clear with closed exit and service vehicle")))return;
+    S47J::Set(Pose,TEXT("x"),-6.27);S47J::Set(Pose,TEXT("z"),5.70);
+   };
+   if(!Restore(TEXT("visitor-legacy")))return;
+   if(!Check(M->Player.Get()==&A&&Leaf(false,false)&&FMath::Abs(A.Pos.X+6.582)<.003,
+      TEXT("immediate restore resolves outside without opening")))return;
+   Go(41,1.);return;
+  }
+  if(Stage==41)
+  {
+   if(!Check(Restores==1&&Leaf(false,false)&&FMath::Abs(A.Pos.X+6.582)<.003,
+     FString::Printf(TEXT("disk Continue closed one leaf no overlap x=%.5f z=%.5f r=%.2f"),A.Pos.X,A.Pos.Z,A.Radius)))return;
+   if(!Check(M->Web->ToggleDoor(Id)&&Leaf(true,false),TEXT("open after Continue")))return;
+   Go(42,1.);return;
+  }
+  if(Stage==42)
+  {
+   if(!Check(Leaf(true,false)&&A.Walkable(-6.44,5.70),TEXT("open leaf inactive before threshold placement")))return;
+   A.Place(-6.44,5.70,-UE_DOUBLE_HALF_PI);Go(43,.6);return;
+  }
+  if(Stage==43)
+  {
+   if(!Check(FMath::Abs(A.Pos.X+6.44)<.002&&Leaf(true,true)&&!M->Web->ToggleDoor(Id)&&Leaf(true,true),
+      TEXT("occupied landing refuses close with one inactive leaf")))return;
+   A.Place(-7.35,5.70,-UE_DOUBLE_HALF_PI);Go(44,.6);return;
+  }
+  if(Stage>=44&&Stage<=46)
+  {
+   const bool Open=Stage!=45;
+   if(!Check(FMath::Abs(A.Pos.X+7.35)<.002&&Leaf(Open,false)&&M->Web->ToggleDoor(Id)&&Leaf(!Open,false),
+      Open?TEXT("clear close one active leaf"):TEXT("clear reopen one inactive leaf")))return;
+   Go(Stage+1,1.);return;
+  }
+  if(Stage==47&&Check(Leaf(false,false),TEXT("settled closed one active leaf")))
+   Finish(true,TEXT("PARTIAL: visitor stop, simulated legacy disk Continue and repeated latch"));
+  return;
+ }
+#endif
  // Optional continuous walk. No Place or scripted door state until the garage fixture.
  if((Stage==1||Stage>=20)&&FParse::Param(FCommandLine::Get(),TEXT("S47VisitorWalk")))
  {

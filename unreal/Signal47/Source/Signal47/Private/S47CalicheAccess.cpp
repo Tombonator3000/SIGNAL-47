@@ -4,6 +4,7 @@
 #include "S47Convent.h"
 #include "S47CemeteryV2.h"
 #include "S47CalicheNewHomes.h"
+#include "S47CalicheHomes.h"
 #include "S47TownRemodel.h"
 #include "S47TownDay.h"
 #include <limits>
@@ -24,6 +25,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Level.h"
+#include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/CommandLine.h"
@@ -37,8 +40,160 @@ namespace S47CalicheAccess
 namespace
 {
  TWeakObjectPtr<US47Main> Main;
- struct FRoom {FString Id,Use;FVector Root,Hinge;double X0,X1,Y0,Y1,Floor,Front,DoorY,Width,Height,StepGround=0;int32 Steps=1;bool bOpen=true;bool bRemodel=false; /* TOWN-REMODEL-20261118: the building is S47TownRemodel's; the room, its door key, state, lamp switch and place stay here */TWeakObjectPtr<UStaticMeshComponent> Leaf;TWeakObjectPtr<UPointLightComponent> Lamp;};
+ struct FRoom {FString Id,Use;FVector Root,Hinge;double X0,X1,Y0,Y1,Floor,Front,DoorY,Width,Height,StepGround=0;int32 Steps=1;bool bOpen=true;bool bRemodel=false; /* TOWN-REMODEL-20261118: the building is S47TownRemodel's; the room, its door key, state, lamp switch and place stay here */TWeakObjectPtr<UStaticMeshComponent> Leaf;TWeakObjectPtr<UPointLightComponent> Lamp;FVector HomeShift=FVector::ZeroVector;};
  TArray<FRoom> Rooms;
+ FVector Vec(const TArray<TSharedPtr<FJsonValue>>& A);
+ // Read only the committed Web frame. A legacy layout has no translation.
+ bool ReadHomeShift(const AS47Web* W,const FString& Id,const FVector& Root,FVector& Out)
+ {
+  if(!W->CalicheHomeOffset(Id,Out))
+  {
+   // A failed placement must not spawn an interactive room back at the old address.
+   if(FS47CalicheHomes::HasPlanEdit(W,Id,Root))return false;
+   Out=FVector::ZeroVector;
+  }
+  return !Out.ContainsNaN()&&Out.X==0.&&Out.Y==0.&&Out.Z>=-.1&&Out.Z<=0.;
+ }
+ struct FHomeLegacy
+ {
+  int32 Shell=INDEX_NONE,Step=INDEX_NONE;
+ };
+ // Road has the two translated full-height house boxes. Diner has neither.
+ // No spatial catch-all here: a nearby mailbox, fence or NPC must stay.
+ bool HomeLegacy(const TArray<FS47Rect>& Boxes,const FRoom& R,const FVector& D,bool bRoad,FHomeLegacy& Found)
+ {
+  const double X=R.Root.X+(R.Front>0?R.X1:R.X0),Z=R.Root.Z-R.DoorY;
+  for(int32 I=0;I<Boxes.Num();++I)
+  {
+   const FS47Rect& B=Boxes[I];
+   const auto Match=[&](double X0,double X1,double Z0,double Z1,const FVector& Shift)
+   {
+    return FMath::Abs(B.MinX-(X0+Shift.X))<1.e-6&&FMath::Abs(B.MaxX-(X1+Shift.X))<1.e-6
+     &&FMath::Abs(B.MinZ-(Z0+Shift.Z))<1.e-6&&FMath::Abs(B.MaxZ-(Z1+Shift.Z))<1.e-6;
+   };
+   const auto Shell=[&](const FVector& Shift){return Match(R.Root.X+R.X0,R.Root.X+R.X1,R.Root.Z-R.Y1,R.Root.Z-R.Y0,Shift);};
+   const auto Step=[&](const FVector& Shift){return Match(X+(R.Front<0?-.9:0.),X+(R.Front>0?.9:0.),Z-.65,Z+.65,Shift);};
+   const bool House=Shell(D);
+   if(!House&&!Step(D))
+   {
+    if(B.bEnabled&&(Shell(FVector::ZeroVector)||Step(FVector::ZeroVector)))return false;
+    continue;
+   }
+   int32& Index=House?Found.Shell:Found.Step;
+   if(!bRoad||Index!=INDEX_NONE||!B.bEnabled||!B.Id.IsEmpty()||B.MinY!=-1.e9||B.MaxY!=1.e9)return false;
+   Index=I;
+  }
+  return !bRoad||(Found.Shell!=INDEX_NONE&&Found.Step!=INDEX_NONE);
+ }
+ bool HomePlan(AS47Web* W,const FRoom& R,const FVector& D,const TSharedPtr<FJsonObject>& Parts,
+               const TMap<FString,UStaticMesh*>& Meshes,FHomeLegacy& Legacy,UStaticMeshComponent*& Interior)
+ {
+  if(!W->TownLevel||R.bRemodel||R.Root.ContainsNaN()||R.Hinge.ContainsNaN())return false;
+  const FString Base=TEXT("SM_Access_")+R.Id,Name=Base+TEXT("_Interior");
+  int32 Count=0;
+  for(const auto& Pair:Parts->Values)
+  {
+   const auto P=Pair.Value->AsObject();if(P->GetStringField(TEXT("family"))!=R.Id)continue;
+   const FString PartId(Pair.Key.ToView());const bool Door=PartId==Base+TEXT("_Door");
+   if((!Door&&PartId!=Name)||!Meshes.FindRef(PartId)||P->GetStringField(TEXT("role"))!=(Door?TEXT("door"):TEXT("static")))return false;
+   const FVector Origin=Door?R.Root+FVector(R.Hinge.X,0,-R.Hinge.Y):R.Root;
+   if(!Vec(P->GetArrayField(TEXT("root"))).Equals(Origin,1.e-6))return false;
+   ++Count;
+  }
+  FHomeLegacy Empty;
+  if(Count!=2||!HomeLegacy(W->CollidersMutable(TEXT("road")),R,D,true,Legacy)
+     ||!HomeLegacy(W->CollidersMutable(TEXT("diner")),R,D,false,Empty))return false;
+  // Absolute furniture is installed below once per walk frame. A stale set would obstruct the room.
+  const FString FurnitureId=TEXT("access:furniture:")+R.Id;
+  for(const TCHAR* Area:{TEXT("road"),TEXT("diner")})
+   for(const FS47Rect& Existing:W->CollidersMutable(Area))
+    if(Existing.bEnabled&&Existing.Id==FurnitureId)return false;
+  const FName Key=FS47TownLevel::RemodelKey(TEXT("access"),Name);
+  const auto* C=W->TownLevel->PeekPart(Key);
+  const auto* A=IsValid(C)?C->GetOwner():nullptr;
+  const FTransform Plan(FQuat::Identity,S47Three::ToUE(R.Root+D));
+  if(!IsValid(A)||A->GetWorld()!=W->GetWorld()||A->GetRootComponent()!=C||C->GetAttachParent()
+     ||A->Tags.Num()!=1||!A->ActorHasTag(Key)||!C->IsRegistered()||C->GetComponentTransform().ContainsNaN()
+     ||!C->GetComponentTransform().Equals(Plan,1.e-6)||C->GetStaticMesh()!=Meshes.FindRef(Name)
+     ||!C->GetVisibleFlag()||C->bHiddenInGame||C->BodyInstance.GetCollisionEnabled(false)!=ECollisionEnabled::QueryOnly
+     ||C->GetCollisionResponseToChannel(ECC_GameTraceChannel1)!=ECR_Ignore||C->GetCollisionResponseToChannel(ECC_Visibility)!=ECR_Block)return false;
+  const TInlineComponentArray<UMeshComponent*> Models(A);
+  if(Models.Num()!=1||Models[0]!=C)return false;
+  Interior=W->TownLevel->Claim(Key,&Plan,Meshes.FindRef(Name),FS47TownLevel::EProp::Access);
+  return Interior==C;
+ }
+ TWeakObjectPtr<AS47Web> ShopOwner,RejectedShopOwner;
+ FVector ShopShift=FVector::ZeroVector;
+ // Keep the surveyed ground height and orientation. The three pieces share the same pivot.
+ // Validate before claiming any actor or constructing the door, floor, light or use points.
+ bool ShopPlan(AS47Web* W,const FRoom& R,const TSharedPtr<FJsonObject>& Parts,const TMap<FString,UStaticMesh*>& Meshes,FVector& Shift)
+ {
+  // Validate the entire family, including the hinge, before the first Claim.
+  int32 Count=0;
+  for(const auto& Entry:Parts->Values)
+  {
+   const auto Row=Entry.Value->AsObject();
+   if(Row->GetStringField(TEXT("family"))!=R.Id)continue;
+   const FString Id(Entry.Key.ToView());
+   const bool Door=Id==TEXT("SM_Access_Souvenir_Door");
+   const FVector At=Door?R.Root+FVector(R.Hinge.X,0,-R.Hinge.Y):R.Root;
+   if((!Door&&Id!=TEXT("SM_Access_Souvenir_Shell")&&Id!=TEXT("SM_Access_Souvenir_Interior")&&Id!=TEXT("SM_Access_Souvenir_Glass"))
+      ||!Meshes.FindRef(Id)||Row->GetStringField(TEXT("role"))!=(Door?TEXT("door"):TEXT("static"))
+      ||!Vec(Row->GetArrayField(TEXT("root"))).Equals(At,1.e-6))return false;
+   ++Count;
+  }
+  if(Count!=4)return false;
+  if(!W->TownLevel)return true;
+  const auto& Town=*W->TownLevel;
+  const FString Prefix=TEXT("SM_Access_Souvenir_");
+  const UStaticMeshComponent* Shell=Town.PeekPart(FS47TownLevel::RemodelKey(TEXT("access"),Prefix+TEXT("Shell")));
+  if(!Shell)
+  {
+   // A legacy map without the Access layer may still build from the manifest.
+   // PeekPart drops duplicate keys, so check raw actors before treating a missing shell as legacy.
+   if(!W->GetWorld())return false;
+   for(const ULevel* Level:W->GetWorld()->GetLevels())if(IsValid(Level))
+    for(const AActor* A:Level->Actors)if(IsValid(A))
+     for(FName Tag:A->Tags)if(Tag.ToString().StartsWith(TEXT("S47TownPart.access.")))return false;
+   return true;
+  }
+  if(!IsValid(Shell)||!IsValid(Shell->GetOwner())||R.bRemodel||R.Root.ContainsNaN()
+     ||!R.Root.Equals(FVector(8025,4.952807474136353,2064),1.e-6))return false;
+  const FVector Base=S47Three::ToUE(R.Root);
+  const double SlideCm=Shell->GetComponentLocation().Y-Base.Y;
+  if(!FMath::IsFinite(SlideCm)||SlideCm<0.||SlideCm>10.)return false;
+  Shift.Z=SlideCm/100.;
+  const FTransform Target(FQuat::Identity,S47Three::ToUE(R.Root+Shift));
+  for(const TCHAR* Suffix:{TEXT("Shell"),TEXT("Interior"),TEXT("Glass")})
+  {
+   const FString Name=Prefix+Suffix;
+   const FName Key=FS47TownLevel::RemodelKey(TEXT("access"),Name);
+   const auto* Part=Town.PeekPart(Key);
+   const auto* A=IsValid(Part)?Part->GetOwner():nullptr;
+   const bool Glass=Name.EndsWith(TEXT("_Glass"));
+   if(!IsValid(A)||A->GetLevel()!=Shell->GetOwner()->GetLevel()||A->GetRootComponent()!=Part||Part->GetAttachParent()
+      ||A->Tags.Num()!=1||!A->ActorHasTag(Key)||!Part->IsRegistered()||!IsValid(Part->GetStaticMesh())
+      ||Part->GetStaticMesh()!=Meshes.FindRef(Name)||Part->GetComponentTransform().ContainsNaN()
+      ||Part->GetComponentLocation().Y<Base.Y||Part->GetComponentLocation().Y>Base.Y+10.
+      ||!Part->GetComponentTransform().Equals(Target,1.e-6)
+      // Actor visibility and collision are area masks. Inspect authored component flags instead.
+      ||!Part->GetVisibleFlag()||Part->bHiddenInGame||Part->GetCollisionResponseToChannel(ECC_GameTraceChannel1)!=ECR_Ignore
+      ||Part->BodyInstance.GetCollisionEnabled(false)!=(Glass?ECollisionEnabled::NoCollision:ECollisionEnabled::QueryOnly)
+      ||Part->GetCollisionResponseToChannel(ECC_Visibility)!=(Glass?ECR_Ignore:ECR_Block))return false;
+   const TInlineComponentArray<UMeshComponent*> ModelParts(A);
+   if(ModelParts.Num()!=1||ModelParts[0]!=Part)return false;
+  }
+  if(Shift.IsZero())return true;
+  // Reject a discontinuity under the 46 cm foundation. Existing ground, not a new pad.
+  const FVector Origin=W->Obj(TEXT("world.town.group")).WorldPosition();
+  for(double X:{-4.58,0.,4.58})for(double Z:{-6.08,0.,6.08})
+  {
+   const double RX=R.Root.X+X-Origin.X,RZ=R.Root.Z+Z-Origin.Z;
+   const double Before=S47RoadTerrain::SurfaceY(RX,RZ),After=S47RoadTerrain::SurfaceY(RX,RZ+Shift.Z);
+   if(!FMath::IsFinite(Before)||!FMath::IsFinite(After)||FMath::Abs(After-Before)>.025)return false;
+  }
+  return true;
+ }
  TArray<TWeakObjectPtr<UPrimitiveComponent>> Retired;
  int32 OldChurch=0; // CHURCH-COLONIAL-20261113: parts of the white board church stood up in this world (none while the mission church stands)
  TArray<TWeakObjectPtr<UPointLightComponent>> Lamps;
@@ -77,6 +232,106 @@ namespace
  FS47Rect Rect(double X0,double X1,double Z0,double Z1,const FString& Id){FS47Rect R;R.MinX=FMath::Min(X0,X1);R.MaxX=FMath::Max(X0,X1);R.MinZ=FMath::Min(Z0,Z1);R.MaxZ=FMath::Max(Z0,Z1);R.Id=Id;return R;}
  void Retire(UPrimitiveComponent* C){if(C){C->SetHiddenInGame(true,false);C->SetVisibility(false,false);C->SetCastShadow(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}}
  FRoom* Find(const FString& Id){return Rooms.FindByPredicate([&](const FRoom& R){return R.Id==Id||R.Use==Id||TEXT("town:")+R.Use==Id||TEXT("access:")+R.Id==Id;});}
+ // The merged draw mesh is a sibling of the four retired holder trees.
+ // AdoptNode masks live leaves until the town is shown. Inspect only that Web, once.
+ TWeakObjectPtr<AS47Web> PendingHomeDoors;
+ UStaticMeshComponent* OldHomeDoors(AS47Web* W)
+ {
+  const auto* N=W->Node(1563);
+  const auto* Town=W->Node(1431);
+  auto* C=N?Cast<UStaticMeshComponent>(N->Comp.Get()):nullptr;
+  if(!Town||!Town->Comp.IsValid()||!IsValid(C)||!C->IsRegistered()||C->GetOwner()!=W||C->GetAttachParent()!=Town->Comp.Get()
+     ||W->Handle(TEXT("world.town.group"))!=1431||W->Handle(TEXT("world.town.models.models[1]"))!=1563
+     ||N->Parent!=1431||N->Name!=TEXT("lic:door_six_panel")||N->Geo!=1075||!N->Children.IsEmpty()
+     ||N->Mats.Num()!=1||N->Mats[0]!=672||!W->UsableAt(C).IsEmpty()
+     ||!C->GetComponentTransform().Equals(FTransform(FQuat::Identity,FVector(800000,0,0)),.001))return nullptr;
+  UStaticMesh* M=C->GetStaticMesh();
+  return IsValid(M)&&M->GetPathName()==TEXT("/Game/Web/Geo/geo_008/StaticMeshes/g1075.g1075")
+    &&M->GetNumLODs()>0&&M->GetNumTriangles(0)==5800?C:nullptr;
+ }
+ bool HomePanelHit(UStaticMeshComponent* C,const FTransform& Pose,FHitResult& Hit)
+ {
+  return C->LineTraceComponent(Hit,Pose.TransformPosition(FVector(-30,-47.5,100)),Pose.TransformPosition(FVector(30,-47.5,100)),
+     FCollisionQueryParams(TEXT("S47HomePanel"),true))&&Hit.GetComponent()==C;
+ }
+ const TCHAR* CheckHomeDoors(AS47Web* W,const TCHAR*& AtHouse)
+ {
+  auto* Old=OldHomeDoors(W);
+  TArray<FString> Report;
+  if(!Old||W->IsHidden()||!Old->IsVisible()||Old->bHiddenInGame||Old->GetCollisionEnabled()!=ECollisionEnabled::QueryOnly
+     ||Old->GetCollisionResponseToChannel(ECC_Visibility)!=ECR_Block)return TEXT("legacy owner/mesh/visibility/collision");
+  if(!W->AuditCalicheHomes(Report))return TEXT("native homes audit");
+  for(const TCHAR* Key:{TEXT("H01"),TEXT("H02"),TEXT("H03"),TEXT("H04")})
+  {
+   AtHouse=Key;
+   const FRoom* R=Find(Key);
+   auto* C=R?R->Leaf.Get():nullptr;
+   if(!IsValid(C)||R->Id!=Key||R->bRemodel||C->GetOwner()!=W||!C->IsRegistered()||C->GetAttachParent()!=Old->GetAttachParent()
+      ||!C->IsVisible()||C->bHiddenInGame||C->GetCollisionEnabled()!=ECollisionEnabled::QueryOnly
+      ||C->GetCollisionResponseToChannel(ECC_Visibility)!=ECR_Block||C->GetCollisionResponseToChannel(ECC_GameTraceChannel1)!=ECR_Block
+      ||W->UsableAt(C)!=TEXT("access:")+R->Id)return TEXT("leaf owner/visibility/collision/use");
+   const FString Name=TEXT("SM_Access_")+R->Id+TEXT("_Door");
+   UStaticMesh* M=C->GetStaticMesh();
+   if(!IsValid(M)||M->GetPathName()!=TEXT("/Game/CalicheAccess/")+Name+TEXT(".")+Name||M->GetNumLODs()!=3
+      ||M->GetNumTriangles(0)!=64||M->GetNumTriangles(1)!=64||M->GetNumTriangles(2)!=64)return TEXT("leaf mesh/LODs");
+   const FVector At=S47Three::ToUE(R->Root+FVector(R->Front>0?R->X1:R->X0,0,-R->DoorY+R->Width*.5));
+   const FTransform Pose(FRotator(0,R->bOpen?-FMath::RadiansToDegrees(1.67*R->Front):0.,0),At);
+   if(Pose.ContainsNaN()||C->GetComponentTransform().ContainsNaN()||!C->GetComponentTransform().Equals(Pose,.0001))return TEXT("leaf pose");
+   // Trace the panel itself, well away from its hardware, even when swung open.
+   FHitResult Hit;
+   if(!HomePanelHit(C,Pose,Hit))return TEXT("live panel trace");
+   if(FParse::Param(FCommandLine::Get(),TEXT("S47HomeDoorAudit")))
+   {
+    FHitResult Before;
+    if(!HomePanelHit(Old,FTransform(FQuat::Identity,At-S47Three::ToUE(R->HomeShift)),Before))return TEXT("legacy panel trace");
+    UE_LOG(LogTemp,Display,TEXT("S47 HomeDoor before %s node=1563 component=%s mesh=%s hit_cm=%s"),
+     Key,*Old->GetName(),*Old->GetStaticMesh()->GetName(),*Before.ImpactPoint.ToString());
+   }
+  }
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47HomeDoorAudit")))
+  {
+   // Query the two physical sheets directly, independently of the channel mask.
+   for(const TCHAR* Key:{TEXT("H01"),TEXT("H02"),TEXT("H03"),TEXT("H04")})
+   {
+    const FRoom& R=*Find(Key);
+    const FVector P=S47Three::ToUE(R.Root-R.HomeShift+FVector(R.Front>0?R.X1:R.X0,1.,-R.DoorY));
+    bool Masked=true;
+    bool Hits[2]={};
+    for(int32 K=0;K<2;++K)
+    {
+     const auto* Node=W->Node(1553+K);
+     auto* C=Node?Cast<UStaticMeshComponent>(Node->Comp.Get()):nullptr;
+     if(!C){Masked=false;continue;}
+     Masked&=C->ComponentHasTag(TEXT("S47.HiddenTownTrim"))&&!C->IsVisible()
+       &&C->GetCollisionEnabled()==ECollisionEnabled::QueryOnly&&C->GetCollisionResponseToChannel(ECC_Visibility)==ECR_Ignore;
+     for(double DX:{-30.,30.})
+     {
+      FHitResult H;
+      const FVector D(DX,0,0);
+      Hits[K]|=C->LineTraceComponent(H,P-D,P+D,FCollisionQueryParams(TEXT("S47HomeTrim"),true))&&H.GetComponent()==C;
+     }
+    }
+    UE_LOG(LogTemp,Display,TEXT("S47 HomeTrim %s N1553=%d N1554=%d masked=%d"),Key,Hits[0],Hits[1],Masked);
+   }
+  }
+  // The invisible H02 conversation volume ends exactly in the doorway.
+  // Keep it pickable through S47Use without turning it into an opaque wall.
+  const auto* Talk=W->Node(1547);
+  auto* Box=Talk?Cast<UStaticMeshComponent>(Talk->Comp.Get()):nullptr;
+  if(IsValid(Box)&&Talk->Name==TEXT("town-hit:smoker")&&Talk->Parent==1546&&Talk->Geo==1066
+     &&Talk->Mats.Num()==1&&Talk->Mats[0]==661&&W->Handle(TEXT("world.town.proxies.smoker"))==1546
+     &&Box->GetOwner()==W&&Box->IsRegistered()&&Box->bHiddenInGame
+     &&Box->GetCollisionEnabled()==ECollisionEnabled::QueryOnly&&W->UsableAt(Box)==TEXT("town:smoker")
+     &&Box->GetCollisionResponseToChannel(ECC_GameTraceChannel1)==ECR_Block
+     &&Box->GetCollisionResponseToChannel(ECC_Visibility)==ECR_Block)
+  {
+   Box->SetCollisionResponseToChannel(ECC_Visibility,ECR_Ignore);
+  }
+  W->SetVisible(1563,false); // Keep this node off across subsequent area changes.
+  Retired.Add(Old);Retire(Old);
+  UE_LOG(LogTemp,Display,TEXT("S47: Caliche H01-H04 four live panels, retired N1563"));
+  return nullptr;
+ }
  void Sync(FRoom& R)
  {
   if(R.bRemodel)S47TownRemodel::PoseMainDoor(R.Id,R.bOpen?1.:0.);
@@ -90,6 +345,69 @@ namespace
  }
 }
 // -S47AccessAudit: exercise Sync in one frame without UseDoor/SetOpenQuietly (both request saves).
+// Opt-in synchronous probe in the active diner walk frame (WalkKey selects road).
+// MoveBy writes Pos and MoveFrom; settling writes FloorY. Never call Place or tick here.
+static bool HomeWalkSample(AS47Walker& P,const FString& Id,const FS47Rect* Door,bool Open)
+{
+ FVector Center,Outward;
+ if(!DoorAt(Id,Center,Outward)||!P.Web.IsValid()||Door->bEnabled==Open
+    ||!P.Web->Colliders().ContainsByPredicate([Door](const FS47Rect& B){return &B==Door;}))return false;
+ const FVector Saved=P.Pos,From=P.MoveFrom;
+ const double SavedY=P.FloorY;
+ int32 Steps=0;
+ auto Check=[&](double D)
+ {
+  const double X=P.Pos.X,Z=P.Pos.Z;
+  if(!FMath::IsNearlyEqual(P.FloorY,Center.Y,1.e-5)||!P.Walkable(X,Z))return false;
+  for(const FS47Rect& B:P.Web->Colliders())
+   if(B.bEnabled&&P.FloorY>=B.MinY&&P.FloorY<=B.MaxY&&X+P.Radius>B.MinX+1.e-6&&X-P.Radius<B.MaxX-1.e-6
+      &&Z+P.Radius>B.MinZ+1.e-6&&Z-P.Radius<B.MaxZ-1.e-6)return false;
+  return FMath::IsNearlyEqual(X,Center.X+Outward.X*D,1.e-6)&&FMath::IsNearlyEqual(Z,Center.Z,1.e-6);
+ };
+ auto Leg=[&](bool Inward)
+ {
+  const double Start=Inward?.65:-1.35,Sign=Inward?1.:-1.;
+  if(Inward||!Open)
+  {
+   P.Pos=FVector(Center.X+Outward.X*Start,0.,Center.Z);
+   P.FloorY=Center.Y+.05; // distinguish a floor lookup miss returning RefY
+   P.SettleOnFloor();
+  }
+  if(!Check(Start))return false;
+  for(int32 I=1;I<=80;++I)
+  {
+   const FVector Prior=P.Pos;
+   P.MoveBy(-Sign*Outward.X*.025,0.);
+   ++Steps;
+   P.SettleOnFloor();
+   // FreeFromColliders runs BEFORE MoveBy records MoveFrom. A recovery is not a step.
+   const double D=Start-Sign*.025*I;
+   if(P.MoveFrom!=Prior||!Check(Open?D:Sign*FMath::Max(.38,Sign*D)))
+   {
+    const double X=Center.X+Outward.X*D;
+    for(const FS47Rect& B:P.Web->Colliders())
+     if(B.bEnabled&&P.FloorY>=B.MinY&&P.FloorY<=B.MaxY&&X+P.Radius>B.MinX&&X-P.Radius<B.MaxX
+        &&Center.Z+P.Radius>B.MinZ&&Center.Z-P.Radius<B.MaxZ)
+      UE_LOG(LogTemp,Display,TEXT("S47 threshold %s inward=%d step=%d obstacle=%s x=%.4f..%.4f z=%.4f..%.4f"),*Id,Inward,I,*B.Id,B.MinX,B.MaxX,B.MinZ,B.MaxZ);
+    return false;
+   }
+  }
+  FString Found;
+  const bool Inside=RoomAt(P.Pos,Found);
+  return Inside==(Open==Inward)&&(!Inside||Found==Id);
+ };
+ const bool Entered=Leg(true);
+ const double In=(P.Pos.X-Center.X)*Outward.X;
+ const bool Returned=(!Open||Entered)&&Leg(false); // never reset the open return leg
+ const double Out=(P.Pos.X-Center.X)*Outward.X,Y=P.FloorY;
+ P.Pos=Saved;P.MoveFrom=From;P.FloorY=SavedY;
+ const bool Restored=P.Pos==Saved&&P.MoveFrom==From&&P.FloorY==SavedY;
+ const bool Ok=Entered&&Returned&&Restored&&Steps==160;
+ UE_LOG(LogTemp,Display,TEXT("S47 HomeWalk %s open=%d in=%.4f out=%.4f floor=%.6f steps=%d restored=%d ok=%d"),
+  *Id,Open,In,Out,Y,Steps,Restored,Ok);
+ return Ok;
+}
+
 bool AuditDoors(US47Main* Owner,TArray<FString>& Lines)
 {
  if(!Owner||Main.Get()!=Owner||!Owner->Web||Owner->Web->Area()!=TEXT("diner"))
@@ -97,6 +415,16 @@ bool AuditDoors(US47Main* Owner,TArray<FString>& Lines)
  TSet<FString> Expected={TEXT("Sheriff"),TEXT("Cinema"),TEXT("Feed"),TEXT("Radio"),TEXT("Church"),TEXT("Laundry"),TEXT("Souvenir"),
                         TEXT("H01"),TEXT("H02"),TEXT("H03"),TEXT("H04"),TEXT("H05"),TEXT("H06"),TEXT("H07")};
  TSet<UStaticMeshComponent*> Seen;
+ const bool AuditHomes=FParse::Param(FCommandLine::Get(),TEXT("S47HomeDoorAudit"));
+ const bool WalkHomes=FParse::Param(FCommandLine::Get(),TEXT("S47HomeWalkAudit"));
+ const bool WalkAliases=FParse::Param(FCommandLine::Get(),TEXT("S47AliasWalkAudit"));
+ if(WalkAliases&&!WalkHomes){Lines.Add(TEXT("FAIL access audit: alias walk requires HomeWalk"));return false;}
+ if(WalkHomes&&(!AuditHomes||!FParse::Param(FCommandLine::Get(),TEXT("S47HomePoseAudit"))||!Owner->IsFreeform()
+    ||!Owner->World||Owner->World->bDriving||Owner->World->Area!=TEXT("diner")||!IsValid(Owner->Player.Get())
+    ||Owner->Player->Web.Get()!=Owner->Web.Get()||Owner->Player->InAir()||Owner->Player->Lift!=0.
+    ||Owner->Player->OnLadderOrDeck()||Owner->Player->Radius!=.27))
+ {Lines.Add(TEXT("FAIL access audit: HomeWalk requires live Freeform walker and HomeDoor/HomePose audits"));return false;}
+ auto* Old=AuditHomes?OldHomeDoors(Owner->Web.Get()):nullptr;
  int32 Passed=0;
  for(FRoom& R:Rooms)
  {
@@ -124,9 +452,100 @@ bool AuditDoors(US47Main* Owner,TArray<FString>& Lines)
   {
    // The latch, both walk frames and a hand-held pose can disagree. Restore them independently.
    const bool WasOpen=R.bOpen, Road=Boxes[0]->bEnabled, Diner=Boxes[1]->bEnabled;
+   const bool Alias=WalkAliases&&(R.Id==TEXT("H05")||R.Id==TEXT("H06"));
+   bool SamplePose=AuditHomes&&FParse::Param(FCommandLine::Get(),TEXT("S47HomePoseAudit"));
    for(bool Open:{false,true,false})
    {
     R.bOpen=Open;Sync(R);
+    if(AuditHomes&&(Alias||R.Id==TEXT("H01")||R.Id==TEXT("H02")||R.Id==TEXT("H03")||R.Id==TEXT("H04")))
+    {
+     const FVector At=S47Three::ToUE(R.Root+FVector(R.Front>0?R.X1:R.X0,0,-R.DoorY+R.Width*.5));
+     const FTransform Closed(FQuat::Identity,At);
+     FHitResult Ghost,Panel;
+     const bool Clear=Old&&!HomePanelHit(Old,FTransform(FQuat::Identity,At-S47Three::ToUE(R.HomeShift)),Ghost);
+     const bool Leaf=Leaves.Num()==1&&HomePanelHit(Leaves[0],Closed,Panel);
+     bool Passage=true;
+     for(double DX:{-30.,30.})
+     {
+      FHitResult H;
+      const FVector P=At+FVector(0,-47.5,100),D(DX,0,0);
+      const bool Block=Owner->Web->GetWorld()->LineTraceSingleByChannel(H,P-D,P+D,ECC_Visibility,FCollisionQueryParams(TEXT("S47HomeAperture"),true));
+      if(Open&&Block)
+      {
+       auto* Obstacle=H.GetComponent();
+       auto* Static=Cast<UStaticMeshComponent>(Obstacle);
+       UE_LOG(LogTemp,Display,TEXT("S47 HomeDoor obstruction %s dx=%.0f component=%s mesh=%s point=%s shown=%d hidden=%d old=%d"),
+        *R.Id,DX,*GetPathNameSafe(Obstacle),*GetPathNameSafe(Static?Static->GetStaticMesh():nullptr),
+        *H.ImpactPoint.ToString(),int32(Obstacle&&Obstacle->IsVisible()),int32(Obstacle&&Obstacle->bHiddenInGame),int32(Obstacle==Old));
+      }
+      Passage&=Open?!Block:(Block&&Leaves.Num()==1&&H.GetComponent()==Leaves[0]);
+     }
+     if(Open&&R.Id==TEXT("H02"))
+     {
+      FHitResult Contact;
+      const FVector P=At+FVector(0,-47.5,100),D(30.,0,0);
+      const bool Hit=Owner->Web->GetWorld()->LineTraceSingleByChannel(Contact,P+D,P-D,ECC_GameTraceChannel1,FCollisionQueryParams(TEXT("S47PorchUse"),true));
+      const auto* Node=Owner->Web->Node(1547);
+      const auto* Volume=Contact.GetComponent();
+      const bool Use=Hit&&Node&&Volume&&Node->Comp.Get()==Volume&&Volume->bHiddenInGame
+        &&Owner->Web->UsableAt(Volume)==TEXT("town:smoker")&&Volume->GetCollisionResponseToChannel(ECC_Visibility)==ECR_Ignore;
+      Ok&=Use;
+      UE_LOG(LogTemp,Display,TEXT("S47 Porch H02 use=%d component=%s"),Use,*GetNameSafe(Volume));
+     }
+     if(SamplePose)
+     {
+      // First closed pose. Sample borrowed geometry and live owners, not the editor plan.
+      SamplePose=false;
+      AS47Web* Web=Owner->Web.Get();
+      const auto* Light=R.Lamp.Get();
+      const auto* Interior=Web->TownLevel?Web->TownLevel->PeekPart(FS47TownLevel::RemodelKey(TEXT("access"),TEXT("SM_Access_")+R.Id+TEXT("_Interior"))):nullptr;
+      FVector Middle,Normal;
+      FString RoomId;
+      if(Open||!IsValid(Interior)||!Interior->IsRegistered()||!IsValid(Interior->GetOwner())||Interior->GetOwner()->IsHidden()
+         ||!Interior->IsVisible()||Interior->bHiddenInGame||!IsValid(Light)||Light->GetOwner()!=Web||!Light->IsRegistered()
+         ||!DoorAt(R.Id,Middle,Normal)||Leaves.Num()!=1)
+      {
+       Ok=false;
+       UE_LOG(LogTemp,Error,TEXT("S47 HomePose %s missing live owner"),*R.Id);
+      }
+      else
+      {
+       const FVector Anchor=Interior->GetComponentLocation(),Hinge=Leaves[0]->GetComponentLocation(),Lamp=Light->GetComponentLocation();
+       const FVector Centre=S47Three::ToThree(Anchor);
+       const double Floor=FloorAt(Centre.X,Centre.Z,Centre.Y);
+       bool Aligned=Leaf&&Passage&&RoomAt(Centre,RoomId)&&RoomId==R.Id&&FMath::IsFinite(Floor)&&FMath::Abs(Floor-Middle.Y)<1.e-6
+        &&Centre.Equals(R.Root,1.e-6)&&Hinge.Equals(At,.0001)&&Lamp.Equals(Anchor+FVector(0,0,260),.0001)
+        &&Web->UsableAt(Leaves[0])==TEXT("access:")+R.Id;
+       if(Alias)
+       {
+        const FString Model=R.Id==TEXT("H05")?TEXT("H02"):TEXT("H01");
+        const FString Name=TEXT("SM_Access_")+Model;
+        const auto Matches=[&](const UStaticMeshComponent* C,const FString& Suffix)
+        {
+         const FString Asset=Name+Suffix;
+         return IsValid(C->GetStaticMesh())&&C->GetStaticMesh()->GetPathName()==TEXT("/Game/CalicheAccess/")+Asset+TEXT(".")+Asset;
+        };
+        Aligned&=Matches(Interior,TEXT("_Interior"))&&Matches(Leaves[0],TEXT("_Door"));
+       }
+       for(const FS47Rect* B:Boxes)
+        Aligned&=B->bEnabled&&FMath::Abs((B->MinX+B->MaxX)*.5-Middle.X)<1.e-6&&FMath::Abs((B->MinZ+B->MaxZ)*.5-Middle.Z)<1.e-6;
+       Ok&=Aligned;
+       UE_LOG(LogTemp,Display,TEXT("S47 HomePose %s hinge=%s room=%s lamp=%s door=%s roadY=%.3f dinerY=%.3f ok=%d"),
+        *R.Id,*Hinge.ToString(),*Anchor.ToString(),*Lamp.ToString(),*S47Three::ToUE(Middle).ToString(),
+        (Boxes[0]->MinZ+Boxes[0]->MaxZ)*50.,(Boxes[1]->MinZ+Boxes[1]->MaxZ)*50.,int32(Aligned));
+      }
+     }
+     if(WalkHomes)Ok&=HomeWalkSample(*Owner->Player.Get(),R.Id,Boxes[0],Open);
+     Ok&=Clear&&(Leaf!=Open)&&Passage;
+     if(Alias)
+     {
+      UE_LOG(LogTemp,Display,TEXT("S47 AliasDoor %s open=%d leaf_hit=%d both_ok=%d"),*R.Id,Open,Leaf,Passage);
+     }
+     else
+     {
+      UE_LOG(LogTemp,Display,TEXT("S47 HomeDoor after %s open=%d old_clear=%d leaf_hit=%d both_ok=%d"),*R.Id,Open,Clear,Leaf,Passage);
+     }
+    }
     if(Open&&Leaves.Num()==2)
      Ok&=Leaves[0]->GetComponentRotation().Yaw*Leaves[1]->GetComponentRotation().Yaw<0;
     Ok&=IsOpen(R.Id)==Open&&Boxes[0]->bEnabled!=Open&&Boxes[1]->bEnabled!=Open;
@@ -151,7 +570,14 @@ bool AuditDoors(US47Main* Owner,TArray<FString>& Lines)
   Passed+=Ok?1:0;
   Lines.Add(FString::Printf(TEXT("%s access door %s leaves=%d blockers=%d"),Ok?TEXT("PASS"):TEXT("FAIL"),*R.Id,Leaves.Num(),Boxes.Num()));
  }
- const bool All=Expected.IsEmpty()&&Rooms.Num()==14&&Passed==14&&Seen.Num()==18;
+ bool Panels=true;
+ if(AuditHomes)
+ {
+  Panels=Owner->IsFreeform()&&Old&&Old->bHiddenInGame&&!Old->IsVisible()&&!Old->CastShadow&&Old->GetCollisionEnabled()==ECollisionEnabled::NoCollision
+    &&Retired.ContainsByPredicate([Old](const auto& P){return P.Get()==Old;});
+  if(!Panels)Lines.Add(TEXT("FAIL access H01-H04 legacy N1563 retirement"));
+ }
+ const bool All=Panels&&Expected.IsEmpty()&&Rooms.Num()==14&&Passed==14&&Seen.Num()==18;
  Lines.Add(FString::Printf(TEXT("%s access audit rooms=%d/14 leaves=%d/18"),All?TEXT("PASS"):TEXT("FAIL"),Passed,Seen.Num()));
  if (FParse::Param(FCommandLine::Get(), TEXT("S47ConventAudit")))
  {
@@ -290,8 +716,56 @@ bool UseDoor(const FString& Id)
  if(Main.IsValid()&&Main->Audio)Main->Audio->Sfx(Main->Audio->Or(TEXT("door_latch"),TEXT("switch")),FS47Sound());
  return true;
 }
+bool SouvenirRejected(const AS47Web* Web)
+{
+ return Web&&Main.IsValid()&&Main->Web.Get()==Web&&RejectedShopOwner.Get()==Web;
+}
+bool SouvenirOffset(const AS47Web* Web,FVector& Out)
+{
+ Out=FVector::ZeroVector;
+ if(!Web||ShopOwner.Get()!=Web||!Main.IsValid()||Main->Web.Get()!=Web)return false;
+ Out=ShopShift;
+ return true;
+}
+void OnTownShown(AS47Web* W)
+{
+ if(!W||PendingHomeDoors.Get()!=W||!Main.IsValid()||Main->Web.Get()!=W)return;
+#if !UE_BUILD_SHIPPING
+ // SetArea reports the actor mask before Enter propagates its area roots.
+ // Sample again after propagation, before retiring any legacy door panels.
+ FString Requested;
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47HomePoseAudit"))
+    &&FParse::Value(FCommandLine::Get(),TEXT("S47TownPartAudit="),Requested)
+    &&Requested.StartsWith(TEXT("S47TownPart.access.SM_Access_H0")))
+ {
+  const FName Key(*Requested);
+  const auto* C=W->TownLevel?W->TownLevel->PeekPart(Key):nullptr;
+  const auto* A=IsValid(C)?C->GetOwner():nullptr;
+  if(!IsValid(A)||!A->ActorHasTag(Key)||!C->IsRegistered()||W->NodeOf(C)<0
+     ||!IsValid(C->GetStaticMesh())||C->GetNumMaterials()<1||!IsValid(C->GetMaterial(0))
+     ||!C->IsVisible()||C->bHiddenInGame||A->IsHidden())
+  {
+   UE_LOG(LogTemp,Error,TEXT("S47 HomeShown failed for %s"),*Requested);
+  }
+  else
+  {
+   const FVector P=C->GetComponentLocation();
+   UE_LOG(LogTemp,Display,TEXT("S47 HomeShown key=%s component=%s xyz=%.4f,%.4f,%.4f mesh=%s material0=%s visible=1"),
+    *Key.ToString(),*C->GetPathName(),P.X,P.Y,P.Z,*C->GetStaticMesh()->GetPathName(),*C->GetMaterial(0)->GetPathName());
+  }
+ }
+#endif
+ PendingHomeDoors.Reset();
+ const TCHAR* AtHouse=TEXT("group");
+ if(const TCHAR* Why=CheckHomeDoors(W,AtHouse))
+ {
+  UE_LOG(LogTemp,Display,TEXT("S47: retained N1563 at %s (%s)"),AtHouse,Why);
+ }
+}
 void Init(US47Main* M)
 {
+ PendingHomeDoors.Reset();
+ ShopOwner.Reset();RejectedShopOwner.Reset();ShopShift=FVector::ZeroVector;
  Main=M;Rooms.Reset();Retired.Reset();OldChurch=0;Lamps.Reset();ExtraLamps.Reset();LampK=1;RoomK.Reset();ExteriorGlows.Reset();LastExteriorMask=-1.f;if(!M||!M->Web||!M->Inter)return;
  // TOWN-REMODEL-20261118: the rebuilt buildings first (those asked for and whole): what they take the place of is left out below.
  S47Startup::Mark(TEXT("caliche access before town remodel")); // LAG-STARTUP-20261126 (log only)
@@ -361,6 +835,17 @@ void Init(US47Main* M)
    for(const double LX:{R.X0,(R.X0+R.X1)*.5,R.X1})for(const double LY:{R.Y0,(R.Y0+R.Y1)*.5,R.Y1})Seat=FMath::Max(Seat,O.Y+S47RoadTerrain::SurfaceY(R.Root.X+LX-O.X,R.Root.Z-LY-O.Z));
    Lift=Seat-R.Root.Y;R.Root.Y=Seat;
   }
+  const bool OriginalHome=R.Id==TEXT("H01")||R.Id==TEXT("H02")||R.Id==TEXT("H03")||R.Id==TEXT("H04");
+  FVector Shift=FVector::ZeroVector;
+  FHomeLegacy OldPair;UStaticMeshComponent* HomeInterior=nullptr;
+  if(OriginalHome&&(!ReadHomeShift(W,R.Id,R.Root,Shift)
+     ||(!Shift.IsZero()&&(bSeat||B->GetArrayField(TEXT("furniture")).Num()!=8
+       ||!HomePlan(W,R,Shift,Parts,Meshes,OldPair,HomeInterior)))))
+  {
+   UE_LOG(LogTemp,Error,TEXT("S47: rejected %s Access frame, interior or blockers. No replacement room."),*R.Id);
+   continue;
+  }
+  R.HomeShift=Shift; // Before the separate shop placement. Legacy panels and trim never move.
   FString OldPrefix;B->TryGetStringField(TEXT("old_prefix"),OldPrefix);
   if(!OldPrefix.IsEmpty())for(int32 I=0;W->Node(I);++I)if(const auto* N=W->Node(I);N->Name.StartsWith(TEXT("town-production:")+OldPrefix))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get())){Retired.Add(C);Retire(C);}
   const TArray<TSharedPtr<FJsonValue>>* RetireProps=nullptr;
@@ -368,21 +853,29 @@ void Init(US47Main* M)
    for(int32 I=0;W->Node(I);++I)if(const auto* N=W->Node(I);N->Name==P->AsString())if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get())){Retired.Add(C);Retire(C);}
   double Legacy=-1;if(B->TryGetNumberField(TEXT("legacy_door_holder"),Legacy))if(const auto* N=W->Node(int32(Legacy)))
    for(int32 I:N->Children)if(const auto* Child=W->Node(I))if(auto* C=Cast<UPrimitiveComponent>(Child->Comp.Get())){Retired.Add(C);Retire(C);}
+  const bool Shop=R.Id==TEXT("Souvenir");
+  const bool SkipShop=Shop&&(!B->GetArrayField(TEXT("furniture")).IsEmpty()||!ShopPlan(W,R,Parts,Meshes,Shift));
+  if(SkipShop)
+  {
+   UE_LOG(LogTemp,Error,TEXT("S47: invalid souvenir shop group or ground. No replacement room, leaf or interaction."));
+   RejectedShopOwner=W;Shift=FVector::ZeroVector;
+  }
+  R.Root+=Shift;
   for(const auto& Pair:Parts->Values)
   {
    const auto P=Pair.Value->AsObject();if(P->GetStringField(TEXT("family"))!=R.Id)continue;
    const FString Name(Pair.Key.ToView());const bool Door=P->GetStringField(TEXT("role"))==TEXT("door");
-   if(bRemodel)continue; // (its shell, glass, interior, fixtures and door are the rebuilt building's own)
+   if(bRemodel||SkipShop)continue; // (its shell, glass, interior, fixtures and door are the rebuilt building's own)
    if(bConvent&&!Door)continue;
    if(R.Id==TEXT("Church")&&!Door)++OldChurch;
-   const FVector At=S47Three::ToUE(Vec(P->GetArrayField(TEXT("root")))+FVector(0,Lift,0));
+   const FVector At=S47Three::ToUE(Vec(P->GetArrayField(TEXT("root")))+FVector(0,Lift,0)+Shift);
    const bool Fixed=!Door&&P->GetStringField(TEXT("role"))==TEXT("static");
    const FName Key=Fixed?FS47TownLevel::RemodelKey(TEXT("access"),Name):NAME_None;
    if(Fixed&&W->TownLevel)
    {
     // Keep seated rooms aligned with their live floors, steps and door leaves.
     const FTransform Plan(FQuat::Identity,At);
-    if(auto* Part=W->TownLevel->Claim(Key,&Plan,Meshes[Name],FS47TownLevel::EProp::Access))
+    if(auto* Part=HomeInterior?HomeInterior:W->TownLevel->Claim(Key,&Plan,Meshes[Name],FS47TownLevel::EProp::Access))
     {
      W->AdoptNode(Part,Parent,TEXT("caliche-access:")+Name);
      BindExterior(Part,Name,W->TownLevel.Get());++Bound;
@@ -413,21 +906,38 @@ void Init(US47Main* M)
   // Replace the former solid building rectangle with actual perimeter walls and an opening.
   const FS47Rect Foot=Rect(R.Root.X+R.X0,R.Root.X+R.X1,R.Root.Z-R.Y1,R.Root.Z-R.Y0,TEXT("access:room:")+R.Id);
   const double FX=R.Root.X+(R.Front>0?R.X1:R.X0),DZ=R.Root.Z-R.DoorY;
+  // Retire legacy obstructions at the old address only. New geometry uses Foot and DZ below.
+  const double OldMinZ=Foot.MinZ-Shift.Z,OldMaxZ=Foot.MaxZ-Shift.Z,OldDoorZ=DZ-Shift.Z;
   if(!bRemodel)for(const TCHAR* Area:{TEXT("road"),TEXT("diner")})
   {
    auto& Cs=W->CollidersMutable(Area);
-   for(auto& C:Cs)if(C.MinX>=Foot.MinX-.3&&C.MaxX<=Foot.MaxX+1.0&&C.MinZ>=Foot.MinZ-.3&&C.MaxZ<=Foot.MaxZ+.3&&C.MaxX-C.MinX>2&&C.MaxZ-C.MinZ>2){C.bEnabled=false;C.MinX=C.MinZ=1e9;C.MaxX=C.MaxZ=1e9+.01;}
-   // Former solid door stoop/blockers must no longer seal the actual aperture.
-   for(auto& C:Cs)if(C.MinX>FX-1.1&&C.MaxX<FX+3.5&&C.MinZ<DZ&&C.MaxZ>DZ&&C.MaxZ-C.MinZ<FMath::Max(R.Width+1.2,12.)){C.bEnabled=false;C.MinX=C.MinZ=1e9;C.MaxX=C.MaxZ=1e9+.01;}
+   if(HomeInterior)
+   {
+    // Only the shifted house and stoop verified in HomePlan.
+    if(FCString::Strcmp(Area,TEXT("road"))==0)for(int32 Index:{OldPair.Shell,OldPair.Step})
+    {
+     auto& C=Cs[Index];C.bEnabled=false;C.MinX=C.MinZ=1e9;C.MaxX=C.MaxZ=1e9+.01;
+    }
+   }
+   else
+   {
+    for(auto& C:Cs)if(C.MinX>=Foot.MinX-.3&&C.MaxX<=Foot.MaxX+1.0&&C.MinZ>=OldMinZ-.3&&C.MaxZ<=OldMaxZ+.3&&C.MaxX-C.MinX>2&&C.MaxZ-C.MinZ>2){C.bEnabled=false;C.MinX=C.MinZ=1e9;C.MaxX=C.MaxZ=1e9+.01;}
+    // Former solid door stoop/blockers must no longer seal the actual aperture.
+    for(auto& C:Cs)if(C.MinX>FX-1.1&&C.MaxX<FX+3.5&&C.MinZ<OldDoorZ&&C.MaxZ>OldDoorZ&&C.MaxZ-C.MinZ<FMath::Max(R.Width+1.2,12.)){C.bEnabled=false;C.MinX=C.MinZ=1e9;C.MaxX=C.MaxZ=1e9+.01;}
+   }
+   if(SkipShop)continue;
    const FString Prefix=TEXT("access:wall:")+R.Id;const double Back=R.Front>0?Foot.MinX:Foot.MaxX;
    // (the mission church has its own walls and furniture, S47Convent; the door's piece is this room's as ever)
    if(!bConvent){Cs.Add(Rect(Back-.12,Back+.12,Foot.MinZ,Foot.MaxZ,Prefix));Cs.Add(Rect(Foot.MinX,Foot.MaxX,Foot.MinZ-.12,Foot.MinZ+.12,Prefix));Cs.Add(Rect(Foot.MinX,Foot.MaxX,Foot.MaxZ-.12,Foot.MaxZ+.12,Prefix));
    Cs.Add(Rect(FX-.12,FX+.12,Foot.MinZ,DZ-R.Width/2,Prefix));Cs.Add(Rect(FX-.12,FX+.12,DZ+R.Width/2,Foot.MaxZ,Prefix));}
    Cs.Add(Rect(FX-.11,FX+.11,DZ-R.Width/2+.04,DZ+R.Width/2-.04,TEXT("access:door:")+R.Id));
-   if(!bConvent)for(const auto& CV:B->GetArrayField(TEXT("furniture"))){const auto& A=CV->AsArray();Cs.Add(Rect(A[0]->AsNumber(),A[1]->AsNumber(),A[2]->AsNumber(),A[3]->AsNumber(),TEXT("access:furniture:")+R.Id));}
+   if(!bConvent)for(const auto& CV:B->GetArrayField(TEXT("furniture"))){const auto& A=CV->AsArray();auto Box=Rect(A[0]->AsNumber(),A[1]->AsNumber(),A[2]->AsNumber(),A[3]->AsNumber(),TEXT("access:furniture:")+R.Id);
+    if(HomeInterior){Box.MinX+=Shift.X;Box.MaxX+=Shift.X;Box.MinZ+=Shift.Z;Box.MaxZ+=Shift.Z;}
+    Cs.Add(Box);}
    W->ZonesMutable(Area).Add(Foot);
    W->ZonesMutable(Area).Add(Rect(FX-1.5,FX+1.5,DZ-R.Width/2-.4,DZ+R.Width/2+.4,TEXT("access:entry:")+R.Id));
   }
+  if(SkipShop)continue;
   // Actual continuous entry apron/plinth; root and interior stay fixed to retained story anchors.
   auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));auto* Mat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
   if(Cube&&Mat&&!bRemodel)
@@ -451,6 +961,29 @@ void Init(US47Main* M)
   }
   if(!bRemodel){auto* L=NewObject<UPointLightComponent>(W);L->SetupAttachment(ParentComp.Get());L->SetMobility(EComponentMobility::Movable);L->SetIntensityUnits(ELightUnits::Lumens);L->SetIntensity(650);L->SetLightColor(FLinearColor(1,.84,.63));L->SetAttenuationRadius(800);L->SetMaxDrawDistance(9500.f);L->SetCastShadows(true);L->RegisterComponent();L->SetWorldLocation(S47Three::ToUE(R.Root+FVector((R.X0+R.X1)/2,2.6,-(R.Y0+R.Y1)/2)));Lamps.Add(L);R.Lamp=L;}
   Rooms.Add(R);Sync(Rooms.Last());
+  if(Shop&&R.Leaf.IsValid()&&R.Lamp.IsValid())
+  {
+   ShopShift=Shift;ShopOwner=W;
+   // The retired street models still carry the porch and interior practicals.
+   // AdoptNode stores their authored pivot. Do not add to a previous live offset,
+   // or call SetLocal on an adopted mesh (it would discard the original yaw).
+   for(const TCHAR* FixtureId:{TEXT("souvenirShell"),TEXT("souvenirInterior")})
+   {
+    auto* Fixture=AS47Props::PlacedMesh(FixtureId);
+    const int32 FixtureNode=AS47Props::PlacedNode(FixtureId);
+    const auto* Entry=W->Node(FixtureNode);
+    if(!IsValid(Fixture)||Fixture->GetOwner()!=W||!Fixture->IsRegistered()||!Entry
+       ||Entry->Comp.Get()!=Fixture||Entry->Name!=FString(TEXT("prop:"))+FixtureId
+       ||!Retired.ContainsByPredicate([Fixture](const auto& Item){return Item.Get()==Fixture;}))
+    {
+     if(!Shift.IsZero())UE_LOG(LogTemp,Warning,TEXT("S47: missing or invalid souvenir practical owner %s"),FixtureId);
+     continue;
+    }
+    const FVector TargetCm=S47Three::ToUE(W->NodeWorldThree(FixtureNode).GetLocation()+Shift);
+    if(!Fixture->GetComponentLocation().Equals(TargetCm,.00001))Fixture->SetWorldLocation(TargetCm);
+   }
+   UE_LOG(LogTemp,Display,TEXT("S47 Souvenir plan shift_cm=%.4f door=%.4f,%.4f floor=%.6f steps=%d"),Shift.Z*100.,FX,DZ,R.Root.Y+R.Floor,R.Steps);
+  }
  }
  // TOWN-REMODEL-20261118: the rebuilt 1420 AM has a room here too (the old station is S47Props' and has none): its door key, state
  // and place for events, as the other rebuilt buildings'.
@@ -469,7 +1002,9 @@ void Init(US47Main* M)
  UE_LOG(LogTemp,Display,TEXT("S47: Caliche playtest access ready, %d physical rooms and movable entry doors; %d exact exterior daylight bindings"),Rooms.Num(),ExteriorGlows.Num());
  UE_LOG(LogTemp,Display,TEXT("S47 Town: Caliche access bound %d"),Bound);
  S47CalicheNewHomes::Build(M);
+ PendingHomeDoors=W; // Init can precede mode choice or follow Enter.
  Update();
+ if(W->Area()==TEXT("road")||W->Area()==TEXT("diner")||W->Area()==TEXT("roswell"))OnTownShown(W);
 }
 void Update()
 {

@@ -63,9 +63,9 @@ namespace S47GreyErrandLocal
  const int32 Lanes[][2]={{0,2},{0,4},{2,4},{2,3},{3,4},{1,3},{4,5},{5,6},{5,15},{5,7},{6,7},{6,10},{7,8},{7,9},{8,9},{7,15},{7,10},
   {10,11},{11,12},{12,13},{12,14},{15,16},{16,17},{17,18},{18,19},{18,20},{20,13}};
  // Buildings and what stands parked (x0,x1,z0,z1): the control building, its west corridor and archive, the lab, the east wing,
- // the pickup, the two cars by the wing, and the bases of the three nearest antennas.
+ // the pickup, the two cars by the wing, and the two fixed antenna bases. SiteBlocked also checks the S-03 base.
  const double Boxes[][4]={{-6.1,6.1,-4.6,4.6},{-6.1,2.1,4.6,10.6},{12.6,19.3,-6.,1.},{20.4,38.8,-5.8,5.8},{7.85,9.95,5.25,10.75},
-  {26,28,6.85,12.35},{29.86,32.14,6.91,12.89},{-51.03,-44.97,-69.03,-62.97},{-19.03,-12.97,-55.03,-48.97},{6.3,12.7,-45.2,-38.8}};
+  {26,28,6.85,12.35},{29.86,32.14,6.91,12.89},{-51.03,-44.97,-69.03,-62.97},{-19.03,-12.97,-55.03,-48.97}};
  const FPoi Pois[]={
   {EPoi::AntennaS02,TEXT("antenna-s02"),-16,-46.5,FVector(-16,2.,-52),true,false,TEXT("antenna S-02")},
   {EPoi::AntennaS03,TEXT("antenna-s03"),9.5,-36.5,FVector(9.5,2.,-42),true,false,TEXT("antenna S-03")},
@@ -78,6 +78,28 @@ namespace S47GreyErrandLocal
  constexpr double SiteX0=-70,SiteX1=70,SiteZ0=-60,SiteZ1=25,FenceZ=-21,GateX0=-2.5,GateX1=.5;
  constexpr double WalkMps=.85,WithdrawMps=1.3,FleeMps=3.6,Lag=1.4,Side=.55,WatchSeconds=2.4;
  constexpr uint32 SaltDraw=0x47524559u,SaltPlan=0x45524e44u;
+
+ // The plan, place IDs and saved trace directions stay in the authored site frame.
+ // Only resolve positions when placing this world's round or reconstructing its marks.
+ double S03Shift(const US47Main* M)
+ {
+  static const FString Handle(TEXT("s47.web.s03.delta"));
+  if(M&&M->Web)return M->Web->Vec(Handle).Z;
+  return 0.;
+ }
+ FPoi SitePoi(EPoi Id,double Shift)
+ {
+  FPoi P=Poi(Id);
+  if(P.Id==EPoi::AntennaS03){P.Z+=Shift;P.Look.Z+=Shift;}
+  return P;
+ }
+ bool SiteBlocked(double X,double Z,double Pad,double Shift)
+ {
+  for(const auto& B:Boxes)
+   if(X>B[0]-Pad&&X<B[1]+Pad&&Z>B[2]-Pad&&Z<B[3]+Pad)return true;
+  // Keep strict open boundaries identical to the original when Shift is zero.
+  return X>6.3-Pad&&X<12.7+Pad&&Z>-45.2+Shift-Pad&&Z<-38.8+Shift+Pad;
+ }
 
  // Shortest way between two nodes along the lanes.
  TArray<int32> Way(int32 From,int32 To)
@@ -206,8 +228,7 @@ const S47GreyErrand::FPoi& S47GreyErrand::Poi(EPoi Id){using namespace S47GreyEr
 bool S47GreyErrand::InBuilding(double X,double Z,double Pad)
 {
  using namespace S47GreyErrandLocal;
- for(const auto& B:Boxes)if(X>B[0]-Pad&&X<B[1]+Pad&&Z>B[2]-Pad&&Z<B[3]+Pad)return true;
- return false;
+ return SiteBlocked(X,Z,Pad,0.);
 }
 bool S47GreyErrand::OnSite(double X,double Z){using namespace S47GreyErrandLocal;return X>=SiteX0&&X<=SiteX1&&Z>=SiteZ0&&Z<=SiteZ1;}
 
@@ -258,9 +279,10 @@ S47GreyErrand::FPlan S47GreyErrand::PlanFor(int32 Seed,int32 Night,TFunctionRef<
  return P;
 }
 
-TArray<S47GreyErrand::FStop> S47GreyErrand::Route(const FPlan& P)
+namespace S47GreyErrandLocal
 {
- using namespace S47GreyErrandLocal;
+TArray<FStop> SiteRoute(const FPlan& P,double Shift)
+{
  TArray<FStop> Out;
  int32 At=P.Entry;
  const auto Add=[&](int32 To,int32 PoiIndex)
@@ -268,7 +290,8 @@ TArray<S47GreyErrand::FStop> S47GreyErrand::Route(const FPlan& P)
   const TArray<int32> W=Way(At,To);
   for(int32 I=0;I<W.Num();++I)
   {
-   const FVector2D Pt(Nodes[W[I]].X,Nodes[W[I]].Z);
+   const int32 N=W[I];
+   const FVector2D Pt(Nodes[N].X,Nodes[N].Z+(N==NodeS03?Shift:0.));
    if(!Out.IsEmpty()&&Out.Last().At.Equals(Pt,1e-3)){if(I==W.Num()-1&&PoiIndex>=0)Out.Last().Poi=PoiIndex;continue;}
    FStop S;S.At=Pt;S.Poi=I==W.Num()-1?PoiIndex:-1;Out.Add(S);
   }
@@ -278,6 +301,13 @@ TArray<S47GreyErrand::FStop> S47GreyErrand::Route(const FPlan& P)
  for(const EPoi E:P.Pois)Add(PoiNode[int32(E)],int32(E));
  Add(P.Exit,-1);
  return Out;
+}
+
+}
+
+TArray<S47GreyErrand::FStop> S47GreyErrand::Route(const FPlan& P)
+{
+ return S47GreyErrandLocal::SiteRoute(P,0.);
 }
 
 S47GreyErrand::EAct S47GreyErrand::NextAct(EAct Now,const FSense& In,double WatchedFor)
@@ -493,7 +523,7 @@ namespace S47GreyErrandLocal
  {
   if(!bShow){for(auto& P:St.Pieces)if(auto* C=P.Get())C->SetVisibility(false);St.Trace.bShown=false;return;}
   if(St.Trace.bShown)return;
-  FTrace& T=St.Trace;const FPoi& Where=Poi(T.Where);
+  FTrace& T=St.Trace;const FPoi Where=SitePoi(T.Where,S03Shift(M));
   if(Where.bWindow)
   {
    // On the glass, a little out from where a line from the window spot meets it.
@@ -571,7 +601,7 @@ namespace S47GreyErrandLocal
   ShowTrace(M,St,false);
   St.Trace=FTrace();St.Trace.Night=Night;St.Trace.Where=Where;St.Trace.ClearAt=NextNoon(Clock);
   // The way on from the place: toward the next stop of the round.
-  const FPoi& P=Poi(Where);St.Trace.Away=FVector2D(1,0);
+  const FPoi P=SitePoi(Where,S03Shift(M));St.Trace.Away=FVector2D(1,0);
   for(int32 I=0;I<St.Walk.Stops.Num();++I)if(St.Walk.Stops[I].Poi==int32(Where)&&I+1<St.Walk.Stops.Num()){St.Trace.Away=St.Walk.Stops[I+1].At-FVector2D(P.X,P.Z);break;}
   St.bTraceLaid=true;
   KeepTrace(Session(M),St.Trace);
@@ -633,7 +663,7 @@ namespace S47GreyErrandLocal
  void Start(US47Main* M,FState& St,FS47FreeformSession* F)
  {
   St.bStarted=true;St.bRunning=true;St.Act=EAct::Round;St.ActFor=0;St.BeamHeld=0;St.SeenFor=0;St.bDrewBack=St.bRan=St.bSeenInside=false;St.LastDist=-1;St.SeenMax=0;St.Reached.Reset();
-  St.Walk.Begin(Route(St.Plan));
+  St.Walk.Begin(SiteRoute(St.Plan,S03Shift(M)));
   if(M->Rhythm)M->Rhythm->Began(FName(EventId));
   MakeBodies(M,St);
   St.bBodiless=St.Bodies.IsEmpty();
@@ -669,7 +699,7 @@ namespace S47GreyErrandLocal
    const FVector2D H=St.Walk.Heading(MyS)*(St.Walk.Dir<0&&St.Act!=EAct::Round?-1.:1.);
    double Yaw=FMath::Atan2(H.X,H.Y);
    // What it looks at: the place it stopped at, the player while it watches.
-   FVector Look=St.Walk.bExamining&&St.Walk.AtPoi>=0?Pois[St.Walk.AtPoi].Look:B.Pos+FVector(H.X,1.,H.Y)*3.;
+   FVector Look=St.Walk.bExamining&&St.Walk.AtPoi>=0?SitePoi(EPoi(St.Walk.AtPoi),S03Shift(M)).Look:B.Pos+FVector(H.X,1.,H.Y)*3.;
    if(bFaceLook)Look=LookFeet+FVector(0,1.5,0);
    const bool bStill=Moved<1e-4;
    if(bStill){const FVector To=Look-B.Pos;if(FVector2D(To.X,To.Z).SizeSquared()>.01){const double Want=FMath::Atan2(To.X,To.Z);Yaw=B.Yaw+FMath::UnwindRadians(Want-B.Yaw)*FMath::Min(1.,Dt*3.);}else Yaw=B.Yaw;}
@@ -921,7 +951,7 @@ void S47GreyErrand::Update(US47Main* M,double Dt)
  In.BeamHeld=St.BeamHeld=bBeam?St.BeamHeld+Dt:FMath::Max(0.,St.BeamHeld-Dt*.5);
  In.Closing=St.LastDist>=0&&Dt>0?FMath::Clamp((St.LastDist-In.Dist)/Dt,-10.,10.):0.;St.LastDist=In.Dist;
  if(St.Walk.bHold){In.bPlayerHere=false;In.BeamHeld=0;In.Closing=0;In.bDanger=false;}
- if(bInView){St.SeenFor+=Dt;St.SeenMax=FMath::Max(St.SeenMax,Seen);if(InBuilding(Feet.X,Feet.Z,0.))St.bSeenInside=true;}
+ if(bInView){St.SeenFor+=Dt;St.SeenMax=FMath::Max(St.SeenMax,Seen);if(SiteBlocked(Feet.X,Feet.Z,0.,S03Shift(M)))St.bSeenInside=true;}
  const EAct Was=St.Act;
  St.Act=NextAct(St.Act,In,St.ActFor);
  St.ActFor=St.Act==Was?St.ActFor+Dt:0.;
@@ -940,7 +970,7 @@ void S47GreyErrand::Update(US47Main* M,double Dt)
   if(const int32 At=St.Walk.StepRound(Dt,WalkMps*(.8+.25*FMath::Sin(St.Walk.S*.9)),7.+6.*FS47NightRhythm::Roll(F->Seed(),Night,0x45584d00u+St.Reached.Num()));At>=0)
   {
    St.Reached.Add(At);
-   const FPoi& P=Pois[At];
+   const FPoi P=SitePoi(EPoi(At),S03Shift(M));
    if(M->Audio)
    {
     if(P.bMetal)M->Audio->Sfx(TEXT("metalTap"),FS47Sound{.Gain=.32f,.Rate=1.15f,.At=P.Look,.When=1.2f});
@@ -1090,6 +1120,26 @@ bool S47GreyErrand::SelfTest(TArray<FString>& Lines)
   bool bEach=true;for(const int32 C:Seen)bEach&=C>0;
   Check(bSite&&bEnds,TEXT("the round comes in off the field and goes out again, all on SARO's ground"));
   Check(bClear,TEXT("no lane goes through a building, a parked car or an antenna's base")+Bad);
+  const FPoi Shifted=SitePoi(EPoi::AntennaS03,.1);
+  FPlan Visit;Visit.Entry=FieldEast;Visit.Exit=OutEast;Visit.Pois={EPoi::AntennaS03,EPoi::Fence};
+  const TArray<FStop> ShiftRoute=SiteRoute(Visit,.1);
+  bool Found=false,Clear=true;
+  for(int32 I=1;I<ShiftRoute.Num();++I)
+  {
+   const FStop& At=ShiftRoute[I];
+   if(At.Poi==int32(EPoi::AntennaS03))Found=At.At.Equals(FVector2D(9.5,-36.4),.0001);
+   for(int32 K=0;K<=200;++K)
+   {
+    const FVector2D Q=FMath::Lerp(ShiftRoute[I-1].At,At.At,K/200.);
+    if(SiteBlocked(Q.X,Q.Y,.3,.1))Clear=false;
+   }
+  }
+  Check(Found&&Clear&&!SiteBlocked(12.7,-42.,0.,0.)&&!SiteBlocked(9.5,-38.8,0.,0.)
+    &&FMath::Abs(Shifted.Z+36.4)<.0001&&Shifted.Look.Equals(FVector(9.5,2.,-41.9),.0001)
+    &&SiteBlocked(9.5,-45.15,0.,0.)&&!SiteBlocked(9.5,-45.15,0.,.1)
+    &&!SiteBlocked(9.5,-38.75,0.,0.)&&SiteBlocked(9.5,-38.75,0.,.1)
+    &&SitePoi(EPoi::AntennaS02,.1).Look.Equals(FVector(-16,2.,-52),.0001),
+    TEXT("S-03 offset moves route stop, look target and open box edges without moving S-02"));
   Check(bGate,TEXT("the field's fence is crossed only at the gate"));
   Check(bPlaces&&bCount&&bEach,TEXT("three to five places (an antenna and something at the buildings), each place in some round, one to three of them"));
   Check(bTrace,TEXT("what is left behind is at a place in the round"));

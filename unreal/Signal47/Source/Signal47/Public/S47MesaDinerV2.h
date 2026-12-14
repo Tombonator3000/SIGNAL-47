@@ -85,8 +85,13 @@ namespace S47MesaDinerV2
  SIGNAL47_API const TArray<FVector2D>& RouteRust();
  SIGNAL47_API const TArray<FVector2D>& RouteStaff();
 
+ // Private editor trial only. Both checks must reject unverified worlds.
+ // Approval covers this Web's saved group, current terrain and data revision before any change.
+ SIGNAL47_API bool ApproveSite(const AS47Web* Web, double DeltaYcm);
+ SIGNAL47_API bool CheckActiveSite(AS47Web* W, const FVector& O);
+
  // Puts V2 in. False, and nothing touched, unless Meshes is LoadAll()'s full set and W has the diner's root.
- SIGNAL47_API bool Apply(AS47Web* W, const FVector& Origin, const TArray<UStaticMesh*>& Meshes);
+ SIGNAL47_API bool Apply(AS47Web* W, const FVector& Origin, const TArray<UStaticMesh*>& Meshes, bool bRequireLevel = false);
  // -S47MesaDinerAudit's data checks on the live walk sets (no engine walk): both routes both ways, D01 blocked, D02 blocked, the
  // staff route, the apron's land against the floor. Lines: one per check, PASS/FAIL.
  SIGNAL47_API bool AuditData(AS47Web* W, const FVector& Origin, TArray<FString>& Lines);

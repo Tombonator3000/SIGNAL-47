@@ -8,6 +8,11 @@ class UPointLightComponent;
 namespace S47CalicheAccess
 {
  void Init(US47Main* Main);
+ void OnTownShown(AS47Web* Web);
+ // Only an explicitly rejected group, never an earlier map without Access actors.
+ bool SouvenirRejected(const AS47Web* Web);
+ // Offset from the original shop in Three metres. False before binding or for another Web.
+ bool SouvenirOffset(const AS47Web* Web,FVector& Out);
  bool AuditDoors(US47Main* Owner, TArray<FString>& Lines);
  void Update();
  void Save(const S47J::FObj& State);

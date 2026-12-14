@@ -311,7 +311,14 @@ void FS47TripoNpcs::Update()
    if (O)
    {
     const FVector At = O.LocalToWorld(FVector::ZeroVector); const FQuat Q = O.WorldQuaternion() * S47Three::Euler(0, PI, 0);
+    // Refresh the legacy trace mask once when the replacement takes over.
+    // Preserve the schedule's visibility and the independent talk target.
+    const auto* Body = O.I == 1487 ? W->Node(1490) : nullptr;
+    auto* Part = Body && Body->Parent == O.I ? Cast<UPrimitiveComponent>(Body->Comp.Get()) : nullptr;
+    const bool FirstMask = Part && Part->bRenderInMainPass;
     Mask(NodeComponent(O));
+    if (FirstMask && !Part->bRenderInMainPass)
+     if (const auto* Original = W->Node(O.I)) W->SetVisible(O.I, Original->bVis);
     if (!Daily(Slot, At, Q, TownGroup.Shown())) Place(Slot, At, Q, O.Shown());
    }
   }

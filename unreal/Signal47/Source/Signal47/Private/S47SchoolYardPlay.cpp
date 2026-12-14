@@ -90,7 +90,7 @@ bool FS47Happenings::SchoolYardPoint(int32 Which,double& OutX,double& OutZ) cons
  if(FS47SchoolYard::HasYard(Id))
  {
   // The school's own ground: the site's local metres (x east, z south), turned with the site.
-  const S47TownSites::FSite* S=S47TownSites::Find(Id);if(!S)return false;
+  const S47TownSites::FSite* S=S47TownSites::Find(Id,IsValid(M->Web.Get())?M->Web.Get():nullptr);if(!S)return false;
   double Lx=0,Lz=0;
   switch(Which)
   {

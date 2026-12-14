@@ -212,7 +212,7 @@ namespace S47TownCarsLocal
     if (R.MaxX - R.MinX > 400 || R.MaxZ - R.MinZ > 400) continue; // (an area's own bounds)
     if (Box.Min.X < R.MaxX && Box.Max.X > R.MinX && Box.Min.Y < R.MaxZ && Box.Max.Y > R.MinZ) { Why = FString::Printf(TEXT("in %s's collider (%s)"), Walk, *R.Id); return false; }
    }
-  if (S47TownDay::InTheWay(Box, .8)) { Why = TEXT("on a path or a spot of the town's people"); return false; }
+  if (S47TownDay::InTheWay(Box, .8, M->Web.Get())) { Why = TEXT("on a path or a spot of the town's people"); return false; }
   for (const FVector2D& D : DogsRoad) if (FVector2D::Distance(FVector2D(Sp.X - RoadX, Sp.Z), D) < 4.5) { Why = TEXT("on a dog's place"); return false; }
   if (const FS47EventPlaces* Places = M->Freeform ? M->Freeform->EventPlaces.Get() : nullptr)
    for (const FS47EventPlace& P : Places->All())

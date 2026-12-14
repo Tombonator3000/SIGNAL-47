@@ -86,11 +86,15 @@ double S47AuthoredArray::AnySize(double Metres)
 	return Metres / (2 * S47AuthoredArrayLocal::AnyRadius * 0.85);
 }
 
-void AS47Web::BuildAuthoredArray()
+void AS47Web::BuildAuthoredArray(TFunctionRef<void(bool)> BeforeInstances)
 {
 	namespace AA = S47AuthoredArrayLocal;
 	// Opt-out exists for reproducible before/after captures of the same packaged game.
-	if (FParse::Param(FCommandLine::Get(), TEXT("S47LegacyArray"))) return;
+	if (FParse::Param(FCommandLine::Get(), TEXT("S47LegacyArray")))
+	{
+		BeforeInstances(true); // validate the marker only; do not touch the legacy rig
+		return;
+	}
 	const int32 Parent = Handle(TEXT("ext.dishArray.group"));
 	if (!Nodes.IsValidIndex(Parent) || Dishes.IsEmpty()) return;
 	// The AnyMachine dish when asked for and imported; otherwise the authored array as before.
@@ -136,6 +140,8 @@ void AS47Web::BuildAuthoredArray()
 			Meshes.Add(M);
 		}
 	}
+	// No legacy/asset early returns remain. Resolve the axes before seating the feet.
+	BeforeInstances(false);
 	// Hide only the nine original instanced parts; beacons and all gameplay handles stay in place.
 	for (const FDishPart& Part : DishParts)
 	{

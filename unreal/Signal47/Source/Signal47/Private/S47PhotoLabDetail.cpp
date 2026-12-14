@@ -5,6 +5,7 @@
 #include "S47Web.h"
 #include "S47WorldLayer.h"
 #include "Engine/Level.h"
+#include "Engine/StaticMeshActor.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
@@ -14,6 +15,83 @@
 
 namespace S47PhotoLabDetail
 {
+static bool DetailsDisabled()
+{
+ return FParse::Param(FCommandLine::Get(), TEXT("S47PhotoLabDetailOff")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("S47PropsOff"));
+}
+
+const USceneComponent* ArchiveMount(AS47Web& Web, EArchivePickup Pickup)
+{
+ ULevel* Level = Web.SaroLayer ? Web.SaroLayer->Get() : nullptr;
+ if (!Level || Level->GetWorld() != Web.GetWorld()) return nullptr;
+ const bool Camera = Pickup == EArchivePickup::Camera;
+ static const FName BenchTag(TEXT("S47SaroPart.photolab.SM_PhotoLab_ArchiveDetail"));
+ static const FName CameraTag(TEXT("S47Pickup.fieldCamera")), FilmTag(TEXT("S47Pickup.reserveFilm"));
+ static const FName CameraName(TEXT("FieldCameraPickup")), FilmName(TEXT("ReserveFilmPickup"));
+ const FName Role = Camera ? CameraTag : FilmTag, Name = Camera ? CameraName : FilmName;
+ const auto Reject = [Name](const TCHAR* Why) -> const USceneComponent*
+ {
+  UE_LOG(LogTemp, Error, TEXT("S47: archive pickup %s rejected (%s), using original bench position"), *Name.ToString(), Why);
+  return nullptr;
+ };
+
+ // A misplaced marker must not be mistaken for a stock map. Inspect both the reserved
+ // name and role, including actors other than the archive bench.
+ AActor* Bench = nullptr;
+ const USceneComponent* Mark = nullptr;
+ int32 Owners = 0;
+ for (AActor* Actor : Level->Actors)
+ {
+  if (!IsValid(Actor)) continue;
+  if (Actor->ActorHasTag(Role)) return Reject(TEXT("role on actor"));
+  const bool Host = Actor->ActorHasTag(BenchTag);
+  if (Host) { ++Owners; Bench = Actor; }
+  for (UActorComponent* C : Actor->GetComponents())
+  {
+   if (!IsValid(C)) continue;
+   const bool Named = C->GetFName() == Name, Tagged = C->ComponentHasTag(Role);
+   if (!Named && !Tagged) continue;
+   if (!Host || Mark || !Named || !Tagged || C->ComponentTags.Num() != 1 ||
+       C->GetClass() != USceneComponent::StaticClass()) return Reject(TEXT("owner, name, role or duplicate"));
+   Mark = CastChecked<USceneComponent>(C);
+  }
+ }
+ if (!Mark) return nullptr; // Optional in older maps.
+ if (DetailsDisabled())
+ {
+  UE_LOG(LogTemp, Display, TEXT("S47: archive pickup %s disabled with lab detail, using original bench position"), *Name.ToString());
+  return nullptr;
+ }
+ if (Owners != 1 || !IsValid(Bench) || Bench->GetLevel() != Level || Bench->IsActorBeingDestroyed() ||
+     Bench->IsEditorOnly() || Bench->Tags.Num() != 1 || Bench->GetClass() != AStaticMeshActor::StaticClass())
+  return Reject(TEXT("invalid bench"));
+ auto* Root = Cast<UStaticMeshComponent>(Bench->GetRootComponent());
+ const FS47WebNode* Node = Root ? Web.Node(Web.NodeOf(Root)) : nullptr;
+ // Web visibility varies by area. Only the marker's own flags describe a disabled pickup mount.
+ if (!Node || Node->Comp.Get() != Root || Node->Name != TEXT("photoLabDetail:SM_PhotoLab_ArchiveDetail") ||
+     Node->Parent != Web.Handle(TEXT("yard.occluders[2]")) || !Root->IsRegistered() || Root->GetOwner() != Bench ||
+     Root->GetAttachParent() || !Root->GetComponentTransform().Equals(FTransform::Identity, .00001) ||
+     Mark->GetOwner() != Bench || Mark->GetAttachParent() != Root || !Mark->GetAttachSocketName().IsNone() ||
+     !Mark->IsRegistered() || Mark->IsEditorOnly() || !Mark->GetVisibleFlag() || Mark->bHiddenInGame ||
+     Mark->IsUsingAbsoluteLocation() || Mark->IsUsingAbsoluteRotation() || Mark->IsUsingAbsoluteScale())
+  return Reject(TEXT("inactive or detached binding"));
+
+ const auto OnBench = [Camera](const FTransform& T)
+ {
+  if (T.ContainsNaN() || !T.GetRotation().Equals(FQuat::Identity, .00001) ||
+      !T.GetScale3D().Equals(FVector::OneVector, .00001)) return false;
+  const FVector P = T.GetLocation();
+  // Keep the camera footprint clear of the film and the edge of the dry bench.
+  if (Camera) return P.X >= 1845. && P.X <= 1865. && P.Y >= -198. && P.Y <= -170. && FMath::Abs(P.Z-89.) < .0001;
+  return FMath::Abs(P.X-1855.) < .0001 && P.Y >= -250. && P.Y <= -235. && FMath::Abs(P.Z-98.) < .0001;
+ };
+ if (!OnBench(Mark->GetRelativeTransform()) || !OnBench(Mark->GetComponentTransform()) ||
+     !Mark->GetRelativeTransform().Equals(Mark->GetComponentTransform(), .00001)) return Reject(TEXT("outside bench"));
+ UE_LOG(LogTemp, Display, TEXT("S47: archive %s mount y=%.4f cm"), Camera ? TEXT("field camera") : TEXT("reserve film"), Mark->GetComponentLocation().Y);
+ return Mark;
+}
+
 namespace
 {
  struct FPart { const TCHAR* Name; int32 Triangles, Materials; FVector CenterCm, ExtentCm; };
@@ -57,8 +135,7 @@ bool Build(AS47Web* W)
 {
  if (!W) return false;
  ULevel* Observatory = W->SaroLayer ? W->SaroLayer->Get() : nullptr;
- const bool Disabled = FParse::Param(FCommandLine::Get(), TEXT("S47PhotoLabDetailOff"))
-     || FParse::Param(FCommandLine::Get(), TEXT("S47PropsOff"));
+ const bool Disabled = DetailsDisabled();
  int32 Authored = 0;
  if (Observatory)
   for (AActor* A : Observatory->Actors)

@@ -278,6 +278,8 @@ struct SIGNAL47_API FS47SaroHero
 	static float Dusk();
 	/** Remove only the borrowed station shell from the wall bounce channel before another Web can claim it. */
 	static void ReturnShellChannel(class UStaticMeshComponent* Shell);
+	/** Release only the temporary wall materials still owned by this look. */
+	static void ReturnWallMaterials(class UStaticMeshComponent* Shell);
 	/** Round 6, from Step: the lit window, the ground's shade and the asphalt's edge, the foreground's pieces (S47SaroHeroDress.cpp).
 	 *  bOn: the look on and the eye at SARO; Night, Wet 0..1; LampK: the station's wall packs' feed 0..1 and their candela at full. */
 	static void Dress(AS47Web* W, bool bOn, float Night, float Wet, float LampK, float LampCd, const FVector& EyeThree, const FTable& T);

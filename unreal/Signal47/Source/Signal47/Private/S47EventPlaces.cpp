@@ -161,6 +161,8 @@ const TArray<FS47EventPlace>& FS47EventPlaces::All() const
   for(const FSeed& S:Seeds())List.Add(Make(S));
   // M4's temporary boxes (S47TownSites): the trailer park, the school, the Grange hall, from the one table there.
   List.Append(S47TownSites::EventPlaces());
+  HallIndex = List.IndexOfByPredicate([](const FS47EventPlace& P){ return P.Id == TEXT("grange"); });
+  SchoolIndex = List.IndexOfByPredicate([](const FS47EventPlace& P){ return P.Id == TEXT("school"); });
   {FS47EventPlace C;if(Cemetery(C))List.Add(C);}
   // The motel's lot and STATION 01's gate are their own terms' numbers: on the land's here.
   if(FS47EventPlace* Motel=List.FindByPredicate([](const FS47EventPlace& P){return P.Id==TEXT("motel");}))
@@ -176,6 +178,37 @@ const TArray<FS47EventPlace>& FS47EventPlaces::All() const
   }
  }
  Refine();
+ // The catalogue can predate Web. Resolve both sites before returning a filtered view.
+ if (M)
+ {
+  const auto* Scene = IsValid(M->Web.Get()) ? M->Web.Get() : nullptr;
+  const auto RefreshSite = [&](int32 Index)
+  {
+   if (!List.IsValidIndex(Index)) return true;
+   FS47EventPlace& Place = List[Index];
+   const auto* Site = S47TownSites::Find(Place.Id, Scene);
+   if (!Site) return false;
+   const auto At = S47TownSites::ToRoad(*Site, Site->PlaceX, Site->PlaceZ);
+   const auto In = S47TownSites::ToRoad(*Site, Site->EntryX, Site->EntryZ);
+   Place.X = At.X; Place.Z = At.Y; Place.EntryX = In.X; Place.EntryZ = In.Y;
+   return true;
+  };
+  const bool bHall = RefreshSite(HallIndex);
+  const bool bSchool = RefreshSite(SchoolIndex);
+  if (!bHall || !bSchool)
+  {
+   auto& View = bHall ? WithoutSchool : (bSchool ? WithoutHall : WithoutBoth);
+   View.Reserve(List.Max());
+   for (int32 I = 0, J = 0; I < List.Num(); ++I)
+   {
+    if ((!bHall && I == HallIndex) || (!bSchool && I == SchoolIndex)) continue;
+    if (J == View.Num()) View.Add(List[I]);
+    else View[J] = List[I];
+    ++J;
+   }
+   return View;
+  }
+ }
  return List;
 }
 

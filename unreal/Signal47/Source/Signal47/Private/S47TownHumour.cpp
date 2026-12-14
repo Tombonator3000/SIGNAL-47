@@ -263,7 +263,7 @@ namespace S47TownHumourLocal
     if (!R.bEnabled || S47OpenLand::IsBoundaryLine(R.MinX, R.MaxX, R.MinZ, R.MaxZ) || R.MaxX - R.MinX > 400 || R.MaxZ - R.MinZ > 400) continue;
     if (Box.Min.X < R.MaxX + .2 && Box.Max.X > R.MinX - .2 && Box.Min.Y < R.MaxZ + .2 && Box.Max.Y > R.MinZ - .2) Why = FString::Printf(TEXT("in %s's collider %s"), Walk, *R.Id);
    }
-  if (Why.IsEmpty() && S47TownDay::InTheWay(Box, .5)) Why = TEXT("on a path or a spot of the town's people");
+  if (Why.IsEmpty() && S47TownDay::InTheWay(Box, .5, M->Web.Get())) Why = TEXT("on a path or a spot of the town's people");
   if (Why.IsEmpty())
    for (const S47TownCars::FSpot& Sp : S47TownCars::Spots())
     if (FVector2D::Distance(FVector2D(Sp.X, Sp.Z), FVector2D(Y.X, Y.Z)) < 3.6) { Why = FString::Printf(TEXT("by the car spot %s"), Sp.Id); break; }
@@ -490,11 +490,12 @@ namespace S47TownHumourLocal
   const S47TownDay::FSpot* Hatch = S47TownDay::Spot(bAtHatch ? Cook : Named(NKitchen));
   const bool bCookIn = Forced(EGag::Jukebox) || (bAtHatch && !FS47Townsfolk::AwayNow(Named(NCook)));
   const FVector Eye = M->Player ? M->Player->Pos : FVector::ZeroVector;
-  const bool bInside = M->World && M->World->Area == TEXT("diner") && M->Space != TEXT("yard") && S.Counter && FVector2D::Distance(FVector2D(Eye.X, Eye.Z), FVector2D(S.Counter->X, S.Counter->Z)) < 9;
+  const double DinerDZ = S47TownDay::MesaShiftZ(M->Web.Get());
+  const bool bInside = M->World && M->World->Area == TEXT("diner") && M->Space != TEXT("yard") && S.Counter && FVector2D::Distance(FVector2D(Eye.X, Eye.Z), FVector2D(S.Counter->X, S.Counter->Z + DinerDZ)) < 9;
   if (!bDay || !bCookIn || !bInside || !Hatch || (Dramatic(M) && !Forced(EGag::Jukebox))) { J.In = 0; return; }
   if ((J.In += Since) < (Forced(EGag::Jukebox) ? .2 : 5.)) return;
   J.DoneDay = CalDay; J.T = 0; J.In = 0;
-  J.Hatch = FVector(Hatch->X, 4.309 + 1.1, Hatch->Z);
+  J.Hatch = FVector(Hatch->X, 4.309 + 1.1, Hatch->Z + DinerDZ);
   S.Force[int32(EGag::Jukebox)] = 0;
   if (M->UI) M->UI->Toast(TEXT("THE COOK, through the hatch, to the jukebox: Don't you look at me like that. Don't you dare."), 4.f);
   UE_LOG(LogS47TownHumour, Display, TEXT("S47: town humour: the cook argues with the jukebox (day %d, %.2f h)"), Day, Hour);

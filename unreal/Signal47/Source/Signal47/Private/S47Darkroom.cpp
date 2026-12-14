@@ -22,6 +22,11 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47WorldLayer.h"
+#include "Engine/Level.h"
+#include "Engine/StaticMeshActor.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
@@ -34,10 +39,69 @@ namespace S47DarkroomLocal
 {
  // The lab's west wall, inside (its face is x = 12.8, ServiceYard.ts), just north of the door frame: clear of the door's sweep
  // (0.93 m round the hinge at z = -0.73), the film shelves and the utility fittings (z -3.05 and beyond). Metres, gameplay coordinates.
- const FVector DkSwitchAt(12.80, 1.35, -2.05);
  const FVector DkFacing(1, 0, 0);
  const TCHAR* const DkParent = TEXT("yard.occluders[2]"); // the lab group, as S47PhotoLabDetail uses
  const TCHAR* const DkDoor = TEXT("labDoor");
+
+ bool DkMountPose(const FTransform& Pose)
+ {
+  const FVector Cm=Pose.GetLocation();
+  return !Pose.ContainsNaN()&&Cm.Y>=-215.&&Cm.Y<=-205.
+      &&Pose.Equals(FTransform(FQuat::Identity,FVector(1280.,Cm.Y,135.)),.00001);
+ }
+
+ // Once the Web is loaded PhotoLabDetail has already adopted the surveyed mesh.
+ // A misplaced role anywhere in the level must not recreate a second, default switch.
+ bool DkResolve(AS47Web& Web,FVector& At)
+ {
+  At=FVector(12.80,1.35,-2.05);
+  ULevel* Level=Web.SaroLayer?Web.SaroLayer->Get():nullptr;
+  if(!Level)return true; // legacy world without a SARO sublevel
+  if(Level->GetWorld()!=Web.GetWorld())return false;
+  static const FName HostTag(TEXT("S47SaroPart.photolab.SM_PhotoLab_UtilityDetail"));
+  static const FName Role(TEXT("S47Mount.Safelight"));
+  static const FName MountName(TEXT("SafelightMount"));
+  AActor* Host=nullptr;
+  USceneComponent* Mark=nullptr;
+  int32 Hosts=0;
+  for(AActor* A:Level->Actors)
+  {
+   if(!IsValid(A))continue;
+   if(A->ActorHasTag(Role))return false;
+   const bool bHost=A->ActorHasTag(HostTag);
+   if(bHost){++Hosts;Host=A;}
+   for(UActorComponent* C:A->GetComponents())
+   {
+    if(!IsValid(C))continue;
+    const bool bNamed=C->GetFName()==MountName;
+    const bool bTagged=C->ComponentHasTag(Role);
+    if(!bNamed&&!bTagged)continue;
+    if(!bNamed||!bTagged)return false;
+    if(!bHost||Mark||C->ComponentTags.Num()!=1||C->GetClass()!=USceneComponent::StaticClass())return false;
+    Mark=CastChecked<USceneComponent>(C);
+   }
+  }
+  if(!Mark)return true;
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47PropsOff"))||FParse::Param(FCommandLine::Get(),TEXT("S47PhotoLabDetailOff")))
+  {
+   UE_LOG(LogTemp,Error,TEXT("S47: S47Mount.Safelight is incompatible with -S47PropsOff or -S47PhotoLabDetailOff"));
+   return false;
+  }
+  if(Hosts!=1||!IsValid(Host)||Host->GetLevel()!=Level||Host->IsActorBeingDestroyed()||Host->IsEditorOnly()
+     ||Host->GetClass()!=AStaticMeshActor::StaticClass()||Host->Tags.Num()!=1)return false;
+  auto* Root=Cast<UStaticMeshComponent>(Host->GetRootComponent());
+  const FS47WebNode* Node=Root?Web.Node(Web.NodeOf(Root)):nullptr;
+  if(!Node||Node->Comp.Get()!=Root||Node->Name!=TEXT("photoLabDetail:SM_PhotoLab_UtilityDetail")
+     ||Node->Parent!=Web.Handle(DkParent)||!Root->IsRegistered()||Root->GetOwner()!=Host||Root->GetAttachParent()
+     ||!Root->GetComponentTransform().Equals(FTransform::Identity,.00001)
+     ||Mark->GetOwner()!=Host||Mark->GetAttachParent()!=Root||!Mark->GetAttachSocketName().IsNone()
+     ||!Mark->IsRegistered()||Mark->IsEditorOnly()||!Mark->GetVisibleFlag()||Mark->bHiddenInGame
+     ||Mark->IsUsingAbsoluteLocation()||Mark->IsUsingAbsoluteRotation()||Mark->IsUsingAbsoluteScale()
+     ||!DkMountPose(Mark->GetRelativeTransform())||!DkMountPose(Mark->GetComponentTransform()))return false;
+  At=S47Three::ToThree(Mark->GetComponentLocation());
+  UE_LOG(LogTemp,Display,TEXT("S47: safelight mount bound y=%.6f cm"),Mark->GetComponentLocation().Y);
+  return true;
+ }
 }
 using namespace S47DarkroomLocal;
 namespace S47DarkroomLifeLocal
@@ -150,7 +214,21 @@ void FS47Darkroom::Fog()
 void FS47Darkroom::Step(double Dt)
 {
  if(!bActive||!M||!M->Web||!M->Web->IsLoaded())return;
- if(!bBuilt){Retry-=FMath::Max(0.,Dt);if(Retry<=0){Build();Retry=1.;}}
+ if(SwitchWeb.Get()!=M->Web.Get())
+ {
+  // FS47Obj caches raw Web indices. Never reuse them for a new world.
+  SwitchWeb=M->Web.Get();Parts.Reset();Plate=FS47Obj();Lever=FS47Obj();Pilot.Reset();
+  bBuilt=false;Shown=-1;Retry=0;
+  // Reapply the saved changeover to the new Web, not the old light handles.
+  // Apply retries until lab.normal and lab.safelight are both present.
+  bPendingApply=bPendingApply||bSafe||bApplied;
+  bMountRejected=!DkResolve(*M->Web,SwitchAt);
+  if(bMountRejected)
+  {
+   UE_LOG(LogTemp,Error,TEXT("S47: rejected invalid, unbound or duplicate S47Mount.Safelight. Switch not built."));
+  }
+ }
+ if(!bBuilt&&!bMountRejected){Retry-=FMath::Max(0.,Dt);if(Retry<=0){Build();Retry=1.;}}
  if(bPendingApply)Apply();
  Refresh(false);
  const bool bDoor=M->Web->IsDoorOpen(DkDoor);
@@ -175,10 +253,10 @@ void FS47Darkroom::Stop()
 
 // ---------- the switch ----------
 
-FVector FS47Darkroom::InteractionPoint() const {return DkSwitchAt+DkFacing*.028;}
+FVector FS47Darkroom::InteractionPoint() const {return bMountRejected?FVector::ZeroVector:SwitchAt+DkFacing*.028;}
 bool FS47Darkroom::Available() const
 {
- return bActive&&bBuilt&&M&&M->IsFreeform()&&M->Mode==US47Main::EMode::Play&&M->Web&&M->World&&M->World->Area==TEXT("saro")&&!M->World->bDriving&&M->Web->Obj(DkParent).Shown();
+ return bActive&&bBuilt&&M&&SwitchWeb.Get()==M->Web.Get()&&M->IsFreeform()&&M->Mode==US47Main::EMode::Play&&M->Web&&M->World&&M->World->Area==TEXT("saro")&&!M->World->bDriving&&M->Web->Obj(DkParent).Shown();
 }
 FString FS47Darkroom::Label() const
 {
@@ -191,7 +269,7 @@ bool FS47Darkroom::Use()
  if(M->bPausedByMenu||M->ModalOpen()||(M->Story&&M->Story->IsCinematic()))return false;
  const FVector Eye=S47Three::ToThree(M->Player->EyeUE());
  // Distance plus the actual eye ray, as the room switches: no remote use, none through the wall from the yard.
- if(FVector::DotProduct(Eye-DkSwitchAt,DkFacing)<=0||FVector::Dist(Eye,InteractionPoint())>2.2||M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE())!=SwitchId)return false;
+ if(FVector::DotProduct(Eye-SwitchAt,DkFacing)<=0||FVector::Dist(Eye,InteractionPoint())>2.2||M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE())!=SwitchId)return false;
  SetSafelight(!bSafe,false);return true;
 }
 bool FS47Darkroom::Build()
@@ -212,12 +290,12 @@ bool FS47Darkroom::Build()
   C->SetWorldLocation(S47Three::ToUE(At));C->SetWorldScale3D(S47Three::DirToUE(Size));C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);C->RegisterComponent();
   FS47Obj O=M->Web->ObjAt(M->Web->AdoptNode(C,Parent.I,Name));Parts.Add(O);M->Web->MarkUsable(O.I,SwitchId);return O;
  };
- Plate=Box(TEXT("DarkroomSwitchPlate"),DkSwitchAt,FVector(.022,.15,.09),0xc3baa5);
+ Plate=Box(TEXT("DarkroomSwitchPlate"),SwitchAt,FVector(.022,.15,.09),0xc3baa5);
  Lever=Box(TEXT("DarkroomSwitchLever"),InteractionPoint(),FVector(.026,.055,.025),0xe0d8c5);
  Pilot=Made;if(Made){Made->SetVectorParameterValue(TEXT("Emissive"),S47Three::Hex(0xff2616));Made->SetScalarParameterValue(TEXT("EmissivePower"),0);} // the red pilot in the lever
  auto* Text=NewObject<UTextRenderComponent>(M->Web,MakeUniqueObjectName(M->Web,UTextRenderComponent::StaticClass(),FName(TEXT("DarkroomSwitchText"))));
  Text->SetupAttachment(M->Web->Node(Parent.I)->Comp.Get());Text->SetMobility(EComponentMobility::Movable);Text->SetText(FText::FromString(TEXT("DARKROOM\nSAFELIGHT")));Text->SetTextRenderColor(FColor(212,203,179));Text->SetWorldSize(1.6f);Text->SetHorizontalAlignment(EHTA_Center);Text->SetVerticalAlignment(EVRTA_TextCenter);Text->SetCollisionEnabled(ECollisionEnabled::NoCollision);Text->RegisterComponent();
- Text->SetWorldLocation(S47Three::ToUE(DkSwitchAt+FVector(0,.14,0)+DkFacing*.016));Text->SetWorldRotation(FRotator(0,0,0)); // faces +x, into the lab
+ Text->SetWorldLocation(S47Three::ToUE(SwitchAt+FVector(0,.14,0)+DkFacing*.016));Text->SetWorldRotation(FRotator(0,0,0)); // faces +x, into the lab
  Parts.Add(M->Web->ObjAt(M->Web->AdoptNode(Text,Parent.I,TEXT("DarkroomSwitchLabel"))));
  const TWeakPtr<uint8> Guard=Life;
  FS47Interactable Item;Item.Id=SwitchId;Item.Object=Plate;Item.Range=2.2;
@@ -234,7 +312,7 @@ bool FS47Darkroom::Build()
 // Visibility, the lever's throw and its pilot: only when something changed.
 void FS47Darkroom::Refresh(bool bForce)
 {
- if(!bBuilt||!M||!M->Web)return;
+ if(!bBuilt||!M||!M->Web||SwitchWeb.Get()!=M->Web.Get())return;
  const bool bShow=Available();
  const int32 Now=(bShow?1:0)|(bSafe?2:0);
  if(!bForce&&Now==Shown)return;
@@ -455,6 +533,13 @@ FString FS47Darkroom::Surprise(const FString& Id,FString& OutExtra)
 bool FS47Darkroom::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;auto Check=[&](bool Good,const TCHAR* Message){OK&=Good;Lines.Add(FString(Good?TEXT("PASS "):TEXT("FAIL "))+TEXT("darkroom: ")+Message);};
+ const auto Pose=[](double Y){return DkMountPose(FTransform(FQuat::Identity,FVector(1280.,Y,135.)));};
+ Check(Pose(-215.)&&Pose(-210.125)&&Pose(-205.)&&!Pose(-215.001)&&!Pose(-204.999)
+  &&!DkMountPose(FTransform(FQuat::Identity,FVector(1281.,-210.,135.)))
+  &&!DkMountPose(FTransform(FQuat::Identity,FVector(1280.,-210.,136.)))
+  &&!DkMountPose(FTransform(FQuat::Identity,FVector(1280.,-210.,135.),FVector(1.,1.,2.)))
+  &&!DkMountPose(FTransform(FRotator(0.,90.,0.),FVector(1280.,-210.,135.))),
+  TEXT("safelight mount only slides along the inside wall"));
  bool OnlyReady=true;
  for(int32 Mask=0;Mask<8;++Mask)
  {

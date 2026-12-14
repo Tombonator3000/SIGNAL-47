@@ -14,9 +14,12 @@ class FS47CalicheHomes
 {
 public:
  static TSharedPtr<FS47CalicheHomes> Build(AS47Web* W, bool bTownReady);
+ static bool HasPlanEdit(const AS47Web* W,const FString& Id,const FVector& Root);
  void Update();
  bool Audit(TArray<FString>& Lines) const;
 private:
+ friend class AS47Web;
+ TMap<FString,FVector> Offsets;
  struct FProtected
  {
   int32 Node=-1,Parent=-1,Geo=-1;

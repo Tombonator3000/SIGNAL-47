@@ -5,6 +5,16 @@ UE_ROOT=${UE_ROOT:-$HOME/.local/opt/UnrealEngine-5.8.4}
 OUT=${1:-$HOME/scratch-bm/Signal47-build}
 P="$(cd "$(dirname "$0")/.." && pwd)/Signal47.uproject"
 python3 "$(dirname "$P")/Scripts/unreal_guard.py" require-idle
+# Town validates its placement against site_ground at runtime. Also require the reviewed
+# visual and collision pair before any media staging. Update all three after a verified import.
+(
+  cd "$(dirname "$P")/Content/FreeformTerrain"
+  sha256sum --strict --quiet --check - <<'ROAD_INPUTS'
+68ae42e7d0f7adc7a07913cc0d34db8ad0187dc2ea909fd2f78f122c4a629f44  site_ground.json
+056012d42d34229e428894362eade31c69930efce61a63949285db89dc3c537b  SM_FF_Ground_Road.uasset
+f7ce86f1ac0d473e01521fd359533e6a75ff2f900838acda2eeb64cdb45536ed  SM_FF_Ground_Road_Col.uasset
+ROAD_INPUTS
+)
 mkdir -p "$(dirname "$P")/Saved/Logs"
 # Field notebook art lives in git-ignored Content/WebData/art; stage it so every package carries it (flat fallback if this fails).
 python3 "$(dirname "$P")/Tools/webexport/fieldnotebook_art.py" || echo "package-linux: fieldnotebook art not staged; notebook falls back to its flat drawing" >&2

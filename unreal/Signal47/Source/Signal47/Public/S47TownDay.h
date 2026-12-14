@@ -181,7 +181,9 @@ namespace S47TownDay
  SIGNAL47_API bool DoorUse(const FString& RoomId);
  // WORLD-LIFE-20261114 (S47TownCars, S47TownHumour): whether a box (three-space x and z, metres) comes within Pad of any path the day's
  // people walk (the graph as it stands now) or of a spot one of them stands or sits at.
- SIGNAL47_API bool InTheWay(const FBox2D& Box, double Pad);
+ SIGNAL47_API bool InTheWay(const FBox2D& Box, double Pad, AS47Web* Web = nullptr);
+ // Three metres along Z, from this Web's V2 site. Schedule and graph stay in export coordinates.
+ SIGNAL47_API double MesaShiftZ(AS47Web* Web);
  SIGNAL47_API int32 MeasureSpots(AS47Web* W, TArray<FString>& Lines);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

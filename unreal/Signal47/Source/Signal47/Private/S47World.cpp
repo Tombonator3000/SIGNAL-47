@@ -757,6 +757,30 @@ void US47World::EnsureLegs()
 		A->bVisitorLot = W->AuditSaroArrival(ArrivalChecks);
 		UE_LOG(LogS47World,Display,TEXT("S47: SARO visitor driving corridor ready=%d; original service corridors retained"),A->bVisitorLot);
 		Fill(*A, TEXT("saro"), nullptr);
+		// Fill replaces the provisional list with the export, which predates editor-mounted S-03.
+		// The binding already validated and moved both walk rectangles and their aliases.
+		if (W->HasPath(TEXT("s47.web.s03.delta")))
+		{
+			const FS47Area Mast = W->Rect(TEXT("world.field.colliders[2]"));
+			const FS47Area Cabinet = W->Rect(TEXT("world.field.colliders[45]"));
+			const auto EnsureFoot = [&](const FS47Area& R)
+			{
+				if (!R.bValid || !(R.MinX < R.MaxX && R.MinZ < R.MaxZ)) return -1;
+				int32 Count = 0;
+				for (const FS47Obstacle& O : A->Obstacles)
+					if (!O.bCircle && FMath::IsNearlyEqual(O.MinX, R.MinX, 1.e-6) && FMath::IsNearlyEqual(O.MaxX, R.MaxX, 1.e-6)
+						&& FMath::IsNearlyEqual(O.MinZ, R.MinZ, 1.e-6) && FMath::IsNearlyEqual(O.MaxZ, R.MaxZ, 1.e-6)) ++Count;
+				if (!Count) A->Obstacles.Add(FS47Obstacle::Box(R.MinX, R.MaxX, R.MinZ, R.MaxZ));
+				return Count;
+			};
+			const int32 HadMast = EnsureFoot(Mast), HadCabinet = EnsureFoot(Cabinet);
+			if (HadMast < 0 || HadCabinet < 0 || HadMast > 1 || HadCabinet > 1)
+				UE_LOG(LogS47World, Error, TEXT("S47 invalid S-03 driving footprints mast=%d cabinet=%d"), HadMast, HadCabinet);
+#if !UE_BUILD_SHIPPING
+			UE_LOG(LogS47World, Display, TEXT("S47 mounted drive existing=%d,%d mast=%.5f,%.5f,%.5f,%.5f cabinet=%.5f,%.5f,%.5f,%.5f"),
+				HadMast, HadCabinet, Mast.MinX, Mast.MaxX, Mast.MinZ, Mast.MaxZ, Cabinet.MinX, Cabinet.MaxX, Cabinet.MinZ, Cabinet.MaxZ);
+#endif
+		}
 		A->Obstacles.Add(ClosedRanchGate(FVector(-S47Geo::SARO_IN_ROAD.X, 0, -S47Geo::SARO_IN_ROAD.Z)));
 		Head(*A, TEXT("saro"), nullptr, {});
 		FLegRec& L = Legs.Add(TEXT("saro"));
@@ -1643,12 +1667,12 @@ bool US47World::OnLand(double X, double Z, const FString& InArea)
 	if (A == TEXT("diner") && S47Relief::HillStops(X - ROAD_ORIGIN.X, Z, R) && !S47Relief::HillStops(M->Player->MoveFrom.X - ROAD_ORIGIN.X, M->Player->MoveFrom.Z, R)) return false;
 	if (const FLegRec* G = Legs.Find(L->Leg))
 	{
-		for (const FS47Obstacle& O : G->Area->Obstacles) if (S47OpenLand::ObstacleHoldsOnFoot(A, O, X, Z, R, Farm, FarmOrigin)) return false;
+		for (const FS47Obstacle& O : G->Area->Obstacles) if (S47OpenLand::ObstacleHoldsOnFoot(A, O, X, Z, R, Farm, FarmOrigin, M->Web.Get())) return false;
 	}
 	return GroundUnder(A, *L, X, Z);
 }
 
-bool S47OpenLand::ObstacleHoldsOnFoot(const FString& A, const FS47Obstacle& O, double X, double Z, double R, bool Farm, const FVector& FarmOrigin)
+bool S47OpenLand::ObstacleHoldsOnFoot(const FString& A, const FS47Obstacle& O, double X, double Z, double R, bool Farm, const FVector& FarmOrigin, const AS47Web* Web)
 {
 	// Grid construction checks every obstacle for each cell. Only overlapping boxes need the walking exceptions.
 	if (O.bCircle) return FMath::Square(X - O.X) + FMath::Square(Z - O.Z) < FMath::Square(O.R + R);
@@ -1656,7 +1680,7 @@ bool S47OpenLand::ObstacleHoldsOnFoot(const FString& A, const FS47Obstacle& O, d
 	// SARO-GEN-RAMP-20261109: the truck ramp's open sides hold the truck, not one on foot (S47OpenLand::TruckRampSide).
 	if (A == TEXT("saro") && S47OpenLand::TruckRampSide(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) return false;
 	// SCHOOL-V2 (Tom, d60: "en usynlig vegg rundt hele skolen"): a standing model's pad and yard hold the truck, not one on foot.
-	if ((A == TEXT("road") || A == TEXT("diner")) && S47TownSites::WalkOver(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) return false;
+	if ((A == TEXT("road") || A == TEXT("diner")) && S47TownSites::WalkOver(O.MinX, O.MaxX, O.MinZ, O.MaxZ, Web)) return false;
 	// Tom d98 («Man kan ikke gå inn i line shack»): the line shack's footprint holds the truck; on foot its walls, furniture and shut
 	// doorway are walk boxes of their own (S47LandLineShack::WalkBoxes).
 	if ((A == TEXT("road") || A == TEXT("diner")) && S47LandLineShack::WalkOver(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) return false;

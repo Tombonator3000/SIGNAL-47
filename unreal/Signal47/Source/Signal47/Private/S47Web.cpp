@@ -1,4 +1,5 @@
 #include "S47Web.h"
+#include "Engine/StaticMeshActor.h"
 #include "S47TownSites.h"
 #include "S47TownLevel.h"
 #include "S47WorldLayer.h"
@@ -33,6 +34,7 @@
 #include "S47Neon.h"
 #include "S47Startup.h"
 #include "S47Props.h"
+#include "S47Office.h"
 #include "S47SaroArrival.h"
 #include "S47SaroSite.h"
 #include "S47SaroLampFeet.h"
@@ -69,6 +71,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Level.h"
+#include "Engine/TargetPoint.h"
 #include "Engine/LevelStreamingDynamic.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/StaticMesh.h"
@@ -239,6 +242,18 @@ FString AS47Web::Summary() const
 	int32 Meshes = 0;
 	for (const FS47WebNode& N : Nodes) if (N.Geo >= 0) ++Meshes;
 	return FString::Printf(TEXT("%d nodes, %d meshes, %d lights, %d items, %d doors, %d dishes"), Nodes.Num(), Meshes, Lights.Num(), ItemList.Num(), Doors.Num(), Dishes.Num());
+}
+
+bool AS47Web::CalicheHomeOffset(const FString& Id,FVector& OutThreeMetres) const
+{
+	OutThreeMetres = FVector::ZeroVector;
+	if (CalicheHomes)
+		if (const FVector* Delta = CalicheHomes->Offsets.Find(Id))
+		{
+			OutThreeMetres = *Delta;
+			return true;
+		}
+	return false;
 }
 
 bool AS47Web::AuditCalicheHomes(TArray<FString>& Lines) const
@@ -878,6 +893,170 @@ void AS47Web::UpdateCrtMaterials()
 	}
 }
 
+// The saved point uses the interior's own UE coordinates, not the exterior facade.
+// Only slide along the wall. At scale .92 the bed extends 98.348 cm either side,
+// between the nightstand pull (6.7 cm) and the opposite skirting (217 cm).
+static bool ApplyRoom6BedPlacement(AS47Web& Web, ULevel& Level)
+{
+	static const FName Tag(TEXT("S47Placement.Room6Bed"));
+	const AActor* Marker = nullptr;
+	for (AActor* A : Level.Actors)
+	{
+		if (!IsValid(A) || !A->ActorHasTag(Tag)) continue;
+		if (Marker || A->Tags.Num() != 1 || A->GetClass() != ATargetPoint::StaticClass()
+			|| A->GetLevel() != &Level || A->GetAttachParentActor() || A->IsEditorOnly() || !A->IsHidden() || A->GetActorEnableCollision()
+			|| !A->GetRootComponent() || A->GetRootComponent()->IsEditorOnly()
+			|| A->GetRootComponent()->GetClass() != USceneComponent::StaticClass()
+			|| A->FindComponentByClass<UStaticMeshComponent>()) return false;
+		Marker = A;
+	}
+	if (!Marker) return true; // Older maps keep their original walk and model.
+	const FTransform Pose = Marker->GetActorTransform();
+	const double X = Pose.GetLocation().X;
+	if (Pose.ContainsNaN() || X < 108. || X > 115. || !Pose.Equals(FTransform(FVector(X, -800176., 0.)), .0001)) return false;
+
+	FS47Obj Bed = Web.Obj(TEXT("world.room6.objs.bed"));
+	FS47Obj Proxy = Web.Obj(TEXT("world.room6.proxies.bed"));
+	if (!Bed || !Proxy || !Bed.Position().Equals(FVector(1.12, 0, -1.56), .0001)
+		|| !Proxy.Position().Equals(FVector(1.12, .43, -1.56), .0001)) return false;
+	const auto* Root = Web.Node(Bed.I);
+	const auto* Hit = Web.Node(Proxy.I);
+	if (!Root->Comp.IsValid() || !Hit->Comp.IsValid() || !Root->Comp->IsRegistered() || !Hit->Comp->IsRegistered()
+		|| Root->Comp->GetMobility() != EComponentMobility::Movable || Hit->Comp->GetMobility() != EComponentMobility::Movable
+		|| !Web.WorldUE(Bed.I).Equals(FVector(112,-800156,0), .01)
+		|| !Web.WorldUE(Proxy.I).Equals(FVector(112,-800156,43), .01)) return false;
+
+	// AS47Props attaches the optional replacement to the same parent. The four
+	// original leaves still participate in traces. Never modify a child alone.
+	int32 Leaves = 0, Models = 0, Hidden = 0;
+	for (int32 I : Root->Children)
+	{
+		const auto* N = Web.Node(I);
+		const auto* C = N ? Cast<UStaticMeshComponent>(N->Comp.Get()) : nullptr;
+		if (!C || !C->IsRegistered() || !C->GetStaticMesh() || C->GetAttachParent() != Root->Comp.Get()) return false;
+		// Check live bounds too, especially when only the four original meshes exist.
+		if (!C->bHiddenInGame)
+		{
+			const FBox Box = C->GetStaticMesh()->GetBoundingBox().TransformBy(C->GetComponentTransform());
+			if (!Box.IsValid || Box.Min.ContainsNaN() || Box.Max.ContainsNaN()
+				|| Box.Min.X + X - 112. <= 6.7 || Box.Max.X + X - 112. >= 217.) return false;
+		}
+		if (N->Name == TEXT("prop:bed"))
+		{
+			if (++Models != 1 || C->bHiddenInGame || C->GetStaticMesh()->GetPathName() != TEXT("/Game/Free/Motel/motel_bed/StaticMeshes/motel_bed.motel_bed")
+				|| !C->GetComponentTransform().Equals(FTransform(FQuat::Identity, FVector(112,-800176,0), FVector(.92)), .001)) return false;
+		}
+		else
+		{
+			if (N->Geo < 1129 || N->Geo > 1132) return false;
+			Leaves |= 1 << (N->Geo - 1129);
+			if (C->bHiddenInGame) ++Hidden;
+		}
+	}
+	if (Leaves != 15 || Root->Children.Num() != 4 + Models || Hidden != Models * 4) return false;
+	const double DX = (X - 112.) * .01;
+	FS47Rect* Block = nullptr;
+	for (FS47Rect& B : Web.CollidersMutable(TEXT("room6")))
+	{
+		if (FMath::Abs(B.MinX - .15) < .0001 && FMath::Abs(B.MaxX - 2.12) < .0001
+			&& FMath::Abs(B.MinZ + 8002.98) < .0001 && FMath::Abs(B.MaxZ + 8000.38) < .0001)
+		{
+			if (Block || !B.bEnabled) return false;
+			Block = &B;
+		}
+		else if (B.bEnabled && B.MaxX > .15 + DX && B.MinX < 2.12 + DX
+			&& B.MinZ < -8000.3801 && B.MaxZ > -8002.9799) return false;
+	}
+	if (!Block) return false;
+	// PlaceRoom6Cards uses the bed proxy on the first visit, after this one-time binding.
+	Bed.SetX(X * .01);
+	Proxy.SetX(X * .01);
+	Block->MinX += DX;
+	Block->MaxX += DX;
+	UE_LOG(LogS47Web, Display, TEXT("S47 Room6Bed placement xcm=%.4f block=%.4f..%.4f model=%d"), X, Block->MinX, Block->MaxX, Models);
+	return true;
+}
+
+// S-03 ownership. The four originals contain the OTHER 26 cabinets too.
+// Prepare the body and leaf hidden, validate the complete set, then publish as one
+// unit on this Web. No shared-manifest writes, level edits or global state.
+static bool TryS03Web(AS47Web& W, int32& BodyIndex, int32& LidIndex, const FVector& Offset)
+{
+	const FS47WebNode* Group = W.Node(773);
+	USceneComponent* Root773 = Group ? Group->Comp.Get() : nullptr;
+	if (!Root773 || !Root773->IsRegistered() || Root773->GetOwner()!=&W || Group->Parent!=772
+		|| !Root773->GetComponentTransform().Equals(FTransform::Identity,.0001)
+		|| W.DishId(2)!=TEXT("S-03") || W.Handle(TEXT("world.field.cabinets[2].proxy"))!=812
+		|| W.Handle(TEXT("world.field.cabinets[2].mast"))!=813) return false;
+	UStaticMeshComponent* Source[4]{};
+	UStaticMesh* Original[4]{};
+	UStaticMesh* Trimmed[4]{};
+	UMaterialInterface* Slot[4]{};
+	constexpr int32 Ids[]={6,354,355,21};
+	for(int32 K=0;K<4;++K)
+	{
+		const FS47WebNode* N=W.Node(802+K);
+		auto* C=N?Cast<UStaticMeshComponent>(N->Comp.Get()):nullptr;
+		if (!C || !C->IsRegistered() || C->GetOwner()!=&W || C->GetAttachParent()!=Root773 || N->Parent!=773
+			|| N->Geo!=533+K || N->Mats.Num()!=1 || N->Mats[0]!=Ids[K] || !N->bVis || C->bHiddenInGame
+			|| !C->GetRelativeTransform().Equals(FTransform::Identity,.0001)
+			|| !C->GetStaticMesh() || C->GetStaticMesh()->GetPathName()!=FString::Printf(TEXT("/Game/Web/Geo/geo_004/StaticMeshes/g%d.g%d"),533+K,533+K)
+			|| C->GetNumMaterials()!=1 || !C->GetMaterial(0) || !W.UsableAt(C).IsEmpty()
+			|| C->GetCollisionEnabled()!=ECollisionEnabled::QueryOnly || C->GetCollisionResponseToChannel(ECC_Visibility)!=ECR_Block
+			|| C->GetCollisionResponseToChannel(ECC_GameTraceChannel1)!=ECR_Ignore) return false;
+		Source[K]=C; Original[K]=C->GetStaticMesh(); Slot[K]=C->GetMaterial(0);
+		Trimmed[K]=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/ArrayCabinet/StaticMeshes/g%d.g%d"),533+K,533+K));
+		if (!Trimmed[K] || Trimmed[K]->GetStaticMaterials().Num()!=1) return false;
+	}
+	auto* BodyMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/ArrayCabinet/StaticMeshes/SM_S03CabinetBody.SM_S03CabinetBody"));
+	auto* DoorMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/ArrayCabinet/StaticMeshes/SM_S03CabinetDoor.SM_S03CabinetDoor"));
+	if (!BodyMesh || !DoorMesh || BodyMesh->GetStaticMaterials().Num()!=3 || DoorMesh->GetStaticMaterials().Num()!=2) return false;
+	auto Make=[&](const TCHAR* Id,UStaticMesh* Asset,const FVector& Pos,const TArray<int32>& Slots)
+	{
+		auto* C=NewObject<UStaticMeshComponent>(&W,Id);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetupAttachment(Root773);
+		C->SetStaticMesh(Asset);
+		for(int32 K=0;K<Slots.Num();++K) C->SetMaterial(K,Slot[Slots[K]]);
+		C->SetRelativeLocation(S47Three::ToUE(Pos+Offset));
+		C->SetVisibility(false);
+		C->SetCollisionResponseToAllChannels(ECR_Ignore);
+		C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+		C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		C->RegisterComponent();
+		return C;
+	};
+	auto* Body=Make(TEXT("WebS03Body"),BodyMesh,FVector::ZeroVector,{0,1,3});
+	auto* Lid=Make(TEXT("WebS03Door"),DoorMesh,FVector(4.647,-.01,-39.72),{1,2});
+	int32 Changed=0;
+	if (Body->IsRegistered() && Lid->IsRegistered() && Body->GetStaticMesh()==BodyMesh && Lid->GetStaticMesh()==DoorMesh
+		&& Body->GetComponentLocation().Equals(S47Three::ToUE(Offset),.001)
+		&& Lid->GetComponentLocation().Equals(S47Three::ToUE(FVector(4.647,-.01,-39.72)+Offset),.001))
+	{
+		for(;Changed<4;++Changed)
+		{
+			auto* C=Source[Changed];
+			if (!C->SetStaticMesh(Trimmed[Changed])) break;
+			C->SetMaterial(0,Slot[Changed]);
+		}
+	}
+	if (Changed!=4)
+	{
+		for(int32 K=0;K<Changed;++K)
+		{
+			Source[K]->SetStaticMesh(Original[K]);
+			Source[K]->SetMaterial(0,Slot[K]);
+			ensureAlways(Source[K]->GetStaticMesh()==Original[K]);
+		}
+		Body->DestroyComponent(); Lid->DestroyComponent();
+		return false;
+	}
+	// AdoptNode may reallocate Nodes. Group is never dereferenced after this point.
+	BodyIndex=W.AdoptNode(Body,773,TEXT("WebS03Body"));
+	LidIndex=W.AdoptNode(Lid,773,TEXT("WebS03Door"));
+	return true;
+}
+
 void AS47Web::BeginPlay()
 {
 	Super::BeginPlay();
@@ -896,13 +1075,208 @@ void AS47Web::BeginPlay()
 	S47Startup::Mark(TEXT("Web:759 BuildRoom()")); // LAG-STARTUP-20261126 (log only)
 	BuildRetroProps();
 	S47Startup::Mark(TEXT("Web:760 BuildRetroProps()")); // LAG-STARTUP-20261126 (log only)
-	BuildAuthoredArray();
-	S47Startup::Mark(TEXT("Web:761 BuildAuthoredArray()")); // LAG-STARTUP-20261126 (log only)
-	// Town props and diner claim their parts by plan id before creating fallback components.
+	// Resolve the actual layer (borrowed, PIE or owned) once per Web. Its marker is
+	// read-only. Do not assume a level instance has its source package name.
 	TownLevel = MakeShared<FS47TownLevel>();
 	TownLevel->Load(GetWorld());
 	SaroLayer = MakeShared<FS47WorldLayer>();
 	SaroLayer->Load(GetWorld(), TEXT("SARO_Observatory"));
+	ULevel* const SaroMountLevel=SaroLayer->Get();
+	const FName Role(TEXT("S47Mount.S03"));
+	const FName HostTag(TEXT("S47SaroPart.saro:v2:exteriorArch"));
+	const FName MountName(TEXT("S03Assembly"));
+	bool HasS03Mount=false;
+	if(IsValid(SaroMountLevel))
+	{
+		for(AActor* A:SaroMountLevel->Actors)
+		{
+			if(!IsValid(A))continue;
+			if(A->ActorHasTag(Role)||!A->GetComponentsByTag(UActorComponent::StaticClass(),Role).IsEmpty())
+			{HasS03Mount=true;break;}
+			if(A->ActorHasTag(HostTag))
+				for(auto* Child:A->GetComponents())
+					if(IsValid(Child)&&Child->GetFName()==MountName)HasS03Mount=true;
+		}
+	}
+	const auto SplitS03=[&](const FVector& Offset) -> bool
+	{
+		int32 BodyIndex=INDEX_NONE,LidIndex=INDEX_NONE;
+		if(HasPath(TEXT("s47.web.s03.body"))||HasPath(TEXT("s47.web.s03.door"))
+			||!TryS03Web(*this,BodyIndex,LidIndex,Offset))return false;
+		Handles.Add(TEXT("s47.web.s03.body"),BodyIndex);
+		Handles.Add(TEXT("s47.web.s03.door"),LidIndex);
+		UE_LOG(LogS47Web,Display,TEXT("S47 S03Web ready web=%s body=%d door=%d"),*GetName(),BodyIndex,LidIndex);
+		return true;
+	};
+	bool ValidS03=false, LegacyS03=false;
+	BuildAuthoredArray([&](bool UseLegacyArray)
+	{
+		if(!HasS03Mount)return;
+		LegacyS03=UseLegacyArray;
+		const auto BindS03=[&]() -> bool
+		{
+			if(HasPath(TEXT("s47.web.s03.delta")) || Dishes.Num()!=27 || DishId(2)!=TEXT("S-03")
+				|| DishX(2)!=9.5 || DishZ(2)!=-42. || DishScale(2)!=.9) return false;
+			ULevel* L=SaroLayer->Get();
+			if(!IsValid(L)||L!=SaroMountLevel||L->GetWorld()!=GetWorld())return false;
+			AActor* OwnerActor=nullptr;
+			USceneComponent* Marker=nullptr;
+			for(AActor* A:L->Actors)
+			{
+				if(!IsValid(A))continue;
+				const auto Matches=A->GetComponentsByTag(UActorComponent::StaticClass(),Role);
+				if(A->ActorHasTag(Role))return false;
+				if(!A->ActorHasTag(HostTag))
+				{
+					if(!Matches.IsEmpty())return false;
+					continue;
+				}
+				if(OwnerActor||A->Tags.Num()!=1||Matches.Num()!=1||A->GetLevel()!=L
+					||A->GetClass()!=AStaticMeshActor::StaticClass()||A->IsEditorOnly())return false;
+				OwnerActor=A;Marker=Cast<USceneComponent>(Matches[0]);
+			}
+			auto* Arch=OwnerActor?Cast<UStaticMeshComponent>(OwnerActor->GetRootComponent()):nullptr;
+			if(!Arch||!Arch->IsRegistered()||Arch->GetAttachParent()||!Arch->GetStaticMesh()||Arch->GetOwner()!=OwnerActor
+#if WITH_EDITOR
+				||OwnerActor->GetActorGuid().ToString()!=TEXT("01A26AB18DBD7082910FB58334EE3C90")
+#endif
+				||Arch->GetStaticMesh()->GetPathName()!=TEXT("/Game/Signal47/Art/Saro1986/V2/SM_SaroV2_ExteriorArch.SM_SaroV2_ExteriorArch")
+				||!Arch->GetComponentTransform().Equals(FTransform::Identity,.00001)
+				||!IsValid(Marker)||Marker->GetFName()!=MountName||Marker->GetOwner()!=OwnerActor||Marker->GetClass()!=USceneComponent::StaticClass()
+				||Marker->ComponentTags.Num()!=1||!Marker->IsRegistered()||!Marker->GetVisibleFlag()||Marker->bHiddenInGame
+				||Marker->GetAttachParent()!=Arch||!Marker->GetAttachSocketName().IsNone()
+				||Marker->IsUsingAbsoluteLocation()||Marker->IsUsingAbsoluteRotation()||Marker->IsUsingAbsoluteScale()
+				||Marker->IsEditorOnly()||Marker->GetComponentTransform().ContainsNaN())return false;
+			const FVector Cm=Marker->GetComponentLocation();
+			const FTransform Expected(FQuat::Identity,FVector(950.,Cm.Y,0.));
+			if(Cm.Y< -4200.||Cm.Y> -4190.||!Marker->GetComponentTransform().Equals(Expected,.00001)
+				||!Marker->GetRelativeTransform().Equals(Expected,.00001))return false;
+			const FVector Offset(0.,0.,(Cm.Y+4200.)*.01); // UE Y -> Three Z, metres
+			const int32 Indices[]={46,812,813,776};
+			const int32 Parents[]={6,772,772,773};
+			const FVector Before[]={{9.5,0,-42},{4.9,-.01,-39.4},{9.5,4.9,-42},{4.9,-.62,-39.4}};
+			const TCHAR* Keys[]={TEXT("look:S-03"),TEXT("field:S-03"),TEXT("mast:S-03")};
+			TArray<FS47WebItem*> Uses;
+			for(int32 K=0;K<4;++K)
+			{
+				const int32 N=Indices[K];
+				const FS47WebNode* Part=Node(N);
+				auto* C=Part?Part->Comp.Get():nullptr;
+				if(!C||C->GetOwner()!=this||!C->IsRegistered()||C->GetMobility()!=EComponentMobility::Movable
+					||!Nodes.IsValidIndex(Parents[K])||Part->Parent!=Parents[K]||C->GetAttachParent()!=Nodes[Parents[K]].Comp.Get()
+					||!Part->P.Equals(Before[K],.00001)||!WorldThree(N).Equals(Before[K],.00001))return false;
+				if(K>=3)continue;
+				FS47WebItem* It=nullptr;
+				for(FS47WebItem& Entry:ItemList)
+				{
+					if(Entry.Id!=Keys[K]&&Entry.Node!=N)continue;
+					if(It||Entry.Id!=Keys[K]||Entry.Node!=N||!Entry.bBox||Entry.Min.ContainsNaN()||Entry.Max.ContainsNaN())return false;
+					It=&Entry;
+				}
+				if(!It||Part->Name!=Keys[K]||!NodeItem.Contains(N)||!ItemList.IsValidIndex(NodeItem.FindChecked(N))||&ItemList[NodeItem.FindChecked(N)]!=It)return false;
+				Uses.Add(It);
+			}
+			if(!Nodes[776].Children.IsEmpty())return false;
+			auto* Walk=Walks.Find(TEXT("saro"));
+			if(!Walk||!Walk->Key.IsValidIndex(45)||!Walk->Value.IsValidIndex(154))return false;
+			FS47Rect* R[]={&Walk->Key[44],&Walk->Key[45],&Walk->Value[111],&Walk->Value[154]};
+			const FS47Area Bounds[]={{3.5,15.5,-48,-36,true},{-1,5,-43.6,-40.4,true},{6.3,12.7,-45.2,-38.8,true},{4.55,5.25,-39.82,-38.98,true}};
+			const TCHAR* Names[]={TEXT("fApron:S-03"),TEXT("fSpur:S-03"),TEXT(""),TEXT("")};
+			auto Same=[](const auto& Rect,const FS47Area& Box)
+			{
+				return FMath::Abs(Rect.MinX-Box.MinX)<1.e-6&&FMath::Abs(Rect.MaxX-Box.MaxX)<1.e-6
+					&&FMath::Abs(Rect.MinZ-Box.MinZ)<1.e-6&&FMath::Abs(Rect.MaxZ-Box.MaxZ)<1.e-6;
+			};
+			TArray<FS47Area*> Aliases;
+			const TArray<FString> ExpectedNames[]={
+				{TEXT("world.d.player.zones[44]"),TEXT("world.d.saro.zones[44]"),TEXT("world.field.cabinets[2].a.apron"),TEXT("world.field.zone.fApron:S-03"),TEXT("world.field.zones[11]")},
+				{TEXT("world.d.player.zones[45]"),TEXT("world.d.saro.zones[45]"),TEXT("world.field.cabinets[2].a.spur"),TEXT("world.field.zone.fSpur:S-03"),TEXT("world.field.zones[12]")},
+				{TEXT("world.d.player.colliders[111]"),TEXT("world.d.saro.colliders[111]"),TEXT("world.field.cabinets[2].a.base"),TEXT("world.field.colliders[2]")},
+				{TEXT("world.d.player.colliders[154]"),TEXT("world.d.saro.colliders[154]"),TEXT("world.field.colliders[45]")}
+			};
+			for(int32 K=0;K<4;++K)
+			{
+				if(!R[K]->bEnabled||R[K]->Id!=Names[K]||!Same(*R[K],Bounds[K]))return false;
+				const auto& Collection=K<2?Walk->Key:Walk->Value;
+				for(const auto& Other:Collection)
+					if(&Other!=R[K]&&(Same(Other,Bounds[K])||(K<2&&Other.Id==Names[K])))return false;
+				for(const auto& Key:ExpectedNames[K])
+				{
+					FS47Area* Alias=HandleRects.Find(Key);
+					if(!Alias||!Alias->bValid||!Same(*Alias,Bounds[K]))return false;
+					Aliases.Add(Alias);
+				}
+				for(const auto& Entry:HandleRects)
+					if(Same(Entry.Value,Bounds[K])&&!ExpectedNames[K].Contains(Entry.Key))return false;
+			}
+			FVector* Window=HandleVecs.Find(TEXT("world.field.cabinets[2].window"));
+			if(!Window||!Window->Equals(FVector(4.644,.03375,-39.4),.00001)||Handle(TEXT("world.field.glow.points"))!=867)return false;
+			FS47GlowView Pilot(this,TEXT("world.field.glow.points"));
+			const FVector PilotAt=Pilot.Pos(2);
+			if(!PilotAt.Equals(FVector(4.63,.40,-39.18),.00001))return false;
+
+			if(UseLegacyArray)return true; // explicit comparison, valid marker left dormant
+
+			// Nothing references Nodes across AdoptNode. A failed split restores its
+			// original meshes; restore the four independent transforms and pilot too.
+			for(int32 K=0;K<4;++K)SetPosition(Indices[K],Before[K]+Offset);
+			Pilot.SetPos(2,PilotAt+Offset);
+			bool Applied=Pilot.Pos(2).Equals(PilotAt+Offset,.00001);
+			for(int32 K=0;K<4;++K)Applied&=WorldThree(Indices[K]).Equals(Before[K]+Offset,.00001);
+			if(!Applied||!SplitS03(Offset))
+			{
+				for(int32 K=0;K<4;++K)SetPosition(Indices[K],Before[K]);
+				Pilot.SetPos(2,PilotAt);
+				return false;
+			}
+			for(auto* It:Uses){It->Min+=Offset;It->Max+=Offset;}
+			for(auto* Rect:R){Rect->MinZ+=Offset.Z;Rect->MaxZ+=Offset.Z;}
+			for(auto* Rect:Aliases){Rect->MinZ+=Offset.Z;Rect->MaxZ+=Offset.Z;}
+			*Window+=Offset;
+			Dishes[2].Z+=Offset.Z;
+			HandleVecs.Add(TEXT("s47.web.s03.delta"),Offset);
+			UE_LOG(LogS47Web,Display,TEXT("S47 S03Move ycm=%.4f axis=%.4f field=%.4f hinge=%.4f pilot=%.4f base=%.4f..%.4f box=%.4f..%.4f aliases=%d"),
+				Cm.Y,DishZ(2),WorldThree(812).Z,WorldThree(Handle(TEXT("s47.web.s03.door"))).Z,Pilot.Pos(2).Z,R[2]->MinZ,R[2]->MaxZ,R[3]->MinZ,R[3]->MaxZ,Aliases.Num());
+			return true;
+		};
+		ValidS03=BindS03();
+	});
+	S47Startup::Mark(TEXT("Web:761 BuildAuthoredArray()"));
+	if(HasS03Mount)
+	{
+		if(!ValidS03)
+		{
+			UE_LOG(LogS47Web,Error,TEXT("S47 S03Move rejected; no offset published"));
+		}
+		else if(LegacyS03)
+		{
+			UE_LOG(LogS47Web,Display,TEXT("S47 S03Mount validated but inactive: explicit S47LegacyArray"));
+		}
+		else
+		{
+			int32 Confirmed=0;
+			for(const FDishPart& Batch:DishParts)
+			{
+				const FS47WebNode* Part=Node(Batch.Node);
+				auto* C=Part?Cast<UInstancedStaticMeshComponent>(Part->Comp.Get()):nullptr;
+				FTransform Pose;
+				if(!C||!C->IsRegistered()||!C->GetStaticMesh()||C->GetInstanceCount()!=27
+					||!Batch.DishIdx.IsValidIndex(2)||Batch.DishIdx[2]!=2||!C->GetInstanceTransform(2,Pose,true)
+					||Pose.ContainsNaN()||FMath::Abs(Pose.GetLocation().X-950.)>.01
+					||FMath::Abs(Pose.GetLocation().Y-DishZ(2)*100.)>.01)continue;
+				++Confirmed;
+			}
+			UE_LOG(LogS47Web,Display,TEXT("S47 S03Move ISM=%d/%d"),Confirmed,DishParts.Num());
+			if(Confirmed!=DishParts.Num()||(Confirmed!=3&&Confirmed!=4))
+				UE_LOG(LogS47Web,Error,TEXT("S47 S03Move instance mismatch"));
+		}
+	}
+#if WITH_EDITOR
+	else if(FParse::Param(FCommandLine::Get(),TEXT("S47S03Move")))
+	{
+		UE_LOG(LogS47Web,Error,TEXT("S47 S03Move missing mount"));
+	}
+#endif
 	// (Unreal only) the free models in the world, Config/Props (S47Props.h)
 	if (AS47Props* Props = GetWorld()->SpawnActor<AS47Props>())
 	{
@@ -911,11 +1285,18 @@ void AS47Web::BeginPlay()
 		Props->Build(this);
 	}
 	S47Startup::Mark(TEXT("Web:763 if (AS47Props Props = GetWorld()->SpawnActorAS47Props>()) Props->Build")); // LAG-STARTUP-20261126 (log only)
+	// The props have acquired their owners. The desk itself stays dormant until Office::Init.
+	if (!FS47Office::CheckDeskStartup(this))
+	{
+		bLoaded = false;
+		return;
+	}
 	BuildRadioStation();
 	S47Startup::Mark(TEXT("Web:764 BuildRadioStation()")); // LAG-STARTUP-20261126 (log only)
 	BuildCalicheStreet();
 	S47Startup::Mark(TEXT("Web:765 BuildCalicheStreet()")); // LAG-STARTUP-20261126 (log only)
 	BuildMesaDiner();
+	if (!bLoaded) return; // An edited Mesa site failed before any playable world was published.
 	S47Startup::Mark(TEXT("Web:766 BuildMesaDiner()")); // LAG-STARTUP-20261126 (log only)
 	BuildCalicheNature();
 	S47Startup::Mark(TEXT("Web:767 BuildCalicheNature()")); // LAG-STARTUP-20261126 (log only)
@@ -1083,10 +1464,24 @@ void AS47Web::BeginPlay()
 	BuildArtSublevel();
 	BuildTerrainRoadsSublevels();
 	BuildOutpostsSublevels();
+	// Room 6 is its own interior. Apply once per Web, never to the projected farm instance.
+	if (ULevel* MainLevel = BakedOutpostsMainLevel(); MainLevel && !ApplyRoom6BedPlacement(*this, *MainLevel))
+	{
+		UE_LOG(LogS47Web, Error, TEXT("S47 Room6Bed placement rejected in Caliche_Outposts; original group unchanged"));
+	}
 	Enter(TEXT("saro"));
 	S47Startup::Mark(TEXT("Web:861 Enter(TEXT())")); // LAG-STARTUP-20261126 (log only)
 	CloseAllDoors();
 	S47Startup::Mark(TEXT("Web:862 CloseAllDoors()")); // LAG-STARTUP-20261126 (log only)
+#if WITH_EDITOR
+	// Keep the pre-marker cabinet-only control available exclusively as an explicit test.
+	if(!HasS03Mount && !FParse::Param(FCommandLine::Get(),TEXT("S47S03Move"))
+		&& FParse::Param(FCommandLine::Get(),TEXT("S47ServiceArrayTest"))
+		&& FParse::Param(FCommandLine::Get(),TEXT("S47S03Web")) && !SplitS03(FVector::ZeroVector))
+	{
+		UE_LOG(LogS47Web,Error,TEXT("S47 S03Web unavailable; retaining legacy cabinet"));
+	}
+#endif
 	// for finding things in the picture: -S47Hide=870,874 hides those nodes
 	FString Hide;
 	S47Startup::Mark(TEXT("Web:864 FString Hide")); // LAG-STARTUP-20261126 (log only)
@@ -1142,6 +1537,66 @@ void AS47Web::ApplyVisibility(int32 I, bool bParent)
 	{
 		if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(C))
 		{
+			// Only these TB2 trim sheets still span the four home entrances.
+			// The imported near-dressing group is switched off independently of area
+			// visibility. Never turn off a pick proxy or a hidden building collider.
+			if (I == 1553 || I == 1554)
+			{
+				static const FName Mask(TEXT("S47.HiddenTownTrim"));
+				const bool Owned = P->ComponentHasTag(Mask);
+				auto* Part = Cast<UStaticMeshComponent>(P);
+				UStaticMesh* Mesh = Part ? Part->GetStaticMesh() : nullptr;
+				const bool HiddenTrim = !Nodes[1550].bVis && Nodes[1550].Parent == 1431
+					&& Nodes[1550].Name == TEXT("dress/town:near") && Nodes[1551].Parent == 1550
+					&& Nodes[1551].Name == TEXT("dress/town") && N.Parent == 1551
+					&& N.Geo == (I == 1553 ? 1069 : 1070) && N.Mats.Num() == 1 && N.Mats[0] == (I == 1553 ? 664 : 665)
+					&& P->GetOwner() == this && P->GetAttachParent() == Nodes[1551].Comp.Get()
+					&& P->GetCollisionEnabled() == ECollisionEnabled::QueryOnly
+					&& P->GetCollisionResponseToChannel(ECC_GameTraceChannel1) == ECR_Ignore
+					&& IsValid(Mesh) && Mesh->GetPathName() == (I == 1553
+						? TEXT("/Game/TownBuildings/Trim/StaticMeshes/g1069.g1069")
+						: TEXT("/Game/TownBuildings/Trim/StaticMeshes/g1070.g1070"));
+				if (HiddenTrim && !Owned && P->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Block)
+				{
+					P->ComponentTags.AddUnique(Mask);
+					P->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+				}
+				else if (!HiddenTrim && Owned)
+				{
+					P->ComponentTags.Remove(Mask);
+					if (P->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Ignore)
+						P->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+				}
+			}
+			// H02: unlike the conversation volume, the five legacy body pieces
+			// are visual only. Restore sight blocking if this figure returns.
+			if (I >= 1488 && I <= 1492 && N.Parent == 1487)
+			{
+				static const FName Mask(TEXT("S47.HiddenPorchFigure"));
+				constexpr int32 Materials[] = {658,641,656,657,659};
+				const bool Owned = P->ComponentHasTag(Mask);
+				const auto* Part = Cast<UStaticMeshComponent>(P);
+				const bool Hidden = (!Nodes[1487].bVis || !N.bVis || !P->bRenderInMainPass)
+					&& Nodes[1487].Parent == 1431 && Nodes[1487].Children.Num() == 5
+					&& Handle(TEXT("world.town.smoker")) == 1487 && N.Geo == 1034 + (I - 1488)
+					&& N.Mats.Num() == 1 && N.Mats[0] == Materials[I - 1488]
+					&& P->GetOwner() == this && P->GetAttachParent() == Nodes[1487].Comp.Get()
+					&& P->GetCollisionEnabled() == ECollisionEnabled::QueryOnly
+					&& P->GetCollisionResponseToChannel(ECC_GameTraceChannel1) == ECR_Ignore
+					&& Part && IsValid(Part->GetStaticMesh()) && Part->GetStaticMesh()->GetPathName()
+						== FString::Printf(TEXT("/Game/Web/Geo/geo_008/StaticMeshes/g%d.g%d"), N.Geo, N.Geo);
+				if (Hidden && !Owned && P->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Block)
+				{
+					P->ComponentTags.AddUnique(Mask);
+					P->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+				}
+				else if (!Hidden && Owned)
+				{
+					P->ComponentTags.Remove(Mask);
+					if (P->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Ignore)
+						P->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+				}
+			}
 			P->SetVisibility(bSelfOn, false);
 			if (bDetached)
 			{
@@ -1223,6 +1678,32 @@ void AS47Web::Enter(const FString& Area)
 	// SCEN-K-FIX3-20261122: the roots this left hidden, for OutOfArea (as the loop left them: a root in two areas' lists is the last one's)
 	HiddenAreaRoots.Reset();
 	for (const auto& KV : AreaRoots) for (int32 R : KV.Value) if (Nodes.IsValidIndex(R) && !Nodes[R].bVis) HiddenAreaRoots.Add(R);
+	// The old Roswell asphalt overlaps the editable road. Hiding it does not stop
+	// Visibility traces. Record the override on this runtime component only, so
+	// repeated Enter calls and transitions restore only a response we changed.
+	if (Nodes.IsValidIndex(1824))
+	{
+		const FS47WebNode& Asphalt = Nodes[1824];
+		auto* Surface = Cast<UStaticMeshComponent>(Asphalt.Comp.Get());
+		if (Surface && Surface->GetOwner() == this)
+		{
+			static const FName MutedAsphalt(TEXT("S47.Runtime.MutedOldRoadVisibility"));
+			const bool bUseEditedRoad = (Area == TEXT("road") || Area == TEXT("diner"))
+				&& bTerrainRoadsBaked && IsDetachedBakedTerrainNode(1243)
+				&& Asphalt.Geo == 1240 && Asphalt.Parent == 1818 && Nodes[1818].Name == TEXT("oldroad")
+				&& OutOfArea(Surface);
+			const ECollisionResponse Response = Surface->GetCollisionResponseToChannel(ECC_Visibility);
+			if (bUseEditedRoad && Response == ECR_Block)
+			{
+				Surface->ComponentTags.AddUnique(MutedAsphalt);
+				Surface->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+			}
+			else if (!bUseEditedRoad && Surface->ComponentTags.Remove(MutedAsphalt) && Response == ECR_Ignore)
+			{
+				Surface->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+			}
+		}
+	}
 	for (FLightRef& L : Lights)
 	{
 		if (!L.L.IsValid()) continue;
@@ -1236,6 +1717,7 @@ void AS47Web::Enter(const FString& Area)
 	S47SaroBatchB::Update(this);
 	if (TownBuildings) TownBuildings->Update();
 	if (CalicheHomes) CalicheHomes->Update();
+	if (Shown(TEXT("diner"))) S47CalicheAccess::OnTownShown(this);
 	if (MotelV2) MotelV2->Update();
 	// Enter may be synchronous during Continue; a sampled bRestoring edge is insufficient.
 	const FString* T = SkyTex.Find(Area);
@@ -2533,6 +3015,18 @@ UMaterialInstanceDynamic* AS47Web::SharedMid(int32 MatId)
 void AS47Web::MarkUsable(int32 Node, const FString& Id)
 {
 	if (!Nodes.IsValidIndex(Node)) return;
+	// Only the two explicitly borrowed parts can return this way. The original
+	// cabinet is solid to sight but only the existing field proxy answers Use.
+	if (Id.IsEmpty() && (Node==Handle(TEXT("s47.web.s03.body")) || Node==Handle(TEXT("s47.web.s03.door"))))
+	{
+		if (Usable.FindRef(Node)==TEXT("field:S-03"))
+		{
+			Usable.Remove(Node);
+			if (auto* P=Cast<UPrimitiveComponent>(Nodes[Node].Comp.Get()))
+				P->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Ignore);
+		}
+		return;
+	}
 	Usable.Add(Node, Id);
 	ObjAt(Node).Traverse([](FS47Obj O)
 	{
@@ -2546,6 +3040,11 @@ void AS47Web::MarkUsable(int32 Node, const FString& Id)
 
 int32 AS47Web::AdoptNode(UPrimitiveComponent* C, int32 Parent, const FString& Name)
 {
+	return AdoptOrientedNode(C, Parent, Name, FQuat::Identity);
+}
+
+int32 AS47Web::AdoptOrientedNode(UPrimitiveComponent* C, int32 Parent, const FString& Name, const FQuat& LocalRotation)
+{
 	// (Unreal only) a node for a part built at run time: where it is in its parent's terms (for its
 	// world position), its component, and its place among the parent's children (its visibility)
 	if (!C || (Parent != INDEX_NONE && !Nodes.IsValidIndex(Parent))) return -1;
@@ -2555,6 +3054,7 @@ int32 AS47Web::AdoptNode(UPrimitiveComponent* C, int32 Parent, const FString& Na
 	FS47WebNode N;
 	N.Parent = Parent;
 	N.Name = Name;
+	N.Q = LocalRotation;
 	N.P = bLoose ? ToThree(C->GetComponentLocation()) : NodeWorldThree(Parent).InverseTransformPosition(ToThree(C->GetComponentLocation()));
 	Compose(N.P, N.Q, N.S, N.Local);
 	N.Comp = C;
@@ -2795,6 +3295,98 @@ void AS47Web::HideRoadOnlyActorsInLevel(ULevelStreamingDynamic* Sublevel)
 	}
 }
 
+namespace
+{
+	// Props owns the walking boxes and the node used by Yard and FollowupOccluders.
+	// Suppress only its duplicate draw, shadow and world visibility hit.
+	void SyncJunctionFence(AS47Web* Web, ULevel* Road)
+	{
+		const int32 Parent = Web->Handle(TEXT("world.legs.road.area.group"));
+		const FS47WebNode* Root = Web->Node(Parent);
+		if (!Root || !Root->Comp.IsValid()) return;
+		UStaticMeshComponent* Live = nullptr;
+		for (int32 I : Root->Children)
+		{
+			const auto* Node = Web->Node(I);
+			if (!Node || Node->Name != TEXT("prop:substationFence")) continue;
+			if (Live) return;
+			Live = Cast<UStaticMeshComponent>(Node->Comp.Get());
+			if (!Live || Live->GetOwner() != Web || Live->GetAttachParent() != Root->Comp.Get()) return;
+		}
+		if (!IsValid(Live) || !Live->IsRegistered()) return;
+		static const FName Mask(TEXT("S47.JunctionFenceMasked"));
+		const bool Owned = Live->ComponentHasTag(Mask);
+		const FTransform Site(FQuat(0, 0, 1, 0), FVector(789000, 53620, -110));
+		// Tools/substation/geometry.py: side post (9.2,0), clear of both gate uprights, radius 4.8 cm.
+		auto HitsPost = [](UStaticMeshComponent* C)
+		{
+			FHitResult Hit;
+			return C->LineTraceComponent(Hit, FVector(788050, 53621, 10), FVector(788110, 53621, 10),
+				FCollisionQueryParams(SCENE_QUERY_STAT(S47JunctionPost), true));
+		};
+		auto Ready = [&]()
+		{
+			UStaticMesh* Mesh = Live->GetStaticMesh();
+			if (!Road || !Road->bIsVisible || !IsValid(Mesh)
+				|| Mesh->GetPathName() != TEXT("/Game/Substation/SM_Substation_Fence.SM_Substation_Fence")
+				|| !Live->GetComponentTransform().Equals(Site, .001)) return false;
+			UStaticMeshComponent* Part = nullptr;
+			for (AActor* A : Road->Actors)
+			{
+				if (!IsValid(A)) continue;
+				auto* C = Cast<UStaticMeshComponent>(A->GetRootComponent());
+				if (!C || C->GetStaticMesh() != Mesh) continue;
+				if (Part || A->GetClass() != AStaticMeshActor::StaticClass() || C->GetOwner() != A
+					|| A->GetLevel() != Road || A->Tags.Num() != 1 || !A->ActorHasTag(TEXT("S47Scope.RoadOnly"))
+					|| A->IsHidden() || !A->GetActorEnableCollision() || C->GetAttachParent()
+					|| !C->IsRegistered() || !C->IsVisible() || C->bHiddenInGame
+					|| !C->GetComponentTransform().Equals(Site, .001)
+					|| C->GetCollisionEnabled() != ECollisionEnabled::QueryOnly
+					|| C->GetCollisionResponseToChannel(ECC_Visibility) != ECR_Block
+					|| C->GetCollisionResponseToChannel(ECC_GameTraceChannel1) != ECR_Ignore
+					|| C->GetNumMaterials() != 2 || !C->GetMaterial(0) || !C->GetMaterial(1)) return false;
+				Part = C;
+			}
+			return Part && HitsPost(Part);
+		};
+		if (Ready())
+		{
+			if (Owned && Live->bHiddenInGame && !Live->CastShadow
+				&& Live->GetCollisionEnabled() == ECollisionEnabled::QueryOnly
+				&& Live->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Ignore
+				&& Live->GetCollisionResponseToChannel(ECC_GameTraceChannel1) == ECR_Ignore
+				&& HitsPost(Live)) return;
+			if (!Owned && !Live->bHiddenInGame && Live->CastShadow
+				&& Live->GetCollisionEnabled() == ECollisionEnabled::QueryOnly
+				&& Live->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Block
+				&& Live->GetCollisionResponseToChannel(ECC_GameTraceChannel1) == ECR_Ignore)
+			{
+				Live->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+				if (HitsPost(Live))
+				{
+					Live->SetCastShadow(false);
+					Live->SetHiddenInGame(true, false);
+					Live->ComponentTags.AddUnique(Mask);
+					return;
+				}
+				Live->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+			}
+		}
+		if (Road && Road->bIsVisible)
+		{
+			UE_LOG(LogS47Web, Error, TEXT("S47 Junction fence binding rejected: check stock placement, scope, collision and occlusion; Web=%s masked=%d"),
+				*Live->GetComponentLocation().ToString(), int32(Owned));
+		}
+		if (Owned)
+		{
+			Live->ComponentTags.Remove(Mask);
+			Live->SetHiddenInGame(false, false);
+			Live->SetCastShadow(true);
+			Live->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		}
+	}
+}
+
 void AS47Web::OnSublevelShown()
 {
 	FS47AnchorRegistry::Get().RefreshFromWorld(GetWorld());
@@ -2805,6 +3397,8 @@ void AS47Web::OnSublevelShown()
 	if (!bOutpostsBaked) bOutpostsBaked = HasBakedSublevel(TEXT("Caliche_Outposts"));
 	ApplyOutpostsActorScopes(CurrentArea);
 	if (bOutpostsBaked) DetachBakedOutpostsDuplicates();
+	SyncJunctionFence(this, bTerrainRoadsBaked && TerrainRoadsRoad && TerrainRoadsRoad->GetShouldBeVisibleFlag()
+		&& HasBakedSublevel(TEXT("Caliche_TerrainRoads")) ? TerrainRoadsRoad->GetLoadedLevel() : nullptr);
 }
 
 void AS47Web::BuildTerrainRoadsSublevels()
@@ -2883,6 +3477,8 @@ void AS47Web::UpdateTerrainRoadsSublevels(const FString& Area, bool bForceFlush)
 		// Freeform can start at SARO, before the identity road stream registers its plants.
 		if (bWantRoad && bTerrainRoadsBaked) S47TownSites::PlantsStale();
 	}
+	SyncJunctionFence(this, bTerrainRoadsBaked && TerrainRoadsRoad && TerrainRoadsRoad->GetShouldBeVisibleFlag()
+		&& HasBakedSublevel(TEXT("Caliche_TerrainRoads")) ? TerrainRoadsRoad->GetLoadedLevel() : nullptr);
 }
 
 bool AS47Web::HasBakedSublevel(const TCHAR* SublevelName) const

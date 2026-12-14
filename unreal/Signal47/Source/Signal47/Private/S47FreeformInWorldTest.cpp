@@ -17,6 +17,7 @@
 #include "S47Audio.h"
 #include "S47Observing.h"
 #include "S47Score.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Misc/CommandLine.h"
@@ -160,6 +161,9 @@ void FS47FreeformInWorldTest::Step(double Dt)
   Root=Output;
   // The receipt and required screenshots belong to exactly one route.
   const auto* Cmd=FCommandLine::Get();
+  if((FParse::Param(Cmd,TEXT("S47ArrayPoseAudit"))&&!FParse::Param(Cmd,TEXT("S47ReceiverSearchOnly")))
+     ||(FParse::Param(Cmd,TEXT("S47ArrayPoseShift10"))&&!FParse::Param(Cmd,TEXT("S47ArrayPoseAudit"))))
+  {Finish(false,TEXT("array pose audit requires receiver search and explicit audit"));return;}
   if(int32(FParse::Param(Cmd,TEXT("S47FreeformScreensOnly")))+int32(FParse::Param(Cmd,TEXT("S47ReceiverSearchOnly")))
      +int32(FParse::Param(Cmd,TEXT("S47SoundReferencesOnly")))>1)
   {Finish(false,TEXT("select only one in-world partial route"));return;}
@@ -523,6 +527,50 @@ void FS47FreeformInWorldTest::Step(double Dt)
    ++Aligned;
   }
   if(!Check(Aligned==12&&Aligned==F.AvailableDishCount()&&!F.ArrayBlocked(),TEXT("all twelve working dishes pointed at the requested pulsar and ready to measure")))return;
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47ArrayPoseAudit")))
+  {
+   const bool Shift998=FParse::Param(FCommandLine::Get(),TEXT("S47ArrayPoseShift10"));
+   const auto& Rig998=M->Web->DishRig();
+   const double Size998=Rig998.MeshScale;
+   const FVector Delta998=M->Web->Vec(TEXT("s47.web.s03.delta"),FVector::ZeroVector);
+   TArray<UPrimitiveComponent*> Parts998;
+   M->Web->DishComponents(Parts998);
+   if(!Check(Parts998.Num()==4&&M->Web->Area()==TEXT("saro")&&FMath::IsFinite(Size998)&&Size998>0.
+      &&M->Web->HasPath(TEXT("s47.web.s03.delta"))==Shift998&&!Delta998.ContainsNaN()
+      &&Delta998.Equals(FVector(0.,0.,Shift998?.10:0.),1.e-6),TEXT("AnyDish array and requested S-03 placement")))return;
+   const TCHAR* Role998[]={TEXT("Base"),TEXT("Azimuth"),TEXT("Elevation"),TEXT("Dish")};
+   for(int32 J998=0;J998<4;++J998)
+   {
+    auto* Part998=Cast<UInstancedStaticMeshComponent>(Parts998[J998]);
+    const FString Path998=FString::Printf(TEXT("/Game/RadioArray/%s/SM_AnyDish_%s.SM_AnyDish_%s"),
+       Rig998.bHuman?TEXT("AnyDish15"):TEXT("AnyDish"),Role998[J998],Role998[J998]);
+    if(!Check(IsValid(Part998)&&Part998->GetOwner()==M->Web.Get()&&Part998->IsRegistered()
+       &&Part998->IsVisible()&&!Part998->bHiddenInGame&&!Part998->GetOwner()->IsHidden()
+       &&Part998->GetInstanceCount()==27&&GetPathNameSafe(Part998->GetStaticMesh())==Path998,
+       FString::Printf(TEXT("AnyDish registered visible batch %s x27"),*Path998)))return;
+    for(int32 I998=0;I998<27;++I998)
+    {
+     const FString Id998=FString::Printf(TEXT("S-%02d"),I998+1);
+     const double K998=M->Web->DishScale(I998)*Size998;
+     const double A998=FMath::DegreesToRadians(M->Web->DishAz(I998));
+     const double E998=FMath::DegreesToRadians(M->Web->DishEl(I998));
+     // AnyDish modelling pivots in metres. Three +Y is the feed axis, UE +Z.
+     FVector At998=S47Three::ToUE(M->Web->DishX(I998),0.,M->Web->DishZ(I998));
+     if(I998==0)At998=FVector(-4800.,-6600.,0.);
+     if(I998==2)At998=FVector(950.,Shift998?-4190.:-4200.,0.);
+     At998.Z=(J998==0?0.:J998==1?62.:262.)*K998;
+     const FVector Side998=J998?FVector(FMath::Cos(A998),FMath::Sin(A998),0.):FVector::ForwardVector;
+     const FVector Axis998=J998<2?FVector::UpVector:FVector(Side998.Y*FMath::Cos(E998),-Side998.X*FMath::Cos(E998),FMath::Sin(E998));
+     FTransform T998=FTransform::Identity;
+     const bool Read998=Part998->GetInstanceTransform(I998,T998,true);
+     if(!Check(Read998&&M->Web->DishId(I998)==Id998
+        &&T998.IsValid()&&T998.GetLocation().Equals(At998,.01)&&T998.GetScale3D().Equals(FVector(K998),1.e-5)
+        &&T998.GetUnitAxis(EAxis::X).Equals(Side998,1.e-5)&&T998.GetUnitAxis(EAxis::Z).Equals(Axis998,1.e-5),
+        FString::Printf(TEXT("AnyDish %s %s remote=%d world=%s axis=%s"),*Id998,Role998[J998],
+         int32(M->Web->DishRemoteAvailable(I998)),*T998.GetLocation().ToString(),*T998.GetUnitAxis(EAxis::Z).ToString())))return;
+    }
+   }
+  }
   if(!OpenScreen(3))return;Go(50);return;
  }
  if(Stage==50)

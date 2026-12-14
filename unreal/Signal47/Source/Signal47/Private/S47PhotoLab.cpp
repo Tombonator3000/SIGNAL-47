@@ -39,6 +39,9 @@
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "S47PhotoLabDetail.h"
+#include "S47Three.h"
+#include "Components/SceneComponent.h"
 #include "S47World.h"
 #include "S47Yard.h"
 #include "Components/PrimitiveComponent.h"
@@ -177,6 +180,18 @@ void FS47PhotoLab::Interactables()
 
 // ---------- the camera on its bench ----------
 
+namespace
+{
+	// Optional instance component on the original archive drawers. The camera remains
+	// one Web object with its existing children, use target and pickup state.
+	FVector LabCameraPosition(AS47Web& Web, const FS47Obj& Camera)
+	{
+		const FVector Stock(18.55, .89, -1.9);
+		const auto* Mount = S47PhotoLabDetail::ArchiveMount(Web, S47PhotoLabDetail::EArchivePickup::Camera);
+		return Mount ? Camera.Parent().WorldToLocal(S47Three::ToThree(Mount->GetComponentLocation())) : Stock;
+	}
+}
+
 void FS47PhotoLab::PlaceCamera()
 {
 	if (!M || !M->Web) return;
@@ -184,7 +199,7 @@ void FS47PhotoLab::PlaceCamera()
 	if (!StoryCameraPosition.IsSet()) StoryCameraPosition = Cam.Position();
 	// The existing photographic lab's dry archive bench, not the EastWing test lab.
 	// Both room.fieldCamera and room.objs.fieldCamera resolve to this same node.
-	Cam.SetPosition(M->IsFreeform() ? FVector(18.55, .89, -1.9) : StoryCameraPosition.GetValue());
+	Cam.SetPosition(M->IsFreeform() ? LabCameraPosition(*M->Web, Cam) : StoryCameraPosition.GetValue());
 	// This invisible Story interaction box encloses the archive bench and the small
 	// camera and reserve film. Its Story-only label must not consume Freeform
 	// rays, including after camera pickup. The physical bench is untouched.
@@ -219,7 +234,7 @@ void FS47PhotoLab::ShowCamera(bool bOn)
 void FS47PhotoLab::Restore()
 {
 	if (!M || !M->IsFreeform()) return;
-	PlaceCamera();
+	// ShowCamera resolves the current Web and places the pickup before changing collision.
 	const bool Owned = Fcam() && Fcam()->bHave;
 	ShowCamera(!Owned);
 	if (US47UI* U = Ui()) U->CameraButton(false); // (Owned && Touch(): no touch input in this version)

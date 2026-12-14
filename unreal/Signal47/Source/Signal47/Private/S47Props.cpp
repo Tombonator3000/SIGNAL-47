@@ -1,5 +1,6 @@
 // Unreal only (departs from the web version): the free models placed in the world, see S47Props.h.
 #include "S47Props.h"
+#include "S47CalicheAccess.h"
 #include "S47LampLift.h"
 #include "Components/MaterialBillboardComponent.h"
 #include "Components/PointLightComponent.h"
@@ -1013,6 +1014,11 @@ void AS47Props::AddLit(UStaticMeshComponent* C, int32 Node, const TSharedPtr<FJs
 	if (Bool(J, TEXT("suppress"), false) && L.Set >= 0 && L.Slot >= 0) W->SuppressFloodLight(L.Set, L.Slot);
 	// the emissive materials (glTF's EmissiveFactor, as Interchange made them), each its own instance
 	const FString Flicker = Str(J, TEXT("flicker"));
+	// These two borrowed fixtures share their glow with CalicheLift by mesh slot.
+	// An editor material override changes the phosphor, not which tubes flicker.
+	const bool bStoreTube = W->TownLevel && C->GetOwner() != W && !Placed.IsEmpty() && Placed.Last().Comp.Get() == C
+		&& (Placed.Last().Id == TEXT("gasCanopyTubes") || Placed.Last().Id == TEXT("gasInsideTubes"));
+	const TArray<FName> TubeSlots = bStoreTube ? C->GetMaterialSlotNames() : TArray<FName>();
 	for (int32 I = 0; I < C->GetNumMaterials(); ++I)
 	{
 		UMaterialInterface* M = C->GetMaterial(I);
@@ -1025,7 +1031,9 @@ void AS47Props::AddLit(UStaticMeshComponent* C, int32 Node, const TSharedPtr<FJs
 		if (J->TryGetArrayField(TEXT("emissive_tint"), Tint) && Tint->Num() == 3)
 			F *= FLinearColor(float((*Tint)[0]->AsNumber()), float((*Tint)[1]->AsNumber()), float((*Tint)[2]->AsNumber()));
 		G.Factor = F;
-		G.bFlicker = !Flicker.IsEmpty() && M->GetName().Contains(Flicker);
+		G.bFlicker = !Flicker.IsEmpty() && (bStoreTube
+			? TubeSlots.IsValidIndex(I) && TubeSlots[I].ToString().Contains(Flicker)
+			: M->GetName().Contains(Flicker));
 		L.Glows.Add(G);
 	}
 	// the lights: rect sources in the model's own terms, attached to it
@@ -1274,8 +1282,38 @@ void AS47Props::UpdateLit(FLit& L, float Dt)
 {
 	AS47Web* W = Web.Get();
 	UStaticMeshComponent* C = L.Comp.Get();
-	if (!W || !C) return;
-	const bool bShown = L.Node >= 0 ? Shown(L.Node) : C->IsVisible();
+	const bool bShopLight = L.Id == TEXT("souvenirShell") || L.Id == TEXT("souvenirInterior");
+	if (!W || !C)
+	{
+		if (bShopLight)
+		{
+			for (const FLit::FLamp& Part : L.Lamps)
+				if (auto* Orphan = Part.Light.Get()) { Orphan->SetVisibility(false); Orphan->SetIntensity(0.f); }
+			L.K = 0.f;
+		}
+		return;
+	}
+	// Retiring a shell hides its mesh only. Mask its separate lights on explicit rejection.
+	bool bRejectedShop = false;
+	if (bShopLight)
+	{
+		bRejectedShop = S47CalicheAccess::SouvenirRejected(W);
+		FVector ShopDelta;
+		if (S47CalicheAccess::SouvenirOffset(W, ShopDelta) && !ShopDelta.IsZero())
+		{
+			// Never light an old pivot if a moved shop lost one of its retired owners.
+			const auto* ShopNode = W->Node(L.Node);
+			bRejectedShop |= C->GetOwner() != W || !C->IsRegistered() || !C->bHiddenInGame
+				|| !ShopNode || ShopNode->Comp.Get() != C || ShopNode->Name != FString(TEXT("prop:")) + L.Id
+				|| !C->GetComponentLocation().Equals(S47Three::ToUE(W->NodeWorldThree(L.Node).GetLocation() + ShopDelta), .00001);
+			for (const FLit::FLamp& Part : L.Lamps)
+			{
+				const auto* Bulb = Part.Light.Get();
+				bRejectedShop |= !Bulb || Bulb->GetOwner() != W || Bulb->GetAttachParent() != C || Bulb->GetOuter() != C;
+			}
+		}
+	}
+	const bool bShown = !bRejectedShop && (L.Node >= 0 ? Shown(L.Node) : C->IsVisible());
 	// The photocell is a render mask, independent of the existing power/event slot.
 	// Constant indoor practicals keep their explicit always-on behaviour.
 	const float DayMask = L.Set < 0 || L.Slot < 0 ? 1.f : W->ExteriorDaylightMask(L.Set, L.Slot);
@@ -1755,6 +1793,38 @@ bool AS47Props::SelfTest(TArray<FString>& Lines)
 
 void AS47Props::TestPlace(US47Main* M)
 {
+#if WITH_EDITOR && WITH_EDITORONLY_DATA
+	// Opt-in inspection after the Web and the office finish installing. Compare
+	// the actual query component against a saved editor pose, not the old plan.
+	FString InspectId;
+	if (M && M->Web && FParse::Value(FCommandLine::Get(), TEXT("S47InspectOffice="), InspectId))
+	{
+		const TWeakObjectPtr<AS47Web> Scene = M->Web.Get();
+		FTimerHandle Audit;
+		M->Web->GetWorldTimerManager().SetTimer(Audit, [Scene, InspectId]
+		{
+			AS47Web* W = Scene.Get();
+			UStaticMeshComponent* C = AS47Props::PlacedMesh(InspectId);
+			ULevel* Level = W && W->SaroLayer ? W->SaroLayer->Get() : nullptr;
+			if (!Level || !IsValid(C) || !C->IsRegistered() || !IsValid(C->GetOwner()) || C->GetWorld() != W->GetWorld()) return;
+			const AActor* Owner = C->GetOwner();
+			const FName Key(*(TEXT("S47SaroPart.dale.") + InspectId));
+			const auto* Node = W->Node(W->NodeOf(C));
+			const FTransform T = C->GetComponentTransform();
+			int32 Copies = 0;
+			for (const AActor* A : Level->Actors) if (IsValid(A) && A->ActorHasTag(Key)) ++Copies;
+			const bool bLive = Copies == 1 && Owner->ActorHasTag(Key) && Owner->GetLevel() == Level && W->SaroLayer->Borrows(C->GetOwner())
+				&& Node && Node->Comp.Get() == C && Node->Name == TEXT("prop:") + InspectId && Node->Parent == W->Handle(TEXT("annex.group"))
+				&& !Owner->IsHidden() && C->IsVisible() && !C->bHiddenInGame && C->GetCollisionEnabled() == ECollisionEnabled::QueryOnly
+				&& C->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Block && C->GetCollisionResponseToChannel(ECC_GameTraceChannel1) == ECR_Ignore;
+			const FVector P = T.GetLocation(), S = T.GetScale3D();
+			const FQuat Q = T.GetRotation();
+			UE_LOG(LogS47Props, Display, TEXT("S47 OfficeLive id=%s guid=%s live=%d xyz=%.4f,%.4f,%.4f quat=%.7f,%.7f,%.7f,%.7f scale=%.5f,%.5f,%.5f shadow=%d mesh=%s material0=%s"),
+				*InspectId, *Owner->GetActorGuid().ToString(), int32(bLive), P.X, P.Y, P.Z, Q.X, Q.Y, Q.Z, Q.W, S.X, S.Y, S.Z,
+				int32(C->CastShadow), *GetPathNameSafe(C->GetStaticMesh()), *GetPathNameSafe(C->GetMaterial(0)));
+		}, 1.5f, false);
+	}
+#endif
 	FString Arg;
 	if (!FParse::Value(FCommandLine::Get(), TEXT("S47PropsAt="), Arg, false) || !M || !M->Web) return;
 	TWeakObjectPtr<US47Main> Main = M;

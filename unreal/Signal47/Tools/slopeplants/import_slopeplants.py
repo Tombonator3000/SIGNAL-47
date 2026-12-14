@@ -13,6 +13,7 @@ production lease, with the legacy FBX importer (Interchange off for FBX, as Tool
   no collision, no lightmap UVs, no distance field, no ray tracing.
 """
 import json
+import math
 import os
 from pathlib import Path
 import traceback
@@ -59,12 +60,49 @@ def custom(mat, code, inputs, output, x, y):
     return n
 
 
-def owned_or_new(path):
-    if E.does_asset_exist(path):
-        if E.get_metadata_tag(E.load_asset(path), 'S47Owner') != OWNER:
-            raise RuntimeError('not owned: ' + path)
-        if not E.delete_asset(path):
-            raise RuntimeError('could not replace ' + path)
+def require_vacant(name):
+    # Even an S47Owner-tagged package may now contain hand edits.
+    path = DEST + '/' + name
+    content = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()))
+    folder = content / DEST.removeprefix('/Game/')
+    if folder.resolve() != folder or (os.path.lexists(folder) and not folder.is_dir()):
+        raise RuntimeError('unsafe destination: ' + str(folder))
+    if (E.does_asset_exist(path) or unreal.find_object(None, path + '.' + name) is not None
+            or (folder.exists() and any(p.name.partition('.')[0].casefold() == name.casefold() for p in folder.iterdir()))):
+        raise RuntimeError('slope plant import requires a new target: ' + path)
+
+
+def distinct(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise RuntimeError('duplicate key in plants.json')
+    return result
+
+
+def preflight(root, contract):
+    # Match build_plants.py. No duplicate names, extra paths or missing LOD sources.
+    meshes = {'SM_SP_' + stem for stem in ('Juniper_A', 'Juniper_B', 'Creosote_A', 'Creosote_B',
+                                           'MormonTea_A', 'Yucca_A', 'Yucca_B', 'Grama_A')}
+    if set(contract['meshes']) != meshes:
+        raise RuntimeError('unexpected slope plant model set')
+    for name in ['M_S47_SlopePlant', 'M_S47_SlopePlant2S', *sorted(meshes)]:
+        require_vacant(name)
+    for name, row in contract['meshes'].items():
+        distances = row['lod_m']
+        if (row['material'] not in ('M_S47_SlopePlant', 'M_S47_SlopePlant2S')
+                or not isinstance(distances, list) or len(distances) != 2
+                or not all(type(d) in (int, float) and math.isfinite(d) for d in distances)
+                or not 0 < distances[0] < distances[1]):
+            raise RuntimeError('invalid material or LOD distances: ' + name)
+        if not isinstance(row['lods'], list) or len(row['lods']) != 3:
+            raise RuntimeError('expected three LODs: ' + name)
+        for level, suffix in zip(row['lods'], ('', '_LOD1', '_LOD2')):
+            stem = name + suffix
+            fbx = root / (stem + '.fbx')
+            if (level.get('name') != stem or level.get('fbx') != fbx.name
+                    or type(level.get('triangles')) is not int or level['triangles'] <= 0
+                    or not fbx.is_file() or fbx.stat().st_size == 0):
+                raise RuntimeError('invalid or missing LOD: ' + stem)
 
 
 def build_material(mat, two_sided):
@@ -114,8 +152,10 @@ return Offset * Grow * saturate((d - 1500.0) / 4000.0);
 
 def make_material(name, two_sided, report):
     path = DEST + '/' + name
-    owned_or_new(path)
+    require_vacant(name)
     mat = T.create_asset(name, DEST, unreal.Material, unreal.MaterialFactoryNew())
+    if not mat or mat.get_path_name() != path + '.' + name:
+        raise RuntimeError('unexpected material: ' + path)
     build_material(mat, two_sided)
     errors = [str(e) for e in L.recompile_material(mat)]
     report.setdefault('materials', {})[name] = {'compile_errors': errors}
@@ -152,20 +192,20 @@ def fbx_options():
 
 def import_mesh(root, name, row, mat, out):
     path = DEST + '/' + name
-    owned_or_new(path)
+    require_vacant(name)
     task = unreal.AssetImportTask()
     task.filename = str(root / row['lods'][0]['fbx'])
     task.destination_path = DEST
     task.destination_name = name
-    task.replace_existing = True
-    task.replace_existing_settings = True
+    task.replace_existing = False
+    task.replace_existing_settings = False
     task.automated = True
-    task.save = True
+    task.save = False
     task.options = fbx_options()
     task.factory = unreal.FbxFactory()
     T.import_asset_tasks([task])
-    mesh = E.load_asset(path)
-    if not isinstance(mesh, unreal.StaticMesh):
+    mesh, = task.get_objects()
+    if not isinstance(mesh, unreal.StaticMesh) or mesh.get_path_name() != path + '.' + name:
         raise RuntimeError('no static mesh: ' + path)
     for index, level in enumerate(row['lods'][1:], 1):
         got = S.import_lod(mesh, index, str(root / level['fbx']))
@@ -209,9 +249,12 @@ def import_mesh(root, name, row, mat, out):
 def main():
     root = Path(os.environ['S47_SP_ROOT'])
     path = Path(os.environ['S47_SP_REPORT'])
+    if path.suffix != '.json' or os.path.lexists(path):
+        raise RuntimeError('expected new JSON report')
     report = {'status': 'RUNNING'}
     try:
-        contract = json.loads((root / 'plants.json').read_text())
+        contract = json.loads((root / 'plants.json').read_text(), object_pairs_hook=distinct)
+        preflight(root, contract)
         if not E.does_directory_exist(DEST):
             E.make_directory(DEST)
         mats = {False: make_material('M_S47_SlopePlant', False, report), True: make_material('M_S47_SlopePlant2S', True, report)}
@@ -222,7 +265,8 @@ def main():
     except Exception:
         report['status'] = 'FAIL'
         report['error'] = traceback.format_exc()
-    path.write_text(json.dumps(report, indent=1, default=str) + '\n')
+    with path.open('x') as stream:
+        stream.write(json.dumps(report, indent=1, default=str) + '\n')
 
 
 if os.environ.get('S47_SP_APPLY') == '1':

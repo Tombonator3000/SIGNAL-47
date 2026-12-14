@@ -42,6 +42,6 @@ namespace S47DinerArcade
 	SIGNAL47_API UTexture2D* Frame(int32 I);
 	// Switched off at the wall now (s47.town.ArcadeWakes, after one), as its last look had it.
 	SIGNAL47_API bool Off();
-	// Where it stands without the scene (F10): Three metres, the floor middle.
-	SIGNAL47_API FVector PlanAt();
+	// Three metres at the floor middle (night event) or back edge (M4). Without a V2 scene use the export.
+	SIGNAL47_API FVector PlanAt(US47Main* M = nullptr, bool bBackEdge = false);
 }

@@ -114,7 +114,11 @@ for family,h in HOMES.items():
   inside=Mesh('SM_Access_'+family+'_Interior');trim_room(inside,x0+.18,x1-.18,y0+.18,y1-.18,2.8,lod,'Linoleum')
   table(inside,((x0+x1)/2,(y0+y1)/2),(1.2,.8),.76)
   chair(inside,(x0+x1)/2-.8,(y0+y1)/2,lod,yaw=-math.pi/2)
+  first=len(inside.v)
   cabinet(inside,x0+.65,y0+1.5,.7,.5,1.35,3,lod)
+  # Preserve projected UVs when clearing the entrance. H06 and H05 reuse these rooms.
+  if family in ('H01','H02'):
+   inside.v[first:]=[(x,y+1.25,z) for x,y,z in inside.v[first:]]
   # Bed/sofa with a clear path from the front door to the centre.
   inside.box('Guest_sofa_base',(x1-1.2,y1-1.1,.22),(1.6,.75,.44),'DarkWood');inside.rounded_box('Worn_sofa_seat',(x1-1.2,y1-1.1,.49),(1.65,.8,.16),.06,'Upholstery',2)
   inside.box('Worn_sofa_back',(x1-1.2,y1-.72,.8),(1.65,.13,.6),'Upholstery')

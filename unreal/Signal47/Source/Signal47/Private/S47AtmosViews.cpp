@@ -7,6 +7,7 @@
 #include "S47Atmos.h"
 #if WITH_EDITOR
 #include "S47Inter.h"
+#include "S47WorldLayer.h"
 #include "S47Obj.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -53,6 +54,37 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47AtmosViews, Log, All);
 
 #if WITH_EDITOR
 // Geometry probe only. Do not reposition the player or decide the outcome of the picture test.
+// Read the actual registered receivers, even when -S47LivedOff skips BuildOutside.
+static void S47WallProbe(AS47Web* W, const TCHAR* Place, bool bOn)
+{
+	int32 Skin = 0, Shell = 0;
+	for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
+	{
+		UStaticMeshComponent* C = *It;
+		if (C->IsTemplate() || !C->IsRegistered() || C->GetWorld() != W->GetWorld() || !IsValid(C->GetStaticMesh())) continue;
+		const FString Path = C->GetStaticMesh()->GetPathName();
+		const bool bSkin = Path == TEXT("/Game/Lived/Saro/SM_Lived_SaroExterior.SM_Lived_SaroExterior");
+		if (!bSkin && Path != TEXT("/Game/Lived/Shell/SM_Lived_SaroShell.SM_Lived_SaroShell")) continue;
+		if (bSkin) ++Skin; else ++Shell;
+		AActor* Owner = C->GetOwner();
+		if (!IsValid(Owner)) continue; // count without a matching row fails the reader
+		const bool bLevel = W->SaroLayer && W->SaroLayer->Borrows(Owner)
+			&& Owner->ActorHasTag(bSkin ? TEXT("S47SaroPart.lived.LivedSaroExterior") : TEXT("S47SaroPart.lived.LivedSaroShell"));
+		const int32 Id = W->NodeOf(C);
+		const auto* N = W->Node(Id);
+		const bool bBound = N && N->Comp.Get() == C && N->Parent >= 0 && N->Parent == W->Handle(TEXT("ext.group"))
+			&& N->Name == (bSkin ? TEXT("LivedSaroExterior") : TEXT("LivedSaroShell"));
+		UE_LOG(LogS47AtmosViews, Display, TEXT("S47 wall %s on=%d skin=%d actor=%u mesh=%u level=%d web=%d hidden=%d node=%d bound=%d visible=%d channel2=%d slots=%d"),
+			Place, int32(bOn), int32(bSkin), Owner->GetUniqueID(), C->GetUniqueID(), int32(bLevel), int32(Owner == W),
+			int32(Owner->IsHidden()), Id, int32(bBound), int32(!Owner->IsHidden() && C->IsVisible() && !C->bHiddenInGame),
+			int32(C->LightingChannels.bChannel2), C->GetNumMaterials());
+	}
+	const auto* Roof = W->Node(23);
+	const auto* Old = Roof && Roof->Name == TEXT("house:roof") ? Cast<UPrimitiveComponent>(Roof->Comp.Get()) : nullptr;
+	const int32 OldVisible = IsValid(Old) && Old->IsRegistered() ? int32(Old->IsVisible() && !Old->bHiddenInGame) : -1;
+	UE_LOG(LogS47AtmosViews, Display, TEXT("S47 walls %s on=%d skin=%d shell=%d old=%d"), Place, int32(bOn), Skin, Shell, OldVisible);
+}
+
 static void S47SiteSignProbe(AS47Web* W, US47Main* M, bool bOn)
 {
 	const FString Id(TEXT("look:siteSign"));
@@ -711,6 +743,8 @@ void S47Atmos::BeginViews(AS47Web* W)
 		if (Now - State->Since < SAV::SettleSecs * (bMoodView ? 2. : 1.) || GFrameCounter - State->SinceFrame < uint64(SAV::SettleFrames)) return;
 		const bool bOn = State->Phase == SAV::EPhase::On;
 #if WITH_EDITOR
+		if (FParse::Param(FCommandLine::Get(), TEXT("S47ExteriorAudit")) && FString(V.Place).StartsWith(TEXT("hero-shell-dusk-")))
+			S47WallProbe(Web, V.Place, bOn);
 		if (FParse::Param(FCommandLine::Get(), TEXT("S47SiteSignAudit")) && FString(V.Place) == TEXT("hero-shell-dusk-west"))
 			S47SiteSignProbe(Web, M, bOn);
 #endif

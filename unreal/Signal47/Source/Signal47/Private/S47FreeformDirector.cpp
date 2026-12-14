@@ -3929,7 +3929,8 @@ FString FS47FreeformDirector::PhotoControlHint(const FString& Id) const
  const auto* S=M->Night->Album->Shots().FindByPredicate([&](const FS47AlbumShot& P){return P.Id==OriginalId;});
  if(!S||S->bUnavailable||S->Url.IsEmpty())return TEXT("Frozen original unavailable. Existing records remain retained; no verified comparison can be registered.");
  if(!S->Pose.IsSet()||!S->Pose->Valid())return TEXT("Original camera position was not retained. The image can still be viewed and registered; a same-place comparison cannot be verified.");
- const auto& P=S->Pose.GetValue();const FVector Reference(4.647,0,-39.4);
+ const auto& P=S->Pose.GetValue();FVector Reference(4.647,0,-39.4);
+ if(M->Web)Reference+=M->Web->Vec(TEXT("s47.web.s03.delta"));
  const double Metres=FVector2D::Distance({Reference.X,Reference.Z},{P.Eye.X,P.Eye.Z});
  const FString Direction=FS47FreeformObservation::Direction(Reference,P.Eye),Facing=FS47FreeformObservation::Direction(FVector::ZeroVector,P.Forward*10.);
  const double Pitch=FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(P.Forward.Y,-1.,1.)));

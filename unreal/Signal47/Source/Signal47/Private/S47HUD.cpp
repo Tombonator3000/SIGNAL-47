@@ -497,6 +497,13 @@ void AS47HUD::Start()
 	S47Bumper::FCover BumperCover(TEXT("AS47HUD::Start"));
 	S47Gamepad::Init(PC);
 	for (TActorIterator<AS47Web> It(GetWorld()); It; ++It) Saro = *It;
+	// A failed map can leave a live actor until the editor finishes ending PIE.
+	// Never bind the interface or start a save on that partial world.
+	if (Saro.IsValid() && Saro->HasActorBegunPlay() && !Saro->IsLoaded())
+	{
+	 UE_LOG(LogS47HUD, Error, TEXT("S47: world failed to load before HUD binding"));
+	 return;
+	}
 	for (TActorIterator<AS47Story> It(GetWorld()); It; ++It) Story = *It;
 	Walker = Cast<AS47Walker>(PC->GetPawn());
 	Audio = NewObject<US47Audio>(this);
@@ -1508,6 +1515,11 @@ void AS47HUD::Start()
 		M->RoomLights = MakeShared<FS47RoomLights>(M);
 		S47Startup::Mark(TEXT("HUD:1155 M->RoomLights = MakeSharedFS47RoomLights>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->Office->Init();
+		if (!M->Office->Ready() && !FS47Office::CheckDeskStartup(M->Web, true))
+		{
+			SetActorTickEnabled(false);
+			return; // Do not boot, select a save or step a half-built room.
+		}
 		S47Startup::Mark(TEXT("HUD:1156 M->Office->Init()")); // LAG-STARTUP-20261126 (log only)
 		M->EastWing = MakeShared<FS47EastWing>(M);
 		S47Startup::Mark(TEXT("HUD:1157 M->EastWing = MakeSharedFS47EastWing>(M)")); // LAG-STARTUP-20261126 (log only)

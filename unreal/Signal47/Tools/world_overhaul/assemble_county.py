@@ -14,6 +14,8 @@ import append_saro_shell as shell
 import append_saro_props as props
 import append_saro_photolab as lab
 import append_saro_toilet as toilet
+import select_dale
+from select_dale import WORKTABLE, WORKTABLE_GUID, WORKTABLE_MESH, TABLE_GROUP, inspect_group
 
 CONTENT = Path(__file__).resolve().parents[2] / 'Content'
 ROOT = '/Game/Signal47/Maps/'
@@ -148,26 +150,149 @@ LIVED_MODEL = '/Game/Lived/Shell/SM_Lived_SaroShell.SM_Lived_SaroShell'
 LIVED_GUID = '01A270AAD2E275168CCE23A39822D5A3'
 
 
+PRE_EXTERIOR = 'd49c736367f26276cfee7786633d8f4e0550662581fd97d48f63825a6c0332ce'
+EXTERIOR = 'S47SaroPart.lived.LivedSaroExterior'
+EXTERIOR_MODEL = '/Game/Lived/Saro/SM_Lived_SaroExterior.SM_Lived_SaroExterior'
+EXTERIOR_GUID = '01A271089C607D7A944484961D7A07D9'
+PREVIOUS_IDS = 'e6bc09e54a4bd4ebeb63c173f2226acabb6ac167e9f090466a31ac1d1868f926'
+
+
 def lived_models(saro, detail):
     if not detail or saro == PRE_LIVED:
         return {}
     require(re.fullmatch('[0-9A-F]{32}', LIVED_GUID) and LIVED_GUID != '0'*32,
             'unsealed SARO shell or changed 628 map')
-    return {LIVED: LIVED_MODEL}
+    if saro == PRE_EXTERIOR:
+        return {LIVED: LIVED_MODEL}
+    require(re.fullmatch('[0-9A-F]{32}', EXTERIOR_GUID) and EXTERIOR_GUID not in ('0'*32, LIVED_GUID),
+            'invalid SARO cladding identity')
+    return {LIVED: LIVED_MODEL, EXTERIOR: EXTERIOR_MODEL}
+
+
+DALE_SCHEMA = 'S47Schema.DaleDesk1'
+DALE_SENTINEL = '01A26AB18DC07FFDA6C0BC82EFAA6526'
+UNMARKED_DESK = 'f5ec39b5142af3b23a91b4031cbc9467ffe89a4b41f4ec418cf1b9977683d133'
+
+
+def desk_marker(actor, name):
+    tags = list(map(str, actor.tags))
+    if not any(t.casefold().startswith(('s47schema.daledesk', 's47schema.daledressing')) for t in tags):
+        return False
+    require(name == OBSERVATORY and actor.get_class() == unreal.TargetPoint.static_class()
+            and actor.get_editor_property('actor_guid').to_string().upper() == DALE_SENTINEL
+            and not actor.get_editor_property('is_editor_only_actor')
+            and tags in (['S47Baked.SARO_Observatory', DALE_SCHEMA],
+                         ['S47Baked.SARO_Observatory', DALE_SCHEMA, select_dale.DRESSING_SCHEMA]), 'invalid Dale desk sentinel')
+    return True
+
+
+def require_desk_group(mode, saro, requested, markers, parts):
+    require(markers in (0, 1), 'duplicate Dale desk declaration')
+    if WORKTABLE in parts and not markers:
+        # The only pre-schema prototype is accepted solely for a read-only, explicit replay.
+        require(mode == 'verify' and requested and saro == UNMARKED_DESK, 'missing Dale desk declaration')
+    if requested or markers:
+        require(set(parts) == {WORKTABLE, *TABLE_GROUP}, 'missing Dale desk group member')
+    return bool(requested or markers)
+
+
+def dressing_owner(actor, name, path):
+    if name == OBSERVATORY and path.casefold() == WORKTABLE_MESH.casefold():
+        require(list(map(str, actor.tags)) == [WORKTABLE], 'unbound Dale desk')
+    if path.casefold().startswith(select_dale.FOLDER.casefold()):
+        tags = list(map(str, actor.tags))
+        require(name == OBSERVATORY and len(tags) == 1 and tags[0] in select_dale.DECOR,
+                'unbound DeskParts model ' + path)
+
+
+def dressing_required(mode, saro, requested, historical_saro_sha, older):
+    # The map cannot distinguish a genuine pre-split layout from complete deletion.
+    if historical_saro_sha is None:
+        return True
+    known = (*older, PRE_ENTRY, PRE_STATION, PRE_ARCHIVE, PRE_DETAIL, PRE_LIVED, PRE_EXTERIOR,
+             'd7d8d918cc49dbf7fb6266fc0420df97d8680dfab1ca4ec18ebd576989cded3d',  # 630
+             UNMARKED_DESK,
+             '818db7e1a2ea25918e44c6158816ab97c7f50a89d1eca797696831910886ee24')  # 631
+    require(mode == 'verify' and not requested and historical_saro_sha == saro and saro in known,
+            'historical SARO requires read-only verify and an exact known pre-split hash')
+    return False
+
+
+def check_dressing(parts, marker, table, guids, hard, soft, requested):
+    if not parts and marker is None:
+        require(not requested, 'missing Dale dressing')
+        return guids
+    ids = select_dale.DECOR_IDS
+    require(marker and WORKTABLE in table and set(parts) == set(ids) == set(select_dale.DECOR)
+            and len(guids) == 634 and len(set(ids.values())) == 3, 'incomplete Dale dressing')
+    dy = table[WORKTABLE].get_actor_transform().translation.y - 973.
+    require(0. <= dy <= 2., 'Dale dressing shift')
+    select_dale.check_decor(unreal, parts, ids, marker, dy)
+    current = {p.get_editor_property('actor_guid').to_string() for p in parts.values()}
+    require(current <= guids and len(current) == 3 and all(re.fullmatch('[A-F0-9]{32}', v) and int(v, 16)
+            for v in ids.values()), 'invalid Dale dressing identities')
+    for key, triangles in ((select_dale.FIXED, 29944), (select_dale.ACCESSORIES, 1032), (select_dale.CABLE, 1440)):
+        mesh = parts[key].static_mesh_component.static_mesh
+        package = mesh.get_path_name().split('.')[0]
+        require(package in soft and package not in hard and mesh.get_num_lods() == 3
+                and mesh.get_num_triangles(0) == triangles > mesh.get_num_triangles(1) > mesh.get_num_triangles(2) > 0,
+                'Dale dressing model or dependency ' + key)
+    code = round(1000 * dy)
+    if code:
+        path = select_dale.decor_path(select_dale.CABLE, 0)
+        master = unreal.load_asset(path)
+        variant = parts[select_dale.CABLE].static_mesh_component.static_mesh
+        require(master and master.get_path_name() == path and master != variant, 'missing Dale cable master')
+        result = unreal.S47SaroSeamTools.fit_desk_cable(master, variant, code, True)
+        require(result == 'OK', 'Dale cable verification: ' + str(result))
+    unreal.log(f'S47 Dale dressing actors=3 cable={code} verified')
+    return guids - current
+
+
+def check_worktable(parts, furniture, guids, required, hard, soft, *, absent=()):
+    if WORKTABLE not in parts:
+        require(not required and WORKTABLE_GUID not in {v.upper() for v in guids}, 'missing Dale worktable')
+        return guids
+    a = parts[WORKTABLE]
+    guid = a.get_editor_property('actor_guid').to_string()
+    mesh = WORKTABLE_MESH.split('.')[0]
+    require(guid.upper() == WORKTABLE_GUID and guid in guids and len(guids) == 631
+            and furniture == [a] and a.get_placement_mesh_path() == WORKTABLE_MESH
+            and mesh in soft and mesh not in hard, 'Dale worktable identity or shift')
+    if absent:
+        originals = office_paths()
+        for key in absent:
+            require(key in TABLE_GROUP and key in parts, 'unexpected missing model ' + key)
+            original = originals[key]
+            package = original.split('.')[0]
+            file = CONTENT / (package.removeprefix('/Game/') + '.uasset')
+            require(parts[key].get_placement_mesh_path() == original and package.startswith('/Game/Free/Office/')
+                    and package in soft and package not in hard and not os.path.lexists(file),
+                    'unverified missing optional package ' + key)
+        unreal.log('S47 Dale absent original models, placements checked: ' + ', '.join(sorted(absent)))
+    dy = inspect_group(unreal, parts, absent=absent)
+    unreal.log(f'S47 Dale worktable {guid.upper()} actors=10 shiftY={dy:.6f} cm')
+    return guids - {guid}
 
 
 def check_lived_keys(keys, guids, lived):
     require({k for k in keys if k.startswith('s47saropart.lived.')} == {k.casefold() for k in lived},
             'SARO shell key set')
     if lived:
-        old = {g.upper() for g in guids} - {LIVED_GUID}
-        require(len(guids) == 629 and len(old) == 628 and hashlib.sha256('\n'.join(sorted(old)).encode()).hexdigest()
+        ids = {g.upper() for g in guids}
+        extra = {EXTERIOR_GUID} if EXTERIOR in lived else set()
+        previous = ids - extra
+        require(len(ids) == len(guids) == 629 + len(extra) and len(previous) == 629
+                and hashlib.sha256('\n'.join(sorted(previous)).encode()).hexdigest() == PREVIOUS_IDS,
+                'changed 629 SARO identities')
+        old = previous - {LIVED_GUID}
+        require(len(old) == 628 and hashlib.sha256('\n'.join(sorted(old)).encode()).hexdigest()
                 == '7b0c12f2eaf7f446358f3bafca75db5e95d42346f508445a0968a336800a513a', 'changed SARO identities')
 
 
-def check_new_part(a, key, models, channels, hard, soft):
+def check_new_part(a, key, models, channels, hard, soft, lamp=None):
     station = key.startswith(STATION)
-    roof = key == LIVED
+    roof = key in (LIVED, EXTERIOR)
     cls = unreal.S47OptionalMeshPart if station or roof else unreal.StaticMeshActor
     require(key in models and a.get_class() == cls.static_class() and list(map(str, a.tags)) == [key]
             and not a.get_attach_parent_actor() and not a.is_hidden_ed() and a.get_editor_property('hidden')
@@ -179,10 +304,11 @@ def check_new_part(a, key, models, channels, hard, soft):
     if station or roof:
         present = check_optional_saro(a, key, models, channels, trace=station)
         if roof:
-            require(present and a.get_placement_mesh_path() == LIVED_MODEL
-                    and a.get_editor_property('actor_guid').to_string().upper() == LIVED_GUID
+            exterior = key == EXTERIOR
+            require(present and a.get_placement_mesh_path() == (EXTERIOR_MODEL if exterior else LIVED_MODEL)
+                    and a.get_editor_property('actor_guid').to_string().upper() == (EXTERIOR_GUID if exterior else LIVED_GUID)
                     and c.static_mesh.get_num_lods() > 0 and c.static_mesh.get_num_triangles(0) > 0
-                    and c.get_num_materials() == 8 and not c.get_editor_property('generate_overlap_events')
+                    and c.get_num_materials() == (9 if exterior else 8) and not c.get_editor_property('generate_overlap_events')
                     and not c.get_editor_property('can_ever_affect_navigation')
                     and c.get_editor_property('cast_shadow') == a.get_editor_property('cast_shadow'),
                     'invalid SARO shell binding')
@@ -209,7 +335,8 @@ def check_new_part(a, key, models, channels, hard, soft):
     else:
         mesh = models[key]
         require(c and a.root_component == c and a.get_actor_enable_collision() and not c.get_attach_parent()
-                and not c.get_children_components(False) and mesh in hard and c.static_mesh
+                and list(c.get_children_components(False)) == ([lamp] if key == WORK+'workTable' and lamp else [])
+                and mesh in hard and c.static_mesh
                 and c.static_mesh.get_path_name() == mesh+'.'+mesh.split('/')[-1]
                 and c.get_editor_property('mobility') == unreal.ComponentMobility.MOVABLE
                 and not c.get_editor_property('generate_overlap_events') and not c.get_editor_property('can_ever_affect_navigation')
@@ -414,6 +541,26 @@ FIELD_POINTS = {
 }
 
 
+def room6_bed(actor, level):
+    role = 'S47Placement.Room6Bed'
+    tags = list(map(str, actor.tags))
+    if not any(t.casefold().startswith(role.casefold()) for t in tags):
+        return False
+    c = actor.root_component
+    require(level == OUTPOSTS and tags == [role] and actor.get_class().get_name() == 'TargetPoint'
+            and not actor.get_attach_parent_actor() and not actor.get_editor_property('is_editor_only_actor')
+            and actor.get_editor_property('hidden') and not actor.is_hidden_ed() and not actor.get_actor_enable_collision()
+            and c and c.get_owner() == actor and c.get_class().get_name() == 'SceneComponent'
+            and not c.get_editor_property('is_editor_only') and not actor.get_components_by_class(unreal.StaticMeshComponent),
+            'invalid Room 6 bed owner')
+    t = actor.get_actor_transform()
+    p, q, s = t.translation, t.rotation, t.scale3d
+    require(108 <= p.x <= 115 and abs(p.y + 800176) <= .0001 and abs(p.z) <= .0001
+            and all(abs(getattr(q, k)) <= .0001 and abs(getattr(s, k) - 1) <= .0001 for k in 'xyz')
+            and abs(abs(q.w) - 1) <= .0001, 'invalid Room 6 bed pose')
+    return True
+
+
 def check_anchor(actor, level, expected, seen):
     tags = list(map(str, actor.tags))
     anchor_tags = [s for s in tags if s.casefold().startswith('s47anchor.')]
@@ -451,7 +598,58 @@ def check_anchor(actor, level, expected, seen):
                 'invalid field transform ' + tag)
 
 
-def assemble(mode):
+def booth_slide(actors, plan):
+    # Same rigid group as S47Convent::AlignBooth. No dependency on an optional mesh being loaded.
+    prefix = 'S47TownPart.convent.'
+    slots = {prefix + stem + p['id']: p for family, stem in [('pieces', ''), ('boxes', 'box.')]
+             for p in plan[family] if not p.get('land') and p['id'].startswith('conf')}
+    require(len(slots) == 25 and sum('.box.' in k for k in slots) == 19, 'unexpected church booth group')
+    expected = set(slots)
+    slide = None
+    for actor in actors:
+        for key in map(str, actor.tags):
+            if key not in expected:
+                continue
+            require(key in slots, 'duplicate church booth part ' + key)
+            p = slots.pop(key)
+            x, y, z = p['at']
+            pos = (802100 + x*100, 209550 + z*100, 631.5627861022949 + y*100)
+            if 'size' in p:
+                w, h, d = p['size']
+                scale = (w, d, h)
+            else:
+                scale = p['scale']
+            yaw = math.radians(p.get('yaw', 0))/2
+            quat = (0, 0, math.sin(yaw), math.cos(yaw))
+            frames = [actor.get_actor_transform()]
+            if actor.uses_mission_church():
+                c = actor.static_mesh_component
+                expected_mesh = ('/Engine/BasicShapes/Cube.Cube' if 'size' in p
+                                 else plan['meshes'] + '/' + p['mesh'] + '.' + p['mesh'])
+                require(c and c.static_mesh and c.static_mesh.get_path_name() == expected_mesh
+                        and c.get_owner() == actor and c.get_attach_parent() == actor.root_component
+                        and c.get_editor_property('mobility') == unreal.ComponentMobility.MOVABLE,
+                        'invalid booth mesh or binding ' + key)
+                relative = c.get_relative_transform()
+                require(all(abs(getattr(relative.translation, k)) <= 1.e-5
+                            and abs(getattr(relative.rotation, k)) <= 1.e-5
+                            and abs(getattr(relative.scale3d, k) - 1.) <= 1.e-5 for k in 'xyz')
+                        and abs(abs(relative.rotation.w) - 1.) <= 1.e-5, 'offset booth component ' + key)
+                frames.append(c.get_world_transform())
+            for t in frames:
+                if slide is None:
+                    slide = round(t.translation.y - pos[1])
+                target = (pos[0], pos[1] + slide, pos[2])
+                require(-50 <= slide <= 0
+                        and all(abs(getattr(t.translation, k)-v) <= .01 for k,v in zip('xyz', target))
+                        and all(abs(getattr(t.scale3d, k)-v) <= .00001 for k,v in zip('xyz', scale))
+                        and any(all(abs(getattr(t.rotation, k)-s*v) <= .00001 for k,v in zip('xyzw', quat))
+                                for s in (-1, 1)), 'invalid booth group, slide all 25 actors together in whole cm along UE Y [-50,0]: ' + key)
+    require(not slots, 'missing church booth parts ' + str(sorted(slots)))
+    return slide
+
+
+def assemble(mode, *, require_worktable=False, require_dressing=False, historical_saro_sha=None):
     files, levels = unreal.EditorLoadingAndSavingUtils, unreal.EditorLevelUtils
     require(not files.get_dirty_map_packages(), 'dirty maps before preview')
     for name in LAYERS:
@@ -525,6 +723,11 @@ def assemble(mode):
     entry = {} if saro in (*old_saro, PRE_ENTRY) else ENTRY_MODELS
     station, work, detail = additions(saro, old_saro)
     lived = lived_models(saro, detail)
+    require(Path(select_dale.__file__).resolve() == Path(__file__).resolve().with_name('select_dale.py'),
+            'wrong Dale desk checker')
+    table_parts, tanker_desks, desk_markers = {}, [], 0
+    dressing, dressing_marker = {}, None
+    absent_table_props = set()
     station_present = 0
     if station:
         from append_saro_dale import dependencies
@@ -564,13 +767,54 @@ def assemble(mode):
         pending.add('S47Anchor.saro.lure.array_apron')
     expected_points = {k.casefold(): k for k, (owner, _) in FIELD_POINTS.items()
                        if not previous[owner] and k not in pending}
+    bed_points = 0
     added = Counter(FIELD_POINTS[k][0] for k in expected_points.values())
-    new_names = {k.casefold(): k for k in (*STATION_MODELS, *WORK_MODELS, *DETAIL_MODELS, LIVED)}
+    new_names = {k.casefold(): k for k in (*STATION_MODELS, *WORK_MODELS, *DETAIL_MODELS, LIVED, EXTERIOR, WORKTABLE, *TABLE_GROUP, *select_dale.DECOR)}
     anchors = set()
     counts, markers, keys = Counter(), Counter(), set()
-    for actor in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+    all_actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
+    import edit_mount
+    require(Path(edit_mount.__file__).resolve() == Path(__file__).resolve().with_name('edit_mount.py'),
+            'wrong editor mount checker')
+    edit_mount.audit_s03(unreal, all_actors)
+    edit_mount.audit_safelight(unreal, all_actors)
+    edit_mount.audit_archive(unreal, all_actors)
+    records_lamp = edit_mount.audit_records_lamp(unreal, all_actors)
+    import town_extras
+    require(Path(town_extras.__file__).resolve() == Path(__file__).resolve().with_name('town_extras.py'),
+            'wrong Town inventory checker')
+    # Preserve the byte-pinned historical layouts only, never exempt an edited map by count.
+    town_level = streams[TOWN].get_loaded_level()
+    if previous[TOWN]:
+        require(town_extras.radio_board(unreal, all_actors, town_level) is None,
+                'RadioBoard requires the current Town inventory')
+        pots, decor, board = 0, 0, None
+    else:
+        pots, decor, board = town_extras.audit_level(unreal, all_actors, town_level)
+    school_dy = 0.
+    if not previous[TOWN]:
+        import select_home
+        require(Path(select_home.__file__).resolve() == Path(__file__).resolve().with_name('select_home.py'),
+                'wrong Caliche homes checker')
+        offsets = select_home.audit_homes(unreal, all_actors, streams[TOWN].get_loaded_level())
+        unreal.log(f'S47 homes: Y offsets in cm {offsets}. Terrain and walking are checked in play.')
+        import select_school
+        require(Path(select_school.__file__).resolve() == Path(__file__).resolve().with_name('select_school.py'),
+                'wrong school layout checker')
+        _, delta = select_school.layout(unreal, all_actors, streams[TOWN].get_loaded_level(),
+                                        allow_manual_height=True)
+        school_dy = delta[1]
+        unreal.log(f'S47 school actors: common Y shift {school_dy:.8f} cm. Terrain and walk checks are separate.')
+    slide = booth_slide(all_actors, plan) if boxes else 0
+    for actor in all_actors:
         level = actor.get_level()
         name = owners[level.get_path_name()]
+        if desk_marker(actor, name):
+            desk_markers += 1
+            if select_dale.DRESSING_SCHEMA in map(str, actor.tags):
+                dressing_marker = actor
+        if isinstance(actor, unreal.S47OptionalMeshPart):
+            dressing_owner(actor, name, actor.get_placement_mesh_path())
         require(actor.get_outer() == level, 'unexpected actor owner ' + actor.get_path_name())
         require(actor.get_class().get_name() not in ('S47Web', 'S47Story'), 'GameMode owns Web and Story')
         require(name != 'Persistent', 'unexpected persistent actor ' + actor.get_path_name())
@@ -582,11 +826,22 @@ def assemble(mode):
             guid = actor.get_editor_property('actor_guid').to_string()
             require(guid not in town_guids, 'duplicate Town GUID ' + guid)
             town_guids.add(guid)
-        if detail and LIVED not in map(str, actor.tags):
-            require(not any(c.static_mesh and c.static_mesh.get_path_name() == LIVED_MODEL
-                            for c in actor.get_components_by_class(unreal.StaticMeshComponent)),
-                    'unbound SARO shell ' + actor.get_path_name())
+        if detail:
+            for c in actor.get_components_by_class(unreal.StaticMeshComponent):
+                if not c.static_mesh:
+                    continue
+                path = c.static_mesh.get_path_name()
+                dressing_owner(actor, name, path)
+                if name == OBSERVATORY and path == WORKTABLE_MESH:
+                    tanker_desks.append(actor)
+                if path in (LIVED_MODEL, EXTERIOR_MODEL):
+                    wanted = LIVED if path == LIVED_MODEL else EXTERIOR
+                    require(wanted in lived and list(map(str, actor.tags)) == [wanted],
+                            'unbound SARO shell or cladding ' + actor.get_path_name())
         check_anchor(actor, name, expected_points, anchors)
+        if room6_bed(actor, name):
+            bed_points += 1
+            require(bed_points == 1 and added[OUTPOSTS] == 4, 'duplicate Room 6 placement or outdated Outposts')
         counts[name] += 1
         role = None
         for tag in map(str, actor.tags):
@@ -606,13 +861,27 @@ def assemble(mode):
                         if tag.startswith(ENTRY):
                             check_entry(actor, tag, channels)
                         elif tag.startswith(DALE):
-                            present += int(check_optional_saro(actor, tag, dale, channels, trace=True))
+                            if tag in select_dale.DECOR:
+                                require(EXTERIOR in lived, 'unexpected dressing on historical layer')
+                                dressing[tag] = actor
+                                dale[tag] = select_dale.decor_path(tag, 0)
+                            if tag == WORKTABLE:
+                                require(EXTERIOR in lived, 'unexpected Dale worktable on historical layer')
+                                dale[tag] = WORKTABLE_MESH
+                            if tag == WORKTABLE or tag in TABLE_GROUP:
+                                table_parts[tag] = actor
+                            if check_optional_saro(actor, tag, dale, channels, trace=True):
+                                present += 1
+                            elif tag in select_dale.DECOR:
+                                require(False, 'missing Dale dressing model ' + tag)
+                            elif tag in TABLE_GROUP:
+                                absent_table_props.add(tag)
                         elif tag.startswith((STATION, DETAIL)) or tag in WORK_MODELS:
                             require(station, 'new part on a pre-station map')
                             models = station if tag.startswith(STATION) else detail if tag.startswith(DETAIL) else work
-                            if check_new_part(actor, tag, models, extra_channels, hard, soft) and tag.startswith(STATION):
+                            if check_new_part(actor, tag, models, extra_channels, hard, soft, records_lamp) and tag.startswith(STATION):
                                 station_present += 1
-                        elif tag == LIVED:
+                        elif tag in (LIVED, EXTERIOR):
                             require(lived and check_new_part(actor, tag, lived, extra_channels, hard, soft),
                                     'unexpected SARO shell')
                         elif tag.startswith(DESK):
@@ -623,7 +892,7 @@ def assemble(mode):
                             mesa_present += int(check_mesa(actor, tag, channels))
                         elif tag.startswith(school.PREFIX):
                             require(tag in yard, 'unexpected school part ' + tag)
-                            school.check_plan(actor, tag)
+                            school.check_plan(actor, tag, school_dy)
                         elif tag.startswith(box_prefix):
                             require(tag in boxes and isinstance(actor, unreal.S47ConventPart), 'invalid church box ' + tag)
                             enabled = actor.uses_mission_church()
@@ -633,6 +902,8 @@ def assemble(mode):
                             x, y, z = boxes[tag]['at']
                             w, h, d = boxes[tag]['size']
                             xyz = [802100 + 100*x, 209550 + 100*z, 631.5627861022949 + 100*y]
+                            if tag.startswith(box_prefix + 'conf'):
+                                xyz[1] += slide
                             frames = [('actor', actor.get_actor_transform())]
                             if enabled:
                                 frames.append(('mesh', actor.static_mesh_component.get_world_transform()))
@@ -659,7 +930,7 @@ def assemble(mode):
                             require(isinstance(actor, unreal.StaticMeshActor) and actor.static_mesh_component.static_mesh,
                                     'invalid mesh actor ' + tag)
                     if tag.casefold().startswith(toilet.PREFIX.casefold()):
-                        toilet.check(actor, tag, restroom)
+                        toilet.check(actor, tag, restroom, edited=True)
                     if tag.casefold().startswith(shell.wing.PREFIX.casefold()):
                         check_wing(actor, tag, expected_wing, channels)
                     if prefix == 'S47TownLight_':
@@ -676,7 +947,7 @@ def assemble(mode):
     require(anchors.intersection(k.casefold() for k in FIELD_POINTS) == expected_points.keys()
             and len(anchors) == 70 + len(expected_points), 'missing or unexpected field anchors')
     require(counts[ROADS] == 504 + added[ROADS], 'TerrainRoads actor count')
-    require(counts[OUTPOSTS] == 586 + added[OUTPOSTS], 'Outposts actor count')
+    require(counts[OUTPOSTS] == 586 + added[OUTPOSTS] + bed_points, 'Outposts actor count')
     require(all(counts[name] > 0 for name in LAYERS), 'empty layer')
     require(markers == Counter({k: 1 for k in LAYERS if k != 'CalicheWorld_Art'}), f'sentinels {markers}')
     fixed = {'s47saropart.' + key for key in (
@@ -689,7 +960,14 @@ def assemble(mode):
     require({k for k in keys if k.startswith(DALE.casefold())} == {k.casefold() for k in dale}, 'Dale key set')
     require({k for k in keys if k.startswith(DESK.casefold())} == {k.casefold() for k in desk}, 'Desk key set')
     check_groups(keys, station, work, detail)
-    check_lived_keys(keys, saro_guids, lived)
+    require_dressing = dressing_required(mode, saro, require_dressing, historical_saro_sha, old_saro)
+    required = require_desk_group(mode, saro, require_worktable, desk_markers, table_parts)
+    desk_ids = check_dressing(dressing, dressing_marker, table_parts, saro_guids,
+                              hard if station else set(), soft if station else set(), require_dressing)
+    original_ids = check_worktable(table_parts, tanker_desks, desk_ids, required,
+                                   hard if station else set(), soft if station else set(),
+                                   absent=absent_table_props if desk_markers else ())
+    check_lived_keys(keys, original_ids, lived)
     unreal.log(f'S47 StationProps: {len(station)} placements, {station_present} present, {len(station)-station_present} without local model')
     unreal.log(f'S47 Desk: {len(desk)} placements, {desk_present} present, {len(desk)-desk_present} without local model')
     unreal.log(f'S47 Dale: {len(dale)} placements, {present} present, {len(dale)-present} placements without local model')
@@ -699,7 +977,7 @@ def assemble(mode):
     require({k for k in keys if k.startswith(school.PREFIX.casefold())} == {k.casefold() for k in yard},
             'wrong schoolyard keys')
     unreal.log(f'S47 School: {len(yard)} fixed yard parts')
-    require(counts[TOWN] == 1028 + added[TOWN] + len(mesa) + len(boxes) + len(yard)
+    require(counts[TOWN] == 1028 + int(board is not None) + pots + decor + added[TOWN] + len(mesa) + len(boxes) + len(yard)
             and {k for k in keys if k.startswith(MESA.casefold())} == {k.casefold() for k in mesa}, 'Town count or Mesa keys')
     unreal.log(f'S47 Mesa: {len(mesa)} placements, {mesa_present} present, {len(mesa)-mesa_present} without local model')
     require(control_present == len(control) and {k for k in keys if k.startswith(CONTROL.casefold())} == {k.casefold() for k in control}, 'Control key set')
@@ -721,7 +999,7 @@ def assemble(mode):
 MAIN = 'CalicheCounty_Main'
 
 
-def run(mode='preview'):
+def run(mode='preview', *, require_worktable=False, require_dressing=False, historical_saro_sha=None):
     require(mode in ('preview', 'create', 'verify'), 'unknown mode')
     require(re.search(r'(?i)(?:^|\s)-run=pythonscript(?:\s|$)', unreal.SystemLibrary.get_command_line()),
             'launch in a separate PythonScript process')
@@ -736,7 +1014,8 @@ def run(mode='preview'):
         require(vacant(), 'refusing to replace an existing main world')
     before = fingerprints()
     try:
-        world = assemble(mode)
+        world = assemble(mode, require_worktable=require_worktable, require_dressing=require_dressing,
+                         historical_saro_sha=historical_saro_sha)
         require(fingerprints() == before, 'a map changed during setup')
         if mode == 'create':
             require(vacant(), 'a main world was created during setup')
@@ -747,6 +1026,9 @@ def run(mode='preview'):
         if mode == 'create':
             after.pop(target.name, None)
         require(after == before, 'map files changed')
+    if historical_saro_sha is not None:
+        unreal.log(f'S47 historical SARO verify only {historical_saro_sha}. No production approval.')
+        return
     unreal.log(f'S47 main {mode} PASS 5 identity layers and no changes to sublevels')
 
 

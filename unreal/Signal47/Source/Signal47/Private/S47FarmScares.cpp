@@ -334,10 +334,12 @@ bool FS47FarmScares::FindTall(bool bAgain,FVector& OutRoad,FString& OutWhere) co
  // against the dark; still never popped in where the player is looking, and never nearer than the scene's own nearest
  if(ScareReadableOn())LampWhy=!Ready()||!M->Freeform?TEXT("no farm"):!S47FarmLights::YardOn(M->Freeform->Clock()/3600.)?TEXT("the yard lamp is off at this hour")
   :FParse::Param(FCommandLine::Get(),TEXT("S47FarmLightsOff"))?TEXT("-S47FarmLightsOff"):TEXT("");
+ const TOptional<FVector> Mount=ScareReadableOn()&&LampWhy.IsEmpty()?S47FarmLights::CurrentYardMount(M):TOptional<FVector>();
+ if(ScareReadableOn()&&LampWhy.IsEmpty()&&!Mount)LampWhy=TEXT("yard lamp placement unavailable");
  if(ScareReadableOn()&&LampWhy.IsEmpty())
  {
   TMap<FString,int32> Why;double Least=1e9,Most=0;
-  const FVector LampHead=S47FarmLights::YardMount()+S47FarmLights::YardOut()*1.2;
+  const FVector LampHead=Mount.GetValue()+S47FarmLights::YardOut()*1.2;
   const FVector2D Pool(LampHead.X,LampHead.Z),Out2=FVector2D(S47FarmLights::YardOut().X,S47FarmLights::YardOut().Z).GetSafeNormal();
   const FVector2D ToMe=(P-Pool).GetSafeNormal(),Side(-ToMe.Y,ToMe.X);
   const double NearD=bKept?35.:bAgain?16.:NearN-1;

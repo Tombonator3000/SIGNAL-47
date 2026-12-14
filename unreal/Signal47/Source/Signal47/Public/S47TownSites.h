@@ -68,6 +68,7 @@ namespace S47TownSites
 		// CHURCH-CEMETERY-20261113 (S47CemeteryV2): small lived detail drawn only within this many metres (a flower, a stone, a strand of
 		// wire); 0: always, as before.
 		float Cull = 0;
+		bool bLot = false; // Grange roadside furniture stays on its lot when the hall turns.
 	};
 	// TRAILERPARK-TEXTURES-20261122: how many tiles of its set a part shows across the engine shape's 0..1 UVs, at the size it is drawn
 	// (metres: x across, y along, z tall, as the stand-in is scaled): a cylinder once round its side and up it, a slab (lower than half its
@@ -107,7 +108,7 @@ namespace S47TownSites
 	SIGNAL47_API double TvFlicker(double T, float Flick);
 
 	// Words on a board or a wall: where, which way they face (degrees clockwise from north, before the site is turned), how big.
-	struct FWords { FString Text; double X = 0, Z = 0, Up = 2, Facing = 90, Size = 1; bool bLight = false; bool bKeep = false; }; // bLight: pale paint on a dark board; bKeep: as FPart's
+	struct FWords { FString Text; double X = 0, Z = 0, Up = 2, Facing = 90, Size = 1; bool bLight = false; bool bKeep = false; bool bLot = false; }; // bLight: pale paint on a dark board; bKeep: as FPart's
 	struct FSite
 	{
 		FString Id;        // "trailers": the place catalogue's id, the colliders' and components' names
@@ -170,10 +171,10 @@ namespace S47TownSites
 	const TSet<FString>& ModelsUp();
 	// A box of the truck's list (world terms) that is a standing model's own ground or yard: the truck keeps off it, one on foot walks it
 	// (US47World::OnLand; d60: the school's pad stopped the walker all round as an invisible wall).
-	bool WalkOver(double MinX, double MaxX, double MinZ, double MaxZ);
-	// Every site, built once from Spots and the shapes below; fixed after that.
-	const TArray<FSite>& Sites();
-	const FSite* Find(const FString& Id);
+	bool WalkOver(double MinX, double MaxX, double MinZ, double MaxZ, const AS47Web* Web = nullptr);
+	// Without a Web, return the immutable design table (e.g. for self-tests).
+	const TArray<FSite>& Sites(const AS47Web* Web = nullptr);
+	const FSite* Find(const FString& Id, const AS47Web* Web = nullptr);
 	// A local point of a site (x east, z south before it is turned) on the land, road-local.
 	FVector2D ToRoad(const FSite& S, double LocalX, double LocalZ);
 	// What stops a walker and the truck, road-local, as boxes square to the land: a part turned at an angle is cut into strips a
@@ -184,7 +185,7 @@ namespace S47TownSites
 	// SCHOOL-V2 stage 3: a rectangle of a model site's metres (a wall, a floor, its footprint) as a box in the road's metres.
 	FBox2D ModelRect(const FSite& S, const FSite::FWall& R);
 	// All of them, for the survey sheet.
-	TArray<FBox2D> SolidFootprints();
+	TArray<FBox2D> SolidFootprints(const AS47Web* Web = nullptr);
 	// Road-local 2D footprints holding the walker (active non-dressed solid parts and, for standing ModelsUp() sites, S.Walls).
 	TArray<FBox2D> WalkFootprints(const TSet<FString>* DressedGroups = nullptr);
 	// TRUCK-FOOT-20261125: what holds the truck (FS47TownSites::SetDrive): active non-dressed solid parts, with a standing model's
@@ -194,7 +195,7 @@ namespace S47TownSites
 	 *  already standing there are to be hidden again, on the next Step. */
 	void PlantsStale();
 	// The catalogue's entries for these sites (S47EventPlaces appends them to its own list); a landmark is not one.
-	TArray<FS47EventPlace> EventPlaces();
+	TArray<FS47EventPlace> EventPlaces(const AS47Web* Web = nullptr);
 	/** A site's DressFile read (Config/Props): false when it is there and does not read. */
 	bool ReadDress(const FString& File, TArray<FSite::FDress>& Out, FString* Error = nullptr);
 	bool SelfTest(TArray<FString>& Lines);
@@ -215,6 +216,8 @@ public:
 	int32 ColliderCount() const;
 	int32 HiddenPlants() const { return Hidden.Num(); }
 	bool Seated(const FString& Id) const;
+	// M4 only: a registered hall in this Web, with a matching walkable floor. NaN on failure.
+	double GrangeFloorForAudit(bool bRequireVisible) const;
 	// World-space 2D boxes expected to hold the walker (CollidersMutable("road")) and the truck (LegArea("road")->Obstacles):
 	// active non-dressed solid parts (or baked ShellRockStrips), colliding Dress pieces, and ModelsUp() walls/drive footprints.
 	void ExpectedCollisionBoxes(TArray<FBox2D>& OutWalk, TArray<FBox2D>& OutDrive) const;

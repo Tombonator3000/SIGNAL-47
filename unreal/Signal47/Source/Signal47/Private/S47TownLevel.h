@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/EngineTypes.h"
 #include "S47WorldLayer.h"
+#include "S47TownSites.h"
 
 class UDecalComponent;
 class UMaterialInstanceDynamic;
@@ -12,6 +13,7 @@ class URectLightComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UWorld;
+class AS47Web;
 
 // Caliche_Town stays loaded in the road frame. Only claimed parts take
 // over for the runtime builder, including when an optional plan is off.
@@ -21,12 +23,27 @@ struct FS47TownLevel
  void Load(UWorld* World);
  void SetArea(const FString& Area, bool bVisible);
  void Unload();
+ const TArray<S47TownSites::FSite>& SitePlan() const { return PlacedSites; }
+ UStaticMeshComponent* ClaimGrange(const AS47Web* Web);
+ void PlaceSchool(bool bInvalid, const AS47Web* Web);
  bool IsActiveRoof(const UStaticMeshComponent* Component) const;
+ // Guard only: inspect even rejected actors before optional assets or InspectMesa.
+ bool HasMesaFrameEdit() const;
+ bool ReadRadioBoard(TOptional<double>& OutX) const;
+ // After Load, before ClaimMesa. Kit is the complete result of LoadAll().
+ enum class EMesaFrame { Absent, Invalid, Ready };
+ EMesaFrame InspectMesa(const TArray<UStaticMesh*>& Kit, double& OutYcm) const;
  bool HasMesaParts() const { return !Mesa.IsEmpty(); }
+#if WITH_EDITOR
+ bool IsActiveMesaFloor(const UStaticMeshComponent* Component) const;
+#endif
  bool ClaimMesa(const TArray<UStaticMesh*>& Fixed, const FTransform& Frame, UMaterialInterface* Clean,
    UMaterialInterface* LeafClean, int32& CleanSlots, int32& LeafSlots);
  UStaticMeshComponent* Claim(FName Key, const FTransform* WalkPlan = nullptr, const UStaticMesh* ExpectedMesh = nullptr, EProp Prop = EProp::None);
  UDecalComponent* ClaimDecal(FName Key, UMaterialInstanceDynamic* Tint = nullptr);
+ bool HasConventBoxes() const;
+ // Probe indexed slots without claiming anything until the whole group fits.
+ const UStaticMeshComponent* PeekPart(FName Key) const;
  UMaterialInstanceDynamic* UseMid(UStaticMeshComponent* C, int32 Slot, UMaterialInstanceDynamic* Supplied = nullptr);
  void TrackPropLight(UStaticMeshComponent* Fixture, URectLightComponent* Light);
  static bool ReturnedLight(const TWeakObjectPtr<ULocalLightComponent>& Light);
@@ -34,9 +51,19 @@ struct FS47TownLevel
  static FName RemodelKey(const FString& Building, const FString& Part);
 
 private:
+ void PlaceGrange(bool bInvalid);
+ bool bGrange = false;
+ bool bGrangeMoved = false;
+ FTransform HallFrame = FTransform::Identity;
+ static bool SingleHallKey(const AActor* A, FName Key);
+ TArray<S47TownSites::FSite> PlacedSites;
  FS47WorldLayer Layer;
+ TMap<FName, TWeakObjectPtr<AActor>> Decorations;
  // Always shown once applied. Never add these to the area-managed Parts or Claimed sets.
  TMap<FName, TWeakObjectPtr<AActor>> Mesa;
+ bool bInvalidMesaSource = false;
+ bool CheckMesa(const TArray<UStaticMesh*>& Fixed, const FTransform& Frame, UMaterialInterface* Clean,
+   UMaterialInterface* LeafClean, int32& Shell, int32& Walls, bool& bOriginal, bool bReport) const;
  void AuditMesa(const TCHAR* Phase) const;
  struct FMaterialChange
  {

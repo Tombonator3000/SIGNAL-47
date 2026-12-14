@@ -69,13 +69,20 @@ namespace S47LocationCards
   return Table;
  }
  const FCard* Find(const FString& Id){return Cards().FindByPredicate([&](const FCard& C){return Id==C.Id;});}
+ // Only landmarks may stand outside the catalogue. A rejected building must
+ // not regain its original position through the static site definitions.
+ bool LandmarkSpot(const TCHAR* Id,FVector2D& Out)
+ {
+  const auto* Site=S47TownSites::Find(Id);
+  if(!Site||!Site->bLandmark)return false;
+  Out=FVector2D(Site->X,Site->Z);
+  return true;
+ }
  bool Spot(const FCard& C,const FS47EventPlaces& Catalogue,FVector2D& Out)
  {
   if(!C.Place||!*C.Place)return false;
   if(const FS47EventPlace* P=Catalogue.Find(C.Place)){Out=C.bDoor?FVector2D(P->EntryX,P->EntryZ):FVector2D(P->X,P->Z);return true;}
-  // a landmark is not on the catalogue (the Breather): where its site stands
-  if(const S47TownSites::FSite* S=S47TownSites::Find(C.Place)){Out=FVector2D(S->X,S->Z);return true;}
-  return false;
+  return LandmarkSpot(C.Place,Out);
  }
  FString At(const FS47EventPlaces& Catalogue,const FString& Area,const FString& PlaceName,bool bRoad,double X,double Z)
  {
@@ -233,6 +240,9 @@ namespace S47LocationCards
   bool bOk=true;
   auto Check=[&](bool Cond,const FString& What){Out.Add(FString(Cond?TEXT("PASS "):TEXT("FAIL "))+What);bOk&=Cond;};
   const FS47EventPlaces& Cat=PureCatalogue();
+  FVector2D Landmark;
+  Check(LandmarkSpot(TEXT("breather"),Landmark)&&!LandmarkSpot(TEXT("school"),Landmark)
+   &&!LandmarkSpot(TEXT("grange"),Landmark),TEXT("only landmarks have a location card without a catalogue entry"));
   // the words: capitals, short, the game's own county and town, no spoiler word
   static const TCHAR* const Banned[]={TEXT("47"),TEXT("1947"),TEXT("cable"),TEXT("tomas"),TEXT("taken"),TEXT("silhouette"),TEXT("8.15"),TEXT("alien"),TEXT("ufo"),TEXT("martian"),TEXT("third"),TEXT("saucer")};
   // the places' own local names that hold a banned word (the cup-and-saucer rock west of town, FS47Places' "Saucer Rock")

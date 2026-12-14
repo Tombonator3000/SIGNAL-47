@@ -12,6 +12,7 @@
 #include "S47SaroBatchB.h"
 #include "S47Openings.h"
 #include "S47PhotoOwn.h"
+#include "S47PhotoLabDetail.h"
 #include "S47Script.h"
 #include "S47Townsfolk.h"
 #include "S47Mail.h"
@@ -28,6 +29,8 @@
 #include "S47Main.h"
 #include "S47Story.h"
 #include "S47Web.h"
+#include "S47WorldLayer.h"
+#include "Engine/Level.h"
 #include "S47World.h"
 #include "S47Walker.h"
 #include "S47Inter.h"
@@ -80,6 +83,13 @@ namespace
  const FVector BenchAt(28.95,0.0,4.925);constexpr double CaseTop=.90;
  const FVector SampleAt(23.0,0,-4.925),DepotAt(28.8,0,-3.8),DeliveryAt(32.6,0,-4.15);
  const FVector FilmAt(18.55,.98,-2.35); // dry photo-lab archive bench; clear of camera and reference sheet
+ // The marker is optional. It owns no collision or inventory. Bind once when the two
+ // existing Freeform parts are made, then use the live carton for targeting and range.
+ FVector ArchiveFilmPoint(AS47Web& Web)
+ {
+  const auto* Mount=S47PhotoLabDetail::ArchiveMount(Web,S47PhotoLabDetail::EArchivePickup::Film);
+  return Mount?S47Three::ToThree(Mount->GetComponentLocation()):FilmAt;
+ }
  const FVector OldBenchAt(24.0,-.57,6.2);
  // Only packages supported by the removed outdoor table move. Ground/custom drops stay put.
  bool OnRetiredBench(const FVector& P)
@@ -109,7 +119,12 @@ namespace
  const FVector GeneratorAt(4.9,.45,7.6);
  const FVector GeneratorBox(.27,.37,.20); // the control box's own, a centimetre proud of it all round: one dark box, a bigger mark to aim at
  // Original S-03 CABLE JUNCTION front, unchanged ground placement and atlas.
- FVector ServiceAt() { return FVector(4.647,-.01,-39.4); }
+ FVector ServiceDelta(const AS47Web* Web)
+ {
+  if(Web)return Web->Vec(TEXT("s47.web.s03.delta"));
+  return FVector::ZeroVector;
+ }
+ FVector ServiceAt(const AS47Web* Web) { return FVector(4.647,-.01,-39.4)+ServiceDelta(Web); }
  struct FSupplyShelfSlot
  {
   const TCHAR* Id;
@@ -235,7 +250,7 @@ namespace
 int32 FS47FreeformWorld::ServiceDishIndex() const { if(M&&M->Web)for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishId(I)==ServiceTarget)return I;return INDEX_NONE; }
 FVector FS47FreeformWorld::ServicePosition() const
 {
- if(ServiceTarget==TEXT("S-03"))return ServiceAt();
+ if(ServiceTarget==TEXT("S-03"))return ServiceAt(M?M->Web.Get():nullptr);
  if(M&&M->Web)if(const auto* I=M->Web->Item(TEXT("field:")+ServiceTarget))return M->Web->ObjAt(I->Node).WorldPosition();
  return FVector::ZeroVector;
 }
@@ -245,6 +260,62 @@ FString FS47FreeformWorld::ServiceWords(const FString& Text) const
  if(ServiceTarget!=TEXT("S-03"))Result=Result.Replace(TEXT("CABLE JUNCTION"),TEXT("AZ / EL DRIVE"));
  return Result;
 }
+
+#if !UE_BUILD_SHIPPING
+// At the end of a loan all service-only parts must already have been retired.
+// Probe the original hidden pickup and the actual shut leaf independently.
+// No player placement, visibility, collision response or interaction is changed.
+static void S03ReturnProbe(AS47Web& Web)
+{
+ UWorld* World=Web.GetWorld();
+ if(!World||World->bIsTearingDown||Web.Area()!=TEXT("saro"))return;
+ const int32 Door=Web.Handle(TEXT("s47.web.s03.door")),Body=Web.Handle(TEXT("s47.web.s03.body"));
+ auto Mesh=[&Web](int32 Index)
+ {
+  const auto* N=Web.Node(Index);
+  return N?Cast<UStaticMeshComponent>(N->Comp.Get()):nullptr;
+ };
+ auto* Proxy=Mesh(812);auto* Leaf=Mesh(Door);auto* Case=Mesh(Body);
+ auto Shown=[&Web](UStaticMeshComponent* C)
+ {
+  return C&&C->IsRegistered()&&C->GetOwner()==&Web&&C->IsVisible()&&!C->bHiddenInGame&&!Web.OutOfArea(C);
+ };
+ // Cabinet front (Three X = 4.647 m), centre of the original hatch. A local
+ // geometry test from the service side, not a substitute for a player eye ray.
+ const FVector Delta=ServiceDelta(&Web);
+ const FVector A=S47Three::ToUE(FVector(3.9,-.01,-39.4)+Delta),B=S47Three::ToUE(FVector(5.1,-.01,-39.4)+Delta);
+ FCollisionQueryParams Query(SCENE_QUERY_STAT(S47S03Return),true);
+ FHitResult Use,Sight;
+ const bool Used=World->LineTraceSingleByChannel(Use,A,B,ECC_GameTraceChannel1,Query);
+ if(Proxy)Query.AddIgnoredComponent(Proxy);
+ const bool Seen=World->LineTraceSingleByChannel(Sight,A,B,ECC_Visibility,Query);
+ const bool Ok=Shown(Case)&&Shown(Leaf)&&Proxy&&Proxy->bHiddenInGame&&Proxy->IsRegistered()
+  &&Used&&!Use.bStartPenetrating&&Use.GetComponent()==Proxy&&Web.UsableAt(Proxy)==TEXT("field:S-03")
+  &&Seen&&!Sight.bStartPenetrating&&Sight.GetComponent()==Leaf&&Web.UsableAt(Leaf).IsEmpty()
+  &&FMath::Abs(Use.ImpactPoint.X-457.5)<.5&&FMath::Abs(Sight.ImpactPoint.X-464.7)<.5;
+ UE_LOG(LogTemp,Display,TEXT("S47 S03Return web=%s body=%d door=%d use=%d sight=%d useX=%.4f sightX=%.4f visible=%d/%d ok=%d"),
+  *Web.GetName(),Body,Door,Used?Web.NodeOf(Use.GetComponent()):-1,Seen?Web.NodeOf(Sight.GetComponent()):-1,
+  Use.ImpactPoint.X,Sight.ImpactPoint.X,int32(Shown(Case)),int32(Shown(Leaf)),int32(Ok));
+ if(!Ok)UE_LOG(LogTemp,Error,TEXT("S47 S03Return failed"));
+ if(Delta.Z>.09999)
+ {
+  // The centre ray alone cannot tell these two poses apart. Sample both
+  // crescents of the actual proxy and the shut hatch without moving the player.
+  auto Hits=[&](double Z,bool DoorRay)
+  {
+   FCollisionQueryParams Edge(SCENE_QUERY_STAT(S47S03Edge),true);
+   if(DoorRay&&Proxy)Edge.AddIgnoredComponent(Proxy);
+   FHitResult Hit;
+   return World->LineTraceSingleByChannel(Hit,S47Three::ToUE(3.9,-.01,Z),S47Three::ToUE(5.1,-.01,Z),
+    DoorRay?ECC_Visibility:ECC_GameTraceChannel1,Edge)&&!Hit.bStartPenetrating&&Hit.GetComponent()==(DoorRay?Leaf:Proxy);
+  };
+  const bool OldUse=Hits(-39.72,false),NewUse=Hits(-38.98,false);
+  const bool OldSight=Hits(-39.67,true),NewSight=Hits(-39.03,true);
+  UE_LOG(LogTemp,Display,TEXT("S47 S03Move edges oldUse=%d newUse=%d oldSight=%d newSight=%d"),OldUse,NewUse,OldSight,NewSight);
+  if(OldUse||!NewUse||OldSight||!NewSight)UE_LOG(LogTemp,Error,TEXT("S47 S03Move edge mismatch"));
+ }
+}
+#endif
 
 void FS47FreeformWorld::Begin(const S47J::FObj& O)
 {
@@ -316,6 +387,18 @@ bLoggerCalibrating=false;LoggerJob.Empty();LoggerJobElapsed=0; bActive=true;Serv
  Logger.bCheckedOut=Logger.Site>=0||(Item==TEXT("fieldlogger")&&Payload>0); // actual custody is authoritative on restore
  if(M&&M->Freeform)TrackPowerFault(M->Freeform->PowerFault());
  const auto RestoredCarry=MigrateBenchParcel(O,Dropped,Payload);
+ // Acquire a published pair BEFORE creating any per-session parts or binding
+ // actions. Reject broken ownership on first entry and Continue alike. No loan
+ // was published on a legacy Web, so the existing cabinet fallback stays intact.
+ if(M&&M->Web&&(M->Web->Handle(TEXT("s47.web.s03.body"))>=0||M->Web->Handle(TEXT("s47.web.s03.door"))>=0))
+ {
+  if((FieldLid.W&&FieldLid.W!=M->Web.Get())||!InstallServiceCabinet())
+  {
+   bActive=false;
+   UE_LOG(LogTemp,Error,TEXT("S47 S03Web rejected field start web=%s"),*M->Web->GetName());
+   return;
+  }
+ }
  Build();if(Carry)Carry->Restore(RestoredCarry,Payload==4?Dropped:FVector::ZeroVector);OverrideExisting();
  if(M&&M->Web)for(auto& C:M->Web->CollidersMutable(TEXT("saro")))if(C.Id==TEXT("ff:bench")||C.Id==TEXT("ff:sample")||C.Id==TEXT("ff:depot")||C.Id==TEXT("ff:delivery")||C.Id==TEXT("ff:service"))C.bEnabled=true;
  ApplyWear();
@@ -352,6 +435,10 @@ void FS47FreeformWorld::Stop()
  HideGeneratorShow(); // GENERATOR-20261120: the smoke, a flicker under way (the lights given back) and the pilots
  if(CalicheRear){CalicheRear->Stop();CalicheRear.Reset();}
  RestorePumpModel();
+#if !UE_BUILD_SHIPPING
+ const bool bProbeReturn=bServiceCabinet&&CabinetBody.W==Web&&CabinetBody.I==Web->Handle(TEXT("s47.web.s03.body"))
+  &&FParse::Param(FCommandLine::Get(),TEXT("S47ServiceArrayTest"));
+#endif
  RestoreServiceCabinet();
  RestorePilots();
  SetFieldZone(false);PlacedTarget.Empty();bFirstDoorStep=true;DoorK=0;
@@ -365,6 +452,9 @@ void FS47FreeformWorld::Stop()
   if(const auto* N=Web->Node(O.I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))
    if(Live(C))C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
  }
+#if !UE_BUILD_SHIPPING
+ if(bProbeReturn)S03ReturnProbe(*Web);
+#endif
 }
 
 S47J::FObj FS47FreeformWorld::Save() const
@@ -469,7 +559,12 @@ FVector FS47FreeformWorld::StandPoint(const FString& Id) const
 
 FVector FS47FreeformWorld::InteractionPoint(const FString& Id) const
 {
- if(Id==TEXT("ff:film"))return FilmAt;
+ if(Id==TEXT("ff:film"))
+ {
+  if(M&&M->Web)for(const FS47Obj& Part:Parts)
+   if(Part.W==M->Web.Get()&&Part&&Part.Name()==TEXT("FreeformPhotoFilmCarton"))return Part.WorldPosition();
+  return FilmAt;
+ }
  if(Id==TEXT("ff:logger-device"))return LoggerPoint(Logger.Site);
  if(Id==TEXT("ff:logger-a"))return LoggerPoint(0);
  if(Id==TEXT("ff:logger-b"))return LoggerPoint(1);
@@ -628,6 +723,43 @@ bool FS47FreeformWorld::InstallServiceCabinet()
  auto* DoorMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/ArrayCabinet/StaticMeshes/SM_S03CabinetDoor.SM_S03CabinetDoor"));
  const auto* Parent=M->Web->Node(773);
  if(!BodyMesh||!DoorMesh||!Parent||!Parent->Comp.IsValid()||BodyMesh->GetStaticMaterials().Num()!=3||DoorMesh->GetStaticMaterials().Num()!=2)return false;
+ // AdoptNode can move the Web node array. Retain the parent component, not a pointer into that array.
+ USceneComponent* const ServiceRoot=Parent->Comp.Get();
+ const int32 BodyIndex=M->Web->Handle(TEXT("s47.web.s03.body")),DoorIndex=M->Web->Handle(TEXT("s47.web.s03.door"));
+ const bool FromWeb=BodyIndex>=0 || DoorIndex>=0;
+ if(FromWeb)
+ {
+  auto Owns=[&](int32 Index,UStaticMesh* Mesh)
+  {
+   const auto* N=M->Web->Node(Index);
+   auto* C=N?Cast<UStaticMeshComponent>(N->Comp.Get()):nullptr;
+   return C&&C->GetOwner()==M->Web.Get()&&C->IsRegistered()&&N->Parent==773&&C->GetAttachParent()==ServiceRoot
+    &&C->GetStaticMesh()==Mesh&&C->GetCollisionEnabled()==ECollisionEnabled::QueryOnly
+    &&C->GetCollisionResponseToChannel(ECC_Visibility)==ECR_Block&&C->GetCollisionResponseToChannel(ECC_GameTraceChannel1)==ECR_Ignore
+    &&M->Web->UsableAt(C).IsEmpty();
+  };
+  bool Valid=Owns(BodyIndex,BodyMesh)&&Owns(DoorIndex,DoorMesh);
+  for(int32 K=0;K<4;++K)
+  {
+   auto* C=Cast<UStaticMeshComponent>(M->Web->Node(Nodes[K])->Comp.Get());
+   Valid=Valid&&C&&C->GetStaticMesh()==Trim[K]&&C->GetMaterial(0);
+  }
+  if(!Valid){UE_LOG(LogTemp,Error,TEXT("S47 S03Web loan rejected"));return false;}
+  CabinetBody=M->Web->ObjAt(BodyIndex);Lid=M->Web->ObjAt(DoorIndex);
+  for(const auto& Piece:{CabinetBody,Lid})
+  {
+   M->Web->MarkUsable(Piece.I,TEXT("field:S-03"));
+   auto* C=Cast<UStaticMeshComponent>(M->Web->Node(Piece.I)->Comp.Get());
+   if(!C||C->GetCollisionResponseToChannel(ECC_GameTraceChannel1)!=ECR_Block||M->Web->UsableAt(C)!=TEXT("field:S-03"))
+   {
+    UE_LOG(LogTemp,Error,TEXT("S47 S03Web bad loan node=%d"),Piece.I);
+    for(const auto& Rollback:{CabinetBody,Lid})M->Web->MarkUsable(Rollback.I,FString());
+    CabinetBody=FS47Obj();Lid=FS47Obj();
+    return false;
+   }
+  }
+  UE_LOG(LogTemp,Display,TEXT("S47 S03Web loan web=%s body=%d door=%d"),*M->Web->GetName(),BodyIndex,DoorIndex);
+ }
  // Validate all six replacements before touching the merged originals.
  if(CabinetOriginals.IsEmpty())for(int32 K=0;K<4;++K)
  {
@@ -638,17 +770,17 @@ bool FS47FreeformWorld::InstallServiceCabinet()
  }
  auto Part=[&](const TCHAR* Name,UStaticMesh* Mesh,const FVector& At,const TArray<int32>& Sources)
  {
-  auto* C=NewObject<UStaticMeshComponent>(M->Web,Name);C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(Parent->Comp.Get());C->SetStaticMesh(Mesh);
+  auto* C=NewObject<UStaticMeshComponent>(M->Web,Name);C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(ServiceRoot);C->SetStaticMesh(Mesh);
   for(int32 K=0;K<Sources.Num();++K)C->SetMaterial(K,CabinetOriginals[Sources[K]].Materials[0].Get());
   C->SetWorldLocation(S47Three::ToUE(At));C->SetWorldRotation(FRotator::ZeroRotator);C->SetWorldScale3D(FVector(1));
   C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);C->RegisterComponent();
   auto O=M->Web->ObjAt(M->Web->AdoptNode(C,773,Name));Parts.Add(O);M->Web->MarkUsable(O.I,TEXT("field:S-03"));return O;
  };
  if(!CabinetBody)CabinetBody=Part(TEXT("FreeformOriginalS03Body"),BodyMesh,FVector::ZeroVector,{0,1,3});
- if(!Lid)Lid=Part(TEXT("FreeformOriginalS03Door"),DoorMesh,FVector(4.647,-.01,-39.72),{1,2});
+ if(!Lid)Lid=Part(TEXT("FreeformOriginalS03Door"),DoorMesh,FVector(4.647,-.01,-39.72)+ServiceDelta(M->Web.Get()),{1,2});
  if(!FieldLid)
  {
-  FieldLid=Part(TEXT("FreeformFieldServiceDoor"),DoorMesh,FVector(4.647,-.01,-39.72),{1,2});
+  FieldLid=Part(TEXT("FreeformFieldServiceDoor"),DoorMesh,FVector(4.647,-.01,-39.72)+ServiceDelta(M->Web.Get()),{1,2});
   M->Web->MarkUsable(FieldLid.I,TEXT("ff:service"));FieldLid.SetVisible(false);
   // The door's texture is painted for S-03. On the other antennas a plate covers that name; their box has its own.
   if(const auto* Node=M->Web->Node(FieldLid.I))if(auto* DoorComp=Node->Comp.Get())
@@ -671,6 +803,7 @@ bool FS47FreeformWorld::InstallServiceCabinet()
    }
   }
  }
+ if(FromWeb){bServiceCabinet=true;return true;}
  for(int32 K=0;K<4;++K)if(auto* C=CabinetOriginals[K].Component.Get())
  {C->SetStaticMesh(Trim[K]);C->SetMaterial(0,CabinetOriginals[K].Materials[0].Get());}
  bServiceCabinet=true;return true;
@@ -679,7 +812,7 @@ FVector FS47FreeformWorld::TruckPointForTest(){return TruckPoint();}
 void FS47FreeformWorld::PlaceServiceDoor()
 {
  if(!M||!M->Web||PlacedTarget==ServiceTarget)return;
- FVector At=ServiceAt(),Door(4.647,-.01,-39.72);DoorYaw=0;
+ FVector At=ServiceAt(M?M->Web.Get():nullptr),Door=FVector(4.647,-.01,-39.72)+ServiceDelta(M->Web.Get());DoorYaw=0;
  if(ServiceTarget!=TEXT("S-03"))
  {
   const auto* I=M->Web->Item(TEXT("field:")+ServiceTarget);const int32 D=ServiceDishIndex();
@@ -728,7 +861,7 @@ void FS47FreeformWorld::ApplyServiceDoor()
  if(bServiceCabinet)
  {
   const double G=bS03?A:0;const FVector D(-.017,.41,.54);
-  FS47GlowView(M->Web,TEXT("world.field.glow.points")).SetPos(2,FVector(4.647,-.01,-39.72)+FVector(FMath::Cos(G)*D.X+FMath::Sin(G)*D.Z,D.Y,-FMath::Sin(G)*D.X+FMath::Cos(G)*D.Z));
+  FS47GlowView(M->Web,TEXT("world.field.glow.points")).SetPos(2,FVector(4.647,-.01,-39.72)+ServiceDelta(M->Web.Get())+FVector(FMath::Cos(G)*D.X+FMath::Sin(G)*D.Z,D.Y,-FMath::Sin(G)*D.X+FMath::Cos(G)*D.Z));
  }
  if(ServiceText.IsValid())ServiceText->SetVisibility(Show);
  for(FS47Obj O:{Panel,Relay,Selector})if(O){O.SetVisible(Show);if(const auto* N=O.W->Node(O.I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))C->SetCollisionEnabled(Show?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);}
@@ -760,9 +893,28 @@ void FS47FreeformWorld::SetFieldZone(bool bOn)
 }
 void FS47FreeformWorld::RestoreServiceCabinet()
 {
+ if(bServiceCabinet && CabinetBody.W==M->Web.Get() && Lid.W==M->Web.Get()
+    && CabinetBody.I==M->Web->Handle(TEXT("s47.web.s03.body")) && Lid.I==M->Web->Handle(TEXT("s47.web.s03.door")))
+ {
+  Lid.SetRotY(0.);
+  for(const auto& Part:{CabinetBody,Lid})M->Web->MarkUsable(Part.I,FString());
+  UE_LOG(LogTemp,Display,TEXT("S47 S03Web return web=%s body=%d door=%d"),*M->Web->GetName(),CabinetBody.I,Lid.I);
+  for(const auto& Part:{CabinetBody,Lid})
+  {
+   const auto* Node=M->Web->Node(Part.I);
+   auto* C=Node?Cast<UStaticMeshComponent>(Node->Comp.Get()):nullptr;
+   if(!C || !Node->bVis || C->GetCollisionEnabled()!=ECollisionEnabled::QueryOnly
+      || C->GetCollisionResponseToChannel(ECC_Visibility)!=ECR_Block || C->GetCollisionResponseToChannel(ECC_GameTraceChannel1)!=ECR_Ignore
+      || !M->Web->UsableAt(C).IsEmpty() || !C->GetRelativeRotation().IsNearlyZero())
+    UE_LOG(LogTemp,Error,TEXT("S47 S03Web bad return node=%d"),Part.I);
+  }
+  CabinetOriginals.Reset();
+  CabinetBody=FS47Obj();Lid=FS47Obj();
+ }
+ else
  for(auto& O:CabinetOriginals)if(auto* C=O.Component.Get())if(O.Mesh.IsValid())
  {C->SetStaticMesh(O.Mesh.Get());for(int32 K=0;K<O.Materials.Num();++K)C->SetMaterial(K,O.Materials[K].Get());}
- FS47GlowView(M->Web,TEXT("world.field.glow.points")).SetPos(2,FVector(4.63,.40,-39.18));
+ FS47GlowView(M->Web,TEXT("world.field.glow.points")).SetPos(2,FVector(4.63,.40,-39.18)+ServiceDelta(M->Web.Get()));
  bServiceCabinet=false;
 }
 bool FS47FreeformWorld::ShopOpen() const { return Ready() && DayClock(M->Freeform->Clock())>=8*3600 && DayClock(M->Freeform->Clock())<20*3600; }
@@ -823,6 +975,7 @@ bool FS47FreeformWorld::Build()
   {
    // Begin also runs on Continue. Reuse the same pump choice as the initial meter placement below.
    if(S47OneStation::FreeformTripo())InstallPumpModel(M->Web->Handle(TEXT("world.legs.road.area.group")));
+   if(!(bServiceCabinet&&CabinetBody.W==M->Web.Get()&&CabinetBody.I==M->Web->Handle(TEXT("s47.web.s03.body"))))
    InstallServiceCabinet();
   }
   return true;
@@ -831,8 +984,9 @@ bool FS47FreeformWorld::Build()
  const int32 Saro=M->Web->Handle(TEXT("ext.group")),Road=M->Web->Handle(TEXT("world.legs.road.area.group"));if(Saro<0||Road<0)return false;
  // The existing photo-lab storage has film cartons. This small labelled stock
  // carton brings that supply to the dry camera bench without changing its model.
- Box(TEXT("FreeformPhotoFilmCarton"),FilmAt,FVector(.18,.16,.13),0xcba65d,Saro,TEXT("ff:film"));
- Box(TEXT("FreeformPhotoFilmLabel"),FilmAt+FVector(-.091,0,0),FVector(.004,.095,.10),0xeee5cc,Saro,TEXT("ff:film"));
+ const FVector FilmPoint=ArchiveFilmPoint(*M->Web);
+ Box(TEXT("FreeformPhotoFilmCarton"),FilmPoint,FVector(.18,.16,.13),0xcba65d,Saro,TEXT("ff:film"));
+ Box(TEXT("FreeformPhotoFilmLabel"),FilmPoint+FVector(-.091,0,0),FVector(.004,.095,.10),0xeee5cc,Saro,TEXT("ff:film"));
  // Reuse project tables at distinct physical workstations inside the east wing.
  // EASTWING-01: the relay/donor calibration bench matches the wing's green steel benches.
  // The calibration casework run IS the station (instruments on its east half come from S47EastWingProps).
@@ -891,7 +1045,7 @@ bool FS47FreeformWorld::Build()
   static const uint32 TraceColours[10]={0xe6e1d2,0x5d6658,0x2a2826,0xd88a3a,0xd88a3a,0x2a221b,0x2a221b,0x2a221b,0x2a221b,0x2a221b};
   for(int32 K=0;K<10;++K)
   {
-   FS47Obj O=Box(FString::Printf(TEXT("FreeformArrayTrace%d"),K),ServiceAt()+FVector(0,-3,0),FVector(.1,.1,.1),TraceColours[K],Saro);
+   FS47Obj O=Box(FString::Printf(TEXT("FreeformArrayTrace%d"),K),ServiceAt(M?M->Web.Get():nullptr)+FVector(0,-3,0),FVector(.1,.1,.1),TraceColours[K],Saro);
    Parts.RemoveAll([&O](const FS47Obj& P){return P==O;}); // shown and hidden by PlaceTrace, not with the station's parts
    if(O){O.SetVisible(false);if(const auto* N=O.W->Node(O.I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get())){C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Ignore);C->SetCastShadow(false);}}
    TraceParts.Add(O);
@@ -923,8 +1077,9 @@ bool FS47FreeformWorld::Build()
  Generator=Box(TEXT("FreeformGeneratorControl"),GeneratorAt,GeneratorBox,0x2a2c2e,Saro,TEXT("ff:generator"));
  MakeGenPilots(Saro,GeneratorAt+FVector(GeneratorBox.X*.5+.006,.1,0)); // GENERATOR-20261120: its pilot on the box's east face, toward one standing at it
  {
-  const FVector At=ServiceAt();
+  const FVector At=ServiceAt(M?M->Web.Get():nullptr);
   // Adapt the authored cabinet. Its existing ground collider remains authoritative.
+  if(!(bServiceCabinet&&CabinetBody.W==M->Web.Get()&&CabinetBody.I==M->Web->Handle(TEXT("s47.web.s03.body"))))
   InstallServiceCabinet();
   Panel=Box(TEXT("FreeformS03Panel"),At+FVector(.32,0,0),FVector(.025,.80,.54),0x333e36,Saro,TEXT("ff:service"));
   Relay=Box(TEXT("FreeformS03Relay"),At+FVector(.24,.04,0),FVector(.12,.16,.16),0xb19651,Saro);
@@ -984,7 +1139,7 @@ bool FS47FreeformWorld::Build()
  }
  // The existing cabinet door is the closed interaction surface; controls sit inside it.
  Bind(Panel,TEXT("ff:service"));
- LabelPart(TEXT("FreeformS03Text"),TEXT("LOCAL / RELAY / TEST"),ServiceAt()+FVector(.30,.30,0),180,1.5,Saro);
+ LabelPart(TEXT("FreeformS03Text"),TEXT("LOCAL / RELAY / TEST"),ServiceAt(M?M->Web.Get():nullptr)+FVector(.30,.30,0),180,1.5,Saro);
  LabelPart(TEXT("FreeformGasLabel"),TEXT("SUPPLY COUNTER\nGAS - FILM - PARTS\n08:00 - 20:00"),ShopPoint()+FVector(0,0,-.017),-90,2.3,Road);
  if(FS47Obj Sign=Model(TEXT("FreeformBenchLabel"),TEXT("/Game/EastWing/Props/Extras/SM_EW_CalibrationSign.SM_EW_CalibrationSign"),BenchAt+FVector(-.55,CaseTop,.27),.42,Saro,180))M->Web->MarkUsable(Sign.I,TEXT("ff:bench"));
  else LabelPart(TEXT("FreeformBenchLabel"),TEXT("CALIBRATION / REPAIR\nDONOR / LOGGER TEST"),BenchAt+FVector(0,1.45,-.35),90,3.5,Saro);
@@ -1849,7 +2004,7 @@ void FS47FreeformWorld::AddCounterRows(TArray<TSharedRef<SWidget>>& Rows)
 }
 bool FS47FreeformWorld::LoadFilmAtPhotoLab()
 {
- if(!Ready()||M->Web->Area()!=TEXT("saro")||!Near(FilmAt,2.6)||!M->Night||!M->Night->Album)return false;
+ if(!Ready()||M->Web->Area()!=TEXT("saro")||!Near(InteractionPoint(TEXT("ff:film")),2.6)||!M->Night||!M->Night->Album)return false;
  if(InventoryCount(TEXT("film"))<=0){Change(S47PartsAtHand::On()?TEXT("PHOTO LAB: No photographic film in stock. Buy a 36-exposure pack at the Caliche shop (it goes in your pouch as you pay), then load it here."):TEXT("PHOTO LAB: No photographic film in stock. Buy a 36-exposure pack at the Caliche shop, deliver it at GARAGE RECEIVING, then load it here."));return false;}
  if(!M->Night->Album->AddFilm(FS47Album::ROLL)){Change(TEXT("PHOTO LAB: Film capacity limit reached. Your stock and existing photographs are unchanged."));return false;}
  --Stock.FindOrAdd(TEXT("film")); // Film and stock change together before the single world autosave.

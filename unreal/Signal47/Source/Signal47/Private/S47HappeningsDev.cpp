@@ -538,7 +538,7 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
  // the diner's east walk, looking at it (forced: past its night, its week and the rhythm). Walk up to keep it going; E on it for its table.
  E.AddFreeform(NP,TEXT("The arcade cabinet outside the diner wakes"),TEXT("01:30, ten metres off its screen; walk up to keep it going, E on it while it runs"),[this,Haps]
  {
-  const FVector C=S47DinerArcade::PlanAt();
+  const FVector C=S47DinerArcade::PlanAt(M);
   FStage Stage;Stage.From=1.5;Stage.To=4.5;Stage.Area=TEXT("diner");Stage.Yaw=0;
   Stage.Where=[C]{return FVector2D(C.X,C.Z-10.);};
   Go(Stage,[this,Haps,C]

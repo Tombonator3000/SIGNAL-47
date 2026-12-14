@@ -14,13 +14,14 @@
 #include "S47Places.h"
 #include "S47Props.h"
 #include "S47RadioTips.h"
+#include "S47TownRemodel.h"
 #include "S47TownSites.h"
 #include "S47CemeteryV2.h"
 #include "S47TownUse.h"
 #include "S47Townsfolk.h"
 #include "S47Visitors.h"
 #include "S47MotelNight.h"
-#include "S47MesaDinerV2.h"
+#include "S47DinerArcade.h"
 #include "S47Places.h"
 #include "S47Town.h"
 #include "S47TownLayer.h"
@@ -32,6 +33,7 @@
 #include "SS47FieldMap.h"
 #include "Containers/Ticker.h"
 #include "UnrealClient.h"
+#include <limits>
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TownDev, Log, All);
 
@@ -219,14 +221,18 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 		const S47TownSites::FSite* Site = S47TownSites::Find(V.Id);
 		if (!Site) continue;
 		const FString Id = V.Id, Sign = Site->Sign;
-		const FVector2D Eye(V.X, V.Z), Middle(Site->X, Site->Z);
-		E.AddFreeform(Group, FString::Printf(TEXT("Temp box: %s"), *Sign), TEXT("by day, from the highway where a driver first sees it; says whether it is up, seated and in the walker's way"), [this, Id, Sign, Eye, Middle, StandAt]
+		const FVector2D Eye(V.X, V.Z);
+		E.AddFreeform(Group, FString::Printf(TEXT("Temp box: %s"), *Sign), TEXT("by day, from the highway where a driver first sees it; says whether it is up, seated and in the walker's way"), [this, Id, Sign, Eye, StandAt]
 		{
-			StandAt(Eye, Middle, 10, 16, [this, Id, Sign]
+			const auto* Live = S47TownSites::Find(Id, M ? M->Web.Get() : nullptr);
+			if (!Live) { Tell(false, TEXT("No active town site plan")); return; }
+			StandAt(Eye, FVector2D(Live->X, Live->Z), 10, 16, [this, Id, Sign]
 			{
 				FS47FreeformSession* F = Session();
 				FS47TownSites* T = F ? F->TownSites.Get() : nullptr;
 				if (!T || !T->Built()) { Tell(false, TEXT("the temporary boxes are not built (Freeform only)")); return; }
+				if (Id == TEXT("grange") && S47GrangePlan::Chosen() && !FMath::IsFinite(T->GrangeFloorForAudit(true)))
+				{ Tell(false, TEXT("Grange model or floor unavailable")); return; }
 				Tell(true, FString::Printf(TEXT("%s: %d parts and boards in all, %d colliders up, seated on the walker's floor: %s, %d plants hidden under the boxes"), *Sign, T->PartCount(), T->ColliderCount(), T->Seated(Id) ? TEXT("yes") : TEXT("not yet"), T->HiddenPlants()), 9);
 			});
 		});
@@ -244,7 +250,7 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 	});
 	E.AddFreeform(Group, TEXT("Diner arcade at night"), TEXT("22:00, four metres off the cabinet on the diner's east walk, looking at its screen"), [this, StandAt, Pictured]
 	{
-		const FVector C = S47MesaDinerV2::RootOrigin() + S47MesaDinerV2::ThreeLocal(18.04, 2.0, 0);
+		const FVector C = S47DinerArcade::PlanAt(M, true);
 		const FVector O = S47Legs::ORIGINS(TEXT("diner"));
 		const FVector2D At(C.X - O.X, C.Z - O.Z);
 		StandAt(At + FVector2D(1.2, -4.0), At, 22, 23, [this, Pictured] { Pictured(TEXT("arcade-night"), 2.5f); Tell(true, TEXT("The diner's arcade cabinet at night."), 6); });
@@ -359,31 +365,31 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 	// walker itself through its rooms, doors and four ways out, and at each of its eight hiding places (a PASS or FAIL line each).
 	{
 		const TCHAR* const Grange = TEXT("Grange hall (M4)");
-		// A plan point (cm) in the road's metres; the site stands square (yaw 0), so the way back is the same sum
-		const auto GrRoad = [](double Px, double Py)
+		// A plan point (cm) in the road's metres; undo the authored rotation when measuring a walk
+		const auto GrRoad = [this](double Px, double Py)
 		{
 			const FVector2D L = S47GrangePlan::SiteXZ(Px, Py);
-			const S47TownSites::FSite* S = S47TownSites::Find(TEXT("grange"));
-			return S ? S47TownSites::ToRoad(*S, L.X, L.Y) : FVector2D(-40 + L.X, 2272 + L.Y);
+			const S47TownSites::FSite* S = S47TownSites::Find(TEXT("grange"), M ? M->Web.Get() : nullptr);
+			return S ? S47TownSites::ToRoad(*S, L.X, L.Y) : FVector2D::ZeroVector;
 		};
-		const auto GrPlan = [](double RoadX, double RoadZ)
+		const auto GrPlan = [this](double RoadX, double RoadZ)
 		{
-			const S47TownSites::FSite* S = S47TownSites::Find(TEXT("grange"));
-			const double X = RoadX - (S ? S->X : -40), Z = RoadZ - (S ? S->Z : 2272);
-			return FVector2D((X + 9.0) * 100.0, (3.9 - Z) * 100.0);   // (S47GrangePlan::SiteXZ the other way: round 3)
+			const S47TownSites::FSite* S = S47TownSites::Find(TEXT("grange"), M ? M->Web.Get() : nullptr);
+			if (!S) return FVector2D::ZeroVector;
+			const double X = RoadX - S->X, Z = RoadZ - S->Z;
+			const FVector2D L = FVector2D(X, Z).GetRotated(-S->Yaw);
+            return FVector2D((L.X + 9.0) * 100.0, (3.9 - L.Y) * 100.0);   // (S47GrangePlan::SiteXZ the other way: round 3)
 		};
-		const auto State = []() -> FString
+		const auto HallFloor = [this]
 		{
-			if (S47TownSites::ModelsUp().Contains(TEXT("grange"))) return TEXT("the model stands");
-			if (S47GrangePlan::Chosen()) return TEXT("the model would not load: the box stands");
+			FS47FreeformSession* F = Session();
+			return F && F->TownSites ? F->TownSites->GrangeFloorForAudit(false) : std::numeric_limits<double>::quiet_NaN();
+		};
+		const auto State = [HallFloor]() -> FString
+		{
+			if (FMath::IsFinite(HallFloor())) return TEXT("the model stands");
+			if (S47GrangePlan::Chosen()) return TEXT("the hall or its floor is unavailable");
 			return S47GrangePlan::On() ? TEXT("the model is not imported (IMPORT.md): the box stands") : TEXT("s47.place.GrangeV2 is 0: the box stands");
-		};
-		// The hall floor's height in the world: the first of the walker's floors there (the grange's own lie first); NaN without the model
-		const auto HallFloor = [GrRoad]
-		{
-			const FVector O = S47Legs::ORIGINS(TEXT("road"));
-			const FVector2D H = GrRoad(1000, 390);
-			return AS47Props::FloorAt(O.X + H.X, O.Z + H.Y, 1e9);
 		};
 		for (const S47GrangePlan::FShot& Sh : S47GrangePlan::Shots())
 		{
@@ -395,6 +401,8 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 				E.AddFreeform(Grange, FString::Printf(TEXT("Grange: %s %s"), Shot->Id, bNight ? TEXT("at night") : TEXT("by day")),
 					FString::Printf(TEXT("%s, %s"), bNight ? TEXT("22:00") : TEXT("15:30"), Shot->What), [this, Shot, bNight, GrRoad, State, Pictured]
 				{
+					if (!M || !IsValid(M->Web.Get()) || !S47TownSites::Find(TEXT("grange"), M->Web.Get()))
+					{ Tell(false, TEXT("No active Grange plan")); return; }
 					const FVector2D Eye = GrRoad(Shot->EyeX * 100, Shot->EyeY * 100), Look = GrRoad(Shot->AtX * 100, Shot->AtY * 100);
 					const double Yaw = S47TownDevLocal::YawToward(Eye, Look), Pitch = FMath::Atan2(Shot->AtZ - Shot->EyeZ, FVector2D::Distance(Eye, Look));
 					const double Hour = bNight ? 22 : 15.5;
@@ -404,11 +412,17 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 					Stage.Yaw = Yaw; Stage.Pitch = Pitch;
 					Go(Stage, [this, Shot, bNight, Eye, Origin, Yaw, Pitch, State, Pictured]
 					{
+						FS47FreeformSession* Fm = Session();
+						if (!Fm || !Fm->TownSites || !Fm->TownSites->Built()
+							|| (S47GrangePlan::Chosen() && !FMath::IsFinite(Fm->TownSites->GrangeFloorForAudit(true))))
+						{ Tell(false, TEXT("Grange model or floor unavailable")); return; }
 						// In a room or on the porch: put down on the model's own floor there (the stage's, the hall's), not on the land under it.
 						AS47Walker* P = M ? M->Player.Get() : nullptr;
-						if (Shot->bInside && P)
+						if (!P) { Tell(false, TEXT("No Grange observer")); return; }
+						if (Shot->bInside)
 						{
 							const double F = AS47Props::FloorAt(Origin.X + Eye.X, Origin.Z + Eye.Y, 1e9);
+							if (S47GrangePlan::Chosen() && !FMath::IsFinite(F)) { Tell(false, TEXT("Missing Grange shot floor")); return; }
 							if (FMath::IsFinite(F)) { P->FloorY = F; P->Place(Origin.X + Eye.X, Origin.Z + Eye.Y, Yaw); P->Pitch = Pitch; }
 						}
 						Pictured(*FString::Printf(TEXT("grange-%s-%s"), Shot->Id, bNight ? TEXT("night") : TEXT("day")), 2.5f);
@@ -578,16 +592,35 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 	{
 		const TCHAR* const School = TEXT("School (M4)");
 		// A plan point (cm) in the road's metres (the model turned a quarter on the site: plan Y is the site's x, plan X its z), and back.
-		const auto ScRoad = [](double Px, double Py)
+		// Resolve at execution, never while the menu is being populated. Recheck after Go and every delayed step.
+		const auto ScSite = [this](bool bArrived) -> const S47TownSites::FSite*
 		{
-			const S47TownSites::FSite* S = S47TownSites::Find(TEXT("school"));
-			return S ? S47TownSites::ToRoad(*S, S->ModelX + (Py - 1200) * .01, S->ModelZ + (Px - 1400) * .01) : FVector2D(48 - 8 + (Py - 1200) * .01, 2245 + (Px - 1400) * .01);
+			const auto* Fm = Session();
+			const auto* Web = M ? M->Web.Get() : nullptr;
+			const auto* Site = IsValid(Web) && Fm && Fm->TownSites && Fm->TownSites->Built()
+				&& (!bArrived || Web->Area() == TEXT("diner")) ? S47TownSites::Find(TEXT("school"), Web) : nullptr;
+			if (!Site) Tell(false, TEXT("No active school plan in this area"));
+			return Site;
 		};
-		const auto ScPlan = [](double RoadX, double RoadZ)
+		const auto ScRoad = [](const S47TownSites::FSite& S, double Px, double Py)
 		{
-			const S47TownSites::FSite* S = S47TownSites::Find(TEXT("school"));
-			const double X = RoadX - (S ? S->X : 48), Z = RoadZ - (S ? S->Z : 2245), Mx = S ? S->ModelX : -8, Mz = S ? S->ModelZ : 0;
-			return FVector2D((Z - Mz) * 100 + 1400, (X - Mx) * 100 + 1200);
+			return S47TownSites::ToRoad(S, S.ModelX + (Py - 1200) * .01, S.ModelZ + (Px - 1400) * .01);
+		};
+		const auto ScPlan = [](const S47TownSites::FSite& S, double RoadX, double RoadZ)
+		{
+			const FVector2D Local = FVector2D(RoadX - S.X, RoadZ - S.Z).GetRotated(-S.Yaw);
+			return FVector2D((Local.Y - S.ModelZ) * 100 + 1400, (Local.X - S.ModelX) * 100 + 1200);
+		};
+		// Keep just the frame as a guard. No pointer into SitePlan survives a timer.
+		const auto ScGuard = [this, ScSite](const S47TownSites::FSite& Start)
+		{
+			return [this, ScSite, X = Start.X, Z = Start.Z, YawDeg = Start.Yaw, Mx = Start.ModelX, Mz = Start.ModelZ]() -> const S47TownSites::FSite*
+			{
+				const auto* Now = ScSite(true);
+				if (Now && (Now->X != X || Now->Z != Z || Now->Yaw != YawDeg || Now->ModelX != Mx || Now->ModelZ != Mz))
+				{ Tell(false, TEXT("School plan changed during this check")); return nullptr; }
+				return Now;
+			};
 		};
 		const auto ScState = []() -> FString
 		{
@@ -595,10 +628,10 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 		};
 		// The ground floor's height in the world: the first of the walker's floors in the corridor (the stairs' rectangles lie further
 		// north); NaN while the model is not seated
-		const auto ScFloor = [ScRoad]
+		const auto ScFloor = [ScRoad](const S47TownSites::FSite& S)
 		{
 			const FVector O = S47Legs::ORIGINS(TEXT("road"));
-			const FVector2D H = ScRoad(1400, 600);
+			const FVector2D H = ScRoad(S, 1400, 600);
 			return AS47Props::FloorAt(O.X + H.X, O.Z + H.Y, 1e9);
 		};
 		constexpr double G = 0, Yd = -.6, B = -3.4;
@@ -625,17 +658,22 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 			{
 				if (bNight && !Shot->bNight) continue;
 				E.AddFreeform(School, FString::Printf(TEXT("School: %s %s"), Shot->Id, bNight ? TEXT("at night") : TEXT("by day")),
-					FString::Printf(TEXT("%s, %s"), bNight ? TEXT("22:00") : TEXT("15:30"), Shot->What), [this, Shot, bNight, ScRoad, ScFloor, ScState, Pictured]
+					FString::Printf(TEXT("%s, %s"), bNight ? TEXT("22:00") : TEXT("15:30"), Shot->What), [this, Shot, bNight, ScSite, ScGuard, ScRoad, ScFloor, ScState, Pictured]
 				{
-					const FVector2D Eye = ScRoad(Shot->EX, Shot->EY), Look = ScRoad(Shot->AX, Shot->AY);
+					const auto* Start = ScSite(false);
+					if (!Start) return;
+					const FVector2D Eye = ScRoad(*Start, Shot->EX, Shot->EY), Look = ScRoad(*Start, Shot->AX, Shot->AY);
+					const auto AtShot = ScGuard(*Start);
 					const double Yaw = S47TownDevLocal::YawToward(Eye, Look), Pitch = FMath::Atan2((Shot->AZ - Shot->EZ) * .01, FVector2D::Distance(Eye, Look));
 					const double Hour = bNight ? 22 : 15.5;
 					const FVector Origin = S47Legs::ORIGINS(TEXT("diner"));
 					FStage Stage; Stage.Area = TEXT("diner"); Stage.From = Hour; Stage.To = Hour + 1;
 					Stage.Where = [Eye, Origin] { return FVector2D(Origin.X + Eye.X, Origin.Z + Eye.Y); };
 					Stage.Yaw = Yaw; Stage.Pitch = Pitch;
-					Go(Stage, [this, Shot, bNight, Eye, Origin, Yaw, Pitch, ScFloor, ScState, Pictured]
+					Go(Stage, [this, Shot, bNight, Eye, Origin, Yaw, Pitch, AtShot, ScFloor, ScState, Pictured]
 					{
+						if (!AtShot()) return;
+						UE_LOG(LogS47TownDev, Display, TEXT("S47: school camera %s road=%.6f,%.6f"), Shot->Id, Eye.X, Eye.Y);
 						// Inside: put down on the model's own floor once the school is seated (a moment after arriving), not on the land under it.
 						const auto Shoot = [this, Shot, bNight, ScState, Pictured]
 						{
@@ -643,14 +681,17 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 							Tell(true, FString::Printf(TEXT("School %s, %s: %s. %s"), Shot->Id, bNight ? TEXT("22:00") : TEXT("15:30"), Shot->What, *ScState()), 8);
 						};
 						if (!Shot->bInside) { Shoot(); return; }
-						After(1.2, [this, Shot, Eye, Origin, Yaw, Pitch, ScFloor, Shoot]
+						After(1.2, [this, Shot, Eye, Origin, Yaw, Pitch, AtShot, ScFloor, Shoot]
 						{
 							AS47Walker* P = M ? M->Player.Get() : nullptr;
-							const double Ground = ScFloor();
-							if (P && FMath::IsFinite(Ground))
+							const auto* Here = AtShot();
+							if (!Here) return;
+							const double Ground = ScFloor(*Here);
+							if (!P || !FMath::IsFinite(Ground)) { Tell(false, TEXT("School observer or floor unavailable")); return; }
 							{
 								const double F = AS47Props::FloorAt(Origin.X + Eye.X, Origin.Z + Eye.Y, Ground + Shot->FloorRel + .5);
-								if (FMath::IsFinite(F)) { P->FloorY = F; P->Place(Origin.X + Eye.X, Origin.Z + Eye.Y, Yaw); P->Pitch = Pitch; }
+								if (!FMath::IsFinite(F)) { Tell(false, TEXT("Missing school shot floor")); return; }
+								P->FloorY = F; P->Place(Origin.X + Eye.X, Origin.Z + Eye.Y, Yaw); P->Pitch = Pitch;
 							}
 							Shoot();
 						});
@@ -703,21 +744,26 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 			{ TEXT("down S2 and in E4 through the archive and K12 to the basement corridor"), Yd, 5, { { 2900, 2690 }, { 2900, 2100 }, { 2600, 2100 }, { 1800, 1700 }, { 1400, 1700 } }, B, false },
 			{ TEXT("basement corridor through K12 and the archive out E4 and up S2 to the yard"), B, 5, { { 1400, 1700 }, { 1800, 1700 }, { 2600, 2100 }, { 2900, 2100 }, { 2900, 2690 } }, Yd, false },
 		};
-		const auto Walk = [this, ScRoad, ScPlan, ScState, ScFloor, StandAt](const TCHAR* Title, TConstArrayView<FScLeg> Legs)
+		const auto Walk = [this, ScSite, ScGuard, ScRoad, ScPlan, ScState, ScFloor, StandAt](const TCHAR* Title, TConstArrayView<FScLeg> Legs)
 		{
 			if (!S47TownSites::ModelsUp().Contains(TEXT("school"))) { Tell(false, FString::Printf(TEXT("%s: %s"), Title, *ScState())); return; }
-			StandAt(ScRoad(Legs[0].Pts[0][0], Legs[0].Pts[0][1]), ScRoad(Legs[0].Pts[1][0], Legs[0].Pts[1][1]), 15, 16, [this, Title, Legs, ScRoad, ScPlan, ScFloor, ScState]
+			const auto* Start = ScSite(false);
+			if (!Start) return;
+			const auto CurrentSite = ScGuard(*Start);
+			StandAt(ScRoad(*Start, Legs[0].Pts[0][0], Legs[0].Pts[0][1]), ScRoad(*Start, Legs[0].Pts[1][0], Legs[0].Pts[1][1]), 15, 16, [this, Title, Legs, CurrentSite, ScRoad, ScPlan, ScFloor, ScState]
 			{
 				struct FRun { int32 Leg = 0, Pt = 0, Bad = 0; double T = 0, Limit = 0; FString Said; TFunction<void()> Tick; };
 				const TSharedRef<FRun> Run = MakeShared<FRun>();
 				const TWeakPtr<FRun> Weak = Run;
-				Run->Tick = [this, Weak, Title, Legs, ScRoad, ScPlan, ScFloor, ScState]
+				Run->Tick = [this, Weak, Title, Legs, CurrentSite, ScRoad, ScPlan, ScFloor, ScState]
 				{
 					const TSharedPtr<FRun> R = Weak.Pin();
 					AS47Walker* P = M ? M->Player.Get() : nullptr;
-					if (!R || !P) return;
-					const auto World = [ScRoad](double Px, double Py) { const FVector Or = S47Legs::ORIGINS(TEXT("road")); const FVector2D Rd = ScRoad(Px, Py); return FVector2D(Or.X + Rd.X, Or.Z + Rd.Y); };
-					const double Ground = ScFloor();
+					if (!R || !P) { Tell(false, TEXT("Missing school observer")); return; }
+					const auto* Here = CurrentSite();
+					if (!Here) { P->TestMove.Reset(); P->bTestRun = false; P->SetCrouch(false); return; }
+					const auto World = [ScRoad](const S47TownSites::FSite& S, double Px, double Py) { const FVector Or = S47Legs::ORIGINS(TEXT("road")); const FVector2D Rd = ScRoad(S, Px, Py); return FVector2D(Or.X + Rd.X, Or.Z + Rd.Y); };
+					const double Ground = ScFloor(*Here);
 					if (!FMath::IsFinite(Ground))
 					{
 						// (the school is not seated under the walker yet: wait for it, a quarter minute at most)
@@ -738,32 +784,34 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 					const FScLeg* Lp = &L;   // (a static row: kept for the leg's end)
 					if (R->Pt == 0)
 					{
-						const FVector2D From = World(L.Pts[0][0], L.Pts[0][1]), To = World(L.Pts[1][0], L.Pts[1][1]);
+						const FVector2D From = World(*Here, L.Pts[0][0], L.Pts[0][1]), To = World(*Here, L.Pts[1][0], L.Pts[1][1]);
 						P->FloorY = Ground + L.Feet0;
 						P->Place(From.X, From.Y, S47TownDevLocal::YawToward(From, To));
 						R->Pt = 1; R->T = 0; R->Limit = FVector2D::Distance(From, To) / 1.4 + 3;
 					}
-					const FVector2D To = World(L.Pts[R->Pt][0], L.Pts[R->Pt][1]);
+					const FVector2D To = World(*Here, L.Pts[R->Pt][0], L.Pts[R->Pt][1]);
 					const double Dx = To.X - P->Pos.X, Dz = To.Y - P->Pos.Z, D = FMath::Sqrt(Dx * Dx + Dz * Dz);
 					R->T += .1;
 					if (D < .3 && R->Pt + 1 < L.N)
 					{
-						const FVector2D Next = World(L.Pts[R->Pt + 1][0], L.Pts[R->Pt + 1][1]);
+						const FVector2D Next = World(*Here, L.Pts[R->Pt + 1][0], L.Pts[R->Pt + 1][1]);
 						R->Limit = FVector2D::Distance(To, Next) / 1.4 + 3; R->T = 0; ++R->Pt;
 					}
 					else if (D < .3 || R->T > R->Limit)
 					{
 						// the leg ends: settled a moment, then where it got to and on which floor
 						P->TestMove.Reset();
-						After(.6, [this, R, Lp, World, ScPlan, ScFloor]
+						After(.6, [this, R, Lp, World, CurrentSite, ScPlan, ScFloor]
 						{
 							const FScLeg& L = *Lp;
 							AS47Walker* Pw = M ? M->Player.Get() : nullptr;
-							if (!Pw) return;
+							if (!Pw) { Tell(false, TEXT("Missing school observer")); return; }
+							const auto* EndSite = CurrentSite();
+							if (!EndSite) return;
 							const FVector Ow = S47Legs::ORIGINS(TEXT("road"));
-							const FVector2D Last = World(L.Pts[L.N - 1][0], L.Pts[L.N - 1][1]);
-							const double Off = FVector2D::Distance(Last, FVector2D(Pw->Pos.X, Pw->Pos.Z)), Rel = Pw->FloorY - ScFloor();
-							const FVector2D At = ScPlan(Pw->Pos.X - Ow.X, Pw->Pos.Z - Ow.Z);
+							const FVector2D Last = World(*EndSite, L.Pts[L.N - 1][0], L.Pts[L.N - 1][1]);
+							const double Off = FVector2D::Distance(Last, FVector2D(Pw->Pos.X, Pw->Pos.Z)), Rel = Pw->FloorY - ScFloor(*EndSite);
+							const FVector2D At = ScPlan(*EndSite, Pw->Pos.X - Ow.X, Pw->Pos.Z - Ow.Z);
 							const bool bOk = L.bHold ? Off > .45 && FMath::Abs(Rel - L.Feet0) < .2 : Off < .5 && FMath::Abs(Rel - L.Want) < .2;
 							R->Bad += bOk ? 0 : 1;
 							R->Said += FString::Printf(TEXT("%s%s %s"), R->Said.IsEmpty() ? TEXT("") : TEXT("; "), bOk ? TEXT("PASS") : TEXT("FAIL"), L.Name);
@@ -822,20 +870,25 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 			{ TEXT("H14"), TEXT("workshop"), 2120, 1520, B, TEXT("stand"), TEXT("behind the free shelf") },
 			{ TEXT("H15"), TEXT("archive"), 2100, 2050, B, TEXT("stand"), TEXT("between the staggered document shelves") },
 		};
-		E.AddFreeform(School, TEXT("School: each hiding place at night"), TEXT("22:00: H1-H3 class 1, H4-H6 class 2, H7-H8 class 3, H9-H10 class 4, H11 the staff room's nook, H12 the storage, H13 the boiler, H14 the workshop, H15 the archive"), [this, ScRoad, ScPlan, ScState, ScFloor, StandAt, Pictured]
+		E.AddFreeform(School, TEXT("School: each hiding place at night"), TEXT("22:00: H1-H3 class 1, H4-H6 class 2, H7-H8 class 3, H9-H10 class 4, H11 the staff room's nook, H12 the storage, H13 the boiler, H14 the workshop, H15 the archive"), [this, ScSite, ScGuard, ScRoad, ScPlan, ScState, ScFloor, StandAt, Pictured]
 		{
 			if (!S47TownSites::ModelsUp().Contains(TEXT("school"))) { Tell(false, FString::Printf(TEXT("the hiding places: %s"), *ScState())); return; }
-			StandAt(ScRoad(1560, -450), ScRoad(1400, 0), 22, 23, [this, ScRoad, ScPlan, ScState, ScFloor, Pictured]
+			const auto* Start = ScSite(false);
+			if (!Start) return;
+			const auto CurrentSite = ScGuard(*Start);
+			StandAt(ScRoad(*Start, 1560, -450), ScRoad(*Start, 1400, 0), 22, 23, [this, CurrentSite, ScRoad, ScPlan, ScState, ScFloor, Pictured]
 			{
 				struct FRun { int32 I = 0, Bad = 0, Waited = 0; FString Said; TFunction<void()> Next; };
 				const TSharedRef<FRun> Run = MakeShared<FRun>();
 				const TWeakPtr<FRun> Weak = Run;
-				Run->Next = [this, Weak, ScRoad, ScPlan, ScState, ScFloor, Pictured]
+				Run->Next = [this, Weak, CurrentSite, ScRoad, ScPlan, ScState, ScFloor, Pictured]
 				{
 					const TSharedPtr<FRun> R = Weak.Pin();
 					AS47Walker* P = M ? M->Player.Get() : nullptr;
-					if (!R || !P) return;
-					const double Ground = ScFloor();
+					if (!R || !P) { Tell(false, TEXT("Missing school observer")); return; }
+					const auto* Here = CurrentSite();
+					if (!Here) { P->TestMove.Reset(); P->bTestRun = false; P->SetCrouch(false); return; }
+					const double Ground = ScFloor(*Here);
 					if (!FMath::IsFinite(Ground))
 					{
 						// (not seated under the walker yet: wait for it, a quarter minute at most)
@@ -853,19 +906,21 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 					}
 					const FScHide& H = Hides[R->I];
 					const FVector O = S47Legs::ORIGINS(TEXT("road"));
-					const FVector2D Rd = ScRoad(H.X, H.Y), Look = ScRoad(1400, H.Y);
+					const FVector2D Rd = ScRoad(*Here, H.X, H.Y), Look = ScRoad(*Here, 1400, H.Y);
 					P->SetCrouch(FCString::Strcmp(H.How, TEXT("crouch")) == 0);
 					P->FloorY = Ground + H.Floor;
 					P->Place(O.X + Rd.X, O.Z + Rd.Y, S47TownDevLocal::YawToward(Rd, Look));
 					const FScHide* Hp = &H;   // (a static row)
-					After(.8, [this, R, Hp, O, Rd, ScPlan, ScFloor, Pictured]
+					After(.8, [this, R, Hp, O, Rd, CurrentSite, ScPlan, ScFloor, Pictured]
 					{
 						const FScHide& H = *Hp;
 						AS47Walker* Pw = M ? M->Player.Get() : nullptr;
-						if (!Pw) return;
-						const double Off = FVector2D::Distance(FVector2D(O.X + Rd.X, O.Z + Rd.Y), FVector2D(Pw->Pos.X, Pw->Pos.Z)), Rel = Pw->FloorY - ScFloor();
+						if (!Pw) { Tell(false, TEXT("Missing school observer")); return; }
+						const auto* EndSite = CurrentSite();
+						if (!EndSite) { Pw->SetCrouch(false); return; }
+						const double Off = FVector2D::Distance(FVector2D(O.X + Rd.X, O.Z + Rd.Y), FVector2D(Pw->Pos.X, Pw->Pos.Z)), Rel = Pw->FloorY - ScFloor(*EndSite);
 						const bool bOk = Off < .35 && FMath::Abs(Rel - H.Floor) < .15;
-						const FVector2D At = ScPlan(Pw->Pos.X - O.X, Pw->Pos.Z - O.Z);
+						const FVector2D At = ScPlan(*EndSite, Pw->Pos.X - O.X, Pw->Pos.Z - O.Z);
 						R->Bad += bOk ? 0 : 1;
 						R->Said += FString::Printf(TEXT("%s%s %s"), R->Said.IsEmpty() ? TEXT("") : TEXT("; "), bOk ? TEXT("PASS") : TEXT("FAIL"), H.Id);
 						UE_LOG(LogS47TownDev, Display, TEXT("S47: school hide %s %s (%s, %s, %s): at plan %.0f %.0f, %.2f m off, floor %+.2f (want %+.2f)"), bOk ? TEXT("PASS") : TEXT("FAIL"), H.Id, H.Room, H.What, H.How, At.X, At.Y, Off, Rel, H.Floor);
@@ -927,9 +982,22 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 		});
 	};
 	// Road-local: the station's lobby x 20 to 27.3, z 2030.3 to 2032.9; the Feed & Seed's room x -31 to -15; the souvenir shop x 20.5 to 29.5.
-	E.AddFreeform(Group, TEXT("1420 AM: the lobby board (tips, parts, Earl's notes)"), TEXT("noon, in the lobby, facing the cork board"), [Counter]
+	E.AddFreeform(Group, TEXT("1420 AM: the lobby board (tips, parts, Earl's notes)"), TEXT("noon, in the lobby, facing the cork board"), [this, Counter]
 	{
-		Counter(FVector2D(22.0, 2031.6), FVector2D(27.3, 2031.6), 12, [](FS47TownUse& T) { T.OpenRadio(false); });
+		FVector Stand, Face;
+		const auto OpenBoard = [](FS47TownUse& T) { T.OpenRadio(false); };
+		if (S47TownRemodel::Point(TEXT("radio"), TEXT("radio_board"), Stand, &Face))
+		{
+			const FVector Origin = S47Legs::ORIGINS(TEXT("diner"));
+			Counter(FVector2D(Stand.X - Origin.X, Stand.Z - Origin.Z), FVector2D(Face.X - Origin.X, Face.Z - Origin.Z), 12, OpenBoard);
+			return;
+		}
+		if (S47TownRemodel::Wanted(TEXT("radio")) || S47TownRemodel::On(TEXT("radio")))
+		{
+			Tell(false, TEXT("1420 AM lobby board placement is unavailable."));
+			return;
+		}
+		Counter(FVector2D(22.0, 2031.6), FVector2D(27.3, 2031.6), 12, OpenBoard);
 	});
 	E.AddFreeform(Group, TEXT("1420 AM: the request line from SARO's phone"), TEXT("the same tip line by telephone, wherever you are"), [this, Pictured]
 	{

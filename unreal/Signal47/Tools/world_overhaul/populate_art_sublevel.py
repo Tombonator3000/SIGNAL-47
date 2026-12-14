@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Etappe 2: Enable CPU access on g874/g664 and populate CalicheWorld_Art.umap
+"""Etappe 2: Check CPU access on g874/g664 and populate CalicheWorld_Art.umap
 with verified Megascans mesas/cliffs, sandstone boulders, New Mexico desert flora,
 weathered fences, and grounding/road decals around all 6 hero locations.
 
+Bootstrap only, immediately after build_art_sublevel creates a fresh map.
 Run via q.py + UnrealEditor-Cmd against /home/tom/SIGNAL-47/unreal/Signal47/Signal47.uproject.
 """
 import json
 import math
-import os
 import random
+import sys
+from pathlib import Path
 import unreal
 
 MAP_PKG = '/Game/Signal47/Maps/CalicheWorld_Art'
@@ -16,7 +18,6 @@ ROAD_STRIP_ASSETS = [
     '/Game/Web/Geo/geo_007/StaticMeshes/g874',
     '/Game/Web/Geo/geo_005/StaticMeshes/g664',
 ]
-OUT_REPORT = '/home/tom/scratch-bm/world-overhaul/art_sublevel_populate.json'
 
 MANAGED_FOLDERS = {
     '01_SARO',
@@ -217,19 +218,35 @@ def to_ue(three_x, three_y_up, three_z, origin=(0.0, 0.0, 0.0)):
 
 
 def main():
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        import build_art_sublevel as art
+    finally:
+        sys.path.pop(0)
+    check = art.require
+    check(Path(art.__file__).resolve() == Path(__file__).resolve().with_name('build_art_sublevel.py')
+          and MAP_PKG == art.MAP_PKG, 'Unexpected seed helper')
+    map_path = art.target()
+    before = art.fingerprint(map_path)
+    receipt = art.seed_report(before)
+    check(receipt.is_file() and not receipt.is_symlink(), 'Protected art level. Only a fresh anchor seed may be populated.')
+    seed = json.loads(receipt.read_bytes())
+    check(seed.get('sha256') == before and seed.get('map') == MAP_PKG and seed.get('created') == 6,
+          'Art seed mismatch')
     eal = unreal.EditorAssetLibrary
     les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 
-    # Part A: Ensure CPU access on g874 / g664 for runtime curved-road warping & physics cooking
+    check(les.load_level(MAP_PKG), 'Cannot load art seed')
+    actors = art.current(eas)
+    check(len(actors) == 6 and art.identities(actors) == seed['anchors'] and art.anchor_set(actors) == seed['verified_anchors'], 'Not a six-anchor seed')
+
+    # Part A: Check CPU access on g874 / g664 for runtime curved-road warping & physics cooking
     cpu_access_results = {}
     for asset_path in ROAD_STRIP_ASSETS:
-        assert eal.does_asset_exist(asset_path), f'Missing road strip asset {asset_path}'
+        check(eal.does_asset_exist(asset_path), f'Missing road strip asset {asset_path}')
         mesh = unreal.load_asset(asset_path)
-        assert mesh is not None, f'Failed to load {asset_path}'
-        mesh.set_editor_property('allow_cpu_access', True)
-        saved = eal.save_loaded_asset(mesh, only_if_is_dirty=False)
-        assert saved, f'Failed to save {asset_path}'
+        check(mesh and mesh.get_editor_property('allow_cpu_access'), 'Road requires CPU access: ' + asset_path)
         bounds = mesh.get_bounding_box()
         cpu_access_results[asset_path] = {
             'allow_cpu_access': bool(mesh.get_editor_property('allow_cpu_access')),
@@ -250,27 +267,40 @@ def main():
             missing_assets.append(path)
         else:
             loaded_assets[path] = obj
-    assert not missing_assets, f'Missing art sublevel assets: {missing_assets}'
+    check(not missing_assets, f'Missing art sublevel assets: {missing_assets}')
 
-    # Part B: Load CalicheWorld_Art, keep Anchors/, rebuild the 6 area folders cleanly
-    assert eal.does_asset_exist(MAP_PKG), f'Missing sublevel {MAP_PKG}'
-    assert les.load_level(MAP_PKG), f'Failed to load {MAP_PKG}'
-
-    removed = 0
-    for actor in list(eas.get_all_level_actors()):
-        folder = str(actor.get_folder_path())
-        top = folder.split('/')[0] if folder else ''
-        if top in MANAGED_FOLDERS:
-            eas.destroy_actor(actor)
-            removed += 1
-
+    # Folder names describe the scene. They never grant permission to remove actors.
     counts = {f: 0 for f in MANAGED_FOLDERS}
+    expected_assets = {}
+
+    def record(actor, folder, asset):
+        guid = actor.get_editor_property('actor_guid').to_string()
+        check(guid not in expected_assets, 'Duplicate art actor')
+        expected_assets[guid] = (folder, asset.get_path_name())
+        counts[folder] += 1
+
+    def verify(placed):
+        check(len(placed) == 449 and art.anchor_set(placed) == seed['verified_anchors'], 'Art actor count or anchors')
+        check(art.identities(placed) == seed['anchors'], 'Art anchor placements changed')
+        actual = {}
+        for actor in placed:
+            if isinstance(actor, unreal.TargetPoint):
+                continue
+            if isinstance(actor, unreal.StaticMeshActor):
+                asset = actor.static_mesh_component.static_mesh
+            else:
+                check(isinstance(actor, unreal.DecalActor), 'Unexpected art actor')
+                asset = actor.decal.get_decal_material()
+            check(asset, 'Unassigned art asset')
+            guid = actor.get_editor_property('actor_guid').to_string()
+            actual[guid] = (str(actor.get_folder_path()), asset.get_path_name())
+        check(actual == expected_assets, 'Art placements changed')
 
     def spawn_mesh(folder, label, asset_path, loc, rot_deg, scale_xyz, cast_shadow=False, collision_profile='NoCollision'):
         mesh = loaded_assets[asset_path]
         # UE5 Python Rotator positional args are (roll, pitch, yaw); always pass by keyword.
         actor = eas.spawn_actor_from_class(unreal.StaticMeshActor, loc, unreal.Rotator(roll=rot_deg[0], pitch=rot_deg[2], yaw=rot_deg[1]))
-        assert actor is not None, f'Failed to spawn {label}'
+        check(actor is not None, f'Failed to spawn {label}')
         smc = actor.static_mesh_component
         smc.set_static_mesh(mesh)
         smc.set_cast_shadow(cast_shadow)
@@ -278,13 +308,13 @@ def main():
         actor.set_actor_scale3d(unreal.Vector(scale_xyz[0], scale_xyz[1], scale_xyz[2]))
         actor.set_actor_label(label)
         actor.set_folder_path(folder)
-        counts[folder] += 1
+        record(actor, folder, mesh)
         return actor
 
     def spawn_decal(folder, label, mat_path, loc, yaw_deg, size_cm):
         mat = loaded_assets[mat_path]
         actor = eas.spawn_actor_from_class(unreal.DecalActor, loc, unreal.Rotator(roll=0.0, pitch=-90.0, yaw=yaw_deg))
-        assert actor is not None, f'Failed to spawn decal {label}'
+        check(actor is not None, f'Failed to spawn decal {label}')
         dc = actor.decal
         dc.set_decal_material(mat)
         base = dc.decal_size
@@ -295,7 +325,7 @@ def main():
         ))
         actor.set_actor_label(label)
         actor.set_folder_path(folder)
-        counts[folder] += 1
+        record(actor, folder, mat)
         return actor
 
     def add_fence_run(folder, prefix, pts_three, base_y_fn, origin=(0.0, 0.0, 0.0)):
@@ -370,6 +400,10 @@ def main():
             continue  # Keep camera sightline clear
         if abs(fx) < 22.0 and -12.0 < fz < 28.0:
             continue  # Keep main SARO yard/road clear
+        # Keep the seeded yucca out of the garage and the service truck. Consume the
+        # original draws above so later props keep their positions. Fresh seeds only.
+        if i == 0 and 31.85 <= fx <= 38.35 and -5.25 <= fz <= 5.50:
+            fx, fz = 42.0, -3.0
         asset = ASSETS_FLORA[i % len(ASSETS_FLORA)]
         sc = rng.uniform(0.85, 1.35)
         spawn_mesh('01_SARO', f'SARO_Flora_{i}', asset, to_ue(fx, -0.58, fz), (0.0, rng.uniform(0, 360), 0.0), (sc, sc, sc), cast_shadow=False, collision_profile='NoCollision')
@@ -558,25 +592,28 @@ def main():
         fence_west_pts.append((cx - 21.5 * nx, z - 21.5 * nz))
     add_fence_run('06_HighwayCorridor', 'Hwy_WestFence', fence_west_pts, lambda px, pz: corridor_ground_y(px, pz, -21.5), ROAD_ORIGIN)
 
-    assert les.save_current_level(), f'Failed to save {MAP_PKG}'
-
-    # Round-trip verify map reloads cleanly
-    assert les.load_level('/Engine/Maps/Entry')
-    assert les.load_level(MAP_PKG), f'Round-trip load failed for {MAP_PKG}'
-    total_actors = len(eas.get_all_level_actors())
+    check([counts[k] for k in sorted(counts)] == [47, 34, 41, 30, 22, 269], 'Unexpected area totals')
+    verify(art.current(eas))
+    check(art.fingerprint(map_path) == before, 'Art seed changed')
+    check(les.save_current_level(), 'Could not save new art')
+    saved = art.fingerprint(map_path)
+    check(les.load_level('/Engine/Maps/Entry') and les.load_level(MAP_PKG), 'Reload failed')
+    reloaded = art.current(eas)
+    total_actors = len(reloaded)
+    verify(reloaded)
+    check(art.fingerprint(map_path) == saved, 'Art file changed during reload')
 
     report = {
         'status': 'PASS',
         'map': MAP_PKG,
         'cpu_access_meshes': cpu_access_results,
         'missing_assets': missing_assets,
-        'removed_previous_actors': removed,
+        'removed_previous_actors': 0,
         'spawned_by_folder': counts,
         'total_spawned': sum(counts.values()),
         'total_actors_in_level': total_actors,
     }
-    os.makedirs(os.path.dirname(OUT_REPORT), exist_ok=True)
-    with open(OUT_REPORT, 'w') as f:
+    with receipt.with_name('art_populated_' + saved + '.json').open('x') as f:
         json.dump(report, f, indent=2)
     print('CALICHE_WORLD_ART_POPULATED', json.dumps(report))
 

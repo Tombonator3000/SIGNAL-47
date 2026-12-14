@@ -186,9 +186,25 @@ def cemetery_instances(content, sites, create, directory=CEMETERY):
 
 
 def access_parts(assembly, inventory):
-    require(digest(assembly) == '3d8ae87d7779f45b85b0944e201c6333f13fefe42fec1f67cae1ed654d3435df',
-            'Unexpected Caliche Access assembly')
-    plan = json.loads(assembly.read_bytes())
+    # Two reviewed cabinet layouts. Check the mounted packages, not files
+    # beside an arbitrary --access-assembly export. This guard only runs on append workflow.
+    pairs = {
+        '3d8ae87d7779f45b85b0944e201c6333f13fefe42fec1f67cae1ed654d3435df': (
+            'e854043b369eef7c72881ee2f2517f379896a212658c87d1ab853db1983e7917',
+            '611aa0a15f15565845f6088b1488b985a2ec82c54c2fbbd3806bf4c84e8ef4ac'),
+        '50dc12b9fffd0b057bf8485e928f4a3232327ce0277f2efd6c3aaf30dcbaf111': (
+            '5c5064ed6116e48914d877ebc7f4803e61520260bc93fbc95a6c418324f6156e',
+            '787524dd9ef172d16cabe24dc25a458e0ee0fa3290d1bf7eabf7d7749a03ac26'),
+    }
+    root = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())) / 'CalicheAccess'
+    raw = assembly.read_bytes()
+    key = hashlib.sha256(raw).hexdigest()
+    require(key in pairs and digest(root / 'assembly.json') == key, 'Unexpected Caliche Access assembly')
+    for home, expected in zip(('H01', 'H02'), pairs[key]):
+        mesh = root / f'SM_Access_{home}_Interior.uasset'
+        require(mesh.is_file() and not mesh.is_symlink() and digest(mesh) == expected,
+                f'Caliche Access assembly and {home} interior disagree')
+    plan = json.loads(raw)
     # Ground-seated heights (UE cm) for this inventory only. Runtime checks the live terrain again.
     seats = {'H05': 660.754528, 'H06': 930.837879, 'H07': 1057.031336}
     families = {'Laundry', 'Souvenir', 'H01', 'H02', 'H03', 'H04', *seats}

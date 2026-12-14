@@ -151,6 +151,7 @@
 #include "S47Three.h"
 #include "S47UI.h"
 #include "S47Walker.h"
+#include "S47MesaDinerV2.h"
 #include "S47Web.h"
 #include "S47World.h"
 #include "SS47AreaMap.h"
@@ -265,6 +266,40 @@ static TAutoConsoleVariable<int32> CVarPauseListsStory(TEXT("s47.save.PauseLists
 #include <atomic>
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Flow, Log, All);
+
+// Old saves have absolute coordinates. Restrict recovery to the previously open
+// part of D01 and preserve X, facing and the player's side of the threshold.
+static bool RecoverMesaDoorway(AS47Web* Web, AS47Walker* Player, FVector& P)
+{
+ if (!IsValid(Web) || !IsValid(Player) || !Web->MesaDinerV2() || P.ContainsNaN()
+     || (Web->Area()!=TEXT("diner") && Web->Area()!=TEXT("road"))) return false;
+ const FS47Obj Group=Web->Obj(TEXT("world.diner.group"));
+ if (!Group) return false;
+ const FVector Origin=Group.WorldPosition();
+ const FVector Delta=Origin-S47MesaDinerV2::RootOrigin();
+ if (Delta.ContainsNaN() || FMath::Abs(Delta.X)>.00001 || FMath::Abs(Delta.Y)>.00001 || FMath::Abs(Delta.Z)<.00001) return false;
+ const FS47Rect* Door=nullptr;
+ for (const FS47Rect& Zone : Web->Zones()) if (Zone.Id==TEXT("door"))
+ {
+  if (Door || !Zone.bEnabled) return false;
+  Door=&Zone;
+ }
+ const double R=Player->Radius;
+ if (!Door || !FMath::IsFinite(R) || R<=0. || !FMath::IsNearlyEqual((Door->MinZ+Door->MaxZ)*.5,Origin.Z,.00001)
+     || P.X<Door->MinX+R || P.X>Door->MaxX-R) return false;
+ const double Lo=Door->MinZ+R, Hi=Door->MaxZ-R;
+ if (Lo+.004>=Hi || P.Z<Lo-Delta.Z-.000001 || P.Z>Hi-Delta.Z+.000001
+     || (P.Z>=Lo && P.Z<=Hi) || Player->Walkable(P.X,P.Z)) return false;
+ const double Z=FMath::Clamp(P.Z,Lo+.002,Hi-.002);
+ if (FMath::Abs(Z-P.Z)>FMath::Abs(Delta.Z)+.002001 || !Player->Walkable(P.X,Z)) return false;
+ for (const FS47Rect& C : Web->Colliders())
+  if (C.bEnabled && Player->FloorY>=C.MinY && Player->FloorY<=C.MaxY
+      && P.X+R>C.MinX+.000001 && P.X-R<C.MaxX-.000001 && Z+R>C.MinZ+.000001 && Z-R<C.MaxZ-.000001) return false;
+ UE_LOG(LogS47Flow,Display,TEXT("S47: Mesa doorway restored %.6f %.6f to %.6f %.6f"),P.X,P.Z,P.X,Z);
+ P.Z=Z;
+ return true;
+}
+
 
 // LAG-AUTOSAVE-20261123 (Tom 23 Nov, 0.9.185: "a lot of lag"): 70 autosaves in 11 minutes of SARO, six of them in 1.4 s at the receiver,
 // each 26 ms (median) to 228 ms in the frame (fsync, the .bak, the folder). A routine autosave (a door, a drawer, a light) now waits, still
@@ -2407,9 +2442,10 @@ void US47Flow::StartGame(const FStart& O)
 		FVector RestoredPose(S47J::Num(Pose, TEXT("x")), 0, S47J::Num(Pose, TEXT("z")));
 		// Migrate changed native interior bounds before rejecting an old valid room pose.
 		if (M->Office) M->Office->MigrateRestoredPose(RestoredPose, M->Player->Radius);
-		const double X = RestoredPose.X, Z = RestoredPose.Z;
 		// (the saved floor first, so Place picks the storey the feet were on; older saves have none and keep the old way)
 		if (Pose->HasField(TEXT("y"))) M->Player->FloorY = S47J::Num(Pose, TEXT("y"));
+		if (M->IsFreeform()) RecoverMesaDoorway(M->Web.Get(), M->Player.Get(), RestoredPose);
+		const double X = RestoredPose.X, Z = RestoredPose.Z;
 		// Old saves can have a closed door disabling the threshold under their pose.
 		// Recover that one doorway before applying the normal saved-pose walkability gate.
 		if (!M->Player->Walkable(X, Z) && M->Web) M->Web->RestoreDoorwayAt(FVector(X, 0, Z), M->Player->Radius);

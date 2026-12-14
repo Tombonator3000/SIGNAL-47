@@ -134,6 +134,9 @@ private:
  float Weight(const FS47EventPlace& P,const FS47PlaceNeed& Need,int32 Night,const FVector2D& From,const FVector2D& Ahead,bool bFar) const;
  // Built once from the table, then seated on the land and measured against the world when it can be.
  mutable TArray<FS47EventPlace> List;
+ mutable int32 HallIndex = INDEX_NONE, SchoolIndex = INDEX_NONE;
+ // Separate views preserve outstanding place pointers if either or both plans are rejected.
+ mutable TArray<FS47EventPlace> WithoutHall, WithoutSchool, WithoutBoth;
  mutable bool bLandSeated=false,bTownMeasured=false,bLiveMeasured=false;
  mutable double NextMeasure=0;
  void Refine() const;

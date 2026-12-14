@@ -36,6 +36,8 @@
 #include "Components/BoxComponent.h"
 #include "Components/RectLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Level.h"
+#include "Engine/StaticMeshActor.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -170,7 +172,7 @@ namespace
   TWeakObjectPtr<UTexture2D> Labels;
   TArray<TWeakObjectPtr<UPrimitiveComponent>> Made;
   int32 Seq = 0;
-  bool bLoaded = false;
+  bool bLoaded = false, bExtReplaced = false;
   // RECORDS-BLEED-20261201: the room's shells made to cast shadows from both faces, with what they had; the lights logged once
   TArray<TPair<TWeakObjectPtr<UPrimitiveComponent>, bool>> TwoSided;
   bool bBleedSaid = false;
@@ -569,19 +571,90 @@ namespace
   return true;
  }
 
- bool BuildLamp(AS47Web* W, FState& S)
+ // The cord is part of SM_Rec_Fittings. Its endpoint (-302,830,77.6 cm)
+ // stays under the 8.2 cm brass foot throughout this 10 cm slide.
+ bool RecordsLampPoint(AS47Web* W, FVector& At)
  {
+  At = Lay::LampAt;
+  ULevel* Level = W->SaroLayer ? W->SaroLayer->Get() : nullptr;
+  if (!Level) return true;
+  static const FName HostTag(TEXT("S47SaroPart.records.workTable"));
+  static const FName Role(TEXT("S47Mount.RecordsLamp")), MountName(TEXT("RecordsLampMount"));
+  int32 Hosts = 0;
+  USceneComponent* Mark = nullptr;
+  for (AActor* A : Level->Actors)
+  {
+   if (!IsValid(A)) continue;
+   if (A->ActorHasTag(Role)) return false;
+   const bool bTable = A->ActorHasTag(HostTag);
+   if (bTable) ++Hosts;
+   for (UActorComponent* Part : A->GetComponents())
+   {
+    if (!IsValid(Part)) continue;
+    const bool bName = Part->GetFName() == MountName, bTag = Part->ComponentHasTag(Role);
+    if (!bName && !bTag) continue;
+    if (Mark || !bTable || !bName || !bTag || Part->ComponentTags.Num() != 1
+        || Part->GetOwner() != A || Part->GetClass() != USceneComponent::StaticClass()) return false;
+    Mark = CastChecked<USceneComponent>(Part);
+   }
+  }
+  if (!Mark) return true;
+  AActor* Host = Mark->GetOwner();
+  if (Hosts != 1 || !IsValid(Host) || Host->GetClass() != AStaticMeshActor::StaticClass() || Host->Tags.Num() != 1
+      || Host->GetLevel() != Level || Level->GetWorld() != W->GetWorld() || Host->IsActorBeingDestroyed() || Host->IsEditorOnly()) return false;
+  auto* Desk = Cast<UStaticMeshComponent>(Host->GetRootComponent());
+  const FS47WebNode* N = Desk ? W->Node(W->NodeOf(Desk)) : nullptr;
+  const FVector Cm = Mark->GetComponentLocation();
+  if (!N || N->Comp.Get() != Desk || N->Name != TEXT("records:workTable") || N->Parent != W->Handle(TEXT("annex.interior"))
+      || Desk->GetOwner() != Host || Desk->GetAttachParent() || !Desk->IsRegistered()
+      || !Desk->GetComponentTransform().Equals(FTransform(S47Three::ToUE(Lay::TableAt)), .00001)
+      || Mark->GetAttachParent() != Desk || !Mark->GetAttachSocketName().IsNone() || !Mark->IsRegistered() || Mark->IsEditorOnly() || !Mark->GetVisibleFlag() || Mark->bHiddenInGame
+      || Mark->IsUsingAbsoluteLocation() || Mark->IsUsingAbsoluteRotation() || Mark->IsUsingAbsoluteScale()
+      || Mark->GetRelativeTransform().ContainsNaN() || Mark->GetComponentTransform().ContainsNaN()
+      || Cm.X < -307. || Cm.X > -297.
+      || !Mark->GetRelativeTransform().Equals(FTransform(FVector(Cm.X + 365., -25., 77.)), .00001)
+      || !Mark->GetComponentTransform().Equals(FTransform(FVector(Cm.X, 835., 77.)), .00001)) return false;
+  At.X = Cm.X / 100.;
+  return true;
+ }
+
+ bool BuildLamp(AS47Web* W, FState& S, bool& bAfterExtras)
+ {
+  FVector At;
+  if (!RecordsLampPoint(W, At))
+  {
+   S.Why[Lamp] = TEXT("rejected: invalid RecordsLampMount or unbound workTable");
+   return false;
+  }
+  const bool bMoved = At.X != Lay::LampAt.X;
+  // Geometry 370 also carries the extinguisher bracket. Wait for both
+  // replacements before hiding it; do not depend on a private asset on old maps.
+  if (bMoved && !bAfterExtras)
+  {
+   bAfterExtras = true;
+   return false;
+  }
+  auto* Rod = bMoved ? GeoMesh(W, 370) : nullptr;
+  if (bMoved && (!S.bExtReplaced || !Rod || !S.bBuilt[Fittings]))
+  {
+   S.Why[Lamp] = TEXT("rejected: RecordsLampMount needs the replacement bracket, extinguisher, original rod and fittings");
+   return false;
+  }
   UStaticMesh* M = Mesh(TEXT("SM_Rec_BankerLamp"));
   FCtx C;
   if (!M) { S.Why[Lamp] = TEXT("waiting: SM_Rec_BankerLamp absent; the export's lamp and its light as before"); return false; }
   if (!Open(C, W, S, Lamp)) return false;
   // its shade opens to the south, over the table's middle
-  const FVector Bulb = S47Three::ToUE(Lay::LampAt + FVector(0, .345, .006));
+  const FVector Bulb = S47Three::ToUE(At + FVector(0, .345, .006));
   if (!W->RehouseSaroRecordsLamp(Bulb, false)) { S.Why[Lamp] = TEXT("waiting: the desk lamp's fixture (annex slot 5) not fitted yet"); return false; }
-  UStaticMeshComponent* L = Place(C, TEXT("bankerLamp"), M, Lay::LampAt, Facing(0, 1));
+  UStaticMeshComponent* L = Place(C, TEXT("bankerLamp"), M, At, Facing(0, 1));
   URectLightComponent* Light = L ? W->RehouseSaroRecordsLamp(Bulb, true) : nullptr;
   if (!Light) { S.Why[Lamp] = TEXT("waiting: the lamp could not be placed"); return false; }
   S.LampComp = L; S.LampLight = Light;
+  if (bMoved) Retire(Rod);
+  if (FParse::Param(FCommandLine::Get(), TEXT("S47RecordsAudit")))
+   UE_LOG(LogS47RecordsRoom, Display, TEXT("S47 records lamp moved=%d foot=%s bulb=%s oldRodHidden=%d"),
+    int32(bMoved), *L->GetComponentLocation().ToString(), *Light->GetComponentLocation().ToString(), int32(Rod && Rod->bHiddenInGame));
   const int32 Glass = L->GetMaterialIndex(TEXT("M_Rec_LampGlass")), Inner = L->GetMaterialIndex(TEXT("M_Rec_LampInner"));
   if (Glass >= 0) { S.LampGlass = UMaterialInstanceDynamic::Create(L->GetMaterial(Glass), W); L->SetMaterial(Glass, S.LampGlass.Get()); }
   if (Inner >= 0) { S.LampInner = UMaterialInstanceDynamic::Create(L->GetMaterial(Inner), W); L->SetMaterial(Inner, S.LampInner.Get()); }
@@ -773,8 +846,9 @@ namespace
   if (Ext && Bracket)
   {
    constexpr double X = -5.05, Foot = .52;        // the bracket's foot; its hook .40 above, the sign over it
-   Place(C, TEXT("extBracket"), Bracket, FVector(X, Foot, Lay::Z0), Facing(0, 1));
-   Stand(C, TEXT("extinguisher"), Ext, FVector(X, Foot + .43, Lay::Z0 + .008), 0, true, .52);
+   auto* Mount = Place(C, TEXT("extBracket"), Bracket, FVector(X, Foot, Lay::Z0), Facing(0, 1));
+   auto* Bottle = Stand(C, TEXT("extinguisher"), Ext, FVector(X, Foot + .43, Lay::Z0 + .008), 0, true, .52);
+   S.bExtReplaced = IsValid(Mount) && IsValid(Bottle) && Mount->IsRegistered() && Bottle->IsRegistered();
    Retire(GeoMesh(W, 375));                      // the export's red cylinder
    if (S.bBuilt[Lamp]) Retire(GeoMesh(W, 370));  // and its bracket (that mesh holds only this and the old lamp's rod by now)
   }
@@ -837,8 +911,10 @@ void Update(US47Main* M, double Dt)
  {
   S.Retry = 2;
   if (!S.bLoaded) { S.bLoaded = Loaded(); if (!S.bLoaded) { S.Retry = .25; return; } }
-  for (int32 I = 0; I < PartCount; ++I)
+  bool bAfterExtras = false;
+  for (int32 Pass = 0; Pass < PartCount + int32(bAfterExtras); ++Pass)
   {
+   const int32 I = Pass < PartCount ? Pass : int32(Lamp);
    if (S.bBuilt[I]) continue;
    const FString Old = S.Why[I];
    bool bOk = false;
@@ -848,7 +924,10 @@ void Update(US47Main* M, double Dt)
     case Ceiling: bOk = BuildCeiling(W, S); break;
     case Lights: bOk = BuildLights(W, S); break;
     case Table: bOk = BuildTable(W, S); break;
-    case Lamp: bOk = BuildLamp(W, S); break;
+    case Lamp:
+     bOk = BuildLamp(W, S, bAfterExtras);
+     if (bAfterExtras && Pass == Lamp) continue;
+     break;
     case Typewriter: bOk = BuildTypewriter(W, S); break;
     case Shelving: bOk = BuildShelving(W, S); break;
     case Cabinets: bOk = BuildCabinets(W, S); break;
@@ -861,6 +940,8 @@ void Update(US47Main* M, double Dt)
    }
    S.bBuilt[I] = bOk;
    if (bOk) { S.Why[I].Reset(); UE_LOG(LogS47RecordsRoom, Display, TEXT("S47: records room %s built (%d pieces)"), PartNames[I], S.Props[I]); }
+   else if (Old != S.Why[I] && I == Lamp && S.Why[I].StartsWith(TEXT("rejected:")))
+   { UE_LOG(LogS47RecordsRoom, Error, TEXT("S47: records lamp %s"), *S.Why[I]); }
    else if (Old != S.Why[I]) { UE_LOG(LogS47RecordsRoom, Display, TEXT("S47: records room %s %s"), PartNames[I], *S.Why[I]); }
   }
  }

@@ -1,5 +1,7 @@
 #include "S47FxPass.h"
 #include "S47Fx.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "S47Flow.h"
 #include "S47Main.h"
 #include "S47Web.h"
@@ -37,6 +39,38 @@ S47FxPass::ETier S47FxPass::Tier(const US47Main* M)
 
 double S47FxPass::Share(ETier T) { return SFP::Pick(T, .35, .65, 1.0); }
 
+#if WITH_EDITOR && WITH_EDITORONLY_DATA
+// Read the original object only. A cached miss must remain a miss even if background work finishes.
+void S47FxPass::AuditRain(bool bFirst, UNiagaraSystem* Loaded)
+{
+	const TCHAR* Line = FCommandLine::Get();
+	if (!IsInGameThread() || !FParse::Param(Line, TEXT("S47RainShaderAudit")) ||
+		!FParse::Param(Line, TEXT("S47ArrivalDecalAudit")) || !FParse::Param(Line, TEXT("S47SaroDecalAudit"))) return;
+	static TWeakObjectPtr<UNiagaraSystem> Initial;
+	if (bFirst) Initial = Loaded;
+	const UNiagaraSystem* S = Initial.Get();
+	const FNiagaraEmitterHandle* H = nullptr;
+	int32 Matches = 0;
+	if (S) for (const FNiagaraEmitterHandle& Item : S->GetEmitterHandles())
+		if (Item.GetName() == TEXT("StreaksGPU")) { ++Matches; H = &Item; }
+	const FVersionedNiagaraEmitterData* E = Matches == 1 ? H->GetEmitterData() : nullptr;
+	const UNiagaraScript* Script = E ? E->GetGPUComputeScript() : nullptr;
+	const auto* Resource = Script ? Script->GetRenderThreadScript() : nullptr;
+	const int32 Errors = Resource ? Resource->GetCompileErrors().Num() : -1;
+	const TCHAR* State = !S ? (bFirst ? TEXT("unloaded") : TEXT("unavailable")) :
+		Matches != 1 ? TEXT("handle") : !H->GetIsEnabled() ? TEXT("disabled") :
+		!E ? TEXT("emitter") : E->SimTarget != ENiagaraSimTarget::GPUComputeSim ? TEXT("target") :
+		!E->IsAllowedByScalability() ? TEXT("scalability") :
+		!E->SpawnScriptProps.Script || !E->UpdateScriptProps.Script ? TEXT("spawn_update") :
+		!Script ? TEXT("script") : !Resource ? TEXT("resource") :
+		Script->IsScriptCompilationPending(true) ? TEXT("pending") :
+		Script->DidScriptCompilationSucceed(true) ? TEXT("compiled") :
+		Errors > 0 ? TEXT("errors") : TEXT("incomplete");
+	UE_LOG(LogS47FxPass, Display, TEXT("S47 rain shader phase=%s matches=%d state=%s errors=%d outstanding=%d"),
+		bFirst ? TEXT("load") : TEXT("sweep"), Matches, State, Errors, S ? int32(S->HasOutstandingCompilationRequests(true)) : -1);
+}
+#endif
+
 bool S47FxPass::Has(const TCHAR* Path)
 {
 	if (!Path || S47Fx::Off()) return false;
@@ -44,6 +78,9 @@ bool S47FxPass::Has(const TCHAR* Path)
 	if (const bool* B = Known.Find(Path)) return *B;
 	UNiagaraSystem* S = LoadObject<UNiagaraSystem>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
 	const bool bHas = S && S->IsValid();
+#if WITH_EDITOR && WITH_EDITORONLY_DATA
+	if (FCString::Strcmp(Path, Rain) == 0) AuditRain(true, S);
+#endif
 	Known.Add(Path, bHas);
 	UE_LOG(LogS47FxPass, Display, TEXT("S47: fx pass %s %s"), Path, bHas ? TEXT("present") : TEXT("absent; its owner draws as before"));
 	// D209-TESTFIX: why a system that loads is not valid (NS_S47_Rain and NS_S47_Glow in -game runs of the editor build): its system
