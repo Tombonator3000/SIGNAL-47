@@ -4,7 +4,19 @@
 
 **Gjeldende rekkefølge** · 6, deretter [6B – nytt terreng, veinett og gråbokser](Etappe-6B.md), så 7 med operatørrommet. [Åpne den oppdaterte Codex-prompten](Codex.md). Dette erstatter eldre rekkefølge i arkivet.
 
-**Neste oppdrag** er å prøve vanlig Freeform med en egen profil, lukke spillet og teste Fortsett. Før et varig motorbytte må siste stasjonskode følge med. Bruk [den tekniske oppskriften](Proevemigrering.md) for å finne testkopien, gjenskape forsøket og gå tilbake ved feil.
+**Ny kontroll 14. desember · M2–M3, delresultat.** Isolert UE 5.9.0 CL 61469031 på `adc11e807` med gjennomgått kompatibilitetspatch, siste stasjonsvern og editorverktøy. 32 verktøytester besto. To editorprosesser lagret og gjenåpnet private kart. Alle 27 flyttede fester, 108 deler i oversikten og 18 lysfester ble kontrollert. Tre lys fikk +10 cm X og 75 % styrke. De sju opprinnelige 5.8-kontrollsummene stemte.
+
+**Spillkontroll uten grafikk.** Første butikkprøve krasjet ved avlesning av teksturstrømming uten grafikkmotor. Etter vern i `S47VramGuard::Watch` besto butikkprøven på modul `1d329d4c2017` med 130 kontroller og fire tilbakeføringer fra disk. Alle 18 lysenes posisjon og lumen stemte ved oppstart. Dette måler ikke lysvirkning i bildet eller Fortsett i en ny prosess.
+
+Samme modul besto 11 397 selvtester. Testreisen brukte feil henteposisjon og gikk mot disken. Etter å ha brukt butikkprøvens kundeposisjon og gangretning besto modul `8205176dcdeb` 60 kontroller og fire gjeninnlastinger i samme prosess. Dette inkluderte fysisk pakke, S-03, eldre v1-testdata og vern mot dobbel betaling. Spillets rekkevidde og kollisjon er uendret.
+
+**M3 · Kald innlasting og Vulkan.** En separat prosess åpnet en skrivebeskyttet kopi av en eldre Freeform-lagring i SARO og kjørte 380 bilder i kompatibilitetsprøven uten grafikk. Begge filenes SHA-256 var uendret. Vulkan 1600 × 900 på de redigerte testkartene besto 212 kontroller, blant annet 108 antennedeler og fire bilkontakter ved S-02 og S-06. Mottakerbildet viste 12/27 og 100 % lås, men også 30 uferdige shadere. Dette er en styrt prøve.
+
+**M4–M5 · Delprøver.** Med Vulkan besto bevisruten 102 og mottakerruten 560 kontroller. Ny prosess åpnet en beskyttet kopi av den nye lagringen fra bevisruten i SARO og kjørte 420 bilder. Menyprøven med egen profil nådde READY og avsluttet normalt. To minuttsmålinger ved SARO i bevisprøven ga 55,7 og 57,6 FPS. Modul `8205176dcdeb` besto Night Shift fra kasse gjennom verksted, lager, trapp og varemottak. INVASION nådde 48/48 mål i SARO. Dead Air County åpnet studio og butikk med aktivt ærend. Ingen full runde i disse modusene. Portrettet portrait_caliche_shift_earl.png mangler på samme sti i begge kildegrunnlag.
+
+**Regresjon og minne.** Standardprøven nådde dag tre før 13 GiB-grensen. Med hyppigere minnefrigjøring i prøveprosessen fullførte ruten, men Slate meldte feil ved linjebryting etter S-03. Etter avrunding av meldingens linjehøydefaktor til 1/256 besto modul `5f981b8ff3c6` gate-regelen for regresjon med 263 kontroller, uten Slate-feilen. Samme modul nådde READY og avsluttet normalt via lokal prøvestarter med egen profil. Prøven bruker 12,1 s GC-intervall og MIMALLOC_PURGE_DELAY=0. Første økt uten minnevern endte i Linux OOM. Langtidsstabilitet er åpen.
+
+**Neste oppdrag** er vanlig Freeform og Fortsett etter kald oppstart med egen profil. M1–M7 er fortsatt åpne. Pakking avventer diskreserve. Behold D335. Se [teknisk oppskrift](Proevemigrering.md).
 
 Denne mappen samler plan, testresultater, arbeidslister og en separat kompatibilitetspatch. GitHub-grenen main ved opprettelsen (`1cb2f0253`) er eldre enn den lokale utviklingsgrenen. En nedlasting av dokumentene alene gjenskaper ikke kildekoden, de private spilldataene eller installasjonen. Revisjoner nedenfor viser til prosjektets lokale Git-historikk.
 
