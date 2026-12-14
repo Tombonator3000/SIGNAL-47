@@ -1,0 +1,59 @@
+Historisk lesekopi 14.12.2026 fra Docs/Design/World/Forsteperson/7K.md
+Henvisninger gjelder originalmappen. Se migreringsplanen for gjeldende rekkefølge.
+
+# 7K – Hender, grep og fysikk i førsteperson
+
+**Status** Planlagt · **Gjelder** Freeform og Caliche Night Shift, Etappe 7 · **Sist kontrollert** 13. desember 2026
+
+Tom ønsker en mer tradisjonell førstepersonsopplevelse med synlige hender og underarmer som faktisk griper utstyr og løse ting. Bygg videre på S47Handling, S47HeldView og S47FreeformCarry. Prøv Unreal Chaos sammen med dagens styrte plassering. Behold én ansvarlig spilltilstand for hver gjenstand. Bruk ressursoversikten før valg av rigg, modell og lyd.
+
+## Første spillbare prøve på SARO
+
+1. Strekk hånden mot koppen på pulten. La fingrene slutte rundt hanken. Løft den, snu den for å undersøke undersiden, drikk og plasser den på en annen flate. Kontroller plasseringen etter Fortsett.
+2. Løft en eske med begge hender. Kjenn forskjellen fra en tom boks gjennom treghet, bærehøyde, gangfart og kastelengde. Prøv å sette ned, slippe, stable og kaste. Hindre at last og hender går gjennom vegger og lukket dør. Test Physics Handle for grepet og fysiske materialer for friksjon, sprett og lyd.
+3. Kast en stein for å avlede en trussel. Koble én støymelding til det faktiske nedslaget. Behold steinlomma, leveranser, oppdragsgjenstander og eksisterende regler for lagring. Test avbrudd ved bil, kamera, områdeskifte og lasting.
+4. Prøv skuffer og skap med begrenset bevegelse, dørhåndtak, skyving og trekking av møbler og knusing av utvalgt glass. Prøv barrikader bare der rømningsveier fortsatt fungerer. Mål bildetid med mange gjenstander i ro og i bevegelse.
+
+## Armer og utstyr
+
+Prøv arbeidsermer fra 1986, fungerende armbåndsur, naturlig håndstilling i hvile, gange og løp, fingerstillinger per grep og tohåndsgrep. Senk tomme hender ut av synsfeltet. Bruk Animation Blueprints, Control Rig og IK til kontaktpunkter. Prøv støv, slitasje og lett skjelving ved høy frykt uten å flytte faktisk sikte.
+
+| Utstyr | Kontakt og handling |
+| --- | --- |
+| Lykt og walkie | Tommel på bryteren, radio opp mot munnen |
+| Kamera og geigerteller | Tohåndsgrep, fokus og filmfremtrekk, måler frem mot funnet |
+| VHS og lydkassett | Åpne, sett inn og lukk spilleren |
+| Kopp og sigarett | Løft koppen, bruk lighter, trekk inn, pust ut og slukk |
+| Bil og dører | Hender på ratt, girspak og håndtak |
+| Kontrollrom og notatbok | Treff fysisk knapp med fingeren, åpne boka og bla |
+
+## Betjening og skrekk
+
+Prøv E for bruk og opptak, venstreklikk for primærhandling, høyreklikk for undersøkelse, hjul for avstand, R og mus for rotasjon, kort X for plassering og hold X for kast. Behold alternativet med midtknapp, F for lykt og Tab for bok der det passer. Avklar konflikter med kamera, steinlomme og omdefinerte taster. Test tilsvarende på håndkontroller via Moonlight og i pakket Linux-spill.
+
+Prøv én sjelden SARO-hendelse kl. 03.17. Koppen vibrerer, en blyant ruller, en skuff åpner seg og radioen skurrer. Løse ting løfter seg og faller samtidig ved strømbrudd. Andre forsøk er metall som trekkes mot en UFO, flyttede ting, en flaske som avledning og mistet utstyr ved bortføring. Pass på at nødvendige spor kan gjenfinnes. Samordne med 7F, 7G, 7I og 7J.
+
+## Røykepause før og etter nye hender
+
+Tom fant ikke funksjonen etter kjøp. I D335 går en pakke normalt rett i beholdningen. Glassaskebegeret på branntrappa ved SARO gir «Light a cigarette» når spilleren har ledig hånd og sigaretter. S47PhysicsDev bruker LightCigarette(true) og går utenom vanlig kjøp og sikting.
+
+Prøv i separat profil uten F10. Kjøp 20 i Caliche, sjekk beholdning etter Fortsett, finn askebegeret fra innsiden og utsiden og tenn én. Bekreft 20 → 19, lighterlyd, synlig glød, trekk, eventuell synlig utpust, slukking og lagret stump. Kontroller at mislykket tenning ikke trekker fra beholdningen. Prøv med fulle hender og kontroller at spilleren får en forklaring. Vurder et kort hint etter kjøp og ved sigarettene i notatboka som viser vei til branntrappa.
+
+## Fysikk på nattevakt
+
+**Tillegg 13. desember 2026 · Forslag til spillprøve.** Bruk [Caliche Night Shift](../CalicheNightShift/README.md) til å prøve om hender og vekt gjør de seks kundebesøkene mer engasjerende. Behold rask betjening. La én bevegelse gjøre en hel jobb når spilleren har vist hva som skal skje.
+
+### Første forsøk – én colaboks gjennom hele vakta
+
+1. Løft en eske fra varemottaket med begge hender. Sett den på gulvet for å åpne døra, eller velg en fri rute. Fyll reolen i én bevegelse. La varer finne plassen sin uten finjustering.
+2. Før en colaboks over skanneren og slipp den i posen. La metall, kjeks og batterier ha ulik lyd og tyngde. En boks som ruller tilbake over leseren skal ikke telles to ganger. En mistet vare kan plukkes opp uten automatisk svinn.
+3. Under en senere jakt kan spilleren legge boksen stille ned eller trille den inn på verkstedet for å lede oppmerksomheten bort. La faktisk lyd og avstand avgjøre reaksjonen. Behold fri vei via varemottaket. En trussel som ser spilleren kaste, skal kunne fortsette jakten.
+4. Prøv én sjelden forstyrrelse etter at spilleren har lært normal fysikk. En boks ruller oppover mot den stengte lagerdøra. Spilleren kan la den ligge og betjene neste kunde. Ingen påtvunget kamerabevegelse eller obligatorisk tap i oppgjøret.
+
+### Videre hvis prøven fungerer
+
+Snu et kort for å lese baksiden, løft telefonrøret mens gjennomslaget ligger synlig, og grip pumpemunnstykket med en slange som følger bevegelsen. Behold automatstopp og eksisterende snarveier. Fylkes-PC-spilleren kan følge en lyd på kamera mens betjenten undersøker. Unngå presisjonskrav og venting på gjentatte håndanimasjoner.
+
+### Sammenligning
+
+Spill samme vakt med og uten fysikk, med mus og håndkontroller. Sammenlign første og sjette kunde, tidsbruk, feilsalg, frustrasjon, improvisasjon og lyst til en ny vakt. Sjekk at lager, varepose, kassajournal og oppgjør stemmer etter tap, ny skanning, avbrudd og samspill. Ved fastkilt vare må den kunne hentes tilbake én gang. Behold bare grep som gir bedre flyt, en interessant beslutning eller tydeligere fare.

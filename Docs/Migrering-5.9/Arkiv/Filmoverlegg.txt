@@ -1,0 +1,38 @@
+Historisk lesekopi 14.12.2026 fra Docs/Design/World/SAROAnalogSkrekk/Filmoverlegg.md
+Henvisninger gjelder originalmappen. Se migreringsplanen for gjeldende rekkefølge.
+
+# Når signalet bryter inn i spillbildet
+
+**Status** Under arbeid, til senere implementering i 7J og 7F. **Gjelder** Freeform, SARO og felt. **Sist kontrollert** 13. desember 2026.
+
+Tom ønsker analoge bilde- og lydfeil når noe skremmende skjer, med mulighet for å legge film over handlingen slik Alan Wake gjør. Bruk egne opptak fra SIGNAL / 47. Forslagene under er prøver, ikke obligatoriske historiehendelser.
+
+## Tre nivåer
+
+1. Behold bildevalgene Carpenter 35 mm, Desert 16 mm, Super 8, VHS Tape, Bodycam 1986 og Clean i S47Picture.cpp.
+2. Vanlige feil følger apparatet som svikter, slik [SARO-planen](FORSLAG.md) beskriver. La spilleren kjenne igjen normal drift og stillhet først.
+3. I sjeldne øyeblikk kan et signal bryte ut av apparatet og inn i hele synsfeltet, også ute. Hendelsen styres separat fra bildeprofilen. Ikke bruk et fast varsel før hver trussel.
+
+## Uttrykk som skal kunne kombineres
+
+- Horisontal sporingsfeil, rullende bilde, ustabil synkronisering og magnetisk forstyrrelse. Slitt VHS-bånd med striper, bortfall av deler av bildet og plutselig TV-snø.
+- Fargeforskyvning, dobbelteksponering, brent film og noen få fremmede bilder som kan være vanskelige å oppfatte bevisst.
+- Skurring, båndstøy, kort forvrengning, strukket lyd, baklengs fragmenter og brå stillhet. La lyd kunne begynne før bildet eller henge igjen.
+- Legg et kort filmklipp over det levende førstepersonsbildet. Styr start, varighet, inn- og uttoning, gjennomsiktighet, lyd og intensitet per hendelse. La spilleren bevege seg og se seg rundt under klippet.
+
+## Seks forsøk
+
+| Situasjon | Forslag til regi |
+| --- | --- |
+| Radiopeiling | Et ansikt skimtes gjennom støyen i noen få bilderuter. |
+| UFO over SARO | Bildet mister synkronisering og motorlyden strekkes. |
+| Dokument etter Reyes | Et gammelt opptak av rommet blandes inn, så teksten blir helt tydelig igjen. |
+| En grå bak spilleren | Ekstremt nærbilde av øynene et kort øyeblikk. |
+| Tapt tid | Et skadet bånd viser fragmenter av bortføringen. |
+| Nattkjøring | Samme vei på film, men noen står midt i veien. Bevar sikt og styring. |
+
+## Første prøve og kontroll
+
+Start med radioansiktet. Prøv lyd alene, bilde alene og begge sammen. Sammenlign med uforstyrret mottak. Prøv forhåndslastet video mot en kort bildesekvens i pakket Linux/Vulkan og se etter oppstartshakk, svart ramme og feil i lydsynkronisering. Prosjektbibliotekets ntsc-rs er en uverifisert kandidat for behandling av egne opptak før import.
+
+Tilby redusert effekt og helt av, uten å miste spor. Unngå raske lysblink og lydtopper. Beskytt sikting, PC-peker, tekst, kart, filmnegativ og lagrede bevis. Test avbrudd, pause, strømbrudd, områdebytte og Fortsett. Fjern bilde og gjenopprett lyd ved avslutning eller manglende klipp. Test på PC og Moonlight i 1080p60, spesielt komprimering av snø og mørke partier.
