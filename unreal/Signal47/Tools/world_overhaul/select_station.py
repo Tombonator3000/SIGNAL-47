@@ -85,6 +85,100 @@ def check_inside_tubes(u, component):
                 f'gasInsideTubes slot {index} ({slot}) needs a material with the EmissiveFactor vector parameter.')
 
 
+def lamp_plan():
+    config = Path(__file__).resolve().parents[2]/'Config/Props/town.json'
+    lights = {}
+    for prop in json.loads(config.read_bytes())['props']:
+        key = prop.get('id')
+        if key not in PARTS or key == 'gasStation':
+            continue
+        lights[key] = []
+        for light in prop['lit']['lights']:
+            x, y, z = light['at']
+            lights[key].append((100*x, 100*z, 100*y))
+    require({k:len(v) for k,v in lights.items()} == {
+        'gasInsideTubes':12, 'gasCanopyTubes':4, 'gasSignFaces':2}, 'unexpected station lighting plan.')
+    return lights
+
+
+def audit_lamps(u, found):
+    plan = lamp_plan()
+    result = {}
+    for key, actor in found.items():
+        points = plan.get(key, [])
+        components = list(actor.get_components_by_class(u.S47StationLampMount))
+        if not components:
+            continue
+        require(points and len(components) == len(points), key + ' needs all its light mounts or none.')
+        for c in components:
+            name = c.get_name()
+            i = next((j for j in range(len(points)) if name == f'StationLamp{j:02}'), None)
+            require(i is not None and (key,i) not in result and c.get_owner() == actor
+                    and list(map(str,c.get_editor_property('component_tags'))) == [f'S47Lamp.{key}.{i:02}']
+                    and c.get_attach_parent() == actor.root_component and str(c.get_attach_socket_name()) == 'None'
+                    and not any(c.get_editor_property(k) for k in (
+                        'is_editor_only', 'absolute_location', 'absolute_rotation', 'absolute_scale')),
+                    key + ' has an invalid light mount ' + name)
+            t = c.get_relative_transform()
+            p, q, s = t.translation, t.rotation, t.scale3d
+            xyz = (p.x,p.y,p.z)
+            if key == 'gasInsideTubes':
+                # S47StationLook::SSL::Room in local UE centimetres.
+                def inside(pos):
+                    x,y,z = pos
+                    return -1014.4 <= x <= -54.4 and 129.25 <= y <= 1287.25 and 150.55 <= z <= 461.
+                require(inside(xyz) == inside(points[i]), name + ' must remain on its original side of the shop boundary.')
+            gain = c.get_editor_property('brightness_scale')
+            require(math.dist(xyz,points[i]) <= 50.00001 and 0 <= gain <= 2
+                    and math.dist((q.x,q.y,q.z,abs(q.w)),(0,0,0,1)) < 1.e-7
+                    and math.dist((s.x,s.y,s.z),(1,1,1)) <= .00001,
+                    f'{key} {name}: use at most 50 cm from {points[i]}, no rotation, unit scale and brightness 0 to 2.')
+            result[key,i] = (*xyz,gain)
+    return result
+
+
+def add_lamps(u):
+    saved = select_station(u, check_tubes=True)
+    found = owners(saved)
+    before = audit_lamps(u, found)
+    plan = lamp_plan()
+    missing = [key for key in plan if (key,0) not in before]
+    if not missing:
+        return 0
+    sys = u.get_engine_subsystem(u.SubobjectDataSubsystem)
+    original = {key:list(found[key].get_components_by_class(u.ActorComponent)) for key in missing}
+    with u.ScopedEditorTransaction('Add Caliche station light mounts'):
+        try:
+            for key in missing:
+                actor = found[key]
+                actor.modify()
+                ctx = sys.k2_gather_subobject_data_for_instance(actor)[0]
+                params = u.AddNewSubobjectParams(parent_handle=ctx, new_class=u.S47StationLampMount, blueprint_context=None)
+                for i, point in enumerate(plan[key]):
+                    old = list(actor.get_components_by_class(u.ActorComponent))
+                    handle, error = sys.add_new_subobject(params)
+                    require(not str(error), str(error))
+                    child, = [c for c in actor.get_components_by_class(u.ActorComponent) if c not in old]
+                    require(child.get_attach_parent() == actor.root_component and
+                            sys.rename_subobject(handle, f'StationLamp{i:02}'), 'cannot name light mount.')
+                    child.modify()
+                    child.set_editor_property('component_tags', [u.Name(f'S47Lamp.{key}.{i:02}')])
+                    child.set_editor_property('relative_location', u.Vector(*point))
+            after = audit_lamps(u, found)
+            require(len(after) == 18 and all(after[k] == v for k,v in before.items()), 'unexpected mount changes.')
+        except Exception:
+            for key in reversed(missing):
+                actor = found[key]
+                ctx = sys.k2_gather_subobject_data_for_instance(actor)[0]
+                added = [sys.find_handle_for_object(ctx,c) for c in actor.get_components_by_class(u.S47StationLampMount)
+                         if c not in original[key]]
+                if added:
+                    sys.k2_delete_subobjects_from_instance(ctx,added)
+            require(audit_lamps(u,found) == before, 'incomplete rollback. Undo before saving.')
+            raise
+    return len(after) - len(before)
+
+
 def select_station(u, part=None, *, check_tubes=False):
     require(part is None or part in PARTS, 'choose ' + ', '.join(PARTS))
     editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
@@ -102,6 +196,7 @@ def select_station(u, part=None, *, check_tubes=False):
         validate(u, actor, level_list[0], key, *inventory[key])
     if check_tubes:
         check_inside_tubes(u, found["gasInsideTubes"].static_mesh_component)
+    audit_lamps(u, found)
     wanted = [found[part]] if part else list(found.values())
     try:
         ed.set_selected_level_actors(wanted)

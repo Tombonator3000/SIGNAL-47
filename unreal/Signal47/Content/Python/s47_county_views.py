@@ -111,6 +111,10 @@ def source_action(action):
         tools = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))/'Tools/world_overhaul'
         if action == 'Preview':
             message = runpy.run_path(str(tools/'county_view.py'))['refresh_s03']()
+        elif level == MAPS['Town'][1] and action == 'Lamps':
+            added = runpy.run_path(str(tools/'select_station.py'))['add_lamps'](u)
+            message = (f'18 station light mounts checked, {added} added. Select one tube or sign actor, then '
+                       'StationLamp in Details. Move up to 50 cm from the source and adjust Brightness Scale.')
         elif level == MAPS['Town'][1] and action == 'Check':
             runpy.run_path(str(tools/'select_station.py'))['select_station'](u, check_tubes=True)
             message = 'Four station bindings and three indoor tube parameters checked. All four parts selected.'
@@ -172,6 +176,7 @@ def register():
     for key, title in [('Preview','Align All Dish Previews to Saved SARO'),
                        ('S03','Add or Check S-03 Mount on Selected SARO Owner'),
                        ('Array','Add or Check 26 Other Dish Mounts on Selected SARO Owner'),
+                       ('Lamps','Add or Check 18 Gas Station Light Mounts'),
                        ('Check','Check Dish Mounts or Gas Station Before Saving')]:
         entry = u.ToolMenuEntry(name='S47Source'+key,type=u.MultiBlockType.MENU_ENTRY)
         entry.set_label(title)

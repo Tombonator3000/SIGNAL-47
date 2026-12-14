@@ -1,5 +1,6 @@
 // Unreal only (departs from the web version): the free models placed in the world, see S47Props.h.
 #include "S47Props.h"
+#include "S47StationLampMount.h"
 #include "S47CalicheAccess.h"
 #include "S47LampLift.h"
 #include "Components/MaterialBillboardComponent.h"
@@ -998,10 +999,57 @@ void AS47Props::AddSwing(UStaticMeshComponent* C, const TSharedPtr<FJsonObject>&
 	Swings.Add(S);
 }
 
+// Optional complete set per fixture. Never mix a partial set with positional defaults.
+static bool StationMounts(UStaticMeshComponent* Root, const FString& Id,
+	const TArray<TSharedPtr<FJsonValue>>& Lights, TArray<US47StationLampMount*>& Out)
+{
+	TInlineComponentArray<US47StationLampMount*> All(Root->GetOwner());
+	if (All.IsEmpty()) return true;
+	if (All.Num() != Lights.Num()) return false;
+	for (int32 Index = 0; Index < Lights.Num(); ++Index)
+	{
+		const FString Name = FString::Printf(TEXT("StationLamp%02d"), Index);
+		const FName Tag(*FString::Printf(TEXT("S47Lamp.%s.%02d"), *Id, Index));
+		auto** Match = All.FindByPredicate([Tag](const US47StationLampMount* M)
+			{ return IsValid(M) && M->ComponentTags.Num() == 1 && M->ComponentTags[0] == Tag; });
+		if (!Match) return false;
+		auto* M = *Match;
+		const TArray<TSharedPtr<FJsonValue>>* Point = nullptr;
+		if (!Lights[Index]->AsObject()->TryGetArrayField(TEXT("at"), Point)) return false;
+		const auto& P = *Point;
+		if (P.Num() != 3) return false;
+		const FVector Base = S47Three::ToUE(P[0]->AsNumber(), P[1]->AsNumber(), P[2]->AsNumber());
+		// S47StationLook classifies ceiling, cooler and storefront by SSL::Room.
+		// A source moved across that boundary would silently switch power/colour roles.
+		if (Id == TEXT("gasInsideTubes"))
+		{
+			const FBox Room(S47Three::ToUE(-10.144, 1.5055, 1.2925), S47Three::ToUE(-.544, 4.61, 12.8725));
+			if (Room.IsInsideOrOn(Base) != Room.IsInsideOrOn(M->GetRelativeLocation())) return false;
+		}
+		if (M->GetName() != Name || M->IsEditorOnly() || !M->IsRegistered() || M->GetAttachParent() != Root
+			|| !M->GetAttachSocketName().IsNone() || M->IsUsingAbsoluteLocation() || M->IsUsingAbsoluteRotation()
+			|| M->IsUsingAbsoluteScale() || !M->GetRelativeTransform().IsValid()
+			|| !M->GetRelativeRotation().IsNearlyZero(.0001) || !M->GetRelativeScale3D().Equals(FVector::OneVector,.00001)
+			|| FVector::Dist(M->GetRelativeLocation(), Base) > 50.00001
+			|| !FMath::IsFinite(M->BrightnessScale) || M->BrightnessScale < 0.f || M->BrightnessScale > 2.f) return false;
+		Out.Add(M);
+	}
+	return true;
+}
+
 void AS47Props::AddLit(UStaticMeshComponent* C, int32 Node, const TSharedPtr<FJsonObject>& J)
 {
 	AS47Web* W = Web.Get();
 	if (!W || !C) return;
+	const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+	J->TryGetArrayField(TEXT("lights"), A);
+	TArray<US47StationLampMount*> Mounts;
+	if (A && W->TownLevel && C->GetOwner() != W && !Placed.IsEmpty() && Placed.Last().Comp.Get() == C
+		&& !StationMounts(C, Placed.Last().Id, *A, Mounts))
+	{
+		UE_LOG(LogS47Props, Error, TEXT("S47 invalid station light mounts on %s. Using the original fixture locations and brightness. Check the source level."), *Placed.Last().Id);
+		Mounts.Reset();
+	}
 	FLit L;
 	L.Comp = C;
 	L.Node = Node;
@@ -1037,8 +1085,7 @@ void AS47Props::AddLit(UStaticMeshComponent* C, int32 Node, const TSharedPtr<FJs
 		L.Glows.Add(G);
 	}
 	// the lights: rect sources in the model's own terms, attached to it
-	const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
-	if (J->TryGetArrayField(TEXT("lights"), A)) for (const TSharedPtr<FJsonValue>& V : *A)
+	if (A) for (const TSharedPtr<FJsonValue>& V : *A)
 	{
 		const TSharedPtr<FJsonObject> O = V->AsObject();
 		auto Vec = [&O](const TCHAR* K, const FVector& D) { const TArray<TSharedPtr<FJsonValue>>* X = nullptr; return O->TryGetArrayField(K, X) && X->Num() == 3 ? FVector((*X)[0]->AsNumber(), (*X)[1]->AsNumber(), (*X)[2]->AsNumber()) : D; };
@@ -1054,7 +1101,8 @@ void AS47Props::AddLit(UStaticMeshComponent* C, int32 Node, const TSharedPtr<FJs
 		URectLightComponent* R = NewObject<URectLightComponent>(C, LampName);
 		R->SetupAttachment(C);
 		R->SetMobility(EComponentMobility::Movable);
-		R->SetRelativeLocation(S47Three::ToUE(At));
+		const auto* Mount = Mounts.IsEmpty() ? nullptr : Mounts[L.Lamps.Num()];
+		R->SetRelativeLocation(Mount ? Mount->GetRelativeLocation() : S47Three::ToUE(At));
 		R->SetRelativeRotation(S47Three::DirToUE(Face).GetSafeNormal().Rotation());
 		R->SetSourceWidth(float(Wd * 100.0));
 		R->SetSourceHeight(float(Ht * 100.0));
@@ -1076,6 +1124,14 @@ void AS47Props::AddLit(UStaticMeshComponent* C, int32 Node, const TSharedPtr<FJs
 		FLit::FLamp Lamp;
 		Lamp.Light = R;
 		Lamp.Lumens = float(Num(O, TEXT("lumens"), 500.0));
+		if (Mount)
+		{
+			Lamp.Lumens *= Mount->BrightnessScale;
+#if !UE_BUILD_SHIPPING
+			UE_LOG(LogS47Props, Display, TEXT("S47 station source %s %02d at %s lumens=%.3f registered=%d"),
+				*Placed.Last().Id, L.Lamps.Num(), *R->GetRelativeLocation().ToString(), Lamp.Lumens, int32(R->IsRegistered()));
+#endif
+		}
 		Lamp.Flicker = float(Num(O, TEXT("flicker"), 0.0));
 		Lamp.FileColour = Lamp.Colour = FLinearColor(float(Col.X), float(Col.Y), float(Col.Z)); // (SetLitLook's starting point)
 		L.Lamps.Add(Lamp);

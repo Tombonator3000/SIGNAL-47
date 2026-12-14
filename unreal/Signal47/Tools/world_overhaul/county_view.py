@@ -50,6 +50,7 @@ def check_sources(world):
     inventory = station['plan'](CONTENT.parent/'Config/Props/town.json')
     for key, actor in parts.items():
         station['validate'](u, actor, town, key, *inventory[key])
+    station['audit_lamps'](u, parts)
     station['check_inside_tubes'](u, parts['gasInsideTubes'].static_mesh_component)
     require(find('N1243').static_mesh_component.static_mesh, 'road')
     print('S47VIEW source actors',len(actors),'SARO',shell.get_actor_location(),'gas',parts['gasStation'].get_actor_location())
