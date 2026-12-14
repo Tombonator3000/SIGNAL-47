@@ -2,6 +2,8 @@
 
 **Overlevering 14. desember 2026 · Linux/Vulkan · Etappe 6 pågår.** UE 5.9.0 har bygget spillmodulen, lagret og gjenåpnet SARO og nådd hovedmenyen med Vulkan. D335 på 5.8.4 er fortsatt standard. Behold dette skillet til den nye Linux-pakken har bestått kontrollene nedenfor.
 
+**Gjeldende rekkefølge** · 6, deretter [6B – nytt terreng, veinett og gråbokser](Etappe-6B.md), så 7 med operatørrommet. [Åpne den oppdaterte Codex-prompten](Codex.md). Dette erstatter eldre rekkefølge i arkivet.
+
 **Neste oppdrag** er å prøve vanlig Freeform med en egen profil, lukke spillet og teste Fortsett. Før et varig motorbytte må siste stasjonskode følge med. Bruk [den tekniske oppskriften](Proevemigrering.md) for å finne testkopien, gjenskape forsøket og gå tilbake ved feil.
 
 Denne mappen samler plan, testresultater, arbeidslister og en separat kompatibilitetspatch. GitHub-grenen main ved opprettelsen (`1cb2f0253`) er eldre enn den lokale utviklingsgrenen. En nedlasting av dokumentene alene gjenskaper ikke kildekoden, de private spilldataene eller installasjonen. Revisjoner nedenfor viser til prosjektets lokale Git-historikk.
@@ -33,7 +35,7 @@ Numrene følger World & SARO Overhaul. Underpunktene 2A–2D og 3–5 i migrerin
 
 ## Etappe 6 · Redigerbar verden
 
-**Førsteprioritet er SARO med samtlige bygninger og antennefelt samt bensinstasjonen.** Deretter kommer veiene, kinoen, radiostasjonen og trafoen. Motellet og bolighusene i Caliche skal bygges om senere. Behold eksisterende funksjoner og utsett særarbeid der med mindre en feil blokkerer spilling, lagring eller prioriterte områder. Dette vedtaket går foran eldre krav om detaljkontroll overalt.
+**Bevar SARO med alle sidebygninger og antenner, bensinstasjonen og radiostasjonen.** Etappe 6 sikrer eksisterende spillfunksjoner og motorbyttet. Bruk gamle veier, kino, trafo og øvrige bygg som referanse. Utsett detaljarbeid på innhold som skal erstattes. Reparér feil som blokkerer spilling, lagring eller leveranse.
 
 - **2A–2D.** CalicheCounty_Main samler Caliche_TerrainRoads, Caliche_Outposts, Caliche_Town, SARO_Observatory og CalicheWorld_Art. Et kontrollert hovedkart hadde 82 ankere og 366 560 instanser i 98 HISM-grupper. Fylkesoversikten er til oversikt og valg. Rediger de riktige kildeaktørene og spill fra hovedkartet.
 - **6.1 · Plassering.** Faste deler har flyttet fra generering til kart. Bevar stabile identiteter, redigerbare materialer, lys og modellvalg. Dokumenter gjenværende kodeeiere. Ikke kjør full regenerering over redigerte kart. Bevar avvisning ved feil og vern mot duplikater.
@@ -61,16 +63,24 @@ Numrene følger World & SARO Overhaul. Underpunktene 2A–2D og 3–5 i migrerin
 - [ ] **M6** Bygg Linux-målet uten editormoduler. Kjør prosjektets leveransekontroll, cook, pakking og røykprøve med egen profil. Gjenta de redigerte plasseringene i pakken. Test filintegritet og retur til D335. Dokumenter restfeil og få uavhengig kontroll.
 - [ ] **M7** Når kravene er bestått, oppdater motorstier, startskript, versjonsbinding, CI, veiledning, STATUS, TODO, DECISIONS og arbeidskø samlet. Først da kan 5.9 bli standard. Ved blokkering behold D335 og registrer første konkrete feil. Etappe 6 lukkes bare med leveransebevis.
 
+## Etappe 6B · Ny spillverden i samme prosjekt
+
+- [ ] Mål referanseruten og sammenlign to høydeprofiler og traséer. Juster bygg og tomter samtidig med terrenget.
+- [ ] Spilltest SARO → bensinstasjon → radiostasjon → SARO. Behold originalkartet og alle tre fungerende steder.
+- [ ] Bygg resten som gråbokser med reelle spillkoblinger. Erstatt eldre høyde- og plasseringskode trinnvis. Test terreng, vegetasjon, kjøring, hendelser, eldre lagringer, Fortsett og pakke før kartbytte.
+
+Følg [6B.1–6B.5 og akseptprøvene](Etappe-6B.md). M7 gjelder motorversjonen. 6B.5 gjelder standardkartet.
+
 ## Etappe 7 · Operatørrommet setter standarden
 
-Etter godkjent etappe 6 begynner vi med operatørbord, CRT, radio og én kabel. Finn årsaken til lavt detaljnivå før utskifting. Sammenlign nøytral geometri, teksturinnlasting, LOD, materialer, lys og lokal visning mot TV. Gjør deretter hele rommet spillbart. **Tom godkjenner rommet i spill før bred utrulling.** Fortsett med SARO inne, ute, antennefelt, bensinstasjonen og 300 m vei, terreng og resten av Caliche.
+Etter godkjent etappe 6B begynner vi med operatørbord, CRT, radio og én kabel. Finn årsaken til lavt detaljnivå før utskifting. Sammenlign nøytral geometri, teksturinnlasting, LOD, materialer, lys og lokal visning mot TV. Gjør deretter hele rommet spillbart. **Tom godkjenner rommet i spill før bred utrulling.** Fortsett med SARO inne, ute, antennefelt, bensinstasjonen og 300 m vei, terreng og resten av Caliche.
 
 Bruk [kvalitetsmetoden](Arkiv/Kvalitet.txt) ved hver visuelle endringsrunde. Ta fire faste vinkler i øyehøyde og nærbilder fra 30–50 cm dag og natt. Gå ruten fra døren via CRT og mottaker til utsynet over antennene og tilbake. Se selv på kontaktarkene. Logg kamera, lys, profil og ytelse. Rett konkrete avvik og gjenta berørte bilder. Vis Tom før/etter, kort spillrunde med original lyd og målt kostnad.
 
 | Del | Arbeid og aksept |
 |---|---|
 | 7A | Bevar verktøyene fra etappe 6. Gjør hele redigeringsrunden repeterbar for enkeltobjekter og instanser. |
-| 7B | Prøv Landscape, Edit Layers, splines, PCG, vegetasjon, HISM og dekaler. Undersøk svevende bil, feil retning, veiskjøter og natur i asfalt. |
+| 7B | Finpuss terrenget fra 6B med materialer, naturvariasjon, HISM og dekaler. Undersøk svevende bil, feil retning, veiskjøter og natur i asfalt. |
 | 7C | Sammenlign Lumen, refleksjoner, virtuelle skygger, eksponering og fargetemperatur. Prøv strømbrudd, lokal tåke, Melkeveien, stjerner og skyen mot vinden. |
 | 7D | Styr Niagara-støv, sand, insekter, damp, røyk, gnister og UFO-hendelser. Bevar lange rolige perioder. |
 | 7E | Gjenbruk egne modeller først. Bruk Blender, Python og Geometry Nodes til kantprofiler, kabler, skruer og rister. Sjekk PBR, UV, ruhet, glass, kontakt, slitasje og Nanite. Vurder Abandoned Village-kirken separat med rettigheter og fluktruter. |

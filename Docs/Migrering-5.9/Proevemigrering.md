@@ -85,4 +85,4 @@ grep 'COLD_REOPEN_59_OK' "$D/cold.log"
 
 ## Oppdrag til neste økt
 
-> Fortsett SIGNAL / 47 etter den dokumenterte 5.9-prøven. Sjekk først om Tom spiller. Finn siste lokale 5.8-revisjon og uferdig arbeid, verifiser lysrettingene og legg inn bare relevante 5.9-tilpasninger i en isolert kopi. Start på første åpne punkt i M1–M7. Beskytt D335 og eksisterende lagringer. Før kort bevis per bygg. Etter godkjent etappe 6 starter etappe 7 med operatørrommet. Søk alltid i prosjektbiblioteket og ressursoversikten, ved lyd også lydkartet. Gi Tom før/etter-bilder og spillbar prøve før bred utrulling.
+Følg [oppdatert Codex-prompt](Codex.md). Etter M1–M7 følger [etappe 6B](Etappe-6B.md) før den visuelle etappe 7. Skill mellom motorbytte og bytte av standardkart. Hold originalverdenen tilgjengelig for sammenligning og retur.
