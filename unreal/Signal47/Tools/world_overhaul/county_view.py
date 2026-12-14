@@ -42,12 +42,17 @@ def check_sources(world):
         return matches[0]
     shell = find('saro_v2_exteriorArch')
     require((shell.get_actor_location()-u.Vector(*SARO)).length() < 10000, 'SARO not at highway')
-    for part in ['gasStation','gasInsideTubes','gasCanopyTubes','gasSignFaces']:
-        obj = find('Store_' + part)
-        require((obj.get_actor_location()-u.Vector(798334,206491,394)).length()<10000 and
-                obj.static_mesh_component.static_mesh, 'store binding ' + part)
+    # Town streams at identity. Use the same GUIDs, meshes and walk plan as the
+    # source editor check. Never change selection or write the streamed sublevel.
+    station = runpy.run_path(str(Path(__file__).with_name('select_station.py')))
+    town = u.GameplayStatics.get_streaming_level(world, ROOT + 'Caliche_Town').get_loaded_level()
+    parts = station['owners'](actors)
+    inventory = station['plan'](CONTENT.parent/'Config/Props/town.json')
+    for key, actor in parts.items():
+        station['validate'](u, actor, town, key, *inventory[key])
+    station['check_inside_tubes'](u, parts['gasInsideTubes'].static_mesh_component)
     require(find('N1243').static_mesh_component.static_mesh, 'road')
-    print('S47VIEW source actors',len(actors),'SARO',shell.get_actor_location(),'gas',find('Store_gasStation').get_actor_location())
+    print('S47VIEW source actors',len(actors),'SARO',shell.get_actor_location(),'gas',parts['gasStation'].get_actor_location())
     return shell
 
 

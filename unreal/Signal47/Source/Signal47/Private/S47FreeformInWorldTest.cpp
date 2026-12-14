@@ -7,7 +7,9 @@
 #include "S47Main.h"
 #include "S47Flow.h"
 #include "S47Web.h"
+#include "S47ArrayPoseAudit.h"
 #include "S47World.h"
+#include "S47Drive.h"
 #include "S47Walker.h"
 #include "S47UI.h"
 #include "S47Three.h"
@@ -530,61 +532,38 @@ void FS47FreeformInWorldTest::Step(double Dt)
   if(!Check(Aligned==12&&Aligned==F.AvailableDishCount()&&!F.ArrayBlocked(),TEXT("all twelve working dishes pointed at the requested pulsar and ready to measure")))return;
   if(FParse::Param(FCommandLine::Get(),TEXT("S47ArrayPoseAudit")))
   {
-   const bool Shift998=FParse::Param(FCommandLine::Get(),TEXT("S47ArrayPoseShift10"));
-   const auto& Rig998=M->Web->DishRig();
-   const double Size998=Rig998.MeshScale;
-   const FVector Delta998=M->Web->Vec(TEXT("s47.web.s03.delta"),FVector::ZeroVector);
-   TArray<UPrimitiveComponent*> Parts998;
-   M->Web->DishComponents(Parts998);
-   if(!Check(Parts998.Num()==4&&M->Web->Area()==TEXT("saro")&&FMath::IsFinite(Size998)&&Size998>0.
-      &&M->Web->HasPath(TEXT("s47.web.s03.delta"))==Shift998&&!Delta998.ContainsNaN()
-      &&Delta998.Equals(FVector(0.,0.,Shift998?.10:0.),1.e-6),TEXT("AnyDish array and requested S-03 placement")))return;
-   const TCHAR* Role998[]={TEXT("Base"),TEXT("Azimuth"),TEXT("Elevation"),TEXT("Dish")};
-   for(int32 J998=0;J998<4;++J998)
+   if(!S47AuditArrayPose(M->Web.Get(), FParse::Param(FCommandLine::Get(),TEXT("S47ArrayPoseShift10")),
+      FParse::Param(FCommandLine::Get(),TEXT("S47ArrayPadAudit")),
+      [this](bool Ok,const FString& Label){return Check(Ok,Label);}))return;
+  }
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47ArrayDriveMixed")))
+  {
+   // Sample the live Freeform leg only after initialization. Leave the owned truck parked.
+   IS47DriveArea* A=M->World->LegArea(TEXT("saro"));
+   if(!Check(A && M->IsFreeform() && M->World->Area==TEXT("saro"),TEXT("active SARO drive leg")))return;
+   for (const int32 N : {2, 6})
    {
-    auto* Part998=Cast<UInstancedStaticMeshComponent>(Parts998[J998]);
-    const FString Path998=FString::Printf(TEXT("/Game/RadioArray/%s/SM_AnyDish_%s.SM_AnyDish_%s"),
-       Rig998.bHuman?TEXT("AnyDish15"):TEXT("AnyDish"),Role998[J998],Role998[J998]);
-    if(!Check(IsValid(Part998)&&Part998->GetOwner()==M->Web.Get()&&Part998->IsRegistered()
-       &&Part998->IsVisible()&&!Part998->bHiddenInGame&&!Part998->GetOwner()->IsHidden()
-       &&Part998->GetInstanceCount()==27&&GetPathNameSafe(Part998->GetStaticMesh())==Path998,
-       FString::Printf(TEXT("AnyDish registered visible batch %s x27"),*Path998)))return;
-    for(int32 I998=0;I998<27;++I998)
+    const FS47Area Foot = M->Web->Rect(FString::Printf(TEXT("world.field.colliders[%d]"), N - 1));
+    const FVector Delta = M->Web->Vec(FString::Printf(TEXT("s47.web.s%02d.delta"), N));
+    const double X = M->Web->DishX(N - 1), Z = M->Web->DishZ(N - 1);
+    if (!Foot.bValid || FMath::Abs(Delta.Z) < .2 || FMath::Abs(X - (Foot.MinX + Foot.MaxX)*.5) > .0001
+     || FMath::Abs(Z - (Foot.MinZ + Foot.MaxZ)*.5) > .0001)
     {
-     const FString Id998=FString::Printf(TEXT("S-%02d"),I998+1);
-     const double K998=M->Web->DishScale(I998)*Size998;
-     const double A998=FMath::DegreesToRadians(M->Web->DishAz(I998));
-     const double E998=FMath::DegreesToRadians(M->Web->DishEl(I998));
-     // AnyDish modelling pivots in metres. Three +Y is the feed axis, UE +Z.
-     FVector At998=S47Three::ToUE(M->Web->DishX(I998),0.,M->Web->DishZ(I998));
-     if(FParse::Param(FCommandLine::Get(),TEXT("S47ArrayPadAudit")) && I998!=2)
-     {
-      // ARRAY5 private map: every ordinary dish has a distinct displacement in cm.
-      const int32 N=I998+1;
-      const FVector Delta((N%2?N:-N)*.01,0.,(N%3?28-N:N-28)*.01);
-      const auto* Mast=M->Web->Item(TEXT("mast:")+Id998);
-      const auto* Look=M->Web->Item(TEXT("look:")+Id998);
-      const auto Box=M->Web->Rect(FString::Printf(TEXT("world.field.colliders[%d]"),I998));
-      const auto AtPad=[&](double X,double Z){return FMath::Abs(X*100.-At998.X)<.01 && FMath::Abs(Z*100.-At998.Y)<.01;};
-      if(!J998 && !Check(M->Web->Vec(FString::Printf(TEXT("s47.web.s%02d.delta"),N)).Equals(Delta,.00001)
-        && Mast && Look && Box.bValid && AtPad((Box.MinX+Box.MaxX)*.5,(Box.MinZ+Box.MaxZ)*.5)
-        && AtPad((Mast->Min.X+Mast->Max.X)*.5,(Mast->Min.Z+Mast->Max.Z)*.5)
-        && AtPad((Look->Min.X+Look->Max.X)*.5,(Look->Min.Z+Look->Max.Z)*.5),
-        TEXT("moved pad, collision and both use targets ")+Id998))return;
-      if(!I998)At998=FVector(-4799.,-6573.,0.);
-     }
-     else if(I998==0)At998=FVector(-4800.,-6600.,0.);
-     if(I998==2)At998=FVector(950.,Shift998?-4190.:-4200.,0.);
-     At998.Z=(J998==0?0.:J998==1?62.:262.)*K998;
-     const FVector Side998=J998?FVector(FMath::Cos(A998),FMath::Sin(A998),0.):FVector::ForwardVector;
-     const FVector Axis998=J998<2?FVector::UpVector:FVector(Side998.Y*FMath::Cos(E998),-Side998.X*FMath::Cos(E998),FMath::Sin(E998));
-     FTransform T998=FTransform::Identity;
-     const bool Read998=Part998->GetInstanceTransform(I998,T998,true);
-     if(!Check(Read998&&M->Web->DishId(I998)==Id998
-        &&T998.IsValid()&&T998.GetLocation().Equals(At998,.01)&&T998.GetScale3D().Equals(FVector(K998),1.e-5)
-        &&T998.GetUnitAxis(EAxis::X).Equals(Side998,1.e-5)&&T998.GetUnitAxis(EAxis::Z).Equals(Axis998,1.e-5),
-        FString::Printf(TEXT("AnyDish %s %s remote=%d world=%s axis=%s"),*Id998,Role998[J998],
-         int32(M->Web->DishRemoteAvailable(I998)),*T998.GetLocation().ToString(),*T998.GetUnitAxis(EAxis::Z).ToString())))return;
+     Check(false,FString::Printf(TEXT("invalid drive fixture S-%02d"),N));return;
+    }
+    for (const int32 Side : {-1, 1})
+    {
+     FS47DriveController Probe(nullptr, A);
+     // The controller's reference truck has 2.65 m half-length.
+     const double Stop = Side > 0 ? Foot.MaxZ + 2.65 : Foot.MinZ - 2.65;
+     const double Start = Stop + Side * 4.;
+     Probe.Place(FVector(X, A->Height(X, Start), Start), Side > 0 ? 0. : UE_DOUBLE_PI);
+     for (int32 Step = 0; Step < 1200 && Probe.LastStop.IsEmpty(); ++Step)
+      Probe.Update(1./120., {0., .4}, FVector2D::ZeroVector);
+     const double Gap = Side * (Probe.Pos.Z - Stop);
+     const FString Shape = FString::Printf(TEXT("a box x %.2f..%.2f z %.2f..%.2f"), Foot.MinX, Foot.MaxX, Foot.MinZ, Foot.MaxZ);
+     if (!Check(Probe.LastStop.EndsWith(Shape) && Gap >= -.0001 && Gap < .06 && FMath::Abs(Probe.Pos.X-X) < .01,
+      FString::Printf(TEXT("array drive contact S-%02d side=%d gap=%.5f %s"), N, Side, Gap, *Probe.LastStop))) return;
     }
    }
   }
@@ -659,4 +638,67 @@ void FS47FreeformInWorldTest::Step(double Dt)
   Finish(true,TEXT("receiver search and outdoor music stream passed; human listening remains unverified"));return;
  }
 
+}
+
+bool S47AuditArrayPose(AS47Web* Web, bool Shift998, bool MixedPads,
+                       TFunctionRef<bool(bool, const FString&)> Check)
+{
+   if(!Check(IsValid(Web) && Web->DishCount()==27,TEXT("complete array for pose audit")))return false;
+   const auto& Rig998=Web->DishRig();
+   const double Size998=Rig998.MeshScale;
+   const FVector Delta998=Web->Vec(TEXT("s47.web.s03.delta"),FVector::ZeroVector);
+   TArray<UPrimitiveComponent*> Parts998;
+   Web->DishComponents(Parts998);
+   if(!Check(Parts998.Num()==4&&Web->Area()==TEXT("saro")&&FMath::IsFinite(Size998)&&Size998>0.
+      &&Web->HasPath(TEXT("s47.web.s03.delta"))==Shift998&&!Delta998.ContainsNaN()
+      &&Delta998.Equals(FVector(0.,0.,Shift998?.10:0.),1.e-6),TEXT("AnyDish array and requested S-03 placement")))return false;
+   const TCHAR* Role998[]={TEXT("Base"),TEXT("Azimuth"),TEXT("Elevation"),TEXT("Dish")};
+   for(int32 J998=0;J998<4;++J998)
+   {
+    auto* Part998=Cast<UInstancedStaticMeshComponent>(Parts998[J998]);
+    const FString Path998=FString::Printf(TEXT("/Game/RadioArray/%s/SM_AnyDish_%s.SM_AnyDish_%s"),
+       Rig998.bHuman?TEXT("AnyDish15"):TEXT("AnyDish"),Role998[J998],Role998[J998]);
+    if(!Check(IsValid(Part998)&&Part998->GetOwner()==Web&&Part998->IsRegistered()
+       &&Part998->IsVisible()&&!Part998->bHiddenInGame&&!Part998->GetOwner()->IsHidden()
+       &&Part998->GetInstanceCount()==27&&GetPathNameSafe(Part998->GetStaticMesh())==Path998,
+       FString::Printf(TEXT("AnyDish registered visible batch %s x27"),*Path998)))return false;
+    for(int32 I998=0;I998<27;++I998)
+    {
+     const FString Id998=FString::Printf(TEXT("S-%02d"),I998+1);
+     const double K998=Web->DishScale(I998)*Size998;
+     const double A998=FMath::DegreesToRadians(Web->DishAz(I998));
+     const double E998=FMath::DegreesToRadians(Web->DishEl(I998));
+     // AnyDish modelling pivots in metres. Three +Y is the feed axis, UE +Z.
+     FVector At998=S47Three::ToUE(Web->DishX(I998),0.,Web->DishZ(I998));
+     if(MixedPads && I998!=2)
+     {
+      // ARRAY5 private map: every ordinary dish has a distinct displacement in cm.
+      const int32 N=I998+1;
+      const FVector Delta((N%2?N:-N)*.01,0.,(N%3?28-N:N-28)*.01);
+      const auto* Mast=Web->Item(TEXT("mast:")+Id998);
+      const auto* Look=Web->Item(TEXT("look:")+Id998);
+      const auto Box=Web->Rect(FString::Printf(TEXT("world.field.colliders[%d]"),I998));
+      const auto AtPad=[&](double X,double Z){return FMath::Abs(X*100.-At998.X)<.01 && FMath::Abs(Z*100.-At998.Y)<.01;};
+      if(!J998 && !Check(Web->Vec(FString::Printf(TEXT("s47.web.s%02d.delta"),N)).Equals(Delta,.00001)
+        && Mast && Look && Box.bValid && AtPad((Box.MinX+Box.MaxX)*.5,(Box.MinZ+Box.MaxZ)*.5)
+        && AtPad((Mast->Min.X+Mast->Max.X)*.5,(Mast->Min.Z+Mast->Max.Z)*.5)
+        && AtPad((Look->Min.X+Look->Max.X)*.5,(Look->Min.Z+Look->Max.Z)*.5),
+        TEXT("moved pad, collision and both use targets ")+Id998))return false;
+      if(!I998)At998=FVector(-4799.,-6573.,0.);
+     }
+     else if(I998==0)At998=FVector(-4800.,-6600.,0.);
+     if(I998==2)At998=FVector(950.,Shift998?-4190.:-4200.,0.);
+     At998.Z=(J998==0?0.:J998==1?62.:262.)*K998;
+     const FVector Side998=J998?FVector(FMath::Cos(A998),FMath::Sin(A998),0.):FVector::ForwardVector;
+     const FVector Axis998=J998<2?FVector::UpVector:FVector(Side998.Y*FMath::Cos(E998),-Side998.X*FMath::Cos(E998),FMath::Sin(E998));
+     FTransform T998=FTransform::Identity;
+     const bool Read998=Part998->GetInstanceTransform(I998,T998,true);
+     if(!Check(Read998&&Web->DishId(I998)==Id998
+        &&T998.IsValid()&&T998.GetLocation().Equals(At998,.01)&&T998.GetScale3D().Equals(FVector(K998),1.e-5)
+        &&T998.GetUnitAxis(EAxis::X).Equals(Side998,1.e-5)&&T998.GetUnitAxis(EAxis::Z).Equals(Axis998,1.e-5),
+        FString::Printf(TEXT("AnyDish %s %s remote=%d world=%s axis=%s"),*Id998,Role998[J998],
+         int32(Web->DishRemoteAvailable(I998)),*T998.GetLocation().ToString(),*T998.GetUnitAxis(EAxis::Z).ToString())))return false;
+    }
+   }
+   return true;
 }

@@ -2,6 +2,7 @@
 #include "S47Office.h"
 #include "S47OfficeOwned.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "S47WorldLife.h"
 #include "S47Sky.h"
 #if !UE_BUILD_SHIPPING
@@ -5059,6 +5060,32 @@ void FS47FreeformTest::Step(double Dt)
  if(FParse::Param(FCommandLine::Get(),TEXT("S47ShopBasketTest")))
  {
   if(Age>120){Finish(false,TEXT("bounded store basket test timeout"));return;}
+  // VIEW4 private Town. The flicker slot should still inherit the editor's lit tube
+  // after each real Continue, including the last one away from the store.
+  if((Stage==8705||Stage==87054||Stage==8706||Stage==8708)
+     && FParse::Param(FCommandLine::Get(),TEXT("S47StoreTubeContinue")))
+  {
+   if(M->World->bBusy)return;
+   const bool InStore=Stage!=8708;
+   for(const TCHAR* Id:{TEXT("gasStation"),TEXT("gasInsideTubes"),TEXT("gasCanopyTubes"),TEXT("gasSignFaces")})
+   {
+    UStaticMeshComponent* Part=AS47Props::PlacedMesh(Id);
+    AActor* RootOwner=IsValid(Part)?Part->GetOwner():nullptr;
+    const FName OwnerKey(*(FString(TEXT("S47TownPart.store."))+Id));
+    if(!IsValid(RootOwner)||!RootOwner->ActorHasTag(OwnerKey)||RootOwner->GetRootComponent()!=Part
+       ||!Part->IsRegistered()||!Part->GetStaticMesh()||RootOwner->IsHidden()==InStore
+       ||!RootOwner->GetActorEnableCollision()||Part->GetCollisionEnabled()!=ECollisionEnabled::QueryOnly)
+    {Finish(false,FString::Printf(TEXT("lost station binding after Continue: %s"),Id));return;}
+    if(FCString::Strcmp(Id,TEXT("gasInsideTubes"))==0)
+    {
+     const auto* Tube=Cast<UMaterialInstanceDynamic>(Part->GetMaterial(2));
+     if(Part->GetMaterialIndex(TEXT("M_InTubeFlicker"))!=2||!IsValid(Tube)
+        ||GetPathNameSafe(Tube->Parent.Get())!=TEXT("/Game/Free/Town/gas_station/Materials/M_InTube.M_InTube"))
+     {Finish(false,TEXT("edited flicker slot lost its lit parent on Continue"));return;}
+    }
+   }
+   UE_LOG(LogTemp,Display,TEXT("S47 store restored stage%d roots=4 flickerParent=M_InTube"),Stage);
+  }
   // -S47StoreCollisionCheck extends the basket route in the migrated town with the default lift variants.
   auto StoreCollision=[&](bool InTown)
   {
