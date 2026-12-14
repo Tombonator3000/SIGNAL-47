@@ -1,0 +1,153 @@
+Historisk lesekopi 14.12.2026 fra Docs/Design/World/WorldAndSaroOverhaul/PLAN.md
+Henvisninger gjelder originalmappen. Se migreringsplanen for gjeldende rekkefølge.
+
+# SIGNAL / 47 — Totalplan: World & SARO Overhaul
+
+**Status:** Gjeldende (vedtatt retning 9. desember 2026; starter etter Night Shift D330/D331) · **Gjelder:** Freeform, SARO, Caliche County, verdensgrafikk, Niagara FX og sammenhengende gameplay-løkke i Unreal 5.8 · **Sist kontrollert:** 9. desember 2026.
+
+Denne planen gjelder den samlede visuelle og spilltekniske løftingen av Freeform-verdenen, SARO og Caliche County etter at Night Shift D330/D331 er ferdig levert og installert. Grunnlaget bygger videre på [designbibelen](../../../DesignBible-2026-10-27/DESIGNBIBEL.md), [kunstbibelen](../../ART_BIBLE.md), [web-modellrevisjonen](../../WEB_MODEL_AUDIT.md), [NattForNatt-planen](../NattForNatt/PLAN.md), [30-nettersbuen](../UFOHistorie30/README.md), [vindoppskriften](../Vind/OPPSKRIFT.md) og [PCG Caliche-planen](../PCG_Caliche/PLAN.md).
+
+---
+
+## 1. Mål, identitet og én sammenhengende verden (Caliche County 1986)
+
+SIGNAL / 47 er **kosmisk etterforskning med psykologisk skrekk og skjul/flukt** i Caliche County, New Mexico, 1986. Spillet har tre moduser som tilhører **nøyaktig samme fylke, samme by og samme tidslinje**:
+
+1. **Freeform / SARO (hovedspillet):** Du er den nye nattevakten på radioobservatoriet **SARO** etter at forgjengeren Reyes forsvant. Du bruker ekte 1980-talls instrumenter på SARO (PC-er, terminaler, 27-antenne-arrayet, 1420.405 MHz-mottaker, telex, båndopptaker, fotolab), fanger opp avvik og kjører ut i fylket med **SARO-07** for å undersøke fysisk med kamera, radio og lommelykt — mens aliens og kryptider gradvis kommer nærmere og beboerne i Caliche prøver å leve videre som om ingenting skjer (tørr, mørk *Night Vale*-humor).
+2. **Night Shift (Caliche Service):** Foregår på den samme bensinstasjonen i utkanten av Caliche. Du hører samme **1420 AM Night Line**-sending på diskradioen, møter de samme rare naboene og kopiene som prøver å passere som dem, og finner Reyes sine UV-spor etter etterforskningen fra SARO.
+3. **INVASION:** Bonusmodusen for natta da alt faktisk smeller.
+
+Når hele verden kjører på den samme UE5.8-renderingen, med de samme 1986-materialene, ekte terreng-innramming og vaiende strømledninger, blir Freeform, Night Shift og INVASION **ett visuelt og tematisk univers**.
+
+---
+
+## 2. Hva vi redder vs. hva vi skroter (ikke start fra scratch)
+
+Vi kaster ikke fungerende kjerne­systemer som ville tatt måneder å gjenoppbygge. Vi skiller skarpt mellom infrastruktur som bevares og visuell/kode­messig gjeld som fjernes:
+
+### Bevares og videreutvikles
+- **`AS47Web` kun som usynlig anker-, gangsone-, dør- og save-database** (`1 456` referanser i `Private/`): Dør-ID-er, gangsoner (`annex.zone.corridor` m.fl.), interaksjonsankre og lagring/Fortsett forblir intakte slik at eksisterende interaksjoner og regresjonstester ikke knuses.
+- **Eksisterende SARO-PC-er og 27-antenne-arrayet:** PC-skjermer, terminaler, telex, 1420.405 MHz-mottaker, båndopptaker, fotolab/kamera og styringen av de 27 parabolene beholdes som funksjonell spillkjerne.
+- **Kjøretøy (`SARO-07`), vær-/døgnsyklus, lydmotor + 18 GB lydbank (`~/Assets/ultimate-sfx`) og Night Shift D330/D331.**
+- **Ekte redigerbar Unreal art-sublevel (`.umap`):** Vi innfører `Content/Signal47/Maps/CalicheWorld_Art.umap` (lastet automatisk ved `BeginPlay` og kokt med i `MapsToCook`) for landskapspynt, mesaer, steiner, gjerder, dekaler, lys og foliage. Da kan både Tom og agentene redigere miljøet direkte i Unreal Editor (Foliage-pensel / PCG / drag-and-drop) og lagre med `Ctrl+S` uten at C++ overskriver plasseringene.
+- **Eksisterende asset-bank på over 34 GB lokalt og i `Content/`:** Bl.a. `~/Assets/fab-20261116`, `fab-20261123`, `fab-20261126`, `signal47-free` (6,9 GB), `vintage-liminal` (2,8 GB), `townremodel-20261118` (1,7 GB), `~/Desktop/SIGNAL 47/FAB`, samt eksisterende `Content/Licensed/`, `Content/DesertPlants/`, `Content/Mesas/`, `Content/Nature/`, `Content/SaroFleet/`, `Content/FieldStation/`, `Content/MotelV2/`, `Content/MesaDiner/` og `Content/FarmBuildings/`.
+
+### Skrotes / erstattes
+- **All web-rendering i `S47Web.cpp` og tilhørende moduler:** `M_WebTone`-tonemapperen, tvunget global `BloomIntensity = 0.f`, `AmbientOcclusionIntensity = 0.f`, tvunget `AEM_Manual` og kamera-vendte `M_WebGlow`-billboards (brukt i 14+ filer).
+- **Web-geometri og `BasicShapes`-klosser:** `/Game/Web/Geo/`-blokker og `/Engine/BasicShapes/`-primitiver (`Cube`, `Cylinder`, `Sphere`, `Plane` lastet i 147 C++-filer), inkludert stive 12-segments sylinder-kabler i `S47HighwayPower.cpp` og primitive UFO-skrog/kuler/spor i `S47FreeformDirector.cpp`.
+- **SARO-lappeteppet:** De 37 separate `S47Saro*.cpp`-filene som lapper bokser og skilt oppå gammel `Annex.ts`/`Exterior.ts`-geometri fases ut til fordel for ett samlet, PBR-bakt **SARO V2**-skall.
+- **CVar-eksplosjonen og overlappende hendelsessystemer:** `1 285` `TAutoConsoleVariable`-brytere og konkurrerende løkker i `S47FreeformDirector.cpp` (4 235 linjer), `S47Freeform.cpp` (9 957 linjer) og `S47Happenings.cpp` (10 243 linjer) fryses og konsolideres rundt én tydelig natt-tilstandsmaskin.
+
+---
+
+## 3. Visuelt mål & realistisk avgrensning
+
+De to vedlagte referansebildene fra Tom er låst visuell fasit for dagslys/skumring, materialer, silhuetter og hvordan bygg sitter i ørkenterrenget:
+
+![Referanse 1: Town Hall, værbitt treverk, tett mesa og lavt gyllent lys](Referanser/ref_01_townhall_mesa_light.jpg)
+
+![Referanse 2: Grusvei, vaiende strømledninger, tett vegetasjon og klippevegg](Referanser/ref_02_dirt_road_powerlines_mesa.jpg)
+
+### Syv konkrete UE5.8-grep som gir denne kvaliteten
+1. **Ekte Unreal post-process & atmosfære:** ACES-tonemapper, ekte Bloom (`BM_SOG`, terskel `> 1.0`), GTAO-kontaktskygger, lav sol/skumringsvinkel med volumetrisk dis og eksponering per sone.
+2. **Ekte redigerbar art-sublevel (`CalicheWorld_Art.umap`):** Lar oss plassere mesaer, vegetasjon, steiner, dekaler og set-dressing direkte i Unreal Editor med Foliage-pensel og permanent `Ctrl+S` i stedet for å gjette hundrevis av koordinater i C++.
+3. **Tette mesaer og klippevegger rett bak stedene:** Bryter horisonten og fjerner «flatt 3D-plan»-følelsen.
+4. **Levende veier med bakketopper og svinger:** Myke S-svinger og naturlige stigninger/søkk i terrenget i stedet for linjalrette strekninger, med grus-/asfalt-skulder, grøft og skråninger som følger samme vei-spline og høydefunksjon.
+5. **«Grounding» der bygg møter bakke:** Ingen vegg eller stolpe stikker rett ned i en naken tekstur; kanter pakkes inn med stein, grus, hjulspor-dekaler, gjerder, yucca og tørt ørkengress.
+6. **Ekte PBR-materialer fra eksisterende bibliotek + Blender-heltemodeller:** Slitt tre, rusten bølgeblikk, puss/betong med skittmasker og skikkelige avfasninger i alle nærfelt.
+7. **Vaiende strømledninger (WPO-vindshader) og levende nærmiljø-Niagara:** Dynamisk bevegelse i vind og lyskjegler uten tung fysikkostnad.
+
+### Tetthet over areal (realistisk produksjonsramme)
+Vi skal **ikke** prøve å detaljere `100 km²` tomt landskap. Vi konsentrerer terrenginnramming, foliage, vei og PBR-oppgradering rundt **6 hovedsteder** som spilleren faktisk besøker og kjører mellom:
+1. **SARO + 27-antenne-arrayet**
+2. **Caliche hovedgate** (bensinstasjon/Night Shift, Mesa Diner, kirke/rådhus, sheriff/1420 AM)
+3. **Sierra Motor Court (Motel)**
+4. **Alderete-gården**
+5. **Station 01 / Substasjon**
+6. **Hovedveikorridoren** som binder disse sammen
+
+---
+
+## 4. Gjennomføringsplan i 6 etapper (Etappe 0–5)
+
+### Etappe 0: Nullpunkt, Asset-katalog & 1986-fotoreferanser
+- **Mål:** Dokumentert utgangspunkt før kode- eller modelldiff.
+- **Arbeid:**
+  - Ta rene Unreal før-skjermbilder av de 6 hovedstedene (SARO ute/kontrollrom/korridor, Caliche gate, Motel, Gård, Station 01, vei med strømstolper).
+  - Kryssjekk innholdet i `~/Assets/` og `~/Desktop/SIGNAL 47/FAB` mot radene i [web-modellrevisjonen](../../WEB_MODEL_AUDIT.md) slik at eide FAB/Cosmos/Free-assets velges først.
+  - Generer/lås 1986 fotorealistiske komposisjonsreferanser for SARO ute, SARO kontrollrom, SARO anneks og nøkkelbygg (etter samme arbeidsmåte som Night Shift D330).
+- **Akseptanse:** Komplett før-bildeserie, verifisert asset-kartlegging og låste referansebilder under `Docs/Design/World/WorldAndSaroOverhaul/Referanser/`.
+
+### Etappe 1: Global UE5 AAA-rendering, redigerbar art-sublevel & vaiende strømledninger
+- **Mål:** Hele Caliche County får ekte UE5-lys, kontrast, kontaktskygger, levende strømnett i vinden — og en ekte redigerbar `.umap`-art-sublevel i Unreal Editor.
+- **Berørte nøkkelfiler:** `S47Web.cpp` (rundt linje `916–945`), `S47Lighting.cpp` (rundt linje `582–612`), `S47StationLook.cpp`, `S47Look86.cpp`, `S47TownRemodel.cpp`, `S47HighwayPower.cpp` (rundt linje `256–356`), `Config/DefaultEngine.ini` / `DefaultGame.ini` (`MapsToCook`), `Content/Signal47/Maps/CalicheWorld_Art.umap`, samt lys-/glow-kilder i `S47LineLights.cpp`, `S47StreetLamps.cpp`, `S47Neon.cpp`, `S47UfoPresentation.cpp` og `S47BigNight.cpp`.
+- **Leveranser:**
+  - Skru av `M_WebTone` globalt og gjenopprett Unreals ACES-tonemapper, ekte `BM_SOG`-bloom (terskel `> 1.0`) og GTAO/kontaktskygger (ikke bare inne i `GS47ShopVolume`/`GS47OutVolume`).
+  - Sett opp rene sone-postprocessvolumer (SARO inne, SARO ute, ørken/vei, Caliche, gård) og kalibrer nattehimmel/skumringsdis mot `Referanser/ref_01_townhall_mesa_light.jpg`.
+  - Start utfasing av `M_WebGlow`-sprites til fordel for ekte emissive materialer + Bloom.
+  - **Ekte redigerbar art-sublevel (`CalicheWorld_Art.umap`):** Opprett og strøm inn `Content/Signal47/Maps/CalicheWorld_Art.umap` automatisk sammen med `AS47Web` (og sørg for at den ligger i `MapsToCook` i pakkeinnstillingene så pakkede Linux-bygg får den med). Legg inn tydelige editor-referanseankre/skalamarkører for de 6 nøkkelstedene (SARO, Caliche, Motel, Gård, Station 01, vei) slik at Tom kan åpne kartet direkte i Unreal Editor, flytte props/mesaer/dekaler, male foliage og lagre permanent med `Ctrl+S` uten at C++ overskriver det.
+  - **Vaiende strømledninger:** Bytt ut de 12 stive `/Engine/BasicShapes/Cylinder`-segmentene per spenn i `S47HighwayPower.cpp` med buet kabel-mesh/`USplineMeshComponent` med vertex-vekt `sin(π · U)` (`0` ved isolatorer, `1` midt på spennet) og en lett **World Position Offset (WPO)** vindshader koblet til vindstyrken fra `S47WeatherLive` og [vindoppskriften](../Vind/OPPSKRIFT.md).
+- **Akseptanse:** Før/etter-bilder fra SARO, vei og Caliche i dagslys, skumring og natt; verifisert at `CalicheWorld_Art.umap` kan redigeres i Unreal Editor, lagres med `Ctrl+S` og lastes likt i både PIE og pakket bygg; verifiserbar kabelsvai i vind og storm med minimal FPS-kostnad (testet både rolig natt og storm).
+
+### Etappe 2: Landskap, levende veier, mesaer & «grounding» på de 6 nøkkelstedene
+- **Mål:** Bort med linjalrette veier, flat horisont og nakne byggkanter — verden skal bølge naturlig og sitte fysisk i New Mexico-ørkenen slik som `Referanser/ref_02_dirt_road_powerlines_mesa.jpg`, bygget i `CalicheWorld_Art.umap` der manuell/Foliage-redigering hører hjemme.
+- **Leveranser:**
+  - **Levende veier (høydeprofil opp/ned + naturlige svinger):**
+    - *Årsak i dag:* `S47RoadShape.cpp` har bare små mikro-bølger (`1,1 m / 0,7 m / 0,4 m` over hundrevis av meter) og nesten linjalrett hovedlinje, selv om `S47RoadTerrain.cpp` allerede har en Catmull-Rom-spline (`FCatmullRom`) og `S47Relief.cpp` har reliefftabeller (`FReliefTable`/`FFootTable`).
+    - *Høydeprofil opp og ned (bakketopper & arroyos/søkk):* Forsterk bølge-/ryggprofilen i `S47RoadShape.cpp` og `S47Relief.cpp` på frie strekninger (f.eks. `3–8 m` slake høydevariasjoner over `150–300 m`, pluss tydelige tørre elveleier/`WashAt` med kulvert og skilt), mens flate byggeplasser rundt eksisterende ankre (SARO, Motel, Diner/Caliche, Gård, Station 01) beholdes beskyttet via jevn `Smooth`-overgang.
+    - *Myke S-svinger og kurvede sideveier:* Erstatt linjalrette strekninger mellom ankerpunktene med myke, naturlige Catmull-Rom-kurver i `S47RoadTerrain.cpp` (hovedvei SARO ↔ Motel ↔ Caliche, pluss snirklete grusveier ut til Gården, Station 01 og feltsteder) med realistisk skulder, grøft, hjulspor og klippe-/jordskråninger i innersvinger.
+    - *Én sannhetskilde:* Terrengmesh, veidekke/kollisjon for `SARO-07`, veiskulder/foliage, NPC-trafikk og de vaiende strømstolpene i `S47HighwayPower.cpp` skal lese plassering og høyde fra den **samme** sentrale vei-splinen og høydefunksjonen, slik at ingenting svever eller kuttes av terrenget.
+  - **Mesaer, dekaler & vegetasjon («grounding» i `CalicheWorld_Art.umap`):**
+    - Plasser tette mesa- og klippeformasjoner (`Content/Mesas/`, importert FAB-stein XL) i `CalicheWorld_Art.umap` rundt SARO, veikorridoren, gården og Caliche for å bryte flate silhuetter.
+    - Legg grus-/asfalt-overganger, hjulspor, støv-/oljeflekk-dekaler og grunnmurs-skitt (`M_Fab1116_AsphaltLot`, `MI_Fab1123_LotGravel`, dekaler) rundt bygg, stolper og gjerder.
+    - Mal og plasser eide planter og steiner (`DesertPlants`, `Nature`, `RouteNature`, `dead_shrubs`, `xeric_grass`, `shrub_greasewood`, `pile_rock_small`) med Unreals **Foliage-pensel / PCG** i `CalicheWorld_Art.umap` i naturlige klynger langs veikant, gjerdelinjer (`SM_Yard_FencePost`) og grunnmurer (se [PCG Caliche-planen](../PCG_Caliche/PLAN.md)), og skjul gammel web-flora (`flora:saro`) og web-bakker.
+- **Akseptanse:** Prøvekjøring i `SARO-07` over hele strekningen SARO ↔ Motel ↔ Caliche ↔ Gård/Station 01 med synlige bakketopper, myke S-svinger, hel bakkekontakt på hjulene og strømstolper/kabler som følger vei og terreng rent; pluss side-om-side bildesammenligning mot `ref_01` og `ref_02` uten «svevende» eller råkantede bygg mot flatt plan, og verifisert redigerbarhet i `CalicheWorld_Art.umap`.
+
+### Etappe 3: SARO V2 — Helhetlig remodellering med bevarte PC-er og 27-antenne-array
+- **Mål:** Erstatt blokk-lappeteppet på SARO med ett helhetlig, PBR-bakt 1986-observatorium som følger byggeregelen i `AGENTS.md` (to rutevalg, forbindelsesdører, siktbrudd, flukt i begge retninger).
+- **Bygger på:** Punkt **S1–S20** i [web-modellrevisjonen](../../WEB_MODEL_AUDIT.md).
+- **Leveranser:**
+  - **Eksteriør & interiørskall:** Ny modulær 1986 Blender-modell for hovedbygget utvendig (S1–S2), fotolabskuret (S5), kontrollrommet (S13) og anneks/korridor (S17), teksturert med 4K PBR-kart og gjenbruk av `Content/Licensed/Saro1986/`, `SaroInteriors/`, `SaroFleet/` og FAB-overflater.
+  - **Helte-konsoller (S14) én om gangen:** Modellert med ekte avfasninger, brytere, kabler og slitasjemasker etter referansepakke-regelen — **med 100 % bevarte skjermflater, PC-UI, terminaler, 1420.405 MHz-mottaker, telex, båndopptaker og 27-antenne-arrayet (S8/S10)**.
+  - **Kodeopprydding:** Skjul gammel `/Game/Web/Geo/`-grafikk i SARO når SARO V2 er aktiv, behold kun `AS47Web`-ankre/gangsoner, og pensjoner overflødige `BasicShapes`-lappefiler blant de 37 `S47Saro*.cpp`-filene.
+- **Akseptanse:** Fungerende PC-bruk, terminaler, array-styring, fotolab og alle dører/fluktruter testet i spill, kombinert med visuell godkjenning av alle SARO-rom inne og ute.
+
+### Etappe 4: Caliche-byen, Motel, Gård, feltsteder & Niagara FX i hele verden
+- **Mål:** Fjerne gjenværende `TEMP`-bokser, primitive vesener/UFO-er og døde lys over hele fylket.
+- **Leveranser:**
+  - Erstatt gjenstående `TEMP`- og `BasicShapes`-objekter fra del 2–5 i [web-modellrevisjonen](../../WEB_MODEL_AUDIT.md):
+    - `S47TownSites.cpp` (TrailerPark med eksisterende `TrailerPark`/Tripo-campere etter ny UV/PBR, Breather, Baca, kirkegård)
+    - `S47FarmWorld.cpp` & `S47Places.cpp` (vannkar, gjerder, grind, Saucer Rock, feltrekvisitter)
+    - Station 01 (`s47.look.Station01Fix`, gjerde/skur/terrengrelieff) og gjennomgang av Motel/Caliche-gate for gjenværende web-mesher.
+  - Bytt ut `BasicShapes`-UFO-skrog (`Cylinder`), lamper (`Sphere`), orbs (`Sphere`) og bakkespor (`Cylinder`) i `S47FreeformDirector.cpp` (`L394–447`) med skikkelige PBR-mesher.
+  - **Niagara FX overalt:** Portér nærmiljø-effekter fra `S47CalicheFx.cpp` (`NS_S47_ShopDust`, `NS_S47_DesertDrift`, `NS_S47_CarExhaust`, `NS_S47_ArcSparks`) til SARO kontrollrom, parabol-tunet, SARO-07 og feltstedene, og re-kalibrer `NS_S47_Ufo`, `NS_S47_Glow`, `NS_S47_SkyFlare`, `NS_S47_Strike` og `NS_S47_Rain` for ACES + Bloom.
+- **Akseptanse:** Alle 6 nøkkelsteder uten synlige `TEMP`/`BasicShapes`-klosser; tydelige og balanserte Niagara-effekter på både SARO, kjøretøy og fenomener.
+
+### Etappe 5: Freeform Natt 1–7 konsekvenskobling & D332-leveranse *(Fullført i D332 / `0.9.332`, commit `cad31a436`)*
+- **Levert i D332:** Opprydding av gamle brytere i `S47FreeformDirector.cpp`, kobling av 1420 AM- og Caliche-beboerreaksjoner (`S47NightLine.cpp`, `S47Townsfolk.cpp`, `S47BigNight.cpp`) for Natt 1–7, full `gate.py`, pakket verifisering og installasjon til `~/Games/Signal47/Linux`.
+
+### Etappe 6: Fullt redigerbar UE 5.8 `.umap`-verden («Bake & Detach») + VotV-hendelsesmotor & Aktiv Hive-lokker *(Vedtatt 10. desember 2026)*
+- **Mål:** Kombiner to løft som forsterker hverandre direkte:
+  1. **Redigerbar UE 5.8-verden («Bake & Detach»):** Migrer statisk verdensgeometri, terreng, veier, statiske lys og feltankre fra runtime `BeginPlay`-spawning (`/Engine/Maps/Entry` + `AS47Web`) til et lett hovedkart (`Content/Signal47/Maps/CalicheCounty_Main.umap` som `GameDefaultMap`/`EditorStartupMap`) med modulære, redigerbare sublevels (`CalicheWorld_Art.umap`, `Caliche_TerrainRoads.umap`, `SARO_Observatory.umap`, `Caliche_Town.umap`, `Caliche_Outposts.umap`), ekte UE5.8 Streaming/HLOD/Lumen/VSM/NavMesh og `Tag`/`ActorLabel`-kobling mot C++ — uten visuell regresjon og uten å brekke dører, PC-er, lagring/Fortsett eller Night Shift.
+  2. **Freeform VotV-hendelsesmotor & Aktiv Hive-lokker på ekte `.umap`-ankre:** Legg om Freeform til Toms opprinnelige visjon — **tilfeldige, VotV-inspirerte felthendelser og en aktiv Hive-lokker som grunnmur**, ispedd **få, detaljerte skriptede storhendelser**:
+     - **Redigerbare feltankre i `.umap`:** Plasser navngitte/taggede hendelses- og tilskuerankre (`Seat`/`Stage`/lokker-punkter) direkte i sublevelene slik at de kan flyttes og lagres med `Ctrl+S` i Unreal Editor (som i VotV, se `votv.md`).
+     - **Én global opptatt-teller (`S47NightTally::Busy`):** Styrer gjensidig utelukkelse, trusselatmosfære/lyd og sovelås; opprydding i konkurrerende planleggere (`S47FreeformDirector`, `S47Freeform`, `S47Happenings`, `S47EarlyJN`) og streng CVar-frys.
+     - **Tilfeldige felt-tickers + aktiv Hive-lokker med ekte makt:** Uavhengige, datadrevne felt-tickers med tidsvindu/uke-port og «kun én gang»-flagg. Behold det beste fra `S47HiveCore`/`S47HiveLures` (personlighet, minne, radio-lekkasjer, `TruckWakes`, `OpenChannel`, falsk OPS-rapport), men la Hive **direkte spawne og holde** 3D-fenomenet ved et `.umap`-feltanker til spilleren ankommer, ser det (`S47Gaze`) og får tatt foto/feltprøve — med tydelig fysisk konsekvens neste natt på SARO, 1420 AM og hos beboerne.
+     - **Få, detaljerte skriptede storhendelser:** Utvalgte milepælsnetter reserverer den globale telleren og får full fokus, mens øvrige netter drives av SARO-rutine (skanne stjerner/signaler) + tilfeldige felthendelser og Hive-lokkere.
+- **Akseptanse:** Hele verden kan åpnes, redigeres og lagres direkte i Unreal Editor (`CalicheCounty_Main.umap`); 1:1 visuell paritet mot D332-referansebilder; 0 kollisjons-/dør-/Night Shift-regresjoner; full ende-til-ende spillprøve av tilfeldige felthendelser, aktiv Hive-lokker (signal/lokker → kjøretur → synlig ankerfenomen → `S47Gaze` + foto → merkbar konsekvens neste natt), skriptet storhendelse og Fortsett/lagring.
+
+---
+
+## 5. Organisering, arbeidsregler og verifiseringsport (Gauntlet-loop)
+
+- **Forutsetning før oppstart:** Night Shift D330/D331 må være ferdig verifisert, pakket og installert først.
+- **Parallelt agentteam + klare filansvar:**
+  - *Agent A (Lookdev/Shader/Niagara):* ACES, Bloom, GTAO, sonevolumer, WPO-vindshader, Niagara-kalibrering.
+  - *Agent B (Blender/PBR/Asset-gjenbruk):* `~/Assets/` + `FAB` + Blender-skall og helte-konsoller for SARO V2 og erstatning av `BasicShapes`.
+  - *Agent C (World/Terrain/Foliage/C++):* `S47HighwayPower.cpp`, landskapsinnramming, grounding, plassering i terrenget og opprydding i Freeform-regissøren.
+  - *Agent D (Uavhengig kode- + visuell kritiker / Gauntlet):* Sammenligner alltid Unreal runtime-bilder side om side mot `Referanser/ref_01_*`, `ref_02_*` og 1986-fotoreferansene, og godkjenner diff før merge.
+- **Ressurs- og kjørerammer:**
+  - Maks **4 arbeidskopier/worktrees** totalt (gjenbruk eksisterende kopier).
+  - All Unreal/GPU/Blender-render kjøres **strengt sekvensielt** via `q.py` (sjekk `pgrep -xc Signal47`).
+  - Minst **100 GB ledig diskplass** før større pakking/eksport.
+  - **Ingen ny etappe starter** før gjeldende etappe har vist før/etter-bilder i Unreal til Tom og passert `gate.py`.

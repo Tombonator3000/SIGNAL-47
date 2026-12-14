@@ -1,0 +1,36 @@
+Historisk lesekopi 14.12.2026 fra Docs/Design/World/SAROOperatorrom/Kvalitet.md
+Henvisninger gjelder originalmappen. Se migreringsplanen for gjeldende rekkefølge.
+
+# Operatørrommet i SARO – kvalitetsreferanse for SIGNAL / 47
+
+Vedtatt av Tom 14. desember 2026. Fast arbeidsmåte i [etappe 7](../../../Active/TODO.md#etappe-7) etter verifisert etappe 6. Selve rommet venter på godkjenning.
+
+## Første prøve i spill
+
+Gå fra døren til operatørplassen, les av CRT-en, bruk mottakeren, se ut mot antennefeltet og gå tilbake. Behold vanlig synsfelt, bevegelse og spilllyd. Sammenlign med fotografier av faktisk radioutstyr og arbeidsplasser fra perioden. Målet er en brukt, vedlikeholdt nattarbeidsplass i New Mexico våren 1986.
+
+## Fra Blender til spill
+
+1. Begynn med operatørbordet, CRT-en og én kabel. Ta førbilder i Unreal og noter mål, festepunkter, betjeningsflater og hvilke deler spilleren kan bruke. Søk i prosjektbiblioteket, ressursoversikten og ved lydbehov lydkartet. Kontroller rettigheter og gjenbruk egne deler først.
+2. Kombiner kompatible deler i Blender. Bruk Python eller Geometry Nodes der gjentakelser som skruer, ventilasjonsspor og kabelbunter sparer arbeid. Behold redigerbare kilder. Prioriter profil, tykkelse og kontaktflater før materialer. Bevar skala, pivot, materialspor og spillkoblinger ved eksport.
+3. Prøv lokal Blender-kontroll fra prosjektbiblioteket, `blender-asset-qa-lokalt-uten-sky`, med qa_check og kontaktark på en arbeidskopi. Sammenlign vanlig bilde, nøytral geometri og gjennomlysning fra siden og ovenfra. Kontroller skjermføtter mot bord, bordbein mot gulv, kabelgjennomføring og fri plass til spilleren. Mål mistenkelige gap og overlapp før retting. Skill tilsiktede innfestinger fra feil. Gjenta berørte bilder etter retting.
+4. Importer først i isolert Unreal-kart. Sammenlign samme utsnitt i spill og kontroller kollisjon, betjening, lys, lyd og ytelse. Utvid prøven til resten av rommet når bordet fungerer. Kontroller også lysarmaturer, glass og pakninger, lister, gulvslitasje, ventilasjon og takføringer.
+
+### AHa-3D som metodekilde
+
+Bruk [kontoreksempelet med Gallery og X-ray](https://github.com/KevinXu02/aha-3d/blob/main/docs/GETTING_STARTED.md) som mønster for sammenligning, retting og ny kontroll. Dokumenter hvilke feil gjennomlysning finner utover vanlige spillbilder, og tidsbruk. Behold en enkel lokal rutine der den dekker behovet.
+
+[Full rekonstruksjon fra video](https://github.com/KevinXu02/aha-3d) er et valgfritt forsøk med eget klarert opptak hvis rommål eller kameravinkler mangler. Avklar minnebehov først. Maskinen har Blender 5.2.2 og RTX 3080 med 10 GB, mens prosjektet sikter mot 24 GB. Kontroller [tredjepartsvilkår](https://github.com/KevinXu02/aha-3d/blob/main/THIRD_PARTY.md) før eventuell bruk. Ingen automatisk skyopplasting eller avhengighet av fal.
+
+## Fast metode i alle områder
+
+1. Ta førbilder i Unreal. Lagre fire kamerastillinger i spillerhøyde. I SARO brukes inngangen, operatørplassen, en skrå vinkel langs konsollen og utsynet fra vinduet tilbake mot døren. Ta nærbilder fra 30–50 cm av brytere, etiketter, kabelender og kontakt med gulv og bord. Gjenta i dagslys og nattlys. Logg bygg, kamera, klokkeslett, eksponering, oppløsning og grafikkprofil.
+2. Automatiser samme bilder etter hver visuelle endringsrunde. Åpne og vurder bildene side ved side. Gå også ruten fritt og se bak utstyr, i hjørner og langs skjøter. Se etter sveving, klipping, flimring og synlige detaljskifter. Sjekk lokal visning før eventuell sammenligning med TV-strømmen.
+3. Finn årsaken før ombygging. Bruk en nøytral materialvisning for å lese silhuett, målestokk, kantprofiler og kabelheng. Sjekk detaljnivå og teksturinnlasting. Prioriter avrundede kanter, festemidler, plugger og troverdige forbindelser der spilleren kommer nær. Følg ressursbiblioteket og lydkartet før valg.
+4. Kontroller PBR-materialer i skrålys. Skille mellom lakk, metall, glass, gummi og plast skal synes i refleksjon og ruhet. Bruk normal- og høydekart der de hjelper. Bryt repetisjon og legg håndslitasje ved grep, støv i fordypninger og lesbar tidsriktig merking.
+5. Vurder kontaktskygger, indirekte lys, fargetemperatur, CRT-glød og refleksjoner. Prøv strømbrudd. Sammenlign med og uten diskret optikk og hendelsesstyrte analoge feil. Bevar lesbare instrumenter. Lytt etter retning og avstand til vifter, elektronikk og antennemotorer, også gjennom døren. Sjekk at lyd og bilde følger strømtilstanden.
+6. Rett synlige avvik og ta berørte utsnitt på nytt. Før godkjenning gjentas hele ruten i spill med samme innstillinger. Sammenlign bildetid og hakking med utgangspunktet. Kontroller interaksjon, kollisjon, fri passasje, lagring og Fortsett. Automatiske tester alene gir ingen visuell godkjenning.
+
+## Godkjenning og gjenbruk
+
+Vis Tom før/etter-par, en kort spillrunde med original lyd, ytelsesforskjell og åpne avvik. Registrer bygg, lenke til bevis og Toms uttrykkelige godkjenning i prosjektstatus før bred utrulling. Behold godkjente opptak og innstillinger som sammenligningsgrunnlag. Bruk samme detaljnivå og kontrollmetode i resten av SARO, ved antennefeltene og i [Caliche](../CalichePilot/README.md), deretter i resten av spillet. Tilpass lys, lyd og slitasje til hvert sted.

@@ -1,0 +1,293 @@
+diff --git a/unreal/Signal47/Signal47.uproject b/unreal/Signal47/Signal47.uproject
+index f53b45940..b5a4530ad 100644
+--- a/unreal/Signal47/Signal47.uproject
++++ b/unreal/Signal47/Signal47.uproject
+@@ -2,3 +2,3 @@
+ 	"FileVersion": 3,
+-	"EngineAssociation": "UE_5.8",
++	"EngineAssociation": "5.9",
+ 	"Category": "",
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47AlienAgenda.cpp b/unreal/Signal47/Source/Signal47/Private/S47AlienAgenda.cpp
+index dbed9c340..902c83411 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47AlienAgenda.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47AlienAgenda.cpp
+@@ -866,3 +866,3 @@ namespace S47AlienAgenda
+ {
+- static FString FollowKey(const FFollow& F){return F.Place.IsEmpty()?FString::Printf(TEXT("#%d"),FMath::FloorToInt(FMath::Fmod(FMath::Fmod(F.Deg,360.)+360.,360.)/30.)):F.Place;}
++ static FString FollowKey(const FFollow& F){return F.Place.IsEmpty()?FString::Printf(TEXT("#%d"),FMath::FloorToInt32(FMath::Fmod(FMath::Fmod(F.Deg,360.)+360.,360.)/30.)):F.Place;}
+  static bool Newer(const FFollow& A,const FFollow& B){return A.Night!=B.Night?A.Night>B.Night:A.Clock>B.Clock;}
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47Answer.cpp b/unreal/Signal47/Source/Signal47/Private/S47Answer.cpp
+index 6db43c1e1..9f77bf58d 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47Answer.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47Answer.cpp
+@@ -181,3 +181,3 @@ void FS47Answer::Deliver(FCall& Cl)
+ 		FString::Printf(TEXT("An unscheduled printout from the monitor channel, %s at %s: %d pulses, %.2f seconds apart, %.1f dB over the noise, from AZ %.0f EL %.0f. The array was held there off schedule the night before, %d minutes. Nothing is scheduled there."),
+-			*Date, *S47AnswerLocal::ClockOf(Cl.At).Left(5), Pulses, S47AnswerLocal::Interval, Cl.Level, Cl.Az, Cl.El, FMath::FloorToInt(Cl.Held / 60)));
++			*Date, *S47AnswerLocal::ClockOf(Cl.At).Left(5), Pulses, S47AnswerLocal::Interval, Cl.Level, Cl.Az, Cl.El, FMath::FloorToInt32(Cl.Held / 60)));
+ 	UE_LOG(LogS47Answer, Display, TEXT("S47: answer: printout delivered, %d pulses at %.1f dB (%s)"), Pulses, Cl.Level, bOnPoint ? TEXT("on position") : TEXT("sidelobe"));
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47Attention.cpp b/unreal/Signal47/Source/Signal47/Private/S47Attention.cpp
+index fee64fbaa..6ac6f1d11 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47Attention.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47Attention.cpp
+@@ -492,3 +492,3 @@ void FS47Attention::Gains(double Dt)
+   {
+-   const FString Key=FString::Printf(TEXT("%s@%d,%d"),*Area,FMath::RoundToInt(S.At.X/10.),FMath::RoundToInt(S.At.Z/10.));
++   const FString Key=FString::Printf(TEXT("%s@%d,%d"),*Area,FMath::RoundToInt32(S.At.X/10.),FMath::RoundToInt32(S.At.Z/10.));
+    if(Dist<=MarksIn||(Dist<=MarksOut&&NearMarks.Contains(Key)))
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47BrokeJourneyTest.cpp b/unreal/Signal47/Source/Signal47/Private/S47BrokeJourneyTest.cpp
+index f9f40faa0..913c441b9 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47BrokeJourneyTest.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47BrokeJourneyTest.cpp
+@@ -87,3 +87,3 @@ TArray<FString> S47BrokeJourney::Plan(int32 Debt,int32 CardPay,int32 RelayPrice,
+  L.Add(FString::Printf(TEXT("17:00, day 15: the Jeep stuck to the axle in the mud by the stock tank, 1.3 km south of SARO; budget $0, requisition $%d; no relay in stock and a burnt command relay at one antenna (11 of 27 on remote); the winch would be $95 at OPS and is not fitted"),Debt));
+- L.Add(FString::Printf(TEXT("17:00 to 17:%02d: dug out with the spade, %.0f game minutes, $0"),FMath::RoundToInt(DigMinutes),DigMinutes));
++ L.Add(FString::Printf(TEXT("17:00 to 17:%02d: dug out with the spade, %.0f game minutes, $0"),FMath::RoundToInt32(DigMinutes),DigMinutes));
+  L.Add(TEXT("17:25 to about 18:30: the drive home, about 1.5 km (across the grade, the highway north, the ramp): about 2.5 real minutes, 65 game minutes by day"));
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47DevWaves.cpp b/unreal/Signal47/Source/Signal47/Private/S47DevWaves.cpp
+index c81f90917..f0e9b8159 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47DevWaves.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47DevWaves.cpp
+@@ -428,3 +428,3 @@ namespace S47DevWavesLocal
+     if(H->GotK>.01f&&!H->Got.IsEmpty())Small(H->Got,Phos(FMath::Min(1.f,H->GotK)));
+-    if(H->bCrate&&!bDead)Small(FString::Printf(TEXT("SUPPLY CRATE %d M"),FMath::RoundToInt(H->CrateM)),Phos(.95f));
++    if(H->bCrate&&!bDead)Small(FString::Printf(TEXT("SUPPLY CRATE %d M"),FMath::RoundToInt32(H->CrateM)),Phos(.95f));
+     if(H->bBot)Small(TEXT("BOT AT THE TRIGGER"),Mute(.8f));
+@@ -516,3 +516,3 @@ namespace S47DevWavesLocal
+     }
+-    if(bDead)Line(FString::Printf(TEXT("NEW ROUND IN %d  %c  ESC QUITS TO TITLE"),FMath::Max(1,FMath::CeilToInt(H->DeadLeft)),TCHAR(0x00B7)),FVector2f(Mid.X,L.Card.Max.Y-(12.f+7.f*L.SmallDot)*K),L.SmallDot,.5f,Mute(.95f*CK));
++    if(bDead)Line(FString::Printf(TEXT("NEW ROUND IN %d  %c  ESC QUITS TO TITLE"),FMath::Max(1,FMath::CeilToInt32(H->DeadLeft)),TCHAR(0x00B7)),FVector2f(Mid.X,L.Card.Max.Y-(12.f+7.f*L.SmallDot)*K),L.SmallDot,.5f,Mute(.95f*CK));
+    }
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47Dossier.cpp b/unreal/Signal47/Source/Signal47/Private/S47Dossier.cpp
+index 273a224a6..d54939c6b 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47Dossier.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47Dossier.cpp
+@@ -1486,3 +1486,3 @@ FString YouAt(const FStudy& One)
+  if(Km.Contains(TEXT("47")))Km=FString::FromInt(ShownNight(FMath::RoundToInt(K)));
+- return FString::Printf(TEXT("%s KM AT %03d"),*Km,You::Brg(FMath::RoundToInt(Deg)));
++ return FString::Printf(TEXT("%s KM AT %03d"),*Km,You::Brg(FMath::RoundToInt32(Deg)));
+ }
+@@ -1500,3 +1500,3 @@ TArray<FString> YouWhere(const TArray<FStudy>& Log,int32 Most)
+   if(!Up.IsEmpty()&&Up.Len()<=40&&LintWords(TArray<FString>{Up}).IsEmpty()){Key=TEXT("p:")+Up;Words=Up;}
+-  else if(const FString At=YouAt(One);!At.IsEmpty()){Key=FString::Printf(TEXT("g:%d:%d"),FMath::RoundToInt(One.RoadX/500.),FMath::RoundToInt(One.RoadZ/500.));Words=At;}
++  else if(const FString At=YouAt(One);!At.IsEmpty()){Key=FString::Printf(TEXT("g:%d:%d"),FMath::RoundToInt32(One.RoadX/500.),FMath::RoundToInt32(One.RoadZ/500.));Words=At;}
+   else continue;
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47DreadBlink.cpp b/unreal/Signal47/Source/Signal47/Private/S47DreadBlink.cpp
+index 8ebcc11bd..2d7130f0e 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47DreadBlink.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47DreadBlink.cpp
+@@ -211,3 +211,3 @@ void FS47DreadBlink::Fire()
+ 	M->RequestAutosave();
+-	UE_LOG(LogTemp, Display, TEXT("S47: dread blink night %d lost %d min (%s), %s to %s, %s (%d of %d)"), Night, FMath::RoundToInt(Mins), WhyName(PendingWhy),
++	UE_LOG(LogTemp, Display, TEXT("S47: dread blink night %d lost %d min (%s), %s to %s, %s (%d of %d)"), Night, FMath::RoundToInt32(Mins), WhyName(PendingWhy),
+ 		*S47DreadBlinkLocal::Hm(Safe), *S47DreadBlinkLocal::Hm(Wake), *Lamp, A->BlinksHad(), Most);
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47EastWingProps.cpp b/unreal/Signal47/Source/Signal47/Private/S47EastWingProps.cpp
+index c908963de..8542187d5 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47EastWingProps.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47EastWingProps.cpp
+@@ -296,3 +296,3 @@ bool FS47EastWingProps::Build(US47Main* Main,TArray<TWeakObjectPtr<USceneCompone
+  bBuilt=true;
+- UE_LOG(LogS47EastWingProps,Display,TEXT("S47: east wing furnishing: %d instances, %d distinct imported models, %d powered emissive slots; actual roll-up door supplied by shell"),UE_ARRAY_COUNT(Layout),Meshes.Num(),Emission.Num());
++ UE_LOG(LogS47EastWingProps,Display,TEXT("S47: east wing furnishing: %d instances, %d distinct imported models, %d powered emissive slots; actual roll-up door supplied by shell"),int32(UE_ARRAY_COUNT(Layout)),Meshes.Num(),Emission.Num());
+  return true;
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47Enlarger.cpp b/unreal/Signal47/Source/Signal47/Private/S47Enlarger.cpp
+index 93b6059d5..80b1978bd 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47Enlarger.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47Enlarger.cpp
+@@ -203,3 +203,3 @@ FString FS47Enlarger::Developed(const FString& ShotId)
+ 		FS47AlbumShot Probe; Probe.Id = Frame->Id; Probe.bUnavailable = Frame->bUnavailable;
+-		Probe.Targets.Add(TPair<FString, FVector2D>(FString::Printf(TEXT("%s%d:%s"), FS47FreeformDirector::SmallPrefix, FMath::RoundToInt(Find.Size / Find.Power * 10000), *Find.Claim), Find.FrameAt));
++		Probe.Targets.Add(TPair<FString, FVector2D>(FString::Printf(TEXT("%s%d:%s"), FS47FreeformDirector::SmallPrefix, FMath::RoundToInt32(Find.Size / Find.Power * 10000), *Find.Claim), Find.FrameAt));
+ 		FVector2D ClaimAt(.5, .5); int32 Reward = 0;
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47FreeformDirector.cpp b/unreal/Signal47/Source/Signal47/Private/S47FreeformDirector.cpp
+index a8f7f9fa5..9302bc64f 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47FreeformDirector.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47FreeformDirector.cpp
+@@ -3158,3 +3158,3 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
+   const auto* FigHad=Claims.FindByPredicate([&FigKey](const FPhotoClaim& C){return C.Id==FigKey;});
+-  if(FigSize>=SmallSubject&&FigSize<.025&&!(FigHad&&FigHad->bPaid))Shot.Targets.Add({FString::Printf(TEXT("%s%d:%s"),SmallPrefix,FMath::RoundToInt(FigSize*10000),*FigKey),FigAt});
++  if(FigSize>=SmallSubject&&FigSize<.025&&!(FigHad&&FigHad->bPaid))Shot.Targets.Add({FString::Printf(TEXT("%s%d:%s"),SmallPrefix,FMath::RoundToInt32(FigSize*10000),*FigKey),FigAt});
+   UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: first hour: the hay door's figure on frame %s, size %.3f%s"),*Shot.Id,FigSize,FigSize>=SmallSubject&&FigSize<.025?TEXT(", kept for the enlarger"):TEXT(""));
+@@ -3387,3 +3387,3 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
+   // Nothing to make out on the print; what is too small for it is kept with the frame (ENLARGE-20261108, EnlargedSubject).
+-  if(!SmallKey.IsEmpty())Shot.Targets.Add({FString::Printf(TEXT("%s%d:%s"),SmallPrefix,FMath::RoundToInt(SmallSize*10000),*SmallKey),SmallAt});
++  if(!SmallKey.IsEmpty())Shot.Targets.Add({FString::Printf(TEXT("%s%d:%s"),SmallPrefix,FMath::RoundToInt32(SmallSize*10000),*SmallKey),SmallAt});
+   if(ShutterShot==Shot.Id&&ShutterKind==uint8(S47PhotoLoop::EShot::Unknown)&&PendingOrds.IsEmpty())ShutterKind=uint8(SmallKey.IsEmpty()?S47PhotoLoop::EShot::Empty:S47PhotoLoop::EShot::Speck); // FELT-0212
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47FreeformWorld.cpp b/unreal/Signal47/Source/Signal47/Private/S47FreeformWorld.cpp
+index 6d4e67c89..3084a98f8 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47FreeformWorld.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47FreeformWorld.cpp
+@@ -643,3 +643,3 @@ FString FS47FreeformWorld::PumpDisplay() const
+  if(bPumping)return FString::Printf(TEXT("SARO / REGULAR\nTANK %.2f / %.0f\nSALE $%d / %.2f\nNEXT %.2f / $1\n%.0f%% / E STOP"),Fuel,TankCap(),PumpPaid,PumpVolume,PumpIncrement(Fuel,PumpRemaining,TankCap(),FuelPerDollar()),FMath::Clamp(PumpElapsed/2.,0.,1.)*100.);
+- const double Volume=PumpVolumeFor(Fuel,TankCap());return FString::Printf(TEXT("SARO / REGULAR\nTANK %.2f / %.0f\nUP TO %.2f / $%d\nE START / E STOP\nLAST $%d / %.2f"),Fuel,TankCap(),Volume,FMath::CeilToInt(Volume/FuelPerDollar()-.00001),PumpPaid,PumpVolume);
++ const double Volume=PumpVolumeFor(Fuel,TankCap());return FString::Printf(TEXT("SARO / REGULAR\nTANK %.2f / %.0f\nUP TO %.2f / $%d\nE START / E STOP\nLAST $%d / %.2f"),Fuel,TankCap(),Volume,FMath::CeilToInt32(Volume/FuelPerDollar()-.00001),PumpPaid,PumpVolume);
+ }
+@@ -2307,3 +2307,3 @@ FString FS47FreeformWorld::Label(const FString& Id) const
+   if(bPumping)return FString::Printf(TEXT("Stop fuel / tank %.2f / %.0f / delivered %.2f / $%d"),Fuel,TankCap(),PumpVolume,PumpPaid);
+-  const double Volume=PumpVolumeFor(Fuel,TankCap());return Volume<.00001?TEXT("REGULAR / service truck tank full"):FString::Printf(TEXT("REGULAR / fill up to %.2f / $%d / tank %.2f of %.0f"),Volume,FMath::CeilToInt(Volume/FuelPerDollar()-.00001),Fuel,TankCap());
++  const double Volume=PumpVolumeFor(Fuel,TankCap());return Volume<.00001?TEXT("REGULAR / service truck tank full"):FString::Printf(TEXT("REGULAR / fill up to %.2f / $%d / tank %.2f of %.0f"),Volume,FMath::CeilToInt32(Volume/FuelPerDollar()-.00001),Fuel,TankCap());
+  }
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47Main.cpp b/unreal/Signal47/Source/Signal47/Private/S47Main.cpp
+index e28eb9e58..eb6726e4a 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47Main.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47Main.cpp
+@@ -516,3 +516,3 @@ void US47Main::InitRadio()
+ 		{
+-			TownSeen.Add(TEXT("ev:boy")); TownSeen.Add(FString::Printf(TEXT("mark:boy@%d"), FMath::RoundToInt(Story ? Story->Clock() : Radio->Clock)));
++			TownSeen.Add(TEXT("ev:boy")); TownSeen.Add(FString::Printf(TEXT("mark:boy@%d"), FMath::RoundToInt32(Story ? Story->Clock() : Radio->Clock)));
+ 			if (Story) Story->Note(Story->ClockText(false) + TEXT(". Night Line, 1420. A boy calling about a star with a tail, low in the south, and a light over the mesa. From his father's ranch. He said it was July."));
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47MidnightCounter.cpp b/unreal/Signal47/Source/Signal47/Private/S47MidnightCounter.cpp
+index 1238070cb..8a403adb3 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47MidnightCounter.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47MidnightCounter.cpp
+@@ -1722,3 +1722,3 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
+ 			FString::Printf(TEXT("Midnight claimed accounts: served copies close their accounts, capped at %d of %d over 60 contracts; locals every night, night one opens on a local"),
+-				UE_ARRAY_COUNT(Accounts) - MinLivingAccounts, UE_ARRAY_COUNT(Accounts)));
++				int32(UE_ARRAY_COUNT(Accounts)) - MinLivingAccounts, int32(UE_ARRAY_COUNT(Accounts))));
+ 	}
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47MidnightCrew.cpp b/unreal/Signal47/Source/Signal47/Private/S47MidnightCrew.cpp
+index e7bb751c2..4d78f72d0 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47MidnightCrew.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47MidnightCrew.cpp
+@@ -91,3 +91,3 @@ FString FS47MidnightCrew::Readout(int32 Who) const
+ 	{
+-		if(Helping==Who) return FString::Printf(TEXT("Being helped up   %d%%"),FMath::RoundToInt(100.*HelpTime/AidSeconds));
++		if(Helping==Who) return FString::Printf(TEXT("Being helped up   %d%%"),FMath::RoundToInt32(100.*HelpTime/AidSeconds));
+ 		return FString::Printf(TEXT("Down   /   %.0f s for your colleague to reach you"),FMath::CeilToDouble(Self.TimeLeft));
+@@ -95,3 +95,3 @@ FString FS47MidnightCrew::Readout(int32 Who) const
+ 	const FString Vital=FString::Printf(TEXT("Health %d/100"),Self.Health);
+-	if(Helping==1-Who) return Vital+FString::Printf(TEXT("   /   Helping colleague   %d%%"),FMath::RoundToInt(100.*HelpTime/AidSeconds));
++	if(Helping==1-Who) return Vital+FString::Printf(TEXT("   /   Helping colleague   %d%%"),FMath::RoundToInt32(100.*HelpTime/AidSeconds));
+ 	if(Other.Condition==ES47ClerkCondition::Down) return Vital+FString::Printf(TEXT("   /   Colleague down. Hold use beside them   %.0f s"),FMath::CeilToDouble(Other.TimeLeft));
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47MidnightDressing.cpp b/unreal/Signal47/Source/Signal47/Private/S47MidnightDressing.cpp
+index 37b7d0795..6efb9be0e 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47MidnightDressing.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47MidnightDressing.cpp
+@@ -648,3 +648,3 @@ bool S47MidnightDressing::SelfTest(TArray<FString>& Lines)
+ 		Check(Hits.IsEmpty(), FString::Printf(TEXT("no floor item on the %d kept places (doors' swings, the receiving door's inside, the stockroom's centre, the stair, the staff room's half, the rack marks, the hunter's stands, the switches, sink, mop hook, breaker)%s"),
+-			UE_ARRAY_COUNT(SMD::Clears), *Hits));
++			int32(UE_ARRAY_COUNT(SMD::Clears)), *Hits));
+ 		bool bOn = true;
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47MidnightPests.cpp b/unreal/Signal47/Source/Signal47/Private/S47MidnightPests.cpp
+index 5f595b9c2..50f154cde 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47MidnightPests.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47MidnightPests.cpp
+@@ -381,3 +381,3 @@ FString FS47MidnightPests::Objective() const
+ 	return FString::Printf(TEXT("Animal control  %d s   /   %d of 17 signed in   /   %d of 8 in carrier. Blue transfer pen outside the shop door."),
+-		FMath::CeilToInt(Left),Collected,InHand.Num());
++		FMath::CeilToInt32(Left),Collected,InHand.Num());
+ }
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47MidnightShift.cpp b/unreal/Signal47/Source/Signal47/Private/S47MidnightShift.cpp
+index 2e21c4b2f..93e821e03 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47MidnightShift.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47MidnightShift.cpp
+@@ -2292,3 +2292,3 @@ FString FS47MidnightShift::Objective() const
+ 	if (AwaySeconds > 0. && Stage != EStage::Report)
+-		return FString::Printf(TEXT("Return to the forecourt. Shift will be marked abandoned in %d s."), FMath::CeilToInt(12. - AwaySeconds));
++		return FString::Printf(TEXT("Return to the forecourt. Shift will be marked abandoned in %d s."), FMath::CeilToInt32(12. - AwaySeconds));
+ 	if (const FString Staff = FS47MidnightStaffRoom::Objective(Stage == EStage::Timecard, Stage == EStage::Close); !Staff.IsEmpty()) return Staff; // STAFF ROOM
+@@ -2310,3 +2310,3 @@ FString FS47MidnightShift::Objective() const
+ 		case EStage::Dispatch: return TEXT("Answer the phone on the counter.");
+-		case EStage::Prepare: return FString::Printf(TEXT("Secure the doors. The portable alarm on the counter fits either entrance pad. %d s until contact."), FMath::Max(0, FMath::CeilToInt(Remaining)));
++		case EStage::Prepare: return FString::Printf(TEXT("Secure the doors. The portable alarm on the counter fits either entrance pad. %d s until contact."), FMath::Max(0, FMath::CeilToInt32(Remaining)));
+ 		case EStage::Hunt: return (FS47MidnightStation::GazeHunt(Night,HuntsSurvived) || (FinalNight() && HuntsSurvived>=2))
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47MidnightStation.cpp b/unreal/Signal47/Source/Signal47/Private/S47MidnightStation.cpp
+index c254a1fe1..c5c02044d 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47MidnightStation.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47MidnightStation.cpp
+@@ -4613,3 +4613,3 @@ struct FS47MidnightStation::FState
+ 		case EBrace::Fitting:
+-			if(AtBraceSocket()) return FString::Printf(TEXT("Fitting brace   %d%%"),FMath::RoundToInt(100.*FitTime/2.4));
++			if(AtBraceSocket()) return FString::Printf(TEXT("Fitting brace   %d%%"),FMath::RoundToInt32(100.*FitTime/2.4));
+ 			break;
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47NightLog.cpp b/unreal/Signal47/Source/Signal47/Private/S47NightLog.cpp
+index e2c5588b3..1147587bc 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47NightLog.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47NightLog.cpp
+@@ -634,3 +634,3 @@ FString FS47NightLog::OutsideLine(double Clock, int32 Minutes, double Km, double
+ 	const double K = FMath::Clamp(Km, 0.0, 99.0);
+-	const FString Dist = K >= 10.0 ? FString::Printf(TEXT("%d"), S47NightLogLocal::NoFortySeven(FMath::RoundToInt(K))) : FString::Printf(TEXT("%.1f"), K);
++	const FString Dist = K >= 10.0 ? FString::Printf(TEXT("%d"), S47NightLogLocal::NoFortySeven(FMath::RoundToInt32(K))) : FString::Printf(TEXT("%.1f"), K);
+ 	return FString::Printf(TEXT("One white light low on the ground, %s km at %03d from the station. It moved, stopped %d minutes, then %s."), *Dist, Brg % 360,
+@@ -778,3 +778,3 @@ void FS47NightLog::CloseSeen()
+ 			if (!bDevDark) { S47UfoTropes::NoteWatched(Night, TEXT("night log: unseen")); S47UfoTropes::NoteDark(Night); }
+-			UE_LOG(LogS47NightLog, Display, TEXT("S47: night log: the player went unseen (night %d, lamp %d s, %d min out); lost at %s, %03d%s"), Night, FMath::RoundToInt(Dk.LitSec), FMath::RoundToInt(Dk.OutSec / 60.0), *At,
++			UE_LOG(LogS47NightLog, Display, TEXT("S47: night log: the player went unseen (night %d, lamp %d s, %d min out); lost at %s, %03d%s"), Night, FMath::RoundToInt32(Dk.LitSec), FMath::RoundToInt32(Dk.OutSec / 60.0), *At,
+ 				S47NightLogLocal::NoFortySeven(FMath::RoundToInt(MissDeg) % 360), bDevDark ? TEXT(" (F10)") : TEXT(""));
+@@ -803,3 +803,3 @@ void FS47NightLog::CloseSeen()
+ 				}
+-				UE_LOG(LogS47NightLog, Display, TEXT("S47: night log: the player on the sheet as a sighting (night %d, %s, %d min, %.1f km %03d)"), Night, *At, FMath::RoundToInt(Best.Seconds / 60.0), Best.DistM / 1000.0,
++				UE_LOG(LogS47NightLog, Display, TEXT("S47: night log: the player on the sheet as a sighting (night %d, %s, %d min, %.1f km %03d)"), Night, *At, FMath::RoundToInt32(Best.Seconds / 60.0), Best.DistM / 1000.0,
+ 					S47NightLogLocal::NoFortySeven(FMath::RoundToInt(Best.Deg) % 360));
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47NightOperator.cpp b/unreal/Signal47/Source/Signal47/Private/S47NightOperator.cpp
+index 8906f944c..94ee9a21f 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47NightOperator.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47NightOperator.cpp
+@@ -66,3 +66,3 @@ namespace
+  uint32 Mix(uint32 H){H^=H>>16;H*=0x7feb352dU;H^=H>>15;H*=0x846ca68bU;H^=H>>16;return H;}
+- FString Dials(double Freq,double Gain,double Band){return FString::Printf(TEXT("%.2f MHz  GAIN %d  BW %d"),Freq,FMath::RoundToInt(Gain),FMath::RoundToInt(Band));}
++ FString Dials(double Freq,double Gain,double Band){return FString::Printf(TEXT("%.2f MHz  GAIN %d  BW %d"),Freq,FMath::RoundToInt32(Gain),FMath::RoundToInt32(Band));}
+ }
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47OrbPhoto.cpp b/unreal/Signal47/Source/Signal47/Private/S47OrbPhoto.cpp
+index 8af74670d..710828f2b 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47OrbPhoto.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47OrbPhoto.cpp
+@@ -22,3 +22,3 @@ double S47OrbPhoto::Quality(double DistM)
+ bool S47OrbPhoto::Coming(double ClosingMps,bool bFleeing,bool bLeaving){return !bFleeing&&!bLeaving&&FMath::IsFinite(ClosingMps)&&ClosingMps>=ComingMps;}
+-FString S47OrbPhoto::ClaimTail(double StartClock){return FString::Printf(TEXT(".t%d"),FMath::IsFinite(StartClock)?FMath::FloorToInt(FMath::Max(0.,StartClock)/60.):0);}
++FString S47OrbPhoto::ClaimTail(double StartClock){return FString::Printf(TEXT(".t%d"),FMath::IsFinite(StartClock)?FMath::FloorToInt32(FMath::Max(0.,StartClock)/60.):0);}
+ bool S47OrbPhoto::SelfTest(TArray<FString>& Lines)
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47Places.cpp b/unreal/Signal47/Source/Signal47/Private/S47Places.cpp
+index 674bc7a79..17971adc3 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47Places.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47Places.cpp
+@@ -1593,3 +1593,3 @@ FString FS47Places::SlipWhere(const FBearing& B)
+  // yards under half a mile, in fifties (never a 47); miles to a tenth above it
+- const FString Far=Mi<.5?FString::Printf(TEXT("%d yards"),FMath::Max(50,FMath::RoundToInt(Metres/.9144/50)*50))
++ const FString Far=Mi<.5?FString::Printf(TEXT("%d yards"),FMath::Max(50,FMath::RoundToInt32(Metres/.9144/50)*50))
+   :FString::Printf(TEXT("%.1f"),Mi)==TEXT("1.0")?FString(TEXT("1 mile")):S47Script::TapeSeconds(Mi)+TEXT(" miles"); // (4.7 miles says a 47 too: the shared formatter steps past it)
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47Taken.cpp b/unreal/Signal47/Source/Signal47/Private/S47Taken.cpp
+index bda85935d..c4ebdad2c 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47Taken.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47Taken.cpp
+@@ -632,3 +632,3 @@ void FS47Taken::Apply()
+    for(const FS47Rect& R:M->Web->Colliders())if(R.bEnabled&&X>R.MinX-.5&&X<R.MaxX+.5&&Z>R.MinZ-.5&&Z<R.MaxZ+.5){bClear=false;break;}
+-   if(bClear){M->Player->Place(X,Z,A);Where=FString::Printf(TEXT("about %d yards from there, on the ground"),FMath::RoundToInt(D/10)*10);break;}
++   if(bClear){M->Player->Place(X,Z,A);Where=FString::Printf(TEXT("about %d yards from there, on the ground"),FMath::RoundToInt32(D/10)*10);break;}
+   }
+@@ -650,3 +650,3 @@ void FS47Taken::Apply()
+  const TCHAR* const Mark=Taker==ES47Taker::Crab?TEXT("There is dirt down the front of my jacket and my palms are scraped."):Taker==ES47Taker::Shade?TEXT("My hands are cold to the wrist, and I did not close my eyes."):Taker==ES47Taker::Tall?TEXT("My boots are on and tied, tighter than I tie them."):Taker==ES47Taker::Grade?FS47Grade::ComeToMark():Taker==ES47Taker::Ridge?TEXT("My clothes smell sweet, like hot metal, and there is a rust-coloured film on the backs of my hands."):TEXT("There is dried blood under my nose, and it is not sore.");
+- if(!bQuiet)Note=FString::Printf(TEXT("%s. Last time I am sure of: %s. When I next looked: %s, a gap of about %d minutes I cannot account for. I came to %s. %s %s are as I left them.%s%s"),*Place,*ClockText(SafeClock),*ClockText(WakeClock),FMath::RoundToInt((WakeClock-SafeClock)/60.),*Where,Mark,bFrame||Fogged>0?TEXT("My papers"):TEXT("My film and papers"),*(Gone+(Fogged>0?FString(TEXT(" The back of the camera is warm to the touch.")):FString())),*Costs);
++ if(!bQuiet)Note=FString::Printf(TEXT("%s. Last time I am sure of: %s. When I next looked: %s, a gap of about %d minutes I cannot account for. I came to %s. %s %s are as I left them.%s%s"),*Place,*ClockText(SafeClock),*ClockText(WakeClock),FMath::RoundToInt32((WakeClock-SafeClock)/60.),*Where,Mark,bFrame||Fogged>0?TEXT("My papers"):TEXT("My film and papers"),*(Gone+(Fogged>0?FString(TEXT(" The back of the camera is warm to the touch.")):FString())),*Costs);
+  // DREAD-HOLE-20261202: quiet, the record keeps where they came to and what the body says, never the clock or the windows that went by
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47TownWalls.cpp b/unreal/Signal47/Source/Signal47/Private/S47TownWalls.cpp
+index c51c52899..3290d4f32 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47TownWalls.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47TownWalls.cpp
+@@ -74,3 +74,3 @@ namespace S47TownKitLocal
+ 		if (!Base) return nullptr;
+-		const FString K = FString::Printf(TEXT("%s|%06x|%06x|%d"), *Path, Colour & 0xffffff, Mean & 0xffffff, FMath::RoundToInt(FootCm));
++		const FString K = FString::Printf(TEXT("%s|%06x|%06x|%d"), *Path, Colour & 0xffffff, Mean & 0xffffff, FMath::RoundToInt32(FootCm));
+ 		if (const TWeakObjectPtr<UMaterialInstanceDynamic>* Had = SurfMats().Find(K)) if (Had->IsValid() && Had->Get()->GetOuter() == Web) return Had->Get();
+diff --git a/unreal/Signal47/Source/Signal47/Private/S47WorldSnapshot.cpp b/unreal/Signal47/Source/Signal47/Private/S47WorldSnapshot.cpp
+index 7e9fb2be5..fa97883cf 100644
+--- a/unreal/Signal47/Source/Signal47/Private/S47WorldSnapshot.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/S47WorldSnapshot.cpp
+@@ -1974,3 +1974,3 @@ namespace
+ 		{
+-			return FString::Printf(TEXT("%d"), FMath::RoundToInt(R));
++			return FString::Printf(TEXT("%d"), FMath::RoundToInt32(R));
+ 		}
+diff --git a/unreal/Signal47/Source/Signal47/Private/SS47FieldMap.cpp b/unreal/Signal47/Source/Signal47/Private/SS47FieldMap.cpp
+index 91fbe8d63..14f1abed3 100644
+--- a/unreal/Signal47/Source/Signal47/Private/SS47FieldMap.cpp
++++ b/unreal/Signal47/Source/Signal47/Private/SS47FieldMap.cpp
+@@ -543,3 +543,3 @@ namespace S47FieldMapLocal
+ 		const double Yards = Metres / .9144;
+-		if (Yards < 1500) return FString::Printf(TEXT("%d yards"), FMath::Max(10, FMath::RoundToInt(Yards / 10) * 10));
++		if (Yards < 1500) return FString::Printf(TEXT("%d yards"), FMath::Max(10, FMath::RoundToInt32(Yards / 10) * 10));
+ 		return FString::Printf(TEXT("%.1f miles"), Metres / MileM);
+@@ -1425,3 +1425,3 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
+ 			Pen.Lines({ B + FVector2f(FMath::Max(6.f, float(5 * Sc)), -3), B + FVector2f(FMath::Max(6.f, float(5 * Sc)), 3) }, Ink(), 1.f, LWords);
+-			Pen.Text(FString::Printf(TEXT("BM %d"), FMath::RoundToInt(S47FieldMap::Feet(S47FieldMap::LandHeight(0, Bz)))), B + FVector2f(FMath::Max(10.f, float(5 * Sc)) + 4, 0), Small(12), Ink(), LWords, 0.f, .5f, true);
++			Pen.Text(FString::Printf(TEXT("BM %d"), FMath::RoundToInt32(S47FieldMap::Feet(S47FieldMap::LandHeight(0, Bz)))), B + FVector2f(FMath::Max(10.f, float(5 * Sc)) + 4, 0), Small(12), Ink(), LWords, 0.f, .5f, true);
+ 		}
