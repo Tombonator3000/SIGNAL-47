@@ -162,6 +162,7 @@ void FS47FreeformInWorldTest::Step(double Dt)
   // The receipt and required screenshots belong to exactly one route.
   const auto* Cmd=FCommandLine::Get();
   if((FParse::Param(Cmd,TEXT("S47ArrayPoseAudit"))&&!FParse::Param(Cmd,TEXT("S47ReceiverSearchOnly")))
+     ||(FParse::Param(Cmd,TEXT("S47ArrayPadAudit"))&&!FParse::Param(Cmd,TEXT("S47ArrayPoseAudit")))
      ||(FParse::Param(Cmd,TEXT("S47ArrayPoseShift10"))&&!FParse::Param(Cmd,TEXT("S47ArrayPoseAudit"))))
   {Finish(false,TEXT("array pose audit requires receiver search and explicit audit"));return;}
   if(int32(FParse::Param(Cmd,TEXT("S47FreeformScreensOnly")))+int32(FParse::Param(Cmd,TEXT("S47ReceiverSearchOnly")))
@@ -556,7 +557,23 @@ void FS47FreeformInWorldTest::Step(double Dt)
      const double E998=FMath::DegreesToRadians(M->Web->DishEl(I998));
      // AnyDish modelling pivots in metres. Three +Y is the feed axis, UE +Z.
      FVector At998=S47Three::ToUE(M->Web->DishX(I998),0.,M->Web->DishZ(I998));
-     if(I998==0)At998=FVector(-4800.,-6600.,0.);
+     if(FParse::Param(FCommandLine::Get(),TEXT("S47ArrayPadAudit")) && I998!=2)
+     {
+      // ARRAY5 private map: every ordinary dish has a distinct displacement in cm.
+      const int32 N=I998+1;
+      const FVector Delta((N%2?N:-N)*.01,0.,(N%3?28-N:N-28)*.01);
+      const auto* Mast=M->Web->Item(TEXT("mast:")+Id998);
+      const auto* Look=M->Web->Item(TEXT("look:")+Id998);
+      const auto Box=M->Web->Rect(FString::Printf(TEXT("world.field.colliders[%d]"),I998));
+      const auto AtPad=[&](double X,double Z){return FMath::Abs(X*100.-At998.X)<.01 && FMath::Abs(Z*100.-At998.Y)<.01;};
+      if(!J998 && !Check(M->Web->Vec(FString::Printf(TEXT("s47.web.s%02d.delta"),N)).Equals(Delta,.00001)
+        && Mast && Look && Box.bValid && AtPad((Box.MinX+Box.MaxX)*.5,(Box.MinZ+Box.MaxZ)*.5)
+        && AtPad((Mast->Min.X+Mast->Max.X)*.5,(Mast->Min.Z+Mast->Max.Z)*.5)
+        && AtPad((Look->Min.X+Look->Max.X)*.5,(Look->Min.Z+Look->Max.Z)*.5),
+        TEXT("moved pad, collision and both use targets ")+Id998))return;
+      if(!I998)At998=FVector(-4799.,-6573.,0.);
+     }
+     else if(I998==0)At998=FVector(-4800.,-6600.,0.);
      if(I998==2)At998=FVector(950.,Shift998?-4190.:-4200.,0.);
      At998.Z=(J998==0?0.:J998==1?62.:262.)*K998;
      const FVector Side998=J998?FVector(FMath::Cos(A998),FMath::Sin(A998),0.):FVector::ForwardVector;

@@ -1,5 +1,4 @@
 """Build the editor-only county overview once. Never write any source sublevel."""
-import json
 import runpy
 from pathlib import Path
 import unreal as u
@@ -9,6 +8,7 @@ MAP = '/Game/Editor/CalicheCounty_Editor'
 ROOT = '/Game/Signal47/Maps/'
 # Inverse of S47HighwayLandscape::AreaTransform("saro"), cm in road world.
 NAV = runpy.run_path(str(CONTENT/'Python/s47_county_views.py'))
+ARRAY = runpy.run_path(str(Path(__file__).with_name('array_mounts.py')))
 SARO = NAV['SARO_OFFSET']
 LAYERS = dict(Caliche_TerrainRoads=(0,0,0), Caliche_Town=(0,0,0), SARO_Observatory=SARO,
               Caliche_Outposts=(0,0,0), CalicheWorld_Art=(0,0,0))
@@ -91,27 +91,11 @@ def new_world():
 
 
 def poses(shell):
-    dishes = json.loads((CONTENT/'WebData/manifest.json').read_text())['dishes']
-    require(len(set(d['id'] for d in dishes)) == len(dishes) == 27, 'array layout')
-    mounts = [c for c in shell.get_components_by_class(u.SceneComponent)
-              if c.get_name() == 'S03Assembly' or c.component_has_tag('S47Mount.S03')]
     owners = [a for a in ACTORS.get_all_level_actors() if a.get_level()==shell.get_level()]
-    marked = [c for a in owners for c in a.get_components_by_class(u.ActorComponent)
-              if c.component_has_tag('S47Mount.S03')]
-    require(not any(a.actor_has_tag('S47Mount.S03') for a in owners)
-            and len(mounts) <= 1 and mounts == marked, 'ambiguous S03')
-    if mounts:
-        m = mounts[0]
-        p = m.get_world_location()-u.Vector(*SARO)
-        require(m.get_name()=='S03Assembly' and m.get_attach_parent()==shell.static_mesh_component
-                and shell.actor_has_tag('S47SaroPart.saro:v2:exteriorArch')
-                and abs(p.x-950)<1e-5 and -4200<=p.y<=-4190 and abs(p.z)<1e-5,
-                'invalid S03 mount')
-    for d in dishes:
+    points = ARRAY['audit_array'](u, owners, shell, offset=SARO)
+    for d in ARRAY['layout']():
         k = d['scale'] * 15 / 3.4
-        base = u.Vector(SARO[0]+100*d['x'], SARO[1]+100*d['z'], 0)
-        if mounts and d['id'] == 'S-03':
-            base = mounts[0].get_world_location()
+        base = u.Vector(*SARO) + u.Vector(*points.get(d['id'], ARRAY['origin'](d)))
         for part, height in [('Base',0),('Azimuth',62),('Elevation',262),('Dish',262)]:
             rot = u.Rotator(pitch=0, yaw=d['az'] if height else 0,
                             roll=d['el']-90 if height == 262 else 0)
@@ -226,18 +210,24 @@ def _inspect(refresh=False):
             require(name not in previews,'duplicate '+name)
             previews[name] = a
     require(len(previews)==111,'preview count '+str(len(previews)))
+    dishes = {d['id']: d for d in ARRAY['layout']()}
+    centers = {}
     pending = []
     for key,part,pos,rot,k in poses(shell):
         a = previews['Preview '+key+' '+part]
         current = a.get_actor_location()
-        if refresh and key == 'S-03':
+        if refresh:
             src = a.static_mesh_component
             require(a.get_class().get_name()=='StaticMeshActor' and a.root_component==src
                     and not a.get_attach_parent_actor() and not a.get_attached_actors()
-                    and str(a.get_folder_path())=='Editor Preview/Antennas/S-03'
-                    and abs(current.x-pos.x)<.001 and abs(current.z-pos.z)<.001
-                    and -4200 <= current.y-SARO[1] <= -4190, 'unexpected S-03 preview placement')
-            pending.append((a,current,pos))
+                    and str(a.get_folder_path())=='Editor Preview/Antennas/'+key
+                    and abs(current.z-pos.z)<.001
+                    and ARRAY['in_range'](dishes[key], current.x-SARO[0], current.y-SARO[1]),
+                    'unexpected preview placement '+key)
+            x,y = centers.setdefault(key,(current.x,current.y))
+            require(abs(current.x-x)<.001 and abs(current.y-y)<.001, 'misaligned preview parts '+key)
+            if (current-pos).length() >= .001:
+                pending.append((a,current,pos))
         else:
             require((current-pos).length()<.05,key+' '+part)
         require(a.static_mesh_component.static_mesh.get_name()=='SM_AnyDish_'+part and
@@ -265,11 +255,9 @@ def refresh_s03():
     world = EDITOR.get_editor_world()
     require(world and world.get_outermost().get_name()==MAP, 'open County Overview first')
     pending = _inspect(refresh=True)
-    require(len(pending)==4 and all(abs(p.y-pending[0][1].y)<.001 for _,p,_ in pending),
-            'expected four aligned S-03 preview parts')
-    if all((old-pos).length()<.001 for _,old,pos in pending):
-        return 'The S-03 preview is already aligned.'
-    with u.ScopedEditorTransaction('Align S-03 Preview to SARO'):
+    if not pending:
+        return 'All dish previews are already aligned.'
+    with u.ScopedEditorTransaction('Align Dish Previews to SARO'):
         try:
             for actor,_,pos in pending:
                 actor.modify()
@@ -284,7 +272,7 @@ def refresh_s03():
             require(all((a.get_actor_location()-old).length()<.001 for a,old,_ in pending),
                     'incomplete rollback. Undo the preview operation before saving')
             raise
-    return 'Updated four S-03 preview parts. Undo is available. Save only CalicheCounty_Editor to keep the preview.'
+    return f'Updated {len(pending)} dish preview parts. Undo is available. Save only CalicheCounty_Editor to keep the preview.'
 
 
 def save():

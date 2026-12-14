@@ -1108,9 +1108,145 @@ void AS47Web::BeginPlay()
 		UE_LOG(LogS47Web,Display,TEXT("S47 S03Web ready web=%s body=%d door=%d"),*GetName(),BodyIndex,LidIndex);
 		return true;
 	};
+	// The other dishes have fixed, merged service cabinets and concrete pads.
+	// Move only the assembly on each pad. Stage the entire set before publishing.
+	struct FPadEdit
+	{
+		int32 Index, Look, Mast;
+		FVector Delta;
+		FS47Rect* Base;
+		TArray<FS47Area*> Aliases;
+	};
+	TArray<FPadEdit> PadEdits;
+	auto BindPads = [&](bool Legacy) -> bool
+	{
+		if (!IsValid(SaroMountLevel)) return true;
+		auto* Walk = Walks.Find(TEXT("saro"));
+		TMap<FName,int32> Roles, Names;
+		for (int32 I=0; I<27; ++I)
+		{
+			if (I==2) continue; // S-03 has its own articulated cabinet, below.
+			Roles.Add(FName(*FString::Printf(TEXT("S47Mount.S%02d"),I+1)),I);
+			Names.Add(FName(*FString::Printf(TEXT("S%02dAssembly"),I+1)),I);
+		}
+		TSet<int32> Seen;
+		int32 Hosts=0;
+		for (AActor* A : SaroMountLevel->Actors)
+		{
+			if (!IsValid(A)) continue;
+			const bool Host=A->ActorHasTag(HostTag);
+			if (Host) ++Hosts;
+			for (FName Tag : A->Tags) if (Roles.Contains(Tag)) return false;
+			for (auto* Component : A->GetComponents())
+			{
+				if (!IsValid(Component)) continue;
+				const int32* Idx=Names.Find(Component->GetFName());
+				const int32* Tagged=nullptr;
+				for (FName Tag : Component->ComponentTags)
+					if (Roles.Contains(Tag)) Tagged=Roles.Find(Tag);
+				if (!Idx && !Tagged) continue;
+				auto* C=Cast<USceneComponent>(Component);
+				auto* Arch=Cast<UStaticMeshComponent>(A->GetRootComponent());
+				if (!Host || !Idx || !Tagged || *Idx!=*Tagged || Seen.Contains(*Idx) || !Walk
+					|| A->Tags.Num()!=1 || A->GetClass()!=AStaticMeshActor::StaticClass() || A->IsEditorOnly()
+#if WITH_EDITOR
+					|| A->GetActorGuid().ToString()!=TEXT("01A26AB18DBD7082910FB58334EE3C90")
+#endif
+					|| !Arch || !Arch->GetStaticMesh() || Arch->GetAttachParent() || !Arch->IsRegistered()
+					|| Arch->GetStaticMesh()->GetPathName()!=TEXT("/Game/Signal47/Art/Saro1986/V2/SM_SaroV2_ExteriorArch.SM_SaroV2_ExteriorArch")
+					|| !Arch->GetComponentTransform().Equals(FTransform::Identity,.00001)
+					|| !C || C->GetClass()!=USceneComponent::StaticClass() || C->GetOwner()!=A || C->GetAttachParent()!=Arch
+					|| C->ComponentTags.Num()!=1 || C->IsEditorOnly() || !C->IsRegistered() || !C->GetVisibleFlag()
+					|| C->bHiddenInGame || !C->GetAttachSocketName().IsNone() || C->IsUsingAbsoluteLocation()
+					|| C->IsUsingAbsoluteScale() || C->IsUsingAbsoluteRotation() || C->GetComponentTransform().ContainsNaN()) return false;
+				const int32 I=*Idx;
+				Seen.Add(I);
+				if (Dishes.Num()!=27 || DishId(I)!=FString::Printf(TEXT("S-%02d"),I+1)) return false;
+				const FVector At=C->GetRelativeLocation();
+				const FVector Original(DishX(I),0,DishZ(I));
+				const FVector Delta(At.X*.01-Original.X,0,At.Y*.01-Original.Z);
+				const FTransform Expected(FVector(At.X,At.Y,0));
+				if (FMath::Abs(At.X-Original.X*100)>50 || FMath::Abs(At.Y-Original.Z*100)>50
+					|| !C->GetComponentTransform().Equals(Expected,.00001) || !C->GetRelativeTransform().Equals(Expected,.00001)) return false;
+				if (Delta.IsNearlyZero(1.e-8)) continue;
+				const int32 Look=40+3*I, Mast=809+2*I;
+				for (int32 N : {Look,Mast})
+				{
+					const auto* Part=Node(N);
+					const auto* Comp=Part?Part->Comp.Get():nullptr;
+					const FString Key=(N==Look?TEXT("look:"):TEXT("mast:"))+DishId(I);
+					const FVector Start=Original+FVector(0,N==Look?0.:4.9,0);
+					const int32* Entry=NodeItem.Find(N);
+					if (!Comp || !Comp->IsRegistered() || Comp->GetMobility()!=EComponentMobility::Movable
+						|| Part->Parent!=(N==Look?6:772) || Part->Name!=Key || !Part->P.Equals(Start,.00001)
+						|| !WorldThree(N).Equals(Start,.00001) || !Entry || !ItemList.IsValidIndex(*Entry)
+						|| ItemList[*Entry].Id!=Key || !ItemList[*Entry].bBox || ItemList[*Entry].Node!=N) return false;
+				}
+				if (!Walk->Value.IsValidIndex(109+I)) return false;
+				auto& Base=Walk->Value[109+I];
+				if (!Base.bEnabled || !Base.Id.IsEmpty() || FMath::Abs(Base.MinX-Original.X+3.025)>1.e-6
+					|| FMath::Abs(Base.MaxX-Original.X-3.025)>1.e-6 || FMath::Abs(Base.MinZ-Original.Z+3.025)>1.e-6
+					|| FMath::Abs(Base.MaxZ-Original.Z-3.025)>1.e-6) return false;
+				FPadEdit Edit{I,Look,Mast,Delta,&Base,{}};
+				TArray<FString> Keys={
+					FString::Printf(TEXT("world.d.player.colliders[%d]"),109+I),FString::Printf(TEXT("world.d.saro.colliders[%d]"),109+I),
+					FString::Printf(TEXT("world.field.cabinets[%d].a.base"),I),FString::Printf(TEXT("world.field.colliders[%d]"),I)};
+				if (I==1 || I==5) Keys.Add(FString::Printf(TEXT("world.legs.saro.area.obstacles[%d]"),I==1?68:69));
+				for (const FString& Key : Keys)
+				{
+					auto* Alias=HandleRects.Find(Key);
+					if (!Alias || !Alias->bValid || FMath::Abs(Alias->MinX-Base.MinX)>1.e-6 || FMath::Abs(Alias->MaxX-Base.MaxX)>1.e-6
+						|| FMath::Abs(Alias->MinZ-Base.MinZ)>1.e-6 || FMath::Abs(Alias->MaxZ-Base.MaxZ)>1.e-6) return false;
+					Edit.Aliases.Add(Alias);
+				}
+				PadEdits.Add(MoveTemp(Edit));
+			}
+		}
+		if (!Seen.Num()) return true;
+		if (Hosts!=1) return false;
+		if (Legacy) { PadEdits.Reset(); return true; }
+		for (const auto& E : PadEdits)
+			for (int32 N : {E.Look,E.Mast}) SetPosition(N,Nodes[N].P+E.Delta);
+		for (const auto& E : PadEdits)
+		{
+			const auto& D=Dishes[E.Index];
+			if (!WorldThree(E.Look).Equals(FVector(D.X,0,D.Z)+E.Delta,.00001)
+				|| !WorldThree(E.Mast).Equals(FVector(D.X,4.9,D.Z)+E.Delta,.00001))
+			{
+				for (const auto& Undo : PadEdits)
+				{
+					const auto& Old=Dishes[Undo.Index];
+					SetPosition(Undo.Look,FVector(Old.X,0,Old.Z));
+					SetPosition(Undo.Mast,FVector(Old.X,4.9,Old.Z));
+				}
+				return false;
+			}
+		}
+		for (const auto& E : PadEdits)
+		{
+			for (int32 N : {E.Look,E.Mast})
+			{
+				auto& Use=ItemList[NodeItem.FindChecked(N)];
+				Use.Min+=E.Delta; Use.Max+=E.Delta;
+			}
+			auto Shift=[&](auto& R){R.MinX+=E.Delta.X; R.MaxX+=E.Delta.X; R.MinZ+=E.Delta.Z; R.MaxZ+=E.Delta.Z;};
+			Shift(*E.Base);
+			for (auto* R:E.Aliases) Shift(*R);
+			Dishes[E.Index].X+=E.Delta.X;
+			Dishes[E.Index].Z+=E.Delta.Z;
+			HandleVecs.Add(FString::Printf(TEXT("s47.web.s%02d.delta"),E.Index+1),E.Delta);
+		}
+		UE_LOG(LogS47Web,Display,TEXT("S47 array mounts=%d moved=%d"),Seen.Num(),PadEdits.Num());
+		return true;
+	};
 	bool ValidS03=false, LegacyS03=false;
 	BuildAuthoredArray([&](bool UseLegacyArray)
 	{
+		if (!BindPads(UseLegacyArray))
+		{
+			PadEdits.Reset();
+			UE_LOG(LogS47Web,Error,TEXT("S47 rejected SARO array mounts. Check the source level and rig before playing."));
+		}
 		if(!HasS03Mount)return;
 		LegacyS03=UseLegacyArray;
 		const auto BindS03=[&]() -> bool
@@ -1277,6 +1413,22 @@ void AS47Web::BeginPlay()
 		UE_LOG(LogS47Web,Error,TEXT("S47 S03Move missing mount"));
 	}
 #endif
+	for (const auto& Edit : PadEdits)
+	{
+		const int32 I=Edit.Index;
+		int32 Count=0;
+		for (const auto& Batch : DishParts)
+		{
+			const auto* Part=Node(Batch.Node);
+			auto* C=Part?Cast<UInstancedStaticMeshComponent>(Part->Comp.Get()):nullptr;
+			FTransform Pose;
+			if (C && C->IsRegistered() && C->GetInstanceCount()==27 && Batch.DishIdx.IsValidIndex(I) && Batch.DishIdx[I]==I
+				&& C->GetInstanceTransform(I,Pose,true) && !Pose.ContainsNaN()
+				&& FMath::Abs(Pose.GetLocation().X-DishX(I)*100.)<.01 && FMath::Abs(Pose.GetLocation().Y-DishZ(I)*100.)<.01) ++Count;
+		}
+		UE_LOG(LogS47Web,Display,TEXT("S47 pad S-%02d x=%.3f z=%.3f parts=%d aliases=%d"),I+1,DishX(I),DishZ(I),Count,Edit.Aliases.Num());
+		if (Count!=DishParts.Num() || (Count!=3 && Count!=4)) UE_LOG(LogS47Web,Error,TEXT("S47 array pad mismatch S-%02d"),I+1);
+	}
 	// (Unreal only) the free models in the world, Config/Props (S47Props.h)
 	if (AS47Props* Props = GetWorld()->SpawnActor<AS47Props>())
 	{

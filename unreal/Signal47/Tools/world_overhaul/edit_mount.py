@@ -138,13 +138,13 @@ def audit_s03(u, actors):
     return point
 
 
-def verify_s03_root(u, a):
+def verify_s03_root(u, a, offset=(0., 0., 0.)):
     root = a.root_component
     require(isinstance(a, u.StaticMeshActor) and root and root == a.static_mesh_component
             and root.get_owner() == a and not root.get_attach_parent()
             and not root.get_editor_property('is_editor_only') and root.static_mesh
-            and aligned(root.get_world_transform(), (0.,)*3)
-            and math.dist(xyz(root.get_world_transform().translation), (0.,)*3) < .00001
+            and aligned(root.get_world_transform(), offset)
+            and math.dist(xyz(root.get_world_transform().translation), offset) < .00001
             and root.static_mesh.get_path_name() == '/Game/Signal47/Art/Saro1986/V2/SM_SaroV2_ExteriorArch.SM_SaroV2_ExteriorArch',
             'unsupported S-03 host.')
 
@@ -316,8 +316,12 @@ def edit_mount(u, *, reserve_film=False, s03=False, safelight=False, records_lam
     require(root and not root.get_attach_parent() and mesh and mesh.static_mesh and mesh.get_owner() == a,
             'missing root or model.')
     if role == S03:
-        verify_s03_root(u, a)
-        audit_s03(u, actors.get_all_level_actors())
+        import runpy
+        from pathlib import Path
+        arrays = runpy.run_path(str(Path(__file__).with_name('array_mounts.py')))
+        added = arrays['add_missing'](u, actors, a, s03=True)
+        u.log('S47 mount: added S03Assembly.' if added else 'S47 mount: kept S03Assembly.')
+        return
     elif role in (CAMERA, FILM):
         audit_archive(u, actors.get_all_level_actors(), creating=True)
     elif role == LAMP:
@@ -376,8 +380,6 @@ def edit_mount(u, *, reserve_film=False, s03=False, safelight=False, records_lam
                 require(audit_records_lamp(u, actors.get_all_level_actors()) == c, 'invalid records lamp mount.')
             if role == SAFE:
                 require(audit_safelight(u, actors.get_all_level_actors()) == pos, 'invalid safelight mount.')
-            if role == S03:
-                require(audit_s03(u, actors.get_all_level_actors()) == pos, 'invalid new S-03 assembly.')
     except Exception as exc:
         raise RuntimeError('S47 mount: creation failed. Check the selected actor, undo any partial addition '
                            'before saving. ' + str(exc)) from exc

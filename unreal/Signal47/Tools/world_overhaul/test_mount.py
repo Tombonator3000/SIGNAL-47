@@ -54,6 +54,44 @@ class Marker(unittest.TestCase):
     def audit(self):
         return api['audit_s03'](self.ue, self.actors)
 
+    def test_all_dish_limits(self):
+        array = runpy.run_path(str(Path(__file__).with_name('array_mounts.py')))
+        for dish in array['layout']():
+            x, y, _ = array['origin'](dish)
+            if dish['id'] == 'S-03':
+                self.assertTrue(array['in_range'](dish, x, y+10))
+                self.assertFalse(array['in_range'](dish, x+1, y))
+                continue
+            for sign in (-1, 1):
+                self.assertTrue(array['in_range'](dish, x+50*sign, y-50*sign))
+                self.assertFalse(array['in_range'](dish, x+51*sign, y))
+                self.assertFalse(array['in_range'](dish, x, y+51*sign))
+
+    def test_mixed_dishes_in_overview(self):
+        import copy
+        array = runpy.run_path(str(Path(__file__).with_name('array_mounts.py')))
+        self.ue.SceneComponent = Object
+        offset = (802400., -30000., 0.)
+        self.r.world = transform(*offset)
+        self.c.world = transform(offset[0]+950, offset[1]-4200)
+        first = copy.copy(self.c)
+        first.name, first.component_tags = 'S01Assembly', ['S47Mount.S01']
+        first.get_relative_transform = lambda: transform(-4775, -6600)
+        first.world = transform(offset[0]-4775, offset[1]-6600)
+        self.components.append(first)
+
+        def audit():
+            return array['audit_array'](self.ue, self.actors, self.a, offset=offset)
+
+        self.assertEqual(audit(), {'S-01': (-4775, -6600, 0), 'S-03': (950, -4200, 0)})
+        self.components.append(copy.copy(first))
+        with self.assertRaises(RuntimeError):
+            audit()
+        self.components.pop()
+        self.r.static_mesh = None
+        with self.assertRaises(RuntimeError):
+            audit()
+
     def test_range(self):
         for y in (-4200., -4195., -4190.):
             self.c.local.translation.y = self.c.world.translation.y = y

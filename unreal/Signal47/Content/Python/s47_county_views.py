@@ -114,20 +114,29 @@ def source_action(action):
         elif level == MAPS['Town'][1] and action == 'Check':
             runpy.run_path(str(tools/'select_station.py'))['select_station'](u, check_tubes=True)
             message = 'Four station bindings and three indoor tube parameters checked. All four parts selected.'
-        elif level == MAPS['SARO'][1] and action in ('Check','S03'):
+        elif level == MAPS['SARO'][1] and action in ('Check','S03','Array'):
             mount = runpy.run_path(str(tools/'edit_mount.py'))
             actors = u.get_editor_subsystem(u.EditorActorSubsystem)
             all_actors = actors.get_all_level_actors()
-            s03_owner(world, mount, all_actors)
+            host = s03_owner(world, mount, all_actors)
+            arrays = runpy.run_path(str(tools/'array_mounts.py'))
+            added = 0
+            if action == 'Array':
+                added = arrays['add_missing'](u, actors, host)
             if action == 'S03':
                 mount['edit_mount'](u,s03=True)
-            point = mount['audit_s03'](u,all_actors)
+            points = arrays['audit_array'](u, actors.get_all_level_actors(), host)
+            point = points.get('S-03')
             if action == 'S03' and point is None:
                 raise RuntimeError('Missing S03Assembly.')
             message = ('S-03 uses the original array position. No mount.' if point is None else
                        f'S03Assembly checked. Relative Y = {point[1]:g} cm. Supported range: -4200 to -4190 cm.')
+            count = len(points) - (point is not None)
+            message += (f'\nOther mounts checked: {count}/26. Added: {added}.'
+                        '\nMove each assembly up to 50 cm in X and Y from its original location. '
+                        'Cabinets and concrete stay fixed.')
         else:
-            raise RuntimeError('Use Edit SARO Source Level first.' if action == 'S03' else
+            raise RuntimeError('Use Edit SARO Source Level first.' if action in ('S03','Array') else
                                'Open the SARO or Caliche source level first.')
     except Exception as exc:
         message = f'Check failed. Review your changes before saving.\n{exc}'
@@ -160,9 +169,10 @@ def register():
         entry.set_string_command(u.ToolMenuStringCommandType.PYTHON,'',
                                  f'import s47_county_views; s47_county_views.open_map({key!r})')
         sub.add_menu_entry('Maps',entry)
-    for key, title in [('Preview','Align Four S-03 Preview Parts to Saved SARO'),
+    for key, title in [('Preview','Align All Dish Previews to Saved SARO'),
                        ('S03','Add or Check S-03 Mount on Selected SARO Owner'),
-                       ('Check','Check S-03 or Gas Station Before Saving')]:
+                       ('Array','Add or Check 26 Other Dish Mounts on Selected SARO Owner'),
+                       ('Check','Check Dish Mounts or Gas Station Before Saving')]:
         entry = u.ToolMenuEntry(name='S47Source'+key,type=u.MultiBlockType.MENU_ENTRY)
         entry.set_label(title)
         entry.set_string_command(u.ToolMenuStringCommandType.PYTHON,'',

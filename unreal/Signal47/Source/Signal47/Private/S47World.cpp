@@ -757,23 +757,46 @@ void US47World::EnsureLegs()
 		A->bVisitorLot = W->AuditSaroArrival(ArrivalChecks);
 		UE_LOG(LogS47World,Display,TEXT("S47: SARO visitor driving corridor ready=%d; original service corridors retained"),A->bVisitorLot);
 		Fill(*A, TEXT("saro"), nullptr);
-		// Fill replaces the provisional list with the export, which predates editor-mounted S-03.
-		// The binding already validated and moved both walk rectangles and their aliases.
-		if (W->HasPath(TEXT("s47.web.s03.delta")))
+		// Fill replaces the provisional list. The export includes the S-02 and S-06
+		// masts at their original positions. Binding already moved the walk aliases.
+		for (int32 i = 0; i < 27; ++i)
 		{
-			const FS47Area Mast = W->Rect(TEXT("world.field.colliders[2]"));
-			const FS47Area Cabinet = W->Rect(TEXT("world.field.colliders[45]"));
+			const FString Path = FString::Printf(TEXT("s47.web.s%02d.delta"), i + 1);
+			if (!W->HasPath(Path)) continue;
+			const FVector Delta = W->Vec(Path);
+			const FS47Area Mast = W->Rect(FString::Printf(TEXT("world.field.colliders[%d]"), i));
 			const auto EnsureFoot = [&](const FS47Area& R)
 			{
 				if (!R.bValid || !(R.MinX < R.MaxX && R.MinZ < R.MaxZ)) return -1;
+				const auto Matches = [&](const FS47Obstacle& O, double Dx, double Dz)
+				{
+					return !O.bCircle && FMath::IsNearlyEqual(O.MinX + Dx, R.MinX, 1.e-6) && FMath::IsNearlyEqual(O.MaxX + Dx, R.MaxX, 1.e-6)
+						&& FMath::IsNearlyEqual(O.MinZ + Dz, R.MinZ, 1.e-6) && FMath::IsNearlyEqual(O.MaxZ + Dz, R.MaxZ, 1.e-6);
+				};
 				int32 Count = 0;
-				for (const FS47Obstacle& O : A->Obstacles)
-					if (!O.bCircle && FMath::IsNearlyEqual(O.MinX, R.MinX, 1.e-6) && FMath::IsNearlyEqual(O.MaxX, R.MaxX, 1.e-6)
-						&& FMath::IsNearlyEqual(O.MinZ, R.MinZ, 1.e-6) && FMath::IsNearlyEqual(O.MaxZ, R.MaxZ, 1.e-6)) ++Count;
-				if (!Count) A->Obstacles.Add(FS47Obstacle::Box(R.MinX, R.MaxX, R.MinZ, R.MaxZ));
+				const FS47Obstacle Bound = FS47Obstacle::Box(R.MinX, R.MaxX, R.MinZ, R.MaxZ);
+				for (FS47Obstacle& O : A->Obstacles)
+				{
+					if (Matches(O, 0., 0.)) ++Count;
+					else if (Matches(O, Delta.X, Delta.Z))
+					{
+						O = Bound;
+						++Count;
+					}
+				}
+				if (!Count) A->Obstacles.Add(Bound);
 				return Count;
 			};
-			const int32 HadMast = EnsureFoot(Mast), HadCabinet = EnsureFoot(Cabinet);
+			// Only S-03 has a movable cabinet. All other cabinets stay on their service pads.
+			const int32 HadMast = EnsureFoot(Mast);
+			if (i != 2)
+			{
+				if (HadMast < 0 || HadMast > 1)
+					UE_LOG(LogS47World, Error, TEXT("S47 invalid S-%02d driving footprints mast=%d"), i + 1, HadMast);
+				continue;
+			}
+			const FS47Area Cabinet = W->Rect(TEXT("world.field.colliders[45]"));
+			const int32 HadCabinet = EnsureFoot(Cabinet);
 			if (HadMast < 0 || HadCabinet < 0 || HadMast > 1 || HadCabinet > 1)
 				UE_LOG(LogS47World, Error, TEXT("S47 invalid S-03 driving footprints mast=%d cabinet=%d"), HadMast, HadCabinet);
 #if !UE_BUILD_SHIPPING
