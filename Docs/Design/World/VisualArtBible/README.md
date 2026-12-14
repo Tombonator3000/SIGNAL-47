@@ -1,12 +1,12 @@
 # SIGNAL / 47 · Visual Art Bible
 
-[Se tre bilder](CONCEPT_INDEX.md) · [Retning](ART_DIRECTION.md) · [Kø](PRODUCTION_QUEUE.md) · [Godkjenninger](APPROVED_DESIGNS.md)
+[Se seks bilder](CONCEPT_INDEX.md) · [Retning](ART_DIRECTION.md) · [Kø](PRODUCTION_QUEUE.md) · [Godkjenninger](APPROVED_DESIGNS.md)
 
 [Standard](VISUAL_STANDARDS.md) · [Farger](COLOR_PALETTE.md) · [Materialer](MATERIAL_GUIDE.md) · [Lys](LIGHTING_GUIDE.md) · [Unreal QA](UNREAL_VISUAL_QA.md)
 
 [Etappe 6B](../../../Migrering-5.9/Etappe-6B.md) styrer kartbyttet. [Verdenskartet](../README.md) viser tidligere bindinger. [Spillbibelen](../../GAME_BIBLE.md) beskriver funksjonene.
 
-14.12.2026 · docs/desert-reborn-v01 · Tre stemningsstudier av A. Ingen godkjent geografi eller endring i spill. Lokal ressurskontroll gjenstår før valg av modell eller materiale. Søk med Tools/sok_ressurser.py og --limit 12. Kontroller eierskap, lisens og teknisk egnethet. Hold private kataloger og originalfiler utenfor Git. Ingen Cosmos- eller rippede modeller inn i generative verktøy.
+14.12.2026 · docs/desert-reborn-v01 · Seks stemningsstudier av A. Ingen godkjent geografi eller endring i spill. Lokal ressurskontroll gjenstår før valg av modell eller materiale. Søk med Tools/sok_ressurser.py og --limit 12. Kontroller eierskap, lisens og teknisk egnethet. Hold private kataloger og originalfiler utenfor Git. Ingen Cosmos- eller rippede modeller inn i generative verktøy.
 
 - [00_ArtDirection](00_ArtDirection/)
 - [01_Desert_Landscape](01_Desert_Landscape/)

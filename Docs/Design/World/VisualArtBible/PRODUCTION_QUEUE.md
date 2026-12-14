@@ -1,6 +1,6 @@
 # Desert Reborn
 
-01–03 til vurdering. 04–20 er planlagt. Sammenlign A og B før flere detaljbilder. Operatørrommet er første detaljmiljø etter spillbar 6B.
+01–03 godkjent som visuell retning. 04–06 til vurdering. 07–20 er planlagt. Sammenlign A og B før flere detaljbilder. Operatørrommet er første detaljmiljø etter spillbar 6B.
 
 
 
