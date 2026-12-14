@@ -16,6 +16,10 @@ Samme modul besto 11 397 selvtester. Testreisen brukte feil henteposisjon og gik
 
 **Regresjon og minne.** Standardprøven nådde dag tre før 13 GiB-grensen. Med hyppigere minnefrigjøring i prøveprosessen fullførte ruten, men Slate meldte feil ved linjebryting etter S-03. Etter avrunding av meldingens linjehøydefaktor til 1/256 besto modul `5f981b8ff3c6` gate-regelen for regresjon med 263 kontroller, uten Slate-feilen. Samme modul nådde READY og avsluttet normalt via lokal prøvestarter med egen profil. Prøven bruker 12,1 s GC-intervall og MIMALLOC_PURGE_DELAY=0. Første økt uten minnevern endte i Linux OOM. Langtidsstabilitet er åpen.
 
+**14. desember kl. 23.56 · M2, M3 og M6.** Kontroll mot 5.8 fant 15 468 byteidentiske innholdsfiler og én forventet endring i SARO-kartet. Alle 170 notatbokbilder ble gjenskapt identisk. Linux Development Game `2cb7abf10b1e` bygget på 17 min 29 s. Lasteren fant alle bibliotekene uten Unreal Editor. Tre API-varsler gjenstår. Ingen ny pakke eller installasjon.
+
+På privat Town-kart beholdt 1420 AM-tavlen lokal X = 365 cm og samme identitet i en ny editorprosess. Alle 1 101 aktøridentitetene var unike. Med editorens spillmodul `5f981b8ff3c6` besto ED983 seks delkontroller fra inngang E1 til tavle og delehylle. Separat menyprøve startet Freeform fra NEW GAME og nådde dag 1 med fem oppdrag. Dette dekker verken kjøp, ordinær spillerprøve eller kald Continue fra menyen.
+
 **Neste oppdrag** er vanlig Freeform og Fortsett etter kald oppstart med egen profil. M1–M7 er fortsatt åpne. Pakking avventer diskreserve. Behold D335. Se [teknisk oppskrift](Proevemigrering.md).
 
 Denne mappen samler plan, testresultater, arbeidslister og en separat kompatibilitetspatch. GitHub-grenen main ved opprettelsen (`1cb2f0253`) er eldre enn den lokale utviklingsgrenen. En nedlasting av dokumentene alene gjenskaper ikke kildekoden, de private spilldataene eller installasjonen. Revisjoner nedenfor viser til prosjektets lokale Git-historikk.
