@@ -109,7 +109,9 @@ def source_action(action):
             raise RuntimeError('Stop Play first.')
         level = world.get_outermost().get_name()
         tools = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))/'Tools/world_overhaul'
-        if level == MAPS['Town'][1] and action == 'Check':
+        if action == 'Preview':
+            message = runpy.run_path(str(tools/'county_view.py'))['refresh_s03']()
+        elif level == MAPS['Town'][1] and action == 'Check':
             runpy.run_path(str(tools/'select_station.py'))['select_station'](u)
             message = 'All four gas station bindings checked and selected.'
         elif level == MAPS['SARO'][1] and action in ('Check','S03'):
@@ -158,7 +160,8 @@ def register():
         entry.set_string_command(u.ToolMenuStringCommandType.PYTHON,'',
                                  f'import s47_county_views; s47_county_views.open_map({key!r})')
         sub.add_menu_entry('Maps',entry)
-    for key, title in [('S03','Add or Check S-03 Mount on Selected SARO Owner'),
+    for key, title in [('Preview','Align Four S-03 Preview Parts to Saved SARO'),
+                       ('S03','Add or Check S-03 Mount on Selected SARO Owner'),
                        ('Check','Check S-03 or Gas Station Before Saving')]:
         entry = u.ToolMenuEntry(name='S47Source'+key,type=u.MultiBlockType.MENU_ENTRY)
         entry.set_label(title)

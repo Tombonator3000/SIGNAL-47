@@ -211,7 +211,7 @@ def project_mixed():
     print('S47VIEW projected',len(entries))
 
 
-def verify():
+def _inspect(refresh=False):
     w = EDITOR.get_editor_world()
     shell = check_sources(w)
     previews = {}
@@ -226,10 +226,21 @@ def verify():
             require(name not in previews,'duplicate '+name)
             previews[name] = a
     require(len(previews)==111,'preview count '+str(len(previews)))
+    pending = []
     for key,part,pos,rot,k in poses(shell):
         a = previews['Preview '+key+' '+part]
+        current = a.get_actor_location()
+        if refresh and key == 'S-03':
+            src = a.static_mesh_component
+            require(a.get_class().get_name()=='StaticMeshActor' and a.root_component==src
+                    and not a.get_attach_parent_actor() and not a.get_attached_actors()
+                    and str(a.get_folder_path())=='Editor Preview/Antennas/S-03'
+                    and abs(current.x-pos.x)<.001 and abs(current.z-pos.z)<.001
+                    and -4200 <= current.y-SARO[1] <= -4190, 'unexpected S-03 preview placement')
+            pending.append((a,current,pos))
+        else:
+            require((current-pos).length()<.05,key+' '+part)
         require(a.static_mesh_component.static_mesh.get_name()=='SM_AnyDish_'+part and
-                (a.get_actor_location()-pos).length()<.05 and
                 (a.get_actor_scale3d()-k).length()<.001 and
                 (a.get_actor_up_vector()-rot.get_up_vector()).length()<.001 and
                 (a.get_actor_forward_vector()-rot.get_forward_vector()).length()<.001,key+' '+part)
@@ -241,7 +252,39 @@ def verify():
               and str(a.get_folder_path()).startswith('Editor Preview/Sites/')]
     expected = [signature(a.static_mesh_component.static_mesh,t) for _,a,t in mixed_parts()]
     require(expected and sorted(actual)==sorted(expected), 'site projection mismatch')
+    return pending
+
+
+def verify():
+    _inspect()
     print('S47VIEW verified 27 arrays, 4 gas parts, 5 layers')
+
+
+def refresh_s03():
+    check_clean()
+    world = EDITOR.get_editor_world()
+    require(world and world.get_outermost().get_name()==MAP, 'open County Overview first')
+    pending = _inspect(refresh=True)
+    require(len(pending)==4 and all(abs(p.y-pending[0][1].y)<.001 for _,p,_ in pending),
+            'expected four aligned S-03 preview parts')
+    if all((old-pos).length()<.001 for _,old,pos in pending):
+        return 'The S-03 preview is already aligned.'
+    with u.ScopedEditorTransaction('Align S-03 Preview to SARO'):
+        try:
+            for actor,_,pos in pending:
+                actor.modify()
+                actor.root_component.modify()
+                actor.set_actor_location(pos,False,True)
+            verify()
+            require(all((a.get_actor_location()-pos).length()<.001 for a,_,pos in pending),
+                    'preview did not move')
+        except Exception:
+            for actor,old,_ in pending:
+                actor.set_actor_location(old,False,True)
+            require(all((a.get_actor_location()-old).length()<.001 for a,old,_ in pending),
+                    'incomplete rollback. Undo the preview operation before saving')
+            raise
+    return 'Updated four S-03 preview parts. Undo is available. Save only CalicheCounty_Editor to keep the preview.'
 
 
 def save():
