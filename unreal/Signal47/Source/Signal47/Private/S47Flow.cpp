@@ -1,4 +1,8 @@
 #include "S47Flow.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "S47Inter.h"
+#include "S47Media.h"
+#endif
 #include "S47CountyMap.h"
 #include "S47CountySave.h"
 #include "Engine/GameInstance.h"
@@ -1888,6 +1892,268 @@ void US47Flow::StopTitleBed(float Fade)
 	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Bed, Level](float) { Bed->Stop(); Bed->Disconnect(); Level->Disconnect(); return false; }), Fade * 1.5f + .1f);
 }
 
+
+#if WITH_DEV_AUTOMATION_TESTS
+namespace
+{
+ // One unattended title journey per process. The input file contains steering targets,
+ // never transforms to apply. Walker and the regular cab consume exactly the same axes.
+ struct FCountyJourney
+ {
+  struct FTarget { FVector2D At; double Speed; int Stop; };
+  TArray<FTarget> Path;
+  int32 Logged=-1, Index=0, Stage=0, Stop=0, Cash=0;
+  double Time=0, Idle=0, Fuel=0, Distance=0;
+  FVector2D Last=FVector2D::ZeroVector;
+  bool bTown=false, bRadio=false;
+  FString Print;
+
+  bool Read(const FString& Dir)
+  {
+   TArray<FString> Lines;
+   if (!FFileHelper::LoadFileToStringArray(Lines,*(Dir/TEXT("route.txt"))) || Lines.Num()>20000) return false;
+   FVector2D Prev(35.4,-.4);
+   int Next=1;
+   for (const FString& Line : Lines)
+   {
+    TArray<FString> Row;
+    if (Line.ParseIntoArrayWS(Row)!=4) return false;
+    FTarget P{};
+    if (!LexTryParseString(P.At.X,*Row[0]) || !LexTryParseString(P.At.Y,*Row[1])
+        || !LexTryParseString(P.Speed,*Row[2]) || !LexTryParseString(P.Stop,*Row[3])
+        || P.At.ContainsNaN() || !(P.Speed>=1. && P.Speed<=20.) || (P.At-Prev).Size()>1.6) return false;
+    if (P.Stop)
+    {
+     const FVector2D Stops[]={{-458.1,2357.4925},{554.,1708.},{35.4,0.}};
+     if (Next>3 || P.Stop!=Next || (P.At-Stops[Next-1]).Size()>.1) return false;
+     ++Next;
+    }
+    Prev=P.At;
+    Path.Add(P);
+   }
+   return Next==4 && Path.Last().Stop==3;
+  }
+  void Next(int To)
+  {
+   Time=Idle=0.; Stage=To;
+   UE_LOG(LogS47Flow,Display,TEXT("S47 Journey stage=%d point=%d length=%.1f"),Stage,Index,Distance);
+  }
+  static void Photo(const FString& Dir,const TCHAR* Name)
+  {
+   FScreenshotRequest::RequestScreenshot(Dir/Name,true,false);
+  }
+  FString Tick(US47Main* Game, const FString& Dir, double Dt)
+  {
+   auto& P=*Game->Player;
+   auto& World=*Game->World;
+   auto& Session=*Game->Freeform;
+   auto& Field=*Session.Field;
+   Time+=Dt;
+   P.TestMove=FVector2D::ZeroVector;
+   P.bTestRun=false;
+   const FVector2D Feet(P.Pos.X,P.Pos.Z);
+   auto Walk=[&](double X,double Z,double Range)
+   {
+    const FVector2D Delta=FVector2D(X,Z)-Feet;
+    if (Delta.Size()<Range) return true;
+    P.Yaw=FMath::Atan2(-Delta.X,-Delta.Y);
+    P.Pitch=-.05;
+    P.TestMove=FVector2D(0.,-1.);
+    P.bTestRun=Delta.Size()>2.;
+    return false;
+   };
+   auto Use=[&](const TCHAR* Id, const FVector& Target)
+   {
+    const FVector Eye=P.EyeUE();
+    const FVector Ray=Target.IsZero()? P.ForwardUE() : S47Three::ToUE(Target)-Eye;
+    const FString Picked=Game->Inter->Pick(Eye,Ray);
+    UE_LOG(LogS47Flow,Display,TEXT("S47 Journey pick=%s expected=%s feet=%s"),*Picked,Id,*Feet.ToString());
+    if (!P.OnUse || Picked!=Id) return false;
+    P.OnUse(Picked);
+    return true;
+   };
+   if (Stage!=6 && Time>40.) return FString::Printf(TEXT("action stalled at %s"),*Feet.ToString());
+   if (World.bBusy) return {};
+   const FVector Jeep=World.bDriving && World.CabDrive()?World.CabDrive()->Pos:World.ServicePosition();
+   const FVector2D Truck(Jeep.X,Jeep.Z);
+   switch (Stage)
+   {
+    case 0:
+    {
+     if (!Read(Dir) || !Game->EastWing || !Game->EastWing->GarageShut() || Game->Web->DishCount()!=27)
+      return TEXT("route, arrays or garage");
+     Photo(Dir,TEXT("mailbox.png"));
+     if (!Use(TEXT("ff:mail:box"),FVector::ZeroVector)) return TEXT("missed mailbox");
+     Next(1); break;
+    }
+    case 1:
+     if (Time<1. || Session.StationLocked()) break;
+     if (Game->UI->Modal()) Game->UI->Close(true);
+     Next(2); break;
+    case 2:
+     if (Walk(35.4,29.,.4)) Next(3);
+     break;
+    case 3:
+     if (Walk(38.,6.85,.35))
+     {
+      if (!Use(TEXT("eastwing:garage-door-out"),FVector(38.1,1.35,5.535))) return TEXT("missed opener");
+      Next(4);
+     }
+     break;
+    case 4:
+     if (Time<10. || Game->EastWing->GarageShut()) break;
+     Photo(Dir,TEXT("garage.png")); Next(40); break;
+    case 40:
+     if (Walk(35.4,6.6,.25)) Next(41);
+     break;
+    case 41:
+     if (Walk(35.4,2.48,.17)) Next(5);
+     break;
+    case 5:
+     if ((Feet-Truck).Size()>3.2) return TEXT("Jeep not within reach");
+     if (!Use(TEXT("truck"),Jeep+FVector(0.,1.3,0.))) return TEXT("missed truck");
+     Next(51); break;
+    case 51:
+     if (!World.bDriving || !World.CabDrive()) break;
+     if (Time>.6)
+     {
+      Last=Truck;
+      if (!Game->CabRadioOn()) Game->RadioPower();
+      Next(6);
+     }
+     break;
+    case 6:
+    {
+     auto* D=World.CabDrive();
+     if (!D || !World.bDriving || !Path.IsValidIndex(Index)) return TEXT("lost cab");
+     const FVector2D Here(D->Pos.X,D->Pos.Z);
+     const double Delta=(Here-Last).Size();
+     if (Delta>6.) return TEXT("discontinuous drive");
+     Last=Here; Distance+=Delta;
+     while (!Path[Index].Stop && (Path[Index+1].At-Here).SizeSquared()<=(Path[Index].At-Here).SizeSquared()) ++Index;
+     const double Cross=(Here-Path[Index].At).Size();
+     if (Stop==2 && !bTown && (Here-FVector2D(-423.,2882.)).Size()<6.)
+     {
+      bTown=true; Photo(Dir,TEXT("caliche.png"));
+      UE_LOG(LogS47Flow,Display,TEXT("S47 Journey Caliche %s"),*Here.ToString());
+     }
+     if (Index%300==1 && Index!=Logged) UE_LOG(LogS47Flow,Display,TEXT("S47 Journey progress %d %s speed %.2f gap %.2f"),Index,*Here.ToString(),D->Speed,Cross);
+     Logged=Index;
+     Idle=Delta<.01 ? Idle+Dt : 0.;
+     if (Cross>5.5 || Idle>6. || !D->bEngine || D->Reversing())
+      return FString::Printf(TEXT("stalled at %s h=%.3f speed=%.2f gap=%.2f engine=%d reverse=%d fuel=%.3f"),
+       *Here.ToString(),D->Heading,D->Speed,Cross,D->bEngine,D->Reversing(),Field.VehicleFuel());
+     // Curvature steering, and a braking envelope over the next 60 metres.
+     int Aim=Index;
+     const double Lead=FMath::Clamp(2.9+.44*D->Speed,3.,11.);
+     double V=Path[Index].Speed;
+     for (int K=Index;K<Path.Num();++K)
+     {
+      const double Gap=(Path[K].At-Here).Size();
+      if (Gap>60.) break;
+      if (Aim==K && Gap<Lead && !Path[K].Stop) ++Aim;
+      if (Path[K].Stop)
+      {
+       V=FMath::Min(V,FMath::Sqrt(5.*FMath::Max(0.,Gap-.25)));
+       if (Gap<.65)
+       {
+        V=0.;
+        if (FMath::Abs(D->Speed)<.25 && World.CanGetOut())
+        {
+         Stop=Path[K].Stop;Index=K+1;
+         UE_LOG(LogS47Flow,Display,TEXT("S47 Journey stop=%d at=%s fuel=%.6f cash=%d"),Stop,*Here.ToString(),Field.VehicleFuel(),Session.Budget());
+         Photo(Dir,Stop==1?TEXT("mesa.png"):Stop==2?TEXT("am.png"):TEXT("home.png"));
+         Next(7); return {};
+        }
+       }
+       break;
+      }
+      V=FMath::Min(V,FMath::Sqrt(FMath::Square(Path[K].Speed)+5.*Gap));
+     }
+     const FVector2D To=Path[Aim].At-Here;
+     const double Right=To.X*FMath::Cos(D->Heading)-To.Y*FMath::Sin(D->Heading);
+     const double Steering=D->SteerFor(2.*Right/FMath::Max(4.,To.SizeSquared()));
+     P.TestMove=FVector2D(Steering,FMath::Clamp((D->Speed-V)*.8,-1.,1.));
+     break;
+    }
+    case 7:
+    {
+     if (Time<.5) break;
+     if (Stop==2)
+     {
+      if (!Game->CarRadio || !Game->Radio) return TEXT("no station");
+      if (!Game->CabRadioOn()) { Game->RadioPower(); break; }
+      if (Game->CarRadio->Station!=TEXT("caliche")) { Game->TurnRadio(); break; }
+      auto Station=Game->Radio->Stations.FindRef(TEXT("caliche"));
+      if (!Station || !Game->CarRadio->Live() || !Game->bRadioHeard || !Station->Awake() || !Station->Listeners || Station->Queue.IsEmpty() || !Station->OnAir()) break;
+      const auto Track=Station->TrackEl();
+      if (!(Track && !Track->Paused() && Track->CurrentTime()>.05) && !Station->HostStatus().bPlaying && !Station->CallerStatus().bPlaying) break;
+      bRadio=true;
+      UE_LOG(LogS47Flow,Display,TEXT("S47 Journey 1420 live, listeners=%d"),Station->Listeners);
+     }
+     if (!World.GetOutHere()) return TEXT("failed to park");
+     Next(Stop==1?8:Stop==2?13:17);
+     break;
+    }
+    case 8:
+     if (Time>.5) Next(Feet.X>Truck.X ? 9 : 11);
+     break;
+    case 9:
+     if (Walk(Truck.X+2.,Truck.Y-3.9,.2)) Next(10);
+     break;
+    case 10:
+     if (Walk(Truck.X-2.1,Truck.Y-3.9,.2)) Next(11);
+     break;
+    case 11:
+     if (Walk(-460.0441,2357.4925,.25))
+     {
+      Cash=Session.Budget(); Fuel=Field.VehicleFuel();
+      if (!Use(TEXT("ff:pump"),FVector(-461.5941,-86.7081,2357.4925))) return TEXT("REGULAR not picked");
+      Next(12);
+     }
+     break;
+    case 12:
+     if (Field.PumpCharges()==0 && Field.PumpActive()) break;
+     if (Field.PumpActive() && !Use(TEXT("ff:pump"),FVector(-461.5941,-86.7081,2357.4925))) return TEXT("pump stop missed");
+     if (Session.Budget()!=Cash-1 || Field.PumpCharges()!=1 || Field.VehicleFuel()<=Fuel || Field.PumpActive()) return TEXT("sale mismatch");
+     UE_LOG(LogS47Flow,Display,TEXT("S47 Journey paid $1, fuel %.5f to %.5f"),Fuel,Field.VehicleFuel());
+     Photo(Dir,TEXT("paid.png")); Next(5); break;
+    case 13:
+    {
+     if (Time<.5) break;
+     const FVector Target(572.15,-62.667,1725.);
+     const FVector To=Target-FVector(P.Pos.X,P.FloorY+P.Eye,P.Pos.Z);
+     P.Yaw=FMath::Atan2(-To.X,-To.Z);
+     P.Pitch=FMath::Atan2(To.Y,FVector2D(To.X,To.Z).Size());
+     if (!Game->FieldCamera || !Game->Night->Album) return TEXT("field camera unavailable");
+     Game->FieldCamera->Raise(true); Next(14);break;
+    }
+    case 14:
+    {
+     if (Time<.6) break;
+     Game->FieldCamera->Sync();
+     const auto Shot=Game->Night->Album->Expose();
+     Game->FieldCamera->Raise(false); Game->UI->Viewfinder(false);
+     UE_LOG(LogS47Flow,Display,TEXT("S47 Journey photograph %s %s"),*Shot.Id,*Shot.Text);
+     if (!Shot.Pose || !Shot.Pose->Valid() || !Shot.Url.StartsWith(TEXT("data:image/")) ||
+         (!Shot.Text.Contains(TEXT("1420")) && !Shot.Text.Contains(TEXT("studio")) && !Shot.Text.Contains(TEXT("Earl at the microphone"))))
+      return TEXT("missing radio photograph");
+     Print=Shot.Id;
+     Photo(Dir,TEXT("studio.png")); Next(15);break;
+    }
+    case 15: if (Time>.7) Next(5);break;
+    case 17:
+     if (Time<1.) break;
+     if (!bTown || !bRadio || Print.IsEmpty() || Distance<12000. || Index!=Path.Num() || !S47SaroSave::InStation(Game))
+      return TEXT("incomplete circuit");
+     P.TestMove.Reset(); Next(18); break;
+   }
+   return {};
+  }
+ };
+}
+#endif
+
 void US47Flow::StoryTitleTest(double Dt)
 {
 #if WITH_DEV_AUTOMATION_TESTS
@@ -1903,7 +2169,8 @@ void US47Flow::StoryTitleTest(double Dt)
 			UE_LOG(LogS47Flow, Error, TEXT("S47 County file FAIL: %s"), *Reason);
 			FPlatformMisc::RequestExitWithStatus(false, 1);
 		};
-		if (StoryTitleTestT > 15.) { Fail(TEXT("timed out")); return; }
+		const bool bCircuit = FParse::Param(FCommandLine::Get(), TEXT("S47CountyCircuit"));
+		if (StoryTitleTestT > (bCircuit && StoryTitleTestStage==3 ? 2000. : 15.)) { Fail(TEXT("timed out")); return; }
 		if (StoryTitleTestT < 2. || bStarting || !M || !M->Web || !M->Web->IsLoaded()) return;
 		const bool bRead = FParse::Param(FCommandLine::Get(), TEXT("S47Title"));
 		const bool bTravel = bRead && FParse::Param(FCommandLine::Get(), TEXT("S47CountyTravelTest"));
@@ -1915,7 +2182,26 @@ void US47Flow::StoryTitleTest(double Dt)
 			!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(Saves.Dir), User)
 			|| (!bFromMain && !S47CountyMap::IsCountyE(GameWorld())))
 		{ Fail(TEXT("requires isolated County profile")); return; }
-		if (FParse::Param(FCommandLine::Get(), TEXT("S47CountyNewTest")))
+		const bool bNew = FParse::Param(FCommandLine::Get(), TEXT("S47CountyNewTest"));
+		static FCountyJourney Journey;
+		if (bCircuit && bNew && StoryTitleTestStage==3)
+		{
+			if (bFromMain || !M->Player || !M->World || !M->IsFreeform() || !M->Freeform || !M->Freeform->Field ||
+				!M->Inter || !M->Night || bDevRun || CaseId!=1) { Fail(TEXT("lost live session")); return; }
+			const FString Error=Journey.Tick(M,User,Dt);
+			if (!Error.IsEmpty())
+			{
+				Fail(FString::Printf(TEXT("route stage %d index %d: %s"),Journey.Stage,Journey.Index,*Error)); return;
+			}
+			if (Journey.Stage!=18) return;
+			if (!ManualSaveBlock().IsEmpty()) { if (Journey.Time>12.) Fail(ManualSaveBlock()); return; }
+			FString Why;
+			if (!WriteSave(TEXT("manual"),0,Why)) {Fail(Why);return;}
+			StoryTitleTestStage=4;
+			StoryTitleTestT=0.;
+			return;
+		}
+		if (bNew && StoryTitleTestStage!=4)
 		{
 			if (!bTravel || !FParse::Param(FCommandLine::Get(),TEXT("S47CountyE")))
 			{ Fail(TEXT("NEW GAME requires title travel into E")); return; }
@@ -1946,12 +2232,12 @@ void US47Flow::StoryTitleTest(double Dt)
 				|| FMath::Abs(M->Player->Pos.X-(FS47MailBoxModel::PostX-.95)) > .2
 				|| FMath::Abs(M->Player->Pos.Z-(FS47MailBoxModel::PostZ+1.35)) > .2)
 			{ Fail(TEXT("NEW GAME did not start at the locked station mailbox")); return; }
-			StoryTitleTestStage = -1;
+			StoryTitleTestStage = bCircuit ? 3 : -1;
 			UE_LOG(LogS47Flow,Display,TEXT("S47 County file NEW GAME: mailbox %s cash=%d fuel=%.3f"),
 				*M->Player->Pos.ToString(), M->Freeform->Budget(), M->Freeform->Field->VehicleFuel());
 			return;
 		}
-		if (bTravel && !bFromMain && StoryTitleTestStage != 1)
+		if (bTravel && !bFromMain && StoryTitleTestStage != 1 && !(bCircuit && bNew && StoryTitleTestStage==4))
 		{ Fail(TEXT("missing transfer from Main")); return; }
 		if (StoryTitleTestStage == 0)
 		{
@@ -2006,8 +2292,23 @@ void US47Flow::StoryTitleTest(double Dt)
 			|| !Feet.Equals(Expected.Feet, .03) || !M->World->SaroTruck()
 			|| !M->World->SaroTruck()->Position.Equals(Expected.Truck, .03))
 		{ Fail(TEXT("saved positions disagree with live positions")); return; }
-		UE_LOG(LogS47Flow, Display, TEXT("S47 County file %s: operator=%s truck=%s cash=%d fuel=%.6f"), bRead ? TEXT("CONTINUE") : TEXT("WRITE"),
+		if (bCircuit)
+		{
+			const auto* Album=M->Night->Album.Get();
+			if (!Album || Album->Shots().IsEmpty()) { Fail(TEXT("album empty"));return; }
+			const auto& Shot=Album->Shots().Last();
+			if (Shot.bUnavailable || !Shot.Pose || !Shot.Pose->Valid() || !Shot.Url.StartsWith(TEXT("data:image/"))
+				|| (bNew && Shot.Id!=Journey.Print)) { Fail(TEXT("album print lost")); return; }
+			UE_LOG(LogS47Flow,Display,TEXT("S47 Journey album %s count=%d data=%08x"),*Shot.Id,Album->Shots().Num(),FCrc::StrCrc32(*Shot.Url));
+			FScreenshotRequest::RequestScreenshot(User/(bNew?TEXT("saved.png"):TEXT("continued.png")),true,false);
+		}
+		UE_LOG(LogS47Flow, Display, TEXT("S47 County file %s: operator=%s truck=%s cash=%d fuel=%.6f"), bRead && !bNew ? TEXT("CONTINUE") : TEXT("WRITE"),
 			*Feet.ToString(), *Expected.Truck.ToString(), M->Freeform->Budget(), M->Freeform->Field->VehicleFuel());
+		if (bCircuit)
+			GameWorld()->GetTimerManager().SetTimerForNextTick([] {
+				FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float)
+				{ FPlatformMisc::RequestExitWithStatus(false,0);return false; }),1.f);
+			});
 		StoryTitleTestStage = -1;
 		return;
 	}
