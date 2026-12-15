@@ -2214,6 +2214,12 @@ void US47Flow::RequestNewFreeform(bool bStory)
     if (FParse::Param(FCommandLine::Get(), TEXT("S47CountyE")) && !S47CountyMap::IsCountyE(GameWorld()))
     {
      if (!TravelToCase(GameWorld(), S47CountyMap::CountyE, S)) ShowTitleAgain();
+     else
+     {
+      M->UI->RemoveScreen(TitleEl);
+      TitleEl.Reset();
+      StopMusic(0.f);
+     }
      return;
     }
     StartGame(S); };
@@ -2289,6 +2295,14 @@ void US47Flow::OpenSave(const FS47SaveMeta& Meta)
 		}
 		Opening->Dismiss();
 		if (M->Mode == EMode::Play) LeavePlay();
+		else
+		{
+			// The viewport survives OpenLevel. The new Flow cannot remove this screen.
+			M->UI->RemoveScreen(TitleEl);
+			TitleEl.Reset();
+			M->UI->Close(true);
+			StopMusic(0.f);
+		}
 		return;
 	}
 	StartGame(S);

@@ -1,4 +1,5 @@
 #include "S47Tape.h"
+#include "UObject/GarbageCollection.h"
 #include "S47SelfSource.h"
 #include "S47Aftermath.h"
 #include "S47AlienKinds.h"
@@ -180,6 +181,15 @@ void FS47Tape::Begin(const S47J::FObj& Saved)
 
 void FS47Tape::Stop()
 {
+	// The session also stops from US47Main's destructor during final UObject purge.
+	// Audio can already be destroyed. Invalidate its weak tap without dereferencing it.
+	if (IsEngineExitRequested() || IsGarbageCollecting() || !IsValid(M) || M->HasAnyFlags(RF_BeginDestroyed | RF_FinishDestroyed))
+	{
+		Life.Reset();
+		bRec = false;
+		PlayIndex = INDEX_NONE;
+		return;
+	}
 	if (bRec) Finish();
 	StopPlay();
 	if (M && IsValid(M->Audio)) M->Audio->Tap = nullptr;
@@ -495,7 +505,7 @@ void FS47Tape::StopPlay()
 	if (Kept.IsValidIndex(PlayIndex)) Kept[PlayIndex].bPlayed = true;
 	PlayIndex = INDEX_NONE;
 	S47AlienKinds::Hush(S47TapeLocal::SigKey); // EVIDENCE-DOSSIER slice 2
-	if (M && IsValid(M->Audio) && !IsEngineExitRequested()) { M->Audio->Stop(S47TapeLocal::HissKey, .1f); M->Audio->Stop(S47TapeLocal::BedKey, .1f); M->Audio->Play(TEXT("click"), .5f, Desk()); }
+	if (!IsEngineExitRequested() && !IsGarbageCollecting() && IsValid(M) && IsValid(M->Audio)) { M->Audio->Stop(S47TapeLocal::HissKey, .1f); M->Audio->Stop(S47TapeLocal::BedKey, .1f); M->Audio->Play(TEXT("click"), .5f, Desk()); }
 }
 
 // ---------- HORROR-MEMORY-20261202: the player's own tape on the receiver's monitor (s47.hive.EchoQuiet "taped") ----------
