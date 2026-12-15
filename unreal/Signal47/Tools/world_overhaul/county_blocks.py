@@ -1,5 +1,8 @@
 """County E greyboxes. Pure geometry in UE metres, opt-in editor append, no save."""
+import json
 import math
+from pathlib import Path
+import runpy
 from typing import NamedTuple
 
 MAP = '/Game/Signal47/Maps/Caliche6B/Caliche_E'
@@ -264,3 +267,275 @@ def _append(u, site, geometry, *, anchor=None):
                 raise RuntimeError('Rollback incomplete. Do not save: ' + ', '.join(kept))
             raise
     return created
+
+
+PROJECT = Path(__file__).resolve().parents[2]
+
+
+class _Plan:
+    """Local plan rectangles in metres. Origin Z is the finished ground floor."""
+
+    def __init__(self, name, origin):
+        self.name, self.origin, self.parts = name, origin, []
+
+    def box(self, key, rect, bottom, top):
+        x, y, z = self.origin
+        a, b, c, d = rect
+        if not (a < b and c < d and bottom < top):
+            raise ValueError((self.name, key, rect, bottom, top))
+        self.parts.append(Part(self.name+'.'+key, (x+(a+b)/2, y+(c+d)/2, z+(bottom+top)/2),
+                               (b-a, d-c, top-bottom)))
+
+    def wall(self, key, axis, at, start, end, doors=(), *, bottom=0, top=3.6, thick=.2):
+        """Doors are (name, centre, clear width) along the wall."""
+        def segment(label, a, b, base):
+            band = (at-thick/2, at+thick/2)
+            rect = (a, b, *band) if axis == 'x' else (*band, a, b)
+            self.box(label, rect, base, top)
+
+        for name, center, width in doors:
+            lo, hi = center-width/2, center+width/2
+            segment(key+'.Before'+name, start, lo, bottom)
+            segment('Header.'+name, lo, hi, bottom+2.2)
+            start = hi
+        segment(key+'.End', start, end, bottom)
+
+    def flight(self, key, rect, axis, heights, count, *, fill_to=None):
+        """First and last heights at increasing coordinates, including descending flights."""
+        a, b, c, d = rect
+        z0, z1 = heights
+        for i in range(count):
+            lo, hi = i/count, (i+1)/count
+            top = z0+(z1-z0)*(hi if z1 > z0 else lo)
+            tread = ((a+(b-a)*lo, a+(b-a)*hi, c, d) if axis == 'x' else
+                     (a, b, c+(d-c)*lo, c+(d-c)*hi))
+            base = top-abs(z1-z0)/count if fill_to is None else fill_to
+            self.box(f'{key}.{i+1:02}', tread, base, top)
+
+
+def _remodel(name, origin):
+    """Keep the authored wall splits, corridors, door IDs and stair voids."""
+    source = PROJECT/'Config/TownRemodel'/(name.lower()+'.json')
+    data = json.loads(source.read_bytes())
+    p = _Plan(name, origin)
+    roof = data['height']-.16
+    p.box('Floor', data['footprint'], -.35, 0)
+    p.box('Roof', data['footprint'], roof, data['height'])
+    for w in data['walls']:
+        lo, hi = w['z']
+        if name == 'Cinema':
+            if w['id'].endswith('_rail_top'):
+                lo, hi = 3., 4.05
+            elif hi == 2.49 or (lo < 0 and w['id'].startswith('EXT_')):
+                # Source rectangles are partial collision spans. Meet the upper shell.
+                hi = 2.5
+            elif hi == 5 and w['id'].startswith('EXT_'):
+                hi = roof
+            elif hi == 5:
+                hi = 5.7
+        else:
+            hi = roof
+        p.box('Wall.'+w['id'], w['rect'], max(0,lo), hi)
+    for door in data['doors']:
+        x, y = door['at']
+        along = door['width']/2
+        half = .075
+        if name == 'Cinema' and door['kind'] == 'exterior':
+            # No frame mesh in the greybox. Fill its 8 cm jamb allowance above each door.
+            along += .08
+            half = .15
+        dx, dy = (along,half) if door['axis']=='x' else (half,along)
+        ceiling = roof if name == 'Sheriff' else 2.5 if not door['floor'] else 5.7
+        p.box('Header.'+door['id'], (x-dx,x+dx,y-dy,y+dy), door['floor']+door['height'], ceiling)
+    if name == 'Cinema':
+        booth = next(r for r in data['rooms'] if r['id']=='booth')
+        p.box('Booth.Floor', booth['rect'], booth['floor']-.2, booth['floor'])
+        for side, y in [('South',-5), ('North',5)]:
+            p.box('Booth.Threshold'+side, (-8.18,-6.82,y-.075,y+.075), 2.8,3.)
+        for stair in data['stairs']:
+            for i, flight in enumerate(stair['flights']):
+                p.flight(f"{stair['id']}.F{i}", flight['rect'], flight['axis'], flight['z'], 8)
+            for i, deck in enumerate(stair['landings']):
+                p.box(f"{stair['id']}.Landing{i}", deck['rect'], deck['z']-.2, deck['z'])
+    else:
+        for item in data['furniture']:
+            if item['id'].startswith('island_'):
+                p.box(item['id'], item['rect'], *item['z'])
+    return p.parts
+
+
+def _diner():
+    p = _Plan('Diner', (316,1512,8.1))
+    p.box('Footing', (0,18,0,10), -.3,-.1)
+    p.box('Floor', (0,18,0,10), -.1, 0)
+    p.box('Roof', (0,18,0,10), 3.6, 3.76)
+    p.wall('Front','x',.1,0,18,[('D01',9,1.2)])
+    p.wall('Rear','x',9.9,0,18,[('D03',12.775,1.15)])
+    p.wall('West','y',.1,.2,9.8)
+    p.wall('East','y',17.9,.2,9.8,[('D02',5.4,1.2)])
+    p.wall('Kitchen','x',7.075,.2,17.8,[('D04',1.825,1.05), ('D05',14.7,1.1), ('D06',16.625,1.05)],
+           thick=.15)
+    p.wall('WC','y',15.625,7.15,9.8,thick=.15)
+    p.box('Counter', (4,12,4.6,5.4), 0, 1.3)
+    return p.parts
+
+
+def _school():
+    # Requires a landscape opening below the north half and the external stair.
+    p = _Plan('School', (244,1712,8.5))
+    p.box('Foundation', (0,28,0,12), -.8,-.25)
+    p.box('Floor', (0,28,0,18), -.25, 0)
+    for side, a, b in [('West',0,12), ('East',16,28)]:
+        p.box('Floor.'+side, (a,b,18,24), -.25, 0)
+    p.box('Roof', (0,28,0,24), 3.6, 4)
+    p.box('Basement.Floor', (0,28,12,24), -3.65, -3.4)
+    for lower in (False, True):
+        tag = 'Lower' if lower else 'Upper'
+        base = 12 if lower else 0
+        z = dict(bottom=-3.4,top=-.25) if lower else {}
+        p.wall(tag+'Front','x',base+.15,0,28,[] if lower else [('E1',14,2)], thick=.3, **z)
+        p.wall(tag+'Back','x',23.85,0,28,thick=.3, **z)
+        for side, edge, at, centre in [('West',.15,12,3), ('East',27.85,16,24)]:
+            west = side=='West'
+            exits = ([] if west else [('E4',21,1.2)]) if lower else [('E2' if west else 'E3',21,1.2)]
+            p.wall(tag+side,'y',edge,base+.3,23.7,exits,thick=.3, **z)
+            hall = [(tag+side+str(v), v, 1.1) for v in ([14,17] if lower else [2,6,11,17])]
+            p.wall(tag+side+'Hall','y',at,base+.3,23.7,hall,thick=.15, **z)
+            a, b = (.3,11.925) if west else (16.075,27.7)
+            door = ('D5' if west else 'D6') if lower else ('D3' if west else 'D4')
+            p.wall(tag+side+'Class','x',16,a,b,[(door,centre,1.1)],thick=.15, **z)
+            if not lower:
+                for v, at_door, number in [(4,3,'D1'), (8,8,'D2')]:
+                    p.wall(side+str(v),'x',v,a,b,[(number,at_door,1.1)] if west else [],thick=.15)
+    p.flight('S1.Upper', (12.3,13.8,18,20.8), 'y', (0,-1.7), 10)
+    p.flight('S1.Lower', (14.2,15.7,18,20.8), 'y', (-3.4,-1.7), 10)
+    p.box('S1.Landing', (12.075,15.925,20.8,23.7), -1.9,-1.7)
+    p.box('S1.Rail', (13.92,14.08,18,20.8), -3.4,.95)
+    # Exterior landing, cheek walls and solid flight bear at Z=4.90 m,
+    # 8 cm into the planned Z=4.98 m landscape cut.
+    p.box('S2.Landing', (28,30,20,22), -3.6,-3.4)
+    p.box('S2.EastWall', (30,30.15,14.96,22), -3.6,-.6)
+    p.box('S2.BackWall', (28,30,22,22.15), -3.6,-.6)
+    p.box('S2.Rail', (30,30.15,14.96,19.9), -.6,.5)
+    p.box('E3.Rail', (28,30,20,20.1), 0,1)
+    p.flight('S2.Run', (28,30,14.96,20), 'y', (-.54,-3.4), 17, fill_to=-3.6)
+    for door, a, b in [('E2',-2,0), ('E3',28,30)]:
+        p.box(door+'.Landing', (a,b,20,22), -.2,0)
+    p.flight('E2.Exit', (-3.2,-2,20,22), 'x', (-.6,0), 4)
+    p.flight('E3.Exit', (30,31.2,20,22), 'x', (0,-.6), 4)
+    p.box('E1.Landing', (12,16,-1.6,0), -.7,0)
+    p.flight('E1.Exit', (12,16,-2.8,-1.6), 'y', (-.6,0), 4)
+    return p.parts
+
+
+def town_parts():
+    yield from _remodel('Cinema', (335,1594,8.1))
+    yield from _remodel('Sheriff', (335,1625,8.1))
+    yield from _diner()
+    yield from _school()
+    for name, x, y, z, w, d, h in [
+            ('Feed',320,1475,8,20,16,6.58), ('Laundry',300,1496,7.97,10,14,3.6),
+            ('Grange',300,1632,8,28,15,6), ('Souvenir',321,1752,8,9,12,3.6),
+            ('Church',321,1718,8,14,9,5)]:
+        yield from shell(name, (x,y,z), (w,d,h), [(-2,1.6,2.3)], [(2,1.6,2.3)])
+        yield Part(name+'.Screen', (x,y,z+1.2), (2,.5,2.2))
+    for n in range(1,9):
+        x, y = (245 if n%2 else 265), (1585,1610,1635,1654)[(n-1)//2]
+        z = 7.9 if n%2 else 7.95
+        w,d = (7.8,2.8) if n==8 else (7.5,9) if n in (2,5) else (9,10)
+        name = f'H{n:02}'
+        yield from shell(name, (x,y,z), (w,d,3.3), [(-1.6,1.3,2.2)], [(1.6,1.3,2.2)])
+        yield Part(name+'.Screen', (x,y,z+1.1), (.5,.6 if n==8 else 2,2))
+
+
+def append_town(u):
+    return _append(u, 'Town', town_parts())
+
+
+def farm_parts():
+    # Use the same two storeys, split walls and stair treads as Alderete V2.
+    plan = runpy.run_path(str(PROJECT/'Tools/alderetev2/plan.py'))
+    p = _Plan('House', (-546,1264.5,15.1))
+    p.box('Floor', (0,12,0,9), -.35,0)
+    p.box('Veranda', plan['VERANDA'], -.3,0)
+    p.box('Roof', (0,12,0,9), plan['CEIL2'], plan['EAVE'])
+    a,b,c,d = plan['T1_VOID']
+    upper = plan['FLOOR2']
+    for i,rect in enumerate([(0,a,0,9), (b,12,0,9), (a,b,0,c), (a,b,d,9)]):
+        p.box(f'Upper.{i}', rect, upper-plan['SLAB2'], upper)
+    for wall in plan['walls']():
+        z0, z1 = (0,upper-plan['SLAB2']) if wall['storey']==1 else (upper,plan['CEIL2'])
+        # Butt-join walls which deliberately overlap in V2's collision-only boxes.
+        if wall['name'] == 'S1_stair':
+            wall['hi'] = 6.825
+        elif wall['name'] == 'S1_bathE':
+            wall['lo'] = 6.975
+        elif wall['name'] == 'S1_stueBryggers':
+            wall['lo'] = 2.075
+        for i,rect in enumerate(plan['boxes'](wall)):
+            p.box(f"{wall['name']}.{i}", rect, z0,z1)
+        for i,(lo,hi,head) in enumerate(wall['openings']):
+            t = wall['thick']/2
+            band = (wall['at']-t,wall['at']+t)
+            rect = (lo,hi,*band) if wall['along']=='x' else (*band,lo,hi)
+            p.box(f"{wall['name']}.Header{i}", rect, z0+head,z1)
+    for key in ('T1','T2'):
+        stair = plan[key]
+        a,b,_,_ = stair['run']
+        for i,(c,d,h) in enumerate(plan['treads'](stair)):
+            # The T1 bathroom wall abuts the final tread.
+            p.box(f'{key}.Step{i:02}', (a,b,c,min(d,6.825)), h-plan['RISER'],h)
+    p.box('T1.Guard', (1.925,2.075,5.875,6.9), upper,upper+1.05)
+    p.box('T2.Guard', (13.55,13.64,6.3,8.05), upper,upper+1.05)
+    p.box('T2.Lower', plan['T2']['lower'], -.3,0)
+    p.box('T2.Upper', plan['T2']['upper'], upper-.25,upper)
+    p.box('kitchen.Counter', (8,10.4,8.1,8.7), 0,.9)
+    p.box('backroom.Shelf', (3,4.5,6.4,6.8), 0,1.65)
+    yield from p.parts
+    yield from shell('Barn', (-540,1212,15), (15.8,10.8,5), [(-4,1.6,2.4)], [(0,4,3.6)])
+    yield Part('Barn.Crates', (-540,1212,16.2), (4,2.4,2.2))
+    for label, y in [('ShedA',1231), ('ShedB',1249)]:
+        yield from shell(label, (-568,y,15), (7,5,3.1), [(-1.3,1.4,2.2)], [(1.3,1.4,2.2)])
+        yield Part(label+'.Screen', (-568,y,16.1), (.6,1.2,2))
+
+
+def motel_parts():
+    # Align the gallery with the highway. Two driveway aprons skirt the office.
+    yield from shell('Office', (245,1330,8), (12.16,8.01,4.42), [(-2,1.5,2.2)], [(2,1.5,2.2)])
+    yield Part('Office.Desk', (245,1330,8.7), (3,.8,1.2))
+    court = _Plan('Court', (252,1330,8.035))
+    court.box('Floor', (0,12,-31,31), -.35,0)
+    for side, y in [('North',-29), ('South',23)]:
+        court.box('Access'+side, (-22,0,y,y+6), -.35,0)
+    yield from court.parts
+    p = _Plan('Wing', (266.85,1305.45,8))
+    # Eleven 20 cm walls enclose ten rooms. Preserve Room 6's exact lining.
+    p.box('Floor', (0,6.39,0,49.1), -.4,0)
+    p.box('Roof', (0,6.39,0,49.1), 2.6,2.8)
+    p.box('Gallery', (-2.85,0,.05,49.05), -.4,0)
+    p.box('rear-pool-route', (6.39,8.89,-2.5,51.6), -.4,0)
+    for side, y in [('North',-2.5), ('South',49.1)]:
+        p.box('Link'+side, (-2.85,6.39,y,y+2.5), -.4,0)
+    front, rear = [], []
+    pos = 0.
+    for n in range(1,11):
+        room = f'Room{n:02}'
+        p.box(room+'.Partition', (.2,6.19,pos,pos+.2), 0,2.6)
+        pos += .2
+        width = 4.5 if n == 6 else (49.1-11*.2-4.5)/9
+        front.append((room+'Front',pos+1.15,1.3))
+        rear.append((room+'Rear',pos+width-1.15,1.3))
+        p.box(room+'.Wardrobe', (2.8,3.6,pos+1.7,pos+width-1.7), 0,2)
+        pos += width
+    p.box('End', (.2,6.19,48.9,49.1), 0,2.6)
+    p.wall('GalleryWall','y',.1,0,49.1,front,top=2.6)
+    p.wall('PoolWall','y',6.29,0,49.1,rear,top=2.6)
+    yield from p.parts
+
+
+def append_farm(u):
+    return _append(u, 'Farm', farm_parts())
+
+
+def append_motel(u):
+    return _append(u, 'Motel', motel_parts())
