@@ -1,4 +1,9 @@
 #include "S47World.h"
+#include "S47CountyMap.h"
+#include "S47SaroSave.h"
+#include "Engine/Level.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "S47FarmWindmill.h"
 #include "S47FarmDressing.h"
 #include "S47Relief.h"
@@ -84,12 +89,105 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47World, Log, All);
 
 namespace
 {
+ // County E roads are editable planes without physics bodies. Resolve their live
+ // footprint only over a real Landscape hit. All input and output are Three metres.
+ struct FCountyGround
+ {
+  TWeakObjectPtr<UWorld> Scene;
+  TArray<TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>> Bands;
+  struct FSample
+  {
+   double Height = 0.;
+   double Up = 0.;
+   FS47Surface Surface{ES47SurfaceKind::Dirt, .55, 10., .8};
+   bool bPavement = false;
+  };
+
+  void Bind(UWorld* World)
+  {
+   if (!S47CountyMap::IsCountyE(World) || !World->PersistentLevel) return;
+   Scene = World;
+   Bands.Reset();
+   for (AActor* Actor : World->PersistentLevel->Actors)
+   {
+    if (!IsValid(Actor) || !Actor->Tags.ContainsByPredicate([](FName Tag){return Tag.ToString().StartsWith(TEXT("Caliche6B.Road_"));})) continue;
+    TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Parts(Actor);
+    for (auto* Part : Parts)
+     if (Part->GetFName() == TEXT("PilotPavement") || Part->GetFName() == TEXT("CountyBandShoulder")) Bands.Add(Part);
+   }
+  }
+
+  bool Sample(double X, double Z, FSample& Out) const
+  {
+   UWorld* World = Scene.Get();
+   if (!World || !FMath::IsFinite(X) || !FMath::IsFinite(Z)) return false;
+   TArray<FHitResult> Hits;
+   World->LineTraceMultiByObjectType(Hits, S47Three::ToUE(X, 500., Z), S47Three::ToUE(X, -500., Z),
+    FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(SCENE_QUERY_STAT(S47CountyGround), true));
+   const FHitResult* Land = Hits.FindByPredicate([](const FHitResult& Hit)
+   {
+    const AActor* Owner = Hit.GetActor();
+    return Owner && !Hit.bStartPenetrating && (Owner->GetClass()->GetFName() == TEXT("Landscape")
+     || Owner->GetClass()->GetFName() == TEXT("LandscapeStreamingProxy"));
+   });
+   if (!Land) return false;
+   const FVector At = Land->ImpactPoint;
+   Out = FSample{};
+   Out.Height = At.Z / 100.;
+   Out.Up = Land->ImpactNormal.Z;
+   // Reject separated road artwork. Never bridge a missing hillside or a hole.
+   const FVector Margin(1., 1., 25.);
+   const FBox Search(At - Margin, At + Margin);
+   int32 Priority = 0;
+   for (const auto& Ref : Bands)
+   {
+    const auto* Band = Ref.Get();
+    if (!Band || !Band->IsRegistered() || !Band->IsVisible() || !Band->GetStaticMesh() ||
+        !Band->Bounds.GetBox().Intersect(Search)) continue;
+    const bool bLane = Band->GetFName() == TEXT("PilotPavement");
+    const int32 Rank = bLane ? 2 : 1;
+    if (Rank < Priority) continue;
+    for (const int32 Index : Band->GetInstancesOverlappingBox(Search, true))
+    {
+     FTransform Transform;
+     if (!Band->GetInstanceTransform(Index, Transform, true) || !Transform.IsValid() ||
+         Transform.GetScale3D().GetMin() <= 0.) continue;
+     const FVector Normal = Transform.GetUnitAxis(EAxis::Z);
+     if (Normal.Z < .8) continue;
+     const double DZ = FVector::DotProduct(Transform.GetLocation() - At, Normal) / Normal.Z;
+     if (FMath::Abs(DZ) > Margin.Z) continue;
+     const FVector Local = Transform.InverseTransformPosition(At + FVector(0.,0.,DZ));
+     const FBox Bounds = Band->GetStaticMesh()->GetBoundingBox();
+     if (Local.X < Bounds.Min.X || Local.X > Bounds.Max.X || Local.Y < Bounds.Min.Y || Local.Y > Bounds.Max.Y) continue;
+     const double Y = (At.Z + DZ) / 100.;
+     if (Rank == Priority && Y <= Out.Height) continue;
+     Priority = Rank;
+     Out.Height = FMath::Max(At.Z / 100., Y);
+     Out.bPavement = bLane;
+     const auto* Material = Band->GetMaterial(0);
+     const bool bAsphalt = Material && Material->GetFName() == TEXT("M_Fab1116_Asphalt");
+     Out.Surface = !bLane ? FS47Surface{ES47SurfaceKind::Gravel, .85, 22., .3}
+      : bAsphalt ? FS47Surface{ES47SurfaceKind::Asphalt, 1., 30., .05}
+      : FS47Surface{ES47SurfaceKind::Gravel, .75, 18., .4};
+    }
+   }
+   return true;
+  }
+ };
+
  // Native extensions leave the original road, visitor lot and Story routes intact.
  class FArrivalSaroDrive final : public FS47SaroDrive
  {
  public:
   using FS47SaroDrive::FS47SaroDrive;
   bool bVisitorLot = false;
+  FCountyGround County;
+  bool CountyActive() const { return County.Scene.IsValid() && ArrayFieldOpen(); }
+  bool StationPaving(double X, double Z) const
+  {
+   return OnNativePaving(X,Z) || S47Legs::SARO_PAD.Contains(X,Z)
+    || (X >= 6.6 && X <= 13. && Z >= 12.4 && Z <= 16.7);
+  }
   TWeakObjectPtr<US47Main> Owner;
   TArray<int32> WingObstacleSlots;
   static FS47Box2 GarageBox() { return {31.85,38.35,-5.25,5.5}; }
@@ -166,6 +264,18 @@ namespace
   virtual bool Blocked(double X,double Z) override
   {
    SyncWingObstacles();
+   if (CountyActive() && !StationPaving(X,Z))
+   {
+    FCountyGround::FSample Ground;
+    if (!County.Sample(X,Z,Ground) || Ground.Up < .85) return true;
+    // Keep the wheelbase on the Landscape at its outer edge and at holes.
+    for (const FVector2D Offset : {FVector2D(2.,0.), FVector2D(-2.,0.), FVector2D(0.,2.), FVector2D(0.,-2.)})
+    {
+     FCountyGround::FSample Side;
+     if (!County.Sample(X+Offset.X,Z+Offset.Y,Side) || FMath::Abs(Side.Height-Ground.Height)>1.2) return true;
+    }
+    return false;
+   }
    return OnVisitorLot(X,Z)||OnNativePaving(X,Z)||(ArrayFieldOpen()&&InArrayField(X,Z))?false:FS47SaroDrive::Blocked(X,Z);
   }
   virtual double Height(double X,double Z) const override
@@ -175,10 +285,25 @@ namespace
     const double Floor=AS47Props::FloorAt(X,Z);
     return FMath::IsFinite(Floor)?Floor:-.576; // native forecourt asphalt top, joined to the authored ramp
    }
+   if (CountyActive() && !StationPaving(X,Z))
+   {
+    FCountyGround::FSample Ground;
+    if (County.Sample(X,Z,Ground)) return Ground.Height;
+    // Blocked rejects the footprint before motion. Keep the last vehicle elevation if a probe still misses.
+    const auto* Main = Owner.Get();
+    const auto* Truck = Main && Main->World ? Main->World->SaroTruck() : nullptr;
+    return Truck ? Truck->Position.Y : 0.;
+   }
    return FS47SaroDrive::Height(X,Z);
   }
   virtual FS47Surface Surface(double X,double Z) const override
   {
+   if (CountyActive() && !StationPaving(X,Z))
+   {
+    FCountyGround::FSample Ground;
+    County.Sample(X,Z,Ground);
+    return Ground.Surface;
+   }
    return OnVisitorLot(X,Z)||OnNativePaving(X,Z)?FS47SaroDrive::Surface(8.9,8):FS47SaroDrive::Surface(X,Z);
   }
  };
@@ -750,6 +875,7 @@ void US47World::EnsureLegs()
 	{
 		TUniquePtr<FArrivalSaroDrive> A = MakeUnique<FArrivalSaroDrive>(Boxes(W->CollidersMutable(TEXT("saro")), SaroCol), TArray<FS47Obstacle>(), W);
 		A->Owner=M;
+		A->County.Bind(W->GetWorld());
 		for(const FS47Box2& C:Boxes(W->CollidersMutable(TEXT("saro")),SaroCol))
 			if(C.MaxX>S47Legs::ARRAY_FIELD.MinX&&C.MinX<S47Legs::ARRAY_FIELD.MaxX&&C.MaxZ>S47Legs::ARRAY_FIELD.MinZ&&C.MinZ<S47Legs::ARRAY_FIELD.MaxZ)
 				A->Obstacles.Add(FS47Obstacle::Box(C.MinX,C.MaxX,C.MinZ,C.MaxZ));
@@ -804,7 +930,7 @@ void US47World::EnsureLegs()
 				HadMast, HadCabinet, Mast.MinX, Mast.MaxX, Mast.MinZ, Mast.MaxZ, Cabinet.MinX, Cabinet.MaxX, Cabinet.MinZ, Cabinet.MaxZ);
 #endif
 		}
-		A->Obstacles.Add(ClosedRanchGate(FVector(-S47Geo::SARO_IN_ROAD.X, 0, -S47Geo::SARO_IN_ROAD.Z)));
+		if (!A->County.Scene.IsValid()) A->Obstacles.Add(ClosedRanchGate(FVector(-S47Geo::SARO_IN_ROAD.X, 0, -S47Geo::SARO_IN_ROAD.Z)));
 		Head(*A, TEXT("saro"), nullptr, {});
 		FLegRec& L = Legs.Add(TEXT("saro"));
 		L.Truck = SaroTruckP.Get();
@@ -1254,7 +1380,8 @@ void US47World::TripStep(double Dt)
 	FS47DriveController& D = *L->Drive;
 	// (chapter six's old road is not a trip: there are no ways out of it)
 	const TOptional<S47Legs::FExit> Ex = S47OpenLand::Live() ? S47OpenLand::Exit(Id, D.Pos.X, D.Pos.Z, D.Heading) : S47Legs::ExitFrom(Id, D.Pos.X, D.Pos.Z, D.Heading);
-	if (Ex && Legs.Contains(Ex->To)) { Transfer(*Ex); return; }
+	if (Ex && Legs.Contains(Ex->To) && !(Id == TEXT("saro") && static_cast<FArrivalSaroDrive*>(L->Area.Get())->CountyActive()))
+	{ Transfer(*Ex); return; }
 	if (!Trip) return;
 	FTrip& T = *Trip;
 	// (a line in the log every five seconds of a trip, for the test runs)
@@ -1307,6 +1434,7 @@ TOptional<FS47Box2> US47World::ParkBox(const FString& Place) const
   if(DriveArea->ForecourtEnabled()&&Forecourt.Contains(At.X,At.Z))return Forecourt;
  }
 	if (Place == TEXT("diner")) return bLegsMade ? TOptional<FS47Box2>(DinerPark) : TOptional<FS47Box2>();
+	if (Place == TEXT("motel") && M && M->IsFreeform() && M->Web && S47CountyMap::IsCountyE(M->Web->GetWorld())) return {};
 	if (Place == TEXT("motel")) { const FLegRec* L = Legs.Find(TEXT("saro")); return L ? TOptional<FS47Box2>(static_cast<const FS47SaroDrive*>(L->Area.Get())->MotelPark) : TOptional<FS47Box2>(); }
 	const FLegRec* L = Legs.Find(Place);
 	return L ? L->Area->Park : TOptional<FS47Box2>();
@@ -1628,6 +1756,20 @@ void US47World::MakeLands()
 
 double US47World::LandY(double X, double Z)
 {
+ if (Area == TEXT("saro"))
+ {
+  if (const auto* L = Legs.Find(Area))
+  {
+   const auto* Drive = static_cast<const FArrivalSaroDrive*>(L->Area.Get());
+   if (Drive && Drive->CountyActive() && !Drive->StationPaving(X,Z))
+   {
+    // Local floors, door steps and interior zones still belong to the station.
+    if (S47SaroSave::OnStationGround(X,Z) && InZone(X,Z)) return std::numeric_limits<double>::quiet_NaN();
+    FCountyGround::FSample Ground;
+    return Drive->County.Sample(X,Z,Ground) ? Ground.Height : std::numeric_limits<double>::quiet_NaN();
+   }
+  }
+ }
  // The whole exposed ramp uses its slope, including the side strips outside gRamp.
  if(Area==TEXT("saro")&&X>=6.6&&X<=13.0&&Z>=12.4&&Z<=16.7)
   return US47Night::SaroFloorAt(M?M->Web:nullptr,X,Z);
@@ -1664,6 +1806,27 @@ bool US47World::OnLand(double X, double Z, const FString& InArea)
 	// meshes under it (never into the void at an area's edge).
 	const FString& A = InArea.IsEmpty() ? Area : InArea;
 	if (!M || !M->Player || !bLegsMade) return false;
+	if (A == TEXT("saro") && !S47SaroSave::OnStationGround(X,Z))
+	{
+		if (const auto* Rec = Legs.Find(A))
+		{
+			const auto* Drive = static_cast<const FArrivalSaroDrive*>(Rec->Area.Get());
+			if (Drive && Drive->CountyActive())
+			{
+				FCountyGround::FSample Ground;
+				if (!Drive->County.Sample(X,Z,Ground) || Ground.Up < .8) return false;
+				const double Radius = M->Player->Radius;
+				for (const FVector2D D : {FVector2D(-Radius,-Radius), FVector2D(-Radius,Radius), FVector2D(Radius,-Radius), FVector2D(Radius,Radius)})
+				{
+					FCountyGround::FSample Side;
+					if (!Drive->County.Sample(X+D.X,Z+D.Y,Side) || Side.Up < .8 || FMath::Abs(Side.Height-Ground.Height) > .3) return false;
+				}
+				for (const FS47Obstacle& O : Drive->Obstacles)
+					if (S47OpenLand::ObstacleHoldsOnFoot(A,O,X,Z,Radius,false,FVector::ZeroVector,M->Web.Get())) return false;
+				return true;
+			}
+		}
+	}
 	if (Lands.IsEmpty()) MakeLands();
 	const FLand* L = Lands.Find(A);
 	if (!L || !L->In) return false;
@@ -2334,6 +2497,7 @@ void US47World::Update(double Dt, double T) { (void)Dt; (void)T; S47FarmWorld::R
 
 void US47World::WalkOver()
 {
+	if (M && M->Web && M->IsFreeform() && S47CountyMap::IsCountyE(M->Web->GetWorld())) return;
 	if (!S47OpenLand::Live() || bDriving || bBusy || Trip || !bLegsMade || !M || !M->Player || !M->Web || M->ModalOpen()) return;
 	if (M->Story && M->Story->IsCinematic()) return;
 	if (Area != TEXT("saro") && Area != TEXT("diner") && Area != TEXT("station01")) return;
@@ -3059,3 +3223,72 @@ bool US47World::AuditEastWingDrive(TArray<FString>& Lines)
  Check(DriveArea->Blocked(8.9,8)==Baseline.Blocked(8.9,8)&&FMath::IsNearlyEqual(DriveArea->Height(8.9,8),Baseline.Height(8.9,8),.001),TEXT("original service pad remains unchanged"));
  return Good;
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Engine/Engine.h"
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FS47CountyGroundTest, "S47.County.Ground",
+ EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FS47CountyGroundTest::RunTest(const FString&)
+{
+ UWorld* Scene = nullptr;
+ for (const auto& C : GEngine->GetWorldContexts())
+  if (C.WorldType == EWorldType::Game && S47CountyMap::IsCountyE(C.World())) Scene = C.World();
+ if (!TestNotNull(TEXT("Caliche_E game"), Scene)) return false;
+ US47Main* Main = US47Main::Get(Scene);
+ if (!TestTrue(TEXT("Active Freeform"),Main && Main->World && Main->Web && Main->Web->GetWorld()==Scene && Main->IsFreeform())) return false;
+ auto* Drive = static_cast<FArrivalSaroDrive*>(Main->World->LegArea(TEXT("saro")));
+ if (!TestTrue(TEXT("County leg"),Drive && Drive->CountyActive())) return false;
+ TSet<FName> Seen;
+ int32 Asphalt = 0, Gravel = 0, Probes = 0;
+ double MaxMiss = 0., Low = 1e9, High = -1e9, Moved = 0.;
+ for (const auto& BandRef : Drive->County.Bands)
+ {
+  auto* Band = BandRef.Get();
+  if (!Band || Band->GetFName() != TEXT("PilotPavement")) continue;
+  const auto* Tag = Band->GetOwner()->Tags.FindByPredicate([](FName Id){return Id.ToString().StartsWith(TEXT("Caliche6B.Road_"));});
+  if (!Tag || Seen.Contains(*Tag) || Band->GetInstanceCount()<1) { AddError(TEXT("Missing or repeated lane"));return false; }
+  Seen.Add(*Tag);
+  const int32 Mid = Band->GetInstanceCount()/2;
+  for (int32 Index : {Mid/2, Mid, (Mid+Band->GetInstanceCount())/2})
+  {
+   FTransform T;
+   if (!Band->GetInstanceTransform(Index,T,true)) { AddError(Tag->ToString());return false; }
+   const FVector P = S47Three::ToThree(T.GetLocation());
+   FCountyGround::FSample Contact;
+   const bool bHit = Drive->County.Sample(P.X,P.Z,Contact);
+   const double Y = Drive->Height(P.X,P.Z);
+   const bool bBlocked = Drive->Blocked(P.X,P.Z);
+   if (!bHit || !Contact.bPavement || bBlocked || !FMath::IsFinite(Y) || FMath::Abs(Y-P.Y) > .10)
+    AddError(FString::Printf(TEXT("%s index %d: lane %.3f ground %.3f hit=%d road=%d blocked=%d"),
+     *Tag->ToString(),Index,P.Y,Y,bHit,Contact.bPavement,bBlocked));
+   MaxMiss = FMath::Max(MaxMiss,FMath::Abs(Y-P.Y));
+   Low = FMath::Min(Low,Y); High = FMath::Max(High,Y); ++Probes;
+   if (Index != Mid) continue;
+   const auto Kind = Drive->Surface(P.X,P.Z).Kind;
+   if (Kind == ES47SurfaceKind::Asphalt) ++Asphalt;
+   if (Kind == ES47SurfaceKind::Gravel) ++Gravel;
+   if (*Tag == TEXT("Caliche6B.Road_gate"))
+   {
+    // Advance the real controller against the live leg without moving the player's parked vehicle.
+    const FVector Fwd = T.GetUnitAxis(EAxis::X);
+    FS47DriveController Probe(nullptr,Drive);
+    Probe.Place(P,FMath::Atan2(-Fwd.X,-Fwd.Y));
+    for (int32 I=0;I<180;++I) Probe.Update(1./60.,{0.,.65},FVector2D::ZeroVector);
+    Moved = FVector2D(Probe.Pos.X-P.X,Probe.Pos.Z-P.Z).Size();
+   }
+  }
+ }
+ UE_LOG(LogS47World,Display,TEXT("S47 County ground: roads=%d asphalt=%d gravel=%d probes=%d low=%.3f high=%.3f max_diff=%.4f moved=%.2f"),
+  Seen.Num(),Asphalt,Gravel,Probes,Low,High,MaxMiss,Moved);
+ TestEqual(TEXT("Road owners"),Seen.Num(),21);
+ TestEqual(TEXT("Asphalt"),Asphalt,8);
+ TestEqual(TEXT("Gravel"),Gravel,13);
+ TestTrue(TEXT("Elevation span"), High-Low > 80.);
+ TestTrue(TEXT("Drive controller moves on gate"), Moved>3.);
+ TestTrue(TEXT("Missing ground blocks travel"), Drive->Blocked(10000.,10000.));
+ return !HasAnyErrors();
+}
+#endif
