@@ -130,6 +130,7 @@
 #include "S47PhotoLab.h"
 #include "S47Night.h"
 #include "S47Radio.h"
+#include "S47NightLine.h"
 #include "S47ReadAloud.h"
 #include "S47Roadside.h"
 #include "S47TripRadio.h"
@@ -1903,7 +1904,7 @@ namespace
   struct FTarget { FVector2D At; double Speed; int Stop; };
   TArray<FTarget> Path;
   int32 Logged=-1, Index=0, Stage=0, Stop=0, Cash=0;
-  double Time=0, Idle=0, Fuel=0, Distance=0;
+  double Time=0, Idle=0, Fuel=0, Distance=0, OffAirWait=0;
   FVector2D Last=FVector2D::ZeroVector;
   bool bTown=false, bRadio=false;
   FString Print;
@@ -1972,6 +1973,23 @@ namespace
     P.OnUse(Picked);
     return true;
    };
+   // 1420 AM is silent in daylight. Keep the clock, cab, programme and events
+   // running until sign-on. Only this bounded, stationary wait is outside the drive budget.
+   if (Stage==70)
+   {
+    if (!World.bDriving || !World.CabDrive() || !World.CanGetOut() || !Path.IsValidIndex(Index-1)
+        || (FVector2D(World.CabDrive()->Pos.X,World.CabDrive()->Pos.Z)-Path[Index-1].At).Size()>1.)
+     return TEXT("left parking spot before Night Line");
+    if (!S47NightLine::OnAir(Session.Clock()))
+    {
+     OffAirWait+=Dt;
+     if (OffAirWait>1500.) return TEXT("station sign-on never reached");
+     return {};
+    }
+    UE_LOG(LogS47Flow,Display,TEXT("S47 Journey broadcast window clock=%.2f waited=%.1f"),Session.Clock(),OffAirWait);
+    Next(7);
+    return {};
+   }
    if (Stage!=6 && Time>40.) return FString::Printf(TEXT("action stalled at %s"),*Feet.ToString());
    if (World.bBusy) return {};
    const FVector Jeep=World.bDriving && World.CabDrive()?World.CabDrive()->Pos:World.ServicePosition();
@@ -2075,7 +2093,8 @@ namespace
          Stop=Path[K].Stop;Index=K+1;
          UE_LOG(LogS47Flow,Display,TEXT("S47 Journey stop=%d at=%s fuel=%.6f cash=%d"),Stop,*Here.ToString(),Field.VehicleFuel(),Session.Budget());
          Photo(Dir,Stop==1?TEXT("mesa.png"):Stop==2?TEXT("am.png"):TEXT("home.png"));
-         Next(7); return {};
+         if (Stop==2) UE_LOG(LogS47Flow,Display,TEXT("S47 Journey parked for Night Line clock=%.2f"),Session.Clock());
+         Next(Stop==2?70:7); return {};
         }
        }
        break;
@@ -2097,11 +2116,18 @@ namespace
       if (!Game->CabRadioOn()) { Game->RadioPower(); break; }
       if (Game->CarRadio->Station!=TEXT("caliche")) { Game->TurnRadio(); break; }
       auto Station=Game->Radio->Stations.FindRef(TEXT("caliche"));
-      if (!Station || !Game->CarRadio->Live() || !Game->bRadioHeard || !Station->Awake() || !Station->Listeners || Station->Queue.IsEmpty() || !Station->OnAir()) break;
+      if (!Station) return TEXT("missing 1420 station");
+      if (FMath::FloorToInt(Time/5.)!=FMath::FloorToInt((Time-Dt)/5.))
+       UE_LOG(LogS47Flow,Display,TEXT("S47 Journey receiver clock=%.2f cab=%d heard=%d awake=%d listeners=%d segment=%s trackFailed=%d"),
+        Session.Clock(),Game->CarRadio->Live(),Game->bRadioHeard,Station->Awake(),Station->Listeners,
+        Station->Queue.IsEmpty()?TEXT("empty"):*Station->Seg().Kind,Station->bTrackFailed);
+      if (!Game->CarRadio->Live() || !Game->bRadioHeard || !Station->Awake() || !Station->Listeners || Station->Queue.IsEmpty() || !Station->OnAir()) break;
       const auto Track=Station->TrackEl();
       if (!(Track && !Track->Paused() && Track->CurrentTime()>.05) && !Station->HostStatus().bPlaying && !Station->CallerStatus().bPlaying) break;
       bRadio=true;
-      UE_LOG(LogS47Flow,Display,TEXT("S47 Journey 1420 live, listeners=%d"),Station->Listeners);
+      UE_LOG(LogS47Flow,Display,TEXT("S47 Journey 1420 live, listeners=%d clock=%.2f segment=%s track=%.2f host=%d caller=%d"),
+       Station->Listeners,Session.Clock(),*Station->Seg().Kind,Track && !Track->Paused()?Track->CurrentTime():0.,
+       Station->HostStatus().bPlaying,Station->CallerStatus().bPlaying);
      }
      if (!World.GetOutHere()) return TEXT("failed to park");
      Next(Stop==1?8:Stop==2?13:17);
@@ -2182,7 +2208,8 @@ void US47Flow::StoryTitleTest(double Dt)
 			FPlatformMisc::RequestExitWithStatus(false, 1);
 		};
 		const bool bCircuit = FParse::Param(FCommandLine::Get(), TEXT("S47CountyCircuit"));
-		if (StoryTitleTestT > (bCircuit && StoryTitleTestStage==3 ? 2000. : 15.)) { Fail(TEXT("timed out")); return; }
+		static FCountyJourney Journey;
+		if (StoryTitleTestT > (bCircuit && StoryTitleTestStage==3 ? 2000.+Journey.OffAirWait : 15.)) { Fail(TEXT("timed out")); return; }
 		if (StoryTitleTestT < 2. || bStarting || !M || !M->Web || !M->Web->IsLoaded()) return;
 		const bool bRead = FParse::Param(FCommandLine::Get(), TEXT("S47Title"));
 		const bool bTravel = bRead && FParse::Param(FCommandLine::Get(), TEXT("S47CountyTravelTest"));
@@ -2195,7 +2222,6 @@ void US47Flow::StoryTitleTest(double Dt)
 			|| (!bFromMain && !S47CountyMap::IsCountyE(GameWorld())))
 		{ Fail(TEXT("requires isolated County profile")); return; }
 		const bool bNew = FParse::Param(FCommandLine::Get(), TEXT("S47CountyNewTest"));
-		static FCountyJourney Journey;
 		if (bCircuit && bNew && StoryTitleTestStage==3)
 		{
 			if (bFromMain || !M->Player || !M->World || !M->IsFreeform() || !M->Freeform || !M->Freeform->Field ||
