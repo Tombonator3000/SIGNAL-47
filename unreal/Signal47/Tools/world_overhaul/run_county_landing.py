@@ -55,15 +55,15 @@ def main():
         raise RuntimeError('Use python3 -IB, with assertions enabled')
     assert ROOT == Path.cwd() == Path.home() / 'SIGNAL-47'
     phase, = sys.argv[1:]
-    assert phase in ('move', 'signs', 'reopen')
+    assert phase in ('move', 'signs', 'reopen', 'capture', 'viewport', 'editor')
     dest = C / 'Signal47/Maps/Caliche6B'
     stage = C / 'Caliche6B'
     out = REPORT / phase
-    assert not out.exists() and out.resolve() == out and dest.resolve() == dest
+    assert (phase == "editor" or not out.exists()) and out.resolve() == out and dest.resolve() == dest
     assert not stage.exists() and not stage.is_symlink()
     assert (not dest.exists()) == (phase == 'move')
     assert not (Path.home() / 'scratch-bm/mergegate/DELIVERING').exists()
-    assert not subprocess.run(['pgrep','-x','moonlight','-c'], capture_output=True).returncode == 0
+    assert subprocess.run(['pgrep', '-x', 'moonlight'], capture_output=True).returncode == 1
     assert shutil.disk_usage(P).free > 110_000_000_000
     group, = [s[3:] for s in Path('/proc/self/cgroup').read_text().splitlines() if s.startswith('0::/')]
     cg = Path('/sys/fs/cgroup') / group.lstrip('/')
@@ -73,6 +73,17 @@ def main():
     with HeavyReservation('E6B-AP1 ' + phase) as lease:
         os.environ.update(lease.environment())
         assert guard.require_idle()['performance_status'] == 'UNCONTENDED' and guard.available_gib() > 15
+        if phase == 'editor':
+            # Interactive authoring only. No capture, migration, unattended saves or expiry.
+            assert (dest / 'Caliche_E.umap').is_file()
+            out.mkdir(mode=0o700, parents=True, exist_ok=True)
+            subprocess.run([str(EDITOR), str(P / 'Signal47.uproject'), '/Game/Signal47/Maps/Caliche6B/Caliche_E',
+                            '-vulkan', '-NoAutoReimport', '-NoRestoreOpenAssetTabs', '-NoLoadLayout',
+                            '-LocalDataCachePath=' + str(cache), '-UserDir=' + str(out / 'profile') + '/',
+                            '-ExecCmds=ShowFlag.Lighting 0,ShowFlag.EyeAdaptation 0,ShowFlag.PostProcessing 0',
+                            '-ini:Engine:[DevOptions.Shaders]:NumUnusedShaderCompilingThreads=14'],
+                           cwd=P, check=True)
+            return
         before = protect()
         out.mkdir(mode=0o700, parents=True)
         if phase == 'move':
@@ -143,8 +154,10 @@ def main():
             assert {k for k in originals if after[k] != originals[k]} <= {
                 'Fuel/Caliche_Town.umap','Service/M_SignDigitLit.uasset','Service/SM_CalicheLift_SignPole.uasset'}
             assert after['Fuel/Caliche_Town.umap'] != originals['Fuel/Caliche_Town.umap']
-        if phase == 'reopen':
+        if phase in ('reopen', 'capture', 'viewport'):
             assert after == originals
+        if phase == 'viewport':
+            assert json.loads((out / 'viewport.json').read_bytes())['count'] == 3
         write(out / 'output.json', after)
         print(phase, status['wall_seconds'], sha(log))
 

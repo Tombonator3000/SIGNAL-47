@@ -157,9 +157,10 @@ def snapshot(rows):
 def pictures():
     # Temporary base-color inspection views, not gameplay or a lighting approval.
     world = EDITOR.get_editor_world()
-    for name, pos, aim in [('MESA', (22100,109800,3430), (18500,115100,1050)),
-                           ('SARO', (76300,-107000,16200), (63500,-120000,9600)),
-                           ('AM1420', (124700,48400,4990), (122000,52000,3380))]:
+    ue.AutomationLibrary.finish_loading_before_screenshot()
+    for name, pos, aim in [('MESA', (20800,112100,2060), (18550,115200,1010)),
+                           ('SARO', (69700,-114000,13100), (64800,-121000,9700)),
+                           ('AM1420', (123300,49400,4260), (122300,51800,3400))]:
         v = ue.Vector(*pos)
         rot = ue.MathLibrary.find_look_at_rotation(v, ue.Vector(*aim))
         rig = ACTORS.spawn_actor_from_class(ue.SceneCapture2D, v, rot, transient=True)
@@ -171,6 +172,9 @@ def pictures():
             cap.set_editor_property('capture_source', ue.SceneCaptureSource.SCS_BASE_COLOR)
             cap.set_editor_property('texture_target', target)
             cap.set_editor_property('fov_angle', 70.0)
+            EDITOR.set_level_viewport_camera_info(v, rot)
+            cap.capture_scene()
+            ue.AutomationLibrary.finish_loading_before_screenshot()
             for _ in range(3):
                 cap.capture_scene()
             ue.RenderingLibrary.export_render_target(world, target, str(OUT), name + '.png')
@@ -211,10 +215,56 @@ def verify(packages):
     return rows
 
 
+def viewport():
+    # A scene capture respects bHiddenInGame, unlike the working editor viewport.
+    world = EDITOR.get_editor_world()
+    parts = [a for a in ACTORS.get_all_level_actors()
+             if any(str(tag).startswith('S47SaroPart.') for tag in a.tags)]
+    require(len(parts) == 282 and len(set(a.get_path_name() for a in parts)) == 282, len(parts))
+    record('visibility.json', {a.get_path_name(): [a.get_editor_property('hidden'), a.is_hidden_ed()] for a in parts})
+    require(not any(a.is_hidden_ed() for a in parts), 'hidden SARO editor actors')
+    LEVEL.editor_set_game_view(False)
+    for flag in ('Lighting', 'EyeAdaptation', 'PostProcessing'):
+        ue.SystemLibrary.execute_console_command(world, 'ShowFlag.' + flag + ' 0')
+    views = [('SARO', (69700,-114000,13100), (64800,-121000,9700)),
+             ('MESA', (20800,112100,2060), (18550,115200,1010)),
+             ('AM1420', (123300,55100,4310), (122300,52000,3400))]
+    state = {'task': None, 'tick': 0}
+
+    def finish():
+        ue.unregister_slate_post_tick_callback(state['callback'])
+        ue.EditorPythonScripting.set_keep_python_script_alive(False)
+
+    def tick(_dt):
+        try:
+            state['tick'] += 1
+            require(state['tick'] < 3000, 'screenshot timeout')
+            if state['task'] is not None:
+                if not state['task'].is_task_done():
+                    return
+                require(state['path'].stat().st_size > 4096, state['path'])
+                state['task'] = None
+            if not views:
+                record('viewport.json', {'count': 3, 'ticks': state['tick']})
+                finish()
+                return
+            name, pos, aim = views.pop(0)
+            v = ue.Vector(*pos)
+            EDITOR.set_level_viewport_camera_info(v, ue.MathLibrary.find_look_at_rotation(v, ue.Vector(*aim)))
+            state['path'] = OUT / (name + '.png')
+            state['task'] = ue.AutomationLibrary.take_high_res_screenshot(
+                1280, 720, str(state['path']), delay=1.0, force_game_view=False)
+        except Exception as error:
+            ue.log_error('County viewport: ' + repr(error))
+            finish()
+    state['callback'] = ue.register_slate_post_tick_callback(tick)
+    ue.EditorPythonScripting.set_keep_python_script_alive(True)
+
+
 def main():
     require(PROJECT == Path.home() / 'SIGNAL-47/unreal/Signal47', PROJECT)
     require(OUT.parent == PROJECT / 'Saved/UE59/AP1' and OUT.resolve() == OUT, OUT)
-    require(not EDITOR.get_game_world() and OUT.name in ('move','signs','reopen'), 'invalid phase')
+    require(not EDITOR.get_game_world() and OUT.name in ('move','signs','reopen','capture','viewport'), 'invalid phase')
     files = json.loads((OUT / 'inputs.json').read_text())
     require(len(files) == (15 if OUT.name == 'move' else 17), 'wrong package count')
     packages = {OLD + str(Path(k).with_suffix('')) for k in files}
@@ -229,7 +279,10 @@ def main():
         snapshot(rows)
     else:
         rows = verify(packages)
-        pictures()
+        if OUT.name == 'viewport':
+            viewport()
+        else:
+            pictures()
     record('result.json', dict(packages=len(packages), actors=len(rows), world=NEW + ENTRY))
     ue.log('S47 COUNTY CHECK ' + OUT.name + ' ' + str(len(rows)))
 
