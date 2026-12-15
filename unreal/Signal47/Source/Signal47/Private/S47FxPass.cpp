@@ -1,4 +1,5 @@
 #include "S47FxPass.h"
+#include "Misc/App.h"
 #include "S47Fx.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -77,6 +78,14 @@ bool S47FxPass::Has(const TCHAR* Path)
 	static TMap<FString, bool> Known;
 	if (const bool* B = Known.Find(Path)) return *B;
 	UNiagaraSystem* S = LoadObject<UNiagaraSystem>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+#if WITH_EDITOR
+	// Uncooked Niagara can defer the first compile until activation. Has gates Make,
+	// so do not cache a pending script as a missing asset for the entire session.
+	if (S && IsInGameThread() && FApp::CanEverRender() && !IsRunningCommandlet() && S->HasOutstandingCompilationRequests(false) && !S->IsValid())
+	{
+		S->WaitForCompilationComplete(false, false);
+	}
+#endif
 	const bool bHas = S && S->IsValid();
 #if WITH_EDITOR && WITH_EDITORONLY_DATA
 	if (FCString::Strcmp(Path, Rain) == 0) AuditRain(true, S);

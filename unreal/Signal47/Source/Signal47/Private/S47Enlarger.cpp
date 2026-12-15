@@ -201,7 +201,7 @@ FString FS47Enlarger::Developed(const FString& ShotId)
 		if (!MakeAt(*Frame, Find.Centre, FMath::FloorToDouble(Frame->Clock * 1000) + Find.Power * 7, Find.Power, Px, Wd, Hgt, bNeg) || !bNeg) return FString();
 		// Judged on this subject alone, so a larger one in the same window does not stand in for it.
 		FS47AlbumShot Probe; Probe.Id = Frame->Id; Probe.bUnavailable = Frame->bUnavailable;
-		Probe.Targets.Add(TPair<FString, FVector2D>(FString::Printf(TEXT("%s%d:%s"), FS47FreeformDirector::SmallPrefix, FMath::RoundToInt(Find.Size / Find.Power * 10000), *Find.Claim), Find.FrameAt));
+		Probe.Targets.Add(TPair<FString, FVector2D>(FString::Printf(TEXT("%s%d:%s"), FS47FreeformDirector::SmallPrefix, FMath::RoundToInt32(Find.Size / Find.Power * 10000), *Find.Claim), Find.FrameAt));
 		FVector2D ClaimAt(.5, .5); int32 Reward = 0;
 		if (Dir.EnlargedClaim(Probe, Find.Centre.X, Find.Centre.Y, Find.Power, Px, Wd, Hgt, ClaimAt, Reward) != Find.Claim) continue;
 		if (!Dir.PrintFind(*Frame, Find.Claim, Find.Size, Find.FrameAt)) continue;

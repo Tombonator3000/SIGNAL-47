@@ -864,7 +864,7 @@ bool S47AlienAgenda::SelfTest(TArray<FString>& Lines)
 // ---- N-79: they leave over the place they followed you most ----
 namespace S47AlienAgenda
 {
- static FString FollowKey(const FFollow& F){return F.Place.IsEmpty()?FString::Printf(TEXT("#%d"),FMath::FloorToInt(FMath::Fmod(FMath::Fmod(F.Deg,360.)+360.,360.)/30.)):F.Place;}
+ static FString FollowKey(const FFollow& F){return F.Place.IsEmpty()?FString::Printf(TEXT("#%d"),FMath::FloorToInt32(FMath::Fmod(FMath::Fmod(F.Deg,360.)+360.,360.)/30.)):F.Place;}
  static bool Newer(const FFollow& A,const FFollow& B){return A.Night!=B.Night?A.Night>B.Night:A.Clock>B.Clock;}
  int32 NoFortySevenDeg(double Deg)
  {

@@ -89,11 +89,11 @@ FString FS47MidnightCrew::Readout(int32 Who) const
 	if(Self.Condition==ES47ClerkCondition::Lost) return TEXT("Your rescue window has closed. Your colleague is still on shift.");
 	if(Self.Condition==ES47ClerkCondition::Down)
 	{
-		if(Helping==Who) return FString::Printf(TEXT("Being helped up   %d%%"),FMath::RoundToInt(100.*HelpTime/AidSeconds));
+		if(Helping==Who) return FString::Printf(TEXT("Being helped up   %d%%"),FMath::RoundToInt32(100.*HelpTime/AidSeconds));
 		return FString::Printf(TEXT("Down   /   %.0f s for your colleague to reach you"),FMath::CeilToDouble(Self.TimeLeft));
 	}
 	const FString Vital=FString::Printf(TEXT("Health %d/100"),Self.Health);
-	if(Helping==1-Who) return Vital+FString::Printf(TEXT("   /   Helping colleague   %d%%"),FMath::RoundToInt(100.*HelpTime/AidSeconds));
+	if(Helping==1-Who) return Vital+FString::Printf(TEXT("   /   Helping colleague   %d%%"),FMath::RoundToInt32(100.*HelpTime/AidSeconds));
 	if(Other.Condition==ES47ClerkCondition::Down) return Vital+FString::Printf(TEXT("   /   Colleague down. Hold use beside them   %.0f s"),FMath::CeilToDouble(Other.TimeLeft));
 	if(Other.Condition==ES47ClerkCondition::Lost) return Vital+TEXT("   /   colleague missing.");
 	if(Other.Condition==ES47ClerkCondition::Disconnected) return Vital+TEXT("   /   Relief clerk left the line.");

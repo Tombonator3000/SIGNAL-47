@@ -1484,7 +1484,7 @@ FString YouAt(const FStudy& One)
  const double K=FMath::Clamp(D/1000.,0.,999.);
  FString Km=K>=10.?FString::FromInt(ShownNight(FMath::RoundToInt(K))):FString::Printf(TEXT("%.1f"),K);
  if(Km.Contains(TEXT("47")))Km=FString::FromInt(ShownNight(FMath::RoundToInt(K)));
- return FString::Printf(TEXT("%s KM AT %03d"),*Km,You::Brg(FMath::RoundToInt(Deg)));
+ return FString::Printf(TEXT("%s KM AT %03d"),*Km,You::Brg(FMath::RoundToInt32(Deg)));
 }
 TArray<FString> YouWhere(const TArray<FStudy>& Log,int32 Most)
 {
@@ -1498,7 +1498,7 @@ TArray<FString> YouWhere(const TArray<FStudy>& Log,int32 Most)
   FString Key,Words;
   const FString Up=One.Place.TrimStartAndEnd().ToUpper();
   if(!Up.IsEmpty()&&Up.Len()<=40&&LintWords(TArray<FString>{Up}).IsEmpty()){Key=TEXT("p:")+Up;Words=Up;}
-  else if(const FString At=YouAt(One);!At.IsEmpty()){Key=FString::Printf(TEXT("g:%d:%d"),FMath::RoundToInt(One.RoadX/500.),FMath::RoundToInt(One.RoadZ/500.));Words=At;}
+  else if(const FString At=YouAt(One);!At.IsEmpty()){Key=FString::Printf(TEXT("g:%d:%d"),FMath::RoundToInt32(One.RoadX/500.),FMath::RoundToInt32(One.RoadZ/500.));Words=At;}
   else continue;
   FAt* Have=All.FindByPredicate([&Key](const FAt& A){return A.Key==Key;});
   if(!Have){FAt A;A.Key=Key;A.Words=Words;Have=&All.Add_GetRef(A);}

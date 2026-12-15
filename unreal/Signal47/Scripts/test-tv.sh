@@ -11,7 +11,8 @@ set -uo pipefail
 OUT=${1:?usage: test-tv.sh OUTDIR [BUILD]}
 BUILD=${2:-}
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-UE_ROOT=${UE_ROOT:-$HOME/.local/opt/UnrealEngine-5.8.4}
+UE_ROOT=${UE_ROOT:-$HOME/.local/opt/UnrealEngine-5.9.0}
+if [[ -z "$BUILD" ]]; then python3 -IB "$(dirname "$0")/check_engine.py" "$HERE/Signal47.uproject" "$UE_ROOT" || exit 1; fi
 if [ -n "$BUILD" ]; then RUN=("$BUILD/Linux/Signal47.sh"); else RUN=("$UE_ROOT/Engine/Binaries/Linux/UnrealEditor" "$HERE/Signal47.uproject" -game); fi
 mkdir -p "$OUT"
 PROFILE="$(realpath "$OUT")/profile"

@@ -1972,7 +1972,7 @@ namespace
 	{
 		if (FMath::IsNearlyEqual(R, FMath::RoundToDouble(R), 1e-4))
 		{
-			return FString::Printf(TEXT("%d"), FMath::RoundToInt(R));
+			return FString::Printf(TEXT("%d"), FMath::RoundToInt32(R));
 		}
 		FString S = FString::Printf(TEXT("%.2f"), R);
 		while (S.EndsWith(TEXT("0"))) S.LeftChopInline(1);

@@ -179,7 +179,7 @@ void FS47Answer::Deliver(FCall& Cl)
 	const int32 Pulses = PulsesFor(Cl.Held);
 	M->Freeform->RecordEvidence(FString::Printf(TEXT("answer_d%d_%d"), FS47FreeformSession::NightOf(Cl.At), int32(FMath::FloorToDouble(Cl.At)) % 100000),
 		FString::Printf(TEXT("An unscheduled printout from the monitor channel, %s at %s: %d pulses, %.2f seconds apart, %.1f dB over the noise, from AZ %.0f EL %.0f. The array was held there off schedule the night before, %d minutes. Nothing is scheduled there."),
-			*Date, *S47AnswerLocal::ClockOf(Cl.At).Left(5), Pulses, S47AnswerLocal::Interval, Cl.Level, Cl.Az, Cl.El, FMath::FloorToInt(Cl.Held / 60)));
+			*Date, *S47AnswerLocal::ClockOf(Cl.At).Left(5), Pulses, S47AnswerLocal::Interval, Cl.Level, Cl.Az, Cl.El, FMath::FloorToInt32(Cl.Held / 60)));
 	UE_LOG(LogS47Answer, Display, TEXT("S47: answer: printout delivered, %d pulses at %.1f dB (%s)"), Pulses, Cl.Level, bOnPoint ? TEXT("on position") : TEXT("sidelobe"));
 	if (M->UI) M->UI->Toast(TEXT("There is a printout in the printer tray that nobody asked for. Documents, in your notebook."), 6);
 	M->RequestAutosave();

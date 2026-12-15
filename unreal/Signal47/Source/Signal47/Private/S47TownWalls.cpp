@@ -72,7 +72,7 @@ namespace S47TownKitLocal
 	{
 		UMaterialInterface* Base = SurfaceBase(Path);
 		if (!Base) return nullptr;
-		const FString K = FString::Printf(TEXT("%s|%06x|%06x|%d"), *Path, Colour & 0xffffff, Mean & 0xffffff, FMath::RoundToInt(FootCm));
+		const FString K = FString::Printf(TEXT("%s|%06x|%06x|%d"), *Path, Colour & 0xffffff, Mean & 0xffffff, FMath::RoundToInt32(FootCm));
 		if (const TWeakObjectPtr<UMaterialInstanceDynamic>* Had = SurfMats().Find(K)) if (Had->IsValid() && Had->Get()->GetOuter() == Web) return Had->Get();
 		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Base, Web);
 		if (!D) return nullptr;

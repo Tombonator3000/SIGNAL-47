@@ -3156,7 +3156,7 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
   const double FigSize=M->Freeform->Happenings->FirstHourFigureSubject(FigBox,FigParts)?BoxSight(FigBox,FigParts,FigAt,FigBounds):0.;
   const FString FigKey=FString::Printf(TEXT("strange.visor.n%d%s"),FS47FreeformSession::NightOf(M->Freeform->Clock()),FS47Happenings::FirstHourBarnTail);
   const auto* FigHad=Claims.FindByPredicate([&FigKey](const FPhotoClaim& C){return C.Id==FigKey;});
-  if(FigSize>=SmallSubject&&FigSize<.025&&!(FigHad&&FigHad->bPaid))Shot.Targets.Add({FString::Printf(TEXT("%s%d:%s"),SmallPrefix,FMath::RoundToInt(FigSize*10000),*FigKey),FigAt});
+  if(FigSize>=SmallSubject&&FigSize<.025&&!(FigHad&&FigHad->bPaid))Shot.Targets.Add({FString::Printf(TEXT("%s%d:%s"),SmallPrefix,FMath::RoundToInt32(FigSize*10000),*FigKey),FigAt});
   UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: first hour: the hay door's figure on frame %s, size %.3f%s"),*Shot.Id,FigSize,FigSize>=SmallSubject&&FigSize<.025?TEXT(", kept for the enlarger"):TEXT(""));
  }
  // D48-20261110 (Tom: every photo of aliens, events and strange things pays, if it is good enough). When no incident of the
@@ -3385,7 +3385,7 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
  if(TaggedQuality<.025)
  {
   // Nothing to make out on the print; what is too small for it is kept with the frame (ENLARGE-20261108, EnlargedSubject).
-  if(!SmallKey.IsEmpty())Shot.Targets.Add({FString::Printf(TEXT("%s%d:%s"),SmallPrefix,FMath::RoundToInt(SmallSize*10000),*SmallKey),SmallAt});
+  if(!SmallKey.IsEmpty())Shot.Targets.Add({FString::Printf(TEXT("%s%d:%s"),SmallPrefix,FMath::RoundToInt32(SmallSize*10000),*SmallKey),SmallAt});
   if(ShutterShot==Shot.Id&&ShutterKind==uint8(S47PhotoLoop::EShot::Unknown)&&PendingOrds.IsEmpty())ShutterKind=uint8(SmallKey.IsEmpty()?S47PhotoLoop::EShot::Empty:S47PhotoLoop::EShot::Speck); // FELT-0212
   return;
  }

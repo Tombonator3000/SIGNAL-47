@@ -27,6 +27,12 @@
 #include "PipelineStateCache.h"
 #include "PipelineFileCache.h"
 #include "S47Audio.h"
+#if WITH_EDITOR
+#include "NiagaraSystem.h"
+#include "S47Fx.h"
+#include "S47FxPass.h"
+#include "S47SkyFlicker.h"
+#endif
 #include "S47Bumper.h"
 #include "S47Main.h"
 #include "S47Pointer.h"
@@ -395,6 +401,26 @@ void S47Startup::Begin(UWorld* World)
 		if (FShaderPipelineCache::IsBatchingPaused()) FShaderPipelineCache::ResumeBatching();
 		ShowScreen();
 	}
+#if WITH_EDITOR
+	// Queue the uncooked systems before world construction. Has still checks
+	// the asset when requested, including an early first use or a reload.
+	if (World && World->IsGameWorld() && !IsRunningCommandlet() && FApp::CanEverRender() && !S47Fx::Off())
+	{
+		const double Start = FPlatformTime::Seconds();
+		int32 Requested = 0;
+		for (const TCHAR* Path : { S47FxPass::BeamDust, S47FxPass::Smoke, S47FxPass::Glow, S47SkyFlicker::FlarePath })
+		{
+			UNiagaraSystem* System = LoadObject<UNiagaraSystem>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (System && System->NeedsRequestCompile())
+			{
+				System->RequestCompile(false);
+				++Requested;
+			}
+		}
+		UE_LOG(LogS47Startup, Display, TEXT("S47: Niagara startup requests=%d loadMs=%.2f"),
+			Requested, (FPlatformTime::Seconds() - Start) * 1000.0);
+	}
+#endif
 	UE_LOG(LogS47Startup, Display, TEXT("S47: startup BEGIN; precache=%d filecache=%d bypass=%d bundle_open=%d bundle_psos=%d"),
 		int32(GRHISupportsPSOPrecaching), int32(GRHISupportsPipelineFileCache), GStartup.bBypass,
 		int32(FPipelineFileCacheManager::HasPipelineFileCache(FApp::GetProjectName())),

@@ -209,7 +209,7 @@ void FS47DreadBlink::Fire()
 	if (!bForced && S47Dread30::On()) S47Dread30::Did(FName(TEXT("Blink")), FMath::Clamp(A->BlinksHad(), 0, 1), false);
 	A->NoteBlink();
 	M->RequestAutosave();
-	UE_LOG(LogTemp, Display, TEXT("S47: dread blink night %d lost %d min (%s), %s to %s, %s (%d of %d)"), Night, FMath::RoundToInt(Mins), WhyName(PendingWhy),
+	UE_LOG(LogTemp, Display, TEXT("S47: dread blink night %d lost %d min (%s), %s to %s, %s (%d of %d)"), Night, FMath::RoundToInt32(Mins), WhyName(PendingWhy),
 		*S47DreadBlinkLocal::Hm(Safe), *S47DreadBlinkLocal::Hm(Wake), *Lamp, A->BlinksHad(), Most);
 	// by the wall clock: its 0.3 s whatever holds the game
 	const TWeakPtr<FS47DreadBlink> Weak = AsShared();

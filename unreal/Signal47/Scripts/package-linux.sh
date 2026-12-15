@@ -1,10 +1,12 @@
 #!/bin/bash
 # Builds, cooks and packages a Linux Development build into OUT (default ~/scratch-bm/Signal47-build).
 set -euo pipefail
-UE_ROOT=${UE_ROOT:-$HOME/.local/opt/UnrealEngine-5.8.4}
+UE_ROOT=${UE_ROOT:-$HOME/.local/opt/UnrealEngine-5.9.0}
 OUT=${1:-$HOME/scratch-bm/Signal47-build}
 P="$(cd "$(dirname "$0")/.." && pwd)/Signal47.uproject"
+python3 -IB "$(dirname "$0")/check_engine.py" "$P" "$UE_ROOT" || exit 1
 python3 "$(dirname "$P")/Scripts/unreal_guard.py" require-idle
+python3 -B "$(dirname "$P")/Scripts/pso-cache.py" preflight
 # Town validates its placement against site_ground at runtime. Also require the reviewed
 # visual and collision pair before any media staging. Update all three after a verified import.
 (

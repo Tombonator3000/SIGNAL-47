@@ -4611,7 +4611,7 @@ struct FS47MidnightStation::FState
 			if(AtBraceSocket()) return DoorwayOccupied() ? TEXT("Wait for the doorway to clear") : TEXT("Hold use to fit the packing slat");
 			break;
 		case EBrace::Fitting:
-			if(AtBraceSocket()) return FString::Printf(TEXT("Fitting brace   %d%%"),FMath::RoundToInt(100.*FitTime/2.4));
+			if(AtBraceSocket()) return FString::Printf(TEXT("Fitting brace   %d%%"),FMath::RoundToInt32(100.*FitTime/2.4));
 			break;
 		case EBrace::Fastened:
 			if(AtBraceSocket()) return TEXT("Lift temporary brace and open exit");

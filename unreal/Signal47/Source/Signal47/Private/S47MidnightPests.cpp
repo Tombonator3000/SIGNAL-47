@@ -379,5 +379,5 @@ FString FS47MidnightPests::Objective() const
 	if(Phase==EPhase::Briefed) return TEXT("Animal control: collect the wire carrier just inside the shop door. The clock starts when you lift it.");
 	if(Phase!=EPhase::Active) return {};
 	return FString::Printf(TEXT("Animal control  %d s   /   %d of 17 signed in   /   %d of 8 in carrier. Blue transfer pen outside the shop door."),
-		FMath::CeilToInt(Left),Collected,InHand.Num());
+		FMath::CeilToInt32(Left),Collected,InHand.Num());
 }

@@ -1720,7 +1720,7 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 		Claims &= Careful.AccountsClaimedByServedCopies().IsEmpty() && DeathNotice(TEXT("C-000")).IsEmpty();
 		Check(Claims && MostClaimed == UE_ARRAY_COUNT(Accounts) - MinLivingAccounts,
 			FString::Printf(TEXT("Midnight claimed accounts: served copies close their accounts, capped at %d of %d over 60 contracts; locals every night, night one opens on a local"),
-				UE_ARRAY_COUNT(Accounts) - MinLivingAccounts, UE_ARRAY_COUNT(Accounts)));
+				int32(UE_ARRAY_COUNT(Accounts)) - MinLivingAccounts, int32(UE_ARRAY_COUNT(Accounts))));
 	}
 	{
 		// G-12 (s47.caliche.RetryReshuffle): attempt 0 is today's roster; every retry differs from the attempt before it,

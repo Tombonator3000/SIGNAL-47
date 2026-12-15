@@ -168,8 +168,27 @@ def record(args):
     print(f'Recorded {len(manifest["caches"])} cache files across {len(plan)} quality/clock tours. Shipping coverage complete={full_matrix}.', flush=True)
 
 
+def pso_target():
+    # PipelineFileCache.cpp sets the current binary format. 5.9 changed MaxVertexElementCount.
+    targets = {'5.8': ('5.8.4', 31), '5.9': ('5.9.0', 32)}
+    tag = json.loads((PROJECT / 'Signal47.uproject').read_bytes())['EngineAssociation'].removeprefix('UE_')
+    if tag not in targets:
+        raise ValueError(f'Unsupported PSO target {tag}')
+    return targets[tag]
+
+
+def expansion_engine():
+    version, _ = pso_target()
+    engine = Path(os.environ.get('UE_ROOT') or Path.home() / '.local/opt' / ('UnrealEngine-' + version))
+    metadata = json.loads((engine / 'Engine/Build/Build.version').read_bytes())
+    actual = '.'.join(str(metadata[k]) for k in ('MajorVersion', 'MinorVersion', 'PatchVersion'))
+    if actual != version:
+        raise ValueError(f'PSO expansion requires Unreal {version}, got {actual}')
+    return engine
+
+
 def stable_header(path):
-    # UE 5.8 PipelineCacheUtilities.cpp FStablePipelineCacheSerializedHeader, LE Linux.
+    # UE 5.8 and 5.9 PipelineCacheUtilities.cpp FStablePipelineCacheSerializedHeader, LE Linux.
     with path.open('rb') as stream:
         raw = stream.read(48)
         length_bytes = stream.read(4)
@@ -185,7 +204,11 @@ def stable_header(path):
         raise ValueError('Truncated stable PSO header')
     magic, version, pso_size, keys, groups, payload, uncompressed = struct.unpack('<QiiqqQQ', raw)
     if magic != 0x484341434C425453 or version != 8 or pso_size <= 0 or keys <= 0 or groups <= 0 or payload <= 0:
-        raise ValueError('Invalid/empty UE 5.8 stable PSO cache header')
+        raise ValueError('Invalid/empty version 8 stable PSO cache header')
+    # UE rejects a stable cache built for another FPipelineCacheFileFormatPSO layout.
+    expected_size = {31: 648, 32: 640}[pso_target()[1]]
+    if pso_size != expected_size:
+        raise ValueError(f'PSO record size {pso_size} mismatches target {expected_size}. Re-expand with the target engine.')
     if platform != 'SF_VULKAN_SM6':
         raise ValueError('Stable PSO platform is not SF_VULKAN_SM6: ' + platform)
     if payload != path.stat().st_size - header_bytes:
@@ -227,7 +250,9 @@ def expand(args):
     temporary = recordings / 'expanded_Signal47_SF_VULKAN_SM6.spc'
     if temporary.exists():
         raise RuntimeError('Fresh expansion path already exists: ' + str(temporary))
-    engine = Path(os.environ.get('UE_ROOT', str(Path.home() / '.local/opt/UnrealEngine-5.8.4')))
+    engine = expansion_engine()
+    for cache in caches:
+        binary_cache_header(cache)
     command = [str(engine / 'Engine/Binaries/Linux/UnrealEditor-Cmd'), str(PROJECT / 'Signal47.uproject'),
                '-run=ShaderPipelineCacheTools', 'expand', str(recordings / 'recorded/*.rec.upipelinecache'),
                str(keys_copy / '*.shk'), str(temporary), '-unattended', '-nullrhi', '-nosplash',
@@ -235,10 +260,11 @@ def expand(args):
     log_path = recordings / 'expand.log'
     execution = run_owned(command, log_path, timeout=args.timeout)
     text = log_path.read_text(errors='replace')
-    # Verified in local UE 5.8.4 ShaderPipelineCacheToolsCommandlet.cpp:1451. Binary
+    # UE 5.8.4 and 5.9.0 ShaderPipelineCacheToolsCommandlet.cpp. Binary
     # SaveStablePipelineCacheFile has no separate success log: check exit + fresh header.
     counts = re.findall(r'Generated (\d+) stable PSOs total', text)
-    manifest = {'command': command, 'execution': execution, 'valid_evidence': False}
+    manifest = {'command': command, 'execution': execution, 'valid_evidence': False,
+                'engine_version': pso_target()[0], 'cache_version': pso_target()[1]}
     if execution['returncode'] or execution['stop_reason'] or not counts or int(counts[-1]) == 0:
         (recordings / 'expanded.json').write_text(json.dumps(manifest, indent=2) + '\n')
         raise RuntimeError(f'Expansion failed, was contended or produced no stable PSOs: {log_path}')
@@ -316,8 +342,8 @@ def binary_cache_header(path):
     if len(raw) != 49:
         raise ValueError('Truncated bundled pipeline-cache header')
     magic, version, game, platform, a, b, c, d, table, gc_time = struct.unpack('<QIIB4IQq', raw)
-    if magic != 0x5049504543414348 or version != 31 or not 49 <= table < path.stat().st_size:
-        raise ValueError('Invalid UE5.8 bundled pipeline-cache header')
+    if magic != 0x5049504543414348 or version != pso_target()[1] or not 49 <= table < path.stat().st_size:
+        raise ValueError(f'Invalid binary pipeline-cache header for UE {pso_target()[0]}')
     return {'path': str(path), 'guid': ''.join(f'{value:08X}' for value in (a, b, c, d)),
             'version': version, 'game_version': game, 'platform': platform,
             'bytes': path.stat().st_size, 'sha256': digest(path)}
@@ -377,10 +403,32 @@ def graphics_cache_proof(recorded, expanded, cook, binary, runtime):
             'problems': [name for name, passed in checks.items() if not passed]}
 
 
+def verify_cache_inputs(recordings, recorded, expanded):
+    # The stable .spc header version is 8 in both engines. It cannot establish compatibility.
+    if (expanded.get('engine_version'), expanded.get('cache_version')) != pso_target():
+        raise ValueError('Missing or mismatched engine identity in expanded.json')
+    root = recordings / 'recorded'
+    caches = recorded.get('caches', [])
+    names = [Path(item['copy']).name for item in caches]
+    if (not names or len(names) != len(set(names)) or
+            set(names) != {p.name for p in root.glob('*.rec.upipelinecache')}):
+        raise ValueError('Missing, duplicate or unexpected PSO recordings')
+    inputs = [item for item in expanded['inputs'] if item['path'].endswith('.rec.upipelinecache')]
+    if len(inputs) != len(names):
+        raise ValueError('Wrong expansion input count')
+    for item in caches:
+        path = root / Path(item['copy']).name
+        proof = {'path': str(path), 'bytes': path.stat().st_size, 'sha256': digest(path)}
+        if (proof not in inputs or proof['bytes'] != item['bytes'] or proof['sha256'] != item['sha256']):
+            raise ValueError('PSO recording differs from expansion inputs')
+        binary_cache_header(path)
+
+
 def verify(args):
     recordings = args.recordings.expanduser().resolve()
     recorded = json.loads((recordings / 'recordings.json').read_text())
     expanded = json.loads((recordings / 'expanded.json').read_text())
+    verify_cache_inputs(recordings, recorded, expanded)
     stable = Path(expanded['output'])
     stable_header(stable)
     if digest(stable) != expanded['sha256']:
@@ -425,9 +473,20 @@ def summary(args):
     return 0 if result['valid_evidence'] else 1
 
 
+def preflight(_args):
+    """Check the single Vulkan cook input before any staging or engine startup."""
+    directory = PROJECT / 'Build/Linux/PipelineCaches'
+    inputs = list(directory.glob('*Signal47_SF_VULKAN_SM6.spc'))
+    if len(inputs) != 1 or inputs[0].is_symlink():
+        raise ValueError(f'Expected one local Signal47 Vulkan SM6 cache in {directory}, found {inputs}')
+    header = stable_header(inputs[0])
+    print(f'UE {pso_target()[0]}: {inputs[0].name}, {header["stable_keys"]} stable keys. Header only.')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('preflight', help=preflight.__doc__).set_defaults(action=preflight)
     rec = commands.add_parser('record')
     rec.add_argument('--build', type=Path, required=True)
     rec.add_argument('--out', type=Path, required=True)

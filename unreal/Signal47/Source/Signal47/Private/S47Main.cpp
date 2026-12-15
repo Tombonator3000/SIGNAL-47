@@ -514,7 +514,7 @@ void US47Main::InitRadio()
 		if (UI) UI->Toast(Caption, Duration.IsSet() ? FMath::Max(2.4, *Duration + 0.2) : FMath::Min(8., 2.2 + Text.Len() / 22.), [Ctx = Audio->Ctx] { return Ctx->CurrentTime(); });
 		if (By == TEXT("a boy") && !TownSeen.Contains(TEXT("ev:boy")))
 		{
-			TownSeen.Add(TEXT("ev:boy")); TownSeen.Add(FString::Printf(TEXT("mark:boy@%d"), FMath::RoundToInt(Story ? Story->Clock() : Radio->Clock)));
+			TownSeen.Add(TEXT("ev:boy")); TownSeen.Add(FString::Printf(TEXT("mark:boy@%d"), FMath::RoundToInt32(Story ? Story->Clock() : Radio->Clock)));
 			if (Story) Story->Note(Story->ClockText(false) + TEXT(". Night Line, 1420. A boy calling about a star with a tail, low in the south, and a light over the mesa. From his father's ranch. He said it was July."));
 			RequestAutosave(false);
 		}

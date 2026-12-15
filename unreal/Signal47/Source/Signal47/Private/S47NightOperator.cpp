@@ -64,7 +64,7 @@ bool FalseOn(){return CVarDreadFalseRelief.GetValueOnAnyThread()!=0;}
 namespace
 {
  uint32 Mix(uint32 H){H^=H>>16;H*=0x7feb352dU;H^=H>>15;H*=0x846ca68bU;H^=H>>16;return H;}
- FString Dials(double Freq,double Gain,double Band){return FString::Printf(TEXT("%.2f MHz  GAIN %d  BW %d"),Freq,FMath::RoundToInt(Gain),FMath::RoundToInt(Band));}
+ FString Dials(double Freq,double Gain,double Band){return FString::Printf(TEXT("%.2f MHz  GAIN %d  BW %d"),Freq,FMath::RoundToInt32(Gain),FMath::RoundToInt32(Band));}
 }
 
 double Roll(int32 Seed,int32 N,uint32 Salt)

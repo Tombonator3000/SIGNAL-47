@@ -19,7 +19,8 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 D="$(cd "${1:-$HERE/..}" && pwd)"
-UE_ROOT=${UE_ROOT:-$HOME/.local/opt/UnrealEngine-5.8.4}
+UE_ROOT=${UE_ROOT:-$HOME/.local/opt/UnrealEngine-5.9.0}
+python3 -IB "$(dirname "$0")/check_engine.py" "$D/Signal47.uproject" "$UE_ROOT" || exit 1
 A="$D/Tools/animals"
 STAMP=$(date +%Y%m%d-%H%M%S)
 IMPORT_LOG=$HOME/scratch-bm/Signal47-animals-import-$STAMP.log

@@ -20,7 +20,7 @@ double S47OrbPhoto::Quality(double DistM)
  return .03+.27*K*K;
 }
 bool S47OrbPhoto::Coming(double ClosingMps,bool bFleeing,bool bLeaving){return !bFleeing&&!bLeaving&&FMath::IsFinite(ClosingMps)&&ClosingMps>=ComingMps;}
-FString S47OrbPhoto::ClaimTail(double StartClock){return FString::Printf(TEXT(".t%d"),FMath::IsFinite(StartClock)?FMath::FloorToInt(FMath::Max(0.,StartClock)/60.):0);}
+FString S47OrbPhoto::ClaimTail(double StartClock){return FString::Printf(TEXT(".t%d"),FMath::IsFinite(StartClock)?FMath::FloorToInt32(FMath::Max(0.,StartClock)/60.):0);}
 bool S47OrbPhoto::SelfTest(TArray<FString>& Lines)
 {
  bool bOk=true;

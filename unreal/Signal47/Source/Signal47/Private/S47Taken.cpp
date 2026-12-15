@@ -630,7 +630,7 @@ void FS47Taken::Apply()
    if(M->World&&M->World->Indoors(FVector(X,Before.Y+1,Z)))continue;
    bool bClear=true;
    for(const FS47Rect& R:M->Web->Colliders())if(R.bEnabled&&X>R.MinX-.5&&X<R.MaxX+.5&&Z>R.MinZ-.5&&Z<R.MaxZ+.5){bClear=false;break;}
-   if(bClear){M->Player->Place(X,Z,A);Where=FString::Printf(TEXT("about %d yards from there, on the ground"),FMath::RoundToInt(D/10)*10);break;}
+   if(bClear){M->Player->Place(X,Z,A);Where=FString::Printf(TEXT("about %d yards from there, on the ground"),FMath::RoundToInt32(D/10)*10);break;}
   }
  }
  // A frame on the roll that was not taken: no word about it. It is only there in the album, like the others.
@@ -648,7 +648,7 @@ void FS47Taken::Apply()
   else if(!M->Freeform->HasFinding(TEXT("lost_ground")))M->Freeform->Gear->MarkPlace(WasArea,Before,Place,WakeClock);
  }
  const TCHAR* const Mark=Taker==ES47Taker::Crab?TEXT("There is dirt down the front of my jacket and my palms are scraped."):Taker==ES47Taker::Shade?TEXT("My hands are cold to the wrist, and I did not close my eyes."):Taker==ES47Taker::Tall?TEXT("My boots are on and tied, tighter than I tie them."):Taker==ES47Taker::Grade?FS47Grade::ComeToMark():Taker==ES47Taker::Ridge?TEXT("My clothes smell sweet, like hot metal, and there is a rust-coloured film on the backs of my hands."):TEXT("There is dried blood under my nose, and it is not sore.");
- if(!bQuiet)Note=FString::Printf(TEXT("%s. Last time I am sure of: %s. When I next looked: %s, a gap of about %d minutes I cannot account for. I came to %s. %s %s are as I left them.%s%s"),*Place,*ClockText(SafeClock),*ClockText(WakeClock),FMath::RoundToInt((WakeClock-SafeClock)/60.),*Where,Mark,bFrame||Fogged>0?TEXT("My papers"):TEXT("My film and papers"),*(Gone+(Fogged>0?FString(TEXT(" The back of the camera is warm to the touch.")):FString())),*Costs);
+ if(!bQuiet)Note=FString::Printf(TEXT("%s. Last time I am sure of: %s. When I next looked: %s, a gap of about %d minutes I cannot account for. I came to %s. %s %s are as I left them.%s%s"),*Place,*ClockText(SafeClock),*ClockText(WakeClock),FMath::RoundToInt32((WakeClock-SafeClock)/60.),*Where,Mark,bFrame||Fogged>0?TEXT("My papers"):TEXT("My film and papers"),*(Gone+(Fogged>0?FString(TEXT(" The back of the camera is warm to the touch.")):FString())),*Costs);
  // DREAD-HOLE-20261202: quiet, the record keeps where they came to and what the body says, never the clock or the windows that went by
  // (the costs still fall, on the sheets): the station's rules still count the taking (its "taken-" key), the gap waits to be measured.
  else Note=FString::Printf(TEXT("%s. I came to %s. %s %s are as I left them.%s%s"),*Place,*Where,Mark,bFrame||Fogged>0?TEXT("My papers"):TEXT("My film and papers"),*(Gone+(Fogged>0?FString(TEXT(" The back of the camera is warm to the touch.")):FString())),*BillNote);

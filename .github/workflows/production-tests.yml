@@ -6,6 +6,11 @@ on:
       - 'Automation/production/**'
       - 'unreal/Signal47/Scripts/production*.py'
       - 'unreal/Signal47/Scripts/unreal_guard.py'
+      - 'unreal/Signal47/Signal47.uproject'
+      - 'unreal/Signal47/Build/Linux/PipelineCaches/*.spc'
+      - 'unreal/Signal47/Scripts/pso-cache.py'
+      - 'unreal/Signal47/Scripts/package-linux.sh'
+      - 'unreal/Signal47/Scripts/check_engine.py'
       - '.github/workflows/production-tests.yml'
   push:
     branches: [main]
@@ -13,6 +18,11 @@ on:
       - 'Automation/production/**'
       - 'unreal/Signal47/Scripts/production*.py'
       - 'unreal/Signal47/Scripts/unreal_guard.py'
+      - 'unreal/Signal47/Signal47.uproject'
+      - 'unreal/Signal47/Build/Linux/PipelineCaches/*.spc'
+      - 'unreal/Signal47/Scripts/pso-cache.py'
+      - 'unreal/Signal47/Scripts/package-linux.sh'
+      - 'unreal/Signal47/Scripts/check_engine.py'
       - '.github/workflows/production-tests.yml'
 
 permissions:
@@ -36,5 +46,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Queue, retrieval, Claude protocol and process supervision
         run: python -m unittest discover -s Automation/production/tests -p 'test*.py'
+      - name: Check Linux Vulkan cache input against the Unreal project
+        run: python -B unreal/Signal47/Scripts/pso-cache.py preflight
       - name: Check patch formatting
         run: git diff --check

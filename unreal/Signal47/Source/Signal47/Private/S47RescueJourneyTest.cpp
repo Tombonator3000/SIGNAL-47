@@ -142,7 +142,9 @@ void FS47FreeformTest::StepRescueJourney(double Dt)
  {
   if(Wd->bBusy)return;
   if(!Check(AS47Props::IsDoorOpen(TEXT("gasDoor")),TEXT("shop door opens for a player after hours")))return;
-  M->Player->Place(7981.8,2068.8,0);AimAt(W.InteractionPoint(TEXT("ff:shop")));Go(8,.4);return;
+  // Stand on the customer side of the active till, within reach of its parcel.
+  const FVector Counter=W.InteractionPoint(TEXT("ff:shop"));
+  M->Player->Place(Counter.X,Counter.Z-1.3,0);AimAt(Counter);Go(8,.4);return;
  }
  if(Stage==8)
  {

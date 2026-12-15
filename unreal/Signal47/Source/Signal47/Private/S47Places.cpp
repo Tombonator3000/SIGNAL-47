@@ -1591,7 +1591,7 @@ FString FS47Places::SlipWhere(const FBearing& B)
  const double X=B.bRing?B.RingX:B.ToX,Z=B.bRing?B.RingZ:B.ToZ;
  const double Metres=FVector2D::Distance(FVector2D(Sx,Sz),FVector2D(X,Z)),Mi=Metres/1609.344;
  // yards under half a mile, in fifties (never a 47); miles to a tenth above it
- const FString Far=Mi<.5?FString::Printf(TEXT("%d yards"),FMath::Max(50,FMath::RoundToInt(Metres/.9144/50)*50))
+ const FString Far=Mi<.5?FString::Printf(TEXT("%d yards"),FMath::Max(50,FMath::RoundToInt32(Metres/.9144/50)*50))
   :FString::Printf(TEXT("%.1f"),Mi)==TEXT("1.0")?FString(TEXT("1 mile")):S47Script::TapeSeconds(Mi)+TEXT(" miles"); // (4.7 miles says a 47 too: the shared formatter steps past it)
  return FString::Printf(TEXT("%s %s of SARO"),*Far,*S47FieldMap::Compass(AzimuthOf(Sx,Sz,X,Z)));
 }

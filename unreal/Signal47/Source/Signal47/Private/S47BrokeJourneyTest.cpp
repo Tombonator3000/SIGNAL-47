@@ -85,7 +85,7 @@ TArray<FString> S47BrokeJourney::Plan(int32 Debt,int32 CardPay,int32 RelayPrice,
  TArray<FString> L;
  const int32 Two=2*CardPay,Left=FMath::Max(0,Two-Debt),Owed=FMath::Max(0,Debt-Two),Net=3*CardPay-Debt-RelayPrice;
  L.Add(FString::Printf(TEXT("17:00, day 15: the Jeep stuck to the axle in the mud by the stock tank, 1.3 km south of SARO; budget $0, requisition $%d; no relay in stock and a burnt command relay at one antenna (11 of 27 on remote); the winch would be $95 at OPS and is not fitted"),Debt));
- L.Add(FString::Printf(TEXT("17:00 to 17:%02d: dug out with the spade, %.0f game minutes, $0"),FMath::RoundToInt(DigMinutes),DigMinutes));
+ L.Add(FString::Printf(TEXT("17:00 to 17:%02d: dug out with the spade, %.0f game minutes, $0"),FMath::RoundToInt32(DigMinutes),DigMinutes));
  L.Add(TEXT("17:25 to about 18:30: the drive home, about 1.5 km (across the grade, the highway north, the ramp): about 2.5 real minutes, 65 game minutes by day"));
  L.Add(TEXT("about 18:45: OPS, and the OPS wait to 19:00, when the evening's first card is up (standby $1 a started three hours, never more than the budget)"));
  L.Add(FString::Printf(TEXT("19:00 to about 19:45: card 1 (point, settle, the cross, the take, the printer, register): $%d and %d minutes' write-up"),CardPay,CardMinutes));
@@ -617,7 +617,9 @@ void FS47FreeformTest::StepBrokeJourney(double Dt)
  {
   if(Wd->bBusy)return;
   if(!Check(AS47Props::IsDoorOpen(TEXT("gasDoor")),TEXT("the shop's door opens for a player at this hour")))return;
-  Approach(TEXT("inside, to the counter"),7981.8,2068.8,0);AimAt(W.InteractionPoint(TEXT("ff:shop")));Go(13,.4);return;
+  // Use the active till, including the station with separate fixtures.
+  const FVector Counter=W.InteractionPoint(TEXT("ff:shop"));
+  Approach(TEXT("inside, to the counter"),Counter.X,Counter.Z-1.3,0);AimAt(Counter);Go(13,.4);return;
  }
  if(Stage==13)
  {

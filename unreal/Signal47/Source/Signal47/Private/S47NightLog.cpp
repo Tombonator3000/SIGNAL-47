@@ -632,7 +632,7 @@ FString FS47NightLog::OutsideLine(double Clock, int32 Minutes, double Km, double
 	static_cast<void>(Clock);
 	const int32 Brg = S47NightLogLocal::NoFortySeven(FMath::RoundToInt(FMath::Fmod(FMath::Fmod(Deg, 360.0) + 360.0, 360.0)) % 360);
 	const double K = FMath::Clamp(Km, 0.0, 99.0);
-	const FString Dist = K >= 10.0 ? FString::Printf(TEXT("%d"), S47NightLogLocal::NoFortySeven(FMath::RoundToInt(K))) : FString::Printf(TEXT("%.1f"), K);
+	const FString Dist = K >= 10.0 ? FString::Printf(TEXT("%d"), S47NightLogLocal::NoFortySeven(FMath::RoundToInt32(K))) : FString::Printf(TEXT("%.1f"), K);
 	return FString::Printf(TEXT("One white light low on the ground, %s km at %03d from the station. It moved, stopped %d minutes, then %s."), *Dist, Brg % 360,
 		S47NightLogLocal::NoFortySeven(FMath::Clamp(Minutes, 1, 600)), bWentDark ? TEXT("went dark") : TEXT("moved off toward the station"));
 }
@@ -776,7 +776,7 @@ void FS47NightLog::CloseSeen()
 			// STUDY-20261205 (N-74 with N-76): the dark night takes the night like the gate's own items (DarkNow asked it first), but it is
 			// no study: no Lamp entry (Best is let go below), and NoteStudy writes nothing more for a DarkNoted night
 			if (!bDevDark) { S47UfoTropes::NoteWatched(Night, TEXT("night log: unseen")); S47UfoTropes::NoteDark(Night); }
-			UE_LOG(LogS47NightLog, Display, TEXT("S47: night log: the player went unseen (night %d, lamp %d s, %d min out); lost at %s, %03d%s"), Night, FMath::RoundToInt(Dk.LitSec), FMath::RoundToInt(Dk.OutSec / 60.0), *At,
+			UE_LOG(LogS47NightLog, Display, TEXT("S47: night log: the player went unseen (night %d, lamp %d s, %d min out); lost at %s, %03d%s"), Night, FMath::RoundToInt32(Dk.LitSec), FMath::RoundToInt32(Dk.OutSec / 60.0), *At,
 				S47NightLogLocal::NoFortySeven(FMath::RoundToInt(MissDeg) % 360), bDevDark ? TEXT(" (F10)") : TEXT(""));
 		}
 	}
@@ -801,7 +801,7 @@ void FS47NightLog::CloseSeen()
 					const FVector2D Stood(S47Geo::SARO_IN_ROAD.X + FMath::Sin(Rad) * Best.DistM, S47Geo::SARO_IN_ROAD.Z - FMath::Cos(Rad) * Best.DistM);
 					S47UfoTropes::NoteStudy(Night, S47Dossier::EStudy::Lamp, Best.Clock, &Stood, FMath::RoundToInt(Best.Seconds / 60.0), Best.Place);
 				}
-				UE_LOG(LogS47NightLog, Display, TEXT("S47: night log: the player on the sheet as a sighting (night %d, %s, %d min, %.1f km %03d)"), Night, *At, FMath::RoundToInt(Best.Seconds / 60.0), Best.DistM / 1000.0,
+				UE_LOG(LogS47NightLog, Display, TEXT("S47: night log: the player on the sheet as a sighting (night %d, %s, %d min, %.1f km %03d)"), Night, *At, FMath::RoundToInt32(Best.Seconds / 60.0), Best.DistM / 1000.0,
 					S47NightLogLocal::NoFortySeven(FMath::RoundToInt(Best.Deg) % 360));
 			}
 		}

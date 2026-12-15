@@ -646,7 +646,7 @@ bool S47MidnightDressing::SelfTest(TArray<FString>& Lines)
 				if (SMD::Overlap(I.Box.X0, I.Box.X1, Z.X0, Z.X1) && SMD::Overlap(I.Box.Z0, I.Box.Z1, Z.Z0, Z.Z1)) Hits += FString::Printf(TEXT(" %s in %s;"), I.Id, Z.Name);
 		}
 		Check(Hits.IsEmpty(), FString::Printf(TEXT("no floor item on the %d kept places (doors' swings, the receiving door's inside, the stockroom's centre, the stair, the staff room's half, the rack marks, the hunter's stands, the switches, sink, mop hook, breaker)%s"),
-			UE_ARRAY_COUNT(SMD::Clears), *Hits));
+			int32(UE_ARRAY_COUNT(SMD::Clears)), *Hits));
 		bool bOn = true;
 		for (int32 K = 0; K < BackroomItems().Num(); ++K)
 		{

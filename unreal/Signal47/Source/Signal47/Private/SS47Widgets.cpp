@@ -717,7 +717,9 @@ void SS47Hud::Rebuild()
 		In->AddSlot().AutoHeight().HAlign(bCorner ? HAlign_Left : HAlign_Center)
 		[
 			SNew(STextBlock).Text(FText::FromString(T->Line)).Font(Type(Px)).ColorAndOpacity(C(0xf1ead8)).AutoWrapText(bCorner || T->Line.Len() > 42).WrapTextAt(P(bCorner ? 440 : 676)).Justification(bCorner ? ETextJustify::Left : ETextJustify::Center)
-			.LineHeightPercentage(LinePercent(Type(Px), Px * 1.4f))
+			// UE 5.9 Slate compares chained and accumulated offsets in wrapped toasts.
+			// A binary fraction keeps integral font heights exact across line breaks.
+			.LineHeightPercentage(FMath::RoundToFloat(LinePercent(Type(Px), Px * 1.4f) * 256.f) / 256.f)
 		];
 		const TWeakPtr<FToast> W = T;
 		const auto Alpha = [W, Dim]

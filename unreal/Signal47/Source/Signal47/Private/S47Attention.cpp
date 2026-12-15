@@ -490,7 +490,7 @@ void FS47Attention::Gains(double Dt)
   const double Dist=FVector::Dist(Feet,S.At);
   if(S.bResidual)
   {
-   const FString Key=FString::Printf(TEXT("%s@%d,%d"),*Area,FMath::RoundToInt(S.At.X/10.),FMath::RoundToInt(S.At.Z/10.));
+   const FString Key=FString::Printf(TEXT("%s@%d,%d"),*Area,FMath::RoundToInt32(S.At.X/10.),FMath::RoundToInt32(S.At.Z/10.));
    if(Dist<=MarksIn||(Dist<=MarksOut&&NearMarks.Contains(Key)))
    {
     NearNow.Add(Key);

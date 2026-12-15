@@ -28,9 +28,10 @@
 # S47_EVENING_WAV_DIR overrides Content/Audio/EveningShift (the 53 approved originals of the other roles;
 # Dale's 56 come from Content/Audio/DaleVoice).
 set -euo pipefail
-UE_ROOT=${UE_ROOT:-$HOME/.local/opt/UnrealEngine-5.8.4}
+UE_ROOT=${UE_ROOT:-$HOME/.local/opt/UnrealEngine-5.9.0}
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 D="$(cd "${S47_PROJECT:-$SCRIPTS/..}" && pwd)"
+python3 -IB "$(dirname "$0")/check_engine.py" "$D/Signal47.uproject" "$UE_ROOT" || exit 1
 ROOT="$(cd "$D/../.." && pwd)"
 STAGE=${S47_AUDIO_STAGE:-$HOME/scratch-bm/Signal47-audio}
 SRC="$ROOT/unreal/AudioSource"

@@ -6,6 +6,7 @@
 #include "Engine/GameViewportClient.h"
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/App.h"
 #include "Misc/CoreDelegates.h"
 #include "Misc/OutputDevice.h"
 #include "Misc/OutputDeviceRedirector.h"
@@ -628,6 +629,8 @@ FString S47VramGuard::RunsAs(const FS47GraphicsSettings& InChosen)
 
 void S47VramGuard::Watch(double NowSeconds, bool bPlaying, const FS47VramWhere& Where)
 {
+	// NullRHI has no render asset streaming manager to sample.
+	if (!FApp::CanEverRender()) return;
 	FWatch& W = GWatch;
 	const int32 Every = CvVramLog.GetValueOnGameThread();
 	if (Every <= 0) { W.WindowAt = 0.; return; }

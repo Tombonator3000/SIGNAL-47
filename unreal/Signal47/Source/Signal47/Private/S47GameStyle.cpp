@@ -57,7 +57,11 @@ namespace S47Game
 		if (!FSlateApplication::IsInitialized()) return 1.f;
 		const float H = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->GetMaxCharacterHeight(Font);
 		// UI-TV-20261115: the pitch grows with the player's text size, so larger lines do not overlap
-		return H > 0.f ? Pitch * U * S47Style::UiScale() / H : 1.f;
+		if (H <= 0.f) return 1.f;
+		// UE 5.9 compares independently accumulated line offsets. Use a binary
+		// fraction for integral font metrics, including large text and wrapped pages.
+		const float Scale = Pitch * U * S47Style::UiScale() / H;
+		return FMath::RoundToFloat(Scale * 256.f) / 256.f;
 	}
 
 	const FSlateBrush* Box(const FLinearColor& Fill, const FLinearColor& Line, float LineW, float Radius)

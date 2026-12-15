@@ -2290,7 +2290,7 @@ void FS47MidnightShift::Step(double Dt)
 FString FS47MidnightShift::Objective() const
 {
 	if (AwaySeconds > 0. && Stage != EStage::Report)
-		return FString::Printf(TEXT("Return to the forecourt. Shift will be marked abandoned in %d s."), FMath::CeilToInt(12. - AwaySeconds));
+		return FString::Printf(TEXT("Return to the forecourt. Shift will be marked abandoned in %d s."), FMath::CeilToInt32(12. - AwaySeconds));
 	if (const FString Staff = FS47MidnightStaffRoom::Objective(Stage == EStage::Timecard, Stage == EStage::Close); !Staff.IsEmpty()) return Staff; // STAFF ROOM
 	switch (Stage)
 	{
@@ -2308,7 +2308,7 @@ FString FS47MidnightShift::Objective() const
 			return TEXT("Customer at the till. Compare their card with the computer beside the register.");
 		case EStage::Pump: return TEXT("Note the plate before the driver leaves. Verify the fleet charge at the terminal by clock-out. Held charges cost $1.50.");
 		case EStage::Dispatch: return TEXT("Answer the phone on the counter.");
-		case EStage::Prepare: return FString::Printf(TEXT("Secure the doors. The portable alarm on the counter fits either entrance pad. %d s until contact."), FMath::Max(0, FMath::CeilToInt(Remaining)));
+		case EStage::Prepare: return FString::Printf(TEXT("Secure the doors. The portable alarm on the counter fits either entrance pad. %d s until contact."), FMath::Max(0, FMath::CeilToInt32(Remaining)));
 		case EStage::Hunt: return (FS47MidnightStation::GazeHunt(Night,HuntsSurvived) || (FinalNight() && HuntsSurvived>=2))
 			? TEXT("The clicks stop when you look at it. The service-bay bell rings at the till.")
 			: TEXT("Someone is back. Take cover behind the parts cabinets or draw it to the shop bell.");

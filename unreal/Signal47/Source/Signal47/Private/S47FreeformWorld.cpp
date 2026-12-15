@@ -641,7 +641,7 @@ void FS47FreeformWorld::StepPump(double Dt)
 FString FS47FreeformWorld::PumpDisplay() const
 {
  if(bPumping)return FString::Printf(TEXT("SARO / REGULAR\nTANK %.2f / %.0f\nSALE $%d / %.2f\nNEXT %.2f / $1\n%.0f%% / E STOP"),Fuel,TankCap(),PumpPaid,PumpVolume,PumpIncrement(Fuel,PumpRemaining,TankCap(),FuelPerDollar()),FMath::Clamp(PumpElapsed/2.,0.,1.)*100.);
- const double Volume=PumpVolumeFor(Fuel,TankCap());return FString::Printf(TEXT("SARO / REGULAR\nTANK %.2f / %.0f\nUP TO %.2f / $%d\nE START / E STOP\nLAST $%d / %.2f"),Fuel,TankCap(),Volume,FMath::CeilToInt(Volume/FuelPerDollar()-.00001),PumpPaid,PumpVolume);
+ const double Volume=PumpVolumeFor(Fuel,TankCap());return FString::Printf(TEXT("SARO / REGULAR\nTANK %.2f / %.0f\nUP TO %.2f / $%d\nE START / E STOP\nLAST $%d / %.2f"),Fuel,TankCap(),Volume,FMath::CeilToInt32(Volume/FuelPerDollar()-.00001),PumpPaid,PumpVolume);
 }
 void FS47FreeformWorld::ApplyPump()
 {
@@ -2305,7 +2305,7 @@ FString FS47FreeformWorld::Label(const FString& Id) const
   if(AtDiesel())return TEXT("DIESEL / service truck needs the red REGULAR pump");
   if(bTripoPump)return bPumping?TEXT("Stop pump"):TEXT("Use pump");
   if(bPumping)return FString::Printf(TEXT("Stop fuel / tank %.2f / %.0f / delivered %.2f / $%d"),Fuel,TankCap(),PumpVolume,PumpPaid);
-  const double Volume=PumpVolumeFor(Fuel,TankCap());return Volume<.00001?TEXT("REGULAR / service truck tank full"):FString::Printf(TEXT("REGULAR / fill up to %.2f / $%d / tank %.2f of %.0f"),Volume,FMath::CeilToInt(Volume/FuelPerDollar()-.00001),Fuel,TankCap());
+  const double Volume=PumpVolumeFor(Fuel,TankCap());return Volume<.00001?TEXT("REGULAR / service truck tank full"):FString::Printf(TEXT("REGULAR / fill up to %.2f / $%d / tank %.2f of %.0f"),Volume,FMath::CeilToInt32(Volume/FuelPerDollar()-.00001),Fuel,TankCap());
  }
  if(Id==TEXT("ff:caliche-rear"))return CalicheRearPrompt();
  if(Id==TEXT("ff:carry"))return Payload==2?TEXT("Handle carried parcel / set down or drop"):FString();

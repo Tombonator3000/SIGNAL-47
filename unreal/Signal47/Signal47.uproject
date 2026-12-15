@@ -1,6 +1,6 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "UE_5.8",
+	"EngineAssociation": "5.9",
 	"Category": "",
 	"Description": "SIGNAL / 47 in Unreal: a test of the prologue, with room for the whole game.",
 	"Modules": [

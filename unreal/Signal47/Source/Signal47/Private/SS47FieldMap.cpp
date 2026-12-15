@@ -541,7 +541,7 @@ namespace S47FieldMapLocal
 	FString YardsOrMiles(double Metres)
 	{
 		const double Yards = Metres / .9144;
-		if (Yards < 1500) return FString::Printf(TEXT("%d yards"), FMath::Max(10, FMath::RoundToInt(Yards / 10) * 10));
+		if (Yards < 1500) return FString::Printf(TEXT("%d yards"), FMath::Max(10, FMath::RoundToInt32(Yards / 10) * 10));
 		return FString::Printf(TEXT("%.1f miles"), Metres / MileM);
 	}
 }
@@ -1423,7 +1423,7 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 			if (!Visible(0, Bz, 0)) continue;
 			const FVector2f B = OnPage(10, Bz);
 			Pen.Lines({ B + FVector2f(FMath::Max(6.f, float(5 * Sc)), -3), B + FVector2f(FMath::Max(6.f, float(5 * Sc)), 3) }, Ink(), 1.f, LWords);
-			Pen.Text(FString::Printf(TEXT("BM %d"), FMath::RoundToInt(S47FieldMap::Feet(S47FieldMap::LandHeight(0, Bz)))), B + FVector2f(FMath::Max(10.f, float(5 * Sc)) + 4, 0), Small(12), Ink(), LWords, 0.f, .5f, true);
+			Pen.Text(FString::Printf(TEXT("BM %d"), FMath::RoundToInt32(S47FieldMap::Feet(S47FieldMap::LandHeight(0, Bz)))), B + FVector2f(FMath::Max(10.f, float(5 * Sc)) + 4, 0), Small(12), Ink(), LWords, 0.f, .5f, true);
 		}
 	// The features' names go on after the places' names, wherever they are clear of them.
 	struct FLater { FString Words; FVector2f At; FLinearColor Col; };

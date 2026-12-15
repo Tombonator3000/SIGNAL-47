@@ -294,7 +294,7 @@ bool FS47EastWingProps::Build(US47Main* Main,TArray<TWeakObjectPtr<USceneCompone
  UE_LOG(LogS47EastWingProps,Display,TEXT("S47 east wing: %d/54 fixed props bound"),LevelParts);
  BuildCalendars(Web,Blades,Parts);
  bBuilt=true;
- UE_LOG(LogS47EastWingProps,Display,TEXT("S47: east wing furnishing: %d instances, %d distinct imported models, %d powered emissive slots; actual roll-up door supplied by shell"),UE_ARRAY_COUNT(Layout),Meshes.Num(),Emission.Num());
+ UE_LOG(LogS47EastWingProps,Display,TEXT("S47: east wing furnishing: %d instances, %d distinct imported models, %d powered emissive slots; actual roll-up door supplied by shell"),int32(UE_ARRAY_COUNT(Layout)),Meshes.Num(),Emission.Num());
  return true;
 }
 

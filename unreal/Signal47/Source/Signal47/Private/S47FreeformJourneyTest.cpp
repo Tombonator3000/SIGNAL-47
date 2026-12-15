@@ -116,6 +116,8 @@ void FS47FreeformJourneyTest::Step(double Dt)
   const FVector Shelf=W.InteractionPoint(TEXT("ff:shelf:donor"));
   M->Player->Place(Shelf.X,Shelf.Z-1,0);W.Use(TEXT("ff:shelf:donor"));PlaceAt(TEXT("ff:shop"));
   if(!Check(W.Purchase(TEXT("donor"))&&W.ParcelStage()==1&&F.Budget()==FS47FreeformSession::StartCash-15,TEXT("real donor purchase charges once and leaves a physical parcel")))return;
+  // Use the customer position for the paid parcel, as in the basket route.
+  PlaceAt(TEXT("ff:parcel"));
   const FVector P=W.InteractionPoint(TEXT("ff:parcel"));
   const FVector D=P-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);
   M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());Go(200);return;
@@ -123,15 +125,17 @@ void FS47FreeformJourneyTest::Step(double Dt)
  if(Stage==200)
  {
   if(Age-At<.5)return;
-  if(!Check(M->Inter&&M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE())==TEXT("ff:parcel"),TEXT("actual camera ray selects the visible supply parcel from the outdoor approach")))return;
+  if(!Check(M->Inter&&M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE())==TEXT("ff:parcel"),TEXT("actual camera ray selects the visible supply parcel from the customer side of the counter")))return;
   if(M->Player->OnUse)M->Player->OnUse(TEXT("ff:parcel"));
   if(!Check(W.ParcelStage()==2,TEXT("production pickup collects the visible parcel before transport")))return;
+  // Turn from the till into the entrance aisle, matching the basket walk.
+  M->Player->Yaw=0.;M->Player->Pitch=-.08;
   Before=M->Player->Pos;M->Player->TestMove=FVector2D(0,-1);Go(3);return;
  }
  if(Stage==3)
  {
   if(Age-At<.6)return;M->Player->TestMove.Reset();
-  if(!Check(FVector2D(M->Player->Pos.X-Before.X,M->Player->Pos.Z-Before.Z).Size()>.15,TEXT("actual Walker advances while carrying parcel")))return;
+  if(!Check(FVector2D(M->Player->Pos.X-Before.X,M->Player->Pos.Z-Before.Z).Size()>.15&&M->Player->Pos.Z<Before.Z-.15,TEXT("actual Walker advances into the aisle while carrying parcel")))return;
   if(!Check(W.DropParcel(true)&&W.ParcelStage()==4,TEXT("drop transfers carried parcel to physical world")))return;Go(4);return;
  }
  if(Stage==4)

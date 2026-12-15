@@ -131,7 +131,7 @@ def probe_command(rule, repo, userdir, extra_args=None):
     pd = os.path.join(repo, 'unreal', 'Signal47')
     if rule['kind'] == 'build':
         return ['python3', Q, 'bash', os.path.join(pd, 'Scripts', 'build-editor.sh')]
-    ue = os.environ.get('UE_ROOT', os.path.join(HOME, '.local/opt/UnrealEngine-5.8.4')) + '/Engine/Binaries/Linux/UnrealEditor'
+    ue = (os.environ.get('UE_ROOT') or os.path.join(HOME, '.local/opt/UnrealEngine-5.9.0')) + '/Engine/Binaries/Linux/UnrealEditor'
     args = (extra_args if extra_args is not None else rule['args']).split()
     return (['python3', Q, 'timeout', str(int(rule['timeout_min']) * 60), ue, os.path.join(pd, 'Signal47.uproject'),
              '-game', '-UserDir=' + userdir] + args +
@@ -203,7 +203,17 @@ def run_probe(name, rule, repo, extra_args, logdir, stamp):
     existing = os.path.lexists(report)
     t0 = time.time()
     with open(log, 'w') as f:
-        rc = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT).returncode
+        rc = 0
+        if rule['kind'] != 'build':
+            pd = os.path.join(repo, 'unreal', 'Signal47')
+            validator = os.path.join(pd, 'Scripts', 'check_engine.py')
+            root = os.environ.get('UE_ROOT') or os.path.join(HOME, '.local/opt/UnrealEngine-5.9.0')
+            # Guard output cannot count as gameplay evidence.
+            with open(os.devnull, "w") as quiet:
+                rc = subprocess.run([sys.executable, '-IB', validator, os.path.join(pd, 'Signal47.uproject'), root],
+                                    stdout=quiet, stderr=f).returncode
+        if not rc:
+            rc = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT).returncode
     with open(log, errors='replace') as f:
         text = f.read()
     res = judge(rule, text, rc)
