@@ -3243,6 +3243,8 @@ void FS47FreeformWorld::StopGeneratorSound()
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "EngineUtils.h"
 #include "Engine/Engine.h"
 #include "S47Truck.h"
 #include "S47Flow.h"
@@ -3289,6 +3291,52 @@ bool FS47CountyPumpTest::RunTest(const FString&)
   TestTrue(TEXT("Walkable by dispenser"), Main->Player->Walkable(Here.X,Here.Z) && FMath::Abs(Here.Y-Feet.Y)<.6);
   return Id;
  };
+ // Inspect the sky behind the island, relative to the authored dispenser, not fixed map coordinates.
+ // Report owners rather than hiding an entire level based on how its silhouette looks.
+ if (FParse::Param(FCommandLine::Get(),TEXT("S47CountySkyProbe")))
+ {
+  const FTransform Frame=Regular->GetComponentTransform();
+  const FVector Eye=Frame.TransformPosition(FVector(155.,0.,160.));
+  int32 Count=0, Hits=0, Air=0;
+  for (TActorIterator<AActor> It(Scene);It;++It)
+  {
+   if (It->IsHidden()) continue;
+   TInlineComponentArray<UStaticMeshComponent*> Parts(*It);
+   for (auto* Part : Parts)
+   {
+    if (!Part->IsRegistered() || !Part->IsVisible() || Part->bHiddenInGame || !Part->GetStaticMesh()) continue;
+    auto* Batch=Cast<UInstancedStaticMeshComponent>(Part);
+    int32 High=0;
+    double MaxGap=0.;
+    const int32 N=Batch?Batch->GetInstanceCount():1;
+    for (int32 I=0;I<N;++I)
+    {
+     FTransform Pose=Part->GetComponentTransform();
+     if (Batch && !Batch->GetInstanceTransform(I,Pose,true)) continue;
+     const FVector P=Pose.GetLocation(), D=Frame.InverseTransformVectorNoScale(P-Eye);
+     if (D.X>-1000. || D.X< -180000. || FMath::Abs(D.Y)>-D.X*1.25 ||
+         D.Z< -D.X*.10 || D.Z> -D.X*.80 || Pose.GetScale3D().GetAbsMax()<.01) continue;
+     ++Count;
+     TArray<FHitResult> Ground;
+     Scene->LineTraceMultiByObjectType(Ground,P+FVector(0,0,50000),P-FVector(0,0,50000),
+       FCollisionObjectQueryParams(ECC_WorldStatic),FCollisionQueryParams(SCENE_QUERY_STAT(S47PumpSky),true));
+     for (const FHitResult& Hit : Ground)
+     {
+      if (Hit.bStartPenetrating || !Hit.GetActor()) continue;
+      const FName Type=Hit.GetActor()->GetClass()->GetFName();
+      if (Type!=TEXT("Landscape") && Type!=TEXT("LandscapeStreamingProxy")) continue;
+      ++Hits;
+      const double Gap=(P.Z-Hit.ImpactPoint.Z)*.01;
+      if (Gap>20.) { ++High; ++Air; MaxGap=FMath::Max(MaxGap,Gap); }
+      break;
+     }
+    }
+    if (High) UE_LOG(LogTemp,Display,TEXT("S47 pump sky: %s %s %s high=%d gap=%.1fm"),
+      *It->GetName(),*Part->GetName(),*Part->GetStaticMesh()->GetName(),High,MaxGap);
+   }
+  }
+  UE_LOG(LogTemp,Display,TEXT("S47 pump sky totals: candidates=%d hits=%d high=%d"),Count,Hits,Air);
+ }
  const FString Wrong=PickAt(Diesel);
  if (!TestEqual(TEXT("Diesel pick"),Wrong,FString(TEXT("ff:county-diesel")))) return false;
  Main->Inter->UseId(Wrong);
