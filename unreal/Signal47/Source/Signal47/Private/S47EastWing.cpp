@@ -184,7 +184,7 @@ bool FS47EastWing::Retire()
 
 void FS47EastWing::Block(const FString& Name,const FVector& Min,const FVector& Max,UMaterialInterface* Mat,bool bShadow)
 {
- static UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+ UStaticMesh* const Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
  AS47Web* W=M->Web;if(!Cube||!W)return;
  const FVector C=(Min+Max)*.5,S=(Max-Min).GetAbs();if(S.X<1e-4||S.Y<1e-4||S.Z<1e-4)return;
  UStaticMeshComponent* Comp=NewObject<UStaticMeshComponent>(W,*FString::Printf(TEXT("EastWing_%s"),*Name));
@@ -1121,7 +1121,7 @@ double FS47EastWing::LeafAngle(int32 Leaf,double Amount){return (Leaf==0?PI/2:-P
 // and a 6 mm saddle under each leaf. No collision (the use ray and the walking rectangles are as they were); shown by the switch.
 void FS47EastWing::BuildDoorFit(UStaticMesh* Trim,UStaticMesh* Door)
 {
- static UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+ UStaticMesh* const Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
  AS47Web* W=M?M->Web:nullptr;if(!Cube||!W||!Trim||!Door)return;
  auto Slot=[](UStaticMesh* Mesh,const TCHAR* Name)->UMaterialInterface*
  {for(int32 I=0;I<Mesh->GetStaticMaterials().Num();++I)if(Mesh->GetStaticMaterials()[I].MaterialSlotName==Name)return Mesh->GetMaterial(I);return nullptr;};

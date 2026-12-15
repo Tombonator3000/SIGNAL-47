@@ -828,7 +828,7 @@ namespace
  void MeshStain(AS47Web* W, const FPlan& P, USceneComponent* ParentComp, int32 Parent, UMaterialInterface* Mat, const FVector2D& A, const FVector2D& Bp, double HalfAcross, const FString& Name, const TArray<const UPrimitiveComponent*>* Ignore = nullptr)
  {
   NoteLoad(PathDisc);
-  static UStaticMesh* Disc = LoadObject<UStaticMesh>(nullptr, PathDisc);
+  UStaticMesh* const Disc = LoadObject<UStaticMesh>(nullptr, PathDisc);
   if (!Disc || !Mat) return;
   const FVector TA = P.World(A.X, A.Y, 0), TB = P.World(Bp.X, Bp.Y, 0);
   const double Dx = TB.X - TA.X, Dz = TB.Z - TA.Z, Len = FMath::Max(.05, FMath::Sqrt(Dx * Dx + Dz * Dz));
