@@ -5,14 +5,19 @@
 #include "S47Walker.h"
 #include "Engine/World.h"
 #include "S47Startup.h"
+#include "S47CountyMap.h"
+#include "Engine/Level.h"
+#include "Engine/TargetPoint.h"
+#include "Components/SceneComponent.h"
+#include "Misc/MessageDialog.h"
 #if WITH_EDITOR
+#include "Editor.h"
 #include "EngineUtils.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
 #include "UObject/Package.h"
 
 #include "Engine/LevelStreaming.h"
-#include "Engine/Level.h"
 #include "Components/RectLightComponent.h"
 #include "Components/DecalComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -463,6 +468,51 @@ AS47GameMode::AS47GameMode()
 	DefaultPawnClass = AS47Walker::StaticClass();
 }
 
+namespace
+{
+	// Establish the gameplay frame once, before Web, the pawn or station systems
+	// exist. Keep the authored package transforms and all station-local checks.
+	bool PrepareCountyWorld(UWorld* World)
+	{
+		if (!World->IsGameWorld() || World->HasBegunPlay() || !World->PersistentLevel) return false;
+		ULevel* Station = S47CountyMap::FindLayer(World, S47CountyMap::Saro);
+		if (!Station || !S47CountyMap::FindLayer(World, S47CountyMap::Art)
+			|| !S47CountyMap::FindLayer(World, S47CountyMap::Fuel)
+			|| !S47CountyMap::FindLayer(World, S47CountyMap::Radio)) return false;
+
+		ATargetPoint* Pivot = nullptr;
+		TArray<AActor*> Preview;
+		for (AActor* Actor : World->PersistentLevel->Actors)
+		{
+			if (!IsValid(Actor)) continue;
+			if (Actor->ActorHasTag(TEXT("Caliche6B.Plot_saro")))
+			{
+				if (Pivot || !Actor->IsA<ATargetPoint>()) return false;
+				Pivot = CastChecked<ATargetPoint>(Actor);
+			}
+			// The gameplay clock and FS47Sky own these roles at runtime.
+			if (Actor->ActorHasTag(TEXT("S47Pilot.Pilot.Sun")) || Actor->ActorHasTag(TEXT("S47Pilot.Pilot.Sky"))
+				|| Actor->ActorHasTag(TEXT("S47Pilot.Pilot.Sky.Light"))) Preview.Add(Actor);
+		}
+		if (!Pivot || !Pivot->GetRootComponent() || !Pivot->GetActorTransform().IsValid()
+			|| !Pivot->GetActorQuat().Equals(FQuat::Identity, .0001)
+			|| !Pivot->GetActorScale3D().Equals(FVector::OneVector, .0001)) return false;
+		const FVector Offset = Pivot->GetActorLocation();
+		// World origin is integral centimetres. Never round an unsupported authoring edit silently.
+		const FVector Absolute = FVector(World->OriginLocation) + Offset;
+		if (Absolute.GetAbsMax() > double(MAX_int32) || !Absolute.Equals(Absolute.GridSnap(1.), .00001)) return false;
+		const FIntVector Origin(Absolute.GridSnap(1.));
+		if (!World->SetNewWorldOrigin(Origin) || !Pivot->GetActorLocation().IsNearlyZero(.00001)) return false;
+		for (AActor* Actor : Preview)
+		{
+			Actor->SetActorHiddenInGame(true);
+			if (USceneComponent* Root = Actor->GetRootComponent()) Root->SetVisibility(false, true);
+		}
+		UE_LOG(LogTemp, Display, TEXT("S47 County: gameplay origin %s, preview lights/sky hidden %d"), *Origin.ToString(), Preview.Num());
+		return true;
+	}
+}
+
 void AS47GameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
 	Super::InitGame(MapName, Options, ErrorMessage);
@@ -475,6 +525,23 @@ void AS47GameMode::InitGame(const FString& MapName, const FString& Options, FStr
 		return;
 	}
 #endif
+	if (S47CountyMap::IsCountyE(GetWorld()) && !PrepareCountyWorld(GetWorld()))
+	{
+		ErrorMessage = TEXT("Caliche County could not load the SARO frame or its required map layers.");
+		UE_LOG(LogTemp, Error, TEXT("S47 County: %s"), *ErrorMessage);
+		DefaultPawnClass = nullptr;
+		if (!FApp::IsUnattended() && !IsRunningCommandlet())
+			FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(ErrorMessage));
+#if WITH_EDITOR
+		if (GIsEditor)
+		{
+			if (GEditor && GetWorld()->WorldType == EWorldType::PIE) GEditor->RequestEndPlayMap();
+			return;
+		}
+#endif
+		FPlatformMisc::RequestExitWithStatus(false, 1);
+		return;
+	}
 	S47Startup::Begin(GetWorld());
 	// The station is built before the player is spawned, so there is a floor to stand on.
 	GetWorld()->SpawnActor<AS47Web>();
