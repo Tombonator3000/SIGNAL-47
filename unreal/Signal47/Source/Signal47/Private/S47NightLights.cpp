@@ -1,5 +1,8 @@
 // LIGHT-ROOMS-20261203: see S47NightLights.h.
 #include "S47NightLights.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "UObject/UObjectIterator.h"
+#endif
 #include "S47AnchorRegistry.h"
 #include "S47Aftermath.h"
 #include "S47Atmos.h"
@@ -374,6 +377,21 @@ void AS47Web::EndPlay(const EEndPlayReason::Type Reason)
   S47PieCleanup::ReleaseYard(this);
   HighwayRanch.Reset();
   FreeformTerrain.Reset();
+#if WITH_DEV_AUTOMATION_TESTS
+  if (Reason == EEndPlayReason::LevelTransition && FParse::Param(FCommandLine::Get(), TEXT("S47CountyTravelTest")))
+  {
+   int32 Retained = 0;
+   for (TObjectIterator<UObject> It; It; ++It)
+   {
+    if (It->GetRefCount() <= 0 || !It->IsIn(GetWorld())) continue;
+    if (++Retained <= 12)
+    {
+     UE_LOG(LogTemp, Display, TEXT("S47 travel: strong reference %s"), *It->GetPathName());
+    }
+   }
+   UE_LOG(LogTemp, Display, TEXT("S47 travel: %d strong objects in outgoing world at Web shutdown"), Retained);
+  }
+#endif
   if (Reason == EEndPlayReason::LevelTransition)
   { UE_LOG(LogTemp, Display, TEXT("S47 travel: released Web resources before world cleanup")); }
   else

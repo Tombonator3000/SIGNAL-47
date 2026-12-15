@@ -227,12 +227,11 @@ UMaterialInstanceDynamic* FS47Group::Basic(const FLinearColor& Color, const TCHA
 {
 	UMaterialInterface* B = S47Figures::Base(BaseName);
 	if (!B || !Web.IsValid()) return nullptr;
-	// Groups can outlive a PIE world. Their solid-colour MIDs must not pin the level via Outer.
- UObject* Outer = Web.Get();
-#if WITH_EDITOR
- if (Web->GetWorld() && Web->GetWorld()->WorldType == EWorldType::PIE) Outer = GetTransientPackage();
-#endif
- UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(B, Outer);
+	// Groups keep strong references across garbage collection. A Web outer would
+	// retain the outgoing level during OpenLevel, including in a packaged game.
+	const UWorld* Scene = Web->GetWorld();
+	UObject* Outer = Scene && Scene->IsGameWorld() ? static_cast<UObject*>(GetTransientPackage()) : Web.Get();
+	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(B, Outer);
 	M->SetVectorParameterValue(TEXT("Color"), Color);
 	Mids.Emplace(M);
 	return M;
