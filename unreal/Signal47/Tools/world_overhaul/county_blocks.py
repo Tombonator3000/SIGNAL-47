@@ -1,4 +1,5 @@
 """County E greyboxes. Pure geometry in UE metres, opt-in editor append, no save."""
+import math
 from typing import NamedTuple
 
 MAP = '/Game/Signal47/Maps/Caliche6B/Caliche_E'
@@ -15,6 +16,8 @@ class Part(NamedTuple):
     center: tuple[float, float, float]
     size: tuple[float, float, float]
     shape: str = 'Cube'
+    pitch: float = 0
+    roll: float = 0
 
 
 def shell(name, origin, size, north, south, *, divider=(), footing=.15):
@@ -103,6 +106,92 @@ def trailer_park_parts():
     yield Part('Tower.Tank', (tx, ty, z+16.5), (6.4, 6.4, 5.), 'Cylinder')
 
 
+# UE XY from County01/routes.json. Terrain heights sampled on the reopened E13
+# grid. The anchor marks the clear approach, independent of the buildings.
+FIELD_SITES = {
+    'mine': (-1560, -1030, 117.07),
+    'loneTrailer': (1670, -835, 122.08625),
+    'oldPump': (-1350, 1440, 12.3225),
+    'testSite': (1680, 1450, 25.0875),
+}
+GRAVEL = '/Game/Signal47/Maps/Caliche6B/Finish/MI_CountyGravel.MI_CountyGravel'
+
+
+def _track(site):
+    # Local gravel only. The outer end is a tie-in for a future county spur.
+    x, y, z = FIELD_SITES[site]
+    start, end, low, high, roll = {
+        'mine': (0, 40, z, 111.6075, .92),
+        'loneTrailer': (-40, 0, 118.91875, z, 1.43),
+        'oldPump': (0, 40, z, 10.87, 1.15),
+        'testSite': (-46, -26, 23.2275, 23.9975, .73),
+    }[site]
+    angle = math.atan2(high-low, end-start)
+    return Part('Access.Gravel', (x+(start+end)/2, y, (low+high)/2+.045),
+                (math.hypot(end-start, high-low), 5., 1.), 'Plane', math.degrees(angle), roll)
+
+
+def _room(name, origin, width, depth, door, steps=0):
+    x, y, z = origin
+    yield from shell(name, origin, (width, depth, 3.3),
+                     north=[(door, 1.4, 2.2)], south=[(door, 1.4, 2.2)], footing=.65)
+    yield Part(name+'.Cabinet', (x, y, z+FLOOR+1), (1., 1.5, 2.))
+    for i in range(steps):
+        # Southern steps meet the downhill end of the lot.
+        yield Part(f'{name}.Step{i+1}', (x+door, y+depth/2+.35+i*.7, z-.31-.16*i),
+                   (1.8, .7, .5))
+
+
+def _compound(x, y):
+    # Both approaches finish flush with the pad. Keep the central 5 m clear.
+    deck = 25.76
+    yield Part('Pad.Slab', (x, y, deck-.7), (20., 20., 1.4))
+    for side, a, b, za, zb in [('West', -26, -10, 24.08, deck), ('East', 10, 16, deck, 25.92)]:
+        pitch = math.atan2(zb-za, b-a)
+        # Offset the centre down the slab's normal to put the top edge at deck.
+        yield Part('Access.'+side, (x+(a+b)/2+.7*math.sin(pitch), y, (za+zb)/2-.7*math.cos(pitch)),
+                   (math.hypot(b-a, zb-za), 5., 1.4), pitch=math.degrees(pitch))
+    for end, sign in [('North', -1), ('South', 1)]:
+        yield Part('Fence.'+end, (x, y+sign*9.9, deck+1), (20., .2, 2.))
+        for side, dx in [('West', -9.9), ('East', 9.9)]:
+            yield Part('Fence.'+side+end, (x+dx, y+sign*6.15, deck+1), (.2, 7.3, 2.))
+    yield from _room('Control', (x, y+5.5, deck), 6., 5., 1.1)
+
+
+def field_parts(site):
+    """Greybox solids and a non-colliding surface for the local approach."""
+    x, y, _ = FIELD_SITES[site]
+    yield _track(site)
+    if site == 'mine':
+        # Open timber portal, 2.5 m along Y, facing the uphill direction.
+        yield Part('Adit.Sill', (x-5, y, 117.69), (1., 2.5, .30))
+        for end, dy in [('North', -1.125), ('South', 1.125)]:
+            yield Part('Adit.'+end, (x-5, y+dy, 118.965), (1., .25, 2.25))
+        yield Part('Adit.Header', (x-5, y, 120.215), (1., 2.5, .25))
+        for group, dy, width, depth, base in [('North', -7, 7.5, 6., 116.65), ('South', 7, 6.5, 5., 116.50)]:
+            yield Part(group+'.Spoil', (x-1, y+dy, base+.7), (width, depth, 1.4))
+            yield Part(group+'.Scrap', (x-2, y+dy, base+1.7), (3., 2., .6))
+    elif site == 'loneTrailer':
+        yield from _room('Trailer', (x+7, y, 122.89), 4.3, 16.5, 1.1, 2)
+        yield from _room('Shed', (x-6, y+8, 121.63), 4.5, 5., 1.1, 1)
+        yield Part('Wreck.Hull', (x-7, y-7, 121.98), (2.1, 4.6, 1.))
+        yield Part('Wreck.Cab', (x-7, y-7.5, 122.73), (1.9, 2., .5))
+    elif site == 'oldPump':
+        yield from _room('Shed', (x-8, y, 12.75), 5.5, 5., -1.1, 1)
+        yield Part('Tank.Base', (x+6, y+8, 11.9), (7., 7., .6), 'Cylinder')
+        yield Part('Tank.Body', (x+6, y+8, 13.5), (7., 7., 2.6), 'Cylinder')
+        yield Part('Trough.Basin', (x+6, y-8, 12.48), (3.6, 1.2, .8))
+        yield Part('Windmill.Base', (x-1, y-7, 12.48), (3., 3., .36))
+        yield Part('Windmill.Mast', (x-1, y-7, 17.61), (.35, .35, 9.9))
+        yield Part('Windmill.Wheel', (x-1.25, y-7, 22.56), (2.6, 2.6, .15), 'Cylinder', pitch=90)
+    elif site == 'testSite':
+        yield from _compound(x, y)
+
+
+def append_field_site(u, site):
+    return _append(u, site, field_parts(site), anchor=FIELD_SITES[site])
+
+
 def append_ranch(u):
     return _append(u, 'Ranch', ranch_parts())
 
@@ -111,7 +200,7 @@ def append_trailer_park(u):
     return _append(u, 'TrailerPark', trailer_park_parts())
 
 
-def _append(u, site, geometry):
+def _append(u, site, geometry, *, anchor=None):
     """Append once to the persistent level. Refuse existing work, including partial sets."""
     import bake_sublevel as baker
 
@@ -129,28 +218,42 @@ def _append(u, site, geometry):
     if not all(meshes.values()) or len({p.key.casefold() for p in parts}) != len(parts):
         raise RuntimeError('Missing basic shape or duplicate key for ' + site)
 
+    gravel = u.load_asset(GRAVEL) if 'Plane' in meshes else None
+    if 'Plane' in meshes and not gravel:
+        raise RuntimeError('Missing County E gravel')
     created = []
+
+    def spawn(cls, key, center, rotation):
+        location = u.Vector(*(v*100 for v in center))
+        a = actors.spawn_actor_from_class(cls, location, rotation)
+        if not a:
+            raise RuntimeError('Spawn failed for ' + key)
+        created.append(a)
+        if a.get_level().get_outermost().get_name() != MAP:
+            raise RuntimeError('Select the persistent level of Caliche_E')
+        a.set_actor_label(prefix + key)
+        a.set_editor_property('tags', [u.Name(prefix + key)])
+        a.set_folder_path('Caliche6B/' + site + '/' + key.split('.')[0])
+        return a
+
     with u.ScopedEditorTransaction('Append County E ' + site):
         try:
+            if anchor is not None:
+                spawn(u.TargetPoint, 'Anchor', anchor, u.Rotator())
             for part in parts:
-                key = prefix + part.key
-                location = u.Vector(*(v*100 for v in part.center))
-                a = actors.spawn_actor_from_class(u.StaticMeshActor, location, u.Rotator())
-                if not a:
-                    raise RuntimeError('Spawn failed for ' + key)
-                created.append(a)
-                if a.get_level().get_outermost().get_name() != MAP:
-                    raise RuntimeError('Select the persistent level of Caliche_E')
+                rot = u.Rotator(pitch=part.pitch, yaw=0., roll=part.roll)
+                a = spawn(u.StaticMeshActor, part.key, part.center, rot)
                 c = a.static_mesh_component
                 c.set_mobility(u.ComponentMobility.STATIC)
                 c.set_static_mesh(meshes[part.shape])
                 if c.static_mesh != meshes[part.shape]:
-                    raise RuntimeError('Mesh assignment failed for ' + key)
-                baker._apply_walker_collision(c, dict(VisibilityResponse='Block', CollisionEnabled='QueryOnly'))
+                    raise RuntimeError('Mesh assignment failed for ' + part.key)
+                if part.shape == 'Plane':
+                    c.set_material(0, gravel)
+                    baker._apply_walker_collision(c, dict(CollisionEnabled='NoCollision'))
+                else:
+                    baker._apply_walker_collision(c, dict(VisibilityResponse='Block', CollisionEnabled='QueryOnly'))
                 a.set_actor_scale3d(u.Vector(*part.size))
-                a.set_actor_label(key)
-                a.set_editor_property('tags', [u.Name(key)])
-                a.set_folder_path('Caliche6B/' + site + '/' + part.key.split('.')[0])
         except Exception:
             kept = []
             for a in reversed(created):
