@@ -1522,8 +1522,13 @@ void AS47Web::BeginPlay()
 	S47Startup::Mark(TEXT("Web:797 S47ArrayFence::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	BuildHighwayRanch();
 	S47Startup::Mark(TEXT("Web:798 BuildHighwayRanch()")); // LAG-STARTUP-20261126 (log only)
-	BuildHighwayLandscape();
-	S47Startup::Mark(TEXT("Web:799 BuildHighwayLandscape()")); // LAG-STARTUP-20261126 (log only)
+	// County E owns its Landscape, pavement and scatter. The legacy shared root
+	// would reproject the old highway by 8 km and suspend its hills above MESA.
+	if (!bCounty)
+	{
+		BuildHighwayLandscape();
+		S47Startup::Mark(TEXT("Web:799 BuildHighwayLandscape()")); // LAG-STARTUP-20261126 (log only)
+	}
 	// CALICHE-REAL-20261108: a concrete stem wall under each of Caliche's building walls that measures floating over the land.
 	S47CalicheGround::Build(this);
 	S47Startup::Mark(TEXT("Web:801 S47CalicheGround::Build(this)")); // LAG-STARTUP-20261126 (log only)
