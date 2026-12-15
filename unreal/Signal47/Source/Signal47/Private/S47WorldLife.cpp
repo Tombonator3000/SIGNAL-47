@@ -1,4 +1,5 @@
 #include "S47WorldLife.h"
+#include "S47CountyMap.h"
 #include "S47Atmos.h"
 #include "S47Freeform.h"
 #include "S47Weather.h"
@@ -229,11 +230,20 @@ void US47WorldLife::BuildFlora(bool bBind)
 		for (const FS47Rect& Z : W->ZonesMutable(TEXT("road"))) if (!Z.Id.StartsWith(TEXT("rs")) && !Z.Id.StartsWith(TEXT("prop:"))) Walks.Add(FR(Z, O.X, O.Z));
 	};
 	const TPair<const TCHAR*, int32> Groups[] = { { TEXT("world.flora.patches[0].group"), 0 }, { TEXT("world.flora.patches[1].group"), 1 }, { TEXT("world.flora.patches[2].group"), 2 }, { TEXT("world.oldRoad.flora.group"), 3 } };
+	// The exported follow patches sample SaroLand / RoadTerrain, even kilometres
+	// from SARO. County E owns ground cover in the level at Landscape elevation.
+	// Leave the unbound flora self-test and all reference worlds intact.
+	const bool bCountyGroundCover = bBind && S47CountyMap::IsCountyE(W->GetWorld());
 	for (const auto& G : Groups)
 	{
 		const int32 Node = W->Handle(G.Key);
 		const FS47WebNode* N = W->Node(Node);
 		if (!N) continue;
+		if (bCountyGroundCover)
+		{
+			W->SetVisible(Node, false); // Includes any prefilled web cards, never a level HISM.
+			continue;
+		}
 		const FString Name = N->Name.StartsWith(TEXT("flora:")) ? N->Name.Mid(6) : FString();
 		TSharedPtr<FS47Flora> F;
 		if (Name == TEXT("saro"))
