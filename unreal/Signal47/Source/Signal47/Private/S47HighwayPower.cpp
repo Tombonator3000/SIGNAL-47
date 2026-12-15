@@ -1,5 +1,6 @@
 // One detailed roadside line, shared in the canonical road frame. Unreal only.
 #include "S47HighwayPower.h"
+#include "S47CountyMap.h"
 #include "S47Drive.h"
 #include "S47Main.h"
 #include "S47Web.h"
@@ -252,6 +253,37 @@ S47HighwayPower::FLayout S47HighwayPower::Layout(bool bSubstation,bool bFix)
 
 namespace
 {
+ // County E has no shared highway root. Retain the existing station tap and
+ // annex service in SARO space, without projecting distant spans onto the new road.
+ S47HighwayPower::FLayout LayoutForWorld(bool bCounty, bool bSubstation, bool bFix)
+ {
+  using namespace S47HighwayPower;
+  FLayout Full=Layout(bSubstation,bFix);
+  if(!bCounty)return Full;
+  FLayout Site;
+  Site.bFix=bFix;
+  // Layout puts the main stems first and the SARO transformer first among the branches.
+  const int32 Branch=Full.Main.Num();
+  if(Full.SaroSource!=0||Full.Main.Num()<2||!Full.Poles.IsValidIndex(Branch)
+     ||Full.Poles[0].bSpurMesh||Full.Poles[1].bSpurMesh
+     ||Full.Spurs.IsEmpty()||Full.Spurs[0].Num()!=2
+     ||!Full.Spurs[0][0].Equals(Full.Main[Full.SaroSource])
+     ||!Full.Spurs[0][1].Equals(Full.Poles[Branch].Foot)||!Full.Poles[Branch].bSpurMesh)
+  {
+   UE_LOG(LogS47HighwayPower,Error,TEXT("SARO service layout inconsistent, keeping original components"));
+   return Site;
+  }
+  // SaroSite and FleetParked require both local main stems plus the service drop.
+  Site.Main.Append(Full.Main.GetData(),2);
+  Site.Spurs.Add(Full.Spurs[0]);
+  Site.Poles.Append(Full.Poles.GetData(),2);
+  Site.Poles[1].bEnd=true;
+  Site.Poles[1].Links=1;
+  Site.Poles[1].Guy=INDEX_NONE;
+  Site.Poles.Add(Full.Poles[Branch]);
+  return Site;
+ }
+
  // Poles, wires, insulators and guys of a layout into the line's four instanced batches (cleared first).
  void Draw(FBuilt& B,S47HighwayPower::FStatus& State)
  {
@@ -358,11 +390,14 @@ namespace
     Span(Spurs.Last().Last()+FVector(0,Top,StartZ),FVector(-110-EndX,7.798202+Lifted(L.bFix,-110-EndX,622),622),.75);
    }
   // The existing motel roof point is authoritative (Roadside.cpp RoofPoint), a two-wire drop.
-  const auto& M=S47Geo::MOTEL_AT();
-  for(double Offset:{-.12,.12})
+  if(Spurs.IsValidIndex(2))
   {
-   const FVector Roof(-46.5+M.X+24,M.Y+3.01,31+M.Z-300+Offset);
-   Span(Spurs[2][1]+FVector(0,Top,Offset),Roof+FVector(0,Lifted(L.bFix,Roof.X,Roof.Z),0),.35);
+   const auto& M=S47Geo::MOTEL_AT();
+   for(double Offset:{-.12,.12})
+   {
+    const FVector Roof(-46.5+M.X+24,M.Y+3.01,31+M.Z-300+Offset);
+    Span(Spurs[2][1]+FVector(0,Top,Offset),Roof+FVector(0,Lifted(L.bFix,Roof.X,Roof.Z),0),.35);
+   }
   }
   // POLE-FIX: the trafo lamp pole's tap off the main crossarm (three conductors onto its own crossarm, turned across the tap) and a
   // neutral under them, pole body to pole body.
@@ -392,7 +427,9 @@ void AS47Web::BuildHighwayPower()
  if(FParse::Param(FCommandLine::Get(),TEXT("S47HighwayPowerOff"))||FParse::Param(FCommandLine::Get(),TEXT("S47PropsOff")))return;
  if(S47HighwayPower::Status(this).bReady)return;
  S47HighwayPower::FStatus State;
- const int32 Parent=Handle(TEXT("world.legs.road.area.group"));
+ const bool bCounty=S47CountyMap::IsCountyE(GetWorld());
+ const int32 Parent=Handle(bCounty?TEXT("ext.group"):TEXT("world.legs.road.area.group"));
+ const FVector StationOffset(-S47Geo::SARO_IN_ROAD.X,0,-S47Geo::SARO_IN_ROAD.Z);
  UStaticMesh* MainMesh=LoadObject<UStaticMesh>(nullptr,Pole1);
  UStaticMesh* SpurMesh=LoadObject<UStaticMesh>(nullptr,Pole2);
  UStaticMesh* Cylinder=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
@@ -450,7 +487,8 @@ void AS47Web::BuildHighwayPower()
  // POLE-FIX-20261124: the poles, wires and guys come from one layout (S47HighwayPower::Layout), drawn again when the land changes.
  const bool bSubstation=Nodes.ContainsByPredicate([](const FS47WebNode& N){return N.Name==TEXT("prop:substationSitePole_C");});
  const bool bFix=S47HighwayPower::PoleFixWanted();
- FBuilt Line;Line.L=S47HighwayPower::Layout(bSubstation,bFix);
+ FBuilt Line;Line.L=LayoutForWorld(bCounty,bSubstation,bFix);
+ if(Line.L.Main.IsEmpty()||!Nodes[Parent].Comp.IsValid())return;
  const TArray<FVector> Main=Line.L.Main; // (a copy: Line goes into Built below)
 
  // Prepare every component before changing any old visibility or movement data.
@@ -462,7 +500,7 @@ void AS47Web::BuildHighwayPower()
   C->SetCollisionResponseToAllChannels(ECR_Ignore);if(!bWire)C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
   C->SetCullDistances(140000,170000);C->bAutoRebuildTreeOnInstanceChanges=false;
   C->RegisterComponent();C->AttachToComponent(Nodes[Parent].Comp.Get(),FAttachmentTransformRules::KeepWorldTransform);
-  C->SetWorldTransform(FTransform(S47Three::ToUE(RoadOrigin)));return C;
+  C->SetWorldTransform(FTransform(S47Three::ToUE(bCounty?StationOffset:RoadOrigin)));return C;
  };
  auto* Poles=Batch(MainMesh,TEXT("HighwayPowerMain"),false);
  auto* Branch=Batch(SpurMesh,TEXT("HighwayPowerSpurs"),false);
@@ -486,7 +524,7 @@ void AS47Web::BuildHighwayPower()
  State.bPoleFix=bFix;
  TArray<FVector> Feet;
  for(const S47HighwayPower::FPole& P:Line.L.Poles)Feet.Add(P.Foot);
- if(bFix)
+ if(bFix&&!bCounty)
  {
   // What the fix changed, named in the log: the trafo lamp pole was set at y -1 by hand (its ray found nothing in 0.9.203's log).
   const FVector2D T=S47HighwayPower::TrafoXZ();
@@ -516,7 +554,7 @@ void AS47Web::BuildHighwayPower()
  // Match exact old small stem footprints, not signs, fences, trees, wreck or whole row AABBs.
  for(const FString& Area:{FString(TEXT("saro")),FString(TEXT("road"))})
  {
-  const FVector Offset=Area==TEXT("saro")?FVector(-24,0,300):RoadOrigin;
+  const FVector Offset=Area==TEXT("saro")?StationOffset:RoadOrigin;
   TArray<FS47Rect>& Cs=CollidersMutable(Area);
   State.RemovedWalkBlocks+=Cs.RemoveAll([&](const FS47Rect& R){return OldFoot(R,OldFeet,Offset);});
   for(const FVector& P:Feet)
@@ -633,7 +671,7 @@ bool S47HighwayPower::Reseats(const AS47Web* W){const FBuilt* B=Built.Find(W);re
 void S47HighwayPower::Reseat(AS47Web* W)
 {
  FBuilt* B=Built.Find(W);if(!B||!B->L.bFix)return;
- FLayout L=Layout(B->L.bSubstation,true);
+ FLayout L=LayoutForWorld(S47CountyMap::IsCountyE(W->GetWorld()),B->L.bSubstation,true);
  if(L.Poles.Num()!=B->L.Poles.Num())return;
  double Most=0;
  for(int32 I=0;I<L.Poles.Num();++I)Most=FMath::Max(Most,FVector::Distance(L.Poles[I].Foot,B->L.Poles[I].Foot));
