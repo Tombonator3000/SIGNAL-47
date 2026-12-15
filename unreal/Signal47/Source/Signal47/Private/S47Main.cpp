@@ -588,7 +588,6 @@ void US47Main::RadioStep(double Dt)
 	}
 }
 
-#if WITH_EDITOR
 namespace S47PieCleanup
 {
 void ReleaseSession(AS47Web* Web)
@@ -603,4 +602,3 @@ void ReleaseSession(AS47Web* Web)
  if (Main->IsRooted()) Main->RemoveFromRoot();
 }
 }
-#endif

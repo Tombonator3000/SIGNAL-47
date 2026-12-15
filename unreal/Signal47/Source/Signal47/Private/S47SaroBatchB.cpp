@@ -620,7 +620,6 @@ bool SelfTest(TArray<FString>& Lines)
 }
 }
 
-#if WITH_EDITOR
 namespace S47PieCleanup
 {
 void ReleaseYard(AS47Web* Web)
@@ -628,4 +627,3 @@ void ReleaseYard(AS47Web* Web)
  SBB::States().Remove(TWeakObjectPtr<AS47Web>(Web));
 }
 }
-#endif

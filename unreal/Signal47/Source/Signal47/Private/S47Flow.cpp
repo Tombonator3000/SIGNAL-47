@@ -879,6 +879,15 @@ void US47Flow::Boot()
 		const TCHAR* Nonce = Scene->URL.GetOption(TEXT("S47Transfer="), nullptr);
 		if (Nonce && Pending.Token == Nonce && UWorld::RemovePIEPrefix(Scene->GetOutermost()->GetName()) == Pending.Target)
 		{
+#if WITH_DEV_AUTOMATION_TESTS
+			if (FParse::Param(FCommandLine::Get(), TEXT("S47CountyFileTest"))
+				&& FParse::Param(FCommandLine::Get(), TEXT("S47CountyTravelTest"))
+				&& Pending.Start.State && S47CountyMap::IsCountyE(Scene))
+			{
+				StoryTitleTestStage = 1;
+				UE_LOG(LogS47Flow, Display, TEXT("S47 County file: received validated title transfer"));
+			}
+#endif
 			StartGame(Pending.Start);
 			return;
 		}
@@ -1895,13 +1904,18 @@ void US47Flow::StoryTitleTest(double Dt)
 		};
 		if (StoryTitleTestT > 15.) { Fail(TEXT("timed out")); return; }
 		if (StoryTitleTestT < 2. || bStarting || !M || !M->Web || !M->Web->IsLoaded()) return;
+		const bool bRead = FParse::Param(FCommandLine::Get(), TEXT("S47Title"));
+		const bool bTravel = bRead && FParse::Param(FCommandLine::Get(), TEXT("S47CountyTravelTest"));
+		const bool bFromMain = bTravel && GameWorld()
+			&& GameWorld()->GetOutermost()->GetName() == S47CountyMap::Main;
 		FString User;
 		if (!FApp::IsUnattended() || !FParse::Value(FCommandLine::Get(), TEXT("UserDir="), User)
 			|| !User.StartsWith(TEXT("/tmp/s47-ap2-case-")) || User.Contains(TEXT("..")) ||
 			!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(Saves.Dir), User)
-			|| !S47CountyMap::IsCountyE(GameWorld()))
+			|| (!bFromMain && !S47CountyMap::IsCountyE(GameWorld())))
 		{ Fail(TEXT("requires isolated County profile")); return; }
-		const bool bRead = FParse::Param(FCommandLine::Get(), TEXT("S47Title"));
+		if (bTravel && !bFromMain && StoryTitleTestStage != 1)
+		{ Fail(TEXT("missing transfer from Main")); return; }
 		if (StoryTitleTestStage == 0)
 		{
 			if (bRead)
@@ -1912,6 +1926,12 @@ void US47Flow::StoryTitleTest(double Dt)
 				{ Fail(TEXT("unexpected Continue target")); return; }
 				const auto Menu = StaticCastSharedPtr<SS47Title>(TitleEl);
 				if (!Menu->ChooseLineForTest(TEXT("CONTINUE"))) return;
+				if (bFromMain)
+				{
+					UE_LOG(LogS47Flow, Display, TEXT("S47 County file: chose CONTINUE on Main"));
+					StoryTitleTestStage = -1; // Only the new Flow can verify this load.
+					return;
+				}
 			}
 			else
 			{

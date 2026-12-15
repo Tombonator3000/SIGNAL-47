@@ -511,7 +511,6 @@ namespace S47FarmWorld
  }
 }
 
-#if WITH_EDITOR
 namespace S47PieCleanup
 {
 void ReleaseGates(AS47Web* Web)
@@ -521,4 +520,3 @@ void ReleaseGates(AS47Web* Web)
  FarmGateWorld.Reset();
 }
 }
-#endif

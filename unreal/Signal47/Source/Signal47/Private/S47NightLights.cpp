@@ -306,7 +306,6 @@ struct FS47NightLightsState
 namespace S47Station01Fix { void ReturnBaked(AS47Web* Web,const FS47WorldLayer* Layer); }
 namespace S47FarmWorld { void ReturnBakedMaterials(AS47Web* Web,const FS47WorldLayer* Layer); }
 
-#if WITH_EDITOR
 namespace S47PieCleanup
 {
  void ReleaseSession(AS47Web* Web);
@@ -314,15 +313,14 @@ namespace S47PieCleanup
  void ReleaseNature(AS47Web* Web);
  void ReleaseYard(AS47Web* Web);
 }
-#endif
 
 void AS47Web::EndPlay(const EEndPlayReason::Type Reason)
 {
-#if WITH_EDITOR
- const bool bStoppingPIE = Reason == EEndPlayReason::EndPlayInEditor && GetWorld()
-     && GetWorld()->WorldType == EWorldType::PIE;
- if (bStoppingPIE) S47PieCleanup::ReleaseSession(this);
-#endif
+ // OpenLevel tears down the old world while the game instance survives.
+ // Unroot its session before LoadMap verifies that the world can be collected.
+ const bool bReleaseWorld = Reason == EEndPlayReason::LevelTransition
+     || (Reason == EEndPlayReason::EndPlayInEditor && GetWorld() && GetWorld()->WorldType == EWorldType::PIE);
+ if (bReleaseWorld) S47PieCleanup::ReleaseSession(this);
 	S47Station01Fix::ReturnBaked(this,OutpostsLayer.Get());
 	S47FarmWorld::ReturnBakedMaterials(this,OutpostsLayer.Get());
 	if (TownLevel) { TownLevel->Unload(); TownLevel.Reset(); }
@@ -369,17 +367,18 @@ void AS47Web::EndPlay(const EEndPlayReason::Type Reason)
 				Child->Destroy();
 		}
 	}
-#if WITH_EDITOR
- if (bStoppingPIE)
+ if (bReleaseWorld)
  {
   S47PieCleanup::ReleaseGates(this);
   S47PieCleanup::ReleaseNature(this);
   S47PieCleanup::ReleaseYard(this);
   HighwayRanch.Reset();
   FreeformTerrain.Reset();
-  UE_LOG(LogTemp, Display, TEXT("S47 PIE: released Web resources before world cleanup"));
+  if (Reason == EEndPlayReason::LevelTransition)
+  { UE_LOG(LogTemp, Display, TEXT("S47 travel: released Web resources before world cleanup")); }
+  else
+  { UE_LOG(LogTemp, Display, TEXT("S47 PIE: released Web resources before world cleanup")); }
  }
-#endif
  Super::EndPlay(Reason);
 }
 

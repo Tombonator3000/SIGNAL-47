@@ -615,7 +615,6 @@ void S47Nature::Report(const AS47Web*, TArray<FString>& Lines)
 		S.bOnMesa ? TEXT("on") : TEXT("off"), S.SunW.X, S.SunW.Y, S.SunW.Z, S.SunE, S47NatureLocal::CvNature.GetValueOnGameThread()));
 }
 
-#if WITH_EDITOR
 namespace S47PieCleanup
 {
 void ReleaseNature(AS47Web* Web)
@@ -624,4 +623,3 @@ void ReleaseNature(AS47Web* Web)
  if (State.World.Get(true) == Web) State = S47NatureLocal::FState();
 }
 }
-#endif
