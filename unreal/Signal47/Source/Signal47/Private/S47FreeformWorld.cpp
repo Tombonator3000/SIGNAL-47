@@ -30,6 +30,7 @@
 #include "S47Story.h"
 #include "S47Web.h"
 #include "S47WorldLayer.h"
+#include "S47CountyMap.h"
 #include "Engine/Level.h"
 #include "S47World.h"
 #include "S47Walker.h"
@@ -589,8 +590,41 @@ void S47OneStation::ForEachSupplySlot(TFunctionRef<void(const TCHAR* Label,const
 {
  for(const FSupplyShelfSlot& Slot:SupplyShelf)Visit(Slot.Label,Slot.Centre,Slot.Size,Slot.Colour);
 }
+namespace
+{
+ bool CountyPumps(const US47Main* Main)
+ {
+  return Main && Main->Web && S47CountyMap::IsCountyE(Main->Web->GetWorld());
+ }
+
+ UStaticMeshComponent* CountyPumpPart(ULevel* Level, FName Tag)
+ {
+  UStaticMeshComponent* Part = nullptr;
+  if (!Level) return nullptr;
+  for (AActor* Owner : Level->Actors)
+  {
+   if (!IsValid(Owner) || !Owner->ActorHasTag(Tag)) continue;
+   auto* Mesh = Cast<UStaticMeshComponent>(Owner->GetRootComponent());
+   if (Part || Owner->GetLevel()!=Level || Owner->IsHidden() || !IsValid(Mesh)
+       || !Mesh->IsRegistered() || !Mesh->GetStaticMesh() || !Mesh->IsVisible() || Mesh->bHiddenInGame
+       || !Mesh->IsQueryCollisionEnabled() || !Mesh->GetComponentTransform().IsValid()) return nullptr;
+   Part = Mesh;
+  }
+  return Part;
+ }
+ UStaticMeshComponent* CountyRegular(const US47Main* Main)
+ {
+  return CountyPumpPart(S47CountyMap::FindLayer(Main->Web->GetWorld(),S47CountyMap::Fuel),TEXT("S47County.Service.Pumps.002"));
+ }
+}
 FVector FS47FreeformWorld::PumpPoint() const
 {
+ if(CountyPumps(M))
+ {
+  if(const auto* Regular=CountyRegular(M))
+   return S47Three::ToThree(Regular->GetComponentTransform().TransformPosition(FVector(0.,0.,100.)));
+  return FVector::ZeroVector; // PumpConditions rejects a missing or ambiguous dispenser.
+ }
  // Original proxy anchors the same two pumps retained by Tom's own station.
  // The replacement model raises the island top and keeps these x/z centres.
  const FS47Obj P=M&&M->Web?M->Web->Obj(TEXT("world.town.proxies.pumps")):FS47Obj();
@@ -598,12 +632,27 @@ FVector FS47FreeformWorld::PumpPoint() const
 }
 bool FS47FreeformWorld::AtDiesel() const
 {
- if(!M||!M->Player)return false;const FVector P=PumpPoint();return M->Player->Pos.Z>P.Z+2.6;
+ // In E the two dispensers have separate live interaction IDs. The island may rotate.
+ if(!M||!M->Player)return false;
+ const FVector P=PumpPoint();
+ if(CountyPumps(M))
+ {
+  const auto* Diesel=CountyPumpPart(S47CountyMap::FindLayer(M->Web->GetWorld(),S47CountyMap::Fuel),TEXT("S47County.Service.Pumps.007"));
+  if(!Diesel)return false;
+  const FVector D=S47Three::ToThree(Diesel->GetComponentLocation());
+  return FVector2D(M->Player->Pos.X-D.X,M->Player->Pos.Z-D.Z).SizeSquared()
+      < FVector2D(M->Player->Pos.X-P.X,M->Player->Pos.Z-P.Z).SizeSquared();
+ }
+ return M->Player->Pos.Z>P.Z+2.6;
 }
 bool FS47FreeformWorld::PumpConditions() const
 {
  if(!Ready()||!M->World||M->World->bDriving||M->World->bBusy||Payload==2)return false;
- if(M->World->Area!=TEXT("diner")&&M->World->Area!=TEXT("road"))return false;
+ if(CountyPumps(M))
+ {
+  if(!CountyRegular(M))return false;
+ }
+ else if(M->World->Area!=TEXT("diner")&&M->World->Area!=TEXT("road"))return false;
  if(AtDiesel()||!Near(PumpPoint(),2.8))return false;
  const FVector Truck=M->World->ServicePosition(),At=PumpPoint();
  return FVector2D(Truck.X-At.X,Truck.Z-At.Z).Size()<=4.5&&FMath::Abs(Truck.Y-At.Y)<3.;
@@ -611,7 +660,7 @@ bool FS47FreeformWorld::PumpConditions() const
 bool FS47FreeformWorld::StartPump()
 {
  if(!Ready()||M->Freeform->Held()||bPumping)return false;
- if(!M->Web->Obj(TEXT("world.town.proxies.pumps"))||!PumpConditions())
+ if((!CountyPumps(M)&&!M->Web->Obj(TEXT("world.town.proxies.pumps")))||!PumpConditions())
  {Change(TEXT("Park the SARO service truck beside the red REGULAR pump, get out, and approach with empty hands."));return false;}
  const double Volume=PumpVolumeFor(Fuel,TankCap());
  if(Volume<.00001){Change(TEXT("Service truck tank is full."));return false;}
@@ -974,7 +1023,7 @@ bool FS47FreeformWorld::Build()
   if(M&&M->Web)
   {
    // Begin also runs on Continue. Reuse the same pump choice as the initial meter placement below.
-   if(S47OneStation::FreeformTripo())InstallPumpModel(M->Web->Handle(TEXT("world.legs.road.area.group")));
+   if(!CountyPumps(M)&&S47OneStation::FreeformTripo())InstallPumpModel(M->Web->Handle(TEXT("world.legs.road.area.group")));
    if(!(bServiceCabinet&&CabinetBody.W==M->Web.Get()&&CabinetBody.I==M->Web->Handle(TEXT("s47.web.s03.body"))))
    InstallServiceCabinet();
   }
@@ -1153,7 +1202,36 @@ bool FS47FreeformWorld::Build()
  // Existing own-model REGULAR pump at z=2052.4; only its mechanical
  // counter windows receive small live account-meter plates. The adjacent
  // DIESEL body stays authored and is deliberately incompatible with the Jeep.
- if(M->Web->Obj(TEXT("world.town.proxies.pumps")))
+ if(CountyPumps(M))
+ {
+  ULevel* Layer=S47CountyMap::FindLayer(M->Web->GetWorld(),S47CountyMap::Fuel);
+  // Route hits on the actual dispenser and nozzles through the normal sight and use ray.
+  // No proxy mesh at the former road origin and no runtime replacement of the authored pump.
+  for(int32 Base : {2,7})
+  {
+   const FString Key=Base==2?TEXT("ff:pump"):TEXT("ff:county-diesel");
+   auto Part=[Layer](int32 Index){return CountyPumpPart(Layer,FName(*FString::Printf(TEXT("S47County.Service.Pumps.%03d"),Index)));};
+   auto* Body=Part(Base);
+   if(!Body)
+   {
+    UE_LOG(LogTemp,Error,TEXT("S47 County: invalid or ambiguous dispenser %d"),Base);
+    continue;
+   }
+   const TWeakPtr<uint8> Guard=Life;
+   FS47Interactable I;
+   I.Id=Key;I.Range=2.6;
+   I.Label=[this,Guard,Key]{return Guard.IsValid()?Label(Key):FString();};
+   I.Use=[this,Guard,Key]{if(Guard.IsValid())Use(Key);};
+   I.Examine=I.Label;
+   M->Inter->Add(I);
+   M->Web->MarkBakedUsable(Body,Key);
+   for(int32 Offset : {1,3})
+   {
+    if(auto* Nozzle=Part(Base+Offset))M->Web->MarkBakedUsable(Nozzle,Key);
+   }
+  }
+ }
+ else if(M->Web->Obj(TEXT("world.town.proxies.pumps")))
  {
   // ONE-STATION-20261208 (s47.look.GasModels.RegularPump 1, the default): the modelled REGULAR pump as in every mode; its meter plates on the
   // pump's own windows as before the Tripo pump. 0, or s47.look.OneStation 0: Tom's Tripo pump, as before
@@ -2241,9 +2319,10 @@ bool FS47FreeformWorld::Use(const FString& Id)
  if(Id==TEXT("ff:film"))return LoadFilmAtPhotoLab();
  if(Id==TEXT("ff:logger-device"))return Logger.Site>=0&&LoggerAction(Logger.Site==0?TEXT("site0"):TEXT("site1"));
  if(Id==TEXT("ff:logger-a")||Id==TEXT("ff:logger-b"))return LoggerAction(Id==TEXT("ff:logger-a")?TEXT("site0"):TEXT("site1"));
- if(Id==TEXT("ff:pump")||Id==TEXT("town:pumps"))
+ if(Id==TEXT("ff:pump")||Id==TEXT("town:pumps")||Id==TEXT("ff:county-diesel"))
  {
-  if(AtDiesel()){Change(TEXT("DIESEL is incompatible with the SARO service truck. Use the red REGULAR pump on the same island."));return true;}
+  if(Id==TEXT("town:pumps")&&CountyPumps(M))return false;
+  if(Id==TEXT("ff:county-diesel")||AtDiesel()){Change(TEXT("DIESEL is incompatible with the SARO service truck. Use the red REGULAR pump on the same island."));return true;}
   if(bPumping)StopPump();else StartPump();return true;
  }
  if(Id==TEXT("ff:carry")){if(Payload!=2)return false;OpenCarryMenu();return true;}
@@ -2300,9 +2379,10 @@ FString FS47FreeformWorld::Label(const FString& Id) const
   if(Logger.Site>=0)return Post+TEXT("the logger is at ")+FS47FieldLogger::PostName(Logger.Site);
   return Post+(Payload==2&&Item==TEXT("fieldlogger")?TEXT("Set the logger here"):TEXT("take the field logger at CALIBRATION / REPAIR first"));
  }
- if(Id==TEXT("ff:pump")||Id==TEXT("town:pumps"))
+ if(Id==TEXT("ff:pump")||Id==TEXT("town:pumps")||Id==TEXT("ff:county-diesel"))
  {
-  if(AtDiesel())return TEXT("DIESEL / service truck needs the red REGULAR pump");
+  if(Id==TEXT("town:pumps")&&CountyPumps(M))return FString();
+  if(Id==TEXT("ff:county-diesel")||AtDiesel())return TEXT("DIESEL / service truck needs the red REGULAR pump");
   if(bTripoPump)return bPumping?TEXT("Stop pump"):TEXT("Use pump");
   if(bPumping)return FString::Printf(TEXT("Stop fuel / tank %.2f / %.0f / delivered %.2f / $%d"),Fuel,TankCap(),PumpVolume,PumpPaid);
   const double Volume=PumpVolumeFor(Fuel,TankCap());return Volume<.00001?TEXT("REGULAR / service truck tank full"):FString::Printf(TEXT("REGULAR / fill up to %.2f / $%d / tank %.2f of %.0f"),Volume,FMath::CeilToInt32(Volume/FuelPerDollar()-.00001),Fuel,TankCap());
@@ -3160,3 +3240,78 @@ void FS47FreeformWorld::StopGeneratorSound()
  if(!bWas||IsEngineExitRequested()||IsGarbageCollecting()||!IsValid(M)||M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)||!IsValid(M->Audio)){GenPan.Reset();GenWall.Reset();GenWallFilter.Reset();return;}
  M->Audio->Stop(GenLoopKey,.2f);GenUnplace(.5);
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Engine/Engine.h"
+#include "S47Truck.h"
+#include "S47Flow.h"
+
+// Local station fixture only. Place the operator and Jeep at the live island, then use
+// the real interaction ray and Freeform meter. Never mutate a player or editor profile.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FS47CountyPumpTest, "S47.County.Pump",
+ EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FS47CountyPumpTest::RunTest(const FString&)
+{
+ FString User;
+ if (!TestTrue(TEXT("Disposable profile required"), FApp::IsUnattended()
+     && FParse::Param(FCommandLine::Get(),TEXT("S47CountyPumpTest"))
+     && FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User)
+     && User.StartsWith(TEXT("/tmp/s47-ap2-case-")) && !User.Contains(TEXT(".."))
+     && FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),User))) return false;
+ UWorld* Scene = nullptr;
+ for (const auto& C : GEngine->GetWorldContexts())
+  if (C.WorldType == EWorldType::Game && S47CountyMap::IsCountyE(C.World())) Scene=C.World();
+ if (!TestNotNull(TEXT("Caliche_E game"),Scene)) return false;
+ US47Main* Main=US47Main::Get(Scene);
+ if (!TestTrue(TEXT("Ordinary Freeform ready"), Main && Main->IsFreeform() && Main->Web && Main->Web->GetWorld()==Scene
+     && Main->Player && Main->Inter && Main->World && Main->World->SaroTruck() && !Main->World->bDriving
+     && Main->Freeform && Main->Freeform->Field && Main->Flow
+     && FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(Main->Flow->Saves.Dir),User))) return false;
+ auto& Field=*Main->Freeform->Field;
+ const int32 Cash=Main->Freeform->Budget();
+ const double Fuel=Field.VehicleFuel(), Amount=Field.FuelPerDollar();
+ auto* Layer=S47CountyMap::FindLayer(Scene,S47CountyMap::Fuel);
+ auto* Regular=CountyRegular(Main);
+ auto* Diesel=CountyPumpPart(Layer,TEXT("S47County.Service.Pumps.007"));
+ if (!TestTrue(TEXT("Both authored dispensers"),Regular && Diesel && Regular!=Diesel)) return false;
+ auto PickAt=[&](UStaticMeshComponent* Body)
+ {
+  const FTransform& Pose=Body->GetComponentTransform();
+  const FVector Feet=S47Three::ToThree(Pose.TransformPosition(FVector(155.,0.,0.)));
+  Main->Player->Place(Feet.X,Feet.Z,UE_DOUBLE_PI/2.);
+  const FVector Here(Main->Player->Pos.X, Main->Player->FloorY, Main->Player->Pos.Z);
+  const FVector Eye=S47Three::ToUE(Here+FVector(0.,1.60,0.));
+  const FVector Face=Pose.TransformPosition(FVector(0.,0.,100.));
+  const FString Id=Main->Inter->Pick(Eye,Face-Eye);
+  UE_LOG(LogTemp,Display,TEXT("S47 MESA: eye=%s target=%s hit=%s"),*Eye.ToString(),*Face.ToString(),*Id);
+  TestTrue(TEXT("Walkable by dispenser"), Main->Player->Walkable(Here.X,Here.Z) && FMath::Abs(Here.Y-Feet.Y)<.6);
+  return Id;
+ };
+ const FString Wrong=PickAt(Diesel);
+ if (!TestEqual(TEXT("Diesel pick"),Wrong,FString(TEXT("ff:county-diesel")))) return false;
+ Main->Inter->UseId(Wrong);
+ TestFalse(TEXT("Diesel rejected"),Field.PumpActive());
+ const FString Key=PickAt(Regular);
+ if (!TestEqual(TEXT("Regular pick"),Key,FString(TEXT("ff:pump")))) return false;
+ Main->Inter->UseId(Key);
+ TestTrue(TEXT("Jeep still at SARO, no sale"),!Field.PumpActive() && Main->Freeform->Budget()==Cash && Field.VehicleFuel()==Fuel);
+ const FTransform& Frame=Regular->GetComponentTransform();
+ FVector Park=S47Three::ToThree(Frame.TransformPosition(FVector(350.,0.,0.)));
+ Park.Y=Main->Player->FloorY;
+ Main->World->SaroTruck()->SetParkPose(Park,0.);
+ if (!TestEqual(TEXT("Regular remains visible with Jeep present"),PickAt(Regular),Key)) return false;
+ Main->Inter->UseId(Key);
+ if (!TestTrue(TEXT("Pump starts"),Field.PumpActive())) return false;
+ for(int32 I=0;I<21;++I) Field.Step(.1);
+ Main->Inter->UseId(Key);
+ for(int32 I=0;I<21;++I) Field.Step(.1);
+ UE_LOG(LogTemp,Display,TEXT("S47 MESA: delta_cash=%d delta_fuel=%.6f paid=%d running=%d"),
+  Main->Freeform->Budget()-Cash,Field.VehicleFuel()-Fuel,Field.PumpCharges(),int32(Field.PumpActive()));
+ TestTrue(TEXT("Exactly one metered sale and clean stop"), !Field.PumpActive() && Field.PumpCharges()==1
+  && Main->Freeform->Budget()==Cash-1 && Amount>0. && FMath::IsNearlyEqual(Field.PumpDelivered(),Amount)
+  && FMath::IsNearlyEqual(Field.VehicleFuel(),Fuel+Amount));
+ return !HasAnyErrors();
+}
+#endif
