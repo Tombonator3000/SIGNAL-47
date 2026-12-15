@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 
+class AS47Web;
 class ULevel;
 class UWorld;
 
@@ -15,6 +16,7 @@ namespace S47CountyMap
 	inline constexpr TCHAR Fuel[] = TEXT("/Game/Signal47/Maps/Caliche6B/Fuel/Caliche_Town");
 	inline constexpr TCHAR Radio[] = TEXT("/Game/Signal47/Maps/Caliche6B/AM1420/Caliche_Town");
 
+	double TownLightWeight(const AS47Web* Web, const FVector& EyeThree);
 	bool IsCountyE(const UWorld* World);
 	// Returns only a visible AlwaysLoaded level of the named source in this world.
 	ULevel* FindLayer(const UWorld* World, const TCHAR* Package);

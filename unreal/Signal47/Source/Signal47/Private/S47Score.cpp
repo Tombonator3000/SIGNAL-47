@@ -20,6 +20,9 @@
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
 
+// Shared with the two receivers and ambience in S47Main.cpp.
+namespace S47CountyAudio { FName Zone(const US47Main* Main); }
+
 namespace S47Score
 {
 	const TMap<FString, FS47ScoreTrack> TRACKS = {
@@ -448,7 +451,9 @@ FString FS47Score::Pick(const FString& Cue) const
 		TArray<FString> Fit = List;
 		const double Clock = M && M->IsFreeform() && M->Freeform ? M->Freeform->Clock() : -1;
 		const double Hour = HourNow ? HourNow() : Clock >= 0 ? FMath::Fmod(Clock, 86400.) / 3600. : -1;
-		const bool bMotel = AtMotelNow ? AtMotelNow() : M && M->World && M->Player && M->World->Area == TEXT("saro") && M->World->AtMotel(M->Player->Pos);
+		const FName County = S47CountyAudio::Zone(M);
+		const bool bMotel = AtMotelNow ? AtMotelNow() : !County.IsNone() ? County == TEXT("motel")
+			: M && M->World && M->Player && M->World->Area == TEXT("saro") && M->World->AtMotel(M->Player->Pos);
 		FitPool(Fit, Cue, AfterNight(), Hour, bMotel, FMath::FRand());
 		if (!Fit.IsEmpty()) List = MoveTemp(Fit);
 	}
@@ -708,16 +713,19 @@ FString FS47Score::MusicWant() const
 	const bool bToilet = S47SaroToilet::MusicNear(M);
 	const bool bHeard = bHeardSet || bToilet;
 	const double Low = LowNow ? LowNow() : M->Player ? M->Player->Sneak() : 0.;
-	const bool bAtMotel = M->World->Area == TEXT("saro") && M->World->AtMotel(P);
-	if ((Low >= .5 || bToilet) && SneakPlace(M->World->bDriving, M->World->Area, M->Space, bAtMotel, Hour, bHeard) && (Present(S47Score::SneakStill) || Present(S47Score::SneakNear) || Present(S47Score::SneakBreath)))
+	const FName County = S47CountyAudio::Zone(M);
+	const FString Area = County.IsNone() ? M->World->Area : County.ToString();
+	const bool bAtMotel = County.IsNone() ? Area == TEXT("saro") && M->World->AtMotel(P) : County == TEXT("motel");
+	if ((Low >= .5 || bToilet) && SneakPlace(M->World->bDriving, Area, M->Space, bAtMotel, Hour, bHeard) && (Present(S47Score::SneakStill) || Present(S47Score::SneakNear) || Present(S47Score::SneakBreath)))
 		return S47Score::SneakCue;
 	if (bHeardSet) return RequestedMood;
 	if (M->World->bDriving) return TEXT("drive");
-	if (M->World->Area == TEXT("station01")) return TEXT("tension");
-	if (M->World->Area == TEXT("room6")) return TEXT("motel");
+	if (Area == TEXT("station01")) return TEXT("tension");
+	if (Area == TEXT("room6")) return TEXT("motel");
 	if (bAtMotel) return TEXT("motel");
 	// The town keeps its own musical identity, also during Freeform mornings.
-	if (M->World->Area == TEXT("diner")) return M->World->RoadStopAt(P) ? TEXT("eerie") : TEXT("town");
+	if (County == TEXT("stop") && M->Space == TEXT("yard")) return TEXT("eerie");
+	if (Area == TEXT("diner")) return County.IsNone() && M->World->RoadStopAt(P) ? TEXT("eerie") : TEXT("town");
 	if (Hour >= 5 && Hour < 12) return TEXT("dawn");
 	return M->Space == TEXT("yard") ? TEXT("night") : TEXT("eerie");
 }
@@ -790,8 +798,10 @@ bool FS47Score::MusicHeld() const
 	// The processor owns this listening space. TAPE A keeps SARO quiet after its answer,
 	// including Continue; its canonical night fact is already saved by Story/Flow.
 	// The motel shares the SARO area, and driving has its own score: neither is held here.
-	const bool bSaroListening = M->World && M->World->Area == TEXT("saro") && !M->World->bDriving
-		&& !(M->Player && M->World->AtMotel(M->Player->Pos));
+	const FName County = S47CountyAudio::Zone(M);
+	const bool bSaroListening = M->World && !M->World->bDriving && (County.IsNone()
+		? M->World->Area == TEXT("saro") && !(M->Player && M->World->AtMotel(M->Player->Pos))
+		: County == TEXT("saro"));
 	const bool bDecoderHeld = Game && bSaroListening && ((!Free && Game->Night().bTapeA)
 		|| (Game->Decoder && (Game->Decoder->Playing() || Game->Decoder->Answering())));
 	const bool bFreeformListening = Free && M->Freeform && M->Freeform->AudioPlaying();
@@ -807,7 +817,7 @@ bool FS47Score::MusicHeld() const
 		|| On(Held.TruckBRacing) || On(Held.MorningBusy));
 	return bDecoderHeld || bFreeformListening || bTakenHeld || bReferenceListening || bStoryHeld
 		|| (!Free && M->Audio && M->Audio->ReceiverMonitorOn())
-		|| (M->Audio && M->Audio->RadioOn() && M->Space != TEXT("yard")) || M->bRadioHeard
+		|| ((County.IsNone() || bSaroListening) && M->Audio && M->Audio->RadioOn() && M->Space != TEXT("yard")) || M->bRadioHeard
 		|| (M->Audio && M->Audio->Night && M->Audio->Night->Breathing().IsSet());
 }
 

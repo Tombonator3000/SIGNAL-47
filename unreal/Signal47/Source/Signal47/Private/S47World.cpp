@@ -3241,6 +3241,63 @@ bool FS47CountyGroundTest::RunTest(const FString&)
  if (!TestTrue(TEXT("Active Freeform"),Main && Main->World && Main->Web && Main->Web->GetWorld()==Scene && Main->IsFreeform())) return false;
  auto* Drive = static_cast<FArrivalSaroDrive*>(Main->World->LegArea(TEXT("saro")));
  if (!TestTrue(TEXT("County leg"),Drive && Drive->CountyActive())) return false;
+ AS47Web* Web = Main->Web.Get();
+ int32 Hidden = 0, SkyOff = 0, Cross = 0;
+ for (AActor* Actor : Scene->PersistentLevel->Actors)
+ {
+  if (!IsValid(Actor)) continue;
+  if (Actor->ActorHasTag(TEXT("Caliche6B.Road_TownCross")))
+  {
+   ++Cross;
+   TestTrue(TEXT("Caliche evening tint at live junction"), S47CountyMap::TownLightWeight(Web, S47Three::ToThree(Actor->GetActorLocation())) > .99);
+  }
+  if (Actor->ActorHasTag(TEXT("S47Pilot.Pilot.Sky")) && Actor->IsHidden()
+      && Actor->GetRootComponent() && !Actor->GetRootComponent()->IsVisible()) ++SkyOff;
+  if (Actor->IsHidden() && Actor->Tags.ContainsByPredicate([](FName Id){return Id.ToString().StartsWith(TEXT("Caliche6B.Array."));})) ++Hidden;
+ }
+ TestEqual(TEXT("No town tint at SARO"), S47CountyMap::TownLightWeight(Web, FVector::ZeroVector), 0.);
+ TestEqual(TEXT("Unique town marker"), Cross, 1);
+ TestEqual(TEXT("Sky preview disabled"), SkyOff, 1);
+ TestEqual(TEXT("All preview parts hidden"), Hidden, 108);
+ TArray<UPrimitiveComponent*> Parts;
+ Web->DishComponents(Parts);
+ if (!TestEqual(TEXT("Live antenna groups"), Parts.Num(), 4)) return false;
+ for (UPrimitiveComponent* Part : Parts)
+ {
+  auto* Live = Cast<UInstancedStaticMeshComponent>(Part);
+  if (!TestTrue(TEXT("Visible articulated instances"), Live && Live->IsVisible() && !Live->bHiddenInGame && Live->GetInstanceCount()==27)) return false;
+ }
+ FString Profile;
+ if (!TestTrue(TEXT("Isolated array smoke run"), FApp::IsUnattended() && FParse::Param(FCommandLine::Get(), TEXT("S47SmokeTest"))
+     && FParse::Value(FCommandLine::Get(), TEXT("UserDir="), Profile) && Profile.StartsWith(TEXT("/tmp/s47-ap2-case-"))
+     && !Profile.Contains(TEXT("..")) && FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()), Profile))) return false;
+ {
+  // Only exercise motion in the disposable smoke process. Read back the actual drawn instances.
+  Web->SnapDishes(23., 17.);
+  TArray<FTransform> Poses;
+  for (auto* Part : Parts)
+   for (int32 I=0; I<27; ++I)
+    if (!TestTrue(TEXT("Initial pose"), CastChecked<UInstancedStaticMeshComponent>(Part)->GetInstanceTransform(I, Poses.AddDefaulted_GetRef(), true))) return false;
+  Web->SnapDishes(117., 58.);
+  int32 N = 0, Rotated = 0;
+  for (auto* Part : Parts)
+  {
+   auto* Live = CastChecked<UInstancedStaticMeshComponent>(Part);
+   const bool bFixed = Live->GetStaticMesh()->GetName() == TEXT("SM_AnyDish_Base");
+   for (int32 I=0; I<27; ++I)
+   {
+    FTransform Pose;
+    if (!TestTrue(TEXT("Live pose"), Live->GetInstanceTransform(I, Pose, true))) return false;
+    const auto& Old = Poses[N++];
+    TestTrue(TEXT("Stationary axis"), Pose.GetLocation().Equals(Old.GetLocation(), .1));
+    const bool bTurn = !Pose.GetRotation().Equals(Old.GetRotation(), .001);
+    TestTrue(TEXT("Only moving parts rotate"), bTurn != bFixed);
+    Rotated += int32(bTurn);
+   }
+  }
+  TestEqual(TEXT("Turning components"), Rotated, 81);
+  UE_LOG(LogS47World, Display, TEXT("S47 County rig test: hidden=%d moved=%d skyOff=%d town=%d"), Hidden, Rotated, SkyOff, Cross);
+ }
  TSet<FName> Seen;
  int32 Asphalt = 0, Gravel = 0, Probes = 0;
  double MaxMiss = 0., Low = 1e9, High = -1e9, Moved = 0.;

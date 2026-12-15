@@ -1,4 +1,7 @@
 #include "S47Sky.h"
+#include "S47CountyMap.h"
+#include "Engine/Level.h"
+#include "Engine/World.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -71,16 +74,51 @@ FVector S47SkyDir(double Az, double El)
 	return FVector(FMath::Sin(Az * DEG) * FMath::Cos(El * DEG), FMath::Sin(El * DEG), -FMath::Cos(Az * DEG) * FMath::Cos(El * DEG));
 }
 
-double S47CalicheVisualWeight(const FVector& EyeThree)
+static double TownLightFalloff(double D)
 {
 	static const bool bLegacy = FParse::Param(FCommandLine::Get(), TEXT("S47LegacyCalicheStreet")) || FParse::Param(FCommandLine::Get(), TEXT("S47PropsOff"));
 	if (bLegacy) return 0;
-	const double D = FVector2D(EyeThree.X - 8000, EyeThree.Z - 2050).Size();
 	// Nature extends through the town outskirts. Keep its authored escarpments
 	// fully active there, so the old mesa ring cannot reappear through them.
 	static const bool bNature = !FParse::Param(FCommandLine::Get(), TEXT("S47CalicheNatureOff")) &&
 		FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("CalicheStreet/Nature/nature-placement.json"));
 	return bNature ? 1 - Smooth01((D - 420) / 480) : 1 - Smooth01((D - 120) / 480);
+}
+
+double S47CalicheVisualWeight(const FVector& EyeThree)
+{
+	return TownLightFalloff(FVector2D(EyeThree.X - 8000, EyeThree.Z - 2050).Size());
+}
+
+double S47CountyMap::TownLightWeight(const AS47Web* Web, const FVector& EyeThree)
+{
+	// Lighting only. Keep HighwayMapEye's geometry and collision coordinates unchanged.
+	check(IsInGameThread());
+	if (!Web) return 0.;
+	const UWorld* Scene = Web->GetWorld();
+	static TWeakObjectPtr<const UWorld> LastScene;
+	static TWeakObjectPtr<AActor> Cross;
+	static bool bCounty = false;
+	if (Scene && Scene != LastScene.Get())
+	{
+		LastScene = Scene;
+		Cross.Reset();
+		bCounty = IsCountyE(Scene);
+		if (bCounty && Scene->PersistentLevel)
+		{
+			for (AActor* Actor : Scene->PersistentLevel->Actors)
+			{
+				if (!IsValid(Actor) || !Actor->ActorHasTag(TEXT("Caliche6B.Road_TownCross"))) continue;
+				if (Cross.IsValid()) { Cross.Reset(); break; }
+				Cross = Actor;
+			}
+			if (!Cross.IsValid()) UE_LOG(LogTemp, Error, TEXT("S47 County lighting needs exactly one TownCross"));
+		}
+	}
+	if (!Scene || !bCounty) return S47CalicheVisualWeight(Web->HighwayMapEye(EyeThree));
+	if (!Cross.IsValid()) return 0.;
+	const FVector Offset = EyeThree - S47Three::ToThree(Cross->GetActorLocation());
+	return TownLightFalloff(FVector2D(Offset.X, Offset.Z).Size());
 }
 
 double S47StarHoleAt(double Clock, double From)
@@ -1365,7 +1403,7 @@ void FS47Sky::Draw(const FVector& Eye, double Yaw)
 		D->SetVectorParameterValue(TEXT("HoleDir"), Holes);
 		D->SetVectorParameterValue(TEXT("HoleR"), HoleRad);
 		D->SetScalarParameterValue(TEXT("Hole"), float(HoleK));
-		D->SetScalarParameterValue(TEXT("ConceptBlend"), FMath::Max(float(S47CalicheVisualWeight(W->HighwayMapEye(Eye))), GoldenSky));
+		D->SetScalarParameterValue(TEXT("ConceptBlend"), FMath::Max(float(S47CountyMap::TownLightWeight(W, Eye)), GoldenSky));
 	};
 	auto Sunny = [&](UMaterialInstanceDynamic* D)
 	{
@@ -1373,7 +1411,7 @@ void FS47Sky::Draw(const FVector& Eye, double Yaw)
 		D->SetScalarParameterValue(TEXT("Yaw"), float(Yaw));
 		D->SetScalarParameterValue(TEXT("Dawn"), float(Daylight()));
 		D->SetScalarParameterValue(TEXT("Sun"), float(Sun * SunVeil));
-		D->SetScalarParameterValue(TEXT("ConceptBlend"), FMath::Max(float(S47CalicheVisualWeight(W->HighwayMapEye(Eye))), GoldenSky));
+		D->SetScalarParameterValue(TEXT("ConceptBlend"), FMath::Max(float(S47CountyMap::TownLightWeight(W, Eye)), GoldenSky));
 		D->SetVectorParameterValue(TEXT("SunDir"), V4(SunDir));
 		for (int32 k = 0; k < 3; ++k) D->SetVectorParameterValue(*FString::Printf(TEXT("Glow%d"), k), FLinearColor(float(Glow[k].X), float(Glow[k].Y), float(Glow[k].Z), float(Glow[k].W)));
 	};
@@ -1381,7 +1419,7 @@ void FS47Sky::Draw(const FVector& Eye, double Yaw)
 	{
 		Sunny(D); Common(D);
 		D->SetScalarParameterValue(TEXT("Flash"), float(Flash));
-		D->SetScalarParameterValue(TEXT("ConceptBlend"), FMath::Max(float(S47CalicheVisualWeight(W->HighwayMapEye(Eye))), GoldenSky));
+		D->SetScalarParameterValue(TEXT("ConceptBlend"), FMath::Max(float(S47CountyMap::TownLightWeight(W, Eye)), GoldenSky));
 		D->SetScalarParameterValue(TEXT("Midday"), float(Midday));
 		D->SetVectorParameterValue(TEXT("FlashDir"), V4(FlashDir));
 	}
@@ -1389,7 +1427,7 @@ void FS47Sky::Draw(const FVector& Eye, double Yaw)
 	if (UMaterialInstanceDynamic* D = StarsMid.Get())
 	{
 		// Desert pinpoint stars worldwide (Etappe 4): uniform soft radial falloff & ACES attenuation across SARO, highway, and Caliche.
-		const double CalicheStarW = W ? S47CalicheVisualWeight(W->HighwayMapEye(Eye)) : 0.;
+		const double CalicheStarW = W ? S47CountyMap::TownLightWeight(W, Eye) : 0.;
 		const double BaseDawn = FMath::Max(FMath::Max3(StarDimming(), FMath::Clamp(FinaleStarDim, 0., 1.), MoonStarDim), FMath::Clamp(MenuStarDim, 0., .6));
 		const double DawnOut = FMath::Max(BaseDawn, FMath::Lerp(0.50, 0.58, CalicheStarW));
 		const double BasePR = FMath::Clamp(FinaleStarScale, .2, 1.);
@@ -1541,7 +1579,8 @@ void FS47Sky::Draw(const FVector& Eye, double Yaw)
 	const FS47WebNode* BackdropNode = W->Node(ConceptBackdropNode);
 	const UStaticMeshComponent* Backdrop = BackdropNode ? Cast<UStaticMeshComponent>(BackdropNode->Comp.Get()) : nullptr;
 	const bool bBackdropReady = Backdrop && Backdrop->GetStaticMesh() && Backdrop->IsVisible() && !Backdrop->bHiddenInGame;
-	const bool bReplaceLegacy = bBackdropReady && (W->HighwayLandscapeReady() || S47CalicheVisualWeight(W->HighwayMapEye(Eye)) > .999);
+	const bool bCounty = S47CountyMap::IsCountyE(W->GetWorld());
+	const bool bReplaceLegacy = bCounty || (bBackdropReady && (W->HighwayLandscapeReady() || S47CountyMap::TownLightWeight(W, Eye) > .999));
 	if (bReplaceLegacy != bConceptLegacyMesasHidden)
 	{
 		for (const TPair<int32, bool>& Entry : ConceptLegacyMesas) W->SetVisible(Entry.Key, Entry.Value && !bReplaceLegacy);
@@ -1557,6 +1596,6 @@ void FS47Sky::Draw(const FVector& Eye, double Yaw)
 	}
 	// The painted horizon's flat dark mesas (backdrop.ts) only fade near town, by ConceptBlend. With Freeform's real range up
 	// they would stand black behind it everywhere else.
-	const bool bBandNow = BandVisible && !S47FreeformTerrain::RangeMid(W);
+	const bool bBandNow = !bCounty && BandVisible && !S47FreeformTerrain::RangeMid(W);
 	if (BandComp.IsValid() && BandComp->IsVisible() != bBandNow) BandComp->SetVisibility(bBandNow);
 }

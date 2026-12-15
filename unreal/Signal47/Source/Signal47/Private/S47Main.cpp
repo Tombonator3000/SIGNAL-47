@@ -1,4 +1,8 @@
 #include "S47Main.h"
+#include "S47CountyMap.h"
+#include "Engine/Level.h"
+#include "Engine/World.h"
+#include "Engine/StaticMeshActor.h"
 #include "S47UfoClose.h"
 #include "S47RockLanding.h"
 #include "S47IndoorAudio.h"
@@ -123,6 +127,115 @@
 namespace
 {
 	TWeakObjectPtr<US47Main> GMain; // the game in play (one world at a time)
+}
+
+namespace S47CountyAudio
+{
+	// Freeform E keeps one driving leg. Acoustic location follows the listener,
+	// never the leg name. Cache only weak references, not editor coordinates.
+	struct FPlaces
+	{
+		TWeakObjectPtr<ULevel> Level;
+		int32 Count = 0;
+		TWeakObjectPtr<AActor> Diner;
+		TArray<TWeakObjectPtr<AActor>> Town, Motel, Stops;
+		TWeakObjectPtr<AActor> Station;
+		double LastLook = -1.;
+		FVector LastFeet = FVector::ZeroVector;
+		bool bRoom = false;
+
+		void Bind(ULevel* Live)
+		{
+			if (Level.Get() == Live && Count == Live->Actors.Num()) return;
+			*this = FPlaces{};
+			Level = Live;
+			Count = Live->Actors.Num();
+			int32 Diners = 0;
+			for (AActor* A : Live->Actors)
+			{
+				if (!IsValid(A)) continue;
+				for (FName Tag : A->Tags)
+				{
+					if (Tag == TEXT("Caliche6B.Plot_saro")) Station = A;
+					else if (Tag == TEXT("Caliche6B.Plot_gasStation") || Tag == TEXT("Caliche6B.Plot_radio")) Town.Add(A);
+					else
+					{
+						const FString Id = Tag.ToString();
+						if (!Id.StartsWith(TEXT("S47County."))) continue;
+						if (Id.EndsWith(TEXT(".Anchor"))) Stops.Add(A);
+						if (!Id.EndsWith(TEXT(".Floor")) || !A->IsA<AStaticMeshActor>()) continue;
+						if (Id.StartsWith(TEXT("S47County.Motel."))) Motel.Add(A);
+						if (Id.StartsWith(TEXT("S47County.Town."))) Town.Add(A);
+						if (Tag == TEXT("S47County.Town.Diner.Floor")) { ++Diners; Diner = A; }
+					}
+				}
+			}
+			if (Diners != 1) Diner.Reset();
+		}
+	};
+
+	static FPlaces* Places(const US47Main* Main)
+	{
+		if (!Main || !Main->IsFreeform() || !Main->Web) return nullptr;
+		UWorld* Scene = Main->Web->GetWorld();
+		if (!S47CountyMap::IsCountyE(Scene) || !Scene->PersistentLevel) return nullptr;
+		static FPlaces Sites;
+		Sites.Bind(Scene->PersistentLevel);
+		return &Sites;
+	}
+
+	static FVector Listener(const US47Main* Main)
+	{
+		const auto* P = Main->Player.Get();
+		if (Main->World && Main->World->bDriving) return S47Three::ToThree(P->EyeUE());
+		return FVector(P->Pos.X, P->FloorY, P->Pos.Z);
+	}
+
+	static bool Indoors(const US47Main* Main)
+	{
+		FPlaces* Sites = Places(Main);
+		if (!Sites || Main->Player->OnRoof()) return false;
+		const FVector Feet = Listener(Main);
+		// Match IndoorAudio's 10 Hz probe, refreshing immediately after a relocation.
+		if (Main->T < Sites->LastLook || Main->T - Sites->LastLook >= .1 || !Feet.Equals(Sites->LastFeet, 1.))
+		{
+			Sites->LastLook = Main->T;
+			Sites->LastFeet = Feet;
+			Sites->bRoom = S47IndoorAudio::Traced(Main->Web->GetWorld(), Feet, Main->Player).Interior > .7;
+		}
+		return Sites->bRoom;
+	}
+
+	// Also used by S47Score. None selects the existing non-County logic.
+	FName Zone(const US47Main* Main)
+	{
+		const FPlaces* Sites = Places(Main);
+		if (!Sites || !Main->Player) return NAME_None;
+		const FVector Point = S47Three::ToUE(Listener(Main));
+		auto Near = [&Point](const TArray<TWeakObjectPtr<AActor>>& Group, double Metres)
+		{
+			for (const auto& Ref : Group)
+			{
+				const AActor* A = Ref.Get();
+				if (!A) continue;
+				if (A->IsA<AStaticMeshActor>())
+				{
+					// County floors are scaled one-metre cubes. Include the forecourt.
+					const FTransform& T = A->GetActorTransform();
+					const FVector Local = T.InverseTransformPositionNoScale(Point).GetAbs();
+					const FVector Half = T.GetScale3D().GetAbs() * 50.;
+					if (Local.X <= Half.X + Metres*100. && Local.Y <= Half.Y + Metres*100. && Local.Z < 1500.) return true;
+				}
+				else if (FVector::DistSquared(Point, A->GetActorLocation()) <= FMath::Square(Metres*100.)) return true;
+			}
+			return false;
+		};
+		if (Near(Sites->Motel, 4.)) return TEXT("motel");
+		if (Near(Sites->Town, 32.)) return TEXT("diner");
+		if (Near(Sites->Stops, 35.)) return TEXT("stop");
+		if (Sites->Station.IsValid() && FVector::DistSquared(Point, Sites->Station->GetActorLocation()) <= FMath::Square(10000.)) return TEXT("saro");
+		return TEXT("road");
+	}
 }
 
 US47Main* US47Main::Get(const UObject* WorldContext)
@@ -341,10 +454,21 @@ void US47Main::Step(double Dt)
 	// the player's strain (after the flashlight: a lit lamp is one thing it reads)
 	if (!Stress) Stress = MakeShared<FS47Stress>(this);
 	Stress->Step(Dt);
+	const FName CountyZone = S47CountyAudio::Zone(this);
+	const bool bCounty = !CountyZone.IsNone();
+	const bool bCountyField = bCounty && CountyZone != TEXT("saro") && World && !World->bDriving;
+	if (bCountyField)
+	{
+		// Do not feed the previous frame's room flag back into the enclosure test.
+		const bool bInside = S47CountyAudio::Indoors(this);
+		const FString Acoustic = bInside ? TEXT("room") : TEXT("yard");
+		if (Space != Acoustic) { Space = Acoustic; Audio->SetSpace(Space); }
+	}
+	if (bCounty && Mode == EMode::Play && !Radio && Audio->Ctx) InitRadio();
 	// main.ts radioStep: the car's and the diner's receivers, the radio, the trip's radio
 	if (Mode == EMode::Play && !bOpening) RadioStep(Dt);
 	// main.ts: the night outside (core/ambience.ts) heard from where the player stands
-	if (Mode == EMode::Play) Audio->NightLife(float(ModalOpen() ? 0.0 : Dt), P, Story ? Story->Clock() : 0.0);
+	if (Mode == EMode::Play) Audio->NightLife(float(ModalOpen() ? 0.0 : Dt), bCounty ? S47CountyAudio::Listener(this) : P, bCounty && Freeform ? Freeform->Clock() : Story ? Story->Clock() : 0.0);
 	// main.ts: the music by cue (core/score.ts)
 	if (Mode == EMode::Play && Score && !bOpening)
 	{
@@ -391,11 +515,12 @@ void US47Main::Step(double Dt)
 	// main.ts: the acoustic space, from where the player stands
 	FString Sp;
 	if (World && World->bDriving) Sp = US47Audio::CabSpaceOn() ? TEXT("cab") : TEXT("lab"); // SOUND-SPACE-20261202: the cab its own muffled space
+	else if (bCountyField) Sp = Space;
 	else if (World && (World->Area == TEXT("station01") || World->Area == TEXT("room6") || World->Area == TEXT("diner"))) Sp = World->Indoors(P) ? TEXT("room") : TEXT("yard");
 	else if (Web)
 	{
 		static const TCHAR* Indoors[] = { TEXT("room.bounds"), TEXT("annex.zone.southDoor"), TEXT("annex.zone.corridor"), TEXT("annex.zone.recordsDoor"), TEXT("annex.zone.records") };
-		bool bIn = Web->Rect(TEXT("world.motel.zones[2]")).Contains(P);
+		bool bIn = !bCounty && Web->Rect(TEXT("world.motel.zones[2]")).Contains(P);
 		for (const TCHAR* B : Indoors) bIn |= Web->Rect(B).Contains(P);
 		bIn |= Office && Office->Contains(P);
 		bIn |= S47SaroInterior::ContainsPassingBay(Web, P);
@@ -507,7 +632,7 @@ void US47Main::InitRadio()
 	Radio->OnLine = [this](const FString& Id, const FString& Text, const FString& By, TOptional<double> Duration)
 	{
 		const bool bCar = CarRadio->Live() && !CarRadio->Carrying() && CarRadio->Station == Id && bCarNear;
-		const bool bDiner = DinerRadio->Live() && DinerRadio->Power > 0.5 && DinerRadio->Station == Id && World && !World->bDriving && Player && FVector::Distance(Player->Pos, CounterAt) < 12;
+		const bool bDiner = DinerRadio->Live() && DinerRadio->Power > 0.5 && DinerRadio->Station == Id && World && !World->bDriving && Player && FVector::Distance(S47CountyAudio::Places(this) ? S47CountyAudio::Listener(this) : Player->Pos, CounterAt) < 12;
 		if (Mode != EMode::Play || (Story && Story->IsCinematic()) || !(bCar || bDiner)) return;
 		if (Radio->Stations[Id]->Strength(Radio->Clock, Radio->Time) < 0.35) return;
 		const FString Caption = By.IsEmpty() ? FString::Printf(TEXT("RADIO: \"%s\""), *Text) : FString::Printf(TEXT("RADIO, %s: \"%s\""), *By, *Text);
@@ -558,17 +683,41 @@ void US47Main::RadioStep(double Dt)
 {
 	if (!Radio || !World || !Player) return;
 	FS47Truck* Tr = World->TruckHere();
-	if (Tr) { RadioAt = Tr->Group.WorldPosition(); RadioAt.Y += 1.05; }
+	const auto* Sites = S47CountyAudio::Places(this);
+	const FVector Ear = Sites ? S47CountyAudio::Listener(this) : Player->Pos;
+	if (Sites && Tr && !Tr->IsValid()) Tr = nullptr;
+	if (Sites && Tr)
+	{
+		// The active dash follows the parked or driven Jeep, including its pitch and roll.
+		const FVector Mount = Tr->Jeep2Cab() ? FVector(.435,1.331,-.116) : Tr->JeepCabReady() ? FVector(.20,1.095,-.125)
+			: FVector(.14,1.06,-.4) + (Tr->TripoJeep() ? FVector(0,.115,.242) : FVector::ZeroVector);
+		RadioAt = Tr->Group.LocalToWorld(Mount);
+	}
+	else if (Tr) { RadioAt = Tr->Group.WorldPosition(); RadioAt.Y += 1.05; }
 	CarRadio->Pos = Tr ? TOptional<FVector>(RadioAt) : TOptional<FVector>();
 	CarRadio->Power = (World->bDriving ? World->Trouble.RadioLevel() : 1) * (!World->bDriving && Space == TEXT("room") ? 0.3 : 1);
 	CarRadio->Muffle = World->bDriving ? 0 : 1;
 	if (Tr) Tr->SetRadio(S47Radio::DialX(S47Radio::Freq(CarRadio->Station)), CarRadio->bOn || CarRadio->Carrying());
-	bCarNear = Tr && (World->bDriving || FVector::Distance(Player->Pos, RadioAt) < 7);
-	const FS47Obj Counter = Web ? Web->Obj(TEXT("world.diner.proxies.counter")) : FS47Obj(); bool bDinerOn = false;
-	if (Counter && (World->Area == TEXT("diner") || World->Area == TEXT("road")))
+	bCarNear = Tr && (World->bDriving || FVector::Distance(Ear, RadioAt) < 7);
+	bool bDinerOn = false;
+	bool bCounter = false;
+	if (Sites)
 	{
-		CounterAt = Counter.WorldPosition();
-		const bool bNear = FVector::Distance(World->bDriving ? S47Three::ToThree(Player->EyeUE()) : Player->Pos, CounterAt) < 60;
+		if (const AActor* Floor = Sites->Diner.Get())
+		{
+			// The editable diner floor is the local datum until a counter is installed.
+			CounterAt = S47Three::ToThree(Floor->GetActorTransform().TransformPositionNoScale(FVector(0.,0.,105.)));
+			bCounter = true;
+		}
+	}
+	else if (Web && (World->Area == TEXT("diner") || World->Area == TEXT("road")))
+	{
+		const FS47Obj Counter = Web->Obj(TEXT("world.diner.proxies.counter"));
+		if (Counter) { CounterAt = Counter.WorldPosition(); bCounter = true; }
+	}
+	if (bCounter)
+	{
+		const bool bNear = FVector::Distance(World->bDriving ? S47Three::ToThree(Player->EyeUE()) : Ear, CounterAt) < 60;
 		const FString St = Radio->Stations[TEXT("caliche")]->OnAir() ? TEXT("caliche") : Radio->Stations[TEXT("roswell")]->OnAir() ? TEXT("roswell") : FString();
 		if (bNear && !St.IsEmpty()) { bDinerOn = true; DinerRadio->Set(true, St); }
 	}
@@ -578,9 +727,10 @@ void US47Main::RadioStep(double Dt)
 	if (!RadioTest.IsEmpty()) { CarRadio->Set(true, RadioTest); CarRadio->Pos = S47Three::ToThree(Player->EyeUE()); CarRadio->Power = 1; CarRadio->Muffle = 0; bCarNear = true; }
 	// NIGHT-RADIO-20261109: in Freeform 1420 is Earl's Night Line from eight to four, made for the night (S47NightLine).
 	if (IsFreeform() != bool(Radio->NightLineIn)) Radio->NightLineIn = IsFreeform() ? TFunction<bool(FS47NightLineIn&)>([this](FS47NightLineIn& In) { return S47NightLine::Fill(this, In); }) : TFunction<bool(FS47NightLineIn&)>();
-	Radio->Update(Dt, Story ? Story->Clock() : 0);
-	if (TripRadio) TripRadio->Update({World->TripNow(), Story ? Story->ChapterKey : FString(), Story ? Story->Clock() : 0, World->bDriving && CarRadio->Live() && !(Story && Story->IsCinematic()) ? CarRadio->Station : FString()});
-	bRadioHeard = (CarRadio->Live() && bCarNear) || (DinerRadio->Live() && !World->bDriving && FVector::Distance(Player->Pos, CounterAt) < 12);
+	const double RadioClock = Sites && Freeform ? Freeform->Clock() : Story ? Story->Clock() : 0;
+	Radio->Update(Dt, RadioClock);
+	if (TripRadio) TripRadio->Update({World->TripNow(), Story ? Story->ChapterKey : FString(), RadioClock, World->bDriving && CarRadio->Live() && !(Story && Story->IsCinematic()) ? CarRadio->Station : FString()});
+	bRadioHeard = (CarRadio->Live() && bCarNear) || (DinerRadio->Live() && !World->bDriving && FVector::Distance(Ear, CounterAt) < 12);
 	if (!RadioTest.IsEmpty() && !bRadioTestLogged && CarRadio->Live() && Radio->Stations[RadioTest]->Awake())
 	{
 		bRadioTestLogged = true;

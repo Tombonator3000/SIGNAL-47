@@ -29,6 +29,7 @@
 #include "RenderTimer.h"
 #include "S47Three.h"
 #include "S47Sky.h"
+#include "S47CountyMap.h"
 #include "S47Wind.h"
 #include "S47Weather.h"
 #include "S47Geo.h"
@@ -680,7 +681,7 @@ void AS47Web::SetSkyLighting(float Daylight, const FVector& SunDirection, float 
 	const auto Look = LookdevEnvironmentNow();
 	// Only the active Roswell view loses native ground fill; the living sky keeps its own curves.
 	const float FinaleLight = CurrentArea == TEXT("roswell") ? 1.f - FinaleGroundShade : 1.f;
-	const float Caliche = float(S47CalicheVisualWeight(HighwayMapEye(S47Three::ToThree(Eye))));
+	const float Caliche = float(S47CountyMap::TownLightWeight(this, S47Three::ToThree(Eye)));
 	// Golden hour belongs to the low western sun, with no grading applied to the night.
 	const float Golden = FMath::Clamp(Evening * 4.f, 0.f, 1.f) *
 		(1.f - FMath::SmoothStep(.035f, .18f, float(SunDirection.Y)));
@@ -839,7 +840,7 @@ void AS47Web::UpdateNativeFog()
 	LightingFog->SetVolumetricFogAlbedo(Look.FogAlbedo.ToFColor(false));
 	// FogExp2 is not a physical extinction coefficient. Match its thin night air near eye level,
 	// with a long view distance; local lamps and beams now scatter through the actual volume.
-	const float Caliche = float(S47CalicheVisualWeight(HighwayMapEye(S47Three::ToThree(Eye))));
+	const float Caliche = float(S47CountyMap::TownLightWeight(this, S47Three::ToThree(Eye)));
 	// a developer event's fog (S47DevEvents.h) holds over the night's own until it is set back
 	// WEATHER-20261108: the day's sand, haze or shower where the player is (S47Weather::Live, Freeform only), over the night's own
 	const S47Weather::FLive& Weather = S47Weather::Live();
@@ -1030,7 +1031,7 @@ void AS47Web::UpdateNativeLighting()
 	const float Twilight = CurrentArea == TEXT("roswell") ? 0.f : FMath::Clamp(SkyTwilight, 0.f, 1.f);
 	int32 MoonsUp = 0;   // (the road's and the diner's stand together: the fill must not count twice there)
 	for (const FLightRef& R : Lights) if (const UDirectionalLightComponent* Moon = Cast<UDirectionalLightComponent>(R.L.Get())) MoonsUp += R.Base > 0 && Moon->IsVisible();
-	const float TwilightEach = Twilight * TwilightGain * FMath::Lerp(1.f, .4f, float(S47CalicheVisualWeight(HighwayMapEye(S47Three::ToThree(Eye))))) / float(FMath::Max(MoonsUp, 1));
+	const float TwilightEach = Twilight * TwilightGain * FMath::Lerp(1.f, .4f, float(S47CountyMap::TownLightWeight(this, S47Three::ToThree(Eye)))) / float(FMath::Max(MoonsUp, 1));
 	// Where the glow comes from: over the set sun (azimuth 281 at dusk, 79 at dawn), CvDuskEl degrees up. In UE terms, the way its light travels.
 	const FQuat GlowRot = S47Three::DirToUE(-S47SkyDir(bTwilightWest ? 281 : 79, FMath::Clamp(CvDuskEl.GetValueOnGameThread(), 2.f, 70.f))).Rotation().Quaternion();
 	const FLinearColor MoonBlue(0.40f, 0.55f, 1.f);
@@ -1039,7 +1040,7 @@ void AS47Web::UpdateNativeLighting()
 	{
 		// Keep each area's original moon direction; the sun is driven by the living sky above.
 		// MOON-20261108: the moon's phase and height (SkyMoon, 1 at a half moon: the night as approved).
-		const float LocalMoon = SkyMoon * FMath::Lerp(0.055f * NightBase() * MoonFloor(), 0.24f, float(S47CalicheVisualWeight(HighwayMapEye(S47Three::ToThree(Eye)))));
+		const float LocalMoon = SkyMoon * FMath::Lerp(0.055f * NightBase() * MoonFloor(), 0.24f, float(S47CountyMap::TownLightWeight(this, S47Three::ToThree(Eye))));
 		// Lightning keeps its authored brightness; only the moon baseline receives the gain.
 		const float MoonOwn = LocalMoon * (1.f - SkyDawn) * Look.MoonGain + SkyFlash * 0.8f;
 		Moon->SetIntensity(R.Base > 0 ? (MoonOwn + TwilightEach) * FinaleLight : 0.f);
@@ -1067,7 +1068,7 @@ void AS47Web::UpdateNativeLighting()
 	// The blue of the rest of the sky: what is turned from the glow, the houses' shaded walls and the shadows of the bushes, gets a deep,
 	// soft blue from high over the other side. Shadowed, so it stays out of the rooms as the moons do; there only while the twilight lasts.
 	{
-		const float BlueEach = Twilight * FMath::Max(0.f, CvDuskBlue.GetValueOnGameThread()) * FMath::Lerp(1.f, .4f, float(S47CalicheVisualWeight(HighwayMapEye(S47Three::ToThree(Eye)))));
+		const float BlueEach = Twilight * FMath::Max(0.f, CvDuskBlue.GetValueOnGameThread()) * FMath::Lerp(1.f, .4f, float(S47CountyMap::TownLightWeight(this, S47Three::ToThree(Eye))));
 		const bool bBlue = BlueEach > .002f && MoonsUp > 0;
 		UDirectionalLightComponent* B = DuskBlue.Get();
 		if (bBlue && !B)
@@ -1102,7 +1103,7 @@ void AS47Web::UpdateNativeLighting()
 	FS47SaroLight::Sweep();
 	// Keep nearby C6 geometry inside the existing 15km exclusion. Recapture remains throttled below.
 	UpdateFinaleSkyCapture();
-	const float CalicheSky = float(S47CalicheVisualWeight(HighwayMapEye(S47Three::ToThree(Eye))));
+	const float CalicheSky = float(S47CountyMap::TownLightWeight(this, S47Three::ToThree(Eye)));
 	const bool bCalicheBoundary = (CalicheSky == 0.f && CapturedCaliche > 0.f) || (CalicheSky == 1.f && CapturedCaliche < 1.f);
 	if (NightSky && !NightSky->bRealTimeCapture && LightingRunTime > 2 && LightingRunTime - SkyCaptureTime > 2 && (!bSkyCaptured || FMath::Abs(CapturedDawn - SkyDawn) > 0.08f || FMath::Abs(CapturedCaliche - CalicheSky) > 0.08f || bCalicheBoundary))
 	{
