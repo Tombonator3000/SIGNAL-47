@@ -3298,9 +3298,22 @@ bool FS47CountyPumpTest::RunTest(const FString&)
  Main->Inter->UseId(Key);
  TestTrue(TEXT("Jeep still at SARO, no sale"),!Field.PumpActive() && Main->Freeform->Budget()==Cash && Field.VehicleFuel()==Fuel);
  const FTransform& Frame=Regular->GetComponentTransform();
- FVector Park=S47Three::ToThree(Frame.TransformPosition(FVector(350.,0.,0.)));
+ // Park between the two dispensers so a rejection cannot be explained by truck distance.
+ const FVector Mid=(Frame.GetLocation()+Diesel->GetComponentLocation())*.5;
+ FVector Park=S47Three::ToThree(Mid+Frame.GetUnitAxis(EAxis::X)*330.);
  Park.Y=Main->Player->FloorY;
  Main->World->SaroTruck()->SetParkPose(Park,0.);
+ for(auto* Body : {Regular,Diesel})
+ {
+  const FVector At=S47Three::ToThree(Body->GetComponentLocation());
+  const FVector Truck=Main->World->ServicePosition();
+  if(!TestTrue(TEXT("Both pumps in range of parked Jeep"),FVector2D(At.X-Truck.X,At.Z-Truck.Z).Size()<=4.5
+     && FMath::Abs(At.Y-Truck.Y)<1.))return false;
+ }
+ if(!TestEqual(TEXT("Diesel visible with Jeep"),PickAt(Diesel),Wrong))return false;
+ Main->Inter->UseId(Wrong);
+ if(!TestTrue(TEXT("Diesel rejected with Jeep present"),!Field.PumpActive() && Main->Freeform->Budget()==Cash
+     && Field.VehicleFuel()==Fuel))return false;
  if (!TestEqual(TEXT("Regular remains visible with Jeep present"),PickAt(Regular),Key)) return false;
  Main->Inter->UseId(Key);
  if (!TestTrue(TEXT("Pump starts"),Field.PumpActive())) return false;
