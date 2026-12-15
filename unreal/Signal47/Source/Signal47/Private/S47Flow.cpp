@@ -1993,7 +1993,8 @@ namespace
     case 21:
     {
      if (Time<.5) break;
-     UE_LOG(LogS47Flow,Display,TEXT("S47 Journey mailbox eye=%s ray=%s"),*P.EyeUE().ToString(),*P.ForwardUE().ToString());
+     UE_LOG(LogS47Flow,Display,TEXT("S47 Journey mailbox floor=%.4f eye=%s ray=%s"),P.FloorY,*P.EyeUE().ToString(),*P.ForwardUE().ToString());
+     if (FMath::Abs(P.FloorY)>.03 || FMath::Abs(P.EyeUE().Z-162.)>3.) return TEXT("operator not on visible grade");
      if (!Use(TEXT("ff:mail:box"),FVector::ZeroVector)) return TEXT("missed mailbox");
      Next(1); break;
     }

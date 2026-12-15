@@ -18,6 +18,8 @@ namespace S47CountyMap
 
 	double TownLightWeight(const AS47Web* Web, const FVector& EyeThree);
 	bool IsCountyE(const UWorld* World);
+	// Structural surfaces only. Open walking zones do not define a floor in E.
+	TOptional<double> StationStructure(double X, double Z);
 	// Returns only a visible AlwaysLoaded level of the named source in this world.
 	ULevel* FindLayer(const UWorld* World, const TCHAR* Package);
 }

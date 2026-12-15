@@ -1,4 +1,5 @@
 #include "S47Night.h"
+#include "S47CountyMap.h"
 #include "S47SaroWallWatch.h"
 #include "S47Moths.h"
 #include "S47EastWing.h"
@@ -467,6 +468,26 @@ TFunction<double(double, double)> US47Night::FreeformGhostGround(bool bSceneKnow
 	return SceneGround;
 }
 
+TOptional<double> S47CountyMap::StationStructure(double X, double Z)
+{
+	// the slopes: the fire exit's ramp, the truck ramp (a little past its foot), the steps
+	struct FSlope { FR R; bool bX; double Low, High; };
+	const FSlope SLOPES[] = {
+		{ { RAMP.X0, RAMP.X1, RAMP.Z0 - 0.1, RAMP.Z1 + 0.1 }, true, RAMP.X0, RAMP.X1 },
+		{ { TRUCK_RAMP.MinX, TRUCK_RAMP.MaxX, TRUCK_RAMP.Top, TRUCK_RAMP.Foot + 0.1 }, false, TRUCK_RAMP.Foot, TRUCK_RAMP.Top },
+		{ { STEPS.X0 - 0.1, STEPS.X1, STEPS.Z0, STEPS.Z1 }, true, STEPS.X0 - 0.1, STEPS.X1 },
+	};
+	for (const FSlope& S : SLOPES)
+	{
+		if (!Within(S.R, X, Z)) continue;
+		const double V = S.bX ? X : Z;
+		const double K = FMath::Clamp((V - S.Low) / (S.High - S.Low), 0.0, 1.0);
+		return GROUND * (1 - K);
+	}
+	for (const FR& B : RAISED) if (Within(B, X, Z)) return 0.;
+	return {};
+}
+
 double US47Night::SaroFloorAt(const AS47Web* Web, double X, double Z)
 {
  double SeamY=0;if(S47SaroSeam::Height(Web,X,Z,SeamY))return SeamY;
@@ -491,21 +512,7 @@ double US47Night::SaroFloorAt(const AS47Web* Web, double X, double Z)
 		K = K <= 0 ? 0 : K >= 1 ? 1 : K * K * (3 - 2 * K);
 		return GROUND + (S47RoadShape::HighwayTop(X + S47Geo::SARO_IN_ROAD.X, Z + S47Geo::SARO_IN_ROAD.Z) - GROUND) * K;
 	}
-	// the slopes: the fire exit's ramp, the truck ramp (a little past its foot), the steps
-	struct FSlope { FR R; bool bX; double Low, High; };
-	const FSlope SLOPES[] = {
-		{ { RAMP.X0, RAMP.X1, RAMP.Z0 - 0.1, RAMP.Z1 + 0.1 }, true, RAMP.X0, RAMP.X1 },
-		{ { TRUCK_RAMP.MinX, TRUCK_RAMP.MaxX, TRUCK_RAMP.Top, TRUCK_RAMP.Foot + 0.1 }, false, TRUCK_RAMP.Foot, TRUCK_RAMP.Top },
-		{ { STEPS.X0 - 0.1, STEPS.X1, STEPS.Z0, STEPS.Z1 }, true, STEPS.X0 - 0.1, STEPS.X1 },
-	};
-	for (const FSlope& S : SLOPES)
-	{
-		if (!Within(S.R, X, Z)) continue;
-		const double V = S.bX ? X : Z;
-		const double K = FMath::Clamp((V - S.Low) / (S.High - S.Low), 0.0, 1.0);
-		return GROUND * (1 - K);
-	}
-	for (const FR& B : RAISED) if (Within(B, X, Z)) return 0;
+	if (const auto Floor = S47CountyMap::StationStructure(X,Z)) return *Floor;
 	// the ground's zones (Grounds.ts this.ground, in the export)
 	if (Web)
 	{

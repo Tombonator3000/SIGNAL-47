@@ -1856,16 +1856,17 @@ double US47World::LandY(double X, double Z)
    const auto* Drive = static_cast<const FArrivalSaroDrive*>(L->Area.Get());
    if (Drive && Drive->CountyActive())
    {
-    // The authored driveway crosses legacy outdoor walking zones. Give only
-    // its actual footprint precedence over the old -0.60 m desert floor.
+    // Keep interior and structural floors, not the synthetic desert height of
+    // overlapping web walk zones. The visible access crosses the old apron.
+    const double Native = std::numeric_limits<double>::quiet_NaN();
+    if (S47SaroSave::InStationAt(M,FVector(X,0.,Z))) return Native;
+    if (S47CountyMap::StationStructure(X,Z).IsSet())
+     return US47Night::SaroFloorAt(M->Web,X,Z);
     FCountyGround::FSample Ground;
     const bool Found=Drive->County.Sample(X,Z,Ground, M && M->Player ? M->Player->FloorY : -500.);
     if (Found && Ground.bApproach) return Ground.Height;
-    if (!Drive->StationPaving(X,Z))
-    {
-     if (S47SaroSave::OnStationGround(X,Z) && InZone(X,Z)) return std::numeric_limits<double>::quiet_NaN();
-     return Found ? Ground.Height : std::numeric_limits<double>::quiet_NaN();
-    }
+    if (Drive->StationPaving(X,Z)) return Native;
+    return Found ? Ground.Height : Native;
    }
   }
  }
