@@ -2,6 +2,7 @@
 #include "S47CountyMap.h"
 #include "S47SaroSave.h"
 #include "Engine/Level.h"
+#include "Engine/OverlapResult.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "S47FarmWindmill.h"
@@ -117,7 +118,28 @@ namespace
    }
   }
 
-  bool Sample(double X, double Z, FSample& Out) const
+  static bool IsSite(const AActor* A)
+  {
+   return A && A->Tags.ContainsByPredicate([](FName Id) { return Id.ToString().StartsWith(TEXT("S47County.")); });
+  }
+
+  bool SiteBlocked(double X, double Z, double Floor, double Radius, double Head, double Yaw = 0., double Length = 0.) const
+  {
+   UWorld* World = Scene.Get();
+   if (!World) return true;
+   // Probe above a single step. Narrow stairs should not be blocked by the next riser.
+   const double Lower = Length > 0. ? .28 : .3;
+   const double HalfZ = .5 * (Head - Lower);
+   const FCollisionShape Shape = Length > 0.
+    ? FCollisionShape::MakeBox(FVector(Radius,Length,HalfZ)*100.)
+    : FCollisionShape::MakeCapsule(float(Radius*100.), float(HalfZ*100.));
+   TArray<FOverlapResult> Over;
+   World->OverlapMultiByChannel(Over, S47Three::ToUE(X, Floor+HalfZ+Lower, Z),
+    FQuat(FVector::UpVector,-Yaw), ECC_Visibility, Shape, FCollisionQueryParams(SCENE_QUERY_STAT(S47CountyBody), false));
+   return Over.ContainsByPredicate([](const FOverlapResult& Hit){return Hit.bBlockingHit && IsSite(Hit.GetActor());});
+  }
+
+  bool Sample(double X, double Z, FSample& Out, TOptional<double> Feet = {}) const
   {
    UWorld* World = Scene.Get();
    if (!World || !FMath::IsFinite(X) || !FMath::IsFinite(Z)) return false;
@@ -169,6 +191,21 @@ namespace
      Out.Surface = !bLane ? FS47Surface{ES47SurfaceKind::Gravel, .85, 22., .3}
       : bAsphalt ? FS47Surface{ES47SurfaceKind::Asphalt, 1., 30., .05}
       : FS47Surface{ES47SurfaceKind::Gravel, .75, 18., .4};
+    }
+   }
+   if (Feet.IsSet() && FMath::Abs(Feet.GetValue()-Out.Height)<5.)
+   {
+    // Select the highest accessible tread, not the roof or the storey above.
+    const double Reference = Feet.GetValue();
+    for (const auto& Hit : Hits)
+    {
+     if (!IsSite(Hit.GetActor()) || Hit.bStartPenetrating || Hit.ImpactNormal.Z < .8) continue;
+     const double Floor = Hit.ImpactPoint.Z*.01;
+     if (Floor <= Reference+.301 && Floor > Out.Height)
+     {
+      Out.Height = Floor;
+      Out.Up = Hit.ImpactNormal.Z;
+     }
     }
    }
    return true;
@@ -268,6 +305,11 @@ namespace
    {
     FCountyGround::FSample Ground;
     if (!County.Sample(X,Z,Ground) || Ground.Up < .85) return true;
+    const US47Main* Main = Owner.Get();
+    const auto* Cab = Main && Main->World ? Main->World->CabDrive() : nullptr;
+    const auto* Vehicle = Main && Main->World ? Main->World->SaroTruck() : nullptr;
+    if (Cab && Vehicle ? County.SiteBlocked(X,Z,Ground.Height,Vehicle->HalfWidth(),1.96,Cab->Heading,Vehicle->HalfLength())
+                       : County.SiteBlocked(X,Z,Ground.Height,.9,2.1)) return true;
     // Keep the wheelbase on the Landscape at its outer edge and at holes.
     for (const FVector2D Offset : {FVector2D(2.,0.), FVector2D(-2.,0.), FVector2D(0.,2.), FVector2D(0.,-2.)})
     {
@@ -1766,7 +1808,7 @@ double US47World::LandY(double X, double Z)
     // Local floors, door steps and interior zones still belong to the station.
     if (S47SaroSave::OnStationGround(X,Z) && InZone(X,Z)) return std::numeric_limits<double>::quiet_NaN();
     FCountyGround::FSample Ground;
-    return Drive->County.Sample(X,Z,Ground) ? Ground.Height : std::numeric_limits<double>::quiet_NaN();
+    return Drive->County.Sample(X,Z,Ground, M && M->Player ? M->Player->FloorY : -500.) ? Ground.Height : std::numeric_limits<double>::quiet_NaN();
    }
   }
  }
@@ -1814,12 +1856,13 @@ bool US47World::OnLand(double X, double Z, const FString& InArea)
 			if (Drive && Drive->CountyActive())
 			{
 				FCountyGround::FSample Ground;
-				if (!Drive->County.Sample(X,Z,Ground) || Ground.Up < .8) return false;
+				if (!Drive->County.Sample(X,Z,Ground,M->Player->FloorY) || Ground.Up < .8) return false;
+				if (Drive->County.SiteBlocked(X,Z,Ground.Height,M->Player->Radius,M->Player->bCrouch ? 1.25 : 1.80)) return false;
 				const double Radius = M->Player->Radius;
 				for (const FVector2D D : {FVector2D(-Radius,-Radius), FVector2D(-Radius,Radius), FVector2D(Radius,-Radius), FVector2D(Radius,Radius)})
 				{
 					FCountyGround::FSample Side;
-					if (!Drive->County.Sample(X+D.X,Z+D.Y,Side) || Side.Up < .8 || FMath::Abs(Side.Height-Ground.Height) > .3) return false;
+					if (!Drive->County.Sample(X+D.X,Z+D.Y,Side,Ground.Height) || Side.Up < .8 || FMath::Abs(Side.Height-Ground.Height) > .301) return false;
 				}
 				for (const FS47Obstacle& O : Drive->Obstacles)
 					if (S47OpenLand::ObstacleHoldsOnFoot(A,O,X,Z,Radius,false,FVector::ZeroVector,M->Web.Get())) return false;
@@ -3346,6 +3389,101 @@ bool FS47CountyGroundTest::RunTest(const FString&)
  TestTrue(TEXT("Elevation span"), High-Low > 80.);
  TestTrue(TEXT("Drive controller moves on gate"), Moved>3.);
  TestTrue(TEXT("Missing ground blocks travel"), Drive->Blocked(10000.,10000.));
+ if (FParse::Param(FCommandLine::Get(), TEXT("S47CountySites")))
+ {
+  AS47Walker* Player = Main->Player.Get();
+  if (!TestNotNull(TEXT("Freeform walker"), Player)) return false;
+  TMap<FString,AActor*> Sites;
+  for (AActor* Actor : Scene->PersistentLevel->Actors)
+  {
+   if (!IsValid(Actor) || !FCountyGround::IsSite(Actor)) continue;
+   for (FName Tag : Actor->Tags)
+   {
+    FString Name = Tag.ToString();
+    if (!Name.RemoveFromStart(TEXT("S47County."))) continue;
+    if (Sites.Contains(Name)) { AddError(TEXT("Repeated ID ")+Name); return false; }
+    Sites.Add(Name,Actor);
+   }
+  }
+  auto Top = [](const AActor* Part) { return (Part->GetActorLocation().Z + 50.*Part->GetActorScale3D().Z)*.01; };
+  int32 Open = 0;
+  const double OriginalFloor = Player->FloorY;
+  auto Passage = [&](const FString& DoorName, const FString& FloorName)
+  {
+   auto* Door = Sites.FindRef(DoorName);
+   auto* Floor = Sites.FindRef(FloorName);
+   if (!Door || !Floor) { AddError(TEXT("No door/floor: ") + DoorName + TEXT("/") + FloorName); return; }
+   const FVector At = S47Three::ToThree(Door->GetActorLocation());
+   Player->FloorY = Top(Floor);
+   const double Surface = Player->GroundAt(At.X,At.Z,Player->FloorY);
+   if (!Player->Walkable(At.X,At.Z) || !Main->World->OnLand(At.X,At.Z) || FMath::Abs(Surface-Player->FloorY)>.03)
+   {
+    AddError(FString::Printf(TEXT("%s blocked or wrong floor at %s expected %.3f measured %.3f"),
+     *DoorName,*At.ToString(), Player->FloorY,Surface));
+    return;
+   }
+   ++Open;
+  };
+  for (auto Id : {TEXT("E1a"),TEXT("E1b"),TEXT("E2"),TEXT("E3"),TEXT("E4")})
+   Passage(FString(TEXT("Town.Cinema.Header."))+Id,TEXT("Town.Cinema.Floor"));
+  for (auto Id : {TEXT("E1"),TEXT("E2"),TEXT("E3")})
+  {
+   Passage(FString(TEXT("Town.Sheriff.Header."))+Id,TEXT("Town.Sheriff.Floor"));
+   Passage(FString(TEXT("Town.School.Header."))+Id,TEXT("Town.School.Floor"));
+  }
+  Passage(TEXT("Town.School.Header.E4"),TEXT("Town.School.Basement.Floor"));
+  for (auto Id : {TEXT("D01"),TEXT("D02"),TEXT("D03"),TEXT("D04"),TEXT("D05")})
+   Passage(FString(TEXT("Town.Diner.Header."))+Id,TEXT("Town.Diner.Floor"));
+  for (const FString Place : {TEXT("Town.Church"),TEXT("Ranch.House"),TEXT("TrailerPark.Home01"),TEXT("oldPump.Shed"),
+                              TEXT("loneTrailer.Trailer"),TEXT("testSite.Control"),TEXT("Motel.Office")})
+   for (auto Side : {TEXT(".North.Header1"),TEXT(".South.Header1")}) Passage(Place+Side, Place+TEXT(".Floor"));
+  Passage(TEXT("Motel.Wing.Header.Room06Front"),TEXT("Motel.Wing.Floor"));
+  Passage(TEXT("Motel.Wing.Header.Room06Rear"),TEXT("Motel.Wing.Floor"));
+  Passage(TEXT("Farm.House.S1_south.Header0"),TEXT("Farm.House.Floor"));
+  Passage(TEXT("Farm.House.S1_north.Header0"),TEXT("Farm.House.Floor"));
+  int32 Steps = 0;
+  if (auto* Bottom = Sites.FindRef(TEXT("Town.School.S2.Landing")))
+  {
+   Player->FloorY = Top(Bottom);
+   for (int32 I=17; I>=1; --I)
+   {
+    const FString Name = FString::Printf(TEXT("Town.School.S2.Run.%02d"),I);
+    AActor* Step = Sites.FindRef(Name);
+    if (!Step) { AddError(Name); break; }
+    const FVector At = S47Three::ToThree(Step->GetActorLocation());
+    const double Actual = Player->GroundAt(At.X,At.Z,Player->FloorY);
+    if (!Player->Walkable(At.X,At.Z) || FMath::Abs(Actual-Top(Step))>.02)
+    { AddError(FString::Printf(TEXT("%s blocked or wrong floor %.3f vs %.3f"),*Name, Actual, Top(Step))); break; }
+    Player->FloorY = Actual;
+    ++Steps;
+   }
+  }
+  TestEqual(TEXT("Exterior stair treads"),Steps,17);
+  TestEqual(TEXT("Clear thresholds"),Open,35);
+  auto* Wall = Sites.FindRef(TEXT("Town.Diner.West.End"));
+  auto* Floor = Sites.FindRef(TEXT("Town.Diner.Floor"));
+  if (Wall && Floor)
+  {
+   const FVector At = S47Three::ToThree(Wall->GetActorLocation());
+   Player->FloorY = Top(Floor);
+   TestFalse(TEXT("Wall blocks feet"),Player->Walkable(At.X,At.Z));
+   TestTrue(TEXT("Fallback parking probe blocked"),Drive->Blocked(At.X,At.Z));
+   const auto* Vehicle = Main->World->SaroTruck();
+   if (TestNotNull(TEXT("Jeep"),Vehicle))
+    for (double Heading : {0., .82})
+     TestTrue(TEXT("Wall blocks oriented Jeep"), Drive->County.SiteBlocked(At.X,At.Z,Top(Floor), Vehicle->HalfWidth(),1.96,Heading,Vehicle->HalfLength()));
+  }
+  else AddError(TEXT("Missing diner wall or floor"));
+  Player->FloorY = OriginalFloor;
+  UE_LOG(LogS47World, Display,TEXT("S47 County sites: ids=%d clear=%d stairs=%d"),Sites.Num(),Open,Steps);
+  if (!HasAnyErrors() && Floor && FParse::Param(FCommandLine::Get(), TEXT("S47CountyStreetView")))
+  {
+   const FVector At = S47Three::ToThree(Floor->GetActorLocation());
+   Player->FloorY = Top(Floor);
+   Player->Place(At.X-11.,At.Z-16.,FMath::Atan2(-11.,-16.));
+   TestTrue(TEXT("Street camera on foot"), Player->Walkable(Player->Pos.X, Player->Pos.Z));
+  }
+ }
  return !HasAnyErrors();
 }
 #endif

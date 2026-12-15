@@ -1,4 +1,8 @@
 #include "S47Places.h"
+#include "S47CountyMap.h"
+#include "Engine/Level.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/TargetPoint.h"
 #include "S47UfoTropes.h" // STUDY-20261205 (N-74a)
 #include "S47ReadableFar.h"
 #include "S47FieldRadio.h"
@@ -80,6 +84,40 @@
 #include "S47Dossier.h"
 #include "S47FieldPay.h"
 #include "S47RoomDecor.h"
+
+namespace S47CountyPlaces
+{
+ // Map owner, existing evidence identity, and the actual part reached by the use ray.
+ struct FSite { const TCHAR* Site; const TCHAR* Id; const TCHAR* Part; };
+ static constexpr FSite Sites[] = {
+  {TEXT("mine"), TEXT("mine"), TEXT("Adit.South")},
+  {TEXT("loneTrailer"), TEXT("shack"), TEXT("Shed.Cabinet")},
+  {TEXT("oldPump"), TEXT("windmill"), TEXT("Windmill.Mast")},
+  {TEXT("testSite"), TEXT("testSite"), TEXT("Control.Cabinet")}
+ };
+ static bool Active(const US47Main* Main)
+ {
+  return Main && Main->IsFreeform() && IsValid(Main->Web.Get()) && S47CountyMap::IsCountyE(Main->Web->GetWorld());
+ }
+ static bool Mapped(const FString& Id)
+ {
+  for(const auto& Site:Sites)if(Id==Site.Id)return true;
+  return false;
+ }
+ static FString Key(const FString& Id)
+ {
+  for (const auto& Site : Sites) if (Id == Site.Site) return Site.Id;
+  return Id;
+ }
+ static const FS47Places::FDef* Definition(const US47Main* Main, const FString& Id)
+ {
+  // No entry in the old random draw or legacy coordinates for the test compound.
+  static const FS47Places::FDef Test = {TEXT("testSite"), TEXT("the fenced test site"), TEXT("test site"), 0, 0,
+   TEXT("A fenced concrete pad with a control hut. Two gates face each other across the slab."),
+   TEXT("The needle swings near the fence.")};
+  return Id == Test.Id && Active(Main) ? &Test : FS47Places::Def(Id);
+ }
+}
 
 // CRIT9: the key that opens the notebook at its map, as the player has it (the pad's button with a gamepad, a rebound key), never a
 // fixed one; the notebook's own key when the map has none.
@@ -664,7 +702,7 @@ void FS47Places::Begin(const S47J::FObj& Saved)
    if(!Job.IsEmpty()&&FS47ArrayWear::Branch(Br)&&FMath::IsFinite(Az)){DeafJob=Job;DeafBranch=Br;DeafAz=FMath::Fmod(FMath::Fmod(Az,360.)+360.,360.);}
   }
  }
- for(const FString& H:S47J::Strs(Saved,TEXT("heard")))if(Def(H))HeardOf.Add(H);
+ for(const FString& H:S47J::Strs(Saved,TEXT("heard")))if(S47CountyPlaces::Definition(M,H))HeardOf.Add(H);
  DecodeReads(S47J::Nums(Saved,TEXT("rdN")),S47J::Nums(Saved,TEXT("rdXZ")),S47J::Nums(Saved,TEXT("rdF")),Reads); // N-78 (optional)
  {
   // The player's own marks on the map: x and z, two numbers each, inside the rim.
@@ -692,7 +730,9 @@ void FS47Places::Begin(const S47J::FObj& Saved)
   Held.Add(H);LastFixDay=FMath::Max(LastFixDay,H.B.Day);
  }
  if(!M||!IsValid(M->Web.Get()))return;
+ // A new Freeform session on the same E level also needs fresh weak callback guards.
  if(Scene.Get()!=M->Web.Get()){bBuilt=false;Built.Reset();}
+ else if(S47CountyPlaces::Active(M))bBuilt=false;
  Scene=M->Web;Build();
 }
 void FS47Places::Stop()
@@ -827,13 +867,17 @@ bool FS47Places::MoveMark(int32 Index,FVector2D Road)
 }
 void FS47Places::Hear(const FString& Id)
 {
- if(!Def(Id)||HeardOf.Contains(Id))return;
+ if(!S47CountyPlaces::Definition(M,Id)||HeardOf.Contains(Id))return;
  HeardOf.Add(Id);if(M)M->RequestAutosave();
  UE_LOG(LogTemp,Display,TEXT("S47: heard about %s: on the map with a question mark"),*Id);
 }
 FString FS47Places::NextUnknown(int32 Salt) const
 {
- TArray<FString> Left;for(const FDef& D:Defs())if(!AtSaro(D.Id)&&!bHasFound(D.Id)&&!HeardOf.Contains(D.Id))Left.Add(D.Id);
+ TArray<FString> Left;
+ const bool County=S47CountyPlaces::Active(M);
+ for(const FDef& D:Defs())
+  if(!AtSaro(D.Id)&&!bHasFound(D.Id)&&!HeardOf.Contains(D.Id)&&
+    (!County||Built.ContainsByPredicate([&D](const FBuilt& B){return B.Id==D.Id;})))Left.Add(D.Id);
  if(Left.IsEmpty())return FString();
  const int32 Seed=M&&M->Freeform?M->Freeform->Seed():47;
  return Left[int32(FS47NightRhythm::Roll(Seed,Salt,0x504c4143u)*Left.Num())%Left.Num()];
@@ -860,14 +904,24 @@ double FS47Places::ArcBearing(int32 Seed,double FromX,double FromZ,double ToX,do
 }
 bool FS47Places::Spot(const FString& Id,double& OutX,double& OutZ) const
 {
- const FBuilt* B=Built.FindByPredicate([&](const FBuilt& X){return X.Id==Id;});
+ const bool County=S47CountyPlaces::Active(M);
+ const FString Key=County?S47CountyPlaces::Key(Id):Id;
+ const FBuilt* B=Built.FindByPredicate([&](const FBuilt& X){return X.Id==Key;});
  if(B){OutX=B->X;OutZ=B->Z;return true;}
+ if(County&&S47CountyPlaces::Mapped(Key))return false;
  const FDef* D=Def(Id);if(!D)return false;OutX=D->X;OutZ=D->Z;return true;
 }
 bool FS47Places::Stand(const FString& Id,FVector& OutWorld,bool& bOutSeated) const
 {
  // D48-20261110: where a built place stands with its ground (Seat), for what else is drawn there (FS47Balloon).
- const FBuilt* B=Built.FindByPredicate([&](const FBuilt& X){return X.Id==Id;});if(!B)return false;
+ const bool County=S47CountyPlaces::Active(M);
+ const FString Key=County?S47CountyPlaces::Key(Id):Id;
+ const FBuilt* B=Built.FindByPredicate([&](const FBuilt& X){return X.Id==Key;});if(!B)return false;
+ if(County&&S47CountyPlaces::Mapped(Key))
+ {
+  OutWorld=S47OpenLand::FromRoad(TEXT("saro"),B->X,B->Z);
+  OutWorld.Y=B->Y;bOutSeated=B->bSeated;return true;
+ }
  const FVector Road=S47Legs::ORIGINS(TEXT("road"));
  if(InOldHouse(B->Id)){OutWorld=S47OpenLand::FromRoad(TEXT("saro"),B->X,B->Z);OutWorld.Y=B->Y;bOutSeated=B->bSeated;return true;} // T16-17: the land's metres on SARO's ground
  OutWorld=B->Id==Motel?FVector(B->X,B->Y,B->Z):FVector(Road.X+B->X,B->Y,Road.Z+B->Z);bOutSeated=B->bSeated;return true;
@@ -897,10 +951,78 @@ bool FS47Places::Build()
  if(!M||!IsValid(M->Web.Get())||!IsValid(M->Inter))return false;
  const int32 RoadRoot=M->Web->Handle(TEXT("world.legs.road.area.group")),SaroRoot=M->Web->Handle(TEXT("ext.group"));if(RoadRoot<0||SaroRoot<0)return false;
  auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));if(!Base)return false;
+ if(S47CountyPlaces::Active(M))
+ {
+  // E is a single rebased SARO leg. Keep Spot in the same road sheet as
+  // S47FieldMap::Me, and Stand in the actual game world, including altitude.
+  ULevel* Level=M->Web->GetWorld()->PersistentLevel;
+  if(!Level)return false;
+  TArray<FBuilt> Ready;
+  for(const auto& Site:S47CountyPlaces::Sites)
+  {
+   const FString Prefix=FString(TEXT("S47County."))+Site.Site+TEXT(".");
+   const FName AnchorTag(*(Prefix+TEXT("Anchor"))),PartTag(*(Prefix+Site.Part));
+   ATargetPoint* Anchor=nullptr;
+   UStaticMeshComponent* Part=nullptr;
+   for(AActor* A:Level->Actors)
+   {
+    if(!IsValid(A))continue;
+    if(A->ActorHasTag(AnchorTag))
+    {
+     if(Anchor||!A->IsA<ATargetPoint>())return false;
+     Anchor=CastChecked<ATargetPoint>(A);
+    }
+    if(A->ActorHasTag(PartTag))
+    {
+     auto* Mesh=Cast<AStaticMeshActor>(A);
+     if(Part||!Mesh||!Mesh->GetStaticMeshComponent())return false;
+     Part=Mesh->GetStaticMeshComponent();
+    }
+   }
+   if(!Anchor||!Anchor->GetRootComponent()||!Anchor->GetActorTransform().IsValid()||
+      !IsValid(Part)||!Part->IsRegistered()||!Part->GetStaticMesh()||!Part->IsQueryCollisionEnabled()||
+      !Part->IsVisible()||Part->GetOwner()->IsHidden()||Part->GetCollisionResponseToChannel(ECC_Visibility)!=ECR_Block)return false;
+   const FString Prior=M->Web->UsableAt(Part);
+   if(!Prior.IsEmpty()&&Prior!=UseId(Site.Id))return false;
+   const FVector At=S47Three::ToThree(Anchor->GetActorLocation());
+   FBuilt B;B.Id=Site.Id;B.Y=At.Y;B.bSeated=true;B.Parts.Add(Part);B.Local.Add(FVector::ZeroVector);
+   if(!S47CountyPlaces::Definition(M,B.Id)||!S47OpenLand::RoadOf(TEXT("saro"),At.X,At.Z,B.X,B.Z))return false;
+   Ready.Add(MoveTemp(B));
+  }
+  // No partial bindings if an owner was lost or duplicated in the editor.
+  // Reusing a Web keeps generated components, but each Begin needs new callbacks.
+  for(FBuilt& Entry:Ready)
+  {
+   FBuilt* Old=Built.FindByPredicate([&Entry](const FBuilt& Prior){return Prior.Id==Entry.Id;});
+   if(Old){if(Old->Parts.IsEmpty())return false;Old->Parts[0]=Entry.Parts[0];Old->X=Entry.X;Old->Y=Entry.Y;Old->Z=Entry.Z;}
+   else Built.Add(MoveTemp(Entry));
+  }
+  const TWeakPtr<uint8> Guard=Life;
+  for(const FBuilt& B:Built)
+  {
+   const FString Id=B.Id;
+   if(!S47CountyPlaces::Mapped(Id))continue;
+   FS47Interactable I;I.Id=UseId(Id);I.Range=3.;
+   I.Label=[this,Guard,Id]{
+    if(!Guard.IsValid()||!S47CountyPlaces::Active(M))return FString();
+    return FString::Printf(TEXT("%s / look closer"),S47CountyPlaces::Definition(M,Id)->Title);
+   };
+   I.Examine=I.Label;
+   I.Use=[this,Guard,Id]{if(Guard.IsValid()&&S47CountyPlaces::Active(M))Use(Id);};
+   M->Inter->Add(I);
+   M->Web->MarkBakedUsable(B.Parts[0].Get(),I.Id);
+   UE_LOG(LogTemp,Display,TEXT("S47 County place %s anchored at sheet %.2f %.2f height %.2f"),*Id,B.X,B.Z,B.Y);
+  }
+ }
+ const bool County=S47CountyPlaces::Active(M);
  const TWeakPtr<uint8> Guard=Life;
  for(const FDef& D:Defs())
  {
-  FBuilt B;B.Id=D.Id;B.X=D.X;B.Z=D.Z;
+  FBuilt* Prior=County?Built.FindByPredicate([&D](const FBuilt& Entry){return Entry.Id==D.Id;}):nullptr;
+  const bool bMapped=Prior&&S47CountyPlaces::Mapped(D.Id);
+  FBuilt B;
+  if(Prior)B=*Prior;
+  else {B.Id=D.Id;B.X=D.X;B.Z=D.Z;}
   const bool bMotel=FString(D.Id)==Motel,bSaro=AtSaro(D.Id);
   // T16-17 (→ M1): the old house's two stand inside it, where the table says (Defs), on SARO's ground: neither branch below
   if(bMotel)
@@ -913,7 +1035,7 @@ bool FS47Places::Build()
    // ALDERETE-V2-20261119: in V2 the plan's point is in the living room, by the stair's foot; the tally book lies on the kitchen table.
    const FVector T=S47FarmHouseV2::KitchenTable();B.X=T.X;B.Z=T.Z;
   }
-  else if(!InOldHouse(D.Id))
+  else if(!Prior&&!InOldHouse(D.Id))
   {
    // Off the slope and out of the sites, as near the planned spot as the land allows.
    bool bClear=false;
@@ -925,26 +1047,30 @@ bool FS47Places::Build()
    }
    UE_LOG(LogTemp,Display,TEXT("S47: place %s stands at road %.0f %.0f%s"),D.Id,B.X,B.Z,bClear?TEXT(""):TEXT(" (no clear ground found: as planned)"));
   }
-  bool bFirst=true;FS47Obj RigObj;
-  TArray<FPart> Shapes=PartsOf(D.Kind);
+  bool bFirst=!Prior;FS47Obj RigObj;
+  if(Prior&&B.RigFrom>=0)if(auto* Old=M->Inter->Get(RigUseId(D.Id)))RigObj=Old->Object;
+  TArray<FPart> Shapes;
+  if(!Prior)Shapes=PartsOf(D.Kind);
   // D48-20261110: on the first days the windmill shows what was done to it, its head turned toward the bearing from SARO
-  if(M->Freeform&&Traced(D.Id,M->Freeform->Seed(),M->Freeform->Day()))
+  // On E the baked mast is part zero. Reserve the traces before the rig even on a late
+  // load, since a subsequent new game can reuse this Web. Step gates them by day.
+  if((!Prior||(bMapped&&B.TraceFrom<0))&&M->Freeform&&Traced(D.Id,M->Freeform->Seed(),bMapped?1:M->Freeform->Day()))
   {
    double Sx=0,Sz=0;SaroRoad(Sx,Sz);
    B.HeadAz=ArcBearing(M->Freeform->Seed(),Sx,Sz,B.X,B.Z,SpreadFor(0));
-   B.TraceFrom=MillTraces(Shapes,B.HeadAz);
+   B.TraceFrom=B.Parts.Num()+MillTraces(Shapes,B.HeadAz);
   }
   // LAND-PLACES-WINDMILL-20261114: the model (S47LandWindmill) stands in for the windmill's eight basic shapes and the first days'
   // wire and plate of bare ground (the model has its own wire, and trampled ground under it always) while its assets are in the build. The shapes are still built (the place's handle, its node and the order of its parts are
   // what the rest goes by) and are hidden, with nothing left to point at where nothing is drawn; without the assets they show as ever.
   // FIELD-SOURCES-20261114 trinn 2: the transmitter's rig, after every other part (hidden until it stands there)
   const int32 RigAt=Shapes.Num();
-  if(RigAt>0&&RigFits(D.Id))Shapes.Append(RigParts());
-  const bool bMillModel=FString(D.Id)==TEXT("windmill")&&S47LandWindmill::Available();
+  if((RigAt>0||(bMapped&&B.RigFrom<0))&&RigFits(D.Id))Shapes.Append(RigParts());
+  const bool bMillModel=!bMapped&&FString(D.Id)==TEXT("windmill")&&S47LandWindmill::Available();
   // LAND-PLACES-LINESHACK-20261114: the same for the line shack's four shapes (S47LandLineShack draws the model and tells
   // S47LandPlaceFixes its box and window, so the lamp, the lights and the walk boxes go by it)
-  const bool bShackModel=FString(D.Id)==TEXT("shack")&&S47LandLineShack::Available();
-  const bool bMineModel=FString(D.Id)==TEXT("mine")&&S47LandMine::Available();   // LAND-PLACES-MINE-20261114: the mine's seven shapes, the same way
+  const bool bShackModel=!bMapped&&FString(D.Id)==TEXT("shack")&&S47LandLineShack::Available();
+  const bool bMineModel=!bMapped&&FString(D.Id)==TEXT("mine")&&S47LandMine::Available();   // LAND-PLACES-MINE-20261114: the mine's seven shapes, the same way
   const bool bCairnModel=FString(D.Id)==TEXT("cairn")&&S47LandCairn::Available();   // LAND-PLACES-CAIRN-20261114: the cairn's four shapes, the same way (the model follows its drift)
   for(int32 Index=0;Index<Shapes.Num();++Index)
   {
@@ -972,7 +1098,7 @@ bool FS47Places::Build()
    {
     // The whole thing can be pointed at, not just its first leg.
     C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);
-    const FS47Obj More=M->Web->ObjAt(M->Web->AdoptNode(C,bSaro?SaroRoot:RoadRoot,Name));if(More)M->Web->MarkUsable(More.I,bRig?RigUseId(D.Id):UseId(D.Id));
+    const FS47Obj More=M->Web->ObjAt(M->Web->AdoptNode(C,(bMapped||bSaro)?SaroRoot:RoadRoot,Name));if(More)M->Web->MarkUsable(More.I,bRig?RigUseId(D.Id):UseId(D.Id));
     if(bRig&&More&&!RigObj)RigObj=More; // trinn 2: the rig's own thing to use
    }
    if(!bRig&&((bMillModel&&(Index<8||(B.TraceFrom>=0&&Index>=B.TraceFrom&&Index<B.TraceFrom+5)))||bShackModel)){C->SetHiddenInGame(true);C->SetCastShadow(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
@@ -1010,13 +1136,42 @@ bool FS47Places::Build()
    R.Use=[this,Guard,Id]{if(Guard.IsValid())UseRig(Id);};
    R.Examine=R.Label;M->Inter->Add(R);
   }
-  Seat(B);Built.Add(B);
+  if(bMapped)
+  {
+   Seat(B);
+   *Prior=MoveTemp(B);
+  }
+  else if(!Prior){Seat(B);Built.Add(MoveTemp(B));}
  }
  bBuilt=true;return true;
 }
 void FS47Places::Seat(FBuilt& B)
 {
  if(!M||!IsValid(M->Web.Get()))return;
+ if(S47CountyPlaces::Active(M)&&S47CountyPlaces::Mapped(B.Id))
+ {
+  // Never move the baked hit component. The rig follows the site anchor, the
+  // first days' traces follow the actual mast, offset from the old pump anchor.
+  const FVector At=S47OpenLand::FromRoad(TEXT("saro"),B.X,B.Z);
+  if(B.Parts.IsEmpty()||!B.Parts[0].IsValid())return;
+  const FVector Mast=S47Three::ToThree(B.Parts[0]->GetComponentLocation());
+  if(B.TraceFrom>=0)B.bTraceOn=M->Freeform&&Traced(B.Id,M->Freeform->Seed(),M->Freeform->Day());
+  for(int32 K=1;K<B.Parts.Num();++K)if(auto* C=B.Parts[K].Get())
+  {
+   const bool Trace=B.TraceFrom>=0&&K>=B.TraceFrom&&(B.RigFrom<0||K<B.RigFrom);
+   if(Trace)
+   {
+    C->SetVisibility(B.bTraceOn);
+    C->SetCollisionEnabled(B.bTraceOn?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
+   }
+   FVector Point=(Trace?FVector(Mast.X,0,Mast.Z):At)+B.Local[K];
+   const double Floor=M->Player&&M->Player->LandFloor?M->Player->LandFloor(Point.X,Point.Z):B.Y;
+   Point.Y+=FMath::IsFinite(Floor)?Floor:B.Y;
+   C->SetWorldLocation(S47Three::ToUE(Point));
+  }
+  B.bSeated=true;
+  return;
+ }
  // T16-17 (→ M1): the old house's floor is level and known (S47FarmHouse::PadY); its two things stand on it in SARO's area
  if(InOldHouse(B.Id))
  {
@@ -1073,17 +1228,28 @@ void FS47Places::Step(double Dt)
  if(!M||!M->Freeform||!M->Player||!M->Web)return;
  if(!bBuilt&&!Build())return;
  const FVector Road=S47Legs::ORIGINS(TEXT("road"));
+ const bool County=S47CountyPlaces::Active(M);
  for(FBuilt& B:Built)
  {
   if(InOldHouse(B.Id))continue; // T16-17: seated once, never moves
-  const FVector World=B.Id==Motel?FVector(B.X,0,B.Z):FVector(Road.X+B.X,0,Road.Z+B.Z);
+  const bool Mapped=County&&S47CountyPlaces::Mapped(B.Id);
+  const FVector World=Mapped&&B.TraceFrom>=0&&B.Parts[0].IsValid()?S47Three::ToThree(B.Parts[0]->GetComponentLocation()):
+   Mapped?S47OpenLand::FromRoad(TEXT("saro"),B.X,B.Z):B.Id==Motel?FVector(B.X,0,B.Z):FVector(Road.X+B.X,0,Road.Z+B.Z);
   const double Away=FVector2D(M->Player->Pos.X-World.X,M->Player->Pos.Z-World.Z).Size();
   if(!B.bSeated&&Away<300)Seat(B);
   // D48-20261110 (D46-18): the traces are for the first days; after them the windmill stands as it was. The head stays as it is turned.
   if(B.TraceFrom>=0)
   {
    const bool bOn=M->Freeform->Day()<=2;
-   if(bOn!=B.bTraceOn){B.bTraceOn=bOn;for(int32 I=B.TraceFrom;I<(B.RigFrom>=0?B.RigFrom:B.Parts.Num());++I)if(auto* C=B.Parts[I].Get())C->SetVisibility(bOn);}
+   if(bOn!=B.bTraceOn)
+   {
+    B.bTraceOn=bOn;
+    for(int32 I=B.TraceFrom;I<(B.RigFrom>=0?B.RigFrom:B.Parts.Num());++I)if(auto* C=B.Parts[I].Get())
+    {
+     C->SetVisibility(bOn);
+     if(Mapped)C->SetCollisionEnabled(bOn?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
+    }
+   }
    // arriving at the first one: a thought of the player's own, once (not once found: then the record has it)
    if(bOn&&!bMillThought&&Away<40&&!bHasFound(B.Id)&&M->UI)
    {
@@ -1191,19 +1357,23 @@ void FS47Places::StepNeedle(double Dt)
  const bool bDial=S47FieldQuestions::NeedleOn();
  if(!F.HasKit(TEXT("magnetometer"))||(M->World&&M->World->bDriving)||M->ModalOpen()||(bDial&&!S47FieldQuestions::InstrumentsLive(M))){if(bDial)S47NeedleInstrument::Rest(M);return;} // (FELT-0212: with the dial, nothing in INVASION, a cinematic or a held night)
  // What a needle on foot can tell: something off the ordinary, and which way. It says nothing of what.
+ const bool County=S47CountyPlaces::Active(M);
  const FVector Road=S47Legs::ORIGINS(TEXT("road"));
- const auto Find=[this,&F,&Road](S47NeedleInstrument::FTarget& T,bool bCircleOwn)
+ const FVector Saro=County?S47OpenLand::FromRoad(TEXT("saro"),0.,0.):Road;
+ const auto Find=[this,&F,&Road,&Saro,County](S47NeedleInstrument::FTarget& T,bool bCircleOwn)
  {
   const FVector Foot=M->Player->Pos;
+  FVector Origin=Road;
   double Best=90;FVector Toward=FVector::ZeroVector;FString What;
   for(const FBuilt& B:Built)
   {
    if(bHasFound(B.Id)||AtSaro(B.Id))continue;
-   const FVector At(Road.X+B.X,Foot.Y,Road.Z+B.Z);const double D=FVector2D(At.X-Foot.X,At.Z-Foot.Z).Size();
-   if(D<Best){Best=D;Toward=At;What=B.Id;}
+   const FVector Base=County&&S47CountyPlaces::Mapped(B.Id)?Saro:Road;
+   const FVector At(Base.X+B.X,Foot.Y,Base.Z+B.Z);const double D=FVector2D(At.X-Foot.X,At.Z-Foot.Z).Size();
+   if(D<Best){Best=D;Toward=At;What=B.Id;Origin=Base;}
   }
-  if(F.FarmSite&&F.FarmSite->Armed()&&!F.FarmSite->Raked()){const FVector C=F.FarmSite->Centre();const double D=FVector2D(C.X-Foot.X,C.Z-Foot.Z).Size();if(D<Best){Best=D;Toward=C;What=TEXT("marks");}}
-  if(F.Gear)for(const auto& L:F.Gear->Items()){const double D=FVector2D(L.At.X-Foot.X,L.At.Z-Foot.Z).Size();if(D<Best){Best=D;Toward=L.At;What=L.Item;}}
+  if(F.FarmSite&&F.FarmSite->Armed()&&!F.FarmSite->Raked()){const FVector C=F.FarmSite->Centre();const double D=FVector2D(C.X-Foot.X,C.Z-Foot.Z).Size();if(D<Best){Best=D;Toward=C;What=TEXT("marks");Origin=Road;}}
+  if(F.Gear)for(const auto& L:F.Gear->Items()){const double D=FVector2D(L.At.X-Foot.X,L.At.Z-Foot.Z).Size();if(D<Best){Best=D;Toward=L.At;What=L.Item;Origin=Road;}}
   // CIRCLE-FEEDBACK-20261127 (TOM-1127-12): inside a live circle not yet done the needle pulls toward what it points at, on its own ramp
   // (FELT-0212: the dial and the fix ask the same of a circle, also with that switch off)
   if(S47CircleFeedback::On()||bCircleOwn)
@@ -1234,11 +1404,11 @@ void FS47Places::StepNeedle(double Dt)
     T.Ref=Ref;
     // FELT-GAPS-20261205 (s47.field.CountAtSource): a circle without a source of its own: the night's source at its place, if any
     if(B.SourceId.IsEmpty()&&S47FieldQuestions::CountAtSourceOn())T.Src=F.SourceNear(B.ToX,B.ToZ,B.Clock>=0?B.Clock:Now);
-    if(S47CircleFeedback::On()){Best=In;Toward=FVector(Road.X+B.ToX,Foot.Y,Road.Z+B.ToZ);What=TEXT("circle");}
+    if(S47CircleFeedback::On()){Best=In;Origin=County&&S47CountyPlaces::Mapped(B.Target)?Saro:Road;Toward=FVector(Origin.X+B.ToX,Foot.Y,Origin.Z+B.ToZ);What=TEXT("circle");}
     break;
    }
   }
-  T.bAny=!What.IsEmpty();T.Best=Best;T.Toward=Toward;T.What=What;T.AtX=Toward.X-Road.X;T.AtZ=Toward.Z-Road.Z;
+  T.bAny=!What.IsEmpty();T.Best=Best;T.Toward=Toward;T.What=What;T.AtX=Toward.X-Origin.X;T.AtZ=Toward.Z-Origin.Z;
   T.Wander=FS47StrikeField::NeedleWander();
  };
  if(bDial)S47NeedleInstrument::Step(M,Dt,[&Find](S47NeedleInstrument::FTarget& T){Find(T,true);});
@@ -1320,7 +1490,8 @@ void FS47Places::Panel(const FDef& D,bool bFirst,const FString& Extra)
 }
 bool FS47Places::Use(const FString& Id)
 {
- const FDef* D=Def(Id);if(!D||!M||!M->UI||!M->Freeform)return false;auto& F=*M->Freeform;
+ const FDef* D=S47CountyPlaces::Definition(M,Id);if(!D||!M||!M->UI||!M->Freeform)return false;auto& F=*M->Freeform;
+ if(S47CountyPlaces::Active(M)&&!Built.ContainsByPredicate([&Id](const FBuilt& B){return B.Id==Id;}))return false;
  const FString Key=TEXT("place_")+Id;const bool bFirst=!F.HasFinding(Key);
  if(bFirst)
  {
@@ -2245,7 +2416,7 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
   if(AtSaro(B.Id))continue;
   const bool bKept=bHasFound(B.Id);
   if(!bKept&&!HeardOf.Contains(B.Id))continue;
-  FS47MapPin P;P.East=B.X;P.South=B.Z-SaroZ;P.Label=Def(B.Id)?FString(Def(B.Id)->Kind):B.Id;P.bHeard=!bKept;
+  FS47MapPin P;P.East=B.X;P.South=B.Z-SaroZ;const auto* D=S47CountyPlaces::Definition(M,B.Id);P.Label=D?FString(D->Kind):B.Id;P.bHeard=!bKept;
   for(const int32 I:Shown)P.bInSector|=!Followed(Fixes[I])&&InSector(Fixes[I],B.X,B.Z);
   View.Pins.Add(P);
  }
@@ -2805,7 +2976,11 @@ FString FS47Places::PulsePlace(const FS47Places* In,FS47FieldSources::ECause Cau
  if(Cause==ECause::Equipment){SaroRoad(OutX,OutZ);return PatchPlace;}
  const FString Id=Cause==ECause::Transmitter?RigPlace(Seed,Night,Avoid):Cause==ECause::Unknown?ArcPlace(Seed):FString();
  const FDef* D=Def(Id);if(!D)return FString();
- if(!In||!In->Spot(Id,OutX,OutZ)){OutX=D->X;OutZ=D->Z;}
+ if(!In||!In->Spot(Id,OutX,OutZ))
+ {
+  if(In&&S47CountyPlaces::Active(In->M))return FString();
+  OutX=D->X;OutZ=D->Z;
+ }
  return Id;
 }
 FString FS47Places::RigFound()

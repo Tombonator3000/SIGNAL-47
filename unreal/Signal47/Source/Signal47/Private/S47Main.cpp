@@ -331,6 +331,7 @@ void US47Main::Step(double Dt)
 	}
 	const bool bFree = IsFreeform();
 	if (Freeform && bFree) Freeform->Step(Dt);
+	const bool bCountySites = bFree && Web && S47CountyMap::IsCountyE(Web->GetWorld());
 	S47LandPlaceFixes::Update(this, Dt); // LAND-PLACES-FIXES-20261114: the shack's and the cairn's walk boxes and truck obstacles, where they stand
 	if (bFree) S47GreyErrand::Update(this, Dt); // GREY-ERRAND-20261114: the small grey ones on their own round of SARO (S47GreyErrand.h)
 	S47PlasterCast::Update(this); // PLASTER-CAST-20261114: plaster casts of prints (S47PlasterCast.h); outside Freeform's rules it hides what it drew
@@ -584,13 +585,15 @@ void US47Main::Step(double Dt)
 		S47Lived::Update(this, Dt);
 		// FARM-LIGHTS (Tom, 9 November): the barn's swinging bulb, the yard's dusk-to-dawn lamp, the old house's lit room. Freeform only.
 		S47FarmLights::Update(this, Dt);
-		// LAND-PLACES-WINDMILL-20261114: the windmill's model on the Baca lease and at the farm: its seat, its wheel, head, rod and lid.
-		S47LandWindmill::Update(this, Dt);
-		// LAND-PLACES-LINESHACK-20261114: the line shack's model: its seat, its door, the lamp in it, its walk boxes.
-		S47LandLineShack::Update(this, Dt);
-		// LAND-PLACES-MINE-20261114: the Esperanza mine's model: its seat, its walk boxes and the truck's obstacles.
-		S47LandMine::Update(this, Dt);
-		// LAND-PLACES-CAIRN-20261114: the cairn's model where it stands today (it drifts): its seat, the top stone, the can, the loose stones.
+		if (!bCountySites)
+		{
+			// LAND-PLACES-WINDMILL-20261114: the windmill's model on the Baca lease and at the farm: its seat, its wheel, head, rod and lid.
+			S47LandWindmill::Update(this, Dt);
+			// LAND-PLACES-LINESHACK-20261114: the line shack's model: its seat, its door, the lamp in it, its walk boxes.
+			S47LandLineShack::Update(this, Dt);
+			// LAND-PLACES-MINE-20261114: the Esperanza mine's model: its seat, its walk boxes and the truck's obstacles.
+			S47LandMine::Update(this, Dt);
+		}
 		S47LandCairn::Update(this, Dt);
 		if (Web && Web->IsLoaded()) S47SaroLegacyCleanup::Build(Web.Get());
 		FS47Rx3Detail::Update(this, Dt);
