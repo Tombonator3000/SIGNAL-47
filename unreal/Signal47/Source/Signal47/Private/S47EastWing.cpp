@@ -20,6 +20,7 @@
 #include "S47Startup.h"
 #include "Misc/FileHelper.h"
 #include "S47SaroSite.h"
+#include "S47CountyMap.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/RectLightComponent.h"
@@ -673,7 +674,11 @@ void FS47EastWing::Walls()
  // down to the apron (-0.58) at the personnel door and the roll-up door; walls collide.
  const int32 Removed=M->World->RemoveLandOut(TEXT("saro"),20.2,39.0,-5.9,5.9);
  UE_LOG(LogS47EastWing,Display,TEXT("S47: east wing opened to walking (%d exclusion zone removed)"),Removed);
- AS47Props::AddFloor(33.2,37.6,Z1,Z1+4.0,0,-.576,TEXT("z"),true); // garage ramp to the apron
+ // The E driveway meets the sill at grade. Do not make walkers descend
+ // through the visible road. The original station still needs its ramp.
+ if (S47CountyMap::IsCountyE(M->Web->GetWorld()))
+  AS47Props::AddFloor(33.2,37.6,Z1,Z1+.4,0,0,TEXT("z"),true);
+ else AS47Props::AddFloor(33.2,37.6,Z1,Z1+4.0,0,-.576,TEXT("z"),true);
  // Personnel and service doors have concrete steps (Shell/layout.py steps()): 0.45 m landing at floor
  // level, then a 0.60 m flight of three 0.192 m risers; the walk plane slopes over the flight.
  AS47Props::AddFloor(21.0,22.7,Z1,Z1+.45,0,0,TEXT("z"),true);
