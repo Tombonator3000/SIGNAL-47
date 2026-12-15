@@ -1,0 +1,237 @@
+"""Move checked copies once with AssetTools. Inspect an existing County E without saving."""
+from collections import Counter
+import hashlib
+import json
+import os
+from pathlib import Path
+import unreal as ue
+
+PROJECT = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir())).resolve()
+CONTENT = PROJECT / 'Content'
+OUT = Path(os.environ['S47_COUNTY_REPORT'])
+OLD = '/Game/Caliche6B/'
+NEW = '/Game/Signal47/Maps/Caliche6B/'
+ENTRY = 'Caliche_E'
+REGISTRY = ue.AssetRegistryHelpers.get_asset_registry()
+EDITOR = ue.get_editor_subsystem(ue.UnrealEditorSubsystem)
+LEVEL = ue.get_editor_subsystem(ue.LevelEditorSubsystem)
+ACTORS = ue.get_editor_subsystem(ue.EditorActorSubsystem)
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError('County E: ' + str(message))
+
+
+def record(name, value):
+    with (OUT / name).open('x') as output:
+        json.dump(value, output, sort_keys=True, indent=1)
+
+
+def vec(v):
+    return [round(n, 3) for n in (v.x, v.y, v.z)]
+
+
+def canonical(path):
+    return str(path).replace(OLD, NEW)
+
+
+def inventory(prefix):
+    require(LEVEL.load_level(prefix + ENTRY), 'load ' + prefix)
+    world = EDITOR.get_editor_world()
+    require(world.get_outermost().get_name() == prefix + ENTRY and not EDITOR.get_game_world(), 'unexpected world')
+    rows = {}
+    for a in ACTORS.get_all_level_actors():
+        owner = a.get_level().get_outermost().get_name()
+        require(owner.startswith(prefix), owner)
+        guid = a.get_editor_property('actor_guid').to_string().upper()
+        require(guid not in rows and len(guid) == 32 and int(guid, 16), 'duplicate or invalid GUID ' + guid)
+        t = a.get_actor_transform()
+        q = t.rotation
+        meshes = []
+        for m in a.get_components_by_class(ue.StaticMeshComponent):
+            meshes.append([m.get_name(), canonical(m.static_mesh.get_path_name()) if m.static_mesh else '',
+                           [canonical(x.get_path_name()) if x else '' for x in m.get_materials()],
+                           str(m.get_collision_enabled()), str(m.get_collision_profile_name())])
+        rows[guid] = dict(owner=owner[len(prefix):], name=a.get_actor_label(), kind=a.get_class().get_name(),
+                          tags=sorted(map(str, a.tags)), position=vec(t.translation), scale=vec(t.scale3d),
+                          rotation=[round(n, 6) for n in (q.x,q.y,q.z,q.w)], meshes=sorted(meshes),
+                          collision=a.get_actor_enable_collision())
+    counts = Counter(x['owner'] for x in rows.values())
+    record('source.json' if prefix == OLD else 'actors.json', rows)
+    require(counts == {ENTRY:323, 'SARO/SARO_Observatory':634, 'SaroArt/CalicheWorld_Art':48,
+                       'Fuel/Caliche_Town':326, 'AM1420/Caliche_Town':104}, counts)
+    return rows
+
+
+def relocate(packages):
+    require(not (CONTENT / NEW[6:]).exists(), 'destination exists')
+    before = inventory(OLD)
+    require(LEVEL.load_level('/Engine/Maps/Entry'), 'unload source')
+    ue.SystemLibrary.collect_garbage()
+    REGISTRY.scan_paths_synchronous([OLD.rstrip('/')], True)
+    REGISTRY.wait_for_completion()
+    moves = []
+    for source in sorted(packages, key=lambda k: k == OLD + ENTRY):
+        refs = REGISTRY.get_referencers(source, ue.AssetRegistryDependencyOptions())
+        require(refs is not None and set(map(str, refs)) <= set(packages), (source, refs))
+        data, = REGISTRY.get_assets_by_package_name(source)
+        asset = data.get_asset()
+        require(asset and asset.get_outermost().get_name() == source, source)
+        dest, name = canonical(source).rsplit('/', 1)
+        moves.append(ue.AssetRenameData(asset=asset, new_package_path=dest, new_name=name))
+    require(ue.AssetToolsHelpers.get_asset_tools().rename_assets(moves), 'rename failed')
+    for move in moves:
+        asset = move.get_editor_property('asset')
+        require(asset.get_outermost().get_name() in set(map(canonical, packages)), asset.get_path_name())
+    after = inventory(NEW)
+    require(before == after, 'actor mismatch after move')
+    require(LEVEL.save_current_level(), 'could not save County E')
+    return after
+
+
+
+SIGNS = '/Game/CalicheService/Lift/StationSigns/'
+DIGITS = 'M_SignDigitLit'
+POLE = 'SM_CalicheLift_SignPole'
+
+
+def service(name):
+    return NEW + 'Service/' + name + '.' + name
+
+
+def check_signs():
+    pole = ue.load_asset(service(POLE))
+    ink = ue.load_asset(service(DIGITS))
+    require(pole and ink and pole.get_path_name() == service(POLE) and ink.get_path_name() == service(DIGITS), 'sign paths')
+    require([pole.get_num_triangles(i) for i in range(3)] == [7030, 1804, 400], 'sign geometry')
+    lib = ue.MaterialEditingLibrary
+    masks = [m for m in lib.get_material_expressions(ink) if isinstance(m, ue.MaterialExpressionSmoothStep)]
+    require(len(masks) == 1 and abs(masks[0].get_editor_property('const_min') - .31) < .0001 and
+            abs(masks[0].get_editor_property('const_max') - .51) < .0001, 'digit mask')
+    return pole, ink
+
+
+def bind_signs():
+    path = NEW + 'Fuel/Caliche_Town'
+    require(LEVEL.load_level(path) and EDITOR.get_editor_world().get_outermost().get_name() == path, path)
+    pole, ink = check_signs()
+    count = Counter()
+    for a in ACTORS.get_all_level_actors():
+        for m in a.get_components_by_class(ue.StaticMeshComponent):
+            if m.static_mesh and m.static_mesh.get_path_name() == SIGNS + POLE + '.' + POLE:
+                require(a.get_level().get_outermost().get_name() == path, 'unexpected sign owner')
+                m.modify()
+                require(m.set_static_mesh(pole), 'pole switch')
+                count[POLE] += 1
+            for i, mat in enumerate(m.get_materials()):
+                if mat and mat.get_path_name() == SIGNS + 'Materials/' + DIGITS + '.' + DIGITS:
+                    require(a.get_level().get_outermost().get_name() == path, 'unexpected digit owner')
+                    m.modify()
+                    m.set_material(i, ink)
+                    count[DIGITS] += 1
+    require(count == {POLE:1, DIGITS:18}, count)
+    for a in (pole, ink):
+        require(ue.EditorAssetLibrary.save_loaded_asset(a, only_if_is_dirty=False), a.get_path_name())
+    require(LEVEL.save_current_level(), 'save Fuel')
+    return inventory(NEW)
+
+
+def snapshot(rows):
+    baseline = json.loads((OUT.parent / 'move' / 'source.json').read_text())
+    count = Counter()
+    for row in baseline.values():
+        if row['owner'] != 'Fuel/Caliche_Town':
+            continue
+        for mesh in row['meshes']:
+            if mesh[1] == SIGNS + POLE + '.' + POLE:
+                mesh[1] = service(POLE)
+                count[POLE] += 1
+            for i, mat in enumerate(mesh[2]):
+                if mat == SIGNS + 'Materials/' + DIGITS + '.' + DIGITS:
+                    mesh[2][i] = service(DIGITS)
+                    count[DIGITS] += 1
+    require(count == {POLE:1, DIGITS:18} and rows == baseline, 'unexpected actor or component change')
+
+
+def pictures():
+    # Temporary base-color inspection views, not gameplay or a lighting approval.
+    world = EDITOR.get_editor_world()
+    for name, pos, aim in [('MESA', (22100,109800,3430), (18500,115100,1050)),
+                           ('SARO', (76300,-107000,16200), (63500,-120000,9600)),
+                           ('AM1420', (124700,48400,4990), (122000,52000,3380))]:
+        v = ue.Vector(*pos)
+        rot = ue.MathLibrary.find_look_at_rotation(v, ue.Vector(*aim))
+        rig = ACTORS.spawn_actor_from_class(ue.SceneCapture2D, v, rot, transient=True)
+        require(rig, name)
+        try:
+            cap = rig.capture_component2d
+            target = ue.RenderingLibrary.create_render_target2d(world, 1280, 720, ue.TextureRenderTargetFormat.RTF_RGBA8_SRGB)
+            cap.set_editor_property('capture_every_frame', False)
+            cap.set_editor_property('capture_source', ue.SceneCaptureSource.SCS_BASE_COLOR)
+            cap.set_editor_property('texture_target', target)
+            cap.set_editor_property('fov_angle', 70.0)
+            for _ in range(3):
+                cap.capture_scene()
+            ue.RenderingLibrary.export_render_target(world, target, str(OUT), name + '.png')
+            require((OUT / (name + '.png')).stat().st_size > 4096, name)
+        finally:
+            ACTORS.destroy_actor(rig)
+
+
+def verify(packages):
+    require(not (CONTENT / OLD[6:]).exists(), 'old root must be absent')
+    rows = inventory(NEW)
+    snapshot(rows)
+    check_signs()
+    REGISTRY.scan_paths_synchronous([NEW.rstrip('/')], True)
+    REGISTRY.wait_for_completion()
+    expected = set(map(canonical, packages))
+    graph = {}
+    pending = [NEW + ENTRY]
+    options = ue.AssetRegistryDependencyOptions()
+    for key, value in dict(include_hard_package_references=True, include_soft_package_references=True,
+                           include_game_package_references=True, include_editor_only_package_references=False,
+                           include_searchable_names=False, include_soft_management_references=False,
+                           include_hard_management_references=False).items():
+        options.set_editor_property(key, value)
+    while pending:
+        pkg = pending.pop()
+        if pkg in graph:
+            continue
+        require(REGISTRY.get_assets_by_package_name(pkg), 'unresolved ' + pkg)
+        refs = REGISTRY.get_dependencies(pkg, options)
+        require(refs is not None, 'no dependency data for ' + pkg)
+        graph[pkg] = sorted(str(r) for r in refs if str(r).casefold().startswith('/game/'))
+        pending.extend(r for r in graph[pkg] if r not in graph)
+    record('references.json', graph)
+    require(expected == {p for p in graph if p.startswith(NEW)}, 'incomplete County packages')
+    require(not any(p.startswith(OLD) or (p.startswith('/Game/Signal47/Maps/') and p not in expected)
+                    for p in graph), 'legacy map or redirector')
+    return rows
+
+
+def main():
+    require(PROJECT == Path.home() / 'SIGNAL-47/unreal/Signal47', PROJECT)
+    require(OUT.parent == PROJECT / 'Saved/UE59/AP1' and OUT.resolve() == OUT, OUT)
+    require(not EDITOR.get_game_world() and OUT.name in ('move','signs','reopen'), 'invalid phase')
+    files = json.loads((OUT / 'inputs.json').read_text())
+    require(len(files) == (15 if OUT.name == 'move' else 17), 'wrong package count')
+    packages = {OLD + str(Path(k).with_suffix('')) for k in files}
+    root = CONTENT / (OLD if OUT.name == 'move' else NEW)[6:]
+    found = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+             for p in root.rglob('*') if p.is_file()}
+    require(found == files, 'staged files differ from manifest')
+    if OUT.name == 'move':
+        rows = relocate(packages)
+    elif OUT.name == 'signs':
+        rows = bind_signs()
+        snapshot(rows)
+    else:
+        rows = verify(packages)
+        pictures()
+    record('result.json', dict(packages=len(packages), actors=len(rows), world=NEW + ENTRY))
+    ue.log('S47 COUNTY CHECK ' + OUT.name + ' ' + str(len(rows)))
+
+
+main()

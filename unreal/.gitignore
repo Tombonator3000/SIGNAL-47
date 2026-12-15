@@ -9,6 +9,10 @@ Signal47/*.code-workspace
 Signal47/Content/Licensed/
 # Fab plugin imports from the editor (Megaplants, Megascans), bought or licensed: local only, never in Git (Tom 23 Nov)
 Signal47/Content/Fab/
+# E13 local Fab collision variants remain private alongside their licensed sources.
+Signal47/Content/Signal47/Maps/Caliche6B/Scenery/SM_County_CliffXL14.uasset
+Signal47/Content/Signal47/Maps/Caliche6B/Scenery/SM_County_ClusterRock.uasset
+Signal47/Content/Signal47/Maps/Caliche6B/Scenery/SM_County_Formation.uasset
 Signal47/Content/Megascans/
 # TOWN-REMODEL-20261118: half-done and forced (rule-breaking, pictures only) imports of the rebuilt town buildings
 Signal47/Content/TownRemodel/_Incoming_*/
