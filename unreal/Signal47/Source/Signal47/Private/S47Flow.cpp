@@ -882,7 +882,8 @@ void US47Flow::Boot()
 #if WITH_DEV_AUTOMATION_TESTS
 			if (FParse::Param(FCommandLine::Get(), TEXT("S47CountyFileTest"))
 				&& FParse::Param(FCommandLine::Get(), TEXT("S47CountyTravelTest"))
-				&& Pending.Start.State && S47CountyMap::IsCountyE(Scene))
+				&& (Pending.Start.State.IsValid() || FParse::Param(FCommandLine::Get(), TEXT("S47CountyNewTest")))
+				&& S47CountyMap::IsCountyE(Scene))
 			{
 				StoryTitleTestStage = 1;
 				UE_LOG(LogS47Flow, Display, TEXT("S47 County file: received validated title transfer"));
@@ -1914,6 +1915,42 @@ void US47Flow::StoryTitleTest(double Dt)
 			!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(Saves.Dir), User)
 			|| (!bFromMain && !S47CountyMap::IsCountyE(GameWorld())))
 		{ Fail(TEXT("requires isolated County profile")); return; }
+		if (FParse::Param(FCommandLine::Get(), TEXT("S47CountyNewTest")))
+		{
+			if (!bTravel || !FParse::Param(FCommandLine::Get(),TEXT("S47CountyE")))
+			{ Fail(TEXT("NEW GAME requires title travel into E")); return; }
+			if (bFromMain)
+			{
+				if (Saves.List().Num() || M->Mode != EMode::Title)
+				{ Fail(TEXT("NEW GAME requires an empty title profile")); return; }
+				if (!StoryTitleTestStage)
+				{
+					if (!TitleEl || M->UI->Modal()) return;
+					const auto Menu = StaticCastSharedPtr<SS47Title>(TitleEl);
+					if (!Menu->ChooseLineForTest(TEXT("NEW GAME"))) return;
+					StoryTitleTestStage = 2;
+					UE_LOG(LogS47Flow,Display,TEXT("S47 County file: chose NEW GAME on Main"));
+					return;
+				}
+				if (!M->UI->Modal()) return;
+				const auto Panel = FSlateApplication::Get().GetKeyboardFocusedWidget();
+				if (!Panel || Panel->GetType() != TEXT("SS47FreeformStart")) return;
+				StoryTitleTestStage = -1;
+				Panel->OnKeyDown(Panel->GetCachedGeometry(), FKeyEvent(EKeys::Enter, FModifierKeysState(), 0, false, 0, 0));
+				return;
+			}
+			if (StoryTitleTestStage != 1 || M->Mode != EMode::Play || !M->IsFreeform()
+				|| !M->Player || !M->Freeform || !M->Freeform->Field || !M->World || !M->World->SaroTruck()
+				|| bDevRun || CaseId != 1 || !M->Freeform->bMailboxStart || !M->Freeform->StationLocked()
+				|| !M->Player->Walkable(M->Player->Pos.X, M->Player->Pos.Z)
+				|| FMath::Abs(M->Player->Pos.X-(FS47MailBoxModel::PostX-.95)) > .2
+				|| FMath::Abs(M->Player->Pos.Z-(FS47MailBoxModel::PostZ+1.35)) > .2)
+			{ Fail(TEXT("NEW GAME did not start at the locked station mailbox")); return; }
+			StoryTitleTestStage = -1;
+			UE_LOG(LogS47Flow,Display,TEXT("S47 County file NEW GAME: mailbox %s cash=%d fuel=%.3f"),
+				*M->Player->Pos.ToString(), M->Freeform->Budget(), M->Freeform->Field->VehicleFuel());
+			return;
+		}
 		if (bTravel && !bFromMain && StoryTitleTestStage != 1)
 		{ Fail(TEXT("missing transfer from Main")); return; }
 		if (StoryTitleTestStage == 0)
