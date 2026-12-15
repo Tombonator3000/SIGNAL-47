@@ -383,6 +383,12 @@ def _diner():
 def _school():
     # Requires a landscape opening below the north half and the external stair.
     p = _Plan('School', (244,1712,8.5))
+    # Landscape vertices are 4 m apart. Cover the slopes at the perimeter
+    # of the cut, leaving both the stairwell and its northern entry clear.
+    for side, rect in [('West',(-4,0,8,24)), ('East',(30.15,36,8,24)),
+                       ('Entry',(28,30.15,8,14.96)), ('Back',(28,30.15,22.15,24)),
+                       ('South',(-4,36,24,28))]:
+        p.box('Apron.'+side, rect, -.92, -.60)
     p.box('Foundation', (0,28,0,12), -.8,-.25)
     p.box('Floor', (0,28,0,18), -.25, 0)
     for side, a, b in [('West',0,12), ('East',16,28)]:
@@ -446,6 +452,23 @@ def town_parts():
         name = f'H{n:02}'
         yield from shell(name, (x,y,z), (w,d,3.3), [(-1.6,1.3,2.2)], [(1.6,1.3,2.2)])
         yield Part(name+'.Screen', (x,y,z+1.1), (.5,.6 if n==8 else 2,2))
+
+
+def site_grades(original):
+    """Sparse additive CountySites heights in cm on the 4 m County E grid."""
+    if len(original) != 1009**2:
+        raise ValueError('Not a County E grid')
+    edits = {}
+    for y in range(1720, 1741, 4):
+        for x in range(240, 281, 4):
+            index = (504+y//4)*1009 + 504+x//4
+            height = original[index]
+            if not 750 < height < 825:
+                raise ValueError(('Unexpected school parcel height', x, y, height))
+            target = 498 if 244 <= x <= 276 and 1724 <= y <= 1736 else 789
+            if height != target:
+                edits[index] = target - height
+    return edits
 
 
 def append_town(u):

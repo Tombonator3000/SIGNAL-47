@@ -36,8 +36,9 @@ def canonical(path):
     return str(path).replace(OLD, NEW)
 
 
-def inventory(prefix):
-    require(LEVEL.load_level(prefix + ENTRY), 'load ' + prefix)
+def inventory(prefix, *, reload=True, extra=0, filename='actors.json'):
+    if reload:
+        require(LEVEL.load_level(prefix + ENTRY), 'load ' + prefix)
     world = EDITOR.get_editor_world()
     require(world.get_outermost().get_name() == prefix + ENTRY and not EDITOR.get_game_world(), 'unexpected world')
     rows = {}
@@ -58,8 +59,8 @@ def inventory(prefix):
                           rotation=[round(n, 6) for n in (q.x,q.y,q.z,q.w)], meshes=sorted(meshes),
                           collision=a.get_actor_enable_collision())
     counts = Counter(x['owner'] for x in rows.values())
-    record('source.json' if prefix == OLD else 'actors.json', rows)
-    require(counts == {ENTRY:323, 'SARO/SARO_Observatory':634, 'SaroArt/CalicheWorld_Art':48,
+    record('source.json' if prefix == OLD else filename, rows)
+    require(counts == {ENTRY:323+extra, 'SARO/SARO_Observatory':634, 'SaroArt/CalicheWorld_Art':48,
                        'Fuel/Caliche_Town':326, 'AM1420/Caliche_Town':104}, counts)
     return rows
 
@@ -261,8 +262,90 @@ def viewport():
     ue.EditorPythonScripting.set_keep_python_script_alive(True)
 
 
+def block_pass(mode):
+    """One additive migration from the signed AP1 map. Verification never saves."""
+    import array
+    import sys
+    sys.path.insert(0, str(PROJECT / 'Tools/world_overhaul'))
+    import county_blocks as blocks
+
+    require(mode in ('append', 'inspect') and OUT.parent == PROJECT / 'Saved/UE59/AP2', mode)
+    base = PROJECT / 'Saved/UE59/AP1/reopen'
+    source = json.loads((base/'actors.json').read_bytes())
+    pre = json.loads((base/'output.json').read_bytes())
+    folder = CONTENT / 'Signal47/Maps/Caliche6B'
+    target = ENTRY + '.umap'
+    files = {str(f.relative_to(folder)): hashlib.sha256(f.read_bytes()).hexdigest()
+             for f in folder.rglob('*') if f.is_file()}
+    writing = mode == 'append'
+    require(files.keys() == pre.keys() and all(files[k] == pre[k] for k in pre if writing or k != target),
+            'unexpected input, keep all edits')
+    if writing:
+        require(hashlib.sha256((OUT/'before.umap').read_bytes()).hexdigest() == pre[target],
+                'no verified backup')
+    groups = dict(Town=blocks.town_parts, Farm=blocks.farm_parts, Motel=blocks.motel_parts,
+                  Ranch=blocks.ranch_parts, TrailerPark=blocks.trailer_park_parts)
+    parts = {site: list(make()) for site, make in groups.items()}
+    parts.update({k: list(blocks.field_parts(k)) for k in blocks.FIELD_SITES})
+    expected = {'S47County.' + k + '.' + part.key: part for k, items in parts.items() for part in items}
+    expected.update({'S47County.' + k + '.Anchor': None for k in blocks.FIELD_SITES})
+    world = EDITOR.get_editor_world()
+    require(world and world.get_outermost().get_name() == blocks.MAP and not EDITOR.get_game_world(), 'wrong map')
+    registry = ue.get_editor_subsystem(ue.LandscapeEditorSubsystem)
+    land, = [a for a in ACTORS.get_all_level_actors() if isinstance(a,ue.Landscape)]
+    require(land.get_level() == LEVEL.get_current_level(), 'select persistent level')
+    original = array.array('f')
+    original.frombytes((OUT.parent/'land-vulkan/land.bin').read_bytes())
+    require(len(original) == 1009**2, 'terrain grid')
+    changes = blocks.site_grades(original)
+    if writing:
+        before = inventory(NEW, reload=False)
+        require(before == source, 'unrecognized actors')
+        require(all(abs(x-y) < .01 for x,y in zip(registry.get_heightmap_data(land,'None'),original,strict=True)),
+                'unexpected terrain')
+        values = [7500.] * len(original)
+        for i, cm in changes.items():
+            values[i] += cm
+        land.modify()
+        require(land.create_edit_layer('CountySites'), 'already graded')
+        registry.set_heightmap_data(land,'CountySites',values)
+        land.force_layers_full_update()
+        for key, items in parts.items():
+            blocks._append(ue, key, items, anchor=blocks.FIELD_SITES.get(key))
+        ACTORS.set_selected_level_actors([])
+    merged = registry.get_heightmap_data(land,'None')
+    require(len(merged)==len(original) and all(abs(v-original[i]-changes.get(i,0.)) < .26
+            for i,v in enumerate(merged)), 'unexpected merged heights')
+    rows = inventory(NEW, reload=False, extra=len(expected), filename='placed.json')
+    require(all(rows.get(k) == v for k,v in source.items()), 'existing actors changed')
+    added = {k:row for k,row in rows.items() if k not in source}
+    require({r['name'] for r in added.values()} == set(expected), 'missing or extra parts')
+    for row in added.values():
+        key = row['name']
+        part = expected[key]
+        require(row['owner'] == ENTRY and row['tags'] == [key], key)
+        center = part.center if part else blocks.FIELD_SITES[key.split('.')[1]]
+        require(max(abs(x-100*y) for x,y in zip(row['position'],center)) < .1, 'position '+key)
+        if part:
+            mesh, = row['meshes']
+            kind = 'NO_COLLISION' if part.shape == 'Plane' else 'QUERY_ONLY'
+            require(kind in mesh[3] and mesh[1].endswith('.'+part.shape) and row['collision'], 'body '+key)
+            require(max(abs(x-y) for x,y in zip(row['scale'],part.size)) < .001, 'size '+key)
+    if writing:
+        require(LEVEL.save_current_level(), 'save failed')
+    else:
+        placed = json.loads((Path(os.environ['S47_COUNTY_WRITTEN'])/'placed.json').read_bytes())
+        require(rows == placed, 'identity, material, transform or collision changed on disk')
+    record('result.json', dict(counts={k:len(v) for k,v in parts.items()}, added=len(added),
+                               preserved=len(source), terrain=len(changes)))
+    ue.log('S47 COUNTY BLOCKS ' + mode + ' ' + str(len(added)))
+
+
 def main():
     require(PROJECT == Path.home() / 'SIGNAL-47/unreal/Signal47', PROJECT)
+    if os.environ.get('S47_COUNTY_BLOCKS'):
+        require(OUT.resolve() == OUT and ue.SystemLibrary.is_unattended(), 'unattended editor only')
+        return block_pass(os.environ['S47_COUNTY_BLOCKS'])
     require(OUT.parent == PROJECT / 'Saved/UE59/AP1' and OUT.resolve() == OUT, OUT)
     require(not EDITOR.get_game_world() and OUT.name in ('move','signs','reopen','capture','viewport'), 'invalid phase')
     files = json.loads((OUT / 'inputs.json').read_text())

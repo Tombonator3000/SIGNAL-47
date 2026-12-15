@@ -345,6 +345,19 @@ class CountyBuildings(Walk, unittest.TestCase):
                     cursor = max(cursor,hi)
                 self.assertAlmostEqual(cursor,end)
 
+    def test_grade_area(self):
+        import array
+        grid = array.array('f', [790.]) * 1009**2
+        change = blocks.site_grades(grid)
+        self.assertEqual(len(change), 66)
+        self.assertEqual(list(change.values()).count(-292), 36)
+        for i in change:
+            y,x = divmod(i,1009)
+            self.assertTrue(240 <= (x-504)*4 <= 280 and 1720 <= (y-504)*4 <= 1740)
+        grid[min(change)] = 900
+        with self.assertRaises(ValueError):
+            blocks.site_grades(grid)
+
     def test_school_cut(self):
         for p in self.town:
             if p.key.startswith('School.S2.') and p.key != 'School.S2.Rail':
