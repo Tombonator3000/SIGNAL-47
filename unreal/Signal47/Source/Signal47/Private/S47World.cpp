@@ -96,6 +96,7 @@ namespace
  {
   TWeakObjectPtr<UWorld> Scene;
   TArray<TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>> Bands;
+  TArray<TWeakObjectPtr<UStaticMeshComponent>> Spurs;
   struct FSample
   {
    double Height = 0.;
@@ -109,9 +110,16 @@ namespace
    if (!S47CountyMap::IsCountyE(World) || !World->PersistentLevel) return;
    Scene = World;
    Bands.Reset();
+   Spurs.Reset();
    for (AActor* Actor : World->PersistentLevel->Actors)
    {
-    if (!IsValid(Actor) || !Actor->Tags.ContainsByPredicate([](FName Tag){return Tag.ToString().StartsWith(TEXT("Caliche6B.Road_"));})) continue;
+    if (!IsValid(Actor)) continue;
+    if (IsSite(Actor) && Actor->Tags.ContainsByPredicate([](FName Tag){return Tag.ToString().EndsWith(TEXT(".Access.Gravel"));}))
+    {
+     if (auto* Spur=Actor->FindComponentByClass<UStaticMeshComponent>()) Spurs.Add(Spur);
+     continue;
+    }
+    if (!Actor->Tags.ContainsByPredicate([](FName Tag){return Tag.ToString().StartsWith(TEXT("Caliche6B.Road_"));})) continue;
     TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Parts(Actor);
     for (auto* Part : Parts)
      if (Part->GetFName() == TEXT("PilotPavement") || Part->GetFName() == TEXT("CountyBandShoulder")) Bands.Add(Part);
@@ -192,6 +200,40 @@ namespace
       : bAsphalt ? FS47Surface{ES47SurfaceKind::Asphalt, 1., 30., .05}
       : FS47Surface{ES47SurfaceKind::Gravel, .75, 18., .4};
     }
+   }
+   // The four short, editable gravel planes deliberately have no UE collision.
+   // Use their live top face only where the Landscape physically supports it.
+   if (!Priority)
+   {
+    for (const auto& Ref : Spurs)
+    {
+     const auto* Spur=Ref.Get();
+     if (!Spur || !Spur->IsRegistered() || !Spur->IsVisible() || Spur->bHiddenInGame ||
+         !Spur->GetStaticMesh() || !Spur->Bounds.GetBox().Intersect(Search)) continue;
+     const FTransform& T=Spur->GetComponentTransform();
+     const FVector N=T.GetUnitAxis(EAxis::Z);
+     if (N.Z<.85) continue;
+     const double DZ=FVector::DotProduct(T.GetLocation()-At,N)/N.Z;
+     if (FMath::Abs(DZ)>10.) continue;
+     const FVector Local=T.InverseTransformPosition(At+FVector(0,0,DZ));
+     const FBox B=Spur->GetStaticMesh()->GetBoundingBox();
+     if (Local.X<B.Min.X || Local.X>B.Max.X || Local.Y<B.Min.Y || Local.Y>B.Max.Y) continue;
+     Out.Height=FMath::Max(Out.Height,(At.Z+DZ)*.01);
+     Out.Up=N.Z;
+     Out.Surface=FS47Surface{ES47SurfaceKind::Gravel,.75,18.,.4};
+    }
+   }
+   // Only the two intentional vehicle ramps and their concrete deck are drivable.
+   for (const auto& Hit : Hits)
+   {
+    const auto* A=Hit.GetActor();
+    if (!A || Hit.bStartPenetrating || Hit.ImpactNormal.Z<.85 || Hit.ImpactPoint.Z-At.Z>140.
+        || Hit.ImpactPoint.Z<=Out.Height*100.) continue;
+    if (!A->ActorHasTag(TEXT("S47County.testSite.Access.West")) && !A->ActorHasTag(TEXT("S47County.testSite.Access.East"))
+        && !A->ActorHasTag(TEXT("S47County.testSite.Pad.Slab"))) continue;
+    Out.Height=Hit.ImpactPoint.Z*.01;
+    Out.Up=Hit.ImpactNormal.Z;
+    Out.Surface=FS47Surface{ES47SurfaceKind::Asphalt,.95,10.,.08};
    }
    if (Feet.IsSet() && FMath::Abs(Feet.GetValue()-Out.Height)<5.)
    {
@@ -3474,6 +3516,35 @@ bool FS47CountyGroundTest::RunTest(const FString&)
      TestTrue(TEXT("Wall blocks oriented Jeep"), Drive->County.SiteBlocked(At.X,At.Z,Top(Floor), Vehicle->HalfWidth(),1.96,Heading,Vehicle->HalfLength()));
   }
   else AddError(TEXT("Missing diner wall or floor"));
+  int32 Tracks=0, Pads=0;
+  for (const auto& Track : Drive->County.Spurs)
+  {
+   if (!Track.IsValid()) { AddError(TEXT("Detached field spur")); continue; }
+   for (const double K : {-.4,0.,.4})
+   {
+    const FVector V=S47Three::ToThree(Track->GetComponentTransform().TransformPosition(FVector(100.*K,0.,0.)));
+    FCountyGround::FSample S;
+    if (Drive->County.Sample(V.X,V.Z,S) && S.Surface.Kind==ES47SurfaceKind::Gravel && FMath::Abs(S.Height-V.Y)<.012) ++Tracks;
+    else AddError(TEXT("No gravel contact at ")+V.ToString());
+   }
+  }
+  if (AActor* Deck=Sites.FindRef(TEXT("testSite.Pad.Slab")))
+  {
+   const FVector Center=S47Three::ToThree(Deck->GetActorLocation());
+   double Last=0;
+   for (int32 I=-28;I<=18;++I)
+   {
+    const double Height=Drive->Height(Center.X+I,Center.Z);
+    if ((I>-28 && FMath::Abs(Height-Last)>.18) || (I==0 && FMath::Abs(Height-Top(Deck))>.012)
+       || Drive->Blocked(Center.X+I,Center.Z))
+     AddError(FString::Printf(TEXT("Drive deck x=%d height=%.3f previous=%.3f"),I,Height,Last));
+    else ++Pads;
+    Last=Height;
+   }
+  }
+  TestEqual(TEXT("All gravel strips"),Tracks,12);
+  TestEqual(TEXT("Continuous west to east crossing"),Pads,47);
+  UE_LOG(LogS47World,Display,TEXT("S47 County tracks=%d deck=%d"),Tracks,Pads);
   Player->FloorY = OriginalFloor;
   UE_LOG(LogS47World, Display,TEXT("S47 County sites: ids=%d clear=%d stairs=%d"),Sites.Num(),Open,Steps);
   if (!HasAnyErrors() && Floor && FParse::Param(FCommandLine::Get(), TEXT("S47CountyStreetView")))

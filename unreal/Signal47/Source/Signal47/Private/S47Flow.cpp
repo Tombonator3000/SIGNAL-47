@@ -1982,7 +1982,18 @@ namespace
     {
      if (!Read(Dir) || !Game->EastWing || !Game->EastWing->GarageShut() || Game->Web->DishCount()!=27)
       return TEXT("route, arrays or garage");
+     Next(20); break;
+    }
+    case 20:
+    {
+     if (Time<.5) break;
      Photo(Dir,TEXT("mailbox.png"));
+     Next(21); break;
+    }
+    case 21:
+    {
+     if (Time<.5) break;
+     UE_LOG(LogS47Flow,Display,TEXT("S47 Journey mailbox eye=%s ray=%s"),*P.EyeUE().ToString(),*P.ForwardUE().ToString());
      if (!Use(TEXT("ff:mail:box"),FVector::ZeroVector)) return TEXT("missed mailbox");
      Next(1); break;
     }
@@ -3004,6 +3015,14 @@ void US47Flow::StartGame(const FStart& Request)
    {
     // Facing the box's middle (1.17 m up), the eyes a little down to it and the station on the horizon past it.
     M->Player->Place(StandX,StandZ,FMath::Atan2(-(BoxX-StandX),-(BoxZ-StandZ)));M->Player->Pitch=-.12;
+    if (S47CountyMap::IsCountyE(GameWorld()))
+    {
+     // County E raised the shoulder to the operator's grade. Face the centre of
+     // the box, which extends 15 cm toward the road, instead of grazing its lid.
+     const double DX=BoxX-.15-StandX, DZ=BoxZ-StandZ;
+     M->Player->Yaw=FMath::Atan2(-DX,-DZ);
+     M->Player->Pitch=FMath::Atan2(1.18-M->Player->Eye,FVector2D(DX,DZ).Size());
+    }
     M->Freeform->bMailboxStart=true;
     if(FParse::Param(FCommandLine::Get(),TEXT("S47FirstStartTest"))){M->Freeform->TestLiveRules();if(M->Freeform->Mail)M->Freeform->Mail->TestOn();} // the real game's rules in a developer run
     if(M->Freeform->Mail&&M->Freeform->Mail->Live()&&!M->Freeform->Mail->Ever(TEXT("ward:letter")))M->Freeform->Mail->PostWard(TEXT("letter"),true);
