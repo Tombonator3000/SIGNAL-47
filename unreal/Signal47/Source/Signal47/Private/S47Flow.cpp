@@ -1,4 +1,7 @@
 #include "S47Flow.h"
+#include "S47CountyMap.h"
+#include "S47CountySave.h"
+#include "Engine/GameInstance.h"
 #include "SS47LastBroadcast.h"
 #include "S47ArchiveWalk.h"
 #include "S47BroadcastErrand.h"
@@ -767,8 +770,120 @@ bool US47Flow::SelfCheckOnFreeform(const TCHAR* Cmd)
 	return FParse::Param(Cmd, TEXT("S47SelfTest")) && FParse::Param(Cmd, TEXT("S47SmokeTest")) && !FParse::Param(Cmd, TEXT("S47Title"));
 }
 
+namespace
+{
+	// Never treat an unknown world, or a torn county record, as a pre-migration case.
+	enum class ECaseMap { Legacy, County, Unsupported };
+	ECaseMap CaseMap(const S47J::FObj& State)
+	{
+		if (!State) return ECaseMap::Unsupported;
+		const FString Id = S47J::Str(State, TEXT("world"));
+		if (Id == TEXT("caliche_e"))
+		{
+			if (State->HasTypedField<EJson::Number>(TEXT("worldRev")) && S47J::Num(State, TEXT("worldRev")) == 1.
+				&& S47J::Str(State, TEXT("sessionMode")) == TEXT("freeform")
+				&& S47J::Str(State, TEXT("checkpoint")) == TEXT("freeform") && S47J::Obj(State, TEXT("pose"))
+				&& S47J::Str(State,TEXT("area")) == TEXT("saro") && S47J::Str(State,TEXT("truck")) == TEXT("saro")
+				&& S47J::Str(S47J::Obj(State,TEXT("truckPose")), TEXT("at")) == TEXT("saro")
+				&& S47CountySave::ValidRecord(S47J::Obj(State, TEXT("countyAnchor")))) return ECaseMap::County;
+			return ECaseMap::Unsupported;
+		}
+		if (State->HasField(TEXT("countyAnchor")) || (State->HasField(TEXT("world")) && Id != TEXT("caliche_county_main"))
+			|| (State->HasField(TEXT("worldRev")) && (!State->HasTypedField<EJson::Number>(TEXT("worldRev"))
+				|| S47J::Num(State, TEXT("worldRev")) != 1.))) return ECaseMap::Unsupported;
+		return ECaseMap::Legacy;
+	}
+
+	// An absolute travel URL carries only a nonce. Never take a save path or case replacement
+	// instruction from a URL. The in-memory request is private to this game instance (also in PIE).
+	struct FCountyTravel
+	{
+		FString Token;
+		FString Target;
+		US47Flow::FStart Start;
+	};
+	TMap<TWeakObjectPtr<UGameInstance>, FCountyTravel> CountyTravels;
+
+	bool TravelToCase(UWorld* World, const TCHAR* Target, const US47Flow::FStart& Start)
+	{
+		UGameInstance* Instance = World ? World->GetGameInstance() : nullptr;
+		if (!Instance || !World->IsGameWorld()) return false;
+		for (auto It = CountyTravels.CreateIterator(); It; ++It)
+			if (!It.Key().IsValid()) It.RemoveCurrent();
+		const FString Token = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+		CountyTravels.Add(Instance, FCountyTravel{Token, Target, Start});
+		UGameplayStatics::OpenLevel(World, FName(Target), true,
+			TEXT("game=/Script/Signal47.S47GameMode?S47Transfer=") + Token);
+		return true;
+	}
+
+	// The recorded pose alone cannot establish contact (a saved transform can be in midair).
+	// Sample under both axles, not the vehicle itself, from the live level collision.
+	bool CountyParkingSupported(UWorld* World, const S47CountySave::FPose& Pose)
+	{
+		const FVector Center = S47Three::ToUE(Pose.Truck);
+		const FVector Axis(-FMath::Sin(Pose.Heading), -FMath::Cos(Pose.Heading), 0.);
+		const FVector Up(0.,0.,55.);
+		for (double Offset : {-120., 120.})
+		{
+			const FVector Point = Center + Axis * Offset;
+			TArray<FHitResult> Hits;
+			World->LineTraceMultiByObjectType(Hits, Point + Up, Point - Up,
+				FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(SCENE_QUERY_STAT(S47CountyPark), true));
+			if (!Hits.ContainsByPredicate([&](const FHitResult& Hit)
+			{
+				const AActor* Owner = Hit.GetActor();
+				if (!Owner || Hit.bStartPenetrating || Hit.ImpactNormal.Z < .8 || FMath::Abs(Hit.ImpactPoint.Z - Point.Z) > 25.) return false;
+				return Owner->GetClass()->GetFName() == TEXT("Landscape") || Owner->GetClass()->GetFName() == TEXT("LandscapeStreamingProxy")
+					|| Owner->ActorHasTag(TEXT("S47SaroPart.eastwing.EastWingProp_71_SM_EW_GarageSlab"));
+			}))
+			{
+				UE_LOG(LogS47Flow, Warning, TEXT("S47 County: no parking support at %s, %d hits"), *Point.ToString(), Hits.Num());
+				return false;
+			}
+		}
+		return true;
+	}
+
+	// Rebuild both conventional pose objects for existing Night, Away and Freeform readers.
+	// Work on a private copy. World-space coordinates carried in the file are never authoritative.
+	bool ResolveCountyCase(UWorld* World, US47Flow::FStart& Start, S47CountySave::FPose& Pose)
+	{
+		if (!S47CountySave::Read(World, S47J::Obj(Start.State, TEXT("countyAnchor")), Pose)
+			|| !CountyParkingSupported(World, Pose)) return false;
+		auto State = S47J::Clone(Start.State);
+		const auto Feet = S47J::Obj(State, TEXT("pose"));
+		const auto Truck = S47J::Obj(State, TEXT("truckPose"));
+		if (!Feet || !Truck) return false;
+		auto Apply = [](const S47J::FObj& Obj, const FVector& Point)
+		{
+			S47J::Set(Obj, TEXT("x"), Point.X);
+			S47J::Set(Obj, TEXT("y"), Point.Y);
+			S47J::Set(Obj, TEXT("z"), Point.Z);
+		};
+		Apply(Feet, Pose.Feet);
+		Apply(Truck, Pose.Truck);
+		S47J::Set(Feet, TEXT("yaw"), Pose.Look);
+		S47J::Set(Truck, TEXT("h"), Pose.Heading);
+		Start.State = State;
+		return true;
+	}
+}
+
 void US47Flow::Boot()
 {
+	UWorld* Scene = GameWorld();
+	FCountyTravel Pending;
+	if (Scene && CountyTravels.RemoveAndCopyValue(Scene->GetGameInstance(), Pending))
+	{
+		const TCHAR* Nonce = Scene->URL.GetOption(TEXT("S47Transfer="), nullptr);
+		if (Nonce && Pending.Token == Nonce && UWorld::RemovePIEPrefix(Scene->GetOutermost()->GetName()) == Pending.Target)
+		{
+			StartGame(Pending.Start);
+			return;
+		}
+		UE_LOG(LogS47Flow, Warning, TEXT("S47: discarded stale County travel request"));
+	}
 	if (FString SnapshotOut; FParse::Value(FCommandLine::Get(), TEXT("S47DumpWorldSnapshot="), SnapshotOut) && !SnapshotOut.IsEmpty())
 	{
 		FStart S;
@@ -1765,6 +1880,81 @@ void US47Flow::StopTitleBed(float Fade)
 
 void US47Flow::StoryTitleTest(double Dt)
 {
+#if WITH_DEV_AUTOMATION_TESTS
+	// Focused disk round trip on an empty disposable profile. Station fixture, not a route test.
+	static const bool bCountyFile = FParse::Param(FCommandLine::Get(), TEXT("S47CountyFileTest"));
+	if (bCountyFile)
+	{
+		if (StoryTitleTestStage < 0) return;
+		StoryTitleTestT += Dt;
+		auto Fail = [&](const FString& Reason)
+		{
+			StoryTitleTestStage = -1;
+			UE_LOG(LogS47Flow, Error, TEXT("S47 County file FAIL: %s"), *Reason);
+			FPlatformMisc::RequestExitWithStatus(false, 1);
+		};
+		if (StoryTitleTestT > 15.) { Fail(TEXT("timed out")); return; }
+		if (StoryTitleTestT < 2. || bStarting || !M || !M->Web || !M->Web->IsLoaded()) return;
+		FString User;
+		if (!FApp::IsUnattended() || !FParse::Value(FCommandLine::Get(), TEXT("UserDir="), User)
+			|| !User.StartsWith(TEXT("/tmp/s47-ap2-case-")) || User.Contains(TEXT("..")) ||
+			!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(Saves.Dir), User)
+			|| !S47CountyMap::IsCountyE(GameWorld()))
+		{ Fail(TEXT("requires isolated County profile")); return; }
+		const bool bRead = FParse::Param(FCommandLine::Get(), TEXT("S47Title"));
+		if (StoryTitleTestStage == 0)
+		{
+			if (bRead)
+			{
+				if (M->Mode != EMode::Title || !TitleEl || M->UI->Modal()) return;
+				const TOptional<FS47SaveMeta> Case = Saves.ContinueSave();
+				if (!Case || Case->CaseId != 1 || Case->Kind != TEXT("manual") || Case->Slot != 0)
+				{ Fail(TEXT("unexpected Continue target")); return; }
+				const auto Menu = StaticCastSharedPtr<SS47Title>(TitleEl);
+				if (!Menu->ChooseLineForTest(TEXT("CONTINUE"))) return;
+			}
+			else
+			{
+				if (M->Mode != EMode::Play || !M->IsFreeform() || !M->Player || !M->Freeform || CaseId != 1
+					|| bDevRun || Saves.List().Num() != 0)
+				{ Fail(TEXT("requires real, empty case 1")); return; }
+				const FVector Console = S47Three::ToThree(M->Web->PropLocation(TEXT("crtLeft")));
+				M->Player->Place(Console.X, Console.Z + 1.1, .12);
+				M->Freeform->Earn(7);
+			}
+			StoryTitleTestStage = 1;
+			StoryTitleTestT = 0.;
+			return;
+		}
+		if (M->Mode != EMode::Play || !M->IsFreeform() || !M->Player || !M->Freeform
+			|| !M->Freeform->Field || !M->World || !M->Night || CaseId != 1 || bDevRun ||
+			!S47SaroSave::InStation(M))
+		{ Fail(TEXT("not active in SARO")); return; }
+		if (!bRead)
+		{
+			const FString Block = ManualSaveBlock();
+			if (!Block.IsEmpty()) { Fail(Block); return; }
+			FString Error;
+			if (!WriteSave(TEXT("manual"), 0, Error)) { Fail(Error); return; }
+		}
+		const auto Entry = Saves.ContinueSave();
+		if (!Entry || Entry->Kind != TEXT("manual") || Entry->CaseId != 1 || Entry->Slot != 0)
+		{ Fail(TEXT("missing manual slot")); return; }
+		const auto Disk = Saves.Load(Entry->Id);
+		FStart Check;
+		Check.State = Disk;
+		S47CountySave::FPose Expected;
+		const FVector Feet(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z);
+		if (CaseMap(Disk) != ECaseMap::County || !ResolveCountyCase(GameWorld(), Check, Expected)
+			|| !Feet.Equals(Expected.Feet, .03) || !M->World->SaroTruck()
+			|| !M->World->SaroTruck()->Position.Equals(Expected.Truck, .03))
+		{ Fail(TEXT("saved positions disagree with live positions")); return; }
+		UE_LOG(LogS47Flow, Display, TEXT("S47 County file %s: operator=%s truck=%s cash=%d fuel=%.6f"), bRead ? TEXT("CONTINUE") : TEXT("WRITE"),
+			*Feet.ToString(), *Expected.Truck.ToString(), M->Freeform->Budget(), M->Freeform->Field->VehicleFuel());
+		StoryTitleTestStage = -1;
+		return;
+	}
+#endif
  if(FParse::Param(FCommandLine::Get(),TEXT("S47TitleTextureContract")))
  {
   if(StoryTitleTestStage<0)return;
@@ -1999,7 +2189,14 @@ void US47Flow::RequestNewFreeform(bool bStory)
   UE_LOG(LogS47Flow,Display,TEXT("S47: Freeform consequences selected: %s"),bLethal?TEXT("reload"):TEXT("local recovery"));
   M->UI->Close();
   auto Start = [this,bLethal,bStory](int32 Id,bool bReplace)
-  { FStart S; S.CaseId=Id; S.bReplaceCase=bReplace; S.bFreeform=true; S.bLethal=bLethal; StartGame(S); };
+  { FStart S; S.CaseId=Id; S.bReplaceCase=bReplace; S.bFreeform=true; S.bLethal=bLethal;
+    // Opt in until the county is approved as the default. Leave the reference world playable.
+    if (FParse::Param(FCommandLine::Get(), TEXT("S47CountyE")) && !S47CountyMap::IsCountyE(GameWorld()))
+    {
+     if (!TravelToCase(GameWorld(), S47CountyMap::CountyE, S)) ShowTitleAgain();
+     return;
+    }
+    StartGame(S); };
   // SAVE-SAFETY-20261116: a case of only Story saves is free for Freeform (its saves are archived at the first save, never deleted)
   const int32 Free = Saves.FreeFreeformCase();
   if (Free && !Saves.List(Free).Num()) { Start(Free,false); return; }
@@ -2044,8 +2241,7 @@ void US47Flow::OpenSave(const FS47SaveMeta& Meta)
   if ((Identity!=TEXT("story")&&Identity!=TEXT("freeform")) || (Identity==TEXT("freeform")&&(!V||V->Type!=EJson::Number||V->AsNumber()!=1)))
   { M->UI->Toast(TEXT("This save needs a compatible session version. The current game is still running."),5); return; }
  }
- Opening->Dismiss();
- if (State && M->Mode == EMode::Play) LeavePlay();
+
 	if (!State.IsValid())
 	{
 		M->UI->Toast(TEXT("That save could not be read. Your other saves are unchanged."), 5);
@@ -2054,6 +2250,27 @@ void US47Flow::OpenSave(const FS47SaveMeta& Meta)
 	}
 	FStart S;
 	S.CaseId = Meta.CaseId; S.Playtime = Meta.Playtime; S.State = State;
+	const ECaseMap Map = CaseMap(State);
+	if (Map == ECaseMap::Unsupported)
+	{
+		if (M->Mode != EMode::Play) ShowTitleAgain();
+		M->UI->Toast(TEXT("This save needs a different world version."), 5);
+		return;
+	}
+	const bool bCounty = Map == ECaseMap::County;
+	if (bCounty != S47CountyMap::IsCountyE(GameWorld()))
+	{
+		// D335 cases return to their own reference map. Never overwrite them with an inferred position.
+		if (!TravelToCase(GameWorld(), bCounty ? S47CountyMap::CountyE : S47CountyMap::Main, S))
+		{
+			if (M->Mode != EMode::Play) ShowTitleAgain();
+			M->UI->Toast(TEXT("The saved map could not be opened."), 5);
+			return;
+		}
+		Opening->Dismiss();
+		if (M->Mode == EMode::Play) LeavePlay();
+		return;
+	}
 	StartGame(S);
 }
 
@@ -2243,10 +2460,20 @@ void US47Flow::StopMidnight()
 	M->SessionMode = ES47SessionMode::Story;
 }
 
-void US47Flow::StartGame(const FStart& O)
+void US47Flow::StartGame(const FStart& Request)
 {
  RememberTitleErasure();
 	if (bStarting) return;
+	FStart O = Request;
+	const bool bCountyRestore = O.State && S47CountyMap::IsCountyE(GameWorld());
+	S47CountySave::FPose Expected;
+	if (O.State && (CaseMap(O.State) != (bCountyRestore ? ECaseMap::County : ECaseMap::Legacy)
+		|| (bCountyRestore && (!M->World || !M->Player || !M->Night || !ResolveCountyCase(GameWorld(), O, Expected)))))
+	{
+		if (M->Mode != EMode::Play) ToTitle();
+		M->UI->Toast(TEXT("The saved map or one of its location markers is unavailable."), 6);
+		return;
+	}
  const FString Identity = S47J::Str(O.State,TEXT("sessionMode"),TEXT("story"));
  const bool bFreeform = O.State ? Identity==TEXT("freeform") : O.bFreeform;
  if (O.State && (Identity!=TEXT("story") && Identity!=TEXT("freeform"))) { M->UI->Toast(TEXT("This session mode is not supported by this version."),5); return; }
@@ -2254,6 +2481,7 @@ void US47Flow::StartGame(const FStart& O)
  const auto FreeVersion=FreeState?FreeState->TryGetField(TEXT("v")):nullptr;
  if (bFreeform && O.State && (!FreeVersion || FreeVersion->Type!=EJson::Number || FreeVersion->AsNumber()!=1))
  { M->UI->Toast(TEXT("This Freeform save version cannot be opened safely."),5); return; }
+ if (O.State && M->Mode == EMode::Play) LeavePlay();
  StopMidnight();
  if (M->Freeform) M->Freeform->Stop();
  if (M->RoomLights) M->RoomLights->Stop();
@@ -2300,7 +2528,7 @@ void US47Flow::StartGame(const FStart& O)
 	const FString Area = SavedArea == TEXT("station01") || SavedArea == TEXT("room6") || SavedArea == TEXT("diner") || SavedArea == TEXT("road") ? SavedArea : FString(TEXT("saro"));
 	CaseId = O.CaseId;
 	M->Playtime = O.Playtime;
-	if (CaseId) Saves.SetActive(CaseId);
+	if (!bCountyRestore && CaseId) Saves.SetActive(CaseId);
 	if (M->Audio) M->Audio->StartRoomTone();
 	// (audio.startNight, space = 'room': the night's sound starts with the HUD)
 	// (world.placeTruck and the odometer: S47Away's restore, in main.ts's order)
@@ -2437,14 +2665,15 @@ void US47Flow::StartGame(const FStart& O)
  S47FarmWorld::Reconcile(M);
 	// put the player back where they stood, if the restored world lets them stand there
 	const S47J::FObj Pose = S47J::Obj(O.State, TEXT("pose"));
+	bool bPlaced = false;
 	if (Pose.IsValid() && Checkpoint != TEXT("residual") && M->Player)
 	{
 		FVector RestoredPose(S47J::Num(Pose, TEXT("x")), 0, S47J::Num(Pose, TEXT("z")));
 		// Migrate changed native interior bounds before rejecting an old valid room pose.
-		if (M->Office) M->Office->MigrateRestoredPose(RestoredPose, M->Player->Radius);
+		if (!bCountyRestore && M->Office) M->Office->MigrateRestoredPose(RestoredPose, M->Player->Radius);
 		// (the saved floor first, so Place picks the storey the feet were on; older saves have none and keep the old way)
 		if (Pose->HasField(TEXT("y"))) M->Player->FloorY = S47J::Num(Pose, TEXT("y"));
-		if (M->IsFreeform()) RecoverMesaDoorway(M->Web.Get(), M->Player.Get(), RestoredPose);
+		if (!bCountyRestore && M->IsFreeform()) RecoverMesaDoorway(M->Web.Get(), M->Player.Get(), RestoredPose);
 		const double X = RestoredPose.X, Z = RestoredPose.Z;
 		// Old saves can have a closed door disabling the threshold under their pose.
 		// Recover that one doorway before applying the normal saved-pose walkability gate.
@@ -2454,7 +2683,26 @@ void US47Flow::StartGame(const FStart& O)
 		{
 			M->Player->Place(X, Z, S47J::Num(Pose, TEXT("yaw")));
 			M->Player->Pitch = S47J::Num(Pose, TEXT("pitch"));
+			bPlaced = true;
 		}
+	}
+	if (bCountyRestore)
+	{
+		const FVector Feet(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z);
+		const auto Truck = S47J::Obj(M->World->TruckSave(), TEXT("pose"));
+		if (!bPlaced || !Feet.Equals(Expected.Feet, .03) || !Truck ||
+			!FVector(S47J::Num(Truck,TEXT("x")), S47J::Num(Truck,TEXT("y")), S47J::Num(Truck,TEXT("z"))).Equals(Expected.Truck, .03)
+			|| FMath::Abs(FMath::FindDeltaAngleRadians(S47J::Num(Truck,TEXT("h")), Expected.Heading)) > .001)
+		{
+			UE_LOG(LogS47Flow, Warning, TEXT("S47 County: rejected changed placement, expected %s, actual %s"), *Expected.Feet.ToString(), *Feet.ToString());
+			bStarting = false;
+			ClearPendingAutosave();
+			ToTitle();
+			M->UI->Toast(TEXT("A saved position is blocked or no longer on the ground. The save is unchanged."), 6);
+			return;
+		}
+		if (CaseId) Saves.SetActive(CaseId);
+		UE_LOG(LogS47Flow, Display, TEXT("S47 County: restored operator %s and Jeep %s"), *Feet.ToString(), *Expected.Truck.ToString());
 	}
 	bStarting = false;
 	// A chosen departure survives a save before the roof-step wrapper/transition finishes.
@@ -3544,6 +3792,25 @@ S47J::FObj US47Flow::GameState()
 	if (M->SaroNight) M->SaroNight->Save(State);
 	// townEvents and the rest of the town's (S47TownLayer)
 	if (M->TownLayer) M->TownLayer->Save(State);
+	if (S47CountyMap::IsCountyE(GameWorld()) && M->IsFreeform())
+	{
+		S47J::Set(State, TEXT("world"), TEXT("caliche_e"));
+		S47J::Set(State, TEXT("worldRev"), 1);
+		State->RemoveField(TEXT("countyAnchor"));
+		const auto Feet = S47J::Obj(State, TEXT("pose"));
+		const auto Truck = S47J::Obj(State, TEXT("truckPose"));
+		if (Feet && Truck && M->World && !M->World->bDriving && S47J::Str(State, TEXT("area")) == TEXT("saro")
+			&& S47J::Str(State, TEXT("truck")) == TEXT("saro") && S47J::Str(Truck, TEXT("at")) == TEXT("saro")
+			&& Checkpoint == TEXT("freeform"))
+		{
+			auto Point = [](const S47J::FObj& Part)
+			{
+				return FVector(S47J::Num(Part,TEXT("x")), S47J::Num(Part,TEXT("y")), S47J::Num(Part,TEXT("z")));
+			};
+			const S47CountySave::FPose Pair{Point(Feet), Point(Truck), S47J::Num(Feet, TEXT("yaw")), S47J::Num(Truck, TEXT("h"))};
+			if (CountyParkingSupported(GameWorld(), Pair)) S47J::Set(State, TEXT("countyAnchor"), S47CountySave::Write(GameWorld(), Pair));
+		}
+	}
 	return State;
 }
 
@@ -3552,6 +3819,11 @@ TOptional<FS47SaveMeta> US47Flow::WriteSave(const FString& Kind, int32 Slot, FSt
 	const double SaveT0 = FPlatformTime::Seconds(); // (PLAYLOG-FIX-20261125: s47.save.TimeLog)
 	const S47J::FObj State = GameState();
 	const double SaveT1 = FPlatformTime::Seconds();
+	if (S47CountyMap::IsCountyE(GameWorld()) && M->IsFreeform() && CaseMap(State) != ECaseMap::County)
+	{
+		OutError = TEXT("Cannot file this position. Park the Jeep near a marked location and return to SARO.");
+		return {};
+	}
 	const bool bPrologue = S47J::Str(State, TEXT("checkpoint")) == TEXT("residual");
 	FS47SaveCard Card;
 	Card.Chapter = M->IsFreeform() && M->Freeform ? FString::Printf(TEXT("%s / DAY %d"), TEXT("FREEFORM"), M->Freeform->Day()) : M->Story ? M->Story->ChapterTitle() : FString();

@@ -115,7 +115,7 @@ namespace S47CountySave
 		return Record;
 	}
 
-	bool Read(const UWorld* World, const S47J::FObj& CountyAnchor, FPose& Out)
+	bool ValidRecord(const S47J::FObj& CountyAnchor)
 	{
 		double Version;
 		if (!Number(CountyAnchor, TEXT("v"), Version) || (Version != 1. && Version != 2.) ||
@@ -130,7 +130,20 @@ namespace S47CountySave
 			if (Park == Anchor) return false;
 		}
 		else if (CountyAnchor->HasField(TEXT("park"))) return false;
+		for (const FString& Id : {Anchor, Park})
+			if (!((Id.StartsWith(TEXT("Caliche6B.Plot_")) || Id.StartsWith(TEXT("Caliche6B.Road_")))
+				&& Id.Len() > FCString::Strlen(TEXT("Caliche6B.Plot_")) && Id.Len() < NAME_SIZE)) return false;
+		FVector Point;
+		double Angle;
+		return RestorePart(S47J::Obj(CountyAnchor, TEXT("operator")), FTransform::Identity, Point, Angle)
+			&& RestorePart(S47J::Obj(CountyAnchor, TEXT("vehicle")), FTransform::Identity, Point, Angle);
+	}
 
+	bool Read(const UWorld* World, const S47J::FObj& CountyAnchor, FPose& Out)
+	{
+		if (!ValidRecord(CountyAnchor)) return false;
+		const FString Anchor = S47J::Str(CountyAnchor, TEXT("anchor"));
+		const FString Park = S47J::Str(CountyAnchor, TEXT("park"), Anchor);
 		FFrames Frames;
 		if (!CollectFrames(World, Frames)) return false;
 		const FTransform* Stand = Frames.Find(Anchor);

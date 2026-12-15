@@ -20,6 +20,8 @@ namespace S47CountySave
 	// Wire offsets use UE local centimetres (Z up), headings are local radians.
 	// Null on failure: do not write a legacy save in its place.
 	S47J::FObj Write(const UWorld* World, const FPose& Pose);
+	// Schema and bounds check before leaving an active map. Does not imply a live marker.
+	bool ValidRecord(const S47J::FObj& CountyAnchor);
 	// Resolve both live frames before returning anything. Failure leaves Out unchanged.
 	bool Read(const UWorld* World, const S47J::FObj& CountyAnchor, FPose& Out);
 }
