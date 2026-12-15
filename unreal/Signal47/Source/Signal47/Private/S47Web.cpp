@@ -1082,59 +1082,61 @@ static bool BindCountyArray(AS47Web& Web)
 		}
 	}
 	if (Preview.Num() != 108) return false;
-	int32 Visible = 0;
-	// The explicit legacy/d186 options have different pivots and sometimes a
-	// different part count. Validate their live arrays separately from the editor art.
+	// A different dish size or the original rig can use a different number
+	// of parts and pivots. Validate the active instance groups in every case.
 	const bool bStandard = Web.DishRig().bHuman && FMath::IsNearlyEqual(Web.DishRig().MeshScale, 15. / 3.4, .0001);
-	TSet<AActor*> Matched;
-	if (!bStandard)
-	{
-		for (int32 I = 0; I < 27; ++I)
-			for (const TCHAR* Role : {TEXT("Base"), TEXT("Azimuth"), TEXT("Elevation"), TEXT("Dish")})
-			{
-				const FString Key = Web.DishId(I) + TEXT(".") + Role;
-				AStaticMeshActor* Actor = Preview.FindRef(FName(*(TEXT("Caliche6B.Array.") + Key)));
-				auto* Mesh = Actor ? Actor->GetStaticMeshComponent() : nullptr;
-				if (!Mesh || !Mesh->GetStaticMesh() || Matched.Contains(Actor)
-					|| !Actor->ActorHasTag(FName(*(TEXT("S47Pilot.Pilot.") + Key)))
-					|| Mesh->GetCollisionEnabled() != ECollisionEnabled::NoCollision
-					|| Mesh->GetStaticMesh()->GetName() != FString(TEXT("SM_AnyDish_")) + Role) return false;
-				if (!Actor->IsHidden() && Mesh->IsVisible() && !Mesh->bHiddenInGame) ++Visible;
-				Matched.Add(Actor);
-			}
-	}
+	TMap<FString, UInstancedStaticMeshComponent*> LiveParts;
 	for (UPrimitiveComponent* Part : Parts)
 	{
-		const auto* Live = Cast<UInstancedStaticMeshComponent>(Part);
+		auto* Live = Cast<UInstancedStaticMeshComponent>(Part);
 		if (!Live || !Live->IsRegistered() || !Live->GetStaticMesh() || Live->GetInstanceCount() != 27
 			|| Live->GetOwner() != &Web || !Live->IsVisible() || Live->bHiddenInGame) return false;
 		if (!bStandard) continue;
 		FString Role = Live->GetStaticMesh()->GetName();
-		if (!Role.RemoveFromStart(TEXT("SM_AnyDish_"))) return false;
-		for (int32 I = 0; I < 27; ++I)
+		if (!Role.RemoveFromStart(TEXT("SM_AnyDish_")) || LiveParts.Contains(Role)) return false;
+		LiveParts.Add(Role, Live);
+	}
+	int32 Visible = 0, Blocking = 0;
+	TSet<AActor*> Matched;
+	for (int32 I = 0; I < 27; ++I)
+	{
+		for (const TCHAR* Role : {TEXT("Base"), TEXT("Azimuth"), TEXT("Elevation"), TEXT("Dish")})
 		{
 			const FString Key = Web.DishId(I) + TEXT(".") + Role;
 			auto* Actor = Preview.FindRef(FName(*(TEXT("Caliche6B.Array.") + Key)));
 			if (!Actor || Matched.Contains(Actor) || !Actor->ActorHasTag(FName(*(TEXT("S47Pilot.Pilot.") + Key)))) return false;
 			const auto* Mesh = Actor->GetStaticMeshComponent();
-			FTransform Pose;
-			if (!Mesh || Mesh->GetStaticMesh() != Live->GetStaticMesh() || Mesh->GetCollisionEnabled() != ECollisionEnabled::NoCollision
-				|| !Live->GetInstanceTransform(I, Pose, true) || !Pose.IsValid()
-				|| !Pose.GetLocation().Equals(Mesh->GetComponentLocation(), .2)
-				|| (Role == TEXT("Base") && !Pose.GetRotation().Equals(Mesh->GetComponentQuat(), .0001))
-				|| !Pose.GetScale3D().Equals(Mesh->GetComponentScale(), .0001))
+			const FString Expected = FString::Printf(TEXT("/Game/RadioArray/AnyDish15/SM_AnyDish_%s.SM_AnyDish_%s"),Role,Role);
+			if (!Mesh || !Mesh->GetStaticMesh() || Mesh->GetStaticMesh()->GetPathName() != Expected) return false;
+			if (bStandard)
 			{
-				UE_LOG(LogS47Web, Error, TEXT("S47 County rig disagrees with %s. Check SARO mount and preview."), *Key);
-				return false;
+				auto* Live = LiveParts.FindRef(Role);
+				FTransform Pose;
+				if (!Live || Live->GetStaticMesh() != Mesh->GetStaticMesh() || !Live->GetInstanceTransform(I, Pose, true)
+					|| !Pose.IsValid() || !Pose.GetLocation().Equals(Mesh->GetComponentLocation(), .2)
+					|| (FCString::Strcmp(Role,TEXT("Base")) == 0 && !Pose.GetRotation().Equals(Mesh->GetComponentQuat(), .0001))
+					|| !Pose.GetScale3D().Equals(Mesh->GetComponentScale(), .0001))
+				{
+					UE_LOG(LogS47Web, Error, TEXT("S47 County pivot %s: live %s preview %s"), *Key, *Pose.ToString(), *Mesh->GetComponentTransform().ToString());
+					return false;
+				}
+				for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
+					if (Mesh->GetMaterial(Slot) != Live->GetMaterial(Slot)) return false;
 			}
-			for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
-				if (Mesh->GetMaterial(Slot) != Live->GetMaterial(Slot)) return false;
 			if (!Actor->IsHidden() && Mesh->IsVisible() && !Mesh->bHiddenInGame) ++Visible;
+			if (Mesh->GetCollisionEnabled() != ECollisionEnabled::NoCollision) ++Blocking;
 			Matched.Add(Actor);
 		}
 	}
-	for (AActor* Actor : Matched) Actor->SetActorHiddenInGame(true);
-	UE_LOG(LogS47Web, Display, TEXT("S47 County rig: visible previews before=%d hidden=%d live=27x%d standard=%d"), Visible, Matched.Num(), Parts.Num(), int32(bStandard));
+	// On reload UE restores the mesh's BlockAll profile. An invisible dish
+	// must never intercept a photo trace after the live reflector has turned.
+	for (AActor* Actor : Matched)
+	{
+		Actor->SetActorEnableCollision(false);
+		Actor->SetActorHiddenInGame(true);
+	}
+	UE_LOG(LogS47Web, Display, TEXT("S47 County rig: visible previews before=%d collision before=%d hidden=%d live=27x%d standard=%d"),
+		Visible, Blocking, Matched.Num(), Parts.Num(), int32(bStandard));
 	return true;
 }
 

@@ -3253,7 +3253,7 @@ bool FS47CountyGroundTest::RunTest(const FString&)
   }
   if (Actor->ActorHasTag(TEXT("S47Pilot.Pilot.Sky")) && Actor->IsHidden()
       && Actor->GetRootComponent() && !Actor->GetRootComponent()->IsVisible()) ++SkyOff;
-  if (Actor->IsHidden() && Actor->Tags.ContainsByPredicate([](FName Id){return Id.ToString().StartsWith(TEXT("Caliche6B.Array."));})) ++Hidden;
+  if (Actor->IsHidden() && !Actor->GetActorEnableCollision() && Actor->Tags.ContainsByPredicate([](FName Id){return Id.ToString().StartsWith(TEXT("Caliche6B.Array."));})) ++Hidden;
  }
  TestEqual(TEXT("No town tint at SARO"), S47CountyMap::TownLightWeight(Web, FVector::ZeroVector), 0.);
  TestEqual(TEXT("Unique town marker"), Cross, 1);
