@@ -1,4 +1,5 @@
 #include "S47WorldLayer.h"
+#include "S47CountyMap.h"
 #include "S47OptionalMeshPart.h"
 #include "S47SaroHero.h"
 #include "Engine/StaticMeshActor.h"
@@ -745,6 +746,35 @@ void FS47WorldLayer::Unload()
  Owned.Reset();
 }
 
+bool S47CountyMap::IsCountyE(const UWorld* World)
+{
+ return IsValid(World) && UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()) == CountyE;
+}
+
+ULevel* S47CountyMap::FindLayer(const UWorld* World, const TCHAR* Package)
+{
+ if (!IsCountyE(World) || !Package) return nullptr;
+ ULevel* Found = nullptr;
+ for (ULevelStreaming* Stream : World->GetStreamingLevels())
+ {
+  if (!IsValid(Stream)) continue;
+  const FString Asset = UWorld::RemovePIEPrefix(Stream->GetWorldAssetPackageName());
+  const FString Source = Stream->PackageNameToLoad.IsNone() ? Asset : UWorld::RemovePIEPrefix(Stream->PackageNameToLoad.ToString());
+  if (Asset != Package && Source != Package) continue;
+  // County layers are deliberately translated. Keep the authored rigid, Z-up frame.
+  const FTransform& Frame = Stream->LevelTransform;
+  ULevel* Level = Stream->GetLoadedLevel();
+  if (Found || Asset != Package || Source != Package || Stream->GetWorld() != World
+      || Stream->GetIsRequestingUnloadAndRemoval() || !Stream->ShouldBeAlwaysLoaded()
+      || !Frame.IsValid() || !Frame.GetScale3D().Equals(FVector::OneVector, .0001)
+      || !Frame.GetUnitAxis(EAxis::Z).Equals(FVector::UpVector, .0001)
+      || !IsValid(Level) || !Level->bIsVisible || Level->GetWorld() != World
+      || UWorld::RemovePIEPrefix(Level->GetOutermost()->GetName()) != Package) return nullptr;
+  Found = Level;
+ }
+ return Found;
+}
+
 ULevel* FS47WorldLayer::Load(UWorld* World, const TCHAR* MapName)
 {
  return Bind(World, MapName, nullptr, true);
@@ -761,7 +791,13 @@ ULevel* FS47WorldLayer::Bind(UWorld* World, const TCHAR* MapName, const TCHAR* I
  if (!IsValid(World) || !MapName || !*MapName || Bound.IsValid() || Owned.IsValid() || BorrowedArea.IsValid()) return nullptr;
  const bool bArea = InstanceName != nullptr;
  const bool bArt = FCString::Strcmp(MapName, TEXT("CalicheWorld_Art")) == 0;
- const FString Package = FString(TEXT("/Game/Signal47/Maps/")) + MapName;
+ const bool bCounty = S47CountyMap::IsCountyE(World);
+ const bool bSaro = FCString::Strcmp(MapName, TEXT("SARO_Observatory")) == 0;
+ // The old town/outposts/terrain have no single corresponding source in County E.
+ // Never dynamically load a legacy level into this world, even if a source is missing.
+ if (bCounty && (bArea || (!bSaro && !bArt))) return nullptr;
+ const FString Package = bCounty ? FString(bArt ? S47CountyMap::Art : S47CountyMap::Saro)
+                                 : FString(TEXT("/Game/Signal47/Maps/")) + MapName;
  const FName Marker(*(FString(TEXT("S47Baked.")) + MapName));
  const auto Reject = [&](const TCHAR* Why) -> ULevel*
  {
@@ -781,7 +817,7 @@ ULevel* FS47WorldLayer::Bind(UWorld* World, const TCHAR* MapName, const TCHAR* I
   if (Asset != Package && Source != Package) continue;
   if (Level || Stream) return Reject(TEXT("duplicate persistent or streaming source"));
   if (Asset != Package || Source != Package
-      || !Candidate->LevelTransform.Equals(FTransform::Identity, .0001) || Candidate->GetIsRequestingUnloadAndRemoval())
+      || (!bCounty && !Candidate->LevelTransform.Equals(FTransform::Identity, .0001)) || Candidate->GetIsRequestingUnloadAndRemoval())
    return Reject(TEXT("conflicting instance, transform or streaming policy"));
   Stream = Candidate;
  }
@@ -799,6 +835,7 @@ ULevel* FS47WorldLayer::Bind(UWorld* World, const TCHAR* MapName, const TCHAR* I
  else if (Stream && !Stream->ShouldBeAlwaysLoaded()) return Reject(TEXT("expected AlwaysLoaded"));
  if (!Level && !Stream)
  {
+  if (bCounty) return Reject(TEXT("missing County E layer"));
   if (!FPackageName::DoesPackageExist(Package)) return nullptr;
   const TSoftObjectPtr<UWorld> Map{FSoftObjectPath(Package + TEXT(".") + MapName)};
   bool bOk = false;
@@ -822,6 +859,8 @@ ULevel* FS47WorldLayer::Bind(UWorld* World, const TCHAR* MapName, const TCHAR* I
   return Reject(TEXT("level missing, wrong visibility or wrong world"));
  if (!Owned.IsValid() && UWorld::RemovePIEPrefix(Level->GetOutermost()->GetName()) != Package)
   return Reject(TEXT("loaded package mismatch"));
+ if (bCounty && S47CountyMap::FindLayer(World, *Package) != Level)
+  return Reject(TEXT("invalid County E source or transform"));
  // Art is hand-authored and predates the bake sentinel.
  if (!bArt)
  {

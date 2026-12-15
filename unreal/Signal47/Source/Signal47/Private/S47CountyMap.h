@@ -1,0 +1,21 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+class ULevel;
+class UWorld;
+
+namespace S47CountyMap
+{
+	// Canonical game packages. In particular Fuel and AM1420 share a short map name.
+	inline constexpr TCHAR Main[] = TEXT("/Game/Signal47/Maps/CalicheCounty_Main");
+	inline constexpr TCHAR CountyE[] = TEXT("/Game/Signal47/Maps/Caliche6B/Caliche_E");
+	inline constexpr TCHAR Saro[] = TEXT("/Game/Signal47/Maps/Caliche6B/SARO/SARO_Observatory");
+	inline constexpr TCHAR Art[] = TEXT("/Game/Signal47/Maps/Caliche6B/SaroArt/CalicheWorld_Art");
+	inline constexpr TCHAR Fuel[] = TEXT("/Game/Signal47/Maps/Caliche6B/Fuel/Caliche_Town");
+	inline constexpr TCHAR Radio[] = TEXT("/Game/Signal47/Maps/Caliche6B/AM1420/Caliche_Town");
+
+	bool IsCountyE(const UWorld* World);
+	// Returns only a visible AlwaysLoaded level of the named source in this world.
+	ULevel* FindLayer(const UWorld* World, const TCHAR* Package);
+}

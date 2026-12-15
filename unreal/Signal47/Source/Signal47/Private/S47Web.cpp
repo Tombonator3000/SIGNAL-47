@@ -3,6 +3,7 @@
 #include "S47TownSites.h"
 #include "S47TownLevel.h"
 #include "S47WorldLayer.h"
+#include "S47CountyMap.h"
 #include "S47LandLineShack.h"
 #include "S47LandMine.h"
 #include "S47AnchorRegistry.h"
@@ -1077,8 +1078,14 @@ void AS47Web::BeginPlay()
 	S47Startup::Mark(TEXT("Web:760 BuildRetroProps()")); // LAG-STARTUP-20261126 (log only)
 	// Resolve the actual layer (borrowed, PIE or owned) once per Web. Its marker is
 	// read-only. Do not assume a level instance has its source package name.
-	TownLevel = MakeShared<FS47TownLevel>();
-	TownLevel->Load(GetWorld());
+	// The County town is split into two owners. The legacy mask would hide and
+	// detach the live radio and service-station parts as unclaimed geometry.
+	const bool bCounty = S47CountyMap::IsCountyE(GetWorld());
+	if (!bCounty)
+	{
+		TownLevel = MakeShared<FS47TownLevel>();
+		TownLevel->Load(GetWorld());
+	}
 	SaroLayer = MakeShared<FS47WorldLayer>();
 	SaroLayer->Load(GetWorld(), TEXT("SARO_Observatory"));
 	ULevel* const SaroMountLevel=SaroLayer->Get();
@@ -1614,8 +1621,11 @@ void AS47Web::BeginPlay()
 	BuildZonePostVolumes();
 	FS47AnchorRegistry::Get().AttachWorldHooks(GetWorld());
 	BuildArtSublevel();
-	BuildTerrainRoadsSublevels();
-	BuildOutpostsSublevels();
+	if (!bCounty)
+	{
+		BuildTerrainRoadsSublevels();
+		BuildOutpostsSublevels();
+	}
 	// Room 6 is its own interior. Apply once per Web, never to the projected farm instance.
 	if (ULevel* MainLevel = BakedOutpostsMainLevel(); MainLevel && !ApplyRoom6BedPlacement(*this, *MainLevel))
 	{
