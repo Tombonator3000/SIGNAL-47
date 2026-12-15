@@ -13,6 +13,7 @@
 	"Plugins": [
 		{ "Name": "ModelContextProtocol", "Enabled": true },
 		{ "Name": "AllToolsets", "Enabled": true },
+		{ "Name": "PCG", "Enabled": true },
 		{ "Name": "PythonScriptPlugin", "Enabled": true },
 		{ "Name": "RigLogic", "Enabled": false },
 		{ "Name": "HairStrands", "Enabled": false },
