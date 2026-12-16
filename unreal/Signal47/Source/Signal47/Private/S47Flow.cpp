@@ -2082,6 +2082,84 @@ namespace
     P.OnUse(Picked);
     return true;
    };
+   // Isolated cold-load fixture only. These two positioned views are not a trip.
+   if (Stage==90 || Stage==93 || (Stage>=95 && Stage<=97))
+   {
+    if (FScreenshotRequest::IsScreenshotRequested() || Time<(Stage==90 || Stage==96 ? 6. : 3.)) return {};
+    if (Stage==90 || Stage==93 || Stage==95)
+    {
+     const float K=Game->EastWing->RoomLight(3);
+     const bool On=Stage==93;
+     UE_LOG(LogS47Flow,Display,TEXT("S47 County garage stage=%d room=%d light=%.3f"),Stage,Game->EastWing->RoomOfPlayer(),K);
+     if (Game->EastWing->RoomOfPlayer()!=3 || !Session.HasPowerForReactiveLight() ||
+         S47J::Bool(Game->EastWing->Save(),TEXT("garageTubes"),!On)!=On ||
+         !FMath::IsFinite(K) || K<0.f || (On ? K<.8f : K>.05f)) return TEXT("garage tube state");
+     if (Stage==90)
+     {
+      P.Place(32.85,4.1,0.);
+      P.Pitch=0.;
+      Next(91);
+      return {};
+     }
+     if (Stage==93) { Photo(Dir,TEXT("garage-on.png")); Next(94);return {}; }
+    }
+    ULevel* Radio=S47CountyMap::FindLayer(P.GetWorld(),S47CountyMap::Radio);
+    if (!Radio) return TEXT("missing radio level");
+    if (Stage==95)
+    {
+     for (AActor* A:Radio->Actors)
+     {
+      if (!IsValid(A) || !A->ActorHasTag(TEXT("S47TownPart.radio.SM_TR_Radio_Glass")) || !A->GetRootComponent()) continue;
+      const FTransform Frame=A->GetRootComponent()->GetComponentTransform();
+      const FVector At=S47Three::ToThree(Frame.TransformPosition(FVector(137.,157.,125.)));
+      const FVector To=S47Three::ToThree(Frame.TransformPosition(FVector(152.,546.,115.)))-At;
+      const FS47View View{At,FMath::Atan2(-To.X,-To.Z),FMath::Atan2(To.Y,FVector2D(To.X,To.Z).Size()),0.};
+      P.Place(At.X,At.Z,View.Yaw);
+      P.CameraOverride=[View](double,const FVector2D&,const FVector2D&,FS47View& Out){Out=View;return true;};
+      Next(96);
+      return {};
+     }
+     return TEXT("missing radio glass");
+    }
+    if (Stage==96)
+    {
+     TSet<FName> Found;
+     for (AActor* A:Radio->Actors)
+     {
+      if (!IsValid(A)) continue;
+      auto* C=Cast<ULocalLightComponent>(A->GetRootComponent());
+      if (!C) continue;
+      for (const FName Tag:C->ComponentTags)
+      {
+       const FString Id=Tag.ToString();
+       const bool Control=Id.StartsWith(TEXT("S47TownLight_radio_can_control_"));
+       if (!Control && !Id.StartsWith(TEXT("S47TownLight_radio_can_studio_"))) continue;
+       const bool Lit=!A->IsHidden() && C->IsVisible() && !C->bHiddenInGame && C->Intensity>0.f;
+       UE_LOG(LogS47Flow,Display,TEXT("S47 County lamp %s lit=%d intensity=%.2f"),*Id,Lit,C->Intensity);
+       if (Found.Contains(Tag) || !C->IsRegistered() || Lit!=Control ||
+           FVector::DistSquared(P.EyeUE(),C->GetComponentLocation())>FMath::Square(2000.)) return TEXT("radio night lamp state");
+       Found.Add(Tag);
+      }
+     }
+     if (Found.Num()!=9) return TEXT("unexpected radio lamp count");
+     for (int32 I=1; I<=5; ++I)
+      if (!Found.Contains(FName(*FString::Printf(TEXT("S47TownLight_radio_can_control_%d"),I))) ||
+          (I<=4 && !Found.Contains(FName(*FString::Printf(TEXT("S47TownLight_radio_can_studio_%d"),I))))) return TEXT("missing radio fixture");
+     Photo(Dir,TEXT("control.png")); Next(97);return {};
+    }
+    for (const TCHAR* Name:{TEXT("garage-off.png"),TEXT("garage-on.png"),TEXT("control.png")})
+     if (!FPaths::FileExists(Dir/Name)) return TEXT("missing lamp shot");
+    Next(98);
+    return {};
+   }
+   if (Stage==91 || Stage==92 || Stage==94)
+   {
+    if (Time<2. || FScreenshotRequest::IsScreenshotRequested()) return {};
+    if (Stage==91) { Photo(Dir,TEXT("garage-off.png")); Next(92); return {}; }
+    if (!Use(TEXT("eastwing:garage-switch"),FVector(32.85,1.3,5.239))) return TEXT("garage switch pick");
+    Next(Stage+1);
+    return {};
+   }
    // 1420 AM is silent in daylight. Keep the clock, cab, programme and events
    // running until sign-on. Only this bounded, stationary wait is outside the drive budget.
    if (Stage==70)
@@ -2378,7 +2456,7 @@ void US47Flow::StoryTitleTest(double Dt)
 		};
 		const bool bCircuit = FParse::Param(FCommandLine::Get(), TEXT("S47CountyCircuit"));
 		static FCountyJourney Journey;
-		if (StoryTitleTestT > (bCircuit && StoryTitleTestStage==3 ? 2000.+Journey.OffAirWait : 15.)) { Fail(TEXT("timed out")); return; }
+		if (StoryTitleTestT > (bCircuit && StoryTitleTestStage==3 ? 2000.+Journey.OffAirWait : StoryTitleTestStage==5 ? 55. : 15.)) { Fail(TEXT("timed out")); return; }
 		if (StoryTitleTestT < 2. || bStarting || !M || !M->Web || !M->Web->IsLoaded()) return;
 		const bool bRead = FParse::Param(FCommandLine::Get(), TEXT("S47Title"));
 		const bool bTravel = bRead && FParse::Param(FCommandLine::Get(), TEXT("S47CountyTravelTest"));
@@ -2391,6 +2469,19 @@ void US47Flow::StoryTitleTest(double Dt)
 			|| (!bFromMain && !S47CountyMap::IsCountyE(GameWorld())))
 		{ Fail(TEXT("requires isolated County profile")); return; }
 		const bool bNew = FParse::Param(FCommandLine::Get(), TEXT("S47CountyNewTest"));
+		const bool bLights = bCircuit && bTravel && !bNew && !bFromMain && FParse::Param(FCommandLine::Get(),TEXT("S47CountyLights"));
+		if (bLights && StoryTitleTestStage==5)
+		{
+			if (!M->Player || !M->World || !M->IsFreeform() || !M->Freeform || !M->Freeform->Field || !M->EastWing ||
+				!M->Inter || !M->Night || bDevRun || CaseId!=1) { Fail(TEXT("lost restored session")); return; }
+			const FString Error=Journey.Tick(M,User,Dt);
+			if (!Error.IsEmpty()) { Fail(FString::Printf(TEXT("lamp stage %d: %s"),Journey.Stage,*Error)); return; }
+			if (Journey.Stage!=98) return;
+			UE_LOG(LogS47Flow,Display,TEXT("S47 County lights PASS"));
+			StoryTitleTestStage=-1;
+			FPlatformMisc::RequestExitWithStatus(false,0);
+			return;
+		}
 		if (bCircuit && bNew && StoryTitleTestStage==3)
 		{
 			if (bFromMain || !M->Player || !M->World || !M->IsFreeform() || !M->Freeform || !M->Freeform->Field ||
@@ -2565,6 +2656,19 @@ void US47Flow::StoryTitleTest(double Dt)
 		}
 		UE_LOG(LogS47Flow, Display, TEXT("S47 County file %s: operator=%s truck=%s cash=%d fuel=%.6f"), bRead && !bNew ? TEXT("CONTINUE") : TEXT("WRITE"),
 			*Feet.ToString(), *Expected.Truck.ToString(), M->Freeform->Budget(), M->Freeform->Field->VehicleFuel());
+		if (bLights)
+		{
+			if (S47J::Bool(S47J::Obj(Disk,TEXT("eastWingDoors")),TEXT("garageTubes"),true))
+			{ Fail(TEXT("requires night return save with garage switch off")); return; }
+			const double Hour=FS47Happenings::NightHour(M->Freeform->Clock());
+			if (!(Hour>=20. && Hour<30.)) { Fail(TEXT("outside night fixture hours")); return; }
+			for (const TCHAR* Name:{TEXT("garage-off.png"),TEXT("garage-on.png"),TEXT("control.png")})
+				if (FPaths::FileExists(User/Name)) { Fail(TEXT("existing lamp shot")); return; }
+			StoryTitleTestStage=5;
+			StoryTitleTestT=0.;
+			Journey.Next(90);
+			return;
+		}
 		if (bCircuit)
 			GameWorld()->GetTimerManager().SetTimerForNextTick([] {
 				FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float)
