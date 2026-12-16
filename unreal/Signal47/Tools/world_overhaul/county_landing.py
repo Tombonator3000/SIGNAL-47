@@ -1062,6 +1062,32 @@ BLEND_STATION = {'SM_TR_Radio_Shell': ('M_TR_Radio_Concrete',),
                  'EastWingNative_SM_EW_Shell': ('EW_Shell_Plinth','EW_Shell_Concrete')}
 
 
+def trim_contact():
+    """Narrow the two shallow feet without touching the shared cliff graph or levels."""
+    lib = ue.MaterialEditingLibrary
+    previous = OUT.parent/'check-ground'
+    signed = json.loads((previous/'inputs.json').read_bytes())['protected']
+    expected = json.loads((previous/'actors.json').read_bytes())
+    require(inventory(NEW,reload=False,extra=951)==expected,'changed levels')
+    tuned = {}
+    for name, old, new in (('GB_M_Fab1116_ClusterRock',1.,20.),('GB_M_CalicheLift_StationSignPole',2.4,9.)):
+        path = BLEND_FOLDER+'/'+name
+        rel = path[6:]+'.uasset'
+        ensure_backup(rel,signed[str(CONTENT/rel)])
+        mat = ue.load_asset(path)
+        code = 'return pow(saturate(K),%.6f);'
+        expr, = [n for n in lib.get_material_expressions(mat) if isinstance(n,ue.MaterialExpressionCustom)
+                 and n.get_editor_property('code')==code%old]
+        mat.modify()
+        expr.modify()
+        expr.set_editor_property('code',code%new)
+        require(not list(lib.recompile_material(mat)),name)
+        tuned[name]=mat
+    for name,mat in tuned.items():
+        require(ue.EditorAssetLibrary.save_loaded_asset(mat,False),name)
+    record('result.json',dict(mode='trim-contact',materials=list(tuned)))
+
+
 def ground_contact(mode):
     """Stage the MESA/ravine proof before touching either station. Fail on any unknown edits."""
     import array
@@ -1069,7 +1095,7 @@ def ground_contact(mode):
     lib = ue.MaterialEditingLibrary
     tools = ue.AssetToolsHelpers.get_asset_tools()
     api = runpy.run_path(str(PROJECT/'Tools/freeformterrain/import_ground_relief.py'))
-    second = mode in ('blend-stations','check-stations')
+    second = mode in ('preview-stations','blend-stations','check-stations')
     verify = mode.startswith('check-')
     write = mode in ('blend-ground','blend-stations')
     original = OUT.parent/'read-contact'
@@ -1092,6 +1118,12 @@ def ground_contact(mode):
     require(hashlib.sha256(samples).hexdigest()==survey['layers']['Height'][2],'changed heightmap')
     require(vec(land.get_actor_location())==[-201600.,-201600.,7500.] and vec(land.get_actor_transform().scale3d)==[400.,400.,64.],'grid')
     created = {}
+    if second:
+        for name, power in (('GB_M_Fab1116_ClusterRock',20.),('GB_M_CalicheLift_StationSignPole',9.)):
+            mat = ue.load_asset(BLEND_FOLDER+'/'+name)
+            require(sum(isinstance(n,ue.MaterialExpressionCustom) and
+                        n.get_editor_property('code')=='return pow(saturate(K),%.6f);'%power
+                        for n in lib.get_material_expressions(mat))==1,'foot width '+name)
     if not second and not verify:
         require(not any((CONTENT/BLEND_FOLDER[6:]).glob('*')),'existing contact assets')
         tex = api['county_elevation_texture'](BLEND_FOLDER,samples,OUT/'T_S47_CountyHeights.tga')
@@ -1141,12 +1173,26 @@ def ground_contact(mode):
         return created[key]
 
     sets = BLEND_STATION if second else BLEND_FUEL
-    counts, touched = Counter(), {}
+    counts, touched, muted = Counter(), {}, set()
     for actor in actors:
         owner = actor.get_level().get_outermost().get_name()[len(NEW):]
         if owner not in levels:
             continue
         name = actor.get_actor_label()
+        if second and owner=='AM1420/Caliche_Town' and name.startswith(('TownRemodelFront_radio_', 'TownRemodelFooting_radio_')):
+            # The old two 14 m access bands no longer terminate at a road.
+            # Footing 0..13 is the old shell edge and its four corner burns.
+            # Preserve platform skirting, door wear and every authored actor.
+            if name.startswith('TownRemodelFront_radio_') or int(name.rsplit('_',1)[1])<14:
+                require('S47TownDecal.'+name in list(map(str,actor.tags)),name)
+                decal, = actor.get_components_by_class(ue.DecalComponent)
+                if not verify:
+                    require(decal.get_editor_property('visible'),name)
+                    actor.modify()
+                    decal.modify()
+                    decal.set_visibility(False)
+                require(not decal.get_editor_property('visible'),name)
+                muted.add(name)
         for comp in actor.get_components_by_class(ue.StaticMeshComponent):
             if not comp.static_mesh:
                 continue
@@ -1178,12 +1224,15 @@ def ground_contact(mode):
     if not second:
         need.update(M_Fab1116_ClusterRock=135,M_Fab1123_CliffXL14=22,M_Fab1116_Formation=2)
     require(counts==need and set(touched)==set(levels),str(counts))
+    if second:
+        require(muted=={'TownRemodel%s_radio_%03d'%(kind,i) for kind,n in (('Front',8),('Footing',14)) for i in range(n)},
+                'unexpected strip tags')
     require(inventory(NEW,reload=False,extra=951)==expected,'actor, material or collision drift')
     if write:
         for asset in created.values():
             require(ue.EditorAssetLibrary.save_loaded_asset(asset,False),asset.get_name())
         require(ue.EditorLoadingAndSavingUtils.save_packages(list(touched.values()),False),'save County levels')
-    record('result.json',dict(mode=mode,counts=counts,created=list(created),levels=levels,height=survey['layers']['Height'][2]))
+    record('result.json',dict(mode=mode,counts=counts,created=list(created),levels=levels,muted=sorted(muted),height=survey['layers']['Height'][2]))
 
 
 def ground_blend_survey():
@@ -1241,8 +1290,10 @@ def main():
                 ue.SystemLibrary.is_unattended() and not EDITOR.get_game_world() and
                 EDITOR.get_editor_world().get_outermost().get_name() == NEW + ENTRY, 'wrong finish context')
         mode = os.environ['S47_COUNTY_FINISH']
-        if mode in ('blend-preview','blend-ground','check-ground','blend-stations','check-stations'):
+        if mode in ('blend-preview','blend-ground','check-ground','preview-stations','blend-stations','check-stations'):
             return ground_contact(mode)
+        if mode == 'trim-contact':
+            return trim_contact()
         if mode == 'contact-survey':
             return ground_blend_survey()
         if mode in ('feather', 'check-feather'):
