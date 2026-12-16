@@ -849,6 +849,116 @@ def rim_pass(write):
     record('result.json', dict(mesh=RANGE, triangles=mesh.get_num_triangles(0), actors=len(verified)))
 
 
+def flared_edges(widths, lengths):
+    """Offsets at the two local ends in cm. Adjacent strips share a mean half-width."""
+    require(len(widths) == len(lengths) and len(lengths)>2, 'invalid taper')
+    offsets = []
+    for i,w in enumerate(widths):
+        # Rectangles overlap by 45 cm. Extrapolate the chord to the edge of the extra strip.
+        left = 25.*(widths[i-1]-w) if i else 0.
+        right = 25.*(widths[i+1]-w) if i+1<len(widths) else 0.
+        require(lengths[i] > .45, 'segment shorter than overlap')
+        overhang = (right-left)*.225/(lengths[i]-.45)
+        offsets.extend((left-overhang, right+overhang))
+    return offsets
+
+
+def taper_material():
+    lib = ue.MaterialEditingLibrary
+    folder = NEW+'Finish'
+    instance = ue.load_asset(folder+'/MI_CountyGravel')
+    source = instance.get_editor_property('parent')
+    require(source.get_outermost().get_name() == '/Game/Licensed/Fab20261123/Surfaces/M_Fab1123_WorldSurface',
+            'unexpected gravel parent')
+    wpo = ue.MaterialProperty.MP_WORLD_POSITION_OFFSET
+    require(not lib.get_material_property_input_node(source,wpo), 'existing deformation')
+    tools = ue.AssetToolsHelpers.get_asset_tools()
+    master = tools.duplicate_asset('M_CountyTaper',folder,source)
+    layer = tools.duplicate_asset('MI_CountyTaper',folder,instance)
+    require(master and layer, 'gravel copies')
+    # Instance-local axes keep the taper attached when the road actor is moved.
+    def node(cls,x,y,**props):
+        n = lib.create_material_expression(master,cls,x,y)
+        for k,v in props.items():
+            n.set_editor_property(k,v)
+        return n
+    local = node(ue.MaterialExpressionLocalPosition,-1400,1250)
+    half_widths = [node(ue.MaterialExpressionPerInstanceCustomData,-1400,1400+i*175,data_index=i,
+                        const_default_value=0.) for i in range(2)]
+    direction = node(ue.MaterialExpressionConstant3Vector,-1610,1740,constant=ue.LinearColor(0,1,0,1))
+    axis = node(ue.MaterialExpressionTransform,-1350,1740,
+                transform_source_type=ue.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_INSTANCE,
+                transform_type=ue.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    require(lib.connect_material_expressions(direction,'',axis,''), 'road axis')
+    import runpy
+    recipe = runpy.run_path(str(PROJECT/'Tools/freeformterrain/import_ground_relief.py'))
+    offset = recipe['custom'](master,
+        'return normalize(Axis)*clamp(Pos.y*.02,-1.,1.)*lerp(Start,End,saturate(Pos.x*.01+.5));',
+        dict(Axis=axis, Pos=local, Start=half_widths[0], End=half_widths[1]),
+        ue.CustomMaterialOutputType.CMOT_FLOAT3,-860,1440)
+    require(lib.connect_material_property(offset,'',wpo), 'taper output')
+    errors = list(lib.recompile_material(master))
+    require(not errors,errors)
+    lib.set_material_instance_parent(layer,master)
+    require(layer.get_editor_property('parent')==master,'road parent')
+    return master, layer
+
+
+def apron_pass(write):
+    actors = ACTORS.get_all_level_actors()
+    gate, = [a for a in actors if 'Caliche6B.Road_gate' in map(str,a.tags)]
+    rim, = [a for a in actors if 'Caliche6B.DistantRim' in map(str,a.tags)]
+    lane, = [c for c in gate.get_components_by_class(ue.HierarchicalInstancedStaticMeshComponent)
+             if c.get_name()=='PilotPavement']
+    require(lane.get_instance_count()==83 and rim.get_level()==gate.get_level()==LEVEL.get_current_level(), 'gate')
+    before = json.loads((OUT.parent/'reopen-rim/actors.json').read_bytes())
+    folder = NEW+'Finish/'
+    slot = folder+'MI_CountyTaper'
+    master = folder+'M_CountyTaper'
+    geometry = []
+    for i in range(lane.get_instance_count()):
+        t = lane.get_instance_transform(i,True)
+        geometry.append([vec(t.translation),vec(t.scale3d),list(map(float,(t.rotation.x,t.rotation.y,t.rotation.z,t.rotation.w)))])
+    widths = [v[1][1] for v in geometry]
+    offsets = flared_edges(widths,[v[1][0] for v in geometry])
+    require(0 < max(map(abs,offsets)) < 24., 'unexpected lane offset')
+    if write:
+        ensure_backup(NEW[6:]+ENTRY+'.umap','24296d56623a35dc6a318577249934e055f91498ee93c9f55560552489891790')
+        require(inventory(NEW,reload=False,extra=951,filename='before.json')==before,'unrecognized input')
+        require(lane.get_editor_property('num_custom_data_floats')==0, 'occupied custom channels')
+        for name in (slot,master):
+            require(not ue.EditorAssetLibrary.does_asset_exist(name) and
+                    not (CONTENT/(name[6:]+'.uasset')).exists(),name)
+        base,material = taper_material()
+        lane.modify()
+        lane.set_num_custom_data_floats(2)
+        for i,val in enumerate(offsets):
+            require(lane.set_custom_data_value(i//2,i%2,val,i==len(offsets)-1),'custom width')
+        lane.set_material(0,material)
+        c = rim.static_mesh_component
+        c.modify()
+        c.set_collision_profile_name('NoCollision')
+        c.set_collision_enabled(ue.CollisionEnabled.NO_COLLISION)
+    else:
+        base, material = ue.load_asset(master), ue.load_asset(slot)
+    require(lane.get_material(0)==material and material.get_editor_property('parent')==base and
+            ue.MaterialEditingLibrary.get_material_property_input_node(base,ue.MaterialProperty.MP_WORLD_POSITION_OFFSET),
+            'taper binding')
+    data = lane.get_editor_property('per_instance_sm_custom_data')
+    require(len(data)==len(offsets) and max(abs(x-y) for x,y in zip(data,offsets))<.001, 'width mismatch')
+    row = before[gate.get_editor_property('actor_guid').to_string().upper()]
+    strip, = [m for m in row['meshes'] if m[0]=='PilotPavement']
+    strip[2][0] = material.get_path_name()
+    ridge = before[rim.get_editor_property('actor_guid').to_string().upper()]
+    ridge['meshes'][0][4] = 'NoCollision'
+    require(inventory(NEW,reload=False,extra=951)==before,'unexpected actor or collision drift')
+    if write:
+        for mat in (base,material):
+            require(ue.EditorAssetLibrary.save_loaded_asset(mat, False),mat.get_name())
+        require(LEVEL.save_current_level(), 'save apron')
+    record('result.json',dict(lane=geometry, widths=offsets, max_cm=max(map(abs,offsets))))
+
+
 def main():
     require(PROJECT == Path.home() / 'SIGNAL-47/unreal/Signal47', PROJECT)
     if os.environ.get('S47_COUNTY_FINISH'):
@@ -856,6 +966,8 @@ def main():
                 ue.SystemLibrary.is_unattended() and not EDITOR.get_game_world() and
                 EDITOR.get_editor_world().get_outermost().get_name() == NEW + ENTRY, 'wrong finish context')
         mode = os.environ['S47_COUNTY_FINISH']
+        if mode in ('apron', 'check-apron'):
+            return apron_pass(mode=='apron')
         if mode in ('rim', 'check-rim'):
             return rim_pass(mode=='rim')
         if mode in ('plant', 'refresh', 'check-plant'):
