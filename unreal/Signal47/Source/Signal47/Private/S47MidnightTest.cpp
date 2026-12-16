@@ -432,7 +432,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		static bool HadSidearm=false;
 		static bool Pressed=false, TriedBlocked=false;
 		static FKey Down;
-		static double PauseUntil=0., PressAt=0., ProgressAt=Now, LastTrace=0.;
+		static double PauseUntil=0., PressAt=0., PressWall=0., ProgressAt=Now, LastTrace=0.;
 		static FVector2D LastHere, PlannedFor;
 		static TArray<FVector2D> Nodes;
 		static TWeakObjectPtr<UPrimitiveComponent> First, Other;
@@ -460,8 +460,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			PauseUntil=Now+.35;
 		};
 		const auto Key=[&](FKey K) {
-			if (!K.IsValid() || Now-PressAt < FMath::Max(.4,S47Keys::UseDebounce()+.09)) return false;
-			Down=K; PC->InputKey(FInputKeyEventArgs::CreateSimulated(K,IE_Pressed,1.)); PressAt=Now;
+			const double Wall=FPlatformTime::Seconds();
+			if (!K.IsValid() || Now-PressAt < FMath::Max(.4,S47Keys::UseDebounce()+.09)
+				|| Wall-PressWall < FMath::Max(.4,S47Keys::UseDebounce()+.09)) return false;
+			Down=K; PC->InputKey(FInputKeyEventArgs::CreateSimulated(K,IE_Pressed,1.)); PressAt=Now; PressWall=Wall;
 			return true;
 		};
 		const auto Use=[&]() {
@@ -516,7 +518,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			if(!AtMark(Mark)) return;
 			const FString Prompt=Shift->Prompt();
 			if(Prompt.Contains(Open?TEXT("close"):TEXT("open"))) { NextStop(After); PauseUntil=Now+.8; return; }
-			if(!Pressed && Prompt.Contains(Open?TEXT("open"):TEXT("close")) && Use()) Pressed=true;
+			if((!Pressed || Now-PressAt>1.5) && Prompt.Contains(Open?TEXT("open"):TEXT("close")) && Use()) Pressed=true;
 			Wait(TEXT("WC latch failed to change its actual prompt"));
 		};
 		const auto FaceRoll=[&](int32 Index) {
@@ -563,7 +565,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				break;
 			}
 			if(!AimUE(S47Three::ToUE(7973.01,6.516,2075.81))) break;
-			if(!Pressed && Shift->Prompt().Contains(TEXT("Open stockroom door")) && Use()) Pressed=true;
+			if((!Pressed || Now-PressAt>1.5) && Shift->Prompt().Contains(TEXT("Open stockroom door")) && Use()) Pressed=true;
 			Wait(TEXT("Stockroom door did not open from the rear")); break; }
 		case EStop::PublicDoor: {
 			const FVector2D Aisle[]={{7974.64,2075.81},{7974.64,2067.48}};
@@ -574,7 +576,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			}
 			if(!Walk({7974.04,2067.48})) break;
 			if(!AimUE(S47Three::ToUE(7973.01,6.516,2067.48))) break;
-			if(!Pressed && Shift->Prompt().Contains(TEXT("Open restroom hall door")) && Use()) Pressed=true;
+			if((!Pressed || Now-PressAt>1.5) && Shift->Prompt().Contains(TEXT("Open restroom hall door")) && Use()) Pressed=true;
 			Wait(TEXT("Could not open the interior WC hall")); break; }
 
 		case EStop::Hall:
@@ -632,6 +634,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				if(Use()) { ++Leg; PauseUntil=Now+1.; } break;
 			}
 			if(!First.IsValid()) { Fail(TEXT("Recovered roll disappeared after set-down")); return; }
+			if(!Shift->Station->HandsFreeForCarrier() && Shift->Prompt().StartsWith(TEXT("Set down paper"))) {
+				if(Now-PressAt>1.5 && Use()) PauseUntil=Now+1.;
+				break;
+			}
 			{
 				const FVector OnGround=First->GetComponentLocation();
 				AimUE(OnGround); // The normal camera can reach the roll at our feet without centering its pivot exactly.

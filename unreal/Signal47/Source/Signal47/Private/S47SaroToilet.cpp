@@ -714,8 +714,10 @@ namespace S47SaroToiletLocal
  {
   AS47Web* W = M->Web.Get();
   const int32 Group = W->Handle(TEXT("annex.group")), Interior = W->Handle(TEXT("annex.interior"));
-  const FS47WebNode* G = W->Node(Group); const FS47WebNode* In = W->Node(Interior);
-  if (!G || !G->Comp.IsValid() || !In || !In->Comp.IsValid() || !W->NodeWorldThree(Group).Equals(FTransform::Identity, .0001)) return false;
+  USceneComponent* GroupComp = nullptr; USceneComponent* InteriorComp = nullptr;
+  if (const FS47WebNode* G = W->Node(Group)) GroupComp = G->Comp.Get();
+  if (const FS47WebNode* In = W->Node(Interior)) InteriorComp = In->Comp.Get();
+  if (!GroupComp || !InteriorComp || !W->NodeWorldThree(Group).Equals(FTransform::Identity, .0001)) return false;
   // the materials the walls already have, before the cut
   UMaterialInterface* Ext = nullptr; UMaterialInterface* Paint = nullptr;
   if (const FS47WebNode* N = W->Node(480)) if (auto* C = Cast<UStaticMeshComponent>(N->Comp.Get())) Ext = C->GetMaterial(0);
@@ -1005,7 +1007,7 @@ namespace S47SaroToiletLocal
    St.DiffuserMat = DiffuserMat;
   }
   {
-   URectLightComponent* L = NewObject<URectLightComponent>(W, TEXT("S47SaroToiletTube")); L->SetMobility(EComponentMobility::Movable); L->SetupAttachment(In->Comp.Get());
+   URectLightComponent* L = NewObject<URectLightComponent>(W, TEXT("S47SaroToiletTube")); L->SetMobility(EComponentMobility::Movable); L->SetupAttachment(InteriorComp);
    L->SetWorldLocation(S47Three::ToUE(FVector(3.30, bV2 ? 2.468 : 2.49, 5.84))); L->SetWorldRotation(FRotator(-90, 0, 0));   // (V2: under its lens)
    L->SetSourceWidth(118); L->SetSourceHeight(26); L->SetIntensityUnits(ELightUnits::Lumens); L->SetIntensity(0); L->SetLightColor(FLinearColor(.93f, .97f, 1.f));
    L->SetAttenuationRadius(330); L->SetCastShadows(true); L->RegisterComponent(); W->AddInstanceComponent(L); St.Tube = L;
@@ -1015,7 +1017,7 @@ namespace S47SaroToiletLocal
    // SARO-TOILET-V2 round 2: the dust haze, hidden until s47.look.ToiletV2Haze asks for it (StepHaze). A unit volume is 500 cm across its
    // radius: .23 gives 1.15 m round the room's middle under the tube, the floor to near the ceiling, corners thin, the corridor untouched.
    ULocalFogVolumeComponent* F = NewObject<ULocalFogVolumeComponent>(W, TEXT("S47SaroToiletHaze"));
-   F->SetupAttachment(In->Comp.Get()); F->RegisterComponent(); W->AddInstanceComponent(F);
+   F->SetupAttachment(InteriorComp); F->RegisterComponent(); W->AddInstanceComponent(F);
    F->SetWorldLocation(S47Three::ToUE(FVector(3.31, 1.30, 5.84))); F->SetWorldScale3D(FVector(.23));
    F->SetRadialFogExtinction(0.f);
    // FOG-MORE5 (s47.fog.PocketMask): a height mode of 0 made the engine's product of coverages 0 and the volume drew nothing; the height mode is now an even mask.
@@ -1102,7 +1104,7 @@ namespace S47SaroToiletLocal
   int32 BoltNode = -1; St.KnobPick = Blocker(W, Group, TEXT("boltPick"), LeafPoint(0, .86, .93, -LeafDepth - .04), FVector(.08, .14, .14), true, &BoltNode);
   if (UTextRenderComponent* Text = NewObject<UTextRenderComponent>(W, TEXT("S47SaroToiletPlaque")))
   {
-   Text->SetupAttachment(G->Comp.Get()); Text->SetMobility(EComponentMobility::Movable);
+   Text->SetupAttachment(GroupComp); Text->SetMobility(EComponentMobility::Movable);
    Text->SetText(FText::FromString(TEXT("RESTROOM"))); Text->SetWorldSize(3.2f); Text->SetHorizontalAlignment(EHTA_Center); Text->SetVerticalAlignment(EVRTA_TextCenter);
    Text->SetTextRenderColor(FColor(36, 30, 20)); Text->SetCollisionEnabled(ECollisionEnabled::NoCollision); W->AddInstanceComponent(Text); Text->RegisterComponent();
    W->AdoptNode(Text, Group, TEXT("saroToilet:plaque"));
