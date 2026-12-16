@@ -709,9 +709,27 @@ def plant_pass(mode):
                 require(t and t[0] and not t[1] and t[9] == land,
                         ('unexpected surface at root', key, x, y, str(t[9]) if t else 'miss'))
                 traces.setdefault(key, []).append(abs(t[5].z-actual))
-            correction = sizes[key][0][2]*scale
-            plans[key].append(ue.Transform(location=ue.Vector(x*100,y*100,z*100-correction),
-                rotation=ue.Rotator(yaw=yaw), scale=ue.Vector(scale,scale,scale)))
+            # Flora has authored roots below the origin. Only stone piles use the
+            # lower bound. Small RouteNature pebbles are centimetres, not boulders.
+            rotation = ue.Rotator(yaw=yaw)
+            if kind in ('pebble', 'talus'):
+                from math import atan, sin, cos, radians, degrees
+                surface = lib['_cover_surface']
+                height = surface(heights,x,y)[0]
+                if kind == 'pebble':
+                    scale *= 6.
+                lo, hi = sizes[key]
+                burial = min((height-z)*100., (hi[2]-lo[2])*scale*.32)
+                z = height - (lo[2]*scale+burial)*.01
+                # Tilt the broad faces with the grade. A level rock on a steep
+                # hillside can be rooted at its centre yet float on one side.
+                c, s = cos(radians(yaw)), sin(radians(yaw))
+                def angle(u, v):
+                    rise = surface(heights,x+.25*u,y+.25*v)[0]-surface(heights,x-.25*u,y-.25*v)[0]
+                    return degrees(atan(2.*rise))
+                rotation = ue.Rotator(pitch=angle(c,s), yaw=yaw, roll=-angle(-s,c))
+            plans[key].append(ue.Transform(location=ue.Vector(x*100,y*100,z*100),
+                rotation=rotation, scale=ue.Vector(scale,scale,scale)))
         record('contact.json', traces)
         require(traces.keys()==plans.keys() and max(max(t) for t in traces.values())<1., 'terrain trace mismatch')
         require(all(plans.values()), 'missing species')
