@@ -1325,6 +1325,27 @@ void SS47FieldMap::SurveyWorld() const
 				Blocks.Add({ FBox2D(RadioPt - FVector2D(5, 6), RadioPt + FVector2D(5, 6)) });
 				Bounds += RadioPt;
 			}
+			// C2 landmarks & outposts baked into Caliche_E
+			struct FCountyLandmark { const TCHAR* Name; const TCHAR* Sub; FVector UE; double HalfW; double HalfH; bool bBlock; };
+			static const FCountyLandmark Landmarks[] = {
+				{ TEXT("SUBSTATION"), TEXT("SARO Power"), FVector(55500.0, -109000.0, 9600.0), 10.0, 8.0, true },
+				{ TEXT("SIERRA MOTOR COURT"), TEXT("Motel"), FVector(25800.0, 133000.0, 800.0), 18.0, 24.0, true },
+				{ TEXT("CALICHE TUNNEL"), TEXT("West Portal"), FVector(12200.0, 155000.0, 750.0), 6.0, 6.0, true },
+				{ TEXT("ESPERANZA MINE"), TEXT("Old Mines"), FVector(-156100.0, -103000.0, 11720.0), 10.0, 8.0, true },
+				{ TEXT("UFO ROCK"), TEXT("East Mesa"), FVector(-4000.0, 8000.0, 12400.0), 8.0, 8.0, false },
+				{ TEXT("TAFOYA FLAT"), TEXT("Lightning Field"), FVector(-134200.0, 143500.0, 1212.0), 10.0, 8.0, true },
+				{ TEXT("TRAILER PARK"), TEXT(""), FVector(94000.0, 173000.0, 885.0), 28.0, 32.0, true },
+				{ TEXT("ALDERETE RANCH"), TEXT(""), FVector(-116800.0, 33600.0, 2700.0), 14.0, 18.0, true },
+				{ TEXT("OLD FARM"), TEXT(""), FVector(-54000.0, 124000.0, 1500.0), 18.0, 22.0, true },
+				{ TEXT("TEST SITE"), TEXT("Field Station"), FVector(168000.0, 145000.0, 2576.0), 12.0, 10.0, true },
+			};
+			for (const FCountyLandmark& Lm : Landmarks)
+			{
+				const FVector2D Pt = S47FieldMapLocal::WorldUEToSheet(Lm.UE);
+				CountyLabels.Add({ Pt, Lm.Name, Lm.Sub, false, false });
+				if (Lm.bBlock) Blocks.Add({ FBox2D(Pt - FVector2D(Lm.HalfW, Lm.HalfH), Pt + FVector2D(Lm.HalfW, Lm.HalfH)) });
+				Bounds += Pt;
+			}
 		}
 		if (View.bMe) Bounds += FVector2D(View.MeX, View.MeZ);
 		if (!Bounds.bIsValid) Bounds = FBox2D(FVector2D(-2200, -1400), FVector2D(2200, 3000));
