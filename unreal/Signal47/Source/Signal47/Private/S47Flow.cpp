@@ -1960,6 +1960,98 @@ namespace
   {
    FScreenshotRequest::RequestScreenshot(Dir/Name,true,false);
   }
+  // Photographic comparison only. Never count a positioned view as a driven
+  // route or write a route completion/save marker for it. This path is entered
+  // from the isolated New Game harness once the real Jeep has been entered.
+  int32 ViewIndex=0;
+  FString ViewFile;
+  FString CaptureCounty(US47Main* Game, const FString& Dir)
+  {
+   // E13 survey coordinates in metres, before the gameplay origin shift.
+   // Foot lenses use the live ground below the camera. All cab positions use
+   // the real suspension, eye and windshield. NM06/07 share a single station.
+   struct FSite { int32 Id; double X,Y,Az,Height,Pitch; float Fov; };
+   static constexpr FSite Sites[]={
+    {1,630.,-985.,-94.,1.65,2.,54.43f},
+    {2,-319.79,-902.04,167.98,0.,0.,90.f},
+    {3,-811.45,-150.98,67.91,0.,0.,90.f},
+    {4,-783.1,265.7,37.,.8,-11.,41.11f},
+    {5,-229.4,685.6,3.7,0.,0.,90.f},
+    {6,225.,985.8,90.,0.,0.,90.f},
+    {8,194.4,1130.4,97.78,0.,0.,90.f}
+   };
+   static constexpr double Hours[]={14.,18.6,21.};
+   static constexpr const TCHAR* Phase[]={TEXT("day"),TEXT("dusk"),TEXT("night")};
+   const int32 Count=UE_ARRAY_COUNT(Sites);
+   if (Stage==83)
+   {
+    if (Time>1.) FPlatformMisc::RequestExitWithStatus(false,0);
+    return {};
+   }
+   const int32 Light=ViewIndex/Count, At=ViewIndex%Count;
+   const FSite& Site=Sites[At];
+   auto* D=Game->World->CabDrive();
+   auto* Cab=Game->World->CabTruck();
+   auto* PC=Game->Player->GetWorld()->GetFirstPlayerController();
+   auto* Cam=PC ? PC->PlayerCameraManager.Get() : nullptr;
+   if (!D || !Cab || !Cam || !D->Area || !Game->World->bDriving) return TEXT("survey lost driver");
+   if (Stage==80)
+   {
+    if (At==0)
+    {
+     const double Delta=Hours[Light]*3600.-Game->Freeform->Clock();
+     if (Delta<0. || !Game->Freeform->TestAdvance(Delta)) return TEXT("survey clock");
+    }
+    const FIntVector Origin=Game->Player->GetWorld()->OriginLocation;
+    const double X=Site.X-Origin.X*.01, Z=Site.Y-Origin.Y*.01;
+    const double Az=FMath::DegreesToRadians(Site.Az);
+    // During foot views keep the parked Jeep out of frame on the approach.
+    if (Site.Height>0.)
+    {
+     if (!Game->Player->LandFloor) return TEXT("survey without terrain");
+     const double Ground=Game->Player->LandFloor(X,Z);
+     if (!FMath::IsFinite(Ground)) return TEXT("no ground at review lens");
+     D->Place(Site.Id==1 ? FVector(624.-Origin.X*.01,0.,-950.-Origin.Y*.01) : FVector(-803.-Origin.X*.01,0.,230.-Origin.Y*.01),0.);
+     const FS47View Foot{FVector(X,Ground+Site.Height,Z),-Az-(UE_DOUBLE_PI*.5),FMath::DegreesToRadians(Site.Pitch),0.};
+     Game->Player->CameraOverride=[Foot](double,const FVector2D&,const FVector2D&,FS47View& Out){Out=Foot;return true;};
+    }
+    else
+    {
+     Game->Player->CameraOverride=DriveView;
+     D->Place(FVector(X,0.,Z),-Az-(UE_DOUBLE_PI*.5));
+    }
+    Cam->SetFOV(Site.Fov);
+    Game->World->HoldTruck(1.);
+    ViewFile=Dir/FString::Printf(TEXT("NM%02d_%s.png"),Site.Id==6 && Light==2 ? 7 : Site.Id,Phase[Light]);
+    if (FPaths::FileExists(ViewFile)) return TEXT("existing survey frame");
+    Next(81);
+    return {};
+   }
+   Cab->SetHeadlights(Light!=0 && Site.Height==0.);
+   if (Stage==81 && Time>=(At==0 ? 8. : 4.))
+   {
+    if (FScreenshotRequest::IsScreenshotRequested()) return {};
+    const FVector Eye=Cam->GetCameraLocation();
+    if (Site.Height==0. && FVector::Dist(Eye,S47Three::ToUE(D->CamPos))>15.) return TEXT("survey detached from cab");
+    UE_LOG(LogS47Flow,Display,TEXT("S47 survey %s clock=%.2f eye=%s rot=%s fov=%.2f"),*FPaths::GetCleanFilename(ViewFile),
+     Game->Freeform->Clock(),*Eye.ToString(),*Cam->GetCameraRotation().ToString(),Cam->GetFOVAngle());
+    FScreenshotRequest::RequestScreenshot(ViewFile,false,false);
+    Next(82);
+   }
+   else if (Stage==82 && Time>.4 && !FScreenshotRequest::IsScreenshotRequested() && FPaths::FileExists(ViewFile))
+   {
+    if (++ViewIndex==Count*int32(UE_ARRAY_COUNT(Hours)))
+    {
+     Game->Player->CameraOverride=MoveTemp(DriveView);
+     Cam->UnlockFOV();
+     UE_LOG(LogS47Flow,Display,TEXT("S47 County visual survey complete, positioned views only"));
+     Next(83);
+    }
+    else Next(80);
+   }
+   return {};
+  }
+  decltype(AS47Walker::CameraOverride) DriveView;
   FString Tick(US47Main* Game, const FString& Dir, double Dt)
   {
    auto& P=*Game->Player;
@@ -2008,6 +2100,7 @@ namespace
     return {};
    }
    if (Stage!=6 && Time>40.) return FString::Printf(TEXT("action stalled at %s"),*Feet.ToString());
+   if (Stage>=80 && Stage<=83) return CaptureCounty(Game,Dir);
    if (World.bBusy) return {};
    const FVector Jeep=World.bDriving && World.CabDrive()?World.CabDrive()->Pos:World.ServicePosition();
    const FVector2D Truck(Jeep.X,Jeep.Z);
@@ -2074,6 +2167,11 @@ namespace
      if (!World.bDriving || !World.CabDrive()) break;
      if (Time>.6)
      {
+      if (FParse::Param(FCommandLine::Get(),TEXT("S47CountyViews")))
+      {
+       DriveView=P.CameraOverride;
+       Next(80); break;
+      }
       Last=Truck;
       if (!Game->CabRadioOn()) Game->RadioPower();
       Next(6);
