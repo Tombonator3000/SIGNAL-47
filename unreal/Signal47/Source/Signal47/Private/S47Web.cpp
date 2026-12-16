@@ -1539,15 +1539,18 @@ void AS47Web::BeginPlay()
 		bLoaded = false;
 		return;
 	}
-	BuildRadioStation();
-	S47Startup::Mark(TEXT("Web:764 BuildRadioStation()")); // LAG-STARTUP-20261126 (log only)
-	BuildCalicheStreet();
-	S47Startup::Mark(TEXT("Web:765 BuildCalicheStreet()")); // LAG-STARTUP-20261126 (log only)
-	BuildMesaDiner();
-	if (!bLoaded) return; // An edited Mesa site failed before any playable world was published.
-	S47Startup::Mark(TEXT("Web:766 BuildMesaDiner()")); // LAG-STARTUP-20261126 (log only)
-	BuildCalicheNature();
-	S47Startup::Mark(TEXT("Web:767 BuildCalicheNature()")); // LAG-STARTUP-20261126 (log only)
+	if (!bCounty)
+	{
+		BuildRadioStation();
+		S47Startup::Mark(TEXT("Web:764 BuildRadioStation()")); // LAG-STARTUP-20261126 (log only)
+		BuildCalicheStreet();
+		S47Startup::Mark(TEXT("Web:765 BuildCalicheStreet()")); // LAG-STARTUP-20261126 (log only)
+		BuildMesaDiner();
+		if (!bLoaded) return; // An edited Mesa site failed before any playable world was published.
+		S47Startup::Mark(TEXT("Web:766 BuildMesaDiner()")); // LAG-STARTUP-20261126 (log only)
+		BuildCalicheNature();
+		S47Startup::Mark(TEXT("Web:767 BuildCalicheNature()")); // LAG-STARTUP-20261126 (log only)
+	}
 	SaroArrival = FS47SaroArrival::Build(this);
 	if (SaroArrival)
 	{
@@ -1567,31 +1570,40 @@ void AS47Web::BeginPlay()
 	S47Startup::Mark(TEXT("Web:771 S47SaroLampFeet::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	FleetParked = FS47FleetParked::Build(this,SaroSite.IsValid());
 	S47Startup::Mark(TEXT("Web:772 FleetParked = FS47FleetParked::Build(this,SaroSite.IsValid())")); // LAG-STARTUP-20261126 (log only)
-	TownBuildings = FS47TownBuildings::Build(this);
-	S47Startup::Mark(TEXT("Web:773 TownBuildings = FS47TownBuildings::Build(this)")); // LAG-STARTUP-20261126 (log only)
-	CalicheHomes = FS47CalicheHomes::Build(this,TownBuildings.IsValid());
-	S47Startup::Mark(TEXT("Web:774 CalicheHomes = FS47CalicheHomes::Build(this,TownBuildings.IsValid())")); // LAG-STARTUP-20261126 (log only)
+	if (!bCounty)
+	{
+		TownBuildings = FS47TownBuildings::Build(this);
+		S47Startup::Mark(TEXT("Web:773 TownBuildings = FS47TownBuildings::Build(this)")); // LAG-STARTUP-20261126 (log only)
+		CalicheHomes = FS47CalicheHomes::Build(this,TownBuildings.IsValid());
+		S47Startup::Mark(TEXT("Web:774 CalicheHomes = FS47CalicheHomes::Build(this,TownBuildings.IsValid())")); // LAG-STARTUP-20261126 (log only)
+	}
 	// PAYPHONE-MOVE-20261109: the gas station's one payphone (the blue model at the old call anchor) goes in now, while the
 	// CalicheHomes trims it cuts the old exported phone out of still carry their CPU data; S47StreetLamps cuts Caliche's
 	// lamps out of the same batch (g999) below, and its runtime copy has no CPU indices in a cooked build.
 	S47StationPhone::Update(this);
 	S47Startup::Mark(TEXT("Web:778 S47StationPhone::Update(this)")); // LAG-STARTUP-20261126 (log only)
-	// Cinema overlays install after the current CalicheAccess geometry in TownLayer.
-	MotelV2 = FS47MotelV2::Build(this);
-	S47Startup::Mark(TEXT("Web:780 MotelV2 = FS47MotelV2::Build(this)")); // LAG-STARTUP-20261126 (log only)
+	if (!bCounty)
+	{
+		// Cinema overlays install after the current CalicheAccess geometry in TownLayer.
+		MotelV2 = FS47MotelV2::Build(this);
+		S47Startup::Mark(TEXT("Web:780 MotelV2 = FS47MotelV2::Build(this)")); // LAG-STARTUP-20261126 (log only)
+	}
 	// (METAHUMAN-OUT-20261124: the radio woman's MetaHuman bake prototype is gone; FS47TripoNpcs draws her)
 	// Original lab detail meshes preserve all live prints, doors and existing light drivers.
 	S47PhotoLabDetail::Build(this);
 	S47Startup::Mark(TEXT("Web:783 S47PhotoLabDetail::Build(this)")); // LAG-STARTUP-20261126 (log only)
-	S47SubstationDetail::Build(this);
-	S47Startup::Mark(TEXT("Web:784 S47SubstationDetail::Build(this)")); // LAG-STARTUP-20261126 (log only)
-	// FENCES-INVISIBLE-20261108: barbed wire on the substation's fence and a second transformer on its own pad.
-	S47SubstationYard::Build(this);
-	S47Startup::Mark(TEXT("Web:786 S47SubstationYard::Build(this)")); // LAG-STARTUP-20261126 (log only)
-	BuildFieldModels();
-	S47Startup::Mark(TEXT("Web:787 BuildFieldModels()")); // LAG-STARTUP-20261126 (log only)
-	RouteNature = FS47RouteNature::Build(this);
-	S47Startup::Mark(TEXT("Web:788 RouteNature = FS47RouteNature::Build(this)")); // LAG-STARTUP-20261126 (log only)
+	if (!bCounty)
+	{
+		S47SubstationDetail::Build(this);
+		S47Startup::Mark(TEXT("Web:784 S47SubstationDetail::Build(this)")); // LAG-STARTUP-20261126 (log only)
+		// FENCES-INVISIBLE-20261108: barbed wire on the substation's fence and a second transformer on its own pad.
+		S47SubstationYard::Build(this);
+		S47Startup::Mark(TEXT("Web:786 S47SubstationYard::Build(this)")); // LAG-STARTUP-20261126 (log only)
+		BuildFieldModels();
+		S47Startup::Mark(TEXT("Web:787 BuildFieldModels()")); // LAG-STARTUP-20261126 (log only)
+		RouteNature = FS47RouteNature::Build(this);
+		S47Startup::Mark(TEXT("Web:788 RouteNature = FS47RouteNature::Build(this)")); // LAG-STARTUP-20261126 (log only)
+	}
 	FitPropaneTank(this);
 	RetireMovedGasSignCollider(this);
 	S47Startup::Mark(TEXT("Web:789 FitPropaneTank(this)")); // LAG-STARTUP-20261126 (log only)
@@ -1599,28 +1611,34 @@ void AS47Web::BeginPlay()
 	S47SaroYard::Build(this);
 	S47Startup::Mark(TEXT("Web:791 S47SaroYard::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	S47SaroBatchB::Build(this); // SARO-BATCHB-20261126: decals, pad slab, kerbs, railings and ground cover in FAB/free assets (s47.saro.BatchB)
-	S47SaroSeam::Build(this);
-	S47Startup::Mark(TEXT("Web:792 S47SaroSeam::Build(this)")); // LAG-STARTUP-20261126 (log only)
-	S47RouteLampFeet::Build(this);
-	S47Startup::Mark(TEXT("Web:793 S47RouteLampFeet::Build(this)")); // LAG-STARTUP-20261126 (log only)
-	// STREETLAMPS-20261108: cobra heads on davit arms in place of the highway's old poles, standing on those footings.
-	S47StreetLamps::Build(this);
-	S47Startup::Mark(TEXT("Web:795 S47StreetLamps::Build(this)")); // LAG-STARTUP-20261126 (log only)
+	if (!bCounty)
+	{
+		S47SaroSeam::Build(this);
+		S47Startup::Mark(TEXT("Web:792 S47SaroSeam::Build(this)")); // LAG-STARTUP-20261126 (log only)
+		S47RouteLampFeet::Build(this);
+		S47Startup::Mark(TEXT("Web:793 S47RouteLampFeet::Build(this)")); // LAG-STARTUP-20261126 (log only)
+		// STREETLAMPS-20261108: cobra heads on davit arms in place of the highway's old poles, standing on those footings.
+		S47StreetLamps::Build(this);
+		S47Startup::Mark(TEXT("Web:795 S47StreetLamps::Build(this)")); // LAG-STARTUP-20261126 (log only)
+	}
 	// D45-20261110 (D45-14): the Military Barriers wired fence in place of the array's chain-link planes; after the lamps (the same pole batch).
 	S47ArrayFence::Build(this);
 	S47Startup::Mark(TEXT("Web:797 S47ArrayFence::Build(this)")); // LAG-STARTUP-20261126 (log only)
-	BuildHighwayRanch();
-	S47Startup::Mark(TEXT("Web:798 BuildHighwayRanch()")); // LAG-STARTUP-20261126 (log only)
+	if (!bCounty)
+	{
+		BuildHighwayRanch();
+		S47Startup::Mark(TEXT("Web:798 BuildHighwayRanch()")); // LAG-STARTUP-20261126 (log only)
+	}
 	// County E owns its Landscape, pavement and scatter. The legacy shared root
 	// would reproject the old highway by 8 km and suspend its hills above MESA.
 	if (!bCounty)
 	{
 		BuildHighwayLandscape();
 		S47Startup::Mark(TEXT("Web:799 BuildHighwayLandscape()")); // LAG-STARTUP-20261126 (log only)
+		// CALICHE-REAL-20261108: a concrete stem wall under each of Caliche's building walls that measures floating over the land.
+		S47CalicheGround::Build(this);
+		S47Startup::Mark(TEXT("Web:801 S47CalicheGround::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	}
-	// CALICHE-REAL-20261108: a concrete stem wall under each of Caliche's building walls that measures floating over the land.
-	S47CalicheGround::Build(this);
-	S47Startup::Mark(TEXT("Web:801 S47CalicheGround::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	// the sky picture on a big sphere round the eye, beyond the farthest land (S47Sky draws the sky's
 	// group ten times as far as three has it: the dome at 30 km; the tone pass's fog stops at 25 km)
 	SkySphere = NewObject<UStaticMeshComponent>(this, TEXT("SkySphere"));
@@ -1937,6 +1955,20 @@ void AS47Web::Enter(const FString& Area)
 	};
 	if (TownLevel) TownLevel->SetArea(Area, Shown(TEXT("diner")));
 	for (const auto& KV : AreaRoots) for (int32 R : KV.Value) SetVisible(R, Shown(KV.Key));
+	if (S47CountyMap::IsCountyE(GetWorld()))
+	{
+		TArray<int32> Stack = { 7, 19, 25, 32, 33, 34, 35, 129, 130, 131, 132, 662, 952 };
+		TSet<int32> Seen;
+		while (!Stack.IsEmpty())
+		{
+			const int32 N = Stack.Pop(EAllowShrinking::No);
+			if (!Nodes.IsValidIndex(N) || Seen.Contains(N)) continue;
+			Seen.Add(N);
+			DetachedBakedTerrainNodes.Add(N);
+			for (int32 Ch : Nodes[N].Children) Stack.Add(Ch);
+		}
+		for (int32 Root : { 7, 19, 25, 32, 33, 34, 35, 129, 130, 131, 132, 662, 952 }) SetVisible(Root, false);
+	}
 	// SCEN-K-FIX3-20261122: the roots this left hidden, for OutOfArea (as the loop left them: a root in two areas' lists is the last one's)
 	HiddenAreaRoots.Reset();
 	for (const auto& KV : AreaRoots) for (int32 R : KV.Value) if (Nodes.IsValidIndex(R) && !Nodes[R].bVis) HiddenAreaRoots.Add(R);

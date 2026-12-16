@@ -17,8 +17,8 @@
 
 namespace S47BreathLocal
 {
-	TAutoConsoleVariable<int32> CvPlayerBreath(TEXT("s47.audio.PlayerBreath"), 1,
-		TEXT("SOUND-MOOD-20261203 (sound audit 4): 1 (default) the player's own breath: hard after a run and slow to calm (slower when strained); hidden and strained, held (silence: the stress and winded breaths stop and nothing is heard), a shaky exhale coming out; held too long, a gasp that carries a few metres. Never at rest, never a loop. 0: none of it (as before)."));
+	TAutoConsoleVariable<int32> CvPlayerBreath(TEXT("s47.audio.PlayerBreath"), 0,
+		TEXT("SOUND-MOOD-20261203 (sound audit 4): 0 (default: no constant exertion panting while walking/jogging), 1 the player's own breath: hard after a run and slow to calm."));
 	S47Breath::FModel GModel;
 	double GLastStep = -1e9, GHeardUntil = -1e9, GHeardReach = 0;
 	FVector GLastFeet = FVector::ZeroVector;

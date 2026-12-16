@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47CountyMap.h"
 #include "Misc/Paths.h"
 #include "S47FieldTicker.h"
 #include "S47HiveFieldManifest.h"
@@ -1270,7 +1271,7 @@ void FS47FreeformSession::Step(double Dt)
  if(DoorLoop&&!Held())DoorLoop->Step(D); // N1110 (N1110-6)
  if(SaroKnows){SaroKnows->StepCall(Dt);if(!Held())SaroKnows->Step(D);} // SARO-KNOWS-20261114; NUMBER-CALL-20261117: the call goes on with the line's panel open
  if(IndoorDread)IndoorDread->Step(D);
- if(FarmNight)FarmNight->Step(D);
+ if(FarmNight&&!S47CountyMap::IsCountyE(M?M->Web?M->Web->GetWorld():nullptr:nullptr))FarmNight->Step(D);
  if(HouseDoors)HouseDoors->Step(D);
  if(bAudioOpen&&!Held())StepAudio(CaptureStartStage?Dt:D);
  TransportSound();

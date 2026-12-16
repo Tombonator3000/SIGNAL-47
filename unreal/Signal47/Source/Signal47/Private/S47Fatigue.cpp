@@ -362,7 +362,7 @@ void FS47Fatigue::Step(double Dt)
 	SinceRun = bRunning ? 0.0 : SinceRun + Dt;
 	if (bRunning) Wind = FMath::Max(0.0, Wind - Dt * WindDrainOf(Tired));
 	else Wind = FMath::Min(1.0, Wind + Dt / WindBackSeconds);
-	if (bPlay && Wind < 0.5 && SinceRun < 2.5 && !S47Breath::Holding() && (BreathIn -= Dt) <= 0) // (SOUND-MOOD-20261203: not while a breath is held)
+	if (bPlay && Wind < 0.5 && SinceRun < 2.5 && S47Breath::On() && !S47Breath::Holding() && (BreathIn -= Dt) <= 0) // quiet by default unless PlayerBreath is explicitly enabled
 	{
 		const double Out = 1.0 - Wind / 0.5;
 		BreathIn = FMath::Lerp(1.7, 1.05, Out) * Rng.FRandRange(0.9f, 1.1f);

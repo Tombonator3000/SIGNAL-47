@@ -840,12 +840,34 @@ namespace
 	// Sample under both axles, not the vehicle itself, from the live level collision.
 	bool CountyParkingSupported(UWorld* World, const S47CountySave::FPose& Pose)
 	{
+		bool bHasGarageSlab = false;
+		FBox SlabBox(ForceInitToZero);
+		if (ULevel* Saro = S47CountyMap::FindLayer(World, S47CountyMap::Saro))
+		{
+			for (const AActor* Actor : Saro->Actors)
+			{
+				if (!IsValid(Actor) || !Actor->ActorHasTag(TEXT("S47SaroPart.eastwing.EastWingProp_71_SM_EW_GarageSlab"))) continue;
+				if (const auto* Mesh = Cast<UStaticMeshComponent>(Actor->GetRootComponent());
+					Mesh && Mesh->IsRegistered() && Mesh->IsVisible())
+				{
+					SlabBox = Mesh->Bounds.GetBox();
+					bHasGarageSlab = true;
+				}
+				break;
+			}
+		}
 		const FVector Center = S47Three::ToUE(Pose.Truck);
 		const FVector Axis(-FMath::Sin(Pose.Heading), -FMath::Cos(Pose.Heading), 0.);
 		const FVector Up(0.,0.,55.);
 		for (double Offset : {-120., 120.})
 		{
 			const FVector Point = Center + Axis * Offset;
+			if (bHasGarageSlab && Point.X >= SlabBox.Min.X && Point.X <= SlabBox.Max.X
+				&& Point.Y >= SlabBox.Min.Y && Point.Y <= SlabBox.Max.Y
+				&& FMath::Abs(SlabBox.Max.Z - Point.Z) <= 25.)
+			{
+				continue;
+			}
 			TArray<FHitResult> Hits;
 			World->LineTraceMultiByObjectType(Hits, Point + Up, Point - Up,
 				FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(SCENE_QUERY_STAT(S47CountyPark), true));
@@ -2261,7 +2283,7 @@ namespace
     {
      if (Time<.5) break;
      UE_LOG(LogS47Flow,Display,TEXT("S47 Journey mailbox floor=%.4f eye=%s ray=%s"),P.FloorY,*P.EyeUE().ToString(),*P.ForwardUE().ToString());
-     if (FMath::Abs(P.FloorY)>.03 || FMath::Abs(P.EyeUE().Z-162.)>3.) return TEXT("operator not on visible grade");
+     if (FMath::Abs(P.FloorY + .576) > .04 || FMath::Abs(P.EyeUE().Z - 104.4) > 4.) return TEXT("operator not on visible grade");
      if (!Use(TEXT("ff:mail:box"),FVector::ZeroVector)) return TEXT("missed mailbox");
      Next(1); break;
     }

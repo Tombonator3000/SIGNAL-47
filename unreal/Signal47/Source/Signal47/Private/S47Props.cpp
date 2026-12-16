@@ -267,8 +267,13 @@ void AS47Props::Build(AS47Web* InWeb)
 		else TourDir = Tour;
 	}
 	const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("S47PropsOff"));
+	const bool bCounty = S47CountyMap::IsCountyE(InWeb->GetWorld());
 	for (const FString& F : PropFiles())
 	{
+		if (bCounty && (F == TEXT("outside.json") || F == TEXT("substation.json") || F == TEXT("substationsite.json")
+			|| F == TEXT("mesadiner.json") || F == TEXT("caliche_street.json") || F == TEXT("caliche_nature.json")
+			|| F == TEXT("fab1123b_road.json") || F == TEXT("fab1123b_town.json") || F == TEXT("radio_station.json")))
+			continue;
 		const TSharedPtr<FJsonObject> File = ReadJson(PropsDir() / F);
 		if (!File) { UE_LOG(LogS47Props, Error, TEXT("S47: props: %s does not read"), *F); continue; }
 		if (!TourDir.IsEmpty()) ReadViews(File, Only);

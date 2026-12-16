@@ -293,7 +293,7 @@ void FS47Stress::Breathe(double Dt)
 	// the breathing already in the game (the walkie's, close to the microphone), into the sound effects, as chapter six's own is
 	// FELT-0212 (s47.sneak.Felt): hidden, it is held in, muffled
 	US47Audio* Audio = M->Audio.Get();
-	if (Audio && Audio->Ctx && Audio->SfxBus && Audio->NoiseBuffer())
+	if (Audio && Audio->Ctx && Audio->SfxBus && Audio->NoiseBuffer() && (S47Breath::On() || (Inputs.Danger > 0.25 && S >= 0.75)))
 	{
 		const TSharedRef<FS47AudioContext> Ctx = Audio->Ctx.ToSharedRef();
 		FS47AudioContext::FBatch Batch(*Ctx);

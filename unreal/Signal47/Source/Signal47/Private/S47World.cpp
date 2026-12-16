@@ -168,7 +168,7 @@ namespace
    Out.Height = At.Z / 100.;
    Out.Up = Land->ImpactNormal.Z;
    // Reject separated road artwork. Never bridge a missing hillside or a hole.
-   const FVector Margin(1., 1., 25.);
+   const FVector Margin(1., 1., 65.);
    const FBox Search(At - Margin, At + Margin);
    int32 Priority = 0;
    for (const auto& Ref : Bands)
@@ -1028,6 +1028,13 @@ void US47World::EnsureLegs()
 #endif
 		}
 		if (!A->County.Scene.IsValid()) A->Obstacles.Add(ClosedRanchGate(FVector(-S47Geo::SARO_IN_ROAD.X, 0, -S47Geo::SARO_IN_ROAD.Z)));
+		if (S47CountyMap::IsCountyE(W->GetWorld()))
+		{
+			A->Obstacles.RemoveAll([](const FS47Obstacle& O)
+			{
+				return !O.bCircle ? (O.MinZ > 45.) : (O.Z > 45.);
+			});
+		}
 		Head(*A, TEXT("saro"), nullptr, {});
 		FLegRec& L = Legs.Add(TEXT("saro"));
 		L.Truck = SaroTruckP.Get();
@@ -1178,7 +1185,7 @@ void US47World::Enter(const FString& NewArea)
 		for (FS47Truck* T : {SaroTruckP.Get(), TruckP.Get(), ParkedP.Get()}) if (T) T->SetPersonalVehicle(bCommuteVehicle);
 		ShowTrucks();
 	}
-	S47FarmWorld::Reconcile(M);
+	if (!(M && M->Web && S47CountyMap::IsCountyE(M->Web->GetWorld()))) S47FarmWorld::Reconcile(M);
 	if (OnEnter) OnEnter(NewArea);
 	// on foot on the old road (out of the truck anywhere, Tom 22 October 2026): its ground's height,
 	// as the truck has it (the web version is never on foot there)
@@ -1303,7 +1310,13 @@ void US47World::Roam(const FString& From)
 			bTruckHint = S47TruckHint::Due(Hint, Now);
 			bTruckHintSaid = Hint.bIntro; TruckHintFor = MoveTemp(Hint.Shown);
 		}
-		if (bTruckHint) Say.Add(TEXT("CALICHE GAS STATION: south past the motel, west side of the highway, just past Mesa Diner. Parts 08:00-20:00, essentials after hours. GARAGE RECEIVING: unload at the labeled table in the SARO garage, east wing. Both are on the notebook map."));
+		if (bTruckHint)
+		{
+			if (S47CountyMap::IsCountyE(M && M->Web ? M->Web->GetWorld() : nullptr))
+				Say.Add(TEXT("MESA SERVICE & CALICHE: follow the highway south then west across the ravine to MESA Gas Station, then east past 1420 AM and south into Caliche. GARAGE RECEIVING: unload at the labeled table in the SARO garage, east wing."));
+			else
+				Say.Add(TEXT("CALICHE GAS STATION: south past the motel, west side of the highway, just past Mesa Diner. Parts 08:00-20:00, essentials after hours. GARAGE RECEIVING: unload at the labeled table in the SARO garage, east wing. Both are on the notebook map."));
+		}
 		else if (!bFreeform && FirstTime(TEXT("roam"))) Say.Add(TEXT("On the highway, stop at the motel or the diner."));
 		if (Say.Num()) Toast(FString::Join(Say, TEXT(" ")), bTruckHint ? 12.f : 5.5f);
 	};
@@ -2596,7 +2609,7 @@ bool US47World::CabRadio()
 
 // ---------- per frame ----------
 
-void US47World::Update(double Dt, double T) { (void)Dt; (void)T; S47FarmWorld::Reconcile(M);VehicleChoices();WalkOver(); }
+void US47World::Update(double Dt, double T) { (void)Dt; (void)T; if (!(M && M->Web && S47CountyMap::IsCountyE(M->Web->GetWorld()))) S47FarmWorld::Reconcile(M); VehicleChoices(); WalkOver(); }
 
 // ---------- Freeform's open land, on foot: over a line between two areas as the truck goes over (TripStep) ----------
 
