@@ -14,6 +14,7 @@
 #include "S47Web.h"
 #include "S47World.h"
 #include "S47WorldLayer.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -29,6 +30,7 @@ namespace S47SaroV2Local
 	const TCHAR* const HeroConsolesPath = TEXT("/Game/Signal47/Art/Saro1986/V2/SM_SaroV2_HeroConsoles");
 	const TCHAR* const CorridorDetailPath = TEXT("/Game/Signal47/Art/Saro1986/V2/SM_SaroV2_CorridorDetail");
 	const TCHAR* const VendingMachinePath = TEXT("/Game/Signal47/Art/Saro1986/V2/SM_SaroV2_VendingMachine");
+	const TCHAR* const OperatorDeskKitPath = TEXT("/Game/Signal47/Art/Saro1986/V2/SM_SaroE7_OperatorDeskKit");
 
 	enum class EMeshLoad : uint8 { Missing, Compiling, Ready };
 	EMeshLoad TryLoadMesh(const TCHAR* PackagePath, UStaticMesh*& OutMesh)
@@ -53,11 +55,14 @@ namespace S47SaroV2Local
 	struct FState
 	{
 		TWeakObjectPtr<AS47Web> Web;
-		FSlot ExtArch, ControlShell, HeroConsoles, CorridorDetail, Vending;
-		TWeakObjectPtr<UMaterialInstanceDynamic> VendingFrontMid;
+		FSlot ExtArch, ControlShell, HeroConsoles, CorridorDetail, Vending, OperatorDeskKit;
+		TWeakObjectPtr<UMaterialInstanceDynamic> VendingFrontMid, LampBulbMid;
+		TWeakObjectPtr<USpotLightComponent> DeskLampLight;
 		TWeakObjectPtr<UNiagaraComponent> ControlDust, AnnexDust, YardDrift;
 		FLinearColor VendingEmissiveOn = FLinearColor(1.65f, 1.35f, 0.92f, 1.0f);
+		FLinearColor LampBulbEmissiveOn = FLinearColor(1.15f, 0.88f, 0.52f, 1.0f);
 		float LastPower = -1.f;
+		bool bLastRoomVis = false;
 		bool bLegacyVendingHidden = false;
 		bool bLegacyTileHidden = false;
 		bool bLegacyYardHidden = false;
@@ -78,6 +83,12 @@ namespace S47SaroV2Local
 			ReleaseSlot(HeroConsoles);
 			ReleaseSlot(CorridorDetail);
 			ReleaseSlot(Vending);
+			ReleaseSlot(OperatorDeskKit);
+			if (USpotLightComponent* L = DeskLampLight.Get(); IsValid(L) && Web.IsValid() && L->GetOwner() == Web.Get())
+			{
+				L->DestroyComponent();
+			}
+			DeskLampLight.Reset();
 			for (TWeakObjectPtr<UNiagaraComponent>* Fx : { &ControlDust, &AnnexDust, &YardDrift })
 			{
 				if (UNiagaraComponent* C = Fx->Get(); IsValid(C))
@@ -88,7 +99,9 @@ namespace S47SaroV2Local
 				Fx->Reset();
 			}
 			VendingFrontMid.Reset();
+			LampBulbMid.Reset();
 			LastPower = -1.f;
+			bLastRoomVis = false;
 			bLegacyVendingHidden = false;
 			bLegacyTileHidden = false;
 			bLegacyYardHidden = false;
@@ -336,6 +349,61 @@ namespace S47SaroV2
 			{
 				SpawnMesh(W, RoomIdx, ControlShellPath, TEXT("saro:v2:controlShell"), FVector::ZeroVector, true, S.ControlShell, true);
 				SpawnMesh(W, RoomIdx, HeroConsolesPath, TEXT("saro:v2:heroConsoles"), FVector::ZeroVector, true, S.HeroConsoles, true);
+				SpawnMesh(W, RoomIdx, OperatorDeskKitPath, TEXT("saro:e7:operatorDeskKit"), FVector::ZeroVector, true, S.OperatorDeskKit, false);
+				if (UStaticMeshComponent* KitComp = S.OperatorDeskKit.Comp.Get(); IsValid(KitComp))
+				{
+					for (int32 Slot = 0; Slot < KitComp->GetNumMaterials(); ++Slot)
+					{
+						UMaterialInterface* Mat = KitComp->GetMaterial(Slot);
+						const FString SlotName = KitComp->GetMaterialSlotNames().IsValidIndex(Slot) ? KitComp->GetMaterialSlotNames()[Slot].ToString() : FString();
+						if (!Mat) continue;
+						if (!S.LampBulbMid.IsValid() && (Mat->GetName().Contains(TEXT("BulbGlow")) || SlotName.Contains(TEXT("BulbGlow"))))
+						{
+							if (UMaterialInstanceDynamic* Mid = Cast<UMaterialInstanceDynamic>(Mat) ? Cast<UMaterialInstanceDynamic>(Mat) : KitComp->CreateDynamicMaterialInstance(Slot, Mat))
+							{
+								FLinearColor DefaultGlow = S.LampBulbEmissiveOn;
+								if (Mid->GetVectorParameterValue(FMaterialParameterInfo(TEXT("EmissiveFactor")), DefaultGlow))
+									S.LampBulbEmissiveOn = FLinearColor(DefaultGlow.R * 0.48f, DefaultGlow.G * 0.48f, DefaultGlow.B * 0.48f, 1.f);
+								S.LampBulbMid = Mid;
+							}
+						}
+						else if (Mat->GetName().Contains(TEXT("ShiftLog")) || SlotName.Contains(TEXT("ShiftLog")))
+						{
+							if (UMaterialInstanceDynamic* LogMid = Cast<UMaterialInstanceDynamic>(Mat) ? Cast<UMaterialInstanceDynamic>(Mat) : KitComp->CreateDynamicMaterialInstance(Slot, Mat))
+							{
+								LogMid->SetVectorParameterValue(TEXT("TextureTint"), FLinearColor(0.65f, 0.63f, 0.57f, 1.f));
+								LogMid->SetScalarParameterValue(TEXT("Specular"), 0.08f);
+							}
+						}
+					}
+				}
+				if (!S.DeskLampLight.IsValid())
+				{
+					const FS47WebNode* RoomNode = W->Node(RoomIdx);
+					if (USceneComponent* RoomRoot = RoomNode ? RoomNode->Comp.Get() : nullptr)
+					{
+						USpotLightComponent* Spot = NewObject<USpotLightComponent>(W, TEXT("S47DeskLamp_Spot"));
+						Spot->SetupAttachment(RoomRoot);
+						const FVector SpotPos = S47Three::ToUE(0.55, 1.12, -3.82);
+						const FVector AimDir = (S47Three::ToUE(0.50, 0.78, -3.82) - SpotPos).GetSafeNormal();
+						Spot->SetRelativeLocation(SpotPos);
+						Spot->SetRelativeRotation(AimDir.Rotation());
+						Spot->SetMobility(EComponentMobility::Movable);
+						Spot->SetIntensityUnits(ELightUnits::Lumens);
+						Spot->SetIntensity(8.5f);
+						Spot->SetLightColor(FLinearColor(1.0f, 0.77f, 0.45f));
+						Spot->SetInnerConeAngle(26.f);
+						Spot->SetOuterConeAngle(50.f);
+						Spot->SetAttenuationRadius(90.f);
+						Spot->SetCastShadows(true);
+						Spot->ContactShadowLengthInWS = true;
+						Spot->ContactShadowLength = 6.f;
+						Spot->SetVolumetricScatteringIntensity(0.08f);
+						Spot->SetVisibility(false);
+						Spot->RegisterComponent();
+						S.DeskLampLight = Spot;
+					}
+				}
 			}
 			if (AnnexIdx >= 0 && W->NodeWorldThree(AnnexIdx).Equals(FTransform::Identity, 0.0001))
 			{
@@ -355,19 +423,27 @@ namespace S47SaroV2
 		if (S.ExtArch.NodeId >= 0) W->ObjAt(S.ExtArch.NodeId).SetVisible(bExtVis);
 		if (S.ControlShell.NodeId >= 0) W->ObjAt(S.ControlShell.NodeId).SetVisible(bRoomVis);
 		if (S.HeroConsoles.NodeId >= 0) W->ObjAt(S.HeroConsoles.NodeId).SetVisible(bRoomVis);
+		if (S.OperatorDeskKit.NodeId >= 0) W->ObjAt(S.OperatorDeskKit.NodeId).SetVisible(bRoomVis);
 		if (S.CorridorDetail.NodeId >= 0) W->ObjAt(S.CorridorDetail.NodeId).SetVisible(bAnnexVis);
 		if (S.Vending.NodeId >= 0) W->ObjAt(S.Vending.NodeId).SetVisible(bAnnexVis);
 
 		const float Power = IsValid(Main->SaroNight) && Main->SaroNight->Power
 			? float(FMath::Clamp(Main->SaroNight->Power->Inner, 0.0, 1.0))
 			: 1.0f;
-		if (UMaterialInstanceDynamic* Mid = S.VendingFrontMid.Get())
+		if (!FMath::IsNearlyEqual(Power, S.LastPower, 0.002f) || bRoomVis != S.bLastRoomVis)
 		{
-			if (!FMath::IsNearlyEqual(Power, S.LastPower, 0.002f))
-			{
+			if (UMaterialInstanceDynamic* Mid = S.VendingFrontMid.Get())
 				Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), S.VendingEmissiveOn * Power);
-				S.LastPower = Power;
+			if (UMaterialInstanceDynamic* BulbMid = S.LampBulbMid.Get())
+				BulbMid->SetVectorParameterValue(TEXT("EmissiveFactor"), S.LampBulbEmissiveOn * (bRoomVis ? Power : 0.f));
+			if (USpotLightComponent* Spot = S.DeskLampLight.Get(); IsValid(Spot))
+			{
+				const bool bLampOn = bRoomVis && Power > 0.02f;
+				if (Spot->IsVisible() != bLampOn) Spot->SetVisibility(bLampOn);
+				Spot->SetIntensity(bLampOn ? 8.5f * Power : 0.f);
 			}
+			S.LastPower = Power;
+			S.bLastRoomVis = bRoomVis;
 		}
 
 		EnsureSaroFx(W, S);

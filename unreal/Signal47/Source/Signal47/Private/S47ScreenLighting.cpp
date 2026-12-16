@@ -49,7 +49,7 @@ void AS47Web::BuildScreenLighting()
 			L->SetLightColor(S47Three::Hex(0x8cffa4));
 			// A CRT's glass gives a broad, local sheen while switches and keys cast crisp
 			// contacts. Short barn doors keep green off the monitor's back and the wall.
-			L->SetBarnDoorAngle(62.f); L->SetBarnDoorLength(6.f);
+			L->SetBarnDoorAngle(48.f); L->SetBarnDoorLength(10.f);
 			L->ContactShadowLength = 7.f;
 			L->SetVisibility(false);
 			ScreenLights.Add({ Node, Screen, Lumens, Screen >= 0 ? 1.f : FMath::Max(0.001f, ScreenLevel(M)), L });
@@ -64,7 +64,7 @@ void AS47Web::BuildScreenLighting()
 		for (const FS47WebNode& N : Nodes) if (N.Mats.Contains(CrtMat[Screen]))
 		{
 			const int32 Node = int32(&N - Nodes.GetData());
-			Add(Node, Screen, 20.f, 1.8f);
+			Add(Node, Screen, 16.f, 1.05f);
 			break;
 		}
 	}
@@ -119,7 +119,7 @@ void AS47Web::UpdateScreenLighting()
 				if (URectLightComponent* L = SurfaceLight(Node, FVector(0, 0, 1), 3.f, 1.f))
 				{
 					L->SetLightColor(S47Three::Hex(0x8cffa4));
-					L->SetBarnDoorAngle(62.f); L->SetBarnDoorLength(6.f);
+					L->SetBarnDoorAngle(48.f); L->SetBarnDoorLength(10.f);
 					L->ContactShadowLength = 7.f;
 					L->SetVisibility(false);
 					ScreenLights.Add({ Node, -2, 3.f, 1.f, L });

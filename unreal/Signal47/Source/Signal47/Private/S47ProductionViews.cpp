@@ -234,13 +234,23 @@ void AS47Web::BeginProductionViews()
   {TEXT("saro-wall-base-south-oblique"),TEXT("saro"),{.9,0,3.2},{-1.,.16,4.477}},
   {TEXT("saro-wall-base-east"),TEXT("saro"),{4.1,0,2.6},{5.977,.16,3.2}},
   {TEXT("saro-wall-base-west"),TEXT("saro"),{-3.4,0,1.2},{-5.977,.16,.95}},
+  // Etappe 7: SARO Operator Room (Plan Serie 01) + Caliche Pilot fixed reference views.
+  {TEXT("e7-a03-console-angle"),TEXT("saro"),{-3.35,0,-2.55},{1.8,1.05,-3.95}},
+  {TEXT("e7-a04-window-back"),TEXT("saro"),{-.6,0,-2.75},{-1.4,1.35,4.4}},
+  {TEXT("e7-d05-crt-desk"),TEXT("saro"),{-.38,.90,-3.48},{.0,.88,-3.92}},
+  {TEXT("e7-d06-cable-rear"),TEXT("saro"),{.54,.94,-3.86},{.31,.82,-4.31}},
+  {TEXT("e7-d09-log-lamp"),TEXT("saro"),{.38,1.15,-3.40},{.56,.80,-3.82}},
+  {TEXT("e7-caliche-shop"),TEXT("diner"),{7989.5,0,2073.5},{7981.5,6.7,2071.5}},
+  {TEXT("e7-caliche-pumps"),TEXT("diner"),{7994.8,0,2051.5},{7988.0,6.2,2058.5}},
+  {TEXT("e7-caliche-approach"),TEXT("diner"),{7998.5,0,2076.0},{7989.0,6.5,2055.0}},
+  {TEXT("e7-caliche-desert"),TEXT("diner"),{7996.5,0,2042.5},{7986.5,6.2,2058.5}},
  };
  struct FState {
   bool bHeld=false,bWasMenuPaused=false,bWasStoryPaused=false;
   uint64 PlacedFrame=0;
   int32 Written=0;
   bool bFiltered=false,bInvalidSelector=false;
-  int32 MotionFrame=0;double MotionElapsed=0,MotionAt=0;bool bWallMotion=false;int32 Index=0,LastLight=INDEX_NONE,OnlyLight=INDEX_NONE;bool Placed=false,Done=false,bFloorOverride=false,bExit=false,bHadCinematic=false,bPreviousCinematic=false;double Since=0,Hold=2.5,RequestedAt=0;float PrevFov=-1;FString Dir,Suite,OnlyView,PendingFile;TFunction<double(double,double)> PreviousFloor;FTimerHandle Timer;};
+  int32 MotionFrame=0;double MotionElapsed=0,MotionAt=0;bool bWallMotion=false;int32 Index=0,LastLight=INDEX_NONE,OnlyLight=INDEX_NONE;bool Placed=false,Done=false,bFloorOverride=false,bExit=false,bHadCinematic=false,bPreviousCinematic=false;double Since=0,Hold=2.5,RequestedAt=0;float PrevFov=-1,PrevEye=-1;FString Dir,Suite,OnlyView,PendingFile;TFunction<double(double,double)> PreviousFloor;FTimerHandle Timer;};
  const auto State=MakeShared<FState>();State->bWallMotion=FParse::Param(FCommandLine::Get(),TEXT("S47WallBaseMotion"));FParse::Value(FCommandLine::Get(),TEXT("S47ProductionShots="),State->Dir);
  // BILDEPROVER-AVSLUTT-20261115: the tour ends the game itself after the last complete PNG (it waits for the file); -S47ProductionNoExit keeps it open.
  State->bExit=!FParse::Param(FCommandLine::Get(),TEXT("S47ProductionNoExit"));
@@ -270,7 +280,7 @@ void AS47Web::BeginProductionViews()
   {
    ++SuiteCount;
    static const TCHAR* Suites[]={TEXT("saro"),TEXT("town"),TEXT("motel"),TEXT("signal"),TEXT("homes"),TEXT("documents"),TEXT("cinema-posters"),
-    TEXT("room6"),TEXT("field"),TEXT("archive"),TEXT("photolab"),TEXT("saro-overlays"),TEXT("saro-wall-base"),TEXT("triponpcs"),TEXT("interiors"),TEXT("all")};
+    TEXT("room6"),TEXT("field"),TEXT("archive"),TEXT("photolab"),TEXT("saro-overlays"),TEXT("saro-wall-base"),TEXT("triponpcs"),TEXT("interiors"),TEXT("etappe7"),TEXT("all")};
    bool Known=false;
    for(const TCHAR* Suite:Suites)Known|=Value==Suite;
    if(!Known)State->bInvalidSelector=true;
@@ -284,7 +294,7 @@ void AS47Web::BeginProductionViews()
  GetWorldTimerManager().SetTimer(State->Timer,[Self,State]{
   if(State->Done)return;AS47Web* W=Self.Get();auto* M=W?US47Main::Get(W):nullptr;
   if(!M||!M->Flow||!M->Story||!M->World||!M->Player)return;
-  auto RestoreFixtureFloor=[State,M]{if(State->bFloorOverride){M->Player->Floor=MoveTemp(State->PreviousFloor);State->bFloorOverride=false;}if(State->PrevFov>0){M->Player->Fov=State->PrevFov;State->PrevFov=-1;}};
+  auto RestoreFixtureFloor=[State,M]{if(State->bFloorOverride){M->Player->Floor=MoveTemp(State->PreviousFloor);State->bFloorOverride=false;}if(State->PrevFov>0){M->Player->Fov=State->PrevFov;State->PrevFov=-1;}if(State->PrevEye>0){M->Player->Eye=State->PrevEye;State->PrevEye=-1;}};
   auto Finish=[State,W,M,RestoreFixtureFloor](bool Pass,const TCHAR* Why)
   {
    RestoreFixtureFloor();if(State->bHadCinematic)M->Story->SetCinematic(State->bPreviousCinematic);
@@ -321,6 +331,7 @@ void AS47Web::BeginProductionViews()
    const int32 I=State->Index%UE_ARRAY_COUNT(Views);const bool Saro=I<4;
    const FString Name(Views[I].Name);const bool Motel=Name.StartsWith(TEXT("motel-")),Signal=Name.StartsWith(TEXT("signal-")),Homes=Name.StartsWith(TEXT("homes-")),Office=Name.StartsWith(TEXT("office-")),Cinema=Name==TEXT("cinema")||Name.StartsWith(TEXT("cinema-poster-")),PhotoLab=Name.StartsWith(TEXT("photolab-"));
    const bool Interiors=Name.StartsWith(TEXT("interior-"))||Name==TEXT("office-corridor-west-east")||Name==TEXT("office-passing-bay");
+   const bool Etappe7=Name.StartsWith(TEXT("e7-"))||Name==TEXT("interior-control-wide")||Name==TEXT("interior-control-console")||Name==TEXT("interior-control-rack");
    if((!State->OnlyView.IsEmpty()&&Name!=State->OnlyView)||(State->OnlyLight!=INDEX_NONE&&State->Index/UE_ARRAY_COUNT(Views)!=State->OnlyLight)
     ||(State->Suite==TEXT("saro")&&!Saro)||(State->Suite==TEXT("town")&&(I<4||I>8))
     ||(State->Suite==TEXT("motel")&&!Motel)||(State->Suite==TEXT("signal")&&!Signal)||(State->Suite==TEXT("homes")&&!Homes)||(State->Suite==TEXT("documents")&&!Office)||(State->Suite==TEXT("cinema-posters")&&!Cinema)||(State->Suite==TEXT("room6")&&(I<11||I>12))
@@ -328,6 +339,7 @@ void AS47Web::BeginProductionViews()
     ||(State->Suite==TEXT("saro-overlays")&&!Name.StartsWith(TEXT("saro-overlay-")))
     ||(State->Suite==TEXT("saro-wall-base")&&!Name.StartsWith(TEXT("saro-wall-base-")))
     ||(State->Suite==TEXT("triponpcs")&&!Name.StartsWith(TEXT("tripo-")))||(State->Suite==TEXT("interiors")&&!Interiors)
+    ||(State->Suite==TEXT("etappe7")&&!Etappe7)
     ||(State->Suite.IsEmpty()&&I>12)){++State->Index;continue;}break;
   }
   // This branch is reached only after the final PendingFile has a complete PNG terminator.
@@ -395,6 +407,18 @@ void AS47Web::BeginProductionViews()
    else if(ViewName.StartsWith(TEXT("saro-wall-base-"))){State->PrevFov=M->Player->Fov;M->Player->Fov=60.f;}
    else if(ViewName==TEXT("tripo-dale")){State->PrevFov=M->Player->Fov;M->Player->Fov=100.f;}
    else if(ViewName.StartsWith(TEXT("homes-"))){State->PrevFov=M->Player->Fov;M->Player->Fov=ViewName.StartsWith(TEXT("homes-sign-"))?40.f:55.f;}
+   else if(ViewName.StartsWith(TEXT("e7-")))
+   {
+    State->PrevFov=M->Player->Fov;
+    State->PrevEye=M->Player->Eye;
+    if(ViewName==TEXT("e7-a03-console-angle")) M->Player->Fov=60.f;
+    else if(ViewName==TEXT("e7-a04-window-back")||ViewName==TEXT("e7-caliche-desert")) M->Player->Fov=72.f;
+    else if(ViewName==TEXT("e7-d05-crt-desk")) { M->Player->Fov=46.f; M->Player->Eye=float(V.Foot.Y); }
+    else if(ViewName==TEXT("e7-d06-cable-rear")||ViewName==TEXT("e7-d09-log-lamp")) { M->Player->Fov=48.f; M->Player->Eye=float(V.Foot.Y); }
+    else if(ViewName==TEXT("e7-caliche-pumps")) M->Player->Fov=65.f;
+    else if(ViewName==TEXT("e7-caliche-approach")) M->Player->Fov=68.f;
+    else M->Player->Fov=70.f;
+   }
    if(ViewName.StartsWith(TEXT("photolab-")))
    {
     double Clearance;
@@ -459,6 +483,7 @@ void AS47Web::BeginProductionViews()
   }
   else if(State->Suite==TEXT("cinema-posters")){Ok=W->TownBuildings&&W->TownBuildings->Audit(Lines);} // (REFACTOR-C-20261119: the old poster module is gone; S47TownRemodel hangs the prints)
   else if(FString(V.Name).StartsWith(TEXT("saro-overlay-"))){Ok=W->Area()==TEXT("saro");}
+  else if(FString(V.Name).StartsWith(TEXT("e7-"))||State->Suite==TEXT("etappe7")){Ok=W!=nullptr;}
   else if(FString(V.Name).StartsWith(TEXT("saro-wall-base-")))
   {
    Ok=W->Area()==TEXT("saro")&&M->Player->Walkable(V.Foot.X,V.Foot.Z)&&FMath::Abs(M->Player->FloorY)<.001;

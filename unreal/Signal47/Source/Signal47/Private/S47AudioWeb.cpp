@@ -850,7 +850,7 @@ void US47Audio::BuildVerb()
 	// left and right ears given different ones. Short: a concrete room a few metres across, gone in a quarter second. Long: the
 	// garage, about a second. FS47Ambience::Echo's loop, four times over.
 	struct FTank { double Delay[4]; double Feed, Cut; };
-	static const FTank Tanks[2] = { { { 0.0113, 0.0171, 0.0229, 0.0293 }, 0.34, 1600 }, { { 0.0311, 0.0431, 0.0557, 0.0673 }, 0.52, 1100 } };
+	static const FTank Tanks[2] = { { { 0.0137, 0.0211, 0.0317, 0.0461 }, 0.18, 1050 }, { { 0.0277, 0.0389, 0.0523, 0.0673 }, 0.32, 780 } };
 	for (int32 K = 0; K < 2; ++K)
 	{
 		VerbSend[K] = Ctx->CreateGain(); VerbSend[K]->Gain.SetValue(0); SfxBus->Connect(VerbSend[K]);
@@ -860,7 +860,7 @@ void US47Audio::BuildVerb()
 			auto L = Ctx->CreateBiquadFilter(); L->SetType(TEXT("lowpass")); L->Frequency.SetValue(Tanks[K].Cut);
 			auto F = Ctx->CreateGain(); F->Gain.SetValue(Tanks[K].Feed);
 			auto P = Ctx->CreateStereoPanner(); P->Pan.SetValue(I % 2 ? 0.7 : -0.7);
-			auto G = Ctx->CreateGain(); G->Gain.SetValue(0.26);
+			auto G = Ctx->CreateGain(); G->Gain.SetValue(0.15);
 			VerbSend[K]->Connect(D); D->Connect(L); L->Connect(F); F->Connect(D); L->Connect(G); G->Connect(P); P->Connect(Master);
 			VerbDelay[K][I] = D; VerbLp[K][I] = L; VerbFeed[K][I] = F; VerbWet[K][I] = G;
 		}
@@ -869,7 +869,7 @@ void US47Audio::BuildVerb()
 
 namespace
 {
-	const double VerbDelays[2][4] = { { 0.0113, 0.0171, 0.0229, 0.0293 }, { 0.0311, 0.0431, 0.0557, 0.0673 } }, VerbCuts[2] = { 1600, 1100 }, VerbFeeds[2] = { 0.34, 0.52 };
+	const double VerbDelays[2][4] = { { 0.0137, 0.0211, 0.0317, 0.0461 }, { 0.0277, 0.0389, 0.0523, 0.0673 } }, VerbCuts[2] = { 1050, 780 }, VerbFeeds[2] = { 0.18, 0.32 };
 }
 
 void US47Audio::VerbShapeWanted(double& Size, double& Bright) const
@@ -928,7 +928,7 @@ void US47Audio::FinishVerbSwap()
 			if (VerbDelay[K][I].IsValid()) { VerbDelay[K][I]->DelayTime.CancelScheduledValues(T); VerbDelay[K][I]->DelayTime.SetValueAtTime(FMath::Min(0.19, VerbDelays[K][I] * Size), T); }
 			if (VerbLp[K][I].IsValid()) { VerbLp[K][I]->Frequency.CancelScheduledValues(T); VerbLp[K][I]->Frequency.SetValueAtTime(FMath::Min(16000.0, VerbCuts[K] * Bright), T); }
 			if (VerbFeed[K][I].IsValid()) { VerbFeed[K][I]->Gain.CancelAndHoldAtTime(T); VerbFeed[K][I]->Gain.SetTargetAtTime(VerbFeeds[K], T, 0.02); }
-			if (VerbWet[K][I].IsValid()) { VerbWet[K][I]->Gain.CancelAndHoldAtTime(T); VerbWet[K][I]->Gain.SetTargetAtTime(0.26, T, 0.02); }
+			if (VerbWet[K][I].IsValid()) { VerbWet[K][I]->Gain.CancelAndHoldAtTime(T); VerbWet[K][I]->Gain.SetTargetAtTime(0.15, T, 0.02); }
 		}
 		VerbSizeNow = Size; VerbBrightNow = Bright;
 		VerbApplied[0] = VerbApplied[1] = -1.f; // (the sends again, whatever they were)
@@ -942,13 +942,13 @@ US47Audio::FRoomVerb US47Audio::RoomVerbFor(const FString& Room)
 	struct FRow { const TCHAR* Room; FRoomVerb V; };
 	static const FRow Rows[] = {
 		{ TEXT("toilet"),   { 0.26f, 0.05f, 0.70f, 1.70f } }, // tile on every wall: small, bright and distinct from records
-		{ TEXT("corridor"), { 0.14f, 0.09f, 1.35f, 1.10f } }, // long hallway: subtle tail
-		{ TEXT("control"),  { 0.06f, 0.02f, 1.00f, 0.90f } }, // a big room full of racks: damped, no metallic ring
-		{ TEXT("records"),  { 0.04f, 0.00f, 0.85f, 0.55f } }, // paper and cardboard drink it: nearly dead
+		{ TEXT("corridor"), { 0.08f, 0.05f, 1.35f, 0.85f } }, // long hallway: subtle tail
+		{ TEXT("control"),  { 0.03f, 0.01f, 1.00f, 0.72f } }, // a big room full of racks: damped, no metallic ring
+		{ TEXT("records"),  { 0.02f, 0.00f, 0.85f, 0.55f } }, // paper and cardboard drink it: nearly dead
 		{ TEXT("office"),   { 0.06f, 0.01f, 0.80f, 0.80f } },
 		{ TEXT("lab"),      { 0.08f, 0.00f, 0.65f, 0.90f } }, // the photo lab: a cupboard
 		{ TEXT("motel"),    { 0.05f, 0.01f, 0.80f, 0.75f } },
-		{ TEXT("saro"),     { 0.06f, 0.02f, 1.00f, 0.90f } }, // SARO's other rooms
+		{ TEXT("saro"),     { 0.03f, 0.01f, 1.00f, 0.72f } }, // SARO's other rooms
 		{ TEXT("barn"),     { 0.08f, 0.24f, 1.60f, 0.65f } }, // the farm's barn: tall, wooden, dark and long
 	};
 	for (const FRow& R : Rows) if (Room == R.Room) return R.V;

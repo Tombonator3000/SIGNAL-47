@@ -1,0 +1,448 @@
+"""Build & export Etappe 7 First Slice (SARO Operator Room Desk, CRT contacts, Cable D06, Task Lamp, Shift Log).
+
+Coordinate convention: Three.js metres (x_east, y_up, z_south) -> Blender (x, -z, y) -> UE (100x, 100z, 100y).
+Strict mechanical zero-floating / zero-interpenetration / clean manifold normals & zero z-fighting.
+
+Usage:
+  blender -b --factory-startup -P build_saro_e7_firstslice.py
+"""
+from pathlib import Path
+import math
+import sys
+import bpy
+import bmesh
+from mathutils import Vector
+
+ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+import saro_v2_geo as G
+
+EXPORT_DIR = ROOT / 'Export'
+TEX_DIR = ROOT / 'textures_e7'
+QA_OUT = Path('/home/tom/SIGNAL-47/unreal/Signal47/Saved/UE59/Etappe7')
+
+MAT_DEFS = {
+    'M_SaroE7_ConsoleWalnut': {
+        'color': (0.18, 0.11, 0.065),
+        'roughness': 0.56,
+        'base_color_tex': str(TEX_DIR / 'T_SaroE7_ConsoleWalnut_BC.png'),
+    },
+    'M_SaroE7_BeigeChassis': {
+        'color': (0.58, 0.55, 0.46),
+        'roughness': 0.50,
+        'base_color_tex': str(TEX_DIR / 'T_SaroE7_BeigeChassis_BC.png'),
+    },
+    'M_SaroE7_ShiftLog': {
+        'color': (0.85, 0.83, 0.78),
+        'roughness': 0.85,
+        'base_color_tex': str(TEX_DIR / 'T_SaroE7_ShiftLog_BC.png'),
+    },
+    'M_SaroE7_Cable': {
+        'color': (0.045, 0.045, 0.048),
+        'roughness': 0.62,
+        'metallic': 0.05,
+        'base_color_tex': str(TEX_DIR / 'T_SaroE7_Cable_BC.png'),
+    },
+    'M_SaroV2_RubberBase': {'color': (0.032, 0.034, 0.036), 'roughness': 0.78},
+    'M_SaroV2_DarkSteel': {'color': (0.052, 0.062, 0.066), 'roughness': 0.42, 'metallic': 0.72},
+    'M_SaroV2_BrushedSteel': {'color': (0.48, 0.50, 0.52), 'roughness': 0.30, 'metallic': 0.88},
+    'M_SaroV2_TankerGreen': {'color': (0.09, 0.18, 0.14), 'roughness': 0.38, 'metallic': 0.35},
+    'M_SaroV2_BeigeEnamel': {'color': (0.50, 0.47, 0.39), 'roughness': 0.46, 'metallic': 0.10},
+    'M_SaroV2_CabinetGrey': {'color': (0.17, 0.20, 0.20), 'roughness': 0.48, 'metallic': 0.28},
+    'M_SaroV2_Walnut': {'color': (0.16, 0.095, 0.055), 'roughness': 0.48},
+    'M_SaroE7_BrassTag': {'color': (0.62, 0.54, 0.28), 'roughness': 0.58, 'metallic': 0.22},
+    'M_SaroE7_BulbGlow': {'color': (1.0, 0.86, 0.64), 'roughness': 0.20},
+}
+
+
+def catmull_rom(pts, steps_per_seg: int = 5):
+    P = [Vector(p) for p in pts]
+    if len(P) < 2:
+        return [tuple(p) for p in P]
+    ext = [P[0] * 2 - P[1]] + P + [P[-1] * 2 - P[-2]]
+    out = []
+    for i in range(1, len(ext) - 2):
+        p0, p1, p2, p3 = ext[i - 1], ext[i], ext[i + 1], ext[i + 2]
+        for s in range(steps_per_seg):
+            t = s / steps_per_seg
+            t2, t3 = t * t, t * t * t
+            v = 0.5 * (
+                (2.0 * p1)
+                + (-p0 + p2) * t
+                + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+                + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
+            )
+            out.append((v.x, v.y, v.z))
+    out.append(tuple(P[-1]))
+    return out
+
+
+def add_smooth_tube(g: G.Geo, mat: str, pts, radius: float, sides: int = 16):
+    rings = []
+    n = len(pts)
+    prev_u = None
+    for idx, p in enumerate(pts):
+        p = Vector(p)
+        if idx == 0:
+            t = (Vector(pts[1]) - p).normalized()
+        elif idx == n - 1:
+            t = (p - Vector(pts[-2])).normalized()
+        else:
+            t = (Vector(pts[idx + 1]) - Vector(pts[idx - 1])).normalized()
+        if prev_u is None:
+            ref = Vector((0, 1, 0)) if abs(t.y) < 0.90 else Vector((1, 0, 0))
+            u = t.cross(ref).normalized()
+        else:
+            u = (prev_u - t * prev_u.dot(t))
+            if u.length < 1e-4:
+                u = t.cross(Vector((0, 1, 0)))
+            u.normalize()
+        prev_u = u
+        v = t.cross(u).normalized()
+        ring = []
+        for k in range(sides):
+            a = 2.0 * math.pi * k / sides
+            off = u * (math.cos(a) * radius) + v * (math.sin(a) * radius)
+            ring.append(g.vert((p.x + off.x, p.y + off.y, p.z + off.z)))
+        rings.append((ring, idx / max(1, n - 1)))
+    for i in range(n - 1):
+        r0, v0 = rings[i]
+        r1, v1 = rings[i + 1]
+        for k in range(sides):
+            kn = (k + 1) % sides
+            g.face(
+                [r0[k], r0[kn], r1[kn], r1[k]],
+                mat,
+                smooth=True,
+                uv=((k / sides, v0), ((k + 1) / sides, v0), ((k + 1) / sides, v1), (k / sides, v1)),
+            )
+    c0 = g.vert(pts[0])
+    for k in range(sides):
+        kn = (k + 1) % sides
+        g.face([c0, rings[0][0][kn], rings[0][0][k]], mat, smooth=False)
+    c1 = g.vert(pts[-1])
+    for k in range(sides):
+        kn = (k + 1) % sides
+        g.face([c1, rings[-1][0][k], rings[-1][0][kn]], mat, smooth=False)
+
+
+def clean_mesh_normals(ob, upward_mat: str | None = None):
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if upward_mat:
+        mat_idx = next((i for i, m in enumerate(ob.data.materials) if m and m.name == upward_mat), None)
+        if mat_idx is not None:
+            checked = 0
+            for f in bm.faces:
+                if f.material_index == mat_idx:
+                    checked += 1
+                    f.normal_update()
+                    if f.normal.z < 0.0:
+                        f.normal_flip()
+                        f.normal_update()
+                    assert f.normal.z > 0.5, f'{upward_mat} face normal not upward: {f.normal}'
+            print(f'{ob.name}: verified {checked} {upward_mat} faces have upward +Z normals')
+    bm.to_mesh(ob.data)
+    bm.free()
+    ob.data.update()
+
+
+def cyl_center(g: G.Geo, mat: str, center, r: float, h: float, axis: str = 'y', sides: int = 12, cap: bool = True):
+    """Wrap G.cyl (which extrudes 0..+h along axis from 'at') so 'center' is the geometric midpoint."""
+    cx, cy, cz = center
+    if axis == 'y':
+        at = (cx, cy - 0.5 * h, cz)
+    elif axis == 'x':
+        at = (cx - 0.5 * h, cy, cz)
+    else:
+        at = (cx, cy, cz - 0.5 * h)
+    g.cyl(mat, at, r, h, axis=axis, sides=sides, cap=cap)
+
+
+def build_hero_consoles():
+    """Upgrade SM_SaroV2_HeroConsoles cleanly while preserving live CRT screen paths & colliders."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    g = G.Geo()
+
+    # 1. Rear walnut backsplash lip (Y = 0.780..0.850, Z = -4.43) & under-desk knee panel + perforated steel cable tray
+    g.box('M_SaroE7_ConsoleWalnut', (0.0, 0.815, -4.430), (6.88, 0.070, 0.032), bevel=0.004)
+    g.box('M_SaroV2_DarkSteel', (0.0, 0.560, -4.340), (6.72, 0.400, 0.020), bevel=0.002)
+    g.box('M_SaroV2_DarkSteel', (0.0, 0.565, -4.265), (6.60, 0.012, 0.110), bevel=0.002)
+    g.box('M_SaroV2_DarkSteel', (0.0, 0.592, -4.212), (6.60, 0.056, 0.010), bevel=0.001)
+    g.box('M_SaroV2_DarkSteel', (0.0, 0.592, -4.318), (6.60, 0.056, 0.010), bevel=0.001)
+    for bx in (-3.0, -1.5, 0.0, 1.5, 3.0):
+        g.box('M_SaroV2_BrushedSteel', (bx, 0.670, -4.290), (0.036, 0.220, 0.018), bevel=0.002)
+
+    # 2. Front edge walnut apron trim + brushed-steel brackets + beveled operator turrets at -1.12 and +1.12
+    g.box('M_SaroE7_ConsoleWalnut', (-0.52, 0.7810, -3.505), (1.40, 0.0020, 0.100), bevel=0.0006)
+    g.box('M_SaroV2_RubberBase', (0.0, 0.7812, -3.990), (0.50, 0.0024, 0.48), bevel=0.0006)
+    for fx in (-0.215, 0.215):
+        for fz in (-4.185, -3.775):
+            cyl_center(g, 'M_SaroV2_RubberBase', (fx, 0.7832, fz), 0.024, 0.0024, axis='y', sides=14)
+    for sx in (-3.25, -1.72, -0.52, 0.52, 1.72, 3.25):
+        g.box('M_SaroV2_BrushedSteel', (sx, 0.764, -3.442), (0.075, 0.032, 0.014), bevel=0.002)
+        cyl_center(g, 'M_SaroV2_DarkSteel', (sx - 0.022, 0.764, -3.434), 0.004, 0.006, axis='z', sides=8)
+        cyl_center(g, 'M_SaroV2_DarkSteel', (sx + 0.022, 0.764, -3.434), 0.004, 0.006, axis='z', sides=8)
+
+    for gx in (-1.12, 1.12):
+        g.box('M_SaroV2_RubberBase', (gx, 0.783, -4.18), (0.63, 0.006, 0.24), bevel=0.001)
+        g.box('M_SaroV2_DarkSteel', (gx, 0.851, -4.19), (0.62, 0.130, 0.22), bevel=0.005)
+        g.box('M_SaroV2_BeigeEnamel', (gx, 0.855, -4.075), (0.58, 0.105, 0.016), bevel=0.002)
+        for k in range(5):
+            kx = gx - 0.20 + k * 0.10
+            cyl_center(g, 'M_SaroV2_BrushedSteel', (kx, 0.852, -4.060), 0.015, 0.016, axis='z', sides=12)
+            cyl_center(g, 'M_SaroV2_RubberBase', (kx, 0.852, -4.045), 0.010, 0.008, axis='z', sides=12)
+
+    # 3. East low cabinet credenza around node 301
+    cx, cz = 5.69, 0.65
+    g.box('M_SaroV2_DarkSteel', (cx, 0.04, cz), (0.50, 0.08, 0.76), bevel=0.003)
+    g.box('M_SaroV2_CabinetGrey', (cx, 0.51, cz), (0.54, 0.87, 0.78), bevel=0.004)
+    g.box('M_SaroE7_ConsoleWalnut', (cx, 0.962, cz), (0.58, 0.034, 0.82), bevel=0.005)
+    for sz in (-0.19, 0.19):
+        g.box('M_SaroV2_CabinetGrey', (5.412, 0.51, cz + sz), (0.016, 0.82, 0.365), bevel=0.003)
+        g.box('M_SaroV2_BrushedSteel', (5.398, 0.62, cz + sz - (0.12 if sz > 0 else -0.12)), (0.016, 0.11, 0.014), bevel=0.002)
+
+    ob, tris = G.build(g, 'SM_SaroV2_HeroConsoles', MAT_DEFS, {
+        'M_SaroE7_ConsoleWalnut': 1.0,
+        'M_SaroV2_Walnut': 1.0,
+        'M_SaroV2_DarkSteel': 1.0,
+        'M_SaroV2_BrushedSteel': 1.0,
+        'M_SaroV2_BeigeEnamel': 1.0,
+        'M_SaroV2_RubberBase': 1.0,
+        'M_SaroV2_CabinetGrey': 1.0,
+    })
+    clean_mesh_normals(ob)
+    exported_tris = G.export_fbx(ob, EXPORT_DIR / 'SM_SaroV2_HeroConsoles.fbx')
+    print(f'SM_SaroV2_HeroConsoles exported: {exported_tris} tris')
+
+
+def build_operator_desk_kit():
+    """Hero First Slice Kit (Etappe 7 D05/D06/D09/D10) for SARO Operator Desk (crtCenter bay)."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    g = G.Geo()
+
+    # A. Slate Writing Blotter Pad (X = +0.28..+0.86, Z = -4.22..-3.60 — clears SM_Lived_ControlDressing mug at (.92, -3.62) & tape at (.62, -3.50))
+    g.box('M_SaroV2_DarkSteel', (0.57, 0.7799, -3.910), (0.58, 0.0050, 0.620), bevel=0.0008)
+    by = 0.7824  # Exact top of blotter pad
+
+    # B. D06 — Rear I/O Breakout Hood on crtCenter + Dual 1986 Cables with Molded Plugs, Ribbed Strain Relief, P-Clip, Brass Tag & Tray Junction
+    # Pushed slightly clear in +X (+0.26..+0.44) & Z = -4.34 ahead of the window sill overhang so cables catch overhead light cleanly.
+    g.box('M_SaroE7_BeigeChassis', (0.21, 0.842, -4.212), (0.140, 0.110, 0.044), bevel=0.004)
+    g.box('M_SaroV2_DarkSteel', (0.228, 0.842, -4.238), (0.095, 0.072, 0.012), bevel=0.002)
+    g.box('M_SaroV2_RubberBase', (0.220, 0.844, -4.254), (0.042, 0.030, 0.022), bevel=0.002)
+    for k in range(5):
+        rz = -4.270 - k * 0.0064
+        rr = 0.0132 - k * 0.0008
+        cyl_center(g, 'M_SaroV2_RubberBase', (0.220, 0.844, rz), rr, 0.0042, axis='z', sides=12)
+
+    # Cable termination clamp inside under-desk steel cable tray (joins power, coax, and lamp cord cleanly)
+    g.box('M_SaroV2_DarkSteel', (0.395, 0.582, -4.272), (0.110, 0.026, 0.038), bevel=0.002)
+
+    power_ctrl = [
+        (0.220, 0.844, -4.252),  # anchored inside plug block
+        (0.236, 0.840, -4.316),
+        (0.282, 0.818, -4.354),
+        (0.334, 0.806, -4.366),  # inside brass tag collar (clear of window sill shadow!)
+        (0.372, 0.812, -4.362),  # inside P-clip saddle
+        (0.392, 0.802, -4.342),
+        (0.388, 0.746, -4.324),
+        (0.378, 0.654, -4.294),
+        (0.365, 0.586, -4.274),
+        (0.355, 0.582, -4.272),
+    ]
+    add_smooth_tube(g, 'M_SaroE7_Cable', catmull_rom(power_ctrl, 4), radius=0.0076, sides=16)
+
+    cyl_center(g, 'M_SaroV2_BrushedSteel', (0.256, 0.858, -4.250), 0.0096, 0.018, axis='z', sides=12)
+    cyl_center(g, 'M_SaroV2_RubberBase', (0.256, 0.858, -4.266), 0.0082, 0.018, axis='z', sides=10)
+    coax_ctrl = [
+        (0.256, 0.858, -4.252),  # embedded deeply inside ferrule
+        (0.278, 0.852, -4.312),
+        (0.324, 0.826, -4.346),
+        (0.372, 0.816, -4.356),
+        (0.410, 0.800, -4.338),
+        (0.416, 0.740, -4.318),
+        (0.410, 0.648, -4.292),
+        (0.404, 0.586, -4.274),
+        (0.404, 0.576, -4.268),
+    ]
+    add_smooth_tube(g, 'M_SaroV2_RubberBase', catmull_rom(coax_ctrl, 4), radius=0.0054, sides=12)
+
+    # Brass Maintenance Tag strapped via small stem onto collar on power_ctrl
+    cyl_center(g, 'M_SaroV2_RubberBase', (0.334, 0.806, -4.366), 0.0110, 0.012, axis='x', sides=12)
+    g.box('M_SaroV2_RubberBase', (0.334, 0.796, -4.359), (0.008, 0.012, 0.012), bevel=0.0005)
+    g.box('M_SaroE7_BrassTag', (0.334, 0.789, -4.353), (0.044, 0.015, 0.003), yaw=0.18, bevel=0.0005)
+
+    # P-clip saddle + continuous brushed-steel mounting bracket + rear desk junction block (visible clear forward of window sill)
+    cyl_center(g, 'M_SaroV2_BrushedSteel', (0.372, 0.812, -4.362), 0.014, 0.018, axis='x', sides=12)
+    g.box('M_SaroV2_BrushedSteel', (0.372, 0.812, -4.377), (0.044, 0.022, 0.008), bevel=0.001)
+    g.box('M_SaroV2_BrushedSteel', (0.336, 0.811, -4.381), (0.096, 0.012, 0.005), bevel=0.0008)
+    g.box('M_SaroV2_DarkSteel', (0.292, 0.822, -4.386), (0.088, 0.056, 0.008), bevel=0.001)
+
+    # C. D10 — Articulated 1986 Architect Desk Lamp (stands cleanly ON blotter at X = +0.76, Z = -4.08)
+    lx, lz = 0.76, -4.08
+    cyl_center(g, 'M_SaroV2_DarkSteel', (lx, by + 0.0058, lz), 0.092, 0.016, axis='y', sides=24)
+    cyl_center(g, 'M_SaroV2_BrushedSteel', (lx, by + 0.0165, lz), 0.070, 0.008, axis='y', sides=20)
+    cyl_center(g, 'M_SaroV2_DarkSteel', (lx, by + 0.040, lz), 0.018, 0.048, axis='y', sides=14)
+    g.box('M_SaroV2_DarkSteel', (lx - 0.045, by + 0.022, lz + 0.032), (0.022, 0.008, 0.014), bevel=0.001)
+    elbow = (lx + 0.02, 1.12, lz - 0.09)
+    head = (0.55, 1.15, -3.82)
+    for d_off in (-0.011, 0.011):
+        add_smooth_tube(g, 'M_SaroV2_BrushedSteel', [(lx + d_off, by + 0.057, lz), (elbow[0] + d_off, elbow[1], elbow[2])], 0.0045, 8)
+    cyl_center(g, 'M_SaroV2_DarkSteel', elbow, 0.014, 0.036, axis='x', sides=12)
+    add_smooth_tube(g, 'M_SaroV2_BrushedSteel', [elbow, head], 0.0065, 10)
+    lamp_cord_ctrl = [
+        (lx, by + 0.008, lz - 0.086),
+        (lx + 0.02, by + 0.006, lz - 0.16),
+        (lx + 0.025, by + 0.005, -4.34),
+        (lx + 0.025, 0.774, -4.375),
+        (lx + 0.015, 0.660, -4.315),
+        (0.435, 0.582, -4.272),
+    ]
+    add_smooth_tube(g, 'M_SaroE7_Cable', catmull_rom(lamp_cord_ctrl, 4), radius=0.0042, sides=10)
+
+    # Solid single-shell water-tight drafting shade + connected brass bulb socket + frosted bulb
+    hx, hy, hz = head
+    cyl_center(g, 'M_SaroV2_TankerGreen', (hx, hy + 0.034, hz), 0.026, 0.056, axis='y', sides=16)
+    g.lathe('M_SaroV2_TankerGreen', (hx - 0.02, hy - 0.052, hz + 0.02), [
+        (0.001, 0.086),
+        (0.030, 0.084),
+        (0.054, 0.068),
+        (0.098, 0.032),
+        (0.114, 0.002),
+        (0.112, 0.000),
+        (0.106, 0.002),
+        (0.088, 0.028),
+        (0.044, 0.062),
+        (0.001, 0.072),
+    ], sides=24, axis='y', cap=False)
+    cyl_center(g, 'M_SaroE7_BrassTag', (hx - 0.02, hy + 0.002, hz + 0.02), 0.015, 0.042, axis='y', sides=12)
+    g.lathe('M_SaroE7_BulbGlow', (hx - 0.02, hy - 0.024, hz + 0.02), [
+        (0.001, 0.000),
+        (0.021, 0.012),
+        (0.023, 0.026),
+        (0.012, 0.036),
+        (0.001, 0.038),
+    ], sides=14, axis='y', cap=False)
+
+    # D. D09 — Open Hardbound SARO SHIFT LOG + Curled Dot-Matrix Printout + Pencil (seated comfortably on blotter, clear of mug & tape)
+    lx0, lz0 = 0.44, -3.84
+    yaw_book = -0.09
+    cy_, sy_ = math.cos(yaw_book), math.sin(yaw_book)
+
+    def B(dx, dy, dz):
+        return (lx0 + dx * cy_ + dz * sy_, by + dy, lz0 - dx * sy_ + dz * cy_)
+
+    hw, hd = 0.140, 0.098
+    g.box('M_SaroV2_DarkSteel', B(0.0, 0.0001, 0.0), (hw * 2.06, 0.0046, hd * 2.06), yaw=yaw_book, bevel=0.0006)
+    p_l0 = B(-hw, 0.0080, -hd)
+    p_l1 = B(-0.003, 0.0046, -hd)
+    p_l2 = B(-0.003, 0.0046, hd)
+    p_l3 = B(-hw, 0.0080, hd)
+    g.quad([p_l0, p_l3, p_l2, p_l1], 'M_SaroE7_ShiftLog', uv=((0.035, 0.805), (0.035, 0.195), (0.255, 0.195), (0.255, 0.805)), smooth=True)
+    p_r0 = B(0.003, 0.0046, -hd)
+    p_r1 = B(hw, 0.0085, -hd)
+    p_r2 = B(hw, 0.0085, hd)
+    p_r3 = B(0.003, 0.0046, hd)
+    g.quad([p_r0, p_r3, p_r2, p_r1], 'M_SaroE7_ShiftLog', uv=((0.260, 0.805), (0.260, 0.195), (0.485, 0.195), (0.485, 0.805)), smooth=True)
+    g.quad([B(-hw, 0.0008, -hd), B(-hw, 0.0008, hd), p_l3, p_l0], 'M_SaroE7_BeigeChassis')
+    g.quad([B(hw, 0.0008, hd), B(hw, 0.0008, -hd), p_r1, p_r2], 'M_SaroE7_BeigeChassis')
+    g.quad([B(-hw, 0.0008, hd), B(-0.003, 0.0008, hd), p_l2, p_l3], 'M_SaroE7_BeigeChassis')
+    g.quad([B(0.003, 0.0008, hd), B(hw, 0.0008, hd), p_r2, p_r3], 'M_SaroE7_BeigeChassis')
+    g.quad([B(-0.003, 0.0008, -hd), B(-hw, 0.0008, -hd), p_l0, p_l1], 'M_SaroE7_BeigeChassis')
+    g.quad([B(hw, 0.0008, -hd), B(0.003, 0.0008, -hd), p_r0, p_r1], 'M_SaroE7_BeigeChassis')
+
+    # Fan-fold green-bar tractor-fed dot-matrix printout (shifted back-left to clear mug & tape roll completely)
+    px0, pz0 = 0.72, -3.79
+    yaw_sh = 0.14
+    cs, ss = math.cos(yaw_sh), math.sin(yaw_sh)
+
+    def P(dx, dy, dz):
+        return (px0 + dx * cs + dz * ss, by + dy, pz0 - dx * ss + dz * cs)
+
+    pw, pd = 0.105, 0.118
+    grid_n = 4
+    verts_grid, uvs_grid = [], []
+    for iy in range(grid_n + 1):
+        row_v, row_uv = [], []
+        tz = iy / grid_n
+        dz = -pd + 2.0 * pd * tz
+        for ix in range(grid_n + 1):
+            tx = ix / grid_n
+            dx = -pw + 2.0 * pw * tx
+            curl = max(0.0, tx - 0.35) * max(0.0, tz - 0.45)
+            lift = (-0.0020 if ix == 0 and iy == 0 else 0.0016) + (curl ** 1.4) * 0.032
+            row_v.append(g.vert(P(dx, lift, dz)))
+            row_uv.append((0.515 + 0.455 * tx, 0.195 + 0.610 * (1.0 - tz)))
+        verts_grid.append(row_v)
+        uvs_grid.append(row_uv)
+    for iy in range(grid_n):
+        for ix in range(grid_n):
+            g.face(
+                [verts_grid[iy][ix], verts_grid[iy + 1][ix], verts_grid[iy + 1][ix + 1], verts_grid[iy][ix + 1]],
+                'M_SaroE7_ShiftLog',
+                smooth=True,
+                uv=(uvs_grid[iy][ix], uvs_grid[iy + 1][ix], uvs_grid[iy + 1][ix + 1], uvs_grid[iy][ix + 1]),
+            )
+
+    cyl_center(g, 'M_SaroE7_BrassTag', (0.600, by + 0.0024, -3.79), 0.0044, 0.160, axis='z', sides=6)
+
+    ob, tris = G.build(g, 'SM_SaroE7_OperatorDeskKit', MAT_DEFS, {
+        'M_SaroE7_ConsoleWalnut': 1.0,
+        'M_SaroE7_BeigeChassis': 1.0,
+        'M_SaroE7_ShiftLog': 1.0,
+        'M_SaroE7_Cable': 1.0,
+        'M_SaroV2_RubberBase': 1.0,
+        'M_SaroV2_DarkSteel': 1.0,
+        'M_SaroV2_BrushedSteel': 1.0,
+        'M_SaroV2_TankerGreen': 1.0,
+        'M_SaroE7_BrassTag': 1.0,
+        'M_SaroE7_BulbGlow': 1.0,
+    })
+    clean_mesh_normals(ob, upward_mat='M_SaroE7_ShiftLog')
+    exported_tris = G.export_fbx(ob, EXPORT_DIR / 'SM_SaroE7_OperatorDeskKit.fbx')
+    print(f'SM_SaroE7_OperatorDeskKit exported: {exported_tris} tris')
+
+    blend_path = QA_OUT / 'SaroE7_FirstSlice_QA.blend'
+    blend_path.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(blend_path))
+
+    G.QA_DIR = QA_OUT
+    G.render_qa('blender_e7', [
+        ('D06_cable_rear', (0.64, 0.95, -3.72), (0.28, 0.80, -4.35)),
+        ('D09_log_lamp', (0.35, 1.15, -3.38), (0.62, 0.80, -3.85)),
+    ], lens=38.0)
+
+    # Brightly lit AHa-3D orthographic side X-ray cross-section (plug, strain relief, cable arch, P-clip, trough + CRT pad)
+    sc = bpy.context.scene
+    w_bg = bpy.data.worlds.new('XRay_W')
+    sc.world = w_bg
+    w_bg.use_nodes = True
+    w_bg.node_tree.nodes['Background'].inputs[0].default_value = (0.72, 0.74, 0.78, 1.0)
+    w_bg.node_tree.nodes['Background'].inputs[1].default_value = 1.4
+    cam_data = bpy.data.cameras.new('AHa3D_Xray')
+    cam_data.type = 'ORTHO'
+    cam_data.ortho_scale = 0.55
+    cam_data.clip_start = 0.01
+    cam_obj = bpy.data.objects.new('AHa3D_Xray', cam_data)
+    sc.collection.objects.link(cam_obj)
+    sc.camera = cam_obj
+    cam_obj.location = Vector((0.72, 4.30, 0.76))
+    cam_obj.rotation_euler = (Vector((0.28, 4.30, 0.76)) - cam_obj.location).to_track_quat('-Z', 'Y').to_euler()
+    sc.render.engine = 'CYCLES'
+    sc.cycles.device = 'CPU'
+    sc.cycles.samples = 16
+    sc.render.resolution_x, sc.render.resolution_y = 1024, 768
+    key_l = bpy.data.objects.new('XRay_Key', bpy.data.lights.new('XRay_Key', 'AREA'))
+    sc.collection.objects.link(key_l)
+    key_l.data.energy = 80.0
+    key_l.data.size = 1.5
+    key_l.location = Vector((0.85, 3.85, 1.05))
+    sc.render.filepath = str(QA_OUT / 'AHa3D_xray_cable_contact.png')
+    bpy.ops.render.render(write_still=True)
+
+
+if __name__ == '__main__':
+    build_hero_consoles()
+    build_operator_desk_kit()

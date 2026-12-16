@@ -28,12 +28,12 @@ namespace S47SaroLightLocal
 		TEXT("SARO-LIGHT: 1 of SARO's site lamps only the five key lamps are lifted into the air and get S47LampLift's fog pockets (the global fog untouched); 0: every lamp as LampLift chooses."));
 	TAutoConsoleVariable<float> CvBounce(TEXT("s47.look.SaroLightBounce"), 1.25f,
 		TEXT("SARO-LIGHT: SARO's site lamps' and field posts' bounce (Lumen's indirect from them) times this, over FS47SaroHero's (warm walls and ground from the lit pools; no ambient lift)."));
-	TAutoConsoleVariable<float> CvCrt(TEXT("s47.look.SaroLightCrt"), 1.5f,
+	TAutoConsoleVariable<float> CvCrt(TEXT("s47.look.SaroLightCrt"), .90f,
 		TEXT("SARO-LIGHT: the four CRTs' light on the desk times this (their reach and barn doors as built, the glass's light tilted down onto the desk)."));
 	// SARO-LIGHT-CRT-20261203 (the shots: the ceiling and the upper wall went green): a CRT lights the desk and the operator, not the ceiling
-	TAutoConsoleVariable<float> CvCrtTilt(TEXT("s47.look.SaroLightCrtTilt"), 20.f,
+	TAutoConsoleVariable<float> CvCrtTilt(TEXT("s47.look.SaroLightCrtTilt"), 12.f,
 		TEXT("SARO-LIGHT: degrees the CRTs' light is turned down from the glass's normal (its barn doors as built, so the upper side reaches less: the ceiling out of it). 0: as the glass faces."));
-	TAutoConsoleVariable<float> CvCrtWhite(TEXT("s47.look.SaroLightCrtWhite"), .3f,
+	TAutoConsoleVariable<float> CvCrtWhite(TEXT("s47.look.SaroLightCrtWhite"), .55f,
 		TEXT("SARO-LIGHT: the CRTs' light this far from the phosphor's green toward white (what the desk and the face take; the glass itself is unchanged). 0: the phosphor's green."));
 	TAutoConsoleVariable<float> CvTubeGain(TEXT("s47.look.SaroLightTubeGain"), 1.f,
 		TEXT("SARO-LIGHT: the control room's ceiling tubes' light times this (.9 in the first round read too dark down the right-hand walkway; their louvre keeps the corners darker)."));
