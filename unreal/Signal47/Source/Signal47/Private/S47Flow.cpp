@@ -1,6 +1,8 @@
 #include "S47Flow.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "S47Inter.h"
+#include "DynamicRHI.h"
+#include "RHIStats.h"
 #include "S47Media.h"
 #endif
 #include "S47CountyMap.h"
@@ -1965,6 +1967,9 @@ namespace
   // from the isolated New Game harness once the real Jeep has been entered.
   int32 ViewIndex=0;
   FString ViewFile;
+  struct FLens { int32 Id; FVector Eye, Aim; };
+  TArray<FLens> Lenses;
+  TArray<double> GpuSamples;
   FString CaptureCounty(US47Main* Game, const FString& Dir)
   {
    // E13 survey coordinates in metres, before the gameplay origin shift.
@@ -1982,14 +1987,34 @@ namespace
    };
    static constexpr double Hours[]={14.,18.6,21.};
    static constexpr const TCHAR* Phase[]={TEXT("day"),TEXT("dusk"),TEXT("night")};
-   const int32 Count=UE_ARRAY_COUNT(Sites);
+   const bool Contacts=FParse::Param(FCommandLine::Get(),TEXT("S47CountyGroundViews"));
+   if (Contacts && Lenses.IsEmpty())
+   {
+    // Absolute survey centimetres, converted once per lens with the live origin.
+    TArray<FString> Lines;
+    if (!FFileHelper::LoadFileToStringArray(Lines,*(Dir/TEXT("ground.txt"))) ||
+        Lines.IsEmpty() || Lines.Num()>32) return TEXT("invalid ground view list");
+    for (const auto& Line:Lines)
+    {
+     TArray<FString> V;
+     FLens L{};
+     if (Line.ParseIntoArrayWS(V)!=7 || !LexTryParseString(L.Id,*V[0]) || L.Id<1 || L.Id>99 ||
+         Lenses.ContainsByPredicate([&](const FLens& Existing){return Existing.Id==L.Id;})) return TEXT("ground view id");
+     for (int I=0;I<3;++I)
+      if (!LexTryParseString(L.Eye[I],*V[I+1]) || !LexTryParseString(L.Aim[I],*V[I+4])) return TEXT("ground coordinates");
+     if (L.Eye.ContainsNaN() || L.Aim.ContainsNaN() || L.Eye.GetAbsMax()>201600. ||
+         FVector::Dist(L.Eye,L.Aim)<10. || FVector::Dist(L.Eye,L.Aim)>3000.) return TEXT("ground view range");
+     Lenses.Add(L);
+    }
+   }
+   const int32 Count=Contacts ? Lenses.Num() : UE_ARRAY_COUNT(Sites);
    if (Stage==83)
    {
     if (Time>1.) FPlatformMisc::RequestExitWithStatus(false,0);
     return {};
    }
    const int32 Light=ViewIndex/Count, At=ViewIndex%Count;
-   const FSite& Site=Sites[At];
+   const FSite& Site=Sites[Contacts ? 0 : At];
    auto* D=Game->World->CabDrive();
    auto* Cab=Game->World->CabTruck();
    auto* PC=Game->Player->GetWorld()->GetFirstPlayerController();
@@ -2006,7 +2031,18 @@ namespace
     const double X=Site.X-Origin.X*.01, Z=Site.Y-Origin.Y*.01;
     const double Az=FMath::DegreesToRadians(Site.Az);
     // During foot views keep the parked Jeep out of frame on the approach.
-    if (Site.Height>0.)
+    GpuSamples.Reset();
+    if (Contacts)
+    {
+     const FLens& L=Lenses[At];
+     const FVector Delta=L.Aim-L.Eye;
+     const FVector Local=(L.Eye-FVector(Origin))*.01;
+     const FS47View Foot{FVector(Local.X,Local.Z,Local.Y),FMath::Atan2(-Delta.X,-Delta.Y),
+                          FMath::Atan2(Delta.Z,Delta.Size2D()),0.};
+     D->Place(FVector(624.-Origin.X*.01,0.,-950.-Origin.Y*.01),0.);
+     Game->Player->CameraOverride=[Foot](double,const FVector2D&,const FVector2D&,FS47View& Out){Out=Foot;return true;};
+    }
+    else if (Site.Height>0.)
     {
      if (!Game->Player->LandFloor) return TEXT("survey without terrain");
      const double Ground=Game->Player->LandFloor(X,Z);
@@ -2022,16 +2058,31 @@ namespace
     }
     Cam->SetFOV(Site.Fov);
     Game->World->HoldTruck(1.);
-    ViewFile=Dir/FString::Printf(TEXT("NM%02d_%s.png"),Site.Id==6 && Light==2 ? 7 : Site.Id,Phase[Light]);
+    ViewFile=Contacts ? Dir/FString::Printf(TEXT("GB%02d_%s.png"),Lenses[At].Id,Phase[Light]) :
+                       Dir/FString::Printf(TEXT("NM%02d_%s.png"),Site.Id==6 && Light==2 ? 7 : Site.Id,Phase[Light]);
     if (FPaths::FileExists(ViewFile)) return TEXT("existing survey frame");
     Next(81);
     return {};
    }
    Cab->SetHeadlights(Light!=0 && Site.Height==0.);
-   if (Stage==81 && Time>=(At==0 ? 8. : 4.))
+   if (Contacts && Stage==81 && Time>=3.)
+   {
+    const double Ms=FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+    if (Ms>0. && FMath::IsFinite(Ms)) GpuSamples.Add(Ms);
+   }
+   if (Stage==81 && Time>=(At==0 ? 8. : Contacts ? 6. : 4.))
    {
     if (FScreenshotRequest::IsScreenshotRequested()) return {};
     const FVector Eye=Cam->GetCameraLocation();
+    if (Contacts)
+    {
+     if (FVector::Dist(Eye+FVector(Game->Player->GetWorld()->OriginLocation),Lenses[At].Eye)>2.) return TEXT("ground view eye mismatch");
+     if (GpuSamples.Num()<20) return TEXT("no GPU samples");
+     GpuSamples.Sort();
+     const int32 N=GpuSamples.Num();
+     UE_LOG(LogS47Flow,Display,TEXT("S47 contact %s n=%d median=%.4f p95=%.4f"),*FPaths::GetCleanFilename(ViewFile),
+      N,GpuSamples[N/2],GpuSamples[FMath::CeilToInt(.95*N)-1]);
+    }
     if (Site.Height==0. && FVector::Dist(Eye,S47Three::ToUE(D->CamPos))>15.) return TEXT("survey detached from cab");
     UE_LOG(LogS47Flow,Display,TEXT("S47 survey %s clock=%.2f eye=%s rot=%s fov=%.2f"),*FPaths::GetCleanFilename(ViewFile),
      Game->Freeform->Clock(),*Eye.ToString(),*Cam->GetCameraRotation().ToString(),Cam->GetFOVAngle());

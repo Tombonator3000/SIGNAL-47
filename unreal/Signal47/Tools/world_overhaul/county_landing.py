@@ -1052,6 +1052,54 @@ def feather_pass(write):
     record('result.json',dict(geometry=before,asphalt=sorted(paved),shoulders=len(shoulders)))
 
 
+def ground_blend_survey():
+    '''Extract the live merged landscape, plus the actual geometry/material bindings. Never save a level here.'''
+    import array
+    actors = ACTORS.get_all_level_actors()
+    land, = [a for a in actors if isinstance(a, ue.Landscape)]
+    require(land.get_editor_property('landscape_material').get_outermost().get_name() ==
+            NEW + 'Finish/M_S47_CountyLandscape', 'unexpected landscape material')
+    subsystem = ue.get_editor_subsystem(ue.LandscapeEditorSubsystem)
+    data = {'materials': {}, 'layers': {}, 'bounds': {}}
+    # Unbound paint layers use the graph's zero preview. UE 5.9 marks
+    # GetTargetLayerNames ScriptNoExport on some builds. Only tolerate absent targets.
+    for key in ('Height', 'Sand', 'Arroyo', 'Gravel', 'Cliff', 'RoadClear'):
+        try:
+            values = array.array('f', subsystem.get_heightmap_data(land, 'None') if key=='Height'
+                                 else subsystem.get_weightmap_data(land, 'None', key))
+        except RuntimeError as ex:
+            if key == 'Height' or ("has no target layer named '%s'" % key) not in str(ex):
+                raise
+            data['layers'][key] = None
+            continue
+        require(len(values)==1009**2, key)
+        data['layers'][key] = [min(values), max(values), hashlib.sha256(values).hexdigest()]
+        with (OUT/(key+'.bin')).open('xb') as f:
+            values.tofile(f)
+    record('layers.json',data['layers'])
+    lib = ue.MaterialEditingLibrary
+    for a in actors:
+        label = a.get_actor_label()
+        for c in a.get_components_by_class(ue.StaticMeshComponent):
+            if not c.static_mesh or not (c.static_mesh.get_name().startswith(('SM_County_Cliff','SM_County_Formation','SM_County_ClusterRock'))
+                    or label in ('Store_gasStation','Service StationSigns 001 pole','SM_TR_Radio_Shell',
+                                 'EastWingNative_SM_EW_Shell','SARO - Station Roof and Frames','saro_v2_exteriorArch')):
+                continue
+            data['bounds'][label] = [str(a.get_actor_bounds(False)),str(c.static_mesh.get_bounding_box())]
+            for m in c.get_materials():
+                if not m or m.get_name() in data['materials']:
+                    continue
+                base = m.get_base_material()
+                report = dict(path=m.get_path_name(),base=base.get_path_name(),space=base.get_editor_property('tangent_space_normal'),
+                              mode=str(base.get_editor_property('blend_mode')))
+                for field in ('MP_BASE_COLOR','MP_NORMAL','MP_ROUGHNESS','MP_METALLIC','MP_MATERIAL_ATTRIBUTES'):
+                    prop = getattr(ue.MaterialProperty,field)
+                    n = lib.get_material_property_input_node(base,prop)
+                    report[field] = [n.get_name(),lib.get_material_property_input_node_output_name(base,prop)] if n else []
+                data['materials'][m.get_name()] = report
+    record('result.json',data)
+
+
 def main():
     require(PROJECT == Path.home() / 'SIGNAL-47/unreal/Signal47', PROJECT)
     if os.environ.get('S47_COUNTY_FINISH'):
@@ -1059,6 +1107,8 @@ def main():
                 ue.SystemLibrary.is_unattended() and not EDITOR.get_game_world() and
                 EDITOR.get_editor_world().get_outermost().get_name() == NEW + ENTRY, 'wrong finish context')
         mode = os.environ['S47_COUNTY_FINISH']
+        if mode == 'contact-survey':
+            return ground_blend_survey()
         if mode in ('feather', 'check-feather'):
             return feather_pass(mode=='feather')
         if mode in ('apron', 'check-apron'):

@@ -503,6 +503,32 @@ namespace
 		if (Absolute.GetAbsMax() > double(MAX_int32) || !Absolute.Equals(Absolute.GridSnap(1.), .00001)) return false;
 		const FIntVector Origin(Absolute.GridSnap(1.));
 		if (!World->SetNewWorldOrigin(Origin) || !Pivot->GetActorLocation().IsNearlyZero(.00001)) return false;
+		// Only the survey height lookup needs the pre-rebase coordinates. Keep
+		// material projection in the same world space as the active Landscape.
+		const FName GroundOrigin(TEXT("CountySurveyOriginCm"));
+		int32 GroundMeshes = 0;
+		for (ULevel* Level : World->GetLevels())
+		{
+			if (!IsValid(Level)) continue;
+			for (AActor* Actor : Level->Actors)
+			{
+				if (!IsValid(Actor)) continue;
+				for (UActorComponent* Part : Actor->GetComponents())
+				{
+					auto* Mesh = Cast<UStaticMeshComponent>(Part);
+					if (!Mesh || !Mesh->ComponentHasTag(TEXT("S47.County.GroundBlend"))) continue;
+					const int32 Slot = Mesh->GetCustomPrimitiveDataIndexForVectorParameter(GroundOrigin);
+					if (Slot == INDEX_NONE)
+					{
+						UE_LOG(LogTemp, Warning, TEXT("S47 GroundBlend missing origin parameter on %s"), *Mesh->GetPathName());
+						continue;
+					}
+					Mesh->SetCustomPrimitiveDataVector3(Slot, FVector(Origin));
+					++GroundMeshes;
+				}
+			}
+		}
+		UE_LOG(LogTemp, Display, TEXT("S47 GroundBlend rebased %d components"), GroundMeshes);
 		for (AActor* Actor : Preview)
 		{
 			Actor->SetActorHiddenInGame(true);
