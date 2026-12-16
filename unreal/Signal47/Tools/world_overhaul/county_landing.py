@@ -555,6 +555,193 @@ def surface_pass(write):
     record('result.json', proof)
 
 
+COVER = 'S47CountyCover.'
+# Imported meshes already present in the main project. Each group stays editable.
+BRUSH = {
+    'creosote': ('DesertPlants/SM_DP_Creosote_', ('A','B','C'), 390, True),
+    'yucca': ('DesertPlants/SM_DP_Yucca_', ('A','B','DryStalk'), 260, True),
+    'grass': ('CalicheStreet/NatureVegetation/SM_CN_Grass_', ('A','B'), 115, False),
+    'juniper': ('FreeformTerrain/SlopePlants/SM_SP_Juniper_', ('A','B'), 1200, False),
+    'talus': ('Licensed/Fab20261116/Meshes/SM_Fab1116_', ('PileRock',), 460, True),
+    'pebble': ('Licensed/RouteNature/Meshes/SM_RN_Pebble_', ('A','B'), 85, False),
+}
+
+
+def cover_masks(actors):
+    """Road instance bounds, plot markers, structures, previous planting and clear views, in metres."""
+    boxes = []
+    roads = 0
+
+    def mask(x, y, dx, dy):
+        boxes.append((x-dx, y-dy, x+dx, y+dy))
+
+    for a in actors:
+        if a.get_level() != LEVEL.get_current_level():
+            continue
+        tags = list(map(str, a.tags))
+        p = a.get_actor_location()
+        for tag in tags:
+            if tag.startswith('Caliche6B.Plot_'):
+                radius = dict(saro=133, gasStation=68, radio=59).get(tag.split('_',1)[1], 32)
+                mask(p.x*.01, p.y*.01, radius, radius)
+            elif tag.startswith('Caliche6B.Array.'):
+                mask(p.x*.01, p.y*.01, 14, 14)
+            elif tag.startswith(('S47County.', 'Caliche6B.SARO_GarageApproach', 'Pilot.Junction.', 'Pilot.Directions.')):
+                center, span = a.get_actor_bounds(False)
+                mask(center.x*.01, center.y*.01, span.x*.01+4., span.y*.01+4.)
+        for c in a.get_components_by_class(ue.HierarchicalInstancedStaticMeshComponent):
+            lane = c.get_name() == 'PilotPavement'
+            if not lane and c.get_name() != 'Scrub':
+                continue
+            if lane:
+                roads += 1
+            for i in range(c.get_instance_count()):
+                t = c.get_instance_transform(i, True)
+                x, y = t.translation.x*.01, t.translation.y*.01
+                if lane:
+                    # half-diagonal with margin covers both shoulders, irrespective of yaw.
+                    w = .5 * (t.scale3d.x**2+t.scale3d.y**2)**.5 + 2.6
+                    mask(x, y, w, w)
+                else:
+                    mask(x, y, 2., 2.)
+    require(roads == 21, ('missing drive bands', roads))
+    # Retain narrow lines of sight at SARO, both highway approaches and 1420 AM.
+    for box in ((602,-1095,653,-958), (198,941,240,1098), (164,1098,226,1140), (1157,489,1225,537)):
+        boxes.append(box)
+    return boxes
+
+
+def new_brush(key, mesh, distance, shadows):
+    a = ACTORS.spawn_actor_from_class(ue.TargetPoint, ue.Vector(), ue.Rotator())
+    require(a and a.get_level() == LEVEL.get_current_level(), key)
+    a.set_actor_label(key)
+    a.set_editor_property('tags', [ue.Name(key)])
+    a.set_folder_path('Caliche6B/Desert/' + key.split('.')[1])
+    a.set_actor_hidden_in_game(False)
+    a.root_component.set_mobility(ue.ComponentMobility.STATIC)
+    sds = ue.get_engine_subsystem(ue.SubobjectDataSubsystem)
+    parent = sds.k2_gather_subobject_data_for_instance(a)[0]
+    handle, reason = sds.add_new_subobject(ue.AddNewSubobjectParams(
+        parent_handle=parent, new_class=ue.HierarchicalInstancedStaticMeshComponent, blueprint_context=None))
+    require(not str(reason), (key, str(reason)))
+    comp, = a.get_components_by_class(ue.HierarchicalInstancedStaticMeshComponent)
+    comp.set_mobility(ue.ComponentMobility.STATIC)
+    require(comp.set_static_mesh(mesh), key)
+    comp.set_cast_shadow(shadows)
+    comp.set_collision_enabled(ue.CollisionEnabled.NO_COLLISION)
+    comp.set_cull_distances(distance*80, distance*100)
+    return comp
+
+
+def plant_pass(mode):
+    import array
+    import runpy
+    import struct
+    lib = runpy.run_path(str(PROJECT / 'Tools/world_overhaul/county_blocks.py'))
+    actors = ACTORS.get_all_level_actors()
+    land, = [a for a in actors if isinstance(a, ue.Landscape)]
+    require(land.get_level() == LEVEL.get_current_level(), 'not on E')
+    heights = array.array('f', ue.get_editor_subsystem(ue.LandscapeEditorSubsystem).get_heightmap_data(land, 'None'))
+    boxes = cover_masks(actors)
+    context = EDITOR.get_editor_world()
+    groups = {}
+    for a in actors:
+        tags = [str(t) for t in a.tags if str(t).startswith(COVER)]
+        if tags:
+            key, = tags
+            require(key not in groups and a.get_level() == land.get_level(), key)
+            comp, = a.get_components_by_class(ue.HierarchicalInstancedStaticMeshComponent)
+            groups[key] = comp
+    write = mode in ('plant','refresh')
+    if mode == 'plant':
+        ensure_backup(NEW[6:] + ENTRY + '.umap', '7980ae47992eea57da2eacb1d18b55482982a3ba1ae94b093eb467b598a36001')
+        require(not groups, 'existing cover')
+    else:
+        prior = Path(os.environ['S47_COUNTY_PREVIOUS']).resolve()
+        require(prior.parent == OUT.parent and prior != OUT and groups, 'missing previous planting')
+        previous = json.loads((prior / 'result.json').read_bytes())
+
+    def signature(c):
+        digest = hashlib.sha256()
+        for i in range(c.get_instance_count()):
+            t = c.get_instance_transform(i, True)
+            q = t.rotation
+            digest.update(struct.pack('<10i', *(round(x*10) for x in vec(t.translation)),
+                *(round(x*10000) for x in vec(t.scale3d)), *(round(x*10000) for x in (q.x,q.y,q.z,q.w))))
+        return [c.get_instance_count(), digest.hexdigest(), c.get_owner().get_editor_property('actor_guid').to_string(),
+                c.static_mesh.get_path_name(), [m.get_path_name() if m else '' for m in c.get_materials()]]
+
+    if groups:
+        require({k:signature(v) for k,v in groups.items()} == previous['groups'], 'manual change, refusing refresh')
+    if mode == 'refresh':
+        # Only re-seed still-owned, unedited groups. Preserve all other actors.
+        original_rows = json.loads((prior/'actors.json').read_bytes())
+        actual_rows = inventory(NEW, reload=False, extra=937+len(groups), filename='guards.json')
+        for comp in groups.values():
+            guid = comp.get_owner().get_editor_property('actor_guid').to_string().upper()
+            require(original_rows.get(guid)==actual_rows[guid], 'manual group change')
+        ensure_backup(NEW[6:] + ENTRY + '.umap', os.environ['S47_COUNTY_EXPECTED_SHA'])
+    if write:
+        original = inventory(NEW, reload=False, extra=937+len(groups), filename='before.json')
+        if not groups:
+            require(original == json.loads((OUT.parent/'reopen-surface/actors.json').read_bytes()), 'unexpected edit')
+        plans, meshes, sizes, traces = {}, {}, {}, {}
+        for kind, (prefix, variants, distance, shadows) in BRUSH.items():
+            for variant in variants:
+                key = COVER + kind + '.' + variant
+                mesh = ue.load_asset('/Game/' + prefix + variant)
+                require(mesh, key)
+                bounds = mesh.get_bounding_box()
+                sizes[key] = [vec(bounds.min), vec(bounds.max)]
+                meshes[key] = mesh
+                plans[key] = []
+        record('bounds.json', sizes)
+        require(not groups or groups.keys() == plans.keys(), 'unexpected groups')
+        for kind,x,y,z,yaw,scale in lib['desert_cover'](heights, boxes):
+            variants = BRUSH[kind][1]
+            key = COVER + kind + '.' + variants[int(yaw*100) % len(variants)]
+            if len(plans[key]) % 173 == 0:
+                actual = lib['_cover_surface'](heights,x,y)[0]*100.
+                hit = ue.SystemLibrary.line_trace_single(context, ue.Vector(x*100,y*100,actual+100),
+                    ue.Vector(x*100,y*100,actual-100), ue.TraceTypeQuery.ECC_VISIBILITY, True, [],
+                    ue.DrawDebugTrace.NONE, False)
+                t = hit.to_tuple() if hit else []
+                require(t and t[0] and not t[1] and t[9] == land,
+                        ('unexpected surface at root', key, x, y, str(t[9]) if t else 'miss'))
+                traces.setdefault(key, []).append(abs(t[5].z-actual))
+            correction = sizes[key][0][2]*scale
+            plans[key].append(ue.Transform(location=ue.Vector(x*100,y*100,z*100-correction),
+                rotation=ue.Rotator(yaw=yaw), scale=ue.Vector(scale,scale,scale)))
+        record('contact.json', traces)
+        require(traces.keys()==plans.keys() and max(max(t) for t in traces.values())<1., 'terrain trace mismatch')
+        require(all(plans.values()), 'missing species')
+        with ue.ScopedEditorTransaction('Populate County desert'):
+            for key, batch in plans.items():
+                if key in groups:
+                    c = groups[key]
+                    c.modify()
+                    c.clear_instances()
+                else:
+                    c = new_brush(key, meshes[key], *BRUSH[key.split('.')[1]][2:])
+                    groups[key] = c
+                c.add_instances(batch,False,True,False)
+                require(c.get_instance_count()==len(batch), key)
+            ACTORS.set_selected_level_actors([])
+    rows = inventory(NEW, reload=False, extra=937+len(groups))
+    result = dict(groups={k:signature(c) for k,c in groups.items()}, masks=len(boxes),
+                  heights=hashlib.sha256(heights).hexdigest())
+    for key,c in groups.items():
+        require(c.get_collision_enabled()==ue.CollisionEnabled.NO_COLLISION and
+                c.get_editor_property('visible') and not c.get_editor_property('hidden_in_game')
+                and not c.get_owner().get_editor_property('hidden'), key)
+    if write:
+        require(all(rows.get(k)==v for k,v in original.items()), 'non-cover change')
+        require(LEVEL.save_current_level(), 'save cover')
+    else:
+        require(rows == json.loads((prior/'actors.json').read_bytes()) and result == previous, 'persistence failure')
+    record('result.json', result)
+
+
 def main():
     require(PROJECT == Path.home() / 'SIGNAL-47/unreal/Signal47', PROJECT)
     if os.environ.get('S47_COUNTY_FINISH'):
@@ -562,6 +749,8 @@ def main():
                 ue.SystemLibrary.is_unattended() and not EDITOR.get_game_world() and
                 EDITOR.get_editor_world().get_outermost().get_name() == NEW + ENTRY, 'wrong finish context')
         mode = os.environ['S47_COUNTY_FINISH']
+        if mode in ('plant', 'refresh', 'check-plant'):
+            return plant_pass(mode)
         if mode in ('surface', 'check-surface'):
             return surface_pass(mode == 'surface')
         if mode in ('optics', 'check-optics'):

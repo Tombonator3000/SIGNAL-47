@@ -562,3 +562,122 @@ def append_farm(u):
 
 def append_motel(u):
     return _append(u, 'Motel', motel_parts())
+
+
+def _cover_surface(h, x, y):
+    """Height in metres, face slope in degrees and local concavity. Interior samples only."""
+    gx, gy = x/4+504, y/4+504
+    i, j = int(gx), int(gy)
+    u, v = gx-i, gy-j
+    k = j*1009+i
+    # County Landscape triangles share the (0,0) to (1,1) diagonal.
+    if u >= v:
+        dx, dy = h[k+1]-h[k], h[k+1010]-h[k+1]
+    else:
+        dx, dy = h[k+1010]-h[k+1009], h[k+1009]-h[k]
+    z = (h[k]+u*dx+v*dy)*.01
+    slope = math.degrees(math.atan(math.hypot(dx, dy)/400))
+    # Relative height under a 24 m chord, cancelling the grade of planar hillsides.
+    k += (u >= .5) + 1009*(v >= .5)
+    hollow = (h[k-3]+h[k+3]+h[k-3027]+h[k+3027]-4*h[k])*.0025
+    return z, slope, min(1., max(0., hollow/.75))
+
+
+def _cover_field(rng, span):
+    """Continuous noise across tile boundaries, including negative world coordinates."""
+    width = math.ceil(4032/span)+2
+    values = [rng.random() for _ in range(width*width)]
+
+    def field(x, y):
+        u, v = (x+2016)/span, (y+2016)/span
+        i = int(u)+width*int(v)
+        u, v = u-int(u), v-int(v)
+        u, v = u*u*(3-2*u), v*v*(3-2*v)
+        a = values[i]*(1-u)+values[i+1]*u
+        b = values[i+width]*(1-u)+values[i+width+1]*u
+        return a*(1-v)+b*v
+    return field
+
+
+def desert_cover(heights, exclusions):
+    """Yield (kind, x, y, planted_z, yaw_deg, scale) in UE metres, from County heights in cm.
+
+    Exclusions are closed world XY rectangles (min x, min y, max x, max y), already padded.
+    Z includes burial at the seed point. The caller accounts for individual mesh pivots.
+    """
+    from random import Random
+
+    if len(heights) != 1009**2 or not all(map(math.isfinite, heights)):
+        raise ValueError('Expected finite County E heights')
+    # 16 m bins. Include a narrow fringe for road gravel beyond the caller's keep-out.
+    bins = {}
+    for box in exclusions:
+        a, b, c, d = box
+        if not all(map(math.isfinite, box)) or a > c or b > d:
+            raise ValueError(('Invalid County exclusion', box))
+        for i in range(max(-126, math.floor((a-2)/16)), min(125, math.floor((c+2)/16))+1):
+            for j in range(max(-126, math.floor((b-2)/16)), min(125, math.floor((d+2)/16))+1):
+                bins.setdefault((i, j), []).append(box)
+
+    fields = Random(47031986)
+    fine, broad = _cover_field(fields, 27), _cover_field(fields, 93)
+    # Scale range and minimum base radius at unit scale. One shared pruning pass for all species.
+    sizes = {'creosote': (.55, 1.25, .83), 'yucca': (.72, 1.30, .55), 'grass': (.6, 1.2, .28),
+             'juniper': (.55, 1.12, 1.45), 'talus': (.45, 1.15, 1.30), 'pebble': (.08, .22, .5)}
+    occupied = {}
+    # 32 x 32 independent 126 m tiles. Draw a fixed number of variates per trial, even
+    # under a changed road. An edit must not reseed a different valley or move a distant plant.
+    for tile in range(1024):
+        x0, y0 = (tile%32-16)*126, (tile//32-16)*126
+        if any(a <= x0 and b <= y0 and c >= x0+126 and d >= y0+126
+               for a,b,c,d in bins.get((x0//16, y0//16), ())):
+            continue
+        draw = Random(470000+tile).random
+        for _ in range(260):
+            x, y = x0+126*draw(), y0+126*draw()
+            chance, pick, yaw, size, depth = draw(), draw(), draw()*360-180, draw(), draw()
+            if max(abs(x), abs(y)) >= 2002:
+                continue
+            blocked = fringe = False
+            for a,b,c,d in bins.get((math.floor(x/16), math.floor(y/16)), ()):
+                if a <= x <= c and b <= y <= d:
+                    blocked = True
+                    break
+                # AABBs have no roles. Only small padded segment-sized boxes suggest a verge.
+                if 8 <= min(c-a,d-b) and max(c-a,d-b) <= 28 and a-2 <= x <= c+2 and b-2 <= y <= d+2:
+                    fringe = True
+            if blocked:
+                continue
+            z, slope, wash = _cover_surface(heights, x, y)
+            if slope > 35:
+                continue
+            patch = .58*fine(x,y)+.42*broad(x,y)
+            if fringe and slope <= 20 and pick < .65:
+                kind = 'pebble'
+            else:
+                if chance >= .56 + 1.45*(patch-.5) + .19*wash:
+                    continue
+                weights = (('creosote', .46-.18*wash if slope <= 16 else 0),
+                           ('yucca', .135 if slope <= 15 else 0),
+                           ('grass', .20+.31*wash if slope <= 20 else 0),
+                           ('juniper', .12+.22*wash+.004*slope if 6 <= slope <= 34 else 0),
+                           ('talus', .09+.009*slope if 10 <= slope <= 35 else 0),
+                           ('pebble', .23*wash if slope <= 20 else 0))
+                pick *= max(1., sum(w for _,w in weights))
+                for kind, weight in weights:
+                    pick -= weight
+                    if pick < 0:
+                        break
+                else:
+                    continue
+            lo, hi, radius = sizes[kind]
+            scale = lo+(hi-lo)*size
+            radius *= scale
+            ix, iy = math.floor(x/4), math.floor(y/4)
+            if any((x-u)**2+(y-v)**2 < (radius+r)**2
+                   for i in range(ix-1, ix+2) for j in range(iy-1, iy+2)
+                   for u,v,r in occupied.get((i,j), ())):
+                continue
+            occupied.setdefault((ix,iy), []).append((x,y,radius))
+            sink = .08+.07*depth if kind == 'talus' else .03 if kind == 'pebble' else .03+.05*depth
+            yield kind, x, y, z-sink, yaw, scale

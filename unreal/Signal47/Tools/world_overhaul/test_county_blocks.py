@@ -445,5 +445,87 @@ class CountyBuildings(Walk, unittest.TestCase):
             self.path((266.85,start), [(-1,1.15),(5,1.15),(5,end-start-1.15),(7.5,end-start-1.15)],floor=8)
 
 
+class DesertCover(unittest.TestCase):
+    # Keep two complete tiles for fast synthetic checks, crossing the origin and many bin edges.
+    frame = [(-2016,-2016,-126,2016), (126,-2016,2016,2016),
+             (-126,-2016,126,0), (-126,126,126,2016)]
+
+    def test_moving_road(self):
+        from array import array
+        grid = array('f', [800.])*1009**2
+        west, east = [(-68.,y,-54.,y+16) for y in range(0,126,2)], [(52.,0,68.,126)]
+        before = list(blocks.desert_cover(grid, self.frame+west))
+        after = list(blocks.desert_cover(grid, self.frame+east))
+        self.assertEqual(before, list(blocks.desert_cover(grid, reversed(west+self.frame))))
+        self.assertTrue(any(52 <= x <= 68 for _,x,*_ in before))
+        self.assertTrue(any(-68 <= x <= -54 for _,x,*_ in after))
+        self.assertEqual([p for p in before if abs(p[1]) < 36], [p for p in after if abs(p[1]) < 36])
+        for records, boxes in ((before, west), (after, east)):
+            self.assertGreater(len(records), 100)
+            self.assertEqual(len(records), len({p[1:3] for p in records}))
+            for kind, x, y, z, yaw, scale in records:
+                self.assertFalse(any(a <= x <= c and b <= y <= d for a,b,c,d in self.frame+boxes))
+                self.assertIn(kind, ('grass', 'yucca', 'creosote', 'pebble'))
+                self.assertTrue(7.92 <= z <= 7.97 and -180 <= yaw < 180)
+        with self.assertRaises(ValueError):
+            next(blocks.desert_cover(grid, [(3,2,1,0)]))
+        with self.assertRaises(ValueError):
+            next(blocks.desert_cover(grid[:-1], []))
+
+    def test_triangles_and_drainage(self):
+        from array import array
+        grid = array('f', [800.])*1009**2
+        k = 504*1010
+        grid[k+1], grid[k+1009], grid[k+1010] = 900., 600., 850.
+        for x,y,z,run in ((3,1,8.625,math.hypot(1,.5)), (1,3,7.125,math.hypot(2,2.5)),
+                          (2,2,8.25,math.hypot(1,.5))):
+            hit, slope, _ = blocks._cover_surface(grid,x,y)
+            self.assertAlmostEqual(hit,z)
+            self.assertAlmostEqual(slope, math.degrees(math.atan(run/4)))
+        self.assertEqual(blocks._cover_surface(grid,0,0)[2],0.)
+        grid[k] -= 100
+        self.assertEqual(blocks._cover_surface(grid,0,0)[2],1.)
+
+    def test_county_grid(self):
+        from array import array
+        from collections import Counter
+        src = blocks.PROJECT/'Saved/UE59/AP2/land-vulkan/land.bin'
+        if not src.is_file() or not (COUNTY/'controls.json').is_file() or not (COUNTY/'routes.json').is_file():
+            self.skipTest('Local AP2 terrain and County01 spline survey required')
+        h = array('f')
+        h.frombytes(src.read_bytes())
+        roads = json.loads((COUNTY/'controls.json').read_bytes())
+        plots = json.loads((COUNTY/'routes.json').read_bytes())['plots']
+        boxes = [p['bounds'] for p in plots.values()]
+        # Hermite plan samples approximate road reserves for this CPU test. Runtime callers
+        # supply the actual edited map exclusions, including the sight corridors.
+        for rows in roads.values():
+            for (a,_,leave),(b,arrive,_) in zip(rows,rows[1:]):
+                n = max(1, math.ceil(math.dist(a,b)))
+                for j in range(n+1):
+                    t = j/n
+                    x,y = (a[i]*(1-t)**2*(1+2*t) + leave[i]*t*(1-t)**2
+                           + b[i]*t*t*(3-2*t) - arrive[i]*t*t*(1-t) for i in (0,1))
+                    boxes.append((x-7,y-7,x+7,y+7))
+        limits = {'creosote': (0,16,.55,1.25), 'yucca': (0,15,.72,1.3), 'grass': (0,20,.6,1.2),
+                  'juniper': (6,34,.55,1.12), 'talus': (10,35,.45,1.15), 'pebble': (0,20,.08,.22)}
+        counts = Counter()
+        # Independent check by horizontal scanline. No reuse of the generator's bins.
+        scan = {}
+        for box in boxes:
+            for row in range(math.floor(box[1]), math.floor(box[3])+1):
+                scan.setdefault(row, []).append(box)
+        for kind,x,y,z,yaw,scale in blocks.desert_cover(h, boxes):
+            counts[kind] += 1
+            self.assertFalse(any(a <= x <= c and b <= y <= d for a,b,c,d in scan.get(math.floor(y), ())))
+            low, high, small, big = limits[kind]
+            hit, slope, _ = blocks._cover_surface(h, x, y)
+            self.assertTrue(low <= slope <= high and small <= scale <= big and -180 <= yaw < 180)
+            lo, hi = (.08,.15) if kind == 'talus' else (.03,.08)
+            self.assertTrue(lo-1e-7 <= hit-z <= hi+1e-7)
+        self.assertEqual(set(counts), set(limits))
+        self.assertTrue(85000 <= sum(counts.values()) <= 150000, counts)
+
+
 if __name__ == '__main__':
     unittest.main()
