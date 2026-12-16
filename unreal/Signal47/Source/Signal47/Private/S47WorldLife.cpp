@@ -197,7 +197,7 @@ void US47WorldLife::Init(US47Main* InM)
 	// the ground cover round the camera (world/flora.ts, groundCover.ts)
 	BuildFlora(true);
 	// the light in the air (world/airlight.ts): each area's cones, the haze, the lamps that tint it
-	if (const TSharedPtr<FJsonObject> Air = Obj(L, TEXT("air")))
+	if (const TSharedPtr<FJsonObject> Air = Obj(L, TEXT("air")); Air && !S47CountyMap::IsCountyE(W->GetWorld()))
 	{
 		for (const TSharedPtr<FJsonValue>& V : Arr(Air, TEXT("cones")))
 		{

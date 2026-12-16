@@ -14,6 +14,7 @@
 #include "S47TownSites.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "S47CountyMap.h"
 #include "S47WildLife.h"
 #include "S47World.h"
 #include "Engine/World.h"
@@ -676,7 +677,7 @@ const TArray<S47CalicheNewHomes::FHome>& S47CalicheNewHomes::Homes() { return S4
 void S47CalicheNewHomes::Build(US47Main* M)
 {
  using namespace S47CalicheNewHomesLocal;
- if (FParse::Param(FCommandLine::Get(), TEXT("S47CalicheNewHomesOff")) || !M || !M->Web) return;
+ if (FParse::Param(FCommandLine::Get(), TEXT("S47CalicheNewHomesOff")) || !M || !M->Web || S47CountyMap::IsCountyE(M->Web->GetWorld())) return;
  AS47Web* W = M->Web;
  FState& S = State;
  // The same scene again (the rooms made afresh): its lamp goes back on the list, nothing is built twice.

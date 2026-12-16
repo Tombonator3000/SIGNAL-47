@@ -211,7 +211,7 @@ void FS47MidnightBackrooms::BuildEmergency()
 	Lens->SetScalarParameterValue(TEXT("EmissivePower"),0.f);
 	EmergencyLens=Lens;
 	for(const auto& Lamp:EmergencyRoute) AddEmergencyLamp(World,Lamp,Cube,Lens,EmergencyFixtures);
-	EmergencySwap.Begin(World,TEXT("road"));
+	EmergencySwap.Begin(World,*WalkArea);
 
 	auto* Cylinder=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	UStaticMesh* Modelled=ModelledUnit ? SD::Mesh(ModelledUnit) : nullptr;

@@ -1,4 +1,5 @@
 #include "S47TownSites.h"
+#include "S47CountyMap.h"
 #include "S47TownPlantMask.h"
 #include <atomic>
 #include "Misc/CommandLine.h"
@@ -3580,6 +3581,7 @@ void FS47TownSites::ShowAll(bool bShow)
 void FS47TownSites::Begin()
 {
 	if (!M || !M->IsFreeform() || !IsValid(M->Web.Get())) return;
+	if (S47CountyMap::IsCountyE(M->Web->GetWorld())) return;
 	// A new world (a load that built the scene again): everything is made afresh in it.
 	if (Scene.Get() != M->Web.Get()) { Parts.Reset(); Lamps.Reset(); ModelFloorY.Reset(); BulbOn.Reset(); BulbOff.Reset(); Hidden.Reset(); SeatedSites.Reset(); Obstacles.Reset(); UseNodes.Reset(); TexTiled.Reset(); bBuilt = false; bDriveAdded = false; }
 	Scene = M->Web;

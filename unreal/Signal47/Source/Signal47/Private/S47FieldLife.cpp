@@ -39,6 +39,7 @@
 #include "S47Walker.h"
 #include "S47Weather.h"
 #include "S47Web.h"
+#include "S47CountyMap.h"
 #include "S47World.h"
 #include "CollisionQueryParams.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -281,9 +282,10 @@ void FS47TruckCare::StepGround(double Dt,FS47DriveController& D,double RoadX,dou
  const double Going=FMath::Abs(D.Speed);
  // ---- the sand: it drags and tugs the wheel; driven hard and slow the wheels dig in, and it tells before it sinks ----
  // (WEATHER-20261108: on a sand day it drifts across the dirt tracks, less on gravel, never on the asphalt)
+ const bool bCountyE = M && M->Web && S47CountyMap::IsCountyE(M->Web->GetWorld());
  const S47Weather::FLive& Wx=S47Weather::Live();
  const double Drift=Wx.bOn?Wx.Dust*(D.Surface.Kind==ES47SurfaceKind::Dirt?.18:.08):0.;
- const double Soft=D.Surface.Kind==ES47SurfaceKind::Asphalt?0.:FMath::Min(1.,SoftAt(RoadX,RoadZ)+Drift); // (ECON-FOLLOW-20261122: or the mud at scenario K's water)
+ const double Soft=(bCountyE||D.Surface.Kind==ES47SurfaceKind::Asphalt)?0.:FMath::Min(1.,SoftAt(RoadX,RoadZ)+Drift); // (ECON-FOLLOW-20261122: or the mud at scenario K's water)
  // a strong wind pushes the truck off its line at speed, in gusts, the way it blows
  if(Wx.bOn&&Wx.Wind>.15&&Going>4)
  {
@@ -403,9 +405,11 @@ void FS47TruckCare::ShowSand()
  UInstancedStaticMeshComponent* Shown=SandShown.Get();
  const FString Area=M->Web->Area();
  double Rx=0,Rz=0;
+ const bool bCountyE=S47CountyMap::IsCountyE(M->Web->GetWorld());
  const bool bArea=Area==TEXT("road")||Area==TEXT("saro")||Area==TEXT("diner")||Area==TEXT("motel");
- const bool bWant=CvSandPatches.GetValueOnGameThread()!=0&&M->IsFreeform()&&bArea&&S47OpenLand::RoadOf(Area,M->Player->Pos.X,M->Player->Pos.Z,Rx,Rz);
+ const bool bWant=!bCountyE&&CvSandPatches.GetValueOnGameThread()!=0&&M->IsFreeform()&&bArea&&S47OpenLand::RoadOf(Area,M->Player->Pos.X,M->Player->Pos.Z,Rx,Rz);
  ShowMud(Area,bWant&&S47EconFollow::Winch(),Rx,Rz); // ECON-FOLLOW-20261122
+ if(bCountyE){if(Shown){Shown->ClearInstances();Shown->SetVisibility(false);}SandArea.Empty();return;}
  // nothing to lay where neither the wash nor a bed is within reach
  const double ToWash=FMath::Abs(Rx+330+.25*(Rz-500))/FMath::Sqrt(1.0625);
  bool bBedNear=false;
@@ -491,6 +495,7 @@ void FS47TruckCare::ShowMud(const FString& Area,bool bWant,double Rx,double Rz)
  // again only when the player has gone a way, the area has changed or the trough has moved (it drifts by the day).
  using namespace S47TruckCareLocal;
  UInstancedStaticMeshComponent* Shown=MudShown.Get();
+ if(M&&M->Web&&S47CountyMap::IsCountyE(M->Web->GetWorld())){if(Shown){Shown->ClearInstances();Shown->SetVisibility(false);}MudArea.Empty();return;}
  bool bNear=false;
  if(bWant)for(const FVector2D& W:MudWater)bNear|=FVector2D::Distance(W,FVector2D(Rx,Rz))<SandReach;
  if(!bNear){if(Shown&&Shown->IsVisible())Shown->SetVisibility(false);MudArea.Empty();return;}

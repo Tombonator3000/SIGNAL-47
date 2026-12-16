@@ -32,6 +32,7 @@
 #include "S47Walker.h"
 #include "S47WebAudio.h"
 #include "S47Web.h"
+#include "S47CountyMap.h"
 #include "S47World.h"
 #include "S47WildLife.h"
 
@@ -925,6 +926,7 @@ void FS47Animals::Bark(FDog& Dog, bool bFrantic)
 void FS47Animals::StepDogs(double Dt)
 {
 	using namespace S47AnimalsLocal;
+	if (M && M->Web && S47CountyMap::IsCountyE(M->Web->GetWorld())) return;
 	if (Dogs.IsEmpty()) for (const FVector2D& Home : DogHomes) { FDog Dog; Dog.Home = Home; Dog.Next = FMath::FRandRange(5.f, 30.f); Dogs.Add(Dog); }
 	FVector2D From;
 	if (!RoadOf(EyeNow(), From)) return;
@@ -1026,6 +1028,7 @@ void FS47Animals::StepDogBody(double Dt)
 	FRig& Rig = DogRig;
 	USkeletalMeshComponent* Part = Rig.Mesh.Get();
 	if (!Rig.bReady || !Part) return;
+	if (M && M->Web && S47CountyMap::IsCountyE(M->Web->GetWorld())) { if (Part->IsVisible()) Part->SetVisibility(false); Part->SetHiddenInGame(true); DogShown = INDEX_NONE; return; }
 	// TOWN-HUMOUR-20261122: while it runs off with the hat, that is all it does
 	if (Hat.Mode == EHat::Run && StepHat(Dt)) return;
 	if (Hat.Mode == EHat::Lies && (Hour() >= Hat.Until || Hour() < 6)) { Hat.Mode = EHat::None; ShowHat(false); }

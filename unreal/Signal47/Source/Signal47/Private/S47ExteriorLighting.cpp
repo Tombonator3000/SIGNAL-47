@@ -18,6 +18,7 @@
 #include "S47StreetLamps.h"
 #include "S47PassCurve.h"
 #include "S47FeltEvents.h"
+#include "S47CountyMap.h"
 
 namespace
 {
@@ -114,6 +115,7 @@ void AS47Web::BuildExteriorLighting()
 	for (FExteriorLight& P : ExteriorLights) if (P.Light.IsValid()) P.Light->DestroyComponent();
 	ExteriorLights.Reset();
 	const int32 Site = FloodSet(TEXT("site")), Court = FloodSet(TEXT("court"));
+	const bool bCountyE = S47CountyMap::IsCountyE(GetWorld());
 	const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("S47LightLog"));
 	const bool bLookdev = LookdevExterior();
 	auto Fixtures = S47ExteriorFixtures::ReplaceLegacy(this);
@@ -210,7 +212,24 @@ void AS47Web::BuildExteriorLighting()
 	};
 	// Exterior.ts: the three old highway pools lie between eight separate armature heads.
 	// Fit all eight actual sources to their exported glows, preserving the existing power state.
-	if (const FS47GlowPoints* G = Glow(TEXT("ext.glow.points")))
+	if (bCountyE)
+	{
+		if (FS47GlowPoints* G = Glow(TEXT("ext.glow.points")))
+		{
+			for (int32 I = 11; I < G->Num(); ++I)
+			{
+				if (I >= 19 && I <= 22) continue; // WestSouth/WestNorth/WingWest/WingEast belong to SARO
+				G->SetSize(I, 0.f); G->SetOutputScale(I, 0.f);
+			}
+		}
+		for (const TCHAR* Path : { TEXT("world.site.glow.points"), TEXT("world.town.glow.points") })
+			if (FS47GlowPoints* G = Glow(Path))
+				for (int32 I = 0; I < G->Num(); ++I) { G->SetSize(I, 0.f); G->SetOutputScale(I, 0.f); }
+		for (int32 N = 0; N < 64; ++N)
+			if (FS47GlowPoints* G = Glow(FString::Printf(TEXT("world.town.runtime.glows[%d]"), N)))
+				for (int32 K = 0; K < G->Num(); ++K) { G->SetSize(K, 0.f); G->SetOutputScale(K, 0.f); }
+	}
+	else if (const FS47GlowPoints* G = Glow(TEXT("ext.glow.points")))
 	{
 		const FTransform T = NodeWorldThree(G->Node);
 		for (int32 I = 0; I < 8; ++I)
@@ -254,7 +273,7 @@ void AS47Web::BuildExteriorLighting()
 	Add(TEXT("FireExit"), TEXT("annex.group"), Site, 19, TEXT("annex.glow.points"), 1,
 		FVector(-6.45, 2.20, 5.7), FVector(-7.7, 0, 5.7), 25.f, 5.f, 58.f);
 	// MotelFront.ts: the lot lamps stand 650 m south, in the court group's own transform.
-	const FS47Obj Motel = Obj(TEXT("world.motel.group"));
+	const FS47Obj Motel = bCountyE ? FS47Obj() : Obj(TEXT("world.motel.group"));
 	if (Motel)
 	{
 		// Six shader pools used to wash the entire facade. Each of the eight actual porch
@@ -287,7 +306,7 @@ void AS47Web::BuildExteriorLighting()
 	}
 	// STATION 01: the yard head, gooseneck over the hut, shed cage and survey lamp are
 	// actual fittings. Their old broad pools, including the doorway spill, are retired.
-	const FS47Obj Station = Obj(TEXT("world.site.group"));
+	const FS47Obj Station = bCountyE ? FS47Obj() : Obj(TEXT("world.site.group"));
 	const int32 Field = FloodSet(TEXT("field"));
 	if (Station)
 	{
@@ -310,6 +329,7 @@ void AS47Web::BuildExteriorLighting()
 	// Their real lenses are 36 x 15 cm, 27.5 cm above the old centres. Short cones leave
 	// dark gaps between blocks; the original photocell/wave slots still own every on/off.
 	const int32 Town = FloodSet(TEXT("town"));
+	if (!bCountyE)
 	for (int32 I = 1; I <= 7 && I < FloodSlots(Town); ++I)
 	{
 		const FLinearColor Pool = FloodPos(Town, I);
@@ -337,6 +357,7 @@ void AS47Web::BuildExteriorLighting()
 			if (G->Pos.IsValidIndex(I * 2 + 1)) G->SetSize(I * 2 + 1, 0.f);
 		}
 	}
+	if (!bCountyE)
 	{
 		TArray<int32>& Night = TownNightGlows().FindOrAdd(this);
 		Night.Reset();
@@ -401,6 +422,8 @@ void AS47Web::UpdateExteriorLighting()
 	const FVector Camera = S47Three::ToThree(Eye);
 	const int32 Court = FloodSet(TEXT("court"));
 	const int32 HeroSite = FloodSet(TEXT("site"));
+ if (!S47CountyMap::IsCountyE(GetWorld()))
+ {
  // These legacy sprites retain their original coordinates for station/town event lookup.
  // Apply an output mask without rebinding them to the displaced native fixture apertures.
  if (FS47GlowPoints* G = Glow(TEXT("world.site.glow.points")))
@@ -427,6 +450,7 @@ void AS47Web::UpdateExteriorLighting()
    const float Mask = ExteriorDaylightMask(FloodSet(TEXT("town")), I);
    G->SetOutputScale(I * 2, Mask); G->SetOutputScale(I * 2 + 1, Mask);
   }
+ }
 	TMap<UMaterialInstanceDynamic*, float> Emission;
 	// SARO-FAR-20261201: shown but for the area roots Enter hid (in SARO's own area the same as Shown)
 	const bool bFarOn = FS47SaroHero::FarOn();

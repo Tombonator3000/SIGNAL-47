@@ -53,7 +53,7 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Props, Log, All);
 
-namespace { bool GForceBeacons = false; } // LAMP-LIFT-20261125: F10's "Lamps (lift)" lights the patrol car's bar
+namespace { bool GForceBeacons = false; TMap<FString, FS47Rect> CountySaroDoorClosed; } // LAMP-LIFT-20261125: F10's "Lamps (lift)" lights the patrol car's bar
 
 namespace
 {
@@ -331,6 +331,7 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		&& FileParent >= 0 && FileParent == W->Handle(TEXT("room.group"));
 	const bool bAuditStation = bStationFile && FParse::Param(FCommandLine::Get(), TEXT("S47StationPropsAudit"));
 	const bool bCountyTown = Name == TEXT("town.json") && S47CountyMap::IsCountyE(W->GetWorld());
+	if (Name == TEXT("town.json")) CountySaroDoorClosed.Reset();
 	int32 OfficeBound = 0, DeskPlaced = 0, StationPlaced = 0;
 	TSet<FName> Retained;
 	TSet<FName> OfficeIds;
@@ -342,7 +343,7 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 	{
 		const TSharedPtr<FJsonObject> P = V->AsObject();
 		const FString Id = Str(P, TEXT("id"), Str(P, TEXT("model")));
-		// County owns the static gasStation shell only (gasDoor/gasRollUp remain Web-owned dynamic meshes from town.json).
+		// County owns the gasStation shell; gasDoor and gasRollUp remain Web-owned from town.json.
 		const bool bCountyStore = bCountyTown && Id == TEXT("gasStation");
 		UStaticMeshComponent* CountyPart = bCountyStore && W->CountyFuel
 			? W->CountyFuel->CountyFixture(FS47TownLevel::RemodelKey(TEXT("store"), Id)) : nullptr;
@@ -440,6 +441,13 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		// placements retain zero pitch/roll, including every door and vehicle.
 		const double Pitch = Num(P, TEXT("pitch"), 0), Roll = Num(P, TEXT("roll"), 0);
 		const FTransform T = ThreeToUE(Th, Yaw, Scale, Pitch, Roll);
+		UStaticMeshComponent* FuelAnchor = (bCountyTown && !S47CountyMap::IsFuelOrigin(W->GetWorld())
+			&& (Id == TEXT("gasDoor") || Id == TEXT("gasRollUp"))) ? AS47Props::PlacedMesh(TEXT("gasStation")) : nullptr;
+		FTransform FuelFrame = FTransform::Identity;
+		if (FuelAnchor) S47CountyMap::FindLayerTransform(W->GetWorld(), S47CountyMap::Fuel, FuelFrame);
+		const FTransform PlaceT = FuelAnchor ? (T * FuelFrame) : T;
+		const FTransform SaroT = CountyPart ? CountyPart->GetComponentTransform() : PlaceT;
+		const bool bCountySaroMirror = (CountyPart && bCountyStore && !S47CountyMap::IsFuelOrigin(W->GetWorld())) || (FuelAnchor != nullptr);
 		const bool bStore = !bLocal && Name == TEXT("town.json") && (Id == TEXT("gasStation") || Id == TEXT("gasCanopyTubes")
 			|| Id == TEXT("gasInsideTubes") || Id == TEXT("gasSignFaces"));
 		UStaticMeshComponent* C = CountyPart ? CountyPart : OfficePart;
@@ -476,7 +484,7 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 			C->SetCollisionResponseToAllChannels(ECR_Ignore);
 			C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 			// (trace false: the exported things to use behind it answer the use trace as before)
-			if (!Hidden.IsEmpty() && Bool(P, TEXT("trace"), true)) C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+			if ((!Hidden.IsEmpty() || FuelAnchor != nullptr) && Bool(P, TEXT("trace"), true)) C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
 		}
 		if (!bBound)
 		{
@@ -495,6 +503,11 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 			C->AttachToComponent(PN->Comp.IsValid() ? PN->Comp.Get() : W->GetRootComponent(), FAttachmentTransformRules::KeepRelativeTransform);
 			C->SetRelativeTransform(ThreeToUE(Th, Yaw, Scale, Pitch, Roll));
 		}
+		else if (FuelAnchor)
+		{
+			C->AttachToComponent(FuelAnchor, FAttachmentTransformRules::KeepWorldTransform);
+			C->SetWorldTransform(PlaceT);
+		}
 		else
 		{
 			C->AttachToComponent(PN->Comp.IsValid() ? PN->Comp.Get() : W->GetRootComponent(), FAttachmentTransformRules::KeepWorldTransform);
@@ -503,7 +516,7 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		FPlaced Pl;
 		Pl.Id = Id;
 		Pl.Comp = C;
-		Pl.Node = W->AdoptNode(C, CountyPart ? INDEX_NONE : Parent, TEXT("prop:") + Id);
+		Pl.Node = W->AdoptNode(C, (CountyPart || FuelAnchor) ? INDEX_NONE : Parent, TEXT("prop:") + Id);
 		if (bStation) ++StationPlaced;
 		if (bDesk) ++DeskPlaced;
 		else if (bAuditDesk && C->GetOwner() == W && W->NodeOf(C) == Pl.Node && Pl.Node >= 0
@@ -538,7 +551,25 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		if (P->TryGetObjectField(TEXT("swing"), Sub)) AddSwing(C, *Sub);
 		if (P->TryGetObjectField(TEXT("beacon"), Sub)) AddBeacon(C, *Sub);
 		if (P->TryGetObjectField(TEXT("lit"), Sub)) { AddLit(C, Pl.Node, *Sub); if (Lits.Num() && Lits.Last().Comp == C) Lits.Last().Id = Id; }
-		if (P->TryGetObjectField(TEXT("door"), Sub)) AddDoor(C, *Sub, Str(P, TEXT("walk"), Walk), CountyPart ? C->GetComponentTransform() : T);
+		const FString PropWalk = Str(P, TEXT("walk"), Walk);
+		if (P->TryGetObjectField(TEXT("door"), Sub))
+		{
+			AddDoor(C, *Sub, PropWalk, T);
+			const TArray<TSharedPtr<FJsonValue>>* DQ = nullptr;
+			if (FuelAnchor && (*Sub)->TryGetArrayField(TEXT("block"), DQ) && DQ->Num() == 4)
+			{
+				FBox DBox(ForceInit);
+				for (const double DX : { (*DQ)[0]->AsNumber(), (*DQ)[1]->AsNumber() })
+					for (const double DZ : { (*DQ)[2]->AsNumber(), (*DQ)[3]->AsNumber() })
+						DBox += SaroT.TransformPosition(S47Three::ToUE(DX, 0.0, DZ));
+				FS47Rect SaroClosed;
+				SaroClosed.MinX = DBox.Min.X / 100.0; SaroClosed.MaxX = DBox.Max.X / 100.0;
+				SaroClosed.MinZ = DBox.Min.Y / 100.0; SaroClosed.MaxZ = DBox.Max.Y / 100.0;
+				SaroClosed.Id = TEXT("door:") + Str(*Sub, TEXT("use"));
+				W->CollidersMutable(TEXT("saro")).Add(SaroClosed);
+				CountySaroDoorClosed.Add(SaroClosed.Id, SaroClosed);
+			}
+		}
 		if (P->HasField(TEXT("trim"))) ApplyTrim(Str(P, TEXT("trim")));
 		// unblock: the exported colliders of what it opens up (a building one walks into now), moved away
 		const FString UWalk = Str(P, TEXT("walk"), Walk);
@@ -571,6 +602,15 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 			Z.MinX = FMath::Min(A.X, B.X); Z.MaxX = FMath::Max(A.X, B.X); Z.MinZ = FMath::Min(A.Y, B.Y); Z.MaxZ = FMath::Max(A.Y, B.Y);
 			Z.Id = TEXT("prop:") + Id;
 			W->ZonesMutable(UWalk).Add(Z);
+			if (bCountySaroMirror && !FuelAnchor)
+			{
+				auto ToSaro = [&SaroT](double X, double ZCoord) { const FVector U = SaroT.TransformPosition(S47Three::ToUE(X, 0.0, ZCoord)); return FVector2D(U.X / 100.0, U.Y / 100.0); };
+				const FVector2D SA = ToSaro(Q[0]->AsNumber(), Q[2]->AsNumber()), SB = ToSaro(Q[1]->AsNumber(), Q[3]->AsNumber());
+				FS47Rect SZ;
+				SZ.MinX = FMath::Min(SA.X, SB.X); SZ.MaxX = FMath::Max(SA.X, SB.X); SZ.MinZ = FMath::Min(SA.Y, SB.Y); SZ.MaxZ = FMath::Max(SA.Y, SB.Y);
+				SZ.Id = TEXT("prop:") + Id;
+				W->ZonesMutable(TEXT("saro")).Add(SZ);
+			}
 		}
 		const TArray<TSharedPtr<FJsonValue>>* Fs = nullptr;
 		if (!bLocal && P->TryGetArrayField(TEXT("floors"), Fs)) for (const TSharedPtr<FJsonValue>& FV : *Fs)
@@ -581,10 +621,24 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 			FFloor Fl;
 			Fl.MinX = FMath::Min(A.X, B.X); Fl.MaxX = FMath::Max(A.X, B.X); Fl.MinZ = FMath::Min(A.Y, B.Y); Fl.MaxZ = FMath::Max(A.Y, B.Y);
 			const double Base = T.GetLocation().Z / 100.0;
-			Fl.Y0 = Base + Q[4]->AsNumber();
-			Fl.Y1 = Base + (Q.Num() > 5 ? Q[5]->AsNumber() : Q[4]->AsNumber());
+			const double RawY0 = Q[4]->AsNumber();
+			const double RawY1 = Q.Num() > 5 ? Q[5]->AsNumber() : RawY0;
+			Fl.Y0 = Base + RawY0;
+			Fl.Y1 = Base + RawY1;
 			Fl.Axis = Q.Num() > 6 ? Q[6]->AsString() : FString(TEXT("x"));
 			Floors.Add(Fl);
+			if (bCountySaroMirror && !FuelAnchor)
+			{
+				auto ToSaro = [&SaroT](double X, double ZCoord) { const FVector U = SaroT.TransformPosition(S47Three::ToUE(X, 0.0, ZCoord)); return FVector2D(U.X / 100.0, U.Y / 100.0); };
+				const FVector2D SA = ToSaro(Q[0]->AsNumber(), Q[2]->AsNumber()), SB = ToSaro(Q[1]->AsNumber(), Q[3]->AsNumber());
+				FFloor SFl;
+				SFl.MinX = FMath::Min(SA.X, SB.X); SFl.MaxX = FMath::Max(SA.X, SB.X); SFl.MinZ = FMath::Min(SA.Y, SB.Y); SFl.MaxZ = FMath::Max(SA.Y, SB.Y);
+				const double SBase = SaroT.GetLocation().Z / 100.0;
+				SFl.Y0 = SBase + RawY0;
+				SFl.Y1 = SBase + RawY1;
+				SFl.Axis = Fl.Axis;
+				Floors.Add(SFl);
+			}
 		}
 		// blocks: its own footprints in the walk and the drive (a building's island, steps and drums);
 		// walk: a walk of its own (Caliche's street is the road's walk, the diner's lot the diner's)
@@ -599,11 +653,20 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 			{
 				const TArray<TSharedPtr<FJsonValue>>& Q = RV->AsArray();
 				if (Q.Num() != 4) continue;
+				const FString RectId = FString::Printf(TEXT("prop:%s:%d"), *Id, K++);
 				FBox Box(ForceInit);
 				for (const double X : { Q[0]->AsNumber(), Q[1]->AsNumber() }) for (const double Z : { Q[2]->AsNumber(), Q[3]->AsNumber() })
 					Box += T.TransformPosition(S47Three::ToUE(X, 0.0, Z));
 				Box.Max.Z += 100.0;
-				Blocks += AddCollider(PWalk, PLeg, Box, 0.0, FString::Printf(TEXT("prop:%s:%d"), *Id, K++));
+				Blocks += AddCollider(PWalk, PLeg, Box, 0.0, RectId);
+				if (bCountySaroMirror && !FuelAnchor)
+				{
+					FBox SBox(ForceInit);
+					for (const double X : { Q[0]->AsNumber(), Q[1]->AsNumber() }) for (const double Z : { Q[2]->AsNumber(), Q[3]->AsNumber() })
+						SBox += SaroT.TransformPosition(S47Three::ToUE(X, 0.0, Z));
+					SBox.Max.Z += 100.0;
+					Blocks += AddCollider(TEXT("saro"), TEXT(""), SBox, 0.0, RectId);
+				}
 			}
 		}
 		// in the way: the walk's collider (and the drive's), the model's footprint turned as it stands
@@ -1238,12 +1301,20 @@ bool AS47Props::UseDoor(const FString& Use)
 		D.bOpen = !D.bOpen;
 		if (P->Web.IsValid())
 		{
-			for (FS47Rect& R : P->Web->CollidersMutable(D.Walk))
+			auto UpdateWalk = [&](const TCHAR* WalkName, const FS47Rect& ClosedRect)
 			{
-				if (R.Id != D.Closed.Id) continue;
-				if (D.bOpen) R.MinX = R.MaxX = R.MinZ = R.MaxZ = 1e9;
-				else R = D.Closed;
-			}
+				for (FS47Rect& R : P->Web->CollidersMutable(WalkName))
+				{
+					if (R.Id != ClosedRect.Id) continue;
+					if (D.bOpen) R.MinX = R.MaxX = R.MinZ = R.MaxZ = 1e9;
+					else R = ClosedRect;
+				}
+			};
+			UpdateWalk(*D.Walk, D.Closed);
+			if (D.Walk != TEXT("road") && P->Web->HasWalkArea(TEXT("road"))) UpdateWalk(TEXT("road"), D.Closed);
+			if (D.Walk != TEXT("saro") && P->Web->HasWalkArea(TEXT("saro")))
+				if (const FS47Rect* SaroRect = CountySaroDoorClosed.Find(D.Closed.Id))
+					UpdateWalk(TEXT("saro"), *SaroRect);
 		}
 		if (US47Main* M = US47Main::Get(P))
 		{
@@ -1278,11 +1349,17 @@ void AS47Props::RebaseCountyDoors(const FVector& ShiftUE)
 			D.Closed.MaxZ += ShiftZ;
 			if (Instance->Web.IsValid())
 			{
-				for (FS47Rect& R : Instance->Web->CollidersMutable(D.Walk))
+				auto RebaseWalk = [&](const TCHAR* WalkName)
 				{
-					if (R.Id != D.Closed.Id) continue;
-					if (!D.bOpen) R = D.Closed;
-				}
+					for (FS47Rect& R : Instance->Web->CollidersMutable(WalkName))
+					{
+						if (R.Id != D.Closed.Id) continue;
+						if (!D.bOpen) R = D.Closed;
+					}
+				};
+				RebaseWalk(*D.Walk);
+				if (D.Walk != TEXT("saro") && Instance->Web->HasWalkArea(TEXT("saro"))) RebaseWalk(TEXT("saro"));
+				if (D.Walk != TEXT("road") && Instance->Web->HasWalkArea(TEXT("road"))) RebaseWalk(TEXT("road"));
 			}
 		}
 	}

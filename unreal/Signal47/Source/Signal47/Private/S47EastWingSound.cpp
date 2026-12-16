@@ -23,9 +23,9 @@ FS47EastWingSound::FVerb FS47EastWingSound::Verb(int32 Room,double Door)
 {
  switch(Room)
  {
-  case 0:return{.14f,0.f};                 // the lab: sheet vinyl, cabinets, shelves of things: nearly dry
-  case 1:case 2:return{.42f,0.f};          // storage and calibration: bare block and slab a few metres across: short and hard
-  case 3:return{.12f,float(.45*(1.-.4*FMath::Clamp(Door,0.,1.)))}; // the garage: the long one, less of it with the big door up
+  case 0:return{.04f,0.f};                 // the lab: sheet vinyl, cabinets, shelves of things: nearly dry
+  case 1:case 2:return{.10f,0.f};          // storage and calibration: block and slab, subtle early reflection without metallic ring
+  case 3:return{.05f,float(.22*(1.-.4*FMath::Clamp(Door,0.,1.)))}; // the garage: modest tail, less with the big door up
   default:return{0.f,0.f};
  }
 }

@@ -106,7 +106,7 @@ template<class T> T* FS47MidnightBackrooms::Part()
 	auto* C=NewObject<T>(Web);
 	Web->AddInstanceComponent(C);
 	C->SetMobility(EComponentMobility::Movable);
-	C->SetupAttachment(Web->GetRootComponent());
+	C->SetupAttachment(BackRoot.IsValid()?BackRoot.Get():Web->GetRootComponent());
 	C->RegisterComponent();
 	Parts.Add(C);
 	return C;
@@ -124,7 +124,7 @@ UStaticMeshComponent* FS47MidnightBackrooms::Box(FVector At,FVector Size,const T
 }
 void FS47MidnightBackrooms::Block(double X0,double X1,double Z0,double Z1,const FString& Id)
 {
-	M->Web->CollidersMutable(Road).Add({X0,X1,Z0,Z1,Id});
+	M->Web->CollidersMutable(WalkArea).Add(ToWorldRect(X0,X1,Z0,Z1,Id));
 }
 void FS47MidnightBackrooms::Wall(double X0,double X1,double Z0,double Z1,double Bottom,double Top)
 {
@@ -143,8 +143,10 @@ void FS47MidnightBackrooms::Floor(double X0,double X1,double Z0,double Z1,double
 	// Walkable erodes each individual zone by the capsule radius. Overlap adjacent
 	// floor zones so the physical seams remain traversable in both directions.
 	constexpr double Seam=.30;
-	M->Web->ZonesMutable(Road).Add({X0-Seam,X1+Seam,Z0-Seam,Z1+Seam,Tag});
-	AS47Props::AddFloor(X0,X1,Z0,Z1,Y0,Y1,AlongX?TEXT("x"):TEXT("z"),true,Tag);
+	M->Web->ZonesMutable(WalkArea).Add(ToWorldRect(X0-Seam,X1+Seam,Z0-Seam,Z1+Seam,Tag));
+	const FS47Rect WR=ToWorldRect(X0,X1,Z0,Z1,Tag);
+	const double FrameY=Frame.GetLocation().Z/100.;
+	AS47Props::AddFloor(WR.MinX,WR.MaxX,WR.MinZ,WR.MaxZ,Y0+FrameY,Y1+FrameY,AlongX?TEXT("x"):TEXT("z"),true,Tag);
 }
 UTextRenderComponent* FS47MidnightBackrooms::Sign(const TCHAR* Words,FVector At,double Yaw,float Cm)
 {
@@ -264,7 +266,7 @@ void FS47MidnightBackrooms::DressJanitor()
 {
 	constexpr double X=7966.10, Z=2069.43;
 	// MODELS5 (s47.look.GasModels.Janitor): three groups, the sink, the shelf and the tool rack, each with its cubes as the old side
-	JanitorSwap.Begin(M->Web.Get(),Road);
+	JanitorSwap.Begin(M->Web.Get(),*WalkArea);
 	JanShelf319.Reset(); JanShelf3A.Reset(); JanShelf3ACollision.Reset(); JanShelfRect.Reset(); bJanShelfNew=false; JanApplied=-1;
 	const int32 SinkFrom=Parts.Num();
 	auto At=[&](double Side,double Up,double Along,FVector Size,const TCHAR* Material)
@@ -470,7 +472,7 @@ int32 FS47MidnightBackrooms::FixtureAtView(const FVector& Eye,const FVector& For
 	// MODELS5 (s47.look.GasModels.IceBox): the ice box's two doors out front, a simple use in every mode that builds the back rooms
 	if(const int32 D=S47CalicheLift::IceDoorAtView(Eye,Forward); D!=INDEX_NONE) return S47CalicheLift::IceFixtureBase+D;
 	if(const int32 Spot=S47MidnightStaffRoom::SpotAtView(Eye,Forward); Spot!=INDEX_NONE) return Spot; // STAFF ROOM: the readable places (SpotBase and up)
-	const auto P=S47Three::ToThree(Eye);
+	const auto P=FromWorldUE(Eye);
 	if(P.X<7967.7 || P.X>7970.24 || P.Z<2068.30 || P.Z>2073.08) return INDEX_NONE;
 	FHitResult Hit;
 	if(!FS47MidnightStation::VisibleSurface(M.Get(),Eye,Eye+Forward*195.,Hit,true)) return INDEX_NONE;
@@ -522,7 +524,7 @@ void FS47MidnightBackrooms::StepFixtures(double Dt)
 			const double T=2.8-FlowTime[I];
 			const double Fill=FMath::Clamp(FMath::Abs(T-.75)/(T<.75?.75:2.05),0.,1.);
 			Water[I]->SetWorldScale3D({.118+.098*Fill,.095+.081*Fill,.006});
-			Water[I]->SetWorldLocation(S47Three::ToUE(Room(I,3.90,.278+.022*Fill,5.35)));
+			Water[I]->SetWorldLocation(ToWorldUE(Room(I,3.90,.278+.022*Fill,5.35)));
 		}
 		Water[I]->SetVisibility(FlowTime[I]>0.);
 	}
@@ -543,7 +545,7 @@ void FS47MidnightBackrooms::StepJanitor()
 		C->SetCollisionEnabled(!bJan && bDress && JanShelf3ACollision.IsValidIndex(I) ? ECollisionEnabled::Type(JanShelf3ACollision[I]) : ECollisionEnabled::NoCollision);
 	}
 	if(!JanShelfRect.IsEmpty() && M.IsValid() && M->Web)
-		for(FS47Rect& R:M->Web->CollidersMutable(Road)) if(R.Id==JanShelfRect) R.bEnabled=!bJan && bDress;
+		for(FS47Rect& R:M->Web->CollidersMutable(WalkArea)) if(R.Id==JanShelfRect) R.bEnabled=!bJan && bDress;
 }
 void FS47MidnightBackrooms::DoorState(int32 I,bool Open)
 {
@@ -556,13 +558,13 @@ void FS47MidnightBackrooms::DoorState(int32 I,bool Open)
 	{
 		return Hinge+(Open?Across*D.Swing:Along*(-D.Hinge))*Span+FVector(0,Up,0);
 	};
-	const FRotator Rotation(0,(Open!=D.AlongX)?90.:0.,0);
-	Leaves[I]->SetWorldLocationAndRotation(S47Three::ToUE(Point(D.Width*.5,1.045)),Rotation);
-	Grips[I]->SetWorldLocationAndRotation(S47Three::ToUE(Point(D.Width-.1,1.07)),Rotation);
+	const FRotator Rotation=(Frame.GetRotation()*FRotator(0,(Open!=D.AlongX)?90.:0.,0).Quaternion()).Rotator();
+	Leaves[I]->SetWorldLocationAndRotation(ToWorldUE(Point(D.Width*.5,1.045)),Rotation);
+	Grips[I]->SetWorldLocationAndRotation(ToWorldUE(Point(D.Width-.1,1.07)),Rotation);
 	// MODEL-LIFT wave 2: the modelled leaf turns on the same hinge point (its pivot), shut or open as the cube; the block below is the cube's
-	if(LiftLeaves[I].IsValid()) LiftLeaves[I]->SetWorldLocationAndRotation(S47Three::ToUE(Hinge),FRotator(0,S47CalicheLift::DoorYaw(D.AlongX,D.Hinge,D.Swing,Open),0));
+	if(LiftLeaves[I].IsValid()) LiftLeaves[I]->SetWorldLocationAndRotation(ToWorldUE(Hinge),(Frame.GetRotation()*FRotator(0,S47CalicheLift::DoorYaw(D.AlongX,D.Hinge,D.Swing,Open),0).Quaternion()).Rotator());
 	const FString Id=LeafId(I);
-	M->Web->CollidersMutable(Road).RemoveAll([&](const FS47Rect& R){return R.Id==Id;});
+	M->Web->CollidersMutable(WalkArea).RemoveAll([&](const FS47Rect& R){return R.Id==Id;});
 	const FVector End=Point(D.Width,0.);
 	Block(FMath::Min(Hinge.X,End.X)-.031,FMath::Max(Hinge.X,End.X)+.031,
 		FMath::Min(Hinge.Z,End.Z)-.031,FMath::Max(Hinge.Z,End.Z)+.031,Id);
@@ -575,7 +577,7 @@ int32 FS47MidnightBackrooms::FacingDoor(bool bWide) const
 }
 int32 FS47MidnightBackrooms::FacingDoor(const FVector& Eye,const FVector& Forward,bool bWide) const
 {
-	const FVector P=S47Three::ToThree(Eye);
+	const FVector P=FromWorldUE(Eye);
 	if(!M.IsValid()) return INDEX_NONE;
 	if(bWide && !EasyUse()) return INDEX_NONE;
 	int32 Best=INDEX_NONE;
@@ -592,20 +594,22 @@ int32 FS47MidnightBackrooms::FacingDoor(const FVector& Eye,const FVector& Forwar
 			const FVector Jamb=DoorAt(I,D.Width*.5+.065,1.07);
 			for(const FVector& Target:{At,Jamb})
 			{
-				const FVector To=S47Three::ToUE(Target)-Eye;
+				const FVector WorldTarget=ToWorldUE(Target);
+				const FVector To=WorldTarget-Eye;
 				if(To.GetSafeNormal().Dot(Forward)>.945)
 				{
 					FHitResult Hit;
-					if(!FS47MidnightStation::VisibleSurface(M.Get(),Eye,S47Three::ToUE(Target),Hit,true) || Hit.Distance+14.>=To.Size()) return I;
+					if(!FS47MidnightStation::VisibleSurface(M.Get(),Eye,WorldTarget,Hit,true) || Hit.Distance+14.>=To.Size()) return I;
 				}
 			}
 			continue;
 		}
 		// EASY-USE: further off, at a wider angle, and the door as it is now: the opening, both jambs, the leaf and its handle
 		if((D.AlongX?DZ:DX)>EasyUseReach || (D.AlongX?DX:DZ)>D.Width*.5+EasyUseAlong) continue;
-		FVector Targets[5]={S47Three::ToUE(At),S47Three::ToUE(DoorAt(I,D.Width*.5+.065,1.07)),S47Three::ToUE(DoorAt(I,-(D.Width*.5+.065),1.07)),
+		const FVector WorldAt=ToWorldUE(At);
+		FVector Targets[5]={WorldAt,ToWorldUE(DoorAt(I,D.Width*.5+.065,1.07)),ToWorldUE(DoorAt(I,-(D.Width*.5+.065),1.07)),
 			Leaves[I]->GetComponentLocation(),Grips[I].IsValid() ? Grips[I]->GetComponentLocation() : Leaves[I]->GetComponentLocation()};
-		Targets[3].Z=S47Three::ToUE(At).Z;
+		Targets[3].Z=WorldAt.Z;
 		for(const FVector& Target:Targets)
 		{
 			const FVector To=Target-Eye;
@@ -632,16 +636,18 @@ FString FS47MidnightBackrooms::DoorAction(int32 I,bool Open)
 bool FS47MidnightBackrooms::UseDoor(const TOptional<FVector2D>& Partner,bool bWide)
 {
 	const int32 I=FacingDoor(bWide); if(I==INDEX_NONE) return false;
-	const FVector P=M->Player->Pos;
+	const FVector2D LocalP=FromWorldXZ(M->Player->Pos.X,M->Player->Pos.Z);
+	TOptional<FVector2D> LocalPartner;
+	if(Partner.IsSet()) LocalPartner=FromWorldXZ(Partner->X,Partner->Y);
 	if(bLatchAllowed && Latchable(I) && !IsOpen(I) && ClerkInside(I))
 	{
-		const FVector At=DoorAt(I,0.,1.07);
+		const FVector At=S47Three::ToThree(ToWorldUE(DoorAt(I,0.,1.07)));
 		if(LatchedDoors&(1<<I))
 		{
 			LatchedDoors&=~(1<<I);
 			UE_LOG(LogTemp,Display,TEXT("S47 Midnight: washroom %d unlatched from inside"),I+1);
 			if(M->Audio) M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.5f,.Rate=.8f,.At=At});
-			SetDoor(I,true,FVector2D(P.X,P.Z),Partner,true);
+			SetDoor(I,true,LocalP,LocalPartner,true);
 		}
 		else
 		{
@@ -652,7 +658,7 @@ bool FS47MidnightBackrooms::UseDoor(const TOptional<FVector2D>& Partner,bool bWi
 		return true;
 	}
 	LatchedDoors&=~(1<<I);
-	SetDoor(I,(OpenDoors&(1<<I))==0,FVector2D(P.X,P.Z),Partner,true);
+	SetDoor(I,(OpenDoors&(1<<I))==0,LocalP,LocalPartner,true);
 	return true;
 }
 FS47Rect FS47MidnightBackrooms::LeafRect(int32 I,bool Open)
@@ -697,8 +703,7 @@ void FS47MidnightBackrooms::EasyUseSelfTest(TFunctionRef<void(bool,const FString
 bool FS47MidnightBackrooms::ClerkInside(int32 I) const
 {
 	if(!M.IsValid() || !M->Player) return false;
-	const FVector P=M->Player->Pos;
-	return HideRoomAt(FVector2D(P.X,P.Z))==I;
+	return HideRoomAt(FromWorldXZ(M->Player->Pos.X,M->Player->Pos.Z))==I;
 }
 int32 FS47MidnightBackrooms::HideRoomAt(const FVector2D& P)
 {
@@ -785,7 +790,7 @@ bool FS47MidnightBackrooms::SetDoor(int32 I,bool Open,const FVector2D& Clerk,con
 		}
 		DoorState(I,Open);
 		UE_LOG(LogTemp,Display,TEXT("S47 Midnight: easy use: %s %s by hand"),*DoorName(I),Open ? TEXT("opened") : TEXT("shut"));
-		if(M->Audio) M->Audio->Play(TEXT("door_metal"),.42f,S47Three::ToUE(At),1.12f);
+		if(M->Audio) M->Audio->Play(TEXT("door_metal"),.42f,ToWorldUE(At),1.12f);
 		return true;
 	}
 	auto InOpening=[&D](const FVector2D& P){
@@ -796,8 +801,42 @@ bool FS47MidnightBackrooms::SetDoor(int32 I,bool Open,const FVector2D& Clerk,con
 	};
 	if(InOpening(Clerk) || (Partner.IsSet() && InOpening(Partner.GetValue()))) return false;
 	DoorState(I,Open);
-	if(M->Audio) M->Audio->Play(TEXT("door_metal"),.42f,S47Three::ToUE(At),1.12f);
+	if(M->Audio) M->Audio->Play(TEXT("door_metal"),.42f,ToWorldUE(At),1.12f);
 	return true;
+}
+FVector FS47MidnightBackrooms::ToWorldUE(const FVector& LocalThree) const
+{
+	return Frame.TransformPosition(S47Three::ToUE(LocalThree));
+}
+FVector FS47MidnightBackrooms::FromWorldUE(const FVector& WorldUE) const
+{
+	return S47Three::ToThree(Frame.InverseTransformPosition(WorldUE));
+}
+FVector2D FS47MidnightBackrooms::ToWorldXZ(double X,double Z) const
+{
+	const FVector W=Frame.TransformPosition(S47Three::ToUE(X,ShopFloor,Z));
+	return FVector2D(W.X/100.,W.Y/100.);
+}
+FVector2D FS47MidnightBackrooms::FromWorldXZ(double WorldX,double WorldZ) const
+{
+	const FVector L=S47Three::ToThree(Frame.InverseTransformPosition(S47Three::ToUE(WorldX,ShopFloor+Frame.GetLocation().Z/100.,WorldZ)));
+	return FVector2D(L.X,L.Z);
+}
+FS47Rect FS47MidnightBackrooms::ToWorldRect(double X0,double X1,double Z0,double Z1,const FString& Id,bool bEnabled) const
+{
+	const FVector2D A=ToWorldXZ(X0,Z0), B=ToWorldXZ(X1,Z0), C=ToWorldXZ(X0,Z1), D=ToWorldXZ(X1,Z1);
+	return {
+		FMath::Min(FMath::Min(A.X,B.X),FMath::Min(C.X,D.X)),
+		FMath::Max(FMath::Max(A.X,B.X),FMath::Max(C.X,D.X)),
+		FMath::Min(FMath::Min(A.Y,B.Y),FMath::Min(C.Y,D.Y)),
+		FMath::Max(FMath::Max(A.Y,B.Y),FMath::Max(C.Y,D.Y)),
+		Id,
+		bEnabled
+	};
+}
+bool FS47MidnightBackrooms::InWorkAreaWorld(const FVector2D& WorldThreeXZ) const
+{
+	return InWorkArea(FromWorldXZ(WorldThreeXZ.X,WorldThreeXZ.Y));
 }
 bool FS47MidnightBackrooms::InWorkArea(const FVector2D& P)
 {
@@ -818,10 +857,16 @@ void FS47MidnightBackrooms::MirrorDoors(int32 Bits)
 }
 void FS47MidnightBackrooms::ClearGroundCover()
 {
-	const FBox2D Slabs[]={
+	const FBox2D LocalSlabs[]={
 		{{Rear,South},{Join,North}},
 		{{Rear-3.45,2074.9},{Rear+.06,2077.12}},
 		{{7961.9,2077.35},{Rear,2090.25}}};
+	FBox2D Slabs[3];
+	for(int32 I=0;I<3;++I)
+	{
+		const FS47Rect W=ToWorldRect(LocalSlabs[I].Min.X,LocalSlabs[I].Max.X,LocalSlabs[I].Min.Y,LocalSlabs[I].Max.Y,{});
+		Slabs[I]=FBox2D({W.MinX,W.MinZ},{W.MaxX,W.MaxZ});
+	}
 	if(M->Life) for(const auto& Flora:M->Life->Flora)
 	{
 		if(!Flora || Flora->Spec.Name!=TEXT("road")) continue;
@@ -946,73 +991,77 @@ bool FS47MidnightBackrooms::OpenOriginalWall()
 	auto* Comp=Station.Get();
 	UStaticMesh* Old=Comp?Comp->GetStaticMesh().Get():nullptr;
 	if(!Old) return false;
-	const bool bSeparatePump=Old->GetName()==TEXT("SM_CalicheStation_NoRegularPump");
-	// MODEL-LIFT (S47CalicheLift): the stripped variant (<name>_Lift, without the old counter, gondolas, cooler and ceiling channels) when
-	// s47.look.GasModels and a baked object's switch are on and it is imported; otherwise the same name as before
-	const FString Plain=bSeparatePump?TEXT("SM_CalicheBackyard_NoRegularPump"):TEXT("SM_CalicheBackyard");
-	const FString Name=S47CalicheLift::StationMeshFor(Plain,M.Get());
-	// (each material slot of the rear-build mesh by name on the station's; a stripped variant whose slots do not all match falls back
-	// to the plain mesh instead of leaving the night without its back rooms)
-	TArray<int32> Slots;
-	auto Compatible=[Old,&Slots](const UStaticMesh* Candidate)
-	{
-		Slots.Reset();
-		if(!Candidate) return false;
-		for(const auto& Slot:Candidate->GetStaticMaterials())
-		{
-			const int32 Index=Old->GetMaterialIndex(Slot.MaterialSlotName);
-			if(Index==INDEX_NONE) return false;
-			Slots.Add(Index);
-		}
-		return true;
-	};
-	auto* New=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/CalicheService/%s.%s"),*Name,*Name));
-	bool bCompatible=Compatible(New);
-	if(!bCompatible && Name!=Plain)
-	{
-		UE_LOG(LogTemp,Warning,TEXT("Caliche rear: %s has a material slot the station lacks; the night opens on %s (S47CalicheLift)"),*Name,*Plain);
-		New=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/CalicheService/%s.%s"),*Plain,*Plain));
-		bCompatible=Compatible(New);
-	}
-	if(!bCompatible) return false;
 	OriginalStation.Reset(Old);
 	OriginalMaterials.Reset();
 	for(int32 I=0;I<Comp->GetNumMaterials();++I) OriginalMaterials.Emplace(Comp->GetMaterial(I));
-	Comp->SetStaticMesh(New);
-	Comp->EmptyOverrideMaterials();
-	for(int32 I=0;I<Slots.Num();++I) Comp->SetMaterial(I,OriginalMaterials[Slots[I]].Get());
+	if(!Old->GetName().StartsWith(TEXT("SM_CalicheBackyard")))
+	{
+		const bool bSeparatePump=Old->GetName().Contains(TEXT("_NoRegularPump"));
+		// MODEL-LIFT (S47CalicheLift): the stripped variant (<name>_Lift, without the old counter, gondolas, cooler and ceiling channels) when
+		// s47.look.GasModels and a baked object's switch are on and it is imported; otherwise the same name as before
+		const FString Plain=bSeparatePump?TEXT("SM_CalicheBackyard_NoRegularPump"):TEXT("SM_CalicheBackyard");
+		const FString Name=S47CalicheLift::StationMeshFor(Plain,M.Get());
+		// (each material slot of the rear-build mesh by name on the station's; a stripped variant whose slots do not all match falls back
+		// to the plain mesh instead of leaving the night without its back rooms)
+		TArray<int32> Slots;
+		auto Compatible=[Old,&Slots](const UStaticMesh* Candidate)
+		{
+			Slots.Reset();
+			if(!Candidate) return false;
+			for(const auto& Slot:Candidate->GetStaticMaterials())
+			{
+				const int32 Index=Old->GetMaterialIndex(Slot.MaterialSlotName);
+				if(Index==INDEX_NONE) return false;
+				Slots.Add(Index);
+			}
+			return true;
+		};
+		auto* New=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/CalicheService/%s.%s"),*Name,*Name));
+		bool bCompatible=Compatible(New);
+		if(!bCompatible && Name!=Plain)
+		{
+			UE_LOG(LogTemp,Warning,TEXT("Caliche rear: %s has a material slot the station lacks; the night opens on %s (S47CalicheLift)"),*Name,*Plain);
+			New=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/CalicheService/%s.%s"),*Plain,*Plain));
+			bCompatible=Compatible(New);
+		}
+		if(!bCompatible) return false;
+		Comp->SetStaticMesh(New);
+		Comp->EmptyOverrideMaterials();
+		for(int32 I=0;I<Slots.Num();++I) Comp->SetMaterial(I,OriginalMaterials[Slots[I]].Get());
+	}
 
 	// The walking solver uses authored rectangles as well as the native mesh.
 	// Cut just the wall sections that correspond to the three physical openings.
 	ReplacedWalls.Reset();
-	auto& Colliders=M->Web->CollidersMutable(Road);
+	auto& Colliders=M->Web->CollidersMutable(WalkArea);
 	TArray<FS47Rect> Remainder;
 	Colliders.RemoveAll([&](const FS47Rect& R)
 	{
-		if(!R.Id.StartsWith(TEXT("prop:gasStation:")) || R.MinX>7973.23 || R.MaxX<Join) return false;
-		if(FMath::IsNearlyEqual(R.MinZ,2071.67,.03) && FMath::IsNearlyEqual(R.MaxZ,2076.63,.03))
+		if(!R.Id.StartsWith(TEXT("prop:gasStation:"))) return false;
+		const FVector2D L0=FromWorldXZ(R.MinX,R.MinZ), L1=FromWorldXZ(R.MaxX,R.MaxZ);
+		const double LMinX=FMath::Min(L0.X,L1.X), LMaxX=FMath::Max(L0.X,L1.X);
+		const double LMinZ=FMath::Min(L0.Y,L1.Y), LMaxZ=FMath::Max(L0.Y,L1.Y);
+		if(LMinX>7973.23 || LMaxX<Join) return false;
+		if(FMath::IsNearlyEqual(LMinZ,2071.67,.03) && FMath::IsNearlyEqual(LMaxZ,2076.63,.03))
 		{
 			ReplacedWalls.Add(R);
-			auto Shortened=R;
-			Shortened.MaxZ=AutoRackEnd;
-			Shortened.Id=Tag;
-			Remainder.Add(Shortened);
+			Remainder.Add(ToWorldRect(LMinX,LMaxX,LMinZ,AutoRackEnd,Tag));
 			return true;
 		}
-		double From=R.MinZ;
+		double From=LMinZ;
 		bool Cut=false;
 		for(int32 Index:{3,2,5})
 		{
 			const auto& D=Doors[Index];
 			const double Low=D.Z-D.Width*.5, High=D.Z+D.Width*.5;
-			if(R.MinZ>=High || R.MaxZ<=Low) continue;
-			if(From<Low) { auto A=R; A.MinZ=From; A.MaxZ=Low; A.Id=Tag; Remainder.Add(A); }
+			if(LMinZ>=High || LMaxZ<=Low) continue;
+			if(From<Low) Remainder.Add(ToWorldRect(LMinX,LMaxX,From,Low,Tag));
 			From=High;
 			Cut=true;
 		}
 		if(!Cut) return false;
 		ReplacedWalls.Add(R);
-		if(From<R.MaxZ) { auto A=R; A.MinZ=From; A.Id=Tag; Remainder.Add(A); }
+		if(From<LMaxZ) Remainder.Add(ToWorldRect(LMinX,LMaxX,From,LMaxZ,Tag));
 		return true;
 	});
 	Colliders.Append(Remainder);
@@ -1021,7 +1070,7 @@ bool FS47MidnightBackrooms::OpenOriginalWall()
 }
 void FS47MidnightBackrooms::RestoreOriginalWall()
 {
-	if(auto* Comp=Station.Get(); Comp && OriginalStation)
+	if(auto* Comp=Station.Get(); Comp && OriginalStation && Comp->GetStaticMesh()!=OriginalStation.Get())
 	{
 		Comp->SetStaticMesh(OriginalStation.Get());
 		Comp->EmptyOverrideMaterials();
@@ -1030,7 +1079,7 @@ void FS47MidnightBackrooms::RestoreOriginalWall()
 				Comp->SetMaterial(I,OriginalMaterials[I].Get());
 		Comp->MarkRenderStateDirty();
 	}
-	if(M.IsValid() && M->Web) M->Web->CollidersMutable(Road).Append(ReplacedWalls);
+	if(M.IsValid() && M->Web) M->Web->CollidersMutable(WalkArea).Append(ReplacedWalls);
 	Station.Reset(); OriginalMaterials.Reset(); OriginalStation.Reset(); ReplacedWalls.Reset();
 }
 
@@ -1076,14 +1125,16 @@ void FS47MidnightBackrooms::BuildRear()
 	bStaffRoomLook=bStaffRoom; // D320: before the first tube, so the parts room's budget is shared by all its tubes
 	auto Path=[this](double X0,double X1,double Z0,double Z1)
 	{
-		M->Web->ZonesMutable(Road).Add({X0-.30,X1+.30,Z0-.30,Z1+.30,Tag});
+		M->Web->ZonesMutable(WalkArea).Add(ToWorldRect(X0-.30,X1+.30,Z0-.30,Z1+.30,Tag));
 	};
 	Floor(Rear,Join+.13,South,Divide,ShopFloor,ShopFloor);
 	Floor(Rear,7967.18,Divide,North,Bay,Bay);
 	Floor(7968.45,Join+.13,Divide,North,Bay,Bay);
 	Floor(7967.18,7968.45,Divide+.91,North,Bay,Bay);
 	const double Landing=Rear-1.35, Apron=Rear-3.45;
-	const double Grade=M->Player->GroundAt(Apron,Doors[4].Z,ShopFloor);
+	const FVector2D ApronWorld=ToWorldXZ(Apron,Doors[4].Z);
+	const double FrameY=Frame.GetLocation().Z/100.;
+	const double Grade=M->Player->GroundAt(ApronWorld.X,ApronWorld.Y,ShopFloor+FrameY)-FrameY;
 	Floor(Landing,Rear,2074.90,2077.12,ShopFloor,ShopFloor,true);
 	Floor(Apron,Landing,2074.90,2077.12,Grade,ShopFloor,true);
 	Path(7961.1,Rear,2074.9,2092.20); Path(7961.1,7987.45,2087.75,2092.25);
@@ -1134,7 +1185,8 @@ void FS47MidnightBackrooms::BuildRear()
 		const double H=(I+1)*Rise;
 		Box({7967.815,ShopFloor+(H-.20)*.5,Z+Step*.5},{1.23,H+.20,Step},TEXT("ConcreteClean"),true);
 	}
-	AS47Props::AddFloor(7967.18,7968.45,Divide-.25,Divide+.91,ShopFloor,Bay,TEXT("z"),true,Tag);
+	const FS47Rect StairRect=ToWorldRect(7967.18,7968.45,Divide-.25,Divide+.91,Tag);
+	AS47Props::AddFloor(StairRect.MinX,StairRect.MaxX,StairRect.MinZ,StairRect.MaxZ,ShopFloor+FrameY,Bay+FrameY,TEXT("z"),true,Tag);
 
 	// The sinks and toilets reuse the original fixture interaction and water.
 	Cubicle(0); Cubicle(1);
@@ -1306,7 +1358,7 @@ UStaticMeshComponent* FS47MidnightBackrooms::PlaceItems(const TCHAR* Prefix,int3
 		{
 			// its walk block, enabled only while it shows (the old parts' blocks the other way)
 			const FString Id=FString::Printf(TEXT("%s:3a:%s"),Tag,It.Id);
-			M->Web->CollidersMutable(Road).Add({Where.X0,Where.X1,Where.Z0,Where.Z1,Id,false});
+			M->Web->CollidersMutable(WalkArea).Add(ToWorldRect(Where.X0,Where.X1,Where.Z0,Where.Z1,Id,false));
 			Dress.NewRect(Group,Id);
 		}
 	}
@@ -1490,7 +1542,23 @@ void FS47MidnightBackrooms::Start(US47Main* Owner)
 	Stop();
 	if(!Owner || !Owner->Web || !Owner->Player) return;
 	M=Owner;
-	Dress.Begin(Owner->Web.Get(),Road); // BACKROOMS-3A: in every mode (Tom 8 Dec: the station looks the same everywhere)
+	Frame=FTransform::Identity;
+	WalkArea=Road;
+	if(S47CountyMap::IsCountyE(Owner->Web->GetWorld()) && !S47CountyMap::IsFuelOrigin(Owner->Web->GetWorld()))
+	{
+		FTransform FuelT;
+		if(S47CountyMap::FindLayerTransform(Owner->Web->GetWorld(),S47CountyMap::Fuel,FuelT)) Frame=FuelT;
+		WalkArea=TEXT("saro");
+	}
+	if(auto* Root=NewObject<USceneComponent>(Owner->Web.Get()))
+	{
+		Owner->Web->AddInstanceComponent(Root);
+		Root->SetMobility(EComponentMobility::Movable);
+		Root->SetupAttachment(Owner->Web->GetRootComponent());
+		Root->RegisterComponent();
+		BackRoot=Root;
+	}
+	Dress.Begin(Owner->Web.Get(),*WalkArea); // BACKROOMS-3A: in every mode (Tom 8 Dec: the station looks the same everywhere)
 	if(!OpenOriginalWall())
 	{
 		UE_LOG(LogTemp,Error,TEXT("Caliche rear: station portal mesh missing or incompatible"));
@@ -1510,6 +1578,19 @@ void FS47MidnightBackrooms::Start(US47Main* Owner)
 	Dress.Step();
 	ApplyLights();
 	FinishExterior();
+	if(BackRoot.IsValid() && !Frame.Equals(FTransform::Identity))
+	{
+		auto AttachToRoot=[&](USceneComponent* C)
+		{
+			if(IsValid(C) && C->GetAttachParent()!=BackRoot.Get())
+				C->AttachToComponent(BackRoot.Get(),FAttachmentTransformRules::KeepWorldTransform);
+		};
+		for(const auto& P:Parts) AttachToRoot(P.Get());
+		for(const auto& P:EmergencyParts) AttachToRoot(P.Get());
+		for(const auto& P:EmergencyFixtures) AttachToRoot(P.Get());
+		BackRoot->SetWorldTransform(Frame);
+		for(int32 I=0;I<DoorCount;++I) DoorState(I,IsOpen(I));
+	}
 	ClearGroundCover();
 }
 
@@ -1536,9 +1617,9 @@ void FS47MidnightBackrooms::ApplyLights()
 		const bool Lit=HasPower && C.On;
 		if(auto* Toggle=C.Toggle.Get())
 		{
-			FRotator Pose=Toggle->GetComponentRotation();
+			FRotator Pose=Frame.InverseTransformRotation(Toggle->GetComponentRotation().Quaternion()).Rotator();
 			Pose.Pitch=C.On ? 21. : -21.;
-			Toggle->SetWorldRotation(Pose);
+			Toggle->SetWorldRotation((Frame.GetRotation()*Pose.Quaternion()).Rotator());
 		}
 		for(auto L:C.Lamps) if(L.IsValid()) L->SetVisibility(Lit);
 		if(I==Shop || I==Workshop)
@@ -1656,13 +1737,15 @@ void FS47MidnightBackrooms::Stop()
 	if(M.IsValid() && M->Web)
 	{
 		auto Ours=[](const FS47Rect& R){return R.Id.StartsWith(Tag);};
-		M->Web->ZonesMutable(Road).RemoveAll(Ours); M->Web->CollidersMutable(Road).RemoveAll(Ours);
+		M->Web->ZonesMutable(WalkArea).RemoveAll(Ours); M->Web->CollidersMutable(WalkArea).RemoveAll(Ours);
 		AS47Props::RemoveFloors(Tag);
 	}
 	RestoreOriginalWall();
 	S47MidnightStaffRoom::Forget(); // STAFF ROOM
 	for(int32 I=Parts.Num()-1;I>=0;--I) if(Parts[I].IsValid()) Parts[I]->DestroyComponent();
 	Parts.Reset(); OpenDoors=0; MirroredWater=0; LatchedDoors=0;
+	if(BackRoot.IsValid()) { BackRoot->DestroyComponent(); BackRoot.Reset(); }
+	Frame=FTransform::Identity; WalkArea=Road;
 	for(auto& Cubes:DoorCubes) Cubes.Reset(); // (MODEL-LIFT wave 2: the next night's BuildRear lists its own)
 	if(M.IsValid()) AS47Props::SetLitLampMask(TEXT("gasInsideTubes"),0u,true);
 	for(auto& C:Circuits) C=FCircuit{};
@@ -1704,13 +1787,16 @@ bool FS47MidnightBackrooms::DressCheck(const TCHAR* Mode,TArray<FString>& Lines)
 	// the new walk blocks: 3A's by a body's 0.25 m, the staff room's (and its fallback racks') by the 0.2 m its own self-test keeps
 	constexpr double Body=.25, StaffBody=.2;
 	TArray<FString> Blocked;
-	for(const FS47Rect& R:M->Web->CollidersMutable(Road))
+	for(const FS47Rect& R:M->Web->CollidersMutable(WalkArea))
 	{
 		const bool b3A=R.Id.Contains(TEXT(":3a:")), bStaff=R.Id.Contains(TEXT(":staff-"));
 		if(!R.bEnabled || (!b3A && !bStaff)) continue;
 		const double Gap=b3A ? Body : StaffBody;
 		for(const auto& P:Points)
-			if(P.Value.X>R.MinX-Gap && P.Value.X<R.MaxX+Gap && P.Value.Y>R.MinZ-Gap && P.Value.Y<R.MaxZ+Gap) Blocked.Add(P.Key+TEXT(" in ")+R.Id);
+		{
+			const FVector2D W=ToWorldXZ(P.Value.X,P.Value.Y);
+			if(W.X>R.MinX-Gap && W.X<R.MaxX+Gap && W.Y>R.MinZ-Gap && W.Y<R.MaxZ+Gap) Blocked.Add(P.Key+TEXT(" in ")+R.Id);
+		}
 	}
 	Check(Blocked.IsEmpty(),FString::Printf(TEXT("%d walk points clear of the new walk blocks by %.2f m (the staff room's by %.2f m)%s%s"),Points.Num(),Body,StaffBody,Blocked.IsEmpty()?TEXT(""):TEXT(": "),*FString::Join(Blocked,TEXT(", "))));
 	return bOk;

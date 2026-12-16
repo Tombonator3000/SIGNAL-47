@@ -1879,6 +1879,24 @@ double US47World::LandY(double X, double Z)
     if (S47SaroSave::InStationAt(M,FVector(X,0.,Z))) return Native;
     if (S47CountyMap::StationStructure(X,Z).IsSet())
      return US47Night::SaroFloorAt(M->Web,X,Z);
+    FTransform FuelFrame;
+    if (S47CountyMap::FindLayerTransform(M->Web->GetWorld(), S47CountyMap::Fuel, FuelFrame))
+    {
+     const FVector FuelThree = S47Three::ToThree(FuelFrame.InverseTransformPosition(S47Three::ToUE(X, 0., Z)));
+     const double Fx = FuelThree.X, Fz = FuelThree.Z, FuelBaseY = FuelFrame.GetLocation().Z / 100.0;
+     if (Fx >= 7965.4 && Fx <= 7983.2 && Fz >= 2065.8 && Fz <= 2088.2)
+     {
+      double LocalY = Fz < 2077.98 ? 5.446 : 6.158;
+      if (Fx >= 7967.15 && Fx <= 7968.50 && Fz >= 2077.65 && Fz <= 2078.95)
+      {
+       const double U = FMath::Clamp((Fz - 2077.65) / (2078.95 - 2077.65), 0.0, 1.0);
+       LocalY = FMath::Lerp(5.446, 6.158, U);
+      }
+      return FuelBaseY + LocalY;
+     }
+     if (Fx >= 7962.1 && Fx <= 7965.65 && Fz >= 2074.85 && Fz <= 2077.15 && Fx >= 7964.25)
+      return FuelBaseY + 5.446;
+    }
     FCountyGround::FSample Ground;
     const bool Found=Drive->County.Sample(X,Z,Ground, M && M->Player ? M->Player->FloorY : -500.);
     if (Found && Ground.bApproach) return Ground.Height;

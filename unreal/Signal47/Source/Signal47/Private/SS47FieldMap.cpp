@@ -1,4 +1,6 @@
 #include "SS47FieldMap.h"
+#include "S47CountyMap.h"
+#include "S47Three.h"
 #include "S47CaseTokens.h"
 #include "S47TextCritic.h"
 #include "S47CaseFieldTests.h"
@@ -31,6 +33,12 @@
 #include "SS47Widgets.h"
 
 #include "Algo/Reverse.h"
+#include "CollisionQueryParams.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/Level.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/IConsoleManager.h"
@@ -408,6 +416,59 @@ namespace S47FieldMapLocal
 				Sheet.Lines.Num(), Sheet.Labels.Num(), Sheet.Spots.Num(), Sheet.Streams.Num(), Sheet.PlayaR, Sheet.bHighWest ? TEXT("west ") : TEXT(""), Sheet.bHighEast ? TEXT("east") : TEXT(""), FeetOf(Sheet.Low), FeetOf(Sheet.High), Sheet.Millis, bHills ? TEXT("on") : TEXT("off"));
 		}
 		return Sheet;
+	}
+
+	bool CountyMapActive(const US47Main* Mn)
+	{
+		return Mn && Mn->Web && S47CountyMap::IsCountyE(Mn->Web->GetWorld());
+	}
+
+	FVector2D WorldUEToSheet(const FVector& WorldUE)
+	{
+		const FVector Three = S47Three::ToThree(WorldUE);
+		double Rx = Three.X, Rz = Three.Z;
+		S47OpenLand::RoadOf(TEXT("saro"), Three.X, Three.Z, Rx, Rz);
+		return FVector2D(Rx, Rz);
+	}
+
+	FVector SheetToWorldUE(double SheetX, double SheetZ, double ZCm = 0.0)
+	{
+		const FVector Three = S47OpenLand::FromRoad(TEXT("saro"), SheetX, SheetZ);
+		return FVector(Three.X * 100.0, Three.Z * 100.0, ZCm);
+	}
+
+	struct FCountyReliefCache
+	{
+		TWeakObjectPtr<UWorld> World;
+		FBox2D Bounds = FBox2D(ForceInit);
+		FReliefSheet Sheet;
+	};
+	FCountyReliefCache& CountyReliefCache() { static FCountyReliefCache Kept; return Kept; }
+
+	const FReliefSheet& CountyRelief(UWorld* World, const FBox2D& Bounds)
+	{
+		FCountyReliefCache& Cache = CountyReliefCache();
+		if (!World) return Cache.Sheet;
+		if (!Cache.Sheet.bBuilt || Cache.World.Get() != World || !Cache.Bounds.Min.Equals(Bounds.Min, 100.0) || !Cache.Bounds.Max.Equals(Bounds.Max, 100.0))
+		{
+			const double Span = FMath::Max(Bounds.Max.X - Bounds.Min.X, Bounds.Max.Y - Bounds.Min.Y);
+			const double Cell = FMath::Clamp(Span / 64.0, 40.0, 120.0);
+			FCollisionQueryParams Params(TEXT("S47CountyMapContours"), false);
+			BuildRelief(Cache.Sheet, [World, &Params](double X, double Z) -> double
+			{
+				FHitResult Hit;
+				const FVector Start = SheetToWorldUE(X, Z, 200000.0);
+				const FVector End = SheetToWorldUE(X, Z, -50000.0);
+				return World->LineTraceSingleByChannel(Hit, Start, End, ECC_WorldStatic, Params)
+					? double(Hit.ImpactPoint.Z) / 100.0
+					: 0.0;
+			}, Bounds.Min.X, Bounds.Min.Y, Bounds.Max.X, Bounds.Max.Y, Cell);
+			Cache.World = World;
+			Cache.Bounds = Bounds;
+			UE_LOG(LogS47FieldMap, Display, TEXT("S47: survey map Caliche_E contours: %d lines, %d labels, %d spots, %d streams (cell %.0f m, %.0f ms)"),
+				Cache.Sheet.Lines.Num(), Cache.Sheet.Labels.Num(), Cache.Sheet.Spots.Num(), Cache.Sheet.Streams.Num(), Cell, Cache.Sheet.Millis);
+		}
+		return Cache.Sheet;
 	}
 
 	// ---------- drawing ----------
@@ -924,10 +985,10 @@ void SS47FieldMap::Construct(const FArguments& InArgs)
 	auto& Kept = S47FieldMapLocal::Memory();
 	Sc = Kept.Scale;
 	Mid = Kept.Middle;
+	SurveyWorld();
 	// Opened after the player has moved: on them. Turned to another tab and back: where it was left.
 	if (View.bMe && FVector2D::Distance(Kept.LastMe, FVector2D(View.MeX, View.MeZ)) > 1.0) CentreOnMe();
 	Clamp();
-	SurveyWorld();
 	// D45-20261110 (Tom could not find the slip's mark): the first time the sheet opens after a new slip, it shows both the player (or
 	// SARO) and the slip's circle, so the circle is there to be seen; after that it opens as it always has.
 	{
@@ -963,9 +1024,18 @@ FVector2D SS47FieldMap::ToRoad(const FVector2D& Page) const { return S47FieldMap
 
 void SS47FieldMap::Clamp()
 {
-	Sc = FMath::Clamp(Sc, S47FieldMapLocal::ScaleLeast, S47FieldMapLocal::ScaleMost);
-	Mid.X = FMath::Clamp(Mid.X, S47OpenLand::RimX0, S47OpenLand::RimX1);
-	Mid.Y = FMath::Clamp(Mid.Y, S47OpenLand::RimZ0, S47OpenLand::RimZ1);
+	const double MinSc = bCountyE ? 0.06 : S47FieldMapLocal::ScaleLeast;
+	Sc = FMath::Clamp(Sc, MinSc, S47FieldMapLocal::ScaleMost);
+	if (bCountyE)
+	{
+		Mid.X = FMath::Clamp(Mid.X, CountyBounds.Min.X, CountyBounds.Max.X);
+		Mid.Y = FMath::Clamp(Mid.Y, CountyBounds.Min.Y, CountyBounds.Max.Y);
+	}
+	else
+	{
+		Mid.X = FMath::Clamp(Mid.X, S47OpenLand::RimX0, S47OpenLand::RimX1);
+		Mid.Y = FMath::Clamp(Mid.Y, S47OpenLand::RimZ0, S47OpenLand::RimZ1);
+	}
 	auto& Kept = S47FieldMapLocal::Memory();
 	Kept.Middle = Mid; Kept.Scale = Sc;
 	Invalidate(EInvalidateWidgetReason::Paint);
@@ -985,7 +1055,8 @@ void SS47FieldMap::CentreOnMe()
 void SS47FieldMap::ZoomAbout(double Factor, const FVector2D& Page)
 {
 	const FVector2D Before = ToRoad(Page);
-	Sc = FMath::Clamp(Sc * Factor, S47FieldMapLocal::ScaleLeast, S47FieldMapLocal::ScaleMost);
+	const double MinSc = bCountyE ? 0.06 : S47FieldMapLocal::ScaleLeast;
+	Sc = FMath::Clamp(Sc * Factor, MinSc, S47FieldMapLocal::ScaleMost);
 	Mid += Before - ToRoad(Page);
 	Clamp();
 }
@@ -1087,7 +1158,7 @@ FCursorReply SS47FieldMap::OnCursorQuery(const FGeometry& G, const FPointerEvent
 
 void SS47FieldMap::SurveyWorld() const
 {
-	Blocks.Reset(); Dishes.Reset(); DishIds.Reset(); Paths.Reset(); Features.Reset();
+	Blocks.Reset(); Dishes.Reset(); DishIds.Reset(); Paths.Reset(); Features.Reset(); CountyRoads.Reset(); CountyLabels.Reset();
 	double Sx = 0, Sz = 0;
 	if (S47OpenLand::RoadOf(TEXT("saro"), 9, 0, Sx, Sz)) { SaroAt = FVector2D(Sx, Sz); SaroZ = Sz; }
 	const auto Block = [](const FString& Area, double XMin, double XMax, double ZMin, double ZMax) -> FBox2D
@@ -1100,6 +1171,170 @@ void SS47FieldMap::SurveyWorld() const
 	// site's rooms and the ground round them have it (manifest walks, saro-local).
 	static const double SaroWalls[][4] = { { -6.75, 6.55, -5.95, 5.95 }, { -6.75, 2.65, 5.95, 11.15 }, { 12.65, 19.25, -6.05, 1.05 }, { 20.15, 39.05, -6.05, 5.95 } };
 	for (const auto& W4 : SaroWalls) { const FBox2D B = Block(TEXT("saro"), W4[0], W4[1], W4[2], W4[3]); if (B.bIsValid) Blocks.Add({ B }); }
+	US47Main* Mn = US47Main::Get(nullptr);
+	AS47Web* Web = Mn ? Mn->Web.Get() : nullptr;
+	bCountyE = S47FieldMapLocal::CountyMapActive(Mn);
+	if (bCountyE)
+	{
+		if (Web)
+		{
+			for (int32 I = 0; I < Web->DishCount(); ++I)
+			{
+				double X = 0, Z = 0;
+				if (S47OpenLand::RoadOf(TEXT("saro"), Web->DishX(I), Web->DishZ(I), X, Z)) { Dishes.Add(FVector2D(X, Z)); DishIds.Add(Web->DishId(I)); }
+			}
+			if (Web->HasWalkArea(TEXT("saro")))
+				for (const FS47Rect& Rc : Web->ZonesMutable(TEXT("saro")))
+				{
+					if (!Rc.Id.StartsWith(TEXT("fSpine")) && !Rc.Id.StartsWith(TEXT("fRow")) && !Rc.Id.StartsWith(TEXT("fSpur"))) continue;
+					const bool bLong = Rc.MaxX - Rc.MinX >= Rc.MaxZ - Rc.MinZ;
+					const double Cx = (Rc.MinX + Rc.MaxX) * .5, Cz = (Rc.MinZ + Rc.MaxZ) * .5;
+					double Ax = 0, Az = 0, Bx = 0, Bz = 0;
+					if (bLong) { S47OpenLand::RoadOf(TEXT("saro"), Rc.MinX, Cz, Ax, Az); S47OpenLand::RoadOf(TEXT("saro"), Rc.MaxX, Cz, Bx, Bz); }
+					else { S47OpenLand::RoadOf(TEXT("saro"), Cx, Rc.MinZ, Ax, Az); S47OpenLand::RoadOf(TEXT("saro"), Cx, Rc.MaxZ, Bx, Bz); }
+					Paths.Add({ FVector2D(Ax, Az), FVector2D(Bx, Bz) });
+				}
+		}
+		FBox2D Bounds(ForceInit);
+		Bounds += SaroAt;
+		for (const FVector2D& D : Dishes) Bounds += D;
+		if (UWorld* World = Web ? Web->GetWorld() : nullptr)
+		{
+			for (TActorIterator<AActor> It(World); It; ++It)
+			{
+				AActor* Actor = *It;
+				if (!IsValid(Actor)) continue;
+				FString ActorName = Actor->GetName();
+#if WITH_EDITOR
+				const FString ActorLabel = Actor->GetActorLabel();
+				if (!ActorLabel.IsEmpty()) ActorName = ActorLabel;
+#endif
+				if (!ActorName.Contains(TEXT("6B_Road"))) continue;
+				const bool bPrimary = ActorName.Contains(TEXT("main"), ESearchCase::IgnoreCase)
+					|| ActorName.Contains(TEXT("hwy"), ESearchCase::IgnoreCase)
+					|| ActorName.Contains(TEXT("highway"), ESearchCase::IgnoreCase)
+					|| ActorName.Contains(TEXT("caliche"), ESearchCase::IgnoreCase)
+					|| ActorName.Contains(TEXT("saro"), ESearchCase::IgnoreCase);
+				int32 HismPts = 0;
+				TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Hisms;
+				Actor->GetComponents(Hisms);
+				for (UHierarchicalInstancedStaticMeshComponent* Hism : Hisms)
+				{
+					if (!IsValid(Hism) || Hism->ComponentTags.Contains(FName(TEXT("CountyBandShoulder")))) continue;
+					const FString CompName = Hism->GetName();
+					if (CompName.Contains(TEXT("Shoulder"), ESearchCase::IgnoreCase) || CompName.Contains(TEXT("Verge"), ESearchCase::IgnoreCase)) continue;
+					FCountyRoad Seg;
+					Seg.bPrimary = bPrimary;
+					Seg.Name = ActorName;
+					FVector2D PrevRaw = FVector2D::ZeroVector;
+					bool bHasPrev = false;
+					const int32 Count = Hism->GetInstanceCount();
+					for (int32 I = 0; I < Count; ++I)
+					{
+						FTransform InstT;
+						if (!Hism->GetInstanceTransform(I, InstT, true)) continue;
+						const FVector2D Pt = S47FieldMapLocal::WorldUEToSheet(InstT.GetLocation());
+						Bounds += Pt;
+						++HismPts;
+						if (!bHasPrev)
+						{
+							Seg.Pts.Add(Pt);
+							PrevRaw = Pt;
+							bHasPrev = true;
+							continue;
+						}
+						if (FVector2D::DistSquared(Pt, PrevRaw) > 120.0 * 120.0)
+						{
+							if (Seg.Pts.Num() >= 1 && !Seg.Pts.Last().Equals(PrevRaw, 0.5)) Seg.Pts.Add(PrevRaw);
+							if (Seg.Pts.Num() >= 2) CountyRoads.Add(MoveTemp(Seg));
+							Seg = FCountyRoad();
+							Seg.bPrimary = bPrimary;
+							Seg.Name = ActorName;
+							Seg.Pts.Add(Pt);
+						}
+						else if (Seg.Pts.IsEmpty() || FVector2D::DistSquared(Pt, Seg.Pts.Last()) >= 25.0 * 25.0)
+						{
+							Seg.Pts.Add(Pt);
+						}
+						PrevRaw = Pt;
+					}
+					if (bHasPrev && Seg.Pts.Num() >= 1 && !Seg.Pts.Last().Equals(PrevRaw, 0.5)) Seg.Pts.Add(PrevRaw);
+					if (Seg.Pts.Num() >= 2) CountyRoads.Add(MoveTemp(Seg));
+				}
+				if (HismPts == 0)
+				{
+					TInlineComponentArray<UStaticMeshComponent*> Meshes;
+					Actor->GetComponents(Meshes);
+					FCountyRoad FallbackSeg;
+					FallbackSeg.bPrimary = bPrimary;
+					FallbackSeg.Name = ActorName;
+					for (UStaticMeshComponent* MeshComp : Meshes)
+					{
+						if (!IsValid(MeshComp) || MeshComp->IsA<UHierarchicalInstancedStaticMeshComponent>()) continue;
+						const FString CompName = MeshComp->GetName();
+						if (CompName.Contains(TEXT("Shoulder"), ESearchCase::IgnoreCase) || CompName.Contains(TEXT("Verge"), ESearchCase::IgnoreCase)) continue;
+						const FVector2D Pt = S47FieldMapLocal::WorldUEToSheet(MeshComp->GetComponentLocation());
+						Bounds += Pt;
+						if (FallbackSeg.Pts.IsEmpty() || FVector2D::DistSquared(Pt, FallbackSeg.Pts.Last()) >= 25.0 * 25.0) FallbackSeg.Pts.Add(Pt);
+					}
+					if (FallbackSeg.Pts.Num() >= 2) CountyRoads.Add(MoveTemp(FallbackSeg));
+				}
+			}
+			CountyLabels.Add({ SaroAt, TEXT("SARO"), TEXT("Radio Observatory"), true, true });
+			FTransform FuelT;
+			if (S47CountyMap::FindLayerTransform(World, S47CountyMap::Fuel, FuelT))
+			{
+				const FVector2D FuelPt = S47FieldMapLocal::WorldUEToSheet(FuelT.TransformPosition(S47Three::ToUE(7976.7, 5.446, 2074.5)));
+				CountyLabels.Add({ FuelPt, TEXT("C A L I C H E"), TEXT("Caliche Service"), true, false });
+				Bounds += FuelPt;
+				bool bAddedFuelBlock = false;
+				if (ULevel* FuelLevel = S47CountyMap::FindLayer(World, S47CountyMap::Fuel))
+				{
+					for (AActor* Actor : FuelLevel->Actors)
+					{
+						if (!IsValid(Actor)) continue;
+						TInlineComponentArray<UStaticMeshComponent*> Meshes;
+						Actor->GetComponents(Meshes);
+						for (UStaticMeshComponent* MeshComp : Meshes)
+						{
+							if (!IsValid(MeshComp) || !MeshComp->GetVisibleFlag() || !MeshComp->GetStaticMesh()) continue;
+							const FString MeshName = MeshComp->GetStaticMesh()->GetName();
+							if (MeshName.Contains(TEXT("Road"), ESearchCase::IgnoreCase) || MeshName.Contains(TEXT("Terrain"), ESearchCase::IgnoreCase)
+								|| MeshName.Contains(TEXT("Ground"), ESearchCase::IgnoreCase) || MeshName.Contains(TEXT("Plane"), ESearchCase::IgnoreCase)
+								|| MeshName.Contains(TEXT("Sky"), ESearchCase::IgnoreCase)) continue;
+							const FBox BoxUE = MeshComp->Bounds.GetBox();
+							const FVector SizeM = BoxUE.GetSize() / 100.0;
+							if (SizeM.X < 3.5 || SizeM.Y < 3.5 || SizeM.X > 45.0 || SizeM.Y > 45.0) continue;
+							const FVector2D P0 = S47FieldMapLocal::WorldUEToSheet(BoxUE.Min);
+							const FVector2D P1 = S47FieldMapLocal::WorldUEToSheet(BoxUE.Max);
+							const FBox2D Foot(FVector2D(FMath::Min(P0.X, P1.X), FMath::Min(P0.Y, P1.Y)),
+								FVector2D(FMath::Max(P0.X, P1.X), FMath::Max(P0.Y, P1.Y)));
+							Blocks.Add({ Foot, MeshName.Contains(TEXT("Church"), ESearchCase::IgnoreCase) });
+							Bounds += Foot;
+							bAddedFuelBlock = true;
+						}
+					}
+				}
+				if (!bAddedFuelBlock) Blocks.Add({ FBox2D(FuelPt - FVector2D(6, 8), FuelPt + FVector2D(6, 8)) });
+			}
+			FTransform RadioT;
+			if (S47CountyMap::FindLayerTransform(World, S47CountyMap::Radio, RadioT))
+			{
+				const FVector2D RadioPt = S47FieldMapLocal::WorldUEToSheet(RadioT.TransformPosition(S47Three::ToUE(8025.0, 5.4, 2036.0)));
+				CountyLabels.Add({ RadioPt, TEXT("1420 AM"), TEXT("Caliche Radio"), false, false });
+				Blocks.Add({ FBox2D(RadioPt - FVector2D(5, 6), RadioPt + FVector2D(5, 6)) });
+				Bounds += RadioPt;
+			}
+		}
+		if (View.bMe) Bounds += FVector2D(View.MeX, View.MeZ);
+		if (!Bounds.bIsValid) Bounds = FBox2D(FVector2D(-2200, -1400), FVector2D(2200, 3000));
+		Bounds = Bounds.ExpandBy(450.0);
+		const FVector2D BoundsSz = Bounds.GetSize();
+		if (BoundsSz.X < 1200.0) { const double MidX = Bounds.GetCenter().X; Bounds.Min.X = MidX - 600.0; Bounds.Max.X = MidX + 600.0; }
+		if (BoundsSz.Y < 1200.0) { const double MidY = Bounds.GetCenter().Y; Bounds.Min.Y = MidY - 600.0; Bounds.Max.Y = MidY + 600.0; }
+		CountyBounds = Bounds;
+		return;
+	}
 	// Mesa Diner is walls too (the diner area's colliders, road-local).
 	Blocks.Add({ FBox2D(FVector2D(-28.05, 1990.95), FVector2D(-18.05, 2008.95)) });
 	// Caliche's buildings, road-local, as the web export's town stood them (its colliders) and the native town and CalicheAccess
@@ -1123,8 +1358,6 @@ void SS47FieldMap::SurveyWorld() const
 	{
 		Blocks.Add({ FBox2D(FVector2D(21, 2091), FVector2D(35, 2100)) }); // the white board church
 	}
-	US47Main* Mn = US47Main::Get(nullptr);
-	AS47Web* Web = Mn ? Mn->Web.Get() : nullptr;
 	// M4's temporary boxes (S47TownSites; the sheet is Freeform's): drawn as the buildings they stand for, from their one table.
 	for (const FBox2D& Temp : S47TownSites::SolidFootprints(Web)) Blocks.Add({ Temp });
 	if (S47FarmBuildings::Available()) for (const FBox2D& Plot : S47FarmBuildings::Plots()) Blocks.Add({ Plot });
@@ -1195,9 +1428,14 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 	const auto Visible = [&Shown](double X, double Z, double Slack) { return X >= Shown.Min.X - Slack && X <= Shown.Max.X + Slack && Z >= Shown.Min.Y - Slack && Z <= Shown.Max.Y + Slack; };
 
 	Out.PushClip(FSlateClippingZone(Pg.ToPaintGeometry(FVector2f(float(FrameR - FrameL), float(FrameB - FrameT)), FSlateLayoutTransform(FVector2f(float(FrameL), float(FrameT))))));
+	const US47Main* PaintMain = US47Main::Get(nullptr);
 	// Off the land: nothing surveyed. A little darker past the rim's fence.
 	{
-		const FVector2f A = OnPage(S47OpenLand::RimX0, S47OpenLand::RimZ0), B = OnPage(S47OpenLand::RimX1, S47OpenLand::RimZ1);
+		const double BoundX0 = bCountyE ? CountyBounds.Min.X : S47OpenLand::RimX0;
+		const double BoundZ0 = bCountyE ? CountyBounds.Min.Y : S47OpenLand::RimZ0;
+		const double BoundX1 = bCountyE ? CountyBounds.Max.X : S47OpenLand::RimX1;
+		const double BoundZ1 = bCountyE ? CountyBounds.Max.Y : S47OpenLand::RimZ1;
+		const FVector2f A = OnPage(BoundX0, BoundZ0), B = OnPage(BoundX1, BoundZ1);
 		const FLinearColor Beyond = Hue(0xe6dfcd);
 		const float L0 = float(FrameL), T0f = float(FrameT), Wf = float(FrameR - FrameL);
 		Pen.Fill(FVector2f(L0, T0f), FVector2f(Wf, FMath::Max(0.f, A.Y - T0f)), Beyond, LPaper);
@@ -1206,6 +1444,7 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 		Pen.Fill(FVector2f(B.X, A.Y), FVector2f(FMath::Max(0.f, float(FrameR) - B.X), B.Y - A.Y), Beyond, LPaper);
 	}
 	// Caliche's built-up tint, as a quadrangle shades a town.
+	if (!bCountyE)
 	{
 		const auto& Town = S47RoadShape::TOWN();
 		const FVector2f A = OnPage(Town.West, Town.Z0), B = OnPage(Town.East, Town.Z1);
@@ -1213,7 +1452,9 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 	}
 
 	// ---- contours ----
-	const FReliefSheet& Hills = Relief();
+	const FReliefSheet& Hills = (bCountyE && PaintMain && PaintMain->Web && PaintMain->Web->GetWorld())
+		? CountyRelief(PaintMain->Web->GetWorld(), CountyBounds)
+		: Relief();
 	// The shaded relief: blocks of the grid, at least 12 page units a side, only where the slope turns from or to the light.
 	if (Hills.GridW > 2)
 	{
@@ -1299,6 +1540,7 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 			for (const FVector2f& Q : Wash.P) Way.Add(OnPage(Q.X, Q.Y));
 			Pen.Dashed(Way, Water(.75f), 1.2f, LRoad, { 10, 3, 2, 3 });
 		}
+	if (!bCountyE)
 	{
 		TArray<FVector2f> Wash;
 		for (double Z = -100; Z <= S47OpenLand::RimZ1; Z += 40) Wash.Add(OnPage(-330 - .25 * (Z - 500), Z));
@@ -1313,53 +1555,68 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 		Pen.Lines(Way, Ink(), Thick + 2.2f, Lr);
 		Pen.Lines(Way, FillCol, Thick, Lr + 1);
 	};
-	// The state highway: red, cased.
+	if (bCountyE)
 	{
-		const double North = FMath::Max(double(S47RoadTerrain::HWY.Z0), double(S47OpenLand::RimZ0)), South = FMath::Min(double(S47RoadTerrain::HWY.Z1), double(S47OpenLand::RimZ1));
-		TArray<FVector2f> HwyPts;
-		for (double Z = North; Z < South; Z += 40.0) HwyPts.Add(OnPage(S47RoadTerrain::HighwayCenterX(Z), Z));
-		HwyPts.Add(OnPage(S47RoadTerrain::HighwayCenterX(South), South));
-		Cased(HwyPts, FMath::Max(3.2f, float(9.6 * Sc)), Survey(1.f), LRoad);
-		const double LabelZ = FMath::Clamp((Shown.Min.Y + Shown.Max.Y) * .5 + 420 / Sc, North + 100, South - 100);
-		if (Visible(S47RoadTerrain::HighwayCenterX(LabelZ), LabelZ, 0)) Pen.Text(TEXT("STATE HIGHWAY"), OnPage(S47RoadTerrain::HighwayCenterX(LabelZ), LabelZ) + FVector2f(-FMath::Max(10.f, float(6 * Sc)) - 8.f, 0), Printed(17), Ink(), LWords, .5f, 1.f, true, -90.f);
+		Pen.Dashed({ OnPage(CountyBounds.Min.X, CountyBounds.Min.Y), OnPage(CountyBounds.Max.X, CountyBounds.Min.Y), OnPage(CountyBounds.Max.X, CountyBounds.Max.Y), OnPage(CountyBounds.Min.X, CountyBounds.Max.Y), OnPage(CountyBounds.Min.X, CountyBounds.Min.Y) }, Ink(), 1.f, LRoad, { 7, 4 });
+		for (const FCountyRoad& Rd : CountyRoads)
+		{
+			TArray<FVector2f> Way;
+			Way.Reserve(Rd.Pts.Num());
+			for (const FVector2D& Pt : Rd.Pts) Way.Add(OnPage(Pt.X, Pt.Y));
+			if (Rd.bPrimary) Cased(Way, FMath::Max(3.0f, float(8.5 * Sc)), Survey(1.f), LRoad);
+			else Cased(Way, FMath::Max(1.8f, float(4.2 * Sc)), Paper(), LRoad);
+		}
 	}
-	// SARO's service road, off the highway and round to the pad (S47Flow OnRoad, saro-local).
+	else
 	{
-		TArray<FVector2f> Way;
-		const auto Add = [&Way, &OnPage](double Sx, double Sz) { double X = 0, Z = 0; S47OpenLand::RoadOf(TEXT("saro"), Sx, Sz, X, Z); Way.Add(OnPage(X, Z)); };
-		Add(-24, 24.5); Add(5.8, 24.5);
-		for (int32 I = 1; I <= 6; ++I) { const double A = HALF_PI * I / 6; Add(5.8 + 4 * FMath::Sin(A), 20.5 + 4 * FMath::Cos(A)); }
-		Add(9.8, 16.6);
-		Cased(Way, FMath::Max(2.2f, float(5 * Sc)), Paper(), LRoad);
-	}
-	// The ranch road to the Alderete place.
-	{
-		TArray<FVector2f> Way;
-		for (double X = 6; X <= S47RoadTerrain::RANCH_TO; X += 12) Way.Add(OnPage(X, S47RoadTerrain::RanchZ(X)));
-		Cased(Way, FMath::Max(2.f, float(4 * Sc)), Paper(), LRoad);
-	}
-	// The old road's first stretch east, across from the diner.
-	{
-		const auto& Stub = S47RoadTerrain::OldStub();
-		TArray<FVector2f> Way;
-		for (const auto& Q : Stub) Way.Add(OnPage(Q.X, Q.Z));
-		// Unnamed on this sheet: a county road east, as far as the survey went.
-		Cased(Way, FMath::Max(2.f, float(6.4 * Sc)), Paper(), LRoad);
-	}
-	// The survey track out to STATION 01: unimproved, dashed.
-	{
-		TArray<FVector2f> Way;
-		for (const FVector2D& Q : S47RoadTerrain::Track().Pts) Way.Add(OnPage(Q.X, Q.Y));
-		if (Sc >= 2) Pen.Lines(Way, Paper(), float(4.6 * Sc), LRoad);
-		Pen.Dashed(Way, Ink(), 1.5f, LRoad + 1, { 9, 5 });
-	}
-	// Fences: the rim's, and STATION 01's.
-	{
-		Pen.Dashed({ OnPage(S47OpenLand::RimX0, S47OpenLand::RimZ0), OnPage(S47OpenLand::RimX1, S47OpenLand::RimZ0), OnPage(S47OpenLand::RimX1, S47OpenLand::RimZ1), OnPage(S47OpenLand::RimX0, S47OpenLand::RimZ1), OnPage(S47OpenLand::RimX0, S47OpenLand::RimZ0) }, Ink(), 1.f, LRoad, { 7, 4 });
-		const S47Geo::FFence& Gate = S47Geo::STATION_FENCE;
-		TArray<FVector2f> Wire;
-		for (const FVector2D& Cr : { FVector2D(Gate.X0, Gate.Z0), FVector2D(Gate.X1, Gate.Z0), FVector2D(Gate.X1, Gate.Z1), FVector2D(Gate.X0, Gate.Z1), FVector2D(Gate.X0, Gate.Z0) }) { const S47Geo::FXZ Q = S47Geo::StationToRoad(Cr.X, Cr.Y); Wire.Add(OnPage(Q.X, Q.Z)); }
-		Pen.Dashed(Wire, Ink(), 1.f, LRoad, { 5, 3 });
+		// The state highway: red, cased.
+		{
+			const double North = FMath::Max(double(S47RoadTerrain::HWY.Z0), double(S47OpenLand::RimZ0)), South = FMath::Min(double(S47RoadTerrain::HWY.Z1), double(S47OpenLand::RimZ1));
+			TArray<FVector2f> HwyPts;
+			for (double Z = North; Z < South; Z += 40.0) HwyPts.Add(OnPage(S47RoadTerrain::HighwayCenterX(Z), Z));
+			HwyPts.Add(OnPage(S47RoadTerrain::HighwayCenterX(South), South));
+			Cased(HwyPts, FMath::Max(3.2f, float(9.6 * Sc)), Survey(1.f), LRoad);
+			const double LabelZ = FMath::Clamp((Shown.Min.Y + Shown.Max.Y) * .5 + 420 / Sc, North + 100, South - 100);
+			if (Visible(S47RoadTerrain::HighwayCenterX(LabelZ), LabelZ, 0)) Pen.Text(TEXT("STATE HIGHWAY"), OnPage(S47RoadTerrain::HighwayCenterX(LabelZ), LabelZ) + FVector2f(-FMath::Max(10.f, float(6 * Sc)) - 8.f, 0), Printed(17), Ink(), LWords, .5f, 1.f, true, -90.f);
+		}
+		// SARO's service road, off the highway and round to the pad (S47Flow OnRoad, saro-local).
+		{
+			TArray<FVector2f> Way;
+			const auto Add = [&Way, &OnPage](double Sx, double Sz) { double X = 0, Z = 0; S47OpenLand::RoadOf(TEXT("saro"), Sx, Sz, X, Z); Way.Add(OnPage(X, Z)); };
+			Add(-24, 24.5); Add(5.8, 24.5);
+			for (int32 I = 1; I <= 6; ++I) { const double A = HALF_PI * I / 6; Add(5.8 + 4 * FMath::Sin(A), 20.5 + 4 * FMath::Cos(A)); }
+			Add(9.8, 16.6);
+			Cased(Way, FMath::Max(2.2f, float(5 * Sc)), Paper(), LRoad);
+		}
+		// The ranch road to the Alderete place.
+		{
+			TArray<FVector2f> Way;
+			for (double X = 6; X <= S47RoadTerrain::RANCH_TO; X += 12) Way.Add(OnPage(X, S47RoadTerrain::RanchZ(X)));
+			Cased(Way, FMath::Max(2.f, float(4 * Sc)), Paper(), LRoad);
+		}
+		// The old road's first stretch east, across from the diner.
+		{
+			const auto& Stub = S47RoadTerrain::OldStub();
+			TArray<FVector2f> Way;
+			for (const auto& Q : Stub) Way.Add(OnPage(Q.X, Q.Z));
+			// Unnamed on this sheet: a county road east, as far as the survey went.
+			Cased(Way, FMath::Max(2.f, float(6.4 * Sc)), Paper(), LRoad);
+		}
+		// The survey track out to STATION 01: unimproved, dashed.
+		{
+			TArray<FVector2f> Way;
+			for (const FVector2D& Q : S47RoadTerrain::Track().Pts) Way.Add(OnPage(Q.X, Q.Y));
+			if (Sc >= 2) Pen.Lines(Way, Paper(), float(4.6 * Sc), LRoad);
+			Pen.Dashed(Way, Ink(), 1.5f, LRoad + 1, { 9, 5 });
+		}
+		// Fences: the rim's, and STATION 01's.
+		{
+			Pen.Dashed({ OnPage(S47OpenLand::RimX0, S47OpenLand::RimZ0), OnPage(S47OpenLand::RimX1, S47OpenLand::RimZ0), OnPage(S47OpenLand::RimX1, S47OpenLand::RimZ1), OnPage(S47OpenLand::RimX0, S47OpenLand::RimZ1), OnPage(S47OpenLand::RimX0, S47OpenLand::RimZ0) }, Ink(), 1.f, LRoad, { 7, 4 });
+			const S47Geo::FFence& Gate = S47Geo::STATION_FENCE;
+			TArray<FVector2f> Wire;
+			for (const FVector2D& Cr : { FVector2D(Gate.X0, Gate.Z0), FVector2D(Gate.X1, Gate.Z0), FVector2D(Gate.X1, Gate.Z1), FVector2D(Gate.X0, Gate.Z1), FVector2D(Gate.X0, Gate.Z0) }) { const S47Geo::FXZ Q = S47Geo::StationToRoad(Cr.X, Cr.Y); Wire.Add(OnPage(Q.X, Q.Z)); }
+			Pen.Dashed(Wire, Ink(), 1.f, LRoad, { 5, 3 });
+		}
 	}
 
 	// ---- the array, the buildings, the land's own features ----
@@ -1396,7 +1653,7 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 			Pen.Lines({ Crest - FVector2f(4, 7), Crest - FVector2f(-4, 7) }, Ink(), 1.4f, LBuilt);
 		}
 	}
-	if (S47Convent::Present() && Sc >= .5 && Visible(16.5, 2095.5, 20))
+	if (!bCountyE && S47Convent::Present() && Sc >= .5 && Visible(16.5, 2095.5, 20))
 	{
 		// Low forecourt wall with its west gate gap before the mission church's nave.
 		Pen.Lines({ OnPage(21, 2089.5), OnPage(12, 2089.5), OnPage(12, 2094.2) }, Ink(), 1.1f, LBuilt);
@@ -1417,7 +1674,7 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 			Pen.Text(TEXT("Playa"), Pc, Italic(16), Water(1.f), LWords, .5f, .5f);
 		}
 	}
-	if (Sc >= .16)
+	if (!bCountyE && Sc >= .16)
 		for (double Bz = -1500; Bz <= 3000; Bz += 1000)
 		{
 			if (!Visible(0, Bz, 0)) continue;
@@ -1481,6 +1738,20 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 		const FVector2f TopLeft = At - FVector2f(Size.X * AlignX, Size.Y * AlignY);
 		Occupied.Add(FBox2f(TopLeft, TopLeft + Size));
 	};
+	if (bCountyE)
+	{
+		if (Dishes.Num()) { FVector2D Sum = FVector2D::ZeroVector; for (const FVector2D& Dish : Dishes) Sum += Dish; Sum /= Dishes.Num(); Name(TEXT("Antenna array"), Sum.X, Sum.Y, FVector2f(0, -8), Italic(16), .5f, 1.f, Revised()); }
+		const FVector2f Beside(FMath::Max(14.f, float(36 * Sc)), 0);
+		for (const FCountyLabel& Lbl : CountyLabels)
+		{
+			const FLinearColor Col = Lbl.bPurple ? Revised() : Ink();
+			const int32 SizePx = Lbl.bMajor ? 22 : 17;
+			Name(Lbl.Title, Lbl.At.X, Lbl.At.Y, Beside, Printed(SizePx), 0.f, Lbl.Sub.IsEmpty() ? .5f : 1.f, Col);
+			if (!Lbl.Sub.IsEmpty())
+				Name(Lbl.Sub, Lbl.At.X, Lbl.At.Y, Beside + FVector2f(0, 2), Italic(16), 0.f, 0.f, Col);
+		}
+	}
+	else
 	{
 		const FVector2f Beside(FMath::Max(14.f, float(36 * Sc)), 0);
 		Name(TEXT("SARO"), SaroAt.X, SaroAt.Y, Beside, Printed(22), 0.f, 1.f, Revised());
@@ -1536,7 +1807,7 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 		const S47FieldMap::FSlipCircle* Ring = Sec.bFrom ? nullptr : Circles.FindByPredicate([&Sec](const S47FieldMap::FSlipCircle& Cc) { return Cc.Label == Sec.Label; });
 		// D45-20261110 (Tom's d45 map: "D1 12:28" in section 31, far south of the land): the lines end at the rim, or at the slip's circle,
 		// never 9 km out; dotted, so they are not read as the printed fence line (7, 4). The label goes by the circle, or on the land.
-		const auto Reach = [Origin, Ring](double Deg) { const double Rim = S47FieldMap::RimReach(Origin, Deg); return Ring ? FMath::Min(Rim, FVector2D::Distance(Origin, FVector2D(Ring->X, Ring->Z))) : Rim; };
+		const auto Reach = [this, Origin, Ring](double Deg) { const double Rim = bCountyE ? FMath::Max(CountyBounds.GetSize().X, CountyBounds.GetSize().Y) : S47FieldMap::RimReach(Origin, Deg); return Ring ? FMath::Min(Rim, FVector2D::Distance(Origin, FVector2D(Ring->X, Ring->Z))) : Rim; };
 		const auto Ray = [this, Origin, &Reach](double Deg) { const double A = FMath::DegreesToRadians(Deg), Len = Reach(Deg); return ToPage(Origin.X + FMath::Sin(A) * Len, Origin.Y - FMath::Cos(A) * Len); };
 		const FVector2D From = ToPage(Origin.X, Origin.Y);
 		for (const double D : { Sec.Az - Sec.Spread, Sec.Az + Sec.Spread }) Pen.Dashed({ F2(From), F2(Ray(D)) }, Line, 1.2f, LPencil, { 2, 5 });

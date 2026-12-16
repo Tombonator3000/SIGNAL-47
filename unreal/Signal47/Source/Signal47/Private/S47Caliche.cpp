@@ -26,6 +26,7 @@
 #include "S47TownHumour.h"
 #include "S47Townsfolk.h"
 #include "S47World.h"
+#include "S47CountyMap.h"
 #include "Widgets/SBoxPanel.h"
 #include "HAL/IConsoleManager.h"
 
@@ -268,7 +269,7 @@ FS47Caliche::FS47Caliche(US47Main* InM, FS47Town* InTown) : M(InM), Town(InTown)
 	EarlDialogue->SetEnabled(M->Flow ? M->Flow->bArtBell : true);
 	BindTown();
 }
-bool FS47Caliche::Here() const { return M->World && M->World->Area == TEXT("diner"); }
+bool FS47Caliche::Here() const { return M->World && (M->World->Area == TEXT("diner") || (M->Web && S47CountyMap::IsCountyE(M->Web->GetWorld()) && M->World->Area == TEXT("saro"))); }
 double FS47Caliche::Day() const { return FMath::Fmod(FMath::Fmod(M->Story->Clock(), 86400.) + 86400., 86400.); }
 void FS47Caliche::Save() const { if (M->Mode == US47Main::EMode::Play) M->RequestAutosave(false); }
 void FS47Caliche::Once(const FString& Id, const FString& Text)
@@ -282,6 +283,11 @@ void FS47Caliche::BindTown()
 	auto Add = [this](const TCHAR* Id, TFunction<FString()> Label, TFunction<void()> Use, TFunction<FString()> Examine = {}, double Range = 2.6)
 	{
 		const FS47Obj Object = Town->Proxy(Id); if (!Object) return;
+		if (FCString::Strcmp(Id, TEXT("gasDoor")) == 0 && M && M->Web && S47CountyMap::IsCountyE(M->Web->GetWorld()))
+		{
+			const int32 DoorNode = AS47Props::PlacedNode(TEXT("gasDoor"));
+			if (DoorNode >= 0) M->Web->MarkUsable(DoorNode, TEXT("town:gasDoor"));
+		}
 		FS47Interactable I; I.Id = FString(TEXT("town:")) + Id; I.Object = Object; I.Range = Range;
 		const FString AccessId(Id);
         I.Label = [this, Label, AccessId]

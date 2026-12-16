@@ -157,6 +157,20 @@ namespace
  // parcel on the floor at the counter's front: the 3278 terminal and the reader stand where they lay (D5, the green card's source)
  bool ShopClearOfTill=false;
  FVector SupplyCentre(const FSupplyShelfSlot& Slot){return Slot.Centre+FVector(SupplyShelfDX,0,0);}
+ FVector FuelToWorld(const US47Main* Main,const FVector& LocalThree)
+ {
+  FTransform FuelFrame;
+  if(Main&&Main->Web&&S47CountyMap::IsCountyE(Main->Web->GetWorld())&&S47CountyMap::FindLayerTransform(Main->Web->GetWorld(),S47CountyMap::Fuel,FuelFrame))
+   return S47Three::ToThree(FuelFrame.TransformPosition(S47Three::ToUE(LocalThree)));
+  return LocalThree;
+ }
+ FVector WorldToFuel(const US47Main* Main,const FVector& WorldThree)
+ {
+  FTransform FuelFrame;
+  if(Main&&Main->Web&&S47CountyMap::IsCountyE(Main->Web->GetWorld())&&S47CountyMap::FindLayerTransform(Main->Web->GetWorld(),S47CountyMap::Fuel,FuelFrame))
+   return S47Three::ToThree(FuelFrame.InverseTransformPosition(S47Three::ToUE(WorldThree)));
+  return WorldThree;
+ }
  constexpr TCHAR SupplyShelfPrefix[]=TEXT("ff:shelf:");
  constexpr TCHAR SupplyReturnPrefix[]=TEXT("ff:shelf-return:");
  constexpr int32 ShelfPickLimit=3;
@@ -484,17 +498,18 @@ FVector FS47FreeformWorld::ShopPoint() const
 {
  // Native gas_station/src/gs_interior.py: existing L-counter, floor 5.446 m.
  // (ONE-STATION: 7980.90 to 7981.37 is clear between the pad and the reader; the terminal stands from about 7981.95)
- return ShopClearOfTill?FVector(7981.135,6.506,2070.1):FVector(7981.8,6.506,2070.1);
+ return FuelToWorld(M,ShopClearOfTill?FVector(7981.135,6.506,2070.1):FVector(7981.8,6.506,2070.1));
 }
 // (ONE-STATION: on the counter's long run by its corner, x 7979.22 to 7980.01, past the pistol tray and short of the PAY HERE card's clear
 // patch from z 2072.75: the text says it is on the shop counter, and it is)
-FVector FS47FreeformWorld::ParcelShopPoint() const{return ShopClearOfTill?FVector(7979.615,6.556,2070.70):FVector(7982.4,6.556,2070.1);}
+FVector FS47FreeformWorld::ParcelShopPoint() const{return FuelToWorld(M,ShopClearOfTill?FVector(7979.615,6.556,2070.70):FVector(7982.4,6.556,2070.1));}
 bool FS47FreeformWorld::InsideShop() const
 {
  if(!Ready()||!M->World||M->World->bDriving)return false;
- if(M->Web->Area()!=TEXT("road")&&M->Web->Area()!=TEXT("diner"))return false;
- const FVector P=M->Player->Pos;
- return P.X>=7973.3&&P.X<=7982.7&&P.Z>=2066.3&&P.Z<=2077.5&&FMath::Abs(M->Player->FloorY-5.446)<.3;
+ const bool bCountyE=S47CountyMap::IsCountyE(M->Web->GetWorld());
+ if(M->Web->Area()!=TEXT("road")&&M->Web->Area()!=TEXT("diner")&&!(bCountyE&&M->Web->Area()==TEXT("saro")))return false;
+ const FVector P=WorldToFuel(M,FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z));
+ return P.X>=7973.3&&P.X<=7982.7&&P.Z>=2066.3&&P.Z<=2077.5&&FMath::Abs(P.Y-5.446)<.3;
 }
 bool FS47FreeformWorld::AtShopCounter() const
 {
@@ -508,7 +523,7 @@ void FS47FreeformWorld::SetPickedSupplyCount(const FString& Id,int32 Count)
 bool FS47FreeformWorld::UseSupplyShelf(const FString& Id,bool bReturn)
 {
  const FSupplyShelfSlot* Slot=FindSupplySlot(Id);
- if(!Slot||!InsideShop()||!Near(SupplyCentre(*Slot),1.60))return false;
+ if(!Slot||!InsideShop()||!Near(FuelToWorld(M,SupplyCentre(*Slot)),1.60))return false;
  const int32 Count=PickedSupplies.FindRef(Id);
  if(bReturn)
  {
@@ -571,7 +586,7 @@ FVector FS47FreeformWorld::InteractionPoint(const FString& Id) const
  if(Id==TEXT("ff:logger-b"))return LoggerPoint(1);
  if(Id==TEXT("ff:pump")||Id==TEXT("town:pumps"))return PumpPoint();
  if(Id.StartsWith(SupplyShelfPrefix))
-  if(const FSupplyShelfSlot* Slot=FindSupplySlot(Id.Mid(UE_ARRAY_COUNT(SupplyShelfPrefix)-1)))return SupplyCentre(*Slot);
+  if(const FSupplyShelfSlot* Slot=FindSupplySlot(Id.Mid(UE_ARRAY_COUNT(SupplyShelfPrefix)-1)))return FuelToWorld(M,SupplyCentre(*Slot));
  if(Id==TEXT("ff:shop"))return ShopPoint();
  if(Id==TEXT("ff:bench"))return BenchAt+FVector(0,.90,0);
  if(Id==TEXT("ff:depot"))return DepotAt+FVector(0,.90,0);
@@ -1113,11 +1128,12 @@ bool FS47FreeformWorld::Build()
  BenchSample=Model(TEXT("FreeformBenchSampleHolder"),TEXT("/Game/EastWing/Props/Extras/SM_EW_SampleHolder.SM_EW_SampleHolder"),SampleAt+FVector(.03,CaseTop,.05),.15,Saro);
  if(!BenchSample)BenchSample=Box(TEXT("FreeformBenchSampleHolder"),SampleAt+FVector(.03,CaseTop+.06,.05),FVector(.15,.045,.12),0x9f9b89,Saro);
  M->Web->MarkUsable(BenchLamp.I,TEXT("ff:bench"));M->Web->MarkUsable(BenchSample.I,TEXT("ff:sample"));
+ const int32 ShopParent=S47CountyMap::IsCountyE(M->Web->GetWorld())?Saro:Road;
  ShopClearOfTill=S47OneStation::Wants(S47OneStation::EPart::Fixtures); // ONE-STATION: the till's own kit stands on the counter in every mode
- Shop=Box(TEXT("FreeformGasSupplyCard"),ShopPoint(),FVector(.44,.20,.025),0x243d35,Road,TEXT("ff:shop"));
- Box(TEXT("FreeformGasSupplyFoot"),ShopPoint()+FVector(0,-.098,0),FVector(.46,.025,.16),0x243d35,Road);
+ Shop=Box(TEXT("FreeformGasSupplyCard"),ShopPoint(),FVector(.44,.20,.025),0x243d35,ShopParent,TEXT("ff:shop"));
+ Box(TEXT("FreeformGasSupplyFoot"),ShopPoint()+FVector(0,-.098,0),FVector(.46,.025,.16),0x243d35,ShopParent);
  ParcelSaro=Box(TEXT("FreeformParcelSaro"),DeliveryAt+FVector(0,1.0,0),FVector(.46,.32,.38),0x9f8250,Saro);
- ParcelRoad=Box(TEXT("FreeformParcelRoad"),ParcelShopPoint(),FVector(.46,.32,.38),0x9f8250,Road);
+ ParcelRoad=Box(TEXT("FreeformParcelRoad"),ParcelShopPoint(),FVector(.46,.32,.38),0x9f8250,ShopParent);
  // Both visible parcel representations share one authoritative transaction/state.
  Bind(ParcelSaro,TEXT("ff:parcel"));M->Web->MarkUsable(ParcelRoad.I,TEXT("ff:parcel"));
  CargoSaro=Box(TEXT("FreeformCargoSaro"),TruckPoint(),FVector(.62,.12,.52),0x383e37,Saro);
@@ -1159,16 +1175,17 @@ bool FS47FreeformWorld::Build()
  {
   const FString Name=FString(TEXT("SaroShelf_"))+Slot.Id;
   const FString Id=FString(SupplyShelfPrefix)+Slot.Id;
-  const FVector Centre=SupplyCentre(Slot);
-  const FS47Obj Goods=Box(Name,Centre,Slot.Size,Slot.Colour,Road);
+  const FVector LocalCentre=SupplyCentre(Slot);
+  const FVector Centre=FuelToWorld(M,LocalCentre);
+  const FS47Obj Goods=Box(Name,Centre,Slot.Size,Slot.Colour,ShopParent);
   ShelfGoods.Add(Goods);
   Bind(Goods,Id,1.60);
-  const FVector Tag(Centre.X,Centre.Y-Slot.Size.Y*.5+.017,2077.001);
-  const FS47Obj TagBody=Box(Name+TEXT("_tag"),Tag,FVector(FMath::Max(.30,Slot.Size.X),.039,.019),0x3a3730,Road);
+  const FVector Tag=FuelToWorld(M,FVector(LocalCentre.X,LocalCentre.Y-Slot.Size.Y*.5+.017,2077.001));
+  const FS47Obj TagBody=Box(Name+TEXT("_tag"),Tag,FVector(FMath::Max(.30,Slot.Size.X),.039,.019),0x3a3730,ShopParent);
   Bind(TagBody,FString(SupplyReturnPrefix)+Slot.Id,1.60);
-  LabelPart(*(Name+TEXT("_name")),Slot.Label,Tag+FVector(0,0,-.012),-90,2.2,Road);
+  LabelPart(*(Name+TEXT("_name")),Slot.Label,Tag+FVector(0,0,-.012),-90,2.2,ShopParent);
  }
- LabelPart(TEXT("SaroShelfSign"),TEXT("SARO FIELD SUPPLIES"),FVector(7975.85+SupplyShelfDX,7.035,2077.47),-90,5.1,Road);
+ LabelPart(TEXT("SaroShelfSign"),TEXT("SARO FIELD SUPPLIES"),FuelToWorld(M,FVector(7975.85+SupplyShelfDX,7.035,2077.47)),-90,5.1,ShopParent);
  // LOGGER-KISS-20261115 (Tom: «Hvordan sette ut logger??»): each logger post gets a small stencilled plate, «SARO FIELD POST n», read
  // from either side, as the relay hatch's plate is lettered. The plate is part of the post: using it sets the logger there.
  for(int32 I=0;I<2;++I)
@@ -1189,7 +1206,7 @@ bool FS47FreeformWorld::Build()
  // The existing cabinet door is the closed interaction surface; controls sit inside it.
  Bind(Panel,TEXT("ff:service"));
  LabelPart(TEXT("FreeformS03Text"),TEXT("LOCAL / RELAY / TEST"),ServiceAt(M?M->Web.Get():nullptr)+FVector(.30,.30,0),180,1.5,Saro);
- LabelPart(TEXT("FreeformGasLabel"),TEXT("SUPPLY COUNTER\nGAS - FILM - PARTS\n08:00 - 20:00"),ShopPoint()+FVector(0,0,-.017),-90,2.3,Road);
+ LabelPart(TEXT("FreeformGasLabel"),TEXT("SUPPLY COUNTER\nGAS - FILM - PARTS\n08:00 - 20:00"),ShopPoint()+FVector(0,0,-.017),-90,2.3,ShopParent);
  if(FS47Obj Sign=Model(TEXT("FreeformBenchLabel"),TEXT("/Game/EastWing/Props/Extras/SM_EW_CalibrationSign.SM_EW_CalibrationSign"),BenchAt+FVector(-.55,CaseTop,.27),.42,Saro,180))M->Web->MarkUsable(Sign.I,TEXT("ff:bench"));
  else LabelPart(TEXT("FreeformBenchLabel"),TEXT("CALIBRATION / REPAIR\nDONOR / LOGGER TEST"),BenchAt+FVector(0,1.45,-.35),90,3.5,Saro);
  if(FS47Obj Sign=Model(TEXT("FreeformSampleLabel"),TEXT("/Game/EastWing/Props/Extras/SM_EW_SampleAnalysisSign.SM_EW_SampleAnalysisSign"),SampleAt+FVector(-.05,CaseTop,-.27),.42,Saro))M->Web->MarkUsable(Sign.I,TEXT("ff:sample"));
@@ -2347,7 +2364,7 @@ bool FS47FreeformWorld::Use(const FString& Id)
 }
 FString FS47FreeformWorld::CalicheRearPrompt() const
 {
- if(!CalicheRear || !Ready() || !FS47MidnightBackrooms::InWorkArea({M->Player->Pos.X,M->Player->Pos.Z}))return {};
+ if(!CalicheRear || !Ready() || !CalicheRear->InWorkAreaWorld({M->Player->Pos.X,M->Player->Pos.Z}))return {};
  const FString Light=CalicheRear->LightPrompt();
  if(!Light.IsEmpty())return Light;
  const FString Door=CalicheRear->DoorPrompt();
@@ -2464,7 +2481,8 @@ void FS47FreeformWorld::Step(double Dt)
 {
  if(!PickedSupplies.IsEmpty()&&!InsideShop()){PickedSupplies.Reset();ApplySupplyShelf();}
  if(!Ready())return;if(!bBuilt)Build();
- if(bBuilt && !CalicheRear && (M->Web->Area()==TEXT("diner") || M->Web->Area()==TEXT("road")))
+ if(bBuilt && !CalicheRear && (M->Web->Area()==TEXT("diner") || M->Web->Area()==TEXT("road") ||
+    (S47CountyMap::IsCountyE(M->Web->GetWorld()) && AS47Props::PlacedMesh(TEXT("gasStation")))))
  {
   CalicheRear=MakeUnique<FS47MidnightBackrooms>();
   CalicheRear->Start(M);

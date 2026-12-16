@@ -951,11 +951,13 @@ TSharedRef<FS47GainNode> FS47Ambience::Placed(const FVector& Listener, const FVe
 	// A panner that stays where the thing is, so it turns and fades as the player moves; duller the further it carries.
 	FS47AudioContext& Ac = *Ctx;
 	const double Dist = FVector::Dist(Listener, Where);
+	const double MaxHear = FMath::Clamp(Near * 12.0, 120.0, 900.0);
+	const double TailFade = Dist >= MaxHear ? 0.0 : (1.0 - FMath::SmoothStep(MaxHear * 0.65, MaxHear, Dist));
 	auto Pan = Ac.CreatePanner();
-	Pan->PanningModel = TEXT("equalpower"); Pan->DistanceModel = ES47DistanceModel::Inverse; Pan->RefDistance = FMath::Max(1.0, Near); Pan->RolloffFactor = 0.5; Pan->MaxDistance = 4000;
+	Pan->PanningModel = TEXT("equalpower"); Pan->DistanceModel = ES47DistanceModel::Inverse; Pan->RefDistance = FMath::Max(1.0, Near); Pan->RolloffFactor = 1.25; Pan->MaxDistance = MaxHear;
 	Pan->SetPosition(Where.X, Where.Y, Where.Z);
 	auto Lpf = Ac.CreateBiquadFilter(); Lpf->SetType(TEXT("lowpass")); Lpf->Frequency.SetValue(FMath::Clamp(9000.0 - Dist * 9.0, 700.0, 9000.0));
-	auto Gn = Ac.CreateGain(); Gn->Gain.SetValue(Gain);
+	auto Gn = Ac.CreateGain(); Gn->Gain.SetValue(Gain * TailFade);
 	Gn->Connect(Lpf); Lpf->Connect(Pan); Pan->Connect(Out);
 	Ctx->SetTimeout(FMath::Max(1.0, Life), [Pan] { Pan->Disconnect(); });
 	return Gn;

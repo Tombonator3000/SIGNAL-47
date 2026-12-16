@@ -6,6 +6,7 @@
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
 #include "S47Three.h"
+#include "S47CountyMap.h"
 #include "S47Web.h"
 
 namespace
@@ -49,6 +50,7 @@ bool FS47WindowLights::Build(AS47Web* W, const TSharedPtr<FJsonObject>& J)
 	M->SetCastShadow(false);
 	M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh = M;
+	if (S47CountyMap::IsCountyE(W->GetWorld()) && Name != TEXT("saro")) return false;
 	for (const TSharedPtr<FJsonValue>& V : Arr(J, TEXT("wins")))
 	{
 		const TSharedPtr<FJsonObject> Wo = V->AsObject();

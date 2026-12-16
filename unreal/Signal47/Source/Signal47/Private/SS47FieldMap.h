@@ -131,6 +131,12 @@ private:
 	mutable TArray<FFeature> Features; // windmill, tank, mine, shack, feeder
 	mutable FVector2D SaroAt = FVector2D(33, -300);
 	mutable double SaroZ = -300;
+	mutable bool bCountyE = false;
+	struct FCountyRoad { TArray<FVector2D> Pts; bool bPrimary = false; FString Name; };
+	mutable TArray<FCountyRoad> CountyRoads;
+	struct FCountyLabel { FVector2D At; FString Title; FString Sub; bool bMajor = false; bool bPurple = false; };
+	mutable TArray<FCountyLabel> CountyLabels;
+	mutable FBox2D CountyBounds = FBox2D(FVector2D(-2600, -1800), FVector2D(2600, 3400));
 	// Const: it only fills the drawing caches above, called from painting when the world has changed.
 	void SurveyWorld() const;
 	void ZoomAbout(double Factor, const FVector2D& Page);

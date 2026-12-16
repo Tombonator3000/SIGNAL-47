@@ -57,6 +57,7 @@ public:
 	static bool BodyInLeaf(int32 Index,bool Open,const FVector2D& At,double Radius);
 	static void EasyUseSelfTest(TFunctionRef<void(bool,const FString&)> Check);
 	static bool InWorkArea(const FVector2D& At);
+	bool InWorkAreaWorld(const FVector2D& WorldThreeXZ) const;
 	int32 DoorBits() const { return OpenDoors; }
 	void MirrorDoors(int32 Bits);
 	static double LowerShelfOffset();
@@ -142,8 +143,16 @@ private:
 	class UTextRenderComponent* Sign(const TCHAR* Words,FVector At,double Yaw,float Cm);
 	UStaticMeshComponent* Box(FVector Centre,FVector Size,const TCHAR* Material,bool Solid=false);
 	template<class T> T* Part();
+	FVector ToWorldUE(const FVector& LocalThree) const;
+	FVector FromWorldUE(const FVector& WorldUE) const;
+	FVector2D ToWorldXZ(double X,double Z) const;
+	FVector2D FromWorldXZ(double WorldX,double WorldZ) const;
+	struct FS47Rect ToWorldRect(double X0,double X1,double Z0,double Z1,const FString& Id,bool bEnabled=true) const;
 
 	TWeakObjectPtr<US47Main> M;
+	TWeakObjectPtr<USceneComponent> BackRoot;
+	FTransform Frame = FTransform::Identity;
+	FString WalkArea = TEXT("road");
 	TWeakObjectPtr<UStaticMeshComponent> Station;
 	TStrongObjectPtr<class UStaticMesh> OriginalStation;
 	TArray<TStrongObjectPtr<UMaterialInterface>> OriginalMaterials;
