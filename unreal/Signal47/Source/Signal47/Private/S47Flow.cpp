@@ -2411,10 +2411,15 @@ void US47Flow::StoryTitleTest(double Dt)
 		}
 		else
 		{
-			const auto Entry = Saves.ContinueSave();
-			if (!Entry || Entry->Kind != TEXT("manual") || Entry->CaseId != 1 || Entry->Slot != 0)
+			// Verify the slot WriteSave wrote, even if the normal event pump has
+			// already saved again. Only the next title process chooses CONTINUE.
+			const FString ManualId = S47Saves::SaveId(1, TEXT("manual"), 0);
+			const auto Entries = Saves.List(1);
+			const auto* Entry = Entries.FindByPredicate([&](const FS47SaveMeta& Item){ return Item.Id == ManualId; });
+			if (!Entry || Entry->bChewed || Entry->Kind != TEXT("manual") || Entry->CaseId != 1 || Entry->Slot != 0)
 			{ Fail(TEXT("missing manual slot")); return; }
-			Disk = Saves.Load(Entry->Id);
+			Disk = Saves.Load(ManualId);
+			UE_LOG(LogS47Flow, Display, TEXT("S47 County manual readback id=%s latest=%s"), *ManualId, *Entries[0].Id);
 		}
 		FStart Check;
 		Check.State = Disk;
